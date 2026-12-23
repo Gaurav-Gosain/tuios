@@ -755,6 +755,65 @@
       "{\"id\":1,\"verb\":\"reply-history\",\"params\":{\"target\":\"claude-code:/work/api\",\"human_nonce\":\"<from the attach reply>\"}}"
     ]
   },
+  "read-agent": {
+    "description": "Read the last finished answer of the agent in a pane, whole, with the question it answers. The source is the record of the conversation: the file of Claude Code, Codex or Antigravity, or the history of a protocol pane. The order of the record joins a question and its answer. The call does not know which question is yours: look at the question. An open turn is never given as an answer. It gives no thinking and no tool calls. Likely secrets are masked. The rights are the ones of capture-pane on the same pane. The text is the agent's, so the reply is marked untrusted.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one."
+      },
+      {
+        "name": "window",
+        "description": "Window id or name. Omit to target the focused window."
+      },
+      {
+        "name": "list",
+        "description": "Give the last N finished turns, 1 to 50, without their answers."
+      },
+      {
+        "name": "turn",
+        "description": "Give the turn with this key, whole. It can be a turn of an earlier conversation in the pane."
+      }
+    ],
+    "returns": [
+      {
+        "name": "session",
+        "description": "The pane's session."
+      },
+      {
+        "name": "window",
+        "description": "The pane's window id."
+      },
+      {
+        "name": "name",
+        "description": "The pane's name."
+      },
+      {
+        "name": "state",
+        "description": "The state of the pane now."
+      },
+      {
+        "name": "later_question",
+        "description": "The first line of a later question that has no final answer yet."
+      },
+      {
+        "name": "note",
+        "description": "What else the reader must know, such as a later question that was broken off."
+      },
+      {
+        "name": "turns",
+        "description": "Oldest first: key (the id of the question in the record), harness, conversation, question (its first line), asked_at and ended_at (unix milliseconds), end (answered, stopped, compacted, failed or no-message, empty for an open turn), detail, answer and cut_chars."
+      },
+      {
+        "name": "untrusted",
+        "description": "Always true: the text is the agent's."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"read-agent\",\"params\":{\"session\":\"work\",\"window\":\"build\"}}",
+      "{\"id\":1,\"verb\":\"read-agent\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"list\":5}}"
+    ]
+  },
   "review-diff": {
     "description": "Read what the agent in a pane changed: the diff of its worktree against the base it was made from, or for a plain repository against the upstream merge base, untracked files included (one larger than max_untracked_mb is listed as skipped and not read, and so is any file larger than 50 MB, with why in skip_reason) and ignored files left out. Nothing in the repository, its index or its working tree is changed. The text is the repository's, so it is marked untrusted.",
     "params": [

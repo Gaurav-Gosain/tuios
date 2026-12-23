@@ -177,6 +177,7 @@ type Daemon struct {
 	execGroups    map[int]struct{}
 
 	protocolPanes sync.Map
+	protoTurns    protocolTurns
 	acpVersion    atomic.Int32
 	toolBin       func() (string, error)
 	paneJob       *paneJob
@@ -967,6 +968,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		if ev.Type == EventWindowClosed {
 			d.paneCreators.Delete(ev.Window)
 			forgetMovedWindow(ev.Window)
+			d.protoTurns.forget(ev.Window)
 		}
 		if ev.Type == EventWindowCreated && ev.PTYID != "" {
 			ptyID := ev.PTYID

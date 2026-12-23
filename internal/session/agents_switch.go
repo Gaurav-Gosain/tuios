@@ -23,7 +23,7 @@ var agentOnlyVerbs = []string{
 	"explain-agent-detect", "explain-agent-screen",
 	"set-agent-state", "set-agent-session", "set-agent-meta", "set-agent-quiet",
 	"get-agent-state", "report-agent-activity", "agent-activity", "agent-hook-event", "agent-statusline-event",
-	"agent-transcript",
+	"agent-transcript", "read-agent",
 	"send-agent-message", "release-agent-message", "read-agent-messages", "agent-mail-notice",
 	"list-attention", "dismiss-attention", "mark-attention",
 	"peek-prompt", "respond", "request-approval", "reply-approval",

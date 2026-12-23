@@ -84,6 +84,27 @@ func agentWorkVerbs() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbAgentTranscript,
 		},
+		"read-agent": {
+			scope: scopeRead,
+			link:  needList,
+			params: []verbParam{
+				sessionParam,
+				windowParam,
+				{Name: "list", Type: "int", Default: "0"},
+				{Name: "turn", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "window", Type: "string"},
+				{Name: "name", Type: "string"},
+				{Name: "state", Type: "string"},
+				{Name: "later_question", Type: "string"},
+				{Name: "note", Type: "string"},
+				{Name: "turns", Type: "[]object"},
+				{Name: "untrusted", Type: "bool"},
+			},
+			handler: (*Daemon).verbReadAgent,
+		},
 		"review-diff": {
 			scope:  scopeRead,
 			link:   needWrite,

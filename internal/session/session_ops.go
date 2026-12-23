@@ -585,6 +585,9 @@ func (s *Session) dropPaneStatesLocked(id string) {
 func (s *Session) dropPaneStores(id string) {
 	s.dropAgentHold(id)
 	s.idle.forget(id)
+	s.transcripts.mu.Lock()
+	delete(s.transcripts.past, id)
+	s.transcripts.mu.Unlock()
 	s.startDirs.Delete(id)
 	s.agentDirsMu.Lock()
 	delete(s.agentDirs, id)

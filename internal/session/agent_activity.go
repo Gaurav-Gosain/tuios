@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/winpath"
@@ -305,6 +306,9 @@ type AgentActivityReport struct {
 	Target string `json:"target,omitempty"`
 	// Text is a prompt's first line, a failure, or what a turn ended with.
 	Text string `json:"text,omitempty"`
+	// Turn is the question of a protocol pane's prompt or turn_end, with its
+	// answer. read-agent reads it.
+	Turn *agentproto.TurnRecord `json:"turn,omitempty"`
 	// Files are the files a tool call wrote.
 	Files []string `json:"files,omitempty"`
 	// OK says whether a finished tool call succeeded, nil when unknown.
@@ -409,6 +413,7 @@ func (d *Daemon) recordAgentActivity(sess *Session, windowID string, r *AgentAct
 		d.dropRingOfClosedWindow(sess, windowID)
 		return true
 	}
+	d.noteProtocolTurn(windowID, r.Turn)
 	d.activity.add(sess.ID, sess.Name(), windowID, e, true)
 	d.dropRingOfClosedWindow(sess, windowID)
 	sess.applyActivityMeta(windowID, m)

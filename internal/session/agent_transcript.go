@@ -59,6 +59,7 @@ const transcriptMissingLimit = 3
 type agentTranscriptState struct {
 	mu      sync.Mutex
 	joins   map[string]*transcriptJoin
+	past    map[string][]conversationFile
 	nextTry map[string]transcriptTry
 	viewTry map[string]*viewSearch
 	watcher transcriptWatch
@@ -116,6 +117,7 @@ func (s *Session) joinAgentTranscriptLeaf(windowID, harnessID, format, path stri
 			return nil
 		}
 		s.releaseJoinLocked(prev)
+		s.keepConversationLocked(prev)
 	}
 	j := &transcriptJoin{
 		windowID: windowID, harness: harnessID, format: format, reader: transcript.NewReader(abs), exact: exact,
@@ -185,6 +187,7 @@ func (s *Session) DropAgentTranscript(windowID string) {
 	if ok {
 		delete(s.transcripts.joins, windowID)
 		s.releaseJoinLocked(j)
+		s.keepConversationLocked(j)
 	}
 	delete(s.transcripts.nextTry, windowID)
 	s.transcripts.mu.Unlock()

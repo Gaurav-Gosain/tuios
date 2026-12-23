@@ -43,6 +43,7 @@ var tokenVerbParams = map[string]map[string]tokenParam{
 	"agent-activity":       {"session": tS, "window": tP, "since": tI, "since_seq": tI, "limit": tI, "recap": tI},
 	"pane-history":         {"session": tS, "window": tP, "before": tI, "count": tI},
 	"peek-prompt":          {"session": tS, "window": tP},
+	"read-agent":           {"session": tS, "window": tP, "list": tI, "turn": tI},
 	"explain-agent-screen": {"session": tS, "window": tP, "harness": tI, "lines": tI},
 	"command-history":      {"session": tS, "window": tP, "limit": tI, "query": tI},
 	"get-note":             {"session": tS, "window": tP},

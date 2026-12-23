@@ -163,6 +163,7 @@ It also has more about the verbs that need it.
 - [`prompt`](#prompt)
 - [`queue-prompt`](#queue-prompt)
 - [`rail-pane`](#rail-pane)
+- [`read-agent`](#read-agent)
 - [`read-agent-messages`](#read-agent-messages)
 - [`read-dir`](#read-dir)
 - [`record-pane`](#record-pane)
@@ -4168,6 +4169,36 @@ Start, keep or close the session's rail pane: the pane an attached client draws 
 
 ```json
 {"id":1,"verb":"rail-pane","params":{"session":"work","off":true}}
+```
+
+### `read-agent`
+
+Read the last finished answer of the agent in a pane, whole, with the question it answers. The source is the record of the conversation: the file of Claude Code, Codex or Antigravity, or the history of a protocol pane. The order of the record joins a question and its answer. The call does not know which question is yours: look at the question. An open turn is never given as an answer. It gives no thinking and no tool calls. Likely secrets are masked. The rights are the ones of capture-pane on the same pane. The text is the agent's, so the reply is marked untrusted.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `window` | string |  |  | Window id or name. Omit to target the focused window. |
+| `list` | int |  | `0` | Give the last N finished turns, 1 to 50, without their answers. |
+| `turn` | string |  |  | Give the turn with this key, whole. It can be a turn of an earlier conversation in the pane. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `session` | string | The pane's session. |
+| `window` | string | The pane's window id. |
+| `name` | string | The pane's name. |
+| `state` | string | The state of the pane now. |
+| `later_question` | string | The first line of a later question that has no final answer yet. |
+| `note` | string | What else the reader must know, such as a later question that was broken off. |
+| `turns` | []object | Oldest first: key (the id of the question in the record), harness, conversation, question (its first line), asked_at and ended_at (unix milliseconds), end (answered, stopped, compacted, failed or no-message, empty for an open turn), detail, answer and cut_chars. |
+| `untrusted` | bool | Always true: the text is the agent's. |
+
+```json
+{"id":1,"verb":"read-agent","params":{"session":"work","window":"build"}}
+```
+
+```json
+{"id":1,"verb":"read-agent","params":{"session":"work","window":"build","list":5}}
 ```
 
 ### `read-agent-messages`
