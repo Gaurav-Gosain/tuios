@@ -122,9 +122,6 @@ func (d *Doc) Move(pointer, parent string, index int) (string, error) {
 	if pointer == "" {
 		return "", ErrRoot
 	}
-	if parent == pointer || strings.HasPrefix(parent, pointer+"/") {
-		return "", ErrInside
-	}
 	n, origParent, origIdx, err := d.partWithParent(pointer)
 	if err != nil {
 		return "", err
@@ -132,6 +129,9 @@ func (d *Doc) Move(pointer, parent string, index int) (string, error) {
 	p, err := d.part(parent)
 	if err != nil {
 		return "", err
+	}
+	if containsNode(n, p) {
+		return "", ErrInside
 	}
 	index = min(max(index, 0), len(p.Children))
 	if i := slices.Index(p.Children, n); i >= 0 && (index == i || index == i+1) {
@@ -258,6 +258,18 @@ func (d *Doc) SetText(pointer, text string) error {
 func check(src []byte) (*tml.Node, error) {
 	root, _, err := tml.Check(src, nil)
 	return root, err
+}
+
+func containsNode(root, target *tml.Node) bool {
+	if root == target {
+		return true
+	}
+	for _, c := range root.Children {
+		if containsNode(c, target) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Doc) part(pointer string) (*tml.Node, error) {

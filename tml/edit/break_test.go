@@ -228,3 +228,97 @@ func TestCommentsInOddPlaces(t *testing.T) {
 		}
 	})
 }
+
+func TestMoveAncestryAndBothDirections(t *testing.T) {
+	t.Run("non-canonical pointer into descendant is refused without panic", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <col>\n    <card title=\"A\">\n      <text>x</text>\n    </card>\n  </col>\n</tml>\n"
+		d := open(t, src)
+		for _, tc := range []struct{ ptr, dst string }{
+			{"/children/00", "/children/0/children/0"},
+			{"/children/00", "/children/0"},
+			{"/children/0", "/children/00/children/0"},
+		} {
+			if _, err := d.Move(tc.ptr, tc.dst, 0); !errors.Is(err, ErrInside) {
+				t.Fatalf("Move(%q, %q): err=%v, want ErrInside", tc.ptr, tc.dst, err)
+			}
+			if string(d.Source()) != src || d.CanUndo() {
+				t.Fatalf("Move(%q, %q) changed document", tc.ptr, tc.dst)
+			}
+		}
+	})
+
+	t.Run("moves inside one parent in both directions", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <col>\n    <!-- first -->\n    <text>A</text>\n    <text>B</text>\n    <text>C</text>\n  </col>\n</tml>\n"
+		cases := []struct {
+			name    string
+			ptr     string
+			index   int
+			wantPtr string
+			want    string
+		}{
+			{
+				"forward 0 to 2", "/children/0/children/0", 2, "/children/0/children/1",
+				"<tml version=\"1\">\n  <col>\n    <text>B</text>\n    <!-- first -->\n    <text>A</text>\n    <text>C</text>\n  </col>\n</tml>\n",
+			},
+			{
+				"forward 0 to end", "/children/0/children/0", 99, "/children/0/children/2",
+				"<tml version=\"1\">\n  <col>\n    <text>B</text>\n    <text>C</text>\n    <!-- first -->\n    <text>A</text>\n  </col>\n</tml>\n",
+			},
+			{
+				"forward 1 to end", "/children/0/children/1", 3, "/children/0/children/2",
+				"<tml version=\"1\">\n  <col>\n    <!-- first -->\n    <text>A</text>\n    <text>C</text>\n    <text>B</text>\n  </col>\n</tml>\n",
+			},
+			{
+				"backward 2 to 0", "/children/0/children/2", 0, "/children/0/children/0",
+				"<tml version=\"1\">\n  <col>\n    <text>C</text>\n    <!-- first -->\n    <text>A</text>\n    <text>B</text>\n  </col>\n</tml>\n",
+			},
+			{
+				"backward 2 to 1", "/children/0/children/2", 1, "/children/0/children/1",
+				"<tml version=\"1\">\n  <col>\n    <!-- first -->\n    <text>A</text>\n    <text>C</text>\n    <text>B</text>\n  </col>\n</tml>\n",
+			},
+			{
+				"backward 1 to 0", "/children/0/children/1", 0, "/children/0/children/0",
+				"<tml version=\"1\">\n  <col>\n    <text>B</text>\n    <!-- first -->\n    <text>A</text>\n    <text>C</text>\n  </col>\n</tml>\n",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				d := open(t, src)
+				at, err := d.Move(tc.ptr, "/children/0", tc.index)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if at != tc.wantPtr {
+					t.Fatalf("pointer %q, want %q", at, tc.wantPtr)
+				}
+				if got := string(d.Source()); got != tc.want {
+					t.Fatalf("got:\n%s\nwant:\n%s", got, tc.want)
+				}
+				if !d.Undo() || string(d.Source()) != src {
+					t.Fatalf("undo failed")
+				}
+			})
+		}
+	})
+
+	t.Run("split swaps children in both directions", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <split>\n    <text>Left</text>\n    <text>Right</text>\n  </split>\n</tml>\n"
+		want := "<tml version=\"1\">\n  <split>\n    <text>Right</text>\n    <text>Left</text>\n  </split>\n</tml>\n"
+
+		d := open(t, src)
+		if at, err := d.Move("/children/0/children/0", "/children/0", 2); err != nil || at != "/children/0/children/1" {
+			t.Fatalf("forward swap: at=%q err=%v", at, err)
+		}
+		if got := string(d.Source()); got != want {
+			t.Fatalf("forward swap got:\n%s\nwant:\n%s", got, want)
+		}
+
+		d = open(t, src)
+		if at, err := d.Move("/children/0/children/1", "/children/0", 0); err != nil || at != "/children/0/children/0" {
+			t.Fatalf("backward swap: at=%q err=%v", at, err)
+		}
+		if got := string(d.Source()); got != want {
+			t.Fatalf("backward swap got:\n%s\nwant:\n%s", got, want)
+		}
+	})
+}
