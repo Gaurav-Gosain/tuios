@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -137,8 +136,10 @@ type UserConfig struct {
 	// DroppedKeys are the keys the load took out because tuios cannot read
 	// them. Worked out on load and never written. See DropUnreadableKeys.
 	DroppedKeys []DroppedKey `toml:"-"`
-	baseline    []byte
-	layers      *LayeredConfig
+	baseline       []byte
+	rawBaseline    []byte
+	hasRawBaseline bool
+	layers         *LayeredConfig
 	holds       *optionHolds
 	// Dock is the [dock] table: the bar as ordered lists of named components.
 	// It sits outside the option registry for the same reason [hooks] and
@@ -2080,6 +2081,16 @@ func LoadUserConfig() (*UserConfig, error) {
 // gets back, for example, an empty [spotlight], [tape], [screenshot] and
 // [screensaver], and a beam whose radius reads as zero.
 func ParseUserConfig(data []byte) (*UserConfig, error) {
+	cfg, err := parseUserConfigInternal(data)
+	if err != nil {
+		return nil, err
+	}
+	cfg.rawBaseline = slices.Clone(data)
+	cfg.hasRawBaseline = true
+	return cfg, nil
+}
+
+func parseUserConfigInternal(data []byte) (*UserConfig, error) {
 	cfg, err := parseUserConfigOnce(data)
 	if err != nil {
 		return nil, err
@@ -2088,14 +2099,23 @@ func ParseUserConfig(data []byte) (*UserConfig, error) {
 	if err != nil {
 		return nil, errfmt.Errorf("failed to parse config file: %w", err)
 	}
-	if seeded, ok := seedDefaults(raw, cfg); ok {
-		if again, err := parseUserConfigOnce(seeded); err == nil {
-			cfg = again
-		}
-	}
-	applyProfile(cfg, data)
-	cfg.baseline, _ = MarshalUserConfig(cfg)
+	seedStructDefaults(raw, reflect.ValueOf(cfg).Elem(), reflect.ValueOf(DefaultConfig()).Elem(), nil)
+	applyProfile(cfg, raw)
 	return cfg, nil
+}
+
+func (cfg *UserConfig) resolveBaseline() []byte {
+	if cfg.baseline != nil || !cfg.hasRawBaseline {
+		return cfg.baseline
+	}
+	baseCfg, err := parseUserConfigInternal(cfg.rawBaseline)
+	if err != nil {
+		return nil
+	}
+	cfg.baseline, _ = MarshalUserConfig(baseCfg)
+	cfg.rawBaseline = nil
+	cfg.hasRawBaseline = false
+	return cfg.baseline
 }
 
 func parseUserConfigOnce(data []byte) (*UserConfig, error) {
@@ -2130,76 +2150,83 @@ var legacyEmptyKeys = map[string]bool{
 	"appearance.selection.cursor_fg": true,
 }
 
-var seedTables = sync.OnceValues(func() (map[string]any, [][]string) {
-	empty, err := parseUserConfigOnce(nil)
-	if err != nil {
-		return nil, nil
-	}
-	ed, _ := MarshalUserConfig(empty)
-	dd, _ := MarshalUserConfig(DefaultConfig())
-	e, err1 := parseLayer(ed)
-	d, err2 := parseLayer(dd)
-	if err1 != nil || err2 != nil {
-		return nil, nil
-	}
-	var leaves [][]string
-	collectLeaves(d, nil, &leaves)
-	collectLeaves(e, nil, &leaves)
-	seen := map[string]bool{}
-	var paths [][]string
-	for _, p := range leaves {
-		k := strings.Join(p, ".")
-		if seen[k] || legacyEmptyKeys[k] {
-			continue
+func structHasExportedFields(t reflect.Type) bool {
+	for i := range t.NumField() {
+		if t.Field(i).IsExported() {
+			return true
 		}
-		seen[k] = true
-		ev, eok := lookupPath(e, p)
-		dv, dok := lookupPath(d, p)
-		if !dok || (eok && reflect.DeepEqual(ev, dv)) {
-			continue
-		}
-		paths = append(paths, p)
 	}
-	out := map[string]any{"default": d, "empty": e}
-	return out, paths
-})
+	return false
+}
 
-func seedDefaults(raw map[string]any, parsed *UserConfig) ([]byte, bool) {
-	tables, paths := seedTables()
-	if tables == nil || len(paths) == 0 {
-		return nil, false
-	}
-	gotData, err := MarshalUserConfig(parsed)
-	if err != nil {
-		return nil, false
-	}
-	got, err := parseLayer(gotData)
-	if err != nil {
-		return nil, false
-	}
-	d, e := tables["default"].(map[string]any), tables["empty"].(map[string]any)
-	seeded := false
-	for _, p := range paths {
-		if _, ok := lookupPath(raw, p); ok {
+func seedStructDefaults(raw map[string]any, cv, dv reflect.Value, path []string) {
+	t := cv.Type()
+	for i := range t.NumField() {
+		sf := t.Field(i)
+		if !sf.IsExported() {
 			continue
 		}
-		ev, eok := lookupPath(e, p)
-		gv, gok := lookupPath(got, p)
-		if eok != gok || !reflect.DeepEqual(ev, gv) {
+		tag := sf.Tag.Get("toml")
+		if tag == "-" {
 			continue
 		}
-		dv, _ := lookupPath(d, p)
-		setPath(raw, p, dv)
-		seeded = true
+		name, _, _ := strings.Cut(tag, ",")
+		if sf.Anonymous && name == "" {
+			if sf.Type.Kind() == reflect.Struct {
+				seedStructDefaults(raw, cv.Field(i), dv.Field(i), path)
+			}
+			continue
+		}
+		if name == "" {
+			name = sf.Name
+		}
+		childPath := append(path[:len(path):len(path)], name)
+		if legacyEmptyKeys[strings.Join(childPath, ".")] {
+			continue
+		}
+		cf := cv.Field(i)
+		df := dv.Field(i)
+		switch cf.Kind() {
+		case reflect.Struct:
+			if structHasExportedFields(cf.Type()) {
+				seedStructDefaults(raw, cf, df, childPath)
+			} else if cf.IsZero() && !df.IsZero() {
+				if _, ok := lookupPath(raw, childPath); !ok {
+					cf.Set(df)
+				}
+			}
+		case reflect.Pointer:
+			if df.IsNil() {
+				continue
+			}
+			if cf.IsNil() {
+				if _, ok := lookupPath(raw, childPath); ok {
+					continue
+				}
+				cp := reflect.New(df.Type().Elem())
+				cp.Elem().Set(df.Elem())
+				cf.Set(cp)
+			} else if cf.Elem().Kind() == reflect.Struct && structHasExportedFields(cf.Elem().Type()) {
+				seedStructDefaults(raw, cf.Elem(), df.Elem(), childPath)
+			}
+		case reflect.Map:
+			if df.IsNil() || df.Len() == 0 {
+				continue
+			}
+			if _, ok := lookupPath(raw, childPath); ok {
+				continue
+			}
+			if cf.IsNil() || cf.Len() == 0 {
+				cf.Set(df)
+			}
+		default:
+			if cf.IsZero() && !df.IsZero() {
+				if _, ok := lookupPath(raw, childPath); !ok {
+					cf.Set(df)
+				}
+			}
+		}
 	}
-	if !seeded {
-		return nil, false
-	}
-	out, err := toml.Marshal(raw)
-	if err != nil {
-		return nil, false
-	}
-	return out, true
 }
 
 var firstConfigPath atomic.Pointer[string]

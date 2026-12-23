@@ -12,6 +12,7 @@ import (
 var configCmp = []cmp.Option{
 	cmpopts.EquateEmpty(),
 	cmpopts.EquateNaNs(),
+	cmpopts.IgnoreFields(UserConfig{}, "rawBaseline", "hasRawBaseline"),
 	cmp.Exporter(func(reflect.Type) bool { return true }),
 }
 

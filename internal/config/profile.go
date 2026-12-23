@@ -19,12 +19,8 @@ var (
 	simpleDockRight = []string{DockComponentNotifications, DockComponentButtons, DockComponentClock, DockComponentSessionControls}
 )
 
-func applyProfile(cfg *UserConfig, data []byte) {
+func applyProfile(cfg *UserConfig, raw map[string]any) {
 	if cfg.Profile != ProfileSimple {
-		return
-	}
-	raw, err := parseLayer(data)
-	if err != nil {
 		return
 	}
 	unset := func(path ...string) bool {

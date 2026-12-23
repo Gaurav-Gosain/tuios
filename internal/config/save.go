@@ -272,7 +272,7 @@ func RenderUserConfig(cfg *UserConfig) (func() (WriteNote, error), error) {
 	if err != nil {
 		return nil, errfmt.Errorf("failed to marshal config: %w", err)
 	}
-	base := cfg.baseline
+	base := cfg.resolveBaseline()
 	cfg.baseline = data
 	keys := saveKeys{held: cfg.heldPaths(), forced: cfg.takeForced()}
 	gen := saveSeq.Add(1)
