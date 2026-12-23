@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"tuios.dev/cell"
 	"tuios.dev/plot"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
@@ -29,6 +30,7 @@ type chartWidget struct {
 	bins   int
 	axis   bool
 	horiz  bool
+	tall   bool
 	donut  bool
 	roles  []plot.Role
 	keys   []plot.LegendItem
@@ -45,6 +47,9 @@ type chartWidget struct {
 func (s *Surface) buildChart(b *box, vars map[string]any) widget {
 	n := b.src
 	w := &chartWidget{kind: n.Type, title: s.str(n, "title", vars), role: s.roleOr(n, vars, "")}
+	if base, ok := strings.CutSuffix(w.role, "-tint"); ok {
+		w.role = string(plot.Fade(plot.Role(base), 2))
+	}
 	switch n.Type {
 	case "gauge":
 		w.value = s.num(n, "value", vars, math.NaN())
@@ -68,10 +73,12 @@ func (s *Surface) buildChart(b *box, vars map[string]any) widget {
 		w.values = ChartValues(rows, n.AttrString("y"))
 		w.labels = ChartLabels(rows, n.AttrString("x"))
 		w.horiz = n.AttrString("dir") == "h"
+		w.axis = s.flag(n, "axis", vars, true)
 		w.roles, w.keys = ChartRowRoles(rows)
 		w.height = 6
 		if w.horiz {
 			w.height = len(w.values)
+			w.tall = n.AttrString("h") != ""
 		}
 	case "line", "area":
 		rows := s.data(n, "data", vars)
@@ -392,9 +399,9 @@ func (w *chartWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	case "histogram":
 		g = plot.Histogram{Values: w.values, Bins: w.bins, Role: role}.Draw(r.Dx(), r.Dy(), s.mode)
 	case "bar":
-		axis := !w.horiz && r.Dy() >= 4 && r.Dx() >= 16
-		bar := plot.Bar{Values: w.values, Labels: w.labels, Role: role, Roles: w.roles, Horizontal: w.horiz, Thin: w.horiz, Guide: s.pal.grounded(), Axis: axis}
-		if w.horiz || axis || r.Dy() < 2 {
+		axis := w.axis && !w.horiz && r.Dy() >= 4 && r.Dx() >= 16
+		bar := plot.Bar{Values: w.values, Labels: w.labels, Role: role, Roles: w.roles, Horizontal: w.horiz, Thin: w.horiz, Above: w.tall, Guide: s.pal.grounded(), Axis: axis}
+		if w.horiz || axis || !w.axis || r.Dy() < 2 {
 			g = bar.Draw(r.Dx(), r.Dy(), s.mode)
 			break
 		}
@@ -430,5 +437,28 @@ func blit(c *canvas, f *ui.Frame, g *plot.Grid, x0, y0 int) {
 			}
 		}
 	}
+	if c.pal.exact {
+		g.Paint(c.buf, x0, y0, exactStyler{c: c, ground: c.bgAt(x0, y0)})
+		return
+	}
 	chart.Draw(f, x0, y0, g)
+}
+
+type exactStyler struct {
+	c      *canvas
+	ground cell.Color
+}
+
+func (e exactStyler) Style(fg, bg plot.Role, bold bool) uint16 {
+	under, attrs := e.ground, uint8(0)
+	if bg != plot.None {
+		under = e.c.pal.cell(string(bg))
+	}
+	if bold {
+		attrs = attrBold
+	}
+	if fg == plot.None {
+		fg = plot.Fg
+	}
+	return e.c.pens.id(e.c.pal.cell(string(fg)), under, attrs, "")
 }

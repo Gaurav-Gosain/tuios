@@ -14,6 +14,8 @@ type cardWidget struct {
 	indent            int
 	press             []tml.Action
 	foldable          bool
+	border            bool
+	tile              bool
 }
 
 func (s *Surface) buildCard(b *box, vars map[string]any) widget {
@@ -21,6 +23,9 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 	w := &cardWidget{title: s.str(n, "title", vars), meta: s.str(n, "meta", vars),
 		role: s.roleOr(n, vars, "accent-bright"), modal: n.Type == "modal", press: s.actionsOf(n, "on-press"),
 		foldable: n.AttrString("fold") != ""}
+	if w.border = !w.modal && s.flag(n, "border", vars, false); w.border {
+		w.role = s.roleOr(n, vars, "edge")
+	}
 	if f, ok := lookup(s.view.Fold, b); ok {
 		w.folded = f
 	} else {
@@ -30,6 +35,11 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 		b.kids = s.buildChildren(n, b.ptr, b.scope, b)
 	}
 	w.indent = 2
+	if w.border {
+		w.indent = 6
+		w.tile = holdsBigStat(b)
+		return w
+	}
 	if len(b.kids) > 0 {
 		switch k := b.kids[0].w.(type) {
 		case *tableWidget:
@@ -45,17 +55,35 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 	return w
 }
 
-func (w *cardWidget) body(in Rect) Rect {
+func holdsBigStat(b *box) bool {
+	return slices.ContainsFunc(b.kids, func(k *box) bool {
+		w, ok := k.w.(*statWidget)
+		return ok && w.big || k.kind == "row" && holdsBigStat(k)
+	})
+}
+
+func (w *cardWidget) framed() bool { return w.modal || w.border && !w.folded }
+
+func (w *cardWidget) side() int {
 	if w.modal {
-		return rect(in.Min.X+2, in.Min.Y+1, in.Dx()-4, in.Dy()-2)
+		return 2
+	}
+	return 3
+}
+
+func (w *cardWidget) body(in Rect) Rect {
+	if w.framed() {
+		side := w.side()
+		return rect(in.Min.X+side, in.Min.Y+1, in.Dx()-2*side, in.Dy()-2)
 	}
 	return rect(in.Min.X+w.indent, in.Min.Y+1, in.Dx()-w.indent, in.Dy()-1)
 }
 
 func (w *cardWidget) measure(s *Surface, b *box, maxW int) (int, int) {
-	if w.modal {
-		cw, ch := s.measureCol(b.kids, max(maxW-4, 0), b.gap)
-		return min(max(cw+4, width(w.title)+6), maxW), ch + 2
+	if w.framed() {
+		side := 2 * w.side()
+		cw, ch := s.measureCol(b.kids, max(maxW-side, 0), b.gap)
+		return min(max(cw+side, width(w.title)+6), maxW), ch + 2
 	}
 	if w.folded {
 		return min(4+width(w.title)+width(w.meta), maxW), 1
@@ -73,6 +101,20 @@ func (w *cardWidget) place(s *Surface, b *box, in Rect) {
 func (w *cardWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	if w.modal {
 		s.frame(c, r, w.title, "", "edge")
+		return
+	}
+	if w.framed() && r.Dy() >= 2 {
+		s.frame(c, r, "", w.meta, w.role)
+		st := style{fg: "fg", attrs: attrBold}
+		if w.tile && w.role != "edge" {
+			st.fg = w.role
+		}
+		if holdsFocus(s, b) && focusable(s, b) {
+			st.fg = "accent"
+		}
+		if room := r.Dx() - 4; w.title != "" && room > 2 {
+			c.text(r.Min.X+2, r.Min.Y, truncate(" "+w.title+" ", room, s.g.ellipsis), st, -1)
+		}
 		return
 	}
 	mark := s.g.foldOpen

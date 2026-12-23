@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"tuios.dev/cell"
+	"tuios.dev/plot"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
 	"tuios.dev/ui/kit"
@@ -113,7 +114,7 @@ func (s *Surface) buildLeaf(b *box, vars map[string]any) widget {
 	case "badge":
 		return &badgeWidget{label: s.plainText(n, vars), role: s.roleOr(n, vars, "accent"), press: s.actionsOf(n, "on-press")}
 	case "stat":
-		return &statWidget{label: s.str(n, "label", vars), value: s.str(n, "value", vars),
+		return &statWidget{big: s.flag(n, "big", vars, false), label: s.str(n, "label", vars), value: s.str(n, "value", vars),
 			delta: s.str(n, "delta", vars), role: s.roleOr(n, vars, "fg"), press: s.actionsOf(n, "on-press")}
 	case "kv":
 		return s.buildKV(b, vars)
@@ -279,11 +280,39 @@ func (w *badgeWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 }
 
 type statWidget struct {
+	big                       bool
 	label, value, delta, role string
 	press                     []tml.Action
 }
 
-func (w *statWidget) measure(_ *Surface, _ *box, maxW int) (int, int) {
+func (w *statWidget) digits(s *Surface, width int) (plot.Digits, bool) {
+	d := plot.Digits{Text: w.value, Role: plot.Role(w.role)}
+	return d, w.big && d.Drawable() && d.Width(s.mode) <= width
+}
+
+func (w *statWidget) under() line {
+	var l line
+	if w.label != "" {
+		l = append(l, span{text: w.label, st: style{fg: "dim"}})
+	}
+	if w.delta != "" {
+		if len(l) > 0 {
+			l = append(l, span{text: " "})
+		}
+		l = append(l, span{text: w.delta, st: style{fg: "mute"}})
+	}
+	return l
+}
+
+func (w *statWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
+	if d, ok := w.digits(s, maxW); ok {
+		cw, ch := d.Width(s.mode), d.Rows()
+		if l := w.under(); len(l) > 0 {
+			ch++
+			cw = max(cw, width(w.label)+1+width(w.delta))
+		}
+		return min(cw, maxW), ch
+	}
 	n := width(w.value) + 1 + width(w.label)
 	if w.delta != "" {
 		n += 1 + width(w.delta)
@@ -291,9 +320,20 @@ func (w *statWidget) measure(_ *Surface, _ *box, maxW int) (int, int) {
 	return min(n, maxW), 1
 }
 
-func (w *statWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
+func (w *statWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
+	if d, ok := w.digits(s, r.Dx()); ok && r.Dy() >= d.Rows() {
+		g, _ := s.kitGround(b)
+		if f, prev, ok := c.kit(r, g, 0); ok {
+			blit(c, f, d.DrawTo(nil, s.mode), r.Min.X, r.Min.Y)
+			f.Restore(prev)
+		}
+		if l := w.under(); len(l) > 0 && r.Dy() > d.Rows() {
+			c.drawLine(r.Min.X, r.Min.Y+d.Rows(), r.Dx(), l, alignLeft)
+		}
+		return
+	}
 	value := style{fg: w.role, attrs: attrBold}
-	if r.Dy() >= 2 {
+	if r.Dy() >= 2 && !w.big {
 		c.fill(r, "surface")
 		for y := r.Min.Y; y < r.Max.Y; y++ {
 			c.text(r.Min.X, y, tileBar(s), style{fg: w.role}, 1)

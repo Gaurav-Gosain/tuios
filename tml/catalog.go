@@ -483,6 +483,7 @@ var table = [...]Component{
 		{Name: "select", Type: TEnum, Enum: []string{"none", "single", "multi"}, Doc: "How many items a person can select."},
 	}},
 	{Name: "stat", Group: "data", Doc: "A labelled number, the KPI tile.", Content: ContentNone, Block: true, Attrs: []AttrSpec{
+		{Name: "big", Type: TBool, Bind: true, Doc: "Draws the number in big digits, 3 rows tall, with the label under it."},
 		{Name: "delta", Type: TString, Bind: true, Doc: "A change to show beside the number, such as +12."},
 		{Name: "label", Type: TString, Required: true, Bind: true, Doc: "The label under the number."},
 		{Name: "on-press", Type: TAction, Doc: "Runs on enter or a click."},
@@ -515,8 +516,9 @@ var table = [...]Component{
 		{Name: "y", Type: TField, Doc: "The y field."},
 	}},
 	{Name: "bar", Group: "chart", Doc: "A bar chart.", Content: ContentNone, Block: true, Attrs: []AttrSpec{
+		{Name: "axis", Type: TBool, Bind: true, Doc: "Draws the axes of columns. The default is true. With false, each column has its label."},
 		{Name: "data", Type: TData, Required: true, Doc: "A state array of numbers or rows."},
-		{Name: "dir", Type: TEnum, Enum: []string{"v", "h"}, Doc: "v draws columns, h draws bars."},
+		{Name: "dir", Type: TEnum, Enum: []string{"v", "h"}, Doc: "v draws columns, h draws bars. With h set to three rows for each bar, a label goes above its bar."},
 		{Name: "graphics", Type: TEnum, Enum: []string{"auto", "kitty", "cells", "ascii"}, Doc: "How to draw: auto picks kitty graphics, then cells, then ASCII."},
 		{Name: "role", Type: TRole, Bind: true, Doc: "A theme role colour."},
 		{Name: "title", Type: TString, Bind: true, Doc: "A caption above the chart."},
@@ -775,6 +777,7 @@ var table = [...]Component{
 		{Name: "open", Type: TInt, Bind: true, HasRange: true, Min: 0, Max: 1000, Doc: "The section that starts open, from 1. 0 opens none."},
 	}},
 	{Name: "card", Group: "container", Doc: "A titled box, in the cockpit card style.", Content: ContentBlocks, Block: true, Attrs: []AttrSpec{
+		{Name: "border", Type: TBool, Bind: true, Doc: "Draws a line around the card in the role colour, with the title in the line."},
 		{Name: "fold", Type: TBool, Bind: true, Doc: "Starts folded. A card with this attribute takes the focus, and enter folds it."},
 		{Name: "meta", Type: TString, Bind: true, Doc: "Text at the right of the title."},
 		{Name: "on-press", Type: TAction, Doc: "Runs on enter or a click. A card with this attribute takes the focus, and enter runs this instead of a fold."},

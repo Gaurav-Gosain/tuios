@@ -540,7 +540,7 @@ func (s *Surface) clickOn(b *box, pt image.Point) (Result, bool, error) {
 			}
 		}
 	case *cardWidget:
-		if pt.Y == in.Min.Y && !w.modal {
+		if pt.Y == in.Min.Y && !w.modal && (!w.border || w.foldable) {
 			s.toggleFold(b, w)
 			return Result{View: true}, true, nil
 		}

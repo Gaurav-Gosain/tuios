@@ -81,6 +81,7 @@
     "severity": "error",
     "did_you_mean": "role",
     "accepted": [
+      "border",
       "fold",
       "meta",
       "on-press",

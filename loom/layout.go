@@ -749,7 +749,8 @@ func (s *Surface) colChildWidth(col, k *box, inner int) int {
 
 func (s *Surface) placeGrid(b *box, in Rect) {
 	cols := s.gridCols(b)
-	colW := max((in.Dx()-b.gap*(cols-1))/cols, 0)
+	room := max(in.Dx()-b.gap*(cols-1), 0)
+	colW, extra := room/cols, room%cols
 	y := in.Min.Y
 	for r := 0; r*cols < len(b.kids); r++ {
 		rowH := 0
@@ -758,7 +759,11 @@ func (s *Surface) placeGrid(b *box, in Rect) {
 			rowH = max(rowH, kh)
 		}
 		for c := 0; c < cols && r*cols+c < len(b.kids); c++ {
-			s.place(b.kids[r*cols+c], rect(in.Min.X+c*(colW+b.gap), y, colW, rowH))
+			w := colW
+			if c < extra {
+				w++
+			}
+			s.place(b.kids[r*cols+c], rect(in.Min.X+c*(colW+b.gap)+min(c, extra), y, w, rowH))
 		}
 		y += rowH + b.gap
 	}

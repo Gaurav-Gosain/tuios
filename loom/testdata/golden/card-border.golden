@@ -1,0 +1,178 @@
+=== truecolor 60x16
+|╭─ Cups ──────────╮  ╭─ Money ────────╮  ╭─ Mood ─── new ─╮┃|
+|│  ▄█  ▀▀█ █▀█    │  │  ▄█▀ █ █ ▄█    │  │  Good today …  │┃|
+|│   █  █▀▀ █▀█    │  │   ██ ▀▀█  █    │  │                │┃|
+|│  ▀▀▀ ▀▀▀ ▀▀▀    │  │  ▀▀    ▀ ▀▀▀   │  │                │┃|
+|│                 │  │    █           │  │                │┃|
+|│                 │  │   ▁█           │  │                │┃|
+|│                 │  │  ▁██           │  │                │┃|
+|╰─────────────────╯  ╰────────────────╯  ╰────────────────╯┃|
+|                                                           ┃|
+|╭─ Cups by hour ──────────────────────────────────────────╮┃|
+|│                                    ▃▃▃▃▃▃▃▃             │┃|
+|│                                    ████████             │┃|
+|│                   ▅▅▅▅▅▅▅▅         ████████             ││|
+|│  ▅▅▅▅▅▅▅▅         ████████         ████████             ││|
+|│  ████████         ████████         ████████             ││|
+|│     7                8                9                 ││|
+--- styles
+|aabccccbaaaaaaaaaaaddeebfffffbeeeeeeeeeddggbhhhhbgggdiiidggi|
+|addjjddjjjdjjjddddaddeddjjjdjdjdjjddddeddgddkkkkdiiiiidlddgi|
+|adddjddjjjdjjjddddaddedddjjdjjjddjddddeddgddddddddddddddddgi|
+|addjjjdjjjdjjjddddaddeddjjddddjdjjjdddeddgddddddddddddddddgi|
+|adddddddddddddddddaddeddddmdddddddddddeddgddddddddddddddddgi|
+|adddddddddddddddddaddedddmmdddddddddddeddgddddddddddddddddgi|
+|adddddddddddddddddaddeddmmmdddddddddddeddgddddddddddddddddgi|
+|aaaaaaaaaaaaaaaaaaaddeeeeeeeeeeeeeeeeeeddggggggggggggggggggi|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddi|
+|nnbkkkkbkkbkkkkbnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnni|
+|nddddddddddddddddddddddddddddddddddddmmmmmmmmdddddddddddddni|
+|nddddddddddddddddddddddddddddddddddddmmmmmmmmdddddddddddddni|
+|ndddddddddddddddddddmmmmmmmmdddddddddmmmmmmmmdddddddddddddnl|
+|nddmmmmmmmmdddddddddmmmmmmmmdddddddddmmmmmmmmdddddddddddddnl|
+|nddmmmmmmmmdddddddddmmmmmmmmdddddddddmmmmmmmmdddddddddddddnl|
+|ndddddoddddddddddddddddoddddddddddddddddodddddddddddddddddnl|
+a: fg=error bg=panel
+b: bg=panel bold
+c: fg=error bg=panel bold
+d: bg=panel
+e: fg=success bg=panel
+f: fg=success bg=panel bold
+g: fg=info bg=panel
+h: fg=info bg=panel bold
+i: fg=dim bg=panel
+j: fg=fg bg=panel
+k: fg=fg bg=panel bold
+l: fg=mute bg=panel
+m: fg={151 151 255 255} bg=panel
+n: fg=edge bg=panel
+o: fg={119 117 122 255} bg=panel
+=== 256 60x16
+|╭─ Cups ──────────╮  ╭─ Money ────────╮  ╭─ Mood ─── new ─╮┃|
+|│  ▄█  ▀▀█ █▀█    │  │  ▄█▀ █ █ ▄█    │  │  Good today …  │┃|
+|│   █  █▀▀ █▀█    │  │   ██ ▀▀█  █    │  │                │┃|
+|│  ▀▀▀ ▀▀▀ ▀▀▀    │  │  ▀▀    ▀ ▀▀▀   │  │                │┃|
+|│                 │  │    █           │  │                │┃|
+|│                 │  │   ▁█           │  │                │┃|
+|│                 │  │  ▁██           │  │                │┃|
+|╰─────────────────╯  ╰────────────────╯  ╰────────────────╯┃|
+|                                                           ┃|
+|╭─ Cups by hour ──────────────────────────────────────────╮┃|
+|│                                    ▃▃▃▃▃▃▃▃             │┃|
+|│                                    ████████             │┃|
+|│                   ▅▅▅▅▅▅▅▅         ████████             ││|
+|│  ▅▅▅▅▅▅▅▅         ████████         ████████             ││|
+|│  ████████         ████████         ████████             ││|
+|│     7                8                9                 ││|
+--- styles
+|aabccccbaaaaaaaaaaaddeebfffffbeeeeeeeeeddggbhhhhbgggdiiidggi|
+|addjjddjjjdjjjddddaddeddjjjdjdjdjjddddeddgddkkkkdiiiiidlddgi|
+|adddjddjjjdjjjddddaddedddjjdjjjddjddddeddgddddddddddddddddgi|
+|addjjjdjjjdjjjddddaddeddjjddddjdjjjdddeddgddddddddddddddddgi|
+|adddddddddddddddddaddeddddmdddddddddddeddgddddddddddddddddgi|
+|adddddddddddddddddaddedddmmdddddddddddeddgddddddddddddddddgi|
+|adddddddddddddddddaddeddmmmdddddddddddeddgddddddddddddddddgi|
+|aaaaaaaaaaaaaaaaaaaddeeeeeeeeeeeeeeeeeeddggggggggggggggggggi|
+|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddi|
+|nnbkkkkbkkbkkkkbnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnni|
+|nddddddddddddddddddddddddddddddddddddmmmmmmmmdddddddddddddni|
+|nddddddddddddddddddddddddddddddddddddmmmmmmmmdddddddddddddni|
+|ndddddddddddddddddddmmmmmmmmdddddddddmmmmmmmmdddddddddddddnl|
+|nddmmmmmmmmdddddddddmmmmmmmmdddddddddmmmmmmmmdddddddddddddnl|
+|nddmmmmmmmmdddddddddmmmmmmmmdddddddddmmmmmmmmdddddddddddddnl|
+|ndddddoddddddddddddddddoddddddddddddddddodddddddddddddddddnl|
+a: fg=error bg=panel
+b: bg=panel bold
+c: fg=error bg=panel bold
+d: bg=panel
+e: fg=success bg=panel
+f: fg=success bg=panel bold
+g: fg=info bg=panel
+h: fg=info bg=panel bold
+i: fg=dim bg=panel
+j: fg=fg bg=panel
+k: fg=fg bg=panel bold
+l: fg=mute bg=panel
+m: fg=accent-bright bg=panel
+n: fg=edge bg=panel
+o: fg=244 bg=panel
+=== 16 60x16
+|╭─ Cups ──────────╮  ╭─ Money ────────╮  ╭─ Mood ─── new ─╮┃|
+|│  ▄█  ▀▀█ █▀█    │  │  ▄█▀ █ █ ▄█    │  │  Good today …  │┃|
+|│   █  █▀▀ █▀█    │  │   ██ ▀▀█  █    │  │                │┃|
+|│  ▀▀▀ ▀▀▀ ▀▀▀    │  │  ▀▀    ▀ ▀▀▀   │  │                │┃|
+|│                 │  │    █           │  │                │┃|
+|│                 │  │   ▁█           │  │                │┃|
+|│                 │  │  ▁██           │  │                │┃|
+|╰─────────────────╯  ╰────────────────╯  ╰────────────────╯┃|
+|                                                           ┃|
+|╭─ Cups by hour ──────────────────────────────────────────╮┃|
+|│                                    ▃▃▃▃▃▃▃▃             │┃|
+|│                                    ████████             │┃|
+|│                   ▅▅▅▅▅▅▅▅         ████████             ││|
+|│  ▅▅▅▅▅▅▅▅         ████████         ████████             ││|
+|│  ████████         ████████         ████████             ││|
+|│     7                8                9                 ││|
+--- styles
+|aabccccbaaaaaaaaaaa  ddbeeeeebddddddddd  ffbggggbfff hhh ffh|
+|a                 a  d                d  f  iiii hhhhh j  fh|
+|a                 a  d                d  f                fh|
+|a                 a  d                d  f                fh|
+|a                 a  d    k           d  f                fh|
+|a                 a  d   kk           d  f                fh|
+|a                 a  d  kkk           d  f                fh|
+|aaaaaaaaaaaaaaaaaaa  dddddddddddddddddd  ffffffffffffffffffh|
+|                                                           h|
+|jjbiiiibiibiiiibjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjh|
+|j                                    kkkkkkkk             jh|
+|j                                    kkkkkkkk             jh|
+|j                   kkkkkkkk         kkkkkkkk             jj|
+|j  kkkkkkkk         kkkkkkkk         kkkkkkkk             jj|
+|j  kkkkkkkk         kkkkkkkk         kkkkkkkk             jj|
+|j     j                j                j                 jj|
+a: fg=error
+b: bold
+c: fg=error bold
+d: fg=success
+e: fg=success bold
+f: fg=info
+g: fg=info bold
+h: fg=dim
+i: fg=fg bold
+j: fg=mute
+k: fg=accent-bright
+=== ascii 60x16
+|+- Cups ----------+  +- Money --------+  +- Mood --- new -+#|
+||                 |  |        #       |  |  Good today ~  |#|
+||  128            |  |  $41  _#       |  |                |#|
+||                 |  |      _##       |  |                |#|
+|+-----------------+  +----------------+  +----------------+#|
+|                                                           #|
+|+- Cups by hour ------------------------------------------+#|
+||                                                         |#|
+||                                    ########             |#|
+||                   ########         ########             |#|
+||  ########         ########         ########             |#|
+||  ########         ########         ########             |#|
+||     7                8                9                 |#|
+|+---------------------------------------------------------+#|
+|                                                           ||
+|97%                                                        ||
+--- styles
+|  aaaaaa               aaaaaaa             aaaaaa           |
+|                                            aaaa            |
+|   aaa                  aaa                                 |
+|                                                            |
+|                                                            |
+|                                                            |
+|  aaaaaaaaaaaaaa                                            |
+|                                                            |
+|                                                            |
+|                                                            |
+|                                                            |
+|                                                            |
+|                                                            |
+|                                                            |
+|                                                            |
+|aaa                                                         |
+a: bold

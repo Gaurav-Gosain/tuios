@@ -87,6 +87,16 @@ type Palette struct {
 	fadesOnce sync.Once
 	theme     *token.Fitted
 	themeOnce sync.Once
+	exact     bool
+}
+
+// Exact makes charts draw with the palette's own colours, and returns p.
+// Without it, a chart takes the colours of the kit theme, which moves a
+// colour until it stands out from the ground. A host with a look of its own,
+// such as a design tool, has done that work already.
+func (p *Palette) Exact() *Palette {
+	p.exact = true
+	return p
 }
 
 // NewPalette returns a palette at depth d with the given colours by role. A
