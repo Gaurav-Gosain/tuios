@@ -196,7 +196,6 @@ func TestDraftsNeverReadEmptyAcrossPaneSizes(t *testing.T) {
 	for _, w := range []int{30, 43, 60, 80, 120, 200} {
 		rule := strings.Repeat("─", w)
 		for _, h := range []int{4, 5, 6, 7, 8, 10, 12} {
-			// Claude Code: typed text in a cut box (<=7 rows) or whole box (>=8 rows).
 			claude := []string{"  header", rule, "❯ delete production"}
 			if h >= 8 {
 				claude = append(claude, rule, "  ? for shortcuts")
@@ -205,8 +204,6 @@ func TestDraftsNeverReadEmptyAcrossPaneSizes(t *testing.T) {
 				t.Errorf("claude-code %dx%d typed: %+v, want draft", w, h, got)
 			}
 
-			// Codex: blank first row with typed second row (no footer and 1-line footer),
-			// and a scrolled blank row with a faint ↑ indicator.
 			for _, rows := range [][]string{
 				{"›", "  delete production"},
 				{"›", "  delete production", "  ← for agents · ? for shortcuts"},
@@ -221,7 +218,6 @@ func TestDraftsNeverReadEmptyAcrossPaneSizes(t *testing.T) {
 				t.Errorf("codex %dx%d scrolled blank row with faint ↑: %+v, want draft", w, h, got)
 			}
 
-			// Antigravity: typed text on row 1 or row 2.
 			for _, rows := range [][]string{
 				{"  OK", rule, "> delete production", rule, "? for shortcuts"},
 				{"  OK", rule, ">", "  delete production", rule, "? for shortcuts"},
