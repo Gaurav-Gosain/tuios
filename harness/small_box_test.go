@@ -271,11 +271,14 @@ func TestMailChecksFormsBeyondTheInputRegion(t *testing.T) {
 
 func TestReplyAboveAnEmptyBox(t *testing.T) {
 	r := testRegistry(t)
-	for id, box := range map[string][]string{
-		"claude-code": {claudeRule, "❯", claudeRule, "  ⏵⏵ auto mode on"},
-		"codex":       {"› Ask Codex to do anything", "  ? for shortcuts"},
-		"antigravity": {claudeRule, ">", claudeRule, "? for shortcuts"},
-	} {
+	boxes := map[string]int{"claude-code-idle.txt": 4, "codex-0.179.0.txt#2": 3, "antigravity-1.6.2.txt#4": 4}
+	for _, fx := range loadScreenFixtures(t) {
+		n, ok := boxes[fx.file]
+		if !ok {
+			continue
+		}
+		delete(boxes, fx.file)
+		id, box := fx.harness, fixtureTail(fx.screen, n)
 		for _, reply := range []string{
 			"Which change should I make?",
 			"  1. Run the checks\n  2. Check the log",
@@ -289,5 +292,8 @@ func TestReplyAboveAnEmptyBox(t *testing.T) {
 				t.Errorf("%s held mail after %q: %+v", id, reply, got)
 			}
 		}
+	}
+	if len(boxes) != 0 {
+		t.Fatalf("missing idle screens: %v", boxes)
 	}
 }
