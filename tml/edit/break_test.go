@@ -105,3 +105,126 @@ func TestUndoRedoAfterRefusedOperations(t *testing.T) {
 		t.Fatal("unexpected extra redo")
 	}
 }
+
+func TestCommentsInOddPlaces(t *testing.T) {
+	t.Run("text ending in comment close does not steal text", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <text>\n    <!-- keep -->\n    arrow -->\n    <b>bold</b>\n  </text>\n</tml>\n"
+		d := open(t, src)
+		if err := d.Remove("/children/0/children/1"); err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Replace(src, "    <b>bold</b>\n", "", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+		}
+		if !d.Undo() || string(d.Source()) != src {
+			t.Fatalf("undo failed:\n%s", d.Source())
+		}
+
+		// Insert before <b> must land after "arrow -->", not before "<!-- keep -->".
+		at, err := d.Insert("/children/0", 1, "<i>mid</i>")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at != "/children/0/children/1" {
+			t.Fatalf("pointer %q, want /children/0/children/1", at)
+		}
+		wantIns := strings.Replace(src, "    <b>bold</b>", "    <i>mid</i>\n    <b>bold</b>", 1)
+		if got := string(d.Source()); got != wantIns {
+			t.Fatalf("got:\n%s\nwant:\n%s", got, wantIns)
+		}
+	})
+
+	t.Run("comment containing nested comment opener", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <col>\n    <!-- outer\n    <!-- inner -->\n    <text>A</text>\n    <card title=\"Empty\"/>\n  </col>\n</tml>\n"
+		d := open(t, src)
+
+		// Remove takes the whole outer comment and <text>A</text>.
+		if err := d.Remove("/children/0/children/0"); err != nil {
+			t.Fatal(err)
+		}
+		wantRem := strings.Replace(src, "    <!-- outer\n    <!-- inner -->\n    <text>A</text>\n", "", 1)
+		if got := string(d.Source()); got != wantRem {
+			t.Fatalf("remove got:\n%s\nwant:\n%s", got, wantRem)
+		}
+		if !d.Undo() || string(d.Source()) != src {
+			t.Fatalf("undo failed")
+		}
+
+		// Insert at 0 lands above <!-- outer, not inside the comment.
+		at, err := d.Insert("/children/0", 0, "<text>First</text>")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at != "/children/0/children/0" {
+			t.Fatalf("pointer %q, want /children/0/children/0", at)
+		}
+		wantIns := strings.Replace(src, "    <!-- outer", "    <text>First</text>\n    <!-- outer", 1)
+		if got := string(d.Source()); got != wantIns {
+			t.Fatalf("insert got:\n%s\nwant:\n%s", got, wantIns)
+		}
+		if !d.Undo() || string(d.Source()) != src {
+			t.Fatalf("undo failed")
+		}
+
+		// Move carries the entire outer comment into <card>.
+		at, err = d.Move("/children/0/children/0", "/children/0/children/1", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at != "/children/0/children/0/children/0" || d.Root().At(at).Type != "text" {
+			t.Fatalf("move pointer %q", at)
+		}
+		wantMove := "<tml version=\"1\">\n  <col>\n    <card title=\"Empty\">\n      <!-- outer\n      <!-- inner -->\n      <text>A</text>\n    </card>\n  </col>\n</tml>\n"
+		if got := string(d.Source()); got != wantMove {
+			t.Fatalf("move got:\n%s\nwant:\n%s", got, wantMove)
+		}
+	})
+
+	t.Run("same-line trailing comment stays with its part", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <col>\n    <text>A</text> <!-- about A -->\n    <text>B</text>\n  </col>\n</tml>\n"
+		d := open(t, src)
+		at, err := d.Insert("/children/0", 1, "<text>Mid</text>")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at != "/children/0/children/1" {
+			t.Fatalf("pointer %q, want /children/0/children/1", at)
+		}
+		want := strings.Replace(src, "<!-- about A -->", "<!-- about A -->\n    <text>Mid</text>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+		}
+		if !d.Undo() || string(d.Source()) != src {
+			t.Fatal("undo failed")
+		}
+
+		at, err = d.Duplicate("/children/0/children/0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at != "/children/0/children/1" {
+			t.Fatalf("dup pointer %q", at)
+		}
+		wantDup := strings.Replace(src, "<!-- about A -->", "<!-- about A -->\n    <text>A</text>", 1)
+		if got := string(d.Source()); got != wantDup {
+			t.Fatalf("dup got:\n%s\nwant:\n%s", got, wantDup)
+		}
+	})
+
+	t.Run("same-line indented siblings insert inline", func(t *testing.T) {
+		src := "<tml version=\"1\">\n  <col>\n    <text>A</text><text>B</text>\n  </col>\n</tml>\n"
+		d := open(t, src)
+		at, err := d.Insert("/children/0", 1, "<text>Mid</text>")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at != "/children/0/children/1" {
+			t.Fatalf("pointer %q", at)
+		}
+		want := strings.Replace(src, "<text>A</text><text>B</text>", "<text>A</text><text>Mid</text><text>B</text>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+		}
+	})
+}

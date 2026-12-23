@@ -108,11 +108,11 @@ func (d *Doc) Remove(pointer string) error {
 	if pointer == "" {
 		return ErrRoot
 	}
-	n, err := d.part(pointer)
+	n, p, idx, err := d.partWithParent(pointer)
 	if err != nil {
 		return err
 	}
-	return d.apply(d.cut(n))
+	return d.apply(d.cut(n, d.boundBefore(p, idx)))
 }
 
 // Move puts a part at child index of parent, with the comment directly above
@@ -125,7 +125,7 @@ func (d *Doc) Move(pointer, parent string, index int) (string, error) {
 	if parent == pointer || strings.HasPrefix(parent, pointer+"/") {
 		return "", ErrInside
 	}
-	n, err := d.part(pointer)
+	n, origParent, origIdx, err := d.partWithParent(pointer)
 	if err != nil {
 		return "", err
 	}
@@ -137,8 +137,9 @@ func (d *Doc) Move(pointer, parent string, index int) (string, error) {
 	if i := slices.Index(p.Children, n); i >= 0 && (index == i || index == i+1) {
 		return pointer, nil
 	}
-	out := d.cut(n)
-	lead := d.lead(n.Pos.Offset)
+	bound := d.boundBefore(origParent, origIdx)
+	out := d.cut(n, bound)
+	lead := d.leadIn(bound, n.Pos.Offset)
 	in, at := d.place(p, index, d.src[lead:d.end(n)], n.Pos.Offset-lead, d.indent(lead), hasLiteralLines(n))
 	if out.from < in.from {
 		at -= out.to - out.from
@@ -267,6 +268,26 @@ func (d *Doc) part(pointer string) (*tml.Node, error) {
 	return n, nil
 }
 
+func (d *Doc) partWithParent(pointer string) (*tml.Node, *tml.Node, int, error) {
+	n, err := d.part(pointer)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	cut := strings.LastIndex(pointer, "/children/")
+	if cut < 0 {
+		return nil, nil, 0, fmt.Errorf("%w: %q", ErrNoPart, pointer)
+	}
+	idx, err := strconv.Atoi(pointer[cut+len("/children/"):])
+	if err != nil {
+		return nil, nil, 0, fmt.Errorf("%w: %q", ErrNoPart, pointer)
+	}
+	p, err := d.part(pointer[:cut])
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	return n, p, idx, nil
+}
+
 func (d *Doc) isTag(n *tml.Node) bool {
 	return isTagIn(d.src, n)
 }
@@ -353,17 +374,17 @@ func (d *Doc) place(p *tml.Node, index int, text []byte, tag int, from string, l
 	index = min(max(index, 0), len(p.Children))
 	if index > 0 && d.isTag(p.Children[index-1]) {
 		c := p.Children[index-1]
-		if at := d.end(c); d.ownLine(c.Pos.Offset) {
+		end := d.end(c)
+		if at, ok := d.lineEndAfter(end); ok && d.ownLine(c.Pos.Offset) {
 			in := d.indent(c.Pos.Offset)
 			return put(at, "\n"+in, in, "")
-		} else {
-			return put(at, "", "", "")
 		}
+		return put(end, "", "", "")
 	}
 	if index < len(p.Children) {
 		at := p.Children[index].Pos.Offset
 		if d.isTag(p.Children[index]) {
-			at = d.lead(at)
+			at = d.leadIn(d.boundBefore(p, index), at)
 		}
 		if d.ownLine(at) {
 			in := d.indent(at)
@@ -389,8 +410,31 @@ func (d *Doc) place(p *tml.Node, index int, text []byte, tag int, from string, l
 	return put(at, "\n"+in+"  ", in+"  ", after)
 }
 
-func (d *Doc) cut(n *tml.Node) splice {
-	from, to := d.lead(n.Pos.Offset), d.end(n)
+func (d *Doc) lineEndAfter(end int) (int, bool) {
+	pos, after := end, end
+	for pos < len(d.src) {
+		for pos < len(d.src) && (d.src[pos] == ' ' || d.src[pos] == '\t') {
+			pos++
+		}
+		if bytes.HasPrefix(d.src[pos:], []byte("<!--")) {
+			i := bytes.Index(d.src[pos+4:], []byte("-->"))
+			if i < 0 {
+				return end, false
+			}
+			pos += 4 + i + 3
+			after = pos
+			continue
+		}
+		break
+	}
+	if pos == len(d.src) || d.src[pos] == '\n' || (d.src[pos] == '\r' && pos+1 < len(d.src) && d.src[pos+1] == '\n') {
+		return after, true
+	}
+	return end, false
+}
+
+func (d *Doc) cut(n *tml.Node, bound int) splice {
+	from, to := d.leadIn(bound, n.Pos.Offset), d.end(n)
 	line := to
 	for line < len(d.src) && (d.src[line] == ' ' || d.src[line] == '\t' || d.src[line] == '\r') {
 		line++
@@ -401,21 +445,66 @@ func (d *Doc) cut(n *tml.Node) splice {
 	return splice{from: from, to: to}
 }
 
-func (d *Doc) lead(at int) int {
-	for {
-		i := at
-		for i > 0 && isSpace(d.src[i-1]) {
-			i--
+func (d *Doc) boundBefore(p *tml.Node, index int) int {
+	if index > 0 {
+		prev := p.Children[index-1]
+		if d.isTag(prev) {
+			return d.end(prev)
 		}
-		if bytes.Count(d.src[i:at], []byte("\n")) != 1 || !bytes.HasSuffix(d.src[:i], []byte("-->")) {
-			return at
-		}
-		start := bytes.LastIndex(d.src[:i], []byte("<!--"))
-		if start < 0 || !d.ownLine(start) {
-			return at
-		}
-		at = start
+		return prev.Pos.Offset
 	}
+	return d.tagEnd(p.Pos.Offset)
+}
+
+func (d *Doc) leadIn(bound, at int) int {
+	i := at
+	for i > bound && isSpace(d.src[i-1]) {
+		i--
+	}
+	if bytes.Count(d.src[i:at], []byte("\n")) != 1 || !bytes.HasSuffix(d.src[:i], []byte("-->")) {
+		return at
+	}
+	type span struct{ from, to int }
+	var comments []span
+	for pos := bound; pos < at; {
+		if isSpace(d.src[pos]) {
+			pos++
+			continue
+		}
+		if bytes.HasPrefix(d.src[pos:], []byte("<!--")) {
+			end := bytes.Index(d.src[pos+4:at], []byte("-->"))
+			if end < 0 {
+				return at
+			}
+			to := pos + 4 + end + 3
+			comments = append(comments, span{pos, to})
+			pos = to
+			continue
+		}
+		if d.src[pos] == '<' {
+			end := d.endAt(pos)
+			if end > at {
+				return at
+			}
+			comments = comments[:0]
+			pos = end
+			continue
+		}
+		comments = comments[:0]
+		next := bytes.IndexByte(d.src[pos:at], '<')
+		if next < 0 {
+			break
+		}
+		pos += next
+	}
+	for j := len(comments) - 1; j >= 0; j-- {
+		c := comments[j]
+		if bytes.Count(d.src[c.to:at], []byte("\n")) != 1 || !d.ownLine(c.from) {
+			break
+		}
+		at = c.from
+	}
+	return at
 }
 
 func (d *Doc) ownLine(at int) bool {
@@ -468,7 +557,11 @@ func (d *Doc) tagEnd(at int) int {
 }
 
 func (d *Doc) end(n *tml.Node) int {
-	at, depth := n.Pos.Offset, 0
+	return d.endAt(n.Pos.Offset)
+}
+
+func (d *Doc) endAt(at int) int {
+	depth := 0
 	for {
 		at += bytes.IndexByte(d.src[at:], '<')
 		if bytes.HasPrefix(d.src[at:], []byte("<!--")) {
