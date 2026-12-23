@@ -7,12 +7,12 @@
 |╰─────────────────╯  ╰─────────────────╯  ╰────────────────╯|
 |                                                            |
 |╭─ Cups by hour ───────────────────────────────────────────╮|
-|│                                                   13     │|
-|│                            8                   ▄▄▄▄▄▄▄▄  │|
-|│     5                   ▁▁▁▁▁▁▁▁               ████████  │|
-|│  ▃▃▃▃▃▃▃▃               ████████               ████████  │|
-|│  ████████               ████████               ████████  │|
-|│     7                      8                      9      │|
+|│                                               13         │|
+|│                                            ████████      │|
+|│                            8               ████████      │|
+|│         5               ████████           ████████      │|
+|│      ████████           ████████           ████████      │|
+|│         7                  8                  9          │|
 |╰──────────────────────────────────────────────────────────╯|
 |97% guests +3                                               |
 --- styles
@@ -24,12 +24,12 @@
 |aaaaaaaaaaaaaaaaaaaddeeeeeeeeeeeeeeeeeeeddgggggggggggggggggg|
 |dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
 |mmbkkkkbkkbkkkkbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
-|mdddddddddddddddddddddddddddddddddddddddddddddddddddjjdddddm|
-|mddddddddddddddddddddddddddddjdddddddddddddddddddnnnnnnnnddm|
-|mdddddjdddddddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
-|mddnnnnnnnndddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
-|mddnnnnnnnndddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
-|mdddddoddddddddddddddddddddddoddddddddddddddddddddddoddddddm|
+|mdddddddddddddddddddddddddddddddddddddddddddddddjjdddddddddm|
+|mddddddddddddddddddddddddddddddddddddddddddddnnnnnnnnddddddm|
+|mddddddddddddddddddddddddddddjdddddddddddddddnnnnnnnnddddddm|
+|mdddddddddjdddddddddddddddnnnnnnnndddddddddddnnnnnnnnddddddm|
+|mddddddnnnnnnnndddddddddddnnnnnnnndddddddddddnnnnnnnnddddddm|
+|mdddddddddoddddddddddddddddddoddddddddddddddddddoddddddddddm|
 |mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
 |kkkdiiiiiidllddddddddddddddddddddddddddddddddddddddddddddddd|
 a: fg=error bg=panel
@@ -56,12 +56,12 @@ o: fg={119 117 122 255} bg=panel
 |╰─────────────────╯  ╰─────────────────╯  ╰────────────────╯|
 |                                                            |
 |╭─ Cups by hour ───────────────────────────────────────────╮|
-|│                                                   13     │|
-|│                            8                   ▄▄▄▄▄▄▄▄  │|
-|│     5                   ▁▁▁▁▁▁▁▁               ████████  │|
-|│  ▃▃▃▃▃▃▃▃               ████████               ████████  │|
-|│  ████████               ████████               ████████  │|
-|│     7                      8                      9      │|
+|│                                               13         │|
+|│                                            ████████      │|
+|│                            8               ████████      │|
+|│         5               ████████           ████████      │|
+|│      ████████           ████████           ████████      │|
+|│         7                  8                  9          │|
 |╰──────────────────────────────────────────────────────────╯|
 |97% guests +3                                               |
 --- styles
@@ -73,12 +73,12 @@ o: fg={119 117 122 255} bg=panel
 |aaaaaaaaaaaaaaaaaaaddeeeeeeeeeeeeeeeeeeeddgggggggggggggggggg|
 |dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
 |mmbkkkkbkkbkkkkbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
-|mdddddddddddddddddddddddddddddddddddddddddddddddddddjjdddddm|
-|mddddddddddddddddddddddddddddjdddddddddddddddddddnnnnnnnnddm|
-|mdddddjdddddddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
-|mddnnnnnnnndddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
-|mddnnnnnnnndddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
-|mdddddoddddddddddddddddddddddoddddddddddddddddddddddoddddddm|
+|mdddddddddddddddddddddddddddddddddddddddddddddddjjdddddddddm|
+|mddddddddddddddddddddddddddddddddddddddddddddnnnnnnnnddddddm|
+|mddddddddddddddddddddddddddddjdddddddddddddddnnnnnnnnddddddm|
+|mdddddddddjdddddddddddddddnnnnnnnndddddddddddnnnnnnnnddddddm|
+|mddddddnnnnnnnndddddddddddnnnnnnnndddddddddddnnnnnnnnddddddm|
+|mdddddddddoddddddddddddddddddoddddddddddddddddddoddddddddddm|
 |mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
 |kkkdiiiiiidllddddddddddddddddddddddddddddddddddddddddddddddd|
 a: fg=error bg=panel
@@ -105,12 +105,12 @@ o: fg=244 bg=panel
 |╰─────────────────╯  ╰─────────────────╯  ╰────────────────╯|
 |                                                            |
 |╭─ Cups by hour ───────────────────────────────────────────╮|
-|│                                                   13     │|
-|│                            8                   ▄▄▄▄▄▄▄▄  │|
-|│     5                   ▁▁▁▁▁▁▁▁               ████████  │|
-|│  ▃▃▃▃▃▃▃▃               ████████               ████████  │|
-|│  ████████               ████████               ████████  │|
-|│     7                      8                      9      │|
+|│                                               13         │|
+|│                                            ████████      │|
+|│                            8               ████████      │|
+|│         5               ████████           ████████      │|
+|│      ████████           ████████           ████████      │|
+|│         7                  8                  9          │|
 |╰──────────────────────────────────────────────────────────╯|
 |97% guests +3                                               |
 --- styles
@@ -123,11 +123,11 @@ o: fg=244 bg=panel
 |                                                            |
 |jjbiiiibiibiiiibjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj|
 |j                                                          j|
-|j                                                kkkkkkkk  j|
-|j                         kkkkkkkk               kkkkkkkk  j|
-|j  kkkkkkkk               kkkkkkkk               kkkkkkkk  j|
-|j  kkkkkkkk               kkkkkkkk               kkkkkkkk  j|
-|j     j                      j                      j      j|
+|j                                            kkkkkkkk      j|
+|j                                            kkkkkkkk      j|
+|j                         kkkkkkkk           kkkkkkkk      j|
+|j      kkkkkkkk           kkkkkkkk           kkkkkkkk      j|
+|j         j                  j                  j          j|
 |jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj|
 |iii hhhhhh jj                                               |
 a: fg=error
@@ -150,12 +150,12 @@ k: fg=accent-bright
 |+-----------------+  +-----------------+  +----------------+|
 |                                                            |
 |+- Cups by hour -------------------------------------------+|
-||                                                   13     ||
-||                                                ########  ||
-||                            8                   ########  ||
-||     5                   ########               ########  ||
-||  ########               ########               ########  ||
-||     7                      8                      9      ||
+||                                               13         ||
+||                                            ########      ||
+||                            8               ########      ||
+||         5               ########           ########      ||
+||      ########           ########           ########      ||
+||         7                  8                  9          ||
 |+----------------------------------------------------------+|
 |97% guests +3                                               |
 --- styles
