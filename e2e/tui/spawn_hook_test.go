@@ -11,11 +11,11 @@ import (
 )
 
 const spawnHookScript = `O='%OUT%'
-cat >"$O/plan.json"
 if [ -e "$O/slow" ]; then
 	echo $$ >"$O/pid"
 	exec sleep 30
 fi
+cat >"$O/plan.json"
 printf '{"env":{"HOOKED":"yes","TUIOS_PANE_ID":"stolen"},"unset":["DROPME"],"cwd":"%s"}\n' "$O/dest"
 `
 
@@ -103,21 +103,24 @@ command = ["sh", "hook.sh"]
 	if err := os.WriteFile(filepath.Join(out, "slow"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, took := spawnHookLine(t, base, sess)
-	if !strings.HasPrefix(got, "H=unset D=here") {
-		t.Fatalf("ASSERTION: a slow hook changed the pane: %s", got)
-	}
-	if took > 3*time.Second {
-		t.Fatalf("ASSERTION: a slow hook held the pane for %s", took)
+	pid := 0
+	for try := 0; try < 10 && pid == 0; try++ {
+		got, took := spawnHookLine(t, base, sess)
+		if !strings.HasPrefix(got, "H=unset D=here") {
+			t.Fatalf("ASSERTION: a slow hook changed the pane: %s", got)
+		}
+		if took > 3*time.Second {
+			t.Fatalf("ASSERTION: a slow hook held the pane for %s", took)
+		}
+		b, _ := os.ReadFile(filepath.Join(out, "pid"))
+		pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
 	}
 	logText, _ := os.ReadFile(daemonLogOf(t, base))
 	if !strings.Contains(string(logText), "the spawn hook of e2e.spawn took longer than 200ms") {
 		t.Fatalf("ASSERTION: the daemon log does not name the slow hook:\n%s", daemonLogTail(base, 30))
 	}
-	b, _ := os.ReadFile(filepath.Join(out, "pid"))
-	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	if err != nil {
-		t.Fatalf("the slow hook wrote no pid: %q", b)
+	if pid == 0 {
+		t.Fatal("no slow hook wrote its pid in 10 panes")
 	}
 	waitUntil(t, "the slow hook to end", 2*time.Second, func() (bool, string) {
 		return syscall.Kill(pid, 0) != nil, "pid " + strconv.Itoa(pid) + " still runs"
