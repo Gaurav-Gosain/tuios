@@ -42,9 +42,10 @@ func isMouseReport(data []byte) bool {
 }
 
 type draftGate struct {
-	pty   *PTY
-	keyAt int64
-	draft bool
+	pty        *PTY
+	keyAt      int64
+	draft      bool
+	boxMissing bool
 }
 
 func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
@@ -53,12 +54,79 @@ func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
 		return draftGate{}
 	}
 	g := draftGate{pty: pty, keyAt: pty.humanKeyAt.Load()}
+	if d.paneProtocol(target.ID) != "" {
+		return g
+	}
 	reg := d.agentMatcher.registry
 	hid := d.boxRuleHarness(sess, target, pty)
 	if reg.HasBoxRule(hid) {
-		g.draft = readBox(pty, hid, reg).Draft
+		box := readBox(pty, hid, reg)
+		g.draft = box.Draft
+		g.boxMissing = !box.Known
 	}
 	return g
+}
+
+func boxMissingReason(pty *PTY) string {
+	if pty != nil {
+		if _, rows := pty.Size(); rows < mailBoxRows {
+			return mailHeldSmall
+		}
+	}
+	return mailHeldBox
+}
+
+func (d *Daemon) queuePromptReady(sess *Session, window string) (string, *PTY, int64) {
+	target, ok := findWindowState(sess.GetState(), window)
+	if !ok {
+		return "the window is gone", nil, 0
+	}
+	if target.AgentState == AgentStateNeedsInput {
+		return mailHeldPrompt, nil, 0
+	}
+	pty, err := d.resolvePTYForTarget(sess, window)
+	if err != nil {
+		return "the window is gone", nil, 0
+	}
+	keyAt := pty.humanKeyAt.Load()
+	if keyAt > 0 && time.Since(time.Unix(0, keyAt)) < queueTypingQuiet {
+		return mailHeldTyping, pty, keyAt
+	}
+	reg := d.agentMatcher.registry
+	hid := d.boxRuleHarness(sess, target, pty)
+	if _, blocked := screenBlocked(pty, hid, reg); blocked {
+		return mailHeldScreen, pty, keyAt
+	}
+	if d.paneProtocol(window) == "" && reg.HasBoxRule(hid) {
+		switch box := readBox(pty, hid, reg); {
+		case box.Draft:
+			return mailHeldDraft, pty, keyAt
+		case !box.Known:
+			return boxMissingReason(pty), pty, keyAt
+		}
+	}
+	return "", pty, keyAt
+}
+
+func (d *Daemon) queuePromptLost(sess *Session, window string, pty *PTY, keyAt int64) string {
+	target, ok := findWindowState(sess.GetState(), window)
+	switch {
+	case !ok:
+		return "the window is gone"
+	case target.AgentState == AgentStateNeedsInput:
+		return mailHeldDialog
+	case pty != nil && pty.humanKeyAt.Load() != keyAt:
+		return mailHeldKey
+	}
+	if pty != nil && d.paneProtocol(window) == "" {
+		reg := d.agentMatcher.registry
+		if hid := d.boxRuleHarness(sess, target, pty); reg.HasBoxRule(hid) {
+			if !readBox(pty, hid, reg).Known {
+				return boxMissingReason(pty)
+			}
+		}
+	}
+	return ""
 }
 
 func (p *PTY) tailShown(lines int) (tail, shown []string) {
@@ -165,17 +233,24 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 			typing = queueTypingQuiet - since
 		}
 	}
-	if typing == 0 && !g.draft {
+	if typing == 0 && !g.draft && !g.boxMissing {
 		return false, q.unholdLocked(pq)
 	}
 	if g.draft && pq.draftSince == 0 {
 		pq.draftSince = now.UnixNano()
 		pq.surface = time.AfterFunc(draftSurfaceFor(), func() { d.surfaceDraft(window) })
 		changed = true
-		LogBasic("Queued %s waits in window %s: the prompt box holds text", pq.entries[0].id, shortWindowID(window))
+		pq.note = mailHeldDraft
+		LogBasic("Queued %s waits in window %s: %s", pq.entries[0].id, shortWindowID(window), mailHeldDraft)
 	} else if !g.draft && pq.draftSince != 0 {
 		q.endDraftLocked(pq)
 		changed = true
+	}
+	if g.boxMissing {
+		if why := boxMissingReason(g.pty); pq.note != why {
+			pq.note = why
+			LogBasic("Queued %s waits in window %s: %s", pq.entries[0].id, shortWindowID(window), why)
+		}
 	}
 	if pq.watched != g.pty && g.pty != nil {
 		if pq.watched != nil {
@@ -196,6 +271,7 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 }
 
 func (q *agentQueues) unholdLocked(pq *paneQueue) bool {
+	pq.note = ""
 	if pq.watched != nil {
 		pq.watched.draftWatch.Store(nil)
 		pq.watched = nil

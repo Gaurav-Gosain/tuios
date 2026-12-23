@@ -5159,10 +5159,13 @@ next prompt. A message is not typed while either is true:
 
 - you typed into the pane less than 3 seconds ago. Focus and mouse reports do
   not count;
-- the harness's input box holds text. The `[prompt_box]` block of its
-  manifest says what the empty box looks like (see below), and the daemon
-  reads the box with faint text left out, so a placeholder or a suggested
-  prompt does not count as a draft.
+- the harness's input box holds text, or is not visible on the screen (for
+  example while a modal such as `/model` replaces it). The `[prompt_box]` block
+  of its manifest says what the empty box looks like (see below), and the
+  daemon reads the box with faint text left out, so a placeholder or a
+  suggested prompt does not count as a draft. If you press a key or the prompt
+  box disappears while the prompt is being pasted, Enter is withheld and the
+  entry is marked `stalled`.
 
 While your draft holds a message, the agents view shows "Waits: your draft is
 in the prompt box" on the agent's row, and `get-agent-state` reports

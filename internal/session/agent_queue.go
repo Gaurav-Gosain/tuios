@@ -505,13 +505,20 @@ func (d *Daemon) deliverQueued(window string) {
 	}
 	held, changed := q.holdLocked(d, window, pq, gate, time.Now())
 	if held {
-		tell := gate.draft && d.mailHeldLocked(pq.entries[0])
+		why := ""
+		switch {
+		case gate.draft:
+			why = mailHeldDraft
+		case gate.boxMissing:
+			why = boxMissingReason(gate.pty)
+		}
+		tell := why != "" && d.mailHeldLocked(pq.entries[0])
 		q.mu.Unlock()
 		if changed {
 			d.publishQueued(window)
 		}
 		if tell {
-			d.tellMailHeld(sess, target, mailHeldDraft)
+			d.tellMailHeld(sess, target, why)
 		}
 		return
 	}
@@ -628,12 +635,16 @@ func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (s
 		}
 		return status, note, at, gate
 	}
+	why, pty, keyAt := d.queuePromptReady(sess, target.ID)
+	if why != "" {
+		return PromptNotSent, why, 0, nil
+	}
 	pastes, err := d.composeQueued(sess, target, e)
 	if err != nil {
 		d.attention.openQueueFailed(sess.Name(), target, err.Error())
 		return queueRefused, "a pasted block could not be saved: " + err.Error(), 0, nil
 	}
-	return d.typePromptGated(sess, target.ID, pastes, submitted)
+	return d.typePromptWhile(sess, target.ID, pastes, submitted, func() string { return d.queuePromptLost(sess, target.ID, pty, keyAt) })
 }
 
 func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target WindowState) string {
