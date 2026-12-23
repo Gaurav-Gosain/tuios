@@ -89,6 +89,14 @@ regex     = ['^❯(?:\s|$)']
 not       = ["queue another prompt"]
 not_regex = ['^( [\x{2800}-\x{28FF}]){1,2} ']
 
+[prompt_box]
+region = "bottom_non_empty_lines(3)"
+empty  = [
+	'(?:\A|\n)❯\n \[BUILD\] \S+ · [0-9]+k\z',
+	'\A❯\n─{3,}\n [0-9]+k · \S+\z',
+]
+source = "derived from testdata/screens/rules/maki.txt: the full and narrow status bars and a queued line"
+
 # How a prompt is typed in. Not measured.
 [input]
 submit          = "cr"

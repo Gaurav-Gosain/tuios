@@ -113,6 +113,11 @@ priority = 5
 message  = "Works on a turn."
 regex    = ['(?:^| )[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏](?: |$)']
 
+[prompt_box]
+region = "bottom_non_empty_lines(1)"
+empty  = ['\A›(?: Try "explain this codebase")?\z']
+source = "derived from testdata/screens/rules/letta.txt: the bare prompt, placeholder and typed line"
+
 # How a prompt is typed in. Not measured.
 [input]
 submit          = "cr"

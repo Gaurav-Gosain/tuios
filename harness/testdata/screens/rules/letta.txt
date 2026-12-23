@@ -11,6 +11,7 @@
 =====
 # harness: letta
 # want: working
+# box: empty
 # how: derived. The status line of a turn, herdr's active_status.
 ---
 > fix the flaky test
@@ -19,6 +20,7 @@ Thinking is running… (esc to interrupt · 12s)
 =====
 # harness: letta
 # want: working
+# box: draft
 # how: derived. A tool row that has not finished, herdr's running_tool.
 ---
 > fix the flaky test
@@ -27,6 +29,7 @@ Thinking is running… (esc to interrupt · 12s)
 =====
 # harness: letta
 # want: idle
+# box: empty
 # how: derived. The empty composer, herdr's composer_idle.
 ---
 Done. The test now allocates its buffer per case.
@@ -34,6 +37,7 @@ Done. The test now allocates its buffer per case.
 =====
 # harness: letta
 # want: idle
+# box: empty
 # how: derived. The composer placeholder, herdr's composer_idle.
 ---
 Done. The test now allocates its buffer per case.
@@ -41,6 +45,7 @@ Done. The test now allocates its buffer per case.
 =====
 # harness: letta
 # want: none
+# box: draft
 # how: derived. A composer with text typed in matches no rule, as herdr's
 # composer_input holds the state there.
 ---
