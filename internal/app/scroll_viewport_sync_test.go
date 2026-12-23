@@ -114,6 +114,9 @@ func newScrollingFleetSized(t *testing.T, panes, aCols, aRows, bCols, bRows int)
 	r.m.SyncStateToDaemon()
 	f := &scrollingFleet{r: r, p: p, ex: ex}
 	f.settle()
+	for deadline := time.Now().Add(rigWait); (!p.m.UseScrollingLayout || !p.m.AutoTiling) && time.Now().Before(deadline); {
+		f.settle()
+	}
 	if !p.m.UseScrollingLayout || !p.m.AutoTiling {
 		t.Fatalf("the peer never took the scrolling layout: tiling=%t scrolling=%t",
 			p.m.AutoTiling, p.m.UseScrollingLayout)
