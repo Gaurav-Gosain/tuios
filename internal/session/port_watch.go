@@ -62,12 +62,13 @@ type portPane struct {
 }
 
 type portWatch struct {
-	mu      sync.Mutex
-	panes   map[string]*portPane
-	stopFn  func() bool
-	timerAt time.Time
-	running bool
-	stopped bool
+	mu         sync.Mutex
+	panes      map[string]*portPane
+	stopFn     func() bool
+	timerAt    time.Time
+	localEpoch time.Time
+	running    bool
+	stopped    bool
 
 	publish     func(PortSeenPayload)
 	clock       func() time.Time
@@ -341,12 +342,27 @@ func (w *portWatch) reschedule(p *portPane, pty *PTY, base time.Duration, change
 		p.lastOutput = curOut
 		if len(p.known) > 0 || busy {
 			p.every = min(max(p.every*2, base), portWatchQuietEvery)
-			p.due = w.now().Add(p.every)
+			p.due = w.nextProbe(base, p.every)
 		} else {
 			p.every = 0
 		}
 	}
 	w.armLocked()
+}
+
+// Staggered launches would otherwise read the entire socket table once per
+// pane forever. Align local retries on a monotonic grid, bringing them forward
+// by at most a quarter of the interval. Startup and output hints use poke.
+func (w *portWatch) nextProbe(base, every time.Duration) time.Time {
+	now := w.now()
+	if base != portWatchLocalEvery {
+		return now.Add(every)
+	}
+	if w.localEpoch.IsZero() {
+		w.localEpoch = now
+	}
+	step := min(every/4, base)
+	return now.Add(every - now.Sub(w.localEpoch)%step)
 }
 
 func (w *portWatch) applyHits(p *portPane, hits []listenHit, sig uint64, sigOK, setSig bool) bool {

@@ -322,3 +322,33 @@ func TestRemotePortWatchWaitsForForeground(t *testing.T) {
 		}
 	})
 }
+
+func TestPortWatchBatchesStaggeredPanes(t *testing.T) {
+	s, ids := fakePortSession(50)
+	clk := &fakePortClock{now: time.Unix(1700000000, 0)}
+	w := &portWatch{
+		clock: clk.clock, after: clk.after,
+		fingerprint: func() (uint64, bool) { return 1, true },
+		scanLocal:   func(roots map[int]paneProc) (map[int]paneProc, []listenHit) { return roots, nil },
+		busyCheck:   func(*portPane) bool { return true },
+	}
+	defer w.stop()
+	for i, id := range ids {
+		w.poke(s, id, fmt.Sprintf("p-%02d", i), portWatchStartDelay+time.Duration(i)*80*time.Millisecond)
+	}
+	end := clk.now.Add(25 * time.Second)
+	for clk.armed && clk.fireAt.Before(end) {
+		clk.fireNext()
+	}
+	before, checks := w.fpReads.Load(), w.paneChecks.Load()
+	end = end.Add(15 * time.Second)
+	for clk.armed && clk.fireAt.Before(end) {
+		clk.fireNext()
+	}
+	if n := w.paneChecks.Load() - checks; n != 50 {
+		t.Fatalf("checked %d of 50 panes", n)
+	}
+	if n := w.fpReads.Load() - before; n != 1 {
+		t.Fatalf("read the socket table %d times for one round", n)
+	}
+}
