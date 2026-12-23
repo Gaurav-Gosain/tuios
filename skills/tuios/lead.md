@@ -43,6 +43,10 @@ Inbox), a worker in its main checkout or in a git worktree of it does not ask. A
 clone still asks. You cannot add a repository. When many workers stop on folder
 trust, tell the person about that command.
 
+Without `--grants`, a worker that you start holds `read`, `write`, `fan` and
+`task` for its own session, and it can mail you. Work in other sessions needs more
+(`tuios --skill grants`).
+
 You need no script that watches the worker: tuios mails you its news (see "News of
 your agents"). In the brief, ask for mail only for what the news cannot say, such
 as the names of the files with the result. Give your full id:

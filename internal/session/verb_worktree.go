@@ -828,7 +828,7 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 	if verr != nil {
 		return nil, verr
 	}
-	grants, verr := d.launchGrants(cs, p.Grants)
+	grants, verr := d.agentLaunchGrants(cs, p.Grants)
 	if verr != nil {
 		return nil, verr
 	}

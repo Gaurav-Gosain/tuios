@@ -4352,6 +4352,10 @@ warnings, and both fail toward less. `admin` never includes `respond`, and no
 default gives it, so listing `respond` here is how you let every pane answer
 prompts for you.
 
+With no `mode` in the file, an agent that another agent starts holds `read`,
+`write`, `fan` and `task`, and it can mail the agent that started it. Every other
+pane holds `admin`. To give those agents `admin` too, write `mode = "open"`.
+
 `files` lets a pane copy files without `admin`. A copy may start when each
 end on this machine is inside the pane's folder (its worktree, else its
 working folder). Each end on a host must be under its home folder, or be its

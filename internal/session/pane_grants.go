@@ -124,6 +124,7 @@ func (g Grants) String() string {
 
 type panePolicy struct {
 	strict bool
+	open   bool
 	grants Grants
 }
 
@@ -160,7 +161,7 @@ func (t *paneGrantTable) setPolicy(r config.ResolvedPermissions) {
 	if t == nil {
 		return
 	}
-	t.policy.Store(&panePolicy{strict: r.Strict, grants: grantsFromNames(r.Grants)})
+	t.policy.Store(&panePolicy{strict: r.Strict, open: r.Open, grants: grantsFromNames(r.Grants)})
 	t.rights.bump()
 }
 
@@ -397,8 +398,11 @@ func (d *Daemon) reloadPanePermissions(r config.ResolvedPermissions) {
 	t := d.manager.grants
 	cur, want := t.defaults(), policyDefaults(r)
 	if cur.Covers(want) {
+		p := t.policy.Load()
+		waits := r.Open && (p == nil || !p.open)
+		r.Open = r.Open && !waits
 		t.setPolicy(r)
-		t.restartNeeded.Store(false)
+		t.restartNeeded.Store(waits)
 		d.recordAppliedGrants(t.inForce())
 		return
 	}
@@ -421,6 +425,7 @@ type paneAuth struct {
 	via       string
 	grants    Grants
 	explicit  bool
+	source    string
 	hosted    bool
 	extra     Grants
 	linkTable string
@@ -564,6 +569,13 @@ func grantKind(verb string) scopeKind {
 	return scopeDeny
 }
 
+func (d *Daemon) grantForbidden(verb string, pa *paneAuth, why string) *verbError {
+	if pa.source == "" {
+		pa.source = d.grantSource(pa)
+	}
+	return grantForbidden(verb, pa, why)
+}
+
 func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 	if pa.via == viaToken {
 		return verbErrDetail(ErrVerbForbidden, verb+" is refused for agent token "+strings.TrimPrefix(pa.window, "token:")+": "+why, "The token holds "+pa.grants.String()+". Nothing was done. The person sets what a token may do when they make it, with tuios server token create. Ask them for a new token if you need more.")
@@ -596,9 +608,12 @@ func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 	if pa.session != "" {
 		target = "-s " + shquote.Word(pa.session) + " " + target
 	}
-	source := "the default of [agents.permissions]"
-	if pa.explicit {
-		source = "the grants it was given"
+	source := pa.source
+	if source == "" {
+		source = "the default of [agents.permissions]"
+		if pa.explicit {
+			source = "the grants it was given"
+		}
 	}
 	if access := neededAccess(why); access != "" && pa.inPane() && !pa.hosted {
 		return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, requestAccessCommand(access), "request-access", "Pane "+shortWindowID(pa.window)+" holds "+pa.grants.String()+", "+source+". Nothing was done. "+
@@ -664,7 +679,7 @@ func (d *Daemon) checkTokenGrants(cs *connState, verb string, pa *paneAuth, para
 func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, params json.RawMessage) (json.RawMessage, *verbError) {
 	deny := func(why string) *verbError {
 		LogBasic("Pane %s%s (%s) refused %s: %s", shortWindowID(pa.window), pa.plugin, pa.grants.String(), verb, why)
-		return grantForbidden(verb, pa, why)
+		return d.grantForbidden(verb, pa, why)
 	}
 	if pa.plugin != "" {
 		return d.checkPluginGrants(cs, verb, pa, params, deny)
@@ -695,6 +710,11 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 	}
 	if readsBuffers(verb) && !pa.grants.Has(GrantRead) {
 		return nil, deny(verb + " reads the paste buffers, which needs the read grant")
+	}
+	if verb == "send-agent-message" {
+		if out, verr, ok := d.holdMailToLead(pa, params); ok {
+			return out, verr
+		}
 	}
 	if pa.grants.Has(GrantMail) && pa.inPane() && pa.session != "" {
 		switch verb {
@@ -784,7 +804,13 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 		if !pa.grants.Has(GrantWrite) && !pa.grants.Has(GrantFan) {
 			return nil, deny(verb + " needs the write grant")
 		}
-		reach = func(target string) string { return d.paneWriteReach(pa, target) }
+		reach = func(target string) string {
+			why := d.paneWriteReach(pa, target)
+			if why != "" && verb == "send-agent-message" && target != pa.session && !d.sessionInScope(pa.session, target) {
+				return "session " + echoName(target) + " is not the pane's own session or in its fan group, and mail to an agent there, other than the agent that started this one, needs the mail grant"
+			}
+			return why
+		}
 	default:
 		return nil, deny(verb + " needs the admin grant")
 	}

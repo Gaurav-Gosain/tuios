@@ -6829,6 +6829,8 @@ tuios wait-for agent-state --select "parent:$TUIOS_PANE_ID" --until idle,done --
   `tuios fan --grants` and `tuios new-window --grants`, or the `grants` param
   of those verbs.
 - Or the ones `tuios set-pane-grants` gave it later.
+- Or, for an agent that another agent started, `read`, `write`, `fan` and
+  `task`. See [Agents that an agent starts](#agents-that-an-agent-starts).
 - Or else the default of `[agents.permissions]` in config.toml:
 
 ```toml
@@ -6862,6 +6864,26 @@ tuios set-pane-grants --grants read,write && exec claude
 The grants are saved with the window, so a restored pane holds what it held,
 and `tuios list-windows --json` shows `grants` on every pane that was given
 its own.
+
+### Agents that an agent starts
+
+An agent that another agent starts with `tuios start-agent`, `tuios fan` or
+`tuios delegate` holds `read`, `write`, `fan` and `task`. It works in its own
+session and starts agents of its own. It can also send mail to the agent that
+started it, in any session. This also holds for an agent that an agent on another
+machine starts here.
+
+Your own rules win:
+
+- `--grants`, or `grants` in a preset, sets the grants of that agent.
+- A `mode` in `[agents.permissions]` sets the default for every pane, these
+  agents included. `mode = "open"` gives them `admin`.
+- An agent that you start yourself, from a shell in a pane or outside tuios, is
+  not limited.
+
+Agents that run already keep what they hold. When such an agent needs more, it
+asks you with `tuios request-access`. You can also run `tuios set-pane-grants` in
+a terminal outside tuios.
 
 ### A refusal
 

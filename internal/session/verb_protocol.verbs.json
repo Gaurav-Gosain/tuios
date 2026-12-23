@@ -1147,7 +1147,7 @@
       },
       {
         "name": "grants",
-        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
+        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. An agent that another agent starts then holds read, write, fan and task, unless [agents.permissions] sets a mode. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
       }
     ],
     "returns": [
@@ -1513,7 +1513,7 @@
       },
       {
         "name": "grants",
-        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
+        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. An agent that another agent starts then holds read, write, fan and task, unless [agents.permissions] sets a mode. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
       },
       {
         "name": "setup",
@@ -6741,7 +6741,7 @@
       },
       {
         "name": "grants",
-        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
+        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. An agent that another agent starts then holds read, write, fan and task, unless [agents.permissions] sets a mode. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
       },
       {
         "name": "repo_url",

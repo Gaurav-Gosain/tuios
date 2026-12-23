@@ -844,7 +844,7 @@ func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target *Window
 		if g.Has(GrantAdmin) {
 			return ""
 		}
-		if e.mailWake && g.Has(GrantMail) {
+		if e.mailWake && (g.Has(GrantMail) || d.isLeadOf(target.ID, o.window)) {
 			return d.mailWakeRefusal(pa, sess, target)
 		}
 		if why := d.paneWriteReach(pa, sess.Name()); why != "" {

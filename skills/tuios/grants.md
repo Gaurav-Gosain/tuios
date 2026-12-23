@@ -130,6 +130,9 @@ other work. `status` in `--json` is `allowed`, `refused` or `open`.
 - `--grants` when the pane was started: `tuios start-agent`, `tuios fan` and
   `tuios new-window` take it.
 - Or `tuios set-pane-grants` later.
+- Or, for an agent that another agent started with `start-agent`, `fan` or
+  `delegate`: `read`, `write`, `fan` and `task`. It also mails the agent that
+  started it, in any session (`send-agent-message -s SESSION -w LEAD_ID`).
 - Or else the default of `[agents.permissions]` in config.toml: `admin` under
   `mode = "open"` (the default), and the `grants` list under `mode = "strict"`
   (`read`, `write` and `fan` when unset). A change to the file that gives
@@ -137,8 +140,10 @@ other work. `status` in `--json` is `allowed`, `refused` or `open`.
   who applies it with `tuios config apply` outside tuios.
 
 A pane can never give more than it holds. A pane without `admin` that starts an
-agent without `--grants` gives it its own grants. A pane with `admin` gives the
-default, without the grants it does not hold itself. A pane changes only its own
+agent without `--grants` gives it its own grants. An agent with `admin` gives
+`read`, `write`, `fan` and `task`, unless the person set a `mode` in
+`[agents.permissions]`. Give more with `--grants` only when the work needs it, such
+as `--grants admin` for a worker that opens windows in other sessions. A pane changes only its own
 grants unless it holds `admin`, and `admin` cannot give `respond`, so `respond`
 comes only from the person.
 

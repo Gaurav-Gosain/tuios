@@ -59,7 +59,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			return nil, verr
 		}
 	}
-	grants, verr := d.launchGrants(cs, p.Grants)
+	grants, verr := d.agentLaunchGrants(cs, p.Grants)
 	if verr != nil {
 		return nil, verr
 	}

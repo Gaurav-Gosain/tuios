@@ -80,6 +80,10 @@ type PermissionsConfig struct {
 type ResolvedPermissions struct {
 	// Strict is true under strict mode.
 	Strict bool
+	// Open is true when the table names open. An agent that another agent
+	// starts then holds admin, as every pane does. With no mode in the
+	// table it holds read, write, fan and task.
+	Open bool
 	// Grants is the default for a pane started with no grants of its own
 	// under strict, valid names only, in documented order.
 	Grants []string
@@ -89,7 +93,7 @@ type ResolvedPermissions struct {
 // strict, and the grants with unknown names dropped.
 func (c PermissionsConfig) Resolve() ResolvedPermissions {
 	mode := strings.ToLower(strings.TrimSpace(c.Mode))
-	r := ResolvedPermissions{Strict: mode != "" && mode != PaneModeOpen}
+	r := ResolvedPermissions{Strict: mode != "" && mode != PaneModeOpen, Open: mode == PaneModeOpen}
 	src := c.Grants
 	if src == nil {
 		src = DefaultStrictGrants
