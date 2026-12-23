@@ -80,6 +80,8 @@ func TestParseRefusesNoise(t *testing.T) {
 		"Found 2 errors in the same file, starting at: src/app.ts:1",
 		"main.go:12abc",
 		"main.go:0: zero is not a line",
+		"see(1): the manual page",
+		"main.run(main.go:12)",
 	} {
 		var p Parser
 		if h, ok := p.Feed(line); ok {
@@ -94,6 +96,21 @@ func TestParseWindowsDrive(t *testing.T) {
 	want := Hit{Path: `C:\src\demo\main.go`, Line: 12, Col: 3, Text: "undefined: x"}
 	if !ok || h != want {
 		t.Fatalf("got %+v %v, want %+v", h, ok, want)
+	}
+}
+
+func TestParsePathWithParentheses(t *testing.T) {
+	const page = "app/(auth)/login/page.tsx"
+	for line, want := range map[string]Hit{
+		page + ":12:5:export default function Page() {":      {Path: page, Line: 12, Col: 5, Text: "export default function Page() {"},
+		page + ":12:export default function Page() {":        {Path: page, Line: 12, Text: "export default function Page() {"},
+		page + "(12,5): error TS2304: Cannot find name 'x'.": {Path: page, Line: 12, Col: 5, Text: "error TS2304: Cannot find name 'x'."},
+		"(auth)/page.tsx:3: x":                               {Path: "(auth)/page.tsx", Line: 3, Text: "x"},
+	} {
+		var p Parser
+		if h, ok := p.Feed(line); !ok || h != want {
+			t.Errorf("Feed(%q) = %+v %v, want %+v", line, h, ok, want)
+		}
 	}
 }
 
