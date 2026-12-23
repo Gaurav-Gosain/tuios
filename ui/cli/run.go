@@ -17,6 +17,7 @@ import (
 
 	"tuios.dev/loom"
 	"tuios.dev/tml"
+	"tuios.dev/tml/rows"
 	"tuios.dev/ui"
 )
 
@@ -174,17 +175,23 @@ type tmlApp struct {
 	quiet bool
 
 	mu      sync.Mutex
-	pending []tml.Op
+	pending [][]tml.Op
 	data    []*dataSource
 }
 
 type dataSource struct {
 	ptr, cmd, format string
+	app              bool
+	fields           []sourceField
 	every            time.Duration
 	again            chan struct{}
 }
 
 func (a *tmlApp) startData(ctx context.Context, doc *tml.Node) {
+	var fields map[string][]sourceField
+	if doc.ID() == loom.AppID {
+		fields = sourceFields(doc)
+	}
 	doc.Walk(func(n *tml.Node, _ string) bool {
 		if n.Type != "data" {
 			return true
@@ -194,6 +201,10 @@ func (a *tmlApp) startData(ctx context.Context, doc *tml.Node) {
 			return true
 		}
 		d := &dataSource{ptr: ptr, cmd: n.AttrString("cmd"), format: n.AttrString("format"), again: make(chan struct{}, 1)}
+		d.app = doc.ID() == loom.AppID
+		if d.app && d.format == "csv" {
+			d.fields = fields[n.AttrString("bind")]
+		}
 		if every := n.AttrString("every"); every != "" {
 			d.every, _ = time.ParseDuration(every)
 		}
@@ -205,17 +216,14 @@ func (a *tmlApp) startData(ctx context.Context, doc *tml.Node) {
 
 func (a *tmlApp) loop(ctx context.Context, d *dataSource) {
 	for {
-		out, err := runCommand(ctx, []string{"sh", "-c", d.cmd})
+		out, err := runCommand(ctx, []string{"sh", "-c", d.cmd}, d.app)
 		if ctx.Err() != nil {
 			return
 		}
 		if err != nil {
 			a.post(d.ptr+"_error", commandError(err, out))
-		} else if v, perr := readOutput(out, d.format); perr != nil {
-			a.post(d.ptr+"_error", perr.Error())
 		} else {
-			a.post(d.ptr, v)
-			a.post(d.ptr+"_error", "")
+			a.receive(d, out, time.Now())
 		}
 		var tick <-chan time.Time
 		var t *time.Timer
@@ -236,6 +244,89 @@ func (a *tmlApp) loop(ctx context.Context, d *dataSource) {
 			}
 		}
 	}
+}
+
+type sourceField struct {
+	key, label string
+	numeric    bool
+}
+
+func sourceFields(doc *tml.Node) map[string][]sourceField {
+	fields := map[string][]sourceField{}
+	doc.Walk(func(n *tml.Node, _ string) bool {
+		if n.Type == "table" {
+			bind := n.AttrString("rows")
+			for _, c := range n.Children {
+				fields[bind] = append(fields[bind], sourceField{key: c.AttrString("field")})
+			}
+		}
+		bind := n.AttrString("data")
+		if !strings.HasPrefix(bind, "state.") {
+			return true
+		}
+		label := n.AttrString("x")
+		if n.Type == "pie" {
+			label = n.AttrString("label")
+		}
+		if label != "" {
+			fields[bind] = append(fields[bind], sourceField{key: label})
+		}
+		for _, k := range []string{"y", "v"} {
+			for key := range strings.SplitSeq(n.AttrString(k), ",") {
+				if key = strings.TrimSpace(key); key != "" {
+					fields[bind] = append(fields[bind], sourceField{key: key, label: label, numeric: k == "v" || n.Type != "heatmap"})
+				}
+			}
+		}
+		return true
+	})
+	return fields
+}
+
+func (d *dataSource) decode(out []byte) (any, error) {
+	if !d.app || d.format != "csv" {
+		return readOutput(out, d.format)
+	}
+	table, err := rows.Parse(string(out))
+	if err != nil {
+		return nil, err
+	}
+	data := table.Data()
+	first := data[0].(map[string]any)
+	for _, field := range d.fields {
+		if _, ok := first[field.key]; !ok {
+			return nil, fmt.Errorf("the table has no %s column. Check the file", field.key)
+		}
+		if field.numeric {
+			r := rows.Calculate(data, field.label, field.key, "sum")
+			if len(r.Issues) > 0 {
+				issue := r.Issues[0]
+				return nil, fmt.Errorf("%s has %q in %s. %s", issue.Name, issue.Value, field.key, issue.Reason)
+			}
+		}
+	}
+	return data, nil
+}
+
+// Commit a reading and its time in one patch. An invalid or oversized
+// result must never make an earlier reading look current.
+func (a *tmlApp) receive(d *dataSource, out []byte, now time.Time) {
+	v, err := d.decode(out)
+	if err != nil {
+		a.post(d.ptr+"_error", err.Error())
+		return
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		a.post(d.ptr+"_error", "Cannot read the result. Check the source.")
+		return
+	}
+	ops := []tml.Op{{Op: "add", Path: d.ptr, Value: raw}}
+	if d.app {
+		stamp, _ := json.Marshal(now.Format("15:04"))
+		ops = append(ops, tml.Op{Op: "add", Path: d.ptr + "_time", Value: stamp})
+	}
+	a.enqueue(append(ops, tml.Op{Op: "add", Path: d.ptr + "_error", Value: json.RawMessage(`""`)}))
 }
 
 func (a *tmlApp) refresh(path string) {
@@ -276,7 +367,7 @@ func (a *tmlApp) run(ctx context.Context, path string, cmd any) {
 		return
 	}
 	a.post(ptr+"_running", true)
-	out, err := runCommand(ctx, argv)
+	out, err := runCommand(ctx, argv, false)
 	if ctx.Err() != nil {
 		return
 	}
@@ -294,8 +385,12 @@ func (a *tmlApp) post(ptr string, v any) {
 	if err != nil {
 		return
 	}
+	a.enqueue([]tml.Op{{Op: "add", Path: ptr, Value: raw}})
+}
+
+func (a *tmlApp) enqueue(ops []tml.Op) {
 	a.mu.Lock()
-	a.pending = append(a.pending, tml.Op{Op: "add", Path: ptr, Value: raw})
+	a.pending = append(a.pending, ops)
 	a.mu.Unlock()
 	a.wake()
 }
@@ -305,12 +400,16 @@ func (a *tmlApp) apply() {
 	ops := a.pending
 	a.pending = nil
 	a.mu.Unlock()
-	for _, op := range ops {
-		_ = a.s.Patch([]tml.Op{op})
+	for _, batch := range ops {
+		if err := a.s.Patch(batch); err != nil && len(batch) > 1 {
+			issue := batch[len(batch)-1]
+			issue.Value, _ = json.Marshal(err.Error())
+			_ = a.s.Patch([]tml.Op{issue})
+		}
 	}
 }
 
-func runCommand(ctx context.Context, argv []string) ([]byte, error) {
+func runCommand(ctx context.Context, argv []string, whole bool) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	c := exec.CommandContext(ctx, argv[0], argv[1:]...)
