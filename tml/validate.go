@@ -185,6 +185,13 @@ func (p *ptrPath) attr(name string) string {
 	return p.node() + "/" + escapePointer(name)
 }
 
+func (p *ptrPath) at(attrName string) string {
+	if attrName == "" {
+		return p.node()
+	}
+	return p.attr(attrName)
+}
+
 func childIndex(c *Node, i int) int {
 	if c.src > 0 {
 		return c.src - 1
@@ -399,12 +406,6 @@ func allRootsKnown(n exprNode, known map[string]bool) bool {
 }
 
 func (v *validator) expr(e *Expr, path *ptrPath, attrName string, pos Pos, sc scope) {
-	atStr := func() string {
-		if attrName == "" {
-			return path.node()
-		}
-		return path.attr(attrName)
-	}
 	if !allRootsKnown(e.root, sc.roots) {
 		rs := map[string]int{}
 		roots(e.root, rs)
@@ -415,7 +416,7 @@ func (v *validator) expr(e *Expr, path *ptrPath, attrName string, pos Pos, sc sc
 		sort.Strings(names)
 		for _, name := range names {
 			if !sc.roots[name] {
-				p := Problem{At: atStr(), Code: CodeUnknownRoot, Message: fmt.Sprintf("%s is not a name here. A path starts with one of: %s.", name, strings.Join(sc.names(), ", ")),
+				p := Problem{At: path.at(attrName), Code: CodeUnknownRoot, Message: fmt.Sprintf("%s is not a name here. A path starts with one of: %s.", name, strings.Join(sc.names(), ", ")),
 					DidYouMean: suggest(name, sc.names()), Accepted: sc.names()}
 				if name == "form" {
 					p.Message = "form is only known inside a <form>."
@@ -428,7 +429,7 @@ func (v *validator) expr(e *Expr, path *ptrPath, attrName string, pos Pos, sc sc
 		if isFunc(c.name) {
 			return
 		}
-		p := Problem{At: atStr(), Code: CodeUnknownFunction, Message: fmt.Sprintf("%s is not a function.", c.name), Accepted: Funcs()}
+		p := Problem{At: path.at(attrName), Code: CodeUnknownFunction, Message: fmt.Sprintf("%s is not a function.", c.name), Accepted: Funcs()}
 		if _, isAction := findAction(c.name); isAction {
 			p.Message = fmt.Sprintf("%s is an action. Use it in an on-* attribute, such as on-press.", c.name)
 		} else if alias := funcAlias(strings.ToLower(c.name)); alias != "" {
@@ -456,7 +457,7 @@ func (v *validator) expr(e *Expr, path *ptrPath, attrName string, pos Pos, sc sc
 		}
 		avail := v.available(toks)
 		want := pointerToPath(d.Path)
-		v.add(Problem{At: atStr(), Code: CodeBindingMissing, Severity: SevWarning,
+		v.add(Problem{At: path.at(attrName), Code: CodeBindingMissing, Severity: SevWarning,
 			Message:    fmt.Sprintf("{%s} reads a path the state does not have.", want),
 			DidYouMean: suggestPath(want, avail), Available: avail}, pos)
 	}

@@ -148,6 +148,15 @@ func (p *xmlParser) skipSpace() {
 
 func isXMLSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
 
+func allXMLSpace(b []byte) bool {
+	for _, c := range b {
+		if !isXMLSpace(c) {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *xmlParser) misc() error {
 	for {
 		p.skipSpace()
@@ -380,8 +389,13 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 			if end < 0 {
 				end = len(p.src) - p.pos
 			}
-			text := string(p.src[p.pos : p.pos+end])
+			chunk := p.src[p.pos : p.pos+end]
 			p.pos += end
+			if typ != "state" && (comp == nil || (comp.Content != ContentRaw && comp.Content != ContentInline)) &&
+				(len(kids) == 0 || kids[len(kids)-1].node != nil) && allXMLSpace(chunk) {
+				continue
+			}
+			text := string(chunk)
 			if len(kids) > 0 && kids[len(kids)-1].node == nil {
 				kids[len(kids)-1].parts = append(kids[len(kids)-1].parts, text)
 			} else {
@@ -401,6 +415,9 @@ func (p *xmlParser) finish(n *Node, comp *Component, kids []rawChild, depth int)
 		content = ContentRaw
 	}
 	merged := kids
+	if len(merged) > 0 {
+		n.Children = make([]*Node, 0, len(merged))
+	}
 	for i, k := range merged {
 		if k.node != nil {
 			n.Children = append(n.Children, k.node)
