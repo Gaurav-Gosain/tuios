@@ -1511,7 +1511,7 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 		Subagent:   p.SubagentID,
 		IfSubagent: p.IfSubagentID,
 
-		HarnessIsCaller: p.AgentSessionID != "" && callerRunsHarness(cs, p.HarnessPID),
+		HarnessIsCaller: callerRunsHarness(cs, p.HarnessPID),
 
 		SessionStart: p.SessionStart,
 		SharedServer: d.agentMatcher.registry.SharedServer(p.Harness),

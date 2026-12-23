@@ -460,6 +460,29 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 	st.Name = s.Name()
 	s.state = st
 	s.publishTabKeys(st.WorkspaceTabKeys)
+	for _, w := range st.Windows {
+		a, ok := rec.Agents[w.ID]
+		if !ok {
+			continue
+		}
+		if a.Source != "" {
+			s.setAgentClaim(w.ID, agentClaim{source: a.Source, harness: w.AgentHarness, auto: a.Auto, sawProcess: a.SawProcess})
+		}
+		if a.PID > 1 || a.Gone {
+			h := harnessProc{pid: a.PID, start: a.Start, timed: a.Timed, gone: a.Gone}
+			h.exe.Dev, h.exe.Ino = a.Dev, a.Ino
+			if s.agentHarnessPIDs == nil {
+				s.agentHarnessPIDs = make(map[string]harnessProc)
+			}
+			s.agentHarnessPIDs[w.ID] = h
+		}
+		if a.SharedOwner != "" {
+			if s.agentSharedGuards == nil {
+				s.agentSharedGuards = make(map[string]sharedGuard)
+			}
+			s.agentSharedGuards[w.ID] = sharedGuard{harness: a.SharedHarness, owner: a.SharedOwner, history: a.History}
+		}
+	}
 	s.returnTo = maps.Clone(rec.ReturnTo)
 	s.workspaceTrail = slices.Clone(rec.WorkspaceTrail)
 	s.noteStateChangeLocked()

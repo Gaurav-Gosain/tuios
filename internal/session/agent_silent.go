@@ -34,7 +34,7 @@ func (s *Session) lastHeardLocked(w *WindowState) int64 {
 
 func (s *Session) noteHeardLocked(w *WindowState, claim agentClaim, held bool, r AgentReport) bool {
 	if r.Source != AgentSourceReport || !held || claim.source.Rank() != AgentSourceReport.Rank() ||
-		sessionGuard(w, claim, held, s.agentHarnessPIDs[w.ID].pid, s.agentSharedGuards[w.ID], r) != "" {
+		sessionGuard(w, held, s.agentHarnessPIDs[w.ID], s.agentSharedGuards[w.ID], r) != "" {
 		return false
 	}
 	claim.heardAt = time.Now().UnixNano()

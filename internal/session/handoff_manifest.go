@@ -33,17 +33,29 @@ type handoffHeader struct {
 	Panes    int    `json:"panes"`
 }
 
+type handoffAgent struct {
+	PID                        int
+	Start                      uint64
+	Dev, Ino                   uint64
+	Timed, Gone                bool
+	Source                     AgentSource
+	Auto, SawProcess           bool
+	SharedHarness, SharedOwner string
+	History                    []string
+}
+
 type handoffSession struct {
-	State           *SessionState       `json:"state"`
-	ID              string              `json:"id"`
-	StartDir        string              `json:"start_dir,omitempty"`
-	WindowStartDirs map[string]string   `json:"window_start_dirs,omitempty"`
-	LastUsed        int64               `json:"last_used,omitempty"`
-	Created         int64               `json:"created,omitempty"`
-	LastActive      int64               `json:"last_active,omitempty"`
-	ReturnTo        map[int]int         `json:"return_to,omitempty"`
-	WorkspaceTrail  []int               `json:"workspace_trail,omitempty"`
-	ReportColors    handoffReportColors `json:"report_colors,omitzero"`
+	Agents          map[string]handoffAgent `json:"agents,omitempty"`
+	State           *SessionState           `json:"state"`
+	ID              string                  `json:"id"`
+	StartDir        string                  `json:"start_dir,omitempty"`
+	WindowStartDirs map[string]string       `json:"window_start_dirs,omitempty"`
+	LastUsed        int64                   `json:"last_used,omitempty"`
+	Created         int64                   `json:"created,omitempty"`
+	LastActive      int64                   `json:"last_active,omitempty"`
+	ReturnTo        map[int]int             `json:"return_to,omitempty"`
+	WorkspaceTrail  []int                   `json:"workspace_trail,omitempty"`
+	ReportColors    handoffReportColors     `json:"report_colors,omitzero"`
 }
 
 type handoffReportColors struct {

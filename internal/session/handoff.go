@@ -606,6 +606,20 @@ func (s *Session) handoffRecord() handoffSession {
 	rec.Created = s.Created.UnixNano()
 	rec.LastActive = s.LastActive().UnixNano()
 	s.stateMu.RLock()
+	for _, w := range st.Windows {
+		h, c, g := s.agentHarnessPIDs[w.ID], s.agentClaims[w.ID], s.agentSharedGuards[w.ID]
+		if h.pid == 0 && c.source == "" && g.owner == "" {
+			continue
+		}
+		if rec.Agents == nil {
+			rec.Agents = make(map[string]handoffAgent)
+		}
+		rec.Agents[w.ID] = handoffAgent{
+			PID: h.pid, Start: h.start, Dev: h.exe.Dev, Ino: h.exe.Ino, Timed: h.timed, Gone: h.gone,
+			Source: c.source, Auto: c.auto, SawProcess: c.sawProcess,
+			SharedHarness: g.harness, SharedOwner: g.owner, History: slices.Clone(g.history),
+		}
+	}
 	rec.ReturnTo = maps.Clone(s.returnTo)
 	rec.WorkspaceTrail = slices.Clone(s.workspaceTrail)
 	s.stateMu.RUnlock()
