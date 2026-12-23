@@ -229,3 +229,21 @@ func TestTerminalTouchTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestTabletSettingsUseTheDetailSpace(t *testing.T) {
+	a := New(&artBackend{}, Hooks{}, Settings{})
+	a.SetTab(TabSettings)
+	tt := ui.NewTester(a.View, 1280, 800)
+	frames(tt)
+	if tt.HasText("Choose an agent or a pane.") {
+		t.Fatal(tt.Texts())
+	}
+	look, notifications := box(t, tt, "Look"), box(t, tt, "Notifications")
+	if notifications.X < 600 || !same(look.Y, notifications.Y) {
+		t.Fatalf("Look %v, Notifications %v", look, notifications)
+	}
+	click(t, tt, "Always")
+	if a.Set.KeyBar != KeyBarAlways {
+		t.Fatal(a.Set.KeyBar)
+	}
+}

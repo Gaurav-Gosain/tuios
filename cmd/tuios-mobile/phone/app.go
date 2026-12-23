@@ -583,7 +583,8 @@ func (a *App) regions(c *ui.Context, s *Style) {
 	}
 	ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
 		a.rail(c, s)
-		if l.Regions == 1 || a.reviewFills(c) {
+		settings := a.tab == TabSettings && a.top() == nil && l.Second.Empty()
+		if l.Regions == 1 || settings || a.reviewFills(c) {
 			ui.Column(c.Key("one")).Grow(1).Basis(0).Children(func() {
 				if r := a.top(); r != nil {
 					a.route(c, s, *r, true)

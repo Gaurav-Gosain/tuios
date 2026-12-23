@@ -11,59 +11,76 @@ import (
 func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 	a.screenTitle(c, s, "Settings", nil)
 	ui.Scroll(c.Key("settings")).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
-			s.Section(c, "Look", 0)
-			a.group(c, s, func() {
-				a.choice(c, s, "Appearance", []string{"System", "Dark", "Light"}, int(a.Set.Appearance), func(i int) {
-					a.Set.Appearance = Appearance(i)
+		body := ui.Column(c).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin)
+		w, _ := c.Size()
+		wide := !compact && a.lay.Second.Empty() && w >= 1000 && a.top() == nil
+		if wide {
+			body.Row().AlignItems(ui.Start).Gap(24)
+		}
+		body.Children(func() {
+			column := func(content func()) {
+				if !wide {
+					content()
+					return
+				}
+				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(content)
+			}
+			column(func() {
+				s.Section(c, "Look", 0)
+				a.group(c, s, func() {
+					a.choice(c, s, "Appearance", []string{"System", "Dark", "Light"}, int(a.Set.Appearance), func(i int) {
+						a.Set.Appearance = Appearance(i)
+					})
+				})
+				s.Section(c, "Keys", 0)
+				a.group(c, s, func() {
+					a.choice(c, s, "Key bar", []string{"When needed", "Always"}, int(a.Set.KeyBar), func(i int) {
+						a.Set.KeyBar = KeyBarMode(i)
+					})
+					a.note(c, s, "Select “When needed” to hide the key bar when you connect a keyboard.")
+					a.hardwareShortcuts(c, s)
 				})
 			})
-			s.Section(c, "Keys", 0)
-			a.group(c, s, func() {
-				a.choice(c, s, "Key bar", []string{"When needed", "Always"}, int(a.Set.KeyBar), func(i int) {
-					a.Set.KeyBar = KeyBarMode(i)
-				})
-				a.note(c, s, "Select “When needed” to hide the key bar when you connect a keyboard.")
-				a.hardwareShortcuts(c, s)
-			})
-			s.Section(c, "Notifications", 0)
-			a.group(c, s, func() {
-				was := a.Set.Notifications
-				a.toggle(c, s, "Agents that need you", "A notification for each request that is not on the screen.", &a.Set.Notifications)
-				if a.Set.Notifications && !was {
-					a.askNotify()
-				}
-				if a.Set.Notifications && a.Set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked() {
-					a.note(c, s, "The device blocks notifications from tuios.")
-					if a.Hooks.NotifySettings != nil && s.WrapPill(c.Key("notify-settings"), "Open the device settings", btnSecondary).AlignSelf(ui.Start).Margin(0, 16, 14, 16).Clicked() {
-						a.Hooks.NotifySettings()
-					}
-				}
-				if a.Hooks.PushStatus != nil {
-					wasPush := a.Set.PushClosed
-					a.toggle(c, s, "Also while the app is closed", "Each machine sends the notification encrypted for this device, through a UnifiedPush app such as ntfy.", &a.Set.PushClosed)
-					if a.Set.PushClosed && !wasPush {
+			column(func() {
+				s.Section(c, "Notifications", 0)
+				a.group(c, s, func() {
+					was := a.Set.Notifications
+					a.toggle(c, s, "Agents that need you", "A notification for each request that is not on the screen.", &a.Set.Notifications)
+					if a.Set.Notifications && !was {
 						a.askNotify()
 					}
-					if st := a.Hooks.PushStatus(); st != "" {
-						a.note(c, s, st)
+					if a.Set.Notifications && a.Set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked() {
+						a.note(c, s, "The device blocks notifications from tuios.")
+						if a.Hooks.NotifySettings != nil && s.WrapPill(c.Key("notify-settings"), "Open the device settings", btnSecondary).AlignSelf(ui.Start).Margin(0, 16, 14, 16).Clicked() {
+							a.Hooks.NotifySettings()
+						}
 					}
-				}
-			})
-			s.Section(c, "This device", 0)
-			a.group(c, s, func() {
-				ui.Column(c).Padding(14, 16).Gap(8).Children(func() {
-					s.Txt(c, "Public key", s.Type.RowName, s.Text)
-					s.Mono(c, a.B.PublicKey(), appui.Font{Size: 12, Line: 18, Weight: 400}, s.Text2).Wrap().Selectable()
-					if s.Pill(c.Key("copy"), "Copy the key", btnSecondary, 48).AlignSelf(ui.Start).Clicked() && a.Hooks.Copy != nil {
-						a.Hooks.Copy(a.B.PublicKey())
-						a.Toast("Copied the key.")
+					if a.Hooks.PushStatus != nil {
+						wasPush := a.Set.PushClosed
+						a.toggle(c, s, "Also while the app is closed", "Each machine sends the notification encrypted for this device, through a UnifiedPush app such as ntfy.", &a.Set.PushClosed)
+						if a.Set.PushClosed && !wasPush {
+							a.askNotify()
+						}
+						if st := a.Hooks.PushStatus(); st != "" {
+							a.note(c, s, st)
+						}
 					}
 				})
-			})
-			s.Section(c, "About", 0)
-			a.group(c, s, func() {
-				a.field(c, s, "Version", a.Hooks.Version)
+				s.Section(c, "This device", 0)
+				a.group(c, s, func() {
+					ui.Column(c).Padding(14, 16).Gap(8).Children(func() {
+						s.Txt(c, "Public key", s.Type.RowName, s.Text)
+						s.Mono(c, a.B.PublicKey(), appui.Font{Size: 12, Line: 18, Weight: 400}, s.Text2).Wrap().Selectable()
+						if s.Pill(c.Key("copy"), "Copy the key", btnSecondary, 48).AlignSelf(ui.Start).Clicked() && a.Hooks.Copy != nil {
+							a.Hooks.Copy(a.B.PublicKey())
+							a.Toast("Copied the key.")
+						}
+					})
+				})
+				s.Section(c, "About", 0)
+				a.group(c, s, func() {
+					a.field(c, s, "Version", a.Hooks.Version)
+				})
 			})
 		})
 	})
