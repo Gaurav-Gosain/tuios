@@ -100,18 +100,27 @@ func TestAnAgentReportsThroughACommand(t *testing.T) {
 	tool := func(name string) string {
 		return put(name+".sh", "echo $$ > "+filepath.Join(dir, name)+"\nsleep 600\n:\n")
 	}
-	nested := put("nested.sh", "bash "+tool("nestedtool")+"\n:\n")
-	agent := put("agent.sh", "bash "+tool("tool")+" &\n(exec -a codex bash "+nested+") &\nwait\n")
-
-	s := makeSessionWithWindow(t, d, "command")
-	w := s.GetState().Windows[0].ID
-	runInPane(t, d, s, w, "exec bash -c 'exec -a claude bash "+agent+"'")
-	own, inner := pid("tool"), pid("nestedtool")
-	if d.harnessOutsidePane(&connState{peerPID: own}, s, w, 0) {
-		t.Error("a command of the agent could not report for its pane")
-	}
-	if !d.harnessOutsidePane(&connState{peerPID: inner}, s, w, 0) {
-		t.Error("a command of a nested agent reported for the pane")
+	for _, name := range []string{"codex", "claude"} {
+		nested := put("nested-"+name, "bash "+tool("inner-"+name)+"\n:\n")
+		agent := put("agent-"+name, "bash "+tool("own-"+name)+" &\n(exec -a "+name+" bash "+nested+") &\nwait\n")
+		s := makeSessionWithWindow(t, d, "command-"+name)
+		w := s.GetState().Windows[0]
+		runInPane(t, d, s, w.ID, "exec bash -c 'exec -a claude bash "+agent+"'")
+		own, inner := pid("own-"+name), pid("inner-"+name)
+		for _, owned := range []bool{false, true} {
+			if owned {
+				r := AgentReport{State: AgentStateWorking, Harness: "claude-code", SessionID: "outer", HarnessPID: s.GetPTY(w.PTYID).ShellPID(), HarnessIsCaller: true}
+				if _, ok, err := s.ApplyAgentReport(w.ID, r); err != nil || !ok {
+					t.Fatalf("the report of the agent: %v, %v", ok, err)
+				}
+			}
+			if d.harnessOutsidePane(&connState{peerPID: own}, s, w.ID, 0) {
+				t.Errorf("owner known %v: a command of the agent could not report for its pane", owned)
+			}
+			if !d.harnessOutsidePane(&connState{peerPID: inner}, s, w.ID, 0) {
+				t.Errorf("owner known %v: a command of a nested %s reported for the pane", owned, name)
+			}
+		}
 	}
 
 	image, err := os.ReadFile(bash)
@@ -121,11 +130,13 @@ func TestAnAgentReportsThroughACommand(t *testing.T) {
 	node := put("node", string(image))
 	codex := put("real.sh", "echo $$ > "+filepath.Join(dir, "codex")+"\nsleep 600\n:\n")
 	launcher := put("node_modules/@openai/codex/bin/codex.js", "(exec -a codex bash "+codex+") &\nwait\n")
-	s = makeSessionWithWindow(t, d, "launcher")
-	w = s.GetState().Windows[0].ID
+	s := makeSessionWithWindow(t, d, "launcher")
+	w := s.GetState().Windows[0].ID
 	runInPane(t, d, s, w, "exec "+node+" "+launcher)
 	real := pid("codex")
-	if d.harnessOutsidePane(&connState{peerPID: real}, s, w, real) {
-		t.Error("the first hook of a Codex that Node started was refused")
+	for _, harnessPID := range []int{real, 0} {
+		if d.harnessOutsidePane(&connState{peerPID: real}, s, w, harnessPID) {
+			t.Errorf("harness pid %d: a report of a Codex that Node started was refused", harnessPID)
+		}
 	}
 }

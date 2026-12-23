@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
+	"github.com/Gaurav-Gosain/tuios/internal/harness"
 )
 
 func (d *Daemon) harnessOutsidePane(cs *connState, sess *Session, target string, harnessPID int) bool {
@@ -63,27 +64,22 @@ func (d *Daemon) harnessOf(pid int) string {
 }
 
 func (d *Daemon) agentAbove(pid, root int) int {
-	agent, id := 0, ""
 	for depth := 0; depth <= paneOriginMaxDepth && pid > 1; depth++ {
-		at := d.harnessOf(pid)
-		if agent != 0 && at != id {
-			break
-		}
-		if at != "" {
-			agent, id = pid, at
+		if d.harnessOf(pid) != "" {
+			return pid
 		}
 		next, _, ok := readProcLineage(pid)
 		if !ok || pid == root {
-			break
+			return 0
 		}
 		pid = next
 	}
-	return agent
+	return 0
 }
 
 func (d *Daemon) launchedBy(launcher detection, pid int) bool {
 	parent, _, ok := readProcLineage(pid)
-	return ok && parent > 1 && parent == launcher.proc.pid && launcher.proc.proc().Wraps() && d.harnessOf(pid) == launcher.harness
+	return ok && parent > 1 && parent == launcher.proc.pid && harness.IsInterpreter(launcher.proc.proc().Argv0Base()) && d.harnessOf(pid) == launcher.harness
 }
 
 func (d *Daemon) harnessLeftPane(cs *connState, sess *Session, target string, harnessPID int) bool {
