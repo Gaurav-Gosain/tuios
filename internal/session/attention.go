@@ -654,6 +654,8 @@ func (a *attentionStore) payerLocked(next *AttentionItem) *AttentionItem {
 	pays := func(it *AttentionItem) bool {
 		source := attentionSource(it)
 		switch {
+		case it.Kind == AttentionMail && next.Kind == AttentionMail:
+			return mail >= mailRoom && (source == own || sources[source] > after)
 		case it.Kind == AttentionMail && mail <= mailRoom:
 			return false
 		case next.Kind == AttentionMail && mail < mailRoom:
