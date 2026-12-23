@@ -26,7 +26,7 @@ func peekExit(pid int) error {
 		break
 	}
 	if mux := sharedEpollMux(); mux != nil {
-		if fd, err := unix.PidfdOpen(pid, unix.PIDFD_NONBLOCK); err == nil {
+		if fd, err := unix.PidfdOpen(pid, 0); err == nil {
 			_ = mux.waitFD(fd)
 			_ = unix.Close(fd)
 		}
@@ -46,7 +46,11 @@ func blockingPeekExit(pid int) error {
 }
 
 func waitForeignExit(pid int) (code, sig int) {
-	fd, err := unix.PidfdOpen(pid, unix.PIDFD_NONBLOCK)
+	return waitForeignPID(pid, unix.PidfdOpen)
+}
+
+func waitForeignPID(pid int, open func(int, int) (int, error)) (code, sig int) {
+	fd, err := open(pid, 0)
 	if err != nil {
 		return -1, 0
 	}

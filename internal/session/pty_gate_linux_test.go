@@ -25,6 +25,11 @@ func selfThreadCount(t *testing.T) int {
 // PTY read gates and child exit peeks share one epoll loop instead of pinning
 // two OS threads per pane, and still wake promptly on output or exit.
 func TestLinuxEpollMuxMultiplexesReadGatesAndExitPeeks(t *testing.T) {
+	fd, err := unix.PidfdOpen(os.Getpid(), 0)
+	if err != nil {
+		t.Skipf("pidfd_open is unavailable: %v", err)
+	}
+	_ = unix.Close(fd)
 	const n = 20
 	mux := sharedEpollMux()
 	if mux == nil {
