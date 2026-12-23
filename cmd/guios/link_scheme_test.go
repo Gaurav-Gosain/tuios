@@ -7,6 +7,22 @@ import (
 	"testing"
 )
 
+// TestALinkToAnotherMachineIsNotAFile: on Windows, the look at such a path
+// already logs in on the machine that the link names.
+func TestALinkToAnotherMachineIsNotAFile(t *testing.T) {
+	for path, want := range map[string]bool{
+		"//evil.example/share": true, `\\evil.example\share`: true, `/\evil.example\share`: true,
+		`C:\notes.txt`: false, "/notes.txt": false, "notes.txt": false, "": false,
+	} {
+		if got := networkPath("windows", path); got != want {
+			t.Errorf("networkPath(%q) = %v, want %v", path, got, want)
+		}
+		if networkPath("linux", path) {
+			t.Errorf("%q names another machine on Linux", path)
+		}
+	}
+}
+
 func TestLocalPaneLinkSchemes(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "open.log")
 	old := openLog

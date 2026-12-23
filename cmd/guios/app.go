@@ -1244,8 +1244,15 @@ func linkScheme(link string) string {
 	return strings.ToLower(u.Scheme)
 }
 
+func networkPath(goos, path string) bool {
+	return goos == "windows" && len(path) > 1 && strings.ContainsRune("/\\", rune(path[0])) && strings.ContainsRune("/\\", rune(path[1]))
+}
+
 func (a *App) resolvePath(id, link string) string {
 	path := lineSuffix.ReplaceAllString(link, "")
+	if networkPath(runtime.GOOS, path) {
+		return ""
+	}
 	if strings.HasPrefix(path, "~/") || runtime.GOOS == "windows" && strings.HasPrefix(path, `~`) {
 		path = filepath.Join(proto.Home(), path[2:])
 	}
