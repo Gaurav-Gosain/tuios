@@ -9,6 +9,30 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
+func TestReadingHeader(t *testing.T) {
+	a := New(&artBackend{}, Hooks{}, Settings{})
+	state := readingState{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			a.talkHeader(c, a.Style(), Route{Title: "forecast"}, Row{}, true, &state)
+			ui.Text(c, "Start of list")
+		})
+	}, 390, 200)
+	full, _ := tt.Find("Start of list")
+	state.compact = true
+	frames(tt)
+	compact, ok := tt.Find("Start of list")
+	if !ok || full.Y-compact.Y < 24 || !tt.HasText("forecast") {
+		t.Fatalf("list starts at %v, was %v: %q", compact.Y, full.Y, tt.Texts())
+	}
+	for _, label := range []string{"Terminal", "Conversation menu", "Back"} {
+		b, ok := tt.Access(label)
+		if !ok || b.Bounds.W < 44 || b.Bounds.H < 44 {
+			t.Fatalf("%s target: %+v", label, b)
+		}
+	}
+}
+
 func TestReadingBarsKeepPlace(t *testing.T) {
 	b, a, tt := talkApp(t, 90, 393, 852)
 	openReader(t, b, tt)
@@ -22,7 +46,7 @@ func TestReadingBarsKeepPlace(t *testing.T) {
 	tt.FingerMove(164, 270)
 	tt.FingerMove(164, 360)
 	frames(tt)
-	if !tr.reading.compact || tt.HasText("Quiet · web") {
+	if !tr.reading.compact || tt.HasText("Quiet · web") || !tt.HasText("reader") {
 		t.Fatalf("bars did not shrink: %+v %q", tr.reading, tt.Texts())
 	}
 	wantAt(t, tt, "shrinking the bars", text, y+90)

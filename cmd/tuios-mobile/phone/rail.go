@@ -11,8 +11,6 @@ import (
 )
 
 const (
-	headerPad   = 8
-	readingPad  = 2
 	railWidth   = 44
 	markSpacing = 10
 )

@@ -318,23 +318,39 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 	if a.lay.Regions > 1 {
 		ring = s.Pane
 	}
-	pad := float32(headerPad)
-	if reading.compact {
-		pad = readingPad
+	head := ui.Row(c.Key("talk-header")).ObserveInput(reading.tap).AlignItems(ui.Center).Shrink(0)
+	button := func(c *ui.Context, icon, label string, filled bool) ui.Element {
+		if !reading.compact {
+			return s.IconButton(c, icon, label, 48, filled)
+		}
+		return ui.ButtonBase(c).Size(44, 44).Center().PaddingBottom(4).Label(label).Children(func() {
+			disc := ui.Box(c).Size(32, 32).Radius(16).Center()
+			if filled {
+				disc.Background(s.Fill)
+			}
+			disc.Children(func() { Icon(c, icon, 18, s.Text2) })
+		})
 	}
-	ui.Row(c.Key("talk-header")).ObserveInput(reading.tap).Padding(pad, 12, pad, 4).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
+	if reading.compact {
+		// The last four points of the touch targets extend past the rule.
+		head.PaddingX(4).Gap(2).Height(44).MarginBottom(-4).ZIndex(1)
+	} else {
+		head.Padding(8, 12, 8, 4).Gap(10)
+	}
+	head.Children(func() {
 		if alone {
-			if s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
+			if button(c.Key("back"), "chevron-left", "Back", false).Clicked() {
 				a.Back()
 			}
 		} else {
 			ui.Box(c).Width(8)
 		}
 		if reading.compact {
-			if dot != nil {
-				ui.Box(c).Size(8, 8).Radius(4).Background(*dot)
+			if dot == nil {
+				dot = &s.Text3
 			}
-			s.Txt(c, words, fontNav, s.Text2).SingleLine().Ellipsis("...").Grow(1).Basis(0)
+			ui.Box(c).Size(8, 8).Radius(4).Background(*dot).Margin(0, 6, 4, 4).Shrink(0)
+			s.paneTitle(c, r.Title, fontNav).SingleLine().Ellipsis("...").Grow(1).Basis(0).MarginBottom(4).Label(r.Title + ", " + words)
 		} else {
 			if w, _ := c.Size(); w >= largeTextWidth {
 				s.Tile(c, r.Harness, appui.PhoneTile, dot, ring)
@@ -344,7 +360,7 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 				s.Txt(c, words+" · "+meta(r.Session, r.Machine), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
 			})
 		}
-		if a.lay.Regions > 1 {
+		if !reading.compact && a.lay.Regions > 1 {
 			term := ui.ButtonBase(c.Key("terminal")).Row().Height(48).Radius(24).PaddingX(16).Gap(8).AlignItems(ui.Center).Background(s.Fill).Label("Terminal").Children(func() {
 				Icon(c, "terminal", 18, s.Text2)
 				s.Txt(c, "Terminal", fontNav, s.Text).SingleLine()
@@ -352,10 +368,10 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 			if term.Clicked() {
 				a.openTerminal(r)
 			}
-		} else if s.IconButton(c.Key("terminal"), "terminal", "Terminal", 48, true).Clicked() {
+		} else if button(c.Key("terminal"), "terminal", "Terminal", true).Clicked() {
 			a.openTerminal(r)
 		}
-		s.IconButton(c.Key("menu"), "ellipsis", "Conversation menu", 48, true).PopoverMenuButton(func(m *ui.Menu) {
+		button(c.Key("menu"), "ellipsis", "Conversation menu", true).PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item("Messages").Chosen() {
 				a.openOver(r, routeThread)
 			}
@@ -484,7 +500,7 @@ func (a *App) talkList(c *ui.Context, s *Style, r Route, t *talk, row Row) {
 		if t.reading.compact {
 			// Move the list up under the shorter header, keeping the origin
 			// of the rows fixed. The padding scrolls away with the first row.
-			list.PaddingTop(2 * (headerPad - readingPad))
+			list.PaddingTop(24)
 		}
 		if len(t.rail.rows) >= 3 {
 			list.Scrollbars(false).PaddingRight(backInset())
@@ -536,7 +552,7 @@ func (a *App) latestButton(c *ui.Context, s *Style, t *talk, blocks []appui.Bloc
 	}
 	bar.Children(func() {
 		b := ui.ButtonBase(c.Key("to-latest")).Row().Height(48).Radius(24).Padding(0, 18, 0, 14).Gap(6).AlignItems(ui.Center).
-			Background(s.Raised).Border(1, s.Line2).Shadow(0, 8, 24, -8, ui.RGBA(0, 0, 0, shadowAlpha(s))).Label("Jump to the latest message").Children(func() {
+			Background(s.Raised).Border(1, s.Line2).Label("Jump to the latest message").Children(func() {
 			Icon(c, "arrow-down", 16, s.Text2)
 			s.Txt(c, label, fontNav, s.Text).SingleLine().FontFeatures("tnum")
 		})
