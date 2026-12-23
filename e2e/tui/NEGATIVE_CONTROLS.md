@@ -606,7 +606,7 @@ a binary of main (dc6d566fb), and this branch with one change each.
 | Main | `TestShellIntegrationZshByDefault` | `run "true": exit 1: ... has not sent OSC 133 marks` | **caught** |
 | Main | `TestShellIntegrationNarrowPaneKeepsOnePrompt` | `the narrowed pane shows the prompt 2 times, want 1` | **caught** |
 | Main | `TestShellIntegrationOff` | the run refusal passes, as it must; the doctor check fails (main has no `integration` field) | not a control of the option |
-| Main | `TestShellIntegrationLeavesAMarkingSetupAlone` | passes: main adds no marks to count | not a control |
+| The scripts add no C and D beside the user's own | `TestShellIntegrationLeavesAMarkingSetupAlone` | the pane sends 2 C marks, want 4 | **caught** |
 | `shellIntegrationFor` always true | `TestShellIntegrationOff` | `run in a pane with integration off exited 0, want a refusal for no marks` | **caught** |
 | The scripts send every mark, with no look at the user's setup | `TestShellIntegrationLeavesAMarkingSetupAlone` | bash and zsh: `the pane sent 4 C marks, want 2, one set: map[A:6 B:3 C:4 D:6]` | **caught** |
 

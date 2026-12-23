@@ -2265,8 +2265,10 @@ tuios does not change your files:
 - **fish 4** and **nushell** send the marks themselves, so tuios adds nothing.
 - Other shells start as they are.
 
-When your own setup already sends a mark, for example from a prompt theme or
-your own `precmd`, tuios does not send that mark again.
+When your own setup already sends the marks for the prompt, for example from a
+prompt theme or your own `precmd`, tuios does not send them again. tuios always
+sends its own marks for the start and the end of a command. They hold a random
+key, so `tuios run` can tell them from marks that a command prints.
 
 The files are in `$XDG_STATE_HOME/tuios/shell-integration`, by default
 `~/.local/state/tuios/shell-integration`. tuios writes them once and checks
@@ -5938,7 +5940,7 @@ TUIOS does not change your files:
 - **bash** starts with `--rcfile` set to a file that reads your `~/.bashrc` and then adds the marks. Your `PS1`, `PROMPT_COMMAND`, traps and `set -e` stay as they are. This needs bash 4.4 or newer.
 - **fish 4** and **nushell** send the marks themselves, so TUIOS adds nothing. Other shells start as they are.
 
-When your own prompt already sends a mark, TUIOS does not send that mark again. A shell starts less than 1 ms slower. To turn it off:
+When your own prompt already sends the prompt marks, TUIOS does not send them again. TUIOS always sends its own marks for the start and the end of a command. A shell starts less than 1 ms slower. To turn it off:
 
 ```toml
 [shell]

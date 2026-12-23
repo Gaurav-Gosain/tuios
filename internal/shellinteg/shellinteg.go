@@ -24,8 +24,9 @@
 // The daemon uses it to tell a mark of the shell from a mark in the text that
 // a command prints.
 //
-// Each script looks at what the user's own setup sends first and sends only
-// the marks it does not, so a prompt that marks itself is not marked twice.
+// Each script looks at what the user's own setup sends first and leaves the A
+// and B marks to it, so a prompt that marks itself is not marked twice. The C
+// and D marks are always sent, because only those of tuios carry the key.
 //
 // The files are written once to a folder under the XDG state home, named by
 // the hash of their content, and checked against it the first time a

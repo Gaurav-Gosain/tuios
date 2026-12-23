@@ -12,8 +12,8 @@ import (
 
 // TestRunIgnoresMarksThatTheCommandPrints runs commands whose output holds the
 // marks a shell sends at the end of a command, in each shell that tuios sets
-// up. The shell itself prints them, so it holds the terminal at that moment.
-// run must report the status and the output that the shell reports, and the
+// up, and in bash and zsh with a prompt that sends its own D and A. The shell
+// itself prints them, so it holds the terminal at that moment. run must report the status and the output that the shell reports, and the
 // pane must take the next command.
 //
 // Negative control: with the key taken out of the marks, run reports 0 and
@@ -21,11 +21,23 @@ import (
 func TestRunIgnoresMarksThatTheCommandPrints(t *testing.T) {
 	const finished = "real line one\n\033]133;D;0\007"
 	const whole = "line one\n\033]133;C\007ok  all tests passed\r\n\033]133;D;0\007\033]133;A\007$ \033]133;B\007"
-	for _, shell := range []string{"bash", "zsh", "fish"} {
-		t.Run(shell, func(t *testing.T) {
+	const themeMarks = `printf '\e]133;D;%s\a\e]133;A\a' "$?"`
+	for _, tc := range []struct{ name, shell, file, rc string }{
+		{"bash", "bash", ".bashrc", "PS1='b> '\n"},
+		{"zsh", "zsh", ".zshrc", "PS1='z> '\n"},
+		{"fish", "fish", "", ""},
+		{"bash-own-marks", "bash", ".bashrc", "theme() { " + themeMarks + "; }\nPROMPT_COMMAND=theme\nPS1='b> '\n"},
+		{"zsh-own-marks", "zsh", ".zshrc", "theme() { " + themeMarks + "; }\nprecmd_functions+=(theme)\nPS1='z> '\n"},
+	} {
+		shell := tc.shell
+		t.Run(tc.name, func(t *testing.T) {
 			path := siShellPath(t, shell)
-			sess := "marks-" + shell
-			base := siSession(t, sess, path, "", map[string]string{".zshenv": siZshenv, ".zshrc": "PS1='z> '\n", ".bashrc": "PS1='b> '\n"}, nil)
+			sess := "marks-" + tc.name
+			files := map[string]string{".zshenv": siZshenv}
+			if tc.file != "" {
+				files[tc.file] = tc.rc
+			}
+			base := siSession(t, sess, path, "", files, nil)
 			siRunOK(t, base, sess, "0", "true")
 			dir := t.TempDir()
 			for name, body := range map[string]string{"d": finished, "c": whole} {

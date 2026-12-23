@@ -3,8 +3,9 @@
 # The marks are OSC 133: A where the prompt starts, B where the input starts,
 # C when a command runs and D with its exit status when it finishes. They
 # print nothing on the screen. The setup waits for the first prompt, after
-# .zshrc, so it can see which marks the user's own setup already sends and
-# leave those to it.
+# .zshrc, so it can see which marks the user's own setup already sends. It
+# leaves A and B to it. It always sends C and D, because its own carry a key
+# and the user's do not. The daemon takes two of them at one place as one.
 
 [[ -o interactive ]] || 'builtin' 'return' 0
 (( ${+_tuios_marks} )) && 'builtin' 'return' 0
@@ -18,15 +19,22 @@ _tuios_init() {
     'builtin' 'zmodload' zsh/parameter 2>/dev/null
     'builtin' 'local' f m text="$PS1"
     for f in $precmd_functions $preexec_functions precmd preexec; do
-        [[ $f == _tuios_(init|precmd|preexec) ]] && continue
+        [[ $f == _tuios_* ]] && continue
         text+=$'\n'"${functions[$f]-}"
     done
     for m in A B C D; do
         [[ $text == *"133;$m"* ]] || _tuios_marks+=$m
     done
+    _tuios_new_key
+    [[ -n $_tuios_key ]] && _tuios_marks+=CD
     [[ -n $_tuios_marks ]] || 'builtin' 'return' 0
-    [[ $_tuios_marks == *C*D* ]] && _tuios_new_key
     [[ $_tuios_marks == *C* ]] && preexec_functions+=(_tuios_preexec)
+    # The user's hooks send A, so D must go before them: a D after an A would
+    # end the prompt that has just started.
+    if [[ $_tuios_marks == *D* && $_tuios_marks != *A* ]]; then
+        _tuios_marks=${_tuios_marks//D/}
+        precmd_functions=(_tuios_done $precmd_functions)
+    fi
     precmd_functions+=(_tuios_precmd)
     # This prompt's hooks were fixed before _tuios_precmd joined them, so it
     # runs now.
@@ -56,6 +64,11 @@ _tuios_line_init() {
     (( _tuios_first_line )) || 'builtin' 'return' 0
     _tuios_first_line=0
     [[ $PS1 == *'133;B'* ]] || 'builtin' 'print' -rn -- $'\e]133;B\a'
+}
+
+# _tuios_done sends D before the user's own prompt hooks.
+_tuios_done() {
+    'builtin' 'print' -rn -- $'\e]133;D;'"$?$_tuios_key"$'\a'
 }
 
 # _tuios_precmd sends D with the status of the command that finished and A

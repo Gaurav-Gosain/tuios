@@ -86,7 +86,7 @@ func siRunOK(t *testing.T, base, sess, window, command string) string {
 		if code == 0 {
 			return out
 		}
-		if time.Now().After(deadline) || !strings.Contains(out, "not_at_prompt") && !strings.Contains(out, "no_shell_integration") && !strings.Contains(out, "has not sent OSC 133 marks") {
+		if time.Now().After(deadline) || !strings.Contains(out, "is not at its prompt") && !strings.Contains(out, "no_shell_integration") && !strings.Contains(out, "has not sent OSC 133 marks") {
 			t.Fatalf("run %q: exit %d: %s", command, code, out)
 		}
 		time.Sleep(200 * time.Millisecond)
@@ -279,11 +279,14 @@ func TestShellIntegrationOff(t *testing.T) {
 
 // TestShellIntegrationLeavesAMarkingSetupAlone: a user whose own setup
 // already sends every mark, as a prompt theme with OSC 133 does, gets no
-// second set from tuios. After two commands the pane's raw output holds one
-// C per command and one A, B and D per prompt.
+// second A and B from tuios. After two commands the pane's raw output holds
+// one A and B per prompt. It holds two C per command and two D per prompt: the
+// user's own, and one with the key of tuios, which run needs. The D of tuios
+// comes before the A of the prompt. The first prompt of zsh has no D of tuios:
+// zsh fixes the hooks of a prompt before tuios can look at the user's setup.
 //
 // Negative control: with the script's look at the user's setup taken out
-// (every mark sent), the counts double.
+// (every mark sent), the A and B counts double.
 func TestShellIntegrationLeavesAMarkingSetupAlone(t *testing.T) {
 	cases := []struct {
 		shell, file, rc, prompt string
@@ -320,10 +323,19 @@ PS1=$'THEMED> %{\e]133;B\a%}'
 			siSave(t, tc.shell+"-raw.txt", fmt.Sprintf("%q\n", raw))
 			siSave(t, tc.shell+"-pane.txt", screen)
 			got := siMarkCounts(raw)
-			want := map[string]int{"A": 3, "B": 3, "C": 2, "D": 3}
+			first := 0
+			if tc.shell == "zsh" {
+				first = 1
+			}
+			want := map[string]int{"A": 3, "B": 3, "C": 4, "D": 6 - first}
 			for m, n := range want {
 				if got[m] != n {
-					t.Fatalf("ASSERTION: the pane sent %d %s marks, want %d, one set: %v", got[m], m, n, got)
+					t.Fatalf("ASSERTION: the pane sent %d %s marks, want %d: %v", got[m], m, n, got)
+				}
+			}
+			for i, prompt := range strings.Split(raw, "\x1b]133;A\a")[first:3] {
+				if strings.Count(prompt, "\x1b]133;D;0;tuios=") != 1 {
+					t.Fatalf("ASSERTION: before prompt %d the pane sent %q, want one D with a key", i, prompt)
 				}
 			}
 		})

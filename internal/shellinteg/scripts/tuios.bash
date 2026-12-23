@@ -4,8 +4,10 @@
 # then reads in place of ~/.bashrc. The file reads ~/.bashrc, as bash would
 # have (or the login files, below), and then makes bash mark its prompts and commands with OSC 133: A
 # where the prompt starts, B where the input starts, C when a command runs and
-# D with its exit status when it finishes. It prints nothing but those marks,
-# and it sends no mark that the user's own setup already sends.
+# D with its exit status when it finishes. It prints nothing but those marks.
+# It sends no A and no B when the user's own setup sends them. It always sends
+# C and D, because its own carry a key and the user's do not. The daemon takes
+# two of them at one place as one.
 #
 # Turn it off with [shell] integration = "off" in the tuios config.
 
@@ -76,7 +78,7 @@ if [[ $- == *i* && -z ${__tuios_marks+x} && -z ${TUIOS_NO_MARKS-} ]] &&
                 __tuios_marks+=$mark
             fi
         done
-        if [[ -z $__tuios_marks || ${PROMPT_COMMAND@a} == *r* ]]; then
+        if [[ ${PROMPT_COMMAND@a} == *r* ]]; then
             __tuios_marks=
             return 0
         fi
@@ -84,18 +86,29 @@ if [[ $- == *i* && -z ${__tuios_marks+x} && -z ${TUIOS_NO_MARKS-} ]] &&
         # cannot hold it, so tuios run does not take a mark in that text for
         # the end of the command.
         __tuios_key=
-        if [[ $__tuios_marks == *C*D* && -r /dev/urandom ]]; then
+        if [[ -r /dev/urandom ]]; then
             builtin local LC_ALL=C key=
             IFS= builtin read -rN 128 key </dev/urandom
             key=${key//[^a-zA-Z0-9]/}
             if ((${#key} >= 16)); then
                 __tuios_key=";tuios=${key:0:32}"
+                __tuios_marks+=CD
             fi
+        fi
+        if [[ -z $__tuios_marks ]]; then
+            return 0
         fi
         if [[ $__tuios_marks == *C* ]]; then
             # bash prints PS0 after it reads a command line and before the
             # command runs, and prints nothing for an empty line.
             PS0+='\e]133;C'"${__tuios_key-}"'\a'
+        fi
+        # The user's hooks send A, so D must go before them: a D after an A
+        # would end the prompt that has just started.
+        builtin local first=
+        if [[ $__tuios_marks == *D* && $__tuios_marks != *A* ]]; then
+            first=1
+            __tuios_marks=${__tuios_marks//D/}
         fi
         if ((BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1))); then
             # bash 5.1 runs each element of a PROMPT_COMMAND array with the
@@ -108,6 +121,9 @@ if [[ $- == *i* && -z ${__tuios_marks+x} && -z ${TUIOS_NO_MARKS-} ]] &&
             else
                 PROMPT_COMMAND=(__tuios_precmd)
             fi
+            if [[ -n $first ]]; then
+                PROMPT_COMMAND=(__tuios_done "${PROMPT_COMMAND[@]}")
+            fi
         else
             # Older bash runs one PROMPT_COMMAND string. The status is saved
             # first and given back to the user's commands.
@@ -115,6 +131,9 @@ if [[ $- == *i* && -z ${__tuios_marks+x} && -z ${TUIOS_NO_MARKS-} ]] &&
                 PROMPT_COMMAND=$'__tuios_status=$?\n__tuios_restore\n'"$PROMPT_COMMAND"$'\n__tuios_precmd'
             else
                 PROMPT_COMMAND=$'__tuios_status=$?\n__tuios_precmd'
+            fi
+            if [[ -n $first ]]; then
+                PROMPT_COMMAND=${PROMPT_COMMAND/$'\n'/$'\n__tuios_done\n'}
             fi
         fi
         return 0
@@ -127,6 +146,13 @@ if [[ $- == *i* && -z ${__tuios_marks+x} && -z ${TUIOS_NO_MARKS-} ]] &&
         if [[ $- != *e* ]]; then
             return "${__tuios_status:-0}"
         fi
+        return 0
+    }
+
+    # __tuios_done sends D before the user's own prompt hooks.
+    __tuios_done() {
+        builtin local status=$?
+        builtin printf '\e]133;D;%s\a' "${__tuios_status:-$status}${__tuios_key-}"
         return 0
     }
 
@@ -152,7 +178,7 @@ if [[ $- == *i* && -z ${__tuios_marks+x} && -z ${TUIOS_NO_MARKS-} ]] &&
         if [[ $marks == *B* && ${PS1-} != *'133;B'* ]]; then
             PS1+='\[\e]133;B\a\]'
         fi
-        if [[ $marks == *C* && ${PS0-} != *'133;C'* ]]; then
+        if [[ $marks == *C* && ${PS0-} != *'133;C'"${__tuios_key-}"* ]]; then
             PS0+='\e]133;C'"${__tuios_key-}"'\a'
         fi
         return 0
