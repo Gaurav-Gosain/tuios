@@ -7,7 +7,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"sync"
 	"syscall"
@@ -20,9 +19,14 @@ const (
 	FirstDisplay = 10
 	lastDisplay  = 1000
 	maxConns     = 64
+	maxSilent    = 256
+	maxBrief     = 256
 )
 
-var setupWait = 10 * time.Second
+var (
+	setupWait = 10 * time.Second
+	briefWait = 250 * time.Millisecond
+)
 
 // Display is the far end: a loopback X display whose connections go to the
 // hub.
@@ -33,8 +37,9 @@ type Display struct {
 	cookie    []byte
 	open      func() (io.ReadWriteCloser, error)
 
-	mu      sync.Mutex
-	waiting []net.Conn
+	silent chan struct{}
+	brief  chan struct{}
+	done   chan struct{}
 
 	sem  chan struct{}
 	once sync.Once
@@ -44,8 +49,8 @@ type Display struct {
 // Listen opens the first free display from FirstDisplay on loopback, writes
 // cookie into a private Xauthority file at authPath, and sends each
 // connection that shows the cookie to open. A connection that sends no setup
-// request takes no place of the ones that do. authPath's directory must
-// already be private to the user.
+// request takes no place of the ones that do, and none closes an older one.
+// authPath's directory must already be private to the user.
 func Listen(authPath string, cookie []byte, open func() (io.ReadWriteCloser, error)) (*Display, error) {
 	if len(cookie) == 0 {
 		return nil, errors.New("no cookie to write")
@@ -60,7 +65,7 @@ func Listen(authPath string, cookie []byte, open func() (io.ReadWriteCloser, err
 // ListenOn is Listen on listeners that already hold display number, as a
 // Held display sends them. It takes the listeners: Close closes them.
 func ListenOn(number int, listeners []net.Listener, authPath string, cookie []byte, open func() (io.ReadWriteCloser, error)) (*Display, error) {
-	d := &Display{number: number, listeners: listeners, authPath: authPath, cookie: cookie, open: open, sem: make(chan struct{}, maxConns)}
+	d := &Display{number: number, listeners: listeners, authPath: authPath, cookie: cookie, open: open, sem: make(chan struct{}, maxConns), silent: make(chan struct{}, maxSilent), brief: make(chan struct{}, maxBrief), done: make(chan struct{})}
 	if len(cookie) == 0 {
 		d.closeListeners()
 		return nil, errors.New("no cookie to write")
@@ -70,6 +75,7 @@ func ListenOn(number int, listeners []net.Listener, authPath string, cookie []by
 		return nil, err
 	}
 	for _, l := range d.listeners {
+		deferSilent(l, max(1, int(setupWait.Seconds())))
 		d.wg.Go(func() { d.accept(l) })
 	}
 	return d, nil
@@ -129,41 +135,45 @@ func (d *Display) Env() (display, authority string) {
 }
 
 func (d *Display) accept(l net.Listener) {
+	var pause time.Duration
 	for {
 		c, err := l.Accept()
-		if err != nil {
+		if errors.Is(err, net.ErrClosed) {
 			return
 		}
-		d.await(c)
-		d.wg.Go(func() { d.serve(c) })
-	}
-}
-
-func (d *Display) await(c net.Conn) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if len(d.waiting) >= maxConns {
-		_ = d.waiting[0].Close()
-		d.waiting = slices.Delete(d.waiting, 0, 1)
-	}
-	d.waiting = append(d.waiting, c)
-}
-
-func (d *Display) setup(c net.Conn) (setupRequest, error) {
-	defer func() {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		if i := slices.Index(d.waiting, c); i >= 0 {
-			d.waiting = slices.Delete(d.waiting, i, i+1)
+		if err != nil {
+			pause = min(max(2*pause, 5*time.Millisecond), time.Second)
+			select {
+			case <-d.done:
+				return
+			case <-time.After(pause):
+			}
+			continue
 		}
-	}()
-	_ = c.SetDeadline(time.Now().Add(setupWait))
-	return readSetup(c)
+		pause = 0
+		room, wait := d.silent, setupWait
+		select {
+		case d.silent <- struct{}{}:
+		default:
+			room, wait = d.brief, briefWait
+			select {
+			case d.brief <- struct{}{}:
+			case <-d.done:
+				_ = c.Close()
+				return
+			}
+		}
+		d.wg.Go(func() {
+			defer func() { _ = c.Close() }()
+			_ = c.SetDeadline(time.Now().Add(wait))
+			req, err := readSetup(c)
+			<-room
+			d.serve(c, req, err)
+		})
+	}
 }
 
-func (d *Display) serve(c net.Conn) {
-	defer func() { _ = c.Close() }()
-	req, err := d.setup(c)
+func (d *Display) serve(c net.Conn, req setupRequest, err error) {
 	if err != nil {
 		return
 	}
@@ -200,6 +210,7 @@ func (d *Display) closeListeners() {
 // open end when the carrier closes their streams.
 func (d *Display) Close() {
 	d.once.Do(func() {
+		close(d.done)
 		d.closeListeners()
 		_ = os.Remove(d.authPath)
 	})
