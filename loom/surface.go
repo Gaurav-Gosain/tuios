@@ -89,9 +89,10 @@ type Surface struct {
 	full    bool
 	clock   bool
 	links   map[image.Point]string
-	pending []string
-	viewDue []string
-	damage  []Rect
+	pending      []string
+	viewDue      []string
+	replaceDirty []*box
+	damage       []Rect
 
 	budget      *tml.Budget
 	boxBudgets  [40]tml.Budget
@@ -172,6 +173,7 @@ func (s *Surface) setDoc(doc *tml.Node, store *tml.Store) error {
 	s.boxSteps = shareFor(maxBoxes(doc, s.opts.Limits))
 	s.cache = map[*tml.Node]*compiled{}
 	s.frameVars = nil
+	s.replaceDirty = nil
 	s.full = true
 	return nil
 }
@@ -282,7 +284,7 @@ func (s *Surface) addPending(changed []string) {
 }
 
 func (s *Surface) flush() {
-	if s.root != nil && (s.full || len(s.pending) > 0 || len(s.viewDue) > 0 || s.clock || s.relayout) {
+	if s.root != nil && (s.full || len(s.pending) > 0 || len(s.viewDue) > 0 || len(s.replaceDirty) > 0 || s.clock || s.relayout) {
 		s.Render(s.w, s.h)
 	}
 }
@@ -304,6 +306,11 @@ func (s *Surface) Set(path string, value any) error {
 func (s *Surface) Replace(doc *tml.Node, keepState bool) error {
 	if doc == nil {
 		return ErrNoDocument
+	}
+	if keepState && s.doc != nil && s.root != nil && !s.full && len(s.motions) == 0 && len(s.ghosts) == 0 {
+		if s.replaceIncremental(doc) {
+			return nil
+		}
 	}
 	var store *tml.Store
 	if keepState {
@@ -464,7 +471,7 @@ func (s *Surface) ground() string {
 }
 
 func (s *Surface) rebuildAll() {
-	s.pending, s.viewDue = nil, nil
+	s.pending, s.viewDue, s.replaceDirty = nil, nil, nil
 	s.byPtr = map[string][]*box{}
 	s.exp = newExpansion(s.opts.Limits)
 	root := &box{kind: "tml", src: s.doc, key: "", dirty: true}
@@ -479,10 +486,14 @@ func (s *Surface) rebuildAll() {
 }
 
 func (s *Surface) rebuildDirty() bool {
-	if len(s.pending) == 0 && len(s.viewDue) == 0 && !s.clock {
+	if len(s.pending) == 0 && len(s.viewDue) == 0 && len(s.replaceDirty) == 0 && !s.clock {
 		return false
 	}
 	var targets []*box
+	if len(s.replaceDirty) > 0 {
+		targets = append(targets, s.replaceDirty...)
+		s.replaceDirty = nil
+	}
 	ptrs := s.deps.Affected(s.pending)
 	if s.clock {
 		ptrs = append(ptrs, s.deps.Clock()...)
