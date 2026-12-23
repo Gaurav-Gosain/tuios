@@ -46,7 +46,7 @@ func TestOperationsKeepTheRestOfTheText(t *testing.T) {
 		old, new string
 	}{
 		{"set", func(d *Doc) (string, error) { return "", d.Set(col+"/children/0/children/0", "label", `A "b" <c>`) }, "",
-			`label="Cups"   value`, `label="A &quot;b&quot; &lt;c&gt;"   value`},
+			`label="Cups"   value`, `label='A "b" &lt;c&gt;'   value`},
 		{"set new", func(d *Doc) (string, error) { return "", d.Set(col+"/children/3", "pad", "1") }, "",
 			`<card title="Empty"/>`, `<card title="Empty" pad="1"/>`},
 		{"unset", func(d *Doc) (string, error) { return "", d.Unset(col+"/children/0", "gap") }, "",
@@ -61,6 +61,18 @@ func TestOperationsKeepTheRestOfTheText(t *testing.T) {
 			"    <!-- the numbers -->\n    <row gap=\"3\">\n      <stat label=\"Cups\"   value=\"{state.cups}\"/>\n      <stat label='Money' value=\"412\"/>\n    </row>\n", ""},
 		{"wrap", func(d *Doc) (string, error) { return d.Wrap(col+"/children/1", "card") }, col + "/children/1",
 			`    <sparkline values="state.a" id="line"/>`, "    <card>\n      <sparkline values=\"state.a\" id=\"line\"/>\n    </card>"},
+		{"wrap with attributes", func(d *Doc) (string, error) { return d.Wrap(col+"/children/3", `row gap="2"`) }, col + "/children/3",
+			`<card title="Empty"/>`, "<row gap=\"2\">\n      <card title=\"Empty\"/>\n    </row>"},
+		{"a group is one step", func(d *Doc) (string, error) {
+			return "", d.Group(func() error {
+				if _, err := d.Wrap(col+"/children/3", "row"); err != nil {
+					return err
+				}
+				_, err := d.Insert(col+"/children/3", 1, "<text>Hi</text>")
+				return err
+			})
+		}, "",
+			`    <card title="Empty"/>`, "    <row>\n      <card title=\"Empty\"/>\n      <text>Hi</text>\n    </row>"},
 		{"duplicate drops the id", func(d *Doc) (string, error) { return d.Duplicate(col + "/children/1") }, col + "/children/2",
 			`id="line"/>`, "id=\"line\"/>\n    <sparkline values=\"state.a\"/>"},
 	} {
@@ -114,7 +126,15 @@ func TestRefusedOperationsChangeNothing(t *testing.T) {
 		"bad value":    func() error { return d.Set("/children/0", "gap", "wide") },
 		"bad part":     func() error { _, err := d.Insert("/children/0", 0, "<nope/>"); return err },
 		"two parts":    func() error { _, err := d.Insert("/children/0", 0, "<row/><row/>"); return err },
-		"same id":      func() error { return d.Set("/children/0", "id", "line") },
+		"a group with a bad step": func() error {
+			return d.Group(func() error {
+				if err := d.Remove("/children/0/children/0"); err != nil {
+					return err
+				}
+				return d.Remove("/children/9")
+			})
+		},
+		"same id": func() error { return d.Set("/children/0", "id", "line") },
 	} {
 		if do() == nil {
 			t.Errorf("%s: no error", name)
@@ -148,7 +168,7 @@ func FuzzOperations(f *testing.F) {
 			k, before := int(ops[i+3])%6, d.Source()
 			var at, typ string
 			var err error
-			switch ops[i] % 8 {
+			switch ops[i] % 9 {
 			case 0:
 				at, err = d.Insert(a, k, parts[int(ops[i+2])%len(parts)])
 			case 1, 2:
@@ -166,6 +186,16 @@ func FuzzOperations(f *testing.F) {
 				err = d.Set(a, []string{"gap", "id", "pad", "title", "grow", "label"}[k], string(ops[i+1:i+4]))
 			case 7:
 				err = d.SetText(a, string(ops[i+1:i+4]))
+			case 8:
+				err = d.Group(func() error {
+					if _, err := d.Wrap(a, `row gap="1"`); err != nil {
+						return err
+					}
+					if _, err := d.Insert(a, k%2, parts[k%len(parts)]); err != nil {
+						return err
+					}
+					return d.Remove(b)
+				})
 			}
 			if err != nil {
 				if !bytes.Equal(before, d.Source()) {
@@ -174,7 +204,7 @@ func FuzzOperations(f *testing.F) {
 				continue
 			}
 			if typ != "" && d.Root().At(at).Type != typ {
-				t.Fatalf("op %d: %q is %q, want %q in\n%s", ops[i]%8, at, d.Root().At(at).Type, typ, d.Source())
+				t.Fatalf("op %d: %q is %q, want %q in\n%s", ops[i]%9, at, d.Root().At(at).Type, typ, d.Source())
 			}
 			if _, _, err := tml.Check(d.Source(), nil); err != nil {
 				t.Fatalf("not valid: %v\n%s", err, d.Source())

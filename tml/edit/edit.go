@@ -89,6 +89,20 @@ func (d *Doc) step(from, to *[]change) bool {
 
 const utf8BOM = "\xef\xbb\xbf"
 
+// Group runs several operations as one: Undo takes all of them back in one
+// step. When do returns an error, the document is as it was before.
+func (d *Doc) Group(do func() error) error {
+	before := *d
+	if err := do(); err != nil {
+		*d = before
+		return err
+	}
+	src, root := d.src, d.root
+	*d = before
+	d.commit(src, root)
+	return nil
+}
+
 // Insert adds one part, written as TML text, as child index of parent. An
 // index past the end adds it last. It returns the pointer of the new part.
 func (d *Doc) Insert(parent string, index int, part string) (string, error) {
@@ -150,6 +164,37 @@ func (d *Doc) Move(pointer, parent string, index int) (string, error) {
 	return d.applyAt(at, in, out)
 }
 
+// Replace puts one part, written as TML text, in the place of another. The
+// comment above it stays.
+func (d *Doc) Replace(pointer, part string) error {
+	if pointer == "" {
+		return ErrRoot
+	}
+	n, err := d.part(pointer)
+	if err != nil {
+		return err
+	}
+	text := []byte(strings.TrimSpace(part))
+	p, err := tml.ParseXML(text, nil)
+	if err != nil {
+		return err
+	}
+	from := n.Pos.Offset
+	return d.apply(splice{from, d.end(n), reindent(text, "", d.indent(from), hasLiteralLines(text, p))})
+}
+
+// Inner returns the text between the tags of a part, as the author wrote it.
+func (d *Doc) Inner(pointer string) (string, error) {
+	n, err := d.part(pointer)
+	if err != nil {
+		return "", err
+	}
+	if open, in := d.inner(n); open {
+		return string(d.src[in.from:in.to]), nil
+	}
+	return "", nil
+}
+
 // Duplicate adds a copy of a part after it. The copy has no id, because an id
 // names one part. It returns the pointer of the copy.
 func (d *Doc) Duplicate(pointer string) (string, error) {
@@ -184,8 +229,9 @@ func (d *Doc) Duplicate(pointer string) (string, error) {
 	return d.applyAt(at, s)
 }
 
-// Wrap puts a part inside a new part of type box, such as row or card. It
-// returns the pointer of the new outer part, which is the old pointer.
+// Wrap puts a part inside a new part. box is the type of the new part, with
+// its attributes, such as row or row gap="2". It returns the pointer of the
+// new outer part, which is the old pointer.
 func (d *Doc) Wrap(pointer, box string) (string, error) {
 	if pointer == "" {
 		return "", ErrRoot
@@ -198,7 +244,8 @@ func (d *Doc) Wrap(pointer, box string) (string, error) {
 		return "", err
 	}
 	from, to := n.Pos.Offset, d.end(n)
-	open, end := "<"+box+">", "</"+box+">"
+	typ, _, _ := strings.Cut(box, " ")
+	open, end := "<"+box+">", "</"+typ+">"
 	text := slices.Concat([]byte(open), d.src[from:to], []byte(end))
 	if in := d.indent(from); d.ownLine(from) {
 		nl := d.newline()
@@ -288,7 +335,8 @@ func (d *Doc) SetText(pointer, text string) error {
 }
 
 func check(src []byte) (*tml.Node, error) {
-	root, _, err := tml.Check(src, nil)
+	limits := tml.PersonLimits()
+	root, _, err := tml.Check(src, &tml.ValidateOptions{Limits: &limits})
 	return root, err
 }
 
@@ -397,6 +445,9 @@ func (d *Doc) apply(edits ...splice) error {
 }
 
 func (d *Doc) commit(src []byte, root *tml.Node) {
+	if bytes.Equal(src, d.src) {
+		return
+	}
 	a, b := 0, 0
 	for a < len(src) && a < len(d.src) && src[a] == d.src[a] {
 		a++
@@ -404,7 +455,7 @@ func (d *Doc) commit(src []byte, root *tml.Node) {
 	for b < len(src)-a && b < len(d.src)-a && src[len(src)-1-b] == d.src[len(d.src)-1-b] {
 		b++
 	}
-	d.undo = append(d.undo, change{a, bytes.Clone(d.src[a : len(d.src)-b]), bytes.Clone(src[a : len(src)-b])})
+	d.undo = append(slices.Clip(d.undo), change{a, bytes.Clone(d.src[a : len(d.src)-b]), bytes.Clone(src[a : len(src)-b])})
 	d.redo = nil
 	d.src, d.root = src, root
 }
@@ -765,6 +816,18 @@ func reindent(text []byte, from, to string, literal bool) []byte {
 	}
 	return bytes.Join(lines, []byte("\n"))
 }
+
+// Attr returns name="value" as TML text. A value with double quotes, such as
+// a list of rows, goes in single quotes so a person can read it.
+func Attr(name, value string) string {
+	if strings.Contains(value, `"`) && !strings.Contains(value, "'") {
+		return name + "='" + strings.ReplaceAll(escape(value), "&quot;", `"`) + "'"
+	}
+	return name + `="` + escape(value) + `"`
+}
+
+// Text returns s as the text inside a part.
+func Text(s string) string { return escape(s) }
 
 func escape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "\n", "&#10;", "\t", "&#9;", "\r", "&#13;").Replace(s)
