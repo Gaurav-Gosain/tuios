@@ -269,7 +269,7 @@ func (m *OS) LauncherType(idx int) tea.Cmd {
 		return nil
 	}
 	if args != "" {
-		return m.typeCommandLine(e.Name, e.CommandLine()+" "+args)
+		return m.typeProgramLine(e, " "+args)
 	}
 	return m.TypeProgram(e)
 }

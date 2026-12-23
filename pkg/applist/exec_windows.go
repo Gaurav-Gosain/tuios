@@ -53,35 +53,3 @@ func (e Entry) Argv() []string {
 	}
 	return []string{e.Path}
 }
-
-// CommandLine is e written the way the user would have typed it, for a launcher
-// that puts the command on a shell's prompt instead of running it.
-//
-// The bare name is preferred over the listed path because it resolves to the
-// same file: Scan applies the same %PATH% and %PATHEXT% rule the shell does. A
-// name carrying a space or a quote is wrapped in double quotes, which is the
-// one quoting form both cmd.exe and PowerShell read the same way.
-//
-// An entry carrying an Exec has no bare name that resolves to it, so the line
-// is the argv itself with each element quoted by the same rule and joined by
-// spaces.
-func (e Entry) CommandLine() string {
-	if len(e.Exec) > 0 {
-		parts := make([]string, len(e.Exec))
-		for i, arg := range e.Exec {
-			parts[i] = winQuote(arg)
-		}
-		return strings.Join(parts, " ")
-	}
-	if !strings.ContainsAny(e.Name, " \t\"'&|<>^%!") {
-		return e.Name
-	}
-	return `"` + strings.ReplaceAll(e.Path, `"`, `""`) + `"`
-}
-
-func winQuote(s string) string {
-	if s != "" && !strings.ContainsAny(s, " \t\"'&|<>^%!") {
-		return s
-	}
-	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
-}

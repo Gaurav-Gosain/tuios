@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/shquote"
-
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -103,13 +101,18 @@ func (m *OS) runTapeSessionScope(header tape.ProjectHeader, body, dir string) {
 		return
 	}
 
+	cd, ok := cdLine(dir)
+	if !ok {
+		m.ShowNotification(cdRefusedMessage, "warning", m.Settings.NotificationDuration*2)
+		return
+	}
 	if err := m.SwitchToSession(name); err != nil {
 		m.ShowNotification("Tape: create session "+name+" failed: "+err.Error(), "error", m.Settings.NotificationDuration*2)
 		return
 	}
 
 	m.AddWindow("")
-	cmds := seedCommands(dir)
+	cmds := seedCommands(cd)
 	cmds = append(cmds, tape.Command{Type: tape.CommandTypeEnableTiling})
 	cmds = append(cmds, compileProjectBody(body)...)
 	m.startTapePlayback(cmds, header.Workspace)
@@ -170,10 +173,10 @@ func (m *OS) PlayTape(name, script string) (tea.Cmd, error) {
 	return m.armTick(m.framePeriod()), nil
 }
 
-func seedCommands(dir string) []tape.Command {
+func seedCommands(cd string) []tape.Command {
 	return []tape.Command{
 		{Type: tape.CommandTypeSleep, Delay: tapeSeedSettle},
-		{Type: tape.CommandTypeType, Args: []string{"cd " + shquote.Quote(dir)}},
+		{Type: tape.CommandTypeType, Args: []string{cd}},
 		{Type: tape.CommandTypeEnter},
 		{Type: tape.CommandTypeSleep, Delay: 200 * time.Millisecond},
 	}

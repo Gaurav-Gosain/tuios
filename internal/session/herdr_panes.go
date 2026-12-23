@@ -6,6 +6,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	tlayout "github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 )
 
 type herdrProcessInfo struct {
@@ -452,9 +453,9 @@ func (d *Daemon) herdrAgentStart(cs *connState, in *herdrIn) (*herdrResult, *her
 	shell := herdrPaneShell(pty.ShellPID())
 	quoted := make([]string, len(argv))
 	for i, a := range argv {
-		q, ok := herdrShellQuote(shell, a)
-		if !ok {
-			return nil, herdrErr("invalid_agent_argument", "agent arguments cannot be encoded safely for the target shell "+echoName(shell)+". Pass plain arguments, or start the agent with tuios start-agent")
+		q, why := pastequote.Word(pastequote.DialectOf(shell), a)
+		if why != "" {
+			return nil, herdrErr("invalid_agent_argument", "an agent argument "+why+". The target shell is "+echoName(shell)+". Pass plain arguments, or start the agent with tuios start-agent")
 		}
 		quoted[i] = q
 	}
@@ -491,23 +492,4 @@ func herdrPaneShell(pid int) string {
 		name = info.argv[0]
 	}
 	return agentBaseName(name)
-}
-
-func herdrPlainWord(s string) bool {
-	return s != "" && s[0] != '=' && !strings.ContainsFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./:=+@,", r))
-	})
-}
-
-func herdrShellQuote(shell, s string) (string, bool) {
-	if herdrPlainWord(s) {
-		return s, true
-	}
-	switch shell {
-	case "sh", "bash", "zsh", "dash", "ksh", "mksh", "ash", "yash", "posh":
-		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'", true
-	case "fish":
-		return "'" + strings.NewReplacer(`\`, `\\`, "'", `\'`).Replace(s) + "'", true
-	}
-	return "", false
 }
