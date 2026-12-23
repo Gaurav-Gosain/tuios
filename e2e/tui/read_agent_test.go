@@ -25,8 +25,8 @@ exec sleep 600
 `
 
 // TestALeadReadsItsWorker: a lead reads a fake harness from its own pane. While
-// the second question is open it gets the first answer, whole, with its question
-// and the open one named. After the final message it gets the second. No hook
+// the second question is open it gets the first answer, whole, with its question,
+// and apart from it the open one with the last thing that the worker said. After the final message it gets the second. No hook
 // says that the turn ended.
 //
 // How it could pass wrongly, written down first:
@@ -55,15 +55,15 @@ func TestALeadReadsItsWorker(t *testing.T) {
 	}
 	got := read("first")
 	for _, want := range []string{
-		"worker: works on a later question: now sort them\n", "from claude-code, conversation aaaaaaaa-1111-4222-8333-444444444444, answered ",
+		"worker: state working\nstill working, not an answer. The turn began ", "│ question: now sort them\n│ last said: I sort them first.\n---", "finished turn from claude-code, conversation aaaaaaaa-1111-4222-8333-444444444444, answered ",
 		"│ question: count the files\n│ \n│ There are 42 files.\n│ \n│ No file is empty.\n---", "RC=0",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("ASSERTION: the first read lacks %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "sorting") || strings.Contains(got, "I sort them") || strings.Contains(got, "private") {
-		t.Errorf("ASSERTION: the first read holds the screen, progress or thinking:\n%s", got)
+	if strings.Contains(got, "sorting") || strings.Contains(got, "private") {
+		t.Errorf("ASSERTION: the first read holds the screen or thinking:\n%s", got)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestALeadReadsItsWorker(t *testing.T) {
 		_, err := os.Stat(filepath.Join(dir, "done"))
 		return err == nil, ""
 	})
-	if got := read("second"); !strings.Contains(got, "│ question: now sort them\n│ \n│ They are sorted.\n---") || strings.Contains(got, "later question") {
+	if got := read("second"); !strings.Contains(got, "│ question: now sort them\n│ \n│ They are sorted.\n---") || strings.Contains(got, "not an answer") {
 		t.Errorf("ASSERTION: the second read gives:\n%s", got)
 	}
 }

@@ -105,7 +105,7 @@ func TestReadAgentGivesTheLastFinishedAnswer(t *testing.T) {
 	if len(turns) != 1 || turns[0]["question"] != "Second" || turns[0]["answer"] != "two\nlines, API_KEY=[redacted]" || turns[0]["conversation"] != convA || turns[0]["harness"] != "claude-code" {
 		t.Errorf("the last answer is %v", turns)
 	}
-	if res := result(t, resp); res["later_question"] != "Third" || res["untrusted"] != true || strings.Contains(jsonParams(resp), "thought") || strings.Contains(jsonParams(resp), "hook") {
+	if res := result(t, resp); res["open_turn"].(map[string]any)["question"] != "Third" || res["untrusted"] != true || strings.Contains(jsonParams(resp), "thought") || strings.Contains(jsonParams(resp), "hook") {
 		t.Errorf("the reply is %v", res)
 	}
 	turns = readTurns(t, call(map[string]any{"list": 5}))
@@ -115,7 +115,7 @@ func TestReadAgentGivesTheLastFinishedAnswer(t *testing.T) {
 	if got := readTurns(t, call(map[string]any{"turn": turns[0]["key"]})); got[0]["answer"] != "one" {
 		t.Errorf("the key gives %v", got)
 	}
-	if got := call(map[string]any{"turn": convA + ".k3"}); !strings.Contains(jsonParams(got), "This turn is open") {
+	if got := call(map[string]any{"turn": convA + ".k3"}); result(t, got)["open_turn"] == nil || len(readTurns(t, got)) != 0 {
 		t.Errorf("an open turn gives %v", got)
 	}
 	if code := errCode(t, call(map[string]any{"turn": "nothing"})); code != ErrVerbInvalidParams {
@@ -209,7 +209,7 @@ func TestAProtocolPaneKeepsItsTurns(t *testing.T) {
 	}
 	endA()
 	resp := read(map[string]any{})
-	if got := readTurns(t, resp); got[0]["question"] != "A" || got[0]["answer"] != "answer A\nline two" || result(t, resp)["later_question"] != "B" {
+	if got := readTurns(t, resp); got[0]["question"] != "A" || got[0]["answer"] != "answer A\nline two" || result(t, resp)["open_turn"].(map[string]any)["question"] != "B" {
 		t.Errorf("a late end of A gives %v", resp)
 	}
 	report("turn_end", map[string]any{"key": "b", "question": "B", "stop": "cancelled"})

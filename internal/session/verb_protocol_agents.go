@@ -98,7 +98,7 @@ func agentWorkVerbs() map[string]verbEntry {
 				{Name: "window", Type: "string"},
 				{Name: "name", Type: "string"},
 				{Name: "state", Type: "string"},
-				{Name: "later_question", Type: "string"},
+				{Name: "open_turn", Type: "object"},
 				{Name: "note", Type: "string"},
 				{Name: "turns", Type: "[]object"},
 				{Name: "untrusted", Type: "bool"},

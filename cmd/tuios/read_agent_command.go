@@ -34,11 +34,12 @@ question that it answers.
 
 The source is the record of the conversation: the file of Claude Code, Codex or
 Antigravity, or the history of a protocol pane. It is never the screen. The
-output says when the answer ended, which harness and conversation it is from, and
-whether the agent works on a later question now.
+output says when the answer ended and which harness and conversation it is from.
 
 tuios does not know which question is yours. Look at the question before you use
 the answer. An open turn is never printed as an answer.
+It stands apart, with its question, when it began and the last thing that the
+agent said, marked as not an answer.
 
 --list prints the last finished turns, one line each, with the key of each
 question. --turn prints one of them, whole. A key of an earlier conversation in
@@ -105,14 +106,10 @@ func printReadAgent(w io.Writer, raw json.RawMessage, host string, list bool) er
 	if host != "" {
 		name += " on " + plainLine(host)
 	}
-	now := "state " + plainLine(res.State)
-	if res.Later != "" {
-		now += ", a later question is open: " + plainLine(res.Later)
-		if res.State == "working" {
-			now = "works on a later question: " + plainLine(res.Later)
-		}
+	fmt.Fprintln(w, name+": state "+plainLine(res.State))
+	if res.Open != nil {
+		printOpenTurn(w, res, name)
 	}
-	fmt.Fprintln(w, name+": "+now)
 	if res.Note != "" {
 		fmt.Fprintln(w, "note: "+plainLine(res.Note))
 	}
@@ -122,7 +119,7 @@ func printReadAgent(w io.Writer, raw json.RawMessage, host string, list bool) er
 			body = append(body, readAgentRow(t))
 			continue
 		}
-		fmt.Fprintf(w, "from %s, conversation %s, %s\n", plainLine(t.Harness), plainLine(t.Conversation), readAgentEnd(t))
+		fmt.Fprintf(w, "finished turn from %s, conversation %s, %s\n", plainLine(t.Harness), plainLine(t.Conversation), readAgentEnd(t))
 		body = append(body, "question: "+plainLine(t.Question))
 		if t.CutChars > 0 {
 			body = append(body, fmt.Sprintf("[cut: %d characters are left out before this]", t.CutChars))
@@ -136,6 +133,34 @@ func printReadAgent(w io.Writer, raw json.RawMessage, host string, list bool) er
 	}
 	return nil
 }
+
+func printOpenTurn(w io.Writer, res session.ReadAgentResult, name string) {
+	t := res.Open
+	line := "no final message yet, not an answer"
+	if res.State == "working" {
+		line = "still working, not an answer"
+	}
+	if t.AskedAt > 0 {
+		line += ". The turn began " + readAgentTime(t.AskedAt)
+	} else {
+		line += ". The turn began before the part of the conversation that tuios read"
+	}
+	if t.SaidAt > 0 {
+		line += ". The agent last said something " + readAgentTime(t.SaidAt)
+	}
+	fmt.Fprintln(w, line)
+	question := plainLine(t.Question)
+	if question == "" {
+		question = "not known"
+	}
+	body := "question: " + question
+	if t.Said != "" {
+		body += "\nlast said: " + strings.TrimRight(plainText(t.Said), "\n")
+	}
+	fmt.Fprintln(w, session.UntrustedFence("agent "+name, body))
+}
+
+func readAgentTime(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02 15:04:05") }
 
 var readAgentEnds = map[string]string{
 	"":           "open, no final answer yet",
@@ -152,7 +177,7 @@ func readAgentEnd(t session.ReadAgentTurn) string {
 		s += " (" + plainLine(t.Detail) + ")"
 	}
 	if t.EndedAt > 0 {
-		s += " " + time.UnixMilli(t.EndedAt).Format("2006-01-02 15:04:05")
+		s += " " + readAgentTime(t.EndedAt)
 	}
 	return s
 }

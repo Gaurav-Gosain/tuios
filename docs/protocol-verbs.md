@@ -4173,7 +4173,7 @@ Start, keep or close the session's rail pane: the pane an attached client draws 
 
 ### `read-agent`
 
-Read the last finished answer of the agent in a pane, whole, with the question it answers. The source is the record of the conversation: the file of Claude Code, Codex or Antigravity, or the history of a protocol pane. The order of the record joins a question and its answer. The call does not know which question is yours: look at the question. An open turn is never given as an answer. It gives no thinking and no tool calls. Likely secrets are masked. The rights are the ones of capture-pane on the same pane. The text is the agent's, so the reply is marked untrusted.
+Read the last finished answer of the agent in a pane, whole, with the question it answers. The source is the record of the conversation: the file of Claude Code, Codex or Antigravity, or the history of a protocol pane. The order of the record joins a question and its answer. The call does not know which question is yours: look at the question. An open turn is never given as an answer: open_turn shows it apart, with the last thing that the agent said. It gives no thinking and no tool calls. Likely secrets are masked. The rights are the ones of capture-pane on the same pane. The text is the agent's, so the reply is marked untrusted.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -4188,9 +4188,9 @@ Read the last finished answer of the agent in a pane, whole, with the question i
 | `window` | string | The pane's window id. |
 | `name` | string | The pane's name. |
 | `state` | string | The state of the pane now. |
-| `later_question` | string | The first line of a later question that has no final answer yet. |
+| `open_turn` | object | The newest turn when it has no final answer yet: key, question and asked_at when tuios found the question, and said and said_at, the last thing that the agent said. said is not an answer. |
 | `note` | string | What else the reader must know, such as a later question that was broken off. |
-| `turns` | []object | Oldest first: key (the id of the question in the record), harness, conversation, question (its first line), asked_at and ended_at (unix milliseconds), end (answered, stopped, compacted, failed or no-message, empty for an open turn), detail, answer and cut_chars. |
+| `turns` | []object | Oldest first: key (the id of the question in the record), harness, conversation, question (its first line of real text, with the sender when it is tuios mail), asked_at and ended_at (unix milliseconds), end (answered, stopped, compacted, failed or no-message, empty for an open turn), detail, answer and cut_chars. |
 | `untrusted` | bool | Always true: the text is the agent's. |
 
 ```json

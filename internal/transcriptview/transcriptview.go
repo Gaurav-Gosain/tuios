@@ -140,6 +140,7 @@ const (
 const (
 	kindTurnEnd = "turn_end"
 	kindCompact = "compact"
+	kindUnknown = "unknown"
 )
 
 // Entry is one item of the conversation.

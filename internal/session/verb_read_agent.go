@@ -1,7 +1,6 @@
 package session
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -29,11 +28,11 @@ type ReadAgentResult struct {
 	Session string `json:"session"`
 	Window  string `json:"window"`
 	Name    string `json:"name"`
-	// State is the state of the pane now. Later is the first line of a later
-	// question that has no final answer yet.
-	State string `json:"state"`
-	Later string `json:"later_question,omitempty"`
-	Note  string `json:"note,omitempty"`
+	// State is the state of the pane now. Open is the newest turn when it has
+	// no final answer yet, with the last thing that the agent said in it.
+	State string         `json:"state"`
+	Open  *ReadAgentTurn `json:"open_turn,omitempty"`
+	Note  string         `json:"note,omitempty"`
 	// Turns are finished turns, oldest first.
 	Turns     []ReadAgentTurn `json:"turns"`
 	Untrusted bool            `json:"untrusted"`
@@ -42,7 +41,8 @@ type ReadAgentResult struct {
 // ReadAgentTurn is one question and how its turn ended, as the record of the
 // conversation says it.
 type ReadAgentTurn struct {
-	// Key is the id of the question in the record.
+	// Key is the id of the question in the record. Key, Question and AskedAt
+	// are empty for an open turn whose question tuios did not find.
 	Key string `json:"key"`
 	// Harness and Conversation say which record the turn is from.
 	Harness      string `json:"harness"`
@@ -58,6 +58,10 @@ type ReadAgentTurn struct {
 	// characters of a very long one are left out before it.
 	Answer   string `json:"answer,omitempty"`
 	CutChars int    `json:"cut_chars,omitempty"`
+	// Said is the last thing that the agent said in an open turn. It is not an
+	// answer.
+	Said   string `json:"said,omitempty"`
+	SaidAt int64  `json:"said_at,omitempty"`
 
 	keys []string
 }
@@ -110,6 +114,9 @@ func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTu
 				Key: questionKey(id, q.Key), Harness: c.harness, Conversation: id, Question: q.Text, AskedAt: q.AskedAt, EndedAt: q.EndedAt,
 				End: q.End, Detail: printableLine(oneline.Clip(q.Detail)), Answer: q.Answer, CutChars: q.CutFront, keys: keys,
 			}
+			if q.End == "" {
+				out[i].EndedAt, out[i].Said, out[i].SaidAt = 0, q.Said, q.SaidAt
+			}
 		}
 		return out
 	}
@@ -119,6 +126,9 @@ func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTu
 }
 
 func questionKey(conversation, key string) string {
+	if key == "" {
+		return ""
+	}
 	if conversationID().MatchString(key) {
 		return key
 	}
@@ -254,10 +264,10 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		if i < 0 {
 			return nil, noTurnError(sess, w, p.Turn, whole)
 		}
-		out.Turns = turns[i : i+1]
-		if out.Turns[0].End == "" {
-			out.Turns[0].EndedAt = 0
-			out.Note = "This turn is open, so it has no final answer yet."
+		if turns[i].End == "" {
+			out.Open = &turns[i]
+		} else {
+			out.Turns = turns[i : i+1]
 		}
 		return out, nil
 	case p.List > 0:
@@ -292,7 +302,7 @@ func (r *ReadAgentResult) finished(turns []ReadAgentTurn, want int, match func(R
 	r.Turns = r.Turns[max(0, len(r.Turns)-want):]
 	for _, t := range turns[last+1:] {
 		if t.End == "" {
-			r.Later = cmp.Or(t.Question, "a question")
+			r.Open = &t
 		} else {
 			r.Note = "A later question ended without an answer (" + endWords(t) + "): " + t.Question
 		}

@@ -8397,19 +8397,25 @@ yours. Read `question`.
 | --- | --- |
 | `answered` | has a final message |
 | `stopped` | a person stopped it |
-| `compacted` | a compaction of the conversation broke it off. The work after it is a turn of its own, with the same question |
+| `compacted` | a compaction of the conversation broke it off, and no final message came after it. A turn that goes on after a compaction stays one turn |
 | `failed` | ended on a failed request |
 | `no-message` | ended without a final message |
-| empty | is open. It is given only for its own key, and never with an answer |
+| empty | is open. It is given only as `open_turn`, and never with an answer |
 
-- `later_question` is a later question that has no final answer yet.
+- `open_turn` is the newest turn when it has no final answer yet: its question, when it
+  began, and `said`, the last thing that the agent said (its last 4 KB). `said` is not an
+  answer. A protocol pane gives no `said`.
+- `question` is the first line of real text. Tags around it, such as pasted content or a
+  task notification, are left out. tuios mail gives `mail from NAME: ` and its first line.
 - `list` gives the last finished turns without their answers, and `turn` one turn,
   whole. `key` is the id of the question in the record. A key of an earlier
   conversation in the same pane works too: the daemon remembers the last 8 files.
 - After a new conversation, and after another agent starts in the pane, only the
   turns of the new conversation are given.
 - An answer of more than 256 KB keeps its end, and `cut_chars` counts the rest. The
-  search reads at most the last 32 MB of a file.
+  search reads the last 32 MB of a file. When an open turn is longer, it looks through the
+  rest for the question, and reads the answers before it. A turn whose question is not
+  found has no `key`, `question` and `asked_at`.
 - The daemon keeps the last 16 turns of a protocol pane in memory. A restart and an
   upgrade of the daemon drop them.
 
