@@ -1,0 +1,248 @@
+package editor
+
+import (
+	"bytes"
+	"math/rand/v2"
+	"os"
+	"strings"
+	"testing"
+
+	"tuios.dev/loom"
+	"tuios.dev/tml"
+	"tuios.dev/ui"
+	"tuios.dev/ui/token"
+	"tuios.dev/ui/uitest"
+)
+
+func host(t testing.TB, o Options, w, h int) (*Editor, *uitest.Host) {
+	t.Helper()
+	if o.Theme == "" {
+		o.Theme = ThemeNight
+	}
+	e, err := New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	th := token.MustDerive(token.Seeds{Ground: token.Hex("#17162a"), Accent: token.Hex("#7aa2f7")}).Fit(token.TrueColor)
+	return e, uitest.New(e, w, h, th)
+}
+
+func mouse(h *uitest.Host, a ui.MouseAction, x, y int) {
+	h.Send(ui.Event{Kind: ui.MouseEvent, Mouse: ui.Mouse{X: x, Y: y, Action: a, Button: ui.Left, Count: 1}})
+}
+
+func double2(h *uitest.Host, x, y int) {
+	mouse(h, ui.Press, x, y)
+	mouse(h, ui.Release, x, y)
+	h.Send(ui.Event{Kind: ui.MouseEvent, Mouse: ui.Mouse{X: x, Y: y, Action: ui.Press, Button: ui.Left, Count: 2}})
+	mouse(h, ui.Release, x, y)
+}
+
+func idea2(t testing.TB, name string) []byte {
+	t.Helper()
+	b, err := ideaFiles.ReadFile("ideas/" + name + ".tml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func at(t testing.TB, h *uitest.Host, s string) (int, int) {
+	t.Helper()
+	x, y, ok := h.Find(s)
+	if !ok {
+		t.Fatalf("%q is not on the screen:\n%s", s, h.Text())
+	}
+	return x, y
+}
+
+func valid(t testing.TB, src []byte) {
+	t.Helper()
+	l := tml.PersonLimits()
+	if _, _, err := tml.Check(src, &tml.ValidateOptions{Limits: &l}); err != nil {
+		t.Fatalf("%v\n%s", err, src)
+	}
+}
+
+func TestIdeasOpenAtEverySize(t *testing.T) {
+	for i, it := range ideas {
+		for _, size := range [][2]int{{80, 24}, {104, 32}, {150, 47}, {220, 60}} {
+			e, h := host(t, Options{}, size[0], size[1])
+			e.start(i)
+			h.Draw()
+			if e.mode != building || e.bad {
+				t.Fatalf("%s: %s", it.name, e.note)
+			}
+			valid(t, e.Source())
+			if x, n := h.Frame.Spills(); n > 0 {
+				t.Errorf("%s at %v: %d cells spill, first %v", it.name, size, n, x)
+			}
+		}
+	}
+}
+
+func TestDragFromListDropUndo(t *testing.T) {
+	var saved []byte
+	e, h := host(t, Options{Save: func(_ string, src []byte) error { saved = bytes.Clone(src); return nil }}, 150, 47)
+	h.Press("enter")
+	before := e.Source()
+	x, y := at(t, h, "Table")
+	parts := len(e.sc.units)
+	mouse(h, ui.Press, x, y)
+	for i := range 30 {
+		mouse(h, ui.Motion, x+i*3, y+i/2)
+		if len(e.sc.units) != parts || !bytes.Equal(e.Source(), before) {
+			t.Fatal("the app changed during the drag")
+		}
+	}
+	mouse(h, ui.Motion, 100, 38)
+	if !strings.Contains(h.Text(), "Let go to put it here") {
+		t.Fatalf("no place for it:\n%s", h.Text())
+	}
+	mouse(h, ui.Release, 100, 38)
+	n := e.doc.Root().At(e.sel)
+	if n == nil || n.AttrString("title") != "Table" {
+		t.Fatalf("the new part is not chosen: %q", e.sel)
+	}
+	if !bytes.Equal(saved, e.Source()) {
+		t.Error("the change is not saved")
+	}
+	h.Press("ctrl+z")
+	if !bytes.Equal(e.Source(), before) || !bytes.Equal(saved, before) {
+		t.Error("undo does not give the old text back")
+	}
+}
+
+func TestMovePartBesideAnother(t *testing.T) {
+	e, h := host(t, Options{Source: idea2(t, "day")}, 150, 47)
+	before := e.Source()
+	x, y := at(t, h, "To do")
+	tx, ty := at(t, h, "Sleep this week")
+	mouse(h, ui.Press, x, y)
+	mouse(h, ui.Motion, tx+30, ty+4)
+	mouse(h, ui.Motion, tx+40, ty+4)
+	mouse(h, ui.Release, tx+40, ty+4)
+	nx, _ := at(t, h, "To do")
+	sx, _ := at(t, h, "Sleep this week")
+	if nx < sx {
+		t.Errorf("To do is at %d, left of Sleep at %d", nx, sx)
+	}
+	h.Press("ctrl+z")
+	if !bytes.Equal(e.Source(), before) {
+		t.Error("undo does not give the old text back")
+	}
+}
+
+func TestKeysDoWhatTheMouseDoes(t *testing.T) {
+	e, h := host(t, Options{}, 80, 24)
+	h.Press("enter")
+	before := e.Source()
+	h.Press("tab", "down", "enter")
+	if e.drag == nil {
+		t.Fatal("enter did not pick up the part")
+	}
+	h.Press("down", "enter")
+	if e.sel == "" || bytes.Equal(e.Source(), before) {
+		t.Fatal("enter did not put the part down")
+	}
+	h.Press("space", "up", "enter", "ctrl+d", "delete", "o", "esc", "ctrl+z", "ctrl+z", "ctrl+z", "ctrl+z", "ctrl+z")
+	if !bytes.Equal(e.Source(), before) {
+		t.Error("undo does not give the old text back")
+	}
+}
+
+func TestDemoFileIsSavedClean(t *testing.T) {
+	src, err := os.ReadFile("testdata/demo.tml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := tml.Check(src, nil); err == nil {
+		t.Fatal("the file of the demo is valid, so this tests nothing")
+	}
+	var saved []byte
+	e, h := host(t, Options{Source: src, Save: func(_ string, b []byte) error { saved = bytes.Clone(b); return nil }}, 150, 47)
+	valid(t, saved)
+	if !bytes.Equal(saved, e.Source()) || e.doc.CanUndo() {
+		t.Error("the file on the disk is not the file in the editor")
+	}
+	if s := string(saved); !strings.Contains(s, "<!-- a note of mine -->") || strings.Contains(s, "info-tint") || !strings.Contains(s, loom.AppID) {
+		t.Errorf("not clean:\n%s", s)
+	}
+	at(t, h, "Cups by hour")
+	for _, s := range []string{`<tml version="1"><text>border="true"</text></tml>`, `<tml version="1"><card border=`, "", "{"} {
+		if got := tidy([]byte(s)); string(got) != s {
+			t.Errorf("%q became %q", s, got)
+		}
+	}
+}
+
+func TestMarkOnlyWhatTheEditorChanged(t *testing.T) {
+	src := []byte(`<tml version="1"><col><text>One</text><text>Two</text></col></tml>`)
+	saves := 0
+	e, h := host(t, Options{Source: src, Save: func(string, []byte) error { saves++; return nil }}, 100, 30)
+	if saves != 0 || !bytes.Equal(e.Source(), src) {
+		t.Fatal("opening a file changed it")
+	}
+	x, y := at(t, h, "Two")
+	h.Click(x, y)
+	h.Press("ctrl+d")
+	if e.doc.Root().AttrString("id") != loom.AppID {
+		t.Errorf("no mark:\n%s", e.Source())
+	}
+	h.Press("ctrl+z")
+	if !bytes.Equal(e.Source(), src) {
+		t.Errorf("one undo does not give the old text back:\n%s", e.Source())
+	}
+}
+
+func TestAnyInputKeepsTheFileValid(t *testing.T) {
+	keys := []string{"enter", "tab", "up", "down", "left", "right", "space", "esc", "a", "o", "e", "p", "x", "ctrl+d", "ctrl+z", "ctrl+y", "delete", "f5", "shift+right", "shift+down", "shift+left", "shift+up", "7", "{", "<"}
+	for seed := range uint64(40) {
+		r := rand.New(rand.NewPCG(seed, 1))
+		names := []string{"shop", "day", "computer", "quiz", "garden", "empty"}
+		src := idea2(t, names[seed%6])
+		w, hh := 60+r.IntN(110), 20+r.IntN(35)
+		e, h := host(t, Options{Source: src}, w, hh)
+		for range 250 {
+			x, y := r.IntN(w), r.IntN(hh)
+			switch r.IntN(8) {
+			case 0:
+				double2(h, x, y)
+			case 1, 2:
+				mouse(h, ui.Press, x, y)
+				for range 3 {
+					mouse(h, ui.Motion, r.IntN(w), r.IntN(hh))
+				}
+				mouse(h, ui.Release, r.IntN(w), r.IntN(hh))
+			case 3:
+				h.RightClick(x, y)
+			case 4:
+				h.Wheel(x, y, 1-2*r.IntN(2))
+			default:
+				h.Press(keys[r.IntN(len(keys))])
+			}
+			valid(t, e.Source())
+		}
+		e.sizing = nil
+		for e.doc.Undo() {
+		}
+		if !bytes.Equal(e.Source(), src) {
+			t.Fatalf("seed %d: undo does not give the old text back", seed)
+		}
+	}
+}
+
+func BenchmarkDragMove(b *testing.B) {
+	e, h := host(b, Options{Source: idea2(b, "shop")}, 150, 44)
+	x, y := at(b, h, "Cups by hour")
+	mouse(h, ui.Press, x, y)
+	mouse(h, ui.Motion, x+5, y+2)
+	if e.drag == nil {
+		b.Fatal("no drag")
+	}
+	i := 0
+	for b.Loop() {
+		i++
+		mouse(h, ui.Motion, 45+i%100, 5+(i/7)%34)
+	}
+}

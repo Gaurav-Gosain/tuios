@@ -17,15 +17,15 @@ type part struct {
 const week = `[{"day":"Mon","value":3},{"day":"Tue","value":5},{"day":"Wed","value":4},{"day":"Thu","value":7},{"day":"Fri","value":6}]`
 
 var parts = []part{
-	{"Number", "stat", "12", `<card border="true" title="Number" role="error"><stat big="true" label="" value="128" role="error"/></card>`},
-	{"Bars", "bar", "▃▆", `<card border="true" title="Bars" role="warning"><bar axis="false" h="fill" x="day" y="value" role="warning" data='` + week + `'/></card>`},
-	{"Ring", "pie", "◕", `<card border="true" title="Ring" role="success"><pie style="donut" h="fill" label="name" v="value" data='[{"name":"Done","value":7},{"name":"To do","value":3}]'/></card>`},
-	{"List", "list", "≡", `<card border="true" title="List" role="series5"><list items='["Milk","Bread","Apples"]'><text><c role="success">●</c> {item}</text></list></card>`},
-	{"Table", "table", "┼┼", `<card border="true" title="Table" role="info"><table rows='[{"name":"Ana","score":12},{"name":"Ben","score":9},{"name":"Caro","score":7}]'><column field="name" title="Name" w="fill"/><column field="score" title="Score" align="right"/></table></card>`},
+	{"Number", "stat", "12", `<card title="Number" role="error"><stat label="" value="128" role="error"/></card>`},
+	{"Bars", "bar", "▃▆", `<card title="Bars" role="warning"><bar h="fill" x="day" y="value" role="warning" data='` + week + `'/></card>`},
+	{"Ring", "pie", "◕", `<card title="Ring" role="success"><pie style="donut" h="fill" label="name" v="value" data='[{"name":"Done","value":7},{"name":"To do","value":3}]'/></card>`},
+	{"List", "list", "≡", `<card title="List" role="series5"><list items='["Milk","Bread","Apples"]'><text><c role="success">●</c> {item}</text></list></card>`},
+	{"Table", "table", "┼┼", `<card title="Table" role="info"><table rows='[{"name":"Ana","score":12},{"name":"Ben","score":9},{"name":"Caro","score":7}]'><column field="name" title="Name" w="fill"/><column field="score" title="Score" align="right"/></table></card>`},
 	{"Button", "button", "Go", `<button kind="primary">Go</button>`},
 	{"Switch", "toggle", "◉", `<toggle name="switch" label="Lights" value="true"/>`},
 	{"Words", "text", "Aa", `<text>Hello!</text>`},
-	{"Level", "gauge", "━╸", `<card border="true" title="Level" role="series5"><gauge value="60" max="100" role="series5"/></card>`},
+	{"Level", "gauge", "━╸", `<card title="Level" role="series5"><gauge value="60" max="100" role="series5"/></card>`},
 }
 
 var words = map[string]string{
@@ -117,7 +117,7 @@ func wordsAs(tag, more string) func(*tml.Node, series, string) string {
 }
 
 var chartLooks = []looks{
-	{"Bars", chart("bar", "x", "y", ` axis="false"`)},
+	{"Bars", chart("bar", "x", "y", "")},
 	{"Lines", chart("line", "x", "y", ` axis="true"`)},
 	{"Hills", chart("area", "x", "y", "")},
 	{"Ring", chart("pie", "label", "v", ` style="donut"`)},

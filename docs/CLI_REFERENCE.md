@@ -7430,6 +7430,7 @@ surface, so it stays when you detach and comes back when you attach.
 
 **Usage:**
 ```bash
+tuios tml edit [FILE] [--theme night|day|own]
 tuios tml run FILE [--no-commands] [--events]
 tuios tml show FILE [--popup | --pane] [--wait] [--width W] [--height H]
 tuios tml show FILE --events
@@ -7490,6 +7491,14 @@ fills the state from a command, and a `run` action runs a command when the
 person presses a button. The file runs its commands as a shell script does.
 Run only files you trust. `--no-commands` shows a file without running its
 commands. `tml show` never runs the commands of a document.
+
+`tml edit` opens an editor to build an app with the mouse or with keys. Drag a
+part onto the page to add it. The editor saves each change in FILE. With no
+FILE, or a FILE that does not exist, the editor asks what you want to make. It
+then makes a new file and never replaces an old one. It never runs the commands
+of a file. It gives the root of the file the id `tuios-app`. tuios draws a file
+with this id as an app, with a line around each card. An older tuios opens the
+file too, in the plain card style. `--theme` sets the colors of the editor.
 
 `tuios capture-pane` on a TML window prints the surface as drawn, at the
 window's size, with its state and the view of the client that last reported

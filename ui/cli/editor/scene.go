@@ -111,7 +111,7 @@ func newScene(root *tml.Node, s *loom.Surface, w, h int) *scene {
 		if !isLayout(n.Type) {
 			in := content(root, ptr)
 			tile = in != ptr
-			framed := n.Type == "card" && n.AttrString("border") == "true" || n.Type == "modal"
+			framed := n.Type == "card" || n.Type == "modal"
 			sc.units = append(sc.units, unit{ptr: ptr, in: in, kind: root.At(in).Type, r: r, framed: framed})
 		}
 		if n.Type == "list" || tml.ContentOf(n.Type) != tml.ContentBlocks && n.Type != "tabs" {
@@ -122,10 +122,7 @@ func newScene(root *tml.Node, s *loom.Surface, w, h int) *scene {
 			f.r = padded(r, n.AttrString("pad"))
 		}
 		if n.Type == "card" && !r.Empty() {
-			f.r.Min.Y++
-			if n.AttrString("border") == "true" {
-				f.r = image.Rect(r.Min.X+3, r.Min.Y+1, r.Max.X-3, r.Max.Y-1)
-			}
+			f.r = image.Rect(r.Min.X+3, r.Min.Y+1, r.Max.X-3, r.Max.Y-1)
 		}
 		for i, c := range n.Children {
 			p := childPtr(ptr, i)

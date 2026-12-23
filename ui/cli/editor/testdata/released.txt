@@ -1,0 +1,55 @@
+role: fg dim mute accent accent-bright success warning error info attention busy edge canvas panel surface card accent-tint success-tint warning-tint error-tint series1 series2 series3 series4 series5 series6
+a: as each enter exit grow h href id if key max-h max-w min-h min-w pad show skeleton stagger w
+area: as data each enter exit graphics grow h id if key max-h max-w min-h min-w pad role show skeleton stagger title w x y
+b: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+badge: as each enter exit grow h id if key max-h max-w min-h min-w on-press pad role show skeleton stagger w
+bar: as data dir each enter exit graphics grow h id if key max-h max-w min-h min-w pad role show skeleton stagger title w x y
+button: as disabled each enter exit grow h id if key kind max-h max-w min-h min-w on-press pad show skeleton stagger submit w
+c: as each enter exit grow h id if key max-h max-w min-h min-w pad role show skeleton stagger w
+card: as each enter exit fold grow h id if key max-h max-w meta min-h min-w on-press pad role show skeleton stagger title w
+checkbox: as bind disabled each enter exit grow h id if key label max-h max-w min-h min-w name on-change pad required show skeleton stagger value w
+code: as each enter exit from grow h id if key lang lines max-h max-w min-h min-w pad show skeleton stagger w
+col: align as each enter exit gap grow h id if justify key max-h max-w min-h min-w on-press pad show skeleton stagger w
+column: align as each enter exit field format grow h id if key max-h max-w min-h min-w pad show skeleton sort stagger title w
+diff: as each enter exit grow h id if key lang layout max-h max-w min-h min-w pad show skeleton stagger w
+form: as each enter exit grow h id if key max-h max-w min-h min-w on-key on-submit pad show skeleton stagger w
+gauge: as each enter exit graphics grow h id if key label max max-h max-w min-h min-w pad role show skeleton stagger title value w
+grid: as cols each enter exit gap grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+heading: as each enter exit grow h id if key level max-h max-w min-h min-w pad role show skeleton stagger w
+heatmap: as data each enter exit graphics grow h id if key max-h max-w min-h min-w pad role show skeleton stagger title v w x y
+histogram: as bins each enter exit graphics grow h id if key max-h max-w min-h min-w pad role show skeleton stagger title values w
+i: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+image: alt as each enter exit graphics grow h id if key max-h max-w min-h min-w on-press pad show skeleton src stagger w
+input: as bind disabled each enter exit grow h id if key label max max-h max-w min min-h min-w name numeric on-change pad pattern placeholder required show skeleton stagger value w
+kbd: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+kv: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+line: as axis data each enter exit graphics grow h id if key max-h max-w min-h min-w pad role show skeleton stagger title w x y
+list: as each enter exit grow h id if items key max-h max-w min-h min-w on-key on-select pad select show skeleton stagger w
+map: as data each enter exit graphics grow h id if key log max-h max-w min-h min-w pad show skeleton stagger title unit w x y
+markdown: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+mermaid: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+modal: as each enter exit grow h id if key max-h max-w min-h min-w open pad show skeleton stagger title w
+pie: as data each enter exit graphics grow h id if key label max-h max-w min-h min-w pad role show skeleton stagger style title v w
+progress: as each enter exit grow h id if key label max-h max-w min-h min-w pad role show skeleton stagger value w
+row: align as each enter exit gap grow h id if justify key max-h max-w min-h min-w on-press pad show skeleton stagger w
+s: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+scroll: as each enter exit follow grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+select: as bind disabled each enter exit grow h id if key label max-h max-w min-h min-w name on-change options pad required show skeleton stagger value w
+slider: as bind disabled each enter exit grow h id if key label max max-h max-w min min-h min-w name on-change pad required show skeleton stagger step value w
+spacer: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+sparkline: as each enter exit graphics grow h id if key max-h max-w min-h min-w pad role show skeleton stagger title values w
+spinner: as each enter exit grow h id if key label max-h max-w min-h min-w pad show skeleton stagger w
+split: as dir each enter exit grow h id if key max-h max-w min-h min-w pad ratio show skeleton stagger w
+stack: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w
+stat: as delta each enter exit grow h id if key label max-h max-w min-h min-w on-press pad role show skeleton stagger value w
+status: as each enter exit grow h id if key label max-h max-w min-h min-w pad show skeleton stagger state w
+tab: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger title w
+table: as each enter exit filter grow h id if key max-h max-w min-h min-w on-key on-select pad rows select show skeleton sort stagger w
+tabs: as each enter exit grow h id if key max-h max-w min-h min-w on-change pad show skeleton stagger value w
+text: align as each enter exit grow h id if key max-h max-w min-h min-w on-press pad role show skeleton stagger w wrap
+textarea: as bind disabled each enter exit grow h id if key label max-h max-w min-h min-w name on-change pad placeholder required rows show skeleton stagger value w
+tml: accent as each enter exit grow h id if key max-h max-w min-h min-w on-key pad show skeleton stagger state title version w
+toast: as each enter exit grow h id if key max-h max-w min-h min-w pad role show skeleton stagger ttl w
+toggle: as bind disabled each enter exit grow h id if key label max-h max-w min-h min-w name on-change pad required show skeleton stagger value w
+tree: as each enter exit grow h id if items key label max-h max-w min-h min-w on-select open pad select show skeleton stagger w
+u: as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w

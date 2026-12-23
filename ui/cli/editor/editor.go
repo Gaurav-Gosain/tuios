@@ -7,9 +7,11 @@
 package editor
 
 import (
+	"bytes"
 	"embed"
 	"image"
 	"strings"
+	"sync"
 	"time"
 
 	"tuios.dev/cell"
@@ -94,6 +96,12 @@ type target struct {
 	tile int
 }
 
+type sizing struct {
+	ptr  string
+	w, h int
+	x, y int
+}
+
 // Editor is the editor. It is not safe for concurrent use.
 type Editor struct {
 	opt   Options
@@ -128,8 +136,12 @@ type Editor struct {
 	saved   bool
 	quit    bool
 	making  bool
-	made    chan string
-	failed  chan error
+
+	sizing *sizing
+	size   int
+
+	mu    sync.Mutex
+	inbox []func()
 }
 
 type paletteKey struct {
@@ -140,14 +152,37 @@ type paletteKey struct {
 // New makes an editor. It returns an error when the source is not a valid
 // TML text document.
 func New(o Options) (*Editor, error) {
-	e := &Editor{opt: o, theme: o.Theme, limits: tml.PersonLimits(), hot: -1, made: make(chan string, 1), failed: make(chan error, 1)}
+	e := &Editor{opt: o, theme: o.Theme, limits: tml.PersonLimits(), hot: -1}
 	if o.Source != nil {
-		if err := e.load(o.Source); err != nil {
+		src := tidy(o.Source)
+		if err := e.load(src); err != nil {
 			return nil, err
 		}
 		e.saved = true
+		if !bytes.Equal(src, o.Source) {
+			e.save()
+		}
 	}
 	return e, nil
+}
+
+func (e *Editor) later(do func()) {
+	e.mu.Lock()
+	e.inbox = append(e.inbox, do)
+	e.mu.Unlock()
+	if e.opt.Wake != nil {
+		e.opt.Wake()
+	}
+}
+
+func (e *Editor) catchUp() {
+	e.mu.Lock()
+	todo := e.inbox
+	e.inbox = nil
+	e.mu.Unlock()
+	for _, do := range todo {
+		do()
+	}
 }
 
 func (e *Editor) load(src []byte) error {
@@ -156,7 +191,7 @@ func (e *Editor) load(src []byte) error {
 		return err
 	}
 	e.doc, e.mode, e.sel, e.surf = d, building, "", nil
-	e.focus = onCanvas
+	e.focus, e.hot = onCanvas, -1
 	return nil
 }
 
@@ -205,10 +240,7 @@ func (e *Editor) title() string {
 }
 
 func (e *Editor) fail(err error) {
-	msg := err.Error()
-	if i := strings.IndexByte(msg, '\n'); i >= 0 {
-		msg = msg[:i]
-	}
+	msg, _, _ := strings.Cut(err.Error(), "\n")
 	e.note, e.bad = msg, true
 }
 
@@ -230,6 +262,9 @@ func (e *Editor) changed(err error) {
 		e.fail(err)
 		return
 	}
+	if e.doc.CanUndo() && e.doc.Root().AttrString("id") == "" {
+		_ = e.doc.Amend(func() error { return e.doc.Set("", "id", loom.AppID) })
+	}
 	e.refresh()
 	e.save()
 }
@@ -248,21 +283,14 @@ func (e *Editor) refresh() {
 
 // Update takes one event of the person.
 func (e *Editor) Update(ev ui.Event) ui.Action {
-	select {
-	case s := <-e.made:
-		e.making, e.note, e.bad = false, s, false
-	case err := <-e.failed:
-		e.making = false
-		e.fail(err)
-	default:
-	}
+	e.catchUp()
 	switch ev.Kind {
 	case ui.KeyEvent:
 		e.key(ev)
 	case ui.MouseEvent:
 		e.mouse(ev.Mouse)
 	case ui.PasteEvent:
-		if e.mode == trying {
+		if e.mode == trying && e.surf != nil {
 			_, _ = e.surf.Paste(ev.Text)
 		}
 	default:
@@ -288,12 +316,28 @@ func (e *Editor) key(ev ui.Event) {
 			e.try(false)
 			return
 		}
+		if e.surf == nil {
+			return
+		}
 		res, err := e.surf.Key(ev.Key)
+		e.effects(res)
 		if err == nil && ev.Is("esc") && !res.View && len(res.Changed) == 0 && len(res.Effects) == 0 {
 			e.try(false)
 		}
 	case building:
 		e.buildKey(ev)
+	}
+}
+
+func (e *Editor) effects(res loom.Result) {
+	for _, x := range res.Effects {
+		switch x.Action {
+		case "close":
+			e.try(false)
+			e.note = "Your app closed. You are back in the editor."
+		case "run":
+			e.note = "The editor does not run commands. Start your app to use this button."
+		}
 	}
 }
 
@@ -427,6 +471,11 @@ func (e *Editor) canvasKey(ev ui.Event) {
 	switch {
 	case ev.Is("enter"):
 		e.focus, e.barAt = onBar, 0
+	case ev.Is("shift+left", "shift+right", "shift+up", "shift+down"):
+		if u, ok := e.sc.unit(e.sel); ok {
+			d := map[string][2]int{"shift+left": {-2, 0}, "shift+right": {2, 0}, "shift+up": {0, -1}, "shift+down": {0, 1}}[ev.Key]
+			e.changed(e.resize(e.sel, u.r.Dx()+d[0], u.r.Dy()+d[1]))
+		}
 	case ev.Is("space", "m"):
 		e.carry(-1, e.sel)
 	case ev.Is("delete", "backspace", "x"):
@@ -593,6 +642,15 @@ func (e *Editor) mouse(m ui.Mouse) {
 	if t != nil && t.tile >= 0 {
 		e.hot = t.tile
 	}
+	if s := e.sizing; s != nil {
+		s.x, s.y = m.X, m.Y
+		if m.Action == ui.Release {
+			w, h := e.sizeTo()
+			e.sizing = nil
+			e.changed(e.resize(s.ptr, w, h))
+		}
+		return
+	}
 	if e.drag != nil {
 		e.dragMouse(m)
 		return
@@ -631,7 +689,8 @@ func (e *Editor) mouse(m ui.Mouse) {
 		case ui.Motion:
 			a = loom.Motion
 		}
-		_, _ = e.surf.Mouse(loom.Mouse{X: m.X - e.canvas.X, Y: m.Y - e.canvas.Y, Button: loom.MouseButton(m.Button), Action: a})
+		res, _ := e.surf.Mouse(loom.Mouse{X: m.X - e.canvas.X, Y: m.Y - e.canvas.Y, Button: loom.MouseButton(m.Button), Action: a})
+		e.effects(res)
 		return
 	}
 	switch m.Action {
@@ -687,6 +746,10 @@ func (e *Editor) down(m ui.Mouse, t *target) {
 	if e.sc == nil || m.Button != ui.Left && m.Button != ui.Right {
 		return
 	}
+	if t != nil && t.id == "corner" && m.Button == ui.Left {
+		e.sizing = &sizing{ptr: e.sel, x: m.X, y: m.Y}
+		return
+	}
 	e.focus = onCanvas
 	under := e.sc.unitsAt(m.X-e.canvas.X, m.Y-e.canvas.Y)
 	if len(under) == 0 || !inRect(e.canvas, m.X, m.Y) {
@@ -722,7 +785,7 @@ func (e *Editor) actions(x, y int) {
 		{"", "Copy", e.copy},
 		{"", "Move", func() { e.carry(-1, e.sel) }},
 		{"", "Put a box around it", func() {
-			at, err := e.doc.Wrap(e.sel, `card border="true" title="Box"`)
+			at, err := e.doc.Wrap(e.sel, `card title="Box"`)
 			if err == nil {
 				e.sel = at
 			}
@@ -783,14 +846,14 @@ func (e *Editor) make() {
 	title, src := e.title(), e.doc.Source()
 	go func() {
 		s, err := e.opt.Make(title, src)
-		if err != nil {
-			e.failed <- err
-		} else {
-			e.made <- s
-		}
-		if e.opt.Wake != nil {
-			e.opt.Wake()
-		}
+		e.later(func() {
+			e.making = false
+			if err != nil {
+				e.fail(err)
+				return
+			}
+			e.note, e.bad = s, false
+		})
 	}()
 }
 
@@ -803,7 +866,7 @@ func (e *Editor) render(w, h int) *cell.Buffer {
 		}
 	}
 	if e.surf == nil {
-		s, err := loom.New(e.doc.Root(), &loom.Options{Palette: e.pal, Limits: &e.limits, Placement: "popup"})
+		s, err := loom.New(e.doc.Root(), &loom.Options{Palette: e.pal, Limits: &e.limits, Placement: "popup", App: true})
 		if err != nil {
 			e.fail(err)
 			return nil

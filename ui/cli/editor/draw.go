@@ -82,9 +82,12 @@ func (e *Editor) Draw(f *ui.Frame) {
 	}
 	e.drawCanvas()
 	e.drawHints()
-	if e.drag != nil {
+	switch {
+	case e.sizing != nil:
+		e.drawSizing()
+	case e.drag != nil:
 		e.drawDrag()
-	} else if e.mode == building {
+	case e.mode == building:
 		e.drawSelection()
 	}
 	if e.menu != nil {
@@ -177,7 +180,7 @@ func (e *Editor) drawCanvas() {
 		edge = h.green
 	}
 	p.box(r, edge, "Your app", h.ink, solidLine)
-	e.canvas = cell.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}
+	e.canvas = e.canvasRect()
 	if e.canvas.W < 1 || e.canvas.H < 1 {
 		return
 	}
@@ -187,6 +190,7 @@ func (e *Editor) drawCanvas() {
 	}
 	src.TouchAll()
 	src.Blit(p.f.Buf, e.canvas.X, e.canvas.Y, cell.Rect{W: src.W, H: src.H})
+	e.drawSize()
 	if e.mode == building && e.drag == nil && len(e.sc.units) == 0 {
 		y := e.canvas.Y + e.canvas.H/2 - 1
 		p.center(e.canvas.X, y, e.canvas.W, "Drag something here to start", h.ink, true)
@@ -246,6 +250,9 @@ func (e *Editor) drawSelection() {
 			p.set(min(x1+1, e.geo.pane.X+e.geo.pane.W-2), y, mark, h.coral)
 		}
 	}
+	if u.framed && r.W > 2 && r.H > 2 && (e.canWiden(u.ptr) || tallNode(e.doc.Root(), u.ptr) != "") {
+		e.hit(cell.Rect{X: x1, Y: y1, W: 1, H: 1}, "corner", -1, nil)
+	}
 	e.drawBar(u, r)
 }
 
@@ -257,7 +264,7 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	}
 	looks := looksOf(n)
 	name := " " + word(n.Type) + " "
-	if n.Type == "stat" && n.AttrString("big") != "true" {
+	if n.Type == "stat" && e.sc.rects[u.in].Dy() < bigRows {
 		name = " Small number "
 	}
 	if looks != nil {
@@ -407,12 +414,8 @@ func (e *Editor) drawDrag() {
 		} else if d.stick {
 			msg = "Click to put it here"
 		}
-		x := r.X + 12
-		if r.W < 60 {
-			x = r.X + 3
-		}
 		if r.H >= 3 {
-			p.text(x, r.Y+r.H/2, cut(msg, r.W-4), h.blue, true)
+			e.dropWords(d, r, msg)
 		}
 	}
 	if !d.keys {
@@ -432,10 +435,36 @@ func (e *Editor) drawGhost(d *drag) {
 		p.pill(x, y, " "+d.name+" ", h.green, h.on)
 		return
 	}
+	p.tile(e.ghost(d), d.name, true)
+}
+
+func (e *Editor) ghost(d *drag) cell.Rect {
 	r := cell.Rect{X: d.x - 15, Y: d.y - 5, W: 18, H: 7}
 	r.X = min(max(r.X, 0), e.geo.w-r.W)
 	r.Y = min(max(r.Y, 0), e.geo.h-r.H)
-	p.tile(r, d.name, true)
+	return r
+}
+
+func (e *Editor) dropWords(d *drag, r cell.Rect, msg string) {
+	in := cell.Rect{X: r.X + 1, Y: r.Y + (r.H-1)/2, W: r.W - 2, H: 1}
+	need := min(ui.Width(msg)+2, in.W)
+	g := e.ghost(d)
+	if !d.keys && e.geo.tiles && in.Y >= g.Y && in.Y < g.Y+g.H && g.X < in.X+(in.W+need)/2 && g.X+g.W > in.X+(in.W-need)/2 {
+		left := cell.Rect{X: in.X, Y: in.Y, W: g.X - in.X, H: 1}
+		right := cell.Rect{X: g.X + g.W, Y: in.Y, W: in.X + in.W - g.X - g.W, H: 1}
+		if right.W > left.W {
+			left = right
+		}
+		switch {
+		case left.W >= need:
+			in = left
+		case g.Y > r.Y+1:
+			in.Y = g.Y - 1
+		case g.Y+g.H < r.Y+r.H-1:
+			in.Y = g.Y + g.H
+		}
+	}
+	e.p.center(in.X, in.Y, in.W, cut(msg, in.W-2), e.p.h.blue, true)
 }
 
 func (e *Editor) drawLine(l image.Rectangle) {
@@ -483,6 +512,8 @@ func (e *Editor) drawHints() {
 		keys = []string{"Click", "to put it there", "Esc", "to stop"}
 	case e.drag != nil:
 		keys = []string{"Let go", "to put it there", "Esc", "to stop"}
+	case e.sizing != nil:
+		keys = []string{"Let go", "to keep this size"}
 	case e.menu != nil:
 		keys = []string{"Click", "to choose", "Esc", "to close"}
 	case e.focus == onList:

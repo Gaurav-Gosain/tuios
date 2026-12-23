@@ -243,7 +243,7 @@ func recolor(d *edit.Doc, ptr, in, role string) error {
 				todo = append(todo, change{ptr + rel, role})
 			case tint && olds[base]:
 				next := role + "-tint"
-				if strings.HasPrefix(role, "series") || role == "info" {
+				if strings.HasPrefix(role, "series") {
 					next = role
 				}
 				todo = append(todo, change{ptr + rel, next})

@@ -1,4 +1,4 @@
-<tml version="1" title="My computer">
+<tml id="tuios-app" version="1" title="My computer">
   <col gap="1" pad="1 3">
     <row>
       <heading>What makes it slow?</heading>
@@ -6,21 +6,21 @@
       <text role="dim">Sample numbers</text>
     </row>
     <grid cols="3" gap="2">
-      <card border="true" title="Busy" role="error">
-        <stat big="true" label="of the processor" value="62%" role="error"/>
+      <card title="Busy" role="error">
+        <stat label="of the processor" value="62%" role="error"/>
       </card>
-      <card border="true" title="Memory" role="info">
-        <stat big="true" label="of 16 GB" value="9.4" role="info"/>
+      <card title="Memory" role="info">
+        <stat label="of 16 GB" value="9.4" role="info"/>
       </card>
-      <card border="true" title="Free space" role="success">
-        <stat big="true" label="GB on the disk" value="218" role="success"/>
+      <card title="Free space" role="success">
+        <stat label="GB on the disk" value="218" role="success"/>
       </card>
     </grid>
     <row gap="2">
-      <card border="true" title="The last hour" role="error" w="fill">
+      <card title="The last hour" role="error" w="fill">
         <area h="12" x="time" y="busy" role="error" data='[{"time":"10:00","busy":22},{"time":"10:10","busy":35},{"time":"10:20","busy":30},{"time":"10:30","busy":58},{"time":"10:40","busy":71},{"time":"10:50","busy":49},{"time":"11:00","busy":62}]'/>
       </card>
-      <card border="true" title="Busiest programs" role="warning" w="fill">
+      <card title="Busiest programs" role="warning" w="fill">
         <table rows='[{"program":"Browser","busy":31},{"program":"Music","busy":12},{"program":"Photos","busy":9},{"program":"Mail","busy":6},{"program":"Notes","busy":4}]'>
           <column field="program" title="Program" w="fill"/>
           <column field="busy" title="Busy %" align="right"/>
