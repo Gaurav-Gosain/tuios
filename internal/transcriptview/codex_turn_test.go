@@ -40,3 +40,26 @@ func TestCodexEndBelongsToItsTurn(t *testing.T) {
 		})
 	}
 }
+
+func TestCodexNeedsARecordedStart(t *testing.T) {
+	q := codexSays("user", "", "Count")
+	final := codexSays("assistant", "final_answer", "Five")
+	stop := codexItemRec("event_msg", rec{"type": "turn_aborted", "turn_id": "a"})
+	end := codexItemRec("event_msg", rec{"type": "task_complete", "turn_id": "a", "last_agent_message": "Five"})
+	for name, tc := range map[string]struct {
+		recs []rec
+		end  string
+	}{
+		"final":           {[]rec{q, final}, EndUnsure},
+		"aborted":         {[]rec{q, final, stop}, EndStopped},
+		"no phase":        {[]rec{q, codexSays("assistant", "", "Five"), codexSays("user", "", "Next")}, EndUnsure},
+		"completion only": {[]rec{q, final, end}, EndUnsure},
+	} {
+		t.Run(name, func(t *testing.T) {
+			qs, _, err := ReadQuestions(recordFile(t, tc.recs...), Options{Format: FormatCodex}, all)
+			if err != nil || len(qs) == 0 || qs[0].End != tc.end || qs[0].Answer != "" || !qs[0].Unsure {
+				t.Errorf("got %+v, %v", qs, err)
+			}
+		})
+	}
+}

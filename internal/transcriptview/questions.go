@@ -100,7 +100,7 @@ func ReadQuestions(path string, opts Options, enough func([]Question) bool) (que
 	}
 	opts.Limit, opts.MaxBytes, opts.LongText, opts.marks = tailMax, scanMax, true, true
 	opts.Enough = func(entries []Entry) bool {
-		return enough(slices.DeleteFunc(questionsOf(entries), func(q Question) bool {
+		return enough(slices.DeleteFunc(questionsOf(entries, opts.Format), func(q Question) bool {
 			return q.front || q.Unsure || q.Started != "" && q.Text == ""
 		}))
 	}
@@ -115,7 +115,7 @@ func (r *reader) questions() ([]Question, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	found := questionsOf(page.Entries)
+	found := questionsOf(page.Entries, r.opts.Format)
 	older, ok := parseCursor(page.Older, id)
 	if !ok {
 		return found, true, nil
@@ -137,13 +137,13 @@ func (r *reader) questions() ([]Question, bool, error) {
 		}
 		return found, false, nil
 	case asked == "":
-		return questionsOf(append([]Entry{{Role: RoleUser, Kind: kindUnknown}}, page.Entries...)), at == 0, nil
+		return questionsOf(append([]Entry{{Role: RoleUser, Kind: kindUnknown}}, page.Entries...), r.opts.Format), at == 0, nil
 	}
 	before, err := r.back(cursorPos{off: at}, id, false)
 	if err != nil {
 		return nil, false, err
 	}
-	return questionsOf(slices.Concat(before.Entries, seen, page.Entries)), before.Older == "", nil
+	return questionsOf(slices.Concat(before.Entries, seen, page.Entries), r.opts.Format), before.Older == "", nil
 }
 
 type questionMark struct {
@@ -191,7 +191,7 @@ func (r *reader) questionBefore(end int64) (seen []Entry, asked string, at int64
 					r.finish(&entries[i])
 				}
 				lines = append(lines, entries)
-				if qs := questionsOf(entries); len(qs) > 0 && !qs[0].Unsure {
+				if qs := questionsOf(entries, ""); len(qs) > 0 && !qs[0].Unsure {
 					clear(buf)
 					slices.Reverse(lines)
 					return slices.Concat(lines...), qs[0].Text, start + int64(from), nil
@@ -227,8 +227,8 @@ type turnReader struct {
 	gap         bool
 }
 
-func questionsOf(entries []Entry) []Question {
-	t := turnReader{recorded: slices.ContainsFunc(entries, func(e Entry) bool { return e.Kind == kindTaskStart || e.Kind == kindTaskEnd })}
+func questionsOf(entries []Entry, format string) []Question {
+	t := turnReader{recorded: format == FormatCodex}
 	for i := range entries {
 		t.add(&entries[i], i == 0)
 	}
@@ -242,6 +242,12 @@ func (t *turnReader) flush(end string) {
 		return
 	}
 	t.cur = nil
+	if t.recorded && t.task == nil {
+		q.Unsure = true
+		if q.End != EndStopped {
+			q.End = EndUnsure
+		}
+	}
 	q.settle(end)
 	if q.Unsure && q.Started != "" {
 		q.Started, q.Text = "", ""
@@ -331,7 +337,7 @@ func (t *turnReader) ask(e *Entry, first bool) {
 	t.start, t.gap = nil, false
 	if q := t.cur; t.open(e) {
 		again := q.Continued && q.Text == text
-		if e.Message == q.record || again || q.recorded || e.Stage == stageQueued || !q.worked && !q.local && !q.Continued {
+		if e.Message == q.record || again || t.task != nil || e.Stage == stageQueued || !q.worked && !q.local && !q.Continued {
 			q.join(e, key, text, again)
 			return
 		}
