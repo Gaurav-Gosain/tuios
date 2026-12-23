@@ -1,0 +1,45 @@
+package main
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestFastPathCarriesFlagsAfterCommandRelease(t *testing.T) {
+	prevRun, prevAttach, prevFlags := ranCommand, attachCommand, savedCarriedFlags
+	prevInterface, prevServer, prevProfile := interfaceFlags, serverName, cpuProfile
+	defer func() {
+		ranCommand, attachCommand, savedCarriedFlags = prevRun, prevAttach, prevFlags
+		interfaceFlags, serverName, cpuProfile = prevInterface, prevServer, prevProfile
+	}()
+	for _, name := range []string{"a", "n"} {
+		args := []string{"--server", "demo", name, "--theme=nord", "--cpuprofile=profile", "-d", "work"}
+		root := selectRootCommand(args)
+		cmd, rest, err := root.Find(args)
+		if err != nil || cmd == root {
+			t.Fatalf("find %q returned %v", name, err)
+		}
+		if err := cmd.ParseFlags(rest); err != nil {
+			t.Fatal(err)
+		}
+		ranCommand = cmd
+		snapshotCarriedFlags()
+		ranCommand, attachCommand = nil, nil
+		want := []string{"--server=demo", "--theme=nord"}
+		if got := carriedFlags(); !slices.Equal(got, want) {
+			t.Errorf("%q carried %v, want %v", name, got, want)
+		}
+		_ = restartAttachArgs("work")
+		if got := upgradeAttachArgs("work", "next", false); !slices.Equal(got, append(want, "attach", "--after-upgrade=next", "--", "work")) {
+			t.Errorf("%q upgrade arguments changed to %v", name, got)
+		}
+	}
+}
+
+func TestFastPathLeavesDiscoveryToFullTree(t *testing.T) {
+	for _, args := range [][]string{{"daemon", "--help"}, {"--skill", "new"}, {"__complete", "attach"}, {"--version"}, {"--", "new"}} {
+		if _, ok := fastPathTarget(args); ok {
+			t.Errorf("%v selected the reduced command tree", args)
+		}
+	}
+}
