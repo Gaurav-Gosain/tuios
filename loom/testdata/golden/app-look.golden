@@ -7,10 +7,10 @@
 |╰─────────────────╯  ╰─────────────────╯  ╰────────────────╯|
 |                                                            |
 |╭─ Cups by hour ───────────────────────────────────────────╮|
-|│                                                ▃▃▃▃▃▃▃▃  │|
-|│                                                ████████  │|
-|│                         ▅▅▅▅▅▅▅▅               ████████  │|
-|│  ▅▅▅▅▅▅▅▅               ████████               ████████  │|
+|│                                                   13     │|
+|│                            8                   ▄▄▄▄▄▄▄▄  │|
+|│     5                   ▁▁▁▁▁▁▁▁               ████████  │|
+|│  ▃▃▃▃▃▃▃▃               ████████               ████████  │|
 |│  ████████               ████████               ████████  │|
 |│     7                      8                      9      │|
 |╰──────────────────────────────────────────────────────────╯|
@@ -24,9 +24,9 @@
 |aaaaaaaaaaaaaaaaaaaddeeeeeeeeeeeeeeeeeeeddgggggggggggggggggg|
 |dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
 |mmbkkkkbkkbkkkkbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
-|mddddddddddddddddddddddddddddddddddddddddddddddddnnnnnnnnddm|
-|mddddddddddddddddddddddddddddddddddddddddddddddddnnnnnnnnddm|
-|mdddddddddddddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
+|mdddddddddddddddddddddddddddddddddddddddddddddddddddjjdddddm|
+|mddddddddddddddddddddddddddddjdddddddddddddddddddnnnnnnnnddm|
+|mdddddjdddddddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
 |mddnnnnnnnndddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
 |mddnnnnnnnndddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
 |mdddddoddddddddddddddddddddddoddddddddddddddddddddddoddddddm|
@@ -56,10 +56,10 @@ o: fg={119 117 122 255} bg=panel
 |╰─────────────────╯  ╰─────────────────╯  ╰────────────────╯|
 |                                                            |
 |╭─ Cups by hour ───────────────────────────────────────────╮|
-|│                                                ▃▃▃▃▃▃▃▃  │|
-|│                                                ████████  │|
-|│                         ▅▅▅▅▅▅▅▅               ████████  │|
-|│  ▅▅▅▅▅▅▅▅               ████████               ████████  │|
+|│                                                   13     │|
+|│                            8                   ▄▄▄▄▄▄▄▄  │|
+|│     5                   ▁▁▁▁▁▁▁▁               ████████  │|
+|│  ▃▃▃▃▃▃▃▃               ████████               ████████  │|
 |│  ████████               ████████               ████████  │|
 |│     7                      8                      9      │|
 |╰──────────────────────────────────────────────────────────╯|
@@ -73,9 +73,9 @@ o: fg={119 117 122 255} bg=panel
 |aaaaaaaaaaaaaaaaaaaddeeeeeeeeeeeeeeeeeeeddgggggggggggggggggg|
 |dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|
 |mmbkkkkbkkbkkkkbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm|
-|mddddddddddddddddddddddddddddddddddddddddddddddddnnnnnnnnddm|
-|mddddddddddddddddddddddddddddddddddddddddddddddddnnnnnnnnddm|
-|mdddddddddddddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
+|mdddddddddddddddddddddddddddddddddddddddddddddddddddjjdddddm|
+|mddddddddddddddddddddddddddddjdddddddddddddddddddnnnnnnnnddm|
+|mdddddjdddddddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
 |mddnnnnnnnndddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
 |mddnnnnnnnndddddddddddddddnnnnnnnndddddddddddddddnnnnnnnnddm|
 |mdddddoddddddddddddddddddddddoddddddddddddddddddddddoddddddm|
@@ -105,10 +105,10 @@ o: fg=244 bg=panel
 |╰─────────────────╯  ╰─────────────────╯  ╰────────────────╯|
 |                                                            |
 |╭─ Cups by hour ───────────────────────────────────────────╮|
-|│                                                ▃▃▃▃▃▃▃▃  │|
-|│                                                ████████  │|
-|│                         ▅▅▅▅▅▅▅▅               ████████  │|
-|│  ▅▅▅▅▅▅▅▅               ████████               ████████  │|
+|│                                                   13     │|
+|│                            8                   ▄▄▄▄▄▄▄▄  │|
+|│     5                   ▁▁▁▁▁▁▁▁               ████████  │|
+|│  ▃▃▃▃▃▃▃▃               ████████               ████████  │|
 |│  ████████               ████████               ████████  │|
 |│     7                      8                      9      │|
 |╰──────────────────────────────────────────────────────────╯|
@@ -122,7 +122,7 @@ o: fg=244 bg=panel
 |aaaaaaaaaaaaaaaaaaa  ddddddddddddddddddd  ffffffffffffffffff|
 |                                                            |
 |jjbiiiibiibiiiibjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj|
-|j                                                kkkkkkkk  j|
+|j                                                          j|
 |j                                                kkkkkkkk  j|
 |j                         kkkkkkkk               kkkkkkkk  j|
 |j  kkkkkkkk               kkkkkkkk               kkkkkkkk  j|
@@ -150,10 +150,10 @@ k: fg=accent-bright
 |+-----------------+  +-----------------+  +----------------+|
 |                                                            |
 |+- Cups by hour -------------------------------------------+|
-||                                                          ||
+||                                                   13     ||
 ||                                                ########  ||
-||                         ########               ########  ||
-||  ########               ########               ########  ||
+||                            8                   ########  ||
+||     5                   ########               ########  ||
 ||  ########               ########               ########  ||
 ||     7                      8                      9      ||
 |+----------------------------------------------------------+|

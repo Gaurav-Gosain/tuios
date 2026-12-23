@@ -55,7 +55,8 @@ type Options struct {
 	// App draws the document as an app with the screen to itself, as New does
 	// for a document whose root has the id AppID. A card has
 	// a line around it. A number that stands alone in a card, or beside a
-	// small chart, has big digits. A column chart has no scale at the side, and a chart of bars with a height of its own has
+	// small chart, has big digits. A column chart shows its values above the bars instead of a side scale.
+	// A horizontal chart with a height of its own has
 	// the names above the bars. The document stays the same: a host without
 	// App draws it in the quiet cockpit style.
 	App bool

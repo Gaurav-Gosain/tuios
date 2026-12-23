@@ -1,6 +1,9 @@
 package plot
 
-import "math"
+import (
+	"math"
+	"strings"
+)
 
 var (
 	eighthsUp    = [...]string{" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"}
@@ -36,6 +39,10 @@ type Bar struct {
 	// the bar under them, and an empty row. A chart too low for that draws
 	// one row for each bar.
 	Above bool
+	// ShowValues puts a value over each upright bar and ? over a missing one.
+	ShowValues bool
+	// ShortLabels drops am and pm when the full label would crowd its neighbours.
+	ShortLabels bool
 	// Axis draws tick labels at the left of columns, a base line, and the
 	// first, middle and last label under it.
 	Axis bool
@@ -284,6 +291,11 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 			markOf[r] = asciiMarks[len(markOf)%len(asciiMarks)]
 		}
 	}
+	show := b.ShowValues && rows >= 2
+	height := rows
+	if show {
+		height--
+	}
 	for i, v := range vals {
 		x := i * step
 		if spread {
@@ -294,9 +306,9 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 		}
 		units := 0
 		if finite(v) {
-			scale := rows * 8
+			scale := height * 8
 			if b.Half {
-				scale = (rows - 1) * 8
+				scale = (height - 1) * 8
 			}
 			units = int(math.Round(unit(v, lo, hi) * float64(scale)))
 			if v > lo && units == 0 && !b.Half {
@@ -324,7 +336,8 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 			}
 			first = 1
 		}
-		for r := first; r < rows; r++ {
+		top := rows - first
+		for r := first; r < height; r++ {
 			lv := units - (r-first)*8
 			glyph := ""
 			switch {
@@ -342,15 +355,46 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 			if glyph == "" {
 				continue
 			}
+			top = rows - 1 - r
 			for k := 0; k < colW && x+k < g.W; k++ {
 				g.set(x+k, rows-1-r, glyph, role)
 			}
 		}
+		if show {
+			text, ink := "?", Error
+			if finite(v) {
+				text, ink = b.format()(v), Fg
+				if i < len(roles) && roles[i] != None {
+					ink = role
+				}
+			} else {
+				top = rows
+			}
+			if width(text) > step {
+				text = ellipsis(m)
+			}
+			columnText(g, x, top-1, colW, text, ink)
+		}
 		if withLabels && i < len(labels) {
-			label := truncate(labels[i], step, "")
-			g.Text(x+max(colW-width(label), 0)/2, g.H-1, label, Mute, false)
+			if b.ShortLabels {
+				label := labels[i]
+				if width(label) >= step {
+					if hour, suffix, ok := strings.Cut(label, " "); ok && (strings.EqualFold(suffix, "am") || strings.EqualFold(suffix, "pm")) {
+						label = hour
+					}
+				}
+				columnText(g, x, g.H-1, colW, truncate(label, max(1, step-1), ""), Mute)
+			} else {
+				label := truncate(labels[i], step, "")
+				g.Text(x+max(colW-width(label), 0)/2, g.H-1, label, Mute, false)
+			}
 		}
 	}
+}
+
+func columnText(g *Grid, x, y, w int, text string, ink Role) {
+	size := width(text)
+	g.Text(max(0, min(g.W-size, x+(w-size)/2)), y, text, ink, false)
 }
 
 func shift(r []Role, n int) []Role {

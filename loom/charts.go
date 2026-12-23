@@ -401,7 +401,7 @@ func (w *chartWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 		g = plot.Histogram{Values: w.values, Bins: w.bins, Role: role}.Draw(r.Dx(), r.Dy(), s.mode)
 	case "bar":
 		axis := w.axis && !w.horiz && r.Dy() >= 4 && r.Dx() >= 16
-		bar := plot.Bar{Values: w.values, Labels: w.labels, Role: role, Roles: w.roles, Horizontal: w.horiz, Thin: w.horiz, Above: w.tall, Guide: s.pal.grounded(), Axis: axis}
+		bar := plot.Bar{Values: w.values, Labels: w.labels, Role: role, Roles: w.roles, Horizontal: w.horiz, Thin: w.horiz, Above: w.tall, ShowValues: s.app(), ShortLabels: s.app(), Guide: s.pal.grounded(), Axis: axis}
 		if w.horiz || axis || !w.axis || r.Dy() < 2 {
 			g = bar.Draw(r.Dx(), r.Dy(), s.mode)
 			break
