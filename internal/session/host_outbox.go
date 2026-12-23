@@ -478,7 +478,7 @@ func (d *Daemon) queueForHost(host, sessionName, to string, params []byte, why s
 		"waiting":  waiting,
 	}
 	if !saved {
-		res["warning"] = "The message waits in memory. A crash can lose it. Check tuios read-agent-messages --sent before you send it again."
+		res["warning"] = "TUIOS cannot confirm the save. A crash can lose the message. Keep a copy. Check with the recipient before you send it again."
 	}
 	return res, nil
 }
