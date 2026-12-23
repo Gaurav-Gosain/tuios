@@ -270,8 +270,13 @@ func TestAResumeGivesTheOptionsOfTheFirstStart(t *testing.T) {
 		if strings.Contains(got, "touch pwned") || strings.Contains(got, "--disallowedTools") || strings.Contains(got, "do the work") || strings.Contains(got, "--session-id") {
 			t.Errorf("%s: the resume repeats the first run: %q", name, got)
 		}
-		if mail := "read-agent-messages -s crew -w " + shortWindowID(map[string]string{"neon": agy, "cl": cl}[name]); !strings.Contains(strings.ReplaceAll(got, `\`, ""), mail) {
+		mail := "read-agent-messages -s crew -w " + shortWindowID(map[string]string{"neon": agy, "cl": cl}[name])
+		hasMail := strings.Contains(strings.ReplaceAll(got, `\`, ""), mail)
+		if name == "cl" && !hasMail {
 			t.Errorf("%s: the resume has no rule for its own mail: %q", name, got)
+		}
+		if name == "neon" && (hasMail || strings.Contains(got, "--settings")) {
+			t.Errorf("%s: the resume adds settings or mail rules to agy: %q", name, got)
 		}
 	}
 }
