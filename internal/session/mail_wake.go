@@ -332,7 +332,9 @@ func (d *Daemon) mailWakeTyped(window string, e *queueEntry) {
 		return
 	}
 	p.entry, p.answers, p.covered = nil, nil, nil
-	if len(p.senders) == 0 && p.timer == nil {
+	if len(p.senders) > 0 {
+		w.armLocked(d, window, p)
+	} else if p.timer == nil {
 		w.dropLocked(window)
 	}
 }

@@ -371,3 +371,52 @@ func TestMailRulesGoToTheAgent(t *testing.T) {
 		}
 	}
 }
+
+// TestMailAfterTheWakeIsComposed waits to send the third message until the
+// queue has the text of the first two. Only the first two are announced.
+func TestMailAfterTheWakeIsComposed(t *testing.T) {
+	p := newMailPane(t, "claude", "claude-code", proofClaudeBox+proofReadLine)
+	w, q := &p.d.mailWake, &p.d.queue
+	w.mu.Lock()
+	w.grace = time.Hour
+	w.mu.Unlock()
+	q.mu.Lock()
+	q.rest = time.Hour
+	q.mu.Unlock()
+	send := func(text string) uint64 {
+		id := p.mail(text)
+		w.mu.Lock()
+		w.panes[p.window].timer.Stop()
+		w.mu.Unlock()
+		p.d.mailWakeLook(p.window)
+		return id
+	}
+	send("first")
+	second := send("second")
+	if n := q.count(p.window); n != 1 {
+		t.Fatalf("the two messages queued %d wakes, want one", n)
+	}
+	q.mu.Lock()
+	pq := q.panes[p.window]
+	e := pq.entries[0]
+	e.state = queueDelivering
+	q.mu.Unlock()
+	text, _, ok := e.recheck()
+	if !ok || strings.Count(text, "│ first") != 1 || strings.Count(text, "│ second") != 1 {
+		t.Fatalf("expected both messages once in %q", text)
+	}
+	third := send("third")
+	q.mu.Lock()
+	q.removeLocked(p.window, pq, func(x *queueEntry) bool { return x == e })
+	q.mu.Unlock()
+	e.done(PromptSent)
+	sum, mark := p.d.agents.unannounced("proof", p.window)
+	if sum.unread != 1 || sum.newest != third || mark != second {
+		t.Errorf("unread %d, newest %d, announced through %d, want 1, %d, %d", sum.unread, sum.newest, mark, third, second)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if pane := w.panes[p.window]; pane == nil || pane.timer == nil {
+		t.Error("the third message has no wake")
+	}
+}

@@ -96,7 +96,7 @@ func (d *Daemon) typedMail(sess *Session, window string, sum mailSummary, tally 
 	}
 	var msgs []AgentMessage
 	for _, m := range d.agents.unreadFor(session, window) {
-		if d.mailSenderMayType(m.ID, sess, target) {
+		if m.ID <= sum.newest && d.mailSenderMayType(m.ID, sess, target) {
 			msgs = append(msgs, m)
 		}
 	}
