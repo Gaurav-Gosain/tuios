@@ -7533,7 +7533,7 @@ their time. `Pick file` shows the app where the file is now.
 Drag a part onto the page to add it. The editor saves each change in FILE. With no
 FILE, or a FILE that does not exist, the editor asks what you want to make. It
 then makes a new file and never replaces an old one. When the disk is full or the
-folder is read-only, it says so and can save the app in your home folder. It never
+folder is read-only, it says so and can save the app in another folder. It never
 runs the commands of a file. It gives the root of the file the id `tuios-app`. tuios draws a file
 with this id as an app, with a line around each card. An older tuios opens the
 file too, in the plain card style. `--theme` sets the colors of the editor.
