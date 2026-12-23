@@ -75,7 +75,7 @@ func (d *Daemon) fileWaitRefusal(cs *connState, path string) *verbError {
 		return newVerbError(ErrVerbForbidden, "wait-for file reads a file, and an agent token without the admin grant may not. Nothing was read")
 	}
 	if pa := d.paneAuthority(cs); pa != nil && !pa.grants.Has(GrantFiles) {
-		return grantForbidden("wait-for", pa, "wait-for file reads a file, which needs the files grant")
+		return d.grantForbidden("wait-for", pa, "wait-for file reads a file, which needs the files grant")
 	}
 	return nil
 }

@@ -37,7 +37,7 @@ func (d *Daemon) transferGrantStart(cs *connState, src, dst *Endpoint, o *transf
 	}
 	deny := func(why string) *verbError {
 		LogBasic("Pane %s (%s) refused transfer-start: %s", shortWindowID(pa.window), pa.grants.String(), why)
-		return grantForbidden("transfer-start", pa, why)
+		return d.grantForbidden("transfer-start", pa, why)
 	}
 	if !pa.grants.Has(GrantFiles) {
 		return deny("copying files needs the files grant")
@@ -126,7 +126,7 @@ func (d *Daemon) childWindowBound(cs *connState, verb, cwd string) (bound string
 		if bound != "" {
 			where = "this pane's folder is " + echoName(bound)
 		}
-		return "", true, grantForbidden(verb, pa, echoName(cwd)+" is outside the folder of the pane that asks, and "+where+
+		return "", true, d.grantForbidden(verb, pa, echoName(cwd)+" is outside the folder of the pane that asks, and "+where+
 			". A pane without admin starts windows only inside its own folder")
 	}
 	return bound, true, nil

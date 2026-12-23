@@ -163,3 +163,98 @@ func TestALimitedAgentMailsItsLead(t *testing.T) {
 		}
 	}
 }
+
+// TestAWorkerOpensAPaneThatIsHeldLikeItself: a limited agent opens a pane in
+// its own session for a build. The pane holds what the agent holds and no more,
+// also through a second pane, a restart and an upgrade.
+func TestAWorkerOpensAPaneThatIsHeldLikeItself(t *testing.T) {
+	d, sp, lead, _, worker := scopeFixture(t)
+	agentCaller(t, d, "b", worker)
+	d.agentMaxDepth.Store(3)
+	limits := agentChildGrants
+	sess := d.manager.GetSession("b")
+	ref := PaneRef{Session: "a", Window: lead}
+	sess.setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}, chainDepth: 1})
+	d.manager.grants.set(worker, &limits)
+	sess.saveGrants(worker, &limits)
+	d.access.mu.Lock()
+	d.access.records = append(d.access.records, &accessRecord{ID: "extra", State: AccessAllowed, Kind: AccessPane, Access: "files", Scope: AccessAlways, Window: worker})
+	d.setExtraLocked(worker)
+	d.access.mu.Unlock()
+	if g, _ := d.manager.grants.effective(worker); !g.Has(GrantFiles) {
+		t.Fatal("the worker does not hold the access that the person gave, so this proves less")
+	}
+	open := func(from string, params map[string]any) map[string]any {
+		t.Helper()
+		d.setApprovalPeer(func(*connState) (bool, string) { return true, from })
+		params["focus"] = false
+		return callP(dialVerb(t, sp), t, "new-window", params)
+	}
+	last := worker
+	for depth := 1; depth <= 2; depth++ {
+		id, _ := result(t, open(last, map[string]any{"command": []string{"sleep", "60"}}))["window_id"].(string)
+		w, ok := findWindowState(sess.GetState(), id)
+		if !ok || w.StartedBy == nil || w.StartedBy.Window != last || w.ChainDepth != depth+1 {
+			t.Fatalf("ASSERTION: the new pane is not in the session of its opener, or not counted: %+v", w)
+		}
+		if held, explicit := d.manager.grants.effective(id); held != limits || !explicit || d.manager.grants.leadOf(id) != 0 {
+			t.Errorf("ASSERTION: the new pane holds %v", held)
+		}
+		last = id
+	}
+	wantForbidden(t, "a pane past agents.max_depth", open(last, map[string]any{}))
+	for what, p := range map[string]map[string]any{
+		"another session":          {"session": "a"},
+		"more grants":              {"grants": []string{"admin"}},
+		"access given on request":  {"grants": []string{"files"}},
+		"another machine":          {"host": "box"},
+		"a web window":             {"kind": "web", "uri": "https://example.com"},
+		"a folder that is not its": {"cwd": "/"},
+	} {
+		wantForbidden(t, what, open(worker, p))
+	}
+	wantForbidden(t, "a split", callP(dialVerb(t, sp), t, "split-window", map[string]any{"direction": "vertical"}))
+	person := GrantRead | GrantWrite | GrantFan
+	d.manager.grants.set(worker, &person)
+	wantForbidden(t, "a pane that the person limited", open(worker, map[string]any{}))
+	d.manager.grants.set(worker, &limits)
+	setStrict(d, "read", "write", "fan")
+	wantForbidden(t, "a pane under the strict list", open(worker, map[string]any{}))
+	d.manager.SetPanePermissions(config.PermissionsConfig{}.Resolve())
+	d.manager.grants.set(lead, &limits)
+	wantForbidden(t, "a pane that no agent started", open(lead, map[string]any{}))
+
+	saved := sess.ResurrectionState()
+	saved.Name = "again"
+	back, err := d.restoreSession(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, ok := findWindowState(back.GetState(), last)
+	if held, _ := d.manager.grants.effective(last); !ok || held != limits || w.StartedBy == nil || w.ChainDepth != 3 || !slices.Equal(w.Grants, limits.Names()) {
+		t.Errorf("ASSERTION: after a restart the pane holds %v: %+v", held, w)
+	}
+}
+
+// TestEveryRefusalNamesTheSourceOfTheGrants: the refusals that a verb makes by
+// itself say the same as the common check.
+func TestEveryRefusalNamesTheSourceOfTheGrants(t *testing.T) {
+	d, sp, lead, _, worker := scopeFixture(t)
+	ref := PaneRef{Session: "a", Window: lead}
+	d.manager.GetSession("b").setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}})
+	limits := agentChildGrants
+	d.manager.grants.set(worker, &limits)
+	d.setApprovalPeer(func(*connState) (bool, string) { return true, worker })
+	c := dialVerb(t, sp)
+	for verb, p := range map[string]map[string]any{
+		"set-pane-grants": {"session": "b", "grants": []string{"admin"}},
+		"start-agent":     {"agent": "sleep 60", "cwd": "/", "no_wait": true},
+		"list-sessions":   {},
+	} {
+		resp := callP(c, t, verb, p)
+		wantForbidden(t, verb, resp)
+		if !strings.Contains(jsonParams(resp), "which tuios gives to an agent that another agent started") {
+			t.Errorf("ASSERTION: %s: the refusal names another source: %v", verb, resp)
+		}
+	}
+}

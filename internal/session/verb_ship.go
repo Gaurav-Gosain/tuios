@@ -104,7 +104,7 @@ func shipGitFailed(ctx context.Context, err error) *verbError {
 func (d *Daemon) shipPaneRefusal(cs *connState, verb string, target *WindowState) *verbError {
 	if pa := d.paneAuthority(cs); pa != nil && !pa.hosted && !pa.grants.Has(GrantAdmin) {
 		if why := d.typingRefusal(pa, target, true); why != "" {
-			return grantForbidden(verb, pa, why+". "+verb+" changes the files that pane's agent works on")
+			return d.grantForbidden(verb, pa, why+". "+verb+" changes the files that pane's agent works on")
 		}
 	}
 	return nil

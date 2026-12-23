@@ -133,6 +133,8 @@ other work. `status` in `--json` is `allowed`, `refused` or `open`.
 - Or, for an agent that another agent started with `start-agent`, `fan` or
   `delegate`: `read`, `write`, `fan` and `task`. It also mails the agent that
   started it, in any session (`send-agent-message -s SESSION -w LEAD_ID`).
+  For a build or a log, it opens a pane in its own session with
+  `tuios new-window`. That pane holds the same grants and the same folder limit.
 - Or else the default of `[agents.permissions]` in config.toml: `admin` under
   `mode = "open"` (the default), and the `grants` list under `mode = "strict"`
   (`read`, `write` and `fan` when unset). A change to the file that gives

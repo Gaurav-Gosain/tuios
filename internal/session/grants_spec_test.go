@@ -394,6 +394,9 @@ func gsGen(r *rand.Rand) gsCase {
 		if r.IntN(2) == 0 {
 			p.Grants = gsPickGrants(r)
 		}
+		if r.IntN(8) == 0 {
+			p.Grants = agentChildGrants.Names()
+		}
 		s.Panes = append(s.Panes, p)
 	}
 
@@ -536,6 +539,30 @@ var gsRegressions = []struct {
 		},
 		json: gsLaunchedFromCase,
 	},
+	{
+		name: "an agent that another agent started opens a pane in its own session",
+		want: "allow",
+		edit: func(c *gsCase) { gsStartedAgentOpens(c, "p8", "s1") },
+		json: gsLaunchedFromCase,
+	},
+	{
+		name: "an agent that another agent started opens a pane in another session",
+		want: "forbidden",
+		edit: func(c *gsCase) { gsStartedAgentOpens(c, "p8", "s0") },
+		json: gsLaunchedFromCase,
+	},
+	{
+		name: "a pane with the same grants that no agent started opens a pane",
+		want: "forbidden",
+		edit: func(c *gsCase) { gsStartedAgentOpens(c, "", "s1") },
+		json: gsLaunchedFromCase,
+	},
+}
+
+func gsStartedAgentOpens(c *gsCase, startedBy, session string) {
+	c.State.Config.Strict = false
+	c.State.Panes[3].StartedBy, c.State.Panes[3].Grants = startedBy, agentChildGrants.Names()
+	c.Calls = []gsCall{{Caller: gsCaller{Pane: "p3"}, Verb: "new-window", Target: gsTarget{Session: session}}}
 }
 
 const gsLaunchedFromCase = `{"state":{"sessions":[{"name":"s0","id":"i0","focused":"p2","worktree":{"launched_from":"i1","group":"g","managed":true,"repo_root":"r2","fan_id":"","judge_session":"ix","judge_window":"p5"}},{"name":"s1","id":"i1","focused":"p4","worktree":null},{"name":"s2","id":"i2","focused":"p7","worktree":{"launched_from":"i0","group":"","managed":true,"repo_root":"r1","fan_id":"f","judge_session":"","judge_window":""}},{"name":"s3","id":"i3","focused":"p9","worktree":{"launched_from":"","group":"g","managed":false,"repo_root":"r2","fan_id":"","judge_session":"","judge_window":""}}],"panes":[{"id":"p0","session":"s0","started_by":"p2","link":null,"depth":0,"grants":["read"],"needs_input":false,"approval":true},{"id":"p1","session":"s0","started_by":"p8","link":null,"depth":1,"grants":null,"needs_input":false,"approval":false},{"id":"p2","session":"s0","started_by":"p6","link":{"root":"p5","depth":0},"depth":3,"grants":["task"],"needs_input":false,"approval":false},{"id":"p3","session":"s1","started_by":"","link":null,"depth":3,"grants":["read","write","task"],"needs_input":false,"approval":false},{"id":"p4","session":"s1","started_by":"p11","link":{"root":"p6","depth":3},"depth":2,"grants":null,"needs_input":false,"approval":false},{"id":"p5","session":"s1","started_by":"","link":null,"depth":3,"grants":null,"needs_input":false,"approval":false},{"id":"p6","session":"s2","started_by":"px","link":null,"depth":3,"grants":null,"needs_input":true,"approval":false},{"id":"p7","session":"s2","started_by":"p5","link":null,"depth":4,"grants":null,"needs_input":false,"approval":false},{"id":"p8","session":"s2","started_by":"px","link":null,"depth":2,"grants":["respond","task"],"needs_input":false,"approval":false},{"id":"p9","session":"s3","started_by":"","link":null,"depth":1,"grants":["fan","respond","files"],"needs_input":true,"approval":true},{"id":"p10","session":"s3","started_by":"p5","link":{"root":"","depth":0},"depth":2,"grants":null,"needs_input":false,"approval":false},{"id":"p11","session":"s3","started_by":"px","link":null,"depth":3,"grants":null,"needs_input":false,"approval":true}],"config":{"strict":true,"grants":["read","respond","files","task"],"max_depth":1}},"calls":[{"caller":{"pane":"p3","restriction":null},"verb":"capture-pane","target":{"session":"s0","window":"px","from":"","select":false,"all_sessions":false,"allow_blocked":true,"grants":["files"]}}]}`

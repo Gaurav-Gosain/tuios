@@ -21,6 +21,27 @@ func (d *Daemon) agentLaunchGrants(cs *connState, requested []string) (*Grants, 
 	return &child, nil
 }
 
+func (d *Daemon) isLimitedWorker(pa *paneAuth) bool {
+	if !d.manager.grants.limitsAgentChildren() || !pa.explicit || pa.own() != agentChildGrants {
+		return false
+	}
+	w, ok := d.windowOf(pa.provenPane())
+	return ok && (w.StartedBy != nil || w.LinkLead != nil)
+}
+
+func ownWindowProblem(params json.RawMessage) string {
+	var p struct {
+		Kind string `json:"kind"`
+	}
+	if len(params) > 0 && jsonx.Unmarshal(params, &p) != nil {
+		return "new-window has a kind that is no text"
+	}
+	if p.Kind != "" && p.Kind != "terminal" {
+		return "a " + echoName(p.Kind) + " window needs the admin grant"
+	}
+	return ""
+}
+
 func (t *paneGrantTable) limitsAgentChildren() bool {
 	if t == nil {
 		return false

@@ -148,7 +148,7 @@ func (d *Daemon) verbArtifactList(cs *connState, params json.RawMessage) (any, *
 		pa = nil
 	}
 	if pa != nil && !pa.grants.Has(GrantRead) {
-		return nil, grantForbidden("artifact-list", pa, "artifact-list for another pane needs the read grant")
+		return nil, d.grantForbidden("artifact-list", pa, "artifact-list for another pane needs the read grant")
 	}
 	d.artifacts.mu.Lock()
 	recs := make([]artifactRec, 0, len(d.artifacts.byWindow[p.Window]))
@@ -172,7 +172,7 @@ func (d *Daemon) verbArtifactList(cs *connState, params json.RawMessage) (any, *
 		return nil
 	}
 	if pa != nil {
-		if verr := hold(pa.session, func(why string) *verbError { return grantForbidden("artifact-list", pa, why) }); verr != nil {
+		if verr := hold(pa.session, func(why string) *verbError { return d.grantForbidden("artifact-list", pa, why) }); verr != nil {
 			return nil, verr
 		}
 	}

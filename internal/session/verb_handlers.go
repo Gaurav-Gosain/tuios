@@ -338,6 +338,11 @@ func (d *Daemon) openWindow(cs *connState, p *newWindowParams, split *splitAsk) 
 	if verr != nil {
 		return nil, verr
 	}
+	if pa := d.paneAuthority(cs); pa != nil && !pa.grants.Has(GrantAdmin) {
+		if verr := d.depthRefusal(cs, "new-window", nil); verr != nil {
+			return nil, verr
+		}
+	}
 	env, _, verr := callerEnv(cs, p.Env)
 	if verr != nil {
 		return nil, verr

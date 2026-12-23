@@ -539,7 +539,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		if mailOnly != nil {
 			if why := d.mailAttachmentRefusal(mailOnly, path); why != "" {
 				LogBasic("Pane %s refused send-agent-message: attachment %s: %s", shortWindowID(mailOnly.window), echoName(path), why)
-				return nil, grantForbidden("send-agent-message", mailOnly, "attachment "+echoName(path)+": "+why)
+				return nil, d.grantForbidden("send-agent-message", mailOnly, "attachment "+echoName(path)+": "+why)
 			}
 		}
 		if (viaLink || (cs != nil && cs.paneOnly)) && !d.stash.owns(sess.ID, path) {

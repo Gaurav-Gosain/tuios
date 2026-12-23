@@ -203,7 +203,7 @@ func (d *Daemon) verbRestoreCheckpoint(cs *connState, params json.RawMessage) (a
 	}
 	if pa := d.paneAuthority(cs); pa != nil && !pa.hosted && !pa.grants.Has(GrantAdmin) {
 		if why := d.typingRefusal(pa, target, true); why != "" {
-			return nil, grantForbidden("restore-checkpoint", pa, why+". A restore writes the files that pane's agent works on")
+			return nil, d.grantForbidden("restore-checkpoint", pa, why+". A restore writes the files that pane's agent works on")
 		}
 	}
 	if !p.Force && (target.AgentState == AgentStateWorking || target.AgentState == AgentStateNeedsInput) {

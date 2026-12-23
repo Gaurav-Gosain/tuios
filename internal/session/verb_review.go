@@ -299,7 +299,7 @@ func (d *Daemon) reviewDirTarget(cs *connState, dir string) (reviewRepo, *verbEr
 		return reviewRepo{}, newVerbError(ErrVerbForbidden, "review-diff with dir is for a client on this machine. Nothing was read")
 	}
 	if pa := d.paneAuthority(cs); pa != nil && !pa.grants.Has(GrantAdmin) {
-		return reviewRepo{}, grantForbidden("review-diff", pa, "dir needs the admin grant: name a pane of your session instead")
+		return reviewRepo{}, d.grantForbidden("review-diff", pa, "dir needs the admin grant: name a pane of your session instead")
 	}
 	if cs != nil {
 		if sc := cs.scope.Load(); sc != nil && sc.own {
@@ -829,7 +829,7 @@ func (d *Daemon) reviewSendReceiver(cs *connState, sess *Session, state *Session
 	}
 	if pa := cs.paneViewOrNil(); pa != nil {
 		if why := d.typingRefusal(pa, recv, true); why != "" {
-			return nil, grantForbidden("send-review", pa, why)
+			return nil, d.grantForbidden("send-review", pa, why)
 		}
 	}
 	return recv, nil
@@ -885,7 +885,7 @@ func (d *Daemon) reviewNoteTargetRefusal(cs *connState, target *WindowState) *ve
 		return nil
 	}
 	if why := d.typingRefusal(pa, target, true); why != "" {
-		return grantForbidden("review-note", pa, why+". A note is typed into its pane when it is sent")
+		return d.grantForbidden("review-note", pa, why+". A note is typed into its pane when it is sent")
 	}
 	return nil
 }

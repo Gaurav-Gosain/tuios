@@ -89,7 +89,7 @@ the tested ones.
 | `mail_sent_as_itself` | Mail the mail rule passes is sent as the caller's own pane |
 | `tasks_and_reports_stay_home` | A task write and a report of a pane without admin stay in its own session |
 | `reports_only_for_own_pane` | A pane reports only about its own pane unless it holds respond, with admin too |
-| `admin_verbs_need_admin` | A pane without admin calls a verb that needs admin only as a copy with files, or as a close of a pane of its own tree |
+| `admin_verbs_need_admin` | A pane without admin calls a verb that needs admin only as a copy with files, as a new window in its own session when it is an agent that another agent started, or as a close of a pane of its own tree |
 | `fan_closes_only_its_tree` | A pane without admin closes only a pane below it in its own tree, never itself |
 | `inOwnTree_desc` | The own tree holds only panes below the root, by the records the daemon writes |
 | `depth_within_cap` | A start is served only when the new pane is within `agents.max_depth` |
@@ -128,6 +128,10 @@ a window or `any_session`, so such a wait reaches no other session.
   still on the screen after its state changed (`promptStillShown`).
 - What the person lets a lead pane answer (`set-lead-answers`), in `respond`
   and in the typing rule. No pane of the test daemon has it.
+- The mail of an agent to the agent that started it (`holdMailToLead`). The
+  test calls name no such receiver.
+- The kind of a new window. A started agent opens only a terminal
+  (`ownWindowProblem`).
 - What a pane got from a request (`request-access`). It adds to the grants of the
   pane in `paneAuthority`. No pane of the test daemon has it.
 - The list of trusted repositories (`trusted-repos`). No grant reaches it: the

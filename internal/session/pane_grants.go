@@ -427,7 +427,6 @@ type paneAuth struct {
 	via       string
 	grants    Grants
 	explicit  bool
-	source    string
 	hosted    bool
 	extra     Grants
 	linkTable string
@@ -572,13 +571,6 @@ func grantKind(verb string) scopeKind {
 }
 
 func (d *Daemon) grantForbidden(verb string, pa *paneAuth, why string) *verbError {
-	if pa.source == "" {
-		pa.source = d.grantSource(pa)
-	}
-	return grantForbidden(verb, pa, why)
-}
-
-func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 	if pa.via == viaToken {
 		return verbErrDetail(ErrVerbForbidden, verb+" is refused for agent token "+strings.TrimPrefix(pa.window, "token:")+": "+why, "The token holds "+pa.grants.String()+". Nothing was done. The person sets what a token may do when they make it, with tuios server token create. Ask them for a new token if you need more.")
 	}
@@ -610,14 +602,8 @@ func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 	if pa.session != "" {
 		target = "-s " + shquote.Word(pa.session) + " " + target
 	}
-	source := pa.source
-	if source == "" {
-		source = "the default of [agents.permissions]"
-		if pa.explicit {
-			source = "the grants it was given"
-		}
-	}
-	if access := neededAccess(why); access != "" && pa.inPane() && !pa.hosted {
+	source := d.grantSource(pa)
+	if access := neededAccess(why); access != "" && pa.inPane() && !pa.hosted && pa.via != "env" {
 		return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, requestAccessCommand(access), "request-access", "Pane "+shortWindowID(pa.window)+" holds "+pa.grants.String()+", "+source+". Nothing was done. "+
 			"To ask the person for it, run "+requestAccessCommand(access)+". They see your reason and answer in tuios. "+
 			"Do not try another verb or another process to do the same thing. "+
@@ -641,7 +627,7 @@ func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessag
 	if cs != nil && cs.viaLink && grantKind(verb) == scopeSelf {
 		if pa := d.linkTypingAuthority(cs); pa != nil && !pa.grants.Has(GrantRespond) {
 			LogBasic("Link %s refused %s: it reports for a pane on this machine", cs.clientID, verb)
-			return nil, grantForbidden(verb, pa, "it reports for a pane on this machine, and only that pane, the person, or a caller allowed to answer prompts reports for it")
+			return nil, d.grantForbidden(verb, pa, "it reports for a pane on this machine, and only that pane, the person, or a caller allowed to answer prompts reports for it")
 		}
 		return params, nil
 	}
@@ -748,7 +734,18 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 		if verbHas(verb, ruleTransfer) {
 			return nil, deny(verb + " copies files, which needs the files grant")
 		}
-		return nil, deny(verb + " needs the admin grant")
+		if verb != "new-window" || !d.isLimitedWorker(pa) {
+			return nil, deny(verb + " needs the admin grant")
+		}
+		if why := ownWindowProblem(params); why != "" {
+			return nil, deny(why)
+		}
+		reach = func(target string) string {
+			if target == pa.session {
+				return ""
+			}
+			return "session " + echoName(target) + " is not the pane's own session, and opening a pane there needs the admin grant"
+		}
 	case scopeSelf:
 		reach = func(target string) string {
 			if target == pa.session {
@@ -836,7 +833,7 @@ func (d *Daemon) holdLinkTyping(cs *connState, verb string, params json.RawMessa
 	cs.paneView.Store(pa)
 	deny := func(why string) *verbError {
 		LogBasic("Link %s (%s) refused %s: %s", cs.clientID, pa.window, verb, why)
-		return grantForbidden(verb, pa, why)
+		return d.grantForbidden(verb, pa, why)
 	}
 	return d.holdTypingTarget(cs, verb, pa, params, deny)
 }
@@ -1135,7 +1132,7 @@ func (d *Daemon) recheckTyping(cs *connState, verb string, sess *Session, window
 	}
 	if why := d.typingRefusal(pa, target, false); why != "" {
 		LogBasic("Pane %s (%s) refused %s: %s", shortWindowID(pa.window), pa.grants.String(), verb, why)
-		return grantForbidden(verb, pa, why)
+		return d.grantForbidden(verb, pa, why)
 	}
 	return nil
 }
@@ -1261,10 +1258,10 @@ func (d *Daemon) checkGrantMessage(cs *connState, t MessageType) *verbError {
 	}
 	LogBasic("Pane %s (%s) refused binary message %d", shortWindowID(pa.window), pa.grants.String(), t)
 	if t == MsgExecuteCommand {
-		return grantForbidden("run-command", pa, "run-command runs a window-manager command through the client protocol, which needs the admin grant. "+
+		return d.grantForbidden("run-command", pa, "run-command runs a window-manager command through the client protocol, which needs the admin grant. "+
 			"To read one window, use tuios get-window or list-windows, which need read")
 	}
-	return grantForbidden("attach", pa, "the client protocol (attach, input, windows) needs the admin grant")
+	return d.grantForbidden("attach", pa, "the client protocol (attach, input, windows) needs the admin grant")
 }
 
 func (d *Daemon) paneMayRespond(cs *connState, target string) bool {
@@ -1509,10 +1506,10 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	}
 	if caller != nil {
 		if w.ID != caller.window && !caller.grants.Has(GrantAdmin) {
-			return nil, grantForbidden("set-pane-grants", caller, "a pane without the admin grant may change only its own grants")
+			return nil, d.grantForbidden("set-pane-grants", caller, "a pane without the admin grant may change only its own grants")
 		}
 		if !caller.own().Covers(next) {
-			return nil, grantForbidden("set-pane-grants", caller, "a pane cannot give more than it holds")
+			return nil, d.grantForbidden("set-pane-grants", caller, "a pane cannot give more than it holds")
 		}
 	}
 	prev, prevExplicit := d.manager.grants.effective(w.ID)

@@ -267,7 +267,7 @@ func (d *Daemon) verbRestrictToGrants(cs *connState, params json.RawMessage) (an
 }
 
 func (d *Daemon) holdTokenTarget(verb string, pa *paneAuth, params json.RawMessage) *verbError {
-	deny := func(why string) *verbError { return grantForbidden(verb, pa, why) }
+	deny := func(why string) *verbError { return d.grantForbidden(verb, pa, why) }
 	kind := grantKind(verb)
 	if kind == scopeSelf {
 		return deny("it writes the record of a pane, and a token is no pane")

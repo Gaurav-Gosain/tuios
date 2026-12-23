@@ -117,7 +117,7 @@ func (d *Daemon) dispatchViews(cs *connState) []dispatchView {
 		views = append(views, v)
 	}
 	if pa := d.paneAuthority(cs); pa != nil && !pa.grants.Has(GrantAdmin) {
-		add(pa.window, pa.session, func(why string) *verbError { return grantForbidden("get-task-dispatch", pa, why) })
+		add(pa.window, pa.session, func(why string) *verbError { return d.grantForbidden("get-task-dispatch", pa, why) })
 	}
 	if own := d.heldToSession(cs); own != nil {
 		add(own.window, d.sessionNameByID(own.sessionID), func(why string) *verbError { return scopeForbidden("get-task-dispatch", why) })

@@ -2636,6 +2636,12 @@ A pane can never hand out more than it holds. From a pane that does not hold
 and a `grants` the caller does not hold is `forbidden`. `admin` cannot give
 `respond`. A link or a pane run for another machine cannot give `respond`.
 
+An agent that another agent started, with the grants that tuios gives it, may
+also call `new-window` for a terminal in its own session. So may a pane that it
+opened this way. The new pane holds the caller's own grants and folder limit,
+never access that the person gave on request. `[agents] max_depth` counts it.
+This does not apply under `mode = "strict"`, or to grants that the person set.
+
 A pane cannot gain grants by typing either. What is typed into a pane runs
 with that pane's grants, so a pane without `admin` that calls `send-text`,
 `send-keys`, `run` or `ask-agent` on any pane but its own is also held to the

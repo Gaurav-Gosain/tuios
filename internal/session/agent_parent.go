@@ -35,7 +35,7 @@ func (d *Daemon) resolveAgentParent(cs *connState, verb, named string) (*agentPa
 	}
 	pa := d.paneAuthority(cs)
 	if pa != nil && (!pa.inPane() || pa.hosted) {
-		return nil, grantForbidden(verb, pa, "only a pane of this machine, or the person, may name a parent")
+		return nil, d.grantForbidden(verb, pa, "only a pane of this machine, or the person, may name a parent")
 	}
 	sess, w, verr := d.findParentWindow(named)
 	if verr != nil {
@@ -43,7 +43,7 @@ func (d *Daemon) resolveAgentParent(cs *connState, verb, named string) (*agentPa
 	}
 	if pa != nil && w.ID != pa.window {
 		if why := d.parentRefusal(pa, sess, w); why != "" {
-			return nil, grantForbidden(verb, pa, why)
+			return nil, d.grantForbidden(verb, pa, why)
 		}
 	}
 	if !isAgentWindow(*w) {
