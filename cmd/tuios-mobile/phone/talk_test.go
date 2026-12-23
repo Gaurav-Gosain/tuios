@@ -410,3 +410,20 @@ func TestLatestLeavesMessagesVisible(t *testing.T) {
 	click(t, tt, "Jump to the latest message")
 	until(t, tt, "last message missing", func() bool { return tt.HasText(lineOf(60)) })
 }
+
+func TestAgentsKeepIdleAgentsAheadOfTerminals(t *testing.T) {
+	r := safeApp(t, 390, 844)
+	r.b.set(func(m *Machine) {
+		m.State.Agents = append(m.State.Agents, dc.Agent{Session: "web", Window: "shell", Name: "console", State: "none", StateAt: r.now.UnixNano()}, dc.Agent{Session: "web", Window: "question", Name: "region", State: "none"})
+		m.State.Items = []dc.AttentionItem{{Session: "web", Window: "question", Kind: dc.AttentionAsk, ID: "region"}}
+	})
+	frames(r.tt)
+	l := BuildAgents(r.b.Snapshot().Machines, "", "")
+	if len(l[appui.GroupNeeds]) != 1 || len(l[appui.GroupQuiet]) != 1 || len(l[groupTerminals]) != 1 || l[appui.GroupQuiet][0].Name() != "reader" {
+		t.Fatal(l)
+	}
+	click(t, r.tt, "console, Terminals")
+	if top := r.a.top(); top == nil || top.Kind != routePane || top.Window != "shell" || top.Machine != "devbox" {
+		t.Fatal(top)
+	}
+}

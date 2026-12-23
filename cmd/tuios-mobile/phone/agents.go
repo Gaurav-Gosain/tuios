@@ -10,10 +10,12 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// AgentList is every agent of every machine, by appui.Group.
-type AgentList [appui.GroupQuiet + 1][]Row
+const groupTerminals = appui.GroupQuiet + 1
 
-var groupNames = [...]string{appui.GroupNeeds: "Needs you", appui.GroupWorking: "Working", appui.GroupDone: "Done", appui.GroupQuiet: "Quiet"}
+// AgentList groups agents by state and lists terminals last.
+type AgentList [groupTerminals + 1][]Row
+
+var groupNames = [...]string{appui.GroupNeeds: "Needs you", appui.GroupWorking: "Working", appui.GroupDone: "Done", appui.GroupQuiet: "Quiet", groupTerminals: "Terminals"}
 
 // Count is how many agents the list has.
 func (l AgentList) Count() int {
@@ -26,7 +28,7 @@ func (l AgentList) Count() int {
 
 // First is the row the list starts with, or nil.
 func (l AgentList) First() *Row {
-	for _, rows := range l {
+	for _, rows := range l[:groupTerminals] {
 		if len(rows) > 0 {
 			return &rows[0]
 		}
@@ -59,6 +61,9 @@ func BuildAgents(ms []Machine, filter, q string) AgentList {
 				continue
 			}
 			g := appui.GroupOf(ag, r.Item)
+			if g == appui.GroupQuiet && ag.State == "none" && ag.Harness == "" && ag.Source == "" && r.Item == nil {
+				g = groupTerminals
+			}
 			l[g] = append(l[g], r)
 		}
 	}
@@ -192,6 +197,10 @@ func (a *App) agentRow(c *ui.Context, s *Style, r Row, g appui.Group, sel, last 
 		}
 	}
 	if el.Clicked() {
+		if g == groupTerminals {
+			a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), "")
+			return
+		}
 		a.openTalk(talkRoute(r))
 	}
 	if (el.LongPressed() || el.RightClicked()) && r.Item != nil {
