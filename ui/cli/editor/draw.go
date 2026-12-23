@@ -753,7 +753,7 @@ func (e *Editor) drawHints() {
 	case e.sizing != nil:
 		keys = []string{"Let go", "to keep this size"}
 	case e.menu != nil:
-		keys = []string{"Click", "to choose", "Esc", "to close"}
+		keys = []string{"Arrows", "to look", "Enter", "to choose", "Esc", "to close"}
 	case e.side != nil:
 		keys = e.side.hints()
 		switch e.side.(type) {
