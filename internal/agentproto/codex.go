@@ -20,13 +20,13 @@ type Codex struct {
 	emit    func(Event)
 	version string
 
-	mu      sync.Mutex
-	thread  string
-	turn    string
-	items   map[string]Tool
-	streams map[string]bool
-	ended   map[string]TurnResult
-	waiters map[string]chan TurnResult
+	mu        sync.Mutex
+	thread    string
+	turn      string
+	items     map[string]Tool
+	completed map[string]bool
+	result    chan TurnResult
+	early     []codexNotification
 }
 
 // NewCodex speaks the app-server protocol to a Codex whose stdout is r and
@@ -36,9 +36,6 @@ func NewCodex(r io.Reader, w io.Writer, version string, emit func(Event)) *Codex
 		emit:    emit,
 		version: version,
 		items:   make(map[string]Tool),
-		streams: make(map[string]bool),
-		ended:   make(map[string]TurnResult),
-		waiters: make(map[string]chan TurnResult),
 	}
 	c.conn = acp.NewConn(r, w, acp.ConnOptions{OmitVersion: true, OnNotify: c.onNotify, OnRequest: c.onRequest})
 	return c
@@ -90,7 +87,13 @@ func (c *Codex) Start(ctx context.Context, cwd string) (Info, error) {
 func (c *Codex) Prompt(ctx context.Context, text string) (TurnResult, error) {
 	c.mu.Lock()
 	thread := c.thread
+	c.early = []codexNotification{}
 	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		c.turn, c.result, c.early = "", nil, nil
+		c.mu.Unlock()
+	}()
 	var res struct {
 		Turn struct {
 			ID string `json:"id"`
@@ -103,25 +106,27 @@ func (c *Codex) Prompt(ctx context.Context, text string) (TurnResult, error) {
 	if err != nil {
 		return TurnResult{Stop: StopFailed, Detail: err.Error()}, err
 	}
-	id := res.Turn.ID
-	c.mu.Lock()
-	if r, ok := c.ended[id]; ok {
-		delete(c.ended, id)
-		c.mu.Unlock()
-		return r, nil
+	if res.Turn.ID == "" {
+		err := errfmt.Errorf("turn/start: codex returned no turn id")
+		return TurnResult{Stop: StopFailed, Detail: err.Error()}, err
 	}
 	ch := make(chan TurnResult, 1)
-	c.waiters[id] = ch
-	c.turn = id
-	c.mu.Unlock()
-	defer func() {
-		c.mu.Lock()
-		delete(c.waiters, id)
-		if c.turn == id {
-			c.turn = ""
-		}
+	c.mu.Lock()
+	c.turn, c.result = res.Turn.ID, ch
+	c.completed = make(map[string]bool)
+	// The connection reads ahead of Call. Replay in wire order once we know
+	// the turn ID, without holding the lock while sending events to the pane.
+	for len(c.early) > 0 {
+		early := c.early
+		c.early = []codexNotification{}
 		c.mu.Unlock()
-	}()
+		for _, n := range early {
+			c.handleNotify(n.method, n.params)
+		}
+		c.mu.Lock()
+	}
+	c.early = nil
+	c.mu.Unlock()
 	select {
 	case r := <-ch:
 		return r, nil
@@ -163,28 +168,56 @@ type codexItem struct {
 	} `json:"changes"`
 }
 
+type codexNotification struct {
+	method string
+	params json.RawMessage
+}
+
 func (c *Codex) onNotify(method string, params json.RawMessage) {
+	c.mu.Lock()
+	if c.early != nil {
+		c.early = append(c.early, codexNotification{method, params})
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	c.handleNotify(method, params)
+}
+
+func (c *Codex) acceptItem(turn, id string, completed bool) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if turn == "" || turn != c.turn || c.completed[id] {
+		return false
+	}
+	if completed {
+		c.completed[id] = true
+	}
+	return true
+}
+
+func (c *Codex) handleNotify(method string, params json.RawMessage) {
 	switch method {
 	case "item/agentMessage/delta", "item/reasoning/summaryTextDelta":
 		var p struct {
+			TurnID string `json:"turnId"`
 			ItemID string `json:"itemId"`
 			Delta  string `json:"delta"`
 		}
-		if jsonx.Unmarshal(params, &p) != nil || p.Delta == "" {
+		if jsonx.Unmarshal(params, &p) != nil || p.Delta == "" || !c.acceptItem(p.TurnID, p.ItemID, false) {
 			return
 		}
-		c.mu.Lock()
-		c.streams[p.ItemID] = true
-		c.mu.Unlock()
 		c.emit(Text{Text: p.Delta, MessageID: p.ItemID, Thought: method != "item/agentMessage/delta"})
 	case "item/started", "item/completed":
 		var p struct {
-			Item codexItem `json:"item"`
+			TurnID string    `json:"turnId"`
+			Item   codexItem `json:"item"`
 		}
-		if jsonx.Unmarshal(params, &p) != nil {
+		completed := method == "item/completed"
+		if jsonx.Unmarshal(params, &p) != nil || !c.acceptItem(p.TurnID, p.Item.ID, completed) {
 			return
 		}
-		c.onItem(p.Item, method == "item/completed")
+		c.onItem(p.Item, completed)
 	case "turn/completed":
 		var p struct {
 			Turn struct {
@@ -209,10 +242,9 @@ func (c *Codex) onNotify(method string, params json.RawMessage) {
 			}
 		}
 		c.mu.Lock()
-		if ch, ok := c.waiters[p.Turn.ID]; ok {
-			ch <- r
-		} else {
-			c.ended[p.Turn.ID] = r
+		if c.turn != "" && p.Turn.ID == c.turn {
+			c.turn = ""
+			c.result <- r
 		}
 		c.mu.Unlock()
 	case "thread/tokenUsage/updated":
@@ -278,16 +310,9 @@ func (c *Codex) onNotify(method string, params json.RawMessage) {
 
 func (c *Codex) onItem(it codexItem, completed bool) {
 	switch it.Type {
-	case "agentMessage", "reasoning":
-		c.mu.Lock()
-		streamed := c.streams[it.ID]
-		delete(c.streams, it.ID)
-		c.mu.Unlock()
-		if completed && !streamed && it.Type == "agentMessage" && it.Text != "" {
-			c.emit(Text{Text: it.Text, MessageID: it.ID})
-		}
-		if completed && it.Type == "agentMessage" && it.Phase == "commentary" {
-			c.emit(Text{MessageID: it.ID, Progress: true})
+	case "agentMessage":
+		if completed {
+			c.emit(Text{Text: it.Text, MessageID: it.ID, Replace: true, Progress: it.Phase == "commentary"})
 		}
 	case "commandExecution":
 		t := Tool{ID: it.ID, Kind: "execute", Title: it.Command, Status: codexStatus(it.Status, completed), Input: map[string]string{"command": it.Command}}

@@ -268,7 +268,7 @@ func (s *Session) onEvent(ev Event) {
 	case Text:
 		if !e.Thought {
 			s.appendReply(e)
-			s.final.add(e)
+			e.Text = s.final.add(e)
 		}
 		s.write(s.r.event(e))
 	case Usage:

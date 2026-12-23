@@ -31,12 +31,20 @@ type finalMessage struct {
 	id       string
 	text     strings.Builder
 	cut      int
+	cutBytes int
 	progress bool
 }
 
-func (m *finalMessage) add(t Text) {
+// add records the whole message and returns just the text still to display.
+func (m *finalMessage) add(t Text) string {
 	if t.clearsOther(m.id) {
-		return
+		return ""
+	}
+	show := t.Text
+	if t.Replace && t.MessageID == m.id && len(show) >= m.cutBytes {
+		if rest, ok := strings.CutPrefix(show[m.cutBytes:], m.text.String()); ok {
+			show = rest
+		}
 	}
 	if t.Replace || t.MessageID != m.id {
 		*m = finalMessage{id: t.MessageID}
@@ -46,6 +54,7 @@ func (m *finalMessage) add(t Text) {
 	if m.text.Len() > 2*answerMax {
 		m.trim()
 	}
+	return show
 }
 
 func (m *finalMessage) trim() {
@@ -58,6 +67,7 @@ func (m *finalMessage) trim() {
 		i++
 	}
 	m.cut += utf8.RuneCountInString(s[:i])
+	m.cutBytes += i
 	m.text = strings.Builder{}
 	m.text.WriteString(s[i:])
 }
