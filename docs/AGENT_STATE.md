@@ -1786,27 +1786,11 @@ asking for approval in a session nobody is attached to still runs the hook.
 
 ## The stall heuristic
 
-Agents that do not report get a conservative fallback. If a pane reported
-`working` but then produces no output for a while, the daemon demotes it to
-`idle`, on the assumption that a genuinely busy agent produces output.
-
-Silence alone is not enough to act on, because an agent that finished and an
-agent waiting on a human produce exactly the same silence, and `idle` reads as
-"finished and fine". So before demoting a pane, the daemon hands it to the screen
-tier for a last look, and leaves alone any pane whose screen answers. A look that
-finds nothing still demotes, to `unknown`: the screen was read and said nothing,
-which is as much evidence as there is going to be, and none of it says the pane
-is at rest. Only a daemon with no screen tier at all writes `idle`.
-
-The fallback is strictly secondary to explicit reporting:
-
-- It only ever moves a pane out of `working`, and only ever into `unknown` (or
-  `idle` with no screen tier). Any other state (`needs_input`, `done`,
-  `errored`) is never touched, so an explicit report is never overridden.
-- The silence clock is the later of the pane's last output and the time its
-  `working` state was set, so a working report is given the full window before it
-  can be demoted, and output keeps a pane looking busy.
-- It never promotes a pane into `working`; only an explicit report does that.
+When a pane reports `working` and then goes quiet, tuios checks the pane again.
+The timer starts at the latest output, report or evidence of work.
+If tuios cannot identify the state, it shows `unknown`.
+Only a daemon without screen rules can infer `idle` from silence.
+The timer leaves all other states unchanged.
 
 The silence window defaults to 30 seconds. Set it with `agent_stall_seconds` in
 `[daemon]`, or with the `TUIOS_AGENT_STALL_SECONDS` environment variable when
@@ -1815,17 +1799,25 @@ heuristic entirely; `0` is the default.
 
 ## Silent agents
 
-A harness with hooks reports `working` at each prompt and each tool call. When
-the harness hangs, the reports stop. The pane still shows `working`, and its
-spinner keeps the stall heuristic from seeing the hang.
+Claude Code and Codex can run a long command without sending another hook.
+Before tuios marks a pane as silent, it checks the latest tool call, the
+foreground processes, the current transcript and the screen.
+A matching command or an open Poll call from the live agent can confirm work.
+A process alone does not confirm a tool call.
 
-A pane that reported `working` through a hook, and then sends no report for
-`silent_after`, is shown as `unknown` with the reason `silent`:
+When no evidence confirms the work, `list-agents` shows `unknown` and gives
+the reason.
 
-- `get-agent-state` and `list-agents` report `state: unknown` and
-  `reason: silent`. `agent_state_at` and `evidence_age_ms` still give the time
-  of the last report. `list-agents` also gives `last_state: working` and
-  `last_heard_at`, and its table says `working (silent 12m)`.
+- `silent` means the agent sent no report for `silent_after`.
+  The table shows the time since the last report.
+  The JSON includes `last_state` and `last_heard_at`.
+- `no_output` means the stall timer found no recent output or evidence of work.
+- `sign_in_pending` means Antigravity checks your sign-in at startup.
+  An explicit sign-in prompt appears immediately. The automatic check lasts at most 20 seconds.
+- `no_state` means the source gave no specific state.
+
+For a silent pane, these rules apply.
+
 - A selector's `state:working` still matches the pane, since working is the
   last thing its agent said, and `state:silent` matches only silent panes.
 - `list-windows` gives the raw `agent_state: working` with
@@ -2414,8 +2406,11 @@ named by its description and type, the end only for a subagent it saw start,
 with how it ended, how long it ran and how many tool calls it made. A
 subagent's own tool calls are not kept there. Once a pane has a
 ring, the commands its shell finishes (OSC 133) and its state changes join
-it. A pane whose harness has no hooks, and a plain shell, has none and costs
-nothing.
+it.
+
+When you read the log, tuios also checks the current Codex or Antigravity
+transcript. It adds messages from the agent and tool calls from Antigravity.
+A progress message does not count as a finished turn.
 
 ```sh
 tuios agent-log -w api                       # the entries, oldest first

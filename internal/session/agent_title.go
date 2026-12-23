@@ -113,6 +113,17 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 			continue
 		}
 		matched = true
+		if look.stalled && v.source == AgentSourceScreen && v.state == AgentStateWorking && (hid == "claude-code" || hid == "codex") {
+			s.stateMu.RLock()
+			owner := s.agentHarnessPIDs[winID]
+			claim := s.agentClaims[winID]
+			s.stateMu.RUnlock()
+			if owner.exited() || wrote <= claim.workAt {
+				matched = false
+				continue
+			}
+			s.confirmWork(winID, hid, wrote)
+		}
 		_, _, _ = s.ApplyAgentReport(winID, AgentReport{
 			State:       v.state,
 			Message:     v.message,

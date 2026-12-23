@@ -188,6 +188,17 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 		}
 		finishedUnread := sess.finishedUnread(&w)
 		shownState := w.ShownAgentState().Name()
+		reason := w.AgentReason
+		if shownState == "unknown" && reason == "" {
+			switch claim.source {
+			case AgentSourceStall:
+				reason = "no_output"
+			case AgentSourceProgram:
+				reason = "sign_in_pending"
+			default:
+				reason = "no_state"
+			}
+		}
 		if ended {
 			shownState = "ended"
 		}
@@ -198,7 +209,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"state":            shownState,
 			"last_state":       w.AgentState.Name(),
 			"last_heard_at":    max(w.AgentStateAt, claim.heardAt),
-			"reason":           w.AgentReason,
+			"reason":           reason,
 			"quiet":            w.AgentQuiet,
 			"message":          w.AgentMessage,
 			"agent_state_at":   w.AgentStateAt,

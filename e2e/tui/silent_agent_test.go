@@ -108,8 +108,8 @@ func TestASilentWorkerStillSelectsAsWorking(t *testing.T) {
 		t.Fatalf("list-agents: %v\n%s", err, table)
 	}
 	saveSyncArtifact(t, "list-agents-silent.txt", table)
-	if !strings.Contains(table, "working (silent ") {
-		t.Fatalf("ASSERTION: the table does not say the worker works and is silent:\n%s", table)
+	if !strings.Contains(table, "unknown (no report for ") {
+		t.Fatalf("ASSERTION: the table does not explain why the state is unknown:\n%s", table)
 	}
 
 	lw, err := tuiosCLI(t, base, "list-windows", "-s", sess, "--json")

@@ -2257,10 +2257,10 @@ func (d *Daemon) stallScan(now time.Time) {
 	if d.agentsOff.Load() {
 		return
 	}
-	reg := d.agentMatcher.registry
+	cutoff := now.Add(-d.agentStallTimeout).UnixNano()
 	for _, sess := range d.manager.AllSessions() {
 		sess.applyStallHeuristic(now, d.agentStallTimeout, sess.textChangedAt, func(ptyID string) bool {
-			return sess.scanStalledPane(ptyID, reg)
+			return d.scanQuietPane(sess, ptyID, cutoff)
 		})
 	}
 }

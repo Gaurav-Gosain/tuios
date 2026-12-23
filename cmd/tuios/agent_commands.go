@@ -191,8 +191,17 @@ func printAgentList(w io.Writer, raw json.RawMessage, all bool, on string) error
 			}
 		}
 		state := a.State
-		if a.Reason == "silent" && a.LastState == "working" {
-			state = "working (silent " + silentFor(a.LastHeard) + ")"
+		if state == "unknown" {
+			switch a.Reason {
+			case "silent":
+				state += " (no report for " + silentFor(a.LastHeard) + ")"
+			case "no_output":
+				state += " (no recent output)"
+			case "sign_in_pending":
+				state += " (checking sign-in)"
+			default:
+				state += " (no state evidence)"
+			}
 		}
 		if a.WaitsOn != "" {
 			state += " (waits on " + plainLine(a.WaitsOn) + ")"

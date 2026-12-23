@@ -13,6 +13,7 @@ func (s *Session) evidenceStamp(w WindowState, claim agentClaim) int64 {
 	if w.AgentStateAt <= 0 {
 		return 0
 	}
+	w.AgentStateAt = max(w.AgentStateAt, claim.workAt, claim.heardAt)
 	switch claim.source {
 	case AgentSourceDetect, AgentSourceStall:
 	default:

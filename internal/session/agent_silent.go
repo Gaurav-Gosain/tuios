@@ -29,7 +29,8 @@ func (s *Session) silentCandidate(w *WindowState) bool {
 }
 
 func (s *Session) lastHeardLocked(w *WindowState) int64 {
-	return max(w.AgentStateAt, s.agentClaims[w.ID].heardAt)
+	c := s.agentClaims[w.ID]
+	return max(w.AgentStateAt, c.heardAt, c.workAt)
 }
 
 func (s *Session) noteHeardLocked(w *WindowState, claim agentClaim, held bool, r AgentReport) bool {
@@ -143,7 +144,7 @@ func (d *Daemon) silentMonitor() {
 			}
 			now := time.Now()
 			for _, sess := range d.manager.AllSessions() {
-				sess.markSilent(now, after)
+				d.checkSilent(sess, now, after)
 			}
 		}
 	}
@@ -176,4 +177,23 @@ func silentAfterFromConfig(a config.AgentsConfig) time.Duration {
 		return d
 	}
 	return -1
+}
+
+func (d *Daemon) checkSilent(s *Session, now time.Time, after time.Duration) {
+	cutoff := now.Add(-after).UnixNano()
+	var due []string
+	s.stateMu.RLock()
+	for i := range s.state.Windows {
+		w := &s.state.Windows[i]
+		if s.silentCandidate(w) && s.lastHeardLocked(w) <= cutoff {
+			due = append(due, w.PTYID)
+		}
+	}
+	s.stateMu.RUnlock()
+	for _, id := range due {
+		d.scanQuietPane(s, id, cutoff)
+	}
+	if len(due) > 0 {
+		s.markSilent(now, after)
+	}
 }

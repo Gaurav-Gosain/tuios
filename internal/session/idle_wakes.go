@@ -94,7 +94,7 @@ func (s *Session) nextStallAt(stall time.Duration, lastOutput func(ptyID string)
 	for i := range s.state.Windows {
 		w := &s.state.Windows[i]
 		if w.AgentState == AgentStateWorking && !s.protocolPane(w.ID) {
-			panes = append(panes, working{w.PTYID, w.AgentStateAt})
+			panes = append(panes, working{w.PTYID, s.lastHeardLocked(w)})
 		}
 	}
 	s.stateMu.RUnlock()

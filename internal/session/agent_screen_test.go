@@ -449,3 +449,25 @@ func TestLooksCarryTheRuleKind(t *testing.T) {
 		}
 	})
 }
+
+func TestSilentTurnWithVisibleWork(t *testing.T) {
+	reg, errs := harness.Load()
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	for _, tc := range []struct{ hid, screen string }{
+		{"claude-code", "✻ Waiting for 2 background agents to finish\r\n────────────────────────\r\n❯\r\n────────────────────────"},
+		{"codex", "• Running the checks (12m 05s • esc to interrupt)\r\n\r\n› Ask Codex to do anything"},
+	} {
+		sess, id := bareSessionWithSilentWindow(t)
+		pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+		_, _, _ = sess.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: tc.hid})
+		paintPane(t, pty, tc.screen)
+		sess.markSilent(time.Now().Add(time.Hour), time.Minute)
+		sess.scanStalledPane(pty.ID, reg)
+		w := sess.GetState().Windows[0]
+		if w.ShownAgentState() != AgentStateWorking {
+			t.Errorf("%s lost live work: %s", tc.hid, w.ShownAgentState().Name())
+		}
+	}
+}

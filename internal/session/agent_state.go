@@ -621,7 +621,7 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 	for i := range s.state.Windows {
 		w := &s.state.Windows[i]
 		if w.AgentState == AgentStateWorking && !s.protocolPane(w.ID) {
-			pending = append(pending, candidate{w.ID, w.PTYID, w.AgentStateAt})
+			pending = append(pending, candidate{w.ID, w.PTYID, s.lastHeardLocked(w)})
 		}
 	}
 	s.stateMu.RUnlock()
@@ -674,10 +674,10 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 			if w.PTYID != c.ptyID || s.protocolPane(w.ID) {
 				continue
 			}
-			if w.AgentState != AgentStateWorking || !stalledAt(w.AgentStateAt, w.PTYID, cutoff, clock) {
+			if w.AgentState != AgentStateWorking || !stalledAt(s.lastHeardLocked(w), w.PTYID, cutoff, clock) {
 				continue
 			}
-			workEnd := w.AgentStateAt
+			workEnd := s.lastHeardLocked(w)
 			if w.PTYID != "" {
 				workEnd = max(workEnd, clock(w.PTYID))
 			}
