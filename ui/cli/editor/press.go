@@ -147,7 +147,9 @@ func (w *whenPressed) keep() bool {
 	case text == "" && s.kind != "web":
 		err = errSays
 	case s.kind == "web":
-		text = "https://" + strings.TrimPrefix(text, "https://")
+		if !strings.Contains(text, "://") {
+			text = "https://" + text
+		}
 		if !webAddress(text) {
 			err = errWeb
 			break
@@ -155,9 +157,6 @@ func (w *whenPressed) keep() bool {
 		s.text = text
 	default:
 		s.text = text
-	}
-	if err == nil && s.kind == "run" && w.what != "by" {
-		w.e.allowProgram(text)
 	}
 	if err != nil {
 		w.bad = err.Error()
@@ -173,7 +172,7 @@ func (w *whenPressed) keep() bool {
 
 func webAddress(s string) bool {
 	_, rest, ok := strings.Cut(s, "://")
-	return ok && stepOf("open("+inQuotes(s)+")").kind == "web" && strings.Contains(rest, ".") && !strings.ContainsAny(s, " \"<>")
+	return ok && stepOf("open("+inQuotes(s)+")").kind == "web" && (strings.Contains(rest, ".") || strings.HasPrefix(rest, "localhost")) && !strings.ContainsAny(s, " \"<>")
 }
 
 func (w *whenPressed) add(s step) {

@@ -58,11 +58,10 @@ func (a *appFile) elsewhere(size int) []editor.Fix {
 			if a.path != "" {
 				base = strings.TrimSuffix(filepath.Base(a.path), filepath.Ext(a.path))
 			}
-			next := &appFile{}
+			next := &appFile{may: a.may}
 			if err := next.create(filepath.Join(to[1], base), src); err != nil {
 				return nil, "", a.wayOut(err, src)
 			}
-			shareAnswers(a.path, next.path, src)
 			*a = *next
 			return nil, "Your app is now " + anywhere(a.path), nil
 		}})
@@ -99,6 +98,7 @@ func (a *appFile) useOther(_ string, src []byte) ([]byte, string, error) {
 		return nil, "", a.wayOut(err, src)
 	}
 	a.last = other
+	a.may.own(isMine(a.path, other))
 	return other, "This is the other version. Press Ctrl+Z to get yours back.", nil
 }
 

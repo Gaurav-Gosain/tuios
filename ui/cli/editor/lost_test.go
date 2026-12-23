@@ -48,15 +48,14 @@ func (d *disk) list(string) (Folder, error) {
 func lostHost(t *testing.T, d *disk, w, h int) (*Editor, *uitest.Host, func(string)) {
 	t.Helper()
 	woken := make(chan struct{}, 100)
-	allowed := ""
 	e, host := host(t, Options{Source: []byte(lostApp), Read: d.read, There: d.there, List: d.list,
-		AllowFile: func(name string) { allowed = name }, Wake: func() { woken <- struct{}{} }}, w, h)
+		Wake: func() { woken <- struct{}{} }}, w, h)
 	host.Draw()
 	return e, host, func(want string) {
 		t.Helper()
 		for limit := time.After(10 * time.Second); ; {
 			host.Send(ui.Event{})
-			if strings.Contains(host.Text(), want) || want != "" && strings.Contains(allowed, want) {
+			if strings.Contains(host.Text(), want) {
 				return
 			}
 			select {
@@ -94,7 +93,7 @@ func TestFileIsGone(t *testing.T) {
 
 	click(t, h, "Pick file")
 	click(t, h, "shop.csv")
-	until("/new/shop.csv")
+	until("From shop.csv")
 	src := string(e.Source())
 	valid(t, e.Source())
 	if !strings.Contains(src, `file="/new/shop.csv"`) || !strings.Contains(src, `{"Time":"9 am","Cups":6}`) || strings.Contains(h.Text(), "Try again") {

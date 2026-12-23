@@ -68,6 +68,7 @@ type Effect struct {
 	Value  any
 	// HasValue tells close(null) from close().
 	HasValue bool
+	Source   string // the JSON Pointer of the node that the person used
 }
 
 // Result is what running actions did.
@@ -216,7 +217,7 @@ func runActions(doc *tml.Node, store *tml.Store, view *View, source string, acti
 			view.Focus = a.Literal(0)
 			res.View = true
 		default:
-			eff := Effect{Action: a.Name}
+			eff := Effect{Action: a.Name, Source: source}
 			valueArg := 0
 			switch a.Name {
 			case "emit", "open", "pane", "refresh", "run":

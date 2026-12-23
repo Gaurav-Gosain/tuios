@@ -153,9 +153,6 @@ func (e *Editor) refill(key, in, name string, t *rows.Table) {
 	err := e.doc.Group(func() error { return setFeed(e.doc, key, name, t, now) })
 	delete(e.lost, name)
 	e.looked = ""
-	if err == nil {
-		e.allowFile(name)
-	}
 	e.changed(err)
 	if err == nil {
 		e.note, e.bad = "Your app has the numbers of "+baseName(name)+" again.", false

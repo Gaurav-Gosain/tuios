@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/release"
 	"github.com/Gaurav-Gosain/tuios/internal/tmlapp"
 	"github.com/Gaurav-Gosain/tuios/internal/tmlpack"
+	"tuios.dev/ui/cli"
 )
 
 func exportDesign(cmd *cobra.Command, name string) ([]byte, error) {
@@ -59,8 +60,9 @@ func newTMLBuildCommand() *cobra.Command {
 This command downloads a runner from the tuios release and checks its checksum.
 Use --runner with a trusted local runner to build offline.
 
-The app asks you before it runs a command for the first time. Run it with --commands
-to list its commands, or with --no-commands to look at it without them.`,
+An app from a file that you made with tml edit on this computer runs its commands.
+Each other app asks you at each start, before it runs a command. Use --no-commands
+to look at an app without its commands.`,
 		Example: `  tuios tml build dashboard.tml -o dashboard
   tuios tml build dashboard.tml -o dashboard.exe --os windows --arch amd64`,
 		Args: cobra.ExactArgs(1),
@@ -90,7 +92,11 @@ to list its commands, or with --no-commands to look at it without them.`,
 			if err != nil {
 				return err
 			}
-			return atomicfile.Write(output, program, 0o755, false)
+			if err := atomicfile.Write(output, program, 0o755, false); err != nil {
+				return err
+			}
+			cli.Built(args[0], output, src)
+			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Write the app to this file")

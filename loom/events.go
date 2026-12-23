@@ -406,7 +406,11 @@ func (s *Surface) Mouse(m Mouse) (Result, error) {
 		return Result{}, nil
 	}
 	if href := s.links[pt]; href != "" {
-		return Result{Effects: []Effect{{Action: "link", Name: href, Value: href, HasValue: true}}}, nil
+		eff := Effect{Action: "link", Name: href, Value: href, HasValue: true}
+		if len(path) > 0 {
+			eff.Source = path[len(path)-1].ptr
+		}
+		return Result{Effects: []Effect{eff}}, nil
 	}
 	for _, b := range slices.Backward(path) {
 		if b.kind == "split" && s.onDivider(b, pt) {

@@ -64,7 +64,7 @@ func (a *tmlApp) moved(name string) {
 			o.stop()
 		}
 		d := &dataSource{ptr: o.ptr, file: name, format: o.format, app: o.app, fields: o.fields, every: o.every, again: make(chan struct{}, 1)}
-		a.known.addNow(d.wanted())
+		a.known[wantedBy(name, "").key] = true
 		a.data[i] = d
 		a.again(d)
 	}
@@ -93,10 +93,10 @@ func (a *tmlApp) keepFile(was, name string) error {
 
 type move struct{ App, From, To string }
 
-func movesFile() string { return filepath.Join(filepath.Dir(answersFile()), "tml-moved") }
+func movesFile() string { return filepath.Join(ownFolder(), "tml-moved") }
 
 func rememberMove(app, was, name string) error {
-	if app == "" || answersFile() == "" {
+	if app == "" || ownFolder() == "" {
 		return errors.New("the app has no file")
 	}
 	line, err := json.Marshal(move{app, was, name})
@@ -115,7 +115,7 @@ func rememberMove(app, was, name string) error {
 }
 
 func movedFiles(app string, src []byte) []byte {
-	if app == "" || answersFile() == "" {
+	if app == "" || ownFolder() == "" {
 		return src
 	}
 	b, err := os.ReadFile(movesFile())

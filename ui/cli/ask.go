@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"tuios.dev/cell"
+	"tuios.dev/cellstr"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
@@ -28,16 +29,12 @@ const (
 	questionStart = "This app wants to "
 )
 
-type wanted struct {
-	key, text string
-	now       func() (id, text string)
-}
+type wanted struct{ key, text string }
 
 type question struct {
-	kind    string
-	items   []wanted
-	again   bool
-	yes, no func()
+	wanted
+	kind, by string
+	yes, no  func()
 
 	shown time.Time
 	top   int
@@ -47,17 +44,12 @@ type question struct {
 	read  bool
 }
 
-type answers struct {
-	file, who string
-	yes       map[string]bool
-}
-
-func answersFile() string {
+func ownFolder() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "tuios", "tml-allowed")
+	return filepath.Join(dir, "tuios")
 }
 
 func whoIs(file string) string {
@@ -74,105 +66,93 @@ func whoIs(file string) string {
 	return at
 }
 
-func readAnswers(file, who string) *answers {
-	a := &answers{file: file, who: who, yes: map[string]bool{}}
-	if b, err := os.ReadFile(file); err == nil {
-		for line := range strings.Lines(string(b)) {
-			a.yes[strings.TrimSpace(line)] = true
-		}
-	}
-	return a
-}
-
-func (a *answers) sum(key string) string {
-	h := sha256.Sum256([]byte(a.who + "\x00" + key))
+func sum(b []byte) string {
+	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }
 
-func (a *answers) has(key string) bool { return a.yes[a.sum(key)] }
-
-func (a *answers) add(key string) {
-	sum := a.sum(key)
-	if a.yes[sum] {
-		return
+func madeMark(file string) string {
+	who, dir := whoIs(file), ownFolder()
+	if who == "" || dir == "" {
+		return ""
 	}
-	a.yes[sum] = true
-	if a.who == "" || a.file == "" || os.MkdirAll(filepath.Dir(a.file), 0o700) != nil {
-		return
-	}
-	f, err := os.OpenFile(a.file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
-	_, _ = f.WriteString(sum + "\n")
-	_ = f.Close()
+	return filepath.Join(dir, "tml-made", sum([]byte(who)))
 }
 
-func allowed(doc, name string) bool {
-	who := whoIs(doc)
-	if who == "" {
-		return false
-	}
-	a, w := readAnswers(answersFile(), who), fileWanted(name)
-	if !a.has(w.key) {
-		return false
-	}
-	id, _ := w.now()
-	return id == "" || a.has(w.key+"\x00"+id)
+func isMine(file string, src []byte) bool {
+	at := madeMark(file)
+	b, err := os.ReadFile(at)
+	return at != "" && err == nil && string(b) == sum(src)
 }
 
-func allow(doc string, w wanted) {
-	if who := whoIs(doc); who != "" {
-		readAnswers(answersFile(), who).addNow(w)
+func setMine(file string, src []byte) {
+	if at := madeMark(file); at != "" && os.MkdirAll(filepath.Dir(at), 0o700) == nil {
+		_ = os.WriteFile(at, []byte(sum(src)), 0o600)
 	}
 }
 
-func (a *answers) addNow(w wanted) {
-	a.add(w.key)
-	if w.now == nil {
-		return
-	}
-	if id, _ := w.now(); id != "" {
-		a.add(w.key + "\x00" + id)
+// Built says that the app at to is a copy of src, the TML file at from. When
+// the person made that file here, the app runs its programs without a question
+// too.
+func Built(from, to string, src []byte) {
+	if isMine(from, src) {
+		setMine(to, src)
 	}
 }
 
-func shareAnswers(from, to string, src []byte) {
-	doc, _, err := tml.Check(src, nil)
-	if err != nil || whoIs(from) == "" {
-		return
-	}
-	was, now := readAnswers(answersFile(), whoIs(from)), readAnswers(answersFile(), whoIs(to))
-	give := func(w wanted) {
-		if !was.has(w.key) {
-			return
-		}
-		now.add(w.key)
-		if id, _ := w.now(); id != "" && was.has(w.key+"\x00"+id) {
-			now.add(w.key + "\x00" + id)
-		}
-	}
+func knownOf(doc *tml.Node) map[string]bool {
+	known := map[string]bool{}
 	doc.Walk(func(n *tml.Node, _ string) bool {
 		if n.Type == "data" {
-			if name := n.AttrString("file"); name != "" {
-				give(fileWanted(name))
-			} else {
-				give(programWanted(shellLine(n.AttrString("cmd"))))
-			}
+			known[wantedBy(n.AttrString("file"), n.AttrString("cmd")).key] = true
 		}
 		for _, a := range n.Attrs {
+			if a.Name == "href" {
+				known[linkWanted(a.Value.Text()).key] = true
+			}
 			if !strings.HasPrefix(a.Name, "on-") {
 				continue
 			}
 			acts, _ := tml.ParseActions(a.Value.Text())
 			for _, act := range acts {
-				if act.Name == "run" && act.Literal(1) != "" {
-					give(programWanted(shellLine(act.Literal(1))))
+				switch act.Name {
+				case "run":
+					if cmd, err := act.Args[1].Eval(nil); err == nil && len(act.Args[1].Deps()) == 0 {
+						known[programWanted(argvOf(cmd)).key] = true
+					}
+				case "open":
+					known[linkWanted(act.Literal(0)).key] = true
 				}
 			}
 		}
 		return true
 	})
+	return known
+}
+
+func askedBy(doc *tml.Node, ptr string) string {
+	n := doc.At(ptr)
+	if n == nil {
+		return "This app"
+	}
+	name := n.AttrString("title")
+	if name == "" {
+		name = n.AttrString("label")
+	}
+	if name == "" {
+		n.Walk(func(n *tml.Node, _ string) bool {
+			name += n.Text
+			return true
+		})
+	}
+	name = strings.Join(strings.Fields(strings.ReplaceAll(fileText(name), "\"", "'")), " ")
+	if name == "" || strings.Contains(name, "{") {
+		return "A " + n.Type
+	}
+	if n.Type != "button" {
+		return "A part with the name \"" + cellstr.Cut(name, 30, "…") + "\""
+	}
+	return "The button \"" + cellstr.Cut(name, 30, "…") + "\""
 }
 
 func shellLine(cmd string) []string { return []string{"sh", "-c", cmd} }
@@ -201,7 +181,7 @@ func plainly(s string) string {
 
 func fileText(s string) string {
 	return escaped(s, func(r rune) bool {
-		return unicode.IsPrint(r) && (!unicode.IsLetter(r) || unicode.Is(unicode.Latin, r) || !strings.ContainsFunc(s, func(r rune) bool { return r < unicode.MaxASCII && unicode.IsLetter(r) }))
+		return unicode.IsPrint(r) && (!unicode.IsLetter(r) || r <= unicode.MaxLatin1 || !strings.ContainsFunc(s, func(r rune) bool { return r < unicode.MaxASCII && unicode.IsLetter(r) }))
 	})
 }
 
@@ -218,45 +198,31 @@ func escaped(s string, plain func(r rune) bool) string {
 }
 
 func (a *tmlApp) wantData(list []*dataSource) {
-	for _, file := range []bool{true, false} {
-		q := &question{kind: "program"}
-		if file {
-			q.kind = "file"
-		}
-		var mine []*dataSource
-		for _, d := range list {
-			if d.stop != nil || (d.file != "") != file {
-				continue
-			}
-			mine = append(mine, d)
-			q.items = append(q.items, d.wanted())
-		}
-		if len(mine) == 0 {
+	for _, d := range list {
+		if d.stop != nil {
 			continue
 		}
-		q.yes = func() {
-			for _, d := range mine {
-				if d.stop == nil {
-					ctx, stop := context.WithCancel(a.ctx)
-					d.stop = stop
-					go a.loop(ctx, d)
-				}
-			}
+		q := &question{kind: "program", wanted: wantedBy(d.file, d.cmd), by: "This app runs a program when it starts.", no: func() { a.post(d.ptr+"_error", notAllowed) }}
+		if d.every > 0 {
+			q.by = "This app runs a program when it starts, and again every " + d.every.String() + "."
 		}
-		q.no = func() {
-			msg := notAllowed
-			if file {
-				msg = notRead
-			}
-			for _, d := range mine {
-				a.post(d.ptr+"_error", msg)
+		if d.file != "" {
+			q.kind, q.by = "file", ""
+			q.no = func() { a.post(d.ptr+"_error", notRead) }
+		}
+		real := realFile(d.file)
+		q.yes = func() {
+			if d.stop == nil {
+				ctx, stop := context.WithCancel(a.ctx)
+				d.stop = stop
+				go a.loop(ctx, d, real)
 			}
 		}
 		a.want(q)
 	}
 }
 
-func (a *tmlApp) link(address string) {
+func (a *tmlApp) link(address, by string) {
 	name, isFile := strings.CutPrefix(address, "file:")
 	show := func() { a.s.Say("Open this page in your browser: " + address) }
 	if isFile {
@@ -266,18 +232,12 @@ func (a *tmlApp) link(address string) {
 		show()
 		return
 	}
-	q := &question{kind: "page", items: []wanted{{key: "open " + address, text: plainly(address)}}, no: func() {}}
+	q := &question{kind: "page", by: by, wanted: linkWanted(address), no: func() {}}
+	at := address
 	if isFile {
-		q.kind = "open"
-		w := fileWanted(name)
-		w.key = "open " + w.key
-		q.items = []wanted{w}
+		q.kind, at = "open", realFile(name)
 	}
 	q.yes = func() {
-		at := address
-		if isFile {
-			at = realFile(name)
-		}
 		if a.open(at) != nil {
 			show()
 		}
@@ -286,91 +246,39 @@ func (a *tmlApp) link(address string) {
 }
 
 func (a *tmlApp) want(q *question) {
-	if a.all && q.kind != "page" && q.kind != "open" {
+	if a.known[q.key] || a.all && (q.kind == "program" || q.kind == "file") {
 		q.yes()
 		return
 	}
-	ask := &question{kind: q.kind, no: q.no, yes: func() { a.want(q) }}
-	var changed []wanted
-	for _, w := range q.items {
-		if !a.known.has(w.key) {
-			ask.items = append(ask.items, w)
-			continue
-		}
-		if w.now == nil {
-			continue
-		}
-		if id, text := w.now(); id != "" && !a.known.has(w.key+"\x00"+id) {
-			changed = append(changed, wanted{key: w.key + "\x00" + id, text: text})
-		}
-	}
-	if len(ask.items) == 0 && len(changed) == 0 {
-		q.yes()
-		return
-	}
-	if len(ask.items) == 0 {
-		ask.items, ask.again = changed, true
-	}
-	for _, o := range a.asks {
-		if o.kind == ask.kind && o.items[0].key == ask.items[0].key {
-			return
-		}
-	}
-	a.asks = append(a.asks, ask)
+	a.asks = append(a.asks, q)
 }
 
 func (q *question) words() (title, about, yes string) {
-	n := len(q.items)
-	switch {
-	case q.kind == "file" && q.again:
-		title, about, yes = questionStart+"read another file", "The name that you allowed is a link. It leads to this file.", "Read it"
-		if n > 1 {
-			title, about, yes = questionStart+"read other files", "The names that you allowed are links. They lead to these files.", "Read them"
-		}
-	case q.kind == "file":
-		title, about, yes = questionStart+"read a file", "It shows the rows of this file.", "Read it"
-		if n > 1 {
-			title, about, yes = questionStart+"read "+strconv.Itoa(n)+" files", "It shows the rows of these files.", "Read them"
-		}
-	case q.kind == "page":
-		title, about, yes = questionStart+"open a web page", "It opens in your browser. Check the address.", "Open it"
-	case q.kind == "open" && q.again:
-		title, about, yes = questionStart+"open another file", "The name that you allowed is a link. It leads to this file. A file can start a program.", "Open it"
-	case q.kind == "open":
-		title, about, yes = questionStart+"open a file", "It opens in another program. A file can also start a program. Say yes only if you know this file.", "Open it"
-	case q.again:
-		title, about, yes = questionStart+"run a changed program", "A file of this program is not the same as when you said yes.", "Run it"
-		if n > 1 {
-			title, yes = questionStart+"run "+strconv.Itoa(n)+" changed programs", "Run them"
-		}
-	default:
-		title, about, yes = questionStart+"run a program", "A program can read and change your files. Say yes only if you trust this app.", "Run it"
-		if n > 1 {
-			title, yes = questionStart+"run "+strconv.Itoa(n)+" programs", "Run them"
-		}
+	switch q.kind {
+	case "file":
+		return "read a file", "It shows the rows of this file.", "Read it"
+	case "page":
+		return "open a web page", q.by + " opens this address in your browser. Check the address.", "Open it"
+	case "open":
+		return "open a file", q.by + " opens this file in another program. A file can also start a program. Say yes only if you know this file.", "Open it"
 	}
-	return title, about, yes
+	return "run a program", q.by + " It can read and change your files. Say yes only if you trust this app.", "Run it"
 }
 
 func (q *question) lines(w int) []string {
 	var out []string
-	for i, item := range q.items {
-		if i > 0 {
-			out = append(out, "")
-		}
-		for part := range strings.SplitSeq(item.text, "\n") {
-			line, n := "", 0
-			for _, r := range part {
-				k := ui.Width(string(r))
-				if n+k > w && n > 0 {
-					out = append(out, line)
-					line, n = "", 0
-				}
-				line += string(r)
-				n += k
+	for part := range strings.SplitSeq(q.text, "\n") {
+		line, n := "", 0
+		for _, r := range part {
+			k := ui.Width(string(r))
+			if n+k > w && n > 0 {
+				out = append(out, line)
+				line, n = "", 0
 			}
-			out = append(out, line)
+			line += string(r)
+			n += k
 		}
+		out = append(out, line)
 	}
 	return out
 }
@@ -385,8 +293,14 @@ func (a *tmlApp) drawQuestion(f *ui.Frame) {
 		q.shown = a.clock()
 	}
 	title, about, yes := q.words()
-	d.ID, d.Title, d.Text = hit.Key("tml.ask"), title, about
+	no := "Not now"
 	d.Width = min(64, f.Buf.W-4)
+	if d.Width < 38 {
+		title, no = strings.ToUpper(title[:1])+title[1:]+"?", "No"
+	} else {
+		title = questionStart + title
+	}
+	d.ID, d.Title, d.Text = hit.Key("tml.ask"), title, about
 	wide := max(d.Width-8, 1)
 	lines := q.lines(wide)
 	if wide != q.wide {
@@ -407,12 +321,15 @@ func (a *tmlApp) drawQuestion(f *ui.Frame) {
 		}
 	}
 	d.Hint = ""
-	d.Actions = []kit.DialogButton{{Label: "Not now", Kind: kit.Secondary}}
+	d.Actions = []kit.DialogButton{{Label: no, Kind: kit.Secondary}}
 	if q.read {
 		d.Actions = append(d.Actions, kit.DialogButton{Label: yes, Kind: kit.Secondary})
 	} else {
-		d.Hint = "Scroll down to read it all"
-		if d.Width < 24 || f.Buf.H < 12 {
+		d.Hint = strconv.Itoa(len(lines)-q.top-q.room) + " more lines below"
+		if d.Width < 38 {
+			d.Hint = "Scroll down"
+		}
+		if d.Width < 18 || f.Buf.H < 12 {
 			d.Hint = "Make this window bigger"
 		}
 	}
@@ -454,27 +371,26 @@ func (a *tmlApp) answer(ev ui.Event) {
 		q.top -= step(ev, q.room)
 		return
 	}
-	switch act := a.box.Update(ev); act.Kind {
-	case ui.Activate:
-		a.asks = a.asks[1:]
-		if act.Index != 1 {
-			q.no()
-			break
-		}
-		for _, w := range q.items {
-			if q.kind == "program" {
-				a.known.addNow(w)
-			} else {
-				a.known.add(w.key)
-			}
-		}
-		q.yes()
-	case ui.Dismiss:
-		a.asks = a.asks[1:]
-		q.no()
-	default:
+	act := a.box.Update(ev)
+	if act.Kind != ui.Activate && act.Kind != ui.Dismiss {
 		return
 	}
+	yes := act.Kind == ui.Activate && act.Index == 1
+	if yes {
+		a.known[q.key] = true
+	}
+	var left []*question
+	for _, o := range a.asks {
+		switch {
+		case o.key != q.key:
+			left = append(left, o)
+		case yes:
+			o.yes()
+		default:
+			o.no()
+		}
+	}
+	a.asks = left
 	a.apply()
 }
 

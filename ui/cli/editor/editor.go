@@ -53,11 +53,6 @@ type Options struct {
 	// It must return ErrNotAllowed, and not look at the disk, for a file that
 	// the person did not allow this app to read.
 	There func(name string) error
-	// AllowFile says that the person picked this file for the app, and
-	// AllowProgram that they typed this command for it. The finished app can
-	// then use it without a question.
-	AllowFile    func(name string)
-	AllowProgram func(cmd string)
 	// Helper is an assistant that changes the page as the person asks for it.
 	// Nil hides that line.
 	Helper *Helper
@@ -1024,18 +1019,6 @@ func (e *Editor) near(x, y int) []unit {
 		}
 	}
 	return nil
-}
-
-func (e *Editor) allowFile(name string) {
-	if e.opt.AllowFile != nil {
-		e.opt.AllowFile(name)
-	}
-}
-
-func (e *Editor) allowProgram(cmd string) {
-	if e.opt.AllowProgram != nil {
-		e.opt.AllowProgram(cmd)
-	}
 }
 
 func (e *Editor) deeper(x, y int) {

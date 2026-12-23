@@ -3,7 +3,6 @@ package cli
 import (
 	"bufio"
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -37,8 +36,9 @@ func runRun(args []string, sio IO) int {
 		"Run a TML file as an app on the whole screen. FILE is a .tml file, or - for\n"+
 			"standard input. A data element fills the state from a command, and a run\n"+
 			"action runs a command when the person presses a button.\n\n"+
-			"The app asks you before it runs a program, reads a file or opens a page for the\n"+
-			"first time, and shows what it wants to do. It asks again when that changes.\n"+
+			"An app that you made with tml edit on this computer runs its programs. Each\n"+
+			"other app asks you at each start, before it runs a program, reads a file or\n"+
+			"opens a page. A yes counts until you close the app.\n"+
 			"Use --no-commands to look at a file without running its commands. tuios tml\n"+
 			"show never runs the commands of a file.\n\n"+
 			"Press q or esc to quit, when the app does not use the key. A close action\n"+
@@ -59,7 +59,7 @@ func runRun(args []string, sio IO) int {
 		fmt.Fprintf(sio.Err, "%s run: %v\n", sio.prog, err)
 		return Usage
 	}
-	return runDoc(fs, files[0], src, *noCmd, *allow, *events, false)
+	return runDoc(fs, files[0], src, *noCmd, *allow, *events, isMine(files[0], src), false)
 }
 
 // RunApp runs src as the app of the program at file, which Builder made. args
@@ -68,8 +68,8 @@ func RunApp(file string, src []byte, args []string, sio IO) int {
 	sio.prog = filepath.Base(file)
 	fs := newFlags("app", "[FLAGS]",
 		"Run this app on the whole screen. Press q or esc to quit.\n\n"+
-			"The app asks you before it runs a program, reads a file or opens a page for the\n"+
-			"first time, and shows what it wants to do.", sio)
+			"An app from another person asks you at each start, before it runs a program,\n"+
+			"reads a file or opens a page.", sio)
 	noCmd := fs.Bool("no-commands", false, "show the app, but run none of its commands")
 	allow := fs.Bool("allow-commands", false, "run the commands of an app you trust, without a question")
 	if code, ok := fs.parse(args); !ok {
@@ -79,10 +79,10 @@ func RunApp(file string, src []byte, args []string, sio IO) int {
 		fs.Usage()
 		return Usage
 	}
-	return runDoc(fs, file, movedFiles(whoIs(file), src), *noCmd, *allow, false, true)
+	return runDoc(fs, file, movedFiles(whoIs(file), src), *noCmd, *allow, false, isMine(file, src), true)
 }
 
-func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, own bool) int {
+func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, mine, own bool) int {
 	sio := fs.io
 	limits := tml.PersonLimits()
 	doc, problems, err := tml.Check(src, &tml.ValidateOptions{Limits: &limits})
@@ -111,7 +111,10 @@ func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, own bool) 
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	saved := &appFile{path: file}
-	app := &tmlApp{s: s, doc: doc, file: whoIs(file), list: saved.list, wake: host.Wake, quiet: noCmd, all: allow, ctx: ctx, clock: time.Now, theme: host.Frame.Theme, open: openPage, known: readAnswers(answersFile(), whoIs(file))}
+	app := &tmlApp{s: s, doc: doc, file: whoIs(file), list: saved.list, wake: host.Wake, quiet: noCmd, all: allow, ctx: ctx, clock: time.Now, theme: host.Frame.Theme, open: openPage, known: map[string]bool{}}
+	if mine {
+		app.known = knownOf(doc)
+	}
 	if own {
 		app.keep = func(was, name string) error { return rememberMove(app.file, was, name) }
 	}
@@ -178,7 +181,7 @@ type tmlApp struct {
 	ctx    context.Context
 	clock  func() time.Time
 	open   func(address string) error
-	known  *answers
+	known  map[string]bool
 	events io.Writer
 	theme  *token.Fitted
 
@@ -291,14 +294,14 @@ func (a *tmlApp) Update(ev ui.Event) ui.Action {
 			}
 		case "run":
 			if !a.quiet {
-				a.run(e.Name, e.Value)
+				a.run(e.Name, e.Value, askedBy(a.s.Document(), e.Source))
 			}
 		case "refresh":
 			a.refresh(e.Name)
 		case "link":
-			a.link(e.Name)
+			a.link(e.Name, askedBy(a.s.Document(), e.Source))
 		case "open":
-			a.link("file:" + e.Name)
+			a.link("file:"+e.Name, askedBy(a.s.Document(), e.Source))
 		}
 	}
 	return did
@@ -345,13 +348,9 @@ func (a *tmlApp) startData(doc *tml.Node) {
 	a.wantData(a.data)
 }
 
-func (a *tmlApp) loop(ctx context.Context, d *dataSource) {
-	allowed, now := "", d.wanted().now
-	if !a.all {
-		allowed, _ = now()
-	}
-	for first := true; ; first = false {
-		if id, _ := now(); !first && !a.all && id != allowed {
+func (a *tmlApp) loop(ctx context.Context, d *dataSource, real string) {
+	for {
+		if !a.all && d.file != "" && realFile(d.file) != real {
 			a.do(func() {
 				if d.stop != nil {
 					d.stop()
@@ -364,7 +363,7 @@ func (a *tmlApp) loop(ctx context.Context, d *dataSource) {
 		var out []byte
 		var err error
 		if d.file != "" {
-			out, err = readRows(cmp.Or(allowed, d.file))
+			out, err = readRows(real)
 		} else {
 			out, err = runCommand(ctx, shellLine(d.cmd), d.app)
 		}
@@ -504,12 +503,7 @@ func (a *tmlApp) again(d *dataSource) {
 	}
 }
 
-func (a *tmlApp) run(path string, cmd any) {
-	ptr, err := tml.PathPointer(path)
-	if err != nil {
-		return
-	}
-	var argv []string
+func argvOf(cmd any) (argv []string) {
 	switch c := cmd.(type) {
 	case string:
 		argv = shellLine(c)
@@ -523,10 +517,19 @@ func (a *tmlApp) run(path string, cmd any) {
 			}
 		}
 	}
+	return argv
+}
+
+func (a *tmlApp) run(path string, cmd any, by string) {
+	ptr, err := tml.PathPointer(path)
+	if err != nil {
+		return
+	}
+	argv := argvOf(cmd)
 	if len(argv) == 0 {
 		return
 	}
-	a.want(&question{kind: "program", items: []wanted{programWanted(argv)}, yes: func() { go a.start(ptr, argv) }, no: func() {
+	a.want(&question{kind: "program", by: by + " runs this program.", wanted: programWanted(argv), yes: func() { go a.start(ptr, argv) }, no: func() {
 		a.post(ptr+"_error", notAllowed)
 	}})
 }

@@ -60,7 +60,7 @@ func (m *maker) Make(o editor.Order) (editor.Made, error) {
 	if err != nil {
 		return editor.Made{}, err
 	}
-	shareAnswers(m.app.path, path, o.Source)
+	Built(m.app.path, path, o.Source)
 	run, err := m.check(path, o)
 	if err != nil {
 		return editor.Made{}, err

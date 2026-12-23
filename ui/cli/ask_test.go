@@ -24,7 +24,12 @@ type running struct {
 	woken  chan struct{}
 }
 
-func start(t *testing.T, store, file, src string) *running {
+func start(t *testing.T, src string) *running {
+	t.Helper()
+	return startAs(t, false, src)
+}
+
+func startAs(t *testing.T, mine bool, src string) *running {
 	t.Helper()
 	doc, problems, err := tml.Check([]byte(src), nil)
 	if err != nil {
@@ -37,8 +42,11 @@ func start(t *testing.T, store, file, src string) *running {
 	r := &running{now: time.Unix(100, 0), woken: make(chan struct{}, 100)}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	r.app = &tmlApp{s: s, ctx: ctx, known: readAnswers(store, file), clock: func() time.Time { return r.now },
+	r.app = &tmlApp{s: s, ctx: ctx, known: map[string]bool{}, clock: func() time.Time { return r.now },
 		wake: func() { r.woken <- struct{}{} }, open: func(a string) error { r.opened = append(r.opened, a); return nil }}
+	if mine {
+		r.app.known = knownOf(doc)
+	}
 	r.app.startData(doc)
 	r.Host = uitest.New(r.app, 90, 26, themer("")(nil))
 	r.Advance(300 * time.Millisecond)
@@ -92,7 +100,7 @@ func made(name string) bool {
 
 func TestProgramsAskFirst(t *testing.T) {
 	dir := t.TempDir()
-	store, one, two := filepath.Join(dir, "c", "allowed"), filepath.Join(dir, "one"), filepath.Join(dir, "two")
+	one, two := filepath.Join(dir, "one"), filepath.Join(dir, "two")
 	src := func(cmd string) string {
 		return fmt.Sprintf(`<tml version="1"><state>{"a":"","b":""}</state><data bind="state.a" cmd="%s"/>
 <col><text>got {state.a}{state.a_error}</text><button on-press="run('state.b', ['touch', '%s'])">Go now</button></col></tml>`, cmd, two)
@@ -100,7 +108,7 @@ func TestProgramsAskFirst(t *testing.T) {
 	first := "touch one; echo fine"
 	t.Chdir(dir)
 
-	r := start(t, store, "/x/app.tml", src(first))
+	r := start(t, src(first))
 	r.shows(t, true, "This app wants to run a program", first, "Not now", "Run it")
 	r.press(t, "Run it")
 	r.shows(t, true, "Run it")
@@ -112,7 +120,7 @@ func TestProgramsAskFirst(t *testing.T) {
 		t.Fatal("it ran after Not now")
 	}
 
-	r = start(t, store, "/x/app.tml", src(first))
+	r = start(t, src(first))
 	r.wait(time.Second)
 	r.press(t, "Run it")
 	r.until(t, func() bool { return strings.Contains(r.Text(), "got fine") })
@@ -128,23 +136,66 @@ func TestProgramsAskFirst(t *testing.T) {
 	r.press(t, "Run it")
 	r.until(t, func() bool { return made(two) })
 
-	r = start(t, store, "/x/app.tml", src(first))
-	r.shows(t, false, "Run it")
+	r = start(t, src(first))
+	r.shows(t, true, "Run it", "This app runs a program when it starts")
+	r.wait(time.Second)
+	r.Press("esc")
+	_ = os.Remove(two)
+	r.press(t, "Go now")
+	r.shows(t, true, "The button \"Go now\" runs this program", "Run it")
+
+	r = startAs(t, true, src(first))
 	r.until(t, func() bool { return strings.Contains(r.Text(), "got fine") })
-	for _, other := range []struct{ file, cmd string }{{"/x/app.tml", first + " 2"}, {"/x/other.tml", first}, {"", first}} {
-		r = start(t, store, other.file, src(other.cmd))
-		r.shows(t, true, "Run it", other.cmd)
+	r.press(t, "Go now")
+	r.shows(t, false, "Run it")
+	r.until(t, func() bool { return made(two) })
+}
+
+func TestMyAppAsksForWordsFromOutside(t *testing.T) {
+	r := startAs(t, true, `<tml version="1" state='{"a":"","who":"x; rm y"}'><col><button on-press="run('state.a', 'echo ' + state.who)">Go now</button></col></tml>`)
+	r.press(t, "Go now")
+	r.shows(t, true, "echo x; rm y", "Run it")
+}
+
+func TestOnlyMyFilesAreMine(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("HOME", dir)
+	t.Setenv("AppData", dir)
+	mine, theirs, src := &appFile{path: filepath.Join(dir, "mine.tml")}, filepath.Join(dir, "theirs.tml"), []byte("one")
+	if _, err := mine.open(); err != nil {
+		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(store); strings.Contains(string(b), "touch") || strings.Contains(string(b), "app.tml") {
-		t.Fatalf("the list of answers has names in it: %s", b)
+	for _, s := range []string{"one", "two"} {
+		if err := mine.save("", []byte(s)); err != nil || !isMine(mine.path, []byte(s)) {
+			t.Fatal(s, err)
+		}
+	}
+	if err := os.WriteFile(theirs, src, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	other := &appFile{path: theirs}
+	if _, err := other.open(); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.save("", []byte("two")); err != nil {
+		t.Fatal(err)
+	}
+	if isMine(theirs, []byte("two")) || isMine(mine.path, []byte("changed")) || isMine("-", src) {
+		t.Fatal("a file from another person is mine")
+	}
+	Built(theirs, filepath.Join(dir, "a"), []byte("two"))
+	Built(mine.path, filepath.Join(dir, "b"), []byte("two"))
+	if isMine(filepath.Join(dir, "a"), []byte("two")) || !isMine(filepath.Join(dir, "b"), []byte("two")) {
+		t.Fatal("the finished app does not follow its file")
 	}
 }
 
 func TestLongProgramIsReadFirst(t *testing.T) {
 	cmd := "echo hello" + strings.Repeat("; echo and so on", 80) + "; echo THE END"
-	r := start(t, "", "", `<tml version="1"><state>{"a":""}</state><data bind="state.a" cmd="`+cmd+`"/><text>{state.a}</text></tml>`)
+	r := start(t, `<tml version="1"><state>{"a":""}</state><data bind="state.a" cmd="`+cmd+`"/><text>{state.a}</text></tml>`)
 	r.wait(time.Second)
-	r.shows(t, true, "echo hello", "Scroll down to read it all")
+	r.shows(t, true, "echo hello", "more lines below")
 	r.shows(t, false, "THE END", "Run it")
 	for range 10 {
 		r.Press("pgdown")
@@ -157,9 +208,8 @@ func TestLongProgramIsReadFirst(t *testing.T) {
 }
 
 func TestWebPagesAskFirst(t *testing.T) {
-	store := filepath.Join(t.TempDir(), "allowed")
 	const src = `<tml version="1"><col><button on-press="open('https://example.com/a/long/way?x=1')">Read more</button></col></tml>`
-	r := start(t, store, "/x/app.tml", src)
+	r := start(t, src)
 	r.wait(time.Second)
 	r.shows(t, false, "Open it")
 	r.press(t, "Read more")
@@ -196,10 +246,9 @@ func TestPickedFileNeedsNoQuestion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r := start(t, answersFile(), whoIs(app), src)
+	r := start(t, src)
 	r.shows(t, true, "This app wants to read a file", "Read it")
-	allow(app, fileWanted(sales))
-	r = start(t, answersFile(), whoIs(app), src)
+	r = startAs(t, true, src)
 	r.shows(t, false, "Read it")
 	r.until(t, func() bool { return strings.Contains(r.Text(), "Tue") })
 	_ = os.Remove(sales)
@@ -222,8 +271,8 @@ func TestAppPicksItsFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	allow(app, fileWanted(was))
-	r := start(t, answersFile(), whoIs(app), src)
+	setMine(app, []byte(src))
+	r := startAs(t, isMine(app, []byte(src)), src)
 	r.app.doc, r.app.file = r.app.s.Document(), app
 	r.app.marks = &editor.Marks{Pick: true}
 	r.app.list = (&appFile{path: app}).list
@@ -239,7 +288,7 @@ func TestAppPicksItsFile(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), `file="`+now+`"`) {
 		t.Fatalf("the app does not remember the new place: %v\n%s", err, b)
 	}
-	r = start(t, answersFile(), whoIs(app), string(b))
+	r = startAs(t, isMine(app, b), string(b))
 	r.shows(t, false, "Read it")
 	r.until(t, func() bool { return strings.Contains(r.Text(), "Tue") })
 }

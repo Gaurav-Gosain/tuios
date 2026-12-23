@@ -450,9 +450,6 @@ func (l *pasted) keep() {
 	}
 	e := l.e
 	l.t = nil
-	if l.linked() {
-		e.allowFile(l.file)
-	}
 	_ = e.doc.Amend(func() error { return settleButtons(e.doc) })
 	e.changed(nil)
 	e.closeSide()

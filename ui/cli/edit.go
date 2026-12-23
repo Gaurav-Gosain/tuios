@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"unicode"
 
@@ -68,10 +69,8 @@ func runEdit(args []string, sio IO) int {
 		return Usage
 	}
 	var host atomic.Pointer[term.Host]
-	opt := editor.Options{Source: src, Save: save.save, List: save.list, Read: readRows, Picture: readPicture, There: save.there, Theme: *theme, Helper: who,
-		AllowFile:    func(name string) { allow(save.path, fileWanted(name)) },
-		AllowProgram: func(cmd string) { allow(save.path, programWanted(shellLine(cmd))) },
-		Command:      func() string { return startWith(sio.prog, "run", save.path) },
+	opt := editor.Options{Source: src, Save: save.save, List: save.list, Read: save.may.read, Picture: readPicture, There: save.may.there, Theme: *theme, Helper: who,
+		Command: func() string { return startWith(sio.prog, "run", save.path) },
 		Wake: func() {
 			if h := host.Load(); h != nil {
 				h.Wake()
@@ -172,9 +171,40 @@ func shellWord(s string) string {
 type appFile struct {
 	path string
 	last []byte
+	may  *mayRead
+}
+
+type mayRead struct {
+	sync.Mutex
+	mine   bool
+	picked []string
+}
+
+func (m *mayRead) own(yes bool) {
+	m.Lock()
+	m.mine = yes
+	m.Unlock()
+}
+
+func (m *mayRead) read(name string) ([]byte, error) {
+	m.Lock()
+	m.picked = append(m.picked, name)
+	m.Unlock()
+	return readRows(name)
+}
+
+func (m *mayRead) there(name string) error {
+	m.Lock()
+	ok := m.mine || slices.Contains(m.picked, name)
+	m.Unlock()
+	if !ok {
+		return editor.ErrNotAllowed
+	}
+	return there(name)
 }
 
 func (a *appFile) open() ([]byte, error) {
+	a.may = &mayRead{mine: true}
 	if a.path == "" {
 		return nil, nil
 	}
@@ -192,6 +222,7 @@ func (a *appFile) open() ([]byte, error) {
 		return nil, err
 	}
 	a.last = b
+	a.may.own(isMine(a.path, b))
 	return b, nil
 }
 
@@ -232,9 +263,16 @@ func (a *appFile) replace(to string, src []byte) error {
 		err = os.Rename(t.Name(), to)
 	}
 	if err == nil {
-		a.last = bytes.Clone(src)
+		a.wrote(src)
 	}
 	return err
+}
+
+func (a *appFile) wrote(src []byte) {
+	a.last = bytes.Clone(src)
+	if a.may != nil && a.may.mine {
+		setMine(a.path, src)
+	}
 }
 
 func (a *appFile) create(title string, src []byte) error {
@@ -268,7 +306,8 @@ func (a *appFile) create(title string, src []byte) error {
 			_ = os.Remove(n)
 			return err
 		}
-		a.path, a.last = n, bytes.Clone(src)
+		a.path = n
+		a.wrote(src)
 		return nil
 	}
 	return err
@@ -310,13 +349,6 @@ func (a *appFile) list(dir string) (editor.Folder, error) {
 		}
 	}
 	return f, nil
-}
-
-func (a *appFile) there(name string) error {
-	if !allowed(a.path, name) {
-		return editor.ErrNotAllowed
-	}
-	return there(name)
 }
 
 func there(name string) error {
