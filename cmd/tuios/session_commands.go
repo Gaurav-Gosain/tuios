@@ -1190,6 +1190,10 @@ func awaitDaemonShutdown(pid int, socketPath string, ended func() bool) error {
 		time.Sleep(5 * time.Millisecond)
 	}
 	if err == nil {
+		if unsaved := session.TakeUnsavedNote(socketPath); len(unsaved) > 0 {
+			fmt.Printf("TUIOS daemon stopped. The last changes of these were not saved: %s. Check the disk. The next start uses what was saved before.\n", strings.Join(unsaved, ", "))
+			return nil
+		}
 		fmt.Println("TUIOS daemon stopped. Session state was saved.")
 		return nil
 	}

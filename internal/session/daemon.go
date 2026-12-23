@@ -1191,6 +1191,7 @@ func (d *Daemon) Start() error {
 		return err
 	}
 	d.startLock = startLock
+	noteUnsaved(socketPath, nil)
 	d.writeStartOwner(socketPath)
 	d.manager.SetWarmShells(d.warmShells)
 	defer func() {
@@ -1550,11 +1551,15 @@ func (d *Daemon) shutdown() error {
 		case <-time.After(5 * time.Second):
 			log.Println("Warning: goroutine shutdown timed out after 5s, forcing shutdown")
 		}
+		sessions := d.manager.AllSessions()
 		d.manager.Shutdown()
 		waitPaneGraces()
 		d.conversations.close()
 		if !d.waitSaves() {
 			LogError("Some changes are not on disk. Check the daemon log before you restart.")
+		}
+		if d.listener != nil {
+			noteUnsaved(d.manager.SocketPath(), d.unsavedAtStop(sessions))
 		}
 
 		d.stash.sweep()

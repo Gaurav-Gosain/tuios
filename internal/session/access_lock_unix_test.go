@@ -300,3 +300,28 @@ func TestTheInboxGivesThePersonsPanesTheirAccessAgain(t *testing.T) {
 		t.Error("the offer stays after the answer")
 	}
 }
+
+// TestAStopSaysWhatWasNotSaved: kill-server reads what the daemon left beside
+// its socket. A stop that saved everything leaves nothing.
+func TestAStopSaysWhatWasNotSaved(t *testing.T) {
+	for _, broken := range []bool{false, true} {
+		f := newAccessFixture(t)
+		if !f.seeded() || !f.sess.persistNow() {
+			t.Fatal("seed")
+		}
+		dir := getResurrectionDir()
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		if broken {
+			_ = os.Chmod(dir, 0o500)
+		}
+		f.d.Stop()
+		_ = os.Chmod(dir, 0o700)
+		got := TakeUnsavedNote(f.sp)
+		if broken != slices.Contains(got, "session crew") || !broken && len(got) != 0 {
+			t.Errorf("broken disk %v: not saved: %q", broken, got)
+		}
+		if TakeUnsavedNote(f.sp) != nil {
+			t.Error("the note stays")
+		}
+	}
+}
