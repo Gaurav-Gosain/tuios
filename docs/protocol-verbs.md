@@ -5298,6 +5298,7 @@ Leave a message in a session's agent ring, addressed to one window's inbox or, w
 | `to` | string |  |  | Recipient window id or name, or human for the person at the attached client. Omit to post a notice everyone in the session can read. |
 | `from` | string |  |  | The sending window, normally $TUIOS_PANE_ID. It is a claim the daemon cannot verify, and it is what the rate cap and the loop guards are keyed on. From another machine it is kept as a label and not resolved. human from a process inside a pane of this daemon is refused with forbidden. |
 | `from_host` | string |  |  | The name of the machine the sender is on, normally $TUIOS_HOST. Kept only for a send that arrived over a link, as the sender's own claim. |
+| `delivery_id` | string |  |  | The sending daemon supplies this ID over a link. The receiver remembers the last 2048 deliveries across restarts. |
 | `subject` | string |  |  | Optional one-line summary, at most 120 characters. |
 | `text` | string |  |  | The message body, at most 8 KiB. Required without parts. With parts it is ignored. |
 | `parts` | []object |  |  | The message in ordered parts, as queue-prompt takes them: text, paste and image. When the whole message fits 8 KiB and holds no image, the blocks are put in their place. Otherwise each paste and image is written to the paste folder on this machine, kept for 24 hours, attached to the message, and named in the body: [Pasted text #1: PATH, 42 lines], [Image #1: PATH]. The attachments, given and written, are at most 8. From a linked machine, writing a file needs files in its policy. |
@@ -5315,6 +5316,8 @@ Leave a message in a session's agent ring, addressed to one window's inbox or, w
 | `failed` | int | With select: how many panes refused it. |
 | `message_id` | int | The id of the stored message. |
 | `queued` | bool | With host: true when the message waits here: the link was down, the far machine did not answer, or earlier mail for it still waits. |
+| `saved` | bool | For queued mail, true means TUIOS saved the outbox on disk. If false, a crash can lose the message. |
+| `warning` | string | If TUIOS cannot confirm the save, check for delivery before you send the message again. |
 | `queue_id` | int | With queued: the message's place in this machine's outbox. |
 | `waiting` | int | With queued: how many messages now wait for that machine. |
 | `kind` | string | message for a directed message, notice for a session-wide one. One of `message` or `notice`. |
