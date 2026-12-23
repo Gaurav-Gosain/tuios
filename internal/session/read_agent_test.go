@@ -318,3 +318,24 @@ func TestReadAgentKeySelectsTheOriginalConversation(t *testing.T) {
 		t.Errorf("the original key gives %v", got)
 	}
 }
+
+func TestReadAgentReportsTheSearchLimit(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	c := dialVerb(t, sp)
+	result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "working", "harness": "claude-code"}))
+	old := ccRecord(t, "old", "Count", "Five")
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, old+strings.Repeat(" ", 33<<20)+"\n"+ccRecord(t, "new", "Sort", ""))
+	for _, key := range []string{"", convA + ".old"} {
+		resp := callP(c, t, "read-agent", map[string]any{"session": "s", "window": w, "turn": key})
+		got := jsonParams(resp)
+		if !strings.Contains(got, "32 MiB") || strings.Contains(got, "has not answered yet") || strings.Contains(got, "no conversation") {
+			t.Errorf("a limited search gives %s", got)
+		}
+		if key != "" && (errCode(t, resp) != ErrVerbInvalidParams || !strings.Contains(got, "--list")) {
+			t.Errorf("the missing key gives %s", got)
+		}
+	}
+}

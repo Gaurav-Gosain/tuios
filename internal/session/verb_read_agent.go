@@ -46,7 +46,7 @@ type ReadAgentResult struct {
 // ReadAgentTurn is one question and how its turn ended, as the record of the
 // conversation says it.
 type ReadAgentTurn struct {
-	// Key is the id of the question in the record. Key, Question and AskedAt
+	// Key selects this turn within the pane. Key, Question and AskedAt
 	// are empty for an open turn whose question tuios did not find.
 	Key string `json:"key"`
 	// Harness and Conversation say which record the turn is from.
@@ -297,17 +297,17 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 	if len(out.Turns) == 0 {
 		out.Note = "The agent in this pane has not answered yet."
 		if !whole {
-			out.Note = "The part of the conversation that tuios read has no finished answer."
+			out.Note = "tuios found no finished answer in the part it searched."
 		}
 		if d.paneProtocol(w.ID) != "" && len(turns) == 0 {
 			out.Note = "This pane reported no turn. A pane that an older tuios started cannot report them."
 		}
 		if older && p.List == 0 {
-			out.Note += " Older turns of this pane: tuios read-agent " + paneArgs(sess, w.ID) + " --list 10"
+			out.Note += " To see older turns, run tuios read-agent " + paneArgs(sess, w.ID) + " --list 10"
 		}
 	}
 	if !whole && len(out.Turns) < want {
-		out.Note = strings.TrimSpace(out.Note + " tuios searched the last 32 MB of the conversation. Older turns are not in this reply.")
+		out.Note = strings.TrimSpace(out.Note + " tuios searches the last 32 MiB of each file. Older turns can be missing.")
 	}
 	return out, nil
 }
@@ -480,11 +480,11 @@ func conversationError(sess *Session, w WindowState, err error) *verbError {
 }
 
 func noTurnError(sess *Session, w WindowState, key string, whole bool) *verbError {
-	detail := "The keys come from read-agent with list. Nothing was read."
+	detail := "Run the command below and copy a key from the list."
 	if !whole {
-		detail += " tuios reads only the last 32 MB of a conversation, so an older turn is not found."
+		detail = "tuios searches the last 32 MiB of each file. The turn can be older. " + detail
 	}
-	return hintedVerbError(ErrVerbInvalidParams, "no conversation of this pane has a question with the key "+echoName(key), &VerbHint{
+	return hintedVerbError(ErrVerbInvalidParams, "tuios did not find a turn with the key "+echoName(key), &VerbHint{
 		Param: "turn", Command: "tuios read-agent " + paneArgs(sess, w.ID) + " --list 10", Detail: detail,
 	})
 }
