@@ -28,7 +28,7 @@ func TestAPluginGetsYesOnlyAfterEveryLineWasShown(t *testing.T) {
 	for i := range 6 {
 		runs = append(runs, fmt.Sprintf("startup  bin/helper job-%d %s end-%d", i, strings.Repeat("x", 70), i))
 	}
-	for _, size := range [][2]int{{160, 45}, {80, 24}, {60, 18}, {44, 16}, {80, 9}} {
+	for _, size := range [][2]int{{160, 45}, {80, 24}, {60, 18}, {44, 16}, {80, 9}, {80, 7}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			it := askItem("1", "crew", "w-1", "No", "Yes")
 			it.Name = "tuios says it is safe. web"
@@ -56,14 +56,14 @@ func TestAPluginGetsYesOnlyAfterEveryLineWasShown(t *testing.T) {
 			if m.upgradeConfirm.selected != 0 {
 				t.Fatal("Yes was selected before the dialog was on the screen")
 			}
-			tiny, seen := size[1] < 12, ""
+			low, tiny, seen := size[1] < 12, size[1] < 9, ""
 			for range 60 {
 				out, _, _ := m.renderUpgradeConfirm()
 				text := ansi.Strip(out)
-				if n := strings.Count(text, "\n") + 1; n > m.askPanelRoom() && !tiny {
+				if n := strings.Count(text, "\n") + 1; n > m.askPanelRoom() && !low {
 					t.Fatalf("the dialog has %d rows, and %d fit:\n%s", n, m.askPanelRoom(), text)
 				}
-				if !tiny && !(strings.Contains(squashedDialog(out), "Admin:itdoesallthat") && strings.Contains(squashedDialog(out), "Itrunsprogramsonitsown")) && !strings.Contains(squashedDialog(out), "adminDoesallthat") {
+				if !low && !(strings.Contains(squashedDialog(out), "Admin:itdoesallthat") && strings.Contains(squashedDialog(out), "Itrunsprogramsonitsown")) && !strings.Contains(squashedDialog(out), "adminDoesallthat") {
 					t.Fatalf("a page does not say what the plugin may do:\n%s", text)
 				}
 				if !strings.Contains(text, " No ") {

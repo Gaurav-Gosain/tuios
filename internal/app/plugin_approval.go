@@ -192,12 +192,12 @@ func (m *OS) pluginApprovalChoose(idx int) tea.Cmd {
 		m.ClosePluginApproval()
 		return nil
 	case pluginRowAllow:
-		st.err = "Type " + pluginApprovalWord(st.open) + " in the field, then press Enter."
+		st.err = "Type " + pluginApprovalWord(st.open) + ", then press Enter."
 		return nil
 	}
 	if !st.denyArmed {
 		st.denyArmed = true
-		st.err = "Press Enter or click Deny again to deny the plugin."
+		st.err = "Press Enter or click Deny again."
 		return nil
 	}
 	return m.pluginApprovalAnswer(false)
@@ -293,21 +293,34 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 			prompt = []string{field(" Type " + word + " and press Enter")}
 			page = room - 2 - len(prompt)
 		}
-		page = max(page, 1)
+		page = max(page, 0)
 	}
 	shown := st.pager.show(details, page)
 	if page < len(details) {
 		p := &st.pager
-		if note, ink = fmt.Sprintf("Lines %d to %d of %d.", p.scroll+1, p.scroll+p.page, p.total), pal.FgMute; p.unread() {
-			note, ink = note+" PgDn shows more.", pal.Warn
+		notes := []string{dialogBodyLine(note, width, ink, bg)}
+		switch {
+		case st.busy:
+		case st.err != "":
+			notes = dialogWrapped(nil, st.err, width, pal.Warn, bg)
+			notes = notes[:min(len(notes), page+1)]
+			shown = shown[:len(shown)-min(len(notes)-1, len(shown))]
+		case p.page > 0 && !p.unread():
+			notes = []string{dialogBodyLine(p.position("PgDn", width), width, pal.FgMute, bg)}
+		default:
+			notes = []string{dialogBodyLine(p.position("PgDn", width), width, pal.Warn, bg)}
 		}
-		if st.err != "" {
-			note, ink = st.err, pal.Warn
+		tail = append(notes, prompt...)
+		hints = answerHints("later")
+		if page > 0 {
+			hints[0].Priority = overlay.HintOptional
+			hints = slices.Insert(hints, 1, overlay.Hint{Key: "pgdn", Label: "more"})
 		}
-		tail = append([]string{dialogBodyLine(note, width, ink, bg)}, prompt...)
-		hints = slices.Insert(hints, 1, overlay.Hint{Key: "pgdn", Label: "more"})
 	}
 	text := append(append([]string{title}, shown...), tail...)
+	if over := len(text) - room; page == 0 && over > 0 {
+		text = text[min(over, len(text)-1):]
+	}
 	return m.renderAnswerDialog(overlay.Dialog{Title: "Plugin approval", Width: width, Hints: hints}, text, rows, pal)
 }
 

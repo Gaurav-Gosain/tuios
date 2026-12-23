@@ -15,6 +15,11 @@ import (
 
 const askPageRows = 5
 
+const (
+	askPageLeast  = 2
+	askPanelFrame = 2
+)
+
 type askPager struct {
 	key                       string
 	drawn                     bool
@@ -38,6 +43,23 @@ func (p *askPager) show(lines []string, room int) []string {
 		p.seen = max(p.seen, last)
 	}
 	return lines[p.scroll:last]
+}
+
+func (p *askPager) position(key string, width int) string {
+	long, short := fmt.Sprintf("Lines %d to %d of %d.", p.scroll+1, p.scroll+p.page, p.total), fmt.Sprintf("%d-%d of %d.", p.scroll+1, p.scroll+p.page, p.total)
+	more := ""
+	switch {
+	case p.page == 0:
+		return "Make the terminal larger to see all."
+	case p.unread():
+		more = " " + key + " shows more."
+	case p.scroll > 0:
+		more = " PgUp goes back."
+	}
+	if ansi.StringWidth(long+more) <= width-1 {
+		return long + more
+	}
+	return short + more
 }
 
 type askBody struct {
@@ -85,22 +107,26 @@ func (m *OS) askPanelBody(p *askPager, b askBody, width int, pal chromekit.Palet
 	head = append(slices.Clone(b.title), b.pinned...)
 	page := room - len(head) - end - 1
 	notes = b.notes
+	details := b.details
 	if roomy := page - len(notes) - 1; roomy >= askPageRows {
 		head, page = append(head, blank), roomy
 	} else {
 		notes = nil
 	}
-	shown := p.show(b.details, page)
-	more, ink := fmt.Sprintf("Lines %d to %d of %d. ", p.scroll+1, p.scroll+p.page, p.total), pal.Warn
+	if page < askPageLeast {
+		page = m.GetRenderHeight() - askPanelFrame - len(head) - end - 1
+	}
+	if page < askPageLeast {
+		page += len(head) - 1
+		head, details = slices.Clone(b.title[:1]), withoutEmptyLines(slices.Concat(b.title[1:], b.pinned, details))
+	}
+	shown := p.show(details, page)
+	more, ink := p.position("Down", width), pal.Warn
 	switch {
 	case b.sent:
 		more, ink = keys, pal.FgMute
-	case p.page == 0:
-		more = "Make the terminal larger to read this."
-	case p.unread():
-		more += "Down shows more."
-	default:
-		more, ink = more+"PgUp goes back.", pal.FgMute
+	case p.page > 0 && !p.unread():
+		ink = pal.FgMute
 	}
 	body = append(append(head, shown...), dialogBodyLine(more, width, ink, bg))
 	body = append(append(body, notes...), rule)

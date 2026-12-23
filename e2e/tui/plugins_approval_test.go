@@ -241,7 +241,7 @@ func TestNativePluginApproval(t *testing.T) {
 
 	term := dialog("truecolor", []string{"TERM=xterm-256color", "COLORTERM=truecolor"})
 	keys(term, "\x1b[A", "\x1b[A", "\r", "\t", "\r")
-	if err := term.WaitForText("Type allow in the field, then press Enter.", uiTimeout); err != nil {
+	if err := term.WaitForText("Type allow, then press Enter.", uiTimeout); err != nil {
 		t.Fatalf("Enter on Allow did not ask for the word: %v\n%s", err, term.Snapshot())
 	}
 	saveArtifact(t, term, art, "dialog-keys")
