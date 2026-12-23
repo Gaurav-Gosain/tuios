@@ -51,9 +51,8 @@ func specHasParam(spec, name string) bool {
 		} else {
 			item, spec = spec, ""
 		}
-		if strings.HasPrefix(item, "*") || strings.HasPrefix(item, "?") {
-			item = item[1:]
-		}
+		item = strings.TrimPrefix(item, "*")
+		item = strings.TrimPrefix(item, "?")
 		if i := strings.IndexAny(item, "{@=:"); i >= 0 {
 			item = item[:i]
 		}

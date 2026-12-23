@@ -187,3 +187,15 @@ func TestSingleVerbMatchesFullCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestRequiredNullableVerbParam(t *testing.T) {
+	const spec = "*?name:string;?count:int=1"
+	for _, p := range parseVerbParams(spec) {
+		if !specHasParam(spec, p.Name) {
+			t.Errorf("the name check rejected %q", p.Name)
+		}
+	}
+	if specHasParam(spec, "?name") {
+		t.Fatal("the name check accepted a modifier as part of the name")
+	}
+}
