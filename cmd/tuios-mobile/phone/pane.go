@@ -843,7 +843,7 @@ var barIcons = map[string]string{
 
 func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 	t := p.Term()
-	row := ui.Row(c.Key("keybar")).Height(appui.KeyBarHeight).Shrink(0).AlignItems(ui.Center)
+	row := ui.Column(c.Key("keybar")).Height(appui.KeyBarHeight).Shrink(0).Justify(ui.Center)
 	width := row.LayoutBounds().W
 	if width == 0 {
 		c.Invalidate()
@@ -852,6 +852,15 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 	gap, pad := float32(6), float32(8)
 	if compact {
 		gap, pad = 3, 4
+	}
+	const keyHeight = 44
+	keys := a.bar
+	if compact {
+		keys = keys[:min(8, len(keys))]
+	}
+	stacked := compact && width < 10*keyHeight+9*gap+2*pad
+	if stacked {
+		row.Height(appui.KeyBarHeight + keyHeight + gap).Gap(gap)
 	}
 	press := func(k termview.BarKey) {
 		send, action := t.Press(k)
@@ -862,58 +871,64 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 		a.runAction(r, action)
 		a.focusTerm = r.key()
 	}
-	row.Padding(0, pad).Gap(gap).Children(func() {
-		keys := a.bar
-		if compact {
-			keys = keys[:min(8, len(keys))]
-		}
-		for i, k := range keys {
-			latched := k.Kind == termview.LatchMod && t.Latched()&k.Mod != 0
-			bg, fg := s.Fill, s.Text
-			if latched {
-				bg, fg = s.PrimBg, s.PrimFg
-			}
-			b := ui.ButtonBase(c.Key(i)).Height(appui.KeyHeight).Grow(1).Basis(0).Radius(appui.KeyRadius).Center().Background(bg).Label(barLabel(k))
-			if !compact && len(barLabel(k)) >= 4 && barIcons[k.Entry] == "" {
-				b.Grow(1.35)
-			} else if compact && i < 4 {
-				b.Grow(1.25)
-			}
-			b.Children(func() {
-				if ic, ok := barIcons[k.Entry]; ok {
-					Icon(c, ic, 18, fg)
-					return
-				}
-				font := fontKey
-				if compact {
-					font.Size = 14
-					if width < 360 {
-						font.Size = 12
-					}
-				}
+	draw := func(start, end int, more, keyboard bool) {
+		ui.Row(c).Height(keyHeight).PaddingX(pad).Gap(gap).Children(func() {
+			for i := start; i < end; i++ {
+				k := keys[i]
+				latched := k.Kind == termview.LatchMod && t.Latched()&k.Mod != 0
+				bg, fg := s.Fill, s.Text
 				if latched {
-					font.Weight = 700
+					bg, fg = s.PrimBg, s.PrimFg
 				}
-				s.Txt(c, barLabel(k), font, fg).SingleLine()
-			})
-			if b.Clicked() {
-				press(k)
-			}
-		}
-		button := func(id, icon, label string) ui.Element {
-			return ui.ButtonBase(c.Key(id)).Grow(1).Basis(0).Height(appui.KeyHeight).Radius(appui.KeyRadius).Background(s.Fill2).Center().Label(label).Children(func() { Icon(c, icon, 19, s.Text) })
-		}
-		if len(keys) < len(a.bar) {
-			button("more", "ellipsis", "More keys").PopoverMenuButton(func(m *ui.Menu) {
-				for _, k := range a.bar[len(keys):] {
-					if m.Item(barLabel(k)).Chosen() {
-						press(k)
+				b := ui.ButtonBase(c.Key(i)).Height(keyHeight).Grow(1).Basis(0).Radius(appui.KeyRadius).Center().Background(bg).Label(barLabel(k))
+				if !compact && len(barLabel(k)) >= 4 && barIcons[k.Entry] == "" {
+					b.Grow(1.35)
+				}
+				b.Children(func() {
+					if ic, ok := barIcons[k.Entry]; ok {
+						Icon(c, ic, 18, fg)
+						return
 					}
+					font := fontKey
+					if compact {
+						font.Size = 14
+						if width < 360 {
+							font.Size = 12
+						}
+					}
+					if latched {
+						font.Weight = 700
+					}
+					s.Txt(c, barLabel(k), font, fg).SingleLine()
+				})
+				if b.Clicked() {
+					press(k)
 				}
-			}, ui.PopoverMenuButtonOptions{At: ui.AnchorTopEnd, Self: ui.AnchorBottomEnd})
-		}
-		if button("kbd", "keyboard", "Keyboard").Clicked() {
-			a.openKeyboard(c, r.key())
+			}
+			button := func(id, icon, label string) ui.Element {
+				return ui.ButtonBase(c.Key(id)).Grow(1).Basis(0).Height(keyHeight).Radius(appui.KeyRadius).Background(s.Fill2).Center().Label(label).Children(func() { Icon(c, icon, 19, s.Text) })
+			}
+			if more && len(keys) < len(a.bar) {
+				button("more", "ellipsis", "More keys").PopoverMenuButton(func(m *ui.Menu) {
+					for _, k := range a.bar[len(keys):] {
+						if m.Item(barLabel(k)).Chosen() {
+							press(k)
+						}
+					}
+				}, ui.PopoverMenuButtonOptions{At: ui.AnchorTopEnd, Self: ui.AnchorBottomEnd})
+			}
+			if keyboard && button("kbd", "keyboard", "Keyboard").Clicked() {
+				a.openKeyboard(c, r.key())
+			}
+		})
+	}
+	row.Children(func() {
+		if stacked {
+			split := len(keys) / 2
+			draw(0, split, true, false)
+			draw(split, len(keys), false, true)
+		} else {
+			draw(0, len(keys), true, true)
 		}
 	})
 }

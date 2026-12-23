@@ -215,3 +215,17 @@ func TestShortcutSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalTouchTargets(t *testing.T) {
+	for _, w := range []int{390, 1280} {
+		_, tt := scrollPhone(t, "")
+		tt.SetSize(w, 800)
+		frames(tt)
+		for _, k := range []string{"esc", "tab", "ctrl", "alt", "left", "right", "up", "down", "Keyboard"} {
+			b := box(t, tt, k)
+			if b.H < 44 || b.W < 44 {
+				t.Errorf("width %d, %s has bounds %v", w, k, b)
+			}
+		}
+	}
+}
