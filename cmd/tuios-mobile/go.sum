@@ -146,5 +146,5 @@ tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f h1:Moqq6yKLm1Qgkqv4lJkSdIZcWa
 tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
 tuios.dev/ui v0.0.0-20261223131610-1206f3ffecfe h1:3KzLWzQ1NNYhrcIF5UhWwxKDsK7J5Hn+FwwsSSEgUvk=
 tuios.dev/ui v0.0.0-20261223131610-1206f3ffecfe/go.mod h1:ci8brucSAHJX83Pzhs07cVyK/I++iMQ8WSF3Faf1aFQ=
-tuios.dev/vt v0.3.4-0.20261223131610-1206f3ffecfe h1:U7hyC2xcT5eSonqRUoLIFt5751nTdVlzLY+lkmZ1E6A=
-tuios.dev/vt v0.3.4-0.20261223131610-1206f3ffecfe/go.mod h1:hFXoReKRsnwSz2sLokoR/9UvM81PY6IdTw6EnQ65yjE=
+tuios.dev/vt v0.3.4-0.20261223161545-8dc146e5e4d5 h1:diYa3VCzwjnxhHpUu85/CYZ32l3vMxHS58GiH+2+SwM=
+tuios.dev/vt v0.3.4-0.20261223161545-8dc146e5e4d5/go.mod h1:hFXoReKRsnwSz2sLokoR/9UvM81PY6IdTw6EnQ65yjE=
