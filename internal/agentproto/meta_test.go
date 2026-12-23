@@ -332,6 +332,7 @@ func TestReplyKeepsOnlyTheLastMessage(t *testing.T) {
 	s.appendReply(Text{MessageID: "a", Text: "Starting work."})
 	s.appendReply(Text{MessageID: "b", Text: "All tests "})
 	s.appendReply(Text{MessageID: "b", Text: "passed."})
+	s.appendReply(Text{MessageID: "a", Replace: true})
 	if got := lastParagraph(s.reply.String()); got != "All tests passed." {
 		t.Fatal(got)
 	}

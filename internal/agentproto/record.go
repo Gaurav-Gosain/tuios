@@ -35,6 +35,9 @@ type finalMessage struct {
 }
 
 func (m *finalMessage) add(t Text) {
+	if t.clearsOther(m.id) {
+		return
+	}
 	if t.Replace || t.MessageID != m.id {
 		*m = finalMessage{id: t.MessageID}
 	}

@@ -24,6 +24,7 @@ func TestATurnRecordHoldsQuestionAndAnswer(t *testing.T) {
 		"a tool between":    {[]Event{Text{Text: "Checking.", MessageID: "m1"}, run, done, Text{Text: "Done.\n", MessageID: "m2"}, Text{Text: "Result.", MessageID: "m2"}}, StopFinished, "Done.\nResult."},
 		"only progress":     {[]Event{Text{Text: "Checking."}, run, done}, StopFinished, ""},
 		"commentary last":   {[]Event{Text{Text: "Checking.", MessageID: "m1"}, Text{MessageID: "m1", Progress: true}}, StopFinished, ""},
+		"withdraw earlier":  {[]Event{Text{Text: "Draft.", MessageID: "m1"}, Text{Text: "Answer.", MessageID: "m2"}, Text{MessageID: "m1", Replace: true}}, StopFinished, "Answer."},
 		"a withdrawn one":   {[]Event{Text{Text: "Wrong.", MessageID: "m1"}, Text{MessageID: "m1", Replace: true}}, StopFinished, ""},
 		"a long one":        {[]Event{Text{Text: long, MessageID: "m1"}}, StopFinished, long},
 		"a person stops it": {[]Event{Text{Text: "Partial.", MessageID: "m1"}}, StopCancelled, ""},

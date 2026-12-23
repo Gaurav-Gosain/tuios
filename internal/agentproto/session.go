@@ -596,6 +596,9 @@ func (s *Session) activity(a Activity) {
 }
 
 func (s *Session) appendReply(e Text) {
+	if e.clearsOther(s.replyID) {
+		return
+	}
 	const keep = 4096
 	if e.Replace || e.MessageID != s.replyID {
 		s.reply.Reset()

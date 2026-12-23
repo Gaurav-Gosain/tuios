@@ -20,6 +20,10 @@ type Text struct {
 	Progress bool
 }
 
+func (t Text) clearsOther(id string) bool {
+	return t.Replace && t.Text == "" && t.MessageID != id
+}
+
 // Tool is a tool call as it stands now: each event carries everything known
 // about the call so far, so a renderer never has to merge.
 type Tool struct {
