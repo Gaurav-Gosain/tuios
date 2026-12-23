@@ -1018,6 +1018,9 @@ func buildVerbRegistry() map[string]verbEntry {
 		"list-hosts": {
 			scope: scopeGlobal,
 			link:  needList,
+			params: []verbParam{
+				{Name: "route", Type: "bool"},
+			},
 			returns: []verbParam{
 				{Name: "hosts", Type: "[]string"},
 				{Name: "total", Type: "int"},

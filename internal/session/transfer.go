@@ -135,6 +135,8 @@ type transferJob struct {
 	limiter          rateLimiter
 	ranges           map[string][]*byteRange
 	noRanges         bool
+	relay            *TransferRelay
+	relayAsked       time.Time
 }
 
 type transferLink struct {
@@ -1641,6 +1643,9 @@ type TransferRow struct {
 	// session.
 	Pane        string `json:"pane,omitempty"`
 	PaneSession string `json:"pane_session,omitempty"`
+	// Relay is set while the copy is slow and Tailscale says that a relay
+	// carries it. A copy that ended keeps what it had.
+	Relay *TransferRelay `json:"relay,omitempty"`
 }
 
 func (j *transferJob) row() TransferRow {
@@ -1655,7 +1660,7 @@ func (j *transferJob) row() TransferRow {
 		Skipped: j.skippedCount, SkippedItems: j.skipped, Denied: j.denied,
 		Same: j.same, ConflictsSkipped: j.conflictsSkipped, ConflictsLeft: j.conflictsLeft,
 		ConflictCount: len(j.pending), FailedFiles: j.failedFiles,
-		Pane: j.opts.Pane, PaneSession: j.opts.PaneSession,
+		Pane: j.opts.Pane, PaneSession: j.opts.PaneSession, Relay: j.relay,
 	}
 	if j.isDir {
 		r.Kind = "dir"

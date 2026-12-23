@@ -483,6 +483,14 @@ the link treats as part of the path. A `copy_rate` far below the speed of the
 network shows that the link holds copies back. `path` is absent for an SSH
 host, and in an answer to another machine.
 
+**list-hosts says how Tailscale reaches a host.** The row of a host that is up
+has a `route` object when its link uses a Tailscale address. `via` is `direct`,
+`relay` or `peer_relay`. `relay` names the relay, `addr` is the address of a
+direct path, and `asked_at` is the time of the answer. `list-hosts` takes
+`route`, which asks Tailscale again first. A copy that is slow and goes through
+a relay has a `relay` object in its transfer row, with `host` and `via`. An
+answer to another machine has no `route`.
+
 **send-agent-message takes a message in parts.** `text` is no longer
 required when `parts` is given. `parts` is the form `queue-prompt` takes. A
 message that fits 8 KiB and holds no image has its blocks put in place. Any

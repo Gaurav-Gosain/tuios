@@ -2827,11 +2827,13 @@ List sessions on this machine and on every configured host. Hosts that do not an
 
 List the machines named in the [hosts] config table, with the state of each link.
 
-No params.
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `route` | bool |  |  | Ask Tailscale how it reaches the hosts that are up, before the answer. The daemon asks at most once in 30 seconds and waits at most 1.5 seconds. Without it, a row has the last answer if it is not older than two minutes. |
 
 | Result field | Type | Description |
 |---|---|---|
-| `hosts` | []string | One entry per configured host, carrying its name, address, status, plain reason, remote daemon version, control protocol range, the last time it answered, and events: live when this daemon streams the host's agents and Inbox, polling when the host's tuios is too old to (events_note says what to update), empty while the link is not up. queued is how many messages this daemon holds for the host until its link is back. cores, load1, mem_pct and agents_working are the host's load from the last hello on the link, at load_at (Unix seconds), and rtt_ms is that hello's round trip in milliseconds; all are absent until a hello from the host carried a load. path is the state of the network path of a TRP host that is up: carrier, remote, rtt_ms, min_rtt_ms, packets_sent, packets_lost, and while a copy runs copy_rate (bytes a second) and copy_delay_ms. |
+| `hosts` | []string | One entry per configured host, carrying its name, address, status, plain reason, remote daemon version, control protocol range, the last time it answered, and events: live when this daemon streams the host's agents and Inbox, polling when the host's tuios is too old to (events_note says what to update), empty while the link is not up. queued is how many messages this daemon holds for the host until its link is back. cores, load1, mem_pct and agents_working are the host's load from the last hello on the link, at load_at (Unix seconds), and rtt_ms is that hello's round trip in milliseconds; all are absent until a hello from the host carried a load. path is the state of the network path of a TRP host that is up: carrier, remote, rtt_ms, min_rtt_ms, packets_sent, packets_lost, and while a copy runs copy_rate (bytes a second) and copy_delay_ms. route is how Tailscale carries packets to a host that is up: via (direct, relay or peer_relay), relay, addr and asked_at. It is absent when the link does not use a Tailscale address, and when Tailscale does not say. |
 | `total` | int | How many hosts are configured. |
 | `events_push` | bool | Always true from a daemon that pushes host changes: host-changed on subscribe, and a hosts-changed push to attached clients. |
 | `config_problems` | []string | Config entries that were dropped, with the reason for each. Omitted when there are none. |
@@ -6891,7 +6893,7 @@ List the transfers, newest first, with byte progress, rate and time left. Finish
 
 | Result field | Type | Description |
 |---|---|---|
-| `transfers` | []object | One row per transfer: id, name, src, dst, target, kind, move, state, size, done, wire, rate, eta_ms, files, files_done, current, current_done, current_size, error, code, resumed_from, resumes, sha256, verified, created, started, ended, retry_in_ms, skipped, skipped_items, same, conflicts_skipped, conflicts_left, conflicts, conflict_count, failed_files, pane, pane_session. |
+| `transfers` | []object | One row per transfer: id, name, src, dst, target, kind, move, state, size, done, wire, rate, eta_ms, files, files_done, current, current_done, current_size, error, code, resumed_from, resumes, sha256, verified, created, started, ended, retry_in_ms, skipped, skipped_items, same, conflicts_skipped, conflicts_left, conflicts, conflict_count, failed_files, pane, pane_session, relay. relay is set while the copy is slow and Tailscale says that a relay carries it: host and via (relay or peer_relay). |
 | `active` | int | Transfers that are not finished. |
 
 ```json

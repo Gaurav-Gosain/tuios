@@ -180,6 +180,7 @@ func (m *transferManager) progress(j *transferJob) {
 	}
 	j.lastProgress = now
 	j.mu.Unlock()
+	m.checkSlow(j, now)
 	m.publish(EventTransferProgress, "progress", j)
 }
 

@@ -908,6 +908,7 @@ func (d *Daemon) setupFederation(hosts []federation.Host) {
 		},
 		OnStatus:         d.fleet.onStatus,
 		OnMailHeld:       d.onMailHeld,
+		Tailnet:          d.tailnetSocket,
 		Heartbeat:        d.hostHeartbeat,
 		HeartbeatTimeout: d.hostHeartbeatTimeout,
 		CallTimeout:      d.hostCallTimeout,
