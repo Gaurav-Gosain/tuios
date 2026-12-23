@@ -197,10 +197,6 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		created = true
 	}
 
-	if p.Workspace == 0 {
-		p.Workspace = d.callerWorkspaceIn(cs, sess)
-	}
-
 	sessionID := sess.ID
 	var (
 		markMu   sync.Mutex
@@ -228,7 +224,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			direct.flags = &KeptFlags{Harness: launch.harness, Flags: d.agentMatcher.registry.KeptFlags(launch.harness, argv)}
 		}
 	}
-	win, bverr, err := d.addWindowFor(cs, "start-agent", sess, NewWindowOptions{
+	win, bverr, err := d.addAgentWindow(cs, sess, NewWindowOptions{
 		Title:       p.Name,
 		Name:        p.Name,
 		Cwd:         cwd,

@@ -1353,6 +1353,8 @@ func (p *PTY) takeAgentProgress() (vt.ProgressState, bool) {
 // Session represents a persistent TUIOS session.
 // The daemon manages PTYs and stores state; the client runs the TUI.
 type Session struct {
+	agentPlacementMu sync.Mutex
+
 	warmNext       warmNext
 	preselect      atomic.Int32
 	layoutCycle    atomic.Int32
