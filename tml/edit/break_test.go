@@ -707,3 +707,233 @@ func TestStateElementAndNameValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestGreaterThanInQuotes(t *testing.T) {
+	src := "<tml version=\"1\">\n  <col>\n    <stat label=\"a > b\" value='c /> d'/>\n    <card title=\"x > y\">\n      <text>hi</text>\n    </card>\n  </col>\n</tml>\n"
+	d := open(t, src)
+
+	if err := d.Set("/children/0/children/0", "label", "p > q"); err != nil {
+		t.Fatal(err)
+	}
+	wantSet := strings.Replace(src, `label="a > b"`, `label="p &gt; q"`, 1)
+	if got := string(d.Source()); got != wantSet {
+		t.Fatalf("set got:\n%s\nwant:\n%s", got, wantSet)
+	}
+	if !d.Undo() || string(d.Source()) != src {
+		t.Fatal("undo set failed")
+	}
+
+	at, err := d.Insert("/children/0/children/1", 1, "<text>bye</text>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at != "/children/0/children/1/children/1" {
+		t.Fatalf("pointer %q", at)
+	}
+	wantIns := strings.Replace(src, "<text>hi</text>", "<text>hi</text>\n      <text>bye</text>", 1)
+	if got := string(d.Source()); got != wantIns {
+		t.Fatalf("insert got:\n%s\nwant:\n%s", got, wantIns)
+	}
+	if !d.Undo() || string(d.Source()) != src {
+		t.Fatal("undo insert failed")
+	}
+
+	if err := d.Remove("/children/0/children/0"); err != nil {
+		t.Fatal(err)
+	}
+	wantRem := strings.Replace(src, "    <stat label=\"a > b\" value='c /> d'/>\n", "", 1)
+	if got := string(d.Source()); got != wantRem {
+		t.Fatalf("remove got:\n%s\nwant:\n%s", got, wantRem)
+	}
+}
+
+func TestOneLineFile(t *testing.T) {
+	src := `<tml version="1"><col><text>A</text><text>B</text><card title="C"/></col></tml>`
+	d := open(t, src)
+
+	if at, err := d.Insert("/children/0", 1, "<text>M</text>"); err != nil || at != "/children/0/children/1" {
+		t.Fatalf("insert: at=%q err=%v", at, err)
+	}
+	wantIns := `<tml version="1"><col><text>A</text><text>M</text><text>B</text><card title="C"/></col></tml>`
+	if got := string(d.Source()); got != wantIns {
+		t.Fatalf("insert got %q, want %q", got, wantIns)
+	}
+
+	if at, err := d.Move("/children/0/children/2", "/children/0", 0); err != nil || at != "/children/0/children/0" {
+		t.Fatalf("move: at=%q err=%v", at, err)
+	}
+	wantMove := `<tml version="1"><col><text>B</text><text>A</text><text>M</text><card title="C"/></col></tml>`
+	if got := string(d.Source()); got != wantMove {
+		t.Fatalf("move got %q, want %q", got, wantMove)
+	}
+
+	if at, err := d.Wrap("/children/0/children/0", "card"); err != nil || at != "/children/0/children/0" {
+		t.Fatalf("wrap: at=%q err=%v", at, err)
+	}
+	wantWrap := `<tml version="1"><col><card><text>B</text></card><text>A</text><text>M</text><card title="C"/></col></tml>`
+	if got := string(d.Source()); got != wantWrap {
+		t.Fatalf("wrap got %q, want %q", got, wantWrap)
+	}
+
+	if err := d.Remove("/children/0/children/1"); err != nil {
+		t.Fatal(err)
+	}
+	wantRem := `<tml version="1"><col><card><text>B</text></card><text>M</text><card title="C"/></col></tml>`
+	if got := string(d.Source()); got != wantRem {
+		t.Fatalf("remove got %q, want %q", got, wantRem)
+	}
+
+	for range 4 {
+		if !d.Undo() {
+			t.Fatal("expected undo")
+		}
+	}
+	if string(d.Source()) != src {
+		t.Fatalf("undo all got %q, want %q", d.Source(), src)
+	}
+}
+
+func TestPartWithChildrenAttribute(t *testing.T) {
+	src := "<tml version=\"1\">\n  <state>{\"nodes\": [{\"name\": \"root\", \"kids\": []}]}</state>\n  <col>\n    <tree items=\"state.nodes\" children=\"kids\"/>\n    <tree items=\"state.nodes\" children=\"sub\"></tree>\n  </col>\n</tml>\n"
+	d := open(t, src)
+
+	if err := d.Set("/children/0/children/0", "children", "items"); err != nil {
+		t.Fatal(err)
+	}
+	wantSet := strings.Replace(src, `children="kids"`, `children="items"`, 1)
+	if got := string(d.Source()); got != wantSet {
+		t.Fatalf("set got:\n%s\nwant:\n%s", got, wantSet)
+	}
+
+	// Inserting a child into a part with a children attribute is refused and changes nothing.
+	if _, err := d.Insert("/children/0/children/0", 0, "<text>no</text>"); err == nil {
+		t.Fatal("expected error inserting into tree with children attr")
+	}
+	if err := d.SetText("/children/0/children/1", "no"); err == nil {
+		t.Fatal("expected error setting text on tree with children attr")
+	}
+	if got := string(d.Source()); got != wantSet {
+		t.Fatal("refused op changed document")
+	}
+
+	if err := d.Unset("/children/0/children/0", "children"); err != nil {
+		t.Fatal(err)
+	}
+	wantUnset := strings.Replace(wantSet, ` children="items"`, "", 1)
+	if got := string(d.Source()); got != wantUnset {
+		t.Fatalf("unset got:\n%s\nwant:\n%s", got, wantUnset)
+	}
+
+	if at, err := d.Wrap("/children/0/children/1", "card"); err != nil || at != "/children/0/children/1" {
+		t.Fatalf("wrap: at=%q err=%v", at, err)
+	}
+	wantWrap := strings.Replace(wantUnset, "    <tree items=\"state.nodes\" children=\"sub\"></tree>", "    <card>\n      <tree items=\"state.nodes\" children=\"sub\"></tree>\n    </card>", 1)
+	if got := string(d.Source()); got != wantWrap {
+		t.Fatalf("wrap got:\n%s\nwant:\n%s", got, wantWrap)
+	}
+}
+
+func TestNearLimits(t *testing.T) {
+	t.Run("at depth limit 32", func(t *testing.T) {
+		// Depth 32: <tml> (1) + 30 <col> (2..31) + <spacer/> (32).
+		var sb strings.Builder
+		sb.WriteString(`<tml version="1">`)
+		for range 30 {
+			sb.WriteString(`<col>`)
+		}
+		sb.WriteString(`<spacer/>`)
+		for range 30 {
+			sb.WriteString(`</col>`)
+		}
+		sb.WriteString(`</tml>`)
+		src := sb.String()
+		d := open(t, src)
+
+		leafPtr := strings.Repeat("/children/0", 31)
+		parentPtr := strings.Repeat("/children/0", 30)
+
+		// Wrapping the depth-32 leaf would hit depth 33 and must be refused.
+		if _, err := d.Wrap(leafPtr, "col"); err == nil {
+			t.Fatal("expected depth limit error on wrap")
+		}
+		if string(d.Source()) != src || d.CanUndo() {
+			t.Fatal("refused wrap changed document")
+		}
+
+		// Adding a sibling at depth 32 stays within the limit.
+		if _, err := d.Insert(parentPtr, 1, "<spacer/>"); err != nil {
+			t.Fatalf("insert at depth 32 failed: %v", err)
+		}
+		want := strings.Replace(src, "<spacer/>", "<spacer/><spacer/>", 1)
+		if got := string(d.Source()); got != want {
+			t.Fatalf("insert at depth 32 changed unexpected bytes")
+		}
+		if !d.Undo() || string(d.Source()) != src {
+			t.Fatal("undo at depth 32 failed")
+		}
+	})
+
+	t.Run("at node limit 5000", func(t *testing.T) {
+		// <tml> (1) + <col> (2) + 4998 <spacer/> = 5000 nodes.
+		var sb strings.Builder
+		sb.WriteString("<tml version=\"1\">\n  <col>\n")
+		for range 4998 {
+			sb.WriteString("    <spacer/>\n")
+		}
+		sb.WriteString("  </col>\n</tml>\n")
+		src := sb.String()
+		d := open(t, src)
+
+		// Adding 1 node exceeds 5000 and must be refused.
+		if _, err := d.Insert("/children/0", 0, "<spacer/>"); err == nil {
+			t.Fatal("expected node limit error on insert")
+		}
+		if _, err := d.Duplicate("/children/0/children/0"); err == nil {
+			t.Fatal("expected node limit error on duplicate")
+		}
+		if string(d.Source()) != src || d.CanUndo() {
+			t.Fatal("refused op at 5000 nodes changed document")
+		}
+
+		// Editing an attribute and moving within 5000 nodes still succeed.
+		if err := d.Set("/children/0/children/0", "grow", "1"); err != nil {
+			t.Fatalf("set at 5000 nodes failed: %v", err)
+		}
+		want := strings.Replace(src, "<spacer/>", `<spacer grow="1"/>`, 1)
+		if got := string(d.Source()); got != want {
+			t.Fatal("set at 5000 nodes changed unexpected bytes")
+		}
+		if _, err := d.Move("/children/0/children/0", "/children/0", 4998); err != nil {
+			t.Fatalf("move at 5000 nodes failed: %v", err)
+		}
+		if !d.Undo() || !d.Undo() || string(d.Source()) != src {
+			t.Fatal("undo at 5000 nodes failed")
+		}
+	})
+
+	t.Run("near byte limit 256 KiB", func(t *testing.T) {
+		prefix := "<tml version=\"1\"><text>"
+		suffix := "</text></tml>"
+		padLen := (256 << 10) - len(prefix) - len(suffix) - 2
+		src := prefix + strings.Repeat("a", padLen) + suffix
+		d := open(t, src)
+
+		// Adding an attribute pushes past 256 KiB and must be refused.
+		if err := d.Set("/children/0", "id", "too-big"); err == nil {
+			t.Fatal("expected byte limit error")
+		}
+		if string(d.Source()) != src || d.CanUndo() {
+			t.Fatal("refused op at byte limit changed document")
+		}
+		// Shrinking text succeeds.
+		if err := d.SetText("/children/0", "small"); err != nil {
+			t.Fatalf("shrink failed: %v", err)
+		}
+		if got := string(d.Source()); got != prefix+"small"+suffix {
+			t.Fatalf("got %q", got)
+		}
+		if !d.Undo() || string(d.Source()) != src {
+			t.Fatal("undo at byte limit failed")
+		}
+	})
+}
