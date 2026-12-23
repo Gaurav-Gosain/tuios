@@ -134,10 +134,14 @@ func runCertInfo(w io.Writer) error {
 		return err
 	}
 	printCertSummary(w, cert)
+	if signsForAnySite(webCertDir) {
+		fmt.Fprintf(w, "\n%s\n", oldCertWarning)
+	}
 	return nil
 }
 
 func runCertNew(w io.Writer) error {
+	old := signsForAnySite(webCertDir)
 	if existing, err := sip.LoadManagedCert(webCertDir); err == nil && !webCertForce {
 		return fmt.Errorf("a certificate already exists (valid until %s). Pass --force to replace it. Every device that trusted it will ask again",
 			existing.NotAfter.Format("2006-01-02"))
@@ -154,6 +158,9 @@ func runCertNew(w io.Writer) error {
 	fmt.Fprintln(w, "Generated a certificate.")
 	fmt.Fprintln(w)
 	printCertSummary(w, cert)
+	if old {
+		fmt.Fprintf(w, "\n%s\n", oldCertReplaced)
+	}
 	return nil
 }
 

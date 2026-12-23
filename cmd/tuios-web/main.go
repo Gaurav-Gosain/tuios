@@ -454,6 +454,7 @@ func resolveTLSFiles(w io.Writer) (certFile, keyFile string, err error) {
 	if !webAutoTLS || webTLSCert != "" {
 		return webTLSCert, webTLSKey, nil
 	}
+	old := signsForAnySite(webCertDir)
 	cert, created, err := sip.EnsureManagedCert(sip.CertOptions{
 		Dir:      webCertDir,
 		Hosts:    webCertHosts,
@@ -465,6 +466,12 @@ func resolveTLSFiles(w io.Writer) (certFile, keyFile string, err error) {
 	}
 	if created {
 		fmt.Fprintf(w, "\nGenerated a TLS certificate: %s\n\n%s\n\n", cert.CertFile, sip.SelfSignedWarning)
+	}
+	switch {
+	case old && created:
+		fmt.Fprintf(w, "%s\n\n", oldCertReplaced)
+	case old:
+		fmt.Fprintf(w, "\n%s\n\n", oldCertWarning)
 	}
 	return cert.CertFile, cert.KeyFile, nil
 }
