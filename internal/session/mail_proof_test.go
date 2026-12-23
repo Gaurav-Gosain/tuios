@@ -420,3 +420,37 @@ func TestMailAfterTheWakeIsComposed(t *testing.T) {
 		t.Error("the third message has no wake")
 	}
 }
+
+func TestMailPasteEchoDoesNotCancelSubmit(t *testing.T) {
+	p := newMailPane(t, "claude", "claude-code", "printf '\\033[?2004h'\n"+proofReadLine)
+	box := proofBox + "\r\n❯ \r\n" + proofBox
+	paintPane(t, p.pty, box)
+	why, proof := p.d.mailProof(p.sess, p.window)
+	if why != "" {
+		t.Fatal(why)
+	}
+	setSource := func(source AgentSource) {
+		p.sess.stateMu.Lock()
+		defer p.sess.stateMu.Unlock()
+		i, _ := findWindowStateIndex(p.sess.state.Windows, p.window)
+		p.sess.state.Windows[i].AgentState = AgentStateWorking
+		claim := p.sess.agentClaims[p.window]
+		claim.source = source
+		p.sess.setAgentClaim(p.window, claim)
+	}
+	draft := strings.Replace(box, "❯ ", "❯ Second message.", 1)
+	paintPane(t, p.pty, draft)
+	setSource(AgentSourceDetect)
+	if why := p.d.mailProofLost(p.sess, p.window, proof); why != "" {
+		t.Fatalf("the paste echo blocked Enter: %s", why)
+	}
+	setSource(AgentSourceReport)
+	if why := p.d.mailProofLost(p.sess, p.window, proof); why != mailHeldDialog {
+		t.Fatalf("ignored the working report: %q", why)
+	}
+	setSource(AgentSourceDetect)
+	paintPane(t, p.pty, "❯ 1. Accept\r\n2. Decline\r\n"+draft)
+	if why := p.d.mailProofLost(p.sess, p.window, proof); why != mailHeldDialog {
+		t.Fatalf("a menu could take Enter: %q", why)
+	}
+}

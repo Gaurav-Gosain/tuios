@@ -105,17 +105,26 @@ func (d *Daemon) mailProof(sess *Session, window string) (string, mailProof) {
 }
 
 func (d *Daemon) mailProofLost(sess *Session, window string, p mailProof) string {
-	target, ok := findWindowState(sess.GetState(), window)
-	switch {
-	case !ok:
+	sess.stateMu.RLock()
+	target, ok := findWindowState(sess.state, window)
+	source := sess.agentClaims[window].source
+	sess.stateMu.RUnlock()
+	if !ok {
 		return "the window is gone"
-	case !fanReadyStates[target.AgentState.Name()]:
-		return mailHeldDialog
-	case p.pty.humanKeyAt.Load() != p.keyAt:
+	}
+	if p.pty.humanKeyAt.Load() != p.keyAt {
 		return mailHeldKey
 	}
 	reg := d.agentMatcher.registry
-	if d.paneProtocol(window) == "" && reg.HasBoxRule(target.AgentHarness) && !readMailBox(p.pty, target.AgentHarness, reg).Known {
+	echo := false
+	if d.paneProtocol(window) == "" && reg.HasBoxRule(target.AgentHarness) {
+		box := readMailBox(p.pty, target.AgentHarness, reg)
+		if !box.Known {
+			return mailHeldDialog
+		}
+		echo = box.Draft && source == AgentSourceDetect && target.AgentState == AgentStateWorking
+	}
+	if !echo && !fanReadyStates[target.AgentState.Name()] {
 		return mailHeldDialog
 	}
 	if _, front := d.agentInFront(sess, target); !front {
