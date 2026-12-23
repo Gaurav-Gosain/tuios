@@ -3,6 +3,8 @@ package session
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/oneline"
+	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -32,6 +35,8 @@ type ReadAgentResult struct {
 	// no final answer yet, with the last thing that the agent said in it.
 	State string         `json:"state"`
 	Open  *ReadAgentTurn `json:"open_turn,omitempty"`
+	// Later is the newest turn after the answer when it ended without one.
+	Later *ReadAgentTurn `json:"later_turn,omitempty"`
 	Note  string         `json:"note,omitempty"`
 	// Turns are finished turns, oldest first.
 	Turns     []ReadAgentTurn `json:"turns"`
@@ -48,18 +53,24 @@ type ReadAgentTurn struct {
 	Harness      string `json:"harness"`
 	Conversation string `json:"conversation"`
 	Question     string `json:"question"`
-	AskedAt      int64  `json:"asked_at,omitempty"`
-	EndedAt      int64  `json:"ended_at,omitempty"`
-	// End is answered, stopped, compacted, failed or no-message, and empty for
-	// a turn that is open.
+	// Started says what started the turn when no person and no mail did. The
+	// question is then the last one before it. Unsure is a turn whose start
+	// tuios could not read. Continued is one that went on after a compaction.
+	Started   string `json:"started_by,omitempty"`
+	Unsure    bool   `json:"unsure,omitempty"`
+	Continued bool   `json:"continued,omitempty"`
+	AskedAt   int64  `json:"asked_at,omitempty"`
+	EndedAt   int64  `json:"ended_at,omitempty"`
+	// End is answered, stopped, compacted, failed, length, no-message or
+	// not-sure, and empty for a turn that is open.
 	End    string `json:"end"`
 	Detail string `json:"detail,omitempty"`
 	// Answer is the final message. A list leaves it out. CutChars is how many
 	// characters of a very long one are left out before it.
 	Answer   string `json:"answer,omitempty"`
 	CutChars int    `json:"cut_chars,omitempty"`
-	// Said is the last thing that the agent said in an open turn. It is not an
-	// answer.
+	// Said is the last thing that the agent said in a turn without an answer.
+	// It is not an answer.
 	Said   string `json:"said,omitempty"`
 	SaidAt int64  `json:"said_at,omitempty"`
 
@@ -113,9 +124,13 @@ func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTu
 			out[i] = ReadAgentTurn{
 				Key: questionKey(id, q.Key), Harness: c.harness, Conversation: id, Question: q.Text, AskedAt: q.AskedAt, EndedAt: q.EndedAt,
 				End: q.End, Detail: printableLine(oneline.Clip(q.Detail)), Answer: q.Answer, CutChars: q.CutFront, keys: keys,
+				Started: q.Started, Unsure: q.Unsure, Continued: q.Continued,
+			}
+			if q.End != transcriptview.EndAnswered {
+				out[i].Said, out[i].SaidAt = q.Said, q.SaidAt
 			}
 			if q.End == "" {
-				out[i].EndedAt, out[i].Said, out[i].SaidAt = 0, q.Said, q.SaidAt
+				out[i].EndedAt = 0
 			}
 		}
 		return out
@@ -128,9 +143,6 @@ func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTu
 func questionKey(conversation, key string) string {
 	if key == "" {
 		return ""
-	}
-	if conversationID().MatchString(key) {
-		return key
 	}
 	return conversation + "." + key
 }
@@ -250,9 +262,13 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		}
 		return n >= want
 	}
-	turns, whole, verr := d.conversationTurns(sess, w, p.Turn, enough)
+	turns, whole, verr := d.conversationTurns(sess, w, p.Turn, p.Turn != "" || p.List > 0, enough)
 	if verr != nil {
 		return nil, verr
+	}
+	older := false
+	if p.Turn == "" && d.paneProtocol(w.ID) == "" {
+		older = len(sess.olderConversations(w, d.frontWrote(sess, w))) > 0
 	}
 	out := &ReadAgentResult{
 		Type: "agent_read", Session: sess.Name(), Window: w.ID, Name: firstNonEmpty(windowLabelOf(w), shortWindowID(w.ID)),
@@ -273,16 +289,25 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 	case p.List > 0:
 		out.finished(turns, want, func(t ReadAgentTurn) bool { return true })
 		for i := range out.Turns {
-			out.Turns[i].Answer, out.Turns[i].CutChars = "", 0
+			out.Turns[i].Answer, out.Turns[i].CutChars, out.Turns[i].Said, out.Turns[i].SaidAt = "", 0, "", 0
 		}
 	default:
 		out.finished(turns, 1, func(t ReadAgentTurn) bool { return t.End == transcriptview.EndAnswered })
 	}
 	if len(out.Turns) == 0 {
-		out.Note = strings.TrimSpace("This conversation has no finished answer yet. " + out.Note)
+		out.Note = "The agent in this pane has not answered yet."
+		if !whole {
+			out.Note = "The part of the conversation that tuios read has no finished answer."
+		}
+		if d.paneProtocol(w.ID) != "" && len(turns) == 0 {
+			out.Note = "This pane reported no turn. A pane that an older tuios started cannot report them."
+		}
+		if older && p.List == 0 {
+			out.Note += " Older turns of this pane: tuios read-agent " + paneArgs(sess, w.ID) + " --list 10"
+		}
 	}
 	if !whole && len(out.Turns) < want {
-		out.Note = strings.TrimSpace(out.Note + " tuios reads only the last 32 MB of a conversation.")
+		out.Note = strings.TrimSpace(out.Note + " tuios searched the last 32 MB of the conversation. Older turns are not in this reply.")
 	}
 	return out, nil
 }
@@ -304,23 +329,12 @@ func (r *ReadAgentResult) finished(turns []ReadAgentTurn, want int, match func(R
 		if t.End == "" {
 			r.Open = &t
 		} else {
-			r.Note = "A later question ended without an answer (" + endWords(t) + "): " + t.Question
+			r.Later = &t
 		}
 	}
 }
 
-func endWords(t ReadAgentTurn) string {
-	words := map[string]string{
-		transcriptview.EndStopped: "a person stopped it", transcriptview.EndCompacted: "a compaction broke it off",
-		transcriptview.EndFailed: "it failed", transcriptview.EndNoMessage: "it has no final message",
-	}[t.End]
-	if t.Detail != "" && t.End == transcriptview.EndFailed {
-		words += ": " + t.Detail
-	}
-	return words
-}
-
-func (d *Daemon) conversationTurns(sess *Session, w WindowState, key string, enough func([]ReadAgentTurn) bool) ([]ReadAgentTurn, bool, *verbError) {
+func (d *Daemon) conversationTurns(sess *Session, w WindowState, key string, older bool, enough func([]ReadAgentTurn) bool) ([]ReadAgentTurn, bool, *verbError) {
 	if d.paneProtocol(w.ID) != "" {
 		turns := d.protoTurns.read(w.ID)
 		if n := len(turns); key == "" && n > 0 {
@@ -329,21 +343,36 @@ func (d *Daemon) conversationTurns(sess *Session, w WindowState, key string, eno
 		}
 		return turns, true, nil
 	}
-	files, verr := d.conversationFiles(sess, w, key != "")
+	files, verr := d.conversationFiles(sess, w, older)
 	if verr != nil {
 		return nil, false, verr
+	}
+	if key == "" {
+		var turns []ReadAgentTurn
+		allWhole := true
+		for _, f := range files {
+			older, whole, err := f.read(func(ts []ReadAgentTurn) bool { return enough(slices.Concat(ts, turns)) })
+			if err != nil {
+				if len(files) > 1 {
+					continue
+				}
+				return nil, false, conversationError(sess, w, err)
+			}
+			turns, allWhole = slices.Concat(older, turns), allWhole && whole
+			if enough(turns) {
+				break
+			}
+		}
+		return turns, allWhole, nil
 	}
 	allWhole := true
 	for _, f := range files {
 		turns, whole, err := f.read(enough)
 		if err != nil {
-			if key != "" {
-				continue
-			}
-			return nil, false, conversationError(sess, w, err)
+			continue
 		}
 		allWhole = allWhole && whole
-		if key == "" || pickKey(turns, key) >= 0 {
+		if pickKey(turns, key) >= 0 {
 			return turns, whole, nil
 		}
 	}
@@ -352,27 +381,32 @@ func (d *Daemon) conversationTurns(sess *Session, w WindowState, key string, eno
 
 var questionHarnesses = []string{"claude-code", "codex", "antigravity"}
 
-func (d *Daemon) conversationFiles(sess *Session, w WindowState, older bool) ([]conversationFile, *verbError) {
-	past := sess.pastConversations(w.ID)
+func (s *Session) joinedConversation(window string) (conversationFile, bool) {
+	path, harnessID, format, _, _, joined := s.transcriptViewOf(window)
+	return conversationFile{path: path, harness: harnessID, format: format}, joined && transcriptview.Known(format) && slices.Contains(questionHarnesses, harnessID)
+}
+
+func (s *Session) olderConversations(w WindowState, wrote func(conversationFile) bool) []conversationFile {
+	past := s.pastConversations(w.ID)
 	slices.Reverse(past)
-	var files []conversationFile
-	path, opts, joined := d.transcriptOptions(sess, w.ID)
-	if joined {
-		_, harnessID, _, _, _, _ := sess.transcriptViewOf(w.ID)
-		now := conversationFile{path: path, harness: harnessID, format: opts.Format}
-		if isCurrent(w, now) {
-			files = append(files, now)
-		} else {
-			past = append([]conversationFile{now}, past...)
-		}
+	if now, ok := s.joinedConversation(w.ID); ok && (!isCurrent(w, now) || !wrote(now)) {
+		past = append([]conversationFile{now}, past...)
 	}
+	return past
+}
+
+func (d *Daemon) conversationFiles(sess *Session, w WindowState, older bool) ([]conversationFile, *verbError) {
+	wrote := d.frontWrote(sess, w)
+	var files []conversationFile
+	if now, ok := sess.joinedConversation(w.ID); ok && isCurrent(w, now) && wrote(now) {
+		files = append(files, now)
+	}
+	past := sess.olderConversations(w, wrote)
 	if older {
 		files = append(files, past...)
-	} else if len(files) == 0 && !isAgentWindow(w) && len(past) > 0 {
-		files = past[:1]
 	}
 	files = slices.DeleteFunc(files, func(f conversationFile) bool { return !slices.Contains(questionHarnesses, f.harness) })
-	if len(files) > 0 {
+	if len(files) > 0 || len(past) > 0 {
 		return files, nil
 	}
 	hint := &VerbHint{Verb: "capture-pane", Command: "tuios capture-pane " + paneArgs(sess, w.ID)}
@@ -390,10 +424,49 @@ func (d *Daemon) conversationFiles(sess *Session, w WindowState, older bool) ([]
 }
 
 func isCurrent(w WindowState, c conversationFile) bool {
-	if w.AgentHarness != "" && w.AgentHarness != c.harness {
+	if w.AgentHarness == "" || w.AgentHarness != c.harness {
 		return false
 	}
 	return w.AgentSessionID == "" || w.AgentSessionHarness != c.harness || strings.Contains(c.path, w.AgentSessionID)
+}
+
+var paneShells = []string{"sh", "bash", "zsh", "fish", "dash", "ksh", "nu", "pwsh"}
+
+func (d *Daemon) frontWrote(sess *Session, w WindowState) func(conversationFile) bool {
+	pty := sess.GetPTY(w.PTYID)
+	if pty == nil {
+		return func(conversationFile) bool { return true }
+	}
+	if _, _, remote := pty.remoteForeground(); remote {
+		return func(conversationFile) bool { return true }
+	}
+	info, running := d.foregroundResolver(sess)(w.PTYID)
+	if !running {
+		return func(conversationFile) bool { return true }
+	}
+	det, known := d.agentMatcher.identifyDetail(info)
+	pid := info.pid
+	if known {
+		pid = det.proc.pid
+	}
+	return func(c conversationFile) bool {
+		if known && det.harness != c.harness || !known && info.atShell() && plainShell(info) {
+			return false
+		}
+		file, err := os.Stat(c.path)
+		started, ok := procinfo.StartedAt(pid)
+		return err != nil || !ok || !file.ModTime().Before(started)
+	}
+}
+
+func plainShell(info foregroundInfo) bool {
+	if len(info.argv) == 0 {
+		return false
+	}
+	if slices.ContainsFunc(info.argv[1:], func(a string) bool { return !strings.HasPrefix(a, "-") || a == "-c" }) {
+		return false
+	}
+	return slices.Contains(paneShells, strings.TrimPrefix(filepath.Base(info.argv[0]), "-"))
 }
 
 func conversationError(sess *Session, w WindowState, err error) *verbError {

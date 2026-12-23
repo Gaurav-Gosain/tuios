@@ -756,7 +756,7 @@
     ]
   },
   "read-agent": {
-    "description": "Read the last finished answer of the agent in a pane, whole, with the question it answers. The source is the record of the conversation: the file of Claude Code, Codex or Antigravity, or the history of a protocol pane. The order of the record joins a question and its answer. The call does not know which question is yours: look at the question. An open turn is never given as an answer: open_turn shows it apart, with the last thing that the agent said. It gives no thinking and no tool calls. Likely secrets are masked. The rights are the ones of capture-pane on the same pane. The text is the agent's, so the reply is marked untrusted.",
+    "description": "Read the last finished answer of the agent in a pane, with the question it answers. An answer of more than 256 KB keeps its end. Work of another program that ran in the pane before is given only with list or turn. The source is the record of the conversation: the file of Claude Code, Codex or Antigravity, or the history of a protocol pane. The order of the record joins a question and its answer. The call does not know which question is yours: look at the question. An open turn is never given as an answer: open_turn shows it apart, with the last thing that the agent said. It gives no thinking and no tool calls. Likely secrets are masked. The rights are the ones of capture-pane on the same pane. The text is the agent's, so the reply is marked untrusted.",
     "params": [
       {
         "name": "session",
@@ -768,7 +768,7 @@
       },
       {
         "name": "list",
-        "description": "Give the last N finished turns, 1 to 50, without their answers."
+        "description": "Give the last N finished turns, 1 to 50, without their answers. When the conversation of the pane has fewer, turns of the earlier conversations in the pane come before them."
       },
       {
         "name": "turn",
@@ -797,12 +797,16 @@
         "description": "The newest turn when it has no final answer yet: key, question and asked_at when tuios found the question, and said and said_at, the last thing that the agent said. said is not an answer."
       },
       {
+        "name": "later_turn",
+        "description": "The newest turn after the last answer when it ended without one, in the shape of turns."
+      },
+      {
         "name": "note",
-        "description": "What else the reader must know, such as a later question that was broken off."
+        "description": "What else the reader must know: that the agent in the pane has not answered yet, or how much of the conversation tuios searched."
       },
       {
         "name": "turns",
-        "description": "Oldest first: key (the id of the question in the record), harness, conversation, question (its first line of real text, with the sender when it is tuios mail), asked_at and ended_at (unix milliseconds), end (answered, stopped, compacted, failed or no-message, empty for an open turn), detail, answer and cut_chars."
+        "description": "Oldest first: key (the id of the question in the record), harness, conversation, question (its first line of real text, with the sender when it is tuios mail), asked_at and ended_at (unix milliseconds), started_by (what started the turn when no person and no mail did; question is then the last one before it), unsure (tuios could not read the start of the turn), continued (it went on after a compaction), end (answered, stopped, compacted, failed, length, no-message or not-sure, empty for an open turn), detail, answer and cut_chars, and said and said_at for a turn without an answer."
       },
       {
         "name": "untrusted",

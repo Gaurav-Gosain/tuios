@@ -2,9 +2,11 @@ package session
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
@@ -33,6 +35,25 @@ func joinRecord(t *testing.T, sess *Session, window, harnessID, format, conversa
 	}
 }
 
+func agentInPane(t *testing.T, d *Daemon, sess *Session, window, name, script string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "agent.sh")
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runAgentInPane(t, d, sess, window, name, path)
+	inFront(t, d, sess, window, path)
+}
+
+func inFront(t *testing.T, d *Daemon, sess *Session, window, arg string) {
+	t.Helper()
+	w, _ := findWindowState(sess.GetState(), window)
+	eventually(t, "the program is in front", 5*time.Second, func() bool {
+		info, running := d.foregroundResolver(sess)(w.PTYID)
+		return running && (arg == "" && info.atShell() || arg != "" && !info.atShell() && strings.Contains(strings.Join(info.argv, " "), arg))
+	})
+}
+
 func readTurns(t *testing.T, resp map[string]any) []map[string]any {
 	t.Helper()
 	rows, _ := result(t, resp)["turns"].([]any)
@@ -57,7 +78,8 @@ func TestReadAgentHasTheRightsOfCapturePane(t *testing.T) {
 	same := func(what string, call func(verb string, p map[string]any) map[string]any) {
 		t.Helper()
 		for _, target := range []map[string]any{{"session": "a", "window": a2}, {"session": "b", "window": b1}} {
-			captured, read := call("capture-pane", target), call("read-agent", target)
+			captured := call("capture-pane", target)
+			read := call("read-agent", map[string]any{"session": target["session"], "window": target["window"], "turn": convA + ".k"})
 			if (captured["error"] == nil) != (read["error"] == nil) {
 				t.Errorf("%s in session %s: capture-pane gives %v, read-agent gives %v", what, target["session"], captured["error"], read["error"])
 			}
@@ -95,6 +117,7 @@ func TestReadAgentGivesTheLastFinishedAnswer(t *testing.T) {
 	if code := errCode(t, call(map[string]any{})); code != ErrVerbNoTranscript {
 		t.Errorf("a shell pane answers %s", code)
 	}
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
 	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA,
 		ccRecord(t, "k1", "First", "one")+ccRecord(t, "k2", "Second", "two\nlines, API_KEY=abcdef123456")+ccRecord(t, "k3", "Third", ""))
 	result(t, callP(dialVerb(t, sp), t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "done", "harness": "claude-code",
@@ -140,6 +163,7 @@ func TestANewConversationHasOnlyItsOwnTurns(t *testing.T) {
 	state := func(harnessID, conversation string) {
 		result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": harnessID, "agent_session_id": conversation, "session_start": true}))
 	}
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
 	state("claude-code", convA)
 	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "k1", "Old", "OLD"))
 	if got := readTurns(t, call(map[string]any{})); got[0]["answer"] != "OLD" {
@@ -165,12 +189,58 @@ func TestANewConversationHasOnlyItsOwnTurns(t *testing.T) {
 	}
 }
 
+// TestAnotherProgramHasNoOldAnswer: when the agent ends and its shell, or a new
+// agent that wrote nothing yet, is in front, the default read gives no old
+// work. It names --list, and the list has the old turn.
+//
+// Negative control: with frontWrote always true, each read gives OLD.
+func TestAnotherProgramHasNoOldAnswer(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	c := dialVerb(t, sp)
+	call := func(p map[string]any) map[string]any {
+		p["session"], p["window"] = "s", w
+		return callP(c, t, "read-agent", p)
+	}
+	state := func() {
+		result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": "claude-code"}))
+	}
+	stop := filepath.Join(t.TempDir(), "stop")
+	agentInPane(t, d, sess, w, "claude", "while [ ! -e "+stop+" ]; do sleep 0.05; done\n")
+	state()
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "k1", "Old", "OLD"))
+	if got := readTurns(t, call(map[string]any{})); len(got) != 1 || got[0]["answer"] != "OLD" {
+		t.Fatalf("the agent that wrote the file gives %v", got)
+	}
+	none := func(what string) {
+		t.Helper()
+		resp := call(map[string]any{})
+		if strings.Contains(jsonParams(resp), "OLD") || !strings.Contains(jsonParams(resp), "has not answered yet") || !strings.Contains(jsonParams(resp), "--list 10") {
+			t.Errorf("%s gives %v", what, resp)
+		}
+		if got := readTurns(t, call(map[string]any{"list": 5})); len(got) != 1 || got[0]["key"] != convA+".k1" {
+			t.Errorf("%s lists %v", what, got)
+		}
+	}
+	if err := os.WriteFile(stop, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inFront(t, d, sess, w, "")
+	none("a shell")
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	state()
+	none("a new agent")
+}
+
 // TestReadAgentReadsAntigravity: the pane has no agent log, and its lead still
 // gets the whole answer.
 func TestReadAgentReadsAntigravity(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	sess := makeSessionWithWindow(t, d, "s")
 	w := sess.GetState().Windows[0].ID
+	agentInPane(t, d, sess, w, "agy", "sleep 600\n")
+	result(t, callP(dialVerb(t, sp), t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": "antigravity"}))
 	joinRecord(t, sess, w, "antigravity", "antigravity-jsonl", convA,
 		recLine(t, map[string]any{"step_index": 0, "type": "USER_INPUT", "status": "DONE", "content": "Q"})+
 			recLine(t, map[string]any{"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE", "content": "line one\nline two"}))
@@ -215,7 +285,7 @@ func TestAProtocolPaneKeepsItsTurns(t *testing.T) {
 	report("turn_end", map[string]any{"key": "b", "question": "B", "stop": "cancelled"})
 	endA()
 	resp = read(map[string]any{})
-	if got := readTurns(t, resp); got[0]["question"] != "A" || !strings.Contains(jsonParams(resp), "a person stopped it") {
+	if got := readTurns(t, resp); got[0]["question"] != "A" || result(t, resp)["later_turn"].(map[string]any)["end"] != "stopped" {
 		t.Errorf("a stopped B gives %v", resp)
 	}
 	if got := readTurns(t, read(map[string]any{"list": 9})); len(got) != 2 {
