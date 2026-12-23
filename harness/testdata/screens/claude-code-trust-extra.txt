@@ -1,0 +1,26 @@
+# harness: claude-code
+# want: needs_input
+# how: derived from the Claude Code 2.1.355 folder trust dialog with a third row
+# under the cursor.
+---
+────────────────────────────────────
+ Trust this repository?
+ /home/u/src/app
+ Files here can run code without asking. Learn more
+   No, exit
+ ❯ Yes, once
+   Yes, I trust this repository
+ enter to confirm · esc to cancel
+=====
+# harness: claude-code
+# want: needs_input
+# how: derived from the Claude Code 2.1.355 add-directory dialog with a third
+# row under the cursor.
+---
+────────────────────────────────────
+ Adding a new directory:
+ /home/u/notes
+   No, start without it
+ ❯ Yes, for this turn
+   Yes, add it
+ enter to confirm · esc to exit

@@ -100,6 +100,19 @@ choose  = "digit"
 #      Yes, I trust this repository
 #
 #    enter to confirm · esc to cancel
+# Fallback for folder trust when the menu has an extra row and the cursor sits
+# on it. No static keys: a caller reads the rows to move the cursor first.
+[[screen.rule]]
+state    = "needs_input"
+priority = 26
+kind     = "approval"
+message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
+any      = ["trust this repository?", "trust this folder?"]
+all      = ["enter to confirm · esc to cancel"]
+regex    = ['^\s*❯?\s*No, exit\s*$', '^\s*❯?\s*Yes, I trust this (?:repository|folder)\s*$']
+
 [[screen.rule]]
 state    = "needs_input"
 priority = 27
@@ -143,6 +156,16 @@ deny    = { keys = ["esc"] }
 #      Yes, add it
 #
 #    enter to confirm · esc to exit
+# Fallback for add-folder when the menu has an extra row and the cursor sits on
+# it. No static keys: a caller reads the rows to move the cursor first.
+[[screen.rule]]
+state    = "needs_input"
+priority = 26
+kind     = "approval"
+message  = "Asks to add a folder to the session."
+all      = ["adding a new directory:", "enter to confirm · esc to exit"]
+regex    = ['^\s*❯?\s*No, start without it\s*$', '^\s*❯?\s*Yes, add it\s*$']
+
 [[screen.rule]]
 state    = "needs_input"
 priority = 27
@@ -357,10 +380,21 @@ state = "needs_input"
 priority = 35
 kind = "question"
 message = "An MCP server asks for your input."
-regex = ['^\s*MCP server “.+” requests your input\s*$', '^\s*(?:❯ Accept +Decline|Accept +❯ Decline)\s*$', '↑/↓ to navigate · esc to cancel\s*\z']
+regex = ['^\s*MCP server “.+” requests your input\s*$', '^\s*❯ Accept +Decline\s*$', '↑/↓ to navigate · esc to cancel\s*\z']
 
 [screen.rule.answers]
 approve = { keys = ["enter"] }
+deny = { keys = ["esc"] }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 35
+kind = "question"
+message = "An MCP server asks for your input."
+regex = ['^\s*MCP server “.+” requests your input\s*$', '^\s*Accept +❯ Decline\s*$', '↑/↓ to navigate · esc to cancel\s*\z']
+
+[screen.rule.answers]
+approve = { keys = ["left", "enter"] }
 deny = { keys = ["esc"] }
 
 # /btw, the side-question overlay: it runs a turn of its own until closed.

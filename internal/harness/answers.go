@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"bytes"
 	"slices"
 	"strconv"
 	"strings"
@@ -148,12 +149,16 @@ func (p *Prompt) Resolve(action, value string) (Reply, error) {
 			return Reply{}, ErrNoAnswer{"this prompt has no " + action + " answer"}
 		}
 		reply, err := p.resolveAnswer(action, ans)
-		if p.menu != nil && len(reply.Move) == 0 {
+		if p.menu != nil && reply.target == 0 && bytes.Equal(reply.Keys, []byte("\r")) {
 			switch action {
 			case ActionApprove:
-				reply.Move = []byte(p.menu.moveApprove)
+				if p.menu.moveApprove != "" || len(reply.Move) == 0 {
+					reply.Move = []byte(p.menu.moveApprove)
+				}
 			case ActionDeny:
-				reply.Move = []byte(p.menu.moveDeny)
+				if p.menu.moveDeny != "" || len(reply.Move) == 0 {
+					reply.Move = []byte(p.menu.moveDeny)
+				}
 			}
 		}
 		return reply, err
@@ -260,7 +265,7 @@ func (p *Prompt) resolveAnswer(action string, ans *harness.Answer) (Reply, error
 			reply.Move, reply.Keys = keys[:1], keys[1:]
 			reply.target = digit
 		}
-		if digit == 0 && len(ans.Keys) == 2 && (ans.Keys[0] == "up" || ans.Keys[0] == "down") && ans.Keys[1] == "enter" {
+		if digit == 0 && len(ans.Keys) == 2 && (ans.Keys[0] == "up" || ans.Keys[0] == "down" || ans.Keys[0] == "left" || ans.Keys[0] == "right") && ans.Keys[1] == "enter" {
 			reply.Move, reply.Keys = keys[:len(keys)-1], keys[len(keys)-1:]
 		}
 		return reply, nil

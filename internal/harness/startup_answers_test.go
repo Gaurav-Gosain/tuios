@@ -124,3 +124,149 @@ func TestToolApprovalsSayTheyAreForATool(t *testing.T) {
 		t.Fatalf("asks %q, want tool", p.Asks)
 	}
 }
+
+// TestCursorMenusHandleAnExtraRow checks trust, add-folder, goose and Claude
+// Code MCP elicitation menus across every cursor row, including when a menu has
+// one more row than expected. Deny never approves and approve never denies.
+//
+// Negative control: before readTrust and readGoose measured row positions and
+// before the MCP elicitation rule split by cursor, 3-row trust menus moved one
+// row onto the extra option, 5-row goose menus were unanswerable, and MCP
+// elicitation declared approve = ["enter"] when the cursor sat on Decline.
+func TestCursorMenusHandleAnExtraRow(t *testing.T) {
+	reg := bundledRegistry(t)
+
+	t.Run("antigravity trust 3 rows", func(t *testing.T) {
+		head := "Do you trust the contents of this project?\nAntigravity CLI requires permission to read, edit, and execute files here.\n"
+		foot := "\n  ↑/↓ Navigate · enter Confirm"
+		opts := []string{"Yes, I trust this folder", "Yes, always trust this workspace", "No, exit"}
+		var prompts []Prompt
+		for cur := range opts {
+			var rows []string
+			for i, o := range opts {
+				if i == cur {
+					rows = append(rows, "> "+o)
+				} else {
+					rows = append(rows, "  "+o)
+				}
+			}
+			p := screenPrompt(t, reg, "antigravity", strings.Split(head+strings.Join(rows, "\n")+foot, "\n"))
+			prompts = append(prompts, p)
+			app, err := p.Resolve(ActionApprove, "")
+			if err != nil || string(app.Move) != rowMovement(cur+1, 1) || string(app.Keys) != "\r" {
+				t.Errorf("cursor %d approve = move %q keys %q err %v", cur+1, app.Move, app.Keys, err)
+			}
+			den, err := p.Resolve(ActionDeny, "")
+			if err != nil || string(den.Move) != rowMovement(cur+1, 3) || string(den.Keys) != "\r" {
+				t.Errorf("cursor %d deny = move %q keys %q err %v", cur+1, den.Move, den.Keys, err)
+			}
+		}
+		if !prompts[0].SameMenu(prompts[1]) || !prompts[0].SameMenu(prompts[2]) {
+			t.Error("SameMenu rejected cursor movement across 3-row Antigravity trust menu")
+		}
+	})
+
+	t.Run("claude trust 3 rows", func(t *testing.T) {
+		head := "────────────────────────────────────\n Trust this repository?\n /home/u/src/app\n Files here can run code without asking. Learn more\n"
+		foot := "\n enter to confirm · esc to cancel"
+		opts := []string{"No, exit", "Yes, once", "Yes, I trust this repository"}
+		for cur := range opts {
+			var rows []string
+			for i, o := range opts {
+				if i == cur {
+					rows = append(rows, " ❯ "+o)
+				} else {
+					rows = append(rows, "   "+o)
+				}
+			}
+			p := screenPrompt(t, reg, "claude-code", strings.Split(head+strings.Join(rows, "\n")+foot, "\n"))
+			if !p.FolderTrust || p.Asks != harness.AsksStartup {
+				t.Errorf("cursor %d: folder trust %v asks %q", cur+1, p.FolderTrust, p.Asks)
+			}
+			app, err := p.Resolve(ActionApprove, "")
+			if err != nil || string(app.Move) != rowMovement(cur+1, 3) || string(app.Keys) != "\r" {
+				t.Errorf("cursor %d approve = move %q keys %q err %v", cur+1, app.Move, app.Keys, err)
+			}
+			den, err := p.Resolve(ActionDeny, "")
+			if err != nil || len(den.Move) != 0 || string(den.Keys) != "\x1b" {
+				t.Errorf("cursor %d deny = move %q keys %q err %v", cur+1, den.Move, den.Keys, err)
+			}
+		}
+	})
+
+	t.Run("claude add-folder 3 rows", func(t *testing.T) {
+		head := "────────────────────────────────────\n Adding a new directory:\n /home/u/notes\n"
+		foot := "\n enter to confirm · esc to exit"
+		opts := []string{"No, start without it", "Yes, for this turn", "Yes, add it"}
+		for cur := range opts {
+			var rows []string
+			for i, o := range opts {
+				if i == cur {
+					rows = append(rows, " ❯ "+o)
+				} else {
+					rows = append(rows, "   "+o)
+				}
+			}
+			p := screenPrompt(t, reg, "claude-code", strings.Split(head+strings.Join(rows, "\n")+foot, "\n"))
+			app, err := p.Resolve(ActionApprove, "")
+			if err != nil || string(app.Move) != rowMovement(cur+1, 3) || string(app.Keys) != "\r" {
+				t.Errorf("cursor %d approve = move %q keys %q err %v", cur+1, app.Move, app.Keys, err)
+			}
+			den, err := p.Resolve(ActionDeny, "")
+			if err != nil || string(den.Move) != rowMovement(cur+1, 1) || string(den.Keys) != "\r" {
+				t.Errorf("cursor %d deny = move %q keys %q err %v", cur+1, den.Move, den.Keys, err)
+			}
+		}
+	})
+
+	t.Run("goose 5 rows", func(t *testing.T) {
+		opts := []string{"Allow (Allow the tool call once)", "Always Allow", "Allow for Session", "Deny", "Cancel"}
+		var prompts []Prompt
+		for cur := range opts {
+			lines := []string{"command: echo hi", "◆  Goose would like to call the above tool, do you allow?"}
+			for i, o := range opts {
+				mark := "○"
+				if i == cur {
+					mark = "●"
+				}
+				lines = append(lines, "│  "+mark+" "+o)
+			}
+			lines = append(lines, "└")
+			p := screenPrompt(t, reg, "goose", lines)
+			prompts = append(prompts, p)
+			app, err := p.Resolve(ActionApprove, "")
+			if err != nil || string(app.Move) != rowMovement(cur+1, 1) || string(app.Keys) != "\r" {
+				t.Errorf("cursor %d approve = move %q keys %q err %v", cur+1, app.Move, app.Keys, err)
+			}
+			den, err := p.Resolve(ActionDeny, "")
+			if err != nil || string(den.Move) != rowMovement(cur+1, 4) || string(den.Keys) != "\r" {
+				t.Errorf("cursor %d deny = move %q keys %q err %v", cur+1, den.Move, den.Keys, err)
+			}
+		}
+		if !prompts[0].SameMenu(prompts[3]) {
+			t.Error("SameMenu rejected cursor movement across 5-row goose menu")
+		}
+	})
+
+	t.Run("claude mcp elicitation manifest keys", func(t *testing.T) {
+		decline := []string{
+			"  MCP server “demo” requests your input",
+			"  Use blue?",
+			"    Accept  ❯ Decline",
+			"  ↑/↓ to navigate · esc to cancel",
+		}
+		state, rule, ok := reg.Classify("claude-code", decline)
+		if !ok || state != "needs_input" {
+			t.Fatalf("classify = %q %v", state, ok)
+		}
+		kb, err := reg.Lookup("claude-code").Screen.Rule[rule].Answers.Approve.KeyBytes()
+		if err != nil || string(kb) != "\x1b[D\r" {
+			t.Errorf("decline-cursor rule %d approve keys = %q %v, want left+enter", rule, kb, err)
+		}
+		p := screenPrompt(t, reg, "claude-code", decline)
+		app, err := p.Resolve(ActionApprove, "")
+		if err != nil || string(app.Move) != "\x1b[D" || string(app.Keys) != "\r" {
+			t.Errorf("resolve approve on Decline = move %q keys %q err %v", app.Move, app.Keys, err)
+		}
+	})
+}

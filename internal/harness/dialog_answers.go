@@ -39,10 +39,7 @@ func (p *Prompt) readDialog(id string, lines []string, first int, screen []strin
 		p.readGoose(lines)
 		return
 	}
-	if !p.Answerable() {
-		return
-	}
-	if p.FolderTrust && (id == "antigravity" || id == "claude-code" && p.answers.Choose == "") {
+	if p.FolderTrust && (id == "antigravity" || id == "claude-code" && (p.answers == nil || p.answers.Choose == "")) {
 		yes := []string{"Yes, I trust this folder"}
 		if id == "claude-code" {
 			yes = append(yes, "Yes, I trust this repository")
@@ -52,6 +49,9 @@ func (p *Prompt) readDialog(id string, lines []string, first int, screen []strin
 	}
 	if id == "claude-code" && slices.ContainsFunc(lines, func(s string) bool { return strings.TrimSpace(s) == "Adding a new directory:" }) {
 		p.readTrust(id, lines, "No, start without it", []string{"Yes, add it"})
+		return
+	}
+	if !p.Answerable() {
 		return
 	}
 	switch id {
@@ -205,37 +205,77 @@ func (p *Prompt) codexTool(lines []string, first int) bool {
 }
 
 func (p *Prompt) readTrust(id string, lines []string, no string, yes []string) {
+	p.answers = nil
 	mark := "> "
 	if id == "claude-code" {
 		mark = "❯ "
 	}
-	rows := slices.Clone(lines)
-	selected := ""
-	for i, line := range rows {
+	noIdx, yesIdx, curIdx := -1, -1, -1
+	for i, line := range lines {
 		s := strings.TrimSpace(line)
-		label, active := strings.CutPrefix(s, mark)
-		if label != no && !slices.Contains(yes, label) {
+		if s == "" {
 			continue
 		}
-		rows[i] = label
+		label, active := strings.CutPrefix(s, mark)
 		if active {
-			if selected != "" {
-				p.answers = nil
+			if curIdx >= 0 {
 				return
 			}
-			selected = label
+			curIdx = i
+		}
+		switch {
+		case label == no:
+			if noIdx >= 0 {
+				return
+			}
+			noIdx = i
+		case slices.Contains(yes, label):
+			if yesIdx >= 0 {
+				return
+			}
+			yesIdx = i
 		}
 	}
-	if selected == "" {
-		p.answers = nil
+	if noIdx < 0 || yesIdx < 0 || curIdx < 0 {
 		return
 	}
-	p.menu = &agentMenu{subject: strings.Join(rows, "\n")}
-	if selected == no {
-		p.menu.moveApprove = "\x1b[B"
-	} else if id == "antigravity" || no != "No, exit" {
-		p.menu.moveDeny = "\x1b[B"
+	lo, hi := min(noIdx, yesIdx, curIdx), max(noIdx, yesIdx, curIdx)
+	rows := slices.Clone(lines)
+	cursorRow, yesRow, noRow, n := 0, 0, 0, 0
+	for i := lo; i <= hi; i++ {
+		s := strings.TrimSpace(rows[i])
+		if s == "" {
+			continue
+		}
+		n++
+		if n > 9 {
+			return
+		}
+		label, _ := strings.CutPrefix(s, mark)
+		rows[i] = label
+		if i == curIdx {
+			cursorRow = n
+		}
+		if i == yesIdx {
+			yesRow = n
+		}
+		if i == noIdx {
+			noRow = n
+		}
 	}
+	enter := &harness.Answer{Keys: []string{"enter"}}
+	deny := enter
+	moveDeny := rowMovement(cursorRow, noRow)
+	if id == "claude-code" && no == "No, exit" {
+		deny = &harness.Answer{Keys: []string{"esc"}}
+		moveDeny = ""
+	}
+	p.menu = &agentMenu{
+		subject:     strings.Join(rows, "\n"),
+		moveApprove: rowMovement(cursorRow, yesRow),
+		moveDeny:    moveDeny,
+	}
+	p.answers = &harness.Answers{Approve: enter, Deny: deny}
 }
 
 func menuCursor(lines []string, mark string, n int) int {
@@ -449,14 +489,11 @@ func (p *Prompt) readGoose(lines []string) {
 	if start < 2 || !strings.HasPrefix(strings.TrimSpace(lines[start-1]), "◆") || clippedOperation(lines[start-2]) {
 		return
 	}
-	labels := []string{"Allow", "Deny", "Cancel"}
-	if end-start == 4 {
-		labels = []string{"Allow", "Always Allow", "Deny", "Cancel"}
-	}
-	if end-start != len(labels) {
+	if end-start < 2 || end-start > 9 {
 		return
 	}
-	cursor := 0
+	cursor, allowRow, denyRow := 0, 0, 0
+	labels := make([]string, 0, end-start)
 	for i, line := range lines[start:end] {
 		row := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "│"))
 		if strings.HasPrefix(row, "● ") {
@@ -469,14 +506,28 @@ func (p *Prompt) readGoose(lines []string) {
 		}
 		_, label, _ := strings.Cut(row, " ")
 		label, _, _ = strings.Cut(label, " (")
-		if label != labels[i] {
+		label = strings.TrimSpace(label)
+		if label == "" {
 			return
 		}
+		switch label {
+		case "Allow":
+			if allowRow != 0 {
+				return
+			}
+			allowRow = i + 1
+		case "Deny":
+			if denyRow != 0 {
+				return
+			}
+			denyRow = i + 1
+		}
+		labels = append(labels, label)
 	}
-	if cursor == 0 {
+	if cursor == 0 || allowRow == 0 || denyRow == 0 {
 		return
 	}
-	p.menu = &agentMenu{subject: strings.Join(lines[:start], "\n") + strings.Join(labels, "\n"), moveApprove: rowMovement(cursor, 1), moveDeny: rowMovement(cursor, len(labels)-1)}
+	p.menu = &agentMenu{subject: strings.Join(lines[:start], "\n") + strings.Join(labels, "\n"), moveApprove: rowMovement(cursor, allowRow), moveDeny: rowMovement(cursor, denyRow)}
 	enter := &harness.Answer{Keys: []string{"enter"}}
 	p.answers = &harness.Answers{Approve: enter, Deny: enter}
 }
