@@ -193,3 +193,20 @@ func TestWelcomeLogoMeasuresTabsAsDrawn(t *testing.T) {
 		t.Errorf("the art too wide once its tabs draw did not give way to TUIOS:\n%s", strings.Join(lines, "\n"))
 	}
 }
+
+// TestWelcomeLogoDropsEscapeSequences checks a control string or character in
+// the art does not reach the host terminal, and that the text around it stays.
+func TestWelcomeLogoDropsEscapeSequences(t *testing.T) {
+	m := newNarrowOS(t, 100, 40)
+	for _, seq := range []string{"\x1bPq1\x1b\\", "\x1b_Ga=d\x1b\\", "\x1bXsos\x1b\\", "\x1b^pm\x1b\\", "\x1b]2;t\x07", "\x1b[31m", "\a", "\x00", string(rune(0x9b))} {
+		withWelcomeLogo(t, m, "AAAA")
+		want := m.welcomeBox(100, 30)
+		withWelcomeLogo(t, m, "AA"+seq+"AA")
+		if got := m.welcomeBox(100, 30); got != want {
+			t.Errorf("art with %q drew %q, want %q", seq, got, want)
+		}
+	}
+	if got := welcomeLogoArt("AA\x1bPopen\nBB"); got != "AA\nBB" {
+		t.Errorf("a control string left open drew %q, want the next line kept", got)
+	}
+}

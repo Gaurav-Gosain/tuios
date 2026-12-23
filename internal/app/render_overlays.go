@@ -12,7 +12,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/ui"
+	"tuios.dev/vt"
 )
 
 func (m *OS) renderOverlays() []*lipgloss.Layer {
@@ -772,6 +774,9 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 
 func welcomeLogoArt(logo string) string {
 	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\t", "    ").Replace(logo), "\n")
+	for i, line := range lines {
+		lines[i] = vt.StripControls(ansi.Strip(line))
+	}
 	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
 		lines = lines[1:]
 	}

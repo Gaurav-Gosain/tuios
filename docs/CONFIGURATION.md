@@ -1575,7 +1575,7 @@ welcome_logo = '''
 Empty, the default, keeps the built-in art. A `'''` literal string keeps
 every space and backslash, and the closing `'''` on its own line leaves the
 art's last newline in; tuios drops blank first and last lines before it
-draws. The art takes the colour of `appearance.chrome.accent`.
+draws. It also removes escape sequences and control characters from the art. The art takes the colour of `appearance.chrome.accent`.
 
 The screen needs the art's width plus 6 columns, and enough height for the
 art plus the splash's subtitle and hints. When it does not fit, the splash
