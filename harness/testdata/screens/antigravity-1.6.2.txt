@@ -148,7 +148,7 @@ esc to cancel                                         auto · Gemini Neon · low
 ────────────────────────────────────────────────
 >
 ────────────────────────────────────────────────
-  ● [03:27:09] echo · 9 task(s) · /tasks ↓ 8 more
+  ● [03:27:09] echo · 9 task(s) · /tasks ↓ 8 more running
 ────────────────────────────────────────────────
 ? for shortcuts        auto · Gemini Neon · high
 =====
@@ -164,3 +164,16 @@ esc to cancel                                         auto · Gemini Neon · low
 >
 ────────────────────────────────────────────────
 ? for shortcuts        auto · Gemini Neon · high
+=====
+# harness: antigravity
+# want: idle
+# box: empty
+# how: derived. The narrow pane still shows two tasks that ended.
+---
+─────────────────────────────────────────
+>
+─────────────────────────────────────────
+  ● [03:26:09] sleep 200 completed
+  ● [03:26:10] echo running failed
+─────────────────────────────────────────
+? for shortcuts

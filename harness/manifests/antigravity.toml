@@ -226,7 +226,7 @@ regex    = ['^─{3,}\n>[^\n]*\n─{3,}\n(?:[ ]+\S[^\n]*\n)+─{3,}\n\? for shor
 
 # The footer counts the background tasks. In a narrow pane it does not, so the
 # rows under the box are counted. That list shows two or three rows and says how
-# many more there are. A row holds the command, so only its start is read.
+# many more there are. Only rows that end in running count.
 # Measured on 1.6.2.
 #
 #     ● [03:27:09] sleep 176 running
@@ -240,7 +240,7 @@ what   = "background task"
 [[screen.waits_on]]
 region = "bottom_non_empty_lines(12)"
 regex  = '(?:\A|\n)─{3,}\n>[^\n]*\n─{3,}\n((?:[ ]+\S[^\n]*\n)+)─{3,}(?:\n[^\n─]*)?\z'
-rows   = '^\s+(?:● \[\d{2}:\d{2}:\d{2}\] |[↑↓] (\d+) more\s*$)'
+rows   = '^\s+(?:● \[\d{2}:\d{2}:\d{2}\] .* running\s*$|[↑↓] (\d+) more\s*$)'
 what   = "background task"
 
 # Background tasks are a section of their own under the box, so the last two
