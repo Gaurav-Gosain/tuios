@@ -38,7 +38,8 @@ type Bar struct {
 	Above bool
 	// ShowValues puts a value over each upright bar and ? over a missing one.
 	// A row of a horizontal chart that has no room for its name gives up the
-	// bar and keeps the name and the value.
+	// bar and keeps the name and the value. With no room for both, it keeps
+	// the name.
 	ShowValues bool
 	// ShortLabels leaves names out, evenly, when the names of upright bars
 	// would touch. A name that shows is never cut.
@@ -175,6 +176,10 @@ func (b Bar) drawRows(g *Grid, m Mode) {
 	if b.ShowValues && labelW > min(g.W/2, max(g.W-valueW-4, 0)) {
 		for i := range n {
 			value := truncate(format(b.Values[i]), g.W, ellipsis(m))
+			if room := g.W - valueW - 1; i < len(b.Labels) && room < min(labelW, 4) {
+				g.Text(0, i, truncate(b.Labels[i], g.W, ellipsis(m)), Fg, false)
+				continue
+			}
 			if i < len(b.Labels) {
 				g.Text(0, i, truncate(b.Labels[i], max(g.W-width(value)-1, 0), ellipsis(m)), Fg, false)
 			}

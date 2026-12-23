@@ -67,6 +67,8 @@ type Options struct {
 // not know the mark draws the document in the quiet style.
 const AppID = "tuios-app"
 
+const lowPage = 26
+
 func (s *Surface) app() bool { return s.opts.App || s.doc.AttrString("id") == AppID }
 
 // Surface is one TML document drawn into a cell buffer: the tree, the state

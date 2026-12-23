@@ -107,6 +107,9 @@ func (s *Surface) buildOne(n *tml.Node, ptr string, sc *scope, parent *box) *box
 			b.maxH = parseSize(a.Value.Text())
 		case "pad":
 			b.pad = parsePad(a.Value.Text())
+			if n.Type == "row" && s.app() && s.h < lowPage {
+				b.pad[2] = 0
+			}
 		case "gap":
 			b.gap = s.count(n, "gap", vars, 0, 0, 100)
 			hasGap = true
