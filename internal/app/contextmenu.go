@@ -49,6 +49,9 @@ const (
 	// the whole of what the blank space can offer, and they are on the row menu
 	// too. What the menu was opened on rides in ContextMenu.File.
 	CtxTargetFileRow
+	// CtxTargetNavigator is a row of the pane navigator. Its menu acts on the
+	// row under the navigator's cursor.
+	CtxTargetNavigator
 )
 
 type fileMenuTarget struct {

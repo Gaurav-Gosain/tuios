@@ -342,6 +342,8 @@ type OS struct {
 	rename                    textedit.Line
 	RenameTargetID            string // Window the rename in flight applies to
 	renameMachine, renameSeed string
+	renameSession             string
+	renameSessionLabel        string
 	renameHit                 overlay.Rect
 	renameClearHit            overlay.Rect
 	PrefixActive              bool // True when prefix key was pressed (tmux-style)
@@ -445,6 +447,7 @@ type OS struct {
 	// m.Windows can change while the dialog is open, and an index would then
 	// name another pane. "" is no pane.
 	SessionCloseWindow string
+	closeElsewhere     *closeElsewhere
 
 	focusOnlyHidden map[int][]string
 	closeList       listnav.State

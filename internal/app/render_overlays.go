@@ -121,6 +121,8 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	if m.navigator.open {
 		content, geo, rows := m.renderNavigator()
 		layers = m.placeOverlayPanel(layers, "navigator", content, geo, rows)
+		m.stackedOverlays = true
+		defer func() { m.stackedOverlays = false }()
 	}
 
 	if m.ShowLayoutPicker {
@@ -213,7 +215,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			m.renameClearHit = overlay.Rect{X0: x + r.X0, Y0: y + r.Y0, X1: x + r.X1, Y1: y + r.Y1}
 		}
 		layers = append(layers, lipgloss.NewLayer(content).
-			X(x).Y(y).Z(config.ZIndexOverlayBase).ID("rename"))
+			X(x).Y(y).Z(config.ZIndexOverlayBase+len(m.OverlayZOrder)).ID("rename"))
 	}
 
 	if m.ShowScrollbackBrowser {

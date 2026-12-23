@@ -1030,56 +1030,6 @@ func (m *OS) NavigatorClickFolds(i int) bool {
 	return true
 }
 
-// NavigatorCloseSelected asks to close the row under the cursor: a session on
-// the attached machine, or a pane or a workspace of the attached session. It
-// opens the close dialog, which counts what the close takes down and asks
-// first, as the rail's close does.
-func (m *OS) NavigatorCloseSelected() tea.Cmd {
-	rows := m.navigatorRows()
-	i := m.navigator.list.Cursor
-	if i < 0 || i >= len(rows) {
-		return nil
-	}
-	r := rows[i]
-	s := m.navigator.sessions[r.Session]
-	note := func(msg string) { m.ShowNotification(msg, "info", m.Settings.NotificationDuration) }
-	if s.Host != "" && s.Host != m.attachedMachine() {
-		note("Attach to that machine to close its sessions.")
-		return nil
-	}
-	switch r.Kind {
-	case navRowSession:
-		m.CloseNavigator()
-		if s.Current {
-			return m.OpenSessionClose()
-		}
-		return m.OpenSessionCloseFor(s.Name)
-	case navRowWorkspace:
-		if !s.Current {
-			note("Switch to the session to close its workspace.")
-			return nil
-		}
-		if len(m.workspacePanes(r.Workspace)) == 0 {
-			return nil
-		}
-		m.CloseNavigator()
-		m.SessionCloseWorkspace = r.Workspace
-		return m.OpenSessionClose()
-	case navRowPane:
-		if !s.Current {
-			note("Switch to the session to close its pane.")
-			return nil
-		}
-		w := m.windowIndexByID(s.Panes[r.Pane].ID)
-		if w < 0 {
-			return nil
-		}
-		m.CloseNavigator()
-		m.OpenSessionCloseForWindow(w)
-	}
-	return nil
-}
-
 // NavigatorQuickKey goes to the visible row that key names, as tmux's
 // choose-tree does with its row numbers, and reports whether key is one.
 func (m *OS) NavigatorQuickKey(key string) bool {

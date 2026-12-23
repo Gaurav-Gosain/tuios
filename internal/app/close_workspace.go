@@ -38,6 +38,9 @@ func (m *OS) workspaceLabel(ws int) string {
 }
 
 func (m *OS) sessionCloseTitle() string {
+	if m.closeElsewhere != nil {
+		return m.closeElsewhere.title
+	}
 	if m.SessionCloseWindow != "" {
 		return "close pane"
 	}
@@ -48,6 +51,9 @@ func (m *OS) sessionCloseTitle() string {
 }
 
 func (m *OS) sessionCloseLabel() string {
+	if m.closeElsewhere != nil {
+		return m.closeElsewhere.label
+	}
 	if m.SessionCloseWindow != "" {
 		return "Close pane"
 	}

@@ -65,6 +65,11 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 		return true, nil
 	}
 
+	if h.Kind == "navigator" && m.navigatorCovered() {
+		m.closeOverlay(m.topmostOverlayKind())
+		return true, nil
+	}
+
 	m.raiseOverlay(h.Kind)
 
 	if h.Kind == "inbox" {
@@ -88,6 +93,11 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 
 	lx, ly := x-h.OriginX, y-h.OriginY
 
+	if right && h.Kind == "navigator" && part.part == partRow && part.ref < len(h.Rows) {
+		m.NavigatorSelect(h.Rows[part.ref].Idx)
+		m.navigatorMenuAt(x, y)
+		return true, nil
+	}
 	if right {
 		m.startOverlayDrag(h.Kind, lx, ly)
 		return true, nil
@@ -214,7 +224,9 @@ func (m *OS) overlayRowHover(kind string, idx int) {
 	case overlayKindAccess:
 		m.AccessSelect(idx)
 	case "navigator":
-		m.NavigatorSelect(idx)
+		if !m.navigatorCovered() {
+			m.NavigatorSelect(idx)
+		}
 	case "quit":
 		m.quitList.Select(idx, len(m.QuitMenuItems), listOverlayRows)
 	case "sessionclose":

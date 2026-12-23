@@ -28,7 +28,7 @@ const (
 )
 
 func (m *OS) sessionCloseRowCount() int {
-	if m.SessionCloseWindow == "" && m.SessionCloseWorkspace == 0 &&
+	if m.closeElsewhere == nil && m.SessionCloseWindow == "" && m.SessionCloseWorkspace == 0 &&
 		m.sessionDeletableWorktree(m.sessionCloseTarget()) != nil {
 		return 3
 	}
@@ -125,6 +125,9 @@ func countOf(n int, noun string) string {
 }
 
 func (m *OS) sessionCloseQuestion() string {
+	if m.closeElsewhere != nil {
+		return m.closeElsewhere.question
+	}
 	if id := m.SessionCloseWindow; id != "" {
 		return "Close " + m.windowCloseLabel(m.windowIndexByID(id)) + "?"
 	}
@@ -218,6 +221,7 @@ func (m *OS) OpenSessionCloseForWindow(i int) {
 	if i < 0 || i >= len(m.Windows) || m.Windows[i] == nil {
 		return
 	}
+	m.closeElsewhere = nil
 	m.SessionCloseTarget = ""
 	m.SessionCloseWorkspace = 0
 	m.SessionCloseWindow = m.Windows[i].ID
@@ -237,6 +241,7 @@ func (m *OS) OpenSessionCloseFor(sessionID string) tea.Cmd {
 	if sessionID == m.sidebarCurrentSessionID() {
 		sessionID = ""
 	}
+	m.closeElsewhere = nil
 	m.SessionCloseWindow = ""
 	m.SessionCloseTarget = sessionID
 	m.closeList = listnav.State{Cursor: SessionCloseRowCancel}
@@ -251,6 +256,7 @@ func (m *OS) OpenSessionCloseFor(sessionID string) tea.Cmd {
 // CloseSessionClose dismisses the confirmation, changing nothing.
 func (m *OS) CloseSessionClose() {
 	m.ShowSessionClose = false
+	m.closeElsewhere = nil
 	m.SessionCloseTarget = ""
 	m.SessionCloseWorkspace = 0
 	m.SessionCloseWindow = ""
@@ -283,6 +289,7 @@ func (m *OS) SessionCloseActivate(idx int) tea.Cmd {
 	target := m.SessionCloseTarget
 	ws := m.SessionCloseWorkspace
 	win := m.SessionCloseWindow
+	elsewhere := m.closeElsewhere
 	if idx == SessionCloseRowDeleteWorktree {
 		if t := m.SessionCloseWorktreeToll; t != nil && t.Loaded && t.Own > 0 {
 			m.ShowNotification(fmt.Sprintf("The worktree sits on a detached HEAD holding %s. Commit them onto a branch first.", countOf(t.Own, "own commit")),
@@ -301,6 +308,9 @@ func (m *OS) SessionCloseActivate(idx int) tea.Cmd {
 		return m.deleteWorktreeCmd(name, name == m.sidebarCurrentSessionID())
 	default:
 		return nil
+	}
+	if elsewhere != nil {
+		return elsewhere.run()
 	}
 	if win != "" {
 		if i := m.windowIndexByID(win); i >= 0 {
@@ -507,7 +517,7 @@ func (m *OS) handleWorktreeRemoved(msg worktreeRemovedMsg) tea.Cmd {
 	}
 	m.ShowNotification(note, "info", m.Settings.NotificationDuration)
 	if msg.SessionKilled {
-		return nil
+		return m.refreshListingCmd()
 	}
 	if msg.Attached {
 		return m.tickUntilStop(m.Settings.NotificationDuration, func(time.Time) tea.Msg {

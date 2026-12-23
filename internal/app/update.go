@@ -1510,7 +1510,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.ShowNotification("Killed session: "+msg.Label, "success", m.Settings.NotificationDuration)
 		}
 		m.refreshGotoRows()
-		return m, cmd
+		return m, tea.Batch(cmd, m.navigatorReload())
 
 	case ClipboardSetMsg:
 		return m, batchCmds(
@@ -2295,6 +2295,16 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.ShowNotification(what+" failed: "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
 			return m, nil
 		}
+		if msg.host != "" {
+			m.editFederationSessions(msg.host, func(l []FederationSession) []FederationSession {
+				for i := range l {
+					if l[i].Name == msg.session {
+						l[i].DisplayName = msg.name
+					}
+				}
+				return l
+			})
+		}
 		m.refreshGotoRows()
 		return m, m.refreshListingCmd()
 
@@ -2316,7 +2326,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case listingRefreshedMsg:
 		m.refreshGotoRows()
-		return m, nil
+		return m, m.navigatorReload()
 
 	case ClientJoinedMsg:
 		if m.staleAttach(msg.Attach) {
@@ -2423,6 +2433,9 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case navDeepTickMsg:
 		return m, m.navigatorDeepSearch(msg)
+	case navigatorClosedMsg:
+		return m, m.applyNavigatorClosed(msg)
+
 
 	case NavigatorDeepMsg:
 		m.ApplyNavigatorDeep(msg)

@@ -723,27 +723,7 @@ func (m *OS) ApplyNavigatorMoveDone(msg NavigatorMoveDoneMsg) tea.Cmd {
 	if msg.Err == nil || msg.Undo != nil {
 		nav.mark = nil
 	}
-	before, had := m.navigatorSelectedKey()
-	fresh := m.navigatorSessions()
-	for i := range fresh {
-		if j := m.navSessionIndex(fresh[i].key()); j >= 0 && fresh[i].Current {
-			fresh[i].Title = nav.sessions[j].Title
-		}
-	}
-	nav.sessions = fresh
-	if nav.cancel != nil {
-		nav.cancel()
-	}
-	nav.gen++
-	nav.loading = m.DaemonClient != nil
-	if had && m.navigatorHasKey(before) {
-		m.navigatorSelectKey(before)
-	}
-	m.MarkAllDirty()
-	if m.DaemonClient == nil {
-		return nil
-	}
-	return m.navigatorLoad()
+	return m.navigatorReload()
 }
 
 func (m *OS) navigatorRefreshCurrent() {
@@ -757,7 +737,7 @@ func (m *OS) navigatorRefreshCurrent() {
 	}
 	before, had := m.navigatorSelectedKey()
 	fresh := m.navigatorCurrentSession()
-	fresh.Title = nav.sessions[i].Title
+	fresh.Title = m.navCurrentTitle(nav.sessions[i].Title)
 	nav.sessions[i] = fresh
 	if had && m.navigatorHasKey(before) {
 		m.navigatorSelectKey(before)

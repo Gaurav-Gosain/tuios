@@ -17,7 +17,9 @@ func (m *OS) renderSessionClose() (string, overlay.Geometry, []overlayRowHit) {
 	m.closeList.Fit(rows, rows)
 
 	toll := m.SessionTollFor(m.SessionCloseTarget)
-	if m.SessionCloseWindow != "" {
+	if m.closeElsewhere != nil {
+		toll = m.closeElsewhere.toll
+	} else if m.SessionCloseWindow != "" {
 		toll = m.windowToll(m.windowIndexByID(m.SessionCloseWindow))
 	} else if m.SessionCloseWorkspace != 0 {
 		toll = m.workspaceToll(m.SessionCloseWorkspace)
@@ -29,6 +31,8 @@ func (m *OS) renderSessionClose() (string, overlay.Geometry, []overlayRowHit) {
 	tollLine := toll.Line()
 	if m.SessionCloseWindow != "" {
 		tollLine = m.windowTollLine(m.windowIndexByID(m.SessionCloseWindow), toll)
+	} else if m.closeElsewhere != nil && m.closeElsewhere.line != "" {
+		tollLine = m.closeElsewhere.line
 	}
 
 	body := []string{

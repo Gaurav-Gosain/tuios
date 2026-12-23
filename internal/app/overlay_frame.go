@@ -6,6 +6,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"tuios.dev/ui/token"
 )
 
 func (m *OS) overlayUI() chromekit.Palette {
@@ -17,6 +18,9 @@ func (m *OS) overlayUI() chromekit.Palette {
 	p.Frame = m.overlayFrameInk()
 	if m.stackedOverlays {
 		p = theme.Stacked(p)
+		if m.navigator.open && chromekit.CurrentLook() == (token.Look{}) {
+			p.Framed = true
+		}
 	}
 	return p
 }

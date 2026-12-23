@@ -47,8 +47,7 @@ func (m *OS) navigatorHints() []overlay.Hint {
 		hints = append(hints, overlay.Hint{Key: "h/l", Label: "fold"})
 	}
 	hints = append(hints,
-		overlay.Hint{Key: "0-9", Label: "jump"},
-		overlay.Hint{Key: "v", Label: "layout"},
+		overlay.Hint{Key: navigatorMenuKey, Label: "menu"},
 		overlay.Hint{Key: "m", Label: "mark"},
 	)
 	if m.navigator.mark != nil {
@@ -57,7 +56,11 @@ func (m *OS) navigatorHints() []overlay.Hint {
 	if len(m.navigator.undo) > 0 {
 		hints = append(hints, overlay.Hint{Key: "u", Label: "undo"})
 	}
-	hints = append(hints, overlay.Hint{Key: "x", Label: "close row"})
+	hints = append(hints,
+		overlay.Hint{Key: "x", Label: "close row"},
+		overlay.Hint{Key: "0-9", Label: "jump"},
+		overlay.Hint{Key: "v", Label: "layout"},
+	)
 	label := "close"
 	if m.navigator.mark != nil {
 		label = "unmark"

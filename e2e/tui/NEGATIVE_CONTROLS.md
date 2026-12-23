@@ -3057,6 +3057,7 @@ session's text.
 | Enter does not focus the pane | `NavigatorActivate`: the `focusWindowByID` call cut | `TestNavigatorFindsAPaneByScreenText` ("enter switched to work but left the focus on ...") | **caught** |
 | The other machines are not listed | `navigatorSessions`: the `FederationHosts` loop given no hosts | `TestNavigatorListsAHostPane` ("the navigator never showed" far-shell @ build) | **caught** |
 | The daemon does not check pane grants | `dispatchVerbLine`: the `checkGrants` call cut | `TestListWindowsAllHoldsToTheReadGrant` ("a pane holding read alone listed the other session") | **caught** |
+| A close leaves the navigator | `NavigatorCloseSelected`: a `CloseNavigator` call first | `TestNavigatorActionsComeBack` ("cancel did not come back to the navigator") | **caught** |
 
 ### Review fixes for the navigator
 

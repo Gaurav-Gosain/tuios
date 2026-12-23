@@ -15,6 +15,10 @@ func runContextMenuAction(action string, o *app.OS) (*app.OS, tea.Cmd) {
 		o.ClearMenuTarget()
 		return o, nil
 	}
+	if cmd, ok := o.NavigatorRunMenu(action); ok {
+		o.ClearMenuTarget()
+		return o, cmd
+	}
 	dispatcher := GetDispatcher()
 	if !dispatcher.HasAction(action) {
 		o.ClearMenuTarget()
@@ -48,6 +52,11 @@ func handleContextMenuKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		action := o.ContextMenuSelectedAction()
 		o.CloseContextMenu()
 		return runContextMenuAction(action, o)
+	default:
+		if action := o.ContextMenuKeyAction(commandKey(msg)); action != "" {
+			o.CloseContextMenu()
+			return runContextMenuAction(action, o)
+		}
 	}
 	return o, nil
 }

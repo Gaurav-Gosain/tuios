@@ -219,13 +219,20 @@ func (m *OS) RenameDialogTitle() string {
 		}
 		return "rename session"
 	case RenameWorkspace:
-		if slot, err := strconv.Atoi(m.RenameTargetID); err == nil {
-			return "rename workspace " + strconv.Itoa(m.workspaceDisplayNumber(slot))
+		in := ""
+		if m.renameSession != "" {
+			in = " in " + m.renameSessionLabel
 		}
-		return "rename workspace " + m.RenameTargetID
+		if slot, err := strconv.Atoi(m.RenameTargetID); err == nil {
+			return "rename workspace " + strconv.Itoa(m.workspaceDisplayNumber(slot)) + in
+		}
+		return "rename workspace " + m.RenameTargetID + in
 	case RenameNote:
 		return "note for " + m.SessionLabel(m.RenameTargetID)
 	default:
+		if m.renameSession != "" {
+			return "rename pane in " + m.renameSessionLabel
+		}
 		return "rename"
 	}
 }
@@ -237,27 +244,27 @@ func (m *OS) RenameDialogTitle() string {
 func (m *OS) CommitRename() tea.Cmd {
 	kind, target := m.RenameKind, m.RenameTargetID
 	label := strings.TrimSpace(m.rename.String())
-	machine, seed := m.renameMachine, m.renameSeed
+	machine, seed, in := m.renameMachine, m.renameSeed, m.renameSession
 	defer m.EndRename()
 
-	if kind == RenameSession && machine != "" {
+	if machine != "" {
 		if label == seed {
 			return nil
 		}
-		verb, params, ok := renameVerb(kind, target, "", label)
+		verb, params, ok := renameVerbElsewhere(kind, target, in, label)
 		if !ok {
 			return nil
 		}
 		send := labelVerbCmd(agentMailDial(m.machineDialer(machine)), "Rename", verb, params)
 		return func() tea.Msg {
-			msg := send()
-			if applied, ok := msg.(RenameAppliedMsg); ok {
-				if refusal := linkRefusal(machine, applied.Err); refusal != "" {
-					applied.Err = errors.New(refusal)
-					return applied
-				}
+			applied, _ := send().(RenameAppliedMsg)
+			if refusal := linkRefusal(machine, applied.Err); refusal != "" {
+				applied.Err = errors.New(refusal)
 			}
-			return msg
+			if kind == RenameSession {
+				applied.host, applied.session, applied.name = machine, target, label
+			}
+			return applied
 		}
 	}
 
@@ -304,11 +311,22 @@ func renameVerb(kind RenameKind, target, sessionName, label string) (string, map
 	}
 }
 
+func renameVerbElsewhere(kind RenameKind, target, sessionName, label string) (string, map[string]any, bool) {
+	if kind != RenameWindow {
+		return renameVerb(kind, target, sessionName, label)
+	}
+	if target == "" || sessionName == "" {
+		return "", nil, false
+	}
+	return "set-window", map[string]any{"session": sessionName, "window": target, "name": label}, true
+}
+
 // EndRename clears the rename state, committed or cancelled.
 func (m *OS) EndRename() {
 	m.RenameKind = RenameNone
 	m.RenameTargetID = ""
 	m.renameMachine, m.renameSeed = "", ""
+	m.renameSession, m.renameSessionLabel = "", ""
 	m.rename.Set("")
 	m.renameHit = overlay.Rect{}
 	m.renameClearHit = overlay.Rect{}

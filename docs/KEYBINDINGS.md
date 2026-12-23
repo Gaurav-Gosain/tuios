@@ -733,8 +733,17 @@ sessions on the machines in `[hosts]` are in the tree too. The action is
 | `m` | Mark the pane or workspace under the cursor to move, or take the mark off |
 | `p` | Move the marked pane or workspace to the row under the cursor |
 | `u` | Undo the last move, for the last 20 moves while the navigator is open |
+| `r` | Rename the session, workspace or pane under the cursor |
+| `x` | Close the session, workspace or pane under the cursor. tuios asks first |
+| `.`, right-click | Open a menu with the actions of the row |
 | `esc` | Take the mark off, then close the navigator |
 | `q` | Close the navigator |
+
+After you rename, move or close a row, the navigator is still open with its
+list read again. It is also open after you cancel. Only `enter`, `esc` and
+`q` leave it. The actions work on the rows of other sessions and of the
+machines in `[hosts]` too. In the menu, press the key at the right of a row to
+run it.
 
 The navigator has three boxes. Search is at the top and shows how many panes
 match, as `3/7`. Panes is the list. Preview shows the screen of the pane under
