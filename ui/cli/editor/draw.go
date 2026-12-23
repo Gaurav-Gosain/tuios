@@ -683,6 +683,8 @@ func (e *Editor) drawStart() {
 			cardW = (w - 4) / 2
 			cardH = (height - 7) / 3
 		}
+		lines := (len(ideas) + e.geo.cols - 1) / e.geo.cols
+		y = max((height-5-lines*cardH)/2, 1)
 	}
 	p.center(0, y, w, "What do you want to make?", h.ink, true)
 	p.center(0, y+1, w, cut("Pick one and change it, or start with an empty page.", w-2), h.dim, false)
