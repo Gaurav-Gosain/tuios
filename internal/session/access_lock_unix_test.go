@@ -4,6 +4,7 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,6 +91,63 @@ func TestReadsAtOnceKeepTheLockAndTheLayout(t *testing.T) {
 	wg.Wait()
 	if mode() != 0 {
 		t.Errorf("the file is open again: mode %o", mode())
+	}
+}
+
+// TestTwoProcessesReadALockedSession: two processes that restore the same
+// locked session at once wait for each other, and both get the layout. When one
+// stays in the read, the other says that the file is locked and changes nothing.
+func TestTwoProcessesReadALockedSession(t *testing.T) {
+	read := func() error {
+		st, dropped, err := loadResurrectionState("crew", true)
+		if err != nil || !dropped || len(st.Windows) != 1 || st.Windows[0].Title != "kept" {
+			return fmt.Errorf("read %+v, dropped %v: %w", st, dropped, err)
+		}
+		return nil
+	}
+	if dir := os.Getenv("TUIOS_TEST_READ_BOTH"); dir != "" {
+		defer useResurrectionDir(dir)()
+		failed := 0
+		for range 300 {
+			if err := read(); err != nil {
+				failed++
+				t.Log(err)
+			}
+		}
+		if failed > 0 {
+			t.Errorf("%d of 300 reads failed", failed)
+		}
+		return
+	}
+	path, mode := lockedCrew(t)
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			cmd := exec.Command(os.Args[0], "-test.run=^TestTwoProcessesReadALockedSession$")
+			cmd.Env = append(os.Environ(), "TUIOS_TEST_READ_BOTH="+filepath.Dir(path))
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Errorf("%v: %.600s", err, out)
+			}
+		})
+	}
+	wg.Wait()
+	if mode() != 0 {
+		t.Errorf("the file is open again: mode %o", mode())
+	}
+	release, err := holdSavedDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(path)
+	if err := read(); !errors.Is(err, errSavedLocked) {
+		t.Errorf("a read beside a process that stays in the read gives %v", err)
+	}
+	if after, _ := os.Stat(path); !sameChange(before, after) {
+		t.Error("the refused read changed the file")
+	}
+	release()
+	if err := read(); err != nil {
+		t.Errorf("the layout is lost: %v", err)
 	}
 }
 

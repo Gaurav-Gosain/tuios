@@ -6,10 +6,12 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -37,6 +39,11 @@ func lockSaved(path string) bool {
 var (
 	errSavedLocked = errors.New("tuios locked this file because it could not save a change of access. The next start of tuios restores the session without access")
 	unlockSavedMu  sync.Mutex
+)
+
+const (
+	unlockSavedWait  = 5 * time.Second
+	unlockSavedRetry = time.Millisecond
 )
 
 func readSaved(path string, unlock bool) (data []byte, doubt bool, err error) {
@@ -70,6 +77,11 @@ func readSaved(path string, unlock bool) (data []byte, doubt bool, err error) {
 func readLocked(path string) ([]byte, error) {
 	unlockSavedMu.Lock()
 	defer unlockSavedMu.Unlock()
+	release, err := holdSavedDir(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	_ = os.Chmod(path, 0o400)
 	f, err := os.Open(path)
 	if err != nil {
@@ -82,6 +94,30 @@ func readLocked(path string) ([]byte, error) {
 		_ = f.Close()
 	}()
 	return io.ReadAll(f)
+}
+
+func holdSavedDir(dir string) (release func(), err error) {
+	if runtime.GOOS == "windows" {
+		return func() {}, nil
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	for end := time.Now().Add(unlockSavedWait); ; time.Sleep(unlockSavedRetry) {
+		err = lockFileExclusive(f)
+		if err == nil {
+			return func() { _ = f.Close() }, nil
+		}
+		if !errors.Is(err, ErrDaemonStarting) {
+			_ = f.Close()
+			return nil, err
+		}
+		if time.Now().After(end) {
+			_ = f.Close()
+			return nil, errSavedLocked
+		}
+	}
 }
 
 func lockTakenAccess(path string, data []byte) bool {
