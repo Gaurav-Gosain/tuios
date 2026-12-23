@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -195,10 +196,16 @@ func TestAgentLogUsesJoinedActivity(t *testing.T) {
 		{"antigravity", `{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-24T14:45:35Z","thinking":"Private reasoning","content":"I will check the build.","tool_calls":[{"name":"run_command","args":{"CommandLine":"go test ./demo"}}]}`, "I will check the build."},
 		{"codex", `{"timestamp":"2026-11-24T14:45:35Z","type":"response_item","payload":{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"I will read the example."}]}}`, "I will read the example."},
 	} {
+		if tc.id == "codex" && runtime.GOOS != "linux" {
+			continue
+		}
 		sess := makeSessionWithWindow(t, d, tc.id)
 		id := sess.GetState().Windows[0].ID
 		path := writeTranscript(t, t.TempDir(), "log.jsonl", tc.body+"\n")
 		agentInPane(t, d, sess, id, map[string]string{"antigravity": "agy", "codex": "codex"}[tc.id], "exec 3<'"+path+"'\nsleep 600\n")
+		if tc.id == "codex" {
+			waitForOpenTranscript(t, sess, id, path)
+		}
 		_, _, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: tc.id})
 		if err != nil {
 			t.Fatal(err)

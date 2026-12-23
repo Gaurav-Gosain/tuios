@@ -2,6 +2,7 @@ package session
 
 import (
 	"os"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -219,12 +220,22 @@ func TestStallChecksTheReportedTool(t *testing.T) {
 	}
 }
 
+func waitForOpenTranscript(t *testing.T, s *Session, id, path string) {
+	t.Helper()
+	pid := s.transcriptReporter(id).pid
+	eventually(t, "the agent opens the transcript", 5*time.Second, func() bool { return hasConversationOpen(pid, path) })
+}
+
 func TestStallChecksFreshCodexProgress(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("The test reads open files from procfs.")
+	}
 	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1, AgentStallTimeout: -1})
 	s := makeSessionWithWindow(t, d, "demo")
 	id := s.GetState().Windows[0].ID
 	path := writeTranscript(t, t.TempDir(), convA+".jsonl", "")
 	agentInPane(t, d, s, id, "codex", "exec 3<'"+path+"'\nsleep 600\n")
+	waitForOpenTranscript(t, s, id, path)
 	_, _, _ = s.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: "codex"})
 	backdateAgentClaim(t, s, id, time.Minute)
 	now := time.Now()
