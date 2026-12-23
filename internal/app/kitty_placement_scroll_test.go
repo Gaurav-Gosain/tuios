@@ -11,6 +11,13 @@ import (
 	"tuios.dev/vt"
 )
 
+func skipWithoutRowNumbers(t *testing.T) {
+	t.Helper()
+	if vt.Backend == "ghostty" {
+		t.Skip("the ghostty backend does not number its history or report a reflow")
+	}
+}
+
 func skipWithoutLineShifts(t *testing.T) {
 	t.Helper()
 	if vt.Backend == "ghostty" {
@@ -85,6 +92,9 @@ func TestKittyPlacementFollowsMainScreenScroll(t *testing.T) {
 		{"history at its cap", 50, 80},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.historyCap > 0 {
+				skipWithoutRowNumbers(t)
+			}
 			m, win := newScrollKittyOS(t, tc.historyCap)
 			writePane(t, win, "\x1b[24;1H"+strings.Repeat("fill\n", tc.fill))
 			placeScrollTestImage(t, win, 7, 10, 4)
@@ -112,6 +122,7 @@ func TestKittyPlacementFollowsAltScreenScroll(t *testing.T) {
 }
 
 func TestKittyPlacementFollowsItsTextThroughAReflowAtTheHistoryCap(t *testing.T) {
+	skipWithoutRowNumbers(t)
 	m, win := newScrollKittyOS(t, 50)
 	writePane(t, win, "\x1b[24;1H"+strings.Repeat("fill\r\n", 80))
 	writePane(t, win, "IMGROW\r")
