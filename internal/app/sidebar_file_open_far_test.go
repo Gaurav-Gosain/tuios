@@ -2,12 +2,13 @@ package app
 
 import (
 	"encoding/json"
-	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/openedcopy"
-	"github.com/adrg/xdg"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/openedcopy"
+	"github.com/adrg/xdg"
 )
 
 func TestFarOpenRefreshOnlyConfirmedCopy(t *testing.T) {

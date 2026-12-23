@@ -2,9 +2,10 @@ package session
 
 import (
 	"encoding/json"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // SnoozeUntilChange is the snoozed_until of an item that sleeps until its fact

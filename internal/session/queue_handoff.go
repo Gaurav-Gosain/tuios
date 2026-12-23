@@ -2,8 +2,9 @@ package session
 
 import (
 	"cmp"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const queueTypingWait = 5 * time.Second

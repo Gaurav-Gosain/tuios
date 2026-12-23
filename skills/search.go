@@ -1,10 +1,11 @@
 package skills
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // Section is one part of the skill under a heading, for help that answers

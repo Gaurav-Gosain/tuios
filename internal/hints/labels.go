@@ -1,10 +1,11 @@
 package hints
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // DefaultAlphabet is the home row, which is where tmux-fingers and kitty's
