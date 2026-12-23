@@ -7,6 +7,14 @@ Welcome to Antigravity CLI
 Sign in with Google to continue.
 =====
 # harness: antigravity
+# want: needs_input
+# how: derived. The sign-in request under a divider, with no prompt box.
+---
+Welcome to Antigravity CLI
+──────────────────────────────────────────────────────────────────────────────
+Sign in with Google to continue.
+=====
+# harness: antigravity
 # want: idle
 # box: empty
 # how: derived from the idle capture of 1.6.2 with a reply that names a button.

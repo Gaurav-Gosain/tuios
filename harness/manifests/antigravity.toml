@@ -47,8 +47,8 @@ message  = "Sign in to Antigravity in the pane."
 region   = "bottom_non_empty_lines(8)"
 any      = ["sign in with google", "sign in to antigravity", "press enter to sign in", "open this url to sign in"]
 # The sign-in screen has no prompt box. With one on the screen, the words are
-# part of a reply.
-not_regex = ['^─{3,}$']
+# part of a reply. A divider alone is no box.
+not_regex = ['^─{3,}\n>', '^─{3,}\n\? for shortcuts\b']
 
 # Dialogs replace the prompt box and end with a key-hint row directly above
 # the "esc to cancel" footer. Some captures hold only the two footer rows. A custom status line can follow them, so
