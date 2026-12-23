@@ -741,31 +741,25 @@ func (a *App) leaveNote(st *reviewState, n reviewNote) {
 	}
 }
 
-func (a *App) moveNote(st *reviewState, v *fileView, f *review.File, n reviewNote, by int) {
-	at := -1
-	for i, r := range v.rows {
-		if r.kind != rowLine {
-			continue
-		}
-		if side, num := lineSide(f.Hunks[r.h].Lines[r.l]); side == n.Side && num == n.Line {
-			at = i
-			break
+func noteContext(f *review.File, n review.Note) ([]review.Line, int) {
+	for _, h := range f.Hunks {
+		for i, l := range h.Lines {
+			if side, num := lineSide(l); side == n.Side && num == n.Line {
+				return h.Lines, i
+			}
 		}
 	}
-	if at < 0 {
-		return
-	}
-	for i := at + by; i >= 0 && i < len(v.rows); i += by {
-		if v.rows[i].kind != rowLine {
-			continue
-		}
-		l := f.Hunks[v.rows[i].h].Lines[v.rows[i].l]
-		a.changeNotes(st, func(x *reviewNotes) {
-			j := x.find(n.ID)
-			x.Notes[j].Side, x.Notes[j].Line = lineSide(l)
-			x.Notes[j].Quote = review.CleanQuote(l.Text)
-		})
-		return
+	return nil, -1
+}
+
+func (a *App) moveNote(st *reviewState, n reviewNote, l review.Line) {
+	if a.changeNotes(st, func(x *reviewNotes) {
+		j := x.find(n.ID)
+		x.Notes[j].Side, x.Notes[j].Line = lineSide(l)
+		x.Notes[j].Quote = review.CleanQuote(l.Text)
+	}) {
+		st.focus = n.ID
+		st.view(n.Path).want = &reviewRowKey{kind: rowNote, note: n.ID}
 	}
 }
 

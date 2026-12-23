@@ -496,3 +496,49 @@ func TestACrashWhileSendingSendsOnce(t *testing.T) {
 		t.Fatal("a note that was not sent is gone")
 	}
 }
+
+func TestNoteShowsItsNeighboursAndMovesTheDraft(t *testing.T) {
+	const path = "main.go"
+	f := added(path, 1, 8)
+	f.Hunks[0].Lines[2] = review.Line{Op: review.OpDelete, Old: 2, Text: "removed"}
+	r, _ := reviewApp(t, 390, 844, f)
+	r.openReview(t, 0)
+	click(t, r.tt, r.line(t, path, 4))
+	r.tt.Type("Keep this.")
+	r.tt.SetInsets(24, 0, 300, 0)
+	frames(r.tt)
+	for _, text := range []string{"removed", textOf(path, 4), textOf(path, 5)} {
+		if strings.Count(strings.Join(r.tt.Texts(), "\n"), text) < 2 {
+			t.Fatalf("missing context for %q in %q", text, r.tt.Texts())
+		}
+	}
+	click(t, r.tt, "Move the note up")
+	if !r.tt.HasText("Note on removed line 2") {
+		t.Fatal(r.tt.Texts())
+	}
+	click(t, r.tt, "Move the note down")
+	click(t, r.tt, "Move the note up")
+	click(t, r.tt, "Save note")
+	if got := r.kept(t); len(got) != 1 || got[0].Text != "Keep this." || got[0].Side != review.SideOld || got[0].Line != 2 || got[0].Quote != "removed" {
+		t.Fatalf("saved %+v", got)
+	}
+}
+
+func TestMoveNoteKeepsSaveAboveKeyboard(t *testing.T) {
+	f := added("forecast.go", 1, 6)
+	f.Hunks[0].Lines[3].Text = "    return \"Summer forecast for region 40\""
+	r, _ := reviewApp(t, 390, 844, f)
+	r.openReview(t, 0)
+	click(t, r.tt, r.line(t, f.Path, 3))
+	r.tt.Type("Check the season.")
+	r.tt.SetInsets(24, 0, 300, 0)
+	frames(r.tt)
+	click(t, r.tt, "Move the note down")
+	frames(r.tt)
+	for _, label := range []string{"Move the note up", "Note", "Save note"} {
+		n, ok := r.tt.Access(label)
+		if !ok || n.Bounds.Y+n.Bounds.H > 544 || n.Bounds.Y < 24 {
+			t.Fatalf("%s is under the keyboard: %+v", label, n.Bounds)
+		}
+	}
+}

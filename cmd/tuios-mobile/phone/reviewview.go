@@ -688,20 +688,41 @@ func (a *App) noteEditor(c *ui.Context, s *Style, st *reviewState, v *fileView, 
 		}
 	}
 	tight := a.tightTyping()
-	if !tight {
+	if !gone {
+		lines, at := noteContext(f, n.Note)
 		ui.Row(c.Key("title")).Padding(4, 4, 0, 16).AlignItems(ui.Center).Children(func() {
 			s.Txt(c, noteWords(n.Note), s.Type.Section, s.Text2).FontFeatures("tnum").Wrap().Grow(1).Basis(0).MinWidth(0)
-			if gone {
-				ui.Box(c).Height(48)
-				return
+			if at > 0 && s.IconButton(c.Key("up"), "chevron-up", "Move the note up", 48, false).Clicked() {
+				a.moveNote(st, n, lines[at-1])
 			}
-			if s.IconButton(c.Key("up"), "chevron-up", "Move the note up", 48, false).Clicked() {
-				a.moveNote(st, v, f, n, -1)
-			}
-			if s.IconButton(c.Key("down"), "chevron-down", "Move the note down", 48, false).Clicked() {
-				a.moveNote(st, v, f, n, 1)
+			if at+1 < len(lines) && s.IconButton(c.Key("down"), "chevron-down", "Move the note down", 48, false).Clicked() {
+				a.moveNote(st, n, lines[at+1])
 			}
 		})
+		if !tight {
+			ui.Column(c.Key("context")).Margin(0, 12, 10, 12).Children(func() {
+				for i := max(0, at-1); i <= min(len(lines)-1, at+1); i++ {
+					l := lines[i]
+					_, number := lineSide(l)
+					row := ui.Row(c).Padding(2, 4).Gap(8)
+					ink := s.Text3
+					if i == at {
+						row.Background(s.Sel).Radius(4)
+						ink = s.Text
+					}
+					row.Children(func() {
+						s.Mono(c, itoa(number), fontGutter, ink).Shrink(0)
+						code := s.Mono(c, l.Text, fontCode, ink).Grow(1).Basis(0).MinWidth(0).Ellipsis("...")
+						if i == at {
+							code.Wrap().MaxLines(3)
+						} else {
+							code.SingleLine()
+						}
+					})
+				}
+			})
+		}
+	} else if !tight {
 		a.oldLine(c, s, n.Note, st.gone(n.Path))
 	}
 	field := ui.Row(c.Key("field")).PaddingX(12).Gap(8).AlignItems(ui.End)
@@ -717,6 +738,7 @@ func (a *App) noteEditor(c *ui.Context, s *Style, st *reviewState, v *fileView, 
 			save()
 		}
 		if st.focus == n.ID {
+			v.typed = typedNote{}
 			box.Focus()
 			st.focus = ""
 		}
