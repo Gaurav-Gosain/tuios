@@ -17,6 +17,16 @@ func family() string {
 	return strings.Join([]string{"👨", "👩", "👧", "👦"}, string(joiner))
 }
 
+func TestOpeningAnOldFileChangesNothing(t *testing.T) {
+	const old = `<tml version="1" title="Old"><col><card border="true" title="Hi" role="info-tint"><text>Hello</text></card></col></tml>`
+	saved := 0
+	_, h := host(t, Options{Source: []byte(old), Save: func(string, []byte) error { saved++; return nil }}, 100, 30)
+	h.Press("ctrl+c")
+	if saved > 0 {
+		t.Fatal("the editor wrote the file with no change")
+	}
+}
+
 func TestAnEmojiIsOneLetter(t *testing.T) {
 	src := strings.Replace(flagged, "FAMILY", family(), 1)
 	e, h := host(t, Options{Source: []byte(src)}, 120, 36)

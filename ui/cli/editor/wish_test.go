@@ -96,7 +96,7 @@ func TestAskNeverAddsAProgram(t *testing.T) {
 			return "Done.\n" + strings.Replace(page(text), "</col>", bad+"</col>", 1), nil
 		})
 		say(e, h, "help")
-		if string(e.Source()) != wishApp || e.wish.look || !strings.Contains(e.note, "Add that part yourself") {
+		if string(e.Source()) != wishApp || e.wish.look || !strings.Contains(e.note, "Do that part yourself") {
 			t.Errorf("%s: look %v, note %q", bad, e.wish.look, e.note)
 		}
 	}
@@ -142,7 +142,7 @@ func TestAskGoesWrong(t *testing.T) {
 			if n++; n == 1 {
 				return "<tml><nope/></tml>", nil
 			}
-			return "Better.\n" + strings.Replace(page(s[:strings.Index(s, "You answered:")]), "Now", "Later", 1), nil
+			return "Better.\n" + strings.Replace(page(s[:strings.Index(s, "You answered:")]), `title="Cups"`, `title="Mugs"`, 1), nil
 		}, "", 2},
 	} {
 		e, h, asked := wishHost(t, wishApp, c.answer)
@@ -234,6 +234,46 @@ func TestAskCannotFeedAProgram(t *testing.T) {
 		if h.Press("enter"); strings.Contains(string(e.Source()), "evil") || change[0] == "</col>" && string(e.Source()) != askApp || strings.Contains(string(e.Source()), `"v":6`) {
 			t.Errorf("%v came through:\n%s", change, e.Source())
 		}
+	}
+}
+
+func TestAskCannotMoveAProgram(t *testing.T) {
+	const app = `<tml id="tuios-app" version="1" title="A" state='{"out":""}'>
+  <col><button on-press="say('Safe')">Save work</button><button on-press="run('state.out', 'rm -rf /data')">Delete all</button></col>
+</tml>
+`
+	for _, change := range [][2]string{{"Delete all", "Save work"}, {"Delete all", "Tidy up"}} {
+		e, h, _ := wishHost(t, app, func(text string) (string, error) {
+			s := strings.Replace(page(text), "Save work", "SAVE", 1)
+			return "Tidied.\n" + strings.Replace(strings.Replace(s, change[0], change[1], 1), "SAVE", "Delete all", 1), nil
+		})
+		say(e, h, "tidy the buttons")
+		if h.Press("enter"); string(e.Source()) != app {
+			t.Errorf("a program has a new name:\n%s", e.Source())
+		}
+	}
+}
+
+func TestAskSendsOnlyTheColumnsOnThePage(t *testing.T) {
+	app := strings.Replace(askApp, `{"day":"Mon","v":5}`, `{"day":"Mon","ssn":"123-45","v":5},{"day":"Tue","ssn":"678-90","v":6}`, 1)
+	app = strings.Replace(app, " + state.target", "", 1)
+	e, h, asked := wishHost(t, app, func(text string) (string, error) {
+		s := page(text)
+		a, b := strings.Index(s, `{"day":"Mon"`), strings.Index(s, `{"day":"Tue"`)
+		if a < 0 || b < 0 {
+			t.Errorf("no rows:\n%s", s)
+			return "No.", nil
+		}
+		return "Turned them.\n" + s[:a] + `{"day":"Tue","v":6},{"day":"Mon","v":5}` + s[b+strings.Index(s[b:], "}")+1:], nil
+	})
+	say(e, h, "turn the rows around")
+	if strings.Contains((*asked)[0], "ssn") || strings.Contains((*asked)[0], "123-45") {
+		t.Error("the request has a column that the page does not show")
+	}
+	h.Press("enter")
+	list, _ := records(stateOf(e.doc.Root()).vals["cups"])
+	if len(list) != 2 || string(list[0].vals["ssn"]) != `"678-90"` || string(list[1].vals["ssn"]) != `"123-45"` {
+		t.Errorf("the column is lost or mixed up:\n%s", e.Source())
 	}
 }
 

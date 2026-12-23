@@ -7,7 +7,6 @@
 package editor
 
 import (
-	"bytes"
 	"embed"
 	"image"
 	"strings"
@@ -190,14 +189,10 @@ type paletteKey struct {
 func New(o Options) (*Editor, error) {
 	e := &Editor{opt: o, theme: o.Theme, limits: tml.PersonLimits(), hot: -1}
 	if o.Source != nil {
-		src := tidy(o.Source)
-		if err := e.load(src); err != nil {
+		if err := e.load(tidy(o.Source)); err != nil {
 			return nil, err
 		}
 		e.saved = true
-		if !bytes.Equal(src, o.Source) {
-			e.save()
-		}
 	}
 	return e, nil
 }

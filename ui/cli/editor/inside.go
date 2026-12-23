@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"tuios.dev/cell"
 	"tuios.dev/cellstr"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
@@ -132,6 +131,7 @@ type contents struct {
 	lines []string
 	top   int
 	room  int
+	read  bool
 }
 
 func (m *makeApp) look() {
@@ -204,12 +204,16 @@ func (m *makeApp) drawInside() {
 		more = "This is the end"
 	}
 	p.text(x, last, cut(more, w), h.dim, false)
-	k := m.hitPill(x, last+2, " Save this copy ", h.green, h.on, m.save) + 1
-	back := " Go back "
-	if k+ui.Width(back) > w {
-		p.text(x, last+3, "Go back", h.dim, false)
-		m.hit(cell.Rect{X: x, Y: last + 3, W: 7, H: 1}, func() { m.inside, m.at = nil, -1 })
-		return
+	if n.top+n.room >= len(lines) {
+		n.read = true
 	}
+	label, do, back := " Save this copy ", m.save, " Go back "
+	if ui.Width(label+back)+5 > w {
+		label = " Save it "
+	}
+	if !n.read {
+		label, do = " Show more ", func() { n.top += max(n.room-1, 1) }
+	}
+	k := m.hitPill(x, last+2, label, h.green, h.on, do) + 1
 	m.hitPill(x+k, last+2, back, token.Mix(h.bg, h.dim, 0.5), h.ink, func() { m.inside, m.at = nil, -1 })
 }

@@ -58,6 +58,7 @@ type Host struct {
 	out           []byte
 	events        chan uv.Event
 	posted        chan ui.Event
+	gone          chan struct{}
 	cancel        context.CancelFunc
 	top           int
 	inline        bool
@@ -96,7 +97,11 @@ func Open(opt Options) (*Host, error) {
 	h.events = make(chan uv.Event, 64)
 	h.posted = make(chan ui.Event, 8)
 	r := uv.NewTerminalReader(tty, os.Getenv("TERM"))
-	go func() { _ = r.StreamEvents(ctx, h.events) }()
+	h.gone = make(chan struct{})
+	go func() {
+		_ = r.StreamEvents(ctx, h.events)
+		close(h.gone)
+	}()
 
 	var b []byte
 	b = append(b, "\x1b[?25l\x1b[?2004h"...)
@@ -135,6 +140,8 @@ wait:
 			case uv.PrimaryDeviceAttributesEvent:
 				break wait
 			}
+		case <-h.gone:
+			break wait
 		case <-deadline.C:
 			break wait
 		}
@@ -193,6 +200,13 @@ func (h *Host) Run(draw func(f *ui.Frame), update func(ev ui.Event) bool) error 
 			}
 		case <-tick:
 		case <-end:
+			return ErrStopped
+		case <-h.gone:
+			for len(h.events) > 0 {
+				if ev, ok := h.event(<-h.events); ok && update(ev) {
+					return nil
+				}
+			}
 			return ErrStopped
 		case <-winch:
 			h.resize()

@@ -8,6 +8,7 @@ import (
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
+	"tuios.dev/ui/uitest"
 )
 
 type workshop struct {
@@ -84,7 +85,7 @@ func TestMakeMyApp(t *testing.T) {
 		if has(t, h, "This goes to your friend"); w.last.System != "" && w.last.System != "linux" {
 			t.Fatal("a copy came before the list of what is in it")
 		}
-		click(t, h, "Save this copy")
+		saveCopy(t, h)
 		until("shop-linux.zip")
 		if s := string(w.last.Source); strings.Contains(s, "587") || strings.Contains(s, "sales.csv") {
 			t.Fatalf("the copy has private things:\n%s", s)
@@ -95,7 +96,7 @@ func TestMakeMyApp(t *testing.T) {
 		if has(t, h, "This goes to your friend"); w.last.System != "" && w.last.System != "linux" {
 			t.Fatal("a copy came before the list of what is in it")
 		}
-		click(t, h, "Save this copy")
+		saveCopy(t, h)
 		until("shop-mac.zip")
 		has(t, h, "cannot open it")
 		if s := string(w.last.Source); !strings.Contains(s, "587") || strings.Contains(s, "sales.csv") {
@@ -105,4 +106,19 @@ func TestMakeMyApp(t *testing.T) {
 		<-w.closed
 		has(t, h, "Your app")
 	}
+}
+
+func saveCopy(t *testing.T, h *uitest.Host) {
+	t.Helper()
+	for strings.Contains(h.Text(), "Show more") {
+		has(t, h, "more lines below")
+		click(t, h, "Show more")
+	}
+	for _, label := range []string{"Save this copy", "Save it"} {
+		if strings.Contains(h.Text(), label) {
+			click(t, h, label)
+			return
+		}
+	}
+	t.Fatalf("no way to save:\n%s", h.Text())
 }

@@ -114,7 +114,10 @@ func (m *makeApp) close() {
 
 func (m *makeApp) hints() []string {
 	if m.inside != nil {
-		return []string{"Up and down", "to read it all", "Enter", "to save the copy", "Esc", "to go back"}
+		if !m.inside.read {
+			return []string{"Enter", "to show more", "Esc", "to go back"}
+		}
+		return []string{"Enter", "to save the copy", "Up and down", "to read it again", "Esc", "to go back"}
 	}
 	if m.app == nil {
 		return []string{"Esc", "to go on building"}

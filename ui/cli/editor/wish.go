@@ -29,7 +29,7 @@ type Helper struct {
 var wishGuide string
 
 const (
-	outsideAsk = "This change needs a file, a program or a web address. Add that part yourself."
+	outsideAsk = "This change is for a file, a program or a web address. Do that part yourself."
 	decideNow  = "Choose Keep it or Put it back first."
 )
 

@@ -108,6 +108,55 @@ func TestShareShowsAllThatGoes(t *testing.T) {
 	}
 }
 
+const leakyApp = `<tml id="tuios-app" version="1" title="Sales from /home/alice/sales.csv ({state.n})" state='{"n":1,"info":{"Jane Doe":"secret-val","ok":2},"where":"C:\\\\Users\\\\Alice Smith\\\\tax, 2025\\\\q1"}'>
+  <col gap="1" pad="1 3">
+    <card title="From /home/alice/q4.csv ({state.n})"><stat label="" value="1"/></card>
+    <text>Notes in /home/alice/my taxes/secret_ledger and C:\Users\Alice Smith\payroll.csv</text>
+    <text>{state.info.ok} {state.where} {'~/alice/Mia\'s plans'} and 5 /day or yes/no at https://example.com/home/page</text>
+    <text>Look:/Volumes/Alice Disk/a b. It is late</text>
+    <text>My Best Sales.csv</text>
+    <button on-press="say('See /home/alice/payroll.pdf and Co'); copy('file:///home/alice/x y/z')">Help</button>
+  </col>
+  <data bind="state.rows" format="csv" file="/srv/My Best Sales.csv"/>
+</tml>`
+
+func TestShareTakesOutEachPath(t *testing.T) {
+	d, err := edit.Open([]byte(leakyApp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, own := range []bool{false, true} {
+		src, _, err := share(*d, own)
+		if err != nil {
+			t.Fatal(err)
+		}
+		valid(t, src)
+		s := string(src)
+		for _, secret := range []string{"alice", "Alice", "ledger", "payroll", "taxes", "Smith", "2025", "Disk", "plans", "Best", "Users", "sales.csv", "q4"} {
+			if strings.Contains(s, secret) {
+				t.Errorf("own %v: the copy has %q:\n%s", own, secret, s)
+			}
+		}
+		if strings.Contains(s, "Jane Doe") != own {
+			t.Errorf("own %v: Jane Doe:\n%s", own, s)
+		}
+		for _, want := range []string{"Sales from a file", "5 /day or yes/no at https://example.com/home/page", "It is late", "say('See a file"} {
+			if !strings.Contains(s, want) {
+				t.Errorf("own %v: the copy lost %q:\n%s", own, want, s)
+			}
+		}
+	}
+	for _, bad := range []string{`<text><a href="https://example.com/?p=/home/alice/x">Go</a></text>`} {
+		d, err := edit.Open([]byte(`<tml id="tuios-app" version="1" title="A"><col>` + bad + `</col></tml>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if src, _, err := share(*d, true); err == nil || !strings.Contains(err.Error(), "/home/alice/x") {
+			t.Errorf("the copy is written: %v\n%s", err, src)
+		}
+	}
+}
+
 func FuzzShare(f *testing.F) {
 	f.Add([]byte(secretApp))
 	f.Add([]byte(lostApp))

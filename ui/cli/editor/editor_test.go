@@ -190,11 +190,11 @@ func TestDemoFileIsSavedClean(t *testing.T) {
 	if _, _, err := tml.Check(src, nil); err == nil {
 		t.Fatal("the file of the demo is valid, so this tests nothing")
 	}
-	var saved []byte
-	e, h := host(t, Options{Source: src, Save: func(_ string, b []byte) error { saved = bytes.Clone(b); return nil }}, 150, 47)
+	e, h := host(t, Options{Source: src}, 150, 47)
+	saved := e.Source()
 	valid(t, saved)
-	if !bytes.Equal(saved, e.Source()) || e.doc.CanUndo() {
-		t.Error("the file on the disk is not the file in the editor")
+	if e.doc.CanUndo() {
+		t.Error("opening the file is a change")
 	}
 	if s := string(saved); !strings.Contains(s, "<!-- a note of mine -->") || strings.Contains(s, "info-tint") || !strings.Contains(s, loom.AppID) {
 		t.Errorf("not clean:\n%s", s)

@@ -14,7 +14,7 @@ import (
 const mostSamples = 8
 
 func share(d edit.Doc, own bool) (src []byte, left int, err error) {
-	gone := []string{}
+	gone, safe := []string{}, cleanerFor(d.Root())
 	for {
 		at, drops, set := outsideOf(d.Root())
 		if at == "" {
@@ -55,32 +55,14 @@ func share(d edit.Doc, own bool) (src []byte, left int, err error) {
 			return nil, 0, err
 		}
 	}
-	src = tml.FormatXML(withoutFileNames(d.Root()))
+	root := safe.clean(d.Root())
+	if s := safe.left(root); s != "" {
+		return nil, left, plainSentence("Your friend must not get this: " + cut(s, 40) + ". Take it out of your app, then try again.")
+	}
+	src = tml.FormatXML(root)
 	limits := tml.PersonLimits()
 	_, _, err = tml.Check(src, &tml.ValidateOptions{Limits: &limits})
 	return src, left, err
-}
-
-func withoutFileNames(root *tml.Node) *tml.Node {
-	root = root.Clone()
-	clean := func(s string) string { return hideFiles(s, func(string) string { return "a file" }) }
-	root.Walk(func(n *tml.Node, _ string) bool {
-		if n.IsText() {
-			n.Text = clean(n.Text)
-			return true
-		}
-		for i, a := range n.Attrs {
-			switch {
-			case a.Name == "href" || a.Name == "src" || strings.HasPrefix(a.Name, "on-"):
-			case a.Value.Kind == tml.KindString && !strings.Contains(a.Value.Str, "{"):
-				n.Attrs[i].Value.Str = clean(a.Value.Str)
-			case a.Value.Kind == tml.KindArray || a.Value.Kind == tml.KindObject:
-				n.Attrs[i].Value.Raw = json.RawMessage(clean(string(a.Value.Raw)))
-			}
-		}
-		return true
-	})
-	return root
 }
 
 type attrChange struct{ name, value string }
@@ -208,7 +190,24 @@ func optionsOf(s string) []string {
 	return out
 }
 
-func madeUpState(raw json.RawMessage, used map[string]bool) json.RawMessage {
+func namesIn(root *tml.Node) map[string]bool {
+	out := map[string]bool{}
+	root.Walk(func(n *tml.Node, _ string) bool {
+		all := n.Text
+		for _, a := range n.Attrs {
+			if a.Name != "state" {
+				all += " " + a.Value.Text()
+			}
+		}
+		for _, w := range nameWords.FindAllString(all, -1) {
+			out[w] = true
+		}
+		return true
+	})
+	return out
+}
+
+func madeUpState(raw json.RawMessage, used, named map[string]bool) json.RawMessage {
 	var v any
 	if json.Unmarshal(raw, &v) != nil {
 		return json.RawMessage("null")
@@ -228,7 +227,9 @@ func madeUpState(raw json.RawMessage, used map[string]bool) json.RawMessage {
 			}
 		case map[string]any:
 			for k := range x {
-				x[k] = change(x[k])
+				if x[k] = change(x[k]); !named[k] && !used[k] {
+					delete(x, k)
+				}
 			}
 		}
 		return v
@@ -241,12 +242,12 @@ func madeUpState(raw json.RawMessage, used map[string]bool) json.RawMessage {
 }
 
 func makeUp(d *edit.Doc) error {
-	st, used := stateOf(d.Root()), usedWords(d.Root())
+	st, used, named := stateOf(d.Root()), usedWords(d.Root()), namesIn(d.Root())
 	for _, k := range st.keys {
 		if list, ok := records(st.vals[k]); ok {
 			st.vals[k] = json.RawMessage(encode(samplesFor(list)))
 		} else {
-			st.vals[k] = madeUpState(st.vals[k], used)
+			st.vals[k] = madeUpState(st.vals[k], used, named)
 		}
 	}
 	if len(st.keys) > 0 {

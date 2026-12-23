@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,24 +21,12 @@ type hidden struct {
 	state  string
 	was    record
 	keys   []string
+	cut    map[string][]string
 }
 
 var (
-	fileWords = regexp.MustCompile(`(?i)(^|[\s"'(>;=,])((?:~|\.\.?)?(?:/[\p{L}\p{N}_.@%+-]+)+/?|[a-z]:\\[^\s"'<>&{}]+|\\\\[^\s"'<>&{}]+|[\p{L}\p{N}_.@%+-]+\.(?:csv|tsv|xlsx?|pdf|json|docx?|txt|md|png|jpe?g|gif|svg|webp|heic|zip|gz|tar|7z|db|sqlite3?|key|pem|p12|env|ya?ml|toml|ini|conf|cfg|xml|html?|log|sql|pptx?|numbers|pages|ods|odt|rtf|mp[34]|mov|wav|sh|bash|py|js|ts|rb|go|ps1|bat|exe|tml|eml|vcf|ics|bak|kdbx))\b`)
-	noteIn    = regexp.MustCompile(`(?s)<!--.*?-->`)
-	perTime   = regexp.MustCompile(`(?i)^/(s|sec|second|min|minute|h|hour|day|night|week|month|year|person|piece|cup|kg|g|l|km|mi)$`)
-	names     = regexp.MustCompile(`^(state|item|event|form|row|value)\.`)
+	noteIn = regexp.MustCompile(`(?s)<!--.*?-->`)
 )
-
-func hideFiles(s string, stand func(string) string) string {
-	return fileWords.ReplaceAllStringFunc(s, func(m string) string {
-		parts := fileWords.FindStringSubmatch(m)
-		if perTime.MatchString(parts[2]) || names.MatchString(parts[2]) {
-			return m
-		}
-		return parts[1] + stand(parts[2])
-	})
-}
 
 func outside(a tml.Attr) bool {
 	if !strings.HasPrefix(a.Name, "on-") {
@@ -73,15 +62,16 @@ func hide(base edit.Doc) (edit.Doc, hidden, error) {
 			return d, k, err
 		}
 	}
-	shown := record{vals: map[string]json.RawMessage{}}
+	k.cut = map[string][]string{}
+	shown, text := record{vals: map[string]json.RawMessage{}}, textIn(d.Root())
 	for _, key := range k.was.keys {
 		if usesState(d.Root(), key) {
-			shown.keys, shown.vals[key] = append(shown.keys, key), k.was.vals[key]
+			shown.keys, shown.vals[key] = append(shown.keys, key), k.withoutUnused(key, text)
 		} else {
 			k.keys = append(k.keys, key)
 		}
 	}
-	if len(k.keys) > 0 {
+	if len(k.keys)+len(k.cut) > 0 {
 		if err := setState(&d, shown); err != nil {
 			return d, k, err
 		}
@@ -108,6 +98,94 @@ func hide(base edit.Doc) (edit.Doc, hidden, error) {
 		return d, k, err
 	}
 	return *sent, k, nil
+}
+
+func textIn(root *tml.Node) string {
+	var b strings.Builder
+	root.Walk(func(n *tml.Node, _ string) bool {
+		b.WriteString(n.Text + "\n")
+		for _, a := range n.Attrs {
+			if a.Name != "state" {
+				b.WriteString(a.Value.Text() + "\n")
+			}
+		}
+		return true
+	})
+	return b.String()
+}
+
+func (k hidden) withoutUnused(key, text string) json.RawMessage {
+	raw := k.was.vals[key]
+	list, ok := records(raw)
+	if !ok {
+		return raw
+	}
+	var gone []string
+	for i, r := range list {
+		if r.vals == nil {
+			return raw
+		}
+		list[i].keys = slices.DeleteFunc(slices.Clone(r.keys), func(name string) bool {
+			if name == sampleKey || name == "role" || strings.Contains(text, name) {
+				return false
+			}
+			if !slices.Contains(gone, name) {
+				gone = append(gone, name)
+			}
+			return true
+		})
+	}
+	if len(gone) == 0 {
+		return raw
+	}
+	k.cut[key] = gone
+	return json.RawMessage(encode(list))
+}
+
+func (k hidden) columnsBack(key string, raw json.RawMessage) json.RawMessage {
+	was, _ := records(k.was.vals[key])
+	now, ok := records(raw)
+	gone := k.cut[key]
+	if !ok || len(gone) == 0 {
+		return raw
+	}
+	used := make([]bool, len(was))
+	same := func(a, b record) bool {
+		for _, name := range b.keys {
+			if !slices.Contains(gone, name) && !sameJSON(a.vals[name], b.vals[name]) {
+				return false
+			}
+		}
+		return true
+	}
+	for i, r := range now {
+		if r.vals == nil {
+			continue
+		}
+		at := -1
+		for j, o := range was {
+			if at < 0 && !used[j] && same(r, o) {
+				at = j
+			}
+		}
+		if at < 0 && len(now) == len(was) && !used[i] {
+			at = i
+		}
+		if at < 0 {
+			continue
+		}
+		used[at] = true
+		for _, name := range gone {
+			if v, ok := was[at].vals[name]; ok {
+				if _, there := r.vals[name]; !there {
+					r.keys = append(r.keys, name)
+				}
+				r.vals[name] = v
+			}
+		}
+		now[i] = r
+	}
+	return json.RawMessage(encode(now))
 }
 
 func usesState(root *tml.Node, key string) bool {
@@ -152,10 +230,15 @@ func (k hidden) back(d *edit.Doc) error {
 			return err
 		}
 	}
-	if len(k.keys) == 0 {
+	if len(k.keys)+len(k.cut) == 0 {
 		return nil
 	}
 	now := stateOf(d.Root())
+	for key := range k.cut {
+		if raw, ok := now.vals[key]; ok {
+			now.vals[key] = k.columnsBack(key, raw)
+		}
+	}
 	for _, key := range k.keys {
 		if _, ok := now.vals[key]; !ok {
 			now.keys = append(now.keys, key)
@@ -241,7 +324,7 @@ func reaches(root *tml.Node) (out map[string]int, live bool) {
 						if changes(strings.TrimPrefix(what, act.Name)) {
 							live, what = true, what+in
 						}
-						out[a.Name+" "+what]++
+						out[a.Name+" "+what+"\x00"+n.Type+" "+n.AttrString("title")+n.AttrString("label")+textIn(&tml.Node{Type: "row", Children: n.Children})]++
 					}
 				}
 			}
