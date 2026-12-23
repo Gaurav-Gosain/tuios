@@ -14,6 +14,7 @@ type fileSaver struct {
 	asked, saved uint64
 	busy         chan struct{}
 	write        func(path string, data []byte) error
+	onFailure    func(string, []byte)
 }
 
 func (f *fileSaver) save(path string, data []byte) {
@@ -31,7 +32,7 @@ func (f *fileSaver) run() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for f.busy != nil {
-		path, data, write, n := f.path, f.data, f.write, f.asked
+		path, data, write, failed, n := f.path, f.data, f.write, f.onFailure, f.asked
 		f.data = nil
 		f.mu.Unlock()
 		if write == nil {
@@ -40,6 +41,9 @@ func (f *fileSaver) run() {
 		err := write(path, data)
 		if err != nil {
 			LogError("Failed to save %s: %v", path, err)
+			if failed != nil {
+				failed(path, data)
+			}
 		}
 		f.mu.Lock()
 		if err == nil {

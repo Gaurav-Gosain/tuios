@@ -499,14 +499,20 @@ func (d *Daemon) readAccess(adopted bool) {
 	s.file.wait()
 	s.allowed.wait()
 	path := accessPath()
+	marker := ""
+	if socket := d.manager.SocketPath(); socket != "" {
+		marker = socket + ".revoked"
+	}
+	denied, denyErr := readRevocations(marker)
+	s.file.mu.Lock()
+	s.file.onFailure = func(path string, data []byte) { protectRevocations(path, data, marker) }
+	s.file.mu.Unlock()
 	data, err := os.ReadFile(path)
 	var allowed map[string]bool
 	guard, readErr := os.ReadFile(path + ".allowed")
-	if !errors.Is(readErr, os.ErrNotExist) {
-		if readErr != nil || jsonx.Unmarshal(guard, &allowed) != nil || allowed == nil {
-			LogError("Cannot verify saved access. Check %s.allowed and grant access again.", path)
-			allowed = map[string]bool{}
-		}
+	invalid := denyErr != nil || !errors.Is(readErr, os.ErrNotExist) && (readErr != nil || jsonx.Unmarshal(guard, &allowed) != nil || allowed == nil)
+	if invalid {
+		LogError("TUIOS cannot verify saved access. Check %s.allowed and the runtime directory.", path)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -520,7 +526,10 @@ func (d *Daemon) readAccess(adopted bool) {
 		return
 	}
 	for _, r := range saved {
-		if r != nil && r.State == AccessAllowed && (r.Guarded || allowed != nil) && !allowed[r.ID] {
+		if r != nil && r.State == AccessAllowed && (invalid || denied[r.ID] || r.Guarded && !allowed[r.ID]) {
+			if !invalid && !denied[r.ID] {
+				LogError("TUIOS cannot verify a grant in %s.allowed. Check the file and grant access again.", path)
+			}
 			continue
 		}
 		if r == nil || !d.accessStands(r) || (!adopted && (r.Offer || untilAgentEnds(r))) {
