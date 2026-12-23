@@ -2,7 +2,6 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
@@ -571,10 +570,9 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.max_fps", Type: OptionInt, Section: "appearance",
-		Description: fmt.Sprintf("Highest frame rate tuios draws at. Your terminal and monitor can show fewer frames. "+
-			"A value above what they can show does not make tuios smoother. "+
-			"0 uses %d. auto uses the refresh rate of your display. The range is %d to %d.",
-			DefaultFPS, MinConfiguredFPS, MaxFPSCap),
+		Description: "Highest frame rate tuios draws at. Your terminal and monitor can show fewer frames. " +
+			"A value above what they can show does not make tuios smoother. " +
+			"0 uses 60. auto uses the refresh rate of your display. The range is 10 to 240.",
 		Default: "0", Min: 0, Max: MaxFPSCap, Auto: true,
 	},
 	{
@@ -2058,14 +2056,14 @@ var optionSpecs = []Option{
 
 	{
 		Path: "pip.width", Type: OptionString, Section: "pip",
-		Description: fmt.Sprintf("Width of the picture-in-picture view, border included: cells (%d to %d) or percent of the pane area (30%%)", PiPMinWidth, PiPMaxWidth),
-		Default:     strconv.Itoa(PiPDefaultWidth),
+		Description: "Width of the picture-in-picture view, border included: cells (12 to 200) or percent of the pane area (30%)",
+		Default:     "40",
 		BoxSize:     true,
 	},
 	{
 		Path: "pip.height", Type: OptionString, Section: "pip",
-		Description: fmt.Sprintf("Height of the picture-in-picture view, border included: cells (%d to %d) or percent of the pane area (30%%)", PiPMinHeight, PiPMaxHeight),
-		Default:     strconv.Itoa(PiPDefaultHeight),
+		Description: "Height of the picture-in-picture view, border included: cells (3 to 100) or percent of the pane area (30%)",
+		Default:     "12",
 		BoxSize:     true,
 	},
 	{
