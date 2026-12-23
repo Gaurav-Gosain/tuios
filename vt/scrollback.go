@@ -213,6 +213,10 @@ func (sb *Scrollback) discarded() bool {
 	return true
 }
 
+var sbDataPool = sync.Pool{
+	New: func() any { return new([]byte) },
+}
+
 func (sb *Scrollback) tailChunk() *sbChunk {
 	if n := len(sb.chunks); n > 0 && len(sb.chunks[n-1].ends) < sbChunkLines {
 		return &sb.chunks[n-1]
@@ -231,7 +235,15 @@ func (sb *Scrollback) tailChunk() *sbChunk {
 			hint = prev.rawLen
 		}
 		if hint > 0 && hint <= 1<<20 {
-			nc.data = make([]byte, 0, hint)
+			sp := sbDataPool.Get().(*[]byte)
+			if cap(*sp) >= hint {
+				nc.data = (*sp)[:0]
+				*sp = nil
+				sbDataPool.Put(sp)
+			} else {
+				sbDataPool.Put(sp)
+				nc.data = make([]byte, 0, hint)
+			}
 		}
 		if nc.ends == nil {
 			nc.ends = make([]uint32, 0, sbChunkLines)
@@ -285,9 +297,15 @@ func (c *sbChunk) compress() {
 		return
 	}
 	if comp := lz4Compress(c.data); comp != nil {
-		c.rawLen = len(c.data)
+		old := c.data
+		c.rawLen = len(old)
 		c.data = comp
 		c.compressed = true
+		if cap(old) >= 4096 && cap(old) <= 1<<20 {
+			sp := sbDataPool.Get().(*[]byte)
+			*sp = old[:0]
+			sbDataPool.Put(sp)
+		}
 		return
 	}
 	if cap(c.data)-len(c.data) > cap(c.data)/4 {
