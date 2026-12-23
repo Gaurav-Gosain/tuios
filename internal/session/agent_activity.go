@@ -37,8 +37,7 @@ const (
 	ActivityToolDone = "tool_done"
 	// ActivityToolFailed is a tool call that failed. Text is the error.
 	ActivityToolFailed = "tool_failed"
-	// ActivityTurnEnd is the agent finishing a turn. Text is the first line
-	// of what it said last.
+	// ActivityTurnEnd is the agent finishing a turn. Text summarizes the reply.
 	ActivityTurnEnd = "turn_end"
 	// ActivityCommand is a command the pane's shell ran, from its OSC 133
 	// marks. Target is the command line and Exit its status.
@@ -114,7 +113,7 @@ type AgentActivityEntry struct {
 	OK *bool `json:"ok,omitempty"`
 	// Exit is a command's exit status, nil when the shell sent none.
 	Exit *int `json:"exit,omitempty"`
-	// Text is a prompt's first line, a failure, the first line a turn ended
+	// Text is a prompt's first line, a failure, what a turn ended
 	// with, a state entry's new state, or the subagent a subagent entry is
 	// about.
 	Text string `json:"text,omitempty"`
@@ -601,7 +600,7 @@ type AgentActivityRecap struct {
 	Commands int `json:"commands"`
 	// Tests is the newest command that reads as a test run, nil when none.
 	Tests *AgentActivityTest `json:"tests,omitempty"`
-	// LastSaid is the first line the newest turn ended with.
+	// LastSaid summarizes the newest completed reply.
 	LastSaid string `json:"last_said,omitempty"`
 	// State is the pane's agent state now.
 	State string `json:"state"`

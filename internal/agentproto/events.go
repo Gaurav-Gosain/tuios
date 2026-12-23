@@ -13,6 +13,9 @@ type Event interface{ isEvent() }
 type Text struct {
 	Text    string
 	Thought bool
+	// MessageID joins chunks of one reply. Replace discards its earlier text.
+	MessageID string
+	Replace   bool
 }
 
 // Tool is a tool call as it stands now: each event carries everything known

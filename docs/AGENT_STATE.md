@@ -2099,8 +2099,8 @@ The second line says the one thing the row's group is about:
   [Agent metadata](#agent-metadata)). With nothing running now, the message it
   reported, as before.
 - **Needs you:** the need word and what the pane asks, as above.
-- **Finished and not yet seen:** the turn's first line, which with the Claude
-  Code and Codex hooks is the first line of what the agent last said.
+- **Finished and not yet seen:** the end of the last paragraph in a protocol pane.
+  The Claude Code and Codex hooks show the first line of the reply.
 - **At rest** (idle, unknown, or finished and seen): nothing. A row at rest
   used to keep its last message; that note is old news, and the row's glyph
   already says it is at rest.
@@ -4985,7 +4985,8 @@ protocol itself, not from its screen, and reports it for its own pane with
 |---------------|--------|
 | The conversation opened | `idle` |
 | A prompt was sent | `working` |
-| The turn ended | `done`, with the reply's first line |
+| The turn ended | `done`, with the end of the last paragraph of the reply |
+| The turn reached a token or request limit | `errored`, with the reason |
 | The turn was cancelled | `idle` |
 | The turn failed, or the agent refused | `errored`, with why |
 | The agent asked permission | `needs_input`, kind `approval`, with the request's line |

@@ -74,8 +74,12 @@ func TestCodexTurn(t *testing.T) {
 	notify(p, "turn/completed", map[string]any{"threadId": "th-1", "turn": map[string]any{"id": "tu-1", "status": "completed"}})
 
 	var texts []string
-	for range 3 {
-		texts = append(texts, ev.next(t).(Text).Text)
+	for _, id := range []string{"m1", "m1", "m2"} {
+		piece := ev.next(t).(Text)
+		if piece.MessageID != id {
+			t.Errorf("message ID %q, want %q", piece.MessageID, id)
+		}
+		texts = append(texts, piece.Text)
 	}
 	if strings.Join(texts, "|") != "Hel|lo|Unstreamed" {
 		t.Errorf("texts = %q", texts)

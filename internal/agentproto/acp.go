@@ -326,7 +326,7 @@ func (a *ACP) onMessage(u *acp.MessageUpdate) {
 			a.msgs[key] = shown + s
 		}
 		if s != "" {
-			out = append(out, Text{Text: s, Thought: thought})
+			out = append(out, Text{Text: s, Thought: thought, MessageID: u.MessageID})
 		}
 	case acp.MessageReplace:
 		s := u.Text()
@@ -334,10 +334,10 @@ func (a *ACP) onMessage(u *acp.MessageUpdate) {
 		switch {
 		case strings.HasPrefix(s, shown):
 			if rest := s[len(shown):]; rest != "" {
-				out = append(out, Text{Text: rest, Thought: thought})
+				out = append(out, Text{Text: rest, Thought: thought, MessageID: u.MessageID})
 			}
 		default:
-			out = append(out, Line{Text: "the agent replaced its message:"}, Text{Text: s, Thought: thought})
+			out = append(out, Line{Text: "the agent replaced its message:"}, Text{Replace: true, Text: s, Thought: thought, MessageID: u.MessageID})
 		}
 	case acp.MessageClear:
 		if shown != "" {

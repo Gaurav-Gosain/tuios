@@ -55,6 +55,7 @@ type Session struct {
 	ready       bool
 	queued      string
 	reply       strings.Builder
+	replyID     string
 	perms       []*Permission
 	shownAt     time.Time
 	hold        context.CancelFunc
@@ -260,8 +261,8 @@ func (s *Session) onEvent(ev Event) {
 			s.showPermission()
 		}
 	case Text:
-		if !e.Thought && s.reply.Len() < 4096 {
-			s.reply.WriteString(e.Text)
+		if !e.Thought {
+			s.appendReply(e)
 		}
 		s.write(s.r.event(e))
 	case Usage:
@@ -507,6 +508,7 @@ func (s *Session) endTurn(t turnResult) {
 		res = TurnResult{Stop: StopFailed, Detail: t.err.Error()}
 	}
 	s.write(s.r.turnEnd(res))
+	summary := lastParagraph(s.reply.String())
 	endState := "done"
 	switch res.Stop {
 	case StopFailed, StopRefused, StopLimit:
@@ -516,9 +518,9 @@ func (s *Session) endTurn(t turnResult) {
 		endState = "idle"
 		s.report(endState, "", "", "")
 	default:
-		s.report(endState, "", firstLine(s.reply.String()), "")
+		s.report(endState, "", summary, "")
 	}
-	end := Activity{Event: ActivityTurnEnd, Text: firstLine(s.reply.String()), State: endState}
+	end := Activity{Event: ActivityTurnEnd, Text: summary, State: endState}
 	if res.Stop != StopFinished {
 		end.Text = oneLine(firstOf(res.Detail, "turn "+res.Stop))
 	}
@@ -582,6 +584,39 @@ func (s *Session) activity(a Activity) {
 		a.State = "working"
 	}
 	s.feed.activity(a)
+}
+
+// Keep the tail of the last message. Compact in blocks so that a stream
+// of small deltas does not copy the whole buffer for each one.
+func (s *Session) appendReply(e Text) {
+	const keep = 4096
+	if e.Replace || e.MessageID != s.replyID {
+		s.reply.Reset()
+		s.replyID = e.MessageID
+	}
+	if len(e.Text) >= keep {
+		s.reply.Reset()
+		e.Text = e.Text[len(e.Text)-keep:]
+	} else if s.reply.Len()+len(e.Text) > 2*keep {
+		tail := s.reply.String()[s.reply.Len()-keep:]
+		s.reply.Reset()
+		s.reply.WriteString(tail)
+	}
+	s.reply.WriteString(e.Text)
+}
+
+func lastParagraph(text string) string {
+	const width = 120
+	lines := strings.Split(strings.TrimSpace(clean(text)), "\n")
+	start := len(lines) - 1
+	for start > 0 && strings.TrimSpace(lines[start-1]) != "" {
+		start--
+	}
+	summary := oneLine(strings.Join(lines[start:], " "))
+	if w := ansi.StringWidth(summary); w > width {
+		return ansi.TruncateLeft(summary, w-width+3, "...")
+	}
+	return summary
 }
 
 func firstLine(s string) string {

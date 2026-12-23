@@ -26,7 +26,7 @@ type Activity struct {
 	Event string
 	// Tool and Target name a tool call and what it acts on.
 	Tool, Target string
-	// Text is a prompt's or a finished turn's first line.
+	// Text is a prompt's first line or the end of a finished reply.
 	Text string
 	// OK is whether a finished tool call succeeded, nil when unknown.
 	OK *bool

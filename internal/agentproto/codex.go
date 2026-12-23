@@ -175,7 +175,7 @@ func (c *Codex) onNotify(method string, params json.RawMessage) {
 		c.mu.Lock()
 		c.streams[p.ItemID] = true
 		c.mu.Unlock()
-		c.emit(Text{Text: p.Delta, Thought: method != "item/agentMessage/delta"})
+		c.emit(Text{Text: p.Delta, MessageID: p.ItemID, Thought: method != "item/agentMessage/delta"})
 	case "item/started", "item/completed":
 		var p struct {
 			Item codexItem `json:"item"`
@@ -283,7 +283,7 @@ func (c *Codex) onItem(it codexItem, completed bool) {
 		delete(c.streams, it.ID)
 		c.mu.Unlock()
 		if completed && !streamed && it.Type == "agentMessage" && it.Text != "" {
-			c.emit(Text{Text: it.Text})
+			c.emit(Text{Text: it.Text, MessageID: it.ID})
 		}
 	case "commandExecution":
 		t := Tool{ID: it.ID, Kind: "execute", Title: it.Command, Status: codexStatus(it.Status, completed), Input: map[string]string{"command": it.Command}}
