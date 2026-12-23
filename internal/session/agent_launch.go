@@ -52,7 +52,15 @@ func (l agentLaunch) withPath(env []string) []string {
 	return append(out, "PATH="+os.Getenv("PATH"))
 }
 
-func (l agentLaunch) command() string { return strings.Join(l.argv, " ") }
+func (l agentLaunch) command() string {
+	if m := savedHarnesses().Lookup(l.harness); m != nil && len(l.argv) > 0 {
+		at := modeArgsAt(l.argv)
+		if options, left := m.LaunchOptions(l.argv[at:]); len(left) > 0 {
+			return strings.Join(append(slices.Clip(l.argv[:at]), options...), " ")
+		}
+	}
+	return strings.Join(l.argv, " ")
+}
 
 func splitAgentWords(s string) ([]string, error) {
 	var (

@@ -84,6 +84,13 @@ func resumeFlagsOf(w WindowState, hid string) []string {
 	return w.AgentFlags.Flags
 }
 
+func resumeLeftOf(w WindowState) []string {
+	if k := w.AgentFlags; k != nil && k.Harness == resumeHarnessOf(w) && k.SessionID == w.AgentSessionID && resumeLaunchOf(w) == nil {
+		return k.Left
+	}
+	return nil
+}
+
 func agentWasLive(w WindowState) bool {
 	return w.AgentHarness != "" || w.AgentState != AgentStateNone
 }
@@ -131,7 +138,7 @@ func (d *Daemon) resumeArgsOf(sessionName string, w WindowState) (resumeArgs, er
 		if err != nil {
 			return a, err
 		}
-		a.argv, a.shown = argv, argv
+		a.argv, a.shown, a.left = argv, argv, resumeLeftOf(w)
 		a.risky = d.riskyResume(a.harness, argv)
 		return a, nil
 	}
@@ -211,7 +218,7 @@ func (d *Daemon) applyResumeOffers(offers []resumeOffer) {
 		return
 	case resumeModeAuto:
 		for i, o := range offers {
-			if len(o.risky) > 0 {
+			if len(o.risky) > 0 || len(o.left) > 0 {
 				d.attention.openResume(d.resumeItem(o))
 				continue
 			}
@@ -235,6 +242,10 @@ func (d *Daemon) resumeItem(o resumeOffer) AttentionItem {
 			Summary:   attentionText(ProgramCommandText(o.argv), attentionMaxSummary),
 		}
 	}
+	summary := resumeShownLine(o.argv)
+	if len(o.left) > 0 {
+		summary = "Omitted " + strings.Join(o.left, ", ") + ". " + summary
+	}
 	return AttentionItem{
 		Kind:       AttentionResume,
 		Session:    o.session,
@@ -242,7 +253,7 @@ func (d *Daemon) resumeItem(o resumeOffer) AttentionItem {
 		Workspace:  o.workspace,
 		Harness:    o.harness,
 		Name:       attentionText(o.name, attentionMaxSummary),
-		Summary:    attentionText(resumeShownLine(o.argv), attentionMaxSummary),
+		Summary:    attentionText(summary, attentionMaxSummary),
 		RiskyFlags: o.risky,
 
 		AgentSessionID: o.sessionID,
@@ -581,7 +592,7 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 	}
 	ended := WindowState{AgentSessionID: c.ID, AgentSessionHarness: c.Harness, AgentLaunch: c.Launch}
 	if c.Launch == nil {
-		ended.AgentFlags = &KeptFlags{Harness: c.Harness, SessionID: c.ID, Flags: c.Flags}
+		ended.AgentFlags = &KeptFlags{Harness: c.Harness, SessionID: c.ID, Flags: c.Flags, Left: c.Left}
 	}
 	plan, err := d.planOf(sess.Name(), ended)
 	if err != nil {
@@ -618,9 +629,9 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 		}
 		w := &st.Windows[idx]
 		w.AgentSessionID, w.AgentSessionHarness = c.ID, c.Harness
-		w.AgentFlags = &KeptFlags{Harness: c.Harness, SessionID: c.ID, Flags: c.Flags}
-		if c.Launch != nil {
-			w.AgentLaunch = &AgentLaunch{Harness: c.Launch.Harness, SessionID: c.ID, Options: c.Launch.Options, Left: c.Launch.Left}
+		w.AgentFlags = ended.AgentFlags
+		if l := resumeLaunchOf(ended); l != nil {
+			w.AgentLaunch = &AgentLaunch{Harness: l.Harness, SessionID: l.SessionID, Options: l.Options, Left: l.Left}
 		}
 		return nil
 	})

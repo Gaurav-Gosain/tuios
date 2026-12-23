@@ -265,6 +265,15 @@ func LoadResurrectionState(sessionName string) (*SessionState, error) {
 			sessionName, state.ResurrectionVersion, ResurrectionVersion, archivedNote(dest))
 	}
 
+	if cleanResumeState(&state) {
+		clean, err := json.MarshalIndent(&state, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		if err := atomicfile.Write(path, clean, 0o600, false); err != nil {
+			return nil, err
+		}
+	}
 	return &state, nil
 }
 

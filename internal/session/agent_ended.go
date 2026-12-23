@@ -251,7 +251,7 @@ func agentsEndedWords(ends []agentEnd, mem memoryRead) string {
 		resumable++
 		line += " Resume it with: tuios resume-agent " + "-s " + shquote.Word(e.session) + " -w " + e.window
 		if len(e.left) > 0 {
-			line += "\n  Only the person can resume this one. tuios does not know if these options can go to a resume: " + strings.Join(e.left, ", ") + "."
+			line += "\n  Only the person can resume this one. tuios omits " + strings.Join(e.left, ", ") + "."
 		}
 		lines = append(lines, line)
 	}
@@ -261,7 +261,7 @@ func agentsEndedWords(ends []agentEnd, mem memoryRead) string {
 	}
 	out := "[tuios: " + head + "\n" + strings.Join(lines, "\n")
 	if resumable > 0 {
-		out += "\nA resume continues the conversation with the options of the first start."
+		out += "\nA resume continues the conversation with the saved options."
 	}
 	if resumable > 1 {
 		out += " tuios resumes one agent after another, so you can run the commands together."
@@ -504,7 +504,7 @@ func (d *Daemon) agentMayResume(cs *connState, plan resumePlan, env []string) *v
 		return nil
 	}
 	if len(plan.left) > 0 {
-		return resumeForPerson("tuios does not know if these options can go to a resume: " + strings.Join(plan.left, ", "))
+		return resumeForPerson("tuios omits " + strings.Join(plan.left, ", "))
 	}
 	argv, verr := d.clampChildMode(cs, "resume-agent", plan.harness, plan.argv, env, false)
 	if verr != nil {

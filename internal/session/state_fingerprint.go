@@ -138,6 +138,10 @@ func StateFingerprint(s *SessionState) uint64 {
 			str(k.SessionID)
 			num(k.PID)
 			num(int(k.Start))
+			num(len(k.Left))
+			for _, f := range k.Left {
+				str(f)
+			}
 			num(len(k.Flags))
 			for _, f := range k.Flags {
 				str(f)

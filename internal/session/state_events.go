@@ -26,7 +26,7 @@ type lifecycleWindow struct {
 	program                bool
 	worktree, agentSession string
 	convHarness, cwd       string
-	convFlags              []string
+	convFlags, convLeft    []string
 	convLaunch             *AgentLaunch
 	link                   childLink
 	x, y, w, h             int
@@ -99,6 +99,7 @@ func snapshotLifecycle(state *SessionState) lifecycleSnapshot {
 			convHarness:   resumeHarnessOf(*w),
 			convFlags:     resumeFlagsOf(*w, resumeHarnessOf(*w)),
 			convLaunch:    resumeLaunchOf(*w),
+			convLeft:      resumeLeftOf(*w),
 			cwd:           w.Cwd,
 			link:          childLinkOf(w),
 			x:             w.X,

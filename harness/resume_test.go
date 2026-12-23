@@ -11,7 +11,7 @@ import (
 // stay behind, and an option the manifest does not know is named.
 func TestLaunchOptionsAreWholeOrNamed(t *testing.T) {
 	m, err := parseManifest("x", []byte(`schema_version = 1
-id = "x"
+id = "claude-code"
 [detect]
 comm = ["xagent"]
 [launch]
@@ -30,10 +30,10 @@ leave = ["--print"]
 		name             string
 		argv, kept, left []string
 	}{
-		{"a value with a space", []string{"--settings", "{\"a\": 1}", "do it"}, []string{"--settings", "{\"a\": 1}"}, nil},
-		{"written with =", []string{"--settings=a b"}, []string{"--settings=a b"}, nil},
+		{"a value with a space", []string{"--settings", "{\"a\": 1}", "do it"}, nil, []string{"--settings"}},
+		{"written with =", []string{"--settings=a b.json"}, []string{"--settings=a b.json"}, nil},
 		{"a flag of the launch block", []string{"--model", "opus"}, []string{"--model", "opus"}, nil},
-		{"a whole list", []string{"--deny", "Agent", "Task", "--verbose"}, []string{"--deny", "Agent", "Task", "--verbose"}, nil},
+		{"a whole list", []string{"--deny", "Agent", "Task", "--verbose"}, []string{"--verbose"}, []string{"--deny"}},
 		{"one run", []string{"--print", "--resume", "old", "--verbose"}, []string{"--verbose"}, nil},
 		{"unknown", []string{"--sandbox-off", "yes", "--verbose"}, nil, []string{"--sandbox-off"}},
 		{"after --", []string{"--verbose", "--", "--settings", "x"}, []string{"--verbose"}, nil},
@@ -143,6 +143,35 @@ func TestResumeNeverReadsValuesAsFlags(t *testing.T) {
 		}
 		if got := m.Resume.Keep(tc.args); len(got) != 0 {
 			t.Errorf("%s %q kept %q for the shell", tc.id, tc.args, got)
+		}
+	}
+}
+
+func TestResumeKeepsOnlyKnownValues(t *testing.T) {
+	reg := testRegistry(t)
+	for _, tc := range []struct {
+		id, option, value string
+	}{
+		{"claude-code", "--permission-mode", "private"},
+		{"codex", "--sandbox", "private"},
+		{"pi", "--thinking", "private"},
+		{"claude-code", "--system-prompt", "auth=private"},
+		{"claude-code", "--plugin-url", "https://private"},
+		{"claude-code", "--settings", `{"key":"private"}`},
+		{"antigravity", "--settings", "auth=private"},
+		{"codex", "-c", "key=private"},
+		{"codex", "--config", "model_reasoning_effort=low private"},
+		{"opencode", "--server", "private"},
+		{"pi", "--append-system-prompt", "private"},
+		{"copilot", "--agent", "private"},
+		{"vibe", "--workdir", "private"},
+	} {
+		m := reg.Lookup(tc.id)
+		for _, args := range [][]string{{tc.option, tc.value}, {tc.option + "=" + tc.value}} {
+			got, left := m.LaunchOptions(args)
+			if len(got) != 0 || !slices.Equal(left, []string{tc.option}) || len(m.Resume.Keep(args)) != 0 {
+				t.Errorf("%s %s kept %q, left %q", tc.id, tc.option, got, left)
+			}
 		}
 	}
 }

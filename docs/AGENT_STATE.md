@@ -4063,39 +4063,33 @@ permission mode than its own. You can, from the Inbox.
 
 #### Kept flags
 
-A resumed agent keeps the options you started it with. Start Claude Code with
-`claude --permission-mode plan --model opus`, and the resume command is `claude
---resume <id> --permission-mode plan --model opus`. A prompt, a one-shot flag
-such as `-p` and the harness's own resume flag are never kept.
+tuios saves options for one conversation in one program run.
+For example, `claude --model opus` resumes with `claude --resume <id> --model opus`.
+tuios omits the prompt and options for one run, such as `-p`.
 
-For an agent that tuios started (`tuios start-agent`, `tuios delegate`, `tuios
-fan`, the agents view), tuios saves the options at the start. The resume passes
-them as they were written, with any value. An option that the manifest does not
-list is left out, and `tuios resume-agent` and the message to the lead name it.
-The trust of the folder and the permission rules for mail follow your settings
-at the time of the resume.
+The table lists the values that tuios can save.
+For other options, tuios saves only the name.
+The Inbox, `tuios resume-agent` and the message to the lead show the omitted names.
+At an unknown option, tuios stops reading the command.
+It omits a list if it cannot separate the values from the prompt.
+For `--settings`, use a file path. tuios omits inline settings.
+Folder trust and mail rules use your current settings.
 
-For an agent that you started in a shell, tuios reads the flags from its
-command line on the detection poll that already reads that process. It does this
-on Linux and macOS. On another platform a resume has no kept flags. A value that
-is not one plain shell token, such as `opus[1m]`, is left out with its flag.
-Values have the same character set as the id.
-
-An option that takes a list, such as `--disallowedTools`, is kept whole or not
-at all.
+On Linux and macOS, tuios also reads the command of an agent you start in a shell.
+It omits values that need shell quotes.
 
 | Harness | Kept options (take a value) | Kept flags | Source |
 | --- | --- | --- | --- |
-| Claude Code | `--model`, `--permission-mode`, `--effort`, `--agent`, `--agents`, `--fallback-model`, `--settings`, `--setting-sources`, `--system-prompt`, `--append-system-prompt`, `--plugin-dir`, `--plugin-url`, `--autocompact`, `--name`/`-n`, `--debug-file`, and the lists `--add-dir`, `--allowedTools`, `--disallowedTools`, `--tools`, `--mcp-config`, `--betas` | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--chrome`, `--no-chrome`, `--ide`, `--strict-mcp-config`, `--disable-slash-commands`, `--restricted`, `--safe-mode`, `--bare`, `--brief`, `--verbose`, `--ax-screen-reader` | `claude --help`, 2.1.356 |
-| Antigravity | `--add-dir`, `--agent`, `--effort`, `--log-file`, `--mode`, `--model`, `--project`, `--settings` | `--dangerously-skip-permissions`, `--sandbox`, `--no-server`, `--server`, `--remote-agent`, `--remote-control` | `agy --help`, 1.6.2 |
-| Codex | `--model`/`-m`, `--profile`/`-p`, `--sandbox`/`-s`, `--ask-for-approval`/`-a`, `--local-provider`, `--config`/`-c`, `--enable`, `--disable`, `--add-dir`, `--cd`/`-C`, `--remote`, `--remote-auth-token-env` | `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--approve-for-me`, `--oss`, `--search`, `--strict-config`, `--no-alt-screen`, `--no-daemon`, `--dangerously-bypass-hook-trust` | `codex resume --help`, 0.179.0 |
-| Copilot | `--model`, `--reasoning-effort`, `--agent`, `--mode` | `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls`, `--allow-all`, `--yolo`, `--autopilot`, `--plan`, `--experimental` | `copilot --help`, 1.0.98 |
-| opencode | `--server`, `--log-level` | `--auto`, `--standalone`, `--print-logs` | `opencode --help`, 2.5.1 |
-| pi | `--provider`, `--model`, `--thinking`, `--system-prompt`, `--append-system-prompt`, `--session-dir`, `--models`, `--tools`/`-t`, `--extension`/`-e`, `--skill`, `--prompt-template`, `--theme` | `--no-tools`, `--no-builtin-tools`, `--no-extensions`, `--no-skills`, `--no-prompt-templates`, `--no-themes`, `--no-context-files`, `--verbose`, `--offline` | `pi --help`, 0.73.1 |
+| Claude Code | `--model`, `--permission-mode`, `--effort`, `--settings`, `--add-dir` | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--chrome`, `--no-chrome`, `--ide`, `--strict-mcp-config`, `--disable-slash-commands`, `--restricted`, `--safe-mode`, `--bare`, `--brief`, `--verbose`, `--ax-screen-reader` | `claude --help`, 2.1.356 |
+| Antigravity | `--add-dir`, `--effort`, `--mode`, `--model`, `--settings` | `--dangerously-skip-permissions`, `--sandbox`, `--no-server`, `--server`, `--remote-agent`, `--remote-control` | `agy --help`, 1.6.2 |
+| Codex | `--model`, `-m`, `--sandbox`, `-s`, `--ask-for-approval`, `-a`, `--add-dir` | `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--approve-for-me`, `--oss`, `--search`, `--strict-config`, `--no-alt-screen`, `--no-daemon`, `--dangerously-bypass-hook-trust` | `codex resume --help`, 0.179.0 |
+| Copilot | `--model`, `--reasoning-effort`, `--mode` | `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls`, `--allow-all`, `--yolo`, `--autopilot`, `--plan`, `--experimental` | `copilot --help`, 1.0.98 |
+| opencode | None | `--auto`, `--standalone`, `--print-logs` | `opencode --help`, 2.5.1 |
+| pi | `--model`, `--thinking` | `--no-tools`, `--no-builtin-tools`, `--no-extensions`, `--no-skills`, `--no-prompt-templates`, `--no-themes`, `--no-context-files`, `--verbose`, `--offline` | `pi --help`, 0.73.1 |
 
-Every other harness keeps only the flags for the model, the effort and the
-permission mode, and only when tuios started it. In Codex `-p` is `--profile`, so it is
-kept there.
+Codex also keeps the effort level in `-c model_reasoning_effort=high` or `--config` with the same key.
+Vibe keeps `--model`, `--add-dir` and known permission modes in `--agent`.
+Other harnesses keep no option values.
 
 Some kept flags turn off approvals or the sandbox. A resume that carries one
 says so wherever the command shows: the Resume row says `Resumes with
@@ -4110,7 +4104,9 @@ tuios does not resume such an agent. It stays a Resume row until you press
 | Claude Code | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--permission-mode bypassPermissions` |
 | Antigravity | `--dangerously-skip-permissions` |
 | Codex | `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--dangerously-bypass-hook-trust`, `--sandbox`/`-s danger-full-access`, `--ask-for-approval`/`-a never` |
-| Copilot | `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls`, `--allow-all`, `--yolo`, `--autopilot`, `--mode autopilot` | Add a list to your own manifest:
+| Copilot | `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls`, `--allow-all`, `--yolo`, `--autopilot`, `--mode autopilot` |
+
+A custom manifest can identify options that take values. Only the harnesses above save values.
 
 ```toml
 [resume]
@@ -4118,7 +4114,7 @@ argv         = ["myagent", "--resume", "{session_id}"]
 keep_options = ["--model"]
 keep_flags   = ["--yolo"]
 keep_lists   = ["--add-dir"]       # an option that takes every word up to the next flag
-leave        = ["--print"]         # a flag of one run: never kept, never named
+leave_options = ["--prompt"]       # omit the option and its value
 keep_risky   = ["--yolo"]          # a flag, or option=value for one value
 keep_source  = "myagent --help"
 ```

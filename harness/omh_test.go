@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestOMHResumeKeepsProfile(t *testing.T) {
+func TestOMHResumeOmitsProfile(t *testing.T) {
 	m := testRegistry(t).Lookup("omh")
 	if m == nil {
 		t.Fatal("OMH manifest is missing")
@@ -14,9 +14,9 @@ func TestOMHResumeKeepsProfile(t *testing.T) {
 		argv []string
 		want []string
 	}{
-		{[]string{"omh", "-p", "review-bot", "--resume", "old"}, []string{"-p", "review-bot"}},
-		{[]string{"omh", "--profile", "review-bot"}, []string{"--profile", "review-bot"}},
-		{[]string{"omh", "--profile=review-bot"}, []string{"--profile", "review-bot"}},
+		{[]string{"omh", "-p", "review-bot", "--resume", "old"}, nil},
+		{[]string{"omh", "--profile", "review-bot"}, nil},
+		{[]string{"omh", "--profile=review-bot"}, nil},
 		{[]string{"omh", "--profile", "unsafe;profile"}, nil},
 	} {
 		if got := m.Resume.Keep(tc.argv); !slices.Equal(got, tc.want) {

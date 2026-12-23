@@ -244,7 +244,7 @@ func TestAgentsThatEndTogetherAreOneMessage(t *testing.T) {
 }
 
 // TestAResumeGivesTheOptionsOfTheFirstStart holds the options for two
-// harnesses, with the lists whole and the prompt left behind.
+// harnesses, with inline settings, tool lists and the prompt left behind.
 func TestAResumeGivesTheOptionsOfTheFirstStart(t *testing.T) {
 	e := newEndedCrew(t)
 	agy := e.start("neon", "agy", true, "--add-dir", "/tmp/notes dir", "--settings", `{"a":"; touch pwned"}`, "--mode", "auto")
@@ -256,8 +256,8 @@ func TestAResumeGivesTheOptionsOfTheFirstStart(t *testing.T) {
 	e.resume(agy)
 	e.resume(cl)
 	for name, want := range map[string][]string{
-		"neon": {"--conversation conv-neon", "--add-dir /tmp/notes dir", "--mode auto", "; touch pwned"},
-		"cl":   {"--resume conv-cl", "--disallowedTools Agent Task", "--permission-mode plan"},
+		"neon": {"--conversation conv-neon", "--add-dir /tmp/notes dir", "--mode auto"},
+		"cl":   {"--resume conv-cl", "--permission-mode plan"},
 	} {
 		eventually(t, name+" runs again", 10*time.Second, func() bool { return e.starts(name) == 2 })
 		got := strings.Join(e.argv(name), " ")
@@ -266,7 +266,7 @@ func TestAResumeGivesTheOptionsOfTheFirstStart(t *testing.T) {
 				t.Errorf("%s: the resume left out %q\nfirst  %q\nresume %q", name, w, first[name], e.argv(name))
 			}
 		}
-		if strings.Contains(got, "do the work") || strings.Contains(got, "--session-id") {
+		if strings.Contains(got, "touch pwned") || strings.Contains(got, "--disallowedTools") || strings.Contains(got, "do the work") || strings.Contains(got, "--session-id") {
 			t.Errorf("%s: the resume repeats the first run: %q", name, got)
 		}
 		if mail := "read-agent-messages -s crew -w " + shortWindowID(map[string]string{"neon": agy, "cl": cl}[name]); !strings.Contains(strings.ReplaceAll(got, `\`, ""), mail) {
@@ -594,6 +594,91 @@ func TestResumeOptionsBelongToOneConversation(t *testing.T) {
 		}
 		if other.AgentLaunch != nil || len(resumeFlagsOf(other, "claude-code")) != 0 {
 			t.Fatal("replacement kept old options")
+		}
+	}
+}
+
+func TestResumeOmitsPrivateValues(t *testing.T) {
+	e := newEndedCrew(t)
+	secret1 := "my-custom-bearer-secret-999"
+	secret2 := "https://internal.example/s3cr3tpass"
+	id := e.start("sec", "claude", true,
+		"--system-prompt", "auth="+secret1,
+		"--plugin-url", secret2,
+	)
+
+	dry := result(t, callP(e.c, t, "resume-agent", map[string]any{"session": "crew", "window": id, "dry_run": true}))
+	if raw := jsonParams(dry); strings.Contains(raw, secret1) || strings.Contains(raw, secret2) {
+		t.Errorf("resume-agent --dry-run exposed command-line secrets: %s", raw)
+	}
+
+	if !strings.Contains(jsonParams(dry), "--system-prompt") {
+		t.Fatal("the command did not name the omitted option")
+	}
+	e.end("sec", "kill")
+	mail := e.waitMail(1)[0].Text
+	if strings.Contains(mail, secret1) || strings.Contains(mail, secret2) || !strings.Contains(mail, "--plugin-url") {
+		t.Errorf("mail did not show only the option name: %s", mail)
+	}
+	items, _, _ := e.d.attention.list(attentionQuery{})
+	for _, it := range items {
+		if it.Window == id && (strings.Contains(it.Summary, secret1) || strings.Contains(it.Summary, "s3cr3tpass")) {
+			t.Errorf("AttentionResume summary leaked secret: %q", it.Summary)
+		}
+	}
+
+	result(t, callP(e.c, t, "close-window", map[string]any{"session": "crew", "window": id}))
+	eventually(t, "ended.json written", 5*time.Second, func() bool {
+		b, err := os.ReadFile(conversationsPath())
+		return err == nil && len(b) > 0
+	})
+	if b, err := os.ReadFile(conversationsPath()); err == nil {
+		if strings.Contains(string(b), secret1) || strings.Contains(string(b), secret2) {
+			t.Errorf("conversations/ended.json wrote command-line secrets to disk: %s", string(b))
+		}
+	}
+	convs := result(t, callP(e.c, t, "list-conversations", map[string]any{}))
+	if raw := jsonParams(convs); strings.Contains(raw, secret1) || strings.Contains(raw, secret2) {
+		t.Errorf("list-conversations exposed command-line secrets: %s", raw)
+	}
+}
+
+func TestReadingOldOptionsRewritesBothFiles(t *testing.T) {
+	defer useResurrectionDir(t.TempDir())()
+	const hid = "claude-code"
+	args := []string{"--model", "opus", "--system-prompt", "private", "--settings=private"}
+	l := &AgentLaunch{Harness: hid, Options: args, Left: []string{"--plugin-url=private"}}
+	w := WindowState{ID: "w", AgentLaunch: l, AgentFlags: &KeptFlags{Harness: hid, Flags: args}}
+	if err := SaveSessionForResurrection(&SessionState{Name: "work", Windows: []WindowState{w}}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := LoadResurrectionState("work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := jsonParams(map[string]any{"state": st}); strings.Contains(got, "private") {
+		t.Fatal("session still holds a private value")
+	}
+	if err = os.MkdirAll(filepath.Dir(conversationsPath()), 0700); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal([]Conversation{{ID: "a", Harness: hid, Launch: l, Flags: args}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(conversationsPath(), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var log conversationLog
+	c, ok := log.find(hid, "a")
+	if !ok || strings.Contains(jsonParams(map[string]any{"conversation": c}), "private") {
+		t.Fatal("conversation still holds a private value")
+	}
+	path, _ := getResurrectionPath("work")
+	for _, file := range []string{path, conversationsPath()} {
+		b, err := os.ReadFile(file)
+		if err != nil || strings.Contains(string(b), "private") || !strings.Contains(string(b), "opus") || !strings.Contains(string(b), "--system-prompt") {
+			t.Errorf("saved options in %s: %s, %v", file, b, err)
 		}
 	}
 }

@@ -23,6 +23,7 @@ import (
 // does not fit is refused when the command is built. That is what keeps a
 // reported id from ever being read by a shell as anything but one argument.
 type Resume struct {
+	harness string
 	// Argv is the command line, one token per element. At least one token must
 	// hold {session_id}; it may be a whole token or part of one, as in
 	// "--resume={session_id}".
@@ -197,6 +198,11 @@ func (r *Resume) Keep(argv []string) []string {
 	return kept
 }
 
+// ShellOptions returns the shell-safe options and the names left out.
+func (r *Resume) ShellOptions(argv []string) (kept, left []string) {
+	return r.readOptions(argv, r.KeepOptions, true)
+}
+
 // LaunchOptions returns the options to pass on a resume and the names of
 // omitted options. Reading stops at the first unknown option.
 func (m *Manifest) LaunchOptions(argv []string) (kept, left []string) {
@@ -262,12 +268,15 @@ func (r *Resume) readOptions(argv, options []string, shell bool) (kept, left []s
 					}
 				}
 			}
-			if value == "" || strings.HasPrefix(value, "-") || list && i-start > 2 && (i == len(argv) || name == "--add-dir") {
+			if !resumeValue(r.harness, name, value) || list && i-start > 2 {
 				left = append(left, name)
 				continue
 			}
 		default:
-			return kept, append(left, name[:min(len(name), maxLeftName)])
+			if label := OptionName(name); label != "" {
+				left = append(left, label)
+			}
+			return kept, left
 		}
 		part := argv[start:i]
 		if shell && inline {

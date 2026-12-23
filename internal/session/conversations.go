@@ -23,6 +23,7 @@ type Conversation struct {
 	// Flags are the kept flags of the agent's command line, which the resume
 	// command carries (resumeFlagsOf).
 	Flags []string `json:"flags,omitempty"`
+	Left  []string `json:"left,omitempty"`
 	// Launch are the options start-agent gave the agent.
 	Launch *AgentLaunch `json:"launch,omitempty"`
 	// EndedAt is when it ended, in unix milliseconds.
@@ -60,7 +61,7 @@ func endedConversations(before lifecycleSnapshot, events []SessionEvent, moving,
 		w := &before.windows[i]
 		out = append(out, SessionEvent{Type: eventConversationEnded, Window: w.id, conversation: &Conversation{
 			Harness: w.convHarness, ID: w.agentSession, Cwd: w.cwd, Title: w.displayTitle(),
-			Session: session, Flags: w.convFlags, Launch: w.convLaunch, EndedAt: time.Now().UnixMilli(),
+			Session: session, Flags: w.convFlags, Left: w.convLeft, Launch: w.convLaunch, EndedAt: time.Now().UnixMilli(),
 		}})
 	}
 	return out
@@ -72,7 +73,19 @@ func (l *conversationLog) loadLocked() {
 	}
 	l.loaded = true
 	if data, err := os.ReadFile(conversationsPath()); err == nil {
-		_ = jsonx.Unmarshal(data, &l.list)
+		if jsonx.Unmarshal(data, &l.list) != nil {
+			l.list = nil
+			return
+		}
+		dirty := false
+		for i := range l.list {
+			if l.list[i].cleanOptions() {
+				dirty = true
+			}
+		}
+		if dirty {
+			l.saveLocked()
+		}
 	}
 }
 
@@ -96,6 +109,7 @@ func (l *conversationLog) add(c Conversation) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.loadLocked()
+	c.cleanOptions()
 	l.dropLocked(c.Harness, c.ID)
 	l.list = append(l.list, Conversation{})
 	copy(l.list[1:], l.list)

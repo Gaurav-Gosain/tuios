@@ -1270,6 +1270,7 @@ func (d *Daemon) loadStores(adopted bool) {
 		d.attention.load(attentionPath(), d.attentionLive)
 		d.checkGrantsSinceLastRun()
 	}
+	d.attention.saveNow()
 	if !adopted {
 		d.readAccess(false)
 	}

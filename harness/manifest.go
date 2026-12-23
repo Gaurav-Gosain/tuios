@@ -379,6 +379,7 @@ func parseManifest(name string, data []byte) (*Manifest, error) {
 	if err := m.Input.normalize(); err != nil {
 		return nil, errorf("%s: manifest %q input: %w", name, m.ID, err)
 	}
+	m.Resume.harness = m.ID
 	if err := m.Resume.normalize(); err != nil {
 		return nil, errorf("%s: manifest %q resume: %w", name, m.ID, err)
 	}

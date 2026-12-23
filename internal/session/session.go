@@ -71,6 +71,7 @@ func debugLog(format string, args ...any) {
 // replaced whole and never changed in place, since copies of a window share
 // it.
 type KeptFlags struct {
+	Left      []string `json:"left,omitempty"`
 	SessionID string   `json:"session_id,omitempty"`
 	PID       int      `json:"pid,omitempty"`
 	Start     uint64   `json:"start,omitempty"`

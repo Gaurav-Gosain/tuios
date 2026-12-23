@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -326,6 +327,9 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		"ready":           outcome == agentStartReady,
 		"outcome":         string(outcome),
 		"path_from":       launch.pathFrom(pathList != ""),
+	}
+	if started != nil && len(started.Left) > 0 {
+		out["command"] = strings.Join(append(slices.Clip(argv[:modeArgsAt(argv)]), started.Options...), " ")
 	}
 	if cloned {
 		out["cloned"] = true

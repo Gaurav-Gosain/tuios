@@ -76,7 +76,7 @@ func printResumeAgent(w io.Writer, raw json.RawMessage) error {
 		fmt.Fprintln(w, plainLine(res.Warning))
 	}
 	if len(res.LeftOut) > 0 {
-		fmt.Fprintf(w, "Left out, because tuios does not know if a resume can take them: %s\n", plainLine(strings.Join(res.LeftOut, ", ")))
+		fmt.Fprintf(w, "tuios omits %s.\n", plainLine(strings.Join(res.LeftOut, ", ")))
 	}
 	return nil
 }
@@ -98,8 +98,7 @@ pane, auto types this command for you, and off does neither. This command is
 the answer to the ask, and works any time a pane has a recorded conversation.
 
 An agent that crashed, or that the system killed, keeps its pane and gets the
-same Resume item. An agent that start-agent started comes back with the options
-of its first start. While memory is low, the resume waits. tuios resumes one
+same Resume item. tuios lists the options it omits when it resumes an agent. While memory is low, the resume waits. tuios resumes one
 agent after another.
 
 It types only when the pane's shell is at its prompt, so the command never lands
