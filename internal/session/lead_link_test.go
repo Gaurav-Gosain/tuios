@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -192,7 +193,8 @@ func TestTheHubStatesOnlyAPaneThatItFound(t *testing.T) {
 }
 
 // TestAnotherMachineIsNotTheLead: the pane id alone is worth nothing. The mark
-// needs the machine, the pin and the pairing that the start had.
+// needs the machine and the pairing that the start had. One of them differs at a
+// time.
 func TestAnotherMachineIsNotTheLead(t *testing.T) {
 	r := startLeadLinkRig(t, "laptop", "PAIRING")
 	r.startWorker(t, r.lead)
@@ -201,16 +203,34 @@ func TestAnotherMachineIsNotTheLead(t *testing.T) {
 		c := r.stated(t, federation.StreamOpen{From: from, Pane: r.lead, PaneAgent: true}, pinned, pair)
 		result(t, sendJSON(t, c, 1, r.mail(text)))
 	}
+	policies := func(phone, laptop string) {
+		r.far.SetLinkPolicies(map[string]config.HostConfig{
+			"laptop": {Allow: config.DefaultLinkAllow, Pair: laptop},
+			"phone":  {Allow: config.DefaultLinkAllow, Pair: phone},
+			"*":      {Allow: config.DefaultLinkAllow},
+		})
+	}
+	policies("PAIRING", "PAIRING")
 	send("the lead itself", "laptop", "laptop", "PAIRING")
 	r.wantMark(t, "the lead itself", LeadLinkPinned)
-	send("another pinned machine", "laptop", "phone", "")
-	r.wantMark(t, "another pinned machine", "")
-	send("not pinned, says laptop", "laptop", "", "")
-	r.wantMark(t, "not pinned, says laptop", "")
+	send("only the machine differs", "laptop", "phone", "PAIRING")
+	r.wantMark(t, "only the machine differs", "")
+	policies("PAIRING", "LATER")
+	send("only the pairing differs", "laptop", "laptop", "LATER")
+	r.wantMark(t, "only the pairing differs", "")
+}
 
-	r.far.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: config.DefaultLinkAllow, Pair: "LATER"}})
-	send("paired later under the same name", "laptop", "laptop", "LATER")
-	r.wantMark(t, "paired later under the same name", "")
+// TestAnUnpinnedMachineIsNotAPinnedLead: the worker started over a pinned link
+// that has no pairing, so only the pin differs.
+func TestAnUnpinnedMachineIsNotAPinnedLead(t *testing.T) {
+	r := startLeadLinkRig(t, "laptop", "")
+	r.startWorker(t, r.lead)
+	for pinned, mark := range map[string]string{"laptop": LeadLinkPinned, "": ""} {
+		text := "pinned as " + strconv.Quote(pinned)
+		c := r.stated(t, federation.StreamOpen{From: "laptop", Pane: r.lead, PaneAgent: true}, pinned, "")
+		result(t, sendJSON(t, c, 1, r.mail(text)))
+		r.wantMark(t, text, mark)
+	}
 }
 
 // TestAPaneIsNamedOnlyInTheFirstLine: the bytes of the other machine come
@@ -230,18 +250,28 @@ func TestAPaneIsNamedOnlyInTheFirstLine(t *testing.T) {
 }
 
 // TestAPaneCannotUseTheLinkSocketToBeALead: the link sockets are for the
-// proxy, so a pane on the worker's machine cannot state a pane there.
+// proxy, so a pane on the worker's machine cannot state a pane there. The
+// daemon closes the connection after its answer, so a write can fail before the
+// answer is read. Such a try says nothing and is made again.
 func TestAPaneCannotUseTheLinkSocketToBeALead(t *testing.T) {
 	r := startLeadLinkRig(t, "laptop", "")
 	r.startWorker(t, r.lead)
 	sess := r.far.manager.GetSession("crew")
 	pane := sess.GetState().Windows[0].ID
-	out := filepath.Join(t.TempDir(), "out")
 	req := hostVerb("link-peer", map[string]any{"peer": "laptop", "pinned": true, "pane": r.lead, "pane_agent": true})
-	runInPane(t, r.far, sess, pane, helperCommand(t, LinkSocketPath(r.farSocket), out, "send", req))
-	if raw := waitHelper(t, out); !strings.Contains(raw, ErrVerbForbidden) && !strings.HasPrefix(raw, "read: ") && !strings.HasPrefix(raw, "write: ") {
-		t.Errorf("ASSERTION: a pane named itself on the link socket: %s", raw)
+	for range 10 {
+		out := filepath.Join(t.TempDir(), "out")
+		runInPane(t, r.far, sess, pane, helperCommand(t, LinkSocketPath(r.farSocket), out, "send", req))
+		raw := waitHelper(t, out)
+		if strings.HasPrefix(raw, "read: ") || strings.HasPrefix(raw, "write: ") {
+			continue
+		}
+		if !strings.Contains(raw, errLinkFromPane) {
+			t.Errorf("ASSERTION: a pane on the link socket got %s", raw)
+		}
+		return
 	}
+	t.Error("ASSERTION: the daemon closed the link socket ten times and never said why")
 }
 
 // TestAReplacedPaneIsNotTheLead: a new pane where the lead's was has another

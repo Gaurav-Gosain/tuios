@@ -133,6 +133,8 @@ func TestAnotherKeyAsksAgain(t *testing.T) {
 	r.say(t, "Yes")
 	r.sendWithKey(t, "the old key after yes to the new", old)
 	r.wantMark(t, "the old key after yes to the new", LeadLinkUnpinned)
+	r.sendWithKey(t, "the new key to an agent of the old one", now)
+	r.wantMark(t, "the new key to an agent of the old one", LeadLinkUnpinned)
 	r.worker = second
 	r.sendWithKey(t, "the new key", now)
 	r.wantMark(t, "the new key", LeadLinkPinned)
