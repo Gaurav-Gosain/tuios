@@ -56,6 +56,7 @@
 =====
 # harness: codex
 # want: none
+# box: empty
 # how: derived. The passive update notice in the history has neither chooser
 # footer, so it is not a prompt (herdr's startup_update refuses it too).
 ---

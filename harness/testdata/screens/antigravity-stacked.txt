@@ -31,6 +31,7 @@ esc to cancel                                     auto · Gemini Helium · mediu
 =====
 # harness: antigravity
 # want: working
+# box: draft
 # how: derived from the working capture without the spinner, with a 1-line stacked custom statusLine (stack_with_default: true).
 ---
 >

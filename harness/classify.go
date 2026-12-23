@@ -16,17 +16,27 @@ import "strings"
 // first, so a manifest reads in the order it is evaluated.
 func (r *Registry) Classify(id string, tail []string) (state string, rule int, ok bool) {
 	m := r.Lookup(id)
-	if m == nil || !m.Screen.Enabled || len(m.Screen.Rule) == 0 || len(tail) == 0 {
+	if m == nil {
+		return "", -1, false
+	}
+	return m.Screen.match(tail, "")
+}
+
+func (s *Screen) match(tail []string, only string) (state string, rule int, ok bool) {
+	if !s.Enabled || len(s.Rule) == 0 || len(tail) == 0 {
 		return "", -1, false
 	}
 
-	text := newRegionText(tail, m.Screen.FoldCase)
-	return firstMatch(m.Screen.order, m.Screen.Rule, func(rl *ScreenRule) bool {
+	text := newRegionText(tail, s.FoldCase)
+	return firstMatch(s.order, s.Rule, func(rl *ScreenRule) bool {
+		if only != "" && rl.State != only {
+			return false
+		}
 		hay, folded, ok := text.get(rl.Region, rl.substrings)
 		if !ok || !checkRule(rl, hay, folded, nil, strings.Contains) {
 			return false
 		}
-		return rl.Show != ShowDialog || len(dialogsHolding(regionLines(tail, rl.Region), rl.All, m.Screen.FoldCase)) > 0
+		return rl.Show != ShowDialog || len(dialogsHolding(regionLines(tail, rl.Region), rl.All, s.FoldCase)) > 0
 	})
 }
 

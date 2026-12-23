@@ -58,11 +58,11 @@ var smallScreens = []smallScreen{
 	{"43x6, working", "claude-code", "\n✻ Thinking… (12s · ↑ 1.2k tokens)\n\n\n" + claudeRule + "\n❯", "", boxCutEmpty, "working"},
 	{"43x6, background agents", "claude-code", "\n\n✻ Waiting for 2 background agents to finish\n\n" + claudeRule + "\n❯", "", boxCutEmpty, "working"},
 	{"43x6, usage limit", "claude-code", "\n\n ⎿  You've hit your session limit\n\n" + claudeRule + "\n❯", "", boxCutEmpty, "limit_reached"},
-	{"43x8, permission dialog", "claude-code", " Bash command\n   rm -rf build\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend", "", Box{}, "needs_input"},
-	{"43x6, permission dialog with its end cut off", "claude-code", claudeRule + "\n Bash command\n   rm -rf build\n\n Do you want to proceed?\n ❯ 1. Yes", "", Box{}, "needs_input"},
+	{"43x8, permission dialog", "claude-code", " Bash command\n   rm -rf build\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend", "", Box{Form: true}, "needs_input"},
+	{"43x6, permission dialog with its end cut off", "claude-code", claudeRule + "\n Bash command\n   rm -rf build\n\n Do you want to proceed?\n ❯ 1. Yes", "", Box{Form: true}, "needs_input"},
 	{"43x6, the cursor on an option under a rule", "claude-code", "  2. Blue\n     A calm color\n  3. Type something.\n\n" + claudeRule + "\n❯ 4. Chat about this", "", Box{}, "none"},
-	{"43x8, form over a cut box", "claude-code", "  Teach auto mode?\n  ❯ 1. Yes\n" + formTail + "\n" + claudeRule + "\n❯", "", Box{}, "needs_input"},
-	{"43x6, a question over a cut box", "claude-code", " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n" + claudeRule + "\n❯", "", Box{}, "needs_input"},
+	{"43x8, form over a cut box", "claude-code", "  Teach auto mode?\n  ❯ 1. Yes\n" + formTail + "\n" + claudeRule + "\n❯", "", Box{Form: true}, "needs_input"},
+	{"43x6, a question over a cut box", "claude-code", " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n" + claudeRule + "\n❯", "", Box{Form: true}, "needs_input"},
 	{"43x6, form with its question cut off", "claude-code", formTail + "\n" + claudeRule + "\n❯", "", Box{}, "none"},
 	{"43x7, form with its question cut off over a whole box", "claude-code", formTail + "\n" + claudeRule + "\n❯\n" + claudeRule, "", Box{}, "idle"},
 	{"43x6, form with a wrapped footer", "claude-code", "    2. Blue\n  Enter to select · ↑/↓ to navigate · Esc\n  to cancel\n\n" + claudeRule + "\n❯", "", Box{}, "none"},
@@ -72,7 +72,7 @@ var smallScreens = []smallScreen{
 	{"43x7, mcp footer cut off above whole box", "claude-code", "    Accept  ❯ Decline\n  ↑/↓ to navigate · esc to cancel\n" + claudeRule + "\n❯\n" + claudeRule, "", Box{}, "idle"},
 	{"43x6, options scrolled above cut box", "claude-code", "  ❯ 1. Yes\n    2. Yes, allow all edits\n    3. No\n" + claudeRule + "\n❯", "", Box{}, "none"},
 	{"43x7, options scrolled above whole box", "claude-code", "  ❯ 1. Yes\n    2. Yes, allow all edits\n    3. No\n" + claudeRule + "\n❯\n" + claudeRule, "", Box{}, "idle"},
-	{"30x6, wrapped enter-to-submit footer below box", "claude-code", "──────────────────────────────\n❯\n──────────────────────────────\nenter to submit ·\nesc to cancel", "", boxEmpty, "needs_input"},
+	{"30x6, wrapped enter-to-submit footer below box", "claude-code", "──────────────────────────────\n❯\n──────────────────────────────\nenter to submit ·\nesc to cancel", "", Box{Form: true}, "needs_input"},
 
 	{"live 65x8, moving dots", "codex", "     ~/project\n  Local  ⌃x b cycle\n\n                                  ⢀     ⠁                 ⠂\n› Ask Codex to do anything⡀                                  ⠈\n      ⠠⢀            ⠠     ⠄         ⠠        ⢀ ⢀     ⡀\n  GPT-6.3-Astra low · ~/project\n  ← for agents · ? for shortcuts        ⚠ 1 warning · f2 to view", "Ask Codex to do anything", boxEmpty, "idle"},
 	{"live 43x8, a dot after the sign", "codex", "     ~/project\n  Local  ⌃x b cycle\n\n⠁   ⠈         ⠄             ⠈   ⠁ ⢀\n›⠁Ask Codex to do anything⡀        ⠈ ⠂  ⠁ ⠁\n                 ⠄  ⠠\n  GPT-6.3-Astra low · ~/project\n  ← for agents    ⚠ 1 warning · f2 to view", "Ask Codex to do anything", boxEmpty, "none"},
@@ -90,7 +90,7 @@ var smallScreens = []smallScreen{
 	{"live 41x6, the hint is cut", "antigravity", " ┃ for efficient, fast tasks.\n ┃ esc to dismiss\n─────────────────────────────────────────\n> Auto mode: edits & safe commands au...\n─────────────────────────────────────────\n? for shortcuts", "", boxEmpty, "idle"},
 	{"43x6, after a turn", "antigravity", "> Reply OK only.\n  OK\n" + claudeRule + "\n>\n" + claudeRule + "\n? for shortcuts   auto · Gemini Neon · high", "", boxEmpty, "idle"},
 	{"43x6, typed", "antigravity", "  OK\n\n" + claudeRule + "\n> Auto mode: is it on...\n" + claudeRule + "\n? for shortcuts   auto · Gemini Neon · high", "", boxDraft, "idle"},
-	{"30x6, wrapped write-in footer", "antigravity", "──────────────────────────────\n>\n──────────────────────────────\nenter Submit ·\nesc Back\nauto · Gemini Neon · high", "", Box{}, "needs_input"},
+	{"30x6, wrapped write-in footer", "antigravity", "──────────────────────────────\n>\n──────────────────────────────\nenter Submit ·\nesc Back\nauto · Gemini Neon · high", "", Box{Form: true}, "needs_input"},
 	{"43x6, empty box over enter Submit", "antigravity", "  Your answer:\n" + claudeRule + "\n>\n" + claudeRule + "\n  enter Submit", "", Box{}, "none"},
 }
 

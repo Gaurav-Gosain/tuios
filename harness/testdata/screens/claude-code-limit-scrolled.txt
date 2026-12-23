@@ -1,5 +1,6 @@
 # harness: claude-code
 # want: idle
+# box: empty
 # how: derived from source, as claude-code-limit.txt, after the limit reset and the
 # person sent another prompt: the limit line is still on the screen, above a
 # later answer, and must not hold the pane on the limit.

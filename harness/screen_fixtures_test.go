@@ -131,28 +131,29 @@ func TestWaitsOnFixtures(t *testing.T) {
 	}
 }
 
-// TestBoxFixtures holds every [prompt_box] block to the screens that say what
-// their input box holds, and every block to at least one screen of each kind:
-// an empty-box rule that never sees a draft cannot be told from one that
-// accepts everything.
+// TestBoxFixtures checks every recorded screen. Without a box label the
+// reader must report an unknown box. A needs_input screen is a form, even
+// when it has the same borders and blank rows as an empty prompt.
+// The plain reader treats ambiguous text as a draft, including two Codex
+// prompt markers. Only the mail reader can discard a previous prompt.
 func TestBoxFixtures(t *testing.T) {
 	r := testRegistry(t)
 	seen := map[string]map[string]bool{}
 	for _, fx := range loadScreenFixtures(t) {
-		if fx.box == "" {
-			continue
-		}
 		t.Run(fx.file, func(t *testing.T) {
-			if !r.HasBoxRule(fx.harness) {
-				t.Fatalf("%s has no [prompt_box] block to read the box with", fx.harness)
+			want := Box{Known: fx.box != "", Draft: fx.box == "draft", Form: fx.want == "needs_input"}
+			if want.Form && want.Known {
+				t.Fatal("a dialog cannot have a prompt box")
 			}
 			tail := fixtureTail(fx.screen, r.ScreenLines(fx.harness))
-			draft, known := r.BoxDraft(fx.harness, tail, nil)
-			if !known {
-				t.Fatalf("no box found, want %s\ntail:\n%s", fx.box, strings.Join(tail, "\n"))
+			if got := r.ReadBox(fx.harness, tail, nil, -1); got != want {
+				t.Errorf("ReadBox = %+v, want %+v", got, want)
 			}
-			if got := map[bool]string{true: "draft", false: "empty"}[draft]; got != fx.box {
-				t.Errorf("the box reads %s, want %s\ntail:\n%s", got, fx.box, strings.Join(tail, "\n"))
+			if want.Form || want.Known && !want.Draft {
+				screen := fixtureTail(fx.screen, len(fx.screen))
+				if got := r.ReadMailBox(fx.harness, screen, nil, 0); got != want {
+					t.Errorf("ReadMailBox = %+v, want %+v", got, want)
+				}
 			}
 			if seen[fx.harness] == nil {
 				seen[fx.harness] = map[string]bool{}

@@ -1,5 +1,6 @@
 # harness: codex
 # want: idle
+# box: draft
 # how: derived from source, as codex-limit.txt, after the person continued: the limit
 # line is above a later turn and must not hold the pane on the limit.
 ---

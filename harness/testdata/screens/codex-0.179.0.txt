@@ -14,6 +14,7 @@
 =====
 # harness: codex
 # want: idle
+# box: empty
 # how: measured on codex-cli 0.179.0 in a detached tuios pane. Paths are abbreviated.
 ---
 › Ask Codex to do anything
@@ -23,6 +24,7 @@
 =====
 # harness: codex
 # want: working
+# box: draft
 # how: measured on codex-cli 0.179.0 in a detached tuios pane. Paths are abbreviated.
 ---
 › Reply OK only.
@@ -33,7 +35,6 @@
 =====
 # harness: codex
 # want: needs_input
-# box: draft
 # how: measured on codex-cli 0.179.0 with a new SessionStart hook in a scratch home.
 ---
   Hooks need review

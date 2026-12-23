@@ -251,12 +251,9 @@ func dialogFooterBelow(tail []string) bool {
 	return dialogBoxFooter.MatchString(strings.Join(tail, "\n"))
 }
 
-func (r *Registry) readCutBox(m *Manifest, tail, shown []string, top, below int) Box {
-	if state, _, ok := r.Classify(m.ID, tail); ok && state == "needs_input" {
-		return Box{Cut: true}
-	}
+func (b *BoxRule) readCutBox(shown []string, top, below int) Box {
 	rows := shown[top+1:]
-	if !m.Box.matchesEmpty(rows) {
+	if !b.matchesEmpty(rows) {
 		return Box{Known: true, Draft: true, Cut: true}
 	}
 	return Box{Known: len(rows) == 1 && below == 0, Cut: true}
@@ -283,65 +280,10 @@ func (b *BoxRule) matchesEmpty(rows []string) bool {
 // under the last line of tail, or -1 when the caller does not know. The bottom
 // of a box is cut off only when below is 0. A box under a form that waits for
 // an answer is not known, since the keys go to the form.
+// Any matching needs_input rule sets Form, even when a higher priority rule
+// decides the state.
 func (r *Registry) ReadBox(id string, tail, shown []string, below int) Box {
-	return r.readBox(id, tail, shown, below, nil)
-}
-
-func (r *Registry) readBox(id string, tail, shown []string, below int, sent []string) Box {
-	if r == nil {
-		return Box{}
-	}
-	m := r.Lookup(id)
-	if m == nil || len(m.Box.empty) == 0 {
-		return Box{}
-	}
-	if len(shown) != len(tail) {
-		shown = tail
-	}
-	shown = m.Box.withoutHints(tail, shown)
-	if m.Box.Region == RegionPromptBox {
-		top, ok := promptBoxTop(tail)
-		if !ok || formAbove(tail, top, sent) {
-			return Box{}
-		}
-		if _, cut := cutPromptBox(tail); cut {
-			return r.readCutBox(m, tail, shown, top, below)
-		}
-	}
-	lo, hi, ok := regionBounds(tail, m.Box.Region)
-	if !ok {
-		return Box{}
-	}
-	if m.Box.Region == RegionPromptBox && lo == hi {
-		return Box{}
-	}
-	if m.Box.marker != nil {
-		markerSeen := false
-		for _, line := range shown[lo:hi] {
-			if m.Box.marker.MatchString(line) {
-				if markerSeen {
-					return Box{Known: true, Draft: true}
-				}
-				markerSeen = true
-			}
-		}
-	}
-	if m.Box.scrolledMarker(tail[lo:hi]) {
-		return Box{Known: true, Draft: true}
-	}
-	if m.Box.showsPlaceholder(tail[lo:hi], shown[lo:hi]) {
-		if m.Box.Region != RegionPromptBox && dialogFooterBelow(tail[lo:hi]) {
-			return Box{}
-		}
-		return Box{Known: true}
-	}
-	if m.Box.matchesEmpty(shown[lo:hi]) {
-		if m.Box.Region != RegionPromptBox && dialogFooterBelow(tail[lo:hi]) {
-			return Box{}
-		}
-		return Box{Known: true}
-	}
-	return Box{Known: true, Draft: true}
+	return r.readBox(id, tail, shown, below, false, nil)
 }
 
 // ReadMailBox checks the whole visible screen for a form before reading the
@@ -349,10 +291,84 @@ func (r *Registry) readBox(id string, tail, shown []string, below int, sent []st
 // holds the first lines of prompts that the agent already took: such a row
 // above the box is part of the conversation, also when it starts with a number.
 func (r *Registry) ReadMailBox(id string, tail, shown []string, below int, sent ...string) Box {
-	if !r.HasBoxRule(id) {
+	return r.readBox(id, tail, shown, below, true, sent)
+}
+
+func (r *Registry) readBox(id string, tail, shown []string, below int, mail bool, sent []string) Box {
+	if r == nil {
 		return Box{}
 	}
 	m := r.Lookup(id)
+	if m == nil {
+		return Box{}
+	}
+	start := 0
+	if mail {
+		start = max(0, len(tail)-m.Screen.Lines)
+	}
+	if _, _, form := m.Screen.match(tail[start:], "needs_input"); form {
+		return Box{Form: true}
+	}
+	if len(m.Box.empty) == 0 {
+		return Box{}
+	}
+	if mail {
+		return m.readMailBox(tail, shown, below, start, sent)
+	}
+	return m.Box.read(tail, shown, below, sent)
+}
+
+func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
+	if len(shown) != len(tail) {
+		shown = tail
+	}
+	shown = b.withoutHints(tail, shown)
+	if b.Region == RegionPromptBox {
+		top, ok := promptBoxTop(tail)
+		if !ok || formAbove(tail, top, sent) {
+			return Box{}
+		}
+		if _, cut := cutPromptBox(tail); cut {
+			return b.readCutBox(shown, top, below)
+		}
+	}
+	lo, hi, ok := regionBounds(tail, b.Region)
+	if !ok {
+		return Box{}
+	}
+	if b.Region == RegionPromptBox && lo == hi {
+		return Box{}
+	}
+	if b.marker != nil {
+		markerSeen := false
+		for _, line := range shown[lo:hi] {
+			if b.marker.MatchString(line) {
+				if markerSeen {
+					return Box{Known: true, Draft: true}
+				}
+				markerSeen = true
+			}
+		}
+	}
+	if b.scrolledMarker(tail[lo:hi]) {
+		return Box{Known: true, Draft: true}
+	}
+	if b.showsPlaceholder(tail[lo:hi], shown[lo:hi]) {
+		if b.Region != RegionPromptBox && dialogFooterBelow(tail[lo:hi]) {
+			return Box{}
+		}
+		return Box{Known: true}
+	}
+	if b.matchesEmpty(shown[lo:hi]) {
+		if b.Region != RegionPromptBox && dialogFooterBelow(tail[lo:hi]) {
+			return Box{}
+		}
+		return Box{Known: true}
+	}
+	return Box{Known: true, Draft: true}
+}
+
+func (m *Manifest) readMailBox(tail, shown []string, below, start int, sent []string) Box {
 	if m.Box.Region == RegionPromptBox {
 		top, found := promptBoxTop(tail)
 		if !found {
@@ -361,7 +377,7 @@ func (r *Registry) ReadMailBox(id string, tail, shown []string, below int, sent 
 		if formAbove(tail, top, sent) {
 			return Box{Form: true}
 		}
-		box := r.readBox(id, tail, shown, below, sent)
+		box := m.Box.read(tail, shown, below, sent)
 		if !box.Known {
 			for _, row := range tail {
 				if strings.HasPrefix(row, promptSign) {
@@ -382,15 +398,14 @@ func (r *Registry) ReadMailBox(id string, tail, shown []string, below int, sent 
 	if formAbove(tail, top, sent) || top < len(tail) && formChoice.MatchString(tail[top]) {
 		return Box{Form: true}
 	}
-	if top == len(tail) && (id == "codex" || id == "antigravity") {
+	if top == len(tail) && (m.ID == "codex" || m.ID == "antigravity") {
 		return Box{}
 	}
-	start := max(0, len(tail)-r.ScreenLines(id))
 	if m.Box.marker != nil && top < len(tail) {
 		start = max(start, top)
 	}
 	if len(shown) == len(tail) {
 		shown = shown[start:]
 	}
-	return r.ReadBox(id, tail[start:], shown, below)
+	return m.Box.read(tail[start:], shown, below, sent)
 }

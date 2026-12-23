@@ -80,6 +80,7 @@
 =====
 # harness: claude-code
 # want: working
+# box: empty
 # how: derived. Background agents still running, on the line just above the
 # prompt box, herdr's background_agents_working.
 ---
@@ -92,6 +93,7 @@
 =====
 # harness: claude-code
 # want: working
+# box: empty
 # how: derived. MCP tasks still running in the activity summary, herdr's
 # background_mcp_task_working.
 ---
@@ -168,6 +170,7 @@ to cancel
 =====
 # harness: claude-code
 # want: none
+# box: draft
 # how: derived. A titled rule with a line under it is a rule like any other:
 # a form's footer above it is settled output, not a form waiting.
 ---
@@ -181,6 +184,7 @@ to cancel
 =====
 # harness: claude-code
 # want: idle
+# box: empty
 # how: measured on Claude Code 2.1.311, 2026-10-28, an idle pane in a named
 # session. The titled rule is the top of the prompt box, a bare rule closes
 # it, and the status line is under it.
@@ -194,6 +198,7 @@ to cancel
 =====
 # harness: claude-code
 # want: idle
+# box: draft
 # how: derived. Transcript prose wraps a phrase a whole-tail rule looks for
 # ("waiting for" / "permission"), with a draft typed. Only the form under the
 # last rule is read across a wrap, so this stays idle.
@@ -237,6 +242,7 @@ to cancel
 =====
 # harness: claude-code
 # want: none
+# box: draft
 # how: derived. The same form with a free-form line after the task panel.
 # That line can be newer output, so the form is history (herdr's
 # live_blocked_form_named_session refuses it too).

@@ -28,6 +28,7 @@ Antigravity CLI requires permission to read, edit, and execute files here.
 =====
 # harness: antigravity
 # want: working
+# box: empty
 # how: measured on Antigravity CLI 1.6.2 in a detached tuios pane. Paths are abbreviated.
 ---
 > Reply OK only.
@@ -51,6 +52,7 @@ esc to cancel                                         auto · Gemini Neon · low
 =====
 # harness: antigravity
 # want: working
+# box: empty
 # how: derived from the working capture without the spinner.
 ---
 ──────────────────────────────────────────────────────────────────────────────
@@ -60,6 +62,7 @@ esc to cancel                                         auto · Gemini Neon · low
 =====
 # harness: antigravity
 # want: none
+# box: draft
 # how: derived. A shortcut hint without the prompt box.
 ---
 > Reply OK only.
