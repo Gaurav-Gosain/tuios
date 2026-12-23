@@ -87,6 +87,8 @@ func (e *Editor) Draw(f *ui.Frame) {
 		e.drawSizing()
 	case e.drag != nil:
 		e.drawDrag()
+	case e.typing != nil:
+		e.drawTyping()
 	case e.mode == building:
 		e.drawSelection()
 	}
@@ -494,24 +496,38 @@ func (e *Editor) drawLine(l image.Rectangle) {
 func (e *Editor) drawHints() {
 	p, g, h := &e.p, e.geo, e.p.h
 	x := g.pad + 2
-	if e.note != "" {
+	note, bad := e.note, e.bad
+	if e.typing != nil {
+		note, bad = e.typing.bad, true
+	}
+	if note != "" {
 		ink := h.ink
-		if e.bad {
+		if bad {
 			ink = h.coral
 		}
-		p.text(x, g.hint, cut(e.note, g.w-x-2), ink, true)
+		p.text(x, g.hint, cut(note, g.w-x-2), ink, true)
 		return
 	}
 	var keys []string
 	switch {
 	case e.mode == trying:
 		keys = []string{"F5", "to go back and build"}
+		if e.opt.Command != nil && e.opt.Command() != "" {
+			cmd := []string{"Start your app with", e.opt.Command()}
+			if x+ui.Width(cmd[0]+cmd[1]+keys[0]+keys[1])+8 < g.w {
+				cmd = append(cmd, keys...)
+			}
+			e.command(cmd, x, g.hint)
+			return
+		}
 	case e.drag != nil && e.drag.keys:
 		keys = []string{"Arrows", "to choose a place", "Enter", "to put it there", "Esc", "to stop"}
 	case e.drag != nil && e.drag.stick:
 		keys = []string{"Click", "to put it there", "Esc", "to stop"}
 	case e.drag != nil:
 		keys = []string{"Let go", "to put it there", "Esc", "to stop"}
+	case e.typing != nil:
+		keys = []string{"Type", "to change it", "Enter", "to keep it", "Esc", "to put it back", "Tab", "for the next words"}
 	case e.sizing != nil:
 		keys = []string{"Let go", "to keep this size"}
 	case e.menu != nil:
@@ -521,9 +537,20 @@ func (e *Editor) drawHints() {
 	case e.focus == onBar:
 		keys = []string{"Arrows", "to look", "Enter", "to use it", "Esc", "to go back"}
 	default:
-		keys = []string{"Drag", "to move", "Click", "to change", "Right click", "for more", "Ctrl+Z", "to undo", "F5", "to try it", "Tab", "for the keyboard", "F2", "for day or night", "Ctrl+C", "to leave"}
+		keys = []string{"Drag", "to move", "Double click", "to type", "Click", "for colors", "Right click", "for more", "Ctrl+Z", "to undo", "F5", "to try it", "Tab", "for the keyboard", "F2", "for day or night", "Ctrl+C", "to leave"}
 	}
 	e.keys(keys, x, g.hint)
+}
+
+func (e *Editor) command(cmd []string, x, y int) {
+	p, h := &e.p, e.p.h
+	if x+ui.Width(cmd[0]+cmd[1])+2 < e.geo.w {
+		x += p.text(x, y, cmd[0], h.dim, false) + 1
+	}
+	x += p.text(x, y, cut(cmd[1], e.geo.w-x-1), h.green, true) + 4
+	if len(cmd) > 2 {
+		e.keys(cmd[2:], x, y)
+	}
 }
 
 func (e *Editor) keys(keys []string, x, y int) {

@@ -290,14 +290,4 @@ func firstWord(t *testing.T, src []byte) string {
 	return word
 }
 
-func isLive(s string) bool { return strings.Contains(strings.ReplaceAll(s, "{{", ""), "{") }
-
-func wordsOf(n *tml.Node) string {
-	s := ""
-	for _, c := range n.Children {
-		s += c.Text
-	}
-	return s
-}
-
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }

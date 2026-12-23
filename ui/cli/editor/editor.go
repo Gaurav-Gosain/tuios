@@ -10,7 +10,6 @@ import (
 	"bytes"
 	"embed"
 	"image"
-	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +36,9 @@ type Options struct {
 	// Wake asks the host to call Update with an empty event soon. It must be
 	// safe to call from any goroutine.
 	Wake func()
+	// Command returns the command that starts the app from a shell. The
+	// editor shows it while the person tries the app. Nil or empty shows none.
+	Command func() string
 	// Theme is ThemeNight, ThemeDay or ThemeOwn. Empty takes night or day
 	// from the background of the terminal.
 	Theme string
@@ -139,6 +141,8 @@ type Editor struct {
 
 	sizing *sizing
 	size   int
+	typing *typing
+	page   *cell.Buffer
 
 	mu    sync.Mutex
 	inbox []func()
@@ -240,8 +244,7 @@ func (e *Editor) title() string {
 }
 
 func (e *Editor) fail(err error) {
-	msg, _, _ := strings.Cut(err.Error(), "\n")
-	e.note, e.bad = msg, true
+	e.note, e.bad = plainError(err), true
 }
 
 func (e *Editor) save() {
@@ -290,7 +293,11 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 	case ui.MouseEvent:
 		e.mouse(ev.Mouse)
 	case ui.PasteEvent:
-		if e.mode == trying && e.surf != nil {
+		switch {
+		case e.typing != nil:
+			e.typing.f.insert(ev.Text)
+			e.typed()
+		case e.mode == trying && e.surf != nil:
 			_, _ = e.surf.Paste(ev.Text)
 		}
 	default:
@@ -301,11 +308,18 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 
 func (e *Editor) key(ev ui.Event) {
 	if ev.Is("ctrl+c", "ctrl+q") {
+		if e.typing != nil {
+			e.endTyping(e.typing.bad == "")
+		}
 		e.quit = true
 		return
 	}
 	if ev.Is("f2") {
 		e.nextTheme()
+		return
+	}
+	if e.typing != nil {
+		e.typeKey(ev)
 		return
 	}
 	switch e.mode {
@@ -469,7 +483,8 @@ func (e *Editor) canvasKey(ev ui.Event) {
 		return
 	}
 	switch {
-	case ev.Is("enter"):
+	case ev.Is("enter") && e.typeSelected():
+	case ev.Is("enter", ".", "b"):
 		e.focus, e.barAt = onBar, 0
 	case ev.Is("shift+left", "shift+right", "shift+up", "shift+down"):
 		if u, ok := e.sc.unit(e.sel); ok {
@@ -642,6 +657,9 @@ func (e *Editor) mouse(m ui.Mouse) {
 	if t != nil && t.tile >= 0 {
 		e.hot = t.tile
 	}
+	if e.typing != nil && e.typeMouse(m) {
+		return
+	}
 	if s := e.sizing; s != nil {
 		s.x, s.y = m.X, m.Y
 		if m.Action == ui.Release {
@@ -756,6 +774,9 @@ func (e *Editor) down(m ui.Mouse, t *target) {
 		e.sel = ""
 		return
 	}
+	if m.Count == 2 && m.Button == ui.Left && e.typeAt(m.X-e.canvas.X, m.Y-e.canvas.Y) {
+		return
+	}
 	cycle := false
 	for _, u := range under {
 		cycle = cycle || u.ptr == e.sel
@@ -782,6 +803,7 @@ func (e *Editor) deeper(x, y int) {
 
 func (e *Editor) actions(x, y int) {
 	e.menu = &menu{x: x, y: y, at: -1, items: []menuItem{
+		{"", "Change the words", func() { e.typeSelected() }},
 		{"", "Copy", e.copy},
 		{"", "Move", func() { e.carry(-1, e.sel) }},
 		{"", "Put a box around it", func() {
@@ -874,6 +896,7 @@ func (e *Editor) render(w, h int) *cell.Buffer {
 		e.surf, e.stale = s, true
 	}
 	out := e.surf.Render(w, h).Cells()
+	e.page = out
 	if e.stale || e.sc == nil || e.sc.size != image.Rect(0, 0, w, h) {
 		e.sc, e.stale = newScene(e.doc.Root(), e.surf, w, h), false
 	}

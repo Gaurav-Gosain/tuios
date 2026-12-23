@@ -195,6 +195,137 @@ func TestMarkOnlyWhatTheEditorChanged(t *testing.T) {
 	}
 }
 
+func TestTypeInPlace(t *testing.T) {
+	for _, c := range []struct{ idea, at, was, want, src string }{
+		{"shop", "Good morning, Mia", "Good morning, Mia", "Hi {you} & <me>", ">Hi {{you}} &amp; &lt;me"},
+		{"shop", "Cups by hour", "Cups by hour", "Today", `title="Today"`},
+		{"shop", "Latte", "Latte", "Flat white", `"drink":"Flat white"`},
+		{"shop", "46", "46", "50", `"cups":50`},
+		{"shop", "10", "10", "Ten", `"hour":"Ten"`},
+		{"shop", "Cups today", "128", "256", `value="256"`},
+		{"day", "degrees outside", "degrees outside", "in the shade", `label="in the shade"`},
+		{"day", "Buy milk", "Buy milk", "Buy tea", `label="Buy tea"`},
+		{"quiz", "Saturn", "Saturn", "Pluto", ">Pluto</button>"},
+		{"quiz", "PLAYERS", "Players", "People", `title="People"`},
+		{"quiz", "Frogs", "Frogs", "Toads", `"team":"Toads"`},
+		{"garden", "Water the basil", "Water the basil", "Rest", `"Rest"`},
+	} {
+		t.Run(c.at, func(t *testing.T) {
+			var saved []byte
+			e, h := host(t, Options{Source: idea2(t, c.idea), Save: func(_ string, b []byte) error { saved = bytes.Clone(b); return nil }}, 150, 47)
+			before := e.Source()
+			x, y := at(t, h, c.at)
+			if c.was == "128" {
+				y += 3
+			}
+			double2(h, x, y)
+			if e.typing == nil || e.typing.was != c.was {
+				t.Fatalf("not typing %q: %+v", c.was, e.typing)
+			}
+			if s, ok := e.spotNow(); !ok || len(s.at) != len(c.was)+1 {
+				t.Fatalf("the cursor has no place: %+v", s)
+			}
+			h.Press("ctrl+a")
+			for i, r := range c.want {
+				h.Type(string(r))
+				if s, ok := e.spotNow(); !ok || s.text != c.want[:i+1] {
+					t.Fatalf("the page shows %q, want %q", s.text, c.want[:i+1])
+				}
+				valid(t, e.Source())
+			}
+			if saved != nil {
+				t.Error("saved before enter")
+			}
+			typing := e.Source()
+			h.Press("esc")
+			if e.typing != nil || !bytes.Equal(e.Source(), before) || e.doc.CanUndo() {
+				t.Fatal("esc does not put the old text back")
+			}
+			double2(h, x, y)
+			h.Press("ctrl+a")
+			h.Type(c.want)
+			h.Press("enter")
+			if e.typing != nil || !bytes.Equal(e.Source(), typing) || !bytes.Equal(saved, typing) || !strings.Contains(string(typing), c.src) {
+				t.Fatalf("enter does not keep %s:\n%s", c.src, e.Source())
+			}
+			h.Press("ctrl+z")
+			if !bytes.Equal(e.Source(), before) {
+				t.Error("one undo does not give the old text back")
+			}
+		})
+	}
+}
+
+func TestTypeWithKeys(t *testing.T) {
+	e, h := host(t, Options{Source: idea2(t, "shop")}, 150, 47)
+	x, y := at(t, h, "Cups today")
+	h.Click(x+15, y)
+	h.Press("enter")
+	h.Type("!")
+	h.Press("tab")
+	at(t, h, "Cups today!")
+	if e.typing == nil || e.typing.was != "128" {
+		t.Fatalf("tab does not go to the number: %+v", e.typing)
+	}
+	h.Press("backspace", "9", "x", "enter", "ctrl+z")
+	if n := strings.Count(string(e.Source()), "Cups today!"); n != 1 || strings.Contains(string(e.Source()), "129") {
+		t.Errorf("the number is not one step:\n%s", e.Source())
+	}
+	x, y = at(t, h, "Latte")
+	double2(h, x, y)
+	h.Press("tab", "ctrl+a", "a", "enter")
+	at(t, h, "Type a number here")
+	if e.typing == nil || e.typing.f.String() != "a" {
+		t.Error("the wrong number is gone, or it was kept")
+	}
+	h.Press("esc")
+	x, y = at(t, h, "Good morning")
+	double2(h, x, y)
+	h.Press("ctrl+a", "backspace")
+	valid(t, e.Source())
+	h.Click(x, y+6)
+	at(t, h, "Good morning, Mia")
+}
+
+func TestLongWordsKeepACursor(t *testing.T) {
+	for _, idea := range []string{"shop", "day", "computer", "quiz", "garden"} {
+		for _, size := range [][2]int{{80, 24}, {150, 47}} {
+			e, h := host(t, Options{Source: idea2(t, idea)}, size[0], size[1])
+			units := len(e.sc.units)
+			for i := range units {
+				all, _ := e.spots(e.sc.units[i].ptr)
+				for k := range all {
+					if len(all[k].at) == 0 {
+						continue
+					}
+					e.startTyping(e.sc.units[i].ptr, &all[k])
+					h.Send(ui.Event{Kind: ui.PasteEvent, Text: "a very long line of words that does not fit in the place it has on the page"})
+					h.Type("!")
+					if x, n := h.Frame.Spills(); n > 0 {
+						t.Errorf("%s %v %s: %d cells spill, first %v", idea, size, all[k].id, n, x)
+					}
+					h.Press("home", "delete", "end", "backspace", "esc")
+				}
+			}
+			if e.doc.CanUndo() {
+				t.Error("esc left a change")
+			}
+		}
+	}
+}
+
+func TestTryItShowsTheCommand(t *testing.T) {
+	cmd := "tuios tml run ~/shop/my-coffee-shop.tml"
+	for _, size := range [][2]int{{60, 20}, {80, 24}, {150, 47}} {
+		_, h := host(t, Options{Source: idea2(t, "shop"), Command: func() string { return cmd }}, size[0], size[1])
+		h.Press("f5")
+		at(t, h, cmd)
+		if x, n := h.Frame.Spills(); n > 0 {
+			t.Errorf("%d cells spill, first %v", n, x)
+		}
+	}
+}
+
 func TestAnyInputKeepsTheFileValid(t *testing.T) {
 	keys := []string{"enter", "tab", "up", "down", "left", "right", "space", "esc", "a", "o", "e", "p", "x", "ctrl+d", "ctrl+z", "ctrl+y", "delete", "f5", "shift+right", "shift+down", "shift+left", "shift+up", "7", "{", "<"}
 	for seed := range uint64(40) {
@@ -224,6 +355,9 @@ func TestAnyInputKeepsTheFileValid(t *testing.T) {
 			valid(t, e.Source())
 		}
 		e.sizing = nil
+		if e.typing != nil {
+			e.endTyping(false)
+		}
 		for e.doc.Undo() {
 		}
 		if !bytes.Equal(e.Source(), src) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -45,7 +46,7 @@ func runEdit(args []string, sio IO) int {
 		return Usage
 	}
 	var wake func()
-	e, err := editor.New(editor.Options{Source: src, Save: save.write, Theme: *theme, Wake: func() {
+	e, err := editor.New(editor.Options{Source: src, Save: save.write, Theme: *theme, Command: func() string { return startWith(sio.prog, "run", save.path) }, Wake: func() {
 		if wake != nil {
 			wake()
 		}
@@ -69,9 +70,45 @@ func runEdit(args []string, sio IO) int {
 		return No
 	}
 	if save.last != nil {
-		fmt.Fprintf(sio.Err, "Your app is in %s. Start it with: %s run %s\n", save.path, sio.prog, shellWord(save.path))
+		fmt.Fprintf(sio.Err, "Your app is saved in %s\n\nTo start it, type:\n  %s\n\nTo change it, type:\n  %s\n",
+			anywhere(save.path), startWith(sio.prog, "run", save.path), startWith(sio.prog, "edit", save.path))
 	}
 	return OK
+}
+
+func startWith(prog, verb, file string) string {
+	if file == "" {
+		return ""
+	}
+	name, rest, _ := strings.Cut(prog, " ")
+	if _, err := exec.LookPath(name); err != nil {
+		if at, err := os.Executable(); err == nil && !strings.Contains(at, "go-build") {
+			name = shellWord(at)
+		} else {
+			name = "go run tuios.dev/ui/cli/cmd/kit@main"
+		}
+	}
+	if rest != "" {
+		name += " " + rest
+	}
+	at := anywhere(file)
+	if tail, ok := strings.CutPrefix(at, "~/"); ok {
+		return name + " " + verb + " ~/" + shellWord(tail)
+	}
+	return name + " " + verb + " " + shellWord(at)
+}
+
+func anywhere(file string) string {
+	at, err := filepath.Abs(file)
+	if err != nil {
+		return file
+	}
+	if home, err := os.UserHomeDir(); err == nil && filepath.Separator == '/' {
+		if tail, ok := strings.CutPrefix(at, strings.TrimSuffix(home, "/")+"/"); ok {
+			return "~/" + tail
+		}
+	}
+	return at
 }
 
 func shellWord(s string) string {

@@ -63,6 +63,7 @@ func (s *Surface) buildChart(b *box, vars map[string]any) widget {
 		w.height, w.width = 1, len(w.values)
 		if s.app() && besideNumber(b) {
 			w.role = string(plot.Fade(plot.Role(cmp.Or(w.role, "accent")), 2))
+			b.collapse = max(b.collapse, 1)
 		}
 	case "histogram":
 		w.values = ChartValues(s.data(n, "values", vars), "")
