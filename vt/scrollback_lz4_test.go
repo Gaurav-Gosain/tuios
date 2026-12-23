@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math/rand"
+	"reflect"
 	"testing"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -115,4 +116,68 @@ func TestScrollbackCompressedChunksRoundTrip(t *testing.T) {
 	if got, want := sb.Line(299).String(), makeLine(2599).String(); got != want {
 		t.Fatalf("after truncate Line(299) = %q, want %q", got, want)
 	}
+}
+
+func TestScrollbackTrimCallbackReadsNewHead(t *testing.T) {
+	sb := NewScrollback(2)
+	for _, s := range []string{"a", "b"} {
+		sb.PushLine(uv.Line{{Content: s, Width: 1}})
+	}
+	if sb.Line(0)[0].Content != "a" {
+		t.Fatal("the first line is missing")
+	}
+	var heads string
+	sb.SetOnTrim(func(int) { heads += sb.Line(0)[0].Content })
+	sb.PushLine(uv.Line{{Content: "c", Width: 1}})
+	sb.SetMaxLines(1)
+	if heads != "bc" {
+		t.Fatalf("the trim callbacks saw %q, want bc", heads)
+	}
+}
+
+func TestScrollbackCopySurvivesChunkReuse(t *testing.T) {
+	sb := NewScrollback(2000)
+	line := styledLine(32)
+	line[14] = uv.Cell{Content: SixelMarker(17, 2, 3), Width: 1}
+	for i := range 2300 {
+		line[0].Content = string(rune('a' + i%26))
+		sb.pushFlagged(line, len(line), rowWrapped|rowPadded)
+	}
+	if !sb.chunks[0].compressed {
+		t.Fatal("the oldest chunk did not compress")
+	}
+	held := sb.Line(0)
+	cp := sb.copyLines(7, 1911)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		sb.truncate(127)
+		for range 4000 {
+			sb.PushLine(uv.Line{{Content: "replacement", Width: 1}})
+		}
+		sb.Clear()
+	}()
+	seen := 0
+	cp.Rows(0, cp.Len(), func(i int, got uv.Line) bool {
+		line[0].Content = string(rune('a' + (307+i)%26))
+		if !reflect.DeepEqual(got, line) || !cp.Wrapped(i) || !cp.Padded(i) {
+			t.Fatalf("the copy changed at row %d", i)
+		}
+		seen++
+		return true
+	})
+	<-done
+	if seen != 1904 || sb.decompBuf != nil {
+		t.Fatalf("read %d rows, retained %d decoded bytes", seen, cap(sb.decompBuf))
+	}
+	line[0].Content = string(rune('a' + 300%26))
+	if !reflect.DeepEqual(held, line) {
+		t.Fatal("the original decoded line changed")
+	}
+	cp.Text(0, cp.Len(), func(i, width int, cells []TextCell) bool {
+		if width != 32 || len(cells) < 15 || string(cells[14].Content) != line[14].Content {
+			t.Fatalf("the image marker changed at row %d", i)
+		}
+		return true
+	})
 }

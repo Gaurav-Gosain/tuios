@@ -17,7 +17,7 @@ import (
 const DefaultScrollbackSize = 10000
 
 // Scrollback is the ring of lines that have scrolled off the top of the
-// screen. It is a ring so a push is O(1) once the ring is full.
+// screen. Lines share 256-line chunks. The newest chunks stay uncompressed.
 //
 // Lines are stored encoded, not as uv.Line. A uv.Cell is 112 bytes: a string
 // header, three colour interfaces, a link of two strings and an int width. A
@@ -31,8 +31,8 @@ const DefaultScrollbackSize = 10000
 // So a line is stored as the bytes of its text, with a style or a link
 // written once where it changes rather than once per cell; see encodeLine.
 // A plain line of a build log costs its length in bytes. A line is stored
-// only up to its last cell that is not blank, and the ring's own slice of
-// line headers grows as lines arrive rather than being allocated at the
+// only up to its last cell that is not blank, and the ring's slice of
+// chunks grows as lines arrive rather than being allocated at the
 // ring's capacity, so a pane that has printed nothing holds nothing. Reads
 // decode back to uv.Line, padded to the width the line had, through a small
 // cache so a render of a scrolled pane, which asks for the same line once
@@ -135,9 +135,6 @@ func (sb *Scrollback) SetOnTrim(fn func(int)) {
 
 // PushLine stores a copy of line as the newest scrollback line. The caller
 // keeps line and may go on writing to it: nothing here aliases it.
-//
-// Into a full ring the push reuses the storage of the line it evicts when
-// that is large enough, so a steady flood of similar lines allocates nothing.
 func (sb *Scrollback) PushLine(line uv.Line) {
 	if len(line) == 0 {
 		return
@@ -261,10 +258,10 @@ func (sb *Scrollback) finishPush(c *sbChunk, f rowFlag) {
 	c.ends = append(c.ends, uint32(len(c.data)))
 	c.wraps = append(c.wraps, f)
 	sb.length++
+	sb.gen++
 	if sb.length > sb.maxLines {
 		sb.dropOldest(1)
 	}
-	sb.gen++
 }
 
 func (sb *Scrollback) dropOldest(n int) {
@@ -981,6 +978,10 @@ func (sb *Scrollback) Clear() {
 	sb.spareWraps = nil
 	sb.base += int64(count)
 	sb.gen++
+	sb.cacheMu.Lock()
+	sb.clearCacheLocked()
+	sb.decompBuf = nil
+	sb.cacheMu.Unlock()
 	if sb.onTrim != nil && count > 0 {
 		sb.onTrim(count)
 	}
@@ -1064,8 +1065,8 @@ func (sb *Scrollback) SetMaxLines(maxLines int) {
 		return
 	}
 	sb.maxLines = maxLines
+	sb.gen++
 	if sb.length > maxLines {
 		sb.dropOldest(sb.length - maxLines)
 	}
-	sb.gen++
 }
