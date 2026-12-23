@@ -13,7 +13,7 @@ func readMemory() (memoryRead, bool) {
 	if err != nil {
 		return memoryRead{}, false
 	}
-	var m memoryRead
+	m := memoryRead{available: -1}
 	for line := range strings.SplitSeq(string(b), "\n") {
 		key, rest, _ := strings.Cut(line, ":")
 		if key != "MemTotal" && key != "MemAvailable" {
@@ -23,14 +23,17 @@ func readMemory() (memoryRead, bool) {
 		if len(fields) == 0 {
 			continue
 		}
-		v, _ := strconv.ParseInt(fields[0], 10, 64)
+		v, err := strconv.ParseInt(fields[0], 10, 64)
+		if err != nil || v < 0 {
+			continue
+		}
 		if key == "MemTotal" {
 			m.total = v << 10
 		} else {
 			m.available = v << 10
 		}
 	}
-	return m, m.total > 0
+	return m, m.total > 0 && m.available >= 0 && m.available <= m.total
 }
 
 func readOOMKills() (uint64, bool) {
