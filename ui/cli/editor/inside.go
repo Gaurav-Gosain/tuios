@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"tuios.dev/cell"
+	"tuios.dev/cellstr"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
 	"tuios.dev/ui/token"
@@ -110,6 +111,22 @@ func insideOf(src []byte) ([]string, error) {
 	return out, nil
 }
 
+func broken(s string, w int) string {
+	var b strings.Builder
+	n := 0
+	for one, k := range cellstr.Graphemes(s) {
+		if one == " " {
+			n = -k
+		} else if n+k > w {
+			b.WriteByte(' ')
+			n = 0
+		}
+		b.WriteString(one)
+		n += k
+	}
+	return b.String()
+}
+
 type contents struct {
 	src   []byte
 	lines []string
@@ -169,7 +186,7 @@ func (m *makeApp) drawInside() {
 	y++
 	var lines []string
 	for _, s := range n.lines {
-		for i, l := range wrap(s, w-2) {
+		for i, l := range wrap(broken(s, w-2), w-2) {
 			lines = append(lines, map[bool]string{true: "· ", false: "  "}[i == 0]+l)
 		}
 	}

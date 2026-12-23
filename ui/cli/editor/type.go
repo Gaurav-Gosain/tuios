@@ -315,7 +315,9 @@ func (e *Editor) find(s *spot) {
 	case s.text == "":
 		s.at = []image.Point{s.r.Min}
 	default:
-		s.at, _ = match(e.glyphs(s.r), s.text, s.wraps)
+		if s.at, _ = match(e.glyphs(s.r), s.text, s.wraps); s.at == nil && s.words && !s.r.Empty() {
+			s.at = []image.Point{s.r.Min}
+		}
 	}
 }
 
@@ -508,6 +510,9 @@ func (e *Editor) typed() {
 
 func plainError(err error) string {
 	msg, _, _ := strings.Cut(err.Error(), "\n")
+	if strings.Contains(msg, "(limit at ") {
+		return "That is too much for one page. Use fewer rows, or open a file."
+	}
 	return msg
 }
 

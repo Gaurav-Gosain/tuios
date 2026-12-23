@@ -28,7 +28,8 @@ type Options struct {
 	// starts with the page of ideas.
 	Source []byte
 	// Save writes the document after each change. title is the name of the
-	// app, for a host that has no file name yet. Nil saves nothing.
+	// app, for a host that has no file name yet. Nil saves nothing. A SaveError
+	// gives the person a way out.
 	Save func(title string, src []byte) error
 	// Make turns the document into a finished app. The editor shows the
 	// button "Make my app" only when Make is set.
@@ -164,6 +165,9 @@ type Editor struct {
 	bad     bool
 	saved   bool
 	quit    bool
+	leaving bool
+	fixes   []Fix
+	trouble string
 
 	sizing *sizing
 	size   int
@@ -290,11 +294,10 @@ func (e *Editor) save() {
 		return
 	}
 	if err := e.opt.Save(e.title(), e.doc.Source()); err != nil {
-		e.saved = false
-		e.fail(err)
+		e.saveFailed(err)
 		return
 	}
-	e.saved = true
+	e.saved, e.fixes, e.trouble = true, nil, ""
 }
 
 func (e *Editor) changed(err error) {
@@ -399,12 +402,22 @@ func (e *Editor) hush() {
 func (e *Editor) key(ev ui.Event) {
 	e.hush()
 	if ev.Is("ctrl+c", "ctrl+q") {
-		e.dropWish()
-		if e.typing != nil {
-			e.endTyping(e.typing.bad == "")
+		e.Leave()
+		if !e.Saved() && !e.leaving {
+			e.leaving = true
+			e.note, e.bad = "Not saved. Press Ctrl+C again to leave.", true
+			return
 		}
-		e.closeSide()
 		e.quit = true
+		return
+	}
+	e.leaving = false
+	if ev.Is("ctrl+s") {
+		if len(e.fixes) > 0 {
+			e.mend(0)
+		} else {
+			e.note = "Each change is saved for you."
+		}
 		return
 	}
 	if ev.Is("f2") {

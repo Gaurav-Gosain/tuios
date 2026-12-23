@@ -27,6 +27,10 @@ import (
 // ErrNoTerminal is the error Open returns when the process has no terminal.
 var ErrNoTerminal = errors.New("no terminal: run this in a terminal, or give the output a file")
 
+// ErrStopped is the error Run returns when the system asks the program to end,
+// or when its terminal goes away. The caller saves its work, then calls Close.
+var ErrStopped = errors.New("the program must end")
+
 // Options set up a Host.
 type Options struct {
 	// Height is the rows of an inline frame. Zero or less uses the whole
@@ -158,6 +162,8 @@ func appendInt(b []byte, n int) []byte {
 func (h *Host) Run(draw func(f *ui.Frame), update func(ev ui.Event) bool) error {
 	winch, stop := resizes()
 	defer stop()
+	end, endStop := stops()
+	defer endStop()
 	var timer *time.Timer
 	var tick <-chan time.Time
 	for {
@@ -186,6 +192,8 @@ func (h *Host) Run(draw func(f *ui.Frame), update func(ev ui.Event) bool) error 
 				return nil
 			}
 		case <-tick:
+		case <-end:
+			return ErrStopped
 		case <-winch:
 			h.resize()
 		}

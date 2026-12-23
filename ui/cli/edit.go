@@ -21,8 +21,6 @@ import (
 	"tuios.dev/ui/cli/term"
 )
 
-var errChangedOutside = sentence("Another program changed the file. Your last change is not saved. Leave and open it again.")
-
 type sentence string
 
 func (s sentence) Error() string { return string(s) }
@@ -65,7 +63,7 @@ func runEdit(args []string, sio IO) int {
 		return Usage
 	}
 	var host atomic.Pointer[term.Host]
-	opt := editor.Options{Source: src, Save: save.write, List: save.list, Read: readRows, Picture: readPicture, There: save.there, Theme: *theme, Helper: who,
+	opt := editor.Options{Source: src, Save: save.save, List: save.list, Read: readRows, Picture: readPicture, There: save.there, Theme: *theme, Helper: who,
 		AllowFile:    func(name string) { allow(save.path, fileWanted(name)) },
 		AllowProgram: func(cmd string) { allow(save.path, programWanted(shellLine(cmd))) },
 		Command:      func() string { return startWith(sio.prog, "run", save.path) },
@@ -94,6 +92,12 @@ func runEdit(args []string, sio IO) int {
 			e.Update(ev)
 			return e.Done() || made != nil && made.opening
 		})
+		if errors.Is(err, term.ErrStopped) {
+			e.Leave()
+			e.Rescue()
+			h.Close()
+			break
+		}
 		h.Close()
 		if err != nil {
 			fmt.Fprintf(sio.Err, "%s edit: %v\n", sio.prog, err)
@@ -105,6 +109,9 @@ func runEdit(args []string, sio IO) int {
 		if err := made.run(sio); err != nil {
 			e.Tell("Your app closed with an error: "+err.Error(), true)
 		}
+	}
+	if !e.Saved() {
+		fmt.Fprintf(sio.Err, "Your last change is not saved. %v\n\n", e.Trouble())
 	}
 	if save.last != nil {
 		fmt.Fprintf(sio.Err, "Your app is saved in %s\n\nTo start it, type:\n  %s\n\nTo change it, type:\n  %s\n",
@@ -191,6 +198,10 @@ func (a *appFile) write(title string, src []byte) error {
 	if err != nil {
 		return err
 	}
+	return locked(to, func() error { return a.replace(to, src) })
+}
+
+func (a *appFile) replace(to string, src []byte) error {
 	now, err := os.ReadFile(to)
 	if err != nil {
 		return err
@@ -224,7 +235,10 @@ func (a *appFile) write(title string, src []byte) error {
 func (a *appFile) create(title string, src []byte) error {
 	names := []string{a.path}
 	if a.path == "" {
-		base := fileName(title)
+		base := title
+		if filepath.Base(title) == title {
+			base = fileName(title)
+		}
 		names = names[:0]
 		for i := 1; i < 100; i++ {
 			n := base

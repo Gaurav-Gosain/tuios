@@ -5,6 +5,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cell"
+	"tuios.dev/cellstr"
 	"tuios.dev/loom"
 	"tuios.dev/ui"
 	"tuios.dev/ui/token"
@@ -303,12 +304,11 @@ func cut(s string, n int) string {
 		return s
 	}
 	out, w := "", 0
-	for _, r := range s {
-		k := ui.Width(string(r))
+	for one, k := range cellstr.Graphemes(s) {
 		if w+k > n-1 {
 			break
 		}
-		out, w = out+string(r), w+k
+		out, w = out+one, w+k
 	}
 	return out + "…"
 }

@@ -700,6 +700,9 @@ func (e *Editor) drawLine(l image.Rectangle) {
 
 func (e *Editor) drawHints() {
 	p, g, h := &e.p, e.geo, e.p.h
+	if e.drawTrouble() {
+		return
+	}
 	x := g.pad + 2
 	note, bad := e.note, e.bad
 	if e.typing != nil {

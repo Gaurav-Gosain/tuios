@@ -4,7 +4,9 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
 )
@@ -22,7 +24,39 @@ func newField(s string) *field {
 
 func (f *field) marked() (int, int) { return min(f.at, f.mark), max(f.at, f.mark) }
 
-func (f *field) put(at int) { f.at = min(max(at, 0), len(f.text)); f.mark = f.at }
+func (f *field) starts() []int {
+	at := []int{0}
+	for s := string(f.text); s != ""; {
+		one, _ := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
+		if one == "" {
+			break
+		}
+		at, s = append(at, at[len(at)-1]+utf8.RuneCountInString(one)), s[len(one):]
+	}
+	return at
+}
+
+func (f *field) before(at int) int {
+	starts := f.starts()
+	i, _ := slices.BinarySearch(starts, at)
+	return starts[max(i-1, 0)]
+}
+
+func (f *field) after(at int) int {
+	for _, s := range f.starts() {
+		if s > at {
+			return s
+		}
+	}
+	return len(f.text)
+}
+
+func (f *field) put(at int) {
+	if at = min(max(at, 0), len(f.text)); at < len(f.text) {
+		at = f.before(at + 1)
+	}
+	f.at, f.mark = at, at
+}
 
 func (f *field) all() { f.mark, f.at = 0, len(f.text) }
 
@@ -86,21 +120,21 @@ func (f *field) key(ev ui.Event) {
 	case ev.Is("backspace", "delete") && from != to:
 		f.cut(from, to)
 	case ev.Is("backspace") && f.at > 0:
-		f.cut(f.at-1, f.at)
+		f.cut(f.before(f.at), f.at)
 	case ev.Is("delete") && f.at < len(f.text):
-		f.cut(f.at, f.at+1)
+		f.cut(f.at, f.after(f.at))
 	case ev.Is("left") && from != to:
 		f.put(from)
 	case ev.Is("right") && from != to:
 		f.put(to)
 	case ev.Is("left"):
-		f.put(f.at - 1)
+		f.put(f.before(f.at))
 	case ev.Is("right"):
-		f.put(f.at + 1)
+		f.put(f.after(f.at))
 	case ev.Is("shift+left"):
-		f.at = max(f.at-1, 0)
+		f.at = f.before(f.at)
 	case ev.Is("shift+right"):
-		f.at = min(f.at+1, len(f.text))
+		f.at = f.after(f.at)
 	case ev.Is("shift+home"):
 		f.at = 0
 	case ev.Is("shift+end"):
@@ -113,24 +147,31 @@ func (f *field) key(ev ui.Event) {
 }
 
 func (p *paint) field(f *field, x, y, w int) {
-	from, used := f.at, 0
+	starts := f.starts()
+	one := func(i int) string {
+		if i+1 >= len(starts) {
+			return " "
+		}
+		return string(f.text[starts[i]:starts[i+1]])
+	}
+	from, used := 0, 0
+	for from+1 < len(starts) && starts[from] < f.at {
+		from++
+	}
 	a, b := f.marked()
-	for from > 0 && used+ui.Width(string(f.text[from-1])) < w-1 {
+	for from > 0 && used+ui.Width(one(from-1)) < w-1 {
 		from--
-		used += ui.Width(string(f.text[from]))
+		used += ui.Width(one(from))
 	}
 	at := x
-	for i := from; i <= len(f.text) && at < x+w; i++ {
-		s := " "
-		if i < len(f.text) {
-			s = string(f.text[i])
-		}
+	for i := from; i < len(starts) && at < x+w; i++ {
+		s := one(i)
 		n := ui.Width(s)
 		if at+n > x+w {
 			break
 		}
 		fg, bg := p.h.ink, p.typeBg()
-		if i == f.at || i >= a && i < b {
+		if starts[i] == f.at || starts[i] >= a && starts[i] < b {
 			fg, bg = p.h.bg, p.h.ink
 		}
 		p.over(at, y, s, fg, bg, true)
