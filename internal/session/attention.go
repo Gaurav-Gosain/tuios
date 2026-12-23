@@ -631,7 +631,7 @@ func (a *attentionStore) payerLocked(next *AttentionItem) *AttentionItem {
 		source, window string
 		waits          bool
 	}
-	sources, senders := map[string]int{}, map[sender]int{}
+	sources, senders, mail := map[string]int{}, map[sender]int{}, 0
 	senderOf := func(it *AttentionItem) sender {
 		return sender{attentionSource(it), it.Window, attentionWaits(it.Kind)}
 	}
@@ -640,16 +640,28 @@ func (a *attentionStore) payerLocked(next *AttentionItem) *AttentionItem {
 			sources[attentionSource(it)]++
 			senders[senderOf(it)]++
 		}
+		if it.Kind == AttentionMail {
+			mail++
+		}
 	}
 	own := attentionSource(next)
 	after := sources[own] + 1
 	crowds := func(it *AttentionItem) bool { return sources[attentionSource(it)] > attentionCrowd }
+	mailRoom := attentionMaxItems / 2
+	if next.Kind == AttentionMail {
+		mailRoom = attentionCrowd
+	}
 	pays := func(it *AttentionItem) bool {
 		source := attentionSource(it)
-		if !attentionWaits(it.Kind) {
+		switch {
+		case it.Kind == AttentionMail && mail <= mailRoom:
+			return false
+		case next.Kind == AttentionMail && mail < mailRoom:
+			return true
+		case !attentionWaits(it.Kind):
 			return source == own || sources[source] >= after
 		}
-		return sources[source] > after && (crowds(it) || attentionWaits(next.Kind))
+		return sources[source] > after && (crowds(it) || attentionWaits(next.Kind) || next.Kind == AttentionMail)
 	}
 	before := func(it, than *AttentionItem) bool {
 		waits := attentionWaits(it.Kind)
@@ -670,7 +682,7 @@ func (a *attentionStore) payerLocked(next *AttentionItem) *AttentionItem {
 		if done := it.Kind == AttentionFinished; done != (than.Kind == AttentionFinished) {
 			return done
 		}
-		if waits {
+		if waits || it.Kind == AttentionMail {
 			return it.Since > than.Since
 		}
 		return it.Since < than.Since

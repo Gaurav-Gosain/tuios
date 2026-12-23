@@ -232,3 +232,48 @@ func TestTheFullInboxNoticeClosesWithTheItems(t *testing.T) {
 		}
 	}
 }
+
+// TestNoFloodOfApprovalsTakesTheRoomOfMail: mail that nobody read stays for any
+// number of sources of approvals, and new mail comes in while they fill the
+// Inbox.
+func TestNoFloodOfApprovalsTakesTheRoomOfMail(t *testing.T) {
+	put := func(a *attentionStore, it AttentionItem) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.upsertLocked(it)
+	}
+	mail := func(a *attentionStore, from string, thread uint64) {
+		a.noteMail(AgentMessage{Kind: agentMsgDirect, To: AgentInboxHuman, From: from, FromLabel: from, Session: "work", ThreadID: thread, Text: "hello"})
+	}
+	for name, source := range map[string]func(i int) (session string, root *PaneRef){
+		"one source": func(int) (string, *PaneRef) { return "flood", nil },
+		"nine parents": func(i int) (string, *PaneRef) {
+			return "flood", &PaneRef{Session: "flood", Window: "root" + strconv.Itoa(i%9)}
+		},
+		"eight sessions":         func(i int) (string, *PaneRef) { return "flood" + strconv.Itoa(i%8), nil },
+		"sixty sessions":         func(i int) (string, *PaneRef) { return "flood" + strconv.Itoa(i%60), nil },
+		"a source for each item": func(i int) (string, *PaneRef) { return "flood" + strconv.Itoa(i), nil },
+	} {
+		for _, kind := range []string{AttentionApproval, AttentionFinished} {
+			a := quietAttentionStore()
+			mail(a, "early", 1)
+			for i := range attentionMaxItems + 300 {
+				session, root := source(i)
+				put(a, AttentionItem{Kind: kind, Session: session, Window: "w" + strconv.Itoa(i), Summary: "x", Root: root})
+				if i%300 == 299 {
+					put(a, AttentionItem{Kind: AttentionFinished, Session: session + "-done", Window: "d" + strconv.Itoa(i), Summary: "x"})
+				}
+			}
+			mail(a, "late", 2)
+			put(a, AttentionItem{Kind: AttentionApproval, Session: "trigger", Window: "last", Summary: "x"})
+			for _, from := range []string{"early", "late"} {
+				if !openKinds(a)[AttentionMail+"/"+from] {
+					t.Errorf("ASSERTION: %s of %s: the %s mail is not in the Inbox", name, kind, from)
+				}
+			}
+			if len(a.items) > attentionMaxItems+1 {
+				t.Errorf("ASSERTION: %s of %s: the Inbox holds %d items", name, kind, len(a.items))
+			}
+		}
+	}
+}
