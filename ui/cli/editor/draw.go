@@ -21,7 +21,7 @@ type geometry struct {
 	cols           int
 }
 
-func layout(w, h int, trying bool) geometry {
+func layout(w, h int, trying, panel bool) geometry {
 	g := geometry{w: w, h: h, pad: 2, top: 1, hint: h - 2, tileCols: 1, step: 1, cols: 3}
 	y, bottom := 3, h-3
 	if h < 30 || w < 90 {
@@ -41,8 +41,14 @@ func layout(w, h int, trying bool) geometry {
 	if trying || w < 60 {
 		listW = 0
 	}
+	if panel && listW > 0 {
+		listW = max(listW, 28)
+	}
 	g.list = cell.Rect{X: g.pad, Y: y, W: listW, H: bottom - y}
 	x := g.pad
+	if panel && listW == 0 {
+		g.list.W = w - 2*g.pad
+	}
 	if listW > 0 {
 		x += listW + g.pad
 	}
@@ -72,13 +78,13 @@ func (e *Editor) Draw(f *ui.Frame) {
 		p.center(0, f.Buf.H/2, f.Buf.W, "Make this window bigger", h.ink, true)
 		return
 	}
-	e.geo = layout(f.Buf.W, f.Buf.H, e.mode == trying)
+	e.geo = layout(f.Buf.W, f.Buf.H, e.mode == trying, e.grid != nil)
 	if e.mode == starting {
 		e.drawStart()
 		return
 	}
 	e.drawTop()
-	if e.geo.list.W > 0 {
+	if e.geo.list.W > 0 && e.grid == nil {
 		e.drawList()
 	}
 	e.drawCanvas()
@@ -93,6 +99,9 @@ func (e *Editor) Draw(f *ui.Frame) {
 		e.drawTyping()
 	case e.mode == building:
 		e.drawSelection()
+	}
+	if e.grid != nil {
+		e.drawGrid()
 	}
 	if e.menu != nil {
 		e.drawMenu()
@@ -222,6 +231,9 @@ func (e *Editor) drawCanvas() {
 	}
 	e.drawSampleMeans(r)
 	e.drawSamples()
+	if e.grid != nil {
+		e.drawRowMark()
+	}
 	if len(e.sc.units) > 0 {
 		e.drawAdd()
 	} else if e.drag == nil {
@@ -592,6 +604,8 @@ func (e *Editor) drawHints() {
 	note, bad := e.note, e.bad
 	if e.typing != nil {
 		note, bad = e.typing.bad, true
+	} else if e.grid != nil && e.grid.bad != "" {
+		note, bad = e.grid.bad, true
 	}
 	if note != "" {
 		ink := h.ink
@@ -628,6 +642,13 @@ func (e *Editor) drawHints() {
 		keys = []string{"Let go", "to keep this size"}
 	case e.menu != nil:
 		keys = []string{"Click", "to choose", "Esc", "to close"}
+	case e.grid != nil && e.grid.attr == "items":
+		keys = []string{"Type", "a line", "Enter", "to go down", "Click", "a line to go to it", "Ctrl+Z", "to undo", "Esc", "to close"}
+	case e.grid != nil:
+		keys = []string{"Type", "a number", "Enter", "to go down", "Click", "a bar to go to its row", "Ctrl+Z", "to undo", "Esc", "to close"}
+		if n := e.doc.Root().At(e.grid.in); n != nil && n.Type != "bar" {
+			keys[4], keys[5] = "Click", "a cell to go to it"
+		}
 	case e.focus == onList:
 		keys = []string{"Arrows", "to look", "Enter", "to pick it up", "Tab", "to go to your app"}
 	case e.focus == onBar:

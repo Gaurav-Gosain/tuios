@@ -1,6 +1,6 @@
 <tml id="tuios-app" version="1" title="My day">
   <col gap="1" pad="1 3">
-    <row>
+    <row pad="0 1 1 1">
       <heading>Hello! Here is your day</heading>
       <spacer/>
       <text role="dim">Wednesday</text>

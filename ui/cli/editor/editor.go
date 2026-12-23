@@ -129,6 +129,8 @@ type Editor struct {
 	press  *pressed
 	drag   *drag
 	menu   *menu
+	grid   *grid
+	mx     int
 	hot    int
 	geo    geometry
 
@@ -275,8 +277,11 @@ func (e *Editor) changed(err error) {
 }
 
 func (e *Editor) refresh() {
+	if e.grid != nil && !e.grid.load() {
+		e.grid = nil
+	}
 	if e.surf != nil {
-		if err := e.surf.Replace(e.doc.Root(), false); err != nil {
+		if err := e.surf.Replace(e.shownRoot(), false); err != nil {
 			e.surf = nil
 		}
 	}
@@ -292,13 +297,20 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 	switch ev.Kind {
 	case ui.KeyEvent:
 		e.key(ev)
+		e.checkGrid()
 	case ui.MouseEvent:
 		e.mouse(ev.Mouse)
+		e.checkGrid()
 	case ui.PasteEvent:
 		switch {
 		case e.typing != nil:
 			e.typing.f.insert(ev.Text)
 			e.typed()
+		case e.grid != nil && e.grid.f != nil:
+			e.grid.f.insert(ev.Text)
+			e.grid.typed()
+		case e.grid != nil && !strings.ContainsAny(strings.TrimSpace(ev.Text), "\n\t"):
+			e.grid.open(strings.TrimSpace(ev.Text), -1)
 		case e.mode == trying && e.surf != nil:
 			_, _ = e.surf.Paste(ev.Text)
 		}
@@ -319,6 +331,9 @@ func (e *Editor) key(ev ui.Event) {
 	if ev.Is("ctrl+c", "ctrl+q") {
 		if e.typing != nil {
 			e.endTyping(e.typing.bad == "")
+		}
+		if e.grid != nil {
+			e.closeGrid()
 		}
 		e.quit = true
 		return
@@ -392,6 +407,7 @@ func (e *Editor) startKey(ev ui.Event) {
 }
 
 func (e *Editor) try(on bool) {
+	e.closeGrid()
 	e.mode, e.menu, e.drag, e.press = building, nil, nil, nil
 	if on {
 		e.mode = trying
@@ -410,6 +426,9 @@ func (e *Editor) buildKey(ev ui.Event) {
 		return
 	case ev.Is("f5"):
 		e.try(true)
+		return
+	case e.grid != nil:
+		e.gridKey(ev)
 		return
 	case ev.Is("ctrl+z"):
 		e.undo()
@@ -673,7 +692,7 @@ func (e *Editor) targetAt(x, y int) *target {
 
 func (e *Editor) mouse(m ui.Mouse) {
 	t := e.targetAt(m.X, m.Y)
-	e.hot = -1
+	e.hot, e.mx = -1, m.X
 	if m.Action == ui.Press {
 		e.hush()
 	}
@@ -682,6 +701,9 @@ func (e *Editor) mouse(m ui.Mouse) {
 	}
 	if e.typing != nil && e.typeMouse(m) {
 		return
+	}
+	if e.grid != nil && m.Action == ui.Press && m.Button <= ui.Right && (t == nil || t.id != "cell") {
+		e.grid.done()
 	}
 	if s := e.sizing; s != nil {
 		s.x, s.y = m.X, m.Y
@@ -755,7 +777,7 @@ func (e *Editor) mouse(m ui.Mouse) {
 			e.drag.stick = true
 			return
 		}
-		if p.cycle && !e.typeAt(m.X-e.canvas.X, m.Y-e.canvas.Y, false) {
+		if x, y := m.X-e.canvas.X, m.Y-e.canvas.Y; p.cycle && !e.typeAt(x, y, false) && !e.openGridAt(x, y) {
 			e.deeper(m.X, m.Y)
 		}
 	}
@@ -764,6 +786,13 @@ func (e *Editor) mouse(m ui.Mouse) {
 func abs(n int) int { return max(n, -n) }
 
 func (e *Editor) wheel(m ui.Mouse) {
+	if e.grid != nil && inRect(e.geo.list, m.X, m.Y) {
+		e.grid.top++
+		if m.Button == ui.WheelUp {
+			e.grid.top -= 2
+		}
+		return
+	}
 	if e.surf == nil || e.sc == nil || !inRect(e.canvas, m.X, m.Y) {
 		return
 	}
@@ -791,8 +820,18 @@ func (e *Editor) down(m ui.Mouse, t *target) {
 		e.sizing = &sizing{ptr: e.sel, x: m.X, y: m.Y}
 		return
 	}
+	if t != nil && t.id == "panel" {
+		return
+	}
 	e.focus = onCanvas
 	under := e.sc.unitsAt(m.X-e.canvas.X, m.Y-e.canvas.Y)
+	if e.grid != nil && m.Button == ui.Left {
+		if r, ok := e.gridAt(e.grid.in, m.X-e.canvas.X, m.Y-e.canvas.Y); ok {
+			e.grid.jump(r, e.grid.c)
+			e.press = &pressed{x: m.X, y: m.Y, tile: -1, ptr: e.sel}
+			return
+		}
+	}
 	if len(under) == 0 || !inRect(e.canvas, m.X, m.Y) {
 		e.sel = ""
 		return
@@ -887,6 +926,9 @@ func (e *Editor) addAtEnd(tile int) {
 
 func (e *Editor) action(u unit) (name string, open bool, do func()) {
 	n := e.doc.Root().At(u.in)
+	if hasRows(n) {
+		return gridName(n), e.grid != nil && e.grid.in == u.in, func() { e.openGrid(u.in, 0) }
+	}
 	labelled := false
 	switch n.Type {
 	case "toggle", "checkbox", "input", "textarea", "select", "slider":
@@ -969,7 +1011,7 @@ func (e *Editor) render(w, h int) *cell.Buffer {
 		}
 	}
 	if e.surf == nil {
-		s, err := loom.New(e.doc.Root(), &loom.Options{Palette: e.pal, Limits: &e.limits, Placement: "popup", App: true})
+		s, err := loom.New(e.shownRoot(), &loom.Options{Palette: e.pal, Limits: &e.limits, Placement: "popup", App: true})
 		if err != nil {
 			e.fail(err)
 			return nil

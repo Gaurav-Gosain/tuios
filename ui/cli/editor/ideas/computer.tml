@@ -1,6 +1,6 @@
 <tml id="tuios-app" version="1" title="My computer">
   <col gap="1" pad="1 3">
-    <row>
+    <row pad="0 1 1 1">
       <heading>What makes it slow?</heading>
       <spacer/>
       <text role="dim">Wednesday</text>

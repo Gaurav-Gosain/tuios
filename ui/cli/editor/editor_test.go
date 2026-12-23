@@ -232,7 +232,7 @@ func TestTypeInPlace(t *testing.T) {
 		{"shop", "Cups by hour", "Cups by hour", "Today", `title="Today"`},
 		{"shop", "Latte", "Latte", "Flat white", `"drink":"Flat white"`},
 		{"shop", "46", "46", "50", `"cups":50`},
-		{"shop", "10 am", "10 am", "Ten", `"hour":"Ten"`},
+		{"shop", "10 am", "10 am", "Ten", `"time":"Ten"`},
 		{"shop", "Cups today", "128", "256", `value="256"`},
 		{"day", "degrees outside", "degrees outside", "in the shade", `label="in the shade"`},
 		{"day", "Buy milk", "Buy milk", "Buy tea", `label="Buy tea"`},
