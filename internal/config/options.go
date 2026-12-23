@@ -1272,7 +1272,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.sidebar.done_hold", Type: OptionString, Section: "sidebar",
-		Description: "How long a seen agent keeps its done mark from turn completion. Use a positive duration such as 1h, off or 0",
+		Description: "How long the agent row shows the done mark after a turn ends. Use a duration such as 1h, off or 0",
 		Check:       checkDoneHold,
 	},
 	{

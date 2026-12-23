@@ -32,8 +32,8 @@ func TestSidebarDonePresentation(t *testing.T) {
 		m := &OS{}
 		m.Settings.SidebarDoneHold = tc.hold
 		e := sidebarAgentEntry{State: tc.state, DoneSeen: tc.seen, StateAt: tc.at, Subagents: tc.running}
-		seen, until := e.donePresentation(tc.hold, now)
-		if got := displayState(e.State, seen, e.Subagents); got != tc.want {
+		state, seen, until := m.donePresentation(&e, now)
+		if got := displayState(state, seen, e.Subagents); got != tc.want {
 			t.Errorf("%+v: mark = %q", tc, got)
 		}
 		if got := m.sidebarAgentTokenValue("state", e, sidebarVariantFull, now).Text; got != tc.want {
@@ -150,5 +150,38 @@ func TestSidebarDoneIdleExpiry(t *testing.T) {
 	}
 	if due, ok := m.nextWake(now); ok {
 		t.Fatalf("expired caches scheduled another wake at %v", due)
+	}
+}
+
+func TestSidebarDoneHoldForSeenCompletions(t *testing.T) {
+	now := time.Now()
+	for _, state := range []string{"idle", "unknown", "done"} {
+		w := &terminal.Window{ID: "first", AgentState: state, AgentStateAt: now.Add(-90 * time.Minute).UnixNano(), AgentCompletionSeq: 3}
+		m := &OS{Windows: []*terminal.Window{w}}
+		m.Settings.SidebarDoneHold = 2 * time.Hour
+		m.Settings.SidebarAgentRestFold = time.Hour
+		m.markFocusedAgentSeen(0)
+		actual, seen := m.railAgentState(w.ID, state, 3)
+		e := sidebarAgentEntry{WindowID: w.ID, State: actual, StateAt: w.AgentStateAt, DoneSeen: seen}
+		if sidebarAgentGroup(actual, seen) != sidebarGroupIdle {
+			t.Errorf("%s still counts as unread", state)
+		}
+		for _, token := range []string{"need", "state"} {
+			if got := m.sidebarAgentTokenValue(token, e, sidebarVariantFull, now).Text; got != "done" {
+				t.Errorf("%s: %s=%q, want done", state, token, got)
+			}
+		}
+		older := sidebarAgentEntry{State: "idle", StateAt: now.Add(-3 * time.Hour).UnixNano()}
+		rows := []sidebarAgentEntry{e, older, older}
+		if got := m.sidebarFoldAgents(rows, now); len(got) != 2 || got[0].WindowID != w.ID {
+			t.Errorf("%s: fold hid a held mark", state)
+		}
+		until := now.Add(30 * time.Minute)
+		if got, ok := m.nextWake(now); !ok || !got.Equal(until) {
+			t.Errorf("%s: wake at %v, want %v", state, got, until)
+		}
+		if got := m.sidebarFoldAgents(rows, until); len(got) != 1 || got[0].Fold != 3 {
+			t.Errorf("%s: expired mark did not fold", state)
+		}
 	}
 }

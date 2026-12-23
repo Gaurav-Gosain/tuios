@@ -44,8 +44,8 @@ func (m *OS) sidebarAgentTokenValue(name string, e sidebarAgentEntry, variant in
 	case "name":
 		tk.Text = sidebarAgentName(e)
 	case "state":
-		seen, _ := e.donePresentation(m.Settings.SidebarDoneHold, now)
-		tk.Text = sidebarStateWords(displayState(e.State, seen, e.Subagents))
+		state, seen, _ := m.donePresentation(&e, now)
+		tk.Text = sidebarStateWords(displayState(state, seen, e.Subagents))
 	case "progress":
 		if sum, ok := programSummary(e.Program); ok {
 			if tk.Text = programProgressText(sum); tk.Text != "" {
@@ -237,7 +237,8 @@ func (m *OS) sidebarAgentNeedText(e sidebarAgentEntry, variant int, now time.Tim
 	if e.Reason == session.AgentReasonSilent {
 		return silentNote(e.StateAt, now)
 	}
-	word, _ := sidebarAgentNeed(e.State, e.DoneSeen, e.AgentKind, e.Message)
+	state, seen, _ := m.donePresentation(&e, now)
+	word, _ := sidebarAgentNeed(state, seen, e.AgentKind, e.Message)
 	if sidebarAgentGroup(e.State, e.DoneSeen) != sidebarGroupNeedsYou {
 		return word
 	}

@@ -130,14 +130,19 @@ func (m *OS) sidebarSortAgents(agents []sidebarAgentEntry) {
 	}
 }
 
-func (e *sidebarAgentEntry) donePresentation(hold time.Duration, now time.Time) (bool, time.Time) {
-	if hold > 0 && e.State == "done" && e.DoneSeen && e.StateAt > 0 && e.Subagents == 0 {
-		until := time.Unix(0, e.StateAt).Add(hold)
-		if now.Before(until) {
-			return false, until
+func (m *OS) donePresentation(e *sidebarAgentEntry, now time.Time) (string, bool, time.Time) {
+	hold := m.Settings.SidebarDoneHold
+	if hold > 0 && e.StateAt > 0 && e.Subagents == 0 {
+		finished := e.State == "done" && e.DoneSeen ||
+			(e.State == "idle" || e.State == "unknown") && m.SidebarAgentSeenSeq[e.WindowID] > 0
+		if finished {
+			until := time.Unix(0, e.StateAt).Add(hold)
+			if now.Before(until) {
+				return "done", false, until
+			}
 		}
 	}
-	return e.DoneSeen, time.Time{}
+	return e.State, e.DoneSeen, time.Time{}
 }
 
 var sidebarFoldClock = time.Now
@@ -146,8 +151,11 @@ const sidebarAgentFoldID = "\x00fold"
 
 const sidebarAgentFoldMin = 2
 
-func sidebarAgentRests(e sidebarAgentEntry, threshold time.Duration, now time.Time) bool {
+func (m *OS) sidebarAgentRests(e sidebarAgentEntry, threshold time.Duration, now time.Time) bool {
 	if threshold <= 0 || e.Fold > 0 || e.Focused || e.Queued > 0 {
+		return false
+	}
+	if _, _, until := m.donePresentation(&e, now); !until.IsZero() {
 		return false
 	}
 	if e.Settled {
@@ -173,7 +181,7 @@ func (m *OS) sidebarFoldAgents(agents []sidebarAgentEntry, now time.Time) []side
 	}
 	n := 0
 	for _, e := range agents {
-		if sidebarAgentRests(e, threshold, now) {
+		if m.sidebarAgentRests(e, threshold, now) {
 			n++
 		}
 	}
@@ -183,7 +191,7 @@ func (m *OS) sidebarFoldAgents(agents []sidebarAgentEntry, now time.Time) []side
 	kept := make([]sidebarAgentEntry, 0, len(agents)-n+1)
 	names := make([]string, 0, n)
 	for _, e := range agents {
-		if sidebarAgentRests(e, threshold, now) {
+		if m.sidebarAgentRests(e, threshold, now) {
 			names = append(names, printableTitle(e.Title))
 			continue
 		}
@@ -254,7 +262,7 @@ func (m *OS) railAgentOrder() []sidebarAgentEntry {
 	}
 	awake := sidebarNestAgents(append([]sidebarAgentEntry(nil), folded[:len(folded)-1]...))
 	for _, e := range agents {
-		if sidebarAgentRests(e, m.Settings.SidebarAgentRestFold, now) {
+		if m.sidebarAgentRests(e, m.Settings.SidebarAgentRestFold, now) {
 			awake = append(awake, e)
 		}
 	}

@@ -4127,13 +4127,15 @@ ready_timeout = 180000
   than 50 MB, tracked or not, whatever this limit is. The daemon reads these at
   start and again when the file changes. See [Turn checkpoints](AGENT_STATE.md#turn-checkpoints).
 
-[`appearance.sidebar.done_hold`](config-options.md#appearance.sidebar.done_hold) keeps the success mark on a
-seen agent row for a positive Go duration measured from turn completion.
-With the example below, focusing a pane 50 minutes after it finished leaves
-10 minutes on the mark. Focusing it again never restarts the timer. The
-default `"off"` and `"0"` show idle as soon as the turn is seen. Unread turns
-keep their done mark until seen. The hold leaves unread counts, ordering
-and folding unchanged.
+[`appearance.sidebar.done_hold`](config-options.md#appearance.sidebar.done_hold) keeps the done mark on the agent row after you focus a pane.
+The timer starts when the turn ends. For example, if you focus the pane after
+50 minutes, the setting below keeps the mark for another 10 minutes.
+Focusing the pane again does not restart the timer.
+
+The hold applies only to the Agents section. The row stays visible until
+the hold ends, even if other rows fold sooner. Unread counts and sorting
+stay the same. Unread turns keep the mark until you see them.
+Use `"off"` (the default) or a zero duration to disable the hold.
 
 ```toml
 [appearance.sidebar]

@@ -2678,7 +2678,7 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal chromekit
 	}
 
 	now := m.railClock()
-	seen, until := e.donePresentation(m.Settings.SidebarDoneHold, now)
+	state, seen, until := m.donePresentation(&e, now)
 	if !until.IsZero() && (m.sidebarCache.doneUntil.IsZero() || until.Before(m.sidebarCache.doneUntil)) {
 		m.sidebarCache.doneUntil = until
 	}
@@ -2729,7 +2729,7 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal chromekit
 	if len(plan.After) > 0 {
 		baseFor := func(tk sidebarAgentToken) lipgloss.Style {
 			if tk.Name == "state" {
-				return sidebarStyle(rowBg, agentGlyphColor(displayState(e.State, seen, e.Subagents), pal))
+				return sidebarStyle(rowBg, agentGlyphColor(displayState(state, seen, e.Subagents), pal))
 			}
 			return quiet
 		}
@@ -2773,5 +2773,5 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal chromekit
 		bodyW = 0
 	}
 	return sidebarComposeGroupRow(nest, gutter,
-		sidebarGlyph(e.State, seen, e.Subagents, rowBg, pal, &m.Settings), body, right, cw, rowBg), bodyW
+		sidebarGlyph(state, seen, e.Subagents, rowBg, pal, &m.Settings), body, right, cw, rowBg), bodyW
 }

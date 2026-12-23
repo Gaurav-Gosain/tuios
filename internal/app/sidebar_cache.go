@@ -444,7 +444,7 @@ func (m *OS) sidebarSignature() uint64 {
 		mixS(m.paneIconName(w))
 		mixS(w.AgentState)
 		mixU(w.AgentCompletionSeq)
-		if m.Settings.SidebarDoneHold > 0 && w.AgentState == "done" {
+		if m.Settings.SidebarDoneHold > 0 {
 			mixU(uint64(w.AgentStateAt))
 		}
 		mixS(w.AgentHarness)

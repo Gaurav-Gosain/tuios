@@ -166,12 +166,12 @@ func (m *OS) sidebarDoneDeadlines(now time.Time, at func(time.Time)) {
 	}
 
 	hold := m.Settings.SidebarDoneHold
-	if hold <= 0 || len(m.SidebarAgentSeen) == 0 || !m.agentsOn() {
+	if hold <= 0 || !m.agentsOn() || len(m.SidebarAgentSeen) == 0 && len(m.SidebarAgentSeenSeq) == 0 {
 		return
 	}
 	check := func(id, state string, stateAt int64, running int) {
-		e := sidebarAgentEntry{State: state, DoneSeen: m.agentSeen(id), StateAt: stateAt, Subagents: running}
-		if _, until := e.donePresentation(hold, now); !until.IsZero() {
+		e := sidebarAgentEntry{WindowID: id, State: state, DoneSeen: m.agentSeen(id), StateAt: stateAt, Subagents: running}
+		if _, _, until := m.donePresentation(&e, now); !until.IsZero() {
 			at(until)
 		}
 	}

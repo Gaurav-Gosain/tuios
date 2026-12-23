@@ -22,7 +22,7 @@ func TestSidebarDoneHold(t *testing.T) {
 		{"1m500ms", time.Minute + 500*time.Millisecond, false},
 		{"bad", 0, true},
 		{"-1m", 0, true},
-		{"0s", 0, true},
+		{"0s", 0, false},
 	} {
 		t.Run(tc.value, func(t *testing.T) {
 			cfg := DefaultConfig()
