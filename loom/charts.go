@@ -47,9 +47,6 @@ type chartWidget struct {
 func (s *Surface) buildChart(b *box, vars map[string]any) widget {
 	n := b.src
 	w := &chartWidget{kind: n.Type, title: s.str(n, "title", vars), role: s.roleOr(n, vars, "")}
-	if base, ok := strings.CutSuffix(w.role, "-tint"); ok {
-		w.role = string(plot.Fade(plot.Role(base), 2))
-	}
 	switch n.Type {
 	case "gauge":
 		w.value = s.num(n, "value", vars, math.NaN())
@@ -64,6 +61,9 @@ func (s *Surface) buildChart(b *box, vars map[string]any) widget {
 	case "sparkline":
 		w.values = ChartValues(s.data(n, "values", vars), "")
 		w.height, w.width = 1, len(w.values)
+		if s.app() && besideNumber(b) {
+			w.role = string(plot.Fade(plot.Role(cmp.Or(w.role, "accent")), 2))
+		}
 	case "histogram":
 		w.values = ChartValues(s.data(n, "values", vars), "")
 		w.bins = s.count(n, "bins", vars, 0, 0, 200)
@@ -73,12 +73,12 @@ func (s *Surface) buildChart(b *box, vars map[string]any) widget {
 		w.values = ChartValues(rows, n.AttrString("y"))
 		w.labels = ChartLabels(rows, n.AttrString("x"))
 		w.horiz = n.AttrString("dir") == "h"
-		w.axis = s.flag(n, "axis", vars, true)
+		w.axis = !s.app()
 		w.roles, w.keys = ChartRowRoles(rows)
 		w.height = 6
 		if w.horiz {
 			w.height = len(w.values)
-			w.tall = n.AttrString("h") != ""
+			w.tall = s.app() && n.AttrString("h") != ""
 		}
 	case "line", "area":
 		rows := s.data(n, "data", vars)
@@ -429,6 +429,7 @@ func (w *chartWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 }
 
 func blit(c *canvas, f *ui.Frame, g *plot.Grid, x0, y0 int) {
+	var ground cell.Color
 	for y := range g.H {
 		for x := range g.W {
 			k := &g.Cells[y*g.W+x]
@@ -437,8 +438,17 @@ func blit(c *canvas, f *ui.Frame, g *plot.Grid, x0, y0 int) {
 			}
 		}
 	}
+	if at := (image.Point{x0, y0}); !at.In(rect(0, 0, c.buf.W, c.buf.H)) {
+		at = c.clip.Intersect(rect(x0, y0, g.W, g.H)).Min
+		if !at.In(c.clip) {
+			return
+		}
+		ground = c.bgAt(at.X, at.Y)
+	} else {
+		ground = c.bgAt(x0, y0)
+	}
 	if c.pal.exact {
-		g.Paint(c.buf, x0, y0, exactStyler{c: c, ground: c.bgAt(x0, y0)})
+		g.Paint(c.buf, x0, y0, exactStyler{c: c, ground: ground})
 		return
 	}
 	chart.Draw(f, x0, y0, g)

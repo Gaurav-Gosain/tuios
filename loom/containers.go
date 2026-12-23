@@ -23,7 +23,7 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 	w := &cardWidget{title: s.str(n, "title", vars), meta: s.str(n, "meta", vars),
 		role: s.roleOr(n, vars, "accent-bright"), modal: n.Type == "modal", press: s.actionsOf(n, "on-press"),
 		foldable: n.AttrString("fold") != ""}
-	if w.border = !w.modal && s.flag(n, "border", vars, false); w.border {
+	if w.border = !w.modal && s.app(); w.border {
 		w.role = s.roleOr(n, vars, "edge")
 	}
 	if f, ok := lookup(s.view.Fold, b); ok {
@@ -37,7 +37,7 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 	w.indent = 2
 	if w.border {
 		w.indent = 6
-		w.tile = holdsBigStat(b)
+		w.tile = loneNumber(n) != nil
 		return w
 	}
 	if len(b.kids) > 0 {
@@ -55,14 +55,47 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 	return w
 }
 
-func holdsBigStat(b *box) bool {
-	return slices.ContainsFunc(b.kids, func(k *box) bool {
-		w, ok := k.w.(*statWidget)
-		return ok && w.big || k.kind == "row" && holdsBigStat(k)
-	})
+func loneNumber(card *tml.Node) *tml.Node {
+	var found *tml.Node
+	for _, n := range card.Children {
+		if n.Type == "row" {
+			n = loneNumber(n)
+		}
+		if n == nil || n.Type != "stat" {
+			continue
+		}
+		if found != nil || n.AttrString("each") != "" {
+			return nil
+		}
+		found = n
+	}
+	return found
+}
+
+func (b *box) cardAbove() *box {
+	p := b.parent
+	for p != nil && p.kind == "row" {
+		p = p.parent
+	}
+	if p == nil || p.kind != "card" {
+		return nil
+	}
+	return p
+}
+
+func besideNumber(b *box) bool {
+	card := b.cardAbove()
+	return card != nil && b.parent != card && loneNumber(card.src) != nil
 }
 
 func (w *cardWidget) framed() bool { return w.modal || w.border && !w.folded }
+
+func (w *cardWidget) head() int {
+	if w.tile {
+		return 2
+	}
+	return 1
+}
 
 func (w *cardWidget) side() int {
 	if w.modal {
@@ -74,7 +107,8 @@ func (w *cardWidget) side() int {
 func (w *cardWidget) body(in Rect) Rect {
 	if w.framed() {
 		side := w.side()
-		return rect(in.Min.X+side, in.Min.Y+1, in.Dx()-2*side, in.Dy()-2)
+		top := w.head()
+		return rect(in.Min.X+side, in.Min.Y+top, in.Dx()-2*side, in.Dy()-top-1)
 	}
 	return rect(in.Min.X+w.indent, in.Min.Y+1, in.Dx()-w.indent, in.Dy()-1)
 }
@@ -83,7 +117,7 @@ func (w *cardWidget) measure(s *Surface, b *box, maxW int) (int, int) {
 	if w.framed() {
 		side := 2 * w.side()
 		cw, ch := s.measureCol(b.kids, max(maxW-side, 0), b.gap)
-		return min(max(cw+side, width(w.title)+6), maxW), ch + 2
+		return min(max(cw+side, width(w.title)+6), maxW), ch + w.head() + 1
 	}
 	if w.folded {
 		return min(4+width(w.title)+width(w.meta), maxW), 1

@@ -114,7 +114,8 @@ func (s *Surface) buildLeaf(b *box, vars map[string]any) widget {
 	case "badge":
 		return &badgeWidget{label: s.plainText(n, vars), role: s.roleOr(n, vars, "accent"), press: s.actionsOf(n, "on-press")}
 	case "stat":
-		return &statWidget{big: s.flag(n, "big", vars, false), label: s.str(n, "label", vars), value: s.str(n, "value", vars),
+		card := b.cardAbove()
+		return &statWidget{big: s.app() && card != nil && loneNumber(card.src) == n, label: s.str(n, "label", vars), value: s.str(n, "value", vars),
 			delta: s.str(n, "delta", vars), role: s.roleOr(n, vars, "fg"), press: s.actionsOf(n, "on-press")}
 	case "kv":
 		return s.buildKV(b, vars)

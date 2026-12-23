@@ -52,7 +52,21 @@ type Options struct {
 	// it on asks NextFrame after each Render when to draw again.
 	// SetMotion changes it.
 	Motion bool
+	// App draws the document as an app with the screen to itself, as New does
+	// for a document whose root has the id AppID. A card has
+	// a line around it. A number that stands alone in a card, or beside a
+	// small chart, has big digits. A column chart has no scale at the side, and a chart of bars with a height of its own has
+	// the names above the bars. The document stays the same: a host without
+	// App draws it in the quiet cockpit style.
+	App bool
 }
+
+// AppID is the id that marks the root of a document as an app: see
+// Options.App. The TML editor writes it. It is a plain id, so a host that does
+// not know the mark draws the document in the quiet style.
+const AppID = "tuios-app"
+
+func (s *Surface) app() bool { return s.opts.App || s.doc.AttrString("id") == AppID }
 
 // Surface is one TML document drawn into a cell buffer: the tree, the state
 // store, the view state of one client, and the retained tree of boxes.

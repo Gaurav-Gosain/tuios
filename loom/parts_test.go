@@ -11,7 +11,7 @@ func TestPartsNameWhatIsUnderACell(t *testing.T) {
   <state>{"rows": ["a", "b"]}</state>
   <data bind="state.x" cmd="true"/>
   <col gap="1">
-    <row gap="2"><card border="true" title="One" w="20"><text>in</text></card><text>beside</text></row>
+    <row gap="2"><card title="One" w="20"><text>in</text></card><text>beside</text></row>
     <text each="state.rows">{item}</text>
     <tabs><tab id="a" title="A"><text>open</text></tab><tab id="b" title="B"><heading>closed</heading></tab></tabs>
   </col>
@@ -19,7 +19,7 @@ func TestPartsNameWhatIsUnderACell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(doc, nil)
+	s, err := New(doc, &Options{App: true})
 	if err != nil {
 		t.Fatal(err)
 	}

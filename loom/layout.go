@@ -452,12 +452,12 @@ func (s *Surface) rowWidthsInto(kids []*box, gap, inner int, out []int) {
 
 func (s *Surface) measureGrid(b *box, inner int) (int, int) {
 	cols := s.gridCols(b)
-	colW := max((inner-b.gap*(cols-1))/cols, 0)
 	ch := 0
 	for r := 0; r*cols < len(b.kids); r++ {
 		rowH := 0
 		for c := 0; c < cols && r*cols+c < len(b.kids); c++ {
-			_, kh := s.measure(b.kids[r*cols+c], colW)
+			_, w := gridCell(inner, b.gap, cols, c)
+			_, kh := s.measure(b.kids[r*cols+c], w)
 			rowH = max(rowH, kh)
 		}
 		if r > 0 {
@@ -466,6 +466,16 @@ func (s *Surface) measureGrid(b *box, inner int) (int, int) {
 		ch += rowH
 	}
 	return inner, ch
+}
+
+func gridCell(total, gap, cols, c int) (x, w int) {
+	room := max(total-gap*(cols-1), 0)
+	w = room / cols
+	x = c*(w+gap) + min(c, room%cols)
+	if c < room%cols {
+		w++
+	}
+	return x, w
 }
 
 func (s *Surface) gridCols(b *box) int {
@@ -749,21 +759,17 @@ func (s *Surface) colChildWidth(col, k *box, inner int) int {
 
 func (s *Surface) placeGrid(b *box, in Rect) {
 	cols := s.gridCols(b)
-	room := max(in.Dx()-b.gap*(cols-1), 0)
-	colW, extra := room/cols, room%cols
 	y := in.Min.Y
 	for r := 0; r*cols < len(b.kids); r++ {
 		rowH := 0
 		for c := 0; c < cols && r*cols+c < len(b.kids); c++ {
-			_, kh := s.measure(b.kids[r*cols+c], colW)
+			_, w := gridCell(in.Dx(), b.gap, cols, c)
+			_, kh := s.measure(b.kids[r*cols+c], w)
 			rowH = max(rowH, kh)
 		}
 		for c := 0; c < cols && r*cols+c < len(b.kids); c++ {
-			w := colW
-			if c < extra {
-				w++
-			}
-			s.place(b.kids[r*cols+c], rect(in.Min.X+c*(colW+b.gap)+min(c, extra), y, w, rowH))
+			x, w := gridCell(in.Dx(), b.gap, cols, c)
+			s.place(b.kids[r*cols+c], rect(in.Min.X+x, y, w, rowH))
 		}
 		y += rowH + b.gap
 	}

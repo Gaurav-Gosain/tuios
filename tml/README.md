@@ -238,7 +238,7 @@ parser keeps an unknown component in the tree, and the validator reports it.
 | `item` | One pair of a kv. | **`k`** `role` `v` | nothing |
 | `kv` | Key and value pairs in two aligned columns. A long value wraps under its value column. | none | `item` only |
 | `list` | Repeats its children once per element of a state array. | `as` **`items`** `on-key` `on-select` `select` | block components |
-| `stat` | A labelled number, the KPI tile. | `big` `delta` **`label`** `on-press` `role` **`value`** | nothing |
+| `stat` | A labelled number, the KPI tile. | `delta` **`label`** `on-press` `role` **`value`** | nothing |
 | `table` | Rows of a state array, sorted, filtered and scrolled locally. | `filter` `key` `on-key` `on-select` **`rows`** `select` `sort` | `column` only |
 | `tree` | A tree of nested state objects. | `children` **`items`** `label` `on-select` `open` `select` | nothing |
 
@@ -247,7 +247,7 @@ parser keeps an unknown component in the tree, and the validator reports it.
 | Component | What it is | Attributes (required in bold) | Holds |
 | --- | --- | --- | --- |
 | `area` | An area chart. | **`data`** `graphics` `role` `title` `x` `y` | nothing |
-| `bar` | A bar chart. | `axis` **`data`** `dir` `graphics` `role` `title` `x` `y` | nothing |
+| `bar` | A bar chart. | **`data`** `dir` `graphics` `role` `title` `x` `y` | nothing |
 | `gauge` | A value against a maximum. | `graphics` `label` `max` `role` `title` **`value`** | nothing |
 | `heatmap` | A grid of values as shades. | **`data`** `graphics` `role` `title` `v` `x` `y` | nothing |
 | `histogram` | Counts of values in bins. | `bins` `graphics` `role` `title` **`values`** | nothing |
@@ -306,7 +306,7 @@ parser keeps an unknown component in the tree, and the validator reports it.
 | Component | What it is | Attributes (required in bold) | Holds |
 | --- | --- | --- | --- |
 | `accordion` | Sections that open and close. Enter or a click on a title opens it. | **`items`** `multi` `open` | nothing |
-| `card` | A titled box, in the cockpit card style. | `border` `fold` `meta` `on-press` `role` `title` | block components |
+| `card` | A titled box, in the cockpit card style. | `fold` `meta` `on-press` `role` `title` | block components |
 | `modal` | A box over the surface that holds focus while open. | **`open`** `title` | block components |
 | `tab` | One tab of tabs. | **`id`** **`title`** | block components |
 | `tabs` | Shows one tab at a time. | `on-change` `value` | `tab` only |
