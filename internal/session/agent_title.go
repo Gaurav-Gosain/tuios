@@ -118,11 +118,15 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 			owner := s.agentHarnessPIDs[winID]
 			claim := s.agentClaims[winID]
 			s.stateMu.RUnlock()
-			if owner.exited() || wrote <= claim.workAt {
+			tick := pty.outputTick.Load()
+			if tick == 0 {
+				tick = wrote
+			}
+			if owner.exited() || tick <= claim.quietAt {
 				matched = false
 				continue
 			}
-			s.confirmWork(winID, hid, wrote)
+			s.confirmWork(winID, hid, tick)
 		}
 		_, _, _ = s.ApplyAgentReport(winID, AgentReport{
 			State:       v.state,

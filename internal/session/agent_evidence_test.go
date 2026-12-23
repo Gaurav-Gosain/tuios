@@ -264,3 +264,22 @@ func TestDeadOwnerCannotConfirmACommand(t *testing.T) {
 		t.Fatal("a command outlived its owner")
 	}
 }
+
+func TestQuietTimersIgnoreFutureWallTime(t *testing.T) {
+	for _, silent := range []bool{true, false} {
+		s, id := bareSessionWithSilentWindow(t)
+		_, _, _ = s.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: "claude-code"})
+		s.stateMu.Lock()
+		s.state.Windows[0].AgentStateAt = time.Now().Add(time.Hour).UnixNano()
+		s.stateMu.Unlock()
+		now := time.Now().Add(time.Minute)
+		if silent {
+			s.markSilent(now, time.Second)
+		} else {
+			s.applyStallHeuristic(now, time.Second, func(string) int64 { return 0 }, func(string) bool { return false })
+		}
+		if w := s.GetState().Windows[0]; w.ShownAgentState() != AgentStateUnknown {
+			t.Fatalf("silent=%t: wall time delayed demotion", silent)
+		}
+	}
+}

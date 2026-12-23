@@ -129,7 +129,8 @@ type AgentActivityEntry struct {
 	DurationMS int64 `json:"duration_ms,omitempty"`
 	Tools      int   `json:"tools,omitempty"`
 
-	turns uint64
+	turns    uint64
+	recorded int64
 }
 
 type activityRing struct {
@@ -191,7 +192,9 @@ func (a *activityStore) add(sessionID, sessionName, windowID string, e AgentActi
 		a.rings[key] = ring
 	}
 	if e.At == 0 {
-		e.At = time.Now().UnixNano()
+		now := time.Now()
+		e.At = now.UnixNano()
+		e.recorded = quietTick(now)
 	}
 	e = ring.push(e)
 	if a.publish != nil {

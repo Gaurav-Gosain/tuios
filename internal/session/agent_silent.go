@@ -7,6 +7,17 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
+// Keep deadlines on one monotonic timeline. Wire timestamps still use wall time.
+var quietEpoch = time.Now()
+
+func quietTick(now time.Time) int64 {
+	return quietEpoch.UnixNano() + int64(now.Sub(quietEpoch))
+}
+
+func quietTime(tick int64) time.Time {
+	return quietEpoch.Add(time.Duration(tick - quietEpoch.UnixNano()))
+}
+
 // AgentReasonSilent is WindowState.AgentReason for a hooked pane that
 // reported working and then sent no report for the silent window.
 const AgentReasonSilent = "silent"
@@ -30,7 +41,10 @@ func (s *Session) silentCandidate(w *WindowState) bool {
 
 func (s *Session) lastHeardLocked(w *WindowState) int64 {
 	c := s.agentClaims[w.ID]
-	return max(w.AgentStateAt, c.heardAt, c.workAt)
+	if c.quietAt != 0 {
+		return c.quietAt
+	}
+	return min(w.AgentStateAt, quietEpoch.UnixNano())
 }
 
 func (s *Session) noteHeardLocked(w *WindowState, claim agentClaim, held bool, r AgentReport) bool {
@@ -38,7 +52,9 @@ func (s *Session) noteHeardLocked(w *WindowState, claim agentClaim, held bool, r
 		sessionGuard(w, held, s.agentHarnessPIDs[w.ID], s.agentSharedGuards[w.ID], r) != "" {
 		return false
 	}
-	claim.heardAt = time.Now().UnixNano()
+	now := time.Now()
+	claim.heardAt = now.UnixNano()
+	claim.quietAt = quietTick(now)
 	s.setAgentClaim(w.ID, claim)
 	if w.AgentReason == "" {
 		return false
@@ -68,7 +84,7 @@ func (s *Session) markSilent(now time.Time, after time.Duration) int {
 	if after <= 0 {
 		return 0
 	}
-	cutoff := now.Add(-after).UnixNano()
+	cutoff := quietTick(now.Add(-after))
 	marked := 0
 	_ = s.mutateState(func(st *SessionState) error {
 		for i := range st.Windows {
@@ -165,7 +181,7 @@ func (d *Daemon) nextSilentCheck() (time.Time, bool) {
 	if !found {
 		return time.Time{}, false
 	}
-	at := time.Unix(0, next)
+	at := quietTime(next)
 	if now := time.Now(); !at.After(now) {
 		at = now.Add(time.Second)
 	}
@@ -180,7 +196,7 @@ func silentAfterFromConfig(a config.AgentsConfig) time.Duration {
 }
 
 func (d *Daemon) checkSilent(s *Session, now time.Time, after time.Duration) {
-	cutoff := now.Add(-after).UnixNano()
+	cutoff := quietTick(now.Add(-after))
 	var due []string
 	s.stateMu.RLock()
 	for i := range s.state.Windows {

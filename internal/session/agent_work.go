@@ -20,7 +20,9 @@ func (s *Session) confirmWork(id, hid string, at int64) {
 		if !ok || w.AgentState != AgentStateWorking || w.AgentHarness != hid || at <= s.lastHeardLocked(w) {
 			return errNoStallChange
 		}
-		claim.workAt = at
+		now := time.Now()
+		claim.quietAt = at
+		claim.workAt = now.Add(quietTime(at).Sub(now)).UnixNano()
 		s.setAgentClaim(id, claim)
 		if w.AgentReason == "" {
 			return errNoStallChange
@@ -35,6 +37,7 @@ func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 	reg := d.agentMatcher.registry
 	s.stateMu.RLock()
 	owner := s.agentHarnessPIDs[id]
+	turn := s.agentClaims[id].turnAt
 	s.stateMu.RUnlock()
 	if owner.exited() {
 		return false
@@ -45,7 +48,7 @@ func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 	var w WindowState
 	s.withWindowState(id, func(cur WindowState, _ bool) { w = cur })
 	if w.AgentState == AgentStateWorking {
-		if at := d.workEvidence(s, w, owner, cutoff); at > cutoff {
+		if at := d.workEvidence(s, w, owner, turn, cutoff); at > cutoff {
 			if reg != nil {
 				if _, blocked := screenBlocked(s.GetPTY(ptyID), hid, reg); blocked {
 					return s.scanStalledPane(ptyID, reg)
@@ -58,19 +61,19 @@ func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 	return s.scanStalledPane(ptyID, reg)
 }
 
-func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, cutoff int64) int64 {
+func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, turn, cutoff int64) int64 {
 	entries, _, _ := d.activity.read(s.ID, w.ID)
 	for _, last := range slices.Backward(entries) {
 		if last.Kind == ActivityState || last.Kind == ActivitySaid {
 			continue
 		}
-		if last.Kind == ActivityTool && last.At >= w.AgentStateAt {
+		if last.Kind == ActivityTool && last.recorded >= turn && last.recorded != 0 {
 			if last.Tool == "Poll" && owner.timed {
-				return time.Now().UnixNano()
+				return quietTick(time.Now())
 			}
 			if slices.Contains(shellTools, last.Tool) && last.Target != "" {
 				if owner.timed && runningCommand(s.GetPTY(w.PTYID), owner, last.Target) {
-					return time.Now().UnixNano()
+					return quietTick(time.Now())
 				}
 			}
 		}
@@ -85,8 +88,10 @@ func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, cuto
 		return 0
 	}
 	last := page.Entries[len(page.Entries)-1]
-	at := time.UnixMilli(last.At).UnixNano()
-	if at < w.AgentStateAt || at > time.Now().UnixNano() {
+	now := time.Now()
+	age := now.Sub(time.UnixMilli(last.At))
+	at := quietTick(now.Add(-age))
+	if at < turn || age < 0 {
 		return 0
 	}
 	if last.Kind == transcriptview.KindToolCall && last.Status == transcriptview.StatusRunning {
@@ -95,7 +100,7 @@ func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, cuto
 				owner = s.transcriptReporter(w.ID)
 			}
 			if owner.timed && !owner.exited() && runningCommand(s.GetPTY(w.PTYID), owner, last.Target) {
-				return time.Now().UnixNano()
+				return quietTick(time.Now())
 			}
 		}
 		return at

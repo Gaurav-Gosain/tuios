@@ -5,12 +5,13 @@ import "sync"
 const textClockRows = 1 << 16
 
 type textClock struct {
-	mu        sync.Mutex
-	seen      bool
-	hash      uint64
-	vtSeq     int64
-	vtResizes int64
-	changedAt int64
+	mu          sync.Mutex
+	seen        bool
+	hash        uint64
+	vtSeq       int64
+	vtResizes   int64
+	changedAt   int64
+	changedTick int64
 }
 
 // TextChangedAt returns the unix-nano time this PTY's screen text was last
@@ -24,18 +25,24 @@ type textClock struct {
 // new text for good: a short burst after a demotion never brought the pane back
 // to working.
 func (p *PTY) TextChangedAt() int64 {
+	at, _ := p.textChanged()
+	return at
+}
+
+func (p *PTY) textChanged() (int64, int64) {
 	c := &p.textClock
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	h, seq, resizes := p.screenTextState()
 	if c.seen && seq == c.vtSeq && resizes == c.vtResizes {
-		return c.changedAt
+		return c.changedAt, c.changedTick
 	}
 	if !c.seen || h != c.hash {
 		c.changedAt = p.lastOutput.Load()
+		c.changedTick = p.outputTick.Load()
 	}
 	c.seen, c.hash, c.vtSeq, c.vtResizes = true, h, seq, resizes
-	return c.changedAt
+	return c.changedAt, c.changedTick
 }
 
 func (p *PTY) screenTextState() (hash uint64, seq, resizes int64) {
@@ -58,6 +65,14 @@ func (p *PTY) screenTextState() (hash uint64, seq, resizes int64) {
 		h = (h ^ '\n') * prime64
 	}
 	return h, seq, resizes
+}
+
+func (s *Session) textChangedTick(ptyID string) int64 {
+	if pty := s.GetPTY(ptyID); pty != nil {
+		_, tick := pty.textChanged()
+		return tick
+	}
+	return 0
 }
 
 func (s *Session) textChangedAt(ptyID string) int64 {

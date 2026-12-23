@@ -2237,7 +2237,7 @@ func (d *Daemon) nextStallCheck(interval time.Duration) (time.Time, bool) {
 	var next int64
 	found := false
 	for _, sess := range d.manager.AllSessions() {
-		at, ok := sess.nextStallAt(d.agentStallTimeout, sess.textChangedAt)
+		at, ok := sess.nextStallAt(d.agentStallTimeout, sess.textChangedTick)
 		if ok && (!found || at < next) {
 			next, found = at, true
 		}
@@ -2246,7 +2246,7 @@ func (d *Daemon) nextStallCheck(interval time.Duration) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	now := time.Now()
-	at := time.Unix(0, next)
+	at := quietTime(next)
 	if !at.After(now) {
 		at = now.Add(interval)
 	}
@@ -2257,9 +2257,9 @@ func (d *Daemon) stallScan(now time.Time) {
 	if d.agentsOff.Load() {
 		return
 	}
-	cutoff := now.Add(-d.agentStallTimeout).UnixNano()
+	cutoff := quietTick(now.Add(-d.agentStallTimeout))
 	for _, sess := range d.manager.AllSessions() {
-		sess.applyStallHeuristic(now, d.agentStallTimeout, sess.textChangedAt, func(ptyID string) bool {
+		sess.applyStallHeuristic(now, d.agentStallTimeout, sess.textChangedTick, func(ptyID string) bool {
 			return d.scanQuietPane(sess, ptyID, cutoff)
 		})
 	}

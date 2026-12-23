@@ -610,7 +610,7 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 	if stall <= 0 {
 		return 0
 	}
-	cutoff := now.Add(-stall).UnixNano()
+	cutoff := quietTick(now.Add(-stall))
 
 	type candidate struct {
 		windowID, ptyID string
@@ -681,7 +681,7 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 			if w.PTYID != "" {
 				workEnd = max(workEnd, clock(w.PTYID))
 			}
-			s.noteWorkEndLocked(w.ID, workEnd)
+			s.noteWorkEndLocked(w.ID, now.Add(quietTime(workEnd).Sub(now)).UnixNano())
 			w.AgentState = quiet
 			w.AgentStateAt = now.UnixNano()
 			claim := s.agentClaims[w.ID]

@@ -1240,6 +1240,7 @@ type PTY struct {
 	emit func(SessionEvent)
 
 	lastOutput atomic.Int64
+	outputTick atomic.Int64
 
 	textClock textClock
 
@@ -4631,7 +4632,9 @@ func (p *PTY) readOutput() {
 
 			p.keepWinsize()
 
-			p.lastOutput.Store(time.Now().UnixNano())
+			outputAt := time.Now()
+			p.outputTick.Store(quietTick(outputAt))
+			p.lastOutput.Store(outputAt.UnixNano())
 			if f := p.draftWatch.Load(); f != nil {
 				(*f)()
 			}

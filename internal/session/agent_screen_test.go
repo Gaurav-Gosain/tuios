@@ -90,7 +90,11 @@ func backdateAgentClaim(t *testing.T, sess *Session, windowID string, by time.Du
 	defer sess.stateMu.Unlock()
 	for i := range sess.state.Windows {
 		if sess.state.Windows[i].ID == windowID {
-			sess.state.Windows[i].AgentStateAt = time.Now().Add(-by).UnixNano()
+			at := time.Now().Add(-by)
+			sess.state.Windows[i].AgentStateAt = at.UnixNano()
+			c := sess.agentClaims[windowID]
+			c.quietAt, c.turnAt = quietTick(at), quietTick(at)
+			sess.setAgentClaim(windowID, c)
 			return
 		}
 	}
