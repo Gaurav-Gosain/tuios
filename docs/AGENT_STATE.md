@@ -5159,7 +5159,7 @@ next prompt. A message is not typed while either is true:
 
 - you typed into the pane less than 3 seconds ago. Focus and mouse reports do
   not count;
-- the harness's input box holds text, or is not visible on the screen (for
+- the harness's input box holds text, or has disappeared from the screen (for
   example while a modal such as `/model` replaces it). The `[prompt_box]` block
   of its manifest says what the empty box looks like (see below), and the
   daemon reads the box with faint text left out, so a placeholder or a

@@ -142,7 +142,11 @@ func keyBeforeStart(keyAt int64, pid int) bool {
 
 func readBox(pty *PTY, hid string, reg *harness.Registry) harness.Box {
 	tail, shown, below := pty.tailShownBelow(reg.ScreenLines(hid))
-	return reg.ReadBox(hid, tail, shown, below)
+	box := reg.ReadBox(hid, tail, shown, below)
+	if box.Known {
+		pty.noteBoxSeen(hid)
+	}
+	return box
 }
 
 func (d *Daemon) mailHeldLocked(e *queueEntry) bool {

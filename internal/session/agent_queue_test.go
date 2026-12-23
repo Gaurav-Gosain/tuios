@@ -401,19 +401,31 @@ func startQueueClaudeStandIn(t *testing.T, body string) (*Daemon, *Session, *ver
 	return d, sess, c, b, pty, got
 }
 
-// TestQueueWaitsWhilePromptBoxIsMissing: a modal such as /model replaces
-// Claude Code's prompt box, so BoxDraft reports known=false. A queued prompt
-// must wait without being pasted or sent Enter, must not mark draft_held, and
-// must be typed once the empty prompt box returns.
+// TestQueueWaitsWhilePromptBoxIsMissing: once Claude Code's prompt box has
+// appeared, a modal such as /model that replaces it makes readBox report
+// Known=false. A queued prompt must wait without being pasted or sent Enter,
+// must not mark draft_held, and must be typed once the empty prompt box
+// returns.
 //
-// Negative control: with boxMissing cut from holdLocked and the !known branch
+// Negative control: with boxMissing cut from holdLocked and promptBoxMissing
 // cut from queuePromptReady, the modal receives the pasted prompt and Enter.
 func TestQueueWaitsWhilePromptBoxIsMissing(t *testing.T) {
-	flag := filepath.Join(t.TempDir(), "close-modal")
-	body := "stty raw -echo\nprintf '\\033[?2004h'\n" + queueClaudeModal +
-		"(while [ ! -e " + flag + " ]; do sleep 0.05; done\n" + proofClaudeBox + ") &\ncat > \"$out\"\n"
-	d, sess, c, b, _, got := startQueueClaudeStandIn(t, body)
+	openModal := filepath.Join(t.TempDir(), "open-modal")
+	closeModal := filepath.Join(t.TempDir(), "close-modal")
+	body := "stty raw -echo\n" + proofClaudeBox +
+		"(while [ ! -e " + openModal + " ]; do sleep 0.02; done\n" + queueClaudeModal +
+		"while [ ! -e " + closeModal + " ]; do sleep 0.02; done\n" + proofClaudeBox + ") &\ncat > \"$out\"\n"
+	d, sess, c, b, pty, got := startQueueClaudeStandIn(t, body)
 
+	eventually(t, "the prompt box is seen first", 5*time.Second, func() bool {
+		target, _ := findWindowState(sess.GetState(), b)
+		g := d.readDraftGate(sess, target)
+		return !g.boxMissing && !g.draft && pty.hasSeenBox("claude-code")
+	})
+
+	if err := os.WriteFile(openModal, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	eventually(t, "the modal hides the prompt box", 5*time.Second, func() bool {
 		target, _ := findWindowState(sess.GetState(), b)
 		g := d.readDraftGate(sess, target)
@@ -433,13 +445,30 @@ func TestQueueWaitsWhilePromptBoxIsMissing(t *testing.T) {
 		t.Fatalf("draft_held = %v, want false while a modal hides the prompt box", st["draft_held"])
 	}
 
-	if err := os.WriteFile(flag, nil, 0o600); err != nil {
+	if err := os.WriteFile(closeModal, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the queued prompt is typed once the prompt box returns", 5*time.Second, func() bool {
 		data, _ := os.ReadFile(got)
 		s := string(data)
 		return strings.Contains(s, "apply peek-prompt setting") && strings.HasSuffix(s, "\r")
+	})
+}
+
+// TestQueueDeliversWhenStandInNeverDrawsPromptBox: a pane that claims a
+// box-rule harness without ever drawing its prompt box (such as a minimal
+// test stand-in) is not held forever on boxMissing.
+func TestQueueDeliversWhenStandInNeverDrawsPromptBox(t *testing.T) {
+	body := "stty raw -echo\nprintf '\\033[?2004hfake claude ready\\r\\n'\ncat > \"$out\"\n"
+	_, _, c, b, pty, got := startQueueClaudeStandIn(t, body)
+	if pty.hasSeenBox("claude-code") {
+		t.Fatal("stand-in without a box marked boxSeen")
+	}
+	result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "plain-stand-in-prompt"}))
+	eventually(t, "the stand-in takes the queued prompt", 5*time.Second, func() bool {
+		data, _ := os.ReadFile(got)
+		s := string(data)
+		return strings.Contains(s, "plain-stand-in-prompt") && strings.HasSuffix(s, "\r")
 	})
 }
 

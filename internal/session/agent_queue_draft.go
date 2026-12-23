@@ -4,6 +4,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	uv "github.com/charmbracelet/ultraviolet"
 
@@ -62,9 +63,40 @@ func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
 	if reg.HasBoxRule(hid) {
 		box := readBox(pty, hid, reg)
 		g.draft = box.Draft
-		g.boxMissing = !box.Known
+		g.boxMissing = promptBoxMissing(pty, hid, box)
 	}
 	return g
+}
+
+func (p *PTY) noteBoxSeen(hid string) {
+	if p == nil || hid == "" {
+		return
+	}
+	if cur := p.boxSeen.Load(); cur != nil && *cur == hid {
+		return
+	}
+	s := hid
+	p.boxSeen.Store(&s)
+}
+
+func (p *PTY) hasSeenBox(hid string) bool {
+	if p == nil || hid == "" {
+		return false
+	}
+	cur := p.boxSeen.Load()
+	return cur != nil && *cur == hid
+}
+
+func promptBoxMissing(pty *PTY, hid string, box harness.Box) bool {
+	if box.Known {
+		return false
+	}
+	if pty != nil {
+		if _, rows := pty.Size(); rows < mailBoxRows {
+			return true
+		}
+	}
+	return pty.hasSeenBox(hid)
 }
 
 func boxMissingReason(pty *PTY) string {
@@ -101,7 +133,7 @@ func (d *Daemon) queuePromptReady(sess *Session, window string) (string, *PTY, i
 		switch box := readBox(pty, hid, reg); {
 		case box.Draft:
 			return mailHeldDraft, pty, keyAt
-		case !box.Known:
+		case promptBoxMissing(pty, hid, box):
 			return boxMissingReason(pty), pty, keyAt
 		}
 	}
@@ -121,7 +153,7 @@ func (d *Daemon) queuePromptLost(sess *Session, window string, pty *PTY, keyAt i
 	if pty != nil && d.paneProtocol(window) == "" {
 		reg := d.agentMatcher.registry
 		if hid := d.boxRuleHarness(sess, target, pty); reg.HasBoxRule(hid) {
-			if !readBox(pty, hid, reg).Known {
+			if promptBoxMissing(pty, hid, readBox(pty, hid, reg)) {
 				return boxMissingReason(pty)
 			}
 		}
