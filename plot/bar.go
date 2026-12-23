@@ -332,13 +332,16 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 	if show && withLabels && rows >= 8 {
 		rows--
 	}
-	every := 1
+	every, fit := 1, 0
 	if b.ShortLabels {
-		longest := 0
+		longest, names := 0, true
 		for _, l := range labels {
 			longest = max(longest, width(l))
+			names = names && (l == "" || l[0] < '0' || l[0] > '9')
 		}
-		every = longest/step + 1
+		if every = longest/step + 1; every > 1 && step >= 5 && names {
+			every, fit = 1, step-1
+		}
 	}
 	height, used := rows, 0
 	if show {
@@ -366,7 +369,9 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 				units = 1
 			}
 			if show && !b.Half {
-				units = max(units+4, min(units, 1)*8) / 8 * 8
+				if units >= 4 {
+					units = (units + 4) / 8 * 8
+				}
 			}
 		}
 		role := b.Role
@@ -428,10 +433,17 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 		}
 		if withLabels && i < len(labels) {
 			if b.ShortLabels {
-				label := truncate(labels[i], g.W, ellipsis(m))
+				room := g.W
+				if fit > 0 {
+					room = min(fit, g.W-used)
+				}
+				label := truncate(labels[i], room, ellipsis(m))
 				off := (colW - width(label)) / 2
 				at := max(0, min(g.W-width(label), x+off))
-				crowds := x+off < 0 && i+every < n && x+every*step+off <= width(label)
+				if fit > 0 {
+					at = min(max(at, used), g.W-width(label))
+				}
+				crowds := fit == 0 && x+off < 0 && i+every < n && x+every*step+off <= width(label)
 				if i%every == 0 && at >= used && !crowds {
 					g.Text(at, g.H-1, label, Mute, false)
 					used = at + width(label) + 1

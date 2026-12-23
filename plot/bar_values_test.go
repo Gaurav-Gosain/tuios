@@ -6,6 +6,22 @@ import (
 	"testing"
 )
 
+func TestNarrowBarsKeepEachName(t *testing.T) {
+	b := Bar{Values: []float64{1850, 420, 95, 60, 40}, Labels: []string{"Rent", "Groceries", "Power", "Books", "Phone"}, ShowValues: true, ShortLabels: true, Max: 1850}
+	for w := 25; w < 80; w++ {
+		g := b.Draw(w, 6, Blocks)
+		lines := strings.Split(g.String(), "\n")
+		for _, l := range b.Labels {
+			if !strings.Contains(lines[5], l[:3]) {
+				t.Fatalf("no name %s in\n%s", l, g)
+			}
+		}
+		if g.At(1, 4).Text == g.At(w-2, 4).Text && g.At(w-2, 4).Text == "█" {
+			t.Fatalf("40 is as high as a part of 1850:\n%s", g)
+		}
+	}
+}
+
 func TestUprightValues(t *testing.T) {
 	b := Bar{Values: []float64{31, math.NaN(), 0}, Labels: []string{"10 am", "11 am", "12 pm"}, Roles: []Role{Info}, Max: 31}
 	old := b.Draw(15, 6, Blocks).String()

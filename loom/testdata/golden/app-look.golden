@@ -8,9 +8,9 @@
 |                                                           ┃|
 |╭─ Cups by hour ──────────────────────────────────────────╮┃|
 |│                                             13          │┃|
-|│                                          ████████       │┃|
 |│                           8              ████████       │┃|
 |│         5              ████████          ████████       │┃|
+|│      ████████          ████████          ████████       │┃|
 |│      ████████          ████████          ████████       │┃|
 |│         7                 8                 9           │┃|
 |╰─────────────────────────────────────────────────────────╯┃|
@@ -25,9 +25,9 @@
 |dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddi|
 |mmbkkkkbkkbkkkkbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmi|
 |mdddddddddddddddddddddddddddddddddddddddddddddjjddddddddddmi|
-|mddddddddddddddddddddddddddddddddddddddddddnnnnnnnndddddddmi|
 |mdddddddddddddddddddddddddddjddddddddddddddnnnnnnnndddddddmi|
 |mdddddddddjddddddddddddddnnnnnnnnddddddddddnnnnnnnndddddddmi|
+|mddddddnnnnnnnnddddddddddnnnnnnnnddddddddddnnnnnnnndddddddmi|
 |mddddddnnnnnnnnddddddddddnnnnnnnnddddddddddnnnnnnnndddddddmi|
 |mdddddddddodddddddddddddddddodddddddddddddddddodddddddddddmi|
 |mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmi|
@@ -57,9 +57,9 @@ o: fg={119 117 122 255} bg=panel
 |                                                           ┃|
 |╭─ Cups by hour ──────────────────────────────────────────╮┃|
 |│                                             13          │┃|
-|│                                          ████████       │┃|
 |│                           8              ████████       │┃|
 |│         5              ████████          ████████       │┃|
+|│      ████████          ████████          ████████       │┃|
 |│      ████████          ████████          ████████       │┃|
 |│         7                 8                 9           │┃|
 |╰─────────────────────────────────────────────────────────╯┃|
@@ -74,9 +74,9 @@ o: fg={119 117 122 255} bg=panel
 |dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddi|
 |mmbkkkkbkkbkkkkbmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmi|
 |mdddddddddddddddddddddddddddddddddddddddddddddjjddddddddddmi|
-|mddddddddddddddddddddddddddddddddddddddddddnnnnnnnndddddddmi|
 |mdddddddddddddddddddddddddddjddddddddddddddnnnnnnnndddddddmi|
 |mdddddddddjddddddddddddddnnnnnnnnddddddddddnnnnnnnndddddddmi|
+|mddddddnnnnnnnnddddddddddnnnnnnnnddddddddddnnnnnnnndddddddmi|
 |mddddddnnnnnnnnddddddddddnnnnnnnnddddddddddnnnnnnnndddddddmi|
 |mdddddddddodddddddddddddddddodddddddddddddddddodddddddddddmi|
 |mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmi|
@@ -106,9 +106,9 @@ o: fg=244 bg=panel
 |                                                           ┃|
 |╭─ Cups by hour ──────────────────────────────────────────╮┃|
 |│                                             13          │┃|
-|│                                          ████████       │┃|
 |│                           8              ████████       │┃|
 |│         5              ████████          ████████       │┃|
+|│      ████████          ████████          ████████       │┃|
 |│      ████████          ████████          ████████       │┃|
 |│         7                 8                 9           │┃|
 |╰─────────────────────────────────────────────────────────╯┃|
@@ -124,8 +124,8 @@ o: fg=244 bg=panel
 |jjbiiiibiibiiiibjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjh|
 |j                                                         jh|
 |j                                          kkkkkkkk       jh|
-|j                                          kkkkkkkk       jh|
 |j                        kkkkkkkk          kkkkkkkk       jh|
+|j      kkkkkkkk          kkkkkkkk          kkkkkkkk       jh|
 |j      kkkkkkkk          kkkkkkkk          kkkkkkkk       jh|
 |j         j                 j                 j           jh|
 |jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjh|
@@ -151,9 +151,9 @@ k: fg=accent-bright
 |                                                           #|
 |+- Cups by hour ------------------------------------------+#|
 ||                                             13          |#|
-||                                          ########       |#|
 ||                           8              ########       |#|
 ||         5              ########          ########       |#|
+||      ########          ########          ########       |#|
 ||      ########          ########          ########       |#|
 ||         7                 8                 9           |#|
 |+---------------------------------------------------------+#|
