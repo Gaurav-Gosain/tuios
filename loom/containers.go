@@ -465,22 +465,26 @@ func (s *Surface) paint(b *box, c *canvas, force bool) {
 		if cw, ok := b.w.(*cardWidget); ok && cw.folded {
 			return
 		}
-		kc := c.withClip(viewport(b))
+		prevClip := c.clip
+		c.clip = prevClip.Intersect(viewport(b))
 		for _, k := range b.kids {
-			s.paint(k, kc, false)
+			s.paint(k, c, false)
 		}
+		c.clip = prevClip
 		return
 	}
-	cc := c.withClip(b.rect)
+	prevClip := c.clip
+	c.clip = prevClip.Intersect(b.rect)
 	if !force {
-		s.addDamage(b.rect.Intersect(c.clip))
+		s.addDamage(c.clip)
 		ground := s.ground()
 		if b.parent != nil {
 			ground = b.parent.ground
 		}
-		cc.fill(b.rect, ground)
+		c.fill(b.rect, ground)
 	}
-	s.paintBox(b, cc)
+	s.paintBox(b, c)
+	c.clip = prevClip
 }
 
 func (s *Surface) paintBox(b *box, c *canvas) {
@@ -507,16 +511,19 @@ func (s *Surface) paintBox(b *box, c *canvas) {
 }
 
 func (s *Surface) paintContent(b *box, c *canvas) {
-	if b.w != nil {
+	if b.w != nil && !c.clip.Empty() {
 		b.w.paint(s, b, c, b.inner())
 	}
 	if cw, ok := b.w.(*cardWidget); ok && cw.folded {
 		return
 	}
-	kc := c.withClip(viewport(b))
+	prevClip := c.clip
+	vp := prevClip.Intersect(viewport(b))
 	for _, k := range b.kids {
-		s.paintBox(k, kc.withClip(k.rect))
+		c.clip = vp.Intersect(k.rect)
+		s.paintBox(k, c)
 	}
+	c.clip = prevClip
 }
 
 func markPainted(b *box) {

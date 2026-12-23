@@ -12,6 +12,11 @@ type item struct {
 
 func distribute(avail int, items []item) []int {
 	out := make([]int, len(items))
+	distributeInto(avail, items, out)
+	return out
+}
+
+func distributeInto(avail int, items []item, out []int) {
 	used, weights := 0, 0
 	for i, it := range items {
 		out[i] = clampSize(it.base, it.lo, it.hi)
@@ -48,7 +53,6 @@ func distribute(avail int, items []item) []int {
 	for pass := 0; pass < 3 && free < 0; pass++ {
 		free = shrinkItems(items, out, free, pass)
 	}
-	return out
 }
 
 func (s *Surface) dropNarrowCharts(kids []*box, items []item, out []int) {
@@ -156,16 +160,21 @@ func bounds(lo, hi size, parent int) (int, int) {
 
 func (s *Surface) measure(b *box, maxW int) (int, int) {
 	maxW = max(maxW, 0)
-	if b.mgen != s.gen {
-		b.mgen, b.mcache = s.gen, b.mcache[:0]
+	if b.mgen != s.mgen {
+		b.mgen, b.mlen = s.mgen, 0
 	}
-	for _, e := range b.mcache {
-		if e[0] == maxW {
-			return e[1], e[2]
+	for i := uint8(0); i < b.mlen; i++ {
+		if b.mcache[i][0] == maxW {
+			return b.mcache[i][1], b.mcache[i][2]
 		}
 	}
 	w, h := s.measureNew(b, maxW)
-	b.mcache = append(b.mcache, [3]int{maxW, w, h})
+	if b.mlen < uint8(len(b.mcache)) {
+		b.mcache[b.mlen] = [3]int{maxW, w, h}
+		b.mlen++
+	} else {
+		b.mcache[len(b.mcache)-1] = [3]int{maxW, w, h}
+	}
 	return w, h
 }
 
@@ -247,14 +256,28 @@ func (s *Surface) measureCol(kids []*box, inner, gap int) (int, int) {
 
 func (s *Surface) measureRow(b *box, inner int) (int, int) {
 	kids := s.keptKids(b.kids, b.gap, inner)
+	var wbuf [8]int
 	if lines := s.rowLines(kids, b.gap, inner); lines != nil {
 		ch := 0
 		for _, line := range lines {
-			ch += s.lineHeight(line, s.rowWidths(line, b.gap, inner))
+			widths := wbuf[:0]
+			if len(line) <= len(wbuf) {
+				widths = wbuf[:len(line)]
+			} else {
+				widths = make([]int, len(line))
+			}
+			s.rowWidthsInto(line, b.gap, inner, widths)
+			ch += s.lineHeight(line, widths)
 		}
 		return inner, ch
 	}
-	widths := s.rowWidths(kids, b.gap, inner)
+	var widths []int
+	if len(kids) <= len(wbuf) {
+		widths = wbuf[:len(kids)]
+	} else {
+		widths = make([]int, len(kids))
+	}
+	s.rowWidthsInto(kids, b.gap, inner, widths)
 	cw, ch, fill := 0, 0, false
 	for i, k := range kids {
 		cw += widths[i]
@@ -389,13 +412,19 @@ func (s *Surface) keptKids(kids []*box, gap, inner int) []*box {
 	return out
 }
 
-func (s *Surface) rowWidths(kids []*box, gap, inner int) []int {
+func (s *Surface) rowWidthsInto(kids []*box, gap, inner int, out []int) {
 	n := len(kids)
 	if n == 0 {
-		return nil
+		return
 	}
 	avail := max(inner-gap*(n-1), 0)
-	items := make([]item, n)
+	var ibuf [8]item
+	var items []item
+	if n <= len(ibuf) {
+		items = ibuf[:n]
+	} else {
+		items = make([]item, n)
+	}
 	for i, k := range kids {
 		lo, hi := bounds(k.minW, k.maxW, avail)
 		it := item{lo: lo, hi: hi, weight: k.grow}
@@ -417,9 +446,8 @@ func (s *Surface) rowWidths(kids []*box, gap, inner int) []int {
 		}
 		items[i] = it
 	}
-	out := distribute(avail, items)
+	distributeInto(avail, items, out)
 	s.dropNarrowCharts(kids, items, out)
-	return out
 }
 
 func (s *Surface) measureGrid(b *box, inner int) (int, int) {
@@ -520,13 +548,27 @@ func (s *Surface) placeRow(b *box, in Rect) {
 		s.place(k, rect(in.Min.X, in.Min.Y, 0, 0))
 	}
 	lines := s.rowLines(kids, b.gap, in.Dx())
+	var wbuf [8]int
 	if lines == nil {
-		s.placeLine(b, kids, s.rowWidths(kids, b.gap, in.Dx()), in)
+		var widths []int
+		if len(kids) <= len(wbuf) {
+			widths = wbuf[:len(kids)]
+		} else {
+			widths = make([]int, len(kids))
+		}
+		s.rowWidthsInto(kids, b.gap, in.Dx(), widths)
+		s.placeLine(b, kids, widths, in)
 		return
 	}
 	y := in.Min.Y
 	for _, line := range lines {
-		widths := s.rowWidths(line, b.gap, in.Dx())
+		var widths []int
+		if len(line) <= len(wbuf) {
+			widths = wbuf[:len(line)]
+		} else {
+			widths = make([]int, len(line))
+		}
+		s.rowWidthsInto(line, b.gap, in.Dx(), widths)
 		h := min(s.lineHeight(line, widths), max(in.Max.Y-y, 0))
 		s.placeLine(b, line, widths, rect(in.Min.X, y, in.Dx(), h))
 		y += h

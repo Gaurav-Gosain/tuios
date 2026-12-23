@@ -101,6 +101,7 @@ type Surface struct {
 	exp         *expansion
 	focus      []*box
 	gen        uint64
+	mgen       uint64
 	boxSteps   int
 	drag       *box
 	focusMoved bool
@@ -429,6 +430,9 @@ func (s *Surface) Render(w, h int) *Buffer {
 	} else if !s.rebuildDirty() && !s.relayout && !s.animate && !s.repaint && !s.hoverDue {
 		return s.out
 	}
+	if s.relayout || s.resized {
+		s.mgen++
+	}
 	s.hoverDue = false
 	s.relayout = false
 	if len(s.motions) > 0 && s.stats.built > 0 {
@@ -471,6 +475,7 @@ func (s *Surface) ground() string {
 }
 
 func (s *Surface) rebuildAll() {
+	s.mgen++
 	s.pending, s.viewDue, s.replaceDirty = nil, nil, nil
 	s.byPtr = map[string][]*box{}
 	s.exp = newExpansion(s.opts.Limits)
@@ -613,6 +618,9 @@ func (s *Surface) rebuild(b *box) {
 		if k == b {
 			b.parent.kids[i] = nb
 		}
+	}
+	for p := nb; p != nil; p = p.parent {
+		p.mgen = 0
 	}
 }
 

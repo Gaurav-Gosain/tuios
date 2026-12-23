@@ -89,7 +89,8 @@ type box struct {
 	ground string
 
 	mgen   uint64
-	mcache [][3]int
+	mcache [4][3]int
+	mlen   uint8
 	pgen   uint64
 	pw     int
 }
