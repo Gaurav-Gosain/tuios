@@ -297,7 +297,7 @@ func (d *Daemon) reviewPanes(root string) map[string]agentPane {
 
 func reviewAgentName(w WindowState) string {
 	for _, s := range []string{w.AgentHarness, w.AgentKind, w.CustomName, w.Title} {
-		if s = strings.TrimSpace(s); s != "" {
+		if s = AgentName(s, 40); s != "" {
 			return s
 		}
 	}

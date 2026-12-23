@@ -2047,7 +2047,7 @@ func (m *OS) agentEntries(sessions []sessiontree.Node) []sidebarAgentEntry {
 				SessionID:    s.ID,
 				SessionLabel: s.Title,
 				WindowID:     win.ID,
-				Title:        win.Title,
+				Title:        session.AgentName(win.Title, 40),
 				State:        win.AgentState,
 				DoneSeen:     win.DoneSeen,
 				StateAt:      win.StateAt,

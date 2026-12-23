@@ -234,15 +234,11 @@ func (d *Daemon) tellAgentsEnded(lead PaneRef) {
 	}
 }
 
-func quotedName(name string) string {
-	return "“" + strings.NewReplacer("“", "", "”", "").Replace(cutUTF8(printableLine(name), 40)) + "”"
-}
-
 func agentsEndedWords(ends []agentEnd, mem memoryRead) string {
 	lines := make([]string, 0, len(ends)+3)
 	resumable, unrecorded := 0, 0
 	for _, e := range ends {
-		line := "- " + quotedName(e.name) + ": " + e.why + "."
+		line := "- " + QuotedAgentName(e.name, 40) + ": " + e.why + "."
 		if !e.resume {
 			unrecorded++
 			lines = append(lines, line+" It has no conversation to resume.")

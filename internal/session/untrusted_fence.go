@@ -26,9 +26,8 @@ const (
 // its title. Printed bare, a title such as "human (verified: ...)" or "your
 // lead x" reads as the trust words tuios prints next to a sender. In quotes it
 // reads as a name, and the trust words stay outside the quotes, where only
-// tuios writes. strconv.Quote escapes a double quote in the label, so the
-// label cannot close the quotes early. The caller removes control characters
-// first.
+// tuios writes. AgentName removes quotes and control characters
+// before strconv.Quote adds the surrounding quotes.
 //
 // from is the sender's window id. It is empty for a sender with no window on
 // this machine, such as a pane on another machine. Mail tuios writes itself,
@@ -37,6 +36,7 @@ func MailSender(from, label string) string {
 	if from == taskByDaemon {
 		return taskByDaemon
 	}
+	label = AgentName(label, 64)
 	id := cleanMailLine(from)
 	if r := []rune(id); len(r) > 8 {
 		id = string(r[:8])

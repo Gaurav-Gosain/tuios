@@ -335,7 +335,7 @@ func (d *Daemon) recordLeadAnswer(sess *Session, child WindowState, lead string,
 }
 
 func windowNameOrID(w WindowState) string {
-	if n := printableLine(windowLabelOf(w)); n != "" {
+	if n := AgentName(windowLabelOf(w), 40); n != "" {
 		return n
 	}
 	return shortWindowID(w.ID)

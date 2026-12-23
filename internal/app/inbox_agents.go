@@ -161,7 +161,7 @@ func (m *OS) remoteAgentEntries() []sidebarAgentEntry {
 				n++
 				out = append(out, sidebarAgentEntry{
 					SessionID: s.Name, SessionLabel: firstNonEmptyStr(s.DisplayName, s.Name),
-					WindowID: a.ID, Title: a.Title, State: a.State, StateAt: a.StateAt,
+					WindowID: a.ID, Title: session.AgentName(a.Title, 40), State: a.State, StateAt: a.StateAt,
 					Harness: a.Harness, Message: a.Message, AgentKind: a.Kind, Meta: a.Meta,
 					Subagents: a.Subagents, Settled: a.Settled, Quiet: a.Quiet, WaitsOn: a.WaitsOn, WindowIndex: -1, Foreign: true, Host: h.Name,
 				})

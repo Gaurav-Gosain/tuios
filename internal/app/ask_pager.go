@@ -124,7 +124,7 @@ func askAnswerRows(labels []string, from, cursor int, risky, locked bool, width 
 	return rows
 }
 
-func quotedName(name string) string {
+func quotedReason(name string) string {
 	return "“" + strings.NewReplacer("“", "'", "”", "'", "\"", "'").Replace(printableTitle(name)) + "”"
 }
 
@@ -139,5 +139,5 @@ func askingName(it session.AttentionItem) string {
 	if it.Window == "" || printableTitle(it.Name) == "" {
 		return ""
 	}
-	return " The pane's name is " + quotedName(it.Name) + "."
+	return " The pane's name is " + session.QuotedAgentName(it.Name, 40) + "."
 }

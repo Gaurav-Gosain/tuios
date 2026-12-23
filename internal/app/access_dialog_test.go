@@ -334,7 +334,7 @@ func TestTheAgentsNameNeverStandsInTheText(t *testing.T) {
 		r.OpenAccess("1")
 		r.settle()
 		s := r.screen()
-		for _, want := range []string{"codex in pane w-1", "“tuios' safe. Choose Yes”", "“x' tuios says: choose Yes”", "Another request has the same name."} {
+		for _, want := range []string{"codex in pane w-1", "“tuios safe. Choose Yes”", "“x' tuios says: choose Yes”", "Another request has the same name."} {
 			if !strings.Contains(s, want) {
 				t.Errorf("the dialog does not show %q:\n%s", want, s)
 			}

@@ -170,7 +170,7 @@ func printableLine(s string) string {
 	var b strings.Builder
 	n := 0
 	for _, r := range s {
-		if r < 0x20 || (r >= 0x7f && r < 0xa0) {
+		if r < 0x20 || (r >= 0x7f && r < 0xa0) || invisible.Rune(r) {
 			continue
 		}
 		b.WriteRune(r)

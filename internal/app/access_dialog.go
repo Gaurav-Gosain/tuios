@@ -374,7 +374,7 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 	} else {
 		row("Agent", accessWho(it))
 		if printableTitle(it.Name) != "" {
-			row("Its name", quotedName(it.Name))
+			row("Its name", session.QuotedAgentName(it.Name, 40))
 		}
 		row("Session", printableTitle(m.sessionTitle(it.Session)))
 	}
@@ -384,7 +384,7 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 			label = "Waiting"
 		}
 		if printableTitle(a.Name) != "" {
-			who += ", " + quotedName(a.Name)
+			who += ", " + session.QuotedAgentName(a.Name, 40)
 		}
 		if a.Session != "" && a.Session != it.Session {
 			who += ", session " + printableTitle(m.sessionTitle(a.Session))
@@ -392,7 +392,7 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 		row(label, who)
 	}
 	if it.Access.Reason != "" {
-		row("The agent says", quotedName(it.Access.Reason))
+		row("The agent says", quotedReason(it.Access.Reason))
 	}
 	for _, w := range it.Access.NameWarnings {
 		text(printableTitle(w), pal.Warn)

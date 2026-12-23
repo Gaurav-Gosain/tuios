@@ -1207,7 +1207,7 @@ func (m *OS) ckLinkDown(host string) bool {
 func (m *OS) ckRowFacts(r ckRow, e sidebarAgentEntry) (name, harness, place, wait string) {
 	now := time.Now()
 	if r.agent >= 0 {
-		name = printableTitle(e.Title)
+		name = session.AgentName(e.Title, 40)
 		if name == "" {
 			name = printableTitle(shortWindowLabel(e.WindowID))
 		}
@@ -2753,13 +2753,13 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		}
 	}
 	if (len(btns) == 0 || trusts) && st.approvals.answer.reason == nil && m.inboxOffersLead(it) {
-		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + quotedName(ckTrunc(printableTitle(it.LeadOffer), 24)) + " answer these", "let-lead"})
+		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + session.QuotedAgentName(it.LeadOffer, 24) + " answer these", "let-lead"})
 	}
 	if one != "" {
 		if len(btns) == 0 {
 			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxGo, "enter"), "Open the pane to answer", "go"})
 		}
-		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + quotedName(ckTrunc(printableTitle(one), 24)) + " answer this one", "let-lead"})
+		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let " + session.QuotedAgentName(one, 24) + " answer this one", "let-lead"})
 	}
 	wraps := directMenu(pk) || one != "" || len(r.batch) > 0
 	if fold && !held && len(btns) == 0 && !(it.Kind == session.AttentionAsk && it.RequestID != "") {

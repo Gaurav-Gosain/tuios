@@ -304,7 +304,11 @@ func TestTypedMailStaysUnderItsLimit(t *testing.T) {
 		if limit := mailTypedMaxBytes + 400; len(text) > limit {
 			t.Errorf("%s: %d bytes typed, want at most %d", name, len(text), limit)
 		}
-		if len(whole) == len(msgs) {
+		if name == "a long name" {
+			if !slices.Equal(whole, []uint64{1}) || !strings.Contains(text, strings.Repeat("n", 63)+"…") || !strings.Contains(text, UntrustedGutter+"x") {
+				t.Errorf("a long name must leave room for the whole message: %q", text)
+			}
+		} else if len(whole) == len(msgs) {
 			t.Errorf("%s: every message counts as read", name)
 		}
 		if name == "many messages" && (len(whole) == 0 || !strings.Contains(text, "Read the other messages with: ")) {

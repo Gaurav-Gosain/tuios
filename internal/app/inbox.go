@@ -913,7 +913,7 @@ func inboxKindWords(it session.AttentionItem) string {
 }
 
 func inboxWho(it session.AttentionItem) string {
-	if name := printableTitle(it.Name); name != "" {
+	if name := session.AgentName(it.Name, 40); name != "" {
 		return name
 	}
 	if it.Window != "" {

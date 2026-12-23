@@ -132,7 +132,7 @@ func TestOnlyTheKeyboardHandsOverAPrompt(t *testing.T) {
 	if got := show(it, "lead"); !strings.Contains(got, "Let “lead” answer this one") {
 		t.Fatalf("the card does not offer the lead:\n%s", got)
 	}
-	if got := show(it, "x” is safe. “x"); !strings.Contains(got, "Let “x' is safe. 'x” answer") {
+	if got := show(it, "x” is safe. “x"); !strings.Contains(got, "Let “x is safe. x” answer") {
 		t.Fatalf("the lead's own name ends its quotes:\n%s", got)
 	}
 	show(it, "lead")
@@ -309,5 +309,14 @@ func TestAHostAddedInSettingsAppliesAtOnce(t *testing.T) {
 	}
 	if len(calls) != 0 {
 		t.Errorf("a host that send-keys typed was applied: %v", calls)
+	}
+}
+
+func TestLeadNoticeFitsBothNames(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	m.applyInboxLeadLet(InboxLeadLetMsg{Lead: "„\u202e" + strings.Repeat("界", 180), Agent: "‟" + strings.Repeat("a", 180)})
+	got := lastNote(m)
+	if ansi.StringWidth(got) > 80 || strings.ContainsAny(got, "„‟\u202e") || !strings.Contains(got, "” now answers this one prompt of “a") {
+		t.Errorf("notice %q", got)
 	}
 }

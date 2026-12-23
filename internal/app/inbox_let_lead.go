@@ -115,13 +115,13 @@ func (m *OS) applyInboxLeadLet(msg InboxLeadLetMsg) tea.Cmd {
 		return nil
 	}
 	if msg.Agent != "" {
-		m.ShowNotification(quotedName(msg.Lead)+" now answers this one prompt of "+quotedName(msg.Agent)+".", "success", m.Settings.NotificationDuration)
+		m.ShowNotification(session.QuotedAgentName(msg.Lead, 18)+" now answers this one prompt of "+session.QuotedAgentName(msg.Agent, 18)+".", "success", m.Settings.NotificationDuration)
 		return nil
 	}
 	id := msg.Window
 	if len(id) > 8 {
 		id = id[:8]
 	}
-	m.ShowNotification(quotedName(msg.Lead)+" now answers the start-up prompts of its agents. To stop it, run tuios set-lead-answers -w "+id+" --allow none", "success", m.Settings.NotificationDuration*2)
+	m.ShowNotification(session.QuotedAgentName(msg.Lead, 18)+" now answers the start-up prompts of its agents. To stop it, run tuios set-lead-answers -w "+id+" --allow none", "success", m.Settings.NotificationDuration*2)
 	return nil
 }
