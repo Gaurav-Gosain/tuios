@@ -12,7 +12,6 @@ type screen struct {
 	scroll     uv.Rectangle
 	scrollback *Scrollback
 	lineShift  func(y, n int, area uv.Rectangle)
-	rf         reflowScratch
 	wideCol    bool
 	wideColX   int
 	wideColAt  uv.Position

@@ -2,9 +2,46 @@ package vt
 
 import (
 	"slices"
+	"sync"
 
 	uv "github.com/charmbracelet/ultraviolet"
 )
+
+var reflowScratchPool = sync.Pool{
+	New: func() any { return &reflowScratch{} },
+}
+
+func clearReflowScratch(sc *reflowScratch) {
+	if sc == nil {
+		return
+	}
+	clear(sc.rows)
+	sc.rows = sc.rows[:0]
+	clear(sc.lines)
+	sc.lines = sc.lines[:0]
+	clear(sc.segs)
+	sc.segs = sc.segs[:0]
+	clear(sc.histRows)
+	sc.histRows = sc.histRows[:0]
+	clear(sc.tails)
+	sc.tails = sc.tails[:0]
+	clear(sc.blank)
+	sc.blank = sc.blank[:0]
+	clear(sc.hist)
+	sc.hist = sc.hist[:0]
+	clear(sc.grid)
+	sc.grid = sc.grid[:0]
+	clear(sc.block)
+	sc.block = sc.block[:0]
+	clear(sc.spare)
+	sc.spare = sc.spare[:0]
+	clearReflowScratch(sc.cnt)
+}
+
+func putReflowScratch(sc *reflowScratch) {
+	clearReflowScratch(sc)
+	reflowScratchPool.Put(sc)
+}
 
 type reflowScratch struct {
 	rows         []reflowRow
@@ -32,7 +69,6 @@ type reflowScratch struct {
 // freed. It also gives back the escape-string buffer a large OSC, DCS or APC
 // payload grew, which is worth nothing between sequences.
 func (e *Emulator) ReleaseReflowScratch() {
-	e.scrs[0].rf = reflowScratch{}
 	e.parser.releaseData()
 }
 
@@ -360,7 +396,8 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	n0 := sb.Len()
 	h0 := s.buf.Height()
 	limit := reflowHistoryCap * max(height, h0)
-	sc := &s.rf
+	sc := reflowScratchPool.Get().(*reflowScratch)
+	defer putReflowScratch(sc)
 
 	take := func(from int) ([]reflowRow, reflowSource) {
 		rows := s.buf.appendReflowRows(historyRows(sb, from, n0, h0, sc), sc)
@@ -458,11 +495,27 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 		}
 	}
 	if wantRemap {
-		rp := p
+		rowLine := slices.Clone(p.src.rowLine)
+		rowStart := slices.Clone(p.src.rowStart)
+		lineRow := slices.Clone(p.lineRow)
+		rowOff := slices.Clone(p.rowOff)
+		lastLine := len(p.src.lines) - 1
+		lastCols := 0
+		if lastLine >= 0 {
+			lastCols = p.src.lines[lastLine].cols
+		}
 		remap = func(abs int) int {
 			if r := abs - from; abs >= from && r < taken {
-				nr, _ := rp.locate(r, 0)
-				return from + nr
+				l, at := rowLine[r], rowStart[r]
+				if l > lastLine {
+					l, at = lastLine, lastCols
+				}
+				a, b := lineRow[l], lineRow[l+1]
+				i, found := slices.BinarySearch(rowOff[a:b], at)
+				if !found {
+					i--
+				}
+				return from + max(a+i, a)
 			}
 			if abs >= from+taken {
 				return abs - taken + total
