@@ -453,19 +453,8 @@ func (m *OS) filesDropOnPane(id string) tea.Cmd {
 	if d.local {
 		v = m.judgeDropPaths(w, paths)
 	} else {
-		dialect := pasteDialectOf(w.ForegroundCommand())
-		quoted := make([]string, 0, len(paths))
-		for _, p := range paths {
-			text, refusal := quoteDropPath(dialect, p)
-			if refusal != "" {
-				v.Refusal = refusal
-				break
-			}
-			quoted = append(quoted, text)
-		}
-		if v.Refusal == "" {
-			v.Text = strings.Join(quoted, " ") + " "
-		}
+		text, refusal := quotePaths(m.paneDialect(w), paths)
+		v.Text, v.Refusal = text+" ", refusal
 	}
 	if v.Refusal == "" {
 		m.CloseFilesView()

@@ -312,7 +312,12 @@ func (m *OS) applyImagePasted(msg ImagePastedMsg) tea.Cmd {
 		m.ShowNotification("Cannot paste in copy mode. Exit copy mode first.", "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	if err := w.Paste(pastePathText(msg.Path)); err != nil {
+	text, refusal := quoteDropPath(m.paneDialect(w), msg.Path)
+	if refusal != "" {
+		m.ShowNotification("The image was saved but its path was not pasted. "+refusal, "error", m.Settings.NotificationDuration*2)
+		return nil
+	}
+	if err := w.Paste(text); err != nil {
 		m.ShowNotification("The image was saved but its path was not pasted: "+err.Error(), "error", m.Settings.NotificationDuration*2)
 		return nil
 	}

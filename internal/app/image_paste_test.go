@@ -394,15 +394,31 @@ func TestAClientWithNoDaemonWritesTheImageItself(t *testing.T) {
 }
 
 func TestAPathIsQuotedOnlyWhenAShellWouldSplitIt(t *testing.T) {
-	for in, want := range map[string]string{
-		"/run/user/1000/tuios/paste/tuios-paste-20261001-1.png": "/run/user/1000/tuios/paste/tuios-paste-20261001-1.png",
-		"/tmp/my dir/a.png": "'/tmp/my dir/a.png'",
-		"/tmp/it's.png":     `'/tmp/it'\''s.png'`,
-		`C:\Users\ann\AppData\Local\tuios\paste\tuios-paste-1.png`:     `C:\Users\ann\AppData\Local\tuios\paste\tuios-paste-1.png`,
-		`C:\Users\Ann Lee\AppData\Local\tuios\paste\tuios-paste-1.png`: `"C:\Users\Ann Lee\AppData\Local\tuios\paste\tuios-paste-1.png"`,
+	for _, tc := range []struct{ os, program, in, want string }{
+		{"linux", "claude", "/run/user/1000/tuios/paste/tuios-paste-20261001-1.png", "/run/user/1000/tuios/paste/tuios-paste-20261001-1.png"},
+		{"linux", "zsh", "/tmp/my dir/a.png", "'/tmp/my dir/a.png'"},
+		{"linux", "zsh", "/tmp/it's.png", `'/tmp/it'\''s.png'`},
+		{"linux", "fish", "/tmp/it's.png", `'/tmp/it\'s.png'`},
+		{"linux", "zsh", `C:/";touch PROBE;#`, `'C:/";touch PROBE;#'`},
+		{"linux", "", `C:/";touch PROBE;#`, `'C:/";touch PROBE;#'`},
+		{"windows", "claude.exe", `C:\Users\ann\tuios\tuios-paste-1.png`, `C:\Users\ann\tuios\tuios-paste-1.png`},
+		{"windows", "cmd.exe", `C:\Users\Ann Lee\tuios-paste-1.png`, `"C:\Users\Ann Lee\tuios-paste-1.png"`},
+		{"windows", "pwsh.exe", `C:\Users\Ann Lee\tuios-paste-1.png`, `'C:\Users\Ann Lee\tuios-paste-1.png'`},
 	} {
-		if got := pastePathText(in); got != want {
-			t.Errorf("pastePathText(%q) = %q, want %q", in, got, want)
+		w, typed := layoutWindow(t, "w1")
+		w.Workspace = 1
+		w.ForegroundCmd = tc.program
+		m := layoutOS(w)
+		m.AttachedHost, m.attachedHostsLoaded = "box", true
+		m.attachedHosts = attachedHostView{Host: "box", OS: tc.os}
+		m.applyImagePasted(ImagePastedMsg{Window: "w1", Path: tc.in, Host: "box"})
+		if got := typed.String(); got != tc.want {
+			t.Errorf("ASSERTION: %s on %s gets %q for the image %q, want %q", tc.program, tc.os, got, tc.in, tc.want)
+		}
+		typed.Reset()
+		m.finishDrop(&pendingDrop{window: "w1", host: "box", paths: []string{tc.in}})
+		if got := typed.String(); got != tc.want {
+			t.Errorf("ASSERTION: %s on %s gets %q for the copied file %q, want %q", tc.program, tc.os, got, tc.in, tc.want)
 		}
 	}
 }

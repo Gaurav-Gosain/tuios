@@ -16,6 +16,11 @@ var probeNames = []string{
 	"semi;colon&amp|(x)",
 	"%self",
 	"=ls",
+	`C:/";touch PROBE;#`,
+	"C:/$(touch PROBE)",
+	"C:\\a`touch PROBE`b",
+	`c:/two words`,
+	`C:\two words\it's`,
 	"",
 }
 

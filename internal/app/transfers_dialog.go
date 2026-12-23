@@ -564,17 +564,22 @@ func (m *OS) finishDrop(pd *pendingDrop) tea.Cmd {
 		m.ShowNotification("The pane closed before the path was pasted. The file is on "+transferPlace(pd.host)+".", "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	quoted := make([]string, len(pd.paths))
-	for i, p := range pd.paths {
-		quoted[i] = pastePathText(p)
+	reader := dialectUnknown
+	if w != nil {
+		reader = m.paneDialect(w)
+	}
+	text, refusal := quotePaths(reader, pd.paths)
+	if refusal != "" {
+		m.ShowNotification("The file is on "+transferPlace(pd.host)+". "+refusal, "warning", m.Settings.NotificationDuration*2)
+		return nil
 	}
 	if pd.comp != nil {
 		if m.composerLive(pd.comp) {
-			pd.comp.Paste(strings.Join(quoted, " "), false)
+			pd.comp.Paste(text, false)
 		}
 		return nil
 	}
-	if !m.PasteIntoWindow(w, strings.Join(quoted, " ")) {
+	if !m.PasteIntoWindow(w, text) {
 		m.ShowNotification("The file is on "+transferPlace(pd.host)+", but its path was not pasted. Exit copy mode first.", "warning", m.Settings.NotificationDuration*2)
 		return nil
 	}

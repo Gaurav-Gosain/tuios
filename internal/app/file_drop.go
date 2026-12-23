@@ -3,6 +3,7 @@ package app
 import (
 	"image"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
@@ -11,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -228,17 +230,12 @@ func (m *OS) judgeDropPaths(w *terminal.Window, paths []string) dropVerdict {
 	if v.Refusal != "" || len(paths) == 0 {
 		return v
 	}
-	d := pasteDialectOf(v.Program)
-	quoted := make([]string, 0, len(paths))
-	for _, p := range paths {
-		text, refusal := quoteDropPath(d, p)
-		if refusal != "" {
-			v.Refusal = refusal
-			return v
-		}
-		quoted = append(quoted, text)
+	text, refusal := quotePaths(pastequote.DialectFor(runtime.GOOS, v.Program), paths)
+	if refusal != "" {
+		v.Refusal = refusal
+		return v
 	}
-	v.Text = strings.Join(quoted, " ") + " "
+	v.Text = text + " "
 	return v
 }
 
@@ -336,9 +333,22 @@ func paneProgram(w *terminal.Window) string {
 
 func (m *OS) paneDialect(w *terminal.Window) pasteDialect {
 	if m.paneIsLocal(w) {
-		return pasteDialectOf(paneProgram(w))
+		return pastequote.DialectFor(runtime.GOOS, paneProgram(w))
 	}
-	return pasteDialectOf(strings.ToLower(w.ForegroundCmd))
+	if v, ok := m.attachedView(); ok && v.OS != "" && w.Host == "" {
+		return pastequote.DialectFor(v.OS, w.ForegroundCmd)
+	}
+	return pasteDialectOf(w.ForegroundCmd)
+}
+
+func quotePaths(d pasteDialect, paths []string) (text, refusal string) {
+	quoted := make([]string, len(paths))
+	for i, p := range paths {
+		if quoted[i], refusal = quoteDropPath(d, p); refusal != "" {
+			return "", refusal
+		}
+	}
+	return strings.Join(quoted, " "), ""
 }
 
 func (m *OS) fileDragLabel() string {

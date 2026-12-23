@@ -41,8 +41,10 @@ func DialectOf(program string) Dialect {
 
 const refusalControl = "The name holds a line break or a control character. tuios does not paste it."
 
-// Path quotes path for d. A path that d cannot hold safely gives a refusal
-// and no text.
+// Path quotes path for d. Only d chooses the quotes: a word that looks like a
+// Windows path gets no form of its own, because the shell that reads it does not
+// care how it looks. A path that d cannot hold safely gives a refusal and no
+// text.
 func Path(d Dialect, path string) (text, refusal string) {
 	for _, r := range path {
 		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) || r == ' ' || r == ' ' {
@@ -64,7 +66,7 @@ func Path(d Dialect, path string) (text, refusal string) {
 		}
 		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(path) + `"`, ""
 	case Doubled:
-		if bareWord(path, "") {
+		if bareWord(path, `\:`) {
 			return path, ""
 		}
 		return "'" + strings.NewReplacer("'", "''", "‘", "‘‘", "’", "’’",
@@ -73,20 +75,24 @@ func Path(d Dialect, path string) (text, refusal string) {
 		if strings.ContainsAny(path, `"%`) {
 			return "", "The name holds a \" or a %. cmd cannot take it in quotes. tuios does not paste it."
 		}
+		if strings.ContainsAny(path, "$`") {
+			return "", refusalUnknown
+		}
 		if bareWord(path, `\:`) {
 			return path, ""
 		}
 		return `"` + path + `"`, ""
 	case Unknown:
-		if !IsWindowsPath(path) {
-			return forAnyShell(path)
-		}
+		return forAnyShell(path)
 	case Csh:
 		if strings.ContainsRune(path, '!') {
 			return "", "The name holds a !. csh expands it in quotes too. tuios does not paste it."
 		}
 	}
-	return Text(path), ""
+	if bareWord(path, posixBare) {
+		return path, ""
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'", ""
 }
 
 // ForProgram quotes path for the program in a pane on goos, as the paste of
@@ -120,7 +126,7 @@ func Word(d Dialect, word string) (text, refusal string) {
 	return Path(d, word)
 }
 
-const refusalUnknown = "The name holds quotes or a backslash that shells read in different ways. tuios does not know the program in this pane and does not paste it."
+const refusalUnknown = "The name holds quotes or other marks that shells read in different ways. tuios does not know the program in this pane and does not paste it."
 
 func forAnyShell(path string) (text, refusal string) {
 	if bareWord(path, "") {
@@ -152,33 +158,4 @@ func bareWord(s, extra string) bool {
 
 func startsExpansion(s string) bool {
 	return s != "" && (s[0] == '%' || s[0] == '=')
-}
-
-// Text quotes path for a POSIX shell, or in double quotes for a Windows
-// path.
-func Text(path string) string {
-	windows := IsWindowsPath(path)
-	extra := "/._-+:@%,="
-	if windows {
-		extra += "\\"
-	}
-	for _, r := range path {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(extra, r) {
-			continue
-		}
-		if windows {
-			return `"` + path + `"`
-		}
-		return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
-	}
-	if startsExpansion(path) {
-		return "'" + path + "'"
-	}
-	return path
-}
-
-// IsWindowsPath reports whether path starts with a drive letter.
-func IsWindowsPath(path string) bool {
-	return len(path) >= 3 && path[1] == ':' && (path[2] == '\\' || path[2] == '/') &&
-		(path[0] >= 'a' && path[0] <= 'z' || path[0] >= 'A' && path[0] <= 'Z')
 }
