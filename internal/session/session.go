@@ -1673,7 +1673,7 @@ type SessionConfig struct {
 	PaneToken func(windowID string) string
 	grants    *paneGrantTable
 	warm      *warmPool
-	paneLife  *sync.RWMutex
+	paneLife  *paneLifetime
 	history   *HistoryPolicy
 	// Global creates the session as a global one. See SessionState.Global.
 	Global bool

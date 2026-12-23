@@ -257,7 +257,7 @@ func (r *handoffRun) prepare() error {
 			p.reap.open()
 		}
 	})
-	if !d.manager.paneLife.TryLock() {
+	if !d.manager.paneLife.lockForUpgrade() {
 		return errors.New("a pane is starting or stopping. Try the live upgrade again when the pane is ready")
 	}
 	r.undo = append(r.undo, d.manager.paneLife.Unlock)

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"runtime"
@@ -14,7 +15,25 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/google/uuid"
+	"golang.org/x/sync/semaphore"
 )
+
+// Each start or stop takes one slot. The upgrade queues for all slots so
+// overlapping starts cannot starve it. Cancellation removes the waiter.
+const paneLifeSlots = 1 << 32
+
+type paneLifetime struct{ slots *semaphore.Weighted }
+
+func (p *paneLifetime) RLock()        { _ = p.slots.Acquire(context.Background(), 1) }
+func (p *paneLifetime) RUnlock()      { p.slots.Release(1) }
+func (p *paneLifetime) TryLock() bool { return p.slots.TryAcquire(paneLifeSlots) }
+func (p *paneLifetime) Unlock()       { p.slots.Release(paneLifeSlots) }
+
+func (p *paneLifetime) lockForUpgrade() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	return p.slots.Acquire(ctx, paneLifeSlots) == nil
+}
 
 // Manager manages all persistent sessions for a user.
 // It handles session creation, lookup, and lifecycle management.
@@ -51,7 +70,7 @@ type Manager struct {
 	askpassAgentsOn     atomic.Pointer[func() bool]
 	paneTokenKey        []byte
 	grants              *paneGrantTable
-	paneLife            sync.RWMutex
+	paneLife            paneLifetime
 	warm                *warmPool
 
 	onCreate func(*Session)
@@ -80,6 +99,7 @@ func (m *Manager) SetSessionHooks(onCreate, onDelete func(*Session)) {
 // NewManager creates a new session manager.
 func NewManager() *Manager {
 	return &Manager{
+		paneLife:     paneLifetime{slots: semaphore.NewWeighted(paneLifeSlots)},
 		sessions:     make(map[string]*Session),
 		byID:         make(map[string]*Session),
 		aliases:      make(map[string]string),
