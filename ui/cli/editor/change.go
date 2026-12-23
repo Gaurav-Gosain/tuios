@@ -204,6 +204,9 @@ func double(d *edit.Doc, ptr string) (string, error) {
 		if at, err = d.Duplicate(ptr); err != nil {
 			return err
 		}
+		if err := ownRows(d, at); err != nil {
+			return err
+		}
 		return copySamples(d, ptr, at)
 	})
 	return at, err

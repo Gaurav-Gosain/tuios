@@ -78,13 +78,13 @@ func (e *Editor) Draw(f *ui.Frame) {
 		p.center(0, f.Buf.H/2, f.Buf.W, "Make this window bigger", h.ink, true)
 		return
 	}
-	e.geo = layout(f.Buf.W, f.Buf.H, e.mode == trying, e.grid != nil)
+	e.geo = layout(f.Buf.W, f.Buf.H, e.mode == trying, e.side != nil)
 	if e.mode == starting {
 		e.drawStart()
 		return
 	}
 	e.drawTop()
-	if e.geo.list.W > 0 && e.grid == nil {
+	if e.geo.list.W > 0 && e.side == nil {
 		e.drawList()
 	}
 	e.drawCanvas()
@@ -100,8 +100,10 @@ func (e *Editor) Draw(f *ui.Frame) {
 	case e.mode == building:
 		e.drawSelection()
 	}
-	if e.grid != nil {
-		e.drawGrid()
+	if e.side != nil {
+		e.drawLooks()
+		e.drawChanges()
+		e.drawSide()
 	}
 	if e.menu != nil {
 		e.drawMenu()
@@ -365,6 +367,9 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 	if width() > right-left {
 		links = []link{{"More", e.actions}}
 		dots = dots && width() <= right-left
+		if act == getFrom && width() > right-left {
+			act = "From..."
+		}
 	}
 	w := width()
 	x := max(min(max(r.X, left), right-w), left)
@@ -642,13 +647,8 @@ func (e *Editor) drawHints() {
 		keys = []string{"Let go", "to keep this size"}
 	case e.menu != nil:
 		keys = []string{"Click", "to choose", "Esc", "to close"}
-	case e.grid != nil && e.grid.attr == "items":
-		keys = []string{"Type", "a line", "Enter", "to go down", "Click", "a line to go to it", "Ctrl+Z", "to undo", "Esc", "to close"}
-	case e.grid != nil:
-		keys = []string{"Type", "a number", "Enter", "to go down", "Click", "a bar to go to its row", "Ctrl+Z", "to undo", "Esc", "to close"}
-		if n := e.doc.Root().At(e.grid.in); n != nil && n.Type != "bar" {
-			keys[4], keys[5] = "Click", "a cell to go to it"
-		}
+	case e.side != nil:
+		keys = e.side.hints()
 	case e.focus == onList:
 		keys = []string{"Arrows", "to look", "Enter", "to pick it up", "Tab", "to go to your app"}
 	case e.focus == onBar:

@@ -30,22 +30,21 @@ func rowsAttr(n *tml.Node) string {
 	return ""
 }
 
-func samplesIn(n *tml.Node) (made, all int) {
+func samplesIn(root, n *tml.Node) (made, all int) {
 	n.Walk(func(c *tml.Node, _ string) bool {
 		if c.IsText() {
 			return true
 		}
 		switch c.Type {
 		case "stat", "gauge", "progress":
+			if _, _, _, ok := linkIn(c.AttrString("value")); ok {
+				return true
+			}
 			if all++; isSample(c) {
 				made++
 			}
 		}
-		attr := rowsAttr(c)
-		if attr == "" {
-			return true
-		}
-		if rows, ok := records([]byte(c.AttrString(attr))); ok {
+		if rows, ok := rowsIn(root, c); ok {
 			for _, r := range rows {
 				if all++; r.sample() {
 					made++
@@ -121,8 +120,14 @@ func sampleWords(made, all, room int) string {
 func (e *Editor) drawSamples() {
 	b := e.p.f.Buf
 	for _, u := range e.sc.units {
-		if !u.framed || u.made == 0 || u.r.Dx() < 14 {
+		if !u.framed || u.r.Dx() < 14 {
 			continue
+		}
+		var from []string
+		if u.made == 0 {
+			if from = e.linkWords(e.doc.Root().At(u.in)); from == nil {
+				continue
+			}
 		}
 		r := e.onScreen(u.r)
 		if r.Y < e.canvas.Y || r.Y >= e.canvas.Y+e.canvas.H {
@@ -134,7 +139,13 @@ func (e *Editor) drawSamples() {
 			for x > r.X+2 && strings.ContainsRune("─-", rune(b.At(x-1, y).Rune)) {
 				x--
 			}
-			if s := sampleWords(u.made, u.all, end-x-3); s != "" {
+			s := sampleWords(u.made, u.all, end-x-3)
+			for _, w := range from {
+				if s == "" && ui.Width(w) <= end-x-3 {
+					s = w
+				}
+			}
+			if s != "" {
 				e.p.text(end-ui.Width(s)-2, y, " "+s+" ", e.p.h.dim, false)
 				break
 			}

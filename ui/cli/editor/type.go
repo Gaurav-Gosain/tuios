@@ -200,7 +200,7 @@ func itemFields(n *tml.Node) []string {
 }
 
 func (e *Editor) dataSpots(ptr string, n *tml.Node, r image.Rectangle) (out []spot, live bool) {
-	attr, fields := "data", []string{n.AttrString("x"), n.AttrString("y")}
+	fields := []string{n.AttrString("x"), n.AttrString("y")}
 	where, sure := r, 1
 	switch n.Type {
 	case "bar", "line", "area":
@@ -210,16 +210,16 @@ func (e *Editor) dataSpots(ptr string, n *tml.Node, r image.Rectangle) (out []sp
 	case "pie":
 		fields = []string{n.AttrString("label"), n.AttrString("v")}
 	case "list":
-		attr, fields = "items", itemFields(n)
+		fields = itemFields(n)
 	case "table":
-		attr, fields, sure = "rows", nil, 1<<30
+		fields, sure = nil, 1<<30
 		for _, c := range n.Children {
 			if c.Type == "column" {
 				fields = append(fields, c.AttrString("field"))
 			}
 		}
 	}
-	rows, ok := records([]byte(n.AttrString(attr)))
+	rows, ok := rowsIn(e.doc.Root(), n)
 	if !ok {
 		return nil, true
 	}
@@ -233,15 +233,15 @@ func (e *Editor) dataSpots(ptr string, n *tml.Node, r image.Rectangle) (out []sp
 				continue
 			}
 			out = append(out, spot{id: ptr + " " + strconv.Itoa(i) + " " + name, text: shown(raw), r: where, num: isNumber(raw), set: func(s string) error {
-				return e.setCell(ptr, attr, i, name, s, isNumber(raw) && k >= sure)
+				return e.setCell(ptr, i, name, s, isNumber(raw) && k >= sure)
 			}})
 		}
 	}
 	return e.inOrder(out, where), false
 }
 
-func (e *Editor) setCell(ptr, attr string, i int, name, s string, number bool) error {
-	rows, ok := records([]byte(e.doc.Root().At(ptr).AttrString(attr)))
+func (e *Editor) setCell(ptr string, i int, name, s string, number bool) error {
+	rows, ok := rowsIn(e.doc.Root(), e.doc.Root().At(ptr))
 	if !ok || i >= len(rows) {
 		return edit.ErrNoPart
 	}
@@ -261,7 +261,7 @@ func (e *Editor) setCell(ptr, attr string, i int, name, s string, number bool) e
 		rows[i].vals[name] = raw
 		rows[i].mine()
 	}
-	return e.doc.Set(ptr, attr, encode(rows))
+	return setRows(e.doc, ptr, rows)
 }
 
 type glyph struct {

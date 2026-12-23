@@ -109,7 +109,7 @@ func newScene(root *tml.Node, s *loom.Surface, w, h int) *scene {
 		page = childPtr("", kids[0])
 	}
 	sc.rects[page] = sc.size
-	sc.made, _ = samplesIn(root)
+	sc.made, _ = samplesIn(root, root)
 	var walk func(n *tml.Node, ptr, card string, closed bool)
 	walk = func(n *tml.Node, ptr, card string, closed bool) {
 		r := sc.rects[ptr]
@@ -118,7 +118,7 @@ func newScene(root *tml.Node, s *loom.Surface, w, h int) *scene {
 			in := content(root, ptr)
 			tile = in != ptr
 			framed := n.Type == "card" || n.Type == "modal"
-			made, all := samplesIn(n)
+			made, all := samplesIn(root, n)
 			sc.units = append(sc.units, unit{ptr: ptr, in: in, kind: root.At(in).Type, r: r, framed: framed, made: made, all: all})
 		}
 		if n.Type == "list" || tml.ContentOf(n.Type) != tml.ContentBlocks && n.Type != "tabs" {

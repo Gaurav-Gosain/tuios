@@ -64,7 +64,7 @@ func TestEditNumbers(t *testing.T) {
 	if e.grid != nil {
 		t.Fatal("Esc does not close the panel")
 	}
-	if n, _ := samplesIn(e.doc.Root()); n != 7 {
+	if n, _ := samplesIn(e.doc.Root(), e.doc.Root()); n != 7 {
 		t.Fatalf("%d samples, want the 3 numbers and the 4 drinks", n)
 	}
 }
@@ -77,7 +77,7 @@ func TestEditLinesInAllSizes(t *testing.T) {
 			h.Resize(size[0], size[1])
 			h.Draw()
 			for _, u := range e.sc.units {
-				if !hasRows(e.doc.Root().At(u.in)) {
+				if !e.hasRows(e.doc.Root().At(u.in)) {
 					continue
 				}
 				e.sel = u.ptr

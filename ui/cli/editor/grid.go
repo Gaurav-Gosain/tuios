@@ -39,12 +39,8 @@ type grid struct {
 	bad      string
 }
 
-func hasRows(n *tml.Node) bool {
-	attr := rowsAttr(n)
-	if attr == "" {
-		return false
-	}
-	_, ok := records([]byte(n.AttrString(attr)))
+func (e *Editor) hasRows(n *tml.Node) bool {
+	_, ok := rowsIn(e.doc.Root(), n)
 	return ok
 }
 
@@ -67,24 +63,34 @@ func (e *Editor) openGrid(in string, r int) {
 			break
 		}
 	}
-	e.menu, e.drag, e.press, e.focus = nil, nil, nil, onCanvas
-	e.grid = g
-	e.refresh()
+	e.openSide(g)
 }
 
-func (e *Editor) closeGrid() {
-	if e.grid == nil {
-		return
+func (g *grid) part() string  { return g.in }
+func (g *grid) title() string { return gridName(g.e.doc.Root().At(g.in)) }
+func (g *grid) close()        { g.done() }
+func (g *grid) reload() bool  { return g.load() }
+
+func (g *grid) press(t *target) {
+	if t == nil || t.id != "cell" {
+		g.done()
 	}
-	e.grid.done()
-	e.grid = nil
-	e.refresh()
 }
 
-func (e *Editor) checkGrid() {
-	if g := e.grid; g != nil && (e.mode != building || e.sel == "" || content(e.doc.Root(), e.sel) != g.in) {
-		e.closeGrid()
+func (g *grid) undo() bool {
+	was := g.f != nil
+	g.end(false)
+	return was
+}
+
+func (g *grid) hints() []string {
+	first, click := "a number", []string{"Click", "a bar to go to its row"}
+	if g.attr == "items" {
+		first, click[1] = "a line", "a line to go to it"
+	} else if n := g.e.doc.Root().At(g.in); n != nil && n.Type != "bar" {
+		click[1] = "a cell to go to it"
 	}
+	return []string{"Type", first, "Enter", "to go down", click[0], click[1], "Ctrl+Z", "to undo", "Esc", "to close"}
 }
 
 func (g *grid) load() bool {
@@ -95,7 +101,7 @@ func (g *grid) load() bool {
 	if g.attr = rowsAttr(n); g.attr == "" {
 		return false
 	}
-	list, ok := records([]byte(n.AttrString(g.attr)))
+	list, ok := rowsIn(g.e.doc.Root(), n)
 	if !ok {
 		return false
 	}
@@ -199,7 +205,7 @@ func (g *grid) put(v string) error {
 		raw = json.RawMessage(strconv.FormatFloat(f, 'f', -1, 64))
 	}
 	n := g.e.doc.Root().At(g.in)
-	list, ok := records([]byte(n.AttrString(g.attr)))
+	list, ok := rowsIn(g.e.doc.Root(), n)
 	if !ok {
 		return edit.ErrNoPart
 	}
@@ -219,7 +225,7 @@ func (g *grid) put(v string) error {
 		r.vals[c.key] = raw
 		r.mine()
 	}
-	return g.e.doc.Set(g.in, g.attr, encode(list))
+	return setRows(g.e.doc, g.in, list)
 }
 
 func (g *grid) open(text string, at int) {
@@ -307,7 +313,7 @@ func (g *grid) next() {
 }
 
 func (g *grid) store(list []record) {
-	g.e.changed(g.e.doc.Set(g.in, g.attr, encode(list)))
+	g.e.changed(setRows(g.e.doc, g.in, list))
 }
 
 func (g *grid) drop() {
@@ -331,8 +337,8 @@ func (g *grid) add() {
 	g.open("", 0)
 }
 
-func (e *Editor) gridKey(ev ui.Event) {
-	g := e.grid
+func (g *grid) key(ev ui.Event) {
+	e := g.e
 	if g.f != nil {
 		switch {
 		case ev.Is("esc", "ctrl+z"):
@@ -357,7 +363,7 @@ func (e *Editor) gridKey(ev ui.Event) {
 	}
 	switch {
 	case ev.Is("esc"):
-		e.closeGrid()
+		e.closeSide()
 	case ev.Is("ctrl+z"):
 		e.undo()
 	case ev.Is("ctrl+y", "ctrl+shift+z", "ctrl+r"):
@@ -455,7 +461,7 @@ func (e *Editor) shownRoot() *tml.Node {
 		keys = append(keys, "role")
 	}
 	list[g.r] = record{keys: keys, vals: vals}
-	if d.Set(g.in, g.attr, encode(list)) != nil {
+	if setRows(&d, g.in, list) != nil {
 		return e.doc.Root()
 	}
 	return d.Root()
@@ -463,10 +469,10 @@ func (e *Editor) shownRoot() *tml.Node {
 
 func (e *Editor) gridAt(in string, x, y int) (int, bool) {
 	n, r, p := e.doc.Root().At(in), e.sc.rects[in], image.Pt(x, y)
-	if n == nil || !p.In(r) || !hasRows(n) {
+	if n == nil || !p.In(r) || !e.hasRows(n) {
 		return 0, false
 	}
-	list, _ := records([]byte(n.AttrString(rowsAttr(n))))
+	list, _ := rowsIn(e.doc.Root(), n)
 	if len(list) == 0 {
 		return 0, true
 	}
@@ -513,7 +519,7 @@ func (e *Editor) openGridAt(x, y int) bool {
 	if !ok {
 		return false
 	}
-	if n := e.doc.Root().At(u.in); !hasRows(n) || !image.Pt(x, y).In(u.r) {
+	if n := e.doc.Root().At(u.in); !e.hasRows(n) || !image.Pt(x, y).In(u.r) {
 		return false
 	}
 	r, _ := e.gridAt(u.in, x, y)
@@ -565,14 +571,21 @@ func (e *Editor) tint(x, y int, bg token.RGB) {
 	}
 }
 
-func (e *Editor) drawGrid() {
-	p, h, g, r := &e.p, e.p.h, e.grid, e.geo.list
+func (e *Editor) drawSide() {
+	p, h, r := &e.p, e.p.h, e.geo.list
 	p.fill(r)
-	p.box(r, h.ink, gridName(e.doc.Root().At(g.in)), h.ink, solidLine)
+	end := r.X + r.W - 2
+	p.box(r, h.ink, cut(e.side.title(), r.W-14), h.ink, solidLine)
 	e.hit(r, "panel", -1, nil)
-	x, end := r.X+2, r.X+r.W-2
 	p.text(end-7, r.Y, " Close ", h.dim, false)
-	e.hit(cell.Rect{X: end - 7, Y: r.Y, W: 7, H: 1}, "close", -1, e.closeGrid)
+	e.hit(cell.Rect{X: end - 7, Y: r.Y, W: 7, H: 1}, "side", -1, e.closeSide)
+	e.side.draw()
+}
+
+func (g *grid) draw() {
+	e := g.e
+	p, h, r := &e.p, e.p.h, e.geo.list
+	x, end := r.X+2, r.X+r.W-2
 
 	count := len(g.rows)
 	if g.r >= count {
@@ -603,7 +616,7 @@ func (e *Editor) drawGrid() {
 	left := x + g.gutter() + 1
 	if c >= 0 {
 		p.text(left, y, "All added up", h.dim, false)
-		s := strconv.FormatFloat(total, 'f', -1, 64)
+		s := number(total)
 		p.text(end-2-ui.Width(s), y, s, h.ink, true)
 	} else {
 		p.text(left, y, strconv.Itoa(len(g.rows))+" "+g.noun(len(g.rows)), h.dim, false)
@@ -654,7 +667,7 @@ func (e *Editor) drawGrid() {
 		y++
 	}
 	w := p.pill(x, y, "  Done  ", h.green, h.on)
-	e.hit(cell.Rect{X: x, Y: y, W: w, H: 1}, "done", -1, e.closeGrid)
+	e.hit(cell.Rect{X: x, Y: y, W: w, H: 1}, "done", -1, e.closeSide)
 }
 
 func (p *paint) rule() rune {

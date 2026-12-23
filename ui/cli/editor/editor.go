@@ -129,8 +129,9 @@ type Editor struct {
 	press  *pressed
 	drag   *drag
 	menu   *menu
+	side   side
 	grid   *grid
-	mx     int
+	mx, my int
 	hot    int
 	geo    geometry
 
@@ -277,8 +278,8 @@ func (e *Editor) changed(err error) {
 }
 
 func (e *Editor) refresh() {
-	if e.grid != nil && !e.grid.load() {
-		e.grid = nil
+	if e.side != nil && !e.side.reload() {
+		e.side, e.grid = nil, nil
 	}
 	if e.surf != nil {
 		if err := e.surf.Replace(e.shownRoot(), false); err != nil {
@@ -297,10 +298,10 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 	switch ev.Kind {
 	case ui.KeyEvent:
 		e.key(ev)
-		e.checkGrid()
+		e.checkSide()
 	case ui.MouseEvent:
 		e.mouse(ev.Mouse)
-		e.checkGrid()
+		e.checkSide()
 	case ui.PasteEvent:
 		switch {
 		case e.typing != nil:
@@ -332,9 +333,7 @@ func (e *Editor) key(ev ui.Event) {
 		if e.typing != nil {
 			e.endTyping(e.typing.bad == "")
 		}
-		if e.grid != nil {
-			e.closeGrid()
-		}
+		e.closeSide()
 		e.quit = true
 		return
 	}
@@ -407,7 +406,7 @@ func (e *Editor) startKey(ev ui.Event) {
 }
 
 func (e *Editor) try(on bool) {
-	e.closeGrid()
+	e.closeSide()
 	e.mode, e.menu, e.drag, e.press = building, nil, nil, nil
 	if on {
 		e.mode = trying
@@ -427,8 +426,8 @@ func (e *Editor) buildKey(ev ui.Event) {
 	case ev.Is("f5"):
 		e.try(true)
 		return
-	case e.grid != nil:
-		e.gridKey(ev)
+	case e.side != nil:
+		e.side.key(ev)
 		return
 	case ev.Is("ctrl+z"):
 		e.undo()
@@ -455,19 +454,38 @@ func (e *Editor) buildKey(ev ui.Event) {
 }
 
 func (e *Editor) undo() {
+	if e.side != nil && e.side.undo() {
+		return
+	}
+	was := e.chosen()
 	if e.doc.Undo() {
-		e.refresh()
-		e.save()
+		e.stepped(was)
 		return
 	}
 	e.note, e.bad = "Nothing to undo", false
 }
 
 func (e *Editor) redo() {
+	was := e.chosen()
 	if e.doc.Redo() {
-		e.refresh()
-		e.save()
+		e.stepped(was)
 	}
+}
+
+func (e *Editor) chosen() string {
+	n := e.doc.Root().At(e.sel)
+	if e.sel == "" || n == nil {
+		return ""
+	}
+	return n.Type + " " + n.AttrString("title") + " " + e.doc.Root().At(content(e.doc.Root(), e.sel)).Type
+}
+
+func (e *Editor) stepped(was string) {
+	if e.chosen() != was {
+		e.sel = ""
+	}
+	e.refresh()
+	e.save()
 }
 
 func (e *Editor) listKey(ev ui.Event) {
@@ -666,7 +684,12 @@ func (e *Editor) let() {
 func (e *Editor) remove() {
 	ptr := e.sel
 	e.sel, e.focus = "", onCanvas
-	e.changed(drop(e.doc, ptr))
+	e.changed(e.doc.Group(func() error {
+		if err := drop(e.doc, ptr); err != nil {
+			return err
+		}
+		return e.settleLinks()
+	}))
 }
 
 func (e *Editor) copy() {
@@ -692,7 +715,7 @@ func (e *Editor) targetAt(x, y int) *target {
 
 func (e *Editor) mouse(m ui.Mouse) {
 	t := e.targetAt(m.X, m.Y)
-	e.hot, e.mx = -1, m.X
+	e.hot, e.mx, e.my = -1, m.X, m.Y
 	if m.Action == ui.Press {
 		e.hush()
 	}
@@ -702,8 +725,8 @@ func (e *Editor) mouse(m ui.Mouse) {
 	if e.typing != nil && e.typeMouse(m) {
 		return
 	}
-	if e.grid != nil && m.Action == ui.Press && m.Button <= ui.Right && (t == nil || t.id != "cell") {
-		e.grid.done()
+	if e.side != nil && m.Action == ui.Press && m.Button <= ui.Right {
+		e.side.press(t)
 	}
 	if s := e.sizing; s != nil {
 		s.x, s.y = m.X, m.Y
@@ -825,6 +848,12 @@ func (e *Editor) down(m ui.Mouse, t *target) {
 	}
 	e.focus = onCanvas
 	under := e.sc.unitsAt(m.X-e.canvas.X, m.Y-e.canvas.Y)
+	if f, ok := e.side.(*from); ok && m.Button == ui.Left {
+		if i := f.sourceAt(); i >= 0 {
+			f.show(i, 0)
+			return
+		}
+	}
 	if e.grid != nil && m.Button == ui.Left {
 		if r, ok := e.gridAt(e.grid.in, m.X-e.canvas.X, m.Y-e.canvas.Y); ok {
 			e.grid.jump(r, e.grid.c)
@@ -926,8 +955,12 @@ func (e *Editor) addAtEnd(tile int) {
 
 func (e *Editor) action(u unit) (name string, open bool, do func()) {
 	n := e.doc.Root().At(u.in)
-	if hasRows(n) {
-		return gridName(n), e.grid != nil && e.grid.in == u.in, func() { e.openGrid(u.in, 0) }
+	open = e.side != nil && e.side.part() == u.in
+	if e.hasRows(n) {
+		return gridName(n), open, func() { e.openGrid(u.in, 0) }
+	}
+	if n.Type == "stat" || n.Type == "gauge" {
+		return getFrom, open, func() { e.openFrom(u.in) }
 	}
 	labelled := false
 	switch n.Type {

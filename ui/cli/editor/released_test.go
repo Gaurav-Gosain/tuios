@@ -69,6 +69,18 @@ func stagesOf(t *testing.T, i int) []stage {
 		h.Press("ctrl+z")
 		add("undo")
 	}
+	for _, u := range e.sc.units {
+		if n := e.doc.Root().At(u.in); n.Type != "stat" || len(e.sources()) == 0 {
+			continue
+		}
+		e.sel = u.ptr
+		for range 4 {
+			e.openFrom(u.in)
+			h.Press("down", "enter")
+		}
+		add("a number from a part")
+		break
+	}
 	for k := range parts {
 		e.carry(k, "")
 		h.Press("enter")
