@@ -902,13 +902,13 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 	if (p.Literal || p.Raw) && repeat > 1 {
 		keys = strings.Repeat(p.Keys, repeat)
 	}
-	if !d.mayActAsHuman(cs) {
-		pty, err := d.resolvePTYForTarget(sess, p.Window)
-		if err != nil {
-			return nil, mapResolveErr(err, sess)
-		}
+	if pty, err := d.resolvePTYForTarget(sess, p.Window); err == nil {
 		p.Window = pty.windowID
-		if _, verr := d.agentTyping(cs, sess, p.Window, inputRaw, p.AllowBlocked); verr != nil {
+		use := inputKeys
+		if p.Literal || p.Raw {
+			use = inputRaw
+		}
+		if _, verr := d.agentTyping(cs, sess, p.Window, use, p.AllowBlocked); verr != nil {
 			return nil, verr
 		}
 	}

@@ -63,6 +63,7 @@ const (
 	inputLaunch
 	inputQueued
 	inputRaw
+	inputKeys
 	inputResume
 )
 
@@ -110,12 +111,21 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	if hid == "" && use != inputMail {
 		return "", p
 	}
+	if use == inputQueued || use == inputLaunch {
+		if info, running := d.foregroundResolver(sess)(target.PTYID); running && info.atShell() && plainShell(info) {
+			if use == inputLaunch {
+				return mailHeldGone, p
+			}
+			p.harness = ""
+			return "", p
+		}
+	}
 	rest := fanReadyStates[target.AgentState.Name()]
 	if target.AgentState == AgentStateNeedsInput || use == inputMail && !rest {
 		return mailHeldPrompt, p
 	}
 	p.rest = rest
-	p.front = use == inputMail || use == inputAsk || use == inputRaw
+	p.front = use == inputMail || use == inputAsk || use == inputRaw || use == inputKeys
 	pid := 0
 	if p.front {
 		var front bool
@@ -141,6 +151,8 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	switch box := d.readMailBox(sess, window, pty, hid); {
 	case box.Form:
 		return mailHeldScreen, p
+	case box.Draft && use == inputKeys && pty.ownText.Load() == p.keyAt+1:
+		return "", p
 	case box.Draft:
 		return mailHeldDraft, p
 	case !box.Known && !p.unseen:
@@ -158,12 +170,18 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 // held. With allowBlocked the caller has read the prompt that waits, so the
 // prompt does not hold the text, and the proof has no pane to check again.
 func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use inputUse, allowBlocked bool) (mailProof, *verbError) {
-	if use == inputRaw && d.mayActAsHuman(cs) {
+	if use != inputAsk && d.mayActAsHuman(cs) {
+		if pty, err := d.resolvePTYForTarget(sess, window); err == nil {
+			pty.ownText.Store(0)
+		}
 		return mailProof{}, nil
 	}
 	why, proof := d.agentInput(sess, window, use)
 	if allowBlocked && (why == mailHeldPrompt || why == mailHeldScreen) {
 		return mailProof{}, nil
+	}
+	if why == "" && use != inputKeys {
+		proof.pty.ownText.Store(proof.keyAt + 1)
 	}
 	return proof, inputHeld(why)
 }

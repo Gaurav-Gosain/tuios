@@ -1246,6 +1246,7 @@ type PTY struct {
 
 	humanKeyAt   atomic.Int64
 	humanDraftAt atomic.Int64
+	ownText      atomic.Int64
 	draftWatch   atomic.Pointer[func()]
 
 	lastAgentProbe atomic.Int64

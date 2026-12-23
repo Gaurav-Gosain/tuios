@@ -388,6 +388,7 @@ func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string
 		return PromptNotSent, why, 0, nil
 	}
 	pty := proof.pty
+	pty.ownText.Store(proof.keyAt + 1)
 	clean := make([]string, len(pastes))
 	for i, paste := range pastes {
 		clean[i], _ = invisible.StripHidden(paste)

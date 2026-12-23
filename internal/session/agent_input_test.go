@@ -213,3 +213,65 @@ func TestAllowBlockedStillAnswers(t *testing.T) {
 		}
 	}
 }
+
+// TestAnAgentSendsTheTextThatTuiosTyped: a question can stay in the box without
+// Enter. The agent that asked it may press Enter. After a key of the person the
+// text is theirs.
+func TestAnAgentSendsTheTextThatTuiosTyped(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	s, _, b := twoWindowSession(t, d, "own")
+	agentInPane(t, d, s, b, "claude", "stty raw -echo\nprintf '\\033[?2004h'\nsleep 60\n")
+	_, _, _ = s.ApplyAgentReport(b, AgentReport{State: AgentStateDone, Source: AgentSourceReport, Harness: "claude-code"})
+	pty := s.GetPTY(ptyIDOfWindow(t, s, b))
+	pane := &connState{paneOnly: true}
+	enter := []byte(jsonParams(map[string]any{"session": "own", "window": b, "keys": "Enter"}))
+	text := []byte(jsonParams(map[string]any{"session": "own", "window": b, "text": "a question"}))
+	empty := proofBox + "\r\n❯\r\n" + proofBox
+	full := strings.Replace(empty, "❯", "❯ a question", 1)
+	for _, tc := range []struct {
+		name string
+		own  func()
+		held bool
+	}{
+		{"typed by tuios", func() {}, false},
+		{"a key of the person", func() {
+			pty.humanKeyAt.Store(time.Now().Add(-queueTypingQuiet).UnixNano())
+		}, true},
+		{"send-text of the person", func() {
+			if _, err := d.verbSendText(nil, text); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+	} {
+		pty.humanKeyAt.Store(0)
+		paintPane(t, pty, empty)
+		if _, err := d.verbSendText(pane, text); err != nil {
+			t.Fatalf("%s: send-text: %v", tc.name, err)
+		}
+		paintPane(t, pty, full)
+		tc.own()
+		if _, err := d.verbSendKeys(pane, enter); (err != nil) != tc.held {
+			t.Errorf("%s: Enter: %v, want held %v", tc.name, err, tc.held)
+		}
+	}
+}
+
+// TestAShellTakesTheQueueAndNoFirstPrompt: the agent left, and its last frame is
+// above the prompt of the shell. A queued line of the person goes to the shell.
+// The first prompt for the agent does not.
+func TestAShellTakesTheQueueAndNoFirstPrompt(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	s := makeSessionWithWindow(t, d, "left")
+	id := s.GetState().Windows[0].ID
+	inFront(t, d, s, id, "")
+	_, _, _ = s.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceReport, Harness: "codex"})
+	paintPane(t, s.GetPTY(ptyIDOfWindow(t, s, id)), "› half a thought\r\n\r\n  ? for shortcuts\r\n$ ")
+	if why, _ := d.agentInput(s, id, inputQueued); why != "" {
+		t.Errorf("the queue is held because %q", why)
+	}
+	for _, use := range []inputUse{inputLaunch, inputMail} {
+		if why, _ := d.agentInput(s, id, use); why != mailHeldGone {
+			t.Errorf("use %d at a shell: %q", use, why)
+		}
+	}
+}
