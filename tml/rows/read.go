@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,8 @@ func Read(r io.Reader) (*Table, error) {
 }
 
 // Parse chooses the delimiter and guesses whether the first record is a header.
+// It also reads the first sheet of an Excel file. A blank row in a table with
+// more than one column is not data.
 func Parse(text string) (*Table, error) { return parse(text, nil) }
 
 // ParseHeader sets the header choice explicitly.
@@ -54,6 +57,17 @@ func ParseHeader(text string, hasHeader bool) (*Table, error) { return parse(tex
 func parse(text string, header *bool) (*Table, error) {
 	if len(text) > MaxBytes {
 		return nil, fmt.Errorf("the table exceeds %d bytes. Use a smaller table", MaxBytes)
+	}
+	if isExcel(text) {
+		records, err := excel(text)
+		if err != nil {
+			return nil, err
+		}
+		cols := 0
+		for _, r := range records {
+			cols = max(cols, len(r))
+		}
+		return table(records, cols, header)
 	}
 	text = strings.TrimPrefix(text, "\ufeff")
 	if !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
@@ -104,6 +118,11 @@ func parse(text string, header *bool) (*Table, error) {
 			return nil, err
 		}
 	}
+	return table(records, cols, header)
+}
+
+func table(records [][]string, cols int, header *bool) (*Table, error) {
+	records = tidy(records, cols)
 	t := &Table{Rows: records, X: -1, Y: -1}
 	if header != nil {
 		t.Header = *header
@@ -158,6 +177,19 @@ func parse(text string, header *bool) (*Table, error) {
 		}
 	}
 	return t, nil
+}
+
+func tidy(records [][]string, cols int) [][]string {
+	blank := func(r []string) bool {
+		return !slices.ContainsFunc(r, func(s string) bool { return strings.TrimSpace(s) != "" })
+	}
+	if cols > 1 {
+		return slices.DeleteFunc(records, blank)
+	}
+	for len(records) > 0 && blank(records[len(records)-1]) {
+		records = records[:len(records)-1]
+	}
+	return records
 }
 
 func field(name string, j int) string {

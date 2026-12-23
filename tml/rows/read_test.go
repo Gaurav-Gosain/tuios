@@ -1,9 +1,11 @@
 package rows
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"math"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -74,9 +76,9 @@ func TestRecords(t *testing.T) {
 	}{
 		{"A\t2\nB\t3\n", false, [][]string{{"A", "2"}, {"B", "3"}}},
 		{"\"a,b\",1\r\n\"c\"\"d\",2", false, [][]string{{"a,b", "1"}, {`c"d`, "2"}}},
-		{"Name,Value\r\n\"a\r\nb\",1\r\n\r\nB\r\n", true, [][]string{{"a\nb", "1"}, {"", ""}, {"B", ""}}},
+		{"Name,Value\r\n\"a\r\nb\",1\r\n\r\nB\r\n", true, [][]string{{"a\nb", "1"}, {"B", ""}}},
 		{"7 am,4\r8 am,5", false, [][]string{{"7 am", "4"}, {"8 am", "5"}}},
-		{"\n1\n\n2\n\n", false, [][]string{{""}, {"1"}, {""}, {"2"}, {""}}},
+		{"\n1\n\n2\n\n", false, [][]string{{""}, {"1"}, {""}, {"2"}}},
 		{"A,closed\nB,4", false, [][]string{{"A", "closed"}, {"B", "4"}}},
 		{"closed\n2", false, [][]string{{"closed"}, {"2"}}},
 		{"Name,Value\nA,closed\nB,", true, [][]string{{"A", "closed"}, {"B", ""}}},
@@ -99,12 +101,34 @@ func TestRecords(t *testing.T) {
 	}
 }
 
+func TestExcel(t *testing.T) {
+	b, err := os.ReadFile("testdata/sales.xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := Read(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{{"22 Dec 2026", "07:00", "9", "27.5", "a <b> & c"}, {"22 Dec 2026", "10:00", "31", "98", ""}, {"22 Dec 2026", "15:00", "closed", "0", ""}, {"", "note", "", "", ""}}
+	if !table.Header || !reflect.DeepEqual(table.HeaderRow, []string{"Day", "Time", "Cups", "Money"}) || !reflect.DeepEqual(table.Rows, want) {
+		t.Fatalf("%q %q", table.HeaderRow, table.Rows)
+	}
+	for i := range b {
+		bad := bytes.Clone(b)
+		bad[i] ^= 0x41
+		if table, err := Parse(string(bad)); err == nil && len(table.Rows) == 0 {
+			t.Fatal("no rows and no error")
+		}
+	}
+}
+
 func TestBounds(t *testing.T) {
 	for _, tc := range []struct{ input, reason string }{
 		{strings.Repeat("1", MaxBytes+1), "bytes"},
 		{strings.Repeat("1\n", MaxRows+1), "rows"},
 		{strings.Repeat(",", MaxColumns), "columns"},
-		{strings.Repeat(strings.Repeat(",", 99)+"\n", 1001), "cells"},
+		{strings.Repeat("1"+strings.Repeat(",", 99)+"\n", 1001), "cells"},
 		{"a,\"b", "quotes"}, {"\xff", "UTF-8"}, {"", "no data"},
 	} {
 		if tab, err := Read(strings.NewReader(tc.input)); tab != nil || err == nil || !strings.Contains(err.Error(), tc.reason) {
