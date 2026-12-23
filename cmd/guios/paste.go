@@ -228,13 +228,10 @@ func pasteImageError(err error, dir string) string {
 
 func (a *App) pasteProgram(id string) string {
 	p := a.pasteTarget(id)
-	switch {
-	case p == nil:
+	if p == nil {
 		return ""
-	case p.Process != "":
-		return p.Process
 	}
-	return p.Shell
+	return p.PasteProgram(runtime.GOOS)
 }
 
 func (a *App) pasteTarget(id string) *proto.Pane {

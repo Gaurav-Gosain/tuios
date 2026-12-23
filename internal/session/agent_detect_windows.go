@@ -235,3 +235,5 @@ func foregroundGroup(leader, limit, depth int) func(yield func(foregroundInfo) b
 		t.walk(leader, limit, depth, func(pid int) foregroundInfo { return processInfo(t, pid) })(yield)
 	}
 }
+
+func readExe(int) string { return "" }

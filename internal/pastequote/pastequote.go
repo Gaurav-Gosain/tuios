@@ -138,6 +138,9 @@ func forAnyShell(path string) (text, refusal string) {
 const posixBare = "+:@%,="
 
 func bareWord(s, extra string) bool {
+	if startsExpansion(s) {
+		return false
+	}
 	for _, r := range s {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-", r) || strings.ContainsRune(extra, r) {
 			continue
@@ -145,6 +148,10 @@ func bareWord(s, extra string) bool {
 		return false
 	}
 	return true
+}
+
+func startsExpansion(s string) bool {
+	return s != "" && (s[0] == '%' || s[0] == '=')
 }
 
 // Text quotes path for a POSIX shell, or in double quotes for a Windows
@@ -163,6 +170,9 @@ func Text(path string) string {
 			return `"` + path + `"`
 		}
 		return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+	}
+	if startsExpansion(path) {
+		return "'" + path + "'"
 	}
 	return path
 }

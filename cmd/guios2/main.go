@@ -125,10 +125,7 @@ func main() {
 	panes.Hooks.Shell = func(id string) string {
 		if p := st.Pane(id); p != nil {
 			d := p.Data.Peek()
-			if d.Process != "" {
-				return d.Process
-			}
-			return d.Shell
+			return d.PasteProgram(runtime.GOOS)
 		}
 		return ""
 	}

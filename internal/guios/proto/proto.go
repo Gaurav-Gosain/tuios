@@ -643,6 +643,22 @@ func (p *Pane) defaultTitle(t string) bool {
 // Browser reports whether the pane is a browser's, not a terminal's.
 func (p *Pane) Browser() bool { return p.URL != "" }
 
+// PasteProgram is the program whose quoting a path pasted in the pane
+// follows, or "" for the form that every shell reads the same way. Off Windows
+// it is always "": the shell at the prompt can be another one than the
+// session's, and Process can be a title that a program printed. No form suits
+// both cmd and PowerShell, so on Windows it is the running program, else the
+// shell.
+func (p *Pane) PasteProgram(goos string) string {
+	switch {
+	case goos != "windows":
+		return ""
+	case p.Running:
+		return p.Process
+	}
+	return p.Shell
+}
+
 // WorkDir is where the pane works: the foreground program's directory,
 // else the shell's.
 func (p *Pane) WorkDir() string {

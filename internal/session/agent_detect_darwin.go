@@ -146,3 +146,5 @@ func cString(b []byte) string {
 	}
 	return strings.TrimSpace(string(b))
 }
+
+func readExe(int) string { return "" }

@@ -14,6 +14,8 @@ var probeNames = []string{
 	`back\\slash'`,
 	`a"b $HOME`,
 	"semi;colon&amp|(x)",
+	"%self",
+	"=ls",
 	"",
 }
 
