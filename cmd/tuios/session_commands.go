@@ -1067,7 +1067,7 @@ func runDaemon(foreground, disableAutoRestore bool) error {
 
 func foregroundDaemonConfig() *session.DaemonConfig {
 	var daemonCfg *session.DaemonConfig
-	if userConfig, err := config.LoadUserConfig(); err == nil {
+	if userConfig, err := config.LoadDaemonUserConfig(); err == nil {
 		daemonCfg = session.DaemonConfigFromUser(userConfig)
 	} else {
 		daemonCfg = session.DaemonConfigFromUser(nil)

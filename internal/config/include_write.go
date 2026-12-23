@@ -93,22 +93,38 @@ func ReadConfigFile(path string) ([]byte, error) {
 }
 
 func loadConfigFile(path string) (*UserConfig, *LayeredConfig, error) {
+	return loadConfigFileOpts(path, false)
+}
+
+func loadConfigFileOpts(path string, skipKeybinds bool) (*UserConfig, *LayeredConfig, error) {
 	lc, err := LoadLayered(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	cfg, err := parseLayered(lc)
+	cfg, err := parseLayeredOpts(lc, skipKeybinds)
 	return cfg, lc, err
 }
 
 func parseLayered(lc *LayeredConfig) (*UserConfig, error) {
+	return parseLayeredOpts(lc, false)
+}
+
+func parseLayeredOpts(lc *LayeredConfig, skipKeybinds bool) (*UserConfig, error) {
 	data, err := lc.Bytes()
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := ParseUserConfig(data)
+	var cfg *UserConfig
+	if skipKeybinds {
+		cfg, err = parseUserConfigInternal(data, true)
+	} else {
+		cfg, err = ParseUserConfig(data)
+	}
 	if err != nil {
 		return nil, err
+	}
+	if skipKeybinds {
+		return cfg, nil
 	}
 	warnings := append([]string(nil), lc.Warnings...)
 	warnings = append(warnings, UnknownKeybindTables(lc)...)
