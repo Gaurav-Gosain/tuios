@@ -244,3 +244,33 @@ func TestKeyboardButtonTypesIntoTheChosenPane(t *testing.T) {
 	tt.Type("ls")
 	b.want(t, "", "ls", "")
 }
+
+type waitingWindows struct {
+	tilesBackend
+	ready chan struct{}
+}
+
+func (b *waitingWindows) Windows(m, s string) ([]dc.WindowRow, error) {
+	<-b.ready
+	return b.tilesBackend.Windows(m, s)
+}
+
+func TestSessionShowsProgressWhileThePaneListLoads(t *testing.T) {
+	for _, w := range []int{390, 1280} {
+		b := &waitingWindows{tilesBackend: tilesBackend{panes: map[string]*typedPane{}}, ready: make(chan struct{})}
+		a := New(b, Hooks{}, Settings{})
+		a.SetTab(TabSessions)
+		a.Open(Route{Kind: routeSession, Machine: "m", Session: "web", Title: "web"}, false)
+		tt := ui.NewTester(a.View, w, 800)
+		frames(tt)
+		visible := tt.HasText("Loading panes")
+		close(b.ready)
+		if !visible {
+			t.Fatalf("width %d: %v", w, tt.Texts())
+		}
+		waitFor(t, tt, "one")
+		if tt.HasText("Loading panes") {
+			t.Fatal(tt.Texts())
+		}
+	}
+}

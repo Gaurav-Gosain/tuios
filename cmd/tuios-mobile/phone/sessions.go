@@ -87,11 +87,12 @@ func plural(n int, one, many string) string {
 }
 
 type windowsState struct {
-	gen    int
-	ws     []dc.WindowRow
-	err    string
-	at     time.Time
-	loaded bool
+	gen     int
+	ws      []dc.WindowRow
+	loading bool
+	err     string
+	at      time.Time
+	loaded  bool
 }
 
 func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
@@ -105,6 +106,10 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	a.loadWindows(r, st)
 	body.Children(func() {
 		ui.Column(c).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
+			if !st.loaded {
+				s.Txt(c, "Loading panes", s.Type.RowLine, s.Text2)
+				return
+			}
 			if st.err != "" {
 				s.Txt(c, st.err, s.Type.Meta, s.Need).Wrap()
 			}
@@ -154,13 +159,14 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 }
 
 func (a *App) loadWindows(r Route, st *windowsState) {
-	if st.loaded && st.gen == a.listGen && a.now().Sub(st.at) < 5*time.Second {
+	if st.loading || st.loaded && st.gen == a.listGen && a.now().Sub(st.at) < 5*time.Second {
 		return
 	}
-	st.loaded, st.at, st.gen = true, a.now(), a.listGen
+	st.loading, st.at, st.gen = true, a.now(), a.listGen
 	go func() {
 		ws, err := a.B.Windows(r.Machine, r.Session)
 		a.pending <- func() {
+			st.loading, st.loaded = false, true
 			st.ws, st.err = ws, ""
 			for _, w := range ws {
 				a.titles[Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key()] = windowTitle(w)
@@ -338,6 +344,10 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 			s.Txt(c, st.err, s.Type.Meta, s.Need).Wrap()
 		}
 		if tree == nil {
+			if st.loading {
+				s.Txt(c, "Loading panes", s.Type.RowLine, s.Text2).Padding(12)
+				return
+			}
 			a.emptyDetail(c, s)
 			return
 		}
