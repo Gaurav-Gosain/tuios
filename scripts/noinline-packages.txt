@@ -253,10 +253,14 @@ vendor/golang.org/x/net/...
 golang.org/x/crypto/ssh/agent
 github.com/xo/terminfo
 
-# TML document parsing/schema, TRP session/server/client orchestration (byte
+# TML document parsing/schema, its edits, data files and app builds, TRP session/server/client orchestration (byte
 # codecs trp/frame, trp/wire, trp/msg and trp/transport stay off), scrollback
 # browser, host input setup and OSC 9;4 progress parser.
 tuios.dev/tml
+tuios.dev/tml/edit
+tuios.dev/tml/rows
+github.com/Gaurav-Gosain/tuios/internal/tmlpack
+github.com/Gaurav-Gosain/tuios/internal/tmlapp
 github.com/Gaurav-Gosain/tuios/internal/trpserver
 github.com/Gaurav-Gosain/tuios/internal/trpclient
 tuios.dev/trp/session
