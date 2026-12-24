@@ -38,6 +38,8 @@ type shot struct {
 	hooks func(h *phone.Hooks)
 	// files changes the files before the first frame.
 	files func(f *phonetest.Files)
+	// kept is the form of New that the device kept.
+	kept string
 }
 
 type device struct {
@@ -127,6 +129,28 @@ func shots() []shot {
 			}
 		}
 	}
+	tasks := func(a *phone.App, b *phonetest.Backend) {
+		starts(a, b)
+		b.AnswerTasks()
+		b.AddTeam()
+		a.SetTab(phone.TabMore)
+	}
+	board := func(then ...string) func(*ui.Tester) {
+		return func(tt *ui.Tester) {
+			const row = "Board, Tasks to do and at work"
+			if tt.Click(row) != nil {
+				tt.Scroll(ui.Point{X: 180, Y: 300}, 0, 500)
+				settle(tt)
+				click(row)(tt)
+			}
+			settle(tt)
+			for _, n := range then {
+				if _, ok := tt.AccessNamed(n); ok {
+					steps(n)(tt)
+				}
+			}
+		}
+	}
 	return append(slices.Concat(talkShots(), machineShots(), tailShots(), settingShots()), []shot{
 		{name: "home"},
 		{name: "home-ask", prep: homeAs("ask")},
@@ -142,9 +166,9 @@ func shots() []shot {
 			tt.SetInsets(62, 0, 336, 0)
 			settle(tt)
 		}},
-		{name: "new-agents", prep: starts, act: steps("New", "Agent: Claude Code")},
+		{name: "new-agents", prep: starts, act: steps("New", "Agent: Claude")},
 		{name: "new-folder", prep: starts, act: steps("New", "Another folder")},
-		{name: "new-browse", prep: starts, act: steps("New", "Another folder", "Look in all folders", "src")},
+		{name: "new-browse", prep: starts, act: steps("New", "Another folder", "All folders on devbox", "src")},
 		{name: "new-denied", prep: func(a *phone.App, b *phonetest.Backend) {
 			starts(a, b)
 			b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false}, Table: "[hosts.my-phone]"}
@@ -158,7 +182,44 @@ func shots() []shot {
 				b.Machines[i] = phonetest.Down(b.Machines[i])
 			}
 		}, act: steps("New")},
+		{name: "new-none", prep: func(a *phone.App, b *phonetest.Backend) {
+			starts(a, b)
+			has := b.On["agent-readiness"]
+			b.On["agent-readiness"] = func(m string, p map[string]any) (any, error) {
+				if m == "devbox" {
+					return map[string]any{}, nil
+				}
+				return has(m, p)
+			}
+		}, act: steps("New")},
+		{name: "new-path", prep: starts, act: func(tt *ui.Tester) {
+			steps("New", "Another folder")(tt)
+			_ = tt.Focus("Find a folder or type a path")
+			tt.Type("~/work/shop")
+		}},
 		{name: "new-started", prep: starts, act: write("New", "What do you need done?", "Limit the login route to 5 tries a minute.", "Work on a copy", "Start")},
+		{name: "board", prep: tasks, act: board()},
+		{name: "board-todo", prep: tasks, act: board("To do, 2")},
+		{name: "board-work", prep: tasks, act: board("At work, 2")},
+		{name: "board-done", prep: tasks, act: board("Finished, 2")},
+		{name: "board-card", prep: tasks, act: board("More for Refresh the login before it ends")},
+		{name: "board-start", prep: tasks, kept: `{"Machine":"devbox","By":{"devbox":{"Harness":"claude-code","Folder":"/home/me/src/web","Copy":true}}}`, act: board("To do, 2", "More for Add a dark mode to the settings page")},
+		{name: "board-add", prep: tasks, act: board("To do, 2", "Add a card")},
+		{name: "board-show", prep: tasks, act: board("Show: All")},
+		{name: "board-none", prep: func(a *phone.App, b *phonetest.Backend) { tasks(a, b); b.Tasks = nil }, act: board()},
+		{name: "board-away", prep: func(a *phone.App, b *phonetest.Backend) {
+			tasks(a, b)
+			b.Machines[2] = phonetest.Down(b.Machines[2])
+			b.ChangeTask("devbox", "t5", func(c *dc.Task) {
+				c.Title = "Fix the upload test that fails now and then on the build machine, and say in the notes which of the four retries is the one that hides it"
+				c.Session = "billing-service-with-a-long-name"
+				c.Project = ""
+			})
+		}, act: board("At work, 3")},
+		{name: "board-carry", prep: tasks, act: func(tt *ui.Tester) {
+			board("To do, 2")(tt)
+			carry(tt, "Add a dark mode to the settings page", "At work")
+		}},
 		{name: "projects", prep: tab(phone.TabProjects)},
 		{name: "projects-none", prep: func(a *phone.App, b *phonetest.Backend) { b.Machines = nil; a.SetTab(phone.TabProjects) }},
 		{name: "projects-empty", prep: func(a *phone.App, b *phonetest.Backend) {
@@ -296,6 +357,25 @@ func long(b *phonetest.Backend) {
 	}
 }
 
+// carry lifts a card with a long touch and holds it over a column.
+func carry(tt *ui.Tester, card, over string) {
+	at := func(name string) (p ui.Point) {
+		for _, i := range tt.AccessAll() {
+			if strings.HasPrefix(i.Name, name) && !i.Offscreen && i.Bounds.W > 0 {
+				return ui.Point{X: i.Bounds.X + i.Bounds.W/2, Y: i.Bounds.Y + i.Bounds.H/2}
+			}
+		}
+		log.Printf("%q does not show", name)
+		return p
+	}
+	from, to := at(card), at(over)
+	tt.FingerDown(from)
+	tt.Advance(800 * time.Millisecond)
+	tt.FingerMove(ui.Point{X: from.X, Y: from.Y - 20})
+	tt.Advance(100 * time.Millisecond)
+	tt.FingerMove(ui.Point{X: to.X, Y: to.Y + 20})
+}
+
 // sample is a picture of a form with an error, to go with a message.
 func sample() []byte {
 	m := image.NewRGBA(image.Rect(0, 0, 240, 240))
@@ -355,7 +435,12 @@ func main() {
 func draw(path string, d device, sh shot, dark bool) error {
 	b := phonetest.New()
 	store := phonetest.NewFiles()
-	h := phone.Hooks{Files: store, AskAccess: func(string, string) (string, error) { return "asked", nil }}
+	h := phone.Hooks{Files: store, AskAccess: func(string, string) (string, error) { return "asked", nil }, Kept: func(name string) []byte {
+		if name == "new" {
+			return []byte(sh.kept)
+		}
+		return nil
+	}}
 	if sh.hooks != nil {
 		sh.hooks(&h)
 	}

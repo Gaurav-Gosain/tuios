@@ -11,6 +11,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -62,11 +63,11 @@ func TestNewNeedsOnlyText(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			var calls []caught
 			r := openNew(t, d, func(b *phonetest.Backend) { catch(b, "start-agent", &calls) })
-			r.shows("Claude Code has 62% left. It is full again at 18:00.")
+			r.shows("Claude has 62% left. It is full again at 18:00.")
 			r.write(newField, "Limit the login route")
 			r.tap("Start")
 			r.shows("Gave it your message")
-			r.sees("Started Claude Code")
+			r.sees("Started Claude")
 			r.sees("limit-the-login-route")
 			r.hides("New agent")
 			if len(calls) != 1 || calls[0].params["agent"] != "claude" || calls[0].params["cwd"] != "/home/me/src/web" || calls[0].params["session"] != "web" {
@@ -133,6 +134,32 @@ func TestUndoOfANewAgentGivesTheTextBack(t *testing.T) {
 	r.sees("Limit the login route")
 }
 
+func TestUndoGivesThePicturesBack(t *testing.T) {
+	r := openWith(t, aPhone, phone.Hooks{Pick: func(int) ([][]byte, error) { return [][]byte{{1}, {2}}, nil }}, (*phonetest.Backend).AnswerStarts)
+	r.tap("New")
+	r.shows("web")
+	r.write(newField, "Build this page")
+	r.tap("Add pictures")
+	pictures := func() (n int) {
+		for _, i := range r.AccessAll() {
+			if i.Name == "Remove the picture" {
+				n++
+			}
+		}
+		return n
+	}
+	r.until("the pictures show", func() bool { return pictures() == 2 })
+	r.tap("Start")
+	r.shows("Started build-this-page")
+	r.tap("Undo")
+	r.shows("Undone.")
+	r.tap("New")
+	r.sees("Build this page")
+	if n := pictures(); n != 2 {
+		t.Errorf("%d pictures came back, want 2", n)
+	}
+}
+
 func TestNewKeepsTheTextWhenItCloses(t *testing.T) {
 	r := openNew(t, aPhone)
 	r.write(newField, "Limit the login route")
@@ -162,7 +189,7 @@ func TestNewSurvivesARestart(t *testing.T) {
 func TestNewChoosesAgentAndFolder(t *testing.T) {
 	r := openNew(t, aPhone)
 	r.shows("web")
-	r.tap("Agent: Claude Code")
+	r.tap("Agent: Claude")
 	r.sees("Agent on devbox")
 	r.sees("9% left, full again on Friday")
 	r.sees("Not signed in on devbox")
@@ -172,20 +199,64 @@ func TestNewChoosesAgentAndFolder(t *testing.T) {
 	r.sees("Codex has 9% left. It is full again on Friday.")
 	r.tap("Another folder")
 	r.write("Find a folder or type a path", "/srv/new")
-	r.tap("new, /srv/new")
+	r.tap("Use /srv/new")
 	r.hides("Find a folder or type a path")
 	r.sees("devbox · /srv/new")
+}
+
+func TestNewTakesAPathInTheHomeFolder(t *testing.T) {
+	r := openNew(t, aPhone)
+	r.shows("web")
+	r.tap("Another folder")
+	r.write("Find a folder or type a path", "~/work/shop")
+	r.tap("Use ~/work/shop")
+	r.shows("devbox · ~/work/shop")
+	r.hides("Find a folder or type a path")
+}
+
+func TestNewWithoutAFolder(t *testing.T) {
+	var calls []caught
+	r := openNew(t, aPhone, func(b *phonetest.Backend) {
+		catch(b, "new-session", &calls)
+		b.On["list-conversations"] = nil
+		b.Machines = b.Machines[:1]
+		b.Machines[0].State = appui.State{Up: true, Sessions: []dc.SessionRow{{Name: "main"}}}
+	})
+	r.shows("Choose a folder.")
+	r.tap("Open a terminal instead")
+	r.until("the sheet closes", func() bool { return !r.HasText("New agent") })
+	if len(calls) != 1 || calls[0].params["name"] != "home" || calls[0].params["cwd"] != nil {
+		t.Errorf("opened %+v", calls)
+	}
+}
+
+func TestNewOffersTheMachineWithAnAgent(t *testing.T) {
+	r := openNew(t, aPhone, func(b *phonetest.Backend) {
+		has := b.On["agent-readiness"]
+		b.On["agent-readiness"] = func(m string, p map[string]any) (any, error) {
+			if m == "devbox" {
+				return map[string]any{}, nil
+			}
+			return has(m, p)
+		}
+	})
+	r.shows("No agent program is installed on devbox.")
+	r.sees("No agent")
+	r.shows("Use laptop")
+	r.tap("Use laptop")
+	r.shows("Claude has 62% left. It is full again at 18:00.")
 }
 
 func TestNewLooksIntoFolders(t *testing.T) {
 	r := openNew(t, aPhone)
 	r.shows("web")
 	r.tap("Another folder")
-	r.tap("Look in all folders")
+	r.tap("All folders on devbox")
 	r.shows("Documents")
 	r.hides("todo.txt")
 	r.tap("src")
 	r.shows("infra")
+	r.shows("Folder above")
 	r.tap("Folder above")
 	r.shows("Downloads")
 	r.tap("src")
@@ -234,7 +305,9 @@ func TestNewWithoutAMachine(t *testing.T) {
 			b.Machines[i] = phonetest.Down(b.Machines[i])
 		}
 	})
-	r.sees("No machine answers now. Your text stays here.")
+	r.sees("No machine answers now. Start one, then try again. Your text stays here.")
+	r.write(newField, "Limit the login route")
+	r.sees("Limit the login route")
 	r.tap("Try again")
 	if !slices.Contains(r.b.Calls(), "retry devbox") {
 		t.Errorf("calls %q", r.b.Calls())

@@ -144,6 +144,7 @@ type App struct {
 	form      *newForm
 	known     stages
 	fs        *filing
+	tasks     tasks
 }
 
 // New is the app over b.
@@ -164,6 +165,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a.loadTalks()
 	a.loadDrafts()
 	a.form = newFormOf(h)
+	a.tasks = newTasks()
 	return a
 }
 
@@ -240,6 +242,7 @@ func (a *App) step() {
 	})
 	a.pump()
 	a.watchStarts()
+	a.readTasks()
 	a.look()
 }
 

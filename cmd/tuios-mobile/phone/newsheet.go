@@ -19,7 +19,7 @@ func (a *App) newParts() (stays, rest func()) {
 	a.sheetAs(a.form.agents, "Agent", func() string { return "Agent on " + v.Get().Machine }, 0.62, func() { a.agentList(v) })
 	a.sheetAs(a.form.places, "Folder", fixed("Folder"), 0.92, a.folderPage)
 	away := func() bool { return v.Get().away }
-	return func() { ui.Show(func() bool { return !away() }, func() { a.newComposer(v) }) },
+	return func() { a.newComposer(v) },
 		func() { ui.Show(away, a.nothingAnswers, func() { a.newWhere(v) }) }
 }
 
@@ -28,18 +28,16 @@ func (a *App) newParts() (stays, rest func()) {
 func (a *App) newWhere(v *ui.Memo[newView]) {
 	column(s.MarginTop(-8), s.Gap(4)).Children(func() { a.newNotes(v) })
 	column().Children(func() {
-		section("Start in", "").Style(s.PaddingTop(4))
+		ui.Show(func() bool { return v.Get().canCopy }, func() { a.copyRow(v) })
+		section("Start in", "").Style(s.PaddingTop(12))
 		places := ui.NewMemoFunc(func() []place { return v.Get().places }, slices.Equal)
 		ui.For(places, func(p place) place { return p }, func(p place) {
 			a.placeRow(p, func() bool { return v.Get().place == p })
 		})
 		choiceRow("folder", fixed("Another folder"), fixed(""), nil, func() { a.openPlaces() })
 		hairline(0)
-		ui.Show(func() bool { return v.Get().canCopy }, func() { a.copyRow(v) })
 		choiceRow("terminal", fixed("Open a terminal instead"), fixed(""), nil, func() {
-			if p := v.Peek().place; p.Folder != "" {
-				a.openTerminal(p, nil)
-			}
+			a.openTerminal(v.Peek().place, nil)
 		})
 	})
 }
@@ -50,12 +48,14 @@ func (a *App) nothingAnswers() {
 		a.on()
 		var out []place
 		for _, m := range a.snap.Machines {
-			out = append(out, place{m.Name, machineWords(m)})
+			if m.Advice = ""; m.Name != "" {
+				out = append(out, place{m.Name, machineWords(m)})
+			}
 		}
 		return out
 	}, slices.Equal)
 	column(s.Gap(16), s.Padding(4, 0)).Children(func() {
-		txt("No machine answers now. Your text stays here.", font.Body, tone.Text2)
+		txt("No machine answers now. Start one, then try again. Your text stays here.", font.Body, tone.Text2)
 		column(s.Gap(12)).Children(func() {
 			ui.For(away, func(m place) string { return m.Machine }, func(m place) {
 				row(s.Gap(14), s.Align(s.Start)).Children(func() {
@@ -93,16 +93,16 @@ func (a *App) newComposer(v *ui.Memo[newView]) {
 		})
 		ui.Show(func() bool { return v.Get().voice }, a.voiceQuestion)
 		agent := func() {
-			tap(func() string { return "Agent: " + v.Get().agent }, func() { f.agents.Set(true) }).
-				Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(48), s.Padding(0, 14, 0, 10), s.Radius(24), s.Background(tone.Fill), s.Shrink(1), s.NoShrink(false), s.MinWidth(0)).Children(func() {
+			tap(func() string { return "Agent: " + v.Get().agent }, func() { f.agents.Set(true) }).Disabled(func() bool { return v.Get().away }).
+				Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinHeight(48), s.Padding(0, 10, 0, 8), s.Radius(24), s.Background(tone.Fill), s.Shrink(1), s.NoShrink(false), s.MinWidth(0)).Children(func() {
 				ui.DynamicOn(func() string { return v.Get().harness }, func(h string) { tile(h, 26, lampOff, tone.Raised) })
-				line(func() string { return strings.TrimSuffix(v.Get().agent, " Code") }, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+				line(func() string { return v.Get().agent }, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
 				Icon("chevron-down", 16, tone.Text2)
 			})
 		}
 		large := a.ownLine
 		ui.Show(large, func() { row(s.PaddingTop(4)).Children(agent) })
-		row(s.Gap(4), s.PaddingTop(4)).Children(func() {
+		row(s.PaddingTop(4)).Children(func() {
 			ui.Show(func() bool { return !large() }, agent)
 			ui.Box().Style(s.Grow(1))
 			if a.Hooks.Pick != nil {
@@ -140,7 +140,7 @@ func (a *App) composerHeight() func() s.Length {
 func (a *App) ownLine() bool { return a.scale() >= largeText && a.lay.Get().Width == appui.Compact }
 
 func plainIcon(name, label string, fn func()) ui.Element {
-	return tap(label, fn).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(name, 21, tone.Text2) })
+	return tap(label, fn).Style(s.Size(s.Px(touch), s.Px(48)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(name, 21, tone.Text2) })
 }
 
 func (a *App) addPictures() {
@@ -222,6 +222,14 @@ func (a *App) newNotes(v *ui.Memo[newView]) {
 	ui.Show(func() bool { return words() != "" }, func() {
 		ui.Text(words).Style(face(font.Small), s.TextColor(color), s.PaddingX(8)).Role(ui.RoleStatus)
 	})
+	others := ui.NewMemoFunc(func() []place { return v.Get().others }, slices.Equal)
+	ui.Show(func() bool { return len(others.Get()) > 0 }, func() {
+		row(s.Gap(8), s.Wrap(true), s.PaddingTop(4)).Children(func() {
+			ui.For(others, func(p place) place { return p }, func(p place) {
+				button("Use "+p.Machine, lookPlain, func() { a.choosePlace(p) })
+			})
+		})
+	})
 	ui.Show(func() bool { n := v.Get(); return n.denied != "" && n.busy == "" && n.said == "" }, func() {
 		row(s.PaddingTop(4)).Children(func() {
 			button(howToAllow, lookPlain, func() {
@@ -240,17 +248,17 @@ func choiceRow(icon string, name, words func() string, on func() bool, fn func()
 			return name() + ", " + w
 		}
 		return name()
-	}, fn).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.MinHeight(52), s.PaddingX(8), s.MarginX(-8), s.Radius(14)).Children(func() {
-		Icon(icon, 20, tone.Text2)
+	}, fn).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.MinHeight(52), s.PaddingX(8), s.MarginX(-8), s.Radius(14), s.Disabled(s.Opacity(1))).Children(func() {
+		ui.Box().Style(s.NoShrink(true), dimStyle).Children(func() { Icon(icon, 20, tone.Text2) })
 		scale := textScale()
 		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.GapX(10), s.Wrap(func() bool { return scale() >= largeText }), s.Justify(s.Start)).Children(func() {
 			line(name, font.Name, tone.Text).Style(s.NoShrink(true), s.MaxWidth(func() s.Length {
-				if scale() >= largeText {
+				if scale() >= largeText || words() == "" {
 					return s.Percent(100)
 				}
 				return s.Percent(75)
-			}))
-			line(words, font.Line, tone.Text3).Style(s.Shrink(1000), s.MinWidth(0))
+			}), dimStyle)
+			line(words, font.Line, tone.Text2).Style(s.Shrink(1000), s.MinWidth(0))
 		})
 		if on == nil {
 			Icon("chevron-right", 18, tone.Text3)
@@ -358,10 +366,10 @@ func (a *App) agentList(v *ui.Memo[newView]) {
 func (a *App) agentChoice(r agentRow) {
 	row(s.Gap(8)).Children(func() {
 		face := tap(r.name+", "+r.words, func() { a.chooseAgent(r.harness) }).Disabled(r.out).AccessSelected(r.on)
-		face.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.Grow(1), s.Basis(0), s.MinWidth(0), s.NoShrink(false), s.Padding(12, 8), s.MarginLeft(-8), s.Radius(16)).Children(func() {
-			tile(r.harness, 36, lampOff, tone.Sheet)
+		face.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.Grow(1), s.Basis(0), s.MinWidth(0), s.NoShrink(false), s.Padding(12, 8), s.MarginLeft(-8), s.Radius(16), s.Disabled(s.Opacity(1))).Children(func() {
+			tile(r.harness, 36, lampOff, tone.Sheet).Style(dimStyle)
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
-				line(r.name, font.Name, tone.Text)
+				line(r.name, font.Name, tone.Text).Style(dimStyle)
 				txt(r.words, font.Line, tone.Text2)
 				if r.bar {
 					ui.Box().Style(s.Height(4), s.Radius(2), s.MarginTop(6), s.Background(tone.Fill2)).Children(func() {
@@ -445,17 +453,30 @@ func (a *App) machineFolders(machine string) {
 				out = append(out, place{machine, dir})
 			}
 		}
-		if path.IsAbs(q) && !slices.Contains(out, place{machine, path.Clean(q)}) {
-			out = append(out, place{machine, path.Clean(q)})
+		typed := place{machine, path.Clean(q)}
+		known := func(p place) bool { return p == typed || tilde(p.Folder) == typed.Folder }
+		if (path.IsAbs(q) || q == "~" || strings.HasPrefix(q, "~/")) && !slices.ContainsFunc(out, known) {
+			out = append([]place{typed}, out...)
 		}
 		return out
 	}, slices.Equal)
+	known := func() []string {
+		a.on()
+		if m := a.machineOf(machine); m != nil {
+			return a.foldersOn(*m)
+		}
+		return nil
+	}
 	section(machine, "")
 	now := ui.NewMemo(func() place { a.on(); return a.placeOf() })
 	ui.For(found, func(p place) place { return p }, func(p place) {
-		choiceRow("folder", fixed(path.Base(p.Folder)), fixed(tilde(p.Folder)), func() bool { return now.Get() == p }, func() { a.choosePlace(p) })
+		name, words := path.Base(p.Folder), tilde(p.Folder)
+		if !slices.Contains(ui.Untrack(known), p.Folder) {
+			name, words = "Use "+words, ""
+		}
+		choiceRow("folder", fixed(name), fixed(words), func() bool { return now.Get() == p }, func() { a.choosePlace(p) })
 	})
-	choiceRow("search", fixed("Look in all folders"), fixed(""), nil, func() { a.browseTo(place{Machine: machine}) })
+	choiceRow("folder", fixed("All folders on "+machine), fixed(""), nil, func() { a.browseTo(place{Machine: machine}) })
 }
 
 // browsePage shows the folders in one folder of a machine.
@@ -485,7 +506,7 @@ func (a *App) browsePage() {
 				return "All machines"
 			}
 			return "Folder above"
-		}, fixed(""), nil, func() {
+		}, fixed(""), func() bool { return false }, func() {
 			b := at.Peek()
 			if b.parent == "" || b.Folder == b.home {
 				a.change(func() { f.browse = folderList{} })

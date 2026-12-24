@@ -45,6 +45,8 @@ type Backend struct {
 	// On answers a verb of Call and Do by its name. Its result fills what the
 	// app reads. A verb that is not in it changes nothing.
 	On map[string]func(machine string, params map[string]any) (any, error)
+	// Tasks are the task cards of each machine. See AnswerTasks.
+	Tasks map[string][]dc.Task
 	// OnQueue takes the messages, and nil takes each one.
 	OnQueue func(machine string, q dc.QueuedPrompt) (string, error)
 	// OnPair and OnAdd stand in for Pair and Add.

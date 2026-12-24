@@ -286,7 +286,7 @@ func TestLiveNewSheet(t *testing.T) {
 	l.tt.Type("Add a dark mode switch")
 	l.tt.Advance(time.Second)
 	tap("Start")
-	shows("Started Claude Code")
+	shows("Started Claude")
 	shows("Gave it your message")
 	var s appui.StartedAgent
 	for _, ag := range l.state().Agents {
@@ -300,4 +300,68 @@ func TestLiveNewSheet(t *testing.T) {
 	l.until("the agent gets the message", func() bool { return l.shows(s, "Add a dark mode switch") })
 	tap("Undo")
 	l.until("the agent is gone", func() bool { return !s.Listed(l.state()) })
+}
+
+// TestLiveBoardPage writes a card on the board page, starts an agent on it, sees
+// it move when another client changes it, moves it and takes the move back.
+func TestLiveBoardPage(t *testing.T) {
+	l := startLive(t, 1376, 1032)
+	if err := os.WriteFile(filepath.Join(l.base, "agents", "claude"), []byte(standInBox), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tap := func(name string) {
+		t.Helper()
+		if err := l.tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+		l.tt.Advance(time.Second)
+	}
+	shows := func(text string) { t.Helper(); l.until(text, func() bool { return l.tt.HasText(text) }) }
+	stage := func(want appui.Column) {
+		t.Helper()
+		l.until("the card is in "+want.String(), func() bool {
+			cards, err := appui.ReadCards(l.machine, l.call)
+			return err == nil && len(cards) == 1 && cards[0].Column() == want
+		})
+	}
+	l.tt.Advance(time.Second)
+	tap("More")
+	tap("Board, Tasks to do and at work")
+	shows("No tasks yet")
+	tap("Add a card")
+	if err := l.tt.Focus("What do you want done?"); err != nil {
+		t.Fatal(err)
+	}
+	l.tt.Type("Add a dark mode switch")
+	l.tt.Advance(time.Second)
+	tap("Add")
+	shows("More for Add a dark mode switch")
+	tap("Start an agent: Add a dark mode switch")
+	l.until("Start can go", func() bool { i, ok := l.tt.AccessNamed("Start"); return ok && !i.Disabled })
+	tap("Start")
+	shows("Started Claude")
+	stage(appui.ColWorking)
+	tap("Back")
+	shows("More for Add a dark mode switch")
+	cards, err := appui.ReadCards(l.machine, l.call)
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("cards %+v: %v", cards, err)
+	}
+	id := map[string]any{"session": cards[0].Session, "id": cards[0].ID}
+	blocked := map[string]any{"session": cards[0].Session, "id": cards[0].ID, "reason": "The key is missing"}
+	if err := l.call("block-task", blocked, nil); err != nil {
+		t.Fatal(err)
+	}
+	shows("The key is missing")
+	id["clear"] = true
+	if err := l.call("block-task", id, nil); err != nil {
+		t.Fatal(err)
+	}
+	l.until("the reason goes", func() bool { return !l.tt.HasText("The key is missing") })
+	tap("More for Add a dark mode switch")
+	tap("Finished")
+	shows("Moved to Finished")
+	stage(appui.ColDone)
+	tap("Undo")
+	stage(appui.ColWorking)
 }

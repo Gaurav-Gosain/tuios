@@ -1,0 +1,644 @@
+package phone
+
+import (
+	"reflect"
+	"slices"
+	"strconv"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/transfer"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui/mobile"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+)
+
+// cardKey is what a card drags: its key.
+type cardKey string
+
+// finishedShown is how many finished cards show before "Show more".
+const finishedShown = 8
+
+// boardPage is the task board: one column at a time on a phone, all of them on a
+// tablet.
+func (a *App) boardPage() {
+	t := &a.tasks
+	t.shown++
+	ui.OnCleanup(func() { t.shown-- })
+	ui.Current().Post(func() { a.change(a.readTasks) })
+	view := ui.NewMemoFunc(a.boardNow, func(x, y boardView) bool { return reflect.DeepEqual(x, y) })
+	row(s.Gap(4), s.NoShrink(true), s.Padding(16, margin, 8, 8)).Children(func() {
+		tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Icon("chevron-left", 22, tone.Text)
+		})
+		txt("Board", font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6), s.Grow(1), s.Basis(0))
+		ui.Show(a.wide, a.boardFilters, a.boardFilterButton)
+		iconButton("search", "Search", func() { a.Open(Route{Kind: routeActions, Title: "All actions"}, false) })
+	})
+	a.boardNotes()
+	ui.Show(func() bool {
+		a.on()
+		return t.filter.Get() == (taskFilter{}) && a.tasksRead() && view.Get().empty()
+	}, a.noTasks, func() {
+		ui.Show(a.wide, func() { a.wideBoard(view) }, func() { a.narrowBoard(view) })
+	})
+	a.sheetAs(t.sheet, "Card", func() string {
+		a.on()
+		if c, ok := a.cardOf(t.card.Get()); ok {
+			return c.Title
+		}
+		return "Card"
+	}, 0.78, a.cardSheet)
+	a.sheetOver(t.adding, "Add a card", fixed("Add a card"), 0.78, a.addParts)
+}
+
+// tasksRead reports whether each connected machine gave its cards.
+func (a *App) tasksRead() bool {
+	for _, m := range a.snap.Machines {
+		if t := a.tasks.by[m.Name]; m.Up() && (t == nil || !t.got && t.why == "") {
+			return false
+		}
+	}
+	return true
+}
+
+// empty reports whether no column has a card.
+func (b boardView) empty() bool {
+	return !slices.ContainsFunc(b[:], func(l []cardView) bool { return len(l) > 0 })
+}
+
+// first is the column to show first under the filter. See appui.Board.First.
+func (b boardView) first() appui.Column {
+	var full appui.Board
+	for col, l := range b {
+		full[col] = make([]appui.Card, len(l))
+	}
+	return full.First()
+}
+
+// boardNotes say which machines do not give their cards, one line each.
+func (a *App) boardNotes() {
+	notes := ui.NewMemoFunc(func() []string {
+		a.on()
+		var out []string
+		for _, m := range a.snap.Machines {
+			t := a.tasks.by[m.Name]
+			switch {
+			case t != nil && t.why != "":
+				out = append(out, t.why)
+			case !m.Up() && t != nil && len(t.cards) > 0:
+				out = append(out, m.Name+" does not answer. Its cards show as they were.")
+			case !m.Up():
+				out = append(out, m.Name+" does not answer.")
+			}
+		}
+		return out
+	}, slices.Equal)
+	ui.Show(func() bool { return len(notes.Get()) > 0 }, func() {
+		column(s.Gap(4), s.NoShrink(true), s.Padding(0, margin, 8, margin)).Children(func() {
+			ui.For(notes, func(n string) string { return n }, func(n string) { txt(n, font.Small, tone.Text2) })
+		})
+	})
+}
+
+func (a *App) noTasks() {
+	column(s.Gap(24), s.Padding(24, margin)).Children(func() {
+		column(s.Gap(8)).Children(func() {
+			txt("No tasks yet", font.Empty, tone.Text).Style(s.LetterSpacing(-0.75))
+			txt("Write down what you want done. Start an agent on it now or later.", font.Body, tone.Text2)
+		})
+		row().Children(func() { button("Add a card", lookMain, a.writeCard) })
+	})
+}
+
+// chip is a small round choice.
+func boardChip(label string, count func() string, on func() bool, fn func()) ui.Element {
+	fg := func() s.Color {
+		if on() {
+			return tone.Text
+		}
+		return tone.Text2
+	}
+	name := func() string {
+		if c := count(); c != "" {
+			return label + ", " + c
+		}
+		return label
+	}
+	return tap(name, fn).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(44), s.PaddingX(16), s.Radius(22), s.Background(func() s.Color {
+		if on() {
+			return tone.Fill2
+		}
+		return tone.Fill
+	})).Children(func() {
+		txt(label, font.Line, tone.Text2).Style(s.FontWeight(500), s.TextColor(fg), s.NoWrap(true))
+		ui.Show(func() bool { return count() != "" }, func() {
+			txt(count, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"))
+		})
+	})
+}
+
+// filterChoice is a project or a team that the board can show alone.
+type filterChoice struct {
+	taskFilter
+	name, harness string
+}
+
+func (a *App) filterChoices() []filterChoice {
+	a.on()
+	var out []filterChoice
+	seen := map[string]bool{}
+	cards, held := a.cards(), map[string]bool{}
+	for _, c := range cards {
+		if session, window, ok := c.Pane(); ok {
+			held[paneKey(c.Machine, session, window)] = true
+		}
+		if p := projectOf(c); !seen[p] {
+			seen[p] = true
+			out = append(out, filterChoice{taskFilter{Project: p}, p, ""})
+		}
+	}
+	slices.SortFunc(out, func(x, y filterChoice) int {
+		if x.name < y.name {
+			return -1
+		}
+		return 1
+	})
+	if len(out) < 2 {
+		out = nil
+	}
+	for _, t := range a.teams() {
+		if !slices.ContainsFunc(append(t.Members, t.Lead), func(m appui.TeamMember) bool { return held[paneKey(m.Machine, m.Agent.Session, m.Agent.Window)] }) {
+			continue
+		}
+		r := Row{Machine: t.Lead.Machine, Agent: &t.Lead.Agent}
+		out = append(out, filterChoice{taskFilter{Lead: paneKey(t.Lead.Machine, t.Lead.Agent.Session, t.Lead.Agent.Window)}, r.Name(), r.Harness()})
+	}
+	return out
+}
+
+// boardFilters are the projects and the teams beside the title of a tablet.
+func (a *App) boardFilters() {
+	f := a.tasks.filter
+	choices := ui.NewMemoFunc(a.filterChoices, slices.Equal)
+	ui.Show(func() bool { return len(choices.Get()) > 0 }, func() {
+		ui.Row().Style(s.Overflow(s.ScrollX), s.Shrink(1), s.MinWidth(0), s.Gap(8), s.PaddingX(8), s.Align(s.Center)).Children(func() {
+			boardChip("All", fixed(""), func() bool { return f.Get() == (taskFilter{}) }, func() { f.Set(taskFilter{}) })
+			ui.For(choices, func(c filterChoice) taskFilter { return c.taskFilter }, func(c filterChoice) {
+				boardChip(c.name, fixed(""), func() bool { return f.Get() == c.taskFilter }, func() { f.Set(c.taskFilter) })
+			})
+		})
+	})
+}
+
+// boardFilterButton is the same choice on a phone, as a menu.
+func (a *App) boardFilterButton() {
+	f := a.tasks.filter
+	choices := ui.NewMemoFunc(a.filterChoices, slices.Equal)
+	open := ui.NewSignal(false)
+	name := func() string {
+		for _, c := range choices.Get() {
+			if c.taskFilter == f.Get() {
+				return c.name
+			}
+		}
+		return "All"
+	}
+	ui.Show(func() bool { return len(choices.Get()) > 0 }, func() {
+		tap(func() string { return "Show: " + name() }, func() { open.Set(true) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinHeight(48), s.Padding(0, 12, 0, 18), s.MarginRight(6), s.Radius(24), s.Background(tone.Fill), s.MaxWidth(150)).Children(func() {
+			line(name, font.Line, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+			Icon("chevron-down", 16, tone.Text2)
+		})
+	})
+	a.sheet(open, "Show", 0.62, func() {
+		column().Children(func() {
+			set := func(v taskFilter) func() { return func() { f.Set(v); open.Set(false) } }
+			choiceRow("layers", fixed("All cards"), fixed(""), func() bool { return f.Get() == (taskFilter{}) }, set(taskFilter{}))
+			ui.For(choices, func(c filterChoice) taskFilter { return c.taskFilter }, func(c filterChoice) {
+				icon, words := "folder", ""
+				if c.Lead != "" {
+					icon, words = "bot", "and its agents"
+				}
+				choiceRow(icon, fixed(c.name), fixed(words), func() bool { return f.Get() == c.taskFilter }, set(c.taskFilter))
+			})
+		})
+	})
+}
+
+func (a *App) writeCard() {
+	t := &a.tasks
+	a.change(func() {
+		t.addTo = place{}
+		if list := a.sessionPlaces(); len(list) > 0 {
+			t.addTo = list[0]
+		}
+	})
+	t.adding.Set(true)
+}
+
+// takesCards makes el a place to drop cards of the board: col lights up while a
+// card that can go there is over it.
+func (a *App) takesCards(el ui.Element, col appui.Column) ui.Element {
+	can := func(k cardKey) bool {
+		c, ok := a.cardOf(string(k))
+		return ok && c.Column() != col && c.MoveTo(col).Why == ""
+	}
+	el.OnDropOperation(func(k cardKey, _ transfer.Offer) transfer.Operation {
+		if can(k) {
+			return transfer.Move
+		}
+		return transfer.None
+	})
+	el.OnDragOver(func(k cardKey, over bool) {
+		if over && can(k) {
+			a.tasks.over.Set(int(col))
+		} else if a.tasks.over.Peek() == int(col) {
+			a.tasks.over.Set(-1)
+		}
+	})
+	return el.OnDrop(func(k cardKey, _ ui.Point) {
+		a.tasks.over.Set(-1)
+		a.moveCard(string(k), col)
+	})
+}
+
+func (a *App) dropsHere(col appui.Column) bool {
+	return a.tasks.held.Get() != "" && a.tasks.over.Get() == int(col)
+}
+
+// columnMin is the least width of a column. The board scrolls sideways where the
+// five do not fit.
+const (
+	columnMin = 226
+	columnGap = 10
+)
+
+// wideBoard is every column side by side.
+func (a *App) wideBoard(view *ui.Memo[boardView]) {
+	size, safe, scale := ui.Current().Size(), ui.Current().SafeArea(), textScale()
+	width := func() s.Length {
+		in := safe.Get()
+		room := size.Get().Width - in.Left - in.Right - railWidth - 2*margin - columnGap*float32(appui.Columns-1)
+		return s.Px(max(columnMin*max(1, scale()), float32(int(room/float32(appui.Columns)))))
+	}
+	columns := func() {
+		for col := range appui.Columns {
+			el := column(s.Width(width), s.NoShrink(true), s.Radius(22), s.BorderWidth(1), s.BorderColor(func() s.Color {
+				if a.dropsHere(col) {
+					return tone.Accent
+				}
+				return s.Transparent
+			}), s.Background(func() s.Color {
+				if a.dropsHere(col) {
+					return tone.Accent.Alpha(0.16)
+				}
+				return tone.Fill.Alpha(0.6)
+			})).Label(col.String()).Role(ui.RoleGroup)
+			a.takesCards(el, col).Children(func() {
+				row(s.Gap(8), s.Padding(16, 14, 10, 14), s.NoShrink(true)).Role(ui.RoleHeading).Children(func() {
+					txt(col.String(), font.Header, tone.Text)
+					txt(func() string { return strconv.Itoa(len(view.Get()[col])) }, font.Line, tone.Text3)
+				})
+				a.columnCards(view, col, 10, 14)
+			})
+		}
+	}
+	ui.Row().Style(s.Overflow(s.ScrollX), s.Grow(1), s.Basis(0), s.Align(s.Stretch), s.Gap(columnGap), s.Padding(8, margin, 28, margin)).Children(columns)
+}
+
+// narrowBoard is one column with the names of all above it. A swipe goes to the
+// next.
+func (a *App) narrowBoard(view *ui.Memo[boardView]) {
+	t := &a.tasks
+	row(s.NoShrink(true), s.Align(s.Stretch), s.Gap(4), s.Padding(4, 12, 12, 12)).Role(ui.RoleTabList).Children(func() {
+		for col := range appui.Columns {
+			a.columnTab(view, col)
+		}
+	})
+	ui.Watch(t.col.Get, func(v, _ int) { t.picked = t.picked || v != t.auto })
+	ui.Watch(t.filter.Get, func(_, _ taskFilter) {
+		b := view.Peek()
+		if len(b[t.col.Peek()]) == 0 {
+			t.col.Set(int(b.first()))
+		}
+	})
+	mobile.PageView(t.col, int(appui.Columns), func(i int) {
+		column(s.Height(s.Fill)).Children(func() { a.columnCards(view, appui.Column(i), margin, barRoom+8) })
+	})
+	ui.Show(func() bool { return t.held.Get() != "" }, func() {
+		safe := ui.Current().SafeArea()
+		ui.Overlay(func() {
+			row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Justify(s.Center), s.Bottom(func() s.Length { return s.Px(safe.Get().Bottom + barRoom) })).Children(func() {
+				txt(a.dropWords, font.Line, tone.Text).Role(ui.RoleStatus).Style(s.Padding(12, 20), s.Radius(22), s.Background(tone.Sheet), s.BorderWidth(1), s.BorderColor(tone.Line2))
+			})
+		})
+	})
+}
+
+// dropWords say what letting go does now.
+func (a *App) dropWords() string {
+	c, ok := a.cardOf(a.tasks.held.Get())
+	over := a.tasks.over.Get()
+	switch {
+	case !ok || over < 0:
+		return "Take it to the name of a column"
+	case c.MoveTo(appui.Column(over)).Start:
+		return "Let go to start an agent"
+	case c.MoveTo(appui.Column(over)).Do == nil:
+		return "Let go to leave it here"
+	}
+	return "Let go to move it to " + appui.Column(over).String()
+}
+
+// columnTab is the name of a column with its count. All five fit beside each
+// other, so a card can go to any of them at once.
+func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column) {
+	t := &a.tasks
+	on := func() bool { return t.col.Get() == int(col) }
+	count := func() string { return strconv.Itoa(len(view.Get()[col])) }
+	fg := func(plain, chosen s.Color) func() s.Color {
+		return func() s.Color {
+			switch {
+			case a.dropsHere(col):
+				return tone.PrimFg
+			case on():
+				return chosen
+			}
+			return plain
+		}
+	}
+	share := float32(1)
+	if col == appui.ColNeedsYou {
+		share = 1.25
+	}
+	waits := func() bool { return col == appui.ColNeedsYou && len(view.Get()[col]) > 0 }
+	el := tap(func() string { return col.String() + ", " + count() }, func() { t.col.Set(int(col)) }).Role(ui.RoleTab).AccessSelected(on).
+		Style(columnStyle, s.Align(s.Center), s.Justify(s.Center), s.Gap(1), s.Grow(share), s.Basis(0), s.MinWidth(0), s.Shrink(1), s.MinHeight(56), s.PaddingY(6), s.Radius(18), s.Background(func() s.Color {
+			switch {
+			case a.dropsHere(col):
+				return tone.PrimBg
+			case on():
+				return tone.Fill2
+			}
+			return tone.Fill
+		}))
+	a.takesCards(el, col).Children(func() {
+		row(s.Gap(6)).Children(func() {
+			ui.Show(waits, func() {
+				ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
+			})
+			txt(count, font.Name, tone.Text2).Style(s.FontWeight(600), s.TextColor(fg(tone.Text2, tone.Text)), s.FontFeatures("cv11, ss01, tnum"))
+		})
+		txt(col.String(), font.Tab, tone.Text2).Style(s.TextAlign(s.Center), s.FontWeight(500), s.TextColor(fg(tone.Text2, tone.Text)))
+	})
+}
+
+// columnCards are the cards of a column, below each other.
+func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end float32) {
+	list := ui.NewMemoFunc(func() []cardView {
+		l := view.Get()[col]
+		if col == appui.ColDone && !a.tasks.all.Get() {
+			l = l[:min(len(l), finishedShown)]
+		}
+		return l
+	}, slices.Equal)
+	more := func() int {
+		if col != appui.ColDone || a.tasks.all.Get() {
+			return 0
+		}
+		return max(0, len(view.Get()[col])-finishedShown)
+	}
+	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
+		column(s.Gap(10), s.Padding(2, side, end, side)).Children(func() {
+			ui.For(list, func(v cardView) string { return v.key }, a.taskCard)
+			ui.Show(func() bool { return more() > 0 }, func() {
+				button(func() string { return "Show " + strconv.Itoa(more()) + " more" }, lookQuiet, func() { a.tasks.all.Set(true) })
+			})
+			ui.Show(func() bool { a.on(); return len(list.Get()) == 0 && col != appui.ColToDo && a.tasksRead() }, func() {
+				txt(map[appui.Column]string{
+					appui.ColWorking:  "No agent is at work on a card.",
+					appui.ColNeedsYou: "Nothing needs you.",
+					appui.ColReview:   "Nothing to look at.",
+					appui.ColDone:     "Nothing is finished yet.",
+				}[col], font.Line, tone.Text3).Style(s.Padding(8, 4))
+			})
+			if col == appui.ColToDo {
+				tap("Add a card", a.writeCard).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(48), s.Radius(24), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
+					Icon("plus", 18, tone.Text2)
+					txt("Add a card", font.Button, tone.Text2)
+				})
+			}
+		})
+	})
+}
+
+// taskCard is a card. A touch opens its agent, or the card itself while it has
+// none. Held, it goes to another column.
+func (a *App) taskCard(v cardView) {
+	t := &a.tasks
+	open := func() {
+		if v.to != (Route{}) {
+			a.Open(v.to, false)
+			return
+		}
+		a.openCard(v.key)
+	}
+	held := func() bool { return t.held.Get() == v.key }
+	box := column(cardStyle, s.NoShrink(true), s.Opacity(func() float32 {
+		if held() || v.moving {
+			return 0.45
+		}
+		return 1
+	}))
+	if !v.moving {
+		box.Drag(cardKey(v.key)).DragStartDistance(8).
+			DragLook(a.carried()...).
+			OnDragging(func(on bool) {
+				if on {
+					t.held.Set(v.key)
+					return
+				}
+				t.held.Set("")
+				t.over.Set(-1)
+			})
+	}
+	box.Children(func() {
+		name := v.title + ", " + v.where
+		if v.agent != "" {
+			name += ", " + v.agent
+		}
+		if v.words != "" {
+			name += ", " + v.words
+		}
+		tap(name, open).Style(columnStyle, s.Padding(12, 14, 14, 16), s.Gap(2)).Children(func() {
+			column(s.PaddingRight(40), s.Gap(1)).Children(func() {
+				txt(v.title, font.Name, tone.Text).Style(s.MaxLines(4))
+				line(v.where, font.Small, tone.Text3)
+			})
+			if v.agent != "" {
+				row(s.Gap(10), s.PaddingTop(10)).Children(func() {
+					tile(v.harness, 26, v.lamp, tone.Raised)
+					line(v.agent, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
+					if v.since > 0 {
+						txt(func() string {
+							a.clock.Get()
+							return Age(a.now(), v.since, v.timer)
+						}, font.Small, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
+					}
+				})
+			}
+			if v.words != "" {
+				txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(2), s.PaddingTop(6))
+			}
+		})
+		tap("More for "+v.title, func() { a.openCard(v.key) }).Style(s.Position(s.Absolute), s.Top(2), s.Right(4), s.Size(s.Px(touch)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Icon("ellipsis", 20, tone.Text2)
+		})
+		if v.work != workNone {
+			column(s.Padding(0, 12, 12, 12)).Children(func() {
+				look := lookPlain
+				if v.work == workAnswer {
+					look = lookMain
+				}
+				button(v.work.String(), look, func() { a.cardWork(v) }).Label(v.work.String() + ": " + v.title).Style(s.PaddingX(8))
+			})
+		}
+	})
+}
+
+// carried is how a card looks under the finger. On a phone it is small and below
+// the finger, so that it leaves the name of the column in sight.
+func (a *App) carried() []s.Attr {
+	look := []s.Attr{s.Opacity(1), s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: tone.Shadow})}
+	if a.isWide() {
+		return append(look, s.Rotate(2))
+	}
+	return append(look, s.Scale(0.5), s.TranslatePercent(0, 45))
+}
+
+func (a *App) cardWork(v cardView) {
+	switch v.work {
+	case workStart:
+		if c, ok := a.cardOf(v.key); ok {
+			a.startCard(c)
+		}
+	case workAnswer:
+		a.Open(v.to, false)
+	case workChanges:
+		to := v.to
+		to.Kind, to.Label = routeReview, ""
+		a.Open(to, false)
+	}
+}
+
+// cardSheet is all of a card, and what the person can do with it.
+func (a *App) cardSheet() {
+	t := &a.tasks
+	card := func() appui.Card {
+		a.on()
+		c, _ := a.cardOf(t.card.Get())
+		return c
+	}
+	v := ui.NewMemo(func() cardView {
+		c := card()
+		if c.ID == "" {
+			return cardView{}
+		}
+		return a.cardViewOf(c, true)
+	})
+	column(s.Gap(4)).Children(func() {
+		txt(func() string { return v.Get().where }, font.Line, tone.Text3)
+		ui.Show(func() bool { a.on(); w := t.words[t.card.Get()]; return w != "" && w != card().Title }, func() {
+			txt(func() string { a.on(); return t.words[t.card.Get()] }, font.Body, tone.Text2).Selectable()
+		})
+	})
+	ui.Show(func() bool { return v.Get().words != "" && v.Get().agent != "" }, func() {
+		row(s.Gap(12)).Children(func() {
+			ui.DynamicOn(func() [2]string { return [2]string{v.Get().harness, strconv.Itoa(int(v.Get().lamp))} }, func([2]string) {
+				tile(v.Peek().harness, 32, v.Peek().lamp, tone.Sheet)
+			})
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				line(func() string { return v.Get().agent }, font.Name, tone.Text)
+				txt(func() string { return v.Get().words }, font.Line, tone.Text2).Style(s.MaxLines(3))
+			})
+		})
+	})
+	ui.Show(func() bool { return v.Get().work != workNone }, func() {
+		column(s.Gap(8)).Children(func() {
+			button(func() string { return v.Get().work.String() }, lookMain, func() {
+				t.sheet.Set(false)
+				a.cardWork(v.Peek())
+			})
+			ui.Show(func() bool { return v.Get().work == workStart }, func() {
+				ui.Show(func() bool { return a.startWords(card()) != "" }, func() {
+					txt(func() string { return a.startWords(card()) }, font.Small, tone.Text3).Style(s.TextAlign(s.Center))
+					button("Choose another agent or folder", lookQuiet, func() {
+						c, ok := a.cardOf(t.card.Peek())
+						t.sheet.Set(false)
+						if ok {
+							a.newFor(c)
+						}
+					})
+				})
+			})
+		})
+	})
+	column().Children(func() {
+		section("Move to", "").Style(s.PaddingTop(0))
+		for _, col := range []appui.Column{appui.ColToDo, appui.ColWorking, appui.ColReview, appui.ColDone} {
+			why := func() string {
+				m := card().MoveTo(col)
+				if m.Start {
+					return "Starts an agent"
+				}
+				return m.Why
+			}
+			on := func() bool { return v.Get().col == col }
+			choiceRow([]string{"clipboard-paste", "bot", "", "file-pen", "check"}[col], fixed(col.String()), why, on, func() {
+				t.sheet.Set(false)
+				a.moveCard(t.card.Peek(), col)
+			}).Disabled(func() bool { return card().MoveTo(col).Why != "" })
+		}
+		hairline(0)
+		ui.Show(func() bool { return v.Get().to != (Route{}) }, func() {
+			choiceRow("message-square", fixed("Open the agent"), fixed(""), nil, func() {
+				to := v.Peek().to
+				to.Kind, to.Label = routeTalk, ""
+				t.sheet.Set(false)
+				a.Open(to, false)
+			})
+		})
+		ui.Show(func() bool { c := card(); return c.Holder == nil || c.Column() == appui.ColDone }, func() {
+			choiceRow("trash-2", fixed("Delete the card"), fixed(""), func() bool { return false }, func() {
+				if c, ok := a.cardOf(t.card.Peek()); ok {
+					a.deleteCard(c)
+				}
+			})
+		})
+	})
+}
+
+// addParts is the sheet of a new card: the text, which stays over the keyboard,
+// and the projects.
+func (a *App) addParts() (stays, rest func()) {
+	t := &a.tasks
+	stays = func() {
+		column(s.Background(tone.Raised), s.Radius(24), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Padding(6)).Children(func() {
+			in := ui.TextAreaBase(t.text).Placeholder("What do you want done?").Lines(3, 9)
+			in.OnSubmit(a.addCard)
+			in.Label("What do you want done?").Style(s.Padding(12, 12, 8, 12), face(font.Body), s.MaxHeight(a.composerHeight()), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3)).AutoFocus()
+			row(s.Justify(s.End)).Children(func() {
+				button("Add", lookMain, a.addCard).Disabled(func() bool { a.on(); return t.text.Get() == "" || t.addTo == (place{}) })
+			})
+		})
+	}
+	return stays, func() {
+		column().Children(func() {
+			section("Project", "").Style(s.PaddingTop(4))
+			places := ui.NewMemoFunc(func() []place { a.on(); return a.sessionPlaces() }, slices.Equal)
+			ui.For(places, func(p place) place { return p }, func(p place) {
+				choiceRow("folder", fixed(p.Folder), fixed(p.Machine), func() bool { a.on(); return t.addTo == p }, func() { a.change(func() { t.addTo = p }) })
+			})
+		})
+	}
+}

@@ -114,21 +114,31 @@ var screens = []screen{
 	{"new", func(r *rig) {
 		r.b.AnswerStarts()
 		r.tap("New")
-		r.shows("Claude Code has 62% left. It is full again at 18:00.")
+		r.shows("Claude has 62% left. It is full again at 18:00.")
 	}},
 	{"new agents", func(r *rig) {
 		r.b.AnswerStarts()
 		r.tap("New")
-		r.shows("Claude Code has 62% left. It is full again at 18:00.")
-		r.tap("Agent: Claude Code")
+		r.shows("Claude has 62% left. It is full again at 18:00.")
+		r.tap("Agent: Claude")
 	}},
 	{"new folder", func(r *rig) { r.b.AnswerStarts(); r.tap("New"); r.tap("Another folder") }},
 	{"new browse", func(r *rig) {
 		r.b.AnswerStarts()
 		r.tap("New")
 		r.tap("Another folder")
-		r.tap("Look in all folders")
+		r.tap("All folders on devbox")
 		r.shows("Documents")
+	}},
+	{"board", openBoard},
+	{"board card", func(r *rig) {
+		openBoard(r)
+		r.tap("More for Refresh the login before it ends")
+	}},
+	{"board add", func(r *rig) {
+		openBoard(r)
+		r.column("To do")
+		r.tap("Add a card")
 	}},
 	{"projects", func(r *rig) { r.a.SetTab(phone.TabProjects) }},
 	{"terminal", func(r *rig) { r.a.SetTab(phone.TabTerminal) }},

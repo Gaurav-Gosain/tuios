@@ -1,0 +1,279 @@
+package phone_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+func openBoard(r *rig) {
+	r.t.Helper()
+	if r.b.Tasks == nil {
+		r.b.AnswerTasks()
+	}
+	r.a.SetTab(phone.TabMore)
+	r.settle()
+	if _, ok := r.AccessNamed("Board, Tasks to do and at work"); ok {
+		r.tap("Board, Tasks to do and at work")
+		return
+	}
+	r.tap("Open the board")
+}
+
+func (r *rig) tabOf(col string) string {
+	for _, i := range r.AccessAll() {
+		if i.Role == ui.RoleTab && strings.HasPrefix(i.Name, col+", ") {
+			return i.Name
+		}
+	}
+	return ""
+}
+
+// column shows a column of the board: a touch on its name on a phone.
+func (r *rig) column(name string) {
+	r.t.Helper()
+	if tab := r.tabOf(name); tab != "" {
+		r.tap(tab)
+	}
+}
+
+func theBoard(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
+	r := open(t, d, append([]func(*phonetest.Backend){(*phonetest.Backend).AnswerTasks}, prep...)...)
+	openBoard(r)
+	return r
+}
+
+func (r *rig) in(col, title string) {
+	r.t.Helper()
+	r.column(col)
+	r.shows(title)
+}
+
+// notIn fails when the person can see the card title. The columns beside the one
+// that shows are there too, out of sight.
+func (r *rig) notIn(title string) {
+	r.t.Helper()
+	for _, i := range r.AccessAll() {
+		if strings.HasPrefix(i.Name, "More for "+title) && !i.Offscreen && i.Bounds.W > 0 {
+			r.t.Fatalf("%q shows at %v", title, i.Bounds)
+		}
+	}
+}
+
+func (r *rig) spot(name string) ui.Point {
+	r.t.Helper()
+	for _, i := range r.AccessAll() {
+		if strings.HasPrefix(i.Name, name) && i.Bounds.W > 0 && !i.Offscreen {
+			return ui.Point{X: i.Bounds.X + i.Bounds.W/2, Y: i.Bounds.Y + i.Bounds.H/2}
+		}
+	}
+	r.t.Fatalf("%q does not show", name)
+	return ui.Point{}
+}
+
+// carry lifts what is at from with a long touch and lets go at to.
+func (r *rig) carry(from ui.Point, to string) {
+	r.t.Helper()
+	r.FingerDown(from)
+	r.Advance(800 * time.Millisecond)
+	r.FingerMove(ui.Point{X: from.X, Y: from.Y - 20})
+	r.Advance(100 * time.Millisecond)
+	p := r.spot(to)
+	r.FingerMove(p)
+	r.Advance(200 * time.Millisecond)
+	r.FingerUp(p)
+	r.settle()
+}
+
+func TestBoardShowsWhatNeedsYouFirst(t *testing.T) {
+	r := theBoard(t, aPhone)
+	r.shows("Refresh the login before it ends")
+	r.sees("Fix the upload test that fails now and then")
+	r.notIn("Split the billing service")
+	r.in("At work", "Split the billing service")
+	r.sees("Editing internal/billing/split.go")
+	r.in("Finished", "Count retries in the rate limiter")
+	r.sees("Finished at 06:41")
+	r.sees("Finished yesterday")
+}
+
+func TestBoardOfATabletShowsEveryColumn(t *testing.T) {
+	r := theBoard(t, aTablet)
+	for _, title := range []string{"Add a dark mode to the settings page", "Split the billing service", "Refresh the login before it ends", "Keep the theme after a reload", "Update the packages"} {
+		r.shows(title)
+	}
+}
+
+func TestCardStartsAnAgent(t *testing.T) {
+	var calls []caught
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) { catch(b, "start-agent", &calls) })
+	r.in("To do", "Add a dark mode to the settings page")
+	r.tap("Start an agent: Add a dark mode to the settings page")
+	r.shows("New agent")
+	r.shows("Claude has 62% left. It is full again at 18:00.")
+	r.tap("Start")
+	r.shows("Gave it your message")
+	if len(calls) != 1 || calls[0].params["task"] != "t1" || calls[0].params["cwd"] != "/home/me/src/web" {
+		t.Fatalf("started %+v", calls)
+	}
+	r.back()
+	r.in("To do", "Write down how the invoices round their sums")
+	r.notIn("Add a dark mode to the settings page")
+	r.tap("Start an agent: Write down how the invoices round their sums")
+	r.in("At work", "Write down how the invoices round their sums")
+	r.hides("New agent")
+	if len(calls) != 2 || calls[1].params["task"] != "t2" || calls[1].params["cwd"] != "/home/me/src/api" {
+		t.Errorf("the second card did not start at once: %+v", calls)
+	}
+	r.tap("Undo")
+	r.until("the agent closes", func() bool { return r.did("close-window") })
+}
+
+func TestCardStartKeepsTheTextOfNew(t *testing.T) {
+	r := theBoard(t, aPhone)
+	r.tap("Back")
+	r.tap("New")
+	r.write(newField, "Limit the login route")
+	r.tap("Close")
+	openBoard(r)
+	r.in("To do", "Add a dark mode to the settings page")
+	r.tap("Start an agent: Add a dark mode to the settings page")
+	r.shows("Claude has 62% left. It is full again at 18:00.")
+	r.hides("Limit the login route")
+	r.tap("Start")
+	r.shows("Gave it your message")
+	r.back()
+	r.back()
+	r.tap("New")
+	r.sees("Limit the login route")
+}
+
+func TestCardButtonsLeadToTheAgent(t *testing.T) {
+	r := theBoard(t, aPhone)
+	r.shows("Refresh the login before it ends")
+	r.tap("Answer: Refresh the login before it ends")
+	r.hides("Finished")
+	r.back()
+	r.in("Review", "Keep the theme after a reload")
+	r.tap("Look at the changes: Keep the theme after a reload")
+	r.hides("Finished")
+	r.back()
+	r.sees("Keep the theme after a reload")
+}
+
+func TestMoveACardAndUndo(t *testing.T) {
+	r := theBoard(t, aPhone)
+	r.in("Review", "Keep the theme after a reload")
+	r.tap("More for Keep the theme after a reload")
+	r.tap("Finished")
+	r.shows("Moved to Finished")
+	r.in("Finished", "Keep the theme after a reload")
+	r.tap("Undo")
+	r.until("the card is back", func() bool { return r.did("set-task-stage") })
+	r.in("Review", "Keep the theme after a reload")
+}
+
+func TestCarryACardWithAFinger(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := theBoard(t, d)
+			r.in("Review", "Keep the theme after a reload")
+			to := "Finished"
+			if d.name == aTablet.name {
+				to = "Count retries in the rate limiter"
+			}
+			r.carry(r.spot("Keep the theme after a reload"), to)
+			r.shows("Moved to Finished")
+			if !r.did("finish-task") {
+				t.Errorf("calls %q", r.b.Calls())
+			}
+		})
+	}
+}
+
+func TestCarryToAtWorkStartsAnAgent(t *testing.T) {
+	r := theBoard(t, aPhone)
+	r.in("To do", "Add a dark mode to the settings page")
+	r.carry(r.spot("Add a dark mode to the settings page"), "At work, ")
+	r.shows("New agent")
+}
+
+func TestCarryToNeedsYouDoesNothing(t *testing.T) {
+	r := theBoard(t, aPhone)
+	r.in("To do", "Add a dark mode to the settings page")
+	r.carry(r.spot("Add a dark mode to the settings page"), "Needs you, ")
+	r.sees("Add a dark mode to the settings page")
+	if r.did("set-task-stage") {
+		t.Error("the card moved")
+	}
+}
+
+func TestFailedMovePutsTheCardBack(t *testing.T) {
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) {
+		b.On["finish-task"] = func(string, map[string]any) (any, error) { return nil, errors.New("The check of this board failed.") }
+	})
+	r.in("Review", "Keep the theme after a reload")
+	r.tap("More for Keep the theme after a reload")
+	r.tap("Finished")
+	r.shows("The check of this board failed.")
+	r.in("Review", "Keep the theme after a reload")
+}
+
+func TestAddAndDeleteACard(t *testing.T) {
+	r := theBoard(t, aPhone)
+	r.in("To do", "Add a card")
+	r.tap("Add a card")
+	r.write("What do you want done?", "Check the links in the docs\nAll of them.")
+	r.tap("Add")
+	r.shows("Check the links in the docs")
+	r.tap("More for Check the links in the docs")
+	r.shows("All of them.")
+	r.tap("Delete the card")
+	r.shows("Deleted Check the links in the docs")
+	r.tap("Undo")
+	r.until("the card is back", func() bool { _, ok := r.AccessNamed("More for Check the links in the docs"); return ok })
+}
+
+func TestEmptyBoard(t *testing.T) {
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) { b.Tasks = map[string][]dc.Task{} })
+	r.shows("No tasks yet")
+	r.tap("Add a card")
+	r.sees("Project")
+	r.sees("api")
+}
+
+func TestBoardNamesTheMachineThatIsAway(t *testing.T) {
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) { b.Machines[2] = phonetest.Down(b.Machines[2]) })
+	r.shows("build-01 does not answer.")
+	r.shows("Refresh the login before it ends")
+}
+
+func TestBoardOfOneProjectOrTeam(t *testing.T) {
+	r := theBoard(t, aPhone, (*phonetest.Backend).AddTeam)
+	r.shows("Refresh the login before it ends")
+	r.tap("Show: All")
+	r.tap("api")
+	r.shows("Fix the upload test that fails now and then")
+	r.hides("Refresh the login before it ends")
+	r.tap("Show: api")
+	r.tap("auth-refresh, and its agents")
+	r.shows("Refresh the login before it ends")
+	r.hides("Fix the upload test that fails now and then")
+	r.in("At work", "Split the billing service")
+	r.hides("Bring the docs up to date")
+}
+
+func TestBoardFollowsTheMachine(t *testing.T) {
+	r := theBoard(t, aPhone)
+	r.in("At work", "Split the billing service")
+	r.b.ChangeTask("devbox", "t3", func(c *dc.Task) { c.Stage = dc.StageReview })
+	r.until("the card moves", func() bool { r.a.Redraw(); return r.tabOf("At work") == "At work, 1" })
+	r.in("Review", "Split the billing service")
+}

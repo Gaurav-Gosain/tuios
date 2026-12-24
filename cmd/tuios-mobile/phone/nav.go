@@ -178,6 +178,8 @@ func (a *App) page(r Route) {
 		a.notifications()
 	case routeShortcuts:
 		a.shortcutsPage()
+	case routeBoard:
+		a.boardPage()
 	default:
 		a.todoPage(r)
 	}

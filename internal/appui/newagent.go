@@ -117,8 +117,11 @@ type AgentProgram struct {
 	Uses int `json:"-"`
 }
 
-// Label is what to call the program.
-func (g AgentProgram) Label() string { return cmp.Or(g.Name, g.Command, g.Harness) }
+// Label is what to call the program. It is one word where the maker has one:
+// "Claude" for Claude Code.
+func (g AgentProgram) Label() string {
+	return strings.TrimSuffix(cmp.Or(g.Name, g.Command, g.Harness), " Code")
+}
 
 // Ready reports whether a new agent of this program can work now.
 func (g AgentProgram) Ready() bool { return g.SignedIn != "no" && !g.UsageLimit }

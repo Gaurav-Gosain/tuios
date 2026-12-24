@@ -36,6 +36,8 @@ type State struct {
 	// pane opened, closed or moved, or their layout or a name did. See
 	// PanesMark.
 	Moved map[string]uint64
+	// Tasked marks when a task card changed last. See TasksMark.
+	Tasked uint64
 	// Ended holds the panes, by window id, that closed or whose program
 	// ended while the event stream was open.
 	Ended map[string]bool
@@ -48,6 +50,10 @@ type State struct {
 func (s State) PanesMark(session string) uint64 {
 	return max(s.Opened, s.Moved[session])
 }
+
+// TasksMark names what a client knows of the task cards of the machine. A
+// client that read them at one mark reads them again when the mark is another.
+func (s State) TasksMark() uint64 { return max(s.Opened, s.Tasked) }
 
 // Mark names what a client knows of the conversation in a pane: it changes
 // when the conversation grows, and each time the event stream opens, since
@@ -163,6 +169,7 @@ var WatchTypes = []string{
 	dc.EventSessionLabelled, dc.EventWindowCreated, dc.EventWindowClosed, dc.EventWindowRetitled,
 	dc.EventWindowMoved, dc.EventWindowMinimized, dc.EventWindowRestored, dc.EventLayoutChanged,
 	dc.EventWorkspaceRenamed, dc.EventWindowExit, dc.EventHostChanged, dc.EventTranscript,
+	dc.EventTaskClaimed, dc.EventTaskFinished, dc.EventTaskChanged,
 }
 
 // Watch keeps the model live until ctx ends. It reads every list again
@@ -264,6 +271,12 @@ func (m *Model) Apply(ev dc.Event) Lists {
 		return ListSessions | ListAgents
 	case dc.EventSessionLabelled:
 		return ListSessions
+	case dc.EventTaskClaimed, dc.EventTaskFinished, dc.EventTaskChanged:
+		m.mu.Lock()
+		m.st.Tasked = marks.Add(1)
+		m.mu.Unlock()
+		m.changed()
+		return 0
 	case dc.EventHostChanged:
 		return AllLists
 	case dc.EventAttention:

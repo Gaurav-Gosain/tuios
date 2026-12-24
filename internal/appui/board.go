@@ -182,7 +182,7 @@ func (c Card) MoveTo(to Column) Move {
 		return Move{Why: "A card goes here by itself when its agent needs you."}
 	case ColWorking, ColReview:
 		if c.agentWaits() {
-			return Move{Why: "Its agent waits for you. Open the agent to answer."}
+			return Move{Why: "Answer its agent first."}
 		}
 		if to == ColWorking && c.Holder == nil {
 			return Move{Start: true}
