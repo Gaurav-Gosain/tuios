@@ -226,6 +226,7 @@ func start(shared *incoming) {
 		}
 	})
 	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
+	note.lock = func() phone.LockRule { return app.Settings().Lock }
 	note.watch()
 	if runtime.GOOS != "ios" {
 		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })

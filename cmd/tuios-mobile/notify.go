@@ -15,19 +15,35 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/lockcard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
+type note struct {
+	mygo.NotificationOptions
+	lock *mygo.NotificationOptions
+}
+
 type tray interface {
-	show(o mygo.NotificationOptions) error
+	show(o note) error
 	close(id string)
 }
 
 type systemTray struct{}
 
-func (systemTray) show(o mygo.NotificationOptions) error { return mygo.NewNotification(o).Show() }
+func (systemTray) show(o note) error {
+	if lockcard.Here() {
+		return lockcard.Show(o.NotificationOptions, o.lock)
+	}
+	return mygo.NewNotification(o.NotificationOptions).Show()
+}
+
 func (systemTray) close(id string) {
+	if lockcard.Here() {
+		lockcard.Close(id)
+		return
+	}
 	mygo.NewNotification(mygo.NotificationOptions{ID: id}).Close()
 }
 
@@ -48,6 +64,7 @@ type alert struct {
 	Answered bool             `json:"answered,omitempty"`
 	Text     string           `json:"text,omitempty"`
 	Count    int              `json:"count,omitempty"`
+	Rule     phone.LockRule   `json:"rule,omitzero"`
 
 	agent  *dc.Agent
 	asking bool
@@ -82,6 +99,7 @@ type notifier struct {
 	ui   screen
 	tray tray
 	on   func() bool
+	lock func() phone.LockRule
 	path string
 
 	mu    sync.Mutex
@@ -89,7 +107,7 @@ type notifier struct {
 	seen  bool
 	kept  keptAlerts
 	saved []byte
-	due   map[string]*mygo.NotificationOptions
+	due   map[string]*note
 	busy  map[string]bool
 	asks  map[string]int
 	held  []heldPush
@@ -99,7 +117,7 @@ type notifier struct {
 
 func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool) *notifier {
 	n := &notifier{b: b, ui: ui, tray: tr, on: on, path: filepath.Join(dir, "alerts.json"), front: true, retry: time.Second,
-		due: map[string]*mygo.NotificationOptions{}, busy: map[string]bool{}, asks: map[string]int{}}
+		lock: func() phone.LockRule { return phone.LockRule{} }, due: map[string]*note{}, busy: map[string]bool{}, asks: map[string]int{}}
 	if data, err := os.ReadFile(n.path); err == nil {
 		_ = json.Unmarshal(data, &n.kept)
 	}
@@ -359,8 +377,11 @@ func (n *notifier) sync() {
 			waiting[l.machine]++
 			continue
 		}
-		if a.Shown || a.asking {
+		if a.asking || a.Shown && a.Rule == n.lock() {
 			continue
+		}
+		if a.Shown {
+			a.Seen = true
 		}
 		if a.Prompt == nil && phone.AlertReads(&a.Item) {
 			a.asking = true
@@ -417,8 +438,12 @@ func (n *notifier) waitingLocked(machine string, count int, loud bool) {
 	if was == count {
 		return
 	}
-	n.due[id] = &mygo.NotificationOptions{ID: id, Title: "Agents need you on " + machine, Level: mygo.NotificationTimeSensitive, Silent: !loud && count < was,
+	o := mygo.NotificationOptions{ID: id, Title: "Agents need you on " + machine, Level: mygo.NotificationTimeSensitive, Silent: !loud && count < was,
 		Body: fmt.Sprintf("%d %s. Open tuios to answer.", count, plural(count, "request waits", "requests wait"))}
+	n.due[id] = &note{NotificationOptions: o}
+	if n.lock().Show != phone.LockNothing {
+		n.due[id].lock = &o
+	}
 	n.kept.Alerts[id] = &alert{Machine: machine, Count: count, Shown: true}
 }
 
@@ -430,15 +455,30 @@ func (n *notifier) showLocked(id string, a *alert, silent bool) {
 			al = al.HeldTo(m.Name, m.Rights)
 		}
 	}
-	o := mygo.NotificationOptions{ID: id, Title: al.Title, Body: al.Body, Subtitle: r.Session() + " on " + r.Machine, Silent: silent, Level: mygo.NotificationTimeSensitive}
+	a.Rule = n.lock()
+	next := &note{NotificationOptions: noteOf(id, al, silent)}
+	where := r.Session() + " on " + r.Machine
+	next.Subtitle = where
+	if short, ok := al.Locked(r, a.Rule); ok {
+		o := noteOf(id, short, silent)
+		if a.Rule.Show == phone.LockFull {
+			o.Subtitle = where
+		}
+		next.lock = &o
+	}
+	n.due[id], a.Shown = next, true
+}
+
+func noteOf(id string, al phone.Alert, silent bool) mygo.NotificationOptions {
+	o := mygo.NotificationOptions{ID: id, Title: al.Title, Body: al.Body, Silent: silent, Level: mygo.NotificationTimeSensitive}
 	for _, x := range al.Actions {
-		act := mygo.NotificationAction{ID: x.ID, Title: x.Label, Destructive: x.Refuses, Authenticate: true}
+		act := mygo.NotificationAction{ID: x.ID, Title: x.Label, Destructive: x.Refuses, Authenticate: !x.Unlocked, Foreground: x.ID == phone.AlertOpen}
 		if x.Hint != "" {
 			act.Destructive, act.Input = false, &mygo.NotificationInput{Placeholder: x.Hint, Button: "Send"}
 		}
 		o.Actions = append(o.Actions, act)
 	}
-	n.due[id], a.Shown = &o, true
+	return o
 }
 
 func (n *notifier) fromPush(machine string, p pushPayload) {
@@ -562,17 +602,21 @@ func (n *notifier) tapped(id string) {
 }
 
 func (n *notifier) action(id, action, text string) {
+	if action == phone.AlertOpen {
+		n.tapped(id)
+		return
+	}
 	text = strings.TrimSpace(text)
 	n.mu.Lock()
 	a := n.kept.Alerts[id]
 	if a == nil || a.Answered {
 		n.mu.Unlock()
 		log.Printf("notify: %s for a request that is closed or answered", action)
-		if text == "" {
-			return
-		}
-		if a == nil || !n.keep(a, text, "You answered this request already.") {
-			n.say(id, "Not sent", "The request is closed. Your text: "+text)
+		switch {
+		case a == nil && text == "":
+			n.say(id, tooLate, "The request is closed. Nothing was sent.", true)
+		case text != "" && (a == nil || !n.keep(a, text, "You answered this request already.")):
+			n.say(id, "Not sent", "The request is closed. Your text: "+text, false)
 		}
 		return
 	}
@@ -581,7 +625,7 @@ func (n *notifier) action(id, action, text string) {
 	r, p, cut := a.row(), a.Prompt, a.Cut
 	n.mu.Unlock()
 	go func() {
-		n.say(id, r.Name(), "Sending your answer")
+		n.say(id, r.Name(), "Sending your answer", true)
 		var err error
 		for try := 0; try < 20; try++ {
 			if err = phone.AnswerAlert(n.b, r, p, cut, action, text); err == nil || !phone.CanRetry(err) {
@@ -608,13 +652,23 @@ func (n *notifier) action(id, action, text string) {
 			n.saveLocked()
 			n.mu.Unlock()
 		}
-		n.say(id, r.Name(), body)
+		title := r.Name()
+		if phone.TooLate(err) {
+			title = tooLate
+		}
+		n.say(id, title, body, true)
 	}()
 }
 
-func (n *notifier) say(id, title, body string) {
+const tooLate = "Your answer came too late"
+
+func (n *notifier) say(id, title, body string, open bool) {
+	o := mygo.NotificationOptions{ID: id, Title: title, Body: body, Level: mygo.NotificationPassive}
 	n.mu.Lock()
-	n.due[id] = &mygo.NotificationOptions{ID: id, Title: title, Body: body, Level: mygo.NotificationPassive}
+	n.due[id] = &note{NotificationOptions: o}
+	if open && n.lock().Show != phone.LockNothing {
+		n.due[id].lock = &o
+	}
 	n.mu.Unlock()
 	n.flush()
 }

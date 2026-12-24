@@ -80,6 +80,8 @@ func forbiddenWords(machine, grant string, err error) string {
 type Alert struct {
 	Title, Body string
 	Actions     []AlertAction
+	// Denied says that the machine does not let this device answer.
+	Denied string
 }
 
 // AlertAction is a button of an Alert.
@@ -89,6 +91,8 @@ type AlertAction struct {
 	Hint string
 	// Refuses marks an answer that refuses the request.
 	Refuses bool
+	// Unlocked marks an answer that a locked screen takes without an unlock.
+	Unlocked bool
 }
 
 const (
@@ -170,8 +174,8 @@ func AlertFor(r Row, p *dc.Prompt, cut bool) Alert {
 // when the device may not answer there, and says so.
 func (al Alert) HeldTo(machine string, rights Rights) Alert {
 	if missing := rights.Missing("respond"); len(al.Actions) > 0 && len(missing) > 0 {
-		al.Actions = nil
-		al.Body = strings.TrimSpace(al.Body + "\n" + deniedTitle(machine, missing))
+		al.Actions, al.Denied = nil, deniedTitle(machine, missing)
+		al.Body = strings.TrimSpace(al.Body + "\n" + al.Denied)
 	}
 	return al
 }
@@ -349,6 +353,8 @@ type Settings struct {
 	// KeyOrder is the order of the keys of the key bar, as BarKey.Entry
 	// names them. Nil is the order of the app.
 	KeyOrder []string `json:",omitempty"`
+	// Lock is what a locked screen shows of a request and lets a person do.
+	Lock LockRule `json:",omitzero"`
 }
 
 const (
@@ -399,6 +405,18 @@ func CanRetry(err error) bool {
 		return false
 	}
 	return dc.VerbNotSent(err) || dc.VerbErrCode(err) == ""
+}
+
+// TooLate reports whether an answer did not go because the request closed or
+// changed before it came.
+func TooLate(err error) bool {
+	if _, ok := errors.AsType[*dc.AnsweredError](err); ok {
+		return true
+	}
+	ve, _ := errors.AsType[*dc.VerbCallError](err)
+	code := dc.VerbErrCode(err)
+	return code == "prompt_changed" || errors.Is(err, dc.ErrAnswerChanged) ||
+		code == "invalid_params" && ve != nil && ve.Hint != nil && ve.Hint.Param == "request_id"
 }
 
 // AnswerWords says in plain words why an answer did not go.

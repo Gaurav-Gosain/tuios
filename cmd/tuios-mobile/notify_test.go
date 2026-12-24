@@ -27,6 +27,7 @@ type alertRig struct {
 	fail   error
 	sent   []string
 	tray   map[string]mygo.NotificationOptions
+	locks  map[string]mygo.NotificationOptions
 	loud   int
 	on     map[string]bool
 	looks  string
@@ -68,10 +69,14 @@ func (r *alertRig) Answer(_, _, w string, a dc.PromptAnswer) (dc.PromptResult, e
 	return dc.PromptResult{SettledBy: "state"}, r.send(w + " " + a.PromptID + " " + a.Action + " " + a.Value)
 }
 
-func (r *alertRig) show(o mygo.NotificationOptions) error {
+func (r *alertRig) show(o note) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.tray[o.ID] = o
+	r.tray[o.ID] = o.NotificationOptions
+	delete(r.locks, o.ID)
+	if o.lock != nil {
+		r.locks[o.ID] = *o.lock
+	}
 	if !o.Silent && o.Level == mygo.NotificationTimeSensitive {
 		r.loud++
 	}
@@ -82,6 +87,7 @@ func (r *alertRig) close(id string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.tray, id)
+	delete(r.locks, id)
 }
 
 func (r *alertRig) OnScreen(_, id string) (on, known bool) {
@@ -153,7 +159,7 @@ func (r *alertRig) link(up bool) {
 
 func alerts(t *testing.T) *alertRig {
 	t.Helper()
-	r := &alertRig{t: t, dir: t.TempDir(), tray: map[string]mygo.NotificationOptions{}, on: map[string]bool{},
+	r := &alertRig{t: t, dir: t.TempDir(), tray: map[string]mygo.NotificationOptions{}, locks: map[string]mygo.NotificationOptions{}, on: map[string]bool{},
 		m: phone.Machine{Name: "studio", State: appui.State{Up: true}}}
 	r.start()
 	r.n.front, r.n.seen = true, true
@@ -307,7 +313,7 @@ func TestAFailedReplyKeepsItsText(t *testing.T) {
 	r.items(approvalItem("1", "ls"))
 	r.fail = &dc.AnsweredError{Answer: dc.DecideOnce}
 	r.n.action("tuios:studio:1", "reason", "use make")
-	r.want("refused", "1|a1|Another device answered first: allowed once. Your text is in the Inbox.")
+	r.want("refused", "1|Your answer came too late|Another device answered first: allowed once. Your text is in the Inbox.")
 	if len(r.kept) != 1 || len(r.sent) != 1 {
 		t.Fatalf("sent %q, kept %q", r.sent, r.kept)
 	}
@@ -383,5 +389,130 @@ func TestAlertsUseTheAnswersOfTheMachine(t *testing.T) {
 				t.Errorf("%s: %s sent %q (%v), want %q", name, id, r.sent, err, want)
 			}
 		}
+	}
+}
+
+func (r *alertRig) locked(id string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	o, ok := r.locks["tuios:studio:"+id]
+	if !ok {
+		return ""
+	}
+	s := o.Title + "|" + o.Subtitle + "|" + o.Body
+	for _, a := range o.Actions {
+		s += "|" + a.Title
+		if a.Authenticate {
+			s += "*"
+		}
+	}
+	return s
+}
+
+// TestTheLockScreen: by default a locked screen shows the agent and the kind
+// of question, and nobody can allow there what the screen does not show. The
+// setting shows the question, lets one touch allow it, or shows nothing. A
+// star marks a button that asks for an unlock.
+func TestTheLockScreen(t *testing.T) {
+	full, touch := phone.LockRule{Show: phone.LockFull}, phone.LockRule{Show: phone.LockFull, Allow: true}
+	short, hidden := phone.LockRule{Allow: true}, phone.LockRule{Show: phone.LockNothing}
+	secret := approvalItem("1", "deploy --token hunter2")
+	risk := approvalItem("1", "rm -rf /", "delete")
+	edit := approvalItem("1", "x")
+	edit.HeldEdit = true
+	plan := dc.AttentionItem{ID: "1", Kind: dc.AttentionPlan, RequestID: "r1", Session: "web", Window: "w1", Name: "a1", Summary: "Move the secret"}
+	ask := dc.AttentionItem{ID: "1", Kind: dc.AttentionAsk, RequestID: "r1", Session: "web", Window: "w1", Name: "a1", Summary: "Deploy?", Options: []string{"yes", "no"}}
+	const read = "||Open it to read it and answer."
+	for _, tc := range []struct {
+		name   string
+		it     dc.AttentionItem
+		rule   phone.LockRule
+		denied bool
+		want   string
+	}{
+		{"command", secret, phone.LockRule{}, false, "a1 asks to run a command" + read + "|Reject|Open*"},
+		{"allow counts only with the question", secret, short, false, "a1 asks to run a command" + read + "|Reject|Open*"},
+		{"edit", edit, phone.LockRule{}, false, "a1 asks to change a file" + read + "|Reject|Open*"},
+		{"plan", plan, phone.LockRule{}, false, "a1 asks you to approve a plan" + read + "|Keep planning|Open*"},
+		{"question", ask, phone.LockRule{}, false, "a1 asks a question" + read + "|Open*"},
+		{"full", secret, full, false, "a1: Allow Bash?|web on studio|deploy --token hunter2|Allow once*|Reject|Open*"},
+		{"one touch", secret, touch, false, "a1: Allow Bash?|web on studio|deploy --token hunter2|Allow once|Reject|Open*"},
+		{"one touch answers a question", ask, touch, false, "a1 asks|web on studio|Deploy?|yes|no|Open*"},
+		{"risky", risk, touch, false, "a1: Allow Bash?|web on studio|rm -rf /\nThis matches a risk rule: delete. Open tuios to allow it.|Reject|Open*"},
+		{"no right to answer", secret, phone.LockRule{}, true, "a1 asks to run a command||studio does not let this device answer agents.|Open*"},
+		{"nothing", secret, hidden, false, ""},
+	} {
+		r := alerts(t)
+		r.on = map[string]bool{"1": false}
+		r.n.lock = func() phone.LockRule { return tc.rule }
+		if tc.denied {
+			r.m.Rights.May = map[string]bool{"respond": false}
+		}
+		r.items(tc.it)
+		if len(r.shown()) != 1 {
+			t.Errorf("%s: %q in the tray", tc.name, r.shown())
+		}
+		if got := r.locked("1"); got != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestTheLockSettingCountsAtOnce: a request that shows already follows a new
+// setting, without a second sound.
+func TestTheLockSettingCountsAtOnce(t *testing.T) {
+	r := alerts(t)
+	r.on = map[string]bool{"1": false}
+	rule := phone.LockRule{Show: phone.LockFull}
+	r.n.lock = func() phone.LockRule { return rule }
+	r.items(approvalItem("1", "secret"))
+	if !strings.Contains(r.locked("1"), "secret") {
+		t.Fatalf("the locked screen shows %q", r.locked("1"))
+	}
+	rule = phone.LockRule{}
+	r.n.sync()
+	if got := r.locked("1"); got == "" || strings.Contains(got, "secret") {
+		t.Errorf("after the change the locked screen shows %q", got)
+	}
+	if r.loud != 1 {
+		t.Errorf("%d sounds for one request", r.loud)
+	}
+}
+
+// TestALateAnswer: an answer to a request that closed sends nothing and says
+// so, with the app open or closed. The locked screen does not show the text
+// that the person wrote.
+func TestALateAnswer(t *testing.T) {
+	r := alerts(t)
+	r.on = map[string]bool{"1": false}
+	r.n.action("tuios:studio:gone", "allow", "")
+	r.want("closed before", "gone|Your answer came too late|The request is closed. Nothing was sent.")
+	r.n.action("tuios:studio:gone", "reason", "my secret")
+	r.want("closed before, with text", "gone|Not sent|The request is closed. Your text: my secret")
+	if got := r.locked("gone"); got != "" {
+		t.Errorf("the locked screen shows %q", got)
+	}
+	r.n.hideLocked("tuios:studio:gone")
+	r.items(approvalItem("1", "ls"))
+	r.fail = &dc.AnsweredError{Answer: dc.DecideDeny}
+	r.n.action("tuios:studio:1", "allow", "")
+	late := "Your answer came too late|Another device answered first: rejected."
+	r.want("answered on another device", "1|"+late)
+	if got := r.locked("1"); got != strings.Replace(late, "|", "||", 1) {
+		t.Errorf("the locked screen shows %q", got)
+	}
+	if len(r.sent) != 1 {
+		t.Errorf("sent %q", r.sent)
+	}
+}
+
+// TestOpenOnTheLockScreen: Open does what a tap does, and answers nothing.
+func TestOpenOnTheLockScreen(t *testing.T) {
+	r := alerts(t)
+	r.on = map[string]bool{"1": false}
+	r.items(approvalItem("1", "ls"))
+	r.n.action("tuios:studio:1", phone.AlertOpen, "")
+	if len(r.opened) != 1 || r.opened[0].Item == nil || r.opened[0].Item.ID != "1" || len(r.sent) != 0 {
+		t.Errorf("opened %+v, sent %q", r.opened, r.sent)
 	}
 }
