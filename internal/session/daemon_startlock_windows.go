@@ -24,3 +24,5 @@ func lockFileExclusive(f *os.File) error {
 	}
 	return nil
 }
+
+func unlockFile(*os.File) {}

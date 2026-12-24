@@ -11,6 +11,8 @@ var errNoDaemonInBrowser = errors.New("no daemon in the browser build")
 
 func lockFileExclusive(_ *os.File) error { return errNoDaemonInBrowser }
 
+func unlockFile(*os.File) {}
+
 func (d *Daemon) handleSignals() { <-d.ctx.Done() }
 
 func (d *Daemon) catchSignals() {}

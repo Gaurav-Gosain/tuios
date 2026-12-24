@@ -138,6 +138,7 @@ func (d *Daemon) releaseStartLock() {
 	if d.startLock == nil {
 		return
 	}
+	unlockFile(d.startLock)
 	_ = d.startLock.Close()
 	d.startLock = nil
 }

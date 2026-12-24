@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -91,4 +92,26 @@ func TestAStartGivesUpBesideADaemonThatAnswers(t *testing.T) {
 		_ = late.Close()
 		t.Fatal("a second daemon waited for the first one to stop, and took its place")
 	}
+}
+
+// TestADaemonThatEndsFreesTheLockForTheNextOne: after a live upgrade the
+// keeper holds a copy of the lock for a moment. A daemon that ends in that
+// moment frees the lock all the same, so the next daemon starts.
+func TestADaemonThatEndsFreesTheLockForTheNextOne(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "tuios.sock")
+	lock, err := acquireStartLock(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keeper, err := syscall.Dup(int(lock.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Close(keeper) })
+	(&Daemon{startLock: lock}).releaseStartLock()
+	next, err := acquireStartLock(sock)
+	if err != nil {
+		t.Fatalf("the next daemon cannot start: %v", err)
+	}
+	_ = next.Close()
 }
