@@ -28,12 +28,34 @@ func (a *App) actions() []action {
 	return []action{
 		{"Agents", "plus", "Start an agent", "", "new run task", func() { a.newOpen.Set(true) }},
 		{"Agents", "layout-grid", "Open the board", "", "tasks to do kanban", a.goTo(routeBoard, "Board")},
+		{"Screens", "folder", "Show the projects", "", "sessions workspaces", func() { a.SetTab(TabProjects) }},
+		{"Screens", "terminal", "Show the terminal", "", "shell pane command", func() { a.SetTab(TabTerminal) }},
+		{"Screens", "layout-template", "Change the look of Home", "", "view questions projects", func() { a.SetTab(TabHome); a.homeOpen.Set(true) }},
 		{"Files", "folder", "Open files", "", "browse send upload download", a.goTo(routeFiles, "Files")},
 		{"Files", "arrow-down", "Show transfers", "", "upload download", a.goTo(routeTransfers, "Transfers")},
 		{"This device", "plus", "Add a machine", "", "pair connect scan code host computer", a.goTo(routePair, "Add a machine")},
 		{"This device", "bell", "Notifications", "", "alerts push sound", a.goTo(routeNotifications, "Notifications")},
 		{"This device", "settings-2", "Settings", "", "look dark light keys terminal", a.goTo(routeSettings, "Settings")},
 	}
+}
+
+// things are the machines, the projects and the agents, which a search finds by
+// their names.
+func (a *App) things() []action {
+	var agents, projects, machines []action
+	for _, m := range a.snap.Machines {
+		machines = append(machines, action{"Machines", "laptop", m.Name, "", "computer host", func() { a.Open(Route{Kind: routeMachine, Machine: m.Name, Title: m.Name}, false) }})
+		for _, x := range m.State.Sessions {
+			projects = append(projects, action{"Projects", "folder", x.Name, "On " + m.Name, "session", func() { a.Open(Route{Kind: routeSession, Machine: m.Name, Session: x.Name, Title: x.Name}, false) }})
+		}
+	}
+	b := a.inbox.Get()
+	for _, rows := range [][]Row{questions(b), b.Failed, b.Working, b.Done, b.Snoozed} {
+		for _, r := range rows {
+			agents = append(agents, action{"Your agents", "message-square", r.Name(), meta(r.Session(), r.Machine), "conversation", func() { a.Open(routeOf(r), false) }})
+		}
+	}
+	return slices.Concat(agents, projects, machines)
 }
 
 func (x action) match(q string) bool {
@@ -52,6 +74,7 @@ func (a *App) more() {
 			Icon("search", 19, tone.Text3)
 			txt("Search all actions", font.Body, tone.Text3)
 		})
+		a.whileMore()
 		machines := func() {
 			section("Machines", "")
 			card(a.machineRows)
@@ -66,17 +89,18 @@ func (a *App) more() {
 		work := func() {
 			section("Work", "")
 			card(func() {
-				item{Icon: "layout-grid", Name: fixed("Board"), Line: fixed("Tasks to do and at work"), First: true, Tap: a.goTo(routeBoard, "Board")}.show()
+				item{Icon: "layout-grid", Name: fixed("Board"), Line: a.boardWords, First: true, Tap: a.goTo(routeBoard, "Board")}.show()
 				item{Icon: "folder", Name: fixed("Files"), Line: fixed("Browse, open and send files"), Tap: a.goTo(routeFiles, "Files")}.show()
-				item{Icon: "arrow-down", Name: fixed("Transfers"), Line: fixed("Files on their way"), Tap: a.goTo(routeTransfers, "Transfers")}.show()
+				item{Icon: "arrow-down", Name: fixed("Transfers"), Line: a.fs.line, Tap: a.goTo(routeTransfers, "Transfers")}.show()
 			})
 		}
 		ui.Show(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() {
-			a.columns(func() { machines(); device() }, work)
+			a.columns(func() { machines(); device() }, func() { work(); a.limitsPart() })
 		}, func() {
 			machines()
 			work()
 			device()
+			a.limitsPart()
 		})
 	})
 }
@@ -176,46 +200,57 @@ func (a *App) actionsPage() {
 	query := ui.NewSignal("")
 	a.sub(fixed("All actions"), func() {
 		field(query, "Search", "search")
-		all := a.actions()
-		found := ui.NewMemoFunc(func() []int {
-			var out []int
-			for i, x := range all {
-				if x.match(query.Get()) {
-					out = append(out, i)
-				}
+		find := func() []action {
+			a.on()
+			q := query.Get()
+			all := a.actions()
+			if strings.TrimSpace(q) != "" {
+				all = append(a.things(), all...)
 			}
-			return out
-		}, slices.Equal)
+			return slices.DeleteFunc(all, func(x action) bool { return !x.match(q) })
+		}
 		ui.DynamicOn(func() string {
 			var b strings.Builder
-			for _, i := range found.Get() {
-				b.WriteString(strconv.Itoa(i) + " ")
+			for _, x := range find() {
+				b.WriteString(x.group + "\x00" + x.name + "\x00" + x.line + "\x01")
 			}
 			return b.String()
 		}, func(string) {
-			list := found.Peek()
-			if len(list) == 0 {
-				txt("No action has these words. Try fewer words.", font.Body, tone.Text2).Style(s.PaddingTop(32))
-			}
-			for len(list) > 0 {
-				group, n := all[list[0]].group, 0
-				for n < len(list) && all[list[n]].group == group {
-					n++
+			var groups [][]action
+			for _, x := range ui.Untrack(find) {
+				if n := len(groups); n > 0 && groups[n-1][0].group == x.group {
+					groups[n-1] = append(groups[n-1], x)
+				} else {
+					groups = append(groups, []action{x})
 				}
-				part := list[:n]
-				list = list[n:]
-				section(group, "")
-				card(func() {
-					for at, i := range part {
-						x := all[i]
-						it := item{Icon: x.icon, Name: fixed(x.name), First: at == 0, Tap: x.run}
-						if x.line != "" {
-							it.Line = fixed(x.line)
-						}
-						it.show()
-					}
-				})
 			}
+			if len(groups) == 0 {
+				txt("Nothing has these words. Try fewer words.", font.Body, tone.Text2).Style(s.PaddingTop(32))
+				return
+			}
+			half := (len(groups) + 1) / 2
+			a.columns(func() { actionGroups(groups[:half]) }, func() { actionGroups(groups[half:]) })
 		})
 	})
+}
+
+// foundShown is how many things of one kind a search shows.
+const foundShown = 12
+
+func actionGroups(groups [][]action) {
+	for _, g := range groups {
+		section(g[0].group, "")
+		card(func() {
+			for i, x := range g[:min(len(g), foundShown)] {
+				it := item{Icon: x.icon, Name: fixed(x.name), First: i == 0, Tap: x.run}
+				if x.line != "" {
+					it.Line = fixed(x.line)
+				}
+				it.show()
+			}
+		})
+		if more := len(g) - foundShown; more > 0 {
+			txt(strconv.Itoa(more)+" more. Type more of the name.", font.Small, tone.Text3).Style(s.Padding(8, 4))
+		}
+	}
 }

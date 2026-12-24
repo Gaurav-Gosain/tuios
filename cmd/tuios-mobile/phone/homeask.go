@@ -14,7 +14,7 @@ func (a *App) homeAsk() {
 	v := a.newViewMemo()
 	f := a.form
 	ui.Watch(f.text.Get, func(_, _ string) { a.keepForm() })
-	a.offersFor(viewAsk)
+	a.offersWhile(func() bool { return a.homeNow() == viewAsk && a.tab.Get() == TabHome })
 	ui.Show(func() bool { return !a.newOpen.Get() }, func() {
 		a.sheetAs(f.agents, "Agent", func() string { return "Agent on " + v.Get().Machine }, 0.62, func() { a.agentList(v) })
 		a.sheetAs(f.places, "Folder", fixed("Folder"), 0.92, func() {
@@ -35,11 +35,11 @@ func (a *App) homeAsk() {
 	})
 }
 
-// offersFor reads what the machines offer while the view with the id shows, and
-// again when a machine comes back.
-func (a *App) offersFor(id string) {
+// offersWhile reads what the machines offer while on holds, and again when a
+// machine comes back.
+func (a *App) offersWhile(on func() bool) {
 	up := func() string {
-		if a.homeNow() != id || a.tab.Get() != TabHome {
+		if !on() {
 			return ""
 		}
 		var names []string

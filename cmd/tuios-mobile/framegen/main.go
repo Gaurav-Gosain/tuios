@@ -199,7 +199,13 @@ func shots() []shot {
 	}
 	board := func(then ...string) func(*ui.Tester) {
 		return func(tt *ui.Tester) {
-			const row = "Board, Tasks to do and at work"
+			settle(tt)
+			row := ""
+			for _, i := range tt.AccessAll() {
+				if strings.HasPrefix(i.Name, "Board, ") {
+					row = i.Name
+				}
+			}
 			if tt.Click(row) != nil {
 				tt.Scroll(ui.Point{X: 180, Y: 300}, 0, 760)
 				settle(tt)

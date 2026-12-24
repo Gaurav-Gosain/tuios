@@ -443,7 +443,7 @@ func switchFace(on func() bool) {
 type agentRow struct {
 	harness, name, words string
 	left                 float32
-	bar, low, out, on    bool
+	bar, out, on         bool
 }
 
 // agentList is the choice of who does the work.
@@ -463,7 +463,6 @@ func (a *App) agentList(v *ui.Memo[newView]) {
 				r.words = "Not signed in on " + now.Machine
 			case g.Quota != nil:
 				r.words, r.left, r.bar = g.Quota.Words(a.now()), g.Quota.Share(), true
-				r.low = r.left < 0.1
 			case g.UsageLimit:
 				r.words = "At its usage limit"
 			default:
@@ -497,13 +496,7 @@ func (a *App) agentChoice(r agentRow) {
 				line(r.name, font.Name, tone.Text).Style(dimStyle)
 				txt(r.words, font.Line, tone.Text2)
 				if r.bar {
-					ui.Box().Style(s.Height(4), s.Radius(2), s.MarginTop(6), s.Background(tone.Fill2)).Children(func() {
-						color := tone.Text2
-						if r.low {
-							color = tone.Need
-						}
-						ui.Box().Style(s.Height(4), s.Radius(2), s.Width(s.Percent(max(1, r.left*100))), s.Background(color))
-					})
+					quotaBar(r.left)
 				}
 			})
 			if !r.out {

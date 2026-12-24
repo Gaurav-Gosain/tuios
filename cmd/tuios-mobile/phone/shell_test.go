@@ -478,7 +478,7 @@ func TestSearchFindsActionsByOtherWords(t *testing.T) {
 	r.hides("Open the board")
 	r.Type("zzz")
 	r.settle()
-	r.sees("No action has these words.")
+	r.sees("Nothing has these words.")
 }
 
 // TestSmallTextIsReadable holds each grey to 4.5 to 1 on each ground.

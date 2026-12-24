@@ -20,9 +20,11 @@ func openBoard(r *rig) {
 	}
 	r.a.SetTab(phone.TabMore)
 	r.settle()
-	if _, ok := r.AccessNamed("Board, Tasks to do and at work"); ok {
-		r.tap("Board, Tasks to do and at work")
-		return
+	for _, i := range r.AccessAll() {
+		if strings.HasPrefix(i.Name, "Board, ") {
+			r.tap(i.Name)
+			return
+		}
 	}
 	r.tap("Open the board")
 }

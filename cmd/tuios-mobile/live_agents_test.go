@@ -335,7 +335,8 @@ func TestLiveBoardPage(t *testing.T) {
 	}
 	l.tt.Advance(time.Second)
 	tap("More")
-	tap("Board, Tasks to do and at work")
+	l.until("the board has no tasks", func() bool { _, ok := l.tt.AccessNamed("Board, No tasks to do"); return ok })
+	tap("Board, No tasks to do")
 	shows("No tasks yet")
 	tap("Add a card")
 	if err := l.tt.Focus("What do you want done?"); err != nil {
