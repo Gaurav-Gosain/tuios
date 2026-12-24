@@ -38,6 +38,7 @@ command. It opens the window manager.
 | --- | --- |
 | See the agents and their states | `tuios list-agents -s "$TUIOS_SESSION"` |
 | Read the last finished answer of an agent | `tuios read-agent -s "$TUIOS_SESSION" -w worker`. Check that the question in it is yours |
+| Give an agent work, and get the answer to it | `tuios tell-agent -s "$TUIOS_SESSION" worker 'Fix the retry test.'` prints an ID. Then `tuios read-agent -s "$TUIOS_SESSION" -w worker --answer-to ID --wait` |
 | See every pane | `tuios list-windows -s "$TUIOS_SESSION"` |
 | Run a command in a new pane, and get its exit code | `tuios new-window -s "$TUIOS_SESSION" tests --cwd "$PWD" --no-focus --keep-open --wait -- ./run-tests.sh` |
 | Run a command in a shell pane, and get its exit code | `tuios run -s "$TUIOS_SESSION" -w build --timeout 600000 -- make test` |
@@ -108,6 +109,7 @@ work. Do not rename a session with `rename-session` unless the person asks.
 | Command | Use it when | What it does |
 | --- | --- | --- |
 | `tuios ask-agent -s "$TUIOS_SESSION" -w review 'Is the retry safe?'` | You need the answer now | Waits until the agent is at rest, types the question, and prints the answer. Refuses an agent on `needs_input`. |
+| `tuios tell-agent -s "$TUIOS_SESSION" review 'Run the migrations'` | You give work and must know that the agent took it | Queues the text, and waits until the conversation of the agent has it. Prints an ID for `read-agent --answer-to`. Claude Code, Codex and Antigravity. |
 | `tuios send-agent-message -s "$TUIOS_SESSION" -w review 'Rebased, please retest'` | You leave a note, or the agent is busy or not running | Puts mail in its inbox. Types nothing. |
 | `tuios queue -s "$TUIOS_SESSION" -w review 'Then run the migrations'` | You give a busy agent its next task | Types the text as a prompt when the agent next comes to rest. |
 | `tuios send-text` | The pane runs a shell or a program, not an agent | Types at once. Do not use it to talk to an agent. |

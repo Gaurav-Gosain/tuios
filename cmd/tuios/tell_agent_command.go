@@ -1,0 +1,239 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+)
+
+const (
+	answerExitNotYet = 2
+	answerExitLook   = 3
+	answerExitEnded  = 4
+)
+
+const tellAgentTimeout = 60000
+
+func newTellAgentCommand() *cobra.Command {
+	var sessionName string
+	var timeout int
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "tell-agent PANE TEXT...",
+		Short: "Send a text to an agent, and prove that it took it",
+		Long: `Type a text into the pane of an agent, press Enter, and wait until the
+conversation of the agent has the text. This is the proof that the agent took it.
+
+tell-agent sends through the queue of the pane. tuios types the text when the
+agent is at rest, and never over a prompt. It works with Claude Code, Codex,
+Antigravity and protocol panes, because tuios can read their conversations.
+For another agent it types nothing and says why. Use tuios queue there.
+
+The command prints an ID. Give it to read-agent --answer-to to get the answer
+to this text and no other.
+
+When the time runs out, the text stays in the queue. Do not send it again.
+
+You need the access for tuios queue and for tuios read-agent.
+
+The exit status is 0 when the agent took the text, 2 when it did not take it
+yet, 3 when someone must look at the pane, and 4 when it cannot take it.`,
+		Example: `  # Send a task, then wait for its answer
+  tuios tell-agent build 'Add a test for the retry'
+  tuios read-agent -w build --answer-to q3-7f2a41 --wait`,
+		Args: cobra.MinimumNArgs(2),
+		RunE: func(_ *cobra.Command, args []string) error {
+			if timeout < 1 {
+				return errors.New("--timeout is 1 or more milliseconds")
+			}
+			return runTellAgent(os.Stdout, sessionName, args[0], strings.Join(args[1:], " "), timeout, jsonOutput)
+		},
+	}
+	addSessionFlag(cmd, &sessionName)
+	cmd.Flags().IntVar(&timeout, "timeout", tellAgentTimeout, "Milliseconds to wait until the agent takes the text")
+	addJSONFlag(cmd, &jsonOutput)
+	return cmd
+}
+
+func runTellAgent(w io.Writer, sessionName, window, text string, timeout int, jsonOutput bool) error {
+	t, err := dialTarget(sessionName, window)
+	if err != nil {
+		return reportVerbError(err, jsonOutput)
+	}
+	defer t.Close()
+	_, err = t.client.Call("read-agent", t.params(map[string]any{"window": window}))
+	if call := (*session.VerbCallError)(nil); err != nil && (!errors.As(err, &call) || call.Code != session.ErrVerbNoTranscript) {
+		return reportVerbError(t.explain("read-agent", err), jsonOutput)
+	}
+	raw, err := t.client.Call("queue-prompt", t.params(map[string]any{"window": window, "text": text}))
+	if err != nil {
+		return reportVerbError(t.explain("queue-prompt", err), jsonOutput)
+	}
+	id := promptIDOf(raw)
+	raw, res, err := callAnswer(t, window, id, "taken", timeout)
+	if err != nil {
+		if !jsonOutput {
+			fmt.Fprintf(os.Stderr, "The text is in the queue as %s. Do not send it again.\n", plainLine(id))
+		}
+		return reportVerbError(t.explain("read-agent", err), jsonOutput)
+	}
+	code := 0
+	if res.Prompt.Proof != session.PromptProofRecord {
+		code = max(answerExit(res.Prompt), answerExitNotYet)
+	}
+	if jsonOutput {
+		if err := printVerbResultOn(t, raw, true); err != nil {
+			return err
+		}
+		return exitWith(code)
+	}
+	name := plainLine(res.Name) + t.on()
+	if code == 0 {
+		fmt.Fprintf(w, "%s took the text %s.\n%s", name, plainLine(id), answerHint(sessionName, window, id, true))
+		return nil
+	}
+	fmt.Fprintf(w, "%s: %s.\n", name, answerStatus(res.Prompt))
+	if res.Note != "" {
+		fmt.Fprintln(w, plainLine(res.Note))
+	}
+	if code != answerExitEnded {
+		fmt.Fprintf(w, "Do not send the text again. To see its state, run:\n  %s\n", answerCommand(sessionName, window, id, false))
+	}
+	return exitWith(code)
+}
+
+func exitWith(code int) error {
+	if code == 0 {
+		return nil
+	}
+	return &statusError{code: code}
+}
+
+func callAnswer(t *verbTarget, window, id, wait string, timeout int) (json.RawMessage, session.ReadAgentResult, error) {
+	var res session.ReadAgentResult
+	params := map[string]any{"window": window, "answer_to": id}
+	limit := 30 * time.Second
+	if wait != "" {
+		params["wait"], params["timeout"] = wait, timeout
+		limit += time.Duration(timeout) * time.Millisecond
+	}
+	raw, err := t.client.CallWithTimeout("read-agent", t.params(params), limit)
+	if err != nil {
+		return nil, res, err
+	}
+	if err := jsonx.Unmarshal(raw, &res); err != nil {
+		return nil, res, errfmt.Errorf("failed to parse response: %w", err)
+	}
+	if res.Prompt == nil {
+		return nil, res, errors.New("this daemon is too old for --answer-to. Upgrade it")
+	}
+	return raw, res, nil
+}
+
+func runReadAnswer(o readAgentOptions, w io.Writer) error {
+	t, err := dialTarget(o.session, o.window)
+	if err != nil {
+		return reportVerbError(err, o.json)
+	}
+	defer t.Close()
+	wait := ""
+	if o.wait {
+		wait = "answer"
+	}
+	raw, res, err := callAnswer(t, o.window, o.answerTo, wait, o.timeout)
+	if err != nil {
+		return reportVerbError(t.explain("read-agent", err), o.json)
+	}
+	if o.json {
+		err = printVerbResultOn(t, raw, true)
+	} else {
+		err = printReadAgent(w, raw, t.host, false)
+	}
+	if err != nil {
+		return err
+	}
+	return exitWith(answerExit(res.Prompt))
+}
+
+var answerStatuses = map[string]string{
+	session.PromptAnswerQueued:   "not taken yet, it waits in the queue",
+	session.PromptAnswerNotTaken: "not taken",
+	session.PromptAnswerWorking:  "taken, the agent works on it",
+	session.PromptAnswerAsks:     "the agent asks something",
+	session.PromptAnswerAnswered: "answered",
+	session.PromptAnswerStopped:  "taken, the turn stopped without an answer",
+	session.PromptAnswerGone:     "gone, no answer will come",
+	session.PromptAnswerUnclear:  "not proven",
+}
+
+func answerStatus(p *session.ReadAgentPrompt) string {
+	s := "text " + plainLine(p.ID) + ": " + firstNonEmptyText(answerStatuses[p.Status], plainLine(p.Status))
+	if p.SentAt > 0 {
+		s += ", typed " + readAgentTime(p.SentAt)
+	}
+	return s
+}
+
+func firstNonEmptyText(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func answerExit(p *session.ReadAgentPrompt) int {
+	switch p.Status {
+	case session.PromptAnswerAnswered:
+		return 0
+	case session.PromptAnswerQueued, session.PromptAnswerWorking:
+		return answerExitNotYet
+	case session.PromptAnswerStopped, session.PromptAnswerGone:
+		return answerExitEnded
+	case session.PromptAnswerNotTaken:
+		if !p.Final {
+			return answerExitNotYet
+		}
+	}
+	return answerExitLook
+}
+
+func promptIDOf(raw json.RawMessage) string {
+	var res struct {
+		ID string `json:"id"`
+	}
+	_ = jsonx.Unmarshal(raw, &res)
+	return res.ID
+}
+
+func answerCommand(sessionName, window, id string, wait bool) string {
+	line := "tuios read-agent"
+	if sessionName != "" {
+		line += " -s " + shquote.Word(plainLine(sessionName))
+	}
+	if window != "" {
+		line += " -w " + shquote.Word(plainLine(window))
+	}
+	line += " --answer-to " + plainLine(id)
+	if wait {
+		line += " --wait"
+	}
+	return line
+}
+
+func answerHint(sessionName, window, id string, wait bool) string {
+	if !strings.Contains(id, "-") {
+		return ""
+	}
+	return "To read the answer, run:\n  " + answerCommand(sessionName, window, id, wait) + "\n"
+}

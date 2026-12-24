@@ -576,7 +576,7 @@ func newSendTextCommand() *cobra.Command {
 	var sendTextSession string
 	var sendTextWindow string
 	var sendTextJSON bool
-	var sendTextAllowBlocked bool
+	var sendTextEnter, sendTextAllowBlocked bool
 	sendTextCmd := &cobra.Command{
 		Use:   "send-text <text>",
 		Short: "Write text verbatim to a pane",
@@ -584,6 +584,10 @@ func newSendTextCommand() *cobra.Command {
 
 Nothing in the argument is interpreted: spaces, quotes and punctuation arrive
 as typed. End the text with a newline to run it as a command.
+
+For an agent, use --enter. tuios pastes the text, waits, and then presses
+Enter, so that the text does not stay in the input box. It prints an ID for
+read-agent --answer-to. To be sure that the agent took the text, use tell-agent.
 
 From inside a pane, -w is required unless that pane has the focus. A pane does not type into a pane that
 waits on a prompt (needs_input). To answer that prompt, pass --allow-blocked.
@@ -596,15 +600,19 @@ It also needs the respond grant.`,
   printf 'go build ./...\n' | xargs -0 tuios send-text -w build
 
   # Type without submitting
-  tuios send-text -w build 'partial input'`,
+  tuios send-text -w build 'partial input'
+
+  # Send a text to an agent
+  tuios send-text -w review --enter 'Look at the retry path'`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runSendText(sendTextSession, sendTextWindow, args[0], sendTextAllowBlocked, sendTextJSON)
+			return runSendText(sendTextSession, sendTextWindow, args[0], sendTextEnter, sendTextAllowBlocked, sendTextJSON)
 		},
 	}
 	addSessionFlag(sendTextCmd, &sendTextSession)
 	addWindowFlag(sendTextCmd, &sendTextWindow)
 	addJSONFlag(sendTextCmd, &sendTextJSON)
+	sendTextCmd.Flags().BoolVar(&sendTextEnter, "enter", false, "Paste the text, then press Enter. For an agent, print an ID for read-agent --answer-to")
 	sendTextCmd.Flags().BoolVar(&sendTextAllowBlocked, "allow-blocked", false, "From a pane, type into a pane that waits on a prompt. Read the prompt first")
 	return sendTextCmd
 }

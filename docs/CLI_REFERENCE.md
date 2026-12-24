@@ -1954,8 +1954,11 @@ tuios send-text <text> [flags]
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
 - `-w, --window <id-or-name>`: Target window (default: focused)
+- `--enter`: Paste the text and press the Enter key of the program in the pane. For an agent, the command prints an ID for [`read-agent --answer-to`](#tuios-read-agent)
 - `--allow-blocked`: From a pane, type into a pane that waits on a prompt. Read the prompt first
-- `--json`: Output the result as JSON. Without it the command prints nothing, and a failure exits `1`
+- `--json`: Output the result as JSON. Without it and without `--enter` the command prints nothing. A failure exits `1`
+
+To give an agent work, use [`tuios tell-agent`](#tuios-tell-agent). It proves that the agent took the text.
 
 **Examples:**
 ```bash
@@ -3315,7 +3318,10 @@ tuios queue -w build 'make the backoff jitter configurable'
 
 # What waits, and drop one message
 tuios queue ls
-tuios queue rm q3
+tuios queue rm q3-7f2a41
+
+# The answer to a queued message
+tuios read-agent -w build --answer-to q3-7f2a41 --wait
 
 # Everything queued for one pane
 tuios queue rm --all -w build
@@ -4064,6 +4070,9 @@ tuios read-agent [window] [flags]
 - `-w, --window <id-or-name>`: Target window (default: focused)
 - `--list <n>`: Print the last N finished turns, one line each, 1 to 50
 - `--turn <key>`: Print the turn with this key, as `--list` prints it
+- `--answer-to <id>`: Print the answer to this prompt only, or its state
+- `--wait`: With `--answer-to`, wait until the answer is there or no answer will come
+- `--timeout <ms>`: With `--wait`, the longest wait (default 300000)
 - `--json`: Print the [`read-agent`](protocol.md#read-agent) result
 
 **Examples:**
@@ -4076,7 +4085,69 @@ tuios read-agent -s build:api -w review --list 5
 
 # A turn from the list
 tuios read-agent -s build:api -w review --turn 7c0e5a52-3f0e-4f0c-9b43-0c8f6f3f2f11.step-4
+
+# The answer to one prompt
+tuios read-agent -w api --answer-to q3-7f2a41 --wait
 ```
+
+#### The answer to one prompt
+
+`tuios tell-agent`, `tuios queue` and `tuios send-text --enter` print an ID for the
+text that they send. The JSON result of `tuios ask-agent` has it as `id`. With
+`--answer-to`, tuios looks for that text in the conversation of the agent, at
+the time it was typed. An older answer to the same text is never printed.
+
+| Status | What it means | Exit status |
+| --- | --- | --- |
+| `answered` | The answer follows. | 0 |
+| `queued` | The text waits in the queue. It is not typed yet. | 2 |
+| `working` | The agent took the text and works on it. | 2 |
+| `not-taken` | The text was typed. The agent has not taken it. It can still be in the input box. | 2, or 3 when time does not help |
+| `asks` | The agent waits on a prompt. Read it with `tuios peek-prompt`. | 3 |
+| `unclear` | The agent took a text, but its conversation does not have this one. | 3 |
+| `stopped` | The turn ended without an answer. | 4 |
+| `gone` | The pane closed, the agent left, or the text left the queue before it was typed. | 4 |
+
+An error, such as an ID that the daemon does not know, exits with 1. The daemon
+keeps the last 256 prompts in memory. A live upgrade keeps them. A restart
+forgets them, and an old ID then never names a new prompt. The last part of the
+ID changes with each start of the daemon.
+
+An agent can take two texts in one turn. Both IDs then give the same answer, and
+a note says so.
+
+### `tuios tell-agent`
+
+Send a text to an agent, and prove that it took it.
+
+```bash
+tuios tell-agent build 'Add a test for the retry'
+tuios read-agent -w build --answer-to q3-7f2a41 --wait
+```
+
+The command types the text through the [queue](#tuios-queue) of the pane, so it
+waits until the agent is at rest and never types over a prompt. Then it waits
+until the conversation of the agent has the text. That is the proof. It prints
+the ID of the text and the command that reads the answer.
+
+It works with Claude Code, Codex, Antigravity and protocol panes, because tuios
+can read their conversations. For another program it types nothing and says why.
+It needs the access for `tuios queue` and for `tuios read-agent`.
+
+**Usage:**
+```bash
+tuios tell-agent PANE TEXT... [flags]
+```
+
+**Flags:**
+- `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
+- `--timeout <ms>`: How long to wait until the agent takes the text (default 60000)
+- `--json`: Print the [`read-agent`](protocol.md#read-agent) result
+
+The exit status is 0 when the agent took the text, 2 when it did not take it
+yet, 3 when someone must look at the pane, and 4 when it cannot take it. When
+the time runs out, the text stays in the queue. Do not send it again. Look at
+its state with `tuios read-agent --answer-to`.
 
 ### `tuios agent-log`
 
@@ -5651,6 +5722,7 @@ These agent commands have a section of their own elsewhere in this file:
 | `tuios set-agent-session <id> --harness <h>` | Record which conversation a pane's agent runs, for a later resume, without changing its state |
 | `tuios resume-agent [-w pane] [--dry-run]` | Type the pane's recorded conversation's resume command into its shell, after a daemon restart |
 | `tuios queue <text>` | Leave a message for an agent that is typed as a prompt when it comes to rest, never over a prompt it waits on and never twice. `queue ls` lists what waits, `queue rm ID` or `queue rm --all -w PANE` drops it. See [`tuios queue`](#tuios-queue) |
+| `tuios tell-agent PANE <text>` | Send a text to an agent and prove that it took it. See [`tuios tell-agent`](#tuios-tell-agent) |
 | `tuios review [SESSION]` | Show what the agent in a pane changed against its base, with the notes left on it. `review note FILE:LINE TEXT` leaves one, `review notes` lists them, `review send` sends the unsent ones to the agent as one queued message. See [`tuios review`](#tuios-review) |
 | `tuios start-agent <agent>` | Start an agent in a new pane and return once it shows it is at its prompt, optionally typing a first `--prompt`. `-s HOST:SESSION` starts it on another machine, in its checkout of the repository you are in. `--protocol acp\|codex` runs it headless as a transcript. See [above](#tuios-start-agent) |
 | `tuios agent-proto --protocol P -- <agent>` | The pane program of `start-agent --protocol`: run an agent headless over ACP or the Codex app-server and show it as a transcript. See [above](#tuios-agent-proto) |
@@ -5825,6 +5897,10 @@ its turn, up to `--timeout`. The JSON reply has `queued_behind` and
 (`agent_blocked`), because the question would answer its prompt. It also
 refuses an ask that closes a loop with an ask already in flight, so two agents
 cannot wait on each other.
+
+The JSON reply has `id`. When the time runs out, or the call fails with
+`prompt_stalled`, the text names this ID. Read the answer later with
+[`tuios read-agent --answer-to`](#tuios-read-agent).
 
 ### `tuios set-agent-quiet`
 

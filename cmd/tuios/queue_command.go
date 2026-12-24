@@ -50,7 +50,7 @@ reads ls or rm, put -- before it.`,
   tuios queue ls -w build
 
   # Drop one message, or everything queued for a pane
-  tuios queue rm q3
+  tuios queue rm q3-7f2a41
   tuios queue rm --all -w build`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -146,6 +146,7 @@ func runQueuePrompt(sessionName, window, text string, jsonOutput bool) error {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
 	fmt.Println(describeQueued(res.ID, window, res.Position, res.Delivering) + t.on())
+	fmt.Print(answerHint(sessionName, window, res.ID, true))
 	return nil
 }
 

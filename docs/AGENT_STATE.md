@@ -170,14 +170,15 @@ Those scripts send herdr's protocol to `HERDR_SOCKET_PATH`.
 ## Agents talking to agents
 
 An agent pane is a window, addressed with `-w` by id or name like any other.
-Four verbs carry everything between agents and the person:
+These commands carry everything between agents and the person:
 
 | Verb | What it does |
 | --- | --- |
 | `tuios send-agent-message` | Leaves a message in a pane's inbox, or `human`'s, without touching its keyboard. Threads with `--reply-to`, files with `--attach` or the session stash |
 | `tuios read-agent-messages`, `tuios wait-for agent-message` | Read the inbox, or block until mail arrives |
 | `tuios ask-agent` | Types a question at an agent that is at its prompt, submits it, and returns its answer: the agent's text since the question from its transcript, or what the pane printed for an agent with no transcript (a full-screen agent redraws, so its new lines can be empty). Refuses a pane on `needs_input` (`agent_blocked`), since the text would answer its prompt |
-| `tuios read-agent` | Prints the last finished answer of an agent, whole, with the question that it answers, for Claude Code, Codex, Antigravity and protocol panes. You may read a pane when you may capture it |
+| `tuios read-agent` | Prints the last finished answer of an agent, whole, with the question that it answers, for Claude Code, Codex, Antigravity and protocol panes. You may read a pane when you may capture it. `--answer-to ID` prints the answer to one prompt, or its state |
+| `tuios tell-agent` | Sends a text to an agent through its queue, and proves that the agent took it. Prints an ID for `tuios read-agent --answer-to` |
 | `tuios ask-human` | Puts a question with fixed answers in the Inbox and returns your answer. While the call waits, the asking pane shows `needs_input` with the question as its note |
 
 What keeps it safe: every body an agent reads is fenced as untrusted data and
@@ -5128,8 +5129,12 @@ types it the moment the agent comes to rest.
 ```bash
 tuios queue -w build 'make the backoff jitter configurable'
 tuios queue ls
-tuios queue rm q3
+tuios queue rm q3-7f2a41
 ```
+
+The ID also gives the answer to this message and to no other:
+`tuios read-agent -w build --answer-to q3-7f2a41 --wait`. `tuios tell-agent` queues
+a message and waits until the conversation of the agent has it.
 
 The verbs are `queue-prompt`, `list-queued` and `cancel-queued`
 ([protocol.md](protocol.md#agent-review-triage-and-queue-verbs)).

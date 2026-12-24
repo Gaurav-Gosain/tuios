@@ -967,7 +967,7 @@ With --json, the command prints the template as JSON.`,
 	rootCmd.AddCommand(newWorktreeCommand(), newFanCommand(), newStartAgentCommand(), newDelegateCommand(), newXpanesCommand(), newCloseWorkspaceCommand(), newCloseWindowCommand(), newClearHistoryCommand(), newTimeMarksCommand(), newRecordPaneCommand(), newPipePaneCommand())
 	rootCmd.AddCommand(newAgentHookCommand(), newAgentStatusLineCommand(), newIntegrationCommand(), newDoctorCommand(), newMCPCommand())
 	rootCmd.AddCommand(newTmuxCommand(), newTmuxShimCommand(), newTmuxPaneCommand())
-	rootCmd.AddCommand(newAgentProtoCommand(), newAgentLogCommand(), newReadAgentCommand(), newNotifyCommand(), newStatusCommand(), newPairCommand())
+	rootCmd.AddCommand(newAgentProtoCommand(), newAgentLogCommand(), newReadAgentCommand(), newTellAgentCommand(), newNotifyCommand(), newStatusCommand(), newPairCommand())
 	rootCmd.AddCommand(newHerdrGroupCommand("pane"), newHerdrGroupCommand("notification"))
 	rootCmd.AddCommand(newPluginsCommand(), newPluginCellCommand(), newPluginNotifyCommand())
 	rootCmd.AddCommand(newCpCommand(), newTransfersCommand())

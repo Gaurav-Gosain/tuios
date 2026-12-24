@@ -338,7 +338,7 @@ never twice:
 ```sh
 tuios queue -s work -w review 'when you are done, also check the retry path'
 tuios queue ls -s work
-tuios queue rm -s work q3        # changed your mind; only what you queued
+tuios queue rm -s work q3-7f2a41  # changed your mind; only what you queued
 ```
 
 A message the agent did not take is marked `stalled`, opens a question in the

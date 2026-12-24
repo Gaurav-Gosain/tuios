@@ -704,6 +704,7 @@ func askGrace(readyTimeout, timeout int) time.Duration {
 
 func printAskReply(w io.Writer, raw json.RawMessage, host string) error {
 	var res struct {
+		ID           string `json:"id"`
 		Name         string `json:"name"`
 		Window       string `json:"window"`
 		SettledBy    string `json:"settled_by"`
@@ -735,6 +736,9 @@ func printAskReply(w io.Writer, raw json.RawMessage, host string) error {
 	}
 	if res.SettledBy == "timeout" {
 		fmt.Fprintln(w, "the timeout elapsed rather than the agent finishing, so the reply may be partial.")
+		if res.ID != "" {
+			fmt.Fprintf(w, "To wait for the whole answer, run tuios read-agent --answer-to %s --wait with the same -s and -w.\n", plainLine(res.ID))
+		}
 	}
 	return nil
 }

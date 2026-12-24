@@ -81,6 +81,12 @@ func upgradeKeepsQueuedMessages(t *testing.T, env ...string) {
 	if fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Fatalf("ASSERTION: the new daemon lists %v, and the old one answered ok for %v", after, before)
 	}
+	for _, row := range before {
+		out, _ := tuiosCLI(t, base, "read-agent", "-s", s.sess, "-w", s.win, "--answer-to", fmt.Sprint(row["id"]))
+		if !strings.Contains(out, "it waits in the queue") {
+			t.Errorf("ASSERTION: after the upgrade the ID %v gives:\n%s", row["id"], out)
+		}
+	}
 	if st := readAgentState(t, base, s.sess, s.win); st.State != "working" {
 		t.Fatalf("the agent is %s after the upgrade, want working", st.State)
 	}

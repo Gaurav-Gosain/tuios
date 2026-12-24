@@ -22,6 +22,10 @@ type readAgentOptions struct {
 	list    int
 	turn    string
 	json    bool
+
+	answerTo string
+	wait     bool
+	timeout  int
 }
 
 func newReadAgentCommand() *cobra.Command {
@@ -37,6 +41,13 @@ Check the question before you use the answer. A background task, a hook or the
 harness can start a turn. In that case, tuios shows what started the turn and
 the last question for context. An open turn appears separately with the last
 thing the agent said. A later turn can also end without an answer.
+
+To get the answer to one text and no other, give its ID to --answer-to.
+tell-agent, queue, ask-agent and send-text --enter print an ID. The text is
+answered, or tuios says one of these: not taken yet, taken and the agent works
+on it, the agent asks something, stopped, or gone. Add --wait to wait for one
+that lasts. With --answer-to, the exit status is 0 for an answer, 2 for not
+yet, 3 when someone must look at the pane, and 4 when no answer will come.
 
 Use --list to find finished turns, including earlier conversations in the pane.
 Copy a key from the list to --turn. A turn that continued after a compaction
@@ -55,6 +66,9 @@ tuios omits thinking and masks likely secrets.`,
   tuios read-agent -w build --list 5
   tuios read-agent -w build --turn 7c0e5a52-3f0e-4f0c-9b43-0c8f6f3f2f11.step-4
 
+  # Wait for the answer to the text that has this ID
+  tuios read-agent -w build --answer-to q3-7f2a41 --wait
+
   # An agent on another machine
   tuios read-agent -s build:api -w review`,
 		Args: cobra.MaximumNArgs(1),
@@ -68,6 +82,16 @@ tuios omits thinking and masks likely secrets.`,
 			if c.Flags().Changed("list") && o.list < 1 {
 				return errors.New("--list is 1 to 50")
 			}
+			switch {
+			case o.answerTo != "" && (o.list > 0 || o.turn != ""):
+				return errors.New("give --answer-to without --list and --turn")
+			case o.answerTo == "" && (o.wait || c.Flags().Changed("timeout")):
+				return errors.New("--wait and --timeout go with --answer-to")
+			case o.timeout < 1:
+				return errors.New("--timeout is 1 or more milliseconds")
+			case o.answerTo != "":
+				return runReadAnswer(o, os.Stdout)
+			}
 			return runReadAgent(o, os.Stdout)
 		},
 	}
@@ -75,6 +99,9 @@ tuios omits thinking and masks likely secrets.`,
 	addWindowFlag(cmd, &o.window)
 	cmd.Flags().IntVar(&o.list, "list", 0, "Print the last N finished turns, one line each, 1 to 50")
 	cmd.Flags().StringVar(&o.turn, "turn", "", "Print the turn with this key, as --list prints it")
+	cmd.Flags().StringVar(&o.answerTo, "answer-to", "", "Print the answer to the text with this ID, or what became of the text")
+	cmd.Flags().BoolVar(&o.wait, "wait", false, "With --answer-to: wait for the answer")
+	cmd.Flags().IntVar(&o.timeout, "timeout", 300000, "With --wait: milliseconds to wait")
 	addJSONFlag(cmd, &o.json)
 	return cmd
 }
@@ -107,6 +134,14 @@ func printReadAgent(w io.Writer, raw json.RawMessage, host string, list bool) er
 		name += " on " + plainLine(host)
 	}
 	fmt.Fprintln(w, name+": state "+plainLine(res.State))
+	label := "finished turn"
+	if res.Prompt != nil {
+		fmt.Fprintln(w, answerStatus(res.Prompt))
+		label = "answer to " + plainLine(res.Prompt.ID)
+		if res.Prompt.Status != session.PromptAnswerAnswered {
+			label = "turn of " + plainLine(res.Prompt.ID)
+		}
+	}
 	if res.Open != nil {
 		printOpenTurn(w, res, name)
 	}
@@ -120,7 +155,7 @@ func printReadAgent(w io.Writer, raw json.RawMessage, host string, list bool) er
 		t := res.Turns[0]
 		res.Turns = res.Turns[1:]
 		if !list {
-			printFinishedTurn(w, name, "finished turn", t)
+			printFinishedTurn(w, name, label, t)
 			continue
 		}
 		fmt.Fprintf(w, "turns from %s, conversation %s\n", plainLine(t.Harness), plainLine(t.Conversation))

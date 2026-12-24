@@ -165,6 +165,32 @@ For a longer turn, it looks further back for the question.
 A long answer keeps its last 256 KiB. Protocol panes keep up to 16 turns
 and 1 MiB of answers until the daemon restarts.
 
+### The answer to one text
+
+To give a worker a text and get the answer to that text, do not type into its
+pane. Use `tell-agent`, and keep the ID that it prints:
+
+```sh
+tuios tell-agent -s crew-api api-docs 'Which pages are left?'
+tuios read-agent -s crew-api -w api-docs --answer-to q3-7f2a41 --wait
+```
+
+`tell-agent` exits with 0 only when the conversation of the worker has the text.
+It works with Claude Code, Codex and Antigravity. For another agent it types
+nothing and says why. `queue` and `send-text --enter` print an ID too.
+
+`read-agent --answer-to` never prints the answer to an older text. Its exit
+status tells you what to do:
+
+| Exit | What it means | What to do |
+| --- | --- | --- |
+| 0 | The answer is there. | Use it. |
+| 2 | The text waits, or the worker works on it. | Wait. Do not send the text again. |
+| 3 | The worker asks something, or the text is still in its input box. | Look with `peek-prompt` or `capture-pane`. |
+| 4 | The turn stopped, the worker left, or the text left the queue. | No answer comes. Decide if you send it again. |
+
+A daemon restart forgets the IDs. Then use `--list`.
+
 `capture-pane` takes the window as `-w` or as its argument
 (`capture-pane -s crew-api api-docs`), and refuses the two when they name
 different windows. It is a quick look at the screen. A full-screen agent redraws,

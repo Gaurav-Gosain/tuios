@@ -23,6 +23,7 @@ To give an agent work:
 | --- | --- | --- |
 | Its first task, as it starts | `--prompt` on `worktree new`, `start-agent` or `fan` | Always, for the first task. The prompt waits for the agent to be at its prompt. |
 | Its next task, once it is at rest | `tuios queue -s SESSION -w NAME 'Then run the migrations.'` | The agent is busy, and you do not wait for it. |
+| Its next task, with proof that it took it | `tuios tell-agent -s SESSION NAME 'Then run the migrations.'` | You need the answer to this text later. It prints an ID for `read-agent --answer-to`. |
 | An answer, now | `tuios ask-agent -s SESSION -w NAME 'Is the retry safe?'` | You block until it answers: 5 minutes by default, more with `--timeout`. |
 | A note it reads when it can | `tuios send-agent-message -s SESSION -w NAME 'main moved, rebase'` | It types nothing. Use it for news, not for a task. |
 
