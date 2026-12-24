@@ -636,3 +636,26 @@ func TestOnlyOneFunctionPlacesACaller(t *testing.T) {
 		t.Error("setup: pane_speaker.go reads none of the records")
 	}
 }
+
+// TestAnExecLineIsKnownByItsProcess: an exec line holds the default because the
+// daemon started its shell. Another process that has the same pid later does not.
+func TestAnExecLineIsKnownByItsProcess(t *testing.T) {
+	skipWithoutPeerPID(t)
+	d, _, a1, _, _ := scopeFixture(t)
+	line := exec.Command("/bin/sleep", "300")
+	line.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := d.startExecGroup(line); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = line.Process.Kill(); _ = line.Wait() })
+	capture := []byte(`{"session":"a","window":"` + a1 + `"}`)
+	if _, _, verr := d.admitVerb(connOfPID(d, line.Process.Pid), "capture-pane", capture); verr != nil {
+		t.Errorf("an exec line may not capture a pane: %v", verr)
+	}
+	d.execGroupsMu.Lock()
+	d.execGroups[line.Process.Pid]--
+	d.execGroupsMu.Unlock()
+	if _, _, verr := d.admitVerb(connOfPID(d, line.Process.Pid), "capture-pane", capture); verr == nil {
+		t.Error("ASSERTION: a process with the pid of an ended exec line may capture a pane")
+	}
+}

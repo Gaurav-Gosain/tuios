@@ -180,7 +180,7 @@ type Daemon struct {
 	selfPID       int
 	sharedProcess bool
 	execGroupsMu  sync.Mutex
-	execGroups    map[int]struct{}
+	execGroups    map[int]uint64
 
 	protocolPanes sync.Map
 	protoTurns    protocolTurns

@@ -62,9 +62,9 @@ func (d *Daemon) startExecGroup(cmd *exec.Cmd) error {
 		return err
 	}
 	if d.execGroups == nil {
-		d.execGroups = make(map[int]struct{})
+		d.execGroups = make(map[int]uint64)
 	}
-	d.execGroups[cmd.Process.Pid] = struct{}{}
+	d.execGroups[cmd.Process.Pid], _ = procinfo.StartTime(cmd.Process.Pid)
 	return nil
 }
 
@@ -81,9 +81,16 @@ func (d *Daemon) inExecGroup(pid int) bool {
 	}
 	d.execGroupsMu.Lock()
 	defer d.execGroupsMu.Unlock()
-	_, byGroup := d.execGroups[pgid]
-	_, bySession := d.execGroups[sid]
-	return byGroup || bySession
+	return d.leadsExecLocked(pgid) || d.leadsExecLocked(sid)
+}
+
+func (d *Daemon) leadsExecLocked(pid int) bool {
+	start, known := d.execGroups[pid]
+	if !known {
+		return false
+	}
+	now, runs := procinfo.StartTime(pid)
+	return !runs || now == start
 }
 
 func (d *Daemon) inDaemonGroup(pid int) bool {
