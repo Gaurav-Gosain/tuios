@@ -3,17 +3,16 @@
 package main
 
 import (
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
-	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/sockpath"
 )
 
-func liveDaemonSockets() []string {
+func liveDaemonSockets() ([]string, error) {
 	var bases []string
 	for _, b := range []string{sockpath.BaseDir(), sockpath.OtherDir()} {
 		if b != "" && !slices.Contains(bases, filepath.Clean(b)) {
@@ -36,11 +35,13 @@ func liveDaemonSockets() []string {
 			}
 		}
 		for _, sock := range cands {
-			if conn, err := net.DialTimeout("unix", sock, time.Second); err == nil {
+			if conn, err := daemonsock.Dial(sock); err == nil {
 				_ = conn.Close()
 				live = append(live, sock)
+			} else if !daemonsock.Absent(err) {
+				return nil, err
 			}
 		}
 	}
-	return live
+	return live, nil
 }

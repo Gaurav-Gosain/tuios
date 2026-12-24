@@ -23,8 +23,8 @@ func ensureDaemon() error {
 	if err := session.CheckSocketEnv(); err != nil {
 		return err
 	}
-	if session.IsDaemonRunning() {
-		return nil
+	if running, err := session.DaemonAvailable(); err != nil || running {
+		return err
 	}
 
 	n, _ := fmt.Println("Starting tuios daemon...")
@@ -87,8 +87,8 @@ func startDaemonBackground(daemonArgs ...string) error {
 	childGone := false
 	var childErr error
 	for {
-		if session.IsDaemonRunning() {
-			return nil
+		if running, err := session.DaemonAvailable(); err != nil || running {
+			return err
 		}
 		if time.Now().After(deadline) {
 			break

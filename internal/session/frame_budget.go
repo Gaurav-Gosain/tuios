@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -167,7 +168,15 @@ func (d *Daemon) admitConnection(conn net.Conn, open *atomic.Int64, limit int64)
 	return d.admitConnectionWith(conn, open, limit, d.refuseConnection)
 }
 
+// A burst of probes can fill the limit before any of their handlers get
+// to run. At the limit, give runnable handlers one turn to release slots
+// without waiting for a client to read or write.
 func (d *Daemon) admitConnectionWith(conn net.Conn, open *atomic.Int64, limit int64, refuse func(net.Conn)) bool {
+	if open.Add(1) <= limit {
+		return true
+	}
+	open.Add(-1)
+	runtime.Gosched()
 	if open.Add(1) <= limit {
 		return true
 	}

@@ -18,6 +18,7 @@ import (
 	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/handover"
@@ -50,7 +51,9 @@ func runAttach(sessionName string, createIfMissing bool) error {
 		return err
 	}
 
-	if !session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if !running {
 		session.ReportBeforeStart(os.Stdout, sessionName)
 		if err := ensureDaemon(); err != nil {
 			return err
@@ -664,6 +667,9 @@ func runListClients(jsonOutput bool) error {
 func runListSessions(jsonOutput bool) error {
 	diag := session.DiagnoseDaemon()
 	if !diag.Running() {
+		if diag.State == session.DaemonUnreachable || diag.State == session.DaemonPermissionDenied {
+			return &diagnosticError{What: diag.Explain(), Err: diag.Err}
+		}
 		return listSavedSessions(diag, jsonOutput)
 	}
 
@@ -1089,7 +1095,9 @@ func runDaemon(foreground, disableAutoRestore bool) error {
 	if err := session.CheckSocketEnv(); err != nil {
 		return err
 	}
-	if session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if running {
 		pid := session.GetDaemonPID()
 		if pid > 0 {
 			return errfmt.Errorf("a daemon is already running (PID %d). Stop it with 'tuios kill-server' first, or use it as it is", pid)
@@ -1139,6 +1147,9 @@ func foregroundDaemonConfig() *session.DaemonConfig {
 
 func runKillDaemon(restart bool) error {
 	diag := session.DiagnoseDaemon()
+	if errors.Is(diag.Err, daemonsock.ErrBusy) {
+		return diag.Err
+	}
 	if restart && diag.State == session.DaemonRunning {
 		if err := session.MarkRestart(); err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: the clients do not wait for the new daemon: %v\n", err)

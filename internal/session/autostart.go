@@ -1,10 +1,10 @@
 package session
 
 import (
-	"net"
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
@@ -36,8 +36,8 @@ var (
 // already-running daemon keeps the settings it started with, since they are
 // its own and it outlives this process.
 func EnsureDaemonRunningWith(version string, cfg *DaemonConfig) error {
-	if IsDaemonRunning() {
-		return nil
+	if running, err := DaemonAvailable(); err != nil || running {
+		return err
 	}
 
 	inProcessDaemonOnce.Do(func() {
@@ -71,10 +71,13 @@ func waitForDaemon(timeout time.Duration) error {
 
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		conn, err := net.DialTimeout("unix", socketPath, 100*time.Millisecond)
+		conn, err := daemonsock.DialTimeout(socketPath, time.Until(deadline))
 		if err == nil {
 			_ = conn.Close()
 			return nil
+		}
+		if !daemonsock.Absent(err) {
+			return err
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrcli"
@@ -1203,8 +1204,13 @@ func (d *Daemon) Start() error {
 	}()
 
 	if _, err := os.Stat(socketPath); err == nil {
-		if isDaemonRunningAt(socketPath) {
+		conn, err := daemonsock.ProbeLocked(socketPath)
+		if err == nil {
+			_ = conn.Close()
 			return errfmt.Errorf("daemon already running at %s", socketPath)
+		}
+		if !daemonsock.Absent(err) {
+			return err
 		}
 		if err := os.Remove(socketPath); err != nil {
 			return errfmt.Errorf("failed to remove stale socket: %w", err)
@@ -2286,12 +2292,28 @@ func (d *Daemon) stallScan(now time.Time) {
 }
 
 func isDaemonRunningAt(socketPath string) bool {
-	conn, err := net.DialTimeout("unix", socketPath, time.Second)
-	if err != nil {
-		return false
+	return !daemonsock.Absent(probeListener(socketPath))
+}
+
+func probeListener(path string) error {
+	conn, err := daemonsock.Dial(path)
+	if err == nil {
+		_ = conn.Close()
 	}
-	_ = conn.Close()
-	return true
+	return err
+}
+
+// DaemonAvailable distinguishes an absent daemon from a failed probe.
+func DaemonAvailable() (bool, error) {
+	path, err := GetSocketPath()
+	if err != nil {
+		return false, err
+	}
+	err = probeListener(path)
+	if daemonsock.Absent(err) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (d *Daemon) writePidFile() error {
@@ -2302,7 +2324,8 @@ func (d *Daemon) writePidFile() error {
 	return os.WriteFile(pidPath, []byte(strconv.Itoa(os.Getpid())), 0600)
 }
 
-// IsDaemonRunning checks if a daemon is already running.
+// IsDaemonRunning treats an inconclusive probe as occupied. Use DaemonAvailable
+// to report connection failures before starting a daemon.
 func IsDaemonRunning() bool {
 	socketPath, err := GetSocketPath()
 	if err != nil {

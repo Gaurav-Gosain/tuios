@@ -76,7 +76,9 @@ Press q or Ctrl-C to quit.`,
 }
 
 func runRailView(fit bool) error {
-	if !session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if !running {
 		return errfmt.Errorf("the tuios daemon is not running. Start tuios, then run rail-view again")
 	}
 	client := session.NewTUIClient()

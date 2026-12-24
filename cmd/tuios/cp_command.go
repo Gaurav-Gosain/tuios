@@ -382,7 +382,9 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 		out = outPlain
 	}
 
-	if !session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if !running {
 		if o.json {
 			if err := spawnDaemon(); err != nil {
 				return err

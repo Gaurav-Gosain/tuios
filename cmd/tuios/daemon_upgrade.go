@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsync"
@@ -290,6 +291,9 @@ func upgradeLive(say func(string, ...any), binary string) (upgradeOutcome, error
 				reason:  fmt.Sprintf("the daemon (%s, pid %d) speaks a control protocol this tuios does not", cmp.Or(mismatch.DaemonVersion, "unknown version"), mismatch.DaemonPID),
 				running: true, from: mismatch.DaemonVersion, err: err,
 			}
+		}
+		if errors.Is(err, daemonsock.ErrBusy) {
+			return o, err
 		}
 		if !session.IsDaemonRunning() {
 			return o, &notLiveError{reason: "no daemon is running", err: err}

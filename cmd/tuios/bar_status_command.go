@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -94,6 +95,9 @@ after a pause that grows to a minute.`,
 func readBarStatus() barStatus {
 	client, err := dialVerb()
 	if err != nil {
+		if errors.Is(err, daemonsock.ErrBusy) || errors.Is(err, os.ErrPermission) {
+			return barStatusError(err)
+		}
 		return barStatusOff()
 	}
 	defer func() { _ = client.Close() }()
@@ -276,6 +280,9 @@ func followBarStatus(w io.Writer) error {
 		cerr, refused := errors.AsType[barCallError](err)
 		if refused {
 			line = barStatusError(cerr.err)
+		} else if errors.Is(err, daemonsock.ErrBusy) || errors.Is(err, os.ErrPermission) {
+			line = barStatusError(err)
+			refused = true
 		}
 		if err := emit(line); err != nil {
 			return err

@@ -3,15 +3,14 @@
 package session
 
 import (
-	"net"
 	"os"
 	"os/signal"
 	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
@@ -94,7 +93,7 @@ func daemonSocketPID() (int, bool) {
 	if err != nil {
 		return 0, false
 	}
-	conn, err := net.DialTimeout("unix", socketPath, time.Second)
+	conn, err := daemonsock.Dial(socketPath)
 	if err != nil {
 		return 0, false
 	}

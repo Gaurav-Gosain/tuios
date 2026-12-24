@@ -14,6 +14,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/fang"
 	"github.com/Gaurav-Gosain/tuios/internal/handover"
@@ -163,6 +164,9 @@ func interceptErrors(cmd *cobra.Command, stash *error) {
 
 func requireDaemon() error {
 	d := session.DiagnoseDaemon()
+	if errors.Is(d.Err, daemonsock.ErrBusy) {
+		return daemonsock.ErrBusy
+	}
 	if d.Running() {
 		return nil
 	}
@@ -216,6 +220,9 @@ func localVerbInto(verb string, params any, timeout time.Duration, jsonOutput bo
 }
 
 func explainDialError(err error) error {
+	if errors.Is(err, daemonsock.ErrBusy) {
+		return daemonsock.ErrBusy
+	}
 	if mismatch, ok := errors.AsType[*session.ProtocolMismatchError](err); ok {
 		return mismatch
 	}

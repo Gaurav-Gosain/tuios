@@ -143,7 +143,9 @@ func runDoctorKeepAwake(w io.Writer) error {
 	} else {
 		fmt.Fprintf(w, "Method:   %s, not ready: %s\n", method, detail)
 	}
-	if !session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if !running {
 		fmt.Fprintln(w, "Daemon:   not running. Start tuios to see the hold")
 		return nil
 	}

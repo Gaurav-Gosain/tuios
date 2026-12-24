@@ -3,9 +3,9 @@ package session
 import (
 	"net"
 	"sync/atomic"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
@@ -65,7 +65,7 @@ func dialHub() (net.Conn, error) {
 	if err != nil {
 		return nil, errfmt.Errorf("failed to get socket path: %w", err)
 	}
-	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
+	conn, err := daemonsock.Dial(socketPath)
 	if err != nil {
 		return nil, errfmt.Errorf("failed to connect to daemon: %w", err)
 	}

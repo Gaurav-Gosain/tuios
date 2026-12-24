@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
@@ -310,7 +311,7 @@ func (c *TUIClient) ConnectWithCapabilities(version string, width, height int, c
 	if c.HandshakeTimeout > 0 {
 		dialWait = min(dialWait, c.HandshakeTimeout)
 	}
-	conn, err := net.DialTimeout("unix", socketPath, dialWait)
+	conn, err := daemonsock.DialTimeout(socketPath, dialWait)
 	if err != nil {
 		return errfmt.Errorf("failed to connect to daemon: %w", err)
 	}

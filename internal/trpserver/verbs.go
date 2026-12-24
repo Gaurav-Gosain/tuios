@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/msg"
 	"tuios.dev/trp/session"
@@ -57,7 +58,7 @@ func (q *quota) dial(socketPath string) (*daemonConn, error) {
 }
 
 func dialDaemon(socketPath string) (*daemonConn, error) {
-	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
+	conn, err := daemonsock.Dial(socketPath)
 	if err != nil {
 		return nil, errfmt.Errorf("cannot reach the tuios daemon: %w", err)
 	}

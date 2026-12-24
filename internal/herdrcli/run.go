@@ -7,11 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
@@ -164,8 +164,11 @@ func send(path, id, method string, params map[string]any, timeout time.Duration)
 	if dialTimeout == 0 {
 		dialTimeout = requestTimeout
 	}
-	conn, err := net.DialTimeout("unix", path, dialTimeout)
+	conn, err := daemonsock.DialTimeout(path, dialTimeout)
 	if err != nil {
+		if !daemonsock.Absent(err) {
+			return nil, connError(errorResponse(id, "transport_failed", err.Error()))
+		}
 		return nil, notRunning()
 	}
 	defer func() { _ = conn.Close() }()
@@ -236,7 +239,10 @@ func printStatus(o Options, path string, c *Call) int {
 	running := false
 	var version any
 	var protocol any
-	if resp, err := send(path, c.ID, "ping", map[string]any{}, requestTimeout); err == nil {
+	if resp, err := send(path, c.ID, "ping", map[string]any{}, requestTimeout); err != nil && !NotRunning(err) {
+		printJSON(o.Stderr, err)
+		return 1
+	} else if err == nil {
 		if r, ok := resp["result"].(map[string]any); ok && r["type"] == "pong" {
 			running, version, protocol = true, r["version"], r["protocol"]
 		}
@@ -302,7 +308,10 @@ func printStatus(o Options, path string, c *Call) int {
 
 func printSessions(o Options, path string, c *Call) int {
 	running := false
-	if resp, err := send(path, c.ID, "ping", map[string]any{}, requestTimeout); err == nil {
+	if resp, err := send(path, c.ID, "ping", map[string]any{}, requestTimeout); err != nil && !NotRunning(err) {
+		printJSON(o.Stderr, err)
+		return 1
+	} else if err == nil {
 		r, _ := resp["result"].(map[string]any)
 		running = r["type"] == "pong"
 	}
@@ -323,8 +332,8 @@ func printSessions(o Options, path string, c *Call) int {
 }
 
 // Request sends one method to the herdr socket at path and returns the
-// response line as an object: a result or an error. A socket that cannot
-// be reached is an error in herdr's server_not_running shape. tuios's own
+// response line as an object: a result or an error. Only an absent listener
+// gives an error in herdr's server_not_running shape. tuios's own
 // commands use it to reach the plugin host.
 func Request(path, method string, params map[string]any, timeout time.Duration) (map[string]any, error) {
 	resp, cerr := send(path, "tuios:"+method, method, params, timeout)

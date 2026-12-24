@@ -52,7 +52,10 @@ func TestThePersonCheckDialsOnlySocketsInPrivateFolders(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = os.Chmod(r.dir, 0o700) })
 			}
-			got := liveDaemonSockets()
+			got, err := liveDaemonSockets()
+			if err != nil {
+				t.Fatal(err)
+			}
 			if !slices.Equal(got, r.want) {
 				t.Fatalf("liveDaemonSockets() = %q, want %q", got, r.want)
 			}

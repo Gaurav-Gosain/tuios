@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -74,15 +75,15 @@ func linkIdentityOf(open federation.StreamOpen, pinnedPeer, pairID string) linkI
 func dialForLink(socketPath string, open federation.StreamOpen, id linkIdentity, display, xauthority string) (net.Conn, error) {
 	agent := os.Getenv("SSH_AUTH_SOCK")
 	if open.Human {
-		if conn, err := dialLinkSocket(LinkHumanSocketPath(socketPath), id, agent, display, xauthority); err == nil {
-			return conn, nil
+		if conn, err := dialLinkSocket(LinkHumanSocketPath(socketPath), id, agent, display, xauthority); !daemonsock.Absent(err) {
+			return conn, err
 		}
 	}
 	conn, err := dialLinkSocket(LinkSocketPath(socketPath), id, agent, display, xauthority)
 	if err == nil {
 		return conn, nil
 	}
-	if _, ok := errors.AsType[*linkHandshakeError](err); ok {
+	if !daemonsock.Absent(err) {
 		return nil, err
 	}
 	old, err := daemonPredatesLinkSockets(socketPath)
@@ -92,7 +93,7 @@ func dialForLink(socketPath string, open federation.StreamOpen, id linkIdentity,
 	if !old || id.pinned {
 		return nil, ErrLinkSocketMissing
 	}
-	return net.DialTimeout("unix", socketPath, linkDialTimeout)
+	return daemonsock.Dial(socketPath)
 }
 
 type linkHandshakeError struct{ verr *verbError }
@@ -107,7 +108,7 @@ type linkIdentity struct {
 }
 
 func dialLinkSocket(path string, id linkIdentity, agent, display, xauthority string) (net.Conn, error) {
-	conn, err := net.DialTimeout("unix", path, linkDialTimeout)
+	conn, err := daemonsock.Dial(path)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +130,7 @@ func dialLinkSocket(path string, id linkIdentity, agent, display, xauthority str
 		return &linkConn{Conn: conn, path: path, id: id, token: token}, nil
 	case verr.Code == ErrVerbUnknownVerb:
 		_ = conn.Close()
-		return net.DialTimeout("unix", path, linkDialTimeout)
+		return daemonsock.Dial(path)
 	case verr.Code == ErrVerbInvalidParams && id.link != "":
 		_ = conn.Close()
 		id.link = ""
@@ -182,7 +183,7 @@ type linkConn struct {
 }
 
 func (c *linkConn) NoteClosedOnPurpose() {
-	conn, err := net.DialTimeout("unix", c.path, linkDialTimeout)
+	conn, err := daemonsock.Dial(c.path)
 	if err != nil {
 		return
 	}
@@ -229,7 +230,7 @@ func readLineUnbuffered(conn net.Conn, limit int) ([]byte, error) {
 }
 
 func daemonPredatesLinkSockets(socketPath string) (bool, error) {
-	conn, err := net.DialTimeout("unix", socketPath, linkDialTimeout)
+	conn, err := daemonsock.Dial(socketPath)
 	if err != nil {
 		return false, err
 	}
@@ -272,8 +273,11 @@ func LinkX11Allowed(socketPath string, offer federation.StreamOpen, pinnedPeer, 
 		id = linkIdentity{peer: pinnedPeer, pinned: true, pair: pairID}
 	}
 	peer := id.peer
-	conn, err := net.DialTimeout("unix", LinkSocketPath(socketPath), linkDialTimeout)
+	conn, err := daemonsock.Dial(LinkSocketPath(socketPath))
 	if err != nil {
+		if !daemonsock.Absent(err) {
+			return err
+		}
 		return errors.New("the tuios daemon on this machine is not running")
 	}
 	defer func() { _ = conn.Close() }()

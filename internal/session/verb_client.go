@@ -3,12 +3,11 @@ package session
 import (
 	"bufio"
 	"errors"
-	"net"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -58,7 +57,7 @@ func DialVerbClientAs(clientVersion string) (*VerbClient, error) {
 // DialVerbClientAt is DialVerbClientAs on the socket at socketPath, for a
 // caller that found the daemon's socket some other way than GetSocketPath.
 func DialVerbClientAt(socketPath, clientVersion string) (*VerbClient, error) {
-	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
+	conn, err := daemonsock.Dial(socketPath)
 	if err != nil {
 		return nil, errfmt.Errorf("failed to connect to daemon: %w", err)
 	}
