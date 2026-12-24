@@ -23,8 +23,9 @@ type PluginCell struct {
 	Plugin string `json:"plugin"`
 	ID     string `json:"id"`
 	Side   string `json:"side"`
-	// Text is what the plugin set. The client cleans it before it draws it.
-	Text string `json:"text"`
+	// Text is what the plugin set. It can have colors, so it stays raw here,
+	// and the client cleans it with dockengine.Sanitize before it draws it.
+	Text string `json:"text" wire:"raw"`
 	// Action is the plugin's action a click runs, "" for none.
 	Action string `json:"action,omitempty"`
 	// Pane is a pane of the same plugin that a click on an attached

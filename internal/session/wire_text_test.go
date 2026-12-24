@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"net"
 	"path/filepath"
 	"reflect"
@@ -111,9 +112,48 @@ func eachText(v reflect.Value, path string, fn func(path, s string)) {
 
 // TestEveryPayloadHasCleanText fills each text field of each payload with
 // control characters. What a daemon sends has none once parsed. The fields and
-// types that stay raw are listed here, so a new one needs a reason.
+// types that stay raw are listed here, so a new one needs a reason. Each raw
+// field names the places where the client cleans it or only compares it.
 func TestEveryPayloadHasCleanText(t *testing.T) {
-	rawFields := []string{"DirEntry.Name", "DirListingPayload.Dir", "DirChangedPayload.Dir", "DirEnvAsk.Content"}
+	type place struct{ file, fn, expr string }
+	rawFields := map[string][]place{
+		"DirEntry.Name": {
+			{"../app/render_sidebar_files.go", "sidebarFileRow", "printableTitle(row.Name)"},
+			{"../app/render_sidebar_files.go", "sidebarFileTreeRow", "printableTitle(row.Name)"},
+			{"../app/render_sidebar_files.go", "truncPathLeft", "printableRunes(path)"},
+			{"../app/render_path_picker.go", "pathPickerRow", "printableTitle(e.Name)"},
+			{"../app/render_command_palette.go", "paletteRow", "printableTitle(item.Name)"},
+		},
+		"DirListingPayload.Dir": {{"../app/render_path_picker.go", "pathPickerTitle", "printableTitle(pathroot.ContractHome(p.dir, p.home))"}},
+		"DirChangedPayload.Dir": {{"../app/sidebar_files_watch.go", "remoteDirChanged", "fw.dir != dir"}},
+		"DirEnvAsk.Content": {
+			{"../app/env_approval.go", "handleDirEnv", "direnv.Visible(l)"},
+			{"../../cmd/tuios/env_command.go", "showEnvFile", "direnv.Visible(line)"},
+		},
+		"PluginCell.Text": {{"../app/plugin_ui.go", "handlePluginUI", "dockengine.Sanitize(c.Text)"}},
+	}
+	for field, places := range rawFields {
+		for _, p := range places {
+			f, err := parser.ParseFile(token.NewFileSet(), p.file, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, d := range f.Decls {
+				if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name == p.fn {
+					ast.Inspect(fn, func(n ast.Node) bool {
+						e, ok := n.(ast.Expr)
+						found = found || ok && types.ExprString(e) == p.expr
+						return !found
+					})
+				}
+			}
+			if !found {
+				t.Errorf("%s stays raw, and %s in %s does not have %s", field, p.fn, p.file, p.expr)
+			}
+		}
+	}
+	seen := map[string]bool{}
 	rawTypes := []string{
 		"HelloPayload", "AttachPayload", "NewPayload", "KillPayload", "ResurrectPayload", "CreatePTYPayload",
 		"ReadDirPayload", "WatchDirPayload", "TypeAtPromptPayload", "ExecuteCommandPayload", "RemoteCommandPayload",
@@ -143,7 +183,8 @@ func TestEveryPayloadHasCleanText(t *testing.T) {
 		eachText(reflect.ValueOf(out).Elem(), typ.Name(), func(path, s string) {
 			switch {
 			case s == "":
-			case slices.Contains(rawFields, path):
+			case rawFields[path] != nil:
+				seen[path] = true
 				if s != evilText {
 					t.Errorf("%s changed: %q", path, s)
 				}
@@ -153,6 +194,11 @@ func TestEveryPayloadHasCleanText(t *testing.T) {
 				t.Errorf("%s is raw: %q", path, s)
 			}
 		})
+	}
+	for field := range rawFields {
+		if !seen[field] {
+			t.Errorf("no payload has the raw field %s", field)
+		}
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {

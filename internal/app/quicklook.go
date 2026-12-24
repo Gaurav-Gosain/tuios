@@ -944,7 +944,7 @@ func (m *OS) renderQuickLook() (string, int, int) {
 		ql.stripPics = ql.stripPics[:0]
 		c := (*ckCanvas)(nil).reset(innerW, bodyH, ckColor(pal.Canvas))
 		pic = m.drawQuickLook(c, l, dv, innerW, bodyH)
-		title := ql.target.name
+		title := printableTitle(ql.target.name)
 		if ql.target.dir && !strings.HasSuffix(title, "/") {
 			title += "/"
 		}

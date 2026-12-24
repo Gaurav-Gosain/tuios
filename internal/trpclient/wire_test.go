@@ -134,6 +134,8 @@ func evilVerbs(ctx context.Context, c transport.Conn, ss *session.ServerSession)
 	}
 }
 
+// wantClean fails for an error with raw text of the server. A reset can arrive
+// before the text, and then the error has no text of the server.
 func wantClean(t *testing.T, what string, err error) {
 	t.Helper()
 	if err == nil {
@@ -160,7 +162,7 @@ func wantClean(t *testing.T, what string, err error) {
 			texts = append(texts, ve.Hint.Verb, ve.Hint.Command, ve.Hint.Param, ve.Hint.DidYouMean, ve.Hint.Detail, ve.Hint.Confirm, ve.Hint.Table, ve.Hint.Host)
 		}
 	}
-	if !strings.Contains(err.Error(), "EVIL") {
+	if !strings.Contains(err.Error(), "EVIL") && !errors.Is(err, transport.ErrStreamReset) {
 		t.Errorf("%s does not carry the text of the server: %q", what, err)
 	}
 	for _, s := range texts {
