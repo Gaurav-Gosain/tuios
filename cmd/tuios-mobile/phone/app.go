@@ -90,25 +90,28 @@ type App struct {
 	due     atomic.Bool
 	judged  atomic.Pointer[seen]
 
-	ver      *ui.Signal[uint64]
-	clock    *ui.Signal[int64]
-	tab      *ui.Signal[Tab]
-	visited  [tabCount]*ui.Signal[bool]
-	routers  [tabCount]*ui.Router
-	places   []Route
-	newOpen  *ui.Signal[bool]
-	dialog   *ui.Signal[*dialog]
-	note     *ui.Signal[notice]
-	noteN    int
-	noteOff  func()
-	noteUndo func() error
-	after    func(time.Duration, func()) func()
-	lay      *ui.Memo[appui.Layout]
-	inbox    *ui.Memo[Inbox]
-	lit      map[string]int
+	ver     *ui.Signal[uint64]
+	clock   *ui.Signal[int64]
+	tab     *ui.Signal[Tab]
+	visited [tabCount]*ui.Signal[bool]
+	routers [tabCount]*ui.Router
+	places  []Route
+	newOpen *ui.Signal[bool]
+	// newFrom is where New starts: the place of a project, or empty.
+	newFrom     Route
+	pickMachine *ui.Signal[bool]
+	dialog      *ui.Signal[*dialog]
+	note        *ui.Signal[notice]
+	noteN       int
+	noteOff     func()
+	noteUndo    func() error
+	after       func(time.Duration, func()) func()
+	lay         *ui.Memo[appui.Layout]
+	inbox       *ui.Memo[Inbox]
+	lit         map[string]int
 
-	snap Snapshot
-	out  *outbox
+	snap  Snapshot
+	out   *outbox
 	sends sends
 }
 
@@ -116,7 +119,7 @@ type App struct {
 func New(b Backend, h Hooks, set Settings) *App {
 	_ = RegisterFonts()
 	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), snap: b.Snapshot(), lit: map[string]int{},
-		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{})}
+		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{})}
 	a.set.Store(&set)
 	for t := range a.routers {
 		a.visited[t] = ui.NewSignal(Tab(t) == TabHome)

@@ -18,6 +18,8 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 // shot is one frame: what prep sets before the first frame, and what act does
@@ -57,6 +59,26 @@ func shots() []shot {
 		{name: "home-notice", act: func(tt *ui.Tester) { notice() }},
 		{name: "new", act: click("New")},
 		{name: "projects", prep: tab(phone.TabProjects)},
+		{name: "projects-none", prep: func(a *phone.App, b *phonetest.Backend) { b.Machines = nil; a.SetTab(phone.TabProjects) }},
+		{name: "projects-empty", prep: func(a *phone.App, b *phonetest.Backend) {
+			b.Machines = b.Machines[:1]
+			b.Machines[0].State = appui.State{Up: true}
+			a.SetTab(phone.TabProjects)
+		}},
+		{name: "projects-away", prep: func(a *phone.App, b *phonetest.Backend) {
+			b.Machines[0] = phonetest.Down(b.Machines[0])
+			a.SetTab(phone.TabProjects)
+		}},
+		{name: "projects-long", prep: func(a *phone.App, b *phonetest.Backend) {
+			long(b)
+			a.SetTab(phone.TabProjects)
+		}},
+		{name: "projects-new", prep: tab(phone.TabProjects), act: func(tt *ui.Tester) {
+			tt.Scroll(ui.Point{X: 200, Y: 500}, 0, 4000)
+			tt.Advance(time.Second)
+			click("New project")(tt)
+		}},
+		{name: "projects-menu", prep: tab(phone.TabProjects), act: click("Menu of web, devbox · .../src/web")},
 		{name: "terminal", prep: tab(phone.TabTerminal)},
 		{name: "more", prep: tab(phone.TabMore)},
 		{name: "more-away", prep: func(a *phone.App, b *phonetest.Backend) {
@@ -68,6 +90,25 @@ func shots() []shot {
 }
 
 var notice = func() {}
+
+func long(b *phonetest.Backend) {
+	m := &b.Machines[0]
+	m.Name = "gauge-production-eu-west-worker-01"
+	const session = "customer-dashboard-redesign-2026-phase-two"
+	m.State.Sessions = []dc.SessionRow{{Name: session, Dir: "/home/me/src/customers/dashboard/frontend/packages/redesign"}, {Name: "quiet", Dir: "/srv/quiet"}}
+	for i := range m.State.Agents {
+		m.State.Agents[i].Session = session
+		m.State.Agents[i].Name += "-and-the-tests-of-the-upload-queue"
+	}
+	for i := range m.State.Items {
+		m.State.Items[i].Session = session
+	}
+	more := m.State.Agents[4]
+	for _, w := range []string{"w20", "w21"} {
+		more.Window = w
+		m.State.Agents = append(m.State.Agents, more)
+	}
+}
 
 func main() {
 	out := flag.String("out", "frames", "folder for the PNG files")

@@ -541,14 +541,6 @@ func sheetLine(r Row) string {
 	return ""
 }
 
-func shortPath(p string) string {
-	parts := strings.Split(strings.TrimRight(p, "/"), "/")
-	if len(parts) > 3 {
-		return ".../" + strings.Join(parts[len(parts)-2:], "/")
-	}
-	return p
-}
-
 func harnessName(h string) string {
 	h = strings.ToLower(h)
 	switch {

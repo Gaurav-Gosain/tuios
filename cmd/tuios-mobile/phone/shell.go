@@ -37,6 +37,7 @@ func (a *App) shell() {
 	})
 	a.sheet(a.newOpen, "New agent", 0.92, a.newBody)
 	ui.Watch(a.newOpen.Get, func(_, _ bool) { a.look() })
+	a.machinePicker()
 	a.dialogs()
 	a.notices()
 }
@@ -246,10 +247,6 @@ func (a *App) pickOne() {
 	column(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
 		txt("Open an agent to read its conversation.", font.Body, tone.Text2).Style(s.TextAlign(s.Center))
 	})
-}
-
-func (a *App) projects() {
-	a.main(fixed("Projects"), nil, true, func() { todo("The list of projects") })
 }
 
 func (a *App) terminal() { a.main(fixed("Terminal"), nil, false, func() { todo("The last terminal") }) }

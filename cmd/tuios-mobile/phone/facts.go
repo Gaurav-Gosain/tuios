@@ -907,3 +907,11 @@ const (
 	// KeyBarAlways shows it with a keyboard too.
 	KeyBarAlways
 )
+
+func shortPath(p string) string {
+	parts := strings.Split(strings.TrimRight(p, "/"), "/")
+	if len(parts) > 3 {
+		return ".../" + strings.Join(parts[len(parts)-2:], "/")
+	}
+	return p
+}

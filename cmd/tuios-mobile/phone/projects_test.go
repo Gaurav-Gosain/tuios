@@ -1,0 +1,130 @@
+package phone_test
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+func projects(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
+	t.Helper()
+	r := open(t, d, prep...)
+	r.a.SetTab(phone.TabProjects)
+	r.settle()
+	return r
+}
+
+func (r *rig) called(verb string) bool {
+	return slices.ContainsFunc(r.b.Calls(), func(c string) bool { return strings.HasPrefix(c, verb+" ") })
+}
+
+// TestProjectLeadsToItsParts: the card of a project leads to its agents, its
+// terminals and a new agent in it.
+func TestProjectLeadsToItsParts(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := projects(t, d)
+			for _, want := range []string{"web", "api", "tuios", "infra", "dark-mode", "docs-sync"} {
+				r.sees(want)
+			}
+			r.tap("Open the terminal of web")
+			if !r.back() {
+				t.Fatal("Back does not leave the terminal")
+			}
+			r.sees("New project")
+			r.tap("Start an agent in api")
+			r.sees("New agent")
+			r.back()
+			r.sees("New project")
+		})
+	}
+}
+
+// TestProjectsOfOneMachine: a chip leaves the projects of its machine.
+func TestProjectsOfOneMachine(t *testing.T) {
+	r := projects(t, aPhone)
+	r.tap("laptop")
+	r.sees("docs-sync")
+	r.hides("dark-mode")
+	r.tap("All")
+	r.sees("dark-mode")
+}
+
+// TestLongProjectShowsFew: a project with many agents shows a few, and the rest
+// on a touch.
+func TestLongProjectShowsFew(t *testing.T) {
+	r := projects(t, aPhone, func(b *phonetest.Backend) {
+		st := &b.Machines[1].State
+		for i := range 9 {
+			st.Agents = append(st.Agents, dc.Agent{Window: "x" + strconv.Itoa(i), Session: "tuios", Name: "worker-" + strconv.Itoa(i), Harness: "codex", State: dc.AgentIdle, StateAt: phonetest.Ago(0)})
+		}
+		st.Inbox = appui.BuildInbox(st.Agents, st.Items)
+		b.Machines = b.Machines[1:2]
+	})
+	r.hides("worker-8")
+	r.tap("Show all 10 agents")
+	r.sees("worker-8")
+}
+
+// TestProjectChanges: the menu of a project renames and ends it. An end asks
+// first and says what stops.
+func TestProjectChanges(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := projects(t, d)
+			menu := func() { r.tap("Menu of web, devbox · .../src/web") }
+			menu()
+			r.tap("Rename the project")
+			r.sees("Rename")
+			r.tap("Cancel")
+			menu()
+			r.tap("End the project, Its terminals close, and the programs in them stop")
+			r.until("the question shows", func() bool { return r.HasText("End web?") })
+			if r.called("kill-session") {
+				t.Fatal("the project ended before the answer")
+			}
+			r.sees("Its 2 terminals close, and the programs in them stop.")
+			r.tap("End the project")
+			r.until("the project ends", func() bool { return r.called("kill-session") })
+		})
+	}
+}
+
+// TestProjectsWithoutTheRight: a device that may only look changes nothing, and
+// says how to allow it.
+func TestProjectsWithoutTheRight(t *testing.T) {
+	r := projects(t, aPhone, func(b *phonetest.Backend) {
+		b.Machines[0].Rights = allows("list")
+	})
+	r.tap("Start an agent in web")
+	r.hides("New agent")
+	r.tap("OK")
+	r.tap("Menu of web, devbox · .../src/web")
+	r.tap("Rename the project")
+	if r.called("rename-session") || r.called("windows") {
+		t.Fatalf("the app asked %q", r.b.Calls())
+	}
+}
+
+func TestNoProjects(t *testing.T) {
+	r := projects(t, aPhone, func(b *phonetest.Backend) {
+		b.Machines = b.Machines[:1]
+		b.Machines[0].State = appui.State{Up: true}
+	})
+	r.sees("No projects yet")
+	r.tap("New project")
+	r.sees("New project on devbox")
+	r = projects(t, aPhone)
+	r.Scroll(ui.Point{X: 200, Y: 500}, 0, 4000)
+	r.settle()
+	r.tap("New project")
+	r.tap("laptop, 1 project")
+	r.sees("New project on laptop")
+}

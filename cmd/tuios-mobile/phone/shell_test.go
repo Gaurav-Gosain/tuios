@@ -228,7 +228,7 @@ func TestBackLeavesOtherTabsAlone(t *testing.T) {
 	r.tap("Settings")
 	r.sees("This page is not")
 	r.tap("Projects")
-	r.sees("The list of projects")
+	r.sees("New project")
 	r.back()
 	r.sees("2 questions")
 	r.tap("More")
