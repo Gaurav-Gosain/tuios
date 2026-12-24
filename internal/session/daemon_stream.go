@@ -209,6 +209,11 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 func takeChunk(batch []byte, c ptyChunk, sub *ptySubscriber) []byte {
 	if c.frame != nil {
 		if c.frame.take() {
+			if c.frame.pic != nil {
+				if data, _ := c.frame.pic.answer(sub); data != nil {
+					return append(batch, data...)
+				}
+			}
 			for _, part := range c.frame.parts {
 				batch = append(batch, part...)
 			}
@@ -217,6 +222,11 @@ func takeChunk(batch []byte, c ptyChunk, sub *ptySubscriber) []byte {
 	}
 	if sub != nil {
 		sub.queued.Add(-int64(len(c.data)))
+	}
+	if c.pic != nil {
+		if data, _ := c.pic.answer(sub); data != nil {
+			return append(batch, data...)
+		}
 	}
 	return append(batch, c.data...)
 }

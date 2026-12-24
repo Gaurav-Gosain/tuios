@@ -54,11 +54,15 @@ type paneStream struct {
 	subID        string
 	sub          *ptySubscriber
 	pos          int64
+	sentTo       int64
 	cols         int
 	rows         int
 	snap         *TerminalState
 	snapFirst    int64
 	snapIDs      bool
+	images       bool
+	gfx          paneGraphics
+	imageCell    [2]int
 	rowIDs       bool
 	fit          bool
 	yield        bool
@@ -98,6 +102,7 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 		CellHeight int           `json:"cell_height"`
 		Viewer     *ViewerReport `json:"viewer"`
 		RowIDs     bool          `json:"row_ids"`
+		Images     bool          `json:"images"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -133,17 +138,20 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 	}
 	win := state.Windows[idx]
 	ps := &paneStream{d: d, cs: cs, sess: sess, window: win.ID, pty: pty, subID: cs.clientID,
-		fit: p.Fit || p.Yield, yield: p.Yield, repaint: p.Repaint, rowIDs: p.RowIDs, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), quit: make(chan struct{}), owner: d.viewerOwner(cs, p.Yield)}
+		fit: p.Fit || p.Yield, yield: p.Yield, repaint: p.Repaint, rowIDs: p.RowIDs, images: p.Images, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), quit: make(chan struct{}), owner: d.viewerOwner(cs, p.Yield)}
 	if p.LeaseCols > 0 {
 		if verr := ps.admitLease(p.LeaseCols, p.LeaseRows); verr != nil {
 			return nil, verr
 		}
 	}
 
+	defer func() { ps.sentTo = ps.pos }()
 	boot := d.bootID()
 	mode := "snapshot"
 	if p.FromSeq != nil && *p.FromSeq >= 0 && p.BootID != "" && p.BootID == boot {
-		if sub, ok := pty.subscribeAt(ps.subID, *p.FromSeq, false); ok {
+		if ps.images && pty.namedPicturesSince(*p.FromSeq) {
+			mode = "snapshot"
+		} else if sub, ok := pty.subscribeAt(ps.subID, *p.FromSeq, false); ok {
 			mode = "resume"
 			ps.setSub(sub)
 			ps.pos = *p.FromSeq
@@ -223,6 +231,9 @@ func checkLeaseSize(cols, rows int) *verbError {
 
 func (ps *paneStream) setSub(sub *ptySubscriber) {
 	sub.noPace.Store(true)
+	if ps.images {
+		sub.readsPictures(ps.d, ps.cs)
+	}
 	ps.sub = sub
 }
 
@@ -233,7 +244,7 @@ func (ps *paneStream) snapshotSubscribe() *verbError {
 		return newVerbError(ErrVerbBusy, "the daemon has no memory free for a snapshot of the pane now. Nothing was sent. Try again in a few seconds")
 	}
 	for attempt := 0; ; attempt++ {
-		st, first, ids := ps.pty.GetTerminalStateIDs(paneStreamScrollback)
+		st, first, ids, gfx := ps.pty.streamState(paneStreamScrollback, ps.images)
 		if st == nil {
 			release()
 			return newVerbError(ErrVerbInternal, "the pane has no terminal to stream")
@@ -244,9 +255,18 @@ func (ps *paneStream) snapshotSubscribe() *verbError {
 			sub, ok = ps.pty.subscribeSub(ps.subID, st.Seq, true), true
 		}
 		if ok && sub != nil {
+			pictures, room := ps.d.readBudgetFor(ps.cs).acquire(gfx.size(), readBudgetWait)
+			if !room {
+				ps.pty.unsubscribeSub(ps.subID, sub)
+				release()
+				return newVerbError(ErrVerbBusy, "the daemon has no memory free for the pictures of the pane now. Nothing was sent. Try again in a few seconds")
+			}
 			ps.setSub(sub)
-			ps.snap, ps.snapRelease = st, release
-			ps.snapFirst, ps.snapIDs = first, ids
+			ps.snap, ps.snapRelease = st, func() {
+				release()
+				pictures()
+			}
+			ps.snapFirst, ps.snapIDs, ps.gfx = first, ids, gfx
 			ps.pos = st.Seq
 			ps.cols, ps.rows = st.Width, st.Height
 			return nil
@@ -377,14 +397,23 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 			if ps.repaint {
 				return ps.resnap()
 			}
+			if err := ps.writeCell(); err != nil {
+				return err
+			}
 			return ps.writeResize()
+		}
+		pic, end := c.pic, c.end
+		if c.frame != nil {
+			pic, end = c.frame.pic, c.frame.end
+		}
+		if pic != nil {
+			if err := flush(); err != nil {
+				return err
+			}
+			return ps.writePicture(c, pic, end)
 		}
 		data := takeChunk(nil, c, ps.sub)
 		ps.pty.wakePacer()
-		end := c.end
-		if c.frame != nil {
-			end = c.frame.end
-		}
 		if end == 0 {
 			end = ps.pos + int64(len(data))
 		}
@@ -418,6 +447,9 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				return &paneExit{reason: "refused: " + verr.Message}
 			}
 			ps.expireLease()
+			if err := ps.writeCell(); err != nil {
+				return err
+			}
 			ps.sub.out.Trim()
 			if ps.pty.IsExited() && ps.sub.out.Len() == 0 {
 				if quiet++; quiet >= 2 {
@@ -516,11 +548,14 @@ func (ps *paneStream) writeSnap() error {
 	binary.BigEndian.PutUint16(payload[8:10], uint16(st.Width))
 	binary.BigEndian.PutUint16(payload[10:12], uint16(st.Height))
 	payload = append(payload, body...)
-	return ps.writeFrame(paneFrameSnap, payload)
+	if err := ps.writeFrame(paneFrameSnap, payload); err != nil {
+		return err
+	}
+	return ps.writeGraphics()
 }
 
 func (ps *paneStream) dropSnap() {
-	ps.snap = nil
+	ps.snap, ps.gfx = nil, paneGraphics{}
 	if ps.snapRelease != nil {
 		ps.snapRelease()
 		ps.snapRelease = nil
@@ -536,6 +571,17 @@ func (ps *paneStream) writeResize() error {
 }
 
 func (ps *paneStream) writeSeqFrame(typ byte, seq int64, data []byte) error {
+	for len(data) > 2*maxPaneOutputFrame {
+		if err := ps.writeSeqPart(typ, ps.sentTo, data[:maxPaneOutputFrame]); err != nil {
+			return err
+		}
+		data = data[maxPaneOutputFrame:]
+	}
+	ps.sentTo = seq
+	return ps.writeSeqPart(typ, seq, data)
+}
+
+func (ps *paneStream) writeSeqPart(typ byte, seq int64, data []byte) error {
 	var head [paneFrameHeader + 8]byte
 	head[0] = typ
 	binary.BigEndian.PutUint32(head[1:5], uint32(8+len(data)))

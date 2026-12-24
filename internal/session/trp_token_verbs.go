@@ -51,7 +51,7 @@ var tokenVerbParams = map[string]map[string]tokenParam{
 		"archive": tI},
 	"subscribe": {"session": tS, "window": tP, "types": tI, "queue": tI, "after_seq": tI, "boot_id": tI, "hosts": tX},
 	"stream-pane": {"session": tS, "session_id": tD, "window": tP, "from_seq": tI, "boot_id": tI, "lease_cols": tI,
-		"lease_rows": tI, "fit": tI, "yield": tI, "repaint_on_resize": tI, "row_ids": tI, "cell_width": tI,
+		"lease_rows": tI, "fit": tI, "yield": tI, "repaint_on_resize": tI, "row_ids": tI, "images": tI, "cell_width": tI,
 		"cell_height": tI, "viewer": tI},
 	"report-viewer": {"session": tS, "window": tP, "viewer": tI},
 	"wait-for": {"condition": tI, "session": tS, "window": tP, "any_session": tX, "pattern": tI, "source": tI, "new": tI,

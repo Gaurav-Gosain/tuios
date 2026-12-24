@@ -1204,6 +1204,7 @@ type PTY struct {
 	closeOnExit bool
 
 	vtWriteChan    chan vtChunk
+	pictures       viewerPictures
 	screenStopped  atomic.Bool
 	recording      atomic.Bool
 	logging        atomic.Bool
@@ -3827,6 +3828,7 @@ type ptySubscriber struct {
 	gfxSent, gfxTaken atomic.Uint64
 	gfxWake           chan struct{}
 	mediaReader       atomic.Int32
+	pictureCheck      atomic.Pointer[func(*os.File, string) error]
 
 	seen      int64
 	skipFrame bool
@@ -3843,6 +3845,7 @@ type ptyChunk struct {
 	width, height int
 	frame         *queuedFrame
 	end           int64
+	pic           *viewerPicture
 }
 
 func (c ptyChunk) size() int64 {
@@ -4350,6 +4353,8 @@ type paneGraphics struct {
 	sixels []SixelReplay
 	keep   map[uint32]uint32
 	remap  bool
+
+	numbers *vt.KittyGuestImagesState
 }
 
 func (p *PTY) graphicsLocked(state *TerminalState, graphics bool) paneGraphics {
@@ -4713,12 +4718,13 @@ func (p *PTY) readOutput() {
 			}
 			p.outputMu.Unlock()
 
-			if p.broadcast(ptyChunk{data: data}, seq) {
+			held, pics := p.broadcast(ptyChunk{data: data}, seq)
+			if held {
 				rb = nil
 			}
 
 			select {
-			case p.vtWriteChan <- vtChunk{data: data, seq: seq, group: reportGroup, buf: rb}:
+			case p.vtWriteChan <- vtChunk{data: data, seq: seq, group: reportGroup, buf: rb, pics: pics}:
 			case <-p.ctx.Done():
 				p.streamMu.Unlock()
 				return
@@ -4768,6 +4774,7 @@ type vtChunk struct {
 	group         int64
 	ack           chan struct{}
 	notice        bool
+	pics          []*viewerPicture
 }
 
 func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks {
@@ -4872,6 +4879,9 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks
 		}
 		pty.kittyReplay.note(cmd, rawData, at)
 		if r, ok := terminal.(interface{ ReserveKittyPlacement(*vt.KittyCommand) }); ok {
+			if !remotePane {
+				cmd = withFileSize(cmd)
+			}
 			r.ReserveKittyPlacement(cmd)
 		}
 		if !remotePane && pty.subscriberCount.Load() == 0 {
@@ -4902,7 +4912,13 @@ func (p *PTY) vtWriter() {
 		if resize {
 			size = [2]int{chunk.width, chunk.height}
 		}
+		if len(chunk.pics) > 0 {
+			p.kittyReplay.handPictures(chunk.pics)
+		}
 		focusOn, fault, stack := p.feedVT(chunk, frozen)
+		if len(chunk.pics) > 0 {
+			p.kittyReplay.leavePictures(chunk.pics)
+		}
 		if chunk.buf != nil {
 			ptyReadBufs.Put(chunk.buf)
 		}
@@ -4938,7 +4954,7 @@ func (p *PTY) ringLimit() int {
 	return max(p.output.Limit(), outputRingMax)
 }
 
-func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool) {
+func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool, pics []*viewerPicture) {
 	p.subscribersMu.RLock()
 	defer p.subscribersMu.RUnlock()
 
@@ -4958,7 +4974,7 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool) {
 				sub.forgetFrames()
 			}
 		}
-		return true
+		return true, nil
 	}
 
 	p.reads++
@@ -4977,14 +4993,13 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool) {
 		for clientID, sub := range p.subscribers {
 			p.route(clientID, sub, fan.segsFor(sub, segs))
 		}
-		fan.finish()
-		return true
+		return true, fan.finish(p)
 	}
 	for clientID, sub := range p.subscribers {
 		held = held || !sub.gapped.Load()
 		p.route(clientID, sub, segs)
 	}
-	return held
+	return held, nil
 }
 
 func (p *PTY) noteExit(code int) {

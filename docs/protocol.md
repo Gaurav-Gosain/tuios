@@ -4185,13 +4185,21 @@ Params:
   daemon's: a prompt the daemon keeps whole on a resize stays whole there.
 - `row_ids` (optional bool): send the `H` frame before each `S` frame. A
   client that does not ask gets no `H` frame.
+- `images` (optional bool): send the pane's pictures in `G` frames after each
+  `S` frame. A client that does not ask gets no `G` frame. In the `O` frames,
+  a kitty graphics command that names a file or a shared memory object then
+  carries the bytes of the picture (`t=d`), because the client cannot read
+  the file. Such a command is longer than its span in the pane's output, so
+  do not compute `seq` from the length of a frame.
 - `cell_width`, `cell_height` (optional ints): the cell of the client in
   pixels. See [The size lease](#the-size-lease).
 - `viewer` (optional object): the terminal the stream shows the pane in:
   `bg`, `fg` (`#rrggbb`), `palette` (sixteen comma-separated `#rrggbb`),
   `kitty` and `sixel` (bool). While no TUI client shows the session, the
-  daemon answers the pane's OSC 10, 11 and 4, DA1 and kitty graphics queries
-  from the newest viewer's report. A client that attaches pushes its own.
+  daemon answers the pane's OSC 10, 11 and 4 queries from the newest viewer's
+  report. A client that attaches pushes its own. The daemon answers DA1 and
+  kitty graphics queries with yes when at least one TUI client or one viewer
+  of the session can show the images.
 
 Request:
 
@@ -4241,6 +4249,7 @@ Frames from the daemon:
 | --- | --- | --- |
 | `H` (0x48) | u64 id | The id of the first history row that the next `S` frame carries. Use it with `pane-history` to read the rows above. The daemon sends it only to a stream opened with `row_ids`, and not when the pane's emulator gives no row ids. |
 | `S` (0x53) | u64 seq, u16 cols, u16 rows, bytes | A snapshot. Reset the emulator to cols by rows and write the bytes into it. |
+| `G` (0x47) | JSON | The pictures of the `S` frame before it, or a new cell size. Only for a stream opened with `images`. See [Pictures in a stream](#pictures-in-a-stream). |
 | `O` (0x4F) | u64 seq, bytes | Output. Write the bytes into the emulator. `seq` is the stream position after the last byte. |
 | `R` (0x52) | u64 seq, u16 cols, u16 rows | The pane changed size at `seq`. Resize the emulator. |
 | `E` (0x45) | JSON `{"code", "message"}`, and `accepted` on `busy` | The daemon refused a frame from the client, or released a lease that the client did not renew (code `lease_expired`). The other codes are the verb error codes. The stream continues. |
@@ -4314,6 +4323,45 @@ A daemon without `input_offsets` refuses a `J` frame as an unknown type: send
 The daemon checks the caller again each second, as it checks a new
 `stream-pane`. When a pane loses its read grant, or the link policy no longer
 allows `list`, the stream ends with an `X` frame.
+
+#### Pictures in a stream
+
+The bytes of an `S` frame hold no pictures. A stream opened with `images`
+gets them in `G` frames, right after each `S` frame. The payload is JSON:
+
+- `cell_width`, `cell_height`: the size in pixels of the cell that the pane's
+  programs and its pictures are laid out with. A `G` frame with only these
+  comes when the size changes.
+- `kitty` (base64): a part of a kitty graphics command, from the `G` to the
+  byte before `ESC \`. `row` and `col` are the cell of the cursor when the
+  command came. `row` counts from the top of the screen, so a row in the
+  history is negative. The command carries the bytes of its picture.
+- `sixel` (base64): a part of a sixel picture, which is its parameters, the
+  `q` and the data. `id` is the number of the picture. In the snapshot, its
+  cells carry that number.
+- `more`: true when the next `G` frame continues this `kitty` or `sixel` value.
+  Join the parts first, and then read the result.
+- `numbers`: the ids that the pane's kitty image numbers (`I=`) stand for.
+- `refused`: the daemon does not send this picture. `kitty` is then the keys of
+  the command with no data, and `s` and `v` when the daemon knows the size.
+  Show the reason in the place of the picture.
+- `at_cursor`: true when a refused command came in the output, at the cursor.
+  `row` and `col` are then absent.
+
+| `refused` | Meaning |
+| --- | --- |
+| `no_right` | This viewer may not read the file that the command names. |
+| `gone` | The daemon could not read the file. |
+| `not_a_picture` | The file does not hold the picture that the command describes. |
+| `too_much` | More pictures came at once than the daemon sends. The limit is 32 MiB for each read of a pane. |
+
+A viewer on a link needs the `files` right to get a picture that a command names
+by its file (`t=f`), and the file must be one that `file-read` gives. An agent
+token needs the `admin` grant. A picture in shared memory (`t=s`) or in a
+temporary file (`t=t`) goes to every viewer of the pane.
+
+Run the kitty commands in order after you paint the snapshot. A `G` frame
+answers nothing: do not send a reply to the pane for its commands.
 
 #### The shown frame
 

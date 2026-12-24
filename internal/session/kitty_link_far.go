@@ -150,16 +150,7 @@ func (d *Daemon) newKittyLinkFar(cs *connState) *kittyLinkFar {
 		token:   token,
 		allowed: allowed,
 		check: func(f *os.File, path string) error {
-			if !allowed() {
-				return errors.New("this machine no longer lets the other one read files")
-			}
-			if verr := d.checkLinkRead(cs, path); verr != nil {
-				return verr
-			}
-			if verr := d.checkOpenedForLink(cs, f, path); verr != nil {
-				return verr
-			}
-			return nil
+			return d.checkPictureFile(cs, f, path)
 		},
 	}
 }
@@ -661,6 +652,7 @@ type kittyLinkMedium struct {
 	n       int64
 	name    string
 	cmd     *vt.KittyCommand
+	mod     time.Time
 	allowed func() bool
 }
 
@@ -679,7 +671,7 @@ func (m *kittyLinkMedium) release(read bool) {
 	if err != nil || !vt.KittyMediumIsFrame(cmd, info) {
 		return
 	}
-	if opened, err := m.f.Stat(); err != nil || !os.SameFile(opened, info) {
+	if opened, err := m.f.Stat(); err != nil || !os.SameFile(opened, info) || !info.ModTime().Equal(m.mod) {
 		return
 	}
 	if err := os.Remove(m.name); err != nil && !os.IsNotExist(err) {
@@ -801,7 +793,7 @@ func openKittyLinkMedium(cmd *vt.KittyCommand, check func(*os.File, string) erro
 			return nil, kittyLinkOpenError(err)
 		}
 	}
-	return &kittyLinkMedium{f: f, n: n, name: path, cmd: cmd}, ""
+	return &kittyLinkMedium{f: f, n: n, name: path, cmd: cmd, mod: info.ModTime()}, ""
 }
 
 func kittyLinkOpenError(err error) string {

@@ -76,6 +76,7 @@ type kittyReplayLog struct {
 	sixels            int
 	marked            bool
 	elsewhere         bool
+	pics              []*viewerPicture
 	readBudget        float64
 	readAt            time.Time
 }
@@ -228,6 +229,12 @@ func (l *kittyReplayLog) directUpload(cmd *vt.KittyCommand, body, spare []byte) 
 	if l.elsewhere || cmd.More {
 		return nil
 	}
+	if data := l.handedUpload(cmd); data != nil {
+		if len(data) > kittyReplayPaneBytes || !l.spend(int64(len(data))) {
+			return nil
+		}
+		return append(appendKittyKeys(spare[:0], body, "tSO", "t=d"), data...)
+	}
 	m, _ := openKittyLinkMedium(cmd, nil)
 	if m == nil {
 		return nil
@@ -245,7 +252,7 @@ func (l *kittyReplayLog) directUpload(cmd *vt.KittyCommand, body, spare []byte) 
 		*buf = make([]byte, m.n)
 	}
 	data := (*buf)[:m.n]
-	if _, err := io.ReadFull(m.f, data); err != nil {
+	if _, err := io.ReadFull(m.f, data); err != nil || !isPicture(cmd, data) {
 		return nil
 	}
 	size := len(body) + 8 + base64.StdEncoding.EncodedLen(len(data))
@@ -255,6 +262,20 @@ func (l *kittyReplayLog) directUpload(cmd *vt.KittyCommand, body, spare []byte) 
 	}
 	out = appendKittyKeys(out, body, "tSO", "t=d")
 	return base64.StdEncoding.AppendEncode(out, data)
+}
+
+func (l *kittyReplayLog) handedUpload(cmd *vt.KittyCommand) []byte {
+	for i, v := range l.pics {
+		if v.cmd.Medium != cmd.Medium || v.cmd.FilePath != cmd.FilePath {
+			continue
+		}
+		l.pics = l.pics[i+1:]
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		_, data, _ := bytes.Cut(v.out, []byte{';'})
+		return bytes.TrimSuffix(data, []byte("\x1b\\"))
+	}
+	return nil
 }
 
 func appendKittyKeys(dst, body []byte, drop, add string) []byte {

@@ -59,14 +59,14 @@ func TestQuietPaneReadsAreNotHeld(t *testing.T) {
 	if !p.readsHeld() {
 		t.Fatal("a live subscriber does not hold reads")
 	}
-	if !p.broadcast(ptyChunk{data: []byte("x")}, 1) {
+	if held, _ := p.broadcast(ptyChunk{data: []byte("x")}, 1); !held {
 		t.Fatal("a broadcast to a live subscriber was not held")
 	}
 	sub.gapped.Store(true)
 	if p.readsHeld() {
 		t.Fatal("a subscriber that takes frames holds reads")
 	}
-	if p.broadcast(ptyChunk{data: []byte("y")}, 2) {
+	if held, _ := p.broadcast(ptyChunk{data: []byte("y")}, 2); held {
 		t.Fatal("a broadcast to a subscriber that takes frames was held")
 	}
 }

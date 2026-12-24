@@ -6868,6 +6868,10 @@
         "description": "Send the H frame, the id of the snapshot's first history row for pane-history, before each S."
       },
       {
+        "name": "images",
+        "description": "Send the pane's pictures in G frames after each S, and the bytes of a picture in place of a file or shared memory name."
+      },
+      {
         "name": "cell_width",
         "description": "Viewer cell width in pixels, for a fit lease."
       },
@@ -6877,7 +6881,7 @@
       },
       {
         "name": "viewer",
-        "description": "The terminal the stream shows the pane in: bg, fg (#rrggbb), palette (sixteen comma-separated #rrggbb), kitty and sixel (bool). While no TUI client shows the session, the daemon answers the pane's OSC 10, 11 and 4, DA1 and kitty graphics queries from the newest viewer's report."
+        "description": "The terminal the stream shows the pane in: bg, fg (#rrggbb), palette (sixteen comma-separated #rrggbb), kitty and sixel (bool). While no TUI client shows the session, the daemon answers the pane's OSC 10, 11 and 4 queries from the newest viewer's report. DA1 and kitty graphics queries get yes when one client or viewer can show images."
       }
     ],
     "returns": [

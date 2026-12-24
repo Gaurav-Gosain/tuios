@@ -666,8 +666,7 @@ func (d *Daemon) recountTUIClients(sessionID string) {
 	d.clientsMu.RUnlock()
 	session.SetKittyAnimation(animate && tuiClients > 0)
 	if tuiClients > 0 {
-		session.SetSixelAdvertised(images)
-		session.SetKittyAdvertised(kittyImages)
+		session.noteTUIGraphics(kittyImages, images)
 	}
 	if hook := treeOpsCounted.Load(); hook != nil {
 		(*hook)()
@@ -821,7 +820,11 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 	sub.frames.Store(frames)
 	sub.acks.Store(acks)
 	sub.gfxHold.Store(cs.features.Has(FeatureGraphicsHold))
-	sub.mediaReader.Store(mediaReaderFor(cs))
+	if reader := mediaReaderFor(cs); reader == mediaFarReader {
+		sub.readsPictures(d, cs)
+	} else {
+		sub.mediaReader.Store(reader)
+	}
 	cs.mu.Lock()
 	s, claimed := cs.ptySubscriptions[payload.PTYID]
 	if claimed && s == nil {
