@@ -2,7 +2,8 @@ name: mobile-ios
 
 # Builds tuios-mobile for the iOS simulator, runs it on an iPhone and an iPad
 # against a tuios daemon of the test, drives it with qa/simapp and keeps
-# pictures of each. iOS builds need Xcode, which only the macOS runners have, so
+# pictures of each. Each device has a Mac of its own: a simulator that starts for
+# the first time keeps a Mac busy for minutes. iOS builds need Xcode, which only the macOS runners have, so
 # this runs on request: a push to the branch mobile-ios, or a manual start on
 # that branch. GitHub offers the manual start only while this file is on the
 # default branch too.
@@ -26,6 +27,12 @@ jobs:
     if: github.ref == 'refs/heads/mobile-ios'
     runs-on: macos-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    env:
+      TUIOS_SIM: ${{ matrix.device }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -36,6 +43,16 @@ jobs:
         run: |
           xcodebuild -version
           xcrun simctl list runtimes
+      - name: Turn off the search index of the Mac
+        run: sudo mdutil -a -i off
+      - name: Start the simulator, which gets ready during the builds
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r --arg name "$TUIOS_SIM" '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))
+              | {version: (.key | split("iOS-")[1] | split("-") | map(tonumber)), found: (.value | map(select(.name | startswith($name))))}
+              | select(.found | length > 0)]
+            | max_by(.version).found[0].udid')
+          xcrun simctl boot "$id"
       - name: Build the app for the simulator
         working-directory: cmd/tuios-mobile
         run: |
@@ -51,25 +68,15 @@ jobs:
         run: |
           GOFLAGS="$(scripts/goflags.sh)" go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios
           echo "TUIOS_BIN=$RUNNER_TEMP/tuios" >> "$GITHUB_ENV"
-      - name: Run it on an iPhone
+      - name: Run it
         working-directory: cmd/tuios-mobile
         env:
-          TUIOS_SIM: iPhone
           TUIOS_SHOTS: ${{ runner.temp }}/shots
-        run: go test -count=1 -timeout 20m -v ./qa/simapp
-      - name: Run it on an iPad
-        if: success() || failure()
-        working-directory: cmd/tuios-mobile
-        env:
-          TUIOS_SIM: iPad
-          TUIOS_SHOTS: ${{ runner.temp }}/shots
-        run: |
-          xcrun simctl shutdown all
-          go test -count=1 -timeout 20m -v ./qa/simapp
+        run: go test -count=1 -timeout 35m -v ./qa/simapp
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: mobile-ios-pictures
+          name: mobile-ios-pictures-${{ matrix.device }}
           path: ${{ runner.temp }}/shots
           if-no-files-found: error

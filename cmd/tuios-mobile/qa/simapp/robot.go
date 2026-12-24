@@ -11,11 +11,12 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
-// Robot starts the UI test in robot beside the app, for the parts of the screen
-// that belong to iOS. TUIOS_XCTESTRUN names the built test. It reports false
+// Robot starts the UI test in robot, for the parts of the screen that belong to
+// iOS. It comes to the front, so the app must start again after it. TUIOS_XCTESTRUN names the built test. It reports false
 // where there is none.
 func (a *App) Robot() bool {
 	a.t.Helper()
@@ -101,28 +102,31 @@ func (a *App) did(n int, within time.Duration, ended <-chan struct{}) (string, e
 	return "", fmt.Errorf("no answer in %s", within)
 }
 
-var idle = regexp.MustCompile(`([\d.]+)% idle`)
+var (
+	idle   = regexp.MustCompile(`([\d.]+)% idle`)
+	calmed sync.Once
+)
 
 func (a *App) calm() {
 	a.t.Helper()
-	start, first := time.Now(), ""
+	start := time.Now()
 	for time.Since(start) < 4*time.Minute {
-		out, err := exec.Command("top", "-l", "2", "-n", "0", "-s", "2").Output()
-		found := idle.FindAllSubmatch(out, -1)
+		out, err := exec.Command("top", "-l", "2", "-n", "10", "-s", "2", "-o", "cpu", "-stats", "command,cpu").Output()
+		found := idle.FindAllSubmatchIndex(out, -1)
 		if err != nil || found == nil {
 			a.t.Logf("top does not say how busy this Mac is: %v", err)
 			return
 		}
-		now := string(found[len(found)-1][1])
-		if first == "" {
-			first = now
-		}
-		if free, _ := strconv.ParseFloat(now, 64); free >= 50 {
-			a.t.Logf("this Mac is %s%% idle, and was %s%% idle %.0f s ago", now, first, time.Since(start).Seconds())
+		last := found[len(found)-1]
+		free, _ := strconv.ParseFloat(string(out[last[2]:last[3]]), 64)
+		a.t.Logf("%.0f s after the start of the simulator, this Mac is %.0f%% idle", time.Since(start).Seconds(), free)
+		if free >= 50 {
 			return
 		}
+		_, busy, _ := strings.Cut(string(out[last[1]:]), "COMMAND")
+		a.t.Logf("the busy programs:%s", busy)
+		time.Sleep(10 * time.Second)
 	}
-	a.t.Logf("this Mac stays busy, and was %s%% idle after the start of the simulator", first)
 }
 
 func (a *App) stuck() {
