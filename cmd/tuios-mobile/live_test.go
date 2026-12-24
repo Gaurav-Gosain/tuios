@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -312,14 +314,31 @@ func (l *live) do(what, verb string, params map[string]any, ok func(out map[stri
 		l.shot(strings.ReplaceAll(what, " ", "-"))
 		l.t.Errorf("%-28s not shown after %v. The screen: %q", what, liveWait, l.tt.Texts())
 	case d > liveLimit:
-		if trip := max(before, l.trip()); trip > liveBusy {
-			l.t.Logf("%-28s %4d ms, not checked: a round trip takes %d ms on this busy machine", what, d.Milliseconds(), trip.Milliseconds())
-			return
+		trip, limit := max(before, l.trip()), liveLimit
+		if trip > liveBusy {
+			limit = liveLimit * trip / (2 * liveDelay)
 		}
-		l.t.Errorf("%-28s %4d ms", what, d.Milliseconds())
+		if crowded() {
+			limit = max(limit, liveLimit*3/2)
+		}
+		say := l.t.Errorf
+		if d <= limit {
+			say = l.t.Logf
+		}
+		say("%-28s %4d ms, the limit is %d ms with a round trip of %d ms", what, d.Milliseconds(), limit.Milliseconds(), trip.Milliseconds())
 	default:
 		l.t.Logf("%-28s %4d ms", what, d.Milliseconds())
 	}
+}
+
+func crowded() bool {
+	data, err := os.ReadFile("/proc/loadavg")
+	if err != nil {
+		return false
+	}
+	first, _, _ := strings.Cut(string(data), " ")
+	load, err := strconv.ParseFloat(first, 64)
+	return err == nil && load > float64(runtime.NumCPU())
 }
 
 func (l *live) has(s string) func(map[string]any) bool {
