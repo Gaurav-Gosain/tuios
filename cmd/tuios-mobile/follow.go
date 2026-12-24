@@ -40,6 +40,9 @@ type follower struct {
 	on   func() bool
 	rule func() phone.LockRule
 	hold func(bool)
+	// early starts the card while the app is on the screen, because iOS starts
+	// none for an app that left it. The card stays until the work ends.
+	early bool
 
 	grace, gap, lost time.Duration
 
@@ -67,6 +70,9 @@ func (f *follower) setAway(away bool) {
 	f.mu.Lock()
 	f.away, f.refused = away, false
 	log.Printf("live card: away %v, %d agents to follow", away, len(f.keys))
+	if f.early && f.running {
+		f.hold(away)
+	}
 	f.mu.Unlock()
 	f.sync()
 }
@@ -101,8 +107,10 @@ func (f *follower) sync() {
 	ms := f.b.Snapshot().Machines
 	if !f.away {
 		f.lookLocked(ms)
-		f.endLocked(nil)
-		return
+		if !f.early {
+			f.endLocked(nil)
+			return
+		}
 	}
 	if !f.on() {
 		f.endLocked(nil)
@@ -120,6 +128,10 @@ func (f *follower) sync() {
 		return
 	}
 	if f.running && empty && !allFresh(ms) {
+		return
+	}
+	if !f.away && c.Working+c.Needs == 0 {
+		f.endLocked(nil)
 		return
 	}
 	works := c.Working > 0
@@ -146,7 +158,7 @@ func (f *follower) sync() {
 		}
 		log.Printf("live card: %s", next.Mood)
 		f.running = true
-		f.hold(true)
+		f.hold(f.away)
 		f.shown, f.shownAt, f.heard, f.open = next, time.Now(), time.Now(), c.Open
 		return
 	}
@@ -245,6 +257,8 @@ func (f *follower) endLocked(last *livecard.Card) {
 	f.running = false
 	if err := f.card.End(last); err != nil {
 		log.Printf("live card: %v", err)
+	} else {
+		log.Printf("live card: off")
 	}
 	f.hold(false)
 }

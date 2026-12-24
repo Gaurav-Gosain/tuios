@@ -124,6 +124,10 @@ Without push, an iPhone shows notifications only while the app runs.
 - It [cannot use the network](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities).
   The app updates it while the app runs. After that, only push does.
 
+iOS starts no card for an app that left the screen, and a Lock Screen that wakes
+puts the app on the screen for a moment. So tuios starts the card while the
+person looks at an agent at work, and it stays until the work ends.
+
 So without push, the card of a closed app shows old data. tuios keeps its link
 for about 30 seconds after it leaves the screen, and updates the card in this
 time. One minute after the last update, the card shows its time, as "As of 9:41".

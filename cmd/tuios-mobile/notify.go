@@ -64,7 +64,9 @@ func (systemTray) show(o note) error {
 		mygo.NewNotification(mygo.NotificationOptions{ID: o.ID}).Close()
 		return nil
 	}
-	return mygo.NewNotification(one).Show()
+	err := mygo.NewNotification(one).Show()
+	log.Printf("notify: a message to the system: %v", err)
+	return err
 }
 
 func (systemTray) close(id string) {
