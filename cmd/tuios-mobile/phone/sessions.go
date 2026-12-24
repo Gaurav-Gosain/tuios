@@ -289,24 +289,33 @@ func (a *App) showSidebarButton(c *ui.Context, s *Style) {
 }
 
 func (a *App) workspaceTabs(c *ui.Context, s *Style, st *stageState) {
-	ui.Scroll(c.Key("workspaces")).ScrollbarAxes(true, false).Scrollbars(false).Height(48).Grow(1).Basis(0).Children(func() {
-		ui.Row(c).Gap(8).Children(func() {
-			for _, id := range st.tabs {
-				key := "Workspace " + itoa(id)
-				label := key
-				if n := st.names[id]; n != "" {
-					label = n
-				}
-				b := paneTab(c.Key(key), s, label, id == st.workspace)
-				b.Children(func() { s.Txt(c, label, fontNav, s.Text) })
-				if b.Clicked() && id != st.workspace {
-					st.enlarged = false
-					a.focusStage(st.selected[id])
-					st.at = time.Time{}
-				}
+	strip := ui.ScrollHorizontal(c.Key("workspaces")).Scrollbars(false)
+	fadeStrip(strip)
+	strip.Height(48).Grow(1).Basis(0).Gap(8).Children(func() {
+		for _, id := range st.tabs {
+			key := "Workspace " + itoa(id)
+			label := key
+			if n := st.names[id]; n != "" {
+				label = n
 			}
-		})
+			b := paneTab(c.Key(key), s, label, id == st.workspace).Shrink(0)
+			b.Children(func() { s.Txt(c, label, fontNav, s.Text).SingleLine() })
+			if b.Clicked() && id != st.workspace {
+				st.enlarged = false
+				a.focusStage(st.selected[id])
+				st.at = time.Time{}
+			}
+		}
 	})
+}
+
+func fadeStrip(strip ui.Element) {
+	pos := ui.Local(strip, "position", func() ui.ScrollState { return ui.ScrollState{} })
+	strip.TrackScroll(pos)
+	if pos.X < pos.MaxX {
+		opaque := ui.RGB(0, 0, 0)
+		strip.MaskLinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{{At: 0, Color: opaque}, {At: 0.89, Color: opaque}, {At: 1, Color: ui.Color{}}}})
+	}
 }
 
 func (a *App) stage(c *ui.Context, s *Style, r Route) {
@@ -684,12 +693,7 @@ func (a *App) paneSwitcher(c *ui.Context, s *Style, r Route) {
 	if len(panes) < 2 {
 		return
 	}
-	pos := ui.Local(strip, "position", func() ui.ScrollState { return ui.ScrollState{} })
-	strip.TrackScroll(pos)
-	if pos.X < pos.MaxX {
-		opaque := ui.RGB(0, 0, 0)
-		strip.MaskLinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{{At: 0, Color: opaque}, {At: 0.89, Color: opaque}, {At: 1, Color: ui.Color{}}}})
-	}
+	fadeStrip(strip)
 	strip.Height(50).Gap(8).PaddingX(14).Children(func() {
 		for n, w := range panes {
 			name := windowTitle(w)
@@ -708,7 +712,7 @@ func (a *App) paneSwitcher(c *ui.Context, s *Style, r Route) {
 func paneTab(c *ui.Context, s *Style, label string, active bool) ui.Element {
 	b := ui.ButtonBase(c).Height(48).PaddingX(14).Radius(16).Background(s.Fill).Label(label).Row().AlignItems(ui.Center).Gap(8).AccessSelected(active)
 	if active {
-		b.Border(1.5, s.Accent).Background(s.Sel)
+		b.Border(1.5, s.Accent).PaddingX(12.5).Background(s.Sel)
 	}
 	last := ui.Local(b, "selected", func() bool { return false })
 	if active && !*last {
