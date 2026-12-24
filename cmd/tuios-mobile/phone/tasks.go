@@ -53,10 +53,17 @@ type machineTasks struct {
 	got   bool
 	cards []appui.Card
 	why   string
+	// failed counts the failed reads since the last good one, and again is when
+	// to read after one.
+	failed int
+	again  time.Time
 }
 
 // taskFilter keeps the cards of a project, or of the agents of a lead.
 type taskFilter struct{ Project, Lead string }
+
+// tasksAgain is the first wait after a failed read. Each further one doubles.
+const tasksAgain = 5 * time.Second
 
 // savingID begins the id of a card that its machine did not take yet.
 const savingID = "saving-"
@@ -65,6 +72,13 @@ func newTasks() tasks {
 	return tasks{by: map[string]*machineTasks{}, moved: map[string]appui.Column{}, words: map[string]string{},
 		col: ui.NewSignal(int(appui.ColToDo)), filter: ui.NewSignal(taskFilter{}), held: ui.NewSignal(""), over: ui.NewSignal(-1), all: ui.NewSignal(false),
 		sheet: ui.NewSignal(false), card: ui.NewSignal(""), adding: ui.NewSignal(false), text: ui.NewSignal("")}
+}
+
+// freshTasks has the next look read again where the last read failed.
+func (a *App) freshTasks() {
+	for _, t := range a.tasks.by {
+		t.again, t.failed = time.Time{}, 0
+	}
 }
 
 // readTasks reads the cards of each machine that changed since the last time,
@@ -79,7 +93,7 @@ func (a *App) readTasks() {
 			t = &machineTasks{}
 			a.tasks.by[m.Name] = t
 		}
-		if mark := m.State.TasksMark(); m.Up() && !t.loading && (!t.read || t.mark != mark) {
+		if mark := m.State.TasksMark(); m.Up() && !t.loading && (!t.read || t.mark != mark || t.why != "" && !a.now().Before(t.again)) {
 			t.loading, t.read, t.mark = true, true, mark
 			go func() {
 				cards, err := appui.ReadCards(m.Name, a.caller(m.Name))
@@ -94,9 +108,15 @@ func (a *App) tookTasks(machine string, cards []appui.Card, err error) {
 	t.loading = false
 	if t.why = ""; err != nil {
 		t.why = refusedWords(machine, "list", err)
+		wait := min(tasksAgain<<t.failed, time.Minute)
+		t.failed = min(t.failed+1, 8)
+		t.again = a.now().Add(wait)
+		if a.after != nil && a.tasks.shown > 0 {
+			a.after(wait, a.redraw)
+		}
 		return
 	}
-	t.cards, t.got = cards, true
+	t.cards, t.got, t.failed = cards, true, 0
 	if !a.tasks.picked && a.tasks.held.Peek() == "" {
 		a.tasks.auto = int(a.board().First())
 		a.tasks.col.Set(a.tasks.auto)
@@ -369,7 +389,8 @@ func (a *App) reread(machine, key string) {
 			a.tasks.by[machine] = &machineTasks{read: true}
 		}
 		if err == nil {
-			a.tasks.by[machine].cards = cards
+			t := a.tasks.by[machine]
+			t.cards, t.got, t.why, t.failed = cards, true, "", 0
 		}
 	})
 }
@@ -525,10 +546,17 @@ func (a *App) sessionPlaces() []place {
 	return out
 }
 
+// canAdd reports whether the project of the new card is there.
+func (a *App) canAdd() bool {
+	a.on()
+	to := a.tasks.addTo
+	return to != (place{}) && !a.cardsLocked(to.Machine) && slices.Contains(a.sessionPlaces(), to)
+}
+
 func (a *App) addCard() {
 	t := &a.tasks
 	text, to := t.text.Peek(), t.addTo
-	if strings.TrimSpace(text) == "" || to == (place{}) || !a.may(to.Machine, "write") {
+	if strings.TrimSpace(text) == "" || !ui.Untrack(a.canAdd) || !a.may(to.Machine, "write") {
 		return
 	}
 	step := appui.AddCard(to.Folder, text)

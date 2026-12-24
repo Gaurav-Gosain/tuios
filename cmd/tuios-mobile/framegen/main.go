@@ -350,6 +350,12 @@ func shots() []shot {
 		}, act: board("More for Refresh the login before it ends")},
 		{name: "board-team", prep: tasks, act: board("auth-refresh and its agents")},
 		{name: "board-add", prep: tasks, act: board("To do, 2", "Add a card")},
+		{name: "board-no-project", prep: func(a *phone.App, b *phonetest.Backend) {
+			tasks(a, b)
+			b.Tasks = map[string][]dc.Task{}
+			b.Machines = b.Machines[:1]
+			b.Machines[0].State = appui.State{Up: true, Sessions: []dc.SessionRow{}}
+		}, act: board("Add a card")},
 		{name: "board-show", prep: tasks, act: board("Show: All")},
 		{name: "board-none", prep: func(a *phone.App, b *phonetest.Backend) { tasks(a, b); b.Tasks = nil }, act: board()},
 		{name: "board-away", prep: func(a *phone.App, b *phonetest.Backend) {

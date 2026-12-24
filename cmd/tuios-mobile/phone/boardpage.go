@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/transfer"
@@ -25,7 +26,7 @@ func (a *App) boardPage() {
 	t := &a.tasks
 	t.shown++
 	ui.OnCleanup(func() { t.shown-- })
-	ui.Current().Post(func() { a.change(a.readTasks) })
+	ui.Current().Post(func() { a.change(func() { a.freshTasks(); a.readTasks() }) })
 	view := ui.NewMemoFunc(a.boardNow, func(x, y boardView) bool { return reflect.DeepEqual(x, y) })
 	row(s.Gap(4), s.NoShrink(true), s.Padding(16, margin, 8, 8)).Children(func() {
 		tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -36,9 +37,30 @@ func (a *App) boardPage() {
 		iconButton("search", "Search", func() { a.Open(Route{Kind: routeActions, Title: "All actions"}, false) })
 	})
 	a.boardNotes()
+	ui.Watch(func() bool {
+		a.on()
+		f := t.filter.Get()
+		return f != (taskFilter{}) && a.tasksRead() && !slices.ContainsFunc(a.filterChoices(), func(c filterChoice) bool { return c.taskFilter == f })
+	}, func(gone, _ bool) {
+		if gone {
+			t.filter.Set(taskFilter{})
+		}
+	})
+	ui.Watch(func() bool {
+		a.on()
+		_, ok := a.cardOf(t.card.Get())
+		return t.sheet.Get() && !ok
+	}, func(gone, _ bool) {
+		if !gone {
+			return
+		}
+		if t.sheet.Set(false); !strings.HasPrefix(ui.Untrack(t.card.Get), savingID) {
+			a.say("Another device deleted this card.", nil)
+		}
+	})
 	ui.Show(func() bool {
 		a.on()
-		return t.filter.Get() == (taskFilter{}) && a.tasksRead() && view.Get().empty()
+		return t.filter.Get() == (taskFilter{}) && view.Get().empty() && (a.tasksRead() || len(a.upMachines("")) == 0)
 	}, a.noTasks, func() {
 		ui.Show(a.wide, func() { a.wideBoard(view) }, func() { a.narrowBoard(view) })
 	})
@@ -55,7 +77,7 @@ func (a *App) boardPage() {
 // tasksRead reports whether each connected machine gave its cards.
 func (a *App) tasksRead() bool {
 	for _, m := range a.snap.Machines {
-		if t := a.tasks.by[m.Name]; m.Up() && (t == nil || !t.got && t.why == "") {
+		if t := a.tasks.by[m.Name]; m.Up() && (t == nil || !t.got) {
 			return false
 		}
 	}
@@ -128,14 +150,28 @@ func (a *App) cardsLookOnly(machine string) {
 	}, func() appui.Grant { a.on(); return a.grantOf(machine, "write") })
 }
 
+// noTasks is the board without a card. It leads to what comes first: a machine,
+// a machine that answers, or a card.
 func (a *App) noTasks() {
-	column(s.Gap(24), s.Padding(24, margin)).Children(func() {
-		column(s.Gap(8)).Children(func() {
-			txt("No tasks yet", font.Empty, tone.Text).Style(s.LetterSpacing(-0.75))
-			txt("Write down what you want done. Start an agent on it now or later.", font.Body, tone.Text2)
+	part := func(title, words string, do func()) func() {
+		return func() {
+			column(s.Gap(24), s.Padding(24, margin)).Children(func() {
+				column(s.Gap(8)).Children(func() {
+					txt(title, font.Empty, tone.Text).Style(s.LetterSpacing(-0.75))
+					txt(words, font.Body, tone.Text2)
+				})
+				row().Children(do)
+			})
+		}
+	}
+	ui.Show(func() bool { a.on(); return len(a.snap.Machines) == 0 },
+		part("No machine yet", "The board shows the tasks of your machines. Add a machine first.", func() {
+			button("Add a machine", lookMain, a.goTo(routePair, "Add a machine"))
+		}), func() {
+			ui.Show(func() bool { a.on(); return len(a.upMachines("")) == 0 },
+				part("No machine answers now", "The board shows the tasks when a machine answers.", func() { a.tryAgain(lookMain) }),
+				part("No tasks yet", "Write down what you want done. Start an agent on it now or later.", func() { button("Add a card", lookMain, a.writeCard) }))
 		})
-		row().Children(func() { button("Add a card", lookMain, a.writeCard) })
-	})
 }
 
 // boardChip is a small round choice: a project, or the agent harness with its
@@ -189,7 +225,7 @@ func (a *App) filterChoices() []filterChoice {
 		}
 		return 1
 	})
-	if len(out) < 2 {
+	if len(out) < 2 && a.tasks.filter.Get().Project == "" {
 		out = nil
 	}
 	for _, t := range a.teams() {
@@ -710,7 +746,7 @@ func (a *App) addParts() (stays, rest func()) {
 			row(s.Justify(s.End)).Children(func() {
 				button("Add", lookMain, a.addCard).Disabled(func() bool {
 					a.on()
-					return t.text.Get() == "" || t.addTo == (place{}) || a.cardsLocked(t.addTo.Machine)
+					return strings.TrimSpace(t.text.Get()) == "" || !a.canAdd()
 				})
 			})
 		})
@@ -720,9 +756,34 @@ func (a *App) addParts() (stays, rest func()) {
 			ui.DynamicOn(func() string { a.on(); return t.addTo.Machine }, a.cardsLookOnly)
 			section("Project", "").Style(s.PaddingTop(4))
 			places := ui.NewMemoFunc(func() []place { a.on(); return a.sessionPlaces() }, slices.Equal)
+			ui.Watch(func() bool { return len(places.Get()) > 0 }, func(some, _ bool) {
+				if some && t.addTo == (place{}) {
+					a.change(func() { t.addTo = places.Peek()[0] })
+				}
+			})
+			ui.Show(func() bool { return len(places.Get()) == 0 }, a.noProjects)
 			ui.For(places, func(p place) place { return p }, func(p place) {
 				choiceRow("folder", fixed(p.Folder), fixed(p.Machine), func() bool { a.on(); return t.addTo == p }, func() { a.change(func() { t.addTo = p }) })
 			})
 		})
 	}
+}
+
+// noProjects is the list of projects without one, with the way to the first.
+func (a *App) noProjects() {
+	up := ui.NewMemoFunc(func() []string { a.on(); return a.upMachines("") }, slices.Equal)
+	column(s.Gap(12), s.Align(s.Start), s.PaddingY(8)).Children(func() {
+		txt(func() string {
+			switch names := up.Get(); len(names) {
+			case 0:
+				return "No machine answers now. Your text stays here."
+			case 1:
+				return names[0] + " has no project yet."
+			}
+			return "Your machines have no project yet."
+		}, font.Body, tone.Text2)
+		ui.Show(func() bool { return len(up.Get()) > 0 }, func() {
+			button("New project", lookPlain, func() { a.newProject("") })
+		}, func() { a.tryAgain(lookPlain) })
+	})
 }
