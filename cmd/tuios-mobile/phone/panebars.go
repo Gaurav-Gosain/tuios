@@ -41,14 +41,15 @@ func (n findCount) words(query string) string {
 	return itoa(n.total) + " matches"
 }
 
-func (v *paneView) bars() ui.Element {
-	ground := func() s.Color {
-		if v.alone() {
-			return tone.Ground
-		}
-		return tone.Pane
+func (v *paneView) ground() s.Color {
+	if v.alone() {
+		return tone.Ground
 	}
-	return column(s.NoShrink(true), s.Background(ground)).Children(func() {
+	return tone.Pane
+}
+
+func (v *paneView) bars() ui.Element {
+	return column(s.NoShrink(true), s.Background(v.ground)).Children(func() {
 		ui.Show(func() bool {
 			err := v.p.state.Get().err
 			return err != "" && (err != Offline || v.a.tightTyping())
