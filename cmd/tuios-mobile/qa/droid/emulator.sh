@@ -3,11 +3,11 @@
 # window and waits until it is ready. For a Linux runner with KVM and the
 # Android SDK in ANDROID_HOME. The tablet lies on its long side, 1280 by 853 dp, and is dark. The
 # phone is light. The tablet has no camera: the emulator ended with it. QA_GPU
-# is the way to draw, and QA_CHANNEL=3 takes the newest emulator.
+# is the way to draw: with swiftshader the emulator crashes after some minutes.
 set -euo pipefail
 
 kind=${1:?give phone or tablet}
-api=${QA_API:-36} gpu=${QA_GPU:-swangle} channel=${QA_CHANNEL:-0}
+api=${QA_API:-36} gpu=${QA_GPU:-lavapipe}
 case $kind in
 phone) camera=emulated width=1080 height=2340 density=420 profile=pixel_7 night=no ;;
 tablet) camera=none width=1920 height=1280 density=240 profile=pixel_tablet night=yes ;;
@@ -31,7 +31,7 @@ fi
 
 (yes || true) | "$tools/sdkmanager" --licenses >/dev/null
 for try in 1 2 3; do
-	"$tools/sdkmanager" --channel="$channel" emulator platform-tools "$image" >/dev/null && break
+	"$tools/sdkmanager" emulator platform-tools "$image" >/dev/null && break
 	[ "$try" = 3 ] && exit 1
 	sleep 10
 done
