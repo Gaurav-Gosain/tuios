@@ -37,6 +37,7 @@ type usageCache struct {
 func (d *Daemon) verbPaneUsage(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
+		Plans   bool   `json:"plans"`
 		Quota   bool   `json:"quota"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
@@ -62,7 +63,11 @@ func (d *Daemon) verbPaneUsage(cs *connState, params json.RawMessage) (any, *ver
 		"panes":     rows,
 		"machine":   map[string]any{"cores": runtime.NumCPU(), "load1": load1, "mem_pct": memPct, "load_ok": ok},
 	}
-	if p.Quota {
+	if p.Plans {
+		readings, next := d.usage.quotas.Plans(d.ctx)
+		result["quota"] = append([]quota.Reading{}, readings...)
+		result["quota_refresh_seconds"] = max(0, int64(time.Until(next)/time.Second))
+	} else if p.Quota {
 		active := map[string]bool{}
 		for _, sess := range d.manager.AllSessions() {
 			if only != "" && sess.Name() != only {

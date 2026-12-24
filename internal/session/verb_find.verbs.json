@@ -134,6 +134,10 @@
     "description": "Report the CPU and memory of the processes in each pane on this machine, and the machine's load. Linux and macOS only. Readings closer than 0.4 seconds share one.",
     "params": [
       {
+        "name": "plans",
+        "description": "Include all plans with usage data on this machine. This can run claude -p /usage and agy usage."
+      },
+      {
         "name": "quota",
         "description": "Include quota for active local agents. This can run claude -p /usage and agy usage."
       },
@@ -145,7 +149,7 @@
     "returns": [
       {
         "name": "quota",
-        "description": "Each reading gives the harness, model if available, read_at, age_seconds and available week and short windows with used_percent, window_minutes and resets_at."
+        "description": "Each reading gives the harness, model if available, read_at, age_seconds and available week and short windows with used_percent, window_minutes, resets_at and lasts_until."
       },
       {
         "name": "supported",

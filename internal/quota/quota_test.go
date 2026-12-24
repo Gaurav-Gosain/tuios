@@ -22,6 +22,7 @@ func TestQuota(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	write(filepath.Join(home, "codex"), "#!/bin/sh\n[ \"$*\" = \"login status\" ]\n")
 	write(filepath.Join(home, "claude"), `#!/bin/sh
 [ "$*" = "-p /usage --strict-mcp-config" ] || exit 1
 echo run >> calls
@@ -41,11 +42,11 @@ printf 'Gemini\tWeekly\t99%%\tMonday\nGemini\t5 hours\t96%%\t3pm\nOther\tWeekly\
 	if rows, next := c.Read(t.Context(), nil); len(rows) != 0 || !next.IsZero() {
 		t.Fatal("idle read")
 	}
-	rows, next := c.Read(t.Context(), map[string]bool{"claude-code": true, "codex": true, "antigravity": true})
+	rows, next := c.Plans(t.Context())
 	if len(rows) != 4 || next.IsZero() {
 		t.Fatalf("%+v", rows)
 	}
-	if got := rows[0].Text(time.Now()); !strings.Contains(got, "20% of the week used, resets Dec 23, 12pm  0% of 5h used, resets 4pm") {
+	if got := rows[0].Text(time.Now()); !strings.Contains(got, "20% of the week used, resets Dec 23, 12pm") || !strings.Contains(got, "0% of 5h used, resets 4pm") {
 		t.Fatal(got)
 	}
 	if r := rows[1]; r.Week == nil || r.Short != nil || r.Week.Reset == "" || r.Age < 120 {
@@ -67,5 +68,36 @@ printf 'Gemini\tWeekly\t99%%\tMonday\nGemini\t5 hours\t96%%\t3pm\nOther\tWeekly\
 	write(path, `{"timestamp":"`+stamp+`","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":0,"window_minutes":300},"secondary":{"used_percent":30,"window_minutes":10080}}}}`)
 	if r := codex(home)[0]; r.Short.Used != 0 || r.Week.Used != 30 {
 		t.Fatal(r)
+	}
+}
+
+func TestPlansWithoutPanes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PATH", home)
+	if err := os.WriteFile(filepath.Join(home, "codex"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 24, 14, 0, 0, 0, time.UTC)
+	var c Cache
+	for i := range c.entries {
+		c.entries[i].last = time.Now()
+	}
+	c.entries[1].rows = []Reading{{Harness: "codex", At: at, Short: &Window{Minutes: 300, Used: 50, Reset: "5pm"}}}
+	rows, _ := c.Plans(t.Context())
+	if len(rows) != 1 {
+		t.Fatal(rows)
+	}
+	w := rows[0].Short
+	w.forecast(at)
+	if w.LastsUntil != "2026-12-24T16:00:00Z" || !strings.Contains(rows[0].Text(at), "lasts until") {
+		t.Fatal(w)
+	}
+	w.Used = 10
+	w.forecast(at)
+	if w.LastsUntil != "2026-12-24T17:00:00Z" {
+		t.Fatal(w)
+	}
+	if parse("claude-code", "Current session: 20% used, resets secret-token")[0].Short.Reset != "" {
+		t.Fatal("unexpected reset text")
 	}
 }

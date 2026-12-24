@@ -392,6 +392,6 @@ func findVerbs() map[string]verbEntry {
 		{name: "time-marks", scope: scopeRead, link: needList, params: "session;window", returns: "marks:[]object;scrollback:int;alt_screen:bool", handler: (*Daemon).verbTimeMarks},
 		{name: "command-history", scope: scopeRead, link: needList, params: "session;window;limit:int=200;query", returns: "commands:[]object", handler: (*Daemon).verbCommandHistory},
 		{name: "list-ports", scope: scopeRead, link: needList, params: "session", returns: "supported:bool;ports:[]object", handler: (*Daemon).verbListPorts},
-		{name: "pane-usage", scope: scopeRead, link: needList, params: "quota:bool;session", returns: "quota:[]object;supported:bool;panes:[]object;machine:object", handler: (*Daemon).verbPaneUsage},
+		{name: "pane-usage", scope: scopeRead, link: needList, params: "plans:bool;quota:bool;session", returns: "quota:[]object;supported:bool;panes:[]object;machine:object", handler: (*Daemon).verbPaneUsage},
 	})
 }

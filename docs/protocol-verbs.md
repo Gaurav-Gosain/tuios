@@ -3735,12 +3735,13 @@ Report the CPU and memory of the processes in each pane on this machine, and the
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `plans` | bool |  |  | Include all plans with usage data on this machine. This can run claude -p /usage and agy usage. |
 | `quota` | bool |  |  | Include quota for active local agents. This can run claude -p /usage and agy usage. |
 | `session` | string |  |  | Report only this session's panes. Omit to report every session. |
 
 | Result field | Type | Description |
 |---|---|---|
-| `quota` | []object | Each reading gives the harness, model if available, read_at, age_seconds and available week and short windows with used_percent, window_minutes and resets_at. |
+| `quota` | []object | Each reading gives the harness, model if available, read_at, age_seconds and available week and short windows with used_percent, window_minutes, resets_at and lasts_until. |
 | `supported` | bool | False on a system where tuios cannot read processes. panes is then empty. |
 | `panes` | []object | One entry per pane: session, window, pid, cpu_pct (percent of one core since the reading before, 0 on the first), rss (bytes) and procs. |
 | `machine` | object | cores, load1, mem_pct and load_ok. |

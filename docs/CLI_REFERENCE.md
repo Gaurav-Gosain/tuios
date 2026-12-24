@@ -5661,20 +5661,23 @@ These agent commands have a section of their own elsewhere in this file:
 
 ### `tuios quota`
 
-Show the weekly and short limits for active local agents across all sessions.
+Show each plan with usage data, even when no pane runs the program.
+Use `tuios quota -s HOST` to read plans on a linked machine.
+The estimate `lasts until` uses the average pace since the start of the limit.
+It stops at the reset time. JSON includes `lasts_until` when the times are known.
 Each row shows the percentage used, the reset time and the age of the reading.
 A plan can omit a limit or a reset time.
 
-TUIOS reads Codex session logs. It runs `claude -p /usage` for Claude Code and
+TUIOS checks `codex login status` and reads Codex session logs. It runs `claude -p /usage` for Claude Code and
 `agy usage` for Antigravity. It uses the daemon's account for each harness.
-The Agents view shows the same readings while it is open.
+The Agents view shows readings for active agents.
 TUIOS reads each limit again after 10 minutes at the earliest.
 A narrow terminal does not show the reset times.
 If a refresh fails, the previous reading keeps its original time.
 The first reading of Claude Code takes about 15 seconds.
 
 Use `tuios quota --json` to get the `quota` array.
-The `pane-usage` verb includes this array when you set `quota` to `true`.
+The `pane-usage` verb includes this array for all plans when you set `plans` to `true`.
 Each reading includes `harness` and, when available, `model`, `read_at`, `age_seconds`, `week` and `short`.
 Each window includes `used_percent`, `window_minutes` and the reset time in `resets_at` when available.
 

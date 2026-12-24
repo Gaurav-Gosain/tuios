@@ -16,9 +16,10 @@ import (
 )
 
 type Window struct {
-	Used    float64 `json:"used_percent"`
-	Reset   string  `json:"resets_at,omitempty"`
-	Minutes int     `json:"window_minutes"`
+	LastsUntil string  `json:"lasts_until,omitempty"`
+	Used       float64 `json:"used_percent"`
+	Reset      string  `json:"resets_at,omitempty"`
+	Minutes    int     `json:"window_minutes"`
 }
 
 type Reading struct {
@@ -79,6 +80,9 @@ func (r Reading) Text(now time.Time) string {
 		if reset := w.Resets(); reset != "" {
 			s += ", resets " + reset
 		}
+		if until, err := time.Parse(time.RFC3339, w.LastsUntil); err == nil {
+			s += ", lasts until " + until.Local().Format("Jan 2 15:04")
+		}
 		parts = append(parts, s)
 	}
 	return strings.Join(parts, "  ") + "  " + units.Waited(r.At.UnixNano(), now) + " ago"
@@ -103,6 +107,20 @@ type entry struct {
 	mu   sync.Mutex
 	last time.Time
 	rows []Reading
+}
+
+// Plans includes programs with usage data even when no pane runs them.
+func (c *Cache) Plans(ctx context.Context) ([]Reading, time.Time) {
+	active := make(map[string]bool)
+	for _, h := range harnesses {
+		active[h] = true
+	}
+	statusCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	status := childproc.CommandContext(statusCtx, "codex", "login", "status")
+	active["codex"] = status.Run() == nil
+	rows, next := c.Read(ctx, active)
+	return slices.DeleteFunc(rows, func(r Reading) bool { return r.Harness != "codex" && r.Top() == nil }), next
 }
 
 // Read returns the active readings and the first time any entry can refresh.
@@ -137,6 +155,13 @@ func (e *entry) get(ctx context.Context, h string) ([]Reading, time.Time) {
 	if time.Since(e.last) >= keep {
 		e.last = time.Now()
 		if rows := read(ctx, h); len(rows) > 0 {
+			for _, r := range rows {
+				for _, w := range []*Window{r.Week, r.Short} {
+					if w != nil {
+						w.forecast(r.At)
+					}
+				}
+			}
 			e.rows = rows
 		}
 	}
@@ -177,6 +202,7 @@ func read(ctx context.Context, h string) []Reading {
 }
 
 var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")
+var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 .()+/-]{0,63}$`)
 var claudeLine = regexp.MustCompile(`(?i)^Current (session|week \(all models\)):\s*([0-9.]+)%`)
 
 func parse(h, output string) []Reading {
@@ -210,6 +236,9 @@ func parse(h, output string) []Reading {
 				continue
 			}
 			model = strings.TrimSpace(f[0])
+			if !modelName.MatchString(model) || !strings.ContainsAny(f[1], "0123456789") && !strings.Contains(strings.ToLower(f[1]), "week") {
+				continue
+			}
 			week = strings.Contains(strings.ToLower(f[1]), "week")
 			if len(f) > 3 {
 				reset = f[3]
@@ -227,7 +256,11 @@ func parse(h, output string) []Reading {
 			idx = len(rows)
 			rows = append(rows, Reading{Harness: h, Model: model, At: now})
 		}
-		w := &Window{Used: used, Reset: strings.TrimSpace(reset), Minutes: 300}
+		reset = strings.TrimSpace(reset)
+		if resetTime(reset, now).IsZero() && !slices.Contains([]string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}, reset) {
+			reset = ""
+		}
+		w := &Window{Used: used, Reset: reset, Minutes: 300}
 		if week {
 			w.Minutes = 10080
 			rows[idx].Week = w

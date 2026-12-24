@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/quota"
 	"github.com/spf13/cobra"
@@ -11,17 +13,21 @@ import (
 
 func newQuotaCommand() *cobra.Command {
 	var asJSON bool
+	var host string
 	cmd := &cobra.Command{
 		Use:   "quota",
-		Short: "Show how much quota active agents have used on this machine",
+		Short: "Show usage and reset times for each plan",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			t, err := dialSessionTarget("")
+			if !federation.IsHostName(host) {
+				return errfmt.Errorf("invalid host name. Use a name from tuios hosts")
+			}
+			t, err := dialSessionTarget(host + ":")
 			if err != nil {
 				return err
 			}
 			defer t.Close()
-			raw, err := t.client.CallWithTimeout("pane-usage", map[string]any{"quota": true}, quota.CallTimeout)
+			raw, err := t.client.CallWithTimeout("pane-usage", map[string]any{"plans": true}, quota.CallTimeout)
 			if err != nil {
 				return reportVerbError(err, asJSON)
 			}
@@ -40,7 +46,7 @@ func newQuotaCommand() *cobra.Command {
 				return err
 			}
 			if len(res.Quota) == 0 {
-				fmt.Fprintln(cmd.OutOrStdout(), "No Claude Code, Codex or Antigravity agent runs in tuios on this machine.")
+				fmt.Fprintln(cmd.OutOrStdout(), "No plan reported usage. Check that you are signed in.")
 			}
 			for _, r := range res.Quota {
 				fmt.Fprintln(cmd.OutOrStdout(), r.Text(time.Now()))
@@ -48,6 +54,7 @@ func newQuotaCommand() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVarP(&host, "host", "s", federation.LocalHostName, "Read plans on this host")
 	addJSONFlag(cmd, &asJSON)
 	return cmd
 }
