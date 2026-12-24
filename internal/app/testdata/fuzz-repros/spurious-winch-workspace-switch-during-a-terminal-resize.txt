@@ -1,0 +1,13 @@
+# seed 0 (fuzz input fa57ae426cca64c2). A workspace switch while a terminal
+# resize settles puts back the rectangles saved for that workspace. The panes
+# were laid out again since, and each guest was told the old size and then the
+# current one.
+workspace 0
+resize 60 20
+shared-borders
+tiling
+shared-borders
+tiling
+resize 60 20
+workspace 1
+tick

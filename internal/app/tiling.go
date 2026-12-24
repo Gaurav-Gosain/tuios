@@ -348,14 +348,11 @@ func (m *OS) RestoreWorkspaceLayout(workspace int) {
 		return
 	}
 
+	deferring := m.resizeDeferralActive()
 	for _, saved := range savedLayouts {
 		for _, win := range m.Windows {
 			if win.ID == saved.WindowID && win.Workspace == workspace {
-				win.X = saved.X
-				win.Y = saved.Y
-				win.Width = saved.Width
-				win.Height = saved.Height
-				win.Resize(win.Width, win.Height)
+				m.placePaneAt(win, saved.X, saved.Y, saved.Width, saved.Height, deferring)
 				win.MarkPositionDirty()
 				break
 			}
