@@ -2,13 +2,12 @@
 # emulator.sh phone|tablet: makes a new Android emulator, starts it without a
 # window and waits until it is ready. For a Linux runner with KVM and the
 # Android SDK in ANDROID_HOME. The tablet lies on its long side, 1280 by 853 dp, and is dark. The
-# phone is light. The tablet has no camera: the emulator ended with it. The image is
-# the plain one: the Google programs work for minutes after the start, and the
-# emulator ended while they did.
+# phone is light. The tablet has no camera: the emulator ended with it. QA_GPU
+# is the way to draw, and QA_CHANNEL=3 takes the newest emulator.
 set -euo pipefail
 
 kind=${1:?give phone or tablet}
-api=${QA_API:-36}
+api=${QA_API:-36} gpu=${QA_GPU:-swangle} channel=${QA_CHANNEL:-0}
 case $kind in
 phone) camera=emulated width=1080 height=2340 density=420 profile=pixel_7 night=no ;;
 tablet) camera=none width=1920 height=1280 density=240 profile=pixel_tablet night=yes ;;
@@ -17,7 +16,7 @@ esac
 
 sdk=${ANDROID_HOME:?}
 tools=$sdk/cmdline-tools/latest/bin
-image="system-images;android-$api;default;x86_64"
+image="system-images;android-$api;google_apis;x86_64"
 export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
 mkdir -p "$ANDROID_AVD_HOME"
 PATH=$sdk/platform-tools:$PATH
@@ -32,7 +31,7 @@ fi
 
 (yes || true) | "$tools/sdkmanager" --licenses >/dev/null
 for try in 1 2 3; do
-	"$tools/sdkmanager" emulator platform-tools "$image" >/dev/null && break
+	"$tools/sdkmanager" --channel="$channel" emulator platform-tools "$image" >/dev/null && break
 	[ "$try" = 3 ] && exit 1
 	sleep 10
 done
@@ -57,7 +56,7 @@ mv "$config.new" "$config"
 log=${RUNNER_TEMP:-/tmp}/emulator.log
 nohup sh -c '"$@"; echo "the emulator ended with status $?"; sudo -n dmesg | tail -20' sh \
 	"$sdk/emulator/emulator" -avd walk -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-	-gpu swiftshader_indirect -camera-back "$camera" -camera-front none >"$log" 2>&1 &
+	-gpu "$gpu" -camera-back "$camera" -camera-front none >"$log" 2>&1 &
 pid=$!
 nohup sh -c 'while kill -0 "$1" 2>/dev/null; do echo "$(date -u +%T) $(free -m | awk "/Mem/ { print \$7 }") MB free, load $(cut -d" " -f1 /proc/loadavg)"; sleep 10; done' sh $pid >>"${log%.log}-host.log" 2>&1 &
 

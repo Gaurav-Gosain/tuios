@@ -73,6 +73,13 @@ var lentSteps = []string{
 // plan returns the steps to go.
 func plan(lent, full bool) []step {
 	var out []step
+	if os.Getenv("TUIOS_WALK") == "modes" {
+		out = append(out, step{"start", false, (*walk).start}, step{"pair", false, (*walk).addMachine})
+		for i := range 6 {
+			out = append(out, step{fmt.Sprintf("tabs-%d", i+1), false, (*walk).tabs})
+		}
+		return out
+	}
 	if !lent {
 		for _, s := range steps {
 			if full || !s.full {
@@ -214,6 +221,10 @@ func (w *walk) addMachine() {
 	w.m.listen()
 	p := w.m.pair(w.reach)
 	w.root("More")
+	if !w.Has("Add a machine", 5*time.Second) {
+		w.t.Log("the first tap on More is lost")
+		w.root("More")
+	}
 	w.Tap("Add a machine")
 	w.page("pair", false)
 	w.Fill("Link from tuios pair", p.link)
@@ -295,17 +306,11 @@ func (w *walk) page(name string, typing bool) []Node {
 func (w *walk) root(tab string) {
 	w.t.Helper()
 	w.Open()
-	taps := 0
 	for range 7 {
 		n, _, err := w.look(1500*time.Millisecond, func(n Node) bool { return n.is(tab) && n.Press })
 		if err == nil {
 			w.TapNode(n)
 			time.Sleep(500 * time.Millisecond)
-			taps++
-			if _, _, err := w.look(3*time.Second, func(n Node) bool { return n.is(tab) && n.Selected }); err != nil && taps < 3 {
-				w.t.Logf("a tap on the tab %s does not open it", tab)
-				continue
-			}
 			w.top()
 			return
 		}
