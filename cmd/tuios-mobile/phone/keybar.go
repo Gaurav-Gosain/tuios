@@ -139,12 +139,12 @@ func (a *App) barAnswers(r Row) bool {
 	return a.kbShown && a.keyBarShown() && !a.tabletopOn() && appui.Answerable(r.Item) && !reviewFirst(r.Item) && !a.reviewingWorker(r)
 }
 
-func (a *App) leavePane() {
+func (a *App) detachPane() {
 	a.tray = keyTray{}
 	a.Back()
 }
 
-func (a *App) nextPane(r Route) {
+func (a *App) goToNextPane(r Route) {
 	if t := a.top(); t != nil && t.Kind == routeSession {
 		r = *t
 	}
@@ -172,7 +172,7 @@ func (a *App) paneActions(r Route, zoom func()) (split, down, open, next, zoomed
 	split = barAction{icon: "columns-2", label: "Split right", ids: []string{"split_vertical"}, run: func() { go a.splitPane(r, "right") }}
 	down = barAction{icon: "rows-2", label: "Split down", ids: []string{"split_horizontal"}, run: func() { go a.splitPane(r, "down") }}
 	open = barAction{icon: "plus", label: "New pane", ids: []string{"new_window"}, run: func() { a.newPane(r.Machine, r.Session) }}
-	next = barAction{icon: "chevrons-right", label: "Next pane", ids: []string{"prefix_next_window", "next_window"}, run: func() { a.nextPane(r) }}
+	next = barAction{icon: "chevrons-right", label: "Next pane", ids: []string{"prefix_next_window", "next_window"}, run: func() { a.goToNextPane(r) }}
 	zoomed = barAction{icon: "maximize-2", label: "Zoom", ids: []string{"prefix_fullscreen"}, run: zoom}
 	shut = barAction{icon: "x", label: "Close pane", ids: []string{"close_window"}, run: func() { a.closePane(r, r.Title) }}
 	return split, down, open, next, zoomed, shut
@@ -187,7 +187,7 @@ func (a *App) prefixActions(r Route, zoom func()) []barAction {
 		}
 		a.Toast("There is no last pane yet.")
 	}}
-	leave := barAction{icon: "log-out", label: "Detach", ids: []string{"prefix_detach"}, run: a.leavePane}
+	leave := barAction{icon: "log-out", label: "Detach", ids: []string{"prefix_detach"}, run: a.detachPane}
 	return []barAction{split, down, open, next, zoomed, prev, leave, shut}
 }
 
