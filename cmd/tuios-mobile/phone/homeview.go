@@ -111,7 +111,7 @@ func (a *App) homeQuestions(label string) {
 		}
 		return out
 	}, slices.Equal)
-	ui.Show(func() bool { return len(cards.Get()) > 0 }, func() { a.cards(cards) })
+	ui.Show(func() bool { return len(cards.Get()) > 0 }, func() { a.askCards(cards) })
 	a.homeAgents(label, func(b Inbox) []Row { return slices.DeleteFunc(slices.Clone(questions(b)), card) })
 }
 

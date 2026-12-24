@@ -184,3 +184,29 @@ func TestTheKeyOfTheDeviceIsCopied(t *testing.T) {
 		t.Fatalf("copied %q", copied)
 	}
 }
+
+// TestLockScreenSettings: a locked screen shows who asks until the person picks
+// more or less. A touch there allows a request only when the person says so, and
+// only while the screen shows the whole question.
+func TestLockScreenSettings(t *testing.T) {
+	asked := 0
+	var saved phone.Settings
+	h := keeps(&saved)
+	h.LiveCard, h.AskNotify = true, func() { asked++ }
+	r := openSet(t, aPhone, h, phone.Settings{Notifications: true, NoLiveCard: true})
+	r.settings("Notifications")
+	r.sees("You can reject a request there.")
+	r.hides("Answer without an unlock")
+	r.tap("Everything")
+	r.flip("Answer without an unlock")
+	if saved.Lock != (phone.LockRule{Show: phone.LockFull, Allow: true}) {
+		t.Fatalf("saved %+v", saved.Lock)
+	}
+	r.tap("Nothing")
+	r.hides("Answer without an unlock")
+	r.sees("Questions show after you unlock this device.")
+	r.flip("Agents at work")
+	if saved.NoLiveCard || asked != 1 {
+		t.Fatalf("the card is off %v, asked %d times", saved.NoLiveCard, asked)
+	}
+}

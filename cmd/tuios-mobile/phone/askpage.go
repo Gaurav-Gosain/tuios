@@ -363,7 +363,7 @@ func (a *App) cardAnswers(q *asked, still ui.Reader[bool], open func()) {
 	})
 }
 
-func (a *App) cards(keys *ui.Memo[[]string]) {
+func (a *App) askCards(keys *ui.Memo[[]string]) {
 	still := ui.NewSignal(true)
 	n := 0
 	ui.Watch(func() string { return strings.Join(keys.Get(), "\n") }, func(now, was string) {

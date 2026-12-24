@@ -106,6 +106,7 @@ func (a *App) notifications() {
 					txt(status, font.Line, tone.Text2).Role(ui.RoleStatus).Style(s.Padding(0, 18, 16, 18))
 				})
 			})
+			a.lockCards(on)
 		})
 	})
 }

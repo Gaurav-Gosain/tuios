@@ -137,7 +137,9 @@ func (a *App) composerHeight() func() s.Length {
 
 // ownLine reports whether the button of the agent has a line of its own, as its
 // words do not fit beside the others.
-func (a *App) ownLine() bool { return a.scale() >= largeText && a.lay.Get().Width == appui.Compact && !a.side.Get() }
+func (a *App) ownLine() bool {
+	return a.scale() >= largeText && a.lay.Get().Width == appui.Compact && !a.side.Get()
+}
 
 func plainIcon(name, label string, fn func()) ui.Element {
 	return tap(label, fn).Style(s.Size(s.Px(touch), s.Px(48)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(name, 21, tone.Text2) })
