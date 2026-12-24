@@ -137,7 +137,9 @@ func TestBackClosesTheTopmostThing(t *testing.T) {
 				t.Fatalf("open are %q, want %q on top", was, name)
 			}
 			tab, stack := a.tab, slices.Clone(a.stack)
-			tt.Key(0, ui.KeyBack)
+			if !tt.Back() {
+				t.Fatal("Back leaves the app")
+			}
 			frames(tt)
 			if now := a.openNow(); !slices.Equal(now, was[:len(was)-1]) {
 				t.Fatalf("after Back open are %q, before %q", now, was)
@@ -218,6 +220,21 @@ func TestBackKnowsAllThatOpens(t *testing.T) {
 	}
 }
 
+// TestBackTypesNothing: Back in a pane that takes the keys sends no Escape to
+// its program, which can stop an agent.
+func TestBackTypesNothing(t *testing.T) {
+	a, p, tt := tabletPane(t, 80, 800)
+	a.focusTerm, a.typing = a.top().key(), a.top().key()
+	frames(tt)
+	tt.Key(0, ui.KeyEscape)
+	if p.got != "\x1b" {
+		t.Fatalf("the pane does not take the keys: %q", p.got)
+	}
+	if !tt.Back() || a.top() != nil || p.got != "\x1b" {
+		t.Fatalf("Back left the page %v and sent %q", a.top(), p.got)
+	}
+}
+
 // TestBackLeavesPageByPage: with nothing open, Back leaves one page at a time,
 // then goes to the first tab, and only from there leaves the app.
 func TestBackLeavesPageByPage(t *testing.T) {
@@ -236,13 +253,15 @@ func TestBackLeavesPageByPage(t *testing.T) {
 	}
 	agents, inbox := int(TabAgents), int(TabInbox)
 	for _, want := range [][3]int{{agents, 1, 1}, {agents, 0, 1}, {agents, 0, 0}, {inbox, 0, 0}} {
-		r.tt.Key(0, ui.KeyBack)
+		if !r.tt.Back() {
+			t.Fatalf("Back leaves the app before %v", want)
+		}
 		frames(r.tt)
 		if got := at(); got != want {
 			t.Fatalf("Back went to %v, want %v", got, want)
 		}
 	}
-	if r.a.Back() {
+	if r.tt.Back() {
 		t.Fatal("Back on the first tab does not leave the app")
 	}
 }
