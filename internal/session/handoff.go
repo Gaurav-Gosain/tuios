@@ -467,6 +467,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		Listeners:    map[string]int{},
 		LockFD:       -1,
 		PaneTokenKey: d.manager.paneTokenKey,
+		PaneProofs:   d.manager.paneProofs,
 		Events:       d.events.handoffState(),
 		Mail:         mail,
 		MailWakes:    wakes,

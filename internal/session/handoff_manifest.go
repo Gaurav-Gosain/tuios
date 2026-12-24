@@ -106,6 +106,7 @@ type handoffDaemon struct {
 	Listeners    map[string]int      `json:"listeners"`
 	LockFD       int                 `json:"lock_fd"`
 	PaneTokenKey []byte              `json:"pane_token_key,omitempty"`
+	PaneProofs   map[string][]string `json:"pane_proofs,omitempty"`
 	Events       handoffEvents       `json:"events"`
 	Mail         handoffMail         `json:"mail"`
 	MailWakes    []handoffWake       `json:"mail_wakes,omitempty"`

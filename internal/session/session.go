@@ -477,6 +477,10 @@ type WindowState struct {
 	// this copy, and it is saved so a restored pane holds what it held.
 	// Older peers and older state read it as absent, which is the default.
 	Grants []string `json:"grants,omitempty"`
+	// PaneProofs are hashes of the tokens this pane had, newest first. Only
+	// the saved state holds them, so a token from before a restart still
+	// proves its pane after it. See pane_token.go.
+	PaneProofs []string `json:"pane_proofs,omitempty"`
 	// LeadAnswers is which prompts of its own child agents this pane may
 	// answer: startup, tools or both. Only the person sets it, with
 	// set-lead-answers, and a child does not inherit it. Daemon-owned like
@@ -1746,11 +1750,12 @@ type SessionConfig struct {
 	// PaneToken returns the token a pane with the given window id is started
 	// with, exported as TUIOS_PANE_TOKEN. The manager stamps it with its own.
 	// Nil, or an empty answer, leaves the variable unset. See pane_token.go.
-	PaneToken func(windowID string) string
-	grants    *paneGrantTable
-	warm      *warmPool
-	paneLife  *paneLifetime
-	history   *HistoryPolicy
+	PaneToken   func(windowID string) string
+	savedProofs func(windowID string) []string
+	grants      *paneGrantTable
+	warm        *warmPool
+	paneLife    *paneLifetime
+	history     *HistoryPolicy
 	// Global creates the session as a global one. See SessionState.Global.
 	Global bool
 	// Space creates the session in a space. See SessionState.Space. A restore
@@ -3180,7 +3185,10 @@ func (s *Session) ResurrectionState() *SessionState {
 	state := s.GetState()
 	now := time.Now()
 	for i := range state.Windows {
-		state.Windows[i].ProgramResume = nil
+		state.Windows[i].ProgramResume, state.Windows[i].PaneProofs = nil, nil
+		if s.config != nil && s.config.savedProofs != nil && state.Windows[i].Host == "" {
+			state.Windows[i].PaneProofs = s.config.savedProofs(state.Windows[i].ID)
+		}
 		ptyID := state.Windows[i].PTYID
 		if ptyID == "" {
 			continue

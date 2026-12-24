@@ -7,7 +7,10 @@ import (
 	"encoding/hex"
 )
 
-const paneTokenBytes = 16
+const (
+	paneTokenBytes = 16
+	maxPaneProofs  = 8
+)
 
 func newPaneTokenKey() []byte {
 	key := make([]byte, 32)
@@ -40,5 +43,40 @@ func (m *Manager) VerifyPaneToken(windowID, token string) bool {
 	if want == "" || token == "" {
 		return false
 	}
-	return hmac.Equal([]byte(want), []byte(token))
+	return hmac.Equal([]byte(want), []byte(token)) || m.wasPaneToken(windowID, token)
+}
+
+func (m *Manager) wasPaneToken(windowID, token string) bool {
+	proof, known := []byte(paneTokenProof(token)), false
+	for _, old := range m.oldProofs(windowID) {
+		known = hmac.Equal([]byte(old), proof) || known
+	}
+	return known
+}
+
+func (m *Manager) oldProofs(windowID string) []string {
+	m.paneProofsMu.Lock()
+	defer m.paneProofsMu.Unlock()
+	return m.paneProofs[windowID]
+}
+
+func (m *Manager) keepProofs(windowID string, proofs []string) {
+	if len(proofs) == 0 {
+		return
+	}
+	m.paneProofsMu.Lock()
+	defer m.paneProofsMu.Unlock()
+	if m.paneProofs == nil {
+		m.paneProofs = make(map[string][]string)
+	}
+	m.paneProofs[windowID] = proofs[:min(len(proofs), maxPaneProofs)]
+}
+
+func (m *Manager) savedProofs(windowID string) []string {
+	token := m.PaneToken(windowID)
+	if token == "" {
+		return nil
+	}
+	proofs := append([]string{paneTokenProof(token)}, m.oldProofs(windowID)...)
+	return proofs[:min(len(proofs), maxPaneProofs)]
 }

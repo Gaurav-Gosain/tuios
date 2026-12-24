@@ -108,10 +108,10 @@ func TestExecAfterARestartFromAPaneIsNotThatPane(t *testing.T) {
 		t.Fatal("the session has no window")
 	}
 	x := ids[0]
+	env := append(paneVars(t, x), "TUIOS_SESSION=restart")
 	if o, err := tuiosCLI(t, base, "kill-server"); err != nil {
 		t.Fatalf("kill-server: %v\n%s", err, o)
 	}
-	env := []string{"TUIOS_PANE_ID=" + x, "TUIOS_PANE_TOKEN=token-of-the-old-daemon", "TUIOS_SESSION=restart"}
 	if o, err := tuiosCLIEnv(t, base, env, "new", "again", "--detach"); err != nil {
 		t.Fatalf("start the daemon again: %v\n%s", err, o)
 	}

@@ -68,6 +68,8 @@ type Manager struct {
 	askpassOff          atomic.Bool
 	askpassAgentsOn     atomic.Pointer[func() bool]
 	paneTokenKey        []byte
+	paneProofsMu        sync.Mutex
+	paneProofs          map[string][]string
 	grants              *paneGrantTable
 	rights              rightsClock
 	paneLife            paneLifetime
@@ -387,6 +389,7 @@ func (m *Manager) CreateSession(name string, cfg *SessionConfig, width, height i
 	}
 	if cfg.PaneToken == nil {
 		cfg.PaneToken = m.PaneToken
+		cfg.savedProofs = m.savedProofs
 	}
 	if cfg.ReturnWhenEmpty == nil {
 		cfg.ReturnWhenEmpty = m.ReturnWhenEmpty

@@ -6082,7 +6082,7 @@ When tuios spawns a pane it exports the environment a state-reporting shim needs
 | `TUIOS_PANE_ID`   | The pane's window id                             |
 | `TUIOS_WINDOW_ID` | The pane's window id (alias of `TUIOS_PANE_ID`)  |
 | `TUIOS_SESSION`   | The session name                                 |
-| `TUIOS_PANE_TOKEN` | Proves `TUIOS_PANE_ID` to `restrict-connection` and `pane-grants` where the kernel cannot name the caller's pane. Good for one pane of one daemon start, while the pane is open |
+| `TUIOS_PANE_TOKEN` | Proves `TUIOS_PANE_ID` to `restrict-connection` and `pane-grants` where the kernel cannot name the caller's pane. Good for one pane while the pane is open, also after a daemon restart |
 | `TUIOS_PANE_GRANTS` | What the pane may do through tuios as it starts, comma separated (`read,write,fan`, `admin`, `none`). `tuios pane-grants` gives the current answer. See [What a pane may do](#what-a-pane-may-do) |
 | `TUIOS_PANE_TTY` | The path of the pane's terminal. `tuios attach` reads it to tell a pane of tuios from a program that only has the pane's variables |
 
@@ -6813,7 +6813,8 @@ active one, and an event stream carries only the sessions the pane may read.
 The kernel's record of the caller's pid comes first, walked up to a pane's
 shell or matched by its terminal, the same test [How a process is placed](#how-a-process-is-placed)
 describes. `TUIOS_PANE_ID` in the environment proves nothing. The token in
-`TUIOS_PANE_TOKEN` proves the pane while the pane is open. On Linux and macOS the
+`TUIOS_PANE_TOKEN` proves the pane while the pane is open. A token from before a
+daemon restart still proves its pane when the restart brings the pane back. On Linux and macOS the
 daemon reads both from the environment of the process, so a program in tmux in a
 pane belongs to that pane. The CLI also presents them when it does not run on
 the terminal of the pane, and on every connection from a pane on Windows and the
@@ -6854,7 +6855,10 @@ starts for you. They hold the default, as a new pane does.
 
 A program in tmux can live longer than the pane that tmux began in. Its token is
 then worth nothing. A new command in that tmux counts by its own process, so your
-commands there keep working.
+commands there keep working. A daemon restart keeps the last eight tokens of a
+pane. After more restarts, or after the first restart from an older version, a
+command in that tmux can be nobody. Then start a new tmux, or remove the
+variables `TUIOS_PANE_ID`, `TUIOS_WINDOW_ID` and `TUIOS_PANE_TOKEN` there.
 
 A pane on another machine is held by that machine, and a call over a link by
 the link's policy (see [CONFIGURATION.md](CONFIGURATION.md#what-another-machine-may-do-here)).

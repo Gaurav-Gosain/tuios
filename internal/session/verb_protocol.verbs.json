@@ -3281,7 +3281,7 @@
       },
       {
         "name": "pane_token",
-        "description": "The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane of one daemon start."
+        "description": "The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane, also after a daemon restart."
       },
       {
         "name": "peer_pid",
@@ -4829,7 +4829,7 @@
       },
       {
         "name": "pane_token",
-        "description": "The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane of one daemon start."
+        "description": "The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane, also after a daemon restart."
       }
     ],
     "returns": [

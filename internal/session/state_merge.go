@@ -195,6 +195,7 @@ func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
 	w.AgentWaitsOn = cw.AgentWaitsOn
 	w.ProgramStatus, w.Grants = cw.ProgramStatus, cw.Grants
 	w.LeadAnswers = cw.LeadAnswers
+	w.PaneProofs = cw.PaneProofs
 	w.ProgramResume = cw.ProgramResume
 	w.StartedBy, w.AgentLink, w.Delegation = cw.StartedBy, cw.AgentLink, cw.Delegation
 	w.ChainDepth, w.LinkLead = cw.ChainDepth, cw.LinkLead

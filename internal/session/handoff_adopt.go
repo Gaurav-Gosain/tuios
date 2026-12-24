@@ -96,6 +96,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.manager.SetSocketPath(socketPath)
 	if len(m.Daemon.PaneTokenKey) > 0 {
 		d.manager.paneTokenKey = m.Daemon.PaneTokenKey
+		d.manager.paneProofs = m.Daemon.PaneProofs
 	}
 	d.events.restore(m.Daemon.Events)
 	ids := make(map[string]string, len(m.Sessions))

@@ -498,6 +498,45 @@ func TestTheEnvironmentPlacesAProcessOutsideThePanesTree(t *testing.T) {
 	}
 }
 
+// TestATokenFromBeforeARestartProvesItsPane: tmux in a pane lives longer than
+// the daemon. The pane comes back with its id, so the old token must place the
+// person there and not shut them out. The saved state holds no token.
+func TestATokenFromBeforeARestartProvesItsPane(t *testing.T) {
+	skipWithoutPeerPID(t)
+	before, _ := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, before, "back")
+	window := sess.GetState().Windows[0].ID
+	token := before.manager.PaneToken(window)
+	state := sess.ResurrectionState()
+	raw, err := jsonx.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), token) {
+		t.Fatal("ASSERTION: the saved state holds the token of a pane")
+	}
+	for restart := range 2 {
+		d, _ := startTestDaemon(t)
+		sess, err := d.restoreSession(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.manager.PaneToken(window) == token {
+			t.Fatal("setup: the new daemon gives the old token")
+		}
+		cs := connOfPID(d, detachedProcess(t, envvars.PaneID+"="+window, envvars.WindowID+"="+window, envvars.PaneToken+"="+token))
+		if by := d.peerPane(cs); by.kind != callerPane || by.window != window {
+			t.Errorf("ASSERTION: after restart %d the old token gives %+v, want its pane", restart+1, by)
+		}
+		for _, w := range sess.GetState().Windows {
+			if w.PaneProofs != nil {
+				t.Error("ASSERTION: a client can read the hashes of the old tokens")
+			}
+		}
+		state = sess.ResurrectionState()
+	}
+}
+
 // TestACallerWithoutAPidKeepsTheDefault: Windows says that a caller is in some
 // pane and not in which one. Such a caller keeps the default until it presents
 // its token, and it is never the person.

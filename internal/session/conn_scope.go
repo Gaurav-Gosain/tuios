@@ -150,7 +150,7 @@ func (d *Daemon) placeCaller(cs *connState, paneID, token string) (window, via s
 		})
 	}
 	if cs.viaLink || !d.manager.VerifyPaneToken(paneID, token) {
-		return "", "", verbErrParam(ErrVerbForbidden, "pane_token does not prove pane_id", "pane_token", "Pass the TUIOS_PANE_TOKEN of the pane named by TUIOS_PANE_ID, from the same pane's environment. A token is good for one pane of one daemon start.")
+		return "", "", verbErrParam(ErrVerbForbidden, "pane_token does not prove pane_id", "pane_token", "Pass the TUIOS_PANE_TOKEN of the pane named by TUIOS_PANE_ID, from the same pane's environment. A token is good for one pane, also after a daemon restart.")
 	}
 	if !d.paneIsOpen(paneID) {
 		cs.paneBound.Store(&paneID)

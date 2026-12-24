@@ -179,6 +179,10 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		cp := *w
 		saved[w.ID] = &cp
 		w.ProgramResume = nil
+		if w.Host == "" {
+			d.manager.keepProofs(w.ID, w.PaneProofs)
+		}
+		w.PaneProofs = nil
 
 		clearLiveAgent(w)
 

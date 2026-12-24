@@ -3752,7 +3752,7 @@ Say what the caller may do through tuios: the pane it runs in and the grants tha
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `pane_id` | string |  |  | The caller's pane, normally $TUIOS_PANE_ID. Used only when the kernel places the caller in no pane, and then only with the matching pane_token. When the kernel places the caller, a different pane_id is refused. |
-| `pane_token` | string |  |  | The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane of one daemon start. |
+| `pane_token` | string |  |  | The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane, also after a daemon restart. |
 | `peer_pid` | int |  |  | Answer for the process with this pid instead of the caller, placed the way a caller is. The tmux shim's pane holder asks this for the process on its own socket before it replaces the pane's command. The answer echoes peer_pid. A pane without admin asking about a process in another pane is told only pane and admin. Not with pane_id or pane_token, and refused over a link. |
 | `peer_start` | int |  |  | With peer_pid: the process's start time as the asker read it when the process connected. A process with another start time now is not the one that connected, and is answered as one that cannot be read. |
 | `plugin_id` | string |  |  | The native plugin the caller belongs to, normally $TUIOS_PLUGIN_ID. Only with plugin_token, and only alone. It places this connection in that plugin for as long as it is open, held to the plugin's grants. A caller the kernel places in another plugin is refused. |
@@ -4965,7 +4965,7 @@ Give up authority on this connection for as long as it is open. scope own reache
 | `scope` | string |  | `own` | own restricts every call to the caller's own session and fan group. all leaves the sessions alone, for read_only by itself. One of `own` or `all`. |
 | `read_only` | bool |  | `false` | Refuse send-text, send-keys, ask-agent, respond and fan. The caller may still report its own pane's state and meta and leave mail. |
 | `pane_id` | string |  |  | The caller's pane, normally $TUIOS_PANE_ID. Used only when the kernel places the caller in no pane, and then only with the matching pane_token. When the kernel places the caller, a different pane_id is refused. |
-| `pane_token` | string |  |  | The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane of one daemon start. |
+| `pane_token` | string |  |  | The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane, also after a daemon restart. |
 
 | Result field | Type | Description |
 |---|---|---|
