@@ -53,6 +53,16 @@ type Agent struct {
 	SubagentList   []SubagentInfo `json:"subagent_list"`
 	// Program is the pane's OSC 7501 records, as list-agents sends them.
 	Program []map[string]any `json:"program_status"`
+	// Context says how full the context of the agent is, nil when the harness
+	// does not say it.
+	Context *AgentContext `json:"context"`
+}
+
+// AgentContext is how much of its context an agent used.
+type AgentContext struct {
+	Tokens  int64 `json:"tokens"`
+	Window  int64 `json:"window"`
+	Percent *int  `json:"percent"`
 }
 
 // SubagentInfo is one subagent of an agent's pane, as list-agents reports it
