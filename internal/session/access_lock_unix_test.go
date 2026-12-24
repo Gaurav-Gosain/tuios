@@ -397,6 +397,76 @@ func TestAPaneGetsItsLostAccessOnlyInTheDialog(t *testing.T) {
 	holding(map[string]string{"shell-1": "admin", "agent-1": "read,write", "last-1": "read"})
 }
 
+// TestTheNoteOfLostAccessFollowsAMovedPane: a pane that moves to another
+// session leaves the note of its old one, and the new one offers it. An answer
+// in each session gives the access.
+func TestTheNoteOfLostAccessFollowsAMovedPane(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
+	defer useResurrectionDir(t.TempDir())()
+	var windows []WindowState
+	for _, id := range []string{"one-1", "two-1", "three-1"} {
+		windows = append(windows, WindowState{ID: id, CustomName: id, Width: 40, Height: 10})
+	}
+	for name, ws := range map[string][]WindowState{"crew": windows, "other": {{ID: "here-1", Width: 40, Height: 10}}} {
+		if err := SaveSessionForResurrection(&SessionState{Name: name, Windows: ws}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path, _ := getResurrectionPath("crew")
+	if !lockSaved(path) {
+		t.Fatal("not locked")
+	}
+	d := NewDaemon(&DaemonConfig{Version: "test"})
+	if err := d.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Stop()
+	sp, err := GetSocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
+	offers := func(crew, other string) map[string]AttentionItem {
+		t.Helper()
+		var got map[string]AttentionItem
+		eventually(t, "the notes offer "+crew+" and "+other, 10*time.Second*testDeadlineScale, func() bool {
+			got = map[string]AttentionItem{}
+			n := 0
+			for _, it := range openItems(t, d.attention) {
+				if it.Access != nil {
+					got[it.Session] = it
+					n++
+				}
+			}
+			return n == len(got) && got["crew"].Window == crew && got["other"].Window == other
+		})
+		return got
+	}
+	move := func(id string) {
+		t.Helper()
+		result(t, callVerb(t, dialVerb(t, sp), "move-window", map[string]any{"session": "crew", "window": id, "to_session": "other"}))
+	}
+	offers("one-1", "")
+	move("one-1")
+	offers("two-1", "one-1")
+	move("three-1")
+	got := offers("two-1", "one-1")
+	if strings.Contains(got["crew"].Summary, "three") || !strings.Contains(got["other"].Summary, "three") {
+		t.Errorf("the notes: %q and %q", got["crew"].Summary, got["other"].Summary)
+	}
+	for _, name := range []string{"crew", "other"} {
+		result(t, callVerb(t, dialVerb(t, sp), "answer-ask", map[string]any{
+			"request_id": got[name].RequestID, "answer": giveAccessYes, "upgrade_dialog": true, "human_nonce": attachTUI(t, sp, name).HumanNonce(),
+		}))
+	}
+	offers("", "three-1")
+	for id, want := range map[string]Grants{"one-1": GrantAdmin, "two-1": GrantAdmin, "three-1": 0} {
+		if g, _ := d.manager.grants.effective(id); g != want {
+			t.Errorf("%s holds %s, want %s", id, g, want)
+		}
+	}
+}
+
 // TestAStopSaysWhatWasNotSaved: kill-server reads what the daemon left beside
 // its socket. A stop that saved everything leaves nothing.
 func TestAStopSaysWhatWasNotSaved(t *testing.T) {
