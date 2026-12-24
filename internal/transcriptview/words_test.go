@@ -70,3 +70,17 @@ func TestStepResults(t *testing.T) {
 		t.Fatalf("diagnostic: %+v", es)
 	}
 }
+
+func TestRecordedMatches(t *testing.T) {
+	for _, tc := range []struct{ tool, data, want string }{
+		{"Grep", `{"numMatches":6,"numFiles":3}`, "6 places, 3 files"},
+		{"Glob", `{"numFiles":0}`, "0 files"},
+		{"Grep", `{}`, ""},
+		{"WebSearch", `{"results":[{"content":[{"url":"https://example.org"}]}]}`, "1 result"},
+	} {
+		es := readExample(t, FormatClaude, `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"r","content":"first\nsecond"}]},"toolUseResult":`+tc.data+`}`)
+		if got := StepResult(&Entry{Tool: tc.tool, Status: StatusOK}, &es[0]); got != tc.want {
+			t.Errorf("%s: %q", tc.tool, got)
+		}
+	}
+}

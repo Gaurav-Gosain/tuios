@@ -128,6 +128,9 @@ func (c *ccResultContent) UnmarshalJSON(b []byte) error {
 }
 
 type ccToolUseResult struct {
+	NumMatches        *int           `json:"numMatches"`
+	NumFiles          *int           `json:"numFiles"`
+	Results           []any          `json:"results"`
 	Answers           map[string]any `json:"answers"`
 	AgentID           string         `json:"agentId"`
 	Status            string         `json:"status"`
@@ -366,6 +369,26 @@ func (r *reader) toolResult(rec *ccRecord, b *ccBlock) Entry {
 	u := rec.ToolUseResult
 	e.Created = u.Type == "create"
 	e.Questions = answers(u.Answers)
+	if u.NumMatches != nil || u.NumFiles != nil {
+		e.Matches = &Matches{Places: u.NumMatches, Files: u.NumFiles}
+	}
+	if u.Results != nil {
+		count := 0
+		for _, part := range u.Results {
+			o := asObj(part)
+			if o.str("url") != "" {
+				count++
+			}
+			for _, item := range o.list("content") {
+				if asObj(item).str("url") != "" {
+					count++
+				}
+			}
+		}
+		if count > 0 || len(u.Results) == 0 {
+			e.Matches = &Matches{Web: &count}
+		}
+	}
 	if u.AgentID != "" || u.TotalToolUseCount > 0 {
 		e.Helper = &Helper{ID: u.AgentID, State: u.Status, Steps: u.TotalToolUseCount, DurationMS: u.TotalDurationMS}
 	}

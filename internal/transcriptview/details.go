@@ -9,6 +9,13 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
+// Matches holds explicit search counts. A missing count differs from zero.
+type Matches struct {
+	Places *int `json:"places,omitempty"`
+	Files  *int `json:"files,omitempty"`
+	Web    *int `json:"web,omitempty"`
+}
+
 // Event contains only information the harness supplied. ResumeAt is in Unix milliseconds.
 type Event struct {
 	Limit    bool   `json:"limit,omitzero"`

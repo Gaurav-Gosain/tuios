@@ -167,6 +167,19 @@ func StepResult(e, result *Entry) string {
 				parts = append(parts, "exit "+strconv.Itoa(*result.ExitCode))
 			}
 		}
+		if counts := result.Matches; counts != nil && e.Status != StatusError {
+			if action == ActionWeb && counts.Web != nil {
+				parts = append(parts, plural.CountAs(*counts.Web, "result", "results"))
+			}
+			if action == ActionSearch {
+				if counts.Places != nil {
+					parts = append(parts, plural.CountAs(*counts.Places, "place", "places"))
+				}
+				if counts.Files != nil {
+					parts = append(parts, plural.CountAs(*counts.Files, "file", "files"))
+				}
+			}
+		}
 		if !result.Truncated && action == ActionRead && e.Status != StatusError {
 			n := 0
 			for l := range strings.Lines(result.Text) {

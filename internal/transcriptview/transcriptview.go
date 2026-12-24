@@ -175,6 +175,7 @@ type Entry struct {
 	Event       *Event      `json:"event,omitempty"`
 	Questions   []Exchange  `json:"questions,omitempty"`
 	Helper      *Helper     `json:"helper,omitempty"`
+	Matches     *Matches    `json:"matches,omitempty"`
 	Report      *TestReport `json:"report,omitempty"`
 	Status      string      `json:"status,omitempty"`
 	ToolID      string      `json:"tool_id,omitempty"`
