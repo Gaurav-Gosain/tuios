@@ -261,7 +261,8 @@ const (
 // Run carries the attach on st until st or ctx ends. Each side first sends
 // the highest seq it got, then every frame of out after the seq the peer
 // got, then new frames as they come. deliver gets each whole message from the
-// peer, in order.
+// peer, in order. A peer that refuses the attach stops reading before its
+// reason is here, so a write that the peer cut waits for that reason.
 func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliver func(Message) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -284,18 +285,21 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 		return nil
 	}
 	got := make(chan struct{}, 1)
-	if err := send(&msg.Attach{}); err != nil {
-		return err
-	}
 	r := frame.NewReader(st)
 	errc := make(chan error, 3)
+	readc := make(chan error, 1)
+	if err := send(&msg.Attach{}); errors.Is(err, transport.ErrStreamReset) {
+		errc <- err
+	} else if err != nil {
+		return err
+	}
 	go func() { errc <- writeLoop(ctx, out, out.Acked(), send) }()
 	go func() { errc <- ackLoop(ctx, in, &acked, got, send) }()
 	go func() {
 		for {
 			f, err := readAttach(r)
 			if err != nil {
-				errc <- err
+				readc <- err
 				return
 			}
 			out.Ack(f.Ack)
@@ -304,7 +308,7 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 			}
 			m, whole, err := in.take(f)
 			if err != nil {
-				errc <- err
+				readc <- err
 				return
 			}
 			select {
@@ -313,13 +317,21 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 			}
 			if whole {
 				if err := deliver(m); err != nil {
-					errc <- err
+					readc <- err
 					return
 				}
 			}
 		}
 	}()
-	return <-errc
+	select {
+	case err := <-readc:
+		return err
+	case err := <-errc:
+		if errors.Is(err, transport.ErrStreamReset) {
+			return <-readc
+		}
+		return err
+	}
 }
 
 // PaneKey is the pane name a client puts in Hello.panes for the output of

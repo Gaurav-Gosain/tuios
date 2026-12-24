@@ -214,6 +214,7 @@ func (b *bridge) join(conn transport.Conn, move bool) {
 func (b *bridge) runAttach(conn transport.Conn) {
 	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyAttach), Transfer: b.id, Link: b.link}, nil)
 	if err != nil {
+		b.lost(conn, err)
 		return
 	}
 	end := make(chan struct{})
@@ -227,7 +228,12 @@ func (b *bridge) runAttach(conn transport.Conn) {
 		b.end(pe)
 		return
 	}
-	if errors.Is(err, io.EOF) && conn.Context().Err() == nil {
+	b.lost(conn, err)
+}
+
+func (b *bridge) lost(conn transport.Conn, err error) {
+	ended := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, transport.ErrStreamReset)
+	if ended && conn.Context().Err() == nil {
 		b.end(errors.New("the server ended the attach"))
 	}
 }
