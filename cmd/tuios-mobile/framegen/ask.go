@@ -18,6 +18,7 @@ func askShots() []shot {
 		return func(a *phone.App, b *phonetest.Backend) {
 			it.Session, it.Window, it.Harness, it.Name = "web", "w1", "claude-code", "auth-refresh"
 			it.ID, it.Since = "a1", phonetest.Ago(0)
+			a.Hooks.Dictate = func() (string, error) { return "", nil }
 			ask(b, it)
 			if more != nil {
 				more(b)
@@ -41,7 +42,19 @@ func askShots() []shot {
 		b.Prompts = map[string]dc.Prompt{"w1": {Found: true, PromptID: "p1", Message: "Which database do the tests use?", Actions: []string{"choose", "text"},
 			Options: []dc.PromptOption{{N: 1, Label: "A new SQLite file for each test"}, {N: 2, Label: "One Postgres server, with a schema for each test"}}}}
 	}
+	always := func(a *phone.App, b *phonetest.Backend) {
+		ask(b, dc.AttentionItem{ID: "a1", Kind: dc.AttentionApproval, Session: "web", Window: "w1", Harness: "claude-code", Name: "auth-refresh", Summary: "approve Bash: go test ./internal/auth/... -run Refresh -count=1", RequestID: "r1", Options: []string{"once", "always", "deny"}, AlwaysScope: []string{"Bash(go test:*) in .claude/settings.local.json"}, Since: phonetest.Ago(0)})
+		a.Redraw()
+		a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh"}, false)
+	}
 	return []shot{
+		{name: "ask-small", prep: always},
+		{name: "ask-small-all", prep: always, act: func(tt *ui.Tester) {
+			tt.Advance(time.Second)
+			if _, ok := tt.Find("More answers"); ok {
+				click("More answers")(tt)
+			}
+		}},
 		{name: "ask-command", prep: open(with(held("approve Bash: go test ./internal/auth/... -run Refresh -count=1"), func(it *dc.AttentionItem) {
 			it.AlwaysScope = []string{"Bash(go test:*) in .claude/settings.local.json"}
 		}), nil)},

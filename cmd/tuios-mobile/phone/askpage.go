@@ -1,6 +1,8 @@
 package phone
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -8,14 +10,21 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
 const (
 	askShort = 560
 	askTiny  = 330
-	askWidth = 760
+	askWidth = 720
 	fromLead = 1
+
+	longRunes, longLines = 600, 12
+	stepsBefore          = 3
+	noteRunes            = 400
 )
+
+var askType = appui.Font{Size: 28, Line: 35, Weight: 600}
 
 func (a *App) itemRow(to Route) (Row, bool) {
 	b := BuildInbox(a.snap.Machines, "")
@@ -43,7 +52,7 @@ func (a *App) itemPage(to Route) {
 		m := a.machineOf(to.Machine)
 		return rowNow{last, last.Item != nil && (m == nil || !m.Up() || !m.State.Fresh())}
 	})
-	q.worker = to.N == fromLead
+	q.worker, q.page = to.N == fromLead, true
 	q.reads()
 	leave := func() { a.leaveItem(to) }
 	a.closes(to, q)
@@ -55,6 +64,15 @@ func (a *App) itemPage(to Route) {
 	under := func(h float32) bool { return size.Get().Height-safe.Get().Bottom < h*a.scale() }
 	short := func() bool { return under(askShort) }
 	tiny := func() bool { return under(askTiny) }
+	near := func() bool { return tiny() || !q.long() && (a.wide() || isChoice(q.row().Item)) }
+	nearTail := func() bool { return short() || a.wide() && near() }
+	ui.Watch(func() string {
+		a.on()
+		if !near() {
+			return "foot"
+		}
+		return fmt.Sprint(a.askOf(q.row().Row).loaded)
+	}, func(string, string) { q.hold() })
 	answers := func() {
 		var in ui.Element
 		in = column(s.Gap(12))
@@ -72,23 +90,29 @@ func (a *App) itemPage(to Route) {
 
 	a.itemHead(q)
 	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).KeyboardDismiss().Children(func() {
-		column(s.Padding(8, margin, 24, margin), s.Gap(16), s.Width(s.Fill), s.MaxWidth(askWidth), s.AlignSelf(s.Center)).Children(func() {
-			txt(q.title, font.Card, tone.Text).Role(ui.RoleHeading)
+		column(s.Padding(func() s.Edges {
+			top := float32(8)
+			if a.wide() && !short() {
+				top = 32
+			}
+			return s.Edges{Top: top, Right: margin, Bottom: 24, Left: margin}
+		}), s.Gap(16), s.Width(s.Fill), s.MaxWidth(askWidth), s.AlignSelf(s.Center)).Children(func() {
+			txt(q.title, askType, tone.Text).Role(ui.RoleHeading)
 			ui.Show(func() bool { a.on(); return a.noteAt(q.row().Row) != "" }, func() {
 				txt(func() string { a.on(); return a.noteAt(q.row().Row) }, font.Line, tone.Text2)
 			})
 			q.detail()
-			ui.Show(tiny, answers)
-			ui.Show(short, func() { a.itemTail(q, leave) })
+			ui.Show(near, answers)
+			ui.Show(nearTail, func() { a.itemTail(q, leave) })
+			a.beforeThis(q)
 		})
 	})
 	foot := column(s.NoShrink(true), s.Align(s.Center))
 	foot.Children(func() {
-		ui.Show(func() bool { return !tiny() }, func() {
-			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(tone.Line))
-			column(s.Padding(14, margin, 12, margin), s.Gap(12), s.Width(s.Fill), s.MaxWidth(askWidth)).Children(func() {
-				answers()
-				ui.Show(func() bool { return !short() }, func() { a.itemTail(q, leave) })
+		ui.Show(func() bool { return !near() || !nearTail() }, func() {
+			column(s.Padding(12, margin, 12, margin), s.Gap(12), s.Width(s.Fill), s.MaxWidth(askWidth)).Children(func() {
+				ui.Show(func() bool { return !near() }, answers)
+				ui.Show(func() bool { return !nearTail() }, func() { a.itemTail(q, leave) })
 			})
 		})
 	})
@@ -115,23 +139,20 @@ func (a *App) itemHead(q *asked) {
 	where := func() string {
 		r := q.row()
 		parts := []string{placeOf(r.Row)}
-		if h := harnessName(r.Harness()); h != "" {
-			parts = append(parts, h)
-		}
 		a.clock.Get()
 		if age := Age(a.now(), r.Since, false); age != "" {
 			parts = append(parts, age)
 		}
 		return strings.Join(parts, " · ")
 	}
-	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(6, margin, 6, 8)).Children(func() {
+	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(6, 8, 6, 8)).Children(func() {
 		ui.Show(func() bool { return !a.wide() }, func() {
 			tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				Icon("chevron-left", 22, tone.Text)
 			})
 		}, func() { ui.Box().Style(s.Width(margin - 8)) })
 		row(s.Gap(12), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-			ui.DynamicOn(func() string { return q.row().Harness() }, func(h string) { tile(h, 32, lampOff, tone.Ground) })
+			ui.DynamicOn(func() headTile { r := q.row(); return headTile{r.Harness(), lampOf(r.Row)} }, func(h headTile) { tile(h.harness, 40, h.state, a.pageTone()) })
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 				name, place := line(who, font.Header, tone.Text).Role(ui.RoleHeading), line(where, font.Small, tone.Text2)
 				if q.worker {
@@ -140,7 +161,95 @@ func (a *App) itemHead(q *asked) {
 				}
 			})
 		})
+		ui.Show(func() bool { r := q.row(); return r.Window() != "" && (r.Item == nil || r.Item.Host == "") }, func() {
+			a.menu("More for "+ui.Untrack(who), s.Of(s.Size(s.Px(48)), s.Radius(controlRadius), s.Align(s.Center), s.Justify(s.Center)), func() []choice {
+				r := ui.Untrack(q.row).Row
+				var out []choice
+				if r.Harness() != "" {
+					out = append(out, choice{icon: "message-square", label: "Open the conversation", run: func() { a.Open(pageOf(routeTalk, r), a.isWide()) }})
+				}
+				return append(out, choice{icon: "terminal", label: "Open the terminal", run: func() { a.Open(pageOf(routePane, r), a.isWide()) }})
+			})
+		})
 	})
+}
+
+type headTile struct {
+	harness string
+	state   lamp
+}
+
+func (a *App) beforeThis(q *asked) {
+	r := ui.Untrack(q.row).Row
+	if r.Harness() == "" || r.Window() == "" || !waitsForAnswer(r.Item) || r.Item.Host != "" {
+		return
+	}
+	t := a.talkOf(pageOf(routeTalk, r))
+	a.followTalk(t)
+	ui.DynamicOn(func() int {
+		a.on()
+		if t.saved {
+			return 0
+		}
+		return t.takes
+	}, func(n int) {
+		if n == 0 {
+			return
+		}
+		note, steps := lastWork(t.conv.Blocks())
+		if oneLine(note, noteRunes) == oneLine(ui.Untrack(q.title), noteRunes) {
+			note = ""
+		}
+		if note == "" && len(steps) == 0 {
+			return
+		}
+		column(s.PaddingTop(12)).Children(func() {
+			txt("Before this", font.Section, tone.Text2).Role(ui.RoleHeading).Style(s.PaddingBottom(6))
+			if note != "" {
+				ui.DynamicOn(a.scale, func(float32) { a.prose(note) })
+			}
+			for i := range steps {
+				a.stepRow(t, &steps[i], false, false)
+			}
+			tap("Open the conversation", func() { a.Open(pageOf(routeTalk, ui.Untrack(q.row).Row), a.isWide()) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.AlignSelf(s.Start), s.Radius(12), s.PaddingRight(8)).Children(func() {
+				txt("Open the conversation", font.Button, tone.Text)
+				Icon("chevron-right", 18, tone.Text2)
+			})
+		})
+	})
+}
+
+func lastWork(blocks []appui.Block) (note string, steps []appui.Step) {
+	for i := len(blocks) - 1; i >= 0; i-- {
+		b := &blocks[i]
+		if b.Kind == appui.BlockPrompt {
+			break
+		}
+		if b.Kind == appui.BlockProse && note == "" {
+			note = shortNote(b.Entry.Text)
+		}
+		for j := len(b.Steps) - 1; j >= 0 && len(steps) < stepsBefore; j-- {
+			if st := b.Steps[j]; st.Kind != transcriptview.KindThinking && st.Status != transcriptview.StatusRunning {
+				steps = append(steps, st)
+			}
+		}
+	}
+	slices.Reverse(steps)
+	return note, steps
+}
+
+func shortNote(text string) string {
+	text = strings.TrimSpace(text)
+	if len([]rune(text)) <= noteRunes {
+		return text
+	}
+	if i := strings.LastIndex(text, "\n\n"); i >= 0 {
+		text = strings.TrimSpace(text[i:])
+	}
+	if len([]rune(text)) > noteRunes {
+		return oneLine(text, noteRunes)
+	}
+	return text
 }
 
 func (a *App) closes(to Route, q *asked) {

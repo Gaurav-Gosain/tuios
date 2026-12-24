@@ -153,6 +153,7 @@ func (a *App) lightsAsk(el ui.Element, q *asked) {
 func (a *App) askFull(q *asked, more func() int) {
 	size := ui.Current().Size()
 	why := ui.NewSignal(false)
+	q.small = true
 	el := column(cardStyle, s.NoShrink(true), s.Margin(6, 0))
 	el.Children(func() {
 		row(s.Gap(10), s.Padding(14, 8, 0, 18), s.MinHeight(touch)).Children(func() {

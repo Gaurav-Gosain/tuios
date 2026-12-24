@@ -24,15 +24,29 @@ type asked struct {
 	row          func() rowNow
 	armed, fresh *ui.Signal[bool]
 	worker, here bool
+	page, small  bool
+	all          *ui.Signal[bool]
+	holds        int
 	queue        *AskQueue
 }
 
+func (q *asked) hold() int {
+	q.holds++
+	mine := q.holds
+	q.armed.Set(false)
+	q.a.after(askSettle, func() {
+		if mine == q.holds {
+			q.armed.Set(true)
+		}
+	})
+	return mine
+}
+
 func (a *App) asked(row func() rowNow) *asked {
-	q := &asked{a: a, armed: ui.NewSignal(false), fresh: ui.NewSignal(false)}
+	q := &asked{a: a, armed: ui.NewSignal(false), fresh: ui.NewSignal(false), all: ui.NewSignal(false)}
 	q.row = ui.NewMemoFunc(row, func(x, y rowNow) bool { return reflect.DeepEqual(x, y) }).Get
-	n := 0
 	a.after(askSettle, func() {
-		if n == 0 {
+		if q.holds == 0 {
 			q.armed.Set(true)
 		}
 	})
@@ -47,19 +61,12 @@ func (a *App) asked(row func() rowNow) *asked {
 		if was == "" || now == "" {
 			return
 		}
-		n++
-		mine := n
 		if q.armed.Peek() {
 			q.fresh.Set(true)
 		}
-		q.armed.Set(false)
-		a.after(askSettle, func() {
-			if mine == n {
-				q.armed.Set(true)
-			}
-		})
+		mine := q.hold()
 		a.after(askNote, func() {
-			if mine == n {
+			if mine == q.holds {
 				q.fresh.Set(false)
 			}
 		})
@@ -114,6 +121,8 @@ type answers struct {
 	mode  int
 	faces []askFace
 	stack bool
+	more  bool
+	scope string
 }
 
 const (
@@ -147,12 +156,27 @@ func (q *asked) answers(width func() float32) answers {
 		return out
 	}
 	out.mode = answerButtons
-	need := float32(-10)
+	need := func() float32 {
+		w := float32(-10)
+		for _, b := range out.faces {
+			w += a.room(r.Row, b.id, b.label) + 10
+		}
+		if out.more {
+			w += touch + 14
+		}
+		return w
+	}
 	for _, b := range btns {
 		out.faces = append(out.faces, askFace{b.id, b.label, b.n, b.kind})
-		need += a.room(r.Row, b.id, b.label) + 10
 	}
-	out.stack = btns[0].n != "" || need > width()
+	always := func(b askFace) bool { return b.id == "always" }
+	if q.small && !q.all.Get() && need() > width() && slices.ContainsFunc(out.faces, always) {
+		out.faces, out.more = slices.DeleteFunc(out.faces, always), true
+	}
+	out.stack = btns[0].n != "" || need() > width()
+	if slices.ContainsFunc(out.faces, always) {
+		out.scope = strings.Join(alwaysLines(r.Item.AlwaysScope), "\n")
+	}
 	return out
 }
 
@@ -220,19 +244,45 @@ func (q *asked) show(width func() float32) {
 			}
 			button(openPaneToAnswer, lookMain, func() { a.Open(pageOf(routePane, r), a.isWide()) })
 		case answerButtons:
-			if p.stack {
-				column(s.Gap(8)).Children(func() {
-					for _, b := range p.faces {
-						q.button(b, p.mark)
-					}
-				})
-				return
+			q.faces(p, r, width)
+			if p.scope != "" {
+				txt(p.scope, font.Small, tone.Text2)
 			}
-			row(s.Gap(10)).Children(func() {
-				for _, b := range slices.Backward(p.faces) {
-					q.button(b, p.mark).Style(s.Grow(1), s.Basis(func() s.Length { return s.Px(a.room(r, b.id, b.label)) }))
-				}
-			})
+		}
+	})
+}
+
+func (q *asked) faces(p answers, r Row, width func() float32) {
+	a := q.a
+	if p.faces[0].n != "" {
+		column(s.Gap(10)).Children(func() {
+			for _, b := range p.faces {
+				q.button(b, p.mark)
+			}
+		})
+		return
+	}
+	side := func(faces []askFace) {
+		row(s.Gap(10), s.Wrap(p.stack), s.Align(s.Stretch)).Children(func() {
+			if p.more {
+				tap("More answers", func() {
+					q.hold()
+					q.all.Set(true)
+				}).Style(s.Size(s.Px(52)), s.Radius(controlRadius), s.Background(tone.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("ellipsis", 21, tone.Text2) })
+			}
+			for _, b := range slices.Backward(faces) {
+				q.button(b, p.mark).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Basis(func() s.Length { return s.Px(min(a.room(r, b.id, b.label), max(width(), touch))) }))
+			}
+		})
+	}
+	if !p.stack {
+		side(p.faces)
+		return
+	}
+	column(s.Gap(10)).Children(func() {
+		q.button(p.faces[0], p.mark)
+		if len(p.faces) > 1 || p.more {
+			side(p.faces[1:])
 		}
 	})
 }
@@ -266,7 +316,7 @@ func (q *asked) button(b askFace, mark string) ui.Element {
 }
 
 func option(n string, label func() string, fn func()) ui.Element {
-	return tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(48), s.Radius(16), s.Padding(12, 16, 12, 14), s.Gap(12), s.Align(s.Start), s.Background(tone.Fill)).Children(func() {
+	return tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(56), s.Radius(controlRadius), s.Padding(14, 18, 14, 16), s.Gap(12), s.Align(s.Start), s.Background(tone.Fill)).Children(func() {
 		txt(n, font.Button, tone.Text3).Style(s.MinWidth(14), s.TextAlign(s.Center), s.NoShrink(true), s.FontFeatures("cv11, ss01, tnum"))
 		txt(label, font.Button, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 	})
@@ -360,13 +410,8 @@ func (q *asked) text(d *askSeen) {
 	case it.Kind == dc.AttentionApproval:
 		code(cmd)
 	}
-	if place := placeLine(r); place != "" && !isHeldEdit(it) {
+	if place := placeLine(r); place != "" && !isHeldEdit(it) && (!q.page || place != "In "+placeOf(r)+".") {
 		txt(place, font.Line, tone.Text2)
-	}
-	if len(it.AlwaysScope) > 0 && !risky(it) && slices.Contains(it.Options, dc.DecideAlways) && appui.Answerable(it) {
-		for _, w := range alwaysLines(it.AlwaysScope) {
-			txt(w, font.Small, tone.Text2)
-		}
 	}
 	if risky(it) {
 		txt("This action matches a risk rule: "+strings.Join(it.Risk, ", ")+".", font.Small, tone.Err)
@@ -494,8 +539,17 @@ func (q *asked) reply(leave func()) {
 		case kind == replyAnswer:
 			hint, small = "Answer "+r.Name(), "Answer"
 		}
+		if q.page && isChoice(r.Item) {
+			small = "Say something else"
+		}
+		voice := ui.NewSignal(voiceOff)
 		shown := func() string {
-			if a.scale() >= largeText || len([]rune(hint)) > 28 {
+			switch {
+			case voice.Get() == voiceOn:
+				return "Listening"
+			case voice.Get() == voiceNone:
+				return "No speech recorded. Type instead."
+			case q.page && isChoice(r.Item), a.scale() >= largeText, len([]rune(hint)) > 28:
 				return small
 			}
 			return hint
@@ -512,7 +566,28 @@ func (q *asked) reply(leave func()) {
 			v := a.askOf(now.Row)
 			return v.flying == "" && v.done == "" && (kind == replyMessage || a.connected(now.Machine))
 		}
-		sendBox(d, hint, shown, can, func(on bool) {
+		var speak func()
+		if a.Hooks.Dictate != nil {
+			speak = func() { a.speakIn(d, voice) }
+			ui.Show(func() bool { return voice.Get() == voiceAsks }, func() {
+				column(s.Gap(8)).Children(func() {
+					txt("The speech service of this device can send your voice to its maker.", font.Small, tone.Text2)
+					row(s.Gap(8), s.Justify(s.End)).Children(func() {
+						button("Cancel", lookQuiet, func() { voice.Set(voiceOff) })
+						button("Speak", lookPlain, func() {
+							a.form.kept.Voice = true
+							a.keepForm()
+							a.speakIn(d, voice)
+						})
+					})
+				})
+			})
+		}
+		face := raisedStyle
+		if q.small {
+			face = s.Background(tone.Fill)
+		}
+		sendBox(d, hint, face, shown, can, func() bool { return voice.Get() == voiceOn }, speak, func(on bool) {
 			if on {
 				a.replying.Set(true)
 			}
@@ -550,14 +625,51 @@ func (q *asked) send(kind replyKind, d *ui.Signal[string], leave func()) {
 	}
 }
 
-func sendBox(d *ui.Signal[string], hint string, shown func() string, can func() bool, focus func(bool), send func()) {
-	ready := func() bool { return can() && strings.TrimSpace(d.Get()) != "" }
+type voiceState int
+
+const (
+	voiceOff voiceState = iota
+	voiceAsks
+	voiceOn
+	voiceNone
+)
+
+func (a *App) speakIn(d *ui.Signal[string], voice *ui.Signal[voiceState]) {
+	if voice.Peek() == voiceOn {
+		return
+	}
+	if !a.form.kept.Voice {
+		voice.Set(voiceAsks)
+		return
+	}
+	voice.Set(voiceOn)
+	a.dictate(func(words string) {
+		words = strings.TrimSpace(words)
+		if words == "" {
+			voice.Set(voiceNone)
+			return
+		}
+		voice.Set(voiceOff)
+		text := d.Peek()
+		if text != "" && !strings.HasSuffix(text, " ") && !strings.HasSuffix(text, "\n") {
+			text += " "
+		}
+		d.Set(text + words)
+		a.keepDrafts()
+	})
+}
+
+func sendBox(d *ui.Signal[string], hint string, look s.Attr, shown func() string, can, hears func() bool, speak func(), focus func(bool), send func()) {
+	ready := func() bool { return can() && !hears() && strings.TrimSpace(d.Get()) != "" }
 	submit := func() {
 		if ui.Untrack(ready) {
 			send()
 		}
 	}
-	ui.Row().Style(s.MinHeight(52), s.NoShrink(true), s.Radius(26), s.Background(tone.Fill), s.Padding(2, 2, 2, 20), s.Gap(4), s.Align(s.End)).Children(func() {
+	size := textSize(font.Body)
+	side := func() s.Length { return s.Px(max(48, size()*font.Body.Line/font.Body.Size+24)) }
+	square := s.Of(s.Width(side), s.Height(side))
+	ui.Row().Style(s.MinHeight(56), s.NoShrink(true), s.Radius(controlRadius+4), look, s.Padding(4, 4, 4, 18), s.Gap(4), s.Align(s.End)).Children(func() {
 		in := ui.TextAreaBase(d).Placeholder(shown).Lines(1, 6).Autocorrect(true).ReturnKey(ui.ReturnSend).OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEnter || k.Mods != 0 {
 				return false
@@ -567,7 +679,10 @@ func sendBox(d *ui.Signal[string], hint string, shown func() string, can func() 
 		})
 		in.OnFocus(focus)
 		in.Label(hint).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingY(12), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
-		tap("Send", submit).Disabled(func() bool { return !ready() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+		if speak != nil {
+			iconButton("mic", "Speak", speak).Disabled(hears).Style(square)
+		}
+		tap("Send", submit).Disabled(func() bool { return !ready() }).Style(square, s.Radius(controlRadius), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 			if ready() {
 				return tone.PrimBg
 			}
@@ -581,6 +696,34 @@ func sendBox(d *ui.Signal[string], hint string, shown func() string, can func() 
 			}))
 		})
 	})
+}
+
+func isChoice(it *dc.AttentionItem) bool {
+	return it != nil && (it.Kind == dc.AttentionQuestion || it.Kind == dc.AttentionAsk)
+}
+
+func (q *asked) long() bool {
+	q.a.on()
+	r := q.row()
+	it := r.Item
+	switch {
+	case it == nil:
+		return false
+	case isPlan(it), isHeldEdit(it), it.Kind == dc.AttentionMail:
+		return true
+	}
+	v := q.a.askOf(r.Row)
+	t := itemText(r.Row)
+	_, cmd := Decision(it)
+	if v.held != nil && len(v.held.Target) > len(cmd) {
+		cmd = v.held.Target
+	}
+	parts := append([]string{q.title(), cmd, t.Body, t.Quote}, append(slices.Clone(t.Points), t.Warnings...)...)
+	if v.prompt != nil && v.prompt.Found {
+		parts = append(parts, promptText(v.prompt, it.Kind == dc.AttentionQuestion))
+	}
+	text := strings.TrimSpace(strings.Join(parts, "\n"))
+	return len([]rune(text)) > longRunes || strings.Count(text, "\n") > longLines
 }
 
 func (q *asked) title() string {

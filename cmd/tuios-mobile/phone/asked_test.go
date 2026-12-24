@@ -31,6 +31,7 @@ type askBack struct {
 	reads    int
 	prompt   dc.Prompt
 	approval dc.Approval
+	talk     appui.Page
 	err      error
 	hold     chan struct{}
 	call     func(verb string, params map[string]any, out any) error
@@ -44,7 +45,7 @@ func (b *askBack) Snapshot() Snapshot {
 
 func (b *askBack) OpenPane(string, string, string, func()) Pane { return artPane{b.term} }
 func (b *askBack) Transcript(string, string, string, string, string) (appui.Page, error) {
-	return appui.Page{}, nil
+	return b.talk, nil
 }
 func (b *askBack) Queued(string, string, string) ([]Queued, error) { return nil, nil }
 func (b *askBack) Windows(string, string) ([]dc.WindowRow, error) {
@@ -533,6 +534,73 @@ func TestLargeTextKeepsTheAnswers(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// TestMoreAnswersOpenInPlace: a card over the pane has no room for all answers.
+// The rest comes on the same card, says what it allows, and takes no press in
+// the moment that the buttons move.
+func TestMoreAnswersOpenInPlace(t *testing.T) {
+	it := heldBash("r1", "go test ./...")
+	it.Options, it.AlwaysScope = []string{"once", "always", "deny"}, []string{"Bash(go test:*) for this session"}
+	r := askApp(t, 393, 852, it)
+	r.a.Open(Route{Kind: routePane, Machine: "devbox", Session: "web", Window: "w1"}, false)
+	r.settle()
+	scope := "Always allow: each command that starts with go test, in this session."
+	if r.shows("Always allow go test") || r.shows(scope) {
+		t.Fatal("the small card shows an answer that it has no room for")
+	}
+	if err := r.Click("More answers"); err != nil {
+		t.Fatal(err)
+	}
+	r.Advance(50 * time.Millisecond)
+	r.sees(scope)
+	r.ClickAt(centre(r.at("Always allow go test")))
+	r.Advance(50 * time.Millisecond)
+	r.answers()
+	r.settle()
+	r.tap("Always allow go test")
+	r.pass(time.Second)
+	r.answers(answered{Kind: "decide", Request: "r1", Decision: dc.DecideAlways})
+}
+
+// TestBeforeThis: the page of a question says what the agent did before it. The
+// answers are at the thumb on a phone and under the question on a tablet.
+func TestBeforeThis(t *testing.T) {
+	step := func(id, target, status string) appui.Entry {
+		return appui.Entry{ID: id, Role: "assistant", Kind: "tool_call", Tool: "Read", Target: target, Status: status, ToolID: id}
+	}
+	for name, tc := range map[string]struct {
+		w, h  float32
+		under bool
+	}{"phone": {393, 852, false}, "tablet": {1280, 800, true}} {
+		t.Run(name, func(t *testing.T) {
+			r := askApp(t, tc.w, tc.h, heldBash("r1", "go test ./..."))
+			r.b.talk = appui.Page{Cursor: "c1", Entries: []appui.Entry{
+				step("s0", "before.go", "ok"),
+				{ID: "p", Role: "user", Kind: "text", Text: "Fix the login."},
+				step("s1", "one.go", "ok"), step("s2", "two.go", "ok"), step("s3", "three.go", "ok"), step("s4", "four.go", "ok"),
+				{ID: "n", Role: "assistant", Kind: "text", Text: "Now the tests."},
+				step("s5", "five.go", "running"),
+			}}
+			r.openItem("a1")
+			r.until("the page does not say what came before", func() bool { return r.HasText("Now the tests.") })
+			r.settle()
+			for file, want := range map[string]bool{"before.go": false, "one.go": false, "two.go": true, "three.go": true, "four.go": true, "five.go": false} {
+				if got := r.HasText("Read " + file); got != want {
+					t.Errorf("the step on %s shows: %v", file, got)
+				}
+			}
+			before, _ := r.Find("Before this")
+			if allow := r.at("Allow once").Bounds; (allow.Y < before.Y) != tc.under {
+				t.Errorf("Allow once is at %v, what came before at %v", allow, before)
+			}
+			r.tap("Open the conversation")
+			r.settle()
+			if top, _ := r.a.top(); top.Kind != routeTalk {
+				t.Errorf("the link opens %v", top.Kind)
+			}
+		})
 	}
 }
 

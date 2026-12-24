@@ -109,17 +109,17 @@ func (a *App) itemActions(r Row, leave func()) {
 	half := a.half("Dismiss")
 	row(s.Gap(10), s.Wrap(true)).Children(func() {
 		if snooze {
-			button("Snooze", lookPlain, func() {
+			button("Snooze", lookQuiet, func() {
 				if a.may(r.Machine, "write") {
 					pick.Set(true)
 				}
 			}).Style(half)
 		}
 		if wake {
-			button("Wake", lookPlain, run(func() { a.wake(r) })).Style(half)
+			button("Wake", lookQuiet, run(func() { a.wake(r) })).Style(half)
 		}
 		if dismiss {
-			button("Dismiss", lookPlain, run(func() { a.dismiss(r) })).Style(half)
+			button("Dismiss", lookQuiet, run(func() { a.dismiss(r) })).Style(half)
 		}
 	})
 	a.sheet(pick, "Snooze for how long?", 0.6, func() {
