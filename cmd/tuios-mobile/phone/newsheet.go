@@ -623,7 +623,7 @@ func (a *App) browsePage() {
 				return "Use " + path.Base(b.Folder)
 			}
 			return "Use this folder"
-		}, lookMain, func() { a.choosePlace(at.Peek().place) }).Disabled(func() bool { b := at.Get(); return b.loading || b.Folder == "" })
+		}, lookMain, func() { a.choosePlace(at.Peek().place) }).Disabled(func() bool { return at.Get().Folder == "" })
 	})
 	column().Children(func() {
 		choiceRow("arrow-left", func() string {

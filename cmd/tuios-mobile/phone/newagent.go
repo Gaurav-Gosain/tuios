@@ -753,7 +753,11 @@ type folderList struct {
 // browseTo reads the folders in p. An empty folder is the home folder.
 func (a *App) browseTo(p place) {
 	f := a.form
-	a.change(func() { f.browse = folderList{place: p, home: f.browse.home, loading: true} })
+	next := folderList{place: p, home: f.browse.home, loading: true}
+	if p.Folder != "" {
+		next.parent = path.Dir(p.Folder)
+	}
+	a.change(func() { f.browse = next })
 	go func() {
 		params := map[string]any{"hidden": false, "limit": 2000}
 		if p.Folder != "" {

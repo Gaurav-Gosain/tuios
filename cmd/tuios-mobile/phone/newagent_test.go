@@ -255,16 +255,51 @@ func TestNewLooksIntoFolders(t *testing.T) {
 	r.shows("Documents")
 	r.hides("todo.txt")
 	r.tap("src")
-	r.shows("infra")
-	r.shows("Folder above")
+	r.read()
 	r.tap("Folder above")
 	r.shows("Downloads")
 	r.tap("src")
-	r.shows("infra")
+	r.read()
 	r.tap("Use src")
+	r.hides("Use src")
 	r.sees("devbox · ~/src")
 	r.back()
 	r.until("the sheet closes", func() bool { return !r.HasText("New agent") })
+}
+
+// read waits until a folder is there.
+func (r *rig) read() {
+	r.t.Helper()
+	r.until("the folder is there", func() bool { return !r.HasText("Reading the folder") })
+	r.settle()
+}
+
+// TestNewTakesAFolderThatStillLoads: the person knows the folder, so its button
+// and the way up do not wait for the list.
+func TestNewTakesAFolderThatStillLoads(t *testing.T) {
+	never := make(chan struct{})
+	t.Cleanup(func() { close(never) })
+	r := openNew(t, aPhone, func(b *phonetest.Backend) {
+		list := b.On["file-list"]
+		b.On["file-list"] = func(m string, p map[string]any) (any, error) {
+			if dir, _ := p["dir"].(string); strings.HasSuffix(dir, "/src") {
+				<-never
+			}
+			return list(m, p)
+		}
+	})
+	r.shows("web")
+	r.tap("Another folder")
+	r.tap("All folders on devbox")
+	r.shows("Documents")
+	r.tap("src")
+	r.sees("Reading the folder")
+	r.tap("Folder above")
+	r.shows("Downloads")
+	r.tap("src")
+	r.tap("Use src")
+	r.hides("Use src")
+	r.sees("devbox · ~/src")
 }
 
 func TestNewSaysWhatIsNotAllowed(t *testing.T) {
