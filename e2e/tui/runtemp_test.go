@@ -50,10 +50,11 @@ func startRunTemp() error {
 		}
 		root = dir
 	}
-	if err := holdRunTemp(root); err != nil {
+	hold, err := holdRunTemp(root)
+	if err != nil {
 		return err
 	}
-	runTempRoot = root
+	runTempHold, runTempRoot = hold, root
 	if err := os.Setenv("TMPDIR", root); err != nil {
 		return err
 	}
@@ -215,18 +216,17 @@ func sweepStaleRunTemps() {
 	}
 }
 
-func holdRunTemp(root string) error {
+func holdRunTemp(root string) (*os.File, error) {
 	mark := filepath.Join(root, runTempMark)
 	f, err := os.OpenFile(mark+".new", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
-		return err
+		return nil, err
 	}
-	runTempHold = f
-	return os.Rename(mark+".new", mark)
+	return f, os.Rename(mark+".new", mark)
 }
 
 func lockRunTemp(root string) (held *os.File, free bool) {
