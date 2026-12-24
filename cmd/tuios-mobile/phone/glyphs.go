@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package phone
 
 import (
@@ -7,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
@@ -46,19 +45,19 @@ func drawn(r rune) bool {
 	return false
 }
 
-func drawBox(p *ui.Painter, r rune, c ui.Rect, col ui.Color) {
-	s := p.Scale()
-	x0, y0 := float32(math.Round(float64(c.X*s))), float32(math.Round(float64(c.Y*s)))
-	x1, y1 := float32(math.Round(float64((c.X+c.W)*s))), float32(math.Round(float64((c.Y+c.H)*s)))
+func drawBox(p *ui.Painter, r rune, c ui.Rect, col s.Color) {
+	k := p.Scale()
+	x0, y0 := float32(math.Round(float64(c.X*k))), float32(math.Round(float64(c.Y*k)))
+	x1, y1 := float32(math.Round(float64((c.X+c.W)*k))), float32(math.Round(float64((c.Y+c.H)*k)))
 	fill := func(ax, ay, bx, by float32) {
 		if bx > ax && by > ay {
-			p.Fill(ui.Rect{X: ax / s, Y: ay / s, W: (bx - ax) / s, H: (by - ay) / s}, col, 0)
+			p.Fill(ui.Rect{X: ax / k, Y: ay / k, W: (bx - ax) / k, H: (by - ay) / k}, col, 0)
 		}
 	}
 	w, h := x1-x0, y1-y0
 	switch {
 	case 0x2580 <= r && r <= 0x259f:
-		drawBlock(r, x0, y0, w, h, fill, p, col, s)
+		drawBlock(r, x0, y0, w, h, fill, p, col, k)
 		return
 	case 0x1fb00 <= r && r <= 0x1fb3b:
 		drawSextant(r, x0, y0, w, h, fill)
@@ -67,7 +66,7 @@ func drawBox(p *ui.Painter, r rune, c ui.Rect, col ui.Color) {
 		drawBraille(p, r, c, col)
 		return
 	case r == 0x23af, 0x23ba <= r && r <= 0x23bd:
-		t := max(1, float32(math.Round(float64(s))))
+		t := max(1, float32(math.Round(float64(k))))
 		at := map[rune]float32{0x23ba: 0, 0x23bb: 0.25, 0x23af: 0.5, 0x23bc: 0.75, 0x23bd: 1}[r]
 		y := y0 + float32(math.Round(float64((h-t)*at)))
 		fill(x0, y, x1, y+t)
@@ -75,15 +74,15 @@ func drawBox(p *ui.Painter, r rune, c ui.Rect, col ui.Color) {
 	case 0xe0b0 <= r && r <= 0xe0b3:
 		var path ui.Path
 		if r == 0xe0b0 || r == 0xe0b1 {
-			path.MoveTo(x0/s, y0/s).LineTo(x1/s, (y0+h/2)/s).LineTo(x0/s, y1/s)
+			path.MoveTo(x0/k, y0/k).LineTo(x1/k, (y0+h/2)/k).LineTo(x0/k, y1/k)
 		} else {
-			path.MoveTo(x1/s, y0/s).LineTo(x0/s, (y0+h/2)/s).LineTo(x1/s, y1/s)
+			path.MoveTo(x1/k, y0/k).LineTo(x0/k, (y0+h/2)/k).LineTo(x1/k, y1/k)
 		}
 		if r == 0xe0b0 || r == 0xe0b2 {
 			path.Close()
 			p.FillPath(&path, col)
 		} else {
-			p.StrokePath(&path, max(1, float32(math.Round(float64(s))))/s, col)
+			p.StrokePath(&path, max(1, float32(math.Round(float64(k))))/k, col)
 		}
 		return
 	case 0xe0b4 <= r && r <= 0xe0b7:
@@ -95,44 +94,44 @@ func drawBox(p *ui.Painter, r rune, c ui.Rect, col ui.Color) {
 		}
 		kx, ky := fx+(ex-fx)*k, h/2*k
 		var path ui.Path
-		path.MoveTo(fx/s, y0/s).
-			CubeTo(kx/s, y0/s, ex/s, (ym-ky)/s, ex/s, ym/s).
-			CubeTo(ex/s, (ym+ky)/s, kx/s, y1/s, fx/s, y1/s)
+		path.MoveTo(fx/k, y0/k).
+			CubeTo(kx/k, y0/k, ex/k, (ym-ky)/k, ex/k, ym/k).
+			CubeTo(ex/k, (ym+ky)/k, kx/k, y1/k, fx/k, y1/k)
 		if r == 0xe0b4 || r == 0xe0b6 {
 			path.Close()
 			p.FillPath(&path, col)
 		} else {
-			p.StrokePath(&path, max(1, float32(math.Round(float64(s))))/s, col)
+			p.StrokePath(&path, max(1, float32(math.Round(float64(k))))/k, col)
 		}
 		return
 	}
-	light := max(1, float32(math.Round(float64(s))))
+	light := max(1, float32(math.Round(float64(k))))
 	cx := x0 + float32(math.Floor(float64(w-light)/2))
 	cy := y0 + float32(math.Floor(float64(h-light)/2))
 	if 0x256d <= r && r <= 0x2573 {
 		var path ui.Path
-		mx, my := (cx+light/2)/s, (cy+light/2)/s
-		rad := min(w, h) / 2 / s
+		mx, my := (cx+light/2)/k, (cy+light/2)/k
+		rad := min(w, h) / 2 / k
 		switch r {
 		case 0x256d:
-			path.MoveTo(mx, y1/s).LineTo(mx, my+rad).QuadTo(mx, my, mx+rad, my).LineTo(x1/s, my)
+			path.MoveTo(mx, y1/k).LineTo(mx, my+rad).QuadTo(mx, my, mx+rad, my).LineTo(x1/k, my)
 		case 0x256e:
-			path.MoveTo(mx, y1/s).LineTo(mx, my+rad).QuadTo(mx, my, mx-rad, my).LineTo(x0/s, my)
+			path.MoveTo(mx, y1/k).LineTo(mx, my+rad).QuadTo(mx, my, mx-rad, my).LineTo(x0/k, my)
 		case 0x256f:
-			path.MoveTo(mx, y0/s).LineTo(mx, my-rad).QuadTo(mx, my, mx-rad, my).LineTo(x0/s, my)
+			path.MoveTo(mx, y0/k).LineTo(mx, my-rad).QuadTo(mx, my, mx-rad, my).LineTo(x0/k, my)
 		case 0x2570:
-			path.MoveTo(mx, y0/s).LineTo(mx, my-rad).QuadTo(mx, my, mx+rad, my).LineTo(x1/s, my)
+			path.MoveTo(mx, y0/k).LineTo(mx, my-rad).QuadTo(mx, my, mx+rad, my).LineTo(x1/k, my)
 		case 0x2571:
-			path.MoveTo(x1/s, y0/s).LineTo(x0/s, y1/s)
+			path.MoveTo(x1/k, y0/k).LineTo(x0/k, y1/k)
 		case 0x2572:
-			path.MoveTo(x0/s, y0/s).LineTo(x1/s, y1/s)
+			path.MoveTo(x0/k, y0/k).LineTo(x1/k, y1/k)
 		case 0x2573:
-			path.MoveTo(x1/s, y0/s).LineTo(x0/s, y1/s)
-			p.StrokePath(&path, light/s, col)
+			path.MoveTo(x1/k, y0/k).LineTo(x0/k, y1/k)
+			p.StrokePath(&path, light/k, col)
 			path = ui.Path{}
-			path.MoveTo(x0/s, y0/s).LineTo(x1/s, y1/s)
+			path.MoveTo(x0/k, y0/k).LineTo(x1/k, y1/k)
 		}
-		p.StrokePath(&path, light/s, col)
+		p.StrokePath(&path, light/k, col)
 		return
 	}
 	arms := boxArms[r-0x2500]
@@ -249,7 +248,7 @@ func drawArms(fill func(ax, ay, bx, by float32), a [4]int, x0, y0, x1, y1, mx, m
 	}
 }
 
-func drawBraille(p *ui.Painter, r rune, c ui.Rect, col ui.Color) {
+func drawBraille(p *ui.Painter, r rune, c ui.Rect, col s.Color) {
 	dot := min(c.W/2, c.H/4) * 0.56
 	for i := range 8 {
 		if r&(1<<i) == 0 {
@@ -293,7 +292,7 @@ func drawSextant(r rune, x0, y0, w, h float32, fill func(ax, ay, bx, by float32)
 	}
 }
 
-func drawBlock(r rune, x0, y0, w, h float32, fill func(ax, ay, bx, by float32), p *ui.Painter, col ui.Color, s float32) {
+func drawBlock(r rune, x0, y0, w, h float32, fill func(ax, ay, bx, by float32), p *ui.Painter, col s.Color, k float32) {
 	rx := func(f float32) float32 { return x0 + float32(math.Round(float64(w*f))) }
 	ry := func(f float32) float32 { return y0 + float32(math.Round(float64(h*f))) }
 	x1, y1 := x0+w, y0+h
@@ -308,7 +307,7 @@ func drawBlock(r rune, x0, y0, w, h float32, fill func(ax, ay, bx, by float32), 
 		fill(rx(0.5), y0, x1, y1)
 	case 0x2591 <= r && r <= 0x2593:
 		a := float32(r-0x2590) / 4
-		p.Fill(ui.Rect{X: x0 / s, Y: y0 / s, W: w / s, H: h / s}, col.Alpha(a), 0)
+		p.Fill(ui.Rect{X: x0 / k, Y: y0 / k, W: w / k, H: h / k}, col.Alpha(a), 0)
 	case r == 0x2594:
 		fill(x0, y0, x1, ry(1.0/8))
 	case r == 0x2595:
@@ -332,16 +331,4 @@ func drawBlock(r rune, x0, y0, w, h float32, fill func(ax, ay, bx, by float32), 
 			}
 		}
 	}
-}
-
-func drawSymbol(pt *ui.Painter, cell ui.Rect, sp ui.Span) {
-	sp.Font, sp.Size = symbolsFont, cell.W
-	w, h := pt.MeasureText(0, sp)
-	metrics := ui.Font{Family: symbolsFont, Size: sp.Size}.Metrics()
-	strut := pt.Theme()
-	base := ui.Font{Family: strut.Font, Size: strut.FontSize}.Metrics()
-	baseline := h - max(base.Descent+base.LineGap/2, metrics.Descent+metrics.LineGap/2)
-	pt.Clip(cell, 0, func() {
-		pt.RichText(cell.X+(cell.W-w)/2, cell.Y+(cell.H+metrics.Ascent-metrics.Descent)/2-baseline, 0, sp)
-	})
 }

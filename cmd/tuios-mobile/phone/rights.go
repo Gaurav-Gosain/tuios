@@ -86,8 +86,17 @@ func allowedNow(machine string) string { return machine + " allows it now. Try a
 // grantOf is what this device misses of rights on machine. It is empty while
 // the machine is not connected. In a view, call a.on first.
 func (a *App) grantOf(machine string, rights ...string) appui.Grant {
+	if m := a.machineOf(machine); m == nil || !m.Up() {
+		return appui.Grant{}
+	}
+	return a.lastGrantOf(machine, rights...)
+}
+
+// lastGrantOf is like grantOf, and while the machine is not connected it says
+// what the machine allowed last.
+func (a *App) lastGrantOf(machine string, rights ...string) appui.Grant {
 	m := a.machineOf(machine)
-	if m == nil || !m.Up() {
+	if m == nil {
 		return appui.Grant{}
 	}
 	return appui.Grant{Missing: m.Rights.Missing(rights...), Table: m.Rights.Table}
@@ -105,8 +114,7 @@ func (a *App) may(machine string, rights ...string) bool {
 }
 
 func (a *App) viewOnly(machine string) bool {
-	m := a.machineOf(machine)
-	return m != nil && len(m.Rights.Missing("write")) > 0
+	return len(a.lastGrantOf(machine, "write").Missing) > 0
 }
 
 func (a *App) awaitRights(machine string, missing []string) {
@@ -163,14 +171,14 @@ func (a *App) lacks(machine, right string) {
 func (a *App) typingRefused(machine string, refusal func() error) {
 	grant := func() appui.Grant {
 		a.on()
-		if g := a.grantOf(machine, "write"); len(g.Missing) > 0 {
+		if g := a.lastGrantOf(machine, "write"); len(g.Missing) > 0 {
 			return g
 		}
 		return appui.MissingGrant(refusal())
 	}
 	a.lookOnly(machine, func() string {
 		a.on()
-		if g := a.grantOf(machine, "write"); len(g.Missing) > 0 {
+		if g := a.lastGrantOf(machine, "write"); len(g.Missing) > 0 {
 			return "View only. " + deniedTitle(machine, g.Missing)
 		}
 		err := refusal()

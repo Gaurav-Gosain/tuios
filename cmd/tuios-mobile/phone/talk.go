@@ -3,7 +3,6 @@ package phone
 import (
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -312,16 +311,6 @@ func notPerson(machine string) *whyNot {
 		body:  "Update tuios on " + machine + " and start its daemon again. Then try again here.",
 		grant: true,
 	}
-}
-
-func harnessName(h string) string {
-	h = strings.ToLower(h)
-	for _, name := range []string{"claude", "codex", "gemini"} {
-		if strings.Contains(h, name) {
-			return name
-		}
-	}
-	return h
 }
 
 // steers reports whether Escape stops the work of the agent, and nothing else.

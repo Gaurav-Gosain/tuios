@@ -1,21 +1,20 @@
-//go:build mygo0
-
 package phone
 
 import (
 	"image/color"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
-// TermPalette is the terminal's colours for a style: the theme's ANSI
+// TermPalette is the terminal's colours for the dark or the light look: the theme's ANSI
 // colours (Tokyo Night on dark, a matched light set on light) on the
 // chrome's pane colour, as design v2 has it: the theme lives in the
 // terminal content, the chrome stays neutral.
-func TermPalette(s *Style) termview.Palette {
+func TermPalette(dark bool) termview.Palette {
 	var p termview.Palette
-	if s.Dark {
+	if dark {
 		ansi, _, _, _, ok := theme.Colors("tokyonight")
 		if ok {
 			p.ANSI = ansi
@@ -25,7 +24,10 @@ func TermPalette(s *Style) termview.Palette {
 		p.ANSI = lightANSI()
 		p.Fg = hex(0x2b2d36)
 	}
-	p.Bg = s.T.Pane
+	p.Bg = appui.Light.Pane
+	if dark {
+		p.Bg = appui.Dark.Pane
+	}
 	p.Cursor = p.Fg
 	return p
 }

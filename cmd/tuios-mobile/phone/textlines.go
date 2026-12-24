@@ -3,17 +3,18 @@ package phone
 import (
 	"math"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 )
 
-func inkOf(run termview.Run) ui.Color {
+func inkOf(run termview.Run) s.Color {
 	c := col(run.Fg)
 	if run.Faint {
-		c.A = uint8(int(c.A) * 55 / 100)
+		c = c.Alpha(0.55)
 	}
 	return c
 }
@@ -36,7 +37,7 @@ func drawTextLines(pt *ui.Painter, cell ui.Rect, run termview.Run) {
 	}
 	ink := col(run.UnderlineColor)
 	if run.Faint {
-		ink.A = inkOf(run).A
+		ink = ink.Alpha(0.55)
 	}
 	low := cell.Y + cell.H - thick
 	base := snap(cell.Y + cell.H*0.88)
@@ -60,7 +61,7 @@ func drawTextLines(pt *ui.Painter, cell ui.Rect, run termview.Run) {
 		wave := min(thick*1.3, cell.H*0.08)
 		mid := min(base+thick/2, cell.Y+cell.H-wave-thick/2)
 		half := unit / 2
-		path := (&ui.Path{}).MoveTo(cell.X, mid)
+		path := new(ui.Path).MoveTo(cell.X, mid)
 		for i := range run.Cells * 2 {
 			x, up := cell.X+float32(i)*half, 2*wave
 			if i%2 == 1 {
@@ -75,11 +76,11 @@ func drawTextLines(pt *ui.Painter, cell ui.Rect, run termview.Run) {
 }
 
 func drawCursor(pt *ui.Painter, cell ui.Rect, cur *termview.Cursor) {
-	line, block := ui.RGBA(0x80, 0x80, 0x88, 0.9), ui.RGBA(0x80, 0x80, 0x88, 0.45)
+	line, block := s.RGBA(0x80, 0x80, 0x88, 0.9), s.RGBA(0x80, 0x80, 0x88, 0.45)
 	if cur.Color != nil {
 		line = col(cur.Color)
 		block = line
-		block.A = 140
+		block = block.Alpha(0.55)
 	}
 	thick := max(2, cell.H/12)
 	switch cur.Shape {

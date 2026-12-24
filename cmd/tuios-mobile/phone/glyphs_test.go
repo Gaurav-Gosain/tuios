@@ -1,10 +1,6 @@
-//go:build mygo0
-
 package phone
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -12,11 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Gaurav-Gosain/mygo/v2/ui"
-
-	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
-	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 const blockArt = "\x1b[H\x1b[2J" +
@@ -26,64 +18,6 @@ const blockArt = "\x1b[H\x1b[2J" +
 	"\x1b[0m\x1b[38;2;255;255;0m" + "\x1b[7;14H▄▄▄▄▄▄▄▄\x1b[8;14H▀▀▀▀▀▀▀▀" +
 	"\x1b[0m\x1b[38;2;255;0;255m" + "\x1b[9;14H▐██████▌\x1b[10;14H▐██████▌" +
 	"\x1b[0m"
-
-type artBackend struct{ t *termview.Term }
-
-func (b *artBackend) Snapshot() Snapshot                                      { return Snapshot{} }
-func (b *artBackend) Decide(string, dc.AttentionItem, dc.ApprovalReply) error { return nil }
-func (b *artBackend) AnswerAsk(string, dc.AttentionItem, string) error        { return nil }
-func (b *artBackend) Approval(string, string) (dc.Approval, error)            { return dc.Approval{}, nil }
-func (b *artBackend) Prompt(string, string, string) (dc.Prompt, error)        { return dc.Prompt{}, nil }
-func (b *artBackend) Answer(string, string, string, dc.PromptAnswer) (dc.PromptResult, error) {
-	return dc.PromptResult{}, nil
-}
-func (b *artBackend) Mail(string, string, string, string) error      { return nil }
-func (b *artBackend) Thread(string, string) ([]dc.Message, error)    { return nil, nil }
-func (b *artBackend) Call(string, string, map[string]any, any) error { return nil }
-func (b *artBackend) Windows(string, string) ([]dc.WindowRow, error) { return nil, nil }
-func (b *artBackend) Layout(string, string) (*Tree, error)           { return nil, errors.New("none") }
-func (b *artBackend) SetLayout(string, string, *Tree) error          { return nil }
-func (b *artBackend) OpenPane(string, string, string, func()) Pane   { return artPane{b.t} }
-func (b *artBackend) Pair(context.Context, string, string, func(PairStep)) (Paired, error) {
-	return Paired{}, nil
-}
-func (b *artBackend) DeviceName() string                                  { return "" }
-func (b *artBackend) Retry(string)                                        {}
-func (b *artBackend) Add(context.Context, string, string) (string, error) { return "", nil }
-func (b *artBackend) Forget(string) error                                 { return nil }
-func (b *artBackend) AskRights(string) Rights                             { return Rights{} }
-func (b *artBackend) Mark(string, map[string]any) (string, error)         { return "", nil }
-func (b *artBackend) Dismiss(string, string) error                        { return nil }
-func (b *artBackend) Refresh()                                            {}
-func (b *artBackend) PublicKey() string                                   { return "" }
-func (b *artBackend) TranscriptImage(string, string, string, string) ([]byte, error) {
-	return nil, nil
-}
-
-func (b *artBackend) Transcript(string, string, string, string, string) (appui.Page, error) {
-	return appui.Page{}, nil
-}
-func (b *artBackend) Do(string, string, map[string]any) (map[string]any, error) {
-	return nil, nil
-}
-func (b *artBackend) Queue(string, dc.QueuedPrompt) (string, error)   { return "", nil }
-func (b *artBackend) Queued(string, string, string) ([]Queued, error) { return nil, nil }
-func (b *artBackend) Unqueue(string, string, string, string) error    { return nil }
-func (b *artBackend) SendNow(string, string, string, string) error    { return nil }
-
-type artPane struct{ t *termview.Term }
-
-func (p artPane) Term() *termview.Term { return p.t }
-func (p artPane) Send([]byte)          {}
-func (p artPane) Err() string          { return "" }
-func (p artPane) Refusal() error       { return nil }
-func (p artPane) Fit(int, int)         {}
-func (p artPane) Used()                {}
-func (p artPane) Unsent() (int, int)   { return 0, 0 }
-func (p artPane) SendUnsent()          {}
-func (p artPane) DropUnsent()          {}
-func (p artPane) Closed() bool         { return false }
-func (p artPane) Close()               {}
 
 // TestBlockArtHasNoSeams draws block art at three text sizes and at the
 // densities of common phones: full blocks, cells with a background colour,
@@ -98,15 +32,9 @@ func TestBlockArtHasNoSeams(t *testing.T) {
 			t.Run(fmt.Sprintf("scale%.4g-font%.2g", scale, font), func(t *testing.T) {
 				term := termview.New(24, 12, termview.Palette{}, nil)
 				_, _ = term.Write([]byte(blockArt))
-				a := New(&artBackend{t: term}, Hooks{}, Settings{})
-				a.SystemDark = true
-				a.fontScale = font
-				a.Open(Route{Kind: routePane, Machine: "m", Session: "s", Window: "w", Title: "art"}, false)
-				tt := ui.NewTesterWith(a.View, 420, 520, ui.TesterOptions{Dark: true})
-				tt.SetScale(scale)
-				for range 4 {
-					tt.Frame()
-				}
+				a, tt := openWith(t, &artBackend{t: term}, onePane("art"), nil, 420, 520, scale)
+				a.setScale(font)
+				frames(tt)
 				img := tt.Image()
 				if dir := os.Getenv("TUIOS_QA_FRAMES"); dir != "" {
 					keep(t, img, filepath.Join(dir, fmt.Sprintf("blockart-scale%.4g-font%.2g.png", scale, font)))
@@ -241,18 +169,8 @@ func TestPaneSymbols(t *testing.T) {
 		t.Run(fmt.Sprint(percent), func(t *testing.T) {
 			term := termview.New(24, 8, termview.Palette{}, nil)
 			_, _ = term.Write([]byte("\x1b[?25l\x1b[38;2;0;255;255m\x1b[2;3H" + icons + "\x1b[1;38;2;255;255;0m\x1b[4;3H" + icons))
-			a := New(&artBackend{t: term}, Hooks{}, Settings{})
-			a.SystemDark = true
-			a.fontScale = float32(percent) / 100
-			a.Open(Route{Kind: routePane, Machine: "local", Session: "shell", Window: "one", Title: "\uf07b  Projects  \uf120  \U000f0219"}, false)
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				a.View(c)
-				if term.HasSelection() {
-					a.Hooks.Copy = c.WriteClipboard
-					a.copySelection(artPane{term})
-				}
-			}, 393, 280, ui.TesterOptions{Dark: true})
-			tt.SetScale(2)
+			a, tt := openWith(t, &artBackend{t: term}, onePane("\uf07b  Projects  \uf120  \U000f0219"), nil, 393, 280, 2)
+			a.setScale(float32(percent) / 100)
 			frames(tt)
 			img := tt.Image()
 			if dir := os.Getenv("TUIOS_QA_FRAMES"); dir != "" {
@@ -279,7 +197,9 @@ func TestPaneSymbols(t *testing.T) {
 			}
 			term.Select(term.PointAt(2, 1))
 			term.Extend(term.PointAt(10, 1))
-			tt.Frame()
+			a.openOf(onePane("")).repaint()
+			frames(tt)
+			press(t, tt, "Copy")
 			if tt.Clipboard() != icons {
 				t.Fatalf("copied %q", tt.Clipboard())
 			}

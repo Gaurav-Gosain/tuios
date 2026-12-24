@@ -72,3 +72,16 @@ func plainName(w dc.WindowRow) string {
 	}
 	return path.Base(dir)
 }
+
+func harnessName(h string) string {
+	h = strings.ToLower(h)
+	switch {
+	case strings.Contains(h, "claude"):
+		return "claude"
+	case strings.Contains(h, "codex"):
+		return "codex"
+	case strings.Contains(h, "gemini"):
+		return "gemini"
+	}
+	return h
+}

@@ -1,0 +1,189 @@
+package phone
+
+import (
+	"slices"
+	"sync/atomic"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+const (
+	minFitCols = 20
+	minFitRows = 6
+	usedFor    = 10 * time.Second
+	keepOpen   = 2 * time.Second
+
+	leastText = 0.5
+	mostText  = 2.5
+)
+
+type terminals struct {
+	open   map[string]*openPane
+	scale  *ui.Signal[float32]
+	resize map[string]bool
+	usedAt time.Time
+
+	typing    *paneView
+	now, last *Route
+
+	stage func(id string) bool
+}
+
+func newTerminals() *terminals {
+	return &terminals{open: map[string]*openPane{}, scale: ui.NewSignal(float32(1)), resize: map[string]bool{}}
+}
+
+type openPane struct {
+	Pane
+	a     *App
+	route Route
+	views []*paneView
+	due   atomic.Bool
+	state *ui.Signal[paneHealth]
+}
+
+type paneHealth struct {
+	err, refusal  string
+	closed        bool
+	waiting, late int
+}
+
+func (a *App) pane(r Route) *openPane {
+	k := r.key()
+	if p := a.term.open[k]; p != nil {
+		return p
+	}
+	p := &openPane{a: a, route: r, state: ui.NewSignal(paneHealth{})}
+	p.Pane = a.B.OpenPane(r.Machine, r.Session, r.Window, p.changed)
+	p.state.Set(p.health())
+	a.term.open[k] = p
+	return p
+}
+
+func (p *openPane) changed() {
+	post := p.a.post.Load()
+	if post == nil || p.due.Swap(true) {
+		return
+	}
+	(*post)(p.tell)
+}
+
+func (p *openPane) tell() {
+	p.due.Store(false)
+	if p.a.term.open[p.route.key()] != p {
+		return
+	}
+	p.repaint()
+	p.check()
+}
+
+func (p *openPane) repaint() {
+	for _, v := range p.views {
+		v.box.Repaint()
+	}
+}
+
+func (p *openPane) health() paneHealth {
+	h := paneHealth{err: p.Err(), closed: p.Closed()}
+	if err := p.Refusal(); err != nil {
+		h.refusal = err.Error()
+	}
+	h.waiting, h.late = p.Unsent()
+	return h
+}
+
+func (p *openPane) check() {
+	was, now := p.state.Peek(), p.health()
+	if was == now {
+		return
+	}
+	p.state.Set(now)
+	if was.closed != now.closed || was.err != now.err {
+		p.a.change(func() {})
+	}
+	p.drop()
+}
+
+func (p *openPane) show(v *paneView) { p.views = append(p.views, v) }
+
+func (p *openPane) hide(v *paneView) {
+	p.views = slices.DeleteFunc(p.views, func(o *paneView) bool { return o == v })
+	if len(p.views) > 0 {
+		return
+	}
+	p.Fit(0, 0)
+	p.a.after(keepOpen, p.drop)
+}
+
+func (p *openPane) drop() {
+	k := p.route.key()
+	if waiting, late := p.Unsent(); len(p.views) > 0 || waiting+late > 0 || p.a.term.open[k] != p {
+		return
+	}
+	delete(p.a.term.open, k)
+	delete(p.a.term.resize, k)
+	p.Close()
+}
+
+func (a *App) openOf(r Route) *openPane { return a.term.open[r.key()] }
+
+func (a *App) fits(key string) bool {
+	if on, ok := a.term.resize[key]; ok {
+		return on
+	}
+	return a.Settings().FitPanes
+}
+
+func (a *App) used() { a.term.usedAt = a.now() }
+
+func (a *App) inUse() bool {
+	return !a.term.usedAt.IsZero() && a.now().Sub(a.term.usedAt) < usedFor
+}
+
+func fitTo(p Pane, ps *paneState) {
+	switch {
+	case ps.fitCols <= 0 || ps.fitRows <= 0:
+	case ps.fitCols < minFitCols:
+		p.Fit(0, 0)
+	default:
+		p.Fit(ps.fitCols, max(ps.fitRows, minFitRows))
+	}
+}
+
+func (a *App) setScale(v float32) {
+	v = min(max(v, leastText), mostText)
+	if abs(v-1) < 0.01 {
+		v = 1
+	}
+	a.term.scale.Set(v)
+}
+
+func (a *App) agentOf(machine, session, window string) (*dc.Agent, *dc.AttentionItem) {
+	m := a.machineOf(machine)
+	if m == nil {
+		return nil, nil
+	}
+	var ag *dc.Agent
+	for i := range m.State.Agents {
+		if x := m.State.Agents[i]; x.Session == session && x.Window == window {
+			ag = &x
+		}
+	}
+	for i := range m.State.Items {
+		it := m.State.Items[i]
+		if it.Session == session && it.Window == window && appui.NeedsItem(&it) {
+			return ag, &it
+		}
+	}
+	return ag, nil
+}
+
+func (a *App) remember(r Route) {
+	if t := a.term; t.now == nil || t.now.key() != r.key() {
+		t.last, t.now = t.now, &r
+	}
+}

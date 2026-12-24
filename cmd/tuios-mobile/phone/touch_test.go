@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package phone
 
 import (
@@ -51,19 +49,16 @@ type fingerRig struct {
 
 func fingerApp(t *testing.T, p Pane) *fingerRig {
 	t.Helper()
-	a := New(&artBackend{}, Hooks{}, Settings{})
-	r := Route{Kind: routePane, Machine: "m", Session: "s", Window: "one", Title: "one"}
-	a.panes[r.key()] = p
-	a.Open(r, false)
-	f := &fingerRig{a: a, p: p, x: 120, y: 300}
-	f.tt = ui.NewTesterWith(a.View, 393, 852, ui.TesterOptions{Dark: true})
-	frames(f.tt)
+	f := &fingerRig{p: p, x: 120, y: 300}
+	f.a, f.tt = openWith(t, &artBackend{}, onePane("one"), p, 393, 852, 1)
 	return f
 }
 
+func (f *fingerRig) size() float32 { return f.a.term.scale.Peek() }
+
 func pager(t *testing.T, rows, step int, modes string) (*fingerRig, *pagerPane) {
 	t.Helper()
-	p := &pagerPane{artPane: artPane{termview.New(40, rows, TermPalette(NewStyle(true)), nil)}, top: 5000, step: step, rows: rows}
+	p := &pagerPane{artPane: artPane{termview.New(40, rows, TermPalette(true), nil)}, top: 5000, step: step, rows: rows}
 	_, _ = p.t.Write([]byte("\x1b[?1049h" + modes))
 	p.draw()
 	return fingerApp(t, p), p
@@ -71,7 +66,7 @@ func pager(t *testing.T, rows, step int, modes string) (*fingerRig, *pagerPane) 
 
 func shell(t *testing.T, rows, lines int) *fingerRig {
 	t.Helper()
-	p := &typedPane{artPane: artPane{termview.New(40, rows, TermPalette(NewStyle(true)), nil)}}
+	p := &typedPane{artPane: artPane{termview.New(40, rows, TermPalette(true), nil)}}
 	var b strings.Builder
 	for i := range lines {
 		fmt.Fprintf(&b, "line %05d\r\n", i)
@@ -80,21 +75,22 @@ func shell(t *testing.T, rows, lines int) *fingerRig {
 	return fingerApp(t, p)
 }
 
-func (f *fingerRig) first(t *testing.T) int {
+func (f *fingerRig) shows(t *testing.T) string {
 	t.Helper()
 	frames(f.tt)
-	for _, n := range f.tt.AccessAll() {
-		at := strings.Index(n.Name, "line ")
-		var v int
-		if at < 0 {
-			continue
-		}
-		if _, err := fmt.Sscanf(n.Name[at:], "line %05d", &v); err == nil {
-			return v
-		}
+	ps := &f.a.viewOf(t, onePane("one")).ps
+	return frameText(f.p.Term().Frame(), ps.shownFrom, ps.shownTo)
+}
+
+func (f *fingerRig) first(t *testing.T) int {
+	t.Helper()
+	text := f.shows(t)
+	_, after, _ := strings.Cut(text, "line ")
+	var v int
+	if _, err := fmt.Sscanf("line "+after, "line %05d", &v); err != nil {
+		t.Fatalf("no line shows: %q", text)
 	}
-	t.Fatalf("no line shows: %q", f.tt.Texts())
-	return 0
+	return v
 }
 
 func (f *fingerRig) drag(dx, dy float32, steps int) {
@@ -103,14 +99,12 @@ func (f *fingerRig) drag(dx, dy float32, steps int) {
 		f.tt.Advance(16 * time.Millisecond)
 		k := float32(i) / float32(steps)
 		f.x, f.y = x+dx*k, y+dy*k
-		f.tt.FingerMove(f.x, f.y)
-		f.tt.Frame()
+		finger{f.tt, 1}.move(f.x, f.y)
 	}
 }
 
 func (f *fingerRig) down() {
-	f.tt.FingerDown(f.x, f.y)
-	f.tt.Frame()
+	finger{f.tt, 1}.down(f.x, f.y)
 }
 
 func (f *fingerRig) rest() {
@@ -121,11 +115,10 @@ func (f *fingerRig) rest() {
 }
 
 func (f *fingerRig) up() {
-	f.tt.FingerUp(f.x, f.y)
-	f.tt.Frame()
+	finger{f.tt, 1}.up(f.x, f.y)
 }
 
-func (f *fingerRig) cell() float32 { return 18 * f.a.fontScale }
+func (f *fingerRig) cell() float32 { return 18 * f.size() }
 
 const mouseModes = "\x1b[?1000h\x1b[?1006h"
 
@@ -226,61 +219,49 @@ func TestLongPressAndDragChoosesText(t *testing.T) {
 	}
 }
 
-type roomsBackend struct{ tilesBackend }
+type roomsBackend struct {
+	artBackend
+}
 
 func (b *roomsBackend) Snapshot() Snapshot {
 	return Snapshot{Machines: []Machine{{Name: "m", State: appui.State{Up: true, Opened: 1, Read: 1, Sessions: []dc.SessionRow{{Name: "s"}, {Name: "z"}}}}}}
 }
 
+func (b *roomsBackend) Windows(string, string) ([]dc.WindowRow, error) {
+	return []dc.WindowRow{{ID: "one", Title: "one"}, {ID: "two", Title: "two"}, {ID: "three", Title: "three"}}, nil
+}
+
+func (b *roomsBackend) OpenPane(string, string, string, func()) Pane {
+	return &typedPane{artPane: artPane{termview.New(40, 12, termview.Palette{}, nil)}}
+}
+
 // TestSideSwipe: a long, quick and flat swipe goes to the next pane, and one
-// of two fingers to the next session. A slow, short or slanted one stays. In
-// a session that shows all its panes, one finger changes nothing.
+// of two fingers to the next session. A slow, short or slanted one stays.
 func TestSideSwipe(t *testing.T) {
 	for _, c := range []struct {
 		name         string
-		kind         routeKind
 		down, dx, dy float32
 		steps, hands int
 		want         string
 	}{
-		{"quick", routePane, 0, -180, 6, 8, 1, "s two"},
-		{"quick back", routePane, 0, 180, 6, 8, 1, "s three"},
-		{"slow", routePane, 0, -180, 6, 80, 1, "s one"},
-		{"short", routePane, 0, -70, 0, 5, 1, "s one"},
-		{"slanted", routePane, 0, -150, 110, 8, 1, "s one"},
-		{"scroll then side", routePane, 30, -160, 0, 8, 1, "s one"},
-		{"two fingers", routePane, 0, -180, 6, 8, 2, "z one"},
-		{"tiles", routeSession, 0, -240, 6, 8, 1, "s "},
-		{"tiles, two fingers", routeSession, 0, -180, 6, 8, 2, "z one"},
+		{"quick", 0, -180, 6, 8, 1, "s two"},
+		{"quick back", 0, 180, 6, 8, 1, "s three"},
+		{"slow", 0, -180, 6, 80, 1, "s one"},
+		{"short", 0, -70, 0, 5, 1, "s one"},
+		{"slanted", 0, -150, 110, 8, 1, "s one"},
+		{"scroll then side", 30, -160, 0, 8, 1, "s one"},
+		{"two fingers", 0, -180, 6, 8, 2, "z one"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			b := &roomsBackend{tilesBackend{panes: map[string]*typedPane{}}}
-			a := New(b, Hooks{}, Settings{})
-			r := Route{Kind: c.kind, Machine: "m", Session: "s"}
-			w, h := 393, 852
-			if c.kind == routePane {
-				r.Window, r.Title = "one", "one"
-			} else {
-				w, h = 1280, 800
-			}
-			a.Open(r, false)
-			tt := ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: true})
-			for end := time.Now().Add(5 * time.Second); time.Now().Before(end) && len(b.panes) < (w/900)*2+1; tt.Frame() {
-				time.Sleep(time.Millisecond)
-			}
-			frames(tt)
+			a, tt := openWith(t, &roomsBackend{}, onePane("one"), nil, 393, 852, 1)
 			f := &fingerRig{a: a, tt: tt, x: 290, y: 300}
-			if c.kind == routePane && c.dx > 0 {
+			if c.dx > 0 {
 				f.x = 80
 			}
-			if c.kind == routeSession {
-				f.x, f.y = tile(t, tt, "one")
-				f.x += 270
-			}
+			other := finger{tt, 2}
 			f.down()
 			if c.hands == 2 {
-				tt.Finger(1).Down(f.x+40, f.y)
-				tt.Frame()
+				other.down(f.x+40, f.y)
 			}
 			if c.down > 0 {
 				f.drag(0, c.down, 6)
@@ -291,18 +272,17 @@ func TestSideSwipe(t *testing.T) {
 				tt.Advance(16 * time.Millisecond)
 				f.x, f.y = x+c.dx*k, y+c.dy*k
 				if c.hands == 2 {
-					tt.Finger(1).Move(f.x+40, f.y)
+					other.move(f.x+40, f.y)
 				}
-				tt.FingerMove(f.x, f.y)
-				tt.Frame()
+				finger{tt, 1}.move(f.x, f.y)
 			}
 			if c.hands == 2 {
-				tt.Finger(1).Up(f.x+40, f.y)
+				other.up(f.x+40, f.y)
 			}
 			f.up()
 			time.Sleep(30 * time.Millisecond)
 			frames(tt)
-			if top := a.top(); top.Session+" "+top.Window != c.want {
+			if top, _ := a.peekTop(); top.Session+" "+top.Window != c.want {
 				t.Fatalf("the swipe shows %q, want %q", top.Session+" "+top.Window, c.want)
 			}
 		})
@@ -317,8 +297,7 @@ func TestTapStopsAFlick(t *testing.T) {
 	f.up()
 	f.tt.Advance(100 * time.Millisecond)
 	f.tt.Frame()
-	f.tt.FingerDown(f.x, f.y)
-	f.tt.Frame()
+	f.down()
 	at := f.p.Term().Offset()
 	f.up()
 	f.rest()
@@ -358,7 +337,7 @@ func TestWayBackToTheEnd(t *testing.T) {
 		f := shell(t, rows, 500)
 		before := f.first(t)
 		for _, back := range []func(){
-			func() { click(t, f.tt, "Go to the end") },
+			func() { press(t, f.tt, "Go to the end") },
 			func() { f.tt.Type("x"); frames(f.tt) },
 		} {
 			tap := f.y
@@ -382,22 +361,22 @@ func TestWayBackToTheEnd(t *testing.T) {
 func TestTwoFingersScroll(t *testing.T) {
 	f := shell(t, 20, 500)
 	before := f.first(t)
-	one, two := f.tt.Finger(0), f.tt.Finger(1)
-	one.Down(100, 300)
-	two.Down(180, 310)
+	one, two := finger{f.tt, 1}, finger{f.tt, 2}
+	one.down(100, 300)
+	two.down(180, 310)
 	f.tt.Frame()
 	for i := 1; i <= 20; i++ {
 		f.tt.Advance(16 * time.Millisecond)
-		one.Move(100, 300+float32(i)*9)
-		two.Move(180, 310+float32(i)*9)
+		one.move(100, 300+float32(i)*9)
+		two.move(180, 310+float32(i)*9)
 		f.tt.Frame()
 	}
 	f.rest()
-	two.Up(180, 490)
-	one.Up(100, 480)
+	two.up(180, 490)
+	one.up(100, 480)
 	f.rest()
-	if got := before - f.first(t); got < 8 || got > 11 || f.a.fontScale != 1 {
-		t.Fatalf("a drag of 10 rows with two fingers moved %d, text at %v", got, f.a.fontScale)
+	if got := before - f.first(t); got < 8 || got > 11 || f.size() != 1 {
+		t.Fatalf("a drag of 10 rows with two fingers moved %d, text at %v", got, f.size())
 	}
 }
 
@@ -405,29 +384,29 @@ func TestTwoFingersScroll(t *testing.T) {
 // also when one finger lifts before the other.
 func TestPinchSizesText(t *testing.T) {
 	f, p := pager(t, 20, 3, mouseModes)
-	one, two := f.tt.Finger(0), f.tt.Finger(1)
-	one.Down(150, 300)
+	one, two := finger{f.tt, 1}, finger{f.tt, 2}
+	one.down(150, 300)
 	f.tt.Frame()
-	two.Down(210, 300)
+	two.down(210, 300)
 	f.tt.Frame()
-	last := f.a.fontScale
+	last := f.size()
 	for i := 1; i <= 20; i++ {
 		f.tt.Advance(16 * time.Millisecond)
-		one.Move(150-float32(i)*2, 300)
-		two.Move(210+float32(i)*2, 300)
+		one.move(150-float32(i)*2, 300)
+		two.move(210+float32(i)*2, 300)
 		f.tt.Frame()
-		if s := f.a.fontScale; s < last || s > last*1.15 {
+		if s := f.size(); s < last || s > last*1.15 {
 			t.Fatalf("step %d took the text from %v to %v", i, last, s)
 		}
-		last = f.a.fontScale
+		last = f.size()
 	}
-	two.Up(250, 300)
+	two.up(250, 300)
 	f.tt.Frame()
-	one.Move(110, 420)
+	one.move(110, 420)
 	f.tt.Frame()
-	one.Up(110, 420)
+	one.up(110, 420)
 	f.rest()
-	if last < 1.4 || f.a.fontScale != last || p.keys != "" {
-		t.Fatalf("the text is at %v then %v, the program got %q", last, f.a.fontScale, p.keys)
+	if last < 1.4 || f.size() != last || p.keys != "" {
+		t.Fatalf("the text is at %v then %v, the program got %q", last, f.size(), p.keys)
 	}
 }

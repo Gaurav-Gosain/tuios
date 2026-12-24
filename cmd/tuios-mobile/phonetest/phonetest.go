@@ -47,6 +47,10 @@ type Backend struct {
 	// OnPair and OnAdd stand in for Pair and Add.
 	OnPair func(ctx context.Context, link, name string, step func(phone.PairStep)) (phone.Paired, error)
 	OnAdd  func(addr, user string) (string, error)
+	// PaneErr is why no pane has a link, and PaneWaiting and PaneLate what the
+	// person typed meanwhile.
+	PaneErr               string
+	PaneWaiting, PaneLate int
 
 	mu    sync.Mutex
 	calls []string
@@ -184,9 +188,13 @@ func (b *Backend) SetLayout(m, session string, _ *phone.Tree) error {
 	return b.note("set-layout", m, session)
 }
 
-func (b *Backend) OpenPane(m, session, window string, _ func()) phone.Pane {
+func (b *Backend) OpenPane(m, session, window string, changed func()) phone.Pane {
 	_ = b.note("open-pane", m, session, window)
-	p := &Pane{t: termview.New(80, 24, termview.Palette{}, nil), screen: b.Screen}
+	screen := b.Screen
+	if screen == "" {
+		screen = Shell
+	}
+	p := &Pane{b: b, t: termview.New(80, 24, termview.Palette{}, nil), screen: screen, changed: changed}
 	p.Fit(80, 24)
 	return p
 }
@@ -260,20 +268,57 @@ func (b *Backend) SendNow(m, session, window, text string) error {
 // ErrOffline is a Fail for a machine that is away.
 var ErrOffline = errors.New("The machine does not answer.")
 
+// Shell is a screen of a shell in a project.
+const Shell = "\x1b[1;34m~/src/web\x1b[0m \x1b[35mmain\x1b[0m\r\n" +
+	"\x1b[32m$\x1b[0m git status --short\r\n" +
+	" \x1b[31mM\x1b[0m internal/auth/refresh.go\r\n" +
+	" \x1b[31mM\x1b[0m internal/auth/refresh_test.go\r\n" +
+	"\x1b[31m??\x1b[0m internal/auth/testdata/expired.json\r\n" +
+	"\r\n" +
+	"\x1b[1;34m~/src/web\x1b[0m \x1b[35mmain\x1b[0m\r\n" +
+	"\x1b[32m$\x1b[0m go test ./internal/auth/...\r\n" +
+	"\x1b[32mok\x1b[0m    web/internal/auth          1.204s\r\n" +
+	"\x1b[31mFAIL\x1b[0m  web/internal/auth/session  0.318s\r\n" +
+	"\r\n" +
+	"\x1b[1mTestRefreshKeepsScopes\x1b[0m\r\n" +
+	"    refresh_test.go:118: scopes = [read], want [read write]\r\n" +
+	"\r\n" +
+	"See \x1b]8;;https://example.com/runs/4182\x1b\\example.com/runs/4182\x1b]8;;\x1b\\ for the full log.\r\n" +
+	"\r\n" +
+	"\x1b[1;34m~/src/web\x1b[0m \x1b[35mmain\x1b[0m\r\n" +
+	"\x1b[32m$\x1b[0m "
+
 // Pane is a pane with a fixed screen.
 type Pane struct {
-	t      *termview.Term
-	screen string
+	b       *Backend
+	t       *termview.Term
+	screen  string
+	changed func()
+
+	mu  sync.Mutex
+	got string
+}
+
+// Got is what the person typed.
+func (p *Pane) Got() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.got
+}
+
+func (p *Pane) Send(b []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.got += string(b)
 }
 
 func (p *Pane) Term() *termview.Term { return p.t }
-func (p *Pane) Send([]byte)          {}
 func (p *Pane) Used()                {}
-func (p *Pane) Err() string          { return "" }
+func (p *Pane) Err() string          { return p.b.PaneErr }
 func (p *Pane) Refusal() error       { return nil }
-func (p *Pane) Unsent() (int, int)   { return 0, 0 }
-func (p *Pane) SendUnsent()          {}
-func (p *Pane) DropUnsent()          {}
+func (p *Pane) Unsent() (int, int)   { return p.b.PaneWaiting, p.b.PaneLate }
+func (p *Pane) SendUnsent()          { p.b.PaneLate = 0 }
+func (p *Pane) DropUnsent()          { p.b.PaneLate = 0 }
 func (p *Pane) Closed() bool         { return false }
 func (p *Pane) Close()               {}
 
@@ -283,4 +328,8 @@ func (p *Pane) Fit(cols, rows int) {
 	}
 	p.t.Resize(cols, rows)
 	_, _ = p.t.Write([]byte("\x1b[H\x1b[2J" + p.screen))
+}
+
+func (b *Backend) TranscriptImage(m, session, window, id string) ([]byte, error) {
+	return nil, b.note("transcript-image", m, session, window, id)
 }

@@ -1,10 +1,7 @@
-//go:build mygo0
-
 package phone
 
 import (
 	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +21,8 @@ const (
 	stepWait   = 250 * time.Millisecond
 	usualStep  = 3
 	edgeReach  = 28
+	afterTouch = 1500 * time.Millisecond
+	oneFrame   = time.Second / 60
 )
 
 type handKind uint8
@@ -115,56 +114,89 @@ func (m *wheelStep) learn(t *termview.Term, now time.Time) float32 {
 	return float32(m.sent) * (usualStep - m.rows)
 }
 
-func (a *App) termGestures(c *ui.Context, box ui.Element, r Route, p Pane, ps *paneState) {
-	t, h, now := p.Term(), &ps.hand, c.Now()
-	mode := t.WheelMode()
+func (v *paneView) touch(tc ui.Touch) {
+	t, ps, now := v.p.Term(), &v.ps, v.c.Now()
+	h, mode := &ps.hand, t.WheelMode()
+	v.touched = now
 	if !mode.Mouse && !mode.Alternate {
 		ps.step.reset()
 	}
+	if tc.Phase == ui.TouchBegan {
+		v.p.Used()
+		v.wasChosen = v.isChosen()
+		h.land(tc, now, ps, mode, v.a.term.scale.Peek())
+	}
+	for i := range h.fingers {
+		if h.fingers[i].id == tc.ID && tc.Phase != ui.TouchCanceled {
+			h.fingers[i].x, h.fingers[i].y = tc.X, tc.Y
+		}
+	}
+	v.handStep(now)
+	if tc.Phase == ui.TouchEnded || tc.Phase == ui.TouchCanceled {
+		v.handLift(tc, now)
+	}
+	v.box.Repaint()
+}
+
+func (v *paneView) longPress() {
+	t, ps := v.p.Term(), &v.ps
+	h := &ps.hand
+	if h.kind != handPress || len(h.fingers) != 1 {
+		return
+	}
+	f := h.fingers[0]
+	at := t.PointAt(ps.cellAt(f.x, f.y))
+	t.SelectWord(at)
+	if strings.TrimSpace(t.SelectedText()) == "" {
+		t.ClearSelection()
+		b := v.box.Bounds()
+		ps.paste = &ui.Point{X: min(max(f.x, 0), b.W), Y: min(max(f.y, 0), b.H)}
+	}
+	v.link = t.LinkAt(at)
+	if v.link != "" && v.a.Hooks.Copy != nil {
+		v.a.Hooks.Copy(v.link)
+		v.a.say("Copied the link.", nil)
+	}
+	h.kind, h.did = handSelect, true
+	h.fingers[0].fx, h.fingers[0].fy = f.x, f.y
+	v.box.Repaint()
+}
+
+func (v *paneView) tick(pt *ui.Painter, rect ui.Rect) {
+	t, ps, now := v.p.Term(), &v.ps, pt.Now()
 	ps.scroll.rest += ps.step.learn(t, now)
-	touches := box.Touches()
-	for _, tc := range touches {
-		if tc.Phase == ui.TouchBegan {
-			h.land(tc, now, ps, mode, a.fontScale)
-		}
-		for i := range h.fingers {
-			if h.fingers[i].id == tc.ID && tc.Phase != ui.TouchCanceled {
-				h.fingers[i].x, h.fingers[i].y = tc.X, tc.Y
-			}
-		}
-	}
-	if box.LongPressed() && h.kind == handPress && len(h.fingers) == 1 {
-		f := h.fingers[0]
-		at := t.PointAt(ps.cellAt(f.x, f.y))
-		t.SelectWord(at)
-		if strings.TrimSpace(t.SelectedText()) == "" {
-			t.ClearSelection()
-			b := box.Bounds()
-			ps.paste = &ui.Point{X: min(max(f.x, 0), b.W), Y: min(max(f.y, 0), b.H)}
-		}
-		a.link = paneLink{key: r.key(), url: t.LinkAt(at)}
-		if a.link.url != "" && a.Hooks.Copy != nil {
-			a.Hooks.Copy(a.link.url)
-			a.Toast("Copied the link.")
-		}
-		h.kind, h.did = handSelect, true
-		h.fingers[0].fx, h.fingers[0].fy = f.x, f.y
-	}
-	a.handStep(c, box, r, p, ps)
 	if ps.scroll.active && ps.scroll.mode.Mouse {
-		ps.wheel(p, now, 0)
-		if ps.step.before != nil {
-			c.After(stepWait)
-		}
+		ps.wheel(v.p, now, 0)
 	}
-	for _, tc := range touches {
-		if tc.Phase == ui.TouchEnded || tc.Phase == ui.TouchCanceled {
-			a.handLift(tc, now, box, r, ps)
-		}
+	if ps.step.before != nil {
+		pt.RepaintAfter(stepWait)
 	}
-	box.Dragged()
-	ps.coast(c, p)
-	ps.settle(c, t)
+	rolls := v.pullEdge(rect, now)
+	rolls = ps.coast(v.p, now, pt.ReduceMotion()) || rolls
+	rolls = ps.settle(t) || rolls
+	if rolls {
+		pt.RepaintAfter(oneFrame)
+	}
+}
+
+func (v *paneView) pullEdge(rect ui.Rect, now time.Time) bool {
+	t, ps := v.p.Term(), &v.ps
+	h, m := &ps.hand, t.WheelMode()
+	if h.kind != handSelect || !h.extends || len(h.fingers) == 0 || m.Mouse || m.Alternate {
+		return false
+	}
+	f, by := h.fingers[0], float32(0)
+	switch {
+	case f.y < edgeReach:
+		by = 0.25
+	case f.y > rect.H-edgeReach:
+		by = -0.25
+	default:
+		return false
+	}
+	ps.move(v.p, now, by)
+	t.Extend(t.PointAt(ps.cellAt(f.x, f.y)))
+	return true
 }
 
 func (h *hand) land(tc ui.Touch, now time.Time, ps *paneState, mode termview.WheelMode, scale float32) {
@@ -199,8 +231,9 @@ func (h *hand) moved() float32 {
 	return float32(math.Hypot(float64(a.x-a.fx+b.x-b.fx), float64(a.y-a.fy+b.y-b.fy))) / 2
 }
 
-func (a *App) handStep(c *ui.Context, box ui.Element, r Route, p Pane, ps *paneState) {
-	h, t := &ps.hand, p.Term()
+func (v *paneView) handStep(now time.Time) {
+	ps, t := &v.ps, v.p.Term()
+	h := &ps.hand
 	if len(h.fingers) == 0 {
 		return
 	}
@@ -227,9 +260,9 @@ func (a *App) handStep(c *ui.Context, box ui.Element, r Route, p Pane, ps *paneS
 			return
 		}
 		ps.scroll.x, ps.scroll.y = ps.cellAt(f.x, f.y)
-		ps.move(p, c.Now(), (f.y-h.y)/ps.cellH)
+		ps.move(v.p, now, (f.y-h.y)/ps.cellH)
 		h.y = f.y
-		h.trail = append(h.trail, trailPoint{c.Now(), f.y})
+		h.trail = append(h.trail, trailPoint{now, f.y})
 		if len(h.trail) > 32 {
 			h.trail = h.trail[1:]
 		}
@@ -240,16 +273,6 @@ func (a *App) handStep(c *ui.Context, box ui.Element, r Route, p Pane, ps *paneS
 		h.extends = h.extends || math.Hypot(float64(dx), float64(dy)) >= fingerSlop
 		if !h.extends {
 			return
-		}
-		if height := box.Bounds().H; f.y < edgeReach || f.y > height-edgeReach {
-			by := float32(0.25)
-			if f.y > height-edgeReach {
-				by = -by
-			}
-			if m := t.WheelMode(); !m.Mouse && !m.Alternate {
-				ps.move(p, c.Now(), by)
-				c.After(time.Second / 60)
-			}
 		}
 		t.Extend(t.PointAt(ps.cellAt(f.x, f.y)))
 	case handPair:
@@ -269,7 +292,7 @@ func (a *App) handStep(c *ui.Context, box ui.Element, r Route, p Pane, ps *paneS
 			h.pinched, h.spread, ratio = true, apart, 1
 		}
 		scale := min(max(h.scale*ratio, 0.5), 2.5)
-		a.fontScale = float32(math.Round(float64(scale*26))) / 26
+		v.a.setScale(float32(math.Round(float64(scale*26))) / 26)
 	}
 }
 
@@ -277,7 +300,8 @@ func past(from, by float32) float32 {
 	return from + min(max(by, -fingerSlop), fingerSlop)
 }
 
-func (a *App) handLift(tc ui.Touch, now time.Time, box ui.Element, r Route, ps *paneState) {
+func (v *paneView) handLift(tc ui.Touch, now time.Time) {
+	ps := &v.ps
 	h := &ps.hand
 	i := -1
 	for j := range h.fingers {
@@ -288,8 +312,9 @@ func (a *App) handLift(tc ui.Touch, now time.Time, box ui.Element, r Route, ps *
 	if i < 0 {
 		return
 	}
-	f := h.fingers[i]
+	f, was, did := h.fingers[i], h.kind, h.did
 	canceled := tc.Phase == ui.TouchCanceled
+	swipe := ""
 	switch {
 	case canceled:
 		h.did = true
@@ -299,12 +324,11 @@ func (a *App) handLift(tc ui.Touch, now time.Time, box ui.Element, r Route, ps *
 		ps.flick(h.speed(now), now)
 	case h.kind == handSide:
 		dx, dy := f.x-f.fx, f.y-f.fy
-		if abs(dx) >= max(swipeFar, box.Bounds().W*0.2) && abs(dy) < abs(dx)/3 && now.Sub(h.since) <= swipeTime {
-			g := appui.GestureSwipeRight
+		if abs(dx) >= max(swipeFar, v.box.Bounds().W*0.2) && abs(dy) < abs(dx)/3 && now.Sub(h.since) <= swipeTime {
+			swipe = appui.GestureSwipeRight
 			if dx < 0 {
-				g = appui.GestureSwipeLeft
+				swipe = appui.GestureSwipeLeft
 			}
-			a.paneGesture(r, g)
 		}
 	case h.kind == handPair && !h.pinched && len(h.fingers) == 2:
 		one, two := h.fingers[0], h.fingers[1]
@@ -314,7 +338,7 @@ func (a *App) handLift(tc ui.Touch, now time.Time, box ui.Element, r Route, ps *
 			dx, g = min(one.fx-one.x, two.fx-two.x), appui.GestureSwipe2Left
 		}
 		if dx >= swipeFar && dy < dx/2 && now.Sub(h.since) <= swipeTime {
-			a.paneGesture(r, g)
+			swipe = g
 		}
 	}
 	h.fingers = append(h.fingers[:i], h.fingers[i+1:]...)
@@ -323,6 +347,12 @@ func (a *App) handLift(tc ui.Touch, now time.Time, box ui.Element, r Route, ps *
 		h.kind = handIdle
 	case h.kind != handSelect || i == 0:
 		h.kind = handDone
+	}
+	switch {
+	case swipe != "":
+		v.a.paneGesture(v.r, swipe)
+	case was == handPress && !did && !canceled:
+		v.tap(ps.cellAt(f.x, f.y))
 	}
 }
 
@@ -441,48 +471,46 @@ func (ps *paneState) flick(speed float32, now time.Time) {
 	ps.scroll.last = now
 }
 
-func (ps *paneState) coast(c *ui.Context, p Pane) {
-	s := &ps.scroll
-	if s.velocity == 0 {
-		return
+func (ps *paneState) coast(p Pane, now time.Time, still bool) bool {
+	k := &ps.scroll
+	if k.velocity == 0 {
+		return false
 	}
-	dt := c.Now().Sub(s.last).Seconds()
-	if dt > 1 || c.Preferences().ReduceMotion {
-		*s = paneScroll{}
-		return
+	dt := now.Sub(k.last).Seconds()
+	if dt > 1 || still {
+		*k = paneScroll{}
+		return false
+	}
+	if dt <= 0 {
+		return true
 	}
 	friction := 2.0
-	if s.mode.Mouse || s.mode.Alternate {
+	if k.mode.Mouse || k.mode.Alternate {
 		friction = 4
 	}
-	if dt > 0 {
-		decay := float32(math.Exp(-friction * dt))
-		rows := s.velocity * (1 - decay) / float32(friction)
-		s.velocity *= decay
-		s.last = c.Now()
-		if abs(s.velocity) < 1.5 {
-			s.velocity = 0
-		}
-		ps.move(p, c.Now(), rows)
-		if s.velocity == 0 {
-			c.Invalidate()
-			return
-		}
+	decay := float32(math.Exp(-friction * dt))
+	rows := k.velocity * (1 - decay) / float32(friction)
+	k.velocity *= decay
+	k.last = now
+	if abs(k.velocity) < 1.5 {
+		k.velocity = 0
 	}
-	c.After(time.Second / 60)
+	ps.move(p, now, rows)
+	return true
 }
 
-func (ps *paneState) settle(c *ui.Context, t *termview.Term) {
+func (ps *paneState) settle(t *termview.Term) bool {
 	v := &ps.view
 	if len(ps.hand.fingers) > 0 || ps.scroll.velocity != 0 {
-		return
+		return false
 	}
+	moves := false
 	ease := func(at float32) float32 {
 		to := float32(math.Round(float64(at)))
 		if abs(to-at) < 0.05 {
 			return to
 		}
-		c.After(time.Second / 60)
+		moves = true
 		return at + (to-at)*0.35
 	}
 	if t.Offset() == 0 {
@@ -490,12 +518,13 @@ func (ps *paneState) settle(c *ui.Context, t *termview.Term) {
 		if v.held {
 			v.hold(ease(v.now()))
 		}
-		return
+		return moves
 	}
 	if v.part = ease(v.part); v.part == 1 {
 		v.part = 0
 		t.ScrollBy(-1)
 	}
+	return moves
 }
 
 func (ps *paneState) follow(t *termview.Term) {
@@ -511,42 +540,23 @@ func (ps *paneState) live(t *termview.Term) {
 	}
 }
 
-func (a *App) fingerTap(c *ui.Context, p Pane, ps *paneState, key string) {
-	t := p.Term()
-	if ps.hand.caught {
-		return
-	}
-	if t.HasSelection() {
+func (v *paneView) tap(x, y int) {
+	t := v.p.Term()
+	switch {
+	case v.ps.hand.caught:
+	case t.HasSelection():
 		t.ClearSelection()
-		return
-	}
-	if !t.WantsMouse() {
-		if url := t.LinkAt(t.PointAt(ps.tapCell[0], ps.tapCell[1])); url != "" {
-			c.OpenURL(url)
+	case v.take():
+	case t.WantsMouse():
+		v.p.Send(t.Mouse(vt.MouseClick{X: x, Y: y, Button: vt.MouseLeft}))
+		v.p.Send(t.Mouse(vt.MouseRelease{X: x, Y: y, Button: vt.MouseLeft}))
+		v.write()
+	default:
+		if url := t.LinkAt(t.PointAt(x, y)); url != "" {
+			v.c.OpenURL(url)
 			return
 		}
-	} else {
-		x, y := ps.tapCell[0], ps.tapCell[1]
-		p.Send(t.Mouse(vt.MouseClick{X: x, Y: y, Button: vt.MouseLeft}))
-		p.Send(t.Mouse(vt.MouseRelease{X: x, Y: y, Button: vt.MouseLeft}))
-	}
-	a.openKeyboard(c, key)
-}
-
-func (a *App) toEnd(c *ui.Context, s *Style, layer ui.Element, p Pane, ps *paneState, frame termview.Frame) {
-	t := p.Term()
-	selected := slices.ContainsFunc(frame.Lines, func(l termview.Line) bool { return l.SelFrom < l.SelTo })
-	if t.Offset() == 0 && (!ps.view.held || ps.view.auto-ps.view.now() < 2) || selected || layer.Bounds().H < 120 {
-		return
-	}
-	b := ui.ButtonBase(c.Key("to-end")).Absolute().Right(12).Bottom(12).Row().Height(48).Radius(24).Padding(0, 18, 0, 14).Gap(6).AlignItems(ui.Center).
-		Background(s.Raised).Border(1, s.Line2).Label("Go to the end").Children(func() {
-		Icon(c, "arrow-down", 16, s.Text2)
-		s.Txt(c, "Latest", fontNav, s.Text).SingleLine()
-	})
-	if b.Clicked() {
-		ps.follow(t)
-		c.Invalidate()
+		v.write()
 	}
 }
 

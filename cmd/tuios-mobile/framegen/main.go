@@ -89,6 +89,28 @@ func shots() []shot {
 		a.Hooks.Pick = func(int) ([][]byte, error) { return [][]byte{sample()}, nil }
 		a.Hooks.Dictate = func() (string, error) { return "", nil }
 	}
+	pane := func(title string, prep ...func(*phonetest.Backend)) func(*phone.App, *phonetest.Backend) {
+		return func(a *phone.App, b *phonetest.Backend) {
+			for _, fn := range prep {
+				fn(b)
+			}
+			a.Redraw()
+			a.SetTab(phone.TabTerminal)
+			a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w20", Title: title}, false)
+		}
+	}
+	hold := func(x, y float32) func(*ui.Tester) {
+		return func(tt *ui.Tester) {
+			tt.Advance(300 * time.Millisecond)
+			p := ui.Point{X: x, Y: y}
+			tt.Touch(1, ui.TouchBegan, p)
+			tt.FingerDown(p)
+			tt.Advance(700 * time.Millisecond)
+			tt.Touch(1, ui.TouchEnded, p)
+			tt.FingerUp(p)
+		}
+	}
+	lost := func(b *phonetest.Backend) { b.PaneErr, b.PaneWaiting = phone.Offline, 12 }
 	return append(append(talkShots(), machineShots()...), []shot{
 		{name: "home"},
 		{name: "home-none", hooks: func(h *phone.Hooks) { h.Scan = lens }, prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }},
@@ -140,6 +162,10 @@ func shots() []shot {
 		}},
 		{name: "projects-menu", prep: tab(phone.TabProjects), act: click("Menu of web, devbox · .../src/web")},
 		{name: "terminal", prep: tab(phone.TabTerminal)},
+		{name: "pane", prep: pane("web")},
+		{name: "pane-select", prep: pane("web"), act: hold(120, 302)},
+		{name: "pane-paste", prep: pane("web"), act: hold(300, 270)},
+		{name: "pane-lost", prep: pane("refresh the tokens before they expire and keep the scopes", lost)},
 		{name: "more", prep: tab(phone.TabMore)},
 		{name: "more-away", prep: func(a *phone.App, b *phonetest.Backend) {
 			b.Machines[2] = phonetest.Down(b.Machines[2])

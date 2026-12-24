@@ -1,130 +1,83 @@
-//go:build mygo0
-
 package phone
 
 import (
 	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 const (
-	actionNextWindow   = "next_window"
-	actionPrevWindow   = "prev_window"
-	actionNextSession  = "next_session"
-	actionPrevSession  = "prev_session"
-	actionInbox        = "gui_inbox"
-	actionCopyMode     = "copy_mode"
-	actionFontBigger   = "gui_font_bigger"
-	actionFontSmaller  = "gui_font_smaller"
-	actionInboxAllow   = "inbox_allow"
-	actionInboxDismiss = "inbox_dismiss"
-	actionRefresh      = "refresh"
-	actionAttention    = "prefix_next_attention"
-	actionCopy         = "gui_copy"
-	actionPaste        = "gui_paste"
-	actionFontReset    = "gui_font_reset"
-	actionSettings     = "open_settings"
-	actionKeyBar       = "gui_toggle_keybar"
-)
+	textStep = 1.12
 
-// Gesture names, as appui names them.
-const (
-	GestureSwipeLeft  = appui.GestureSwipeLeft
-	GestureSwipeRight = appui.GestureSwipeRight
+	actionNextWindow  = "next_window"
+	actionPrevWindow  = "prev_window"
+	actionNextSession = "next_session"
+	actionPrevSession = "prev_session"
+	actionInbox       = "gui_inbox"
+	actionCopyMode    = "copy_mode"
+	actionFontBigger  = "gui_font_bigger"
+	actionFontSmaller = "gui_font_smaller"
+	actionRefresh     = "refresh"
+	actionAttention   = "prefix_next_attention"
+	actionCopy        = "gui_copy"
+	actionPaste       = "gui_paste"
+	actionFontReset   = "gui_font_reset"
+	actionSettings    = "open_settings"
+	actionKeyBar      = "gui_toggle_keybar"
 )
-
-func (a *App) gesture(g string) string {
-	return appui.GestureAction(appui.DefaultGestures, appui.ScopeInbox, g)
-}
 
 func (a *App) paneGesture(r Route, g string) {
-	id := appui.GestureAction(appui.DefaultGestures, appui.ScopePane, g)
-	if t := a.top(); t != nil && t.Kind == routeSession && r.Kind == routePane {
-		if a.lay.Panes != 1 && (id == actionNextWindow || id == actionPrevWindow) {
-			return
-		}
-		r = *t
-	}
-	a.runAction(r, id)
+	a.runAction(r, appui.GestureAction(appui.DefaultGestures, appui.ScopePane, g))
 }
 
 func (a *App) runAction(r Route, id string) {
-	if r.Kind == routeSession && a.stageFocus != nil && (id == actionCopy || id == actionPaste || id == actionCopyMode) {
-		r = *a.stageFocus
-	}
 	switch id {
 	case "":
 	case actionInbox:
-		a.SetTab(TabInbox)
+		a.SetTab(TabHome)
 	case actionRefresh:
 		go a.B.Refresh()
 	case actionFontBigger:
-		a.scaleText(1.12)
+		a.setScale(a.term.scale.Peek() * textStep)
 	case actionFontSmaller:
-		a.scaleText(1 / 1.12)
+		a.setScale(a.term.scale.Peek() / textStep)
 	case actionFontReset:
-		a.fontScale = 1
+		a.setScale(1)
 	case actionCopyMode, actionCopy:
-		if p := a.panes[r.key()]; p != nil {
+		if p := a.openOf(r); p != nil {
 			a.copySelection(p)
 		}
 	case actionPaste:
-		if p := a.panes[r.key()]; p != nil && a.clip != nil {
-			if txt := a.clip(); txt != "" {
-				pasteText(p, txt)
-			}
+		if p := a.openOf(r); p != nil && !a.viewOnly(r.Machine) {
+			a.pasteInto(p)
 		}
 	case actionSettings:
-		a.SetTab(TabSettings)
+		a.Open(Route{Kind: routeSettings, Title: "Settings"}, false)
 	case actionKeyBar:
-		a.barFlip = !a.barFlip
+		a.flipKeyBar()
 	case actionAttention:
-		inbox := BuildInbox(a.snap.Machines, "")
-		if inbox.Decision != nil {
-			a.OpenItem(*inbox.Decision)
-		} else {
-			a.Toast("No agent needs you.")
+		if d := a.inbox.Peek().Decision; d != nil {
+			a.Open(routeOf(*d), false)
+			return
 		}
+		a.say("No agent needs you.", nil)
 	case actionNextWindow, actionPrevWindow:
-		a.stepWindow(r, id == actionNextWindow)
+		if a.term.stage == nil || !a.term.stage(id) {
+			a.stepWindow(r, id == actionNextWindow)
+		}
 	case actionNextSession, actionPrevSession:
 		a.stepSession(r, id == actionNextSession)
 	}
-	a.redraw()
-}
-
-func (a *App) scaleText(by float32) {
-	a.fontScale = min(max(a.fontScale*by, 0.5), 2.5)
-	if abs(a.fontScale-1) < 0.01 {
-		a.fontScale = 1
-	}
-}
-
-func (a *App) copySelection(p Pane) {
-	t := p.Term()
-	if !t.HasSelection() {
-		a.Toast("Long press a word, then drag to choose text.")
-		return
-	}
-	if a.Hooks.Copy != nil {
-		a.Hooks.Copy(t.SelectedText())
-	}
-	t.ClearSelection()
-	a.Toast("Copied.")
 }
 
 func (a *App) stepWindow(r Route, next bool) {
-	window := r.Window
-	if r.Kind == routeSession && a.stageFocus != nil {
-		window = a.stageFocus.Window
-	}
 	go func() {
 		ws, err := a.windowsOf(r.Machine, r.Session)
 		if err != nil || len(ws) < 2 {
 			return
 		}
-		i := slices.IndexFunc(ws, func(w windowRow) bool { return w.ID == window })
+		i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == r.Window })
 		if next {
 			i = (i + 1) % len(ws)
 		} else {
@@ -165,13 +118,9 @@ func (a *App) stepSession(r Route, next bool) {
 }
 
 func (a *App) replaceRoute(r, n Route) {
-	a.pending <- func() {
-		for i := range a.stack {
-			if a.stack[i].key() == r.key() && a.stack[i].Kind == r.Kind {
-				a.stack[i] = n
-				a.focusTerm = n.key()
-			}
+	a.later(func() {
+		if now, ok := a.peekTop(); ok && now.Kind == r.Kind && now.key() == r.key() {
+			a.Open(n, true)
 		}
-	}
-	a.redraw()
+	})
 }

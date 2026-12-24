@@ -541,17 +541,12 @@ func sheetLine(r Row) string {
 	return ""
 }
 
-func harnessName(h string) string {
-	h = strings.ToLower(h)
-	switch {
-	case strings.Contains(h, "claude"):
-		return "claude"
-	case strings.Contains(h, "codex"):
-		return "codex"
-	case strings.Contains(h, "gemini"):
-		return "gemini"
+func shortPath(p string) string {
+	parts := strings.Split(strings.TrimRight(p, "/"), "/")
+	if len(parts) > 3 {
+		return ".../" + strings.Join(parts[len(parts)-2:], "/")
 	}
-	return h
+	return p
 }
 
 func (a *App) inboxActions(c *ui.Context, s *Style, quiet bool) {
