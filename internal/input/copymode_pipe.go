@@ -23,7 +23,7 @@ func copyPipeYank(o *app.OS, window *terminal.Window, pipe config.CopyPipeBindin
 	cm := window.CopyMode
 	cm.PendingCount = 0
 	d := o.Settings.NotificationDuration
-	text := selectionText(window)
+	text := selectionText(o, window)
 	if text == "" {
 		o.ShowNotification(fmt.Sprintf("No text is selected. Press v or V to select, then press %s.", pipe.Key), "warning", d)
 		return o, nil

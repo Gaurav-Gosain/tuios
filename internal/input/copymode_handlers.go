@@ -135,6 +135,11 @@ func copyKey(msg tea.KeyPressMsg, o *app.OS) string {
 }
 
 func dispatchCopyModeKey(msg tea.KeyPressMsg, action string, window *terminal.Window, fx *copyModeEffects, s *config.Settings) {
+	if keepsSelection(msg, action, window.CopyMode) {
+		if n := loadSelection(window); n > 0 {
+			defer fx.ShowNotification(unreadSelection(n), "warning", s.NotificationDuration)
+		}
+	}
 	window.RLockIO()
 	defer window.RUnlockIO()
 	runCopyModeKey(msg, action, window.CopyMode, window, fx, s)
