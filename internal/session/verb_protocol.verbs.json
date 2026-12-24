@@ -5322,6 +5322,12 @@
         "description": "Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one."
       }
     ],
+    "returns": [
+      {
+        "name": "start_dir",
+        "description": "The folder that a new pane opens in when the session has no panes."
+      }
+    ],
     "examples": [
       "{\"id\":1,\"verb\":\"session-info\",\"params\":{\"session\":\"work\"}}"
     ]
