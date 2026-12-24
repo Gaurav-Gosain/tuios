@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -939,9 +940,12 @@ func (b *backend) pause() {
 	b.quietLocked(hold)
 	conns := slices.Clone(b.conns)
 	var gone sync.WaitGroup
+	var gave atomic.Bool
 	for p := range b.panes {
 		gone.Go(func() {
-			p.letGo()
+			if p.letGo() {
+				gave.Store(true)
+			}
 			if hold {
 				p.hush()
 			}
@@ -953,11 +957,30 @@ func (b *backend) pause() {
 		log.Printf("panes closed: the app is in the background, and agents work")
 		return
 	}
+	if gave.Load() {
+		time.Sleep(sendTime(conns))
+	}
 	for _, c := range conns {
 		c.stop()
 	}
 	b.restTailnet()
 	log.Printf("links paused: the app is in the background")
+}
+
+// sendTime is how long the last words of the panes need to reach their
+// machines. A link that closes at once drops them, and the machine then keeps
+// the size of this device for a while.
+func sendTime(conns []*conn) time.Duration {
+	rtt := 0
+	for _, c := range conns {
+		c.mu.Lock()
+		t := c.t
+		c.mu.Unlock()
+		if t != nil {
+			rtt = max(rtt, t.Status().RTTMillis)
+		}
+	}
+	return min(time.Duration(rtt)*time.Millisecond+100*time.Millisecond, 500*time.Millisecond)
 }
 
 func (b *backend) resumeLocked() bool {
@@ -1785,16 +1808,18 @@ func (p *livePane) Used() {
 	}
 }
 
-func (p *livePane) letGo() {
+func (p *livePane) letGo() bool {
 	p.mu.Lock()
 	ps, held := p.ps, p.sent != [2]int{}
 	p.sent, p.resting = [2]int{}, true
 	p.mu.Unlock()
-	if ps != nil && held {
-		if err := ps.Lease(0, 0); err != nil {
-			log.Printf("pane lease: %v", err)
-		}
+	if ps == nil || !held {
+		return false
 	}
+	if err := ps.Lease(0, 0); err != nil {
+		log.Printf("pane lease: %v", err)
+	}
+	return true
 }
 
 func (p *livePane) hush() {
