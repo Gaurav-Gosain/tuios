@@ -8,12 +8,34 @@ import (
 	"sync"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
+	"golang.org/x/image/font/sfnt"
 )
 
-//go:embed assets/fonts/*.ttf assets/fonts/SymbolsNerdFontMono-LICENSE.txt assets/icons/*.svg assets/brands/*.svg
+//go:embed assets/fonts/*.ttf assets/fonts/SymbolsNerdFontMono-LICENSE.txt assets/fonts/Noto-OFL.txt assets/icons/*.svg assets/brands/*.svg
 var assets embed.FS
 
-const symbolsFont = "tuios Symbols"
+const (
+	symbolsFont = "tuios Symbols"
+	moreFont    = "tuios More"
+)
+
+var moreRunes = map[rune]bool{}
+
+func noteMore(data []byte) error {
+	f, err := sfnt.Parse(data)
+	if err != nil {
+		return err
+	}
+	var buf sfnt.Buffer
+	for _, span := range [][2]rune{{0x2010, 0x2bff}, {0x1f780, 0x1f8ff}, {0x1fb00, 0x1fbff}} {
+		for r := span[0]; r <= span[1]; r++ {
+			if i, err := f.GlyphIndex(&buf, r); err == nil && i != 0 {
+				moreRunes[r] = true
+			}
+		}
+	}
+	return nil
+}
 
 var (
 	fontsOnce sync.Once
@@ -27,11 +49,14 @@ func RegisterFonts() error {
 		for _, f := range []struct{ file, family string }{
 			{"Inter-400.ttf", UIFont}, {"Inter-500.ttf", UIFont}, {"Inter-600.ttf", UIFont},
 			{"JetBrainsMono-400.ttf", MonoFont}, {"JetBrainsMono-700.ttf", MonoFont},
-			{"SymbolsNerdFontMono-Regular.ttf", symbolsFont},
+			{"SymbolsNerdFontMono-Regular.ttf", symbolsFont}, {"TuiosMore-Regular.ttf", moreFont},
 		} {
 			data, err := assets.ReadFile("assets/fonts/" + f.file)
 			if err == nil {
 				err = ui.RegisterFont(data, f.family)
+			}
+			if err == nil && f.family == moreFont {
+				err = noteMore(data)
 			}
 			if err != nil {
 				fontErr = errors.Join(fontErr, fmt.Errorf("%s: %w", f.file, err))

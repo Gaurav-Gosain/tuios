@@ -467,6 +467,7 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 			if run.Bg != nil {
 				pt.Fill(cell, col(run.Bg), 0)
 			}
+			run.Text = plainSymbol(run.Text)
 			r, n := utf8.DecodeRuneInString(run.Text)
 			if n == len(run.Text) && drawn(r) {
 				drawBox(pt, r, cell, col(run.Fg))
@@ -482,6 +483,9 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 			if unicode.Is(unicode.Co, r) {
 				drawSymbol(pt, cell, sp)
 				continue
+			}
+			if moreRunes[r] && run.Cells == 1 {
+				sp.Font, sp.Weight = moreFont, 0
 			}
 			pt.RichText(x0, ly+textY, 0, sp)
 		}

@@ -2,6 +2,8 @@ package phone
 
 import (
 	"math"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 )
@@ -30,6 +32,10 @@ func drawn(r rune) bool {
 		return boxArms[r-0x2500] != "" || 0x256d <= r && r <= 0x2573
 	case 0x2580 <= r && r <= 0x259f:
 		return true
+	case 0x2800 <= r && r <= 0x28ff:
+		return true
+	case r == 0x23af, 0x23ba <= r && r <= 0x23bd:
+		return true
 	case 0x1fb00 <= r && r <= 0x1fb3b:
 		return true
 	case 0xe0b0 <= r && r <= 0xe0b7:
@@ -54,6 +60,15 @@ func drawBox(p *ui.Painter, r rune, c ui.Rect, col ui.Color) {
 		return
 	case 0x1fb00 <= r && r <= 0x1fb3b:
 		drawSextant(r, x0, y0, w, h, fill)
+		return
+	case 0x2800 <= r && r <= 0x28ff:
+		drawBraille(p, r, c, col)
+		return
+	case r == 0x23af, 0x23ba <= r && r <= 0x23bd:
+		t := max(1, float32(math.Round(float64(s))))
+		at := map[rune]float32{0x23ba: 0, 0x23bb: 0.25, 0x23af: 0.5, 0x23bc: 0.75, 0x23bd: 1}[r]
+		y := y0 + float32(math.Round(float64((h-t)*at)))
+		fill(x0, y, x1, y+t)
 		return
 	case 0xe0b0 <= r && r <= 0xe0b3:
 		var path ui.Path
@@ -230,6 +245,32 @@ func drawArms(fill func(ax, ay, bx, by float32), a [4]int, x0, y0, x1, y1, mx, m
 			}
 		}
 	}
+}
+
+func drawBraille(p *ui.Painter, r rune, c ui.Rect, col ui.Color) {
+	dot := min(c.W/2, c.H/4) * 0.56
+	for i := range 8 {
+		if r&(1<<i) == 0 {
+			continue
+		}
+		x, y := i/3, i%3
+		if i >= 6 {
+			x, y = i-6, 3
+		}
+		p.Fill(ui.Rect{
+			X: c.X + c.W*(float32(x)*2+1)/4 - dot/2,
+			Y: c.Y + c.H*(float32(y)*2+1)/8 - dot/2,
+			W: dot, H: dot,
+		}, col, dot/2)
+	}
+}
+
+func plainSymbol(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if r < 0x2010 || r > 0x2bff || n == len(s) {
+		return s
+	}
+	return strings.TrimRightFunc(s, func(r rune) bool { return r == 0xfe0e || r == 0xfe0f })
 }
 
 func drawSextant(r rune, x0, y0, w, h float32, fill func(ax, ay, bx, by float32)) {
