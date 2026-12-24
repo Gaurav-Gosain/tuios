@@ -17,8 +17,8 @@ func FuzzSWAR(f *testing.F) {
 				x := lx{s: s}
 				if i < len(s) {
 					want := quoted(&x, i, q, String)
-					if got := jsonQuoteEnd(s, i+1, q); got != want {
-						t.Fatalf("jsonQuoteEnd(%q, %d, %q) = %d, want %d", s, i+1, q, got, want)
+					if got := quoteEnd(s, i+1, q); got != want {
+						t.Fatalf("quoteEnd(%q, %d, %q) = %d, want %d", s, i+1, q, got, want)
 					}
 				}
 			}

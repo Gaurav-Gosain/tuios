@@ -41,7 +41,7 @@ func scanJSON(x *lx, st State) State {
 			x.emitHot(j, Text)
 			i = j
 		case b == '"' || b == '\'':
-			j := jsonQuoteEnd(s, i+1, b)
+			j := quoteEnd(s, i+1, b)
 			cls := StringDouble
 			if k := skipSpace(s, j); k < len(s) && s[k] == ':' {
 				cls = NameAttribute
@@ -104,7 +104,7 @@ func quoted(x *lx, i int, q byte, c Class) int {
 	return len(s)
 }
 
-func jsonQuoteEnd(s string, j int, q byte) int {
+func quoteEnd(s string, j int, q byte) int {
 	for j+8 <= len(s) {
 		v := load8(s, j)
 		stop := eqBytes(v, q) | eqBytes(v, '\\')
@@ -468,7 +468,8 @@ func scanTOML(x *lx, st State) State {
 			if b == '\'' {
 				c = StringSingle
 			}
-			i = quoted(x, i, b, c)
+			i = quoteEnd(s, i+1, b)
+			x.emitHot(i, c)
 		case key && (isWord(b) || b == '-'):
 			j := i
 			for j < len(s) && (isWord(s[j]) || s[j] == '-') {
