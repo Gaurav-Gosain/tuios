@@ -2669,13 +2669,14 @@ How a connection is placed in a pane, strongest first:
    walked up to a pane's shell or matched by its controlling terminal, as
    `request-approval` does. A process does not change panes, so the answer is
    kept for the connection once it names one.
-2. For a process the kernel places inside the daemon's panes but in no pane
-   yet, the `TUIOS_PANE_ID` in its environment, when it names a pane the
-   daemon is still creating. Every local pane is entered in the grant table
-   before its process starts, so a process never runs before its grants hold.
-3. Where the daemon cannot read the peer's pid (Windows, the BSDs), the pane
-   id and token the connection presents with `pane-grants`. The `tuios` CLI
-   does this on every connection it opens from a pane. The token is the
+   A pane that is still being created counts too. Every local pane is entered
+   in the grant table before its process starts, so a process never runs
+   before its grants hold.
+2. For a process that the kernel places in no pane, and where the daemon
+   cannot read the peer's pid (Windows, the BSDs), the pane id and token the
+   connection presents with `pane-grants`. The `tuios` CLI does this on every
+   connection it opens from a pane there, and on Linux and macOS when it does
+   not run on the terminal of the pane, as in tmux. The token is the
    `restrict-connection` token: an HMAC of the window id under a key picked at
    daemon start, so it names one pane and cannot be made for another.
 
@@ -2685,7 +2686,14 @@ another process, is held to the `grants` list of `[agents.permissions]` in no
 session. So is a process the kernel places inside the daemon's panes and in
 none of them, such as a process the daemon starts outside every pane shell
 (a hook, git, or what ssh runs); under `open` it holds `admin`, as a pane on
-the default does. A process placed only by its environment is not held.
+the default does.
+
+`TUIOS_PANE_ID` in the environment is a hint, because any process can set it.
+It places a process in no pane. The process holds the default grants, and
+never more than the pane that the variable names.
+
+A connection speaks for one pane for as long as it is open. A token of
+another pane on it is `forbidden`.
 
 A connection on a link socket whose process runs inside a pane of this
 daemon, or was started by the daemon, is refused with `forbidden` for every

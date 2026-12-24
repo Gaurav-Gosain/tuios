@@ -1,6 +1,8 @@
 package session
 
 import (
+	"os"
+
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
@@ -38,9 +40,6 @@ func (d *Daemon) placePeer(cs *connState) (fromPane bool, window string) {
 		return true, ""
 	}
 	window = d.paneAbove(cs.peerPID)
-	if hint, via := d.paneHint(cs); window == "" && via == "env" {
-		window = hint
-	}
 	if window != "" {
 		cs.panePlaced.Store(&window)
 	}
@@ -154,4 +153,9 @@ func (d *Daemon) tokenMayPlace(cs *connState) bool {
 		return false
 	}
 	return d.hostedPaneOfPeer(cs) == ""
+}
+
+func processOnPaneTerminal() bool {
+	_, tty, ok := readProcLineage(os.Getpid())
+	return ok && tty != 0 && isTerminalDevice(os.Getenv(envvars.PaneTTY), tty)
 }

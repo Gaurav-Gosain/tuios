@@ -23,3 +23,12 @@ func stdinIsTerminal(path string) bool {
 	}
 	return a.Rdev == b.Rdev
 }
+
+func isTerminalDevice(path string, tty int64) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.Mode()&os.ModeCharDevice != 0 && int64(st.Rdev) == tty //nolint:gosec,unconvert // the type differs by system
+}

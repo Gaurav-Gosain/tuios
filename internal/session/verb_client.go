@@ -85,7 +85,7 @@ func dialVerbClientAt(socketPath, clientVersion string, deadline time.Time) (*Ve
 		return nil, err
 	}
 	c.SetRedial(func() (*VerbClient, error) { return DialVerbClientAt(socketPath, clientVersion) })
-	if err := presentPaneToken(c, peerPIDSupported, os.Getenv, socketPath); err != nil {
+	if err := presentPaneToken(c, peerPIDSupported && processOnPaneTerminal(), os.Getenv, socketPath); err != nil {
 		_ = c.Close()
 		return nil, err
 	}

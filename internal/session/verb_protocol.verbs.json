@@ -3319,7 +3319,7 @@
       },
       {
         "name": "via",
-        "description": "How the pane was found: pid from the kernel, env from the process's TUIOS_PANE_ID while the pane was being created, token from pane_token."
+        "description": "How the pane was found: pid from the kernel, env when only the process's TUIOS_PANE_ID names a pane, which proves nothing, so window is unknown, token from pane_token."
       },
       {
         "name": "grants",

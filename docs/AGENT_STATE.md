@@ -6812,13 +6812,14 @@ active one, and an event stream carries only the sessions the pane may read.
 
 The kernel's record of the caller's pid comes first, walked up to a pane's
 shell or matched by its terminal, the same test [How a process is placed](#how-a-process-is-placed)
-describes; a process in a pane that is still being created is placed by the
-`TUIOS_PANE_ID` in its environment, since every pane's grants are in force
-before its process starts. On Windows and the BSDs, where the daemon cannot
-read the pid, the CLI presents `TUIOS_PANE_ID` and `TUIOS_PANE_TOKEN` on
-every connection it opens from a pane, and the daemon holds that connection to
-the pane the token proves. A process there that strips both from its
-environment is treated as the person.
+describes. `TUIOS_PANE_ID` in the environment proves nothing. A process that
+has left its pane and keeps the variable holds the default grants, and never
+more than that pane. The token of the pane places it again. On Windows and the
+BSDs, where the daemon cannot read the pid, the CLI presents `TUIOS_PANE_ID`
+and `TUIOS_PANE_TOKEN` on every connection it opens from a pane, and the daemon
+holds that connection to the pane the token proves. A process there that strips
+both from its environment is treated as the person. On Linux and macOS, the CLI
+presents them when it does not run on the terminal of the pane, as in tmux.
 
 A pane on another machine is held by that machine, and a call over a link by
 the link's policy (see [CONFIGURATION.md](CONFIGURATION.md#what-another-machine-may-do-here)).

@@ -6,16 +6,33 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
+func paneVars(t *testing.T, window string) []string {
+	t.Helper()
+	for _, p := range listProcesses() {
+		vars := strings.FieldsFunc(p.env, func(r rune) bool { return r == 0 || r == ' ' })
+		if !slices.Contains(vars, "TUIOS_PANE_ID="+window) {
+			continue
+		}
+		vars = slices.DeleteFunc(vars, func(v string) bool { return !strings.HasPrefix(v, "TUIOS_") })
+		if slices.ContainsFunc(vars, func(v string) bool { return strings.HasPrefix(v, "TUIOS_PANE_TOKEN=") }) {
+			return vars
+		}
+	}
+	t.Fatalf("no process has the variables of pane %s", window)
+	return nil
+}
+
 func runHookAsPane(t *testing.T, base, harness, session, window, payload string) string {
 	t.Helper()
 	cmd := exec.Command(tuiosBin, "agent-hook", harness, "--timeout", "10s")
 	cmd.Dir = workDirIn(t, base)
-	cmd.Env = append(os.Environ(), "SHELL=/bin/sh", "TUIOS_PANE_ID="+window, "TUIOS_SESSION="+session)
+	cmd.Env = append(append(os.Environ(), "SHELL=/bin/sh", "TUIOS_SESSION="+session), paneVars(t, window)...)
 	for _, key := range xdgKeys {
 		cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))
 	}
@@ -173,7 +190,7 @@ func TestHookTellsTheAgentAboutItsMailOnce(t *testing.T) {
 	_ = r.Close()
 	lost := exec.Command(tuiosBin, "agent-hook", "claude-code", "--timeout", "10s")
 	lost.Dir = workDirIn(t, base)
-	lost.Env = append(os.Environ(), "SHELL=/bin/sh", "TUIOS_PANE_ID="+rcpt, "TUIOS_SESSION="+session)
+	lost.Env = append(append(os.Environ(), "SHELL=/bin/sh", "TUIOS_SESSION="+session), paneVars(t, rcpt)...)
 	for _, key := range xdgKeys {
 		lost.Env = append(lost.Env, key+"="+xdgDir(base, key))
 	}
