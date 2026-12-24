@@ -108,19 +108,19 @@ func (r *History) State(lines int) *State {
 	colors := colorWireCache{}
 	p := newRowPacker()
 	var row []CellState
-	add := func(b *packedRows, line uv.Line) {
+	add := func(b *packedRows, line uv.Line, width int) {
 		row = row[:0]
 		for x := range line {
 			row = append(row, colors.cellState(&line[x]))
 		}
-		for len(row) < r.width {
+		for len(row) < width {
 			row = append(row, blankCellState)
 		}
 		b.add(p, row)
 	}
 	b := newPackedRows(len(r.screen) * 32)
 	for _, line := range r.screen {
-		add(&b, line)
+		add(&b, line, r.width)
 	}
 	st.PackedScreen = b.blob()
 	b = newPackedRows(lines * 32)
@@ -128,7 +128,7 @@ func (r *History) State(lines int) *State {
 		for x := range line {
 			vt.BlankSixelCell(&line[x])
 		}
-		add(&b, line[:usedCells(line)])
+		add(&b, line[:usedCells(line)], len(line))
 		return true
 	})
 	st.PackedScrollback = b.blob()
