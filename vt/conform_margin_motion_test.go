@@ -175,6 +175,24 @@ func TestConform_AutowrapOutsideTheSideMargins(t *testing.T) {
 			want:   "\n  世",
 			cursor: "3,1",
 		},
+		{
+			name:   "a character widened in the last column wraps to the left margin",
+			in:     lr + "\x1b[1;6H1\ufe0f\u20e3",
+			want:   "\n  1\ufe0f\u20e3",
+			cursor: "3,1",
+		},
+		{
+			name:   "a character widened in a later write wraps to the left margin",
+			split:  []string{lr + "\x1b[1;6H\u200b", "1", "\ufe0f\u20e3"},
+			want:   "\n  1\ufe0f\u20e3",
+			cursor: "3,1",
+		},
+		{
+			name:   "a character widened after a run of text wraps to the left margin",
+			in:     lr + "\x1b[1;5Ha#\ufe0fb",
+			want:   "    a\n  #\ufe0f\n  b",
+			cursor: "3,2",
+		},
 	})
 }
 
