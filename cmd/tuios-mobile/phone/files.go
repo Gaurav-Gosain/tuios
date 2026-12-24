@@ -318,6 +318,12 @@ func (a *App) projectFiles(r Route) {
 		}
 		return found{dir: dir}, nil
 	})
+	failed := func() bool { return got.Peek().problem.Text != "" }
+	ui.Watch(a.awayOf(r.Machine), func(now, was bool) {
+		if was && !now && failed() {
+			again.Update(func(n int) int { return n + 1 })
+		}
+	})
 	ui.Loading(func() { a.sub(fixed(r.Title), func() {}) }, func() {
 		ui.DynamicOn(got.Get, func(f found) {
 			to := r
@@ -708,12 +714,16 @@ func (a *App) fileHead(title, where func() string, end func()) {
 	})
 }
 
-func (a *App) awayNote(machine string, side float32, full func() bool, again func()) {
-	away := func() bool {
+func (a *App) awayOf(machine string) func() bool {
+	return func() bool {
 		a.on()
 		m := a.machineOf(machine)
 		return m != nil && !m.Up()
 	}
+}
+
+func (a *App) awayNote(machine string, side float32, full func() bool, again func()) {
+	away := a.awayOf(machine)
 	ui.Watch(away, func(now, was bool) {
 		if was && !now {
 			again()

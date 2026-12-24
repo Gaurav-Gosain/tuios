@@ -152,15 +152,19 @@ func (f *filing) tell(c files.Copy) {
 	}()
 }
 
-func (a *App) message(ag files.Agent, id, say string, paths []string) error {
-	if a.Hooks.Working != nil {
-		defer a.Hooks.Working("Sending to " + ag.Name)()
-	}
+func pathWords(say string, paths []string) string {
 	say = strings.TrimSpace(say)
 	if say == "" && len(paths) > 0 {
 		say = "Look at " + map[bool]string{true: "this file", false: "these files"}[len(paths) == 1] + ":"
 	}
-	text := strings.TrimSpace(say + "\n" + strings.Join(paths, "\n"))
+	return strings.TrimSpace(say + "\n" + strings.Join(paths, "\n"))
+}
+
+func (a *App) message(ag files.Agent, id, say string, paths []string) error {
+	if a.Hooks.Working != nil {
+		defer a.Hooks.Working("Sending to " + ag.Name)()
+	}
+	text := pathWords(say, paths)
 	if ag.Harness == "" {
 		return a.B.Mail(ag.Machine, ag.Session, ag.Window, text)
 	}

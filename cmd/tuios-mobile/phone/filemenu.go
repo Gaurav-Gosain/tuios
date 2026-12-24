@@ -238,6 +238,8 @@ type outgoing struct {
 	taken   []files.Taken
 	machine string
 	row     fileRow
+	// to and say are what the person chose before it failed.
+	to, say string
 }
 
 func (o outgoing) words() string {
@@ -341,8 +343,8 @@ func (a *App) sendMenu(o outgoing) *fileMenu {
 			}
 			return list
 		}, slices.Equal)
-		chosen := ui.NewSignal("")
-		if list := ui.Untrack(agents.Get); len(list) > 0 {
+		chosen := ui.NewSignal(o.to)
+		if list := ui.Untrack(agents.Get); o.to == "" && len(list) > 0 {
 			chosen = ui.NewSignal(list[0].key())
 		}
 		pick := func() (target, bool) {
@@ -353,7 +355,11 @@ func (a *App) sendMenu(o outgoing) *fileMenu {
 			}
 			return target{}, false
 		}
-		say := ui.NewSignal("")
+		left := func() bool {
+			_, ok := pick()
+			return !ok
+		}
+		say := ui.NewSignal(o.say)
 		ui.Show(func() bool { return len(agents.Get()) > 0 }, func() {
 			column(s.Gap(8)).Children(func() {
 				txt("Give to an agent", font.Section, tone.Text2).Role(ui.RoleHeading)
@@ -381,16 +387,23 @@ func (a *App) sendMenu(o outgoing) *fileMenu {
 				})
 			})
 			field(say, "Say what to do with "+map[bool]string{true: "it", false: "them"}[len(o.taken) < 2], "").ReturnKey(ui.ReturnDone)
+			ui.Show(left, func() {
+				txt("The agent that you chose has left. Choose another one.", font.Line, tone.Text2)
+			})
 			a.arrowButton("Send", lookMain, func() {
 				t, ok := pick2(pick)
 				if !ok {
 					return
 				}
-				sent()
-				a.give(o, t.Agent, say.Peek())
-			}).Label(func() string {
-				t, _ := pick()
-				return "Send to " + t.Agent.Name
+				o.to, o.say = t.key(), say.Peek()
+				if a.give(o, t.Agent) {
+					sent()
+				}
+			}).Disabled(left).Label(func() string {
+				if t, ok := pick(); ok {
+					return "Send to " + t.Agent.Name
+				}
+				return "Send"
 			})
 		}, func() {
 			txt("No agent is there to get it.", font.Body, tone.Text2)
@@ -433,34 +446,43 @@ func pick2(fn func() (target, bool)) (target, bool) {
 	return t, ok
 }
 
-func (a *App) give(o outgoing, ag files.Agent, say string) {
+// give sends o to ag, and reports whether the sheet can close. Words and the
+// path of a file go through the messages that the device keeps until the machine
+// has them.
+func (a *App) give(o outgoing, ag files.Agent) bool {
+	words := ""
+	switch {
+	case len(o.taken) > 0:
+	case o.text != "":
+		words = strings.TrimSpace(o.say + "\n" + o.text)
+	case o.machine == ag.Machine:
+		words = pathWords(o.say, []string{o.row.Path})
+	}
+	if words != "" {
+		to := Route{Machine: ag.Machine, Session: ag.Session, Window: ag.Window, Title: ag.Name, Harness: ag.Harness}
+		if _, err := a.send(to, message{Text: words}); err != nil {
+			a.Toast(err.Error())
+			return false
+		}
+		return true
+	}
 	go func() {
 		var err error
-		switch {
-		case len(o.taken) > 0:
-			var begun []files.Copy
-			if begun, err = a.Hooks.Files.Give(ag, say, o.taken); err != nil && len(begun) == 0 {
-				a.askAgain(o)
-			}
-		case o.text != "":
-			if err = a.message(ag, "", strings.TrimSpace(say+"\n"+o.text), nil); err == nil {
-				a.Toast("Sent to " + ag.Name + ".")
-			}
-		case o.machine != ag.Machine:
-			_, err = a.Hooks.Files.Hand(ag, say, o.machine, o.row.Path, o.row.Size)
-		default:
-			if err = a.message(ag, "", say, []string{o.row.Path}); err == nil {
-				a.Toast(ag.Name + " has " + o.row.Name + ".")
-			}
+		var begun []files.Copy
+		if len(o.taken) > 0 {
+			begun, err = a.Hooks.Files.Give(ag, o.say, o.taken)
+		} else {
+			_, err = a.Hooks.Files.Hand(ag, o.say, o.machine, o.row.Path, o.row.Size)
 		}
 		if err != nil {
 			a.Toast("Not sent. " + a.explain(ag.Machine, err).Text)
-			if len(o.taken) == 0 {
+			if len(begun) == 0 {
 				a.askAgain(o)
 			}
 		}
 		a.FilesChanged()
 	}()
+	return true
 }
 
 func (a *App) askAgain(o outgoing) { a.later(func() { a.fs.show(a.sendMenu(o)) }) }
