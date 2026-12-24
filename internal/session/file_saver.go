@@ -1,6 +1,7 @@
 package session
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -127,8 +128,10 @@ func (d *Daemon) waitForSaves(deadline time.Time, extra ...*fileSaver) bool {
 			ok = false
 		}
 	}
-	for _, f := range files {
-		ok = ok && !f.pending()
+	for ok && slices.ContainsFunc(files, (*fileSaver).pending) {
+		for _, f := range files {
+			ok = ok && f.savedBy(deadline)
+		}
 	}
 	return ok
 }

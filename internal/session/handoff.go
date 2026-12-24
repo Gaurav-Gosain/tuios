@@ -710,8 +710,11 @@ func forEachBounded(n, workers int, fn func(i int) error) error {
 var errHandoffSave = errors.New("the daemon could not confirm all saves. Check the log and retry the live upgrade")
 
 func (d *Daemon) requiredSavesReady(deadline time.Time) bool {
-	if !d.configMu.TryLock() {
-		return false
+	for !d.configMu.TryLock() {
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	d.configMu.Unlock()
 	return d.waitForSaves(deadline)
