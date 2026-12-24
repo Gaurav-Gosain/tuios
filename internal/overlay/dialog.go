@@ -34,7 +34,8 @@ type Dialog struct {
 	// changes nothing, back returns to the step before.
 	Hints []Hint
 	// Room is how many rows the screen gives the dialog. When the dialog fits
-	// with them, it draws one empty row above its body and one below. 0 draws
+	// with them, it draws one empty row above its body and one below, and in the
+	// filled look one above its title when there is a row left for it. 0 draws
 	// none, for a dialog that is not a text to read.
 	Room int
 	// Framed keeps the frame in the filled look, for a dialog that holds a
@@ -300,15 +301,22 @@ func raisedTitle(title string, bg color.Color, pal chromekit.Palette) string {
 }
 
 func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
-	var above int
+	var above, air int
 	d.Body, above = d.padded(d.Title != "")
+	if above > 0 && d.Room >= strings.Count(d.Body, "\n")+4 {
+		air = 1
+	}
 	bg := DialogGround(pal)
 	w := max(d.Width, MinDialogWidth)
 	totalW := w + 2
 	side := Style(bg).Render(" ")
 
 	top := side + side + raisedTitle(Truncate(d.Title, max(w-3, 1)), bg, pal)
-	lines := []string{chromekit.Fill(top, totalW, bg)}
+	var lines []string
+	if air > 0 {
+		lines = append(lines, chromekit.Fill("", totalW, bg))
+	}
+	lines = append(lines, chromekit.Fill(top, totalW, bg))
 	for bodyLine := range strings.SplitSeq(d.Body, "\n") {
 		if lipgloss.Width(bodyLine) > w {
 			bodyLine = ansi.Truncate(bodyLine, w, "")
@@ -346,8 +354,8 @@ func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
 		Height:     len(lines),
 		InnerWidth: w,
 		BodyX:      1,
-		BodyY:      1 + above,
-		TitleBar:   Rect{X0: 0, Y0: 0, X1: totalW, Y1: 1},
+		BodyY:      air + 1 + above,
+		TitleBar:   Rect{X0: 0, Y0: air, X1: totalW, Y1: air + 1},
 		Hints:      hintRects,
 	}
 }
