@@ -211,7 +211,11 @@ func (a *App) selectionTools(c *ui.Context, s *Style, box ui.Element, p Pane, ps
 	}
 	handle("Selection start", x1, y1, left, first, right-1, last, true)
 	handle("Selection end", x2, y2, right-1, last, left, first, false)
-	w := min(float32(168), b.W-8)
+	wide := float32(168)
+	if ps.look {
+		wide = 84
+	}
+	w := min(wide, b.W-8)
 	x := min(max((x1+x2-w)/2, 4), b.W-w-4)
 	y := y1 - 84
 	if y < 4 {
@@ -228,6 +232,9 @@ func (a *App) selectionTools(c *ui.Context, s *Style, box ui.Element, p Pane, ps
 		}
 		if button("Copy") {
 			a.copySelection(p)
+		}
+		if ps.look {
+			return
 		}
 		ui.Box(c).Size(1, 20).Background(s.Line2)
 		if button("Paste") {

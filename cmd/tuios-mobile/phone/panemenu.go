@@ -82,7 +82,11 @@ func (a *App) terminalMenu(c *ui.Context, r Route, p Pane) menuSpec {
 
 func (a *App) clipTiles(c *ui.Context, r Route, p Pane) []menuItem {
 	return []menuItem{
-		{icon: "clipboard-paste", label: "Paste", short: "Paste", tile: true, run: func() { a.pasteInto(c, p) }},
+		{icon: "clipboard-paste", label: "Paste", short: "Paste", tile: true, dim: a.viewOnly(r.Machine), run: func() {
+			if a.may(r.Machine, "write") {
+				a.pasteInto(c, p)
+			}
+		}},
 		{icon: "copy", label: "Copy the selection", short: "Copy", tile: true, dim: !p.Term().HasSelection(), run: func() { a.copySelection(p) }},
 		{icon: "search", label: "Find in pane", short: "Find", tile: true, run: func() { a.openFind(r) }},
 	}
