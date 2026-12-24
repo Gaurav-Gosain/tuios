@@ -209,6 +209,7 @@ func start(shared *incoming) {
 	pages.asks = func(machine string) func(string) { return note.ask(machine) }
 	pages.hooks(&hooks)
 	if runtime.GOOS == "ios" {
+		hooks.KeepRunning = mygo.Power.KeepRunning
 		hooks.PushStatus, hooks.AskWeb, hooks.OpenPage = nil, nil, nil
 	} else {
 		hooks.Dictate = media.Dictate
@@ -253,10 +254,12 @@ func start(shared *incoming) {
 	}
 	mygo.App.OnDidResignActive(func() {
 		b.SetAway(true)
+		app.SetAway(true)
 		go follow.setAway(true)
 	})
 	mygo.App.OnDidBecomeActive(func() {
 		b.SetAway(false)
+		app.SetAway(false)
 		go follow.setAway(false)
 	})
 	mygo.Network.OnChanged(func(mygo.NetworkStatus) { go b.networkChanged() })

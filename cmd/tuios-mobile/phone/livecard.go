@@ -31,6 +31,10 @@ type LiveCard struct {
 	// from it. It is 0 for several agents.
 	Since int64
 
+	// Mood is the state that matters most of all: needs, lost, works, stopped
+	// or ended.
+	Mood string
+
 	Working, Needs, Ended int
 	// Open is the agent that a touch opens. It has no window when the touch
 	// opens the list.
@@ -103,7 +107,7 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 		return cmp64(x.r.Since, y.r.Since)
 	})
 	var c LiveCard
-	lost := 0
+	lost, failed := 0, 0
 	var full, short []string
 	for i, f := range list {
 		switch rank(f) {
@@ -116,6 +120,9 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 			}
 		default:
 			c.Ended++
+			if f.r.State == dc.AgentErrored {
+				failed++
+			}
 		}
 		if i < cardAgents {
 			state := f.state(loc)
@@ -133,16 +140,18 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 	c.Body, c.Short = strings.Join(full, "\n"), strings.Join(short, "\n")
 	switch {
 	case c.Needs > 0:
-		c.Chip = "Asks"
+		c.Chip, c.Mood = "Asks", "needs"
 	case c.Working > 0 && c.Working == lost:
-		c.Chip = "Offline"
+		c.Chip, c.Mood = "Offline", "lost"
 	case c.Working > 0:
-		c.Chip = "Working"
+		c.Chip, c.Mood = "At work", "works"
 		if c.Working > 1 {
 			c.Chip = itoa(c.Working) + " work"
 		}
+	case failed > 0:
+		c.Chip, c.Mood = "Stopped", "stopped"
 	default:
-		c.Chip = "Done"
+		c.Chip, c.Mood = "Done", "ended"
 	}
 	if len(list) == 1 {
 		c.one(list[0])
@@ -163,9 +172,9 @@ func (c *LiveCard) one(f followed) {
 	case f.needs():
 		c.Title = name + " needs you"
 	case f.r.State == dc.AgentWorking && f.stale:
-		c.Title = name + " was working"
+		c.Title = name + " was at work"
 	case f.r.State == dc.AgentWorking:
-		c.Title, c.Since = name+" is working", f.r.Since
+		c.Title, c.Since = name+" is at work", f.r.Since
 	case f.r.State == dc.AgentErrored:
 		c.Title = name + " stopped with an error"
 	default:
@@ -200,8 +209,8 @@ func (c *LiveCard) counts(lost int) string {
 		parts = append(parts, words)
 	}
 	say(c.Needs, "needs you", "need you")
-	say(c.Working-lost, "is working", "are working")
-	say(lost, "was working", "were working")
+	say(c.Working-lost, "is at work", "are at work")
+	say(lost, "was at work", "were at work")
 	if len(parts) == 0 {
 		say(c.Ended, "stopped", "stopped")
 	}
@@ -243,9 +252,9 @@ func (f followed) state(loc *time.Location) string {
 	case f.needs():
 		return "Needs you"
 	case f.r.State == dc.AgentWorking && at == "":
-		return "Working"
+		return "At work"
 	case f.r.State == dc.AgentWorking:
-		return "Working since" + at
+		return "At work since" + at
 	case f.r.State == dc.AgentErrored:
 		return "Stopped with an error" + strings.Replace(at, " ", " at ", 1)
 	}

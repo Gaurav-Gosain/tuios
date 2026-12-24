@@ -59,7 +59,7 @@ func (a *App) showsTabs() bool {
 		r = a.lastStage()
 		over = r.Machine != ""
 	}
-	return !a.wide() && !(over && r.full()) && ui.Current().SafeArea().Get().Bottom < keyboardRoom
+	return !a.wide() && !(over && (r.full() || r.Kind == routeItem)) && ui.Current().SafeArea().Get().Bottom < keyboardRoom
 }
 
 // region is a main screen with its pages. On a tablet Home keeps its list
@@ -276,6 +276,18 @@ func (a *App) columns(left, right func()) {
 
 // pickOne is the page beside the list of Home before the person opens an agent.
 func (a *App) pickOne() {
+	ui.DynamicOn(a.first.Get, func(key string) {
+		for _, r := range questions(a.inbox.Peek()) {
+			if r.Key() == key {
+				a.itemPage(itemRoute(r))
+				return
+			}
+		}
+		a.pickHint()
+	})
+}
+
+func (a *App) pickHint() {
 	column(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
 		txt("Open an agent to read its conversation.", font.Body, tone.Text2).Style(s.TextAlign(s.Center))
 	})

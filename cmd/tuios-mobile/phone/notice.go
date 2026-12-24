@@ -78,7 +78,7 @@ func (a *App) notices() {
 	ui.Show(func() bool { return a.note.Get().text != "" }, func() {
 		ui.Overlay(func() {
 			row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Justify(s.Center), s.PaddingX(margin), s.Bottom(func() s.Length {
-				room := safe.Get().Bottom + 20
+				room := safe.Get().Bottom + 20 + a.foot.Get()
 				if a.showsTabs() {
 					room += barRoom - 12
 				}

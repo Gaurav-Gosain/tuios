@@ -31,23 +31,28 @@ func TestLiveCardWords(t *testing.T) {
 		title, body, short, chip string
 		open                     string
 	}{
-		"one at work":         {card(true, api), "api is working", "Runs go test\nweb on studio", "web on studio", "Working", "api"},
-		"one of another host": {card(true, api, remote), "api is working", "Runs go test\nweb on studio", "web on studio", "Working", "api"},
+		"one at work":         {card(true, api), "api is at work", "Runs go test\nweb on studio", "web on studio", "At work", "api"},
+		"one of another host": {card(true, api, remote), "api is at work", "Runs go test\nweb on studio", "web on studio", "At work", "api"},
 		"one that asks":       {card(true, docs), "docs needs you", "web on studio", "web on studio", "Asks", "docs"},
 		"one that ended":      {card(true, ui), "ui finished", "web on studio", "web on studio", "Done", "ui"},
-		"four": {card(true, api, ui, db, docs), "1 agent needs you, 1 is working",
-			"docs: Needs you\napi: Runs go test, working since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01",
-			"docs: Needs you\napi: Working since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01", "Asks", "docs"},
-		"one at work, lost": {card(false, api), "api was working", "Runs go test\nweb on studio\nstudio is not connected. This is what it said last.",
+		"four": {card(true, api, ui, db, docs), "1 agent needs you, 1 is at work",
+			"docs: Needs you\napi: Runs go test, at work since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01",
+			"docs: Needs you\napi: At work since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01", "Asks", "docs"},
+		"one at work, lost": {card(false, api), "api was at work", "Runs go test\nweb on studio\nstudio is not connected. This is what it said last.",
 			"web on studio\nstudio is not connected. This is what it said last.", "Offline", "api"},
-		"two at work": {card(true, api, agent("e1", dc.AgentWorking, "", at(9, 0))), "2 agents are working",
-			"e1: Working since 09:00\napi: Runs go test, working since 10:42", "e1: Working since 09:00\napi: Working since 10:42", "2 work", ""},
-		"two at work, lost": {card(false, api, agent("e1", dc.AgentWorking, "", at(9, 0))), "2 agents were working",
+		"two at work": {card(true, api, agent("e1", dc.AgentWorking, "", at(9, 0))), "2 agents are at work",
+			"e1: At work since 09:00\napi: Runs go test, at work since 10:42", "e1: At work since 09:00\napi: At work since 10:42", "2 work", ""},
+		"two at work, lost": {card(false, api, agent("e1", dc.AgentWorking, "", at(9, 0))), "2 agents were at work",
 			"e1: Not connected\napi: Runs go test, not connected", "e1: Not connected\napi: Not connected", "Offline", ""},
 		"an agent that nobody follows": {card(true, agent("other", dc.AgentWorking, "", 0)), "", "", "", "Done", ""},
 	} {
 		if tc.got.Title != tc.title || tc.got.Body != tc.body || tc.got.Short != tc.short || tc.got.Chip != tc.chip || tc.got.Open.Window != tc.open {
 			t.Errorf("%s: got %+v", name, tc.got)
+		}
+	}
+	for want, c := range map[string]LiveCard{"works": card(true, api, ui, db), "needs": card(false, api, docs), "lost": card(false, api), "stopped": card(true, ui, db), "ended": card(true, ui)} {
+		if c.Mood != want {
+			t.Errorf("the mood is %q, want %q", c.Mood, want)
 		}
 	}
 	api.Meta = map[string]any{appui.MetaNow: "Bash: go test ./..."}

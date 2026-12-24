@@ -35,40 +35,8 @@ func (a *App) talkPage(r Route) {
 	ui.Show(func() bool { return !t.reading.Get() }, func() { a.planLine(t) })
 	a.talkNotes(t)
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { a.talkBody(t) })
-	a.askHere(t)
-	a.compose(t)
-}
-
-// askHere is the question of the agent over the message box.
-func (a *App) askHere(t *talk) {
-	ask := ui.NewMemo(func() string {
-		a.on()
-		it := a.rowAt(t.r).Item
-		if it == nil || !appui.NeedsItem(it) || it.Kind == dc.AttentionErrored {
-			return ""
-		}
-		return it.ID
-	})
-	ui.Show(func() bool { return ask.Get() != "" }, func() {
-		a.inColumn(func() {
-			tap("Open the question", func() {
-				to := t.r
-				to.Kind, to.Label = routeItem, ask.Peek()
-				a.Open(to, false)
-			}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.MinHeight(56), s.Padding(10, 14, 10, 16), s.MarginTop(8), s.Radius(20), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
-				ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
-				txt(func() string {
-					a.on()
-					row := a.rowAt(t.r)
-					if row.Item == nil {
-						return ""
-					}
-					return row.Line()
-				}, font.Line, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxLines(2), s.TextAlign(s.Start))
-				Icon("chevron-right", 18, tone.Text3)
-			})
-		})
-	})
+	asks := a.askOver(func() Route { return r }, false)
+	ui.Show(func() bool { return !asks() }, func() { a.compose(t) }, func() { a.underAsk() })
 }
 
 type talkFace int

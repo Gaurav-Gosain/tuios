@@ -1,0 +1,383 @@
+package phone
+
+import (
+	"strings"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+const (
+	askShort = 560
+	askTiny  = 330
+	askWidth = 760
+	fromLead = 1
+)
+
+func (a *App) itemRow(to Route) (Row, bool) {
+	b := BuildInbox(a.snap.Machines, "")
+	for _, list := range [][]Row{questions(b), b.Failed, b.Snoozed, b.Done, b.Working} {
+		for _, r := range list {
+			if r.Machine != to.Machine {
+				continue
+			}
+			if to.Label != "" && r.Item != nil && r.Item.ID == to.Label || to.Label == "" && r.Item == nil && r.Session() == to.Session && r.Window() == to.Window && r.State == dc.AgentErrored {
+				return r, true
+			}
+		}
+	}
+	return Row{}, false
+}
+
+func (a *App) itemPage(to Route) {
+	last := Row{Machine: to.Machine, Agent: &dc.Agent{Name: to.Title, Session: to.Session, Window: to.Window, Harness: to.Harness}}
+	q := a.asked(func() rowNow {
+		a.on()
+		if r, ok := a.itemRow(to); ok {
+			last = r
+			return rowNow{r, true}
+		}
+		m := a.machineOf(to.Machine)
+		return rowNow{last, last.Item != nil && (m == nil || !m.Up() || !m.State.Fresh())}
+	})
+	q.worker = to.N == fromLead
+	q.reads()
+	leave := func() { a.leaveItem(to) }
+	a.closes(to, q)
+	c := ui.Current()
+	c.Post(func() { a.note.Set(notice{}) })
+	size, safe := c.Size(), c.SafeArea()
+	under := func(h float32) bool { return size.Get().Height-safe.Get().Bottom < h*a.scale() }
+	short := func() bool { return under(askShort) }
+	tiny := func() bool { return under(askTiny) }
+	answers := func() {
+		var in ui.Element
+		in = column(s.Gap(12))
+		in.Children(func() {
+			ui.DynamicOn(func() bool { return waitsForAnswer(q.row().Item) }, func(waits bool) {
+				if waits {
+					q.says()
+					q.show(func() float32 { return in.Size().Get().Width })
+					return
+				}
+				a.itemFoot(ui.Untrack(q.row).Row, leave)
+			})
+		})
+	}
+
+	a.itemHead(q)
+	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).KeyboardDismiss().Children(func() {
+		column(s.Padding(8, margin, 24, margin), s.Gap(16), s.Width(s.Fill), s.MaxWidth(askWidth), s.AlignSelf(s.Center)).Children(func() {
+			txt(q.title, font.Card, tone.Text).Role(ui.RoleHeading)
+			ui.Show(func() bool { a.on(); return a.noteAt(q.row().Row) != "" }, func() {
+				txt(func() string { a.on(); return a.noteAt(q.row().Row) }, font.Line, tone.Text2)
+			})
+			q.detail()
+			ui.Show(tiny, answers)
+			ui.Show(short, func() { a.itemTail(q, leave) })
+		})
+	})
+	foot := column(s.NoShrink(true), s.Align(s.Center))
+	foot.Children(func() {
+		ui.Show(func() bool { return !tiny() }, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(tone.Line))
+			column(s.Padding(14, margin, 12, margin), s.Gap(12), s.Width(s.Fill), s.MaxWidth(askWidth)).Children(func() {
+				answers()
+				ui.Show(func() bool { return !short() }, func() { a.itemTail(q, leave) })
+			})
+		})
+	})
+	a.footed(foot)
+}
+
+func (a *App) itemTail(q *asked, leave func()) {
+	q.reply(leave)
+	ui.DynamicOn(func() string {
+		r := q.row()
+		if r.Item == nil || !r.ok {
+			return ""
+		}
+		return strings.Join([]string{r.Item.ID, r.Item.Kind, r.Item.RequestID, itoa(int(r.Item.SnoozedUntil))}, "\x00")
+	}, func(k string) {
+		if k != "" {
+			a.itemActions(ui.Untrack(q.row).Row, leave)
+		}
+	})
+}
+
+func (a *App) itemHead(q *asked) {
+	who := func() string { return q.row().Name() }
+	where := func() string {
+		r := q.row()
+		parts := []string{placeOf(r.Row)}
+		if h := harnessName(r.Harness()); h != "" {
+			parts = append(parts, h)
+		}
+		a.clock.Get()
+		if age := Age(a.now(), r.Since, false); age != "" {
+			parts = append(parts, age)
+		}
+		return strings.Join(parts, " · ")
+	}
+	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(6, margin, 6, 8)).Children(func() {
+		ui.Show(func() bool { return !a.wide() }, func() {
+			tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				Icon("chevron-left", 22, tone.Text)
+			})
+		}, func() { ui.Box().Style(s.Width(margin - 8)) })
+		row(s.Gap(12), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+			ui.DynamicOn(func() string { return q.row().Harness() }, func(h string) { tile(h, 32, lampOff, tone.Ground) })
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				name, place := line(who, font.Header, tone.Text).Role(ui.RoleHeading), line(where, font.Small, tone.Text2)
+				if q.worker {
+					name.Style(s.SingleLine(false))
+					place.Style(s.SingleLine(false))
+				}
+			})
+		})
+	})
+}
+
+func (a *App) closes(to Route, q *asked) {
+	c := ui.Current()
+	ui.Watch(func() bool {
+		a.on()
+		return !q.row().ok
+	}, func(gone, _ bool) {
+		if !gone {
+			return
+		}
+		r := ui.Untrack(q.row).Row
+		c.Post(func() {
+			if top, ok := a.peekTop(); !ok || a.path(top) != a.path(to) {
+				return
+			}
+			if v := a.asks[r.Key()]; r.Item == nil || Alerts(r.Item) && (v == nil || v.done == "") {
+				a.say("This question is closed.", nil)
+			}
+			a.leaveItem(to)
+		})
+	})
+	ui.Watch(func() bool {
+		a.on()
+		r := q.row()
+		return r.Item != nil && a.askOf(r.Row).done != ""
+	}, func(done, _ bool) {
+		if done {
+			c.Post(func() { a.leaveItem(to) })
+		}
+	})
+}
+
+func (a *App) leaveItem(to Route) {
+	if top, ok := a.peekTop(); !ok || a.path(top) != a.path(to) {
+		return
+	}
+	if a.isWide() && a.tab.Peek() == TabHome {
+		for _, r := range questions(a.inbox.Peek()) {
+			if waitsForAnswer(r.Item) && r.Item.ID != to.Label {
+				a.Open(routeOf(r), true)
+				return
+			}
+		}
+	}
+	a.back()
+}
+
+func (a *App) footed(el ui.Element) {
+	size := el.Size()
+	ui.Watch(func() float32 { return size.Get().Height }, func(h, _ float32) { a.foot.Set(h) })
+	ui.OnCleanup(func() { a.foot.Set(0) })
+}
+
+func askWords(r Row, about string) (asks, words string, code bool) {
+	switch {
+	case r.Item == nil:
+	case isPlan(r.Item):
+		return "Approve this plan?", strings.TrimSpace(r.Item.Summary), false
+	case r.Item.Kind == dc.AttentionApproval:
+		asks, words = Decision(r.Item)
+		return asks, words, true
+	}
+	return "", about, false
+}
+
+func (a *App) firstAsk() *ui.Memo[string] {
+	now := ""
+	return ui.NewMemo(func() string {
+		first := ""
+		for _, r := range questions(a.inbox.Get()) {
+			if !waitsForAnswer(r.Item) {
+				continue
+			}
+			if r.Key() == now {
+				return now
+			}
+			if first == "" {
+				first = r.Key()
+			}
+		}
+		now = first
+		return now
+	})
+}
+
+func quickly(r Row) bool { return appui.Answerable(r.Item) && !reviewFirst(r.Item) }
+
+func (a *App) askCard(key string, still ui.Reader[bool]) {
+	var last Row
+	q := a.asked(func() rowNow {
+		for _, r := range questions(a.inbox.Get()) {
+			if r.Key() == key {
+				last = r
+				return rowNow{r, true}
+			}
+		}
+		return rowNow{last, false}
+	})
+	open := func() {
+		if r := ui.Untrack(q.row); r.Item != nil {
+			a.Open(routeOf(r.Row), a.isWide())
+		}
+	}
+	about := func(code bool) func() string {
+		return func() string {
+			if asks, words, is := askWords(q.row().Row, ""); asks != "" && is == code {
+				return words
+			}
+			return ""
+		}
+	}
+	command, plan := about(true), about(false)
+	words := func() string {
+		r := q.row()
+		return r.Name() + ", " + placeOf(r.Row) + ", " + q.title() + " " + command() + plan()
+	}
+	el := card(func() {
+		tap(words, open).Style(columnStyle, s.Gap(12), s.Padding(18, 20, 14, 20)).Children(func() {
+			row(s.Gap(10)).Children(func() {
+				ui.DynamicOn(func() string { return q.row().Harness() }, func(h string) { tile(h, 24, lampOff, tone.Raised) })
+				line(func() string { return q.row().Name() }, font.Name, tone.Text).Style(s.Shrink(1))
+				line(func() string { return placeOf(q.row().Row) }, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0))
+				a.age(func() int64 { return q.row().Since })
+			})
+			ui.Show(func() bool { asks, _, _ := askWords(q.row().Row, ""); return asks != "" }, func() {
+				txt(q.title, font.Card, tone.Text)
+			}, func() {
+				txt(q.title, font.Header, tone.Text).Style(s.MaxLines(6))
+			})
+			ui.Show(func() bool { return command() != "" }, func() {
+				mono(command, font.Command, tone.Text2).Style(s.MaxLines(cardLines))
+			})
+			ui.Show(func() bool { return plan() != "" }, func() {
+				txt(plan, font.Line, tone.Text2).Style(s.MaxLines(cardLines))
+			})
+		})
+		column(s.Gap(12), s.Padding(0, 20, 18, 20)).Children(func() {
+			q.says()
+			a.cardAnswers(q, still, open)
+		})
+	}).Style(s.NoShrink(true))
+	a.lights(el, ui.Untrack(func() string {
+		r := q.row()
+		if r.Item == nil {
+			return ""
+		}
+		return seenKey(r.Machine, r.Item.ID)
+	}))
+}
+
+type cardPlan struct {
+	mark, first string
+	allow, both bool
+}
+
+func (a *App) cardAnswers(q *asked, still ui.Reader[bool], open func()) {
+	plan := func() cardPlan {
+		a.on()
+		r := q.row()
+		if r.Item == nil {
+			return cardPlan{}
+		}
+		p := cardPlan{mark: a.askOf(r.Row).mark(), first: "Review"}
+		if r.Item.Kind == dc.AttentionQuestion || r.Item.Kind == dc.AttentionAsk {
+			p.first = "Answer"
+		}
+		p.allow = a.connected(r.Machine) && len(a.grantOf(r.Machine, "respond").Missing) > 0
+		p.both = appui.Answerable(r.Item)
+		if quickly(r.Row) && !p.allow {
+			p.first = "Allow once"
+		}
+		return p
+	}
+	answer := func(id, mark string) func() {
+		return func() {
+			if ui.Untrack(still.Get) {
+				q.press(id, mark)
+			}
+		}
+	}
+	ui.DynamicOn(plan, func(p cardPlan) {
+		off := func() bool {
+			a.on()
+			r := q.row()
+			v := a.askOf(r.Row)
+			return !a.connected(r.Machine) || v.flying != "" || v.done != ""
+		}
+		label := func(id, words string) func() string {
+			return func() string {
+				a.on()
+				if a.askOf(q.row().Row).flying == id {
+					return "Sending"
+				}
+				return words
+			}
+		}
+		wide := func(words string) s.Attr {
+			return s.Of(s.Grow(1), s.Basis(func() s.Length { return s.Px(a.pill(words)) }))
+		}
+		first := func(k look) {
+			if p.first == "Allow once" {
+				button(label("once", p.first), k, answer("once", p.mark)).Disabled(off).Style(wide(p.first))
+				return
+			}
+			button(p.first, k, open).Style(wide(p.first))
+		}
+		row(s.Gap(12), s.Wrap(true)).Children(func() {
+			switch {
+			case p.allow:
+				button(howToAllow, lookPlain, func() { a.may(ui.Untrack(q.row).Machine, "respond") }).Style(wide(howToAllow))
+				first(lookMain)
+			case p.both:
+				button(label("deny", "Reject"), lookPlain, answer("deny", p.mark)).Disabled(off).Style(wide("Reject"))
+				first(lookMain)
+			default:
+				first(lookPlain)
+			}
+		})
+	})
+}
+
+func (a *App) cards(keys *ui.Memo[[]string]) {
+	still := ui.NewSignal(true)
+	n := 0
+	ui.Watch(func() string { return strings.Join(keys.Get(), "\n") }, func(now, was string) {
+		if was == "" || strings.HasPrefix(now, was) || strings.HasPrefix(was, now) {
+			return
+		}
+		n++
+		mine := n
+		still.Set(false)
+		a.after(askSettle, func() {
+			if mine == n {
+				still.Set(true)
+			}
+		})
+	})
+	column(s.Gap(12), s.PaddingTop(8)).Children(func() {
+		ui.For(keys, func(k string) string { return k }, func(k string) { a.askCard(k, still) })
+	})
+}

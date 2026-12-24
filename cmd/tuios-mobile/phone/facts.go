@@ -370,7 +370,7 @@ const (
 )
 
 const (
-	openPaneToAnswer = "Open the pane to answer"
+	openPaneToAnswer = "Open the terminal to answer"
 	pressAgain       = "Press again to allow"
 )
 
@@ -396,7 +396,7 @@ func waitsForAnswer(it *dc.AttentionItem) bool {
 var errStuck = errors.New("The prompt is still on the screen.")
 
 // ErrOpenPane says that a prompt takes no such answer from the app.
-var ErrOpenPane = errors.New("Open the pane to answer.")
+var ErrOpenPane = errors.New("Open the terminal to answer.")
 
 // CanRetry reports whether an answer that gave err certainly did not reach its
 // machine, so that the same answer may go again.
@@ -436,11 +436,11 @@ func answerWords(machine string, err error) string {
 	case dc.VerbErrCode(err) == "prompt_changed", errors.Is(err, dc.ErrAnswerChanged):
 		return "The question changed. Read it again. Nothing was sent."
 	case dc.VerbReplyLost(err):
-		return machine + " did not confirm the answer. Look at the pane before you answer again."
+		return machine + " did not confirm the answer. Look at the terminal before you answer again."
 	case dc.VerbErrCode(err) == "risk_unacknowledged":
 		return "The request matches one more risk rule now. Read it again. Nothing was sent."
 	case dc.VerbErrCode(err) == "invalid_params" && ve.Hint != nil && ve.Hint.Param == "request_id":
-		return "The agent does not wait for this answer now. Look at the pane."
+		return "The agent does not wait for this answer now. Look at the terminal."
 	}
 	return refusedWords(machine, "respond", err)
 }

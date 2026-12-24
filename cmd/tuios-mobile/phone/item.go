@@ -1,12 +1,10 @@
-//go:build mygo0
-
 package phone
 
 import (
 	"cmp"
 	"strings"
 
-	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -29,24 +27,13 @@ func itemText(r Row) appui.ItemText {
 	return appui.TextOf(r.Machine, r.Name(), r.Item)
 }
 
-func (a *App) openRow(r Row) {
-	if a.lay.Regions > 1 && appui.Answerable(r.Item) && r.Item.SnoozedUntil == 0 && r.Window() != "" {
-		a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
+func (a *App) readItemMail(r Row) {
+	m := a.machineOf(r.Machine)
+	if r.Item == nil || r.Item.Kind != dc.AttentionMail || m == nil || !m.Up() {
 		return
 	}
-	switch appui.TouchOf(r.Agent, r.Item) {
-	case appui.TouchTalk:
-		a.openTalk(talkRoute(r))
-	case appui.TouchPane:
-		a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
-	default:
-		a.OpenItem(r)
-	}
-}
-
-func (a *App) readItemMail(r Row, v *askView) {
-	m := a.machineOf(r.Machine)
-	if v.mail.busy || v.mail.loaded || m == nil || !m.Up() {
+	v := a.askOf(r)
+	if v.mail.busy || v.mail.loaded {
 		return
 	}
 	v.mail.busy = true
@@ -56,64 +43,66 @@ func (a *App) readItemMail(r Row, v *askView) {
 			Messages []dc.Message `json:"messages"`
 		}
 		err := a.B.Call(r.Machine, "read-agent-messages", map[string]any{"session": it.Session, "thread": it.Thread, "peek": true}, &out)
-		a.pending <- func() {
+		a.later(func() {
 			v.mail = itemMail{loaded: true, msgs: appui.MailToShow(out.Messages)}
 			if err != nil {
 				v.mail.err = "The message did not load. " + refusedWords(r.Machine, "mail", err)
 			}
-		}
-		a.redraw()
+		})
 	}()
 }
 
-func (a *App) itemBody(c *ui.Context, s *Style, r Row, v *askView) {
+func (a *App) itemBody(r Row, mail itemMail) {
 	t := itemText(r)
 	if t.Body != "" {
-		s.Txt(c, t.Body, s.Type.RowLine, s.Text2).Wrap()
+		txt(t.Body, font.Body, tone.Text2)
 	}
 	if t.Quote != "" {
-		ui.Box(c.Key("quote")).Padding(14, 16).Radius(16).Background(s.Well).Children(func() {
-			if r.Item != nil && r.Item.Access != nil {
-				s.Txt(c, t.Quote, s.Type.RowLine, s.Text).Wrap().Selectable()
-				return
-			}
-			s.Mono(c, t.Quote, s.Type.Command, s.Text).Wrap().Selectable()
-		})
+		if r.Item != nil && r.Item.Access != nil {
+			well(func() { txt(t.Quote, font.Body, tone.Text).Selectable() })
+		} else {
+			code(t.Quote)
+		}
 	}
 	for _, p := range t.Points {
-		s.Txt(c, p, s.Type.RowLine, s.Text2).Wrap()
+		txt(p, font.Body, tone.Text2)
 	}
 	for _, w := range t.Warnings {
-		s.Txt(c, w, s.Type.RowLine, s.Err).Wrap()
+		txt(w, font.Body, tone.Err)
 	}
 	failed := r.State == dc.AgentErrored || r.Item != nil && r.Item.Kind == dc.AttentionErrored
 	if r.Agent != nil && failed {
 		if prompt, _ := r.Agent.Meta["prompt"].(string); strings.TrimSpace(prompt) != "" {
-			s.Txt(c, "It worked on: "+strings.Join(strings.Fields(prompt), " "), s.Type.RowLine, s.Text2).Wrap().MaxLines(4)
+			txt("It worked on: "+strings.Join(strings.Fields(prompt), " "), font.Body, tone.Text2).Style(s.MaxLines(4))
 		}
 	}
-	if r.Item == nil || r.Item.Kind != dc.AttentionMail {
-		return
-	}
-	a.readItemMail(r, v)
-	switch {
-	case !v.mail.loaded:
-		s.Txt(c, cmp.Or(r.Item.Summary, "Reading the message"), s.Type.RowLine, s.Text2).Wrap()
-	case v.mail.err != "" || len(v.mail.msgs) == 0:
-		s.Txt(c, cmp.Or(r.Item.Summary, "The message is not on "+r.Machine+" now."), s.Type.RowLine, s.Text2).Wrap()
-		if v.mail.err != "" {
-			s.Txt(c, v.mail.err, s.Type.Meta, s.Need).Wrap()
-		}
-	}
-	for i, m := range v.mail.msgs {
-		a.itemMessage(c.Key("mail-"+itoa(i)), s, r, m, i > 0)
-	}
-	if r.Item.HeldID != 0 {
-		s.Txt(c, "This mail is from another machine. No agent has seen it. Pass it on in the Inbox of tuios on "+r.Machine+".", s.Type.Meta, s.Text2).Wrap()
+	if r.Item != nil && r.Item.Kind == dc.AttentionMail {
+		a.mailBody(r, mail)
 	}
 }
 
-func (a *App) itemMessage(c *ui.Context, s *Style, r Row, m dc.Message, line bool) {
+func (a *App) mailBody(r Row, mail itemMail) {
+	switch {
+	case !mail.loaded:
+		txt(cmp.Or(r.Item.Summary, "Reading the message"), font.Body, tone.Text2)
+	case mail.err != "" || len(mail.msgs) == 0:
+		txt(cmp.Or(r.Item.Summary, "The message is not on "+r.Machine+" now."), font.Body, tone.Text2)
+		if mail.err != "" {
+			txt(mail.err, font.Small, tone.Need)
+		}
+	}
+	for i, m := range mail.msgs {
+		if i > 0 {
+			hairline(0)
+		}
+		a.itemMessage(r, m)
+	}
+	if r.Item.HeldID != 0 {
+		txt("This mail is from another machine. No agent has seen it. Pass it on in the Inbox of tuios on "+r.Machine+".", font.Small, tone.Text2)
+	}
+}
+
+func (a *App) itemMessage(r Row, m dc.Message) {
 	who := cmp.Or(m.FromName, m.From)
 	switch m.From {
 	case r.Window():
@@ -121,62 +110,57 @@ func (a *App) itemMessage(c *ui.Context, s *Style, r Row, m dc.Message, line boo
 	case "", "human":
 		who = "You"
 	}
-	ui.Column(c).Gap(4).Children(func() {
-		if line {
-			s.Hairline(c, 0).MarginBottom(10)
-		}
-		ui.Row(c).Gap(8).Children(func() {
-			s.Txt(c, who, s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Grow(1).Basis(0)
-			s.Txt(c, Age(a.now(), m.SentAt, false), s.Type.Meta, s.Text3).FontFeatures("tnum")
+	column(s.Gap(4)).Children(func() {
+		row(s.Gap(8)).Children(func() {
+			line(who, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
+			a.age(func() int64 { return m.SentAt })
 		})
 		text := strings.TrimSpace(m.Text)
 		if sub := strings.TrimSpace(m.Subject); sub != "" && !strings.HasPrefix(text, sub) {
 			text = sub + "\n" + text
 		}
-		s.Txt(c, text, s.Type.RowLine, s.Text).Wrap().Selectable()
+		txt(text, font.Body, tone.Text).Selectable()
 	})
 }
 
-func (a *App) itemFoot(c *ui.Context, s *Style, r Row) {
+func (a *App) itemFoot(r Row, leave func()) {
 	if next := itemText(r).Next; next != "" {
-		s.Txt(c, next, s.Type.RowLine, s.Text).Wrap()
+		txt(next, font.Body, tone.Text)
 	}
 	if r.Window() == "" || r.Item != nil && r.Item.Host != "" {
 		return
 	}
 	resume := r.Item != nil && r.Item.Kind == dc.AttentionResume && r.Item.WaitsFor == ""
-	kind := btnSecondary
-	ui.Row(c.Key("go")).Gap(10).Wrap().Children(func() {
+	half := a.half("Conversation")
+	row(s.Gap(10), s.Wrap(true)).Children(func() {
 		if r.Harness() != "" && !resume {
-			if s.Pill(c.Key("talk"), "Conversation", kind, 48).Label("Open the conversation").Grow(1).Basis(0).Clicked() {
-				a.sheet = nil
-				a.openTalk(talkRoute(r))
-			}
+			button("Conversation", lookPlain, func() { a.Open(pageOf(routeTalk, r), a.isWide()) }).Label("Open the conversation").Style(half)
 		}
-		if s.Pill(c.Key("open"), "Pane", kind, 48).Label("Open the pane").Grow(1).Basis(0).Clicked() {
-			a.sheet = nil
-			a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
-		}
+		button("Terminal", lookPlain, func() { a.Open(pageOf(routePane, r), a.isWide()) }).Label("Open the terminal").Style(half)
 		if resume {
 			label := "Start again"
 			if r.Harness() != "" {
 				label = "Resume"
 			}
-			if s.Pill(c.Key("resume"), label, btnPrimary, 48).Grow(1).Basis(0).Clicked() {
-				a.resume(r)
-			}
+			button(label, lookMain, func() {
+				if a.may(r.Machine, "write") {
+					a.resume(r)
+					leave()
+				}
+			}).Style(half)
 		}
 	})
 }
 
+func pageOf(kind routeKind, r Row) Route {
+	return Route{Kind: kind, Machine: r.Machine, Session: r.Session(), Window: r.Window(), Title: r.Name(), Harness: r.Harness()}
+}
+
 func (a *App) resume(r Row) {
-	if !a.may(r.Machine, "write") {
-		return
-	}
-	a.sheet = nil
 	go func() {
-		out, ok := a.do(r.Machine, "resume-agent", map[string]any{"session": r.Session(), "window": r.Window()}, r.Name()+" did not start")
-		if !ok {
+		out, err := a.B.Do(r.Machine, "resume-agent", map[string]any{"session": r.Session(), "window": r.Window()})
+		if err != nil {
+			a.fail(r.Machine, r.Name()+" did not start", err)
 			return
 		}
 		switch out["waits_for"] {
@@ -187,13 +171,13 @@ func (a *App) resume(r Row) {
 			a.Toast(r.Name() + " starts after the agents before it.")
 			return
 		}
-		a.pending <- func() {
+		a.B.Refresh()
+		a.later(func() {
+			kind := routeTalk
 			if r.Harness() == "" {
-				a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), "")
-				return
+				kind = routePane
 			}
-			a.openTalk(talkRoute(r))
-		}
-		a.redraw()
+			a.Open(pageOf(kind, r), a.isWide())
+		})
 	}()
 }

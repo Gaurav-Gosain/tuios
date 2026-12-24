@@ -34,6 +34,8 @@ type Card struct {
 	Short  string `json:"short"`
 	Hidden bool   `json:"hidden,omitempty"`
 	Chip   string `json:"chip"`
+	// Mood is works, needs, ended, stopped or lost.
+	Mood string `json:"mood,omitempty"`
 	// Since is the start of a timer, unix milliseconds, or 0.
 	Since int64 `json:"since,omitempty"`
 	// Urgent shows the change also while the screen is off.

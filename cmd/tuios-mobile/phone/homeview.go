@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"slices"
 	"strconv"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -99,12 +100,25 @@ func (a *App) homeSheet() {
 }
 
 // homeQuestions are the questions that wait, in the order of every view.
-func (a *App) homeQuestions(label string) { a.homeAgents(label, questions) }
+func (a *App) homeQuestions(label string) {
+	card := func(r Row) bool { return !a.wide() && waitsForAnswer(r.Item) }
+	cards := ui.NewMemoFunc(func() []string {
+		var out []string
+		for _, r := range questions(a.inbox.Get()) {
+			if card(r) {
+				out = append(out, r.Key())
+			}
+		}
+		return out
+	}, slices.Equal)
+	ui.Show(func() bool { return len(cards.Get()) > 0 }, func() { a.cards(cards) })
+	a.homeAgents(label, func(b Inbox) []Row { return slices.DeleteFunc(slices.Clone(questions(b)), card) })
+}
 
 // homeAgents is a group of agents with its label and count. It does not show
 // while no agent is in it.
 func (a *App) homeAgents(label string, pick func(Inbox) []Row) {
-	rows := ui.NewMemoFunc(func() []entry { return entries(pick(a.inbox.Get())) }, equalEntries)
+	rows := ui.NewMemoFunc(func() []entry { return a.entries(pick(a.inbox.Get())) }, equalEntries)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		section(label, func() string { return strconv.Itoa(len(rows.Get())) })
 		column(s.Gap(2), s.MarginX(-12)).Children(func() {
@@ -116,7 +130,7 @@ func (a *App) homeAgents(label string, pick func(Inbox) []Row) {
 // homeNotices is what the machines say about themselves. No agent waits for an
 // answer, so they are quiet and no title counts them.
 func (a *App) homeNotices() {
-	rows := ui.NewMemoFunc(func() []entry { return entries(a.inbox.Get().Notices) }, equalEntries)
+	rows := ui.NewMemoFunc(func() []entry { return a.entries(a.inbox.Get().Notices) }, equalEntries)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		section("Notices", "")
 		column(s.MarginX(-12)).Children(func() {

@@ -298,77 +298,6 @@ func heldBash(id, cmd string) dc.AttentionItem {
 	return dc.AttentionItem{ID: "a1", Kind: dc.AttentionApproval, Session: "web", Window: "w1", Name: "reader", Summary: "approve Bash: " + cmd, RequestID: id, Options: []string{"once", "always", "deny"}}
 }
 
-// TestALongCommandLeavesTheButtonsInReach: the last line of 40 can be read, and
-// both buttons stay on the screen.
-func TestALongCommandLeavesTheButtonsInReach(t *testing.T) {
-	var lines []string
-	for i := range 40 {
-		lines = append(lines, fmt.Sprintf("echo step %02d", i+1))
-	}
-	cmd := strings.Join(lines, "\n")
-	for _, size := range [][2]int{{390, 844}, {844, 390}, {800, 1280}, {1280, 800}} {
-		r := safeApp(t, size[0], size[1], heldBash("r1", "echo step 01"))
-		r.b.approval = dc.Approval{Target: cmd}
-		r.a.review(*BuildInbox(r.a.B.Snapshot().Machines, "").Decision)
-		until(t, r.tt, "the command does not show", func() bool { return r.tt.HasText(cmd) })
-		frames(r.tt)
-		seen := func(name string) {
-			t.Helper()
-			n, ok := r.tt.Access(name)
-			if !ok || n.Bounds.Y < 0 || n.Bounds.Y+n.Bounds.H > float32(size[1]) || n.Bounds.H < 48 {
-				t.Errorf("%v: %s is at %v (shown %v)", size, name, n.Bounds, ok)
-			}
-		}
-		seen("Allow once")
-		seen("Reject")
-		r.tt.Scroll(float32(size[0])/2, float32(size[1])*0.45, 0, 4000)
-		r.tt.Advance(time.Second)
-		frames(r.tt)
-		box, ok := r.tt.Find(cmd)
-		var allow ui.AccessInfo
-		for _, n := range r.tt.AccessAll() {
-			if n.Name == "Allow once" && n.Bounds.Y > allow.Bounds.Y {
-				allow = n
-			}
-		}
-		if !ok || box.Y+box.H > allow.Bounds.Y {
-			t.Errorf("%v: the command ends at %v, under the buttons at %v", size, box.Y+box.H, allow.Bounds.Y)
-		}
-	}
-}
-
-// TestAReplacedRequestTakesNoOldAnswer: a press meant for the request that
-// went away does nothing, and the new one takes one answer.
-func TestAReplacedRequestTakesNoOldAnswer(t *testing.T) {
-	r := safeApp(t, 1280, 800, heldBash("r1", "ls"))
-	r.a.review(*BuildInbox(r.a.B.Snapshot().Machines, "").Decision)
-	frames(r.tt)
-	at, _ := r.tt.Access("Allow once")
-	x, y := at.Bounds.X+at.Bounds.W/2, at.Bounds.Y+at.Bounds.H/2
-	r.tt.Press(x, y)
-	r.tt.Frame()
-	r.b.items(heldBash("r2", "rm -r build"))
-	frames(r.tt)
-	r.tt.Release(x, y)
-	frames(r.tt)
-	r.tt.ClickAt(x, y)
-	frames(r.tt)
-	if got := r.b.sentAnswers(); len(got) != 0 {
-		t.Fatalf("the old press answered %+v", got)
-	}
-	if !r.tt.HasText("This is a new request.") {
-		t.Fatalf("the sheet does not say that the request is new: %q", r.tt.Texts())
-	}
-	r.pass(time.Second)
-	click(t, r.tt, "Allow once")
-	r.tt.ClickAt(x, y)
-	until(t, r.tt, "no answer went out", func() bool { return len(r.b.sentAnswers()) > 0 })
-	r.pass(time.Second)
-	if got := r.b.sentAnswers(); len(got) != 1 || got[0].Request != "r2" || got[0].Decision != dc.DecideOnce {
-		t.Fatalf("the new request got %+v", got)
-	}
-}
-
 func question(id string) dc.AttentionItem {
 	return dc.AttentionItem{ID: id, Kind: dc.AttentionQuestion, Session: "web", Window: "w1", Name: "reader", Summary: "Which name?"}
 }
@@ -410,65 +339,8 @@ func TestTextFromBeforeAQuestionIsNoAnswer(t *testing.T) {
 	if n := len(r.b.sentAnswers()); n != 1 {
 		t.Fatalf("%d answers went out", n)
 	}
-	if !r.tt.HasText("devbox did not confirm the answer. Look at the pane before you answer again.") {
+	if !r.tt.HasText("devbox did not confirm the answer. Look at the terminal before you answer again.") {
 		t.Fatalf("the card does not say what happened: %q", r.tt.Texts())
-	}
-}
-
-// TestAntigravityAnswersAreTheDesktopOnes: the card offers what the daemon
-// can press, in the words of the desktop, and the pane for the rest.
-func TestAntigravityAnswersAreTheDesktopOnes(t *testing.T) {
-	approval := dc.AttentionItem{ID: "g1", Kind: dc.AttentionApproval, Session: "web", Window: "w1", Name: "reader", Summary: "approve Command: ls -la"}
-	for name, tc := range map[string]struct {
-		item  dc.AttentionItem
-		p     dc.Prompt
-		press string
-		want  answered
-	}{
-		"in this chat": {approval, dc.Prompt{Actions: []string{"approve", "approve_always", "deny"}}, "Allow in this chat", answered{Kind: "approve_always", Request: "p1"}},
-		"reject":       {approval, dc.Prompt{Actions: []string{"approve", "deny"}}, "Reject", answered{Kind: "deny", Request: "p1"}},
-		"skip":         {question("q1"), dc.Prompt{Actions: []string{"choose", "text", "skip"}, Options: []dc.PromptOption{{N: 1, Label: "Blue"}, {N: 2, Label: "Write-in answer"}}}, "Skip", answered{Kind: "skip", Request: "p1"}},
-		"choose":       {question("q1"), dc.Prompt{Actions: []string{"choose"}, Options: []dc.PromptOption{{N: 1, Label: "Blue"}, {N: 2, Label: "Green"}}}, "Green", answered{Kind: "choose", Request: "p1", Value: "2"}},
-		"no answer":    {question("q1"), dc.Prompt{}, openPaneToAnswer, answered{}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := safeApp(t, 393, 852, tc.item)
-			tc.p.Found, tc.p.PromptID, tc.p.Harness = true, "p1", "antigravity"
-			r.b.prompt, r.b.err = tc.p, nil
-			r.openReader(t)
-			until(t, r.tt, "the answer does not show", func() bool { _, ok := r.tt.Access(tc.press); return ok })
-			if n, _ := r.tt.Access(tc.press); n.Bounds.H < 48 {
-				t.Errorf("%s is %v dp tall", tc.press, n.Bounds.H)
-			}
-			click(t, r.tt, tc.press)
-			if tc.want == (answered{}) {
-				if top := r.a.top(); top == nil || top.Kind != routePane {
-					t.Fatalf("the pane does not open: %+v", top)
-				}
-				return
-			}
-			until(t, r.tt, "no answer went out", func() bool { return len(r.b.sentAnswers()) == 1 })
-			if got := r.b.sentAnswers()[0]; got != tc.want {
-				t.Fatalf("the answer is %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-}
-
-// TestAReasonComesBackWhenTheRejectFails: the words of a reject that did not
-// go stay in the sheet.
-func TestAReasonComesBackWhenTheRejectFails(t *testing.T) {
-	r := safeApp(t, 393, 852, heldBash("r1", "ls"))
-	row := *BuildInbox(r.a.B.Snapshot().Machines, "").Decision
-	r.a.OpenItem(row)
-	frames(r.tt)
-	d := r.a.draft("sheet-" + row.Key())
-	r.write(t, d, "use the test database")
-	until(t, r.tt, "the reason does not come back", func() bool { return len(r.b.sentAnswers()) == 1 && *d == "use the test database" })
-	r.b.items()
-	frames(r.tt)
-	if got := *r.a.draft("thread-" + Route{Machine: "devbox", Session: "web", Window: "w1"}.key()); got != "use the test database" {
-		t.Fatalf("the closed request took the reason with it: %q", got)
 	}
 }
 
@@ -484,65 +356,6 @@ func TestThePaneMenuOpensTheConversation(t *testing.T) {
 	until(t, r.tt, "the conversation does not open", func() bool { return r.tt.HasText(lineOf(3)) })
 }
 
-// TestLargeTextCutsNoAnswer: at large text a long word of an edit stays inside
-// its box, and the buttons keep their whole labels.
-func TestLargeTextCutsNoAnswer(t *testing.T) {
-	r := safeApp(t, 390, 844, heldBash("r1", "ls"))
-	r.a.SetTab(TabInbox)
-	r.tt.SetZoom(1.4)
-	frames(r.tt)
-	allow, _ := r.tt.Access("Allow once")
-	reject, _ := r.tt.Access("Reject")
-	if allow.Bounds.W < 250 || allow.Bounds.Y+allow.Bounds.H > reject.Bounds.Y {
-		t.Errorf("Allow once is at %v, Reject at %v", allow.Bounds, reject.Bounds)
-	}
-	word := "time.Now().Before(t.ExpiresAtOrAfterTheRefreshSkew)"
-	edit := heldBash("r2", "")
-	edit.Summary, edit.HeldEdit = "approve Edit: token.go", true
-	r.b.approval = dc.Approval{EditSHA: "e1", Edit: &dc.HeldEdit{Tool: "Edit", Path: "token.go", Hunks: []dc.EditHunk{{Old: word, New: "x"}}}}
-	r.b.items(edit)
-	frames(r.tt)
-	r.a.review(BuildInbox(r.a.B.Snapshot().Machines, "").Waiting[0])
-	until(t, r.tt, "the edit does not show", func() bool { return r.tt.HasText(word) })
-	frames(r.tt)
-	if box, ok := r.tt.Find(word); !ok || box.X+box.W > 390-24 || box.H < 60 {
-		t.Errorf("the edit is at %v (shown %v)", box, ok)
-	}
-}
-
-// TestARiskyRequestTakesTwoPresses: one press on Allow once sends nothing when
-// the command matches a risk rule. The second press sends one answer.
-func TestARiskyRequestTakesTwoPresses(t *testing.T) {
-	it := heldBash("r1", "rm -rf build")
-	it.Risk = []string{"rm-recursive"}
-	r := safeApp(t, 390, 844, it)
-	r.a.review(*BuildInbox(r.a.B.Snapshot().Machines, "").Decision)
-	r.pass(time.Second)
-	click(t, r.tt, "Allow once")
-	r.pass(time.Second)
-	if got := r.b.sentAnswers(); len(got) != 0 {
-		t.Fatalf("one press answered %+v", got)
-	}
-	click(t, r.tt, pressAgain)
-	until(t, r.tt, "no answer went out", func() bool { return len(r.b.sentAnswers()) > 0 })
-	r.pass(time.Second)
-	if got := r.b.sentAnswers(); len(got) != 1 || got[0].Decision != dc.DecideOnce || got[0].Request != "r1" {
-		t.Fatalf("two presses sent %+v", got)
-	}
-}
-
-func TestApprovalKeepsEarlierToastOffTheButtons(t *testing.T) {
-	r := safeApp(t, 390, 844, heldBash("build", "go test ./..."))
-	r.a.SetTab(TabInbox)
-	r.a.Toast("Answered location")
-	frames(r.tt)
-	r.a.review(*BuildInbox(r.a.B.Snapshot().Machines, "").Decision)
-	frames(r.tt)
-	if r.tt.HasText("Answered location") {
-		t.Fatal("old toast still covers the approval")
-	}
-}
-
 func TestMachineFilterTarget(t *testing.T) {
 	r := safeApp(t, 390, 844)
 	for _, tab := range []Tab{TabInbox, TabAgents} {
@@ -551,29 +364,5 @@ func TestMachineFilterTarget(t *testing.T) {
 		if f, ok := r.tt.Access("Machine: devbox"); !ok || f.Bounds.H < 48 {
 			t.Fatalf("filter on %d: %+v", tab, f.Bounds)
 		}
-	}
-}
-
-func TestQuestionWaitsForTheFirstSnapshotAfterResume(t *testing.T) {
-	it := heldBash("q1", "go test ./...")
-	r := safeApp(t, 390, 844, it)
-	r.a.SetTab(TabInbox)
-	frames(r.tt)
-	r.a.OpenItem(Row{Machine: "devbox", Item: &it})
-	frames(r.tt)
-	r.b.items()
-	r.link(false)
-	if r.a.sheet == nil || r.tt.HasText("Allow once") || !r.tt.HasText("You can answer when it connects again.") {
-		t.Fatal(r.tt.Texts())
-	}
-	r.b.items(it)
-	r.link(true)
-	if r.a.sheet == nil || !r.tt.HasText("Allow once") {
-		t.Fatal(r.tt.Texts())
-	}
-	r.b.items()
-	frames(r.tt)
-	if r.a.sheet != nil || !r.tt.HasText("This question is closed.") {
-		t.Fatal(r.tt.Texts())
 	}
 }

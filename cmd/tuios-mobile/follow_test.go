@@ -133,7 +133,7 @@ func TestTheCardFollowsWhatThePersonSaw(t *testing.T) {
 	r.quiet("the app is on the screen")
 	r.f.setAway(true)
 	r.want("the app goes away", "start")
-	if !r.holds() || r.card.Title != "api is working" || r.card.Body != "Runs go test\nweb on studio" || r.card.Short != "web on studio" {
+	if !r.holds() || r.card.Title != "api is at work" || r.card.Body != "Runs go test\nweb on studio" || r.card.Short != "web on studio" {
 		t.Fatalf("held %v, card %+v", r.holds(), r.card)
 	}
 	if k := r.f.opens(); k.Window != "api" {
@@ -254,7 +254,7 @@ func TestWhenNoCardShows(t *testing.T) {
 
 // TestTheCardOnALockedScreen: the short form has no step of an agent.
 func TestTheCardOnALockedScreen(t *testing.T) {
-	c := phone.LiveCard{Title: "api is working", Body: "Runs make deploy", Short: "web on studio"}
+	c := phone.LiveCard{Title: "api is at work", Body: "Runs make deploy", Short: "web on studio"}
 	for show, want := range map[phone.LockShow][2]string{phone.LockKind: {"web on studio", ""}, phone.LockFull: {"Runs make deploy", ""}, phone.LockNothing: {"web on studio", "hidden"}} {
 		got := cardOf(c, phone.LockRule{Show: show})
 		if got.Short != want[0] || got.Hidden != (want[1] != "") {

@@ -16,12 +16,16 @@ import (
 // it is while nothing in it changed.
 type entry struct {
 	key, name, where, words, why string
-	harness                      string
-	lamp                         lamp
-	since                        int64
-	timer                        bool
-	seen                         string
-	to                           Route
+	// asks is the question of an approval, and words then the thing that it is
+	// about.
+	asks    string
+	code    bool
+	harness string
+	lamp    lamp
+	since   int64
+	timer   bool
+	seen    string
+	to      Route
 }
 
 func entryOf(r Row) entry {
@@ -29,30 +33,35 @@ func entryOf(r Row) entry {
 		timer: r.State == dc.AgentWorking && r.Item == nil, to: routeOf(r)}
 	if r.Item != nil {
 		e.seen = seenKey(r.Machine, r.Item.ID)
+		e.asks, e.words, e.code = askWords(r, e.words)
 	}
 	return e
 }
 
-// routeOf is where a touch on r leads: to the thing itself (appui.TouchOf).
-func routeOf(r Row) Route {
-	to := Route{Kind: routeItem, Machine: r.Machine, Session: r.Session(), Window: r.Window(), Title: r.Name(), Harness: r.Harness()}
-	switch appui.TouchOf(r.Agent, r.Item) {
-	case appui.TouchTalk:
-		to.Kind = routeTalk
-	case appui.TouchPane:
-		to.Kind = routePane
-	default:
-		if r.Item != nil {
-			to.Label = r.Item.ID
-		}
+func itemRoute(r Row) Route {
+	to := pageOf(routeItem, r)
+	if r.Item != nil {
+		to.Label = r.Item.ID
 	}
 	return to
 }
 
-func entries(rows []Row) []entry {
+// routeOf is where a touch on r leads: to the thing itself (appui.TouchOf).
+func routeOf(r Row) Route {
+	switch appui.TouchOf(r.Agent, r.Item) {
+	case appui.TouchTalk:
+		return pageOf(routeTalk, r)
+	case appui.TouchPane:
+		return pageOf(routePane, r)
+	}
+	return itemRoute(r)
+}
+
+func (a *App) entries(rows []Row) []entry {
 	out := make([]entry, len(rows))
 	for i, r := range rows {
 		out[i] = entryOf(r)
+		out[i].why = a.noteAt(r)
 	}
 	return out
 }
@@ -96,9 +105,9 @@ func homeLine(b Inbox) string {
 func (a *App) homeRow(e entry) {
 	open := func() bool {
 		r, ok := a.top()
-		return ok && a.wide() && a.path(r) == a.path(e.to)
+		return a.wide() && (ok && a.path(r) == a.path(e.to) || !ok && a.first.Get() == e.key)
 	}
-	face := tap(e.name+", "+e.where+", "+e.words, func() { a.Open(e.to, a.isWide()) }).
+	face := tap(strings.Join(strings.Fields(e.name+", "+e.where+", "+e.asks+" "+e.words), " "), func() { a.Open(e.to, a.isWide()) }).
 		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(12), s.Padding(11, 12), s.Radius(16), s.Background(func() s.Color {
 			if open() {
 				return tone.Sel
@@ -118,8 +127,20 @@ func (a *App) homeRow(e entry) {
 				}, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
 			})
 			ui.Show(func() bool { return a.scale() >= largeText }, func() { line(e.where, font.Line, tone.Text3) })
-			if e.words != "" {
+			switch {
+			case e.asks != "":
+				line(e.asks, font.Line, tone.Text)
+				switch {
+				case e.code && e.words != "":
+					mono(e.words, font.Command, tone.Text2).Style(s.SingleLine(true))
+				case e.words != "":
+					line(e.words, font.Line, tone.Text2)
+				}
+			case e.words != "":
 				txt(e.words, font.Line, tone.Text2).Style(s.MaxLines(2))
+			}
+			if e.why != "" {
+				txt(e.why, font.Small, tone.Text3)
 			}
 		})
 	})

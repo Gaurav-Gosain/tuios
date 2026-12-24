@@ -158,4 +158,3 @@ func (a *App) swipeUnder(c *ui.Context, s *Style, r Row) {
 		}
 	})
 }
-

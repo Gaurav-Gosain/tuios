@@ -231,7 +231,7 @@ func (f *follower) endLocked(last *livecard.Card) {
 }
 
 func cardOf(c phone.LiveCard, rule phone.LockRule) livecard.Card {
-	out := livecard.Card{Title: c.Title, Body: c.Body, Short: c.Short, Chip: c.Chip, Since: c.Since / int64(time.Millisecond)}
+	out := livecard.Card{Title: c.Title, Body: c.Body, Short: c.Short, Chip: c.Chip, Mood: c.Mood, Since: c.Since / int64(time.Millisecond)}
 	switch rule.Show {
 	case phone.LockFull:
 		out.Short = c.Body

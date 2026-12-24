@@ -85,10 +85,12 @@ func (a *App) messageBox(t *talk) {
 			return s.Px(0)
 		}), s.MinWidth(0), s.PaddingY(11), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 		field.OnFocus(func(on bool) {
+			a.writing.Set(on)
 			if on {
 				t.reading.Set(false)
 			}
 		})
+		ui.OnCleanup(func() { a.writing.Set(false) })
 		field.OnKey(func(k ui.KeyEvent) bool {
 			if k.Key != ui.KeyEnter || k.Mods != ui.Cmd {
 				return false

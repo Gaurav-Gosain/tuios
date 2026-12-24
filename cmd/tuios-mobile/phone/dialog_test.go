@@ -88,7 +88,7 @@ func TestRightGivenClosesTheDialog(t *testing.T) {
 	r := open(t, aPhone, func(b *phonetest.Backend) { b.Machines[0].Rights = allows("list", "write") })
 	r.a.Offer("devbox", "write")
 	r.until("the dialog stays", func() bool { return r.HasText("devbox allows it now. Try again.") })
-	r.hides("does not let this device")
+	r.hides("does not let this device type in panes")
 }
 
 func TestTheMachineIsAskedForTheRight(t *testing.T) {

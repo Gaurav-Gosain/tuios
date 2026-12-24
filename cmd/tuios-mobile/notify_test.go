@@ -363,7 +363,7 @@ func TestAlertsUseTheAnswersOfTheMachine(t *testing.T) {
 	}{
 		"antigravity": {pane, dc.Prompt{Found: true, PromptID: "p1", Harness: "antigravity", Actions: []string{"approve", "approve_always", "deny"}},
 			"a1: Allow this action?|Run ls?|Allow once|Reject", map[string]string{"allow": "w1 p1 approve ", "deny": "w1 p1 deny "}},
-		"no answer from tuios": {pane, dc.Prompt{}, "a1: Allow this action?|Run ls?\nOpen the pane to answer.", map[string]string{"allow": ""}},
+		"no answer from tuios": {pane, dc.Prompt{}, "a1: Allow this action?|Run ls?\nOpen the terminal to answer.", map[string]string{"allow": ""}},
 		"long":                 {long, dc.Prompt{}, "a1: Run this command?|" + strings.Repeat("x", 200) + "\nOpen tuios to see all of it and allow it." + reject, map[string]string{"allow": ""}},
 		"ask":                  {ask, dc.Prompt{}, "a1 asks|Deploy?|yes|no", map[string]string{"ask-1": "r1 no"}},
 		"many answers":         {many, dc.Prompt{}, "a1 asks|Deploy?\nOpen tuios to see the 4 answers.", nil},

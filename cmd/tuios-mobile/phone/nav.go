@@ -154,6 +154,8 @@ func (a *App) page(r Route) {
 	switch r.Kind {
 	case routeActions:
 		a.actionsPage()
+	case routeItem:
+		a.itemPage(r)
 	case routeTalk:
 		ui.DynamicOn(textScale(), func(float32) { a.talkPage(r) })
 	case routePair:

@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package phone
 
 import (
@@ -16,37 +14,57 @@ import (
 )
 
 const (
-	askEvery  = 5 * time.Second
-	askSettle = 700 * time.Millisecond
-	askDone   = 15 * time.Second
-	askNote   = 6 * time.Second
+	promptEvery = 5 * time.Second
+	askSettle   = 700 * time.Millisecond
+	askDone     = 15 * time.Second
+	askNote     = 6 * time.Second
 )
 
-const largeTextWidth = 330
+type asking struct {
+	asks      map[string]*askView
+	risk      string
+	holds     map[string]hold
+	dismissed map[string]int64
+	wantAsk   *wanted
+	away      *ui.Signal[bool]
+	foot      *ui.Signal[float32]
+	writing   *ui.Signal[bool]
+	replying  *ui.Signal[bool]
+	first     *ui.Memo[string]
+}
+
+func newAsking() asking {
+	return asking{asks: map[string]*askView{}, dismissed: map[string]int64{}, away: ui.NewSignal(false), foot: ui.NewSignal(float32(0)), writing: ui.NewSignal(false), replying: ui.NewSignal(false)}
+}
 
 type askView struct {
 	sig     string
-	gen     int
+	turn    int
 	busy    bool
 	loaded  bool
-	at      time.Time
 	prompt  *dc.Prompt
 	held    *dc.Approval
 	err     string
 	readErr string
-	failed  time.Time
+	cool    bool
 	flying  string
 	done    string
-	doneAt  time.Time
 	stuck   string
-	touched uint64
 	mail    itemMail
+	failed  func()
 }
 
-type askSurface struct {
-	sig   string
-	frame uint64
-	swap  time.Time
+func (a *App) tidy() {
+	a.noteHolds()
+	a.rescueDrafts()
+	a.dropAsks()
+	a.openWanted()
+}
+
+// SetAway says that the app is out of sight. It then reads nothing by itself. It
+// is safe on any goroutine.
+func (a *App) SetAway(away bool) {
+	a.later(func() { a.away.Set(away) })
 }
 
 func askSig(r Row) string {
@@ -61,47 +79,52 @@ func (a *App) askOf(r Row) *askView {
 	k, sig := r.Key(), askSig(r)
 	v := a.asks[k]
 	if v == nil || v.sig != sig {
-		gen := 0
-		if v != nil {
-			gen = v.gen + 1
-		}
-		v = &askView{sig: sig, gen: gen}
+		v = &askView{sig: sig}
 		a.asks[k] = v
-	}
-	v.touched = a.frame
-	if v.done != "" && a.now().Sub(v.doneAt) > askDone {
-		v.done = ""
 	}
 	return v
 }
 
+func (v *askView) mark() string {
+	id := ""
+	if v.prompt != nil {
+		id = v.prompt.PromptID
+	}
+	return v.sig + "\x00" + strconv.Itoa(v.turn) + "\x00" + id
+}
+
 func (a *App) dropAsks() {
+	open := map[string]bool{}
+	up := map[string]bool{}
+	for _, m := range a.snap.Machines {
+		up[m.Name] = m.Up() && m.State.Fresh()
+		for i := range m.State.Items {
+			open[seenKey(m.Name, m.State.Items[i].ID)] = true
+		}
+	}
 	for k, v := range a.asks {
-		if v.touched+600 < a.frame && v.flying == "" {
+		machine, rest, _ := strings.Cut(v.sig, "\x00")
+		id, _, _ := strings.Cut(rest, "\x00")
+		if v.sig != "" && up[machine] && !open[seenKey(machine, id)] && v.flying == "" {
 			delete(a.asks, k)
 		}
 	}
 }
 
-func (a *App) readAsk(c *ui.Context, r Row, v *askView) {
+func (a *App) readAsk(r Row) {
 	m := a.machineOf(r.Machine)
-	if v.busy || v.flying != "" || v.done != "" || m == nil || !m.Up() {
+	if !waitsForAnswer(r.Item) || m == nil || !m.Up() {
 		return
 	}
-	if v.loaded && heldItem(r.Item) {
+	v := a.askOf(r)
+	if v.busy || v.flying != "" || v.done != "" || v.loaded && heldItem(r.Item) {
 		return
-	}
-	if !v.at.IsZero() {
-		if left := askEvery - a.now().Sub(v.at); left > 0 {
-			c.After(left)
-			return
-		}
 	}
 	it := *r.Item
 	if !asksInPane(&it) && (!heldItem(&it) || isAsk(&it)) {
 		return
 	}
-	v.busy, v.at = true, a.now()
+	v.busy = true
 	go func() {
 		var p dc.Prompt
 		var h dc.Approval
@@ -111,7 +134,7 @@ func (a *App) readAsk(c *ui.Context, r Row, v *askView) {
 		} else {
 			p, err = a.B.Prompt(r.Machine, it.Session, it.Window)
 		}
-		a.pending <- func() {
+		a.later(func() {
 			v.busy = false
 			if err != nil {
 				if !v.loaded {
@@ -126,63 +149,44 @@ func (a *App) readAsk(c *ui.Context, r Row, v *askView) {
 			}
 			if v.prompt == nil || v.prompt.PromptID != p.PromptID {
 				if v.prompt != nil {
-					a.swapped(v.sig)
+					v.turn++
 				}
 				v.stuck, v.err = "", ""
 			}
 			v.prompt = &p
-		}
-		a.redraw()
+		})
 	}()
 }
 
-func (a *App) swapped(sig string) {
-	for _, f := range a.surfaces {
-		if f.sig == sig {
-			f.swap = a.now()
-		}
-	}
-}
+type btnKind int
 
-func (a *App) surface(c *ui.Context, name, sig string) (armed, swapped bool) {
-	f := a.surfaces[name]
-	if f == nil {
-		f = &askSurface{}
-		a.surfaces[name] = f
+const (
+	btnPrimary btnKind = iota
+	btnSecondary
+	btnGhost
+)
+
+func (k btnKind) look() look {
+	switch k {
+	case btnSecondary:
+		return lookPlain
+	case btnGhost:
+		return lookQuiet
 	}
-	if f.sig != sig {
-		if f.sig != "" && f.frame+1 >= a.frame {
-			f.swap = a.now()
-		} else {
-			f.swap = time.Time{}
-		}
-		f.sig = sig
-	}
-	f.frame = a.frame
-	if f.swap.IsZero() {
-		return true, false
-	}
-	since := a.now().Sub(f.swap)
-	if since < askSettle {
-		c.After(askSettle - since)
-	}
-	if since < askNote {
-		c.After(askNote - since)
-	}
-	return since >= askSettle, since < askNote
+	return lookMain
 }
 
 type askButton struct {
 	id, label string
 	n         string
-	kind      int
+	kind      btnKind
 	run       func()
 }
 
 func (a *App) askButtons(r Row, v *askView) []askButton {
 	it := r.Item
-	reply := func(id, label, words string, kind int, d dc.ApprovalReply) askButton {
-		return askButton{id: id, label: label, kind: kind, run: func() { a.decide(r, v, id, d, words, "") }}
+	reply := func(id, label, words string, kind btnKind, d dc.ApprovalReply) askButton {
+		return askButton{id: id, label: label, kind: kind, run: func() { a.decide(r, v, id, d, words, nil) }}
 	}
 	once, deny := dc.ApprovalReply{Decision: dc.DecideOnce}, dc.ApprovalReply{Decision: dc.DecideDeny}
 	always := dc.ApprovalReply{Decision: dc.DecideAlways}
@@ -193,9 +197,8 @@ func (a *App) askButtons(r Row, v *askView) []askButton {
 	switch {
 	case isAsk(it):
 		for i, o := range it.Options {
-			kind := btnSecondary
-			out = append(out, askButton{id: "ask-" + itoa(i), label: o, n: itoa(i + 1), kind: kind, run: func() {
-				a.answer(r, v, "ask-"+itoa(i), "Answered "+r.Name(), "", "", func() error { return a.B.AnswerAsk(r.Machine, *it, o) })
+			out = append(out, askButton{id: "ask-" + itoa(i), label: o, n: itoa(i + 1), kind: btnSecondary, run: func() {
+				a.answer(r, v, "ask-"+itoa(i), "Answered "+r.Name(), nil, func() error { return a.B.AnswerAsk(r.Machine, *it, o) })
 			}})
 		}
 	case isPlan(it):
@@ -212,7 +215,7 @@ func (a *App) askButtons(r Row, v *askView) []askButton {
 			once.EditSHA = v.held.EditSHA
 			out = append(out, reply("once", "Allow once", "Allowed once for "+r.Name(), btnPrimary, once))
 		}
-		out = append(out, reply("deny", "Reject", "Rejected the request from "+r.Name(), btnDanger, deny))
+		out = append(out, reply("deny", "Reject", "Rejected the request from "+r.Name(), btnSecondary, deny))
 	case appui.Answerable(it):
 		if offers(dc.DecideOnce) {
 			out = append(out, reply("once", "Allow once", "Allowed once for "+r.Name(), btnPrimary, once))
@@ -220,7 +223,7 @@ func (a *App) askButtons(r Row, v *askView) []askButton {
 		if offers(dc.DecideAlways) && len(it.AlwaysScope) > 0 && !risky(it) {
 			out = append(out, reply("always", alwaysLabel(it.AlwaysScope), "Allowed matching commands for "+r.Name(), btnSecondary, always))
 		}
-		out = append(out, reply("deny", "Reject", "Rejected the request from "+r.Name(), btnDanger, deny))
+		out = append(out, reply("deny", "Reject", "Rejected the request from "+r.Name(), btnSecondary, deny))
 	case asksInPane(it) && v.prompt != nil && v.prompt.Found && v.stuck == "":
 		out = a.promptButtons(r, v)
 	}
@@ -231,13 +234,13 @@ func (a *App) promptButtons(r Row, v *askView) []askButton {
 	p := *v.prompt
 	who := r.Name()
 	var out []askButton
-	add := func(action, value, label, words string, kind int) {
+	add := func(action, value, label, words string, kind btnKind) {
 		if !p.Offers(action) {
 			return
 		}
 		id := action + value
 		b := askButton{id: id, label: label, kind: kind, run: func() {
-			a.press(r, v, id, dc.PromptAnswer{Action: action, Value: value, PromptID: p.PromptID}, words, "", "")
+			a.press(r, v, id, dc.PromptAnswer{Action: action, Value: value, PromptID: p.PromptID}, words, nil)
 		}}
 		if action == answerChoose {
 			b.n = value
@@ -261,18 +264,18 @@ func (a *App) promptButtons(r Row, v *askView) []askButton {
 		if !risky(r.Item) {
 			add(answerAlways, "", label, words, btnSecondary)
 		}
-		add(answerDeny, "", "Reject", "Rejected the request from "+who, btnDanger)
+		add(answerDeny, "", "Reject", "Rejected the request from "+who, btnSecondary)
 	}
 	add(answerSkip, "", "Skip", "Skipped the question from "+who, btnGhost)
 	return out
 }
 
-func (a *App) press(r Row, v *askView, id string, ans dc.PromptAnswer, words, text, draft string) bool {
+func (a *App) press(r Row, v *askView, id string, ans dc.PromptAnswer, words string, draft *ui.Signal[string]) bool {
 	if r.Item != nil {
 		ans.Risk = r.Item.Risk
 	}
 	sess, win := r.Session(), r.Window()
-	return a.answer(r, v, id, words, text, draft, func() error {
+	return a.answer(r, v, id, words, draft, func() error {
 		res, err := a.B.Answer(r.Machine, sess, win, ans)
 		if err == nil && res.Stuck() {
 			return errStuck
@@ -281,62 +284,60 @@ func (a *App) press(r Row, v *askView, id string, ans dc.PromptAnswer, words, te
 	})
 }
 
-func (a *App) decide(r Row, v *askView, id string, d dc.ApprovalReply, words, draft string) bool {
+func (a *App) decide(r Row, v *askView, id string, d dc.ApprovalReply, words string, draft *ui.Signal[string]) bool {
 	it := *r.Item
-	return a.answer(r, v, id, words, d.Message, draft, func() error { return a.B.Decide(r.Machine, it, d) })
+	return a.answer(r, v, id, words, draft, func() error { return a.B.Decide(r.Machine, it, d) })
 }
 
-func (a *App) answer(r Row, v *askView, id, words, text, draft string, send func() error) bool {
-	if v.flying != "" || v.done != "" || a.now().Sub(v.failed) < askSettle {
+func (a *App) answer(r Row, v *askView, id, words string, draft *ui.Signal[string], send func() error) bool {
+	if v.flying != "" || v.done != "" || v.cool {
 		return false
 	}
-	v.flying, v.err, v.stuck = id, "", ""
-	a.riskyArm = ""
-	if text != "" {
-		a.flying[draft], a.draftsDue = text, true
+	a.change(func() { v.flying, v.err, v.stuck, a.risk = id, "", "", "" })
+	text := ""
+	if draft != nil {
+		text = draft.Peek()
+	}
+	release := func() {}
+	if a.Hooks.KeepRunning != nil {
+		release = a.Hooks.KeepRunning("Sending an answer")
 	}
 	go func() {
 		err := send()
-		a.pending <- func() {
-			v.flying, v.at = "", time.Time{}
-			if text != "" {
-				delete(a.flying, draft)
-			}
+		release()
+		a.later(func() {
+			failed := v.failed
+			v.flying, v.failed = "", nil
 			if err == nil {
-				v.done, v.doneAt = words, a.now()
-				a.toast, a.toastAt = words, a.now()
-				if a.sheet != nil && askSig(*a.sheet) == v.sig {
-					a.sheet = nil
+				v.done = words
+				a.after(askDone, func() { a.change(func() { v.done = "" }) })
+				a.say(words, nil)
+				if draft != nil && draft.Peek() == text {
+					draft.Set("")
 				}
-				go a.B.Refresh()
 				return
 			}
-			if text != "" {
-				d := a.draft(draft)
-				*d = joinWords(text, *d)
+			if failed != nil {
+				failed()
 			}
 			why := answerWords(r.Machine, err)
-			v.failed = a.now()
 			if errors.Is(err, errStuck) {
 				v.stuck = errStuck.Error()
 			} else {
 				v.err = why
 			}
-			if live, ok := a.liveRow(r); !ok || askSig(live) != v.sig {
-				a.toast, a.toastAt = why, a.now()
+			v.cool = true
+			a.after(askSettle, func() { v.cool = false })
+			live, ok := a.liveRow(r)
+			if !ok || askSig(live) != v.sig {
+				a.say(why, nil)
+			} else {
+				a.readAsk(live)
 			}
-			go a.B.Refresh()
-		}
-		a.redraw()
+		})
+		a.B.Refresh()
 	}()
 	return true
-}
-
-func promptOf(v *askView) string {
-	if v.prompt == nil {
-		return ""
-	}
-	return v.prompt.PromptID
 }
 
 func menuLine(l string) bool {
@@ -382,139 +383,21 @@ func askTitle(r Row, v *askView) string {
 	return questionTitle(r)
 }
 
-func (a *App) askDetail(c *ui.Context, s *Style, r Row, v *askView) {
-	it := r.Item
-	mono := func(text string) {
-		if strings.TrimSpace(text) == "" {
-			return
-		}
-		ui.Box(c).Padding(14, 16).Radius(16).Background(s.Well).Children(func() {
-			s.Mono(c, strings.ReplaceAll(text, "\t", "    "), s.Type.Command, s.Text).Wrap().Selectable()
-		})
+func questionTitle(r Row) string {
+	if t := itemText(r).Title; t != "" {
+		return t
 	}
-	a.itemBody(c, s, r, v)
-	if it == nil {
-		return
+	if r.Item.Kind == dc.AttentionMail {
+		return "Mail from " + r.Name()
 	}
-	_, cmd := Decision(it)
-	switch {
-	case isPlan(it):
-		if v.held != nil {
-			a.markdown(c, s, v.held.Plan)
-		}
-	case isHeldEdit(it):
-		if v.held != nil && v.held.Edit != nil {
-			a.heldEdit(c, s, v.held.Edit)
-		} else {
-			mono(cmd)
-		}
-	case it.Kind == dc.AttentionApproval && heldItem(it):
-		if v.held != nil && (len(v.held.Target) > len(cmd) || a.reviewingWorker(r)) {
-			cmd = v.held.Target
-		}
-		mono(cmd)
-	case asksInPane(it) && v.prompt != nil && v.prompt.Found:
-		text := promptText(v.prompt, it.Kind == dc.AttentionQuestion)
-		if text == "" && it.Kind == dc.AttentionApproval {
-			text = cmd
-		}
-		if strings.TrimSpace(text) != strings.TrimSpace(askTitle(r, v)) {
-			mono(text)
-		}
-	case it.Kind == dc.AttentionApproval:
-		mono(cmd)
+	if s := strings.TrimSpace(r.Item.Summary); s != "" {
+		return s
 	}
-	if line := placeLine(r); line != "" && !isHeldEdit(it) {
-		s.Txt(c, line, s.Type.RowLine, s.Text2).Wrap()
-	}
-	if len(it.AlwaysScope) > 0 && !risky(it) && slices.Contains(it.Options, dc.DecideAlways) && appui.Answerable(it) {
-		for _, line := range alwaysLines(it.AlwaysScope) {
-			s.Txt(c, line, s.Type.Meta, s.Text2).Wrap()
-		}
-	}
-	if risky(it) {
-		s.Txt(c, "This action matches a risk rule: "+strings.Join(it.Risk, ", ")+".", s.Type.Meta, s.Err).Wrap()
-		if v.held != nil {
-			for _, h := range v.held.Risk {
-				if h.Why != "" {
-					s.Txt(c, h.Rule+": "+h.Why, s.Type.Meta, s.Text2).Wrap()
-				}
-			}
-		}
-	}
-	if v.busy && !v.loaded {
-		ui.Row(c.Key("reading")).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c).Size(14, 14)
-			s.Txt(c, "Reading the request", s.Type.Meta, s.Text2)
-		})
-	}
+	return r.Name() + " needs you"
 }
 
-func (a *App) heldEdit(c *ui.Context, s *Style, e *dc.HeldEdit) {
-	side := func(key int, op, text string, bg ui.Color) {
-		if text == "" {
-			return
-		}
-		ui.Row(c.Key(key)).Padding(8, 12, 8, 10).Gap(8).AlignItems(ui.Start).Background(bg).Children(func() {
-			s.Mono(c, op, s.Type.Terminal, s.Text2).Width(10).Shrink(0).Unselectable()
-			s.Mono(c, strings.TrimSuffix(strings.ReplaceAll(text, "\t", "    "), "\n"), s.Type.Terminal, s.Text).Wrap().Selectable().Grow(1).Basis(0).MinWidth(0)
-		})
-	}
-	ui.Column(c).Radius(16).Background(s.Well).Clip().Children(func() {
-		s.Mono(c, e.Path, s.Type.Command, s.Text).Wrap().Padding(12, 14, 10, 14)
-		for i, h := range e.Hunks {
-			if i > 0 {
-				ui.Box(c.Key("gap" + itoa(i))).Height(10)
-			}
-			side(2*i, "-", h.Old, s.Err.Alpha(0.13))
-			side(2*i+1, "+", h.New, s.Ok.Alpha(0.13))
-			if h.ReplaceAll {
-				s.Txt(c, "This change replaces every match in the file.", s.Type.Meta, s.Text2).Wrap().Padding(8, 14)
-			}
-		}
-	})
-	if e.Tool == "Write" {
-		s.Txt(c, "This writes the whole file.", s.Type.Meta, s.Text2).Wrap()
-	}
-}
-
-func (a *App) askState(c *ui.Context, s *Style, r Row, v *askView, swapped bool) {
-	m := a.machineOf(r.Machine)
-	words, clr := "", s.Text2
-	switch {
-	case m == nil || !m.Up():
-		words = r.Machine + " is not connected. You can answer when it connects again."
-	case v.stuck != "":
-		words, clr = v.stuck, s.Need
-	case v.err != "":
-		words, clr = v.err, s.Need
-	case v.readErr != "":
-		words, clr = v.readErr, s.Need
-	case swapped:
-		words, clr = "This is a new request.", s.Need
-	case !a.mayAnswer(r, v):
-		words = deniedTitle(r.Machine, []string{a.answerRight(r, v)})
-	}
-	if words != "" {
-		s.Txt(c.Key("ask-state"), words, s.Type.Meta, clr).Wrap()
-	}
-}
-
-func armsFirst(r Row, b askButton) bool {
-	return risky(r.Item) && (strings.HasPrefix(b.id, "once") || strings.HasPrefix(b.id, answerApprove) || strings.HasPrefix(b.id, answerChoose))
-}
-
-func (a *App) askPress(r Row, b askButton, armed bool) {
-	if !armed {
-		return
-	}
-	if armsFirst(r, b) {
-		if arm := askSig(r) + b.id; a.riskyArm != arm {
-			a.riskyArm = arm
-			return
-		}
-	}
-	b.run()
+func armsFirst(r Row, id string) bool {
+	return risky(r.Item) && (strings.HasPrefix(id, "once") || strings.HasPrefix(id, answerApprove) || strings.HasPrefix(id, answerChoose))
 }
 
 func (a *App) needsPane(r Row, v *askView) bool {
@@ -543,86 +426,48 @@ func (a *App) mayAnswer(r Row, v *askView) bool {
 	return len(a.grantOf(r.Machine, a.answerRight(r, v)).Missing) == 0
 }
 
-func (a *App) askRow(c *ui.Context, s *Style, r Row, v *askView, armed bool, width float32) {
-	m := a.machineOf(r.Machine)
-	if m == nil || !m.Up() {
-		return
-	}
-	if !a.mayAnswer(r, v) {
-		if (a.needsPane(r, v) || len(a.askButtons(r, v)) > 0) && s.WrapPill(c.Key("allow"), howToAllow, btnSecondary).Clicked() {
-			a.may(r.Machine, a.answerRight(r, v))
-		}
-		return
-	}
-	if a.needsPane(r, v) {
-		if s.WrapPill(c.Key("pane"), openPaneToAnswer, btnPrimary).Clicked() {
-			a.sheet = nil
-			a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
-		}
-		return
-	}
-	btns := a.askButtons(r, v)
-	if len(btns) == 0 {
-		return
-	}
-	numbered := btns[0].n != ""
-	room := func(b askButton) float32 {
-		if armsFirst(r, b) {
-			return max(pillWidth(b.label), pillWidth(pressAgain))
-		}
-		return pillWidth(b.label)
-	}
-	need := float32(-10)
-	for _, b := range btns {
-		need += room(b) + 10
-	}
-	wide := need <= width
-	off := !armed || v.flying != "" || v.done != ""
-	draw := func(b askButton) ui.Element {
-		label := b.label
-		switch {
-		case v.flying == b.id:
-			label = "Sending"
-		case a.riskyArm == askSig(r)+b.id:
-			label = pressAgain
-		}
-		key := c.Key(v.sig + promptOf(v) + b.id)
-		var el ui.Element
-		if b.n != "" {
-			el = a.optionButton(key, s, b.n, label)
-		} else {
-			el = s.WrapPill(key, label, b.kind)
-		}
-		el.Disabled(off).DimDisabled(v.flying != "" && v.flying != b.id || v.done != "")
-		if el.Clicked() && !off {
-			a.askPress(r, b, armed)
-		}
-		return el
-	}
-	if numbered || !wide {
-		ui.Column(c.Key("answers")).Gap(8).Children(func() {
-			for _, b := range btns {
-				draw(b)
-			}
-		})
-		return
-	}
-	ui.Row(c.Key("answers")).Gap(10).Wrap().Children(func() {
-		for _, b := range slices.Backward(btns) {
-			draw(b).Grow(1).Basis(room(b))
-		}
-	})
+func (a *App) connected(machine string) bool {
+	m := a.machineOf(machine)
+	return m != nil && m.Up()
 }
 
-func pillWidth(label string) float32 { return 40 + 8.2*float32(len([]rune(label))) }
+func (a *App) textAnswer(r Row, v *askView) bool {
+	return asksInPane(r.Item) && a.connected(r.Machine) && v.prompt != nil && v.prompt.Found && v.prompt.Offers(answerText) && v.done == "" && v.stuck == ""
+}
 
-func (a *App) optionButton(c *ui.Context, s *Style, n, label string) ui.Element {
-	b := ui.ButtonBase(c).Row().MinHeight(48).Radius(16).Padding(12, 16, 12, 14).Gap(12).AlignItems(ui.Start).Background(s.Fill2).Label(label).Children(func() {
-		s.Txt(c, n, s.Type.RowName, s.Text3).Width(14).TextAlign(ui.Center).FontFeatures("tnum").Shrink(0)
-		s.Txt(c, label, s.Type.RowName, s.Text).Wrap().TextAlign(ui.Start).Grow(1).Basis(0)
-	})
-	if b.Pressed() {
-		b.Opacity(0.8)
+func (a *App) agentRow(to Route) (Row, bool) {
+	for _, r := range questions(a.inbox.Peek()) {
+		if r.Machine == to.Machine && r.Session() == to.Session && r.Window() == to.Window && waitsForAnswer(r.Item) {
+			return r, true
+		}
 	}
-	return b
+	return Row{}, false
+}
+
+const replyMark = "sheet-"
+
+func replyDraft(r Row) string { return replyMark + r.Key() }
+
+func (a *App) rescueDrafts() {
+	for k, d := range a.drafts {
+		rest, ok := strings.CutPrefix(k, replyMark)
+		if !ok || strings.TrimSpace(d.Peek()) == "" {
+			continue
+		}
+		p := strings.Split(rest, "\x00")
+		if len(p) != 4 || p[2] == "" {
+			continue
+		}
+		m := a.machineOf(p[0])
+		if v := a.asks[rest]; m == nil || !m.Up() || !m.State.Fresh() || v != nil && (v.flying != "" || v.done != "") {
+			continue
+		}
+		if _, open := a.liveRow(Row{Machine: p[0], Item: &dc.AttentionItem{ID: p[3]}}); open {
+			continue
+		}
+		to := a.draft(talkDraft + Route{Machine: p[0], Session: p[1], Window: p[2]}.key())
+		to.Set(joinWords(d.Peek(), to.Peek()))
+		d.Set("")
+		a.keepDrafts()
+	}
 }

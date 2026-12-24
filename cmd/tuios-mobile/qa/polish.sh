@@ -31,7 +31,7 @@ done
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
-ended="No answer in 1 minute. Answer in the pane."
+ended="No answer in 1 minute. Answer in the terminal."
 failed=0
 # check MESSAGE COMMAND...: PASS when the command succeeds, else FAIL, and go on.
 check() {

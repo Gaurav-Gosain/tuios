@@ -59,6 +59,10 @@ type Backend struct {
 
 	mu    sync.Mutex
 	calls []string
+	// Prompts are the questions that the panes show, by window, and Approvals
+	// the requests that wait, by their id.
+	Prompts   map[string]dc.Prompt
+	Approvals map[string]dc.Approval
 }
 
 // New is three machines with agents in each state.
@@ -138,10 +142,15 @@ func (b *Backend) AnswerAsk(m string, it dc.AttentionItem, answer string) error 
 }
 
 func (b *Backend) Approval(m, id string) (dc.Approval, error) {
-	return dc.Approval{RequestID: id}, b.note("approval", m, id)
+	ap := b.Approvals[id]
+	ap.RequestID = id
+	return ap, b.note("approval", m, id)
 }
 
 func (b *Backend) Prompt(m, session, window string) (dc.Prompt, error) {
+	if p, ok := b.Prompts[window]; ok {
+		return p, b.note("prompt", m, session, window)
+	}
 	return b.Asks, b.note("prompt", m, session, window)
 }
 

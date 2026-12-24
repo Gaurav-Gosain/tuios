@@ -12,9 +12,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// standInBox stays the program of its pane and draws the prompt box of Claude
-// Code. The daemon finds the agent by its process and types a prompt only into
-// a box that it sees.
 const standInBox = `#!/bin/sh
 if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
 bar=$(printf '%40s' '' | sed 's/ /─/g')

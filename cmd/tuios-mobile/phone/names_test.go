@@ -92,4 +92,3 @@ func TestToastLeavesTheTerminalFree(t *testing.T) {
 		}
 	}
 }
-

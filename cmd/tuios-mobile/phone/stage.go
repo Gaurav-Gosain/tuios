@@ -218,15 +218,18 @@ func (a *App) stagePage(st *stage, root bool) {
 					return "Loading the panes"
 				}, font.Line, tone.Text2).Style(s.Padding(12, margin))
 			})
-			body := ui.Box().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Margin(func() s.Edges {
-				if a.lay.Get().Panes == 1 || a.tightTyping() {
-					return s.Edges{}
-				}
-				return s.Edges{Left: appui.StageGap, Right: appui.StageGap, Bottom: appui.StageGap}
-			}))
-			p.body = body
-			body.Children(p.stage)
-			ui.Watch(body.Size().Get, func(v, _ ui.Size) { size.Set(v) })
+			column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() {
+				body := ui.Box().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Margin(func() s.Edges {
+					if a.lay.Get().Panes == 1 || a.tightTyping() {
+						return s.Edges{}
+					}
+					return s.Edges{Left: appui.StageGap, Right: appui.StageGap, Bottom: appui.StageGap}
+				}))
+				p.body = body
+				body.Children(p.stage)
+				ui.Watch(body.Size().Get, func(v, _ ui.Size) { size.Set(v) })
+				a.askOver(func() Route { return st.route(view.Get().pane) }, true)
+			})
 			a.paneKeys(func() (Route, bool) {
 				id := view.Get().pane
 				return st.route(id), id != ""

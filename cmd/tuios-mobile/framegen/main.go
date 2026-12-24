@@ -413,7 +413,7 @@ func main() {
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)
 	}
-	sizes, all := devices, shots()
+	sizes, all := devices, append(shots(), askShots()...)
 	if *hard {
 		sizes, all = append(sizes, hardDevices...), append(all, hardShots()...)
 	}
@@ -460,6 +460,7 @@ func draw(path string, d device, sh shot, dark bool) error {
 	tt.SetPreferences(ui.Preferences{TextScale: float32(textScale)})
 	settle(tt)
 	notice = func() { a.Toast("Allowed once for auth-refresh") }
+	away = func() { b.Machines[0] = phonetest.Down(b.Machines[0]); a.Redraw() }
 	if sh.act != nil {
 		sh.act(tt)
 	}

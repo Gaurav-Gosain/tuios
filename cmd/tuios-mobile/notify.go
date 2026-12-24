@@ -132,7 +132,7 @@ func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool
 	}
 	maps.DeleteFunc(n.kept.Alerts, func(_ string, a *alert) bool { return a == nil })
 	for _, a := range n.kept.Alerts {
-		if a.Text != "" && n.keep(a, a.Text, "The app closed before "+a.Machine+" confirmed this text. Look at the pane before you send it again.") {
+		if a.Text != "" && n.keep(a, a.Text, "The app closed before "+a.Machine+" confirmed this text. Look at the terminal before you send it again.") {
 			a.Text = ""
 		}
 	}

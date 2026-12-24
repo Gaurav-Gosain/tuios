@@ -86,6 +86,9 @@ type Hooks struct {
 	// Files is the files of the machines and of this device. Without it the
 	// app has no pages of files.
 	Files Files
+	// KeepRunning keeps the app running until release while an answer is on
+	// its way, on a system that stops an app out of sight at once.
+	KeepRunning func(why string) (release func())
 }
 
 // App is the phone app's screens.
@@ -147,6 +150,7 @@ type App struct {
 	known     stages
 	fs        *filing
 	tasks     tasks
+	asking
 }
 
 // New is the app over b.
@@ -162,6 +166,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 		a.visited[t] = ui.NewSignal(Tab(t) == TabHome)
 		a.routers[t] = ui.NewRouter("/")
 	}
+	a.asking = newAsking()
 	a.loadUnsent()
 	a.talks = map[string]*talk{}
 	a.loadTalks()
@@ -189,10 +194,11 @@ func (a *App) View() {
 	})
 	a.inbox = ui.NewMemoFunc(func() Inbox {
 		a.on()
-		return BuildInbox(a.snap.Machines, "")
+		return BuildInbox(a.snap.Machines, "").Without(a.hidden)
 	}, func(x, y Inbox) bool { return reflect.DeepEqual(x, y) })
 	a.reach = ui.NewMemo(a.reachNow)
 	a.fs.start()
+	a.first = a.firstAsk()
 	a.shell()
 	a.beat(c)
 	c.Post(a.step)
@@ -233,6 +239,7 @@ func (a *App) step() {
 		a.snap = a.B.Snapshot()
 		a.syncTalks()
 		a.hideClosed()
+		defer a.tidy()
 		for {
 			select {
 			case fn := <-a.pending:

@@ -127,6 +127,7 @@ type screen struct {
 var screens = []screen{
 	{"home", func(*rig) {}},
 	{"conversation", func(r *rig) { r.a.OpenAlert(phone.BuildInbox(r.b.Machines, "").Working[0]) }},
+	{"question", func(r *rig) { r.a.OpenAlert(*phone.BuildInbox(r.b.Machines, "").Decision) }},
 	{"new", func(r *rig) {
 		r.b.AnswerStarts()
 		r.tap("New")
@@ -394,7 +395,7 @@ func TestApprovalOpensItself(t *testing.T) {
 			row := *phone.BuildInbox(r.b.Machines, "").Decision
 			r.a.OpenAlert(row)
 			r.settle()
-			r.sees("This page is not")
+			r.sees("Run this command?")
 			if on, _ := r.a.OnScreen(row.Machine, row.Item.ID); !on {
 				t.Error("the app does not say that the question shows")
 			}

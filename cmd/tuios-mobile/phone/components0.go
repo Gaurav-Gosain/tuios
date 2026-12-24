@@ -151,4 +151,3 @@ func (s *Style) Section(c *ui.Context, label string, n int) ui.Element {
 func (s *Style) Hairline(c *ui.Context, inset float32) ui.Element {
 	return ui.Box(c).Height(1).MarginLeft(inset).Background(s.Line).Shrink(0)
 }
-
