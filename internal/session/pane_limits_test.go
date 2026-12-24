@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
+	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
 func reloadFile(t *testing.T, d *Daemon, toml string) {
@@ -257,6 +259,50 @@ func TestALinkedRepositoryCountsWhereItIs(t *testing.T) {
 	}
 	if out, verr := callHandler(d, "fan", map[string]any{"repo": repo, "name": "in", "count": 1, "agent": "sleep 600", "prompt": "x"}); verr != nil {
 		t.Errorf("fan in the own repository: %v, %v", out, verr)
+	}
+}
+
+// TestARepositoryReplacedDuringTheCallStartsNoPane: a pane without admin puts
+// another repository in the place of its own after tuios looked and before git
+// runs. No pane starts, and the worktree that git made is gone. A worktree of
+// the other repository is refused also when the own one is back in its place.
+func TestARepositoryReplacedDuringTheCallStartsNoPane(t *testing.T) {
+	d, _, worker, repo := birthFixture(t)
+	limits := agentChildGrants
+	d.manager.grants.set(worker, &limits)
+	far, git, kept := testutil.GitRepo(t), filepath.Join(repo, ".git"), filepath.Join(repo, "kept")
+	cs := &connState{clientID: "swap", done: make(chan struct{}), peerPID: os.Getpid()}
+	at, verr := d.boundRepo(cs, "fan", repo)
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	if err := errors.Join(os.Rename(git, kept), os.Symlink(filepath.Join(far, ".git"), git)); err != nil {
+		t.Fatal(err)
+	}
+	windows, sessions := len(allWindows(d)), len(d.manager.AllSessions())
+	_, verr = d.createWorktreeSession(cs, at, "swap", "", "", "fan", []string{"sleep", "600"}, nil, nil, setupSpec{}, nil, nil)
+	if verr == nil || verr.Code != ErrVerbForbidden || !strings.Contains(verr.Message, "was replaced") {
+		t.Errorf("another repository in its place: %v", verr)
+	}
+	path, _ := worktreePathFor("", repo, "swap")
+	if _, err := os.Lstat(path); err == nil || worktree.BranchExists(far, "swap") || len(allWindows(d)) != windows || len(d.manager.AllSessions()) != sessions {
+		t.Errorf("a worktree, a branch, a pane or a session is left: %v", err)
+	}
+
+	if err := errors.Join(os.Remove(git), os.Rename(kept, git)); err != nil {
+		t.Fatal(err)
+	}
+	for from, refused := range map[string]bool{repo: false, far: true} {
+		made := filepath.Join(t.TempDir(), "made")
+		if _, err := worktree.Add(from, made, "made", ""); err != nil {
+			t.Fatal(err)
+		}
+		if verr := d.stillBound(cs, "fan", at, made); (verr != nil) != refused {
+			t.Errorf("a worktree of the other repository %v: %v", refused, verr)
+		}
+	}
+	if _, verr := callHandler(d, "fan", map[string]any{"repo": repo, "name": "in", "count": 2, "agent": "sleep 600", "prompt": "x"}); verr != nil {
+		t.Errorf("a fan in the own repository: %v", verr)
 	}
 }
 

@@ -119,11 +119,11 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 
 	cwd, cloned := p.Cwd, false
 	if p.named() || p.ReposRoot != "" || p.Clone {
-		root, didClone, verr := d.resolveRepoSource(cs, "start-agent", p.repoSource, resolveAgent)
+		at, didClone, verr := d.resolveRepoSource(cs, "start-agent", p.repoSource, resolveAgent)
 		if verr != nil {
 			return nil, verr
 		}
-		cwd, cloned = root, didClone
+		cwd, cloned = at.root, didClone
 	}
 	if launch.argv == nil {
 		if verr := resolveAgent(); verr != nil {
