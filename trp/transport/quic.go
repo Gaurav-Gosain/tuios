@@ -169,6 +169,9 @@ func mapQUICErr(err error) error {
 	if ae := (*quic.ApplicationError)(nil); errors.As(err, &ae) {
 		return &CloseError{Code: uint64(ae.ErrorCode), Reason: ae.ErrorMessage, Remote: ae.Remote}
 	}
+	if te := (*quic.TransportError)(nil); errors.As(err, &te) && te.Remote && (te.ErrorCode == quic.ConnectionRefused || te.ErrorCode == quic.ApplicationErrorErrorCode) {
+		return fmt.Errorf("%w: %w", ErrDialRefused, err)
+	}
 	if errors.Is(err, quic.Err0RTTRejected) {
 		return ErrEarlyRejected
 	}
@@ -225,10 +228,7 @@ func dialQUIC(ctx context.Context, addr string, tlsConf *tls.Config) (*quicConn,
 	c, err := tr.DialEarly(ctx, raddr, tlsConf, quicConfig())
 	if err != nil {
 		closeTransport(tr)
-		if te := (*quic.TransportError)(nil); errors.As(err, &te) && te.Remote && te.ErrorCode == quic.ConnectionRefused {
-			return nil, fmt.Errorf("%w: %w", ErrDialRefused, err)
-		}
-		return nil, err
+		return nil, mapQUICErr(err)
 	}
 	return &quicConn{c: c, tr: tr, udp: udp, probe: newStallProbe(c)}, nil
 }

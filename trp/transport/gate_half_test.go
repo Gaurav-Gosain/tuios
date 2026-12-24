@@ -1,12 +1,15 @@
 package transport
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"tuios.dev/trp/internal/linkshim"
 )
 
 type crowdOfHosts struct {
@@ -130,5 +133,79 @@ func TestAKnownAddressThatWaitsMustShowItIsThere(t *testing.T) {
 	}
 	if c.end(false); r.wantsRetry(tcpFrom("192.0.2.1")) {
 		t.Error("ASSERTION: the address must show itself with nothing waiting")
+	}
+}
+
+// TestABusyAnswerIsAlwaysTryAgain: a busy server ended a connection with 0-RTT
+// data, or one in the middle of its handshake, with an error that the client
+// did not read as busy, so it gave up.
+func TestABusyAnswerIsAlwaysTryAgain(t *testing.T) {
+	s := startEcho(t, ListenOptions{NoTCP: true, MaxPending: 2})
+	d := &Dialer{Pin: s.id.Pin(), NoTCP: true}
+	first, err := d.Dial(t.Context(), s.l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	echo(t, first, 10)
+	_ = first.CloseWithError(0, "")
+	s.l.gate.mu.Lock()
+	s.l.gate.store = newKnownStore("")
+	s.l.gate.mu.Unlock()
+	fillGate(s.l, 0)
+	c, err := d.dialOnce(t.Context(), s.l.Addr().String())
+	if err == nil {
+		select {
+		case <-c.Context().Done():
+			err = Cause(c)
+		case <-time.After(10 * time.Second):
+			t.Fatal("the busy server did not refuse the connection")
+		}
+	}
+	if !errors.Is(err, ErrDialRefused) {
+		t.Errorf("ASSERTION: a refused connection with 0-RTT data gives %v, want ErrDialRefused", err)
+	}
+
+	id, err := GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := Listen("127.0.0.1:0", id, ListenOptions{NoTCP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Shutdown() }()
+	delay := linkshim.Profile{Delay: 200 * time.Millisecond}
+	shim, err := linkshim.New(ln.Addr().String(), delay, delay, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = shim.Close() }()
+	go func() {
+		for t.Context().Err() == nil {
+			ln.gate.mu.Lock()
+			if len(ln.gate.waiting) > 0 {
+				o := ln.gate.waiting[0]
+				if o.shut != nil {
+					ln.gate.evict(o)
+					ln.gate.mu.Unlock()
+					return
+				}
+			}
+			ln.gate.mu.Unlock()
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	d = &Dialer{Pin: id.Pin(), NoTCP: true}
+	c, err = d.dialOnce(t.Context(), shim.Addr())
+	if err == nil {
+		select {
+		case <-c.Context().Done():
+			err = Cause(c)
+		case <-time.After(10 * time.Second):
+			t.Fatal("the server did not close the connection")
+		}
+	}
+	if !errors.Is(err, ErrDialRefused) {
+		t.Errorf("ASSERTION: a connection closed in its handshake gives %v, want ErrDialRefused", err)
 	}
 }
