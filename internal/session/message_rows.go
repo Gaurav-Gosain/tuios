@@ -172,6 +172,9 @@ func (s *savedMessages) apply(r *logRow) {
 
 func (s *savedMessages) queue(r *logRow) {
 	if r.Entry == nil {
+		if p := s.panes[r.Window]; p != nil {
+			p.SID = r.Session
+		}
 		return
 	}
 	known := false

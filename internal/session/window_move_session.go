@@ -639,7 +639,7 @@ func (d *Daemon) moveQueuedWindow(window, session, sid string) {
 	}
 	if pq := q.panes[window]; pq != nil {
 		pq.session, pq.sid = session, sid
-		q.log.renew()
+		q.log.add(&logRow{Op: rowQueue, Session: sid, Window: window})
 	}
 }
 

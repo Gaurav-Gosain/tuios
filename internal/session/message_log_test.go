@@ -857,3 +857,37 @@ func TestAFullInboxAsksLater(t *testing.T) {
 		t.Errorf("with room again the Inbox asks %v, want the question", asks)
 	}
 }
+
+// TestAQueuedPromptFollowsAPaneThatMoves moves a pane with a queued prompt to
+// another session and closes the first one. The next daemon restores no session
+// by itself. When the person restores the second one, the prompt is there.
+func TestAQueuedPromptFollowsAPaneThatMoves(t *testing.T) {
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
+		return []*logRow{{Op: rowQueue, Session: sid, Window: window, Entry: &handoffQueueEntry{
+			ID: "q1-aaaaaa", Text: []byte("run the tests"), By: queueByShell, At: time.Now().UnixNano(), Origin: handoffQueueOrigin{Kind: queueByShell},
+		}}}
+	})
+	target := makeSessionWithWindow(t, d, "target")
+	if _, err := d.moveWindowToSession(d.manager.GetSession("work"), target, a, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.manager.DeleteSession("work"); err != nil {
+		t.Fatal(err)
+	}
+	d.Stop()
+	d = NewDaemon(&DaemonConfig{Version: "test", DisableAutoRestore: true})
+	if err := d.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Stop)
+	state, err := d.loadSavedSession("target")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.restoreSession(state); err != nil {
+		t.Fatal(err)
+	}
+	if got := queuedStates(d, a); got["run the tests"] != "waiting shell" {
+		t.Errorf("the queue of the moved pane is %v, want the prompt", got)
+	}
+}
