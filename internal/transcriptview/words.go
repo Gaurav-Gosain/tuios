@@ -159,11 +159,8 @@ func StepResult(e, result *Entry) string {
 		}
 		if action == ActionCommand {
 			runner := testRunner(e.ExactCommand())
-			report := result.Report
-			if runner != "" && report == nil && !result.Truncated {
-				report = testReport(result.Text)
-			}
-			if report != nil && report.Runner == runner && (e.Status != StatusError || report.Failed > 0) {
+			report := commandReport(runner, result)
+			if report != nil && (e.Status != StatusError || report.Failed > 0) {
 				if report.Passed > 0 {
 					parts = append(parts, itoa(report.Passed)+" pass")
 				}

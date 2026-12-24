@@ -65,6 +65,8 @@ func ToolAction(tool string, edit bool) Action {
 type Step struct {
 	Role, Kind, Tool, Status string
 	Target, Output           string
+	TestRun                  bool
+	Passed                   int
 	Truncated                bool
 	// Text is read only to tell a user entry that marks an interrupt from a
 	// prompt.
@@ -113,6 +115,9 @@ type Turn struct {
 	Calls    [NumActions]int
 	Counts   [NumActions]int
 	Thoughts int
+	// ChangedFiles counts successful edits by path. Passed is the count
+	// from the last test run, so a retry cannot inflate the total.
+	ChangedFiles, Passed int
 	// StartAt and EndAt are the times of the first and the last step, in
 	// Unix milliseconds, 0 when a step has none.
 	StartAt, EndAt int64
@@ -182,9 +187,20 @@ func Turns(steps []Step, resting bool) []Turn {
 				a := ToolAction(s.Tool, s.Edit)
 				t.Calls[a]++
 				key := target{a, s.Target}
-				if s.Target == "" || s.Truncated || !seen[key] {
+				changed, known := seen[key]
+				if s.Target == "" || s.Truncated || !known {
 					t.Counts[a]++
+					seen[key] = changed
+				}
+				if a == ActionEdit && s.Status == StatusOK && s.Target != "" && !s.Truncated && !changed {
+					t.ChangedFiles++
 					seen[key] = true
+				}
+				if a == ActionCommand && s.TestRun {
+					t.Passed = 0
+					if s.Status == StatusOK {
+						t.Passed = s.Passed
+					}
 				}
 				switch s.Status {
 				case StatusError:
@@ -351,6 +367,20 @@ func FoldStep(e, result *Entry) Step {
 	}
 	if result != nil {
 		s.Output = result.Text
+		if result.Diff != nil && e.Diff == nil {
+			s.Edit = true
+			if result.Diff.File != "" {
+				s.Target = result.Diff.File
+			}
+		}
+		if ShellTool(e.Tool) {
+			if runner := testRunner(s.Target); runner != "" {
+				s.TestRun = true
+				if report := commandReport(runner, result); report != nil && report.Failed == 0 {
+					s.Passed = report.Passed
+				}
+			}
+		}
 		if result.Status != "" {
 			s.Status = result.Status
 		}
@@ -410,4 +440,49 @@ func (t *Turn) FailureWords() string {
 		s += ", " + itoa(n) + " still failed"
 	}
 	return s
+}
+
+// TurnParts returns the time label and the result. For an active turn now
+// is Unix milliseconds, or zero to use the last recorded time.
+func TurnParts(t *Turn, now int64) (label, result string) {
+	label, end := "Working", max(now, t.EndAt)
+	if t.Finished || t.Interrupted {
+		label, end = "Worked", t.EndAt
+	}
+	if t.StartAt > 0 && end-t.StartAt >= 1000 {
+		sec := (end - t.StartAt) / 1000
+		switch {
+		case sec < 60:
+			label += " " + strconv.FormatInt(sec, 10) + " s"
+		case sec < 3600:
+			label += " " + strconv.FormatInt(sec/60, 10) + " min"
+		default:
+			label += " " + strconv.FormatInt(sec/3600, 10) + " h"
+			if minutes := sec / 60 % 60; minutes > 0 {
+				label += " " + strconv.FormatInt(minutes, 10) + " min"
+			}
+		}
+	}
+	var parts []string
+	if t.Finished || t.Interrupted {
+		if t.ChangedFiles > 0 {
+			parts = append(parts, plural.Count(t.ChangedFiles, "file"))
+		}
+		if t.Passed > 0 {
+			parts = append(parts, plural.Count(t.Passed, "test")+plural.Word(t.Passed, " passes", " pass"))
+		}
+	}
+	if len(parts) == 0 && t.Work() > 0 {
+		parts = append(parts, plural.Count(t.Work(), "step"))
+	}
+	if failed := t.FailureWords(); failed != "" {
+		parts = append(parts, failed)
+	}
+	if t.Interrupted {
+		parts = append(parts, "stopped")
+	}
+	if t.Declined > 0 {
+		parts = append(parts, itoa(t.Declined)+" declined")
+	}
+	return label, strings.Join(parts, ", ")
 }

@@ -180,3 +180,17 @@ func reportedTests(s *Step, failed bool) []string {
 	}
 	return names
 }
+
+func commandReport(runner string, result *Entry) *TestReport {
+	if runner == "" {
+		return nil
+	}
+	report := result.Report
+	if report == nil && !result.Truncated {
+		report = testReport(result.Text)
+	}
+	if report == nil || report.Runner != runner {
+		return nil
+	}
+	return report
+}

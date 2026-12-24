@@ -46,3 +46,37 @@ func TestTurnRetry(t *testing.T) {
 		}
 	}
 }
+
+func TestTurnParts(t *testing.T) {
+	for _, tc := range []struct {
+		turn          Turn
+		now           int64
+		label, result string
+	}{
+		{Turn{Finished: true, StartAt: 1000, EndAt: 841000, ChangedFiles: 4, Passed: 142}, 900000, "Worked 14 min", "4 files, 142 tests pass"},
+		{Turn{StartAt: 1000, Thoughts: 412}, 3841000, "Working 1 h 4 min", "412 steps"},
+		{Turn{Finished: true, ChangedFiles: 1, Passed: 1, Failed: 1, FixedBy: map[int]int{0: 2}}, 0, "Worked", "1 file, 1 test passes, 1 failed, then fixed"},
+		{Turn{StartAt: 1000, EndAt: 4500, Thoughts: 1}, 0, "Working 3 s", "1 step"},
+		{Turn{Finished: true, Thoughts: 1, Interrupted: true}, 0, "Worked", "1 step, stopped"},
+		{Turn{}, 90000, "Working", ""},
+	} {
+		label, result := TurnParts(&tc.turn, tc.now)
+		if label != tc.label || result != tc.result {
+			t.Errorf("got %q %q, want %q %q", label, result, tc.label, tc.result)
+		}
+	}
+}
+
+func TestTurnPartsFromResults(t *testing.T) {
+	run := func(cmd, status string, n int) Step {
+		return FoldStep(&Entry{Kind: KindToolCall, Tool: "Bash", Target: cmd}, &Entry{Status: status, Truncated: true, Report: &TestReport{Runner: "pytest", Passed: n}})
+	}
+	edit := Step{Kind: KindToolCall, Tool: "Edit", Target: "one.go", Status: StatusOK}
+	failed := edit
+	failed.Target, failed.Status = "two.go", StatusError
+	steps := []Step{edit, edit, failed, run("pytest", StatusError, 3), run("pytest", StatusOK, 142), run("pytest", StatusOK, 142), run("echo output", StatusOK, 99), {Kind: KindText, Role: RoleAssistant}}
+	turn := Turns(steps, true)[0]
+	if _, got := TurnParts(&turn, 0); got != "1 file, 142 tests pass, 1 failed, then fixed, 1 still failed" {
+		t.Fatal(got)
+	}
+}
