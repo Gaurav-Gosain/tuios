@@ -663,7 +663,7 @@ func TestReadingOldOptionsRewritesBothFiles(t *testing.T) {
 	if err := SaveSessionForResurrection(&SessionState{Name: "work", Windows: []WindowState{w}}); err != nil {
 		t.Fatal(err)
 	}
-	st, err := LoadResurrectionState("work")
+	st, _, err := loadResurrectionState("work", true)
 	if err != nil {
 		t.Fatal(err)
 	}
