@@ -619,11 +619,21 @@ func (a *attentionStore) fullLocked() bool {
 }
 
 func (a *attentionStore) makeRoomLocked(next *AttentionItem) bool {
-	if !a.fullLocked() {
+	if !a.fullLocked() && (next.Kind != AttentionMail || a.mailLocked() < attentionMaxItems/2) {
 		return true
 	}
 	victim := a.payerLocked(next)
 	return victim != nil && a.closeLocked(victim.ID, AttentionClosedEvicted)
+}
+
+func (a *attentionStore) mailLocked() int {
+	n := 0
+	for _, it := range a.items {
+		if it.Kind == AttentionMail {
+			n++
+		}
+	}
+	return n
 }
 
 func (a *attentionStore) payerLocked(next *AttentionItem) *AttentionItem {
@@ -631,7 +641,7 @@ func (a *attentionStore) payerLocked(next *AttentionItem) *AttentionItem {
 		source, window string
 		waits          bool
 	}
-	sources, senders, mail := map[string]int{}, map[sender]int{}, 0
+	sources, senders, mail, mails := map[string]int{}, map[sender]int{}, 0, map[string]int{}
 	senderOf := func(it *AttentionItem) sender {
 		return sender{attentionSource(it), it.Window, attentionWaits(it.Kind)}
 	}
@@ -642,6 +652,7 @@ func (a *attentionStore) payerLocked(next *AttentionItem) *AttentionItem {
 		}
 		if it.Kind == AttentionMail {
 			mail++
+			mails[attentionSource(it)]++
 		}
 	}
 	own := attentionSource(next)
@@ -655,7 +666,9 @@ func (a *attentionStore) payerLocked(next *AttentionItem) *AttentionItem {
 		source := attentionSource(it)
 		switch {
 		case it.Kind == AttentionMail && next.Kind == AttentionMail:
-			return mail >= mailRoom && (source == own || sources[source] > after)
+			return mail >= mailRoom && mails[source] > 1 && (source == own || mails[source] > mails[own]+1)
+		case next.Kind == AttentionMail && mail >= attentionMaxItems/2:
+			return false
 		case it.Kind == AttentionMail && mail <= mailRoom:
 			return false
 		case next.Kind == AttentionMail && mail < mailRoom:

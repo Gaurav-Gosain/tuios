@@ -2,6 +2,7 @@ package session
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -74,5 +75,47 @@ func TestAFloodOfMailFromManySessionsStopsAtItsLimit(t *testing.T) {
 	}
 	if !openKinds(a)[AttentionMail+"/work"] {
 		t.Error("ASSERTION: a flood of mail pushed out mail that nobody read")
+	}
+}
+
+// TestASessionKeepsItsOnlyMail: the approvals of a session do not count as
+// mail. A session with one mail and more approvals than others keeps its mail,
+// and mail from any number of sessions leaves room for an approval.
+func TestASessionKeepsItsOnlyMail(t *testing.T) {
+	mail := func(a *attentionStore, session, from string, thread int) {
+		a.noteMail(AgentMessage{Kind: agentMsgDirect, To: AgentInboxHuman, From: from, FromLabel: from, Session: session, ThreadID: uint64(thread), Text: "hello"})
+	}
+	approval := func(a *attentionStore, session, window string) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.upsertLocked(AttentionItem{Kind: AttentionApproval, Session: session, Window: window, Summary: "x"})
+	}
+	for _, others := range []int{attentionCrowd - 1, attentionCrowd, attentionMaxItems / 2, attentionMaxItems} {
+		where := strconv.Itoa(others) + " other mails"
+		a := quietAttentionStore()
+		mail(a, "work", "work", 1)
+		approval(a, "work", "one")
+		approval(a, "work", "two")
+		for i := range others {
+			mail(a, "one"+strconv.Itoa(i), "one"+strconv.Itoa(i), 1000+i)
+		}
+		for i := 0; len(a.items) < attentionMaxItems; i++ {
+			approval(a, "s"+strconv.Itoa(i), "w"+strconv.Itoa(i))
+		}
+		held := openKinds(a)
+		mail(a, "work", "work again", 2)
+		for i := range 50 {
+			mail(a, "new"+strconv.Itoa(i), "new"+strconv.Itoa(i), 9000+i)
+		}
+		approval(a, "late", "late")
+		now := openKinds(a)
+		for key := range held {
+			if strings.HasPrefix(key, AttentionMail+"/") && !now[key] {
+				t.Errorf("ASSERTION: %s: the only mail of a session is gone: %s", where, key)
+			}
+		}
+		if others >= attentionMaxItems/2 && !now[AttentionApproval+"/late"] {
+			t.Errorf("ASSERTION: %s: mail left no room for an approval", where)
+		}
 	}
 }
