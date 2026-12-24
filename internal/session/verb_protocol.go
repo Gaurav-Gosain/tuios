@@ -885,6 +885,10 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 		"os":             runtime.GOOS,
 		"handoff":        HandoffVersion,
 	}
+	if cs.viaLink {
+		policy := d.linkPolicy(cs)
+		res["link_allow"], res["link_table"] = allowedOnLink(policy), linkTable(policy)
+	}
 	if held := d.mailWaitingFor(cs); held != nil {
 		res["mail_waiting"] = held
 	}

@@ -193,6 +193,29 @@ func TestALinkIsHeldToItsPeersPolicy(t *testing.T) {
 		ErrVerbForbidden, `mail from a link with no name, which [hosts."*"] does not allow`)
 }
 
+// TestHelloTellsALinkItsRights: hello names the calls that the policy allows
+// and the table that sets them, follows a change, and says nothing of it on
+// the person's own socket.
+func TestHelloTellsALinkItsRights(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	d.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: []string{"list", "mail"}}})
+	laptop := dialLink(t, sp)
+	result(t, linkPeer(t, laptop, "laptop"))
+	hello := result(t, laptop.call(t, `{"id":1,"verb":"hello"}`))
+	if got := fmt.Sprintf("%v %v", hello["link_allow"], hello["link_table"]); got != "[list mail] [hosts.laptop]" {
+		t.Fatalf("hello says %s", got)
+	}
+	d.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: []string{"list", "write"}}})
+	hello = result(t, laptop.call(t, `{"id":2,"verb":"hello"}`))
+	if got := fmt.Sprint(hello["link_allow"]); got != "[list write]" {
+		t.Fatalf("after the change hello says %s", got)
+	}
+	own := result(t, dialVerb(t, sp).call(t, `{"id":1,"verb":"hello"}`))
+	if _, ok := own["link_allow"]; ok {
+		t.Fatalf("hello on the person's own socket has link_allow: %v", own)
+	}
+}
+
 // TestAPolicyChangeAppliesToALinkAlreadyOpen: tightening the policy does not
 // wait for the other machine to reconnect.
 func TestAPolicyChangeAppliesToALinkAlreadyOpen(t *testing.T) {
