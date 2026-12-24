@@ -87,10 +87,8 @@ func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
 }
 
 func (v *paneView) name() string {
-	if v.r.Title != "" {
-		return "Terminal " + v.r.Title
-	}
-	return "Terminal"
+	v.a.on()
+	return "Terminal " + v.a.paneName(v.r)
 }
 
 func (v *paneView) read(t *ui.AccessText) {

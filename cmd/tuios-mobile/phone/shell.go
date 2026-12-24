@@ -46,12 +46,18 @@ func (a *App) shell() {
 	})
 	a.homeSheet()
 	a.machinePicker()
+	a.watchClosing()
 	a.dialogs()
 	a.notices()
 }
 
 func (a *App) showsTabs() bool {
 	r, over := a.top()
+	if !over && a.tab.Get() == TabTerminal {
+		a.on()
+		r = a.lastStage()
+		over = r.Machine != ""
+	}
 	return !a.wide() && !(over && r.full()) && ui.Current().SafeArea().Get().Bottom < keyboardRoom
 }
 
@@ -273,8 +279,6 @@ func (a *App) pickOne() {
 		txt("Open an agent to read its conversation.", font.Body, tone.Text2).Style(s.TextAlign(s.Center))
 	})
 }
-
-func (a *App) terminal() { a.main(fixed("Terminal"), nil, false, func() { todo("The last terminal") }) }
 
 func (a *App) todoPage(r Route) {
 	a.sub(func() string { return r.Title }, func() {

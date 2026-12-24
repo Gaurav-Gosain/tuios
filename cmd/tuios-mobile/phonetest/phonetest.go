@@ -39,6 +39,9 @@ type Backend struct {
 	Unread  error
 	Waiting []phone.Queued
 	Asks    dc.Prompt
+	// Panes is what Windows returns, and nil is a pane with an agent and a
+	// shell.
+	Panes []dc.WindowRow
 	// On answers a verb of Call and Do by its name. Its result fills what the
 	// app reads. A verb that is not in it changes nothing.
 	On map[string]func(machine string, params map[string]any) (any, error)
@@ -111,6 +114,13 @@ func (b *Backend) note(words ...string) error {
 }
 
 // Snapshot implements phone.Backend, as the other methods do.
+// Change changes the data while the app runs.
+func (b *Backend) Change(fn func()) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	fn()
+}
+
 func (b *Backend) Snapshot() phone.Snapshot {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -174,6 +184,12 @@ func (b *Backend) Call(m, verb string, params map[string]any, out any) error {
 }
 
 func (b *Backend) Windows(m, session string) ([]dc.WindowRow, error) {
+	b.mu.Lock()
+	panes := b.Panes
+	b.mu.Unlock()
+	if panes != nil {
+		return panes, b.note("windows", m, session)
+	}
 	return []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh"}, {ID: "w2", DisplayName: "shell"}}, b.note("windows", m, session)
 }
 

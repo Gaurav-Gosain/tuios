@@ -15,6 +15,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -100,7 +101,7 @@ func shots() []shot {
 			}
 			a.Redraw()
 			a.SetTab(phone.TabTerminal)
-			a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w20", Title: title}, false)
+			a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w1", Title: title}, false)
 		}
 	}
 	hold := func(x, y float32) func(*ui.Tester) {
@@ -173,6 +174,50 @@ func shots() []shot {
 		{name: "pane-select", prep: pane("web"), act: hold(120, 302)},
 		{name: "pane-paste", prep: pane("web"), act: hold(300, 270)},
 		{name: "pane-lost", prep: pane("refresh the tokens before they expire and keep the scopes", lost)},
+		{name: "terminal-lost", prep: func(a *phone.App, b *phonetest.Backend) { lost(b); a.SetTab(phone.TabTerminal) }},
+		{name: "terminal-long", prep: func(a *phone.App, b *phonetest.Backend) { long(b); a.SetTab(phone.TabTerminal) }},
+		{name: "terminal-none", prep: func(a *phone.App, b *phonetest.Backend) {
+			b.Panes = []dc.WindowRow{}
+			a.SetTab(phone.TabTerminal)
+		}},
+		{name: "terminal-new", prep: func(a *phone.App, b *phonetest.Backend) {
+			b.Machines = b.Machines[:1]
+			b.Machines[0].State = appui.State{Up: true}
+			a.SetTab(phone.TabTerminal)
+		}},
+		{name: "terminal-away", prep: func(a *phone.App, b *phonetest.Backend) {
+			b.Machines[0] = phonetest.Down(b.Machines[0])
+			b.Fail = phonetest.ErrOffline
+			a.SetTab(phone.TabTerminal)
+		}},
+		{name: "terminal-many", prep: func(a *phone.App, b *phonetest.Backend) { many(b); a.SetTab(phone.TabTerminal) }},
+		{name: "terminal-menu", prep: tab(phone.TabTerminal), act: click("Project menu")},
+		{name: "terminal-sessions", prep: tab(phone.TabTerminal), act: click("Other terminals, web")},
+		{name: "terminal-move", prep: tab(phone.TabTerminal), act: func(tt *ui.Tester) {
+			name := "Menu of auth-refresh"
+			if _, ok := tt.AccessNamed(name); !ok {
+				name = "Project menu"
+			}
+			click(name)(tt)
+			tt.Advance(time.Second)
+			click("Move the pane")(tt)
+		}},
+		{name: "terminal-drag", prep: func(a *phone.App, b *phonetest.Backend) { many(b); a.SetTab(phone.TabTerminal) }, act: func(tt *ui.Tester) {
+			tt.Advance(time.Second)
+			from, ok := tt.AccessNamed("Menu of auth-refresh")
+			to, _ := tt.AccessNamed("Terminal npm run dev")
+			if !ok {
+				return
+			}
+			at := ui.Point{X: from.Bounds.X + 60, Y: from.Bounds.Y + 20}
+			end := ui.Point{X: to.Bounds.X + to.Bounds.W/2, Y: to.Bounds.Y + to.Bounds.H - 15}
+			tt.FingerDown(at)
+			for i := range 8 {
+				k := float32(i+1) / 8
+				tt.FingerMove(ui.Point{X: at.X + (end.X-at.X)*k, Y: at.Y + (end.Y-at.Y)*k})
+			}
+		}},
+		{name: "terminal-closed", prep: tab(phone.TabTerminal), act: click("Close auth-refresh")},
 		{name: "more", prep: tab(phone.TabMore)},
 		{name: "more-away", prep: func(a *phone.App, b *phonetest.Backend) {
 			b.Machines[2] = phonetest.Down(b.Machines[2])
@@ -183,6 +228,17 @@ func shots() []shot {
 }
 
 var notice = func() {}
+
+func many(b *phonetest.Backend) {
+	b.Panes = nil
+	names := []string{"auth-refresh", "Shell", "npm run dev", "go test ./...", "logs", "psql"}
+	for i, n := range names {
+		b.Panes = append(b.Panes, dc.WindowRow{ID: "w" + strconv.Itoa(i+1), DisplayName: n, Workspace: 1})
+	}
+	for i := range 2 {
+		b.Panes = append(b.Panes, dc.WindowRow{ID: "z" + strconv.Itoa(i+1), DisplayName: "build " + strconv.Itoa(i+1), Workspace: 2})
+	}
+}
 
 func long(b *phonetest.Backend) {
 	m := &b.Machines[0]

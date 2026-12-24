@@ -79,12 +79,21 @@ func (a *App) renameSession(r Route) {
 			return
 		}
 		if _, ok := a.do(r.Machine, "rename-session", map[string]any{"session": r.Session, "name": v}, "The name of the project did not change"); ok {
-			a.later(func() { a.renamed(r.Machine, r.Session, v) })
+			a.later(func() { a.sessionRenamed(r.Machine, r.Session, v) })
 		}
 	})
 }
 
-func (a *App) renamed(machine, was, now string) {
+func (a *App) sessionRenamed(machine, was, now string) {
+	from, to := Route{Machine: machine, Session: was}, Route{Machine: machine, Session: now}
+	if st := a.known.all[from.key()]; st != nil {
+		delete(a.known.all, from.key())
+		a.known.all[to.key()] = st
+		st.at.Session, st.at.Title, st.was = now, now, was
+	}
+	if last := a.known.last; last.Machine == machine && last.Session == was {
+		a.usedNow(to)
+	}
 	for i := range a.places {
 		if p := &a.places[i]; p.Machine == machine && p.Session == was {
 			p.Session = now

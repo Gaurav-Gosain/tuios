@@ -116,7 +116,7 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 		return out
 	}, slices.Equal)
 	ui.Show(func() bool { return len(names.Get()) > 2 }, func() {
-		ui.Row().Style(s.Overflow(s.Scroll), s.NoShrink(true), s.MarginX(-margin), s.PaddingX(margin), s.PaddingBottom(4), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Overflow(s.ScrollX), s.NoShrink(true), s.MarginX(-margin), s.PaddingX(margin), s.PaddingBottom(4), s.Gap(6)).Children(func() {
 			ui.For(names, func(n string) string { return n }, func(n string) {
 				on := func() bool { return only.Get() == n }
 				word := n

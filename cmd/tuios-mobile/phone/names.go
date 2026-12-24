@@ -5,7 +5,12 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -84,4 +89,33 @@ func harnessName(h string) string {
 		return "gemini"
 	}
 	return h
+}
+
+// named is a name that may have symbols of a terminal font.
+func named(name func() string, f appui.Font, c s.Color) ui.Element {
+	return ui.Spans(func() []ui.Span { return nameSpans(name()) }).
+		Style(face(f), s.TextColor(c), shortLine())
+}
+
+func nameSpans(name string) []ui.Span {
+	var spans []ui.Span
+	add := func(text string, own bool) {
+		if text == "" {
+			return
+		}
+		face := s.Font(UIFont)
+		if own {
+			face = s.Font(symbolsFont)
+		}
+		spans = append(spans, ui.Span{Text: text, Style: face})
+	}
+	start, own := 0, false
+	for i, r := range name {
+		if is := unicode.Is(unicode.Co, r); is != own {
+			add(name[start:i], own)
+			start, own = i, is
+		}
+	}
+	add(name[start:], own)
+	return spans
 }

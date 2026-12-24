@@ -134,6 +134,7 @@ type App struct {
 	flying    map[string]string
 	draftsOff func()
 	form      *newForm
+	known     stages
 }
 
 // New is the app over b.
@@ -160,6 +161,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 func (a *App) View() {
 	c := ui.Current()
 	c.SetThemes(themeOf(false), themeOf(true))
+	c.SetMenuPresentation(ui.PopoverMenus)
 	post := c.Post
 	a.post.Store(&post)
 	a.after = c.After
@@ -215,6 +217,7 @@ func (a *App) step() {
 	a.change(func() {
 		a.snap = a.B.Snapshot()
 		a.syncTalks()
+		a.hideClosed()
 		for {
 			select {
 			case fn := <-a.pending:

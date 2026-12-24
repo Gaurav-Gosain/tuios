@@ -103,7 +103,7 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	if ps.flush {
 		bg = tone.Ground
 	}
-	pt.Fill(rect, bg, 12)
+	pt.Fill(rect, bg, 0)
 	if f.Cols <= 0 || f.Rows <= 0 {
 		return
 	}

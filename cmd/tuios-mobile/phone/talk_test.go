@@ -32,10 +32,6 @@ type talkBack struct {
 	queue   []Queued
 }
 
-func (b *talkBack) OpenPane(string, string, string, func()) Pane {
-	return artPane{termview.New(80, 24, termview.Palette{}, func() {})}
-}
-
 func (b *talkBack) Snapshot() Snapshot {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -57,6 +53,14 @@ func (b *talkBack) called(words string) bool {
 func (b *talkBack) AskRights(string) Rights { return b.m.Rights }
 func (b *talkBack) Refresh()                {}
 func (b *talkBack) Retry(string)            {}
+
+func (b *talkBack) Windows(string, string) ([]dc.WindowRow, error) {
+	return nil, errors.New("none")
+}
+
+func (b *talkBack) OpenPane(string, string, string, func()) Pane {
+	return artPane{termview.New(24, 8, termview.Palette{}, nil)}
+}
 
 func (b *talkBack) Queue(_ string, q dc.QueuedPrompt) (string, error) {
 	b.mu.Lock()

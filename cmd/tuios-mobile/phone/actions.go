@@ -67,7 +67,9 @@ func (a *App) runAction(r Route, id string) {
 			a.stepWindow(r, id == actionNextWindow)
 		}
 	case actionNextSession, actionPrevSession:
-		a.stepSession(r, id == actionNextSession)
+		if a.term.stage == nil || !a.term.stage(id) {
+			a.stepSession(r, id == actionNextSession)
+		}
 	}
 }
 

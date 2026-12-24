@@ -210,12 +210,13 @@ func TestLongPressAndDragChoosesText(t *testing.T) {
 	if strings.Count(text, "\n") < 2 || f.first(t) != before {
 		t.Fatalf("dragging from %q chose %q and showed line %d, not %d", word, text, f.first(t), before)
 	}
+	f.x, f.y = 300, 450
 	f.down()
 	f.drag(0, 120, 20)
 	f.rest()
 	f.up()
 	if f.p.Term().SelectedText() != text || f.first(t) >= before-3 {
-		t.Fatalf("a drag after it chose %q and showed line %d", f.p.Term().SelectedText(), f.first(t))
+		t.Fatalf("a drag after it chose %q for %q and showed line %d, not over %d", f.p.Term().SelectedText(), text, f.first(t), before-3)
 	}
 }
 
@@ -280,10 +281,18 @@ func TestSideSwipe(t *testing.T) {
 				other.up(f.x+40, f.y)
 			}
 			f.up()
-			time.Sleep(30 * time.Millisecond)
-			frames(tt)
-			if top, _ := a.peekTop(); top.Session+" "+top.Window != c.want {
-				t.Fatalf("the swipe shows %q, want %q", top.Session+" "+top.Window, c.want)
+			var got string
+			for range 200 {
+				frames(tt)
+				top, _ := a.peekTop()
+				st := a.stageOf(top)
+				if got = top.Session + " " + a.paneIn(st, a.panes(st)); got == c.want {
+					break
+				}
+				time.Sleep(time.Millisecond)
+			}
+			if got != c.want {
+				t.Fatalf("the swipe shows %q, want %q", got, c.want)
 			}
 		})
 	}

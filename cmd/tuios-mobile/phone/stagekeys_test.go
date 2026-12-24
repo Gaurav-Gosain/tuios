@@ -1,0 +1,164 @@
+package phone
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+// endingPane is a terminal whose program may end.
+type endingPane struct {
+	typedPane
+	ended   bool
+	changed func()
+}
+
+func (p *endingPane) Closed() bool { return p.ended }
+
+type shellsBackend struct {
+	artBackend
+	ws    []dc.WindowRow
+	may   map[string]bool
+	panes map[string]*endingPane
+}
+
+func inShells(names ...string) *shellsBackend {
+	b := &shellsBackend{panes: map[string]*endingPane{}}
+	for _, n := range names {
+		b.ws = append(b.ws, dc.WindowRow{ID: n, DisplayName: n})
+	}
+	return b
+}
+
+func (b *shellsBackend) Snapshot() Snapshot {
+	m := Machine{Name: "m", Status: dc.TransportStatus{State: dc.TransportUp}, State: appui.State{Up: true, Opened: 1, Read: 1, Sessions: []dc.SessionRow{{Name: "s"}}}}
+	if b.may != nil {
+		m.Rights = Rights{May: b.may}
+	}
+	return Snapshot{Machines: []Machine{m}, Keyboard: true}
+}
+
+func (b *shellsBackend) Windows(string, string) ([]dc.WindowRow, error) { return b.ws, nil }
+
+func (b *shellsBackend) OpenPane(_, _, window string, changed func()) Pane {
+	p := &endingPane{typedPane: typedPane{artPane: artPane{termview.New(40, 12, termview.Palette{}, nil)}}, changed: changed}
+	b.panes[window] = p
+	return p
+}
+
+func openShells(t *testing.T, b *shellsBackend) (*App, *ui.Tester) {
+	t.Helper()
+	r := onePane(b.ws[0].ID)
+	r.Title = b.ws[0].DisplayName
+	a, tt := openWith(t, b, r, nil, 1376, 1032, 1)
+	for range 200 {
+		if frames(tt); len(b.panes) == len(b.ws) {
+			return a, tt
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("%d of %d panes show", len(b.panes), len(b.ws))
+	return nil, nil
+}
+
+func (a *App) paneNow() string {
+	st := a.stageOf(onePane("one"))
+	return a.paneIn(st, a.panes(st))
+}
+
+// TestTypingGoesOnAfterAPaneCloses: when the pane in use goes, the next keys
+// reach the one that takes its place, with no touch in between.
+func TestTypingGoesOnAfterAPaneCloses(t *testing.T) {
+	for name, end := range map[string]func(a *App, b *shellsBackend){
+		"the person closes it": func(a *App, _ *shellsBackend) { a.closePane(onePane("one")) },
+		"its program ends": func(_ *App, b *shellsBackend) {
+			b.panes["one"].ended = true
+			b.panes["one"].changed()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := inShells("one", "two")
+			a, tt := openShells(t, b)
+			tt.Type("a")
+			end(a, b)
+			frames(tt)
+			if now := a.paneNow(); now != "two" {
+				t.Fatalf("the pane in use is %q", now)
+			}
+			tt.Type("b")
+			frames(tt)
+			if one, two := b.panes["one"].got, b.panes["two"].got; one != "a" || two != "b" {
+				t.Fatalf("the first pane got %q and the next one %q", one, two)
+			}
+		})
+	}
+}
+
+// TestLastTextOfAnEndedPaneStays: a device that may not close panes keeps one
+// whose program ended, to read it.
+func TestLastTextOfAnEndedPaneStays(t *testing.T) {
+	b := inShells("one", "two")
+	b.may = map[string]bool{"list": true, "write": false}
+	a, tt := openShells(t, b)
+	b.panes["one"].ended = true
+	b.panes["one"].changed()
+	frames(tt)
+	if now := a.paneNow(); now != "one" {
+		t.Fatalf("the pane in use is %q", now)
+	}
+}
+
+// TestNextPaneByKeys: the keys for the next pane go through the panes on the
+// screen and come round.
+func TestNextPaneByKeys(t *testing.T) {
+	a, tt := openShells(t, inShells("one", "two", "three"))
+	for _, want := range []string{"two", "three", "one"} {
+		a.runAction(onePane("one"), actionNextWindow)
+		frames(tt)
+		if now := a.paneNow(); now != want {
+			t.Fatalf("the pane in use is %q, want %q", now, want)
+		}
+	}
+}
+
+// TestPaneNames: a pane without a name of its own is called by its program, or
+// by its folder. Two alike get a number, and no id shows.
+func TestPaneNames(t *testing.T) {
+	id := func(n string) string { return n + "acbd6aa-1111" }
+	b := &shellsBackend{ws: []dc.WindowRow{
+		{ID: id("1"), Title: "Terminal 1acbd6aa", DisplayName: "Terminal 1acbd6aa", Foreground: "/usr/bin/vim notes/a.md", Cwd: "/home/me/src"},
+		{ID: id("2"), Title: "Terminal 2acbd6aa", Foreground: "-zsh", Cwd: "/home/me/src/"},
+		{ID: id("3"), Foreground: "fish", Cwd: "/home/me/src"},
+		{ID: id("4"), Cwd: "/home/me"},
+		{ID: id("5"), Cwd: "/"},
+		{ID: id("6")},
+		{ID: id("7"), DisplayName: "api"},
+		{ID: id("8"), Title: "api"},
+		{ID: id("9"), Foreground: "api"},
+	}}
+	ws, _ := New(b, Hooks{}, Settings{}).windowsOf("m", "s")
+	for i, want := range []string{"vim", "src", "src 2", "~", "/", "Shell", "api", "api", "api 3"} {
+		if got := windowTitle(ws[i]); got != want {
+			t.Errorf("pane %d is called %q, want %q", i+1, got, want)
+		}
+	}
+	if b.ws[0].DisplayName != "Terminal 1acbd6aa" {
+		t.Error("the names changed the rows of the backend")
+	}
+}
+
+// TestNoIDOnTheScreen: no name that tuios makes from an id shows.
+func TestNoIDOnTheScreen(t *testing.T) {
+	b := inShells()
+	b.ws = []dc.WindowRow{{ID: "9acbd6aa-1", Title: "Terminal 9acbd6aa", Cwd: "/home/me/web"}, {ID: "8acbd6aa-1", Title: "Terminal 8acbd6aa", Cwd: "/home/me/web"}}
+	_, tt := openShells(t, b)
+	if all := strings.Join(tt.Texts(), "\n"); strings.Contains(all, "acbd6aa") || !strings.Contains(all, "web 2") {
+		t.Errorf("the screen shows %q", all)
+	}
+}

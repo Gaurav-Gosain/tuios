@@ -155,8 +155,8 @@ func (a *App) page(r Route) {
 		a.addPage()
 	case routeMachine:
 		a.machinePage(r)
-	case routePane:
-		a.panePage(r)
+	case routeSession, routePane:
+		a.session(r, a.tab.Peek(), false)
 	default:
 		a.todoPage(r)
 	}

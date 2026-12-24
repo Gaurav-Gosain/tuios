@@ -43,7 +43,15 @@ func (a *App) look() {
 	covered := a.newOpen.Peek()
 	r, over := a.peekTop()
 	wide := a.lay != nil && a.isWide()
+	if !over && a.tab.Peek() == TabTerminal {
+		r = a.lastStage()
+		over = r.Machine != ""
+	}
 	if over && !covered && r.full() {
+		if r.Kind == routeSession || r.Kind == routePane {
+			st := a.stageOf(r)
+			r = st.route(a.paneIn(st, a.panes(st)))
+		}
 		now.page = r.key()
 	}
 	home := a.tab.Peek() == TabHome && !covered && (wide || !over)

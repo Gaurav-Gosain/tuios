@@ -57,9 +57,9 @@ func (a *App) pane(r Route) *openPane {
 	if p := a.term.open[k]; p != nil {
 		return p
 	}
-	p := &openPane{a: a, route: r, state: ui.NewSignal(paneHealth{})}
+	p := &openPane{a: a, route: r}
 	p.Pane = a.B.OpenPane(r.Machine, r.Session, r.Window, p.changed)
-	p.state.Set(p.health())
+	p.state = ui.NewSignal(p.health())
 	a.term.open[k] = p
 	return p
 }
