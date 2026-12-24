@@ -22,6 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/tailnet"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -126,6 +127,8 @@ type backend struct {
 	layouts sync.Map
 
 	trpOff map[string]time.Time
+
+	node *tailnet.Node
 }
 
 const trpAgain = 10 * time.Minute
@@ -152,11 +155,18 @@ func (b *backend) trpRests(m saved) bool {
 }
 
 func newBackend(dir string, changed func()) (*backend, error) {
+	return newBackendOn(dir, changed, nil)
+}
+
+func newBackendOn(dir string, changed func(), node *tailnet.Node) (*backend, error) {
 	signer, pub, err := dial.LoadKeyFrom(deviceKey(runtime.GOOS, dir, mygo.Secrets), "tuios-mobile")
 	if err != nil {
 		return nil, fmt.Errorf("this phone's key: %w", err)
 	}
-	b := &backend{dir: dir, signer: signer, pub: strings.TrimSpace(pub), changed: changed}
+	b := &backend{dir: dir, signer: signer, pub: strings.TrimSpace(pub), changed: changed, node: node}
+	if node != nil {
+		node.Wake()
+	}
 	var list []saved
 	if data, err := os.ReadFile(filepath.Join(dir, "machines.json")); err == nil {
 		_ = json.Unmarshal(data, &list)
@@ -510,6 +520,7 @@ func (b *backend) Pair(ctx context.Context, link, name string, progress func(pho
 	if l.Machine == "" {
 		l.Machine = "machine"
 	}
+	l.Tailnet = b.tailnet()
 	progress(phone.PairStep{Machine: l.Machine, Check: l.Check(b.pub)})
 	if name = phone.DeviceName(name); name == "" {
 		name = b.DeviceName()
@@ -594,6 +605,9 @@ func (b *backend) networkChanged() {
 	b.mu.Lock()
 	conns := slices.Clone(b.conns)
 	b.mu.Unlock()
+	if b.node != nil {
+		b.node.NetworkChanged("")
+	}
 	log.Printf("the network changed: links checked")
 	for _, c := range conns {
 		c.retry()
@@ -888,6 +902,7 @@ func (b *backend) pause() {
 	for _, c := range conns {
 		c.stop()
 	}
+	b.restTailnet()
 	log.Printf("links paused: the app is in the background")
 }
 
@@ -896,6 +911,9 @@ func (b *backend) resumeLocked() bool {
 		return false
 	}
 	b.paused = false
+	if b.node != nil {
+		b.node.Wake()
+	}
 	for i, c := range b.conns {
 		b.conns[i] = b.start(c.saved())
 	}
@@ -1120,7 +1138,7 @@ func (c *conn) machine() phone.Machine {
 		m.Addrs = []string{"tuios://" + c.m.TRPAddr}
 	}
 	if m.Up() {
-		m.Via, m.Addr = c.via, c.m.Addr
+		m.Via, m.Addr, m.Way = c.via, c.m.Addr, c.b.way(c.t)
 		if c.via != "SSH" {
 			m.Addr = c.m.TRPAddr
 		}
@@ -1229,27 +1247,16 @@ func (c *conn) adopt(ctx context.Context, o *opened) bool {
 func (c *conn) run(ctx context.Context) {
 	wait := time.Second
 	for ctx.Err() == nil {
-		t, via, addr, err := c.dial(ctx)
+		o, detail, err := c.connect(ctx)
 		if err == nil {
-			var o *opened
-			var detail string
-			if o, detail, err = c.open(t, via, addr); err == nil {
-				for o != nil && c.adopt(ctx, o) {
-					o = c.follow(ctx, o)
-				}
-				wait = time.Second
-				continue
+			for o != nil && c.adopt(ctx, o) {
+				o = c.follow(ctx, o)
 			}
-			if m := c.saved(); via != "SSH" && len(m.sshAddrs()) > 0 && ctx.Err() == nil {
-				log.Printf("%s: tuios:// did not answer, so ssh: %v", m.Name, err)
-				c.b.restTRP(m)
-				continue
-			}
-			c.b.tryTRP(c.saved())
-			c.failed(err, detail)
-		} else {
-			c.failed(err, "")
+			wait = time.Second
+			continue
 		}
+		c.b.tryTRP(c.saved())
+		c.failed(err, detail)
 		if c.rest(ctx, wait) {
 			wait = time.Second
 		} else {
@@ -1266,6 +1273,9 @@ const (
 	besideAfter = 3 * time.Second
 	besideWait  = 20 * time.Second
 	moveAfter   = 9 * time.Second
+
+	trpBesideFirst = 3 * time.Second
+	trpBesideMax   = 10 * time.Minute
 )
 
 func (c *conn) rest(ctx context.Context, wait time.Duration) (changed bool) {
@@ -1309,9 +1319,15 @@ func (c *conn) follow(ctx context.Context, o *opened) (next *opened) {
 	var route string
 	var down, routed time.Time
 	var beside *besideSSH
+	var trp *trpTry
+	gap := trpBesideFirst
+	again := time.Now().Add(gap)
 	defer func() {
 		if beside != nil {
 			beside.drop()
+		}
+		if trp != nil {
+			trp.drop()
 		}
 	}()
 	for {
@@ -1319,11 +1335,23 @@ func (c *conn) follow(ctx context.Context, o *opened) (next *opened) {
 		if beside != nil {
 			ssh = beside.up
 		}
+		var better <-chan trpGot
+		if trp != nil {
+			better = trp.got
+		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-check.C:
 		case <-c.moved:
+		case r := <-better:
+			trp = nil
+			if r.o != nil {
+				log.Printf("%s: moved from ssh to tuios://", c.name())
+				return r.o
+			}
+			gap = min(2*gap, trpBesideMax)
+			again = time.Now().Add(gap)
 		case got := <-ssh:
 			beside = nil
 			if got != nil && t.Status().State != dc.TransportUp {
@@ -1348,6 +1376,9 @@ func (c *conn) follow(ctx context.Context, o *opened) (next *opened) {
 			}
 			if link != nil {
 				c.use(link.Addr())
+			}
+			if m := c.saved(); o.via == "SSH" && trp == nil && time.Now().After(again) && c.mayTRP(m) {
+				trp = c.tryTRP(ctx, m)
 			}
 			continue
 		}
@@ -1423,41 +1454,133 @@ func (c *conn) sshBeside(ctx context.Context) *besideSSH {
 
 func (c *conn) dialSSH(m saved) (*dial.SSHLink, error) {
 	return dial.NewSSHLink(dial.SSHConfig{
-		Addr: m.Addr, Addrs: m.Addrs, User: m.User, Command: m.Command, Device: m.Device,
+		Addr: m.Addr, Addrs: m.Addrs, Tailnet: c.b.tailnet(), User: m.User, Command: m.Command, Device: m.Device,
 		Key: c.b.signer, HostKey: m.HostKey, KnownHostFile: c.pins,
 		ClientVersion: appVersion,
 	})
 }
 
-func (c *conn) dial(ctx context.Context) (t dc.Transport, via, addr string, err error) {
+type trpTry struct {
+	cancel context.CancelFunc
+	got    chan trpGot
+}
+
+type trpGot struct {
+	o      *opened
+	detail string
+	err    error
+}
+
+func (s *trpTry) drop() {
+	s.cancel()
+	go func() {
+		if r := <-s.got; r.o != nil {
+			_ = r.o.t.Close()
+		}
+	}()
+}
+
+func (m saved) overSSH() bool { return m.Addr != "" && !trpclient.IsURI(m.Addr) }
+
+func (c *conn) mayTRP(m saved) bool {
+	return m.TRPAddr != "" && m.TRPPin != "" && !(m.overSSH() && c.b.trpRests(m))
+}
+
+func (c *conn) tryTRP(ctx context.Context, m saved) *trpTry {
+	ctx, cancel := context.WithCancel(ctx)
+	s := &trpTry{cancel: cancel, got: make(chan trpGot, 1)}
+	go func() {
+		defer cancel()
+		o, detail, err := c.openTRP(ctx, m)
+		if o != nil && ctx.Err() != nil {
+			_ = o.t.Close()
+			o, err = nil, ctx.Err()
+		}
+		s.got <- trpGot{o, detail, err}
+	}()
+	return s
+}
+
+func (c *conn) openTRP(ctx context.Context, m saved) (o *opened, detail string, err error) {
+	pin, err := transport.ParsePin(m.TRPPin)
+	if err != nil {
+		return nil, "", errNoTRPPin
+	}
+	t, at, err := dial.DialTRP(ctx, dial.TRPConfig{Addrs: m.trpAddrs(), Tailnet: c.b.tailnet(), Pin: pin, Key: c.b.signer, Device: m.Device, ClientVersion: appVersion})
+	hello := false
+	if err == nil {
+		o, detail, err = c.open(t, "tuios://", at)
+		hello = err != nil
+	} else {
+		_, hello = errors.AsType[*dial.HelloError](err)
+	}
+	if hello && m.overSSH() && ctx.Err() == nil {
+		c.b.restTRP(m)
+	}
+	return o, detail, err
+}
+
+var errNoTRPPin = errors.New("the pin of the TRP server is not known. Remove this machine and add it again with ?pin= in the address")
+
+const sshAfter = 1500 * time.Millisecond
+
+func (c *conn) connect(ctx context.Context) (o *opened, detail string, err error) {
 	m := c.saved()
-	var trpErr error
-	overSSH := m.Addr != "" && !trpclient.IsURI(m.Addr)
-	if m.TRPAddr != "" && m.TRPPin != "" && !(overSSH && c.b.trpRests(m)) {
-		pin, err := transport.ParsePin(m.TRPPin)
-		if err == nil {
-			t, at, derr := dial.DialTRP(ctx, dial.TRPConfig{Addrs: m.trpAddrs(), Pin: pin, Key: c.b.signer, Device: m.Device, ClientVersion: appVersion})
-			if derr == nil {
-				return t, "tuios://", at, nil
+	if !c.mayTRP(m) {
+		if !m.overSSH() {
+			return nil, "", errNoTRPPin
+		}
+		return c.openSSH(m)
+	}
+	try := c.tryTRP(ctx, m)
+	late := time.NewTimer(sshAfter)
+	defer late.Stop()
+	var beside *besideSSH
+	var ssh <-chan *opened
+	for {
+		select {
+		case r := <-try.got:
+			if r.o != nil {
+				if beside != nil {
+					beside.drop()
+				}
+				return r.o, "", nil
 			}
-			trpErr = derr
-			log.Printf("%s: tuios:// did not connect, so ssh: %v", m.Name, derr)
-			if _, ok := errors.AsType[*dial.HelloError](derr); ok && overSSH {
-				c.b.restTRP(m)
+			if !m.overSSH() || ctx.Err() != nil {
+				if beside != nil {
+					beside.drop()
+				}
+				return nil, r.detail, r.err
+			}
+			log.Printf("%s: tuios:// did not connect, so ssh: %v", m.Name, r.err)
+			if beside != nil {
+				if o := <-ssh; o != nil {
+					return o, "", nil
+				}
+			}
+			return c.openSSH(m)
+		case <-late.C:
+			if m.overSSH() {
+				beside = c.sshBeside(ctx)
+				ssh = beside.up
+			}
+		case o := <-ssh:
+			beside, ssh = nil, nil
+			if o != nil {
+				log.Printf("%s: tuios:// is slow, so ssh", m.Name)
+				try.drop()
+				return o, "", nil
 			}
 		}
 	}
-	if !overSSH {
-		if trpErr == nil {
-			trpErr = errors.New("the pin of the TRP server is not known. Remove this machine and add it again with ?pin= in the address")
-		}
-		return nil, "", "", trpErr
-	}
+}
+
+func (c *conn) openSSH(m saved) (o *opened, detail string, err error) {
 	link, err := c.dialSSH(m)
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", err
 	}
-	return link, "SSH", "", nil
+	return c.open(link, "SSH", "")
 }
 
 func (c *conn) learnTRP(r *dc.Remote) {

@@ -23,7 +23,10 @@ type Machine struct {
 	// Via names the transport in use, "tuios://" or "SSH", and Addr the
 	// address in use. Both are empty while the phone is not connected.
 	Via, Addr string
-	Status    dc.TransportStatus
+	// Way says how the packets go, in plain words: direct, over Tailscale, or
+	// relayed by it. It is empty when it is not known.
+	Way    string
+	Status dc.TransportStatus
 	// Advice says what to do about a failed connection, in plain words.
 	Advice string
 	State  appui.State
@@ -77,7 +80,11 @@ func (m Machine) Over() string {
 	if m.Addr == "" {
 		return m.Via
 	}
-	return m.Via + ", " + strings.TrimPrefix(m.Addr, "tuios://")
+	over := m.Via + ", " + strings.TrimPrefix(m.Addr, "tuios://")
+	if m.Way != "" {
+		over = m.Way + ", " + over
+	}
+	return over
 }
 
 // ErrNameInUse says that the computer has another device of this name.
