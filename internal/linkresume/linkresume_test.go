@@ -14,6 +14,12 @@ import (
 func attachPair(t *testing.T, a, b *Conn) (net.Conn, net.Conn) {
 	t.Helper()
 	pa, pb := net.Pipe()
+	attachOver(t, a, b, pa, pb)
+	return pa, pb
+}
+
+func attachOver(t *testing.T, a, b *Conn, pa, pb net.Conn) {
+	t.Helper()
 	ra, rb := a.Received(), b.Received()
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -27,7 +33,22 @@ func attachPair(t *testing.T, a, b *Conn) (net.Conn, net.Conn) {
 		}
 	})
 	wg.Wait()
-	return pa, pb
+}
+
+type breaksMidWrite struct {
+	net.Conn
+	left int
+}
+
+func (c *breaksMidWrite) Write(p []byte) (int, error) {
+	if len(p) < c.left {
+		c.left -= len(p)
+		return c.Conn.Write(p)
+	}
+	n, _ := c.Conn.Write(p[:c.left])
+	c.left = 0
+	_ = c.Close()
+	return n, io.ErrClosedPipe
 }
 
 func payload(n int, seed uint64) []byte {
@@ -41,7 +62,9 @@ func payload(n int, seed uint64) []byte {
 
 // TestStreamGoesOnAcrossCarrierLoss sends 3 MB each way while the carrier
 // breaks again and again, and checks that each side reads exactly what the
-// other wrote, in order, with no gap and no repeat.
+// other wrote, in order, with no gap and no repeat. A carrier breaks after
+// 512 KB one way, not after a time, so a fast machine sees the cuts too. That
+// is twice the window, so each attach ends before its carrier breaks.
 //
 // How it could pass wrongly: a resume that sends nothing again would lose
 // bytes, and one that sends too much would repeat them. Both show up as a
@@ -50,7 +73,11 @@ func TestStreamGoesOnAcrossCarrierLoss(t *testing.T) {
 	a, b := New(Options{Window: 256 << 10}), New(Options{Window: 256 << 10})
 	defer a.Close()
 	defer b.Close()
-	pa, _ := attachPair(t, a, b)
+	attach := func() {
+		pa, pb := net.Pipe()
+		attachOver(t, a, b, &breaksMidWrite{Conn: pa, left: 512 << 10}, &breaksMidWrite{Conn: pb, left: 512 << 10})
+	}
+	attach()
 
 	const size = 3 << 20
 	ab, ba := payload(size, 1), payload(size, 2)
@@ -65,24 +92,19 @@ func TestStreamGoesOnAcrossCarrierLoss(t *testing.T) {
 	done := make(chan struct{})
 	go func() { wg.Wait(); close(done) }()
 	cuts := 0
-	for cuts < 20 {
+	timeout := time.After(30 * time.Second)
+	for running := true; running; {
 		select {
 		case <-done:
-		case <-time.After(5 * time.Millisecond):
-			_ = pa.Close()
-			for a.Attached() || b.Attached() {
-				time.Sleep(time.Millisecond)
+			running = false
+		case <-timeout:
+			t.Fatal("the transfer did not finish")
+		case <-time.After(time.Millisecond):
+			if !a.Attached() && !b.Attached() {
+				attach()
+				cuts++
 			}
-			pa, _ = attachPair(t, a, b)
-			cuts++
-			continue
 		}
-		break
-	}
-	select {
-	case <-done:
-	case <-time.After(30 * time.Second):
-		t.Fatal("the transfer did not finish")
 	}
 	if errA != nil || errB != nil {
 		t.Fatalf("read errors: %v %v", errA, errB)
@@ -90,8 +112,8 @@ func TestStreamGoesOnAcrossCarrierLoss(t *testing.T) {
 	if !bytes.Equal(gotB, ab) || !bytes.Equal(gotA, ba) {
 		t.Fatalf("ASSERTION: bytes differ after %d cuts: got %d and %d bytes of %d", cuts, len(gotB), len(gotA), size)
 	}
-	if cuts == 0 {
-		t.Fatal("ASSERTION: the carrier was never cut, so the test proved nothing")
+	if cuts < 5 {
+		t.Fatalf("ASSERTION: the carrier was cut %d times, want at least 5", cuts)
 	}
 }
 
