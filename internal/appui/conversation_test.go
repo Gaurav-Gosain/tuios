@@ -128,3 +128,15 @@ func TestBlockRetryAndUpdates(t *testing.T) {
 		t.Fatalf("helper %+v turn %+v", h, turn)
 	}
 }
+
+func TestBlocksBeforeTheFirstPage(t *testing.T) {
+	var c Conversation
+	c.Blocks()
+	if c.Loaded() {
+		t.Fatal("looking for blocks marked an empty conversation as loaded")
+	}
+	c.Take(Page{Older: "page1"})
+	if c.Older() != "page1" {
+		t.Fatal("lost the cursor for older entries")
+	}
+}

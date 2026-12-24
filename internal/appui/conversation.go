@@ -377,7 +377,12 @@ func (c *Conversation) Blocks() []Block {
 		return c.blocks
 	}
 	if c.at == nil {
-		c.restart(Page{Entries: c.Entries})
+		if len(c.Entries) == 0 {
+			return nil
+		}
+		c.dirty = map[string]bool{}
+		c.keys = map[string]string{}
+		c.index()
 	}
 	old := make(map[string]*Block, len(c.blocks))
 	for i := range c.blocks {
