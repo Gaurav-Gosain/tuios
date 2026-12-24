@@ -23,7 +23,7 @@ require (
 	golang.org/x/term v0.49.0
 	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6
 	tuios.dev/trp v0.0.0-20261223001110-fec000638166
-	tuios.dev/vt v0.3.4-0.20261224063906-0ae8bdcb6759
+	tuios.dev/vt v0.3.4-0.20261224215129-60f6693d98cb
 )
 
 require (
@@ -72,18 +72,18 @@ require (
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
 	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e // indirect
 	tuios.dev/cellstr v0.0.0-20261223124445-0041a8868fd7 // indirect
-	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
+	tuios.dev/glint v0.0.0-20261224215130-cc50a0b51c6d // indirect
 	tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a // indirect
-	tuios.dev/loom v0.2.3-0.20261224054107-5738ff22b65a // indirect
+	tuios.dev/loom v0.2.3-0.20261224215219-2c5861338564 // indirect
 	tuios.dev/plot v0.2.3-0.20261223234558-aa63f2ae7ed3 // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de // indirect
 	tuios.dev/sketch v0.4.1-0.20261223234610-b54b39cece46 // indirect
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect
 	tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40 // indirect
-	tuios.dev/ui v0.0.0-20261224054045-da919550c2c5 // indirect
-	tuios.dev/ui/chart v0.0.0-20261224054101-3de428025266 // indirect
-	tuios.dev/ui/cli v0.0.0-20261224054122-18010fba0f27 // indirect
+	tuios.dev/ui v0.0.0-20261224215205-1f9cc597d2e5 // indirect
+	tuios.dev/ui/chart v0.0.0-20261224215212-5a6ea42d0b95 // indirect
+	tuios.dev/ui/cli v0.0.0-20261224215234-06800e9ae276 // indirect
 )
 
 replace github.com/Gaurav-Gosain/tuios => ../..

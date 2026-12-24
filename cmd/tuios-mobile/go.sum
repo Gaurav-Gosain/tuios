@@ -132,8 +132,8 @@ tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e h1:fiUtw8Ku9jP4cLxkSE1pdtmmyuC
 tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e/go.mod h1:Z+lQT92QwWET03XqmcnbOkTyg9GIZ8TIof820IBtQ8U=
 tuios.dev/cellstr v0.0.0-20261223124445-0041a8868fd7 h1:sgVVR04qwaT/+PADESXlCweqsYJnJm5AVLMU/DPKirg=
 tuios.dev/cellstr v0.0.0-20261223124445-0041a8868fd7/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
-tuios.dev/glint v0.0.0-20261218134205-1310751152f9 h1:/bv76u+bkL3S0a0i4szixObAwbwZNiVdTi2n9L6jmqA=
-tuios.dev/glint v0.0.0-20261218134205-1310751152f9/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
+tuios.dev/glint v0.0.0-20261224215130-cc50a0b51c6d h1:lqIijabISkYfbgNBvQF0O1GUbvhvkILHvnOny0OvrfA=
+tuios.dev/glint v0.0.0-20261224215130-cc50a0b51c6d/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
 tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a h1:Qge2KlXdSTjf3k1XuYBOlvl7K0tVnEVu1Am+BCEzqrc=
 tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a/go.mod h1:nZuENAPHqs5deMf/IX00Gyp1+fwsnJ1RzhlAcaE/Eg8=
 tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 h1:m+WPWnFcRPcQ6Xii7wK+8EMP0XfqOSzQ17EoYKzIu6k=
@@ -146,7 +146,7 @@ tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b h1:Ko4LWog3g9S9+z6zbkOjqQp
 tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40 h1:5seBrajfcGQbz6koR/alvXvrCFoNxlWCrwm0FDGAeYQ=
 tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
-tuios.dev/ui v0.0.0-20261224054045-da919550c2c5 h1:mfCmSmDW6DDeAv7v9Y1o3dmTaxWNaErl5Hu0EusDG4E=
-tuios.dev/ui v0.0.0-20261224054045-da919550c2c5/go.mod h1:9J4/8YbK4T+LS2roolYldZEv7qyKf9+AjkRta2e4IFs=
-tuios.dev/vt v0.3.4-0.20261224063906-0ae8bdcb6759 h1:iMNWcI8hG1vonssf/3g+4gFPhZoIoIMLKu8VWT3l88U=
-tuios.dev/vt v0.3.4-0.20261224063906-0ae8bdcb6759/go.mod h1:mid26iehmVBLYu4Bu0dIP+92I2uU6NLdYVfdgWHTbsc=
+tuios.dev/ui v0.0.0-20261224215205-1f9cc597d2e5 h1:TzWNM8ZxsH9joL/fCiV67QOqkbTYkAXcK/mCbsSD8bg=
+tuios.dev/ui v0.0.0-20261224215205-1f9cc597d2e5/go.mod h1:1qX9NunRWYcSU1pojddRfu5OwbPdlUkpUBOxUZo8AXg=
+tuios.dev/vt v0.3.4-0.20261224215129-60f6693d98cb h1:dYyxnlmocOXR9Y3fzuVUkJ+ftOluWX8qjYtj5EQTtPk=
+tuios.dev/vt v0.3.4-0.20261224215129-60f6693d98cb/go.mod h1:mid26iehmVBLYu4Bu0dIP+92I2uU6NLdYVfdgWHTbsc=

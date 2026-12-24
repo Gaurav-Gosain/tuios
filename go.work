@@ -36,8 +36,6 @@ replace tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de => ./progstatu
 
 replace tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b => ./swatch
 
-replace tuios.dev/glint v0.0.0-20261218134205-1310751152f9 => ./glint
-
 replace tuios.dev/trp v0.0.0-20261223001110-fec000638166 => ./trp
 
 replace tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640 => ./cellstr
@@ -54,12 +52,14 @@ replace tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40 => ./tml
 
 replace tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a => ./harness
 
-replace tuios.dev/loom v0.2.3-0.20261224054107-5738ff22b65a => ./loom
+replace tuios.dev/glint v0.0.0-20261224215130-cc50a0b51c6d => ./glint
 
-replace tuios.dev/ui v0.0.0-20261224054045-da919550c2c5 => ./ui
+replace tuios.dev/loom v0.2.3-0.20261224215219-2c5861338564 => ./loom
 
-replace tuios.dev/ui/chart v0.0.0-20261224054101-3de428025266 => ./ui/chart
+replace tuios.dev/ui v0.0.0-20261224215205-1f9cc597d2e5 => ./ui
 
-replace tuios.dev/ui/cli v0.0.0-20261224054122-18010fba0f27 => ./ui/cli
+replace tuios.dev/ui/chart v0.0.0-20261224215212-5a6ea42d0b95 => ./ui/chart
 
-replace tuios.dev/vt v0.3.4-0.20261224063906-0ae8bdcb6759 => ./vt
+replace tuios.dev/ui/cli v0.0.0-20261224215234-06800e9ae276 => ./ui/cli
+
+replace tuios.dev/vt v0.3.4-0.20261224215129-60f6693d98cb => ./vt
