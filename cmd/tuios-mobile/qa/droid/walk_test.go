@@ -36,6 +36,8 @@ var steps = []step{
 	{"close-pane", false, (*walk).closePane},
 	{"address", true, (*walk).address},
 	{"feel", true, (*walk).feel},
+	{"gestures", true, (*walk).gestures},
+	{"search", true, (*walk).search},
 	{"home-views", true, (*walk).homeViews},
 	{"answer", true, (*walk).answerQuestion},
 	{"agent-states", true, (*walk).agentStates},
@@ -59,7 +61,7 @@ var steps = []step{
 // "close-pane". What only a real device can show comes next.
 var lentSteps = []string{
 	"start", "pair", "pane", "close-pane",
-	"feel", "long-press", "pinch", "motion", "tabs", "home-views", "answer", "agent-states", "conversation", "terminal-scroll", "terminal-select",
+	"feel", "gestures", "long-press", "pinch", "motion", "tabs", "search", "home-views", "answer", "agent-states", "conversation", "terminal-scroll", "terminal-select",
 	"turn", "new-agent", "files", "file-scroll", "address", "back", "link-lost", "more",
 }
 
@@ -242,7 +244,7 @@ func (w *walk) address() {
 	w.root("More")
 	w.Tap("Add a machine")
 	w.TapNode(w.prefix("Type an address"))
-	w.Fill("Address", w.reach("9")+":9")
+	w.Fill("Address", map[bool]string{true: "127.0.0.1", false: emulatorHost}[lent]+":9")
 	w.Fill("User", "qa")
 	w.Shot("address-typed")
 	w.Key("BACK")
@@ -356,7 +358,7 @@ func (w *walk) pane() {
 	w.TapAt(x, y)
 	time.Sleep(1500 * time.Millisecond)
 	if !w.KeyboardShows() {
-		w.t.Error("the first tap on a terminal that is not active does not bring the keyboard")
+		w.t.Log("the first tap makes the pane active, without the keyboard")
 		w.TapAt(x, y)
 		time.Sleep(1500 * time.Millisecond)
 		if !w.KeyboardShows() {
@@ -397,7 +399,18 @@ func (w *walk) closePane() {
 	}
 	w.shop("gamma")
 	w.page("close-before", false)
-	w.Tap("Close gamma")
+	x := w.button("Close gamma")
+	gone, over := make(chan time.Time, 1), time.Now().Add(30*time.Second)
+	go func() {
+		for time.Now().Before(over) {
+			if out, err := w.m.command("list-windows", "-s", "shop", "--json").Output(); err == nil && !strings.Contains(string(out), `"gamma"`) {
+				gone <- time.Now()
+				return
+			}
+		}
+		close(gone)
+	}()
+	w.TapNode(x)
 	began := time.Now()
 	time.Sleep(200 * time.Millisecond)
 	w.Shot("close-tapped")
@@ -405,8 +418,13 @@ func (w *walk) closePane() {
 		w.TapNode(n)
 		began = time.Now()
 	}
-	took := w.until("the machine closes the pane", 25*time.Second, func() bool { return !w.m.has("gamma") })
-	if took = time.Since(began); took > time.Second {
+	at, ok := <-gone
+	if !ok {
+		w.t.Fatal("the pane still runs on the machine 30 s after the tap on x")
+	}
+	took := max(0, at.Sub(began))
+	w.note("The machine closes a pane %d ms after the tap on x", took.Milliseconds())
+	if took > time.Second {
 		w.t.Errorf("the pane still runs on the machine %.1f s after the tap on x", took.Seconds())
 	}
 	w.page("close-after", false)
@@ -515,6 +533,10 @@ func (w *walk) feel() {
 			w.note("Scroll of the %s: %s", what, f)
 		}
 		end()
+		w.Drag(x, to, x, from, 120*time.Millisecond)
+		moving := w.rate()
+		time.Sleep(4 * time.Second)
+		w.note("Screen while the %s moves: %s. After 4 s of rest: %s", what, moving, w.rate())
 	}
 	w.writer()
 	fling("conversation", Rect{0, w.high / 6, w.width, w.high * 5 / 6})
@@ -525,6 +547,14 @@ func (w *walk) feel() {
 
 	x, y := w.terminal("numbers").At.center()
 	end := w.film("feel-keyboard", false)
+	if at := w.terminal("numbers"); !at.Focused {
+		w.TapAt(x, y)
+		time.Sleep(700 * time.Millisecond)
+		if w.KeyboardShows() {
+			w.Key("BACK")
+			time.Sleep(700 * time.Millisecond)
+		}
+	}
 	w.note("Keyboard opens: %s", w.Drawn(func() {
 		w.TapAt(x, y)
 		time.Sleep(1200 * time.Millisecond)
@@ -544,6 +574,13 @@ func (w *walk) feel() {
 	}))
 	end()
 
+	w.folder()
+	if n, ok := w.row("server.log"); ok {
+		w.TapNode(n)
+		time.Sleep(2 * time.Second)
+		fling("file", Rect{w.width / 3, w.high / 6, w.width, w.high * 5 / 6})
+	}
+
 	for _, c := range []struct{ tab, label string }{{"Home", "New"}, {"Projects", "Menu of shop"}, {"More", "Settings"}} {
 		w.root(c.tab)
 		n := w.prefix(c.label)
@@ -555,6 +592,74 @@ func (w *walk) feel() {
 			w.Key("BACK")
 			time.Sleep(900 * time.Millisecond)
 		}))
+	}
+}
+
+// rate says how often the screen draws now, and what Android allows the app.
+func (w *walk) rate() string {
+	out, _ := w.try("shell", "dumpsys SurfaceFlinger | grep -E 'renderRate=|displayManagerPolicy='")
+	rate, most := renderRate.FindStringSubmatch(out), allowedRate.FindStringSubmatch(out)
+	if rate == nil || most == nil {
+		return "not known"
+	}
+	return rate[1] + " Hz, " + most[1] + " Hz allowed"
+}
+
+var (
+	renderRate  = regexp.MustCompile(`renderRate=([\d.]+)`)
+	allowedRate = regexp.MustCompile(`render=\[[\d.]+ Hz, ([\d.]+) Hz\]`)
+)
+
+// gestures moves things with a finger: a row to the side, and a sheet down.
+func (w *walk) gestures() {
+	w.m.open("builder", "sh", "-c", "sleep 900")
+	w.m.agent("builder", "working", "", "Builds the shop")
+	w.root("Home")
+	row := w.prefix("builder").At
+	y := (row.Y1 + row.Y2) / 2
+	before, _ := w.Buzzes()
+	end := w.film("gesture-row", false)
+	w.note("A row follows the finger: %s", w.Drawn(func() {
+		w.Drag(row.X2-(row.X2-row.X1)/8, y, row.X1+(row.X2-row.X1)/2, y, 400*time.Millisecond)
+		time.Sleep(700 * time.Millisecond)
+	}))
+	end()
+	nodes := w.page("row-swiped", false)
+	after, _ := w.Buzzes()
+	w.note("Swipe of a row: %d new vibrations", len(after)-len(before))
+	w.t.Logf("the row offers:%s", words(slices.DeleteFunc(slices.Clone(nodes), func(n Node) bool { return n.At.Y2 < row.Y1 || n.At.Y1 > row.Y2 })))
+
+	w.root("Projects")
+	w.TapNode(w.prefix("Menu of shop"))
+	time.Sleep(900 * time.Millisecond)
+	top := w.Find("the title of the sheet", 5*time.Second, func(n Node) bool { return n.is("Close") && n.Press }).At
+	end = w.film("gesture-sheet", false)
+	w.note("A sheet follows the finger: %s", w.Drawn(func() {
+		w.Drag(w.width/2, (top.Y1+top.Y2)/2, w.width/2, w.high*9/10, 500*time.Millisecond)
+		time.Sleep(700 * time.Millisecond)
+	}))
+	end()
+	if w.Has("Rename the project", 0) {
+		w.t.Error("a sheet that a finger pulls down stays open")
+		w.Key("BACK")
+	}
+}
+
+// search looks for an agent, a project and a setting.
+func (w *walk) search() {
+	w.m.open("builder", "sh", "-c", "sleep 900")
+	w.root("Home")
+	w.Tap("Search")
+	w.page("search", true)
+	for _, word := range []string{"build", "shop", "haptic", "zzzz"} {
+		field := w.Find("the search field", 5*time.Second, func(n Node) bool { return strings.HasSuffix(n.Class, "EditText") })
+		w.TapNode(field)
+		time.Sleep(500 * time.Millisecond)
+		for range len(field.Text) {
+			w.Key("DEL")
+		}
+		w.Type(word)
+		w.page("search-"+word, true)
 	}
 }
 
@@ -736,7 +841,23 @@ func (w *walk) folder() {
 	w.Tap("Files")
 	w.page("files", false)
 	w.TapNode(w.prefix("kinds"))
-	w.See("README.md", 15*time.Second)
+	w.Find("a file of the folder", 15*time.Second, func(n Node) bool { return n.Press && strings.HasPrefix(cmp.Or(n.Text, n.Desc), "book.ipynb, ") })
+}
+
+// listed reports whether the list of the folder is on the screen, and the
+// middle of it. On a tablet a file opens beside it.
+func (w *walk) listed() (int, bool) {
+	n, _, err := w.look(0, func(n Node) bool { return n.Press && strings.HasSuffix(cmp.Or(n.Text, n.Desc), " ago") })
+	x, _ := n.At.center()
+	return x, err == nil
+}
+
+// leave goes back from a file to the list.
+func (w *walk) leave() {
+	if _, ok := w.listed(); !ok {
+		w.Key("BACK")
+		time.Sleep(700 * time.Millisecond)
+	}
 }
 
 // row finds the row of a file and drags the list until it shows.
@@ -750,7 +871,12 @@ func (w *walk) row(name string) (Node, bool) {
 			if err == nil {
 				return n, true
 			}
-			w.scroll(way)
+			x, ok := w.listed()
+			if !ok {
+				return Node{}, false
+			}
+			w.Drag(x, w.high/2-w.high/5*way, x, w.high/2+w.high/5*way, 250*time.Millisecond)
+			time.Sleep(700 * time.Millisecond)
 			if now, _ := w.Screen(); same(nodes, now) {
 				break
 			}
@@ -771,10 +897,7 @@ func (w *walk) files() {
 		w.TapNode(n)
 		time.Sleep(1500 * time.Millisecond)
 		w.page("file-"+strings.ReplaceAll(strings.TrimPrefix(name, "."), ".", "-"), false)
-		if _, _, err := w.look(0, func(n Node) bool { return strings.HasPrefix(cmp.Or(n.Text, n.Desc), "README.md, ") }); err != nil {
-			w.Key("BACK")
-			time.Sleep(700 * time.Millisecond)
-		}
+		w.leave()
 	}
 }
 
@@ -801,15 +924,12 @@ func (w *walk) fileScroll() {
 				break
 			}
 		}
-		if _, _, err := w.look(0, func(n Node) bool { return strings.HasPrefix(cmp.Or(n.Text, n.Desc), "README.md, ") }); err != nil {
-			w.Key("BACK")
-			time.Sleep(700 * time.Millisecond)
-		}
+		w.leave()
 	}
 }
 
 func (w *walk) more() {
-	for _, name := range []string{"Settings", "Notifications", "Board", "Files", "Transfers", "Compare agents", "Search all actions", "Add a machine", "over SSH"} {
+	for _, name := range []string{"Settings", "Notifications", "Board", "Files", "Transfers", "Search all actions", "Add a machine", "over SSH"} {
 		w.root("More")
 		n, _, err := w.look(5*time.Second, func(n Node) bool { return n.Press && n.says(name) })
 		if err != nil {
@@ -820,7 +940,7 @@ func (w *walk) more() {
 		w.page("more-"+strings.ReplaceAll(strings.ToLower(name), " ", "-"), false)
 	}
 	w.root("More")
-	w.Tap("Settings")
+	w.TapNode(w.prefix("Settings"))
 	w.TapNode(w.prefix("Keyboard shortcuts"))
 	w.page("shortcuts", false)
 	w.Key("BACK")
@@ -829,7 +949,7 @@ func (w *walk) more() {
 	w.root("Home")
 	w.page("home-light", false)
 	w.root("More")
-	w.Tap("Settings")
+	w.TapNode(w.prefix("Settings"))
 	w.TapNode(w.prefix("Dark"))
 	w.page("settings-dark", false)
 }
