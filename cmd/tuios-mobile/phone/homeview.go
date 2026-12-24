@@ -154,7 +154,7 @@ func (a *App) homeGroup(label string, most int, pick func(Inbox) []Row) {
 				a.homeRows(rows, a.teamLine)
 			})
 			ui.Show(func() bool { return hidden() > 0 }, func() {
-				row(s.PaddingTop(4)).Children(func() {
+				row(s.PaddingTop(4), s.MarginLeft(homeTile+14-20)).Children(func() {
 					button(func() string {
 						if open.Get() {
 							return "Show less"

@@ -203,10 +203,11 @@ func (a *App) homeRow(e entry) {
 		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, homeTile, e.lamp, tone.Ground) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			row(s.Gap(8)).Children(func() {
-				line(e.name, font.Name, tone.Text)
+				line(e.name, font.Name, tone.Text).Style(s.Shrink(1))
 				ui.Show(func() bool { return a.scale() < largeText }, func() {
-					line(e.short, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0))
-				}, func() { ui.Box().Style(s.Grow(1)) })
+					line(e.short, font.Line, tone.Text3).Style(s.Shrink(1), s.MinWidth(min(36, 9*float32(len(e.short)))))
+				})
+				ui.Box().Style(s.Grow(1))
 				txt(func() string {
 					a.clock.Get()
 					return Age(a.now(), e.since, e.timer)
