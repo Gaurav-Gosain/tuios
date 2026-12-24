@@ -8,7 +8,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/filetrash"
-	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 )
 
 // ErrVerbNoTrash says the machine has no trash tuios can use, so a delete
@@ -46,7 +45,7 @@ func (d *Daemon) trashOpen(cs *connState) filetrash.Open {
 	return func(path string, do func(dir *os.Root, name string) error) error {
 		fsys, verr := d.linkWriteFS(cs, path)
 		if verr != nil {
-			return &os.PathError{Op: "trash", Path: path, Err: pathroot.ErrLink}
+			return callError(verr)
 		}
 		defer fsys.Close()
 		return fsys.at(fsys.confine(path), do)

@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -237,7 +238,7 @@ type fileFS struct {
 	link bool
 	rd   *realDirs
 
-	denied func(path string) bool
+	denied func(path string, change bool) bool
 	held   *heldDir
 }
 
@@ -285,6 +286,14 @@ func (f fileFS) rel(path string) (string, error) {
 }
 
 func (f fileFS) at(path string, do func(dir *os.Root, base string) error) error {
+	return f.in(path, true, do)
+}
+
+func (f fileFS) look(path string, do func(dir *os.Root, base string) error) error {
+	return f.in(path, false, do)
+}
+
+func (f fileFS) in(path string, change bool, do func(dir *os.Root, base string) error) error {
 	r, err := f.rel(path)
 	if err != nil {
 		return err
@@ -292,21 +301,23 @@ func (f fileFS) at(path string, do func(dir *os.Root, base string) error) error 
 	if !f.link {
 		return do(f.root, r)
 	}
-	if verr := f.deniedNow(path); verr != nil {
-		return verr
+	if err := f.deniedNow(path, change); err != nil {
+		return err
 	}
 	return f.held.at(f.root, r, do)
 }
 
-func (f fileFS) deniedNow(path string) error {
-	if f.denied != nil && f.denied(path) {
-		return &fs.PathError{Op: "write", Path: path, Err: pathroot.ErrLink}
+var errLinkDenied = errors.New("tuios does not let a linked machine change this path")
+
+func (f fileFS) deniedNow(path string, change bool) error {
+	if f.denied != nil && f.denied(path, change) {
+		return &fs.PathError{Op: "write", Path: path, Err: errLinkDenied}
 	}
 	return nil
 }
 
-func (f fileFS) atFile(path string, do func(dir *os.Root, base string) error) error {
-	return f.at(path, func(dir *os.Root, base string) error {
+func (f fileFS) atFile(path string, change bool, do func(dir *os.Root, base string) error) error {
+	return f.in(path, change, func(dir *os.Root, base string) error {
 		if f.link {
 			if li, err := dir.Lstat(base); err != nil {
 				return err
@@ -322,7 +333,8 @@ func (f fileFS) OpenFile(path string, flag int, perm os.FileMode) (file *os.File
 	if f.root == nil {
 		return os.OpenFile(path, flag, perm)
 	}
-	err = f.at(path, func(dir *os.Root, base string) error {
+	change := flag&(os.O_WRONLY|os.O_RDWR|os.O_CREATE|os.O_TRUNC|os.O_APPEND) != 0
+	err = f.in(path, change, func(dir *os.Root, base string) error {
 		if f.link {
 			file, err = pathroot.OpenFileIn(dir, base, flag, perm)
 		} else {
@@ -337,7 +349,7 @@ func (f fileFS) Lstat(path string) (fi fs.FileInfo, err error) {
 	if f.root == nil {
 		return os.Lstat(path)
 	}
-	err = f.at(path, func(dir *os.Root, base string) error {
+	err = f.look(path, func(dir *os.Root, base string) error {
 		fi, err = dir.Lstat(base)
 		return err
 	})
@@ -348,7 +360,7 @@ func (f fileFS) Stat(path string) (fi fs.FileInfo, err error) {
 	if f.root == nil {
 		return os.Stat(path)
 	}
-	err = f.atFile(path, func(dir *os.Root, base string) error {
+	err = f.atFile(path, false, func(dir *os.Root, base string) error {
 		fi, err = dir.Stat(base)
 		return err
 	})
@@ -359,14 +371,14 @@ func (f fileFS) Chmod(path string, mode os.FileMode) error {
 	if f.root == nil {
 		return os.Chmod(path, mode)
 	}
-	return f.atFile(path, func(dir *os.Root, base string) error { return dir.Chmod(base, mode) })
+	return f.atFile(path, true, func(dir *os.Root, base string) error { return dir.Chmod(base, mode) })
 }
 
 func (f fileFS) Chtimes(path string, at, mt time.Time) error {
 	if f.root == nil {
 		return os.Chtimes(path, at, mt)
 	}
-	return f.atFile(path, func(dir *os.Root, base string) error { return dir.Chtimes(base, at, mt) })
+	return f.atFile(path, true, func(dir *os.Root, base string) error { return dir.Chtimes(base, at, mt) })
 }
 
 func (f fileFS) Rename(from, to string) error {
@@ -384,7 +396,7 @@ func (f fileFS) Rename(from, to string) error {
 	if !f.link {
 		return f.root.Rename(a, b)
 	}
-	if err := cmp.Or(f.deniedNow(from), f.deniedNow(to)); err != nil {
+	if err := cmp.Or(f.deniedNow(from, true), f.deniedNow(to, true)); err != nil {
 		return err
 	}
 	if filepath.Dir(a) == filepath.Dir(b) {
@@ -421,7 +433,7 @@ func (f fileFS) MkdirAll(path string, perm os.FileMode) error {
 	if !f.link {
 		return f.root.MkdirAll(r, perm)
 	}
-	if err := f.deniedNow(path); err != nil {
+	if err := f.deniedNow(path, false); err != nil {
 		return err
 	}
 	if f.held.at(f.root, filepath.Join(r, "_"), func(*os.Root, string) error { return nil }) == nil {
@@ -662,6 +674,10 @@ func cachedDenyKeys(key string, list func() []string) denyKeys {
 }
 
 func linkDenied(p, home string, lp linkPrivate) bool {
+	return linkDenyKeys(p, home, lp).holds(p)
+}
+
+func linkDenyKeys(p, home string, lp linkPrivate) denyKeys {
 	withSock := lp.sock != "" && (lp.drop == "" || !denyUnder(p, lp.drop))
 	key := "write\x00" + home + "\x00" + lp.sock + "\x00" + strconv.FormatBool(withSock)
 	return cachedDenyKeys(key, func() []string {
@@ -679,7 +695,7 @@ func linkDenied(p, home string, lp linkPrivate) bool {
 			list = append(list, lp.sock)
 		}
 		return list
-	}).holds(p)
+	})
 }
 
 func tuiosOwnDirs() []string {

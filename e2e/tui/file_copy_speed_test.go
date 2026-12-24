@@ -141,6 +141,43 @@ func TestATreeStreamKeepsToTheDenyList(t *testing.T) {
 	}
 }
 
+// TestACopyLandsInAFolderThatHoldsAProtectedOne copies a file and a folder with
+// tuios cp into build's home and into the folders of it that hold a protected
+// folder, such as ~/.config. build lets this machine write anywhere in its home
+// (files_roots = ["~"]), so each copy must land.
+//
+// Negative control: with fileFS.look refusing what fileFS.at refuses, each copy
+// ends as forbidden.
+func TestACopyLandsInAFolderThatHoldsAProtectedOne(t *testing.T) {
+	base := t.TempDir()
+	remote := remoteMachine(t)
+	hubWithFileHost(t, base, remote, writeFakeSSHTo(t, base, remote))
+	far := farHome(remote)
+	notes, tree := filepath.Join(base, "notes.md"), filepath.Join(base, "tree")
+	if err := os.MkdirAll(filepath.Join(tree, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{notes, filepath.Join(tree, "sub", "in.txt")} {
+		if err := os.WriteFile(p, []byte("plain\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs := map[string]any{}
+	for _, dir := range []string{"", "Documents/", ".config/", ".local/share/", "Library/"} {
+		if err := os.MkdirAll(filepath.Join(far, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct{ src, lands string }{{notes, "notes.md"}, {tree, "tree/sub/in.txt"}} {
+			r := runTuios(t, base, "cp", "--json", c.src, "build:~/"+dir)
+			runs[dir+c.lands] = r
+			if got, err := os.ReadFile(filepath.Join(far, dir, c.lands)); r.Code != 0 || err != nil || string(got) != "plain\n" {
+				t.Errorf("ASSERTION: %s did not land in ~/%s on build: exit %d, %q %v\n%s", c.lands, dir, r.Code, got, err, r.Stdout)
+			}
+		}
+	}
+	saveTransferArtifact(t, "cp-into-home-folders", runs)
+}
+
 // TestATreeStreamFollowsASymlinkInBuildsHome copies a folder into build's
 // home (files_roots = ["~"]) where two names already are symlinks into
 // ~/.ssh: the file notes/link.txt and the folder docs. The tree stream

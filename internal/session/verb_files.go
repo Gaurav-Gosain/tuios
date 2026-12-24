@@ -183,9 +183,14 @@ func openRegularIn(fsys fileFS, path string) (*os.File, fs.FileInfo, error) {
 }
 
 func fileError(what, path string, err error) *verbError {
+	var refused *VerbCallError
 	switch {
+	case errors.As(err, &refused):
+		return newVerbError(refused.Code, refused.Message)
+	case errors.Is(err, errLinkDenied):
+		return newVerbError(ErrVerbForbidden, what+": tuios does not let a linked machine change "+echoName(path)+". It is a protected path, or a folder that holds one")
 	case errors.Is(err, pathroot.ErrLink):
-		return newVerbError(ErrVerbForbidden, what+": "+echoName(path)+" goes through a link that changed while tuios worked on it, so tuios stopped. Try again")
+		return newVerbError(ErrVerbForbidden, what+": "+echoName(path)+" goes through a link that changed or that leads nowhere, so tuios stopped. Check the link, then try again")
 	case errors.Is(err, errNotRegular):
 		return newVerbError(ErrVerbInvalidParams, what+": "+echoName(path)+" is not a regular file, so tuios does not read or write it")
 	case errors.Is(err, errHardLinked):
