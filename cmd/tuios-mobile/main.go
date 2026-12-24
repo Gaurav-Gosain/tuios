@@ -281,7 +281,6 @@ func start(shared *incoming) {
 	mygo.App.OnDidBecomeActive(leave(false))
 	if runtime.GOOS == "ios" {
 		mygo.Power.OnSuspend(leave(true))
-		mygo.Power.OnResume(leave(false))
 		go follow.setAway(false)
 	}
 	mygo.Network.OnChanged(func(mygo.NetworkStatus) { go b.networkChanged() })
