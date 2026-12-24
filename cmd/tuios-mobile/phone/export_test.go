@@ -30,3 +30,21 @@ func RenamedKey(was, now string) func(string) string { return renamedKey(was, no
 const RoutePane = routePane
 
 func (a *App) Set(fn func(*Settings)) { a.setSettings(fn) }
+
+// Pages are a page of each kind for an agent that asks something, and the
+// first page of each main screen, with a word for each.
+func Pages() map[string]func(*App) {
+	at := func(k routeKind, label string) func(*App) {
+		return func(a *App) {
+			a.Open(Route{Kind: k, Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh", Harness: "claude-code", Label: label}, false)
+		}
+	}
+	return map[string]func(*App){
+		"home": func(*App) {}, "projects": func(a *App) { a.SetTab(TabProjects) }, "terminal": func(a *App) { a.SetTab(TabTerminal) }, "more": func(a *App) { a.SetTab(TabMore) },
+		"new": func(a *App) { a.newOpen.Set(true) }, "actions": at(routeActions, ""), "item": at(routeItem, "a1"), "talk": at(routeTalk, ""),
+		"step": at(routeStep, ""), "pair": at(routePair, ""), "add": at(routeAdd, ""), "machine": at(routeMachine, ""), "session": at(routeSession, ""),
+		"pane": at(routePane, ""), "files": at(routeFiles, "/home/me/src/web"), "transfers": at(routeTransfers, ""), "messages": at(routeThread, ""),
+		"checkpoints": at(routeCheckpoints, ""), "helpers": at(routeWorkers, ""), "tailscale": at(routeTailscale, ""), "settings": at(routeSettings, ""),
+		"notifications": at(routeNotifications, ""), "shortcuts": at(routeShortcuts, ""), "board": at(routeBoard, ""),
+	}
+}

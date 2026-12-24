@@ -230,7 +230,7 @@ func (a *App) startButton(v *ui.Memo[newView]) ui.Element {
 			return "Starting"
 		}
 		return "Start"
-	}, lookMain, func() { a.startWork(v) }).Disabled(func() bool { return !a.somethingToDo(v) })
+	}, lookMain, func() { a.startWork(v) }).PressKey(a.startAim).Disabled(func() bool { return !a.somethingToDo(v) })
 }
 
 // newChoices are the agent, the folder and the copy, one touch each.
@@ -587,7 +587,7 @@ func (a *App) startArrow(v *ui.Memo[newView]) {
 			return "Starting"
 		}
 		return "Start"
-	}, func() { a.startWork(v) }).Disabled(func() bool { return !on() }).DimDisabled(false).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+	}, func() { a.startWork(v) }).PressKey(a.startAim).Disabled(func() bool { return !on() }).DimDisabled(false).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 		if on() {
 			return tone.PrimBg
 		}

@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -65,9 +67,9 @@ type Backend struct {
 	// first, and wait for it.
 	OnRead func(verb string)
 
-	mu    sync.Mutex
-	calls []string
-	snaps int
+	mu          sync.Mutex
+	calls, acts []string
+	snaps       int
 	// Prompts are the questions that the panes show, by window, and Approvals
 	// the requests that wait, by their id.
 	Prompts   map[string]dc.Prompt
@@ -122,6 +124,20 @@ func (b *Backend) Calls() []string {
 	return append([]string(nil), b.calls...)
 }
 
+// Acts are the calls so far that name what they act on in full: the machine, the
+// pane, the request and what else the app sent.
+func (b *Backend) Acts() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]string(nil), b.acts...)
+}
+
+func (b *Backend) act(words ...any) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.acts = append(b.acts, fmt.Sprintln(words...))
+}
+
 func (b *Backend) note(words ...string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -152,10 +168,12 @@ func (b *Backend) Snapshot() phone.Snapshot {
 }
 
 func (b *Backend) Decide(m string, it dc.AttentionItem, reply dc.ApprovalReply) error {
+	b.act("decide", m, it.ID, it.RequestID, reply.Decision, reply.Message)
 	return b.note("decide", m, it.ID, reply.Decision)
 }
 
 func (b *Backend) AnswerAsk(m string, it dc.AttentionItem, answer string) error {
+	b.act("answer-ask", m, it.ID, it.RequestID, answer)
 	return b.note("answer-ask", m, it.ID, answer)
 }
 
@@ -172,11 +190,13 @@ func (b *Backend) Prompt(m, session, window string) (dc.Prompt, error) {
 	return b.Asks, b.note("prompt", m, session, window)
 }
 
-func (b *Backend) Answer(m, session, window string, _ dc.PromptAnswer) (dc.PromptResult, error) {
+func (b *Backend) Answer(m, session, window string, p dc.PromptAnswer) (dc.PromptResult, error) {
+	b.act("answer", m, session, window, p.PromptID, p.Action, p.Value)
 	return dc.PromptResult{}, b.note("answer", m, session, window)
 }
 
 func (b *Backend) Mail(m, session, window, text string) error {
+	b.act("mail", m, session, window, text)
 	return b.note("mail", m, session, window, text)
 }
 
@@ -198,6 +218,7 @@ func (b *Backend) Thread(m, session string) ([]dc.Message, error) {
 }
 
 func (b *Backend) Call(m, verb string, params map[string]any, out any) error {
+	b.act(verb, m, params)
 	if err := b.note(verb, m); err != nil || b.On[verb] == nil {
 		return err
 	}
@@ -247,7 +268,7 @@ func (b *Backend) OpenPane(m, session, window string, changed func()) phone.Pane
 	if screen == "" {
 		screen = Shell
 	}
-	p := &Pane{b: b, t: termview.New(80, 24, termview.Palette{}, nil), screen: screen, changed: changed}
+	p := &Pane{b: b, machine: m, window: window, t: termview.New(80, 24, termview.Palette{}, nil), screen: screen, changed: changed}
 	_, _ = p.t.Write([]byte(screen))
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -290,10 +311,14 @@ func (b *Backend) Add(_ context.Context, addr, user string) (string, error) {
 func (b *Backend) Mark(m string, params map[string]any) (string, error) {
 	action, _ := params["action"].(string)
 	id, _ := params["id"].(string)
+	b.act("mark", m, params)
 	return id, b.note("mark", m, action, id)
 }
 
-func (b *Backend) Dismiss(m, id string) error { return b.note("dismiss", m, id) }
+func (b *Backend) Dismiss(m, id string) error {
+	b.act("dismiss", m, id)
+	return b.note("dismiss", m, id)
+}
 
 func (b *Backend) AskRights(m string) phone.Rights {
 	for _, x := range b.Machines {
@@ -310,6 +335,7 @@ func (b *Backend) Do(m, verb string, params map[string]any) (map[string]any, err
 }
 
 func (b *Backend) Queue(m string, q dc.QueuedPrompt) (string, error) {
+	b.act("queue", m, q.Session, q.Window, q.Text)
 	if err := b.note("queue", m, q.Session, q.Window, q.Text); err != nil {
 		return "", err
 	}
@@ -324,10 +350,12 @@ func (b *Backend) Queued(m, session, window string) ([]phone.Queued, error) {
 }
 
 func (b *Backend) Unqueue(m, session, window, id string) error {
+	b.act("unqueue", m, session, window, id)
 	return b.note("unqueue", m, session, window, id)
 }
 
 func (b *Backend) SendNow(m, session, window, text string) error {
+	b.act("send-now", m, session, window, text)
 	return b.note("send-now", m, session, window, text)
 }
 
@@ -357,6 +385,8 @@ const Shell = "\x1b[1;34m~/src/web\x1b[0m \x1b[35mmain\x1b[0m\r\n" +
 // Pane is a pane with a fixed screen.
 type Pane struct {
 	b       *Backend
+	machine string
+	window  string
 	t       *termview.Term
 	screen  string
 	changed func()
@@ -375,6 +405,7 @@ func (p *Pane) Got() string {
 func (p *Pane) Send(b []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.b.act("type", p.machine, p.window, strconv.Quote(string(b)))
 	p.got += string(b)
 }
 

@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"strings"
 	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -232,4 +233,41 @@ func swipeFace(x act, bg, fg s.Color, do func()) {
 			line(x.name, font.Small, fg)
 		})
 	})
+}
+
+// aim names what the buttons of the page in use act on: the pane, or the
+// question. It can change while a finger is down, and the press then does
+// nothing. A sheet, a dialog and a part that acts on something else names its
+// own with ui.Element.PressKey.
+func (a *App) aim(t Tab) string {
+	at := ui.Untrack(a.routers[t].Path)
+	r, over := a.routeAt(at)
+	if !over && t == TabTerminal {
+		r = a.lastStage()
+		r.Kind = routeSession
+	}
+	switch r.Kind {
+	case routeSession, routePane:
+		st := a.stageOf(r)
+		return at + "\x00" + a.paneIn(st, a.panes(st))
+	case routeItem:
+		if x, ok := a.itemRow(r); ok {
+			return at + "\x00" + a.askOf(x).mark()
+		}
+	case routeTalk:
+		if x, ok := a.agentRow(r); ok {
+			return at + "\x00" + a.askOf(x).mark()
+		}
+	}
+	return at
+}
+
+// startAim names what Start acts on.
+func (a *App) startAim() string {
+	machine, _, n := a.chosen()
+	card := ""
+	if n.Card != nil {
+		card = n.Card.Key()
+	}
+	return strings.Join([]string{machine, n.Folder, n.Harness, card}, "\x00")
 }

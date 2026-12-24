@@ -132,7 +132,7 @@ func (a *App) region(t Tab) {
 				return s.Of(s.Margin(gap, gap, gap, 0), s.Radius(pageRadius), s.Overflow(s.Clip), raisedStyle, s.Background(tone.Pane), s.PaddingTop(gap))
 			}
 			return s.Of()
-		})).Children(func() {
+		})).PressKey(func() string { return a.aim(t) }).Children(func() {
 			rt.View(func(p *ui.Route) {
 				if r, ok := a.routeAt(p.Path()); ok {
 					p.Title(r.Title)
