@@ -146,8 +146,8 @@ func TestATreeStreamKeepsToTheDenyList(t *testing.T) {
 // folder, such as ~/.config. build lets this machine write anywhere in its home
 // (files_roots = ["~"]), so each copy must land.
 //
-// Negative control: with fileFS.look refusing what fileFS.at refuses, each copy
-// ends as forbidden.
+// Negative control: with the denied check of linkWriteFSIn using the rule for a
+// change (denyKeys.holds) for each call, each copy ends as forbidden.
 func TestACopyLandsInAFolderThatHoldsAProtectedOne(t *testing.T) {
 	base := t.TempDir()
 	remote := remoteMachine(t)
