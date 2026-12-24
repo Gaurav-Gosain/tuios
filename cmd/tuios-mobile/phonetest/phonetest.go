@@ -30,11 +30,15 @@ type Backend struct {
 	Keyboard bool
 	// Fail is what each call to a machine returns.
 	Fail error
-	// Conversation is what Transcript returns, Tree what Layout returns, and
-	// Screen what a pane shows.
-	Conversation appui.Page
-	Tree         *phone.Tree
-	Screen       string
+	// Talks are what Transcript returns for a window, Unread its error, Waiting
+	// what the queue holds, Asks what the screen of an agent asks, Tree what
+	// Layout returns, and Screen what a pane shows.
+	Talks   map[string]appui.Page
+	Tree    *phone.Tree
+	Screen  string
+	Unread  error
+	Waiting []phone.Queued
+	Asks    dc.Prompt
 	// On answers a verb of Call and Do by its name. Its result fills what the
 	// app reads. A verb that is not in it changes nothing.
 	On map[string]func(machine string, params map[string]any) (any, error)
@@ -74,7 +78,7 @@ func New() *Backend {
 	bagents := []dc.Agent{{Window: "w7", Session: "infra", Name: "migrations", Harness: "claude-code", State: dc.AgentErrored, StateAt: Ago(6 * time.Minute), Reason: "relation users_v2 already exists"}}
 	build.State = appui.State{Agents: bagents, Sessions: []dc.SessionRow{{Name: "infra", Dir: "/srv/infra"}}, Up: true}
 	build.State.Inbox = appui.BuildInbox(bagents, nil)
-	return &Backend{Machines: []phone.Machine{devbox, laptop, build}}
+	return &Backend{Talks: Talks(), Machines: []phone.Machine{devbox, laptop, build}}
 }
 
 // Down is m without a connection.
@@ -117,7 +121,7 @@ func (b *Backend) Approval(m, id string) (dc.Approval, error) {
 }
 
 func (b *Backend) Prompt(m, session, window string) (dc.Prompt, error) {
-	return dc.Prompt{}, b.note("prompt", m, session, window)
+	return b.Asks, b.note("prompt", m, session, window)
 }
 
 func (b *Backend) Answer(m, session, window string, _ dc.PromptAnswer) (dc.PromptResult, error) {
@@ -128,8 +132,17 @@ func (b *Backend) Mail(m, session, window, text string) error {
 	return b.note("mail", m, session, window, text)
 }
 
-func (b *Backend) Transcript(m, session, window, _, _ string) (appui.Page, error) {
-	return b.Conversation, b.note("transcript", m, session, window)
+func (b *Backend) Transcript(m, session, window, after, before string) (appui.Page, error) {
+	if err := b.note("transcript", m, session, window); err != nil {
+		return appui.Page{}, err
+	}
+	if b.Unread != nil {
+		return appui.Page{}, b.Unread
+	}
+	if after != "" || before != "" {
+		return appui.Page{Cursor: after}, nil
+	}
+	return b.Talks[window], nil
 }
 
 func (b *Backend) Thread(m, session string) ([]dc.Message, error) {
@@ -220,7 +233,7 @@ func (b *Backend) Queue(m string, q dc.QueuedPrompt) (string, error) {
 }
 
 func (b *Backend) Queued(m, session, window string) ([]phone.Queued, error) {
-	return nil, b.note("queued", m, session, window)
+	return b.Waiting, b.note("queued", m, session, window)
 }
 
 func (b *Backend) Unqueue(m, session, window, id string) error {

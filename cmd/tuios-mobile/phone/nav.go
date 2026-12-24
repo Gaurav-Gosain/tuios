@@ -147,6 +147,8 @@ func (a *App) page(r Route) {
 	switch r.Kind {
 	case routeActions:
 		a.actionsPage()
+	case routeTalk:
+		a.talkPage(r)
 	default:
 		a.todoPage(r)
 	}

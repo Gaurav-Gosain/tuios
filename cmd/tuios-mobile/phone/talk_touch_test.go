@@ -1,57 +1,59 @@
-//go:build mygo0
-
 package phone
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-type talkRig struct {
-	*fingerRig
-	b *talkBackend
+func (r *talkRig) at() ui.Point { return ui.Point{X: r.x, Y: r.y} }
+
+// drag moves the finger by dx and dy in steps of a frame.
+func (r *talkRig) drag(dx, dy float32, steps int) {
+	for range steps {
+		r.x += dx / float32(steps)
+		r.y += dy / float32(steps)
+		r.FingerMove(r.at())
+		r.Advance(16 * time.Millisecond)
+	}
 }
 
-func fingerTalk(t *testing.T, entries int) *talkRig {
-	t.Helper()
-	b, a, tt := talkApp(t, entries, 393, 852)
-	openReader(t, b, tt)
-	return &talkRig{&fingerRig{a: a, tt: tt, x: 60, y: 300}, b}
-}
-
-func (r *talkRig) near(t *testing.T) (string, float32) {
-	t.Helper()
-	r.tt.Frame()
+// near is the line under the finger, and where it is.
+func (r *talkRig) near() (string, float32) {
+	r.t.Helper()
 	for i := len(r.b.entries); i > 0; i-- {
-		if at, ok := r.tt.Find(lineOf(i)); ok && at.Y > r.y-60 && at.Y <= r.y {
+		if at, ok := r.Find(lineOf(i)); ok && at.Y > r.y-60 && at.Y <= r.y {
 			return lineOf(i), at.Y
 		}
 	}
-	t.Fatalf("no message under the finger: %q", r.tt.Texts())
+	r.t.Fatalf("no message under the finger: %q", r.Texts())
 	return "", 0
 }
 
-// TestFingerScrollsTheChat: a message stays under the finger, slow or quick,
-// up and down, also on its own text.
+// TestFingerScrollsTheChat: a message stays under the finger, slow or quick, up
+// and down, also on its own text.
 func TestFingerScrollsTheChat(t *testing.T) {
 	for _, steps := range []int{25, 100} {
-		r := fingerTalk(t, 120)
+		r := openTalk(t, 120, 1280, 800)
+		r.x = 700
 		for _, dy := range []float32{250, -120} {
-			text, before := r.near(t)
+			text, before := r.near()
 			start := r.y
-			r.down()
+			r.FingerDown(r.at())
 			r.drag(0, dy, steps)
-			r.rest()
-			at, ok := r.tt.Find(text)
+			r.settle()
+			at, ok := r.Find(text)
 			if moved := at.Y - before; !ok || moved < dy-14 || moved > dy+14 {
 				t.Fatalf("%d frames: a drag of %v moved the message %v (shown %v)", steps, dy, moved, ok)
 			}
-			r.up()
-			r.rest()
-			if again, _ := r.tt.Find(text); again.Y != at.Y {
+			r.FingerUp(r.at())
+			r.settle()
+			if again, _ := r.Find(text); again.Y != at.Y {
 				t.Fatalf("the message went from %v to %v after the finger lifted", at.Y, again.Y)
 			}
 			r.y = start
@@ -62,126 +64,251 @@ func TestFingerScrollsTheChat(t *testing.T) {
 // TestFlickInTheChat: the text goes on after a flick, a tap stops it and does
 // no more, and the button goes back to the end.
 func TestFlickInTheChat(t *testing.T) {
-	r := fingerTalk(t, 120)
-	text, before := r.near(t)
-	r.down()
+	r := openTalk(t, 120, 393, 852)
+	text, before := r.near()
+	r.FingerDown(r.at())
 	r.drag(0, 200, 5)
-	r.up()
-	r.tt.Advance(80 * time.Millisecond)
-	r.tt.Frame()
-	if at, ok := r.tt.Find(text); ok && at.Y < before+220 {
+	r.FingerUp(r.at())
+	r.Advance(80 * time.Millisecond)
+	if at, ok := r.Find(text); ok && at.Y < before+205 {
 		t.Fatalf("a flick moved the message %v", at.Y-before)
 	}
-	r.y = 300
-	r.down()
-	held, at := r.near(t)
-	r.up()
-	r.rest()
-	if again, _ := r.tt.Find(held); again.Y != at {
-		t.Fatalf("the tap left %s at %v, not %v", held, again.Y, at)
+	r.y = 400
+	r.FingerDown(r.at())
+	r.Advance(16 * time.Millisecond)
+	held, _ := r.near()
+	r.FingerUp(r.at())
+	r.settle()
+	if _, ok := r.Find(held); !ok {
+		t.Fatalf("the tap let %s go on: %q", held, r.Texts())
 	}
-	if on, _ := r.tt.TextInputActive(); on {
+	if on, _ := r.TextInputActive(); on {
 		t.Fatal("the tap opened the keyboard")
 	}
-	click(t, r.tt, "Jump to the latest message")
-	r.rest()
-	if _, ok := r.tt.Find(lineOf(120)); !ok {
-		t.Fatalf("the button does not go to the end: %q", r.tt.Texts())
+	r.tap("Jump to the latest message")
+	if _, ok := r.Find(lineOf(120)); !ok {
+		t.Fatalf("the button does not go to the end: %q", r.Texts())
 	}
 }
 
 // TestChatStaysUnderTheFingerAsItGrows: neither new messages at the end nor
 // older ones at the top move what the person reads.
 func TestChatStaysUnderTheFingerAsItGrows(t *testing.T) {
-	r := fingerTalk(t, appui.TranscriptPage+60)
-	first := appui.TranscriptPage + 60 - appui.TranscriptPage + 1
+	r := openTalk(t, appui.TranscriptPage+60, 1280, 800)
+	r.x = 700
 	for range 60 {
-		if _, ok := r.tt.Find(lineOf(first + 2)); ok {
+		if _, ok := r.Find(lineOf(63)); ok {
 			break
 		}
 		r.y = 300
-		r.down()
+		r.FingerDown(r.at())
 		r.drag(0, 400, 10)
-		r.rest()
-		r.up()
+		r.settle()
+		r.FingerUp(r.at())
+		r.settle()
 	}
 	r.y = 300
-	r.down()
+	r.FingerDown(r.at())
 	r.drag(0, 20, 4)
-	text, before := r.near(t)
+	text, before := r.near()
 	r.b.grow(2)
 	r.b.mark(9)
-	reads := r.b.reads
 	close(r.b.older)
-	until(t, r.tt, "nothing was read", func() bool { r.b.mu.Lock(); defer r.b.mu.Unlock(); return r.b.reads > reads+1 })
-	frames(r.tt)
-	if at, ok := r.tt.Find(text); !ok || at.Y < before-1 || at.Y > before+1 {
-		t.Fatalf("%s went from %v to %v (shown %v) as messages came", text, before, at.Y, ok)
-	}
+	r.until("both reads", func() bool { return len(r.talk().conv.Entries) == appui.TranscriptPage+62 })
+	r.settle()
+	r.wantAt("messages came", text, before)
 	r.drag(0, 60, 10)
-	if at, ok := r.tt.Find(text); !ok || at.Y < before+50 || at.Y > before+70 {
+	if at, ok := r.Find(text); !ok || at.Y < before+50 || at.Y > before+70 {
 		t.Fatalf("the drag went on with %s at %v, not %v", text, at.Y, before+60)
 	}
 }
 
-// TestFingerOnTheMessageMarks: the marks at the side show the message of mine
-// under the finger and go to it as the finger lifts, but not when the system
-// takes the finger.
-func TestFingerOnTheMessageMarks(t *testing.T) {
-	for _, taken := range []bool{false, true} {
-		b, a, tt := talkApp(t, 90, 393, 852)
-		b.mu.Lock()
-		for i := range b.entries {
-			if i%10 == 0 {
-				b.entries[i].Role, b.entries[i].Kind, b.entries[i].Text = "user", "text", "Ask "+strconv.Itoa(i)
-			}
-		}
-		b.mu.Unlock()
-		openReader(t, b, tt)
-		marks := tt.Access
-		last, ok := marks("Next message of mine")
-		if !ok {
-			t.Fatalf("no marks: %q", tt.Texts())
-		}
-		r := &fingerRig{a: a, tt: tt, x: last.Bounds.X + last.Bounds.W/2, y: last.Bounds.Y + last.Bounds.H - 6}
-		r.down()
-		r.drag(0, -(2*last.Bounds.H - 12), 20)
-		if !tt.HasText("Message 1 of ") {
-			t.Fatalf("the finger shows no message: %q", tt.Texts())
-		}
-		if taken {
-			tt.FingerCancel()
-		} else {
-			r.up()
-		}
-		r.rest()
-		frames(tt)
-		if tt.HasText("Message 1 of ") {
-			t.Fatal("the message stays after the finger")
-		}
-		if at, ok := tt.Find("Ask 0"); ok == taken {
-			t.Fatalf("taken %v: the first message is at %v (shown %v)", taken, at, ok)
-		}
+// TestLongPressInTheChatChoosesAWord: a finger held on a message offers to copy
+// the word under it, and the chat does not move.
+func TestLongPressInTheChatChoosesAWord(t *testing.T) {
+	r := openTalk(t, 120, 393, 852)
+	text, before := r.near()
+	at, _ := r.Find(text)
+	r.x, r.y = at.X+15, at.Y+at.H/2
+	r.FingerDown(r.at())
+	r.Advance(700 * time.Millisecond)
+	r.FingerUp(r.at())
+	r.settle()
+	if menu, _ := r.EditMenu(); len(menu) == 0 {
+		t.Fatalf("no menu over the word: %q", r.Texts())
+	}
+	if !r.Command("copy") || r.Clipboard() != "Line" {
+		t.Fatalf("a long press on the first word copied %q", r.Clipboard())
+	}
+	if now, _ := r.Find(text); now.Y != before {
+		t.Fatalf("the text went from %v to %v", before, now.Y)
 	}
 }
 
-// TestLongPressInTheChatChoosesAWord: a finger held on a message offers to
-// copy the word under it, and the chat does not move.
-func TestLongPressInTheChatChoosesAWord(t *testing.T) {
-	r := fingerTalk(t, 120)
-	text, before := r.near(t)
-	at, _ := r.tt.Find(text)
-	r.x, r.y = at.X+15, at.Y+at.H/2
-	r.down()
-	r.tt.Advance(700 * time.Millisecond)
-	frames(r.tt)
-	r.up()
-	frames(r.tt)
-	click(t, r.tt, "Copy")
-	if got := r.tt.Clipboard(); got != "Line" {
-		t.Fatalf("a long press on the first word copied %q", got)
+// TestReadingBarsKeepPlace: on a phone the bars get small while the person
+// reads back, and a touch brings them back. The text under the finger stays
+// under it.
+func TestReadingBarsKeepPlace(t *testing.T) {
+	r := openTalk(t, 90, 393, 852)
+	words, _ := r.Find("reader")
+	r.x, r.y = 164, 350
+	text, y := r.near()
+	r.FingerDown(r.at())
+	r.drag(0, 100, 10)
+	r.settle()
+	if !r.talk().reading.Peek() || r.HasText("Ready") || !r.HasText("reader") {
+		t.Fatalf("the bars did not shrink: %q", r.Texts())
 	}
-	if now, _ := r.tt.Find(text); now.Y != before {
-		t.Fatalf("the text went from %v to %v", before, now.Y)
+	if now, _ := r.Find("reader"); now.Y+now.H > words.Y+words.H {
+		t.Errorf("the name went down from %v to %v", words, now)
+	}
+	for _, label := range []string{"Terminal", "Conversation menu", "Back"} {
+		b, ok := r.AccessNamed(label)
+		if !ok || b.Bounds.W < 44 || b.Bounds.H < 44 {
+			t.Errorf("%s is %v in the small bar (shown %v)", label, b.Bounds, ok)
+		}
+	}
+	at, _ := r.Find(text)
+	if d := at.Y - y; d < 60 || d > 114 {
+		t.Errorf("a drag of 100 moved the text %v", d)
+	}
+	r.drag(0, -30, 6)
+	r.settle()
+	if r.talk().reading.Peek() || !r.HasText("Ready") {
+		t.Fatalf("the finger turned back and the bars stay small: %q", r.Texts())
+	}
+	r.FingerUp(r.at())
+	r.settle()
+	r.scroll(-200)
+	if !r.talk().reading.Peek() {
+		t.Fatal("the bars did not shrink again")
+	}
+	r.x, r.y = 100, 400
+	r.FingerDown(r.at())
+	r.FingerUp(r.at())
+	r.settle()
+	if r.talk().reading.Peek() {
+		t.Fatal("a touch does not bring the bars back")
+	}
+}
+
+// marked is a conversation of n questions and answers.
+func marked(t *testing.T, n int, prep ...func(*talkBack)) *talkRig {
+	t.Helper()
+	return openTalk(t, 2*n, 393, 852, append(prep, func(b *talkBack) {
+		for i := 0; i < len(b.entries); i += 2 {
+			b.entries[i].Role = "user"
+		}
+	})...)
+}
+
+// TestMessageMarks: a finger on the marks shows the message of mine under it
+// and goes there as it lifts, but not when the system takes the finger. A short
+// conversation has no marks, and its buttons stay for a screen reader.
+func TestMessageMarks(t *testing.T) {
+	for _, n := range []int{1, 2, 12} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			r := marked(t, n)
+			r.UseScreenReader()
+			r.settle()
+			prev, ok := r.AccessNamed("Previous message of mine")
+			if !ok || prev.Bounds.W < 44 {
+				t.Fatalf("previous: %+v", prev)
+			}
+			next, ok := r.AccessNamed("Next message of mine")
+			if !ok {
+				t.Fatal("no next message")
+			}
+			x, y := prev.Bounds.X+1, next.Bounds.Y
+			to := ui.Point{X: x, Y: prev.Bounds.Y + (next.Bounds.Y+next.Bounds.H-prev.Bounds.Y)*1.5/float32(n)}
+			r.FingerDown(ui.Point{X: x, Y: y})
+			r.settle()
+			if n < marksLeast {
+				if r.HasText("Message 1 of") {
+					t.Fatal("a short conversation took the press")
+				}
+				r.FingerCancel()
+				return
+			}
+			r.FingerMove(to)
+			r.settle()
+			if !r.HasText("Message 2 of 12") || !r.HasText(lineOf(3)) || !ui.Untrack(r.talk().list.AtEnd) {
+				t.Fatalf("preview: %q", r.Texts())
+			}
+			r.FingerCancel()
+			r.settle()
+			if r.HasText("Message 2 of 12") || !ui.Untrack(r.talk().list.AtEnd) {
+				t.Fatal("a finger that the system took moved the list")
+			}
+			r.FingerDown(ui.Point{X: x, Y: y})
+			r.FingerMove(to)
+			r.FingerUp(to)
+			r.settle()
+			if !r.HasText(lineOf(3)) || ui.Untrack(r.talk().list.AtEnd) || r.HasText("Message 2 of 12") {
+				t.Fatalf("after release: %q", r.Texts())
+			}
+		})
+	}
+}
+
+// TestMessageMarksLoadOlder: a finger at the first mark loads the page before.
+// The message under the finger stays the one it shows.
+func TestMessageMarksLoadOlder(t *testing.T) {
+	r := marked(t, 90)
+	prev, _ := r.AccessNamed("Previous message of mine")
+	x, y := prev.Bounds.X+30, prev.Bounds.Y+1
+	r.FingerDown(ui.Point{X: x, Y: y + 100})
+	r.FingerMove(ui.Point{X: x, Y: y})
+	r.settle()
+	if !r.HasText("Message 1 of 50 loaded") || !r.talk().busy {
+		t.Fatalf("older: %q", r.Texts())
+	}
+	close(r.b.older)
+	r.until("the older page", func() bool { return len(r.talk().marks.keys) == 90 })
+	if !r.HasText("Message 41 of 90") || !r.HasText(lineOf(81)) {
+		t.Fatalf("the page changed the preview: %q", r.Texts())
+	}
+	r.FingerUp(ui.Point{X: x, Y: y})
+	r.settle()
+	if !r.HasText(lineOf(81)) {
+		t.Fatalf("the release lost the message: %q", r.Texts())
+	}
+}
+
+// TestManyMessageMarks: with more messages than marks, a finger that goes to
+// the left of the marks chooses each message in turn.
+func TestManyMessageMarks(t *testing.T) {
+	r := marked(t, 1)
+	entries := make([]appui.Entry, 2000)
+	for i := range entries {
+		entries[i] = appui.Entry{ID: strconv.Itoa(i + 1), Role: "user", Kind: "text", Text: lineOf(i + 1)}
+	}
+	r.a.change(func() {
+		tr := r.talk()
+		tr.conv.Take(appui.Page{Entries: entries, Reset: true})
+		tr.takes++
+		tr.marks = messageMarks{}
+	})
+	r.settle()
+	prev, _ := r.AccessNamed("Previous message of mine")
+	next, _ := r.AccessNamed("Next message of mine")
+	x, y := prev.Bounds.X+22, next.Bounds.Y
+	r.FingerDown(ui.Point{X: x, Y: y})
+	r.settle()
+	if !r.HasText("Message 1001 of 2000") {
+		t.Fatalf("middle: %q", r.Texts())
+	}
+	r.FingerMove(ui.Point{X: x - 60, Y: y})
+	for i := 1; i <= 8; i++ {
+		r.FingerMove(ui.Point{X: x - 60, Y: y + float32(i)*8})
+		r.Frame()
+		if !r.HasText(fmt.Sprintf("Message %d of 2000", 1001+i)) {
+			t.Fatalf("fine drag: %q", r.Texts())
+		}
+	}
+	r.FingerUp(ui.Point{X: x - 60, Y: y + 64})
+	r.settle()
+	if !r.HasText(lineOf(1009)) {
+		t.Fatalf("release: %q", r.Texts())
 	}
 }

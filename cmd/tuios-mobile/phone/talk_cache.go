@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package phone
 
 import (
@@ -35,6 +33,9 @@ func (s savedTalk) route() Route {
 }
 
 func (a *App) loadTalks() {
+	if a.Hooks.Kept == nil {
+		return
+	}
 	data := a.Hooks.Kept(keptTalks)
 	var saved []savedTalk
 	if len(data) <= maxSavedBytes && json.Unmarshal(data, &saved) == nil && len(saved) <= maxSavedTalks {
@@ -48,8 +49,8 @@ func (a *App) savedIndex(r Route) int {
 	})
 }
 
-func (a *App) restoreTalk(t *talk, r Route) {
-	i := a.savedIndex(r)
+func (a *App) restoreTalk(t *talk) {
+	i := a.savedIndex(t.r)
 	if i < 0 {
 		return
 	}
@@ -66,7 +67,7 @@ func (a *App) promoteTalk(r Route) {
 	if i < 0 {
 		return
 	}
-	a.savedTalks[i].used = a.frame
+	a.savedTalks[i].used = a.talkUses
 	if i > 0 {
 		s := a.savedTalks[i]
 		copy(a.savedTalks[1:i+1], a.savedTalks[:i])
@@ -127,7 +128,7 @@ func (a *App) writeTalks() {
 		data = append(data, encoded...)
 	}
 	if err := a.Hooks.Keep(keptTalks, append(data, ']')); err != nil {
-		a.toast, a.toastAt = "The device cannot save conversations. Free some space and try again.", a.now()
+		a.later(func() { a.say("The device cannot save conversations. Free some space and try again.", nil) })
 	}
 }
 

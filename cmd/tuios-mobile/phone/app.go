@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui/markdown"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
@@ -113,6 +114,19 @@ type App struct {
 	snap  Snapshot
 	out   *outbox
 	sends sends
+
+	// talks are the conversations that the app holds, talkUses counts their
+	// use, and savedTalks are those on the device.
+	talks      map[string]*talk
+	talkUses   uint64
+	savedTalks []savedTalk
+	talksDirty bool
+	markdown   *markdown.Options
+	// drafts are the texts in the message boxes, and flying the messages that
+	// left a queue and that no machine confirmed yet.
+	drafts    map[string]*ui.Signal[string]
+	flying    map[string]string
+	draftsOff func()
 }
 
 // New is the app over b.
@@ -126,6 +140,9 @@ func New(b Backend, h Hooks, set Settings) *App {
 		a.routers[t] = ui.NewRouter("/")
 	}
 	a.loadUnsent()
+	a.talks = map[string]*talk{}
+	a.loadTalks()
+	a.loadDrafts()
 	return a
 }
 
@@ -185,6 +202,7 @@ func (a *App) step() {
 	a.due.Store(false)
 	a.change(func() {
 		a.snap = a.B.Snapshot()
+		a.syncTalks()
 		for {
 			select {
 			case fn := <-a.pending:

@@ -53,7 +53,7 @@ func shots() []shot {
 	tab := func(t phone.Tab) func(*phone.App, *phonetest.Backend) {
 		return func(a *phone.App, _ *phonetest.Backend) { a.SetTab(t) }
 	}
-	return []shot{
+	return append(talkShots(), []shot{
 		{name: "home"},
 		{name: "home-none", prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }},
 		{name: "home-away", prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines[2] = phonetest.Down(b.Machines[2]) }},
@@ -87,7 +87,7 @@ func shots() []shot {
 			a.SetTab(phone.TabMore)
 		}},
 		{name: "actions", prep: tab(phone.TabMore), act: click("Search all actions")},
-	}
+	}...)
 }
 
 var notice = func() {}
