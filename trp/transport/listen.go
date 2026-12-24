@@ -43,7 +43,8 @@ type ListenOptions struct {
 	// for four seconds to prove its key. When all places of a half are taken,
 	// the network and then the address with the most places pays with its
 	// oldest place that is past its four seconds. It pays before that when
-	// the network or the address of the new client has fewer. Else the
+	// the network or the address of the new client has fewer. When it has
+	// nothing to give, the oldest place past its four seconds goes. Else the
 	// listener refuses the new client, which costs that client no more than a
 	// retry. A network is a /16, or a /48 for IPv6.
 	MaxPending int

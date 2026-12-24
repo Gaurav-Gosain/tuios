@@ -183,6 +183,8 @@ that prove no key. The server holds places for them:
   past its 4 seconds. A network is a /16, or a /48 for IPv6.
 - A client from a network or an address that has fewer places does not wait for
   those 4 seconds. It gets the newest place of the crowd.
+- When the crowd has nothing to give, the client gets the oldest place that is
+  past its 4 seconds.
 - Else the server refuses the client before it does any work for it. A refused
   client loses nothing. The tuios client tries again for 20 seconds.
 - After 8 wrong keys, an address must wait before the next one. The wait grows

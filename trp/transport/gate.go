@@ -239,7 +239,10 @@ func (p *pool) takePlace(netCrowd, hostCrowd *crowd, perHost int, now time.Time)
 	case first != nil && free:
 		p.evict(last)
 	default:
-		return false
+		if first, _ = p.ends(outdated); first == nil {
+			return false
+		}
+		p.evict(first)
 	}
 	return true
 }

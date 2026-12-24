@@ -209,3 +209,22 @@ func TestABusyAnswerIsAlwaysTryAgain(t *testing.T) {
 		t.Errorf("ASSERTION: a connection closed in its handshake gives %v, want ErrDialRefused", err)
 	}
 }
+
+// TestAnOutdatedPlaceElsewhereIsFree: a few hosts beside the client held one
+// place each, and the client was refused while places of other networks were
+// long past their four seconds.
+func TestAnOutdatedPlaceElsewhereIsFree(t *testing.T) {
+	r := newGateRig(256, nil)
+	for i := range 249 {
+		r.enter(tcpFrom(net.IPv4(byte(20+i/8), 1, 1, 1).String()), true)
+	}
+	r.at = r.at.Add(10 * time.Second)
+	for i := range 7 {
+		r.enter(tcpFrom(net.IPv4(198, 51, 10, byte(i+1)).String()), true)
+	}
+	for i := range 50 {
+		if r.enter(tcpFrom(net.IPv4(198, 51, 200, byte(i+1)).String()), true) == nil {
+			t.Fatalf("ASSERTION: client %d was refused beside places that are 10 seconds old", i+1)
+		}
+	}
+}
