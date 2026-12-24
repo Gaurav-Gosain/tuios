@@ -52,6 +52,8 @@ func (a *App) page() func() {
 	switch {
 	case a.sidebarHidden:
 		return func() { a.sidebarHidden = false }
+	case top != nil && top.Kind == routePreviewPage && a.preview != nil && a.preview.page != nil && a.preview.page.State().CanBack:
+		return a.preview.page.Back
 	case top != nil:
 		if _, ok := a.focusedPane(*top); ok {
 			return func() { a.top().Window = "" }
