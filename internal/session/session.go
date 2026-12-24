@@ -8,7 +8,6 @@ import (
 	"image/color"
 	"io"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/ring"
 
@@ -1905,12 +1904,17 @@ func (s *Session) persistTaken(onLocked func(bool)) (saved, locked bool) {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
 	path, err := getResurrectionPath(s.Name())
-	locked = err == nil && lockSavedFile(path, !s.noSync.Load())
+	sync := !s.noSync.Load()
+	locked = err == nil && lockSavedFile(path, sync)
 	onLocked(locked)
 	s.stateMu.RLock()
 	s.savedVersion = max(s.savedVersion, s.state.Version)
 	s.stateMu.RUnlock()
-	return s.persistNowLocked(), locked
+	saved = s.persistNowLocked()
+	if err == nil && !saved && locked != sync {
+		s.syncOwed.Store(true)
+	}
+	return saved, locked
 }
 
 func (s *Session) persistNow() bool {
@@ -1944,10 +1948,10 @@ func (s *Session) syncState() {
 	path, err := getResurrectionPath(s.Name())
 	if err == nil && !s.noSync.Load() {
 		s.syncOwed.Store(false)
-		err = atomicfile.Sync(path)
+		err = syncSaved(path)
 	}
 	if err != nil {
-		LogError("Failed to save the session %q to the disk: %v", s.Name(), err)
+		LogError("Failed to write the session %q to the disk: %v", s.Name(), err)
 	}
 }
 

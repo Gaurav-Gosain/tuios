@@ -87,11 +87,12 @@ func (f *fileSaver) run() {
 	defer f.mu.Unlock()
 	for f.busy != nil {
 		path, data, write, lock, n, sync := f.path, f.data, f.write, f.lock, f.asked, !f.noSync
-		fresh := f.saved != n
-		f.data, f.syncing = nil, sync
+		fresh, owed := f.saved != n, f.owed
+		f.data, f.syncing, f.owed = nil, sync, false
 		f.mu.Unlock()
 		if fresh && lock != nil {
 			locked := lock(path, data, sync)
+			owed = owed || locked != sync
 			f.mu.Lock()
 			f.locked = locked && f.asked == n
 			f.mu.Unlock()
@@ -100,14 +101,18 @@ func (f *fileSaver) run() {
 			write = func(path string, data []byte) error { return atomicfile.WritePrivate(path, data, sync) }
 		}
 		var err error
-		switch {
-		case fresh:
-			err = write(path, data)
-		case sync:
-			err = atomicfile.Sync(path)
+		if fresh {
+			if err = write(path, data); err == nil {
+				owed = !sync
+			} else {
+				LogError("Failed to save %s: %v", path, err)
+			}
 		}
-		if err != nil {
-			LogError("Failed to save %s: %v", path, err)
+		if sync && owed {
+			owed = false
+			if err := syncSaved(path); err != nil {
+				LogError("Failed to write %s to the disk: %v", path, err)
+			}
 		}
 		f.mu.Lock()
 		if err == nil {
@@ -115,7 +120,7 @@ func (f *fileSaver) run() {
 		} else if f.asked == n {
 			f.data = data
 		}
-		f.owed = !sync && (f.owed || err == nil)
+		f.owed = f.owed || owed
 		f.syncing = false
 		close(f.busy)
 		f.busy = nil

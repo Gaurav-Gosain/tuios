@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -36,19 +37,28 @@ func SyncFile(f *os.File) error {
 }
 
 // Sync flushes path and its folder to the disk, for a file that Write put
-// there without sync. A file that is missing, or that its owner may not read,
-// is left as it is.
+// there without sync. A file that is missing is left as it is.
 func Sync(path string) error {
-	f, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+	flag := os.O_RDONLY
+	if runtime.GOOS == "windows" {
+		flag = os.O_RDWR
+	}
+	f, err := os.OpenFile(path, flag, 0)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	err = SyncFile(f)
+	err = SyncOpened(f)
 	_ = f.Close()
-	syncDir(filepath.Dir(path))
+	return err
+}
+
+// SyncOpened is Sync for a file that is open under its own name.
+func SyncOpened(f *os.File) error {
+	err := SyncFile(f)
+	syncDir(filepath.Dir(f.Name()))
 	return err
 }
 

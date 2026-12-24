@@ -25,15 +25,21 @@ func lockSavedFile(path string, sync bool) bool {
 		return false
 	}
 	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && info.Mode().Perm() == 0 {
+	if errors.Is(err, fs.ErrNotExist) {
 		return true
 	}
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil {
+		return false
+	}
+	if info.Mode().Perm() == 0 {
+		return !sync || syncSaved(path) == nil
+	}
+	if !info.Mode().IsRegular() {
 		return false
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return os.Chmod(path, 0) == nil
+		return os.Chmod(path, 0) == nil && (!sync || syncSaved(path) == nil)
 	}
 	defer func() { _ = f.Close() }()
 	return f.Chmod(0) == nil && (!sync || atomicfile.SyncFile(f) == nil)
@@ -125,7 +131,7 @@ func holdSavedDir(dir string) (release func(), err error) {
 
 func lockTakenAccess(path string, data []byte, sync bool) bool {
 	if info, err := os.Stat(path); err == nil && info.Mode().Perm() == 0 {
-		return true
+		return lockSavedFile(path, sync)
 	}
 	previous, doubt, err := readSaved(path, true)
 	if doubt || errors.Is(err, fs.ErrNotExist) {
