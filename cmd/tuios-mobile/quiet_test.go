@@ -20,6 +20,8 @@ func rightPush(id, machine string) pushPayload {
 
 const otherAsks = "2|phone asks|Let phone type in panes?|Yes|No"
 
+const otherAsksThere = "2|phone asks|Let phone type in panes?\nAnswer this on studio."
+
 // TestTheAskingDeviceIsQuiet: a device that asks for a right gets no
 // notification about its own request, also when the list has it before the
 // answer to the call. The request of another device shows.
@@ -30,14 +32,14 @@ func TestTheAskingDeviceIsQuiet(t *testing.T) {
 	r.items(rightItem("1", "tablet"), rightItem("2", "phone"))
 	r.want("before the answer to the call")
 	done("r1")
-	r.want("the request of the other device", otherAsks)
+	r.want("the request of the other device", otherAsksThere)
 	r.n.setFront(false)
 	r.n.sync()
-	r.want("in the background", otherAsks)
+	r.want("in the background", otherAsksThere)
 	r.start()
 	r.n.seen = true
 	r.n.sync()
-	r.want("after a new start", otherAsks)
+	r.want("after a new start", otherAsksThere)
 	r.items(rightItem("2", "phone"))
 	if len(r.n.kept.Own) != 0 {
 		t.Fatalf("a closed request stays: %+v", r.n.kept.Own)
