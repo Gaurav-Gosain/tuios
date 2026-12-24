@@ -93,6 +93,10 @@ func TestUnsentTextKeepsTheKeyboard(t *testing.T) {
 			r.SetInsets(d.top, d.right, 210, d.left)
 			r.pass(time.Second)
 			r.sees("Some of your typing possibly did not reach the pane.")
+			if !r.HasText(label) {
+				r.press("Some of your typing possibly did not reach the pane.")
+				r.pass(time.Second)
+			}
 			r.press(label)
 			r.pass(time.Second)
 			if on, _ := r.TextInputActive(); !on || r.b.PaneLate != 0 {

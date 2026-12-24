@@ -17,6 +17,7 @@ const (
 	trayWidth = 460
 	tileGap   = 8
 	trayHead  = 44
+	tileWord  = 52
 )
 
 var tileFont = font.Section
@@ -110,11 +111,14 @@ func (b *barView) openTray() {
 	box := ui.NewMemo(func() trayBox {
 		n := trayBox{kind: a.term.bar.tray.Get(), form: trayForm{rows: 2}}
 		word := label() * tileFont.Line / tileFont.Size
+		in, bar := safe.Get(), b.size.Get()
+		n.w = bar.Width - barPad - b.end()
+		tile := (n.w - 2*trayPad - 3*tileGap) / 4
 		h, head := float32(68), float32(0)
 		switch {
 		case n.kind == trayArrows:
 			h = max(52, key()*keyFont.Line/keyFont.Size+20)
-		case scale() >= hugeText && narrow():
+		case narrow() && (scale() >= hugeText || tile < tileWord*scale()):
 			n.form = trayForm{rows: 4, list: true}
 			h = max(52, 2*word+12)
 		case scale() >= largeText:
@@ -125,20 +129,18 @@ func (b *barView) openTray() {
 		if n.kind == trayPrefix {
 			head = max(trayHead, word+16) + tileGap
 		}
-		in, bar := safe.Get(), b.size.Get()
 		keys := size.Get().Height - in.Bottom - bar.Height
 		tall := func() float32 {
 			r := float32(n.form.rows)
 			return head + r*h + (r-1)*tileGap + 2*trayPad
 		}
-		if n.h = tall(); keys-trayGap-n.h < in.Top+3*18 {
+		if n.h = tall(); a.lay.Get().Short || keys-trayGap-n.h < in.Top+3*18 {
 			n.form = trayForm{rows: 1}
 			if n.kind != trayArrows && scale() >= largeText {
 				h = art() + 6 + 2*word + 16
 			}
 			n.h = tall()
 		}
-		n.w = bar.Width - barPad - b.end()
 		if !narrow() && n.form.rows > 1 {
 			n.w = min(n.w, trayWidth*max(1, min(scale(), 1.4)))
 		}
@@ -236,7 +238,11 @@ func tileLook(least float32) s.Attr {
 
 func (b *barView) actionTiles(acts []barAction, form trayForm, letters bool) {
 	a := b.a
-	look, align := tileLook(78), s.TextAlign(s.Center)
+	least := float32(0)
+	if form.rows == 1 {
+		least = 78
+	}
+	look, align := tileLook(least), s.TextAlign(s.Center)
 	if form.list {
 		align = s.Of(s.Grow(1), s.Basis(0))
 		look = s.Of(look, s.Direction(s.Horizontal), s.Justify(s.Start), s.PaddingX(12), s.Gap(10))

@@ -341,7 +341,7 @@ func shots() []shot {
 		}},
 		{name: "pane-arrows", prep: agent, act: click("Arrows")},
 		{name: "pane-typing", prep: agent, act: func(tt *ui.Tester) {
-			tt.SetInsets(62, 0, 330, 0)
+			keyboard()
 			tt.Advance(300 * time.Millisecond)
 			click("ctrl")(tt)
 			click("ctrl")(tt)
@@ -396,7 +396,7 @@ func shots() []shot {
 	}...)
 }
 
-var notice = func() {}
+var notice, keyboard = func() {}, func() {}
 
 func looks(b *phonetest.Backend) {
 	b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false, "write": false}, Table: "[hosts.my-phone]"}
@@ -535,6 +535,7 @@ func draw(path string, d device, sh shot, dark bool) error {
 	tt.SetInsets(d.insets.Top, d.insets.Right, d.insets.Bottom, d.insets.Left)
 	tt.SetPreferences(ui.Preferences{TextScale: float32(textScale)})
 	settle(tt)
+	keyboard = func() { tt.SetInsets(d.insets.Top, d.insets.Right, min(336, d.h/2), d.insets.Left) }
 	notice = func() { a.Toast("Allowed once for auth-refresh") }
 	away = func() { b.Machines[0] = phonetest.Down(b.Machines[0]); a.Redraw() }
 	if sh.act != nil {

@@ -10,7 +10,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 )
 
-const unsentWords = "Some of your typing possibly did not reach the pane."
+const (
+	unsentWords = "Some of your typing possibly did not reach the pane."
+	unsentWide  = 560
+)
 
 type paneFind struct {
 	open  *ui.Signal[bool]
@@ -49,7 +52,9 @@ func (v *paneView) ground() s.Color {
 }
 
 func (v *paneView) bars() ui.Element {
-	return column(s.NoShrink(true), s.Background(v.ground)).Children(func() {
+	bars, scale := column(s.NoShrink(true), s.Background(v.ground)), textScale()
+	size := bars.Size()
+	bars.Children(func() {
 		ui.Show(func() bool {
 			err := v.p.state.Get().err
 			return err != "" && (err != Offline || v.a.tightTyping())
@@ -66,10 +71,14 @@ func (v *paneView) bars() ui.Element {
 			})
 		})
 		ui.Show(func() bool { return v.p.state.Get().late > 0 }, func() {
-			ui.DynamicOn(func() unsentForm { return unsentForm{v.a.tightTyping(), v.a.wide()} }, v.unsent)
+			ui.DynamicOn(func() unsentForm {
+				wide := size.Get().Width >= unsentWide*max(1, scale())
+				return unsentForm{v.a.tightTyping() && wide, wide, v.a.lay.Get().Short}
+			}, v.unsent)
 		})
 		ui.Show(v.find.open, v.findBar)
 	})
+	return bars
 }
 
 func (v *paneView) lostLine() {
@@ -85,19 +94,21 @@ func (v *paneView) lostLine() {
 	}, font.Small, tone.Need).Role(ui.RoleStatus).Style(s.Padding(6, 10))
 }
 
-type unsentForm struct{ tight, wide bool }
+type unsentForm struct{ tight, wide, low bool }
 
 func (v *paneView) unsent(form unsentForm) {
 	lost := func() bool { return v.p.state.Get().err != "" }
+	drop := func() {
+		v.p.DropUnsent()
+		v.p.check()
+	}
+	send := func() {
+		v.p.SendUnsent()
+		v.p.check()
+	}
 	buttons := func() {
-		button("Discard", lookQuiet, func() {
-			v.p.DropUnsent()
-			v.p.check()
-		})
-		button("Send now", lookPlain, func() {
-			v.p.SendUnsent()
-			v.p.check()
-		}).Disabled(lost)
+		button("Discard", lookQuiet, drop)
+		button("Send now", lookPlain, send).Disabled(lost)
 	}
 	if form.tight {
 		row(s.PaddingX(14), s.Gap(8)).KeepFocus().Children(func() {
@@ -115,6 +126,17 @@ func (v *paneView) unsent(form unsentForm) {
 		row(box, s.Padding(8, 8, 8, 16), s.Gap(10)).KeepFocus().Children(func() {
 			words()
 			buttons()
+		})
+		return
+	}
+	if form.low {
+		opens(tap(unsentWords, nil).KeepFocus(), func(m *ui.Menu) {
+			m.Item("Send now").Disabled(ui.Untrack(lost)).OnClick(send)
+			m.Item("Discard").OnClick(drop)
+		}).Style(box, s.Direction(s.Horizontal), s.Align(s.Center), s.MinHeight(touch), s.PaddingX(14), s.Gap(10)).Children(func() {
+			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
+			line("Unsent typing", font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0))
+			Icon("chevron-down", 14, tone.Text3)
 		})
 		return
 	}

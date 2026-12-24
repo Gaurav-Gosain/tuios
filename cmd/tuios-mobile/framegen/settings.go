@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -14,7 +15,21 @@ func settingShots() []shot {
 	open := func(rows ...string) func(*ui.Tester) {
 		return func(tt *ui.Tester) {
 			tt.Advance(time.Second)
-			clicks(append([]string{"Settings"}, rows...)...)(tt)
+			for _, name := range append([]string{"Settings"}, rows...) {
+				err := tt.Click(name)
+				for range 20 {
+					if err == nil {
+						break
+					}
+					tt.Scroll(ui.Point{X: 200, Y: 400}, 0, 120)
+					tt.Advance(time.Second)
+					err = tt.Click(name)
+				}
+				if err != nil {
+					log.Print(err)
+				}
+				tt.Advance(time.Second)
+			}
 		}
 	}
 	device := func(blocked bool) func(*phone.Hooks) {
