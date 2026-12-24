@@ -156,8 +156,6 @@ func (c *cs) jsxExpr(i, depth int, inTag bool) int {
 	return j
 }
 
-// Each 12-bit return frame holds five bits of element depth, a tag bit
-// and six bits of expression nesting. The low frame resumes first.
 func (c *cs) jsxBody(i, depth int, inTag bool, nesting int) int {
 	saved, outer := c.depth0, c.aux
 	c.depth0, c.aux = nesting, 0

@@ -93,7 +93,6 @@ func slotOf(h uint64, d uint16, m uint64) uint32 {
 	return uint32((uint64(uint32(h>>16)^uint32(d)<<16) * m) >> 32)
 }
 
-// The filter can admit collisions. The table still checks the exact word.
 func (t *kwTable) possible(b byte, n int) bool {
 	return t.lengths[b&63]&(1<<(n&15)) != 0
 }
