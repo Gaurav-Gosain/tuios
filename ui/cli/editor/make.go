@@ -19,6 +19,9 @@ type Maker interface {
 	Make(o Order) (Made, error)
 	// Copy writes a copy of the app for the computer of somebody else.
 	Copy(o Order) (Copied, error)
+	// First reports whether the next Make or Copy for system takes a minute,
+	// because it is the first. system is empty for this computer.
+	First(system string) bool
 	// Open gives the whole terminal to the app that Make wrote, until the
 	// person closes it.
 	Open()
@@ -72,6 +75,7 @@ type makeApp struct {
 	e    *Editor
 	want []byte
 	busy bool
+	slow bool
 	bad  string
 	app  Running
 	size [2]int
@@ -82,6 +86,7 @@ type makeApp struct {
 	leftOf    string
 	noNumbers bool
 	saving    bool
+	slowCopy  bool
 	copied    map[string]Copied
 
 	at     int
@@ -143,6 +148,7 @@ func (m *makeApp) build() {
 	m.close()
 	m.want, m.busy, m.bad = src, true, ""
 	e, o := m.e, m.order()
+	m.slow = e.opt.Make.First("")
 	go func() {
 		made, err := e.opt.Make.Make(o)
 		e.later(func() {
@@ -154,7 +160,7 @@ func (m *makeApp) build() {
 				return
 			}
 			if err != nil {
-				m.bad = err.Error()
+				m.bad = sentence(err).Error()
 				return
 			}
 			m.app = made.App
@@ -175,6 +181,7 @@ func (m *makeApp) save() {
 	e, o, key := m.e, m.order(), m.copyKey()
 	o.Source, o.System, m.saving = m.inside.src, systems[m.system].id, true
 	m.inside, m.at = nil, -1
+	m.slowCopy = e.opt.Make.First(o.System)
 	go func() {
 		c, err := e.opt.Make.Copy(o)
 		e.later(func() {
@@ -396,6 +403,9 @@ func (m *makeApp) lines(items int) []makeLine {
 		return short
 	}
 	switch {
+	case m.busy && m.slow:
+		say(0, "Making your app for the first time.", h.ink, true)
+		say(0, "This takes a minute.", h.dim, false)
 	case m.busy || m.app == nil && m.bad == "":
 		say(0, "Making your app...", h.ink, true)
 		say(0, pick("The first time takes longer.", "This takes a moment."), h.dim, false)
@@ -456,6 +466,9 @@ func (m *makeApp) lines(items int) []makeLine {
 	}
 	c, done := m.copied[m.copyKey()]
 	switch {
+	case m.saving && m.slowCopy:
+		say(1, "Making the first copy for "+systems[m.system].name+".", h.ink, false)
+		say(0, "This takes a minute.", h.dim, false)
 	case m.saving:
 		say(1, "Making the copy...", h.ink, false)
 	case done:

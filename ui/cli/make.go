@@ -26,7 +26,9 @@ import (
 // make a finished app. The program must call RunApp with the file.
 type Builder interface {
 	// Build returns the program that shows src. system is "windows", "mac"
-	// or "linux", or empty for this computer.
+	// or "linux", or empty for this computer. A Builder that can take a minute
+	// the first time also has First(system string) bool, which reports whether
+	// the next Build for system is such a build.
 	Build(src []byte, system string) ([]byte, error)
 	// Ours reports whether Build made the program at path.
 	Ours(path string) bool
@@ -67,6 +69,11 @@ func (m *maker) Make(o editor.Order) (editor.Made, error) {
 	}
 	m.path = path
 	return editor.Made{App: run}, nil
+}
+
+func (m *maker) First(system string) bool {
+	b, ok := m.b.(interface{ First(system string) bool })
+	return ok && b.First(system)
 }
 
 func (m *maker) check(path string, o editor.Order) (editor.Running, error) {

@@ -13,6 +13,7 @@ import (
 
 type workshop struct {
 	bad    bool
+	wait   chan struct{}
 	closed chan struct{}
 	last   Order
 	mouse  chan ui.Mouse
@@ -21,8 +22,11 @@ type workshop struct {
 
 func (w *workshop) Make(o Order) (Made, error) {
 	w.last = o
+	if w.wait != nil {
+		<-w.wait
+	}
 	if w.bad {
-		return Made{}, errors.New("The app started, but it does not show your page.")
+		return Made{}, errors.New("the app started, but it does not show your page.")
 	}
 	return Made{App: w}, nil
 }
@@ -30,6 +34,7 @@ func (w *workshop) Copy(o Order) (Copied, error) {
 	w.last = o
 	return Copied{Name: "shop-" + o.System + ".zip", Opened: o.System == "linux"}, nil
 }
+func (w *workshop) First(string) bool   { return w.wait != nil }
 func (w *workshop) Open()               { w.opened++ }
 func (w *workshop) Show() string        { return "Your app is ~/shop" }
 func (w *workshop) CopyCommand() string { return "Copied: ~/shop" }
@@ -43,7 +48,7 @@ func (w *workshop) Close()           { w.closed <- struct{}{} }
 
 func TestMakeMyApp(t *testing.T) {
 	for _, size := range [][2]int{{150, 44}, {80, 24}} {
-		w := &workshop{bad: true, closed: make(chan struct{}, 9), mouse: make(chan ui.Mouse, 9)}
+		w := &workshop{bad: true, wait: make(chan struct{}), closed: make(chan struct{}, 9), mouse: make(chan ui.Mouse, 9)}
 		woken := make(chan struct{}, 99)
 		e, h := host(t, Options{Source: []byte(secretApp), Make: w, Wake: func() { woken <- struct{}{} }}, size[0], size[1])
 		until := func(want string) {
@@ -61,7 +66,12 @@ func TestMakeMyApp(t *testing.T) {
 			}
 		}
 		click(t, h, "Make my app")
+		until("This takes a minute")
+		has(t, h, "Making your app for")
+		close(w.wait)
 		until("does not work yet")
+		w.wait = nil
+		has(t, h, "The app started")
 		if strings.Contains(h.Text(), "works") && !strings.Contains(h.Text(), "not") || strings.Contains(h.Text(), "Open it now") {
 			t.Fatalf("a broken app looks finished:\n%s", h.Text())
 		}

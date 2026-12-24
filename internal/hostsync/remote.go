@@ -199,6 +199,22 @@ func InstallScript() string {
 	}, "; ")
 }
 
+// RunnerScript receives tml-runner on stdin and puts it beside the tuios in
+// $1, as syncResolveArg reads it. $2 is its size in bytes. It prints runner=1
+// once the file is in place.
+func RunnerScript() string {
+	return strings.Join([]string{
+		syncResolveArg,
+		`d=$(dirname "$a")`,
+		`t=$(mktemp "$d/.tml-runner.sync.XXXXXX") || exit 3`,
+		`trap "rm -f $t" 0 1 2 15`,
+		`cat > "$t" || exit 4`,
+		`s=$(wc -c < "$t" | tr -d " ")`,
+		`[ "$s" = "$2" ] || exit 4`,
+		`chmod 755 "$t" && mv -f "$t" "$d/tml-runner" && echo "runner=1"`,
+	}, "; ")
+}
+
 // RestartScript moves the daemon onto the binary in $1, as syncResolveArg
 // reads it. $2 is the mode of InstallScript's $4: 1 upgrades live or else
 // restarts, 2 upgrades live or else leaves the daemon. A binary from before

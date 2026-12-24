@@ -88,10 +88,11 @@ build:
     mkdir -p {{ quote(bin) }}
     GOFLAGS="$(scripts/goflags.sh)" {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags $(scripts/ldflags.sh)" -o {{ quote(bin / "tuios") }} ./cmd/tuios
     {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags" -o {{ quote(bin / "tuios-web") }} ./cmd/tuios-web
+    CGO_ENABLED=0 GOFLAGS="$(scripts/goflags.sh)" {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags $(scripts/ldflags.sh)" -o {{ quote(bin / "tml-runner") }} ./cmd/tml-runner
     {{ quote(bin / "tuios") }} --version | head -1
 
 # The live daemon keeps the old build until `just restart`.
-# Install tuios and tuios-web to ~/.local/bin, keep a .bak
+# Install tuios, tuios-web and tml-runner to ~/.local/bin, keep a .bak
 [group('build')]
 install: _backup
     {{ quote(root / "scripts/install.sh") }} --prefix {{ quote(PREFIX) }} --keep-server
@@ -106,7 +107,7 @@ install-ghostty: _backup
 _backup:
     #!/usr/bin/env bash
     set -euo pipefail
-    for name in tuios tuios-web; do
+    for name in tuios tuios-web tml-runner; do
         if [ -f {{ quote(PREFIX) }}/"$name" ]; then
             cp -p {{ quote(PREFIX) }}/"$name" {{ quote(PREFIX) }}/"$name.bak"
             echo "kept {{ PREFIX }}/$name.bak"

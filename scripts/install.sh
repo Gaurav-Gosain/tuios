@@ -1,8 +1,9 @@
 #!/bin/sh
 # Build tuios from this checkout and install it on your PATH as `tuios` and
-# `tuios-web`.
+# `tuios-web`, with `tml-runner` beside them, which `tuios tml edit` puts in
+# each app it makes.
 #
-# Both are installed together and stamped with the same commit, because they are
+# tuios and tuios-web are installed together and stamped with the same commit, because they are
 # two halves of one thing: tuios-web is a client of the same daemon, and a
 # tuios-web left behind by an upgrade is a client running last month's code
 # against this month's daemon. The two builds are compared at the handshake and
@@ -150,6 +151,7 @@ mkdir -p "$prefix" || die "cannot create $prefix"
 [ -w "$prefix" ] || die "$prefix is not writable. Pick a prefix you own, or re-run under sudo."
 dest=$prefix/tuios
 webdest=$prefix/tuios-web
+rundest=$prefix/tml-runner
 
 # The commit is stamped in rather than left to the stamps the go command
 # embeds by itself: in a linked worktree those come back naming the main
@@ -181,7 +183,8 @@ ldflags="$ldflags -X main.version=$buildversion"
 # is running it.
 tmp=$prefix/.tuios.install.$$
 webtmp=$prefix/.tuios-web.install.$$
-trap 'rm -f "$tmp" "$webtmp"' EXIT HUP INT TERM
+runtmp=$prefix/.tml-runner.install.$$
+trap 'rm -f "$tmp" "$webtmp" "$runtmp"' EXIT HUP INT TERM
 
 say "==> tuios ($backend backend)"
 # Inlining off in the packages scripts/noinline-packages.txt lists, as the
@@ -208,13 +211,20 @@ say "==> tuios-web ($backend backend)"
     -ldflags "$ldflags" -o "$webtmp" ./cmd/tuios-web)
 chmod 755 "$webtmp"
 
+say "==> tml-runner"
+(cd "$ROOT" && CGO_ENABLED=0 GOFLAGS="$(scripts/goflags.sh)" go build -trimpath \
+    -ldflags "$ldflags $(scripts/ldflags.sh)" -o "$runtmp" ./cmd/tml-runner)
+chmod 755 "$runtmp"
+
 mv -f "$tmp" "$dest"
 mv -f "$webtmp" "$webdest"
+mv -f "$runtmp" "$rundest"
 trap - EXIT HUP INT TERM
 
 say ""
 say "installed $dest"
 say "installed $webdest"
+say "installed $rundest"
 "$dest" --version
 
 case ":$PATH:" in

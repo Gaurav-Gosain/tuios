@@ -7467,6 +7467,8 @@ Use `--no-commands` to look at an app without its commands.
 Use `--allow-commands` only for an app that you trust. It runs each command without a question.
 
 In `tml edit`, **Make my app** builds the app for this computer, starts it and checks that it shows your page.
+A build of tuios from source needs `tml-runner` in the same folder, and `scripts/install.sh` puts it there.
+Without it, tuios builds `tml-runner` with your Go the first time. This takes a minute.
 **Save a copy** makes a ZIP file for a person who uses Windows, a Mac with an Apple chip, or Linux.
 A copy has no file names and no commands. Its numbers are samples, unless you choose **My own**.
 

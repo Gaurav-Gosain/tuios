@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,6 +30,8 @@ type appBuilder struct {
 	mu      sync.Mutex
 	runners map[string][]byte
 	fetch   func(ctx context.Context, goos, arch string) ([]byte, error)
+	test    bool
+	compile func(ctx context.Context, goos, arch string) ([]byte, error)
 	cache   string
 	beside  string
 }
@@ -39,6 +42,11 @@ func newAppBuilder() *appBuilder {
 		if dir, err := os.UserCacheDir(); err == nil {
 			b.cache = filepath.Join(dir, "tuios", "tml-runner", strings.TrimPrefix(version, "v"))
 		}
+	} else {
+		b.test = true
+		if s := thisSource(); s.dir != "" || s.ref != "" {
+			b.compile, b.cache = s.build, s.cache()
+		}
 	}
 	if at, err := os.Executable(); err == nil {
 		b.beside = filepath.Join(filepath.Dir(at), release.ExecutableName("tml-runner"))
@@ -46,8 +54,8 @@ func newAppBuilder() *appBuilder {
 	return b
 }
 
-func (b *appBuilder) Build(src []byte, system string) ([]byte, error) {
-	goos, arch := runtime.GOOS, runtime.GOARCH
+func platformOf(system string) (goos, arch string) {
+	goos, arch = runtime.GOOS, runtime.GOARCH
 	switch system {
 	case "windows", "linux":
 		goos, arch = system, "amd64"
@@ -57,11 +65,48 @@ func (b *appBuilder) Build(src []byte, system string) ([]byte, error) {
 	if goos == runtime.GOOS {
 		arch = runtime.GOARCH
 	}
+	return goos, arch
+}
+
+func (b *appBuilder) Build(src []byte, system string) ([]byte, error) {
+	goos, arch := platformOf(system)
 	run, err := b.runner(goos, arch)
 	if err != nil {
 		return nil, err
 	}
 	return tmlpack.Build(bytes.Clone(run), src, goos, arch)
+}
+
+func (b *appBuilder) places(goos, arch string) []string {
+	var places []string
+	if b.beside != "" && goos == runtime.GOOS && arch == runtime.GOARCH {
+		places = append(places, b.beside)
+	}
+	if b.cache != "" {
+		places = append(places, filepath.Join(b.cache, goos+"-"+arch))
+	}
+	return places
+}
+
+func (b *appBuilder) First(system string) bool {
+	if b.compile == nil {
+		return false
+	}
+	if !b.mu.TryLock() {
+		return true
+	}
+	defer b.mu.Unlock()
+	goos, arch := platformOf(system)
+	if b.runners[goos+"-"+arch] != nil {
+		return false
+	}
+	for _, at := range b.places(goos, arch) {
+		if _, err := os.Stat(at); err == nil {
+			return false
+		}
+	}
+	_, err := exec.LookPath("go")
+	return err == nil
 }
 
 func (b *appBuilder) runner(goos, arch string) ([]byte, error) {
@@ -72,24 +117,26 @@ func (b *appBuilder) runner(goos, arch string) ([]byte, error) {
 		return run, nil
 	}
 	fits := func(run []byte) bool { return bytes.Contains(run, []byte(tmlpack.Marker+goos+"/"+arch+".")) }
-	var places []string
-	if b.beside != "" && goos == runtime.GOOS && arch == runtime.GOARCH {
-		places = append(places, b.beside)
-	}
-	kept := ""
-	if b.cache != "" {
-		kept = filepath.Join(b.cache, key)
-		places = append(places, kept)
-	}
-	for _, at := range places {
+	for _, at := range b.places(goos, arch) {
 		if run, err := os.ReadFile(at); err == nil && fits(run) {
 			b.runners[key] = run
 			return run, nil
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	run, err := b.fetch(ctx, goos, arch)
+	get := b.fetch
+	if b.test {
+		get = b.compile
+	}
+	var run []byte
+	err := errors.ErrUnsupported
+	if get != nil {
+		run, err = get(ctx, goos, arch)
+	}
+	if b.test && (err != nil || !fits(run)) {
+		return nil, errfmt.Errorf("this is a test version of tuios. Install a release to make apps")
+	}
 	if err != nil {
 		if strings.Contains(err.Error(), "has no tml-runner") {
 			return nil, errfmt.Errorf("this version of tuios cannot make this app. Update tuios, then try again")
@@ -100,8 +147,11 @@ func (b *appBuilder) runner(goos, arch string) ([]byte, error) {
 		return nil, errfmt.Errorf("the file from the internet is wrong. Update tuios, then try again")
 	}
 	b.runners[key] = run
-	if kept != "" && os.MkdirAll(b.cache, 0o700) == nil {
-		_ = atomicfile.Write(kept, run, 0o600, false)
+	if b.cache != "" && os.MkdirAll(b.cache, 0o700) == nil {
+		_ = atomicfile.Write(filepath.Join(b.cache, key), run, 0o600, false)
+		if b.test {
+			keepOnly(b.cache)
+		}
 	}
 	return run, nil
 }

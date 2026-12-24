@@ -1,9 +1,11 @@
 package hostsync
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
@@ -21,5 +23,34 @@ func TestUpgradeWithoutJSON(t *testing.T) {
 	restartResult(&target, ParseFacts(string(out)))
 	if !target.Failed {
 		t.Fatalf("failed upgrade reported success with %q", out)
+	}
+}
+
+func TestApplyPutsTheRunnerBesideTuios(t *testing.T) {
+	dir := t.TempDir()
+	at := filepath.Join(dir, "tuios")
+	t.Setenv("SHELL", "/bin/sh")
+	src := NewSource(new(bytes.Buffer))
+	b := NewBinary([]byte("#!/bin/sh\necho tuios version dev+1\n"), "dev+1")
+	src.built["linux/amd64"] = b
+	for _, runner := range []string{"", "runner one", "runner two"} {
+		if runner != "" {
+			b.Runner = []byte(runner)
+		}
+		target := Target{Runner: LocalRunner{}, Platform: "linux/amd64", Install: true, TargetArg: at, OldArg: "-"}
+		Apply(&target, src)
+		if target.Failed || strings.Contains(strings.Join(target.Res.Notes, " "), "tml-runner") {
+			t.Fatalf("%q: %+v", runner, target.Res)
+		}
+		got, err := os.ReadFile(filepath.Join(dir, "tml-runner"))
+		if string(got) != runner || runner != "" && err != nil {
+			t.Fatalf("beside tuios: %q, %v, want %q", got, err, runner)
+		}
+	}
+	if err := exec.Command("test", "-x", filepath.Join(dir, "tml-runner")).Run(); err != nil {
+		t.Fatal("tml-runner cannot run")
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".t*")); len(left) > 0 {
+		t.Fatalf("files left: %v", left)
 	}
 }

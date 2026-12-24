@@ -27,6 +27,9 @@ type Binary struct {
 	SHA string
 	// Version is the version the binary reports.
 	Version string
+	// Runner is the tml-runner of the same build, which goes beside tuios. It
+	// is nil when the source has none.
+	Runner []byte
 }
 
 // Source makes binaries.
