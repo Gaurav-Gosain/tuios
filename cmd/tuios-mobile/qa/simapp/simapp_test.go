@@ -322,7 +322,7 @@ func reveal(a *App, label, text string) {
 	a.See(text, 20*time.Second)
 }
 
-func connect(a *App, m *machine) {
+func join(a *App, m *machine) {
 	a.t.Helper()
 	m.allow(keyOf(a))
 	saved, err := json.Marshal([]map[string]string{{"name": "devbox", "addr": m.listen(), "user": "qa", "command": "tuios", "device": "phone"}})
@@ -332,8 +332,24 @@ func connect(a *App, m *machine) {
 	if err := os.WriteFile(filepath.Join(a.Files(), "machines.json"), saved, 0o600); err != nil {
 		a.t.Fatal(err)
 	}
+}
+
+func connect(a *App, m *machine) {
+	a.t.Helper()
+	join(a, m)
 	quiet(a)
 	a.Launch()
+}
+
+func (m *machine) busy(window string) {
+	m.t.Helper()
+	m.run("new-window", "-s", "web", "--no-focus", window, "--", "sh", "-c", "while sleep 2; do echo at work; done")
+}
+
+func open(a *App, window, words string) {
+	a.t.Helper()
+	a.Press(a.Find("a row of "+window, time.Minute, func(n Node) bool { return strings.HasPrefix(n.Label, window+", ") && pressable(n) }).Label)
+	a.See(words, 20*time.Second)
 }
 
 // TestTuiosReachesAMachine: the app says what to do first when it knows no
@@ -489,73 +505,103 @@ func TestTuiosAnswersARequest(t *testing.T) {
 
 // TestTuiosShowsWorkOutsideTheApp: when the person leaves the app while an agent
 // works, iOS shows a Live Activity. It says when the agent ends, and a touch on
-// it opens the agent, from the Dynamic Island and from the Lock Screen.
+// it opens the agent, from the Lock Screen and from the Dynamic Island.
 func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	device := pictures()
 	a := Start(t)
-	if a.device == "" {
-		t.Skip("only the simulator has Live Activities")
-	}
 	a.Look("dark", "large")
 	a.See("Connect a machine", time.Minute)
-	m := startMachine(t, paired)
-	m.run("new-window", "-s", "web", "--no-focus", "billing-split", "--", "sh", "-c", "while sleep 2; do echo at work; done")
-	m.prompt("billing-split", "Move the payments out of the billing package.")
-	robot := a.Robot()
-	connect(a, m)
-	row := a.Find("a row of billing-split", time.Minute, func(n Node) bool { return strings.HasPrefix(n.Label, "billing-split, ") && pressable(n) })
-	a.Press(row.Label)
-	a.See("Move the payments out", 20*time.Second)
-	if !robot {
-		a.Leave()
-	} else {
-		a.System("home", "")
+	if !a.Robot() {
+		t.Skip("only the simulator has Live Activities, and only the robot can touch them")
 	}
+	m := startMachine(t, paired)
+	m.busy("billing-split")
+	m.prompt("billing-split", "Move the payments out of the billing package.")
+	connect(a, m)
+	open(a, "billing-split", "Move the payments out")
 	says := func(mood string) {
 		m.until("the Live Activity says "+mood, func() bool {
 			_, after, _ := strings.Cut(a.Log(), "live card: away true")
 			return strings.Contains(after, "live card: "+mood)
 		})
+		time.Sleep(2 * time.Second)
 	}
+	opened := func(words string) {
+		a.See(words, 30*time.Second)
+		if !strings.Contains(a.Log(), "open tuios://live") {
+			t.Fatal("the touch on the card did not open its agent")
+		}
+	}
+	a.System("lock", "")
+	a.System("lock", "")
 	says("works")
-	time.Sleep(2 * time.Second)
 	a.Snap(device + "-live-works")
 	m.finish("billing-split", "All 42 tests pass.")
 	says("ended")
-	time.Sleep(2 * time.Second)
 	a.Snap(device + "-live-ended")
-	if !robot {
-		a.Back()
-		a.See("All 42 tests pass.", 30*time.Second)
-		return
-	}
-	a.System("lock", "")
-	a.System("lock", "")
-	time.Sleep(2 * time.Second)
-	a.Snap(device + "-live-lock-screen")
 	a.System("tap", "billing-split finished")
-	a.See("All 42 tests pass.", 30*time.Second)
-	if !strings.Contains(a.Log(), "open tuios://live") {
-		t.Fatal("the touch on the card did not open its agent")
-	}
+	opened("All 42 tests pass.")
 	if !strings.HasPrefix(device, "iphone") {
 		return
 	}
 
 	a.Launch()
 	m.prompt("billing-split", "Now write the changelog.")
-	a.Press(a.Find("a row of billing-split", time.Minute, func(n Node) bool { return strings.HasPrefix(n.Label, "billing-split, ") && pressable(n) }).Label)
-	a.See("Now write the changelog.", 20*time.Second)
+	open(a, "billing-split", "Now write the changelog.")
 	a.System("home", "")
 	says("works")
+	a.Snap(device + "-island-works")
 	a.System("island", "hold")
 	time.Sleep(time.Second)
-	a.Snap(device + "-live-expanded")
+	a.Snap(device + "-island-large")
 	a.System("home", "")
 	time.Sleep(time.Second)
 	a.System("island", "tap")
-	a.See("Now write the changelog.", 30*time.Second)
-	if !strings.Contains(a.Log(), "open tuios://live") {
-		t.Fatal("the touch on the Dynamic Island did not open its agent")
+	opened("Now write the changelog.")
+}
+
+// TestTuiosAsksForNotifications: iOS asks for notifications only after the person
+// turns them on. After a refusal the app says that they are blocked. When iOS
+// allows them, a request comes to the Lock Screen, and a touch opens it.
+func TestTuiosAsksForNotifications(t *testing.T) {
+	device := pictures()
+	for _, answer := range []string{"Don’t Allow", "Allow"} {
+		t.Run(answer, func(t *testing.T) {
+			a := Start(t)
+			a.Look("dark", "large")
+			a.See("Connect a machine", time.Minute)
+			if !a.Robot() {
+				t.Skip("only the robot can answer iOS")
+			}
+			m := startMachine(t, paired+holds)
+			m.busy("billing-split")
+			m.busy("auth-tests")
+			m.prompt("billing-split", "Move the payments out of the billing package.")
+			join(a, m)
+			a.Launch()
+			a.See("Get a message when an agent needs you?", time.Minute)
+			a.Shot(device + "-notify-offer")
+			a.Press("Turn on")
+			a.System("tap", answer)
+			a.Press("More")
+			if answer != "Allow" {
+				a.See("Notifications, Blocked", 20*time.Second)
+				return
+			}
+			a.See("Notifications, On", 20*time.Second)
+			a.Press("Home")
+			open(a, "billing-split", "Move the payments out")
+			a.System("lock", "")
+			got := m.ask("auth-tests", "go test ./internal/auth/... -count=1")
+			time.Sleep(5 * time.Second)
+			a.System("lock", "")
+			time.Sleep(2 * time.Second)
+			a.Snap(device + "-notification")
+			a.System("tap", "auth-tests")
+			a.See("go test ./internal/auth/... -count=1", 30*time.Second)
+			time.Sleep(readFirst)
+			a.Press("Allow once")
+			gets(t, got, "\"behavior\":\"allow\"")
+		})
 	}
 }

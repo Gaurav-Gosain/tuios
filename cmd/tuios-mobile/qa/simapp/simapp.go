@@ -134,7 +134,7 @@ func (a *App) simulator() {
 	}
 	a.id = strings.TrimSpace(string(id))
 	a.simctl("bootstatus", a.device, "-b")
-	a.calm()
+	calmed.Do(a.calm)
 	_ = exec.Command("xcrun", "simctl", "status_bar", a.device, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100",
 		"--cellularMode", "active", "--cellularBars", "4").Run()
 	_ = exec.Command("xcrun", "simctl", "spawn", a.device, "defaults", "write", "com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction", "-bool", "true").Run()
@@ -209,19 +209,6 @@ func (a *App) Snap(name string) {
 	if err := a.shot(name); err != nil {
 		a.t.Fatalf("picture %s: %v", name, err)
 	}
-}
-
-// Leave opens another app of the simulator, so that this one is in the
-// background.
-func (a *App) Leave() {
-	a.t.Helper()
-	a.simctl("launch", a.device, "com.apple.Preferences")
-}
-
-// Back brings the app to the front again, as a touch on its icon does.
-func (a *App) Back() {
-	a.t.Helper()
-	a.simctl("launch", a.device, a.id)
 }
 
 // Files returns the folder where the app keeps its files. The app makes it when
