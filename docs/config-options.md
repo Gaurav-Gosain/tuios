@@ -566,7 +566,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| <a id="worktree.path"></a>`worktree.path` | string | empty | Where new worktrees go, as a template of {{ repo_path }}, {{ repo }} and {{ branch }}, with \| slug to make one folder name. A relative path starts at repo_path. Empty puts them under $XDG_DATA_HOME/tuios/worktrees |
+| <a id="worktree.path"></a>`worktree.path` | string | empty | Where new worktrees go, as a template of {{ repo_path }}, {{ repo }} and {{ branch }}, with \| slug to make one folder name. A relative path starts at repo_path. Empty puts them under $XDG_DATA_HOME/tuios/worktrees. A new path in the file waits for tuios config apply |
 | <a id="worktree.setup"></a>`worktree.setup` | string | empty | A shell command to run in every new worktree before the agent starts, such as pnpm i. It runs with sh -c in the worktree, in a window named setup, with no grants. Empty runs nothing |
 | <a id="worktree.setup_async"></a>`worktree.setup_async` | bool | `false` | Start the agent at once while the setup runs. A failed setup then keeps the worktree and the branch |
 

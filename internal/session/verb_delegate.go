@@ -654,6 +654,13 @@ func (d *Daemon) delegateMakeWorktree(cs *connState, cwd, role string) (*delegat
 	if err != nil {
 		return nil, invalidParam("cwd", echoName(cwd)+" is not in a git checkout, so no worktree can be made from it")
 	}
+	if !d.unlimited(cs) {
+		bound, verr := d.boundRepo(cs, "delegate", cwd)
+		if verr != nil {
+			return nil, verr
+		}
+		root, cwd = bound, realPath(cwd)
+	}
 	base, err := worktree.HeadCommit(cwd)
 	if err != nil {
 		return nil, invalidParam("cwd", echoName(cwd)+" has no commit to start a worktree from")

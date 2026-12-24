@@ -127,14 +127,18 @@ func (d *Daemon) childWindowBound(cs *connState, verb, cwd string) *verbError {
 func (d *Daemon) folderBound(pa *paneAuth, verb, cwd string) (bound string, verr *verbError) {
 	bound = d.paneFolder(pa)
 	if cwd != "" && (bound == "" || !pathUnder(realPath(cwd), bound)) {
-		where := "this pane has no folder of its own"
-		if bound != "" {
-			where = "this pane's folder is " + echoName(bound)
-		}
-		return "", d.grantForbidden(verb, pa, echoName(cwd)+" is outside the folder of the pane that asks, and "+where+
-			". A pane without admin starts windows only inside its own folder")
+		return "", d.outsideFolder(pa, verb, cwd, bound)
 	}
 	return bound, nil
+}
+
+func (d *Daemon) outsideFolder(pa *paneAuth, verb, dir, bound string) *verbError {
+	where := "this pane has no folder of its own"
+	if bound != "" {
+		where = "this pane's folder is " + echoName(bound)
+	}
+	return d.grantForbidden(verb, pa, echoName(dir)+" is outside the folder of the pane that asks, and "+where+
+		". A pane without admin starts windows only inside its own folder")
 }
 
 func (d *Daemon) addWindowFor(cs *connState, verb string, sess *Session, opts NewWindowOptions, onExit func(ptyID string)) (WindowState, *verbError, error) {

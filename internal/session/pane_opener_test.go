@@ -285,7 +285,7 @@ func TestAConnectionWaitsForAPaneThatStarts(t *testing.T) {
 		"tuios": func() { callVerb(t, dialVerb(t, sp), "list-sessions", nil) },
 		"herdr": func() { herdrDial(t, sp, "session.snapshot", nil) },
 	} {
-		d.births.begin("new")
+		d.births.begin("new", "")
 		answered := make(chan struct{})
 		go func() { defer close(answered); call() }()
 		select {

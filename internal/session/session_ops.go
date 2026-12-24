@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -221,7 +222,6 @@ type NewWindowOptions struct {
 	opener                *paneOpener
 	verb                  string
 	startsAgent           bool
-	limitAgent            bool
 	madeFolder            bool
 	bear                  func(opts *NewWindowOptions, ptyID, dir string) error
 	closeOnExit           bool
@@ -376,6 +376,19 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 	if opts.bear != nil {
 		spawn.bear = func(ptyID, dir string) error { return opts.bear(&opts, ptyID, dir) }
 	}
+	s.stateMu.RLock()
+	first := s.state == nil || len(s.state.Windows) == 0
+	s.stateMu.RUnlock()
+	var detected *WorktreeInfo
+	if first {
+		detectIn := cwd
+		if detectIn == "" && opts.Host == "" {
+			detectIn, _ = os.Getwd()
+		}
+		if info, main, ok := worktree.DetectWithin(detectIn, worktreeDetectWait); ok {
+			detected = &WorktreeInfo{Info: info, Main: main}
+		}
+	}
 	pty, err := s.createPTY(ptyWidth, ptyHeight, spawn)
 	if err != nil {
 		return WindowState{}, err
@@ -387,18 +400,6 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 	}
 	if windowSpawnedHook != nil {
 		windowSpawnedHook(pty)
-	}
-
-	first := len(s.GetState().Windows) == 0
-	var detected *WorktreeInfo
-	if first {
-		detectIn := cwd
-		if detectIn == "" {
-			detectIn, _ = pty.ProcessCwd()
-		}
-		if info, main, ok := worktree.DetectEither(detectIn); ok {
-			detected = &WorktreeInfo{Info: info, Main: main}
-		}
 	}
 
 	var win WindowState
@@ -535,6 +536,8 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 	}
 	return win, nil
 }
+
+const worktreeDetectWait = 2 * time.Second
 
 var windowSpawnedHook func(*PTY)
 

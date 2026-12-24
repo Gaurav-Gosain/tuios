@@ -1,19 +1,8 @@
 package session
 
-func (d *Daemon) setAgentMaxDepth(n int) {
-	d.agentMaxDepth.Store(int32(min(max(n, 0), agentLinkMaxDepth)))
-}
+func clampMaxDepth(n int) int { return min(max(n, 0), agentLinkMaxDepth) }
 
-func (d *Daemon) reloadAgentMaxDepth(n int, byPerson bool) {
-	cur := int(d.agentMaxDepth.Load())
-	waits := !byPerson && deeper(n, cur)
-	d.depthWaiting.Store(waits)
-	if waits {
-		logPrintf("agents.max_depth = %d in the file lets agents go deeper than before. The limit stays %d. The change waits for tuios config apply from outside tuios, or a daemon restart.", n, cur)
-		return
-	}
-	d.setAgentMaxDepth(n)
-}
+func (d *Daemon) setAgentMaxDepth(n int) { d.agentMaxDepth.Store(int32(clampMaxDepth(n))) }
 
 func windowChainDepth(w WindowState) int {
 	depth := w.ChainDepth

@@ -3595,7 +3595,7 @@
     "path": "worktree.path",
     "type": "string",
     "section": "worktree",
-    "description": "Where new worktrees go, as a template of {{ repo_path }}, {{ repo }} and {{ branch }}, with | slug to make one folder name. A relative path starts at repo_path. Empty puts them under $XDG_DATA_HOME/tuios/worktrees",
+    "description": "Where new worktrees go, as a template of {{ repo_path }}, {{ repo }} and {{ branch }}, with | slug to make one folder name. A relative path starts at repo_path. Empty puts them under $XDG_DATA_HOME/tuios/worktrees. A new path in the file waits for tuios config apply",
     "default": ""
   },
   {

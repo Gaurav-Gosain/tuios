@@ -94,17 +94,20 @@ func TestAnAgentThatAnAgentStartsHoldsLess(t *testing.T) {
 // a mode that gives new agents more waits for tuios config apply.
 func TestModeOpenWaitsForThePerson(t *testing.T) {
 	d, _, _, _, _ := scopeFixture(t)
-	d.reloadPanePermissions(config.PermissionsConfig{Mode: "open"}.Resolve())
-	if !d.manager.grants.limitsAgentChildren() || !d.manager.grants.restartNeeded.Load() {
+	reload := func(mode string, byPerson bool) {
+		d.proposeLimits(paneLimits{paneRules: rulesOf(config.PermissionsConfig{Mode: mode}.Resolve())}, byPerson)
+	}
+	reload("open", false)
+	if !d.manager.grants.limitsAgentChildren() || !d.limitsWaiting.Load() {
 		t.Error("ASSERTION: a change of the file gave the agents of agents more at once")
 	}
-	d.manager.SetPanePermissions(config.PermissionsConfig{Mode: "open"}.Resolve())
-	d.reloadPanePermissions(config.PermissionsConfig{Mode: "open"}.Resolve())
-	if d.manager.grants.limitsAgentChildren() || d.manager.grants.restartNeeded.Load() {
+	reload("open", true)
+	reload("open", false)
+	if d.manager.grants.limitsAgentChildren() || d.limitsWaiting.Load() {
 		t.Error("ASSERTION: the mode that the person applied does not hold")
 	}
-	d.reloadPanePermissions(config.PermissionsConfig{}.Resolve())
-	if !d.manager.grants.limitsAgentChildren() {
+	reload("", false)
+	if !d.manager.grants.limitsAgentChildren() || d.limitsWaiting.Load() {
 		t.Error("ASSERTION: a change that gives less waits")
 	}
 }
@@ -313,6 +316,10 @@ func TestARefusalSaysWhereEachGrantCameFrom(t *testing.T) {
 	says("the same grants, set by the person", held+", which the person set.", "started it")
 	set(lead)
 	says("set by a pane", held+", which pane "+shortWindowID(lead)+" set.", "")
+	set("token:phone")
+	says("set by a device", held+", which the device "+QuotedAgentName("phone", 40)+" set.", "")
+	set(grantsByOpener)
+	says("less since its opener has less", held+", because pane "+shortWindowID(lead)+", which started it, got less.", "")
 	mark(func(w *WindowState) {
 		w.GrantsBy, w.StartedBy, w.LinkLead = "", nil, &LinkLead{Machine: "box", Window: "c0ffee00-lead"}
 	})

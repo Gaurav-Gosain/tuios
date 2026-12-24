@@ -124,12 +124,6 @@ func (g Grants) String() string {
 	return strings.Join(g.Names(), ",")
 }
 
-type panePolicy struct {
-	strict bool
-	open   bool
-	grants Grants
-}
-
 type paneGrantEntry struct {
 	ptyID   string
 	session string
@@ -145,15 +139,14 @@ type paneExtra struct {
 }
 
 type paneGrantTable struct {
-	rights        *rightsClock
-	mu            sync.RWMutex
-	panes         map[string]paneGrantEntry
-	extra         map[string][]paneExtra
-	explicit      int
-	policy        atomic.Pointer[panePolicy]
-	keepLimits    bool
-	closedLimits  []Grants
-	restartNeeded atomic.Bool
+	rights       *rightsClock
+	mu           sync.RWMutex
+	panes        map[string]paneGrantEntry
+	extra        map[string][]paneExtra
+	explicit     int
+	policy       atomic.Pointer[paneRules]
+	keepLimits   bool
+	closedLimits []Grants
 }
 
 func newPaneGrantTable() *paneGrantTable {
@@ -161,38 +154,36 @@ func newPaneGrantTable() *paneGrantTable {
 }
 
 func (t *paneGrantTable) setPolicy(r config.ResolvedPermissions) {
-	if t == nil {
-		return
+	if t != nil {
+		t.policy.Store(new(rulesOf(r)))
+		t.rights.bump()
 	}
-	t.policy.Store(&panePolicy{strict: r.Strict, open: r.Open, grants: grantsFromNames(r.Grants)})
-	t.rights.bump()
 }
 
-func (t *paneGrantTable) strict() bool {
-	if t == nil {
-		return false
-	}
-	p := t.policy.Load()
-	return p != nil && p.strict
-}
-
-func (t *paneGrantTable) defaults() Grants {
-	if t == nil {
-		return GrantAdmin
-	}
-	if p := t.policy.Load(); p != nil && p.strict {
-		return p.grants
-	}
-	return GrantAdmin
-}
-
-func (t *paneGrantTable) strictDefaults() Grants {
+func (t *paneGrantTable) rules() paneRules {
 	if t != nil {
 		if p := t.policy.Load(); p != nil {
-			return p.grants
+			return *p
 		}
 	}
-	return grantsFromNames(config.DefaultStrictGrants)
+	return rulesOf(config.PermissionsConfig{}.Resolve())
+}
+
+func (t *paneGrantTable) strict() bool { return t.rules().strict }
+
+func (t *paneGrantTable) defaults() Grants { return t.rules().pane }
+
+func (t *paneGrantTable) strictDefaults() Grants { return t.rules().unplaced }
+
+func (t *paneGrantTable) onDefault() (panes []string) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for id, e := range t.panes {
+		if e.grants == nil {
+			panes = append(panes, id)
+		}
+	}
+	return panes
 }
 
 func (t *paneGrantTable) mayMatter() bool {
@@ -307,6 +298,18 @@ func (t *paneGrantTable) effective(windowID string) (Grants, bool) {
 	return g | t.extraOf(windowID).grants, explicit
 }
 
+func (t *paneGrantTable) extraSaved(windowID string) (g Grants) {
+	if t == nil {
+		return 0
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for _, p := range t.extra[windowID] {
+		g |= p.grants
+	}
+	return g
+}
+
 func (t *paneGrantTable) extraOf(windowID string) paneExtra {
 	if t == nil {
 		return paneExtra{}
@@ -397,35 +400,6 @@ func (s *Session) recordedGrants(windowID string) *Grants {
 // SetPanePermissions replaces [agents.permissions] for every pane.
 func (m *Manager) SetPanePermissions(r config.ResolvedPermissions) {
 	m.grants.setPolicy(r)
-	m.grants.restartNeeded.Store(false)
-}
-
-func policyDefaults(r config.ResolvedPermissions) Grants {
-	if !r.Strict {
-		return GrantAdmin
-	}
-	return grantsFromNames(r.Grants)
-}
-
-func (d *Daemon) reloadPanePermissions(r config.ResolvedPermissions) {
-	d.birthMu.Lock()
-	defer d.birthMu.Unlock()
-	t := d.manager.grants
-	cur, want := t.defaults(), policyDefaults(r)
-	if cur.Covers(want) {
-		p := t.policy.Load()
-		waits := r.Open && (p == nil || !p.open)
-		r.Open = r.Open && !waits
-		t.setPolicy(r)
-		t.restartNeeded.Store(waits)
-		d.recordAppliedGrants()
-		return
-	}
-	kept := cur.expand() & want.expand()
-	t.setPolicy(config.ResolvedPermissions{Strict: true, Grants: kept.Names()})
-	t.restartNeeded.Store(true)
-	d.recordAppliedGrants()
-	logPrintf("The new [agents.permissions] gives panes more than before. Panes on the default now hold %s. The rest applies after tuios config apply from outside tuios, or a daemon restart.", kept.String())
 }
 
 // PanePermissionsFromConfig reads [agents.permissions].
@@ -1517,11 +1491,14 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	if want != nil {
 		next = *want
 	}
-	d.birthMu.Lock()
-	if caller != nil {
-		caller = d.paneAuthority(cs)
-	}
 	prev, prevExplicit := d.manager.grants.effective(w.ID)
+	asks := &paneOpener{}
+	if caller != nil {
+		asks = &paneOpener{auth: caller, grants: d.manager.grants.held(caller.window)}
+	}
+	extra := d.openerExtra(asks)
+	d.birthMu.Lock()
+	caller = d.openerNow(asks, extra)
 	switch {
 	case caller == nil:
 	case w.ID != caller.window && !caller.grants.Has(GrantAdmin):

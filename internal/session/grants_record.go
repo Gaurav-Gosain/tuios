@@ -16,68 +16,73 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-type appliedGrants struct {
+type savedLimits struct {
 	Strict   bool     `json:"strict"`
 	Grants   []string `json:"grants"`
-	Open     *bool    `json:"open,omitempty"`
-	MaxDepth *int     `json:"max_depth,omitempty"`
+	Agents   []string `json:"agent_grants"`
+	Unplaced []string `json:"unplaced_grants"`
+	MaxDepth int      `json:"max_depth"`
+	Worktree *string  `json:"worktree_path,omitempty"`
+}
+
+func (l paneLimits) saved() *savedLimits {
+	s := &savedLimits{Strict: l.strict, Grants: l.pane.Names(), Agents: l.child.Names(), Unplaced: l.unplaced.Names(), MaxDepth: l.depth, Worktree: &l.worktree}
+	if !l.strict {
+		s.Grants = s.Unplaced
+	}
+	return s
+}
+
+func (s *savedLimits) limits() paneLimits {
+	l := paneLimits{paneRules{strict: s.Strict, pane: GrantAdmin, child: GrantAdmin, unplaced: grantsFromNames(s.Grants)}, s.MaxDepth, ""}
+	if s.Strict {
+		l.pane = l.unplaced
+	}
+	if s.Agents != nil {
+		l.child, l.unplaced = grantsFromNames(s.Agents), grantsFromNames(s.Unplaced)
+	}
+	if s.Worktree != nil {
+		l.worktree = *s.Worktree
+	}
+	return l
 }
 
 func appliedGrantsPath() string {
 	return filepath.Join(getResurrectionDir(), "grants", "applied.json")
 }
 
-func (d *Daemon) recordAppliedGrants() {
-	r := d.manager.grants.inForce()
-	data, err := jsonx.Marshal(appliedGrants{Strict: r.Strict, Grants: r.Grants, Open: &r.Open, MaxDepth: new(int(d.agentMaxDepth.Load()))})
-	if err != nil {
-		return
+func (d *Daemon) recordLimits() {
+	if data, err := jsonx.Marshal(d.limitsInForce().saved()); err == nil {
+		_ = atomicfile.WritePrivate(appliedGrantsPath(), data, false)
 	}
-	_ = atomicfile.WritePrivate(appliedGrantsPath(), data, false)
 }
 
-func readAppliedGrants() (prev appliedGrants, ok bool) {
-	data, err := os.ReadFile(appliedGrantsPath())
-	return prev, err == nil && jsonx.Unmarshal(data, &prev) == nil
-}
-
-func (t *paneGrantTable) inForce() config.ResolvedPermissions {
-	if !t.strict() {
-		p := t.policy.Load()
-		return config.ResolvedPermissions{Grants: t.strictDefaults().Names(), Open: p != nil && p.open}
-	}
-	return config.ResolvedPermissions{Strict: true, Grants: t.defaults().Names()}
-}
-
-func deeper(want, cur int) bool { return cur > 0 && (want <= 0 || want > cur) }
-
-const grantsWidenedNote = "Panes or agents hold more than when tuios last ran, because config.toml changed. Check [agents.permissions] and agents.max_depth if you did not do this."
+const grantsWidenedNote = "Panes or agents hold more than when tuios last ran, because config.toml changed. Check [agents.permissions], agents.max_depth and [worktree] path if you did not do this."
 
 func (d *Daemon) checkGrantsSinceLastRun() {
-	now := d.manager.grants.inForce()
-	if prev, ok := readAppliedGrants(); ok {
-		was := policyDefaults(config.ResolvedPermissions{Strict: prev.Strict, Grants: prev.Grants})
-		if !was.Covers(policyDefaults(now)) || now.Open && prev.Open != nil && !*prev.Open ||
-			prev.MaxDepth != nil && deeper(int(d.agentMaxDepth.Load()), *prev.MaxDepth) {
+	var prev savedLimits
+	if data, err := os.ReadFile(appliedGrantsPath()); err == nil && jsonx.Unmarshal(data, &prev) == nil {
+		now := d.limitsInForce()
+		if prev.Worktree == nil {
+			prev.Worktree = &now.worktree
+		}
+		if _, wider := prev.limits().narrow(now); wider {
 			d.grantsWidenedAtStart.Store(true)
-			logPrintf("%s Before: %s. Now: %s.", grantsWidenedNote, was.String(), policyDefaults(now).String())
+			logPrintf("%s Panes on the default hold %s.", grantsWidenedNote, now.pane.String())
 			d.attention.noteConfigNotice(configWidenedNotice, grantsWidenedNote)
 		}
 	}
-	d.recordAppliedGrants()
+	d.recordLimits()
 }
 
-func (d *Daemon) keepGrantsInForce() {
-	prev, ok := readAppliedGrants()
-	if !ok || prev.Open == nil || prev.MaxDepth == nil {
+func (d *Daemon) keepLimits(was *savedLimits) {
+	if was == nil {
 		d.checkGrantsSinceLastRun()
 		return
 	}
-	p, depth := d.manager.grants.policy.Load(), int(d.agentMaxDepth.Load())
-	d.setAgentMaxDepth(*prev.MaxDepth)
-	d.manager.SetPanePermissions(config.ResolvedPermissions{Strict: prev.Strict, Open: *prev.Open, Grants: prev.Grants})
-	d.reloadAgentMaxDepth(depth, false)
-	d.reloadPanePermissions(config.ResolvedPermissions{Strict: p.strict, Open: p.open, Grants: p.grants.Names()})
+	file := d.limitsInForce()
+	d.setLimits(was.limits())
+	d.proposeLimits(file, false)
 	d.noteConfigWaiting()
 }
 
@@ -214,10 +219,11 @@ type configSnapshot struct {
 	hosts  map[string]federation.Host
 	links  map[string]config.HostConfig
 	hooks  []string
+	limits paneLimits
 }
 
 func (d *Daemon) configSnapshot() configSnapshot {
-	s := configSnapshot{mode: d.permissionMode(), grants: d.manager.grants.defaults().Names(), hosts: map[string]federation.Host{}}
+	s := configSnapshot{limits: d.limitsInForce(), mode: d.permissionMode(), grants: d.manager.grants.defaults().Names(), hosts: map[string]federation.Host{}}
 	if d.federation != nil {
 		t := d.federation.Table()
 		for _, n := range t.Names() {
@@ -238,6 +244,17 @@ func describeConfigChanges(before, after configSnapshot) []string {
 	if before.mode != after.mode || !slices.Equal(before.grants, after.grants) {
 		out = append(out, fmt.Sprintf("Panes on the default: mode %s, grants %s. Before: mode %s, grants %s.",
 			after.mode, grantWords(after.grants), before.mode, grantWords(before.grants)))
+	}
+	if a, b := after.limits, before.limits; a != b {
+		if a.child != b.child && a.child != a.pane {
+			out = append(out, "Agents that an agent starts: grants "+grantWords(a.child.Names())+". Before: "+grantWords(b.child.Names())+".")
+		}
+		if a.depth != b.depth {
+			out = append(out, fmt.Sprintf("agents.max_depth is %d. Before: %d.", a.depth, b.depth))
+		}
+		if a.worktree != b.worktree {
+			out = append(out, fmt.Sprintf("[worktree] path is %q. Before: %q.", a.worktree, b.worktree))
+		}
 	}
 	nKeys := make([]string, 0, len(after.hosts))
 	for k := range after.hosts {

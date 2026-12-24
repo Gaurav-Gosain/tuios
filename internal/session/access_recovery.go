@@ -185,6 +185,7 @@ const (
 	savedAccessDropped   = "The last access change was not saved, so tuios removed the saved access of every pane. Answer Always again when a pane asks."
 	grantsLostDefault    = "default"
 	grantsByPerson       = "person"
+	grantsByOpener       = "opener"
 	giveAccessYes        = "Yes"
 )
 

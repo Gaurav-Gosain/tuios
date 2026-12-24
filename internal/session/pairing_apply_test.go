@@ -24,6 +24,18 @@ func pairedPolicy(d *Daemon, device, pair string) config.LinkPolicy {
 	return d.linkPolicy(&connState{viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: device, linkPinned: true, linkPair: pair})
 }
 
+func startPairingDaemon(t *testing.T) (*Daemon, string) {
+	t.Helper()
+	d, sp := startTestDaemon(t)
+	d.configPath = filepath.Join(t.TempDir(), "config.toml")
+	cfg, err := config.ParseUserConfig(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.setLimits(configLimits(cfg))
+	return d, sp
+}
+
 func reloadConfig(t *testing.T, d *Daemon, body string) {
 	t.Helper()
 	if err := os.WriteFile(d.configPath, []byte(body), 0o600); err != nil {
@@ -123,8 +135,7 @@ func TestAPairingEndsWhatTheOldKeyHad(t *testing.T) {
 // Negative control: without the hostsWaiting store in verbApplyPairing, the
 // change still waits.
 func TestAPairingWithNothingElseLeavesNothingWaiting(t *testing.T) {
-	d, sp := startTestDaemon(t)
-	d.configPath = filepath.Join(t.TempDir(), "config.toml")
+	d, sp := startPairingDaemon(t)
 	reloadConfig(t, d, pairedPhone)
 	if !d.configWaiting() {
 		t.Fatal("the table of the phone does not wait before the yes")
@@ -325,8 +336,7 @@ func TestAnOldPairingNeverHasTheNewRights(t *testing.T) {
 // Negative control: with the entry of the old name kept in withPairing, a
 // change that nobody can see waits.
 func TestAPairingInAnotherCaseLeavesNothingWaiting(t *testing.T) {
-	d, sp := startTestDaemon(t)
-	d.configPath = filepath.Join(t.TempDir(), "config.toml")
+	d, sp := startPairingDaemon(t)
 	d.SetLinkPolicies(map[string]config.HostConfig{"Phone": {Allow: []string{"list"}, Pair: "OLD"}})
 	reloadConfig(t, d, "")
 	reloadConfig(t, d, pairedPhone)
@@ -356,8 +366,7 @@ func TestAPairingUnderANewNameLeavesNothingWaiting(t *testing.T) {
 		"the old table stays":   {"\n[hosts.phone]\nallow = [\"list\", \"mail\"]\nhold_mail = true\npair = \"OLD\"\n", true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			d, sp := startTestDaemon(t)
-			d.configPath = filepath.Join(t.TempDir(), "config.toml")
+			d, sp := startPairingDaemon(t)
 			hold := true
 			d.SetLinkPolicies(map[string]config.HostConfig{"phone": {Allow: []string{"list"}, Pair: "OLD", HoldMail: &hold}})
 			reloadConfig(t, d, tablet+tc.more)

@@ -4711,7 +4711,7 @@ Most of the file applies live. These parts do not:
 | `scrollback_lines` | Panes opened afterwards |
 | Custom theme files | See [Custom themes](#custom-themes) |
 
-The daemon also follows the file for `[hosts]`, `[agents]`, `[notify]` and `preferred_shell`. Removing a host closes its link at once. A change that gives panes or other machines more waits for `tuios config apply`. This covers a new host, a wider `[agents.permissions]` and a wider link policy. See [Changes that wait](https://tuios.dev/docs/agents#changes-that-wait).
+The daemon also follows the file for `[hosts]`, `[agents]`, `[notify]` and `preferred_shell`. Removing a host closes its link at once. A change that gives panes or other machines more waits for `tuios config apply`. This covers a new host, a wider `[agents.permissions]`, a higher `max_depth`, a new `[worktree] path` and a wider link policy. See [Changes that wait](https://tuios.dev/docs/agents#changes-that-wait).
 
 ### Changing a setting at runtime
 
@@ -5804,7 +5804,7 @@ drag_and_drop_desktop = true
 
 ## The `[worktree]` table
 
-`[worktree] path` sets where `tuios worktree new`, **New worktree...** on the rail and `tuios fan` put a worktree. The value is a path template. Empty is the default. See [Where a worktree goes](https://tuios.dev/docs/worktrees#where-a-worktree-goes).
+`[worktree] path` sets where `tuios worktree new`, **New worktree...** on the rail and `tuios fan` put a worktree. The value is a path template. Empty is the default. A new path in the file waits for `tuios config apply` from a terminal outside tuios, or a daemon restart. A change to empty applies at once. See [Where a worktree goes](https://tuios.dev/docs/worktrees#where-a-worktree-goes).
 
 ```toml
 [worktree]

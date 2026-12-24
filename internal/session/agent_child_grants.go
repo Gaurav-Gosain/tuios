@@ -37,8 +37,8 @@ func (t *paneGrantTable) limitsAgentChildren() bool {
 	if t == nil {
 		return false
 	}
-	p := t.policy.Load()
-	return p == nil || !p.strict && !p.open
+	r := t.rules()
+	return !r.child.Covers(r.pane)
 }
 
 func (d *Daemon) callerActsAsAgent(cs *connState) bool {
@@ -75,7 +75,11 @@ func (d *Daemon) grantSource(pa *paneAuth) string {
 		from = "because the last access change was not saved"
 	case w.GrantsBy == grantsByPerson:
 		from = "which the person set"
-	case w.GrantsBy != "":
+	case w.GrantsBy == grantsByOpener && w.StartedBy != nil:
+		from = "because pane " + shortWindowID(w.StartedBy.Window) + ", which started it, got less"
+	case strings.HasPrefix(w.GrantsBy, "token:"):
+		from = "which the device " + QuotedAgentName(strings.TrimPrefix(w.GrantsBy, "token:"), 40) + " set"
+	case w.GrantsBy != "" && w.GrantsBy != grantsByOpener:
 		from = "which pane " + shortWindowID(w.GrantsBy) + " set"
 	case w.StartedBy != nil:
 		from = "which it got when pane " + shortWindowID(w.StartedBy.Window) + " started it"

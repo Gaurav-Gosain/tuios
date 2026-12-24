@@ -779,7 +779,7 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 	if _, statErr := os.Stat(c.Cwd); statErr != nil {
 		c.Cwd = ""
 	}
-	win, verr, err := d.addWindowFor(cs, "resume-agent", sess, NewWindowOptions{Cwd: c.Cwd, Workspace: ws, Focus: true},
+	win, verr, err := d.addWindowFor(cs, "resume-agent", sess, NewWindowOptions{Cwd: c.Cwd, Workspace: ws, Focus: true, startsAgent: true},
 		func(ptyID string) { d.notifyPTYClosed(sess.ID, ptyID) })
 	if verr != nil {
 		return plan, verr

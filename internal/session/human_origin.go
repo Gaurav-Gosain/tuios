@@ -25,16 +25,17 @@ const (
 	paneOriginGroup      = "it runs in a process group or session that this daemon started"
 )
 
-func (d *Daemon) pinPeer(cs *connState) {
+func (d *Daemon) pinPeer(cs *connState) (panesKnown bool) {
 	if cs == nil {
-		return
+		return true
 	}
 	cs.peerUnread = peerPIDSupported && cs.peerPID <= 0 && isLocalSocket(cs.conn)
 	if cs.peerPID <= 0 || cs.peerPID == os.Getpid() {
-		return
+		return d.births.wait()
 	}
 	cs.peerStart, cs.peerStartOK = procinfo.LiveStart(cs.peerPID)
 	cs.peerEnv, cs.peerEnvOK = procinfo.Environ(cs.peerPID)
+	panesKnown = d.births.wait()
 	d.bindPeerPluginToken(cs)
 	if cs.pluginBound.Load() == nil {
 		if p := d.pluginOfPeer(cs); p != nil && p.Format == herdrplugin.FormatTuios {
@@ -46,6 +47,7 @@ func (d *Daemon) pinPeer(cs *connState) {
 		d.peerPane(cs)
 		d.bindPeerPaneToken(cs)
 	}
+	return panesKnown
 }
 
 func (d *Daemon) peerChanged(cs *connState) bool {

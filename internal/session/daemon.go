@@ -285,7 +285,7 @@ type Daemon struct {
 	verifies      taskVerifies
 	verifyPeers   sync.Map
 	agentMaxDepth atomic.Int32
-	depthWaiting  atomic.Bool
+	limitsWaiting atomic.Bool
 	machineCap    atomic.Int64
 	pool          poolState
 	attachLimit   atomic.Pointer[attachLimits]
@@ -1390,7 +1390,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 	if inherited != nil {
 		notes = inherited.ReviewNotes
 		d.attention.loadKeeping(attentionPath(), d.attentionLive, d.attentionWaiting, inherited.Attention)
-		d.keepGrantsInForce()
+		d.keepLimits(inherited.Limits)
 	} else {
 		d.attention.load(attentionPath(), d.attentionLive)
 		d.checkGrantsSinceLastRun()
@@ -1868,10 +1868,6 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 		}
 	}()
 
-	if !d.births.wait() {
-		_ = conn.Close()
-		return
-	}
 	clientID := newClientID()
 
 	cs := &connState{
@@ -1886,7 +1882,10 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 		peerPID:          peerPID(conn),
 	}
 	cs.peerUID, cs.peerUIDOK = peerUID(conn)
-	d.pinPeer(cs)
+	if known := d.pinPeer(cs); !known && d.inUnknownPane(cs) {
+		_ = conn.Close()
+		return
+	}
 	if viaLink && d.connFromPane(cs) {
 		d.logPeerRefusal("Refused a connection from a pane on a link socket. The link sockets are for the link proxy, and %d slots are kept for it.", maxLinkConnections)
 		d.refuseConnectionAs(conn, ErrVerbForbidden, ErrCodeForbidden, errLinkFromPane)

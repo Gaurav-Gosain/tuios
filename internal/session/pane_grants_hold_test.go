@@ -372,6 +372,7 @@ func TestAnApprovalsReloadOnlyNarrows(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	d.configPath = filepath.Join(t.TempDir(), "config.toml")
 	d.SetApprovalPolicy(ApprovalPolicyFromConfig(config.ApprovalsConfig{}))
+	d.manager.SetPanePermissions(config.PermissionsConfig{}.Resolve())
 	shipped := len(d.approvalPolicy().Risk)
 	reload := func(body string) {
 		t.Helper()
@@ -503,9 +504,8 @@ func TestAnUpgradeKeepsTheGrantsInForce(t *testing.T) {
 		{"less", "open", "", 0, 2, true, 2, false},
 	} {
 		before := NewDaemon(&DaemonConfig{Version: "test", Permissions: perms(c.was), AgentMaxDepth: c.depth})
-		before.recordAppliedGrants()
 		d := NewDaemon(&DaemonConfig{Version: "test", Permissions: perms(c.now), AgentMaxDepth: c.limit})
-		d.loadStores(&handoffDaemon{})
+		d.loadStores(&handoffDaemon{Limits: before.limitsInForce().saved()})
 		told := false
 		for _, it := range openItems(t, d.attention) {
 			told = told || it.Name == configWaitsNotice

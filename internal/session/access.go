@@ -793,10 +793,14 @@ func (d *Daemon) resetGrants(window string) {
 }
 
 func (d *Daemon) setGrantsLocked(sess *Session, window string, g *Grants, by string) bool {
+	was, _ := d.manager.grants.base(window)
 	if !d.manager.grants.set(window, g) {
 		return false
 	}
 	sess.saveGrants(window, g, by)
+	if now, _ := d.manager.grants.base(window); !now.Covers(was) {
+		d.clampChildrenLocked(map[string]Grants{window: now})
+	}
 	return true
 }
 

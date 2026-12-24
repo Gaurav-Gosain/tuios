@@ -35,12 +35,13 @@ func (d *Daemon) openerOf(cs *connState) *paneOpener {
 		return o
 	}
 	if l, agent := cs.linkCaller(); agent {
-		o.linkLead, o.depth = &l, 1
+		o.linkLead, o.depth, o.agent = &l, 1, true
 	}
 	pa := d.paneAuthority(cs)
 	if pa == nil {
 		return o
 	}
+	o.agent = o.agent || d.callerActsAsAgent(cs)
 	o.creator, o.auth, o.grants = pa.window, pa, d.manager.grants.held(pa.window)
 	if l, from, ok := d.callerLimit(cs, pa); ok {
 		o.limit = &l
@@ -51,12 +52,6 @@ func (d *Daemon) openerOf(cs *connState) *paneOpener {
 	if ref := d.callerPaneRef(cs); ref != nil {
 		o.startedBy, o.depth = ref, d.paneChainDepth(ref.Window)+1
 	}
-	return o
-}
-
-func (d *Daemon) agentOpenerOf(cs *connState) *paneOpener {
-	o := d.openerOf(cs)
-	o.agent = d.callerActsAsAgent(cs)
 	return o
 }
 
@@ -96,7 +91,14 @@ func (o *paneOpener) mark(w *WindowState) {
 	w.StartedBy, w.AgentLink, w.ChainDepth, w.LinkLead = o.startedBy, o.link, o.depth, o.linkLead
 }
 
-func (d *Daemon) openerNow(o *paneOpener) *paneAuth {
+func (d *Daemon) openerExtra(o *paneOpener) Grants {
+	if o.grants == nil {
+		return 0
+	}
+	return d.manager.grants.extraOf(o.auth.window).grants
+}
+
+func (d *Daemon) openerNow(o *paneOpener, extra Grants) *paneAuth {
 	if o.auth == nil {
 		return nil
 	}
@@ -107,7 +109,7 @@ func (d *Daemon) openerNow(o *paneOpener) *paneAuth {
 		if g := o.grants.Load(); g != nil {
 			own = *g
 		}
-		pa.grants = own | table.extraOf(pa.window).grants
+		pa.grants = own | extra&table.extraSaved(pa.window)
 		pa.extra = pa.grants &^ own
 	case pa.via != viaToken && pa.plugin == "":
 		pa.grants = pa.grants.expand() & table.defaults().expand()
@@ -128,10 +130,15 @@ func (d *Daemon) depthLimit(depth int, verb string) *verbError {
 	})
 }
 
-func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, ptyID, dir string) error {
+type birthPlace struct {
+	dir, folder string
+	extra       Grants
+}
+
+func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, ptyID string, at birthPlace) error {
 	d.birthMu.Lock()
 	defer d.birthMu.Unlock()
-	pa, table := d.openerNow(o), d.manager.grants
+	pa, table := d.openerNow(o, at.extra), d.manager.grants
 	limited := pa != nil && !pa.grants.Has(GrantAdmin)
 	if limited || opts.startsAgent {
 		if verr := d.depthLimit(o.depth, opts.verb); verr != nil {
@@ -141,16 +148,18 @@ func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, 
 	if opts.Host != "" {
 		return nil
 	}
-	if limited && !opts.madeFolder && dir != "" {
-		if _, verr := d.folderBound(pa, opts.verb, dir); verr != nil {
-			return verr
-		}
+	if limited && at.dir != "" && (at.folder == "" || !pathUnder(at.dir, at.folder)) {
+		return d.outsideFolder(pa, opts.verb, at.dir, at.folder)
 	}
-	if opts.Grants == nil && opts.limitAgent && o.agent && table.limitsAgentChildren() {
-		opts.Grants = new(agentChildGrants)
+	if opts.Grants == nil && opts.startsAgent && o.agent && table.limitsAgentChildren() {
+		opts.Grants = new(table.rules().child)
 	}
 	opts.Grants = d.childGrants(pa, opts.Grants)
-	d.births.begin(opts.id)
+	by := o.creator
+	if o.startedBy != nil {
+		by = o.startedBy.Window
+	}
+	d.births.begin(opts.id, by)
 	table.add(opts.id, ptyID, sess.Name(), opts.Grants)
 	return nil
 }
@@ -170,12 +179,15 @@ func (d *Daemon) childGrants(pa *paneAuth, want *Grants) *Grants {
 
 func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions, onExit func(ptyID string)) (WindowState, error) {
 	opts.opener, opts.id, opts.verb = o, cmp.Or(opts.id, uuid.NewString()), cmp.Or(opts.verb, "new-window")
-	if pa := d.openerNow(o); opts.Host == "" && !opts.madeFolder && pa != nil && !pa.grants.Has(GrantAdmin) {
-		bound, verr := d.folderBound(pa, opts.verb, opts.Cwd)
-		if verr != nil {
-			return WindowState{}, verr
+	placed := opts.Host == "" && !opts.madeFolder && o.auth != nil
+	if placed {
+		if pa := d.openerNow(o, d.openerExtra(o)); !pa.grants.Has(GrantAdmin) {
+			bound, verr := d.folderBound(pa, opts.verb, opts.Cwd)
+			if verr != nil {
+				return WindowState{}, verr
+			}
+			opts.Bounded, opts.Bound = true, bound
 		}
-		opts.Bounded, opts.Bound = true, bound
 	}
 	if opts.Host == "" {
 		argv, err := d.checkStart(o, opts.verb, "", opts.Command, opts.Env)
@@ -187,7 +199,13 @@ func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions
 	if opts.agentStart == nil {
 		opts.agentStart = d.agentStartOf(opts.Command, opts.Env)
 	}
-	opts.bear = func(opts *NewWindowOptions, ptyID, dir string) error { return d.bearPane(o, sess, opts, ptyID, dir) }
+	opts.bear = func(opts *NewWindowOptions, ptyID, dir string) error {
+		at := birthPlace{extra: d.openerExtra(o)}
+		if placed && dir != "" {
+			at.dir, at.folder = realPath(dir), d.paneFolder(o.auth)
+		}
+		return d.bearPane(o, sess, opts, ptyID, at)
+	}
 	defer d.births.end(opts.id)
 	if o.creator != "" {
 		d.paneCreators.Store(opts.id, o.creator)
@@ -195,52 +213,100 @@ func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions
 	win, err := sess.AddDaemonWindowWith(opts, onExit)
 	if err != nil {
 		d.paneCreators.Delete(opts.id)
-	} else if o.linkLead != nil && o.linkLead.Stated {
+		return win, err
+	}
+	if opts.Host == "" {
+		d.birthMu.Lock()
+		if held, explicit := d.manager.grants.base(opts.id); explicit && !slices.Equal(win.Grants, grantNamesPtr(&held)) {
+			sess.saveCutGrants(opts.id, held)
+			win.Grants, win.GrantsBy = grantNamesPtr(&held), grantsByOpener
+		}
+		d.birthMu.Unlock()
+	}
+	if o.linkLead != nil && o.linkLead.Stated {
 		d.askLinkLead(*o.linkLead)
 	}
-	return win, err
+	return win, nil
 }
 
-const birthWait = 5 * time.Second
+const birthWait = 2 * time.Second
+
+type paneBirth struct {
+	by   string
+	done chan struct{}
+	late bool
+}
 
 type paneBirths struct {
 	mu   sync.Mutex
-	open map[string]chan struct{}
+	open map[string]*paneBirth
 }
 
-func (b *paneBirths) begin(window string) {
+func (b *paneBirths) begin(window, by string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.open == nil {
-		b.open = make(map[string]chan struct{})
+		b.open = make(map[string]*paneBirth)
 	}
-	b.open[window] = make(chan struct{})
+	b.open[window] = &paneBirth{by: by, done: make(chan struct{})}
 }
 
 func (b *paneBirths) end(window string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if done := b.open[window]; done != nil {
-		close(done)
+	if birth := b.open[window]; birth != nil {
+		close(birth.done)
 		delete(b.open, window)
 	}
 }
 
-func (b *paneBirths) wait() bool {
+func (b *paneBirths) openers() map[string]string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	by := make(map[string]string, len(b.open))
+	for id, birth := range b.open {
+		by[id] = birth.by
+	}
+	return by
+}
+
+func (b *paneBirths) wait() (known bool) {
 	b.mu.Lock()
 	open := slices.Collect(maps.Values(b.open))
 	b.mu.Unlock()
 	if len(open) == 0 {
 		return true
 	}
-	late := time.NewTimer(birthWait)
-	defer late.Stop()
-	for _, done := range open {
+	limit := time.NewTimer(birthWait)
+	defer limit.Stop()
+	known = true
+	for _, birth := range open {
+		b.mu.Lock()
+		late := birth.late
+		b.mu.Unlock()
+		if late {
+			known = false
+			continue
+		}
 		select {
-		case <-done:
-		case <-late.C:
+		case <-birth.done:
+		case <-limit.C:
+			b.mu.Lock()
+			for _, slow := range open {
+				slow.late = true
+			}
+			b.mu.Unlock()
 			return false
 		}
 	}
-	return true
+	return known
+}
+
+func (d *Daemon) inUnknownPane(cs *connState) bool {
+	window := d.peerPane(cs).window
+	if window == "" {
+		return d.connFromPane(cs)
+	}
+	_, starts := d.births.openers()[window]
+	return starts
 }

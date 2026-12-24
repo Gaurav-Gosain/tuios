@@ -2643,10 +2643,13 @@ never access that the person gave on request. `[agents] max_depth` counts it.
 This does not apply under `mode = "strict"`, or to grants that the person set.
 
 tuios reads what the caller holds when the new pane starts, not when the call
-arrives. A caller that lost a grant in between gives only what is left. From a
-pane without `admin`, `start-agent`, `new-worktree` and `fan` take only a
-repository in the folder of that pane, or the repository of its session's
-tuios worktree.
+arrives. A caller that lost a grant in between gives only what is left. When a pane
+loses grants, the panes that it opened, and the ones that they opened, lose
+them too. Grants that the person gave such a pane stay.
+
+From a pane without `admin`, `start-agent`, `new-worktree` and `fan` take
+only a repository in the folder of that pane, or the repository of its
+session's tuios worktree. A `.git` that is a link counts where the real repository is.
 
 A pane cannot gain grants by typing either. What is typed into a pane runs
 with that pane's grants, so a pane without `admin` that calls `send-text`,

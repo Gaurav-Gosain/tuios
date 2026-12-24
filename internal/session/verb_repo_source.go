@@ -46,10 +46,7 @@ func (d *Daemon) resolveRepoSource(cs *connState, verb string, src repoSource, b
 	case url == "" && (src.ReposRoot != "" || src.Clone):
 		return "", false, invalidParam("repo_url", "repos_root and clone only mean something with repo_url")
 	case url == "":
-		root, verr := repoRootParam(repo)
-		if verr == nil {
-			verr = d.repoBound(cs, verb, root)
-		}
+		root, verr := d.boundRepo(cs, verb, repo)
 		return root, false, verr
 	}
 
@@ -66,7 +63,11 @@ func (d *Daemon) resolveRepoSource(cs *connState, verb string, src repoSource, b
 	found := worktree.FindByOrigin(roots, url)
 	switch {
 	case len(found) == 1:
-		return found[0], false, d.repoBound(cs, verb, found[0])
+		if d.unlimited(cs) {
+			return found[0], false, nil
+		}
+		root, verr := d.boundRepo(cs, verb, found[0])
+		return root, false, verr
 	case len(found) > 1:
 		return "", false, hintedVerbError(ErrVerbInvalidParams, "more than one checkout on this machine has the origin "+echoName(url), &VerbHint{
 			Param:     "repo",
@@ -99,17 +100,36 @@ func (d *Daemon) resolveRepoSource(cs *connState, verb string, src repoSource, b
 	if err != nil {
 		return "", false, verbErrParam(ErrVerbGitFailed, err.Error(), "repo_url", "git could not clone the repository. Nothing was left behind. A clone that needs a password fails here, since nothing can type one: use a URL whose key or token this machine already has.")
 	}
-	root, verr = repoRootParam(dest)
+	root, _, verr = repoRootParam(dest)
 	return root, true, verr
 }
 
-func (d *Daemon) repoBound(cs *connState, verb, root string) *verbError {
+func (d *Daemon) unlimited(cs *connState) bool {
+	pa := d.paneAuthority(cs)
+	return pa == nil || pa.grants.Has(GrantAdmin)
+}
+
+func (d *Daemon) boundRepo(cs *connState, verb, dir string) (string, *verbError) {
+	if d.unlimited(cs) {
+		root, _, verr := repoRootParam(dir)
+		return root, verr
+	}
+	root, store, verr := repoRootParam(realPath(strings.TrimSpace(dir)))
+	if verr != nil {
+		return "", verr
+	}
+	root = realPath(root)
 	if s := d.callerSession(cs); s != nil {
-		if wt := s.Worktree(); wt != nil && wt.Managed && canonRoot(wt.RepoRoot) == canonRoot(root) {
-			return nil
+		if wt := s.Worktree(); wt != nil && wt.Managed && canonRoot(wt.RepoRoot) == root && pathUnder(realPath(store), root) {
+			return root, nil
 		}
 	}
-	return d.childWindowBound(cs, verb, root)
+	for _, p := range []string{root, realPath(store)} {
+		if verr := d.childWindowBound(cs, verb, p); verr != nil {
+			return "", verr
+		}
+	}
+	return root, nil
 }
 
 func reposRootParam(dir string) (string, *verbError) {

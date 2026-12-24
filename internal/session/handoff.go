@@ -464,6 +464,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 	mail, wakes := d.snapshotMail()
 	dr := handoffDaemon{
 		SocketPath:   d.manager.SocketPath(),
+		Limits:       d.limitsInForce().saved(),
 		Listeners:    map[string]int{},
 		LockFD:       -1,
 		PaneTokenKey: d.manager.paneTokenKey,
