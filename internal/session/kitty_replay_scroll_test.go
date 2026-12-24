@@ -85,3 +85,26 @@ func TestKittyReplayRowFollowsLineShifts(t *testing.T) {
 		}
 	})
 }
+
+func TestKittyReplayAfterHistoryFills(t *testing.T) {
+	term, pty := newReplayTerm(t)
+	term.SetScrollbackMaxLines(50)
+	_, _ = term.WriteString("\x1b[24;1H" + strings.Repeat("fill\n", 80))
+	_, _ = term.WriteString("\x1b[11;5H\x1b_Ga=T,f=32,s=1,v=1,t=d,i=7,c=2,r=2,C=1,q=2;AAAA\x1b\\")
+	check := func(want int) {
+		t.Helper()
+		got := pty.kittyReplayLocked()
+		if len(got) != 1 || got[0].Row != want || got[0].Col != 4 {
+			t.Fatalf("replay = %v, want one image at row %d, column 4", got, want)
+		}
+	}
+	check(10)
+	_, _ = term.WriteString("\x1b[24;1H" + strings.Repeat("\n", 6))
+	check(4)
+	_, _ = term.WriteString(strings.Repeat("\n", 6))
+	check(-2)
+	_, _ = term.WriteString(strings.Repeat("\n", 50))
+	if got := pty.kittyReplayLocked(); len(got) != 0 {
+		t.Fatalf("replayed an image after its row left history: %v", got)
+	}
+}
