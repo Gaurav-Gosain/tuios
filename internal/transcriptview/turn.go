@@ -23,6 +23,15 @@ const (
 	ActionQuestion
 	ActionHelper
 	ActionOther
+	ActionPicture
+	ActionMail
+	ActionLimit
+	ActionSummary
+	ActionError
+	ActionThinking
+	ActionTodos
+	ActionPlan
+	ActionCreate
 	// NumActions is how many actions there are.
 	NumActions
 )
