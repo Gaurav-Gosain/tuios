@@ -18,7 +18,9 @@ func codexLine(r *reader, line []byte, off int64) (decoded, bool) {
 		if r.opts.marks {
 			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindCompact, At: parseAt(rec.str("timestamp"))}}}, true
 		}
-		return decoded{}, true
+		e := compact(it.str("message", "summary"), it)
+		e.ID, e.At = offID(off, 0), parseAt(rec.str("timestamp"))
+		return decoded{entries: []Entry{e}}, true
 	case "session_meta", "turn_context", "":
 		return decoded{}, true
 	default:
@@ -89,8 +91,20 @@ func codexItem(it jobj, marks bool) []Entry {
 	case "local_shell_call":
 		return callEntry("shell", it.str("call_id"), classOther, it.obj("action"))
 	case "web_search_call":
-		e := callEntry("web_search", "", classOther, it.obj("action"))
-		e[0].Status = StatusOK
+		action := it.obj("action")
+		name := "web_search"
+		if action.str("type") == "open_page" || action.str("type") == "find_in_page" {
+			name = "open_page"
+		}
+		e := callEntry(name, "", classOther, action)
+		switch it.str("status") {
+		case "completed":
+			e[0].Status = StatusOK
+		case "failed":
+			e[0].Status = StatusError
+		case "in_progress", "searching":
+			e[0].Status = StatusRunning
+		}
 		return e
 	case "function_call_output", "custom_tool_call_output":
 		return []Entry{codexOutput(it.str("call_id"), it["output"])}
@@ -131,9 +145,15 @@ func codexStage(phase string) string {
 func codexEvent(it jobj) []Entry {
 	switch it.str("type") {
 	case "error", "stream_error":
-		if e, ok := textEntry(RoleAssistant, KindError, it.str("message")); ok {
-			return []Entry{e}
+		if msg := it.str("message"); msg != "" {
+			return []Entry{harnessError(msg, it)}
 		}
+	case "task_complete", "turn_complete":
+		if msg := cmp.Or(it.str("error"), it.obj("error").str("message")); msg != "" {
+			return []Entry{harnessError(msg, it.obj("error"))}
+		}
+	case "collab_agent_spawn_end", "collab_waiting_end":
+		return codexHelpers(it)
 	case "turn_aborted":
 		reason := it.str("reason")
 		if reason == "" {
@@ -173,10 +193,20 @@ func codexOutput(id string, v any) Entry {
 		text = strings.Join(parts, "\n")
 	case map[string]any:
 		ok, isBool := v["success"].(bool)
-		return resultEntry(id, jobj(v).str("content"), isBool && !ok)
+		e := resultEntry(id, jobj(v).str("content"), isBool && !ok)
+		e.Questions = answers(jobj(v).obj("answers"))
+		return e
 	}
 	if t := strings.TrimSpace(text); strings.HasPrefix(t, "{") {
 		if o, _ := parseObj([]byte(t)); o != nil {
+			if o["answers"] != nil || o.str("agent_id") != "" {
+				e := resultEntry(id, text, false)
+				e.Questions = answers(o.obj("answers"))
+				if o.str("agent_id") != "" {
+					e.Helper = &Helper{ID: o.str("agent_id"), Name: o.str("nickname")}
+				}
+				return e
+			}
 			if code, ok := o.obj("metadata")["exit_code"].(float64); ok {
 				e := resultEntry(id, o.str("output"), code != 0)
 				e.ExitCode = number(code)
@@ -230,4 +260,35 @@ func oneTag(s string, inTag func(rune) bool) bool {
 	}
 	name, _, _ := strings.Cut(tag, " ")
 	return strings.HasSuffix(s, "</"+name+">")
+}
+
+func codexHelpers(it jobj) []Entry {
+	var out []Entry
+	add := func(id, name string, v any) {
+		state, _ := v.(string)
+		d := asObj(v)
+		if state == "" {
+			for _, s := range []string{"completed", "errored", "running", "shutdown", "pending_init"} {
+				if _, ok := d[s]; ok {
+					state = s
+					break
+				}
+			}
+		}
+		h := &Helper{ID: id, Name: name, State: state, LastStep: d.str("completed", "errored")}
+		out = append(out, Entry{Kind: KindHelper, Role: RoleTool, ToolID: cleanToolID(it.str("call_id")), Helper: h})
+	}
+	if id := it.str("new_thread_id"); id != "" {
+		add(id, it.str("new_agent_nickname"), it["status"])
+	}
+	statuses := it.obj("statuses")
+	var ids []string
+	for id := range statuses {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		add(id, "", statuses[id])
+	}
+	return out
 }

@@ -49,6 +49,10 @@ func agyLine(r *reader, line []byte, off int64) (decoded, bool) {
 		if r.opts.marks && strings.HasPrefix(rec.str("status"), "CANCEL") {
 			out = append(out, Entry{Role: RoleUser, Kind: KindInterrupt})
 		}
+	case "ERROR":
+		if text := rec.str("error", "content"); text != "" {
+			out = append(out, harnessError(text, rec))
+		}
 	case "GENERIC":
 		text, failed := agyResult(rec.str("content"))
 		if rec.str("status") == "ERROR" {

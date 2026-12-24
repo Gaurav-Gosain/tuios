@@ -55,9 +55,14 @@ func geminiLine(r *reader, line []byte, off int64) (decoded, bool) {
 				add("c"+itoa(i)+tc.str("id"), e)
 			}
 		}
+	case "compression", "compaction":
+		add("compact", compact(m.str("summary", "content"), m.obj("info")))
 	case "error":
 		for i, e := range genaiEntries(m["content"], RoleAssistant) {
-			e.Kind = KindError
+			if e.raw == nil {
+				continue
+			}
+			e = harnessError(e.raw.text, m)
 			add("t"+itoa(i), e)
 		}
 	}

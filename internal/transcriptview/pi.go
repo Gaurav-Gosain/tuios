@@ -274,13 +274,16 @@ func piLine(r *reader, line []byte, off int64) (decoded, bool) {
 				if text == "" {
 					text = "The turn stopped: " + m.str("stopReason")
 				}
-				if e, ok := textEntry(role, KindError, text); ok {
-					out = append(out, e)
-				}
+				out = append(out, harnessError(text, m))
 			}
 		case "toolResult":
 			failed, _ := m["isError"].(bool)
-			out = append(out, resultEntry(m.str("toolCallId"), blockText(m["content"]), failed))
+			text := blockText(m["content"])
+			e := resultEntry(m.str("toolCallId"), text, failed)
+			if ShellTool(m.str("toolName")) && failed {
+				e.commandResult(text)
+			}
+			out = append(out, e)
 		case "bashExecution":
 			id := rec.str("id") + "-bash"
 			calls := callEntry("bash", id, classOther, jobj{"command": m.str("command")})
@@ -299,7 +302,9 @@ func piLine(r *reader, line []byte, off int64) (decoded, bool) {
 			out = append(out, calls...)
 			out = append(out, result)
 		}
-	case "compaction", "branch_summary":
+	case "compaction":
+		out = append(out, compact(rec.str("summary"), rec))
+	case "branch_summary":
 		if e, ok := textEntry(RoleAssistant, KindText, rec.str("summary")); ok {
 			out = append(out, e)
 		}

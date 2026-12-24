@@ -276,7 +276,9 @@ func command(a jobj) string {
 }
 
 //go:noinline
-func commandLine(a jobj) string {
+func commandLine(a jobj) string { return shellLine(a, true) }
+
+func shellLine(a jobj, script bool) string {
 	for _, k := range []string{"command", "cmd"} {
 		v, ok := a[k].([]any)
 		if !ok {
@@ -288,7 +290,7 @@ func commandLine(a jobj) string {
 				argv = append(argv, s)
 			}
 		}
-		if len(argv) == 3 && (argv[1] == "-lc" || argv[1] == "-c") || len(argv) == 0 {
+		if script && len(argv) == 3 && (argv[1] == "-lc" || argv[1] == "-c") || len(argv) == 0 {
 			break
 		}
 		for i, w := range argv {
@@ -353,10 +355,11 @@ func callEntry(name, id string, class toolClass, a jobj) []Entry {
 	if ShellTool(name) {
 		cmd := commandLine(a)
 		raw.target, _ = cutString(oneLine(cmd), 4*targetMax)
-		raw.command, raw.textCut = cutString(cmd, longRawMax)
+		raw.command, raw.textCut = cutString(shellLine(a, false), longRawMax)
 		raw.description = a.str("description")
 	}
 	e.Created = name == "create" || name == "create_file" || name == "str_replace_editor" && command(a) == "create"
+	toolDetails(&e, name, a)
 	raw.calls = AgentCallsOf(name, commandLine(a), a)
 	return []Entry{e}
 }

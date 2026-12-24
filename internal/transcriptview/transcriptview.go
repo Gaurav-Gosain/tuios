@@ -112,7 +112,10 @@ const (
 	KindTodos      = "todos"
 	// KindError is an error the harness wrote into the conversation: a
 	// failed request, a refused model, a turn cut short. Its Text says what.
-	KindError = "error"
+	KindError   = "error"
+	KindLimit   = "limit"
+	KindCompact = "compact"
+	KindHelper  = "helper"
 	// KindInterrupt marks where the person stopped the agent. It has no
 	// text: Claude Code writes the stop into the conversation as the
 	// person's words, and they are not a prompt.
@@ -139,7 +142,7 @@ const (
 
 const (
 	kindTurnEnd = "turn_end"
-	kindCompact = "compact"
+	kindCompact = KindCompact
 	kindUnknown = "unknown"
 
 	kindTaskStart = "task_start"
@@ -169,6 +172,9 @@ type Entry struct {
 	Created     bool        `json:"created,omitzero"`
 	ExitCode    *int        `json:"exit_code,omitempty"`
 	DurationMS  int64       `json:"duration_ms,omitzero"`
+	Event       *Event      `json:"event,omitempty"`
+	Questions   []Exchange  `json:"questions,omitempty"`
+	Helper      *Helper     `json:"helper,omitempty"`
 	Report      *TestReport `json:"report,omitempty"`
 	Status      string      `json:"status,omitempty"`
 	ToolID      string      `json:"tool_id,omitempty"`
@@ -756,13 +762,14 @@ func (r *reader) entrySize(e *Entry) int {
 }
 
 func (r *reader) finish(e *Entry) {
+	r.cleanDetails(e)
 	raw := e.raw
 	if raw == nil {
 		return
 	}
 	e.raw = nil
 	switch e.Kind {
-	case KindText, KindThinking, KindError, kindTaskEnd:
+	case KindText, KindThinking, KindError, KindLimit, KindCompact, kindTaskEnd:
 		var cut bool
 		if r.opts.LongText && e.Role == RoleAssistant && e.Kind != KindThinking {
 			r.finishLong(e, raw)
@@ -884,6 +891,7 @@ func foldResults(entries []Entry) {
 		}
 		res := &entries[j]
 		e.Status = res.Status
+		e.Created = e.Created || res.Created
 		if e.raw == nil || res.raw == nil || e.raw.diff == nil || res.raw.diff == nil {
 			continue
 		}

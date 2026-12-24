@@ -8,6 +8,15 @@ func qwenLine(r *reader, line []byte, off int64) (decoded, bool) {
 	parts := rec.obj("message")["parts"]
 	var out []Entry
 	switch rec.str("type") {
+	case "system":
+		payload := rec.obj("systemPayload")
+		if rec.str("subtype") == "chat_compression" && (len(payload.obj("info")) > 0 || payload.str("summary") != "") {
+			out = append(out, compact(payload.str("summary"), payload.obj("info")))
+		}
+	case "error":
+		if text := rec.str("message", "error"); text != "" {
+			out = append(out, harnessError(text, rec))
+		}
 	case "user":
 		out = genaiEntries(parts, RoleUser)
 	case "assistant":

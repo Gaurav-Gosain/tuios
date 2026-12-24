@@ -128,12 +128,17 @@ func (c *ccResultContent) UnmarshalJSON(b []byte) error {
 }
 
 type ccToolUseResult struct {
-	ExitCode        *int      `json:"exitCode"`
-	DurationMS      int64     `json:"durationMs"`
-	FilePath        string    `json:"filePath"`
-	Type            string    `json:"type"`
-	StructuredPatch []ccPatch `json:"structuredPatch"`
-	File            struct {
+	Answers           map[string]any `json:"answers"`
+	AgentID           string         `json:"agentId"`
+	Status            string         `json:"status"`
+	TotalDurationMS   int64          `json:"totalDurationMs"`
+	TotalToolUseCount int            `json:"totalToolUseCount"`
+	ExitCode          *int           `json:"exitCode"`
+	DurationMS        int64          `json:"durationMs"`
+	FilePath          string         `json:"filePath"`
+	Type              string         `json:"type"`
+	StructuredPatch   []ccPatch      `json:"structuredPatch"`
+	File              struct {
 		Dimensions struct {
 			OriginalWidth  int `json:"originalWidth"`
 			OriginalHeight int `json:"originalHeight"`
@@ -227,6 +232,14 @@ func claudeLine(r *reader, line []byte, off int64) (decoded, bool) {
 			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindCompact, Key: rec.UUID, At: parseAt(rec.Timestamp)}}}, true
 		case rec.Type == "system" && rec.Subtype == "turn_duration":
 			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindTurnEnd, At: parseAt(rec.Timestamp)}}}, true
+		}
+	}
+	if !r.opts.marks && !rec.IsSidechain && (rec.Type == "system" || rec.IsSummary || rec.IsAPIError || rec.Type == "progress") {
+		obj, _ := parseObj(line)
+		e, ok := claudeEvent(&rec, obj)
+		if ok {
+			e.ID, e.At = offID(off, 0), parseAt(rec.Timestamp)
+			return decoded{entries: []Entry{e}}, true
 		}
 	}
 	return decoded{entries: r.recordEntries(&rec, off)}, true
@@ -350,8 +363,20 @@ func (r *reader) toolResult(rec *ccRecord, b *ccBlock) Entry {
 	if b.IsError && denied {
 		e.Status = StatusDeclined
 	}
-	e.Created = rec.ToolUseResult.Type == "create"
+	u := rec.ToolUseResult
+	e.Created = u.Type == "create"
+	e.Questions = answers(u.Answers)
+	if u.AgentID != "" || u.TotalToolUseCount > 0 {
+		e.Helper = &Helper{ID: u.AgentID, State: u.Status, Steps: u.TotalToolUseCount, DurationMS: u.TotalDurationMS}
+	}
 	e.ExitCode = rec.ToolUseResult.ExitCode
+	if e.ExitCode != nil && *e.ExitCode != 0 && e.Status != StatusDeclined {
+		e.Status = StatusError
+	}
+	if b.IsError && e.ExitCode == nil && strings.HasPrefix(content, "Exit code ") {
+		line, _, _ := strings.Cut(content, "\n")
+		e.commandResult("Exit code: " + line[len("Exit code "):])
+	}
 	e.DurationMS = rec.ToolUseResult.DurationMS
 	if p := rec.ToolUseResult.StructuredPatch; len(p) > 0 {
 		e.raw.diff = &diffSrc{file: rec.ToolUseResult.FilePath, patch: p}
@@ -392,8 +417,10 @@ func (r *reader) toolCall(b *ccBlock) Entry {
 	raw.target, _ = cutString(oneLine(target(b.Name, in)), 4*targetMax)
 	e := Entry{Role: RoleAssistant, Kind: KindToolCall, ToolID: cleanToolID(b.ID), raw: raw}
 	var args jobj
-	if strings.Contains(b.Name, "tuios_") {
+	action := ToolAction(b.Name, false)
+	if strings.Contains(b.Name, "tuios_") || action == ActionWait || action == ActionQuestion || action == ActionHelper {
 		args, _ = parseObj(b.Input)
+		toolDetails(&e, b.Name, args)
 	}
 	raw.calls = AgentCallsOf(b.Name, in.Command, args)
 	switch b.Name {
@@ -639,4 +666,46 @@ func hunks(ops []diffOp, ctx, skip int) []Hunk {
 		start = hi
 	}
 	return out
+}
+
+func claudeEvent(rec *ccRecord, obj jobj) (Entry, bool) {
+	switch {
+	case rec.IsSummary:
+		return compact(rec.Message.Content.text(), nil), true
+	case rec.Subtype == "compact_boundary":
+		return compact("", obj.obj("compactMetadata")), true
+	case rec.IsAPIError:
+		return harnessError(rec.Message.Content.text(), obj), true
+	case rec.Subtype == "api_error":
+		err := obj.obj("error")
+		msg := err.str("message")
+		if msg == "" {
+			msg = err.obj("error").str("message")
+		}
+		if msg == "" {
+			msg = obj.str("content", "error")
+		}
+		e := harnessError(msg, err)
+		if delay := number(obj["retryInMs"]); delay != nil && *delay > 0 {
+			if e.Event == nil {
+				e.Event = &Event{}
+			}
+			e.Event.Next = "Retry in " + (time.Duration(*delay) * time.Millisecond).String() + "."
+		}
+		return e, msg != ""
+	case rec.Type == "progress" && obj.obj("data").str("type") == "agent_progress":
+		data := obj.obj("data")
+		h := &Helper{ID: data.str("agentId")}
+		for _, part := range data.obj("message").obj("message").list("content") {
+			b := asObj(part)
+			switch b.str("type") {
+			case "tool_use":
+				h.LastStep = b.str("name") + " " + targetOf(b.obj("input"))
+			case "text":
+				h.LastStep = b.str("text")
+			}
+		}
+		return Entry{Kind: KindHelper, Role: RoleTool, ToolID: cleanToolID(obj.str("parentToolUseID")), Helper: h}, h.LastStep != ""
+	}
+	return Entry{}, false
 }

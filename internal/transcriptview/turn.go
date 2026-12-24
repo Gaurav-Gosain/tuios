@@ -138,7 +138,7 @@ func (t *Turn) Work() int {
 func (t *Turn) Hidden(steps []Step, i int) bool {
 	s := &steps[i]
 	switch s.Kind {
-	case KindPlan, KindError:
+	case KindPlan, KindError, KindCompact, KindLimit, KindHelper:
 		return false
 	case KindToolCall:
 		action := ToolAction(s.Tool, s.Edit)
@@ -172,7 +172,7 @@ func Turns(steps []Step, resting bool) []Turn {
 			switch {
 			case s.interrupted():
 				t.Interrupted = true
-			case s.Kind == KindError:
+			case s.Kind == KindError || s.Kind == KindLimit:
 				if j+1 == len(steps) || steps[j+1].prompt() {
 					t.Failed++
 				}
@@ -261,14 +261,8 @@ func (t *Turn) Summary() string {
 	}
 	s = strings.ToUpper(s[:1]) + s[1:]
 	switch {
-	case len(t.FixedBy) > 0:
-		s += " (" + itoa(len(t.FixedBy)) + " failed, then fixed"
-		if n := t.Failed - len(t.FixedBy); n > 0 {
-			s += ", " + itoa(n) + " still failed"
-		}
-		s += ")"
 	case t.Failed > 0:
-		s += " (" + strconv.Itoa(t.Failed) + " failed)"
+		s += " (" + t.FailureWords() + ")"
 	case t.Interrupted:
 		s += " (stopped)"
 	case t.Declined > 0:
@@ -401,4 +395,19 @@ func (t *Turn) linkRetries(steps []Step) {
 			}
 		}
 	}
+}
+
+// FailureWords describes unresolved calls and successful retries.
+func (t *Turn) FailureWords() string {
+	if t.Failed == 0 {
+		return ""
+	}
+	if len(t.FixedBy) == 0 {
+		return itoa(t.Failed) + " failed"
+	}
+	s := itoa(len(t.FixedBy)) + " failed, then fixed"
+	if n := t.Failed - len(t.FixedBy); n > 0 {
+		s += ", " + itoa(n) + " still failed"
+	}
+	return s
 }

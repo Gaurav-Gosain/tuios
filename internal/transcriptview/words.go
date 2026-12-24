@@ -86,7 +86,7 @@ func StepWords(e *Entry, when StepTime) string {
 			return d
 		}
 		target = stepCommand(e.ExactCommand())
-		if label, ok := knownCommands[target]; ok && !e.Truncated {
+		if label, ok := knownCommands[target]; ok && !e.Truncated && !strings.Contains(e.ExactCommand(), "GOFLAGS=") && !strings.Contains(e.ExactCommand(), "PYTEST_ADDOPTS=") {
 			return label[when]
 		}
 		words = [3]string{"Ran", "Running", "Run"}
@@ -130,17 +130,32 @@ func StepResult(e, result *Entry) string {
 	}
 	action := ToolAction(e.Tool, e.Diff != nil)
 	var ms int64
+	if action == ActionHelper && e.Helper != nil {
+		if e.Helper.State != "" {
+			parts = append(parts, e.Helper.State)
+		}
+		if e.Helper.DurationMS >= 1000 {
+			parts = append(parts, Duration(1, 1+e.Helper.DurationMS))
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, ", ")
+		}
+	}
+	if action == ActionQuestion && len(e.Questions) == 1 && e.Questions[0].Answer != "" {
+		return "You chose " + e.Questions[0].Answer
+	}
 	if result != nil {
 		ms = result.DurationMS
 		if ms == 0 && e.At > 0 {
 			ms = result.At - e.At
 		}
 		if action == ActionCommand {
+			runner := testRunner(e.ExactCommand())
 			report := result.Report
-			if report == nil && !result.Truncated {
+			if runner != "" && report == nil && !result.Truncated {
 				report = testReport(result.Text)
 			}
-			if report != nil && report.Runner == testRunner(e.ExactCommand()) && (e.Status != StatusError || report.Failed > 0) {
+			if report != nil && report.Runner == runner && (e.Status != StatusError || report.Failed > 0) {
 				if report.Passed > 0 {
 					parts = append(parts, itoa(report.Passed)+" pass")
 				}

@@ -11,7 +11,11 @@ func copilotLine(r *reader, line []byte, off int64) (decoded, bool) {
 		return decoded{}, false
 	}
 	d := ev.obj("data")
-	if d.str("parentToolCallId") != "" {
+	if parent := d.str("parentToolCallId"); parent != "" {
+		if ev.str("type") == "tool.execution_start" && d.str("toolName") != "" {
+			h := &Helper{LastStep: d.str("toolName") + " " + targetOf(args(d["arguments"]))}
+			return decoded{entries: []Entry{{ID: offID(off, 0), At: parseAt(ev.str("timestamp")), Kind: KindHelper, Role: RoleTool, ToolID: cleanToolID(parent), Helper: h}}}, true
+		}
 		return decoded{}, true
 	}
 	var out []Entry
@@ -49,9 +53,16 @@ func copilotLine(r *reader, line []byte, off int64) (decoded, bool) {
 		}
 		out = append(out, e)
 	case "session.error":
-		if e, ok := textEntry(RoleAssistant, KindError, d.str("message")); ok {
-			out = append(out, e)
+		if msg := d.str("message"); msg != "" {
+			out = append(out, harnessError(msg, d))
 		}
+	case "session.compaction_complete":
+		if d["success"] != false {
+			out = append(out, compact(d.str("summary"), d))
+		}
+	case "subagent.started", "subagent.completed", "subagent.failed":
+		h := &Helper{Name: d.str("agentDisplayName", "agentName"), State: strings.TrimPrefix(ev.str("type"), "subagent.")}
+		out = append(out, Entry{Kind: KindHelper, Role: RoleTool, ToolID: cleanToolID(d.str("toolCallId")), Helper: h})
 	}
 	at := parseAt(ev.str("timestamp"))
 	for i := range out {

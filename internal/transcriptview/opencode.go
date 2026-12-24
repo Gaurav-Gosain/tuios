@@ -461,9 +461,11 @@ func openCodeMessage(m jobj) []Entry {
 				}
 			}
 		}
-		if e, ok := textEntry(RoleAssistant, KindError, m.obj("error").str("message")); ok {
-			add("err", e)
+		if msg := m.obj("error").str("message"); msg != "" {
+			add("err", harnessError(msg, m.obj("error")))
 		}
+	case "compaction":
+		add("compact", compact(m.str("summary"), m))
 	case "shell":
 		call := callEntry("shell", id, classOther, jobj{"command": m.str("command")})
 		for j, e := range call {
@@ -500,6 +502,13 @@ func openCodeTool(c jobj) []Entry {
 	}
 	res := resultEntry(id, text, status == "error")
 	res.ExitCode = number(st.obj("metadata")["exit"])
+	if start, end := number(c.obj("time")["ran"]), number(c.obj("time")["completed"]); start != nil && end != nil && *end > *start {
+		res.DurationMS = int64(*end - *start)
+	}
+	if name == "task" {
+		meta := st.obj("metadata")
+		res.Helper = &Helper{ID: meta.str("sessionId", "sessionID"), State: status, DurationMS: res.DurationMS}
+	}
 	if start, end := number(st.obj("time")["start"]), number(st.obj("time")["end"]); start != nil && end != nil && *end > *start {
 		res.DurationMS = int64(*end - *start)
 	}
