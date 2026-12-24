@@ -69,6 +69,7 @@ The design takes ideas from crayon, the highlighter in
 - Recognize Python constants with a leading underscore and class names with an initial capital.
 - Use a byte table to skip plain Markdown text.
 - Scan quoted TOML values eight bytes at a time.
+- Use the fast token writer for common YAML keys, spaces and values.
 
 ## License
 

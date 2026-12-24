@@ -178,7 +178,7 @@ func scanYAML(x *lx, st State) State {
 		st = State{}
 	}
 	i := ind
-	x.emit(i, Text)
+	x.emitHot(i, Text)
 	if i == 0 && (hasAt(s, 0, "---") || hasAt(s, 0, "...")) && (len(s) == 3 || isSpace(s[3])) {
 		x.emit(3, Punctuation)
 		i = 3
@@ -190,13 +190,13 @@ func scanYAML(x *lx, st State) State {
 	for i < len(s) && s[i] == '-' && (i+1 == len(s) || s[i+1] == ' ') {
 		x.emit(i+1, Punctuation)
 		i = skipSpace(s, i+1)
-		x.emit(i, Text)
+		x.emitHot(i, Text)
 	}
 	var embed Lang
 	if k := yamlKey(s, i); k > i {
 		embed = yamlEmbed(s[i:k])
-		x.emit(k, NameAttribute)
-		x.emit(k+1, Punctuation)
+		x.emitHot(k, NameAttribute)
+		x.emitHot(k+1, Punctuation)
 		i = k + 1
 	} else if hasAt(s, i, "? ") {
 		x.emit(i+1, Punctuation)
@@ -205,7 +205,7 @@ func scanYAML(x *lx, st State) State {
 	if embed != 0 {
 		j := skipSpace(s, i)
 		if j < len(s) && s[j] != '|' && s[j] != '>' && s[j] != '"' && s[j] != '\'' && s[j] != '#' {
-			x.emit(j, Text)
+			x.emitHot(j, Text)
 			def := &langs[embed]
 			_, toks := scanNested(def, State{}, s[j:], x.toks, x.base+j)
 			x.toks, x.end = toks, len(s)
@@ -277,7 +277,7 @@ func yamlValue(x *lx, i, ind int) State {
 		switch {
 		case isSpace(b):
 			j := skipSpace(s, i)
-			x.emit(j, Text)
+			x.emitHot(j, Text)
 			i = j
 		case b == '#' && (i == 0 || isSpace(s[i-1])):
 			x.emit(len(s), CommentSingle)
@@ -341,8 +341,8 @@ func yamlValue(x *lx, i, ind int) State {
 		default:
 			if flow > 0 {
 				if k := yamlKey(s, i); k > i {
-					x.emit(k, NameAttribute)
-					x.emit(k+1, Punctuation)
+					x.emitHot(k, NameAttribute)
+					x.emitHot(k+1, Punctuation)
 					i = k + 1
 					continue
 				}
@@ -355,7 +355,7 @@ func yamlValue(x *lx, i, ind int) State {
 			for e > i && isSpace(s[e-1]) {
 				e--
 			}
-			x.emit(e, yamlScalar(s[i:e]))
+			x.emitHot(e, yamlScalar(s[i:e]))
 			i = e
 		}
 	}
