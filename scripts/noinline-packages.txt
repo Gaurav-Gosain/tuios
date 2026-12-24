@@ -25,6 +25,9 @@ internal/filepathlite
 net
 # Share the formatting code used to construct errors and command output.
 fmt
+# Share context helpers and number conversion. Keep time inlined.
+context
+strconv
 
 # The command line: cobra commands, flag parsing, help.
 github.com/Gaurav-Gosain/tuios/cmd/tuios
