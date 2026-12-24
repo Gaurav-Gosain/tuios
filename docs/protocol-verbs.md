@@ -2885,6 +2885,8 @@ No params.
 | `prefix_token` | string | The token for the leader key. |
 | `separators` | []string | The characters keys are split on. |
 | `max_repeat` | int | The largest repeat send-keys takes. |
+| `leader` | string | The leader key of the person's config, such as ctrl+b. It is absent for a program on another machine. |
+| `prefix_keys` | object | The keys that run each action after the leader, by action name: {"new_window":["c"]}. An action with no key is absent. The whole field is absent for a program on another machine. |
 
 ```json
 {"id":1,"verb":"list-keys"}

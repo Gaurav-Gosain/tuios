@@ -3,6 +3,7 @@ package session
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
@@ -274,7 +276,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		{name: "set-keep-awake", scope: scopeDeny, link: needWrite, params: "*mode{off|busy|agents|on}", returns: "mode;held:bool;working:int;busy:int;method;error;power;since;saved:bool;save_error", handler: (*Daemon).verbSetKeepAwake},
 		{name: "apply-config", scope: scopeDeny, link: needRelay, params: "host", returns: "mode;default_grants:[]string;changes:[]string;still_waiting:bool", handler: (*Daemon).verbApplyConfig},
 		{name: "list-verbs", scope: scopeOpen, link: needNothing, params: "verb", handler: (*Daemon).verbListVerbs},
-		{name: "list-keys", scope: scopeOpen, link: needNothing, returns: "keys:[]object;modifiers:[]object;ctrl_characters:[]string;escape_prefixes:[]string;prefix_token;separators:[]string;max_repeat:int", handler: (*Daemon).verbListKeys},
+		{name: "list-keys", scope: scopeOpen, link: needNothing, returns: "keys:[]object;modifiers:[]object;ctrl_characters:[]string;escape_prefixes:[]string;prefix_token;separators:[]string;max_repeat:int;leader;prefix_keys:object", handler: (*Daemon).verbListKeys},
 		{name: "list-hooks", scope: scopeGlobal, link: needList, params: "session;event", returns: "hooks:[]object;total:int;events:[]string;client_attached:bool", handler: (*Daemon).verbListHooks},
 		{name: "list-dock-components", scope: scopeDeny, link: needList, params: "session", returns: "components:[]string", handler: (*Daemon).verbListDockComponents},
 		{name: "plugin-cell", scope: scopeDeny, link: needWrite, params: "*id;text;action;pane;clear:bool", returns: "id", handler: (*Daemon).verbPluginCell},
@@ -704,8 +706,29 @@ func (d *Daemon) writeVerbResponse(cs *connState, resp *verbResponse) error {
 	return werr
 }
 
-func (d *Daemon) verbListKeys(_ *connState, _ json.RawMessage) (any, *verbError) {
-	return keyList(), nil
+func (d *Daemon) verbListKeys(cs *connState, _ json.RawMessage) (any, *verbError) {
+	out := keyList()
+	if cs == nil || !cs.viaLink || cs.linkHuman {
+		out["leader"], out["prefix_keys"] = d.prefixKeys()
+	}
+	return out, nil
+}
+
+func (d *Daemon) prefixKeys() (leader string, keys map[string][]string) {
+	o := d.optionsFor(nil, nil)
+	cfg := o.file
+	if cfg == nil {
+		cfg = config.DefaultConfig()
+	} else {
+		config.DropUnreadableKeys(cfg, o.lc)
+	}
+	keys = map[string][]string{}
+	for action, bound := range cfg.Keybindings.PrefixMode {
+		if spec, ok := config.LookupAction(action); ok && len(bound) > 0 {
+			keys[string(spec.Name)] = append(keys[string(spec.Name)], bound...)
+		}
+	}
+	return cmp.Or(cfg.Keybindings.LeaderKey, config.DefaultLeaderKey), keys
 }
 
 func (d *Daemon) verbListVerbs(_ *connState, params json.RawMessage) (any, *verbError) {

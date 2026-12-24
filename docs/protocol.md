@@ -3880,7 +3880,8 @@ Response (shortened):
   "modifiers": [{"name": "ctrl", "spellings": ["ctrl+", "control+", "ctl+", "C-", "^"]}],
   "ctrl_characters": ["@", "[", "\\", "]", "^", "_", "?", "space", "2", "6", "-"],
   "escape_prefixes": ["\\e", "\\E", "\\x1b", "\\033", "\\u001b", "^[", "ESC byte"],
-  "prefix_token": "PREFIX", "separators": [" ", ","], "max_repeat": 1000}}
+  "prefix_token": "PREFIX", "separators": [" ", ","], "max_repeat": 1000,
+  "leader": "ctrl+b", "prefix_keys": {"new_window": ["c"], "split_vertical": ["|", "\\"]}}}
 ```
 
 ### send-text
