@@ -63,7 +63,7 @@ func TestNewNeedsOnlyText(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			var calls []caught
 			r := openNew(t, d, func(b *phonetest.Backend) { catch(b, "start-agent", &calls) })
-			r.shows("Claude has 62% left. It is full again at 18:00.")
+			r.shows("62% left. Full again at 18:00.")
 			r.write(newField, "Limit the login route")
 			r.tap("Start")
 			r.shows("Gave it your message")
@@ -181,7 +181,7 @@ func TestNewSurvivesARestart(t *testing.T) {
 	r := &rig{Tester: tt, t: t, a: a, b: b}
 	r.settle()
 	r.tap("New")
-	r.shows("Codex has 9% left. It is full again on Friday.")
+	r.shows("9% left. Full again on Friday.")
 	r.sees("Limit the login route")
 	r.sees("Your files in tuios stay as they are")
 }
@@ -189,14 +189,11 @@ func TestNewSurvivesARestart(t *testing.T) {
 func TestNewChoosesAgentAndFolder(t *testing.T) {
 	r := openNew(t, aPhone)
 	r.shows("web")
-	r.tap("Agent: Claude")
-	r.sees("Agent on devbox")
-	r.sees("9% left, full again on Friday")
-	r.sees("Not signed in on devbox")
+	r.sees("9%")
+	r.sees("Not signed in")
 	r.hides("Amp")
 	r.tap("Codex, 9% left, full again on Friday")
-	r.hides("Agent on devbox")
-	r.sees("Codex has 9% left. It is full again on Friday.")
+	r.sees("9% left. Full again on Friday.")
 	r.tap("Another folder")
 	r.write("Find a folder or type a path", "/srv/new")
 	r.tap("Use /srv/new")
@@ -244,7 +241,7 @@ func TestNewOffersTheMachineWithAnAgent(t *testing.T) {
 	r.sees("No agent")
 	r.shows("Use laptop")
 	r.tap("Use laptop")
-	r.shows("Claude has 62% left. It is full again at 18:00.")
+	r.shows("62% left. Full again at 18:00.")
 }
 
 func TestNewLooksIntoFolders(t *testing.T) {

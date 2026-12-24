@@ -68,7 +68,7 @@ func (a *App) shell() {
 	ui.Show(func() bool { return a.tab.Get() != TabHome && !a.routers[a.tab.Get()].CanGoBack() }, func() {
 		ui.Shortcut(0, ui.KeyBack, func() { a.back() })
 	})
-	a.sheetOver(a.newOpen, "New agent", fixed("New agent"), 0.92, a.newParts)
+	a.newSheet()
 	ui.Watch(a.newOpen.Get, func(on, _ bool) {
 		a.look()
 		if on {

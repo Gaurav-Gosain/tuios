@@ -57,6 +57,7 @@ type newForm struct {
 	copy   *ui.Signal[bool]
 	agents *ui.Signal[bool]
 	places *ui.Signal[bool]
+	more   *ui.Signal[bool]
 	query  *ui.Signal[string]
 
 	here place
@@ -89,7 +90,7 @@ type pickOf struct {
 func (f *newForm) picked() pickOf { return pickOf{f.at, f.pick, f.copy.Peek()} }
 
 func newFormOf(h Hooks) *newForm {
-	f := &newForm{copy: ui.NewSignal(false), agents: ui.NewSignal(false), places: ui.NewSignal(false), query: ui.NewSignal(""),
+	f := &newForm{copy: ui.NewSignal(false), agents: ui.NewSignal(false), places: ui.NewSignal(false), more: ui.NewSignal(false), query: ui.NewSignal(""),
 		offers: map[string]*offer{}, logs: map[string]*startLog{}}
 	if h.Kept != nil {
 		_ = json.Unmarshal(h.Kept(keptNew), &f.kept)
@@ -179,6 +180,7 @@ func (a *App) endNew() {
 		f := a.form
 		f.agents.Set(false)
 		f.places.Set(false)
+		f.more.Set(false)
 		now := f.picked()
 		if f.back != nil {
 			now = *f.back
@@ -383,7 +385,7 @@ func (a *App) newViewNow() newView {
 	if v.agent = programName(""); ok {
 		v.agent = g.Label()
 		if g.Quota != nil && g.Ready() {
-			if v.note = g.Label() + " has " + strings.Replace(g.Quota.Words(a.now()), " left, ", " left. It is ", 1); v.note != "" {
+			if v.note = strings.Replace(g.Quota.Words(a.now()), " left, full", " left. Full", 1); v.note != "" {
 				v.note += "."
 			}
 		}

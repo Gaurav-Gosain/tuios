@@ -132,12 +132,13 @@ var screens = []screen{
 	{"new", func(r *rig) {
 		r.b.AnswerStarts()
 		r.tap("New")
-		r.shows("Claude has 62% left. It is full again at 18:00.")
+		r.shows("62% left. Full again at 18:00.")
 	}},
 	{"new agents", func(r *rig) {
 		r.b.AnswerStarts()
 		r.tap("New")
-		r.shows("Claude has 62% left. It is full again at 18:00.")
+		r.shows("62% left. Full again at 18:00.")
+		r.typing(300)
 		r.tap("Agent: Claude")
 	}},
 	{"new folder", func(r *rig) { r.b.AnswerStarts(); r.tap("New"); r.tap("Another folder") }},

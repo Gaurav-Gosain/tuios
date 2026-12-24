@@ -18,7 +18,7 @@ func (a *App) homeAsk() {
 	ui.Show(func() bool { return !a.newOpen.Get() }, func() {
 		a.sheetAs(f.agents, "Agent", func() string { return "Agent on " + v.Get().Machine }, 0.62, func() { a.agentList(v) })
 		a.sheetAs(f.places, "Folder", fixed("Folder"), 0.92, func() {
-			ui.Show(func() bool { a.on(); return v.Get().canCopy && f.browse.Machine == "" }, func() { a.copyRow(v) })
+			ui.Show(func() bool { a.on(); return v.Get().canCopy && f.browse.Machine == "" }, a.copyRow)
 			a.folderPage()
 		})
 	})
@@ -26,7 +26,7 @@ func (a *App) homeAsk() {
 	a.homePage(fixed("What do you need done?"), nil, func() {
 		column(s.Gap(8), s.PaddingTop(8)).Children(func() {
 			ui.Show(func() bool { return !tight() }, func() { column(s.Gap(4)).Children(func() { a.newNotes(v, true) }) })
-			a.newComposer(v, true)
+			a.homeBox(v)
 		})
 	}, func() {
 		a.homeQuestions("Needs you")

@@ -119,7 +119,7 @@ func TestCardStartsAnAgent(t *testing.T) {
 	r.in("To do", "Add a dark mode to the settings page")
 	r.tap("Start an agent: Add a dark mode to the settings page")
 	r.shows("New agent")
-	r.shows("Claude has 62% left. It is full again at 18:00.")
+	r.shows("62% left. Full again at 18:00.")
 	r.tap("Start")
 	r.shows("Gave it your message")
 	if len(calls) != 1 || calls[0].params["task"] != "t1" || calls[0].params["cwd"] != "/home/me/src/web" {
@@ -147,7 +147,7 @@ func TestCardStartKeepsTheTextOfNew(t *testing.T) {
 	openBoard(r)
 	r.in("To do", "Add a dark mode to the settings page")
 	r.tap("Start an agent: Add a dark mode to the settings page")
-	r.shows("Claude has 62% left. It is full again at 18:00.")
+	r.shows("62% left. Full again at 18:00.")
 	r.hides("Limit the login route")
 	r.tap("Start")
 	r.shows("Gave it your message")

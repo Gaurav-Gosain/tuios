@@ -16,6 +16,7 @@ import (
 // its side and an upright tablet.
 var hardDevices = []device{
 	{"small", 360, 740, ui.Insets{Top: 24, Bottom: 16}},
+	{"mini", 360, 640, ui.Insets{Top: 24, Bottom: 16}},
 	{"land", 874, 402, ui.Insets{Left: 62, Right: 62, Bottom: 21}},
 	{"tall", 834, 1194, ui.Insets{Top: 32, Bottom: 20}},
 }

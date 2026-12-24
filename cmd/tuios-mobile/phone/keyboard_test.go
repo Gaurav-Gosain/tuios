@@ -15,7 +15,7 @@ import (
 func TestKeyboardOnlyWhenAsked(t *testing.T) {
 	onEach(t, func(t *testing.T, r *rig, _ device) {
 		name := t.Name()[strings.LastIndex(t.Name(), "/")+1:]
-		if on, _ := r.TextInputActive(); on && name != "new" && name != "find" && name != "actions" && name != "pane_search" {
+		if on, _ := r.TextInputActive(); on && !strings.HasPrefix(name, "new") && name != "find" && name != "actions" && name != "pane_search" {
 			t.Errorf("the keyboard opens: %q", r.Texts())
 		}
 	})

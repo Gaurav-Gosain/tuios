@@ -276,11 +276,26 @@ func shots() []shot {
 		{name: "new", prep: starts, act: steps("New")},
 		{name: "new-text", prep: starts, act: write("New", "What do you need done?", "Limit the login route to 5 tries a minute. Show the wait time on the page, as in the picture.", "Add pictures", "Work on a copy")},
 		{name: "new-keyboard", prep: starts, act: func(tt *ui.Tester) {
-			write("New", "What do you need done?", "Limit the login route to 5 tries a minute.")(tt)
-			tt.SetInsets(62, 0, 336, 0)
+			write("New", "What do you need done?", "Find out why uploads run twice. Add a test for a lost reply, then fix it.")(tt)
+			keyboard()
 			settle(tt)
 		}},
-		{name: "new-agents", prep: starts, act: steps("New", "Agent: Claude")},
+		{name: "new-keyboard-agent", prep: starts, act: func(tt *ui.Tester) {
+			click("New")(tt)
+			settle(tt)
+			keyboard()
+			settle(tt)
+			click("Agent: Claude")(tt)
+			settle(tt)
+		}},
+		{name: "new-keyboard-more", prep: starts, act: func(tt *ui.Tester) {
+			click("New")(tt)
+			settle(tt)
+			keyboard()
+			settle(tt)
+			click("More")(tt)
+			settle(tt)
+		}},
 		{name: "new-folder", prep: starts, act: steps("New", "Another folder")},
 		{name: "new-browse", prep: starts, act: steps("New", "Another folder", "All folders on devbox", "src")},
 		{name: "new-denied", prep: func(a *phone.App, b *phonetest.Backend) {

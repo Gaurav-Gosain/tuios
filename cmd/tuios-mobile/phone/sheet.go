@@ -35,20 +35,8 @@ func (a *App) sheetAs(open *ui.Signal[bool], label string, title func() string, 
 // button, which must stay over the keyboard. parts makes both each time the
 // sheet opens: the part that stays, and the rest, which scrolls below it.
 func (a *App) sheetOver(open *ui.Signal[bool], label string, title func() string, tall float32, parts func() (stays, rest func())) {
-	inMiddle := func() bool { return a.wide() || a.side.Get() }
-	shown := func(wide bool) *ui.Signal[bool] {
-		on := ui.NewSignal(false)
-		ui.Watch(func() bool { return open.Get() && inMiddle() == wide }, func(v, _ bool) { on.Set(v) })
-		ui.Watch(on.Get, func(v, was bool) {
-			if was && !v && ui.Untrack(inMiddle) == wide {
-				open.Set(false)
-			}
-		})
-		return on
-	}
-	size, safe, tight := ui.Current().Size(), ui.Current().SafeArea(), tightOver()
-	height := ui.NewSignal(float32(0))
-	body := func(grow s.Attr) {
+	tight := tightOver()
+	a.sheetFrame(open, label, tall, func() bool { return false }, func(grow s.Attr, height *ui.Signal[float32]) {
 		stays, rest := parts()
 		top := column(s.NoShrink(true), s.Padding(8, margin, 0, margin), s.Gap(16)).Children(func() {
 			ui.Show(func() bool { return !tight() }, func() {
@@ -66,7 +54,29 @@ func (a *App) sheetOver(open *ui.Signal[bool], label string, title func() string
 			under = column(s.Padding(16, margin, 24, margin), s.Gap(16)).Children(rest)
 		})
 		ui.Watch(func() float32 { return top.Size().Get().Height + under.Size().Get().Height }, func(v, _ float32) { height.Set(v) })
+	})
+}
+
+// inMiddle reports whether sheets are dialogs in the middle of the window.
+func (a *App) inMiddle() bool { return a.wide() || a.side.Get() }
+
+// sheetFrame is the panel of a sheet or a dialog. body fills it, with grow on the
+// part that takes the room, and says how high its content is. While full it
+// takes all the room that it may have.
+func (a *App) sheetFrame(open *ui.Signal[bool], label string, tall float32, full func() bool, body func(grow s.Attr, height *ui.Signal[float32])) {
+	inMiddle := a.inMiddle
+	shown := func(wide bool) *ui.Signal[bool] {
+		on := ui.NewSignal(false)
+		ui.Watch(func() bool { return open.Get() && inMiddle() == wide }, func(v, _ bool) { on.Set(v) })
+		ui.Watch(on.Get, func(v, was bool) {
+			if was && !v && ui.Untrack(inMiddle) == wide {
+				open.Set(false)
+			}
+		})
+		return on
 	}
+	size, safe, tight := ui.Current().Size(), ui.Current().SafeArea(), tightOver()
+	height := ui.NewSignal(float32(0))
 	fits := func() []float32 {
 		room, in, most := size.Get().Height, safe.Get(), tall
 		if room <= 0 {
@@ -75,35 +85,54 @@ func (a *App) sheetOver(open *ui.Signal[bool], label string, title func() string
 		if in.Bottom >= keyboardRoom {
 			most = max(tall, (room-in.Top-8)/room)
 		}
-		if height.Get() == 0 {
+		if full() || height.Get() == 0 {
 			return []float32{most}
 		}
 		return []float32{min(most, (height.Get()+grabber+in.Bottom)/room)}
 	}
-	mobile.Sheet(shown(false), mobile.SheetOptions{DetentsFunc: fits, Background: tone.Sheet, Label: label, Animation: &sheetSpring, Shown: a.behind}, func() { body(s.Of(s.Grow(1), s.Basis(0))) })
+	mobile.Sheet(shown(false), mobile.SheetOptions{DetentsFunc: fits, Background: tone.Sheet, Label: label, Animation: &sheetSpring, Shown: a.behind}, func() { body(s.Of(s.Grow(1), s.Basis(0)), height) })
 	ui.Dialog(shown(true), func(panel ui.Element) {
-		panel.Label(label).Style(columnStyle, s.Width(560), s.PaddingX(4), s.PaddingTop(func() float32 {
+		wide := func() float32 { return a.dialogWidth(full() && tight(), size.Get(), safe.Get()) }
+		panel.Label(label).Style(columnStyle, s.Width(wide), s.MaxWidth(wide), s.PaddingX(4), s.PaddingTop(func() float32 {
 			if tight() {
 				return 0
 			}
 			return 12
-		}), s.Radius(28), s.Background(tone.Sheet), overKeyboard(0.86), a.comesFrom(ui.Untrack(size.Get))).Children(func() { body(s.Shrink(1)) })
+		}), s.PaddingBottom(0), s.Gap(0), s.BorderWidth(0), s.Radius(28), s.Background(tone.Sheet), overKeyboard(0.86), a.comesFrom(ui.Untrack(size.Get))).Children(func() { body(s.Shrink(1), height) })
 	})
+}
+
+// dialogWidth is the width of a dialog. A long one, for a window that the
+// keyboard leaves low, has room for its buttons in one line.
+func (a *App) dialogWidth(long bool, size ui.Size, in ui.Insets) float32 {
+	if long {
+		return min(size.Width-in.Left-in.Right-margin, 860)
+	}
+	return min(560, size.Width-margin)
 }
 
 // overKeyboard keeps a dialog in the room over the keyboard. tall is the part
 // of the window that the dialog takes at most.
 func overKeyboard(tall float32) s.Attr {
-	size, safe := ui.Current().Size(), ui.Current().SafeArea()
+	size, safe, tight := ui.Current().Size(), ui.Current().SafeArea(), tightOver()
 	return s.Of(s.MaxHeight(func() s.Length {
-		h, in := size.Get().Height, safe.Get()
-		return s.Px(min(h*tall, h-in.Top-in.Bottom-margin))
+		h, in, edge := size.Get().Height, safe.Get(), float32(margin)
+		if tight() {
+			edge = 8
+		}
+		return s.Px(min(h*tall, h-in.Top-in.Bottom-edge))
 	}), s.MarginBottom(func() float32 {
 		if in := safe.Get().Bottom; in >= keyboardRoom {
 			return in
 		}
 		return 0
 	}))
+}
+
+// keyboardOver reports whether the keyboard covers the bottom of the window.
+func keyboardOver() func() bool {
+	safe := ui.Current().SafeArea()
+	return func() bool { return safe.Get().Bottom >= keyboardRoom }
 }
 
 // tightOver reports whether the keyboard leaves room for a text box and its

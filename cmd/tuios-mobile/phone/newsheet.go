@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -12,34 +13,494 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// newParts is the sheet of New: the work, which stays over the keyboard, and
-// under it the folder.
-func (a *App) newParts() (stays, rest func()) {
-	v := a.newViewMemo()
-	ui.Watch(a.form.text.Get, func(_, _ string) { a.keepForm() })
-	a.sheetAs(a.form.agents, "Agent", func() string { return "Agent on " + v.Get().Machine }, 0.62, func() { a.agentList(v) })
-	a.sheetAs(a.form.places, "Folder", fixed("Folder"), 0.92, a.folderPage)
-	away := func() bool { return v.Get().away }
-	return func() { a.newComposer(v, false) },
-		func() { ui.Show(away, a.nothingAnswers, func() { a.newWhere(v) }) }
+// workFont is the type of the text for new work.
+var workFont = appui.Font{Size: 20, Line: 28, Weight: 400}
+
+const (
+	boxRadius  = 26
+	chipRadius = 15
+)
+
+// newSheet is the sheet of New. Without a keyboard it shows the choices below
+// the text and Start at the bottom. Over the keyboard it shows the text and one
+// line with the choices and Start.
+func (a *App) newSheet() {
+	typing := keyboardOver()
+	a.sheetFrame(a.newOpen, "New agent", 0.92, func() bool { return typing() || a.form.choosing() }, a.newBody)
 }
 
-// newWhere is the part of New below the text: why it cannot start, and where
-// the agent works.
-func (a *App) newWhere(v *ui.Memo[newView]) {
-	column(s.MarginTop(-8), s.Gap(4)).Children(func() { a.newNotes(v, false) })
-	column().Children(func() {
-		ui.Show(func() bool { return v.Get().canCopy }, func() { a.copyRow(v) })
-		section("Start in", "").Style(s.PaddingTop(12))
-		places := ui.NewMemoFunc(func() []place { return v.Get().places }, slices.Equal)
+// choosing reports whether a choice shows in place of the text.
+func (f *newForm) choosing() bool { return f.agents.Get() || f.places.Get() || f.more.Get() }
+
+// shut goes back from a choice to the text.
+func (f *newForm) shut() {
+	f.agents.Set(false)
+	f.places.Set(false)
+	f.more.Set(false)
+}
+
+// choose shows one choice in place of the text, or the text again.
+func (f *newForm) choose(open *ui.Signal[bool]) {
+	on := !open.Peek()
+	f.shut()
+	open.Set(on)
+}
+
+func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
+	f, v, typing := a.form, a.newViewMemo(), keyboardOver()
+	ui.Watch(f.text.Get, func(_, _ string) { a.keepForm() })
+	low := ui.NewSignal(float32(0))
+	work, head, room := textSize(workFont), textSize(font.Sheet), a.newRoom()
+	tight := tightOver()
+	least := func() float32 {
+		if tight() {
+			return 2*work()*workFont.Line/workFont.Size + 20
+		}
+		return 2*work()*workFont.Line/workFont.Size + 28
+	}
+	button := textSize(font.Button)
+	cramped := func() bool { return typing() && room()-max(52, button()*1.3+24)-16 < least() }
+	headRoom := func() float32 { return max(48, head()*font.Sheet.Line/font.Sheet.Size) }
+	hasHead := func() bool { return !typing() || !cramped() && room()-low.Get()-headRoom() >= least() }
+	box := func() float32 {
+		h := room() - low.Get()
+		if hasHead() {
+			h -= headRoom()
+		} else if a.inMiddle() {
+			h -= 8
+		}
+		if a.inMiddle() {
+			h = min(h, 320)
+		}
+		if cramped() {
+			return max(h, 64)
+		}
+		return max(h, least())
+	}
+
+	top := column(s.NoShrink(true), s.PaddingX(margin), s.PaddingTop(func() float32 {
+		if a.inMiddle() && !hasHead() {
+			return 8
+		}
+		return 0
+	})).Children(func() {
+		ui.Show(hasHead, func() { a.newHead(v) })
+	})
+	var in *ui.TextAreaElement
+	var under ui.Element
+	column(grow, s.MinHeight(0)).Children(func() {
+		ui.ScrollView().Style(grow, s.MinHeight(0)).AccessHidden(f.choosing).Children(func() {
+			under = column(s.PaddingX(margin)).Children(func() {
+				in = a.newText(v, typing, cramped, box)
+				ui.Show(func() bool { return !typing() }, func() {
+					ui.Show(func() bool { return v.Get().away }, func() { column(s.PaddingBottom(20)).Children(a.nothingAnswers) }, func() { a.newChoices(v) })
+				})
+			})
+		})
+		ui.Show(f.choosing, func() { a.newChoice(v) })
+	})
+	foot := column(s.NoShrink(true), s.PaddingX(margin)).KeepFocus().Children(func() {
+		ui.Show(typing, func() { a.newLine(v, cramped) }, func() {
+			ui.Show(func() bool { return !f.choosing() }, func() { a.newFoot(v) })
+		})
+	})
+	ui.Watch(func() float32 { return foot.Size().Get().Height }, func(h, _ float32) { low.Set(h) })
+	ui.Watch(func() float32 { return top.Size().Get().Height + under.Size().Get().Height + foot.Size().Get().Height }, func(h, _ float32) { height.Set(h) })
+	ui.Watch(typing, func(now, was bool) {
+		if was && !now {
+			f.agents.Set(false)
+			f.more.Set(false)
+		}
+	})
+	ui.Watch(f.choosing, func(now, was bool) {
+		if was && !now && ui.Untrack(typing) {
+			in.Focus()
+		}
+	})
+}
+
+// newRoom is the height that the title, the text and the line below it share
+// over the keyboard.
+func (a *App) newRoom() func() float32 {
+	size, safe, tight := ui.Current().Size(), ui.Current().SafeArea(), tightOver()
+	return func() float32 {
+		h, in := size.Get().Height, safe.Get()
+		if a.inMiddle() && tight() {
+			return min(h*0.86, h-in.Top-in.Bottom-8) - 4
+		}
+		if a.inMiddle() {
+			return min(h*0.86, h-in.Top-in.Bottom-margin) - 12 - 4
+		}
+		return h - in.Top - in.Bottom - 8 - 12 - 4
+	}
+}
+
+// newHead is the title, which leads back from a choice.
+func (a *App) newHead(v *ui.Memo[newView]) {
+	f := a.form
+	row(s.Gap(4), s.MinHeight(48)).Children(func() {
+		ui.Show(f.choosing, func() {
+			iconButton("chevron-left", "Back to the text", f.shut).KeepFocus().Style(s.MarginLeft(-14))
+		})
+		txt(func() string {
+			switch {
+			case f.agents.Get():
+				return "Agent on " + v.Get().Machine
+			case f.places.Get():
+				return "Folder"
+			case f.more.Get():
+				return "More"
+			}
+			return "New agent"
+		}, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.Grow(1), s.Basis(0))
+		iconButton("x", "Close", func() { a.newOpen.Set(false) }).Style(s.MarginRight(-13))
+	})
+}
+
+// newText is the text box of New. tall is its height over the keyboard. While it
+// is cramped the text is smaller, so that two lines show.
+func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall func() float32) (in *ui.TextAreaElement) {
+	f, size, tight := a.form, textSize(workFont), tightOver()
+	lines := func(n float32) s.Length { return s.Px(n*size()*workFont.Line/workFont.Size + 28) }
+	column(s.Background(tone.Well), s.Radius(boxRadius), s.MarginX(-4), s.NoShrink(true), s.Dynamic(func() s.Attr {
+		if typing() {
+			return s.Height(tall())
+		}
+		return s.Of(s.Height(s.Auto), s.MarginTop(4))
+	})).Children(func() {
+		in = ui.TextAreaBase(f.text).Placeholder("What do you need done?").Lines(3, 7)
+		in.Label("What do you need done?").Style(s.Padding(16, 18, 12, 18), face(workFont), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3), s.Dynamic(func() s.Attr {
+			switch {
+			case cramped():
+				return s.Of(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Padding(4, 16), face(font.Body))
+			case typing():
+				if tight() {
+					return s.Of(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Padding(12, 18, 8, 18))
+				}
+				return s.Of(s.Grow(1), s.Basis(0), s.MinHeight(lines(2)))
+			}
+			return s.Of(s.MinHeight(lines(3)), s.MaxHeight(lines(7)))
+		}))
+		if ui.Untrack(f.text.Get) == "" {
+			in.AutoFocus()
+		}
+		in.OnSubmit(func() { a.startWork(v) })
+		a.newExtras(v)
+		busy := func() bool { return v.Get().busy != "" }
+		if a.Hooks.Pick != nil || a.Hooks.Dictate != nil {
+			ui.Show(func() bool { return !typing() }, func() {
+				row(s.Padding(0, 6, 6, 6)).Children(func() {
+					if a.Hooks.Pick != nil {
+						iconButton("image", "Add pictures", a.addPictures).Disabled(busy)
+					}
+					if a.Hooks.Dictate != nil {
+						iconButton("mic", "Speak", a.askVoice).Disabled(busy)
+					}
+				})
+			})
+		}
+	})
+	return in
+}
+
+// newExtras are the pictures of the work, and the question before the first use
+// of the voice.
+func (a *App) newExtras(v *ui.Memo[newView]) {
+	f := a.form
+	column(s.PaddingX(12)).Children(func() {
+		a.pictureStrip(func() []picture { return f.pics }, func(id int) {
+			a.change(func() { f.pics = slices.DeleteFunc(slices.Clone(f.pics), func(p picture) bool { return p.id == id }) })
+		})
+	})
+	ui.Show(func() bool { return v.Get().voice }, a.voiceQuestion)
+}
+
+// startWork starts the agent when there is work for it.
+func (a *App) startWork(v *ui.Memo[newView]) {
+	if ui.Untrack(func() bool { return a.somethingToDo(v) }) {
+		a.startNew()
+	}
+}
+
+// startButton is Start with its word. It is dim until there is work.
+func (a *App) startButton(v *ui.Memo[newView]) ui.Element {
+	return button(func() string {
+		if v.Get().starting {
+			return "Starting"
+		}
+		return "Start"
+	}, lookMain, func() { a.startWork(v) }).Disabled(func() bool { return !a.somethingToDo(v) })
+}
+
+// newChoices are the agent, the folder and the copy, one touch each.
+func (a *App) newChoices(v *ui.Memo[newView]) {
+	column(s.PaddingBottom(16)).Children(func() {
+		section("Agent", "").Style(s.PaddingTop(14))
+		a.agentChips(v)
+		note := func() string {
+			n := v.Get()
+			switch {
+			case n.loading:
+				return "Reading the agents on " + n.Machine
+			case n.warns || n.unplaced || n.problem != "":
+				return ""
+			}
+			return n.note
+		}
+		ui.Show(func() bool { return note() != "" }, func() { txt(note, font.Small, tone.Text3).Style(s.PaddingTop(8)) })
+		out := func() string {
+			for _, r := range a.agentRows(v) {
+				if r.out && r.on {
+					return r.harness
+				}
+			}
+			return ""
+		}
+		ui.Show(func() bool { return out() != "" }, func() {
+			row(s.PaddingTop(8)).Children(func() { button("Sign in", lookPlain, func() { a.signIn(ui.Untrack(out)) }) })
+		})
+		section("Start in", "").Style(s.PaddingTop(14))
+		a.placeChips(v)
+		ui.Show(func() bool { return v.Get().Folder != "" }, func() {
+			txt(func() string { p := v.Get().place; return p.Machine + " · " + tilde(p.Folder) }, font.Small, tone.Text3).Style(s.PaddingTop(8))
+		})
+		ui.Show(func() bool { return v.Get().canCopy }, func() {
+			ui.Box().Style(s.Height(8))
+			a.copySwitch(true)
+		})
+	})
+}
+
+// pickChip is a choice of a few that shows whole.
+func pickChip(label func() string, on func() bool, fn func()) ui.Element {
+	return tap(label, fn).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(9), s.MinHeight(44), s.MaxWidth(s.Percent(100)), s.NoShrink(false), s.Padding(6, 16), s.Radius(chipRadius), s.Background(func() s.Color {
+		if on() {
+			return tone.Fill2
+		}
+		return tone.Fill
+	}))
+}
+
+func pickChips(content func()) { row(s.Gap(8), s.Wrap(true)).Children(content) }
+
+func (a *App) agentChips(v *ui.Memo[newView]) {
+	rows := ui.NewMemoFunc(func() []agentRow {
+		out := a.agentRows(v)
+		if n := v.Get(); len(out) == 0 {
+			out = append(out, agentRow{harness: n.harness, name: n.agent, on: true})
+		}
+		return out
+	}, slices.Equal)
+	pickChips(func() {
+		ui.For(rows, func(r agentRow) string { return r.harness }, func(r agentRow) {
+			pickChip(fixed(r.label()), func() bool { return r.on }, func() { a.chooseAgent(r.harness) }).Children(func() {
+				sign := tile(r.harness, 24, lampOff, tone.Sheet)
+				name := line(r.name, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+				if r.out {
+					sign.Style(s.Opacity(0.45))
+					name.Style(s.Opacity(0.55))
+				}
+				if r.bar && r.left < 0.1 {
+					txt(strconv.Itoa(int(r.left*100+0.5))+"%", font.Small, tone.Need)
+				}
+			})
+		})
+	})
+}
+
+func (a *App) placeChips(v *ui.Memo[newView]) {
+	places := ui.NewMemoFunc(func() []place { return v.Get().places }, slices.Equal)
+	pickChips(func() {
 		ui.For(places, func(p place) place { return p }, func(p place) {
-			a.placeRow(p, func() bool { return v.Get().place == p })
+			name := func() string {
+				same := 0
+				for _, o := range places.Get() {
+					if path.Base(o.Folder) == path.Base(p.Folder) {
+						same++
+					}
+				}
+				if same > 1 {
+					return path.Base(p.Folder) + " · " + p.Machine
+				}
+				return path.Base(p.Folder)
+			}
+			pickChip(fixed(path.Base(p.Folder)+", "+p.Machine+" · "+tilde(p.Folder)), func() bool { return v.Get().place == p }, func() { a.choosePlace(p) }).Children(func() {
+				Icon("folder", 18, tone.Text2)
+				line(name, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+			})
 		})
-		choiceRow("folder", fixed("Another folder"), fixed(""), nil, func() { a.openPlaces() })
-		hairline(0)
-		choiceRow("terminal", fixed("Open a terminal instead"), fixed(""), nil, func() {
-			a.openTerminal(v.Peek().place, nil)
+		pickChip(fixed("Another folder"), func() bool { return false }, a.openPlaces).Children(func() {
+			txt("Another folder", font.Button, tone.Text2)
 		})
+	})
+}
+
+// newFoot is Start at the bottom, and what the person must know before it.
+func (a *App) newFoot(v *ui.Memo[newView]) {
+	size := ui.Current().Size()
+	beside := func() bool { return size.Get().Width >= 600 && a.scale() < largeText || size.Get().Height < 480 }
+	terminal := func() {
+		tap("Open a terminal instead", func() { a.openTerminal(v.Peek().place, nil) }).
+			Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.MinHeight(48), s.Radius(controlRadius), s.PaddingX(8), s.NoShrink(false), s.MinWidth(0)).Children(func() {
+			Icon("terminal", 20, tone.Text2)
+			txt("Open a terminal instead", font.Button, tone.Text2).Style(s.Shrink(1), s.MinWidth(0))
+		})
+	}
+	column(s.Gap(4), s.PaddingTop(4), s.PaddingBottom(func() float32 {
+		if a.inMiddle() {
+			return 16
+		}
+		return 4
+	})).Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Left(-margin), s.Right(-margin), s.Top(-20), s.Height(20), ui.GradientFill(ui.LinearGradient{From: tone.Sheet.Alpha(0), To: tone.Sheet, Angle: 180})).IgnoreInput(true)
+		column(s.Gap(4)).Children(func() { a.newNotes(v, false) })
+		ui.Show(func() bool { return v.Get().away }, func() {
+			button("Try again", lookMain, func() {
+				for _, m := range a.snap.Machines {
+					a.B.Retry(m.Name)
+				}
+			})
+		}, func() {
+			ui.Show(beside, func() {
+				row(s.Gap(12), s.Justify(s.SpaceBetween)).Children(func() {
+					terminal()
+					a.startButton(v).Style(s.MinWidth(170))
+				})
+			}, func() {
+				a.startButton(v)
+				terminal()
+			})
+		})
+	})
+}
+
+// newChoice shows a choice in place of the text. The text stays below it, with
+// the keyboard.
+func (a *App) newChoice(v *ui.Memo[newView]) {
+	f := a.form
+	ui.ScrollView().KeepFocus().OverlayShortcut(0, ui.KeyEscape, f.shut).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Radius(boxRadius), s.Background(tone.Sheet)).Children(func() {
+		column(s.Padding(8, margin, 16, margin), s.Gap(12)).Children(func() {
+			ui.Show(f.agents, func() { a.agentList(v) })
+			ui.Show(f.places, a.folderPage)
+			ui.Show(f.more, func() { a.moreList(v) })
+		})
+	})
+}
+
+func (a *App) moreList(v *ui.Memo[newView]) {
+	f := a.form
+	pick := func(fn func()) func() { return func() { f.shut(); fn() } }
+	column().Children(func() {
+		if a.Hooks.Pick != nil {
+			choiceRow("image", fixed("Add pictures"), fixed(""), nil, pick(a.addPictures))
+		}
+		if a.Hooks.Dictate != nil {
+			choiceRow("mic", fixed("Speak"), fixed(""), nil, pick(a.askVoice))
+		}
+		ui.Show(func() bool { return v.Get().canCopy }, func() { a.copyRow() })
+		choiceRow("terminal", fixed("Open a terminal instead"), fixed(""), nil, func() { a.openTerminal(v.Peek().place, nil) })
+	})
+}
+
+// newLine is the one line over the keyboard. Its words leave when the room is
+// small: first the name of the agent, then the folder. Start never leaves.
+func (a *App) newLine(v *ui.Memo[newView], cramped func() bool) {
+	f, size, safe, tight, big := a.form, ui.Current().Size(), ui.Current().SafeArea(), tightOver(), textSize(font.Button)
+	words := func(t string) float32 { return float32(len([]rune(t))) * big() * 0.56 }
+	const (
+		plus = 44
+		gaps = 24
+	)
+	room := func() float32 {
+		w := size.Get().Width
+		if a.inMiddle() {
+			w = a.dialogWidth(tight(), size.Get(), safe.Get()) - 8
+		}
+		return w - 2*margin + 8
+	}
+	left := func() float32 { return room() - (36 + words("Start")) - plus - gaps }
+	folder := func() float32 { return 50 + min(words(a.folderName(v)), 130*a.scale()) }
+	who := func() bool { return left() >= 80+words(v.Get().agent)+folder() }
+	arrow := func() bool { return left() >= 80+folder() }
+	where := func() bool { return left() >= 74+24+min(words(a.folderName(v)), 60*a.scale()) }
+	copies := func() bool {
+		return v.Get().canCopy && who() && left() >= 80+words(v.Get().agent)+folder()+words("Work on a copy")+90
+	}
+	column(s.Gap(4), s.PaddingY(func() float32 {
+		if cramped() || tight() {
+			return 4
+		}
+		return 8
+	})).Children(func() {
+		column(s.Gap(4)).Children(func() { a.newNotes(v, true) })
+		row(s.Gap(8), s.MarginX(-4)).Children(func() {
+			a.agentPill(v, who, func() bool { return true }, func() { f.choose(f.agents) })
+			a.folderPill(v, where, arrow, func() {
+				if f.places.Peek() {
+					f.shut()
+					return
+				}
+				f.shut()
+				a.openPlaces()
+			})
+			iconButton("plus", "More", func() { f.choose(f.more) }).Style(s.Size(s.Px(plus), s.Px(48)))
+			ui.Show(copies, func() { a.copySwitch(false) })
+			ui.Box().Style(s.Grow(1), s.MarginLeft(-8))
+			a.startButton(v).Style(s.PaddingX(18), s.PaddingY(func() float32 {
+				if cramped() {
+					return 4
+				}
+				return 12
+			}), s.MinHeight(48))
+		})
+	})
+}
+
+// homeBox is the text box on Home, with the folder, the agent and Start in it.
+// The text is the one of New.
+func (a *App) homeBox(v *ui.Memo[newView]) {
+	f, room := a.form, a.homeRoom()
+	large := func() bool { return room() < 340*a.scale() }
+	chevrons := func() bool { return room() >= 250*a.scale() && large() || room() >= 380*a.scale() }
+	always := func() bool { return true }
+	column(raisedStyle, s.Radius(boxRadius), s.Padding(6)).Children(func() {
+		in := ui.TextAreaBase(f.text).Placeholder("Describe the work").Lines(1, 4)
+		in.Label("Describe the work").Style(s.Padding(12, 14, 8, 14), face(workFont), s.MaxHeight(a.composerHeight(large)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+		in.OnFocus(func(on bool) {
+			if on {
+				a.readOffers()
+			}
+		})
+		in.OnSubmit(func() { a.startWork(v) })
+		a.newExtras(v)
+		pills := func() {
+			a.folderPill(v, always, chevrons, a.openPlaces)
+			a.agentPill(v, always, chevrons, func() { f.agents.Set(true) })
+		}
+		ui.Show(large, func() { row(s.Gap(6), s.PaddingTop(4)).Children(pills) })
+		row(s.PaddingTop(4)).Children(func() {
+			ui.Show(func() bool { return !large() }, func() { row(s.Gap(6), s.Shrink(1), s.MinWidth(0)).Children(pills) })
+			ui.Box().Style(s.Grow(1))
+			if a.Hooks.Dictate != nil {
+				iconButton("mic", "Speak", a.askVoice).Disabled(func() bool { return v.Get().busy != "" })
+			}
+			a.startArrow(v)
+		})
+	})
+}
+
+func pillStyle() s.Attr {
+	return s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(7), s.MinHeight(48), s.Padding(0, 12), s.Radius(controlRadius), s.Background(tone.Fill), s.MinWidth(0))
+}
+
+// agentPill is the agent that does the work. A touch leads to the others.
+func (a *App) agentPill(v *ui.Memo[newView], named, arrow func() bool, fn func()) {
+	tap(func() string { return "Agent: " + v.Get().agent }, fn).Disabled(func() bool { return v.Get().away }).Style(pillStyle()).Children(func() {
+		ui.DynamicOn(func() string { return v.Get().harness }, func(h string) { tile(h, 26, lampOff, tone.Raised) })
+		ui.Show(named, func() {
+			line(func() string { return v.Get().agent }, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+		})
+		ui.Show(arrow, func() { Icon("chevron-down", 16, tone.Text2) })
 	})
 }
 
@@ -69,88 +530,6 @@ func (a *App) nothingAnswers() {
 				})
 			})
 		})
-		button("Try again", lookMain, func() {
-			for _, m := range a.snap.Machines {
-				a.B.Retry(m.Name)
-			}
-		})
-	})
-}
-
-// newComposer is the text field of New with the agent, pictures, voice and
-// Start below the text. On Home it is lower, and has the folder in place of the
-// pictures, as New has the places below it. The text is the same.
-func (a *App) newComposer(v *ui.Memo[newView], home bool) {
-	f := a.form
-	label, least, most := "What do you need done?", 3, 9
-	large, chevrons, start := a.ownLine, func() bool { return true }, a.startNew
-	if home {
-		room := a.homeRoom()
-		label, least, most = "Describe the work", 1, 4
-		large = func() bool { return room() < 340*a.scale() }
-		chevrons = func() bool { return room() >= 250*a.scale() && large() || room() >= 380*a.scale() }
-		start = func() {
-			if ui.Untrack(func() bool { return a.somethingToDo(v) }) {
-				a.startNew()
-			}
-		}
-	}
-	column(raisedStyle, s.Radius(24), s.Padding(6)).Children(func() {
-		in := ui.TextAreaBase(f.text).Placeholder(label).Lines(least, most)
-		in.Label(label).Style(s.Padding(12, 12, 8, 12), face(font.Body), s.MaxHeight(a.composerHeight(large)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
-		if home {
-			in.OnFocus(func(on bool) {
-				if on {
-					a.readOffers()
-				}
-			})
-		} else if ui.Untrack(f.text.Get) == "" {
-			in.AutoFocus()
-		}
-		in.OnSubmit(start)
-		column(s.PaddingX(12)).Children(func() {
-			a.pictureStrip(func() []picture { return f.pics }, func(id int) {
-				a.change(func() { f.pics = slices.DeleteFunc(slices.Clone(f.pics), func(p picture) bool { return p.id == id }) })
-			})
-		})
-		ui.Show(func() bool { return v.Get().voice }, a.voiceQuestion)
-		who := func() {
-			tap(func() string { return "Agent: " + v.Get().agent }, func() { f.agents.Set(true) }).Disabled(func() bool { return v.Get().away }).
-				Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinHeight(48), s.Padding(0, 10, 0, 8), s.Radius(24), s.Background(tone.Fill), s.Shrink(1), s.NoShrink(home), s.MinWidth(0)).Children(func() {
-				ui.DynamicOn(func() string { return v.Get().harness }, func(h string) { tile(h, 26, lampOff, tone.Raised) })
-				line(func() string { return v.Get().agent }, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
-				ui.Show(chevrons, func() { Icon("chevron-down", 16, tone.Text2) })
-			})
-		}
-		pills := who
-		if home {
-			pills = func() {
-				a.folderPill(v, chevrons)
-				who()
-			}
-		}
-		ui.Show(large, func() { row(s.Gap(4), s.PaddingTop(4)).Children(pills) })
-		row(s.PaddingTop(4)).Children(func() {
-			ui.Show(func() bool { return !large() }, func() { row(s.Gap(4), s.Shrink(1), s.MinWidth(0)).Children(pills) })
-			ui.Box().Style(s.Grow(1))
-			if a.Hooks.Pick != nil && !home {
-				plainIcon("image", "Add pictures", a.addPictures).Disabled(func() bool { return v.Get().busy != "" })
-			}
-			if a.Hooks.Dictate != nil {
-				plainIcon("mic", "Speak", a.askVoice).Disabled(func() bool { return v.Get().busy != "" })
-			}
-			if home {
-				a.startArrow(v, start)
-				return
-			}
-			word := func() string {
-				if v.Get().starting {
-					return "Starting"
-				}
-				return "Start"
-			}
-			button(word, lookMain, start).Disabled(func() bool { return !v.Get().ready })
-		})
 	})
 }
 
@@ -174,14 +553,9 @@ func (a *App) somethingToDo(v *ui.Memo[newView]) bool {
 
 // folderPill is the folder that the agent starts in. A touch leads to the
 // others.
-func (a *App) folderPill(v *ui.Memo[newView], chevrons func() bool) {
+func (a *App) folderPill(v *ui.Memo[newView], named, arrow func() bool, fn func()) {
 	f := a.form
-	name := func() string {
-		if p := v.Get().Folder; p != "" {
-			return path.Base(p)
-		}
-		return "Folder"
-	}
+	name := func() string { return a.folderName(v) }
 	tap(func() string {
 		p := v.Get()
 		switch {
@@ -191,28 +565,31 @@ func (a *App) folderPill(v *ui.Memo[newView], chevrons func() bool) {
 			return "Folder: a copy of " + name() + " on " + p.Machine
 		}
 		return "Folder: " + name() + " on " + p.Machine
-	}, a.openPlaces).Disabled(func() bool { return v.Get().away }).
-		Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinHeight(48), s.Padding(0, 10, 0, 12), s.Radius(24), s.Background(tone.Fill), s.Shrink(1), s.NoShrink(false), s.MinWidth(0)).Children(func() {
-		ui.DynamicOn(func() string {
-			if f.copy.Get() {
-				return "copy"
-			}
-			return "folder"
-		}, func(i string) { Icon(i, 18, tone.Text2) })
-		line(name, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0), s.MaxLines(1))
-		ui.Show(chevrons, func() { Icon("chevron-down", 16, tone.Text2) })
+	}, fn).Disabled(func() bool { return v.Get().away }).Style(pillStyle(), s.Shrink(1), s.NoShrink(false)).Children(func() {
+		ui.Show(func() bool { return f.copy.Get() || !named() }, func() {
+			ui.Show(f.copy, func() { Icon("copy", 18, tone.Text2) }, func() { Icon("folder", 18, tone.Text2) })
+		})
+		ui.Show(named, func() { line(name, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0), s.MaxLines(1)) })
+		ui.Show(arrow, func() { Icon("chevron-down", 16, tone.Text2) })
 	})
 }
 
+func (a *App) folderName(v *ui.Memo[newView]) string {
+	if p := v.Get().Folder; p != "" {
+		return path.Base(p)
+	}
+	return "Folder"
+}
+
 // startArrow is Start on Home.
-func (a *App) startArrow(v *ui.Memo[newView], start func()) {
+func (a *App) startArrow(v *ui.Memo[newView]) {
 	on := func() bool { return a.somethingToDo(v) }
 	tap(func() string {
 		if v.Get().starting {
 			return "Starting"
 		}
 		return "Start"
-	}, start).Disabled(func() bool { return !on() }).DimDisabled(false).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+	}, func() { a.startWork(v) }).Disabled(func() bool { return !on() }).DimDisabled(false).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 		if on() {
 			return tone.PrimBg
 		}
@@ -244,10 +621,6 @@ func (a *App) composerHeight(large func() bool) func() s.Length {
 // words do not fit beside the others.
 func (a *App) ownLine() bool {
 	return a.scale() >= largeText && a.lay.Get().Width == appui.Compact && !a.side.Get()
-}
-
-func plainIcon(name, label string, fn func()) ui.Element {
-	return tap(label, fn).Style(s.Size(s.Px(touch), s.Px(48)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(name, 21, tone.Text2) })
 }
 
 func (a *App) addPictures() {
@@ -301,10 +674,9 @@ func (a *App) voiceQuestion() {
 	})
 }
 
-// newNotes says below the text what is left of the limits of the agent, or why
-// it cannot start. On Home, where they are always there, they say only what the
-// person must know.
-func (a *App) newNotes(v *ui.Memo[newView], home bool) {
+// newNotes says near Start why the agent cannot start, or what the person must
+// know before. away has them say also that no machine answers.
+func (a *App) newNotes(v *ui.Memo[newView], away bool) {
 	words := func() string {
 		n := v.Get()
 		switch {
@@ -316,15 +688,15 @@ func (a *App) newNotes(v *ui.Memo[newView], home bool) {
 			return n.denied
 		case n.problem != "":
 			return n.problem
-		case home && !n.warns && !n.unplaced:
-			return ""
-		case n.loading:
-			return "Reading the agents on " + n.Machine
+		case n.away && away:
+			return "No machine answers now. Start one, then try again."
+		case n.warns || n.unplaced:
+			return n.note
 		}
-		return n.note
+		return ""
 	}
 	color := func() s.Color {
-		if n := v.Get(); n.busy == "" && (n.said != "" || n.denied != "" && !home || n.problem != "") {
+		if n := v.Get(); n.busy == "" && (n.said != "" || n.problem != "") {
 			return tone.Err
 		}
 		return tone.Text3
@@ -337,6 +709,10 @@ func (a *App) newNotes(v *ui.Memo[newView], home bool) {
 			return s.Px(0)
 		})).Role(ui.RoleStatus)
 	}
+	below := float32(8)
+	if away {
+		below = 0
+	}
 	denied := func() bool { n := v.Get(); return n.denied != "" && n.busy == "" && n.said == "" }
 	allow := func() {
 		button(howToAllow, lookPlain, func() {
@@ -345,24 +721,19 @@ func (a *App) newNotes(v *ui.Memo[newView], home bool) {
 		})
 	}
 	ui.Show(func() bool { return words() != "" }, func() {
-		row(s.Gap(8), s.Wrap(func() bool { return a.scale() >= largeText })).Children(func() {
+		row(s.Gap(8), s.PaddingBottom(below), s.Wrap(func() bool { return a.scale() >= largeText })).Children(func() {
 			says()
-			if home {
-				ui.Show(denied, allow)
-			}
+			ui.Show(denied, allow)
 		})
 	})
 	others := ui.NewMemoFunc(func() []place { return v.Get().others }, slices.Equal)
 	ui.Show(func() bool { return len(others.Get()) > 0 }, func() {
-		row(s.Gap(8), s.Wrap(true), s.PaddingTop(4)).Children(func() {
+		row(s.Gap(8), s.Wrap(true), s.PaddingTop(4), s.PaddingBottom(below)).Children(func() {
 			ui.For(others, func(p place) place { return p }, func(p place) {
 				button("Use "+p.Machine, lookPlain, func() { a.choosePlace(p) })
 			})
 		})
 	})
-	if !home {
-		ui.Show(denied, func() { row(s.PaddingTop(4)).Children(allow) })
-	}
 }
 
 // choiceRow is a row of a sheet: an icon, a name, small words after it and a
@@ -397,26 +768,43 @@ func choiceRow(icon string, name, words func() string, on func() bool, fn func()
 	return el
 }
 
-func (a *App) placeRow(p place, on func() bool) {
-	choiceRow("folder", fixed(path.Base(p.Folder)), fixed(p.Machine+" · "+tilde(p.Folder)), on, func() { a.choosePlace(p) })
-}
-
-func (a *App) copyRow(v *ui.Memo[newView]) {
+func (a *App) copyRow() {
 	f := a.form
-	sub := func() string {
-		if p := v.Get(); f.copy.Get() && p.Folder != "" {
-			return "Your files in " + path.Base(p.Folder) + " stay as they are"
-		}
-		return "The agent changes your files"
-	}
 	ui.SwitchBase(f.copy).Label("Work on a copy").Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.MinHeight(64), s.PaddingX(8), s.MarginX(-8), s.Radius(14), pressStyle).Children(func() {
 		Icon("copy", 20, tone.Text2)
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
 			txt("Work on a copy", font.Name, tone.Text)
-			txt(sub, font.Small, tone.Text3)
+			txt(a.copyWords, font.Small, tone.Text3)
 		})
 		switchFace(f.copy.Get)
 	})
+}
+
+// copySwitch is Work on a copy without an icon, with the line that says what it
+// does or in one line.
+func (a *App) copySwitch(whole bool) {
+	f := a.form
+	ui.SwitchBase(f.copy).Label("Work on a copy").Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.MinHeight(48), s.PaddingX(6), s.MarginX(-6), s.Radius(14), pressStyle).Children(func() {
+		if !whole {
+			txt("Work on a copy", font.Line, tone.Text).Style(s.NoWrap(true), s.NoShrink(true))
+			switchFace(f.copy.Get)
+			return
+		}
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1), s.PaddingY(8)).Children(func() {
+			txt("Work on a copy", font.Name, tone.Text)
+			txt(a.copyWords, font.Small, tone.Text3)
+		})
+		switchFace(f.copy.Get)
+	})
+}
+
+// copyWords say what the agent does to the files.
+func (a *App) copyWords() string {
+	a.on()
+	if p := a.placeOf(); a.form.copy.Get() && p.Folder != "" {
+		return "Your files in " + path.Base(p.Folder) + " stay as they are"
+	}
+	return "The agent changes your files"
 }
 
 // switchFace is the track and the knob of a switch.
@@ -446,32 +834,41 @@ type agentRow struct {
 	bar, out, on         bool
 }
 
+// label is the row as a screen reader says it.
+func (r agentRow) label() string {
+	if r.words == "" {
+		return r.name
+	}
+	return r.name + ", " + r.words
+}
+
+// agentRows are the agent programs of the machine that the agent starts on.
+func (a *App) agentRows(v *ui.Memo[newView]) []agentRow {
+	a.on()
+	now := v.Get()
+	o := a.form.offers[now.Machine]
+	if o == nil {
+		return nil
+	}
+	var out []agentRow
+	for _, g := range o.Agents {
+		r := agentRow{harness: g.Harness, name: g.Label(), out: g.SignedIn == "no", on: g.Harness == now.harness}
+		switch {
+		case r.out:
+			r.words = "Not signed in on " + now.Machine
+		case g.Quota != nil:
+			r.words, r.left, r.bar = g.Quota.Words(a.now()), g.Quota.Share(), true
+		case g.UsageLimit:
+			r.words = "At its usage limit"
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 // agentList is the choice of who does the work.
 func (a *App) agentList(v *ui.Memo[newView]) {
-	rows := ui.NewMemoFunc(func() []agentRow {
-		a.on()
-		now := v.Get()
-		o := a.form.offers[now.Machine]
-		if o == nil {
-			return nil
-		}
-		var out []agentRow
-		for _, g := range o.Agents {
-			r := agentRow{harness: g.Harness, name: g.Label(), out: g.SignedIn == "no", on: g.Harness == now.harness}
-			switch {
-			case r.out:
-				r.words = "Not signed in on " + now.Machine
-			case g.Quota != nil:
-				r.words, r.left, r.bar = g.Quota.Words(a.now()), g.Quota.Share(), true
-			case g.UsageLimit:
-				r.words = "At its usage limit"
-			default:
-				r.words = "Its limits are not known"
-			}
-			out = append(out, r)
-		}
-		return out
-	}, slices.Equal)
+	rows := ui.NewMemoFunc(func() []agentRow { return a.agentRows(v) }, slices.Equal)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		column().Children(func() {
 			ui.For(rows, func(r agentRow) string { return r.harness }, a.agentChoice)
@@ -489,12 +886,14 @@ func (a *App) agentList(v *ui.Memo[newView]) {
 
 func (a *App) agentChoice(r agentRow) {
 	row(s.Gap(8)).Children(func() {
-		face := tap(r.name+", "+r.words, func() { a.chooseAgent(r.harness) }).Disabled(r.out).AccessSelected(r.on)
+		face := tap(r.label(), func() { a.chooseAgent(r.harness) }).Disabled(r.out).AccessSelected(r.on)
 		face.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.Grow(1), s.Basis(0), s.MinWidth(0), s.NoShrink(false), s.Padding(12, 8), s.MarginLeft(-8), s.Radius(16), s.Disabled(s.Opacity(1))).Children(func() {
 			tile(r.harness, 36, lampOff, tone.Sheet).Style(dimStyle)
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 				line(r.name, font.Name, tone.Text).Style(dimStyle)
-				txt(r.words, font.Line, tone.Text2)
+				if r.words != "" {
+					txt(r.words, font.Line, tone.Text2)
+				}
 				if r.bar {
 					quotaBar(r.left)
 				}
