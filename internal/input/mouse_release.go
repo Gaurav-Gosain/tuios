@@ -189,12 +189,10 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		}
 	}
 
-	if o.Dragging && o.AutoTiling && !o.Resizing && o.DraggedWindowIndex >= 0 && o.DraggedWindowIndex < len(o.Windows) {
+	if draggedWindow := o.LiveWindowDrag(); draggedWindow != nil && o.AutoTiling {
 		mouse := msg.Mouse()
 
 		dragDistance := tiledDragDistance(o, mouse.X, mouse.Y)
-
-		draggedWindow := o.Windows[o.DraggedWindowIndex]
 
 		if draggedWindow.IsFloating {
 			o.DraggedWindowIndex = -1
@@ -245,7 +243,7 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.DraggedWindowIndex = -1
 	}
 
-	if o.Dragging && !o.AutoTiling && o.DraggedWindowIndex >= 0 && o.DraggedWindowIndex < len(o.Windows) {
+	if o.LiveWindowDrag() != nil && !o.AutoTiling {
 		mouse := msg.Mouse()
 		dragDistance := abs(mouse.X-o.DragStartX) + abs(mouse.Y-o.DragStartY)
 		if dragDistance >= o.DragThreshold() {

@@ -1,0 +1,9 @@
+# seed 0 (from fuzz input 6053ba141f2e75d5). A pane is dropped, and later a
+# press in it starts a selection. A key ends the selection with the button still
+# down, and the release put the pane back in the slot of the drag before.
+press 37 0 1
+release 75 0 1
+key "enter"
+press 30 1 1
+text "a"
+release 0 0 1
