@@ -137,7 +137,10 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 	case c.Working > 0 && c.Working == lost:
 		c.Chip = "Offline"
 	case c.Working > 0:
-		c.Chip = itoa(c.Working) + " busy"
+		c.Chip = "Working"
+		if c.Working > 1 {
+			c.Chip = itoa(c.Working) + " work"
+		}
 	default:
 		c.Chip = "Done"
 	}
