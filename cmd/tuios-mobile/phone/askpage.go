@@ -19,7 +19,7 @@ const (
 
 func (a *App) itemRow(to Route) (Row, bool) {
 	b := BuildInbox(a.snap.Machines, "")
-	for _, list := range [][]Row{questions(b), b.Failed, b.Snoozed, b.Done, b.Working, b.Notices} {
+	for _, list := range [][]Row{questions(b), b.Failed, b.Snoozed, b.Done, b.Ready, b.Working, b.Notices} {
 		for _, r := range list {
 			if r.Machine != to.Machine {
 				continue

@@ -30,7 +30,7 @@ func (a *App) homeAsk() {
 		})
 	}, func() {
 		a.homeQuestions("Needs you")
-		a.homeAgents("Your agents", func(b Inbox) []Row { return slices.Concat(b.Failed, b.Working, b.Done, b.Snoozed) })
+		a.homeAgents("Your agents", func(b Inbox) []Row { return slices.Concat(b.Failed, b.Working, b.Done, b.Ready, b.Snoozed) })
 		a.homeNotices()
 	})
 }

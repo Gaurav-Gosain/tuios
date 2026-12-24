@@ -353,7 +353,7 @@ func (a *App) awayBut(shown func(Machine) bool) {
 }
 
 func lastWords(a *App, m Machine) string {
-	words := agentCount(len(m.State.Agents))
+	words := agentCount(agentsIn(m))
 	at := m.State.Refreshed
 	if at.IsZero() {
 		at = m.Seen

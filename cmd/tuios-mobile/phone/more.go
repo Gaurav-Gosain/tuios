@@ -50,7 +50,7 @@ func (a *App) things() []action {
 		}
 	}
 	b := a.inbox.Get()
-	for _, rows := range [][]Row{questions(b), b.Failed, b.Working, b.Done, b.Snoozed} {
+	for _, rows := range [][]Row{questions(b), b.Failed, b.Working, b.Done, b.Ready, b.Snoozed} {
 		for _, r := range rows {
 			agents = append(agents, action{"Your agents", "message-square", r.Name(), meta(r.Session(), r.Machine), "conversation", func() { a.Open(routeOf(r), false) }})
 		}
@@ -184,12 +184,11 @@ func machineWords(m Machine) string {
 	return strings.Join(parts, ", ")
 }
 
-// agentsIn counts the agents of a machine. A shell that nothing is known of is
-// not one.
+// agentsIn counts the agents of a machine.
 func agentsIn(m Machine) int {
 	n := 0
 	for _, ag := range m.State.Agents {
-		if ag.Host == "" && (ag.Harness != "" || ag.State != "" && ag.State != "none" && ag.State != dc.AgentIdle) {
+		if isAgent(ag) {
 			n++
 		}
 	}

@@ -204,6 +204,7 @@ func (a *App) homeNeedsYou() {
 		a.homeAgents("Stopped", func(b Inbox) []Row { return b.Failed })
 		a.homeAgents("At work", func(b Inbox) []Row { return b.Working })
 		a.homeAgents("Finished", func(b Inbox) []Row { return b.Done })
+		a.homeAgents("Ready for work", func(b Inbox) []Row { return b.Ready })
 		a.homeAgents("Snoozed", func(b Inbox) []Row { return b.Snoozed })
 		a.homeNotices()
 	})

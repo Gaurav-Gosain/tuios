@@ -419,7 +419,7 @@ func (b Inbox) Search(q string) Inbox {
 	out.Waiting = need
 	out.Working = keep(b.Working)
 	out.Failed = keep(b.Failed)
-	out.Done = keep(b.Done)
+	out.Done, out.Ready = keep(b.Done), keep(b.Ready)
 	out.Snoozed = keep(b.Snoozed)
 	return out
 }
@@ -430,7 +430,7 @@ func (b Inbox) Without(hide func(Row) bool) Inbox {
 		return slices.DeleteFunc(slices.Clone(rows), hide)
 	}
 	out := b
-	out.Waiting, out.Working, out.Failed, out.Done = drop(b.Waiting), drop(b.Working), drop(b.Failed), drop(b.Done)
+	out.Waiting, out.Working, out.Failed, out.Done, out.Ready = drop(b.Waiting), drop(b.Working), drop(b.Failed), drop(b.Done), drop(b.Ready)
 	if b.Decision != nil && hide(*b.Decision) {
 		out.Decision = nil
 		out.Approvals--
@@ -454,6 +454,9 @@ type Inbox struct {
 	// Done are the agents that finished a turn the person has not seen, the
 	// last one first. They are not in Count.
 	Done []Row
+	// Ready are the other agents: they wait for their next task. The last one
+	// used is first.
+	Ready []Row
 	// Snoozed are the items the person snoozed, the soonest to wake first.
 	// They are not in Count.
 	Snoozed []Row
@@ -549,6 +552,7 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 			b.Snoozed = append(b.Snoozed, r)
 		}
 	}
+	b.Ready = readyRows(ms, filter, b, decisions)
 	slices.SortStableFunc(b.Snoozed, func(x, y Row) int { return cmp64(wakeAt(x.Item), wakeAt(y.Item)) })
 	slices.SortStableFunc(decisions, func(x, y Row) int { return cmp64(x.Item.Since, y.Item.Since) })
 	b.Approvals = len(decisions)
@@ -560,6 +564,35 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 	slices.SortStableFunc(b.Working, func(x, y Row) int { return cmp64(x.Since, y.Since) })
 	slices.SortStableFunc(b.Done, func(x, y Row) int { return cmp64(y.Since, x.Since) })
 	return b
+}
+
+// readyRows are the agents that no other section of b has.
+func readyRows(ms []Machine, filter string, b Inbox, decisions []Row) []Row {
+	taken := map[string]bool{}
+	for _, rows := range [][]Row{decisions, b.Waiting, b.Working, b.Failed, b.Done, b.Snoozed} {
+		for _, r := range rows {
+			taken[rowPane(r)] = true
+		}
+	}
+	var out []Row
+	for _, m := range ms {
+		if filter != "" && m.Name != filter {
+			continue
+		}
+		for _, ag := range m.State.Agents {
+			if isAgent(ag) && !taken[paneKey(m.Name, ag.Session, ag.Window)] {
+				out = append(out, Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt})
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(x, y Row) int { return cmp64(y.Since, x.Since) })
+	return out
+}
+
+// isAgent reports whether a pane of a machine has an agent. A shell that nothing
+// is known of has none.
+func isAgent(ag dc.Agent) bool {
+	return ag.Host == "" && (ag.Harness != "" || ag.State != "" && ag.State != "none" && ag.State != dc.AgentIdle)
 }
 
 func doneRows(m Machine) []Row {

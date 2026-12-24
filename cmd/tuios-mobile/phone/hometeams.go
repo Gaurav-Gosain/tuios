@@ -49,7 +49,7 @@ func rowPane(r Row) string { return paneKey(r.Machine, r.Session(), r.Window()) 
 func foldTeams(b Inbox, teams []appui.Team) folds {
 	f := folds{under: map[string]bool{}, teams: map[string]teamCount{}}
 	rank, stopped := map[string]int{}, map[string]bool{}
-	for i, list := range [][]Row{b.Failed, b.Working, b.Done} {
+	for i, list := range [][]Row{b.Failed, b.Working, b.Done, b.Ready} {
 		for _, r := range list {
 			rank[rowPane(r)] = max(1, i)
 			stopped[rowPane(r)] = i == 0

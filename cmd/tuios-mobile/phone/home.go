@@ -129,18 +129,18 @@ func equalEntries(x, y []entry) bool {
 }
 
 // homeLine is the line under the title: "2 at work, 1 stopped, 1
-// finished".
+// finished". It is never empty, so that the page under it keeps its place.
 func homeLine(b Inbox) string {
 	var parts []string
 	for _, p := range []struct {
 		n    int
 		word string
-	}{{len(b.Working), "at work"}, {len(b.Failed), "stopped"}, {len(b.Done), "finished"}} {
+	}{{len(b.Working), "at work"}, {len(b.Failed), "stopped"}, {len(b.Done), "finished"}, {len(b.Ready), "ready"}} {
 		if p.n > 0 {
 			parts = append(parts, strconv.Itoa(p.n)+" "+p.word)
 		}
 	}
-	return strings.Join(parts, ", ")
+	return cmp.Or(strings.Join(parts, ", "), "0 at work")
 }
 
 // homeTile is the size of the sign of an agent in a list.
