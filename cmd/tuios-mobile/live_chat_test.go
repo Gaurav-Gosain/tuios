@@ -122,6 +122,27 @@ func TestLiveConversation(t *testing.T) {
 			l.reads("p.store.Save")
 			l.shot("change")
 
+			later := "Run vet when the tests pass. " + strings.Repeat("Keep the names. ", 8)
+			if err := l.tt.Focus("Add a message"); err != nil {
+				t.Fatal(err)
+			}
+			l.tt.Type(later)
+			l.tapped("Send")
+			l.reads("1 message waits")
+			var take string
+			l.until("the app has the whole message", func() bool {
+				for _, s := range l.tt.Texts() {
+					if strings.HasPrefix(s, "Take back: ") {
+						take = s
+					}
+				}
+				return take != ""
+			})
+			l.shot("queue")
+			l.tapped(take)
+			l.gone("1 message waits")
+			l.reads("Your text is in the message box.")
+
 			h := l.wantsToRun(c.window, "make seed")
 			l.reads("make seed")
 			l.shot("question")

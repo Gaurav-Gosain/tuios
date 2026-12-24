@@ -254,27 +254,29 @@ func (a *App) waitingRow(t *talk, w waiting) {
 		}
 		row(s.Gap(4), s.Wrap(true), s.Justify(s.End)).Children(func() {
 			why()
-			do := func(word string, k look, fn func()) {
-				button(word, k, fn).Label(word+": "+oneLine(w.text, 80)).Style(s.MinHeight(touch), s.Padding(8, 14))
-			}
-			if !w.here {
-				if !w.whole {
-					do("Delete from queue", lookQuiet, func() { a.deleteQueued(t, w.id) })
+			row(s.Gap(4), s.Wrap(true), s.Justify(s.End), s.MaxWidth(s.Percent(100))).Children(func() {
+				do := func(word string, k look, fn func()) {
+					button(word, k, fn).Label(word+": "+oneLine(w.text, 80)).Style(s.MinHeight(touch), s.Padding(8, 14))
+				}
+				if !w.here {
+					if !w.whole {
+						do("Delete from queue", lookQuiet, func() { a.deleteQueued(t, w.id) })
+						return
+					}
+					do("Take back", lookQuiet, func() { a.unqueue(t, w.id, false) })
+					if w.now {
+						do("Send now", lookPlain, func() { a.unqueue(t, w.id, true) })
+					}
 					return
 				}
-				do("Take back", lookQuiet, func() { a.unqueue(t, w.id, false) })
-				if w.now {
-					do("Send now", lookPlain, func() { a.unqueue(t, w.id, true) })
+				do("Delete", lookQuiet, func() { a.dropUnsent(w.id) })
+				if w.pictures == 0 {
+					do("Edit", lookQuiet, func() { a.editUnsent(t, w.id) })
 				}
-				return
-			}
-			do("Delete", lookQuiet, func() { a.dropUnsent(w.id) })
-			if w.pictures == 0 {
-				do("Edit", lookQuiet, func() { a.editUnsent(t, w.id) })
-			}
-			if w.asks {
-				do("Send again", lookPlain, func() { a.sendOnce(w.id) })
-			}
+				if w.asks {
+					do("Send again", lookPlain, func() { a.sendOnce(w.id) })
+				}
+			})
 		})
 	})
 }
