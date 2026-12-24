@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -504,14 +505,14 @@ func newsWords(lines []newsLine) string {
 			finished = append(finished, l)
 		}
 		if i == newsLinesMax && len(lines) > newsLinesMax+1 {
-			b.WriteString("\n- " + strconv.Itoa(len(lines)-i) + " more. See them with: tuios list-agents --all-sessions")
+			fmt.Fprintf(&b, "\n- %d more. See them with: tuios list-agents --all-sessions", len(lines)-i)
 			break
 		}
-		b.WriteString("\n- “" + l.name + "” (" + l.args + ") " + l.text)
+		fmt.Fprintf(&b, "\n- “%s” (%s) %s", l.name, l.args, l.text)
 	}
 	switch {
 	case len(finished) == 1:
-		b.WriteString("\nRead the whole answer with: tuios read-agent " + finished[0].args)
+		fmt.Fprintf(&b, "\nRead the whole answer with: tuios read-agent %s", finished[0].args)
 	case len(finished) > 1:
 		b.WriteString("\nRead a whole answer with: tuios read-agent, and the -s and -w of its line")
 	}
