@@ -408,6 +408,14 @@ func (d *Device) Fill(label, text string) {
 	d.Type(text)
 }
 
+// Holds returns the text in the field with the label.
+func (d *Device) Holds(label string) string {
+	d.t.Helper()
+	return d.Find("the field "+strconv.Quote(label), 10*time.Second, func(n Node) bool {
+		return strings.HasSuffix(n.Class, "EditText") && n.says(label)
+	}).Text
+}
+
 // KeyboardShows reports whether the keyboard is on the screen.
 func (d *Device) KeyboardShows() bool {
 	d.t.Helper()
@@ -615,15 +623,26 @@ func (d *Device) Log() string {
 	return string(out)
 }
 
-var crash = regexp.MustCompile(`FATAL EXCEPTION: [^U]|Fatal signal|ANR in ` + regexp.QuoteMeta(pkg) + `|panic: |fatal error: `)
+var crash = regexp.MustCompile(`FATAL EXCEPTION|Fatal signal|ANR in |panic: |fatal error: `)
 
-// crashes returns the lines of the log that say that the app fell over.
+// crashes returns the lines of the log that say that the app fell over. The log
+// has the crashes of other apps too. Android names the app in the lines after a
+// crash, and the end of its name in the line of a signal.
 func crashes(log string) []string {
 	var out []string
-	for line := range strings.Lines(log) {
-		if crash.MatchString(line) {
-			out = append(out, strings.TrimSpace(line))
+	lines := strings.Split(log, "\n")
+	for i, line := range lines {
+		found := crash.FindString(line)
+		after := strings.Join(lines[i:min(i+6, len(lines))], "\n") + "\n"
+		switch {
+		case found == "":
+			continue
+		case found == "FATAL EXCEPTION" && !strings.Contains(after, "Process: "+pkg+","),
+			found == "ANR in " && !strings.Contains(line+" ", "ANR in "+pkg+" "),
+			found == "Fatal signal" && !strings.Contains(line, pkg[len(pkg)-12:]+")"):
+			continue
 		}
+		out = append(out, strings.TrimSpace(line))
 	}
 	return out
 }
