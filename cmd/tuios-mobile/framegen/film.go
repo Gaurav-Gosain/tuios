@@ -87,6 +87,16 @@ func at(t phone.Tab) func(*phone.App, *phonetest.Backend) {
 	return func(a *phone.App, _ *phonetest.Backend) { a.SetTab(t) }
 }
 
+func holding(name string) func(*ui.Tester, *phonetest.Backend, *phone.App, func()) {
+	return func(tt *ui.Tester, _ *phonetest.Backend, _ *phone.App, shoot func()) {
+		p := named(tt, name)
+		shoot()
+		tt.FingerDown(p)
+		run(tt, shoot, 336, 400, 640)
+		tt.FingerUp(p)
+	}
+}
+
 func films() []film {
 	times := []int{16, 48, 96, 160, 240, 400}
 	return []film{
@@ -127,6 +137,11 @@ func films() []film {
 			tt.Key(0, ui.KeyEscape)
 			run(tt, shoot, 48, 240)
 		}},
+		{name: "hold-project", prep: at(phone.TabProjects), play: holding("Menu of web")},
+		{name: "hold-pane", prep: at(phone.TabTerminal), play: holding("shell")},
+		{name: "show-all", prep: func(a *phone.App, b *phonetest.Backend) { long(b); a.SetTab(phone.TabProjects) }, ready: func(tt *ui.Tester) {
+			tt.Scroll(ui.Point{X: 200, Y: 500}, 0, 300)
+		}, play: after(finger("Show all"), times...)},
 		{name: "swipe", prep: quiet, play: func(tt *ui.Tester, _ *phonetest.Backend, _ *phone.App, shoot func()) {
 			p := named(tt, "billing-split")
 			from, to := ui.Point{X: 350, Y: p.Y}, ui.Point{X: 200, Y: p.Y}

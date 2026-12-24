@@ -53,17 +53,17 @@ func TestTextGrowsToFillATablet(t *testing.T) {
 func TestMenuSizesTheText(t *testing.T) {
 	a, _, tt := tabletPane(t, 80)
 	size := a.term.scale.Peek
-	fromMenu(t, tt, "Text size", "Larger text")
-	fromMenu(t, tt, "Text size", "Larger text")
+	fromMenu(t, tt, "View", "Larger text")
+	fromMenu(t, tt, "View", "Larger text")
 	large := size()
 	if large <= 1.1 {
 		t.Fatalf("the text is %v times as large", large)
 	}
-	fromMenu(t, tt, "Text size", "Smaller text")
+	fromMenu(t, tt, "View", "Smaller text")
 	if size() >= large {
 		t.Fatalf("the text stays %v times as large", size())
 	}
-	fromMenu(t, tt, "Text size", "Automatic text size")
+	fromMenu(t, tt, "View", "Automatic text size")
 	if size() != 1 {
 		t.Fatalf("the text is %v times as large", size())
 	}
@@ -102,11 +102,11 @@ func TestPhoneKeepsAWidePaneUntilAsked(t *testing.T) {
 	if p.cols != 0 || p.rows != 0 {
 		t.Fatalf("the pane got %dx%d without a question", p.cols, p.rows)
 	}
-	fromMenu(t, tt, "Resize pane to fit this device")
+	fromMenu(t, tt, "View", "Resize pane to fit this device")
 	if p.cols < 35 || p.cols > 50 || p.rows < 6 {
 		t.Fatalf("the pane got %dx%d", p.cols, p.rows)
 	}
-	fromMenu(t, tt, "Resize pane to fit this device")
+	fromMenu(t, tt, "View", "Resize pane to fit this device")
 	if p.cols != 0 || p.rows != 0 {
 		t.Fatalf("the pane keeps %dx%d", p.cols, p.rows)
 	}

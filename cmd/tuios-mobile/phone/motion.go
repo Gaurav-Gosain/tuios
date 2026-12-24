@@ -92,7 +92,7 @@ func breathes(size float32, color s.Color) ui.Element {
 		k := float32(1)
 		if !p.ReduceMotion() {
 			at := float32(p.Now().UnixMilli()%breath.Milliseconds()) / float32(breath.Milliseconds())
-			k = 1 - 0.6*ui.Bounce(ui.EaseInOut)(at)
+			k = 1 - 0.3*ui.Bounce(ui.EaseInOut)(at)
 			p.AnimationFrameRate(breathRate)
 		}
 		p.Fill(r, color.Alpha(k), r.W/2)

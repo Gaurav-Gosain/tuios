@@ -2,6 +2,7 @@ package phone
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -18,6 +19,24 @@ func (a *App) renamePane(r Route) {
 		if _, ok := a.do(r.Machine, "set-window", map[string]any{"session": r.Session, "window": r.Window, "name": v}, "The pane name did not change"); ok {
 			a.later(func() {
 				a.stageOf(r).titles[r.Window] = v
+				a.known.rev++
+			})
+		}
+	})
+}
+
+func (a *App) renameSpace(st *stage, n int, was string) {
+	if !a.may(st.at.Machine, "write") {
+		return
+	}
+	a.askName("Rename the workspace", "Rename", was, func(v string) {
+		if _, ok := a.do(st.at.Machine, "set-workspace-name", map[string]any{"session": st.at.Session, "workspace": n, "name": v}, "The workspace name did not change"); ok {
+			a.later(func() {
+				st.names = maps.Clone(st.names)
+				if st.names == nil {
+					st.names = map[int]string{}
+				}
+				st.names[n] = v
 				a.known.rev++
 			})
 		}

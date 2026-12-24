@@ -180,7 +180,7 @@ func TestViewOnlySelectionOffersNoPaste(t *testing.T) {
 func TestMenuOfAnAgentsPane(t *testing.T) {
 	r := openPane(t, aPhone, "w1")
 	r.openMenu()
-	for _, want := range []string{"Paste", "Find in pane", "Conversation", "Checkpoints", "Messages", "Text size", "Key bar"} {
+	for _, want := range []string{"Paste", "Find in pane", "Conversation", "View", "Split", "Close the pane"} {
 		if !r.HasText(want) {
 			t.Errorf("no %q in %q", want, r.Texts())
 		}

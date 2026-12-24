@@ -56,7 +56,7 @@ func (a *App) machinePage(r Route) {
 				hairline(18)
 				fact("Projects", func() string { return strconv.Itoa(len(of().State.Sessions)) }, nil)
 				hairline(18)
-				fact("Agents", func() string { return strconv.Itoa(len(of().State.Agents)) }, nil)
+				fact("Agents", func() string { return strconv.Itoa(agentsIn(of())) }, nil)
 			})
 			ui.Show(func() bool { return a.tailnetWarning(of()) != "" }, func() {
 				txt(func() string { return a.tailnetWarning(of()) }, font.Line, tone.Text2).Style(s.Padding(12, 4, 0, 4))

@@ -337,6 +337,8 @@ func (r Row) Harness() string {
 	return ""
 }
 
+var silentReasons = []string{"no_output", "no_state", "sign_in_pending", "silent"}
+
 // Line is the row's second line: the question, the error, or the activity.
 func (r Row) Line() string {
 	if r.Item != nil && r.Item.Summary != "" {
@@ -352,7 +354,7 @@ func (r Row) Line() string {
 		if r.Agent.Message != "" {
 			return r.Agent.Message
 		}
-		if r.Agent.Reason != "" {
+		if !slices.Contains(silentReasons, r.Agent.Reason) {
 			return r.Agent.Reason
 		}
 	}

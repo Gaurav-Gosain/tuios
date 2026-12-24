@@ -20,24 +20,27 @@ func (a *App) terminalItems(m *ui.Menu, r Route) {
 		return
 	}
 	m.Item("Paste").Disabled(a.viewOnly(r.Machine)).OnClick(func() { a.runAction(r, actionPaste) })
-	m.Item("Copy the selection").Disabled(!p.Term().HasSelection()).OnClick(func() { a.copySelection(p) })
-	if link := v.link; link != "" && p.Term().HasSelection() {
-		m.Item("Open the link").OnClick(func() { v.c.OpenURL(link) })
+	if p.Term().HasSelection() {
+		m.Item("Copy the selection").OnClick(func() { a.copySelection(p) })
+		if link := v.link; link != "" {
+			m.Item("Open the link").OnClick(func() { v.c.OpenURL(link) })
+		}
 	}
 	m.Item("Find in pane").OnClick(func() { a.openFind(r) })
 	m.Separator()
 	a.agentItems(m, r)
-	m.Submenu("Text size", func(m *ui.Menu) {
+	fits := a.fits(r.key())
+	m.Submenu("View", func(m *ui.Menu) {
 		scale := a.term.scale.Peek()
 		m.Item("Larger text").OnClick(func() { a.runAction(r, actionFontBigger) })
 		m.Item("Smaller text").OnClick(func() { a.runAction(r, actionFontSmaller) })
 		m.Item("Automatic text size").Checked(scale == 1).OnClick(func() { a.runAction(r, actionFontReset) })
+		m.Separator()
+		m.Item("Resize pane to fit this device").Checked(fits).OnClick(func() { a.fitPane(r, !fits) })
+		if !a.viewOnly(r.Machine) {
+			m.Item("Key bar").Checked(ui.Untrack(a.keyBarShown)).OnClick(a.flipKeyBar)
+		}
 	}).Trailing(percent(a.term.scale.Peek() * v.ps.grown))
-	fits := a.fits(r.key())
-	m.Item("Resize pane to fit this device").Checked(fits).OnClick(func() { a.fitPane(r, !fits) })
-	if !a.viewOnly(r.Machine) {
-		m.Item("Key bar").Checked(ui.Untrack(a.keyBarShown)).OnClick(a.flipKeyBar)
-	}
 }
 
 func (a *App) agentItems(m *ui.Menu, r Route) {
@@ -49,9 +52,9 @@ func (a *App) agentItems(m *ui.Menu, r Route) {
 	}
 	if ag != nil && ag.Harness != "" {
 		m.Item("Conversation").OnClick(func() { a.openTalkOf(r, ag.Harness) })
-		m.Item("Checkpoints").OnClick(to(routeCheckpoints))
+	} else {
+		m.Item("Messages").OnClick(to(routeThread))
 	}
-	m.Item("Messages").OnClick(to(routeThread))
 	if l := a.term.last; l != nil && l.key() != r.key() {
 		m.Item("Last pane: " + a.paneName(*l)).OnClick(func() { a.goToLastPane(r) })
 	}

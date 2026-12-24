@@ -30,7 +30,7 @@ func (a *App) reachNow() reach {
 	a.on()
 	up, down, agents := 0, 0, 0
 	for _, m := range a.snap.Machines {
-		agents += len(m.State.Agents) + len(m.State.Items)
+		agents += agentsIn(m) + len(m.State.Items)
 		switch m.Status.State {
 		case dc.TransportUp:
 			up++
@@ -61,7 +61,7 @@ func (a *App) alone() bool {
 	case reachLost:
 		a.on()
 		for _, m := range a.snap.Machines {
-			if len(m.State.Agents) > 0 {
+			if agentsIn(m) > 0 {
 				return false
 			}
 		}
@@ -299,7 +299,7 @@ func (a *App) lastRead() string {
 	a.on()
 	var at time.Time
 	for _, m := range a.snap.Machines {
-		if len(m.State.Agents) > 0 && m.State.Refreshed.After(at) {
+		if agentsIn(m) > 0 && m.State.Refreshed.After(at) {
 			at = m.State.Refreshed
 		}
 	}
@@ -332,7 +332,7 @@ func (a *App) awayBut(shown func(Machine) bool) {
 				continue
 			}
 			w := away{name: m.Name, words: awayWords(m), down: m.Status.State == dc.TransportDown}
-			if len(m.State.Agents) > 0 {
+			if agentsIn(m) > 0 {
 				w.line = "Its agents show as they were."
 			}
 			if seen := a.lastSeen(m); seen != "" {

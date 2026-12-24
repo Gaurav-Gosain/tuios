@@ -531,7 +531,7 @@ func (a *App) cardAnswers(q *asked, main func() bool, still ui.Reader[bool], ope
 			})
 			return
 		}
-		row(s.Gap(10), s.Wrap(true)).Children(func() {
+		row(s.Gap(10), s.Wrap(true), s.WrapReverse(p.allow || p.both)).Children(func() {
 			switch {
 			case p.allow:
 				button(howToAllow, lookPlain, func() { a.may(ui.Untrack(q.row).Machine, "respond") }).Style(wide(howToAllow))

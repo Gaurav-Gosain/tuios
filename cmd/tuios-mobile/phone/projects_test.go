@@ -125,3 +125,23 @@ func TestNoProjects(t *testing.T) {
 	r.tap("laptop, 1 project")
 	r.sees("New project on laptop")
 }
+
+// TestTheCodesOfTheDaemonDoNotShow: a reason that is a code tells a person
+// nothing, so the row shows the task. A reason in words shows.
+func TestTheCodesOfTheDaemonDoNotShow(t *testing.T) {
+	ag := dc.Agent{Session: "web", Window: "w1", Harness: "claude-code", State: "unknown", Meta: map[string]any{"prompt": "Add a dark mode switch"}}
+	for _, code := range []string{"no_output", "no_state", "sign_in_pending", "silent"} {
+		ag.Reason = code
+		row := phone.Row{Machine: "devbox", Agent: &ag}
+		if got := row.Line(); got != "" {
+			t.Errorf("the reason %s shows as %q", code, got)
+		}
+		if got := row.Task(); got != "Add a dark mode switch" {
+			t.Errorf("with the reason %s the task is %q", code, got)
+		}
+	}
+	ag.Reason = "the API refused the key"
+	if got := (phone.Row{Machine: "devbox", Agent: &ag}).Line(); got != ag.Reason {
+		t.Errorf("a reason in words shows as %q", got)
+	}
+}

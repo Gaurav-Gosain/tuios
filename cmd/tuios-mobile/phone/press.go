@@ -75,10 +75,14 @@ type lift struct {
 // of the menu key. The menu shows face, a copy of the thing, over what acts
 // returns then. A thing with no acts has no menu.
 func (a *App) onHold(el ui.Element, name string, face func(), acts func() []act) ui.Element {
+	return a.onHoldNow(el, fixed(name), face, acts)
+}
+
+func (a *App) onHoldNow(el ui.Element, name func() string, face func(), acts func() []act) ui.Element {
 	post := ui.Current().Post
 	up := func() {
 		if list := ui.Untrack(acts); len(list) > 0 {
-			a.raised.Set(&lift{from: el.Bounds(), name: name, face: face, acts: list})
+			a.raised.Set(&lift{from: el.Bounds(), name: ui.Untrack(name), face: face, acts: list})
 		}
 	}
 	return el.ContextMenu(func(*ui.Menu) { post(up) })

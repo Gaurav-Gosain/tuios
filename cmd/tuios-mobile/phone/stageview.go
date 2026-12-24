@@ -76,7 +76,7 @@ func (p *stagePart) bar(root bool) {
 			v := p.view.Peek()
 			a.limits(m, st.at.Machine)
 			if v.pane != "" && ui.Untrack(p.phone) {
-				p.paneItems(m, v.pane)
+				p.paneItems(m, v.pane, true)
 				m.Separator()
 			}
 			p.projectItems(m)
@@ -189,14 +189,16 @@ func (p *stagePart) splitItems(m *ui.Menu, id string) {
 	}
 }
 
-func (p *stagePart) paneItems(m *ui.Menu, id string) {
+func (p *stagePart) paneItems(m *ui.Menu, id string, split bool) {
 	a, st := p.a, p.st
 	r, v := st.route(id), p.view.Peek()
 	look := a.viewOnly(r.Machine)
 	a.terminalItems(m, r)
 	m.Separator()
 	m.Item("Rename the pane").Disabled(look).OnClick(func() { a.renamePane(r) })
-	p.splitItems(m, id)
+	if split {
+		m.Submenu("Split", func(m *ui.Menu) { p.splitItems(m, id) })
+	}
 	f, pane := a.field(st, v, true), a.moved(st, id)
 	places := f.Choices(pane)
 	if len(places) > 0 && ui.Untrack(p.phone) {
@@ -316,6 +318,14 @@ func (p *stagePart) workspaces() {
 				ui.Show(waits, needDot)
 				line(name, font.Name, tone.Text).Style(s.TextColor(tabInk(on)))
 			})
+			p.a.onHoldNow(p.tabs[n], name, func() {
+				row(s.Justify(s.Center), s.Padding(12, 14)).Children(func() { line(name, font.Name, tone.Text) })
+			}, func() []act {
+				if p.a.viewOnly(p.st.at.Machine) {
+					return nil
+				}
+				return []act{{icon: "pencil", name: "Rename the workspace", run: func() { p.a.renameSpace(p.st, n, p.spaceName(n)) }}}
+			})
 			ui.OnCleanup(func() { delete(p.tabs, n) })
 		})
 		tap("New workspace", func() { p.a.newSpace(p.st) }).KeepFocus().Style(s.Radius(15), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("plus", 20, tone.Text2) }).
@@ -371,11 +381,17 @@ func (p *stagePart) paneChip(id string, close bool) {
 		ui.Show(waits, needDot)
 		named(name, font.Name, tone.Text).Style(s.TextColor(tabInk(on)), s.MaxWidth(func() s.Length { return s.Px(150 * scale()) }))
 	}
+	hold := func(el ui.Element) {
+		a.onHoldNow(el, name, func() { row(s.Gap(8), s.Justify(s.Center), s.Padding(12, 14)).Children(face) }, func() []act { return p.paneActs(id) })
+	}
 	if !close {
-		chip(label, on, func() { a.choosePane(st.route(id)) }).Children(face)
+		el := chip(label, on, func() { a.choosePane(st.route(id)) })
+		el.Children(face)
+		hold(el)
 		return
 	}
 	el := row(tabFace(on), s.MinHeight(touch))
+	hold(el)
 	el.Children(func() {
 		tap(label, func() { a.choosePane(st.route(id)) }).AccessSelected(on).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Radius(15), s.PaddingLeft(16), s.PaddingRight(func() float32 {
 			if on() {
@@ -388,6 +404,30 @@ func (p *stagePart) paneChip(id string, close bool) {
 		})
 	})
 	inSight(el, on)
+}
+
+func (p *stagePart) paneActs(id string) []act {
+	a, r := p.a, p.st.route(id)
+	at := a.paneRow(r)
+	var out []act
+	if at.Item != nil {
+		out = append(out, act{icon: "circle-alert", name: "Open the question", run: func() { a.Open(itemRoute(at), false) }})
+	}
+	if h := at.Harness(); h != "" {
+		out = append(out, act{icon: "message-square", name: "Open the conversation", run: func() { a.openTalkOf(r, h) }})
+	}
+	out = append(out, act{icon: "copy", name: "Copy the name", run: func() { a.copy(a.paneName(r)) }})
+	if a.viewOnly(r.Machine) {
+		return out
+	}
+	out = append(out, act{icon: "pencil", name: "Rename the pane", run: func() { a.renamePane(r) }})
+	if len(a.field(p.st, p.view.Peek(), true).Choices(a.moved(p.st, id))) > 0 {
+		out = append(out, act{icon: "layers", name: "Move the pane", run: func() {
+			a.choosePane(r)
+			p.moving.Set(true)
+		}})
+	}
+	return append(out, act{icon: "x", name: "Close the pane", danger: true, run: func() { a.closePane(r) }})
 }
 
 func (p *stagePart) strip() {
@@ -536,7 +576,7 @@ func (p *stagePart) title(id string, at func() arrange.Rect) {
 	p.heads[id] = row(s.MinHeight(titleHeight), s.NoShrink(true), s.Gap(2), s.Padding(2, 6, 0, 6)).Children(func() {
 		p.handle(opens(tap(func() string { return "Menu of " + name() }, nil), func(m *ui.Menu) {
 			a.limits(m, st.at.Machine)
-			p.paneItems(m, id)
+			p.paneItems(m, id, !roomy(splitRoom))
 		}), id).
 			Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(9), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(4, 8), s.Radius(14), s.Cursor(s.CursorGrab)).Children(func() {
 			ui.DynamicOn(func() face {
@@ -548,7 +588,7 @@ func (p *stagePart) title(id string, at func() arrange.Rect) {
 				}
 				return f
 			}, func(f face) { tile(f.harness, 20, f.lamp, tone.Pane) })
-			named(name, font.Name, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+			line(name, font.Name, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
 			Icon("chevron-down", 16, tone.Text3)
 			ui.Show(func() bool { return roomy(titleRoom) }, func() {
 				line(func() string {

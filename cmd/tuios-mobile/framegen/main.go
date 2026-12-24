@@ -380,6 +380,7 @@ func shots() []shot {
 		}},
 		{name: "projects-away", prep: func(a *phone.App, b *phonetest.Backend) {
 			b.Machines[0] = phonetest.Down(b.Machines[0])
+			b.Machines[0].Seen = phonetest.Now.Add(-12 * time.Minute)
 			a.SetTab(phone.TabProjects)
 		}},
 		{name: "projects-long", prep: func(a *phone.App, b *phonetest.Backend) {
@@ -417,6 +418,16 @@ func shots() []shot {
 		{name: "projects-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabProjects) }, act: click("Menu of web, devbox · ~/src/web")},
 		{name: "terminal-many", prep: func(a *phone.App, b *phonetest.Backend) { many(b); a.SetTab(phone.TabTerminal) }},
 		{name: "terminal-menu", prep: tab(phone.TabTerminal), act: click("Project menu")},
+		{name: "terminal-pane-menu", prep: func(a *phone.App, b *phonetest.Backend) {
+			b.Tree = &phone.Tree{Ratio: 0.5, A: &phone.Tree{Pane: "w2"}, B: &phone.Tree{Pane: "w1"}}
+			a.SetTab(phone.TabTerminal)
+		}, act: func(tt *ui.Tester) {
+			name := "Menu of auth-refresh"
+			if _, ok := tt.AccessNamed(name); !ok {
+				name = "Project menu"
+			}
+			click(name)(tt)
+		}},
 		{name: "terminal-sessions", prep: func(a *phone.App, b *phonetest.Backend) {
 			b.Machines[2] = phonetest.Down(b.Machines[2])
 			a.SetTab(phone.TabTerminal)

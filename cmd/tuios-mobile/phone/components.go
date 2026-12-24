@@ -247,6 +247,7 @@ const (
 	lampWork
 	lampOk
 	lampErr
+	lampAway
 )
 
 func (l lamp) color() s.Color {

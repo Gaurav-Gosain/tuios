@@ -16,9 +16,11 @@ import (
 const cardRows = 4
 
 type project struct {
-	machine, name, where string
-	away                 bool
+	machine, name, dir string
+	away               bool
 }
+
+func (p project) where() string { return meta(p.machine, p.dir) }
 
 func (p project) route(kind routeKind) Route {
 	return Route{Kind: kind, Machine: p.machine, Session: p.name, Title: p.name}
@@ -31,7 +33,7 @@ func projectsOf(ms []Machine, only string) []project {
 			continue
 		}
 		for _, ss := range m.State.Sessions {
-			out = append(out, project{machine: m.Name, name: ss.Name, where: meta(m.Name, shortPath(cmp.Or(ss.Folder(), ss.Dir))), away: !m.Up()})
+			out = append(out, project{machine: m.Name, name: ss.Name, dir: shortPath(cmp.Or(ss.Folder(), ss.Dir)), away: !m.Up()})
 		}
 	}
 	return out
@@ -89,7 +91,7 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 		only = ui.NewSignal("")
 	}
 	chosen, menu := ui.NewSignal(project{}), ui.NewSignal(false)
-	list := ui.NewMemoFunc(func() []project {
+	every := ui.NewMemoFunc(func() []project {
 		a.on()
 		one := only.Get()
 		if a.machineOf(one) == nil {
@@ -118,7 +120,7 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 		return func() {
 			part := ui.NewMemoFunc(func() []project {
 				var out []project
-				for i, p := range list.Get() {
+				for i, p := range every.Get() {
 					if keep(i) {
 						out = append(out, p)
 					}
@@ -126,14 +128,16 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 				return out
 			}, slices.Equal)
 			column(s.PaddingTop(14), s.Gap(14)).Children(func() {
-				ui.For(part, func(p project) string { return p.machine + "\x00" + p.name }, func(p project) { a.projectCard(p, open, func(e entry) { a.projectAgent(e, 1, to) }) })
+				list(part, func(p project) string { return p.machine + "\x00" + p.name }, func(_ string, _ func() project, content func(func(project))) {
+					content(func(p project) { a.projectCard(p, open, to) })
+				})
 			})
 		}
 	}
 	ui.Show(two, func() {
 		a.columns(cards(func(i int) bool { return i%2 == 0 }), cards(func(i int) bool { return i%2 == 1 }))
 	}, cards(func(int) bool { return true }))
-	ui.Show(func() bool { return known() && len(list.Get()) == 0 }, func() {
+	ui.Show(func() bool { return known() && len(every.Get()) == 0 }, func() {
 		column(s.Padding(40, 0, 0, 0), s.Gap(8)).Children(func() {
 			txt("No projects yet", font.Sheet, tone.Text)
 			txt("A project is a place on a machine where your agents and terminals work.", font.Body, tone.Text2)
@@ -171,7 +175,7 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 					word = "All machines"
 				}
 				chip := tap(word, func() { only.Set(n) }).AccessSelected(on)
-				chip.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.PaddingX(16), s.Radius(controlRadius), s.Background(func() s.Color {
+				chip.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(func() s.Length { return s.Px(touch * min(max(a.scale(), 1), 1.35)) }), s.PaddingX(16), s.Radius(controlRadius), s.Background(func() s.Color {
 					if on() {
 						return tone.Fill2
 					}
@@ -183,39 +187,53 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 						return m != nil && !m.Up()
 					}
 					ui.Show(away, func() { Icon("wifi-off", 18, tone.Err) })
-					txt(word, font.Line, tone.Text2).Style(s.NoWrap(true), s.TextColor(func() s.Color {
-						if on() {
-							return tone.Text
-						}
-						return tone.Text2
-					}))
+					txt(word, font.Line, tone.Text).Style(s.NoWrap(true), s.FontWeight(500))
 				})
 			})
 		})
 	})
 }
 
-func (a *App) projectCard(p project, menu func(project), agent func(entry)) {
+func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 	all := ui.NewSignal(false)
 	agents := ui.NewMemoFunc(func() []entry {
 		a.on()
 		return a.agentsOf(a.inbox.Get(), a.machineOf(p.machine), p.name)
 	}, equalEntries)
 	shown := ui.NewMemoFunc(func() []entry {
-		if es := agents.Get(); !all.Get() && len(es) > cardRows+1 {
-			return es[:cardRows]
+		es := agents.Get()
+		if !all.Get() && len(es) > cardRows+1 {
+			es = es[:cardRows]
 		}
-		return agents.Get()
+		if p.away {
+			es = slices.Clone(es)
+			for i := range es {
+				es[i] = es[i].asPast()
+			}
+		}
+		return es
 	}, equalEntries)
 	card(func() {
-		row(s.Gap(2), s.Padding(12, 10, 8, 10)).Children(func() {
-			tap("Menu of "+p.name+", "+p.where, func() { menu(p) }).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(4, 10), s.Radius(14), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(1)).Children(func() {
-				row(s.Gap(5)).Children(func() {
-					line(p.name, font.Sheet, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
-					Icon("chevron-down", 18, tone.Text3)
-				})
-				line(p.where, font.Small, tone.Text3)
+		title := func() {
+			row(s.Align(s.Start), s.Gap(5)).Children(func() {
+				line(p.name, font.Sheet, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+				firstLine(font.Sheet, func() { Icon("chevron-down", 18, tone.Text3) })
 			})
+			row().Children(func() {
+				txt(p.machine, font.Small, tone.Text3).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+				if p.dir == "" {
+					return
+				}
+				txt(func() string {
+					if i := strings.LastIndex(p.dir, "/"); i > 0 && a.scale() >= hugeText && a.lay.Get().Width < appui.Medium {
+						return " · ..." + p.dir[i:]
+					}
+					return " · " + p.dir
+				}, font.Small, tone.Text3).Style(s.SingleLine(true), s.NoShrink(true), s.MaxWidth(s.Percent(65)))
+			})
+		}
+		head := row(s.Gap(2), s.Padding(12, 10, 1, 10)).Children(func() {
+			tap("Menu of "+p.name+", "+p.where(), func() { menu(p) }).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(4, 10), s.Radius(14), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(1)).Children(title)
 			act := func(icon, label string, fn func()) {
 				iconButton(icon, label, func() {
 					if p.away {
@@ -230,17 +248,11 @@ func (a *App) projectCard(p project, menu func(project), agent func(entry)) {
 			act("terminal", "Open the terminal of "+p.name, func() { a.Open(p.route(routeSession), false) })
 			act("plus", "Start an agent in "+p.name, func() { a.startIn(p.route(routeSession)) })
 		})
+		a.onHold(head, p.name, func() { column(s.Gap(1), s.Padding(16, 20)).Children(title) }, func() []act { return a.projectActs(p) })
 		if p.away {
 			a.awayLine(p.machine)
 		}
-		column(s.When(p.away, s.Opacity(0.55))).Children(func() {
-			ui.For(shown, func(e entry) string { return e.key }, func(e entry) {
-				if p.away {
-					e = e.past()
-				}
-				agent(e)
-			})
-		})
+		a.workRows(shown, func(e entry) { a.projectAgent(e, 1, to) }, to, nil)
 		ui.Show(func() bool { return len(shown.Get()) > 0 }, func() { ui.Box().Style(s.Height(8), s.NoShrink(true)) })
 		ui.Show(func() bool { return len(agents.Get()) > len(shown.Get()) }, func() {
 			more := func() string { return "Show all " + strconv.Itoa(len(agents.Get())) + " agents" }
@@ -249,14 +261,32 @@ func (a *App) projectCard(p project, menu func(project), agent func(entry)) {
 	})
 }
 
-func (e entry) past() entry {
+func (a *App) projectActs(p project) []act {
+	if p.away {
+		return nil
+	}
+	at := p.route(routeSession)
+	out := []act{
+		{icon: "terminal", name: "Open the terminal", run: func() { a.Open(at, false) }},
+		{icon: "plus", name: "Start an agent", run: func() { a.startIn(at) }},
+		{icon: "folder", name: "Files", run: func() { a.Open(p.route(routeFiles), false) }},
+	}
+	if a.viewOnly(p.machine) {
+		return out
+	}
+	return append(out,
+		act{icon: "pencil", name: "Rename the project", run: func() { a.renameSession(at) }},
+		act{icon: "trash-2", name: "End the project", danger: true, run: func() { a.endSession(at) }})
+}
+
+func (e entry) asPast() entry {
 	if e.timer {
 		e.timer = false
 		if first, rest, _ := strings.Cut(e.words, " "); strings.HasSuffix(first, "ing") {
 			e.words = strings.TrimSpace("Was " + strings.ToLower(first) + " " + rest)
 		}
 	}
-	e.lamp, e.waits = lampOff, false
+	e.lamp, e.waits, e.past = lampAway, false, true
 	return e
 }
 
@@ -269,21 +299,30 @@ func (a *App) awayLine(machine string) {
 		return Machine{Name: machine}
 	}
 	down := func() bool { return now().Status.State == dc.TransportDown }
-	row(s.Gap(14), s.Padding(4, 20, 10, 20)).Role(ui.RoleStatus).Children(func() {
-		ui.Show(down, func() { Icon("wifi-off", 20, tone.Err) }, func() { ui.Spinner().Style(s.Size(s.Px(18))) })
-		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-			txt(func() string { return awayWords(now()) }, font.Line, tone.Text).Style(s.FontWeight(600))
-			ui.Show(func() bool { return a.lastSeen(now()) != "" }, func() {
-				txt(func() string { return a.lastSeen(now()) }, font.Small, tone.Text2)
+	below := func() bool { return a.scale() >= hugeText && a.lay.Get().Width < appui.Medium }
+	again := func() {
+		button("Try again", lookPlain, func() { a.B.Retry(machine) }).Label("Connect to "+machine+" again").Style(s.MinHeight(touch), s.Padding(8, 16))
+	}
+	column(s.Gap(10), s.Padding(8, 20, 10, 20)).Role(ui.RoleStatus).Children(func() {
+		row(s.Gap(14)).Children(func() {
+			ui.Show(down, func() { Icon("wifi-off", 20, tone.Err) }, func() { ui.Spinner().Style(s.Size(s.Px(18))) })
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				txt(func() string { return awayWords(now()) }, font.Line, tone.Text).Style(s.FontWeight(600))
+				ui.Show(func() bool { return a.lastSeen(now()) != "" }, func() {
+					txt(func() string { return a.lastSeen(now()) }, font.Small, tone.Text2)
+				})
 			})
+			ui.Show(func() bool { return down() && !below() }, again)
 		})
-		ui.Show(down, func() {
-			button("Try again", lookPlain, func() { a.B.Retry(machine) }).Label("Connect to "+machine+" again").Style(s.MinHeight(touch), s.Padding(8, 16))
-		})
+		ui.Show(func() bool { return down() && below() }, again)
 	})
 }
 
 func (a *App) projectAgent(e entry, lines int, to func(Route)) {
+	ink := tone.Text
+	if e.past {
+		ink = tone.Text2
+	}
 	open := func() bool {
 		r, ok := a.top()
 		return ok && a.wide() && a.path(r) == a.path(e.to)
@@ -295,14 +334,19 @@ func (a *App) projectAgent(e entry, lines int, to func(Route)) {
 			}
 			return s.Transparent
 		})).Children(func() {
-		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, homeTile, e.lamp, tone.Raised) })
+		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, homeTile, e.lamp, tone.Raised).Style(s.When(e.past, s.Opacity(0.6))) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
-			row(s.Gap(8)).Children(func() {
-				line(e.name, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
-				txt(func() string {
-					a.clock.Get()
-					return Age(a.now(), e.since, e.timer)
-				}, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
+			row(s.Align(s.Start), s.Gap(8)).Children(func() {
+				line(e.name, font.Name, ink).Style(s.Grow(1), s.Basis(0))
+				if e.past {
+					return
+				}
+				firstLine(font.Name, func() {
+					txt(func() string {
+						a.clock.Get()
+						return Age(a.now(), e.since, e.timer)
+					}, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
+				})
 			})
 			a.doing(e, lines)
 		})
@@ -326,6 +370,11 @@ func (a *App) doing(e entry, lines int) {
 		}
 		return lines
 	}))
+}
+
+func firstLine(f appui.Font, content func()) ui.Element {
+	size := textSize(f)
+	return row(s.NoShrink(true), s.Height(func() s.Length { return s.Px(size() * f.Line / f.Size) })).Children(content)
 }
 
 func after(first bool) int {

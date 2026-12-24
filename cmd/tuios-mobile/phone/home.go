@@ -29,6 +29,7 @@ type entry struct {
 	lamp    lamp
 	since   int64
 	timer   bool
+	past    bool
 	seen    string
 	to      Route
 }
@@ -156,6 +157,10 @@ const homeTile = 40
 // one, and a swipe shows the two things that they do most. under draws what
 // belongs below a row, and nil is nothing.
 func (a *App) homeRows(rows *ui.Memo[[]entry], under func(entry)) {
+	a.workRows(rows, a.homeRow, func(r Route) { a.Open(r, a.isWide()) }, under)
+}
+
+func (a *App) workRows(rows *ui.Memo[[]entry], face func(entry), open func(Route), under func(entry)) {
 	list(rows, func(e entry) string { return e.key }, func(k string, now func() entry, content func(func(entry))) {
 		to := func(kind routeKind) func() {
 			return func() {
@@ -164,23 +169,29 @@ func (a *App) homeRows(rows *ui.Memo[[]entry], under func(entry)) {
 				if kind == routeFiles {
 					r.Window, r.Title = "", r.Session
 				}
-				a.Open(r, a.isWide())
+				open(r)
 			}
 		}
 		talk := act{icon: "message-square", name: "Message", run: to(routeTalk)}
 		pane := act{icon: "terminal", name: "Terminal", run: to(routePane)}
-		row := a.swipes(k, talk, pane, func() { content(a.homeRow) })
-		a.onHold(row, now().name, func() { a.homeRow(now()) }, func() []act {
+		row := a.swipes(k, talk, pane, func() { content(face) })
+		a.onHold(row, now().name, func() { face(now()) }, func() []act {
 			e := now()
 			var out []act
 			if e.to.Kind == routeItem {
-				out = append(out, act{icon: "circle-alert", name: "Open the question", run: func() { a.Open(now().to, a.isWide()) }})
+				out = append(out, act{icon: "circle-alert", name: "Open the question", run: func() { open(now().to) }})
 			}
-			return append(out,
+			out = append(out,
 				act{icon: "message-square", name: "Open the conversation", run: talk.run},
 				act{icon: "terminal", name: "Open the terminal", run: pane.run},
 				act{icon: "folder", name: "Files", run: to(routeFiles)},
 				act{icon: "copy", name: "Copy the name", run: func() { a.copy(now().name) }})
+			if e.timer {
+				r := e.to
+				r.Kind = routeTalk
+				out = append(out, act{icon: "square", name: "Stop the work", danger: true, run: func() { a.stopTalk(a.talkOf(r)) }})
+			}
+			return out
 		})
 		if under != nil {
 			content(under)
