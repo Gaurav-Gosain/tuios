@@ -44,6 +44,7 @@ type fixture struct {
 	changes  string
 	light    bool
 	wide     bool
+	later    time.Duration
 	lens     phone.CameraState
 	code     string
 	web      *webFixture
@@ -107,6 +108,7 @@ func (p *fakePane) size(cols, rows int) {
 
 func (p *fakePane) Term() *termview.Term { return p.t }
 func (p *fakePane) Send([]byte)          {}
+func (p *fakePane) Used()                {}
 func (p *fakePane) Err() string          { return "" }
 func (p *fakePane) Unsent() (int, int)   { return p.unsent[0], p.unsent[1] }
 func (p *fakePane) SendUnsent()          {}
@@ -343,7 +345,7 @@ func main() {
 			app := phone.New(f, phone.Hooks{Dictate: f.web.dictate, AskAccess: f.web.access, AskWeb: f.web.ask, OpenPage: f.web.open, Keep: sh.keep, Version: "0.1.0", Scan: f.camera, Camera: func() phone.CameraState { return f.lens }, CameraSettings: func() {}, Kept: func(name string) []byte { return []byte(sh.kept[name]) }}, phone.Settings{Notifications: true})
 			app.SystemDark = dark
 			cut = func() { f.machines[0].Status.State = dc.TransportDown }
-			app.Now = func() time.Time { return now }
+			app.Now = func() time.Time { return now.Add(f.later) }
 			if sh.prep != nil {
 				sh.prep(app, f)
 			}

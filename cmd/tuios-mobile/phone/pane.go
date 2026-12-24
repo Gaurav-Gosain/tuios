@@ -140,15 +140,12 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	a.flush = alone
 	a.terminal(c.Key("term-"+r.key()), s, r, p, true)
 	a.flush = false
-	if heldItem(it) && !a.tabletopOn() {
-		row := Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since}
-		if ag != nil {
-			row.State = ag.State
-		}
+	if row := (Row{Machine: r.Machine, Agent: ag, Item: it, State: stateOf(ag)}); heldItem(it) && !a.tabletopOn() && !a.barAnswers(row) {
+		row.Since = it.Since
 		a.floatingCard(c, s, row, false)
 	}
 	if a.keyBarShown() && !a.tabletopOn() {
-		a.keyBar(c, s, p, r)
+		a.keyBar(c, s, p, r, nil)
 	}
 }
 
@@ -215,13 +212,15 @@ type paneState struct {
 	shownFrom, shownTo   int
 	offX, offY           float32
 	caret                ui.Rect
+	lift                 float32
 	pressCell            [2]int
 	pressOnly            bool
 	fitCols, fitRows     int
 }
 
 func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane, chosen bool) bool {
-	layer := ui.Box(c).Grow(1).Basis(0).Margin(0, 8).ClipX().ClipY()
+	layer := ui.Box(c).Grow(1).Basis(0).ClipX().ClipY()
+	layer.Margin(0, 8, a.liftTerm(c, r.key(), layer), 8)
 	var clicked bool
 	layer.Children(func() {
 		clicked = a.terminalInput(c, s, layer, r, p, chosen)
@@ -243,6 +242,8 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 		a.grown = 1
 	}
 	key := r.key()
+	ps.lift = a.tray.liftOf(key)
+	a.tray.coverOf(key, box.Bounds(), ps.caret)
 	box.Draw(func(pt *ui.Painter, rect ui.Rect) {
 		a.drawTerm(pt, rect, s, t, ps)
 		if a.fits(key) {
@@ -350,7 +351,7 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	pad := float32(10)
 	avail := rect.W - 2*pad
 	ps.fitCols = int(avail / (w10 / 100 * size))
-	ps.fitRows = int((rect.H - 2*pad) / (18.0 / 13.0 * size))
+	ps.fitRows = int((rect.H + ps.lift - 2*pad) / (18.0 / 13.0 * size))
 	if ps.grow {
 		a.grown = min(max(avail/(w10/100*13*float32(f.Cols)), 1), maxGrow)
 		size *= a.grown
@@ -510,7 +511,7 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 			return
 		}
 		ps.keyText = ""
-		if ev.Text != "" && ev.Mods&(ui.Ctrl|ui.Super) == 0 {
+		if ev.Text != "" && ev.Mods&(ui.Ctrl|ui.Super) == 0 && !a.prefixKey(r, ev.Text) {
 			ps.follow(t)
 			p.Send(t.Text(ev.Text))
 		}
@@ -525,6 +526,9 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 		}
 		if txt := keyText(ev); txt != "" {
 			ps.keyText = txt
+			if a.prefixKey(r, txt) {
+				return
+			}
 			ps.follow(t)
 			p.Send(t.Text(txt))
 		}
@@ -625,125 +629,6 @@ func keyEvent(ev ui.InputEvent) (vt.KeyPressEvent, bool) {
 		return vt.KeyPressEvent{Code: rune(chordKeys[ev.Key][0]), Mod: mod}, true
 	}
 	return vt.KeyPressEvent{}, false
-}
-
-var barIcons = map[string]string{
-	"send:up": "arrow-up", "send:down": "arrow-down", "send:left": "arrow-left", "send:right": "arrow-right",
-	"gui_inbox": "inbox",
-}
-
-func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
-	t := p.Term()
-	row := ui.Column(c.Key("keybar")).Height(appui.KeyBarHeight).Shrink(0).Justify(ui.Center).KeepFocus()
-	width := row.LayoutBounds().W
-	if width == 0 {
-		c.Invalidate()
-	}
-	compact := width < float32(len(a.bar)+1)*56
-	gap, pad := float32(6), float32(8)
-	if compact {
-		gap, pad = 3, 4
-	}
-	const keyHeight = 44
-	keys := a.bar
-	if compact {
-		keys = keys[:min(8, len(keys))]
-	}
-	stacked := compact && width < 10*keyHeight+9*gap+2*pad
-	if stacked {
-		row.Height(appui.KeyBarHeight + keyHeight + gap).Gap(gap)
-	}
-	press := func(k termview.BarKey) {
-		p.Used()
-		send, action := t.Press(k)
-		if len(send) > 0 {
-			t.ScrollToBottom()
-			p.Send(send)
-		}
-		a.runAction(r, action)
-		a.focusTerm = r.key()
-	}
-	draw := func(start, end int, more, keyboard bool) {
-		ui.Row(c).Height(keyHeight).PaddingX(pad).Gap(gap).Children(func() {
-			for i := start; i < end; i++ {
-				k := keys[i]
-				latched := k.Kind == termview.LatchMod && t.Latched()&k.Mod != 0
-				bg, fg := s.Fill, s.Text
-				if latched {
-					bg, fg = s.PrimBg, s.PrimFg
-				}
-				b := ui.ButtonBase(c.Key(i)).Height(keyHeight).Grow(1).Basis(0).Radius(appui.KeyRadius).Center().Background(bg).Label(barLabel(k))
-				if !compact && len(barLabel(k)) >= 4 && barIcons[k.Entry] == "" {
-					b.Grow(1.35)
-				}
-				b.Children(func() {
-					if ic, ok := barIcons[k.Entry]; ok {
-						Icon(c, ic, 18, fg)
-						return
-					}
-					font := fontKey
-					if compact {
-						font.Size = 14
-						if width < 360 {
-							font.Size = 12
-						}
-					}
-					if latched {
-						font.Weight = 700
-					}
-					s.Txt(c, barLabel(k), font, fg).SingleLine()
-				})
-				if b.Pressed() && !latched {
-					b.Background(s.Fill2)
-				}
-				if b.Clicked() {
-					press(k)
-				}
-			}
-			face := func(b ui.Element, icon, label string) ui.Element {
-				b.Grow(1).Basis(0).Height(keyHeight).Radius(appui.KeyRadius).Background(s.Fill2).Center().Label(label).Children(func() { Icon(c, icon, 19, s.Text) })
-				if b.Pressed() {
-					b.Opacity(0.7)
-				}
-				return b
-			}
-			if more && len(keys) < len(a.bar) {
-				a.menuButton(c, s, "more-keys", func(b ui.Element) { face(b, "ellipsis", "More keys") }, func() menuSpec {
-					spec := menuSpec{title: "More keys"}
-					for _, k := range a.bar[len(keys):] {
-						spec.items = append(spec.items, menuItem{icon: barIcons[k.Entry], label: barLabel(k), short: barLabel(k), tile: true, run: func() { press(k) }})
-					}
-					return spec
-				})
-			}
-			if keyboard && face(ui.ButtonBase(c.Key("kbd")), "keyboard", "Keyboard").Clicked() {
-				if a.kbShown && a.typing == r.key() {
-					a.typing = ""
-				} else {
-					a.openKeyboard(c, r.key())
-				}
-			}
-		})
-	}
-	row.Children(func() {
-		if stacked {
-			split := len(keys) / 2
-			draw(0, split, true, false)
-			draw(split, len(keys), false, true)
-		} else {
-			draw(0, len(keys), true, true)
-		}
-	})
-}
-
-func barLabel(k termview.BarKey) string {
-	switch k.Entry {
-	case "gui_inbox":
-		return "Inbox"
-	case "send:ctrl+c":
-		return "^C"
-	}
-	return k.Label
 }
 
 func (a *App) paneReply(c *ui.Context, s *Style, r Route) {

@@ -180,7 +180,64 @@ func lookShots(click func(tt *ui.Tester, name string)) []shot {
 			hold(tt, n.Bounds.X-60, n.Bounds.Y+260)
 		}
 	})
-	each("pane-keys", calm(pane), tap("More keys"))
+	keys := func(name string, prep func(a *phone.App, f *fixture), act func(tt *ui.Tester)) {
+		for _, z := range []struct {
+			name string
+			w, h int
+			low  float32
+		}{{"tablet", 1280, 752, 330}, {"tablet-tall", 800, 1232, 340}, {"phone", 393, 852, 300}} {
+			out = append(out, shot{name: "look-keys-" + name + "-" + z.name, w: z.w, h: z.h, prep: prep, act: func(tt *ui.Tester) {
+				tt.SetInsets(24, 0, z.low, 0)
+				tt.Frame()
+				tt.Advance(time.Second)
+				tt.Frame()
+				if act != nil {
+					act(tt)
+				}
+				tt.Advance(time.Second)
+				tt.Frame()
+			}})
+		}
+	}
+	works := func(prep func(a *phone.App, f *fixture)) func(a *phone.App, f *fixture) {
+		return func(a *phone.App, f *fixture) {
+			calm(prep)(a, f)
+			f.wide = true
+			f.machines[0].State.Agents[0].State = dc.AgentWorking
+		}
+	}
+	keys("agent", works(pane), nil)
+	keys("actions", works(pane), tap("Actions"))
+	keys("prefix", works(pane), tap("Actions", "Prefix"))
+	var asked *fixture
+	keys("asks", func(a *phone.App, f *fixture) { asked = f; pane(a, f) }, func(tt *ui.Tester) {
+		asked.later = 2 * time.Second
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+	})
+	keys("ctrl", works(pane), func(tt *ui.Tester) {
+		click(tt, "ctrl")
+		tt.Frame()
+		click(tt, "ctrl")
+	})
+	keys("session", works(session), func(tt *ui.Tester) {
+		if _, ok := tt.Access("Actions"); ok {
+			tap("Actions")(tt)
+		}
+	})
+	keys("session-right", works(session), func(tt *ui.Tester) {
+		if _, ok := tt.Access("Actions"); ok {
+			tt.FingerDown(1150, 250)
+			tt.FingerUp(1150, 250)
+			tt.Frame()
+			tap("Actions")(tt)
+		}
+	})
+	keys("arrows", works(pane), func(tt *ui.Tester) {
+		if _, ok := tt.Access("Arrows"); ok {
+			tap("Arrows")(tt)
+		}
+	})
 	each("talk", talk, nil)
 	each("talk-menu", calm(talk), tap("Conversation menu"))
 	each("talk-mail", calm(talk), tap("Conversation menu", "Messages"))

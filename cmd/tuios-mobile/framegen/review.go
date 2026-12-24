@@ -165,6 +165,9 @@ func (f *fixture) reviewReply(verb string, params map[string]any) (map[string]an
 func (f *fixture) Call(_, verb string, params map[string]any, out any) error {
 	var v any
 	switch verb {
+	case "list-keys":
+		v = map[string]any{"leader": "ctrl+b", "prefix_keys": map[string][]string{"split_vertical": {"|"}, "split_horizontal": {"-"}, "new_window": {"c"}, "close_window": {"x"},
+			"prefix_next_window": {"n"}, "prefix_fullscreen": {"z"}, "last_pane": {"l"}, "prefix_detach": {"d"}}}
 	case "queue-prompt":
 		if f.waitFor != nil {
 			<-f.waitFor

@@ -211,6 +211,14 @@ type App struct {
 	fitPane       map[string]bool
 	usedAt        time.Time
 	bar           []termview.BarKey
+	tray          keyTray
+	zoomIn        func()
+	barSig        string
+	barAgain      bool
+	arrows        arrowDrag
+	modTap        termview.Mods
+	modAt         time.Time
+	prefixes      map[string]prefixSet
 	barFlip       bool
 	barNeed       bool
 	clip          func() string
@@ -302,7 +310,7 @@ func New(b Backend, h Hooks, s Settings) *App {
 	RegisterFonts()
 	a := &App{media: map[string]*promptMedia{}, B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
 		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
-		litRows: map[string]bool{}, litPanes: map[string]bool{}, fitPane: map[string]bool{},
+		litRows: map[string]bool{}, litPanes: map[string]bool{}, prefixes: map[string]prefixSet{}, fitPane: map[string]bool{},
 		spaces: map[string]int{}, sessionIDs: map[string]map[string]string{},
 		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, grown: 1, pending: make(chan func(), 64)}
@@ -370,6 +378,10 @@ func (a *App) Back() bool {
 	}
 	if a.comment != nil {
 		a.comment = nil
+		return true
+	}
+	if a.tray.kind != trayShut && a.ask == nil && a.sheet == nil {
+		a.tray = keyTray{}
 		return true
 	}
 	if a.ask != nil {
@@ -769,7 +781,7 @@ func (a *App) tabletop(c *ui.Context, s *Style) {
 				}
 			}
 			if p := a.panes[r.key()]; p != nil && a.keyBarShown() && (!short || a.termFocus != "") {
-				a.keyBar(c, s, p, *r)
+				a.keyBar(c, s, p, *r, nil)
 			}
 			if !short || a.termFocus == "" {
 				a.paneReply(c, s, *r)

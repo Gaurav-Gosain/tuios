@@ -239,6 +239,10 @@ func (a *App) menuStepper(c *ui.Context, s *Style, m ui.MenuParts, it menuItem) 
 }
 
 func (a *App) repeats(c *ui.Context, b ui.Element, key string, run func()) {
+	a.repeatsEvery(c, b, key, holdStep, run)
+}
+
+func (a *App) repeatsEvery(c *ui.Context, b ui.Element, key string, step time.Duration, run func()) {
 	mine := a.holdKey == key
 	if b.Pressed() {
 		now := a.now()
@@ -247,7 +251,7 @@ func (a *App) repeats(c *ui.Context, b ui.Element, key string, run func()) {
 			a.holdKey, a.holdAt, a.held = key, now.Add(holdWait), false
 		case !now.Before(a.holdAt):
 			run()
-			a.holdAt, a.held = now.Add(holdStep), true
+			a.holdAt, a.held = now.Add(step), true
 			c.Invalidate()
 		}
 		c.After(a.holdAt.Sub(now))

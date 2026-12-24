@@ -28,6 +28,7 @@ type Term struct {
 	sel     Selection
 	selOn   bool
 	latched Mods
+	locked  Mods
 
 	title string
 	ended string

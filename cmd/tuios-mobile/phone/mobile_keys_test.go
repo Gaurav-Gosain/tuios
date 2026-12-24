@@ -16,9 +16,8 @@ func TestKeyBarOverflowAndLatch(t *testing.T) {
 	tt.FingerDown(140, 200)
 	tt.FingerUp(140, 200)
 	frames(tt)
-	for _, label := range []string{"esc", "tab", "ctrl", "alt", "left", "right", "up", "down", "More keys", "Keyboard"} {
-		r, ok := tt.Find(label)
-		if !ok || r.W <= 0 || r.X < 0 || r.X+r.W > 393 {
+	for _, label := range []string{"esc", "tab", "ctrl", "alt", "Arrows", "Actions", "Keyboard"} {
+		if r := box(t, tt, label); r.W <= 0 || r.X < 0 || r.X+r.W > 393 {
 			t.Fatalf("%s %v %v", label, r, tt.Texts())
 		}
 	}
@@ -34,14 +33,8 @@ func TestKeyBarOverflowAndLatch(t *testing.T) {
 	if p.got != "\x03c" {
 		t.Fatalf("got %q", p.got)
 	}
-	if err := tt.Click("More keys"); err != nil {
-		t.Fatal(err)
-	}
-	frames(tt)
-	if err := tt.Click("pgup"); err != nil {
-		t.Fatal(err)
-	}
-	frames(tt)
+	click(t, tt, "Arrows")
+	click(t, tt, "pgup")
 	if p.got != "\x03c\x1b[5~" {
 		t.Fatalf("got %q", p.got)
 	}
@@ -126,8 +119,8 @@ func TestTabletShortcutFocus(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	frames(tt)
-	for _, label := range []string{"home", "pgup", "pgdn"} {
-		if r, ok := tt.Find(label); !ok || r.W < 58 {
+	for _, label := range []string{"esc", "ctrl", "Actions", "Keyboard"} {
+		if r := box(t, tt, label); r.W < 58 {
 			t.Fatalf("%s bounds %v", label, r)
 		}
 	}
@@ -217,11 +210,14 @@ func TestShortcutSettings(t *testing.T) {
 }
 
 func TestTerminalTouchTargets(t *testing.T) {
-	for _, w := range []int{390, 1280} {
+	for w, keys := range map[int][]string{
+		390:  {"esc", "tab", "ctrl", "alt", "Arrows", "Actions", "Keyboard"},
+		1280: {"esc", "tab", "ctrl", "alt", "left", "right", "up", "down", "Actions", "Keyboard"},
+	} {
 		_, tt := scrollPhone(t, "")
 		tt.SetSize(w, 800)
 		frames(tt)
-		for _, k := range []string{"esc", "tab", "ctrl", "alt", "left", "right", "up", "down", "Keyboard"} {
+		for _, k := range keys {
 			b := box(t, tt, k)
 			if b.H < 44 || b.W < 44 {
 				t.Errorf("width %d, %s has bounds %v", w, k, b)

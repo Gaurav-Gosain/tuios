@@ -25,8 +25,30 @@ const (
 func (t *Term) Latch(m Mods) {
 	t.mu.Lock()
 	t.latched ^= m
+	t.locked &^= m
 	t.mu.Unlock()
 	t.notify()
+}
+
+// Lock holds m for every key until it is unlocked, or lets it go.
+func (t *Term) Lock(m Mods, on bool) {
+	t.mu.Lock()
+	if on {
+		t.locked |= m
+		t.latched |= m
+	} else {
+		t.locked &^= m
+		t.latched &^= m
+	}
+	t.mu.Unlock()
+	t.notify()
+}
+
+// Locked is the modifiers that every key gets.
+func (t *Term) Locked() Mods {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.locked
 }
 
 // Latched is the modifiers the next key gets.
@@ -52,7 +74,7 @@ func (t *Term) Key(k vt.KeyPressEvent) []byte {
 			k.Text = strings.ToUpper(string(k.Code))
 		}
 	}
-	t.latched = 0
+	t.latched = t.locked
 	return t.keyLocked(k)
 }
 
@@ -68,7 +90,8 @@ func (t *Term) keyLocked(k vt.KeyPressEvent) []byte {
 }
 
 // Text encodes typed text for the pane. With a modifier latched, the first
-// character goes as that key and the rest as text.
+// character goes as that key and the rest as text. With a modifier locked,
+// every character goes as a key.
 func (t *Term) Text(s string) []byte {
 	if s == "" {
 		return nil
@@ -77,6 +100,13 @@ func (t *Term) Text(s string) []byte {
 		return []byte(s)
 	}
 	r := []rune(s)
+	if t.Locked() != 0 {
+		var out []byte
+		for _, ch := range r {
+			out = append(out, t.Key(vt.KeyPressEvent{Code: ch, Text: string(ch)})...)
+		}
+		return out
+	}
 	out := t.Key(vt.KeyPressEvent{Code: r[0], Text: string(r[0])})
 	return append(out, string(r[1:])...)
 }

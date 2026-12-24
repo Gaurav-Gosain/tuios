@@ -427,7 +427,11 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		pr := Route{Kind: routePane, Machine: r.Machine, Session: r.Session, Window: focus, Title: st.titles[focus]}
 		a.stageFocus = &pr
 		if p := a.panes[pr.key()]; p != nil && a.keyBarShown() && !a.tabletopOn() {
-			a.keyBar(c, s, p, pr)
+			var zoom func()
+			if multi {
+				zoom = func() { st.enlarged = !st.enlarged }
+			}
+			a.keyBar(c, s, p, pr, zoom)
 		}
 	})
 }
@@ -665,8 +669,8 @@ func (a *App) stagePane(c *ui.Context, s *Style, r Route, window, focus string, 
 		if a.terminal(c.Key("t-"+window), s, pr, p, window == focus) && window != focus {
 			a.focusStage(window)
 		}
-		if it != nil && appui.Answerable(it) && !(a.tabletopOn() && window == focus) {
-			row := Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)}
+		if row := (Row{Machine: r.Machine, Agent: ag, Item: it, State: stateOf(ag)}); it != nil && appui.Answerable(it) && !(window == focus && (a.tabletopOn() || a.barAnswers(row))) {
+			row.Since = it.Since
 			w := card.Bounds().W
 			if w == 0 {
 				c.Invalidate()

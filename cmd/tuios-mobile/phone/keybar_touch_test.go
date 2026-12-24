@@ -51,7 +51,11 @@ func TestKeyBarKeepsTheKeyboard(t *testing.T) {
 		typing("a tap on the pane", "", true)
 		f.tt.SetInsets(24, 0, 300, 0)
 		f.rest()
-		for _, key := range []string{"esc", "tab", "ctrl", "ctrl", "alt", "alt", "left", "right", "up", "down"} {
+		keys := []string{"esc", "tab", "ctrl", "ctrl", "alt", "alt", "Actions", "Paste", "Actions", "Prefix", "Back to the actions", "Prefix", "Zoom", "Actions", "Actions"}
+		if size[0] < barMiddle {
+			keys = append(keys, "Arrows")
+		}
+		for _, key := range append(keys, "left", "right", "up", "down") {
 			touch(key, true)
 		}
 		touch("Keyboard", false)
