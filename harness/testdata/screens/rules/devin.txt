@@ -24,7 +24,6 @@ Devin may read files in this directory, even with untrusted content.
 =====
 # harness: devin
 # want: working
-# box: draft
 # how: derived. The composer placeholder during a turn, herdr's
 # guide_while_working.
 ---
@@ -40,7 +39,6 @@ Devin may read files in this directory, even with untrusted content.
 =====
 # harness: devin
 # want: idle
-# box: empty
 # how: derived. The first prompt of a session, herdr's
 # welcome_prompt_footer.
 ---
@@ -49,7 +47,6 @@ Devin may read files in this directory, even with untrusted content.
 =====
 # harness: devin
 # want: idle
-# box: empty
 # how: derived. The prompt mark with the context meter, herdr's
 # live_prompt_footer.
 ---

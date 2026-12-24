@@ -334,7 +334,7 @@ empty  = [
 	'(?:\A|\n)[›»][ \x{00A0}]*(?:Ask Codex to do anything|Ask a follow-up question)?[ \x{00A0}]*(?:\n[^\n]*(?:\? for shortcuts|context left|tab to cycle|for agents\b| · )[^\n]*)?\z',
 	'(?:\A|\n)[›»][ \x{00A0}]*(?:Ask Codex to do anything|Ask a follow-up question)?[ \x{00A0}]*\n[^\n]* · [^\n]*\n[^\n]* for agents\b[^\n]*\z',
 ]
-blocked = ['(?i)(?:^|\n)[ \t]*![ \t]+shell mode\b', '(?m)\S  +esc$']
+blocked = ['(?i)(?:^|\n)(?:[ \t]*|[ \t]*/ commands[ \t]+)! shell mode\b']
 # A narrow pane wraps the status line and the hints over more rows. The
 # placeholder is faint at every width, so it says the box is empty there.
 marker = '\A[›»]'

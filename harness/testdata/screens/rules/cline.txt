@@ -45,7 +45,6 @@ Execute command?
 =====
 # harness: cline
 # want: idle
-# box: empty
 # how: derived. The composer at rest between its rules with the mode hints
 # under it, herdr's composer_idle.
 ---
@@ -61,14 +60,3 @@ Execute command?
 ---
 cline is ready
 >
-=====
-# harness: cline
-# want: idle
-# box: draft
-# how: derived from the idle composer with text typed and not sent.
----
-  The test now allocates its buffer per case.
-────────────────────────────────────────────
-❯ fix the flaky test
-────────────────────────────────────────────
-  Plan/Act (Tab) · Shift+Tab auto-approve

@@ -203,8 +203,8 @@ func TestBoxDraftLeavesFaintTextOut(t *testing.T) {
 	if draft, known := r.BoxDraft("codex", typed, typed); !known || !draft {
 		t.Errorf("codex at 10 columns with typed text: draft %v known %v, want a draft", draft, known)
 	}
-	if _, known := r.BoxDraft("aider", tail, nil); known {
-		t.Errorf("aider has no [prompt_box] block and must not judge a box")
+	if _, known := r.BoxDraft("gemini-cli", tail, nil); known {
+		t.Errorf("gemini-cli has no [prompt_box] block and must not judge a box")
 	}
 	if _, known := r.BoxDraft("claude-code", []string{"no box here"}, nil); known {
 		t.Errorf("a screen with no box must not be judged")

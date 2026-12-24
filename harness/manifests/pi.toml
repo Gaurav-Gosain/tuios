@@ -61,10 +61,11 @@ region   = "bottom_non_empty_lines(6)"
 regex    = ['^\s*[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s+Working\.\.\.\s*$']
 
 [prompt_box]
-region  = "tail"
-present = ['(?:\A|\n)─{3,}[^\n]*\n(?:[^\n]*\n)*?─{3,}\n(?:[^\n]+\n){0,8}[^\n]*%/[^\n]*\z']
-empty   = ['(?:\A|\n)─{3,}\n─{3,}\n(?:[^─\n][^\n]*\n)?[^\n]*%/[^\n]*\z']
-source  = "measured on pi 0.73.1: empty box, draft, shell mode, slash menu and model selector"
+region       = "tail"
+rule_borders = true
+present      = ['(?:\A|\n)(?:[^\n]+\n){0,8}[^\n]*%/[^\n]*\z']
+empty        = ['\A─{3,}\n─{3,}\n(?:[^─→\n][^\n]*\n){0,2}[^\n]*%/[^\n]*\z']
+source       = "measured on pi 0.73.1: empty box, draft, shell mode, slash menu and model selector"
 
 # How a prompt is typed in. Not measured.
 [input]

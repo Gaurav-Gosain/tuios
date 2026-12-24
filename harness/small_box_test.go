@@ -256,7 +256,7 @@ func TestMailChecksFormsBeyondTheInputRegion(t *testing.T) {
 		if got := r.ReadMailBox(id, box, nil, 0); !got.Known || got.Draft {
 			t.Errorf("%s: ordinary hint held the mail: %+v", id, got)
 		}
-		for _, line := range []string{"Enter to select", "  ❯ 2. Keep the change"} {
+		for _, line := range []string{"  ❯ 1. Select this option", "  ❯ 2. Keep the change"} {
 			tail := []string{line}
 			for range r.ScreenLines(id) {
 				tail = append(tail, "  wrapped text")

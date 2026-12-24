@@ -97,18 +97,6 @@ none_of  = [
   { all = ["guide devin while it works"] },
 ]
 
-[prompt_box]
-region  = "tail"
-present = [
-	'(?:\A|\n)[ \t]*❭[^\n]*(?:\n[^\n]+){0,6}\n[ \t]*context:[^\n]*%[^\n]*\z',
-	'(?:\A|\n)[ \t]*❭[^\n]*(?:\n[^\n]+){0,6}\z',
-]
-empty   = [
-	'(?:\A|\n)[ \t]*❭\n[ \t]*context:[^\n]*%[^\n]*\z',
-	'(?:\A|\n)[ \t]*❭[ \t]+Ask Devin to build features, fix bugs, or explain your code\z',
-]
-source  = "derived from testdata/screens/rules/devin.txt: welcome placeholder, live prompt over context meter, and working placeholder"
-
 # How a prompt is typed in. Not measured.
 [input]
 submit          = "cr"

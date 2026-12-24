@@ -85,12 +85,6 @@ region   = "bottom_non_empty_lines(12)"
 regex    = ['^\s*❯(?:\s.*)?$']
 all      = ["─", "(tab)", "shift+tab"]
 
-[prompt_box]
-region  = "tail"
-present = ['(?:\A|\n)─{3,}\n[ \t]*❯[^\n]*(?:\n[^\n─][^\n]*)*\n─{3,}\n[ \t]*Plan/Act \(Tab\)[^\n]*\z']
-empty   = ['(?:\A|\n)─{3,}\n[ \t]*❯\n─{3,}\n[ \t]*Plan/Act \(Tab\)[^\n]*\z']
-source  = "derived from testdata/screens/rules/cline.txt: framed prompt above the Plan/Act footer"
-
 # How a prompt is typed in. Not measured: the prompt sits behind a signed-in
 # session on the machine these values were written on.
 [input]

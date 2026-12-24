@@ -6,10 +6,10 @@ import (
 )
 
 type boxRuleScreen struct {
-	name   string
-	rows   string
-	faint  string
-	takes  bool
+	name  string
+	rows  string
+	faint string
+	takes bool
 }
 
 type boxRuleSuite struct {
@@ -59,10 +59,9 @@ func registryWithoutBoxRule(r *Registry, id string) *Registry {
 
 const (
 	testRule44 = "────────────────────────────────────────────"
+	testRule78 = "──────────────────────────────────────────────────────────────────────────────"
 	testHalfUp = "╻▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄"
 	testHalfDn = "╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
-	testTopRnd = "╭──────────────────────────────────────────────╮"
-	testBotRnd = "╰──────────────────────────────────────────────╯"
 )
 
 var promptBoxRuleSuites = []boxRuleSuite{
@@ -106,22 +105,22 @@ var promptBoxRuleSuites = []boxRuleSuite{
 		cases: []boxRuleScreen{
 			{
 				name:  "empty",
-				rows:  testRule44 + "\n\n" + testRule44 + "\n~/x\n0.0%/128k (auto)                                                   (fake) fake",
+				rows:  testRule78 + "\n\n" + testRule78 + "\n~/x\n0.0%/128k (auto)                                                   (fake) fake",
 				takes: true,
 			},
 			{
 				name:  "draft",
-				rows:  testRule44 + "\nhello there\n" + testRule44 + "\n~/x\n0.0%/128k (auto)                                                   (fake) fake",
+				rows:  testRule78 + "\nhello there\n" + testRule78 + "\n~/x\n0.0%/128k (auto)                                                   (fake) fake",
 				takes: false,
 			},
 			{
 				name:  "menu open",
-				rows:  "  Select model\n  ↑↓ navigate · enter select · esc close\n" + testRule44 + "\n\n" + testRule44 + "\n~/x\n0.0%/128k (auto)                                                   (fake) fake",
+				rows:  "  Select model\n  → fake [fake] ✓\n  ↑↓ navigate · enter select · esc close\n" + testRule78 + "\n\n" + testRule78 + "\n~/x\n0.0%/128k (auto)                                                   (fake) fake",
 				takes: false,
 			},
 			{
 				name:  "shell mode",
-				rows:  testRule44 + "\n!\n" + testRule44 + "\n~/x\n0.0%/128k (auto)                                                   (fake) fake",
+				rows:  testRule78 + "\n!\n" + testRule78 + "\n~/x\n0.0%/128k (auto)                                                   (fake) fake",
 				takes: false,
 			},
 			{
@@ -131,7 +130,7 @@ var promptBoxRuleSuites = []boxRuleSuite{
 			},
 			{
 				name:  "working",
-				rows:  " now slowly\n ⠧ Working...\n" + testRule44 + "\n\n" + testRule44 + "\n~/x\n↑9 ↓5 0.0%/128k (auto)                                             (fake) fake",
+				rows:  " now slowly\n ⠧ Working...\n" + testRule78 + "\n\n" + testRule78 + "\n~/x\n↑9 ↓5 0.0%/128k (auto)                                             (fake) fake",
 				takes: false,
 			},
 		},
@@ -202,181 +201,6 @@ var promptBoxRuleSuites = []boxRuleSuite{
 			{
 				name:  "working",
 				rows:  "● Reading src/main.go\n∙ Thinking (Esc to cancel)",
-				takes: false,
-			},
-		},
-	},
-	{
-		harness: "gemini-cli",
-		cases: []boxRuleScreen{
-			{
-				name:  "empty",
-				rows:  "✦ The tests pass.\n" + testTopRnd + "\n│ >   Type your message or @path/to/file       │\n" + testBotRnd + "\n~/dev/tuios (main*)  gemini-2.5-pro (98% context left)",
-				takes: true,
-			},
-			{
-				name:  "draft",
-				rows:  "✦ The tests pass.\n" + testTopRnd + "\n│ >   fix the flaky test                       │\n" + testBotRnd + "\n~/dev/tuios (main*)  gemini-2.5-pro (98% context left)",
-				takes: false,
-			},
-			{
-				name:  "menu open",
-				rows:  "✦ The tests pass.\n" + testTopRnd + "\n│ >   Type your message or @path/to/file       │\n" + testBotRnd + "\n  ↑/↓ to navigate · enter to select · esc to close",
-				takes: false,
-			},
-			{
-				name:  "shell mode",
-				rows:  "✦ The tests pass.\n" + testTopRnd + "\n│ !   ls -la                                   │\n" + testBotRnd + "\n~/dev/tuios (main*)  gemini-2.5-pro (98% context left)",
-				takes: false,
-			},
-			{
-				name:  "question",
-				rows:  "│ Allow execution of: 'go'?           │\n│   1. Yes, allow once                │\n│ ● 2. Yes, allow always ...          │\n│   3. No, suggest changes (esc)      │",
-				takes: false,
-			},
-			{
-				name:  "working",
-				rows:  "⠏ Thinking about the test layout (esc to cancel, 4s)\n" + testTopRnd + "\n│ >   Type your message or @path/to/file       │\n" + testBotRnd + "\n~/dev/tuios (main*)  gemini-2.5-pro (98% context left)",
-				takes: false,
-			},
-		},
-	},
-	{
-		harness: "qwen",
-		cases: []boxRuleScreen{
-			{
-				name:  "empty",
-				rows:  "  The build is green.\n> Type your message or @path/to/file",
-				takes: true,
-			},
-			{
-				name:  "draft",
-				rows:  "  The build is green.\n> fix the flaky test",
-				takes: false,
-			},
-			{
-				name:  "menu open",
-				rows:  "  Commands\n  ↑/↓ to navigate · enter to select · esc to close\n> Type your message or @path/to/file",
-				takes: false,
-			},
-			{
-				name:  "shell mode",
-				rows:  "  The build is green.\n" + testTopRnd + "\n│ !   ls -la                                   │\n" + testBotRnd,
-				takes: false,
-			},
-			{
-				name:  "question",
-				rows:  "  Which package should I start with?\n› 1. internal/session\n  2. internal/harness\n↑/↓: move · Enter: select",
-				takes: false,
-			},
-			{
-				name:  "working",
-				rows:  "⠹ Reading files (12s · esc to cancel)\n" + testTopRnd + "\n│ >   Type your message or @path/to/file       │\n" + testBotRnd,
-				takes: false,
-			},
-		},
-	},
-	{
-		harness: "cline",
-		cases: []boxRuleScreen{
-			{
-				name:  "empty",
-				rows:  "  The test now allocates its buffer per case.\n" + testRule44 + "\n❯\n" + testRule44 + "\n  Plan/Act (Tab) · Shift+Tab auto-approve",
-				takes: true,
-			},
-			{
-				name:  "draft",
-				rows:  "  The test now allocates its buffer per case.\n" + testRule44 + "\n❯ fix the flaky test\n" + testRule44 + "\n  Plan/Act (Tab) · Shift+Tab auto-approve",
-				takes: false,
-			},
-			{
-				name:  "menu open",
-				rows:  "  Commands\n  ↑/↓ to navigate · enter to select · esc to close\n" + testRule44 + "\n❯\n" + testRule44 + "\n  Plan/Act (Tab) · Shift+Tab auto-approve",
-				takes: false,
-			},
-			{
-				name:  "shell mode",
-				rows:  "  The test now allocates its buffer per case.\n" + testRule44 + "\n! ls\n" + testRule44 + "\n  Plan/Act (Tab) · Shift+Tab auto-approve",
-				takes: false,
-			},
-			{
-				name:  "question",
-				rows:  "  Which color?\n    Blue\n  ❯ Green\n    Red\n    Type a response...\n  ↑/↓ navigate, Enter to select, 1-3 to pick",
-				takes: false,
-			},
-			{
-				name:  "working",
-				rows:  "  > fix the flaky test\n  ⠼ Reading src/main.go",
-				takes: false,
-			},
-		},
-	},
-	{
-		harness: "devin",
-		cases: []boxRuleScreen{
-			{
-				name:  "empty",
-				rows:  "  The test now allocates its buffer per case.\n❭\n  context: 12% · opus",
-				takes: true,
-			},
-			{
-				name:  "draft",
-				rows:  "  The test now allocates its buffer per case.\n❭ fix the flaky test\n  context: 12% · opus",
-				takes: false,
-			},
-			{
-				name:  "menu open",
-				rows:  "  Commands\n  ↑/↓ to navigate · enter to select · esc to close\n❭\n  context: 12% · opus",
-				takes: false,
-			},
-			{
-				name:  "shell mode",
-				rows:  "  The test now allocates its buffer per case.\n! ls\n  context: 12% · opus",
-				takes: false,
-			},
-			{
-				name:  "question",
-				rows:  "  exec go test ./...\n  Approve once   Select   Confirm   Esc cancel",
-				takes: false,
-			},
-			{
-				name:  "working",
-				rows:  "  Reading src/main.go\n❭ Guide Devin while it works",
-				takes: false,
-			},
-		},
-	},
-	{
-		harness: "kiro",
-		cases: []boxRuleScreen{
-			{
-				name:  "empty",
-				rows:  "  Done. The stack deploys to us-east-1.\n> Ask a question or describe a task ↵",
-				takes: true,
-			},
-			{
-				name:  "draft",
-				rows:  "  Done. The stack deploys to us-east-1.\n> fix the flaky test",
-				takes: false,
-			},
-			{
-				name:  "menu open",
-				rows:  "  Done. The stack deploys to us-east-1.\n> Ask a question or describe a task ↵\nesc to close",
-				takes: false,
-			},
-			{
-				name:  "shell mode",
-				rows:  "  Done. The stack deploys to us-east-1.\n! ls",
-				takes: false,
-			},
-			{
-				name:  "question",
-				rows:  "  Which region should the stack deploy to?\n  ↑↓ to navigate · enter to submit · esc to cancel",
-				takes: false,
-			},
-			{
-				name:  "working",
-				rows:  "  Reading src/main.go\n  Kiro is working · type to steer · ctrl+s to queue",
 				takes: false,
 			},
 		},
@@ -456,12 +280,15 @@ var promptBoxRuleSuites = []boxRuleSuite{
 	},
 }
 
-// TestPromptBoxRulesTable checks every box rule against empty, draft, open
-// menu, shell mode, question and working screens.
+// TestPromptBoxRulesTable checks every measured box rule against empty, draft,
+// open menu, shell mode, question and working screens. Harnesses without a
+// measured empty-box recording must not ship a box rule.
 func TestPromptBoxRulesTable(t *testing.T) {
 	r := testRegistry(t)
-	if r.HasBoxRule("kilo") {
-		t.Error("kilo has no empty-box recording and must not carry a prompt_box rule")
+	for _, id := range []string{"kilo", "cline", "gemini-cli", "devin", "kiro", "qwen"} {
+		if r.HasBoxRule(id) {
+			t.Errorf("%s has no measured empty-box recording and must not carry a prompt_box rule", id)
+		}
 	}
 	for _, suite := range promptBoxRuleSuites {
 		t.Run(suite.harness, func(t *testing.T) {
@@ -513,8 +340,69 @@ func TestPromptBoxRulesFailWithoutRule(t *testing.T) {
 	}
 }
 
-// TestPromptBoxTrapEdgeCases checks the command-palette, shell-mode and
-// boundary cases across Claude Code, Codex and the measured harnesses.
+// TestTranscriptReplyNeverCountsAsMenu holds all 11 harnesses with a box rule
+// to reply prose mentioning key hints above an empty box.
+func TestTranscriptReplyNeverCountsAsMenu(t *testing.T) {
+	r := testRegistry(t)
+	emptyBoxes := []struct {
+		harness string
+		rows    string
+		faint   string
+	}{
+		{"claude-code", testRule44 + "\n❯\n" + testRule44 + "\n  ? for shortcuts", ""},
+		{"codex", "› Ask Codex to do anything\n  ? for shortcuts                        100% context left", "Ask Codex to do anything"},
+		{"antigravity", testRule44 + "\n>\n" + testRule44 + "\n? for shortcuts   auto · Gemini Neon · high", ""},
+		{"vibe", testRule44 + "\n>\n" + testRule44, ""},
+		{"omp", "╰─", ""},
+		{"letta", "›", ""},
+		{"maki", "❯\n [BUILD] claude-sonnet · 12k", ""},
+		{"opencode", "  ┃\n  ┃\n  ┃\n  ┃  Build · Fake Fake\n  " + testHalfDn + "\n  ~/x                                               14 (0%)  ctrl+p commands", ""},
+		{"pi", testRule78 + "\n\n" + testRule78 + "\n~/x\n0.0%/128k (auto)                                                   (fake) fake", ""},
+		{"crush", "   > Ready...\n :::\n :::\n  ▼ NORMAL   tab change focus • / or ctrl+p commands • shift+tab mode …", ""},
+		{"copilot", " ~/x\n" + testHalfUp + "\n┃\n" + testHalfDn + "\n Interactive · Manual Approval · / commands · ? help · tab next tab", ""},
+	}
+	replies := []struct {
+		name string
+		text string
+	}{
+		{"use esc to close directly above", "  Use Esc to close the editor."},
+		{"use esc to close earlier", "  Use Esc to close the editor.\n  Done."},
+		{"esc to cancel in reply", "  Use esc to cancel the operation."},
+		{"bare esc to cancel in reply", "  esc to cancel"},
+		{"arrow keys to navigate in reply", "  Use arrow keys to navigate the file."},
+		{"bare arrow keys to navigate in reply", "  arrow keys to navigate"},
+		{"press enter and esc prose", "• Press enter to select.\nUse esc to close the editor."},
+		{"key binding hint line", "  Key binding       esc"},
+	}
+	for _, box := range emptyBoxes {
+		t.Run(box.harness, func(t *testing.T) {
+			if !r.HasBoxRule(box.harness) {
+				t.Fatalf("%s has no [prompt_box] rule", box.harness)
+			}
+			for _, rep := range replies {
+				t.Run(rep.name, func(t *testing.T) {
+					screen, shown := splitBoxScreen(rep.text+"\n"+box.rows, box.faint)
+					got := r.ReadMailBox(box.harness, screen, shown, 0)
+					if !got.Known || got.Draft || got.Form {
+						t.Errorf("reply %q blocked box reader: ReadMailBox=%+v ReadBox=%+v",
+							rep.text, got, r.ReadBox(box.harness, screen, shown, 0))
+					}
+					tail := screen
+					if n := r.ScreenLines(box.harness); n > 0 && len(tail) > n {
+						tail = tail[len(tail)-n:]
+					}
+					if state, _, ok := r.Classify(box.harness, tail); (!ok || state != "working") && !mailTakesScreen(r, box.harness, screen, shown) {
+						t.Errorf("reply %q blocked mail (state=%q): ReadMailBox=%+v", rep.text, state, got)
+					}
+				})
+			}
+		})
+	}
+}
+
+// TestPromptBoxTrapEdgeCases checks the command-palette, shell-mode, faint
+// placeholder and border-width edge cases across Claude Code, Codex and the
+// measured harnesses.
 func TestPromptBoxTrapEdgeCases(t *testing.T) {
 	r := testRegistry(t)
 	bar := testHalfDn + "\n  ~/x      ctrl+p commands"
@@ -526,9 +414,9 @@ func TestPromptBoxTrapEdgeCases(t *testing.T) {
 		takes   bool
 	}{
 		{
-			name:    "claude palette above empty box",
+			name:    "claude menu above empty box with selected row and footer",
 			harness: "claude-code",
-			rows:    "  Search commands                                  esc\n" + testRule44 + "\n❯\n" + testRule44 + "\n  ? for shortcuts",
+			rows:    "  ❯ /model\n    /help\n  ↑/↓ to navigate · enter to select · esc to close\n" + testRule44 + "\n❯\n" + testRule44 + "\n  ? for shortcuts",
 			takes:   false,
 		},
 		{
@@ -536,6 +424,12 @@ func TestPromptBoxTrapEdgeCases(t *testing.T) {
 			harness: "claude-code",
 			rows:    testRule44 + "\n! Enter bash command\n" + testRule44 + "\n  ! for bash mode",
 			faint:   "! Enter bash command",
+			takes:   false,
+		},
+		{
+			name:    "claude shortcuts overlay with bash mode on right",
+			harness: "claude-code",
+			rows:    testRule44 + "\n❯\n" + testRule44 + "\n  / for commands   ! for bash mode",
 			takes:   false,
 		},
 		{
@@ -548,6 +442,13 @@ func TestPromptBoxTrapEdgeCases(t *testing.T) {
 			name:    "codex shortcuts overlay showing shell mode",
 			harness: "codex",
 			rows:    "• Done.\n› Ask Codex to do anything\n  ! shell mode             / commands",
+			faint:   "Ask Codex to do anything",
+			takes:   false,
+		},
+		{
+			name:    "codex shortcuts overlay with shell mode on right",
+			harness: "codex",
+			rows:    "• Done.\n› Ask Codex to do anything\n  / commands    ! shell mode",
 			faint:   "Ask Codex to do anything",
 			takes:   false,
 		},
@@ -577,15 +478,21 @@ func TestPromptBoxTrapEdgeCases(t *testing.T) {
 			takes:   false,
 		},
 		{
+			name:    "pi draft ending in short dashes",
+			harness: "pi",
+			rows:    testRule78 + "\nnotes for the report\n───\n" + testRule78 + "\n~/x\n0.0%/128k (auto)",
+			takes:   false,
+		},
+		{
 			name:    "pi scrolled hidden lines",
 			harness: "pi",
-			rows:    "─── ↑ 2 more ───────\n\n" + testRule44 + "\n~/x\n0.0%/128k (auto)",
+			rows:    "─── ↑ 2 more ─────────────────────────────────────────────────────────────────\n\n" + testRule78 + "\n~/x\n0.0%/128k (auto)",
 			takes:   false,
 		},
 		{
 			name:    "pi missing context footer",
 			harness: "pi",
-			rows:    testRule44 + "\n\n" + testRule44,
+			rows:    testRule78 + "\n\n" + testRule78,
 			takes:   false,
 		},
 		{
@@ -601,22 +508,24 @@ func TestPromptBoxTrapEdgeCases(t *testing.T) {
 			takes:   false,
 		},
 		{
+			name:    "crush faint Ready for instructions",
+			harness: "crush",
+			rows:    "   > Ready for instructions\n :::\n :::\n tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+m models …",
+			faint:   "Ready for instructions",
+			takes:   true,
+		},
+		{
+			name:    "crush faint Ready...",
+			harness: "crush",
+			rows:    "   > Ready...\n :::\n :::\n  ▼ NORMAL   tab change focus • / or ctrl+p commands",
+			faint:   "Ready...",
+			takes:   true,
+		},
+		{
 			name:    "copilot two blank rows",
 			harness: "copilot",
 			rows:    testHalfUp + "\n┃\n┃\n" + testHalfDn + "\n Interactive · Manual Approval · / commands · ? help",
 			takes:   false,
-		},
-		{
-			name:    "devin welcome placeholder",
-			harness: "devin",
-			rows:    "  Devin CLI\n❭ Ask Devin to build features, fix bugs, or explain your code",
-			takes:   true,
-		},
-		{
-			name:    "qwen framed empty box",
-			harness: "qwen",
-			rows:    testTopRnd + "\n│ >   Type your message or @path/to/file       │\n" + testBotRnd,
-			takes:   true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

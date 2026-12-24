@@ -118,12 +118,6 @@ glob    = "*/chats/session-*.json*"
 exclude = ["*.json[^l]*", "*.jsonl?*"]
 verify  = ["cwd"]
 
-[prompt_box]
-region  = "prompt_box"
-present = ['\A[ \t]*│[ \t]*>(?:[ \t]|│|$)']
-empty   = ['\A[ \t]*│[ \t]*>(?:[ \t]+Type your message or @path/to/file)?[ \t]*│?\z']
-source  = "derived from testdata/screens/gemini-cli-idle.txt: rounded prompt box with placeholder"
-
 [input]
 submit          = "cr"
 bracketed_paste = true

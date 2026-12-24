@@ -74,9 +74,9 @@ deny           = { keys = ["d"] }
 # carriage return as Enter and a line feed as Ctrl+J.
 [prompt_box]
 region  = "tail"
-present = ['(?:\A|\n)[ \t]*>[ \t]+[^\n]*(?:\n[ \t]*:::[^\n]*)+\n[^\n]+\z']
+present = ['(?:\A|\n)[ \t]*>[ \t]*[^\n]*(?:\n[ \t]*:::[^\n]*)+\n[^\n]+\z']
 blocked = ['╭─|╰─']
-empty   = ['(?:\A|\n)[ \t]*>[ \t]+(?:Ready!|Ready\.\.\.|Ready\?|Ready for instructions)\n(?:[ \t]*:::\n)+[^\n]*/ or ctrl\+p commands[^\n]*\z']
+empty   = ['(?:\A|\n)[ \t]*>(?:[ \t]+(?:Ready!|Ready\.\.\.|Ready\?|Ready for instructions))?\n(?:[ \t]*:::\n)+[^\n]*/ or ctrl\+p commands[^\n]*\z']
 source  = "measured on crush 0.97.2 and 1.1.0: empty box, draft, command palette, shell mode and working screen"
 
 [input]

@@ -147,18 +147,6 @@ glob    = "*.jsonl"
 exclude = ["*.ledger.jsonl"]
 verify  = ["cwd"]
 
-[prompt_box]
-region  = "tail"
-present = [
-	'(?:\A|\n)[ \t]*╭─{3,}[^\n]*\n[ \t]*│[ \t]*>(?:[ \t]|│|$)[^\n]*(?:\n[ \t]*│[^\n]*)*\n[ \t]*╰─{3,}[^\n]*(?:\n[^\n]+){0,3}\z',
-	'(?:\A|\n)[ \t]*>[ \t]*[^\n]*\z',
-]
-empty   = [
-	'(?:\A|\n)[ \t]*╭─{3,}[^\n]*\n[ \t]*│[ \t]*>(?:[ \t]+Type your message or @path/to/file)?[ \t]*│?\n[ \t]*╰─{3,}[^\n]*(?:\n[^\n]+){0,3}\z',
-	'(?:\A|\n)[ \t]*>[ \t]+Type your message or @path/to/file\z',
-]
-source  = "derived from testdata/screens/rules/qwen.txt: framed and bare prompt with placeholder"
-
 [input]
 submit          = "cr"
 bracketed_paste = true
