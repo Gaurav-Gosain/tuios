@@ -3,6 +3,7 @@
 package session
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -271,19 +272,18 @@ func TestAnUpgradeWaitsForAFailedSessionSave(t *testing.T) {
 	}
 }
 
-// TestTheInboxGivesThePersonsPanesTheirAccessAgain: after a save that failed
-// and a restart, one answer at an attached client gives the default access back
-// to the panes of the person, and to no agent, no pane that an agent started
-// and no pane with a list of its own. A pane cannot give the answer.
-func TestTheInboxGivesThePersonsPanesTheirAccessAgain(t *testing.T) {
+// TestAPaneGetsItsLostAccessOnlyInTheDialog: after a save that failed, each
+// pane starts without access. The note names them. An answer in the dialog
+// gives one pane what it had, and the note goes on to the next. No verb from a
+// pane gives the access, and no answer from a pane counts.
+func TestAPaneGetsItsLostAccessOnlyInTheDialog(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
 	defer useResurrectionDir(t.TempDir())()
-	ref := &PaneRef{Session: "crew", Window: "agent"}
 	windows := []WindowState{
-		{ID: "shell-1", CustomName: "build", ByPerson: true}, {ID: "shell-2", CustomName: "logs", ByPerson: true},
-		{ID: "agent", AgentHarness: "claude-code", AgentSessionID: "c1", ByPerson: true},
-		{ID: "child", StartedBy: ref}, {ID: "limited", Grants: []string{"read"}, ByPerson: true},
-		{ID: "unknown", CustomName: "unknown"},
+		{ID: "shell-1", CustomName: "build"},
+		{ID: "agent-1", CustomName: "coder", Grants: []string{"read", "write"}, StartedBy: &PaneRef{Session: "crew", Window: "shell-1"}},
+		{ID: "none-1", CustomName: "held", Grants: []string{grantNone}},
+		{ID: "logs-1", CustomName: "logs"}, {ID: "web-1", CustomName: "web"}, {ID: "last-1", CustomName: "last"},
 	}
 	for i := range windows {
 		windows[i].Width, windows[i].Height = 40, 10
@@ -295,69 +295,106 @@ func TestTheInboxGivesThePersonsPanesTheirAccessAgain(t *testing.T) {
 	if !lockSaved(path) {
 		t.Fatal("not locked")
 	}
-	start := func() (*Daemon, string, *AttentionItem) {
+	start := func() *Daemon {
 		t.Helper()
 		d := NewDaemon(&DaemonConfig{Version: "test"})
 		if err := d.Start(); err != nil {
 			t.Fatal(err)
 		}
-		var found *AttentionItem
+		return d
+	}
+	start().Stop()
+	d := start()
+	defer d.Stop()
+	sp, err := GetSocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	offers := func() (out []AttentionItem) {
 		for _, it := range openItems(t, d.attention) {
-			if it.Session == "crew" && it.Access != nil && it.Access.Kind == AccessRestore {
-				found = &it
-			} else if it.Session == "crew" && it.Name == "Saved access" {
-				t.Errorf("a second entry says the same: %+v", it)
+			if it.Session == "crew" && it.Access != nil {
+				out = append(out, it)
 			}
 		}
-		sp, err := GetSocketPath()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return d, sp, found
+		return out
 	}
-	first, _, it := start()
-	first.Stop()
-	if it == nil || it.Session != "crew" {
-		t.Fatalf("the Inbox offers %+v", it)
-	}
-	d, sp, it := start()
-	defer d.Stop()
-	if it == nil {
-		t.Fatal("the offer is gone after a second restart")
-	}
-	meaning := it.Access.Who
-	for word, want := range map[string]bool{"build (": true, "logs (": true, "agent)": false, "child": false, "limited": false, "unknown": false} {
-		if strings.Contains(meaning, word) != want {
-			t.Errorf("the offer names %q: %v in %q", word, !want, meaning)
-		}
-	}
-	holds := func(id string) Grants { g, _ := d.manager.grants.effective(id); return g }
-	say := func(from string, nonce string) map[string]any {
-		d.setApprovalPeer(func(*connState) (bool, string) { return from != "", from })
-		return callVerb(t, dialVerb(t, sp), "answer-ask", map[string]any{
-			"request_id": it.RequestID, "answer": "Yes", "human_nonce": nonce, "upgrade_dialog": true,
+	offered := func(window string) AttentionItem {
+		t.Helper()
+		var got []AttentionItem
+		eventually(t, "the Inbox offers "+window, 10*time.Second*testDeadlineScale, func() bool {
+			got = offers()
+			return len(got) == 1 && got[0].Window == window
 		})
+		return got[0]
 	}
-	d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
+	from := ""
+	d.setApprovalPeer(func(*connState) (bool, string) { return from != "", from })
 	nonce := attachTUI(t, sp, "crew").HumanNonce()
-	if e := say("shell-1", ""); e["error"] == nil {
-		t.Error("a pane gave itself the access")
+	call := func(pane, verb string, params map[string]any) map[string]any {
+		from = pane
+		defer func() { from = "" }()
+		return callVerb(t, dialVerb(t, sp), verb, params)
 	}
-	if g := holds("shell-1"); g != 0 {
-		t.Fatalf("before the answer a pane holds %v", g)
+	answer := func(it AttentionItem, word string) map[string]any {
+		return map[string]any{"request_id": it.RequestID, "answer": word, "human_nonce": nonce, "upgrade_dialog": true}
 	}
-	result(t, say("", nonce))
-	eventually(t, "the panes of the person hold the default", 10*time.Second*testDeadlineScale, func() bool {
-		return holds("shell-1").Has(GrantAdmin) && holds("shell-2").Has(GrantAdmin)
-	})
-	for _, id := range []string{"agent", "child", "limited", "unknown"} {
-		if g := holds(id); g != 0 {
-			t.Errorf("%s holds %v", id, g)
+	holding := func(want map[string]string) {
+		t.Helper()
+		for _, w := range windows {
+			if g, _ := d.manager.grants.effective(w.ID); g.String() != cmp.Or(want[w.ID], grantNone) {
+				t.Errorf("%s holds %s, want %s", w.ID, g, cmp.Or(want[w.ID], grantNone))
+			}
 		}
 	}
-	if d.attention.offersAccess("crew") || len(droppedPanes(d.manager.GetSession("crew").GetState())) != 0 {
-		t.Error("the offer stays after the answer")
+
+	it := offered("shell-1")
+	for _, name := range []string{"build", "coder", "logs", "web", "last"} {
+		if !strings.Contains(it.Summary, name) {
+			t.Errorf("the note does not name %s: %q", name, it.Summary)
+		}
 	}
+	if strings.Contains(it.Summary, "held") || len(it.Summary) > attentionMaxSummary {
+		t.Errorf("the note: %q", it.Summary)
+	}
+	bare := answer(it, giveAccessYes)
+	delete(bare, "upgrade_dialog")
+	crew := func(more map[string]any) map[string]any { more["session"] = "crew"; return more }
+	for _, try := range []struct {
+		pane, verb string
+		params     map[string]any
+	}{
+		{"agent-1", "answer-ask", answer(it, giveAccessYes)},
+		{"shell-1", "answer-ask", answer(it, giveAccessYes)},
+		{"", "answer-ask", bare},
+		{"shell-1", "set-pane-grants", crew(map[string]any{"window": "shell-1", "reset": true})},
+		{"agent-1", "set-pane-grants", crew(map[string]any{"window": "agent-1", "grants": []string{"read"}})},
+		{"agent-1", "new-window", crew(map[string]any{})},
+		{"shell-1", "start-agent", crew(map[string]any{"agent": "sleep 600", "no_wait": true})},
+		{"shell-1", "apply-config", map[string]any{}},
+	} {
+		if e := call(try.pane, try.verb, try.params); e["error"] == nil {
+			t.Errorf("%s from %q was not refused: %v", try.verb, try.pane, e)
+		}
+	}
+	holding(nil)
+
+	result(t, call("", "answer-ask", answer(offered("shell-1"), giveAccessYes)))
+	it = offered("agent-1")
+	holding(map[string]string{"shell-1": "admin"})
+	if !strings.Contains(strings.Join(it.Access.Meaning, " "), "read,write") {
+		t.Errorf("the dialog does not say what the pane gets: %q", it.Access.Meaning)
+	}
+	result(t, call("", "answer-ask", answer(it, giveAccessYes)))
+	it = offered("logs-1")
+	result(t, call("", "answer-ask", answer(it, "No")))
+	offered("web-1")
+	result(t, call("", "close-window", crew(map[string]any{"window": "web-1"})))
+	offered("last-1")
+	windows = slices.DeleteFunc(windows, func(w WindowState) bool { return w.ID == "web-1" })
+	holding(map[string]string{"shell-1": "admin", "agent-1": "read,write"})
+	result(t, call("", "set-pane-grants", crew(map[string]any{"window": "last-1", "grants": []string{"read"}})))
+	eventually(t, "the note is gone", 10*time.Second*testDeadlineScale, func() bool { return len(offers()) == 0 })
+	holding(map[string]string{"shell-1": "admin", "agent-1": "read,write", "last-1": "read"})
 }
 
 // TestAStopSaysWhatWasNotSaved: kill-server reads what the daemon left beside

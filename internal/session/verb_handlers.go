@@ -882,7 +882,6 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 			}
 			keys = canonical
 		}
-		d.steerClient(cs, tui)
 		res, err := d.routeToTUISync(tui, uuid.New().String(), &RemoteCommandPayload{
 			CommandType: "send_keys",
 			Keys:        keys,

@@ -188,7 +188,6 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 		}
 	}
 
-	d.steerClient(cs, tuiClient)
 	forwarded := cs.clientID != tuiClient.clientID
 	if forwarded {
 		d.pendingRequestsMu.Lock()

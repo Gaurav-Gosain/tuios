@@ -550,7 +550,7 @@ func (d *Daemon) readAccess(adopted bool) {
 	}
 	if dropped > 0 {
 		logPrintf("%s", savedAccessDropped)
-		d.attention.noteAccessDropped("", savedAccessDropped)
+		d.attention.noteAccessDropped()
 	}
 	s.saveLocked()
 }

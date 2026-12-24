@@ -40,9 +40,9 @@ func openVerbs(repo, pane, tag string) map[string]map[string]any {
 	}
 }
 
-// TestEveryNewPaneSaysWhoOpenedIt: each verb that opens a pane writes who asked
-// for it with the pane. A caller that is no pane and not the person leaves
-// both records empty.
+// TestEveryNewPaneSaysWhoOpenedIt: each verb that opens a pane writes the pane
+// that asked for it, and one more than its depth. A caller that is no pane
+// leaves no record.
 func TestEveryNewPaneSaysWhoOpenedIt(t *testing.T) {
 	repo := testutil.GitRepo(t)
 	d, _, a1, _, _ := scopeFixture(t)
@@ -54,14 +54,12 @@ func TestEveryNewPaneSaysWhoOpenedIt(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name, pane string
-		person     bool
 		set        func(*connState)
 	}{
-		{name: "person", person: true},
+		{name: "person"},
 		{name: "pane", pane: a1},
 		{name: "token", set: token},
 		{name: "link", set: func(cs *connState) { cs.viaLink = true }},
-		{name: "steered", set: func(cs *connState) { cs.steered.Store(true) }},
 		{name: "inside", set: func(cs *connState) { cs.peerPID = 0 }},
 	} {
 		for verb, params := range openVerbs(repo, a1, c.name) {
@@ -79,8 +77,8 @@ func TestEveryNewPaneSaysWhoOpenedIt(t *testing.T) {
 				}
 				made++
 				byPane := w.StartedBy != nil && w.StartedBy.Window == a1 && w.ChainDepth == 1
-				if w.ByPerson != c.person || byPane != (c.pane != "") || c.pane == "" && w.StartedBy != nil {
-					t.Errorf("%s from the %s: by person %v, started by %+v at depth %d", verb, c.name, w.ByPerson, w.StartedBy, w.ChainDepth)
+				if byPane != (c.pane != "") || c.pane == "" && w.StartedBy != nil {
+					t.Errorf("%s from the %s: started by %+v at depth %d", verb, c.name, w.StartedBy, w.ChainDepth)
 				}
 			}
 			if made == 0 {
@@ -109,39 +107,6 @@ func TestEveryPaneStartsInOnePlace(t *testing.T) {
 		}
 		if n := len(calls.FindAll(data, -1)); n > 0 && !slices.Contains(allowed, f) && !regexp.MustCompile("_test\\.go$").MatchString(f) {
 			t.Errorf("%s makes a pane %d times. Use startWindow", f, n)
-		}
-	}
-}
-
-// TestAClientThatAnAgentSteersOpensNoPaneOfThePerson: run-command and
-// send-keys act through the attached client, so the client's later panes do
-// not count as the person's.
-func TestAClientThatAnAgentSteersOpensNoPaneOfThePerson(t *testing.T) {
-	d, sp, a1, _, _ := scopeFixture(t)
-	d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
-	attachTUI(t, sp, "a")
-	tui := d.findTUIClient(d.manager.GetSession("a").ID)
-	if tui == nil {
-		t.Fatal("no client")
-	}
-	person := &connState{clientID: "person", peerPID: os.Getpid()}
-	if d.steerClient(person, tui); !d.openerOf(tui).byPerson {
-		t.Error("the person's own command marks the client")
-	}
-	agent := &connState{clientID: "agent", peerPID: os.Getpid()}
-	agent.paneBound.Store(&a1)
-	far := &connState{clientID: "far", viaLink: true}
-	for _, call := range []struct {
-		cs     *connState
-		verb   string
-		params map[string]any
-	}{
-		{agent, "run-command", map[string]any{"session": "a", "command": "ShowNotification", "args": []string{"x"}}},
-		{far, "send-keys", map[string]any{"session": "a", "keys": "ctrl+b"}},
-	} {
-		tui.steered.Store(false)
-		if out, verr := verbRegistry()[call.verb].handler(d, call.cs, []byte(jsonParams(call.params))); d.openerOf(tui).byPerson {
-			t.Errorf("%s left the client as the person's: %v, %v", call.verb, out, verr)
 		}
 	}
 }

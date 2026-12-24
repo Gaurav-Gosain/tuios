@@ -8,13 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
 func lockSaved(path string) bool {
@@ -151,122 +151,142 @@ func lockTakenAccess(path string, data []byte) bool {
 
 func (st *SessionState) dropAccess() {
 	for i := range st.Windows {
-		if w := &st.Windows[i]; w.Host == "" {
-			started := w.StartedBy != nil
-			agent := isAgentWindow(*w) || w.AgentSessionID != "" || w.AgentLaunch != nil || w.AgentFlags != nil
-			w.AccessDropped = w.AccessDropped || w.Grants == nil && w.ByPerson && !started && !agent
-			w.Grants, w.LeadAnswers = []string{grantNone}, nil
+		w := &st.Windows[i]
+		if w.Host != "" {
+			continue
 		}
+		none := grantNamesPtr(new(Grants))
+		if w.LostGrants == nil && !slices.Equal(w.Grants, none) {
+			if w.LostGrants = w.Grants; w.Grants == nil {
+				w.LostGrants = []string{grantsLostDefault}
+			}
+		}
+		w.Grants, w.LeadAnswers = none, nil
 	}
 }
 
 const (
-	sessionAccessDropped = "The last access change was not saved, so these panes have no access. In a terminal outside tuios, run: tuios set-pane-grants -w PANE --reset"
+	sessionAccessDropped = "The last access change was not saved, so every pane of this session starts without access."
 	savedAccessDropped   = "The last access change was not saved, so tuios removed the saved access of every pane. Answer Always again when a pane asks."
+	grantsLostDefault    = "default"
+	giveAccessYes        = "Yes"
 )
 
 func (d *Daemon) loadSavedSession(name string) (*SessionState, error) {
 	state, dropped, err := loadResurrectionState(name, true)
 	if err == nil && dropped {
 		logPrintf("Session %q: %s", name, sessionAccessDropped)
-		if len(droppedPanes(state)) == 0 {
-			d.attention.noteAccessDropped(name, sessionAccessDropped)
-		}
 	}
 	return state, err
 }
 
-func droppedPanes(state *SessionState) (panes []WindowState) {
-	for _, w := range state.Windows {
-		if w.AccessDropped {
-			panes = append(panes, w)
-		}
-	}
-	return panes
-}
-
-const (
-	restoreAccessYes      = "Yes"
-	restoreAccessMaxNamed = 8
-)
-
-func (d *Daemon) offerDroppedAccess() {
-	for _, sess := range d.manager.AllSessions() {
-		panes := droppedPanes(sess.GetState())
-		if len(panes) == 0 || d.attention.offersAccess(sess.Name()) {
+func (d *Daemon) lostAccessItem(sess *Session) (AttentionItem, bool) {
+	var names []string
+	var first WindowState
+	for _, w := range sess.GetState().Windows {
+		if _, live := d.manager.grants.lookup(w.ID); !live || w.LostGrants == nil {
 			continue
 		}
-		names := make([]string, 0, len(panes))
-		for _, w := range panes {
-			names = append(names, cmp.Or(shownAccessName(windowLabelOf(w)), "pane")+" ("+shortWindowID(w.ID)+")")
+		if names = append(names, cmp.Or(shownAccessName(windowLabelOf(w)), "pane")+" ("+shortWindowID(w.ID)+")"); len(names) == 1 {
+			first = w
 		}
-		if more := len(names) - restoreAccessMaxNamed; more > 0 {
-			names = append(names[:restoreAccessMaxNamed], strconv.Itoa(more)+" more")
+	}
+	if len(names) == 0 {
+		return AttentionItem{}, false
+	}
+	summary, had := "Give "+names[0]+" its access again?", "the default access"
+	if len(names) > 1 {
+		summary += " Also without access: "
+		for i, n := range names[1:] {
+			if left := strconv.Itoa(len(names)-1-i) + " more"; len(summary)+len(n)+len(left) > attentionMaxSummary-8 {
+				summary += left + ", "
+				break
+			}
+			summary += n + ", "
 		}
-		who := "your " + strconv.Itoa(len(panes)) + " " + plural.Word(len(panes), "pane", "panes")
-		_, err := d.attention.openAskEnding(AttentionItem{
-			Session: sess.Name(), Name: "Saved access",
-			Summary: "Give " + who + " the usual access again?",
-			Options: []string{"No", restoreAccessYes},
-			Access: &AccessAsk{
-				Kind: AccessRestore, Who: strings.Join(names, ", "), Wants: "use tuios commands again",
-				Meaning: []string{
-					"The last access change was not saved, so every pane of this session has no access.",
-					"Yes gives these panes the default access.",
-					"The other panes stay without access, such as agents and panes that you did not open yourself. For one of them, run this in a terminal outside tuios: tuios set-pane-grants -w PANE --reset",
-				},
-				Warning: "Did you limit one of these panes just before? Then limit it again after you say Yes.",
+		summary = strings.TrimSuffix(summary, ", ") + "."
+	}
+	if g := lostGrants(first); g != nil {
+		had = g.String()
+	}
+	return AttentionItem{
+		Session: sess.Name(), Window: first.ID, Name: first.CustomName, Summary: summary,
+		Options: []string{"No", giveAccessYes},
+		Access: &AccessAsk{
+			Kind: AccessRestore, Access: had, Who: d.paneWho(first), Wants: "have its access again",
+			Meaning: []string{
+				"The last access change was not saved, so this pane started without access.",
+				"Yes gives it what the saved file says: " + had + ".",
+				"No leaves it without access. You can change that with tuios set-pane-grants, in a terminal outside tuios.",
 			},
-		}, false, func(_ string, out askOutcome) { d.restoreAccessEnded(sess, panes, out) })
-		if err != nil {
-			d.attention.noteAccessDropped(sess.Name(), sessionAccessDropped)
-		}
+			Warning: "Did you limit this pane just before? Then say No.",
+		},
+	}, true
+}
+
+func lostGrants(w WindowState) *Grants {
+	if slices.Equal(w.LostGrants, []string{grantsLostDefault}) {
+		return nil
+	}
+	return savedGrants(w.LostGrants)
+}
+
+func (d *Daemon) offerLostAccess(sess *Session) {
+	d.access.mu.Lock()
+	defer d.access.mu.Unlock()
+	item, lost := d.lostAccessItem(sess)
+	if d.attention.keepsLostAccess(sess.Name(), item) || !lost {
+		return
+	}
+	if _, err := d.attention.openAskEnding(item, false, func(_ string, out askOutcome) { d.lostAccessEnded(sess, item.Window, out) }); err != nil {
+		logPrintf("Session %q: the Inbox is full, so it does not offer the lost access. Use tuios set-pane-grants", sess.Name())
 	}
 }
 
-func (a *attentionStore) offersAccess(session string) bool {
+func (a *attentionStore) keepsLostAccess(session string, want AttentionItem) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, it := range a.items {
-		if it.Session == session && it.RequestID != "" && it.Access != nil && it.Access.Kind == AccessRestore {
+	for id, it := range a.items {
+		if it.Session != session || it.Access == nil || it.Access.Kind != AccessRestore || it.RequestID == "" {
+			continue
+		}
+		if it.Summary == want.Summary && it.Window == want.Window {
 			return true
 		}
+		a.closeLocked(id, AttentionClosedSuperseded)
 	}
 	return false
 }
 
-func (d *Daemon) restoreAccessEnded(sess *Session, panes []WindowState, out askOutcome) {
-	if out.Reason != AskAnswered {
+func (d *Daemon) lostAccessEnded(sess *Session, window string, out askOutcome) {
+	switch out.Reason {
+	case AskAnswered, AttentionClosedDismissed:
+		w, ok := findWindowState(sess.GetState(), window)
+		if !ok || w.LostGrants == nil {
+			break
+		}
+		g := new(Grants)
+		if out.Reason == AskAnswered && out.Answer == giveAccessYes {
+			g = lostGrants(w)
+		}
+		if d.manager.grants.set(window, g) {
+			sess.saveGrants(window, g)
+			LogBasic("Pane %s lost its access in a failed save. %s answered %q", shortWindowID(window), out.By, out.Answer)
+		}
+	case AttentionClosedWindow:
+	default:
 		return
 	}
-	for _, offered := range panes {
-		w, ok := findWindowState(sess.GetState(), offered.ID)
-		if !ok || !w.AccessDropped {
-			continue
-		}
-		if out.Answer == restoreAccessYes {
-			d.resetGrants(w.ID)
-			LogBasic("Pane %s has the default access again, given by %s", shortWindowID(w.ID), out.By)
-			continue
-		}
-		_ = sess.mutateState(func(st *SessionState) error {
-			for i := range st.Windows {
-				if st.Windows[i].ID == w.ID {
-					st.Windows[i].AccessDropped = false
-				}
-			}
-			return nil
-		})
-	}
+	d.offerLostAccess(sess)
 }
 
-func (a *attentionStore) noteAccessDropped(session, summary string) {
+func (a *attentionStore) noteAccessDropped() {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.upsertLocked(AttentionItem{Kind: AttentionErrored, Session: session, Name: "Saved access", Summary: attentionText(summary, attentionMaxSummary)})
+	a.upsertLocked(AttentionItem{Kind: AttentionErrored, Name: "Saved access", Summary: savedAccessDropped})
 }
 
 func (d *Daemon) recordMatchesPane(r *accessRecord) bool {

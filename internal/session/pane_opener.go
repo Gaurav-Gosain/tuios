@@ -4,18 +4,13 @@ type paneOpener struct {
 	startedBy *PaneRef
 	link      *AgentLink
 	depth     int
-	byPerson  bool
 	creator   string
 }
 
 func (d *Daemon) openerOf(cs *connState) *paneOpener {
 	o := &paneOpener{}
-	if cs == nil {
-		return o
-	}
 	pa := d.paneAuthority(cs)
 	if pa == nil {
-		o.byPerson = (cs.peerPID > 0 || cs.linkHuman) && d.mayActAsHuman(cs) && !cs.steered.Load()
 		return o
 	}
 	o.creator = pa.window
@@ -37,7 +32,7 @@ func (o *paneOpener) mark(w *WindowState) {
 	if o == nil || o.startedBy != nil && o.startedBy.Window == w.ID {
 		return
 	}
-	w.StartedBy, w.AgentLink, w.ChainDepth, w.ByPerson = o.startedBy, o.link, o.depth, o.byPerson
+	w.StartedBy, w.AgentLink, w.ChainDepth = o.startedBy, o.link, o.depth
 }
 
 func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions, onExit func(ptyID string)) (WindowState, error) {
@@ -47,10 +42,4 @@ func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions
 		d.paneCreators.Store(win.ID, o.creator)
 	}
 	return win, err
-}
-
-func (d *Daemon) steerClient(cs, tui *connState) {
-	if cs != tui && tui != nil && !d.openerOf(cs).byPerson {
-		tui.steered.Store(true)
-	}
 }

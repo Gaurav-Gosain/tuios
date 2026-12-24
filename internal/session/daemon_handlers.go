@@ -455,11 +455,11 @@ func (d *Daemon) handleResurrect(cs *connState, msg *Message) error {
 		return d.replyError(cs, msg, ErrCodeSessionNotFound, err.Error())
 	}
 
-	if _, err := d.restoreSession(state); err != nil {
+	sess, err := d.restoreSession(state)
+	if err != nil {
 		return d.replyError(cs, msg, ErrCodeInternal, fmt.Sprintf("failed to restore session: %v", err))
 	}
-
-	d.offerDroppedAccess()
+	d.offerLostAccess(sess)
 
 	logPrintf("Resurrected session %q on demand (%d windows)", payload.SessionName, len(state.Windows))
 	return d.handleList(cs, msg)

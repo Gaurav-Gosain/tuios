@@ -1460,6 +1460,7 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 		return nil, hintedVerbError(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon to hold grants", &VerbHint{Param: "window"})
 	}
 	sess.saveGrants(w.ID, want)
+	d.offerLostAccess(sess)
 	d.noteGrantsSet(w.ID, want, caller == nil)
 	by := "the person"
 	if caller != nil {

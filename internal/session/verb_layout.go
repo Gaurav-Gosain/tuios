@@ -921,7 +921,6 @@ func (d *Daemon) verbRunCommand(cs *connState, params json.RawMessage) (any, *ve
 		return out, nil
 	}
 
-	d.steerClient(cs, d.findTUIClient(sess.ID))
 	if verr := d.routeTape(sess, "tape_command", p.Command, p.Args); verr != nil {
 		return nil, verr
 	}

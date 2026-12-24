@@ -382,8 +382,8 @@ type UpgradeAsk struct {
 // AccessAsk is what the access dialog shows besides the asking pane. The
 // daemon writes Meaning and Warning. Only Reason is the agent's text.
 type AccessAsk struct {
-	// Kind is who asks: lead, pane or machine. It is restore when tuios offers
-	// the panes of the person the access that they lost.
+	// Kind is who asks: lead, pane or machine. It is restore when tuios offers a
+	// pane the access that it lost in a save that failed.
 	Kind string `json:"kind"`
 	// Access is what is asked for: a lead answer, a pane grant or a link
 	// capability, by its name in the protocol.

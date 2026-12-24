@@ -210,12 +210,7 @@ func (m *OS) accessNoticeText(asks []session.AttentionItem) string {
 		key, tail = "Click to open it.", " Click to open it."
 	}
 	asksFor := accessWho(asks[0]) + " asks for access."
-	question := accessQuestion(asks[0])
-	if asks[0].Access.Kind == session.AccessRestore {
-		asksFor = "Your panes lost their access."
-		question = asksFor
-	}
-	for _, text := range []string{question + tail, asksFor + tail} {
+	for _, text := range []string{accessQuestion(asks[0]) + tail, asksFor + tail} {
 		if lipgloss.Width(text) <= accessNoticeRoom {
 			return text
 		}
@@ -380,7 +375,7 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 	} else {
 		label := "Agent"
 		if it.Access.Kind == session.AccessRestore {
-			label, it.Name = "Panes", ""
+			label = "Pane"
 		}
 		row(label, accessWho(it))
 		if printableTitle(it.Name) != "" {
