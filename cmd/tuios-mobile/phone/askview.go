@@ -411,18 +411,22 @@ func (q *asked) text(d *askSeen) {
 	case it.Kind == dc.AttentionApproval:
 		code(cmd)
 	}
-	if place := placeLine(r); place != "" && !isHeldEdit(it) && (!q.page || place != "In "+placeOf(r)+".") {
+	if place := placeLine(r); place != "" && !isHeldEdit(it) && place != "In "+placeOf(r)+"." {
 		txt(place, font.Line, tone.Text2)
 	}
 	if risky(it) {
-		txt("This action matches a risk rule: "+strings.Join(it.Risk, ", ")+".", font.Small, tone.Err)
-		if d.held != nil {
-			for _, h := range d.held.Risk {
-				if h.Why != "" {
-					txt(h.Rule+": "+h.Why, font.Small, tone.Text2)
-				}
+		column(s.Padding(12, 16), s.Gap(6), s.Radius(controlRadius), s.Background(tone.Err.Alpha(0.12))).Children(func() {
+			for i, words := range riskWords(it, d.held) {
+				row(s.Gap(10), s.Align(s.Start)).Children(func() {
+					ui.Box().Style(s.Size(s.Px(20)), s.NoShrink(true), s.MarginTop(1)).Children(func() {
+						if i == 0 {
+							Icon("circle-alert", 20, tone.Err)
+						}
+					})
+					txt(words, font.Line, tone.Err).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+				})
 			}
-		}
+		})
 	}
 	if d.reading {
 		slow := ui.NewSignal(false)

@@ -194,6 +194,29 @@ func kindWords(it *dc.AttentionItem) string {
 	return "asks for permission"
 }
 
+func riskWords(it *dc.AttentionItem, held *dc.Approval) []string {
+	why := map[string]string{}
+	if held != nil {
+		for _, h := range held.Risk {
+			why[h.Rule] = h.Why
+		}
+	}
+	var out []string
+	for _, name := range it.Risk {
+		words := why[name]
+		switch {
+		case words == "":
+			words = "Risk: " + name
+		case strings.HasPrefix(words, "the "):
+			words = "T" + words[1:]
+		default:
+			words = "This " + words
+		}
+		out = append(out, words+".")
+	}
+	return out
+}
+
 func placeLine(r Row) string {
 	if r.Agent == nil || r.Agent.Cwd == "" || r.Item == nil || r.Item.Kind != dc.AttentionApproval {
 		return ""

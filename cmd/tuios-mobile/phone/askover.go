@@ -7,12 +7,16 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui/arrange"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 const (
-	overRoom = 480
-	askRest  = 300
+	overRoom  = 480
+	askRest   = 230
+	askLeast  = 130
+	paneLeast = 340
+	veilHigh  = 28
 )
 
 type overAsk struct {
@@ -20,12 +24,22 @@ type overAsk struct {
 	full        bool
 }
 
-func (a *App) askOver(at func() Route, low func() float32) func() bool {
-	floats := low != nil
+type askStage struct {
+	low func() float32
+	at  func(AgentKey) (askSpot, bool)
+}
+
+type askSpot struct {
+	arrange.Rect
+	under, whole float32
+}
+
+func (a *App) askOver(at func() Route, on *askStage) func() bool {
+	floats := on != nil
 	keys := a.keyboardUp
 	typing := func() bool {
 		a.on()
-		return !a.replying.Get() && (keys() || a.writing.Get() || floats && a.snap.Keyboard && a.term.typing != nil)
+		return !a.replying.Get() && (keys() || a.writing.Get() || floats && (a.snap.Keyboard && a.term.typing != nil || a.term.bar.tray.Get() != trayShut))
 	}
 	ui.Watch(keys, func(up, _ bool) {
 		if !up {
@@ -33,8 +47,18 @@ func (a *App) askOver(at func() Route, low func() float32) func() bool {
 		}
 	})
 	ui.OnCleanup(func() { a.replying.Set(false) })
-	size := ui.Current().Size()
-	tight := func() bool { return size.Get().Height < overRoom*a.scale() }
+	size, wide := ui.Current().Size(), ui.NewSignal(ui.Size{})
+	tight := func() bool {
+		if floats {
+			p, _ := on.at(AgentKey{})
+			return p.whole-on.low() < (askRest+askLeast)*a.scale()
+		}
+		return size.Get().Height < overRoom*a.scale()
+	}
+	var shown func(AgentKey) bool
+	if floats {
+		shown = func(k AgentKey) bool { _, ok := on.at(k); return ok }
+	}
 	queue := &AskQueue{}
 	here := func() AgentKey {
 		r := at()
@@ -46,7 +70,7 @@ func (a *App) askOver(at func() Route, low func() float32) func() bool {
 		if a.tab.Get() != tab {
 			return askNow{}
 		}
-		ask, ok := queue.Next(questions(a.inbox.Get()), AskPlace{Here: here(), Typing: typing()})
+		ask, ok := queue.Next(questions(a.inbox.Get()), AskPlace{Here: here(), Shown: shown, Typing: typing()})
 		ask.Full = ask.Full && !tight()
 		return askNow{ask, ok}
 	}, func(x, y askNow) bool { return reflect.DeepEqual(x, y) })
@@ -75,7 +99,28 @@ func (a *App) askOver(at func() Route, low func() float32) func() bool {
 		})
 		mine := askHere(last, AskPlace{Here: ui.Untrack(here)})
 		q.queue, q.worker = queue, mine && ui.Untrack(at).N == fromLead
-		q.here = mine && floats
+		key := agentKey(last)
+		q.here = floats && ui.Untrack(func() bool { return askShown(last, AskPlace{Here: here(), Shown: shown}) })
+		spot := func() askSpot {
+			p, ok := on.at(key)
+			if room := (askRest + askLeast) * a.scale(); ok && (key == here() || p.W >= paneLeast*a.scale()) && p.Y+p.H >= room {
+				return p
+			}
+			return askSpot{whole: p.whole}
+		}
+		own := func() bool { return spot().W > 0 }
+		room := func() float32 {
+			p, top := spot(), on.low()
+			if p.W == 0 {
+				return p.whole - top
+			}
+			if key != here() {
+				if top = p.Y + titleHeight; p.H-titleHeight < (askRest+askLeast)*a.scale() {
+					top = 0
+				}
+			}
+			return p.Y + p.H - top
+		}
 		more := func() int { return now.Get().More }
 		place := func(show func()) {
 			row(s.Justify(s.Center), s.NoShrink(true), s.PaddingX(12)).PassThrough(true).Children(func() {
@@ -84,12 +129,19 @@ func (a *App) askOver(at func() Route, low func() float32) func() bool {
 		}
 		if floats {
 			in := place
-			edge := s.Bottom(0)
-			if !k.full {
-				edge = s.Top(func() s.Length { return s.Px(low()) })
+			at := s.Of(s.Left(0), s.Right(0), s.Top(func() s.Length { return s.Px(on.low()) }))
+			if k.full {
+				at = s.Of(s.Left(0), s.Right(0), s.PaddingLeft(func() float32 { return spot().X }), s.PaddingRight(func() float32 {
+					if p := spot(); p.W > 0 {
+						return max(0, wide.Get().Width-p.X-p.W)
+					}
+					return 0
+				}), s.Bottom(func() s.Length { return s.Px(spot().under) }))
 			}
 			place = func(show func()) {
-				column(s.Position(s.Absolute), s.Left(0), s.Right(0), edge).PassThrough(true).Children(func() { in(show) })
+				el := column(s.Position(s.Absolute), at).PassThrough(true)
+				ui.Watch(el.Size().Get, func(v, _ ui.Size) { wide.Set(v) })
+				el.Children(func() { in(show) })
 			}
 		}
 		if !k.full {
@@ -97,7 +149,20 @@ func (a *App) askOver(at func() Route, low func() float32) func() bool {
 			return
 		}
 		q.reads()
-		place(func() { a.askFull(q, more, low) })
+		if !floats {
+			place(func() { a.askFull(q, more, nil) })
+			return
+		}
+		place(func() {
+			card := a.askFull(q, more, room).Size()
+			ui.Watch(func() trayLift {
+				if !own() {
+					return trayLift{}
+				}
+				return trayLift{pageOf(routePane, last).key(), card.Get().Height + 12}
+			}, func(l, _ trayLift) { a.askLift.Set(l) })
+			ui.OnCleanup(func() { a.askLift.Set(trayLift{}) })
+		})
 	})
 	return func() bool {
 		n := now.Get()
@@ -151,7 +216,7 @@ func (a *App) lightsAsk(el ui.Element, q *asked) {
 	a.lights(el, seenKey(r.Machine, r.Item.ID))
 }
 
-func (a *App) askFull(q *asked, more func() int, low func() float32) {
+func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element {
 	size := ui.Current().Size()
 	why := ui.NewSignal(false)
 	q.small = true
@@ -178,10 +243,11 @@ func (a *App) askFull(q *asked, more func() int, low func() float32) {
 			})).Children(func() {
 				line(func() string { return q.row().Name() }, font.Name, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
 				line(func() string {
+					place := placeOf(q.row().Row)
 					if n := more(); n > 0 {
-						return strconv.Itoa(n) + " more"
+						return place + " · " + strconv.Itoa(n) + " more"
 					}
-					return placeOf(q.row().Row)
+					return place
 				}, font.Line, tone.Text3).Style(s.Shrink(1), s.MinWidth(0))
 			})
 			button("Later", lookQuiet, func() {
@@ -189,19 +255,20 @@ func (a *App) askFull(q *asked, more func() int, low func() float32) {
 				a.change(func() { q.queue.Later(r) })
 			}).Label("Later: "+ui.Untrack(q.row).Name()).Style(s.Padding(10, 14), s.MinHeight(touch))
 		})
-		ui.ScrollView().Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length {
-			h := size.Get().Height
-			most := h * 0.38
-			if low != nil {
-				most = min(most, h-low()-askRest*a.scale())
-			}
-			return s.Px(max(120, most))
-		})).Children(func() {
-			column(s.Padding(2, 18, 14, 18), s.Gap(12)).Children(func() {
-				txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading)
-				q.detail()
+		veiled(tone.Raised, func(at *ui.ScrollState) {
+			ui.ScrollView().TrackScroll(at).Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length {
+				most := size.Get().Height * 0.38
+				if room != nil {
+					most = min(most, room()-askRest*a.scale())
+				}
+				return s.Px(max(100, most))
+			})).Children(func() {
+				column(s.Padding(2, 18, 14, 18), s.Gap(12)).Children(func() {
+					txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading)
+					q.detail()
+				})
 			})
-		})
+		}).Style(s.Shrink(1))
 		var in ui.Element
 		in = column(s.Padding(0, 18, 16, 18), s.Gap(10), s.NoShrink(true))
 		in.Children(func() {
@@ -212,6 +279,17 @@ func (a *App) askFull(q *asked, more func() int, low func() float32) {
 	})
 	a.footed(el)
 	a.lightsAsk(el, q)
+	return el
+}
+
+func veiled(under s.Color, list func(at *ui.ScrollState)) ui.Element {
+	at := ui.NewScrollState()
+	return column(s.MinHeight(0), s.Position(s.Relative), s.Overflow(s.Clip)).Children(func() {
+		list(at)
+		ui.Show(func() bool { return at.MaxY() > at.Y()+1 }, func() {
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(veilHigh), ui.GradientFill(ui.LinearGradient{From: under.Alpha(0), To: under, Angle: 180}))
+		})
+	})
 }
 
 func (a *App) askWords(q *asked, open *ui.Signal[bool]) {

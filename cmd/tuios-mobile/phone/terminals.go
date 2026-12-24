@@ -178,10 +178,13 @@ func (a *App) stripsOver(r Route) float32 {
 }
 
 func (a *App) lifted(r Route) float32 {
-	if l := a.term.bar.lift.Get(); l.key == r.key() {
-		return l.h
+	h := float32(0)
+	for _, l := range []trayLift{a.term.bar.lift.Get(), a.askLift.Get()} {
+		if l.key == r.key() {
+			h = max(h, l.h)
+		}
 	}
-	return 0
+	return h
 }
 
 func fitTo(p Pane, ps *paneState) {

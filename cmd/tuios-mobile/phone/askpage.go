@@ -89,24 +89,26 @@ func (a *App) itemPage(to Route) {
 	}
 
 	a.itemHead(q)
-	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).KeyboardDismiss().Children(func() {
-		column(s.Padding(func() s.Edges {
-			top := float32(8)
-			if a.wide() && !short() {
-				top = 32
-			}
-			return s.Edges{Top: top, Right: margin, Bottom: 24, Left: margin}
-		}), s.Gap(16), s.Width(s.Fill), s.MaxWidth(askWidth), s.AlignSelf(s.Center)).Children(func() {
-			txt(q.title, askType, tone.Text).Role(ui.RoleHeading)
-			ui.Show(func() bool { a.on(); return a.noteAt(q.row().Row) != "" }, func() {
-				txt(func() string { a.on(); return a.noteAt(q.row().Row) }, font.Line, tone.Text2)
+	veiled(a.pageTone(), func(at *ui.ScrollState) {
+		ui.ScrollView().TrackScroll(at).Style(s.Grow(1), s.Basis(0), columnStyle).KeyboardDismiss().Children(func() {
+			column(s.Padding(func() s.Edges {
+				top := float32(8)
+				if a.wide() && !short() {
+					top = 32
+				}
+				return s.Edges{Top: top, Right: margin, Bottom: 24, Left: margin}
+			}), s.Gap(16), s.Width(s.Fill), s.MaxWidth(askWidth), s.AlignSelf(s.Center)).Children(func() {
+				txt(q.title, askType, tone.Text).Role(ui.RoleHeading)
+				ui.Show(func() bool { a.on(); return a.noteAt(q.row().Row) != "" }, func() {
+					txt(func() string { a.on(); return a.noteAt(q.row().Row) }, font.Line, tone.Text2)
+				})
+				q.detail()
+				ui.Show(near, answers)
+				ui.Show(nearTail, func() { a.itemTail(q, leave) })
+				a.beforeThis(q)
 			})
-			q.detail()
-			ui.Show(near, answers)
-			ui.Show(nearTail, func() { a.itemTail(q, leave) })
-			a.beforeThis(q)
 		})
-	})
+	}).Style(s.Grow(1), s.Basis(0))
 	foot := column(s.NoShrink(true), s.Align(s.Center))
 	foot.Children(func() {
 		ui.Show(func() bool { return !near() || !nearTail() }, func() {
@@ -431,8 +433,7 @@ type cardPlan struct {
 	allow, both bool
 	main        bool
 	options     string
-	// always is the label of the lasting answer, or "".
-	always string
+	always      string
 }
 
 const (

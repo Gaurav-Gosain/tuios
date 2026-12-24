@@ -246,7 +246,15 @@ func (a *App) stagePage(st *stage, root bool) {
 				p.body = body
 				body.Children(p.stage)
 				ui.Watch(body.Size().Get, func(v, _ ui.Size) { size.Set(v) })
-				a.askOver(func() Route { return st.route(view.Get().pane) }, p.underStrips)
+				a.askOver(func() Route { return st.route(view.Get().pane) }, &askStage{low: p.underStrips, at: func(k AgentKey) (askSpot, bool) {
+					v := view.Get()
+					gap := float32(0)
+					if a.lay.Get().Panes != 1 && !a.tightTyping() {
+						gap = appui.StageGap
+					}
+					r, ok := v.tree.Frames(v.box)[k.Window]
+					return askSpot{Rect: arrange.Rect{X: r.X + gap, Y: r.Y, W: r.W, H: r.H}, under: v.box.H - r.Y - r.H + gap, whole: v.box.H + gap}, ok && k.Machine == st.at.Machine && k.Session == st.at.Session
+				}})
 			})
 			a.paneKeys(func() (Route, bool) {
 				id := view.Get().pane

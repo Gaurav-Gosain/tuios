@@ -29,13 +29,14 @@ type asking struct {
 	wantAsk   *wanted
 	away      *ui.Signal[bool]
 	foot      *ui.Signal[float32]
+	askLift   *ui.Signal[trayLift]
 	writing   *ui.Signal[bool]
 	replying  *ui.Signal[bool]
 	first     *ui.Memo[string]
 }
 
 func newAsking() asking {
-	return asking{asks: map[string]*askView{}, dismissed: map[string]int64{}, away: ui.NewSignal(false), foot: ui.NewSignal(float32(0)), writing: ui.NewSignal(false), replying: ui.NewSignal(false)}
+	return asking{asks: map[string]*askView{}, dismissed: map[string]int64{}, away: ui.NewSignal(false), foot: ui.NewSignal(float32(0)), askLift: ui.NewSignal(trayLift{}), writing: ui.NewSignal(false), replying: ui.NewSignal(false)}
 }
 
 type askView struct {
@@ -165,6 +166,7 @@ const (
 	btnPrimary btnKind = iota
 	btnSecondary
 	btnGhost
+	btnRisky
 )
 
 func (k btnKind) look() look {
@@ -173,6 +175,8 @@ func (k btnKind) look() look {
 		return lookPlain
 	case btnGhost:
 		return lookQuiet
+	case btnRisky:
+		return lookDanger
 	}
 	return lookMain
 }
@@ -227,6 +231,13 @@ func (a *App) askButtons(r Row, v *askView) []askButton {
 		out = append(out, reply("deny", "Reject", "Rejected the request from "+r.Name(), btnSecondary, deny))
 	case asksInPane(it) && v.prompt != nil && v.prompt.Found && v.stuck == "":
 		out = a.promptButtons(r, v)
+	}
+	if risky(it) {
+		for i := range out {
+			if out[i].kind == btnPrimary {
+				out[i].kind = btnRisky
+			}
+		}
 	}
 	return out
 }

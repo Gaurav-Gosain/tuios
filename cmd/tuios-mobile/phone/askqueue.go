@@ -21,6 +21,9 @@ type AskPlace struct {
 	// Here is the agent whose pane or conversation is on the screen. It is
 	// empty on another screen.
 	Here AgentKey
+	// Shown says whether the pane of an agent is on the screen beside the one
+	// of Here. It can be nil.
+	Shown func(AgentKey) bool
 	// Typing says that the person writes text now. A question is one line then,
 	// so that it does not move the text or take a key.
 	Typing bool
@@ -39,7 +42,7 @@ type Ask struct {
 // Next returns the question to show from the rows that wait, or false when
 // there is none. The rows must not have the requests of this device itself.
 //
-// The question of the agent on the screen comes first, in full. The others
+// The question of an agent on the screen comes first, in full. The others
 // come from the oldest to the newest, each as one line. After an answer the
 // next question is full, because the person answers questions now.
 func (q *AskQueue) Next(rows []Row, at AskPlace) (Ask, bool) {
@@ -55,23 +58,25 @@ func (q *AskQueue) Next(rows []Row, at AskPlace) (Ask, bool) {
 		return Ask{}, false
 	}
 	slices.SortStableFunc(open, func(x, y Row) int {
-		if hx, hy := askHere(x, at), askHere(y, at); hx != hy {
-			if hx {
-				return -1
+		for _, on := range []func(Row, AskPlace) bool{askHere, askShown} {
+			if hx, hy := on(x, at), on(y, at); hx != hy {
+				if hx {
+					return -1
+				}
+				return 1
 			}
-			return 1
 		}
 		return cmp64(x.Item.Since, y.Item.Since)
 	})
 	i := slices.IndexFunc(open, func(r Row) bool { return askID(r) == q.shown })
-	if i < 0 || !q.full && askHere(open[0], at) {
+	if i < 0 || !q.full && askShown(open[0], at) {
 		i = 0
 	}
 	r := open[i]
 	if id := askID(r); id != q.shown {
 		q.shown, q.full = id, q.next
 	}
-	q.full = q.full || askHere(r, at)
+	q.full = q.full || askShown(r, at)
 	q.next = false
 	return Ask{Row: r, Full: q.full && !at.Typing, More: len(open) - 1}, true
 }
@@ -138,5 +143,11 @@ func askID(r Row) string {
 }
 
 func askHere(r Row, at AskPlace) bool {
-	return at.Here.Window != "" && at.Here == AgentKey{r.Machine, r.Session(), r.Window()}
+	return at.Here.Window != "" && at.Here == agentKey(r)
 }
+
+func askShown(r Row, at AskPlace) bool {
+	return askHere(r, at) || r.Window() != "" && at.Shown != nil && at.Shown(agentKey(r))
+}
+
+func agentKey(r Row) AgentKey { return AgentKey{r.Machine, r.Session(), r.Window()} }

@@ -117,7 +117,7 @@ func TestTerminalShowsThePanes(t *testing.T) {
 		r.sees(want)
 	}
 	left, right := r.box("Terminal auth-refresh"), r.box("Terminal shell")
-	if left.X+left.W > right.X || left.H < 700 {
+	if left.X+left.W > right.X || right.H < 700 || left.H < 300 {
 		t.Errorf("the panes are at %v and %v", left, right)
 	}
 	r.tap("Enlarge auth-refresh")

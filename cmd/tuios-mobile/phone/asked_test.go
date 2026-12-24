@@ -32,6 +32,7 @@ type askBack struct {
 	prompt   dc.Prompt
 	approval dc.Approval
 	talk     appui.Page
+	tree     *Tree
 	err      error
 	hold     chan struct{}
 	call     func(verb string, params map[string]any, out any) error
@@ -51,9 +52,14 @@ func (b *askBack) Queued(string, string, string) ([]Queued, error) { return nil,
 func (b *askBack) Windows(string, string) ([]dc.WindowRow, error) {
 	return []dc.WindowRow{{ID: "w1", Title: "reader"}, {ID: "w2", Title: "writer"}}, nil
 }
-func (b *askBack) Layout(string, string) (*Tree, error) { return nil, errors.New("none") }
-func (b *askBack) Refresh()                             {}
-func (b *askBack) AskRights(string) Rights              { return b.rights }
+func (b *askBack) Layout(string, string) (*Tree, error) {
+	if b.tree == nil {
+		return nil, errors.New("none")
+	}
+	return b.tree, nil
+}
+func (b *askBack) Refresh()                {}
+func (b *askBack) AskRights(string) Rights { return b.rights }
 
 func (b *askBack) took(a answered) error {
 	b.mu.Lock()
@@ -505,8 +511,10 @@ func TestLargeTextKeepsTheAnswers(t *testing.T) {
 					r.items(it)
 					open(r)
 					r.settle()
-					if line := "reader asks to run a command"; size[1] < overRoom*scale && (name == "terminal" || name == "conversation") {
-						r.tap(line)
+					if line := "reader asks to run a command"; name == "terminal" || name == "conversation" {
+						if _, small := r.AccessNamed(line); small {
+							r.tap(line)
+						}
 					}
 					if size[1] == 390 && scale == 1.8 {
 						r.sees("Run this command?")
@@ -537,6 +545,28 @@ func TestLargeTextKeepsTheAnswers(t *testing.T) {
 	}
 }
 
+// TestARiskSaysWhyOnce: each rule has one line, and Allow once is not the main
+// button.
+func TestARiskSaysWhyOnce(t *testing.T) {
+	it := heldBash("r1", "rm -rf build")
+	it.Risk = []string{"recursive delete", "outside the worktree"}
+	r := askApp(t, 393, 852)
+	r.b.approval = dc.Approval{Target: "rm -rf build", Risk: []dc.RiskReason{{Rule: "recursive delete", Why: "deletes a tree of files without asking"}}}
+	r.items(it)
+	r.openItem("a1")
+	r.until("the page does not say why", func() bool { return r.shows("This deletes a tree of files without asking.") })
+	r.sees("Risk: outside the worktree.")
+	if r.shows("recursive delete") {
+		t.Errorf("the page says a rule twice: %q", r.Texts())
+	}
+	row, _ := r.a.itemRow(r.page())
+	for _, b := range r.a.askButtons(row, r.a.askOf(row)) {
+		if b.kind.look() == lookMain {
+			t.Errorf("%s is the main button", b.label)
+		}
+	}
+}
+
 // TestMoreAnswersOpenInPlace: a card over the pane has no room for all answers.
 // The rest comes on the same card, says what it allows, and takes no press in
 // the moment that the buttons move.
@@ -562,6 +592,36 @@ func TestMoreAnswersOpenInPlace(t *testing.T) {
 	r.tap("Always allow go test")
 	r.pass(time.Second)
 	r.answers(answered{Kind: "decide", Request: "r1", Decision: dc.DecideAlways})
+}
+
+// TestAQuestionStandsInItsPane: on a tablet the question of a pane is at the
+// bottom of that pane, also when the person works in the other one. The last
+// lines of the terminal move above it, and the other pane keeps its place.
+func TestAQuestionStandsInItsPane(t *testing.T) {
+	r := askApp(t, 1280, 800, heldBash("r1", "go test ./..."))
+	r.b.tree = &Tree{Row: true, Ratio: 0.5, A: &Tree{Pane: "w1"}, B: &Tree{Pane: "w2"}}
+	pane := func(w string) Route { return Route{Machine: "devbox", Session: "web", Window: w} }
+	open := pane("w2")
+	open.Kind = routePane
+	r.a.SetTab(TabTerminal)
+	r.a.Open(open, false)
+	r.settle()
+	first, other := r.at("Terminal reader").Bounds, r.at("Terminal writer").Bounds
+	allow := r.at("Allow once").Bounds
+	if allow.X < first.X || allow.X+allow.W > first.X+first.W || allow.X+allow.W > other.X {
+		t.Errorf("Allow once is at %v, the panes at %v and %v", allow, first, other)
+	}
+	if first.Y+first.H > r.at("Later: reader").Bounds.Y {
+		t.Errorf("the question covers the terminal: %v", first)
+	}
+	if other.H <= first.H || r.a.lifted(pane("w2")) != 0 {
+		t.Errorf("the other pane moved: %v", other)
+	}
+	r.tap("Allow once")
+	r.pass(time.Second)
+	if after := r.at("Terminal reader").Bounds; after.H != other.H {
+		t.Errorf("after the answer the pane is %v, the other %v", after, other)
+	}
 }
 
 // TestBeforeThis: the page of a question says what the agent did before it. The
