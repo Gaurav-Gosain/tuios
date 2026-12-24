@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -5,28 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
-)
-
-var grantWords = map[string]string{
-	"list":        "read panes and agents",
-	"mail":        "send messages to agents",
-	"open":        "start programs",
-	"write":       "type in panes or change them",
-	"respond":     "answer agents",
-	"files":       "copy files",
-	"preview":     "open pages",
-	"transcripts": "read conversations",
-}
-
-const (
-	reconnecting = "Reconnecting"
-	howToAllow   = "How to allow"
-	rightsWait   = 2 * time.Minute
-	rightsPoll   = 4 * time.Second
 )
 
 var shownRights = []string{"list", "write", "open", "respond", "mail", "transcripts", "preview"}
@@ -38,31 +22,6 @@ func (a *App) reconnects(machine string) bool {
 		}
 	}
 	return false
-}
-
-func deniedTitle(machine string, missing []string) string {
-	var may []string
-	for _, m := range missing {
-		if w := grantWords[m]; w != "" {
-			may = append(may, w)
-		}
-	}
-	if len(may) == 0 {
-		return machine + " does not let this device do this."
-	}
-	return machine + " does not let this device " + strings.Join(may, " or ") + "."
-}
-
-func quotedGrants(missing []string) string {
-	return "\"" + strings.Join(missing, "\" and \"") + "\""
-}
-
-func grantLine(machine string, g appui.Grant) string {
-	where := "the allow list of this device"
-	if g.Table != "" {
-		where = "allow in " + g.Table
-	}
-	return "Add " + quotedGrants(g.Missing) + " to " + where + " in the config of tuios on " + machine + ". Then run tuios config apply there."
 }
 
 func missingGrant(machine, title string, g appui.Grant) *whyNot {
@@ -79,10 +38,6 @@ func missingGrant(machine, title string, g appui.Grant) *whyNot {
 		grant:   true,
 	}
 }
-
-// Refused says in plain words why machine did not do what the app asked for.
-// grant is the access that the call needs, for an answer that names none.
-func Refused(machine, grant string, err error) string { return refusedWords(machine, grant, err) }
 
 func (a *App) fail(machine, what string, err error) {
 	if g := appui.MissingGrant(err); len(g.Missing) > 0 {
@@ -265,13 +220,3 @@ func (a *App) typingRefused(c *ui.Context, s *Style, r Route, p Pane) {
 	a.lookOnly(c.Key("typing-refused"), s, r.Machine, words, g).Margin(4, 12, 8, 12)
 }
 
-func forbiddenWords(machine, grant string, err error) string {
-	g := appui.MissingGrant(err)
-	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok && len(g.Missing) == 0 && ve.Hint != nil && ve.Hint.Detail != "" {
-		return machine + " refused this device. " + strings.TrimPrefix(ve.Hint.Detail, "Nothing was done. ")
-	}
-	if len(g.Missing) == 0 {
-		g.Missing = []string{grant}
-	}
-	return deniedTitle(machine, g.Missing) + " " + grantLine(machine, g)
-}

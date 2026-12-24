@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo"
+	"github.com/Gaurav-Gosain/mygo/v2"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"

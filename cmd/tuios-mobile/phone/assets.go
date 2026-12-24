@@ -7,7 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"golang.org/x/image/font/sfnt"
 )
 
@@ -82,25 +83,25 @@ func brand(name string) *ui.SVG {
 func loadSVG(path string) *ui.SVG {
 	iconMu.Lock()
 	defer iconMu.Unlock()
-	if s, ok := icons[path]; ok {
-		return s
+	if svg, ok := icons[path]; ok {
+		return svg
 	}
 	data, err := assets.ReadFile(path)
-	var s *ui.SVG
+	var svg *ui.SVG
 	if err == nil {
 		data = []byte(strings.Replace(string(data), "<title>", "<desc>", 1))
 		data = []byte(strings.Replace(string(data), "</title>", "</desc>", 1))
-		s, _ = ui.ParseSVG(data)
+		svg, _ = ui.ParseSVG(data)
 	}
-	icons[path] = s
-	return s
+	icons[path] = svg
+	return svg
 }
 
 // Icon draws a Lucide icon of size in clr.
-func Icon(c *ui.Context, name string, size float32, clr ui.Color) ui.Element {
-	s := icon(name)
-	if s == nil {
-		return ui.Box(c).Size(size, size)
+func Icon(name string, size float32, clr s.Color) ui.Element {
+	svg := icon(name)
+	if svg == nil {
+		return ui.Box().Style(s.Size(s.Px(size)))
 	}
-	return ui.Icon(c, s).Size(size, size).TextColor(clr)
+	return ui.Icon(svg).Style(s.Size(s.Px(size)), s.TextColor(clr), s.NoShrink(true))
 }

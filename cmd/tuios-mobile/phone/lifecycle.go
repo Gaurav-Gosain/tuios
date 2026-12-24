@@ -1,42 +1,17 @@
+//go:build mygo0
+
 package phone
 
 import (
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-type snoozeChoice struct {
-	label, words string
-	params       func(now time.Time) map[string]any
-}
-
-var snoozeChoices = []snoozeChoice{
-	{"15 minutes", "for 15 minutes", func(time.Time) map[string]any {
-		return map[string]any{"for_ms": (15 * time.Minute).Milliseconds()}
-	}},
-	{"1 hour", "for an hour", func(time.Time) map[string]any {
-		return map[string]any{"for_ms": time.Hour.Milliseconds()}
-	}},
-	{"Tomorrow 9:00", "until 9:00 tomorrow", func(now time.Time) map[string]any {
-		y, mo, d := now.Date()
-		return map[string]any{"until": time.Date(y, mo, d+1, 9, 0, 0, 0, now.Location()).UnixMilli()}
-	}},
-	{"Until it changes", "until it changes", func(time.Time) map[string]any {
-		return map[string]any{"until_change": true}
-	}},
-}
-
 const undoWindow = 10 * time.Second
-
-type undoOffer struct {
-	text string
-	at   time.Time
-	run  func() error
-}
 
 func (a *App) offer(text string, undo func() error) {
 	a.pending <- func() {
@@ -146,14 +121,6 @@ func (a *App) dismiss(r Row) {
 	}()
 }
 
-func canDismiss(it *dc.AttentionItem) bool {
-	return it != nil && (!heldItem(it) || isAsk(it)) && it.Kind != dc.AttentionOutbox
-}
-
-func stateKey(machine, session, window string) string {
-	return machine + "\x00" + session + "\x00" + window
-}
-
 func (a *App) hidden(r Row) bool {
 	if r.Item != nil || r.Agent == nil || len(a.dismissed) == 0 {
 		return false
@@ -209,19 +176,6 @@ func (a *App) sheetActions(c *ui.Context, s *Style, r Row) {
 			}
 		})
 	})
-}
-
-func snoozedWords(now time.Time, until int64) string {
-	if until < 0 {
-		return "Snoozed until it changes"
-	}
-	t := time.Unix(0, until).In(now.Location())
-	y, m, d := now.Date()
-	ty, tm, td := t.Date()
-	if y == ty && m == tm && d == td {
-		return "Snoozed until " + t.Format("15:04")
-	}
-	return "Snoozed until " + t.Format("Mon 15:04")
 }
 
 func (a *App) undoView(c *ui.Context, s *Style) bool {

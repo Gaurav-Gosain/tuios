@@ -34,7 +34,7 @@ func alpha(pct float64) uint8       { return uint8(pct*255/100 + 0.5) }
 var Dark = Tokens{
 	Dark:   true,
 	Ground: rgb(0x0c0c0e), Pane: rgb(0x121214), Raised: rgb(0x1a1a1d), Sheet: rgb(0x161618), Well: white(4.5),
-	Text: rgb(0xededef), Text2: rgb(0xa1a1a8), Text3: rgb(0x7c7c83),
+	Text: rgb(0xededef), Text2: rgb(0xb4b4bb), Text3: rgb(0x909097),
 	Line: white(7), Line2: white(12), Fill: white(6), Fill2: white(10), Sel: white(7.5),
 	PrimBg: rgb(0xf2f2f3), PrimFg: rgb(0x0c0c0e), Accent: rgb(0x5b8cff),
 	Need: rgb(0xf0a33a), Work: rgb(0x6aa6ff), Err: rgb(0xff6b61), Ok: rgb(0x4cc38a),
@@ -44,10 +44,10 @@ var Dark = Tokens{
 // Light is the light set. Its selected row is white with a small shadow.
 var Light = Tokens{
 	Ground: rgb(0xf7f7f8), Pane: rgb(0xffffff), Raised: rgb(0xffffff), Sheet: rgb(0xffffff), Well: black(3.5),
-	Text: rgb(0x111113), Text2: rgb(0x5d5e66), Text3: rgb(0x75767d),
+	Text: rgb(0x111113), Text2: rgb(0x505159), Text3: rgb(0x68696f),
 	Line: black(7.5), Line2: black(12), Fill: black(5), Fill2: black(8), Sel: rgb(0xffffff),
 	PrimBg: rgb(0x111113), PrimFg: rgb(0xffffff), Accent: rgb(0x2f6bff),
-	Need: rgb(0xb45f06), Work: rgb(0x2563eb), Err: rgb(0xd33a2f), Ok: rgb(0x16884f),
+	Need: rgb(0xb45f06), Work: rgb(0x2563eb), Err: rgb(0xbf2e24), Ok: rgb(0x107442),
 	Scrim: color.NRGBA{20, 20, 24, alpha(28)},
 }
 
@@ -133,8 +133,8 @@ type TypeScale struct {
 // key hints and the desktop no screen title.
 var (
 	PhoneType = TypeScale{
-		Title: Font{30, 36, 600}, Decision: Font{28, 34, 600}, RowName: Font{16, 21, 500}, RowLine: Font{15, 20, 400},
-		Meta: Font{13, 18, 400}, Section: Font{13, 18, 500}, Button: Font{16, 21, 500},
+		Title: Font{30, 36, 600}, Decision: Font{28, 34, 600}, RowName: Font{17, 22, 500}, RowLine: Font{15, 20, 400},
+		Meta: Font{13, 18, 400}, Section: Font{13, 18, 500}, Button: Font{17, 22, 500},
 		Command: Font{14, 21, 400}, Terminal: Font{13, 18, 400},
 	}
 	DesktopType = TypeScale{

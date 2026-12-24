@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package main
 
 import (
@@ -7,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
 const sizeLoop = `o=; for i in $(seq 150); do s=$(stty size); [ "$s" = "$o" ] || echo "grid $s."; o=$s; sleep 0.02; done`

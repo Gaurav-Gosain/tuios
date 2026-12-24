@@ -3,7 +3,8 @@ package phone
 import (
 	"image/color"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
@@ -14,78 +15,73 @@ const (
 	MonoFont = "tuios Mono"
 )
 
-// Style is the look of one appearance: the tokens of design v2 as MyGo
-// colours, and the phone type scale.
-type Style struct {
-	Dark bool
-	T    appui.Tokens
-
-	Ground, Pane, Raised, Sheet, Well ui.Color
-	Text, Text2, Text3                ui.Color
-	Line, Line2, Fill, Fill2, Sel     ui.Color
-	PrimBg, PrimFg, Accent            ui.Color
-	Need, Work, Err, Ok, Scrim        ui.Color
-
-	Type appui.TypeScale
+// tone holds the colours of the app. Each follows the light or the dark look
+// of the window by itself, so no view reads the theme.
+var tone = struct {
+	Ground, Pane, Raised, Sheet, Well s.Color
+	Text, Text2, Text3                s.Color
+	Line, Line2, Fill, Fill2, Sel     s.Color
+	PrimBg, PrimFg, Accent            s.Color
+	Need, Work, Err, Ok, Scrim        s.Color
+	Shadow, White                     s.Color
+}{
+	Ground: both(appui.Light.Ground, appui.Dark.Ground), Pane: both(appui.Light.Pane, appui.Dark.Pane),
+	Raised: both(appui.Light.Raised, appui.Dark.Raised), Sheet: both(appui.Light.Sheet, appui.Dark.Sheet),
+	Well: both(appui.Light.Well, appui.Dark.Well),
+	Text: both(appui.Light.Text, appui.Dark.Text), Text2: both(appui.Light.Text2, appui.Dark.Text2), Text3: both(appui.Light.Text3, appui.Dark.Text3),
+	Line: both(appui.Light.Line, appui.Dark.Line), Line2: both(appui.Light.Line2, appui.Dark.Line2),
+	Fill: both(appui.Light.Fill, appui.Dark.Fill), Fill2: both(appui.Light.Fill2, appui.Dark.Fill2), Sel: both(appui.Light.Sel, appui.Dark.Sel),
+	PrimBg: both(appui.Light.PrimBg, appui.Dark.PrimBg), PrimFg: both(appui.Light.PrimFg, appui.Dark.PrimFg), Accent: both(appui.Light.Accent, appui.Dark.Accent),
+	Need: both(appui.Light.Need, appui.Dark.Need), Work: both(appui.Light.Work, appui.Dark.Work), Err: both(appui.Light.Err, appui.Dark.Err),
+	Ok: both(appui.Light.Ok, appui.Dark.Ok), Scrim: both(appui.Light.Scrim, appui.Dark.Scrim),
+	Shadow: s.LightDark(s.RGBA(0, 0, 0, 0.14), s.RGBA(0, 0, 0, 0.7)), White: s.RGB(255, 255, 255),
 }
 
-// NewStyle is the style of the dark or the light tokens.
-func NewStyle(dark bool) *Style {
-	t := appui.Light
-	if dark {
-		t = appui.Dark
-	}
-	return &Style{
-		Dark: dark, T: t,
-		Ground: col(t.Ground), Pane: col(t.Pane), Raised: col(t.Raised), Sheet: col(t.Sheet), Well: col(t.Well),
-		Text: col(t.Text), Text2: col(t.Text2), Text3: col(t.Text3),
-		Line: col(t.Line), Line2: col(t.Line2), Fill: col(t.Fill), Fill2: col(t.Fill2), Sel: col(t.Sel),
-		PrimBg: col(t.PrimBg), PrimFg: col(t.PrimFg), Accent: col(t.Accent),
-		Need: col(t.Need), Work: col(t.Work), Err: col(t.Err), Ok: col(t.Ok), Scrim: col(t.Scrim),
-		Type: appui.PhoneType,
-	}
-}
+func both(light, dark color.Color) s.Color { return s.LightDark(col(light), col(dark)) }
 
-func col(c color.Color) ui.Color {
+func col(c color.Color) s.Color {
 	n := color.NRGBAModel.Convert(c).(color.NRGBA)
-	return ui.Color{R: n.R, G: n.G, B: n.B, A: n.A}
+	return s.RGBA(n.R, n.G, n.B, float32(n.A)/255)
 }
 
-// Theme is the MyGo theme for the controls the app takes from MyGo, such
-// as text inputs.
-func (s *Style) Theme() *ui.Theme {
-	t := ui.LightTheme()
-	if s.Dark {
-		t = ui.DarkTheme()
+// themeOf is the MyGo theme for the controls that the app takes from MyGo.
+func themeOf(dark bool) *ui.Theme {
+	t, k := ui.LightTheme(), appui.Light
+	if dark {
+		t, k = ui.DarkTheme(), appui.Dark
 	}
-	t.Background, t.Surface, t.Text, t.TextMuted = s.Ground, s.Raised, s.Text, s.Text3
-	t.Border, t.Accent, t.AccentText = s.Line2, s.Accent, s.PrimFg
-	t.Warning, t.Success = s.Need, s.Ok
-	t.Font = UIFont
+	t.Background, t.Surface, t.Text, t.TextMuted = col(k.Ground), col(k.Raised), col(k.Text), col(k.Text3)
+	t.Border, t.Accent, t.AccentText = col(k.Line2), col(k.Accent), col(k.PrimFg)
+	t.Danger, t.Warning, t.Success = col(k.Err), col(k.Need), col(k.Ok)
+	t.Font, t.FontSize = UIFont, font.Body.Size
 	return t
 }
 
-// Text is s in a role of the type scale.
-func (s *Style) Txt(c *ui.Context, str string, f appui.Font, clr ui.Color) ui.Element {
-	return ui.Text(c, str).Font(UIFont).FontSize(f.Size).FixedLineHeight(f.Line).FontWeight(f.Weight).
-		FontFeatures("cv11", "ss01").TextColor(clr)
+// font is the type of the app: names, buttons, fields and the text of an
+// agent are Body, the line under a name is Line, and nothing is under Tab.
+var font = struct {
+	Title, Card, Sheet, Empty, Name, Body, Button, Line, Section, Small, Tab, Header, Command appui.Font
+}{
+	Title: appui.PhoneType.Title, Card: appui.Font{Size: 22, Line: 28, Weight: 600}, Sheet: appui.Font{Size: 20, Line: 26, Weight: 600},
+	Empty: appui.Font{Size: 30, Line: 36, Weight: 400}, Name: appui.PhoneType.RowName, Body: appui.Font{Size: 17, Line: 24, Weight: 400},
+	Button: appui.PhoneType.Button, Line: appui.PhoneType.RowLine, Section: appui.PhoneType.Section, Small: appui.PhoneType.Meta,
+	Tab: appui.Font{Size: 11, Line: 14, Weight: 500}, Header: appui.Font{Size: 17, Line: 22, Weight: 500}, Command: appui.PhoneType.Command,
 }
 
-// Mono is s in the mono font.
-func (s *Style) Mono(c *ui.Context, str string, f appui.Font, clr ui.Color) ui.Element {
-	return ui.Text(c, str).Font(MonoFont).FontSize(f.Size).FixedLineHeight(f.Line).FontWeight(f.Weight).TextColor(clr)
+// touch is the least size of what a finger touches.
+const touch = 44
+
+// txt is a text in a role of the type, on one line unless its style wraps it.
+func txt[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
+	return ui.Text(v).Style(s.Font(UIFont), s.FontSize(f.Size), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight), s.FontFeatures("cv11, ss01"), s.TextColor(c))
 }
 
-var (
-	fontNav     = appui.Font{Size: 15, Line: 20, Weight: 500}
-	fontSmall   = appui.Font{Size: 13, Line: 18, Weight: 400}
-	fontMenu    = appui.Font{Size: 16, Line: 21, Weight: 400}
-	fontKey     = appui.Font{Size: 16, Line: 20, Weight: 400}
-	fontSheetT  = appui.Font{Size: 24, Line: 30, Weight: 600}
-	fontAskT    = appui.Font{Size: 20, Line: 26, Weight: 600}
-	fontCardT   = appui.Font{Size: 22, Line: 28, Weight: 600}
-	fontEmpty   = appui.Font{Size: 30, Line: 36, Weight: 400}
-	fontHint    = appui.Font{Size: 17, Line: 24, Weight: 400}
-	fontHeader  = appui.Font{Size: 17, Line: 22, Weight: 500}
-	fontSubhead = appui.Font{Size: 14, Line: 19, Weight: 400}
-)
+// line is a text that stays on one line and ends in dots.
+func line[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
+	return txt(v, f, c).Style(s.SingleLine(true))
+}
+
+// mono is a text in the font of the terminal.
+func mono[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
+	return ui.Text(v).Style(s.Font(MonoFont), s.FontSize(f.Size), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight), s.TextColor(c))
+}

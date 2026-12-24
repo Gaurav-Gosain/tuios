@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -5,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"

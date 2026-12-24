@@ -21,10 +21,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo"
-	"github.com/Gaurav-Gosain/mygo/plugins/camera"
-	"github.com/Gaurav-Gosain/mygo/plugins/permissionflow"
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2"
+	"github.com/Gaurav-Gosain/mygo/v2/plugins/camera"
+	"github.com/Gaurav-Gosain/mygo/v2/plugins/permissionflow"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/fold"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/hwinput"
@@ -154,7 +154,7 @@ func start() {
 			}
 			return push.Status()
 		},
-		Scan: func(c *ui.Context, found func(string)) ui.Element {
+		Scan: func(found func(string)) ui.Element {
 			if cam == nil {
 				cam, err = camera.New(win, camera.Options{OnCode: func(code camera.Code) {
 					found(code.Text)
@@ -167,9 +167,9 @@ func start() {
 				}
 			}
 			if cam == nil {
-				return ui.Box(c)
+				return ui.Box()
 			}
-			return ui.WebView(c, cam)
+			return ui.WebView(cam)
 		},
 		Camera:    gate.state,
 		AskCamera: gate.ask,

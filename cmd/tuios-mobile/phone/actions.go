@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (

@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -7,19 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
-)
-
-const (
-	answerApprove = "approve"
-	answerAlways  = "approve_always"
-	answerDeny    = "deny"
-	answerSkip    = "skip"
-	answerChoose  = "choose"
-	answerText    = "text"
 )
 
 const (
@@ -30,11 +23,6 @@ const (
 )
 
 const largeTextWidth = 330
-
-const (
-	openPaneToAnswer = "Open the pane to answer"
-	pressAgain       = "Press again to allow"
-)
 
 type askView struct {
 	sig     string
@@ -67,23 +55,6 @@ func askSig(r Row) string {
 	}
 	it := r.Item
 	return strings.Join([]string{r.Machine, it.ID, it.Kind, it.RequestID, it.Summary, it.PlanSHA}, "\x00")
-}
-
-func heldItem(it *dc.AttentionItem) bool { return it != nil && it.RequestID != "" }
-
-func asksInPane(it *dc.AttentionItem) bool {
-	return it != nil && it.RequestID == "" && it.Window != "" && it.Host == "" && it.SnoozedUntil == 0 &&
-		(it.Kind == dc.AttentionApproval || it.Kind == dc.AttentionQuestion)
-}
-
-func isHeldEdit(it *dc.AttentionItem) bool { return heldItem(it) && it.HeldEdit }
-func isPlan(it *dc.AttentionItem) bool     { return heldItem(it) && it.Kind == dc.AttentionPlan }
-func isAsk(it *dc.AttentionItem) bool {
-	return heldItem(it) && it.Kind == dc.AttentionAsk && !appui.AnsweredThere(it)
-}
-
-func waitsForAnswer(it *dc.AttentionItem) bool {
-	return it != nil && it.SnoozedUntil == 0 && !appui.AnsweredThere(it) && (heldItem(it) || asksInPane(it))
 }
 
 func (a *App) askOf(r Row) *askView {
@@ -315,26 +286,6 @@ func (a *App) decide(r Row, v *askView, id string, d dc.ApprovalReply, words, dr
 	return a.answer(r, v, id, words, d.Message, draft, func() error { return a.B.Decide(r.Machine, it, d) })
 }
 
-var errStuck = errors.New("The prompt is still on the screen.")
-
-// ErrOpenPane says that a prompt takes no such answer from the app.
-var ErrOpenPane = errors.New("Open the pane to answer.")
-
-// CanRetry reports whether an answer that gave err certainly did not reach its
-// machine, so that the same answer may go again.
-func CanRetry(err error) bool {
-	if err == nil || dc.VerbReplyLost(err) || errors.Is(err, dc.ErrAnswerChanged) || errors.Is(err, dc.ErrNotPerson) || errors.Is(err, ErrOpenPane) || errors.Is(err, errStuck) {
-		return false
-	}
-	if _, ok := errors.AsType[*dc.AnsweredError](err); ok {
-		return false
-	}
-	return dc.VerbNotSent(err) || dc.VerbErrCode(err) == ""
-}
-
-// AnswerWords says in plain words why an answer did not go.
-func AnswerWords(machine string, err error) string { return answerWords(machine, err) }
-
 func (a *App) answer(r Row, v *askView, id, words, text, draft string, send func() error) bool {
 	if v.flying != "" || v.done != "" || a.now().Sub(v.failed) < askSettle {
 		return false
@@ -379,38 +330,6 @@ func (a *App) answer(r Row, v *askView, id, words, text, draft string, send func
 		a.redraw()
 	}()
 	return true
-}
-
-func answerWords(machine string, err error) string {
-	if done, ok := errors.AsType[*dc.AnsweredError](err); ok {
-		return "Another device answered first: " + answeredWord(done.Answer) + "."
-	}
-	ve, _ := errors.AsType[*dc.VerbCallError](err)
-	switch {
-	case errors.Is(err, errStuck):
-		return errStuck.Error()
-	case dc.VerbErrCode(err) == "prompt_changed", errors.Is(err, dc.ErrAnswerChanged):
-		return "The question changed. Read it again. Nothing was sent."
-	case dc.VerbReplyLost(err):
-		return machine + " did not confirm the answer. Look at the pane before you answer again."
-	case dc.VerbErrCode(err) == "risk_unacknowledged":
-		return "The request matches one more risk rule now. Read it again. Nothing was sent."
-	case dc.VerbErrCode(err) == "invalid_params" && ve.Hint != nil && ve.Hint.Param == "request_id":
-		return "The agent does not wait for this answer now. Look at the pane."
-	}
-	return refusedWords(machine, "respond", err)
-}
-
-func answeredWord(d string) string {
-	switch d {
-	case dc.DecideOnce:
-		return "allowed once"
-	case dc.DecideAlways:
-		return "always allowed"
-	case dc.DecideDeny:
-		return "rejected"
-	}
-	return d
 }
 
 func promptOf(v *askView) string {

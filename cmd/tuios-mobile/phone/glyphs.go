@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -5,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
 const (

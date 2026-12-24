@@ -1,0 +1,353 @@
+package phone_test
+
+import (
+	"image/color"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+)
+
+type device struct {
+	name                     string
+	w, h                     float32
+	top, right, bottom, left float32
+}
+
+var (
+	aPhone  = device{"phone", 402, 874, 62, 0, 34, 0}
+	aTablet = device{"tablet", 1376, 1032, 32, 0, 20, 0}
+	devices = []device{aPhone, aTablet}
+)
+
+type rig struct {
+	*ui.Tester
+	t *testing.T
+	a *phone.App
+	b *phonetest.Backend
+}
+
+func open(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
+	t.Helper()
+	b := phonetest.New()
+	for _, fn := range prep {
+		fn(b)
+	}
+	a := phone.New(b, phone.Hooks{}, phone.Settings{Notifications: true})
+	a.Now = func() time.Time { return phonetest.Now }
+	tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: true})
+	t.Cleanup(tt.Close)
+	tt.SetInsets(d.top, d.right, d.bottom, d.left)
+	r := &rig{tt, t, a, b}
+	r.settle()
+	return r
+}
+
+func (r *rig) settle() { r.Advance(time.Second) }
+
+func (r *rig) tap(name string) {
+	r.t.Helper()
+	if err := r.Click(name); err != nil {
+		r.t.Fatal(err)
+	}
+	r.settle()
+}
+
+func (r *rig) back() bool {
+	took := r.Back()
+	r.settle()
+	return took
+}
+
+func (r *rig) sees(text string) {
+	r.t.Helper()
+	if !r.HasText(text) {
+		r.t.Fatalf("%q does not show, but these do: %q", text, r.Texts())
+	}
+}
+
+func (r *rig) hides(text string) {
+	r.t.Helper()
+	if r.HasText(text) {
+		r.t.Fatalf("%q shows", text)
+	}
+}
+
+type screen struct {
+	name string
+	show func(*rig)
+}
+
+var screens = []screen{
+	{"home", func(*rig) {}},
+	{"conversation", func(r *rig) { r.a.OpenAlert(phone.BuildInbox(r.b.Machines, "").Working[0]) }},
+	{"new", func(r *rig) { r.tap("New") }},
+	{"projects", func(r *rig) { r.a.SetTab(phone.TabProjects) }},
+	{"terminal", func(r *rig) { r.a.SetTab(phone.TabTerminal) }},
+	{"more", func(r *rig) { r.a.SetTab(phone.TabMore) }},
+	{"actions", func(r *rig) { r.a.SetTab(phone.TabMore); r.settle(); r.tap("Search all actions") }},
+}
+
+// onEach runs fn on each screen of the app at each size. A new screen goes in
+// screens, and gets these checks with it.
+func onEach(t *testing.T, fn func(t *testing.T, r *rig, d device)) {
+	for _, d := range devices {
+		for _, sc := range screens {
+			t.Run(d.name+"/"+sc.name, func(t *testing.T) {
+				r := open(t, d)
+				sc.show(r)
+				r.settle()
+				fn(t, r, d)
+			})
+		}
+	}
+}
+
+func touchable(i ui.AccessInfo) bool {
+	switch i.Role {
+	case ui.RoleButton, ui.RoleTab, ui.RoleLink, ui.RoleSwitch, ui.RoleCheckBox, ui.RoleTextField, ui.RoleMenuItem, ui.RoleMenuButton:
+		return !i.Offscreen && i.Bounds.W > 0
+	}
+	return false
+}
+
+func TestTouchTargets(t *testing.T) {
+	onEach(t, func(t *testing.T, r *rig, _ device) {
+		n := 0
+		for _, i := range r.AccessAll() {
+			if !touchable(i) {
+				continue
+			}
+			n++
+			if b := i.UnclippedBounds; b.W < 44 || b.H < 44 {
+				t.Errorf("%q is %v by %v, under 44", i.Name, b.W, b.H)
+			}
+			if i.Name == "" {
+				t.Errorf("a touch target at %v has no name", i.Bounds)
+			}
+		}
+		if n == 0 {
+			t.Error("nothing to touch")
+		}
+	})
+}
+
+// TestCornerOfTablet keeps the corner free where iPadOS draws the handle that
+// resizes the window.
+func TestCornerOfTablet(t *testing.T) {
+	onEach(t, func(t *testing.T, r *rig, d device) {
+		if d.name != aTablet.name {
+			return
+		}
+		corner := ui.Rect{X: d.w - 28, Y: d.h - 28, W: 28, H: 28}
+		for _, i := range r.AccessAll() {
+			if touchable(i) && !i.Bounds.Intersect(corner).Empty() {
+				t.Errorf("%q at %v is in the corner", i.Name, i.Bounds)
+			}
+		}
+	})
+}
+
+func TestReadsAreBound(t *testing.T) {
+	onEach(t, func(t *testing.T, r *rig, _ device) {
+		if at := r.Untracked(); len(at) > 0 {
+			t.Errorf("read once and never again: %q", at)
+		}
+		if at := r.StaticEffects(); len(at) > 0 {
+			t.Errorf("effects that follow nothing: %q", at)
+		}
+		if at := r.OwnedWrites(); len(at) > 0 {
+			t.Errorf("signals written while the view is made: %q", at)
+		}
+	})
+}
+
+func TestBackGoesHomeThenOut(t *testing.T) {
+	r := open(t, aPhone)
+	r.tap("More")
+	r.tap("Search all actions")
+	r.sees("All actions")
+	if !r.back() {
+		t.Fatal("Back did nothing on a page")
+	}
+	r.hides("All actions")
+	r.sees("Add a machine")
+	if !r.back() {
+		t.Fatal("Back did nothing on More")
+	}
+	r.sees("2 questions")
+	if r.back() {
+		t.Fatal("Back on Home stays in the app")
+	}
+}
+
+func TestBackClosesTheSheetFirst(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := open(t, d)
+			r.tap("More")
+			r.tap("New")
+			r.sees("New agent")
+			r.back()
+			r.hides("New agent")
+			r.sees("Add a machine")
+			r.tap("New")
+			r.sees("New agent")
+			r.tap("Close")
+			r.hides("New agent")
+		})
+	}
+}
+
+// TestBackLeavesOtherTabsAlone keeps the page of a main screen that is out of
+// sight.
+func TestBackLeavesOtherTabsAlone(t *testing.T) {
+	r := open(t, aPhone)
+	r.tap("More")
+	r.tap("Settings")
+	r.sees("This page is not")
+	r.tap("Projects")
+	r.sees("The list of projects")
+	r.back()
+	r.sees("2 questions")
+	r.tap("More")
+	r.sees("This page is not")
+	r.tap("More")
+	r.sees("Add a machine")
+}
+
+func TestTabsHideInAConversation(t *testing.T) {
+	r := open(t, aPhone)
+	r.tap("New")
+	r.tap("Close")
+	r.a.OpenAlert(phone.BuildInbox(r.b.Machines, "").Working[0])
+	r.settle()
+	if _, ok := r.AccessNamed("Projects"); ok {
+		t.Error("the tabs show in a conversation")
+	}
+	r.back()
+	if _, ok := r.AccessNamed("Projects"); !ok {
+		t.Error("the tabs do not come back")
+	}
+}
+
+func TestNotificationOpensOverHome(t *testing.T) {
+	r := open(t, aPhone)
+	r.tap("More")
+	row := phone.BuildInbox(r.b.Machines, "").Waiting[0]
+	r.a.OpenAlert(row)
+	r.settle()
+	r.sees("flaky-tests")
+	if !r.a.LooksAt(row.Machine, row.Session(), row.Window()) {
+		t.Error("the app does not say that the person looks at the agent")
+	}
+	if on, known := r.a.OnScreen(row.Machine, row.Item.ID); !on || !known {
+		t.Errorf("OnScreen = %v, %v", on, known)
+	}
+	r.back()
+	r.sees("2 questions")
+	if r.a.LooksAt(row.Machine, row.Session(), row.Window()) {
+		t.Error("the app still says that the person looks at the agent")
+	}
+}
+
+func TestQuestionOnHomeNeedsNoNotification(t *testing.T) {
+	r := open(t, aPhone)
+	row := *phone.BuildInbox(r.b.Machines, "").Decision
+	seen := func(want bool, when string) {
+		t.Helper()
+		if on, known := r.a.OnScreen(row.Machine, row.Item.ID); on != want || !known {
+			t.Errorf("%s: OnScreen = %v, %v, want %v, true", when, on, known, want)
+		}
+	}
+	seen(true, "on Home")
+	r.tap("New")
+	seen(false, "under a sheet")
+	r.back()
+	seen(true, "after the sheet")
+	r.tap("More")
+	seen(false, "on More")
+}
+
+func TestHomeFollowsTheMachines(t *testing.T) {
+	r := open(t, aPhone)
+	r.sees("2 questions")
+	r.b.Machines[0].State.Items = nil
+	r.b.Machines[0].State.Agents = r.b.Machines[0].State.Agents[2:3]
+	r.b.Machines[0].State.Inbox = appui.BuildInbox(r.b.Machines[0].State.Agents, nil)
+	r.b.Machines[2] = phonetest.Down(r.b.Machines[2])
+	r.a.Redraw()
+	r.settle()
+	r.sees("No questions")
+	r.hides("auth-refresh")
+	r.sees("billing-split")
+	r.sees("build-01 does not answer.")
+}
+
+func TestUndo(t *testing.T) {
+	r := open(t, aPhone)
+	r.a.Toast("Saved.")
+	r.settle()
+	r.sees("Saved.")
+	r.Advance(5 * time.Second)
+	r.hides("Saved.")
+}
+
+func TestSearchFindsActionsByOtherWords(t *testing.T) {
+	r := open(t, aPhone)
+	r.tap("More")
+	r.tap("Search all actions")
+	if err := r.Focus("Type what you want to do"); err != nil {
+		t.Fatal(err)
+	}
+	r.Type("scan")
+	r.settle()
+	r.sees("Add a machine")
+	r.hides("Open the board")
+	r.Type("zzz")
+	r.settle()
+	r.sees("No action has these words.")
+}
+
+// TestSmallTextIsReadable holds each grey to 4.5 to 1 on each ground.
+func TestSmallTextIsReadable(t *testing.T) {
+	for name, k := range map[string]appui.Tokens{"dark": appui.Dark, "light": appui.Light} {
+		for _, ground := range []color.Color{k.Ground, k.Raised, k.Sheet, k.Pane} {
+			for word, text := range map[string]color.Color{"Text2": k.Text2, "Text3": k.Text3, "Err": k.Err, "Ok": k.Ok} {
+				under := over(k.Fill, ground)
+				if c := contrast(text, under); c < 4.5 {
+					t.Errorf("%s: %s has %.2f to 1", name, word, c)
+				}
+			}
+		}
+	}
+}
+
+func over(top, under color.Color) color.Color {
+	a, b := color.NRGBAModel.Convert(top).(color.NRGBA), color.NRGBAModel.Convert(under).(color.NRGBA)
+	mix := func(x, y uint8) uint8 {
+		return uint8((float64(x)*float64(a.A) + float64(y)*float64(255-a.A)) / 255)
+	}
+	return color.NRGBA{mix(a.R, b.R), mix(a.G, b.G), mix(a.B, b.B), 255}
+}
+
+func contrast(x, y color.Color) float64 {
+	light := func(c color.Color) float64 {
+		n := color.NRGBAModel.Convert(c).(color.NRGBA)
+		part := func(v uint8) float64 {
+			f := float64(v) / 255
+			if f <= 0.03928 {
+				return f / 12.92
+			}
+			return math.Pow((f+0.055)/1.055, 2.4)
+		}
+		return 0.2126*part(n.R) + 0.7152*part(n.G) + 0.0722*part(n.B)
+	}
+	a, b := light(x), light(y)
+	return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+}

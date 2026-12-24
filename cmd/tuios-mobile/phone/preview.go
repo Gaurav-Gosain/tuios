@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -12,62 +14,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
-
-// WebAnswer is what a port of a machine says when the app asks it for a
-// page.
-type WebAnswer struct {
-	// Web is set when the port speaks HTTP.
-	Web bool
-	// Title is the title of its first page, or empty.
-	Title string
-}
-
-// PageState is how a page the app shows is now.
-type PageState struct {
-	// Path is the path of the page on the server, such as /checkout.
-	Path string
-	// Title is the page's own title, or empty.
-	Title   string
-	Loading bool
-	CanBack bool
-	// Away is the site that the page tried to open last, which a preview
-	// does not open, or empty.
-	Away string
-	// WantsFile is set while a file input of the page waits for AnswerFile.
-	WantsFile bool
-	// Stopped is set while the server does not answer.
-	Stopped bool
-	// Err is why the app cannot show the page, or nil.
-	Err error
-}
-
-// PageSite is an address outside its server that a page tried to load from.
-type PageSite struct {
-	// Host is its name, with the port when that is not the usual one.
-	Host string
-	// Can is set when Allow opens it.
-	Can bool
-}
-
-// PageElement is the part of a page that the person tapped. Every field but
-// the sizes is text of the page: it can say anything.
-type PageElement struct {
-	Role     string `json:"role"`
-	Words    string `json:"words"`
-	Selector string `json:"selector"`
-	Path     string `json:"path"`
-	// Width and Height are the size of the page's window, in CSS pixels.
-	Width  int `json:"width"`
-	Height int `json:"height"`
-	// Box is where the element is: left, top, right and bottom, as parts
-	// of the width and the height of the view, 0 to 1.
-	Box [4]float64 `json:"box"`
-}
 
 // PreviewPage is a page of a machine's web server, shown in the app. Close
 // ends the page and the forward under it.
@@ -866,38 +817,6 @@ func (a *App) commentBox(c *ui.Context, s *Style, r Route, p *previewState, ag *
 			a.toast, a.toastAt = "Comment sent to "+name, a.now()
 		}
 	})
-}
-
-func (el PageElement) label() string {
-	role := roleWord(el.Role)
-	role = strings.ToUpper(role[:1]) + role[1:]
-	if words := oneLine(el.Words, 80); words != "" {
-		return role + " “" + words + "”"
-	}
-	return role
-}
-
-func roleWord(role string) string {
-	if role == "" || len(role) > 24 || strings.Trim(role, "abcdefghijklmnopqrstuvwxyz0123456789") != "" {
-		return "element"
-	}
-	return role
-}
-
-func oneLine(text string, n int) string {
-	text = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsSpace(r):
-			return ' '
-		case r == utf8.RuneError || !unicode.IsPrint(r):
-			return -1
-		}
-		return r
-	}, text)), " ")
-	if utf8.RuneCountInString(text) > n {
-		text = string([]rune(text)[:n-1]) + "…"
-	}
-	return text
 }
 
 func pageCommentMessage(text string, port int, el PageElement) string {

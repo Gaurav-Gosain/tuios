@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo"
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/webpreview"
@@ -290,7 +290,7 @@ func (w *webPage) follow(to, away string) {
 	}
 }
 
-func (w *webPage) View(c *ui.Context) ui.Element { return ui.WebView(c, w.v) }
+func (w *webPage) View() ui.Element { return ui.WebView(w.v) }
 
 func (w *webPage) State() phone.PageState {
 	w.mu.Lock()

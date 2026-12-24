@@ -1,10 +1,12 @@
+//go:build mygo0
+
 package phone
 
 import (
 	"slices"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
 const (

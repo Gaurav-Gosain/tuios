@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -5,14 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
-
-type paneID struct{ machine, window string }
-
-func (r Route) paneID() paneID { return paneID{strings.ToLower(r.Machine), r.Window} }
 
 func directReports(ms []Machine) map[paneID]AgentList {
 	reports := make(map[paneID]AgentList)

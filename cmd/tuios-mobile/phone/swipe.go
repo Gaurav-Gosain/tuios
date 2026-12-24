@@ -1,9 +1,11 @@
+//go:build mygo0
+
 package phone
 
 import (
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
@@ -157,6 +159,3 @@ func (a *App) swipeUnder(c *ui.Context, s *Style, r Row) {
 	})
 }
 
-func canSwipe(r Row) bool {
-	return r.Item != nil && appui.Answerable(r.Item) && !reviewFirst(r.Item)
-}

@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -5,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -284,32 +286,6 @@ func (a *App) allow(r Row) {
 
 func (a *App) deny(r Row) {
 	a.decide(r, a.askOf(r), "deny", dc.ApprovalReply{Decision: dc.DecideDeny}, "Rejected the request from "+r.Name(), "")
-}
-
-const (
-	cardLines = 6
-	cardBytes = 140
-)
-
-func reviewFirst(it *dc.AttentionItem) bool {
-	if it == nil {
-		return false
-	}
-	_, cmd := Decision(it)
-	cut := strings.HasSuffix(cmd, "\u2026")
-	return risky(it) || cut || len(it.Summary) > cardBytes || strings.Count(cmd, "\n") > 1
-}
-
-func risky(it *dc.AttentionItem) bool { return it != nil && len(it.Risk) > 0 }
-
-func onWord(session, machine string) string {
-	switch {
-	case session == "":
-		return machine
-	case machine == "":
-		return session
-	}
-	return session + " on " + machine
 }
 
 func (a *App) rows(c *ui.Context, s *Style, label string, rows []Row) {

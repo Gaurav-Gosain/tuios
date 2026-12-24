@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -11,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
 var backCases = map[string]func(t *testing.T) (*App, *ui.Tester){

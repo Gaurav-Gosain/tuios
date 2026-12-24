@@ -1,6 +1,8 @@
+//go:build mygo0
+
 package phone
 
-import "github.com/Gaurav-Gosain/mygo/ui"
+import "github.com/Gaurav-Gosain/mygo/v2/ui"
 
 type backStep struct {
 	name  string

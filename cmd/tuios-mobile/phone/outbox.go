@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -9,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -19,139 +21,6 @@ const (
 	keptUnsent = "unsent"
 	keptDrafts = "drafts"
 )
-
-type sendState string
-
-const (
-	sendDraft   sendState = "draft"
-	sendWaits   sendState = "waits"
-	sendGoing   sendState = "going"
-	sendUnsure  sendState = "unsure"
-	sendAsks    sendState = "asks"
-	sendRefused sendState = "refused"
-)
-
-// Unsent is a message that did not reach its agent yet, as far as the app
-// knows. The app keeps it on the device until the machine confirms it.
-type Unsent struct {
-	Comments []replyComment `json:"comments,omitempty"`
-	Images   [][]byte       `json:"images,omitempty"`
-	ID       string         `json:"id"`
-	Machine  string         `json:"machine"`
-	Session  string         `json:"session"`
-	Window   string         `json:"window"`
-	Title    string         `json:"title"`
-	Harness  string         `json:"harness,omitempty"`
-	Text     string         `json:"text"`
-	At       int64          `json:"at"`
-	State    sendState      `json:"state"`
-	Daemon   string         `json:"daemon,omitempty"`
-	SentAt   int64          `json:"sent_at,omitempty"`
-	Why      string         `json:"why,omitempty"`
-	Mail     bool           `json:"mail,omitempty"`
-}
-
-func (u Unsent) message() string { return commentMessage(u.Comments, u.Text) }
-
-func (u Unsent) key() string {
-	return Route{Machine: u.Machine, Session: u.Session, Window: u.Window}.key()
-}
-
-func (u Unsent) route() Route {
-	return Route{Kind: routeTalk, Machine: u.Machine, Session: u.Session, Window: u.Window, Title: u.Title, Harness: u.Harness}
-}
-
-var errNotKept = errors.New("the message is not in the list any more")
-
-type outbox struct {
-	mu   sync.Mutex
-	view sync.Mutex
-	list []Unsent
-	keep func([]byte) error
-}
-
-func (o *outbox) load(data []byte) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	var list []Unsent
-	if json.Unmarshal(data, &list) != nil {
-		return
-	}
-	for i := range list {
-		if list[i].State == sendGoing {
-			list[i].State = sendUnsure
-		}
-	}
-	o.publish(list)
-}
-
-func (o *outbox) all() []Unsent {
-	return slices.DeleteFunc(o.records(), func(u Unsent) bool { return u.State == sendDraft })
-}
-
-func (o *outbox) publish(list []Unsent) {
-	o.view.Lock()
-	o.list = list
-	o.view.Unlock()
-}
-
-func (o *outbox) records() []Unsent {
-	o.view.Lock()
-	defer o.view.Unlock()
-	return slices.Clone(o.list)
-}
-
-func (o *outbox) store(list []Unsent) error {
-	if o.keep != nil {
-		data, err := json.Marshal(list)
-		if err == nil {
-			err = o.keep(data)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	o.publish(list)
-	return nil
-}
-
-func (o *outbox) add(u Unsent) error {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.store(append(slices.Clone(o.list), u))
-}
-
-func (o *outbox) change(id string, fn func(u *Unsent)) error {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	i := slices.IndexFunc(o.list, func(u Unsent) bool { return u.ID == id })
-	if i < 0 {
-		return errNotKept
-	}
-	list := slices.Clone(o.list)
-	fn(&list[i])
-	return o.store(list)
-}
-
-func (o *outbox) take(id string) (Unsent, bool) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	i := slices.IndexFunc(o.list, func(u Unsent) bool { return u.ID == id })
-	if i < 0 || o.list[i].State == sendGoing {
-		return Unsent{}, false
-	}
-	u := o.list[i]
-	return u, o.store(slices.Delete(slices.Clone(o.list), i, i+1)) == nil
-}
-
-func (o *outbox) sent(id string) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	list := slices.DeleteFunc(slices.Clone(o.list), func(u Unsent) bool { return u.ID == id })
-	if o.store(list) != nil {
-		o.publish(list)
-	}
-}
 
 func (a *App) loadKept() {
 	a.out = &outbox{}
@@ -259,10 +128,6 @@ func (a *App) rescueDrafts() {
 		a.returnDraft(Route{Machine: p[0], Session: p[1], Window: p[2]}, *d)
 		delete(a.drafts, k)
 	}
-}
-
-func (o *outbox) has(id string) bool {
-	return slices.ContainsFunc(o.all(), func(u Unsent) bool { return u.ID == id })
 }
 
 func (a *App) sendText(r Route, ag *dc.Agent, text string) bool {
@@ -402,24 +267,6 @@ func (a *App) sendDone(u Unsent, unsure, tried bool, id string, err error) {
 		}
 		set(sendRefused, why)
 	}
-}
-
-func refusedWords(machine, grant string, err error) string {
-	if errors.Is(err, dc.ErrNotPerson) || dc.VerbErrCode(err) == dc.ErrVerbNotHuman {
-		return machine + " cannot tell that this device is yours. Update tuios on " + machine + " and start its daemon again."
-	}
-	switch dc.VerbErrCode(err) {
-	case "window_not_found", "session_not_found", "pty_not_found":
-		return "The pane is closed."
-	case "queue_full":
-		return "Too many messages wait for this agent."
-	case "forbidden":
-		return forbiddenWords(machine, grant, err)
-	}
-	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok {
-		return ve.Message
-	}
-	return err.Error()
 }
 
 func (a *App) unsentFor(r Route) []Unsent {

@@ -10,8 +10,8 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/Gaurav-Gosain/mygo"
-	"github.com/Gaurav-Gosain/mygo/plugins/imagepicker"
+	"github.com/Gaurav-Gosain/mygo/v2"
+	"github.com/Gaurav-Gosain/mygo/v2/plugins/imagepicker"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )

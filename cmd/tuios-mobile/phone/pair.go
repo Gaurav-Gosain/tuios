@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -7,75 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
-)
-
-// PairStep is how far a pairing is.
-type PairStep struct {
-	// Machine is the name of the machine in the code.
-	Machine string
-	// Check is the code that the machine shows too, for the person to
-	// compare.
-	Check string
-}
-
-// Paired is a machine that a pairing saved.
-type Paired struct {
-	// Name is the name of the machine in the app.
-	Name string
-	// Was is the name the app had for the same machine before, or empty.
-	Was string
-}
-
-// PairFault is the class of a failed pairing. It decides what the screen
-// offers next.
-type PairFault int
-
-// The faults.
-const (
-	// PairFailed is a failure with no class of its own.
-	PairFailed PairFault = iota
-	// PairNotACode is text that is not a link of tuios pair.
-	PairNotACode
-	// PairUnreachable is a machine that no address of the code reaches. The
-	// code can still work.
-	PairUnreachable
-	// PairUsed is a code that was used, or whose time ran out.
-	PairUsed
-	// PairRejected is a person who did not accept this device.
-	PairRejected
-)
-
-// PairError is why a pairing failed: what happened, and what to do next.
-type PairError struct {
-	Fault      PairFault
-	Text, Next string
-	Machine    string
-}
-
-func (e *PairError) Error() string {
-	if e.Next == "" {
-		return e.Text
-	}
-	return e.Text + " " + e.Next
-}
-
-// CameraState says whether the app can scan a code.
-type CameraState int
-
-// The states of the camera.
-const (
-	// CameraOn can scan.
-	CameraOn CameraState = iota
-	// CameraAsk is a camera the person was not asked for yet.
-	CameraAsk
-	// CameraOff is a camera the person did not allow.
-	CameraOff
-	// CameraNone is a device without a camera.
-	CameraNone
 )
 
 type pairState struct {

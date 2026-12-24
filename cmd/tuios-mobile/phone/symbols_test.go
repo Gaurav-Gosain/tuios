@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -10,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"golang.org/x/image/font/sfnt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"

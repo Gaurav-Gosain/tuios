@@ -1,31 +1,14 @@
+//go:build mygo0
+
 package phone
 
 import (
 	"slices"
 	"strings"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
-
-type replyComment struct{ Quote, Text string }
-
-func commentMessage(comments []replyComment, text string) string {
-	if len(comments) == 0 {
-		return text
-	}
-	var b strings.Builder
-	for _, n := range comments {
-		quote := strings.ReplaceAll(strings.ReplaceAll(n.Quote, "\r\n", "\n"), "\r", "\n")
-		b.WriteString("> ")
-		b.WriteString(strings.ReplaceAll(quote, "\n", "\n> "))
-		b.WriteString("\n\n")
-		b.WriteString(n.Text)
-		b.WriteString("\n\n")
-	}
-	b.WriteString(text)
-	return strings.TrimSpace(b.String())
-}
 
 type commentEditor struct {
 	route     Route

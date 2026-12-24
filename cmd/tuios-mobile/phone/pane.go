@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -6,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"tuios.dev/vt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -15,16 +17,6 @@ import (
 )
 
 type windowRow = dc.WindowRow
-
-func windowTitle(w dc.WindowRow) string {
-	switch {
-	case w.DisplayName != "":
-		return w.DisplayName
-	case w.Title != "":
-		return w.Title
-	}
-	return w.ID
-}
 
 func (a *App) pane(r Route) Pane {
 	k := r.key()
@@ -668,9 +660,6 @@ func (a *App) paneReply(c *ui.Context, s *Style, r Route) {
 	}
 	a.composer(c, s, r, ag, nil, func() {})
 }
-
-// Offline is what Pane.Err returns while the link of an open pane is down.
-const Offline = "Offline."
 
 func (a *App) offlineLine(c *ui.Context, s *Style, p Pane) bool {
 	if p.Err() != Offline {

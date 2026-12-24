@@ -1,0 +1,87 @@
+package phone
+
+import (
+	"time"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+)
+
+const noticeFor = 4 * time.Second
+
+const undoWindow = 10 * time.Second
+
+// notice is the short line at the bottom, with Undo when it has one.
+type notice struct {
+	n    int
+	text string
+	undo bool
+}
+
+// Toast shows a short line at the bottom for a few seconds. It is safe on any
+// goroutine.
+func (a *App) Toast(text string) { a.later(func() { a.say(text, nil) }) }
+
+// offer shows what the app did, with a button that runs undo. It is safe on any
+// goroutine.
+func (a *App) offer(text string, undo func() error) { a.later(func() { a.say(text, undo) }) }
+
+func (a *App) say(text string, undo func() error) {
+	a.noteN++
+	n := a.noteN
+	a.noteUndo = undo
+	a.note.Set(notice{n: n, text: text, undo: undo != nil})
+	wait := noticeFor
+	if undo != nil {
+		wait = undoWindow
+	}
+	if a.noteOff != nil {
+		a.noteOff()
+	}
+	a.noteOff = a.after(wait, func() {
+		if a.noteN == n {
+			a.note.Set(notice{})
+		}
+	})
+}
+
+func (a *App) runUndo() {
+	run := a.noteUndo
+	a.noteUndo = nil
+	a.note.Set(notice{})
+	if run == nil {
+		return
+	}
+	go func() {
+		if err := run(); err != nil {
+			a.Toast("Not undone: " + err.Error())
+			return
+		}
+		a.Toast("Undone.")
+		a.B.Refresh()
+	}()
+}
+
+func (a *App) notices() {
+	safe := ui.Current().SafeArea()
+	ui.Show(func() bool { return a.note.Get().text != "" }, func() {
+		ui.Overlay(func() {
+			row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Justify(s.Center), s.PaddingX(margin), s.Bottom(func() s.Length {
+				room := safe.Get().Bottom + 20
+				if a.showsTabs() {
+					room += barRoom - 12
+				}
+				return s.Px(room)
+			})).Children(func() {
+				row(s.Gap(12), s.MaxWidth(520), s.MinHeight(52), s.Padding(4, 4, 4, 20), s.Radius(26), s.Background(tone.PrimBg)).Role(ui.RoleStatus).Children(func() {
+					txt(func() string { return a.note.Get().text }, font.Line, tone.PrimFg).Style(s.Shrink(1), s.PaddingRight(16))
+					ui.Show(func() bool { return a.note.Get().undo }, func() {
+						tap("Undo", a.runUndo).Style(s.Height(touch), s.PaddingX(18), s.Radius(22), s.Background(tone.PrimFg.Alpha(0.14)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							txt("Undo", font.Header, tone.PrimFg)
+						})
+					})
+				})
+			})
+		})
+	})
+}

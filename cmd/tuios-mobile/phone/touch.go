@@ -1,10 +1,12 @@
+//go:build mygo0
+
 package phone
 
 import (
 	"math"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"tuios.dev/vt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"

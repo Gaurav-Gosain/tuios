@@ -1,0 +1,232 @@
+// Package phonetest is a phone.Backend with fixed data, for the tests and the
+// frames of the phone app's screens.
+package phonetest
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+// Now is the time of the fixed data.
+var Now = time.Date(2026, 12, 6, 9, 41, 0, 0, time.UTC)
+
+// Ago is d before Now, as the daemon writes times.
+func Ago(d time.Duration) int64 { return Now.Add(-d).UnixNano() }
+
+// Backend is the fixed data. Set its fields before the app reads them. Calls
+// holds what the app asked, as "verb machine words".
+type Backend struct {
+	Machines []phone.Machine
+	Fold     phone.Fold
+	Keyboard bool
+	// Fail is what each call to a machine returns.
+	Fail error
+	// Conversation is what Transcript returns, Tree what Layout returns, and
+	// Screen what a pane shows.
+	Conversation appui.Page
+	Tree         *phone.Tree
+	Screen       string
+
+	mu    sync.Mutex
+	calls []string
+}
+
+// New is three machines with agents in each state.
+func New() *Backend {
+	agents := []dc.Agent{
+		{Window: "w1", Session: "web", Name: "auth-refresh", Harness: "claude-code", State: dc.AgentNeedsInput, StateAt: Ago(40 * time.Second), Cwd: "/home/me/src/web"},
+		{Window: "w3", Session: "api", Name: "flaky-tests", Harness: "codex", State: dc.AgentNeedsInput, StateAt: Ago(2 * time.Minute)},
+		{Window: "w4", Session: "api", Name: "billing-split", Harness: "claude-code", State: dc.AgentWorking, StateAt: Ago(4*time.Minute + 12*time.Second), Message: "Editing internal/billing/split.go"},
+		{Window: "w5", Session: "web", Name: "dark-mode", Harness: "codex", State: "done", FinishedUnread: true, StateAt: Ago(18 * time.Minute), Meta: map[string]any{"prompt": "Add a dark mode switch to the settings page and keep the choice after a reload."}},
+		{Window: "w6", Session: "api", Name: "rate-limits", Harness: "claude-code", State: dc.AgentIdle, StateAt: Ago(3 * time.Hour), Meta: map[string]any{"prompt": "Explain how the rate limiter counts retries."}},
+	}
+	items := []dc.AttentionItem{
+		{ID: "a1", Kind: dc.AttentionApproval, Session: "web", Window: "w1", Harness: "claude-code", Name: "auth-refresh",
+			Summary: "approve Bash: go test ./internal/auth/... -run Refresh -count=1", RequestID: "r1", Options: []string{"once", "always", "deny"},
+			AlwaysScope: []string{"Bash(go test:*)"}, Since: Ago(40 * time.Second)},
+		{ID: "a2", Kind: dc.AttentionQuestion, Session: "api", Window: "w3", Harness: "codex", Name: "flaky-tests",
+			Summary: "Quarantine TestUploadRetry, or fix the race in the upload queue?", Since: Ago(2 * time.Minute)},
+	}
+	devbox := phone.Machine{Name: "devbox", Addrs: []string{"devbox:22"}, Addr: "devbox:7420", Via: "tuios://", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected, tuios v0.14.0, 12 ms", RTTMillis: 12}}
+	devbox.State = appui.State{Agents: agents, Items: items, Sessions: []dc.SessionRow{{Name: "web", Dir: "/home/me/src/web"}, {Name: "api", Dir: "/home/me/src/api"}}, Up: true}
+	devbox.State.Inbox = appui.BuildInbox(devbox.State.Agents, devbox.State.Items)
+
+	laptop := phone.Machine{Name: "laptop", Addrs: []string{"192.168.1.20:22", "laptop.example.ts.net:22"}, Addr: "192.168.1.20:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 31 ms", RTTMillis: 31}}
+	lagents := []dc.Agent{{Window: "w9", Session: "tuios", Name: "docs-sync", Harness: "gemini", State: dc.AgentWorking, StateAt: Ago(65 * time.Second), Message: "Reading cmd/tuios/flags.go"}}
+	laptop.State = appui.State{Agents: lagents, Sessions: []dc.SessionRow{{Name: "tuios", Dir: "/home/me/dev/tuios"}}, Up: true}
+	laptop.State.Inbox = appui.BuildInbox(lagents, nil)
+
+	build := phone.Machine{Name: "build-01", Addrs: []string{"build-01:22"}, Addr: "build-01:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 48 ms", RTTMillis: 48}}
+	bagents := []dc.Agent{{Window: "w7", Session: "infra", Name: "migrations", Harness: "claude-code", State: dc.AgentErrored, StateAt: Ago(6 * time.Minute), Reason: "relation users_v2 already exists"}}
+	build.State = appui.State{Agents: bagents, Sessions: []dc.SessionRow{{Name: "infra", Dir: "/srv/infra"}}, Up: true}
+	build.State.Inbox = appui.BuildInbox(bagents, nil)
+	return &Backend{Machines: []phone.Machine{devbox, laptop, build}}
+}
+
+// Down is m without a connection.
+func Down(m phone.Machine) phone.Machine {
+	m.Status = dc.TransportStatus{State: dc.TransportDown, Text: "No answer"}
+	m.Advice = "Start " + m.Name + ", then try again."
+	m.Via, m.Addr = "", ""
+	return m
+}
+
+// Calls are what the app asked so far.
+func (b *Backend) Calls() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]string(nil), b.calls...)
+}
+
+func (b *Backend) note(words ...string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.calls = append(b.calls, strings.Join(words, " "))
+	return b.Fail
+}
+
+// Snapshot implements phone.Backend, as the other methods do.
+func (b *Backend) Snapshot() phone.Snapshot {
+	return phone.Snapshot{Machines: append([]phone.Machine(nil), b.Machines...), Fold: b.Fold, Keyboard: b.Keyboard}
+}
+
+func (b *Backend) Decide(m string, it dc.AttentionItem, reply dc.ApprovalReply) error {
+	return b.note("decide", m, it.ID, reply.Decision)
+}
+
+func (b *Backend) AnswerAsk(m string, it dc.AttentionItem, answer string) error {
+	return b.note("answer-ask", m, it.ID, answer)
+}
+
+func (b *Backend) Approval(m, id string) (dc.Approval, error) {
+	return dc.Approval{RequestID: id}, b.note("approval", m, id)
+}
+
+func (b *Backend) Prompt(m, session, window string) (dc.Prompt, error) {
+	return dc.Prompt{}, b.note("prompt", m, session, window)
+}
+
+func (b *Backend) Answer(m, session, window string, _ dc.PromptAnswer) (dc.PromptResult, error) {
+	return dc.PromptResult{}, b.note("answer", m, session, window)
+}
+
+func (b *Backend) Mail(m, session, window, text string) error {
+	return b.note("mail", m, session, window, text)
+}
+
+func (b *Backend) Transcript(m, session, window, _, _ string) (appui.Page, error) {
+	return b.Conversation, b.note("transcript", m, session, window)
+}
+
+func (b *Backend) Thread(m, session string) ([]dc.Message, error) {
+	return nil, b.note("thread", m, session)
+}
+
+func (b *Backend) Call(m, verb string, _ map[string]any, _ any) error { return b.note(verb, m) }
+
+func (b *Backend) Windows(m, session string) ([]dc.WindowRow, error) {
+	return []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh"}, {ID: "w2", DisplayName: "shell"}}, b.note("windows", m, session)
+}
+
+func (b *Backend) Layout(m, session string) (*phone.Tree, error) {
+	if b.Tree != nil {
+		return b.Tree, b.note("layout", m, session)
+	}
+	return &phone.Tree{Row: true, Ratio: 0.58, A: &phone.Tree{Pane: "w1"}, B: &phone.Tree{Pane: "w2"}}, b.note("layout", m, session)
+}
+
+func (b *Backend) SetLayout(m, session string, _ *phone.Tree) error {
+	return b.note("set-layout", m, session)
+}
+
+func (b *Backend) OpenPane(m, session, window string, _ func()) phone.Pane {
+	_ = b.note("open-pane", m, session, window)
+	p := &Pane{t: termview.New(80, 24, termview.Palette{}, nil), screen: b.Screen}
+	p.Fit(80, 24)
+	return p
+}
+
+func (b *Backend) Pair(_ context.Context, link, name string, _ func(phone.PairStep)) (phone.Paired, error) {
+	return phone.Paired{Name: "devbox"}, b.note("pair", link, name)
+}
+
+func (b *Backend) DeviceName() string    { return "My-Phone" }
+func (b *Backend) Retry(m string)        { _ = b.note("retry", m) }
+func (b *Backend) Forget(m string) error { return b.note("forget", m) }
+func (b *Backend) Refresh()              { _ = b.note("refresh") }
+func (b *Backend) PublicKey() string     { return "ssh-ed25519 AAAAexample-key-for-frames tuios-mobile" }
+
+func (b *Backend) Add(_ context.Context, addr, user string) (string, error) {
+	return addr, b.note("add", addr, user)
+}
+
+func (b *Backend) Mark(m string, params map[string]any) (string, error) {
+	action, _ := params["action"].(string)
+	id, _ := params["id"].(string)
+	return id, b.note("mark", m, action, id)
+}
+
+func (b *Backend) Dismiss(m, id string) error { return b.note("dismiss", m, id) }
+
+func (b *Backend) AskRights(m string) phone.Rights {
+	for _, x := range b.Machines {
+		if x.Name == m {
+			return x.Rights
+		}
+	}
+	return phone.Rights{}
+}
+
+func (b *Backend) Do(m, verb string, _ map[string]any) (map[string]any, error) {
+	return nil, b.note(verb, m)
+}
+
+func (b *Backend) Queue(m string, _ dc.QueuedPrompt) (string, error) { return "q1", b.note("queue", m) }
+
+func (b *Backend) Queued(m, session, window string) ([]phone.Queued, error) {
+	return nil, b.note("queued", m, session, window)
+}
+
+func (b *Backend) Unqueue(m, session, window, id string) error {
+	return b.note("unqueue", m, session, window, id)
+}
+
+func (b *Backend) SendNow(m, session, window, text string) error {
+	return b.note("send-now", m, session, window, text)
+}
+
+// ErrOffline is a Fail for a machine that is away.
+var ErrOffline = errors.New("The machine does not answer.")
+
+// Pane is a pane with a fixed screen.
+type Pane struct {
+	t      *termview.Term
+	screen string
+}
+
+func (p *Pane) Term() *termview.Term { return p.t }
+func (p *Pane) Send([]byte)          {}
+func (p *Pane) Used()                {}
+func (p *Pane) Err() string          { return "" }
+func (p *Pane) Refusal() error       { return nil }
+func (p *Pane) Unsent() (int, int)   { return 0, 0 }
+func (p *Pane) SendUnsent()          {}
+func (p *Pane) DropUnsent()          {}
+func (p *Pane) Closed() bool         { return false }
+func (p *Pane) Close()               {}
+
+func (p *Pane) Fit(cols, rows int) {
+	if cols <= 0 || rows <= 0 {
+		return
+	}
+	p.t.Resize(cols, rows)
+	_, _ = p.t.Write([]byte("\x1b[H\x1b[2J" + p.screen))
+}
