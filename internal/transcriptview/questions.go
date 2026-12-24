@@ -47,6 +47,8 @@ type Question struct {
 	// agent took several questions in one turn.
 	Key  string
 	Keys []string
+	// Asks has the prompts of the turn, whole, in the order of the record.
+	Asks []Ask
 	// Text is the first line of the question. For a turn that Started names, it
 	// is the last question before it.
 	Text string
@@ -74,6 +76,14 @@ type Question struct {
 	recorded, front        bool
 	message, stage, record string
 	texts                  []string
+}
+
+// Ask is one prompt that went into a turn. Cut is a prompt with its end left
+// out.
+type Ask struct {
+	Text string
+	At   int64
+	Cut  bool
 }
 
 // ReadQuestions reads the newest questions of the conversation at path, oldest
@@ -329,25 +339,33 @@ func (t *turnReader) ask(e *Entry, first bool) {
 		}
 		return
 	}
-	text, local, skip := questionLine(e.said())
+	said, local, skip := askedText(e.said())
 	if skip {
 		return
 	}
+	text, one := questionLine(said), Ask{Text: said, At: e.At, Cut: e.Truncated || e.raw != nil && e.raw.textCut}
 	key := cmp.Or(e.Key, e.ID)
 	t.start, t.gap = nil, false
 	if q := t.cur; t.open(e) {
 		again := q.Continued && q.Text == text
 		if e.Message == q.record || again || t.task != nil || e.Stage == stageQueued || !q.worked && !q.local && !q.Continued {
-			q.join(e, key, text, again)
+			q.join(e, key, text, again, one)
 			return
 		}
 	}
 	t.flush(EndNoMessage)
 	t.task = nil
-	t.cur = &Question{Key: key, Keys: []string{key}, Text: text, AskedAt: e.At, local: local, recorded: t.recorded, front: first || t.recorded, record: e.Message, Unsure: e.Stage == stageQueued}
+	t.cur = &Question{Key: key, Keys: []string{key}, Asks: []Ask{one}, Text: text, AskedAt: e.At, local: local, recorded: t.recorded, front: first || t.recorded, record: e.Message, Unsure: e.Stage == stageQueued}
 }
 
-func (q *Question) join(e *Entry, key, text string, again bool) {
+func (q *Question) join(e *Entry, key, text string, again bool, one Ask) {
+	same := e.Message == q.record && len(q.Asks) > 0
+	if same {
+		last := &q.Asks[len(q.Asks)-1]
+		last.Text, last.Cut = last.Text+"\n"+one.Text, last.Cut || one.Cut
+	} else {
+		q.Asks = append(q.Asks, one)
+	}
 	switch {
 	case e.Message == q.record:
 		if front, ok := strings.CutSuffix(q.Text, "[image]"); ok {
@@ -400,7 +418,7 @@ var (
 	mailSender = lazyre.New(`^#\d+ from (?:your lead )?(?:pane )?(?:"([^"]+)"|(.+?))(?: \([^)]*\))?$`)
 )
 
-func questionLine(s string) (line string, local, skip bool) {
+func askedText(s string) (text string, local, skip bool) {
 	s = strings.TrimSpace(reminder().ReplaceAllString(s, ""))
 	for _, tag := range []string{"<local-command-", "<bash-stdout>", "<bash-stderr>", "<bash-input>"} {
 		if strings.HasPrefix(s, tag) {
@@ -413,11 +431,15 @@ func questionLine(s string) (line string, local, skip bool) {
 		args, _, _ = strings.Cut(args, "</command-args>")
 		s, local = strings.TrimSpace(name+" "+args), true
 	}
-	line = cmp.Or(firstSaid(s), oneLine(s))
+	return s, local, false
+}
+
+func questionLine(s string) string {
+	line := cmp.Or(firstSaid(s), oneLine(s))
 	if head := []rune(line); len(head) > questionMax {
 		line = string(head[:questionMax]) + "..."
 	}
-	return line, local, false
+	return line
 }
 
 func firstSaid(s string) string {

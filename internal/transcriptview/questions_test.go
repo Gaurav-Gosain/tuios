@@ -226,7 +226,8 @@ func TestTheQuestionIsTheFirstRealText(t *testing.T) {
 		"<div> is wrong": "<div> is wrong",
 		"<only>":         "<only>",
 	} {
-		if got, _, _ := questionLine(text); got != want {
+		said, _, _ := askedText(text)
+		if got := questionLine(said); got != want {
 			t.Errorf("%q gives %q, want %q", text, got, want)
 		}
 	}
