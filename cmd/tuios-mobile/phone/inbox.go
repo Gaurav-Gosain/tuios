@@ -193,10 +193,6 @@ func (a *App) allClear(c *ui.Context, s *Style) {
 		}
 		s.Txt(c, title, fontEmpty, s.Text).LetterSpacing(-0.75).Wrap()
 		s.Txt(c, hint, s.Type.RowLine, s.Text2).Wrap()
-		sessions := slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return len(m.State.Sessions) > 0 })
-		if sessions && s.Pill(c.Key("sessions"), "Show sessions", btnSecondary, 48).Margin(12, 0, 0, 0).AlignSelf(ui.Start).Clicked() {
-			a.SetTab(TabSessions)
-		}
 	})
 }
 
@@ -457,22 +453,6 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 	})
 }
 
-func alwaysWords(rule string) string {
-	rule = strings.TrimSpace(rule)
-	if i := strings.LastIndex(rule, ") in "); i >= 0 {
-		rule = rule[:i+1]
-	}
-	if _, rest, ok := strings.Cut(rule, "("); ok {
-		rule = strings.TrimSuffix(rest, ")")
-		rule = strings.TrimSuffix(strings.TrimSuffix(rule, "*"), ":")
-	}
-	rule = strings.TrimSpace(rule)
-	if r := []rune(rule); len(r) > 28 {
-		rule = string(r[:28]) + "..."
-	}
-	return rule
-}
-
 func (a *App) sheetReply(c *ui.Context, s *Style, r Row, v *askView) {
 	it := r.Item
 	reason := heldItem(it) && !isAsk(it) && (it.Kind == dc.AttentionApproval || it.Kind == dc.AttentionPlan)
@@ -534,11 +514,12 @@ func questionTitle(r Row) string {
 	return r.Name() + " needs you"
 }
 
-func sheetLine(r Row) string {
-	if r.Agent != nil && r.Agent.Cwd != "" && r.Item != nil && r.Item.Kind == dc.AttentionApproval {
-		return "Runs in " + shortPath(r.Agent.Cwd) + "."
+func shortPath(p string) string {
+	parts := strings.Split(strings.TrimRight(p, "/"), "/")
+	if len(parts) > 3 {
+		return ".../" + strings.Join(parts[len(parts)-2:], "/")
 	}
-	return ""
+	return p
 }
 
 func shortPath(p string) string {

@@ -644,23 +644,6 @@ func pad2(n int) string {
 	return itoa(n)
 }
 
-// Decision is the decision card's words for an approval: "Allow Bash?"
-// and the command.
-func Decision(it *dc.AttentionItem) (title, command string) {
-	if it == nil {
-		return "", ""
-	}
-	s := summary(it)
-	tool, rest, ok := strings.Cut(s, ":")
-	if ok && !strings.ContainsAny(tool, " \t") && tool != "" {
-		return "Allow " + tool + "?", strings.TrimSpace(rest)
-	}
-	if s == "" {
-		return "Allow this action?", ""
-	}
-	return "Allow this action?", s
-}
-
 func summary(it *dc.AttentionItem) string {
 	s := strings.TrimSpace(it.Summary)
 	if it.Kind == dc.AttentionApproval {

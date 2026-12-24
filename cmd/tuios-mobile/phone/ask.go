@@ -218,7 +218,7 @@ func (a *App) askButtons(r Row, v *askView) []askButton {
 			out = append(out, reply("once", "Allow once", "Allowed once for "+r.Name(), btnPrimary, once))
 		}
 		if offers(dc.DecideAlways) && len(it.AlwaysScope) > 0 && !risky(it) {
-			out = append(out, reply("always", "Always allow "+alwaysWords(it.AlwaysScope[0])+" here", "Allowed matching commands for "+r.Name(), btnSecondary, always))
+			out = append(out, reply("always", alwaysLabel(it.AlwaysScope), "Allowed matching commands for "+r.Name(), btnSecondary, always))
 		}
 		out = append(out, reply("deny", "Reject", "Rejected the request from "+r.Name(), btnDanger, deny))
 	case asksInPane(it) && v.prompt != nil && v.prompt.Found && v.stuck == "":
@@ -424,11 +424,13 @@ func (a *App) askDetail(c *ui.Context, s *Style, r Row, v *askView) {
 	case it.Kind == dc.AttentionApproval:
 		mono(cmd)
 	}
-	if line := sheetLine(r); line != "" && !isHeldEdit(it) {
+	if line := placeLine(r); line != "" && !isHeldEdit(it) {
 		s.Txt(c, line, s.Type.RowLine, s.Text2).Wrap()
 	}
 	if len(it.AlwaysScope) > 0 && !risky(it) && slices.Contains(it.Options, dc.DecideAlways) && appui.Answerable(it) {
-		s.Txt(c, "Always allow adds this rule: "+strings.Join(it.AlwaysScope, ", ")+".", s.Type.Meta, s.Text2).Wrap()
+		for _, line := range alwaysLines(it.AlwaysScope) {
+			s.Txt(c, line, s.Type.Meta, s.Text2).Wrap()
+		}
 	}
 	if risky(it) {
 		s.Txt(c, "This action matches a risk rule: "+strings.Join(it.Risk, ", ")+".", s.Type.Meta, s.Err).Wrap()

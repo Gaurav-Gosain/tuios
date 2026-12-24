@@ -47,7 +47,7 @@ func (a *App) openWanted(c *ui.Context) {
 		a.want = nil
 		live, ok := a.liveRow(w.r)
 		if !ok {
-			a.toast, a.toastAt = "This request is closed.", a.now()
+			a.toast, a.toastAt = "This is closed. Someone answered it, or the agent went on.", a.now()
 			return
 		}
 		it := live.Item

@@ -96,7 +96,7 @@ func TestAPushForThePaneOnTheScreen(t *testing.T) {
 	r.n.fromPush("studio", push("1", ""))
 	r.want("the pane is on the screen")
 	r.n.setFront(false)
-	r.want("the app went away", "1|a1: Allow Bash?|rm -rf build|Allow once"+reject)
+	r.want("the app went away", "1|a1: Run this command?|rm -rf build|Allow once"+reject)
 	if r.loud != 0 {
 		t.Fatal("a request the person saw makes a sound")
 	}

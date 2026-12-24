@@ -116,7 +116,7 @@ func TestATapOpensTheRequest(t *testing.T) {
 	}
 	r.b.set(func(m *Machine) { m.State.Read = 2 })
 	frames(r.tt)
-	if !r.tt.HasText("This request is closed.") || r.a.want != nil {
+	if !r.tt.HasText("This is closed. Someone answered it, or the agent went on.") || r.a.want != nil {
 		t.Fatalf("no word about the closed request: %q", r.tt.Texts())
 	}
 	r.b.set(func(m *Machine) { m.Status.State = dc.TransportConnecting })

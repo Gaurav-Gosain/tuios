@@ -69,7 +69,7 @@ func safeShots(click func(tt *ui.Tester, name string)) []shot {
 	long := func(a *phone.App, f *fixture) {
 		f.item(0, func(it *dc.AttentionItem) {
 			it.Summary = "approve Bash: " + strings.SplitN(longCommand(), "\n", 2)[0] + "…"
-			it.AlwaysScope = []string{"Bash(./scripts/migrate.sh:*)"}
+			it.AlwaysScope = []string{"Bash(./scripts/migrate.sh:*) in .claude/settings.local.json"}
 		})
 		f.approval = dc.Approval{Target: longCommand()}
 		sheet(a, f, 0)

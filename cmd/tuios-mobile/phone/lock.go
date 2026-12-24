@@ -1,12 +1,5 @@
 package phone
 
-import (
-	"slices"
-	"strings"
-
-	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
-)
-
 // LockShow says what a locked screen shows of a request.
 type LockShow int
 
@@ -58,23 +51,4 @@ func (al Alert) Locked(r Row, rule LockRule) (Alert, bool) {
 		out.Actions = append(out.Actions, AlertAction{ID: AlertOpen, Label: "Open"})
 	}
 	return out, true
-}
-
-func kindWords(it *dc.AttentionItem) string {
-	switch {
-	case isPlan(it):
-		return "asks you to approve a plan"
-	case it.Kind != dc.AttentionApproval:
-		return "asks a question"
-	case isHeldEdit(it):
-		return "asks to change a file"
-	}
-	tool, _, ok := strings.Cut(summary(it), ":")
-	switch {
-	case ok && slices.Contains([]string{"Bash", "Shell", "shell", "bash", "exec"}, tool):
-		return "asks to run a command"
-	case ok && slices.Contains([]string{"Edit", "Write", "MultiEdit", "NotebookEdit"}, tool):
-		return "asks to change a file"
-	}
-	return "asks for permission"
 }

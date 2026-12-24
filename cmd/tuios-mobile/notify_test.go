@@ -213,7 +213,7 @@ func TestTheAppGoesAway(t *testing.T) {
 	r.items(approvalItem("1", "ls"))
 	r.want("on the screen")
 	r.n.setFront(false)
-	r.want("in the background", "1|a1: Allow Bash?|ls|Allow once"+reject)
+	r.want("in the background", "1|a1: Run this command?|ls|Allow once"+reject)
 	if r.loud != 0 {
 		t.Fatal("a request the person saw makes a sound")
 	}
@@ -238,7 +238,7 @@ func TestARiskyPushTwice(t *testing.T) {
 	r.m.State.Up = false
 	r.n.fromPush("studio", push("1", "delete"))
 	r.n.fromPush("studio", push("1", "delete"))
-	r.want("a risky approval", "1|a1: Allow Bash?|rm -rf build\nThis matches a risk rule: delete. Open tuios to allow it."+reject)
+	r.want("a risky approval", "1|a1: Run this command?|rm -rf build\nThis matches a risk rule: delete. Open tuios to allow it."+reject)
 	if r.loud != 1 {
 		t.Fatalf("%d sounds", r.loud)
 	}
@@ -263,8 +263,8 @@ func TestAShortenedPushHasNoAllow(t *testing.T) {
 	p = push("2", "")
 	p.HeldEdit = true
 	r.n.fromPush("studio", p)
-	r.want("no Allow", "1|a1: Allow Bash?|rm -rf build\nOpen tuios to see all of it and allow it."+reject,
-		"2|a2: Allow Bash?|rm -rf build\nOpen tuios to see the change and allow it."+reject)
+	r.want("no Allow", "1|a1: Run this command?|rm -rf build\nOpen tuios to see all of it and allow it."+reject,
+		"2|a2: Run this command?|rm -rf build\nOpen tuios to see the change and allow it."+reject)
 }
 
 // TestCountOnly: in the count only mode no command shows, also when the app
@@ -290,7 +290,7 @@ func TestAnAnswerGoesOnce(t *testing.T) {
 	r := alerts(t)
 	r.on = map[string]bool{"1": false}
 	r.items(approvalItem("1", "ls"))
-	r.want("shown", "1|a1: Allow Bash?|ls|Allow once"+reject)
+	r.want("shown", "1|a1: Run this command?|ls|Allow once"+reject)
 	r.n.action("tuios:studio:1", "reason", " use make ")
 	r.n.action("tuios:studio:1", "allow", "")
 	r.n.action("tuios:studio:1", "reason", "again")
@@ -326,7 +326,7 @@ func TestARestartKeepsTheNotifications(t *testing.T) {
 	r := alerts(t)
 	r.on = map[string]bool{"1": false, "2": false}
 	r.items(approvalItem("1", "ls"), approvalItem("2", "pwd"))
-	r.want("two", "1|a1: Allow Bash?|ls|Allow once"+reject, "2|a2: Allow Bash?|pwd|Allow once"+reject)
+	r.want("two", "1|a1: Run this command?|ls|Allow once"+reject, "2|a2: Run this command?|pwd|Allow once"+reject)
 	r.n.mu.Lock()
 	r.n.kept.Alerts["tuios:studio:2"].Text = "half sent"
 	r.n.saveLocked()
@@ -364,7 +364,7 @@ func TestAlertsUseTheAnswersOfTheMachine(t *testing.T) {
 		"antigravity": {pane, dc.Prompt{Found: true, PromptID: "p1", Harness: "antigravity", Actions: []string{"approve", "approve_always", "deny"}},
 			"a1: Allow this action?|Run ls?|Allow once|Reject", map[string]string{"allow": "w1 p1 approve ", "deny": "w1 p1 deny "}},
 		"no answer from tuios": {pane, dc.Prompt{}, "a1: Allow this action?|Run ls?\nOpen the pane to answer.", map[string]string{"allow": ""}},
-		"long":                 {long, dc.Prompt{}, "a1: Allow Bash?|" + strings.Repeat("x", 200) + "\nOpen tuios to see all of it and allow it." + reject, map[string]string{"allow": ""}},
+		"long":                 {long, dc.Prompt{}, "a1: Run this command?|" + strings.Repeat("x", 200) + "\nOpen tuios to see all of it and allow it." + reject, map[string]string{"allow": ""}},
 		"ask":                  {ask, dc.Prompt{}, "a1 asks|Deploy?|yes|no", map[string]string{"ask-1": "r1 no"}},
 		"many answers":         {many, dc.Prompt{}, "a1 asks|Deploy?\nOpen tuios to see the 4 answers.", nil},
 		"plan": {plan, dc.Prompt{}, "a1: approve this plan?|Move the cache\nOpen tuios to approve it.|Keep planning|Keep planning with reason",
@@ -435,10 +435,10 @@ func TestTheLockScreen(t *testing.T) {
 		{"edit", edit, phone.LockRule{}, false, "a1 asks to change a file" + read + "|Reject|Open*"},
 		{"plan", plan, phone.LockRule{}, false, "a1 asks you to approve a plan" + read + "|Keep planning|Open*"},
 		{"question", ask, phone.LockRule{}, false, "a1 asks a question" + read + "|Open*"},
-		{"full", secret, full, false, "a1: Allow Bash?|web on studio|deploy --token hunter2|Allow once*|Reject|Open*"},
-		{"one touch", secret, touch, false, "a1: Allow Bash?|web on studio|deploy --token hunter2|Allow once|Reject|Open*"},
+		{"full", secret, full, false, "a1: Run this command?|web on studio|deploy --token hunter2|Allow once*|Reject|Open*"},
+		{"one touch", secret, touch, false, "a1: Run this command?|web on studio|deploy --token hunter2|Allow once|Reject|Open*"},
 		{"one touch answers a question", ask, touch, false, "a1 asks|web on studio|Deploy?|yes|no|Open*"},
-		{"risky", risk, touch, false, "a1: Allow Bash?|web on studio|rm -rf /\nThis matches a risk rule: delete. Open tuios to allow it.|Reject|Open*"},
+		{"risky", risk, touch, false, "a1: Run this command?|web on studio|rm -rf /\nThis matches a risk rule: delete. Open tuios to allow it.|Reject|Open*"},
 		{"no right to answer", secret, phone.LockRule{}, true, "a1 asks to run a command||studio does not let this device answer agents.|Open*"},
 		{"nothing", secret, hidden, false, ""},
 	} {
