@@ -9,9 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// Two collections clear the pool and its victim cache. The heap profile
-// can lag by two more collections. Count the buffers for the decoded history,
-// the visible grid and the reflow plan separately from the rest of the heap.
 func checkReflowScratch(t *testing.T, addr, name string, most int64) {
 	t.Helper()
 	sites := []string{"/vt.(*Scrollback).decodeRows+", "/vt.(*grid).appendReflowRows+", "/vt.newPlan+"}

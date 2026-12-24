@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -47,6 +48,12 @@ func TestStopDaemonWithFullQueue(t *testing.T) {
 				_ = conn.Close()
 				if time.Now().After(deadline) {
 					t.Fatal("could not fill the listen queue")
+				}
+			}
+			if tc.name == "restart" {
+				plan, _ := tuiosCLI(t, base, "restart-server", "--dry-run")
+				if !strings.Contains(plan, "tuios cannot say what a restart stops") {
+					t.Fatalf("the preview claims to know what stops: %s", plan)
 				}
 			}
 			out, err := tuiosCLI(t, base, tc.args...)

@@ -10,8 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
-// macOS also returns ECONNREFUSED for a full queue. The owner record
-// survives removal and replacement of the lock file.
 func darwinQueueMayBeFull(path string, locked bool) bool {
 	if pid, start, ok := StartOwner(path); ok {
 		if now, live := procinfo.StartTime(pid); live && now == start {
