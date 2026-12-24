@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 // TestFileFind asks for files by name, by age and by change, over a link.
@@ -103,4 +105,105 @@ func TestFileFind(t *testing.T) {
 	names, words := find(map[string]any{"dir": web, "what": "changed"})
 	want("changed", names, "a new file.txt", "auth/token.go", "gone.txt")
 	want("what git says", words, "untracked", "modified", "deleted")
+}
+
+// TestFileFindKeepsToTheLinkPolicy holds file-find to the rules of the other
+// file verbs for a linked machine.
+//
+// The ways this can fail, written down first:
+//   - a machine without the files right searches;
+//   - a search starts outside files_read_roots, or in a link that leads out;
+//   - a link to a key is named, or the search goes through a link to a folder;
+//   - changed names a denied file, or runs a program that the config of the
+//     repository names.
+func TestFileFindKeepsToTheLinkPolicy(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	resetDenyKeysCache(t)
+	d, sp := startTestDaemon(t)
+	src := filepath.Join(home, "src")
+	put := func(rel, body string) string {
+		t.Helper()
+		p := filepath.Join(home, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	symlink := func(to, rel string) {
+		t.Helper()
+		if err := os.Symlink(to, filepath.Join(home, filepath.FromSlash(rel))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := put(".ssh/id_ed25519", "dummy")
+	put("other/plan.txt", "x")
+	put("src/plan.txt", "one\n")
+	put("inbox/plan.txt", "x")
+	symlink(key, "src/plan-key")
+	symlink(filepath.Join(home, "other"), "src/plan-out")
+	symlink(filepath.Join(home, ".ssh"), "src/plan-ssh")
+	symlink("plan.txt", "src/plan-near")
+	d.SetLinkPolicies(map[string]config.HostConfig{
+		"viewer": {Allow: []string{config.LinkAllowList}},
+		"reader": {Allow: []string{config.LinkAllowFiles}, FilesReadRoots: []string{src}, FilesRoots: []string{filepath.Join(home, "inbox")}},
+	})
+	as := func(name string) *verbConn {
+		c := dialLink(t, sp)
+		result(t, linkPeer(t, c, name))
+		return c
+	}
+	viewer, reader := as("viewer"), as("reader")
+	for _, what := range []string{"name", "recent", "changed"} {
+		mustRefuse(t, callP(viewer, t, "file-find", map[string]any{"dir": src, "what": what}), ErrVerbForbidden, what+" without the files right")
+		for _, dir := range []string{home, filepath.Join(home, "other"), filepath.Join(src, "plan-out"), filepath.Join(src, "plan-ssh"), filepath.Join(home, ".ssh"), filepath.Join(src, "..", "other")} {
+			mustRefuse(t, callP(reader, t, "file-find", map[string]any{"dir": dir, "what": what}), ErrVerbForbidden, what+" in "+dir)
+		}
+	}
+	find := func(dir, what string) []string {
+		t.Helper()
+		res := result(t, callP(reader, t, "file-find", map[string]any{"dir": dir, "what": what, "query": "plan", "hidden": true}))
+		var names []string
+		for _, e := range res["entries"].([]any) {
+			names = append(names, e.(map[string]any)["rel"].(string))
+		}
+		slices.Sort(names)
+		return names
+	}
+	if got := find(src, "name"); !slices.Equal(got, []string{"plan-near", "plan-out", "plan.txt"}) {
+		t.Errorf("ASSERTION: by name: %q", got)
+	}
+	if got := find(filepath.Join(home, "inbox"), "name"); !slices.Equal(got, []string{"plan.txt"}) {
+		t.Errorf("ASSERTION: in the folder it may write: %q", got)
+	}
+
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = src
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("add", "plan.txt")
+	ran := filepath.Join(home, "ran")
+	git("config", "filter.x.clean", "touch "+ran+"; cat")
+	git("config", "core.fsmonitor", "touch "+ran)
+	put("src/.gitattributes", "*.txt filter=x\n")
+	put("src/plan.txt", "two\n")
+	if got := find(src, "changed"); !slices.Equal(got, []string{"plan-near", "plan-out", "plan.txt"}) {
+		t.Errorf("ASSERTION: changed: %q", got)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("ASSERTION: a search ran a program that the repository names")
+	}
+	git("status", "--porcelain")
+	if _, err := os.Stat(ran); err != nil {
+		t.Error("ASSERTION: the program of the repository never runs, so this test shows nothing")
+	}
 }

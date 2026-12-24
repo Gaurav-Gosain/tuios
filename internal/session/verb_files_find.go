@@ -69,7 +69,7 @@ func (d *Daemon) verbFileFind(cs *connState, params json.RawMessage) (any, *verb
 	limit = min(limit, fileFindMax)
 	ctx, cancel := context.WithTimeout(d.ctx, fileFindBudget)
 	defer cancel()
-	denied := d.linkWalkDenied(cs)
+	denied := d.findDenied(cs)
 	words := strings.Fields(strings.ToLower(p.Query))
 	var found []FoundFile
 	var capped bool
@@ -89,6 +89,20 @@ func (d *Daemon) verbFileFind(cs *connState, params json.RawMessage) (any, *verb
 	}
 	_, _, repo, git := gitstate.Locate(root)
 	return map[string]any{"dir": root, "entries": found, "capped": capped, "git": git && repo != ""}, nil
+}
+
+func (d *Daemon) findDenied(cs *connState) func(string) bool {
+	denied := d.linkWalkDenied(cs)
+	if denied == nil {
+		return nil
+	}
+	return func(p string) bool {
+		if denied(p) {
+			return true
+		}
+		fi, err := os.Lstat(p)
+		return err == nil && fi.Mode()&fs.ModeSymlink != 0 && denied(realPath(p))
+	}
 }
 
 func hasWords(rel string, words []string) bool {
