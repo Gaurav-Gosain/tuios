@@ -125,8 +125,14 @@ func (a *App) helperRow(h helper) {
 		})
 		txt(func() string { a.clock.Get(); return Age(a.now(), h.since, h.lamp == lampWork) }, fontResult, tone.Text3).Style(s.NoShrink(true), tabular)
 	}
-	row(s.Gap(10), s.MinHeight(58)).Children(func() {
-		look := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(12), s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(54))
+	large := func() bool { return a.scale() >= hugeText }
+	row(s.Gap(10), s.MinHeight(58), s.Wrap(large), s.Justify(s.End)).Children(func() {
+		look := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(12), s.Grow(1), s.Basis(func() s.Length {
+			if large() {
+				return s.Percent(100)
+			}
+			return s.Px(0)
+		}), s.MinWidth(0), s.MinHeight(54))
 		if h.pane {
 			tap(strings.TrimSpace(h.name+", "+h.words), func() { a.Open(h.to, false) }).Style(look).Children(face)
 		} else {

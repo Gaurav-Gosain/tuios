@@ -122,7 +122,12 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 	}
 	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.Gap(4), s.MinHeight(62), s.Padding(7), s.PaddingLeft(left)).Children(func() {
 		ui.Show(func() bool { return !stacked() }, add)
-		field := ui.TextAreaBase(draft).Placeholder(hint).Autocorrect(true).Lines(1, 6).OnChange(a.keepDrafts)
+		field := ui.TextAreaBase(draft).Placeholder(func() string {
+			if a.scale() >= largeText && !stacked() {
+				return "Message"
+			}
+			return hint()
+		}).Autocorrect(true).Lines(1, 6).OnChange(a.keepDrafts)
 		field.Label(hint).Style(s.Grow(1), s.Basis(func() s.Length {
 			if stacked() {
 				return s.Percent(100)

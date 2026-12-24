@@ -178,6 +178,8 @@ func (a *App) talkWords(t *talk) (string, lamp) {
 		place = r.Machine
 	case a.lay.Get().Width >= appui.Expanded:
 		place += " on " + r.Machine
+	case a.scale() >= largeText:
+		place = ""
 	}
 	say := func(word string) string {
 		if place == "" {
