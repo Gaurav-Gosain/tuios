@@ -6,6 +6,7 @@ import (
 	"log"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -178,6 +179,18 @@ func machineShots() []shot {
 			settle(tt)
 		}},
 		{name: "machine-up", prep: machine("laptop", nil), act: open("laptop")},
+		{name: "machine-hold", prep: machine("laptop", down("Start laptop, then try again.", "")), act: func(tt *ui.Tester) {
+			for _, i := range tt.AccessAll() {
+				if i.Role == ui.RoleButton && strings.HasPrefix(i.Name, "laptop, ") {
+					p := i.Bounds.Center()
+					tt.FingerDown(p)
+					tt.Advance(700 * time.Millisecond)
+					tt.FingerUp(p)
+					break
+				}
+			}
+			settle(tt)
+		}},
 		{name: "machine-long", prep: machine(longMachine, func(m *phone.Machine) {
 			m.Addrs = []string{longMachine + ":22", "192.168.1.20:22", "[2001:db8:85a3::8a2e:370:7334]:22"}
 			m.Addr = m.Addrs[0]

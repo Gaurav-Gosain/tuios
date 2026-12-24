@@ -72,6 +72,24 @@ func (a *App) machinePage(r Route) {
 	})
 }
 
+// holdMachine gives el the menu of a machine. face draws what the menu shows of
+// it.
+func (a *App) holdMachine(el ui.Element, of func() Machine, face func()) ui.Element {
+	return a.onHold(el, ui.Untrack(of).Name, face, func() []act {
+		m := of()
+		out := []act{{icon: "laptop", name: "Open the machine", run: func() {
+			a.Open(Route{Kind: routeMachine, Machine: m.Name, Title: m.Name}, a.isWide())
+		}}}
+		if m.Status.State == dc.TransportDown {
+			out = append(out, act{icon: "refresh-cw", name: "Try again", run: func() { a.B.Retry(m.Name) }})
+		}
+		if len(m.Addrs) > 0 {
+			out = append(out, act{icon: "copy", name: "Copy the address", run: func() { a.copy(m.Addrs[0]) }})
+		}
+		return append(out, act{icon: "trash-2", name: "Forget this machine", danger: true, run: func() { a.askForget(m.Name) }})
+	})
+}
+
 func (a *App) askForget(name string) {
 	a.askSure("Forget "+name+"?", "To connect again, you must add this machine again.", "Forget", func() {
 		if err := a.B.Forget(name); err != nil {

@@ -120,6 +120,7 @@ func (a *App) startAdd() {
 			st.busy = false
 			if err != nil {
 				st.err = err.Error()
+				a.feel(FeelWrong)
 				return
 			}
 			a.clearAdd()

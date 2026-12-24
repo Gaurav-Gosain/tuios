@@ -641,12 +641,14 @@ func (a *App) saved(name string) {
 	p := &a.pair
 	p.reset()
 	p.done = name
+	a.feel(FeelDone)
 	if !a.onPair() {
 		a.say(name+" is saved.", nil)
 	}
 }
 
 func (a *App) pairFault(err error) {
+	a.feel(FeelWrong)
 	p := &a.pair
 	f, ok := errors.AsType[*PairError](err)
 	if !ok {

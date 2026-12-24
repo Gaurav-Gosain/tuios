@@ -29,6 +29,31 @@ func (r *rig) machine(name string) {
 	r.settle()
 }
 
+// TestLongPressOnAMachine: the menu offers what the person does with a
+// machine. Try again is there only while the machine is away, and Forget asks
+// before it forgets.
+func TestLongPressOnAMachine(t *testing.T) {
+	r := open(t, aPhone)
+	r.tap("More")
+	r.hold(mid(r.starts("laptop, ").Bounds))
+	r.sees("Copy the address")
+	r.hides("Try again")
+	r.tap("Forget this machine")
+	r.sees("Forget laptop?")
+	if got := r.called("forget"); len(got) != 0 {
+		t.Fatalf("forgot %q with no question", got)
+	}
+	r.tap("Cancel")
+	downAt(1)(r.b)
+	r.a.Redraw()
+	r.settle()
+	r.hold(mid(r.starts("laptop, ").Bounds))
+	r.tap("Try again")
+	if got := r.called("retry"); len(got) != 1 || got[0] != "laptop" {
+		t.Fatalf("retried %q", got)
+	}
+}
+
 // TestConnectedOverShowsOnlyWhileConnected: the page names the address in use,
 // and a machine that is away uses none.
 func TestConnectedOverShowsOnlyWhileConnected(t *testing.T) {

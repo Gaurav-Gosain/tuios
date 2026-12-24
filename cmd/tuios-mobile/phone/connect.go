@@ -332,23 +332,27 @@ func (a *App) awayBut(shown func(Machine) bool) {
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		column(s.Gap(8), s.PaddingTop(8)).Children(func() {
 			ui.For(rows, func(w away) string { return w.name }, func(w away) {
-				tap(w.words+", "+w.line, func() { a.Open(Route{Kind: routeMachine, Machine: w.name, Title: w.name}, a.isWide()) }).
-					Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(10, 12, 10, 14), s.MinHeight(48), s.Radius(16), s.Background(tone.Fill)).Children(func() {
-					if w.down {
-						Icon("circle-alert", 18, tone.Need)
-					} else {
-						ui.Spinner().Style(s.Size(s.Px(16)))
-					}
-					column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-						line(w.words, font.Name, tone.Text)
-						if w.line != "" {
-							txt(w.line, font.Line, tone.Text2)
-						}
-					})
-					Icon("chevron-right", 18, tone.Text3)
-				})
+				a.holdMachine(a.awayRow(w), a.machineIn(w.name), func() { a.awayRow(w) })
 			})
 		})
+	})
+}
+
+func (a *App) awayRow(w away) ui.Element {
+	return tap(w.words+", "+w.line, func() { a.Open(Route{Kind: routeMachine, Machine: w.name, Title: w.name}, a.isWide()) }).
+		Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(10, 12, 10, 14), s.MinHeight(48), s.Radius(16), s.Background(tone.Fill)).Children(func() {
+		if w.down {
+			Icon("circle-alert", 18, tone.Need)
+		} else {
+			ui.Spinner().Style(s.Size(s.Px(16)))
+		}
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+			line(w.words, font.Name, tone.Text)
+			if w.line != "" {
+				txt(w.line, font.Line, tone.Text2)
+			}
+		})
+		Icon("chevron-right", 18, tone.Text3)
 	})
 }
 

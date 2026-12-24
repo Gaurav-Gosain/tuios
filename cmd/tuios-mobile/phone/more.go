@@ -146,8 +146,11 @@ func (a *App) machineItems(words func(Machine) string) *ui.Memo[[]string] {
 			}
 			return Machine{Name: n}
 		}
-		item{Icon: "laptop", Name: fixed(n), First: ui.Untrack(names.Get)[0] == n, Line: func() string { return words(of()) }, Dot: func() s.Color { return machineLamp(of()).color() },
-			Tap: func() { a.Open(Route{Kind: routeMachine, Machine: n, Title: n}, false) }}.show()
+		it := item{Icon: "laptop", Name: fixed(n), First: ui.Untrack(names.Get)[0] == n, Line: func() string { return words(of()) }, Dot: func() s.Color { return machineLamp(of()).color() },
+			Tap: func() { a.Open(Route{Kind: routeMachine, Machine: n, Title: n}, false) }}
+		alone := it
+		alone.First = true
+		a.holdMachine(it.show(), of, func() { alone.show() })
 	})
 	return names
 }
