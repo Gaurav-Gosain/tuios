@@ -51,6 +51,11 @@ type Status struct {
 	// Account is who signed in, and Name the name of this device in the
 	// tailnet.
 	Account, Name string
+	// Expires is when the tailnet asks for a new sign-in. Zero is never.
+	Expires time.Time
+	// Expired is set when the sign-in ended by itself, so the person must sign
+	// in again.
+	Expired bool
 	// Problem is why the node did not start, or empty.
 	Problem string
 }
@@ -62,12 +67,8 @@ type Config struct {
 	// Key seals the state, the node key with it. It has 32 bytes and comes
 	// from the key store of the system.
 	Key func() ([]byte, error)
-	// Name is the name of this device in the tailnet.
-	Name func() string
 	// ControlURL is the control server. Empty is the one of Tailscale.
 	ControlURL string
-	// Changed runs after each change of Status.
-	Changed func()
 	// Logf, when set, gets the log of the node, without keys and links.
 	Logf func(format string, args ...any)
 }
@@ -80,12 +81,14 @@ type Node struct {
 
 	op sync.Mutex
 
-	mu     sync.Mutex
-	run    *running
-	store  *sealed
-	st     Status
-	joined bool
-	moved  chan struct{}
+	mu      sync.Mutex
+	name    func() string
+	changed func()
+	run     *running
+	store   *sealed
+	st      Status
+	joined  bool
+	moved   chan struct{}
 
 	pathMu sync.Mutex
 	paths  map[netip.Addr]bool
@@ -104,13 +107,10 @@ var errOff = errors.New("this device is not signed in to Tailscale")
 
 // New reads the saved sign-in. It starts nothing.
 func New(cfg Config) *Node {
-	if cfg.Changed == nil {
-		cfg.Changed = func() {}
-	}
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
-	n := &Node{cfg: cfg, st: Status{Phase: Off}, moved: make(chan struct{})}
+	n := &Node{cfg: cfg, st: Status{Phase: Off}, moved: make(chan struct{}), name: func() string { return "tuios" }, changed: func() {}}
 	if _, err := os.Stat(filepath.Join(cfg.Dir, stateFile)); err != nil {
 		return n
 	}
@@ -122,6 +122,29 @@ func New(cfg Config) *Node {
 		n.joined, n.st.Phase = true, Asleep
 	}
 	return n
+}
+
+// Use sets the name of this device in the tailnet, which the first sign-in
+// keeps, and what runs after each change of Status. Call it before Wake and
+// SignIn.
+func (n *Node) Use(name func() string, changed func()) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.name, n.changed = name, changed
+}
+
+func (n *Node) hostname() string {
+	if name, err := n.store.ReadState(nameKey); err == nil {
+		return string(name)
+	}
+	n.mu.Lock()
+	name := n.name
+	n.mu.Unlock()
+	is := name()
+	if err := n.store.WriteState(nameKey, []byte(is)); err != nil {
+		n.cfg.Logf("tailnet: save the name: %v", err)
+	}
+	return is
 }
 
 func (n *Node) open() error {
@@ -163,14 +186,14 @@ func (n *Node) set(change func(st *Status)) {
 	n.mu.Lock()
 	old := n.st
 	change(&n.st)
-	same := n.st == old
+	same, changed := n.st == old, n.changed
 	if !same {
 		close(n.moved)
 		n.moved = make(chan struct{})
 	}
 	n.mu.Unlock()
 	if !same {
-		n.cfg.Changed()
+		changed()
 	}
 }
 
@@ -313,7 +336,7 @@ func (n *Node) launch() (*running, error) {
 	envknob.Setenv("TS_LOGS_DIR", n.cfg.Dir)
 	logtail.Disable()
 	logf := func(format string, args ...any) { n.cfg.Logf("%s", clean(fmt.Sprintf(format, args...))) }
-	srv := &tsnet.Server{Dir: n.cfg.Dir, Store: n.store, Hostname: n.cfg.Name(), ControlURL: n.cfg.ControlURL, Logf: logf, UserLogf: logf}
+	srv := &tsnet.Server{Dir: n.cfg.Dir, Store: n.store, Hostname: n.hostname(), ControlURL: n.cfg.ControlURL, Logf: logf, UserLogf: logf}
 	if err := srv.Start(); err != nil {
 		_ = srv.Close()
 		return nil, err
@@ -406,7 +429,10 @@ func (n *Node) state(run *running, s ipn.State) {
 		self.Phase = On
 		n.set(func(st *Status) { *st = self })
 	case ipn.NeedsLogin:
-		n.set(func(st *Status) { st.Phase = SignIn })
+		n.mu.Lock()
+		joined := n.joined
+		n.mu.Unlock()
+		n.set(func(st *Status) { st.Phase, st.Expired = SignIn, joined })
 	case ipn.NeedsMachineAuth:
 		n.set(func(st *Status) { st.Phase, st.URL = Approval, "" })
 	case ipn.Starting:
@@ -436,6 +462,9 @@ func (n *Node) learn(run *running) (self Status) {
 	if st.Self != nil {
 		self.Name, _, _ = strings.Cut(dnsName(st.Self), ".")
 		self.Account = st.User[st.Self.UserID].LoginName
+		if st.Self.KeyExpiry != nil {
+			self.Expires = *st.Self.KeyExpiry
+		}
 	}
 	return self
 }

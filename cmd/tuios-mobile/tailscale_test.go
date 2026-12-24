@@ -69,9 +69,9 @@ func newTailRig(t *testing.T) *tailRig {
 	r.node = tailnet.New(tailnet.Config{
 		Dir:        filepath.Join(r.dir, "tailnet"),
 		Key:        func() ([]byte, error) { return bytes.Repeat([]byte{7}, 32), nil },
-		Name:       func() string { return "tablet" },
 		ControlURL: c.HTTPTestServer.URL,
 	})
+	r.node.Use(func() string { return "tablet" }, func() {})
 	t.Cleanup(r.node.Close)
 	if err := r.node.SignIn(); err != nil {
 		t.Fatal(err)

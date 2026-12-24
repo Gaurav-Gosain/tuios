@@ -78,10 +78,11 @@ func start(shared *incoming) {
 			push.kick()
 		}
 	}
-	b, err := newBackend(dir, redraw)
+	b, err := newBackendOn(dir, redraw, newNode(dir))
 	if err != nil {
 		log.Fatal(err)
 	}
+	b.watchRoute()
 	log.Printf("public key: %s", b.PublicKey())
 
 	var allowed atomic.Bool

@@ -1,0 +1,11 @@
+{
+  "mobile": {
+    "id": "tuiosdevnet",
+    "android": {
+      "sources": [
+        "android/*.kt"
+      ],
+      "class": "DevNetPlugin"
+    }
+  }
+}

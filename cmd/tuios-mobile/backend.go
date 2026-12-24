@@ -164,9 +164,7 @@ func newBackendOn(dir string, changed func(), node *tailnet.Node) (*backend, err
 		return nil, fmt.Errorf("this phone's key: %w", err)
 	}
 	b := &backend{dir: dir, signer: signer, pub: strings.TrimSpace(pub), changed: changed, node: node}
-	if node != nil {
-		node.Wake()
-	}
+	b.useNode()
 	var list []saved
 	if data, err := os.ReadFile(filepath.Join(dir, "machines.json")); err == nil {
 		_ = json.Unmarshal(data, &list)
@@ -1120,7 +1118,7 @@ func (c *conn) machine() phone.Machine {
 		}
 		if link, ok := c.t.(*dial.SSHLink); ok && m.Status.State == dc.TransportDown {
 			fault = dial.FaultOf(link.Err())
-			if m.Advice = c.m.advice(fault); m.Advice != "" {
+			if m.Advice = c.adviceOf(link.Err()); m.Advice != "" {
 				m.Status.Text = "Not connected"
 			}
 		}
@@ -1146,11 +1144,20 @@ func (c *conn) machine() phone.Machine {
 	return m
 }
 
+func (c *conn) adviceOf(err error) string {
+	f := dial.FaultOf(err)
+	if f == dial.FaultUnreachable {
+		if s := c.b.tailnetAdvice(c.m); s != "" {
+			return s
+		}
+	}
+	return c.m.advice(f)
+}
+
 func (c *conn) failed(err error, detail string) {
 	c.mu.Lock()
 	text := "Not connected"
-	f := dial.FaultOf(err)
-	c.advice, c.fault = c.m.advice(f), f
+	c.advice, c.fault = c.adviceOf(err), dial.FaultOf(err)
 	if dc.VerbErrCode(err) == "forbidden" {
 		c.advice = phone.Refused(c.m.Name, "list", err)
 	}

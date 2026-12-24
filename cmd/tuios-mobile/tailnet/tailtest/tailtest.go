@@ -27,15 +27,28 @@ const Domain = "example.ts.net"
 // Control starts a control server and a relay.
 func Control(t testing.TB) *testcontrol.Server {
 	t.Helper()
+	return ControlAt(t, "127.0.0.1")
+}
+
+// ControlAt is Control on another address of this machine.
+func ControlAt(t testing.TB, ip string) *testcontrol.Server {
+	t.Helper()
 	netns.SetEnabled(false)
 	t.Cleanup(func() { netns.SetEnabled(true) })
 	c := &testcontrol.Server{
-		DERPMap:        integration.RunDERPAndSTUN(t, logger.Discard, "127.0.0.1"),
+		DERPMap:        integration.RunDERPAndSTUN(t, logger.Discard, ip),
 		DNSConfig:      &tailcfg.DNSConfig{Proxied: true},
 		MagicDNSDomain: Domain,
 		Logf:           logger.Discard,
 	}
-	c.HTTPTestServer = httptest.NewServer(c)
+	ln, err := net.Listen("tcp", net.JoinHostPort(ip, "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.HTTPTestServer = httptest.NewUnstartedServer(c)
+	_ = c.HTTPTestServer.Listener.Close()
+	c.HTTPTestServer.Listener = ln
+	c.HTTPTestServer.Start()
 	t.Cleanup(c.HTTPTestServer.Close)
 	return c
 }

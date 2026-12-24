@@ -21,6 +21,7 @@ const (
 	keySize   = 32
 	stateFile = "state.sealed"
 	joinedKey = ipn.StateKey("tuios-joined")
+	nameKey   = ipn.StateKey("tuios-name")
 )
 
 var sealedFor = []byte("tuios-tailnet-v1")

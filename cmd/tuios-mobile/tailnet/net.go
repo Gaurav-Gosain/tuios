@@ -145,7 +145,10 @@ func (n *Node) readPaths(run *running) {
 	n.paths = paths
 	n.pathMu.Unlock()
 	if changed {
-		n.cfg.Changed()
+		n.mu.Lock()
+		tell := n.changed
+		n.mu.Unlock()
+		tell()
 	}
 }
 

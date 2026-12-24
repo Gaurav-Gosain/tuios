@@ -24,9 +24,9 @@ func device(t *testing.T, c *testcontrol.Server, dir string) *Node {
 	n := New(Config{
 		Dir:        dir,
 		Key:        func() ([]byte, error) { return bytes.Repeat([]byte{7}, keySize), nil },
-		Name:       func() string { return "tablet" },
 		ControlURL: c.HTTPTestServer.URL,
 	})
+	n.Use(func() string { return "tablet" }, func() {})
 	t.Cleanup(n.Close)
 	return n
 }
@@ -123,6 +123,34 @@ func TestSignInSleepWakeSignOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, n, "a new page after the sign-out", func(st Status) bool { return st.URL != "" })
+}
+
+// TestTheSignInEnds: when the tailnet ends the sign-in, the node takes no more
+// connections and says why, and a new sign-in brings it back.
+func TestTheSignInEnds(t *testing.T) {
+	c := tailtest.Control(t)
+	n := device(t, c, filepath.Join(t.TempDir(), "tailnet"))
+	if err := n.SignIn(); err != nil {
+		t.Fatal(err)
+	}
+	until(t, n, "signed in", on)
+	c.SetExpireAllNodes(true)
+	until(t, n, "the sign-in ended", func(st Status) bool { return st.Phase == SignIn && st.Expired })
+	if n.On() {
+		t.Error("a node without a sign-in says it is on")
+	}
+	c.RequireAuth = true
+	c.SetExpireAllNodes(false)
+	if err := n.SignIn(); err != nil {
+		t.Fatal(err)
+	}
+	st := until(t, n, "a page or the tailnet", func(st Status) bool { return st.URL != "" || on(st) })
+	if st.URL != "" && !c.CompleteAuth(st.URL) {
+		t.Fatalf("the page %s is not one of the control server", st.URL)
+	}
+	if st = until(t, n, "signed in again", on); st.Expired {
+		t.Errorf("signed in again: %+v", st)
+	}
 }
 
 // TestAnotherKeyAsksForANewSignIn: a state file that the key does not open,
