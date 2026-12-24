@@ -162,26 +162,28 @@ func TestUndoStart(t *testing.T) {
 	tree := StartedAgent{Session: "web-fix", Window: "w9", Branch: "fix"}
 	card := &Card{Task: dc.Task{ID: "t3", Session: "api", Stage: dc.StageTodo}}
 	look, remove, stop := "list-worktrees changes=true session=web-fix", "remove-worktree session=web-fix", "close-window session=web-fix window=w9"
+	panes := "list-windows session=web-fix"
 	for name, tc := range map[string]struct {
 		s     StartedAgent
 		card  *Card
 		trees string
+		panes string
 		dirty bool
 		want  []string
 		kept  bool
 	}{
 		"old session":      {s: StartedAgent{Session: "web", Window: "w9"}, want: []string{"close-window session=web window=w9"}},
-		"new session":      {s: StartedAgent{Session: "web", Window: "w9", NewSession: true}, want: []string{"list-windows session=web", "kill-session session=web"}},
 		"card":             {s: StartedAgent{Session: "web", Window: "w9"}, card: card, want: []string{"release-task id=t3 session=api", "set-task-stage id=t3 session=api stage=todo", "close-window session=web window=w9"}},
-		"clean copy":       {s: tree, trees: `{"changes":0,"commits":0}`, want: []string{look, remove}},
+		"clean copy":       {s: tree, trees: `{"changes":0,"commits":0}`, panes: `{"window_id":"w9"}`, want: []string{look, stop, panes, remove}},
+		"copy with a pane": {s: tree, trees: `{"changes":0,"commits":0}`, panes: `{"window_id":"w9"},{"window_id":"w10"}`, want: []string{look, stop, panes}, kept: true},
 		"changed copy":     {s: tree, trees: `{"changes":2,"commits":0}`, want: []string{look, stop}, kept: true},
 		"copy with commit": {s: tree, trees: `{"changes":0,"commits":1}`, want: []string{look, stop}, kept: true},
 		"unknown copy":     {s: tree, trees: `{"changes":-1}`, want: []string{look, stop}, kept: true},
-		"changed just now": {s: tree, trees: `{"changes":0,"commits":0}`, dirty: true, want: []string{look, remove, stop}, kept: true},
+		"changed just now": {s: tree, trees: `{"changes":0,"commits":0}`, dirty: true, want: []string{look, stop, panes, remove}, kept: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeDaemon{
-				reply: map[string]string{"list-windows": `{"windows":[{}]}`, "list-worktrees": `{"worktrees":[` + tc.trees + `]}`},
+				reply: map[string]string{"list-windows": `{"windows":[` + tc.panes + `]}`, "list-worktrees": `{"worktrees":[` + tc.trees + `]}`},
 				fail: func(verb string, _ map[string]any) error {
 					if tc.dirty && verb == "remove-worktree" {
 						return &dc.VerbCallError{Code: "worktree_dirty"}

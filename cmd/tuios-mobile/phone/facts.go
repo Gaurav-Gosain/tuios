@@ -619,6 +619,8 @@ type outbox struct {
 	view sync.Mutex
 	list []Unsent
 	keep func([]byte) error
+	// stopped are the messages that wait while an undo runs, by their id.
+	stopped map[string]bool
 }
 
 func (o *outbox) load(data []byte) {
@@ -693,6 +695,36 @@ func (o *outbox) take(id string) (Unsent, bool) {
 	}
 	u := o.list[i]
 	return u, o.store(slices.Delete(slices.Clone(o.list), i, i+1)) == nil
+}
+
+// hold keeps a message from its machine until letGo. It reports false for a
+// message that is gone or on its way.
+func (o *outbox) hold(id string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	i := slices.IndexFunc(o.list, func(u Unsent) bool { return u.ID == id })
+	if i < 0 || o.list[i].State == sendGoing {
+		return false
+	}
+	o.view.Lock()
+	defer o.view.Unlock()
+	if o.stopped == nil {
+		o.stopped = map[string]bool{}
+	}
+	o.stopped[id] = true
+	return true
+}
+
+func (o *outbox) letGo(id string) {
+	o.view.Lock()
+	defer o.view.Unlock()
+	delete(o.stopped, id)
+}
+
+func (o *outbox) held(id string) bool {
+	o.view.Lock()
+	defer o.view.Unlock()
+	return o.stopped[id]
 }
 
 func (o *outbox) sent(id string) {

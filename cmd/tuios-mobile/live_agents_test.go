@@ -104,6 +104,48 @@ func TestLiveNewAgent(t *testing.T) {
 	}
 }
 
+// TestLiveUndoKeepsOtherTerminals: another client opens a terminal beside a new
+// agent. An undo of the start closes the agent and leaves the other terminal, in
+// a new session and in a new worktree.
+func TestLiveUndoKeepsOtherTerminals(t *testing.T) {
+	l := startLive(t, 393, 852)
+	repo := l.repo()
+	c, err := appui.ReadStartChoices(l.call, l.state())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tree := range []bool{false, true} {
+		n := c.Defaults(appui.NewAgent{Text: "Count the retries", Folder: repo, Worktree: tree}, appui.NewAgent{})
+		s, err := c.Start(l.call, l.state(), n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var other struct {
+			Window string `json:"window_id"`
+		}
+		if err := l.call("new-window", map[string]any{"session": s.Session, "focus": false}, &other); err != nil || other.Window == "" {
+			t.Fatalf("no other terminal: %+v, %v", other, err)
+		}
+		kept, err := s.Undo(l.call, nil)
+		if err != nil || (kept != "") != tree {
+			t.Fatalf("undo with a worktree %v: %q, %v", tree, kept, err)
+		}
+		var left struct {
+			Windows []struct {
+				ID string `json:"window_id"`
+			} `json:"windows"`
+		}
+		l.until("only the other terminal is left", func() bool {
+			return l.call("list-windows", map[string]any{"session": s.Session}, &left) == nil && len(left.Windows) == 1 && left.Windows[0].ID == other.Window
+		})
+		if tree {
+			if _, err := os.Stat(s.Folder); err != nil {
+				t.Errorf("the copy went with the undo: %v", err)
+			}
+		}
+	}
+}
+
 // TestLiveUndoCardStart takes back starts that came from a card. The card is
 // then as it was, the agent is gone, and a copy stays only with changes in it.
 func TestLiveUndoCardStart(t *testing.T) {

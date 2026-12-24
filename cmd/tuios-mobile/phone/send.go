@@ -107,7 +107,7 @@ func (a *App) pump() {
 		}
 		held[k] = true
 		m := a.machineOf(u.Machine)
-		if m == nil || !m.Up() || u.State != sendWaits && u.State != sendUnsure {
+		if m == nil || !m.Up() || a.out.held(u.ID) || u.State != sendWaits && u.State != sendUnsure {
 			continue
 		}
 		if u.Starts && !u.listed(m.State) {
@@ -187,6 +187,9 @@ func (a *App) sendDone(u Unsent, unsure, tried bool, id string, err error) {
 	case err == nil:
 		delete(a.sends.after, u.ID)
 		a.sends.gen++
+		if log := a.form.logs[u.key()]; log != nil && u.Starts {
+			log.given = a.now()
+		}
 		if id != "" && len(u.Images) == 0 {
 			a.sends.texts[id] = u.message()
 		}

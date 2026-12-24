@@ -62,6 +62,9 @@ type newForm struct {
 
 	here place
 	at   place
+	// pin is where the agent starts while the person chose nothing, from the
+	// moment that the form has work. It stays while its machine is away.
+	pin  place
 	pick string
 	card *appui.Card
 	// back is what the box on Home had before New opened for a project or a
@@ -165,7 +168,8 @@ func (a *App) readOffers() {
 func (a *App) beginNew() {
 	a.change(func() {
 		f := a.form
-		f.here = a.placeHere()
+		f.here, f.pin = a.placeHere(), place{}
+		f.pin = a.likelyPlace()
 		if f.at == (place{}) {
 			f.copy.Set(f.kept.By[a.placeOf().Machine].Copy)
 		}
@@ -190,11 +194,12 @@ func (a *App) endNew() {
 		}
 		f.at, f.pick = now.at, now.pick
 		f.copy.Set(now.copy)
-		f.here, f.back, f.note, f.asksVoice = place{}, nil, "", false
+		f.here, f.pin, f.back, f.note, f.asksVoice = place{}, place{}, nil, "", false
 		if f.card != nil {
 			f.card = nil
 			f.text.Set(f.draft)
 		}
+		a.pinPlace()
 	})
 	a.keepForm()
 }
@@ -260,17 +265,44 @@ func (a *App) placeHere() place {
 	return place{}
 }
 
-// placeOf is where the new agent starts: what the person chose, then the page
-// they came from, then the last start.
+// placeOf is where the new agent starts: what the person chose, or the place
+// that New opened with. It stays when its machine goes away, because only the
+// person changes the machine. An agent of a card starts on the machine of the
+// card.
 func (a *App) placeOf() place {
 	f := a.form
-	up := func(p place) bool {
-		m := a.machineOf(p.Machine)
-		return m != nil && m.Up() && path.IsAbs(p.Folder)
+	p := f.at
+	if p.Machine == "" {
+		p = f.pin
 	}
+	if f.card != nil && p.Machine != f.card.Machine {
+		p = place{Machine: f.card.Machine}
+	}
+	m := a.machineOf(p.Machine)
+	switch {
+	case f.card != nil && m == nil:
+		return p
+	case m == nil:
+		return a.likelyPlace()
+	case path.IsAbs(p.Folder):
+		return p
+	}
+	if p.Folder = f.kept.By[p.Machine].Folder; path.IsAbs(p.Folder) {
+		return p
+	}
+	if p.Folder = ""; len(a.foldersOn(*m)) > 0 {
+		p.Folder = a.foldersOn(*m)[0]
+	}
+	return p
+}
+
+// likelyPlace is the place on a machine that answers which the person most
+// likely wants: the page they came from, then the last start.
+func (a *App) likelyPlace() place {
+	f := a.form
 	last := place{f.kept.Machine, f.kept.By[f.kept.Machine].Folder}
-	for _, p := range []place{f.at, f.here, last} {
-		if up(p) {
+	for _, p := range []place{f.here, last} {
+		if m := a.machineOf(p.Machine); m != nil && m.Up() && path.IsAbs(p.Folder) {
 			return p
 		}
 	}
@@ -290,6 +322,28 @@ func (a *App) placeOf() place {
 	return place{}
 }
 
+// pinPlace keeps the place where the agent starts from now on, when the form
+// has work in it.
+func (a *App) pinPlace() {
+	f := a.form
+	if work := strings.TrimSpace(f.text.Peek()) != "" || len(f.pics) > 0; !work && !a.newOpen.Peek() {
+		f.pin = place{}
+	} else if f.pin.Machine == "" {
+		f.pin = a.likelyPlace()
+	}
+}
+
+// holdPlace pins the place as soon as the form has work, unless the machine of
+// the last start still connects.
+func (a *App) holdPlace() {
+	f := a.form
+	ui.Watch(func() bool {
+		a.on()
+		last := a.machineOf(f.kept.Machine)
+		return (strings.TrimSpace(f.text.Get()) != "" || len(f.pics) > 0) && a.likelyPlace().Machine != "" && (last == nil || last.Status.State != dc.TransportConnecting)
+	}, func(_, _ bool) { a.change(a.pinPlace) })
+}
+
 func (a *App) foldersOn(m Machine) []string {
 	if o := a.form.offers[m.Name]; o != nil && !o.at.IsZero() && o.why == "" {
 		return o.Folders
@@ -301,6 +355,12 @@ func (a *App) foldersOn(m Machine) []string {
 // start, then the last folder of each machine in turn.
 func (a *App) placesNow(chosen place) []place {
 	f := a.form
+	if f.card != nil {
+		if path.IsAbs(chosen.Folder) {
+			return []place{chosen}
+		}
+		return nil
+	}
 	var out []place
 	add := func(p place) {
 		m := a.machineOf(p.Machine)
@@ -353,7 +413,8 @@ type newView struct {
 	voice, canCopy bool
 	// warns is set while note is a warning.
 	warns bool
-	// unplaced is set while the agent has no folder to start in.
+	// unplaced is set while the agent has no folder to start in, or its machine
+	// does not answer.
 	unplaced bool
 	// others are places on machines that have an agent program, when this one
 	// has none.
@@ -366,9 +427,22 @@ func (a *App) newViewNow() newView {
 	f := a.form
 	machine, c, n := a.chosen()
 	v := newView{place: place{machine, n.Folder}, harness: n.Harness, places: a.placesNow(place{machine, n.Folder}), starting: f.starting,
-		busy: f.busy, said: f.note, voice: f.asksVoice, pictures: len(f.pics), away: machine == "", canCopy: f.card == nil || f.card.Project != ""}
+		busy: f.busy, said: f.note, voice: f.asksVoice, pictures: len(f.pics), away: !slices.ContainsFunc(a.snap.Machines, Machine.Up), canCopy: f.card == nil || f.card.Project != ""}
 	if v.away {
 		v.agent, v.harness = programName(f.kept.By[f.kept.Machine].Harness), f.kept.By[f.kept.Machine].Harness
+		return v
+	}
+	if m := a.machineOf(machine); m == nil || !m.Up() {
+		v.agent, v.harness = programName(n.Harness), n.Harness
+		if g, ok := c.Agent(n.Harness); ok {
+			v.agent = g.Label()
+		}
+		v.note, v.unplaced = machine+" does not answer. Wait for it, or choose another folder.", true
+		if f.card != nil {
+			v.note = machine + " does not answer. Its card can start only there."
+			return v
+		}
+		v.others = a.withAgents(machine)
 		return v
 	}
 	o := f.offers[machine]
@@ -390,7 +464,7 @@ func (a *App) newViewNow() newView {
 			}
 		}
 	}
-	if len(c.Agents) == 0 {
+	if len(c.Agents) == 0 && f.card == nil {
 		v.others = a.withAgents(machine)
 	}
 	if v.problem = c.Problem(machine, n); v.problem != "" && ok && g.Ready() && n.Folder == "" {
@@ -446,6 +520,11 @@ func programName(h string) string {
 // of the machine.
 func (a *App) choosePlace(p place) {
 	f := a.form
+	if f.card != nil && p.Machine != f.card.Machine {
+		a.change(func() { f.note = "This card is on " + f.card.Machine + ", so its agent starts there." })
+		f.places.Set(false)
+		return
+	}
 	if rest, ok := strings.CutPrefix(p.Folder, "~"); ok {
 		a.change(func() { f.busy = "Finding " + p.Folder + " on " + p.Machine })
 		go func() {
@@ -525,6 +604,8 @@ type startLog struct {
 	// ran, listed and given are when the program ran, when the machine saw the
 	// agent, and when it took the message.
 	ran, listed, given time.Time
+	// taken is set once the person deleted or edited the message.
+	taken bool
 }
 
 // startNew starts the agent of the form.
@@ -601,7 +682,7 @@ func (a *App) started(log *startLog, n appui.NewAgent, images [][]byte) {
 	}
 	a.keepFormNow()
 	if !log.aside && (a.newOpen.Peek() || log.from == a.standing()) {
-		f.at, f.pick, f.back = place{}, "", nil
+		f.at, f.pin, f.pick, f.back = place{}, place{}, "", nil
 		a.newOpen.Set(false)
 		a.Open(r, a.isWide() && a.tab.Peek() == TabHome)
 	}
@@ -620,11 +701,14 @@ func (a *App) standing() string {
 }
 
 func (a *App) undoStart(r Route, log *startLog, n appui.NewAgent, id string) error {
-	if id != "" {
+	held := id != "" && a.out.hold(id)
+	kept, err := log.started.Undo(a.caller(log.Machine), n.Card)
+	if err == nil && held {
 		a.out.take(id)
 	}
-	kept, err := log.started.Undo(a.caller(log.Machine), n.Card)
+	a.out.letGo(id)
 	if err != nil {
+		a.later(func() {})
 		return err
 	}
 	if n.Card != nil {
@@ -647,7 +731,7 @@ func (a *App) undoStart(r Route, log *startLog, n appui.NewAgent, id string) err
 	return nil
 }
 
-// watchStarts notes when each new agent showed and when it got its message.
+// watchStarts notes when each new agent showed.
 func (a *App) watchStarts() {
 	for key, log := range a.form.logs {
 		m := a.machineOf(log.Machine)
@@ -657,9 +741,6 @@ func (a *App) watchStarts() {
 		}
 		if log.listed.IsZero() && log.started.Listed(m.State) {
 			log.listed = a.now()
-		}
-		if log.given.IsZero() && !log.listed.IsZero() && !slices.ContainsFunc(a.out.all(), func(u Unsent) bool { return u.key() == key && u.Starts }) {
-			log.given = a.now()
 		}
 	}
 }
@@ -689,7 +770,7 @@ func (a *App) firstSteps(r Route) []step {
 		return append(out, step{words: "Starting " + log.agent})
 	}
 	out = append(out, step{"Started " + log.agent, took(log.listed), true})
-	if log.message == "" && log.pictures == 0 {
+	if log.taken || log.message == "" && log.pictures == 0 {
 		return out
 	}
 	what := "your message"

@@ -215,14 +215,26 @@ func (a *App) waitingRow(t *talk, w waiting) {
 	})
 }
 
+// notGiven notes that the person took the first message of a new agent back, so
+// the steps of the start do not speak of it.
+func (a *App) notGiven(u Unsent, back bool) {
+	if log := a.form.logs[u.key()]; log != nil && u.Starts {
+		log.taken = back
+	}
+}
+
 func (a *App) dropUnsent(id string) {
 	u, ok := a.out.take(id)
 	if !ok {
 		return
 	}
+	a.notGiven(u, true)
 	a.redraw()
 	a.say("Message deleted", func() error {
 		err := a.out.add(u)
+		if err == nil {
+			a.later(func() { a.notGiven(u, false) })
+		}
 		a.redraw()
 		return err
 	})
@@ -230,6 +242,7 @@ func (a *App) dropUnsent(id string) {
 
 func (a *App) editUnsent(t *talk, id string) {
 	if u, ok := a.out.take(id); ok {
+		a.notGiven(u, true)
 		d := a.draft(talkDraft + t.r.key())
 		d.Set(joinWords(u.message(), d.Peek()))
 		a.keepDrafts()

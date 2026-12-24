@@ -49,6 +49,7 @@ func (f *newForm) choose(open *ui.Signal[bool]) {
 func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 	f, v, typing := a.form, a.newViewMemo(), keyboardOver()
 	ui.Watch(f.text.Get, func(_, _ string) { a.keepForm() })
+	a.holdPlace()
 	low := ui.NewSignal(float32(0))
 	work, head, room := textSize(workFont), textSize(font.Sheet), a.newRoom()
 	tight := tightOver()
@@ -355,11 +356,7 @@ func (a *App) newFoot(v *ui.Memo[newView]) {
 		ui.Box().Style(s.Position(s.Absolute), s.Left(-margin), s.Right(-margin), s.Top(-20), s.Height(20), ui.GradientFill(ui.LinearGradient{From: tone.Sheet.Alpha(0), To: tone.Sheet, Angle: 180})).IgnoreInput(true)
 		column(s.Gap(4)).Children(func() { a.newNotes(v, false) })
 		ui.Show(func() bool { return v.Get().away }, func() {
-			button("Try again", lookMain, func() {
-				for _, m := range a.snap.Machines {
-					a.B.Retry(m.Name)
-				}
-			})
+			a.tryAgain(lookMain)
 		}, func() {
 			ui.Show(beside, func() {
 				row(s.Gap(12), s.Justify(s.SpaceBetween)).Children(func() {
@@ -460,6 +457,7 @@ func (a *App) newLine(v *ui.Memo[newView], cramped func() bool) {
 // The text is the one of New.
 func (a *App) homeBox(v *ui.Memo[newView]) {
 	f, room := a.form, a.homeRoom()
+	a.holdPlace()
 	large := func() bool { return room() < 340*a.scale() }
 	chevrons := func() bool { return room() >= 250*a.scale() && large() || room() >= 380*a.scale() }
 	always := func() bool { return true }
@@ -701,17 +699,17 @@ func (a *App) newNotes(v *ui.Memo[newView], away bool) {
 		}
 		return tone.Text3
 	}
+	inset, below := float32(8), float32(0)
+	if !away {
+		inset, below = 0, 8
+	}
 	says := func() {
-		ui.Text(words).Style(face(font.Small), s.TextColor(color), s.PaddingX(8), s.Grow(1), s.MinWidth(0), s.Basis(func() s.Length {
+		ui.Text(words).Style(face(font.Small), s.TextColor(color), s.PaddingX(inset), s.Grow(1), s.MinWidth(0), s.Basis(func() s.Length {
 			if a.scale() >= largeText {
 				return s.Percent(100)
 			}
 			return s.Px(0)
 		})).Role(ui.RoleStatus)
-	}
-	below := float32(8)
-	if away {
-		below = 0
 	}
 	denied := func() bool { n := v.Get(); return n.denied != "" && n.busy == "" && n.said == "" }
 	allow := func() {
@@ -943,7 +941,7 @@ func (a *App) folderPage() {
 			a.on()
 			var out []string
 			for _, m := range a.snap.Machines {
-				if m.Up() {
+				if m.Up() && (f.card == nil || f.card.Machine == m.Name) {
 					out = append(out, m.Name)
 				}
 			}
@@ -1076,5 +1074,14 @@ func (a *App) firstLines(r Route) {
 				})
 			})
 		})
+	})
+}
+
+// tryAgain is a button that connects to every machine again.
+func (a *App) tryAgain(l look) {
+	button("Try again", l, func() {
+		for _, m := range a.snap.Machines {
+			a.B.Retry(m.Name)
+		}
 	})
 }

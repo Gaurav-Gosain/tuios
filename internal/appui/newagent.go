@@ -337,15 +337,14 @@ type StartedAgent struct {
 	Session, Window, Name, Harness string
 	// Branch and Folder are set for a new worktree.
 	Branch, Folder string
-	// NewSession is set when the start made the session.
-	NewSession bool
 	// Note says what did not work beside the start.
 	Note string
 }
 
-// Undo stops an agent that was just started and puts its card back. A new
-// worktree goes only when nothing in it changed, and kept then says why it
-// stays. The branch always stays.
+// Undo closes the terminal of an agent that was just started and puts its card
+// back. It never ends a session with a terminal in it. A new worktree goes only
+// when nothing in it changed and no other terminal is open there, and kept says
+// why it stays. The branch always stays.
 func (s StartedAgent) Undo(call Caller, card *Card) (kept string, err error) {
 	if card != nil {
 		if s.Note == "" {
@@ -357,26 +356,26 @@ func (s StartedAgent) Undo(call Caller, card *Card) (kept string, err error) {
 		}
 		err = Run(call, back)
 	}
-	session := map[string]any{"session": s.Session}
-	switch {
-	case s.Branch != "":
-		if s.unchanged(call) {
-			gone := call("remove-worktree", session, nil)
-			if gone == nil {
-				return "", err
-			}
-			if dc.VerbReplyLost(gone) {
-				return "", errors.Join(err, gone)
-			}
-		}
-		kept = "The agent stopped. Its copy " + s.Branch + " stays, because it can hold changes."
-	case s.NewSession && s.alone(call):
-		return "", errors.Join(err, call("kill-session", session, nil))
-	}
+	clean := s.Branch != "" && s.unchanged(call)
 	if stop := call("close-window", map[string]any{"session": s.Session, "window": s.Window}, nil); stop != nil {
 		return "", errors.Join(err, stop)
 	}
-	return kept, err
+	switch {
+	case s.Branch == "":
+		return "", err
+	case !clean:
+		return "The agent stopped. Its copy " + s.Branch + " stays, because it can hold changes.", err
+	case !s.empty(call):
+		return "The agent stopped. Its copy " + s.Branch + " stays, because another terminal can use it.", err
+	}
+	gone := call("remove-worktree", map[string]any{"session": s.Session}, nil)
+	switch {
+	case gone == nil:
+		return "", err
+	case dc.VerbReplyLost(gone):
+		return "", errors.Join(err, gone)
+	}
+	return "The agent stopped. Its copy " + s.Branch + " stays, because it can hold changes.", err
 }
 
 func (s StartedAgent) unchanged(call Caller) bool {
@@ -393,11 +392,22 @@ func (s StartedAgent) unchanged(call Caller) bool {
 	return w.Changes != nil && *w.Changes == 0 && w.Commits != nil && *w.Commits == 0
 }
 
-func (s StartedAgent) alone(call Caller) bool {
+// empty reports whether no terminal but the one of the agent is in the session.
+func (s StartedAgent) empty(call Caller) bool {
 	var out struct {
-		Windows []struct{} `json:"windows"`
+		Windows []struct {
+			ID string `json:"window_id"`
+		} `json:"windows"`
 	}
-	return call("list-windows", map[string]any{"session": s.Session}, &out) == nil && len(out.Windows) == 1
+	if call("list-windows", map[string]any{"session": s.Session}, &out) != nil {
+		return false
+	}
+	for _, w := range out.Windows {
+		if w.ID != s.Window {
+			return false
+		}
+	}
+	return true
 }
 
 // Listed reports whether the machine lists the agent, so that its queue takes
@@ -463,8 +473,7 @@ func startAgent(call Caller, st State, g AgentProgram, n NewAgent) (StartedAgent
 		}
 		return StartedAgent{}, err
 	}
-	had := slices.ContainsFunc(st.Sessions, func(s dc.SessionRow) bool { return s.Name == session })
-	return StartedAgent{Session: cmp.Or(out.Session, session), Window: out.Window, Name: cmp.Or(out.Name, name, g.Label()), Harness: g.Harness, NewSession: !had, Note: out.TaskNote}, nil
+	return StartedAgent{Session: cmp.Or(out.Session, session), Window: out.Window, Name: cmp.Or(out.Name, name, g.Label()), Harness: g.Harness, Note: out.TaskNote}, nil
 }
 
 func startInWorktree(call Caller, st State, g AgentProgram, n NewAgent) (StartedAgent, error) {
