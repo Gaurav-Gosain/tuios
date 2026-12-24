@@ -40,6 +40,8 @@ type App struct {
 	id     string
 	env    []string
 	stop   func()
+	robot  string
+	asked  int
 }
 
 // Node is an element on the screen, as assistive technology reads it.
@@ -132,6 +134,7 @@ func (a *App) simulator() {
 	}
 	a.id = strings.TrimSpace(string(id))
 	a.simctl("bootstatus", a.device, "-b")
+	a.calm()
 	_ = exec.Command("xcrun", "simctl", "status_bar", a.device, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100",
 		"--cellularMode", "active", "--cellularBars", "4").Run()
 	_ = exec.Command("xcrun", "simctl", "spawn", a.device, "defaults", "write", "com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction", "-bool", "true").Run()
@@ -200,6 +203,14 @@ func (a *App) Launch() {
 	}()
 }
 
+// Snap saves a picture as Shot does, and does not wait until nothing moves.
+func (a *App) Snap(name string) {
+	a.t.Helper()
+	if err := a.shot(name); err != nil {
+		a.t.Fatalf("picture %s: %v", name, err)
+	}
+}
+
 // Leave opens another app of the simulator, so that this one is in the
 // background.
 func (a *App) Leave() {
@@ -207,10 +218,10 @@ func (a *App) Leave() {
 	a.simctl("launch", a.device, "com.apple.Preferences")
 }
 
-// Open opens url in the simulator, as a touch on a link does.
-func (a *App) Open(url string) {
+// Back brings the app to the front again, as a touch on its icon does.
+func (a *App) Back() {
 	a.t.Helper()
-	a.simctl("openurl", a.device, url)
+	a.simctl("launch", a.device, a.id)
 }
 
 // Files returns the folder where the app keeps its files. The app makes it when
@@ -451,6 +462,9 @@ func (a *App) failed() {
 	}
 	if err := a.shot("failed-" + strings.ReplaceAll(a.t.Name(), "/", "-")); err != nil {
 		a.t.Logf("no picture of the failure: %v", err)
+	}
+	if a.device != "" {
+		a.stuck()
 	}
 	log := a.Log()
 	a.t.Logf("the output of the app:\n%s", log[max(0, len(log)-8000):])

@@ -1,0 +1,64 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		D0D0CAFE0000000000000001 = {isa = PBXBuildFile; fileRef = D0D0CAFE0000000000000002; };
+		D0D0CAFE0000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Robot.swift; sourceTree = "<group>"; };
+		D0D0CAFE0000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Robot.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0D0CAFE0000000000000004 = {isa = PBXGroup; children = (D0D0CAFE0000000000000002, D0D0CAFE0000000000000005, ); sourceTree = "<group>"; };
+		D0D0CAFE0000000000000005 = {isa = PBXGroup; children = (D0D0CAFE0000000000000003, ); name = Products; sourceTree = "<group>"; };
+		D0D0CAFE0000000000000006 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (D0D0CAFE0000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
+		D0D0CAFE0000000000000007 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D0D0CAFE0000000000000008;
+			buildPhases = (D0D0CAFE0000000000000006, );
+			buildRules = ();
+			dependencies = ();
+			name = Robot;
+			productName = Robot;
+			productReference = D0D0CAFE0000000000000003;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		D0D0CAFE0000000000000008 = {isa = XCConfigurationList; buildConfigurations = (D0D0CAFE0000000000000009, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		D0D0CAFE0000000000000009 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.tuios.robot;
+				PRODUCT_NAME = Robot;
+			};
+			name = Debug;
+		};
+		D0D0CAFE000000000000000A = {isa = XCConfigurationList; buildConfigurations = (D0D0CAFE000000000000000B, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		D0D0CAFE000000000000000B = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D0D0CAFE000000000000000C = {
+			isa = PBXProject;
+			buildConfigurationList = D0D0CAFE000000000000000A;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = D0D0CAFE0000000000000004;
+			productRefGroup = D0D0CAFE0000000000000005;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (D0D0CAFE0000000000000007, );
+		};
+	};
+	rootObject = D0D0CAFE000000000000000C;
+}

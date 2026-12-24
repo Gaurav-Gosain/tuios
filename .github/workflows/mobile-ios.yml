@@ -42,6 +42,11 @@ jobs:
           livecard/widget/build.sh iphonesimulator
           go tool mygo build -debug -platform ios/simulator .
           echo "TUIOS_APP=$(ls -d "$PWD"/dist/ios-simulator/*.app)" >> "$GITHUB_ENV"
+      - name: Build the test that touches iOS itself
+        working-directory: cmd/tuios-mobile
+        run: |
+          xcodebuild build-for-testing -quiet -project qa/simapp/robot/Robot.xcodeproj -scheme Robot -destination 'generic/platform=iOS Simulator' -derivedDataPath dist/robot
+          echo "TUIOS_XCTESTRUN=$(ls "$PWD"/dist/robot/Build/Products/*.xctestrun)" >> "$GITHUB_ENV"
       - name: Build tuios for the machine it connects to
         run: |
           GOFLAGS="$(scripts/goflags.sh)" go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios
