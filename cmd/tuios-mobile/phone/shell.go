@@ -202,7 +202,7 @@ func (a *App) tabButton(t Tab) ui.Element {
 		if a.tab.Get() == t {
 			return tone.Text
 		}
-		return tone.Text2
+		return tone.Text3
 	}
 	return tap(tabs[t].label, func() {
 		if a.tab.Peek() != t {

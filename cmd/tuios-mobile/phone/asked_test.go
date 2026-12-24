@@ -631,6 +631,30 @@ func TestHomeAnswersAShortQuestion(t *testing.T) {
 	}
 }
 
+// TestHomeAllowsForGood: the lasting answer is behind More answers and names
+// what it allows. A risky command has none on Home.
+func TestHomeAllowsForGood(t *testing.T) {
+	it := heldBash("r1", "go test ./...")
+	it.Options, it.AlwaysScope = []string{"once", "always", "deny"}, []string{"Bash(go test:*)"}
+	r := askApp(t, 393, 852, it)
+	r.pass(time.Second)
+	if _, ok := r.AccessNamed("Always allow go test"); ok {
+		t.Fatal("the lasting answer shows before the person asks for more")
+	}
+	r.tap("More answers")
+	r.answers()
+	r.tap("Always allow go test")
+	r.until("no answer went out", func() bool { return len(r.b.sent()) > 0 })
+	r.answers(answered{Kind: "decide", Request: "r1", Decision: dc.DecideAlways})
+	risky := heldBash("r2", "rm -rf build")
+	risky.Risk, risky.Options, risky.AlwaysScope = []string{"rm-recursive"}, it.Options, []string{"Bash(rm:*)"}
+	r = askApp(t, 393, 852, risky)
+	r.at("Review")
+	if _, ok := r.AccessNamed("More answers"); ok {
+		t.Fatal("the card of a risky command offers more answers")
+	}
+}
+
 // TestAQuestionWaitsForTheLink: a page of a question stays while the machine is
 // away, and closes when a new list of the machine does not have it.
 func TestAQuestionWaitsForTheLink(t *testing.T) {

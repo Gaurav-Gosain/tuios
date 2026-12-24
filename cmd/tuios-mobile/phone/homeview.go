@@ -112,14 +112,37 @@ func (a *App) homeQuestions(label string) {
 		return out
 	}, slices.Equal)
 	ui.Show(func() bool { return len(cards.Get()) > 0 }, func() { a.askCards(cards) })
-	a.homeAgents(label, func(b Inbox) []Row { return slices.DeleteFunc(slices.Clone(questions(b)), card) })
+	a.homeGroup(label, 0, func(b Inbox) []Row { return slices.DeleteFunc(slices.Clone(questions(b)), card) })
 	column(s.Gap(8), s.MarginTop(8)).Children(a.copyCard)
 }
 
-// homeAgents is a group of agents with its label, or without one right under a
-// title that says the same. It does not show while no agent is in it. The agents of a lead show under it, see foldTeams.
-func (a *App) homeAgents(label string, pick func(Inbox) []Row) {
-	rows := ui.NewMemoFunc(func() []entry { return a.entries(a.folds.Get().alone(pick(a.inbox.Get()))) }, equalEntries)
+// homeShown is how many agents of a long group show before the person asks for
+// all of them.
+const homeShown = 5
+
+// homeAgents is a group of agents with its label. A long one shows its first
+// agents and how many more there are.
+func (a *App) homeAgents(label string, pick func(Inbox) []Row) { a.homeGroup(label, homeShown, pick) }
+
+// homeGroup is a group of agents with its label, or without one right under a
+// title that says the same. It does not show while no agent is in it. The agents
+// of a lead show under it, see foldTeams. With most above 0 the group shows no
+// more agents than that until the person asks. Questions never hide.
+func (a *App) homeGroup(label string, most int, pick func(Inbox) []Row) {
+	open := ui.NewSignal(false)
+	all := ui.NewMemoFunc(func() []entry { return a.entries(a.folds.Get().alone(pick(a.inbox.Get()))) }, equalEntries)
+	hidden := func() int {
+		if n := len(all.Get()) - most; most > 0 && n > 1 {
+			return n
+		}
+		return 0
+	}
+	rows := ui.NewMemoFunc(func() []entry {
+		if n := hidden(); n > 0 && !open.Get() {
+			return all.Get()[:most]
+		}
+		return all.Get()
+	}, equalEntries)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		column(flows()).Children(func() {
 			if label != "" {
@@ -129,6 +152,16 @@ func (a *App) homeAgents(label string, pick func(Inbox) []Row) {
 			}
 			column(s.Gap(2), s.MarginX(-12)).Children(func() {
 				a.homeRows(rows, a.teamLine)
+			})
+			ui.Show(func() bool { return hidden() > 0 }, func() {
+				row(s.PaddingTop(4)).Children(func() {
+					button(func() string {
+						if open.Get() {
+							return "Show less"
+						}
+						return itoa(hidden()) + " more"
+					}, lookQuiet, func() { open.Set(!open.Peek()) })
+				})
 			})
 		})
 	})

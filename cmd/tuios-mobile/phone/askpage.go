@@ -288,7 +288,7 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 				txt(q.title, font.Header, tone.Text).Style(s.MaxLines(6))
 			})
 			ui.Show(func() bool { return command() != "" }, func() {
-				column(s.Padding(12, 16), s.Radius(controlRadius), s.Background(tone.Well)).Children(func() {
+				column(s.Padding(12, 16), s.Radius(controlRadius), s.Background(tone.Ground)).Children(func() {
 					mono(command, font.Command, tone.Text).Style(s.MaxLines(cardLines))
 				})
 			})
@@ -320,11 +320,13 @@ type cardPlan struct {
 	allow, both bool
 	main        bool
 	options     string
+	// always is the label of the lasting answer, or "".
+	always string
 }
 
 const (
 	cardOptions = 3
-	optionRunes = 22
+	optionRunes = 44
 )
 
 func (a *App) shortOptions(r Row) []string {
@@ -354,6 +356,11 @@ func (a *App) cardAnswers(q *asked, main func() bool, still ui.Reader[bool], ope
 		p.both = appui.Answerable(r.Item)
 		if quickly(r.Row) && !p.allow {
 			p.first = "Allow once"
+			for _, b := range a.askButtons(r.Row, a.askOf(r.Row)) {
+				if b.id == "always" && a.scale() < hugeText {
+					p.always = b.label
+				}
+			}
 		}
 		if !p.allow {
 			p.options = strings.Join(a.shortOptions(r.Row), "\n")
@@ -397,19 +404,30 @@ func (a *App) cardAnswers(q *asked, main func() bool, still ui.Reader[bool], ope
 		if p.main {
 			act = lookMain
 		}
+		if p.options != "" {
+			column(s.Gap(8)).Children(func() {
+				for i, o := range strings.Split(p.options, "\n") {
+					id := "ask-" + itoa(i)
+					option(itoa(i+1), label(id, o), answer(id, p.mark)).Disabled(off)
+				}
+			})
+			return
+		}
 		row(s.Gap(10), s.Wrap(true)).Children(func() {
 			switch {
 			case p.allow:
 				button(howToAllow, lookPlain, func() { a.may(ui.Untrack(q.row).Machine, "respond") }).Style(wide(howToAllow))
 				first(act)
 			case p.both:
+				if p.always != "" {
+					menuOf("ellipsis", "More answers", func(m *ui.Menu) {
+						m.Item(p.always).Disabled(ui.Untrack(off)).OnClick(answer("always", p.mark))
+						m.Separator()
+						m.Item("Open the question").OnClick(open)
+					}).Style(s.Size(s.Px(52)), s.NoShrink(true), s.Background(tone.Fill))
+				}
 				button(label("deny", "Reject"), lookPlain, answer("deny", p.mark)).Disabled(off).Style(wide("Reject"))
 				first(act)
-			case p.options != "":
-				for i, o := range strings.Split(p.options, "\n") {
-					id := "ask-" + itoa(i)
-					button(label(id, o), lookPlain, answer(id, p.mark)).Disabled(off).Style(wide(o))
-				}
 			default:
 				first(lookPlain)
 			}
