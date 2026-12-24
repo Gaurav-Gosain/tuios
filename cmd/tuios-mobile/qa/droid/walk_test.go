@@ -60,7 +60,7 @@ var steps = []step{
 var lentSteps = []string{
 	"start", "pair", "pane", "close-pane",
 	"feel", "long-press", "pinch", "motion", "tabs", "home-views", "answer", "agent-states", "conversation", "terminal-scroll", "terminal-select",
-	"turn", "new-agent", "files", "file-scroll", "address", "back", "link-lost",
+	"turn", "new-agent", "files", "file-scroll", "address", "back", "link-lost", "more",
 }
 
 // plan returns the steps to go.
@@ -188,6 +188,9 @@ func (w *walk) camera() {
 	w.See("Paste", 5*time.Second)
 	w.page("camera-refused", false)
 
+	if strings.Contains(w.shell("dumpsys media.camera | head -40"), "Number of camera devices: 0") {
+		return
+	}
 	w.Stop()
 	w.shell("pm", "grant", pkg, "android.permission.CAMERA")
 	w.Open()
@@ -232,7 +235,7 @@ var sixDigits = regexp.MustCompile(`^\d{3} \d{3}$`)
 func (w *walk) address() {
 	w.root("More")
 	w.Tap("Add a machine")
-	w.Tap("Type an address")
+	w.TapNode(w.prefix("Type an address"))
 	w.Fill("Address", w.reach("9")+":9")
 	w.Fill("User", "qa")
 	w.Shot("address-typed")
@@ -283,6 +286,7 @@ func (w *walk) root(tab string) {
 		if err == nil {
 			w.TapNode(n)
 			time.Sleep(500 * time.Millisecond)
+			w.top()
 			return
 		}
 		w.Key("BACK")
@@ -290,6 +294,20 @@ func (w *walk) root(tab string) {
 		w.Open()
 	}
 	w.t.Fatalf("Back does not lead to the tab %s", tab)
+}
+
+// top leaves the pages that a tab still had open. A tablet shows the tabs beside
+// them.
+func (w *walk) top() {
+	w.t.Helper()
+	for range 6 {
+		back, _, err := w.look(0, func(n Node) bool { return n.is("Back") && n.Press })
+		if err != nil {
+			return
+		}
+		w.TapNode(back)
+		time.Sleep(500 * time.Millisecond)
+	}
 }
 
 func (w *walk) prefix(label string) Node {
@@ -479,8 +497,9 @@ func (w *walk) note(format string, args ...any) {
 // feel measures what a hand feels: even frames while things move, what the
 // keyboard is told, and the short buzz of a long press.
 func (w *walk) feel() {
-	fling := func(what string) {
-		x, from, to := w.width*2/3, w.high*3/4, w.high/4
+	fling := func(what string, at Rect) {
+		x := at.X1 + (at.X2-at.X1)*2/3
+		from, to := at.Y1+(at.Y2-at.Y1)*4/5, at.Y1+(at.Y2-at.Y1)/5
 		end := w.film("feel-"+what, false)
 		for _, way := range [][2]int{{to, from}, {from, to}} {
 			f := w.Drawn(func() {
@@ -492,13 +511,11 @@ func (w *walk) feel() {
 		end()
 	}
 	w.writer()
-	fling("conversation")
-	if !w.m.has("numbers") {
-		w.m.open("numbers", "sh", "-c", "seq 1 500; exec cat")
-	}
+	fling("conversation", Rect{0, w.high / 6, w.width, w.high * 5 / 6})
+	w.m.open("numbers", "sh", "-c", "seq 1 500; exec cat")
 	w.shop("numbers")
 	w.See("500", 15*time.Second)
-	fling("terminal")
+	fling("terminal", w.terminal("numbers").At)
 
 	x, y := w.terminal("numbers").At.center()
 	end := w.film("feel-keyboard", false)
@@ -568,12 +585,22 @@ func (w *walk) scroll(way int) {
 	time.Sleep(700 * time.Millisecond)
 }
 
+// scrollIn drags in the middle of an element: 1 shows what is above, -1 what is
+// below.
+func (w *walk) scrollIn(at Rect, way int) {
+	x, y := at.center()
+	by := (at.Y2 - at.Y1) / 3 * way
+	w.Drag(x, y-by, x, y+by, 250*time.Millisecond)
+	time.Sleep(700 * time.Millisecond)
+}
+
 func (w *walk) terminalScroll() {
 	w.m.open("numbers", "sh", "-c", "seq 1 500; exec cat")
 	w.shop("numbers")
 	w.See("500", 15*time.Second)
-	w.scroll(1)
-	w.scroll(1)
+	at := w.terminal("numbers").At
+	w.scrollIn(at, 1)
+	w.scrollIn(at, 1)
 	nodes := w.page("terminal-scrolled", false)
 	if slices.ContainsFunc(nodes, func(n Node) bool { return n.is("Terminal numbers") && strings.Contains(n.Text, "500") }) {
 		w.t.Error("a drag does not scroll the terminal")
@@ -873,8 +900,13 @@ func (w *walk) linkLost() {
 	w.m.unplug()
 	w.See("not", 60*time.Second)
 	w.page("link-lost", false)
-	w.shop("alpha")
-	w.page("link-lost-pane", false)
+	w.root("Projects")
+	w.page("link-lost-projects", false)
+	if n, _, err := w.look(3*time.Second, func(n Node) bool { return n.is("Open the terminal of shop") && n.Press }); err == nil {
+		w.TapNode(n)
+		w.See("not", 20*time.Second)
+		w.page("link-lost-pane", false)
+	}
 	w.m.listen()
 	w.root("Home")
 	w.until("the app connects again", time.Minute, func() bool {

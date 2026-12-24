@@ -6,7 +6,7 @@
 set -euo pipefail
 
 kind=${1:?give phone or tablet}
-api=${QA_API:-35}
+api=${QA_API:-36}
 case $kind in
 phone) camera=emulated width=1080 height=2340 density=420 profile=pixel_7 night=no ;;
 tablet) camera=none width=1920 height=1280 density=240 profile=pixel_tablet night=yes ;;

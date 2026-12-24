@@ -397,7 +397,8 @@ func (d *Device) Key(name string) {
 	d.shell("input", "keyevent", "KEYCODE_"+name)
 }
 
-// Fill touches the field with the label and types text into it.
+// Fill touches the field with the label and types text into it. The device must
+// have Android 16: before that, uiautomator does not give the label.
 func (d *Device) Fill(label, text string) {
 	d.t.Helper()
 	d.TapNode(d.Find("the field "+strconv.Quote(label), 15*time.Second, func(n Node) bool {

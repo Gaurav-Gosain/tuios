@@ -12,6 +12,7 @@ import (
 // Frames is how evenly the app drew while something moved.
 type Frames struct {
 	Refresh time.Duration
+	Shown   int
 	Gaps    []time.Duration
 }
 
@@ -53,6 +54,7 @@ func parseFrames(out string) Frames {
 		if err != nil || shown == 0 || shown == 1<<63-1 {
 			continue
 		}
+		f.Shown++
 		if last != 0 && shown > last {
 			f.Gaps = append(f.Gaps, time.Duration(shown-last))
 		}
@@ -72,13 +74,22 @@ func (f Frames) late() int {
 	return n
 }
 
+// took is the time from the first frame to the last.
+func (f Frames) took() time.Duration {
+	var all time.Duration
+	for _, g := range f.Gaps {
+		all += g
+	}
+	return all
+}
+
 func (f Frames) String() string {
 	if len(f.Gaps) == 0 {
-		return "no frames"
+		return fmt.Sprintf("%d frames, so nothing moves", f.Shown)
 	}
 	in := slices.Sorted(slices.Values(f.Gaps))
 	ms := func(d time.Duration) string { return fmt.Sprintf("%.1f", float64(d)/1e6) }
-	return fmt.Sprintf("%d frames, refresh %s ms, middle %s ms, 95%% %s ms, worst %s ms, %d late", len(in)+1, ms(f.Refresh), ms(in[len(in)/2]), ms(in[len(in)*95/100]), ms(in[len(in)-1]), f.late())
+	return fmt.Sprintf("%d frames in %s ms, refresh %s ms, middle %s ms, 95%% %s ms, worst %s ms, %d late", f.Shown, ms(f.took()), ms(f.Refresh), ms(in[len(in)/2]), ms(in[len(in)*95/100]), ms(in[len(in)-1]), f.late())
 }
 
 // Drawn runs do and returns the frames that the app showed in that time.
@@ -94,7 +105,7 @@ func (d *Device) Drawn(do func()) Frames {
 	var best Frames
 	for _, l := range all {
 		out, _ := d.try("shell", "dumpsys SurfaceFlinger --latency '"+l+"'")
-		if f := parseFrames(out); len(f.Gaps) > len(best.Gaps) {
+		if f := parseFrames(out); f.Shown > best.Shown {
 			best = f
 		}
 	}
