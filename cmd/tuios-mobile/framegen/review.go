@@ -182,7 +182,7 @@ func (f *fixture) Call(_, verb string, params map[string]any, out any) error {
 			return err
 		}
 		v = reply
-	case "agent-readiness", "swap-window", "list-conversations", "session-info":
+	case "agent-readiness", "list-conversations", "session-info":
 		reply, err := f.starts(verb)
 		if err != nil {
 			return err

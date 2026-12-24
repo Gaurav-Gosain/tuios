@@ -35,11 +35,10 @@ func (g readyAgent) note() string {
 }
 
 type starts struct {
-	at               time.Time
-	busy, known      bool
-	lookOnly, writes bool
-	agents           []readyAgent
-	folders          []string
+	at, asked   time.Time
+	busy, known bool
+	agents      []readyAgent
+	folders     []string
 }
 
 const (
@@ -57,22 +56,31 @@ func (a *App) startsOf(c *ui.Context, machine string) *starts {
 		st = &starts{}
 		a.starts[machine] = st
 	}
+	if !a.mayOpen(machine) {
+		st.at, st.known = time.Time{}, false
+		left := startsRecheck - a.now().Sub(st.asked)
+		if left <= 0 {
+			st.asked, left = a.now(), startsRecheck
+			go a.B.AskRights(machine)
+		}
+		c.After(left)
+		return st
+	}
 	every := startsAgain
-	switch {
-	case st.lookOnly:
-		every = startsRecheck
-	case !st.known:
+	if !st.known {
 		every = startsRetry
 	}
 	switch left := every - a.now().Sub(st.at); {
 	case st.busy || !a.connected(machine):
 	case left <= 0:
 		a.readStarts(machine, st)
-	case st.lookOnly || !st.known:
+	case !st.known:
 		c.After(left)
 	}
 	return st
 }
+
+func (a *App) mayOpen(machine string) bool { return len(a.grantOf(machine, "open").Missing) == 0 }
 
 func (a *App) readStarts(machine string, st *starts) {
 	st.busy, st.at = true, a.now()
@@ -83,19 +91,7 @@ func (a *App) readStarts(machine string, st *starts) {
 			a.pending <- func() { st.busy = false }
 			return
 		}
-		lookOnly := slices.Contains(appui.MissingGrant(err).Missing, "open")
-		writes := false
-		if lookOnly {
-			err := a.B.Call(machine, "swap-window", map[string]any{}, &struct{}{})
-			writes = err != nil && dc.VerbErrCode(err) != "" && len(appui.MissingGrant(err).Missing) == 0
-		}
-		a.pending <- func() {
-			st.known, st.lookOnly, st.writes = true, lookOnly, writes
-			st.busy = !lookOnly
-		}
-		if lookOnly {
-			return
-		}
+		a.pending <- func() { st.known = true }
 		a.redraw()
 		var ready struct {
 			Agents []readyAgent `json:"agents"`
@@ -255,7 +251,7 @@ func (a *App) noPanes(c *ui.Context, s *Style, r Route, lead func()) {
 			ui.Box(c).Grow(1)
 			switch {
 			case !up:
-			case st.lookOnly && !st.writes:
+			case !a.mayOpen(r.Machine) && a.viewOnly(r.Machine):
 				if a.canPreview() {
 					a.sessionMenu(c, s, r, false)
 				}
@@ -275,8 +271,8 @@ func (a *App) noPanes(c *ui.Context, s *Style, r Route, lead func()) {
 					switch {
 					case !up:
 						s.Txt(c, a.awayWords(r.Machine), s.Type.RowLine, s.Text2).Wrap().Margin(24, 0, 0, 0)
-					case st.lookOnly:
-						s.Txt(c, deniedTitle(r.Machine, []string{"open"})+" A pane that opens there shows here.", s.Type.RowLine, s.Text2).Wrap().Margin(24, 0, 0, 0)
+					case !a.mayOpen(r.Machine):
+						a.lookOnly(c.Key("look-only"), s, r.Machine, deniedTitle(r.Machine, []string{"open"})+" A pane that opens there shows here.", a.grantOf(r.Machine, "open")).Margin(24, 0, 0, 0)
 					case st.known:
 						a.startChoices(c, s, r, v, st, folders, dir, busy)
 					}

@@ -28,11 +28,12 @@ func (p *endingPane) Closed() bool {
 
 type emptyBackend struct {
 	safeBackend
-	mine  sync.Mutex
-	ws    []dc.WindowRow
-	allow []string
-	did   []map[string]any
-	pane  *endingPane
+	mine    sync.Mutex
+	ws      []dc.WindowRow
+	allow   []string
+	refused int
+	did     []map[string]any
+	pane    *endingPane
 }
 
 func (b *emptyBackend) Windows(string, string) ([]dc.WindowRow, error) {
@@ -46,14 +47,12 @@ func (b *emptyBackend) OpenPane(string, string, string, func()) Pane { return b.
 func (b *emptyBackend) Call(_, verb string, params map[string]any, out any) error {
 	b.mine.Lock()
 	defer b.mine.Unlock()
-	need := map[string]string{"agent-readiness": "open", "swap-window": "write"}[verb]
-	if need != "" && !slices.Contains(b.allow, need) {
-		return &dc.VerbCallError{Code: "forbidden", Hint: &dc.VerbHint{Missing: []string{need}}}
+	if verb == "agent-readiness" && !slices.Contains(b.allow, "open") {
+		b.refused++
+		return &dc.VerbCallError{Code: "forbidden", Hint: &dc.VerbHint{Missing: []string{"open"}}}
 	}
 	reply := map[string]any{}
 	switch verb {
-	case "swap-window":
-		return &dc.VerbCallError{Code: "invalid_params"}
 	case "agent-readiness":
 		if params["harnesses"] == nil {
 			reply["agents"] = []map[string]any{
@@ -100,6 +99,7 @@ func emptySession(t *testing.T, w, h int, allow []string, ws ...dc.WindowRow) *e
 	b := &emptyBackend{allow: allow, ws: ws, pane: &endingPane{typedPane: typedPane{artPane: artPane{termview.New(40, 12, termview.Palette{}, nil)}}}}
 	b.machine = Machine{Name: "devbox", Status: dc.TransportStatus{State: dc.TransportUp}, State: appui.State{Up: true, Opened: 1, Read: 1,
 		Sessions: []dc.SessionRow{{ID: "1", Name: "web", Dir: "web"}, {ID: "2", Name: "api", Dir: "api"}}}}
+	b.machine.Rights = only(append(allow, "list")...)
 	r := &emptyRig{b: b}
 	r.t, r.now = t, time.Date(2026, 12, 24, 9, 41, 0, 0, time.UTC)
 	r.a = New(b, Hooks{}, Settings{})
@@ -181,6 +181,12 @@ func TestSessionWithoutPanesLooksOnly(t *testing.T) {
 		r.wait("the screen does not say that the device only looks", func() bool {
 			return r.tt.HasText("devbox does not let this device start programs. A pane that opens there shows here.")
 		})
+		if !r.shows(howToAllow) {
+			t.Error("the screen does not say how to allow it")
+		}
+		if r.b.refused != 0 {
+			t.Errorf("the app made %d calls that the machine refuses", r.b.refused)
+		}
 		if r.shows("New pane") || r.shows("Start Codex") {
 			t.Error("the screen has a button that the machine refuses")
 		}
@@ -188,6 +194,11 @@ func TestSessionWithoutPanesLooksOnly(t *testing.T) {
 			t.Errorf("the session menu shows: %v, and the device can change the session: %v", !writes, writes)
 		}
 		if !writes {
+			r.b.machine.Rights = only("list", "open")
+			r.b.mine.Lock()
+			r.b.allow = []string{"open"}
+			r.b.mine.Unlock()
+			until(t, r.tt, "the choices do not show when the right is given", func() bool { return r.shows("Start Codex") && !r.shows(howToAllow) })
 			continue
 		}
 		r.tap("Session menu")

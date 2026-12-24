@@ -29,7 +29,7 @@ func (a *App) sessions(c *ui.Context, s *Style, compact bool) {
 					continue
 				}
 				if a.viewOnly(m.Name) {
-					s.Txt(c, "View only. "+deniedTitle(m.Name, []string{"write"}), s.Type.Meta, s.Text3).Wrap()
+					s.Txt(c, "View only. "+deniedTitle(m.Name, []string{"write"}), s.Type.Meta, s.Text3).Wrap().Margin(0, 0, 8, 0)
 				}
 				for i, ss := range m.State.Sessions {
 					last := i == len(m.State.Sessions)-1 || a.sessionOpen(m.Name, m.State.Sessions[i+1].Name)

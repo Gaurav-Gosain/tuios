@@ -47,7 +47,6 @@ type fixture struct {
 	wide     bool
 	later    time.Duration
 	bare     bool
-	looks    bool
 	lens     phone.CameraState
 	code     string
 	web      *webFixture

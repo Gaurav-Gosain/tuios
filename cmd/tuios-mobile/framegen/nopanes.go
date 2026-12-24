@@ -21,7 +21,7 @@ func bare(prep func(a *phone.App, f *fixture)) func(a *phone.App, f *fixture) {
 
 func onlyLooks(prep func(a *phone.App, f *fixture)) func(a *phone.App, f *fixture) {
 	return func(a *phone.App, f *fixture) {
-		f.looks = true
+		lookOnly(f)
 		prep(a, f)
 	}
 }
@@ -29,13 +29,6 @@ func onlyLooks(prep func(a *phone.App, f *fixture)) func(a *phone.App, f *fixtur
 func (f *fixture) starts(verb string) (map[string]any, error) {
 	if verb == "session-info" {
 		return map[string]any{"start_dir": "/home/me/src/web"}, nil
-	}
-	if f.looks && verb != "list-conversations" {
-		need := "open"
-		if verb == "swap-window" {
-			need = "write"
-		}
-		return nil, &dc.VerbCallError{Code: "forbidden", Message: verb + " is refused", Hint: &dc.VerbHint{Missing: []string{need}, Table: "[hosts.tablet]"}}
 	}
 	if verb == "list-conversations" {
 		return map[string]any{"conversations": []map[string]any{

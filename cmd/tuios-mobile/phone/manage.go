@@ -230,7 +230,7 @@ func (a *App) newSessionButton(c *ui.Context, s *Style) {
 func (a *App) sessionMenu(c *ui.Context, s *Style, r Route, changes bool) {
 	a.menuButton(c, s, "session-menu", s.iconLook(c, "ellipsis", "Session menu"), func() menuSpec {
 		spec := menuSpec{title: r.Session}
-		if st := a.starts[r.Machine]; st == nil || !st.lookOnly {
+		if a.mayOpen(r.Machine) {
 			spec.items = append(spec.items, menuItem{icon: "plus", label: "New pane", run: func() { a.newPane(r.Machine, r.Session) }})
 		}
 		if a.canPreview() {
