@@ -124,7 +124,7 @@ func (d *Daemon) followOwnPane(cs *connState, verb string, params json.RawMessag
 	if holder == nil {
 		return params
 	}
-	if _, placed := d.peerPane(cs); placed != named.Window {
+	if _, placed := d.peerPane(cs).pane(); placed != named.Window {
 		return params
 	}
 	var m map[string]json.RawMessage

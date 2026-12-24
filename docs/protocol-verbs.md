@@ -3764,7 +3764,7 @@ Say what the caller may do through tuios: the pane it runs in and the grants tha
 | `restart_needed` | bool | True when config.toml gives panes more than they hold now. A reload applies only what narrows [agents.permissions]; the rest applies after a daemon restart. |
 | `window` | string | The caller's pane. |
 | `session` | string | The session of the caller's pane. |
-| `via` | string | How the pane was found: pid from the kernel, env when only the process's TUIOS_PANE_ID names a pane, which proves nothing, so window is unknown, token from pane_token. One of `pid`, `env` or `token`. |
+| `via` | string | How the pane was found: pid from the kernel, token from the pane's token. For a caller that is in no pane that tuios can name, window is unknown. One of `pid` or `token`. |
 | `grants` | []string | The grants the pane holds now. admin implies read, write, mail, fan, files and task; respond is never implied. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task` or `admin`. |
 | `explicit` | bool | True when the pane was given grants of its own, false when it holds the default. |
 | `mode` | string | [agents.permissions] mode: open gives a pane started with no grants admin, strict gives it default_grants. One of `open` or `strict`. |

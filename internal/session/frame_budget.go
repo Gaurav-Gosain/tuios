@@ -283,7 +283,7 @@ func (d *Daemon) admitPeerWith(cs *connState, refuse func(why string)) (release 
 }
 
 func (d *Daemon) peerConnKeyOf(cs *connState) peerConnKey {
-	if _, win := d.peerPane(cs); win != "" {
+	if _, win := d.peerPane(cs).pane(); win != "" {
 		return peerConnKey{window: win}
 	}
 	if d.peerChanged(cs) {

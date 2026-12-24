@@ -80,7 +80,7 @@ func (d *Daemon) confirmUpgrade(cs *connState, bin handoffBinary, closeExited []
 		Options: []string{upgradeAnswerNo, upgradeAnswerYes},
 		Upgrade: &UpgradeAsk{Binary: bin.path, Version: bin.accepts.Version, CloseExited: closeExited},
 	}
-	_, window := d.peerPane(cs)
+	_, window := d.peerPane(cs).pane()
 	if _, ok := d.placeOnPane(window, &item); window == "" || !ok {
 		if all := d.manager.AllSessions(); len(all) > 0 {
 			item.Session = all[0].Name()

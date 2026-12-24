@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
 type herdrFixture struct {
@@ -27,7 +29,7 @@ func newHerdrFixture(t *testing.T) *herdrFixture {
 		t.Fatalf("AddDaemonWindow: %v", err)
 	}
 	st := sess.GetState()
-	f := &herdrFixture{d: d, sess: sess, a: st.Windows[0].ID, b: st.Windows[1].ID, pid: 1 << 30}
+	f := &herdrFixture{d: d, sess: sess, a: st.Windows[0].ID, b: st.Windows[1].ID, pid: os.Getpid()}
 	d.setApprovalPeer(func(*connState) (bool, string) { return f.caller != "", f.caller })
 	return f
 }
@@ -38,7 +40,9 @@ func (f *herdrFixture) call(t *testing.T, method string, params map[string]any) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, code, msg := f.d.herdrCall(&connState{peerPID: f.pid}, herdrRequest{ID: "t", Method: method, Params: raw})
+	cs := &connState{peerPID: f.pid}
+	cs.peerStart, cs.peerStartOK = procinfo.StartTime(f.pid)
+	out, code, msg := f.d.herdrCall(cs, herdrRequest{ID: "t", Method: method, Params: raw})
 	if code != "" {
 		return nil, code + ": " + msg
 	}

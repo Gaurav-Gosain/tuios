@@ -3,6 +3,7 @@
 package session
 
 import (
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,7 +87,7 @@ func TestAConnectionLosesItsPaneWithItsProcess(t *testing.T) {
 		for _, verb := range []string{"pane-grants", "restrict-connection"} {
 			where := "first " + first + ", then " + verb
 			cs := connOfPID(d, sleepInPane(t, d, "a", a1))
-			if _, window := d.peerPane(cs); window != a1 {
+			if _, window := d.peerPane(cs).pane(); window != a1 {
 				t.Fatalf("setup: the connection speaks for %q, want pane a", window)
 			}
 			if first != "" {
@@ -101,10 +102,10 @@ func TestAConnectionLosesItsPaneWithItsProcess(t *testing.T) {
 			if verr := presentToken(d, cs, verb, b1); verr == nil {
 				t.Errorf("ASSERTION: %s: a connection whose process ended took the token of pane b", where)
 			}
-			if fromPane, window := d.peerPane(cs); !fromPane || window != "" {
+			if fromPane, window := d.peerPane(cs).pane(); !fromPane || window != "" {
 				t.Errorf("ASSERTION: %s: a connection whose process ended speaks for %q", where, window)
 			}
-			if pa := d.paneAuthority(cs); pa == nil || pa.inPane() || pa.grants.Has(GrantAdmin) {
+			if pa := d.paneAuthority(cs); pa == nil || pa.inPane() || pa.grants != 0 {
 				t.Errorf("ASSERTION: %s: a connection whose process ended holds %+v", where, pa)
 			}
 		}
@@ -121,7 +122,7 @@ func TestAPaneThatIsStillStartingIsPlaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs := connOfPID(d, pty.ShellPID())
-	if _, window := d.peerPane(cs); window != "starting" {
+	if _, window := d.peerPane(cs).pane(); window != "starting" {
 		t.Errorf("ASSERTION: the shell of a new pane speaks for %q", window)
 	}
 	detached := connOfPID(d, detachedProcess(t))
@@ -154,11 +155,11 @@ func TestThePaneVariableProvesNoPane(t *testing.T) {
 	admin, none := Grants(GrantAdmin), Grants(0)
 	d.manager.grants.set(b1, &admin)
 	cs := connOfPID(d, detachedProcess(t, envvars.PaneID+"="+b1))
-	if fromPane, window := d.peerPane(cs); !fromPane || window != "" {
+	if fromPane, window := d.peerPane(cs).pane(); !fromPane || window != "" {
 		t.Errorf("ASSERTION: TUIOS_PANE_ID alone speaks for %q (from a pane: %v)", window, fromPane)
 	}
-	if pa := d.paneAuthority(cs); pa == nil || pa.inPane() || pa.grants.Has(GrantAdmin) || !pa.grants.Has(GrantRead) {
-		t.Errorf("ASSERTION: TUIOS_PANE_ID alone gives %+v, want the default grants and no pane", pa)
+	if pa := d.paneAuthority(cs); pa == nil || pa.inPane() || pa.grants != 0 {
+		t.Errorf("ASSERTION: TUIOS_PANE_ID alone gives %+v, want no grants and no pane", pa)
 	}
 	for _, verb := range []string{"pane-grants", "restrict-connection"} {
 		if _, verr := d.callVerb(cs, verb, map[string]any{"pane_id": b1, "pane_token": "wrong"}); verr == nil {
@@ -170,7 +171,7 @@ func TestThePaneVariableProvesNoPane(t *testing.T) {
 	}
 	if verr := presentToken(d, cs, "pane-grants", b1); verr != nil {
 		t.Errorf("the token of the pane was refused: %v", verr)
-	} else if _, window := d.peerPane(cs); window != b1 {
+	} else if _, window := d.peerPane(cs).pane(); window != b1 {
 		t.Errorf("a process with the token of pane b speaks for %q", window)
 	}
 
@@ -242,7 +243,7 @@ func TestTheTokenOfAClosedPaneGivesNothing(t *testing.T) {
 	before, cs := dialPlaced(t, d, sp)
 	result(t, callP(before, t, "pane-grants", map[string]any{"pane_id": a2, "pane_token": d.manager.PaneToken(a2)}))
 	result(t, callP(dialVerb(t, sp), t, "close-window", map[string]any{"session": "a", "window": a2}))
-	if fromPane, window := d.peerPane(cs); !fromPane || window != "" {
+	if fromPane, window := d.peerPane(cs).pane(); !fromPane || window != "" {
 		t.Errorf("ASSERTION: a connection speaks for %q after its pane closed", window)
 	}
 	if d.mayActAsHuman(cs) {
@@ -370,6 +371,178 @@ func TestNoVerbTakesACallerInDoubtForAPane(t *testing.T) {
 		if d.mayActAsHuman(cs) {
 			t.Errorf("ASSERTION: %s: it acts as the person", name)
 		}
+	}
+}
+
+// TestAClosedPaneLeavesNoRights: the grants of a pane went with its shell, and
+// what was still connected from it then held the default.
+func TestAClosedPaneLeavesNoRights(t *testing.T) {
+	skipWithoutPeerPID(t)
+	for _, tc := range []struct {
+		strict []string
+		how    string
+	}{{nil, "exit"}, {nil, "close"}, {[]string{"read", "write", "fan"}, "exit"}, {[]string{"admin"}, "close"}} {
+		where := strings.Join(tc.strict, ",") + " " + tc.how
+		d, sp, a1, a2, b1 := scopeFixture(t)
+		if tc.strict != nil {
+			setStrict(d, tc.strict...)
+		}
+		none := Grants(0)
+		d.manager.grants.set(a1, &none)
+		cs := connOfPID(d, sleepInPane(t, d, "a", a1))
+		if tc.how == "exit" {
+			runInPane(t, d, d.manager.GetSession("a"), a1, "exit")
+		} else {
+			result(t, callP(dialVerb(t, sp), t, "close-window", map[string]any{"session": "a", "window": a1}))
+		}
+		for deadline := time.Now().Add(20 * time.Second); d.paneIsOpen(a1); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("setup: the pane did not end")
+			}
+		}
+		late := connOfPID(d, detachedProcess(t))
+		if verr := presentToken(d, late, "pane-grants", a1); verr == nil {
+			t.Errorf("ASSERTION: %s: the token of the closed pane was taken", where)
+		}
+		for what, cs := range map[string]*connState{"its open connection": cs, "a new one with its token": late} {
+			for verb, params := range map[string]map[string]any{
+				"capture-pane": {"session": "a", "window": a2},
+				"send-text":    {"session": "b", "window": b1, "text": "x"},
+				"list-windows": {"session": "a"},
+				"set-buffer":   {"data": "x"},
+			} {
+				raw, err := jsonx.Marshal(params)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, _, verr := d.admitVerb(cs, verb, raw); verr == nil || verr.Code != ErrVerbForbidden {
+					t.Errorf("ASSERTION: %s: %s may call %s: %v", where, what, verb, verr)
+				}
+			}
+			if herr := d.herdrAllowed(cs, "server.agent_manifests"); herr == nil {
+				t.Errorf("ASSERTION: %s: %s may read over the herdr socket", where, what)
+			}
+		}
+	}
+}
+
+// TestACallerThatCannotBeReadHoldsNothing: a caller whose process had ended,
+// or that the kernel does not name, held the default grants, and a person's
+// connection kept every right after its process ended.
+func TestACallerThatCannotBeReadHoldsNothing(t *testing.T) {
+	skipWithoutPeerPID(t)
+	for _, strict := range [][]string{nil, {"admin"}} {
+		d, _, a1, _, _ := scopeFixture(t)
+		if strict != nil {
+			setStrict(d, strict...)
+		}
+		person := connOfPID(d, detachedProcess(t))
+		if d.paneAuthority(person) != nil {
+			t.Fatal("setup: a process outside every pane is not the person")
+		}
+		endPeer(t, d, person)
+		for what, cs := range map[string]*connState{
+			"a process that ended before it was read": connOfPID(d, deadPID(t)),
+			"a caller the kernel does not name":       {clientID: "unread", peerUnread: true},
+			"a person's connection after its process": person,
+		} {
+			if d.mayActAsHuman(cs) {
+				t.Errorf("ASSERTION: %s acts as the person", what)
+			}
+			if pa := d.paneAuthority(cs); pa == nil || pa.grants != 0 {
+				t.Errorf("ASSERTION: %s holds %+v, want no grants", what, pa)
+			}
+			if _, _, verr := d.admitVerb(cs, "capture-pane", []byte(`{"session":"a","window":"`+a1+`"}`)); verr == nil {
+				t.Errorf("ASSERTION: %s may capture a pane", what)
+			}
+			if d.checkGrantMessage(cs, MsgList) == nil {
+				t.Errorf("ASSERTION: %s may use the client protocol", what)
+			}
+			if d.eventInScope(cs, streamEvent{Type: EventAgentState, Session: "a"}) {
+				t.Errorf("ASSERTION: %s gets events", what)
+			}
+		}
+	}
+}
+
+// TestTheEnvironmentPlacesAProcessOutsideThePanesTree: what runs in tmux in a
+// pane is not below the shell of the pane. Its environment holds the token of
+// the pane, so it belongs to it, and when the pane is closed that token says
+// nothing: the process counts by itself.
+func TestTheEnvironmentPlacesAProcessOutsideThePanesTree(t *testing.T) {
+	skipWithoutPeerPID(t)
+	d, sp, a1, a2, b1 := scopeFixture(t)
+	read := Grants(GrantRead)
+	d.manager.grants.set(a2, &read)
+	env := []string{envvars.PaneID + "=" + a2, envvars.PaneToken + "=" + d.manager.PaneToken(a2), envvars.Socket + "=" + sp}
+	if by := d.peerPane(connOfPID(d, detachedProcess(t, env...))); by.window != a2 || by.via != "token" {
+		t.Errorf("ASSERTION: a process with the token of pane a2 is %+v", by)
+	}
+	pa := d.paneAuthority(connOfPID(d, detachedProcess(t, env...)))
+	if pa == nil || pa.grants != GrantRead {
+		t.Errorf("ASSERTION: a process with the token of pane a2 holds %+v, want read", pa)
+	}
+	result(t, callP(dialVerb(t, sp), t, "close-window", map[string]any{"session": "a", "window": a2}))
+	cs := connOfPID(d, detachedProcess(t, env...))
+	for _, window := range []string{a1, b1} {
+		session := d.sessionOfWindow(window)
+		if _, _, verr := d.admitVerb(cs, "capture-pane", []byte(`{"session":"`+session+`","window":"`+window+`"}`)); verr != nil {
+			t.Errorf("ASSERTION: a person whose tmux began in a closed pane is refused: %v", verr)
+		}
+	}
+	if d.mayActAsHuman(cs) {
+		t.Error("ASSERTION: a process with the variables of a pane acts as the person")
+	}
+}
+
+// TestACallerWithoutAPidKeepsTheDefault: Windows says that a caller is in some
+// pane and not in which one. Such a caller keeps the default until it presents
+// its token, and it is never the person.
+func TestACallerWithoutAPidKeepsTheDefault(t *testing.T) {
+	d, sp, a1, _, _ := scopeFixture(t)
+	d.setApprovalPeer(nil)
+	d.paneJob = &paneJob{pidOf: func(net.Conn) int { return 1 }, member: func(int) (bool, bool) { return false, false }}
+	c, cs := dialPlaced(t, d, sp)
+	result(t, callP(c, t, "capture-pane", map[string]any{"session": "a", "window": a1}))
+	if d.mayActAsHuman(cs) {
+		t.Error("ASSERTION: a caller that may be in a pane acts as the person")
+	}
+	none := Grants(0)
+	d.manager.grants.set(a1, &none)
+	if verr := presentToken(d, cs, "pane-grants", a1); verr != nil {
+		t.Fatal(verr)
+	}
+	wantForbidden(t, "capture with the token of a pane with no grants", callP(c, t, "capture-pane", map[string]any{"session": "a", "window": a1}))
+}
+
+// TestWhatTheDaemonStartsForThePersonKeepsTheDefault: the person sets up a
+// hook, so what it runs may use tuios. Any other child of the daemon, such as
+// git or a proxy command, holds nothing.
+func TestWhatTheDaemonStartsForThePersonKeepsTheDefault(t *testing.T) {
+	skipWithoutPeerPID(t)
+	d, _, a1, _, _ := scopeFixture(t)
+	child := exec.Command("/bin/sleep", "300")
+	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() })
+	capture := []byte(`{"session":"a","window":"` + a1 + `"}`)
+	if _, _, verr := d.admitVerb(connOfPID(d, child.Process.Pid), "capture-pane", capture); verr == nil {
+		t.Error("ASSERTION: a child of the daemon in no pane may capture one")
+	}
+	start := processStart(child.Process)
+	d.hookStarts = func(pid int) (uint64, bool) { return start, pid == child.Process.Pid }
+	hook := connOfPID(d, child.Process.Pid)
+	if _, _, verr := d.admitVerb(hook, "capture-pane", capture); verr != nil {
+		t.Errorf("a hook of the person may not capture a pane: %v", verr)
+	}
+	if d.mayActAsHuman(hook) {
+		t.Error("ASSERTION: a hook acts as the person")
+	}
+	byClient := connOfPID(d, detachedProcess(t, envvars.WindowID+"="+a1))
+	if _, _, verr := d.admitVerb(byClient, "capture-pane", capture); verr != nil {
+		t.Errorf("a hook that the client of the person runs may not capture a pane: %v", verr)
 	}
 }
 

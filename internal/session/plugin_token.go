@@ -48,7 +48,7 @@ func (d *Daemon) bindPluginToken(cs *connState, id, token string) *verbError {
 		cs.pluginBound.Store(&id)
 		return nil
 	}
-	if _, win := d.peerPane(cs); win != "" {
+	if _, win := d.peerPane(cs).pane(); win != "" {
 		return nil
 	}
 	if prev := cs.pluginBound.Load(); prev != nil && *prev != id {

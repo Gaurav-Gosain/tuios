@@ -132,11 +132,12 @@ func scopeWidenError(param, msg string) *verbError {
 func (d *Daemon) placeCaller(cs *connState, paneID, token string) (window, via string, verr *verbError) {
 	local := !cs.viaLink && !cs.paneOnly
 	if local {
-		if _, win := d.peerPane(cs); win != "" {
+		if by := d.peerPane(cs); by.window != "" {
+			win := by.window
 			if paneID != "" && paneID != win {
 				return "", "", verbErrParam(ErrVerbForbidden, "pane_id names another pane than the one this process runs in", "pane_id", "The daemon reads the caller's pane from the kernel, and that answer wins. Omit pane_id, or pass the caller's own.")
 			}
-			return win, placedVia(cs), nil
+			return win, by.via, nil
 		}
 	}
 	if paneID == "" {
@@ -194,7 +195,7 @@ func (d *Daemon) callerSession(cs *connState) *Session {
 	if cs == nil {
 		return nil
 	}
-	if d.placeLapsed(cs) {
+	if d.peerChanged(cs) || paneIsBound(cs) && d.peerPane(cs).window == "" {
 		return nil
 	}
 	if sc := cs.scope.Load(); sc != nil {
@@ -212,8 +213,8 @@ func (d *Daemon) callerSession(cs *connState) *Session {
 	if !paneIsBound(cs) && (cs.viaLink || cs.paneOnly || cs.peerPID <= 0) {
 		return nil
 	}
-	if _, win := d.peerPane(cs); win != "" {
-		return d.sessionHoldingWindow(win)
+	if by := d.peerPane(cs); by.window != "" {
+		return d.sessionHoldingWindow(by.window)
 	}
 	return nil
 }
@@ -269,7 +270,7 @@ func (d *Daemon) eventInScope(cs *connState, ev streamEvent) bool {
 	if ev.Type == EventGap {
 		return true
 	}
-	if cs.paneView.Load() != nil && d.placeLapsed(cs) {
+	if d.callerIsNobody(cs) {
 		return false
 	}
 	if ev.PluginUI != nil {

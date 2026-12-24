@@ -457,6 +457,10 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 	if cs == nil {
 		return nil
 	}
+	nobody := &paneAuth{window: unplacedWindow, via: "pid"}
+	if !cs.viaLink && !cs.paneOnly && d.peerChanged(cs) {
+		return nobody
+	}
 	if ta := cs.tokenBound.Load(); ta != nil {
 		return d.tokenPaneAuth(ta)
 	}
@@ -466,20 +470,19 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 	if pa := d.pluginAuthority(cs); pa != nil {
 		return pa
 	}
-	_, window := d.peerPane(cs)
-	if window == "" {
-		if !d.connFromPane(cs) && d.hostedPeer == nil {
-			return nil
-		}
-		if id := d.hostedPaneOfPeer(cs); id != "" && !d.placeLapsed(cs) {
-			return &paneAuth{window: "hosted:" + id, via: "pid", grants: d.manager.grants.defaults(), hosted: true}
-		}
-		if !d.connFromPane(cs) {
-			return nil
-		}
-		return d.unplacedAuthority(cs)
-	}
 	table := d.manager.grants
+	by := d.peerPane(cs)
+	switch {
+	case by.kind == callerPerson:
+		return nil
+	case by.kind == callerNobody:
+		return nobody
+	case by.kind == callerProgram:
+		return &paneAuth{window: unplacedWindow, via: by.via, grants: table.defaults()}
+	case by.hosted != "":
+		return &paneAuth{window: "hosted:" + by.hosted, via: by.via, grants: table.defaults(), hosted: true}
+	}
+	window := by.window
 	g, explicit := table.effective(window)
 	base, _ := table.base(window)
 	session, sessionID := "", ""
@@ -491,7 +494,7 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 			session = e.session
 		}
 	}
-	return &paneAuth{window: window, session: session, sessionID: sessionID, via: placedVia(cs), grants: g, explicit: explicit, extra: g &^ base}
+	return &paneAuth{window: window, session: session, sessionID: sessionID, via: by.via, grants: g, explicit: explicit, extra: g &^ base}
 }
 
 func (pa *paneAuth) own() Grants { return pa.grants &^ pa.extra }
@@ -522,6 +525,13 @@ func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 			"Pane grants do not travel over a link, so the link policy holds the call. "+
 			"To let such calls answer prompts, add \"respond\" to allow in "+pa.linkTable+" in the config on this machine.")
 	}
+	if pa.window == unplacedWindow && pa.grants == 0 {
+		return hintedVerbError(ErrVerbForbidden, verb+" is refused: tuios cannot tell which pane this process belongs to", &VerbHint{
+			Verb:    "pane-grants",
+			Command: "tuios pane-grants",
+			Detail:  "Nothing was done. The process that opened the connection has ended, or its pane is closed. Run the command again in an open pane, or in a terminal outside tuios.",
+		})
+	}
 	target := "-w " + shortWindowID(pa.window)
 	if pa.session != "" {
 		target = "-s " + shquote.Word(pa.session) + " " + target
@@ -530,7 +540,7 @@ func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 	if pa.explicit {
 		source = "the grants it was given"
 	}
-	if access := neededAccess(why); access != "" && pa.inPane() && !pa.hosted && pa.via != "env" {
+	if access := neededAccess(why); access != "" && pa.inPane() && !pa.hosted {
 		return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, requestAccessCommand(access), "request-access", "Pane "+shortWindowID(pa.window)+" holds "+pa.grants.String()+", "+source+". Nothing was done. "+
 			"To ask the person for it, run "+requestAccessCommand(access)+". They see your reason and answer in tuios. "+
 			"Do not try another verb or another process to do the same thing. "+
@@ -561,7 +571,7 @@ func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessag
 	if cs == nil || cs.viaLink || cs.paneOnly {
 		return params, nil
 	}
-	if !paneIsBound(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !verbHas(verb, ruleTypes) && grantKind(verb) != scopeSelf {
+	if !paneIsBound(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !verbHas(verb, ruleTypes) && grantKind(verb) != scopeSelf && !d.callerIsNobody(cs) {
 		return params, nil
 	}
 	pa := d.paneAuthority(cs)
@@ -1154,7 +1164,7 @@ func (d *Daemon) checkGrantMessage(cs *connState, t MessageType) *verbError {
 	if t == MsgHello || t == MsgPing || cs == nil || cs.viaLink || cs.paneOnly {
 		return nil
 	}
-	if !paneIsBound(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() {
+	if !paneIsBound(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !d.callerIsNobody(cs) {
 		return nil
 	}
 	pa := d.paneAuthority(cs)
@@ -1311,6 +1321,7 @@ func (d *Daemon) peerGrants(caller *connState, pid int, start uint64) map[string
 		"mode":           d.permissionMode(),
 		"default_grants": d.manager.grants.defaults().Names(),
 	}
+	d.bindPeerPaneToken(probe)
 	pa := d.paneAuthority(probe)
 	if pa == nil {
 		out["pane"] = false

@@ -4,46 +4,112 @@ import (
 	"os"
 
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
-	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
-func (d *Daemon) peerPane(cs *connState) (fromPane bool, window string) {
-	if cs == nil {
-		return false, ""
-	}
-	window, _ = boundPane(cs)
-	if w := cs.panePlaced.Load(); w != nil && window == "" {
-		window = *w
-	}
-	if place := d.approvalPeer.Load(); place != nil && window == "" {
-		if fromPane, window = (*place)(cs); cs.peerStartOK && d.peerChanged(cs) {
-			window = ""
-		}
-		return fromPane, window
-	}
-	if window == "" {
-		if fromPane, window = d.placePeer(cs); !fromPane {
-			return false, ""
-		}
-	}
-	if d.placeLapsed(cs) {
-		return true, ""
-	}
-	return true, window
+type callerKind int
+
+const (
+	callerNobody callerKind = iota
+	callerPane
+	callerProgram
+	callerPerson
+)
+
+type caller struct {
+	kind   callerKind
+	window string
+	via    string
+	hosted string
 }
 
-func (d *Daemon) placePeer(cs *connState) (fromPane bool, window string) {
-	if !d.connFromPane(cs) {
-		return false, ""
+func (c caller) pane() (fromPane bool, window string) {
+	return c.kind != callerPerson, c.window
+}
+
+func (d *Daemon) peerPane(cs *connState) caller {
+	if cs == nil {
+		return caller{kind: callerPerson}
 	}
 	if d.peerChanged(cs) {
-		return true, ""
+		return caller{}
 	}
-	window = d.paneAbove(cs.peerPID)
-	if window != "" {
+	if window, via := boundPane(cs); window != "" {
+		return d.openPaneCaller(window, via)
+	}
+	if w := cs.panePlaced.Load(); w != nil {
+		return d.openPaneCaller(*w, "pid")
+	}
+	if place := d.approvalPeer.Load(); place != nil {
+		if fromPane, window := (*place)(cs); window != "" {
+			return caller{kind: callerPane, window: window, via: "pid"}
+		} else if fromPane && d.hostedPaneOfPeer(cs) == "" {
+			return caller{}
+		}
+	}
+	return d.placePeer(cs)
+}
+
+func (d *Daemon) openPaneCaller(window, via string) caller {
+	if !d.paneIsOpen(window) {
+		return caller{}
+	}
+	return caller{kind: callerPane, window: window, via: via}
+}
+
+func (d *Daemon) placePeer(cs *connState) caller {
+	if id := d.hostedPaneOfPeer(cs); id != "" {
+		return caller{kind: callerPane, via: "pid", hosted: id}
+	}
+	if cs.peerUnread {
+		return caller{}
+	}
+	if !d.connFromPane(cs) || d.approvalPeer.Load() != nil {
+		return caller{kind: callerPerson}
+	}
+	if window := d.paneAbove(cs.peerPID); window != "" {
 		cs.panePlaced.Store(&window)
+		return d.openPaneCaller(window, "pid")
 	}
-	return true, window
+	if j := d.paneJob; j != nil && !cs.viaLink && isLocalSocket(cs.conn) {
+		return caller{kind: callerProgram, via: "pid"}
+	}
+	if d.pluginOfPeer(cs) != nil || d.hookOfPeer(cs) || d.inExecGroup(cs.peerPID) {
+		return caller{kind: callerProgram, via: "pid"}
+	}
+	if cs.fromPaneWhy == paneOriginEnv && !d.claimsOpenPane(cs) {
+		return caller{kind: callerPerson}
+	}
+	return caller{}
+}
+
+func (d *Daemon) claimsOpenPane(cs *connState) bool {
+	id, _ := cs.peerEnv.Get(envvars.PaneID)
+	token, _ := cs.peerEnv.Get(envvars.PaneToken)
+	return token == "" && d.paneIsOpen(id)
+}
+
+func (d *Daemon) callerIsNobody(cs *connState) bool {
+	if cs == nil || cs.viaLink || cs.paneOnly {
+		return false
+	}
+	if d.peerChanged(cs) {
+		return true
+	}
+	return cs.tokenBound.Load() == nil && cs.pluginBound.Load() == nil && d.peerPane(cs).kind == callerNobody
+}
+
+func (d *Daemon) bindPeerPaneToken(cs *connState) {
+	if cs.viaLink || cs.paneOnly || !cs.peerEnvOK || cs.pluginBound.Load() != nil {
+		return
+	}
+	id, _ := cs.peerEnv.Get(envvars.PaneID)
+	token, _ := cs.peerEnv.Get(envvars.PaneToken)
+	if !d.manager.VerifyPaneToken(id, token) || !d.paneIsOpen(id) || !d.tokenMayPlace(cs) {
+		return
+	}
+	if d.peerPane(cs).window == "" {
+		cs.paneBound.Store(&id)
+	}
 }
 
 func boundPane(cs *connState) (window, via string) {
@@ -64,22 +130,10 @@ func paneIsBound(cs *connState) bool {
 	return window != ""
 }
 
-func placedVia(cs *connState) string {
-	if _, via := boundPane(cs); via != "" {
-		return via
-	}
-	return "pid"
-}
-
-func (d *Daemon) placeLapsed(cs *connState) bool {
-	if d.peerChanged(cs) {
-		return true
-	}
-	window, via := boundPane(cs)
-	return via == "token" && !d.paneIsOpen(window)
-}
-
 func (d *Daemon) paneIsOpen(window string) bool {
+	if _, runs := d.manager.grants.lookup(window); !runs {
+		return false
+	}
 	for _, sess := range d.manager.AllSessions() {
 		if sess.holdsWindowID(window) || sess.startsWindow(window) {
 			return true
@@ -126,47 +180,8 @@ func (d *Daemon) paneAbove(pid int) string {
 	return ""
 }
 
-func (d *Daemon) paneHint(cs *connState) (window, via string) {
-	if window, via = boundPane(cs); window != "" {
-		return window, via
-	}
-	if w := cs.panePlaced.Load(); w != nil {
-		return *w, "pid"
-	}
-	if d.approvalPeer.Load() != nil || cs.peerPID <= 0 || d.startedByDaemon(cs) {
-		return "", "pid"
-	}
-	id, ok := cs.peerEnv.Get(envvars.PaneID)
-	if !cs.peerEnvOK {
-		id, ok = procinfo.EnvVar(cs.peerPID, envvars.PaneID)
-	}
-	if !ok || id == "" {
-		return "", "pid"
-	}
-	if _, known := d.manager.grants.lookup(id); !known && !d.holdsWindow(id) {
-		return "", "pid"
-	}
-	return id, "env"
-}
-
-func (d *Daemon) unplacedAuthority(cs *connState) *paneAuth {
-	hint, via := d.paneHint(cs)
-	held := d.manager.grants.defaults()
-	if d.placeLapsed(cs) {
-		held = d.manager.grants.strictDefaults()
-	} else if hint == "" && cs.fromPaneWhy == paneOriginEnv {
-		return nil
-	}
-	if hint != "" {
-		if g, _ := d.manager.grants.effective(hint); !g.Covers(held) {
-			held = held.expand() & g.expand()
-		}
-	}
-	return &paneAuth{window: unplacedWindow, via: via, grants: held}
-}
-
 func (d *Daemon) tokenMayPlace(cs *connState) bool {
-	if d.placeLapsed(cs) {
+	if d.peerChanged(cs) {
 		return false
 	}
 	if !d.connFromPane(cs) || d.approvalPeer.Load() != nil {

@@ -61,7 +61,7 @@ func shipVerbs() map[string]verbEntry {
 
 func (d *Daemon) shipTarget(cs *connState, sessionName, window string) (*Session, *WindowState, reviewRepo, *verbError) {
 	if sessionName == "" && window == "" {
-		if fromPane, own := d.peerPane(cs); fromPane && own != "" {
+		if fromPane, own := d.peerPane(cs).pane(); fromPane && own != "" {
 			sessionName, window = d.sessionOfWindow(own), own
 		}
 	}
@@ -522,7 +522,7 @@ func (d *Daemon) shipOutboundGate(cs *connState, verb, cli string, o shipOutboun
 }
 
 func (d *Daemon) shipAskPerson(cs *connState, verb string, o shipOutbound, p shipPushParams, token string) (string, *verbError) {
-	fromPane, own := d.peerPane(cs)
+	fromPane, own := d.peerPane(cs).pane()
 	if !fromPane || own == "" {
 		own = o.target.ID
 	}

@@ -375,7 +375,7 @@ func (d *Daemon) herdrShowSession(cs *connState, sess *Session, fail string) (bo
 		return true, nil
 	}
 	var from *Session
-	if fromPane, window := d.peerPane(cs); fromPane {
+	if fromPane, window := d.peerPane(cs).pane(); fromPane {
 		from = d.sessionHoldingWindow(window)
 	}
 	if from == nil || d.findTUIClient(from.ID) == nil {

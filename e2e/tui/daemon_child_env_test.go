@@ -95,8 +95,8 @@ func TestDaemonChildrenDoNotInheritTheAgentThatStartedTheDaemon(t *testing.T) {
 }
 
 // TestExecAfterARestartFromAPaneIsNotThatPane starts a daemon as a restart
-// from pane X does: with TUIOS_PANE_ID=X in its environment, and X restored
-// with its id. An exec line must then be placed in no pane, not in X.
+// from pane X does: with TUIOS_PANE_ID=X and the token of the old daemon in its
+// environment, and X restored with its id. An exec line must then be placed in no pane, not in X.
 func TestExecAfterARestartFromAPaneIsNotThatPane(t *testing.T) {
 	base := t.TempDir()
 	killDaemon(t, base)
@@ -111,7 +111,7 @@ func TestExecAfterARestartFromAPaneIsNotThatPane(t *testing.T) {
 	if o, err := tuiosCLI(t, base, "kill-server"); err != nil {
 		t.Fatalf("kill-server: %v\n%s", err, o)
 	}
-	env := []string{"TUIOS_PANE_ID=" + x, "TUIOS_SESSION=restart"}
+	env := []string{"TUIOS_PANE_ID=" + x, "TUIOS_PANE_TOKEN=token-of-the-old-daemon", "TUIOS_SESSION=restart"}
 	if o, err := tuiosCLIEnv(t, base, env, "new", "again", "--detach"); err != nil {
 		t.Fatalf("start the daemon again: %v\n%s", err, o)
 	}

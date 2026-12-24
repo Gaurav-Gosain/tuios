@@ -747,7 +747,7 @@ func (d *Daemon) herdrPaneGet(cs *connState, in *herdrIn) (*herdrResult, *herdrE
 func (d *Daemon) herdrPaneCurrent(cs *connState, in *herdrIn) (*herdrResult, *herdrError) {
 	id := in.CallerPaneID
 	if id == "" {
-		if fromPane, window := d.peerPane(cs); fromPane {
+		if fromPane, window := d.peerPane(cs).pane(); fromPane {
 			id = window
 		}
 	}

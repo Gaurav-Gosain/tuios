@@ -290,7 +290,7 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 	if p.Timeout > 0 {
 		timeout = min(time.Duration(p.Timeout)*time.Millisecond, MaxAskWait)
 	}
-	fromPane, own := d.peerPane(cs)
+	fromPane, own := d.peerPane(cs).pane()
 
 	if p.RequestID != "" {
 		if p.Question != "" || len(p.Options) > 0 {

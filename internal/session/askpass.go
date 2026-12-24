@@ -84,7 +84,7 @@ func (d *Daemon) verbAskpass(cs *connState, params json.RawMessage) (any, *verbE
 	if cs == nil || cs.viaLink || !d.agentsEnabled() {
 		return nil, askpassRefused("askpass asks in the Inbox of this machine: it is refused over a link and with the agent features off")
 	}
-	_, own := d.peerPane(cs)
+	_, own := d.peerPane(cs).pane()
 	read := askpass.Read(p.Prompt)
 	item := AttentionItem{Summary: attentionText(read.Text, attentionMaxSummary), Secret: &SecretAsk{Kind: read.Kind, Prompt: read.Text}}
 	w, placed := d.placeOnPane(own, &item)

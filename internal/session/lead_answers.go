@@ -106,7 +106,7 @@ func isOwnChild(window string, target WindowState) bool {
 }
 
 func (pa *paneAuth) provenPane() string {
-	if !pa.inPane() || pa.hosted || pa.via == "env" || pa.via == viaToken {
+	if !pa.inPane() || pa.hosted || pa.via != "pid" && pa.via != "token" {
 		return ""
 	}
 	return pa.window

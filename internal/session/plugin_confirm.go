@@ -112,7 +112,7 @@ func (d *Daemon) pluginConfirmed(cs *connState, method string, params json.RawMe
 	if !found || !slices.Contains(pluginChanges[g.change], method) {
 		return false, ""
 	}
-	if _, window := d.peerPane(cs); window == "" || window != g.window {
+	if _, window := d.peerPane(cs).pane(); window == "" || window != g.window {
 		return false, ""
 	}
 	if method == "plugin.approve" && (in.Allow == nil || *in.Allow != (g.change == "approve")) {
@@ -183,7 +183,7 @@ func (d *Daemon) verbPluginConfirm(cs *connState, params json.RawMessage) (any, 
 	if slices.Contains(ask.Grants, "admin") && (p.Change == "install" || p.Change == "update" || p.Change == "approve" || p.Change == "enable" || p.Change == "link") {
 		return nil, refuse("The plugin " + ask.ID + " asks for the admin grant, which the person gives only by typing admin. Run the command from a terminal outside tuios")
 	}
-	_, window := d.peerPane(cs)
+	_, window := d.peerPane(cs).pane()
 	if window == "" {
 		return nil, refuse("tuios cannot tell which pane asks. Run the command from a terminal outside tuios")
 	}

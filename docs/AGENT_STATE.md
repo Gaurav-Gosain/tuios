@@ -6812,14 +6812,37 @@ active one, and an event stream carries only the sessions the pane may read.
 
 The kernel's record of the caller's pid comes first, walked up to a pane's
 shell or matched by its terminal, the same test [How a process is placed](#how-a-process-is-placed)
-describes. `TUIOS_PANE_ID` in the environment proves nothing. A process that
-has left its pane and keeps the variable holds the default grants, and never
-more than that pane. The token of the pane places it again. On Windows and the
-BSDs, where the daemon cannot read the pid, the CLI presents `TUIOS_PANE_ID`
-and `TUIOS_PANE_TOKEN` on every connection it opens from a pane, and the daemon
-holds that connection to the pane the token proves. A process there that strips
-both from its environment is treated as the person. On Linux and macOS, the CLI
-presents them when it does not run on the terminal of the pane, as in tmux.
+describes. `TUIOS_PANE_ID` in the environment proves nothing. The token in
+`TUIOS_PANE_TOKEN` proves the pane while the pane is open. On Linux and macOS the
+daemon reads both from the environment of the process, so a program in tmux in a
+pane belongs to that pane. The CLI also presents them when it does not run on
+the terminal of the pane, and on every connection from a pane on Windows and the
+BSDs, where the daemon cannot read the pid. A
+process on Windows or the BSDs that strips both from its environment is treated
+as the person.
+
+There are three kinds of caller:
+
+| Caller | What it holds |
+| --- | --- |
+| The person | Everything. The process that opened the connection is outside every pane and still runs. |
+| A pane | The grants of that pane, while the pane is open. |
+| Nobody | Nothing, also not `read`. |
+
+A caller is nobody in these cases:
+
+- The process that opened the connection has ended, or tuios cannot read it.
+- Its pane is closed, or the program of the pane has ended.
+- It names an open pane in `TUIOS_PANE_ID` and has no token of that pane.
+- The daemon started it outside every pane, as it starts git or an ssh proxy
+  command.
+
+A hook, a herdr plugin and a line of the `exec` verb are programs that the daemon
+starts for you. They hold the default, as a new pane does.
+
+A program in tmux can live longer than the pane that tmux began in. Its token is
+then worth nothing. A new command in that tmux counts by its own process, so your
+commands there keep working.
 
 A pane on another machine is held by that machine, and a call over a link by
 the link's policy (see [CONFIGURATION.md](CONFIGURATION.md#what-another-machine-may-do-here)).

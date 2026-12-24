@@ -74,22 +74,28 @@ func (d *Daemon) forgetExecGroup(pgid int) {
 	d.execGroupsMu.Unlock()
 }
 
-func (d *Daemon) inDaemonGroup(pid int) bool {
-	if d.sharedProcess || pid <= 0 {
-		return false
-	}
+func (d *Daemon) inExecGroup(pid int) bool {
 	pgid, sid, ok := procGroupOf(pid)
 	if !ok {
 		return false
 	}
 	d.execGroupsMu.Lock()
-	_, isExec := d.execGroups[pgid]
-	if _, ok := d.execGroups[sid]; ok {
-		isExec = true
+	defer d.execGroupsMu.Unlock()
+	_, byGroup := d.execGroups[pgid]
+	_, bySession := d.execGroups[sid]
+	return byGroup || bySession
+}
+
+func (d *Daemon) inDaemonGroup(pid int) bool {
+	if d.sharedProcess || pid <= 0 {
+		return false
 	}
-	d.execGroupsMu.Unlock()
-	if isExec {
+	if d.inExecGroup(pid) {
 		return true
+	}
+	pgid, sid, ok := procGroupOf(pid)
+	if !ok {
+		return false
 	}
 	hookStart := d.hookStarts
 	if hookStart == nil {

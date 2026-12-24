@@ -185,7 +185,7 @@ func (d *Daemon) switchTarget(cs *connState, p switchSessionParams) (*connState,
 		}
 		return nil, verbErrCmd(ErrVerbNeedsClient, "no client is attached to session "+sess.Name(), "tuios list-clients", "switch-session moves a client that shows a session. Name a session a client shows, or a client by its id.")
 	}
-	if fromPane, window := d.peerPane(cs); fromPane && window != "" {
+	if fromPane, window := d.peerPane(cs).pane(); fromPane && window != "" {
 		if from := d.sessionHoldingWindow(window); from != nil {
 			if tui := d.findTUIClient(from.ID); tui != nil {
 				return tui, nil

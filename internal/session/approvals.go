@@ -533,7 +533,7 @@ func (d *Daemon) verbRequestApproval(cs *connState, params json.RawMessage) (any
 	if isPlan && !policy.Plans {
 		return approvalResult("", approvalOutcome{Reason: approvalEndDisabled}), nil
 	}
-	if fromPane, own := d.peerPane(cs); fromPane && own != w.ID {
+	if fromPane, own := d.peerPane(cs).pane(); fromPane && own != w.ID {
 		return nil, verbErrParam(ErrVerbForbidden, "request-approval from inside a pane may only hold that pane's own prompt", "window", "Nothing was held. The hook finds its pane from TUIOS_PANE_ID; a process in one pane cannot open an approval for another.")
 	}
 	if w.AgentState != AgentStateNeedsInput {

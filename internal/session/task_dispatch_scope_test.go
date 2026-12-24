@@ -221,7 +221,7 @@ func TestAConnectionThatProvedAPaneIsNotThePerson(t *testing.T) {
 		if d.mayActAsHuman(cs) || d.callerIsPerson(cs, "", "") {
 			t.Errorf("ASSERTION: %s: the connection counts as the person", name)
 		}
-		if fromPane, window := d.peerPane(cs); !fromPane || window != a1 {
+		if fromPane, window := d.peerPane(cs).pane(); !fromPane || window != a1 {
 			t.Errorf("ASSERTION: %s: the connection is in pane %q, want %q", name, window, a1)
 		}
 		for verb, params := range map[string]map[string]any{

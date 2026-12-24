@@ -2676,21 +2676,24 @@ How a connection is placed in a pane, strongest first:
    cannot read the peer's pid (Windows, the BSDs), the pane id and token the
    connection presents with `pane-grants`. The `tuios` CLI does this on every
    connection it opens from a pane there, and on Linux and macOS when it does
-   not run on the terminal of the pane, as in tmux. The token is the
+   not run on the terminal of the pane, as in tmux. On Linux and macOS the daemon also reads the id and the token from
+   the environment of the process that connects. The token is the
    `restrict-connection` token: an HMAC of the window id under a key picked at
    daemon start, so it names one pane and cannot be made for another.
 
 The daemon places a connection when it accepts it, and pins the process with
-its start time. A connection whose process has exited, or whose pid now names
-another process, is held to the `grants` list of `[agents.permissions]` in no
-session. So is a process the kernel places inside the daemon's panes and in
-none of them, such as a process the daemon starts outside every pane shell
-(a hook, git, or what ssh runs); under `open` it holds `admin`, as a pane on
-the default does.
+its start time. A connection holds nothing, also not `read`, when its process
+has exited, when its pid now names another process or cannot be read, and when
+its pane is closed. This is the same under `open` and `strict`. A process that
+the daemon starts outside every pane shell, such as git or what ssh runs, holds
+nothing too. A hook, a herdr plugin and a line of `exec` hold the default in no
+session.
 
 `TUIOS_PANE_ID` in the environment is a hint, because any process can set it.
-It places a process in no pane. The process holds the default grants, and
-never more than the pane that the variable names.
+It places a process in no pane. A process that names an open pane and has no
+token of it holds nothing. When the token is of a closed pane or of another
+daemon, the variables say nothing, and the process counts as one outside every
+pane that is not the person.
 
 A connection speaks for one pane for as long as it is open. A token of
 another pane on it is `forbidden`.

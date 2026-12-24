@@ -26,7 +26,11 @@ const (
 )
 
 func (d *Daemon) pinPeer(cs *connState) {
-	if cs == nil || cs.peerPID <= 0 || cs.peerPID == os.Getpid() {
+	if cs == nil {
+		return
+	}
+	cs.peerUnread = peerPIDSupported && cs.peerPID <= 0 && isLocalSocket(cs.conn)
+	if cs.peerPID <= 0 || cs.peerPID == os.Getpid() {
 		return
 	}
 	cs.peerStart, cs.peerStartOK = procinfo.LiveStart(cs.peerPID)
@@ -40,6 +44,7 @@ func (d *Daemon) pinPeer(cs *connState) {
 	}
 	if d.connFromPane(cs) && !cs.viaLink {
 		d.peerPane(cs)
+		d.bindPeerPaneToken(cs)
 	}
 }
 
@@ -178,5 +183,5 @@ func (d *Daemon) mayActAsHuman(cs *connState) bool {
 	if cs.pluginBound.Load() != nil || cs.tokenBound.Load() != nil {
 		return false
 	}
-	return !d.connFromPane(cs) && !d.peerChanged(cs)
+	return !cs.peerUnread && !d.connFromPane(cs) && !d.peerChanged(cs)
 }
