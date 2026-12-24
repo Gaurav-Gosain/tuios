@@ -115,7 +115,7 @@ func finishMouseSelection(o *app.OS, window *terminal.Window) tea.Cmd {
 		return nil
 	}
 
-	text := selectionText(window)
+	text := selectionText(o, window)
 	if text == "" {
 		return nil
 	}
@@ -126,9 +126,12 @@ func finishMouseSelection(o *app.OS, window *terminal.Window) tea.Cmd {
 	return o.DeferCopyToClipboard(text, remainingClickWindow(window, o.DoubleClickWindow()))
 }
 
-func selectionText(window *terminal.Window) string {
+func selectionText(o *app.OS, window *terminal.Window) string {
 	if !window.HasSelection() {
 		return ""
+	}
+	if n := loadSelection(window); n > 0 {
+		o.ShowNotification(unreadSelection(n), "warning", o.Settings.NotificationDuration)
 	}
 	window.RLockIO()
 	defer window.RUnlockIO()

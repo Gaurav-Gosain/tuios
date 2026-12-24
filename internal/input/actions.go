@@ -357,7 +357,7 @@ func handleUserAction(action string) ActionHandler {
 	return func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		extra := map[string]string{}
 		if w := o.GetFocusedWindow(); w != nil {
-			if text := selectionText(w); text != "" {
+			if text := selectionText(o, w); text != "" {
 				extra["selection"] = text
 			}
 		}
@@ -1024,7 +1024,7 @@ func handleCopySelection(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if focusedWindow == nil {
 		return o, nil
 	}
-	text := selectionText(focusedWindow)
+	text := selectionText(o, focusedWindow)
 	return o, tea.Batch(o.CopyToClipboard(text), o.SaveToPasteBuffers(text))
 }
 

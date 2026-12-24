@@ -1,8 +1,12 @@
 package input
 
 import (
+	"fmt"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	uv "github.com/charmbracelet/ultraviolet"
 )
@@ -52,6 +56,36 @@ func updateVisualEnd(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 			cm.VisualEnd.X = endLineEndX
 		}
 	}
+}
+
+func keepsSelection(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode) bool {
+	if !cm.State.InVisual() || waitingForChar(cm) {
+		return false
+	}
+	if action == config.ActionCopyModeExit || action == config.ActionCopyModeAppend {
+		return true
+	}
+	key, ok := copyCommands[action]
+	if !ok && action != copyModeUnbound {
+		key = commandKey(msg)
+	}
+	return key == "y" || key == "c"
+}
+
+func loadSelection(window *terminal.Window) (unread int) {
+	cm := window.CopyMode
+	if cm == nil || !cm.State.InVisual() {
+		return 0
+	}
+	from, end := cm.VisualStart.Y, cm.VisualEnd.Y
+	unread, moved := window.LoadHistory(min(from, end), max(from, end)+1)
+	cm.VisualStart.Y = max(from+moved, 0)
+	cm.VisualEnd.Y = max(end+moved, 0)
+	return unread
+}
+
+func unreadSelection(n int) string {
+	return fmt.Sprintf("tuios could not read %d %s of the selection from the daemon. The copy has blank lines there.", n, plural.Word(n, "line", "lines"))
 }
 
 func extractVisualText(cm *terminal.CopyMode, grid terminal.CopyGrid) string {

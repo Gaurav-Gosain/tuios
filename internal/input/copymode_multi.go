@@ -156,6 +156,9 @@ func collectMultiCopy(o *app.OS, windows []*terminal.Window) (panes []app.MultiC
 			skipped++
 			continue
 		}
+		if n := loadSelection(w); n > 0 {
+			o.ShowNotification(unreadSelection(n), "warning", o.Settings.NotificationDuration)
+		}
 		var text string
 		func() {
 			w.RLockIO()
