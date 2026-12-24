@@ -397,18 +397,58 @@ func TestFailedSendKeepsTheWords(t *testing.T) {
 	}
 }
 
-func TestLatestLeavesMessagesVisible(t *testing.T) {
-	b, _, tt := talkApp(t, 60, 390, 844)
-	openReader(t, b, tt)
-	tt.Scroll(196, 400, 0, -900)
-	frames(tt)
-	button := box(t, tt, "Jump to the latest message")
-	list, ok := tt.AccessByRole(ui.RoleList, "")
-	if !ok || list.Bounds.Y+list.Bounds.H > button.Y {
-		t.Fatalf("messages %v, button %v", list.Bounds, button)
+// TestLatestNeverMovesTheLayout: the Latest button floats in one place over
+// the messages. The list and the message box stay where they are as it comes
+// and goes, and as the finger turns back down.
+func TestLatestNeverMovesTheLayout(t *testing.T) {
+	for name, tc := range map[string]struct {
+		draft string
+		w, h  int
+	}{"phone": {"", 393, 852}, "tablet": {"", 1280, 752}, "a draft of three lines": {"one\ntwo\nthree", 393, 852}} {
+		t.Run(name, func(t *testing.T) {
+			b, a, tt := talkApp(t, 90, tc.w, tc.h)
+			openReader(t, b, tt)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tr := reader(a)
+			*a.draft("thread-" + tr.r.key()) = tc.draft
+			frames(tt)
+			low := func() float32 {
+				l, ok := tt.AccessByRole(ui.RoleList, "")
+				if !ok {
+					t.Fatal("no list")
+				}
+				return l.Bounds.Y + l.Bounds.H
+			}
+			x, end := float32(tc.w)*0.6, low()
+			if tt.HasText("Latest") {
+				t.Fatal("the button shows at the end")
+			}
+			tt.Scroll(x, 300, 0, -20)
+			frames(tt)
+			at := box(t, tt, "Jump to the latest message")
+			if tr.reading.compact || low() != end {
+				t.Fatalf("the button moved the end of the list from %v to %v", end, low())
+			}
+			tt.Scroll(x, 300, 0, -600)
+			frames(tt)
+			if got := box(t, tt, "Jump to the latest message"); !tr.reading.compact || got != at {
+				t.Fatalf("on the way up the button went from %v to %v", at, got)
+			}
+			if tc.draft == "" && low() != end {
+				t.Fatalf("on the way up the end of the list went from %v to %v", end, low())
+			}
+			tt.Scroll(x, 300, 0, 40)
+			frames(tt)
+			if got := box(t, tt, "Jump to the latest message"); tr.reading.compact || got != at || low() != end {
+				t.Fatalf("on the way down the button went from %v to %v and the end of the list from %v to %v", at, got, end, low())
+			}
+			click(t, tt, "Jump to the latest message")
+			until(t, tt, "last message missing", func() bool { return tt.HasText(lineOf(90)) })
+			if low() != end || tt.HasText("Latest") {
+				t.Fatalf("at the end the list ends at %v, was %v: %q", low(), end, tt.Texts())
+			}
+		})
 	}
-	click(t, tt, "Jump to the latest message")
-	until(t, tt, "last message missing", func() bool { return tt.HasText(lineOf(60)) })
 }
 
 func TestAgentsKeepIdleAgentsAheadOfTerminals(t *testing.T) {

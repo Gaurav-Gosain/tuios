@@ -118,6 +118,11 @@ func lookShots(click func(tt *ui.Tester, name string)) []shot {
 		tt.Frame()
 		tap("relation users_v2 already exists")(tt)
 	})
+	each("talk-latest", talk, func(tt *ui.Tester) {
+		list, _ := tt.AccessByRole(ui.RoleList, "")
+		tt.Scroll(list.Bounds.X+list.Bounds.W/2, 300, 0, -500)
+		tt.Frame()
+	})
 	each("inbox-filter", tab(phone.TabInbox), tap("Machine: All machines"))
 	each("inbox-one-filter", func(a *phone.App, f *fixture) { f.machines = f.machines[:1] }, tap("Machine: devbox"))
 	each("agents", tab(phone.TabAgents), nil)

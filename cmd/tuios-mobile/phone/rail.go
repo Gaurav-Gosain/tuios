@@ -13,6 +13,8 @@ import (
 const (
 	railWidth   = 44
 	markSpacing = 10
+
+	readingBarHeight = 76
 )
 
 type readingState struct {
@@ -49,20 +51,19 @@ func (r *readingState) update(end bool) {
 
 func (a *App) readingBar(c *ui.Context, s *Style, t *talk) {
 	r := t.r
-	ui.Row(c.Key("reading")).Margin(6, 12, 6, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+	ui.Row(c.Key("reading")).Margin(8, 12, 12, 12).AlignItems(ui.Center).Shrink(0).Children(func() {
 		hint := "Message " + r.Title
 		text, fg := hint, s.Text3
 		if draft := strings.TrimSpace(*a.draft("thread-" + r.key())); draft != "" {
 			text, fg = draft, s.Text
 		}
-		b := ui.ButtonBase(c.Key("expand")).Row().Grow(1).Basis(0).Height(48).Radius(24).Background(s.Well).PaddingX(16).Gap(8).AlignItems(ui.Center).Label(hint).Children(func() {
+		b := ui.ButtonBase(c.Key("expand")).Row().Grow(1).Basis(0).Height(56).Radius(28).Background(s.Well).PaddingX(20).Gap(8).AlignItems(ui.Center).Label(hint).Children(func() {
 			if n := len(a.mediaFor(r).images); n > 0 {
 				Icon(c, "image", 18, s.Text2)
 				s.Txt(c, itoa(n), fontNav, s.Text2)
 			}
 			s.Txt(c, text, fontNav, fg).SingleLine().Ellipsis("…").Grow(1).Basis(0)
 		})
-		a.latestButton(c, s, t, t.conv.Blocks())
 		s.press(b)
 		if b.Clicked() {
 			t.reading = readingState{focus: true}

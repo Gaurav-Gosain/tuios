@@ -536,6 +536,7 @@ func (a *App) talkList(c *ui.Context, s *Style, r Route, t *talk, row Row) {
 		if len(t.rail.rows) >= 3 {
 			list.Scrollbars(false).PaddingRight(backInset())
 		}
+		a.latestButton(c, s, t, blocks)
 		t.messageMarks(c, s, blocks, stage.LayoutBounds())
 		if t.busy && t.conv.Older() != "" {
 			if first, last := t.list.Visible(); !t.rail.drag && last >= first && first <= talkNearTop {
@@ -550,9 +551,6 @@ func (a *App) talkList(c *ui.Context, s *Style, r Route, t *talk, row Row) {
 			}
 		}
 	})
-	if !t.reading.compact {
-		a.latestButton(c, s, t, blocks)
-	}
 }
 
 func (t *talk) latest() {
@@ -577,10 +575,12 @@ func (a *App) latestButton(c *ui.Context, s *Style, t *talk, blocks []appui.Bloc
 	if unseen > 0 && unseen < len(blocks) {
 		label = itoa(unseen) + " new"
 	}
-	bar := ui.Row(c.Key("latest")).Shrink(0).Justify(ui.Center)
-	if !t.reading.compact {
-		bar.PaddingY(6)
+	low := float32(8)
+	if t.reading.compact {
+		low += max(0, t.reading.height-readingBarHeight)
 	}
+	bar := ui.Row(c.Key("latest")).Absolute().Left(0).Right(0).Bottom(low).Justify(ui.Center)
+	bar.Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Colors: true, Enter: &ui.Motion{}, Exit: &ui.Motion{}})
 	bar.Children(func() {
 		b := ui.ButtonBase(c.Key("to-latest")).Row().Height(48).Radius(24).Padding(0, 18, 0, 14).Gap(6).AlignItems(ui.Center).
 			Background(s.Raised).Border(1, s.Line2).Label("Jump to the latest message").Children(func() {
