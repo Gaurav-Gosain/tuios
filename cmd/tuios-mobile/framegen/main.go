@@ -169,8 +169,13 @@ func shots() []shot {
 	team := func(b *phonetest.Backend) {
 		m := &b.Machines[0]
 		lead := m.State.Agents[slices.IndexFunc(m.State.Agents, func(ag dc.Agent) bool { return ag.Name == "billing-split" })].Window
+		does := []string{"Editing internal/billing/tax.go", "Running go test ./internal/invoice", "Reading internal/billing/round.go", "Writing the table of currencies for the new price page", "Waiting for the database to start"}
 		for i, name := range []string{"tax-rules", "invoice-pdf", "rounding", "currency-table", "migration-test", "docs"} {
-			m.State.Agents = append(m.State.Agents, dc.Agent{Window: "m" + strconv.Itoa(i), Session: "api", Name: name, Harness: "claude-code", State: dc.AgentWorking,
+			words := ""
+			if i < len(does) {
+				words = does[i]
+			}
+			m.State.Agents = append(m.State.Agents, dc.Agent{Window: "m" + strconv.Itoa(i), Session: "api", Name: name, Harness: "claude-code", State: dc.AgentWorking, Message: words,
 				StateAt: phonetest.Ago(time.Duration(i+1) * time.Minute), Parent: &dc.AgentParent{PaneRef: dc.PaneRef{Window: lead}}})
 		}
 		m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
@@ -252,7 +257,10 @@ func shots() []shot {
 		{name: "home-projects-thirty", prep: func(a *phone.App, b *phonetest.Backend) { agentsOnly(b, 30); a.SetHome("projects") }},
 		{name: "home-switch", act: steps("Change the look of Home")},
 		{name: "home-none", hooks: func(h *phone.Hooks) { h.Scan = lens }, prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }},
-		{name: "home-away", prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines[2] = phonetest.Down(b.Machines[2]) }},
+		{name: "home-away", prep: func(_ *phone.App, b *phonetest.Backend) {
+			b.Machines[2] = phonetest.Down(b.Machines[2])
+			b.Machines[2].Seen = phonetest.Now.Add(-40 * time.Minute)
+		}},
 		{name: "home-notice", act: func(tt *ui.Tester) { notice() }},
 		{name: "new", prep: starts, act: steps("New")},
 		{name: "new-text", prep: starts, act: write("New", "What do you need done?", "Limit the login route to 5 tries a minute. Show the wait time on the page, as in the picture.", "Add pictures", "Work on a copy")},
@@ -275,6 +283,7 @@ func shots() []shot {
 		{name: "new-away", prep: func(a *phone.App, b *phonetest.Backend) {
 			for i := range b.Machines {
 				b.Machines[i] = phonetest.Down(b.Machines[i])
+				b.Machines[i].Seen = phonetest.Now.Add(-time.Duration(i*i*8) * time.Hour)
 			}
 		}, act: steps("New")},
 		{name: "new-none", prep: func(a *phone.App, b *phonetest.Backend) {

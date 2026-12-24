@@ -3,6 +3,7 @@ package phone
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -19,20 +20,25 @@ type folds struct {
 	teams map[string]teamCount
 }
 
-type teamCount struct{ all, need, work int }
+type teamCount struct{ all, asks, stopped, work int }
 
+// words say first what the person has to look at.
 func (n teamCount) words() string {
-	return plural(n.all, "agent", "agents")
-}
-
-func (n teamCount) state() string {
-	switch {
-	case n.need > 0:
-		return plural(n.need, "needs you", "need you")
-	case n.work > 0:
-		return itoa(n.work) + " at work"
+	var out []string
+	if n.asks > 0 {
+		out = append(out, plural(n.asks, "asks you", "ask you"))
 	}
-	return "Finished"
+	if n.stopped > 0 {
+		out = append(out, itoa(n.stopped)+" stopped")
+	}
+	out = append(out, plural(n.all, "agent", "agents"))
+	switch {
+	case n.work > 0:
+		out = append(out, itoa(n.work)+" at work")
+	case len(out) == 1:
+		out = append(out, "finished")
+	}
+	return strings.Join(out, ", ")
 }
 
 func rowPane(r Row) string { return paneKey(r.Machine, r.Session(), r.Window()) }
@@ -61,8 +67,11 @@ func foldTeams(b Inbox, teams []appui.Team) folds {
 		for _, m := range t.Members {
 			n.all++
 			switch m.Agent.State {
-			case dc.AgentNeedsInput, dc.AgentErrored:
-				n.need++
+			case dc.AgentNeedsInput:
+				n.asks++
+				continue
+			case dc.AgentErrored:
+				n.stopped++
 				continue
 			case dc.AgentWorking:
 				n.work++
@@ -92,15 +101,14 @@ func (a *App) teamLine(e entry) {
 	n := func() teamCount { return a.folds.Get().teams[key] }
 	ui.Show(func() bool { return n().all > 0 }, func() {
 		open := func() bool { a.on(); return a.teamsOpen[key] }
-		tap(func() string { return n().words() + ", " + n().state() }, func() {
+		tap(func() string { return n().words() }, func() {
 			a.change(func() { a.teamsOpen[key] = !a.teamsOpen[key] })
 		}).Expanded(open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(touch), s.Margin(0, 12, 6, 56), s.Padding(0, 10, 0, 14), s.Radius(14), s.Background(tone.Fill)).Children(func() {
-			line(func() string { return n().words() }, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start))
-			txt(func() string { return n().state() }, font.Small, tone.Text3).Style(s.NoShrink(true), s.TextColor(func() s.Color {
-				if n().need > 0 {
+			line(func() string { return n().words() }, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start), s.TextColor(func() s.Color {
+				if n().asks+n().stopped > 0 {
 					return tone.Need
 				}
-				return tone.Text3
+				return tone.Text2
 			}))
 			ui.Show(open, func() { Icon("chevron-up", 16, tone.Text3) }, func() { Icon("chevron-down", 16, tone.Text3) })
 		})

@@ -151,8 +151,14 @@ func (a *App) homeRow(e entry) {
 		r, ok := a.top()
 		return a.wide() && (ok && a.path(r) == a.path(e.to) || !ok && a.first.Get() == e.key)
 	}
+	across := func() s.Alignment {
+		if e.asks+e.words+e.why == "" && a.scale() < largeText {
+			return s.Center
+		}
+		return s.Start
+	}
 	face := tap(strings.Join(strings.Fields(e.name+", "+e.where+", "+e.asks+" "+e.words), " "), func() { a.Open(e.to, a.isWide()) }).
-		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(14), s.Padding(12, 12), s.Radius(20), s.Dynamic(func() s.Attr {
+		Style(s.Direction(s.Horizontal), s.Align(across), s.Gap(14), s.Padding(12, 12), s.Radius(20), s.Dynamic(func() s.Attr {
 			if open() {
 				return raisedStyle
 			}

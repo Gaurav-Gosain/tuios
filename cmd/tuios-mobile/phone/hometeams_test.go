@@ -29,7 +29,7 @@ func withTeam(b *phonetest.Backend) {
 // TestTeamIsOneThingOnHome: the agents of a lead show under it after a touch.
 // One that stopped has its own row at any time.
 func TestTeamIsOneThingOnHome(t *testing.T) {
-	const line = "5 agents, 1 needs you"
+	const line = "1 stopped, 5 agents, 3 at work"
 	for _, d := range devices {
 		for _, view := range []string{"needs-you", "ask"} {
 			t.Run(d.name+"/"+view, func(t *testing.T) {
