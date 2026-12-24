@@ -48,6 +48,7 @@ func (a *App) shell() {
 	a.machinePicker()
 	a.watchClosing()
 	a.dialogs()
+	a.fs.sheets()
 	a.notices()
 }
 

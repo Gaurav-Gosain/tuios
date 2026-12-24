@@ -1,0 +1,581 @@
+package phone
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+type fileMenu struct {
+	title  string
+	lines  int
+	body   func()
+	closed func()
+}
+
+func (f *filing) show(m *fileMenu) {
+	f.leave()
+	f.menu.Set(m)
+	f.open.Set(true)
+}
+
+func (f *filing) hide() { f.open.Set(false) }
+
+func (f *filing) leave() {
+	if m := f.menu.Peek(); m != nil && m.closed != nil {
+		fn := m.closed
+		m.closed = nil
+		fn()
+	}
+}
+
+func (f *filing) sheets() {
+	ui.Watch(f.open.Get, func(on, was bool) {
+		if was && !on {
+			f.leave()
+		}
+	})
+	size := ui.Current().Size()
+	ui.DynamicOn(f.menu.Get, func(m *fileMenu) {
+		if m == nil {
+			return
+		}
+		tall := float32(0.92)
+		if h := ui.Untrack(size.Get).Height; m.lines > 0 && h > 0 {
+			tall = min(tall, (176+58*float32(m.lines))/h)
+		}
+		f.a.sheet(f.open, m.title, tall, m.body)
+	})
+}
+
+type fileChoice struct {
+	icon, name, line string
+	run              func()
+}
+
+func (f *filing) choices(title string, list ...fileChoice) *fileMenu {
+	return &fileMenu{title: title, lines: len(list), body: func() {
+		column().Children(func() {
+			for i, c := range list {
+				it := item{Icon: c.icon, Name: fixed(c.name), First: i == 0, NoChevron: true, Tap: func() {
+					f.hide()
+					c.run()
+				}}
+				if c.line != "" {
+					it.Line = fixed(c.line)
+				}
+				it.show().Style(s.PaddingLeft(4))
+			}
+		})
+	}}
+}
+
+func (f *filing) named(title, old, ok string, run func(string)) *fileMenu {
+	return &fileMenu{title: title, body: func() {
+		name := ui.NewSignal(old)
+		done := func() {
+			if v := strings.TrimSpace(name.Peek()); v != "" && v != old {
+				f.hide()
+				run(v)
+			}
+		}
+		field(name, "Name", "").OnSubmit(done).ReturnKey(ui.ReturnDone).Focus()
+		button(ok, lookMain, done).Disabled(func() bool { v := strings.TrimSpace(name.Get()); return v == "" || v == old })
+	}}
+}
+
+func (a *App) copyPath(p string) {
+	if a.Hooks.Copy != nil {
+		a.Hooks.Copy(p)
+	}
+	a.say("Copied the path.", nil)
+}
+
+func (p *folderPage) menu() *fileMenu {
+	a, m, at := p.a, p.r.Machine, p.place.Peek()
+	var list []fileChoice
+	if at.Write && !p.find {
+		list = append(list, fileChoice{"plus", "New folder", "", func() {
+			a.fs.show(a.fs.named("New folder", "", "Make the folder", func(name string) {
+				p.change(func() error {
+					_, err := a.Hooks.Files.MakeFolder(m, at.Dir, name)
+					return err
+				})
+			}))
+		}})
+	}
+	hidden := fileChoice{"file-text", "Show hidden files", "Names that start with a dot", nil}
+	if p.ask.Peek().Hidden {
+		hidden.name, hidden.line = "Hide hidden files", ""
+	}
+	hidden.run = func() { p.ask.Update(func(q listAsk) listAsk { q.Hidden = !q.Hidden; return q }) }
+	dir := at.Dir
+	if dir == "" {
+		dir = p.r.Label
+	}
+	list = append(list, hidden,
+		fileChoice{"rotate-ccw", "Read it again", "", p.again},
+		fileChoice{"copy", "Copy the path", a.fs.short(m, dir), func() { a.copyPath(dir) }})
+	return a.fs.choices(p.r.Title, list...)
+}
+
+func (p *folderPage) change(fn func() error) {
+	go func() {
+		if err := fn(); err != nil {
+			p.a.Toast(files.Explain(p.r.Machine, err).Text)
+		}
+		p.a.later(p.again)
+	}()
+}
+
+func (p *folderPage) rowMenu(r fileRow) *fileMenu {
+	a, m, at := p.a, p.r.Machine, p.place.Peek()
+	list := []fileChoice{{r.icon(), "Open", "", func() { p.open(r) }}}
+	if at.Files {
+		list = append(list, a.fileChoices(m, r)...)
+	}
+	list = append(list, fileChoice{"copy", "Copy the path", "", func() { a.copyPath(r.Path) }})
+	if at.Write {
+		list = append(list,
+			fileChoice{"pencil", "Rename", "", func() {
+				a.fs.show(a.fs.named("Rename", r.Name, "Rename", func(name string) {
+					p.change(func() error { return a.Hooks.Files.Rename(m, r.Path, name) })
+				}))
+			}},
+			fileChoice{"trash-2", "Move to the trash", "", func() {
+				p.change(func() error {
+					gone, err := a.Hooks.Files.Trash(m, r.Path)
+					if len(gone) > 0 {
+						a.offer(r.Name+" is in the trash of "+m+".", func() error {
+							defer a.later(p.again)
+							return a.Hooks.Files.Untrash(m, gone)
+						})
+					}
+					return err
+				})
+			}})
+	}
+	return a.fs.choices(r.Name, list...)
+}
+
+func (a *App) fileChoices(machine string, r fileRow) []fileChoice {
+	save := ""
+	if r.Folder {
+		save = "As a zip file"
+	}
+	return []fileChoice{
+		{"arrow-up", "Send to an agent", "", func() { a.fs.show(a.sendMenu(outgoing{machine: machine, row: r})) }},
+		{"arrow-down", "Save to this device", save, func() { a.want(machine, r.Path, files.ToSave) }},
+		{"external-link", "Share", "", func() { a.want(machine, r.Path, files.ToShare) }},
+		{"copy", "Copy to a folder", "On this machine or another one", func() {
+			a.fs.show(a.folderMenu("Copy "+r.Name, "", func(to, dir string) {
+				a.act(to, func() error { _, err := a.Hooks.Files.Between(machine, r.Path, to, dir); return err })
+			}))
+		}},
+	}
+}
+
+func (a *App) sourceMenu(machine, dir string) *fileMenu {
+	take := func(pick func() ([]files.Taken, error)) func() {
+		return func() {
+			go func() {
+				got, err := pick()
+				if err != nil {
+					a.Toast("No file came. " + err.Error())
+					return
+				}
+				if len(got) == 0 {
+					return
+				}
+				if _, err := a.Hooks.Files.Put(machine, dir, got); err != nil {
+					a.Toast(files.Explain(machine, err).Text)
+				}
+				a.FilesChanged()
+			}()
+		}
+	}
+	return a.fs.choices("Send files to "+folderName(dir),
+		fileChoice{"file-text", "Choose files", "Pictures, documents, anything", take(a.Hooks.Files.PickFiles)},
+		fileChoice{"image", "Take a photo", "", take(a.Hooks.Files.TakePhoto)})
+}
+
+// Incoming shows where files go that another app shared with this one. It is
+// safe on any goroutine.
+func (a *App) Incoming(list []files.Taken, err error) {
+	a.later(func() {
+		switch {
+		case err != nil:
+			a.say("No file came. "+err.Error(), nil)
+		case len(list) > 0:
+			a.newOpen.Set(false)
+			a.fs.show(a.sendMenu(outgoing{taken: list}))
+		}
+	})
+}
+
+// IncomingText shows which agent gets a text or a link that another app shared
+// with this one. It is safe on any goroutine.
+func (a *App) IncomingText(text string) {
+	a.later(func() {
+		if text = strings.TrimSpace(text); text != "" && a.Hooks.Files != nil {
+			a.newOpen.Set(false)
+			a.fs.show(a.sendMenu(outgoing{text: text}))
+		}
+	})
+}
+
+type outgoing struct {
+	text    string
+	taken   []files.Taken
+	machine string
+	row     fileRow
+}
+
+func (o outgoing) words() string {
+	if o.text != "" {
+		return o.text
+	}
+	if len(o.taken) == 0 {
+		return o.row.Name + " on " + o.machine
+	}
+	var size int64
+	for _, f := range o.taken {
+		size += f.Size
+	}
+	names := o.taken[0].Name
+	switch n := len(o.taken); {
+	case n == 2:
+		names += " and " + o.taken[1].Name
+	case n > 2:
+		names += " and " + strconv.Itoa(n-1) + " more"
+	}
+	return names + ", " + sizeWords(size)
+}
+
+func (o outgoing) title() string {
+	if n := len(o.taken); n > 1 {
+		return "Send " + strconv.Itoa(n) + " files"
+	}
+	if o.text != "" {
+		return "Send to an agent"
+	}
+	return "Send a file"
+}
+
+const mostAgents = 4
+
+type target struct {
+	Agent files.Agent
+	Line  string
+	Lamp  lamp
+}
+
+func (t target) key() string {
+	return strings.Join([]string{t.Agent.Machine, t.Agent.Session, t.Agent.Window}, "\x00")
+}
+
+func (a *App) targets(from string) []target {
+	var out []target
+	for _, m := range a.snap.Machines {
+		if !m.Up() {
+			continue
+		}
+		for _, ag := range m.State.Agents {
+			t := target{Agent: files.Agent{Machine: m.Name, Session: ag.Session, Window: ag.Window, Name: ag.Name, Harness: ag.Harness}}
+			if t.Agent.Name == "" {
+				t.Agent.Name = ag.Harness
+			}
+			word := "finished"
+			switch t.Lamp = lampOk; ag.State {
+			case dc.AgentNeedsInput:
+				word, t.Lamp = "needs you", lampNeed
+			case dc.AgentWorking:
+				word, t.Lamp = "at work", lampWork
+			case dc.AgentErrored:
+				word, t.Lamp = "stopped", lampErr
+			}
+			t.Line = ag.Session + " on " + m.Name + ", " + word
+			out = append(out, t)
+		}
+	}
+	slices.SortStableFunc(out, func(x, y target) int {
+		mine := func(t target) int {
+			if t.Agent.Machine == from {
+				return 0
+			}
+			return 1
+		}
+		return mine(x) - mine(y)
+	})
+	return out
+}
+
+func (a *App) sendMenu(o outgoing) *fileMenu {
+	m := &fileMenu{title: o.title()}
+	if len(o.taken) > 0 {
+		m.closed = func() { a.Hooks.Files.Drop(o.taken) }
+	}
+	sent := func() {
+		m.closed = nil
+		a.fs.hide()
+	}
+	m.body = func() {
+		txt(o.words(), font.Line, tone.Text2).Style(s.MarginTop(-10), s.MaxLines(2))
+		agents := ui.NewMemoFunc(func() []target { a.on(); return a.targets(o.machine) }, slices.Equal)
+		all := ui.NewSignal(false)
+		few := ui.NewMemoFunc(func() []target {
+			list := agents.Get()
+			if len(list) > mostAgents+1 && !all.Get() {
+				return list[:mostAgents]
+			}
+			return list
+		}, slices.Equal)
+		chosen := ui.NewSignal("")
+		if list := ui.Untrack(agents.Get); len(list) > 0 {
+			chosen = ui.NewSignal(list[0].key())
+		}
+		pick := func() (target, bool) {
+			for _, t := range agents.Get() {
+				if t.key() == chosen.Get() {
+					return t, true
+				}
+			}
+			return target{}, false
+		}
+		say := ui.NewSignal("")
+		ui.Show(func() bool { return len(agents.Get()) > 0 }, func() {
+			column(s.Gap(8)).Children(func() {
+				txt("Give to an agent", font.Section, tone.Text2).Role(ui.RoleHeading)
+				card(func() {
+					ui.For(few, target.key, func(t target) {
+						if ui.Untrack(agents.Get)[0] != t {
+							hairline(60)
+						}
+						on := func() bool { return chosen.Get() == t.key() }
+						tap(t.Agent.Name+", "+t.Line, func() { chosen.Set(t.key()) }).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.Padding(10, 16), s.MinHeight(60)).Children(func() {
+							tile(t.Agent.Harness, 30, t.Lamp, tone.Raised)
+							column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
+								line(t.Agent.Name, font.Name, tone.Text)
+								line(t.Line, font.Line, tone.Text2)
+							})
+							ui.Show(on, func() { Icon("check", 20, tone.Text) })
+						})
+					})
+					ui.Show(func() bool { return len(few.Get()) < len(agents.Get()) }, func() {
+						hairline(60)
+						tap("Show all agents", func() { all.Set(true) }).Style(s.Direction(s.Horizontal), s.MinHeight(52), s.Align(s.Center), s.Justify(s.Start), s.PaddingLeft(60)).Children(func() {
+							txt(func() string { return "Show all " + strconv.Itoa(len(agents.Get())) }, font.Name, tone.Text2)
+						})
+					})
+				})
+			})
+			field(say, "Say what to do with "+map[bool]string{true: "it", false: "them"}[len(o.taken) < 2], "").ReturnKey(ui.ReturnDone)
+			a.arrowButton("Send", lookMain, func() {
+				t, ok := pick2(pick)
+				if !ok {
+					return
+				}
+				sent()
+				a.give(o, t.Agent, say.Peek())
+			}).Label(func() string {
+				t, _ := pick()
+				return "Send to " + t.Agent.Name
+			})
+		}, func() {
+			txt("No agent is there to get it.", font.Body, tone.Text2)
+		})
+		if o.text != "" {
+			return
+		}
+		column(s.Gap(8)).Children(func() {
+			txt("Put in a folder", font.Section, tone.Text2).Role(ui.RoleHeading)
+			card(func() {
+				first := true
+				for _, mc := range a.snap.Machines {
+					if !mc.Up() || mc.Name == o.machine || len(mc.Rights.Missing("files")) > 0 {
+						continue
+					}
+					item{Icon: "folder", Name: fixed("Downloads on " + mc.Name), First: first, NoChevron: true, Tap: func() {
+						sent()
+						a.place(o, mc.Name, "")
+					}}.show()
+					first = false
+				}
+				item{Icon: "folder", Name: fixed("Another folder"), First: first, Tap: func() {
+					next := a.folderMenu("Choose a folder", o.machine, func(machine, dir string) { a.place(o, machine, dir) })
+					next.closed, m.closed = m.closed, nil
+					a.fs.show(next)
+				}}.show()
+			})
+		})
+	}
+	return m
+}
+
+func pick2(fn func() (target, bool)) (target, bool) {
+	var ok bool
+	t := ui.Untrack(func() target {
+		t, yes := fn()
+		ok = yes
+		return t
+	})
+	return t, ok
+}
+
+func (a *App) give(o outgoing, ag files.Agent, say string) {
+	go func() {
+		var err error
+		switch {
+		case len(o.taken) > 0:
+			var begun []files.Copy
+			if begun, err = a.Hooks.Files.Give(ag, say, o.taken); err != nil && len(begun) == 0 {
+				a.askAgain(o)
+			}
+		case o.text != "":
+			if err = a.message(ag, "", strings.TrimSpace(say+"\n"+o.text), nil); err == nil {
+				a.Toast("Sent to " + ag.Name + ".")
+			}
+		case o.machine != ag.Machine:
+			_, err = a.Hooks.Files.Hand(ag, say, o.machine, o.row.Path, o.row.Size)
+		default:
+			if err = a.message(ag, "", say, []string{o.row.Path}); err == nil {
+				a.Toast(ag.Name + " has " + o.row.Name + ".")
+			}
+		}
+		if err != nil {
+			a.Toast("Not sent. " + a.explain(ag.Machine, err).Text)
+			if len(o.taken) == 0 {
+				a.askAgain(o)
+			}
+		}
+		a.FilesChanged()
+	}()
+}
+
+func (a *App) askAgain(o outgoing) { a.later(func() { a.fs.show(a.sendMenu(o)) }) }
+
+func (a *App) place(o outgoing, machine, dir string) {
+	a.act(machine, func() error {
+		if len(o.taken) > 0 {
+			begun, err := a.Hooks.Files.Put(machine, dir, o.taken)
+			if err != nil && len(begun) == 0 {
+				a.askAgain(o)
+			}
+			return err
+		}
+		_, err := a.Hooks.Files.Between(o.machine, o.row.Path, machine, dir)
+		return err
+	})
+}
+
+func (a *App) folderMenu(title, machine string, put func(machine, dir string)) *fileMenu {
+	m := &fileMenu{title: title}
+	m.body = func() {
+		at := ui.NewSignal([2]string{machine, ""})
+		ui.DynamicOn(at.Get, func(v [2]string) {
+			if v[0] == "" {
+				a.fileMachines(func(name string) { at.Set([2]string{name, ""}) })
+				return
+			}
+			a.pickFolder(v[0], v[1], func(name, dir string) { at.Set([2]string{name, dir}) }, func(dir string) {
+				m.closed = nil
+				a.fs.hide()
+				put(v[0], dir)
+			})
+		})
+	}
+	return m
+}
+
+func (a *App) fileMachines(open func(name string)) {
+	card(func() {
+		first := true
+		for _, m := range a.snap.Machines {
+			if m.Up() {
+				item{Icon: "laptop", Name: fixed(m.Name), First: first, Tap: func() { open(m.Name) }}.show()
+				first = false
+			}
+		}
+		if first {
+			txt("No machine answers now.", font.Body, tone.Text2).Style(s.Padding(16))
+		}
+	})
+}
+
+func (a *App) pickFolder(machine, dir string, open func(machine, dir string), here func(dir string)) {
+	type found struct {
+		files.Folder
+		problem string
+	}
+	got := ui.NewAsync(func() string { return dir }, func(ctx context.Context, dir string) (found, error) {
+		var all found
+		for at := 0; ctx.Err() == nil; {
+			f, err := a.Hooks.Files.Open(machine, dir, at, false)
+			if err != nil {
+				return found{problem: files.Explain(machine, err).Text}, nil
+			}
+			subs := slices.DeleteFunc(f.Entries, func(e files.Entry) bool { return !e.Folder() })
+			subs = append(all.Entries, subs...)
+			next := f.Next
+			all.Folder, all.Entries = f, subs
+			if next <= at || len(subs) > 500 {
+				break
+			}
+			at = next
+		}
+		return all, nil
+	})
+	ui.Loading(func() { txt("Reading the folder", font.Body, tone.Text2) }, func() {
+		ui.DynamicOn(func() string { return got.Get().Dir }, func(string) {
+			f := got.Peek()
+			up := func() { open(machine, f.Parent) }
+			if f.Parent == "" || f.Parent == f.Dir {
+				up = func() { open("", "") }
+			}
+			where, name := f.Dir, folderName(f.Dir)
+			switch {
+			case f.Dir == f.Home || f.Dir == "":
+				where, name = "~", "Home folder"
+			case f.Home != "" && strings.HasPrefix(f.Dir, f.Home+"/"):
+				where = "~" + f.Dir[len(f.Home):]
+			}
+			row(s.Gap(8)).Children(func() {
+				iconButton("arrow-left", "The folder above", up)
+				column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+					line(name, font.Name, tone.Text)
+					line(machine+", "+where, font.Line, tone.Text2)
+				})
+			})
+			if f.problem != "" {
+				txt(f.problem, font.Line, tone.Err)
+				return
+			}
+			switch {
+			case f.Access == nil || f.Access.Write:
+				button("Put it in "+strings.Replace(name, "Home folder", "the home folder", 1), lookMain, func() { here(f.Dir) })
+			default:
+				txt("This folder takes no files from this device.", font.Line, tone.Text2)
+				if len(f.Access.Roots) > 0 {
+					root := f.Access.Roots[0]
+					button("Go to "+folderName(root)+", which does", lookPlain, func() { open(machine, root) })
+				}
+			}
+			if len(f.Entries) == 0 {
+				txt("No folders in it.", font.Line, tone.Text2)
+				return
+			}
+			card(func() {
+				for i, e := range f.Entries {
+					item{Icon: "folder", Name: fixed(e.Name), First: i == 0, Tap: func() { open(machine, e.Path) }}.show()
+				}
+			})
+		})
+	})
+}

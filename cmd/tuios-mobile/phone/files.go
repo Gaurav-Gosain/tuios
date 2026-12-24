@@ -1,0 +1,726 @@
+package phone
+
+import (
+	"cmp"
+	"context"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
+)
+
+// Files is the files of the machines and of this device, as the screens use
+// them. A files.Store has the first part. Calls can block.
+type Files interface {
+	Open(machine, dir string, offset int, hidden bool) (files.Folder, error)
+	Find(machine, dir, what, query string, hidden bool) (files.Found, error)
+	View(machine, file string, page, maxPx int) (files.View, error)
+	Text(machine, file string, offset int64) (text string, next int64, err error)
+	Diff(machine, file string) (git, diff string, err error)
+	MakeFolder(machine, dir, name string) (string, error)
+	Rename(machine, file, name string) error
+	Trash(machine string, paths ...string) ([]files.Trashed, error)
+	Untrash(machine string, list []files.Trashed) error
+
+	Get(machine, file string, p files.Purpose) (files.Copy, error)
+	Between(from, file, to, dir string) (files.Copy, error)
+	Put(machine, dir string, list []files.Taken) ([]files.Copy, error)
+	Give(a files.Agent, say string, list []files.Taken) ([]files.Copy, error)
+	Hand(a files.Agent, say, from, file string, size int64) (files.Copy, error)
+	Elsewhere(id, machine, dir string) error
+	Given(group string) (a files.Agent, paths []string, ready bool)
+	MarkTaken(idOrGroup string)
+	MarkTried(group string)
+	Copies() []files.Copy
+	Drop(list []files.Taken)
+	Pause(id string) error
+	Resume(id string) error
+	Cancel(id string) error
+	Answer(id, choice string) error
+	Clear(id string)
+
+	// PickFiles and TakePhoto ask the person for files of this device. They
+	// return nothing when the person closes the picker.
+	PickFiles() ([]files.Taken, error)
+	TakePhoto() ([]files.Taken, error)
+	// Save asks the person where this device keeps the copy. It reports
+	// whether they chose a place.
+	Save(c files.Copy) (bool, error)
+	// Share gives the copy to another app.
+	Share(c files.Copy) error
+}
+
+const (
+	rowHeight  = 64
+	mostRows   = 5000
+	typingRest = 250 * time.Millisecond
+	askWait    = 2 * time.Minute
+	askEvery   = 3 * time.Second
+)
+
+func (a *App) openFiles(machine, dir string) {
+	a.Open(Route{Kind: routeFiles, Machine: machine, Label: dir, Title: folderName(dir)}, false)
+}
+
+func folderName(dir string) string {
+	if dir == "" {
+		return "Home folder"
+	}
+	return path.Base(dir)
+}
+
+type fileRow struct {
+	Path, Name, Line, Git string
+	Folder                bool
+	Size                  int64
+}
+
+func (r fileRow) icon() string {
+	if r.Folder {
+		return "folder"
+	}
+	switch strings.ToLower(path.Ext(r.Name)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".heic":
+		return "image"
+	}
+	return "file-text"
+}
+
+func gitWord(git string) (string, s.Color) {
+	switch git {
+	case "":
+		return "", tone.Text3
+	case "added", "untracked":
+		return "New", tone.Ok
+	case "deleted":
+		return "Removed", tone.Err
+	}
+	return "Changed", tone.Text2
+}
+
+type listing struct {
+	Dir, Home string
+	Rows      []fileRow
+	Access    files.Access
+	Known     bool
+	Note      string
+	Problem   files.Problem
+}
+
+func (a *App) rowOf(e files.Entry, below bool) fileRow {
+	r := fileRow{Path: e.Path, Name: e.Name, Git: e.Git, Folder: e.Folder(), Size: e.Size}
+	var parts []string
+	if dir := path.Dir(e.Rel); below && e.Rel != "" && dir != "." {
+		parts = append(parts, dir)
+	} else if !r.Folder && e.Git != "deleted" {
+		parts = append(parts, sizeWords(e.Size))
+	}
+	if e.MTime > 0 && (e.Git == "" || len(parts) == 0 || !below) {
+		parts = append(parts, whenWords(a.now(), time.UnixMilli(e.MTime)))
+	}
+	r.Line = strings.Join(parts, ", ")
+	return r
+}
+
+type listAsk struct {
+	What, Query string
+	Hidden      bool
+	Again       int
+}
+
+func (a *App) readList(ctx context.Context, machine, dir string, q listAsk) listing {
+	if q.What == "" {
+		return a.readFolder(ctx, machine, dir, q.Hidden)
+	}
+	var l listing
+	if q.What == files.ByName {
+		if strings.TrimSpace(q.Query) == "" {
+			return l
+		}
+		select {
+		case <-ctx.Done():
+			return l
+		case <-time.After(typingRest):
+		}
+	}
+	f, err := a.Hooks.Files.Find(machine, dir, q.What, q.Query, q.Hidden)
+	if err != nil {
+		l.Problem = a.explain(machine, err)
+		return l
+	}
+	l.Dir = f.Dir
+	for _, e := range f.Entries {
+		l.Rows = append(l.Rows, a.rowOf(e, true))
+	}
+	switch {
+	case f.OneFolder:
+		l.Note = "This list has only this folder. Update tuios on " + machine + " to look in the folders below it."
+	case f.Capped:
+		l.Note = "This folder is big. More files can match."
+	}
+	switch {
+	case len(l.Rows) > 0:
+	case q.What == files.ByName:
+		l.Problem.Text = "No file has this name here. Try fewer letters."
+	case q.What == files.Recent:
+		l.Problem.Text = "No files here."
+	case !f.Git:
+		l.Problem.Text = "This folder is not in a git repository, so tuios does not know what changed."
+	default:
+		l.Problem.Text = "Nothing changed since the last commit."
+	}
+	return l
+}
+
+func (a *App) explain(machine string, err error) files.Problem {
+	if m := a.B.Snapshot().machine(machine); m != nil && !m.Up() {
+		return files.Problem{Text: machine + " does not answer. This page comes when it is back."}
+	}
+	return files.Explain(machine, err)
+}
+
+func (a *App) readFolder(ctx context.Context, machine, dir string, hidden bool) listing {
+	var l listing
+	for at := 0; ctx.Err() == nil; {
+		f, err := a.Hooks.Files.Open(machine, dir, at, hidden)
+		if err != nil {
+			l.Problem = a.explain(machine, err)
+			return l
+		}
+		l.Dir, l.Home = f.Dir, f.Home
+		if f.Access != nil {
+			l.Access, l.Known = *f.Access, true
+		}
+		for _, e := range f.Entries {
+			l.Rows = append(l.Rows, a.rowOf(e, false))
+		}
+		if f.Denied > 0 {
+			l.Note = machine + " keeps " + countOf(f.Denied, "name", "names") + " here from this device."
+		}
+		if f.Next <= at || len(l.Rows) >= mostRows {
+			if f.Next > at || f.Capped {
+				l.Note = "This list has the first " + strconv.Itoa(len(l.Rows)) + " names. Use the search for the others."
+			}
+			break
+		}
+		at = f.Next
+	}
+	if len(l.Rows) == 0 {
+		l.Problem.Text = "This folder is empty."
+	}
+	return l
+}
+
+func (a *App) filesPage(r Route) {
+	if a.Hooks.Files == nil {
+		a.todoPage(r)
+		return
+	}
+	if r.Machine == "" {
+		a.placesPage()
+		return
+	}
+	first := listAsk{}
+	if r.N == findIn {
+		first.What = files.ByName
+	}
+	p := &folderPage{a: a, r: r, find: r.N == findIn, ask: ui.NewSignal(first), sel: ui.NewSignal(fileRow{}), asked: ui.NewSignal(""), place: ui.NewSignal(filePlace{})}
+	p.view()
+}
+
+const findIn = 1
+
+type folderPage struct {
+	a     *App
+	r     Route
+	find  bool
+	ask   *ui.Signal[listAsk]
+	sel   *ui.Signal[fileRow]
+	asked *ui.Signal[string]
+	place *ui.Signal[filePlace]
+	list  *ui.Async[listing]
+}
+
+type filePlace struct {
+	Dir                 string
+	Known, Files, Write bool
+	Root                string
+}
+
+func (p *folderPage) again() {
+	p.ask.Update(func(q listAsk) listAsk { q.Again++; return q })
+}
+
+func (p *folderPage) view() {
+	a := p.a
+	p.list = ui.NewAsync(p.ask.Get, func(ctx context.Context, q listAsk) (listing, error) {
+		l := a.readList(ctx, p.r.Machine, p.r.Label, q)
+		if p.find && q.Query == "" {
+			p.arrive(a.readFolder(ctx, p.r.Machine, p.r.Label, false))
+		}
+		p.arrive(l)
+		return l, nil
+	})
+	ui.Watch(func() bool { return a.wide() || p.sel.Get().Path == "" }, func(ok, _ bool) {
+		if ok {
+			return
+		}
+		r := p.sel.Peek()
+		p.sel.Set(fileRow{})
+		p.open(r)
+	})
+	row(s.Grow(1), s.Basis(0), s.Align(s.Stretch)).Children(func() {
+		column(s.MinWidth(0), s.Dynamic(func() s.Attr {
+			if a.wide() {
+				return s.Of(s.Width(a.listWidth()), s.NoShrink(true))
+			}
+			return s.Of(s.Grow(1), s.Basis(0))
+		})).Children(p.left)
+		ui.Show(a.wide, func() {
+			ui.Box().Style(s.Width(1), s.NoShrink(true), s.Background(tone.Line))
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				ui.DynamicOn(p.sel.Get, func(r fileRow) {
+					if r.Path == "" {
+						column(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
+							txt("Choose a file to read it here.", font.Body, tone.Text2)
+						})
+						return
+					}
+					a.fileView(p.r.Machine, r, true)
+				})
+			})
+		})
+	})
+}
+
+func (p *folderPage) arrive(l listing) {
+	if l.Dir == "" || !l.Known {
+		return
+	}
+	at := filePlace{Dir: l.Dir, Known: true, Files: l.Access.Files, Write: l.Access.Write}
+	if len(l.Access.Roots) > 0 {
+		at.Root = l.Access.Roots[0]
+	}
+	p.a.later(func() {
+		p.a.fs.homes[p.r.Machine] = l.Home
+		p.place.Set(at)
+	})
+}
+
+func (p *folderPage) open(r fileRow) {
+	switch a := p.a; {
+	case r.Folder:
+		a.openFiles(p.r.Machine, r.Path)
+	case a.isWide():
+		p.sel.Set(r)
+	default:
+		to := Route{Kind: routeFile, Machine: p.r.Machine, Label: r.Path, Title: r.Name}
+		if r.Git == "deleted" {
+			to.N = fileGone
+		}
+		a.Open(to, false)
+	}
+}
+
+func (p *folderPage) left() {
+	a := p.a
+	title := fixed(p.r.Title)
+	if p.find {
+		title = fixed("Find in " + p.r.Title)
+	}
+	a.fileHead(title, func() string { return p.where() }, func() {
+		if !p.find {
+			iconButton("search", "Find a file in "+p.r.Title, func() {
+				a.Open(Route{Kind: routeFiles, Machine: p.r.Machine, Label: p.r.Label, Title: p.r.Title, N: findIn}, false)
+			})
+		}
+		iconButton("ellipsis", "More for "+p.r.Title, func() { a.fs.show(p.menu()) })
+	})
+	if p.find {
+		query := ui.NewSignal("")
+		column(s.Padding(4, margin, 8, margin), s.NoShrink(true)).Children(func() { field(query, "Type a part of the name", "search").Focus() })
+		ui.Watch(query.Get, func(v, _ string) { p.ask.Update(func(q listAsk) listAsk { q.Query = v; return q }) })
+	} else {
+		p.modes()
+	}
+	a.awayNote(p.r.Machine, margin, func() bool { return p.list.Get().Dir != "" }, p.again)
+	ui.Loading(func() { p.waits() }, func() {
+		column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(p.rows)
+	})
+	p.foot()
+}
+
+func (p *folderPage) where() string {
+	return p.r.Machine + ", " + p.a.fs.short(p.r.Machine, cmp.Or(p.place.Get().Dir, p.r.Label))
+}
+
+func (p *folderPage) waits() {
+	column(s.Grow(1), s.Padding(24, margin)).Children(func() {
+		txt(func() string {
+			switch p.ask.Get().What {
+			case files.ByName:
+				return "Looking for files"
+			case files.Changed:
+				return "Asking git what changed"
+			}
+			return "Reading the folder"
+		}, font.Body, tone.Text2)
+	})
+}
+
+func (p *folderPage) modes() {
+	row(s.Gap(8), s.Padding(4, margin, 8, margin), s.NoShrink(true)).Role(ui.RoleTabList).Children(func() {
+		for _, m := range []struct{ what, name string }{{"", "Folder"}, {files.Recent, "Recent"}, {files.Changed, "Changed"}} {
+			p.a.chip(m.name, nil, func() bool { return p.ask.Get().What == m.what }, func() {
+				p.ask.Update(func(q listAsk) listAsk { q.What = m.what; return q })
+			})
+		}
+	})
+}
+
+func (a *App) chip(name string, more func(), on func() bool, fn func()) ui.Element {
+	return tap(name, fn).Role(ui.RoleTab).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.MinHeight(touch), s.PaddingX(18), s.Radius(22),
+		s.Background(func() s.Color {
+			if on() {
+				return tone.Fill2
+			}
+			return tone.Fill
+		})).Children(func() {
+		txt(name, font.Line, tone.Text).Style(s.NoWrap(true), s.TextColor(func() s.Color {
+			if on() {
+				return tone.Text
+			}
+			return tone.Text2
+		}))
+		if more != nil {
+			more()
+		}
+	})
+}
+
+func (p *folderPage) rows() {
+	list := func() listing { return p.list.Get() }
+	ui.Show(func() bool { return p.locked() }, p.lock)
+	ui.Show(func() bool { l := list(); return l.Problem.Text != "" }, func() {
+		column(s.Padding(24, margin), s.Gap(16)).Children(func() {
+			txt(func() string { return list().Problem.Text }, font.Body, tone.Text2)
+			ui.Show(func() bool { l := list(); return l.Problem.Text != "" && l.Dir == "" && l.Problem.Right == "" }, func() {
+				button("Try again", lookPlain, p.again)
+			})
+			ui.Show(func() bool { return list().Problem.Right != "" }, func() { p.askButtons(func() string { return list().Problem.Right }) })
+		})
+	}, func() {
+		rows := ui.NewMemoFunc(func() []fileRow { return list().Rows }, slices.Equal)
+		l := ui.List(rows, func(r fileRow) string { return r.Path }, func(r fileRow, _ ui.ListRow) { p.row(r) })
+		l.EstimatedRowHeight(rowHeight).Label("Files").Style(s.Grow(1), s.Basis(0), s.PaddingX(margin-12))
+		c, pull := ui.Current(), ui.NewSignal(false)
+		l.PullToRefresh(pull, func() {
+			p.again()
+			c.After(600*time.Millisecond, func() { pull.Set(false) })
+		})
+	})
+	ui.Show(func() bool { return list().Note != "" }, func() {
+		txt(func() string { return list().Note }, font.Small, tone.Text2).Style(s.Padding(8, margin), s.NoShrink(true))
+	})
+}
+
+func (p *folderPage) locked() bool {
+	at := p.place.Get()
+	return at.Known && !at.Files
+}
+
+func (p *folderPage) row(r fileRow) {
+	a := p.a
+	shut := func() bool { return !r.Folder && p.locked() }
+	open := func() bool { return a.wide() && p.sel.Get().Path == r.Path }
+	word, color := gitWord(r.Git)
+	label := func() string {
+		w := r.Name + ", " + r.Line
+		if word != "" {
+			w += ", " + word
+		}
+		if shut() {
+			w += ", " + p.r.Machine + " does not let this device open it"
+		}
+		return w
+	}
+	row(s.MinHeight(rowHeight), s.Radius(16), s.Background(func() s.Color {
+		if open() {
+			return tone.Sel
+		}
+		return s.Transparent
+	})).Children(func() {
+		tap(label, func() { p.open(r) }).Disabled(shut).AccessSelected(open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.Basis(0), s.Shrink(1), s.MinWidth(0), s.MinHeight(rowHeight), s.PaddingY(8), s.Gap(14), s.PaddingLeft(12), s.Radius(16)).Children(func() {
+			Icon(r.icon(), 20, tone.Text2)
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
+				txt(r.Name, font.Name, tone.Text).Style(s.MaxLines(2))
+				if r.Line != "" {
+					line(r.Line, font.Line, tone.Text3)
+				}
+			})
+			if word != "" {
+				t := txt(word, font.Line, color).Style(s.NoWrap(true), s.NoShrink(true))
+				if r.Git == "deleted" {
+					t.Style(s.MarginRight(12))
+				}
+			}
+		})
+		ui.Show(func() bool { return !shut() && r.Git != "deleted" }, func() {
+			tap("More for "+r.Name, func() { a.fs.show(p.rowMenu(r)) }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				Icon("ellipsis", 20, tone.Text3)
+			})
+		})
+	})
+}
+
+func (p *folderPage) lock() {
+	column(s.Padding(4, margin, 12, margin), s.NoShrink(true)).Children(func() {
+		card(func() {
+			column(s.Padding(18), s.Gap(12)).Children(func() {
+				txt("You see names, not content", font.Header, tone.Text)
+				txt(p.r.Machine+" does not let this device open, save or send files. Folders still open.", font.Line, tone.Text2)
+				p.askButtons(fixed("files"))
+			})
+		})
+	})
+}
+
+func (p *folderPage) askButtons(right func() string) {
+	a, m := p.a, p.r.Machine
+	setting := ui.NewSignal(a.Hooks.AskAccess == nil)
+	ui.Show(func() bool { return p.asked.Get() != "" }, func() { txt(p.asked, font.Line, tone.Text) })
+	if a.Hooks.AskAccess != nil {
+		button("Ask "+m+" to allow it", lookMain, func() { p.askFor(right()) })
+	}
+	ui.Show(setting, func() {
+		column(s.Gap(8)).Children(func() {
+			txt("Or change it on "+m+". Run tuios config edit, and add the right to this list:", font.Line, tone.Text2)
+			column(s.Padding(12, 14), s.Radius(14), s.Background(tone.Well)).Children(func() {
+				mono(func() string { return a.rightsTable(m) + "\nallow = [..., \"" + right() + "\"]" }, font.Line, tone.Text)
+			})
+			txt("Then run tuios config apply.", font.Line, tone.Text2)
+		})
+	}, func() {
+		button("Show the setting", lookQuiet, func() { setting.Set(true) })
+	})
+}
+
+func (a *App) rightsTable(machine string) string {
+	a.on()
+	if m := a.machineOf(machine); m != nil && m.Rights.Table != "" {
+		return m.Rights.Table
+	}
+	return "[hosts.\"*\"]"
+}
+
+func (p *folderPage) askFor(right string) {
+	a, m := p.a, p.r.Machine
+	p.asked.Set("Asking " + m)
+	say := func(words string) { a.later(func() { p.asked.Set(words) }) }
+	got := func() {
+		a.later(func() {
+			p.asked.Set("")
+			p.again()
+		})
+		a.Toast(m + " allows it now.")
+	}
+	go func() {
+		st, err := a.Hooks.AskAccess(m, right)
+		switch {
+		case err != nil:
+			say("The question did not reach " + m + ". " + files.Explain(m, err).Text)
+			return
+		case st == "allowed":
+			got()
+			return
+		case st == "refused":
+			say("The answer on " + m + " was No. To change it, open Settings, Daemon, Access in tuios on " + m + ".")
+			return
+		}
+		say("tuios shows the question on " + m + ". Choose Yes there.")
+		for end := time.Now().Add(askWait); time.Now().Before(end); time.Sleep(askEvery) {
+			if rights := a.B.AskRights(m); rights.May[right] {
+				got()
+				return
+			}
+		}
+		say("No answer on " + m + " yet. Ask again when somebody is there.")
+	}()
+}
+
+func (p *folderPage) foot() {
+	a := p.a
+	column(s.Padding(8, margin, 12, margin), s.Gap(10), s.NoShrink(true)).Children(func() {
+		a.copyCard()
+		if p.find {
+			return
+		}
+		ui.DynamicOn(p.place.Get, func(at filePlace) {
+			switch {
+			case !at.Known || !at.Files:
+			case at.Write:
+				a.arrowButton("Send files here", lookPlain, func() { a.fs.show(a.sourceMenu(p.r.Machine, at.Dir)) })
+			default:
+				txt("This folder takes no files from this device.", font.Line, tone.Text2)
+				if at.Root != "" {
+					button("Open "+a.fs.short(p.r.Machine, at.Root), lookPlain, func() { a.openFiles(p.r.Machine, at.Root) })
+				}
+			}
+		})
+	})
+}
+
+func (a *App) arrowButton(label string, k look, fn func()) ui.Element {
+	bg, fg := k.colors()
+	return tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(48), s.Radius(24), s.PaddingX(20), s.Gap(10), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Pressed(s.Opacity(0.8), s.Background(bg))).Children(func() {
+		Icon("arrow-up", 19, fg)
+		txt(label, font.Button, fg)
+	})
+}
+
+func (a *App) fileHead(title, where func() string, end func()) {
+	row(s.Gap(8), s.MinHeight(64), s.NoShrink(true), s.Padding(8, margin, 4, 8)).Children(func() {
+		tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Icon("chevron-left", 22, tone.Text)
+		})
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+			line(title, font.Sheet, tone.Text).Role(ui.RoleHeading)
+			line(where, font.Line, tone.Text2)
+		})
+		end()
+	})
+}
+
+func (a *App) awayNote(machine string, side float32, full func() bool, again func()) {
+	away := func() bool {
+		a.on()
+		m := a.machineOf(machine)
+		return m != nil && !m.Up()
+	}
+	ui.Watch(away, func(now, was bool) {
+		if was && !now {
+			again()
+		}
+	})
+	ui.Show(func() bool { return away() && full() }, func() {
+		txt(machine+" does not answer. This is what it showed last.", font.Line, tone.Text2).Style(s.Padding(4, side, 8, side), s.NoShrink(true))
+	})
+}
+
+func (a *App) placesPage() {
+	type start struct{ Machine, Name, Dir, Line string }
+	names := ui.NewMemoFunc(func() []string {
+		a.on()
+		var out []string
+		for _, m := range a.snap.Machines {
+			out = append(out, m.Name)
+		}
+		return out
+	}, slices.Equal)
+	a.sub(fixed("Files"), func() {
+		a.copyCard()
+		ui.Show(func() bool { return len(names.Get()) == 0 }, func() {
+			column(s.PaddingTop(16), s.Gap(24)).Children(func() {
+				txt("Files shows the folders of your machines. Add a machine first.", font.Body, tone.Text2)
+				button("Add a machine", lookMain, a.goTo(routePair, "Add a machine"))
+			})
+		})
+		group := func(name string) {
+			section(name, "")
+			ui.Show(func() bool {
+				a.on()
+				m := a.machineOf(name)
+				return m != nil && !m.Up()
+			}, func() { txt(name+" does not answer.", font.Line, tone.Text2).Style(s.PaddingBottom(8)) })
+			places := ui.NewMemoFunc(func() []start {
+				a.on()
+				var out []start
+				if m := a.machineOf(name); m != nil {
+					for _, ss := range m.State.Sessions {
+						if ss.Dir != "" && !slices.ContainsFunc(out, func(p start) bool { return p.Dir == ss.Dir }) {
+							out = append(out, start{name, cmp.Or(path.Base(ss.Dir), ss.Name), ss.Dir, a.fs.short(name, ss.Dir)})
+						}
+					}
+				}
+				return append(out, start{name, "Home folder", "", ""})
+			}, slices.Equal)
+			card(func() {
+				ui.For(places, func(p start) string { return p.Dir }, func(p start) {
+					it := item{Icon: "folder", Name: fixed(p.Name), First: ui.Untrack(places.Get)[0] == p, Tap: func() { a.openFiles(p.Machine, p.Dir) }}
+					if p.Line != "" {
+						it.Line = fixed(p.Line)
+					}
+					it.show()
+				})
+			})
+		}
+		side := func(odd int) func() {
+			return func() {
+				mine := ui.NewMemoFunc(func() []string {
+					var out []string
+					for i, n := range names.Get() {
+						if i%2 == odd {
+							out = append(out, n)
+						}
+					}
+					return out
+				}, slices.Equal)
+				ui.For(mine, func(n string) string { return n }, group)
+			}
+		}
+		a.columns(side(0), side(1))
+	})
+}
+
+func countOf(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+func sizeWords(n int64) string {
+	if n < 1000 {
+		return countOf(int(n), "byte", "bytes")
+	}
+	v, unit := float64(n)/1000, "KB"
+	for _, u := range []string{"MB", "GB", "TB"} {
+		if v < 999.5 {
+			break
+		}
+		v, unit = v/1000, u
+	}
+	if v < 9.95 && unit != "KB" {
+		return strings.TrimSuffix(strconv.FormatFloat(v, 'f', 1, 64), ".0") + " " + unit
+	}
+	return strconv.FormatFloat(max(1, v), 'f', 0, 64) + " " + unit
+}
+
+func whenWords(now, t time.Time) string {
+	t = t.In(now.Location())
+	day := func(t time.Time) int {
+		return int(time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Unix() / 86400)
+	}
+	d, days := now.Sub(t), day(now)-day(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return countOf(int(d.Minutes()), "minute ago", "minutes ago")
+	case days == 0 || d < 6*time.Hour:
+		return countOf(int(d.Hours()), "hour ago", "hours ago")
+	case days == 1:
+		return "yesterday"
+	case days < 7:
+		return t.Weekday().String()
+	case t.Year() == now.Year():
+		return t.Format("2 January")
+	}
+	return t.Format("2 January 2006")
+}

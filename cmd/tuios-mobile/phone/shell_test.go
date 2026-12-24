@@ -30,6 +30,7 @@ type rig struct {
 	t *testing.T
 	a *phone.App
 	b *phonetest.Backend
+	f *phonetest.Files
 }
 
 func open(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
@@ -43,12 +44,15 @@ func openWith(t *testing.T, d device, h phone.Hooks, prep ...func(*phonetest.Bac
 	for _, fn := range prep {
 		fn(b)
 	}
+	f := phonetest.NewFiles()
+	h.Files = f
 	a := phone.New(b, h, phone.Settings{Notifications: true})
+	f.Moved = a.FilesChanged
 	a.Now = func() time.Time { return phonetest.Now }
 	tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: true})
 	t.Cleanup(tt.Close)
 	tt.SetInsets(d.top, d.right, d.bottom, d.left)
-	r := &rig{tt, t, a, b}
+	r := &rig{tt, t, a, b, f}
 	r.settle()
 	return r
 }
@@ -147,6 +151,19 @@ var screens = []screen{
 		r.a.Redraw()
 	}},
 	{"no answer", func(r *rig) { allDown(r.b); r.a.Redraw() }},
+	{"files", func(r *rig) { r.walk("More", "Files") }},
+	{"folder", func(r *rig) { r.f.Set(phonetest.Copying()[:2]); r.walk("More", "Files", "web") }},
+	{"changed", func(r *rig) { r.walk("More", "Files", "web", "Changed") }},
+	{"find", func(r *rig) { r.walk("More", "Files", "web", "Find a file in web") }},
+	{"file-menu", func(r *rig) { r.walk("More", "Files", "web", "More for README.md") }},
+	{"locked", func(r *rig) { r.walk("More", "Files", "infra") }},
+	{"code", func(r *rig) { r.walk("More", "Files", "web", "Changed", "token.go") }},
+	{"changes", func(r *rig) { r.walk("More", "Files", "web", "Changed", "token.go", "Changes") }},
+	{"readme", func(r *rig) { r.walk("More", "Files", "web", "README.md") }},
+	{"picture", func(r *rig) { r.walk("More", "Files", "web", "login-screen.png") }},
+	{"send", func(r *rig) { r.walk("More", "Files", "web", "README.md", "Send to an agent") }},
+	{"choose-folder", func(r *rig) { r.walk("More", "Files", "web", "More for README.md", "Copy to a folder", "laptop") }},
+	{"transfers", func(r *rig) { r.f.Set(phonetest.Copying()); r.walk("More", "Transfers") }},
 	{"actions", func(r *rig) { r.a.SetTab(phone.TabMore); r.settle(); r.tap("Search all actions") }},
 }
 

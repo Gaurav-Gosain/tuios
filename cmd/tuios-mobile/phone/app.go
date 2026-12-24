@@ -76,6 +76,12 @@ type Hooks struct {
 	// it, and returns the answer so far: open while the question waits,
 	// allowed or refused.
 	AskAccess func(machine, access string) (string, error)
+	// Working keeps the app running while words go to a machine, also when the
+	// person leaves the app. Call done at the end.
+	Working func(words string) (done func())
+	// Files is the files of the machines and of this device. Without it the
+	// app has no pages of files.
+	Files Files
 }
 
 // App is the phone app's screens.
@@ -135,6 +141,7 @@ type App struct {
 	draftsOff func()
 	form      *newForm
 	known     stages
+	fs        *filing
 }
 
 // New is the app over b.
@@ -145,6 +152,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a.set.Store(&set)
 	a.pair.typed, a.pair.name = ui.NewSignal(""), ui.NewSignal("")
 	a.add.addr, a.add.user = ui.NewSignal(""), ui.NewSignal("")
+	a.fs = newFiling(a)
 	for t := range a.routers {
 		a.visited[t] = ui.NewSignal(Tab(t) == TabHome)
 		a.routers[t] = ui.NewRouter("/")
@@ -178,6 +186,7 @@ func (a *App) View() {
 		return BuildInbox(a.snap.Machines, "")
 	}, func(x, y Inbox) bool { return reflect.DeepEqual(x, y) })
 	a.reach = ui.NewMemo(a.reachNow)
+	a.fs.start()
 	a.shell()
 	a.beat(c)
 	c.Post(a.step)

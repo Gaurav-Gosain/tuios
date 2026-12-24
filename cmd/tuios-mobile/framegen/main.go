@@ -35,6 +35,8 @@ type shot struct {
 	act  func(tt *ui.Tester)
 	// hooks sets what the device can do.
 	hooks func(h *phone.Hooks)
+	// files changes the files before the first frame.
+	files func(f *phonetest.Files)
 }
 
 type device struct {
@@ -116,6 +118,14 @@ func shots() []shot {
 		}
 	}
 	lost := func(b *phonetest.Backend) { b.PaneErr, b.PaneWaiting = phone.Offline, 12 }
+	files := func(names ...string) func(*ui.Tester) {
+		return func(tt *ui.Tester) {
+			for _, n := range append([]string{"Files"}, names...) {
+				click(n)(tt)
+				settle(tt)
+			}
+		}
+	}
 	return append(append(talkShots(), machineShots()...), []shot{
 		{name: "home"},
 		{name: "home-ask", prep: homeAs("ask")},
@@ -224,6 +234,32 @@ func shots() []shot {
 			a.SetTab(phone.TabMore)
 		}},
 		{name: "actions", prep: tab(phone.TabMore), act: click("Search all actions")},
+		{name: "files", prep: tab(phone.TabMore), act: files()},
+		{name: "files-folder", prep: tab(phone.TabMore), act: files("web")},
+		{name: "files-folder-moving", prep: tab(phone.TabMore), act: files("web"), files: func(f *phonetest.Files) { f.Set(phonetest.Copying()[:1]) }},
+		{name: "files-menu", prep: tab(phone.TabMore), act: files("web", "More for README.md")},
+		{name: "files-changed", prep: tab(phone.TabMore), act: files("web", "Changed")},
+		{name: "files-empty", prep: tab(phone.TabMore), act: files("web", "docs")},
+		{name: "files-find", prep: tab(phone.TabMore), act: func(tt *ui.Tester) {
+			files("web", "Find a file in web")(tt)
+			tt.Type("token")
+			time.Sleep(300 * time.Millisecond)
+		}},
+		{name: "files-locked", prep: tab(phone.TabMore), act: files("infra")},
+		{name: "files-away", prep: func(a *phone.App, b *phonetest.Backend) {
+			b.Machines[0] = phonetest.Down(b.Machines[0])
+			a.SetTab(phone.TabMore)
+		}, files: func(f *phonetest.Files) { f.Fail = phonetest.ErrAway }, act: files("web")},
+		{name: "file-code", prep: tab(phone.TabMore), act: files("web", "Changed", "token.go")},
+		{name: "file-changes", prep: tab(phone.TabMore), act: files("web", "Changed", "token.go", "Changes")},
+		{name: "file-page", prep: tab(phone.TabMore), act: files("web", "README.md")},
+		{name: "file-picture", prep: tab(phone.TabMore), act: files("web", "login-screen.png")},
+		{name: "file-none", prep: tab(phone.TabMore), act: files("web", "seed.db")},
+		{name: "file-send", prep: tab(phone.TabMore), act: files("web", "README.md", "Send to an agent")},
+		{name: "files-choose", prep: tab(phone.TabMore), act: files("web", "More for README.md", "Copy to a folder", "laptop")},
+		{name: "transfers", prep: tab(phone.TabMore), act: click("Transfers"), files: func(f *phonetest.Files) { f.Set(phonetest.Copying()) }},
+		{name: "transfers-none", prep: tab(phone.TabMore), act: click("Transfers")},
+		{name: "home-moving", files: func(f *phonetest.Files) { f.Set(phonetest.Copying()) }},
 	}...)
 }
 
@@ -279,6 +315,14 @@ func sample() []byte {
 // textScale is the text size of the device.
 var textScale float64
 
+// settle draws until what the app reads on other goroutines is there.
+func settle(tt *ui.Tester) {
+	for range 6 {
+		tt.Advance(400 * time.Millisecond)
+		time.Sleep(15 * time.Millisecond)
+	}
+}
+
 func main() {
 	out := flag.String("out", "frames", "folder for the PNG files")
 	only := flag.String("only", "", "draw only the frames whose name has this text")
@@ -309,26 +353,31 @@ func main() {
 
 func draw(path string, d device, sh shot, dark bool) error {
 	b := phonetest.New()
-	h := phone.Hooks{}
+	store := phonetest.NewFiles()
+	h := phone.Hooks{Files: store, AskAccess: func(string, string) (string, error) { return "asked", nil }}
 	if sh.hooks != nil {
 		sh.hooks(&h)
 	}
 	a := phone.New(b, h, phone.Settings{Notifications: true, FitPanes: true})
 	a.Now = func() time.Time { return phonetest.Now }
+	store.Moved = a.FilesChanged
 	if sh.prep != nil {
 		sh.prep(a, b)
+	}
+	if sh.files != nil {
+		sh.files(store)
 	}
 	tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: dark})
 	defer tt.Close()
 	tt.SetScale(2)
 	tt.SetInsets(d.insets.Top, d.insets.Right, d.insets.Bottom, d.insets.Left)
 	tt.SetPreferences(ui.Preferences{TextScale: float32(textScale)})
-	tt.Frame()
+	settle(tt)
 	notice = func() { a.Toast("Allowed once for auth-refresh") }
 	if sh.act != nil {
 		sh.act(tt)
 	}
-	tt.Advance(800 * time.Millisecond)
+	settle(tt)
 	f, err := os.Create(path)
 	if err != nil {
 		return err

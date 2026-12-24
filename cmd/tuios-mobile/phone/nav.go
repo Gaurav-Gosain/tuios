@@ -37,6 +37,9 @@ const (
 	routeBoard
 	routeFiles
 	routeTransfers
+	// routeFile is a file of a machine. Label is its path, as it is the path
+	// of a folder for routeFiles.
+	routeFile
 	routeCompare
 )
 
@@ -44,8 +47,10 @@ const (
 // tabs.
 func (r Route) full() bool {
 	switch r.Kind {
-	case routePane, routeSession, routeTalk, routePreviewPage:
+	case routePane, routeSession, routeTalk, routePreviewPage, routeFile:
 		return true
+	case routeFiles:
+		return r.Machine != ""
 	}
 	return false
 }
@@ -158,6 +163,12 @@ func (a *App) page(r Route) {
 		a.machinePage(r)
 	case routeSession, routePane:
 		a.session(r, a.tab.Peek(), false)
+	case routeFiles:
+		a.filesPage(r)
+	case routeFile:
+		a.filePage(r)
+	case routeTransfers:
+		a.transfersPage(r)
 	default:
 		a.todoPage(r)
 	}

@@ -41,13 +41,16 @@ var started = time.Now()
 
 func main() {
 	log.SetPrefix("tuios-mobile: ")
-	mygo.App.WhenReady(start)
+	shared := &incoming{}
+	mygo.App.OnOpenFile(shared.add)
+	mygo.App.OnOpenShare(func(s mygo.IncomingShare) { shared.words(s.Text) })
+	mygo.App.WhenReady(func() { start(shared) })
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func start() {
+func start(shared *incoming) {
 	log.Printf("ready after %d ms", time.Since(started).Milliseconds())
 	if err := phone.RegisterFonts(); err != nil {
 		log.Printf("fonts: %v", err)
@@ -198,7 +201,22 @@ func start() {
 	} else {
 		hooks.Dictate = media.Dictate
 	}
+	store, err := b.openFiles(func() {
+		if app != nil {
+			app.FilesChanged()
+		}
+	})
+	if err != nil {
+		log.Printf("files: %v", err)
+	} else {
+		hooks.Files = fileDevice{Store: store, private: dir}
+	}
+	hooks.Working = func(words string) func() { return mygo.Power.KeepRunning(words) }
 	app = phone.New(b, hooks, set)
+	if store != nil {
+		shared.ready(fileDevice{Store: store, private: dir}, app.Incoming, app.IncomingText)
+		mygo.App.OnDidBecomeActive(store.Wake)
+	}
 	mygo.App.OnOpenURL(func(url string) {
 		log.Printf("open %s", strings.SplitN(url, "?", 2)[0])
 		if pairclient.IsLink(url) {

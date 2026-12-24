@@ -10,7 +10,7 @@ import (
 )
 
 // TestSharedFilesComeTogether: files that another app shares arrive one by one
-// and show as one selection, and a path into the app's own files is refused.
+// and show as one selection, also when they came before the app was ready, and a path into the app's own files is refused.
 func TestSharedFilesComeTogether(t *testing.T) {
 	private, shared := t.TempDir(), t.TempDir()
 	s, err := files.New(files.Options{Dir: filepath.Join(private, "files")})
@@ -23,7 +23,7 @@ func TestSharedFilesComeTogether(t *testing.T) {
 		err error
 	}
 	shown := make(chan result, 4)
-	in := fileDevice{store: s, private: private}.incoming(func(got []files.Taken, err error) { shown <- result{got, err} })
+	in := &incoming{}
 	next := func() result {
 		select {
 		case r := <-shown:
@@ -41,6 +41,7 @@ func TestSharedFilesComeTogether(t *testing.T) {
 	}
 	in.add(write(filepath.Join(shared, "a.txt")))
 	in.add(write(filepath.Join(shared, "b.txt")))
+	in.ready(fileDevice{Store: s, private: private}, func(got []files.Taken, err error) { shown <- result{got, err} }, nil)
 	if r := next(); r.err != nil || len(r.got) != 2 || r.got[0].Name != "a.txt" || r.got[1].Size != 1 {
 		t.Fatalf("two files: %+v", r)
 	}

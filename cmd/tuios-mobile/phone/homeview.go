@@ -88,6 +88,7 @@ func (a *App) homePage(title, sub func() string, foot, content func()) {
 			ui.Box().Style(s.Height(8), s.NoShrink(true))
 			a.lostMachines()
 		}, a.awayMachines)
+		column(s.Gap(8), s.MarginTop(8)).Children(a.copyCard)
 		content()
 	})
 }
