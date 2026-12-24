@@ -1752,6 +1752,11 @@ has no queue until something is queued. For one that does:
   took the message after all: it turns `working`, or its screen shows a turn
   running with its input box empty. A finished turn or a `needs_input` does
   not drop the message, since it may still be in the box.
+- An entry of `list-queued` has `waits`, the reason, while tuios holds it for
+  a menu, a prompt, a pane that is too small or text in the prompt box. After
+  ten minutes the pane gets an Inbox question that starts with "Your queued
+  message waits: " and holds the reason. A draft has its own question. The
+  question closes when the message is typed or leaves the queue.
 - `[agents.queue] max` is read at start and again when the config file
   changes.
 - One message per rest holds across an emptied queue: a message queued just

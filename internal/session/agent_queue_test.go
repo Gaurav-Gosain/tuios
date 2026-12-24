@@ -413,8 +413,8 @@ func startQueueClaudeStandIn(t *testing.T, body string) (*Daemon, *Session, *ver
 // must not mark draft_held, and must be typed once the empty prompt box
 // returns.
 //
-// Negative control: with the !box.Known case cut from agentInput, the modal
-// receives the pasted prompt.
+// Negative control: with the Form and !box.Known cases cut from agentInput, the
+// modal receives the pasted prompt.
 func TestQueueWaitsWhilePromptBoxIsMissing(t *testing.T) {
 	openModal := filepath.Join(t.TempDir(), "open-modal")
 	closeModal := filepath.Join(t.TempDir(), "close-modal")
@@ -461,8 +461,8 @@ func TestQueueWaitsWhilePromptBoxIsMissing(t *testing.T) {
 // box after the queue chose the entry and before typeQueued pastes, no
 // bytes are typed and the entry waits until the empty prompt box returns.
 //
-// Negative control: with the !box.Known case cut from agentInput, the modal
-// receives the pasted prompt.
+// Negative control: with the Form and !box.Known cases cut from agentInput, the
+// modal receives the pasted prompt.
 func TestQueueRechecksMissingBoxRightBeforeTyping(t *testing.T) {
 	openModal := filepath.Join(t.TempDir(), "open-modal")
 	closeModal := filepath.Join(t.TempDir(), "close-modal")

@@ -60,6 +60,9 @@ type queueEntry struct {
 	told     bool
 	taken    bool
 	claimed  uint64
+	waits    string
+	waitAt   time.Time
+	asked    bool
 
 	typing    bool
 	submitted int64
@@ -74,7 +77,6 @@ type paneQueue struct {
 	draftSince int64
 	surface    *time.Timer
 	watched    *PTY
-	note       string
 }
 
 type typedStamp struct {
@@ -339,6 +341,9 @@ func (d *Daemon) publishQueued(windows ...string) {
 		if !d.queue.draftHeld(window) {
 			d.attention.closeHeldPrompt(sess.Name(), window, DraftHeldSummary)
 		}
+		if !d.queue.askedAbout(window) {
+			d.attention.closeQueueHeld(sess.Name(), window)
+		}
 	}
 }
 
@@ -379,6 +384,9 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 			return
 		}
 		pq.session = sessionName
+		if len(pq.entries) > 0 && !fanReadyStates[ev.State] && pq.entries[0].waitsFor("") {
+			go d.publishQueued(ev.Window)
+		}
 		switch ev.State {
 		case AgentStateNone.Name():
 			pq.delivering = false
@@ -535,7 +543,7 @@ func (d *Daemon) deliverQueued(window string) {
 	q.typedLocked(e)
 	pq.delivering = false
 	live := q.panes[window] == pq
-	var stalled, tell bool
+	var stalled, tell, ask bool
 	var unwatch chan struct{}
 	switch status {
 	case PromptSent:
@@ -571,10 +579,10 @@ func (d *Daemon) deliverQueued(window string) {
 				wait = max(wait, mailHeldLook)
 			}
 			q.armLocked(d, window, pq, wait)
-			if note != pq.note {
-				pq.note = note
+			if e.waitsFor(note) {
 				LogBasic("Queued %s waits in window %s: %s", e.id, shortWindowID(window), note)
 			}
+			ask = live && e.askNow()
 		}
 	}
 	if len(pq.entries) == 0 {
@@ -595,6 +603,9 @@ func (d *Daemon) deliverQueued(window string) {
 	}
 	if tell {
 		d.tellMailHeld(sess, target, note)
+	}
+	if ask {
+		d.attention.openQueueHeld(sess.Name(), target, note)
 	}
 	if e.done != nil && (status == PromptSent || status == queueRefused || status == PromptStalled) {
 		e.done(status)
