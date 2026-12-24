@@ -24,6 +24,9 @@ func (e *Emulator) eraseCharacter(n int) {
 }
 
 func (e *Emulator) markPrinted(x, y, n int) {
+	if g := e.scr.buf; x+n == g.Width() && g.padded(y) {
+		g.wrap[y] &^= rowPadded
+	}
 	if e.scr.cur.Protected {
 		e.scr.buf.setProtected(x, y, max(n, 1), true)
 	}

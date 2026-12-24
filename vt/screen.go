@@ -59,6 +59,13 @@ func (s *screen) SetCell(x, y int, c *uv.Cell) {
 	s.wideCol = false
 	pre, ok := s.buf.at(x, y)
 	wasPaired := ok && (pre.width() > 1 || pre.spacer())
+	if x == 0 && wasPaired && c != nil && c.Width == 1 {
+		if s.buf.padded(y - 1) {
+			s.buf.wrap[y-1] &^= rowPadded
+		} else if sb := s.scrollback; y == 0 && sb != nil && sb.lineFlags(sb.Len()-1)&rowPadded != 0 {
+			sb.setWrapped(sb.Len()-1, true)
+		}
+	}
 	s.buf.SetCell(x, y, c)
 	if !wasPaired && (c == nil || c.Width <= 1) {
 		return

@@ -63,6 +63,20 @@ func TestConform_Reflow(t *testing.T) {
 			cursor: "0,1",
 		},
 		{
+			name: "a space written over wrap padding survives a resize",
+			cols: 6, rows: 4,
+			in:     "12345界\x1b[1;6H ",
+			resize: [][2]int{{14, 4}},
+			want:   "12345 界",
+		},
+		{
+			name: "replacing the wrapped character breaks its link to the padding",
+			cols: 6, rows: 4,
+			in:     "12345界\ra\r界",
+			resize: [][2]int{{14, 4}},
+			want:   "12345 界",
+		},
+		{
 			name: "a ZWJ emoji at the edge moves whole",
 			cols: 6, rows: 3,
 			in:     "abcd\U0001F468\u200d\U0001F469\u200d\U0001F467e\u0301\r\n",

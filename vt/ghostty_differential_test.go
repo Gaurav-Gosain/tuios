@@ -640,3 +640,16 @@ func TestGhosttyDiffScrollbackUnderColouredPen(t *testing.T) {
 		}
 	}
 }
+
+func TestGhosttyDiffWrapPadding(t *testing.T) {
+	for _, suffix := range []string{"", "\r界", "\ra\r界", "\x1b[1;6H ", "\x1b[1;5H5 "} {
+		p := newDiffPair(t, 6, 4)
+		p.write(t, []byte("12345界"+suffix))
+		if p.pure.RowPadded(0) != p.gh.RowPadded(0) {
+			t.Errorf("%q padding differs", suffix)
+		}
+		p.pure.Resize(14, 4)
+		p.gh.Resize(14, 4)
+		p.compareScreens(t, fmt.Sprintf("wrap then %q", suffix))
+	}
+}
