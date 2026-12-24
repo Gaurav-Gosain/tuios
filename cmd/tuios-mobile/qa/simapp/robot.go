@@ -61,16 +61,21 @@ func (a *App) Robot() bool {
 }
 
 // System touches iOS and not the app: "home" and "lock" press these buttons,
-// "island" with "tap" or "hold" touches the Dynamic Island, and "tap" touches
-// what says arg on the Home Screen, the Lock Screen or in a question of iOS.
+// "island" with "tap" or "hold" touches the Dynamic Island, "tap" touches what
+// says arg on the Home Screen, the Lock Screen or in a question of iOS, and
+// "open" does the same and waits for the app. "see" and "touch" find what says
+// arg in the app, also when iOS started it and not the test.
 func (a *App) System(verb, arg string) {
 	a.t.Helper()
 	if err := a.tell(verb, arg); err != nil {
 		a.t.Fatal(err)
 	}
 	answer, err := a.did(a.asked, time.Minute, nil)
-	if err != nil || answer != "ok" {
+	if err != nil || !strings.HasPrefix(answer, "ok") {
 		a.t.Fatalf("%s %s: %v %s", verb, arg, err, answer)
+	}
+	if answer != "ok" {
+		a.t.Logf("%s %s: %s", verb, arg, answer)
 	}
 }
 
