@@ -60,7 +60,7 @@ func TestTailscaleOfTheApp(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatalf("no page: %+v", app.State())
 	}
-	if st := app.State(); st.Phase != phone.TailnetSignIn || !st.Asked || !st.Page {
+	if st := app.State(); st.Phase != phone.TailnetSignIn || !st.Asked || st.Page == "" {
 		t.Errorf("with the page open the app says %+v", st)
 	}
 	if !c.CompleteAuth(url) {

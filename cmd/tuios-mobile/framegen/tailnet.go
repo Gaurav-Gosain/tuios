@@ -34,13 +34,27 @@ func tailShots() []shot {
 	none := func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }
 	soon := phonetest.SignedIn()
 	soon.Expires = phonetest.Now.Add(3 * 24 * time.Hour)
-	asked := phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Page: true}
+	asked := phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Since: phonetest.Now.Add(-12 * time.Second), Page: phonetest.SignInPage}
 	ended := phone.TailnetState{Phase: phone.TailnetSignIn, Expired: true}
+	offline := phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Since: phonetest.Now.Add(-48 * time.Second)}
+	refused := phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Problem: "this device was removed from the account"}
+	list := func(change func(*phonetest.Tailnet)) func(*phone.Hooks) {
+		return func(h *phone.Hooks) {
+			n := phonetest.NewTailnet(phonetest.SignedIn())
+			change(n)
+			h.Scan, h.Tailnet = lens, n
+		}
+	}
 	return []shot{
 		{name: "tail-first", hooks: in(phone.TailnetState{}), prep: none},
 		{name: "tail-add", hooks: in(phone.TailnetState{}), prep: more, act: walk("Add a machine")},
 		{name: "tail-off", hooks: in(phone.TailnetState{}), prep: none, act: walk("Sign in with Tailscale")},
 		{name: "tail-page", hooks: in(asked), prep: none, act: walk("Sign in with Tailscale")},
+		{name: "tail-offline", hooks: in(offline), prep: none, act: walk("Sign in with Tailscale")},
+		{name: "tail-refused", hooks: in(refused), prep: none, act: walk("Sign in with Tailscale")},
+		{name: "tail-approval", hooks: in(phone.TailnetState{Phase: phone.TailnetApproval, Asked: true}), prep: none, act: walk("Sign in with Tailscale")},
+		{name: "tail-looking", hooks: list(func(n *phonetest.Tailnet) { n.Slow = true }), prep: none, act: walk("Find it with Tailscale")},
+		{name: "tail-nobody", hooks: list(func(n *phonetest.Tailnet) { n.Clear() }), prep: none, act: walk("Find it with Tailscale")},
 		{name: "tail-ended", hooks: in(ended), prep: none, act: walk("Sign in with Tailscale")},
 		{name: "tail-on", hooks: in(soon), prep: none, act: walk("Find it with Tailscale")},
 		{name: "tail-pick", hooks: in(phonetest.SignedIn()), prep: none, act: walk("Find it with Tailscale", "nas")},

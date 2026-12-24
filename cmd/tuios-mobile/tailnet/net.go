@@ -162,6 +162,8 @@ type Machine struct {
 	OS string
 	// Online is whether it is in the tailnet now.
 	Online bool
+	// Seen is when an offline machine was there last. Zero is not known.
+	Seen time.Time
 	// Tuios is whether a tuios server answered there.
 	Tuios bool
 }
@@ -191,6 +193,9 @@ func (n *Node) Machines(ctx context.Context, port int) ([]Machine, error) {
 		}
 		m := Machine{Host: dnsName(p), Addr: ip.String(), OS: p.OS, Online: p.Online}
 		m.Name, _, _ = strings.Cut(m.Host, ".")
+		if !m.Online {
+			m.Seen = p.LastSeen
+		}
 		out = append(out, m)
 	}
 	var asks sync.WaitGroup

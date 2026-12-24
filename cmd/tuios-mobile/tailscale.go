@@ -98,7 +98,7 @@ func (b *backend) tailnetAdvice(m saved) (words string, signIn bool) {
 	case st.Phase == tailnet.Off, st.Phase == tailnet.SignIn:
 		return "Sign in with Tailscale here, turn on the Tailscale app, or join the same Wi-Fi network as " + m.Name + ".", true
 	case st.Phase == tailnet.Approval:
-		return "An admin of the tailnet must approve this device.", false
+		return "An admin of your Tailscale must approve this device.", false
 	case st.Phase == tailnet.On:
 		return "Check that " + m.Name + " is on, and that Tailscale runs there.", false
 	}
@@ -159,6 +159,7 @@ type tailscale struct {
 	open  func(url string) error
 	mu    sync.Mutex
 	asked bool
+	since time.Time
 	wants bool
 	shown bool
 }
@@ -177,9 +178,9 @@ func (b *backend) tailscale() phone.Tailnet {
 func (t *tailscale) State() phone.TailnetState {
 	st := t.b.node.Status()
 	t.mu.Lock()
-	asked := t.asked
+	asked, since := t.asked, t.since
 	t.mu.Unlock()
-	out := phone.TailnetState{Asked: asked, Page: st.URL != "", Account: st.Account, Name: st.Name, Expires: st.Expires, Expired: st.Expired, Problem: st.Problem}
+	out := phone.TailnetState{Asked: asked, Since: since, Page: st.URL, Account: st.Account, Name: st.Name, Expires: st.Expires, Expired: st.Expired, Problem: st.Problem}
 	switch st.Phase {
 	case tailnet.Starting, tailnet.Asleep:
 		out.Phase = phone.TailnetStarting
@@ -195,7 +196,7 @@ func (t *tailscale) State() phone.TailnetState {
 
 func (t *tailscale) SignIn() {
 	t.mu.Lock()
-	t.asked, t.wants = true, true
+	t.asked, t.wants, t.since = true, true, time.Now()
 	t.mu.Unlock()
 	t.b.changed()
 	go func() {
@@ -218,7 +219,7 @@ func (t *tailscale) follow() {
 		t.shown = false
 	}
 	if st.Phase == tailnet.On {
-		t.asked, t.wants = false, false
+		t.asked, t.wants, t.since = false, false, time.Time{}
 	}
 	t.mu.Unlock()
 	switch {
@@ -248,7 +249,7 @@ func (t *tailscale) ShowPage() {
 
 func (t *tailscale) Cancel() {
 	t.mu.Lock()
-	t.asked, t.wants, t.shown = false, false, false
+	t.asked, t.wants, t.shown, t.since = false, false, false, time.Time{}
 	t.mu.Unlock()
 	go func() {
 		t.b.node.Cancel()
@@ -277,7 +278,7 @@ func (t *tailscale) Machines(ctx context.Context) ([]phone.TailnetMachine, error
 	}
 	out := make([]phone.TailnetMachine, 0, len(found))
 	for _, m := range found {
-		out = append(out, phone.TailnetMachine{Name: m.Name, Host: m.Host, Online: m.Online, Tuios: m.Tuios,
+		out = append(out, phone.TailnetMachine{Name: m.Name, Host: m.Host, Online: m.Online, Tuios: m.Tuios, Seen: m.Seen,
 			Known: cmp.Or(known[strings.ToLower(m.Host)], known[strings.ToLower(m.Name)], known[m.Addr])})
 	}
 	return out, nil

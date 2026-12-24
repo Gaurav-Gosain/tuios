@@ -56,7 +56,8 @@ type Status struct {
 	// Expired is set when the sign-in ended by itself, so the person must sign
 	// in again.
 	Expired bool
-	// Problem is why the node did not start, or empty.
+	// Problem is why the node did not start, or why Tailscale refused the
+	// sign-in in the phase SignIn. Else it is empty.
 	Problem string
 }
 
@@ -211,6 +212,7 @@ func (n *Node) SignIn() error {
 	if st.Phase != SignIn || st.URL != "" {
 		return nil
 	}
+	n.set(func(st *Status) { st.Problem = "" })
 	ctx, cancel := context.WithTimeout(run.ctx, 30*time.Second)
 	defer cancel()
 	return run.lc.StartLoginInteractive(ctx)
@@ -405,7 +407,13 @@ func (n *Node) watch(run *running) {
 
 func (n *Node) took(run *running, note ipn.Notify) {
 	if note.ErrMessage != nil && *note.ErrMessage != "" {
-		n.cfg.Logf("tailnet: %s", clean(*note.ErrMessage))
+		words := clean(*note.ErrMessage)
+		n.cfg.Logf("tailnet: %s", words)
+		n.set(func(st *Status) {
+			if st.Phase == SignIn {
+				st.Problem, st.URL = words, ""
+			}
+		})
 	}
 	if note.State != nil {
 		n.state(run, *note.State)
@@ -415,7 +423,7 @@ func (n *Node) took(run *running, note ipn.Notify) {
 	if note.BrowseToURL != nil && *note.BrowseToURL != "" {
 		n.set(func(st *Status) {
 			if st.Phase != On {
-				st.Phase, st.URL = SignIn, *note.BrowseToURL
+				st.Phase, st.URL, st.Problem = SignIn, *note.BrowseToURL, ""
 			}
 		})
 	}

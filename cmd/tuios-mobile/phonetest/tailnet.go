@@ -14,6 +14,8 @@ import (
 type Tailnet struct {
 	Changed func()
 	Fail    error
+	// Slow holds the list of machines back until the app gives up.
+	Slow bool
 
 	mu    sync.Mutex
 	state phone.TailnetState
@@ -27,9 +29,12 @@ func NewTailnet(st phone.TailnetState) *Tailnet {
 		{Name: "render-box-with-a-very-long-name-in-the-garage", Host: "render.tail1.ts.net", Online: true, Tuios: true},
 		{Name: "mini", Host: "mini.tail1.ts.net", Online: true, Tuios: true},
 		{Name: "nas", Host: "nas.tail1.ts.net", Online: true},
-		{Name: "old-laptop", Host: "old-laptop.tail1.ts.net"},
+		{Name: "old-laptop", Host: "old-laptop.tail1.ts.net", Seen: Now.Add(-26 * time.Hour)},
 	}}
 }
+
+// SignInPage is the page of a sign-in that waits.
+const SignInPage = "https://login.tailscale.com/a/0123456789ab"
 
 // SignedIn is the state of a node in its tailnet.
 func SignedIn() phone.TailnetState {
@@ -57,7 +62,7 @@ func (t *Tailnet) State() phone.TailnetState {
 
 func (t *Tailnet) SignIn() {
 	st := t.State()
-	t.Set(phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Page: true, Expired: st.Expired})
+	t.Set(phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Since: Now.Add(-12 * time.Second), Page: SignInPage, Expired: st.Expired})
 }
 
 func (t *Tailnet) ShowPage() {}
@@ -75,7 +80,11 @@ func (t *Tailnet) SignOut(context.Context) error {
 	return t.Fail
 }
 
-func (t *Tailnet) Machines(context.Context) ([]phone.TailnetMachine, error) {
+func (t *Tailnet) Machines(ctx context.Context) ([]phone.TailnetMachine, error) {
+	if t.Slow {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if t.Fail != nil {
 		return nil, errors.Join(errors.New("no answer"), t.Fail)
 	}
