@@ -3298,12 +3298,20 @@
       {
         "name": "plugin_token",
         "description": "The plugin's $TUIOS_PLUGIN_TOKEN, which proves plugin_id. It is good for one plugin of one daemon start."
+      },
+      {
+        "name": "prove_pane",
+        "description": "Ask for proof that this daemon gave the token of the pane with this id, before the caller sends that token. The answer holds only proof. Nothing else about the caller changes."
       }
     ],
     "returns": [
       {
         "name": "pane",
         "description": "Whether the caller runs in a pane of this daemon. When false, no pane grants apply to it: the person's own CLI and client keep full rights."
+      },
+      {
+        "name": "proof",
+        "description": "With prove_pane: the SHA-256 of tuios-pane-proof, a zero byte and the pane's token, in hex. It is absent when no such pane is open. Send the token only when the proof matches it."
       },
       {
         "name": "restart_needed",

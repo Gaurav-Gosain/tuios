@@ -6817,9 +6817,9 @@ describes. `TUIOS_PANE_ID` in the environment proves nothing. The token in
 daemon reads both from the environment of the process, so a program in tmux in a
 pane belongs to that pane. The CLI also presents them when it does not run on
 the terminal of the pane, and on every connection from a pane on Windows and the
-BSDs, where the daemon cannot read the pid. A
-process on Windows or the BSDs that strips both from its environment is treated
-as the person.
+BSDs, where the daemon cannot read the pid. It first asks the daemon to prove
+that it gave the token, so no other daemon gets it. A process on Windows or the
+BSDs that strips both from its environment is treated as the person.
 
 There are three kinds of caller:
 

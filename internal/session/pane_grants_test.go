@@ -454,7 +454,7 @@ func TestTheClientPresentsItsPaneWhereTheKernelCannot(t *testing.T) {
 	d, sp, a1, _, b1 := scopeFixture(t)
 	setStrict(d, "read")
 	d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
-	env := map[string]string{"TUIOS_PANE_ID": a1, "TUIOS_PANE_TOKEN": d.manager.PaneToken(a1)}
+	env := map[string]string{"TUIOS_PANE_ID": a1, "TUIOS_PANE_TOKEN": d.manager.PaneToken(a1), "TUIOS_SOCKET": sp}
 	getenv := func(k string) string { return env[k] }
 
 	kernel, err := DialVerbClientAt(sp, "test")

@@ -28,6 +28,11 @@ func (m *Manager) PaneToken(windowID string) string {
 	return hex.EncodeToString(mac.Sum(nil)[:paneTokenBytes])
 }
 
+func paneTokenProof(token string) string {
+	sum := sha256.Sum256([]byte("tuios-pane-proof\x00" + token))
+	return hex.EncodeToString(sum[:])
+}
+
 // VerifyPaneToken reports whether token is the one windowID's pane was
 // started with. The comparison takes the same time whatever the token.
 func (m *Manager) VerifyPaneToken(windowID, token string) bool {

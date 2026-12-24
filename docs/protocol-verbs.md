@@ -3757,10 +3757,12 @@ Say what the caller may do through tuios: the pane it runs in and the grants tha
 | `peer_start` | int |  |  | With peer_pid: the process's start time as the asker read it when the process connected. A process with another start time now is not the one that connected, and is answered as one that cannot be read. |
 | `plugin_id` | string |  |  | The native plugin the caller belongs to, normally $TUIOS_PLUGIN_ID. Only with plugin_token, and only alone. It places this connection in that plugin for as long as it is open, held to the plugin's grants. A caller the kernel places in another plugin is refused. |
 | `plugin_token` | string |  |  | The plugin's $TUIOS_PLUGIN_TOKEN, which proves plugin_id. It is good for one plugin of one daemon start. |
+| `prove_pane` | string |  |  | Ask for proof that this daemon gave the token of the pane with this id, before the caller sends that token. The answer holds only proof. Nothing else about the caller changes. |
 
 | Result field | Type | Description |
 |---|---|---|
 | `pane` | bool | Whether the caller runs in a pane of this daemon. When false, no pane grants apply to it: the person's own CLI and client keep full rights. |
+| `proof` | string | With prove_pane: the SHA-256 of tuios-pane-proof, a zero byte and the pane's token, in hex. It is absent when no such pane is open. Send the token only when the proof matches it. |
 | `restart_needed` | bool | True when config.toml gives panes more than they hold now. A reload applies only what narrows [agents.permissions]; the rest applies after a daemon restart. |
 | `window` | string | The caller's pane. |
 | `session` | string | The session of the caller's pane. |

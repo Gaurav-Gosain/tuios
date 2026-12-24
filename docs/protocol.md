@@ -2676,7 +2676,9 @@ How a connection is placed in a pane, strongest first:
    cannot read the peer's pid (Windows, the BSDs), the pane id and token the
    connection presents with `pane-grants`. The `tuios` CLI does this on every
    connection it opens from a pane there, and on Linux and macOS when it does
-   not run on the terminal of the pane, as in tmux. On Linux and macOS the daemon also reads the id and the token from
+   not run on the terminal of the pane, as in tmux. It first calls
+   `pane-grants` with `prove_pane` and sends the token only when `proof`
+   matches it. On Linux and macOS the daemon also reads the id and the token from
    the environment of the process that connects. The token is the
    `restrict-connection` token: an HMAC of the window id under a key picked at
    daemon start, so it names one pane and cannot be made for another.
@@ -2711,6 +2713,9 @@ call only the verbs every pane may.
 
 Params:
 
+- `prove_pane`: ask for `proof` that this daemon gave the token of the pane
+  with this id. It is the SHA-256, in hex, of `tuios-pane-proof`, a zero byte
+  and the token. It is absent when no such pane is open.
 - `pane_id`, `pane_token`: the caller's `$TUIOS_PANE_ID` and
   `$TUIOS_PANE_TOKEN`. Used only where the kernel places the caller in no
   pane; a `pane_id` that disagrees with the kernel is `forbidden`, and so is a

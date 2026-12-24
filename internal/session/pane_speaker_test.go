@@ -3,6 +3,8 @@
 package session
 
 import (
+	"bufio"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/charmbracelet/x/xpty"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
@@ -543,6 +546,63 @@ func TestWhatTheDaemonStartsForThePersonKeepsTheDefault(t *testing.T) {
 	byClient := connOfPID(d, detachedProcess(t, envvars.WindowID+"="+a1))
 	if _, _, verr := d.admitVerb(byClient, "capture-pane", capture); verr != nil {
 		t.Errorf("a hook that the client of the person runs may not capture a pane: %v", verr)
+	}
+}
+
+// TestATokenGoesOnlyToTheDaemonThatGaveIt: a command sent the token of its
+// pane to every socket that it connected to.
+func TestATokenGoesOnlyToTheDaemonThatGaveIt(t *testing.T) {
+	d, sp, _, a2, _ := scopeFixture(t)
+	_, other := startTestDaemon(t)
+	d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
+	token := d.manager.PaneToken(a2)
+	present := func(socket, own, id, token string) (calls []string) {
+		t.Helper()
+		conn, relay := net.Pipe()
+		up, err := net.Dial("unix", socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			lines := bufio.NewReader(relay)
+			for {
+				line, err := lines.ReadString('\n')
+				if err != nil {
+					_ = up.Close()
+					return
+				}
+				calls = append(calls, line)
+				_, _ = io.WriteString(up, line)
+			}
+		}()
+		go func() { _, _ = io.Copy(relay, up) }()
+		c := daemonclient.New(conn, nil)
+		if err := c.Hello("test"); err != nil {
+			t.Fatal(err)
+		}
+		env := map[string]string{envvars.PaneID: id, envvars.PaneToken: token, envvars.Socket: own}
+		if err := presentPaneToken(c, false, func(k string) string { return env[k] }, socket); err != nil {
+			t.Fatal(err)
+		}
+		_ = c.Close()
+		<-done
+		return calls
+	}
+	sent := func(calls []string) bool { return strings.Contains(strings.Join(calls, ""), token) }
+	if !sent(present(sp, sp, a2, token)) {
+		t.Error("the daemon that gave the token did not get it")
+	}
+	if sent(present(other, sp, a2, token)) {
+		t.Error("ASSERTION: another socket got the token")
+	}
+	if sent(present(other, other, a2, token)) {
+		t.Error("ASSERTION: another daemon on the same path got the token")
+	}
+	result(t, callP(dialVerb(t, sp), t, "close-window", map[string]any{"session": "a", "window": a2}))
+	if sent(present(sp, sp, a2, token)) {
+		t.Error("ASSERTION: the token of a closed pane was sent")
 	}
 }
 
