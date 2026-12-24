@@ -203,6 +203,10 @@ func (a *App) startIn(r Route, v *noPanesState, what, verb string, params map[st
 		out, ok := a.do(r.Machine, verb, params, fail)
 		id, _ := out["window_id"].(string)
 		name, _ := out["name"].(string)
+		plain := what
+		if verb == "new-window" {
+			plain = "Shell"
+		}
 		a.pending <- func() {
 			if !ok || id == "" {
 				v.busy = ""
@@ -212,7 +216,7 @@ func (a *App) startIn(r Route, v *noPanesState, what, verb string, params map[st
 				return
 			}
 			v.done = a.now()
-			a.showStarted(r, id, a.newName(Route{Machine: r.Machine, Session: r.Session, Window: id}, name, what))
+			a.showStarted(r, id, a.newName(Route{Machine: r.Machine, Session: r.Session, Window: id}, name, plain))
 		}
 		a.redraw()
 	}()
