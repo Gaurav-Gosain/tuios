@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -301,6 +302,26 @@ func keyOf(a *App) string {
 
 func pictures() string { return strings.ToLower(cmp.Or(os.Getenv("TUIOS_SIM"), "program")) }
 
+func quiet(a *App) {
+	a.t.Helper()
+	if err := os.WriteFile(filepath.Join(a.Files(), "settings.json"), []byte(`{"Notifications": true, "FitPanes": true, "NotifyAsked": true}`), 0o600); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+func pressable(n Node) bool { return slices.Contains(n.Actions, "press") }
+
+func reveal(a *App, label, text string) {
+	a.t.Helper()
+	n := a.Find(strconv.Quote(text)+" or a way to it", 20*time.Second, func(n Node) bool {
+		return n.Label == text || strings.HasPrefix(n.Label, label) && pressable(n)
+	})
+	if n.Label != text {
+		a.Press(n.Label)
+	}
+	a.See(text, 20*time.Second)
+}
+
 func connect(a *App, m *machine) {
 	a.t.Helper()
 	m.allow(keyOf(a))
@@ -311,6 +332,7 @@ func connect(a *App, m *machine) {
 	if err := os.WriteFile(filepath.Join(a.Files(), "machines.json"), saved, 0o600); err != nil {
 		a.t.Fatal(err)
 	}
+	quiet(a)
 	a.Launch()
 }
 
@@ -402,6 +424,9 @@ func TestTuiosPairsAndTypesInAPane(t *testing.T) {
 	a := Start(t)
 	a.Look("dark", "large")
 	m := startMachine(t, holds)
+	keyOf(a)
+	quiet(a)
+	a.Launch()
 	p := m.pair(m.listen())
 	a.Press(a.Find("the button to add a machine", time.Minute, func(n Node) bool { return n.Label == "Paste the link" || n.Label == "Scan the code" }).Label)
 	a.Fill("Link from tuios pair", p.link)
@@ -441,8 +466,7 @@ func TestTuiosAnswersARequest(t *testing.T) {
 	connect(a, m)
 	a.See("go test ./internal/auth/... -count=1", time.Minute)
 	a.Shot(device + "-request-home")
-	a.Press("auth-tests, web on devbox, Run this command? go test ./internal/auth/... -count=1")
-	a.See("Reject and say why", 20*time.Second)
+	reveal(a, "auth-tests, web", "Reject and say why")
 	a.Shot(device + "-request")
 	time.Sleep(readFirst)
 	a.Press("Allow once")
@@ -451,10 +475,11 @@ func TestTuiosAnswersARequest(t *testing.T) {
 	a.Press("Terminal")
 	a.See("Terminal ", 20*time.Second)
 	answer = m.ask("auth-tests", "rm -rf ./cache")
-	a.Press("auth-tests asks to run a command")
-	a.See("rm -rf ./cache", 20*time.Second)
+	reveal(a, "auth-tests asks to run a command", "rm -rf ./cache")
 	a.Shot(device + "-request-over-pane")
-	a.Press("Reject and say why")
+	if n := a.See("Reject and say why", 20*time.Second); pressable(n) && n.Role == "button" {
+		a.Press(n.Label)
+	}
 	time.Sleep(readFirst)
 	a.Fill("Reject and say why", "Keep the cache. It took an hour to fill.")
 	a.Shot(device + "-reject")

@@ -137,8 +137,29 @@ func (a *App) simulator() {
 	_ = exec.Command("xcrun", "simctl", "spawn", a.device, "defaults", "write", "com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction", "-bool", "true").Run()
 	_ = exec.Command("xcrun", "simctl", "uninstall", a.device, a.id).Run()
 	a.simctl("install", a.device, a.path)
+	a.noCamera()
 	a.Launch()
 	a.t.Cleanup(func() { _ = exec.Command("xcrun", "simctl", "terminate", a.device, a.id).Run() })
+}
+
+func (a *App) noCamera() {
+	var all struct {
+		Devices map[string][]struct{ UDID, DataPath string }
+	}
+	if err := json.Unmarshal(a.simctl("list", "devices", "-j"), &all); err != nil {
+		a.t.Fatal(err)
+	}
+	for _, devices := range all.Devices {
+		for _, d := range devices {
+			if d.UDID != a.device {
+				continue
+			}
+			row := "replace into access (service, client, client_type, auth_value, auth_reason, auth_version, flags) values ('kTCCServiceCamera', '" + a.id + "', 0, 0, 2, 1, 0)"
+			if out, err := exec.Command("sqlite3", "-cmd", ".timeout 5000", filepath.Join(d.DataPath, "Library", "TCC", "TCC.db"), row).CombinedOutput(); err != nil {
+				a.t.Logf("iOS will ask for the camera: %v: %s", err, out)
+			}
+		}
+	}
 }
 
 func numbers(version string) []int {
@@ -433,4 +454,10 @@ func (a *App) failed() {
 	}
 	log := a.Log()
 	a.t.Logf("the output of the app:\n%s", log[max(0, len(log)-8000):])
+	if a.device != "" {
+		name := strings.TrimSuffix(filepath.Base(a.path), ".app")
+		says := "process == \"" + name + "\" AND (eventMessage CONTAINS[c] \"scene\" OR eventMessage CONTAINS[c] \"activit\" OR subsystem == \"" + a.id + "\")"
+		system, err := exec.Command("xcrun", "simctl", "spawn", a.device, "log", "show", "--style", "compact", "--last", "3m", "--predicate", says).CombinedOutput()
+		a.t.Logf("the log of the simulator (%v):\n%s", err, system[max(0, len(system)-16000):])
+	}
 }
