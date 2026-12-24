@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -16,14 +17,8 @@ func TestCockpitAntigravityAnswers(t *testing.T) {
 	if err := os.MkdirAll(bin, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	bash, err := os.ReadFile("/bin/bash")
-	if err != nil {
-		t.Skip("needs bash")
-	}
 	agy := filepath.Join(bin, "agy")
-	if err = os.WriteFile(agy, bash, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	testutil.CopyBash(t, agy)
 	script := filepath.Join(base, "dialogs")
 	got := filepath.Join(base, "keys")
 	var body strings.Builder
@@ -43,7 +38,7 @@ func TestCockpitAntigravityAnswers(t *testing.T) {
 		body.WriteString("printf '%s' \"$k\" >>\"$1\"\n")
 	}
 	body.WriteString("IFS= read -rn1 k\n")
-	if err = os.WriteFile(script, []byte(body.String()), 0o700); err != nil {
+	if err := os.WriteFile(script, []byte(body.String()), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	mustCLI(t, base, "new-window", "-s", "e2e-agent", "colors", "--", agy, script, got)

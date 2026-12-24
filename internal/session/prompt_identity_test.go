@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 )
 
 func TestRespondIgnoresActivityOutsideDialog(t *testing.T) {
@@ -58,14 +59,8 @@ func TestRespondIgnoresActivityOutsideDialog(t *testing.T) {
 			}
 			shell := "/bin/sh"
 			if tc.id == "crush" {
-				b, err := os.ReadFile("/bin/bash")
-				if err != nil {
-					t.Fatal(err)
-				}
 				shell = filepath.Join(dir, "crush")
-				if err := os.WriteFile(shell, b, 0700); err != nil {
-					t.Fatal(err)
-				}
+				testutil.CopyBash(t, shell)
 			}
 			script := `cd "$1"
 stty raw -echo
