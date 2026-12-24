@@ -51,13 +51,15 @@ func TestSwipeMouse(t *testing.T) {
 	frames(tt)
 	x, y := tile(t, tt, "two")
 	tt.FingerDown(x, y)
-	tt.FingerMove(x, y+54)
+	tt.FingerMove(x, y+62)
 	tt.Frame()
-	tt.FingerMove(x, y)
+	tt.Advance(time.Second)
+	tt.FingerMove(x, y+8)
 	tt.Frame()
-	tt.FingerUp(x, y)
+	tt.FingerUp(x, y+8)
+	tt.Advance(time.Second)
 	frames(tt)
-	b.want(t, "", strings.Repeat("\x1b[<64;6;6M", 3)+strings.Repeat("\x1b[<65;6;3M", 3), "")
+	b.want(t, "", "\x1b[<64;6;6M\x1b[<65;6;3M", "")
 }
 
 func TestSwipeHistory(t *testing.T) {
@@ -89,7 +91,6 @@ func TestSwipeStops(t *testing.T) {
 	for _, stop := range []string{"selection", "mode", "pinch", "cancel"} {
 		t.Run(stop, func(t *testing.T) {
 			p, tt := scrollPhone(t, "\x1b[?1049h")
-			tt.TouchDown(1, 120, 200)
 			tt.FingerDown(120, 200)
 			tt.Frame()
 			tt.FingerMove(120, 213)
@@ -100,11 +101,11 @@ func TestSwipeStops(t *testing.T) {
 			case "mode":
 				_, _ = p.t.Write([]byte("\x1b[?1000h\x1b[?1006h"))
 			case "pinch":
-				tt.TouchDown(2, 180, 200)
+				tt.Finger(1).Down(180, 200)
 				tt.Frame()
-				tt.TouchUp(2, 180, 200)
+				tt.Finger(1).Up(180, 200)
 			case "cancel":
-				tt.TouchCancel(1)
+				tt.FingerCancel()
 			}
 			tt.Frame()
 			tt.FingerMove(120, 260)
@@ -128,7 +129,7 @@ func TestSwipeMomentum(t *testing.T) {
 	}
 	tt.FingerUp(120, 308)
 	tt.Advance(time.Second)
-	if n := strings.Count(p.got, "\x1b[A"); n <= 6 || n > 9 {
+	if n := strings.Count(p.got, "\x1b[A"); n <= 12 || n > 30 {
 		t.Fatalf("six rows and a flick sent %d arrows", n)
 	}
 }

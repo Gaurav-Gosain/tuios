@@ -15,6 +15,9 @@ type Frame struct {
 	// Bg is the pane's default background, which a painter fills first.
 	Bg    color.Color
 	Lines []Line
+	// Below is the row under the last one while the view is scrolled back, so
+	// that a painter can move the rows by less than one.
+	Below Line
 	// Cursor is nil when the cursor is hidden or the view is scrolled.
 	Cursor *Cursor
 	// Offset is how many rows the view sits above the live screen.
@@ -62,9 +65,8 @@ func (t *Term) Frame() Frame {
 	f := Frame{Cols: cols, Rows: rows, Bg: t.pal.Bg, Offset: t.offset, Lines: make([]Line, rows)}
 	top := t.topLocked()
 	from, to := t.sel.ordered()
-	for y := range rows {
-		abs := top + int64(y)
-		f.Lines[y].Runs = t.runsLocked(t.lineLocked(abs), cols)
+	line := func(abs int64) Line {
+		l := Line{Runs: t.runsLocked(t.lineLocked(abs), cols)}
 		if t.selOn && abs >= from.Row && abs <= to.Row {
 			a, b := 0, cols
 			if abs == from.Row {
@@ -73,8 +75,15 @@ func (t *Term) Frame() Frame {
 			if abs == to.Row {
 				b = to.Col + 1
 			}
-			f.Lines[y].SelFrom, f.Lines[y].SelTo = max(0, a), min(cols, b)
+			l.SelFrom, l.SelTo = max(0, a), min(cols, b)
 		}
+		return l
+	}
+	for y := range rows {
+		f.Lines[y] = line(top + int64(y))
+	}
+	if t.offset > 0 {
+		f.Below = line(top + int64(rows))
 	}
 	if t.offset == 0 && !t.emu.IsCursorHidden() {
 		cp := t.emu.CursorPosition()

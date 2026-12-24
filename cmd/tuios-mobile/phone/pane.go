@@ -3,7 +3,6 @@ package phone
 import (
 	"math"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -204,11 +203,14 @@ type paneState struct {
 	cursorX, cursorY     int
 	following, overflowX bool
 	visibleCols          float32
+	hand                 hand
+	view                 viewport
 	scroll               paneScroll
-	fingers              map[uint64][2]float32
-	starts               map[uint64][2]float32
-	pinchFrom            float32
-	gestured, tapped     bool
+	step                 wheelStep
+	turn                 float32
+	ends                 int
+	tapped, tapTouch     bool
+	tapCell              [2]int
 	cellW                float32
 	cellH                float32
 	cols, rows           int
@@ -232,10 +234,12 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane, chosen bool) bo
 func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, p Pane, chosen bool) bool {
 	t := p.Term()
 	box := ui.Box(c.Key("terminal")).Grow(1).Basis(0).Focusable().FocusRing(false).ClipX().ClipY()
-	ps := ui.Local(box, "pane", func() paneState { return paneState{fingers: map[uint64][2]float32{}, starts: map[uint64][2]float32{}} })
+	ps := ui.Local(box, "pane", func() paneState { return paneState{} })
+	ps.live(t)
 	frame := t.Frame()
 	box.Label(frameText(frame, ps.shownFrom, ps.shownTo))
 	a.selectionTools(c, s, layer, p, ps, frame)
+	a.toEnd(c, s, layer, p, ps)
 	ps.flush, ps.grow = a.flush, a.growable(c, r)
 	if !ps.grow {
 		a.grown = 1
@@ -269,8 +273,14 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 		return ev.Kind == ui.InputScroll
 	})
 	a.litPanes[key] = true
+	a.termGestures(c, box, r, p, ps)
 	clicked := box.Clicked()
-	if _, _, dragged := box.DragEnded(); clicked && chosen && ps.tapped && !dragged && !ps.gestured {
+	_, _, dragged := box.DragEnded()
+	switch {
+	case !clicked || !chosen || !ps.tapped:
+	case ps.tapTouch && !ps.hand.did:
+		a.fingerTap(c, p, ps, key)
+	case !ps.tapTouch && !dragged:
 		a.openKeyboard(c, key)
 	}
 	ps.tapped = false
@@ -285,7 +295,6 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	} else if a.lastTerm == key {
 		a.lastTerm = ""
 	}
-	a.termGestures(c, box, r, p, ps)
 	a.contextMenu(c, s, "terminal-"+key, box, func() menuSpec { return a.terminalMenu(c, r, p) })
 	return clicked
 }
@@ -366,16 +375,25 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	fit := int((rect.H - 2*pad) / cellH)
 	y := rect.Y + pad
 	ps.shownFrom, ps.shownTo = 0, 0
+	ps.view.auto, ps.view.most = 0, 0
 	if overflow {
-		ps.shownTo = fit
-		if !back {
-			end := used
-			if f.Cursor != nil {
-				end = min(end, max(fit, f.Cursor.Y+max(1, fit/2)))
-			}
-			y = rect.Y + rect.H - pad - float32(end)*cellH
-			ps.shownFrom, ps.shownTo = end-fit, end
+		ps.view.most = float32(used - fit)
+		end := used
+		if f.Cursor != nil {
+			end = min(end, max(fit, f.Cursor.Y+max(1, fit/2)))
 		}
+		ps.view.auto = float32(end - fit)
+		top := ps.view.now()
+		if back {
+			top = 0
+		}
+		y = rect.Y + rect.H - pad - (float32(fit)+top)*cellH
+		ps.shownFrom = int(top + 0.5)
+		ps.shownTo = ps.shownFrom + fit
+	}
+	if back {
+		y -= ps.view.part * cellH
+		f.Lines = append(f.Lines, f.Below)
 	}
 	ps.offX, ps.offY = x-rect.X, y-rect.Y
 	ps.caret = ui.Rect{X: ps.offX, Y: ps.offY, W: 1, H: cellH}
@@ -495,221 +513,44 @@ func (ps *paneState) cellAt(x, y float32) (int, int) {
 	return min(max(cx, 0), ps.cols-1), min(max(cy, 0), ps.rows-1)
 }
 
-func (a *App) termGestures(c *ui.Context, box ui.Element, r Route, p Pane, ps *paneState) {
-	t := p.Term()
-	touches := box.Touches()
-	for _, tc := range touches {
-		switch tc.Phase {
-		case ui.TouchBegan:
-			ps.starts[tc.ID] = [2]float32{tc.X, tc.Y}
-			ps.fingers[tc.ID] = [2]float32{tc.X, tc.Y}
-			if len(ps.fingers) == 1 {
-				ps.gestured = false
-			}
-			if len(ps.fingers) == 2 {
-				ps.pinchFrom = spread(ps.fingers)
-			}
-		case ui.TouchMoved:
-			ps.fingers[tc.ID] = [2]float32{tc.X, tc.Y}
-			if len(ps.fingers) == 2 && ps.pinchFrom > 0 && !ps.gestured {
-				d := spread(ps.fingers)
-				switch {
-				case d > ps.pinchFrom*1.25:
-					a.paneGesture(r, appui.GesturePinchOut)
-					ps.pinchFrom = d
-				case d < ps.pinchFrom*0.8:
-					a.paneGesture(r, appui.GesturePinchIn)
-					ps.pinchFrom = d
-				}
-			}
-		case ui.TouchEnded, ui.TouchCanceled:
-			if len(ps.fingers) == 2 && !ps.gestured && tc.Phase == ui.TouchEnded {
-				st := ps.starts[tc.ID]
-				dx, dy := tc.X-st[0], tc.Y-st[1]
-				if abs(dx) > 90 && abs(dy) < abs(dx)/2 {
-					ps.gestured = true
-					if dx < 0 {
-						a.paneGesture(r, appui.GestureSwipe2Left)
-					} else {
-						a.paneGesture(r, appui.GestureSwipe2Right)
-					}
-				}
-			}
-			if len(ps.fingers) == 1 && !ps.gestured && tc.Phase == ui.TouchEnded {
-				st := ps.starts[tc.ID]
-				dx, dy := tc.X-st[0], tc.Y-st[1]
-				switch {
-				case st[1] < 28 && dy > 120 && abs(dx) < dy/2:
-					a.paneGesture(r, appui.GestureEdgeDown)
-				case abs(dx) > 110 && abs(dy) < abs(dx)/2 && !ps.overflowX && !t.HasSelection():
-					if dx < 0 {
-						a.paneGesture(r, appui.GestureSwipeLeft)
-					} else {
-						a.paneGesture(r, appui.GestureSwipeRight)
-					}
-				}
-			}
-			delete(ps.fingers, tc.ID)
-			delete(ps.starts, tc.ID)
-		}
-	}
-	if box.LongPressed() {
-		if x, y, ok := box.PointerPosition(); ok {
-			cx, cy := ps.cellAt(x, y)
-			at := t.PointAt(cx, cy)
-			t.SelectWord(at)
-			a.link = paneLink{key: r.key(), url: t.LinkAt(at)}
-			ps.gestured = true
-		}
-	}
-	canceled := box.PressCanceled() || len(touches) == 1 && touches[0].Phase == ui.TouchCanceled
-	if len(touches) > 1 || canceled || ps.gestured || t.HasSelection() {
-		ps.scroll = paneScroll{}
-	}
-	if dx, dy, ok := box.Dragged(); ok && len(touches) <= 1 {
-		x, y, over := box.PointerPosition()
-		if t.HasSelection() && ps.gestured && over {
-			cx, cy := ps.cellAt(x, y)
-			t.Extend(t.PointAt(cx, cy))
-		} else if abs(dy) > abs(dx) && ps.cellH > 0 && ps.scroll.active {
-			ps.scroll.x, ps.scroll.y = ps.cellAt(x, y)
-			ps.scroll.move(p, dy/ps.cellH)
-		} else if abs(dx) > abs(dy) {
-			ps.panX -= dx
-		}
-	}
-	if vx, vy, ended := box.DragEnded(); ended && ps.scroll.active {
-		if abs(vy) <= abs(vx) || ps.cellH <= 0 {
-			ps.scroll = paneScroll{}
-			return
-		}
-		limit := float32(90)
-		if ps.scroll.mode.Mouse || ps.scroll.mode.Alternate {
-			limit = 24
-		}
-		ps.scroll.velocity = min(limit, max(-limit, vy/ps.cellH))
-		ps.scroll.last = c.Now()
-		ps.scroll.rest = 0
-	}
-	ps.scroll.coast(c, p)
-}
-
-type paneScroll struct {
-	active         bool
-	mode           termview.WheelMode
-	x, y           int
-	rest, velocity float32
-	last           time.Time
-}
-
-func (s *paneScroll) move(p Pane, rows float32) {
-	s.rest += rows
-	n := int(s.rest)
-	s.rest -= float32(n)
-	b, ok := p.Term().Swipe(n, s.x, s.y, s.mode)
-	if !ok {
-		*s = paneScroll{}
-		return
-	}
-	if len(b) > 0 {
-		p.Send(b)
-	}
-}
-
-func (s *paneScroll) coast(c *ui.Context, p Pane) {
-	if !s.active || s.last.IsZero() {
-		return
-	}
-	dt := c.Now().Sub(s.last).Seconds()
-	if dt > 0.1 || abs(s.velocity) < 3 {
-		*s = paneScroll{}
-		return
-	}
-	if dt > 0 {
-		decay := float32(math.Exp(-7 * dt))
-		rows := s.velocity * (1 - decay) / 7
-		s.velocity *= decay
-		s.last = c.Now()
-		s.move(p, rows)
-	}
-	c.After(time.Second / 60)
-}
-
-func spread(f map[uint64][2]float32) float32 {
-	var pts [][2]float32
-	for _, p := range f {
-		pts = append(pts, p)
-	}
-	if len(pts) < 2 {
-		return 0
-	}
-	dx, dy := pts[0][0]-pts[1][0], pts[0][1]-pts[1][1]
-	return float32(sqrt(float64(dx*dx + dy*dy)))
-}
-
-func sqrt(v float64) float64 {
-	if v <= 0 {
-		return 0
-	}
-	z := v
-	for range 20 {
-		z = (z + v/z) / 2
-	}
-	return z
-}
-
-func abs(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
-}
-
 func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 	t := p.Term()
 	switch ev.Kind {
 	case ui.InputText:
-		ps.scroll = paneScroll{}
 		if ev.Text == ps.keyText && ps.keyText != "" {
 			ps.keyText = ""
 			return
 		}
 		ps.keyText = ""
 		if ev.Text != "" && ev.Mods&(ui.Ctrl|ui.Super) == 0 {
-			t.ScrollToBottom()
+			ps.follow(t)
 			p.Send(t.Text(ev.Text))
 		}
 	case ui.InputKeyDown:
-		ps.scroll = paneScroll{}
 		if ev.Mods&ui.Super != 0 || a.chordAction(ev) != "" {
 			return
 		}
 		if k, ok := keyEvent(ev); ok {
-			t.ScrollToBottom()
+			ps.follow(t)
 			p.Send(t.Key(k))
 			return
 		}
 		if txt := keyText(ev); txt != "" {
 			ps.keyText = txt
+			ps.follow(t)
 			p.Send(t.Text(txt))
 		}
 	case ui.InputScroll:
 		ps.scroll = paneScroll{}
 		cx, cy := ps.cellAt(ev.X, ev.Y)
-		lines := int(-ev.DY / 18)
-		if lines == 0 && ev.DY != 0 {
-			lines = 1
-			if ev.DY > 0 {
-				lines = -1
-			}
-		}
+		ps.turn -= ev.DY / 18
+		lines := int(ps.turn)
+		ps.turn -= float32(lines)
 		if b := t.Wheel(lines, cx, cy); len(b) > 0 {
 			p.Send(b)
 		}
 		a.redraw()
 	case ui.InputPointerDown:
-		ps.scroll = paneScroll{active: isTouch(ev), mode: t.WheelMode()}
-		ps.gestured = false
 		if ev.Button == 0 && !isTouch(ev) {
 			cx, cy := ps.cellAt(ev.X, ev.Y)
 			if t.WantsMouse() {
@@ -734,9 +575,10 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 			a.redraw()
 		}
 	case ui.InputPointerUp:
-		ps.tapped = ev.Button == 0 && !ev.Canceled
-		if ev.Canceled {
-			ps.scroll = paneScroll{}
+		ps.tapped, ps.tapTouch = ev.Button == 0 && !ev.Canceled, isTouch(ev)
+		if ps.tapTouch && ps.tapped {
+			x, y := ps.cellAt(ev.X, ev.Y)
+			ps.tapCell = [2]int{x, y}
 		}
 		if ps.pressOnly {
 			ps.pressOnly = false

@@ -23,6 +23,7 @@ type Term struct {
 
 	offset int
 	seen   int64
+	ends   int
 
 	sel     Selection
 	selOn   bool
@@ -191,7 +192,31 @@ func (t *Term) scrollLocked(n int) {
 }
 
 // ScrollToBottom shows the live screen.
-func (t *Term) ScrollToBottom() { t.ScrollBy(-1 << 30) }
+func (t *Term) ScrollToBottom() {
+	t.mu.Lock()
+	t.ends++
+	t.mu.Unlock()
+	t.ScrollBy(-1 << 30)
+}
+
+// Ends counts the calls of ScrollToBottom, so that a painter with a position
+// of its own can go to the end too.
+func (t *Term) Ends() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.ends
+}
+
+// History is how many rows the view can scroll back: the scrollback, or none
+// on the alternate screen.
+func (t *Term) History() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.emu.IsAltScreen() {
+		return 0
+	}
+	return t.emu.ScrollbackLen()
+}
 
 // Offset is how many rows the view sits above the live screen.
 func (t *Term) Offset() int {

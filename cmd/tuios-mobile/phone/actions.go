@@ -37,7 +37,14 @@ func (a *App) gesture(g string) string {
 }
 
 func (a *App) paneGesture(r Route, g string) {
-	a.runAction(r, appui.GestureAction(appui.DefaultGestures, appui.ScopePane, g))
+	id := appui.GestureAction(appui.DefaultGestures, appui.ScopePane, g)
+	if t := a.top(); t != nil && t.Kind == routeSession && r.Kind == routePane {
+		if a.lay.Panes != 1 && (id == actionNextWindow || id == actionPrevWindow) {
+			return
+		}
+		r = *t
+	}
+	a.runAction(r, id)
 }
 
 func (a *App) runAction(r Route, id string) {
