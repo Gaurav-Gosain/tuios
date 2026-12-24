@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -134,12 +135,29 @@ func evilVerbs(ctx context.Context, c transport.Conn, ss *session.ServerSession)
 	}
 }
 
+func carries(t *testing.T, paths []string, try func(note func(what string, err error))) {
+	t.Helper()
+	arrived := map[string]bool{}
+	missing := func(what string) bool { return !arrived[what] }
+	for range 10 {
+		try(func(what string, err error) {
+			t.Helper()
+			if err != nil {
+				wantClean(t, what, err)
+				arrived[what] = arrived[what] || strings.Contains(err.Error(), "EVIL")
+			}
+		})
+		if !slices.ContainsFunc(paths, missing) {
+			return
+		}
+	}
+	for _, what := range slices.DeleteFunc(paths, func(what string) bool { return arrived[what] }) {
+		t.Errorf("%s never carried the text of the server", what)
+	}
+}
+
 func wantClean(t *testing.T, what string, err error) {
 	t.Helper()
-	if err == nil {
-		t.Errorf("%s did not fail", what)
-		return
-	}
 	texts := []string{err.Error()}
 	if r, _ := trpclient.Refusal(err); r != "" {
 		texts = append(texts, r)
@@ -160,9 +178,6 @@ func wantClean(t *testing.T, what string, err error) {
 			texts = append(texts, ve.Hint.Verb, ve.Hint.Command, ve.Hint.Param, ve.Hint.DidYouMean, ve.Hint.Detail, ve.Hint.Confirm, ve.Hint.Table, ve.Hint.Host)
 		}
 	}
-	if !strings.Contains(err.Error(), "EVIL") && !errors.Is(err, transport.ErrStreamReset) {
-		t.Errorf("%s does not carry the text of the server: %q", what, err)
-	}
 	for _, s := range texts {
 		if invisible.OneLine(s) != s {
 			t.Errorf("%s gives raw text: %q", what, s)
@@ -172,8 +187,8 @@ func wantClean(t *testing.T, what string, err error) {
 
 // TestNoPathGivesRawTextOfTheServer: a server puts control characters in the
 // text of each frame and each close that has text, over QUIC and over TCP. No
-// error and no log entry of the client has one. A reset can arrive before the
-// text, and then the error has no text of the server.
+// error and no log entry of the client has one. On a busy machine a connection
+// can end before the text arrives, so each path has ten tries to carry it.
 func TestNoPathGivesRawTextOfTheServer(t *testing.T) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -215,29 +230,28 @@ func TestNoPathGivesRawTextOfTheServer(t *testing.T) {
 		}
 		for _, code := range []uint64{session.CodeOK, session.CodeProtocol, session.CodeNotAuthorized, session.CodeNotAllowed, 77} {
 			t.Run(fmt.Sprintf("%s/close %d", carrier, code), func(t *testing.T) {
-				_, err := dial(startEvil(t, noQUIC, func(c transport.Conn, _ *transport.Identity) {
+				before := startEvil(t, noQUIC, func(c transport.Conn, _ *transport.Identity) {
 					time.Sleep(100 * time.Millisecond)
 					_ = c.CloseWithError(code, evil)
-				}), trpclient.Options{})
-				wantClean(t, "a close before sign-in", err)
-				c, err := dial(startEvil(t, noQUIC, func(c transport.Conn, id *transport.Identity) {
+				})
+				after := startEvil(t, noQUIC, func(c transport.Conn, id *transport.Identity) {
 					if accept(c, id) != nil {
 						time.AfterFunc(200*time.Millisecond, func() { _ = c.CloseWithError(code, evil) })
 					}
-				}), trpclient.Options{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-					if _, err = c.Attach(); err != nil {
-						break
+				})
+				carries(t, []string{"a close before sign-in", "a close after sign-in"}, func(note func(string, error)) {
+					_, err := dial(before, trpclient.Options{})
+					note("a close before sign-in", err)
+					c, err := dial(after, trpclient.Options{})
+					for end := time.Now().Add(5 * time.Second); err == nil && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+						_, err = c.Attach()
 					}
-				}
-				wantClean(t, "a close after sign-in", err)
+					note("a close after sign-in", err)
+				})
 			})
 		}
 		t.Run(carrier+"/token", func(t *testing.T) {
-			_, err := dial(startEvil(t, noQUIC, func(c transport.Conn, _ *transport.Identity) {
+			s := startEvil(t, noQUIC, func(c transport.Conn, _ *transport.Identity) {
 				st, err := c.AcceptStream(t.Context())
 				if err != nil {
 					return
@@ -252,44 +266,53 @@ func TestNoPathGivesRawTextOfTheServer(t *testing.T) {
 						_ = frame.NewWriter(st).WriteFrame(frame.TypeAuthResult, res.Append(nil))
 					}
 				}
-			}), trpclient.Options{Token: []byte("token")})
-			wantClean(t, "a refused token", err)
+			})
+			carries(t, []string{"a refused token"}, func(note func(string, error)) {
+				_, err := dial(s, trpclient.Options{Token: []byte("token")})
+				note("a refused token", err)
+			})
 		})
 		t.Run(carrier+"/streams", func(t *testing.T) {
-			c, err := dial(startEvil(t, noQUIC, func(c transport.Conn, id *transport.Identity) {
+			s := startEvil(t, noQUIC, func(c transport.Conn, id *transport.Identity) {
 				if ss := accept(c, id); ss != nil {
 					go evilStreams(t.Context(), c)
 					evilVerbs(t.Context(), c, ss)
 				}
-			}), trpclient.Options{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = c.Call("plain", nil)
-			wantClean(t, "a verb", err)
-			_, err = c.Call("coded", nil)
-			wantClean(t, "a verb with a code", err)
-			_, err = c.Subscribe(nil)
-			wantClean(t, "a subscribe", err)
-			_, err = c.Forward(t.Context(), 80)
-			wantClean(t, "a forward", err)
-			for _, what := range []string{"a refused stream", "a refused offer", "a failed end"} {
-				_, err = c.Put(t.Context(), src, "f", nil)
-				wantClean(t, what, err)
-			}
-			_, err = c.Get(t.Context(), "f", filepath.Join(t.TempDir(), "g"), nil)
-			wantClean(t, "a download", err)
-			for what, open := range map[string]func() (net.Conn, error){
-				"an attach": c.Attach,
-				"a link":    func() (net.Conn, error) { return c.OpenLink(t.Context(), federation.StreamOpen{}) },
-			} {
-				nc, err := open()
-				if err == nil {
-					_ = nc.SetReadDeadline(time.Now().Add(5 * time.Second))
-					_, err = io.ReadAll(nc)
+			})
+			puts := []string{"a refused stream", "a refused offer", "a failed end"}
+			paths := append([]string{"a verb", "a verb with a code", "a subscribe", "a forward", "a download", "an attach", "a link"}, puts...)
+			carries(t, paths, func(note func(string, error)) {
+				c, err := dial(s, trpclient.Options{})
+				if err != nil {
+					note("a connection", err)
+					return
 				}
-				wantClean(t, what, err)
-			}
+				_, err = c.Call("plain", nil)
+				note("a verb", err)
+				_, err = c.Call("coded", nil)
+				note("a verb with a code", err)
+				_, err = c.Subscribe(nil)
+				note("a subscribe", err)
+				_, err = c.Forward(t.Context(), 80)
+				note("a forward", err)
+				for _, what := range puts {
+					_, err = c.Put(t.Context(), src, "f", nil)
+					note(what, err)
+				}
+				_, err = c.Get(t.Context(), "f", filepath.Join(t.TempDir(), "g"), nil)
+				note("a download", err)
+				for what, open := range map[string]func() (net.Conn, error){
+					"an attach": c.Attach,
+					"a link":    func() (net.Conn, error) { return c.OpenLink(t.Context(), federation.StreamOpen{}) },
+				} {
+					nc, err := open()
+					if err == nil {
+						_ = nc.SetReadDeadline(time.Now().Add(5 * time.Second))
+						_, err = io.ReadAll(nc)
+					}
+					note(what, err)
+				}
+			})
 		})
 		mu.Lock()
 		for _, l := range logs {
