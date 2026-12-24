@@ -5,7 +5,7 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.9
+	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.10
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.48.0
