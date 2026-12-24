@@ -76,7 +76,7 @@ func (r *Recorder) Report(f *ui.Frame, n *ui.Node) {
 
 // Tree builds the snapshot of the draw that just ended in f.
 func (r *Recorder) Tree(f *ui.Frame) Tree {
-	t := Tree{Seq: f.Seen, W: f.Buf.W, H: f.Buf.H, nodes: slices.Clone(r.nodes)}
+	t := Tree{Seq: f.Seen, W: f.Buf.W, H: f.Buf.H, nodes: slices.Clone(r.nodes), Parts: make([]Part, 0, len(r.nodes))}
 	scope := -1
 	if f.Hits != nil {
 		for i, rg := range f.Hits.Regions() {
@@ -85,14 +85,15 @@ func (r *Recorder) Tree(f *ui.Frame) Tree {
 			}
 		}
 	}
-	seen := map[string]int{}
+	seen := make(map[string]int, len(t.nodes))
 	for i := range t.nodes {
 		n := &t.nodes[i]
-		ref := Ref(n)
-		if k := seen[ref]; k > 0 {
-			ref += "." + strconv.Itoa(k+1)
+		baseRef := Ref(n)
+		ref := baseRef
+		if k := seen[baseRef]; k > 0 {
+			ref = baseRef + "." + strconv.Itoa(k+1)
 		}
-		seen[Ref(n)]++
+		seen[baseRef]++
 		n.Name = ref
 		p := part(n)
 		if r.before[i] <= scope {
@@ -156,14 +157,16 @@ func screen(b *cell.Buffer, nodes []ui.Node) []string {
 	}
 	out := make([]string, b.H)
 	var sb strings.Builder
+	sb.Grow(b.W)
+	hasMasks := len(masks) > 0
 	for y := range b.H {
 		sb.Reset()
-		for x := 0; x < b.W; x++ {
-			c := b.At(x, y)
+		row := b.Row(y)
+		for x, c := range row {
 			if c.Width == 0 {
 				continue
 			}
-			if masked(masks, x, y) {
+			if hasMasks && masked(masks, x, y) {
 				sb.WriteByte('*')
 				continue
 			}
@@ -172,6 +175,8 @@ func screen(b *cell.Buffer, nodes []ui.Node) []string {
 				sb.WriteString(b.Tab.ClusterOf(c.Rune))
 			case c.Rune == 0:
 				sb.WriteByte(' ')
+			case c.Rune < 0x80:
+				sb.WriteByte(byte(c.Rune))
 			default:
 				sb.WriteRune(rune(c.Rune))
 			}
@@ -194,35 +199,61 @@ func masked(rs []cell.Rect, x, y int) bool {
 // then the screen.
 func (t *Tree) Text() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%dx%d", t.W, t.H)
+	var num [24]byte
+	b.Write(strconv.AppendInt(num[:0], int64(t.W), 10))
+	b.WriteByte('x')
+	b.Write(strconv.AppendInt(num[:0], int64(t.H), 10))
 	if t.Focus != "" {
-		fmt.Fprintf(&b, " focus %s", t.Focus)
+		b.WriteString(" focus ")
+		b.WriteString(t.Focus)
 	}
 	b.WriteByte('\n')
 	for _, p := range t.Parts {
-		fmt.Fprintf(&b, "%s %s", p.Kind, p.Ref)
+		b.WriteString(p.Kind)
+		b.WriteByte(' ')
+		b.WriteString(p.Ref)
 		if p.Label != "" && p.Label != p.Ref {
-			fmt.Fprintf(&b, " %q", p.Label)
+			b.WriteByte(' ')
+			b.Write(strconv.AppendQuote(num[:0], p.Label))
 		}
 		if p.Value != "" || p.Kind == "input" {
-			fmt.Fprintf(&b, " = %q", p.Value)
+			b.WriteString(" = ")
+			b.Write(strconv.AppendQuote(num[:0], p.Value))
 		}
 		if len(p.State) > 0 {
-			fmt.Fprintf(&b, " (%s)", strings.Join(p.State, ", "))
+			b.WriteString(" (")
+			for i, s := range p.State {
+				if i > 0 {
+					b.WriteString(", ")
+				}
+				b.WriteString(s)
+			}
+			b.WriteByte(')')
 		}
 		if len(p.Actions) > 0 {
-			fmt.Fprintf(&b, " [%s]", strings.Join(p.Actions, " "))
+			b.WriteString(" [")
+			for i, a := range p.Actions {
+				if i > 0 {
+					b.WriteByte(' ')
+				}
+				b.WriteString(a)
+			}
+			b.WriteByte(']')
 		}
 		b.WriteByte('\n')
 		for i, it := range p.Items {
-			mark := "  "
 			if i == p.Cursor {
-				mark = "> "
+				b.WriteString("  > ")
+			} else {
+				b.WriteString("    ")
 			}
-			fmt.Fprintf(&b, "  %s%s\n", mark, it)
+			b.WriteString(it)
+			b.WriteByte('\n')
 		}
 		if p.Total > len(p.Items) {
-			fmt.Fprintf(&b, "    and %d more\n", p.Total-len(p.Items))
+			b.WriteString("    and ")
+			b.Write(strconv.AppendInt(num[:0], int64(p.Total-len(p.Items)), 10))
+			b.WriteString(" more\n")
 		}
 	}
 	if len(t.Screen) > 0 {

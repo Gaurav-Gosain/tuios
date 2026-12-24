@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,6 +37,67 @@ type saved struct {
 	HostKey string `json:"host_key,omitempty"`
 	TRPAddr string `json:"trp_addr,omitempty"`
 	TRPPin  string `json:"trp_pin,omitempty"`
+
+	Addrs []string `json:"addrs,omitempty"`
+}
+
+func (m saved) sshAddrs() []string {
+	if trpclient.IsURI(m.Addr) {
+		return nil
+	}
+	return dial.First(m.Addr, m.Addrs)
+}
+
+func (m saved) trpAddrs() []string {
+	if m.TRPAddr == "" {
+		return nil
+	}
+	_, port, err := net.SplitHostPort(m.TRPAddr)
+	if err != nil {
+		return []string{m.TRPAddr}
+	}
+	var out []string
+	for _, a := range m.sshAddrs() {
+		if host, _, err := net.SplitHostPort(a); err == nil {
+			out = append(out, net.JoinHostPort(host, port))
+		}
+	}
+	if len(out) == 0 || !slices.Contains(out, m.TRPAddr) {
+		out = append(out, m.TRPAddr)
+	}
+	return out
+}
+
+func (m saved) used(addr string) saved {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return m
+	}
+	for _, a := range m.sshAddrs() {
+		if h, _, err := net.SplitHostPort(a); err == nil && h == host {
+			m.Addrs = dial.First(a, m.sshAddrs())
+			m.Addr = a
+			break
+		}
+	}
+	return m
+}
+
+func (m saved) advice(f dial.Fault) string {
+	switch f {
+	case dial.FaultUnreachable:
+		if slices.ContainsFunc(append(m.sshAddrs(), m.TRPAddr), dial.OnTailnet) {
+			return "Turn on Tailscale on this device, or join the same Wi-Fi network as " + m.Name + "."
+		}
+		return "Join the same Wi-Fi network as " + m.Name + ". Check that " + m.Name + " is on."
+	case dial.FaultRefused:
+		return "A machine answers, but it takes no SSH connections. Turn on SSH (Remote Login on a Mac) on " + m.Name + "."
+	case dial.FaultHostKey:
+		return "Another machine answers at this address, or " + m.Name + " has a new host key. Join its network, or pair it again."
+	case dial.FaultAuth:
+		return m.Name + " does not accept the key of this device. Pair the machine again."
+	}
+	return ""
 }
 
 type backend struct {
@@ -45,6 +107,7 @@ type backend struct {
 	changed func()
 
 	mu    sync.Mutex
+	model string
 	conns []*conn
 	facts phone.Snapshot
 
@@ -144,20 +207,44 @@ func (b *backend) remoteSoon(name string) (*dc.Remote, *appui.Model, error) {
 	}
 }
 
-func (b *backend) Approve(machine string, it dc.AttentionItem, always bool) error {
-	_, m, err := b.remoteSoon(machine)
+func (b *backend) Decide(machine string, it dc.AttentionItem, reply dc.ApprovalReply) error {
+	r, _, err := b.remoteSoon(machine)
 	if err != nil {
 		return err
 	}
-	return m.Approve(it, always)
+	return r.Decide(it, reply)
 }
 
-func (b *backend) Deny(machine string, it dc.AttentionItem, message string) error {
-	_, m, err := b.remoteSoon(machine)
+func (b *backend) AnswerAsk(machine string, it dc.AttentionItem, answer string) error {
+	r, _, err := b.remoteSoon(machine)
 	if err != nil {
 		return err
 	}
-	return m.Deny(it, message)
+	return r.AnswerAsk(it, answer)
+}
+
+func (b *backend) Approval(machine, requestID string) (dc.Approval, error) {
+	r, _, err := b.remote(machine)
+	if err != nil {
+		return dc.Approval{}, err
+	}
+	return r.Approval(requestID)
+}
+
+func (b *backend) Prompt(machine, session, window string) (dc.Prompt, error) {
+	r, _, err := b.remoteSoon(machine)
+	if err != nil {
+		return dc.Prompt{}, err
+	}
+	return r.Peek(session, window)
+}
+
+func (b *backend) Answer(machine, session, window string, answer dc.PromptAnswer) (dc.PromptResult, error) {
+	r, _, err := b.remoteSoon(machine)
+	if err != nil {
+		return dc.PromptResult{}, err
+	}
+	return r.Answer(session, window, answer)
 }
 
 func (b *backend) Mark(machine string, params map[string]any) (string, error) {
@@ -176,33 +263,20 @@ func (b *backend) Dismiss(machine, id string) error {
 	return m.Dismiss(id)
 }
 
-func (b *backend) Reply(machine string, ag dc.Agent, text string) error {
+func (b *backend) Mail(machine, session, window, text string) error {
 	r, _, err := b.remoteSoon(machine)
 	if err != nil {
 		return err
 	}
-	if p, err := r.Peek(ag.Session, ag.Window); err == nil && p.Found && slices.Contains(p.Actions, "text") {
-		_, err = r.Respond(ag.Session, ag.Window, "text", text, p.PromptID)
-		return err
-	}
-	return r.Call("send-agent-message", map[string]any{"session": ag.Session, "to": ag.Window, "text": text}, nil)
+	return r.Call("send-agent-message", map[string]any{"session": session, "to": window, "text": text}, nil)
 }
 
-func (b *backend) Queue(machine string, ag dc.Agent, text string) (string, error) {
+func (b *backend) Queue(machine string, q dc.QueuedPrompt) (string, error) {
 	r, _, err := b.remoteSoon(machine)
 	if err != nil {
 		return "", err
 	}
-	if p, err := r.Peek(ag.Session, ag.Window); err == nil && p.Found && slices.Contains(p.Actions, "text") {
-		_, err = r.Respond(ag.Session, ag.Window, "text", text, p.PromptID)
-		return "", err
-	}
-	var out struct {
-		ID string `json:"id"`
-	}
-	err = r.CallHuman("queue-prompt", map[string]any{"session": ag.Session, "window": ag.Window, "text": text,
-		"client_id": fmt.Sprintf("phone-%d", time.Now().UnixNano())}, &out)
-	return out.ID, err
+	return r.QueuePrompt(q)
 }
 
 func (b *backend) Queued(machine, session, window string) ([]phone.Queued, error) {
@@ -217,18 +291,28 @@ func (b *backend) Queued(machine, session, window string) ([]phone.Queued, error
 	return out.Entries, err
 }
 
-func (b *backend) Unqueue(machine, session, window, id, text string, now bool) error {
+func (b *backend) Unqueue(machine, session, window, id string) error {
 	r, _, err := b.remoteSoon(machine)
 	if err != nil {
 		return err
 	}
-	if err := r.CallHuman("cancel-queued", map[string]any{"session": session, "window": window, "id": id}, nil); err != nil {
+	return r.CallHuman("cancel-queued", map[string]any{"session": session, "window": window, "id": id}, nil)
+}
+
+func (b *backend) SendNow(machine, session, window, text string) error {
+	r, _, err := b.remoteSoon(machine)
+	if err != nil {
 		return err
 	}
-	if !now {
-		return nil
-	}
 	return r.Call("send-text", map[string]any{"session": session, "window": window, "text": text, "submit": true}, nil)
+}
+
+func (b *backend) Transcript(machine, session, window, after, before string) (appui.Page, error) {
+	_, m, err := b.remoteSoon(machine)
+	if err != nil {
+		return appui.Page{}, err
+	}
+	return m.Transcript(session, window, after, before)
 }
 
 func (b *backend) Thread(machine, session string) ([]dc.Message, error) {
@@ -361,52 +445,162 @@ func (b *backend) kickPanes() {
 	}
 }
 
-func (b *backend) Pair(ctx context.Context, link string, progress func(string)) error {
+func (b *backend) Pair(ctx context.Context, link, name string, progress func(phone.PairStep)) (phone.Paired, error) {
+	var none phone.Paired
 	l, err := pairclient.Parse(link)
+	switch {
+	case errors.Is(err, pairclient.ErrVersion):
+		return none, &phone.PairError{Text: "This code is from a newer tuios.", Next: "Update the app, then scan the code again."}
+	case err != nil && pairclient.IsLink(link):
+		return none, &phone.PairError{Fault: phone.PairNotACode, Text: "The link is not complete.", Next: "Copy all of the link that tuios pair shows."}
+	case err != nil:
+		return none, &phone.PairError{Fault: phone.PairNotACode, Text: "This is not a link from tuios pair."}
+	}
+	if l.Machine == "" {
+		l.Machine = "machine"
+	}
+	progress(phone.PairStep{Machine: l.Machine, Check: l.Check(b.pub)})
+	if name = phone.DeviceName(name); name == "" {
+		name = b.DeviceName()
+	}
+	res, err := l.Pair(ctx, name, b.pub)
 	if err != nil {
-		return errors.New("This is not a code from tuios pair.")
+		return none, pairError(l, err)
 	}
-	progress("Check that the machine shows the code " + l.Check(b.pub) + ", then wait.")
-	res, err := l.Pair(ctx, deviceName(), b.pub)
-	if err != nil {
-		return err
+	var addrs []string
+	for _, a := range res.SSH {
+		if _, _, err := net.SplitHostPort(a); err != nil {
+			a = net.JoinHostPort(a, "22")
+		}
+		addrs = append(addrs, a)
 	}
-	addr := ""
-	if len(res.SSH) > 0 {
-		addr = res.SSH[0]
-	}
-	if _, _, err := net.SplitHostPort(addr); err != nil && addr != "" {
-		addr = net.JoinHostPort(addr, "22")
-	}
+	addrs = dial.First("", addrs)
 	cmd, _, _ := strings.Cut(res.Command, " ")
-	m := saved{Name: l.Machine, Addr: addr, User: res.User, Command: cmd, Device: res.Device, HostKey: res.HostKey}
-	progress("Paired. Connecting to " + m.Name + ".")
-	b.add(m)
-	return nil
+	m := saved{Name: l.Machine, Addr: addrs[0], Addrs: addrs, User: res.User, Command: cmd, Device: res.Device, HostKey: res.HostKey}
+	m, was := b.add(m)
+	return phone.Paired{Name: m.Name, Was: was}, nil
 }
 
-func deviceName() string {
+func pairError(l pairclient.Link, err error) error {
+	again := "Run tuios pair on " + l.Machine + " again, then scan the new code."
+	fault := func(f phone.PairFault, text, next string) error {
+		return &phone.PairError{Fault: f, Text: text, Next: next, Machine: l.Machine}
+	}
+	if refused, ok := errors.AsType[*pairclient.Error](err); ok {
+		switch {
+		case refused.Status == http.StatusConflict && strings.HasPrefix(refused.Text, "The name "):
+			return phone.ErrNameInUse
+		case refused.Status == http.StatusConflict:
+			return fault(phone.PairFailed, "The key of this device is on "+l.Machine+" already.",
+				"Type the address of "+l.Machine+". Or remove the key from ~/.ssh/authorized_keys there, then run tuios pair again.")
+		case refused.Status == http.StatusGone:
+			return fault(phone.PairUsed, "This code does not work any more.", again)
+		case refused.Status == http.StatusForbidden && strings.Contains(refused.Text, "did not accept"):
+			return fault(phone.PairRejected, "This device was not accepted on "+l.Machine+".", again)
+		}
+		return fault(phone.PairFailed, refused.Text, "")
+	}
+	log.Printf("pair: %v", err)
+	m := saved{Name: l.Machine, Addrs: l.PairAddrs}
+	if f := dial.FaultOf(err); f == dial.FaultUnreachable {
+		return fault(phone.PairUnreachable, "The app cannot reach "+l.Machine+".", m.advice(f))
+	}
+	return fault(phone.PairUsed, "This code does not work any more.", again)
+}
+
+func (b *backend) DeviceName() string {
 	if v := os.Getenv("TUIOS_MOBILE_DEVICE"); v != "" {
 		return v
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if n := phone.DeviceName(b.model); n != "" {
+		return n
 	}
 	return "phone"
 }
 
-func (b *backend) add(m saved) *conn {
-	c := b.start(m)
+func (b *backend) setModel(model string) {
 	b.mu.Lock()
-	b.conns = slices.DeleteFunc(b.conns, func(x *conn) bool {
-		if x.name() == m.Name {
-			x.stop()
-			return true
+	b.model = model
+	b.mu.Unlock()
+}
+
+func (b *backend) Retry(machine string) {
+	c, err := b.conn(machine)
+	if err != nil {
+		return
+	}
+	c.mu.Lock()
+	c.advice = ""
+	c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportConnecting, Text: "Connecting"}
+	c.mu.Unlock()
+	c.retry()
+	b.changed()
+}
+
+func (b *backend) networkChanged() {
+	b.mu.Lock()
+	conns := slices.Clone(b.conns)
+	b.mu.Unlock()
+	log.Printf("the network changed: links checked")
+	for _, c := range conns {
+		c.retry()
+	}
+	b.kickPanes()
+}
+
+func (b *backend) knownHost(name string) string {
+	return filepath.Join(b.dir, "known_host-"+name)
+}
+
+func (b *backend) hostKey(m saved) string {
+	if m.HostKey == "" {
+		data, _ := os.ReadFile(b.knownHost(m.Name))
+		m.HostKey = string(data)
+	}
+	return strings.TrimSpace(m.HostKey)
+}
+
+func (b *backend) sameMachine(x, m saved) bool {
+	xk, mk := b.hostKey(x), b.hostKey(m)
+	if xk != "" && mk != "" && xk == mk || x.TRPPin != "" && x.TRPPin == m.TRPPin {
+		return true
+	}
+	shares := x.TRPAddr != "" && x.TRPAddr == m.TRPAddr || slices.ContainsFunc(m.sshAddrs(), func(a string) bool { return slices.Contains(x.sshAddrs(), a) })
+	return x.Name == m.Name && shares
+}
+
+func (b *backend) add(m saved) (now saved, was string) {
+	b.mu.Lock()
+	taken := map[string]bool{}
+	var old []*conn
+	for _, c := range b.conns {
+		if x := c.saved(); b.sameMachine(x, m) {
+			old = append(old, c)
+			if was == "" {
+				was = x.Name
+			}
+			if m.TRPAddr == "" && b.hostKey(x) == b.hostKey(m) {
+				m.TRPAddr, m.TRPPin = x.TRPAddr, x.TRPPin
+			}
+		} else {
+			taken[x.Name] = true
 		}
-		return false
-	})
-	b.conns = append(b.conns, c)
+	}
+	for base, n := m.Name, 2; taken[m.Name]; n++ {
+		m.Name = base + "-" + strconv.Itoa(n)
+	}
+	for _, c := range old {
+		c.stop()
+		_ = os.Remove(b.knownHost(c.name()))
+	}
+	b.conns = slices.DeleteFunc(b.conns, func(c *conn) bool { return slices.Contains(old, c) })
+	b.conns = append(b.conns, b.start(m))
 	b.mu.Unlock()
 	b.save()
 	b.changed()
-	return c
+	return m, was
 }
 
 var errPinChanged = errors.New("This machine is in the list with a different pin. Remove the machine first if you trust the new pin.")
@@ -422,45 +616,104 @@ func (b *backend) keptPin(addr string) string {
 	return ""
 }
 
+var errNoUser = errors.New("Give the user on the machine.")
+
 var errNoPin = errors.New("Add the pin of the server to the address: tuios://host:port?pin=SHA256:... Run tuios server pin on the machine to see the pin.")
 
-func (b *backend) Add(ctx context.Context, addr, user string) error {
-	m := saved{Addr: addr, User: user, Device: deviceName()}
+func (b *backend) Add(ctx context.Context, addr, user string) (string, error) {
+	m := saved{Addr: addr, User: user, Device: b.DeviceName()}
 	if trpclient.IsURI(addr) {
 		t, err := trpclient.ParseURI(addr)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if t.Pin.IsZero() {
-			return errNoPin
+			return "", errNoPin
 		}
 		m.Name, m.Addr, m.TRPAddr, m.TRPPin = t.Host, "tuios://"+t.Addr(), t.Addr(), t.Pin.String()
 		if old := b.keptPin(m.TRPAddr); old != "" && old != m.TRPPin {
-			return errPinChanged
+			return "", errPinChanged
 		}
 	} else {
 		host, _, err := net.SplitHostPort(addr)
 		if err != nil {
-			host = addr
-			m.Addr = net.JoinHostPort(addr, "22")
+			host = strings.Trim(addr, "[]")
+			m.Addr = net.JoinHostPort(host, "22")
 		}
 		m.Name = host
 		if user == "" {
-			return errors.New("Give the user on the machine.")
+			return "", errNoUser
+		}
+		m.HostKey = b.keptHostKey(m.Addr)
+	}
+	pins, err := os.MkdirTemp(b.dir, "adding-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.RemoveAll(pins) }()
+	c := b.newConn(m)
+	c.pins = filepath.Join(pins, "known_host")
+	go c.run(c.ctx)
+	defer c.stop()
+	if err := c.waitUp(ctx); err != nil {
+		return "", err
+	}
+	if m.HostKey == "" && m.TRPPin == "" {
+		key, err := os.ReadFile(c.pins)
+		if err != nil {
+			return "", err
+		}
+		m.HostKey = strings.TrimSpace(string(key))
+	}
+	m = b.known(m)
+	m, _ = b.add(m)
+	return m.Name, nil
+}
+
+func (b *backend) known(m saved) saved {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, c := range b.conns {
+		if x := c.saved(); b.sameMachine(x, m) {
+			m.Name = x.Name
+			if len(m.sshAddrs()) > 0 {
+				m.Addrs = dial.First(m.Addr, x.sshAddrs())
+			} else if len(x.sshAddrs()) > 0 {
+				x.TRPAddr, x.TRPPin = m.TRPAddr, m.TRPPin
+				return x
+			}
+			return m
 		}
 	}
-	c := b.add(m)
+	return m
+}
+
+func (b *backend) keptHostKey(addr string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, c := range b.conns {
+		if m := c.saved(); slices.Contains(m.sshAddrs(), addr) {
+			return b.hostKey(m)
+		}
+	}
+	return ""
+}
+
+func (c *conn) waitUp(ctx context.Context) error {
 	for {
 		if r, _ := c.live(); r != nil {
 			return nil
 		}
-		if st := c.machine().Status; st.State == dc.TransportDown && st.Text != "" {
-			return errors.New(st.Text)
+		if m := c.machine(); m.Status.State == dc.TransportDown && m.Status.Text != "" {
+			if m.Advice != "" {
+				return errors.New(m.Status.Text + ". " + m.Advice)
+			}
+			return errors.New(m.Status.Text)
 		}
 		select {
 		case <-ctx.Done():
-			return errors.New("The machine did not answer.")
-		case <-time.After(250 * time.Millisecond):
+			return errors.New("The machine did not answer. " + c.saved().advice(dial.FaultUnreachable))
+		case <-time.After(100 * time.Millisecond):
 		}
 	}
 }
@@ -470,6 +723,7 @@ func (b *backend) Forget(machine string) error {
 	b.conns = slices.DeleteFunc(b.conns, func(c *conn) bool {
 		if c.name() == machine {
 			c.stop()
+			_ = os.Remove(b.knownHost(machine))
 			return true
 		}
 		return false
@@ -581,7 +835,11 @@ func (b *backend) resumeLocked() bool {
 
 type conn struct {
 	b      *backend
+	ctx    context.Context
 	cancel context.CancelFunc
+	pins   string
+	kick   chan struct{}
+	moved  chan struct{}
 
 	mu     sync.Mutex
 	m      saved
@@ -590,13 +848,18 @@ type conn struct {
 	model  *appui.Model
 	via    string
 	status dc.TransportStatus
+	advice string
 }
 
 func (b *backend) start(m saved) *conn {
-	ctx, cancel := context.WithCancel(context.Background())
-	c := &conn{b: b, m: m, cancel: cancel, status: dc.TransportStatus{Name: m.Name, State: dc.TransportConnecting, Text: "Connecting"}}
-	go c.run(ctx)
+	c := b.newConn(m)
+	go c.run(c.ctx)
 	return c
+}
+
+func (b *backend) newConn(m saved) *conn {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &conn{b: b, m: m, ctx: ctx, cancel: cancel, pins: b.knownHost(m.Name), kick: make(chan struct{}, 1), moved: make(chan struct{}, 1), status: dc.TransportStatus{Name: m.Name, State: dc.TransportConnecting, Text: "Connecting"}}
 }
 
 func (c *conn) name() string {
@@ -631,17 +894,34 @@ func (c *conn) retry() {
 	c.mu.Lock()
 	t := c.t
 	c.mu.Unlock()
-	if r, ok := t.(interface{ Retry() }); ok {
-		r.Retry()
+	switch t := t.(type) {
+	case nil:
+		poke(c.kick)
+	case interface{ Retry() }:
+		t.Retry()
+	case interface{ Reconnect() }:
+		t.Reconnect()
+	}
+}
+
+func poke(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
 	}
 }
 
 func (c *conn) machine() phone.Machine {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	m := phone.Machine{Name: c.m.Name, Addr: c.m.Addr, Via: c.via, Status: c.status}
+	m := phone.Machine{Name: c.m.Name, Addrs: c.m.sshAddrs(), Status: c.status, Advice: c.advice}
 	if c.t != nil {
-		m.Status = c.t.Status()
+		m.Status, m.Advice = c.t.Status(), ""
+		if link, ok := c.t.(*dial.SSHLink); ok && m.Status.State == dc.TransportDown {
+			if m.Advice = c.m.advice(dial.FaultOf(link.Err())); m.Advice != "" {
+				m.Status.Text = "Not connected"
+			}
+		}
 	}
 	if c.model != nil {
 		m.State = c.model.State()
@@ -649,63 +929,188 @@ func (c *conn) machine() phone.Machine {
 			m.Status.State = dc.TransportConnecting
 		}
 	}
-	if m.Addr == "" {
-		m.Addr = "tuios://" + c.m.TRPAddr
+	if len(m.Addrs) == 0 {
+		m.Addrs = []string{"tuios://" + c.m.TRPAddr}
+	}
+	if m.Up() {
+		m.Via, m.Addr = c.via, c.m.Addr
+		if c.via != "SSH" {
+			m.Addr = c.m.TRPAddr
+		}
 	}
 	return m
 }
 
-func (c *conn) setStatus(st dc.TransportState, text, detail string) {
+func (c *conn) failed(err error, detail string) {
 	c.mu.Lock()
-	c.status = dc.TransportStatus{Name: c.m.Name, State: st, Text: text, Detail: detail}
+	text := "Not connected"
+	c.advice = c.m.advice(dial.FaultOf(err))
+	if c.advice == "" {
+		text += ": " + err.Error()
+	} else if detail == "" {
+		detail = err.Error()
+	}
+	c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportDown, Text: text, Detail: detail}
 	c.mu.Unlock()
 	c.b.changed()
+}
+
+func (c *conn) use(addr string) {
+	if addr == "" {
+		return
+	}
+	c.mu.Lock()
+	old := c.m
+	c.m = c.m.used(addr)
+	if c.via != "SSH" {
+		c.m.TRPAddr = addr
+	}
+	same := c.m.Addr == old.Addr && c.m.TRPAddr == old.TRPAddr
+	name := c.m.Name
+	c.mu.Unlock()
+	if !same {
+		log.Printf("%s: connected at %s", name, addr)
+		c.b.save()
+	}
 }
 
 func (c *conn) run(ctx context.Context) {
 	wait := time.Second
 	for ctx.Err() == nil {
-		t, via, err := c.dial(ctx)
+		t, via, addr, err := c.dial(ctx)
 		if err == nil {
 			r := dc.NewRemote(t, appVersion)
-			model := appui.NewModel(r, c.b.changed)
+			model := appui.NewModel(r, func() {
+				poke(c.moved)
+				c.b.changed()
+			})
 			if err = model.Refresh(); err == nil {
+				if link, ok := t.(*dial.SSHLink); ok {
+					addr = link.Addr()
+				}
 				c.mu.Lock()
-				c.t, c.r, c.model, c.via = t, r, model, via
+				c.t, c.r, c.model, c.via, c.advice = t, r, model, via, ""
 				c.mu.Unlock()
+				c.use(addr)
 				c.b.changed()
 				c.b.kickPanes()
 				if via == "SSH" {
 					go c.learnTRP(r)
 				}
-				model.Watch(ctx)
-				return
+				c.follow(ctx, t, model)
+				wait = time.Second
+				continue
 			}
 			detail := t.Status().Detail
+			if link, ok := t.(*dial.SSHLink); ok && link.Err() != nil {
+				err = link.Err()
+			}
 			_ = t.Close()
-			c.setStatus(dc.TransportDown, "Not connected: "+err.Error(), detail)
+			c.failed(err, detail)
 		} else {
-			c.setStatus(dc.TransportDown, "Not connected: "+err.Error(), "")
+			c.failed(err, "")
 		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(wait):
+		if c.rest(ctx, wait) {
+			wait = time.Second
+		} else {
+			wait = min(wait*2, 30*time.Second)
 		}
-		wait = min(wait*2, 30*time.Second)
 	}
 }
 
-func (c *conn) dial(ctx context.Context) (dc.Transport, string, error) {
+const (
+	routeCheck = 3 * time.Second
+	moveAfter  = 9 * time.Second
+)
+
+func (c *conn) rest(ctx context.Context, wait time.Duration) (changed bool) {
+	addrs := c.saved().sshAddrs()
+	route := dial.Route(addrs)
+	end := time.After(wait)
+	tick := time.NewTicker(routeCheck)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-end:
+			return false
+		case <-c.kick:
+			return true
+		case <-tick.C:
+			if dial.Route(addrs) != route {
+				return true
+			}
+		}
+	}
+}
+
+func (c *conn) follow(ctx context.Context, t dc.Transport, model *appui.Model) {
+	wctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		model.Watch(wctx)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	link, overSSH := t.(*dial.SSHLink)
+	addrs := c.saved().sshAddrs()
+	var tick <-chan time.Time
+	var route string
+	var down time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.moved:
+			switch up := t.Status().State == dc.TransportUp; {
+			case up:
+				tick = nil
+				if overSSH {
+					c.use(link.Addr())
+				}
+			case tick == nil:
+				route, down = dial.Route(addrs), time.Now()
+				tick = time.After(routeCheck)
+			}
+		case <-tick:
+			if t.Status().State == dc.TransportUp {
+				tick = nil
+				continue
+			}
+			tick = time.After(routeCheck)
+			if now := dial.Route(addrs); now != route {
+				route = now
+				c.retry()
+			}
+			if !overSSH && time.Since(down) >= moveAfter {
+				c.mu.Lock()
+				c.t, c.r = nil, nil
+				c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportConnecting, Text: "Connecting"}
+				c.mu.Unlock()
+				_ = t.Close()
+				return
+			}
+		}
+	}
+}
+
+func (c *conn) dial(ctx context.Context) (t dc.Transport, via, addr string, err error) {
 	m := c.saved()
 	var trpErr error
 	if m.TRPAddr != "" && m.TRPPin != "" {
 		pin, err := transport.ParsePin(m.TRPPin)
 		if err == nil {
 			dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			cl, derr := trpclient.Dial(dctx, trpclient.Options{Addr: m.TRPAddr, Pin: pin, Signers: []ssh.Signer{c.b.signer}, Build: appVersion})
+			cl, at, derr := dial.Race(dctx, m.trpAddrs(), dial.Stagger, func(ctx context.Context, addr string) (*trpclient.Client, error) {
+				return trpclient.Dial(ctx, trpclient.Options{Addr: addr, Pin: pin, Signers: []ssh.Signer{c.b.signer}, Build: appVersion})
+			}, func(cl *trpclient.Client) { _ = cl.Close() })
 			cancel()
 			if derr == nil {
-				return cl, "tuios://", nil
+				return cl, "tuios://", at, nil
 			}
 			trpErr = derr
 			log.Printf("%s: tuios:// did not connect, so ssh: %v", m.Name, derr)
@@ -715,17 +1120,17 @@ func (c *conn) dial(ctx context.Context) (dc.Transport, string, error) {
 		if trpErr == nil {
 			trpErr = errors.New("the pin of the TRP server is not known. Remove this machine and add it again with ?pin= in the address")
 		}
-		return nil, "", trpErr
+		return nil, "", "", trpErr
 	}
 	link, err := dial.NewSSHLink(dial.SSHConfig{
-		Addr: m.Addr, User: m.User, Command: m.Command, Device: m.Device,
-		Key: c.b.signer, HostKey: m.HostKey, KnownHostFile: filepath.Join(c.b.dir, "known_host-"+m.Name),
+		Addr: m.Addr, Addrs: m.Addrs, User: m.User, Command: m.Command, Device: m.Device,
+		Key: c.b.signer, HostKey: m.HostKey, KnownHostFile: c.pins,
 		ClientVersion: appVersion,
 	})
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
-	return link, "SSH", nil
+	return link, "SSH", "", nil
 }
 
 func (c *conn) learnTRP(r *dc.Remote) {
@@ -768,6 +1173,7 @@ type livePane struct {
 	fitTimer  *time.Timer
 	held      []byte
 	heldAt    time.Time
+	late      []byte
 	input     [][]byte
 	sending   bool
 }
@@ -823,12 +1229,7 @@ func (p *livePane) Send(b []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.ps == nil {
-		if len(p.held) == 0 {
-			p.heldAt = time.Now()
-		}
-		if len(p.held)+len(b) <= holdInputMax {
-			p.held = append(p.held, b...)
-		}
+		p.holdLocked(b)
 		return
 	}
 	p.input = append(p.input, b)
@@ -838,18 +1239,68 @@ func (p *livePane) Send(b []byte) {
 	}
 }
 
+func (p *livePane) holdLocked(b []byte) {
+	if len(p.late) > 0 || len(p.held)+len(b) > holdInputMax {
+		p.late = append(p.late, b...)
+		return
+	}
+	if len(p.held) == 0 {
+		p.heldAt = time.Now()
+	}
+	p.held = append(p.held, b...)
+}
+
+func (p *livePane) Unsent() (waiting, late int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.held), len(p.late)
+}
+
+func (p *livePane) SendUnsent() {
+	p.mu.Lock()
+	if p.ps == nil {
+		p.mu.Unlock()
+		return
+	}
+	late := p.late
+	p.late = nil
+	p.mu.Unlock()
+	p.Send(late)
+}
+
+func (p *livePane) DropUnsent() {
+	p.mu.Lock()
+	p.late = nil
+	p.mu.Unlock()
+}
+
 func (p *livePane) sendInput(ps *dc.PaneStream) {
 	for {
 		p.mu.Lock()
-		if len(p.input) == 0 || p.ps != ps {
-			p.input, p.sending = nil, false
+		if p.ps != ps {
+			for _, b := range p.input {
+				p.holdLocked(b)
+			}
+			p.input = nil
+		}
+		if len(p.input) == 0 {
+			p.sending = false
 			p.mu.Unlock()
 			return
 		}
 		b := p.input[0]
 		p.input = p.input[1:]
 		p.mu.Unlock()
-		_ = ps.Input(b)
+		p.inputOrKeep(ps, b)
+	}
+}
+
+func (p *livePane) inputOrKeep(ps *dc.PaneStream, b []byte) {
+	if err := ps.Input(b); err != nil {
+		p.mu.Lock()
+		p.late = append(p.late, b...)
+		p.mu.Unlock()
+		p.changed()
 	}
 }
 
@@ -857,15 +1308,14 @@ func (p *livePane) sendHeld(ps *dc.PaneStream) {
 	p.mu.Lock()
 	held, at := p.held, p.heldAt
 	p.held = nil
-	p.mu.Unlock()
-	if len(held) == 0 {
-		return
-	}
 	if time.Since(at) > holdInput {
-		log.Printf("pane: %d bytes typed while it connected again are too old to send", len(held))
-		return
+		p.late = append(held, p.late...)
+		held = nil
 	}
-	_ = ps.Input(held)
+	p.mu.Unlock()
+	if len(held) > 0 {
+		p.inputOrKeep(ps, held)
+	}
 }
 
 func (p *livePane) Close() {
@@ -924,6 +1374,17 @@ func (p *livePane) run(ctx context.Context, session, window string) {
 	}
 }
 
+func openPaneStream(ctx context.Context, open func(context.Context, map[string]any) (*dc.PaneStream, dc.PaneStreamReply, error), params map[string]any) (*dc.PaneStream, dc.PaneStreamReply, error) {
+	ps, reply, err := open(ctx, params)
+	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok && ve.Code == "invalid_params" && ve.Hint != nil && ve.Hint.Param == "yield" {
+		delete(params, "yield")
+		delete(params, "lease_cols")
+		delete(params, "lease_rows")
+		return open(ctx, params)
+	}
+	return ps, reply, err
+}
+
 func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window string) (closed bool, err error) {
 	params := map[string]any{"session": session, "window": window, "yield": true}
 	p.mu.Lock()
@@ -932,7 +1393,7 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window str
 	if fit[0] > 0 && fit[1] > 0 {
 		params["lease_cols"], params["lease_rows"] = fit[0], fit[1]
 	}
-	ps, reply, err := r.OpenPane(ctx, params)
+	ps, reply, err := openPaneStream(ctx, r.OpenPane, params)
 	if err != nil {
 		return false, err
 	}

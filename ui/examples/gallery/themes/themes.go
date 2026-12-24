@@ -43,6 +43,18 @@ var List = []Theme{
 		ANSI: ansi("#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6",
 			"#414868", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5"),
 	}},
+	{"gruvbox", token.Seeds{
+		Ground: token.Hex("#282828"), Ink: token.Hex("#ebdbb2"), Accent: token.Hex("#fe8019"),
+		Success: token.Hex("#b8bb26"), Warning: token.Hex("#fabd2f"), Danger: token.Hex("#fb4934"), Info: token.Hex("#83a598"),
+		ANSI: ansi("#282828", "#cc241d", "#98971a", "#d79921", "#458588", "#b16286", "#689d6a", "#a89984",
+			"#928374", "#fb4934", "#b8bb26", "#fabd2f", "#83a598", "#d3869b", "#8ec07c", "#ebdbb2"),
+	}},
+	{"base16", token.Seeds{
+		Ground: token.Hex("#181818"), Ink: token.Hex("#d8d8d8"), Accent: token.Hex("#7cafc2"),
+		Success: token.Hex("#a1b56c"), Warning: token.Hex("#f7ca88"), Danger: token.Hex("#ab4642"), Info: token.Hex("#86c1b9"),
+		ANSI: ansi("#181818", "#ab4642", "#a1b56c", "#f7ca88", "#7cafc2", "#ba8baf", "#86c1b9", "#d8d8d8",
+			"#585858", "#ab4642", "#a1b56c", "#f7ca88", "#7cafc2", "#ba8baf", "#86c1b9", "#f8f8f8"),
+	}},
 	{"mocha", token.Seeds{
 		Ground: token.Hex("#1e1e2e"), Ink: token.Hex("#cdd6f4"), Accent: token.Hex("#cba6f7"),
 		Success: token.Hex("#a6e3a1"), Warning: token.Hex("#f9e2af"), Danger: token.Hex("#f38ba8"), Info: token.Hex("#89b4fa"),

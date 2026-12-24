@@ -6,7 +6,7 @@ require (
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.47.0
 	golang.org/x/term v0.45.0
-	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
+	tuios.dev/plot v0.2.3-0.20261223234558-aa63f2ae7ed3
 )
 
 require (
@@ -16,6 +16,6 @@ require (
 	github.com/lucasb-eyer/go-colorful v1.4.0 // indirect
 	github.com/mattn/go-runewidth v0.0.24 // indirect
 	golang.org/x/text v0.41.0 // indirect
-	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1 // indirect
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
+	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e // indirect
+	tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640 // indirect
 )

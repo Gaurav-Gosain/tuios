@@ -598,15 +598,19 @@ func (m *InputAck) Decode(b []byte) error {
 }
 
 // ImageBegin starts an image on a graphics stream. ImageChunk frames with the
-// bytes follow. Hash is the SHA-256 of the whole image bytes.
+// bytes follow. Hash is the SHA-256 of the whole image bytes. Size is the
+// number of bytes the chunks carry. With Encoding set, the chunks carry the
+// image in that encoding, and RawSize is the length of the decoded image.
 type ImageBegin struct {
-	Image   uint64
-	Hash    []byte
-	Size    uint64
-	Format  string
-	Width   uint32
-	Height  uint32
-	Preview bool
+	Image    uint64
+	Hash     []byte
+	Size     uint64
+	Format   string
+	Width    uint32
+	Height   uint32
+	Preview  bool
+	Encoding string
+	RawSize  uint64
 }
 
 // Append encodes m.
@@ -617,7 +621,9 @@ func (m *ImageBegin) Append(b []byte) []byte {
 	b = appendStringField(b, 4, m.Format)
 	b = appendVarintField(b, 5, uint64(m.Width))
 	b = appendVarintField(b, 6, uint64(m.Height))
-	return appendBoolField(b, 7, m.Preview)
+	b = appendBoolField(b, 7, m.Preview)
+	b = appendStringField(b, 8, m.Encoding)
+	return appendVarintField(b, 9, m.RawSize)
 }
 
 // Decode reads m from a frame body.
@@ -643,6 +649,10 @@ func (m *ImageBegin) Decode(b []byte) error {
 		case 7:
 			v, err = f.varint()
 			m.Preview = v != 0
+		case 8:
+			m.Encoding, err = f.str(maxText)
+		case 9:
+			m.RawSize, err = f.varint()
 		}
 		return err
 	})

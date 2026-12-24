@@ -2,6 +2,7 @@ package harness
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ func sent(t *testing.T, p Prompt, action, value string) string {
 	if r.Text != "" {
 		return "text:" + r.Text
 	}
-	return fmt.Sprintf("%q", r.Keys)
+	return fmt.Sprintf("%q", string(r.Move)+string(r.Keys))
 }
 
 // TestClaudeApprovalIsAnsweredByItsOwnKeys holds the bundled claude-code rule
@@ -309,6 +310,113 @@ func TestScreenAnswersFromSource(t *testing.T) {
 				}
 				if s := sent(t, p, action, ""); s != want {
 					t.Errorf("%s sends %s, want %s", action, s, want)
+				}
+			}
+		})
+	}
+}
+
+func TestAntigravityMenus(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, tc := range []struct{ name, actions, action, value, keys string }{
+		{"command", "approve approve_always deny text", "approve_always", "", "2"},
+		{"wrapped", "approve approve_always deny text", "deny", "", "4"},
+		{"edit", "approve deny text", "deny", "", "2"},
+		{"edit-reject", "approve deny text", "approve", "", "1"},
+		{"question", "choose text skip", "choose", "3", "3"},
+		{"write-in", "text", "text", "mint", ""},
+		{"reason", "text", "text", "stop", ""},
+		{"edit-reason", "text", "text", "stop", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := os.ReadFile("../../harness/testdata/screens/antigravity-" + tc.name + ".txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, body, _ := strings.Cut(string(data), "\n---\n")
+			lines := strings.Split(strings.TrimSpace(body), "\n")
+			p := screenPrompt(t, reg, "antigravity", lines)
+			if got := strings.Join(p.Actions(), " "); got != tc.actions {
+				t.Fatalf("actions %q", got)
+			}
+			reply, err := p.Resolve(tc.action, tc.value)
+			if err != nil || string(reply.Keys) != tc.keys || reply.Text != tc.value && tc.action == "text" {
+				t.Fatalf("%+v %v", reply, err)
+			}
+			if tc.name == "question" {
+				if _, err := p.Resolve("choose", "4"); err == nil {
+					t.Fatal("write-in is not a complete answer")
+				}
+			}
+			for i, line := range lines {
+				if strings.HasPrefix(line, "> ") {
+					lines[i] = "  " + line[2:]
+				}
+			}
+			if p, ok := reg.ScreenPrompt("antigravity", lines, lines); ok && len(p.Actions()) != 0 {
+				t.Fatal("answered without a cursor")
+			}
+		})
+	}
+}
+
+func TestAntigravityCursorAndAmend(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, name := range []string{"command", "edit", "question"} {
+		data, err := os.ReadFile("../../harness/testdata/screens/antigravity-" + name + ".txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, body, _ := strings.Cut(string(data), "\n---\n")
+		body = strings.Replace(strings.TrimSpace(body), "> 1.", "  1.", 1)
+		rows := 4
+		if name == "edit" {
+			rows = 2
+		}
+		for n := 1; n <= rows; n++ {
+			row := fmt.Sprintf("%d. ", n)
+			lines := strings.Split(strings.Replace(body, "  "+row, "> "+row, 1), "\n")
+			p := screenPrompt(t, reg, "antigravity", lines)
+			action, want := "deny", strings.Repeat("\x1b[B", rows-n)+"\t"
+			if name == "question" {
+				action, want = "text", "4"
+				if got := sent(t, p, ActionSkip, ""); got != `"\x1b"` {
+					t.Errorf("skip sends %s", got)
+				}
+			}
+			r, err := p.Resolve(action, "later")
+			if err != nil || string(r.Move)+string(r.BeforeText) != want || r.Text != "later" {
+				t.Fatalf("%s row %d: %+v %v", name, n, r, err)
+			}
+		}
+	}
+}
+
+func TestAntigravityOutsideWorkspace(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, name := range []string{"create", "create-long", "outside-edit", "read"} {
+		t.Run(name, func(t *testing.T) {
+			lines := dialogLines(t, "antigravity", name)
+			body := strings.Replace(strings.Join(lines, "\n"), "> 1.", "  1.", 1)
+			for n := 1; n <= 3; n++ {
+				row := fmt.Sprintf("%d. ", n)
+				screen := strings.Split(strings.Replace(body, "  "+row, "> "+row, 1), "\n")
+				p := screenPrompt(t, reg, "antigravity", screen)
+				if strings.Join(p.Actions(), " ") != "approve deny" || sent(t, p, ActionApprove, "") != `"1"` || sent(t, p, ActionDeny, "") != `"3"` || !strings.Contains(strings.Join(p.Detail, " "), "sample.txt") {
+					t.Fatalf("cursor %d: %+v", n, p)
+				}
+			}
+			if name == "create-long" {
+				for _, cut := range []int{1, 2} {
+					if p, ok := reg.ScreenPrompt("antigravity", lines[cut:], lines[cut:]); ok && p.Answerable() {
+						t.Errorf("answered with the file out of sight, %d rows cut", cut)
+					}
+				}
+			}
+			for _, change := range []string{"Reason: outside workspace", "> 1.", "2. Yes,", "3. No,"} {
+				altered := strings.Split(strings.Replace(strings.Join(lines, "\n"), change, "", 1), "\n")
+				if p, ok := reg.ScreenPrompt("antigravity", altered, altered); ok && p.Answerable() {
+					t.Errorf("answered after removing %q", change)
 				}
 			}
 		})

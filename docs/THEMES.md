@@ -88,6 +88,10 @@ theme's own dark steps.
 `dune` and `fjord` are light themes. `dune` is warm sand with a terracotta
 accent. `fjord` is cold mist with a deep blue accent.
 
+`high_contrast_dark` and `high_contrast_light` are for low vision. Pane text,
+every coloured terminal colour and the dialog text measure 7:1 or more on
+their ground. Status colours measure 4.5:1 or more on a dialog.
+
 Leaving the theme unset disables theming entirely and TUIOS uses your terminal's
 own colors. An unknown theme name logs a warning and leaves the colors as they
 were, rather than failing to start.

@@ -30,6 +30,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
 )
 
@@ -161,7 +162,7 @@ func Validate(spec Spec) (Spec, error) {
 			streams = append(streams, s)
 		}
 	}
-	slices.SortFunc(streams, func(a, b string) int { return slices.Index(StreamNames, a) - slices.Index(StreamNames, b) })
+	sortx.SortFunc(streams, func(a, b string) int { return slices.Index(StreamNames, a) - slices.Index(StreamNames, b) })
 	spec.Grants, spec.Streams = grants, streams
 	if len(grants) == 0 && len(streams) == 0 {
 		return spec, ErrNoScope

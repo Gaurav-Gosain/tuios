@@ -152,8 +152,9 @@ func TestInboxDismissIsForThePerson(t *testing.T) {
 }
 
 // TestInboxSurvivesADaemonRestart restarts a real daemon over the same state
-// directory: the finished turn nobody looked at is still waiting, and the
-// approval, whose prompt died with its process, is not.
+// directory: the finished turn nobody looked at and the unread mail are still
+// waiting, and the approval, whose prompt died with its process, is not. New
+// mail opens a thread of its own.
 func TestInboxSurvivesADaemonRestart(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
 	t.Cleanup(useResurrectionDir(t.TempDir()))
@@ -189,15 +190,22 @@ func TestInboxSurvivesADaemonRestart(t *testing.T) {
 	d2, c2 := start()
 	t.Cleanup(d2.Stop)
 	items, _ := listAttention(t, c2, "")
-	if len(items) != 1 || items[0]["kind"] != AttentionFinished || items[0]["window"] != a || items[0]["id"] != finishedID {
-		t.Fatalf("after a restart the Inbox holds %v, want only the finished item %s", items, finishedID)
+	summaries := map[any]any{}
+	for _, it := range items {
+		summaries[it["kind"]] = it["summary"]
+		if it["window"] != a || it["kind"] == AttentionFinished && it["id"] != finishedID {
+			t.Errorf("after a restart the Inbox holds %v", it)
+		}
+	}
+	if len(items) != 2 || summaries[AttentionFinished] != "all green" || summaries[AttentionMail] != "before the restart" {
+		t.Fatalf("after a restart the Inbox holds %v, want the finished item %s and the mail", items, finishedID)
 	}
 
 	sendJSON(t, c2, 1, map[string]any{"session": "work", "to": AgentInboxHuman, "from": a, "text": "after the restart"})
-	items = waitAttention(t, c2, "new mail", hasKind(AttentionMail, a))
+	items = waitAttention(t, c2, "new mail", func(items []map[string]any) bool { return len(items) == 3 })
 	for _, it := range items {
-		if it["kind"] == AttentionMail && (it["count"] != float64(1) || it["summary"] != "after the restart") {
-			t.Errorf("the mail item after a restart is %v, want a fresh item with count 1", it)
+		if it["kind"] == AttentionMail && it["count"] != float64(1) {
+			t.Errorf("a mail item after a restart is %v, want one item with count 1 for each thread", it)
 		}
 	}
 }
@@ -233,4 +241,32 @@ func TestInboxFollowsANewKindOrMessage(t *testing.T) {
 	waitAttention(t, c, "the errored message change", func(items []map[string]any) bool {
 		return len(items) == 1 && items[0]["kind"] == AttentionErrored && items[0]["summary"] == "quota exceeded"
 	})
+}
+
+func TestListAttentionParentAndRoot(t *testing.T) {
+	target := AttentionSelectorTarget(AttentionItem{Host: "remote", Parent: &PaneRef{Window: "parent"}, Root: &PaneRef{Window: "root"}})
+	if target.Parent != "parent" || target.Root != "root" {
+		t.Fatal(target)
+	}
+	d, sp := startTestDaemon(t)
+	sess, parent, child := twoWindowSession(t, d, "work")
+	if err := sess.mutateState(func(st *SessionState) error {
+		for i := range st.Windows {
+			if w := &st.Windows[i]; w.ID == child {
+				w.StartedBy = &PaneRef{Session: "work", Window: parent}
+				w.AgentLink = &AgentLink{Root: PaneRef{Session: "work", Window: "root1234"}}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d.attention.openResume(AttentionItem{Window: child, Session: "work"})
+	c := dialVerb(t, sp)
+	for _, sel := range []string{"parent:" + parent, "root:root1234"} {
+		items, _ := listAttention(t, c, `{"select":"`+sel+`"}`)
+		if !hasKind(AttentionResume, child)(items) {
+			t.Errorf("%s: %v", sel, items)
+		}
+	}
 }

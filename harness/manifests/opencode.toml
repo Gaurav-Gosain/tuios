@@ -19,7 +19,7 @@ argv_path = ["opencode-ai", "/opencode/"]
 #                                  tab agents  ctrl+p commands
 [screen]
 enabled = true
-lines   = 8
+lines   = 20
 
 # A permission request.
 [[screen.rule]]
@@ -75,6 +75,20 @@ dir        = "{state}/opencode"
 glob       = "service.json"
 by_session = true
 
+[prompt_box]
+region  = "tail"
+present = ['(?:\A|\n)[ \t]*┃(?:[ \t]+[^\n]*)?\n(?:[ \t]*┃(?:[ \t]+[^\n]*)?\n){2,}[ \t]*┃[ \t]+[^\n]* · [^\n]*\n[ \t]*╹▀{3,}\n[^\n]*ctrl\+p commands[^\n]*(?:\n[^\n]+)?\z']
+blocked = [
+	'(?m)(?:Search commands|Rename session|Select model|Switch session|Open settings|Commands)[ \t]{2,}esc$',
+	'(?m)\S[ \t]{2,}esc\n[^\n]*(?:Suggested|ctrl\+x|Switch |New session|Open settings)',
+	'(?m)^[ \t]*┃[ \t]+Shell(?:\s|$)',
+	'(?i)esc exit shell mode',
+]
+empty   = [
+	'(?:\A|(?:\A|\n)[ \t]*[^┃\s][^\n]*\n)[ \t]*┃\n[ \t]*┃(?:[ \t]+Ask anything… "[^"\n]*"|[ \t]+Ask anything… "[^"\n]*\n[ \t]*┃[ \t]+[^"\n]*")?\n[ \t]*┃\n[ \t]*┃[ \t]+[^\n]* · [^\n]*\n[ \t]*╹▀{3,}\n[^\n]*ctrl\+p commands[^\n]*(?:\n[^\n]+)?\z',
+]
+source  = "measured on opencode 1.18.30 and 2.5.1: empty box, draft, command palette and shell mode"
+
 [input]
 submit          = "cr"
 bracketed_paste = true
@@ -87,5 +101,18 @@ argv   = ["opencode", "--session", "{session_id}"]
 source = "opencode --help: -s, --session continues a session by id; herdr src/agent_resume.rs"
 # From opencode --help (opencode 2.2.0). --prompt, -c/--continue and
 # -s/--session are left behind.
-keep_flags  = ["--auto"]
-keep_source = "opencode --help, opencode 2.2.0"
+keep_flags  = ["--auto", "--standalone", "--print-logs"]
+keep_options = ["--server", "--log-level"]
+leave = ["-c", "--continue"]
+leave_options = ["-s", "-p", "--prompt"]
+keep_source = "opencode --help, opencode 2.5.1"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "approval"
+message = "Waits for permission."
+all = ["△ Permission required", "Allow once", "Reject", "⇆ select", "enter confirm"]
+
+[screen.rule.answers]
+deny = { keys = ["esc"] }

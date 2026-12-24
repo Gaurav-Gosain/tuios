@@ -28,6 +28,8 @@ type task struct {
 	tone   ui.Tone
 	person string
 	points int
+	idS    string
+	ptsS   string
 }
 
 var boardNames = []string{"Backlog", "To do", "Doing", "Done"}
@@ -55,23 +57,30 @@ func newBoardDemo() Demo {
 	d := &boardDemo{}
 	d.cols = [4][]task{
 		{
-			{101, "Pick a name for the plugin store", "design", ui.Accent, "Ada Kestrel", 2},
-			{102, "Read the scroll speed from the config", "config", ui.Info, "Sam Ortiz", 1},
-			{103, "Measure the cost of a cold start", "perf", ui.Warning, "Mira Vale", 3},
+			{id: 101, title: "Pick a name for the plugin store", tag: "design", tone: ui.Accent, person: "Ada Kestrel", points: 2},
+			{id: 102, title: "Read the scroll speed from the config", tag: "config", tone: ui.Info, person: "Sam Ortiz", points: 1},
+			{id: 103, title: "Measure the cost of a cold start", tag: "perf", tone: ui.Warning, person: "Mira Vale", points: 3},
 		},
 		{
-			{104, "Fix the focus ring after a close", "bug", ui.Danger, "Sam Ortiz", 2},
-			{105, "Theme picker with a live preview", "feature", ui.Success, "Ada Kestrel", 5},
-			{106, "Keys for the task board", "a11y", ui.Info, "Lee Park", 2},
+			{id: 104, title: "Fix the focus ring after a close", tag: "bug", tone: ui.Danger, person: "Sam Ortiz", points: 2},
+			{id: 105, title: "Theme picker with a live preview", tag: "feature", tone: ui.Success, person: "Ada Kestrel", points: 5},
+			{id: 106, title: "Keys for the task board", tag: "a11y", tone: ui.Info, person: "Lee Park", points: 2},
 		},
 		{
-			{107, "Exit motion for every overlay", "motion", ui.Accent, "Mira Vale", 3},
-			{108, "Glide the toast stack", "motion", ui.Accent, "Lee Park", 2},
+			{id: 107, title: "Exit motion for every overlay", tag: "motion", tone: ui.Accent, person: "Mira Vale", points: 3},
+			{id: 108, title: "Glide the toast stack", tag: "motion", tone: ui.Accent, person: "Lee Park", points: 2},
 		},
 		{
-			{109, "Palette hover", "bug", ui.Danger, "Ada Kestrel", 1},
-			{110, "Zero allocations per frame", "perf", ui.Warning, "Sam Ortiz", 8},
+			{id: 109, title: "Palette hover", tag: "bug", tone: ui.Danger, person: "Ada Kestrel", points: 1},
+			{id: 110, title: "Zero allocations per frame", tag: "perf", tone: ui.Warning, person: "Sam Ortiz", points: 8},
 		},
+	}
+	for c := range d.cols {
+		for i := range d.cols[c] {
+			t := &d.cols[c][i]
+			t.idS = "#" + strconv.Itoa(t.id)
+			t.ptsS = strconv.Itoa(t.points) + " pt"
+		}
 	}
 	d.col, d.row = 1, 0
 	return d
@@ -219,7 +228,7 @@ func (d *boardDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if msg == "" {
 		msg = "Drag a card, or press shift and an arrow to move the selected card."
 	}
-	kit.Hints(f, cell.Rect{X: foot.X, Y: foot.Y, W: foot.W/2 + 10, H: 1}, boardHints, 2)
+	textHints(f, cell.Rect{X: foot.X, Y: foot.Y, W: max(0, foot.W-ui.Width(msg)-3), H: 1}, boardHints, 2)
 	f.TextR(foot.X+foot.W, foot.Y, msg, f.Style(ui.TextMuted, 0))
 	if d.drag && d.moved > 0 {
 		d.drawGhost(f, r)
@@ -237,7 +246,7 @@ func (d *boardDemo) drawColumn(f *ui.Frame, c int, r cell.Rect) {
 	defer f.Restore(prev)
 	n := len(d.cols[c])
 	f.Text(r.X+2, r.Y+1, boardNames[c], f.Style(ui.TextStrong, 0), r.W-8)
-	f.TextR(r.X+r.W-2, r.Y+1, strconv.Itoa(n), f.Style(boardCount, 0))
+	f.TextR(r.X+r.W-2, r.Y+1, smallInt(n), f.Style(boardCount, 0))
 	d.cards[c] = d.cards[c][:0]
 	y := r.Y + 3
 	slot := 0
@@ -303,10 +312,10 @@ func (d *boardDemo) drawCard(f *ui.Frame, r cell.Rect, t task, sel bool, id hit.
 	f.TextCut(r.X+2, r.Y, t.title, f.Style(ui.TextInk, st), r.W-4)
 	x := r.X + 2
 	x += kit.Badge(f, x, r.Y+2, t.tag, t.tone) + 1
-	f.Text(x, r.Y+2, "#"+strconv.Itoa(t.id), f.Style(boardID, st), 6)
+	f.Text(x, r.Y+2, t.idS, f.Style(boardID, st), 6)
 	end := r.X + r.W - 2
 	kit.Avatar(f, end-kit.AvatarWidth, r.Y+2, t.person)
-	f.TextR(end-kit.AvatarWidth-1, r.Y+2, strconv.Itoa(t.points)+" pt", f.Style(boardID, st))
+	f.TextR(end-kit.AvatarWidth-1, r.Y+2, t.ptsS, f.Style(boardID, st))
 	f.Restore(prev)
 }
 

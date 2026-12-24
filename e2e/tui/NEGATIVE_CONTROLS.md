@@ -3057,6 +3057,7 @@ session's text.
 | Enter does not focus the pane | `NavigatorActivate`: the `focusWindowByID` call cut | `TestNavigatorFindsAPaneByScreenText` ("enter switched to work but left the focus on ...") | **caught** |
 | The other machines are not listed | `navigatorSessions`: the `FederationHosts` loop given no hosts | `TestNavigatorListsAHostPane` ("the navigator never showed" far-shell @ build) | **caught** |
 | The daemon does not check pane grants | `dispatchVerbLine`: the `checkGrants` call cut | `TestListWindowsAllHoldsToTheReadGrant` ("a pane holding read alone listed the other session") | **caught** |
+| A close leaves the navigator | `NavigatorCloseSelected`: a `CloseNavigator` call first | `TestNavigatorActionsComeBack` ("cancel did not come back to the navigator") | **caught** |
 
 ### Review fixes for the navigator
 
@@ -4458,26 +4459,42 @@ least one of them:
 
 ## Reflow scratch released by the cleanup sweep
 
-`TestReflowScratchReleasedBySweep` starts two daemons with `--pprof`, one with `TUIOS_CLEANUP_SECONDS=1` and one with 3600. Each gets four panes at 200x60 holding one 108 KB line, and each pane is resized 190, 200, 190 columns wide. After three seconds the daemon that sweeps must hold less heap than the other by at least half a 190x60 screen of cells per pane (2493 KiB in all). It released 46200 KiB, 11550 KiB a pane: the spare block and the decoded history rows of a line that wraps through 240 rows of history. A resize to 150 columns must then lay every pane out byte for byte as the daemon that kept its buffers does, the rows of the line 150 columns wide and reading back as the end of the line.
+Both daemons resize four panes from 200 to 190, 200 and 190 columns.
+Each pane holds a 108 KB line. One daemon sweeps every second. The other waits an hour.
+The test compares the lowest heap use before and after the resizes.
+Each daemon can keep at most 2493 KiB more. Both must wrap the same text at 150 columns.
 
-The controls were run on 2026-10-15 on the branch perf/release-reflow-scratch.
+A history save used to call `CellAt` for every cell.
+The grid cached one decoded row for every temporary row that the save allocated.
+At 190 columns, three 21760-byte rows fit in a 64 KiB span on Linux amd64.
+The cached rows kept the spans in use after the temporary rows died.
+Saving four 190×60 panes without resizing increased `HeapAlloc` by 5105 KiB and `HeapInuse` by 10240 KiB.
+Decoding directly into the saved rows reduced both increases to 0 KiB.
 
-| Control | How | Tests that fail | Verdict |
-| --- | --- | --- | --- |
-| No release in the sweep | `cleanupLoop`: the `d.releaseReflowScratch()` call cut | `TestReflowScratchReleasedBySweep`: "the sweep released 56 KiB of heap across 4 panes, want at least 2493 KiB" (80864 KiB without a sweep, 80808 KiB with one) | **caught** |
-| A release that drops the screen too | `ReleaseReflowScratch`: also sets the main screen's grid to a new empty one | `TestReflowScratchReleasedBySweep`: "after the sweep, a resize to 150 columns laid pane 0 out differently from a daemon that kept its buffers": the swept pane shows numbers from 18167, the kept one from 18567 | **caught** |
-| A release outside the terminal lock | `releaseReflowScratch`: the `terminalMu` lock and unlock cut, binary built with `-race`, `GORACE=log_path=...` | the test passes, and the race detector reports a data race between the sweep and `Screen.reflow` (`reflow.go:468`). With the lock it reports none in the same run | **caught** (by the race detector, not by the test) |
+| Control on Linux, 2026-12-24 | Result |
+| --- | --- |
+| Clear the copied row before saving it. | `TestCaptureHistoryMatchesCellReads` detected a difference from the main screen. |
+| Read the cells through `CellAt` in `CaptureHistory`. | `TestCaptureHistoryLeavesGridCold` counted 65 extra allocations for 60 rows. |
+| Make `putReflowScratch` keep each buffer in a package variable. | `TestReflowScratchReleasedBySweep` failed. The daemons kept 155928 and 161744 KiB above the baseline. |
 
 ## Client emulator buffers released by the maintenance tick
 
-`TestClientReleasesEmulatorScratch` starts two daemons with `--pprof` and `TUIOS_CLEANUP_SECONDS=3600`, and attaches one client to each with `--pprof`: one client with `TUIOS_CLEANUP_SECONDS=1`, the other with 3600. Each client opens four tiled panes in a 240x72 terminal, every pane prints one 108 KB line, and the terminal is resized 220, 240, 220 columns wide. After three seconds the client that releases must hold less heap than the other by at least half a 120x36 pane of cells per pane (945 KiB in all). It released 15568 KiB, 3892 KiB a pane. Every pane then runs a full-screen program and exits, and after three more seconds the client that releases must hold fewer bytes in vt grid slabs, by half a 120x36 pane of 8-byte cells per pane (67 KiB). The test reads those bytes from the heap profile by allocating function, with the clients under `GODEBUG=memprofilerate=4096`. It released 120 KiB in each of three runs on Linux. A resize back to 240 columns must then draw byte for byte, styles included, as the client that kept its buffers. So must a program that draws CORNER at the bottom right, waits two seconds on the alternate screen while a release runs, and draws AGAIN at the top left, and the shell's screen once it exits.
+`TestClientReleasesEmulatorScratch` gives each client four tiled panes at 240×72.
+Each pane prints a 108 KB line. Both clients resize to 220, 240 and 220 columns.
+Each client must retain at most 945 KiB of reflow buffers.
+The test sets `GODEBUG=memprofilerate=4096`. Two collections clear the pool.
+Two more allow for the delay in the heap profile.
+The test counts live bytes from `decodeRows`, `appendReflowRows` and `newPlan`.
+Only one client runs maintenance during the test.
+It must release at least 67 KiB more grid memory after all four programs leave the alternate screen.
+The test compares styled output after a resize, during another full-screen program and after the shell returns.
 
-The controls were run on 2026-10-16 on macOS on the branch perf/client-release-scratch. Each control is a text replacement on the branch, built to its own binary, with the file restored after the build.
+The first two controls ran on Linux on 2026-12-24. The others ran on macOS on 2026-10-16.
 
 | Control | How | Tests that fail | Verdict |
 | --- | --- | --- | --- |
-| No release on the tick | `handleMsg`: the `m.releaseEmulatorScratch(time.Time(msg))` call cut from the `TickerMsg` case | `TestClientReleasesEmulatorScratch`: "the client released -416 KiB of reflow scratch across 4 panes, want at least 945 KiB". The build before the change (`upstream/main` at `ce82a422`) fails the same way, with 208 KiB | **caught** |
-| No alternate screen release | `TryReleaseEmulatorScratch`: the `ReleaseAltScreen` call cut | `TestClientReleasesEmulatorScratch`: "the client released 16 KiB of alternate screen across 4 panes, want at least 945 KiB". Run again on Linux with the bar halved: "the client released -248 KiB of alternate screen across 4 panes, want at least 472 KiB". With the slab measure, three runs on Linux: "the client released 0 KiB of alternate screen across 4 panes, want at least 67 KiB", then 0 KiB and 14 KiB | **caught** |
+| Retain reflow buffers | Make `putReflowScratch` keep each buffer in a package variable. | `TestClientReleasesEmulatorScratch` measured 50253 and 50238 KiB. The limit is 945 KiB per client. | **caught** |
+| Keep the alternate screen | Remove `ReleaseAltScreen` from `TryReleaseEmulatorScratch`. | `TestClientReleasesEmulatorScratch` measured 0 KiB released. The minimum is 67 KiB. | **caught** |
 | A release while the alternate screen is shown | `ReleaseAltScreen` (`vt/emulator.go`): the check for the alternate screen being shown cut | `TestClientReleasesEmulatorScratch`: "with a full-screen program on the alternate screen, the client that released drew row 14 differently from a client that kept its buffers": the release blanked CORNER, and AGAIN drew over a blank screen | **caught** |
 | A release that drops the screen too | `ReleaseReflowScratch` (`vt/reflow.go`): also clears the main screen's rows | `TestClientReleasesEmulatorScratch`: "the releasing client never showed ALT2DONE in every pane". The client's output writer panics on the next line ("slice bounds out of range [:53] with capacity 0" in `rotateWholeScreenUp`) | **caught** |
 | A release outside the I/O lock | `TryReleaseEmulatorScratch`: the `ioMu.TryLock` and `Unlock` cut, binary built with `-race`, `GORACE=log_path=...` | the test passes, and the race detector reports a data race between `ReleaseAltScreen` on the UI goroutine and `setAltScreenMode` in the window's output writer. With the lock, the same run on a `-race` binary reports none | **caught** (by the race detector, not by the test) |
@@ -9877,7 +9894,7 @@ Run on 2026-10-22, one change each, one run each:
 | A process with a plugin's token is the plugin on the herdr socket | `bindPeerPluginToken` returns at once | `TestPluginTokenHoldsTheCaller` ("disable over the herdr socket with the token: <nil>") | **caught** |
 | `pane-grants` takes the plugin token | `plugin_id` and `plugin_token` dropped from the verb's parameters | `TestPluginTokenHoldsTheCaller` ("read, which the plugin holds ... exit status 1") | **caught** |
 | No key on a row allows | Enter on the Allow row allows | `TestNativePluginApproval` ("Enter on Allow did not ask for the word") | **caught** |
-| Keys as the dialog opens answer nothing | `pluginApprovalSettled` always true | `TestPluginApprovalTakesOnlyTheTypedWord` ("keys in the first half second answered the dialog") | **caught** |
+| Keys as the dialog opens answer nothing | `dialogWaits` always false | `TestPluginApprovalTakesOnlyTheTypedWord` ("keys in the first half second answered the dialog") | **caught** |
 | `approve` asks every daemon first | `confirmPerson` cut from `approve` | `TestPluginApprovalAsksEveryDaemon` ("a pane approved a plugin", "a pane wrote an approval") | **caught** |
 | The submit key is checked again | the submit guard of `send-text` returns nil | `TestNativePluginApproval` ("submit exited 0", "the submit key answered the prompt") | **caught** |
 | A long name cannot push the answers off | `ShownName` keeps the name whole and the title line wraps | `TestPluginApprovalDialogFits` ("the dialog lost \"Not now\" on a 24-row screen") | **caught** |
@@ -10400,7 +10417,7 @@ go test -count=1 -run '^TestWireCarriesAnOpenCluster$' ./internal/session/
 - `TestDaemonUpgradeFallsBackToPreviousBinary`: with `knob handoff_fail=error`, and with `knob handoff_fail=hang` and a 1.5 s watchdog, the new image cannot adopt the panes. The daemon comes back on `handoff/tuios.prev`, the binary it kept at start, with the same pid and every pane's pid, says it is the fallback, and the counter has no gap.
 - `TestDaemonUpgradeQueuesCLICallsDuringSwap`: `tuios call hello` in a loop through an upgrade held for a second between the manifest write and the exec. None of 70-odd calls fails; calls are answered by each image, and some that started while the daemon was stopped waited in the backlog and were answered by the new one.
 - `TestDaemonUpgradeRefusesWhileVerifyFanRuns`: an upgrade asked for while `fan verify` runs a 4 s check is refused with "a fan check is running", the image is unchanged, and the check's result still arrives as `2 of 2 passed`.
-- `TestDaemonUpgradeRefusesWhileHookOrPluginRuns`: an upgrade asked for while an `after-new-window` hook runs `sleep 4` is refused with "the after-new-window hook is running", and while a plugin action runs `sleep 4` with "a command of plugin e2e.slow is running"; the image is unchanged, and once the command has finished the same upgrade goes through.
+- `TestDaemonUpgradeRefusesWhileHookOrPluginRuns`: an upgrade asked for while an `after-new-window` hook runs `sleep 4` is refused with "the after-new-window hook is running", and while a plugin action runs `sleep 4` with "Plugin e2e.slow is running wait (sh)"; the image is unchanged, and once the command has finished the same upgrade goes through.
 - `TestDaemonUpgradeEndsWhenFallbackExecFails`: the new image hangs in adoption (`knob handoff_fail=hang`, a 1.5 s watchdog), and `handoff/tuios.prev` is removed during a 1.5 s hold before the exec, so the fallback exec fails. The daemon must exit, and the pane's process with it, within 20 s.
 - `TestDaemonUpgradePreflightRefusals`: a copy of tuios with mode 0775 is refused with "can be written by its group or by others (mode 0775) ... chmod go-w"; a script that prints `hello` with "so it is not a tuios this daemon can upgrade to. Check the path names a tuios binary"; a script that answers for `plan9` with "is built for plan9, and this daemon runs on darwin. Upgrade to a tuios built for darwin". The image is unchanged each time. The `owned by another user` subtest runs only as root: it gives a copy of tuios to uid 65534 and expects "is owned by user 65534, not by you or root, so this daemon will not run it". Since 2026-10-30 two fake tuios builds that read only handoff v1, and only the version after this one, are refused with "cannot read this daemon's state" and a pointer to `restart-server`, and the anchor pane keeps its pid.
 - `TestDaemonUpgradeFallsBackAfterInstallerReplacesBinary` (Linux only): the daemon runs a copy of tuios, a new file is renamed over that path as `install.sh` does, and the upgrade to that path fails to adopt on purpose (`knob handoff_fail=error`). The fallback must exec the old, now nameless, inode through the descriptor of `/proc/self/exe` kept at start: same daemon pid and pane pids, `fallback` set, `/proc/<pid>/exe` reading `<path> (deleted)`, and no gap in the pane's counter. On Linux `TestDaemonUpgradeFallsBackToPreviousBinary` also goes through the descriptor, and checks the image runs the binary it ran before; `TestDaemonUpgradeEndsWhenFallbackExecFails` skips there, since a held descriptor cannot be taken away from outside.
@@ -10419,7 +10436,7 @@ Run on 2026-10-17 on macOS arm64, one build per control; the rows dated 2026-10-
 | Close and rebind the listener | the main socket is left out of the manifest, closed and unlinked before the exec, and bound again by the new image | `TestDaemonUpgradeQueuesCLICallsDuringSwap`: "1 of 72 calls made during the upgrade failed" | **caught** |
 | No refusal for a pipe the daemon reads | the `d.pipes.first()` check in `handoffRefusal` cut | `TestDaemonUpgradeRefusesWhileVerifyFanRuns`: "the upgrade was not refused while a fan check ran: <nil>", "the fan check's result did not arrive as passed" | **caught** |
 | No hold for a hook (2026-10-28) | drop `m.SetHold(d.pipes.hold)` in `loadHooks` | `TestDaemonUpgradeRefusesWhileHookOrPluginRuns/hook`, 2 runs of 2: "the upgrade was not refused while the hook ran (want \"the after-new-window hook is running\"): <nil>" | **caught** |
-| No hold for a plugin command (2026-10-28) | drop the `runner.Hold` assignment in `newPluginHost` | `TestDaemonUpgradeRefusesWhileHookOrPluginRuns/plugin`, 2 runs of 2: "the upgrade was not refused while the plugin ran (want \"a command of plugin e2e.slow is running\"): <nil>" | **caught** |
+| No hold for a plugin command (2026-10-28) | drop the `runner.Hold` assignment in `newPluginHost` | `TestDaemonUpgradeRefusesWhileHookOrPluginRuns/plugin`, 2 runs of 2: "the upgrade was not refused while the plugin ran (want \"Plugin e2e.slow is running wait (sh)\"): <nil>" | **caught** |
 | The watchdog does not exit after a failed fallback (2026-10-28) | drop `os.Exit(1)` from the watchdog in `adoptFallback.watch` | `TestDaemonUpgradeEndsWhenFallbackExecFails`, 2 runs of 2: "the daemon (pid N) still runs 20s after its fallback exec failed, holding the panes and serving nothing", and the same for the pane's process | **caught** |
 | No owner and mode check (2026-11-02, Linux) | the `checkBinaryInfo` refusal in `preflightOpen` cut | `TestDaemonUpgradePreflightRefusals/group-writable`: "live_upgrade_test.go:910: ASSERTION: the upgrade to /tmp/TestDaemonUpgradePreflightRefusalsgroup-writable2641134284/002/second/tuios was not refused with \"can be written by its group or by others (mode 0775), so this daemon will not run it. Make it writable only by its owner: chmod go-w\": <nil>", and the daemon moved to the new image | **caught** |
 | The old refusal wording (2026-10-28) | the "not its answer" and "is a tuios for" messages put back in `preflightBinary` | `TestDaemonUpgradePreflightRefusals/no_answer` and `/another_system`, 2 runs of 2: refused, but "was not refused with \"... Check the path names a tuios binary\"" and "... Upgrade to a tuios built for darwin" | **caught** |
@@ -10668,7 +10685,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_E2E_OLD_BIN=/path/to/tuios-v0.12.
 
 ### A quiesced pane is frozen
 
-- `TestSelfExecFreezesPaneDuringHandoff`: a probe pane turns on modes 2048 and 2031 and prints, through `cat -v`, every reply it hears, and on `SIGWINCH` or `SIGUSR1` the size the kernel gives it. A `test-handoff` is held 2.5 s between the manifest and the exec, and in the hold a `resize` to 117x33 and a `stream-pane` with a light `viewer` report go out on connections opened before the handoff; the test checks the old image answered them. After the exec the pane must be the size it was written down at, the kernel must give the program the same size, and the program must have heard no size report, no `SIGWINCH` and no scheme report in the span. A resize and a light push to the new image must then reach the program.
+- `TestSelfExecFreezesPaneDuringHandoff`: a probe pane turns on modes 2048 and 2031 and prints, through `cat -v`, every reply it hears, and on `SIGWINCH` or `SIGUSR1` the size the kernel gives it. A `test-handoff` is held 2.5 s between the manifest and the exec, and in the hold a `resize` to 117x33 and a `stream-pane` with a light `viewer` report go out on connections opened before the handoff; the test checks the old image refused them with `upgrade_try_again`. After the exec the pane must be the size it was written down at, the kernel must give the program the same size, and the program must have heard no size report, no `SIGWINCH` and no scheme report in the span. A resize and a light push to the new image must then reach the program.
 - `TestHandoffPutBackAppliesWhatWasHeld`: the same calls in the hold of a handoff to a copy of the binary, which is replaced in the hold by a script that is not a tuios, so the exec runs the preflight again, it fails, and the daemon is put back with its clients attached. The pane must then be 117x33, the kernel must give the program 117x33, and the program's last size report must be 33x117 and its last scheme report light.
 
 Run on 2026-10-17 on macOS arm64 (Darwin 27, Go 1.26.9) against feat/live-handoff, one build per control. The first two controls were run again on 2026-10-31 (Go 1.27.3) against `pr/live-handoff-5`, where this fix follows the keeper, and were caught with the same messages.
@@ -10689,7 +10706,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
 
 ### Hooks are held across a handoff
 
-- `TestHandoffHoldsHooks`: an `after-workspace-switch` hook sleeps 3 s and appends to a file. A `select-workspace` on a connection opened before the handoff, answered by the old image, lands in a 1.5 s hold between the manifest and the exec. "exec": after the handoff, once the hook would have ended, the daemon must have no `<defunct>` child and the file must be empty. "put back": the binary is replaced in the hold, the handoff is put back, and the hook must run once.
+- `TestHandoffHoldsHooks`: an `after-workspace-switch` hook sleeps 3 s and appends to a file. A `select-workspace` on a connection opened before the handoff lands in a 1.5 s hold between the manifest and the exec. "exec": the old image refuses it with `upgrade_try_again`. After the handoff, once the hook would have ended, the daemon must have no `<defunct>` child and the file must be empty. "put back": the binary is replaced in the hold, the handoff is put back, and the switch and its hook must run once.
 
 The hooks wait on the pipe holds of `handoff_refuse.go`, which shut once the panes are frozen; there is no hold of their own in the hooks manager. Run on 2026-10-31 on macOS arm64 (Darwin 27, Go 1.27.3) against `pr/live-handoff-5`, one build per control.
 
@@ -10701,6 +10718,47 @@ The hooks wait on the pipe holds of `handoff_refuse.go`, which shut once the pan
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestHandoffHoldsHooks$' .
 ```
+
+### Requests during a handoff
+
+- `TestDaemonUpgradeKeepsWhatItAnswered`: loops send mail, take holds, add tasks and push states on open connections across a `test-handoff` held 300 ms. Each request answered ok must be in the new image, and each one refused with `upgrade_try_again` must be absent. A `VerbClient` that sends mail through the same handoff must see no error, and each message must arrive once.
+- `TestDaemonUpgradePutBackServesHeldRequests`: a call made in the hold of a handoff that is put back is answered ok by the same daemon on the same connection, and its message is there.
+
+Run on 2026-12-22 on Linux amd64, 3 runs of 3.
+
+| Control | How | Test that fails | Verdict |
+| --- | --- | --- | --- |
+| Requests are answered after the manifest is written | `d.requests.shut` cut from `prepare` | `TestDaemonUpgradeKeepsWhatItAnswered`: "mail: 15 of 64 calls answered ok are not in the new daemon", the same for holds, tasks and resent mail, "the last state push answered was push-0038, and the new daemon has: … push-0023"; `TestDaemonUpgradePutBackServesHeldRequests` | **caught** |
+
+The gate now stops the requests of `TestSelfExecFreezesPaneDuringHandoff` and `TestHandoffHoldsHooks/exec` before they reach a pane or a hook, so those tests no longer reach the controls above that cut the pane freeze, the colour hold and the hook hold. The put-back halves run the same calls after the put-back.
+
+### Queued messages and paste buffers over a handoff
+
+- `TestDaemonUpgradeKeepsQueuedMessages`: two messages wait for a working agent. After a handoff the new image lists the same messages, gives a third one a new id, and types each once as the agent rests. Then five handoffs start at different moments of the typing of a message, and the agent takes each message one time.
+- `TestDaemonUpgradeKeepsAStalledMessage`: a message the agent left in its input box is still stalled in the new image, is not typed again, and leaves the queue when the agent takes it.
+- `TestDaemonUpgradeKeepsPasteBuffers`: automatic, named and binary paste buffers are the same after a handoff, and the next automatic buffer gets a new number.
+
+Run on 2026-12-22 on Linux amd64.
+
+| Control | How | Test that fails | Verdict |
+| --- | --- | --- | --- |
+| The queue is not restored | `d.queue.restore` cut from `adopt` | both: "the new daemon lists []" and "the new daemon does not list the stalled message" | **caught** |
+| The buffers are not restored | `d.restoreBuffers` cut from `adopt` | `TestDaemonUpgradeKeepsPasteBuffers`: "the new daemon lists" no buffer | **caught** |
+| A message sent just before the handoff is carried as waiting | `agentQueues.handoffState` does not look at `submitted` | `TestDaemonUpgradeKeepsQueuedMessages`: "the queue is empty" times out | **caught** |
+
+### A slow disk
+
+The knob `fsync_ms` holds each fsync of a save for that time. A save has two, one for the file and one for its folder.
+
+- `TestDaemonUpgradeKeepsQueuedMessagesOnASlowDisk`: `TestDaemonUpgradeKeepsQueuedMessages` with 1.5 s for each fsync.
+- `TestDaemonUpgradeWaitsForASlowDiskAndTakesKeys`: an upgrade starts while a save of 8 s runs. Keys typed during the wait reach the pane and the screen, and the new image has the saved change.
+- `TestKillServerOnASlowDiskLosesNothing`: the daemon stops while a save of 16 s runs and a newer one waits for it. `kill-server` says that it waits, and the next daemon has both changes.
+
+Run on 2026-12-24 on Linux amd64. The control is the code from before the change, with only the knob added.
+
+| Control | Test that fails | Verdict |
+| --- | --- | --- |
+| Saves keep their fsync during the upgrade and the stop | both upgrade tests: "the daemon could not confirm all saves"; `TestKillServerOnASlowDiskLosesNothing`: "the next daemon lost a change" | **caught** |
 
 ### An upgrade runs the binary it checked
 
@@ -17765,8 +17823,7 @@ Repeat from `e2e/tui` with
 `--no-animations` to a session with a shell and upgrades the daemon to this
 tree built as v99.1.0. With the default option, the client's pid then runs
 that binary as `--no-animations=true attach --after-upgrade=v99.1.0 --
-SESSION`, says "The daemon was upgraded to v99.1.0. This window runs it
-too.", the shell keeps its pid, and a line typed reaches it. With
+SESSION`, the shell keeps its pid, and a line typed reaches it. With
 `daemon.client_follows_upgrade = false` the client keeps its command line and
 reattaches as before.
 
@@ -20776,14 +20833,16 @@ Repeat from `e2e/tui` with
 
 An idle client and its daemon run with GOGC=off, so a trim is their only
 collection. Each must trim what the start of three shells left, and then trim
-again after a burst of 30,000 lines. The second trim comes inside memtrim's
-30 s minimum interval, so it must wait for the interval to end. After the
-burst each process must fall 1 MiB below its peak and count a new trim.
+again after a burst of 200,000 lines. The burst exceeds the 2 MiB trim floor.
+The second request must wait for the 30 s interval to end.
+The test reads the heap after the idle check to avoid allocations during the check.
+After the burst each process must fall 1 MiB below its peak and count a new trim.
 
 Run on 2026-11-24 and 2026-11-25 on Linux (amd64), on 2 cores and on 1.
 
 | Control | The test fails with | Result |
 |---------|---------------------|--------|
+| Skip the call to `rearm` during the interval (Linux, 2026-12-24). | Both processes counted one trim before the burst and one in total. | **caught** |
 | minExcess back at 32 MB (a build of main before the change) | "the idle client never gave 2 MiB of its heap back after the burst" | **caught** |
 | minExcess back at 32 MB (a build of main before the change) | "the idle client and daemon did not both give 2 MiB of their heap back after the burst" | **caught** |
 | The test before the 2026-11-25 change, on main, with the burst sent 6 s after the setup (a scratch copy) | "did not both give 2 MiB of their heap back after the burst", with "daemon: private dirty peak 21980 KiB, lowest after it 21980 KiB", as on the CI runner | **reproduced** |
@@ -21114,6 +21173,7 @@ placeholders, and zooms, drags and fits the picture.
 |---------|----------|--------|
 | A build of main, where + and - only shrank the picture from the fit | placements: "the wheel over the picture did not zoom it"; placeholders: "the image view made no virtual placement" | **caught** |
 | The placeholder fit box not capped at 297 cells | placeholders on a wide screen: "the fit box is 380x107 cells, more than the 297 placeholder cells can name" | **caught** |
+| A build of main, where a zoom step rounds the picture to whole cells | placements: "the zoom placed no part of a copy with a margin" | **caught** |
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitImageViewZooms$' -v .`.
@@ -22198,6 +22258,26 @@ The artifact is `app-model.txt` under `TUIOS_E2E_FRAMES`. Repeat from
 `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAppModelAnswersAnApprovalOverSSH$' -v .`.
 
+## The apps' model reads a conversation (internal/appui)
+
+`TestAppModelReadsAConversationOverSSH` (`app_transcript_test.go`) drives
+`appui.Model` and `appui.Conversation` over the phone's SSH link. A device
+that may only list is told that `transcripts` is missing and in which table.
+After the grant, the app reads 250 lines page by page, hears that the agent
+wrote 130 more, and reads those. It holds each line once, in order.
+
+Run on 2026-12-22 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `MissingGrant` in `internal/appui/conversation.go` returns an empty `Grant` | `TestAppModelReadsAConversationOverSSH` | `with "list" the refusal names [] in ""` | caught |
+| The `EventTranscript` case is cut from `Model.Apply` | `TestAppModelReadsAConversationOverSSH` | `the app hears of new lines` | caught |
+| `TakeOlder` adds a page below the held entries | `TestAppModelReadsAConversationOverSSH` | `the whole conversation: the app holds 250 entries, want 250 in order` | caught |
+
+The artifact is `app-transcript.txt` under `TUIOS_E2E_FRAMES`. Repeat from
+`e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAppModelReadsAConversationOverSSH$' -v .`.
+
 ## TestHeadlessSessionActions
 
 With no TUI client, run-command runs the session, dispatch and screenshot actions
@@ -23031,6 +23111,71 @@ Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at bfb470483 with
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImagesByHash$' .
 ```
 
+`TestTRPImageAfterFarHistory` (`trp_chafa_test.go`) attaches a client to a far session that already printed 5000 lines. The `connect` subtest attaches with `tuios connect`. The `host` subtest links the far machine as a TRP host and attaches with `attach --host`, as the sidebar does. A far pane shows a chafa-style image: raw RGBA (`f=32`), no image id, a first command with no payload and a last command with no payload. It shows the image once, then floods the pane with 200000 lines, then shows the image again. A third show is followed by a 1.8 MB flood that rewrites row 30 and does not scroll. The server must send it as screen state, and its log must show at least 1 MB skipped. Screen state painted the client from a cleared screen (ED 2), which took the picture off the client. Each time the picture must have the source pixels and sit on the 8 rows right above the line printed after it. On both paths, the second time the server must send the image by reference. The artifact is `trp-image-far-history.txt`, with the client log, the server log and the host commands, and `trp-image-far-history-*.png` for each show.
+
+Run on 2026-12-21 on Linux, real backend, over main at dfe659df6 with the change not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A placement counts rows in the client emulator only | the change to `internal/app` reverted, so `setupKittyPassthrough` in `kitty_passthrough_lifecycle.go` reads `win.Terminal.ScrollbackLen()` again | both subtests: "the line after the image is on row 9, so the picture belongs on row 1; the host has []" (row 18 and row 10 on the host link) | **caught** |
+| Screen state clears the screen | `Repaint` in `trp/state/state.go` writes `ESC [H ESC [2J` again for a whole screen | show C, both subtests: "show C: the picture is not on the rows the image took", the host has [] | **caught** |
+| No screen state while a picture is on screen | `behind` in `internal/trpserver/state.go` returns `false, 0` at once | show C, both subtests: "screen state skipped 0 bytes of the 1.8 MB flood, want at least 1 MB" | **caught** |
+| The host link relays the raw daemon stream | `hostLink.OpenStream` in `internal/trpclient/link.go` ignores `Attach`, so the attach goes over an ordinary link stream | `host`: "the server did not send the second image by reference" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImageAfterFarHistory$' .
+```
+
+`TestTRPChafaAnimation` (`trp_chafa_test.go`) plays a GIF on a far pane the way chafa 1.18.3 does, over `tuios connect` and over a TRP host attached with `attach --host`. The stream has the shape of a recording of `chafa -f kitty`: the cursor moves down and back up to make room, SCOSC (`CSI s`) saves it, and each frame is a new image with no id, followed by SCORC (`CSI u`) before the next one. Eleven frames of 160x96 RGBA play twice. The server gets a budget of three frames (`trp_image_budget` test knob). The server log must never say it had no room for an image, and every picture on the host must sit on the 6 rows and 16 columns right above the line printed after the GIF, with the last frame among them. The artifact is `trp-chafa-animation.txt`, with the client log, the server log and the host commands, and `trp-chafa-animation.png`.
+
+Run on 2026-12-21 on Linux, real backend, over the branch at f7de6c067 with the change not yet committed. A replay of the real recording (162 frames, 150 MB) over `tuios connect` before the change left a ghost frame 24 columns right and 8 rows down from the GIF, the step the staircase on the client showed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The server gives up when the budget is full | `cutImages` in `internal/trpserver/images.go` does not call `DropOldestImage` | both subtests: "the server ran out of room for the frames and sent them in the output", and on `connect` also "a picture is not where the GIF plays" | **caught** |
+| The ring drop and the saved cursor in the keyframe both reverted | as above, and `defaultSaved` in `vt/snapshot/replay.go` returns true, so a keyframe drops the saved cursor | both subtests: "a picture is not where the GIF plays, or the last frame is not shown ... the last frame shown: false" | **caught** |
+
+The saved cursor alone is covered by `TestSnapshotVTRebuildsThePane` in `vt/snapshot`: with `defaultSaved` returning true, the `saved`, `saved-sco` and `saved-alt` cases fail with "saved cursor differs".
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPChafaAnimation$' .
+```
+
+`TestTRPChafaPictureAfterGIF` (`trp_chafa_test.go`) plays the same kind of GIF in one far pane, then shows a 240x120 picture with a chafa-style stream in a second pane of the same session, over a TRP host attached with `attach --host`. The server gets a budget of three GIF frames (`trp_image_budget` test knob), so the picture fits only when the server drops frames that the other pane holds. The host must get the picture's own pixels on the 6 rows right above the line printed after it, and the server log must never say it had no room for an image. The artifact is `trp-chafa-picture-after-gif.txt`, with the server log and the host commands, and `trp-chafa-picture-after-gif.png`.
+
+Run on 2026-12-21 on Linux, real backend. A replay of real chafa 1.18.3 recordings of two 1920x1080 PNG screenshots, after the real GIF recording played in another pane, left the second pane blank before the change. The server log said it had no room for the 8 MB pictures, as the log of the far server did when the owner reported it.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Only the pane that needs room drops its images | the build of c593cfbd7, where `cutImages` calls `DropOldestImage` on its own ring only | "the picture is not on the rows above the line after it" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPChafaPictureAfterGIF$' .
+```
+
+## Kitty temp medium
+
+`TestKittyImageGoesToALocalTerminalInAFile` (`kitty_temp_medium_test.go`) shows a 128000 byte raw image on a host terminal that answers the client's medium query (`i=5`) and reads the named file the way kitty does: it reads the file, removes it, and draws it. The picture must have the source pixels, the file must come in the medium, and the host must get no base64 payload of the image. The harness turns the medium off for every other test with `TUIOS_KITTY_MEDIUM=0`, because the tuitest emulator answers the query too.
+
+Run on 2026-12-21 on Linux, real backend.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The client never uses the medium | `tempMedium` in `internal/app/kitty_passthrough_forward.go` returns 0 | "the image never reached the host terminal in a file ... files read 0, base64 payload 170844 bytes" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKittyImageGoesToALocalTerminalInAFile
+
+`plugin_ui_event_test.go` links a native plugin that waits for approval and subscribes to `plugin-ui` from outside every pane and from a pane, then has a pane install a plugin with only a presence held. Run on 2026-12-08 on macOS, each control against the branch head with one change:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| A pane does not get the plugin-ui state | the `PluginUI` check cut from `eventInScope` | `TestPluginUIEventForThePersonsClient`: "a pane's subscription got the plugin-ui state" | **caught** |
+| A subscription gets the state at once | the preface event cut from `verbSubscribe` | `TestPluginUIEventForThePersonsClient`: "a subscription to plugin-ui got no state at once" | **caught** |
+| A change of the waiting plugins is an event | the `publishPluginUI` call cut from `notePluginAsks` | `TestPluginUIEventForThePersonsClient`: "after the allow the plugin-ui event still lists a plugin, or none came" | **caught** |
+| A presence with dialogs counts as a client that shows them | the presence clause cut from `dialogClients` | `TestPanePluginConfirmShownByAPresence`: "the install did not wait for the presence's dialog" | **caught** |
+| A presence without dialogs does not count, and an answer without upgrade_dialog is refused | in the test | checked on every run | **in the test** |
+
 ## Plugin UI for a client without an attach
 
 `plugin_ui_event_test.go` links a native plugin that waits for approval and subscribes to `plugin-ui` from outside every pane and from a pane, then has a pane install a plugin with only a presence held. Run on 2026-12-08 on macOS, each control against the branch head with one change:
@@ -23223,3 +23368,333 @@ The unit tests `TestHostileFileNeedsApproval` and `TestChangeBetweenViewAndAppro
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
   go test -count=1 -v -run '^(TestDirEnvNeedsApproval|TestSpawnHookChangesTheShell)$' .
 ```
+
+## The live review sees a first edit in any tracked folder
+
+The live review watched the top of the worktree, the git folders and the
+folders of files already in the diff. An edit in a folder with no change yet
+never woke it. `TestReviewIsLiveInAFolderWithNoChange` opens the review on a
+worktree changed only at the top, edits a tracked file in `pkg/deep` and then
+adds a file there, from outside the client.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The client binary from main, which watches no tracked folder outside the diff | `TestReviewIsLiveInAFolderWithNoChange` | "an edit in a folder with no change never reached the review": the header stays at 1 file, +2 -0 | caught |
+
+## The daemon drops the review cache when no client reads the review
+
+`TestReviewDropsItsCacheWhenIdle` sets `review_cache_idle_ms=1500`, opens the
+review on a 20000-line file rewritten, closes it and reads the daemon's
+memory until it is back within 6 MiB of where it was before the open.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The daemon binary from main, which keeps no cache to drop | `TestReviewDropsItsCacheWhenIdle` | "the daemon's memory went back near where it was before the review": before 64472 KiB, open 74412 KiB, still 77276 KiB | caught |
+
+## The review lights changed words and marks moved blocks
+
+`TestReviewMarksChangedWordsAndMovedBlocks` opens the review on a file where
+one line had two words changed with an unchanged word between them, and a
+function moved from the top to the bottom.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary from main, which marks no move | `TestReviewMarksChangedWordsAndMovedBlocks` | "the review never showed the edit and the move": the moved function shows as 6 lines removed and 6 added | caught |
+| The first word diff look, with plain changed words and a navy fill on moved lines | `TestReviewMarksChangedWordsAndMovedBlocks` (256, tokyonight, latte) | "only the changed words are bold" in all three, and "a moved line is filled louder than an added one" at 256 and in tokyonight | caught |
+## Quick look keeps the picture through a zoom
+
+`TestQuickLookZoomKeepsThePicture` opens a 2400x1600 picture in quick look on
+a kitty host, zooms it in wheel steps, drags it, fits it and zooms with + and
+-. It replays the host bytes and counts the placed pictures at the end of each
+synchronized update.
+
+| Control | Fails at | Result |
+|---------|----------|--------|
+| `quickLookKeepShown` returns the new key unchanged, as on main | "a frame after the zoom showed no picture: frame 28 of 47" | **caught** |
+| this branch | 5 of 5 runs pass | passes |
+
+The unit test `TestQuickLookKeepsThePictureThroughASharpRead` fails on the same
+control at "the view placed a key with no pixels".
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestQuickLookZoomKeepsThePicture$' -v .`.
+
+## The review pages a huge file
+
+`TestReviewPagesAHugeFile` opens the review on a 20000-line file with every
+line changed, 40000 lines of diff.
+
+Run on 2026-12-21 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary before paging, which cuts a file past 5000 diff lines | `TestReviewPagesAHugeFile` | "the review never showed the first lines of the huge file": the file shows "Too large to show here" | caught |
+
+## An upgrade whose caller has left
+
+`TestAnUpgradeWhoseCallerLeftFreezesNothing` asks for an upgrade and hangs up
+at once. The same daemon must answer the next caller well before the 5 s after
+which it gives up an upgrade by itself.
+
+Run on 2026-12-22 on Linux:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The upgrade has no abandon hook | `handoff_verb.go` and `handoff_testhooks.go` set only `cs.takeover` | "the daemon answered 5.320596442s after the caller left" | **caught** |
+
+## The person on a TRP host
+
+`TestTRPHostPersonThread` clicks a session of a TRP host in the sidebar,
+opens the agents view, and must read the conversation that only the far
+machine has. `TestTRPHostPersonVerbs` attaches through the hub and uses the
+nonce of that attach on another connection for every verb of the person.
+Before that, five other callers try the same verbs: a link with no attach, a
+hub with another key, a hub whose key line forces `tuios stdio-proxy`, a
+program in a pane of the hub and a program in a pane of the host. Each must
+get `not_human`. `TestTRPHostAttachKeepsTheHostPolicy` holds the attach to the
+`[hosts]` table of the host.
+
+Run on 2026-12-22 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary from main at 53b6774c4 | the attach reaches the daemon as a local client | thread: "the host did not show the transcript", and policy: "a hub that may only list attached to a session of the host" | **caught** |
+| The attach goes to the main socket again | `dialAttach` in `internal/trpserver/link.go` always calls `cs.dial` | all three tests. In the verbs test: "a program in a pane of the hub acted as the person on the host" | **caught** |
+| The hub does not say who asked | `AttachLink` leaves out `Human` | thread, and verbs: "the attach of the person's client got no nonce" | **caught** |
+| A link has no id | `humanNonceHolder` does not compare `linkID` | verbs: "another key called agent-transcript with a nonce that is not its own: want not_human, got ok" | **caught** |
+| The hub does not give its name | `streamLinks.openStream` leaves `From` empty | policy: "a hub that may only list attached to a session of the host" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPHostPerson|^TestTRPHostAttachKeeps' .`.
+
+## The thread of an agent on another machine
+
+`TestTRPRemoteThreadWithNoAttach` opens the agents view in a session of this
+machine and selects an agent of a TRP host. With no attach it must show the
+conversation, its picture and a new line, queue a reply there, answer a held
+call there and review the change there. The far session must keep its size, and
+the connections must end after the view closes.
+`TestTRPRemoteThreadSlowThenOffline` does it at 800 ms round trip, then with
+the network off, then with the network back.
+`TestTRPRemoteThreadRefusals` holds the `[hosts]` table and the keys of
+`send-keys`. `TestTRPHostPersonVerbs` also asks for `attach-presence` from a
+program in a pane of the hub, which must get `forbidden`.
+`TestRemoteThreadOfAnOlderHost` reads from a released version, and needs
+`TUIOS_E2E_OLD_BIN`.
+
+Run on 2026-12-22 on Linux, real backend, with v0.13.3 as the older version:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The binary before this change | no connection opens for a selected agent | no attach: "the thread of the far agent did not show with no attach" | **caught** |
+| The connection never closes | the idle timer of `personLinkTo` calls an empty function | no attach: "the connections to the far machine stay open after the view closed" | **caught** |
+| The far items are not used | `mergePersonItems` returns at once | no attach: "the call the far agent waits on never showed" | **caught** |
+| The hub vouches for every caller | `verbOpenHostConnection` sends `Human: true` | verbs: "a program in a pane of the hub acted as the person on the host" | **caught** |
+| Keys of `send-keys` are not checked first | the nonce check in `InboxThreadFetch` is cut | refusals: "a client that send-keys drove does not say why it shows no conversation" | **caught** |
+| The view does not know that the link is down | `ckLinkDown` is cut from `threadBodyLines`, and the unreachable case from `threadReadError` | offline: "the view of an offline host never settled" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_E2E_OLD_BIN=/path/to/old/tuios go test -count=1 -v -run '^TestTRPRemoteThread|^TestRemoteThreadOfAnOlder|^TestTRPHostPersonVerbs' .`.
+
+## Mail typed into an agent
+
+`TestMailTextIsTypedIntoAnAgentWithNoHook` starts a stand-in for Antigravity,
+which draws the screens of 1.6.2 and records each prompt it takes. The mail
+waits behind a line that is not sent and behind a permission dialog, then comes
+as one prompt with its text, and counts as read.
+`TestMailCommandsCanBeTurnedOff` holds the config key.
+
+Run on 2026-12-22 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The fixed line for every pane | `typedMail` returns its line at once | "the agent took "You have 1 unread tuios message. Read it with: ...", want the mail behind its fence" | **caught** |
+| Typed mail stays unread | the call of `markMailTyped` is cut | "mail the agent took is still unread" | **caught** |
+| The prompt box is not read | `HasBoxRule` is taken as false in `readDraftGate` | the e2e test passes, because Antigravity does not read idle while its box holds text. `TestMailWaitsForThePromptAndTheDraft` holds the box read: "a half written line holds the mail: not within 5s" | **caught by the unit test** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestMailTextIsTyped|^TestMailCommandsCan' .`.
+
+## A slow copy names the Tailscale relay
+
+`copy_relay_test.go` puts a stand-in `tailscale` on PATH and copies over a
+2 MiB a second link. Run on 2026-12-23 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A slow copy asks nothing | the call of `checkSlow` is cut | "the panel does not say why the copy is slow" and "tuios never asked Tailscale about the slow copy" | **caught** |
+| The Hosts tab asks nothing | `hostRoutesCmd` returns nil | "the settings row of the host does not name the relay" | **caught** |
+| A direct path counts as a relay | `route` skips `CurAddr` when `Relay` is set | "a copy on a direct path names a relay: build relay" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestASlowCopy|^TestHostsTestSaysWhy' .`.
+## The lead of a waiting worker
+
+`TestALeadHearsOfItsWorkersPromptFirst` starts a lead (the Antigravity
+stand-in) and a worker that stops on two commands, one after the other. The lead
+takes each question with the command that answers it. The unit tests are in
+`internal/session/child_waits_test.go`.
+
+Run on 2026-12-22 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The message waits as other mail does | the call of `hurryMailWake` is cut | "the lead heard of the prompt after 5.314125016s" | **caught** |
+| A changed prompt is not looked at | `noteChildWaitEvent` ignores a changed detail, and `noteChildScreen` does nothing | the second question: "the agent took its prompts" | **caught** |
+| Only the changed detail is ignored | the call in `daemon.go` is cut | passes: the look at the screen finds the second prompt too | not caught, two paths |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadHears' .`.
+
+## One prompt for the lead
+
+`TestThePersonHandsOnePromptToALead` presses <kbd>Y</kbd> on the card of a worker's
+prompt in an attached client. The lead answers that prompt with the command it
+got, and is refused on the next one. The unit tests are in
+`internal/session/hand_prompt_test.go` and hold one row of the threat list each.
+
+Run on 2026-12-23 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The lead is not told | the calls of `again` and `childWaitRouted` are cut from `verbLetLeadAnswer` | "the lead has no command for the prompt" | **caught** |
+| The card does not show the prompt | `inboxPromptLines` is not used in `drawItemCard` | "waiting for the command that waits, on the same card" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestThePersonHands' .`.
+
+## A window follows an update of its own machine
+
+`seamless_window_test.go` upgrades real daemons live, with builds stamped
+v99.1.0 and v99.2.0, and reads the binary of the window through each swap. The
+first process of the window waits for the new one after a swap. The far machine
+is a second daemon behind the `ssh` stand-in. The raw output of the client is
+recorded, so a frame that shows for a moment counts too.
+
+Run on 2026-12-23 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Main (39dbf7d30), a remote session | `TestRemoteWindowFollowsTheLocalUpgrade` | "the window never ran the new build" | **caught** |
+| Main, the agents view with a draft | `TestWindowKeepsItsPlaceAcrossTheSwap` | "waiting for the draft after the swap" | **caught** |
+| Main, a palette, a selection and a drag | `TestSwapWaitsForAGoodMoment` | "the window runs [the new build] in the middle of a palette", and the same for the other two | **caught** |
+| Main, keys typed all the time | `TestKeysTypedAcrossTheSwapArrive` | "keys typed across the upgrade were lost" | **caught** |
+| Keys go to the focused pane after the swap (the build before `inputTarget`) | `TestKeysOfTheSwapStayWithTheirPane` | "41 of 41 keys are lost": they went to the other pane | **caught** |
+| Keys go to the local session after a fallback (the same build) | `TestSwapThatCannotWorkLeavesTheWindow`, "cannot reach the host" | the keys work on the local window, and the client ends | **caught** |
+| Main, a build that does not start or does not reach the host | `TestSwapThatCannotWorkLeavesTheWindow` | "waiting for what happened", "the window never ran the new build" | **caught** |
+| The window runs the path the far daemon names | `findLocalUpgrade` takes `UpgradeBinary` of the far connection | "the window runs [the new build] after an upgrade of the far machine only" | **caught** |
+| The waiting process does not put the terminal mode back | `finish` skips `SetAndDrop` | `TestTheShellComesBackCleanWhenTheWindowIsKilled`, "window killed": "the shell has -icanon" | **caught** |
+| The window does not put the terminal back without its waiting process | `watchParent` only ends | the same test, "parent killed": "the shell has -icanon", "the terminal never got ..." | **caught** |
+| The old window does not read again after a failed swap | `handleSwap` keeps `m.swap` | `TestSwapThatCannotWorkLeavesTheWindow`, "ends before it opens": "keys typed across the upgrade are lost or doubled" | **caught** |
+| The new build refuses a small terminal | `checkTerminal` runs in a window that takes over | `TestSwapInAWindowThatIsTooSmall`: "the window never ran the new build" | **caught** |
+| The window swaps while a paste is open | `Pasting` is true only for a stalled paste | `TestPasteOpenAcrossTheUpgradeStaysWhole`: "the paste is not whole", with answers of the terminal in it | **caught** |
+| The setting is not read | `followsHere` skips `FollowsUpgrade` | "the window runs [the new build] with client_follows_upgrade off" | **caught** |
+
+`TestRemoteUpgradeKeepsTheWindowBuild` and
+`TestRemoteWindowKeepsItsBuildWhenToldTo` pass on main, which never swaps the
+program of such a window. The controls of the far path and of the setting show that they can fail.
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 go test -count=1 -v -run '^TestRemoteWindowFollowsTheLocalUpgrade$|^TestRemoteUpgradeKeepsTheWindowBuild$|^TestWindowKeepsItsPlaceAcrossTheSwap$|^TestSwapWaitsForAGoodMoment$|^TestKeysTypedAcrossTheSwapArrive$|^TestKeysOfTheSwapStayWithTheirPane$|^TestSwapThatCannotWorkLeavesTheWindow$|^TestTheShellComesBackCleanWhenTheWindowIsKilled$|^TestSwapInAWindowThatIsTooSmall$|^TestPasteOpenAcrossTheUpgradeStaysWhole$|^TestRemoteWindowKeepsItsBuildWhenToldTo$' .`.
+
+## An agent that died
+
+`TestALeadHearsThatItsAgentsDied` kills three workers of a lead at the same time
+and resumes them from an attached client, one while memory is low.
+`TestALiveUpgradeKeepsTheOptionsOfAnAgent` swaps the daemon first. The unit
+tests are in `internal/session/agent_ended_test.go`, one for each row of the
+threat list, and each failed with its own check cut.
+
+Run on 2026-12-23 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Ends are not one row | the call of `foldEnded` is cut | "waiting for the key for all of them" | **caught** |
+| The options of the start are not used | `resumeArgsOf` always takes the flags read from the process | "docs starts when memory is free" and "docs starts again": the folder with a space is gone | **caught** |
+| A live agent is resumed twice | the check for an agent that tuios started is cut from `resumeNow` | `TestResumeKilledAgentInPlace`: "resumed a live agent twice" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadHearsThat|^TestALiveUpgradeKeeps|^TestResumeKilled' .`.
+
+## News of an agent
+
+`agent_news_test.go` drives stand-in agents of a lead through each kind of news
+and reads the mail of the lead. The tests fail with the binary of the commit
+before the change.
+
+Run on 2026-12-24 on macOS, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The rights are not read | `leadMayRead` is always true | `TestNewsNeedsTheRightToRead`: "a lead that may not read gets no news" | **caught** |
+| The close of the lead does not count | `closesFor` notes nothing | `TestNewsOfAnAgentThatEnds`: "an agent that the lead closed is no news" | **caught** |
+| What the lead read does not count | `wasTold` is always false | `TestALeadThatWaitsGetsNoSecondNews`: "the lead has the news from its own wait" | **caught** |
+| A wait of the lead holds nothing | the call of `hold` is cut from `tellLead` | `TestALeadThatWaitsGetsNoSecondNews`: "the news waits while the lead does" | **caught** |
+| The upgrade sends nothing first | the call of `flushAgentEnds` is cut from the handoff | `TestALiveUpgradeKeepsTheNews`: the upgrade is refused, as news waits | **caught** |
+| The news does not wait | `newsGather` is 0 | `TestALeadGetsTheNewsOfItsAgents`: "work is no news", and `TestNewsOfTwentyAgentsIsOneMail`: "one mail for all of them" | **caught** |
+| `--news` does nothing | `newsLeads` does not read it | `TestNewsSettings`: the first agent of the chain has no mail | **caught** |
+| The subject is typed without quotes | `composeTypedMail` writes it as it is | `TestNewsWakesALeadAtRest`: "the prompt has no" the quoted subject, and `TestTypedMailQuotesTheSubject` | **caught** |
+| The path of a file is typed without quotes | `shquote.Word` is cut | `TestTypedMailQuotesTheSubject`: "the file is typed as" | **caught** |
+| The reach goes with the session | `noteSessionNews` stamps no reach | `TestNewsOfAClosedSessionNeedsTheRightToRead`: no message 1 | **caught** |
+| The reach counts as the right to read | the reach alone lets the news through | `TestNewsOfAClosedSessionNeedsTheRightToRead`: "a lead that may not read gets no news" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadGetsTheNews|^TestALeadThatWaitsGets|^TestNews|^TestALiveUpgradeKeepsTheNews' .`.
+
+## An agent that waits on its job
+
+`TestAnAgentAtRestWaitsOnItsJob` starts a job in a stand-in for Antigravity,
+which reports working for as long as the job runs, and reads the state in the
+list, in the agents view and in a narrow pane. The screens are held by
+`TestWaitsOnFixtures` in `harness`, from captures of the real 1.6.2.
+
+Run on 2026-12-23 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The report of working wins | `overJob` is never true in `applyIdleVerdict` | "the agent waits on its job" | **caught** |
+| The rest counts as a finished turn | the check of `ShownWaitsOn` is cut from `noteAgentTurnsLocked` | "an agent that waits on its job counts as finished" | **caught** |
+| A client's push drops the note | `AgentWaitsOn` is not kept in the merge | "after a client came and went": no note, and `TestAClientPushCannotMoveWhatTheDaemonWrites` | **caught** |
+| The same report again ends the rest | the check of `restsOverJob` is cut | `TestARepeatedWorkingReportKeepsAnAgentThatWaitsOnItsJob`: working | **caught** |
+| "5 more" counts as one | `total++` is `total = 1` | `TestWaitsOnFixtures`: 6 in place of 7 | **caught** |
+| The footer and the list both count | the check of `counted` is cut | `TestWaitsOnFixtures`: the task is there twice | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAnAgentAtRestWaits' .`.
+
+## A phone opens a page after a yes
+
+`phone_preview_test.go` lets a phone that may only list ask for the page of a
+server in a pane, answers Yes in the popup, and reads the page over the link.
+Run on 2026-12-23 on macOS, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The page needs no right of its own | `port-connect` asks for `needList` in place of `needPreview` | "a phone that may only list got "<title>Harbor Coffee</title>"" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAPhoneOpensAPageAfterAYes$' .`.
+
+## What the daemon answered, after a kill
+
+`crash_messages_test.go` ends the daemon with SIGKILL right after it answered,
+and while it types a queued prompt. Run on 2026-12-24 on macOS, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Nothing is on disk | the build before the message log | "session e2e-stall not found", and no log | **caught** |
+| The mark before the typing is not written | the `typing` row is cut from `markLocked` | "typed-16-1fef0 is "waiting" in the queue, and the agent took it 1 times", and in each run "the prompt was on the screen at the kill" | **caught** |
+| The mark is not on the disk yet | `markTyping` waits for `writtenBy` in place of `syncedBy` | "the prompt was typed after 1.27s, before its mark was on the disk" | **caught** |
+| Damage is not a doubt | `Asks` is not set for a damaged log | "after the damage the queue is": two prompts wait | **caught** |
+| A new session is not saved with its first mail | `saveSoonWith` does nothing | the session is not found after the kill | **caught** |
+| An older tuios is not seen | `older` is always false in `loadMessages`, with `TUIOS_E2E_OLD_BIN` set | "after the older tuios the queue is": the prompt waits, also the one that the older tuios typed | **caught** |
+| The answer does not wait for the write | `confirmReported` does not ask `writtenBy` | "the answer does not say that the save is not sure" | **caught** |
+
+Repeat from `e2e/tui`, with `TUIOS_E2E_CRASH_ROUNDS=50` for a long run:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWhatTheDaemonAnswered|^TestAPromptIsNever|^TestADamagedMessage|^TestASlowDiskDoesNot|^TestAFolderThatCannot|^TestMailKeepsIts|^TestAnOlderTuios' .`. `TUIOS_E2E_OLD_BIN` names a tuios from before the message log.

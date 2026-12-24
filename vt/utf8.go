@@ -232,7 +232,8 @@ func (e *Emulator) extendOpenGrapheme() {
 	var run clusterRun
 	s := run.str(e, e.grapheme, len(e.grapheme))
 	cluster := s
-	droppedPlaceholder := IsKittyPlaceholder(cluster) && e.kittyPlaceholderMode == KittyPlaceholdersDrop
+	placeholder := IsKittyPlaceholder(cluster)
+	droppedPlaceholder := placeholder && e.kittyPlaceholderMode == KittyPlaceholdersDrop
 	if droppedPlaceholder {
 		width = 1
 	}
@@ -261,10 +262,13 @@ func (e *Emulator) extendOpenGrapheme() {
 		Style:   e.scr.cursorPen(),
 		Link:    e.scr.cursorLink(),
 	}
+	if placeholder {
+		e.scr.cur.placeholderColors(&cell.Style)
+	}
 	if droppedPlaceholder {
 		e.placeDroppedPlaceholder(cluster, &cell.Style, e.openGrapheme.x, e.openGrapheme.y)
 		cell.Content = " "
-	} else if IsKittyPlaceholder(cluster) {
+	} else if placeholder {
 		var left *uv.Cell
 		if e.openGrapheme.x > 0 {
 			left = e.scr.CellAt(e.openGrapheme.x-1, e.openGrapheme.y)
@@ -444,10 +448,14 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 		Style:   e.scr.cursorPen(),
 		Link:    e.scr.cursorLink(),
 	}
-	droppedPlaceholder := IsKittyPlaceholder(content) && e.kittyPlaceholderMode == KittyPlaceholdersDrop
+	placeholder := IsKittyPlaceholder(content)
+	if placeholder {
+		e.scr.cur.placeholderColors(&cell.Style)
+	}
+	droppedPlaceholder := placeholder && e.kittyPlaceholderMode == KittyPlaceholdersDrop
 	if droppedPlaceholder {
 		cell.Content, cell.Width = " ", 1
-	} else if IsKittyPlaceholder(content) {
+	} else if placeholder {
 		var left *uv.Cell
 		px, py := e.scr.CursorPosition()
 		if px > 0 {
@@ -505,7 +513,11 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 			}
 			return printConsumed
 		}
-		e.scr.SetCell(x, y, nil)
+		if right < e.Width() {
+			e.scr.SetCell(x, y, &uv.Cell{Content: " ", Width: 1, Style: cell.Style})
+		} else {
+			e.scr.SetCell(x, y, nil)
+		}
 		e.noteSoftWrap(left, right)
 		if e.scr.buf.SoftWrapped(y) {
 			e.scr.buf.setPadded(y)

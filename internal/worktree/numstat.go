@@ -192,6 +192,11 @@ func addAndWriteTree(ctx context.Context, path string, env []string, exclude []s
 // that repository's own config, so its filters would run outside the settings
 // childproc.Git gives. ls-files and update-index read only a submodule's
 // commit.
+//
+// Changed and removed files are staged before new ones, so a folder that took
+// the place of a file, or a link the place of a folder, does not meet the old
+// entries in the index. A tracked file whose folder is now a link counts as
+// removed, as git add counts it.
 func StageAll(ctx context.Context, dir string, env, specs, exclude []string) error {
 	_, err := stageAll(ctx, dir, env, specs, exclude, 0)
 	return err
@@ -201,52 +206,53 @@ func stageAll(ctx context.Context, dir string, env, specs, exclude []string, lim
 	if len(specs) == 0 {
 		specs = []string{"."}
 	}
-	args := append([]string{"ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard", "--"}, specs...)
+	args := append([]string{"ls-files", "-z", "-t", "--modified", "--deleted", "--others", "--exclude-standard", "--"}, specs...)
 	out, err := runCtx(ctx, dir, env, args...)
 	if err != nil {
 		return nil, err
-	}
-	var untracked map[string]bool
-	if limit > 0 {
-		others, err := runCtx(ctx, dir, env, append([]string{"ls-files", "-z", "--others", "--exclude-standard", "--"}, specs...)...)
-		if err != nil {
-			return nil, err
-		}
-		untracked = map[string]bool{}
-		for p := range strings.SplitSeq(others, "\x00") {
-			untracked[p] = p != ""
-		}
 	}
 	skip := make(map[string]bool, len(exclude))
 	for _, p := range exclude {
 		skip[filepath.ToSlash(p)] = true
 	}
-	var in strings.Builder
-	var late, added []string
-	seen := map[string]bool{}
-	for p := range strings.SplitSeq(out, "\x00") {
+	var late, added, tracked []string
+	linked := false
+	seen, links := map[string]bool{}, map[string]bool{}
+	for entry := range strings.SplitSeq(out, "\x00") {
+		tag, p, _ := strings.Cut(entry, " ")
 		if p == "" || skip[p] || seen[p] || strings.HasSuffix(p, "/") {
 			continue
 		}
 		seen[p] = true
-		if untracked[p] {
-			info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(p)))
-			if err == nil && info.Mode().IsRegular() && info.Size() > limit {
-				late = append(late, p)
-				continue
+		switch {
+		case tag == "?":
+			if limit > 0 {
+				info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(p)))
+				if err == nil && info.Mode().IsRegular() && info.Size() > limit {
+					late = append(late, p)
+					continue
+				}
 			}
 			added = append(added, p)
+		case behindLink(dir, p, links):
+			linked = true
+		default:
+			tracked = append(tracked, p)
 		}
-		in.WriteString(p)
-		in.WriteByte(0)
 	}
-	if in.Len() == 0 {
+	if linked {
+		if err := dropBehindLinks(ctx, dir, env, specs, links); err != nil {
+			return late, err
+		}
+	}
+	stage := slices.Concat(tracked, added)
+	if len(stage) == 0 {
 		return late, nil
 	}
 	if stageAllBeforeAdd != nil {
 		stageAllBeforeAdd()
 	}
-	if _, err := runStdin(ctx, dir, env, in.String(), "update-index", "--add", "--remove", "-z", "--stdin"); err != nil {
+	if _, err := runStdin(ctx, dir, env, strings.Join(stage, "\x00")+"\x00", "update-index", "--add", "--remove", "--replace", "-z", "--stdin"); err != nil {
 		return late, err
 	}
 	grew, err := dropLargeStaged(ctx, dir, env, specs, added, limit)
@@ -254,6 +260,40 @@ func stageAll(ctx context.Context, dir string, env, specs, exclude []string, lim
 }
 
 var stageAllBeforeAdd func()
+
+func dropBehindLinks(ctx context.Context, dir string, env, specs []string, links map[string]bool) error {
+	out, err := runCtx(ctx, dir, env, append([]string{"ls-files", "-z", "--cached", "--"}, specs...)...)
+	if err != nil {
+		return err
+	}
+	var gone strings.Builder
+	for p := range strings.SplitSeq(out, "\x00") {
+		if p != "" && behindLink(dir, p, links) {
+			gone.WriteString(p)
+			gone.WriteByte(0)
+		}
+	}
+	_, err = runStdin(ctx, dir, env, gone.String(), "update-index", "--force-remove", "-z", "--stdin")
+	return err
+}
+
+func behindLink(dir, p string, links map[string]bool) bool {
+	i := strings.LastIndexByte(p, '/')
+	if i < 0 {
+		return false
+	}
+	parent := p[:i]
+	if link, ok := links[parent]; ok {
+		return link
+	}
+	link := behindLink(dir, parent, links)
+	if !link {
+		info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(parent)))
+		link = err == nil && info.Mode()&os.ModeSymlink != 0
+	}
+	links[parent] = link
+	return link
+}
 
 func dropLargeStaged(ctx context.Context, dir string, env, specs, paths []string, limit int64) ([]string, error) {
 	if len(paths) == 0 || limit <= 0 {

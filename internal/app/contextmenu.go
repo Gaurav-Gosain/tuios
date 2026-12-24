@@ -49,6 +49,9 @@ const (
 	// the whole of what the blank space can offer, and they are on the row menu
 	// too. What the menu was opened on rides in ContextMenu.File.
 	CtxTargetFileRow
+	// CtxTargetNavigator is a row of the pane navigator. Its menu acts on the
+	// row under the navigator's cursor.
+	CtxTargetNavigator
 )
 
 type fileMenuTarget struct {
@@ -123,7 +126,11 @@ type ContextMenu struct {
 	// way TakeMenuSession is one.
 	File          fileMenuTarget
 	Path          pathMenuTarget
+	URL           urlMenuTarget
 	secondaryRail bool
+
+	navKey      string
+	navBelowRow bool
 
 	AnchorX int
 	AnchorY int
@@ -219,6 +226,7 @@ func (m *OS) ContextMenuSelectedAction() string {
 func (m *OS) carryMenuTarget(cm *ContextMenu) {
 	m.menuWorkspace, m.menuSession, m.menuRepo, m.menuFile = cm.Workspace, cm.SessionID, cm.Repo, cm.File
 	m.menuPath = cm.Path
+	m.menuURL = cm.URL
 	m.menuFrom = cm
 }
 
@@ -243,6 +251,7 @@ func (m *OS) TakeMenuRepo() string { return m.menuRepo }
 func (m *OS) ClearMenuTarget() {
 	m.menuWorkspace, m.menuSession, m.menuRepo, m.menuFile = 0, "", "", fileMenuTarget{}
 	m.menuPath = pathMenuTarget{}
+	m.menuURL = urlMenuTarget{}
 	m.menuFrom = nil
 }
 

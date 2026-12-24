@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"tuios.dev/cell"
 	"tuios.dev/plot"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
@@ -29,6 +30,7 @@ type chartWidget struct {
 	bins   int
 	axis   bool
 	horiz  bool
+	tall   bool
 	donut  bool
 	roles  []plot.Role
 	keys   []plot.LegendItem
@@ -59,6 +61,10 @@ func (s *Surface) buildChart(b *box, vars map[string]any) widget {
 	case "sparkline":
 		w.values = ChartValues(s.data(n, "values", vars), "")
 		w.height, w.width = 1, len(w.values)
+		if s.app() && besideNumber(b) {
+			w.role = string(plot.Fade(plot.Role(cmp.Or(w.role, "accent")), 2))
+			b.collapse = max(b.collapse, 1)
+		}
 	case "histogram":
 		w.values = ChartValues(s.data(n, "values", vars), "")
 		w.bins = s.count(n, "bins", vars, 0, 0, 200)
@@ -68,10 +74,12 @@ func (s *Surface) buildChart(b *box, vars map[string]any) widget {
 		w.values = ChartValues(rows, n.AttrString("y"))
 		w.labels = ChartLabels(rows, n.AttrString("x"))
 		w.horiz = n.AttrString("dir") == "h"
+		w.axis = !s.app()
 		w.roles, w.keys = ChartRowRoles(rows)
 		w.height = 6
 		if w.horiz {
 			w.height = len(w.values)
+			w.tall = s.app() && n.AttrString("h") != ""
 		}
 	case "line", "area":
 		rows := s.data(n, "data", vars)
@@ -271,6 +279,10 @@ func (w *chartWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
 	switch w.kind {
 	case "gauge", "progress":
 		return min(maxW, max(20, width(w.label)+16)), h
+	case "pie":
+		if s.app() {
+			h += 2
+		}
 	case "map":
 		_, rows := w.world(s).Fit(maxW, maxW, s.mode)
 		return maxW, rows + w.titleRows() + 1
@@ -392,9 +404,17 @@ func (w *chartWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	case "histogram":
 		g = plot.Histogram{Values: w.values, Bins: w.bins, Role: role}.Draw(r.Dx(), r.Dy(), s.mode)
 	case "bar":
-		axis := !w.horiz && r.Dy() >= 4 && r.Dx() >= 16
-		bar := plot.Bar{Values: w.values, Labels: w.labels, Role: role, Roles: w.roles, Horizontal: w.horiz, Thin: w.horiz, Guide: s.pal.grounded(), Axis: axis}
-		if w.horiz || axis || r.Dy() < 2 {
+		axis := w.axis && !w.horiz && r.Dy() >= 4 && r.Dx() >= 16
+		top := 0.0
+		if s.app() && !axis {
+			for _, v := range w.values {
+				if !math.IsNaN(v) && !math.IsInf(v, 0) {
+					top = max(top, v)
+				}
+			}
+		}
+		bar := plot.Bar{Max: top, Values: w.values, Labels: w.labels, Role: role, Roles: w.roles, Horizontal: w.horiz, Thin: w.horiz, Above: w.tall, ShowValues: s.app(), ShortLabels: s.app(), Guide: s.pal.grounded(), Axis: axis}
+		if w.horiz || axis || !w.axis || r.Dy() < 2 {
 			g = bar.Draw(r.Dx(), r.Dy(), s.mode)
 			break
 		}
@@ -416,12 +436,19 @@ func (w *chartWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	case "heatmap":
 		g = plot.Heatmap{Values: w.grid, RowLabels: w.rowsL, ColLabels: w.colsL}.Draw(r.Dx(), r.Dy(), s.mode)
 	case "pie":
+		if s.app() && r.Dy() >= 5 {
+			r.Min.Y++
+			if r.Dy() >= 5 {
+				r.Max.Y--
+			}
+		}
 		g = plot.Pie{Values: w.values, Labels: w.labels, Donut: w.donut, Aspect: s.opts.CellAspect}.Draw(r.Dx(), r.Dy(), s.mode)
 	}
 	blit(c, f, g, r.Min.X, r.Min.Y)
 }
 
 func blit(c *canvas, f *ui.Frame, g *plot.Grid, x0, y0 int) {
+	var ground cell.Color
 	for y := range g.H {
 		for x := range g.W {
 			k := &g.Cells[y*g.W+x]
@@ -430,5 +457,37 @@ func blit(c *canvas, f *ui.Frame, g *plot.Grid, x0, y0 int) {
 			}
 		}
 	}
+	if at := (image.Point{x0, y0}); !at.In(rect(0, 0, c.buf.W, c.buf.H)) {
+		at = c.clip.Intersect(rect(x0, y0, g.W, g.H)).Min
+		if !at.In(c.clip) {
+			return
+		}
+		ground = c.bgAt(at.X, at.Y)
+	} else {
+		ground = c.bgAt(x0, y0)
+	}
+	if c.pal.exact {
+		g.Paint(c.buf, x0, y0, exactStyler{c: c, ground: ground})
+		return
+	}
 	chart.Draw(f, x0, y0, g)
+}
+
+type exactStyler struct {
+	c      *canvas
+	ground cell.Color
+}
+
+func (e exactStyler) Style(fg, bg plot.Role, bold bool) uint16 {
+	under, attrs := e.ground, uint8(0)
+	if bg != plot.None {
+		under = e.c.pal.cell(string(bg))
+	}
+	if bold {
+		attrs = attrBold
+	}
+	if fg == plot.None {
+		fg = plot.Fg
+	}
+	return e.c.pens.id(e.c.pal.cell(string(fg)), under, attrs, "")
 }

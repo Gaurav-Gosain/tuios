@@ -2,11 +2,11 @@ package app
 
 import (
 	"fmt"
-	"slices"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -34,11 +34,11 @@ func (m *OS) copyModeHelp(focused *terminal.Window) []overlay.Hint {
 		if focused.CopyMode.State == terminal.CopyModeNormal && m.KeybindRegistry != nil {
 			if keys := m.KeybindRegistry.Keys(config.TableCopyMode, config.ActionEditScrollback); len(keys) > 0 {
 				edit := overlay.Hint{Key: keys[0], Label: "edit", Priority: overlay.HintOptional}
-				legend = slices.Insert(legend, len(legend)-1, edit)
+				legend = sortx.Insert(legend, len(legend)-1, edit)
 			}
 			if keys := m.KeybindRegistry.Keys(config.TableCopyMode, config.ActionHints); len(keys) > 0 {
 				hints := overlay.Hint{Key: keys[0], Label: "hints", Priority: overlay.HintOptional}
-				legend = slices.Insert(legend, len(legend)-1, hints)
+				legend = sortx.Insert(legend, len(legend)-1, hints)
 			}
 		}
 		return legend
@@ -98,18 +98,18 @@ func (m *OS) multiCopySaveLayer() *lipgloss.Layer {
 	var info string
 	switch full, err := m.MultiCopySaveResolved(); {
 	case mc.Save.Err != "":
-		info = overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).
-			Render(overlay.Truncate(mc.Save.Err, width-2))
+		info = overlay.BoldText(bg, pal.AccentBright, true,
+			overlay.Truncate(mc.Save.Err, width-2))
 	case err == nil:
-		info = overlay.Style(bg).Foreground(pal.FgMute).
-			Render(overlay.Truncate("File: "+full, width-2))
+		info = overlay.Text(bg, pal.FgMute,
+			overlay.Truncate("File: "+full, width-2))
 	}
 	room := width - 2 - len("Save to: ")
 	before, at, after := mc.Save.Path.Parts()
-	input := overlay.Style(bg).Foreground(pal.FgMute).Render("Save to: ") +
+	input := overlay.Text(bg, pal.FgMute, "Save to: ") +
 		overlay.FieldLine(before, at, after, max(room, 1), bg, pal.Fg)
 
-	pad := overlay.Style(bg).Render(" ")
+	pad := overlay.PlainText(bg, " ")
 	body := pad + input + pad
 	y := fw.Y + fw.Height - off - 1
 	if info != "" {

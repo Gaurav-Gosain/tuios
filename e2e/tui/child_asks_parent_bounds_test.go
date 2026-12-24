@@ -25,6 +25,7 @@ printf '%s\n' \
 stty raw -echo
 c=$(dd bs=1 count=1 2>/dev/null)
 stty sane
+printf '\033[2J\033[H'
 echo "GOT-$c"
 exec sleep 600
 `
@@ -200,17 +201,18 @@ func TestOnlyTheParentAnswersItsChildsQuestion(t *testing.T) {
 
 // TestATrustOrSignInPromptReachesOnlyThePerson pins what a parent never
 // answers: a child's folder trust question (an approval by its rule) and a
-// sign-in. Each goes to the person at once, not held for the parent, is not
-// mailed to it, and the parent's respond is refused.
+// sign-in. Each goes to the person at once, not held for the parent. The
+// parent gets one line that says so, without the prompt, and its respond is
+// refused.
 //
 // How it could pass wrongly, written down first:
 //   - the Inbox could have no item at all, which is not "the person's at
 //     once": the item must be there, and not held;
-//   - the mail could come late: the check holds for 5 s after the prompts are
-//     up, longer than the question's mail takes in the other tests (under 2 s).
+//   - a second mail for one prompt could come late: the check holds for 5 s
+//     after both lines are there.
 //
-// NEGATIVE CONTROL: with AgentKindReachesPerson left out of childQuestionLook,
-// the trust question is mailed to the lead.
+// NEGATIVE CONTROL: with childPrompt.may true for every prompt, the lead is
+// mailed the trust question and a command that answers it.
 func TestATrustOrSignInPromptReachesOnlyThePerson(t *testing.T) {
 	f := newChildBoundsFixture(t, "", map[string]string{"trust.sh": childAsksTrust, "signin.sh": childAsksSignIn})
 	f.child("truster", "trust.sh", f.lead)
@@ -223,9 +225,13 @@ func TestATrustOrSignInPromptReachesOnlyThePerson(t *testing.T) {
 			return found && !held, raw
 		})
 	}
-	stayTrue(t, "the lead is mailed neither prompt", 5*time.Second, func() (bool, string) {
+	waitUntil(t, "the lead knows that both wait for the person", 20*time.Second, func() (bool, string) {
 		m := f.mailOf(f.lead)
-		return !strings.Contains(m, "truster") && !strings.Contains(m, "signer"), m
+		return strings.Count(m, "only the person can answer this") == 2 && strings.Contains(m, "They sign in in the pane “signer”"), m
+	})
+	stayTrue(t, "the lead reads neither prompt, and hears of each once", 5*time.Second, func() (bool, string) {
+		m := f.mailOf(f.lead)
+		return !strings.Contains(m, "Do you trust") && strings.Count(m, "only the person can answer this") == 2, m
 	})
 	for _, name := range []string{"truster", "signer"} {
 		if got, ok := f.respondFrom(f.lead, name, "1"); ok {

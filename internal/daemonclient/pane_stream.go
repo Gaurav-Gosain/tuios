@@ -3,6 +3,7 @@ package daemonclient
 import (
 	"bufio"
 	"encoding/binary"
+	"encoding/json"
 	"io"
 	"net"
 	"sync"
@@ -24,6 +25,9 @@ const (
 	PaneFrameViewer   = 'V'
 	PaneFrameShown    = 'F'
 	PaneFrameHistory  = 'H'
+	// PaneFrameGraphics is a PaneGraphics as JSON: the pictures of the
+	// snapshot before it, for a stream opened with images.
+	PaneFrameGraphics = 'G'
 	// PaneFrameInputAt is input that names the stream offset it starts at:
 	// the daemon types it only there. Send it when the reply has
 	// InputOffsets.
@@ -63,6 +67,47 @@ type PaneStreamReply struct {
 	// Activity says the daemon takes A frames (Activity).
 	Activity bool `json:"activity"`
 }
+
+// PaneGraphics is one part of the pictures of a pane. A picture longer than a
+// frame comes in several parts, and each but the last has More.
+type PaneGraphics struct {
+	// CellWidth and CellHeight are the size in pixels of a cell that the
+	// pane's programs and its images are laid out with.
+	CellWidth  int `json:"cell_width,omitempty"`
+	CellHeight int `json:"cell_height,omitempty"`
+	// Kitty is part of a Kitty graphics command, from the G to the byte
+	// before ESC \. Row counts from the top of the screen, so a row in the
+	// history is negative.
+	Kitty []byte `json:"kitty,omitempty"`
+	Row   int    `json:"row,omitempty"`
+	Col   int    `json:"col,omitempty"`
+	// Sixel is part of a sixel picture: the parameters, the q and the data.
+	// ID is the id that the picture's cells in the snapshot carry.
+	Sixel []byte `json:"sixel,omitempty"`
+	ID    uint32 `json:"id,omitempty"`
+	More  bool   `json:"more,omitempty"`
+	// Numbers is a vt.KittyGuestImagesState: the ids that Kitty image
+	// numbers stand for.
+	Numbers json.RawMessage `json:"numbers,omitempty"`
+	// Refused says why the daemon does not send this picture, as one of the
+	// Picture constants. Kitty is then the keys of the command, with no data.
+	Refused string `json:"refused,omitempty"`
+	// AtCursor says that the command came in the output of the pane, at the
+	// cursor. Row and Col are then not set.
+	AtCursor bool `json:"at_cursor,omitempty"`
+}
+
+// The reasons in PaneGraphics.Refused.
+const (
+	// PictureNoRight: the viewer may not read the file.
+	PictureNoRight = "no_right"
+	// PictureGone: the daemon could not read the file.
+	PictureGone = "gone"
+	// PictureNotOne: the file does not hold the picture the command names.
+	PictureNotOne = "not_a_picture"
+	// PictureTooMuch: more pictures came at once than the daemon sends.
+	PictureTooMuch = "too_much"
+)
 
 // PaneStream is one open stream-pane connection.
 type PaneStream struct {

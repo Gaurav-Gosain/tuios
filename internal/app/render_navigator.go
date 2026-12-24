@@ -47,8 +47,7 @@ func (m *OS) navigatorHints() []overlay.Hint {
 		hints = append(hints, overlay.Hint{Key: "h/l", Label: "fold"})
 	}
 	hints = append(hints,
-		overlay.Hint{Key: "0-9", Label: "jump"},
-		overlay.Hint{Key: "v", Label: "layout"},
+		overlay.Hint{Key: navigatorMenuKey, Label: "menu"},
 		overlay.Hint{Key: "m", Label: "mark"},
 	)
 	if m.navigator.mark != nil {
@@ -57,7 +56,11 @@ func (m *OS) navigatorHints() []overlay.Hint {
 	if len(m.navigator.undo) > 0 {
 		hints = append(hints, overlay.Hint{Key: "u", Label: "undo"})
 	}
-	hints = append(hints, overlay.Hint{Key: "x", Label: "close row"})
+	hints = append(hints,
+		overlay.Hint{Key: "x", Label: "close row"},
+		overlay.Hint{Key: "0-9", Label: "jump"},
+		overlay.Hint{Key: "v", Label: "layout"},
+	)
 	label := "close"
 	if m.navigator.mark != nil {
 		label = "unmark"
@@ -124,7 +127,7 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 		list = append(list, empty.Lines(listW, lines, bg, pal)...)
 	}
 	for len(list) < lines {
-		list = append(list, overlay.Style(bg).Render(strings.Repeat(" ", listW)))
+		list = append(list, overlay.PlainText(bg, strings.Repeat(" ", listW)))
 	}
 	list = list[:lines]
 	footer := m.navigatorFooter()
@@ -150,7 +153,7 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 			preview = append(preview, "")
 		}
 		previewBox := overlay.Box{Title: "Preview", Width: previewW, Lines: preview[:lines]}.Render(bg, pal)
-		gap := overlay.Style(bg).Render(" ")
+		gap := overlay.PlainText(bg, " ")
 		for i := range listBox {
 			body = append(body, listBox[i]+gap+previewBox[i])
 		}
@@ -163,8 +166,9 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 	for i := nav.list.Scroll; i < end; i++ {
 		y := geo.BodyY + navigatorListTop + (i-nav.list.Scroll)*itemH
 		hits = append(hits, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.BodyX + 1 + listW, Y1: y + itemH},
-			Idx:  i,
+			Rect:  overlay.Rect{X0: 0, Y0: y, X1: geo.BodyX + 1 + listW, Y1: y + itemH},
+			Idx:   i,
+			Focus: i == nav.list.Cursor,
 		})
 	}
 	return content, geo, hits
@@ -209,7 +213,7 @@ func (m *OS) navigatorCount(rows []navRow) string {
 func (m *OS) navigatorSearchLine(width int, bg color.Color, pal chromekit.Palette) string {
 	nav := &m.navigator
 	st := overlay.Style(bg)
-	sigil := st.Render(" ") + st.Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).Render(chromekit.Sigil())
+	sigil := st.Render(" ") + st.Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).Render(chromekit.FieldSigil())
 	room := max(width-3, 1)
 	query := nav.list.Query.String()
 	switch {
@@ -241,7 +245,7 @@ func navRowInks(ground color.Color, pal chromekit.Palette) navInks {
 		command: theme.Readable(pal.Info, ground),
 		current: theme.Readable(pal.Success, ground),
 		accent:  theme.Readable(pal.Accent, ground),
-		hit:     overlay.Style(ground).Foreground(theme.Readable(pal.AccentBright, ground)).Bold(true).Underline(pal.Depth == chromekit.Depth16),
+		hit:     overlay.BoldStyle(ground, theme.Readable(pal.AccentBright, ground), true).Underline(pal.Depth == chromekit.Depth16),
 	}
 }
 
@@ -266,7 +270,7 @@ func navGround(st chromekit.RowState, pal chromekit.Palette) color.Color {
 	return c
 }
 
-func (k navInks) ink(c color.Color) lipgloss.Style { return overlay.Style(k.ground).Foreground(c) }
+func (k navInks) ink(c color.Color) lipgloss.Style { return overlay.ColorStyle(k.ground, c) }
 
 func (k navInks) lit(text string, base lipgloss.Style, match []int) string {
 	if len(match) == 0 {

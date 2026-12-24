@@ -20,13 +20,27 @@ type nodeDeps struct {
 	paths []string
 }
 
+func formatPath(path []int) string {
+	if len(path) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(path) * 12)
+	for _, idx := range path {
+		b.WriteString("/children/")
+		b.WriteString(strconv.Itoa(idx))
+	}
+	return b.String()
+}
+
 func buildDeps(doc *tml.Node) *depGraph {
 	d := &depGraph{}
-	d.walk(doc, "", map[string]string{})
+	var pathBuf [36]int
+	d.walk(doc, pathBuf[:0], map[string]string{})
 	return d
 }
 
-func (d *depGraph) walk(n *tml.Node, ptr string, scope map[string]string) {
+func (d *depGraph) walk(n *tml.Node, path []int, scope map[string]string) {
 	if n.IsText() {
 		return
 	}
@@ -52,6 +66,9 @@ func (d *depGraph) walk(n *tml.Node, ptr string, scope map[string]string) {
 		}
 	}
 	addTemplate := func(s string) {
+		if !strings.ContainsAny(s, "{}") {
+			return
+		}
 		if t, err := tml.ParseTemplate(s); err == nil {
 			for _, e := range t.Exprs() {
 				addExpr(e)
@@ -109,15 +126,18 @@ func (d *depGraph) walk(n *tml.Node, ptr string, scope map[string]string) {
 			addTemplate(c.Text)
 		}
 	}
-	if len(paths) > 0 {
-		sort.Strings(paths)
-		d.nodes = append(d.nodes, nodeDeps{ptr, paths})
-	}
-	if clock {
-		d.clock = append(d.clock, ptr)
+	if len(paths) > 0 || clock {
+		ptr := formatPath(path)
+		if len(paths) > 0 {
+			sort.Strings(paths)
+			d.nodes = append(d.nodes, nodeDeps{ptr, paths})
+		}
+		if clock {
+			d.clock = append(d.clock, ptr)
+		}
 	}
 	for i, c := range n.Children {
-		d.walk(c, ptr+"/children/"+strconv.Itoa(i), childScope)
+		d.walk(c, append(path, i), childScope)
 	}
 }
 

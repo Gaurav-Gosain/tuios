@@ -32,6 +32,18 @@ type Bar struct {
 	// exact to half a cell. With Guide, the rest of the row is a hairline
 	// track in the track role instead of dots.
 	Thin bool
+	// Above gives each horizontal bar three rows: the label and the value,
+	// the bar under them, and an empty row. A chart too low for that draws
+	// one row for each bar.
+	Above bool
+	// ShowValues puts a value over each upright bar and ? over a missing one.
+	// A row of a horizontal chart that has no room for its name gives up the
+	// bar and keeps the name and the value. With no room for both, it keeps
+	// the name.
+	ShowValues bool
+	// ShortLabels leaves names out, evenly, when the names of upright bars
+	// would touch. A name that shows is never cut.
+	ShortLabels bool
 	// Axis draws tick labels at the left of columns, a base line, and the
 	// first, middle and last label under it.
 	Axis bool
@@ -92,7 +104,11 @@ func (b Bar) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 		return g
 	}
 	if b.Horizontal {
-		b.drawRows(g, m)
+		if b.Above && g.H >= 3*len(b.Values)-1 {
+			b.drawAbove(g, m)
+		} else {
+			b.drawRows(g, m)
+		}
 		return g
 	}
 	lo, hi := b.rng()
@@ -121,6 +137,31 @@ func (b Bar) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 	return g
 }
 
+func (b Bar) drawAbove(g *Grid, m Mode) {
+	format := b.format()
+	base, top := b.rng()
+	y := min(g.H-(3*len(b.Values)-1), 1)
+	for i, v := range b.Values {
+		value := truncate(format(v), g.W, ellipsis(m))
+		if i < len(b.Labels) {
+			g.Text(0, y, truncate(b.Labels[i], max(g.W-width(value)-1, 0), ellipsis(m)), Fg, false)
+		}
+		g.TextRight(g.W, y, value, Dim, false)
+		n := 0
+		if finite(v) {
+			n = int(math.Round(unit(math.Max(v, base), base, top) * float64(g.W)))
+		}
+		for x := range g.W {
+			if x < n {
+				g.set(x, y+1, block(m, "▀", "#"), b.role(i))
+			} else {
+				g.set(x, y+1, block(m, "▀", "."), Track)
+			}
+		}
+		y += 3
+	}
+}
+
 func (b Bar) drawRows(g *Grid, m Mode) {
 	n := min(len(b.Values), g.H)
 	format := b.format()
@@ -132,6 +173,20 @@ func (b Bar) drawRows(g *Grid, m Mode) {
 		valueW = max(valueW, width(format(b.Values[i])))
 	}
 	valueW = min(valueW, max(g.W-4, 0))
+	if b.ShowValues && labelW > min(g.W/2, max(g.W-valueW-4, 0)) {
+		for i := range n {
+			value := truncate(format(b.Values[i]), g.W, ellipsis(m))
+			if room := g.W - valueW - 1; i < len(b.Labels) && room < min(labelW, 4) {
+				g.Text(0, i, truncate(b.Labels[i], g.W, ellipsis(m)), Fg, false)
+				continue
+			}
+			if i < len(b.Labels) {
+				g.Text(0, i, truncate(b.Labels[i], max(g.W-width(value)-1, 0), ellipsis(m)), Fg, false)
+			}
+			g.TextRight(g.W, i, value, Dim, false)
+		}
+		return
+	}
 	labelW = min(labelW, g.W/2, max(g.W-valueW-4, 0))
 	x0 := 0
 	if labelW > 0 {
@@ -221,6 +276,33 @@ func (b Bar) drawThin(g *Grid, i, x0, cells int, v, base, top float64) {
 	}
 }
 
+// Columns returns where the upright bars stand in a chart w cells wide with
+// no axis: the first cell of the first bar, the cells from one bar to the
+// next, and the width of a bar. A chart that shows its values keeps every gap
+// the same and puts the cells that are left over at its two sides.
+func (b Bar) Columns(w int) (left, step, size int) {
+	n := min(len(b.Values), w)
+	if n <= 0 {
+		return 0, 1, 1
+	}
+	gapOf := func(step int) int {
+		if step == 1 {
+			return 0
+		}
+		return max(1, step/4)
+	}
+	step = max(1, w/n)
+	even := b.ShowValues && !b.Axis
+	if even && n*(step+1)-gapOf(step+1) <= w {
+		step++
+	}
+	size = min(max(1, step-gapOf(step)), 8)
+	if even {
+		left = max(w-(n-1)*step-size, 0) / 2
+	}
+	return left, step, size
+}
+
 func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 	vals, labels, roles := b.Values, b.Labels, b.Roles
 	rows := g.H
@@ -238,32 +320,58 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 		roles = shift(roles, drop)
 	}
 	n := len(vals)
-	step := max(1, g.W/n)
-	gap := 0
-	if step > 1 {
-		gap = max(1, step/4)
-	}
-	colW := min(max(1, step-gap), 8)
+	left, step, colW := b.Columns(g.W)
+	spread := withLabels && step > 1 && n > 1 && !b.ShowValues
 	markOf := map[Role]string{}
 	for _, r := range roles {
 		if _, ok := markOf[r]; !ok && r != None {
 			markOf[r] = asciiMarks[len(markOf)%len(asciiMarks)]
 		}
 	}
+	show := b.ShowValues && rows >= 2 && (step > 2 || n < 3)
+	if show && withLabels && rows >= 8 {
+		rows--
+	}
+	every, fit := 1, 0
+	if b.ShortLabels {
+		longest, names := 0, true
+		for _, l := range labels {
+			longest = max(longest, width(l))
+			names = names && (l == "" || l[0] < '0' || l[0] > '9')
+		}
+		if every = longest/step + 1; every > 1 && step >= 5 && names {
+			every, fit = 1, step-1
+		}
+	}
+	height, used := rows, 0
+	if show {
+		height--
+		if withLabels && rows >= 7 {
+			height--
+		}
+	}
 	for i, v := range vals {
-		x := i * step
+		x := left + i*step
+		if spread {
+			x = i * (g.W - colW) / (n - 1)
+		}
 		if x >= g.W {
 			break
 		}
 		units := 0
 		if finite(v) {
-			scale := rows * 8
+			scale := height * 8
 			if b.Half {
-				scale = (rows - 1) * 8
+				scale = (height - 1) * 8
 			}
 			units = int(math.Round(unit(v, lo, hi) * float64(scale)))
 			if v > lo && units == 0 && !b.Half {
 				units = 1
+			}
+			if show && !b.Half {
+				if units >= 4 {
+					units = (units + 4) / 8 * 8
+				}
 			}
 		}
 		role := b.Role
@@ -287,7 +395,8 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 			}
 			first = 1
 		}
-		for r := first; r < rows; r++ {
+		top := rows - first
+		for r := first; r < height; r++ {
 			lv := units - (r-first)*8
 			glyph := ""
 			switch {
@@ -305,14 +414,51 @@ func (b Bar) drawColumns(g *Grid, m Mode, lo, hi float64, withLabels bool) {
 			if glyph == "" {
 				continue
 			}
+			top = rows - 1 - r
 			for k := 0; k < colW && x+k < g.W; k++ {
 				g.set(x+k, rows-1-r, glyph, role)
 			}
 		}
+		if show {
+			text, ink := "?", Error
+			if finite(v) {
+				text, ink = b.format()(v), Fg
+			} else {
+				top = rows
+			}
+			if width(text) > step {
+				text = ellipsis(m)
+			}
+			columnText(g, x, top-1, colW, text, ink)
+		}
 		if withLabels && i < len(labels) {
-			g.Text(x, g.H-1, truncate(labels[i], step, ""), Mute, false)
+			if b.ShortLabels {
+				room := g.W
+				if fit > 0 {
+					room = min(fit, g.W-used)
+				}
+				label := truncate(labels[i], room, ellipsis(m))
+				off := (colW - width(label)) / 2
+				at := max(0, min(g.W-width(label), x+off))
+				if fit > 0 {
+					at = min(max(at, used), g.W-width(label))
+				}
+				crowds := fit == 0 && x+off < 0 && i+every < n && x+every*step+off <= width(label)
+				if i%every == 0 && at >= used && !crowds {
+					g.Text(at, g.H-1, label, Mute, false)
+					used = at + width(label) + 1
+				}
+			} else {
+				label := truncate(labels[i], step, "")
+				g.Text(x+max(colW-width(label), 0)/2, g.H-1, label, Mute, false)
+			}
 		}
 	}
+}
+
+func columnText(g *Grid, x, y, w int, text string, ink Role) {
+	size := width(text)
+	g.Text(max(0, min(g.W-size, x+(w-size)/2)), y, text, ink, false)
 }
 
 func shift(r []Role, n int) []Role {

@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 )
 
 // Bounds on what plugins run, as herdr has them where herdr has one.
@@ -102,7 +103,7 @@ type Runner struct {
 	// Hold, when set, is held from a command's start until its output is
 	// read: the daemon does not hand off while a pipe it reads is open. A
 	// command it refuses is not started.
-	Hold func(pluginID string) (release func(), ok bool)
+	Hold func(job Job) (release func(), ok bool)
 }
 
 // NewRunner returns an empty runner.
@@ -179,7 +180,7 @@ func (r *Runner) Start(j Job) (LogEntry, *Error) {
 	}
 	release := func() {}
 	if r.Hold != nil {
-		rel, ok := r.Hold(j.Plugin.PluginID)
+		rel, ok := r.Hold(j)
 		if !ok {
 			return refuse("plugin_host_upgrading", "the daemon is being upgraded. Try again in a moment")
 		}
@@ -217,7 +218,7 @@ func (r *Runner) Start(j Job) (LogEntry, *Error) {
 		}
 		cmd.ExtraFiles = []*os.File{statusW}
 	}
-	err := cmd.Start()
+	err := procprio.Start(cmd)
 	if statusW != nil {
 		_ = statusW.Close()
 	}
@@ -421,6 +422,12 @@ func (r *Runner) StopPlugin(pluginID string) {
 	for _, g := range groups {
 		g.kill()
 	}
+}
+
+func (r *Runner) Pause() {
+	r.mu.Lock()
+	r.stopped = true
+	r.mu.Unlock()
 }
 
 // StopAll kills every plugin process, refuses new ones, and waits up to

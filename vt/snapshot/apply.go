@@ -60,8 +60,11 @@ func Apply(t vt.Terminal, state *State) error {
 		t.RestoreModifyOtherKeys(state.ModifyOtherKeys)
 	}
 
+	if state.GuestColors != nil {
+		t.RestoreGuestColors(guestColorsFromWire(t, state.GuestColors))
+	}
 	if state.Pen != nil {
-		t.RestoreCursorPen(styleFromWire(t, *state.Pen))
+		t.RestoreCursorPen(penFromWire(t, *state.Pen, state.IndexedPen))
 	}
 	if len(state.Margins) == 4 {
 		t.RestoreScrollRegion(uv.Rect(state.Margins[0], state.Margins[1], state.Margins[2], state.Margins[3]))
@@ -79,7 +82,7 @@ func Apply(t vt.Terminal, state *State) error {
 		t.RestoreCursorStyle(decscusrStyle(state.CursorShape))
 	}
 	t.RestoreCursorProtected(state.PenProtected)
-	if state.LastPrintedKnown {
+	if state.LastPrintedKnown && !holdsControl(state.LastPrinted) {
 		t.RestoreLastPrinted(state.LastPrinted)
 	}
 	if sc := state.SavedCursor; sc != nil {
@@ -89,11 +92,7 @@ func Apply(t vt.Terminal, state *State) error {
 		t.RestoreSavedCursor(true, savedCursorFromWire(t, *sc))
 	}
 
-	skip := 0
-	if have := t.ScrollbackLen(); have > 0 {
-		missing := state.ScrollbackLen - have
-		skip = packedRowCount(state.PackedScrollback) - max(missing, 0)
-	}
+	skip := scrollbackHeld(t, state)
 	if err := walkPacked(state.PackedScrollback, len(styles), func(y int, row []packedCell) error {
 		if y >= skip {
 			t.PushScrollbackLine(packedLine(row, styles, make(uv.Line, len(row))))
@@ -152,17 +151,13 @@ func Apply(t vt.Terminal, state *State) error {
 		wrapFlags(state.ScrollbackPads, packedRowCount(state.PackedScrollback)),
 	)
 
-	if state.GuestColors != nil {
-		t.RestoreGuestColors(guestColorsFromWire(t, state.GuestColors))
-	}
-
 	pending := state.PendingInput
 	if len(pending) > vt.MaxPendingInput {
 		dropped = append(dropped, fmt.Errorf("snapshot pending input of %d bytes dropped", len(pending)))
 		pending = nil
 	}
 	t.RestorePendingInput(pending)
-	if c := state.OpenCluster; c != nil {
+	if c := state.OpenCluster; c != nil && !holdsControl(c.Text) {
 		if oc, ok := t.(openClusters); ok {
 			oc.RestoreOpenCluster(vt.OpenCluster{Text: c.Text, X: c.X, Y: c.Y, Width: c.Width, Left: c.Left, Right: c.Right})
 		}
@@ -170,14 +165,35 @@ func Apply(t vt.Terminal, state *State) error {
 	return errors.Join(dropped...)
 }
 
+func scrollbackHeld(t vt.Terminal, state *State) int {
+	have := t.ScrollbackLen()
+	if have == 0 {
+		return 0
+	}
+	sent := packedRowCount(state.PackedScrollback)
+	base, ok := t.ScrollbackBase()
+	held, end := base+int64(have), state.ScrollbackBase+int64(state.ScrollbackLen)
+	if !ok || !state.ScrollbackNumbered || held > end {
+		return sent - max(state.ScrollbackLen-have, 0)
+	}
+	first := end - int64(sent)
+	if held < first || held <= state.ScrollbackBase {
+		t.ClearScrollback()
+		return 0
+	}
+	return int(held - first)
+}
+
 type wireStyle struct {
 	style uv.Style
 	link  uv.Link
+	raw   *StyleState
 }
 
 func resolveStyles(t vt.Terminal, styles []StyleState) []wireStyle {
 	out := make([]wireStyle, len(styles))
 	for i, ss := range styles {
+		out[i].raw = &styles[i]
 		out[i].style, out[i].link = styleFromWire(t, ss)
 	}
 	return out
@@ -187,6 +203,10 @@ func packedLine(row []packedCell, styles []wireStyle, line uv.Line) uv.Line {
 	for x, pc := range row {
 		ws := &styles[pc.style]
 		line[x] = uv.Cell{Content: pc.content, Width: pc.width, Style: ws.style, Link: ws.link}
+		if vt.IsKittyPlaceholder(pc.content) {
+			line[x].Style.Fg = colorFromWire(nil, ws.raw.FgColor)
+			line[x].Style.UnderlineColor = colorFromWire(nil, ws.raw.UlColor)
+		}
 	}
 	return line
 }

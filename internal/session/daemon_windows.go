@@ -3,12 +3,13 @@
 package session
 
 import (
-	"log"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/stopevent"
 	"golang.org/x/sys/windows"
 )
@@ -22,7 +23,7 @@ func (d *Daemon) handleSignals() {
 
 	stopCh, err := stopevent.Watch(d.manager.SocketPath(), d.ctx.Done())
 	if err != nil {
-		log.Printf("Warning: the stop event could not be made: %v. tuios kill-server will terminate this daemon, and sessions are not saved.", err)
+		logPrintf("Warning: the stop event could not be made: %v. tuios kill-server will terminate this daemon, and sessions are not saved.", err)
 	}
 
 	select {
@@ -50,6 +51,14 @@ func GetDaemonPID() int {
 
 	pid, err := strconv.Atoi(string(data))
 	if err != nil {
+		return 0
+	}
+
+	socketPath := strings.TrimSuffix(pidPath, ".pid")
+	if proved := LiveDaemonPID(socketPath); proved > 0 {
+		return proved
+	}
+	if _, _, recorded := daemonsock.StartOwner(socketPath); recorded {
 		return 0
 	}
 

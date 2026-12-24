@@ -2,7 +2,6 @@ package session
 
 import (
 	"encoding/json"
-	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -15,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 	"github.com/Gaurav-Gosain/tuios/internal/sockpath"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/google/uuid"
 )
 
@@ -237,7 +237,7 @@ func (d *Daemon) initDisplayFollow() {
 		return
 	}
 	if n := len(DisplayLinkPath(d.manager.SocketPath(), "00000000-0000-0000-0000-000000000000")); n > sockpath.MaxLen() {
-		log.Printf("Warning: the Wayland links are %d characters long, and a Unix socket path can be at most %d. Wayland programs in a pane cannot reach the display. Set XDG_RUNTIME_DIR to a shorter folder.", n, sockpath.MaxLen())
+		logPrintf("Warning: the Wayland links are %d characters long, and a Unix socket path can be at most %d. Wayland programs in a pane cannot reach the display. Set XDG_RUNTIME_DIR to a shorter folder.", n, sockpath.MaxLen())
 	}
 }
 
@@ -309,7 +309,7 @@ func (d *Daemon) displayNoteUse(cs *connState, sessionID string) {
 		}
 		return
 	}
-	list = slices.DeleteFunc(list, func(c displayCandidate) bool { return c.clientID == cs.clientID })
+	list = sortx.DeleteFunc(list, func(c displayCandidate) bool { return c.clientID == cs.clientID })
 	list = append([]displayCandidate{{clientID: cs.clientID, shown: shown}}, list...)
 	if f.bySession == nil {
 		f.bySession = make(map[string][]displayCandidate)
@@ -326,7 +326,7 @@ func (d *Daemon) displayForget(sessionID, clientID string) {
 	if !ok {
 		return
 	}
-	list = slices.DeleteFunc(list, func(c displayCandidate) bool { return c.clientID == clientID })
+	list = sortx.DeleteFunc(list, func(c displayCandidate) bool { return c.clientID == clientID })
 	if len(list) == 0 {
 		delete(f.bySession, sessionID)
 	} else {
@@ -351,7 +351,7 @@ func (d *Daemon) relinkDisplayLocked(sessionID string) {
 	if f.stopped {
 		return
 	}
-	list := slices.DeleteFunc(f.bySession[sessionID], func(c displayCandidate) bool { return !stillShown(c.shown) })
+	list := sortx.DeleteFunc(f.bySession[sessionID], func(c displayCandidate) bool { return !stillShown(c.shown) })
 	if len(list) == 0 {
 		delete(f.bySession, sessionID)
 	} else {

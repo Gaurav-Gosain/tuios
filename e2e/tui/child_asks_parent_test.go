@@ -23,17 +23,21 @@ printf '%s\n' \
 stty raw -echo
 c=$(dd bs=1 count=1 2>/dev/null)
 stty sane
+printf '\033[2J\033[H'
 echo "GOT-$c"
 exec sleep 600
 `
 
 const childAsksApproval = `sleep 3
 printf '%s\n' \
+ '────────────────────────────────────────' \
  ' Bash command' \
  '   rm -rf build' \
  ' Do you want to proceed?' \
  ' ❯ 1. Yes' \
- '   2. No'
+ '   2. No' \
+ '' \
+ ' Esc to cancel · Tab to amend'
 exec sleep 600
 `
 
@@ -41,8 +45,8 @@ exec sleep 600
 // (design/lead-ergonomics.md): a worker a lead started with start-agent asked a
 // question in its own pane, nobody watched that pane, and the lead could not
 // answer it. Now the question is mailed to the lead, and the lead answers it
-// with respond, with no respond grant. An approval stays the person's: no mail,
-// and the lead's respond is refused.
+// with respond, with no respond grant. An approval stays the person's: the lead
+// gets one line that says so, and its respond is refused.
 //
 // How it could pass wrongly, written down first:
 //   - the mail could come from something other than the question (a notice of
@@ -52,9 +56,8 @@ exec sleep 600
 //   - the lead could answer because it holds respond some other way: the lead
 //     pane is an ordinary pane with the default grants, and the same respond
 //     on the approval child must be refused;
-//   - the approval could be held back by timing rather than by rule: the
-//     approval child is started first and the test reads the lead's mail after
-//     the question's arrived, so an approval mail would be there by then.
+//   - the text of the approval could be missing by timing rather than by rule:
+//     the approval child is started first, and its one line must be there.
 //
 // NEGATIVE CONTROL: on main the lead gets no mail (the route is only for
 // delegated children) and its respond is refused with not_human.
@@ -101,10 +104,13 @@ func TestAWorkersQuestionReachesItsLead(t *testing.T) {
 	var mail string
 	waitUntil(t, "the lead got mail with the worker's question", 60*time.Second, func() (bool, string) {
 		mail, _ = tuiosCLI(t, base, "read-agent-messages", "-s", sess, "-w", lead)
-		return strings.Contains(mail, "Which file should I edit first?"), mail
+		return strings.Contains(mail, "Which file should I edit first?") && strings.Contains(mail, "Your agent “approver” waits on a prompt"), mail
 	})
-	if strings.Contains(mail, "rm -rf build") || strings.Contains(mail, "approver") {
-		t.Errorf("ASSERTION: the lead was mailed the approval, which is the person's:\n%s", mail)
+	if strings.Contains(mail, "rm -rf build") {
+		t.Errorf("ASSERTION: the lead was mailed the text of the approval, which is the person's:\n%s", mail)
+	}
+	if !strings.Contains(mail, "only the person can answer this") {
+		t.Errorf("ASSERTION: the lead does not know that its other worker waits for the person:\n%s", mail)
 	}
 
 	out := filepath.Join(base, "respond.out")

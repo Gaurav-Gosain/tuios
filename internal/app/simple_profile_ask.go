@@ -2,11 +2,9 @@ package app
 
 import (
 	"fmt"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -31,6 +29,7 @@ type simpleAsk struct {
 type simpleOverridesMsg struct {
 	overrides []config.ProfileOverride
 	err       error
+	press     int
 }
 
 // SimpleAskOpen reports whether the dialog owns the keyboard.
@@ -40,13 +39,14 @@ func (m *OS) SimpleAskOpen() bool { return m.simpleAsk.open }
 func (m *OS) CloseSimpleAsk() { m.simpleAsk = simpleAsk{} }
 
 func (m *OS) turnOnSimple() tea.Cmd {
+	press := m.personPress()
 	return func() tea.Msg {
 		path, err := config.GetConfigPath()
 		if err != nil {
 			return simpleOverridesMsg{err: err}
 		}
 		o, err := config.SimpleOverrides(path)
-		return simpleOverridesMsg{overrides: o, err: err}
+		return simpleOverridesMsg{overrides: o, err: err, press: press}
 	}
 }
 
@@ -54,7 +54,8 @@ func (m *OS) handleSimpleOverrides(msg simpleOverridesMsg) tea.Cmd {
 	if msg.err != nil || len(msg.overrides) == 0 {
 		return m.writeProfile(config.ProfileSimple, nil, "")
 	}
-	m.simpleAsk = simpleAsk{open: true, overrides: msg.overrides}
+	m.dialogKeys.asked = msg.press
+	m.simpleAsk = simpleAsk{open: true, overrides: msg.overrides, selected: simpleAskRowKeep}
 	return nil
 }
 
@@ -108,7 +109,7 @@ func (m *OS) SimpleAskActivate(idx int) tea.Cmd {
 
 func (m *OS) renderSimpleAsk() (string, overlay.Geometry, []overlayRowHit) {
 	a := &m.simpleAsk
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindSimpleAsk)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(simpleAskWidth, m.modalRoomWidth())
 	inner := max(width-2, 10)
@@ -126,21 +127,6 @@ func (m *OS) renderSimpleAsk() (string, overlay.Geometry, []overlayRowHit) {
 	}
 	gap()
 	text("Use the Simple values removes these lines from the config file. Your other settings stay.")
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	top := len(body)
-	body = append(body,
-		dialogAnswerRow("Use the Simple values", a.selected == simpleAskRowUse, false, width, pal),
-		dialogAnswerRow("Keep my settings", a.selected == simpleAskRowKeep, false, width, pal))
-	content, geo := overlay.Dialog{
-		Title: "simple controls",
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "cancel"}},
-	}.Render(pal)
-	hits := make([]overlayRowHit, 0, simpleAskRows)
-	for i := range simpleAskRows {
-		y := geo.BodyY + top + i
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i})
-	}
-	return content, geo, hits
+	return m.renderAnswerDialog(overlay.Dialog{Title: "Simple controls", Width: width, Hints: answerHints("cancel")},
+		body, answerRows([]string{"Use the Simple values", "Keep my settings"}, a.selected, -1, width, pal), pal)
 }

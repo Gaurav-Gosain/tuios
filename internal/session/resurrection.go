@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/framecache"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/adrg/xdg"
 )
@@ -177,6 +180,9 @@ func CleanResurrectionDir() {
 	}
 
 	cleanOrphanHistory()
+	if names, err := ListResurrectableSessions(); err == nil {
+		framecache.KeepSessions(federation.LocalHostName, names)
+	}
 
 	for _, d := range []string{
 		filepath.Dir(outboxPath()), filepath.Dir(attentionPath()),
@@ -207,11 +213,16 @@ func CleanResurrectionDir() {
 
 // SaveSessionForResurrection persists the session state to disk.
 func SaveSessionForResurrection(state *SessionState) error {
+	return saveSessionState(state, false)
+}
+
+func saveSessionState(state *SessionState, durable bool) error {
 	if state == nil || state.Name == "" {
 		return nil
 	}
 
 	state.ResurrectionVersion = ResurrectionVersion
+	state.MessageLog = true
 
 	dir := getResurrectionDir()
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -227,7 +238,7 @@ func SaveSessionForResurrection(state *SessionState) error {
 	if err != nil {
 		return err
 	}
-	if err := atomicfile.Write(path, data, 0o600, false); err != nil {
+	if err := atomicfile.Write(path, data, 0o600, durable); err != nil {
 		return errfmt.Errorf("failed to write resurrection file: %w", err)
 	}
 
@@ -237,30 +248,50 @@ func SaveSessionForResurrection(state *SessionState) error {
 // LoadResurrectionState loads a saved session state from disk. Corrupt or
 // version-incompatible files are archived (not deleted) and returned as an
 // error, so a single bad file can never crash the daemon or block startup.
+//
+// It does not change a good file. When the last change of access could not be
+// saved, the file is locked until the daemon restores it, and the call fails.
 func LoadResurrectionState(sessionName string) (*SessionState, error) {
+	state, _, err := loadResurrectionState(sessionName, false)
+	return state, err
+}
+
+func loadResurrectionState(sessionName string, daemon bool) (_ *SessionState, dropped bool, _ error) {
 	path, err := getResurrectionPath(sessionName)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	data, err := os.ReadFile(path) // #nosec G304
+	data, doubt, err := readSaved(path, daemon)
 	if err != nil {
-		return nil, errfmt.Errorf("no resurrection data for session %q: %w", sessionName, err)
+		return nil, false, errfmt.Errorf("no resurrection data for session %q: %w", sessionName, err)
 	}
 
 	var state SessionState
 	if err := jsonx.Unmarshal(data, &state); err != nil {
 		dest := archiveResurrectionFile(path)
-		return nil, errfmt.Errorf("saved state for session %q is corrupt and cannot be restored (%s): %w",
+		return nil, false, errfmt.Errorf("saved state for session %q is corrupt and cannot be restored (%s): %w",
 			sessionName, archivedNote(dest), err)
 	}
 
 	if state.ResurrectionVersion > ResurrectionVersion {
 		dest := archiveResurrectionFile(path)
-		return nil, errfmt.Errorf("saved state for session %q was written by a newer TUIOS (state version %d, this build reads up to %d) and cannot be restored (%s)",
+		return nil, false, errfmt.Errorf("saved state for session %q was written by a newer TUIOS (state version %d, this build reads up to %d) and cannot be restored (%s)",
 			sessionName, state.ResurrectionVersion, ResurrectionVersion, archivedNote(dest))
 	}
 
-	return &state, nil
+	if doubt {
+		state.dropAccess()
+	}
+	if cleanResumeState(&state) && daemon && !doubt {
+		clean, err := json.MarshalIndent(&state, "", "  ")
+		if err != nil {
+			return nil, false, err
+		}
+		if err := atomicfile.Write(path, clean, 0o600, false); err != nil {
+			return nil, false, err
+		}
+	}
+	return &state, doubt, nil
 }
 
 // ResurrectableInfo summarizes a resurrectable session for listing.
@@ -270,6 +301,7 @@ type ResurrectableInfo struct {
 	Scratch     int       // How many of them are scratch panes
 	SavedAt     time.Time // Modification time of the state file
 	Space       string    // The space the session was filed under, or empty
+	Locked      bool      // The daemon must restore the session before its windows can be counted
 }
 
 // ListResurrectableInfos returns metadata for every resurrectable session,
@@ -283,10 +315,13 @@ func ListResurrectableInfos() ([]ResurrectableInfo, error) {
 	infos := make([]ResurrectableInfo, 0, len(names))
 	for _, name := range names {
 		state, err := LoadResurrectionState(name)
-		if err != nil {
+		locked := errors.Is(err, errSavedLocked)
+		if locked {
+			state = &SessionState{}
+		} else if err != nil {
 			continue
 		}
-		info := ResurrectableInfo{Name: name, Space: state.Space}
+		info := ResurrectableInfo{Name: name, Space: state.Space, Locked: locked}
 		for i := range state.Windows {
 			if w := &state.Windows[i]; w.restores() {
 				info.WindowCount++
@@ -336,6 +371,7 @@ func RemoveResurrectionState(sessionName string) {
 	}
 	_ = os.Remove(path)
 	RemoveHistory(sessionName)
+	framecache.Remove(federation.LocalHostName, sessionName)
 }
 
 func startPeriodicSaveWith(every time.Duration, getState func() *SessionState, dirty, stale *wakeLatch, wakes *atomic.Int64, save func(*SessionState) error) func() {

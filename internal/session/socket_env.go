@@ -25,9 +25,7 @@ var socketEnvCheck struct {
 }
 
 // CheckSocketEnv reports the TUIOS_SOCKET mistake, if it is being made, for
-// the socket this process would use. GetSocketPath refuses the same way, but
-// IsDaemonRunning reads that refusal as "no daemon" and a command would then
-// try to start one; a command that may start a daemon asks here first.
+// the socket this process would use.
 func CheckSocketEnv() error {
 	path, err := defaultSocketPath()
 	if err != nil {
@@ -46,8 +44,11 @@ func checkSocketEnv(path string) error {
 	if socketEnvCheck.env == env && socketEnvCheck.path == path {
 		return socketEnvCheck.err
 	}
-	var err error
-	if !isDaemonRunningAt(env) {
+	running, err := DaemonAvailableAt(env, startLockRetry)
+	if err != nil {
+		return err
+	}
+	if !running {
 		err = &SocketEnvError{msg: fmt.Sprintf("%s is set to %s, where no daemon is listening, and this command would use the daemon at %s instead. "+
 			"%s only reports the daemon a pane belongs to; it does not choose one. "+
 			"To use a separate daemon, run the command with --server NAME (or set TUIOS_SERVER=NAME), which gives it its own socket and its own saved sessions. "+

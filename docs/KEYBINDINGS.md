@@ -674,6 +674,14 @@ With tiling off, `h` and `l` snap the focused window to the left or right half o
 
 In the scrolling layout, left and right move between columns. Up and down move between the windows in one column. With `focus_wrap` on, up and down wrap inside the column. Left and right do not wrap.
 
+## Keys in place of the mouse
+
+- `Shift+F10` or the Menu key opens the menu of the focused pane. It is the menu that a right-click on the pane opens. The action is `open_pane_menu` in `[keybindings.global]`.
+- In window mode, `Ctrl+Shift` and an arrow key move a floating window by two columns or one row.
+- In window mode, `<` and `>` make a floating window narrower and wider. `{` and `}` make it shorter and taller. These are the keys that resize a tiled pane.
+- The move actions are `nudge_window_left`, `nudge_window_right`, `nudge_window_up` and `nudge_window_down` in `[keybindings.layout]`.
+- When the rail has the keyboard, the tooltip of the row under the cursor shows, as it does for the mouse.
+
 ## Finding a pane
 
 ### Pane labels
@@ -725,8 +733,17 @@ sessions on the machines in `[hosts]` are in the tree too. The action is
 | `m` | Mark the pane or workspace under the cursor to move, or take the mark off |
 | `p` | Move the marked pane or workspace to the row under the cursor |
 | `u` | Undo the last move, for the last 20 moves while the navigator is open |
+| `r` | Rename the session, workspace or pane under the cursor |
+| `x` | Close the session, workspace or pane under the cursor. tuios asks first |
+| `.`, right-click | Open a menu with the actions of the row |
 | `esc` | Take the mark off, then close the navigator |
 | `q` | Close the navigator |
+
+After you rename, move or close a row, the navigator is still open with its
+list read again. It is also open after you cancel. Only `enter`, `esc` and
+`q` leave it. The actions work on the rows of other sessions and of the
+machines in `[hosts]` too. In the menu, press the key at the right of a row to
+run it.
 
 The navigator has three boxes. Search is at the top and shows how many panes
 match, as `3/7`. Panes is the list. Preview shows the screen of the pane under
@@ -1048,7 +1065,7 @@ no space in it, such as a long path, is cut where the room ends.
 | Keys | Where | What it does |
 |---|---|---|
 | `ctrl+b N` | anywhere | Show the last message from a pane, or the last message that was too long for the dock, also after it went from the dock |
-| `ctrl+b j` | anywhere | Go to the pane of the newest message. On an agent integration notice, ask to install the integration |
+| `ctrl+b j` | anywhere | Go to the pane of the newest message. On an agent integration notice, ask to install the integration. On a request for access, open the request |
 | `j`, `k`, `up`, `down`, wheel | message view | Scroll one line |
 | `ctrl+d`, `ctrl+u`, `space`, `pgdown`, `pgup` | message view | Scroll half a page |
 | `g`, `G`, `home`, `end` | message view | Go to the first or last line |
@@ -1863,8 +1880,12 @@ says it. Keys typed then are not sent to the panes.
 A live upgrade (`tuios daemon upgrade`) drops the clients the same way, and
 they wait for the new image and attach again by themselves, saying "The
 daemon was upgraded. tuios reattached." When the new image is a newer
-build, the client runs that build instead, on the same terminal and session,
-and says "The daemon was upgraded to <version>. This window runs it too."
+build, the client runs that build instead, on the same terminal and session.
+The screen stays as it is, and tuios keeps the keys you type for a maximum of
+10 seconds. It sends them to the pane you typed in. If that pane is not on the
+screen after the upgrade, tuios drops them and says "The text you typed was not
+sent." A window that shows a session of another machine does the same when its
+own machine is upgraded.
 A client whose build speaks another wire protocol than the new image and is
 not older than it exits instead and says how to attach again.
 
@@ -2961,7 +2982,7 @@ and `d`, which still work. See
 These keys are in three sections of their own, rebindable like any other:
 `[keybindings.inbox]` (the list: `inbox_down`, `inbox_up`, `inbox_page_down`,
 `inbox_page_up`, `inbox_first`, `inbox_last`, `inbox_go`, `inbox_peek`,
-`inbox_dismiss`, `inbox_reply`, `inbox_resume`, `inbox_pass_on`,
+`inbox_dismiss`, `inbox_reply`, `inbox_resume`, `inbox_pass_on`, `inbox_let_lead`, `inbox_trust_repo`,
 `inbox_filter`, `inbox_select`, `inbox_mailbox`, `inbox_close`,
 `inbox_write`, `inbox_sort`, `inbox_view_pane`, `inbox_new_agent`,
 `inbox_allow`, `inbox_allow_always`, `inbox_reject`, `inbox_open`, `inbox_back`,

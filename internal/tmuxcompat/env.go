@@ -238,7 +238,7 @@ func (s *Shim) setEnvironment(name string, args []string) (string, []string, err
 	if err != nil {
 		return OutcomeError, nil, err
 	}
-	list = slices.DeleteFunc(list, func(e envVar) bool { return e.Name == varName })
+	list = sortx.DeleteFunc(list, func(e envVar) bool { return e.Name == varName })
 	if !unset {
 		list = append(list, envVar{Name: varName, Value: value, Remove: remove, Hidden: p.Has('h')})
 	}

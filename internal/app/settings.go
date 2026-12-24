@@ -151,6 +151,7 @@ func (m *OS) persistSettings() tea.Cmd {
 	if m.UserConfig == nil {
 		return nil
 	}
+	m.keepsSwitchFrames()
 	if m.ConfigReadOnly {
 		cmd := m.applyAgentsSwitch()
 		if !m.configReadOnlyTold && !m.LearnMode {
@@ -330,6 +331,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.link_opener"),
 			opt("appearance.link_forward"),
 			opt("appearance.link_forward_ask"),
+			opt("appearance.port_detect"),
 			opt("appearance.session_colors"),
 			opt("appearance.session_border"),
 			opt("appearance.session_agent_title"),
@@ -404,6 +406,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 	var folded []settingsRow
 	agentSidebarRows := []settingsRow{
 		opt("appearance.sidebar.agent_rest_fold"),
+		opt("appearance.sidebar.done_hold"),
 		opt("appearance.sidebar.subagent_rows"),
 		opt("appearance.sidebar.subagent_collapse"),
 		opt("appearance.sidebar.subagent_fields"),
@@ -644,6 +647,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("daemon.log_level"),
 			opt("daemon.window_size"),
 			opt("daemon.keep_awake"),
+			opt("awake.animation"),
 			opt("daemon.client_follows_upgrade"),
 			opt("daemon.persist_scrollback"),
 			opt("daemon.persist_scrollback_lines"),
@@ -706,6 +710,9 @@ func (m *OS) settingsCategories() []settingsCategory {
 	if m.agentTokensAvailable() {
 		daemon.Items = append(daemon.Items, m.agentTokensItem())
 	}
+	if m.trustedReposAvailable() {
+		daemon.Items = append(daemon.Items, m.trustedReposItem(), m.accessItem())
+	}
 
 	tape := settingsCategory{
 		Name: "Tape",
@@ -758,10 +765,11 @@ func (m *OS) settingsCategories() []settingsCategory {
 	}
 
 	cats := []settingsCategory{
-		appearance, backgrounds, sidebar, selection, dock, behavior, motion,
+		appearance, m.styleCategory(), backgrounds, sidebar, selection, dock, behavior, motion,
 		notifications, startup, screenshot, recording, screensaver, spotlight, advanced, daemon,
 		m.hostsCategory(),
 	}
+	m.styleTab = 1
 	m.agentsPage.tab = -1
 	if m.agentsPageAvailable() {
 		m.agentsPage.tab = len(cats)

@@ -32,7 +32,7 @@ The bench fails when the host does not come up, or when `ls` does not list the f
 
 Each row shows the size, the time, the rate, the CPU of every process but the link, the peak memory of the largest process, the time to the first byte on the target, and the bytes on the link. The bench checks each copy against the source. `XFER_TMPFS=1` puts the targets in memory. `XFER_TIMEOUT` stops a row after that many seconds, 300 by default. `XFER_PROBE=1` measures the raw link with socat and ssh, on 1 and more connections.
 
-The transfer profiles have no rate limit: `x-lan` (no delay), `x-wan` (50 ms round trip), `x-far` (150 ms), `x-lossy` (50 ms, 1 % loss each way), `x-lossy-far` (150 ms, 1 % loss) and `x-custom` (`XDELAY` and `XLOSS`).
+The transfer profiles have no rate limit, except `x-relay` (20 ms round trip, 4 ms jitter each way, 40 Mbit/s, a queue of 30 ms) and `x-custom` with `XRATE`: `x-lan` (no delay), `x-wan` (50 ms round trip), `x-far` (150 ms), `x-lossy` (50 ms, 1 % loss each way), `x-lossy-far` (150 ms, 1 % loss) and `x-custom` (`XDELAY`, `XLOSS`, `XRATE`, `XQUEUE` and `XJITTER`).
 
 ## Profiles
 

@@ -19,6 +19,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/crashexit"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/sound"
@@ -44,6 +45,8 @@ type InboxState struct {
 	// Gen counts changes, for the rail's render cache.
 	Gen       uint64
 	anySecret bool
+	down      bool
+	downGen   uint64
 	// Filter narrows the overlay to one kind, empty for every kind.
 	Filter string
 	// Select narrows the overlay to the items a selector matches, empty for
@@ -127,6 +130,10 @@ type InboxDownMsg struct {
 	Unsupported bool
 }
 
+const inboxDownShown = time.Second
+
+type inboxDownDueMsg struct{ gen uint64 }
+
 // InboxAlertDueMsg is the settle window of a set of alerts running out.
 type InboxAlertDueMsg struct {
 	IDs []string
@@ -149,8 +156,11 @@ type InboxDismissedMsg struct {
 
 // InboxResumedMsg is the answer to a resume: the command typed, or why not.
 type InboxResumedMsg struct {
-	Command string
-	Err     error
+	// Waits says why the resume runs later, empty when it ran. Memory is what
+	// the daemon says about memory then.
+	Waits, Memory string
+	Command       string
+	Err           error
 	// ID is the offer, whose row shows Resume again when Err is set.
 	ID string
 }
@@ -446,9 +456,9 @@ func (m *OS) handleInboxWatch(msg inboxWatchMsg) tea.Cmd {
 		m.noteAgentsSeen()
 		cmd = m.armInboxTypingRelease()
 	case InboxEventsMsg:
-		cmd = tea.Batch(m.applyInboxEvents(inner), m.foreignAgentRefreshCmd(inner.Events))
+		cmd = batchCmds(m.applyInboxEvents(inner), m.foreignAgentRefreshCmd(inner.Events))
 		m.noteAgentsSeen()
-		cmd = tea.Batch(cmd, m.armInboxTypingRelease())
+		cmd = batchCmds(cmd, m.armInboxTypingRelease())
 	case inboxCardsMsg:
 		m.applyBoardSnapshot(inner.InboxSnapshotMsg)
 		m.inboxChanged()
@@ -457,10 +467,13 @@ func (m *OS) handleInboxWatch(msg inboxWatchMsg) tea.Cmd {
 		if inner.Unsupported {
 			return nil
 		}
+		gen := m.Inbox.downGen
+		cmd = m.tickUntilStop(inboxDownShown, func(time.Time) tea.Msg { return inboxDownDueMsg{gen: gen} })
 	case nil:
 		return nil
 	}
-	return tea.Batch(cmd, m.InboxApprovalFetch(), m.InboxQuestionFetch(), m.InboxRecapFetch(), listenForInbox(m.inboxEvents))
+	m.mergePersonItems()
+	return batchCmds(cmd, m.InboxApprovalFetch(), m.InboxQuestionFetch(), m.InboxRecapFetch(), listenForInbox(m.inboxEvents))
 }
 
 func (m *OS) foreignAgentRefreshCmd(events []InboxEvent) tea.Cmd {
@@ -499,6 +512,8 @@ func (m *OS) applyInboxSnapshot(msg InboxSnapshotMsg) {
 	st.life.Snoozed = append(st.life.Snoozed[:0], snoozed...)
 	session.SortAttention(st.Items)
 	st.Live = true
+	st.down = false
+	st.downGen++
 	st.Unsupported = false
 	m.applyBoardSnapshot(msg)
 	m.inboxChanged()
@@ -532,6 +547,9 @@ func (m *OS) announceResumes(items []session.AttentionItem) {
 		if slices.ContainsFunc(fresh, resumesProgram) {
 			text = strconv.Itoa(len(fresh)) + " panes can be resumed"
 		}
+		if !slices.ContainsFunc(fresh, func(it session.AttentionItem) bool { return it.Ended == "" }) {
+			text = endedTitle(fresh)
+		}
 	}
 	text += agentAlertSep() + "open the agents view with " + m.pressFor("prefix_inbox", "the prefix key then i")
 	if len(fresh) > 1 {
@@ -546,9 +564,20 @@ func (m *OS) announceResumes(items []session.AttentionItem) {
 
 func (m *OS) applyInboxDown(msg InboxDownMsg) {
 	st := &m.Inbox
+	if st.Live {
+		st.downGen++
+	}
 	st.Live = false
+	st.down = st.down || msg.Unsupported
 	st.Unsupported = msg.Unsupported
 	m.inboxChanged()
+}
+
+func (m *OS) applyInboxDownDue(msg inboxDownDueMsg) {
+	if st := &m.Inbox; !st.Live && st.downGen == msg.gen {
+		st.down = true
+		m.MarkAllDirty()
+	}
 }
 
 func (m *OS) applyInboxEvents(msg InboxEventsMsg) tea.Cmd {
@@ -603,7 +632,7 @@ func (m *OS) applyInboxEvents(msg InboxEventsMsg) tea.Cmd {
 				}
 				st.released[it.ID] = true
 			}
-			if it.Upgrade != nil || it.Plugin != nil {
+			if it.Upgrade != nil || it.Plugin != nil || it.Access != nil {
 				continue
 			}
 			if w := m.GetFocusedWindow(); it.Secret != nil && w != nil && w.ID == it.Window && !m.ShowInbox {
@@ -628,7 +657,7 @@ func (m *OS) applyInboxEvents(msg InboxEventsMsg) tea.Cmd {
 	m.inboxChanged()
 	m.announceResumes(st.Items)
 	m.pruneResuming(st.Items)
-	return tea.Batch(append(cmds, m.scheduleInboxAlerts(alert))...)
+	return batchCmds(append(cmds, m.scheduleInboxAlerts(alert))...)
 }
 
 func (m *OS) inboxIndex(id string) int {
@@ -653,6 +682,7 @@ func (m *OS) inboxChanged() {
 	m.clampInboxSelection()
 	m.sidebarCache.invalidate()
 	m.syncUpgradeConfirm()
+	m.syncAccess()
 }
 
 func (m *OS) inboxAttached(it session.AttentionItem) bool {
@@ -884,6 +914,9 @@ func inboxKindWords(it session.AttentionItem) string {
 		if resumesProgram(it) {
 			return "can resume its program"
 		}
+		if it.Ended != "" {
+			return "ended: " + printableTitle(it.Ended)
+		}
 		if len(it.RiskyFlags) > 0 {
 			return "can resume its conversation with approvals off"
 		}
@@ -901,7 +934,7 @@ func inboxKindWords(it session.AttentionItem) string {
 }
 
 func inboxWho(it session.AttentionItem) string {
-	if name := printableTitle(it.Name); name != "" {
+	if name := session.AgentName(it.Name, 40); name != "" {
 		return name
 	}
 	if it.Window != "" {
@@ -1255,6 +1288,7 @@ func (m *OS) CloseInbox() {
 	m.cockpitLiveRelease()
 	m.stopInboxAgentsTick()
 	m.stopThreadWatch()
+	m.personLinksIdle()
 	m.Inbox.threads.open = false
 	m.Inbox.Peek = nil
 	m.Inbox.life.pickFor, m.Inbox.life.closeAfterPick = "", false
@@ -1321,6 +1355,10 @@ func (m *OS) InboxActivate() tea.Cmd {
 		m.CloseInbox()
 		return openRexBlockCmd(it.Rex.Server, it.Rex.Block, m.SessionName)
 	}
+	if it.Access != nil {
+		m.inboxOpenAccess(it)
+		return nil
+	}
 	m.CloseInbox()
 	if it.Kind == session.AttentionMail {
 		return m.inboxOpenMail(it, false)
@@ -1347,6 +1385,8 @@ type inboxJumpMsg struct {
 // InboxApprovalRepliedMsg is the answer to a reply-approval.
 type InboxApprovalRepliedMsg struct {
 	Name string
+	// Host is the machine of the approval, empty for this one.
+	Host string
 	// RequestID is the hold the answer was for.
 	RequestID string
 	Decision  string
@@ -1367,6 +1407,12 @@ type InboxApprovalRepliedMsg struct {
 // it picks that answer. On a held approval 1, 2 and 3 are allow once, always
 // allow and deny, the order of the harness's own menu.
 func (m *OS) InboxNumber(n int) tea.Cmd {
+	if batch := m.selectedBatch(); len(batch) > 0 {
+		if n > min(len(batch), endedShown) {
+			return nil
+		}
+		return m.resumeBatch(batch[n-1 : n])
+	}
 	if it, ok := m.inboxSelected(); ok && it.Kind == session.AttentionAsk {
 		return m.InboxAnswerAsk(n)
 	}
@@ -1394,6 +1440,10 @@ func (m *OS) InboxAnswerAsk(n int) tea.Cmd {
 	}
 	if it.Upgrade != nil || it.Plugin != nil {
 		m.ShowNotification("A live upgrade or a plugin change is answered in its own dialog, which every client attached here shows", "info", m.Settings.NotificationDuration)
+		return nil
+	}
+	if it.Access != nil {
+		m.inboxOpenAccess(it)
 		return nil
 	}
 	if it.Secret != nil {
@@ -1424,7 +1474,11 @@ func (m *OS) InboxAnswerAsk(n int) tea.Cmd {
 
 // InboxAskAnsweredMsg is the answer to an answer-ask.
 type InboxAskAnsweredMsg struct {
-	Name   string
+	// Request is the question that the answer was for.
+	Request string
+	Name    string
+	// Host is the machine of the question, empty for this one.
+	Host   string
 	Answer string
 	// From is where the agents view's cursor was when the answer was sent.
 	From ckAnswerFrom
@@ -1437,7 +1491,7 @@ type InboxAskAnsweredMsg struct {
 }
 
 func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra map[string]any) tea.Cmd {
-	if !m.inboxCanAct("Answering") || m.inboxElsewhere(it, "The answer") {
+	if !m.inboxCanAct("Answering") {
 		return nil
 	}
 	nonce := m.inboxNonce()
@@ -1449,7 +1503,7 @@ func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra ma
 		m.Inbox.replied = make(map[string]bool)
 	}
 	m.Inbox.replied[it.RequestID] = true
-	call := m.inboxActCaller()
+	call := m.callerOn(it.Host)
 	name := inboxWho(it)
 	from := m.ckAnswerFromNow(it)
 	return func() tea.Msg {
@@ -1467,7 +1521,7 @@ func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra ma
 			clear(b)
 		}
 		if err != nil {
-			return InboxAskAnsweredMsg{Name: name, Answer: answer, From: from, Err: err}
+			return InboxAskAnsweredMsg{Request: it.RequestID, Name: name, Host: it.Host, Answer: answer, From: from, Err: err}
 		}
 		var res struct {
 			Answer  string `json:"answer"`
@@ -1475,17 +1529,26 @@ func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra ma
 			Reason  string `json:"reason"`
 		}
 		if err := jsonx.Unmarshal(raw, &res); err != nil {
-			return InboxAskAnsweredMsg{Name: name, Answer: answer, From: from, Err: err}
+			return InboxAskAnsweredMsg{Request: it.RequestID, Name: name, Host: it.Host, Answer: answer, From: from, Err: err}
 		}
-		return InboxAskAnsweredMsg{Name: name, Answer: answer, From: from, Standing: res.Answer, Applied: res.Applied, Reason: res.Reason}
+		return InboxAskAnsweredMsg{Request: it.RequestID, Name: name, Host: it.Host, Answer: answer, From: from, Standing: res.Answer, Applied: res.Applied, Reason: res.Reason}
 	}
+}
+
+func (m *OS) inboxOpenAccess(it session.AttentionItem) {
+	if m.AttachedHost != "" {
+		m.ShowNotification("Answer this at a tuios on "+printableTitle(m.AttachedHost)+". No other machine can answer it.", "info", m.Settings.NotificationDuration*2)
+		return
+	}
+	m.OpenAccess(it.ID)
 }
 
 func (m *OS) applyInboxAskAnswered(msg InboxAskAnsweredMsg) {
 	m.askpassAnswered(msg)
+	m.accessAnswered(msg)
 	switch {
 	case msg.Err != nil:
-		m.ShowNotification("The answer did not go through: "+inboxActErr(msg.Err, m.AttachedHost), "error", m.Settings.NotificationDuration*2)
+		m.ShowNotification(inboxAnswerError(msg.Err, m.hostOr(msg.Host)), "error", m.Settings.NotificationDuration*2)
 	case !msg.Applied && msg.Reason == inboxReplyChanged:
 		m.ShowNotification(msg.Name+" is asking something else now, so nothing was answered. Read it again", "warning", m.Settings.NotificationDuration*2)
 	case !msg.Applied && msg.Standing != "":
@@ -1607,7 +1670,7 @@ func (m *OS) inboxReplyCmdWith(it session.AttentionItem, decision, message strin
 		m.ShowNotification(inboxEditWords, "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	if !m.inboxCanAct("Answering") || m.inboxElsewhere(it, "The answer") {
+	if !m.inboxCanAct("Answering") {
 		return nil
 	}
 	nonce := m.inboxNonce()
@@ -1619,7 +1682,7 @@ func (m *OS) inboxReplyCmdWith(it session.AttentionItem, decision, message strin
 		m.Inbox.replied = make(map[string]bool)
 	}
 	m.Inbox.replied[it.RequestID] = true
-	call := m.inboxActCaller()
+	call := m.callerOn(it.Host)
 	name := inboxWho(it)
 	from := m.ckAnswerFromNow(it)
 	params := map[string]any{
@@ -1635,7 +1698,7 @@ func (m *OS) inboxReplyCmdWith(it session.AttentionItem, decision, message strin
 	return func() tea.Msg {
 		raw, err := call("reply-approval", params, 5*time.Second)
 		if err != nil {
-			return InboxApprovalRepliedMsg{Name: name, RequestID: it.RequestID, Decision: decision, From: from, Err: err}
+			return InboxApprovalRepliedMsg{Name: name, Host: it.Host, RequestID: it.RequestID, Decision: decision, From: from, Err: err}
 		}
 		var res struct {
 			Decision string `json:"decision"`
@@ -1643,19 +1706,21 @@ func (m *OS) inboxReplyCmdWith(it session.AttentionItem, decision, message strin
 			Reason   string `json:"reason"`
 		}
 		if err := jsonx.Unmarshal(raw, &res); err != nil {
-			return InboxApprovalRepliedMsg{Name: name, RequestID: it.RequestID, Decision: decision, From: from, Err: err}
+			return InboxApprovalRepliedMsg{Name: name, Host: it.Host, RequestID: it.RequestID, Decision: decision, From: from, Err: err}
 		}
-		return InboxApprovalRepliedMsg{Name: name, RequestID: it.RequestID, Decision: decision, From: from, Standing: res.Decision, Applied: res.Applied, Reason: res.Reason}
+		return InboxApprovalRepliedMsg{Name: name, Host: it.Host, RequestID: it.RequestID, Decision: decision, From: from, Standing: res.Decision, Applied: res.Applied, Reason: res.Reason}
 	}
 }
 
 func (m *OS) applyInboxApprovalReplied(msg InboxApprovalRepliedMsg) {
 	it := session.AttentionItem{RequestID: msg.RequestID}
 	switch {
+	case daemonclient.VerbReplyLost(msg.Err) || daemonclient.VerbNotSent(msg.Err):
+		m.refuseAnswer(it, inboxAnswerError(msg.Err, m.hostOr(msg.Host)), "error")
 	case msg.Err != nil && msg.Decision == session.ApprovalAsk:
 		m.refuseAnswer(it, "The prompt did not go back to the pane: "+msg.Err.Error()+". Answer it in the agents view", "error")
 	case msg.Err != nil:
-		m.refuseAnswer(it, "Not answered: "+inboxActErr(msg.Err, m.AttachedHost), "error")
+		m.refuseAnswer(it, "Not answered: "+inboxActErr(msg.Err, m.hostOr(msg.Host)), "error")
 	case !msg.Applied && msg.Reason == inboxReplyChanged:
 		m.refuseAnswer(it, "Not answered: "+msg.Name+" is asking about something else now. Read it again", "warning")
 	case !msg.Applied:
@@ -1741,6 +1806,10 @@ func (m *OS) InboxReply() tea.Cmd {
 	if !ok {
 		return nil
 	}
+	if len(m.selectedBatch()) > 0 {
+		m.ShowNotification("These agents ended. "+m.inboxKeyOr(config.ActionInboxResume, "y")+" resumes them.", "info", m.Settings.NotificationDuration)
+		return nil
+	}
 	if it.Kind != session.AttentionMail {
 		if cmd, ok := m.inboxReplyAgent(it); ok {
 			return cmd
@@ -1805,6 +1874,9 @@ func (m *OS) InboxDismiss() tea.Cmd {
 	it, ok := m.inboxSelected()
 	if !ok {
 		return nil
+	}
+	if batch := m.selectedBatch(); len(batch) > 0 {
+		return m.dismissBatch(batch)
 	}
 	cmd := m.inboxDismissCmd(it.ID, false)
 	if cmd == nil {
@@ -1903,7 +1975,10 @@ func (m *OS) InboxResume() tea.Cmd {
 		m.ShowNotification("y resumes a conversation a restart left. Enter goes to the pane.", "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	if m.Inbox.agents.resuming[it.ID] {
+	if batch := m.selectedBatch(); len(batch) > 0 {
+		return m.resumeBatch(batch)
+	}
+	if m.resumeRowWords(it) != "" {
 		return nil
 	}
 	if it.Host != "" || m.AttachedHost != "" || m.DaemonClient == nil {
@@ -1917,6 +1992,11 @@ func (m *OS) applyInboxResumed(msg InboxResumedMsg) {
 	if msg.Err != nil {
 		m.unmarkResuming(msg.ID)
 		m.ShowNotification("The resume did not go through: "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
+		return
+	}
+	if msg.Waits != "" {
+		m.unmarkResuming(msg.ID)
+		m.ShowNotification(resumeLaterWords(1, msg.Memory), "info", m.Settings.NotificationDuration)
 		return
 	}
 	m.ShowNotification("Resumed: "+printableTitle(msg.Command), "success", m.Settings.NotificationDuration)
@@ -1939,10 +2019,6 @@ func (m *OS) applyInboxDismissed(msg InboxDismissedMsg) {
 	m.ShowNotification("The dismiss did not go through: "+inboxActErr(msg.Err, m.AttachedHost), "error", m.Settings.NotificationDuration*2)
 }
 
-func inboxNeedsYou(it session.AttentionItem) bool {
-	return it.Kind != session.AttentionFinished && it.Kind != session.AttentionOutbox && it.Kind != session.AttentionHeldMail && it.Kind != session.AttentionRexRun && it.Kind != session.AttentionCommand && !it.Stale
-}
-
 // JumpToNextAttention goes to the oldest item that needs the person, in Inbox
 // order. Pressed again soon after, it goes to the next one, and past the last
 // it starts over, so a run of presses walks everything waiting. It reports
@@ -1954,7 +2030,7 @@ func (m *OS) JumpToNextAttention() tea.Cmd {
 	st := &m.Inbox
 	var todo []session.AttentionItem
 	for _, it := range st.Items {
-		if inboxNeedsYou(it) {
+		if it.NeedsYou() {
 			todo = append(todo, it)
 		}
 	}

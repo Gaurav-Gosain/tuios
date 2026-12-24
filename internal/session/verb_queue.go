@@ -25,14 +25,15 @@ const ErrVerbQueueFull = "queue_full"
 const queueMaxText = 16 << 10
 
 type queuePromptParams struct {
-	Session    string      `json:"session"`
-	Window     string      `json:"window"`
-	Text       string      `json:"text"`
-	HumanNonce string      `json:"human_nonce"`
-	From       string      `json:"from"`
-	Parts      []queuePart `json:"parts"`
-	Host       string      `json:"host"`
-	ClientID   string      `json:"client_id"`
+	CheckImages bool        `json:"check_images"`
+	Session     string      `json:"session"`
+	Window      string      `json:"window"`
+	Text        string      `json:"text"`
+	HumanNonce  string      `json:"human_nonce"`
+	From        string      `json:"from"`
+	Parts       []queuePart `json:"parts"`
+	Host        string      `json:"host"`
+	ClientID    string      `json:"client_id"`
 }
 
 func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -42,6 +43,9 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	}
 	if len(p.ClientID) > queueClientIDMax {
 		return nil, invalidParam("client_id", "client_id is longer than "+strconv.Itoa(queueClientIDMax)+" bytes")
+	}
+	if p.CheckImages && (p.Host != "" || p.Text != "" || p.Parts != nil || p.ClientID != "") {
+		return nil, invalidParam("check_images", "Check pictures separately from a message or a host.")
 	}
 	if p.Host != "" {
 		if p.ClientID != "" {
@@ -55,7 +59,7 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 		if text, size, verr = checkQueueParts(p.Parts); verr != nil {
 			return nil, verr
 		}
-	} else {
+	} else if !p.CheckImages {
 		if strings.TrimSpace(p.Text) == "" {
 			return nil, invalidParam("text", "text is required: the message to type when the agent is at rest")
 		}
@@ -63,7 +67,7 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 			return nil, invalidParam("text", "text is longer than "+strconv.Itoa(queueMaxText)+" bytes")
 		}
 	}
-	if cs != nil && cs.viaLink && hasFileParts(p.Parts) && !d.linkPolicy(cs).Allows(config.LinkAllowFiles) {
+	if cs != nil && cs.viaLink && (p.CheckImages || hasFileParts(p.Parts)) && !d.linkPolicy(cs).Allows(config.LinkAllowFiles) {
 		cs.mu.Lock()
 		peer := cs.linkPeer
 		cs.mu.Unlock()
@@ -78,12 +82,15 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	if verr != nil {
 		return nil, verr
 	}
-	if hasImageParts(p.Parts) && d.inputProfileFor(sess, target.ID).Images == harness.ImagesNone {
+	if (p.CheckImages || hasImageParts(p.Parts)) && d.inputProfileFor(sess, target.ID).Images == harness.ImagesNone {
 		return nil, noImagesError(target)
 	}
 	e, verr := d.newQueueEntry(cs, sess, state, text, p.From, p.HumanNonce)
 	if verr != nil {
 		return nil, verr
+	}
+	if p.CheckImages {
+		return map[string]any{"images": true}, nil
 	}
 	e.parts, e.size = p.Parts, size
 	var (
@@ -91,7 +98,9 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 		repeat bool
 	)
 	if p.ClientID != "" {
-		res, repeat, verr = d.queueDedup.once(newQueueDedupKey(e.origin, target.ID, p.ClientID), queueDedupNow(), func() (queuedResult, *verbError) {
+		key := newQueueDedupKey(e.origin, target.ID, p.ClientID)
+		e.client = key.client()
+		res, repeat, verr = d.queueDedup.once(key, queueDedupNow(), func() (queuedResult, *verbError) {
 			return d.queuePrompt(sess, target, e)
 		})
 	} else {
@@ -239,6 +248,7 @@ func (d *Daemon) verbListQueued(cs *connState, params json.RawMessage) (any, *ve
 		windows = state.Windows
 	}
 	entries := []map[string]any{}
+	whole := d.paneAuthority(cs) == nil && (cs == nil || !cs.viaLink)
 	q := &d.queue
 	q.mu.Lock()
 	for _, w := range windows {
@@ -259,6 +269,15 @@ func (d *Daemon) verbListQueued(cs *connState, params json.RawMessage) (any, *ve
 			}
 			if e.from != "" {
 				row["from"] = e.from
+			}
+			if e.waits != "" && e.state == queueWaiting {
+				row["waits"] = e.waits
+			}
+			if e.state == queueAsks {
+				row["waits"] = asksWords(e.asks) + ", so it asks you in the Inbox"
+				if whole {
+					row["text"] = e.text
+				}
 			}
 			entries = append(entries, row)
 		}

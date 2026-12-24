@@ -92,6 +92,11 @@ func TestALinkMayNotReadToolCredentialStores(t *testing.T) {
 		{"AppData/Roaming/Cursor", readRefused, ""},
 		{".local/share/zsh/history", readRefused, ""},
 		{".local/state/zsh/history", readRefused, ""},
+		{".config/Nault", readRefused, ""},
+		{"Library/Application Support/Nault", readRefused, ""},
+		{"AppData/Roaming/Nault", readRefused, ""},
+		{"Library/Nano/wallets.ldb", readRefused, ""},
+		{"AppData/Local/Nano", readRefused, "AppData/Local/Nano/wallets.ldb"},
 
 		{".cursor/mcp.json", readRefused | writeRefused, ".cursor/mcp.json"},
 		{".cursor/hooks.json", writeRefused, ""},

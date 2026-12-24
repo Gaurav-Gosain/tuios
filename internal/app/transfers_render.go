@@ -11,6 +11,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -243,14 +244,14 @@ func transferRoute(row session.TransferRow) string {
 	return transferPlaceShort(row.Src.Host) + " -> " + transferPlaceShort(row.Dst.Host)
 }
 
-func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Color) string {
-	st := func(c color.Color) lipgloss.Style { return overlay.Style(bg).Foreground(c) }
+func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Color, room int) string {
+	st := func(c color.Color) lipgloss.Style { return overlay.ColorStyle(bg, c) }
 	pct := transferPercent(row.Done, row.Size)
 	bytes := units.Bytes(row.Done) + "/" + units.Bytes(row.Size)
 	switch row.State {
 	case "running", "verifying", "queued", "paused":
-		bar := transferBar(pct, transferPanelBarCells, pal.Accent, pal.FgMute, bg)
-		text := " " + padLeft(strconv.Itoa(pct)+"%", 4) + "  " + bytes
+		percent := " " + padLeft(strconv.Itoa(pct)+"%", 4)
+		text := ""
 		switch row.State {
 		case "running":
 			if row.Rate > 0 {
@@ -266,7 +267,15 @@ func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Col
 		case "paused":
 			text += "  paused"
 		}
-		return bar + st(pal.FgDim).Render(text)
+		if ansi.StringWidth(percent+"  "+bytes+text)+5 <= room {
+			text = "  " + bytes + text
+		}
+		text = percent + text
+		cells := min(transferPanelBarCells, room-ansi.StringWidth(text)-2)
+		if cells < 3 {
+			return st(pal.FgDim).Render(strings.TrimLeft(text, " "))
+		}
+		return transferBar(pct, cells, pal.Accent, pal.FgMute, bg) + st(pal.FgDim).Render(text)
 	case "waiting":
 		text := "waiting for " + transferPlace(transferFarHost(row))
 		if row.RetryInMs > 0 {
@@ -278,7 +287,13 @@ func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Col
 		return st(pal.Warning).Render(countOf(n, "file") + " there, waits for an answer")
 	case "done":
 		text := "done"
-		if row.Kind == "dir" {
+		copied, skipped := transferCounts(row)
+		switch {
+		case row.Kind != "dir" && skipped > 0:
+			return st(pal.FgDim).Render("skipped, it is already there")
+		case skipped > 0:
+			text += ", " + strconv.Itoa(copied) + " copied, " + strconv.Itoa(skipped) + " skipped"
+		case row.Kind == "dir":
 			text += ", " + countOf(row.Files, "file")
 		}
 		if row.Verified {
@@ -309,14 +324,15 @@ func transferPanelRow(row session.TransferRow, selected bool, rowBg color.Color,
 	if row.Kind == "dir" {
 		name += "/"
 	}
-	status := transferStatus(row, pal, rowBg)
+	marker := listRowMarker(selected)
 	route := transferRoute(row)
-	statusW := ansi.StringWidth(status)
-	room := max(width-statusW-ansi.StringWidth(route)-8, 8)
-	left := overlay.Style(rowBg).Foreground(nameInk).Bold(selected).Render(overlay.Truncate(name, min(room, 28))) +
-		overlay.Style(rowBg).Render("  ") +
-		overlay.Style(rowBg).Foreground(pal.FgMute).Render(route)
-	return listRowSpans(width, listRowMarker(selected), left, status, rowBg, pal)
+	room := width - ansi.StringWidth(marker) - kitColumnGap - 2 - ansi.StringWidth(route)
+	status := transferStatus(row, pal, rowBg, room-min(ansi.StringWidth(name), 10))
+	room = max(room-ansi.StringWidth(status), 1)
+	left := overlay.BoldText(rowBg, nameInk, selected, overlay.Truncate(name, min(room, 28))) +
+		overlay.PlainText(rowBg, "  ") +
+		overlay.Text(rowBg, pal.FgMute, route)
+	return listRowSpans(width, marker, left, status, rowBg, pal)
 }
 
 func (m *OS) transferDetail(row session.TransferRow, width int) []string {
@@ -352,6 +368,14 @@ func (m *OS) transferDetail(row session.TransferRow, width int) []string {
 	case "running", "verifying":
 		if row.Kind == "dir" && row.Current != "" {
 			lines = append(lines, cut("Now: "+printableTitle(row.Current)+" ("+strconv.Itoa(row.FilesDone)+" of "+strconv.Itoa(row.Files)+" files)"))
+		}
+		if row.Relay != nil {
+			host := printableTitle(row.Relay.Host)
+			for _, text := range []string{federation.RelaySentence(host, row.Relay.Via), federation.RelayAdvice(host)} {
+				for _, l := range wrapPlain(text, max(width-2, 1)) {
+					lines = append(lines, " "+l)
+				}
+			}
 		}
 	case "done":
 		if row.SHA256 != "" {

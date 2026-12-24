@@ -226,7 +226,7 @@ func (m *OS) sidebarFileRow(row fileRowSpec, cw int, pal chromekit.Palette, st s
 
 	shown := printableTitle(row.Name)
 	if shown == "" {
-		shown = row.Name
+		shown = "?"
 	}
 	ink := pal.FgDim
 	if row.Dir {
@@ -277,7 +277,7 @@ func (m *OS) sidebarFileTreeRow(row fileRowSpec, cw int, pal chromekit.Palette, 
 
 	shown := printableTitle(row.Name)
 	if shown == "" {
-		shown = row.Name
+		shown = "?"
 	}
 	up := row.Kind == sidebarRowFileUp || row.Kind == sidebarRowFileBack
 	ink := pal.FgDim
@@ -306,7 +306,7 @@ func (m *OS) sidebarFileTreeRow(row fileRowSpec, cw int, pal chromekit.Palette, 
 	marks := sidebarStyle(bg, ink).Render(chevron) + gap
 	if icons {
 		mark := fileRowMark(row.Icon, row.Dir, up, s)
-		if row.Dir && row.Open && mark.Glyph == fileIconDir.Glyph {
+		if row.Dir && row.Open && mark.Glyph == defaultFileIconDir().Glyph {
 			mark.Glyph = fileTreeOpenDirGlyph
 		}
 		glyphInk := ink
@@ -355,6 +355,7 @@ func truncPathLeft(path string, w int) string {
 	if w <= 0 {
 		return ""
 	}
+	path = printableRunes(path)
 	if lipgloss.Width(path) <= w {
 		return path
 	}

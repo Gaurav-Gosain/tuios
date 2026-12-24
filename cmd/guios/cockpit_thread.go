@@ -840,7 +840,11 @@ func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all 
 				case bar != nil:
 					switch {
 					case row >= first:
-						ui.Row(c.Key(row)).Height(hunkBarRows * diffRowH).Shrink(0).AlignItems(ui.Center).Children(func() { bar(c, hi) })
+						heading := ui.Row(c.Key(row)).Height(hunkBarRows * diffRowH).Shrink(0).AlignItems(ui.Center)
+						if view > 0 {
+							heading.MaxWidth(view)
+						}
+						heading.Children(func() { bar(c, hi) })
 					case row+hunkBarRows > first:
 						ui.Box(c).Height(float32(row+hunkBarRows-first) * diffRowH).Shrink(0)
 					}

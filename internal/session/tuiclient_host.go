@@ -26,7 +26,7 @@ func (c *TUIClient) ConnectThroughHost(host, version string, width, height int, 
 	if remoteDaemon.Load() != nil {
 		agent = ""
 	}
-	info, err := openHostConnectionAgent(conn, c.reader(), host, agent)
+	info, err := openHostConnectionParams(conn, c.reader(), host, hostConnectionParams(host, agent, true))
 	if err != nil {
 		_ = conn.Close()
 		return HostConnectionInfo{}, err
@@ -41,6 +41,11 @@ func (c *TUIClient) ConnectThroughHost(host, version string, width, height int, 
 	}
 	return info, nil
 }
+
+// DaemonElsewhere reports whether the daemon this client is attached to runs on
+// another machine: through a host link, or over TRP with tuios connect. A path
+// that a pane of such a daemon names is a path on that machine.
+func (c *TUIClient) DaemonElsewhere() bool { return c.viaHost != "" }
 
 // HostHandshakeError reports a host whose daemon answered the connection and
 // then refused the binary handshake, or could not be understood. It is the
@@ -65,12 +70,28 @@ func (e *HostHandshakeError) Error() string {
 
 func (e *HostHandshakeError) Unwrap() error { return e.Err }
 
+// AskJumpCommand is what a switch_session from another machine becomes in
+// this client: the client asks the person and goes there only after a yes. A
+// daemon that sends fewer than switchArgCount arguments does not know the
+// answer asked. It would wait for the switch and so learn the person's answer,
+// so the client refuses it.
+const AskJumpCommand = "ask_jump"
+
+func (c *TUIClient) askHostSwitch(p *RemoteCommandPayload) {
+	if c.viaHost != "" && p.CommandType == "switch_session" && len(p.TapeArgs) >= switchArgCount {
+		p.CommandType = AskJumpCommand
+	}
+}
+
 func (c *TUIClient) refuseHostCommand(p *RemoteCommandPayload) string {
 	if c.viaHost == "" {
 		return ""
 	}
 	if hostCommandAllowed(p) {
 		return ""
+	}
+	if p.CommandType == "switch_session" {
+		return fmt.Sprintf("refused: tuios on %s is too old to ask before a switch. Update tuios on %s and restart its daemon", c.viaHost, c.viaHost)
 	}
 	what := p.CommandType
 	if p.CommandType == "tape_command" {
@@ -83,7 +104,7 @@ func hostCommandAllowed(p *RemoteCommandPayload) bool {
 	switch p.CommandType {
 	case "send_keys":
 		return true
-	case "list_dock_components", "list_hooks", "refresh_dock", "notice":
+	case "list_dock_components", "list_hooks", "refresh_dock", "notice", AskJumpCommand:
 		return true
 	case "tape_command":
 		return hostTapeCommandAllowed(tape.CommandType(p.TapeCommand))

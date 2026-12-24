@@ -1,0 +1,54 @@
+package tmlpack
+
+import (
+	"bytes"
+	"errors"
+)
+
+const (
+	macho64         = 0xfeedfacf
+	lcSegment64     = 0x19
+	lcCodeSignature = 0x1d
+)
+
+var errMachO = errors.New("invalid Mach-O runner. Get a new copy of the runner")
+
+type machLoads struct {
+	text, linkedit, signature []byte
+}
+
+func parseLoads(b []byte) (machLoads, error) {
+	var m machLoads
+	for len(b) != 0 {
+		if len(b) < 8 {
+			return m, errMachO
+		}
+		size := le.Uint32(b[4:])
+		if size < 8 || uint64(size) > uint64(len(b)) {
+			return m, errMachO
+		}
+		cmd := b[:size]
+		switch le.Uint32(cmd) {
+		case lcCodeSignature:
+			if size != 16 || m.signature != nil {
+				return m, errMachO
+			}
+			m.signature = cmd
+		case lcSegment64:
+			if size < 72 {
+				return m, errMachO
+			}
+			switch string(bytes.TrimRight(cmd[8:24], "\x00")) {
+			case "__TEXT":
+				m.text = cmd
+			case "__LINKEDIT":
+				m.linkedit = cmd
+			}
+		}
+		b = b[size:]
+	}
+	if m.linkedit == nil || m.text == nil {
+		return m, errMachO
+	}
+	return m, nil
+}

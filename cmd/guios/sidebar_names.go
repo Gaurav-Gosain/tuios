@@ -53,10 +53,10 @@ func (a *App) railTitle(s *proto.Session, nested bool) string {
 }
 
 func (a *App) railLetter(s *proto.Session) string {
-	if s.Name == "" || a.hostOf(s.ID).remote() {
+	if a.hostOf(s.ID).remote() {
 		return ""
 	}
-	return a.ck.letters[s.Name]
+	return a.ck.letters[a.sessionName(s.ID)]
 }
 
 func (a *App) railMark(s *proto.Session) string {

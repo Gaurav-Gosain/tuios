@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/acp"
 )
 
@@ -201,12 +202,12 @@ func TestTurnEndSeesTheWholeReply(t *testing.T) {
 	}
 	s.Emit(Text{Text: "\nmore"})
 	agent.ends <- TurnResult{Stop: StopFinished}
-	want := strings.Repeat("a", pieces)
+	want := strings.Repeat("a", pieces) + " more"
 	if r := rep.next(t); r.state != "done" || r.message != want {
-		t.Fatalf("done report %+v, want message of %d a", r, pieces)
+		t.Fatalf("done report %+v, want %q", r, want)
 	}
 	if a := rep.nextActivity(t); a.Event != ActivityTurnEnd || a.Text != want {
-		t.Errorf("turn end %+v, want text of %d a", a, pieces)
+		t.Errorf("turn end %+v, want %q", a, want)
 	}
 }
 
@@ -302,4 +303,49 @@ type modelAgent struct {
 
 func (a *modelAgent) Start(context.Context, string) (Info, error) {
 	return Info{Agent: "fake", Model: a.model}, nil
+}
+
+func TestProtocolTurnEndShowsLastParagraph(t *testing.T) {
+	f := startFeedSession(t, "")
+	if _, err := io.WriteString(f.keys, "go\r"); err != nil {
+		t.Fatal(err)
+	}
+	<-f.agent.prompts
+	f.rep.next(t)
+	f.rep.nextActivity(t)
+	f.s.Emit(Text{Text: "I will trace the three steps.\n" + strings.Repeat("detail ", 800)})
+	f.s.Emit(Text{Text: "\n  \nAll three"})
+	f.s.Emit(Text{Text: " passed.\nNo work remains.\n\n"})
+	f.s.Emit(Text{Text: "private", Thought: true})
+	f.agent.ends <- TurnResult{Stop: StopFinished}
+	const want = "All three passed. No work remains."
+	if r := f.rep.next(t); r.message != want || r.state != "done" {
+		t.Errorf("report %+v", r)
+	}
+	if a := f.rep.nextActivity(t); a.Event != ActivityTurnEnd || a.Text != want {
+		t.Errorf("activity %+v", a)
+	}
+}
+
+func TestReplyKeepsOnlyTheLastMessage(t *testing.T) {
+	var s Session
+	s.appendReply(Text{MessageID: "a", Text: "Starting work."})
+	s.appendReply(Text{MessageID: "b", Text: "All tests "})
+	s.appendReply(Text{MessageID: "b", Text: "passed."})
+	s.appendReply(Text{MessageID: "a", Replace: true})
+	if got := lastParagraph(s.reply.String()); got != "All tests passed." {
+		t.Fatal(got)
+	}
+	s.appendReply(Text{MessageID: "b", Replace: true, Text: "Updated."})
+	if got := lastParagraph(s.reply.String()); got != "Updated." {
+		t.Fatal(got)
+	}
+	for range 1000 {
+		s.appendReply(Text{MessageID: "b", Text: "世界 and more "})
+	}
+	s.appendReply(Text{MessageID: "b", Text: "All done."})
+	got := lastParagraph(s.reply.String())
+	if !strings.HasPrefix(got, "...") || !strings.HasSuffix(got, "All done.") || ansi.StringWidth(got) > 120 || s.reply.Len() > 8192 {
+		t.Fatal(got)
+	}
 }

@@ -1,0 +1,12 @@
+# seed 0 (fuzz input 43cc12f4af03edba). pane-size: tiling came on while the
+# right button held a pane, and the scrolling layout gave every pane a new size
+# that the hold deferred. The button came up where it went down, so the press
+# was a click. The click dropped the resize and the deferred sizes with it, and
+# the other guests kept drawing at the size they had before.
+layout 2
+workspace 2
+tiling
+workspace 1
+press 59 1 2
+tiling
+release 59 0 2

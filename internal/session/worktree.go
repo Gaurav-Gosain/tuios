@@ -45,7 +45,7 @@ type WorktreeInfo struct {
 	// Managed marks a worktree tuios created under its own directory.
 	Managed bool `json:"managed,omitempty"`
 	// Prompt is the text a fan-out delivers to the agent in this session.
-	Prompt string `json:"prompt,omitempty"`
+	Prompt string `json:"prompt,omitempty" wire:"lines"`
 	// PromptStatus says what became of Prompt: "pending" while the daemon waits
 	// for the agent to be ready, "sent" once typed and taken, "not_sent" when
 	// the wait ended without an agent to type at, "stalled" when it was typed
@@ -109,11 +109,11 @@ type FanVerdict struct {
 	// Pick is the session of the attempt the judge recommends.
 	Pick string `json:"pick"`
 	// Summary is the verdict in one or two sentences.
-	Summary string `json:"summary"`
+	Summary string `json:"summary" wire:"lines"`
 	// Reasons are the reasons, one sentence each.
-	Reasons []string `json:"reasons,omitempty"`
+	Reasons []string `json:"reasons,omitempty" wire:"lines"`
 	// Notes are the judge's notes on this attempt.
-	Notes []string `json:"notes,omitempty"`
+	Notes []string `json:"notes,omitempty" wire:"lines"`
 	// By says who recorded it: "judge" for the judge's pane, "you" for a
 	// call from outside every pane. Set by the daemon, never by the caller.
 	By string `json:"by"`

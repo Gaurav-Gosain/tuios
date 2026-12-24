@@ -7,6 +7,7 @@ import (
 	"charm.land/tone"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	tint "github.com/lrstanley/bubbletint/v2"
+	"tuios.dev/ui/token"
 )
 
 // The contrast math lives in the overlay package, which owns the palette these
@@ -123,10 +124,11 @@ type uiKey struct {
 	chrome  *Chrome
 	host    *hostGround
 	framed  bool
+	look    token.Look
 }
 
 func currentUIKey() uiKey {
-	k := uiKey{depth: Depth(), framed: chromekit.FramePanels()}
+	k := uiKey{depth: Depth(), framed: chromekit.FramePanels(), look: chromekit.CurrentLook()}
 	if t := Current(); t != nil {
 		k.tint = t
 		k.colours = [6]*tint.Color{t.BrightBlue, t.BrightCyan, t.BrightRed, t.BrightGreen, t.Yellow, t.Bg}
@@ -316,6 +318,7 @@ func buildUIOn(d chromekit.Depth, cur *tint.Tint, ch *Chrome, pane color.Color) 
 	if light {
 		liftOnLight(&p, d)
 	}
+	lookRamp(&p, d, ground, pane, light || groundLight)
 
 	return chromekit.Derive(p)
 }

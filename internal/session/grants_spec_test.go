@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -23,6 +24,7 @@ var (
 	grantCases     = flag.Int("grantspec.n", 50000, "number of random states, each with grantCalls calls")
 	grantBin       = flag.String("grantspec.bin", "", "the Lean model's executable; empty is spec/grants/.lake/build/bin/grantspec")
 	grantApplyOnly = flag.Bool("grantspec.apply-only", false, "put each state on the daemon and run no call")
+	grantDelay     = flag.Duration("grantspec.delay", 0, "make the run longer by this time, as a busy machine does")
 )
 
 const (
@@ -128,8 +130,22 @@ const (
 	gsUnknownID   = "ix"
 )
 
+func newQuietDaemon(t *testing.T) *Daemon {
+	t.Helper()
+	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
+	t.Cleanup(useResurrectionDir(t.TempDir()))
+	shell := filepath.Join(t.TempDir(), "quiet")
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\nexec sleep 86400\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", shell)
+	d := NewDaemon(&DaemonConfig{Version: "test", DisableAutoRestore: true})
+	t.Cleanup(d.Stop)
+	return d
+}
+
 func newGrantUniverse(t *testing.T) *gsUniverse {
-	d, _ := startTestDaemon(t)
+	d := newQuietDaemon(t)
 	u := &gsUniverse{d: d, ids: map[string]string{}, names: map[string]string{}}
 	for i := range grantSessions {
 		sess := makeSessionWithWindow(t, d, fmt.Sprintf("s%d", i))
@@ -322,7 +338,8 @@ func (u *gsUniverse) run(t *testing.T, s gsState, c gsCall) gsAnswer {
 		return gsAnswer{Decision: "allow", Child: g.Names()}
 	case "set-pane-grants":
 		_, verr := d.verbSetPaneGrants(cs, out)
-		u.applyGrants(t, s)
+		d.wg.Wait()
+		u.apply(t, s)
 		return gsAnswer{Decision: gsDecision(verr)}
 	}
 	return gsAnswer{Decision: "allow"}
@@ -356,7 +373,7 @@ func gsGen(r *rand.Rand) gsCase {
 		if r.IntN(4) != 0 {
 			w := &gsWorktree{Group: pick("", "g", "g"), Managed: r.IntN(3) != 0, RepoRoot: pick("r1", "r1", "r2"), FanID: pick("", "", "f")}
 			if r.IntN(3) == 0 {
-				w.LaunchedFrom = pick(sid(), gsUnknownID)
+				w.LaunchedFrom = pick(sid(), sid(), gsUnknownID)
 			}
 			if r.IntN(4) == 0 {
 				w.JudgeSession, w.JudgeWindow = pick(sid(), gsUnknownID), pick(pane(), pane(), "")
@@ -405,12 +422,50 @@ func gsGen(r *rand.Rand) gsCase {
 		if r.IntN(2) == 0 {
 			t.Grants = gsPickGrants(r)
 		}
+		if r.IntN(4) == 0 {
+			gsAimAtLaunched(r, s, &c)
+		}
 		if c.Verb == "set-pane-grants" && c.Caller.Pane == "" && t.Session == "" {
 			t.Session = sname()
 		}
 		calls[i] = c
 	}
 	return gsCase{State: s, Calls: calls}
+}
+
+func gsAimAtLaunched(r *rand.Rand, s gsState, c *gsCall) {
+	var pairs [][2]int
+	for to := range s.Sessions {
+		for from := range s.Sessions {
+			if from != to && gsLaunched(s, from, to) {
+				pairs = append(pairs, [2]int{from, to})
+			}
+		}
+	}
+	if len(pairs) == 0 {
+		return
+	}
+	pair := pairs[r.IntN(len(pairs))]
+	paneOf := func(session int) string { return fmt.Sprintf("p%d", session*grantPanes+r.IntN(grantPanes)) }
+	c.Target.Session = s.Sessions[pair[1]].Name
+	c.Target.Window = paneOf(pair[1])
+	if r.IntN(8) == 0 {
+		c.Verb, c.Caller = "set-pane-grants", gsCaller{}
+		return
+	}
+	c.Caller.Pane = paneOf(pair[0])
+	c.Target.Select, c.Target.AllSessions = false, false
+}
+
+func gsLaunched(s gsState, from, to int) bool {
+	w := s.Sessions[to].Worktree
+	return w != nil && w.LaunchedFrom == s.Sessions[from].ID
+}
+
+func gsReachedByLaunch(s gsState, c gsCall) bool {
+	home := slices.IndexFunc(s.Panes, func(p gsPane) bool { return p.ID == c.Caller.Pane })
+	to := slices.IndexFunc(s.Sessions, func(ss gsSession) bool { return ss.Name == c.Target.Session })
+	return home >= 0 && to >= 0 && home/grantPanes != to && gsLaunched(s, home/grantPanes, to)
 }
 
 func gsEncode(c gsCase) []byte {
@@ -470,6 +525,15 @@ var gsRegressions = []struct {
 		name: "a pane reads a session its own session did not launch",
 		want: "forbidden",
 		edit: func(c *gsCase) { c.State.Sessions[0].Worktree.LaunchedFrom = "" },
+		json: gsLaunchedFromCase,
+	},
+	{
+		name: "a pane reads the session its own session launched, after the person took a grant away there",
+		want: "allow",
+		edit: func(c *gsCase) {
+			c.State.Sessions[0].Worktree.Managed = false
+			c.Calls = append([]gsCall{{Verb: "set-pane-grants", Target: gsTarget{Session: "s0", Window: "p1", Grants: []string{"read"}}}}, c.Calls...)
+		},
 		json: gsLaunchedFromCase,
 	},
 }
@@ -558,6 +622,7 @@ func TestGrantsMatchLeanModel(t *testing.T) {
 			t.Fatalf("case %d: the model answered %d calls of %d", i, len(reply.Answers), len(c.Calls))
 		}
 		u.apply(t, c.State)
+		time.Sleep(*grantDelay / time.Duration(*grantCases))
 		if *grantApplyOnly {
 			continue
 		}
@@ -569,10 +634,13 @@ func TestGrantsMatchLeanModel(t *testing.T) {
 			seen[call.Verb][got.Decision]++
 			if g, _ := u.d.manager.grants.effective(u.real(call.Caller.Pane)); call.Caller.Pane != "" && !g.Has(GrantAdmin) && got.Decision == "allow" {
 				seen[call.Verb]["pane"]++
+				if gsReachedByLaunch(c.State, call) {
+					seen[call.Verb]["launched"]++
+				}
 			}
 			if want := reply.Answers[j]; !gsSame(got, want) {
 				_ = model.cmd.Process.Kill()
-				one := gsCase{State: c.State, Calls: []gsCall{call}}
+				one := gsCase{State: c.State, Calls: c.Calls[:j+1]}
 				g, _ := json.Marshal(got)
 				l, _ := json.Marshal(want)
 				t.Fatalf("the grant checks and the Lean model differ: seed %d, case %d, call %d.\ncase: %s\ngo:   %s\nlean: %s",
@@ -590,6 +658,6 @@ func TestGrantsMatchLeanModel(t *testing.T) {
 	})
 	for _, v := range verbs {
 		c := seen[v]
-		t.Logf("%-20s allow %6d (pane %5d)  forbidden %6d  invalid %5d  blocked %5d  error %5d", v, c["allow"], c["pane"], c["forbidden"], c["invalid"], c["blocked"], c["error"])
+		t.Logf("%-20s allow %6d (pane %5d, launched %4d)  forbidden %6d  invalid %5d  blocked %5d  error %5d", v, c["allow"], c["pane"], c["launched"], c["forbidden"], c["invalid"], c["blocked"], c["error"])
 	}
 }

@@ -20,6 +20,13 @@ func custom(covers string, item settingItem) settingsRow {
 }
 
 var settingLabels = map[string]string{
+	"style.preset":                        "Style",
+	"style.border":                        "Panel edge",
+	"style.selection":                     "Selected row",
+	"style.separators":                    "Group lines",
+	"style.padding":                       "Panel padding",
+	"style.keys":                          "Hint keys",
+	"style.title":                         "Panel title",
 	"daemon.trp_max_sessions":             "TRP sessions per key",
 	"daemon.trp_max_verbs":                "TRP verbs per key",
 	"daemon.trp_max_daemon_conns":         "TRP daemon connections per key",
@@ -100,6 +107,7 @@ var settingLabels = map[string]string{
 	"appearance.niri_hover_reveals":       "Hover reveals column",
 	"appearance.motion":                   "Motion",
 	"appearance.calm":                     "Calm mode",
+	"appearance.screen_reader":            "Screen reader",
 	"appearance.modal_dim":                "Dim behind panels",
 	"appearance.popup_dim":                "Dim behind popups",
 	"appearance.confirm_close":            "Confirm pane close",
@@ -114,6 +122,7 @@ var settingLabels = map[string]string{
 	"appearance.link_opener":              "Link opener",
 	"appearance.link_forward":             "Forward far localhost links",
 	"appearance.link_forward_ask":         "Ask before a link forward",
+	"appearance.port_detect":              "Open ports",
 	"appearance.right_click_opens_menu":   "Right-click menu",
 	"appearance.new_window_inherit_cwd":   "Inherit directory",
 	"appearance.new_window_follow_ssh":    "Follow ssh",
@@ -195,6 +204,7 @@ var settingLabels = map[string]string{
 	"files.remote.preview_ask_mb":               "Ask before a far preview above (MiB)",
 	"files.remote.cache_mb":                     "Far copy cache size (MiB)",
 	"appearance.sidebar.agent_rest_fold":        "Fold agents at rest after",
+	"appearance.sidebar.done_hold":              "Keep the done mark for",
 	"appearance.sidebar.subagent_rows":          "Show subagents as",
 	"appearance.sidebar.subagent_collapse":      "Subagent heading",
 	"appearance.sidebar.subagent_fields":        "Subagent fields",

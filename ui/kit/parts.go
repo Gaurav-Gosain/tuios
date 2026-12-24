@@ -20,6 +20,7 @@ var (
 	slotDot        = ui.DefineSlot("dot", ui.Spec{Fg: ui.Mark, Bg: ui.Fill})
 	slotKbd        = ui.DefineSlot("kbd", ui.Spec{Fg: ui.Ink, Bg: ui.Step})
 	slotHint       = ui.DefineSlot("hint", ui.Spec{Fg: ui.Muted, Bg: ui.Fill})
+	slotHintKey    = ui.DefineSlot("hint.key", ui.Spec{Fg: ui.Text, Bg: ui.Fill, Tone: ui.Accent})
 	slotButton     = ui.DefineSlot("button", ui.Spec{Fg: ui.OnSolid, Bg: ui.Solid})
 	slotButtonCap  = ui.DefineSlot("button.cap", ui.Spec{Fg: ui.Solid, Bg: ui.Fill})
 	slotButtonText = ui.DefineSlot("button.ghost", ui.Spec{Fg: ui.Ink, Bg: ui.Fill})
@@ -115,28 +116,68 @@ type Hint struct {
 	Priority int
 }
 
-func (h Hint) width() int { return KbdWidth(h.Key) + 1 + ui.Width(h.Label) }
+// HintLook is how a hint draws its key.
+type HintLook uint8
 
-// HintWidth is the width a hint draws at.
-func HintWidth(h Hint) int { return h.width() }
+const (
+	// ChipKeys draws each key as a Kbd chip.
+	ChipKeys HintLook = iota
+	// TextKeys draws each key in the accent colour with no chip. A long
+	// row of hints stays quieter than the content it describes.
+	TextKeys
+)
+
+func (h Hint) width(look HintLook) int {
+	if look == TextKeys {
+		return ui.Width(h.Key) + 1 + ui.Width(h.Label)
+	}
+	return KbdWidth(h.Key) + 1 + ui.Width(h.Label)
+}
+
+// HintWidth is the width a hint draws at with chip keys.
+func HintWidth(h Hint) int { return h.width(ChipKeys) }
+
+// HintLookOf is the hint look the frame's Look asks for.
+func HintLookOf(f *ui.Frame) HintLook {
+	if f.Look.Keys == token.KeysText {
+		return TextKeys
+	}
+	return ChipKeys
+}
+
+// HintWidthAs is the width a hint draws at in look.
+func HintWidthAs(h Hint, look HintLook) int { return h.width(look) }
 
 // DrawHint draws one key chip and its muted label, and returns the width.
-func DrawHint(f *ui.Frame, x, y int, h Hint) int {
-	n := Kbd(f, x, y, h.Key)
+func DrawHint(f *ui.Frame, x, y int, h Hint) int { return DrawHintAs(f, x, y, h, ChipKeys) }
+
+// DrawHintAs draws one hint in look and returns the width.
+func DrawHintAs(f *ui.Frame, x, y int, h Hint, look HintLook) int {
+	var n int
+	if look == TextKeys {
+		n = f.Text(x, y, h.Key, f.Style(slotHintKey, 0), 32)
+	} else {
+		n = Kbd(f, x, y, h.Key)
+	}
 	return n + 1 + f.Text(x+n+1, y, h.Label, f.Style(slotHint, 0), 64)
 }
 
-// Hints draws a row of hints in r, gap cells apart. When they do not fit it
-// drops the lowest priority first, and keeps the order of the rest. It
-// returns how many it drew.
+// Hints draws a row of hints in r, gap cells apart, with the keys the
+// frame's Look asks for. When they do not fit it drops the lowest priority
+// first, and keeps the order of the rest. It returns how many it drew.
 func Hints(f *ui.Frame, r cell.Rect, hints []Hint, gap int) int {
+	return HintsAs(f, r, hints, gap, HintLookOf(f))
+}
+
+// HintsAs is Hints with the keys drawn in look.
+func HintsAs(f *ui.Frame, r cell.Rect, hints []Hint, gap int, look HintLook) int {
 	const maxHints = 32
 	var keep [maxHints]bool
 	n := min(len(hints), maxHints)
 	total := 0
 	for i := range n {
 		keep[i] = true
-		total += hints[i].width()
+		total += hints[i].width(look)
 		if i > 0 {
 			total += gap
 		}
@@ -152,7 +193,7 @@ func Hints(f *ui.Frame, r cell.Rect, hints []Hint, gap int) int {
 			break
 		}
 		keep[drop] = false
-		total -= hints[drop].width() + gap
+		total -= hints[drop].width(look) + gap
 	}
 	x, drawn := r.X, 0
 	for i := range n {
@@ -162,7 +203,7 @@ func Hints(f *ui.Frame, r cell.Rect, hints []Hint, gap int) int {
 		if drawn > 0 {
 			x += gap
 		}
-		x += DrawHint(f, x, r.Y, hints[i])
+		x += DrawHintAs(f, x, r.Y, hints[i], look)
 		drawn++
 	}
 	return drawn
@@ -231,6 +272,11 @@ func button(f *ui.Frame, x, y int, key, label string, kind ButtonKind, st token.
 	}
 	if st&token.Focused != 0 {
 		body = f.Style(slotButtonFocus.Tone(tone), st&^token.Focused)
+		if f.Theme.Depth() <= token.Color256 {
+			body, cp = liftButton(f, body, cp)
+		} else {
+			cp = f.Style(slotButtonRing, 0)
+		}
 	}
 	if st&(token.Hover|token.Pressed) != 0 && st&token.Disabled == 0 {
 		c := f.Buf.Tab.StyleOf(cp)
@@ -276,7 +322,18 @@ var (
 	slotButtonOffCap = ui.DefineSlot("button.disabled.cap", ui.Spec{Fg: ui.Step, Bg: ui.Fill})
 )
 
-var slotButtonFocus = ui.DefineSlot("button.focus", ui.Spec{Fg: ui.OnSolid, Bg: ui.Solid, Attrs: cell.Bold, Line: cell.SingleUnderline})
+var (
+	slotButtonFocus = ui.DefineSlot("button.focus", ui.Spec{Fg: ui.OnSolid, Bg: ui.Solid, Attrs: cell.Bold})
+	slotButtonRing  = ui.DefineSlot("button.focus.cap", ui.Spec{Fg: ui.Ring, Bg: ui.Fill})
+)
+
+func liftButton(f *ui.Frame, body, cp uint16) (uint16, uint16) {
+	tab := f.Buf.Tab
+	b, c := tab.StyleOf(body), tab.StyleOf(cp)
+	b.Bg = blend(f, b.Bg, tab.StyleOf(f.Style(ui.TextInk, 0)).Fg, 0.2, token.RGB{})
+	c.Fg = b.Bg
+	return tab.Style(b), tab.Style(c)
+}
 
 // Checkbox draws a checkbox and its label and returns the width.
 func Checkbox(f *ui.Frame, x, y int, label string, on bool, st token.State) int {
@@ -355,7 +412,7 @@ func (e Empty) Draw(f *ui.Frame, r cell.Rect) {
 		y++
 	}
 	if e.Hint.Key != "" {
-		DrawHint(f, center(e.Hint.width()), y+1, e.Hint)
+		DrawHint(f, center(e.Hint.width(ChipKeys)), y+1, e.Hint)
 	}
 }
 

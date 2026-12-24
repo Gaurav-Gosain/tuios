@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -116,7 +115,7 @@ func (l *rexLink) writeTab(sessionID string, w *rexclient.Window, label string) 
 	l.tabEcho[w.WindowID] = label
 	if err := l.ctl.SetWindowLabel(sessionID, w.WindowID, label, rexCallWait); err != nil {
 		delete(l.tabEcho, w.WindowID)
-		log.Printf("[REX] The bridge did not label tab %s: %v", w.WindowID, err)
+		logPrintf("[REX] The bridge did not label tab %s: %v", w.WindowID, err)
 		return
 	}
 	w.Label = label
@@ -163,7 +162,7 @@ func (l *rexLink) tabRenamed(sessionID string, payload []byte) {
 	delete(l.tabs, p.WindowID)
 	l.forgetOrig(p.WindowID)
 	if _, verr := l.b.d.callVerb(l.cs, "set-workspace-name", map[string]any{"session": sess.Name(), "workspace": ws, "name": p.Label}); verr != nil {
-		log.Printf("[REX] The bridge did not name workspace %d: %s", ws, verr.Message)
+		logPrintf("[REX] The bridge did not name workspace %d: %s", ws, verr.Message)
 	}
 }
 
@@ -200,7 +199,7 @@ func (l *rexLink) followRexSwap(old, v *rexclient.View) {
 		l.tuiosSwap = newRexPair(pa.window, pb.window)
 		if _, verr := l.b.d.callVerb(l.cs, "swap-window", map[string]any{"session": pa.sess.Name(), "window": pa.window, "with": pb.window}); verr != nil {
 			l.tuiosSwap = rexPair{}
-			log.Printf("[REX] The bridge did not swap panes %s and %s: %s", pa.window, pb.window, verr.Message)
+			logPrintf("[REX] The bridge did not swap panes %s and %s: %s", pa.window, pb.window, verr.Message)
 		}
 	}
 }
@@ -253,6 +252,6 @@ func (l *rexLink) followSwap(sess *Session, ws int) {
 	l.rexSwap = newRexPair(x.BlockID, y.BlockID)
 	if err := l.ctl.SwapBlocks(x.SessionID, x.BlockID, y.BlockID, rexCallWait); err != nil {
 		l.rexSwap = rexPair{}
-		log.Printf("[REX] The bridge did not swap blocks %s and %s: %v", x.BlockID, y.BlockID, err)
+		logPrintf("[REX] The bridge did not swap blocks %s and %s: %v", x.BlockID, y.BlockID, err)
 	}
 }

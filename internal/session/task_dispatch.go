@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
@@ -100,6 +99,7 @@ type dispatchFile struct {
 type dispatchStore struct {
 	mu        sync.Mutex
 	path      string
+	file      fileSaver
 	f         dispatchFile
 	pullQuiet *time.Timer
 }
@@ -169,10 +169,10 @@ func dispatchBoardKey(sessionName, project string) string {
 }
 
 func (ds *dispatchStore) load(path string) {
+	data, err := os.ReadFile(path)
 	ds.mu.Lock()
 	defer ds.mu.Unlock()
 	ds.path = path
-	data, err := os.ReadFile(path)
 	if err != nil {
 		return
 	}
@@ -193,9 +193,7 @@ func (ds *dispatchStore) saveLocked() {
 	if err != nil {
 		return
 	}
-	if err := atomicfile.WritePrivate(ds.path, data, false); err != nil {
-		LogError("Failed to save the task dispatch settings: %v", err)
-	}
+	ds.file.save(ds.path, data)
 }
 
 func (ds *dispatchStore) boardLocked(key string, make bool) *dispatchBoard {
@@ -371,6 +369,7 @@ func (d *Daemon) publishDispatch(action, reason string) {
 
 func (d *Daemon) afterTaskEvent(sess *Session, action, window, reason string, row TaskRow) {
 	d.kickAuto()
+	d.noteTaskAccess(sess, action, row)
 	if row.Stage != TaskStageVerify {
 		d.verifies.stop(verifyKey(row.Session, row.ID), 0)
 	}
@@ -632,7 +631,7 @@ func (d *Daemon) mailDispatched(sess *Session, window, label string, row TaskRow
 	if limit := agentMsgMaxText; len(text) > limit {
 		text = cutUTF8(text, limit)
 	}
-	stored := d.agents.send(sess.Name(), AgentMessage{
+	stored, sent := d.sendMail(sess, AgentMessage{
 		Kind:      agentMsgDirect,
 		From:      taskByDaemon,
 		FromLabel: taskByDaemon,
@@ -641,7 +640,10 @@ func (d *Daemon) mailDispatched(sess *Session, window, label string, row TaskRow
 		Subject:   cutUTF8("Next task: "+row.Title, agentMsgMaxSubject),
 		Text:      text,
 	})
+	if !sent {
+		return
+	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: sess.Name(), Window: stored.To})
-	d.noteMailSentAs(sess.Name(), window, stored.ID, queueOrigin{kind: queueByShell}, "")
+	d.noteMailSentAs(sess.ID, window, stored.ID, queueOrigin{kind: queueByShell}, "")
 }

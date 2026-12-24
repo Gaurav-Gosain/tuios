@@ -116,9 +116,11 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.paste_preview"></a>`appearance.paste_preview` | bool | `true` | Show a pasted image in a card at the cursor for a few seconds |
 | <a id="appearance.paste_preview_ms"></a>`appearance.paste_preview_ms` | int | `6000` | Milliseconds the paste card stays up with nothing pressed Range: 500 to 60000. |
 | <a id="appearance.popup_dim"></a>`appearance.popup_dim` | int | `0` | How much to darken the screen behind a focused plain popup, as a percent. 0 is off. popup --dim overrides it. Range: 0 to 90. |
+| <a id="appearance.port_detect"></a>`appearance.port_detect` | string | `offer` | What tuios does when a program in a pane starts to listen on a port. Offer shows a message with Forward, Open in browser and Ignore. Forward forwards a port of another machine at once. Off does nothing Values: `off`, `offer`, `forward`. |
 | <a id="appearance.preferred_shell"></a>`appearance.preferred_shell` | string | empty | Shell that new panes run. Empty picks one for your platform. |
 | <a id="appearance.prefix_repeat_time"></a>`appearance.prefix_repeat_time` | int | `500` | Milliseconds the prefix stays armed after a repeatable command. 0 turns it off. Range: 0 to 5000. |
 | <a id="appearance.right_click_opens_menu"></a>`appearance.right_click_opens_menu` | bool | `false` | A plain right-click on a pane in terminal mode opens the pane menu, for pasting without selecting first |
+| <a id="appearance.screen_reader"></a>`appearance.screen_reader` | bool | `false` | Show the cursor on the selected row of a panel and on the focused pane's title, so a screen reader can read it |
 | <a id="appearance.scroll_column_max"></a>`appearance.scroll_column_max` | int | `90` | Highest a column's width may be set to in the scrolling layout, as a percent. 100 lets a column fill the screen, at the cost of the next one peeking in at the edge. Range: 20 to 100. |
 | <a id="appearance.scroll_column_width"></a>`appearance.scroll_column_width` | int | `55` | Width of a column in the scrolling layout, as a percent of the screen Range: 20 to 100. |
 | <a id="appearance.scroll_lines"></a>`appearance.scroll_lines` | int | `3` | Lines scrolled per mouse wheel notch Range: 1 to 50. |
@@ -206,6 +208,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.sidebar.background"></a>`appearance.sidebar.background` | string | empty | Background under the rail: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background |
 | <a id="appearance.sidebar.cursor_background"></a>`appearance.sidebar.cursor_background` | string | empty | Background of the row under the cursor while the rail has the keyboard. Use a colour (#rrggbb, 0-255, a slot name or a role name). Empty keeps the theme's |
 | <a id="appearance.sidebar.density"></a>`appearance.sidebar.density` | string | `normal` | Space between the rail's sections: normal, or roomy for a blank row in front of each section after the first Values: `normal`, `roomy`. |
+| <a id="appearance.sidebar.done_hold"></a>`appearance.sidebar.done_hold` | string | `off` | How long the agent row shows the done mark after a turn ends. Use a duration such as 1h, off or 0 |
 | <a id="appearance.sidebar.editor"></a>`appearance.sidebar.editor` | string | empty | The terminal editor that opens a text file. If this is empty, tuios uses $EDITOR, then $VISUAL, then vi. {file} and {line} in the command take the file and the line, for example code -g {file}:{line}. |
 | <a id="appearance.sidebar.enabled"></a>`appearance.sidebar.enabled` | bool | `true` | Show the session rail |
 | <a id="appearance.sidebar.file_actions"></a>`appearance.sidebar.file_actions` | bool | `true` | Let the files section create, rename, delete, copy and paste |
@@ -280,6 +283,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
+| <a id="awake.animation"></a>`awake.animation` | bool | `true` | Play a short coffee animation when you turn on keep awake. Calm mode and motion none skip it. |
 | <a id="daemon.agent_autodetect"></a>`daemon.agent_autodetect` | bool | `true` | Detect a pane's foreground agent CLI and set its state glyph The `TUIOS_AGENT_AUTODETECT` environment variable sets it too, and wins over the file. |
 | <a id="daemon.agent_detect_seconds"></a>`daemon.agent_detect_seconds` | int | `2` | Seconds between checks. 0 uses 2. A negative number turns checks off. The `TUIOS_AGENT_DETECT_SECONDS` environment variable sets it too, and wins over the file. |
 | <a id="daemon.agent_stall_seconds"></a>`daemon.agent_stall_seconds` | int | `30` | Seconds of silence after which a working agent shows as unknown. 0 uses 30. A negative number turns it off. The `TUIOS_AGENT_STALL_SECONDS` environment variable sets it too, and wins over the file. |
@@ -290,12 +294,12 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="daemon.host_call_timeout_seconds"></a>`daemon.host_call_timeout_seconds` | int | `8` | Seconds one listing over a live link may take before the link is dialed again. 0 uses 8 Range: 0 to 120. |
 | <a id="daemon.host_heartbeat_seconds"></a>`daemon.host_heartbeat_seconds` | int | `15` | Seconds a link to another machine may carry nothing before the daemon pings it. 0 uses 15 Range: 0 to 300. |
 | <a id="daemon.host_heartbeat_timeout_seconds"></a>`daemon.host_heartbeat_timeout_seconds` | int | `5` | Seconds one ping to another machine waits for its reply. Two misses end the link. 0 uses 5 Range: 0 to 60. |
-| <a id="daemon.keep_awake"></a>`daemon.keep_awake` | string | `off` | Keep the machine from sleeping: while an agent works on this machine, while the daemon runs, or never. The display can still lock. Values: `off`, `agents`, `on`. |
+| <a id="daemon.keep_awake"></a>`daemon.keep_awake` | string | `off` | Keep the machine from sleeping: while a pane is busy, while an agent works, while the daemon runs, or never. The display can still lock. Values: `off`, `busy`, `agents`, `on`. |
 | <a id="daemon.log_level"></a>`daemon.log_level` | string | `off` | How much the daemon logs Values: `off`, `errors`, `basic`, `messages`, `verbose`, `trace`. |
 | <a id="daemon.pane_log_dir"></a>`daemon.pane_log_dir` | string | empty | The folder for pane logs that the pane log key and tuios pipe-pane --log start. An absolute path, or one that starts with ~. Empty uses pane-logs beside the daemon log |
 | <a id="daemon.pane_log_keep"></a>`daemon.pane_log_keep` | int | `0` | How many full files a pane log keeps beside the file it writes. The oldest goes first. 0 uses 3 Range: 0 to 20. |
 | <a id="daemon.pane_log_max_mb"></a>`daemon.pane_log_max_mb` | int | `0` | Most MiB one pane log file holds. A full file moves to NAME.1. 0 uses 16 Range: 0 to 1024. |
-| <a id="daemon.persist_scrollback"></a>`daemon.persist_scrollback` | bool | `true` | Save each pane's history and show it again after a daemon restart. A change applies when the daemon next starts. |
+| <a id="daemon.persist_scrollback"></a>`daemon.persist_scrollback` | bool | `true` | Save each pane's history and show it again after a daemon restart. Off, a client also saves no session screens. A change applies to the history when the daemon next starts. |
 | <a id="daemon.persist_scrollback_kb"></a>`daemon.persist_scrollback_kb` | int | `0` | Most KiB one pane's saved history takes on disk. 0 uses 2048. A change applies when the daemon next starts. Range: 0 to 1048576. |
 | <a id="daemon.persist_scrollback_lines"></a>`daemon.persist_scrollback_lines` | int | `0` | Most history lines one pane saves. 0 uses 1000. A change applies when the daemon next starts. Range: 0 to 1000000. |
 | <a id="daemon.pr_poll_seconds"></a>`daemon.pr_poll_seconds` | int | `60` | Seconds between checks of the pull requests the sidebar shows. 0 uses 60. The `TUIOS_PR_POLL_SECONDS` environment variable sets it too, and wins over the file. |
@@ -527,6 +531,18 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="startup.tiled"></a>`startup.tiled` | bool | `true` | Start a new session tiled instead of floating. False when the config file has no [startup] table. |
 | <a id="startup.window"></a>`startup.window` | string | empty | Pane, by name or id, that a bare "tuios" focuses in startup.session before it attaches. It needs startup.session. When no pane has that name, the focus does not change. |
 
+## style
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| <a id="style.border"></a>`style.border` | string | empty | Edge of a panel. Empty uses the preset Values: `(empty)`, `none`, `hairline`, `rounded`, `spine`. |
+| <a id="style.keys"></a>`style.keys` | string | empty | Look of a key in a hint: text or chips. Empty uses the preset Values: `(empty)`, `text`, `chips`. |
+| <a id="style.padding"></a>`style.padding` | string | empty | Space inside a panel: compact, normal or roomy. Empty uses the preset Values: `(empty)`, `compact`, `normal`, `roomy`. |
+| <a id="style.preset"></a>`style.preset` | string | `card` | Style of menus, popups, dialogs, pickers and toasts: card, hairline, slab or classic. Frame panels and the screen reader option keep the classic panels Values: `card`, `hairline`, `slab`, `classic`. |
+| <a id="style.selection"></a>`style.selection` | string | empty | Look of the selected row: fill, bar, text or pill. Empty uses the preset Values: `(empty)`, `fill`, `bar`, `text`, `pill`. |
+| <a id="style.separators"></a>`style.separators` | string | empty | Line between groups of rows: dashed, solid or blank. Empty uses the preset Values: `(empty)`, `dashed`, `solid`, `blank`. |
+| <a id="style.title"></a>`style.title` | string | empty | Look of a panel title: tab, edge, accent or plain. Empty uses the preset Values: `(empty)`, `tab`, `edge`, `accent`, `plain`. |
+
 ## tape
 
 | Option | Type | Default | Description |
@@ -603,7 +619,7 @@ The description of a table names its keys.
 | <a id="hosts.NAME.forward_x11"></a>`hosts.NAME.forward_x11` | bool | `false` | Show X11 programs from panes on the host on this display, like ssh -X. The host must allow x11 for this machine. |
 | <a id="hosts.NAME.forward_x11_trusted"></a>`hosts.NAME.forward_x11_trusted` | bool | `false` | Forward X11 with your own X cookie, like ssh -Y. A program on the host can then read other windows. Use it only for a host you trust. |
 | <a id="hosts.NAME.x11_display"></a>`hosts.NAME.x11_display` | string | empty | The X display that forward_x11 uses, such as :0. Empty uses the display of the tuios daemon. |
-| <a id="hosts.NAME.allow"></a>`hosts.NAME.allow` | list | `["list", "mail", "open", "write", "files", "transcripts", "x11"]` | What the machine may do here over the link. An empty list allows nothing. Unset takes the value of [hosts."*"], then the default. Values: `list`, `mail`, `open`, `write`, `respond`, `files`, `transcripts`, `x11`. |
+| <a id="hosts.NAME.allow"></a>`hosts.NAME.allow` | list | `["list", "mail", "open", "write", "files", "transcripts", "x11"]` | What the machine may do here over the link. An empty list allows nothing. Unset takes the value of [hosts."*"], then the default. Values: `list`, `mail`, `open`, `preview`, `write`, `respond`, `files`, `transcripts`, `x11`. |
 | <a id="hosts.NAME.hold_mail"></a>`hosts.NAME.hold_mail` | bool | `false` | Hold mail from the machine in the Inbox until you pass it on. Unset takes the value of [hosts."*"]. |
 | <a id="hosts.NAME.hosted_grace"></a>`hosts.NAME.hosted_grace` | string | `1` | How long a pane that this machine runs for the other machine waits after the link drops, as a Go duration. 0 ends the pane with the link. |
 | <a id="hosts.NAME.files_roots"></a>`hosts.NAME.files_roots` | list | the receive folder | The folders the machine may write in, with the files capability. The receive folder is ~/Downloads/tuios, or $XDG_DOWNLOAD_DIR/tuios on Linux. An empty list allows only the drop folder. |
@@ -648,8 +664,10 @@ The description of a table names its keys.
 | <a id="agents.recap.away"></a>`agents.recap.away` | string | `1` | How long you must be away from a pane before the dock shows its recap, as a Go duration. |
 | <a id="agents.recap.test_patterns"></a>`agents.recap.test_patterns` | list | built in | The commands that count as a test run in the recap, such as go test and npm test. A list replaces the built-in one. |
 | <a id="agents.queue.max"></a>`agents.queue.max` | int | `8` | The messages that the queue of one pane holds, at most 64. 0 uses the default. |
-| <a id="agents.mail.wake"></a>`agents.mail.wake` | bool | `true` | Type one line into an agent at rest that has unread mail, so that it reads the mail. |
-| <a id="agents.mail.questions_to_parent"></a>`agents.mail.questions_to_parent` | bool | `true` | Send a question from a delegated child agent to its parent by mail first. The Inbox holds it for 10 minutes before it alerts you. |
+| <a id="agents.mail.wake"></a>`agents.mail.wake` | bool | `true` | Type unread mail into an agent at rest. An agent that tuios does not know gets one line with the command that reads it. |
+| <a id="agents.mail.allow_commands"></a>`agents.mail.allow_commands` | bool | `true` | Let an agent that start-agent starts read its own mail and send mail without a question. It applies to Claude Code, for that session only. |
+| <a id="agents.mail.questions_to_parent"></a>`agents.mail.questions_to_parent` | bool | `true` | Send a question from a delegated child agent to its parent by mail first. The Inbox holds it for 10 minutes before it alerts you, or for 60 seconds when the parent works. You get it at once when the parent cannot hear. |
+| <a id="agents.mail.news"></a>`agents.mail.news` | string | `parent` | Which agent gets mail when an agent that it started finishes, stops, goes silent or ends. parent: the agent that started it. root: also the first agent of the chain. off: none. Values: `parent`, `root`, `off`. |
 | <a id="agents.mail.archive"></a>`agents.mail.archive` | bool | `true` | Keep the mail that a session's ring drops in a file in the state folder, until the session ends. The file holds the mail text. |
 | <a id="agents.checkpoints.enabled"></a>`agents.checkpoints.enabled` | bool | `true` | Save the git work tree of an agent pane when the agent ends a turn that changed a file. |
 | <a id="agents.checkpoints.keep"></a>`agents.checkpoints.keep` | int | `50` | How many checkpoints one pane keeps, at most 1000. 0 uses the default. |
@@ -686,9 +704,9 @@ The description of a table names its keys.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| <a id="dock.left"></a>`dock.left` | list | `["mode", "workspaces", "trail", "tape"]` | The built-in cells on the left end of the dock, in order. An empty list draws nothing there. A look can set it. Values: `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
-| <a id="dock.center"></a>`dock.center` | list | `["windows"]` | The built-in cells in the middle of the dock, in order. An empty list draws nothing there. A look can set it. Values: `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
-| <a id="dock.right"></a>`dock.right` | list | `["transfers", "notifications", "copy-help", "cpu", "ram", "clock", "session-controls"]` | The built-in cells on the right end of the dock, in order. An empty list draws nothing there. A look can set it. Values: `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
+| <a id="dock.left"></a>`dock.left` | list | `["mode", "workspaces", "trail", "tape"]` | The built-in cells on the left end of the dock, in order. An empty list draws nothing there. A look can set it. Values: `awake`, `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
+| <a id="dock.center"></a>`dock.center` | list | `["windows"]` | The built-in cells in the middle of the dock, in order. An empty list draws nothing there. A look can set it. Values: `awake`, `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
+| <a id="dock.right"></a>`dock.right` | list | `["transfers", "notifications", "copy-help", "awake", "cpu", "ram", "clock", "session-controls"]` | The built-in cells on the right end of the dock, in order. An empty list draws nothing there. A look can set it. Values: `awake`, `buttons`, `clock`, `copy-help`, `cpu`, `help`, `mode`, `notifications`, `ram`, `session`, `session-controls`, `tape`, `trail`, `transfers`, `windows`, `workspaces`. |
 | <a id="dock.custom.NAME.command"></a>`dock.custom.NAME.command` | string | required | The command of your own dock cell, run with sh -c. The first line of its output is the text of the cell. |
 | <a id="dock.custom.NAME.refresh"></a>`dock.custom.NAME.refresh` | string | `once` | When the command runs: once, a duration such as 30s, push (it stays running and each line is an update), or event:TYPE[,TYPE]. |
 | <a id="dock.custom.NAME.on-click"></a>`dock.custom.NAME.on-click` | string | empty | A command to run with sh -c when you click the cell. |

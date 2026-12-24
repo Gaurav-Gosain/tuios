@@ -47,6 +47,10 @@ message  = "Waits for approval of a tool call."
 region   = "bottom_non_empty_lines(16)"
 all      = ["cline needs permission", "approve tool call?", "[y] approve", "[n] deny"]
 
+[screen.rule.answers]
+approve = { keys = ["y"] }
+deny = { keys = ["n"] }
+
 # herdr rule: inline_question. Cline asking a question, with its options and
 # the composer hints.
 [[screen.rule]]
@@ -87,3 +91,15 @@ all      = ["─", "(tab)", "shift+tab"]
 submit          = "cr"
 bracketed_paste = true
 source          = "default: Enter sends CR in raw mode; not measured"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "question"
+message = "Waits for a choice."
+all = ["Type a response...", "↑/↓ navigate, Enter to select,"]
+regex = ['1-[1-9] to pick\s*\z']
+
+[screen.rule.answers]
+choose = "digit"
+deny = { keys = ["esc"] }

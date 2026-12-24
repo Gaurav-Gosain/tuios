@@ -85,6 +85,10 @@ type Palette struct {
 	// because the host asked for framed panels (see SetFramePanels).
 	Framed bool
 
+	// Wait says the dialog takes no answer yet, so its answers draw dim and with
+	// no cursor. Derive leaves it alone: it is the host's, set per dialog.
+	Wait bool
+
 	// Frame is the ink of a dialog's or a framed panel's frame line, for a host
 	// that draws its overlays' frames like its own window borders. Nil keeps
 	// FgMute on a dialog and Edge on a panel. Derive leaves it alone: it is the
@@ -111,12 +115,13 @@ func Derive(p Palette) Palette {
 	if p.Busy == nil {
 		p.Busy = p.Info
 	}
-	if FramePanels() {
+	if FramePanels() || CurrentLook().Framed() {
 		p.Framed = true
 	}
 	if d == Depth16 {
 		return derive16(p)
 	}
+	p.liftInks()
 	p.RowSel = p.selGround(selTint)
 	p.RowSelQuiet = p.selGround(selTintQuiet)
 	if p.Hover == nil {
@@ -153,6 +158,14 @@ const (
 	selTintMax   = 0.96
 	selTintStep  = 0.02
 )
+
+func (p *Palette) liftInks() {
+	for _, ink := range [...]*color.Color{&p.Warn, &p.Success, &p.Info, &p.Warning, &p.Attention, &p.Busy} {
+		if *ink != nil {
+			*ink = FixLightness(*ink, p.Surface, MarkFloor)
+		}
+	}
+}
 
 func (p *Palette) checkContrast() {
 	grounds := [...]color.Color{p.Surface, p.RowSel, p.RowSelQuiet, p.Hover}

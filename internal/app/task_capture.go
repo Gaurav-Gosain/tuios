@@ -147,7 +147,7 @@ func (m *OS) tcLoad(s *taskCapture) tea.Cmd {
 	if m.AttachedHost != "" {
 		project = m.tcHostProjectCmd(s.gen)
 	}
-	return tea.Batch(m.tcAgentsCmd(s.gen), project)
+	return batchCmds(m.tcAgentsCmd(s.gen), project)
 }
 
 func (m *OS) tcOpening(gen uint64) *taskCapture {
@@ -555,7 +555,7 @@ func (m *OS) applyTCFiled(msg tcFiledMsg) tea.Cmd {
 		open = m.OpenTaskCapture()
 	}
 	if msg.next != nil {
-		return tea.Batch(open, msg.next)
+		return batchCmds(open, msg.next)
 	}
 	m.ShowNotification(msg.text, "success", m.Settings.NotificationDuration)
 	return open

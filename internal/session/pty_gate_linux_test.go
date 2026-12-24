@@ -1,0 +1,227 @@
+//go:build linux
+
+package session
+
+import (
+	"os"
+	"os/exec"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+	"golang.org/x/sys/unix"
+)
+
+func selfThreadCount(t *testing.T) int {
+	t.Helper()
+	entries, err := os.ReadDir("/proc/self/task")
+	if err != nil {
+		t.Fatalf("read /proc/self/task: %v", err)
+	}
+	return len(entries)
+}
+
+// TestLinuxEpollMuxMultiplexesReadGatesAndExitPeeks verifies that many active
+// PTY read gates and child exit peeks share one epoll loop instead of pinning
+// two OS threads per pane, and still wake promptly on output or exit.
+func TestLinuxEpollMuxMultiplexesReadGatesAndExitPeeks(t *testing.T) {
+	fd, err := unix.PidfdOpen(os.Getpid(), 0)
+	if err != nil {
+		t.Skipf("pidfd_open is unavailable: %v", err)
+	}
+	_ = unix.Close(fd)
+	const n = 20
+	mux := sharedEpollMux()
+	if mux == nil {
+		t.Fatal("sharedEpollMux returned nil on linux")
+	}
+	baseThreads := selfThreadCount(t)
+
+	type item struct {
+		pty  paneIO
+		cmd  *exec.Cmd
+		gate *readGate
+		read chan bool
+		exit chan error
+	}
+	items := make([]item, 0, n)
+	t.Cleanup(func() {
+		for _, it := range items {
+			it.gate.wake()
+			_ = it.cmd.Process.Kill()
+			_ = it.pty.Close()
+			_ = it.cmd.Wait()
+			it.gate.close()
+		}
+	})
+
+	for range n {
+		pty, cmd, err := ptyspawn.Spawn(80, 24, func() *exec.Cmd {
+			//tuios:allow-exec a quiet test pane for epoll multiplexing
+			return exec.Command("sleep", "60")
+		}, func(string, ...any) {})
+		if err != nil {
+			t.Fatalf("spawn: %v", err)
+		}
+		g := newReadGate(pty)
+		if g == nil {
+			t.Fatal("newReadGate returned nil")
+		}
+		it := item{
+			pty:  pty,
+			cmd:  cmd,
+			gate: g,
+			read: make(chan bool, 1),
+			exit: make(chan error, 1),
+		}
+		items = append(items, it)
+		go func() {
+			ready, err := it.gate.wait(it.pty)
+			it.read <- err == nil && ready
+		}()
+		go func() {
+			it.exit <- peekExit(it.cmd.Process.Pid)
+		}()
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for mux.watched.Load() < 3*n {
+		if time.Now().After(deadline) {
+			t.Fatalf("mux.watched = %d, want at least %d (wake + master + pidfd for %d panes)", mux.watched.Load(), 3*n, n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if loops := mux.loops.Load(); loops != 1 {
+		t.Fatalf("mux.loops = %d, want 1", loops)
+	}
+	if added := selfThreadCount(t) - baseThreads; added >= n {
+		t.Fatalf("%d panes added %d OS threads (base %d), want < %d", n, added, baseThreads, n)
+	}
+
+	_ = items[0].cmd.Process.Kill()
+	select {
+	case err := <-items[0].exit:
+		if err != nil {
+			t.Fatalf("peekExit after kill returned %v, want nil", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("peekExit did not wake promptly when child exited")
+	}
+
+	items[1].gate.wake()
+	select {
+	case ready := <-items[1].read:
+		if ready {
+			t.Fatal("woken readGate reported ready=true, want false")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("readGate.wait did not wake promptly on wake()")
+	}
+}
+
+func TestLinuxGateReleaseAfterMasterReuse(t *testing.T) {
+	mux := sharedEpollMux()
+	if mux == nil {
+		t.Skip("epoll is unavailable")
+	}
+	old, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	master := int(old.Fd())
+	wake, stop, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wake.Close()
+	defer stop.Close()
+	_, release, err := newGateWaiter(master, int(wake.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reader, output, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer output.Close()
+	if int(reader.Fd()) != master {
+		release()
+		t.Skip("the kernel chose another descriptor")
+	}
+	slot := &epollSlot{wake: -1, ch: make(chan struct{}, 1)}
+	key, err := mux.add(master, slot, unix.EPOLLIN|unix.EPOLLONESHOT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mux.remove(key)
+	release()
+	if _, err := output.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-slot.ch:
+	case <-time.After(time.Second):
+		t.Fatal("the old gate removed the new reader's watch")
+	}
+}
+
+func TestLinuxGateReleaseWakesBlockedWaiter(t *testing.T) {
+	mux := sharedEpollMux()
+	if mux == nil {
+		t.Skip("epoll is unavailable")
+	}
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	wake, stop, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wake.Close()
+	defer stop.Close()
+	mfd, wfd := int(reader.Fd()), int(wake.Fd())
+	wait, release, err := newGateWaiter(mfd, wfd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan bool, 1)
+	go func() {
+		woken, err := wait(mfd, wfd)
+		done <- woken && err == nil
+	}()
+	registered := func() bool {
+		mux.mu.Lock()
+		defer mux.mu.Unlock()
+		for _, watch := range mux.slots {
+			if watch.fd == mfd {
+				return true
+			}
+		}
+		return false
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for !registered() {
+		if time.Now().After(deadline) {
+			release()
+			t.Fatal("the waiter never registered the master")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	release()
+	select {
+	case woken := <-done:
+		if !woken || registered() {
+			t.Fatal("release must stop the reader and retire its watch")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("release left the reader blocked on a quiet master")
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 	"github.com/adrg/xdg"
 )
 
@@ -39,6 +40,50 @@ var ErrNoTrash = errors.New("no trash on this system")
 // in. Windows does not, and a delete there is permanent and says so.
 func Available() bool { return runtime.GOOS != "windows" }
 
+// Open opens the folder that holds path and calls do with it and the name of
+// path in it. A caller that must not follow a link to another place passes one
+// to PutUndoable and Restore, which then move the file between open folders.
+// With a nil Open they move it by its path.
+type Open func(path string, do func(dir *os.Root, name string) error) error
+
+func (open Open) lstat(path string) error {
+	if open == nil {
+		_, err := os.Lstat(path)
+		return err
+	}
+	return open(path, func(dir *os.Root, name string) error {
+		_, err := dir.Lstat(name)
+		return err
+	})
+}
+
+func (open Open) put(path, filesDir, name string) error {
+	if open == nil {
+		return os.Rename(path, filepath.Join(filesDir, name))
+	}
+	return open.withTrash(path, filesDir, func(dir *os.Root, base string, trash *os.Root) error {
+		return pathroot.RenameAcross(dir, base, trash, name)
+	})
+}
+
+func (open Open) restore(filesDir, name, path string) error {
+	if open == nil {
+		return os.Rename(filepath.Join(filesDir, name), path)
+	}
+	return open.withTrash(path, filesDir, func(dir *os.Root, base string, trash *os.Root) error {
+		return pathroot.RenameAcross(trash, name, dir, base)
+	})
+}
+
+func (open Open) withTrash(path, filesDir string, do func(dir *os.Root, base string, trash *os.Root) error) error {
+	trash, err := os.OpenRoot(filesDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = trash.Close() }()
+	return open(path, func(dir *os.Root, base string) error { return do(dir, base, trash) })
+}
+
 // Put moves every path to the trash and reports how many went.
 //
 // A partial failure keeps going and reports the first error. One file in a set
@@ -61,7 +106,7 @@ func Put(paths []string, now time.Time) (int, error) {
 	ok := 0
 	var firstErr error
 	for _, p := range paths {
-		if _, err := trashOne(files, info, p, now); err != nil {
+		if _, err := trashOne(nil, files, info, p, now); err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -81,7 +126,7 @@ type Item struct {
 }
 
 // PutUndoable is Put that answers where each path went.
-func PutUndoable(paths []string, now time.Time) ([]Item, error) {
+func PutUndoable(paths []string, now time.Time, open Open) ([]Item, error) {
 	dir, err := DirFunc()
 	if err != nil {
 		return nil, err
@@ -97,7 +142,7 @@ func PutUndoable(paths []string, now time.Time) ([]Item, error) {
 	var out []Item
 	var firstErr error
 	for _, p := range paths {
-		name, err := trashOne(files, info, p, now)
+		name, err := trashOne(open, files, info, p, now)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -110,12 +155,12 @@ func PutUndoable(paths []string, now time.Time) ([]Item, error) {
 	return out, firstErr
 }
 
-func trashOne(filesDir, infoDir, path string, now time.Time) (string, error) {
+func trashOne(open Open, filesDir, infoDir, path string, now time.Time) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Lstat(abs); err != nil {
+	if err := open.lstat(abs); err != nil {
 		return "", err
 	}
 	base := filepath.Base(abs)
@@ -139,7 +184,7 @@ func trashOne(filesDir, infoDir, path string, now time.Time) (string, error) {
 		return "", err
 	}
 
-	if err := os.Rename(abs, filepath.Join(filesDir, name)); err != nil {
+	if err := open.put(abs, filesDir, name); err != nil {
 		_ = os.Remove(filepath.Join(infoDir, name+".trashinfo"))
 		return "", err
 	}
@@ -186,7 +231,7 @@ func trashInfoPath(p string) string {
 // the trash, and to the path it came from: the trash's info file must name
 // it, so a call cannot move any other file of the trash, or put one
 // somewhere else. A path that is there now is left as it is.
-func Restore(file, to string) error {
+func Restore(file, to string, open Open) error {
 	dir, err := DirFunc()
 	if err != nil {
 		return err
@@ -204,10 +249,12 @@ func Restore(file, to string) error {
 	if !strings.Contains(string(body), "\nPath="+trashInfoPath(filepath.Clean(to))+"\n") {
 		return errfmt.Errorf("the trash has %s from another place", name)
 	}
-	if _, err := os.Lstat(to); err == nil {
+	if err := open.lstat(to); err == nil {
 		return os.ErrExist
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-	if err := os.Rename(file, to); err != nil {
+	if err := open.restore(files, name, to); err != nil {
 		return err
 	}
 	_ = os.Remove(info)

@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -123,7 +124,7 @@ func TestDialogExitAfterIdle(t *testing.T) {
 	d.Close(drawn)
 	late := drawn.Add(10 * time.Second)
 	for i, want := range []bool{true, true, false} {
-		now := late.Add(time.Duration(i) * motion.Fast * 2 / 3)
+		now := late.Add(time.Duration(i) * motion.DialogSpan.Out / 2)
 		if got := d.Visible(now); got != want {
 			t.Fatalf("frame %d of the exit: visible %v, want %v", i, got, want)
 		}
@@ -419,6 +420,8 @@ func TestSelect(t *testing.T) {
 		t.Fatal("enter did not open")
 	}
 	s.DrawMenu(f, f.Rect())
+	f.Begin(t0.Add(2 * time.Second))
+	s.DrawMenu(f, f.Rect())
 	if !contains(screen(f), "sonnet") {
 		t.Fatal("menu not drawn")
 	}
@@ -519,6 +522,9 @@ func TestTipDelay(t *testing.T) {
 		t.Fatalf("wake %v %v, want at the delay", when, ok)
 	}
 	f.Begin(t0.Add(time.Second))
+	tip.Draw(f, at, "Close the window")
+	f.End()
+	f.Begin(t0.Add(time.Second + motion.Fast))
 	tip.Draw(f, at, "Close the window")
 	if !contains(screen(f), "Close the window") {
 		t.Fatal("tooltip not shown after the delay")
@@ -641,5 +647,52 @@ func TestSolidButtonsReadAt16(t *testing.T) {
 				t.Fatalf("kind %v state %v: label style %+v, want reverse video on the family colour", kind, st, s)
 			}
 		}
+	}
+}
+
+// TestPaletteHidesThePage opens the palette over a page of text. From the
+// first frame of the enter, no page glyph shows ink inside the palette box.
+func TestPaletteHidesThePage(t *testing.T) {
+	p := newPalette()
+	for ms := 16; ms <= 200; ms += 16 {
+		f := overlayFrame(token.TrueColor)
+		f.Begin(t0.Add(time.Duration(ms) * time.Millisecond))
+		for y := range f.Buf.H {
+			f.Text(0, y, strings.Repeat("#", f.Buf.W), f.Style(ui.TextStrong, 0), f.Buf.W)
+		}
+		p.Draw(f, f.Rect())
+		r := p.rect
+		for y := r.Y; y < r.Y+r.H; y++ {
+			for x := r.X; x < r.X+r.W; x++ {
+				c := f.Buf.At(x, y)
+				st := f.Buf.Tab.StyleOf(c.Style)
+				if c.Rune == '#' && st.Fg != st.Bg {
+					t.Fatalf("%d ms: page glyph shows at %d,%d inside the palette", ms, x, y)
+				}
+			}
+		}
+	}
+}
+
+func TestPaletteCard(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	f.Look = token.LookCard
+	p := newPalette()
+	p.Title = "Commands"
+	p.At = cell.Rect{W: 60, H: 16}
+	p.Draw(f, f.Rect())
+	r := p.rect
+	want := f.StyleOn(paletteTab, token.Overlay, 0)
+	if f.Buf.Tab.StyleOf(want).Bg == f.Buf.Tab.StyleOf(f.Buf.At(r.X+1, r.Y+1).Style).Bg {
+		t.Fatal("title tab blends into the panel")
+	}
+	for x := r.X + 2; x <= r.X+3+len(p.Title); x++ {
+		if f.Buf.At(x, r.Y+1).Style != want {
+			t.Error("missing title tab")
+			break
+		}
+	}
+	if !strings.Contains(screen(f), "prefix t") {
+		t.Errorf("expected text shortcuts:\n%s", screen(f))
 	}
 }

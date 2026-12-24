@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/charmbracelet/x/ansi v0.11.8
 	golang.org/x/term v0.45.0
-	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
+	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e
 )
 
 require (
@@ -14,5 +14,5 @@ require (
 	github.com/lucasb-eyer/go-colorful v1.4.0 // indirect
 	github.com/mattn/go-runewidth v0.0.24 // indirect
 	golang.org/x/sys v0.47.0 // indirect
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
+	tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640 // indirect
 )

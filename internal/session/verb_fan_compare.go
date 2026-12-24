@@ -375,7 +375,7 @@ func (d *Daemon) verbVerifyFan(cs *connState, params json.RawMessage) (any, *ver
 			skipped = append(skipped, map[string]any{"session": s.Name(), "reason": "its worktree directory is gone"})
 			continue
 		}
-		if err := d.startFanVerify(s, wt.Path, p.Command, env, timeout); err != nil {
+		if err := d.startFanVerify(d.openerOf(cs), s, wt.Path, p.Command, env, timeout); err != nil {
 			skipped = append(skipped, map[string]any{"session": s.Name(), "reason": err.Error()})
 			continue
 		}
@@ -420,7 +420,7 @@ printf '\nThe check exited %s. This window stays open so the output can be read.
 read -r _
 exit "$s"`
 
-func (d *Daemon) startFanVerify(sess *Session, dir, command string, env []string, timeout time.Duration) error {
+func (d *Daemon) startFanVerify(opener *paneOpener, sess *Session, dir, command string, env []string, timeout time.Duration) error {
 	prev, failedWindow := d.fanVerifies.take(sess.ID)
 	if prev != nil {
 		prev.halt()
@@ -450,7 +450,7 @@ func (d *Daemon) startFanVerify(sess *Session, dir, command string, env []string
 	none := Grants(0)
 	sessionID := sess.ID
 	onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
-	win, err := sess.AddDaemonWindowWith(NewWindowOptions{
+	win, err := d.startWindow(opener, sess, NewWindowOptions{
 		Name:       fanVerifyWindow,
 		Cwd:        dir,
 		Command:    argv,

@@ -114,6 +114,7 @@ func TestConfirmCloseAsksForABusyPane(t *testing.T) {
 	if err := term.WaitForText(closeQuestion, uiTimeout); err != nil {
 		t.Fatalf("x did not ask again: %v\n%s", err, term.Snapshot())
 	}
+	dialogReady(t)
 	sendKeys(t, term, tuitest.Down, tuitest.Enter)
 	waitWindowCount(t, term, 1, "the Close pane row closes it")
 
@@ -135,6 +136,7 @@ func TestConfirmCloseAlwaysAsks(t *testing.T) {
 	if err := term.WaitForText(closeQuestion, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: x on a pane at its prompt did not ask: %v\n%s", err, term.Snapshot())
 	}
+	dialogReady(t)
 	sendKeys(t, term, tuitest.Down, tuitest.Enter)
 	waitWindowCount(t, term, 0, "the Close pane row closes it")
 }

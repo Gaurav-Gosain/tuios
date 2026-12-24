@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
+	"sync/atomic"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
@@ -61,6 +61,7 @@ type kittyReplayEntry struct {
 }
 
 type kittyReplayLog struct {
+	kept              atomic.Bool
 	mu                sync.Mutex
 	entries           []kittyReplayEntry
 	bytes             int
@@ -74,8 +75,9 @@ type kittyReplayLog struct {
 	sixels            int
 	marked            bool
 	elsewhere         bool
-	readBudget        float64
-	readAt            time.Time
+	pics              []*viewerPicture
+	reads             rateBudget
+	inflate           rateBudget
 }
 
 var kittyReplayLogs struct {
@@ -226,6 +228,12 @@ func (l *kittyReplayLog) directUpload(cmd *vt.KittyCommand, body, spare []byte) 
 	if l.elsewhere || cmd.More {
 		return nil
 	}
+	if data := l.handedUpload(cmd); data != nil {
+		if len(data) > kittyReplayPaneBytes || !l.spend(int64(len(data))) {
+			return nil
+		}
+		return append(appendKittyKeys(spare[:0], body, "tSO", "t=d"), data...)
+	}
 	m, _ := openKittyLinkMedium(cmd, nil)
 	if m == nil {
 		return nil
@@ -246,6 +254,12 @@ func (l *kittyReplayLog) directUpload(cmd *vt.KittyCommand, body, spare []byte) 
 	if _, err := io.ReadFull(m.f, data); err != nil {
 		return nil
 	}
+	if n := insideOf(cmd, data); n > maxPictureInside || !l.inflate.spend(n, pictureInflateRate, pictureInflateBurst) {
+		return nil
+	}
+	if data = pictureIn(cmd, data); data == nil {
+		return nil
+	}
 	size := len(body) + 8 + base64.StdEncoding.EncodedLen(len(data))
 	out := spare[:0]
 	if cap(out) < size {
@@ -253,6 +267,20 @@ func (l *kittyReplayLog) directUpload(cmd *vt.KittyCommand, body, spare []byte) 
 	}
 	out = appendKittyKeys(out, body, "tSO", "t=d")
 	return base64.StdEncoding.AppendEncode(out, data)
+}
+
+func (l *kittyReplayLog) handedUpload(cmd *vt.KittyCommand) []byte {
+	for i, v := range l.pics {
+		if v.cmd.Medium != cmd.Medium || v.cmd.FilePath != cmd.FilePath {
+			continue
+		}
+		l.pics = l.pics[i+1:]
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		_, data, _ := bytes.Cut(v.out, []byte{';'})
+		return bytes.TrimSuffix(data, []byte("\x1b\\"))
+	}
+	return nil
 }
 
 func appendKittyKeys(dst, body []byte, drop, add string) []byte {
@@ -277,18 +305,7 @@ func byNumber(cmd *vt.KittyCommand, body []byte) []byte {
 }
 
 func (l *kittyReplayLog) spend(n int64) bool {
-	now := time.Now()
-	if l.readAt.IsZero() {
-		l.readBudget = kittyReplayReadBurst
-	} else {
-		l.readBudget = min(l.readBudget+now.Sub(l.readAt).Seconds()*kittyReplayReadRate, kittyReplayReadBurst)
-	}
-	l.readAt = now
-	if float64(n) > l.readBudget {
-		return false
-	}
-	l.readBudget -= float64(n)
-	return true
+	return l.reads.spend(n, kittyReplayReadRate, kittyReplayReadBurst)
 }
 
 func (l *kittyReplayLog) uploadBuffer(id uint32, alt bool) []byte {
@@ -325,6 +342,7 @@ func (l *kittyReplayLog) add(e kittyReplayEntry, spare []byte, owned bool) bool 
 	kittyReplayLogs.bytes += len(e.body)
 	kittyReplayLogs.mu.Unlock()
 	l.entries = append(l.entries, e)
+	l.kept.Store(true)
 	l.bytes += len(e.body)
 	for l.bytes > kittyReplayPaneBytes && len(l.entries) > 0 {
 		l.dropFirst()
@@ -481,6 +499,44 @@ func (p *PTY) kittyReplayLocked() []KittyReplay {
 	base, _ := t.ScrollbackBase()
 	top := base + int64(t.ScrollbackLen()) //tuios:allow-history the log numbers rows as the scrollback does
 	return p.kittyReplay.replay(alt, top, base)
+}
+
+func (l *kittyReplayLog) followLineShifts(t vt.Terminal) {
+	if l == nil {
+		return
+	}
+	t.SetLineShiftFunc(func(alt bool, y, n int, area uv.Rectangle) {
+		if !l.kept.Load() {
+			return
+		}
+		base, _ := t.ScrollbackBase()
+		l.shiftRows(alt, base+int64(t.ScrollbackLen()), y, n, area) //tuios:allow-history the log numbers rows as the scrollback does
+	})
+}
+
+func (l *kittyReplayLog) shiftRows(alt bool, top int64, y, n int, area uv.Rectangle) {
+	if n == 0 {
+		return
+	}
+	if alt {
+		top = 0
+	}
+	moved := func(e *kittyReplayEntry) (int, bool) {
+		row := int(e.row - top)
+		return row, e.alt == alt && e.sixel == 0 && row >= y && row < area.Max.Y &&
+			e.col >= area.Min.X && e.col < area.Max.X
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.drop(func(e *kittyReplayEntry) bool {
+		row, ok := moved(e)
+		return ok && e.act == vt.KittyActionPlace && (row+n >= area.Max.Y || row < y-n)
+	})
+	for i := range l.entries {
+		if _, ok := moved(&l.entries[i]); ok {
+			l.entries[i].row += int64(n)
+		}
+	}
 }
 
 func (l *kittyReplayLog) setElsewhere(on bool) {

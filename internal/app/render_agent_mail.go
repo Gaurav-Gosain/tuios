@@ -122,7 +122,7 @@ func (m *OS) agentMailErrorLines(width int) []string {
 	pal := m.overlayUI()
 	var out []string
 	for _, l := range wrapPlain(m.AgentMail.Error, max(width, 1)) {
-		out = append(out, overlay.Style(pal.Surface).Foreground(pal.Warn).Render(l))
+		out = append(out, overlay.Text(pal.Surface, pal.Warn, l))
 	}
 	return out
 }
@@ -145,13 +145,13 @@ func (m *OS) renderAgentMailPicker() (string, overlay.Geometry, []overlayRowHit)
 		Hints:      m.keyHints(config.ActionMailOpen, "write", config.ActionMailBack, "back"),
 		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
 			w := targets[i]
-			right := overlay.Style(rowBg).Foreground(pal.FgMute).Render(w.AgentState)
+			right := overlay.Text(rowBg, pal.FgMute, w.AgentState)
 			labelColor := pal.FgDim
 			if selected {
 				labelColor = pal.Fg
 			}
-			left := overlay.Style(rowBg).Foreground(labelColor).Render(m.agentMailWindowName(w.ID)) +
-				overlay.Style(rowBg).Foreground(pal.FgMute).Render("  "+shortWindowLabel(w.ID))
+			left := overlay.Text(rowBg, labelColor, m.agentMailWindowName(w.ID)) +
+				overlay.Text(rowBg, pal.FgMute, "  "+shortWindowLabel(w.ID))
 			return listRowSpans(width, listRowMarker(selected), left, right, rowBg, pal)
 		},
 	})
@@ -162,7 +162,7 @@ func (m *OS) renderAgentMailCompose() (string, overlay.Geometry, []overlayRowHit
 	pal := m.overlayUI()
 	bg := pal.Surface
 	width := m.panelWidth(agentMailWidth)
-	mute := overlay.Style(bg).Foreground(pal.FgMute)
+	mute := overlay.ColorStyle(bg, pal.FgMute)
 	name := m.agentMailWindowName(st.ComposeTo)
 
 	lines := []string{
@@ -186,7 +186,7 @@ func (m *OS) renderAgentMailCompose() (string, overlay.Geometry, []overlayRowHit
 	body = append(body, overlay.Rule(width, bg, pal))
 	body = append(body, draft...)
 	if st.Error != "" {
-		body = append(body, overlay.Style(bg).Foreground(pal.Warn).Render(overlay.Truncate(st.Error, width)))
+		body = append(body, overlay.Text(bg, pal.Warn, overlay.Truncate(st.Error, width)))
 	}
 	content, geo := m.kitLinesPanel("agentmail", overlay.Truncate("New message to "+name, max(width-4, 4)), width, body, hints, "")
 	m.agentMailDraftAt(geo, rows)
@@ -203,7 +203,7 @@ func (m *OS) agentMailDraftLines(prompt string, width int, hints []overlay.Hint)
 	if st.draftAutomated() {
 		prompt = "automated " + prompt
 	}
-	out := []string{chromekit.Fill(overlay.Style(bg).Foreground(pal.FgMute).Render(strings.TrimSpace(prompt)), width, bg)}
+	out := []string{chromekit.Fill(overlay.Text(bg, pal.FgMute, strings.TrimSpace(prompt)), width, bg)}
 	if st.Comp == nil {
 		return out
 	}
@@ -231,14 +231,14 @@ func (m *OS) agentMailWindowName(windowID string) string {
 }
 
 func (m *OS) agentMailThreadRow(th agentMailThread, selected bool, rowBg color.Color, pal chromekit.Palette, width int, now time.Time) string {
-	right := overlay.Style(rowBg).Foreground(pal.FgMute).Render(strconv.Itoa(th.Count) + " · " + agentMailAge(th.LastAt, now))
+	right := overlay.Text(rowBg, pal.FgMute, strconv.Itoa(th.Count)+" · "+agentMailAge(th.LastAt, now))
 	switch {
 	case th.Unread && !th.Untouched:
-		right = overlay.Style(rowBg).Foreground(pal.AccentBright).Bold(true).Render("seen  ") + right
+		right = overlay.BoldText(rowBg, pal.AccentBright, true, "seen  ") + right
 	case th.Unread:
-		right = overlay.Style(rowBg).Foreground(pal.AccentBright).Bold(true).Render("unread  ") + right
+		right = overlay.BoldText(rowBg, pal.AccentBright, true, "unread  ") + right
 	case th.New:
-		right = overlay.Style(rowBg).Foreground(pal.Accent).Render("new  ") + right
+		right = overlay.Text(rowBg, pal.Accent, "new  ") + right
 	}
 
 	who := agentMailWho(th)
@@ -256,10 +256,10 @@ func (m *OS) agentMailThreadRow(th agentMailThread, selected bool, rowBg color.C
 	if selected || th.Unread {
 		labelColor = pal.Fg
 	}
-	left := overlay.Style(rowBg).Foreground(pal.FgMute).Render(glyph+id) +
-		overlay.Style(rowBg).Foreground(labelColor).Bold(th.Unread).Render(overlay.Truncate(who, whoW))
+	left := overlay.Text(rowBg, pal.FgMute, glyph+id) +
+		overlay.BoldText(rowBg, labelColor, th.Unread, overlay.Truncate(who, whoW))
 	if subjectW >= 2 && th.Subject != "" {
-		left += overlay.Style(rowBg).Foreground(pal.FgDim).Render("  " + overlay.Truncate(th.Subject, subjectW))
+		left += overlay.Text(rowBg, pal.FgDim, "  "+overlay.Truncate(th.Subject, subjectW))
 	}
 	return listRowSpans(width, listRowMarker(selected), left, right, rowBg, pal)
 }
@@ -307,16 +307,16 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	if chromekit.UseASCII() {
 		arrow = " -> "
 	}
-	mute := overlay.Style(bg).Foreground(pal.FgMute)
-	dim := overlay.Style(bg).Foreground(pal.FgDim)
-	strong := overlay.Style(bg).Foreground(pal.Fg).Bold(true)
-	caution := overlay.Style(bg).Foreground(pal.Warning)
+	mute := overlay.ColorStyle(bg, pal.FgMute)
+	dim := overlay.ColorStyle(bg, pal.FgDim)
+	strong := overlay.BoldStyle(bg, pal.Fg, true)
+	caution := overlay.ColorStyle(bg, pal.Warning)
 
 	if st.view.thread != st.Thread || st.view.width != width {
 		st.sel = agentMailSel{}
 	}
 	view := agentMailView{thread: st.Thread, width: width}
-	hi := overlay.Style(pal.Selected).Foreground(pal.Fg)
+	hi := overlay.ColorStyle(pal.Selected, pal.Fg)
 	var lines []string
 	add := func(s string, r agentMailRow) {
 		lines = append(lines, s)
@@ -438,7 +438,7 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 		body = append(body, draft...)
 	}
 	if st.Error != "" {
-		body = append(body, overlay.Style(bg).Foreground(pal.Warn).Render(overlay.Truncate(st.Error, width)))
+		body = append(body, overlay.Text(bg, pal.Warn, overlay.Truncate(st.Error, width)))
 	}
 
 	content, geo := m.kitLinesPanel("agentmail", overlay.Truncate(title, max(width-4, 4)), width, body, hints, note)

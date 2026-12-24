@@ -167,8 +167,12 @@ func TestStartAgentLaunchChoiceAndReadiness(t *testing.T) {
 		argv, _ = os.ReadFile(argvFile)
 		return len(argv) > 0, string(argv)
 	})
+	mail, rest, _ := strings.Cut(string(argv), "\n")
+	if !strings.HasPrefix(mail, "--allowedTools=Bash(tuios read-agent-messages -s work -w ") {
+		t.Errorf("ASSERTION: the first argument does not let the agent read its own mail: %q", mail)
+	}
 	want := "--model\nopus\n--effort\nhigh\n--permission-mode\nplan\n--verbose\n"
-	if string(argv) != want {
+	if rest != want {
 		t.Errorf("ASSERTION: the agent started with argv %q, want %q\n%s", argv, want, out)
 	}
 	art := filepath.Join(artifactDir(t), "start-agent-argv.txt")

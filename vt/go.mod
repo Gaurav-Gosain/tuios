@@ -9,7 +9,7 @@ require (
 	tuios.dev/progstatus v0.1.0
 )
 
-require tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
+require tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640 // indirect
 
 require (
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
@@ -25,5 +25,5 @@ require (
 	github.com/xo/terminfo v1.0.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
+	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e
 )

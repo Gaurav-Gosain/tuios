@@ -26,3 +26,158 @@
   Two call sites changed.
   Tests pass.
 >
+=====
+# harness: pi
+# want: none
+# box: empty
+# how: measured on pi 0.73.1 with an empty prompt box.
+---
+ pi v0.73.1
+ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o
+ more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or
+ extend Pi.
+
+
+──────────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 1.11.0 is available. Run pi update
+ Changelog:
+ https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/CHANGELO
+ G.md
+──────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────
+~/x
+0.0%/128k (auto)                                                   (fake) fake
+=====
+# harness: pi
+# want: none
+# box: draft
+# how: measured on pi 0.73.1 with typed draft text.
+---
+ extend Pi.
+
+
+──────────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 1.11.0 is available. Run pi update
+ Changelog:
+ https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/CHANGELO
+ G.md
+──────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────
+hello there
+──────────────────────────────────────────────────────────────────────────────
+~/x
+0.0%/128k (auto)                                                   (fake) fake
+=====
+# harness: pi
+# want: none
+# box: draft
+# how: measured on pi 0.73.1 in shell mode ("!").
+---
+ extend Pi.
+
+
+──────────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 1.11.0 is available. Run pi update
+ Changelog:
+ https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/CHANGELO
+ G.md
+──────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────
+!
+──────────────────────────────────────────────────────────────────────────────
+~/x
+0.0%/128k (auto)                                                   (fake) fake
+=====
+# harness: pi
+# want: none
+# box: draft
+# how: measured on pi 0.73.1 with the slash command list open.
+---
+ extend Pi.
+
+
+──────────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 1.11.0 is available. Run pi update
+ Changelog:
+ https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/CHANGELO
+ G.md
+──────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────
+/
+──────────────────────────────────────────────────────────────────────────────
+→ settings       Open settings menu
+  model          Select model (opens selector UI)
+  scoped-models  Enable/disable models for Ctrl+P cycling
+  export         Export session (HTML default, or specify path: .html/.jsonl
+  import         Import and resume a session from a JSONL file
+  (1/21)
+~/x
+0.0%/128k (auto)                                                   (fake) fake
+=====
+# harness: pi
+# want: none
+# how: measured on pi 0.73.1 with the model selector open.
+---
+
+Only showing models from configured providers. Use /login to add providers.
+
+>
+
+→ fake [fake] ✓
+  gemini-1.5-flash [google]
+  gemini-1.5-flash-8b [google]
+  gemini-1.5-pro [google]
+  gemini-2.0-flash [google]
+  gemini-2.0-flash-lite [google]
+  gemini-2.5-flash [google]
+  gemini-2.5-flash-lite [google]
+  gemini-2.5-flash-lite-preview-06-17 [google]
+  gemini-2.5-flash-lite-preview-09-2025 [google]
+  (1/28)
+
+  Model Name: fake
+
+──────────────────────────────────────────────────────────────────────────────
+~/x
+↑18 ↓10 0.0%/128k (auto)                                           (fake) fake
+=====
+# harness: pi
+# want: working
+# box: empty
+# how: measured on pi 0.73.1 while working on a turn.
+---
+ Changelog:
+ https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/CHANGELO
+ G.md
+──────────────────────────────────────────────────────────────────────────────
+
+
+ hello there
+
+
+ Done. All is well.
+
+
+ now slowly
+
+
+ ⠧ Working...
+
+──────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────
+~/x
+↑9 ↓5 0.0%/128k (auto)                                             (fake) fake

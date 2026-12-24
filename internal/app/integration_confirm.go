@@ -1,12 +1,8 @@
 package app
 
 import (
-	"strings"
-	"time"
-
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -27,7 +23,6 @@ type integrationAsk struct {
 	verb     agentVerb
 	paths    []string
 	selected int
-	openedAt time.Time
 }
 
 func (m *OS) openIntegrationAsk(st integration.Status, verb agentVerb) {
@@ -35,7 +30,7 @@ func (m *OS) openIntegrationAsk(st integration.Status, verb agentVerb) {
 	if t, ok := integration.LookupTarget(st.Harness); ok {
 		paths = t.Paths(agentsEnv())
 	}
-	m.integrationAsk = integrationAsk{open: true, st: st, verb: verb, paths: paths, openedAt: pluginApprovalNow()}
+	m.integrationAsk = integrationAsk{open: true, st: st, verb: verb, paths: paths}
 }
 
 // IntegrationAskOpen reports whether the dialog owns the keyboard.
@@ -43,10 +38,6 @@ func (m *OS) IntegrationAskOpen() bool { return m.integrationAsk.open }
 
 // CloseIntegrationAsk closes the dialog. Nothing is written.
 func (m *OS) CloseIntegrationAsk() { m.integrationAsk = integrationAsk{} }
-
-func (m *OS) integrationAskSettled() bool {
-	return pluginApprovalNow().Sub(m.integrationAsk.openedAt) >= pluginApprovalSettle
-}
 
 // IntegrationAskSelect puts the cursor on a row, as a hover does.
 func (m *OS) IntegrationAskSelect(idx int) {
@@ -59,7 +50,7 @@ func (m *OS) IntegrationAskSelect(idx int) {
 // pane sent through the client answer nothing.
 func (m *OS) IntegrationAskKey(key string) tea.Cmd {
 	a := &m.integrationAsk
-	if !a.open || !m.integrationAskSettled() || m.ProcessingRemoteKeys || m.pressingTapeKeys {
+	if !a.open || m.ProcessingRemoteKeys || m.pressingTapeKeys {
 		return nil
 	}
 	if delta, ok := listDelta(m.ListKeys, key, integrationRows); ok {
@@ -82,7 +73,7 @@ func (m *OS) IntegrationAskKey(key string) tea.Cmd {
 // IntegrationAskActivate answers with row idx, from enter or a click.
 func (m *OS) IntegrationAskActivate(idx int) tea.Cmd {
 	a := m.integrationAsk
-	if !a.open || !m.integrationAskSettled() {
+	if !a.open {
 		return nil
 	}
 	m.CloseIntegrationAsk()
@@ -98,7 +89,7 @@ func (m *OS) IntegrationAskActivate(idx int) tea.Cmd {
 
 func (m *OS) renderIntegrationAsk() (string, overlay.Geometry, []overlayRowHit) {
 	a := &m.integrationAsk
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindIntegrationAsk)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(integrationAskWidth, m.modalRoomWidth())
 	word, question, effect := "Install", "Install the "+a.st.Name+" integration?", "This adds hooks to "+joinPaths(a.paths)+"."
@@ -111,21 +102,6 @@ func (m *OS) renderIntegrationAsk() (string, overlay.Geometry, []overlayRowHit) 
 	for _, l := range wrapPlain(effect, max(width-2, 10)) {
 		body = append(body, dialogBodyLine(l, width, pal.FgDim, bg))
 	}
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	top := len(body)
-	body = append(body,
-		dialogAnswerRow(word, a.selected == integrationRowYes, false, width, pal),
-		dialogAnswerRow("Not now", a.selected == integrationRowLater, false, width, pal))
-	content, geo := overlay.Dialog{
-		Title: "agent integration",
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "not now"}},
-	}.Render(pal)
-	hits := make([]overlayRowHit, 0, integrationRows)
-	for i := range integrationRows {
-		y := geo.BodyY + top + i
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i})
-	}
-	return content, geo, hits
+	return m.renderAnswerDialog(overlay.Dialog{Title: "Agent integration", Width: width, Hints: answerHints("cancel")},
+		body, answerRows([]string{word, "Not now"}, a.selected, -1, width, pal), pal)
 }

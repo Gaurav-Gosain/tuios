@@ -126,8 +126,13 @@ func parseLocation(s string) (Hit, bool) {
 	end := start
 	for end < len(s) {
 		c := s[end]
-		if c == ':' || c == '(' || c == ' ' || c == '\t' {
+		if c == ':' || c == ' ' || c == '\t' {
 			break
+		}
+		if c == '(' {
+			if h, ok := parenLocation(s, end); ok {
+				return h, true
+			}
 		}
 		end++
 	}
@@ -140,21 +145,6 @@ func parseLocation(s string) (Hit, bool) {
 	}
 	h := Hit{Path: path}
 	rest := s[end:]
-	if rest[0] == '(' {
-		inner, after, ok := strings.Cut(rest[1:], ")")
-		if !ok {
-			return Hit{}, false
-		}
-		l, c, _ := strings.Cut(inner, ",")
-		var okL, okC bool
-		h.Line, okL = number(l)
-		h.Col, okC = number(c)
-		if !okL || !okC || !strings.HasPrefix(after, ":") {
-			return Hit{}, false
-		}
-		h.Text = text(after)
-		return h, true
-	}
 	l, after := digits(rest[1:])
 	var ok bool
 	if h.Line, ok = number(l); !ok {
@@ -171,6 +161,21 @@ func parseLocation(s string) (Hit, bool) {
 	}
 	h.Text = text(after)
 	return h, true
+}
+
+func parenLocation(s string, open int) (Hit, bool) {
+	path := s[:open]
+	inner, after, ok := strings.Cut(s[open+1:], ")")
+	if !ok || !strings.HasPrefix(after, ":") || !plausiblePath(path) {
+		return Hit{}, false
+	}
+	l, c, _ := strings.Cut(inner, ",")
+	line, okL := number(l)
+	col, okC := number(c)
+	if !okL || !okC {
+		return Hit{}, false
+	}
+	return Hit{Path: path, Line: line, Col: col, Text: text(after)}, true
 }
 
 func underFile(s string) (Hit, bool) {

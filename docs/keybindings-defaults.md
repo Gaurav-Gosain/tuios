@@ -13,6 +13,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |---|---|---|
 | `ctrl+p` | `command_palette` | Open the command palette |
 | `alt+space` | `launcher` | Open the app launcher |
+| `shift+f10`, `menu` | `open_pane_menu` | Open the menu of the focused pane |
 
 ## Window mode
 
@@ -76,6 +77,10 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `=` | `equalize_splits` | Equalize all split ratios |
 | `j` | `focus_down` | Focus the pane below |
 | `k` | `focus_up` | Focus the pane above |
+| `ctrl+shift+down` | `nudge_window_down` | Move the floating window down |
+| `ctrl+shift+left` | `nudge_window_left` | Move the floating window left |
+| `ctrl+shift+right` | `nudge_window_right` | Move the floating window right |
+| `ctrl+shift+up` | `nudge_window_up` | Move the floating window up |
 | `alt+j` | `preselect_down` | Preselect down for next window |
 | `alt+h` | `preselect_left` | Preselect left for next window |
 | `alt+l` | `preselect_right` | Preselect right for next window |
@@ -243,6 +248,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `enter` | `open_details` | Preview: open the closed sections of a Markdown file, or the selected row of a folder |
 | `e` | `open_editor` | Preview: open the file in your editor, in a new pane |
 | `backspace` | `parent` | Preview: show the folder above, or the folder of the file |
+| `space` | `play_pause` | Preview: play a GIF or a film, or pause it |
 | `r` | `reveal_in_rail` | Preview: show this folder in the rail's files section |
 | `V` | `select_lines` | Preview: start copy mode at the cursor and select whole lines |
 | `v` | `select_text` | Preview: start copy mode at the cursor and select text |
@@ -288,6 +294,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `?` | `inbox_help` | Agents view: show every key |
 | `ctrl+o` | `inbox_jump_back` | Agents view: go back to the thread you opened another agent from |
 | `G`, `end` | `inbox_last` | Agents view: last row |
+| `Y` | `inbox_let_lead` | Agents view: let the lead agent answer the prompt of an agent that it started |
 | `<` | `inbox_list_narrower` | Agents view: make the list narrower |
 | `>` | `inbox_list_wider` | Agents view: make the list wider |
 | `m` | `inbox_mailbox` | Agents view: open the whole mailbox |
@@ -321,6 +328,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `]` | `inbox_tab_next` | Agents view: the focus's tab to the right |
 | `[` | `inbox_tab_prev` | Agents view: the focus's tab to the left |
 | `t` | `inbox_take` | Agents view: take the card for the focused pane |
+| `E` | `inbox_trust_repo` | Agents view: trust every work folder of the repository an agent asks about |
 | `u` | `inbox_undo` | Agents view: undo the last dismiss, snooze or settle |
 | `k`, `up` | `inbox_up` | Agents view: previous row |
 | `\` | `inbox_view_list` | Agents view: show the agents as a column or as a strip above the focus |
@@ -1036,10 +1044,14 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `toggle_cache_stats` | Toggle cache statistics |
 |  | `toggle_focus_follows_mouse` | Toggle focus follows mouse |
 |  | `toggle_hover_help` | Explain the part of the screen under the pointer, or stop |
+|  | `toggle_keep_awake` | Keep this computer awake while a pane is busy, or let it sleep |
 |  | `toggle_logs` | Toggle log viewer |
 |  | `toggle_mouse` | Turn mouse capture off or on (off: the terminal selects text) |
 |  | `toggle_multifocus_all` | Add all panes on the workspace to multifocus, or clear it |
 |  | `toggle_shared_borders` | Toggle shared borders between neighbouring panes |
+|  | `url_copy` | Link: copy the web link under the pointer |
+|  | `url_forward` | Link: forward the port of the link under the pointer from the machine of its pane |
+|  | `url_open` | Link: open the web link under the pointer, through a forward for a pane on another machine |
 |  | `use_keyboard_controls` | Use keyboard controls: the leader key and window mode |
 |  | `use_simple_controls` | Use simple controls: buttons on the dock, no window mode |
 |  | `workspace_pill_switch` | Switch to workspace |

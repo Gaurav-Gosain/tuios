@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"slices"
@@ -12,12 +13,15 @@ import (
 	"sync"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/localclient"
@@ -47,7 +51,9 @@ func runAttach(sessionName string, createIfMissing bool) error {
 		return err
 	}
 
-	if !session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if !running {
 		session.ReportBeforeStart(os.Stdout, sessionName)
 		if err := ensureDaemon(); err != nil {
 			return err
@@ -291,10 +297,17 @@ func runDaemonSession(sessionName string, createNew bool) error {
 	return runDaemonSessionOn("", sessionName, createNew)
 }
 
-func runDaemonSessionOn(host, sessionName string, createNew bool) error {
+func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Time) error {
 	if err := checkTerminal(); err != nil {
 		return err
 	}
+
+	defer app.SweepKittyTempMedia()
+	var windowState json.RawMessage
+	if took := handover.Taken(); took != nil {
+		windowState = took.App
+	}
+	quiet := handover.Holding()
 
 	local := host == "" && connectedRemote == ""
 	var probe session.NestProbe
@@ -310,7 +323,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 
 	if debugMode {
 		debuglog.Enable()
-		fmt.Println("Debug mode enabled")
+		if !quiet {
+			fmt.Println("Debug mode enabled")
+		}
 	}
 
 	userConfig, settings := loadAndApplyConfig()
@@ -318,7 +333,12 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	keybindRegistry := config.NewKeybindRegistry(userConfig)
 
 	clientLogf("[CLIENT] Detecting terminal capabilities...")
-	hostCaps := app.GetHostCapabilities()
+	hostCaps := app.WindowStateCaps(windowState)
+	if hostCaps != nil && quiet {
+		app.SetClientCapabilities(hostCaps)
+	} else {
+		hostCaps = app.GetHostCapabilities()
+	}
 
 	clientCaps := app.ClientCapabilitiesOf(hostCaps, settings.ImageSymbols)
 	clientLogf("[CLIENT] Capabilities: cell=%dx%d, kitty=%v, sixel=%v, term=%s",
@@ -353,7 +373,14 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 			return explainDialError(err)
 		}
 	} else {
-		wait = startHostWait(host, hostAttachBudget, hostWaitOut, func() { _ = client.Close() })
+		budget, out := hostAttachBudget, hostWaitOut
+		if !hostDeadline.IsZero() {
+			budget, out = time.Until(hostDeadline), io.Discard
+			if budget <= 0 {
+				return os.ErrDeadlineExceeded
+			}
+		}
+		wait = startHostWait(host, budget, out, func() { _ = client.Close() })
 		client.OnHostLinked = func() {
 			wait.step(fmt.Sprintf("Connected to %s. Waiting for tuios on %s to answer...", host, host), "tuios on "+host+" to answer")
 		}
@@ -412,7 +439,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	}
 	clientLogf("[CLIENT] Attached to session, got state")
 	for _, notice := range attachNotices {
-		fmt.Println(notice)
+		if !quiet {
+			fmt.Println(notice)
+		}
 	}
 	attachNotices = nil
 
@@ -433,19 +462,33 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		SessionName:         client.SessionName(),
 		StartInTerminalMode: host == "" && attachTerminalMode,
 		AfterRestart:        local && attachAfterRestart,
-		AfterUpgrade:        afterUpgradeFor(host),
-		AfterCatchUp:        host == "" && attachAfterCatchUp,
-		FollowUpgrades:      local,
-		AttachedHost:        host,
-		HostResumeToken:     takeOuterResumeToken(),
+		AfterUpgrade:        attachAfterUpgrade,
+		AfterCatchUp:        attachAfterCatchUp,
+		FollowUpgrades:      connectedRemote == "",
+		WindowState:         windowState,
+		WindowCommand: func(e *app.UpgradeExec) (args, env []string) {
+			return upgradeAttachArgs(e), clientExecEnv()
+		},
+		AttachedHost:    host,
+		HostResumeToken: takeOuterResumeToken(),
 	}, state)
 
 	runReturned, finish := armSignalQuit(c.Program)
+	handover.OnQuit(func() { c.Program.Send(tea.QuitMsg{}) })
 
 	restoreTabs := withoutHardTabs()
 	finalModel, err := c.Run()
 	runReturned()
 	restoreTabs()
+	if swap := c.OS.EndSwap(); swap != nil {
+		c.OS.Cleanup()
+		_ = client.Close()
+		finish()
+		stopCPUProfile()
+		app.SweepKittyTempMedia()
+		swap.Finish(clientExecEnv())
+		return nil
+	}
 	c.Close()
 
 	reason := app.ExitNormal
@@ -558,6 +601,7 @@ func reportSessionExit(sessionName, host string, reason app.ExitReason, killed b
 type lsEntry struct {
 	session.SessionInfo
 	Saved      bool   `json:"saved,omitempty"`
+	Locked     bool   `json:"locked,omitempty"`
 	Server     string `json:"server,omitempty"`
 	AgentTitle string `json:"agent_title,omitempty"`
 }
@@ -623,6 +667,9 @@ func runListClients(jsonOutput bool) error {
 func runListSessions(jsonOutput bool) error {
 	diag := session.DiagnoseDaemon()
 	if !diag.Running() {
+		if diag.State == session.DaemonUnreachable || diag.State == session.DaemonPermissionDenied {
+			return &diagnosticError{What: diag.Explain(), Err: diag.Err}
+		}
 		return listSavedSessions(diag, jsonOutput)
 	}
 
@@ -705,6 +752,7 @@ func listSavedSessions(diag session.DaemonDiagnosis, jsonOutput bool) error {
 					Space:       info.Space,
 				},
 				Saved:  true,
+				Locked: info.Locked,
 				Server: serverscope.Name(),
 			})
 		}
@@ -719,7 +767,7 @@ func listSavedSessions(diag session.DaemonDiagnosis, jsonOutput bool) error {
 		for _, info := range infos {
 			rowsBySpace[info.Space] = append(rowsBySpace[info.Space], []string{
 				info.Name,
-				lsWindowsText(info.WindowCount, info.Scratch),
+				savedWindowsText(info),
 				session.SavedTag,
 				"-",
 				formatTimeAgo(savedUnix(info.SavedAt)),
@@ -769,6 +817,13 @@ func renderSpaceGroups(rowsBySpace map[string][][]string) string {
 		groups = append(groups, renderSessionTable(loose))
 	}
 	return strings.Join(groups, "\n\n")
+}
+
+func savedWindowsText(info session.ResurrectableInfo) string {
+	if info.Locked {
+		return "-"
+	}
+	return lsWindowsText(info.WindowCount, info.Scratch)
 }
 
 func lsWindowsText(total, scratch int) string {
@@ -949,7 +1004,9 @@ func listResurrectableSessions(asJSON bool) error {
 	}
 
 	liveNames := make(map[string]bool)
-	if session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if running {
 		client := session.NewClient(&session.ClientConfig{Version: version})
 		if err := client.Connect(); err == nil {
 			if sessions, err := client.ListSessions(); err == nil {
@@ -967,6 +1024,7 @@ func listResurrectableSessions(asJSON bool) error {
 			Windows int    `json:"windows"`
 			Status  string `json:"status"`
 			SavedAt int64  `json:"saved_at"`
+			Locked  bool   `json:"locked,omitempty"`
 		}
 		rows := make([]savedRow, 0, len(infos))
 		for _, info := range infos {
@@ -974,7 +1032,7 @@ func listResurrectableSessions(asJSON bool) error {
 			if liveNames[info.Name] {
 				status = "live"
 			}
-			rows = append(rows, savedRow{Name: info.Name, Windows: info.WindowCount, Status: status, SavedAt: savedUnix(info.SavedAt)})
+			rows = append(rows, savedRow{Name: info.Name, Windows: info.WindowCount, Status: status, SavedAt: savedUnix(info.SavedAt), Locked: info.Locked})
 		}
 		return printJSON(rows)
 	}
@@ -992,13 +1050,16 @@ func listResurrectableSessions(asJSON bool) error {
 		if liveNames[info.Name] {
 			status = "live"
 		}
-		saved := "-"
+		windows, saved := strconv.Itoa(info.WindowCount), "-"
+		if info.Locked {
+			windows = "-"
+		}
 		if !info.SavedAt.IsZero() {
 			saved = formatTimeAgo(info.SavedAt.Unix())
 		}
 		rows = append(rows, []string{
 			info.Name,
-			fmt.Sprintf("%d", info.WindowCount),
+			windows,
 			status,
 			saved,
 		})
@@ -1036,7 +1097,9 @@ func runDaemon(foreground, disableAutoRestore bool) error {
 	if err := session.CheckSocketEnv(); err != nil {
 		return err
 	}
-	if session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if running {
 		pid := session.GetDaemonPID()
 		if pid > 0 {
 			return errfmt.Errorf("a daemon is already running (PID %d). Stop it with 'tuios kill-server' first, or use it as it is", pid)
@@ -1065,7 +1128,7 @@ func runDaemon(foreground, disableAutoRestore bool) error {
 
 func foregroundDaemonConfig() *session.DaemonConfig {
 	var daemonCfg *session.DaemonConfig
-	if userConfig, err := config.LoadUserConfig(); err == nil {
+	if userConfig, err := config.LoadDaemonUserConfig(); err == nil {
 		daemonCfg = session.DaemonConfigFromUser(userConfig)
 	} else {
 		daemonCfg = session.DaemonConfigFromUser(nil)
@@ -1086,12 +1149,32 @@ func foregroundDaemonConfig() *session.DaemonConfig {
 
 func runKillDaemon(restart bool) error {
 	diag := session.DiagnoseDaemon()
+	if diag.State == session.DaemonPermissionDenied {
+		return diag.Err
+	}
 	if restart && diag.State == session.DaemonRunning {
 		if err := session.MarkRestart(); err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: the clients do not wait for the new daemon: %v\n", err)
 		}
 	}
 	printServerLine(diag.SocketPath)
+
+	if diag.State != session.DaemonRunning {
+		if pid := session.LiveDaemonPID(diag.SocketPath); pid > 0 {
+			fmt.Println("The daemon runs, but its socket does not answer.")
+			return stopDaemon(pid, diag.SocketPath, func() bool { return session.ProvedDaemon(diag.SocketPath, pid) })
+		}
+		if errors.Is(diag.Err, daemonsock.ErrBusy) {
+			return diag.Err
+		}
+		if session.DaemonLockHeld(diag.SocketPath) {
+			return &diagnosticError{
+				What:  "A process holds the start lock of the TUIOS daemon, but tuios cannot prove which one. Nothing was stopped.",
+				Cause: "the daemon is starting, an older version of tuios started it, or this command runs in a sandbox that hides it.",
+				Fix:   "wait a few seconds, then run 'tuios kill-server' again. If it fails again, find the daemon with 'pgrep -f \"tuios daemon\"' and stop it with 'kill <pid>'.",
+			}
+		}
+	}
 
 	switch diag.State {
 	case session.DaemonRunning:
@@ -1100,12 +1183,12 @@ func runKillDaemon(restart bool) error {
 			pid = session.GetDaemonPID()
 		}
 		if pid > 0 {
-			return stopDaemon(pid, diag.SocketPath)
+			return stopDaemon(pid, diag.SocketPath, nil)
 		}
 		return &diagnosticError{
 			What:  "The TUIOS daemon is running but its process id could not be determined.",
-			Cause: "the pid file is missing or unreadable, which happens when the daemon was started by an older build or by another user.",
-			Fix:   fmt.Sprintf("find it with 'pgrep -f \"tuios daemon\"' and stop it with 'kill <pid>', or remove %s.", diag.SocketPath),
+			Cause: "the pid file is missing, another user started the daemon, or this command runs in a sandbox that hides the daemon.",
+			Fix:   "run 'tuios kill-server' outside the sandbox, as the user who started the daemon. If that fails, find the daemon with 'pgrep -f \"tuios daemon\"' and stop it with 'kill <pid>'.",
 		}
 
 	case session.DaemonStaleSocket:
@@ -1120,17 +1203,58 @@ func runKillDaemon(restart bool) error {
 		fmt.Printf("TUIOS daemon was not running. Removed a stale socket at %s.\n", diag.SocketPath)
 		return nil
 
-	default:
+	case session.DaemonAbsent:
 		fmt.Println("TUIOS daemon is not running.")
 		return nil
+
+	default:
+		return &diagnosticError{
+			What:  fmt.Sprintf("Could not find out if a TUIOS daemon runs: %v.", diag.Err),
+			Cause: "the daemon did not answer in time, or its socket belongs to another user.",
+			Fix:   "run 'tuios kill-server' again. If it fails again, find the daemon with 'pgrep -f \"tuios daemon\"' and stop it with 'kill <pid>'.",
+			Err:   diag.Err,
+		}
 	}
 }
 
-const killServerTimeout = 10 * time.Second
+const (
+	killServerTimeout = 60 * time.Second
+	killServerQuiet   = 5 * time.Second
+)
 
-func awaitDaemonShutdown(pid int, socketPath string) error {
-	err := session.WaitForDaemonShutdown(socketPath, killServerTimeout)
+const lateDaemonLook = 250 * time.Millisecond
+
+func awaitDaemonShutdown(pid int, socketPath string, ended func() bool) error {
+	deadline := time.Now().Add(killServerTimeout)
+	slow := time.AfterFunc(killServerQuiet, func() {
+		fmt.Printf("The daemon has not finished yet. A slow disk can cause this. tuios waits up to %d seconds.\n", int(killServerTimeout.Seconds()))
+	})
+	defer slow.Stop()
+	err := session.WaitForDaemonShutdown(socketPath, lateDaemonLook)
+	for errors.Is(err, session.ErrShutdownTimeout) && time.Now().Before(deadline) {
+		if late := session.LiveDaemonPID(socketPath); late > 0 && late != pid && ended() {
+			next := session.WatchProcess(late)
+			if killDaemonProcess(late, func() bool { return session.ProvedDaemon(socketPath, late) }) == nil {
+				pid, ended = late, next
+			}
+		}
+		err = session.WaitForDaemonShutdown(socketPath, lateDaemonLook)
+	}
+	for err == nil && !ended() && session.ProvedDaemon(socketPath, pid) {
+		if time.Now().After(deadline) {
+			err = session.ErrShutdownTimeout
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	for exit := time.Now().Add(time.Second); err == nil && !ended() && time.Now().Before(exit); {
+		time.Sleep(5 * time.Millisecond)
+	}
 	if err == nil {
+		if unsaved := session.TakeUnsavedNote(socketPath); len(unsaved) > 0 {
+			fmt.Printf("TUIOS daemon stopped. The last changes of these were not saved: %s. Check the disk. The next start uses what was saved before.\n", strings.Join(unsaved, ", "))
+			return nil
+		}
 		fmt.Println("TUIOS daemon stopped. Session state was saved.")
 		return nil
 	}
@@ -1145,7 +1269,7 @@ func awaitDaemonShutdown(pid int, socketPath string) error {
 	return &diagnosticError{
 		What: fmt.Sprintf("The TUIOS daemon (PID %d) was asked to stop but had not finished after %s.",
 			pid, killServerTimeout),
-		Cause: "the daemon is wedged, or a session is taking an unusually long time to write its saved state.",
+		Cause: "the disk is very slow, or the daemon does not respond.",
 		Fix: fmt.Sprintf("wait and run 'tuios kill-server' again to re-check. If it stays stuck, force it with '%s' and remove %s. Force killing loses any session state that was not yet written.",
 			forceKillCommand(pid), socketPath),
 		Err: err,

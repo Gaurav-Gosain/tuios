@@ -65,6 +65,7 @@ type gotoRow struct {
 	panes                              int
 	current                            bool
 	state, harness, message, agentKind string
+	waitsOn                            string
 	doneSeen                           bool
 	subagents                          int
 	stateAt                            int64
@@ -294,6 +295,7 @@ func (m *OS) gotoRows() []gotoRow {
 		r.kind = gotoAgent
 		r.window, r.title = e.WindowID, e.Title
 		r.state, r.harness, r.message, r.agentKind = e.State, e.Harness, e.Message, e.AgentKind
+		r.waitsOn = e.WaitsOn
 		r.doneSeen, r.subagents, r.stateAt = e.DoneSeen, e.Subagents, e.StateAt
 		r.current = e.Focused
 		for _, w := range s.Children {

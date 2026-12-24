@@ -160,6 +160,7 @@ func TestTheOutboxSurvivesARestartAndIsBounded(t *testing.T) {
 	if _, _, verr := o.enqueue("build", "far", "", json.RawMessage(`{"session":"far","text":"one too many"}`)); verr == nil || verr.Code != ErrVerbRateLimited {
 		t.Fatalf("ASSERTION: the queue took more than its cap: %v", verr)
 	}
+	o.file.wait()
 	again := newHostOutbox(d)
 	again.load(path)
 	if n := again.count("build"); n != outboxMaxPerHost {
@@ -294,4 +295,93 @@ func TestASendWhileMailWaitsGoesBehindIt(t *testing.T) {
 		t.Errorf("ASSERTION: a send while mail waits went at once: %v", second)
 	}
 	waitForFarTexts(t, far, "first|second")
+}
+
+func TestQueuedMailReportsSaveResult(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	o := d.outbox
+	send := func(want bool) {
+		t.Helper()
+		reply, verr := d.queueForHost("build", "far", "", []byte(`{"text":"hi"}`), "offline")
+		if verr != nil {
+			t.Fatal(verr)
+		}
+		res := reply.(map[string]any)
+		if res["queued"] != true || res["saved"] != want || (res["warning"] != nil) == want {
+			t.Fatalf("want saved=%v, got %v", want, res)
+		}
+	}
+	send(true)
+	o.file.mu.Lock()
+	o.file.write = func(string, []byte) error { return errors.New("disk full") }
+	o.file.mu.Unlock()
+	send(false)
+	_, release, _ := holdWrites(t, &o.file)
+	send(false)
+	if o.count("build") != 3 {
+		t.Fatal("a failed save lost the mail in memory")
+	}
+	release()
+}
+
+func TestLinkedMailReplayAcrossRestarts(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	makeSessionWithWindow(t, d, "far")
+	params := map[string]any{"session": "far", "to": "human", "from": "sender", "text": "once", "delivery_id": "one"}
+	link := dialLink(t, sp)
+	first := result(t, sendJSON(t, link, 1, params))
+	second := result(t, sendJSON(t, link, 2, params))
+	if second["message_id"] != first["message_id"] || len(readAll(t, dialVerb(t, sp), "far")) != 1 {
+		t.Fatalf("delivered twice: %v, %v", first, second)
+	}
+	d.Stop()
+	again := NewDaemon(&DaemonConfig{DisableAutoRestore: true})
+	if err := again.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer again.Stop()
+	makeSessionWithWindow(t, again, "far")
+	link = dialLink(t, sp)
+	replayed := result(t, sendJSON(t, link, 3, params))
+	if replayed["message_id"] != first["message_id"] || len(readAll(t, dialVerb(t, sp), "far")) != 0 {
+		t.Fatalf("replayed after restart: %v", replayed)
+	}
+	params["delivery_id"] = "two"
+	next := result(t, sendJSON(t, link, 4, params))
+	if next["message_id"] == first["message_id"] {
+		t.Fatal("a new message reused an old ID")
+	}
+}
+
+func TestOutboxReplayWhileRemovalIsBlocked(t *testing.T) {
+	hub, far, _ := startHubAndGatedFar(t)
+	makeSessionWithWindow(t, far.daemon, "far")
+	waitForHostUp(t, hub, "build")
+	o := newHostOutbox(hub)
+	o.load(filepath.Join(t.TempDir(), "mail.json"))
+	if _, _, err := o.enqueue("build", "far", "", []byte(`{"session":"far","text":"once"}`)); err != nil {
+		t.Fatal(err)
+	}
+	started, release, _ := holdWrites(t, &o.file)
+	done := make(chan struct{})
+	go func() {
+		o.flush("build")
+		close(done)
+	}()
+	select {
+	case <-started:
+	case <-time.After(12 * time.Second):
+		t.Fatal("the removal never reached the writer")
+	}
+	after := newHostOutbox(hub)
+	after.load(o.path)
+	if after.count("build") != 1 {
+		t.Fatal("the original file did not retain the message")
+	}
+	release()
+	<-done
+	after.flush("build")
+	if messages := farMessages(t, far, "far"); len(messages) != 1 || messages[0]["text"] != "once" || after.count("build") != 0 {
+		t.Fatalf("unexpected mail after replay: %v", messages)
+	}
 }

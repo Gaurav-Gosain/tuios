@@ -110,7 +110,7 @@ func (m *OS) CockpitCopyFinish(clicks int) tea.Cmd {
 		m.ShowNotification(note, "success", m.Settings.NotificationDuration)
 		return m.DeferCopyToClipboard(text, m.DoubleClickWindow()-time.Since(m.Inbox.ck.mouse.count.At))
 	}
-	cmd := tea.Batch(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
+	cmd := batchCmds(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
 	m.ShowNotification(note, "success", m.Settings.NotificationDuration)
 	return cmd
 }

@@ -43,9 +43,9 @@ func (m *OS) settingsSearchDescription(items []settingItem, hits []settingsHit, 
 	var first string
 	if key != "" {
 		first = launcherRowName(overlay.Truncate(key, max(width-4-lipgloss.Width(where), 1)), match, bg, pal.FgDim, false, pal) +
-			overlay.Style(bg).Foreground(pal.FgMute).Render("  "+where)
+			overlay.Text(bg, pal.FgMute, "  "+where)
 	} else {
-		first = overlay.Style(bg).Foreground(pal.FgMute).Render(where)
+		first = overlay.Text(bg, pal.FgMute, where)
 	}
 	out := []string{first}
 	if n > 1 {

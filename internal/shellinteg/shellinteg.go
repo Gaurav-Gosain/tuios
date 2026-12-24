@@ -42,19 +42,15 @@ import (
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
-
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 	"github.com/adrg/xdg"
 )
 
-//go:embed scripts/tuios.bash
-var bashScript []byte
+//go:generate go run ../tarpack/gen.go scripts.tar.gz scripts
 
-//go:embed scripts/zshenv.zsh
-var zshEnvScript []byte
-
-//go:embed scripts/tuios.zsh
-var zshScript []byte
+//go:embed scripts.tar.gz
+var scriptsArchive []byte
 
 // BashLoginEnv tells tuios's bash rc file to read the files a login bash
 // reads, in place of ~/.bashrc. It unsets it.
@@ -69,22 +65,34 @@ type file struct {
 	data []byte
 }
 
-//go:embed scripts/warm.zsh
-var zshWarmScript []byte
+var (
+	scriptsOnce sync.Once
+	scriptList  []file
+	scriptVer   string
+)
 
-//go:embed scripts/warm.bash
-var bashWarmScript []byte
-
-//go:embed scripts/warm.fish
-var fishWarmScript []byte
-
-var files = []file{
-	{"bash/tuios.bash", bashScript},
-	{"bash/warm.bash", bashWarmScript},
-	{"fish/warm.fish", fishWarmScript},
-	{"zsh/.zshenv", zshEnvScript},
-	{"zsh/warm.zsh", zshWarmScript},
-	{"zsh/tuios.zsh", zshScript},
+func loadScripts() ([]file, string) {
+	scriptsOnce.Do(func() {
+		unpacked, err := tarpack.Unpack(scriptsArchive)
+		if err != nil {
+			panic("shellinteg: unpack scripts archive: " + err.Error())
+		}
+		scriptList = []file{
+			{"bash/tuios.bash", unpacked["scripts/tuios.bash"]},
+			{"bash/warm.bash", unpacked["scripts/warm.bash"]},
+			{"fish/warm.fish", unpacked["scripts/warm.fish"]},
+			{"zsh/.zshenv", unpacked["scripts/zshenv.zsh"]},
+			{"zsh/warm.zsh", unpacked["scripts/warm.zsh"]},
+			{"zsh/tuios.zsh", unpacked["scripts/tuios.zsh"]},
+		}
+		h := sha256.New()
+		for _, f := range scriptList {
+			fmt.Fprintf(h, "%s\x00%d\x00", f.rel, len(f.data))
+			h.Write(f.data)
+		}
+		scriptVer = hex.EncodeToString(h.Sum(nil))[:16]
+	})
+	return scriptList, scriptVer
 }
 
 // Shell names the shell a program path runs, for the shells tuios sets up:
@@ -150,15 +158,6 @@ var (
 	installed string
 )
 
-var version = func() string {
-	h := sha256.New()
-	for _, f := range files {
-		fmt.Fprintf(h, "%s\x00%d\x00", f.rel, len(f.data))
-		h.Write(f.data)
-	}
-	return hex.EncodeToString(h.Sum(nil))[:16]
-}()
-
 // Root is the folder that holds a folder of scripts per version.
 func Root() string {
 	return filepath.Join(xdg.StateHome, "tuios", "shell-integration")
@@ -169,6 +168,7 @@ func Root() string {
 // other content, from a crash part way or a hand edit, is written again.
 // After the first check a call costs one stat.
 func Dir() (string, error) {
+	files, version := loadScripts()
 	installMu.Lock()
 	defer installMu.Unlock()
 	dir := filepath.Join(Root(), version)
@@ -177,7 +177,7 @@ func Dir() (string, error) {
 			return dir, nil
 		}
 	}
-	if err := install(dir); err != nil {
+	if err := install(dir, files); err != nil {
 		installed = ""
 		return "", err
 	}
@@ -185,7 +185,7 @@ func Dir() (string, error) {
 	return dir, nil
 }
 
-func install(dir string) error {
+func install(dir string, files []file) error {
 	for _, f := range files {
 		path := filepath.Join(dir, f.rel)
 		if got, err := os.ReadFile(path); err == nil && bytes.Equal(got, f.data) {

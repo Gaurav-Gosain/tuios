@@ -80,6 +80,11 @@ const CapStateSync = 1
 // follows the input (section 7.4). The ack and the echo then go in one packet.
 const CapOutputAcks = 4
 
+// CapImageDeflate is the caps bit of compressed images: the server may send the
+// bytes of an rgb or rgba image compressed with deflate, with ImageBegin.encoding
+// "deflate" (section 8). The hash stays the hash of the decoded image.
+const CapImageDeflate = 8
+
 // ServerConfig sets how a server accepts sessions.
 type ServerConfig struct {
 	Authorizer Authorizer
@@ -94,6 +99,9 @@ type ServerConfig struct {
 	// token. Nil takes every valid token.
 	Held func(SessionID, Principal) bool
 	Caps uint64
+	// CapsFor, when set, gives the caps a principal gets from the caps its
+	// client asked for and the server turned on. It may only take caps away.
+	CapsFor func(p Principal, caps uint64) uint64
 	// EarlyVerbs names the verbs a client may send before it proves its key,
 	// with a valid resume token. EarlyVerb answers them. Nil means
 	// DefaultEarlyVerbs. A verb on this list is open to anyone who holds a
@@ -283,6 +291,9 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig, refused *b
 			}
 			transport.Admit(c)
 			sess.Principal = p
+			if cfg.CapsFor != nil {
+				sess.Caps &= cfg.CapsFor(p, sess.Caps)
+			}
 			if tokOK && tok.BoundToPrincipal(p) && (cfg.Held == nil || cfg.Held(tok.Session, p)) {
 				sess.ID, sess.Resumed = tok.Session, true
 			} else {

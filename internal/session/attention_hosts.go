@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const hostAttentionMaxItems = 256
@@ -26,7 +27,7 @@ func sanitizeHostItem(host string, in AttentionItem, now time.Time) (AttentionIt
 	if in.Host != "" || AttentionKindRank(in.Kind) == len(AttentionKindNames) || !hostItemIDPattern().MatchString(in.ID) {
 		return AttentionItem{}, false
 	}
-	if in.Kind == AttentionOutbox || in.Kind == AttentionHeldMail || in.Kind == AttentionRexRun {
+	if in.Kind == AttentionOutbox || in.Kind == AttentionHeldMail || in.Kind == AttentionRexRun || in.Access != nil {
 		return AttentionItem{}, false
 	}
 	out := AttentionItem{
@@ -277,7 +278,7 @@ func (a *attentionStore) hostIDsLocked(host string) []string {
 			ids = append(ids, id)
 		}
 	}
-	slices.SortFunc(ids, func(x, y string) int {
+	sortx.SortFunc(ids, func(x, y string) int {
 		return cmp.Compare(a.hostItems[x].Seq, a.hostItems[y].Seq)
 	})
 	return ids

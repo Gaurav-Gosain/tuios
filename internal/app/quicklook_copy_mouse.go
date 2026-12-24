@@ -74,7 +74,7 @@ func (m *OS) QuickLookCopyFinish(text string) tea.Cmd {
 	if text == "" || !m.Settings.CopyOnSelect {
 		return nil
 	}
-	return tea.Batch(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
+	return batchCmds(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
 }
 
 func (m *OS) quickLookCopyWheel(delta int) bool {

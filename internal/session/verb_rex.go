@@ -8,57 +8,12 @@ import (
 )
 
 func rexVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"list-rex": {
-			scope: scopeGlobal,
-			link:  needList,
-			params: []verbParam{
-				{Name: "all", Type: "bool", Default: "false"},
-			},
-			returns: []verbParam{
-				{Name: "servers", Type: "[]object"},
-			},
-			handler: (*Daemon).verbListRex,
-		},
-		"rex-pane": {
-			scope: scopeOpen,
-			link:  needNothing,
-			params: []verbParam{
-				{Name: "target", Type: "string"},
-				{Name: "endpoint", Type: "string", Required: true},
-				{Name: "session_id", Type: "string", Required: true},
-				{Name: "block_id", Type: "string", Required: true},
-			},
-			returns: []verbParam{
-				{Name: "window_id", Type: "string"},
-			},
-			handler: (*Daemon).verbRexPane,
-		},
-		"rex-show": {
-			scope: scopeDeny,
-			link:  needOpen,
-			params: []verbParam{
-				{Name: "server", Type: "string", Required: true},
-				{Name: "block_id", Type: "string", Required: true},
-			},
-			returns: []verbParam{
-				{Name: "shown", Type: "bool"},
-			},
-			handler: (*Daemon).verbRexShow,
-		},
-		"rex-close": {
-			scope: scopeDeny,
-			link:  needOpen,
-			params: []verbParam{
-				{Name: "server", Type: "string", Required: true},
-				{Name: "block_id", Type: "string", Required: true},
-			},
-			returns: []verbParam{
-				{Name: "closed", Type: "bool"},
-			},
-			handler: (*Daemon).verbRexClose,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "list-rex", scope: scopeGlobal, link: needList, params: "all:bool=false", returns: "servers:[]object", handler: (*Daemon).verbListRex},
+		{name: "rex-pane", scope: scopeOpen, link: needNothing, params: "target;*endpoint;*session_id;*block_id", returns: "window_id", handler: (*Daemon).verbRexPane},
+		{name: "rex-show", scope: scopeDeny, link: needOpen, params: "*server;*block_id", returns: "shown:bool", handler: (*Daemon).verbRexShow},
+		{name: "rex-close", scope: scopeDeny, link: needOpen, params: "*server;*block_id", returns: "closed:bool", handler: (*Daemon).verbRexClose},
+	})
 }
 
 func (d *Daemon) verbListRex(_ *connState, params json.RawMessage) (any, *verbError) {

@@ -27,6 +27,13 @@ func transferJournalDir() string {
 	return filepath.Join(getResurrectionDir(), "transfers")
 }
 
+func (m *transferManager) journal() string {
+	if m.dir != "" {
+		return m.dir
+	}
+	return transferJournalDir()
+}
+
 type transferRecord struct {
 	Version     int                      `json:"version"`
 	ID          string                   `json:"id"`
@@ -108,7 +115,7 @@ func (m *transferManager) saveSync(j *transferJob, sync bool) {
 	rec := j.recordLocked(m.socket())
 	j.saved = time.Now()
 	j.mu.Unlock()
-	path := filepath.Join(transferJournalDir(), rec.ID+".json")
+	path := filepath.Join(m.journal(), rec.ID+".json")
 	if rec.State == transferDone || rec.State == transferCancelled {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			LogError("Transfer %s: the journal entry could not be removed: %v", rec.ID, err)
@@ -128,7 +135,7 @@ func (m *transferManager) saveSync(j *transferJob, sync bool) {
 }
 
 func (m *transferManager) forget(j *transferJob) {
-	err := os.Remove(filepath.Join(transferJournalDir(), j.id+".json"))
+	err := os.Remove(filepath.Join(m.journal(), j.id+".json"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		LogError("Transfer %s: the journal entry could not be removed: %v", j.id, err)
 	}
@@ -180,10 +187,14 @@ func (m *transferManager) progress(j *transferJob) {
 	}
 	j.lastProgress = now
 	j.mu.Unlock()
+	m.checkSlow(j, now)
 	m.publish(EventTransferProgress, "progress", j)
 }
 
 func (m *transferManager) publish(kind, action string, j *transferJob) {
+	if m.changed != nil {
+		m.changed(j.row())
+	}
 	if m.d == nil || m.d.events == nil {
 		return
 	}
@@ -218,7 +229,7 @@ func (m *transferManager) fileEvent(j *transferJob, rel, state, sum, code, msg s
 }
 
 func (m *transferManager) load() {
-	dir := transferJournalDir()
+	dir := m.journal()
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		LogError("The transfer journal could not be read: %v", err)
@@ -286,7 +297,7 @@ func (m *transferManager) load() {
 		LogBasic("Transfer %s is back from the journal as %s: %s to %s", j.id, j.state, j.src, j.dst)
 	}
 	m.mu.Lock()
-	slices.SortStableFunc(m.order, func(a, b string) int {
+	sortx.SortStableFunc(m.order, func(a, b string) int {
 		return m.jobs[a].created.Compare(m.jobs[b].created)
 	})
 	m.pruneLocked()

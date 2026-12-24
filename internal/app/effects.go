@@ -60,10 +60,19 @@ var effects = [...]effect{
 		every: (*OS).celebrateEvery, step: (*OS).stepCelebration,
 	},
 	{
+		name: "keep awake", live: func(m *OS) bool { return m.keepAwake.anim.active },
+		draw:  func(m *OS, c *frameCanvas, _ time.Time) { m.keepAwake.anim.draw(m, c) },
+		every: (*OS).awakeAnimEvery, step: (*OS).stepAwakeAnim,
+	},
+	{
 		name: "theme transition", live: func(m *OS) bool { return m.themeFx.running() },
 		draw:  func(m *OS, c *frameCanvas, now time.Time) { m.applyThemeTransition(c, now) },
 		every: (*OS).themeTransitionFrame,
 		step:  func(m *OS, now time.Time) (bool, tea.Cmd) { return m.expireThemeTransition(now), nil },
+	},
+	{
+		name: "inspect outline", live: (*OS).inspectOutlineLive,
+		draw: (*OS).drawInspectOutline,
 	},
 	{
 		name: "workspace slide", live: func(m *OS) bool { return m.wsSlide.running() },

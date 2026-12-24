@@ -26,10 +26,12 @@ type Activity struct {
 	Event string
 	// Tool and Target name a tool call and what it acts on.
 	Tool, Target string
-	// Text is a prompt's or a finished turn's first line.
+	// Text is a prompt's first line or the end of a finished reply.
 	Text string
 	// OK is whether a finished tool call succeeded, nil when unknown.
 	OK *bool
+	// Turn is the question of a prompt or of a turn_end, with its answer.
+	Turn *TurnRecord
 	// State is the state the pane last reported for itself: working during
 	// a turn, and the turn's end state for turn_end. The report puts it back
 	// only on a pane whose state is none, one that lost its state mid-turn.

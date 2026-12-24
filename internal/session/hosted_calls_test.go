@@ -261,7 +261,7 @@ func TestAHostedPaneAttachesOnlyStashedFiles(t *testing.T) {
 	if len(messages) == 2 && messages[0] != messages[1] {
 		t.Errorf("the refusal tells a file that exists from one that does not: %q vs %q", messages[0], messages[1])
 	}
-	if _, ok := d.agents.firstUnread(sess.Name(), peer, 0); ok {
+	if _, ok := d.agents.firstUnread(sess.ID, peer, 0); ok {
 		t.Error("a refused message was stored")
 	}
 

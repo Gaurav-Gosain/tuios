@@ -37,17 +37,10 @@ func (m *OS) workspaceLabel(ws int) string {
 	return label
 }
 
-func (m *OS) sessionCloseTitle() string {
-	if m.SessionCloseWindow != "" {
-		return "close pane"
-	}
-	if m.SessionCloseWorkspace != 0 {
-		return "close " + m.workspaceWord()
-	}
-	return "close session"
-}
-
 func (m *OS) sessionCloseLabel() string {
+	if m.closeElsewhere != nil {
+		return m.closeElsewhere.label
+	}
 	if m.SessionCloseWindow != "" {
 		return "Close pane"
 	}

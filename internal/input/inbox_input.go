@@ -130,6 +130,10 @@ func handleInboxInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, o.InboxResume()
 	case config.ActionInboxPassOn:
 		return o, o.InboxRelease()
+	case config.ActionInboxLetLead:
+		return o, o.InboxLetLead()
+	case config.ActionInboxTrustRepo:
+		return o, o.InboxTrustRepo()
 	case config.ActionInboxMailbox:
 		return o, o.InboxOpenMailbox()
 	case config.ActionInboxSort:
@@ -185,8 +189,7 @@ func handleInboxPeekInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, o.InboxPeekAskKey(key)
 	}
 	if len(key) == 1 && key[0] >= '1' && key[0] <= '9' {
-		o.InboxPeekAsk(harness.ActionChoose, key)
-		return o, nil
+		return o, o.InboxPeekKey(harness.ActionChoose, key)
 	}
 	action := tableAction(o, msg, overlayKeys(o), config.TableInboxPeek)
 	if action == "" {
@@ -199,11 +202,11 @@ func handleInboxPeekInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	case config.ActionPeekGo:
 		o.InboxPeekGo()
 	case config.ActionPeekApprove:
-		o.InboxPeekAsk(harness.ActionApprove, "")
+		return o, o.InboxPeekKey(harness.ActionApprove, "")
 	case config.ActionPeekApproveAlways:
-		o.InboxPeekAsk(harness.ActionApproveAlways, "")
+		return o, o.InboxPeekKey(harness.ActionApproveAlways, "")
 	case config.ActionPeekDeny:
-		o.InboxPeekAsk(harness.ActionDeny, "")
+		return o, o.InboxPeekKey(harness.ActionDeny, "")
 	case config.ActionPeekType:
 		o.InboxPeekStartText()
 	case config.ActionPeekReadAgain:

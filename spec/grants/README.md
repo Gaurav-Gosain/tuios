@@ -45,6 +45,7 @@ The grants test takes these flags:
 | `-spec.seed=N` | Use seed N. 0 picks a seed from the clock. The test logs the seed |
 | `-grantspec.n=N` | Run N random states of 8 calls each. The default is 50,000 |
 | `-grantspec.bin=PATH` | Use the model executable at PATH |
+| `-grantspec.delay=T` | Make the run longer by T, as a busy machine does |
 
 On a difference, the test prints the seed, the state, the call and the answer
 of each side. To run that case on the model alone, give the case line to
@@ -125,6 +126,12 @@ a window or `any_session`, so such a wait reaches no other session.
   of the test daemon has the same folder.
 - The typing rule when the agent features are off, and a prompt that is
   still on the screen after its state changed (`promptStillShown`).
+- What the person lets a lead pane answer (`set-lead-answers`), in `respond`
+  and in the typing rule. No pane of the test daemon has it.
+- What a pane got from a request (`request-access`). It adds to the grants of the
+  pane in `paneAuthority`. No pane of the test daemon has it.
+- The list of trusted repositories (`trusted-repos`). No grant reaches it: the
+  handler takes only the person.
 - A start that names a parent pane. `depthRefusal` then also takes the
   parent's depth.
 - How a caller is placed in a pane (`paneAuthority`). The model takes the

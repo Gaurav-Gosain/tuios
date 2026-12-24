@@ -31,6 +31,7 @@ const (
 	needRespondBit
 	needFilesBit
 	needTranscriptsBit
+	needPreviewBit
 )
 
 const (
@@ -43,6 +44,7 @@ const (
 	needRespond     = needDeclared | needRespondBit
 	needFiles       = needDeclared | needFilesBit
 	needTranscripts = needDeclared | needTranscriptsBit
+	needPreview     = needDeclared | needPreviewBit
 )
 
 var linkNeedNames = [...]struct {
@@ -57,6 +59,7 @@ var linkNeedNames = [...]struct {
 	{needRespondBit, config.LinkAllowRespond},
 	{needFilesBit, config.LinkAllowFiles},
 	{needTranscriptsBit, config.LinkAllowTranscripts},
+	{needPreviewBit, config.LinkAllowPreview},
 }
 
 func (n linkNeed) list() []string {
@@ -137,6 +140,7 @@ func (d *Daemon) storeLinkPolicies(policies, file map[string]config.HostConfig) 
 	}
 	d.linkTableNames.Store(&names)
 	d.linkPolicies.Store(&t)
+	d.rightsChanged()
 }
 
 type pinRefusal int
@@ -268,6 +272,26 @@ func expandRelay(caps []string) []string {
 	return out
 }
 
+func linkTable(policy config.LinkPolicy) string {
+	switch {
+	case policy.AllowSource != "":
+		return policy.AllowSource
+	case policy.Peer != "":
+		return "[hosts." + policy.Peer + "]"
+	}
+	return `[hosts."*"]`
+}
+
+func allowedOnLink(policy config.LinkPolicy) []string {
+	out := []string{}
+	for _, b := range linkNeedNames {
+		if b.name != capRelay && policy.Allows(b.name) {
+			out = append(out, b.name)
+		}
+	}
+	return out
+}
+
 func linkForbidden(d *Daemon, cs *connState, what string, missing []string, reason string) *verbError {
 	policy := d.linkPolicy(cs)
 	here := d.hostedPaneHostName()
@@ -275,14 +299,10 @@ func linkForbidden(d *Daemon, cs *connState, what string, missing []string, reas
 		here = "this machine"
 	}
 	peer := policy.Peer
-	table := `[hosts."*"]`
+	table := linkTable(policy)
 	from := "a machine that gave no name"
 	if peer != "" {
-		table = "[hosts." + peer + "]"
 		from = peer
-	}
-	if policy.AllowSource != "" {
-		table = policy.AllowSource
 	}
 	switch p, refused := d.pinnedRefusal(cs); refused {
 	case pinOtherPairing:
@@ -325,6 +345,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		Peer        string `json:"peer"`
 		Pinned      bool   `json:"pinned"`
 		Pair        string `json:"pair"`
+		Link        string `json:"link"`
 		SSHAuthSock string `json:"ssh_auth_sock"`
 		Closes      string `json:"closes"`
 		X11Display  string `json:"x11_display"`
@@ -344,6 +365,9 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	if peer != "" && (len(peer) > 64 || !linkPeerPattern().MatchString(peer)) {
 		return nil, invalidParam("peer", "a peer name accepts only letters, digits, dot, dash and underscore")
 	}
+	if len(p.Link) > 64 {
+		return nil, invalidParam("link", "a link id has at most 64 bytes")
+	}
 	cs.mu.Lock()
 	if cs.linkPeerSet || cs.linkServed {
 		cs.mu.Unlock()
@@ -353,6 +377,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	cs.linkPeer = peer
 	cs.linkPinned = p.Pinned
 	cs.linkPair = p.Pair
+	cs.linkID = p.Link
 	cs.linkAgentSock = p.SSHAuthSock
 	cs.linkCloseToken = rand.Text()
 	cs.takeover = func(br *bufio.Reader) { d.serveConnection(cs, br) }
@@ -377,6 +402,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		out["x11_number"] = number
 		cs.mu.Lock()
 		cs.takeover = func(br *bufio.Reader) { d.serveX11Hold(cs, br, key, gen, grace) }
+		cs.abandon = func() { d.releaseX11Hold(key, gen, grace) }
 		cs.mu.Unlock()
 	}
 	return out, nil

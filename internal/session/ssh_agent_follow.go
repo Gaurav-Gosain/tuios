@@ -5,10 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"log"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 
@@ -16,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/sockpath"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type agentCandidate struct {
@@ -124,7 +123,7 @@ func (d *Daemon) initSSHAgent() {
 	n := max(len(SSHAgentLinkPath(d.manager.SocketPath(), "00000000-0000-0000-0000-000000000000")),
 		len(hostAgentLinkPath(d.manager.SocketPath(), strings.Repeat("h", hostLinkKeep))))
 	if n > sockpath.MaxLen() {
-		log.Printf("Warning: the ssh agent links are %d characters long, and a Unix socket path can be at most %d. ssh in a pane cannot reach the agent. Set XDG_RUNTIME_DIR to a shorter folder.", n, sockpath.MaxLen())
+		logPrintf("Warning: the ssh agent links are %d characters long, and a Unix socket path can be at most %d. ssh in a pane cannot reach the agent. Set XDG_RUNTIME_DIR to a shorter folder.", n, sockpath.MaxLen())
 	}
 }
 
@@ -224,7 +223,7 @@ func (d *Daemon) agentNote(cs *connState, sock string, keys ...string) {
 			}
 			return
 		}
-		list = slices.DeleteFunc(list, func(c agentCandidate) bool { return c.clientID == cs.clientID })
+		list = sortx.DeleteFunc(list, func(c agentCandidate) bool { return c.clientID == cs.clientID })
 		list = append([]agentCandidate{{clientID: cs.clientID, sock: resolved}}, list...)
 		if f.bySession == nil {
 			f.bySession = make(map[string][]agentCandidate)
@@ -240,7 +239,7 @@ func (d *Daemon) linkSSHEnv(h federation.Host) []string {
 	}
 	key := hostAgentKey(h.Name)
 	d.agentEnsureSession(key)
-	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "SSH_AUTH_SOCK=") })
+	env := sortx.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "SSH_AUTH_SOCK=") })
 	return append(env, "SSH_AUTH_SOCK="+d.agentLinkFor(key))
 }
 
@@ -331,7 +330,7 @@ func (d *Daemon) agentForget(sessionID, clientID string) {
 	if !ok {
 		return
 	}
-	list = slices.DeleteFunc(list, func(c agentCandidate) bool { return c.clientID == clientID })
+	list = sortx.DeleteFunc(list, func(c agentCandidate) bool { return c.clientID == clientID })
 	if len(list) == 0 {
 		delete(f.bySession, sessionID)
 	} else {

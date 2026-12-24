@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -21,28 +22,40 @@ const transcriptDebounce = 150 * time.Millisecond
 
 const transcriptJoinRetry = 10 * time.Second
 
+const transcriptJoinRetryMax = time.Minute
+
+type transcriptTry struct {
+	next       time.Time
+	backoff    time.Duration
+	lastOutput int64
+	stopped    bool
+}
+
 type transcriptWatch interface {
 	Watch(path, key string, onChange func()) error
 	Unwatch(path, key string)
 }
 
 type transcriptJoin struct {
-	windowID   string
-	harness    string
-	session    string
-	format     string
-	leaf       *string
-	doc        bool
-	docSize    int64
-	docMod     time.Time
-	docEventAt time.Time
-	docTimer   *time.Timer
-	reader     *transcript.Reader
-	exact      bool
-	watched    bool
-	debounce   *time.Timer
-	missing    int
-	announced  int64
+	activityMu     sync.Mutex
+	activityCursor string
+	windowID       string
+	harness        string
+	session        string
+	format         string
+	leaf           *string
+	doc            bool
+	docSize        int64
+	docMod         time.Time
+	docEventAt     time.Time
+	docTimer       *time.Timer
+	reader         *transcript.Reader
+	exact          bool
+	owner          harnessProc
+	watched        bool
+	debounce       *time.Timer
+	missing        int
+	announced      int64
 }
 
 const transcriptMissingLimit = 3
@@ -50,7 +63,8 @@ const transcriptMissingLimit = 3
 type agentTranscriptState struct {
 	mu      sync.Mutex
 	joins   map[string]*transcriptJoin
-	nextTry map[string]time.Time
+	past    map[string][]conversationFile
+	nextTry map[string]transcriptTry
 	viewTry map[string]*viewSearch
 	watcher transcriptWatch
 }
@@ -80,6 +94,14 @@ func (s *Session) JoinAgentTranscriptAs(windowID, harnessID, format, path string
 }
 
 func (s *Session) joinAgentTranscriptLeaf(windowID, harnessID, format, path string, exact bool, leaf *string) error {
+	var owner harnessProc
+	if exact && harnessID != "codex" && slices.Contains(questionHarnesses, harnessID) {
+		owner = s.transcriptReporter(windowID)
+	}
+	return s.joinTranscriptFile(windowID, harnessID, format, path, exact, leaf, owner)
+}
+
+func (s *Session) joinTranscriptFile(windowID, harnessID, format, path string, exact bool, leaf *string, owner harnessProc) error {
 	if format == "" {
 		format = harness.ReaderJSONL
 	}
@@ -94,7 +116,9 @@ func (s *Session) joinAgentTranscriptLeaf(windowID, harnessID, format, path stri
 	s.transcripts.mu.Lock()
 	if prev, ok := s.transcripts.joins[windowID]; ok {
 		if prev.reader.Path() == abs && prev.harness == harnessID && prev.format == format {
-			prev.exact = prev.exact || exact
+			if exact {
+				prev.exact, prev.owner = true, owner
+			}
 			changed := setTranscriptLeaf(prev, leaf)
 			s.transcripts.mu.Unlock()
 			if changed {
@@ -107,9 +131,10 @@ func (s *Session) joinAgentTranscriptLeaf(windowID, harnessID, format, path stri
 			return nil
 		}
 		s.releaseJoinLocked(prev)
+		s.keepConversationLocked(prev)
 	}
 	j := &transcriptJoin{
-		windowID: windowID, harness: harnessID, format: format, reader: transcript.NewReader(abs), exact: exact,
+		windowID: windowID, harness: harnessID, format: format, reader: transcript.NewReader(abs), exact: exact, owner: owner,
 		doc: transcriptview.IsDocument(format, abs) || transcriptview.IsTree(format),
 	}
 	setTranscriptLeaf(j, leaf)
@@ -176,6 +201,7 @@ func (s *Session) DropAgentTranscript(windowID string) {
 	if ok {
 		delete(s.transcripts.joins, windowID)
 		s.releaseJoinLocked(j)
+		s.keepConversationLocked(j)
 	}
 	delete(s.transcripts.nextTry, windowID)
 	s.transcripts.mu.Unlock()
@@ -469,7 +495,11 @@ func (s *Session) maintainAgentTranscripts(reg *harness.Registry, cwdOf func(pty
 		if tr == nil || tr.Reader != harness.ReaderJSONL {
 			continue
 		}
-		if !s.joinSearchDue(p.windowID) {
+		var lastOut int64
+		if pty := s.GetPTY(p.ptyID); pty != nil {
+			lastOut = pty.lastOutput.Load()
+		}
+		if !s.joinSearchDue(p.windowID, lastOut) {
 			continue
 		}
 		id := cwdOf(p.ptyID)
@@ -491,17 +521,50 @@ func (s *Session) addJoinedTranscripts(taken map[string]string) {
 	}
 }
 
-func (s *Session) joinSearchDue(windowID string) bool {
-	now := time.Now()
+func (s *Session) joinSearchDue(windowID string, lastOutput int64) bool {
+	return s.joinSearchDueAt(windowID, lastOutput, time.Now())
+}
+
+func (s *Session) joinSearchDueAt(windowID string, lastOutput int64, now time.Time) bool {
 	s.transcripts.mu.Lock()
 	defer s.transcripts.mu.Unlock()
-	if next, ok := s.transcripts.nextTry[windowID]; ok && now.Before(next) {
+	if s.transcripts.nextTry == nil {
+		s.transcripts.nextTry = make(map[string]transcriptTry)
+	}
+	prev, ok := s.transcripts.nextTry[windowID]
+	if !ok {
+		s.transcripts.nextTry[windowID] = transcriptTry{
+			next:       now.Add(transcriptJoinRetry),
+			backoff:    transcriptJoinRetry,
+			lastOutput: lastOutput,
+		}
+		return true
+	}
+	if lastOutput != prev.lastOutput {
+		prev.stopped = false
+		prev.next = prev.next.Add(transcriptJoinRetry - prev.backoff)
+		prev.backoff = transcriptJoinRetry
+		prev.lastOutput = lastOutput
+		if now.Before(prev.next) {
+			s.transcripts.nextTry[windowID] = prev
+			return false
+		}
+		prev.next = now.Add(transcriptJoinRetry)
+		s.transcripts.nextTry[windowID] = prev
+		return true
+	}
+	if prev.stopped || now.Before(prev.next) {
 		return false
 	}
-	if s.transcripts.nextTry == nil {
-		s.transcripts.nextTry = make(map[string]time.Time)
+	if prev.backoff >= transcriptJoinRetryMax {
+		prev.stopped = true
+		s.transcripts.nextTry[windowID] = prev
+		return false
 	}
-	s.transcripts.nextTry[windowID] = now.Add(transcriptJoinRetry)
+	nextBackoff := min(prev.backoff*2, transcriptJoinRetryMax)
+	prev.backoff = nextBackoff
+	prev.next = now.Add(nextBackoff)
+	s.transcripts.nextTry[windowID] = prev
 	return true
 }
 

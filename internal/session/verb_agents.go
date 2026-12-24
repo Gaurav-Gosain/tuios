@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -81,7 +82,7 @@ func (d *Daemon) verbListAgents(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 
-	unread := d.agents.unreadCounts(sess.Name())
+	unread := d.agents.unreadCounts(sess.ID)
 	agents := d.agentRows(sess, p.All, unread, d.evidenceNow().UnixNano(), sel)
 	if pa := listingPane(cs); pa != nil && !d.paneReads(pa, sess.Name()) {
 		for i := range agents {
@@ -99,8 +100,15 @@ func (d *Daemon) verbListAgents(cs *connState, params json.RawMessage) (any, *ve
 		"human_unread": unread[AgentInboxHuman],
 	}
 	d.addHolds(out)
+	addMemoryNote(out)
 	addSelection(out, sel, agents, true)
 	return out, nil
+}
+
+func addMemoryNote(out map[string]any) {
+	if mem, ok := readMemory(); ok && mem.low() {
+		out["memory"] = mem.words()
+	}
 }
 
 func addSelection(out map[string]any, sel *Selector, rows []map[string]any, noToken bool) {
@@ -126,7 +134,7 @@ func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector, pa *paneAuth) ma
 	agents := make([]map[string]any, 0, len(sessions))
 	humanUnread := 0
 	for _, sess := range sessions {
-		unread := d.agents.unreadCounts(sess.Name())
+		unread := d.agents.unreadCounts(sess.ID)
 		rows := d.agentRows(sess, all, unread, now, sel)
 		if pa != nil && !d.paneReads(pa, sess.Name()) {
 			for i := range rows {
@@ -146,12 +154,13 @@ func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector, pa *paneAuth) ma
 		"human_unread": humanUnread,
 	}
 	d.addHolds(out)
+	addMemoryNote(out)
 	addSelection(out, sel, agents, all)
 	return out
 }
 
 func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now int64, sel *Selector) []map[string]any {
-	seen := d.agents.seenCounts(sess.Name())
+	seen := d.agents.seenCounts(sess.ID)
 	state := sess.GetState()
 	group := ""
 	if state.Worktree != nil {
@@ -161,7 +170,12 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 	held := heldTasks(state.Tasks)
 	for i := range state.Windows {
 		w := state.Windows[i]
-		if !all && !isAgentWindow(w) {
+		ended := false
+		if w.AgentSessionID != "" {
+			p := sess.GetPTY(w.PTYID)
+			ended = w.Host == "" && p != nil && p.IsExited()
+		}
+		if !all && !isAgentWindow(w) && !ended {
 			continue
 		}
 		if sel != nil && !sel.Match(d.paneSelectorTarget(sess, w, group, held[w.ID])) {
@@ -175,6 +189,20 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 		}
 		finishedUnread := sess.finishedUnread(&w)
 		shownState := w.ShownAgentState().Name()
+		reason := w.AgentReason
+		if shownState == "unknown" && reason == "" {
+			switch claim.source {
+			case AgentSourceStall:
+				reason = "no_output"
+			case AgentSourceProgram:
+				reason = "sign_in_pending"
+			default:
+				reason = "no_state"
+			}
+		}
+		if ended {
+			shownState = "ended"
+		}
 		agents = append(agents, map[string]any{
 			"session":          sess.Name(),
 			"window_id":        w.ID,
@@ -182,7 +210,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"state":            shownState,
 			"last_state":       w.AgentState.Name(),
 			"last_heard_at":    max(w.AgentStateAt, claim.heardAt),
-			"reason":           w.AgentReason,
+			"reason":           reason,
 			"quiet":            w.AgentQuiet,
 			"message":          w.AgentMessage,
 			"agent_state_at":   w.AgentStateAt,
@@ -194,9 +222,9 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"focused":          w.ID == state.FocusedWindowID,
 			"unread":           unread[w.ID],
 			"seen":             seen[w.ID],
-			"ready":            d.agentReady(w, agentRestStates),
+			"ready":            !ended && d.agentReady(w, agentRestStates),
 			"blocked_by":       agentBlockedBy(w),
-			"waits_on":         agentWaitsOn(w),
+			"waits_on":         w.ShownWaitsOn(),
 			"needs_you":        w.AgentState.NeedsYou(),
 			"confidence":       claim.identity.confidence(),
 			"identity":         string(claim.identity),
@@ -216,8 +244,10 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"subagent_list":    subagentListOut(w.AgentSubagentList),
 			"program_status":   programStatusList(w.ProgramStatus),
 		})
-		if w.HostEnded != "" {
+		if ended || w.HostEnded != "" {
 			agents[len(agents)-1]["exited"] = true
+		}
+		if w.HostEnded != "" {
 			agents[len(agents)-1]["host_ended"] = w.HostEnded
 		}
 		if w.StartedBy != nil {
@@ -288,6 +318,9 @@ func (d *Daemon) verbSendAgentMessage(cs *connState, params json.RawMessage) (an
 		return nil, verr
 	}
 	p.raw = params
+	if p.DeliveryID != "" && cs != nil && cs.viaLink {
+		return d.receiveDelivery(cs, p)
+	}
 	if p.Select != "" {
 		return d.sendAgentMessageSelect(cs, p)
 	}
@@ -298,6 +331,7 @@ func (d *Daemon) verbSendAgentMessage(cs *connState, params json.RawMessage) (an
 }
 
 type sendAgentMessageParams struct {
+	DeliveryID  string      `json:"delivery_id"`
 	Session     string      `json:"session"`
 	To          string      `json:"to"`
 	From        string      `json:"from"`
@@ -518,14 +552,14 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	if viaLink {
 		sender = queueByLinkPrefix + msg.OriginHost + ":" + msg.FromLabel
 	}
-	if !d.agents.checkRate(sess.Name(), sender) {
+	if !d.agents.checkRate(sess.ID, sender) {
 		return nil, hintedVerbError(ErrVerbRateLimited, "this sender is over the message rate cap", &VerbHint{
 			Command: "tuios read-agent-messages " + sessionArg(sess),
 			Detail:  "A sender gets 10 messages back to back and 30 a minute after that. Hitting the cap almost always means two agents are answering each other in a loop; read the ring before sending again.",
 		})
 	}
 	if viaLink {
-		unread, notices := d.agents.linkQueued(sess.Name())
+		unread, notices := d.agents.linkQueued(sess.ID)
 		if msg.Kind == agentMsgDirect && unread >= agentLinkMaxQueued {
 			return nil, hintedVerbError(ErrVerbRateLimited, "this session holds "+strconv.Itoa(unread)+" unread messages from other machines, which is the cap", &VerbHint{
 				Command: "tuios read-agent-messages",
@@ -555,7 +589,11 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		}
 	}
 
-	stored := d.agents.send(sess.Name(), msg)
+	sess.saveSoonWith(msg.To)
+	stored, sent := d.sendMail(sess, msg)
+	if !sent {
+		return nil, noMailboxError(sess)
+	}
 
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 
@@ -570,7 +608,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	}
 	if stored.Kind == agentMsgDirect {
 		if origin, ok := d.mailOriginOf(cs, stored.VerifiedHuman); ok {
-			d.noteMailSent(sess.Name(), stored.To, stored.ID, origin)
+			d.noteMailSent(sess.ID, stored.To, stored.ID, origin)
 		}
 	}
 
@@ -620,7 +658,7 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 	if _, ok := d.humanNonceFor(p.HumanNonce, sess.ID, cs); !ok {
 		return nil, nonceScopeError("release-agent-message")
 	}
-	held, ok := d.agents.takeHeld(sess.Name(), p.ID)
+	held, ok := d.agents.takeHeld(sess.ID, p.ID)
 	if !ok {
 		return nil, hintedVerbError(ErrVerbInvalidParams, "no held message has id "+strconv.FormatUint(p.ID, 10)+" in this session", &VerbHint{
 			Param:   "id",
@@ -647,11 +685,14 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 	if out.ReplyTo > d.agents.highestID() {
 		out.ReplyTo = 0
 	}
-	stored := d.agents.send(sess.Name(), out)
+	stored, sent := d.sendMail(sess, out)
+	if !sent {
+		return nil, noMailboxError(sess)
+	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: sess.Name(), Window: stored.To})
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{ReadIDs: []uint64{held.ID}, ReadAt: held.ReadAt}, "")
-	if _, unread := d.agents.firstUnread(sess.Name(), AgentInboxHuman, held.ThreadID); !unread {
+	if _, unread := d.agents.firstUnread(sess.ID, AgentInboxHuman, held.ThreadID); !unread {
 		d.attention.noteMailRead(sess.Name(), held.ThreadID)
 	}
 	return map[string]any{
@@ -674,11 +715,11 @@ func (d *Daemon) readMailArchive(sess *Session, state *SessionState, to string, 
 		}
 		inbox = id
 	}
-	thread = d.agents.resolveThread(sess.Name(), thread)
+	thread = d.agents.resolveThread(sess.ID, thread)
 	if limit <= 0 {
 		limit = agentReadDefaultLimit
 	}
-	msgs, total, err := d.agents.archive.read(sess.Name(), limit, func(m *AgentMessage) bool {
+	msgs, total, err := d.agents.archive.read(cmp.Or(d.agents.nameOf(sess.ID), sess.Name()), limit, func(m *AgentMessage) bool {
 		return (inbox == "" || m.To == inbox) && (thread == 0 || m.ThreadID == thread || m.ID == thread)
 	})
 	if err != nil {
@@ -726,7 +767,7 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 	}
 
 	q := readQuery{unreadOnly: p.Unread, notices: p.Notices, peek: p.Peek, limit: p.Limit}
-	q.thread = d.agents.resolveThread(sess.Name(), p.Thread)
+	q.thread = d.agents.resolveThread(sess.ID, p.Thread)
 	if p.To != "" {
 		id, _, err := resolveMailParty(state, p.To)
 		if err != nil {
@@ -745,7 +786,7 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 	}
 	q.live = func(id string) bool { return live[id] }
 
-	res := d.agents.read(sess.Name(), q)
+	res := d.agents.read(sess.ID, q)
 	if lead := d.liveLeadOf(q.inbox); lead != "" {
 		for i := range res.Messages {
 			if res.Messages[i].FromProven && res.Messages[i].From == lead {
@@ -779,7 +820,7 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 		d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{SeenIDs: seenIDs, SeenAt: seenAt}, "")
 		if q.inbox == AgentInboxHuman {
 			for thread := range seenThreads {
-				d.attention.noteMailSeen(sess.Name(), thread, d.agents.threadSeen(sess.Name(), AgentInboxHuman, thread))
+				d.attention.noteMailSeen(sess.Name(), thread, d.agents.threadSeen(sess.ID, AgentInboxHuman, thread))
 			}
 		}
 	}
@@ -791,7 +832,7 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 			}
 		}
 		for thread := range threads {
-			if _, unread := d.agents.firstUnread(sess.Name(), AgentInboxHuman, thread); !unread {
+			if _, unread := d.agents.firstUnread(sess.ID, AgentInboxHuman, thread); !unread {
 				d.attention.noteMailRead(sess.Name(), thread)
 			}
 		}
@@ -862,10 +903,13 @@ func (d *Daemon) verbAskAgent(cs *connState, params json.RawMessage) (any, *verb
 	target := state.Windows[idx]
 	gone, stop := askCancel(cs)
 	defer stop()
+	read := d.readsNews(cs, coversRest(target.ID))
 	res, verr := d.askAgent(cs, sess, state, target, p, true, gone)
 	if verr != nil {
+		read()
 		return nil, verr
 	}
+	read(target.ID)
 	return res, nil
 }
 
@@ -912,11 +956,14 @@ func (d *Daemon) askAgentSelect(cs *connState, p askAgentParams) (any, *verbErro
 				results[i] = row
 				return
 			}
+			read := d.readsNews(cs, coversRest(target.ID))
 			res, verr := d.askAgent(cs, pane.sess, state, target, p, true, gone)
 			if verr != nil {
+				read()
 				row["ok"] = false
 				row["error"] = verr
 			} else {
+				read(target.ID)
 				row["ok"] = true
 				maps.Copy(row, res)
 				delete(row, "type")
@@ -1043,6 +1090,10 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 	if closed(gone) {
 		return nil, askCallerGoneError()
 	}
+	proof, verr := d.agentTyping(cs, sess, target.ID, inputAsk, p.AllowBlocked)
+	if verr != nil {
+		return nil, verr
+	}
 	gate := d.newPromptGate(sess, target.ID)
 	ctx := withSubmitGuard(d.ctx, func() *verbError {
 		if !p.AllowBlocked {
@@ -1050,16 +1101,28 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 				return verr
 			}
 		}
-		return d.recheckTyping(cs, "ask-agent", sess, target.ID)
+		if verr := d.recheckTyping(cs, "ask-agent", sess, target.ID); verr != nil {
+			return verr
+		}
+		return d.typingLost(sess, target.ID, proof)
 	})
+	id := d.notePrompt(sess, target.ID, p.Text)
 	submittedAt, werr := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, target.ID))
 	if werr != nil {
+		d.queue.sent.forget(id)
 		return nil, promptWriteError(werr)
 	}
 	gate.markSubmitted(submittedAt)
 
 	stall := durationOr(p.StallTimeout, d.promptStall())
 	settledBy, endState := d.waitAgentSettled(sess, target.ID, pty, gate, settle, timeout, stall, gone)
+
+	switch {
+	case settledBy == askSettledStalled:
+		d.queue.sent.stalled(id)
+	case gate.taken != "" && gate.proves():
+		d.queue.sent.took(id)
+	}
 
 	after := pty.CaptureContent(true, false)
 	reply, truncated := diffScreenLines(before, after, lines)
@@ -1078,12 +1141,13 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 			Param:   "stall_timeout",
 			Verb:    "capture-pane",
 			Command: "tuios capture-pane " + paneArgs(sess, target.ID),
-			Detail:  "The question was typed and Enter was sent, so do not send it again without looking. Read the pane with capture-pane. If the question sits in the agent's input box, press Enter there with send-keys. If the agent is still starting, wait for it with wait-for agent-state and ask again. An agent that is slow to show it is working can be given more time with stall_timeout.",
+			Detail:  "The question was typed and Enter was sent, so do not send it again without looking. Read the pane with capture-pane. If the question sits in the agent's input box, press Enter there with send-keys. If the agent is still starting, wait for it with wait-for agent-state and ask again. An agent that is slow to show it is working can be given more time with stall_timeout. To see what became of the question, run tuios read-agent " + paneArgs(sess, target.ID) + " --answer-to " + id + ".",
 		})
 	}
 
 	return map[string]any{
 		"type":              "agent_reply",
+		"id":                id,
 		"session":           sess.Name(),
 		"window":            target.ID,
 		"name":              windowLabelOf(target),
@@ -1108,7 +1172,7 @@ func (d *Daemon) recordAsk(sess *Session, from, fromLabel string, origin askOrig
 	if len(reply) > agentMsgMaxText {
 		reply = reply[:agentMsgMaxText]
 	}
-	stored := d.agents.send(sess.Name(), AgentMessage{
+	stored, sent := d.sendMail(sess, AgentMessage{
 		Kind:       agentMsgAsk,
 		From:       from,
 		FromLabel:  fromLabel,
@@ -1120,6 +1184,9 @@ func (d *Daemon) recordAsk(sess *Session, from, fromLabel string, origin askOrig
 		Text:       reply,
 		SettledBy:  settledBy,
 	})
+	if !sent {
+		return
+	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 }
 

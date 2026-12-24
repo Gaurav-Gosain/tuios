@@ -135,7 +135,7 @@ func newSettingsDemo() Demo {
 	none := func(bool) {}
 	d.groups = []setGroup{
 		{"General", 0xf0ad, []setRow{
-			{label: "Display name", help: "Other people see this name.", h: 3, update: d.name.Update,
+			{label: "Display name", help: "Other people see this name.", h: 1, update: d.name.Update,
 				focus: func(bool) {}, draw: func(f *ui.Frame, r cell.Rect, st token.State) { d.name.Draw(f, r, st) }},
 			{label: "Start page", help: "The page that opens first.", update: d.start.Update, sel: &d.start,
 				focus: func(on bool) { d.start.Focused = on }, draw: func(f *ui.Frame, r cell.Rect, _ token.State) { d.start.Draw(f, r) }},
@@ -295,6 +295,8 @@ func (d *settingsDemo) Update(ev ui.Event) ui.Action {
 	return d.changed(d.rowsOf()[d.cur].update(ev))
 }
 
+var setColItems = [2]layout.Item{{Min: 22, Max: 24, Priority: 1}, {Min: 40, Grow: 1, Priority: 2}}
+
 func (d *settingsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	d.now = f.Now
 	d.sync()
@@ -302,7 +304,7 @@ func (d *settingsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if in.W < 40 || in.H < 8 {
 		return
 	}
-	d.cols = layout.Row(in, 2, []layout.Item{{Min: 22, Max: 24, Priority: 1}, {Min: 40, Grow: 1, Priority: 2}}, d.cols)
+	d.cols = layout.Row(in, 2, setColItems[:], d.cols)
 	d.drawNav(f, d.cols[0])
 	d.drawGroup(f, d.cols[1])
 	if s := d.open(); s != nil {

@@ -91,6 +91,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -153,6 +154,16 @@ func runE2E(m *testing.M) (code int) {
 	}
 	defer func() { code = finishRunTemp(code) }()
 	sweepShortRuntimeRoots()
+	if err := os.Mkdir(shortRuntimeRoot, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		fmt.Fprintf(os.Stderr, "e2e: %v\n", err)
+		return 1
+	}
+	shortHold, err := holdRunTemp(shortRuntimeRoot)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "e2e: hold %s: %v\n", shortRuntimeRoot, err)
+		return 1
+	}
+	defer shortHold.Close()
 	testutil.ClearPaneEnv()
 	_ = os.Unsetenv("OMARCHY_PATH")
 	_ = os.Unsetenv("SWATCH_OMARCHY_DIR")
@@ -279,7 +290,7 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 			t.Fatalf("start: mkdir %s: %v", dir, err)
 		}
 	}
-	env = append(env, "SHELL=/bin/sh", "ENV=", "PS1=$ ")
+	env = append(env, "SHELL=/bin/sh", "ENV=", "PS1=$ ", "TUIOS_KITTY_MEDIUM=0")
 	if !o.daemonDefault {
 		env = append(env, "TUIOS_NO_DAEMON=1")
 	}
@@ -774,7 +785,7 @@ func splitMarker(m string) string {
 
 func renameDialogUp(s tuitest.Screen) bool {
 	text := s.Text()
-	return strings.Contains(text, "rename") && hintIn(text, "esc cancel")
+	return strings.Contains(text, "Rename") && hintIn(text, "esc cancel")
 }
 
 func waitHint(term *tuitest.Terminal, hint string, timeout time.Duration) error {
@@ -1127,14 +1138,14 @@ func sweepShortRuntimeRoots() {
 		return
 	}
 	for _, e := range entries {
-		pid, err := strconv.Atoi(strings.TrimPrefix(e.Name(), prefix))
-		if !e.IsDir() || !strings.HasPrefix(e.Name(), prefix) || err != nil || pid == os.Getpid() {
+		path := filepath.Join("/tmp", e.Name())
+		if !strings.HasPrefix(e.Name(), prefix) || !ownedByMe(path) {
 			continue
 		}
-		if processAlive(pid) || !ownedByMe(filepath.Join("/tmp", e.Name())) {
-			continue
+		if held, free := lockRunTemp(path); free {
+			_ = os.RemoveAll(path)
+			_ = held.Close()
 		}
-		_ = os.RemoveAll(filepath.Join("/tmp", e.Name()))
 	}
 }
 

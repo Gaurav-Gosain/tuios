@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
 
 // Limits on agent metadata. They bound what one pane can make every attached
@@ -88,41 +86,9 @@ func ValidAgentMetaKey(k string) bool {
 	return true
 }
 
-// CleanAgentMetaValue makes a value safe to draw: control characters (which
-// include the escape that starts a terminal sequence) and line separators
-// become spaces, invisible characters (InvisibleFormatRune) go, runs of
-// space fold to one, the ends are trimmed, and the result is cut to
+// CleanAgentMetaValue makes a value safe to draw with invisible.Line, cut to
 // AgentMetaMaxValue characters. It reports whether it cut anything.
-func CleanAgentMetaValue(v string) (string, bool) {
-	var b strings.Builder
-	b.Grow(len(v))
-	space := false
-	n := 0
-	cut := false
-	for _, r := range v {
-		if r == utf8.RuneError || unicode.IsControl(r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
-			r = ' '
-		} else if InvisibleFormatRune(r) {
-			continue
-		}
-		if unicode.IsSpace(r) {
-			if space || b.Len() == 0 {
-				continue
-			}
-			space = true
-			r = ' '
-		} else {
-			space = false
-		}
-		if n == AgentMetaMaxValue {
-			cut = true
-			break
-		}
-		b.WriteRune(r)
-		n++
-	}
-	return strings.TrimRight(b.String(), " "), cut
-}
+func CleanAgentMetaValue(v string) (string, bool) { return invisible.Line(v, AgentMetaMaxValue) }
 
 func liveAgentMeta(cur []AgentMetaToken, now int64) []AgentMetaToken {
 	expired := 0

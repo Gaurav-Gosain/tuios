@@ -1,8 +1,12 @@
 package app
 
 import (
+	"image"
 	"image/color"
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/ui/token"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -12,7 +16,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"tuios.dev/ui"
-	"tuios.dev/ui/token"
 )
 
 const (
@@ -36,6 +39,9 @@ func (m *OS) contextMenuWidth(cm *ContextMenu) int {
 		if w > widest {
 			widest = w
 		}
+	}
+	if menuLook().Select == token.SelectBar {
+		widest += 2
 	}
 	widest = max(min(widest, contextMenuMaxWidth), contextMenuMinWidth)
 	return m.panelWidth(widest)
@@ -103,7 +109,7 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 	case it.Dim:
 		ks, label = token.Disabled, "menu.label.disabled"
 	case it.Warn:
-		label, tone = "menu.label.danger", ui.Warning
+		label, tone = "menu.label.danger", ui.Danger
 	}
 	if st.Cursor {
 		ks = token.Selected | token.Focused
@@ -114,15 +120,44 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 		iconColor = labelColor
 	}
 	hintColor := kitlook.SlotIn(pal, "menu.key", ui.Neutral, ks, bg).Fg
+	lk := menuLook()
+	styled := lk != token.Look{}
+	if styled {
+		hintColor = pal.FgMute
+		if !st.Cursor {
+			iconColor = chromekit.MixColors(pal.FgDim, pal.FgMute, 0.5)
+		}
+		if it.Dim {
+			labelColor, iconColor = pal.FgMute, pal.FgMute
+		}
+		if it.Warn {
+			labelColor, iconColor = pal.Warn, pal.Warn
+		}
+	}
 
 	marker := "  "
 	if selected && !it.Dim {
 		marker = chevron(&m.Settings) + " "
 	}
+	markerFg := pal.Accent
+	switch lk.Select {
+	case token.SelectFill, token.SelectPill:
+		marker = "  "
+	case token.SelectText:
+		marker = " "
+	case token.SelectBar:
+		marker = "  "
+		if selected && !it.Dim {
+			marker = string(barGlyph(&m.Settings)) + " "
+		}
+	}
+	if lk.Select == token.SelectText && st.Cursor {
+		labelColor, iconColor = pal.Accent, pal.Accent
+	}
 
-	left := overlay.Style(rowBg).Foreground(pal.Accent).Bold(true).Render(marker)
+	left := overlay.BoldText(rowBg, markerFg, !styled, marker)
 	if it.Icon != "" && !m.Settings.NerdFontsOff() {
-		left += overlay.Style(rowBg).Foreground(iconColor).Render(it.Icon + " ")
+		left += overlay.Text(rowBg, iconColor, it.Icon+" ")
 	}
 
 	hintW := lipgloss.Width(it.Hint)
@@ -130,17 +165,24 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 		hintW += contextMenuGap
 	}
 	labelRoom := max(width-lipgloss.Width(left)-hintW, 1)
-	left += overlay.Style(rowBg).
-		Foreground(labelColor).
-		Bold(selected && !it.Dim).
-		Render(overlay.Truncate(it.Label, labelRoom))
+	left += overlay.BoldText(rowBg,
+		labelColor,
+		selected && !it.Dim && !styled,
+		overlay.Truncate(it.Label, labelRoom))
 
-	if it.Hint == "" {
-		return pal.Row(left, width, st, bg)
+	pad := ""
+	switch lk.Select {
+	case token.SelectFill, token.SelectText, token.SelectPill:
+		pad = " "
+	case token.SelectBar:
+		pad = "  "
 	}
-	hint := overlay.Style(rowBg).Foreground(hintColor).Render(it.Hint)
+	if it.Hint == "" {
+		return pillRow(pal.Row(left, width, st, bg), lk.Select == token.SelectPill && st.Cursor, rowBg, bg)
+	}
+	hint := overlay.Text(rowBg, hintColor, it.Hint+pad)
 	gap := max(width-lipgloss.Width(left)-lipgloss.Width(hint), 1)
-	return pal.Row(left+overlay.Style(rowBg).Render(strings.Repeat(" ", gap))+hint, width, st, bg)
+	return pillRow(pal.Row(left+overlay.PlainText(rowBg, strings.Repeat(" ", gap))+hint, width, st, bg), lk.Select == token.SelectPill && st.Cursor, rowBg, bg)
 }
 
 func (m *OS) contextMenuOrigin(cm *ContextMenu, geo overlay.Geometry) (int, int) {
@@ -159,7 +201,12 @@ func (m *OS) placeContextMenu(layers []*lipgloss.Layer) []*lipgloss.Layer {
 	if content == "" {
 		return layers
 	}
+	m.anchorNavigatorMenu(cm)
 	x, y := m.contextMenuOrigin(cm, geo)
+	m.menuCaret = nil
+	if row := cm.List.Cursor - cm.ScrollFrom; row >= 0 && row < geo.Height-geo.BodyY {
+		m.menuCaret = &image.Point{X: x + geo.BodyX, Y: y + geo.BodyY + row}
+	}
 
 	z := config.ZIndexContextMenu
 	hits := m.hits.put(hitMenu)
@@ -173,6 +220,32 @@ func (m *OS) placeContextMenu(layers []*lipgloss.Layer) []*lipgloss.Layer {
 
 	return append(layers, lipgloss.NewLayer(content).
 		X(x).Y(y).Z(z).ID("context-menu"))
+}
+
+func menuLook() token.Look { return chromekit.CurrentLook() }
+
+func pillRow(row string, on bool, rowBg, bg color.Color) string {
+	if !on || chromekit.UseASCII() {
+		return row
+	}
+	w := ansi.StringWidth(row)
+	if w < 3 {
+		return row
+	}
+	c := overlay.ColorStyle(bg, rowBg)
+	return c.Render(string(capLeft)) + ansi.Cut(row, 1, w-1) + c.Render(string(capRight))
+}
+
+const (
+	capLeft  = rune(0xe0b6)
+	capRight = rune(0xe0b4)
+)
+
+func barGlyph(s *config.Settings) rune {
+	if s.UseASCIIOnly {
+		return '|'
+	}
+	return '▎'
 }
 
 func chevron(s *config.Settings) string {

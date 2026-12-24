@@ -9580,6 +9580,16 @@ func (msgs Messages) CockpitDiffCut(count int) string {
 	return Catalog.Format(msgs.locale, "cockpitDiffCut", map[string]any{"count": count})
 }
 
+// CockpitNotRead says "Not read: {reason}."
+// in the language the app shows.
+func CockpitNotRead(reason string) string { return In(i18n.Locale()).CockpitNotRead(reason) }
+
+// CockpitNotRead says "Not read: {reason}."
+// in the language of msgs.
+func (msgs Messages) CockpitNotRead(reason string) string {
+	return Catalog.Format(msgs.locale, "cockpitNotRead", map[string]any{"reason": reason})
+}
+
 // TmlNotDrawn says "guios does not draw a {kind} yet."
 // in the language the app shows.
 func TmlNotDrawn(kind string) string { return In(i18n.Locale()).TmlNotDrawn(kind) }

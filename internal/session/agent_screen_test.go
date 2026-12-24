@@ -90,7 +90,11 @@ func backdateAgentClaim(t *testing.T, sess *Session, windowID string, by time.Du
 	defer sess.stateMu.Unlock()
 	for i := range sess.state.Windows {
 		if sess.state.Windows[i].ID == windowID {
-			sess.state.Windows[i].AgentStateAt = time.Now().Add(-by).UnixNano()
+			at := time.Now().Add(-by)
+			sess.state.Windows[i].AgentStateAt = at.UnixNano()
+			c := sess.agentClaims[windowID]
+			c.quietAt, c.turnAt = quietTick(at), quietTick(at)
+			sess.setAgentClaim(windowID, c)
 			return
 		}
 	}
@@ -448,4 +452,26 @@ func TestLooksCarryTheRuleKind(t *testing.T) {
 			t.Fatalf("state %q kind %q, want needs_input and approval", w.AgentState, w.AgentKind)
 		}
 	})
+}
+
+func TestSilentTurnWithVisibleWork(t *testing.T) {
+	reg, errs := harness.Load()
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	for _, tc := range []struct{ hid, screen string }{
+		{"claude-code", "✻ Waiting for 2 background agents to finish\r\n────────────────────────\r\n❯\r\n────────────────────────"},
+		{"codex", "• Running the checks (12m 05s • esc to interrupt)\r\n\r\n› Ask Codex to do anything"},
+	} {
+		sess, id := bareSessionWithSilentWindow(t)
+		pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+		_, _, _ = sess.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: tc.hid})
+		paintPane(t, pty, tc.screen)
+		sess.markSilent(time.Now().Add(time.Hour), time.Minute)
+		sess.scanStalledPane(pty.ID, reg)
+		w := sess.GetState().Windows[0]
+		if w.ShownAgentState() != AgentStateWorking {
+			t.Errorf("%s lost live work: %s", tc.hid, w.ShownAgentState().Name())
+		}
+	}
 }

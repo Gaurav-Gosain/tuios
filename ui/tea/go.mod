@@ -4,14 +4,14 @@ go 1.26.0
 
 require (
 	charm.land/bubbletea/v2 v2.4.1
-	tuios.dev/cell v0.0.0-20261219011234-1b1bde26a1af
-	tuios.dev/ui v0.0.0-20261219041907-4de959afdcfd
+	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
+	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
+	tuios.dev/ui v0.0.0-20261223072053-9c285fa48b34
 )
 
 require (
 	github.com/bits-and-blooms/bitset v1.24.6 // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
-	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94 // indirect
 	github.com/charmbracelet/x/ansi v0.12.0 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
 	github.com/charmbracelet/x/termios v0.1.1 // indirect

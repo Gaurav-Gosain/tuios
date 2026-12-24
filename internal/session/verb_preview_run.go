@@ -308,25 +308,7 @@ func previewRunIn(ctx context.Context, path string, fi os.FileInfo, f *os.File, 
 }
 
 func previewRunVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"file-preview-run": {
-			scope: scopeDeny,
-			link:  needFiles | needOpenBit,
-			params: []verbParam{
-				{Name: "path", Type: "string", Required: true},
-				{Name: "name", Type: "string"},
-				{Name: "width", Type: "int", Default: "80"},
-				{Name: "height", Type: "int", Default: "24"},
-				{Name: "line", Type: "int", Default: "1"},
-			},
-			returns: []verbParam{
-				{Name: "path", Type: "string"},
-				{Name: "previewers", Type: "[]string"},
-				{Name: "run", Type: "object"},
-				{Name: "size", Type: "int"},
-				{Name: "mtime", Type: "int"},
-			},
-			handler: (*Daemon).verbFilePreviewRun,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "file-preview-run", scope: scopeDeny, link: needFiles | needOpenBit, params: "*path;name;width:int=80;height:int=24;line:int=1", returns: "path;previewers:[]string;run:object;size:int;mtime:int", handler: (*Daemon).verbFilePreviewRun},
+	})
 }

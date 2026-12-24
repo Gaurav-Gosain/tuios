@@ -62,6 +62,7 @@ func (m *OS) FocusOtherSidebar() {
 }
 
 func (m *OS) sidebarSetCursor(i int) {
+	defer m.sidebarKeyTooltip()
 	m.sidebarCursorWantSet = false
 	m.SidebarCursor = i
 	row, ok := m.sidebarCursorRow()
@@ -81,6 +82,7 @@ func (m *OS) ExitSidebarFocus() {
 	m.SidebarFocused = false
 	m.sidebarFocusSecondary = false
 	m.sidebarAgentsUnfolded = false
+	m.tooltipClear()
 	m.recordSidebarRow()
 	m.sidebarClearPeek()
 	m.endSidebarReturn()
@@ -805,4 +807,18 @@ func (m *OS) SidebarOpenMail() tea.Cmd {
 		}
 	}
 	return m.OpenAgentMail()
+}
+
+func (m *OS) sidebarKeyTooltip() {
+	row, ok := m.sidebarCursorRow()
+	if !ok || !m.SidebarFocused {
+		return
+	}
+	for _, h := range m.SidebarHits {
+		if sidebarNavRowsEqual(navRowOf(h), row) {
+			m.sidebarTooltipTrack(h.X0, h.Y0)
+			return
+		}
+	}
+	m.tooltipClear()
 }

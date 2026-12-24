@@ -12,7 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
@@ -116,7 +115,10 @@ const attentionMailPerSender = 32
 
 const attentionMaxSummary = 160
 
-const attentionSaveDelay = 500 * time.Millisecond
+const (
+	attentionSaveDelay = 500 * time.Millisecond
+	attentionSaveEvery = 2 * time.Second
+)
 
 // AttentionItem is one thing waiting for the person.
 type AttentionItem struct {
@@ -151,6 +153,15 @@ type AttentionItem struct {
 	// AgentSessionID is, on a resume item, the conversation the command
 	// resumes. A pane that reports this conversation closes the item.
 	AgentSessionID string `json:"agent_session_id,omitempty"`
+	// Ended is, on a resume item, why the agent ended with no request, in
+	// words. Empty for an agent that a daemon restart ended.
+	Ended string `json:"ended,omitempty"`
+	// Batch is the same on the resume items of agents that ended together. A
+	// client can show them as one.
+	Batch string `json:"batch,omitempty"`
+	// WaitsFor says why a resume that was asked for has not run yet: "memory"
+	// or "turn", since tuios resumes one agent after another.
+	WaitsFor string `json:"waits_for,omitempty"`
 	// Options are the answers reply-approval takes for this item, set only
 	// while RequestID is: once, always and deny, or the subset the harness can
 	// honour. See approvals.go.
@@ -174,6 +185,13 @@ type AttentionItem struct {
 	// Since is when the item started waiting, in unix nanoseconds. An update
 	// keeps it, so the wait time an Inbox row shows is the whole wait.
 	Since int64 `json:"since"`
+	// LeadOffer is set on a child agent's start-up prompt that the agent which
+	// started it may not answer yet: the name of that agent, which Parent
+	// addresses. A client offers to let it, with set-lead-answers.
+	LeadOffer string `json:"lead_offer,omitempty"`
+	// TrustOffer is set on an agent's folder trust prompt: the prompt, and the
+	// repository a client offers to trust with trusted-repos.
+	TrustOffer *TrustOffer `json:"trust_offer,omitempty"`
 	// Seq is the queue's revision when the item last changed. It only ever
 	// goes up, across restarts too.
 	Seq uint64 `json:"seq"`
@@ -246,6 +264,9 @@ type AttentionItem struct {
 	// as an ssh key's passphrase (askpass.go). A client shows it as a dialog
 	// with a hidden field. It is never saved, and never holds the answer.
 	Secret *SecretAsk `json:"secret,omitempty"`
+	// Access is set on a request for access (access.go). A client shows it in
+	// the access dialog, and answer-ask takes only an answer from there.
+	Access *AccessAsk `json:"access,omitempty"`
 
 	// Parent and Root are set on an item about a child agent, a pane another
 	// agent started (agent_parent.go): the agent that started it and the
@@ -260,6 +281,9 @@ type AttentionItem struct {
 	// counted and raises no alert until then. Zero for every other item.
 	// See attention_children.go.
 	WithParentUntil int64 `json:"with_parent_until,omitempty"`
+	// Queued is set on the question about a prompt that waited in the queue
+	// when tuios stopped: the prompt's id, or "mail" for the mail of an agent.
+	Queued string `json:"queued,omitempty"`
 	// Rex names the Rex block of a rex_run item.
 	Rex *RexRunRef `json:"rex,omitempty"`
 
@@ -280,12 +304,15 @@ type attentionStore struct {
 
 	path      string
 	saveTimer *time.Timer
+	savedAt   time.Time
+	file      fileSaver
 	frozen    bool
 
 	holds        map[string]*approvalHold
 	settled      map[string]approvalOutcome
 	settledOrder []string
 
+	savingMachine   string
 	asks            map[string]*askHold
 	askSettled      map[string]askOutcome
 	askSettledOrder []string
@@ -305,11 +332,12 @@ type attentionStore struct {
 	now           func() time.Time
 	beforeRestore func()
 
-	parentFirst atomic.Bool
-	parentTimer *time.Timer
-	parentAt    int64
-	parentGen   uint64
-	parentHold  time.Duration
+	parentFirst   atomic.Bool
+	leadMayAnswer func(window string) bool
+	parentTimer   *time.Timer
+	parentAt      int64
+	parentGen     uint64
+	parentHold    time.Duration
 
 	risk atomic.Pointer[riskSet]
 }
@@ -422,6 +450,15 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 			}
 		}
 		next.Risk = stickyRisk(cur.Risk, next.Risk)
+		if next.LeadOffer == "" && next.Kind == cur.Kind && next.Summary == cur.Summary {
+			next.LeadOffer = cur.LeadOffer
+		}
+		if next.TrustOffer == nil && next.Kind == cur.Kind && next.Summary == cur.Summary {
+			next.TrustOffer = cur.TrustOffer
+		}
+		if next.RequestID != "" {
+			next.WithParentUntil = 0
+		}
 		if attentionSame(*cur, next) {
 			return
 		}
@@ -457,7 +494,7 @@ func attentionSame(a, b AttentionItem) bool {
 		a.Name == b.Name && a.Summary == b.Summary && a.Count == b.Count && a.Seen == b.Seen &&
 		a.CompletionSeq == b.CompletionSeq && a.Window == b.Window &&
 		a.RequestID == b.RequestID && a.Expires == b.Expires && a.Stale == b.Stale &&
-		a.HeldID == b.HeldID && a.HeldFor == b.HeldFor && a.ForHost == b.ForHost &&
+		a.HeldID == b.HeldID && a.HeldFor == b.HeldFor && a.ForHost == b.ForHost && a.LeadOffer == b.LeadOffer && sameTrustOffer(a.TrustOffer, b.TrustOffer) &&
 		slices.Equal(a.Options, b.Options) && slices.Equal(a.AlwaysScope, b.AlwaysScope) &&
 		a.SnoozedUntil == b.SnoozedUntil && a.MarkedUnread == b.MarkedUnread &&
 		slices.Equal(a.Risk, b.Risk) && a.DenyMessage == b.DenyMessage &&
@@ -465,6 +502,7 @@ func attentionSame(a, b AttentionItem) bool {
 		a.HeldEdit == b.HeldEdit && a.EditLines == b.EditLines &&
 		samePaneRef(a.Parent, b.Parent) && samePaneRef(a.Root, b.Root) &&
 		a.WithParentUntil == b.WithParentUntil && a.AgentSessionID == b.AgentSessionID &&
+		a.Ended == b.Ended && a.Batch == b.Batch && a.WaitsFor == b.WaitsFor &&
 		(a.Rex == nil) == (b.Rex == nil) && (a.Rex == nil || *a.Rex == *b.Rex)
 }
 
@@ -602,6 +640,10 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 		a.closeKeyLocked(attentionKey(AttentionFinished, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
 	switch state {
+	case AgentStateNone.Name(), AgentStateNeedsInput.Name(), AgentStateErrored.Name(), AgentStateLimitReached.Name():
+		a.releaseChildrenOfLocked(ev.Window)
+	}
+	switch state {
 	case AgentStateWorking.Name(), AgentStateNeedsInput.Name():
 		a.closeKeyLocked(attentionKey(AttentionResume, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
@@ -628,8 +670,12 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 			it.Risk = risk.Names(a.riskOfLine(ev.hookMessage, ev.hookRoot, ev.hookRunDir))
 		}
 		it.Summary = attentionText(ev.hookMessage, attentionMaxSummary)
-		if it.Kind == AttentionQuestion && ev.link.asksParent && !AgentKindReachesPerson(ev.hookKind) && a.parentFirst.Load() {
-			it.WithParentUntil = a.parentHoldUntilLocked(attentionKey(AttentionQuestion, sessionName, ev.Window, 0))
+		toLead := it.Kind == AttentionQuestion && ev.link.asksParent && !AgentKindReachesPerson(ev.hookKind) && a.parentFirst.Load()
+		if it.Kind == AttentionApproval && ev.link.linked && a.leadMayAnswer != nil {
+			toLead = a.leadMayAnswer(ev.link.parent.Window)
+		}
+		if toLead {
+			it.WithParentUntil = a.parentHoldUntilLocked(it.Kind, attentionKey(it.Kind, sessionName, ev.Window, 0))
 		}
 		a.upsertLocked(it)
 		if it.WithParentUntil != 0 {
@@ -698,6 +744,7 @@ func (a *attentionStore) closeExited(sessionName, window string) {
 	for _, kind := range []string{AttentionApproval, AttentionPlan, AttentionQuestion} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
+	a.releaseChildrenOfLocked(window)
 	for _, id := range a.sortedIDsLocked() {
 		if it := a.items[id]; it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
 			a.closeLocked(id, AttentionClosedWindow)
@@ -754,6 +801,10 @@ func (a *attentionStore) openHeldPrompt(sessionName string, w WindowState) strin
 }
 
 func (a *attentionStore) closeHeldPrompt(sessionName, window, summary string) {
+	a.closeQuestion(sessionName, window, func(s string) bool { return s == summary })
+}
+
+func (a *attentionStore) closeQuestion(sessionName, window string, mine func(summary string) bool) {
 	if a == nil {
 		return
 	}
@@ -761,7 +812,7 @@ func (a *attentionStore) closeHeldPrompt(sessionName, window, summary string) {
 	defer a.mu.Unlock()
 	key := attentionKey(AttentionQuestion, sessionName, window, 0)
 	if id, ok := a.snoozedKey[key]; ok {
-		if it := a.snoozed[id]; it.Kind == AttentionQuestion && it.Summary == summary {
+		if it := a.snoozed[id]; it.Kind == AttentionQuestion && mine(it.Summary) {
 			a.dropSnoozedLocked(id, AttentionClosedResolved)
 		}
 	}
@@ -769,7 +820,7 @@ func (a *attentionStore) closeHeldPrompt(sessionName, window, summary string) {
 	if !ok {
 		return
 	}
-	if it := a.items[id]; it.Kind == AttentionQuestion && it.Summary == summary {
+	if it := a.items[id]; it.Kind == AttentionQuestion && mine(it.Summary) {
 		a.closeLocked(id, AttentionClosedResolved)
 	}
 }
@@ -828,7 +879,7 @@ func (a *attentionStore) sortedIDsLocked() []string {
 	for id := range a.items {
 		ids = append(ids, id)
 	}
-	slices.SortFunc(ids, func(x, y string) int {
+	sortx.SortFunc(ids, func(x, y string) int {
 		return cmp.Compare(a.items[x].Seq, a.items[y].Seq)
 	})
 	return ids
@@ -860,6 +911,7 @@ func (a *attentionStore) noteMail(msg AgentMessage) {
 		Summary: attentionText(summary, attentionMaxSummary),
 		Thread:  msg.ThreadID,
 		Count:   1,
+		Since:   msg.SentAt,
 	}
 	if msg.Held {
 		it.HeldID = msg.ID
@@ -911,6 +963,9 @@ func (a *attentionStore) noteMailRead(sessionName string, thread uint64) {
 func (a *attentionStore) dismiss(id string) (AttentionItem, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if id != "" && a.savingMachine == id {
+		return AttentionItem{ID: id}, false
+	}
 	if it, ok := a.hostItems[id]; ok {
 		out := *it
 		a.hideHostLocked(id)
@@ -1048,14 +1103,15 @@ func (a *attentionStore) changedLocked() {
 	if a.saveTimer != nil {
 		return
 	}
-	a.saveTimer = time.AfterFunc(attentionSaveDelay, func() {
+	a.saveTimer = time.AfterFunc(max(attentionSaveDelay, time.Until(a.savedAt.Add(attentionSaveEvery))), func() {
 		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.saveTimer == nil {
+			return
+		}
 		a.saveTimer = nil
-		frozen := a.frozen
-		data := a.encodeLocked()
-		a.mu.Unlock()
-		if !frozen {
-			writeAttentionFile(a.path, data)
+		if !a.frozen {
+			a.saveLocked()
 		}
 	})
 }
@@ -1063,7 +1119,7 @@ func (a *attentionStore) changedLocked() {
 func (a *attentionStore) encodeLocked() []byte {
 	f := attentionFile{Version: 1, NextID: a.nextID, Rev: a.rev, Items: make([]AttentionItem, 0, len(a.items)+len(a.snoozed))}
 	for _, id := range a.sortedIDsLocked() {
-		if a.items[id].Upgrade == nil && a.items[id].Plugin == nil && a.items[id].Secret == nil {
+		if a.items[id].Upgrade == nil && a.items[id].Plugin == nil && a.items[id].Secret == nil && a.items[id].Access == nil {
 			f.Items = append(f.Items, *a.items[id])
 		}
 	}
@@ -1079,62 +1135,44 @@ func (a *attentionStore) encodeLocked() []byte {
 	return data
 }
 
-func writeAttentionFile(path string, data []byte) {
-	if data == nil {
+func (a *attentionStore) saveLocked() {
+	if a.path != "" {
+		if data := a.encodeLocked(); data != nil {
+			a.savedAt = time.Now()
+			a.file.save(a.path, data)
+		}
+	}
+}
+
+func (a *attentionStore) submit(freeze bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.saveTimer != nil {
+		a.saveTimer.Stop()
+		a.saveTimer = nil
+	} else if !freeze {
 		return
 	}
-	if err := atomicfile.WritePrivate(path, data, false); err != nil {
-		LogError("Failed to save the attention queue: %v", err)
-	}
+	a.frozen = a.frozen || freeze
+	a.saveLocked()
 }
 
 func (a *attentionStore) saveNow() {
-	if a == nil {
-		return
-	}
-	a.mu.Lock()
-	if a.saveTimer != nil {
-		a.saveTimer.Stop()
-		a.saveTimer = nil
-	}
-	path := a.path
-	data := a.encodeLocked()
-	a.mu.Unlock()
-	if path != "" {
-		writeAttentionFile(path, data)
-	}
-}
-
-func (a *attentionStore) saveNowAndFreeze() {
-	if a == nil {
-		return
-	}
-	a.mu.Lock()
-	if a.saveTimer != nil {
-		a.saveTimer.Stop()
-		a.saveTimer = nil
-	}
-	a.frozen = true
-	path := a.path
-	data := a.encodeLocked()
-	a.mu.Unlock()
-	if path != "" {
-		writeAttentionFile(path, data)
-	}
+	a.submit(false)
+	a.file.savedBy(time.Now().Add(saveReplyWait))
 }
 
 func (a *attentionStore) load(path string, live func(session, window string) bool) {
-	a.loadKeeping(path, live, nil)
+	a.loadKeeping(path, live, nil, nil)
 }
 
-func (a *attentionStore) loadHandoff(path string, live, waiting func(session, window string) bool) {
-	a.loadKeeping(path, live, waiting)
-}
-
-func (a *attentionStore) loadKeeping(path string, live, waiting func(session, window string) bool) {
+func (a *attentionStore) loadKeeping(path string, live, waiting func(session, window string) bool, inherited []byte) {
 	var f attentionFile
-	data, err := os.ReadFile(path)
-	if err == nil {
+	data := inherited
+	if data == nil {
+		data, _ = os.ReadFile(path)
+	}
+	if data != nil {
 		if err := jsonx.Unmarshal(data, &f); err != nil || f.Version != 1 {
 			LogError("Discarding the saved attention queue, it could not be read: %v", err)
 			f = attentionFile{}
@@ -1191,7 +1229,7 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 	}
 	a.armWakeLocked()
 	a.armParentLocked()
-	if opened {
+	if opened || inherited != nil {
 		a.changedLocked()
 	}
 }
@@ -1302,4 +1340,16 @@ func (a *attentionStore) closeAll(reason string) {
 	for _, id := range a.snoozedIDsLocked() {
 		a.dropSnoozedLocked(id, reason)
 	}
+}
+
+// NeedsYou reports whether the jump key should visit this item.
+func (it AttentionItem) NeedsYou() bool {
+	if it.Stale || it.SnoozedUntil != 0 || it.WithParentUntil != 0 {
+		return false
+	}
+	switch it.Kind {
+	case AttentionFinished, AttentionOutbox, AttentionHeldMail, AttentionRexRun, AttentionCommand:
+		return false
+	}
+	return true
 }

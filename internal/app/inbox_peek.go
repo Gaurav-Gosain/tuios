@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -157,10 +158,6 @@ func (m *OS) InboxPeek() tea.Cmd {
 		m.ShowNotification("tuios holds this approval: answer it with "+inboxAnswerKeys(it)+", or enter to answer in the pane", "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	if it.Host != "" {
-		m.ShowNotification("That prompt is on another machine: tuios peek-prompt -w HOST:SESSION:WINDOW reads it", "warning", m.Settings.NotificationDuration)
-		return nil
-	}
 	if m.DaemonClient == nil && m.Inbox.call == nil {
 		m.ShowNotification("Reading a prompt needs a client attached to this machine's daemon", "warning", m.Settings.NotificationDuration)
 		return nil
@@ -178,7 +175,7 @@ func (m *OS) inboxPeekRead() tea.Cmd {
 	p.Loading = true
 	p.LoadingSince = time.Now()
 	p.Err = ""
-	call, gen := m.inboxActCaller(), p.gen
+	call, gen := m.callerOn(p.Item.Host), p.gen
 	params := map[string]any{"session": p.Item.Session, "window": p.Item.Window}
 	return func() tea.Msg {
 		raw, err := call("peek-prompt", params, inboxPeekTimeout)
@@ -286,7 +283,7 @@ func (m *OS) inboxAnswer(action, value string, confirmed bool) tea.Cmd {
 	if len(ack) > 0 {
 		params["risk_ack"] = ack
 	}
-	call, gen := m.inboxActCaller(), p.gen
+	call, gen := m.callerOn(p.Item.Host), p.gen
 	return func() tea.Msg {
 		raw, err := call("respond", params, inboxRespondTimeout)
 		if err != nil {
@@ -331,6 +328,16 @@ func capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+func inboxAnswerError(err error, host string) string {
+	if daemonclient.VerbReplyLost(err) {
+		return "The daemon reply was lost. Your answer may have reached the agent. Check the pane before you try again."
+	}
+	if daemonclient.VerbNotSent(err) {
+		return "TUIOS did not send your answer. Check the connection and try again."
+	}
+	return inboxActErr(err, host)
+}
+
 func (m *OS) applyInboxResponded(msg InboxRespondedMsg) tea.Cmd {
 	p := m.Inbox.Peek
 	if p == nil || p.gen != msg.Gen {
@@ -343,23 +350,51 @@ func (m *OS) applyInboxResponded(msg InboxRespondedMsg) tea.Cmd {
 			p.Composing, p.Answer = false, nil
 			return m.inboxPeekRead()
 		}
-		p.Err = "The answer did not go through: " + inboxActErr(msg.Err, m.AttachedHost)
+		p.Err = inboxAnswerError(msg.Err, m.hostOr(p.Item.Host))
+		if daemonclient.VerbReplyLost(msg.Err) {
+			p.Peek.Actions = nil
+			p.Peek.Answerable = false
+			p.Composing, p.Answer = false, nil
+			m.cockpitTouch()
+		}
 		return nil
 	}
 	who := inboxWho(p.Item)
 	text := "Sent " + inboxSentWords(msg.Res.Sent) + " to " + who
+	if directMenu(p.Peek) {
+		switch msg.Action {
+		case harness.ActionApprove:
+			text = "Allowed once for " + who
+		case harness.ActionApproveAlways:
+			text = "Allowed matching commands in this chat for " + who
+		case harness.ActionDeny:
+			text = "Rejected the request from " + who
+		case harness.ActionSkip:
+			text = "Skipped the question from " + who
+		case harness.ActionChoose:
+			text = "Chose option " + msg.Res.Sent + " for " + who
+		}
+	}
 	switch msg.Res.SettledBy {
 	case "timeout":
-		text += ". The prompt is still on the screen"
+		p.Err = "The prompt is still on the screen. Open the pane to answer."
+		p.Peek.Actions = nil
+		p.Peek.Answerable = false
+		m.cockpitTouch()
+		return nil
 	case "gone":
 		text += ". The pane closed"
 	case "prompt":
 		text += ". The prompt is gone"
 	default:
-		text += "; it is " + sidebarStateWords(msg.Res.State) + " now"
+		text += ". The agent is " + sidebarStateWords(msg.Res.State)
 	}
+	m.Inbox.approvals.question = inboxQuestionView{}
 	m.Inbox.Peek = nil
 	m.ShowNotification(text, "info", m.Settings.NotificationDuration)
+	if directMenu(p.Peek) || msg.Res.SettledBy == "prompt" {
+		return m.InboxQuestionFetch()
+	}
 	return nil
 }
 
@@ -383,7 +418,11 @@ func (m *OS) InboxPeekStartText() {
 		return
 	}
 	p.Composing, p.Err = true, ""
-	p.Answer = newLineEditor(inboxPeekAnswerMax, "Type the answer.")
+	hint := "Type the answer."
+	if directMenu(p.Peek) && p.Peek.Kind == harness.PromptKindApproval {
+		hint = "Type the reason for rejecting this request."
+	}
+	p.Answer = newLineEditor(inboxPeekAnswerMax, hint)
 	if m.ProcessingRemoteKeys {
 		p.Answer.MarkAutomated()
 	}

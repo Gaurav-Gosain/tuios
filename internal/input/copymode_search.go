@@ -185,35 +185,44 @@ func executeSearch(cm *terminal.CopyMode, grid terminal.CopyGrid, maxSearchMatch
 		line.fromHistory(cells, width, searchPad(query, width), fold)
 		return line.find(q, i, nil)
 	}
-	if only, ok := narrowedLines(cm, gen, scrollbackLen); ok {
-		for _, i := range only {
-			if total >= maxSearchMatches {
+	only, narrowed := narrowedLines(cm, gen, scrollbackLen)
+	var block [][]terminal.SearchMatch
+	for end := scrollbackLen; end > 0 && total < maxSearchMatches; {
+		if narrowed {
+			if len(only) == 0 {
 				break
 			}
-			term.ScrollbackText(i, i+1, func(i, width int, cells []vt.TextCell) bool {
-				if found := search(i, width, cells); len(found) > 0 {
-					lines = append(lines, found)
-					total += len(found)
-				}
-				return true
-			})
+			end = only[0] + 1
 		}
-	} else {
-		var block [][]terminal.SearchMatch
-		for end := scrollbackLen; end > 0 && total < maxSearchMatches; end -= searchBlock {
-			from := max(end-searchBlock, 0)
-			block = block[:0]
-			term.ScrollbackText(from, end, func(i, width int, cells []vt.TextCell) bool {
-				if found := search(i, width, cells); len(found) > 0 {
-					block = append(block, found)
-				}
-				return true
-			})
-			for k := len(block) - 1; k >= 0 && total < maxSearchMatches; k-- {
-				lines = append(lines, block[k])
-				total += len(block[k])
+		from := max(end-searchBlock, 0)
+		var candidates []int
+		if narrowed {
+			n := 1
+			for n < len(only) && only[n] >= from {
+				n++
 			}
+			candidates, only = only[:n], only[n:]
+			from = candidates[n-1]
 		}
+		block = block[:0]
+		term.ScrollbackText(from, end, func(i, width int, cells []vt.TextCell) bool {
+			if narrowed {
+				last := len(candidates) - 1
+				if last < 0 || i != candidates[last] {
+					return true
+				}
+				candidates = candidates[:last]
+			}
+			if found := search(i, width, cells); len(found) > 0 {
+				block = append(block, found)
+			}
+			return true
+		})
+		for k := len(block) - 1; k >= 0 && total < maxSearchMatches; k-- {
+			lines = append(lines, block[k])
+			total += len(block[k])
+		}
+		end = from
 	}
 	cm.SearchMatches = make([]terminal.SearchMatch, 0, total)
 	for _, line := range slices.Backward(lines) {

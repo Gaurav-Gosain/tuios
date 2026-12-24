@@ -51,12 +51,16 @@ func (m *OS) clearAnswerRefusal() {
 }
 
 func (m *OS) inboxRefusalLines(it session.AttentionItem, width int) []string {
-	r := m.Inbox.approvals.refusal
-	if r.text == "" || it.RequestID == "" || r.requestID != it.RequestID {
-		return nil
+	words := partialPromptWords
+	if !m.inboxPartialPrompt(it) {
+		r := m.Inbox.approvals.refusal
+		if r.text == "" || it.RequestID == "" || r.requestID != it.RequestID {
+			return nil
+		}
+		words = r.text
 	}
 	var lines []string
-	for _, l := range wrapPlain(r.text, max(width, 8)) {
+	for _, l := range wrapPlain(words, max(width, 8)) {
 		lines = append(lines, "  "+l)
 	}
 	return lines
@@ -324,6 +328,11 @@ func inboxReplyExtras(it session.AttentionItem, decision string) map[string]any 
 // or plan (n).
 func (m *OS) InboxDenyReason() (tea.Cmd, bool) {
 	it, ok := m.inboxSelected()
+	if ok {
+		if cmd, handled := m.inboxMenuKey(it, "R"); handled {
+			return cmd, true
+		}
+	}
 	if !ok || !inboxHeld(it) || !slices.Contains(inboxOptions(it), session.ApprovalDeny) {
 		return nil, false
 	}
@@ -497,7 +506,7 @@ func (m *OS) InboxApprovalFetch() tea.Cmd {
 		return nil
 	}
 	it, ok := m.inboxSelected()
-	if !ok || it.Kind != session.AttentionPlan || it.RequestID == "" || it.Host != "" {
+	if !ok || it.Kind != session.AttentionPlan || it.RequestID == "" {
 		return nil
 	}
 	pv := &m.Inbox.approvals.plan
@@ -509,7 +518,7 @@ func (m *OS) InboxApprovalFetch() tea.Cmd {
 	}
 	seen := pv.seenEnd
 	*pv = inboxPlanView{requestID: it.RequestID, sha: it.PlanSHA, loading: true, seenEnd: seen}
-	call, id, sessName := m.inboxActCaller(), it.RequestID, it.Session
+	call, id, sessName := m.callerOn(it.Host), it.RequestID, it.Session
 	return func() tea.Msg {
 		raw, err := call("get-approval", map[string]any{"request_id": id, "session": sessName}, inboxApprovalFetchTimeout)
 		if err != nil {
@@ -736,6 +745,16 @@ func (m *OS) inboxDetailExtra(it session.AttentionItem) (detail func(width int) 
 	switch {
 	case it.Kind == session.AttentionPlan && held:
 		return func(width int) []string { return m.inboxPlanDetail(it, width) }, true
+	case !held && m.inboxPartialPrompt(it):
+		return func(width int) []string {
+			var lines []string
+			for _, s := range []string{printableTitle(it.Summary), partialPromptWords} {
+				for _, l := range wrapPlain(s, max(width-2, 8)) {
+					lines = append(lines, "  "+l)
+				}
+			}
+			return lines
+		}, true
 	case it.Kind == session.AttentionApproval && held && (inboxRisky(it) || it.DenyMessage):
 		now := time.Now()
 		return func(width int) []string {

@@ -97,7 +97,7 @@ func decodeGIF(data []byte, cfg image.Config) (*clip, error) {
 	var comp compositor
 	comp.reset(w, h)
 	for i, fr := range g.Image {
-		if (i+1)*w*h > maxAnimPixels {
+		if i > 0 && (i+1)*w*h > maxAnimPixels {
 			break
 		}
 		dispose := byte(0)
@@ -122,8 +122,7 @@ func decodeGIF(data []byte, cfg image.Config) (*clip, error) {
 
 func (c *clip) add(img image.Image, d time.Duration) {
 	c.frames = append(c.frames, img)
-	c.delays = append(c.delays, d)
-	c.total += d
+	c.addDelay(d)
 }
 
 const (
@@ -188,13 +187,22 @@ func pngChunks(data []byte) ([]pngChunk, bool) {
 	return out, true
 }
 
-func decodeAPNG(data []byte, cfg image.Config) (c *clip, ok bool, err error) {
+type apngFrame struct {
+	w, h, x, y    int
+	delay         time.Duration
+	dispose, over byte
+	data          [][]byte
+}
+
+func (fr *apngFrame) fits(w, h int) bool {
+	return len(fr.data) > 0 && fr.w > 0 && fr.h > 0 && fr.w <= w && fr.h <= h
+}
+
+func apngFrames(data []byte) (frames []*apngFrame, ihdr []byte, shared []pngChunk, err error) {
 	chunks, valid := pngChunks(data)
 	if !valid {
-		return nil, false, nil
+		return nil, nil, nil, nil
 	}
-	var ihdr []byte
-	var shared []pngChunk
 	animated := false
 	for _, ch := range chunks {
 		switch ch.typ {
@@ -210,28 +218,21 @@ func decodeAPNG(data []byte, cfg image.Config) (c *clip, ok bool, err error) {
 		}
 	}
 	if !animated || len(ihdr) != 13 {
-		return nil, false, nil
+		return nil, nil, nil, nil
 	}
-	type frame struct {
-		w, h, x, y    int
-		delay         time.Duration
-		dispose, over byte
-		data          [][]byte
-	}
-	var frames []*frame
-	var cur *frame
+	var cur *apngFrame
 	for _, ch := range chunks {
 		switch ch.typ {
 		case "fcTL":
 			if len(ch.data) < 26 {
-				return nil, true, errors.New("a frame header of the animated PNG is cut")
+				return nil, ihdr, nil, errors.New("a frame header of the animated PNG is cut")
 			}
 			d := ch.data
 			num, den := binary.BigEndian.Uint16(d[20:]), binary.BigEndian.Uint16(d[22:])
 			if den == 0 {
 				den = 100
 			}
-			cur = &frame{
+			cur = &apngFrame{
 				w: int(binary.BigEndian.Uint32(d[4:])), h: int(binary.BigEndian.Uint32(d[8:])),
 				x: int(binary.BigEndian.Uint32(d[12:])), y: int(binary.BigEndian.Uint32(d[16:])),
 				delay:   frameDelay(time.Duration(num) * time.Second / time.Duration(den)),
@@ -248,15 +249,23 @@ func decodeAPNG(data []byte, cfg image.Config) (c *clip, ok bool, err error) {
 			}
 		}
 	}
+	return frames, ihdr, shared, nil
+}
+
+func decodeAPNG(data []byte, cfg image.Config) (c *clip, ok bool, err error) {
+	frames, ihdr, shared, err := apngFrames(data)
+	if ihdr == nil || err != nil {
+		return nil, err != nil, err
+	}
 	w, h := cfg.Width, cfg.Height
 	c = &clip{}
 	var comp compositor
 	comp.reset(w, h)
 	for i, fr := range frames {
-		if len(fr.data) == 0 || fr.w <= 0 || fr.h <= 0 || fr.w > w || fr.h > h {
+		if !fr.fits(w, h) {
 			continue
 		}
-		if (i+1)*w*h > maxAnimPixels {
+		if i > 0 && (i+1)*w*h > maxAnimPixels {
 			break
 		}
 		img, err := png.Decode(bytes.NewReader(framePNG(ihdr, shared, fr.w, fr.h, fr.data)))

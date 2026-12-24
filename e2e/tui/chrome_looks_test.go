@@ -242,7 +242,7 @@ func checkPanelGround(t *testing.T, term *tuitest.Terminal, name string, look ch
 }
 
 func inkExempt(s string) bool {
-	return strings.ContainsAny(s, "█▀▄▌▐■▔▁━─│╭╮╰╯") || strings.ContainsAny(s, overlay.PillCaps)
+	return strings.ContainsAny(s, "█▀▄▌▐■▔▁━─╌│╭╮╰╯") || strings.ContainsAny(s, overlay.PillCaps)
 }
 
 func checkPanelInk(t *testing.T, term *tuitest.Terminal, name, depth string, s tuitest.Screen, r overlayRect, host *shot.Palette) {
@@ -299,7 +299,10 @@ func footerLine(s tuitest.Screen, titleRow, x0, x1 int, colour bool) (int, strin
 	if !colour {
 		x0, x1 = 0, len(line)-1
 		text := s.Line(row)
-		at := strings.LastIndex(text, " c")
+		at := strings.LastIndex(text, " close")
+		if at < 0 {
+			at = strings.LastIndex(text, " cancel")
+		}
 		if at < 0 {
 			at = max(strings.LastIndex(text, "esc"), 0)
 		}

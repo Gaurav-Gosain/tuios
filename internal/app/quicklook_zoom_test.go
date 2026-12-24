@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
+	"tuios.dev/ui/kit"
 )
 
 // TestQuickLookSharpReadAfterAReset zooms a PDF page past its pixels, goes
@@ -22,11 +23,11 @@ func TestQuickLookSharpReadAfterAReset(t *testing.T) {
 	page := &composer.Image{Width: 1120, Height: 560}
 	ql.open, ql.target = true, target
 	ql.res = &quickLookResult{target: target, kind: "pdf", img: page, page: 1, pages: 1, baseW: 1120, baseH: 560}
-	g := quickLookZoomGeom{availW: 100, availH: 30, cw: 8, ch: 16, bw: 1120, bh: 560, fit: 0.7}
+	g := quickLookZoomGeom{kit.ZoomBox{Cols: 100, Rows: 30, CellW: 8, CellH: 16, PicW: 1120, PicH: 560, Fit: 0.7}}
 
 	zoom := func() uint64 {
 		t.Helper()
-		ql.zoom.scale = 2.5
+		ql.zoom.Scale = 2.5
 		if m.quickLookSharpRead(g) == nil {
 			t.Fatal("a zoom past the page's pixels asked for no sharper read")
 		}

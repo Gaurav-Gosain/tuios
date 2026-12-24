@@ -1,8 +1,6 @@
 package main
 
 import (
-	"maps"
-	"sync"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
@@ -12,111 +10,6 @@ type paneMatch struct{ id string }
 
 func paneTransition(id string) ui.ElementTransition {
 	return ui.ElementTransition{Animation: &motionLayout, Colors: true, Match: paneMatch{id}}
-}
-
-var leaseHold struct {
-	mu       sync.Mutex
-	until    time.Time
-	pending  map[*gated]heldAsk
-	timer    *time.Timer
-	deferred map[*gated][4]int
-	released bool
-}
-
-type heldAsk struct {
-	l    [4]int
-	rest bool
-}
-
-func holdLeases(d time.Duration) {
-	leaseHold.mu.Lock()
-	defer leaseHold.mu.Unlock()
-	until := time.Now().Add(d)
-	if until.Before(leaseHold.until) {
-		return
-	}
-	leaseHold.until = until
-	if leaseHold.timer == nil {
-		leaseHold.timer = time.AfterFunc(d, flushLeases)
-	} else {
-		leaseHold.timer.Reset(d)
-	}
-}
-
-func releaseLeases() {
-	leaseHold.mu.Lock()
-	defer leaseHold.mu.Unlock()
-	leaseHold.released = true
-	leaseHold.until = time.Now().Add(leaseSettle)
-	if leaseHold.timer == nil {
-		leaseHold.timer = time.AfterFunc(leaseSettle, flushLeases)
-	} else {
-		leaseHold.timer.Reset(leaseSettle)
-	}
-}
-
-const leaseSettle = 40 * time.Millisecond
-
-func heldLease(g *gated, l [4]int, rest bool) bool {
-	leaseHold.mu.Lock()
-	defer leaseHold.mu.Unlock()
-	if !time.Now().Before(leaseHold.until) {
-		return false
-	}
-	if leaseHold.pending == nil {
-		leaseHold.pending = map[*gated]heldAsk{}
-	}
-	leaseHold.pending[g] = heldAsk{l, rest}
-	return true
-}
-
-func flushLeases() {
-	leaseHold.mu.Lock()
-	if d := time.Until(leaseHold.until); d > 0 {
-		leaseHold.timer.Reset(d)
-		leaseHold.mu.Unlock()
-		return
-	}
-	held := leaseHold.pending
-	leaseHold.pending = nil
-	if leaseHold.deferred == nil {
-		leaseHold.deferred = map[*gated][4]int{}
-	}
-	deferred := leaseHold.deferred
-	send := map[*gated][4]int{}
-	for g, h := range held {
-		delete(deferred, g)
-		if h.rest {
-			send[g] = h.l
-			continue
-		}
-		if end, ok := g.endFor(); ok {
-			send[g] = end
-		} else {
-			deferred[g] = h.l
-		}
-	}
-	if leaseHold.released {
-		maps.Copy(send, deferred)
-		clear(deferred)
-		leaseHold.released = false
-	}
-	leaseHold.mu.Unlock()
-	for g, l := range send {
-		_ = g.send(l)
-	}
-}
-
-func (g *gated) ResizePixels(cols, rows, cellW, cellH int) error {
-	noteCell(cellW, cellH)
-	l := [4]int{cols, rows, cellW, cellH}
-	if heldLease(g, l, !tilesMoving.Load()) {
-		return nil
-	}
-	leaseHold.mu.Lock()
-	delete(leaseHold.deferred, g)
-	leaseHold.mu.Unlock()
-	return g.send(l)
 }
 
 type motionWatch struct {

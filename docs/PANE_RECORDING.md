@@ -71,7 +71,7 @@ snapshot with a `resync` marker.
 ## Who may record
 
 - Your own commands, on this machine, may write anywhere you may.
-- A linked machine needs `files` in its `[hosts]` policy, and its file goes
+- A linked machine needs `list` and `files` in its `[hosts]` policy. Its file goes
   only where a linked file copy may go: the write roots, never a folder that
   holds keys, shell start files or the tuios config. See `files` in
   [CONFIGURATION.md](CONFIGURATION.md).

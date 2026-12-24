@@ -21,19 +21,33 @@ func agyLine(r *reader, line []byte, off int64) (decoded, bool) {
 	switch rec.str("type") {
 	case "USER_INPUT":
 		if e, ok := textEntry(RoleUser, KindText, agyRequest(rec.str("content"))); ok {
+			e.Key = stepID(0)
 			out = append(out, e)
+		} else if r.opts.marks {
+			out = append(out, Entry{Kind: kindHarness, Key: stepID(0), Text: bySystem})
+		}
+	case "SYSTEM_MESSAGE":
+		if r.opts.marks {
+			out = append(out, Entry{Kind: kindHarness, Key: stepID(0), Text: bySystem})
 		}
 	case "PLANNER_RESPONSE":
 		if e, ok := textEntry(RoleAssistant, KindThinking, strings.TrimSpace(rec.str("thinking"))); ok {
 			out = append(out, e)
 		}
 		if e, ok := textEntry(RoleAssistant, KindText, strings.TrimSpace(rec.str("content"))); ok {
+			e.Stage = StageFinal
+			if len(rec.list("tool_calls")) > 0 || rec.str("status") != "DONE" {
+				e.Stage = StageProgress
+			}
 			out = append(out, e)
 		}
 		for i, c := range rec.list("tool_calls") {
 			c := asObj(c)
 			name := c.str("name")
 			out = append(out, callEntry(name, stepID(i+1), agyClass(name), c.obj("args"))...)
+		}
+		if r.opts.marks && strings.HasPrefix(rec.str("status"), "CANCEL") {
+			out = append(out, Entry{Role: RoleUser, Kind: KindInterrupt})
 		}
 	case "GENERIC":
 		text, failed := agyResult(rec.str("content"))

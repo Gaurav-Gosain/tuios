@@ -62,3 +62,15 @@ func TestSmartCase(t *testing.T) {
 		}
 	}
 }
+
+func TestSkipConnectedSocketsWithoutAllocating(t *testing.T) {
+	const rows = "  0: 0100007F:1F90 0100007F:D2F0 01 00000000:00000000 00:00000000 00000000 1000 0 41299 1\n" +
+		"  1: 0100007F:000A 0100007F:D2F0 01 00000000:00000000 00:00000000 00000000 1000 0 41300 1\n"
+	if n := testing.AllocsPerRun(100, func() {
+		if len(parseProcNetTCP(rows)) != 0 {
+			t.Fatal("a connected socket counted as listening")
+		}
+	}); n != 0 {
+		t.Errorf("skipping two connections allocates %g times", n)
+	}
+}

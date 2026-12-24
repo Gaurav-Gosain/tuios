@@ -33,7 +33,7 @@ func (t *GhosttyTerminal) saveCursorShadowLocked() {
 	c.PendingWrap, _ = t.term.CursorPendingWrap()
 	c.Origin, _ = t.term.Mode(gh.ModeOrigin)
 	if gs, err := t.term.CursorSGRStyle(); err == nil && gs != nil {
-		c.Pen = t.convertStyle(gs)
+		c.Pen = t.convertCellStyle(gs, nil, true)
 	}
 	t.savedCur[t.liveScreenLocked()] = c
 }

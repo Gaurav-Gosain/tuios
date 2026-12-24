@@ -200,6 +200,12 @@ platform where the daemon cannot read the peer's pid, the `tuios` CLI reads it
 and then presents `$TUIOS_PANE_ID` and `$TUIOS_PANE_TOKEN` on every
 connection it opens from a pane. It is absent from an older daemon.
 
+`link_allow` lists the kinds of call that the link policy allows, such as
+`["list", "mail"]`, and `link_table` names the config table that sets the list,
+such as `[hosts.laptop]`. They are present only on a connection from another
+machine. A client reads them to say what it may do before the person tries it.
+They are absent from an older daemon.
+
 `load` is the machine's load: `cores`, `load1` (the one-minute load
 average), `mem_pct` (memory in use, Linux only), `agents_working` and
 `load_ok`. `load_ok` is false when the daemon could not read the load, as on
@@ -211,7 +217,7 @@ with no call of its own. It is absent from an older daemon.
 
 `instance` is an id for the running daemon image. It changes when a live upgrade execs another binary, while `pid` stays the same.
 
-`handoff` is the live handoff manifest version this image writes: a binary that `daemon-upgrade` names must read it, which `<binary> daemon handoff-accepts` says. `tuios daemon upgrade` checks it before it calls the verb, since the CLI may be another build than the daemon. It is absent from an older daemon, which writes version 2 or 3.
+`handoff` is the live handoff manifest version this image writes: a binary that `daemon-upgrade` names must read it, which `<binary> daemon handoff-accepts` says. `tuios daemon upgrade` checks it before it calls the verb, since the CLI may be another build than the daemon. It is absent from a daemon older than v0.14.0. One with `daemon-upgrade`, v0.13.0 to v0.13.3, writes version 3, and `tuios daemon upgrade --check` reads that from the presence of the verb.
 
 `upgrade` is present only on an image that took its panes over in a live upgrade (see [daemon-upgrade](#daemon-upgrade)), and says what the handoff measured: `from` (the build the panes came from), `panes`, `manifest_bytes`, `preflight_ms`, `quiesce_ms`, `capture_ms`, `pending_max`, `pending_total` (bytes the programs wrote while their panes were stopped), `stopped_at` (Unix nanoseconds), `apply_ms`, `apply_heap_start`, `apply_peak_heap_inuse`, `apply_heap_end`, `paused_ms`, `fallback`, set when the new binary could not take the panes over and the binary that was running took them back, and `recovered`, set with `fallback` when the new image died before it was up and the handoff's keeper started the binary that was running in its place, under the keeper's pid.
 
@@ -471,6 +477,25 @@ class has none of the three fields.
 link: the handshake, then the heartbeat. A link that carries traffic is not
 pinged, so its heartbeat now pings once the load is older than a minute. The
 fields are absent until a hello from the host carried a load.
+
+**list-hosts reports the path of a TRP link.** The row of a TRP host that is
+up has a `path` object. `carrier` is `quic` or `tcp`, and `remote` is the
+address that the packets go to. `rtt_ms` is the round trip now, and
+`min_rtt_ms` is the lowest one on this connection. `packets_sent` and
+`packets_lost` count from the start of the connection. They are absent on
+TCP. While this machine sends a copy to the host, `copy_rate` is the rate that
+the link allows copies, in bytes a second. `copy_delay_ms` is the delay that
+the link treats as part of the path. A `copy_rate` far below the speed of the
+network shows that the link holds copies back. `path` is absent for an SSH
+host, and in an answer to another machine.
+
+**list-hosts says how Tailscale reaches a host.** The row of a host that is up
+has a `route` object when its link uses a Tailscale address. `via` is `direct`,
+`relay` or `peer_relay`. `relay` names the relay, `addr` is the address of a
+direct path, and `asked_at` is the time of the answer. `list-hosts` takes
+`route`, which asks Tailscale again first. A copy that is slow and goes through
+a relay has a `relay` object in its transfer row, with `host` and `via`. An
+answer to another machine has no `route`.
 
 **send-agent-message takes a message in parts.** `text` is no longer
 required when `parts` is given. `parts` is the form `queue-prompt` takes. A
@@ -1018,7 +1043,9 @@ daemon's `humanNonceFor` (`internal/session/human_sender.go`). The verbs are
   `list-push` and `remove-push` are such acts.
 - The sender rules apply to both kinds: the caller is outside every pane,
   comes over the same kind of connection, and is the process that holds the
-  nonce when the kernel gives the process ids.
+  nonce when the kernel gives the process ids. The TRP server carries the
+  links of many machines in one process. It names each link to the daemon,
+  and a nonce from one link is refused on another.
 
 **A process inside a pane cannot act as the person.** The daemon reads the
 pid of every caller from its socket (`SO_PEERCRED` on Linux, `LOCAL_PEERPID`
@@ -1117,6 +1144,59 @@ without attaching. What changes for an existing caller:
   [a prompt drawn as a dialog](AGENT_STATE.md#a-prompt-drawn-as-a-dialog)).
   An older build ignores them. The bundled Crush manifest uses them and
   declares answers for its permission dialog.
+
+**A lead answers for its children.** The new verb
+[set-lead-answers](#set-lead-answers) lets a pane answer prompts of the agents
+it started. It is off for every pane. What changes for an existing caller:
+
+- An `approval` item gains `lead_offer`, the name of the agent that started the
+  pane, while its start-up prompt could be that agent's to answer.
+- `list-windows` and `pane-grants` gain `lead_answers`.
+- `agent-activity` gains the kind `answer`.
+- A manifest's `needs_input` rule gains the optional key `asks` (see
+  [what a prompt asks](AGENT_STATE.md#what-a-prompt-asks)). An older build
+  ignores it.
+
+**An agent that ended with no request.** When an agent that a lead started is
+killed or crashes, its pane stays, the lead gets one message, and the Inbox gets
+a `resume` item. What changes for an existing caller:
+
+- A `resume` item gains `ended` (why the agent ended), `batch` (the same on the
+  items of agents that ended together) and `waits_for` (`memory` or `turn`).
+- `resume-agent` answers `typed: false` with `waits_for` when the resume runs
+  later, with `memory` when memory is low. It names the options it leaves out in
+  `left_out`. It refuses an agent with `forbidden` when options are left out or
+  when the resumed agent has a wider permission mode than the caller.
+- `start-agent`, `delegate` and `fan` take `low_memory`. Without it, a call from
+  an agent is refused with `not_ready` while memory is low.
+- `list-agents` gains `memory` while memory is low.
+
+**An agent asks the person for access.** The new verbs
+[request-access](#request-access), [list-access](#list-access) and
+[remove-access](#remove-access) put a request for access in front of the person.
+What changes for an existing caller:
+
+- An `ask` item gains `access`: who asks, for what, the reason, and what it
+  means. Such an item is answered as a live upgrade is, only with
+  `upgrade_dialog` from a client attached on this machine.
+- In `access`, `who` is the program and the pane as tuios knows them. The item's
+  `name` is what the pane calls itself. `name_warnings` holds plain warnings
+  about it. `agents` lists the agents whose prompts the answer covers.
+- `answer-ask` gains `prompts`, each as `WINDOW:PROMPT` from `agents`. An
+  answer whose `prompts` are not the agents that wait gives `applied` false with
+  reason `changed`.
+- A `forbidden` refusal for a missing grant names `request-access` in its hint.
+
+**Trust per repository.** The new verb [trusted-repos](#trusted-repos) lists,
+adds and removes the repositories whose work folders start trusted. The list is
+empty at first. What changes for an existing caller:
+
+- An `approval` item gains `trust_offer` while it is a folder trust prompt:
+  `prompt_id`, and `repo` and `name` when the repository can be trusted.
+- `agent-activity` gains the kind `trust`.
+- A manifest's `needs_input` rule gains the optional key `folder_trust`, and its
+  `[launch]` table gains `trust_args` and `trust_flag_once`. An older build
+  ignores them.
 
 **Approvals answered from the Inbox.** The new verbs `request-approval` and
 `reply-approval` let a harness hook hold a permission prompt until the person
@@ -1678,6 +1758,11 @@ has no queue until something is queued. For one that does:
   took the message after all: it turns `working`, or its screen shows a turn
   running with its input box empty. A finished turn or a `needs_input` does
   not drop the message, since it may still be in the box.
+- An entry of `list-queued` has `waits`, the reason, while tuios holds it for
+  a menu, a prompt, a pane that is too small or text in the prompt box. After
+  ten minutes the pane gets an Inbox question that starts with "Your queued
+  message waits: " and holds the reason. A draft has its own question. The
+  question closes when the message is typed or leaves the queue.
 - `[agents.queue] max` is read at start and again when the config file
   changes.
 - One message per rest holds across an emptied queue: a message queued just
@@ -1939,7 +2024,7 @@ Over a link, these verbs need `list`.
 
 ### Agents and messages
 
-[`list-agents`](protocol-verbs.md#list-agents), [`get-agent-state`](protocol-verbs.md#get-agent-state), [`set-agent-state`](protocol-verbs.md#set-agent-state), [`explain-agent-detect`](protocol-verbs.md#explain-agent-detect), [`agent-hook-event`](protocol-verbs.md#agent-hook-event), [`agent-statusline-event`](protocol-verbs.md#agent-statusline-event), [`explain-agent-screen`](protocol-verbs.md#explain-agent-screen), [`send-agent-message`](protocol-verbs.md#send-agent-message), [`read-agent-messages`](protocol-verbs.md#read-agent-messages), [`ask-agent`](protocol-verbs.md#ask-agent), [`ask-human`](protocol-verbs.md#ask-human), [`set-agent-meta`](protocol-verbs.md#set-agent-meta), [`set-agent-session`](protocol-verbs.md#set-agent-session), [`report-agent-activity`](protocol-verbs.md#report-agent-activity), [`agent-mail-notice`](protocol-verbs.md#agent-mail-notice), [`artifact-list`](protocol-verbs.md#artifact-list), [`agent-transcript`](protocol-verbs.md#agent-transcript), [`start-agent`](protocol-verbs.md#start-agent), [`resume-agent`](protocol-verbs.md#resume-agent), [`agent-activity`](protocol-verbs.md#agent-activity), [`resolve-pane`](protocol-verbs.md#resolve-pane), [`pane-grants`](protocol-verbs.md#pane-grants), [`set-pane-grants`](protocol-verbs.md#set-pane-grants), [`restrict-connection`](protocol-verbs.md#restrict-connection), [`list-conversations`](protocol-verbs.md#list-conversations), [`forget-conversation`](protocol-verbs.md#forget-conversation).
+[`list-agents`](protocol-verbs.md#list-agents), [`read-agent`](protocol-verbs.md#read-agent), [`get-agent-state`](protocol-verbs.md#get-agent-state), [`set-agent-state`](protocol-verbs.md#set-agent-state), [`explain-agent-detect`](protocol-verbs.md#explain-agent-detect), [`agent-hook-event`](protocol-verbs.md#agent-hook-event), [`agent-statusline-event`](protocol-verbs.md#agent-statusline-event), [`explain-agent-screen`](protocol-verbs.md#explain-agent-screen), [`send-agent-message`](protocol-verbs.md#send-agent-message), [`read-agent-messages`](protocol-verbs.md#read-agent-messages), [`ask-agent`](protocol-verbs.md#ask-agent), [`ask-human`](protocol-verbs.md#ask-human), [`set-agent-meta`](protocol-verbs.md#set-agent-meta), [`set-agent-session`](protocol-verbs.md#set-agent-session), [`report-agent-activity`](protocol-verbs.md#report-agent-activity), [`agent-mail-notice`](protocol-verbs.md#agent-mail-notice), [`artifact-list`](protocol-verbs.md#artifact-list), [`agent-transcript`](protocol-verbs.md#agent-transcript), [`start-agent`](protocol-verbs.md#start-agent), [`resume-agent`](protocol-verbs.md#resume-agent), [`agent-activity`](protocol-verbs.md#agent-activity), [`resolve-pane`](protocol-verbs.md#resolve-pane), [`pane-grants`](protocol-verbs.md#pane-grants), [`set-pane-grants`](protocol-verbs.md#set-pane-grants), [`set-lead-answers`](protocol-verbs.md#set-lead-answers), [`let-lead-answer`](protocol-verbs.md#let-lead-answer), [`request-access`](protocol-verbs.md#request-access), [`list-access`](protocol-verbs.md#list-access), [`remove-access`](protocol-verbs.md#remove-access), [`trusted-repos`](protocol-verbs.md#trusted-repos), [`restrict-connection`](protocol-verbs.md#restrict-connection), [`list-conversations`](protocol-verbs.md#list-conversations), [`forget-conversation`](protocol-verbs.md#forget-conversation).
 
 ### The Inbox, the queue and review
 
@@ -1971,11 +2056,11 @@ Rex servers: [`list-rex`](protocol-verbs.md#list-rex), [`rex-pane`](protocol-ver
 
 These verbs act on the files of the machine whose daemon answers them. To reach the files of another machine, send them on a connection from `open-host-connection`. That machine's [`files` policy](CONFIGURATION.md#files-over-a-link) then decides. Every path is absolute or starts with `~`. A pane needs the `admin` grant to use them.
 
-[`file-stat`](protocol-verbs.md#file-stat), [`file-list`](protocol-verbs.md#file-list), [`file-read`](protocol-verbs.md#file-read), [`file-hash`](protocol-verbs.md#file-hash), [`file-walk`](protocol-verbs.md#file-walk), [`file-mkdir`](protocol-verbs.md#file-mkdir), [`file-rename`](protocol-verbs.md#file-rename), [`file-remove`](protocol-verbs.md#file-remove), [`file-trash`](protocol-verbs.md#file-trash), [`file-untrash`](protocol-verbs.md#file-untrash), [`open-file-stream`](protocol-verbs.md#open-file-stream), [`file-commit`](protocol-verbs.md#file-commit), [`file-drop-dir`](protocol-verbs.md#file-drop-dir), [`transfer-start`](protocol-verbs.md#transfer-start), [`transfer-list`](protocol-verbs.md#transfer-list), [`transfer-pause`](protocol-verbs.md#transfer-pause).
+[`file-stat`](protocol-verbs.md#file-stat), [`file-list`](protocol-verbs.md#file-list), [`file-read`](protocol-verbs.md#file-read), [`file-hash`](protocol-verbs.md#file-hash), [`file-find`](protocol-verbs.md#file-find), [`file-walk`](protocol-verbs.md#file-walk), [`file-mkdir`](protocol-verbs.md#file-mkdir), [`file-rename`](protocol-verbs.md#file-rename), [`file-remove`](protocol-verbs.md#file-remove), [`file-trash`](protocol-verbs.md#file-trash), [`file-untrash`](protocol-verbs.md#file-untrash), [`open-file-stream`](protocol-verbs.md#open-file-stream), [`file-commit`](protocol-verbs.md#file-commit), [`file-drop-dir`](protocol-verbs.md#file-drop-dir), [`transfer-start`](protocol-verbs.md#transfer-start), [`transfer-list`](protocol-verbs.md#transfer-list), [`transfer-pause`](protocol-verbs.md#transfer-pause).
 
 A copy goes on after the client exits, after a dropped link and after a daemon restart. Each file is checked with sha256 before it is put in place, and keeps the permission bits and modification time of the original. A destination that exists answers `file_exists` unless the call passes `conflict`: `replace`, `keep-both`, `merge` (a folder into a folder) or `fail`. With `move`, the original is removed after every file is checked. Links, named pipes, sockets and devices in a folder are not copied. The row counts them in `skipped`. See [Remote Hosts](https://tuios.dev/docs/remote-hosts#copy-files-between-machines).
 
-More verbs, `open-pane`, `pane-agent`, `pane-cwd`, `resize-pane`, `read-dir`, `wait-dir`, `close-pane`, `pane-calls`, `paste-pane-image` and `link-peer`, are what one daemon calls on another to run a window's process on a different machine. You do not normally call them yourself.
+More verbs, `open-pane`, `pane-agent`, `pane-cwd`, `pane-ports`, `resize-pane`, `read-dir`, `wait-dir`, `close-pane`, `pane-calls`, `paste-pane-image` and `link-peer`, are what one daemon calls on another to run a window's process on a different machine. You do not normally call them yourself.
 
 With `[agents] enabled = false`, every agent verb fails with `agents_disabled`, and so do the agent conditions of `wait-for`. See [Turn off agent features](https://tuios.dev/docs/agents-off).
 
@@ -1991,7 +2076,7 @@ Named holds that every session of the daemon sees, such as a quiet window for ti
 
 ### Other verbs
 
-[`agent-message-receipts`](protocol-verbs.md#agent-message-receipts), [`agent-preset`](protocol-verbs.md#agent-preset), [`agent-readiness`](protocol-verbs.md#agent-readiness), [`clear-history`](protocol-verbs.md#clear-history), [`close-pane`](protocol-verbs.md#close-pane), [`daemon-upgrade`](protocol-verbs.md#daemon-upgrade), [`daemon-upgrade-check`](protocol-verbs.md#daemon-upgrade-check), [`delegate`](protocol-verbs.md#delegate), [`delete-buffer`](protocol-verbs.md#delete-buffer), [`drop-files`](protocol-verbs.md#drop-files), [`exec`](protocol-verbs.md#exec), [`file-abort`](protocol-verbs.md#file-abort), [`file-check`](protocol-verbs.md#file-check), [`get-keep-awake`](protocol-verbs.md#get-keep-awake), [`get-note`](protocol-verbs.md#get-note), [`host-speed-test`](protocol-verbs.md#host-speed-test), [`judge-fan`](protocol-verbs.md#judge-fan), [`link-peer`](protocol-verbs.md#link-peer), [`list-buffers`](protocol-verbs.md#list-buffers), [`list-pipe-panes`](protocol-verbs.md#list-pipe-panes), [`list-push`](protocol-verbs.md#list-push), [`list-recordings`](protocol-verbs.md#list-recordings), [`list-routes`](protocol-verbs.md#list-routes), [`mark-recording`](protocol-verbs.md#mark-recording), [`open-pane`](protocol-verbs.md#open-pane), [`open-tree-stream`](protocol-verbs.md#open-tree-stream), [`pane-agent`](protocol-verbs.md#pane-agent), [`pane-calls`](protocol-verbs.md#pane-calls), [`pane-cwd`](protocol-verbs.md#pane-cwd), [`pane-kitty-medium`](protocol-verbs.md#pane-kitty-medium), [`paste-buffer`](protocol-verbs.md#paste-buffer), [`paste-pane-image`](protocol-verbs.md#paste-pane-image), [`pipe-pane`](protocol-verbs.md#pipe-pane), [`place-agent`](protocol-verbs.md#place-agent), [`plugin-cell`](protocol-verbs.md#plugin-cell), [`plugin-confirm`](protocol-verbs.md#plugin-confirm), [`plugin-notify`](protocol-verbs.md#plugin-notify), [`port-connect`](protocol-verbs.md#port-connect), [`rail-pane`](protocol-verbs.md#rail-pane), [`read-dir`](protocol-verbs.md#read-dir), [`record-pane`](protocol-verbs.md#record-pane), [`remove-push`](protocol-verbs.md#remove-push), [`report-program-status`](protocol-verbs.md#report-program-status), [`resize-pane`](protocol-verbs.md#resize-pane), [`resize-window`](protocol-verbs.md#resize-window), [`retry-host`](protocol-verbs.md#retry-host), [`run-task-verify`](protocol-verbs.md#run-task-verify), [`set-agent-quiet`](protocol-verbs.md#set-agent-quiet), [`set-buffer`](protocol-verbs.md#set-buffer), [`set-fan-verdict`](protocol-verbs.md#set-fan-verdict), [`set-keep-awake`](protocol-verbs.md#set-keep-awake), [`set-note`](protocol-verbs.md#set-note), [`set-session-order`](protocol-verbs.md#set-session-order), [`set-task-dispatch`](protocol-verbs.md#set-task-dispatch), [`show-buffer`](protocol-verbs.md#show-buffer), [`speed-test`](protocol-verbs.md#speed-test), [`stop-pipe-pane`](protocol-verbs.md#stop-pipe-pane), [`stop-recording`](protocol-verbs.md#stop-recording), [`swap-window`](protocol-verbs.md#swap-window), [`tml-close`](protocol-verbs.md#tml-close), [`tml-get`](protocol-verbs.md#tml-get), [`tml-input`](protocol-verbs.md#tml-input), [`tml-list`](protocol-verbs.md#tml-list), [`tml-open`](protocol-verbs.md#tml-open), [`tml-patch`](protocol-verbs.md#tml-patch), [`tml-place`](protocol-verbs.md#tml-place), [`tml-replace`](protocol-verbs.md#tml-replace), [`tml-validate`](protocol-verbs.md#tml-validate), [`transfer-answer`](protocol-verbs.md#transfer-answer), [`transfer-cancel`](protocol-verbs.md#transfer-cancel), [`transfer-clear`](protocol-verbs.md#transfer-clear), [`transfer-resume`](protocol-verbs.md#transfer-resume), [`wait-dir`](protocol-verbs.md#wait-dir), [`zoom-window`](protocol-verbs.md#zoom-window).
+[`agent-message-receipts`](protocol-verbs.md#agent-message-receipts), [`agent-preset`](protocol-verbs.md#agent-preset), [`agent-readiness`](protocol-verbs.md#agent-readiness), [`clear-history`](protocol-verbs.md#clear-history), [`close-pane`](protocol-verbs.md#close-pane), [`daemon-upgrade`](protocol-verbs.md#daemon-upgrade), [`daemon-upgrade-check`](protocol-verbs.md#daemon-upgrade-check), [`delegate`](protocol-verbs.md#delegate), [`delete-buffer`](protocol-verbs.md#delete-buffer), [`drop-files`](protocol-verbs.md#drop-files), [`exec`](protocol-verbs.md#exec), [`file-abort`](protocol-verbs.md#file-abort), [`file-check`](protocol-verbs.md#file-check), [`get-keep-awake`](protocol-verbs.md#get-keep-awake), [`get-note`](protocol-verbs.md#get-note), [`host-speed-test`](protocol-verbs.md#host-speed-test), [`judge-fan`](protocol-verbs.md#judge-fan), [`link-peer`](protocol-verbs.md#link-peer), [`list-buffers`](protocol-verbs.md#list-buffers), [`list-pipe-panes`](protocol-verbs.md#list-pipe-panes), [`list-push`](protocol-verbs.md#list-push), [`list-recordings`](protocol-verbs.md#list-recordings), [`list-routes`](protocol-verbs.md#list-routes), [`mark-recording`](protocol-verbs.md#mark-recording), [`open-pane`](protocol-verbs.md#open-pane), [`open-tree-stream`](protocol-verbs.md#open-tree-stream), [`pane-agent`](protocol-verbs.md#pane-agent), [`pane-calls`](protocol-verbs.md#pane-calls), [`pane-cwd`](protocol-verbs.md#pane-cwd), [`pane-kitty-medium`](protocol-verbs.md#pane-kitty-medium), [`pane-ports`](protocol-verbs.md#pane-ports), [`paste-buffer`](protocol-verbs.md#paste-buffer), [`paste-pane-image`](protocol-verbs.md#paste-pane-image), [`pipe-pane`](protocol-verbs.md#pipe-pane), [`place-agent`](protocol-verbs.md#place-agent), [`plugin-cell`](protocol-verbs.md#plugin-cell), [`plugin-confirm`](protocol-verbs.md#plugin-confirm), [`plugin-notify`](protocol-verbs.md#plugin-notify), [`port-connect`](protocol-verbs.md#port-connect), [`rail-pane`](protocol-verbs.md#rail-pane), [`read-dir`](protocol-verbs.md#read-dir), [`record-pane`](protocol-verbs.md#record-pane), [`remove-push`](protocol-verbs.md#remove-push), [`report-program-status`](protocol-verbs.md#report-program-status), [`resize-pane`](protocol-verbs.md#resize-pane), [`resize-window`](protocol-verbs.md#resize-window), [`retry-host`](protocol-verbs.md#retry-host), [`run-task-verify`](protocol-verbs.md#run-task-verify), [`set-agent-quiet`](protocol-verbs.md#set-agent-quiet), [`set-buffer`](protocol-verbs.md#set-buffer), [`set-fan-verdict`](protocol-verbs.md#set-fan-verdict), [`set-keep-awake`](protocol-verbs.md#set-keep-awake), [`set-note`](protocol-verbs.md#set-note), [`set-session-order`](protocol-verbs.md#set-session-order), [`set-task-dispatch`](protocol-verbs.md#set-task-dispatch), [`show-buffer`](protocol-verbs.md#show-buffer), [`speed-test`](protocol-verbs.md#speed-test), [`stop-pipe-pane`](protocol-verbs.md#stop-pipe-pane), [`stop-recording`](protocol-verbs.md#stop-recording), [`swap-window`](protocol-verbs.md#swap-window), [`tml-close`](protocol-verbs.md#tml-close), [`tml-get`](protocol-verbs.md#tml-get), [`tml-input`](protocol-verbs.md#tml-input), [`tml-list`](protocol-verbs.md#tml-list), [`tml-open`](protocol-verbs.md#tml-open), [`tml-patch`](protocol-verbs.md#tml-patch), [`tml-place`](protocol-verbs.md#tml-place), [`tml-replace`](protocol-verbs.md#tml-replace), [`tml-validate`](protocol-verbs.md#tml-validate), [`transfer-answer`](protocol-verbs.md#transfer-answer), [`transfer-cancel`](protocol-verbs.md#transfer-cancel), [`transfer-clear`](protocol-verbs.md#transfer-clear), [`transfer-resume`](protocol-verbs.md#transfer-resume), [`wait-dir`](protocol-verbs.md#wait-dir), [`zoom-window`](protocol-verbs.md#zoom-window).
 
 ## Examples
 
@@ -2042,7 +2127,7 @@ printf '{"verb":"subscribe","params":{"types":["bell","window-exit"]}}\n' | nc -
 | `prompt_changed` | `respond` pressed nothing: the pane is not on `needs_input`, no rule reads its prompt now, the prompt is not the one `prompt_id` names, or another client already answered it. Read it again with `peek-prompt`. |
 | `no_keyboard` | The target is the person's inbox, `human`, which has no pane to type into. |
 | `confirm_required` | A write by `select`, or a `ship-push` or `ship-pr`, sent nothing: it carried no `confirm` token, or a token for something other than what would be sent now. The hint lists the panes, or what the push would send, in `available`, and carries the token in `confirm`. |
-| `no_transcript` | `agent-transcript` found no transcript for the pane: it is not joined to one, or the file is gone. Nothing was read. |
+| `no_transcript` | `agent-transcript` found no transcript for the pane: it is not joined to one, or the file is gone. `read-agent` found no conversation of the agent in the pane. Nothing was read. |
 | `unsupported_harness` | `agent-transcript` cannot read the transcript of the pane's harness. Supported readers are listed under [agent-transcript](#agent-transcript). |
 | `forbidden` | The caller may not do what it asked. A process inside a pane of this daemon cannot send or ask as `human`, and a machine linked to this one cannot call what its link policy does not grant; the hint names the capability and the `[hosts]` table that grants it. Nothing was done. |
 | `protocol_mismatch` | The caller's protocol version is outside the range this daemon serves. Only `hello` produces it. |
@@ -2053,6 +2138,7 @@ printf '{"verb":"subscribe","params":{"types":["bell","window-exit"]}}\n' | nc -
 | `upgrade_refused` | `daemon-upgrade` did not start: the new binary failed the preflight, the daemon holds something a live upgrade cannot hand over (a pane on another machine, a running fan check, a capturing popup, a hook or a plugin command), or this platform cannot hand off. Nothing was changed. The message says which. |
 | `upgrade_not_answered` | `daemon-upgrade` from a pane got no answer: nobody answered the dialog at an attached client within 60 seconds, or it closed with no answer. Nothing was changed. Call again and ask the person to choose Yes, or run the upgrade from a terminal outside tuios. |
 | `daemon_upgrading` | A live upgrade replaced the daemon's image while it worked on, or waited in, this call. The connection closes after it. A call that reads or waits can be made again: the new image answers, with the same panes. A call that changes something, such as `fan` or `send-text`, may have partly run, so check what it did before calling again. |
+| `upgrade_try_again` | A live upgrade was under way when this call came, and the daemon did not run it. Nothing was done. The connection closes after it. Make the call again on a new connection: the upgraded daemon answers it. A `tuios` command does this by itself. |
 | `internal` | An unexpected server side failure. |
 | `not_worktree` | The session is not in a git worktree, so there is nothing to remove or diff. |
 | `worktree_dirty` | remove-worktree refused: the worktree holds uncommitted changes and neither `stash` nor `force` was passed. Nothing was removed. |
@@ -2355,7 +2441,7 @@ The daemon first runs `<binary> daemon handoff-accepts`, which prints the handof
  "panes": 4, "manifest_bytes": 35123, "clients": 2, "preflight_ms": 41}}
 ```
 
-`handoff` is the manifest version, and `clients` the attached TUI clients that will be dropped. After the answer, every TUI client is sent `MsgDaemonUpgrading` (the binary message after `MsgPluginApprovals`, payload `{Version}`, the build the daemon is becoming; a client that does not know it ignores it) and dropped; a client then dials again and attaches to its session on the new image, and a client whose wire protocol the new image does not serve is refused at its hello as on any connection, every other call still running or waiting ends with `daemon_upgrading`, and the daemon execs the binary. The socket stays open: a call made during the swap waits in its backlog and the new image answers it. Call `hello` until `instance` changes; its `upgrade` field says what the handoff measured, `fallback` is set when the new binary could not take the panes over and the binary that was running took them back, and `recovered` too when the new image died first and the handoff's keeper started that binary under a new pid. The keeper is a process the daemon starts before it pauses the panes, holding a copy of their descriptors until the new image is up.
+`handoff` is the manifest version, and `clients` the attached TUI clients that will be dropped. After the answer, every TUI client is sent `MsgDaemonUpgrading` (the binary message after `MsgPluginApprovals`, payload `{Version}`, the build the daemon is becoming; a client that does not know it ignores it) and dropped; a client then dials again and attaches to its session on the new image, and a client whose wire protocol the new image does not serve is refused at its hello as on any connection, every other call still running or waiting ends with `daemon_upgrading`, a call that came after the daemon stopped taking requests ends with `upgrade_try_again` and did not run, and the daemon execs the binary. The socket stays open: a call made during the swap waits in its backlog and the new image answers it. Call `hello` until `instance` changes; its `upgrade` field says what the handoff measured, `fallback` is set when the new binary could not take the panes over and the binary that was running took them back, and `recovered` too when the new image died first and the handoff's keeper started that binary under a new pid. The keeper is a process the daemon starts before it pauses the panes, holding a copy of their descriptors until the new image is up.
 
 Refused with `upgrade_refused`, and nothing changed, on Windows, in a daemon embedded in another program (`tuios-web`, the SSH server), in `tuios-server`, while a pane runs here for another machine or a window's process runs on another machine, and while a `fan verify` check or a popup with `capture_stdout` runs. A second call while an upgrade runs answers `busy`. Refused with `forbidden` over a link, on a restricted connection, and to a plugin, whatever its grants: the binary named runs as the daemon, which holds every pane's terminal and the key that signs every pane's token. A caller inside a pane of this daemon waits for the person instead. With no attached client that could answer, or the agent features off, it is refused at once and the binary is never run. Otherwise the file is pinned, and after the preflight, which must have run that same file, the daemon opens an ask with the answers `No` and `Yes`, whose attention item carries `upgrade` (`binary`, the full path, and `version`), and every attached client shows it as a dialog. Only `answer-ask` with a live attach nonce and `upgrade_dialog: true`, from outside every pane and not over a link, answers it: a client sends `upgrade_dialog` only from its dialog, and `gui-bridge` drops it. `Yes` goes on with the upgrade of that very file: one replaced or written to since, by its device, inode, size, modification time and, on Linux and macOS, change time, is refused; 60 seconds without an answer, or a dialog that closes with no answer, refuses with `upgrade_not_answered`. Anything else, no attached client that could answer, or the agent features off refuses with `forbidden`. The message says which and what to do next, and nothing changes. The call blocks while it waits.
 
@@ -2412,9 +2498,9 @@ What a restricted connection may call:
 
 | Class | Verbs | Under `own` | Under `read_only` |
 |---|---|---|---|
-| open | `hello`, `list-verbs`, `unsubscribe`, `restrict-connection`, `artifact-list`, `list-keys`, `pane-grants`, `tml-get`, `tml-validate`, `check-hold`, `list-holds`, `trp-pin`, `rex-pane`, `restrict-to-grants` (refused once the connection is restricted) | allowed | allowed |
+| open | `hello`, `list-verbs`, `unsubscribe`, `restrict-connection`, `artifact-list`, `list-keys`, `pane-grants`, `tml-get`, `tml-validate`, `check-hold`, `list-holds`, `trp-pin`, `rex-pane`, `request-access`, `restrict-to-grants` (refused once the connection is restricted) | allowed | allowed |
 | across sessions | `list-sessions`, `list-clients`, `list-attention`, `list-slow-commands`, `list-conversations`, `list-worktrees`, `list-hosts`, `list-host-sessions`, `list-host-agents`, `list-rex`, `list-themes`, `list-glyphs`, `list-hooks`, `get-keep-awake`, `list-recordings`, `list-pipe-panes`, `list-routes`, `search-panes` | `forbidden` | allowed |
-| read one session | `session-info`, `list-windows`, `get-window`, `list-workspaces`, `layout-tree`, `capture-pane`, `get-agent-state`, `list-agents`, `wait-for`, `subscribe`, `peek-prompt`, `read-agent-messages`, `explain-agent-screen`, `list-options`, `get-option`, `stash-list`, `stash-get`, `ssh-agent-path`, `display-env`, `agent-activity`, `agent-message-receipts`, `checkpoint-diff`, `command-history`, `time-marks`, `compare-fan`, `get-approval`, `get-note`, `get-task`, `get-task-attachment`, `get-task-dispatch`, `list-checkpoints`, `list-ports`, `list-queued`, `list-tasks`, `review-diff`, `ship-status`, `stream-pane`, `report-viewer`, `tml-list`, `list-programs`, `pane-history`, `pane-usage` | session in reach | allowed |
+| read one session | `session-info`, `list-windows`, `get-window`, `list-workspaces`, `layout-tree`, `capture-pane`, `get-agent-state`, `list-agents`, `wait-for`, `subscribe`, `peek-prompt`, `read-agent`, `read-agent-messages`, `explain-agent-screen`, `list-options`, `get-option`, `stash-list`, `stash-get`, `ssh-agent-path`, `display-env`, `agent-activity`, `agent-message-receipts`, `checkpoint-diff`, `command-history`, `time-marks`, `compare-fan`, `get-approval`, `get-note`, `get-task`, `get-task-attachment`, `get-task-dispatch`, `list-checkpoints`, `list-ports`, `list-queued`, `list-tasks`, `review-diff`, `ship-status`, `stream-pane`, `report-viewer`, `tml-list`, `list-programs`, `pane-history`, `pane-usage` | session in reach | allowed |
 | own pane's record | `set-agent-state`, `set-agent-meta`, `set-agent-session`, `report-agent-activity`, `agent-hook-event`, `agent-statusline-event`, `report-program-status`, `agent-mail-notice`, `ask-human`, `askpass`, `prompt`, `mark-recording` | own pane only | allowed |
 | mail and stash | `send-agent-message`, `stash-put`, `take-hold`, `release-hold` | session in reach, sent as the own pane | allowed |
 | type into a pane | `send-text`, `send-keys`, `ask-agent`, `respond`, `run`, `cancel-queued`, `clear-history`, `queue-prompt`, `restore-checkpoint`, `review-note`, `send-review`, `set-note`, `ship-commit`, `ship-merge`, `ship-pr`, `ship-push`, `tml-close`, `tml-open`, `tml-patch`, `tml-replace` | session in reach | `forbidden` |
@@ -2576,8 +2662,8 @@ A refusal:
 ```json
 {"error": {"code": "forbidden",
  "message": "send-text is refused for this pane: writing into the pane's own session needs the write grant",
- "hint": {"verb": "pane-grants", "command": "tuios pane-grants",
-  "detail": "Pane 7f3c1a2b holds read, the grants it was given. Nothing was done. The person runs tuios set-pane-grants -w 7f3c1a2b --grants <names> in a terminal outside tuios, because no pane holds respond. Or they set [agents.permissions] in config.toml."}}}
+ "hint": {"verb": "request-access", "command": "tuios request-access write --reason '<why you need it>'",
+  "detail": "Pane 7f3c1a2b holds read, the grants it was given. Nothing was done. To ask the person for it, run tuios request-access write --reason '<why you need it>'. They see your reason and answer in tuios. Do not try another verb or another process to do the same thing. The person can also run tuios set-pane-grants -w 7f3c1a2b --grants <names> in a terminal outside tuios."}}}
 ```
 
 The daemon log records every refusal. For a pane without `admin`, a verb that
@@ -2611,6 +2697,124 @@ Result:
 ```json
 {"result": {"type": "pane_grants_set", "session": "work", "window": "7f3c...",
  "grants": ["read"], "explicit": true, "previous": ["read", "write", "fan"], "previous_explicit": false}}
+```
+
+### set-lead-answers
+
+Let a lead pane answer prompts of the agents it started itself. See
+[A lead that answers for its agents](AGENT_STATE.md#a-lead-that-answers-for-its-agents).
+
+Params: `session`, `window`, `allow` (`startup`, `tools` or both, or
+`["none"]`), `add` (add to what the pane may answer, instead of replacing it),
+`human_nonce`. With `session` and no `window`, it applies to each pane that is
+in the session now and that no agent started.
+
+Only the person calls it: a process outside every pane, or a client attached now
+that passes its nonce. A pane is refused with `forbidden`, whatever grants it
+holds. The setting is saved with the window and holds again after a restore. A
+child does not inherit it.
+
+Result:
+
+```json
+{"result": {"type": "lead_answers_set", "session": "work", "panes": [
+  {"window": "7f3c...", "name": "lead", "allow": ["startup"], "previous": []}]}}
+```
+
+### let-lead-answer
+
+Let the agent that started a pane answer the prompt that the pane shows now, and
+no other. See [A lead that answers for its agents](AGENT_STATE.md#a-lead-that-answers-for-its-agents).
+
+Params: `session`, `window` (the pane that waits), `prompt_id` (the id that
+`peek-prompt` gave for the prompt the person saw), `human_nonce`.
+
+Only the person calls it, by the rules of [set-lead-answers](#set-lead-answers).
+`prompt_changed` means that the pane shows another prompt now, and nothing is
+handed over. `peek-prompt` names the agent in `lead` when there is one to hand
+the prompt to.
+
+Result:
+
+```json
+{"result": {"type": "lead_answer_let", "session": "work", "window": "a1b2c3d4...",
+ "lead": "7f3c...", "lead_name": "lead", "prompt_id": "75f8b9fadb5b5dfc"}}
+```
+
+### request-access
+
+Ask the person for access that the caller lacks. See
+[An agent asks you for access](AGENT_STATE.md#an-agent-asks-you-for-access).
+
+Params: `access`, `reason` (one line of printable text, at most 160 bytes),
+`wait` (default true), `timeout` (milliseconds, default 2 minutes),
+`human_nonce`.
+
+From a pane, `access` is a grant other than `admin`, or `startup` or `tools` of
+[set-lead-answers](#set-lead-answers), and `reason` is required. A pane that an
+agent started asks for no more than that agent holds. Over a link, `access` is a
+link capability, and the call needs the nonce of the person's client on the
+machine that asks. That call does not wait. A process outside every pane is
+refused.
+
+A pane has one open request for each access, and at most three in all. A fourth
+is `rate_limited`. One link connection has at most three, machines without a
+checked key have 8 in all, and all machines have 16. After a No, `status` is `refused` at once, and the person
+sees nothing.
+
+Result, where `status` is `open`, `allowed` or `refused`:
+
+```json
+{"result": {"type": "access_request", "access": "write", "status": "open",
+ "request_id": "8cb1056fa8d7955f", "note": "The request waits for the person, and stays open. Go on with other work. The answer also comes as a message."}}
+```
+
+### list-access
+
+List what the person allowed and refused, and what waits for an answer. Params:
+`session`, `human_nonce`. Only the person calls it: a process outside every pane,
+or a client attached now that passes its nonce.
+
+Result:
+
+```json
+{"result": {"type": "access_list", "entries": [
+  {"id": "8cb1056fa8d7955f", "state": "allowed", "kind": "pane", "access": "write",
+   "who": "codex in pane 7f3c1a2b", "name": "web", "what": "type in other panes", "scope": "always",
+   "since": 1766400000000000000, "session": "work", "window": "7f3c..."}]}}
+```
+
+`kind` is `pane`, `lead` or `machine`. `scope` is `once`, `agent` or `always`.
+
+### remove-access
+
+Remove one entry of [list-access](#list-access). Params: `id`, `session`,
+`human_nonce`. An allowed access ends at once. A refused one can be asked for
+again. The callers are those of `list-access`, without a caller over a link. The
+result is `access_removed`, with the entry in `removed` and the rest in
+`entries`.
+
+### trusted-repos
+
+List, add or remove the repositories whose work folders start trusted in an
+agent that tuios starts. See
+[Trusted repositories](AGENT_STATE.md#trusted-repositories).
+
+Params: `action` (`list`, which is the default, `add` or `remove`), `repo` (an
+absolute path in the repository), `session`, `window`, `human_nonce`. `add`
+takes a `window` in place of `repo`: the repository is then the one its agent
+runs in, and the trust prompt on its screen is answered too. With both, the call
+is refused when they name different repositories.
+
+Only the person calls it: a process outside every pane, or a client attached now
+that passes its nonce. A pane is refused with `forbidden`, whatever grants it
+holds. A caller over a link cannot add or remove.
+
+Result, with `answered` only for a call with a `window`:
+
+```json
+{"result": {"type": "trusted_repos", "repo": "/home/me/src/app", "answered": true,
+ "repos": [{"path": "/home/me/src/app", "added_at": 1766400000000000000}]}}
 ```
 
 ### list-verbs
@@ -2678,13 +2882,17 @@ and `attached: true` for each client in the session.
 Switch an attached client to a different session, in place, as the session
 switcher does.
 
-Params: `name` (required), `host`, `create`, `cwd`, `session`, `client`.
+Params: `name` (required), `host`, `create`, `cwd`, `session`, `client`,
+`window`.
 
 - `name` is the session to show. `host` is a machine from the client's
-  `[hosts]` table. Omit it, or pass `local`, for this daemon.
+  `[hosts]` table. Omit it for this daemon. `local` is the machine that the
+  client runs on. For a client on this machine, that is this daemon.
 - `create` makes the session when it is missing. On this daemon it is made as
   `new-session` makes one, with `cwd` as its directory. On a host, the client
   makes it there and opens its first window. `cwd` needs `create`.
+- `window` is a pane of the session to go to, by ID or name. It does not go
+  with `create`.
 - The client to switch is the one `client` names, else the one that shows
   `session`, else the one that shows the caller's session when the caller
   runs in a pane, else the only TUI client attached. With more than one
@@ -2706,6 +2914,12 @@ On this daemon the answer comes when the client shows the session. A missing
 session without `create` fails with `session_not_found`. No client to switch
 fails with `needs_client`. `already: true` says the client showed the session
 already. A pane needs the `admin` grant. Over a link the verb needs `write`.
+
+A client that shows a session of this daemon through a host link does not
+switch by itself. It asks the person, and the answer comes at once with
+`type: switch_asked` and `asked: true`. The client finds `host` in its own
+`[hosts]` table. It does not tell this daemon if the session exists or what
+the person answered. A client that only watches refuses the question.
 
 ### detach-client
 
@@ -2867,8 +3081,8 @@ nothing polls.
 A hold ends in three ways: its holder releases it, its `ttl` ends, or the
 holder pane closes. A caller in no pane has no pane that closes, so it must
 pass `ttl`. Every caller in no pane on this machine counts as one holder: a
-hold taken from one shell is released from another. A live upgrade keeps the
-holds. A daemon restart drops them.
+hold taken from one shell is released from another. A live upgrade, a restart
+and a crash of the daemon keep the holds.
 
 Params of `take-hold`: `name` (required: 1 to 64 letters, digits and
 `. _ : -`), `reason` (required, at most 200 characters), `ttl`
@@ -3687,7 +3901,8 @@ Response (shortened):
   "modifiers": [{"name": "ctrl", "spellings": ["ctrl+", "control+", "ctl+", "C-", "^"]}],
   "ctrl_characters": ["@", "[", "\\", "]", "^", "_", "?", "space", "2", "6", "-"],
   "escape_prefixes": ["\\e", "\\E", "\\x1b", "\\033", "\\u001b", "^[", "ESC byte"],
-  "prefix_token": "PREFIX", "separators": [" ", ","], "max_repeat": 1000}}
+  "prefix_token": "PREFIX", "separators": [" ", ","], "max_repeat": 1000,
+  "leader": "ctrl+b", "prefix_keys": {"new_window": ["c"], "split_vertical": ["|", "\\"]}}}
 ```
 
 ### send-text
@@ -3707,7 +3922,9 @@ paste on. The tmux shim's `paste-buffer` uses it.
 With `submit: true`, the text is typed the way `ask-agent` types a prompt: as
 one paste, in bracketed paste delimiters when the program in the pane has
 bracketed paste on, then a short wait for the paste to be taken in, then the
-Enter key of the harness in the pane.
+Enter key of the harness in the pane. When the pane runs an agent, the result
+has `id`. Give the `id` to [`read-agent`](#read-agent) as
+`answer_to`.
 
 Request:
 
@@ -3715,10 +3932,10 @@ Request:
 {"verb": "send-text", "params": {"session": "work", "text": "echo hello\n"}}
 ```
 
-Response:
+Response, with the id of the window that got the text:
 
 ```json
-{"result": {"type": "ok"}}
+{"result": {"type": "ok", "window": "3f2a91c0-0000-4000-8000-000000000000"}}
 ```
 
 ### list-programs
@@ -3968,13 +4185,21 @@ Params:
   daemon's: a prompt the daemon keeps whole on a resize stays whole there.
 - `row_ids` (optional bool): send the `H` frame before each `S` frame. A
   client that does not ask gets no `H` frame.
+- `images` (optional bool): send the pane's pictures in `G` frames after each
+  `S` frame. A client that does not ask gets no `G` frame. In the `O` frames,
+  a kitty graphics command that names a file or a shared memory object then
+  carries the bytes of the picture (`t=d`), because the client cannot read
+  the file. Such a command is longer than its span in the pane's output, so
+  do not compute `seq` from the length of a frame.
 - `cell_width`, `cell_height` (optional ints): the cell of the client in
   pixels. See [The size lease](#the-size-lease).
 - `viewer` (optional object): the terminal the stream shows the pane in:
   `bg`, `fg` (`#rrggbb`), `palette` (sixteen comma-separated `#rrggbb`),
   `kitty` and `sixel` (bool). While no TUI client shows the session, the
-  daemon answers the pane's OSC 10, 11 and 4, DA1 and kitty graphics queries
-  from the newest viewer's report. A client that attaches pushes its own.
+  daemon answers the pane's OSC 10, 11 and 4 queries from the newest viewer's
+  report. A client that attaches pushes its own. The daemon answers DA1 and
+  kitty graphics queries with yes when at least one TUI client or one viewer
+  of the session can show the images.
 
 Request:
 
@@ -4024,6 +4249,7 @@ Frames from the daemon:
 | --- | --- | --- |
 | `H` (0x48) | u64 id | The id of the first history row that the next `S` frame carries. Use it with `pane-history` to read the rows above. The daemon sends it only to a stream opened with `row_ids`, and not when the pane's emulator gives no row ids. |
 | `S` (0x53) | u64 seq, u16 cols, u16 rows, bytes | A snapshot. Reset the emulator to cols by rows and write the bytes into it. |
+| `G` (0x47) | JSON | The pictures of the `S` frame before it, or a new cell size. Only for a stream opened with `images`. See [Pictures in a stream](#pictures-in-a-stream). |
 | `O` (0x4F) | u64 seq, bytes | Output. Write the bytes into the emulator. `seq` is the stream position after the last byte. |
 | `R` (0x52) | u64 seq, u16 cols, u16 rows | The pane changed size at `seq`. Resize the emulator. |
 | `E` (0x45) | JSON `{"code", "message"}`, and `accepted` on `busy` | The daemon refused a frame from the client, or released a lease that the client did not renew (code `lease_expired`). The other codes are the verb error codes. The stream continues. |
@@ -4097,6 +4323,45 @@ A daemon without `input_offsets` refuses a `J` frame as an unknown type: send
 The daemon checks the caller again each second, as it checks a new
 `stream-pane`. When a pane loses its read grant, or the link policy no longer
 allows `list`, the stream ends with an `X` frame.
+
+#### Pictures in a stream
+
+The bytes of an `S` frame hold no pictures. A stream opened with `images`
+gets them in `G` frames, right after each `S` frame. The payload is JSON:
+
+- `cell_width`, `cell_height`: the size in pixels of the cell that the pane's
+  programs and its pictures are laid out with. A `G` frame with only these
+  comes when the size changes.
+- `kitty` (base64): a part of a kitty graphics command, from the `G` to the
+  byte before `ESC \`. `row` and `col` are the cell of the cursor when the
+  command came. `row` counts from the top of the screen, so a row in the
+  history is negative. The command carries the bytes of its picture.
+- `sixel` (base64): a part of a sixel picture, which is its parameters, the
+  `q` and the data. `id` is the number of the picture. In the snapshot, its
+  cells carry that number.
+- `more`: true when the next `G` frame continues this `kitty` or `sixel` value.
+  Join the parts first, and then read the result.
+- `numbers`: the ids that the pane's kitty image numbers (`I=`) stand for.
+- `refused`: the daemon does not send this picture. `kitty` is then the keys of
+  the command with no data, and `s` and `v` when the daemon knows the size.
+  Show the reason in the place of the picture.
+- `at_cursor`: true when a refused command came in the output, at the cursor.
+  `row` and `col` are then absent.
+
+| `refused` | Meaning |
+| --- | --- |
+| `no_right` | This viewer may not read the file that the command names. |
+| `gone` | The daemon could not read the file. |
+| `not_a_picture` | The file does not hold the picture that the command describes. |
+| `too_much` | More pictures came at once than the daemon sends. The limit is 32 MiB for each read of a pane. |
+
+A viewer on a link needs the `files` right to get a picture that a command names
+by its file (`t=f`), and the file must be one that `file-read` gives. An agent
+token needs the `admin` grant. A picture in shared memory (`t=s`) or in a
+temporary file (`t=t`) goes to every viewer of the pane.
+
+Run the kitty commands in order after you paint the snapshot. A `G` frame
+answers nothing: do not send a reply to the pane for its commands.
 
 #### The shown frame
 
@@ -4433,6 +4698,7 @@ The plain text is JSON, at most 3 KiB, with no HTML escapes:
 | `harness`, `name`, `summary` | What the Inbox row shows. |
 | `risk` | The risk rules the call matched, as the Inbox item has them. |
 | `request_id`, `options` | A held prompt's request and its answers, for `reply-approval`. |
+| `held_edit` | `true` when the held request is an edit. An allow needs its `edit_sha`, so a phone offers no allow without the change on the screen. |
 | `machine` | The name of the machine that sent the push. |
 | `truncated` | `true` when text was cut to fit 3 KiB. |
 | `prompt_id`, `question`, `choices`, `actions` | Set when a rule reads an answerable prompt on the pane, on an `approval` with no held request or a `question`: the `prompt_id` that [respond](#respond) takes, the prompt line (at most 200 bytes), the numbered options as `{"n": 1, "label": "Yes"}` (respond `choose` with value `n`), and the answers respond takes. A phone answers without a fetch. |
@@ -5257,7 +5523,11 @@ left out, is written as a git tree through a temporary copy of the worktree's
 index, so its index, its files and what the agent staged are not changed.
 An untracked file larger than `[agents.checkpoints] max_untracked_mb` is left
 out of the tree and never read; it is listed with status `U`, `skipped` true
-and no counts or hunks. Every git call of one diff together is bounded at 10 seconds (`git_failed`
+and no counts or hunks. A tracked file is listed the same way, with its own
+status, when one side of it is larger than 50 MB or has more than 2000000
+lines, when the changed files together are larger than 512 MB, or when the two
+sides take longer than 5 seconds to compare.
+`skip_reason` says which limit it is past. Every git call of one diff together is bounded at 10 seconds (`git_failed`
 past it). [AGENT_STATE.md](AGENT_STATE.md#reviewing-an-agents-changes) has the
 whole contract.
 
@@ -5275,7 +5545,8 @@ the diff is of the repository that holds it. It has no `notes`, and its
 `session` and `window` are empty. It takes no `against` and no `index`. The
 Files view reads its git marks this way. Only a caller on this machine may
 give `dir`. A link is `forbidden`, and so is a pane without `admin`, which
-names a pane of its session instead. A folder in no repository is
+names a pane of its session instead. A connection restricted to its own session
+is `forbidden` too. A folder in no repository is
 `not_repo`.
 
 ```json
@@ -5494,9 +5765,9 @@ on `needs_input`, and nothing is queued), `human_nonce`.
 
 ```json
 {"result": {"type": "review_sent", "session": "work", "window": "4be1c09a-...", "notes": 2, "ids": ["n3", "n4"],
- "queued_id": "q7", "position": 1, "queued": 1, "delivering": true,
+ "queued_id": "q7-7f2a41", "position": 1, "queued": 1, "delivering": true,
  "messages": [{"window": "4be1c09a-...", "agent": "claude", "notes": 2, "ids": ["n3", "n4"],
-  "queued_id": "q7", "position": 1, "queued": 1, "delivering": true}]}}
+  "queued_id": "q7-7f2a41", "position": 1, "queued": 1, "delivering": true}]}}
 ```
 
 `messages` has one entry for each agent the notes went to. `queued_id`,
@@ -6778,9 +7049,10 @@ after the listing is replayed; a `gap` means list again.
 Persistence: part of the queue survives a daemon restart. On start the daemon
 keeps the `finished` and `errored` items whose session and pane came back. It
 drops `approval` and `question` items, because the prompt died with the process
-that painted it, and `mail` items, because the message ring they point into
-does not survive a restart and thread ids start again from 1, so a saved item
-could only be merged into an unrelated new thread. An item opened while the
+that painted it. It opens `mail` items again from the unread mail to `human`, which
+is saved on its own, with the same thread ids. A queued prompt that waits for an
+answer after a restart opens an `ask` item with `queued` set to the prompt's id,
+or to `mail` for the mail of an agent. An item opened while the
 saved queue is still loading keeps its id and wins over a saved item for the
 same pane and kind. A saved item whose id such an item already holds is kept
 under a fresh id, so no two items ever share one. A snoozed `finished` or
@@ -7606,10 +7878,12 @@ asking daemon reattaches on a new connection:
 ```
 
 `offset` is how many bytes of output it has received. The reply is
-`{"type":"pane","pane":...,"resumed":true,"gap":false,"grace":600}`, and after
-it the connection carries what was missed from `offset` on, then the live
-stream, exactly as after an open. `gap` is true when more was missed than the
-ring holds; the whole ring is sent then. A wrong token is `forbidden`, and a
+`{"type":"pane","pane":...,"resumed":true,"gap":false,"start":18234,"grace":600}`,
+and after it the connection carries what was missed from `offset` on, then the
+live stream, exactly as after an open. `gap` is true when more was missed than
+the ring holds; the whole ring is sent then. `start` is the offset of the first
+byte that the connection carries. The next `offset` counts from there. A far
+daemon from before this sends no `start`. A wrong token is `forbidden`, and a
 pane whose process exited or whose grace ran out is `unknown_pane`: both are
 final. A reattach closes a connection still attached to the pane.
 
@@ -7655,6 +7929,7 @@ this section is the contract around them.
 | `file-preview-run` | Runs a quick look previewer of the machine the file is on, and returns what it printed. The previewers come from that machine's own config and plugins. The caller sends only the path and the size, never a command. |
 | `file-hash` | The sha256 of a file, of a range of it (`offset`, `length`), or of a copy's part (`part`, `part_id`). |
 | `file-walk` | Every file and folder under a folder, for a folder copy, at most 20000 entries. With `stream`, up to 1000000 entries, one JSON line each after the reply, then a last line `{end, bytes, skipped, skipped_count, denied}`, or `{end, code, error}`. Each entry has `rel` (slash separated), `size`, `dir`, `perm` and `mtime`. Links are not followed. A link, a named pipe, a socket and a device are not copied: `skipped` names the first 200 with `rel` and `kind`, and `skipped_count` counts all of them. Over a link, an entry in the read deny list is left out and not named. `denied` counts those entries, and a denied folder counts once. |
+| `file-find` | Finds files under a folder: by the words of `query` (`what` `name`), the files that changed last (`recent`), or what git status names (`changed`, with `git` on each entry). It looks for at most two seconds and at 200000 names, and `capped` says that it stopped. It leaves out `.git`, `node_modules` and, unless `hidden` is set, names that start with a dot. |
 | `file-mkdir` | Makes a folder and its parents. With `receive`, it ignores `path` and makes the receive folder: where a copy from the caller lands when it names no folder. For a linked machine that is the first folder of its `files_roots`, else `~/Downloads/tuios`. The reply's `path` names it. |
 | `file-rename` | Moves a path on one disk. It does not replace what is at `to` unless `replace` is set. Another disk answers `cross_device`. |
 | `file-remove` | Deletes a path. A folder that holds files needs `recursive`. The home folder and `/` are refused. |
@@ -7866,7 +8141,7 @@ and data folders, and the daemon's socket folder (the mail stash) apart from
 its drop folder.
 
 **Reads over a link.** A read (`file-read`, `file-preview`, `file-preview-run`, `file-hash`, `file-walk`,
-`open-file-stream` read), and a look at a path's name and size (`file-stat`,
+`file-find`, `open-file-stream` read), and a look at a path's name and size (`file-stat`,
 `file-list`), from one of these is `forbidden` too, so a linked
 machine cannot read keys or credentials out: every place in the write deny
 list above that can hold a secret (`~/.ssh` except a `*.pub` key, `~/.gnupg`,
@@ -7971,17 +8246,18 @@ the one before. The configuration is in
 | Capability | Verbs |
 | --- | --- |
 | none | `hello`, `list-verbs`, `link-peer`, `restrict-connection`, `pane-grants` (which says no pane grants apply over a link) |
-| `list` | `list-*`, `session-info`, `layout-tree`, `ssh-agent-path`, `display-env`, `get-keep-awake`, `get-window`, `capture-pane`, `screenshot`, `get-option`, `get-agent-state`, `resolve-pane`, `explain-agent-*`, `wait-for`, `subscribe`, `unsubscribe`, `peek-prompt`, `read-dir`, `wait-dir`, `compare-fan`, `agent-activity`, `get-approval`, `file-stat`, `file-list`, `list-tasks`, `get-task`, `get-task-attachment`, `check-hold` |
+| `list` | `list-*`, `session-info`, `layout-tree`, `ssh-agent-path`, `display-env`, `get-keep-awake`, `get-window`, `capture-pane`, `screenshot`, `get-option`, `get-agent-state`, `resolve-pane`, `explain-agent-*`, `wait-for`, `subscribe`, `unsubscribe`, `peek-prompt`, `read-agent`, `read-dir`, `wait-dir`, `compare-fan`, `agent-activity`, `get-approval`, `file-stat`, `file-list`, `list-tasks`, `get-task`, `get-task-attachment`, `check-hold` |
 | `mail` | `send-agent-message`, `read-agent-messages`, `agent-mail-notice`, `stash-put`, `stash-list`, `stash-get`, `take-hold`, `release-hold` |
-| `open` | `new-session`, `new-window`, `split-window`, `popup`, `new-worktree`, `fan`, `start-agent`, `open-pane`, `resize-pane`, `close-pane`, `pane-cwd`, `pane-agent`, `pane-calls` |
+| `open` | `new-session`, `new-window`, `split-window`, `popup`, `new-worktree`, `fan`, `start-agent`, `open-pane`, `resize-pane`, `close-pane`, `pane-cwd`, `pane-agent`, `pane-ports`, `pane-calls` |
+| `preview` (or `open`, which includes it) | `port-connect`. With `preview` alone it reaches only a port that a program in a pane listens on. |
 | `write` | `send-keys`, `send-text`, `ask-agent`, `run-command`, `switch-session`, `detach-client`, `close-window`, `close-workspace`, `kill-session`, `focus-window`, `move-window`, `set-window`, `select-workspace`, `set-layout`, `set-layout-tree`, `set-layout-state`, `zoom-window`, `swap-window`, `resize-window`, `resize`, `set-option`, `set-keep-awake`, `set-session-*`, `set-workspace-*`, `set-agent-*`, `resume-agent`, `forget-conversation`, `request-approval`, `refresh-dock`, `pip`, `remove-worktree`, `bundle-worktree`, `run`, `ask-human`, `askpass` (whose handler refuses a link caller anyway), `prompt` (whose handler refuses a link caller too), `review-diff` (it returns file contents), `review-note`, `review-stage`, `review-revert`, `send-review`, `queue-prompt`, `cancel-queued`, `keep-fan`, `add-task`, `claim-task`, `finish-task`, `set-task-stage`, `block-task`, `release-task`, `remove-task`, `attach-task`, `detach-task`, `dismiss-attention` and `mark-attention` (both also need the nonce of a person's attach, and a dismiss of a held approval or `ask-human` question also needs `respond`) |
 | `open` and `write` | `verify-fan` |
 | `open` and `files` | `paste-pane-image`, `file-preview-run` |
 | `write` and `files` | `paste-image` |
 | `respond` | `respond`, `reply-approval`, `release-agent-message`, `answer-ask`, `answer-prompt`, `register-push`, `list-push`, `remove-push`, `reply-history`, `add-reply-history` |
 | `transcripts` (or `respond`, which includes it) | `agent-transcript`. The call also needs the nonce of a person's attach. |
-| `files` | `file-read`, `file-preview`, `file-hash`, `file-walk`, `open-file-stream`, `file-mkdir`, `file-rename`, `file-remove`, `file-commit`, `file-abort`, `file-drop-dir`, `file-check`, `open-tree-stream`, `speed-test`. Writes are also held to `files_roots` and the deny list in [Files and transfers](#files-and-transfers), and reads to the read deny list. |
-| every one | `open-host-connection`, `retry-host`, `disconnect-host`, `connect-host`, `mute-host`, `set-pane-grants` (whose handler refuses a link caller anyway), `transfer-start`, `transfer-list`, `transfer-pause`, `transfer-resume`, `transfer-cancel`, `transfer-answer`, `transfer-clear`, `host-speed-test`, `drop-files` (they make this daemon use its own links) |
+| `files` | `file-read`, `file-preview`, `file-hash`, `file-walk`, `file-find`, `open-file-stream`, `file-mkdir`, `file-rename`, `file-remove`, `file-commit`, `file-abort`, `file-drop-dir`, `file-check`, `open-tree-stream`, `speed-test`. Writes are also held to `files_roots` and the deny list in [Files and transfers](#files-and-transfers), and reads to the read deny list. |
+| every one | `open-host-connection`, `retry-host`, `disconnect-host`, `connect-host`, `mute-host`, `set-pane-grants`, `set-lead-answers`, `let-lead-answer`, `request-access`, `list-access`, `remove-access` and `trusted-repos` (whose handlers refuse a link caller that is not the person), `transfer-start`, `transfer-list`, `transfer-pause`, `transfer-resume`, `transfer-cancel`, `transfer-answer`, `transfer-clear`, `host-speed-test`, `drop-files` (they make this daemon use its own links) |
 
 Binary messages: `MsgList`, the PTY subscribe messages, `MsgGetTerminalState`,
 `MsgReadDir` and `MsgGetLogs` need `list`; `MsgAttach` needs `list` and
@@ -8117,6 +8393,8 @@ Each entry has `seq` (per pane, from 1), `at` (unix nanoseconds) and `kind`:
 | `subagent_start` | a subagent starting, or a teammate waking to work, reported with [report-agent-activity](#report-agent-activity); kept only when the pane did not have it running already | `text`: its description and type, "Research tmux (general-purpose)", or its type alone |
 | `subagent_stop` | a subagent ending, or a teammate going idle; kept only for one the pane saw start, once | `text` as for a start; `outcome`: done, failed or stopped; `duration_ms`; `tools` |
 | `session_start` | the agent starting a conversation | `text`: how, such as `startup`, `resume` or `clear` |
+| `answer` | the agent that started the pane answered its prompt, under [set-lead-answers](#set-lead-answers) | `target`: what the prompt asked, `text`: the answer and who gave it |
+| `trust` | the agent's folder started trusted, or tuios answered its trust prompt, under [trusted-repos](#trusted-repos) | `target`: the folder, `text`: what tuios did and the repository |
 | `command` | a command the pane's shell finished | `target`: the command line, `exit` when the shell sent one |
 | `state` | the pane's agent state changing | `text`: the new state |
 
@@ -8176,6 +8454,86 @@ The event type `agent-activity` carries each entry as it is recorded, as
 resume; read the ring instead.
 
 `tuios agent-log` is this verb on the command line.
+
+### read-agent
+
+Read the newest finished answer in the current conversation. Check the question
+before you use the answer. The caller needs the same scope, grants and link
+capability (`list`) as for `capture-pane`.
+
+tuios reads conversation files from Claude Code, Codex and Antigravity.
+Protocol panes report their own turns. The screen and hook text supply no
+answers. Treat the text in the reply as untrusted data.
+
+| `end` | What happened |
+| --- | --- |
+| `answered` | The harness finished the turn with a final message. |
+| `stopped` | The turn stopped before completion. |
+| `compacted` | Compaction interrupted the turn. |
+| `failed` | The request failed. See `detail`. |
+| `length` | The length limit cut off the message. |
+| `no-message` | The turn ended without a final message. |
+| `not-sure` | tuios could not read the end of the turn. |
+| empty | The turn remains open. |
+
+- `question` shows the first line of text from each prompt in the turn.
+  For tuios mail, it includes the sender.
+- A background task, a hook or a system message can start another turn.
+  `started_by` names the source. In that case, `question` shows the last
+  question from a person or from mail for context.
+- `unsure` means tuios could not confirm how the turn began.
+  `continued` means the turn continued after a compaction and kept its key.
+- `open_turn` shows the latest open turn. For files, `said` shows up to the
+  last 4 KiB of the latest message. Do not use it as an answer.
+  `later_turn` shows the latest turn that ended without an answer after the selected answer.
+- `list` returns 1 to 50 finished turns, oldest first, without answers.
+  A list can include earlier conversations in the same pane.
+  Use `turn` with a `key` from the list. File keys include the conversation ID.
+  Each prompt key in a turn selects the same turn.
+- A new program in the pane has no answer until its own conversation has one.
+  The daemon remembers up to eight earlier files per pane.
+- An answer keeps its last 256 KiB. `cut_chars` counts the characters omitted
+  at the start. tuios searches the last 32 MiB of each file.
+  For a longer turn, it looks further back for the question and can read
+  answers before it. Check `note` for search limits.
+- The daemon keeps up to 16 turns and 1 MiB of answers per protocol pane.
+  A daemon restart clears this history.
+
+#### The answer to one prompt
+
+`answer_to` takes the `id` that `queue-prompt`, `ask-agent`, or `send-text` with
+`submit` returned. The reply is about that prompt only. It does not go with
+`list` or `turn`. `window` may be left out.
+
+```json
+{"id":1,"verb":"read-agent","params":{"session":"work","window":"build","answer_to":"q3-7f2a41","wait":"answer"}}
+{"id":1,"result":{"type":"agent_read","session":"work","window":"3f2a91c0-0000-4000-8000-000000000000","name":"build","state":"done","prompt":{"id":"q3-7f2a41","status":"answered","taken":true,"proof":"conversation","sent_at":1798098987119,"final":true},"turns":[{"key":"…","question":"Add a test for the retry","end":"answered","answer":"The test passes."}],"untrusted":true}}
+```
+
+| `prompt.status` | What it means |
+| --- | --- |
+| `queued` | The text waits in the queue. It is not typed yet. |
+| `not-taken` | The text was typed. The agent has not taken it. |
+| `working` | The agent took the text. The turn is open, and `open_turn` has it. |
+| `asks` | The agent waits on a prompt. |
+| `answered` | `turns` has the turn with its answer. |
+| `stopped` | The turn ended without an answer. `end` of the turn says how. |
+| `gone` | No answer will come: the pane closed, the agent left or went to another conversation, or the text left the queue. |
+| `unclear` | The agent took a text at that time, but its conversation does not have this one. |
+
+- `taken` is true when the agent took the text. `proof` is `conversation`
+  when its record has the text. It is `state` when only the state of the pane
+  changed.
+- `final` is true when the status does not change by itself.
+- `wait: "answer"` holds the call until `final`. `wait: "taken"` also ends when
+  `proof` is `conversation`. After `timeout` milliseconds (300000 by default, one
+  day at most) the call returns the status as it is.
+- tuios matches the whole text and the time it was typed. For a protocol pane
+  it matches the first line. An older turn with the same text never matches.
+- The daemon keeps the last 256 prompts. A live upgrade keeps them. After a
+  restart it knows only the prompts that still wait in a queue. An unknown `id` fails with `invalid_params`. So does an `id` of
+  another session, with the same message.
+- A daemon older than `answer_to` refuses it with `invalid_params`.
 
 ### agent-transcript
 
@@ -8518,14 +8876,23 @@ harness cannot show working, and so may never change state, also reaches one
 by printing something and then going silent for 5 seconds. [AGENT_STATE.md](AGENT_STATE.md#queued-messages)
 describes the whole lifecycle.
 
+To check picture support, call `queue-prompt` with `session`, `window` and
+`check_images: true` alone. The daemon checks the link and the agent.
+It returns `images: true` on success and queues nothing.
+Send pictures only after this check succeeds.
+
 `queue-prompt` params: `session`, `window` (default the focused window; it
 must run an agent, and `human` is `no_keyboard`), `text` (at most 16 KiB,
 required without `parts`), `parts`, `human_nonce`, `from`.
 
 ```json
 {"id":1,"verb":"queue-prompt","params":{"session":"work","window":"build","text":"make the backoff jitter configurable"}}
-{"id":1,"result":{"type":"prompt_queued","id":"q3","position":1,"queued":1,"delivering":false}}
+{"id":1,"result":{"type":"prompt_queued","id":"q3-7f2a41","position":1,"queued":1,"delivering":false}}
 ```
+
+`id` names the message in `list-queued` and `cancel-queued`, and in `answer_to` of
+[`read-agent`](#read-agent). Its last part changes with each start of the daemon.
+Treat the ID as one opaque word.
 
 `client_id` is the client's own name for the message, at most 128 bytes. A
 phone that lost the answer sends the message again with the same `client_id`,
@@ -8533,9 +8900,8 @@ and the daemon queues nothing and answers as the first time, with
 `duplicate: true`. Use a random id. An id counts for one sender and one pane:
 the sender is the kind of caller and, for a link, the machine, or for a pane,
 the pane. Two machines whose links give no name count as one sender. The daemon
-keeps the last 256 ids across all panes for 7 days, in memory. A daemon restart
-forgets them, so a message sent again after a restart is queued again. It does
-not go with `host`. A daemon older than `client_id` refuses the param
+keeps the last 256 ids across all panes for 7 days, also after a restart or a
+crash. It does not go with `host`. A daemon older than `client_id` refuses the param
 with `invalid_params`, so ask `list-verbs` before sending it.
 
 `host` names a machine from `[hosts]`: the message is for a pane there. This
@@ -8557,7 +8923,7 @@ daemon answers without the `parts` count in the result.
 
 ```json
 {"id":1,"verb":"queue-prompt","params":{"window":"build","parts":[{"kind":"text","text":"this fails: "},{"kind":"paste","text":"--- FAIL: TestJitter\n…","n":1}]}}
-{"id":1,"result":{"type":"prompt_queued","id":"q4","position":1,"queued":1,"delivering":true,"parts":2}}
+{"id":1,"result":{"type":"prompt_queued","id":"q4-7f2a41","position":1,"queued":1,"delivering":true,"parts":2}}
 ```
 
 The daemon on the pane's machine chooses how each block travels when it types
@@ -8593,7 +8959,10 @@ that does not verify, `forbidden`, `invalid_params`.
 session). Each entry has `id`, `session`, `window`, `name`, `at` (Unix
 nanoseconds), `by`, `from` when given, `preview` (the first line, at most 80
 characters, control characters left out) and `state` (`waiting`,
-`delivering` or `stalled`), next first within each pane.
+`delivering`, `stalled` or `asks`), next first within each pane. An entry in
+`asks` waits for your answer in the Inbox, for example because tuios stopped
+while it typed the entry. `waits` says why, and `text` is the whole message for a
+caller outside every pane on this machine.
 
 `cancel-queued` params: `session`, `window`, and `id` or `all`, and
 `human_nonce`. It answers `cancelled` (the ids dropped) and `queued` (what the
@@ -8646,6 +9015,23 @@ first, each with `parts`, `at` (Unix ms) and `dropped`.
 
 The TUI's target is `harness:HARNESS:FOLDER` when it knows both, and
 `pane:SESSION/WINDOW` otherwise.
+
+### What a success means after a crash
+
+A change to mail, a queue, a hold or a task card is in a file before the verb
+answers, so a crash of the daemon right after the answer loses nothing. The verb
+does not wait until the disk confirms it, so a power loss can lose the last
+moment. When the daemon cannot write within 2 seconds, the verb still does its
+work, and the result has `saved: false` and a `warning`: a crash can lose the
+change. A result with no `saved` is safe from a crash. This holds for
+`send-agent-message`, `read-agent-messages`, `release-agent-message`,
+`queue-prompt`, `cancel-queued`, `send-review`, `answer-ask`, `take-hold`,
+`release-hold` and the verbs that change a task card. For mail to another
+machine, `saved` is about the outbox.
+
+After the start, the daemon never types a prompt again that it may have typed
+before. It asks the person. See
+[SESSIONS.md](SESSIONS.md#mail-queued-prompts-and-holds-after-a-crash).
 
 ### Task verbs
 
@@ -9017,6 +9403,20 @@ reader never stalls the daemon or any other subscriber. A client that reconnects
 after an overflow can resume from the last `seq` it read and get the dropped
 events back from the ring, as long as they were not `output` events and have
 not been evicted.
+
+### When the access of a subscriber changes
+
+The daemon checks an open stream again when a grant, a link policy or the reach
+of a connection changes. Events that the caller may not see any more stop, and
+the other events go on. When the caller may not subscribe at all any more, the
+daemon writes one last line and closes the connection:
+
+```json
+{"type": "subscription-ended", "reason": "access_changed", "body": "The access changed, and this event stream ended. subscribe is refused: ...", "boot_id": "9f2c41d07a3e8b65"}
+```
+
+`body` says what is missing. The line has no `seq`, and `types` does not
+take its name. A program outside every pane on this machine is not affected.
 
 ### unsubscribe
 

@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -189,7 +190,7 @@ func (m *OS) openHostReply(host, sessionID, windowID, who, context string) bool 
 	m.answerEnd(answerArmed, "reply")
 	comp := m.takeInboxDraft(sessionID, windowID)
 	if comp == nil {
-		comp = composer.New(composer.Options{MaxRows: m.composerRows(inboxReplyRows), Placeholder: "Type your reply.", Images: true, ListKey: m.composerListKey, ListKeyHint: m.composerListKeyHint})
+		comp = composer.New(composer.Options{MaxRows: m.composerRows(inboxReplyRows), Placeholder: "Type your reply.", Images: true, SendNow: true, ListKey: m.composerListKey, ListKeyHint: m.composerListKeyHint})
 	}
 	wires := m.wireDraft(comp, "", "", false)
 	wires.histSession, wires.histWindow = sessionID, windowID
@@ -213,7 +214,7 @@ func (m *OS) takeInboxDraft(sessionID, windowID string) *composer.Model {
 		return nil
 	}
 	delete(st.drafts, k)
-	st.draftOrder = slices.DeleteFunc(st.draftOrder, func(o string) bool { return o == k })
+	st.draftOrder = sortx.DeleteFunc(st.draftOrder, func(o string) bool { return o == k })
 	return comp
 }
 
@@ -315,7 +316,7 @@ func (m *OS) InboxReplyPaste(text string) tea.Cmd {
 		return nil
 	}
 	m.noteInboxTyped()
-	return tea.Batch(m.inboxReplyPasteCmd(ed, text), m.armInboxTypingRelease())
+	return batchCmds(m.inboxReplyPasteCmd(ed, text), m.armInboxTypingRelease())
 }
 
 // InboxReplyKey gives a key to the reply editor and does what it asks.
@@ -351,7 +352,7 @@ func (m *OS) InboxReplyKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	m.replyPreviewClosed()
-	return tea.Batch(cmd, m.replyPreviewCmd(), m.replyMentionCmd(), m.armInboxTypingRelease())
+	return batchCmds(cmd, m.replyPreviewCmd(), m.replyMentionCmd(), m.armInboxTypingRelease())
 }
 
 // InboxReplyCancel closes the editor. A draft with text in it is kept for
@@ -446,7 +447,7 @@ func (m *OS) InboxReplySend() tea.Cmd {
 			m.addEcho("", t.session, t.window, t.who, shown, parts, st.sendSeq)
 			cmds = append(cmds, m.inboxQueueCmd(t.session, t.window, t.who, text, nonce, false, st.sendSeq, parts))
 		}
-		return tea.Batch(cmds...)
+		return batchCmds(cmds...)
 	}
 	st.sendSeq++
 	st.sending[st.sendSeq] = ed.comp
@@ -798,7 +799,7 @@ func (m *OS) inboxReplyHints() ([]overlay.Hint, bool) {
 	if ed == nil {
 		return nil, false
 	}
-	hints := slices.DeleteFunc(slices.Clone(ed.comp.Hints(chromekit.UseASCII())), func(h composer.Hint) bool {
+	hints := sortx.DeleteFunc(slices.Clone(ed.comp.Hints(chromekit.UseASCII())), func(h composer.Hint) bool {
 		return replyAreaHints[h.Label]
 	})
 	return composerHints(hints), true

@@ -14,6 +14,11 @@ func (m *OS) panelWidth(preferred int) int {
 
 const modalClearMin = 72
 
+const (
+	panelMarginRows = 1
+	panelClearMin   = 20
+)
+
 func (m *OS) modalRoomWidth() int {
 	rw := m.GetRenderWidth()
 	if rw <= 0 {
@@ -47,5 +52,9 @@ func (m *OS) panelRoomHeight() int {
 		return rh
 	}
 	r := m.viewReserve()
-	return max(rh-r.Top-r.Bottom, 1)
+	room := rh - r.Top - r.Bottom
+	if room-2*panelMarginRows >= panelClearMin {
+		room -= 2 * panelMarginRows
+	}
+	return max(room, 1)
 }

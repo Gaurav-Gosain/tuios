@@ -9,7 +9,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
@@ -31,6 +30,7 @@ type reviewNoteStore struct {
 	nextID    uint64
 	path      string
 	saveTimer *time.Timer
+	file      fileSaver
 	frozen    bool
 	entries   atomic.Int64
 }
@@ -282,13 +282,13 @@ func (s *reviewNoteStore) changedLocked() {
 	}
 	s.saveTimer = time.AfterFunc(reviewNotesSaveDelay, func() {
 		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.saveTimer == nil {
+			return
+		}
 		s.saveTimer = nil
-		frozen := s.frozen
-		data := s.encodeLocked()
-		path := s.path
-		s.mu.Unlock()
-		if !frozen {
-			writeReviewNotes(path, data)
+		if !s.frozen {
+			s.saveLocked()
 		}
 	})
 }
@@ -312,36 +312,38 @@ func (s *reviewNoteStore) encodeLocked() []byte {
 	return data
 }
 
-func writeReviewNotes(path string, data []byte) {
-	if data == nil {
-		return
-	}
-	if err := atomicfile.WritePrivate(path, data, false); err != nil {
-		LogError("Failed to save the review notes: %v", err)
+func (s *reviewNoteStore) saveLocked() {
+	if s.path != "" {
+		if data := s.encodeLocked(); data != nil {
+			s.file.save(s.path, data)
+		}
 	}
 }
 
-func (s *reviewNoteStore) saveNowAndFreeze() {
+func (s *reviewNoteStore) submit(freeze bool) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.saveTimer != nil {
 		s.saveTimer.Stop()
 		s.saveTimer = nil
+	} else if !freeze {
+		return
 	}
-	s.frozen = true
-	path := s.path
-	var data []byte
-	if path != "" {
-		data = s.encodeLocked()
-	}
-	s.mu.Unlock()
-	if path != "" {
-		writeReviewNotes(path, data)
-	}
+	s.frozen = s.frozen || freeze
+	s.saveLocked()
 }
 
 func (s *reviewNoteStore) load(path string, live func(window string) bool) {
+	s.loadSaved(path, live, nil)
+}
+
+func (s *reviewNoteStore) loadSaved(path string, live func(window string) bool, inherited []byte) {
 	var f reviewNotesFile
-	if data, err := os.ReadFile(path); err == nil {
+	data := inherited
+	if data == nil {
+		data, _ = os.ReadFile(path)
+	}
+	if data != nil {
 		if err := jsonx.Unmarshal(data, &f); err != nil || f.Version != 1 {
 			LogError("Discarding the saved review notes, they could not be read: %v", err)
 			f = reviewNotesFile{}
@@ -376,7 +378,7 @@ func (s *reviewNoteStore) load(path string, live func(window string) bool) {
 		s.panes[key] = p
 	}
 	s.entries.Store(int64(len(s.panes)))
-	if len(kept) != len(f.Panes) {
+	if inherited != nil || len(kept) != len(f.Panes) {
 		s.changedLocked()
 	}
 }

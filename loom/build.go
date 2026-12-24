@@ -23,25 +23,24 @@ func (s *Surface) build(n *tml.Node, ptr string, sc *scope, parent *box) []*box 
 	if n.Type == "data" {
 		return nil
 	}
-	each, ok := n.Attr("each")
-	if !ok {
+	if _, ok := n.Attr("each"); !ok {
 		if b := s.buildOne(n, ptr, sc, parent); b != nil {
 			return []*box{b}
 		}
 		return nil
 	}
-	_ = each
 	elems := s.data(n, "each", s.vars(sc))
 	alias := n.AttrString("as")
 	if alias == "" {
 		alias = "item"
 	}
+	rows := sc.place(n.AttrString("each"))
 	var out []*box
 	for i, el := range elems {
 		if !s.exp.Take(1) {
 			break
 		}
-		copyScope := sc.with(alias, el, i)
+		copyScope := sc.row(alias, el, i, rows)
 		if n.Type != "table" {
 			if k := s.str(n, "key", s.vars(copyScope)); k != "" {
 				copyScope.ident = "k" + k
@@ -54,43 +53,93 @@ func (s *Surface) build(n *tml.Node, ptr string, sc *scope, parent *box) []*box 
 	return out
 }
 
-func (s *Surface) buildOne(n *tml.Node, ptr string, sc *scope, parent *box) *box {
+func (s *Surface) pushBoxBudget() (*tml.Budget, *tml.Budget) {
 	frame := s.budget
-	s.budget = &tml.Budget{Steps: s.boxSteps}
-	defer func(b *tml.Budget) {
-		s.stats.steps += s.boxSteps - max(b.Steps, 0)
-		s.budget = frame
-	}(s.budget)
+	var b *tml.Budget
+	if s.budgetDepth < len(s.boxBudgets) {
+		b = &s.boxBudgets[s.budgetDepth]
+		b.Steps = s.boxSteps
+		s.budgetDepth++
+	} else {
+		b = &tml.Budget{Steps: s.boxSteps}
+	}
+	s.budget = b
+	return frame, b
+}
+
+func (s *Surface) popBoxBudget(frame, b *tml.Budget) {
+	s.stats.steps += s.boxSteps - max(b.Steps, 0)
+	s.budget = frame
+	if s.budgetDepth > 0 && b == &s.boxBudgets[s.budgetDepth-1] {
+		s.budgetDepth--
+	}
+}
+
+func (s *Surface) buildOne(n *tml.Node, ptr string, sc *scope, parent *box) *box {
+	frame, curBudget := s.pushBoxBudget()
 	vars := s.vars(sc)
-	if !s.truthy(n, "if", vars) {
+	if len(n.Attrs) > 0 && !s.truthy(n, "if", vars) {
+		s.popBoxBudget(frame, curBudget)
 		return nil
 	}
 	b := &box{kind: n.Type, src: n, ptr: ptr, scope: sc, parent: parent, dirty: true}
 	s.stats.built++
-	b.base = n.ID()
+	hasGap := false
+	for i := range n.Attrs {
+		a := &n.Attrs[i]
+		switch a.Name {
+		case "id":
+			b.base = a.Value.Text()
+		case "show":
+			b.hidden = !s.truthy(n, "show", vars)
+		case "w":
+			b.width = parseSize(s.str(n, "w", vars))
+		case "h":
+			b.height = parseSize(s.str(n, "h", vars))
+		case "min-w":
+			b.minW = parseSize(a.Value.Text())
+		case "max-w":
+			b.maxW = parseSize(a.Value.Text())
+		case "min-h":
+			b.minH = parseSize(a.Value.Text())
+		case "max-h":
+			b.maxH = parseSize(a.Value.Text())
+		case "pad":
+			b.pad = parsePad(a.Value.Text())
+			if n.Type == "row" && s.app() && s.h < lowPage {
+				b.pad[2] = 0
+			}
+			if n.Type == "col" && s.app() && s.h < lowPage && b.parent != nil && b.parent.kind == "card" {
+				b.pad[0], b.pad[2] = 0, 0
+			}
+		case "gap":
+			b.gap = s.count(n, "gap", vars, 0, 0, 100)
+			hasGap = true
+		case "grow":
+			b.grow = s.count(n, "grow", vars, 0, 0, 100)
+		case "collapse":
+			b.collapse = s.count(n, "collapse", vars, 0, 0, 100)
+		case "align":
+			b.align = a.Value.Text()
+		case "justify":
+			b.justify = a.Value.Text()
+		}
+	}
 	if b.base == "" {
 		b.base = ptr
 	}
-	b.key = b.base + sc.idents()
+	if sc == nil {
+		b.key = b.base
+	} else {
+		b.key = b.base + sc.idents()
+	}
 	if len(s.motions) > 0 && s.expiredToast(n, b.key, vars) {
+		s.popBoxBudget(frame, curBudget)
 		return nil
 	}
-	b.hidden = !s.truthy(n, "show", vars)
-	b.width = parseSize(s.str(n, "w", vars))
-	b.height = parseSize(s.str(n, "h", vars))
-	b.minW = parseSize(n.AttrString("min-w"))
-	b.maxW = parseSize(n.AttrString("max-w"))
-	b.minH = parseSize(n.AttrString("min-h"))
-	b.maxH = parseSize(n.AttrString("max-h"))
-	b.pad = parsePad(n.AttrString("pad"))
-	b.gap = s.count(n, "gap", vars, 0, 0, 100)
-	if _, set := n.Attr("gap"); !set && n.Type == "form" {
+	if !hasGap && n.Type == "form" {
 		b.gap, b.formGap = 1, true
 	}
-	b.grow = s.count(n, "grow", vars, 0, 0, 100)
-	b.collapse = s.count(n, "collapse", vars, 0, 0, 100)
-	b.align = n.AttrString("align")
-	b.justify = n.AttrString("justify")
 
 	if n.Type == "form" {
 		sc = sc.with("form", s.formValues(n, ptr, vars), 0)
@@ -113,6 +162,7 @@ func (s *Surface) buildOne(n *tml.Node, ptr string, sc *scope, parent *box) *box
 		b.w = s.buildTabs(b, vars)
 	case "modal":
 		if !s.flag(n, "open", vars, false) {
+			s.popBoxBudget(frame, curBudget)
 			return nil
 		}
 		b.w = s.buildCard(b, vars)
@@ -121,6 +171,7 @@ func (s *Surface) buildOne(n *tml.Node, ptr string, sc *scope, parent *box) *box
 	}
 	s.track(b, n, vars)
 	s.byPtr[ptr] = append(s.byPtr[ptr], b)
+	s.popBoxBudget(frame, curBudget)
 	return b
 }
 
@@ -176,17 +227,7 @@ func shareFor(n int) int {
 }
 
 func maxBoxes(doc *tml.Node, lim *tml.Limits) int {
-	n, repeats := 0, false
-	doc.Walk(func(x *tml.Node, _ string) bool {
-		if x.IsText() {
-			return true
-		}
-		n++
-		if _, ok := x.Attr("each"); ok || x.Type == "list" {
-			repeats = true
-		}
-		return true
-	})
+	n, repeats := countDocNodes(doc)
 	if repeats {
 		each := tml.DefaultLimits().Each
 		if lim != nil && lim.Each > 0 {
@@ -195,4 +236,21 @@ func maxBoxes(doc *tml.Node, lim *tml.Limits) int {
 		n += each
 	}
 	return n
+}
+
+func countDocNodes(x *tml.Node) (int, bool) {
+	if x.IsText() {
+		return 0, false
+	}
+	n := 1
+	_, repeats := x.Attr("each")
+	if x.Type == "list" {
+		repeats = true
+	}
+	for _, c := range x.Children {
+		cn, cr := countDocNodes(c)
+		n += cn
+		repeats = repeats || cr
+	}
+	return n, repeats
 }

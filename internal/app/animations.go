@@ -87,6 +87,15 @@ func (m *OS) addAnimation(anim *ui.Animation) {
 	m.Animations = append(m.Animations, anim)
 }
 
+func (m *OS) windowAnimating(w *terminal.Window) bool {
+	for _, a := range m.Animations {
+		if a.Window == w && !a.Complete {
+			return true
+		}
+	}
+	return false
+}
+
 // HasActiveAnimations returns true if there are any active animations
 func (m *OS) HasActiveAnimations() bool {
 	return len(m.Animations) > 0
@@ -122,13 +131,13 @@ func (m *OS) UpdateAnimations() {
 
 		if isComplete {
 			if m.KittyPassthrough != nil && anim.Window != nil && anim.Window.Terminal != nil {
-				scrollbackLen := anim.Window.Terminal.ScrollbackLen() //tuios:allow-history the kitty and text sizing placements count rows in the client emulator
+				screenTop := anim.Window.TopRowNumber()
 				viewportHeight := anim.Window.ContentHeight()
 				m.KittyPassthrough.OnWindowMove(
 					anim.Window.ID,
 					anim.EndX, anim.EndY,
 					1, 1,
-					scrollbackLen, anim.Window.ScrollbackOffset, viewportHeight,
+					screenTop, anim.Window.ScrollbackOffset, viewportHeight,
 				)
 			}
 

@@ -1,0 +1,11 @@
+# seed 0 (fuzz input 25755e0eeb60512a). The terminal shrinks twice around the
+# press on a title bar. The first step records a deferred size for every pane.
+# The second leaves the held pane alone, so its entry stays at the old size.
+# The release put the pane in its new slot, and the settle then gave it the old
+# size back, over its neighbour.
+sidebar-collapse
+resize 67 20
+press 4 0 1
+resize 60 20
+release 0 0 1
+tick

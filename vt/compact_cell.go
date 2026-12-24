@@ -239,8 +239,11 @@ func (t *cellTables) internColor(c color.Color) uint32 {
 	if t.colors == nil {
 		t.colors = make(map[color.Color]uint32)
 	}
-	i := uint32(len(t.colors))
-	t.colors[c] = i
+	i, ok := t.colors[c]
+	if !ok {
+		i = uint32(len(t.colors))
+		t.colors[c] = i
+	}
 	return colorInterned | i<<colorTagBits
 }
 

@@ -45,6 +45,7 @@ const (
 	fKeyColon
 	fKeyBrace
 	fNameCls
+	fJS
 )
 
 const (
@@ -140,6 +141,7 @@ const (
 	mCppRaw   = 7 << 12
 	mRubyDoc  = 8 << 12
 	mJSX      = 9 << 12
+	mJSXExpr  = 10 << 12
 	mTypeMask = 0xF << 12
 )
 
@@ -318,6 +320,9 @@ func scanCodeSpec(sp *codeSpec, st State, s string, toks []Token, base int) (Sta
 	if m := st.mode(); m != mCode {
 		c.mode, c.aux = m, st.aux()
 		i = c.resume()
+		if sp.flags&fJSX != 0 && c.aux != 0 {
+			i = c.resumeJSX(i)
+		}
 	} else if len(s) > 1 && s[0] == '#' && s[1] == '!' && !hasAt(s, 0, "#![") {
 		c.emit(len(s), CommentHashbang)
 		i = len(s)
@@ -330,7 +335,7 @@ func scanCodeSpec(sp *codeSpec, st State, s string, toks []Token, base int) (Sta
 		}
 	}
 	if i < len(s) {
-		c.code(i, 0)
+		c.codeLoop(i, 0)
 	}
 	c.emit(len(s), Text)
 	if c.hdSet && c.mode == mCode {
@@ -371,6 +376,9 @@ func (c *cs) resume() int {
 		return c.luaLong(0, int(c.aux), true)
 	case mCppRaw:
 		return c.cppRaw(0, c.aux)
+	case mJSXExpr:
+		c.mode = mCode
+		return 0
 	case mJSX:
 		return c.jsxRun(0, int(c.mode&0x7FF), c.mode&0x800 != 0)
 	case mRubyDoc:
@@ -385,9 +393,15 @@ func (c *cs) resume() int {
 }
 
 func (c *cs) code(i int, stop byte) int {
-	s, sp := c.s, c.sp
 	saved := c.depth0
 	c.depth0 = 0
+	j := c.codeLoop(i, stop)
+	c.depth0 = saved
+	return j
+}
+
+func (c *cs) codeLoop(i int, stop byte) int {
+	s, sp := c.s, c.sp
 	val, role := c.val, c.role
 	toks, cur, curEnd, lastEnd := c.unpark()
 	for i < len(s) {
@@ -416,7 +430,7 @@ func (c *cs) code(i int, stop byte) int {
 				if sp.cb[nb]&cbSlowAfter != 0 {
 					break fast
 				}
-				if kw := c.kw; j-i < 64 && kw.lens&(1<<(j-i)) != 0 && kw.hasFirst(b) && !(i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.') && sp.memberKw == "") {
+				if kw := c.kw; j-i < 64 && kw.possible(b, j-i) && !(i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.') && sp.memberKw == "") {
 					if kw.ci || len(s) < 8 || (i > 0 && s[i-1] == '.') {
 						break fast
 					}
@@ -448,7 +462,7 @@ func (c *cs) code(i int, stop byte) int {
 					}
 				}
 				flags := sp.nameFlags
-				if flags&fCapsConst != 0 && isUpper(b) || flags&(fCmdFirst|fLispCall|fLowerConst|fNameCls) != 0 {
+				if flags&(fCmdFirst|fLispCall|fLowerConst|fNameCls) != 0 {
 					break fast
 				}
 				r := role
@@ -470,6 +484,8 @@ func (c *cs) code(i int, stop byte) int {
 					cls = NameClass
 				case flags&fCall != 0 && nb == '(' && (flags&fCapsCall == 0 || !isUpper(b)) && (flags&fNoMemberCall == 0 || i == 0 || s[i-1] != '.'):
 					cls = NameFunction
+				case flags&fCapsConst != 0 && (isUpper(b) || b == '_' && sp == &pythonSpec) && sp.constant(s[i:j]):
+					cls = NameConstant
 				case flags&fCapsType != 0 && isUpper(b):
 					cls = NameClass
 				case flags&fProp != 0 && i >= 2 && s[i-1] == '.' && c.prop(i):
@@ -490,7 +506,12 @@ func (c *cs) code(i int, stop byte) int {
 					continue
 				}
 			case aPunct:
-				if stop != 0 || (b == '.' && j < len(s) && isDigit(s[j]) && !val) {
+				if stop != 0 && c.stopAt(b, stop) {
+					c.park(toks, cur, curEnd, lastEnd)
+					c.val, c.role = val, role
+					return i
+				}
+				if b == '.' && j < len(s) && isDigit(s[j]) && !val {
 					break fast
 				}
 				if b == ':' && j < len(s) && s[j] == '=' {
@@ -531,7 +552,6 @@ func (c *cs) code(i int, stop byte) int {
 		c.val, c.role = val, role
 		k := c.step(i, stop)
 		if k < 0 {
-			c.depth0 = saved
 			return i
 		}
 		toks, cur, curEnd, lastEnd = c.unpark()
@@ -539,7 +559,7 @@ func (c *cs) code(i int, stop byte) int {
 		i = k
 	}
 	c.park(toks, cur, curEnd, lastEnd)
-	c.val, c.role, c.depth0 = val, role, saved
+	c.val, c.role = val, role
 	return i
 }
 
@@ -557,7 +577,7 @@ func (c *cs) step(i int, stop byte) int {
 		}
 		r := c.role
 		c.role = 0
-		if j-i < 64 && c.kw.lens&(1<<(j-i)) != 0 && c.kw.hasFirst(b) {
+		if j-i < 64 && c.kw.possible(b, j-i) {
 			if e, ok := c.keyword(i, j); ok {
 				if e.c == KeywordNamespace {
 					c.noProp = true
@@ -580,9 +600,6 @@ func (c *cs) step(i int, stop byte) int {
 		c.emit(j, cls)
 		return j
 	case aPunct:
-		if stop != 0 && c.stopAt(b, stop) {
-			return -1
-		}
 		if b == '.' && j < len(s) && isDigit(s[j]) && !c.val {
 			return c.number(i)
 		}
@@ -603,6 +620,27 @@ func (c *cs) step(i int, stop byte) int {
 	case aDigit:
 		return c.number(i)
 	case aSpecial:
+		if sp.flags&fJS != 0 {
+			if b == '/' && j < len(s) && s[j] == '/' {
+				c.emit(len(s), CommentSingle)
+				return len(s)
+			}
+			if b == '"' || b == '\'' {
+				cls := StringDouble
+				if b == '\'' {
+					cls = StringSingle
+				}
+				k := j
+				for k < len(s) && s[k] != b && s[k] != '\\' {
+					k++
+				}
+				if k < len(s) && s[k] == b {
+					c.val = true
+					c.emit(k+1, cls)
+					return k + 1
+				}
+			}
+		}
 		if k := c.special(i); k > i {
 			return k
 		}
@@ -681,7 +719,7 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 		return StringSymbol, j + 1
 	case flags&fCall != 0 && j < len(s) && s[j] == '(' && (flags&fCapsCall == 0 || !isUpper(s[i])) && (flags&fNoMemberCall == 0 || !member):
 		return NameFunction, j
-	case flags&fCapsConst != 0 && allCaps(s[i:j]):
+	case flags&fCapsConst != 0 && c.sp.constant(s[i:j]):
 		return NameConstant, j
 	case flags&fCapsType != 0 && isUpper(s[i]):
 		return NameClass, j
@@ -1332,22 +1370,24 @@ func (c *cs) inSig() bool {
 	return c.sig > 0
 }
 
+func (sp *codeSpec) constant(w string) bool {
+	if sp == &pythonSpec && len(w) > 1 && w[0] == '_' {
+		w = w[1:]
+	}
+	return allCaps(w)
+}
+
 func allCaps(w string) bool {
-	if len(w) < 2 {
+	if len(w) < 2 || !isUpper(w[0]) {
 		return false
 	}
-	letters := 0
-	for i := 0; i < len(w); i++ {
+	for i := 1; i < len(w); i++ {
 		b := w[i]
-		switch {
-		case isUpper(b):
-			letters++
-		case isDigit(b) || b == '_':
-		default:
+		if !isUpper(b) && b != '_' && !isDigit(b) {
 			return false
 		}
 	}
-	return letters > 0 && isUpper(w[0])
+	return true
 }
 
 func hasWord(list, w string) bool {

@@ -26,11 +26,17 @@ const streamOpenWait = 10 * time.Second
 
 const x11OverTRP = "Off. X11 forwarding needs an ssh link. This host links over TRP."
 
-type streamLinks struct{ StreamLink }
+type streamLinks struct {
+	StreamLink
+	self string
+}
 
 func (s streamLinks) openStream(_ time.Duration, info StreamOpen) (io.ReadWriteCloser, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), streamOpenWait)
 	defer cancel()
+	if info.From == "" {
+		info.From = s.self
+	}
 	return s.OpenStream(ctx, info)
 }
 
@@ -70,7 +76,7 @@ func (l *link) attemptStreams(ctx context.Context) bool {
 	var once sync.Once
 	closeAll := func() { once.Do(func() { _ = sl.Close(); close(closed) }) }
 	defer closeAll()
-	return l.serve(ctx, streamLinks{sl}, x11OverTRP, closed, closeAll, func() string { return "" }, func(err error) (string, string) {
+	return l.serve(ctx, streamLinks{sl, l.opts.Self}, x11OverTRP, closed, closeAll, func() string { return "" }, func(err error) (string, string) {
 		if err != nil {
 			return "The TRP connection to the host ended. tuios is connecting again.", trimDetail(err.Error())
 		}

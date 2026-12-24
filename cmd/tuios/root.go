@@ -81,7 +81,7 @@ panes, on workspaces, with tiling. You use it with the keyboard and the mouse.`,
 				}
 				return nil
 			}
-			return runLocal()
+			return scheduleLongRun(runLocal)
 		},
 		SilenceUsage: true,
 	}

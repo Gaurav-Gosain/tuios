@@ -41,12 +41,43 @@ func StartTime(pid int) (uint64, bool) {
 	if !ok {
 		return 0, false
 	}
+	return statStart(stat)
+}
+
+// RunningStart returns the start time only for a process that can make progress.
+func RunningStart(pid int) (uint64, bool) {
+	stat, ok := Stat(pid)
+	if !ok {
+		return 0, false
+	}
+	state, ok := statToken(stat, 3)
+	if !ok || strings.ContainsAny(state, "ZTXxt") {
+		return 0, false
+	}
+	return statStart(stat)
+}
+
+func statStart(stat string) (uint64, bool) {
 	tok, ok := statToken(stat, 22)
 	if !ok {
 		return 0, false
 	}
 	v, err := strconv.ParseUint(tok, 10, 64)
 	return v, err == nil
+}
+
+// ExeID returns the device and inode of process pid's executable from
+// /proc/<pid>/exe. Renaming or deleting a running binary keeps the same inode;
+// execve into a different binary changes it.
+func ExeID(pid int) (FileID, bool) {
+	if pid <= 0 {
+		return FileID{}, false
+	}
+	var st unix.Stat_t
+	if err := unix.Stat("/proc/"+strconv.Itoa(pid)+"/exe", &st); err != nil {
+		return FileID{}, false
+	}
+	return FileID{Dev: uint64(st.Dev), Ino: uint64(st.Ino)}, true
 }
 
 // UID returns the real user id process pid runs as: the owner of its
@@ -120,40 +151,31 @@ func statToken(stat string, field int) (string, bool) {
 	if rparen < 0 || rparen+2 >= len(stat) || field < 3 {
 		return "", false
 	}
-	fields := strings.Fields(stat[rparen+1:])
-	if len(fields) < field-2 {
-		return "", false
+	for token := range strings.FieldsSeq(stat[rparen+1:]) {
+		if field == 3 {
+			return token, true
+		}
+		field--
 	}
-	return fields[field-3], true
+	return "", false
 }
 
 // StartedAt returns when process pid started, as a wall clock time, and
 // false when it cannot be read. Field 22 of /proc/<pid>/stat counts clock
-// ticks since boot, and /proc/stat's btime says when boot was. A tick is
-// USER_HZ, which Linux fixes at 100 for every program.
+// ticks since boot. Use CLOCK_BOOTTIME because /proc/stat rounds the boot
+// time down to a second. A new process could otherwise predate an old file.
 func StartedAt(pid int) (time.Time, bool) {
 	ticks, ok := StartTime(pid)
 	if !ok {
 		return time.Time{}, false
 	}
-	data, err := os.ReadFile("/proc/stat")
-	if err != nil {
+	var uptime unix.Timespec
+	now := time.Now()
+	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &uptime); err != nil {
 		return time.Time{}, false
 	}
-	defer clear(data)
-	for line := range strings.SplitSeq(string(data), "\n") {
-		rest, ok := strings.CutPrefix(line, "btime ")
-		if !ok {
-			continue
-		}
-		boot, err := strconv.ParseInt(strings.TrimSpace(rest), 10, 64)
-		if err != nil {
-			return time.Time{}, false
-		}
-		const hz = 100
-		return time.Unix(boot, 0).Add(time.Duration(ticks) * time.Second / hz), true
-	}
-	return time.Time{}, false
+	const tick = time.Second / 100
+	return now.Add(time.Duration(ticks)*tick - time.Duration(uptime.Nano())), true
 }
 
 // SessionID returns the id of the process session pid is in, which is the

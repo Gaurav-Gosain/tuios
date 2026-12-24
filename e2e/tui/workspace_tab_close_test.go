@@ -96,8 +96,17 @@ func workspaceNamesOf(t *testing.T, base, sess string) map[string]string {
 
 func confirmClose(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
-	col, row := screenCell(t, term, "Close workspace")
-	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
+	const answer = "Close workspace"
+	s := term.Screen()
+	_, rows := s.Size()
+	for r := rows - 2; r >= 0; r-- {
+		line := s.Line(r)
+		if b := strings.Index(line, answer); b >= 0 {
+			mouseClick(t, term, len([]rune(line[:b])), r, tuitest.MouseLeft, 0)
+			return
+		}
+	}
+	t.Fatalf("the dialog has no answer %q\n%s", answer, term.Snapshot())
 }
 
 // TestWorkspaceTabCloseClosesThatTabsWorkspace is the feature: the client is on
@@ -114,6 +123,7 @@ func TestWorkspaceTabCloseClosesThatTabsWorkspace(t *testing.T) {
 		t.Fatalf("the dialog does not count workspace 2's two panes\n%s", term.Snapshot())
 	}
 
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("answer the dialog: %v", err)
 	}

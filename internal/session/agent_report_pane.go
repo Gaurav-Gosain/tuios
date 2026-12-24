@@ -14,27 +14,75 @@ var harnessDaemons = []struct{ name, arg string }{
 	{"claude", "--bg-pty-host"},
 }
 
-func (d *Daemon) harnessOutsidePane(cs *connState, sess *Session, target string, harnessPID int) bool {
-	if harnessPID <= 1 || harnessPID == os.Getpid() {
-		return false
-	}
-	if cs != nil && (cs.viaLink || cs.paneOnly) {
+func (d *Daemon) harnessOutsidePane(cs *connState, sess *Session, target string, harnessPID int, conversation string) bool {
+	if cs != nil && (cs.viaLink || cs.paneOnly || cs.peerPID == os.Getpid()) {
 		return false
 	}
 	windowID, root := sess.paneProcess(target)
 	if root <= 1 {
 		return false
 	}
-	if cs != nil && cs.peerPID > 1 && !selfOrAncestor(harnessPID, cs.peerPID) {
-		harnessPID = cs.peerPID
+	if cs != nil && cs.peerPID > 1 {
+		if harnessPID <= 1 {
+			harnessPID = d.agentAbove(cs.peerPID, root)
+		} else if !callerRunsHarness(cs, harnessPID) {
+			harnessPID = cs.peerPID
+		}
 	}
-	if id, ok := readEnvVarOf(harnessPID, envvars.PaneID); !ok || id != windowID {
+	if harnessPID <= 1 || harnessPID == os.Getpid() || harnessPID == root {
 		return false
 	}
-	if harnessPID == root || onPaneTerminal(harnessPID, root) {
+	outside := false
+	if id, ok := readEnvVarOf(harnessPID, envvars.PaneID); ok && id == windowID && !onPaneTerminal(harnessPID, root) {
+		if harnessDaemonAbove(harnessPID, root) {
+			return true
+		}
+		in, known := processInPane(harnessPID, root)
+		outside = known && !in
+	}
+	sess.stateMu.RLock()
+	owner := sess.agentHarnessPIDs[windowID]
+	_, claimed := sess.agentClaims[windowID]
+	sess.stateMu.RUnlock()
+	var current WindowState
+	sess.withWindowState(windowID, func(w WindowState, _ bool) { current = w })
+	if conversation != "" && conversation == current.AgentSessionID {
 		return false
 	}
-	return harnessDaemonAbove(harnessPID, root)
+	live := owner.timed && !owner.exited()
+	if live && owner.pid == harnessPID {
+		return false
+	}
+	if live && !outside {
+		return selfOrAncestor(owner.pid, harnessPID)
+	}
+	if live {
+		if in, known := processInPane(owner.pid, root); known && in {
+			return !d.sharesServer(owner.pid)
+		}
+		return selfOrAncestor(owner.pid, harnessPID)
+	}
+	info, ok := foregroundProcess(root)
+	if !ok || info.pid == harnessPID {
+		return false
+	}
+	det, found := d.agentMatcher.identifyDetail(info)
+	if outside {
+		return found && !d.agentMatcher.registry.SharedServer(det.harness)
+	}
+	if found && d.launchedBy(det, harnessPID) {
+		return false
+	}
+	if !claimed && !owner.timed && current.AgentState != AgentStateNone && current.AgentSessionID != "" &&
+		!plainShell(info) && selfOrAncestor(info.pid, harnessPID) {
+		return true
+	}
+	return found && det.proc.pid > 1 && det.proc.pid != harnessPID && selfOrAncestor(det.proc.pid, harnessPID)
+}
+
+func (d *Daemon) sharesServer(pid int) bool {
+	id := d.harnessOf(pid)
+	return id != "" && d.agentMatcher.registry.SharedServer(id)
 }
 
 func onPaneTerminal(pid, root int) bool {
@@ -44,6 +92,33 @@ func onPaneTerminal(pid, root int) bool {
 	}
 	_, rootTTY, ok := readProcLineage(root)
 	return ok && rootTTY == tty
+}
+
+func (d *Daemon) harnessOf(pid int) string {
+	if d.agentMatcher.registry == nil {
+		return ""
+	}
+	id, _, _ := d.agentMatcher.registry.IdentifyDetail(readProcessInfo(pid).proc())
+	return id
+}
+
+func (d *Daemon) agentAbove(pid, root int) int {
+	for depth := 0; depth <= paneOriginMaxDepth && pid > 1; depth++ {
+		if d.harnessOf(pid) != "" {
+			return pid
+		}
+		next, _, ok := readProcLineage(pid)
+		if !ok || pid == root {
+			return 0
+		}
+		pid = next
+	}
+	return 0
+}
+
+func (d *Daemon) launchedBy(launcher detection, pid int) bool {
+	parent, _, ok := readProcLineage(pid)
+	return ok && parent > 1 && parent == launcher.proc.pid && harness.IsInterpreter(launcher.proc.proc().Argv0Base()) && d.harnessOf(pid) == launcher.harness
 }
 
 func (d *Daemon) harnessLeftPane(cs *connState, sess *Session, target string, harnessPID int) bool {

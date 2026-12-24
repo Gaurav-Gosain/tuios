@@ -65,6 +65,11 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 		return true, nil
 	}
 
+	if h.Kind == "navigator" && m.navigatorCovered() {
+		m.closeOverlay(m.topmostOverlayKind())
+		return true, nil
+	}
+
 	m.raiseOverlay(h.Kind)
 
 	if h.Kind == "inbox" {
@@ -88,6 +93,11 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 
 	lx, ly := x-h.OriginX, y-h.OriginY
 
+	if right && h.Kind == "navigator" && part.part == partRow && part.ref < len(h.Rows) {
+		m.NavigatorSelect(h.Rows[part.ref].Idx)
+		m.navigatorMenuAt(x, y)
+		return true, nil
+	}
 	if right {
 		m.startOverlayDrag(h.Kind, lx, ly)
 		return true, nil
@@ -152,6 +162,9 @@ func (m *OS) OverlayMouseMotion(x, y int) bool {
 	if len(m.OverlayHits) == 0 {
 		return false
 	}
+	if m.DialogHolds() {
+		return true
+	}
 	h, part, ok := m.overlayPartAt(x, y)
 	if !ok {
 		return false
@@ -211,8 +224,14 @@ func (m *OS) overlayRowHover(kind string, idx int) {
 		m.IntegrationAskSelect(idx)
 	case overlayKindSimpleAsk:
 		m.SimpleAskSelect(idx)
+	case overlayKindJumpAsk:
+		m.JumpAskSelect(idx)
+	case overlayKindAccess:
+		m.AccessSelect(idx)
 	case "navigator":
-		m.NavigatorSelect(idx)
+		if !m.navigatorCovered() {
+			m.NavigatorSelect(idx)
+		}
 	case "quit":
 		m.quitList.Select(idx, len(m.QuitMenuItems), listOverlayRows)
 	case "sessionclose":
@@ -239,6 +258,9 @@ func (m *OS) OverlayMouseRelease() {
 // OverlayMouseWheel scrolls the overlay panel under the cursor (falling back to
 // the topmost panel). Returns whether it was consumed.
 func (m *OS) OverlayMouseWheel(x, y int, up bool) bool {
+	if m.DialogHolds() {
+		return true
+	}
 	h, ok := m.overlayHitAt(x, y)
 	if !ok || h.Kind == "inbox" && m.inboxCovered() || h.Kind == overlayKindFiles && m.filesCovered() {
 		h, ok = m.overlayHitByKind(m.topmostOverlayKind())
@@ -421,6 +443,10 @@ func (m *OS) overlayRowClick(kind string, row overlayRowHit, lx, ly int) tea.Cmd
 		return m.IntegrationAskActivate(row.Idx)
 	case overlayKindSimpleAsk:
 		return m.SimpleAskActivate(row.Idx)
+	case overlayKindJumpAsk:
+		return m.JumpAskActivate(row.Idx)
+	case overlayKindAccess:
+		return m.AccessActivate(row.Idx)
 	case "navigator":
 		m.NavigatorSelect(row.Idx)
 		if !m.NavigatorClickFolds(row.Idx) {
@@ -509,6 +535,10 @@ func (m *OS) closeOverlay(kind string) {
 		m.CloseIntegrationAsk()
 	case overlayKindSimpleAsk:
 		m.CloseSimpleAsk()
+	case overlayKindJumpAsk:
+		m.CloseJumpAsk()
+	case overlayKindAccess:
+		m.CloseAccess()
 	case "worktreeprompt":
 		m.WorktreePromptCancel()
 	case "navigator":

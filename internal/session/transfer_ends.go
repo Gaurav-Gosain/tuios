@@ -773,6 +773,11 @@ func (c *countingReader) Read(p []byte) (int, error) {
 }
 
 func (d *Daemon) dialHostFiles(ctx context.Context, host string, bulk bool) (*hostFiles, error) {
+	if d.dialFiles != nil {
+		octx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		return d.dialFiles(octx, host, bulk)
+	}
 	if d.federation == nil {
 		return nil, &VerbCallError{Code: ErrVerbUnknownHost, Message: "no hosts are configured"}
 	}

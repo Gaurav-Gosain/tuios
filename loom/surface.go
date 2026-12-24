@@ -52,7 +52,24 @@ type Options struct {
 	// it on asks NextFrame after each Render when to draw again.
 	// SetMotion changes it.
 	Motion bool
+	// App draws the document as an app with the screen to itself, as New does
+	// for a document whose root has the id AppID. A card has
+	// a line around it. A number that stands alone in a card, or beside a
+	// small chart, has big digits. A column chart shows its values above the bars instead of a side scale.
+	// A horizontal chart with a height of its own has
+	// the names above the bars. The document stays the same: a host without
+	// App draws it in the quiet cockpit style.
+	App bool
 }
+
+// AppID is the id that marks the root of a document as an app: see
+// Options.App. The TML editor writes it. It is a plain id, so a host that does
+// not know the mark draws the document in the quiet style.
+const AppID = "tuios-app"
+
+const lowPage = 26
+
+func (s *Surface) app() bool { return s.opts.App || s.doc.AttrString("id") == AppID }
 
 // Surface is one TML document drawn into a cell buffer: the tree, the state
 // store, the view state of one client, and the retained tree of boxes.
@@ -75,6 +92,7 @@ type Surface struct {
 
 	cache    map[*tml.Node]*compiled
 	sketches *sketchCache
+	pictures map[string]image.Image
 	hooks    Hooks
 
 	root  *box
@@ -86,27 +104,33 @@ type Surface struct {
 	out   *Buffer
 	w, h  int
 
-	full    bool
-	clock   bool
-	links   map[image.Point]string
-	pending []string
-	viewDue []string
-	damage  []Rect
+	full         bool
+	clock        bool
+	links        map[image.Point]string
+	pending      []string
+	viewDue      []string
+	replaceDirty []*box
+	damage       []Rect
 
-	budget     *tml.Budget
-	exp        *expansion
-	focus      []*box
-	gen        uint64
-	boxSteps   int
-	drag       *box
-	focusMoved bool
-	litFocus   string
-	relayout   bool
-	reveal     bool
-	embedded   bool
+	budget      *tml.Budget
+	boxBudgets  [40]tml.Budget
+	budgetDepth int
+	frameVars   map[string]any
+	exp         *expansion
+	focus       []*box
+	gen         uint64
+	mgen        uint64
+	boxSteps    int
+	drag        *box
+	focusMoved  bool
+	litFocus    string
+	relayout    bool
+	reveal      bool
+	embedded    bool
 
 	stats renderStats
 
+	said         said
 	motions      map[string]*motion
 	ghosts       []ghost
 	now          time.Time
@@ -168,6 +192,8 @@ func (s *Surface) setDoc(doc *tml.Node, store *tml.Store) error {
 	s.deps = buildDeps(doc)
 	s.boxSteps = shareFor(maxBoxes(doc, s.opts.Limits))
 	s.cache = map[*tml.Node]*compiled{}
+	s.frameVars = nil
+	s.replaceDirty = nil
 	s.full = true
 	return nil
 }
@@ -264,6 +290,7 @@ func (s *Surface) Patch(ops []tml.Op) error {
 	if err != nil {
 		return err
 	}
+	s.frameVars = nil
 	s.addPending(changed)
 	return nil
 }
@@ -277,7 +304,7 @@ func (s *Surface) addPending(changed []string) {
 }
 
 func (s *Surface) flush() {
-	if s.root != nil && (s.full || len(s.pending) > 0 || len(s.viewDue) > 0 || s.clock || s.relayout) {
+	if s.root != nil && (s.full || len(s.pending) > 0 || len(s.viewDue) > 0 || len(s.replaceDirty) > 0 || s.clock || s.relayout) {
 		s.Render(s.w, s.h)
 	}
 }
@@ -288,6 +315,7 @@ func (s *Surface) Set(path string, value any) error {
 	if err != nil {
 		return err
 	}
+	s.frameVars = nil
 	s.addPending(changed)
 	return nil
 }
@@ -298,6 +326,11 @@ func (s *Surface) Set(path string, value any) error {
 func (s *Surface) Replace(doc *tml.Node, keepState bool) error {
 	if doc == nil {
 		return ErrNoDocument
+	}
+	if keepState && s.doc != nil && s.root != nil && !s.full && len(s.motions) == 0 && len(s.ghosts) == 0 {
+		if s.replaceIncremental(doc) {
+			return nil
+		}
 	}
 	var store *tml.Store
 	if keepState {
@@ -318,6 +351,7 @@ func (s *Surface) SetPlacement(p string) {
 		return
 	}
 	s.opts.Placement = p
+	s.frameVars = nil
 	s.full = true
 }
 
@@ -404,15 +438,20 @@ func (s *Surface) Render(w, h int) *Buffer {
 		s.out.b.TouchAll()
 	}
 	s.budget = tml.NewBudget()
+	s.frameVars = nil
 	if len(s.motions) > 0 || len(s.ghosts) > 0 {
 		s.beginMotion()
 	} else {
 		s.now = time.Time{}
 	}
+	s.hush()
 	if s.full || s.root == nil {
 		s.rebuildAll()
 	} else if !s.rebuildDirty() && !s.relayout && !s.animate && !s.repaint && !s.hoverDue {
 		return s.out
+	}
+	if s.relayout || s.resized {
+		s.mgen++
 	}
 	s.hoverDue = false
 	s.relayout = false
@@ -437,6 +476,7 @@ func (s *Surface) Render(w, h int) *Buffer {
 	if len(s.ghosts) > 0 {
 		s.drawGhosts()
 	}
+	s.paintSaid(c)
 	if len(s.motions) > 0 {
 		s.endMotion()
 	}
@@ -456,7 +496,8 @@ func (s *Surface) ground() string {
 }
 
 func (s *Surface) rebuildAll() {
-	s.pending, s.viewDue = nil, nil
+	s.mgen++
+	s.pending, s.viewDue, s.replaceDirty = nil, nil, nil
 	s.byPtr = map[string][]*box{}
 	s.exp = newExpansion(s.opts.Limits)
 	root := &box{kind: "tml", src: s.doc, key: "", dirty: true}
@@ -471,10 +512,14 @@ func (s *Surface) rebuildAll() {
 }
 
 func (s *Surface) rebuildDirty() bool {
-	if len(s.pending) == 0 && len(s.viewDue) == 0 && !s.clock {
+	if len(s.pending) == 0 && len(s.viewDue) == 0 && len(s.replaceDirty) == 0 && !s.clock {
 		return false
 	}
 	var targets []*box
+	if len(s.replaceDirty) > 0 {
+		targets = append(targets, s.replaceDirty...)
+		s.replaceDirty = nil
+	}
 	ptrs := s.deps.Affected(s.pending)
 	if s.clock {
 		ptrs = append(ptrs, s.deps.Clock()...)
@@ -595,6 +640,9 @@ func (s *Surface) rebuild(b *box) {
 			b.parent.kids[i] = nb
 		}
 	}
+	for p := nb; p != nil; p = p.parent {
+		p.mgen = 0
+	}
 }
 
 func (s *Surface) forget(b *box) {
@@ -614,11 +662,24 @@ func (s *Surface) markView(key string) {
 	s.viewDue = append(s.viewDue, key)
 }
 
-func (s *Surface) vars(sc *scope) map[string]any {
-	m := map[string]any{
-		"state": s.store.State(),
-		"view":  map[string]any{"width": float64(s.w), "height": float64(s.h), "band": band(s.w), "placement": s.opts.Placement},
+func (s *Surface) baseVars() map[string]any {
+	if s.frameVars == nil {
+		s.frameVars = map[string]any{
+			"state": s.store.State(),
+			"view":  map[string]any{"width": float64(s.w), "height": float64(s.h), "band": band(s.w), "placement": s.opts.Placement},
+		}
 	}
+	return s.frameVars
+}
+
+func (s *Surface) vars(sc *scope) map[string]any {
+	base := s.baseVars()
+	if sc == nil {
+		return base
+	}
+	m := make(map[string]any, len(base)+2)
+	m["state"] = base["state"]
+	m["view"] = base["view"]
 	sc.vars(m)
 	return m
 }
@@ -640,7 +701,7 @@ func (s *Surface) env(vars map[string]any) *tml.Env {
 func (s *Surface) compiledOf(n *tml.Node) *compiled {
 	c := s.cache[n]
 	if c == nil {
-		c = &compiled{tmpl: map[string]*tml.Template{}, exprs: map[string]*tml.Expr{}, actions: map[string][]tml.Action{}}
+		c = &compiled{}
 		s.cache[n] = c
 	}
 	return c
@@ -648,6 +709,9 @@ func (s *Surface) compiledOf(n *tml.Node) *compiled {
 
 func (s *Surface) template(n *tml.Node, key, src string) *tml.Template {
 	c := s.compiledOf(n)
+	if c.tmpl == nil {
+		c.tmpl = map[string]*tml.Template{}
+	}
 	t, ok := c.tmpl[key]
 	if !ok {
 		t, _ = tml.ParseTemplate(src)
@@ -658,6 +722,9 @@ func (s *Surface) template(n *tml.Node, key, src string) *tml.Template {
 
 func (s *Surface) expr(n *tml.Node, key, src string) *tml.Expr {
 	c := s.compiledOf(n)
+	if c.exprs == nil {
+		c.exprs = map[string]*tml.Expr{}
+	}
 	e, ok := c.exprs[key]
 	if !ok {
 		e, _ = tml.ParseBinding(src)
@@ -667,10 +734,17 @@ func (s *Surface) expr(n *tml.Node, key, src string) *tml.Expr {
 }
 
 func (s *Surface) actionsOf(n *tml.Node, attr string) []tml.Action {
+	raw := n.AttrString(attr)
+	if raw == "" {
+		return nil
+	}
 	c := s.compiledOf(n)
+	if c.actions == nil {
+		c.actions = map[string][]tml.Action{}
+	}
 	a, ok := c.actions[attr]
 	if !ok {
-		a, _ = tml.ParseActions(n.AttrString(attr))
+		a, _ = tml.ParseActions(raw)
 		c.actions[attr] = a
 	}
 	return a
@@ -683,6 +757,9 @@ func (s *Surface) value(n *tml.Node, attr string, vars map[string]any) (any, boo
 	}
 	switch v.Kind {
 	case tml.KindString:
+		if !strings.ContainsAny(v.Str, "{}") {
+			return v.Str, true
+		}
 		t := s.template(n, attr, v.Str)
 		if t == nil {
 			return "!", true

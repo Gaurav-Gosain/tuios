@@ -22,7 +22,7 @@ const maxStates = 32
 
 func (c *Client) readDatagrams(conn transport.Conn) {
 	for {
-		b, err := conn.ReceiveDatagram(conn.Context())
+		b, err := receiveDatagram(conn)
 		if err != nil {
 			return
 		}
@@ -110,7 +110,15 @@ func (b *bridge) applyState(name string, ps *msg.PaneState) {
 	if ps.NewSeq < p.recv || (p.shown != nil && ps.NewSeq == p.shownSeq && p.shown.Equal(scr)) {
 		return
 	}
-	p.paint = append(p.paint, state.Repaint(p.shown, scr)...)
+	if len(p.paint) == 0 {
+		p.repaintAt, p.repaintFrom = 0, p.shown
+	}
+	next := state.Repaint(p.shown, scr)
+	if len(p.paint)+len(next) > maxPaint {
+		p.paint = p.paint[:p.repaintAt]
+		next = state.Repaint(p.repaintFrom, scr)
+	}
+	p.paint = append(p.paint, next...)
 	p.shown, p.shownSeq = scr, ps.NewSeq
 	p.buf, p.jumps = nil, nil
 	p.recv = max(p.recv, ps.NewSeq)
@@ -153,6 +161,6 @@ func (b *bridge) sendAckLocked(name string, p *paneState) {
 	ack := msg.PaneStateAck{Pane: trplink.PaneKey(b.id, name), Seq: p.ackSeq, Output: p.recv}
 	fr, err := frame.Append(nil, frame.TypePaneStateAck, ack.AppendProto(nil))
 	if err == nil {
-		_ = conn.SendDatagram(fr)
+		_ = sendDatagram(conn, fr)
 	}
 }

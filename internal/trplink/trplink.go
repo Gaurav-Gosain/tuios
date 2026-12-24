@@ -17,10 +17,20 @@ import (
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/msg"
 	"tuios.dev/trp/transport"
+
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
 
 // MaxPart is the most bytes of a message that one Attach frame carries.
 const MaxPart = 1000 << 10
+
+// CapHostAttach is the cap of a host link that may open attach streams. A
+// hub with it attaches a session on the host the way tuios connect does, so
+// images go by hash and keys are predicted. The StreamOpen of such an attach
+// says in link what the hub says about the connection, and the server attaches
+// over the link sockets of its daemon. Bit 17 was the same without link: the
+// server then attached as a local client, so no peer may use it again.
+const CapHostAttach uint64 = 1 << 18
 
 // ErrOutboxFull reports more unacknowledged bytes than the outbox may keep.
 // The attach cannot go on without a gap, so it ends.
@@ -57,6 +67,27 @@ func (b *Budget) Take(n int) bool {
 	}
 	b.used += n
 	return true
+}
+
+// TakeSpare reserves n bytes, or reports false when less than a quarter of
+// the budget would be free after it. It is for bytes the holder can do
+// without, such as kept images, so that they never take the room the attach
+// itself needs.
+func (b *Budget) TakeSpare(n int) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.used+n > b.limit-b.limit/4 {
+		return false
+	}
+	b.used += n
+	return true
+}
+
+// Used is how many bytes are reserved.
+func (b *Budget) Used() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.used
 }
 
 // Release gives back n bytes.
@@ -232,7 +263,8 @@ const (
 // Run carries the attach on st until st or ctx ends. Each side first sends
 // the highest seq it got, then every frame of out after the seq the peer
 // got, then new frames as they come. deliver gets each whole message from the
-// peer, in order.
+// peer, in order. A peer that refuses the attach stops reading before its
+// reason is here, so a write that the peer cut waits for that reason.
 func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliver func(Message) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -255,18 +287,21 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 		return nil
 	}
 	got := make(chan struct{}, 1)
-	if err := send(&msg.Attach{}); err != nil {
-		return err
-	}
 	r := frame.NewReader(st)
 	errc := make(chan error, 3)
+	readc := make(chan error, 1)
+	if err := send(&msg.Attach{}); errors.Is(err, transport.ErrStreamReset) {
+		errc <- err
+	} else if err != nil {
+		return err
+	}
 	go func() { errc <- writeLoop(ctx, out, out.Acked(), send) }()
 	go func() { errc <- ackLoop(ctx, in, &acked, got, send) }()
 	go func() {
 		for {
 			f, err := readAttach(r)
 			if err != nil {
-				errc <- err
+				readc <- err
 				return
 			}
 			out.Ack(f.Ack)
@@ -275,7 +310,7 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 			}
 			m, whole, err := in.take(f)
 			if err != nil {
-				errc <- err
+				readc <- err
 				return
 			}
 			select {
@@ -284,13 +319,21 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 			}
 			if whole {
 				if err := deliver(m); err != nil {
-					errc <- err
+					readc <- err
 					return
 				}
 			}
 		}
 	}()
-	return <-errc
+	select {
+	case err := <-readc:
+		return err
+	case err := <-errc:
+		if errors.Is(err, transport.ErrStreamReset) {
+			return <-readc
+		}
+		return err
+	}
 }
 
 // PaneKey is the pane name a client puts in Hello.panes for the output of
@@ -317,7 +360,12 @@ func SplitPaneKey(key string) (id uint64, pane string, ok bool) {
 // PeerError is the reason the peer gave when it ended the attach.
 type PeerError struct{ Message string }
 
-func (e *PeerError) Error() string { return e.Message }
+func (e *PeerError) Error() string {
+	if s := CleanReason(e.Message); s != "" {
+		return s
+	}
+	return ReasonAttachEnd
+}
 
 func readAttach(r *frame.Reader) (*msg.Attach, error) {
 	for {
@@ -328,7 +376,7 @@ func readAttach(r *frame.Reader) (*msg.Attach, error) {
 		if f.Type == frame.TypeError {
 			var e msg.Error
 			_ = e.Unmarshal(f.Body)
-			return nil, &PeerError{Message: e.Message}
+			return nil, &PeerError{Message: invisible.OneLine(e.Message)}
 		}
 		if f.Type != frame.TypeAttach {
 			continue

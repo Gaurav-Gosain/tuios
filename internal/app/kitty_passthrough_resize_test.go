@@ -45,7 +45,7 @@ func placementHarness(t *testing.T, screenW, screenH, border int) (*KittyPassthr
 		ContentWidth: screenW - 2*border, ContentHeight: screenH - 2*border,
 		Visible:     true,
 		ScreenWidth: screenW, ScreenHeight: screenH,
-		IsAltScreen: em.IsAltScreen(), ScrollbackLen: em.ScrollbackLen(),
+		IsAltScreen: em.IsAltScreen(), ScreenTop: em.ScrollbackLen(),
 	}
 	written := 0
 	refresh := func() string {

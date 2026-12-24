@@ -148,6 +148,7 @@ type paneOpened struct {
 	Grace           int64  `json:"grace"`
 	Resumed         bool   `json:"resumed"`
 	Gap             bool   `json:"gap"`
+	Start           *int64 `json:"start"`
 	KittyMediaToken string `json:"kitty_media_token"`
 	Pixels          bool   `json:"pixels"`
 }
@@ -526,6 +527,9 @@ func (p *remotePane) reconnect(cause error) error {
 			p.mu.Lock()
 			old := p.stream
 			p.stream, p.br = stream, br
+			if opened.Start != nil {
+				p.received = *opened.Start
+			}
 			width, height, closed := p.width, p.height, p.closed
 			p.mu.Unlock()
 			_ = old.Close()
@@ -648,11 +652,13 @@ func (s *Session) SetRemotePaneHook(hook func(windowID string, p *remotePane)) {
 }
 
 func (s *Session) openRemotePaneFor(windowID, host string, width, height int, cwd string, command []string) (paneIO, error) {
+	s.ptysMu.RLock()
 	fed := s.fed
+	spec := s.hostedSpec(windowID, width, height, cwd, command)
+	s.ptysMu.RUnlock()
 	if fed == nil {
 		return nil, errfmt.Errorf("this daemon has no links, so a window cannot be put on %s. Add it to the [hosts] table in the config", host)
 	}
-	spec := s.hostedSpec(windowID, width, height, cwd, command)
 	ctx, cancel := context.WithTimeout(context.Background(), remotePaneOpenBudget)
 	defer cancel()
 	p, err := openRemotePane(ctx, fed, host, spec)

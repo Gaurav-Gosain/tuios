@@ -28,11 +28,15 @@ const (
 const inboxAgentsTick = time.Minute
 
 type inboxAgentsState struct {
-	on       bool
-	sort     int
-	query    string
-	tickGen  uint64
-	tickStop chan struct{}
+	quota          quotaMsg
+	quotaGen       uint64
+	quotaHarnesses string
+	quotaNow       func() time.Time
+	on             bool
+	sort           int
+	query          string
+	tickGen        uint64
+	tickStop       chan struct{}
 
 	list     []sidebarAgentEntry
 	listAt   agentsListKey
@@ -71,7 +75,7 @@ func (m *OS) InboxAgentsTick() tea.Cmd {
 	stop := make(chan struct{})
 	a.tickStop = stop
 	ended := m.stopSignal()
-	return func() tea.Msg {
+	tick := func() tea.Msg {
 		t := time.NewTimer(inboxAgentsTick)
 		defer t.Stop()
 		select {
@@ -83,6 +87,7 @@ func (m *OS) InboxAgentsTick() tea.Cmd {
 			return nil
 		}
 	}
+	return batchCmds(tick, m.fetchQuota())
 }
 
 func (m *OS) stopInboxAgentsTick() {
@@ -103,7 +108,7 @@ func (m *OS) applyInboxAgentsTick(msg inboxAgentsTickMsg) tea.Cmd {
 	m.tickStats.AgentsTicks++
 	a.tickStop = nil
 	if m.ShowInbox && m.ckManyMachines() {
-		return tea.Batch(m.InboxAgentsTick(), refreshFederationCmd())
+		return batchCmds(m.InboxAgentsTick(), refreshFederationCmd(false))
 	}
 	return m.InboxAgentsTick()
 }
@@ -156,9 +161,9 @@ func (m *OS) remoteAgentEntries() []sidebarAgentEntry {
 				n++
 				out = append(out, sidebarAgentEntry{
 					SessionID: s.Name, SessionLabel: firstNonEmptyStr(s.DisplayName, s.Name),
-					WindowID: a.ID, Title: a.Title, State: a.State, StateAt: a.StateAt,
+					WindowID: a.ID, Title: session.AgentName(a.Title, 40), State: a.State, StateAt: a.StateAt,
 					Harness: a.Harness, Message: a.Message, AgentKind: a.Kind, Meta: a.Meta,
-					Subagents: a.Subagents, Settled: a.Settled, Quiet: a.Quiet, WindowIndex: -1, Foreign: true, Host: h.Name,
+					Subagents: a.Subagents, Settled: a.Settled, Quiet: a.Quiet, WaitsOn: a.WaitsOn, WindowIndex: -1, Foreign: true, Host: h.Name,
 				})
 			}
 		}
@@ -307,6 +312,9 @@ func (m *OS) InboxAgentsReply() tea.Cmd {
 		who = shortWindowLabel(e.WindowID)
 	}
 	ctx := sidebarStateWords(e.State)
+	if e.waitsOnJob() {
+		ctx = waitsOnJobWords
+	}
 	if e.StateAt > 0 {
 		ctx += " " + units.Waited(e.StateAt, time.Now())
 	}
@@ -342,7 +350,16 @@ func noColor(c color.Color) bool {
 	return ok
 }
 
+const waitsOnJobWords = "waits on a job"
+
+func (e sidebarAgentEntry) waitsOnJob() bool {
+	return e.WaitsOn != "" && (e.State == "idle" || e.State == "done")
+}
+
 func agentRowStateWords(e sidebarAgentEntry) string {
+	if e.waitsOnJob() {
+		return waitsOnJobWords
+	}
 	switch e.State {
 	case "needs_input":
 		switch e.AgentKind {

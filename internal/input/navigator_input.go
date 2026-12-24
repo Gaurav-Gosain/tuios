@@ -63,8 +63,12 @@ func handleNavigatorInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, o.NavigatorMoveMarked()
 	case "u":
 		return o, o.NavigatorUndo()
+	case "r":
+		o.NavigatorRenameSelected()
 	case "x":
 		return o, o.NavigatorCloseSelected()
+	case ".":
+		o.NavigatorOpenMenu()
 	default:
 		if o.NavigatorQuickKey(key) {
 			return o, o.TakeSidebarCmd()

@@ -678,7 +678,7 @@ theorem types_only_into_no_more {s : State} {c : Caller} {pa : PaneAuth} {v : St
         split at h
         · cases h
         · rename_i t1 h1
-          have hs1 := holdToPane_fills h1 hd hpo
+          have hs1 := holdToPane_fills h1 hd (fun e => hpo (Or.inl e))
           have hT : s.holdTyping pa v t1 = .ok t' := by
             first | exact h | (simp only [htv, ↓reduceIte] at h; exact h)
           rw [holdTyping_keeps hT] at hss

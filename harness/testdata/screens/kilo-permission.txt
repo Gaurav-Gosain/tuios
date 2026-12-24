@@ -1,0 +1,7 @@
+# harness: kilo
+# want: needs_input
+# how: derived from Kilo-Org/kilo permission.tsx.
+---
+┃ △ Permission required
+┃ $ go test ./...
+┃ Allow once   Allow always   Reject   ctrl+f fullscreen  ⇆ select  enter confirm

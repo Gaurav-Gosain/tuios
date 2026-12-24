@@ -13,6 +13,7 @@ type craftedTheme struct {
 	ansi                     [16]string
 	accent, accentBright     string
 	surface, canvas, panel   string
+	aaa                      bool
 }
 
 var craftedThemes = [...]craftedTheme{{
@@ -58,6 +59,26 @@ var craftedThemes = [...]craftedTheme{{
 		"#7C8B99", "#C8505E", "#3B8F5E", "#9E7C10", "#3D78C2", "#8E62C4", "#2A8C9C", "#9AA8B4",
 	},
 	accent: "#2F64A8", accentBright: "#1F4F8F",
+}, {
+	id: "high_contrast_dark", name: "High contrast dark", dark: true,
+	fg: "#FFFFFF", bg: "#000000", cursor: "#FFE14D", selected: "#3D3D00",
+	ansi: [16]string{
+		"#000000", "#FF7A7A", "#5CF08A", "#FFE14D", "#80B8FF", "#FF8CFF", "#4DF0F0", "#E6E6E6",
+		"#B3B3B3", "#FFA3A3", "#8CFFAE", "#FFF080", "#A8D0FF", "#FFB3FF", "#8CFFFF", "#FFFFFF",
+	},
+	accent: "#FFE14D", accentBright: "#4DF0F0",
+	surface: "#141414", canvas: "#000000", panel: "#0A0A0A",
+	aaa: true,
+}, {
+	id: "high_contrast_light", name: "High contrast light", dark: false,
+	fg: "#000000", bg: "#FFFFFF", cursor: "#0033A0", selected: "#C8D8FF",
+	ansi: [16]string{
+		"#000000", "#A30000", "#005A1E", "#5C4500", "#0033A0", "#7A007A", "#00585C", "#404040",
+		"#4D4D4D", "#8A0000", "#004D19", "#4D3A00", "#002A85", "#660066", "#004A4D", "#FFFFFF",
+	},
+	accent: "#0033A0", accentBright: "#7A007A",
+	surface: "#F2F2F2", canvas: "#FFFFFF", panel: "#F7F7F7",
+	aaa: true,
 }}
 
 func registerCraftedThemes() {
@@ -90,6 +111,9 @@ func registerCraftedThemes() {
 			ch.Canvas = col(th.canvas)
 			ch.Panel = col(th.panel)
 			ch.deriveRamp()
+			if th.aaa {
+				ch.raiseText(aaaFloor, ContrastFloor)
+			}
 		}
 		registerChrome(t.ID, ch)
 	}

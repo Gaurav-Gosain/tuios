@@ -10,8 +10,10 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 )
 
-//go:embed assets/fonts/*.ttf assets/icons/*.svg assets/brands/*.svg
+//go:embed assets/fonts/*.ttf assets/fonts/SymbolsNerdFontMono-LICENSE.txt assets/icons/*.svg assets/brands/*.svg
 var assets embed.FS
+
+const symbolsFont = "tuios Symbols"
 
 var (
 	fontsOnce sync.Once
@@ -25,6 +27,7 @@ func RegisterFonts() error {
 		for _, f := range []struct{ file, family string }{
 			{"Inter-400.ttf", UIFont}, {"Inter-500.ttf", UIFont}, {"Inter-600.ttf", UIFont},
 			{"JetBrainsMono-400.ttf", MonoFont}, {"JetBrainsMono-700.ttf", MonoFont},
+			{"SymbolsNerdFontMono-Regular.ttf", symbolsFont},
 		} {
 			data, err := assets.ReadFile("assets/fonts/" + f.file)
 			if err == nil {

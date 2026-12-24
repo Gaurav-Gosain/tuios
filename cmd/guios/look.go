@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/fsnotify/fsnotify"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/preview"
@@ -39,6 +40,10 @@ type fileLook struct {
 	since      time.Time
 	view       int
 	checking   bool
+	changed    bool
+	info       os.FileInfo
+	checked    time.Time
+	stamp      string
 	marked     map[string]bool
 	viewPx     int
 
@@ -125,6 +130,9 @@ func (a *App) openLook(path string) *fileLook {
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &fileLook{path: path, name: filepath.Base(path), ctx: ctx, cancel: cancel, busy: true, since: time.Now()}
 	go func() {
+		watchPreview(ctx, path, func() {
+			a.update(func() { l.changed = true })
+		})
 		fi, err := os.Stat(path)
 		var head []byte
 		if err == nil && !fi.IsDir() {
@@ -139,6 +147,7 @@ func (a *App) openLook(path string) *fileLook {
 				l.err = locales.FilesGone()
 				return
 			}
+			l.info = fi
 			l.size, l.mod, l.mode = fi.Size(), fi.ModTime(), fi.Mode()
 			l.kind = preview.Detect(l.name, head)
 			if l.kind == preview.Text && l.size > editMax {
@@ -150,6 +159,36 @@ func (a *App) openLook(path string) *fileLook {
 		})
 	}()
 	return l
+}
+
+func watchPreview(ctx context.Context, path string, changed func()) {
+	w, err := fsnotify.NewWatcher()
+	if err != nil {
+		return
+	}
+	if err = w.Add(filepath.Dir(path)); err != nil {
+		_ = w.Close()
+		return
+	}
+	go func() {
+		defer w.Close()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case e, ok := <-w.Events:
+				if !ok {
+					return
+				}
+				if e.Name == path && e.Has(fsnotify.Write|fsnotify.Create|fsnotify.Remove|fsnotify.Rename) {
+					changed()
+					return
+				}
+			case <-w.Errors:
+				return
+			}
+		}
+	}()
 }
 
 func readHead(path string, n int) []byte {
@@ -249,14 +288,10 @@ func (a *App) checkLook(fv *fileView) {
 				l.err = locales.FilesGone()
 				return
 			}
-			if fi.ModTime().Equal(l.mod) && fi.Size() == l.size {
+			if os.SameFile(fi, l.info) && fi.ModTime().Equal(l.mod) && fi.Size() == l.size {
 				return
 			}
-			next := a.openLook(path)
-			next.view = l.view
-			keepPlace(l, next)
-			l.close()
-			fv.look = next
+			l.changed = true
 		})
 	}()
 }
@@ -324,7 +359,8 @@ func lookFailed(c *ui.Context, pal *palette, msg string) {
 	})
 }
 
-func (a *App) lookMeta(l *fileLook) string {
+func (a *App) lookMeta(fv *fileView) string {
+	l := fv.look
 	if l == nil || !l.detected {
 		return ""
 	}
@@ -351,7 +387,9 @@ func (a *App) lookMeta(l *fileLook) string {
 			parts = append(parts, locales.LookEntries(len(l.arc.entries)))
 		}
 	case viewText:
-		if l.big != nil && l.big.tf != nil {
+		if l.wantsText() && fv.st != nil {
+			parts = append(parts, locales.LookLines(fv.st.Buffer.LineCount()))
+		} else if l.big != nil && l.big.tf != nil {
 			n, done := l.big.tf.Count()
 			if done {
 				parts = append(parts, locales.LookLines(int(n)))
@@ -486,11 +524,14 @@ func filmClock(ms int64) string {
 	return itoa(int(m)) + ":" + two(s)
 }
 
-func (a *App) lookBar(c *ui.Context, pal *palette, l *fileLook) {
+func (a *App) lookBar(c *ui.Context, pal *palette, fv *fileView, width float32) {
+	l := fv.look
 	if l == nil || !l.detected {
 		return
 	}
 	vs := l.views()
+	meta := a.lookMeta(fv)
+	stacked := width < 340 && meta != ""
 	ui.Row(c.Key("look-bar")).Height(32).Shrink(0).Padding(0, 12, 0, 12).Gap(2).AlignItems(ui.Center).Children(func() {
 		for i, v := range vs {
 			name := l.viewName(v)
@@ -511,10 +552,13 @@ func (a *App) lookBar(c *ui.Context, pal *palette, l *fileLook) {
 			}
 		}
 		ui.Box(c).Grow(1).MinWidth(8)
-		if meta := a.lookMeta(l); meta != "" {
+		if !stacked && meta != "" {
 			ui.Text(c, meta).FontSize(fsSmall).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).Tooltip(meta)
 		}
 	})
+	if stacked {
+		ui.Text(c, meta).FontSize(fsSmall).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Padding(0, 12, 4, 12).Shrink(0)
+	}
 }
 
 func (a *App) lookHints(c *ui.Context, pal *palette, l *fileLook) {
@@ -619,7 +663,7 @@ func (a *App) lookKeys(card ui.Element, v *sideView, l *fileLook) {
 		a.lookGoTo(l)
 	}
 	if card.Shortcut(0, ui.KeySlash) || card.Shortcut(ui.Cmd, ui.KeyF) {
-		a.lookFind(l)
+		a.findInViewer(v)
 	}
 	if card.Shortcut(0, ui.KeyN) {
 		a.lookFindNext(l, false)

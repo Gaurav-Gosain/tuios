@@ -89,10 +89,20 @@ func (a *App) fileRowAction(s *proto.Session, it fileItem, id string) {
 		}
 		a.openPath(it.path)
 	case "file_insert_path":
-		if t := a.termFor(a.focusOf(s)); t != nil {
-			t.Send([]byte(shellQuote(it.path)))
-			a.focusTerminal()
+		id := a.focusOf(s)
+		if a.termFor(id) == nil {
+			return
 		}
+		a.closeViewThen(s, func() {
+			current := a.session(a.selected)
+			if current == nil || current.ID != s.ID || a.focusOf(current) != id {
+				return
+			}
+			if t := a.termFor(id); t != nil {
+				a.focusTerminal()
+				t.Send([]byte(shellQuote(it.path)))
+			}
+		})
 	case "file_send":
 		a.sendFile(h, it)
 	}

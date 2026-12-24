@@ -3,7 +3,6 @@ package session
 import (
 	"encoding/json"
 	"errors"
-	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -934,7 +933,7 @@ func (d *Daemon) syncRexPaneNames() {
 	dir.mu.Unlock()
 	for _, r := range todo {
 		if err := r.sess.RenameDaemonWindow(r.window, r.label); err != nil {
-			log.Printf("[REX] Could not name the pane %s after its Rex block: %v", r.window, err)
+			logPrintf("[REX] Could not name the pane %s after its Rex block: %v", r.window, err)
 		}
 	}
 }

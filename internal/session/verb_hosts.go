@@ -77,6 +77,7 @@ type remoteAgentPane struct {
 	Meta      []AgentMetaToken `json:"meta,omitempty"`
 	Subagents int              `json:"subagents,omitempty"`
 	Settled   bool             `json:"settled,omitempty"`
+	WaitsOn   string           `json:"waits_on,omitempty"`
 }
 
 const (
@@ -118,7 +119,7 @@ func agentPanes(windows []WindowSummary) []remoteAgentPane {
 		}
 		p := remoteAgentPane{ID: w.ID, Title: clip(w.Title), State: clip(w.AgentState), StateAt: w.AgentStateAt,
 			Harness: clip(w.AgentHarness), Message: clip(w.AgentMessage), Kind: clip(w.AgentKind), Subagents: max(w.Subagents, 0),
-			Settled: w.AgentSettled}
+			Settled: w.AgentSettled, WaitsOn: clip(w.AgentWaitsOn)}
 		for _, t := range w.AgentMeta {
 			if len(p.Meta) == remoteAgentMetaMax {
 				break
@@ -205,7 +206,14 @@ func filterHostAgents(entries []hostAgentsEntry, sel *Selector) {
 	}
 }
 
-func (d *Daemon) verbListHosts(cs *connState, _ json.RawMessage) (any, *verbError) {
+func (d *Daemon) verbListHosts(cs *connState, params json.RawMessage) (any, *verbError) {
+	var p struct {
+		Route bool `json:"route"`
+	}
+	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	far := cs != nil && cs.viaLink
 	out := map[string]any{"type": "host_list", "events_push": true, "load": machineLoad(d.manager.ListSessions())}
 	if problems := d.configProblems(); len(problems) > 0 {
 		out["config_problems"] = problems
@@ -222,14 +230,24 @@ func (d *Daemon) verbListHosts(cs *connState, _ json.RawMessage) (any, *verbErro
 	d.federation.AskWaiting(askCtx)
 	cancelAsk()
 	reports := d.federation.Reports(ctx)
+	if p.Route && !far {
+		routeCtx, cancelRoute := context.WithTimeout(ctx, routeAskBudget)
+		d.federation.AskRoutes(routeCtx)
+		cancelRoute()
+	}
 	for i := range reports {
 		reports[i].Events, reports[i].EventsNote = d.fleet.mode(reports[i].Host)
 		reports[i].Queued = d.outbox.count(reports[i].Host)
 		reports[i].Muted = d.attention.hostMuted(reports[i].Host)
-		if cs != nil && cs.viaLink {
+		if far {
 			reports[i].ApprovalURL = ""
 			reports[i].ApprovalRefused = false
 			reports[i].Reason = linkSafeReason(reports[i].Status, reports[i].Reason)
+		} else {
+			reports[i].Path = d.federation.Path(reports[i].Host)
+			if reports[i].Up() {
+				reports[i].Route = d.federation.Route(reports[i].Host)
+			}
 		}
 	}
 	out["hosts"] = reports

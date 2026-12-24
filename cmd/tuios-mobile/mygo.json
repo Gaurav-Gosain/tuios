@@ -7,7 +7,10 @@
     "abis": [
       "arm64"
     ],
-    "notificationIcon": "icon.png"
+    "notificationIcon": "icon.png",
+    "cleartextHosts": [
+      "*.preview.localhost"
+    ]
   },
   "urlSchemes": [
     "tuios"

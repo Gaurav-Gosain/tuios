@@ -17,6 +17,16 @@ func fitTail(tail string, n int) (string, int) {
 	return tail, tw
 }
 
+func pending(pend, i, n int) (int, int) {
+	switch {
+	case n >= 0:
+		return -1, n
+	case pend < 0:
+		return i, -n
+	}
+	return pend, -n
+}
+
 func scanTo(s string, i, pos, limit int) (int, int, int) {
 	last, pend := i, -1
 	for i < len(s) {
@@ -37,10 +47,7 @@ func scanTo(s string, i, pos, limit int) (int, int, int) {
 		case c == 0x1b:
 			last = i
 			n := csiFastScan(s, i)
-			pend = -1
-			if n < 0 {
-				pend, n = i, -n
-			}
+			pend, n = pending(pend, i, n)
 			i += n
 		case c < 0x20 || c == 0x7f:
 			last = i
@@ -49,10 +56,7 @@ func scanTo(s string, i, pos, limit int) (int, int, int) {
 		case c >= 0x80 && (c < 0xc2 || c > 0xf4):
 			last = i
 			n := c1Scan(s[i:])
-			pend = -1
-			if n < 0 {
-				pend, n = i, -n
-			}
+			pend, n = pending(pend, i, n)
 			i += n
 		default:
 			n, w := cluster(s[i:])

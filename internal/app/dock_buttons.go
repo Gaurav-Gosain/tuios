@@ -73,7 +73,7 @@ func (m *OS) renderDockButtons(fit dockButtonsFit) (string, []dockCustomHit) {
 		if m.dockButtonHover == i+1 {
 			bg, fg = pal.Accent, theme.Readable(pal.PillFg, pal.Accent)
 		}
-		st := lipgloss.NewStyle().Foreground(fg)
+		st := foregroundStyle(fg)
 		if !chromekit.IsNoColor(bg) {
 			st = st.Background(bg)
 		}

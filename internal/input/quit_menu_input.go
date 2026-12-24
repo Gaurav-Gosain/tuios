@@ -18,7 +18,7 @@ func handleQuitMenuKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.QuitMenuMove(1)
 	case "enter", "space":
 		return o, o.QuitMenuActivate(o.QuitMenuCursor())
-	case "q":
+	case "q", "y":
 		return o, o.QuitMenuActivate(0)
 	case "d":
 		return runQuitMenuKind(o, app.QuitDetach)

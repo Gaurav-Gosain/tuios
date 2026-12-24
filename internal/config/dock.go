@@ -40,6 +40,11 @@ const (
 	// off, as toggle_hover_help does, and the cell is lit while hover help is on. It
 	// is in no default list.
 	DockComponentHelp = "help"
+	// DockComponentAwake is the keep-awake cup. A click turns keep awake on
+	// (while a pane is busy) or off, as toggle_keep_awake does. The cup is
+	// lit while the daemon holds the machine awake. It draws nothing while
+	// the client has no daemon to ask.
+	DockComponentAwake = "awake"
 )
 
 // DockCustomPrefix marks a name in one of the dock lists as referring to a
@@ -67,6 +72,7 @@ var dockBuiltins = []string{
 	DockComponentSession,
 	DockComponentButtons,
 	DockComponentHelp,
+	DockComponentAwake,
 }
 
 // DockBuiltinComponents returns the built-in component names, sorted. Used by
@@ -100,6 +106,7 @@ var (
 	defaultDockRight  = []string{
 		DockComponentTransfers,
 		DockComponentNotifications, DockComponentCopyHelp,
+		DockComponentAwake,
 		DockComponentCPU, DockComponentRAM, DockComponentClock,
 		DockComponentSessionControls,
 	}

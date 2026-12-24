@@ -1,9 +1,12 @@
 package session
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"io"
 	"maps"
 	"path"
-	"sync"
 	"sync/atomic"
 
 	_ "embed"
@@ -29,14 +32,55 @@ type verbFieldText struct {
 	Description string `json:"description"`
 }
 
-var verbDocTexts = sync.OnceValue(func() map[string]verbDocText {
+func verbDocTexts() map[string]verbDocText {
 	verbDocsDecoded.Store(true)
 	docs, err := decodeVerbDocs(verbDocsArchive)
 	if err != nil {
 		LogBasic("verb docs: %v", err)
 	}
 	return docs
-})
+}
+
+func verbDocTextFor(verb string) verbDocText {
+	verbDocsDecoded.Store(true)
+	zr, err := gzip.NewReader(bytes.NewReader(verbDocsArchive))
+	if err != nil {
+		LogBasic("verb docs: %v", err)
+		return verbDocText{}
+	}
+	defer zr.Close()
+	tr := tar.NewReader(zr)
+	needle := []byte(`"` + verb + `"`)
+	var buf bytes.Buffer
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return verbDocText{}
+		}
+		if err != nil {
+			LogBasic("verb docs: %v", err)
+			return verbDocText{}
+		}
+		if hdr.Typeflag != tar.TypeReg || path.Ext(hdr.Name) != ".json" {
+			continue
+		}
+		buf.Reset()
+		if _, err := io.Copy(&buf, tr); err != nil {
+			LogBasic("verb docs: %v", err)
+			return verbDocText{}
+		}
+		if !bytes.Contains(buf.Bytes(), needle) {
+			continue
+		}
+		var part map[string]verbDocText
+		if err := jsonx.Unmarshal(buf.Bytes(), &part); err != nil {
+			continue
+		}
+		if doc, ok := part[verb]; ok {
+			return doc
+		}
+	}
+}
 
 var verbDocsDecoded atomic.Bool
 

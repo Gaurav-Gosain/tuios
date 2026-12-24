@@ -47,7 +47,10 @@ type scriptWait struct {
 func (m *OS) RunAction(name string) error {
 	was := m.runningScriptAction
 	m.runningScriptAction = true
-	defer func() { m.runningScriptAction = was }()
+	defer func() {
+		m.noteDialog()
+		m.runningScriptAction = was
+	}()
 	return m.runAction(name)
 }
 
@@ -222,7 +225,7 @@ func (m *OS) takeScriptCmds() tea.Cmd {
 	if len(cmds) == 0 {
 		return nil
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) startScriptWait(cmd *tape.Command) {

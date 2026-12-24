@@ -41,7 +41,7 @@ const remoteDialTimeout = 20 * time.Second
 func (r *Remote) dial(ctx context.Context, human bool) (*VerbClient, error) {
 	conn, err := r.t.Open(ctx, OpenOptions{Human: human})
 	if err != nil {
-		return nil, err
+		return nil, &verbNotSentError{err}
 	}
 	return NewConn(conn, r.version)
 }
@@ -74,7 +74,7 @@ func (r *Remote) callRaw(verb string, params any) (json.RawMessage, error) {
 		if err == nil {
 			return raw, nil
 		}
-		if _, ok := errors.AsType[*VerbCallError](err); ok {
+		if _, ok := errors.AsType[*VerbCallError](err); ok && !VerbNotSent(err) {
 			return nil, err
 		}
 		_ = r.vc.Close()
@@ -87,11 +87,19 @@ func (r *Remote) callRaw(verb string, params any) (json.RawMessage, error) {
 
 // CallHuman runs one verb as the person: on the Remote's human connection,
 // with the presence's human_nonce added to params. It is for the verbs that
-// answer for the person, such as respond and reply-approval.
+// answer for the person, such as respond and reply-approval. A daemon that
+// refuses the nonce with not_human did nothing, so the call goes one more
+// time with a fresh presence: the daemon forgets a presence when it restarts
+// or when the link that carried it ends.
 func (r *Remote) CallHuman(verb string, params map[string]any, out any) error {
+	return r.callHuman(verb, params, out, nil)
+}
+
+func (r *Remote) callHuman(verb string, params map[string]any, out any, before func(d *DaemonHandshake) error) error {
 	r.hmu.Lock()
 	defer r.hmu.Unlock()
-	for attempt := 0; ; attempt++ {
+	fresh, retried := false, false
+	for {
 		if r.human == nil {
 			if err := r.attachPresenceLocked(); err != nil {
 				return err
@@ -100,21 +108,36 @@ func (r *Remote) CallHuman(verb string, params map[string]any, out any) error {
 		p := make(map[string]any, len(params)+1)
 		maps.Copy(p, params)
 		p["human_nonce"] = r.nonce
+		if before != nil {
+			if err := before(r.human.Daemon()); err != nil {
+				return err
+			}
+		}
 		raw, err := r.human.Call(verb, p)
 		if err == nil {
 			if out == nil {
 				return nil
 			}
-			return jsonx.Unmarshal(raw, out)
+			if err := jsonx.Unmarshal(raw, out); err != nil {
+				return &verbReplyLostError{err}
+			}
+			return nil
 		}
-		if _, ok := errors.AsType[*VerbCallError](err); ok {
+		if VerbErrCode(err) == ErrVerbNotHuman && !fresh {
+			fresh = true
+			_ = r.human.Close()
+			r.human = nil
+			continue
+		}
+		if _, ok := errors.AsType[*VerbCallError](err); ok && !VerbNotSent(err) {
 			return err
 		}
 		_ = r.human.Close()
 		r.human = nil
-		if attempt > 0 || !VerbNotSent(err) {
+		if retried || !VerbNotSent(err) {
 			return err
 		}
+		retried = true
 	}
 }
 
@@ -134,6 +157,9 @@ func (r *Remote) attachPresenceLocked() error {
 	raw, err := vc.Call("attach-presence", map[string]any{})
 	if err != nil {
 		_ = vc.Close()
+		if VerbReplyLost(err) || VerbNotSent(err) {
+			return &verbNotSentError{err}
+		}
 		return errfmt.Errorf("%w: %w", ErrNotPerson, err)
 	}
 	var pr struct {
@@ -152,18 +178,105 @@ func (r *Remote) attachPresenceLocked() error {
 // that changed since peek-prompt read it. It returns the agent's state after
 // the answer.
 func (r *Remote) Respond(sess, window, action, value, promptID string) (string, error) {
-	params := map[string]any{"session": sess, "window": window, "action": action}
-	if value != "" {
-		params["value"] = value
-	}
-	if promptID != "" {
-		params["prompt_id"] = promptID
-	}
-	var res struct {
-		State string `json:"state"`
-	}
-	err := r.CallHuman("respond", params, &res)
+	res, err := r.Answer(sess, window, PromptAnswer{Action: action, Value: value, PromptID: promptID})
 	return res.State, err
+}
+
+// PromptAnswer answers a prompt on a pane.
+type PromptAnswer struct {
+	// Action is one of the prompt's Actions, and Value the option's number
+	// for choose or the words for text.
+	Action, Value string
+	// PromptID is the prompt that was read. The daemon refuses another one
+	// with prompt_changed.
+	PromptID string
+	// Risk are the risk rules the person saw and accepted.
+	Risk []string
+}
+
+// PromptResult is what came of an answer.
+type PromptResult struct {
+	Sent string `json:"sent"`
+	// SettledBy is state, prompt or gone when the prompt went away, and
+	// timeout when it is still on the screen.
+	SettledBy string `json:"settled_by"`
+	State     string `json:"state"`
+}
+
+// Stuck reports that the prompt was still on the screen after the answer.
+func (p PromptResult) Stuck() bool { return p.SettledBy == "timeout" }
+
+// Answer answers the prompt a pane is blocked on, as the person.
+func (r *Remote) Answer(sess, window string, a PromptAnswer) (PromptResult, error) {
+	params := map[string]any{"session": sess, "window": window, "action": a.Action}
+	if a.Value != "" {
+		params["value"] = a.Value
+	}
+	if a.PromptID != "" {
+		params["prompt_id"] = a.PromptID
+	}
+	if len(a.Risk) > 0 {
+		params["risk_ack"] = a.Risk
+	}
+	var res PromptResult
+	err := r.CallHuman("respond", params, &res)
+	return res, err
+}
+
+// ErrOtherDaemon says that the daemon is not the run that a message went to
+// before, so it cannot tell whether it has the message.
+var ErrOtherDaemon = errors.New("the daemon started again since the message was sent")
+
+// QueuedPrompt is a message for an agent's queue. The daemon takes a second
+// message of the same ID as the first one, while the same run of the daemon
+// lasts.
+type QueuedPrompt struct {
+	Images                [][]byte
+	Session, Window, Text string
+	// ID is the client's own name for the message.
+	ID string
+	// Instance, when set, is the only run of the daemon the message may go
+	// to. Another run gives ErrOtherDaemon, and nothing is sent.
+	Instance string
+	// Sending runs right before each send with the run of the daemon that
+	// gets the message. An error stops the send.
+	Sending func(instance string) error
+}
+
+// QueuePrompt queues a message as the person and returns the entry's id.
+func (r *Remote) QueuePrompt(q QueuedPrompt) (string, error) {
+	params := map[string]any{"session": q.Session, "window": q.Window, "text": q.Text}
+	if len(q.Images) != 0 {
+		delete(params, "text")
+		var parts []map[string]any
+		if q.Text != "" {
+			parts = append(parts, map[string]any{"kind": "text", "text": q.Text})
+		}
+		for i, data := range q.Images {
+			parts = append(parts, map[string]any{"kind": "image", "data": data, "n": i + 1})
+		}
+		params["parts"] = parts
+	}
+	if q.ID != "" {
+		params["client_id"] = q.ID
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	err := r.callHuman("queue-prompt", params, &out, func(d *DaemonHandshake) error {
+		instance := ""
+		if d != nil {
+			instance = d.Instance
+		}
+		if q.Instance != "" && q.Instance != instance {
+			return ErrOtherDaemon
+		}
+		if q.Sending != nil {
+			return q.Sending(instance)
+		}
+		return nil
+	})
+	return out.ID, err
 }
 
 // Event is one event of the daemon's stream, as much of it as an app reads.

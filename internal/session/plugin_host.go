@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,14 +60,26 @@ var PluginReaper []string
 func newPluginHost(d *Daemon, cfg config.PluginsConfig) *pluginHost {
 	runner := herdrplugin.NewRunner()
 	runner.Reaper = PluginReaper
-	runner.Hold = func(pluginID string) (func(), bool) {
-		return d.pipes.tryHold("a command of plugin " + pluginID + " is running")
+	runner.Hold = func(j herdrplugin.Job) (func(), bool) {
+		if j.ActionID == "" {
+			switch j.Event {
+			case "startup", "pane.focused", "tab.focused", "workspace.focused":
+				return func() {}, true
+			}
+		}
+		command := filepath.Base(j.Command[0])
+		if j.ActionID != "" {
+			command = j.ActionID + " (" + command + ")"
+		}
+		return d.pipes.tryHold("Plugin " + j.Plugin.PluginID + " is running " + command)
 	}
-	return &pluginHost{
+	h := &pluginHost{
 		d: d, runner: runner,
 		enabled: slices.Clone(cfg.Enabled), dirs: slices.Clone(cfg.Dirs),
 		startedUp: map[string]bool{}, roots: map[string]string{}, panes: map[string]pluginPane{}, burst: map[string]int{},
 	}
+	h.eventSeq.Store(uint64(max(0, time.Now().UnixNano())))
+	return h
 }
 
 func (h *pluginHost) pluginDirs() herdrplugin.Dirs {
@@ -139,6 +150,7 @@ func (h *pluginHost) restart() {
 	h.mu.Unlock()
 	if running {
 		h.runStartups()
+		h.refreshDock()
 	}
 }
 
@@ -181,8 +193,9 @@ func (h *pluginHost) apply(cfg config.PluginsConfig, byPerson bool) (waits bool)
 		}
 	}
 	h.mu.Unlock()
+	h.d.rightsChanged()
 	for _, id := range stopped {
-		log.Printf("[PLUGINS] %s is disabled. Its processes are stopped", id)
+		logPrintf("[PLUGINS] %s is disabled. Its processes are stopped", id)
 		h.runner.StopPlugin(id)
 		h.dropCells(id)
 	}
@@ -208,6 +221,7 @@ func (h *pluginHost) refresh() {
 	h.cache = nil
 	running := h.running
 	h.mu.Unlock()
+	h.d.rightsChanged()
 	if running {
 		h.runStartups()
 	}
@@ -245,7 +259,7 @@ func (h *pluginHost) runStartups() {
 				continue
 			}
 			if _, perr := h.run(e.Plugin, "", "startup", s.Command, ctx, "", 0, 0); perr != nil {
-				log.Printf("[PLUGINS] startup of %s did not start: %s", e.ID, perr.Msg)
+				logPrintf("[PLUGINS] startup of %s did not start: %s", e.ID, perr.Msg)
 			}
 		}
 	}
@@ -327,7 +341,7 @@ func (h *pluginHost) baseEnv(p *herdrplugin.Plugin, dirs herdrplugin.Dirs) []str
 func (h *pluginHost) followEvents() {
 	sub, _, err := h.d.events.subscribeFrom(eventFilter{types: herdrHubTypes}, herdrEventQueue, nil)
 	if err != nil {
-		log.Printf("[PLUGINS] event hooks are off: %v", err)
+		logPrintf("[PLUGINS] event hooks are off: %v", err)
 		return
 	}
 	defer h.d.events.unsubscribe(sub)
@@ -352,14 +366,14 @@ func (h *pluginHost) followEvents() {
 				tr = fresh
 			}
 			if dropped {
-				log.Printf("[PLUGINS] event hooks fell behind and some events were lost")
+				logPrintf("[PLUGINS] event hooks fell behind and some events were lost")
 				tr = nil
 			}
 			if tr == nil {
 				tr = h.d.newHerdrTranslator()
 			}
 			for _, e := range tr.translate(ev) {
-				h.fireHooks(e)
+				h.fireHooks(e, false)
 			}
 		}
 	}
@@ -375,7 +389,20 @@ func (h *pluginHost) hooksOn() (on bool, fresh *herdrTranslator) {
 	return true, fresh
 }
 
-func (h *pluginHost) fireHooks(e herdrEvent) {
+func (h *pluginHost) refreshDock() {
+	h.mu.Lock()
+	enabled := len(h.enabled) > 0
+	h.mu.Unlock()
+	if !enabled {
+		return
+	}
+	ctx := h.d.pluginContextCurrent("pane.focused")
+	if ctx.FocusedPaneID != "" {
+		h.fireHooks(global("pane_focused", &herdrEventData{PaneID: ctx.FocusedPaneID, WorkspaceID: ctx.WorkspaceID}), true)
+	}
+}
+
+func (h *pluginHost) fireHooks(e herdrEvent, dockOnly bool) {
 	name := e.sub
 	if !slices.Contains(herdrplugin.HookEvents, name) {
 		return
@@ -385,7 +412,7 @@ func (h *pluginHost) fireHooks(e herdrEvent) {
 	built := false
 	seq := h.eventSeq.Add(1)
 	for _, ent := range h.entries(false) {
-		if !ent.Runnable() {
+		if !ent.Runnable() || dockOnly && len(ent.Plugin.Cells) == 0 {
 			continue
 		}
 		for _, hook := range ent.Plugin.Events {
@@ -393,7 +420,7 @@ func (h *pluginHost) fireHooks(e herdrEvent) {
 				continue
 			}
 			if !h.admitEvent(ent.ID) {
-				log.Printf("[PLUGINS] %s ran more than %d event hooks in %s. The hook on %s was dropped", ent.ID, pluginEventBurst, pluginEventWindow, name)
+				logPrintf("[PLUGINS] %s ran more than %d event hooks in %s. The hook on %s was dropped", ent.ID, pluginEventBurst, pluginEventWindow, name)
 				continue
 			}
 			if !built {
@@ -402,7 +429,7 @@ func (h *pluginHost) fireHooks(e herdrEvent) {
 				built = true
 			}
 			if _, perr := h.run(ent.Plugin, "", name, hook.Command, ctx, eventJSON, seq, herdrplugin.DefaultTimeout); perr != nil {
-				log.Printf("[PLUGINS] the %s hook of %s did not start: %s", name, ent.ID, perr.Msg)
+				logPrintf("[PLUGINS] the %s hook of %s did not start: %s", name, ent.ID, perr.Msg)
 			}
 		}
 	}

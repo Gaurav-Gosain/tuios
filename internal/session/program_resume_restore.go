@@ -2,7 +2,6 @@ package session
 
 import (
 	"errors"
-	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -56,12 +55,12 @@ func (d *Daemon) programOfferFor(sessionName string, w WindowState) (resumeOffer
 		return resumeOffer{}, false
 	}
 	if sp.UID != os.Getuid() {
-		log.Printf("Not resuming the program of window %s: it was reported by another user", shortID(w.ID))
+		logPrintf("Not resuming the program of window %s: it was reported by another user", shortID(w.ID))
 		return resumeOffer{}, false
 	}
 	if sp.Cwd != "" {
 		if info, err := os.Stat(sp.Cwd); err != nil || !info.IsDir() {
-			log.Printf("Not resuming the program of window %s: the folder it named is gone", shortID(w.ID))
+			logPrintf("Not resuming the program of window %s: the folder it named is gone", shortID(w.ID))
 			return resumeOffer{}, false
 		}
 	}

@@ -14,6 +14,7 @@ type screenFixture struct {
 	want    string
 	box     string
 	screen  []string
+	waits   string
 }
 
 const fixtureSeparator = "\n=====\n"
@@ -67,6 +68,8 @@ func parseScreenFixture(t *testing.T, name, chunk string) screenFixture {
 			if fx.box != "empty" && fx.box != "draft" {
 				t.Errorf("%s: box must be empty or draft, not %q", name, fx.box)
 			}
+		case "waits":
+			fx.waits = strings.TrimSpace(val)
 		case "how":
 			if !strings.HasPrefix(strings.TrimSpace(val), "measured") && !strings.HasPrefix(strings.TrimSpace(val), "derived") {
 				t.Errorf("%s: how must start with measured or derived", name)
@@ -114,28 +117,43 @@ func TestScreenFixtures(t *testing.T) {
 	}
 }
 
-// TestBoxFixtures holds every [prompt_box] block to the screens that say what
-// their input box holds, and every block to at least one screen of each kind:
-// an empty-box rule that never sees a draft cannot be told from one that
-// accepts everything.
+// TestWaitsOnFixtures holds what every fixture says its agent still runs. A
+// fixture with no waits line must read as nothing.
+func TestWaitsOnFixtures(t *testing.T) {
+	r := testRegistry(t)
+	for _, fx := range loadScreenFixtures(t) {
+		t.Run(fx.file, func(t *testing.T) {
+			tail := fixtureTail(fx.screen, r.ScreenLines(fx.harness))
+			if got := r.WaitsOn(fx.harness, tail); got != fx.waits {
+				t.Errorf("waits on %q, want %q\ntail:\n%s", got, fx.waits, strings.Join(tail, "\n"))
+			}
+		})
+	}
+}
+
+// TestBoxFixtures checks every recorded screen. Without a box label the
+// reader must report an unknown box. A needs_input screen is a form, even
+// when it has the same borders and blank rows as an empty prompt.
+// The plain reader treats ambiguous text as a draft, including two Codex
+// prompt markers. Only the mail reader can discard a previous prompt.
 func TestBoxFixtures(t *testing.T) {
 	r := testRegistry(t)
 	seen := map[string]map[string]bool{}
 	for _, fx := range loadScreenFixtures(t) {
-		if fx.box == "" {
-			continue
-		}
 		t.Run(fx.file, func(t *testing.T) {
-			if !r.HasBoxRule(fx.harness) {
-				t.Fatalf("%s has no [prompt_box] block to read the box with", fx.harness)
+			want := Box{Known: fx.box != "", Draft: fx.box == "draft", Form: fx.want == "needs_input"}
+			if want.Form && want.Known {
+				t.Fatal("a dialog cannot have a prompt box")
 			}
 			tail := fixtureTail(fx.screen, r.ScreenLines(fx.harness))
-			draft, known := r.BoxDraft(fx.harness, tail, nil)
-			if !known {
-				t.Fatalf("no box found, want %s\ntail:\n%s", fx.box, strings.Join(tail, "\n"))
+			if got := r.ReadBox(fx.harness, tail, nil, -1); got != want {
+				t.Errorf("ReadBox = %+v, want %+v", got, want)
 			}
-			if got := map[bool]string{true: "draft", false: "empty"}[draft]; got != fx.box {
-				t.Errorf("the box reads %s, want %s\ntail:\n%s", got, fx.box, strings.Join(tail, "\n"))
+			if want.Form || want.Known && !want.Draft {
+				screen := fixtureTail(fx.screen, len(fx.screen))
+				if got := r.ReadMailBox(fx.harness, screen, nil, 0); got != want {
+					t.Errorf("ReadMailBox = %+v, want %+v", got, want)
+				}
 			}
 			if seen[fx.harness] == nil {
 				seen[fx.harness] = map[string]bool{}
@@ -175,6 +193,15 @@ func TestBoxDraftLeavesFaintTextOut(t *testing.T) {
 	}
 	if draft, known := r.BoxDraft("codex", codex, codexShown); !known || draft {
 		t.Errorf("codex, faint left out: draft %v known %v, want an empty box", draft, known)
+	}
+	narrow := []string{"• Done.", "› Ask C", "  GPT-", "  6.3-", "  Astra…", "    ⚠ 2"}
+	narrowShown := []string{"• Done.", "›", "  GPT-", "  6.3-", "  Astra…", "    ⚠ 2"}
+	if draft, known := r.BoxDraft("codex", narrow, narrowShown); !known || draft {
+		t.Errorf("codex 0.179.0 at 10 columns: draft %v known %v, want an empty box", draft, known)
+	}
+	typed := []string{"• Done.", "› fix it", "  GPT-", "  6.3-", "  Astra…", "    ⚠ 2"}
+	if draft, known := r.BoxDraft("codex", typed, typed); !known || !draft {
+		t.Errorf("codex at 10 columns with typed text: draft %v known %v, want a draft", draft, known)
 	}
 	if _, known := r.BoxDraft("gemini-cli", tail, nil); known {
 		t.Errorf("gemini-cli has no [prompt_box] block and must not judge a box")

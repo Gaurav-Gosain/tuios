@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrcli"
@@ -58,6 +59,7 @@ type Daemon struct {
 	handoffArgs        func(manifestFD int) []string
 	handoffRefusalWhy  string
 	handoffMu          sync.Mutex
+	requests           requestGate
 	sessionOrderMu     sync.Mutex
 	adopting           atomic.Bool
 	pipes              pipeHolds
@@ -77,6 +79,7 @@ type Daemon struct {
 	clients     map[string]*connState
 	clientsMu   sync.RWMutex
 	hostFocusMu sync.Mutex
+	hostRelays  hostRelays
 
 	readBudgetOnce sync.Once
 	personBudget   *memBudget
@@ -124,6 +127,7 @@ type Daemon struct {
 	hostsWatcher         *config.Watcher
 	configPath           string
 	configMu             sync.Mutex
+	setLinkAllow         func(path, name, word string, on bool) (map[string]config.HostConfig, config.WriteNote, error)
 	plugins              *pluginHost
 	pluginsWaiting       atomic.Bool
 	pluginAsksMu         sync.Mutex
@@ -154,6 +158,8 @@ type Daemon struct {
 	rexDir        rexDirectory
 
 	queueDedup queueDedup
+	log        messageLog
+	olderRan   bool
 
 	responds         respondSlots
 	fanReserved      fanReservations
@@ -175,12 +181,14 @@ type Daemon struct {
 	execGroups    map[int]struct{}
 
 	protocolPanes sync.Map
+	protoTurns    protocolTurns
 	acpVersion    atomic.Int32
 	toolBin       func() (string, error)
 	paneJob       *paneJob
 
 	stash         *stashStore
 	transfers     *transferManager
+	dialFiles     func(ctx context.Context, host string, bulk bool) (*hostFiles, error)
 	linkFiles     linkFileUsage
 	pastes        *pasteStore
 	replyHistory  replyHistory
@@ -192,23 +200,35 @@ type Daemon struct {
 
 	bundles bundleStore
 
-	queue     agentQueues
-	mailWake  mailWaker
-	delegates delegates
-	childAsks childAskTable
-	askTurns  askTurns
+	queue      agentQueues
+	mailWake   mailWaker
+	delegates  delegates
+	childWaits childWaitTable
+
+	trustedRepos trustedRepoStore
+	access       accessStore
+	ends         agentEndTable
+	newsRank     atomic.Int32
+	resumes      resumeQueue
+	oom          oomWatch
+
+	leadMailMu sync.Mutex
+	leadMail   map[string]uint64
+
+	askTurns askTurns
 
 	reviewNotes   reviewNoteStore
 	reviewReverts reviewRevertStore
 
-	checkpoints       checkpointer
-	reviewOriginCache reviewOriginCache
-	turnMarks         turnMarks
-	reviewEditCache   reviewEditCache
+	checkpoints     checkpointer
+	reviewEngines   reviewEngines
+	turnMarks       turnMarks
+	reviewEditCache reviewEditCache
 
 	agentPresets atomic.Pointer[map[string]config.AgentPreset]
 
 	replyMarkers atomic.Bool
+	mailCommands atomic.Bool
 
 	shipMu   sync.Mutex
 	shipAsks shipAsks
@@ -271,6 +291,7 @@ type Daemon struct {
 	agentsSwitchMu sync.Mutex
 	paneCreators   sync.Map
 	ports          portsCache
+	portWatch      portWatch
 	usage          usageCache
 
 	evidenceClock func() time.Time
@@ -302,8 +323,15 @@ func detectQuietTicks(interval time.Duration) int32 {
 }
 
 func (p *PTY) detectScanDue(now int64, quietTicks int32) bool {
+	return p.detectScanDueStep(now, 1, quietTicks)
+}
+
+func (p *PTY) detectScanDueStep(now int64, stepTicks, quietTicks int32) bool {
 	last := p.lastDetectScan.Load()
-	if last == 0 || p.lastOutput.Load() > last || p.detectSkips.Add(1) >= quietTicks {
+	if stepTicks < 1 {
+		stepTicks = 1
+	}
+	if last == 0 || p.lastOutput.Load() > last || p.detectSkips.Add(stepTicks) >= quietTicks {
 		p.lastDetectScan.Store(now)
 		p.detectSkips.Store(0)
 		return true
@@ -328,6 +356,7 @@ type connState struct {
 	features FeatureSet
 	done     chan struct{}
 	doneOnce sync.Once
+	served   chan struct{}
 	sendMu   sendLock
 
 	bcastMu   sync.Mutex
@@ -363,6 +392,7 @@ type connState struct {
 	scrollOps      bool
 	holdOptions    bool
 	machine        string
+	farClient      bool
 	kind           string
 	lastActivity   time.Time
 	lastInput      atomic.Int64
@@ -378,6 +408,7 @@ type connState struct {
 	away           bool
 
 	verbCall inflightVerb
+	held     heldMessages
 
 	takeover func(br *bufio.Reader)
 	abandon  func()
@@ -392,6 +423,7 @@ type connState struct {
 	linkPeerSet         bool
 	linkPinned          bool
 	linkPair            string
+	linkID              string
 	linkAgentSock       string
 	linkX11Display      string
 	linkX11Auth         string
@@ -687,6 +719,10 @@ type DaemonConfig struct {
 	// MailWakeOff is [agents.mail] wake = false: an agent at rest is not
 	// told about its mail by a typed prompt. See mail_wake.go.
 	MailWakeOff bool
+	// MailCommandsOff is [agents.mail] allow_commands = false: start-agent
+	// does not let the agent it starts read and send mail without a question
+	// of the harness. See mail_commands.go.
+	MailCommandsOff bool
 	// MailArchiveOff is [agents.mail] archive = false: the mail a ring
 	// drops is not kept on disk (mail_archive.go).
 	MailArchiveOff bool
@@ -694,6 +730,8 @@ type DaemonConfig struct {
 	// a delegated child's question goes to the person's Inbox at once, and
 	// not to its parent agent first. See attention_children.go.
 	ChildQuestionsToPerson bool
+	// AgentNews is [agents.mail] news: parent, root or off. Empty is parent.
+	AgentNews string
 	// TaskAutoStageOff is [tasks] auto_stage = false: the daemon moves no
 	// card on its own. See task_auto.go.
 	TaskAutoStageOff bool
@@ -776,6 +814,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 		handoffRefusalWhy:    cfg.HandoffRefusal,
 		toolBin:              cfg.ToolBinary,
 	}
+	d.agents.log, d.queue.log, d.holds.log = &d.log, &d.log, &d.log
 	d.singleClient.Store(cfg.SingleClient)
 	d.SetSSHAgent(cfg.SSHAgent)
 	displaySource := d.displayVars
@@ -786,7 +825,11 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.manager.dirEnvSource.Store(&dirEnvSource)
 	d.SetDisplay(cfg.Display)
 	d.attention = newAttentionStore(d.events.publish, d.events.currentSeq)
-	d.awake = newAwakeKeeper(d.workingAgents, d.events.publish)
+	d.attention.leadMayAnswer = func(window string) bool { return d.manager.grants.leadOf(window) != 0 }
+	d.awake = newAwakeKeeper(d.workingAgents, d.busyPanes, d.events.publish)
+	d.awake.push = d.broadcastKeepAwake
+	d.ends.tell = d.tellLead
+	d.portWatch.publish = d.broadcastPortSeen
 	d.awake.setMode(cfg.KeepAwake)
 	d.rex.on, d.rex.target = cfg.RexBridge, cfg.RexServer
 	d.rexDir.d, d.rexDir.on, d.rexDir.extra = d, !cfg.RexListOff, cfg.RexServers
@@ -798,8 +841,10 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.SetQueueMax(cfg.QueueMax)
 	d.silent.ns.Store(int64(resolveSilentAfter(cfg.AgentSilentAfter)))
 	d.SetMailWake(!cfg.MailWakeOff)
+	d.mailCommands.Store(!cfg.MailCommandsOff)
 	d.SetMailArchive(!cfg.MailArchiveOff)
 	d.SetChildQuestionsToParent(!cfg.ChildQuestionsToPerson)
+	d.SetAgentNews(cfg.AgentNews)
 	d.taskAutoOff.Store(cfg.TaskAutoStageOff)
 	d.lifecycleOff.Store(cfg.TaskLifecycleOff)
 	d.machineCap.Store(int64(max(cfg.MachineCap, 0)))
@@ -867,7 +912,7 @@ func (d *Daemon) setupFederation(hosts []federation.Host) {
 	table, problems := federation.NewTable(hosts)
 	for _, p := range problems {
 		d.federationProblems = append(d.federationProblems, p.Error())
-		log.Printf("[FEDERATION] %v", p)
+		logPrintf("[FEDERATION] %v", p)
 	}
 	dial := d.hostDial
 	if dial == nil {
@@ -882,10 +927,11 @@ func (d *Daemon) setupFederation(hosts []federation.Host) {
 		MinVerbProtocol: MinVerbProtocolVersion,
 		Self:            linkSelfName(d.hostedPaneHostName()),
 		Log: func(format string, args ...any) {
-			log.Printf("[FEDERATION] "+format, args...)
+			logPrintf("[FEDERATION] "+format, args...)
 		},
 		OnStatus:         d.fleet.onStatus,
 		OnMailHeld:       d.onMailHeld,
+		Tailnet:          d.tailnetSocket,
 		Heartbeat:        d.hostHeartbeat,
 		HeartbeatTimeout: d.hostHeartbeatTimeout,
 		CallTimeout:      d.hostCallTimeout,
@@ -895,6 +941,7 @@ func (d *Daemon) setupFederation(hosts []federation.Host) {
 
 func (d *Daemon) onSessionCreated(s *Session) {
 	d.agentEnsureSession(s.ID)
+	s.protocolPanes.Store(&d.protocolPanes)
 	s.setIdleWakes(&d.wakes)
 	s.setSSHOfferProbe(d.sshOfferFor)
 	d.wakes.sessionsChanged()
@@ -933,6 +980,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		if ev.Type == EventWindowClosed {
 			d.paneCreators.Delete(ev.Window)
 			forgetMovedWindow(ev.Window)
+			d.protoTurns.forget(ev.Window)
 		}
 		if ev.Type == EventWindowCreated && ev.PTYID != "" {
 			ptyID := ev.PTYID
@@ -971,7 +1019,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 				}
 				reg := d.agentMatcher.registry
 				if reg != nil {
-					ptyID := ev.PTYID
+					ptyID, window := ev.PTYID, ev.Window
 					if !pty.hasScreenLook() {
 						pty.setScreenLook(func() {
 							if n, ok := pty.takeAgentNotify(); ok {
@@ -979,6 +1027,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 							}
 							s.readTranscriptOnOutput(ptyID)
 							s.scanPaneForAgent(ptyID, reg)
+							d.noteChildScreen(window)
 							if d.agentDetectInterval > 0 {
 								s.reconcileAgentOnOutput(ptyID, d.foregroundResolver(s), d.agentMatcher.identifyDetail)
 							}
@@ -1013,9 +1062,16 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		if ev.Type == eventCompletionSeen || ev.Type == eventAttentionDetail || ev.Type == eventPaneFocused {
 			d.attention.noteSessionEvent(name, ev)
+			if ev.Type == eventAttentionDetail {
+				d.noteChildWaitEvent(ev)
+			}
 			if ev.Type == eventCompletionSeen {
 				d.events.publish(streamEvent{Type: EventAgentSeen, Session: name, Window: ev.Window, Action: "seen"})
 			}
+			return
+		}
+		if ev.Type == eventAgentHarness {
+			d.noteAccessEvent(ev)
 			return
 		}
 		if ev.Type == eventCompletionUnseen {
@@ -1036,6 +1092,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		d.activity.noteSessionEvent(s, ev)
 		if ev.Type == EventCommandFinished {
 			d.noteCommandFinished(s, ev)
+			d.noteShellAgentEnd(s, ev)
 		}
 		if ev.Type == EventAgentState {
 			d.noteDispatchAgentState(s, ev.Window, ev.State)
@@ -1044,8 +1101,12 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			d.noteCheckpointEvent(s, ev)
 			d.noteTurnStart(s, ev)
 		}
-		if ev.Type == EventAgentState || ev.Type == EventWindowClosed {
+		d.notePortEvent(s, ev)
+		switch ev.Type {
+		case EventAgentState, EventWindowClosed:
 			d.awake.agentEvent()
+		case EventCommandStarted, EventCommandFinished:
+			d.awake.commandEvent()
 		}
 		d.fireSessionHooks(s, ev)
 		if !d.agentsOff.Load() || !isAgentEvent(ev.Type) {
@@ -1054,12 +1115,14 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		d.reviewNotes.noteSessionEvent(ev)
 		if ev.Type == EventWindowClosed {
-			d.agents.forgetNotices(name, ev.Window)
-			d.agents.forgetInbox(name, ev.Window)
+			d.agents.forgetNotices(sessionID, ev.Window)
+			d.agents.forgetInbox(sessionID, ev.Window)
 		}
 		d.noteMailWakeEvent(ev)
 		d.noteDelegateEvent(ev)
-		d.noteChildQuestionEvent(ev)
+		d.noteChildNews(s, name, ev)
+		d.noteChildWaitEvent(ev)
+		d.noteAccessEvent(ev)
 		d.events.publish(streamEvent{
 			Type:       ev.Type,
 			Session:    name,
@@ -1079,17 +1142,22 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			CommandSeq: ev.CommandSeq,
 		})
 	})
+	d.openMailbox(s)
 	if !d.adopting.Load() {
+		if s.config == nil || s.config.restoreID == "" {
+			d.agents.archive.forget(name)
+			d.forgetQueuedSession(name)
+		}
 		d.events.publish(streamEvent{Type: EventSessionCreated, Session: name})
 	}
 }
 
 func (d *Daemon) onSessionRenamed(s *Session, old string) {
 	name := s.Name()
-	d.agents.rename(old, name)
 	d.attention.renameSession(old, name)
 	d.renameQueuedSession(old, name)
 	d.manager.grants.renameSession(old, name)
+	d.agents.rename(s.ID, name)
 	d.events.publish(streamEvent{Type: EventSessionClosed, Session: old})
 	d.events.publish(streamEvent{Type: EventSessionCreated, Session: name})
 	d.clientsMu.RLock()
@@ -1109,6 +1177,7 @@ func (d *Daemon) onSessionRenamed(s *Session, old string) {
 }
 
 func (d *Daemon) onSessionDeleted(s *Session) {
+	d.noteSessionNews(s)
 	d.wakes.sessionsChanged()
 	d.agentForgetSession(s.ID)
 	d.displayForgetSession(s.ID)
@@ -1116,7 +1185,7 @@ func (d *Daemon) onSessionDeleted(s *Session) {
 	d.herdrWorkspaceMeta.forget(s.ID)
 	d.events.publish(streamEvent{Type: EventSessionClosed, Session: s.Name()})
 	d.awake.agentEvent()
-	d.agents.forget(s.Name())
+	d.agents.forget(s.ID, s.Name())
 	d.activity.forgetSession(s.ID)
 	d.attention.closeSession(s.Name())
 	d.forgetQueuedSession(s.Name())
@@ -1130,7 +1199,7 @@ func (d *Daemon) onSessionDeleted(s *Session) {
 }
 
 // Start starts the daemon.
-func (d *Daemon) Start() error {
+func (d *Daemon) Start() (startErr error) {
 	d.catchSignals()
 	socketPath := d.manager.SocketPath()
 	d.startRig(socketPath)
@@ -1141,16 +1210,22 @@ func (d *Daemon) Start() error {
 		return err
 	}
 	d.startLock = startLock
+	noteUnsaved(socketPath, nil)
 	d.manager.SetWarmShells(d.warmShells)
 	defer func() {
-		if d.listener == nil {
+		if startErr != nil {
 			d.releaseStartLock()
 		}
 	}()
 
 	if _, err := os.Stat(socketPath); err == nil {
-		if isDaemonRunningAt(socketPath) {
+		conn, err := daemonsock.ProbeLocked(socketPath)
+		if err == nil {
+			_ = conn.Close()
 			return errfmt.Errorf("daemon already running at %s", socketPath)
+		}
+		if !daemonsock.Absent(err) {
+			return err
 		}
 		if err := os.Remove(socketPath); err != nil {
 			return errfmt.Errorf("failed to remove stale socket: %w", err)
@@ -1164,7 +1239,6 @@ func (d *Daemon) Start() error {
 	if ul, ok := listener.(*net.UnixListener); ok {
 		ul.SetUnlinkOnClose(false)
 	}
-	d.listener = listener
 
 	if err := os.Chmod(socketPath, 0700); err != nil { //nolint:gosec // a socket, owner only; the execute bit means nothing on it
 		_ = listener.Close()
@@ -1172,6 +1246,14 @@ func (d *Daemon) Start() error {
 		return errfmt.Errorf("failed to set socket permissions: %w", err)
 	}
 
+	if err := d.writePidFile(); err != nil {
+		_ = listener.Close()
+		_ = os.Remove(socketPath)
+		return errfmt.Errorf("failed to write PID file: %w", err)
+	}
+
+	d.listener = listener
+	d.writeStartOwner(socketPath)
 	d.linkListener = listenLinkSocket(LinkSocketPath(socketPath), "Mail from other machines is not marked.")
 	d.linkHumanListener = listenLinkSocket(LinkHumanSocketPath(socketPath), "A reply from human over a link is not verified.")
 	if l := listenHerdrSocket(HerdrSocketPath(socketPath)); l != nil {
@@ -1179,16 +1261,10 @@ func (d *Daemon) Start() error {
 	}
 	d.installAskpassLink(socketPath)
 
-	if err := d.writePidFile(); err != nil {
-		_ = listener.Close()
-		_ = os.Remove(socketPath)
-		return errfmt.Errorf("failed to write PID file: %w", err)
-	}
-
-	log.Printf("TUIOS daemon started on %s (PID %d)", socketPath, os.Getpid())
+	logPrintf("TUIOS daemon started on %s (PID %d)", socketPath, os.Getpid())
 
 	if err := ptyspawn.AllowCtrlC(); err != nil {
-		log.Printf("Warning: Ctrl+C could not be turned on for the panes, so a pane's program may ignore it: %v", err)
+		logPrintf("Warning: Ctrl+C could not be turned on for the panes, so a pane's program may ignore it: %v", err)
 	}
 
 	if d.handoffArgs != nil && handoffSupported() {
@@ -1197,7 +1273,6 @@ func (d *Daemon) Start() error {
 
 	CleanResurrectionDir()
 
-	d.stash.sweep()
 	d.startSSHAgent()
 	d.startDisplayFollow()
 	d.pastes.sweep()
@@ -1207,7 +1282,7 @@ func (d *Daemon) Start() error {
 		d.restoreAllSessions()
 	}
 
-	d.loadStores(false)
+	d.loadStores(nil)
 
 	d.applyResumeOffers(d.pendingResumes)
 	d.pendingResumes = nil
@@ -1216,15 +1291,25 @@ func (d *Daemon) Start() error {
 	return nil
 }
 
-func (d *Daemon) loadStores(adopted bool) {
-	if adopted {
-		d.attention.loadHandoff(attentionPath(), d.attentionLive, d.attentionWaiting)
+func (d *Daemon) loadStores(inherited *handoffDaemon) {
+	var notes []byte
+	if inherited != nil {
+		notes = inherited.ReviewNotes
+		d.attention.loadKeeping(attentionPath(), d.attentionLive, d.attentionWaiting, inherited.Attention)
 	} else {
 		d.attention.load(attentionPath(), d.attentionLive)
 		d.checkGrantsSinceLastRun()
+		d.attention.saveNow()
+		d.readAccess(false)
+	}
+	d.reopenAccess()
+	for _, sess := range d.manager.AllSessions() {
+		d.offerLostAccess(sess)
 	}
 	d.noteHostProblems(d.configProblems())
+	d.agents.loadDeliveries()
 	d.outbox.load(outboxPath())
+	d.loadMessages(inherited)
 	d.dispatch.load(dispatchPath())
 	for _, s := range d.manager.AllSessions() {
 		d.resumeVerifies(s)
@@ -1232,7 +1317,7 @@ func (d *Daemon) loadStores(adopted bool) {
 	d.rebuildTaskHolds()
 	d.kickAuto()
 	d.sweepAttachments()
-	d.reviewNotes.load(reviewNotesPath(), func(window string) bool { return d.sessionOfWindow(window) != "" })
+	d.reviewNotes.loadSaved(reviewNotesPath(), func(window string) bool { return d.sessionOfWindow(window) != "" }, notes)
 }
 
 func (d *Daemon) serveHerdrOn(l net.Listener, socketPath string) {
@@ -1243,7 +1328,7 @@ func (d *Daemon) serveHerdrOn(l net.Listener, socketPath string) {
 		if link, err := herdrcli.InstallLink(HerdrLinkDir(socketPath), exe); err == nil {
 			bin = link
 		} else {
-			log.Printf("The herdr link could not be made: %v. Panes get the tuios binary as HERDR_BIN_PATH, which answers herdr's pane and notification commands only.", err)
+			logPrintf("The herdr link could not be made: %v. Panes get the tuios binary as HERDR_BIN_PATH, which answers herdr's pane and notification commands only.", err)
 		}
 		d.manager.SetHerdrBin(bin)
 	}
@@ -1274,6 +1359,7 @@ func (d *Daemon) serve() {
 	d.goTracked(d.stallMonitor)
 	d.goTracked(d.silentMonitor)
 	d.goTracked(d.agentMonitor)
+	d.goTracked(d.memoryMonitor)
 	d.goTracked(d.listingNotifier)
 	d.goTracked(func() { sweepOpenedCopies(d.openedKeep) })
 }
@@ -1336,10 +1422,12 @@ func (d *Daemon) listeners() []net.Listener {
 // Run starts the daemon and blocks until shutdown.
 func (d *Daemon) Run() error {
 	InstallDaemonLogging(d.foreground, d.logFile)
+	defer flushDaemonLog()
 	LogBasic("Daemon %s starting (pid %d, log level %s)", d.version, os.Getpid(), GetDebugLevel())
 
 	d.paneJob = holdChildrenInJob()
 	if err := d.Start(); err != nil {
+		LogError("The daemon could not start: %v", err)
 		return err
 	}
 	<-d.ctx.Done()
@@ -1352,7 +1440,10 @@ func (d *Daemon) goTracked(f func()) bool {
 	if d.wgClosed {
 		return false
 	}
-	d.wg.Go(f)
+	d.wg.Go(func() {
+		defer flushOnPanic()
+		f()
+	})
 	return true
 }
 
@@ -1414,13 +1505,14 @@ func (d *Daemon) shutdown() error {
 		d.stopPipes("daemon stopped")
 
 		d.awake.stop()
+		d.portWatch.stop()
 		d.stopRexBridge()
 		d.stopRexDirectory()
 
 		d.releaseKeeper()
 
-		d.attention.saveNowAndFreeze()
-		d.reviewNotes.saveNowAndFreeze()
+		d.attention.submit(true)
+		d.reviewNotes.submit(true)
 
 		if d.listener != nil {
 			_ = d.listener.Close()
@@ -1461,12 +1553,13 @@ func (d *Daemon) shutdown() error {
 		}
 
 		d.clientsMu.Lock()
-		for _, cs := range d.clients {
+		clients := d.clients
+		d.clients = make(map[string]*connState)
+		d.clientsMu.Unlock()
+		for _, cs := range clients {
 			cs.closeDone()
 			_ = cs.conn.Close()
 		}
-		d.clients = make(map[string]*connState)
-		d.clientsMu.Unlock()
 
 		d.wgMu.Lock()
 		d.wgClosed = true
@@ -1484,19 +1577,33 @@ func (d *Daemon) shutdown() error {
 		case <-time.After(5 * time.Second):
 			log.Println("Warning: goroutine shutdown timed out after 5s, forcing shutdown")
 		}
-
+		sessions := d.manager.AllSessions()
+		d.log.freeze(time.Now().Add(saveReplyWait))
 		d.manager.Shutdown()
 		waitPaneGraces()
 		d.conversations.close()
+		if !d.waitSaves() && len(d.stopSyncing(sessions, time.Now().Add(slowDiskWait))) == 0 {
+			d.waitSaves()
+		}
+		if len(d.unsavedAtStop(sessions)) > 0 {
+			LogError("Some changes are not on disk. Check the daemon log before you restart.")
+		}
+		if d.listener != nil {
+			noteUnsaved(d.manager.SocketPath(), d.unsavedAtStop(sessions))
+		}
 
-		d.stash.sweep()
-		d.pastes.removeWritten()
+		files := d.mailFiles()
+		d.stash.sweep(files)
+		d.pastes.removeWritten(files)
 		d.turnMarks.close()
 
 		d.stopSSHAgent()
 		d.stopDisplayFollow()
 
 		_ = os.Remove(d.manager.SocketPath() + ".pid")
+		if d.startLock != nil {
+			_ = os.Remove(startOwnerPath(d.manager.SocketPath()))
+		}
 
 		_ = os.Remove(d.manager.SocketPath())
 
@@ -1518,7 +1625,7 @@ func (d *Daemon) acceptLoop() {
 			case <-d.ctx.Done():
 				return
 			default:
-				log.Printf("Accept error: %v", err)
+				logPrintf("Accept error: %v", err)
 				continue
 			}
 		}
@@ -1547,7 +1654,7 @@ func (d *Daemon) acceptLinkOn(l net.Listener, human bool) {
 			case <-d.ctx.Done():
 				return
 			default:
-				log.Printf("Accept error on a link socket: %v", err)
+				logPrintf("Accept error on a link socket: %v", err)
 				continue
 			}
 		}
@@ -1589,7 +1696,7 @@ func listenLinkSocket(path, lost string) net.Listener {
 	_ = os.Remove(path)
 	ll, err := net.Listen("unix", path)
 	if err != nil {
-		log.Printf("The link socket %s could not be opened: %v. %s", path, err, lost)
+		logPrintf("The link socket %s could not be opened: %v. %s", path, err, lost)
 		return nil
 	}
 	if ul, ok := ll.(*net.UnixListener); ok {
@@ -1598,7 +1705,7 @@ func listenLinkSocket(path, lost string) net.Listener {
 	if err := os.Chmod(path, 0700); err != nil { //nolint:gosec // a socket, owner only; the execute bit means nothing on it
 		_ = ll.Close()
 		_ = os.Remove(path)
-		log.Printf("The link socket %s could not be secured: %v. %s", path, err, lost)
+		logPrintf("The link socket %s could not be secured: %v. %s", path, err, lost)
 		return nil
 	}
 	return ll
@@ -1634,7 +1741,7 @@ func (d *Daemon) handleConnectionFrom(conn net.Conn, viaLink bool) {
 func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("PANIC in handleConnection: %v\n%s", r, debug.Stack())
+			logPrintf("PANIC in handleConnection: %v\n%s", r, debug.Stack())
 			_ = conn.Close()
 		}
 	}()
@@ -1645,6 +1752,7 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 		conn:             conn,
 		clientID:         clientID,
 		done:             make(chan struct{}),
+		served:           make(chan struct{}),
 		ptySubscriptions: make(map[string]*ptySubscriber),
 		ptyResume:        make(map[string]int64),
 		viaLink:          viaLink,
@@ -1740,6 +1848,7 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 	}()
 
 	br := bufio.NewReaderSize(conn, connReadBuffer)
+	defer close(cs.served)
 	d.serveConnection(cs, br)
 }
 
@@ -1796,7 +1905,7 @@ func (d *Daemon) serveConnection(cs *connState, br *bufio.Reader) {
 			return
 		}
 
-		d.serveMessage(cs, msg, release)
+		d.serveOrHold(cs, msg, release)
 		if cs.refused {
 			return
 		}
@@ -1824,9 +1933,9 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 	case MsgHello:
 		return d.handleHello(cs, msg)
 	case MsgAttach:
-		return d.handleAttach(cs, msg)
+		return d.afterIntents(cs, msg, d.handleAttach)
 	case MsgDetach:
-		return d.handleDetach(cs, msg)
+		return d.afterIntents(cs, msg, d.handleDetach)
 	case MsgNew:
 		return d.handleNew(cs, msg)
 	case MsgList:
@@ -1887,11 +1996,11 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 		return d.handlePTYGraphicsTaken(cs, msg)
 	case MsgExecuteCommand:
 		if d.tuiActionIntent(cs, msg) {
-			cs.runIntent(func() {
+			cs.runIntent(d.gated(cs, func() {
 				if err := d.handleExecuteCommand(cs, msg); err != nil {
 					LogError("An action from %s failed: %v", cs.clientID, err)
 				}
-			})
+			}))
 			return nil
 		}
 		return d.handleExecuteCommand(cs, msg)
@@ -2012,6 +2121,7 @@ func (d *Daemon) agentMonitor() {
 	defer timer.Stop()
 	quietTicks := detectQuietTicks(d.agentDetectInterval)
 	quiet := int32(0)
+	stepTicks := int32(1)
 	asleep := false
 
 	for {
@@ -2019,8 +2129,8 @@ func (d *Daemon) agentMonitor() {
 		case <-d.ctx.Done():
 			return
 		case <-d.wakes.detect.C():
-			if asleep && d.wakes.detect.Up() {
-				asleep, quiet = false, 0
+			if (asleep || stepTicks > 1) && d.wakes.detect.Up() {
+				asleep, quiet, stepTicks = false, 0, 1
 				timer.Reset(d.agentDetectInterval)
 			}
 		case <-timer.C:
@@ -2032,25 +2142,27 @@ func (d *Daemon) agentMonitor() {
 					asleep = true
 					continue
 				}
-				pending = d.sshOfferScan()
+				pending = d.sshOfferScan(stepTicks)
 			} else {
-				pending = d.agentDetectScan()
+				pending = d.agentDetectScan(stepTicks)
 			}
-			if active {
-				quiet = 0
-			} else {
-				quiet++
+			if active || pending {
+				quiet, stepTicks = 0, 1
+				timer.Reset(d.agentDetectInterval)
+				continue
 			}
-			if quiet >= quietTicks && !pending {
+			quiet += stepTicks
+			if quiet >= quietTicks {
 				asleep = true
 				continue
 			}
-			timer.Reset(d.agentDetectInterval)
+			stepTicks = min(stepTicks*2, quietTicks-quiet)
+			timer.Reset(time.Duration(stepTicks) * d.agentDetectInterval)
 		}
 	}
 }
 
-func (d *Daemon) agentDetectScan() bool {
+func (d *Daemon) agentDetectScan(stepTicks int32) bool {
 	quietTicks := detectQuietTicks(d.agentDetectInterval)
 	reg := d.agentMatcher.registry
 	now := time.Now().UnixNano()
@@ -2063,7 +2175,7 @@ func (d *Daemon) agentDetectScan() bool {
 	for _, sess := range sessions {
 		due := func(ptyID string) bool {
 			pty := sess.GetPTY(ptyID)
-			return pty == nil || pty.sshOffer.waiting() || pty.detectScanDue(now, quietTicks)
+			return pty == nil || pty.sshOffer.waiting() || pty.detectScanDueStep(now, stepTicks, quietTicks)
 		}
 		sess.scanAgentDetection(d.foregroundResolver(sess), d.agentMatcher.identifyKept, due)
 		for _, ptyID := range sess.takeHarnessNamed() {
@@ -2083,14 +2195,14 @@ func (d *Daemon) agentDetectScan() bool {
 	return pending
 }
 
-func (d *Daemon) sshOfferScan() bool {
+func (d *Daemon) sshOfferScan(stepTicks int32) bool {
 	quietTicks := detectQuietTicks(d.agentDetectInterval)
 	now := time.Now().UnixNano()
 	pending := false
 	for _, sess := range d.manager.AllSessions() {
 		due := func(ptyID string) bool {
 			pty := sess.GetPTY(ptyID)
-			return pty == nil || pty.sshOffer.waiting() || pty.detectScanDue(now, quietTicks)
+			return pty == nil || pty.sshOffer.waiting() || pty.detectScanDueStep(now, stepTicks, quietTicks)
 		}
 		sess.scanSSHOffers(d.foregroundResolver(sess), due)
 		if sess.sshOfferWaiting() {
@@ -2127,6 +2239,7 @@ func (d *Daemon) foregroundResolver(sess *Session) func(ptyID string) (foregroun
 		if pty == nil || pty.IsExited() {
 			return foregroundInfo{}, false
 		}
+		d.wakes.detectProbes.Add(1)
 		if info, running, remote := pty.remoteForeground(); remote {
 			return info, running
 		}
@@ -2171,7 +2284,7 @@ func (d *Daemon) nextStallCheck(interval time.Duration) (time.Time, bool) {
 	var next int64
 	found := false
 	for _, sess := range d.manager.AllSessions() {
-		at, ok := sess.nextStallAt(d.agentStallTimeout, sess.textChangedAt)
+		at, ok := sess.nextStallAt(d.agentStallTimeout, sess.textChangedTick)
 		if ok && (!found || at < next) {
 			next, found = at, true
 		}
@@ -2180,7 +2293,7 @@ func (d *Daemon) nextStallCheck(interval time.Duration) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	now := time.Now()
-	at := time.Unix(0, next)
+	at := quietDeadline(next, d.agentStallTimeout)
 	if !at.After(now) {
 		at = now.Add(interval)
 	}
@@ -2191,21 +2304,38 @@ func (d *Daemon) stallScan(now time.Time) {
 	if d.agentsOff.Load() {
 		return
 	}
-	reg := d.agentMatcher.registry
+	cutoff := quietTick(now.Add(-d.agentStallTimeout))
 	for _, sess := range d.manager.AllSessions() {
-		sess.applyStallHeuristic(now, d.agentStallTimeout, sess.textChangedAt, func(ptyID string) bool {
-			return sess.scanStalledPane(ptyID, reg)
+		sess.applyStallHeuristic(now, d.agentStallTimeout, sess.textChangedTick, func(ptyID string) bool {
+			return d.scanQuietPane(sess, ptyID, cutoff)
 		})
 	}
 }
 
-func isDaemonRunningAt(socketPath string) bool {
-	conn, err := net.DialTimeout("unix", socketPath, time.Second)
+// DaemonAvailable distinguishes an absent daemon from a failed probe.
+func DaemonAvailable() (bool, error) {
+	path, err := GetSocketPath()
 	if err != nil {
-		return false
+		return false, err
 	}
-	_ = conn.Close()
-	return true
+	return DaemonAvailableAt(path, daemonsock.Timeout)
+}
+
+// DaemonAvailableAt bounds the probe to one step of a caller's wait.
+func DaemonAvailableAt(path string, timeout time.Duration) (bool, error) {
+	err := probeListener(path, timeout)
+	if daemonsock.Absent(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func probeListener(path string, timeout time.Duration) error {
+	conn, err := daemonsock.DialTimeout(path, timeout)
+	if err == nil {
+		_ = conn.Close()
+	}
+	return err
 }
 
 func (d *Daemon) writePidFile() error {
@@ -2216,11 +2346,8 @@ func (d *Daemon) writePidFile() error {
 	return os.WriteFile(pidPath, []byte(strconv.Itoa(os.Getpid())), 0600)
 }
 
-// IsDaemonRunning checks if a daemon is already running.
+// IsDaemonRunning reports a confirmed listener for optional queries.
 func IsDaemonRunning() bool {
-	socketPath, err := GetSocketPath()
-	if err != nil {
-		return false
-	}
-	return isDaemonRunningAt(socketPath)
+	running, _ := DaemonAvailable()
+	return running
 }

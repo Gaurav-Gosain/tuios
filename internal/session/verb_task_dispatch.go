@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -100,7 +101,7 @@ func (d *Daemon) verbGetTaskDispatch(cs *connState, params json.RawMessage) (any
 		if st.Board != nil && st.Board.Project != "" && !slices.Contains(reach, st.Board.Project) {
 			return nil, grantForbidden("get-task-dispatch", pa, "no pane in the pane's own session works in project "+echoName(st.Board.Project))
 		}
-		st.Boards = slices.DeleteFunc(st.Boards, func(row DispatchBoardRow) bool {
+		st.Boards = sortx.DeleteFunc(st.Boards, func(row DispatchBoardRow) bool {
 			if row.Session != "" {
 				return !d.sessionInScope(pa.session, row.Session)
 			}
@@ -245,6 +246,9 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 	ds.mu.Unlock()
 	LogBasic("Task dispatch %s by %s", p.Action, caller.by)
 	d.publishDispatch(p.Action, reason)
+	if !ds.file.savedBy(time.Now().Add(saveReplyWait)) {
+		return nil, newVerbError(ErrVerbCommandFailed, "The dispatch change is active. TUIOS cannot confirm the save. Check the disk and repeat the change before restarting.")
+	}
 	d.kickAuto()
 	go d.offerPull()
 	st := ds.status(board, time.Now())
@@ -254,51 +258,8 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 }
 
 func taskDispatchVerbs(humanNonce verbParam) map[string]verbEntry {
-	status := []verbParam{
-		{Name: "paused", Type: "bool"},
-		{Name: "paused_by", Type: "string"},
-		{Name: "stopped", Type: "string"},
-		{Name: "quiet", Type: "string"},
-		{Name: "quiet_now", Type: "bool"},
-		{Name: "boards", Type: "[]object"},
-		{Name: "cap", Type: "int"},
-		{Name: "machine_cap", Type: "int"},
-		{Name: "running", Type: "int"},
-		{Name: "board", Type: "object"},
-	}
-	board := []verbParam{
-		sessionParam,
-		{Name: "project", Type: "string"},
-	}
-	window := verbParam{Name: "window", Type: "string"}
-	return map[string]verbEntry{
-		"get-task-dispatch": {
-			scope:   scopeRead,
-			link:    needList,
-			params:  append(slices.Clone(board), window),
-			returns: status,
-			handler: (*Daemon).verbGetTaskDispatch,
-		},
-		"set-task-dispatch": {
-			scope: scopeTask,
-			link:  needWrite,
-			params: append(slices.Clone(board),
-				verbParam{Name: "action", Type: "string", Required: true, Accepted: dispatchActions},
-				verbParam{Name: "mode", Type: "string", Accepted: DispatchModes},
-				verbParam{Name: "quiet", Type: "string"},
-				verbParam{Name: "agent", Type: "string"},
-				verbParam{Name: "model", Type: "string"},
-				verbParam{Name: "effort", Type: "string"},
-				verbParam{Name: "permission_mode", Type: "string"},
-				verbParam{Name: "machine", Type: "string"},
-				verbParam{Name: "cap", Type: "int"},
-				verbParam{Name: "machine_cap", Type: "int"},
-				verbParam{Name: "verify", Type: "string"},
-				verbParam{Name: "verify_timeout", Type: "int"},
-				humanNonce,
-			),
-			returns: status,
-			handler: (*Daemon).verbSetTaskDispatch,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "get-task-dispatch", scope: scopeRead, link: needList, params: "session;project;window", returns: "paused:bool;paused_by;stopped;quiet;quiet_now:bool;boards:[]object;cap:int;machine_cap:int;running:int;board:object", handler: (*Daemon).verbGetTaskDispatch},
+		{name: "set-task-dispatch", scope: scopeTask, link: needWrite, params: "session;project;*action{mode|pause|resume|quiet|preset|cap|verify};mode{manual|pull|auto};quiet;agent;model;effort;permission_mode;machine;cap:int;machine_cap:int;verify;verify_timeout:int;human_nonce", returns: "paused:bool;paused_by;stopped;quiet;quiet_now:bool;boards:[]object;cap:int;machine_cap:int;running:int;board:object", handler: (*Daemon).verbSetTaskDispatch},
+	})
 }

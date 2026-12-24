@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -160,6 +161,7 @@ func (m *OS) ApplyBSPLayout() {
 		win.Opening = false
 
 		if deferring {
+			sliding := m.snapInFlight(win) != nil
 			m.CancelSnapAnimation(win)
 			win.X, win.Y = rect.X, rect.Y
 			borderChanged := win.Tiled != borderless
@@ -167,7 +169,7 @@ func (m *OS) ApplyBSPLayout() {
 				win.Tiled = borderless
 				win.InvalidateCache()
 			}
-			if borderChanged || win.Width != rect.W || win.Height != rect.H {
+			if sliding || borderChanged || win.Width != rect.W || win.Height != rect.H {
 				win.ResizeVisual(rect.W, rect.H)
 				if m.Resizing {
 					win.IsBeingManipulated = true
@@ -730,5 +732,25 @@ func (m *OS) tiledLayoutStale() bool {
 		return false
 	}
 	return left != bounds.X || top != bounds.Y ||
-		right != bounds.X+bounds.W || bottom != bounds.Y+bounds.H
+		right != bounds.X+bounds.W || bottom != bounds.Y+bounds.H ||
+		m.masterPanesBroken(bounds)
+}
+
+func (m *OS) masterPanesBroken(bounds layout.Rect) bool {
+	if !m.inMasterStack() {
+		return false
+	}
+	panes := m.tilablePanes(m.CurrentWorkspace)
+	rects := make([]layout.Rect, len(panes))
+	for i, w := range panes {
+		x, y, width, height := m.layoutSlotOf(w)
+		rects[i] = layout.Rect{X: x, Y: y, W: width, H: height}
+	}
+	if layout.Partitions(rects, bounds, m.separatorGap()) {
+		return false
+	}
+	want := m.contentTileLayouts(len(panes))
+	return !slices.EqualFunc(rects, want, func(r layout.Rect, l layout.TileLayout) bool {
+		return r == layout.Rect{X: l.X, Y: l.Y, W: l.Width, H: l.Height}
+	})
 }

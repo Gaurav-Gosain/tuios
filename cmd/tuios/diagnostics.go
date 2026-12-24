@@ -14,8 +14,10 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/fang"
+	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsync"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -162,6 +164,9 @@ func interceptErrors(cmd *cobra.Command, stash *error) {
 
 func requireDaemon() error {
 	d := session.DiagnoseDaemon()
+	if errors.Is(d.Err, daemonsock.ErrBusy) {
+		return daemonsock.ErrBusy
+	}
 	if d.Running() {
 		return nil
 	}
@@ -215,7 +220,10 @@ func localVerbInto(verb string, params any, timeout time.Duration, jsonOutput bo
 }
 
 func explainDialError(err error) error {
-	if mismatch, ok := errors.AsType[*session.ProtocolMismatchError](err); ok {
+	if errors.Is(err, daemonsock.ErrBusy) {
+		return daemonsock.ErrBusy
+	}
+	if mismatch, ok := errors.AsType[*session.ProtocolMismatchError](err); ok && connectedRemote == "" {
 		return mismatch
 	}
 
@@ -226,6 +234,10 @@ func explainDialError(err error) error {
 			Fix:   "close some clients or commands, then run this command again.",
 			Err:   err,
 		}
+	}
+
+	if connectedRemote != "" {
+		return explainRemoteDialError(connectedRemote, err)
 	}
 
 	d := session.DiagnoseDaemon()
@@ -256,15 +268,6 @@ func explainVerbError(verb string, err error) error {
 			Err:   err,
 		}
 	}
-	if stale := session.StaleDaemonError(verb, err); stale != nil {
-		return &diagnosticError{
-			What:  fmt.Sprintf("The running daemon does not know %s.", verb),
-			Cause: "the daemon is older than this tuios.",
-			Fix:   "run 'tuios restart-server'. Saved sessions come back with new shells.",
-			Err:   err,
-		}
-	}
-
 	d := &diagnosticError{
 		What: fmt.Sprintf("%s failed: %s.", verb, strings.TrimSuffix(callErr.Message, ".")),
 		Err:  err,
@@ -346,7 +349,11 @@ func explainMissingSession(name string, available []string) error {
 
 	if info, ok := savedSession(name); ok {
 		e.Cause = "the daemon is running but has not restored it."
-		e.Extra = append(e.Extra, fmt.Sprintf("It has saved state (%s) and can be brought back.", plural.Count(info.WindowCount, "window")))
+		windows := " (" + plural.Count(info.WindowCount, "window") + ")"
+		if info.Locked {
+			windows = ""
+		}
+		e.Extra = append(e.Extra, "It has saved state"+windows+" and can be brought back.")
 		e.Fix = fmt.Sprintf("run 'tuios resurrect %s' to restore it and attach.", name)
 		return e
 	}
@@ -388,6 +395,9 @@ const (
 )
 
 func checkTerminal() error {
+	if handover.Taken() != nil {
+		return nil
+	}
 	fd := int(os.Stdout.Fd())
 
 	if !term.IsTerminal(fd) {

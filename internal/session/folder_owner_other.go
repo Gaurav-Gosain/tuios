@@ -10,3 +10,7 @@ func ownedByDaemonUser(dir string) bool {
 }
 
 func fileOwnedByDaemonUser(os.FileInfo) bool { return true }
+
+func onlyMineToWrite(dir string) bool { return ownedByDaemonUser(dir) }
+
+func reachedByOthers(string) bool { return false }

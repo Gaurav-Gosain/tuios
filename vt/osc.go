@@ -163,6 +163,7 @@ func (e *Emulator) handleSemanticZone(data []byte) {
 	if !ok {
 		return
 	}
+	e.flushGrapheme()
 	if x, _ := e.scr.CursorPosition(); cmd.freshLine && x != 0 {
 		e.carriageReturn()
 		e.index()

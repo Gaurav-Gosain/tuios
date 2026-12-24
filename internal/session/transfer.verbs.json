@@ -184,7 +184,7 @@
     "returns": [
       {
         "name": "transfers",
-        "description": "One row per transfer: id, name, src, dst, target, kind, move, state, size, done, wire, rate, eta_ms, files, files_done, current, current_done, current_size, error, code, resumed_from, resumes, sha256, verified, created, started, ended, retry_in_ms, skipped, skipped_items, same, conflicts_skipped, conflicts_left, conflicts, conflict_count, failed_files, pane, pane_session."
+        "description": "One row per transfer: id, name, src, dst, target, kind, move, state, size, done, wire, rate, eta_ms, files, files_done, current, current_done, current_size, error, code, resumed_from, resumes, sha256, verified, created, started, ended, retry_in_ms, skipped, skipped_items, same, conflicts_skipped, conflicts_left, conflicts, conflict_count, failed_files, pane, pane_session, relay. relay is set while the copy is slow and Tailscale says that a relay carries it: host and via (relay or peer_relay)."
       },
       {
         "name": "active",

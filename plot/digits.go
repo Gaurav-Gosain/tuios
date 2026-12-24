@@ -2,7 +2,8 @@ package plot
 
 // Digits is a number in big pixel digits: each figure is 3 pixels wide and
 // 5 tall, on half blocks, so the number is 3 rows tall. It draws figures,
-// space, and the marks . , : - + and %. Other characters draw as a space.
+// space, and the marks . , : - + / $ and %. Other characters draw as a space.
+// Drawable reports whether the text has such a character.
 // In ASCII mode the number is plain bold text on the middle row.
 type Digits struct {
 	Text string
@@ -32,6 +33,8 @@ var digitFont = [...]struct {
 	{'-', 3, [6]uint8{0, 0, 7, 0, 0}},
 	{'+', 3, [6]uint8{0, 2, 7, 2, 0}},
 	{'%', 3, [6]uint8{5, 1, 2, 4, 5}},
+	{'$', 3, [6]uint8{3, 6, 3, 3, 6}},
+	{'/', 3, [6]uint8{1, 1, 2, 4, 4}},
 	{' ', 2, [6]uint8{}},
 }
 
@@ -42,6 +45,17 @@ func glyphOf(r rune) int {
 		}
 	}
 	return len(digitFont) - 1
+}
+
+// Drawable reports whether every character of the text has a big form, so a
+// host can write other text, such as a word, in its normal size.
+func (d Digits) Drawable() bool {
+	for _, r := range d.Text {
+		if r != ' ' && glyphOf(r) == len(digitFont)-1 {
+			return false
+		}
+	}
+	return d.Text != ""
 }
 
 // Width is the number of cells the number takes in mode m.

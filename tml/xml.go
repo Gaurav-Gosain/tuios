@@ -68,11 +68,45 @@ func limitError(msg string) *Error {
 }
 
 type xmlParser struct {
-	src   []byte
-	pos   int
-	lim   Limits
-	nodes int
-	lines []int
+	src       []byte
+	pos       int
+	lim       Limits
+	nodes     int
+	lines     []int
+	line      int
+	lineStart int
+	scanned   int
+	nodeSlab  []Node
+	attrSlab  []Attr
+}
+
+func (p *xmlParser) newNode(typ string, pos Pos) *Node {
+	if len(p.nodeSlab) == 0 {
+		sz := min(max(len(p.src)/64, 16), 128)
+		p.nodeSlab = make([]Node, sz)
+	}
+	n := &p.nodeSlab[0]
+	p.nodeSlab = p.nodeSlab[1:]
+	n.Type = typ
+	n.Pos = pos
+	return n
+}
+
+func (p *xmlParser) allocAttrs(src []Attr) []Attr {
+	if len(src) == 0 {
+		return nil
+	}
+	if len(p.attrSlab) < len(src) {
+		sz := min(max(len(p.src)/32, 32), 256)
+		if sz < len(src) {
+			sz = len(src)
+		}
+		p.attrSlab = make([]Attr, sz)
+	}
+	out := p.attrSlab[:len(src):len(src)]
+	p.attrSlab = p.attrSlab[len(src):]
+	copy(out, src)
+	return out
 }
 
 type rawChild struct {
@@ -82,10 +116,25 @@ type rawChild struct {
 }
 
 func (p *xmlParser) posAt(off int) Pos {
-	if p.lines == nil {
-		p.lines = lineStarts(p.src)
+	if off < p.lineStart {
+		if p.lines == nil {
+			p.lines = lineStarts(p.src)
+		}
+		return posFromLines(p.lines, off)
 	}
-	return posFromLines(p.lines, off)
+	if p.line == 0 {
+		p.line = 1
+	}
+	if off > p.scanned {
+		for i := p.scanned; i < off && i < len(p.src); i++ {
+			if p.src[i] == '\n' {
+				p.line++
+				p.lineStart = i + 1
+			}
+		}
+		p.scanned = off
+	}
+	return Pos{Line: p.line, Col: off - p.lineStart + 1, Offset: off}
 }
 
 func lineStarts(src []byte) []int {
@@ -110,7 +159,17 @@ func (p *xmlParser) fail(off int, code, format string, args ...any) *Error {
 
 func (p *xmlParser) eof() bool { return p.pos >= len(p.src) }
 
-func (p *xmlParser) hasPrefix(s string) bool { return bytes.HasPrefix(p.src[p.pos:], []byte(s)) }
+func (p *xmlParser) hasPrefix(s string) bool {
+	if p.pos+len(s) > len(p.src) {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if p.src[p.pos+i] != s[i] {
+			return false
+		}
+	}
+	return true
+}
 
 func (p *xmlParser) skipSpace() {
 	for !p.eof() && isXMLSpace(p.src[p.pos]) {
@@ -119,6 +178,15 @@ func (p *xmlParser) skipSpace() {
 }
 
 func isXMLSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
+
+func allXMLSpace(b []byte) bool {
+	for _, c := range b {
+		if !isXMLSpace(c) {
+			return false
+		}
+	}
+	return true
+}
 
 func (p *xmlParser) misc() error {
 	for {
@@ -201,21 +269,21 @@ func validName(s string) bool {
 	return true
 }
 
-func (p *xmlParser) name() (string, error) {
+func (p *xmlParser) nameBytes() ([]byte, error) {
 	start := p.pos
 	if p.eof() || !isNameStart(p.src[p.pos]) {
-		return "", p.fail(p.pos, CodeSyntax, "Expected a name here.")
+		return nil, p.fail(p.pos, CodeSyntax, "Expected a name here.")
 	}
 	for !p.eof() && (isNameChar(p.src[p.pos]) || p.src[p.pos] == ':') {
 		if p.src[p.pos] == ':' {
-			return "", p.fail(p.pos, CodeUnsupportedXML, "TML text has no namespaces. Remove the prefix before ':'.")
+			return nil, p.fail(p.pos, CodeUnsupportedXML, "TML text has no namespaces. Remove the prefix before ':'.")
 		}
 		p.pos++
 	}
 	if p.pos-start > 64 {
-		return "", p.fail(start, CodeSyntax, "The name is longer than 64 characters.")
+		return nil, p.fail(start, CodeSyntax, "The name is longer than 64 characters.")
 	}
-	return string(p.src[start:p.pos]), nil
+	return p.src[start:p.pos], nil
 }
 
 func (p *xmlParser) element(depth int) (*Node, error) {
@@ -228,12 +296,20 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 		return nil, p.fail(start, CodeLimit, "The document has more than %d nodes.", p.lim.Nodes)
 	}
 	p.pos++
-	typ, err := p.name()
+	typBytes, err := p.nameBytes()
 	if err != nil {
 		return nil, err
 	}
-	n := &Node{Type: typ, Pos: p.posAt(start)}
-	seen := map[string]bool{}
+	comp := lookupBytes(typBytes)
+	var typ string
+	if comp != nil {
+		typ = comp.Name
+	} else {
+		typ = string(typBytes)
+	}
+	n := p.newNode(typ, p.posAt(start))
+	var abuf [4]Attr
+	attrs := abuf[:0]
 	for {
 		hadSpace := !p.eof() && isXMLSpace(p.src[p.pos])
 		p.skipSpace()
@@ -242,22 +318,25 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 		}
 		if p.hasPrefix("/>") {
 			p.pos += 2
+			n.Attrs = p.allocAttrs(attrs)
 			return n, nil
 		}
 		if p.src[p.pos] == '>' {
 			p.pos++
+			n.Attrs = p.allocAttrs(attrs)
 			break
 		}
 		if !hadSpace {
 			return nil, p.fail(p.pos, CodeSyntax, "Put a space between attributes.")
 		}
 		aoff := p.pos
-		an, err := p.name()
+		anBytes, err := p.nameBytes()
 		if err != nil {
 			return nil, err
 		}
+		an := internAttrBytes(anBytes)
 		if an == "type" {
-			if bytes.HasPrefix(p.src[p.pos:], []byte(`="password"`)) {
+			if p.hasPrefix(`="password"`) {
 				return nil, p.fail(aoff, CodePasswordRefused, "TML has no password input in version 1. Ask for secrets outside the document.")
 			}
 			return nil, p.fail(aoff, CodeSyntax, "type is the element name in TML text. Remove the type attribute.")
@@ -265,10 +344,11 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 		if an == "xmlns" {
 			return nil, p.fail(aoff, CodeUnsupportedXML, "TML text has no namespaces. Remove xmlns.")
 		}
-		if seen[an] {
-			return nil, p.fail(aoff, CodeSyntax, "<%s> has the attribute %s twice.", typ, an)
+		for i := range attrs {
+			if attrs[i].Name == an {
+				return nil, p.fail(aoff, CodeSyntax, "<%s> has the attribute %s twice.", typ, an)
+			}
 		}
-		seen[an] = true
 		p.skipSpace()
 		if p.eof() || p.src[p.pos] != '=' {
 			return nil, p.fail(p.pos, CodeSyntax, "The attribute %s needs a value: %s=\"...\".", an, an)
@@ -294,13 +374,14 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 			return nil, err
 		}
 		p.pos = vstart + end + 1
-		tv, err := typedValue(typ, an, Sanitize(val))
+		tv, err := typedValueComp(comp, an, Sanitize(val))
 		if err != nil {
 			return nil, p.fail(aoff, CodeBadValue, "The value of %s is not valid: %v.", an, err)
 		}
-		n.Attrs = append(n.Attrs, Attr{Name: an, Value: tv, Pos: p.posAt(aoff)})
+		attrs = append(attrs, Attr{Name: an, Value: tv, Pos: p.posAt(aoff)})
 	}
 
+	var elemKids []*Node
 	var kids []rawChild
 	for {
 		if p.eof() {
@@ -310,19 +391,26 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 		case p.hasPrefix("</"):
 			coff := p.pos
 			p.pos += 2
-			cn, err := p.name()
+			cnBytes, err := p.nameBytes()
 			if err != nil {
 				return nil, err
 			}
-			if cn != typ {
-				return nil, p.fail(coff, CodeSyntax, "</%s> closes <%s>, which is still open. Close <%s> first.", cn, typ, typ)
+			if string(cnBytes) != typ {
+				return nil, p.fail(coff, CodeSyntax, "</%s> closes <%s>, which is still open. Close <%s> first.", string(cnBytes), typ, typ)
 			}
 			p.skipSpace()
 			if p.eof() || p.src[p.pos] != '>' {
-				return nil, p.fail(p.pos, CodeSyntax, "Expected > to end </%s>.", cn)
+				return nil, p.fail(p.pos, CodeSyntax, "Expected > to end </%s>.", string(cnBytes))
 			}
 			p.pos++
-			if err := p.finish(n, kids, depth); err != nil {
+			if kids == nil {
+				n.Children = elemKids
+				if err := p.finishElemsOnly(n, depth); err != nil {
+					return nil, err
+				}
+				return n, nil
+			}
+			if err := p.finish(n, comp, kids, depth); err != nil {
 				return nil, err
 			}
 			return n, nil
@@ -337,15 +425,31 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 			if err != nil {
 				return nil, err
 			}
-			kids = append(kids, rawChild{node: c})
+			if kids != nil {
+				kids = append(kids, rawChild{node: c})
+			} else {
+				elemKids = append(elemKids, c)
+			}
 		default:
 			toff := p.pos
 			end := bytes.IndexByte(p.src[p.pos:], '<')
 			if end < 0 {
 				end = len(p.src) - p.pos
 			}
-			text := string(p.src[p.pos : p.pos+end])
+			chunk := p.src[p.pos : p.pos+end]
 			p.pos += end
+			if typ != "state" && (comp == nil || (comp.Content != ContentRaw && comp.Content != ContentInline)) &&
+				(len(kids) == 0 || kids[len(kids)-1].node != nil) && allXMLSpace(chunk) {
+				continue
+			}
+			if kids == nil && len(elemKids) > 0 {
+				kids = make([]rawChild, len(elemKids), len(elemKids)+1)
+				for i, c := range elemKids {
+					kids[i] = rawChild{node: c}
+				}
+				elemKids = nil
+			}
+			text := string(chunk)
 			if len(kids) > 0 && kids[len(kids)-1].node == nil {
 				kids[len(kids)-1].parts = append(kids[len(kids)-1].parts, text)
 			} else {
@@ -355,8 +459,24 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 	}
 }
 
-func (p *xmlParser) finish(n *Node, kids []rawChild, depth int) error {
-	comp := lookup(n.Type)
+func (p *xmlParser) finishElemsOnly(n *Node, depth int) error {
+	if _, has := n.Attr("children"); has && len(n.Children) > 0 {
+		return p.fail(n.Pos.Offset, CodeSyntax, "<%s> has a children attribute and child nodes. Keep one.", n.Type)
+	}
+	if n.Type == "tml" && depth == 1 {
+		if err := p.absorbState(n); err != nil {
+			return err
+		}
+	}
+	for _, c := range n.Children {
+		if c.Type == "state" {
+			return p.fail(c.Pos.Offset, CodeMisplacedState, "<state> must be the first child of the <tml> root, and appear once.")
+		}
+	}
+	return nil
+}
+
+func (p *xmlParser) finish(n *Node, comp *Component, kids []rawChild, depth int) error {
 	content := ContentBlocks
 	inlineElem := false
 	if comp != nil {
@@ -366,6 +486,9 @@ func (p *xmlParser) finish(n *Node, kids []rawChild, depth int) error {
 		content = ContentRaw
 	}
 	merged := kids
+	if len(merged) > 0 {
+		n.Children = make([]*Node, 0, len(merged))
+	}
 	for i, k := range merged {
 		if k.node != nil {
 			n.Children = append(n.Children, k.node)
@@ -532,7 +655,10 @@ func (p *xmlParser) decode(raw []byte, off int) (string, error) {
 }
 
 func typedValue(typ, name, text string) (Value, error) {
-	comp := lookup(typ)
+	return typedValueComp(lookup(typ), name, text)
+}
+
+func typedValueComp(comp *Component, name, text string) (Value, error) {
 	if comp == nil {
 		return StringValue(text), nil
 	}

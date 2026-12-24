@@ -12,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -295,7 +296,7 @@ func (m *OS) rememberInboxUndo(id, who string) {
 	}
 	life := &m.Inbox.life
 	now := time.Now()
-	life.undo = slices.DeleteFunc(life.undo, func(u inboxUndoEntry) bool {
+	life.undo = sortx.DeleteFunc(life.undo, func(u inboxUndoEntry) bool {
 		return u.id == id || now.Sub(u.at) >= m.inboxUndoWindow()
 	})
 	life.undo = append(life.undo, inboxUndoEntry{id: id, who: who, at: now})
@@ -333,6 +334,13 @@ func (m *OS) InboxSnooze() (tea.Cmd, bool) {
 		return nil, true
 	}
 	m.Inbox.life.pickFor = it.ID
+	if batch := m.selectedBatch(); len(batch) > 0 {
+		m.Inbox.agents.snooze = m.Inbox.agents.snooze[:0]
+		for _, one := range batch {
+			m.Inbox.agents.snooze = append(m.Inbox.agents.snooze, one.ID)
+		}
+		m.Inbox.life.pickFor = bulkSnoozeID
+	}
 	return nil, true
 }
 
@@ -405,7 +413,7 @@ func inboxSnoozeHints() []overlay.Hint {
 func (m *OS) InboxUndo() (tea.Cmd, bool) {
 	life := &m.Inbox.life
 	now := time.Now()
-	life.undo = slices.DeleteFunc(life.undo, func(u inboxUndoEntry) bool { return now.Sub(u.at) >= m.inboxUndoWindow() })
+	life.undo = sortx.DeleteFunc(life.undo, func(u inboxUndoEntry) bool { return now.Sub(u.at) >= m.inboxUndoWindow() })
 	if len(life.undo) == 0 {
 		m.ShowNotification("Nothing to undo in the last "+units.Duration(m.inboxUndoWindow())+".", "warning", m.Settings.NotificationDuration)
 		return nil, true
@@ -472,9 +480,7 @@ func inboxSnoozedWhen(until int64, now time.Time) string {
 		return "until it changes"
 	}
 	at := time.Unix(0, until).In(now.Location())
-	y, mo, d := now.Date()
-	ay, amo, ad := at.Date()
-	if y == ay && mo == amo && d == ad {
+	if at.Sub(now) < 24*time.Hour {
 		return "until " + at.Format("15:04")
 	}
 	return "until " + at.Format("Mon 15:04")

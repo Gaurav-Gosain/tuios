@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -93,13 +94,19 @@ func checkDaemonUpgrade(binary string) (upgradeCheck, error) {
 	}
 	_ = jsonx.Unmarshal(raw, &hello)
 	c.From = hello.Version
-	acc, err := handoffAcceptsOf(binary, hello.Handoff)
+	writes := hello.Handoff
+	if writes == 0 {
+		if writes, err = unreportedHandoff(client); err != nil {
+			return c, err
+		}
+	}
+	acc, err := handoffAcceptsOf(binary, writes)
+	c.To = acc.Version
 	if err != nil {
 		c.Reason = fmt.Sprintf("%s cannot take the daemon over: %v", binary, err)
 		return c, nil
 	}
-	c.To = acc.Version
-	if hello.Handoff == 0 {
+	if writes == 0 {
 		c.Reason = "the daemon predates live upgrades"
 		return c, nil
 	}
@@ -129,4 +136,18 @@ func checkDaemonUpgrade(binary string) (upgradeCheck, error) {
 		c.CloseExited = got.CloseExited
 	}
 	return c, nil
+}
+
+func unreportedHandoff(client *session.VerbClient) (int, error) {
+	if runtime.GOOS == "windows" {
+		return 0, nil
+	}
+	_, err := client.Call("list-verbs", map[string]any{"verb": "daemon-upgrade"})
+	if session.VerbErrCode(err) == session.ErrVerbUnknownVerb {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return session.UnreportedHandoffVersion, nil
 }

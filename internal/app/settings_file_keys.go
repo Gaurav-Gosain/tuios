@@ -21,6 +21,7 @@ var fileKeyTabs = map[string]string{
 	"tasks":             "Daemon",
 	"ssh":               "Daemon",
 	"scratch":           "Daemon",
+	"awake":             "Daemon",
 	"hosts":             "Hosts",
 	"tailscale":         "Hosts",
 	"notify":            "Alerts",

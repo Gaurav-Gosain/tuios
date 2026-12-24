@@ -65,7 +65,7 @@ func capTab(tab string, ground color.Color, caps dockCaps) string {
 	if ground == nil || chromekit.IsNoColor(ground) {
 		return strings.Repeat(" ", lipgloss.Width(lc)) + tab + strings.Repeat(" ", lipgloss.Width(rc))
 	}
-	ink := lipgloss.NewStyle().Foreground(ground)
+	ink := foregroundStyle(ground)
 	return ink.Render(lc) + tab + ink.Render(rc)
 }
 
@@ -143,7 +143,7 @@ func dockTabGapText(t *config.DockTabsConfig, pal chromekit.Palette) string {
 		return strings.Repeat(" ", dockWorkspacePillGap)
 	}
 	if fg := tabColor(t.SeparatorFg, &pal); fg != nil {
-		return lipgloss.NewStyle().Foreground(fg).Render(t.Separator)
+		return coloredText(fg, t.Separator)
 	}
 	return t.Separator
 }
@@ -267,7 +267,7 @@ func (m *OS) renderDockWorkspaceStrip(s dockWorkspaceStrip, startX int) string {
 func drawDockWorkspaceStrip(k *dockStripKey) dockStripDrawn {
 	l, pal, style := &k.look, k.look.pal, &k.tabs
 	var d dockStripDrawn
-	arrow := lipgloss.NewStyle().Foreground(dockStripArrowFg(pal))
+	arrow := foregroundStyle(dockStripArrowFg(pal))
 
 	var b strings.Builder
 	b.WriteString(" ")
@@ -331,20 +331,18 @@ func (m *OS) renderDockString() (string, int) {
 	layout := m.CalculateDockLayout()
 	pal := m.groundUI()
 
-	sysInfoStyle := lipgloss.NewStyle().
-		Foreground(pal.FgMute).
-		MarginRight(2)
+	sysInfoStyle := foregroundStyle(pal.FgMute).MarginRight(2)
 
 	modeColor := layout.ModeInfo.Color
 	styledModeText := ""
 	if layout.ModeLabel != "" {
 		fill := lipgloss.NewStyle().Background(modeColor).Foreground(theme.ContrastText(modeColor)).Bold(true)
 		if theme.Depth() == chromekit.Depth16 {
-			fill = lipgloss.NewStyle().Foreground(modeColor).Reverse(true).Bold(true)
+			fill = foregroundStyle(modeColor).Reverse(true).Bold(true)
 		}
 		styledModeText = fill.Render(layout.ModeLabel)
 		if lc, rc := m.Settings.GetDockModeCapLeft(), m.Settings.GetDockModeCapRight(); lc != "" && rc != "" {
-			caps := lipgloss.NewStyle().Foreground(modeColor)
+			caps := foregroundStyle(modeColor)
 			styledModeText = caps.Render(lc) + fill.Render(layout.ModeLabel) + caps.Render(rc)
 		}
 	}
@@ -434,7 +432,7 @@ func (m *OS) renderDockString() (string, int) {
 
 		if layout.TruncatedCount > 0 {
 			marker := " ..."
-			dockItemsStr.WriteString(lipgloss.NewStyle().Foreground(dockStripArrowFg(pal)).Render(marker))
+			dockItemsStr.WriteString(coloredText(dockStripArrowFg(pal), marker))
 			overflowX0, overflowX1 = relX, relX+lipgloss.Width(marker)
 			relX = overflowX1
 		}
@@ -461,6 +459,7 @@ func (m *OS) renderDockString() (string, int) {
 		leftB.WriteString(calm)
 		leftX += chipW + lipgloss.Width(calm)
 	}
+	trailW := 0
 	for _, name := range m.dockPlan.Left {
 		var chunk string
 		custom := false
@@ -493,6 +492,9 @@ func (m *OS) renderDockString() (string, int) {
 		}
 		leftB.WriteString(chunk)
 		leftX += w
+		if trailW = 0; name == config.DockComponentTrail {
+			trailW = w
+		}
 	}
 	leftInfo := leftB.String()
 
@@ -509,6 +511,9 @@ func (m *OS) renderDockString() (string, int) {
 	if anchored {
 		centerX = max(actualLeftWidth, min((renderWidth-centerWidth)/2, barWidth-centerWidth-layout.CenterRightReserve))
 	}
+	if centerWidth > 0 && !anchored {
+		centerX += max(barWidth-actualLeftWidth-centerWidth-min(layout.RightWidth, max(barWidth-centerX-centerWidth, 0)), 0) / 2
+	}
 	rightRoom := max(barWidth-centerX-centerWidth, 0)
 	rightWidth := min(layout.RightWidth, rightRoom)
 
@@ -517,8 +522,12 @@ func (m *OS) renderDockString() (string, int) {
 
 	var notif notifBlock
 	var hasNotif bool
-	if rightRoom > 0 {
-		notif, hasNotif = m.dockNotificationBlock(barWidth, rightRoom)
+	centerShown := centerWidth
+	if barWidth > actualLeftWidth {
+		notif, hasNotif = m.dockNotificationBlock(barWidth, 0)
+		if hasNotif && m.a11y != nil && len(notif.Choices) == 0 {
+			hasNotif = false
+		}
 	}
 
 	var rightCustom, rightHelp []dockCustomHit
@@ -526,12 +535,61 @@ func (m *OS) renderDockString() (string, int) {
 	var buttons string
 	if hasNotif && m.dockPlan.Has(config.DockComponentButtons) {
 		buttons, rightCustom = m.dockButtonsBeside(rightRoom - dockNotifMinWidth)
-		if bw := lipgloss.Width(buttons); bw > 0 {
-			notif, hasNotif = m.dockNotificationBlock(barWidth, rightRoom-bw)
+	}
+	if hasNotif {
+		fixed := 0
+		for _, h := range centerHelp {
+			fixed = max(fixed, h.X1)
+		}
+		room := rightRoom - lipgloss.Width(buttons)
+		want := min(notif.Width, notifReadableWidth) + 1
+		for _, c := range notif.Choices {
+			want = min(want+2+c.X1-c.X0, notif.Width+1)
+		}
+		cover := func(x int) {
+			if room < want && x >= fixed && x < centerShown {
+				room += centerShown - x
+				centerShown = x
+				if x == 0 {
+					room += centerX - actualLeftWidth
+					centerX = actualLeftWidth
+				}
+			}
+		}
+		if overflowX1 > overflowX0 {
+			cover(overflowX0)
+		}
+		for i := len(itemSpans) - 1; i >= 0; i-- {
+			x := itemSpans[i].x0
+			if i > 0 {
+				x--
+			}
+			cover(x)
+		}
+		if room < want && centerShown == 0 && trailW > 0 {
+			room += trailW
+			actualLeftWidth -= trailW
+			centerX = actualLeftWidth
+			leftInfo = cellstr.Cut(leftInfo, actualLeftWidth, "")
+			m.dockHelpHits = m.dockHelpHits[:len(m.dockHelpHits)-1]
+		}
+		if notif, hasNotif = m.dockNotificationBlock(barWidth, room); room <= 0 {
+			hasNotif = false
+		}
+	}
+	dockItems := dockItemsStr.String()
+	if centerShown < centerWidth {
+		dockItems, centerWidth = cellstr.Cut(dockItems, centerShown, ""), centerShown
+		itemSpans = slices.DeleteFunc(itemSpans, func(s itemSpan) bool { return s.x1 > centerShown })
+		if overflowX1 > centerShown {
+			overflowX0, overflowX1 = 0, 0
 		}
 	}
 
 	legend := m.dockModeLegend()
+	if m.a11y != nil {
+		legend = nil
+	}
 	switch {
 	case hasNotif:
 		m.notifDrawn = notif.drawn
@@ -555,9 +613,6 @@ func (m *OS) renderDockString() (string, int) {
 		rightInfo = cellstr.Cut(rightInfo, rightWidth, "")
 	}
 
-	if !anchored {
-		centerX = actualLeftWidth + max(barWidth-actualLeftWidth-centerWidth-rightWidth, 0)/2
-	}
 	leftSpacer := max(centerX-actualLeftWidth, 0)
 	rightSpacer := max(barWidth-centerX-centerWidth-rightWidth, 0)
 
@@ -620,7 +675,7 @@ func (m *OS) renderDockString() (string, int) {
 		}
 	}
 
-	dockBar, barW := assembleDockBar(leftInfo, actualLeftWidth, leftSpacer, dockItemsStr.String(), centerWidth,
+	dockBar, barW := assembleDockBar(leftInfo, actualLeftWidth, leftSpacer, dockItems, centerWidth,
 		rightSpacer, rightInfo, rightWidth)
 
 	if barW > barWidth {
@@ -654,7 +709,7 @@ func (m *OS) renderDockString() (string, int) {
 		if room := renderWidth - notifX0; ruleWidth > room {
 			notifRule, ruleWidth = cellstr.Cut(notifRule, room, ""), room
 		}
-		hairline := lipgloss.NewStyle().Foreground(ruleColor)
+		hairline := foregroundStyle(ruleColor)
 		separator = hairline.Render(strings.Repeat(sepChar, notifX0)) + notifRule +
 			hairline.Render(strings.Repeat(sepChar, renderWidth-notifX0-ruleWidth))
 	}

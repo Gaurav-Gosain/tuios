@@ -109,6 +109,10 @@ func TestWarmFrameDoesNotAllocate(t *testing.T) {
 		f.Shadow(cell.Rect{X: 10, Y: 6, W: 20, H: 4})
 		f.Scrim(cell.Rect{X: 0, Y: 12, W: 80, H: 6})
 		f.Fade(cell.Rect{X: 0, Y: 20, W: 80, H: 1}, 0.25)
+		l := f.Layer(cell.Rect{X: 40, Y: 2, W: 30, H: 8})
+		f.FillSlot(cell.Rect{X: 41, Y: 3, W: 28, H: 6}, Surface, token.Hover)
+		f.Text(42, 4, "fading card", f.Style(TextStrong, 0), 20)
+		f.Blend(l, 0.4)
 		f.End()
 	}
 	draw()

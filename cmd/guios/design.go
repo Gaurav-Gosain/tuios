@@ -223,7 +223,10 @@ func emptyBlock(c *ui.Context, pal *palette, icon *ui.SVG, title, detail string,
 		}
 		ui.Text(c, title).FontSize(size).FontWeight(wSemibold).TextColor(pal.text).TextAlign(ui.Center).MaxWidth(measure).MaxLines(2)
 		if detail != "" {
-			ui.Text(c, detail).FontSize(fsBody).TextColor(pal.textMuted).MaxWidth(measure).TextAlign(ui.Center).LineHeight(1.45).MaxLines(3).Margin(sp2, 0, 0, 0)
+			body := ui.Text(c, detail).FontSize(fsBody).TextColor(pal.textMuted).MaxWidth(measure).TextAlign(ui.Center).LineHeight(1.45).Margin(sp2, 0, 0, 0)
+			if !display {
+				body.MaxLines(3)
+			}
 		}
 		if actions != nil {
 			ui.Row(c).Gap(sp2).Margin(sp5, 0, 0, 0).Wrap().Justify(ui.Center).Children(actions)

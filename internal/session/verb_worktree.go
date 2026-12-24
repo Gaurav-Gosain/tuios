@@ -165,15 +165,22 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 
 	sessionID := sess.ID
 	onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
+	opener := d.openerOf(cs)
 	startAgent := func() (WindowState, error) {
-		return sess.AddDaemonWindowWith(NewWindowOptions{
+		argv, trust := d.withFolderTrust("", command, path)
+		win, err := d.startWindow(opener, sess, NewWindowOptions{
 			Cwd:     path,
 			Focus:   true,
-			Command: command,
+			Command: argv,
 			Env:     env,
 			Grants:  grants,
 			Name:    worktreeAgentName(branch, command),
+			launch:  d.launchOf("", command, false),
 		}, onExit)
+		if err == nil {
+			d.noteTrustUse(sess, win.ID, trust)
+		}
+		return win, err
 	}
 	agentFailed := func(err error) *verbError {
 		return hintedVerbError(ErrVerbInternal, "the worktree and session were created but the first window could not start: "+err.Error(), &VerbHint{
@@ -202,7 +209,7 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 			}
 		}
 		setupWin, err := d.startWorktreeSetup(setupLaunch{
-			sess: sess, info: info, created: created, spec: setup, env: env,
+			opener: opener, sess: sess, info: info, created: created, spec: setup, env: env,
 			agent: startAgent, onAgent: onAgent,
 		})
 		if err != nil {
@@ -294,6 +301,7 @@ func (d *Daemon) makeWorktreeSession(cs *connState, root, path, branch, base, se
 		record(info)
 	}
 	_ = sess.SetWorktree(info)
+	d.rightsChanged()
 
 	hookErr = d.runWorktreeHook(sess.Name(), info, created)
 	return sess, info, created, hookErr, nil
@@ -390,7 +398,6 @@ func (d *Daemon) verbNewWorktree(cs *connState, params json.RawMessage) (any, *v
 			return nil, newVerbError(ErrVerbBranchExists, "branch "+echoName(branch)+", its worktree folder or its session exists already")
 		}
 	}
-	startedBy := d.startedByLater(cs)
 	var record func(*WorktreeInfo)
 	if prompt != "" {
 		record = func(info *WorktreeInfo) {
@@ -405,7 +412,6 @@ func (d *Daemon) verbNewWorktree(cs *connState, params json.RawMessage) (any, *v
 		agentWin  string
 	)
 	out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), strings.TrimSpace(p.Name), command, nil, d.childDefaultGrants(cs), setup, record, func(sess *Session, win WindowState) {
-		startedBy(win.ID)
 		if prompt == "" {
 			return
 		}
@@ -575,6 +581,11 @@ func (c worktreeChanges) fill() {
 			row["ahead"] = n
 		}
 	}
+	if wt.StartCommit != "" {
+		if n, err := worktree.Ahead(wt.Path, wt.StartCommit); err == nil {
+			row["commits"] = n
+		}
+	}
 	into, _ := worktree.Merged(wt.Path, wt.RepoRoot, wt.Branch, wt.StartCommit, wt.Base)
 	row["merged"] = into != ""
 	if into != "" {
@@ -700,7 +711,7 @@ func (d *Daemon) verbRemoveWorktree(cs *connState, params json.RawMessage) (any,
 		discard := changes > 0 && !p.Stash || jj && p.Force
 		if runtime.GOOS == "windows" && !p.KeepSession {
 			out["clients_switched"] = d.moveClientsOff(sess)
-			if err := d.manager.DeleteSession(sess.Name()); err == nil {
+			if err := d.deleteSessionFor(cs, sess.Name()); err == nil {
 				killed = true
 			}
 		}
@@ -723,7 +734,7 @@ func (d *Daemon) verbRemoveWorktree(cs *connState, params json.RawMessage) (any,
 	out["session_killed"] = killed
 	if !killed && !p.KeepSession {
 		out["clients_switched"] = d.moveClientsOff(sess)
-		if err := d.manager.DeleteSession(sess.Name()); err == nil {
+		if err := d.deleteSessionFor(cs, sess.Name()); err == nil {
 			out["session_killed"] = true
 		}
 	}
@@ -846,10 +857,14 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 		Task         string            `json:"task"`
 		TaskSession  string            `json:"task_session"`
 		HumanNonce   string            `json:"human_nonce"`
+		LowMemory    bool              `json:"low_memory"`
 		setupParam
 		launchChoice
 	}
 	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	if verr := d.memoryRefusal(cs, "fan", p.LowMemory); verr != nil {
 		return nil, verr
 	}
 	setup, verr := d.resolveSetup(p.setupParam)
@@ -994,11 +1009,9 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 		out["task_note"] = note
 		return note
 	}
-	startedBy := d.startedByLater(cs)
 	for i, branch := range branches {
 		launch, prompt := launches[i%len(launches)], promptFor(i)
 		onAgent := func(sess *Session, win WindowState) {
-			startedBy(win.ID)
 			go d.deliverFanPrompt(sess, win.ID, launch.harness, prompt, readyTimeout)
 		}
 		out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), "", launch.argv, launch.withPath(env), grants, setup, func(info *WorktreeInfo) {
@@ -1088,7 +1101,7 @@ func (d *Daemon) deliverFanPrompt(sess *Session, windowID, harness, text string,
 		return
 	}
 	sess.setPromptReadyBy(readyBy(w))
-	status, note, at := d.typeFirstPrompt(sess, windowID, text)
+	status, note, at := d.typeFirstPrompt(sess, windowID, harness, text)
 	sess.setPromptStatus(status, note, at)
 }
 

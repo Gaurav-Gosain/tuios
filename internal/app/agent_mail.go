@@ -169,7 +169,7 @@ func agentMailFenceSender(m session.AgentMessage) string {
 	if m.From == session.AgentInboxHuman {
 		return agentMailSender(m)
 	}
-	name := session.MailSender(m.From, printableTitle(m.FromLabel))
+	name := session.MailSender(m.From, m.FromLabel)
 	if agentMailFromLink(m) {
 		return name + " @ " + agentMailOriginHost(m)
 	}
@@ -181,7 +181,7 @@ func agentMailName(id, label string, recipient bool) string {
 	case id == session.AgentInboxHuman:
 		return "you"
 	case label != "":
-		return agentMailNotThePerson(id, printableTitle(label))
+		return agentMailNotThePerson(id, session.AgentName(label, 40))
 	case id != "":
 		return shortWindowLabel(id)
 	case recipient:
@@ -853,7 +853,7 @@ func (m *OS) AgentMailKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 	m.replyPreviewClosed()
-	return tea.Batch(cmd, m.replyPreviewCmd(), m.replyMentionCmd())
+	return batchCmds(cmd, m.replyPreviewCmd(), m.replyMentionCmd())
 }
 
 func (st *AgentMailState) draftAutomated() bool {

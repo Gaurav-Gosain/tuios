@@ -1,6 +1,11 @@
 package vt
 
-import uv "github.com/charmbracelet/ultraviolet"
+import (
+	"image/color"
+
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+)
 
 // CursorStyle represents a cursor style.
 type CursorStyle int
@@ -28,4 +33,30 @@ type Cursor struct {
 	// Protected says DECSCA protects what is printed next from a selective
 	// erase. DECSC saves it with the rest of the cursor.
 	Protected bool
+
+	fgIndex, ulIndex uint8
+}
+
+func (c *Cursor) snapshotPen() uv.Style {
+	pen := c.Pen
+	c.placeholderColors(&pen)
+	return pen
+}
+
+const basicPenFlag = 1 << 7
+
+func penIndexColor(index uint8) color.Color {
+	if index&basicPenFlag != 0 {
+		return ansi.BasicColor(index &^ basicPenFlag)
+	}
+	return ansi.IndexedColor(index - 1)
+}
+
+func (c *Cursor) placeholderColors(style *uv.Style) {
+	if c.fgIndex != 0 {
+		style.Fg = penIndexColor(c.fgIndex)
+	}
+	if c.ulIndex != 0 {
+		style.UnderlineColor = penIndexColor(c.ulIndex)
+	}
 }

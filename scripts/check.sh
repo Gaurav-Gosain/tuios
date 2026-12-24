@@ -302,16 +302,18 @@ run() {
 	times+=("$(($(date +%s) - start))s")
 }
 
-# buildable keeps the package patterns that hold a non-test Go file. go build
-# refuses a folder of tests alone when it is named on its own.
+# buildable MODULE keeps the package patterns on stdin that hold a non-test Go
+# file for this GOOS. go build refuses a folder of tests alone, or of files for
+# other systems, when it is named on its own. A package go list cannot read
+# stays, so go build reports its error.
 buildable() {
-	local mod=$1 p
+	local mod=$1 p n
 	while IFS= read -r p; do
-		if [ "$p" = ./... ]; then
-			echo "$p"
-		elif find "$mod/${p#./}" -maxdepth 1 -name '*.go' ! -name '*_test.go' | grep -q .; then
-			echo "$p"
+		if [ "$p" != ./... ]; then
+			n=$(cd "$mod" && go list -e -f '{{if or .GoFiles .CgoFiles .InvalidGoFiles .Error}}keep{{else}}skip{{end}}' "$p" 2>/dev/null)
+			[ "$n" = skip ] && continue
 		fi
+		echo "$p"
 	done
 }
 

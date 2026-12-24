@@ -29,12 +29,22 @@ var (
 var mpEases = []struct {
 	name string
 	ease motion.Ease
-}{{"Linear", motion.Linear}, {"Out cubic", motion.OutCubic}, {"In-out cubic", motion.InOutCubic}, {"Out quart", motion.OutQuart}}
+}{{"Linear", motion.Linear}, {"Out cubic", motion.OutCubic}, {"In-out cubic", motion.InOutCubic}, {"Exit", motion.Exit}}
 
 var mpDurs = []struct {
-	name string
-	d    time.Duration
-}{{"Fast", motion.Fast}, {"Base", motion.Base}, {"Slow", motion.Slow}}
+	name  string
+	label string
+	d     time.Duration
+}{
+	{name: "Fast", label: "Fast " + motion.Fast.String(), d: motion.Fast},
+	{name: "Base", label: "Base " + motion.Base.String(), d: motion.Base},
+	{name: "Slow", label: "Slow " + motion.Slow.String(), d: motion.Slow},
+}
+
+var (
+	mpRowItems = [2]layout.Item{{Min: 14, Max: 20, Grow: 1, Priority: 2}, {Min: 10, Grow: 1, Priority: 1}}
+	mpColItems = [2]layout.Item{{Min: 40, Grow: 3, Priority: 2}, {Min: 26, Grow: 2, Priority: 1}}
+)
 
 const mpTrailN = 14
 
@@ -52,16 +62,22 @@ type motionDemo struct {
 	cards   []cell.Rect
 	rows    []cell.Rect
 	cols    []cell.Rect
+	bcols   []cell.Rect
 	now     time.Time
 	started bool
-	levels  [3]cell.Rect
+	level   kit.RadioGroup
 }
 
 func (d *motionDemo) attach(m *Model) { d.m = m }
 
 func newMotionDemo() Demo {
 	d := &motionDemo{dur: 2}
-	d.panel = motion.Presence{Dur: motion.Slow, Ease: motion.OutCubic}
+	d.panel = motion.NewPresence(motion.Slow)
+	d.level = kit.RadioGroup{ID: hit.Key("gallery.motion.level"), Name: "motion level", Options: []kit.RadioOption{
+		{Label: "Full", Help: "Moves, fades and springs."},
+		{Label: "Basic", Help: "Fades only. Nothing moves."},
+		{Label: "Off", Help: "Each end state shows at once."},
+	}}
 	return d
 }
 
@@ -94,12 +110,10 @@ func (d *motionDemo) Update(ev ui.Event) ui.Action {
 			d.play = d.now
 			return ui.Action{Kind: ui.Handled}
 		}
-		for i, lr := range d.levels {
-			if m.Action == ui.Press && d.m != nil && inRect(lr, m.X, m.Y) {
-				d.m.motion = motionLevels[i]
-				d.play = d.now
-				return ui.Action{Kind: ui.Handled}
-			}
+		if a := d.level.Update(ev); a.Used() && d.m != nil {
+			d.m.motion = motionLevels[max(d.level.Value, 0)]
+			d.play = d.now
+			return ui.Action{Kind: ui.Handled}
 		}
 		if m.Action == ui.Press && len(d.cards) > 1 && inRect(d.cards[1], m.X, m.Y) {
 			d.toggle()
@@ -155,16 +169,16 @@ func (d *motionDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if in.W < 40 || in.H < 12 {
 		return
 	}
-	d.rows = layout.Column(in, 2, []layout.Item{{Min: 14, Max: 20, Grow: 1, Priority: 2}, {Min: 10, Grow: 1, Priority: 1}}, d.rows)
+	d.rows = layout.Column(in, 2, mpRowItems[:], d.rows)
 	d.cards = d.cards[:0]
-	top := layout.Row(d.rows[0], 2, []layout.Item{{Min: 40, Grow: 3, Priority: 2}, {Min: 26, Grow: 2, Priority: 1}}, d.cols)
+	top := layout.Row(d.rows[0], 2, mpColItems[:], d.cols)
 	d.cards = append(d.cards, top[0], top[1])
 	d.cols = top
 	bottom := d.rows[1]
 	var b0, b1 cell.Rect
 	if !bottom.Empty() {
-		bs := layout.Row(bottom, 2, []layout.Item{{Min: 40, Grow: 3, Priority: 2}, {Min: 26, Grow: 2, Priority: 1}}, nil)
-		b0, b1 = bs[0], bs[1]
+		d.bcols = layout.Row(bottom, 2, mpColItems[:], d.bcols)
+		b0, b1 = d.bcols[0], d.bcols[1]
 	}
 	d.cards = append(d.cards, b0, b1)
 	d.drawEasing(f, top[0])
@@ -212,12 +226,11 @@ func (d *motionDemo) drawEasing(f *ui.Frame, r cell.Rect) {
 	if ny < in.Y+in.H {
 		x := in.X
 		for i, dd := range mpDurs {
-			label := dd.name + " " + dd.d.String()
 			tone := ui.Neutral
 			if i == d.dur {
 				tone = ui.Accent
 			}
-			x += kit.Badge(f, x, ny, label, tone) + 1
+			x += kit.Badge(f, x, ny, dd.label, tone) + 1
 		}
 		f.TextCut(x+1, ny, "shown four times slower", f.Style(ui.TextFaint, 0), in.X+in.W-x-1)
 	}
@@ -228,11 +241,11 @@ func (d *motionDemo) drawSpring(f *ui.Frame, r cell.Rect) {
 	if r.Empty() {
 		return
 	}
-	name := "Snappy"
+	title := "Spring · Snappy"
 	if d.soft {
-		name = "Soft"
+		title = "Spring · Soft"
 	}
-	in, prev := chartCard(f, r, "Spring · "+name, "click or arrows move the target · s changes the spring")
+	in, prev := chartCard(f, r, title, "click or arrows move the target · s changes the spring")
 	defer f.Restore(prev)
 	d.area = cell.Rect{X: in.X, Y: in.Y + 1, W: in.W, H: in.H - 1}
 	if !d.started {
@@ -298,26 +311,28 @@ func (d *motionDemo) drawPresence(f *ui.Frame, r cell.Rect) {
 		return
 	}
 	m := f.Motion.Mover(v)
-	if f.Motion == motion.Full {
-		m.Alpha = min(1, v*1.5)
-	}
-	pw, ph := min(in.W-4, 34), min(in.H-3, 7)
-	box := cell.Rect{X: in.X + (in.W-pw)/2, Y: in.Y + 2 + int((1-m.Pos)*3), W: pw, H: ph}
-	if box.Y+box.H > in.Y+in.H {
-		box.H = in.Y + in.H - box.Y
-	}
-	if box.H < 3 {
+	pw, ph := min(in.W-4, 34), min(in.H-5, 7)
+	if ph < 3 {
 		return
 	}
+	drop := 0
+	if m.Pos < 0.5 {
+		drop = 1
+	}
+	box := cell.Rect{X: in.X + (in.W-pw)/2, Y: in.Y + 3 + drop, W: pw, H: ph}
+	var under ui.Layer
+	if m.Alpha < 1 {
+		under = f.Layer(cell.Rect{X: box.X, Y: box.Y - 1, W: box.W, H: box.H + 2})
+	}
 	pc := kit.Card(f, box, token.Overlay)
-	defer f.Restore(pc)
 	f.Text(box.X+2, box.Y+1, "Your changes are saved", f.Style(ui.TextStrong, 0), box.W-4)
-	f.TextCut(box.X+2, box.Y+2, "The panel fades and rises in.", f.Style(ui.TextMuted, 0), box.W-4)
+	f.TextCut(box.X+2, box.Y+2, "The panel fades in and rises a row.", f.Style(ui.TextMuted, 0), box.W-4)
 	if box.H > 4 {
 		kit.Button(f, box.X+2, box.Y+box.H-2, "Close", kit.Secondary, 0)
 	}
+	f.Restore(pc)
 	if m.Alpha < 1 {
-		f.Fade(cell.Rect{X: box.X, Y: box.Y - 1, W: box.W, H: box.H + 2}, m.Alpha)
+		f.Blend(under, m.Alpha)
 	}
 }
 
@@ -327,26 +342,10 @@ func (d *motionDemo) drawLevel(f *ui.Frame, r cell.Rect) {
 	}
 	in, prev := chartCard(f, r, "Motion level", "m changes it for the whole gallery")
 	defer f.Restore(prev)
-	help := []string{
-		"Full moves, fades and springs.",
-		"Basic keeps the fades and drops the moves.",
-		"Off shows each end state at once.",
-	}
 	for i, l := range motionLevels {
-		y := in.Y + 1 + i*2
-		if y >= in.Y+in.H {
-			break
+		if l == f.Motion {
+			d.level.Value = i
 		}
-		on := l == f.Motion
-		row := cell.Rect{X: in.X, Y: y, W: in.W, H: 1}
-		d.levels[i] = row
-		id := hit.Key("gallery.motion.level").Sub(i)
-		var st token.State
-		if f.Hovered(id) {
-			st = token.Hover
-		}
-		f.Region(hit.Region{Rect: row, ID: id, Kind: hit.Row, Cursor: hit.CursorPointer, Index: i})
-		kit.Switch(f, in.X, y, l.String(), on, st)
-		f.TextCut(in.X+10, y, help[i], f.Style(ui.TextMuted, 0), in.W-10)
 	}
+	d.level.Draw(f, cell.Rect{X: in.X, Y: in.Y + 1, W: in.W, H: in.H - 1})
 }

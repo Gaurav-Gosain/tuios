@@ -1,0 +1,18 @@
+# harness: antigravity
+# want: needs_input
+# how: measured on Antigravity CLI 1.6.2 outside the workspace.
+---
+Create file
+──────────────────────────────────────────────────────────────────────────────
+
+~/sample.txt  +1
+  1  +  hello
+
+Reason: outside workspace
+Allow creation of this file?
+> 1. Yes, allow creation
+  2. Yes, and always allow non-workspace access
+  3. No, deny creation
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                            accept-edits · Gemini Neon · high

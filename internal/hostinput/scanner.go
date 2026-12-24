@@ -14,9 +14,11 @@ package hostinput
 
 import (
 	"bytes"
+	"slices"
 	"time"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/vt"
 )
 
@@ -24,6 +26,7 @@ const (
 	pasteStart = "\x1b[200~"
 	pasteEnd   = "\x1b[201~"
 	escKey     = "\x1b[27u"
+	maxPartial = 1 << 20
 )
 
 // Limits are the waits and the size a Scanner works to.
@@ -31,12 +34,16 @@ type Limits struct {
 	// Esc is how long a lone ESC at the end of a read waits for the rest of a
 	// sequence before it is the Escape key. Bubble Tea's own wait is the same.
 	Esc time.Duration
-	// Split is how long the first bytes of a paste start marker wait for the
-	// rest of the marker.
+	// Split is how long the first two bytes of a sequence wait for the rest.
+	// Alt+[ is the same two bytes.
 	Split time.Duration
 	// Stall is how long an open paste waits for more bytes before it ends
-	// without its end marker.
+	// without its end marker. The first bytes of a character or of a sequence
+	// that no key starts with wait as long.
 	Stall time.Duration
+	// Late is how long after a stall a read of more than one key is still the
+	// rest of that paste. The first key typed alone ends it sooner.
+	Late time.Duration
 	// Max is the most paste bytes held at once. A longer paste goes out in
 	// parts of this size, each one a paste.
 	Max int
@@ -47,6 +54,7 @@ var DefaultLimits = Limits{
 	Esc:   50 * time.Millisecond,
 	Split: 200 * time.Millisecond,
 	Stall: 2 * time.Second,
+	Late:  10 * time.Second,
 	Max:   8 << 20,
 }
 
@@ -61,6 +69,7 @@ type Scanner struct {
 	inPaste  bool
 	paste    []byte
 	stallAt  time.Time
+	lateTill time.Time
 	escFree  time.Time
 }
 
@@ -70,7 +79,8 @@ func NewScanner(l Limits) *Scanner { return &Scanner{Limits: l} }
 // Feed takes one read from the terminal, read at now, and appends to out the
 // bytes that may go on to the decoder. An end marker with no paste open ends
 // the rest of a paste that stalled: the bytes before it in the same read go
-// out as a paste, and the marker goes nowhere.
+// out as a paste, and the marker goes nowhere. Without the marker, a read that
+// no person typed opens the stalled paste again.
 func (s *Scanner) Feed(now time.Time, data, out []byte) []byte {
 	buf := data
 	if len(s.held) > 0 {
@@ -82,6 +92,14 @@ func (s *Scanner) Feed(now time.Time, data, out []byte) []byte {
 		s.open(now)
 	}
 	s.escFree = time.Time{}
+	if now.Before(s.lateTill) && !s.inPaste && !bytes.Contains(buf, []byte(pasteStart)) {
+		switch keys := loneKeys(buf); {
+		case keys > 1:
+			s.open(now)
+		case keys == 1:
+			s.lateTill = time.Time{}
+		}
+	}
 	for len(buf) > 0 {
 		if s.inPaste {
 			if i := bytes.Index(buf, []byte(pasteEnd)); i >= 0 {
@@ -103,6 +121,7 @@ func (s *Scanner) Feed(now time.Time, data, out []byte) []byte {
 		if e := bytes.Index(buf, []byte(pasteEnd)); e >= 0 && (i < 0 || e < i) {
 			out = frame(out, buf[:e], false)
 			buf = buf[e+len(pasteEnd):]
+			s.lateTill = time.Time{}
 			continue
 		}
 		if i >= 0 {
@@ -111,22 +130,25 @@ func (s *Scanner) Feed(now time.Time, data, out []byte) []byte {
 			s.open(now)
 			continue
 		}
-		k := tailPrefix(buf, pasteStart)
-		if k == 1 && len(buf) >= 2 && buf[len(buf)-2] == 0x1b {
-			k = 0
-		}
+		k := partial(buf)
 		out = append(out, buf[:len(buf)-k]...)
 		if k > 0 {
 			s.held = append(s.held, buf[len(buf)-k:]...)
-			wait := s.Split
-			if k == 1 {
-				wait = s.Esc
-			}
-			s.heldTill = now.Add(wait)
+			s.heldTill = now.Add(s.wait(s.held))
 		}
 		return out
 	}
 	return out
+}
+
+func (s *Scanner) wait(held []byte) time.Duration {
+	switch {
+	case held[0] != 0x1b || len(held) > 2 && held[1] != 0x1b:
+		return s.Stall
+	case string(held) == "\x1b[":
+		return s.Split
+	}
+	return s.Esc
 }
 
 // Expire appends to out what the waits that ended by now let go: a held
@@ -139,12 +161,17 @@ func (s *Scanner) Expire(now time.Time, out []byte) []byte {
 		}
 		s.paste = append(s.paste, s.held...)
 		s.held = nil
-		return s.close(out)
+		out = s.close(out)
+		s.lateTill = now.Add(s.Late)
+		return out
+	}
+	if !now.Before(s.lateTill) {
+		s.lateTill = time.Time{}
 	}
 	if len(s.held) == 0 || now.Before(s.heldTill) {
 		return out
 	}
-	if len(s.held) == 1 {
+	if string(s.held) == "\x1b" {
 		out = append(out, escKey...)
 		s.escFree = now.Add(s.Split)
 	} else {
@@ -161,8 +188,23 @@ func (s *Scanner) Deadline() (time.Time, bool) {
 		return s.stallAt, true
 	case len(s.held) > 0:
 		return s.heldTill, true
+	case !s.lateTill.IsZero():
+		return s.lateTill, true
 	}
 	return time.Time{}, false
+}
+
+// Pasting reports whether a paste is open, or has stalled and its rest can
+// still come.
+func (s *Scanner) Pasting() bool { return s.inPaste || !s.lateTill.IsZero() }
+
+// Rest is what the Scanner holds, as the terminal sent it. Another Scanner
+// that is fed these bytes goes on where this one is.
+func (s *Scanner) Rest() []byte {
+	if !s.inPaste {
+		return bytes.Clone(s.held)
+	}
+	return slices.Concat([]byte(pasteStart), s.paste, s.held)
 }
 
 // Flush appends to out everything the Scanner holds, for the end of input.
@@ -177,7 +219,23 @@ func (s *Scanner) Flush(out []byte) []byte {
 	return out
 }
 
+func loneKeys(b []byte) int {
+	n := 0
+	for len(b) > 0 && n < 2 {
+		if b[0] == 0x1b {
+			_, _, size, _ := ansi.DecodeSequence(b, ansi.NormalState, nil)
+			b = b[max(size, 1):]
+			continue
+		}
+		_, size := utf8.DecodeRune(b)
+		b = b[size:]
+		n++
+	}
+	return n
+}
+
 func (s *Scanner) open(now time.Time) {
+	s.lateTill = time.Time{}
 	s.inPaste = true
 	s.stallAt = now.Add(s.Stall)
 }
@@ -217,6 +275,87 @@ func frame(out, text []byte, empty bool) []byte {
 	out = append(out, pasteStart...)
 	out = append(out, clean...)
 	return append(out, pasteEnd...)
+}
+
+func partial(buf []byte) int {
+	for i := 0; ; {
+		e := bytes.IndexByte(buf[i:], 0x1b)
+		if e < 0 {
+			return partialRune(buf)
+		}
+		i += e
+		n := sequence(buf[i:])
+		if n > 0 {
+			i += n
+			continue
+		}
+		tail := len(buf) - i
+		if i > 0 && buf[i-1] == 0x1b {
+			if tail == 1 {
+				return 0
+			}
+			tail++
+		}
+		if tail > maxPartial {
+			return 0
+		}
+		return tail
+	}
+}
+
+func sequence(b []byte) int {
+	if len(b) == 1 {
+		return 0
+	}
+	switch b[1] {
+	case '[':
+		for i := 2; i < len(b); i++ {
+			switch c := b[i]; {
+			case c >= 0x40 && c <= 0x7e:
+				return i + 1
+			case c < 0x20 || c > 0x3f:
+				return i
+			}
+		}
+		return 0
+	case 'O':
+		if len(b) < 3 {
+			return 0
+		}
+		return 3
+	case ']', 'P', '_', '^', 'X':
+		for i := 2; i < len(b); i++ {
+			switch b[i] {
+			case 0x07:
+				return i + 1
+			case 0x1b:
+				if i+1 == len(b) {
+					return 0
+				}
+				if b[i+1] == '\\' {
+					return i + 2
+				}
+				return i
+			}
+		}
+		return 0
+	}
+	return 1
+}
+
+func partialRune(buf []byte) int {
+	for j := len(buf) - 1; j >= max(len(buf)-utf8.UTFMax+1, 0) && buf[j] >= 0x80; j-- {
+		if utf8.RuneStart(buf[j]) {
+			if utf8.FullRune(buf[j:]) {
+				return 0
+			}
+			if j > 0 && buf[j-1] == 0x1b {
+				j--
+			}
+			return len(buf) - j
+		}
+	}
+	return 0
 }
 
 func tailPrefix(buf []byte, marker string) int {

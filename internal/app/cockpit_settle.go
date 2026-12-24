@@ -85,7 +85,7 @@ func (m *OS) bulkSettleCmd() tea.Cmd {
 	}
 	m.Inbox.agents.marks = nil
 	m.Inbox.agents.marksGen++
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func settleUndoKey(sessionName, window string) string {

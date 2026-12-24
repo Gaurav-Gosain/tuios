@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,6 +36,8 @@ type fakeDaemon struct {
 	peers chan linkPeer
 	mu    sync.Mutex
 	main  int
+
+	silent atomic.Bool
 }
 
 func startFakeDaemon(t *testing.T) *fakeDaemon {
@@ -62,6 +65,10 @@ func startFakeDaemon(t *testing.T) *fakeDaemon {
 			d.mu.Lock()
 			d.main++
 			d.mu.Unlock()
+			if d.silent.Load() {
+				t.Cleanup(func() { _ = c.Close() })
+				continue
+			}
 			_ = c.Close()
 		}
 	}()
@@ -147,6 +154,9 @@ func refused(t *testing.T, c net.Conn, want string) {
 //     stay zero after the key tried a daemon stream, an attach and a verb.
 //   - A link-only key could claim another name: it sends from=mallory, and
 //     the daemon must be told laptop, pinned.
+//   - The attach of a host link could go to the main socket, which has no
+//     link policy: the daemon must see it on the link socket, with the name
+//     of the hub.
 //   - The refusals could be a server that takes no link stream at all: a
 //     plain key opens one and the daemon sees the name the hub claimed.
 //   - A forced command other than the proxy, or restrict with no command,
@@ -224,6 +234,21 @@ func TestLinkStreamsHoldTheirKeys(t *testing.T) {
 	echo(t, klc)
 	if p := nextPeer(); p.Peer != "laptop" || !p.Pinned {
 		t.Fatalf("ASSERTION: a link-only key claimed %+v, want laptop, pinned", p)
+	}
+	hc, err := dial(trpclient.Options{Signers: []ssh.Signer{plain}, HostAttach: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hat, err := hc.AttachLink(federation.StreamOpen{From: "hub"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hat.Close() }()
+	if p := nextPeer(); p.Peer != "hub" || p.Pinned {
+		t.Fatalf("ASSERTION: the attach of a host link told the daemon %+v, want hub, not pinned", p)
+	}
+	if n := d.mainConns(); n != 0 {
+		t.Fatalf("ASSERTION: the attach of a host link reached the main socket %d times", n)
 	}
 	ds, err := kc.Open(ctx, daemonclient.OpenOptions{})
 	if err != nil {

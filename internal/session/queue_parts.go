@@ -3,6 +3,7 @@ package session
 import (
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -91,6 +92,9 @@ func checkParts(parts []queuePart, typedMax int) (string, int, *verbError) {
 			}
 			if p.N <= 0 || p.N > queueMaxParts*16 {
 				p.N = images
+			}
+			if last, n := utf8.DecodeLastRuneInString(shown.String()); n > 0 && !unicode.IsSpace(last) {
+				shown.WriteByte(' ')
 			}
 			label := "[Image #" + strconv.Itoa(p.N) + " · " + strings.TrimPrefix(sniffImage(p.Data), ".") + "]"
 			shown.WriteString(label)

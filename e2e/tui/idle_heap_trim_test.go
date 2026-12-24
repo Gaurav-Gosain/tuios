@@ -13,34 +13,14 @@ import (
 	"time"
 )
 
-// TestIdleGivesHeapBack: an idle client and its daemon run a trim
-// (internal/memtrim) after a burst of output and give their free heap pages
-// back to the system. At 207x55 with three shells the client keeps 5 to 9 MB
-// of garbage and free pages past its live heap, and the daemon about as much.
-// A threshold above that never trims, and both processes keep the memory for
-// as long as they live.
+// TestIdleGivesHeapBack runs both processes with GOGC off. Each must trim
+// after startup and again after the burst. The burst must leave more than
+// the 2 MiB trim floor even with compact scrollback.
+// A request inside the 30 s interval must rearm the check. Avoid profiling
+// during that check. Building a profile allocates memory and can make an
+// idle process look busy. Sample private dirty pages throughout the test.
 //
-// Both processes run with GOGC=off, so a trim is the only collection. Where a
-// collection of the runtime's own fell in the burst would decide how much
-// garbage is left at its end: after the start trim, 1.3 to 2.1 MB with GOGC
-// at 100, around memtrim's floor. With GOGC=off the burst leaves all it
-// allocated.
-//
-// The test sets the order. It waits for the trim of what the start left, and
-// only then sends the burst. The trim after the burst comes inside memtrim's
-// 30 s minimum interval, so it checks that a look inside the interval waits
-// for the interval to end. A daemon asks for a trim only while its cleanup
-// runs, which stops soon after the output does: a look that gave up left the
-// burst untrimmed for good.
-//
-// After the burst each process must count a new trim in NumForcedGC and
-// fall at least 1 MiB below its peak. Nothing else in tuios forces a
-// collection, and the profile is read without gc=1.
-//
-// NEGATIVE CONTROL (e2e/tui/NEGATIVE_CONTROLS.md, TestIdleGivesHeapBack):
-// with minExcess back at 32 MB, the test fails at "did not trim after the
-// start". With a look inside the interval that returns, it fails at "did not
-// both trim again after the burst".
+// See NEGATIVE_CONTROLS.md under "TestIdleGivesHeapBack".
 func TestIdleGivesHeapBack(t *testing.T) {
 	requireReal(t, "reads the heap of the real client and daemon")
 	if runtime.GOOS != "linux" {
@@ -110,13 +90,17 @@ func TestIdleGivesHeapBack(t *testing.T) {
 		p.reset()
 	}
 
+	probeAfter := time.Now().Add(33 * time.Second)
 	ids := windowIDs(t, base, "mem")
-	if out, err := tuiosCLI(t, base, "send-text", "-s", "mem", "-w", ids[0], "seq 1 30000; echo BURST$((1+1))DONE\n"); err != nil {
+	if out, err := tuiosCLI(t, base, "send-text", "-s", "mem", "-w", ids[0], "seq 1 200000; echo BURST$((1+1))DONE\n"); err != nil {
 		t.Fatalf("send-text: %v: %s", err, out)
 	}
 	waitForCapture(t, base, nil, []string{"-s", "mem", "-w", ids[0], "--lines", "3"}, "BURST2DONE")
 
 	waitUntil(t, "the idle client and daemon did not both trim again after the burst", 45*time.Second, func() (bool, string) {
+		if time.Now().Before(probeAfter) {
+			return false, "Waiting for the trim interval and the idle check."
+		}
 		return allTrimmed(t, procs, trims)
 	})
 	for _, p := range procs {

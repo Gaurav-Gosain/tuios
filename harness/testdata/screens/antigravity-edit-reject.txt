@@ -1,0 +1,18 @@
+# harness: antigravity
+# want: needs_input
+# how: measured on Antigravity CLI 1.6.2 in a detached tuios pane.
+---
+Pending edit
+──────────────────────────────────────────────────────────────────────────────
+
+~/project/sample.txt  +1 -1
+  1  -  yellow
+  1  +  new
+
+  shift+tab to auto-approve file edits
+Accept this file edit?
+  1. Yes, accept this change
+> 2. No, reject this change
+
+  ↑/↓ Navigate · tab Amend · f full diff
+esc to cancel                Gemini Neon · high · ⚑ 1 needs you · alt+[ agents

@@ -56,6 +56,7 @@
 =====
 # harness: codex
 # want: none
+# box: empty
 # how: derived. The passive update notice in the history has neither chooser
 # footer, so it is not a prompt (herdr's startup_update refuses it too).
 ---
@@ -72,3 +73,17 @@
   All Results   Filesystem Only   Plugins
   src/main.go
   src/model.go
+=====
+# harness: codex
+# want: needs_input
+# how: measured. Live Codex 0.179.0 pane on 2026-12-22.
+---
+  Hooks need review
+  1 hook is new or changed.
+  Hooks can run outside the sandbox after you trust them.
+
+› 1. Review hooks
+  2. Trust all and continue
+  3. Continue without trusting (hooks won't run)
+
+  enter confirm · esc skip

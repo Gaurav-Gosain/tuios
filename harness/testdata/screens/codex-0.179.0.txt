@@ -1,0 +1,49 @@
+# harness: codex
+# want: needs_input
+# how: measured on codex-cli 0.179.0 in a detached tuios pane. Paths are abbreviated.
+---
+  Trust this folder? Codex can read, edit, and run files here, subject to
+  your permission settings. Folder settings can run code automatically, even
+  without a model request. Continue only if you trust these files. Your
+  trust decision will be saved.
+
+› 1. Trust and continue
+  2. Back to Agent Command Center
+
+  enter continue · esc back · ^c quit
+=====
+# harness: codex
+# want: idle
+# box: empty
+# how: measured on codex-cli 0.179.0 in a detached tuios pane. Paths are abbreviated.
+---
+› Ask Codex to do anything
+
+  GPT-6.3-Astra low · ~/project
+  ← for agents · ? for shortcuts                    ⚠ 2 warnings · f2 to view
+=====
+# harness: codex
+# want: working
+# box: draft
+# how: measured on codex-cli 0.179.0 in a detached tuios pane. Paths are abbreviated.
+---
+› Reply OK only.
+• Working (0s • esc to interrupt)
+› Ask Codex to do anything
+  GPT-6.3-Astra low · ~/project
+  ← for agents · ? for shortcuts                    ⚠ 2 warnings · f2 to view
+=====
+# harness: codex
+# want: needs_input
+# how: measured on codex-cli 0.179.0 with a new SessionStart hook in a scratch home.
+---
+  Hooks need review
+  1 hook is new or changed.
+  Hooks can run outside the sandbox after you trust them.
+
+
+› 1. Review hooks
+  2. Trust all and continue
+  3. Continue without trusting (hooks won't run)
+
+  enter confirm · esc skip

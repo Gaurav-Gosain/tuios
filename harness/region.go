@@ -133,6 +133,39 @@ func promptBox(tail []string) (top, bottom int, ok bool) {
 	return -1, -1, false
 }
 
+const promptSign = "❯"
+
+func menuOption(row string) bool {
+	_, rest, _ := strings.Cut(row, promptSign)
+	rest = strings.TrimSpace(rest)
+	n := 0
+	for n < len(rest) && rest[n] >= '0' && rest[n] <= '9' {
+		n++
+	}
+	return n > 0 && n < len(rest) && (rest[n] == '.' || rest[n] == ')')
+}
+
+func cutPromptBox(tail []string) (top int, ok bool) {
+	for i, t := range slices.Backward(tail) {
+		if !isBoxBorder(t) {
+			continue
+		}
+		if i+1 < len(tail) && strings.HasPrefix(tail[i+1], promptSign) && !menuOption(tail[i+1]) {
+			return i, true
+		}
+		break
+	}
+	return -1, false
+}
+
+func promptBoxTop(tail []string) (top int, ok bool) {
+	if top, ok = cutPromptBox(tail); ok {
+		return top, true
+	}
+	top, _, ok = promptBox(tail)
+	return top, ok
+}
+
 func regionLines(tail []string, region string) []string {
 	lo, hi, ok := regionBounds(tail, region)
 	if !ok {
@@ -146,19 +179,22 @@ func regionBounds(tail []string, region string) (lo, hi int, ok bool) {
 	case "", RegionTail:
 		return 0, len(tail), true
 	case RegionPromptBox:
+		if _, cut := cutPromptBox(tail); cut {
+			return 0, 0, false
+		}
 		top, bottom, ok := promptBox(tail)
 		if !ok {
 			return 0, 0, false
 		}
 		return top + 1, bottom, true
 	case RegionAbovePromptBox:
-		top, _, ok := promptBox(tail)
+		top, ok := promptBoxTop(tail)
 		if !ok {
 			return 0, 0, false
 		}
 		return 0, top, true
 	case RegionLastAbovePromptBox:
-		top, _, ok := promptBox(tail)
+		top, ok := promptBoxTop(tail)
 		if !ok {
 			return 0, 0, false
 		}
@@ -169,7 +205,7 @@ func regionBounds(tail []string, region string) (lo, hi int, ok bool) {
 		}
 		return 0, 0, false
 	case RegionFramedAbovePromptBox:
-		top, _, ok := promptBox(tail)
+		top, ok := promptBoxTop(tail)
 		if !ok {
 			return 0, 0, false
 		}

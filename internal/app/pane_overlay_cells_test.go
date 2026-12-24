@@ -2,6 +2,7 @@ package app
 
 import (
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +16,8 @@ import (
 // TestOverlaidPaneMatchesItsText checks that a pane under a link hover, a
 // copy flash, drawn from cells, leaves the canvas with
 // the cells its text from renderTerminal parses to, on a lone focused pane
-// and on a dimmed unfocused one.
+// and on a dimmed unfocused one. The clock is frozen: the flash moves with
+// time, so the two frames must see the same moment.
 func TestOverlaidPaneMatchesItsText(t *testing.T) {
 	for _, name := range []string{"lone", "dimmed"} {
 		t.Run(name, func(t *testing.T) {
@@ -39,6 +41,8 @@ func TestOverlaidPaneMatchesItsText(t *testing.T) {
 			}
 			m.Settings.CopyFlash = true
 			m.Settings.CopyFlashMs = int(time.Hour / time.Millisecond)
+			now := time.Date(2001, 2, 3, 4, 5, 6, 0, time.UTC)
+			m.clock = func() time.Time { return now }
 			win.WriteOutput([]byte(historyContent() + "\r\n" + linkedPaneContent))
 			win.MarkContentDirty()
 			sb := win.ScrollbackLen()
@@ -57,7 +61,7 @@ func TestOverlaidPaneMatchesItsText(t *testing.T) {
 				}},
 				{"flash", func() {
 					m.linkHoverOn = false
-					m.copyFlash = &copyFlash{WindowID: win.ID, Start: terminal.Position{X: 2, Y: sb + row0 - 3}, End: terminal.Position{X: 12, Y: sb + row0 + 2}, At: time.Now().Add(-30 * time.Minute)}
+					m.copyFlash = &copyFlash{WindowID: win.ID, Start: terminal.Position{X: 2, Y: sb + row0 - 3}, End: terminal.Position{X: 12, Y: sb + row0 + 2}, At: now.Add(-30 * time.Minute)}
 				}},
 				{"flash and hover", func() {
 					m.linkHoverOn = true
@@ -79,6 +83,9 @@ func TestOverlaidPaneMatchesItsText(t *testing.T) {
 				ref, _ := m.composeFrameParts()
 				fastPathDisabled = false
 				refLines := ref.testLines()
+				if strings.HasPrefix(st.name, "flash") && !m.CopyFlashActive() {
+					t.Fatalf("%s: the copy flash is not running on the frozen clock", st.name)
+				}
 				for y := range refLines {
 					for x := range refLines[y] {
 						a, b := &direct[y][x], &refLines[y][x]

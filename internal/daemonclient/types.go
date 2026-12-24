@@ -225,6 +225,15 @@ type AttentionItem struct {
 	// AgentSessionID is, on a resume item, the conversation the command
 	// resumes. A pane that reports this conversation closes the item.
 	AgentSessionID string `json:"agent_session_id,omitempty"`
+	// Ended is, on a resume item, why the agent ended with no request, in
+	// words. Empty for an agent that a daemon restart ended.
+	Ended string `json:"ended,omitempty"`
+	// Batch is the same on the resume items of agents that ended together. A
+	// client can show them as one.
+	Batch string `json:"batch,omitempty"`
+	// WaitsFor says why a resume that was asked for has not run yet: "memory"
+	// or "turn", since tuios resumes one agent after another.
+	WaitsFor string `json:"waits_for,omitempty"`
 	// Options are the answers reply-approval takes for this item, set only
 	// while RequestID is: once, always and deny, or the subset the harness can
 	// honour. See approvals.go.
@@ -320,7 +329,17 @@ type AttentionItem struct {
 	// as an ssh key's passphrase (askpass.go). A client shows it as a dialog
 	// with a hidden field. It is never saved, and never holds the answer.
 	Secret *SecretAsk `json:"secret,omitempty"`
+	// Access is set on a request for access. A client shows it in the access
+	// dialog, and answer-ask takes only an answer from there.
+	Access *AccessAsk `json:"access,omitempty"`
 
+	// LeadOffer is set on a child agent's start-up prompt that the agent which
+	// started it may not answer yet: the name of that agent, which Parent
+	// addresses. A client offers to let it, with set-lead-answers.
+	LeadOffer string `json:"lead_offer,omitempty"`
+	// TrustOffer is set on an agent's folder trust prompt: the prompt, and the
+	// repository a client offers to trust with trusted-repos.
+	TrustOffer *TrustOffer `json:"trust_offer,omitempty"`
 	// Parent and Root are set on an item about a child agent, a pane another
 	// agent started (agent_parent.go): the agent that started it and the
 	// first agent of the chain. A client groups a chain's items under its
@@ -334,6 +353,9 @@ type AttentionItem struct {
 	// counted and raises no alert until then. Zero for every other item.
 	// See attention_children.go.
 	WithParentUntil int64 `json:"with_parent_until,omitempty"`
+	// Queued is set on the question about a prompt that waited in the queue
+	// when tuios stopped: the prompt's id, or "mail" for the mail of an agent.
+	Queued string `json:"queued,omitempty"`
 	// Rex names the Rex block of a rex_run item.
 	Rex *RexRunRef `json:"rex,omitempty"`
 }
@@ -360,6 +382,46 @@ type UpgradeAsk struct {
 	CloseExited []string `json:"close_exited,omitempty"`
 }
 
+// AccessAsk is what the access dialog shows besides the asking pane. The
+// daemon writes Meaning and Warning. Only Reason is the agent's text.
+type AccessAsk struct {
+	// Kind is who asks: lead, pane or machine. It is restore when tuios offers a
+	// pane the access that it lost in a save that failed.
+	Kind string `json:"kind"`
+	// Access is what is asked for: a lead answer, a pane grant or a link
+	// capability, by its name in the protocol.
+	Access string `json:"access"`
+	// Wants finishes the sentence "NAME asks to", for a one-line notice.
+	Wants string `json:"wants"`
+	// Machine is the machine that asks, for the kind machine.
+	Machine string `json:"machine,omitempty"`
+	// Who is the program and the pane that ask, as tuios knows them. The
+	// item's Name is what the pane calls itself.
+	Who string `json:"who,omitempty"`
+	// NameWarnings say why a name can mislead the reader.
+	NameWarnings []string `json:"name_warnings,omitempty"`
+	// Agents are the agents whose prompts the answer covers. An answer to
+	// answer-ask gives them back in prompts, each as WINDOW:PROMPT.
+	Agents []AccessPrompt `json:"agents,omitempty"`
+	// Reason is what the agent says it needs the access for.
+	Reason string `json:"reason,omitempty"`
+	// Meaning is what the access lets the asker do, one sentence each.
+	Meaning []string `json:"meaning,omitempty"`
+	// Warning is set when the access can do harm that is easy to miss.
+	Warning string `json:"warning,omitempty"`
+}
+
+// AccessPrompt is one agent that waits on a prompt which a request for access
+// covers. Who is the program and the pane, and Name is what the pane calls
+// itself.
+type AccessPrompt struct {
+	Window  string `json:"window"`
+	Session string `json:"session,omitempty"`
+	Who     string `json:"who"`
+	Name    string `json:"name,omitempty"`
+	Prompt  string `json:"prompt"`
+}
+
 // SecretAsk is what the secret dialog shows besides the asking pane. Nothing
 // in it is the answer.
 type SecretAsk struct {
@@ -378,4 +440,12 @@ type SecretAsk struct {
 type PaneRef struct {
 	Session string `json:"session"`
 	Window  string `json:"window"`
+}
+
+// TrustOffer is what a client can offer on an agent's folder trust prompt.
+// Repo and Name are empty when there is no repository to offer.
+type TrustOffer struct {
+	PromptID string `json:"prompt_id"`
+	Repo     string `json:"repo,omitempty"`
+	Name     string `json:"name,omitempty"`
 }

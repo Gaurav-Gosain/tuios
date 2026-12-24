@@ -1,5 +1,6 @@
 # harness: claude-code
 # want: idle
+# box: draft
 # how: measured. Claude Code 2.1.280 with "/" typed, so the command picker is
 # open above the box.
 ---

@@ -1,0 +1,9 @@
+# harness: hermes
+# want: needs_input
+# how: derived from Hermes fefaa465a6 cli_tui_mixin.py and locales/en.yaml. Descriptions are omitted.
+---
+│ Confirm action                                         │
+│   [1] Approve Once                                     │
+│ ❯ [2] Always Approve                                   │
+│   [3] Cancel                                           │
+│ Type 1/2/3 or use ↑/↓ then Enter. ESC/Ctrl+C cancels.  │

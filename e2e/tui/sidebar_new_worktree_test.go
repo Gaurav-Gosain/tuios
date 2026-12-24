@@ -69,7 +69,7 @@ func railRightClickMakesAWorktree(t *testing.T, startupLayout string, tiled bool
 	}
 	col, row = findOnScreen(t, term, "New worktree...")
 	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
-	if err := term.WaitForText("new worktree", uiTimeout); err != nil {
+	if err := term.WaitForText("Worktree of repo", uiTimeout); err != nil {
 		t.Fatalf("the menu row did not open the dialog: %v\n%s", err, term.Snapshot())
 	}
 
@@ -244,6 +244,7 @@ printf '%s|%s|%s|%s|%s|%s\n' "$TUIOS_EVENT" "$TUIOS_SESSION_ID" "$TUIOS_WORKTREE
 		if err := term.WaitForText("Worktree of repo", uiTimeout); err != nil {
 			t.Fatalf("the menu row did not open the dialog on the session's repository: %v\n%s", err, term.Snapshot())
 		}
+		dialogReady(t)
 	}
 
 	openFromSessionRow()

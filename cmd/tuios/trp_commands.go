@@ -15,13 +15,13 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	trpsession "tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
@@ -132,10 +132,11 @@ func runTRPServer(listen, authorizedKeys string, hold time.Duration) error {
 	if err != nil {
 		return errfmt.Errorf("cannot start the TRP server on %s: %w", listen, err)
 	}
-	if err := trpinfo.WriteInfo(srv.Info()); err != nil {
+	removeInfo, err := trpinfo.WriteInfo(srv.Info())
+	if err != nil {
 		return err
 	}
-	defer trpinfo.RemoveInfo()
+	defer removeInfo()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	fmt.Printf("TRP server on %s (experimental). Pin: %s. Node: %s\n", srv.Addr(), srv.Pin(), srv.Node())
@@ -281,7 +282,7 @@ func runConnect(arg string, o connectOptions) error {
 	}
 	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: target.Addr(), Pin: pin, Build: version, Logf: logf, StateSync: o.stateSync, Predict: predict, Token: tok})
 	if err != nil {
-		return err
+		return explainRefusal(target.Addr(), err)
 	}
 	defer func() { _ = client.Close() }()
 	defer closeOnHangup(client)()
@@ -294,7 +295,7 @@ func runConnect(arg string, o connectOptions) error {
 		return err
 	}
 	if o.forward != 0 {
-		return connectForward(client, "tuios://"+target.Addr(), o)
+		return explainRefusal(target.Addr(), connectForward(client, "tuios://"+target.Addr(), o))
 	}
 	if o.verb != "" {
 		var params json.RawMessage
@@ -302,13 +303,13 @@ func runConnect(arg string, o connectOptions) error {
 			params = json.RawMessage(o.params)
 		}
 		if o.verb == "subscribe" {
-			return streamTRPEvents(client, params, o.count)
+			return explainRefusal(target.Addr(), streamTRPEvents(client, params, o.count))
 		}
 		raw, err := client.CallWithTimeout(o.verb, params, 30*time.Second)
 		if err != nil {
-			return err
+			return explainRefusal(target.Addr(), err)
 		}
-		fmt.Println(string(raw))
+		fmt.Println(invisible.JSON(raw))
 		return nil
 	}
 	name := "tuios://" + target.Addr()
@@ -324,7 +325,7 @@ func runConnect(arg string, o connectOptions) error {
 	})
 	defer session.SetRemoteDaemon(nil)
 	connectedRemote = name
-	return runDaemonSessionOn("", target.Session, target.Session != "")
+	return explainRefusal(target.Addr(), runDaemonSessionOn("", target.Session, target.Session != ""))
 }
 
 func closeOnHangup(client *trpclient.Client) func() {
@@ -414,13 +415,13 @@ func streamTRPEvents(client *trpclient.Client, params json.RawMessage, count int
 		return err
 	}
 	defer func() { _ = ev.Close() }()
-	fmt.Println(string(ev.Result))
+	fmt.Println(invisible.JSON(ev.Result))
 	for n := 0; count <= 0 || n < count; n++ {
 		line, err := ev.Next()
 		if err != nil {
 			return err
 		}
-		fmt.Println(string(line))
+		fmt.Println(invisible.JSON(line))
 	}
 	return nil
 }
@@ -635,7 +636,7 @@ func runTRPCopy(args []string) error {
 	}
 	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: t.Addr(), Pin: pin, Build: version, Token: tok})
 	if err != nil {
-		return err
+		return explainRefusal(t.Addr(), err)
 	}
 	defer func() { _ = client.Close() }()
 	start := time.Now()
@@ -646,7 +647,7 @@ func runTRPCopy(args []string) error {
 		tr, err = client.Get(ctx, t.Path, dst, nil)
 	}
 	if err != nil {
-		return err
+		return explainRefusal(t.Addr(), err)
 	}
 	fmt.Print(copyReport(tr, time.Since(start), client.Kind()))
 	if !up && tr.Path != "" {
@@ -688,7 +689,7 @@ func connectForward(client *trpclient.Client, label string, o connectOptions) er
 	probe, err := client.Forward(ctx, port)
 	cancel()
 	if err != nil {
-		return explainTRPForward(label, err)
+		return err
 	}
 	_ = probe.Close()
 	return serveForward(os.Stdout, forwardSpec{
@@ -696,13 +697,6 @@ func connectForward(client *trpclient.Client, label string, o connectOptions) er
 		dial: func(ctx context.Context) (io.ReadWriteCloser, error) {
 			return client.Forward(ctx, port)
 		},
-		explain: func(err error) error { return explainTRPForward(label, err) },
+		explain: func(err error) error { return explainRefusal(strings.TrimPrefix(label, "tuios://"), err) },
 	})
-}
-
-func explainTRPForward(label string, err error) error {
-	if fe, ok := errors.AsType[*trpsession.ForwardError](err); ok {
-		return errfmt.Errorf("%s refused the forward: %s", label, fe.Message)
-	}
-	return err
 }

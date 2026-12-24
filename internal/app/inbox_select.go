@@ -72,7 +72,7 @@ func (m *OS) InboxSelectCancel() {
 func (m *OS) selectLine(width int) string {
 	pal := m.cockpitPalette()
 	bg := pal.Surface
-	label := overlay.Style(bg).Foreground(chromekit.Readable(pal.FgDim, bg)).Render("select ")
+	label := overlay.Text(bg, chromekit.Readable(pal.FgDim, bg), "select ")
 	lines := m.Inbox.selectEd.Render(max(width-7, 8), composerStyles(pal), bg)
 	if len(lines) == 0 {
 		return label

@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/ui"
+	"tuios.dev/ui/token"
 )
 
 // Dialog is a hairline micro-dialog: a muted frame with its title set
@@ -25,10 +26,18 @@ import (
 // rendered block is Width+2 cells across. Body lines carry their own leading
 // pad, which keeps the column arithmetic in one place: the caller's.
 type Dialog struct {
-	Title string // lowercase, set into the top border
+	Title string // sentence case, set into the top border
 	Width int
 	Body  string // pre-styled, multi-line; each line is canvas-filled
+	// Hints name the same action with the same word in every dialog: choose
+	// answers with the row under the cursor, cancel closes the dialog and
+	// changes nothing, back returns to the step before.
 	Hints []Hint
+	// Room is how many rows the screen gives the dialog. When the dialog fits
+	// with them, it draws one empty row above its body and one below, and in the
+	// filled look one above its title when there is a row left for it. 0 draws
+	// none, for a dialog that is not a text to read.
+	Room int
 	// Framed keeps the frame in the filled look, for a dialog that holds a
 	// large preview over a pane.
 	Framed bool
@@ -158,24 +167,56 @@ func HintStripWidth(hints []Hint) int {
 	return hintsWidth(hints, dialogSep, false)
 }
 
+// NeedWidth is the inner width at which the hint strip shows every hint that
+// is not optional, in the frame the current style draws.
+func (d Dialog) NeedWidth() int {
+	var need []Hint
+	for _, h := range d.Hints {
+		if h.Priority > HintOptional {
+			need = append(need, h)
+		}
+	}
+	if len(need) == 0 {
+		return 0
+	}
+	return hintsWidth(need, dialogSep, false) + 3
+}
+
+func (d Dialog) padded(titled bool) (body string, above int) {
+	rows := strings.Count(d.Body, "\n") + 3
+	if titled {
+		above = 1
+	}
+	if d.Room < rows+1+above {
+		return d.Body, 0
+	}
+	return strings.Repeat("\n", above) + d.Body + "\n", above
+}
+
 // Render assembles the dialog and returns the rendered string plus the geometry
 // of its interactive regions in dialog-relative coordinates.
 func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 	if raised(pal) && !d.Framed {
 		return d.renderRaised(pal)
 	}
+	var above int
+	d.Body, above = d.padded(true)
 	bg := pal.Canvas
 	w := max(d.Width, MinDialogWidth)
 	tl, tr, bl, br, h, v := dialogFrame()
 
-	frame := Style(bg).Foreground(pal.FrameInk(pal.FgMute))
+	ink := pal.FrameInk(pal.FgMute)
+	if chromekit.CurrentLook().Framed() {
+		ink = chromekit.MixColors(bg, pal.Fg, 0.20)
+	}
+	frame := Style(bg).Foreground(ink)
 	rule := func(n int) string { return frame.Render(strings.Repeat(h, max(n, 0))) }
 
 	top := frame.Render(tl)
 	if title := Truncate(d.Title, max(w-3, 1)); title != "" {
 		top += rule(1) +
 			Style(bg).Render(" ") +
-			Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true).Render(title) +
+			edgeTitleStyle(bg, pal).Render(title) +
 			Style(bg).Render(" ") +
 			rule(w-lipgloss.Width(title)-3)
 	} else {
@@ -226,7 +267,7 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 		Height:     len(lines),
 		InnerWidth: w,
 		BodyX:      1,
-		BodyY:      1,
+		BodyY:      1 + above,
 		TitleBar:   Rect{X0: 0, Y0: 0, X1: w + 2, Y1: 1},
 		Hints:      hintRects,
 	}
@@ -237,14 +278,45 @@ func dialogTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
 	return Style(bg).Foreground(t.Fg).Bold(t.Bold)
 }
 
+func edgeTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
+	if chromekit.CurrentLook().Title == token.TitleEdge {
+		return Style(bg).Foreground(pal.FgDim)
+	}
+	return Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true)
+}
+
+func raisedTitle(title string, bg color.Color, pal chromekit.Palette) string {
+	if title == "" {
+		return ""
+	}
+	switch chromekit.CurrentLook().Title {
+	case token.TitleTab:
+		return Style(pal.Card).Foreground(pal.FgDim).Render(" " + title + " ")
+	case token.TitlePlain, token.TitleEdge:
+		return Style(bg).Foreground(pal.FgDim).Render(title)
+	case token.TitleAccent:
+		return Style(bg).Foreground(pal.Accent).Render(title)
+	}
+	return dialogTitleStyle(bg, pal).Render(title)
+}
+
 func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
+	var above, air int
+	d.Body, above = d.padded(d.Title != "")
+	if above > 0 && d.Room >= strings.Count(d.Body, "\n")+4 {
+		air = 1
+	}
 	bg := DialogGround(pal)
 	w := max(d.Width, MinDialogWidth)
 	totalW := w + 2
 	side := Style(bg).Render(" ")
 
-	top := side + side + dialogTitleStyle(bg, pal).Render(Truncate(d.Title, max(w-2, 1)))
-	lines := []string{chromekit.Fill(top, totalW, bg)}
+	top := side + side + raisedTitle(Truncate(d.Title, max(w-3, 1)), bg, pal)
+	var lines []string
+	if air > 0 {
+		lines = append(lines, chromekit.Fill("", totalW, bg))
+	}
+	lines = append(lines, chromekit.Fill(top, totalW, bg))
 	for bodyLine := range strings.SplitSeq(d.Body, "\n") {
 		if lipgloss.Width(bodyLine) > w {
 			bodyLine = ansi.Truncate(bodyLine, w, "")
@@ -257,7 +329,9 @@ func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
 	var stripW int
 	band := bg
 	if len(d.Hints) > 0 {
-		band = FieldGround(pal)
+		if l := chromekit.CurrentLook(); l == (token.Look{}) || l.Surface >= 2 {
+			band = FieldGround(pal)
+		}
 		strip, stripW = renderHints(fitted, dialogSep, band, pal)
 	}
 	bottom := Style(band).Render(strings.Repeat(" ", max(w-stripW, 0))) + strip
@@ -280,8 +354,8 @@ func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
 		Height:     len(lines),
 		InnerWidth: w,
 		BodyX:      1,
-		BodyY:      1,
-		TitleBar:   Rect{X0: 0, Y0: 0, X1: totalW, Y1: 1},
+		BodyY:      air + 1 + above,
+		TitleBar:   Rect{X0: 0, Y0: air, X1: totalW, Y1: air + 1},
 		Hints:      hintRects,
 	}
 }
@@ -306,6 +380,24 @@ func FieldLine(before, at, after string, width int, bg, fg color.Color) string {
 	after = ansi.Truncate(after, max(room-ansi.StringWidth(before), 0), "")
 	text := Style(bg).Foreground(fg)
 	return text.Render(before) + Cursor(caret, bg, fg) + text.Render(after)
+}
+
+// FieldCaretCol is the column, from the field's left edge, where FieldLine
+// draws the caret for the same before, at and width. A host parks the terminal
+// cursor there so a screen reader can follow the caret.
+func FieldCaretCol(before, at string, width int) int {
+	if width <= 0 {
+		return 0
+	}
+	if at == "" {
+		at = " "
+	}
+	room := width - ansi.StringWidth(at)
+	for room >= 0 && ansi.StringWidth(before) > room && before != "" {
+		_, size := firstRune(before)
+		before = before[size:]
+	}
+	return ansi.StringWidth(before)
 }
 
 // FieldLineSelect is FieldLine for a field with text selected: text, the

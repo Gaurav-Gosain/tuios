@@ -16,7 +16,7 @@ func screenVerdict(pty *PTY, hid string, reg *harness.Registry) (v agentVerdict,
 	if lines <= 0 {
 		return agentVerdict{}, false
 	}
-	tail := pty.tailText(lines)
+	tail := harness.DialogRows(hid, pty.tailText(lines))
 	if len(tail) == 0 {
 		return agentVerdict{}, false
 	}
@@ -25,6 +25,11 @@ func screenVerdict(pty *PTY, hid string, reg *harness.Registry) (v agentVerdict,
 		return agentVerdict{}, true
 	}
 	msg, kind := screenRuleMessage(reg, hid, rule, tail), reg.RuleKind(hid, rule)
+	if hid == "antigravity" && AgentState(state) == AgentStateNeedsInput {
+		if p, ok := reg.ScreenPrompt(hid, tail, tail); ok && p.Answerable() && !p.FolderTrust {
+			msg = p.Kind + ": " + p.Message
+		}
+	}
 	if AgentState(state) == AgentStateLimitReached {
 		kind = ""
 		line := strings.TrimLeft(reg.RulePrompt(hid, rule, tail), "⎿ ")
@@ -49,9 +54,16 @@ func promptBoxEmpty(pty *PTY, hid string, reg *harness.Registry) bool {
 	if pty == nil {
 		return false
 	}
-	tail, shown := pty.tailShown(reg.ScreenLines(hid))
-	draft, known := reg.BoxDraft(hid, tail, shown)
-	return known && !draft
+	box := readBox(pty, hid, reg)
+	return box.Known && !box.Draft
+}
+
+func screenBlocked(pty *PTY, hid string, reg *harness.Registry) (agentVerdict, bool) {
+	if pty == nil {
+		return agentVerdict{}, false
+	}
+	v, _ := screenVerdict(pty, hid, reg)
+	return v, v.state == AgentStateNeedsInput
 }
 
 func (s *Session) releaseScreenIdle(windowID string) {
@@ -150,14 +162,51 @@ func (p *PTY) stopScreenSettle() {
 
 func (s *Session) noteAgentWaitsOn(windowID, waits string) {
 	s.stateMu.RLock()
-	same := false
+	same, shown := false, false
 	if w, ok := findWindowState(s.state, windowID); ok {
-		same = w.AgentWaitsOn == waits
+		same, shown = w.AgentWaitsOn == waits, w.ShownWaitsOn() != ""
 	}
 	s.stateMu.RUnlock()
-	if same {
+	if waits == "" && shown {
+		s.jobEndSoon(windowID)
 		return
 	}
+	s.jobEndMu.Lock()
+	if t := s.jobEnds[windowID]; t != nil {
+		t.Stop()
+		delete(s.jobEnds, windowID)
+	}
+	s.jobEndMu.Unlock()
+	if !same {
+		s.setAgentWaitsOn(windowID, waits)
+	}
+}
+
+func (s *Session) jobEndSoon(windowID string) {
+	s.jobEndMu.Lock()
+	defer s.jobEndMu.Unlock()
+	if s.jobEnds[windowID] != nil {
+		return
+	}
+	if s.jobEnds == nil {
+		s.jobEnds = make(map[string]*time.Timer)
+	}
+	var t *time.Timer
+	t = time.AfterFunc(jobEndSettle, func() {
+		s.jobEndMu.Lock()
+		mine := s.jobEnds[windowID] == t
+		if mine {
+			delete(s.jobEnds, windowID)
+		}
+		s.jobEndMu.Unlock()
+		if mine {
+			s.setAgentWaitsOn(windowID, "")
+		}
+	})
+	s.jobEnds[windowID] = t
+}
+
+func (s *Session) setAgentWaitsOn(windowID, waits string) {
 	_ = s.mutateState(func(st *SessionState) error {
 		i, err := findWindowStateIndex(st.Windows, windowID)
 		if err != nil || st.Windows[i].AgentWaitsOn == waits {
@@ -168,10 +217,31 @@ func (s *Session) noteAgentWaitsOn(windowID, waits string) {
 	})
 }
 
-func agentWaitsOn(w WindowState) string {
+// ShownWaitsOn is what the agent of a pane at rest still runs, such as
+// "1 background shell", and "" in every state but done and idle.
+func (w WindowState) ShownWaitsOn() string {
 	switch w.ShownAgentState() {
 	case AgentStateDone, AgentStateIdle:
 		return w.AgentWaitsOn
 	}
 	return ""
+}
+
+func programSaysOnlyJob(claim agentClaim, w *WindowState) bool {
+	return claim.source == AgentSourceProgram && w.AgentState == AgentStateWorking && w.AgentWaitsOn != ""
+}
+
+func (s *Session) programSaysOnlyJob(windowID string, claim agentClaim) bool {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	w, ok := findWindowState(s.state, windowID)
+	return ok && programSaysOnlyJob(claim, &w)
+}
+
+func (s *Session) restsOverJob(windowID string) bool {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	claim, held := s.agentClaims[windowID]
+	w, ok := findWindowState(s.state, windowID)
+	return held && ok && claim.source == AgentSourceScreen && w.AgentState == AgentStateIdle && w.AgentWaitsOn != ""
 }

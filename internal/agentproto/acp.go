@@ -163,8 +163,10 @@ func (a *ACP) Prompt(ctx context.Context, text string) (TurnResult, error) {
 		return TurnResult{Stop: StopCancelled}, nil
 	case acp.StopRefusal:
 		return TurnResult{Stop: StopRefused, Detail: "the agent refused"}, nil
-	case acp.StopMaxTokens, acp.StopMaxTurnRequests:
-		return TurnResult{Stop: StopLimit, Detail: "stopped at " + end.Reason}, nil
+	case acp.StopMaxTokens:
+		return TurnResult{Stop: StopLimit, Detail: "The turn reached the token limit."}, nil
+	case acp.StopMaxTurnRequests:
+		return TurnResult{Stop: StopLimit, Detail: "The turn reached the request limit."}, nil
 	case acp.StopError:
 		detail := "the agent stopped with an error"
 		if end.Error != nil {
@@ -324,7 +326,7 @@ func (a *ACP) onMessage(u *acp.MessageUpdate) {
 			a.msgs[key] = shown + s
 		}
 		if s != "" {
-			out = append(out, Text{Text: s, Thought: thought})
+			out = append(out, Text{Text: s, Thought: thought, MessageID: u.MessageID})
 		}
 	case acp.MessageReplace:
 		s := u.Text()
@@ -332,14 +334,14 @@ func (a *ACP) onMessage(u *acp.MessageUpdate) {
 		switch {
 		case strings.HasPrefix(s, shown):
 			if rest := s[len(shown):]; rest != "" {
-				out = append(out, Text{Text: rest, Thought: thought})
+				out = append(out, Text{Text: rest, Thought: thought, MessageID: u.MessageID})
 			}
 		default:
-			out = append(out, Line{Text: "the agent replaced its message:"}, Text{Text: s, Thought: thought})
+			out = append(out, Line{Text: "the agent replaced its message:"}, Text{Replace: true, Text: s, Thought: thought, MessageID: u.MessageID})
 		}
 	case acp.MessageClear:
 		if shown != "" {
-			out = append(out, Line{Text: "the agent removed the message above"})
+			out = append(out, Line{Text: "the agent removed the message above"}, Text{Replace: true, Thought: thought, MessageID: u.MessageID})
 		}
 		delete(a.msgs, key)
 	}

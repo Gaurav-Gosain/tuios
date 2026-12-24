@@ -454,7 +454,7 @@ func (in *installer) finish(e herdrplugin.LockEntry, p *herdrplugin.Plugin, fetc
 			if err := herdrplugin.Approve(in.dirs.ApprovalsPath(), p, e.Approved, admin); err != nil {
 				return err
 			}
-		case len(liveDaemonSockets()) == 0 && !admin:
+		case errors.Is(err, errNoConfirmingDaemon) && !admin:
 			fmt.Fprintf(out, "No tuios daemon runs to confirm that you run this command, so %s waits for your approval. tuios asks when you attach. You can also run tuios plugins approve %s.\n", e.ID, e.ID)
 		default:
 			return err
@@ -870,10 +870,15 @@ func checkNativeAsks(p *herdrplugin.Plugin, o installOpts) error {
 	return nil
 }
 
+var errNoConfirmingDaemon = errors.New("tuios asks its daemon to confirm that you run this command, and no daemon runs. Run tuios start-server, then run the command again")
+
 func confirmPerson() error {
-	socks := liveDaemonSockets()
+	socks, err := liveDaemonSockets()
+	if err != nil {
+		return err
+	}
 	if len(socks) == 0 {
-		return errors.New("tuios asks its daemon to confirm that you run this command, and no daemon runs. Run tuios start-server, then run the command again")
+		return errNoConfirmingDaemon
 	}
 	for _, sock := range socks {
 		client, err := session.DialVerbClientAt(sock, version)

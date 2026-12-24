@@ -175,7 +175,11 @@ func (a *App) usagePanel(c *ui.Context, pal *palette) {
 		if u.loadOK && u.cores > 0 {
 			usageRow(c, pal, "load", locales.UsageLoad(), u.load, 100, pal.accent, strconv.FormatFloat(u.load1, 'f', 1, 64), locales.UsageOfCores(u.cores))
 		}
-		usageRow(c, pal, "mem", locales.UsageMemory(), u.mem, 100, pal.attention, strconv.Itoa(int(u.memPct+0.5))+"%", "")
+		memory := "N/A"
+		if u.memPct > 0 {
+			memory = strconv.Itoa(int(u.memPct+0.5)) + "%"
+		}
+		usageRow(c, pal, "mem", locales.UsageMemory(), u.mem, 100, pal.attention, memory, "")
 		if len(u.hosts) > 0 {
 			ui.Text(c, locales.UsageHosts()).FontSize(fsSmall).TextColor(pal.textFaint).Margin(4, 0, 0, 0)
 			for _, h := range u.hosts {
@@ -195,17 +199,7 @@ func (a *App) usagePanel(c *ui.Context, pal *palette) {
 		if s == nil || !u.supported {
 			return
 		}
-		type row struct {
-			p  proto.Pane
-			pu *paneUsage
-		}
-		var rows []row
-		for _, p := range s.Panes {
-			if pu := u.panes[usageKey(s.Name, p.ID)]; pu != nil {
-				rows = append(rows, row{p, pu})
-			}
-		}
-		slices.SortStableFunc(rows, func(x, y row) int { return cmp.Compare(y.pu.cpuNow, x.pu.cpuNow) })
+		rows := u.sessionRows(s, a.sessionName)
 		ui.Text(c, locales.UsagePanes()).FontSize(fsSmall).TextColor(pal.textFaint).Margin(4, 0, 0, 0)
 		if len(rows) == 0 {
 			ui.Text(c, locales.UsageNoPanes()).FontSize(fsSmall).TextColor(pal.textFaint)
@@ -246,4 +240,21 @@ func usageRow(c *ui.Context, pal *palette, key, label string, s series, top floa
 			}
 		})
 	})
+}
+
+type paneUsageRow struct {
+	p  proto.Pane
+	pu *paneUsage
+}
+
+func (u *usageView) sessionRows(s *proto.Session, sessionName func(string) string) []paneUsageRow {
+	var rows []paneUsageRow
+	name := sessionName(s.ID)
+	for _, p := range s.Panes {
+		if pu := u.panes[usageKey(name, p.ID)]; pu != nil {
+			rows = append(rows, paneUsageRow{p, pu})
+		}
+	}
+	slices.SortStableFunc(rows, func(x, y paneUsageRow) int { return cmp.Compare(y.pu.cpuNow, x.pu.cpuNow) })
+	return rows
 }

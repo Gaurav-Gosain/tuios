@@ -34,6 +34,7 @@ type sidebarStateFile struct {
 	SpawnFolders           []string            `json:"spawn_folders,omitempty"`
 	AgentNoticesDismissed  []string            `json:"agent_notices_dismissed,omitempty"`
 	MachineOffersNever     []string            `json:"machine_offers_never,omitempty"`
+	PortsIgnored           []string            `json:"ports_ignored,omitempty"`
 	Collapsed              bool                `json:"collapsed,omitempty"`
 	SectionSplit           int                 `json:"section_split,omitempty"`
 	ReposCollapsed         []string            `json:"repos_collapsed,omitempty"`
@@ -118,6 +119,12 @@ func (m *OS) loadSidebarState() {
 			m.agentNoticesDismissed[k] = true
 		}
 	}
+	if len(st.PortsIgnored) > 0 {
+		m.portsIgnored = make(map[string]bool, len(st.PortsIgnored))
+		for _, k := range st.PortsIgnored {
+			m.portsIgnored[k] = true
+		}
+	}
 	if len(st.MachineOffersNever) > 0 {
 		m.machineOffersNever = make(map[string]bool, len(st.MachineOffersNever))
 		for _, k := range st.MachineOffersNever {
@@ -191,6 +198,12 @@ func (m *OS) saveSidebarState() {
 				}
 				m.agentNoticesDismissed[k] = true
 			}
+			for _, k := range disk.PortsIgnored {
+				if m.portsIgnored == nil {
+					m.portsIgnored = map[string]bool{}
+				}
+				m.portsIgnored[k] = true
+			}
 			for _, k := range disk.MachineOffersNever {
 				if m.machineOffersRemoved[k] {
 					continue
@@ -229,6 +242,7 @@ func (m *OS) saveSidebarState() {
 		AgentsMachine:          m.Inbox.ck.machine,
 		AgentNoticesDismissed:  collapsedRepoList(m.agentNoticesDismissed),
 		MachineOffersNever:     collapsedRepoList(m.machineOffersNever),
+		PortsIgnored:           collapsedRepoList(m.portsIgnored),
 		Collapsed:              m.SidebarCollapsed,
 		SectionSplit:           m.SidebarSectionSplit,
 		ReposCollapsed:         collapsedRepoList(m.SidebarCollapsedRepos),

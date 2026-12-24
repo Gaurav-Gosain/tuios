@@ -66,7 +66,7 @@ func (m *OS) HandlePendingCopy(seq uint64) tea.Cmd {
 	text := m.pendingCopy
 	m.pendingCopy = ""
 	m.ShowNotification(fmt.Sprintf("Copied %d chars", len(text)), "success", m.Settings.NotificationDuration)
-	return tea.Batch(m.clipboardWriteCmd(text), m.SaveToPasteBuffers(text))
+	return batchCmds(m.clipboardWriteCmd(text), m.SaveToPasteBuffers(text))
 }
 
 // PendingCopyText reports the text a deferred write is holding, for tests and
@@ -102,5 +102,5 @@ func (m *OS) CopyFromEditor(text string) tea.Cmd {
 	}
 	m.CancelPendingCopy()
 	m.ShowNotification(fmt.Sprintf("Copied %d chars", len(text)), "success", m.Settings.NotificationDuration)
-	return tea.Batch(m.clipboardWriteCmd(text), m.SaveToPasteBuffers(text))
+	return batchCmds(m.clipboardWriteCmd(text), m.SaveToPasteBuffers(text))
 }

@@ -91,5 +91,9 @@ const (
 	// Missing is the empty half of a side by side row whose line is on the
 	// other side only.
 	Missing
+	// MovedFrom is a removed line whose block was added again elsewhere.
+	MovedFrom
+	// MovedTo is an added line whose block was removed from elsewhere.
+	MovedTo
 	numKinds
 )

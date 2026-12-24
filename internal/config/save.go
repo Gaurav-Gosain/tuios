@@ -180,7 +180,7 @@ func writeConfigBytes(data []byte, configPath string) error {
 		mode = info.Mode().Perm()
 	}
 	noteSelfWrite(data)
-	if err := atomicfile.Write(target, data, mode, false); err != nil {
+	if err := atomicfile.Write(target, data, mode, true); err != nil {
 		return errfmt.Errorf("failed to write config file: %w", err)
 	}
 	return nil
@@ -226,6 +226,11 @@ func selfWriteAfter(sum [sha256.Size]byte, after uint64) uint64 {
 // WriteConfigFile marshals cfg to TOML (with the documented header) and writes
 // it to configPath, creating the parent directory as needed.
 func WriteConfigFile(cfg *UserConfig, configPath string) error {
+	unlock, lockErr := lockConfig(configPath)
+	if lockErr != nil {
+		return lockErr
+	}
+	defer unlock()
 	data, err := renderConfigFile(cfg, configPath)
 	if err != nil {
 		return err
@@ -267,7 +272,7 @@ func RenderUserConfig(cfg *UserConfig) (func() (WriteNote, error), error) {
 	if err != nil {
 		return nil, errfmt.Errorf("failed to marshal config: %w", err)
 	}
-	base := cfg.baseline
+	base := cfg.resolveBaseline()
 	cfg.baseline = data
 	keys := saveKeys{held: cfg.heldPaths(), forced: cfg.takeForced()}
 	gen := saveSeq.Add(1)

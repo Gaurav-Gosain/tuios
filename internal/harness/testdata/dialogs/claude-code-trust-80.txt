@@ -1,0 +1,11 @@
+────────────────────────────────────────────────────────────────────────────────
+ Trust this folder?
+
+ /home/sample/.cache/local-tem/sample-work/rec/fresh
+
+ Files here can run code without asking. Learn more
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel

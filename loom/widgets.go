@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"tuios.dev/cell"
+	"tuios.dev/plot"
 	"tuios.dev/tml"
 	"tuios.dev/ui"
 	"tuios.dev/ui/kit"
@@ -19,6 +20,10 @@ func (s *Surface) inline(n *tml.Node, vars map[string]any, base style) []span {
 	walk = func(n *tml.Node, st style) {
 		for _, c := range n.Children {
 			if c.IsText() {
+				if !strings.ContainsAny(c.Text, "{}") {
+					out = append(out, span{text: c.Text, st: st})
+					continue
+				}
 				t := s.template(c, "", c.Text)
 				text := c.Text
 				if t != nil && t.HasExpr() {
@@ -109,7 +114,8 @@ func (s *Surface) buildLeaf(b *box, vars map[string]any) widget {
 	case "badge":
 		return &badgeWidget{label: s.plainText(n, vars), role: s.roleOr(n, vars, "accent"), press: s.actionsOf(n, "on-press")}
 	case "stat":
-		return &statWidget{label: s.str(n, "label", vars), value: s.str(n, "value", vars),
+		card := b.cardAbove()
+		return &statWidget{big: s.app() && card != nil && loneNumber(card.src) == n, label: s.str(n, "label", vars), value: s.str(n, "value", vars),
 			delta: s.str(n, "delta", vars), role: s.roleOr(n, vars, "fg"), press: s.actionsOf(n, "on-press")}
 	case "kv":
 		return s.buildKV(b, vars)
@@ -138,6 +144,9 @@ func (s *Surface) buildLeaf(b *box, vars map[string]any) widget {
 	case "accordion":
 		return s.buildAccordion(b, vars)
 	case "image":
+		if img := s.picture(s.str(n, "src", vars)); img != nil {
+			return &pictureWidget{img: img}
+		}
 		alt := s.str(n, "alt", vars)
 		return &textWidget{spans: []span{{text: "[" + alt + "]", st: style{fg: "mute", attrs: attrItalic}}}, wrap: wrapNone}
 	case "table":
@@ -275,21 +284,92 @@ func (w *badgeWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 }
 
 type statWidget struct {
+	big                       bool
 	label, value, delta, role string
 	press                     []tml.Action
 }
 
-func (w *statWidget) measure(_ *Surface, _ *box, maxW int) (int, int) {
+func (w *statWidget) digits(s *Surface, b *box, width int) (plot.Digits, bool) {
+	d := plot.Digits{Text: w.value, Role: plot.Role(w.role)}
+	if !w.big || !d.Drawable() || d.Width(s.mode) > width {
+		return d, false
+	}
+	card := b.cardAbove()
+	if card == nil || card.parent == nil || card.parent.kind != "grid" {
+		return d, true
+	}
+	for _, k := range card.parent.kids {
+		if o := k.lone(); o != nil {
+			if t := (plot.Digits{Text: o.value}); t.Drawable() && t.Width(s.mode) > width {
+				return d, false
+			}
+		}
+	}
+	return d, true
+}
+
+func (b *box) lone() *statWidget {
+	if w, ok := b.w.(*statWidget); ok {
+		if w.big {
+			return w
+		}
+		return nil
+	}
+	for _, k := range b.kids {
+		if w := k.lone(); w != nil {
+			return w
+		}
+	}
+	return nil
+}
+
+func (w *statWidget) under() line {
+	var l line
+	if w.label != "" {
+		l = append(l, span{text: w.label, st: style{fg: "dim"}})
+	}
+	if w.delta != "" {
+		if len(l) > 0 {
+			l = append(l, span{text: " "})
+		}
+		l = append(l, span{text: w.delta, st: style{fg: "mute"}})
+	}
+	return l
+}
+
+func (w *statWidget) measure(s *Surface, b *box, maxW int) (int, int) {
+	if d, ok := w.digits(s, b, maxW); ok {
+		cw, ch := d.Width(s.mode), d.Rows()
+		if l := w.under(); len(l) > 0 {
+			ch++
+			cw = max(cw, width(w.label)+1+width(w.delta))
+		}
+		return min(cw, maxW), ch
+	}
 	n := width(w.value) + 1 + width(w.label)
 	if w.delta != "" {
 		n += 1 + width(w.delta)
 	}
+	if w.big && n > maxW && w.label != "" {
+		return maxW, 2
+	}
 	return min(n, maxW), 1
 }
 
-func (w *statWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
+func (w *statWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
+	if d, ok := w.digits(s, b, r.Dx()); ok && r.Dy() >= d.Rows() {
+		g, _ := s.kitGround(b)
+		if f, prev, ok := c.kit(r, g, 0); ok {
+			blit(c, f, d.DrawTo(nil, s.mode), r.Min.X, r.Min.Y)
+			f.Restore(prev)
+		}
+		if l := w.under(); len(l) > 0 && r.Dy() > d.Rows() {
+			c.drawLine(r.Min.X, r.Min.Y+d.Rows(), r.Dx(), l, alignLeft)
+		}
+		return
+	}
 	value := style{fg: w.role, attrs: attrBold}
-	if r.Dy() >= 2 {
+	if r.Dy() >= 2 && !w.big {
 		c.fill(r, "surface")
 		for y := r.Min.Y; y < r.Max.Y; y++ {
 			c.text(r.Min.X, y, tileBar(s), style{fg: w.role}, 1)
@@ -301,6 +381,11 @@ func (w *statWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 			l = append(l, span{text: " " + w.delta, st: style{fg: "mute"}})
 		}
 		c.drawLine(r.Min.X+2, r.Min.Y+1, in, l, alignLeft)
+		return
+	}
+	if w.big && r.Dy() >= 2 && width(w.value)+1+width(w.label) > r.Dx() {
+		c.drawLine(r.Min.X, r.Min.Y, r.Dx(), plainLine(w.value, value), alignLeft)
+		c.drawLine(r.Min.X, r.Min.Y+1, r.Dx(), w.under(), alignLeft)
 		return
 	}
 	l := line{{text: w.value, st: value}, {text: " " + w.label, st: style{fg: "dim"}}}
@@ -509,8 +594,20 @@ func (w *buttonWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	} else if s.hovered(b) {
 		state |= token.Hover
 	}
-	kit.ButtonKey(f, r.Min.X, r.Min.Y, w.key, w.label, kind, state)
+	if !w.disabled && s.view.Focus == b.key {
+		state |= token.Focused
+	}
+	n := kit.ButtonKey(f, r.Min.X, r.Min.Y, w.key, w.label, kind, state)
 	f.Restore(prev)
+	if ink := s.pal.cell(RolePill); w.primary && s.pal.exact && state&token.Disabled == 0 && !ink.IsDefault() {
+		for x := r.Min.X + 1; x < min(r.Min.X+n-1, r.Max.X); x++ {
+			at := c.buf.At(x, r.Min.Y)
+			st := c.buf.Tab.StyleOf(at.Style)
+			st.Fg = ink
+			at.Style = c.buf.Tab.Style(st)
+			c.buf.Set(x, r.Min.Y, at)
+		}
+	}
 }
 
 type statusWidget struct {

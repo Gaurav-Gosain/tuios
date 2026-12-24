@@ -28,6 +28,9 @@ func handleFilesViewInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.FilesViewPrompt() {
 		return o, filesPromptKey(msg, o)
 	}
+	if quickLookPlayKey(msg, o) {
+		return o, nil
+	}
 	act := tableAction(o, msg, o.KeybindRegistry, config.TableFiles)
 	if act == config.ActionFilesQuickLook {
 		o.NoteAction(act)

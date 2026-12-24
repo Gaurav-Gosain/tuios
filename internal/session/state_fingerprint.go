@@ -135,10 +135,28 @@ func StateFingerprint(s *SessionState) uint64 {
 		str(w.AgentSessionHarness)
 		if k := w.AgentFlags; k != nil {
 			str(k.Harness)
+			str(k.SessionID)
+			num(k.PID)
+			num(int(k.Start))
+			num(len(k.Left))
+			for _, f := range k.Left {
+				str(f)
+			}
 			num(len(k.Flags))
 			for _, f := range k.Flags {
 				str(f)
 			}
+		}
+		if l := w.AgentLaunch; l != nil {
+			str(l.Harness)
+			str(l.SessionID)
+			num(len(l.Options))
+			for _, o := range l.Options {
+				str(o)
+			}
+			num(len(l.Left))
+			flag(l.Led)
+			flag(l.Typed)
 		}
 		num(len(w.AgentMeta))
 		for _, t := range w.AgentMeta {
@@ -146,6 +164,7 @@ func StateFingerprint(s *SessionState) uint64 {
 			str(t.Value)
 		}
 		num(w.AgentQueued)
+		str(w.AgentWaitsOn)
 		if w.AgentDraftHeld {
 			num(1)
 		} else {
@@ -211,6 +230,16 @@ func StateFingerprint(s *SessionState) uint64 {
 			str(l.Root.Session)
 			str(l.Root.Window)
 			num(l.Depth)
+			str(l.News)
+		}
+		flag(w.LinkLead != nil)
+		if l := w.LinkLead; l != nil {
+			str(l.Machine)
+			str(l.Session)
+			str(l.Window)
+			flag(l.Pinned)
+			str(l.As)
+			str(l.News)
 		}
 		num(w.ChainDepth)
 		flag(w.Delegation != nil)
@@ -228,6 +257,10 @@ func StateFingerprint(s *SessionState) uint64 {
 		num(len(w.Grants))
 		for _, g := range w.Grants {
 			str(g)
+		}
+		num(len(w.LeadAnswers))
+		for _, k := range w.LeadAnswers {
+			str(k)
 		}
 	}
 

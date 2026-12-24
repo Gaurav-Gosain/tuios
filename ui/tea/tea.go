@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	bt "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
@@ -39,17 +40,33 @@ type Host struct {
 	// it only while an agent waits. Set its Post to Program.Send.
 	Link *agent.Link
 
-	content string
-	images  []bt.Image
-	out     []byte
-	drawn   bool
-	rows    [][]byte
-	prev    []cell.Cell
-	tab     *cell.Table
-	gen     uint32
-	w, hh   int
-	clicks  behavior.Clicks
-	pressed bool
+	content  string
+	images   []bt.Image
+	kitty    kittyHost
+	placed   []placedPicture
+	ready    map[string]*readyPicture
+	asked    bool
+	marked   bool
+	moved    bool
+	marks    uint64
+	line     []cell.Cell
+	pictured uint64
+	out      []byte
+	drawn    bool
+	rows     [][]byte
+	prev     []cell.Cell
+	tab      *cell.Table
+	gen      uint32
+	w, hh    int
+	clicks   behavior.Clicks
+	pressed  bool
+	mx, my   int
+	moused   bool
+	shape    hit.Cursor
+	cursor   *bt.Cursor
+	curX     int
+	curY     int
+	curStyle ui.CursorStyle
 }
 
 // NewHost makes a host with a w by h frame for theme t.
@@ -61,13 +78,24 @@ func NewHost(w, h int, t *token.Fitted) *Host {
 
 // Resize changes the frame size. Every row repaints.
 func (h *Host) Resize(w, hh int) {
+	h.kitty.redraw()
 	h.Frame.Buf.Resize(w, hh)
 	h.Frame.Buf.TouchAll()
 }
 
+// Quit is a command that deletes the pictures the terminal holds for the
+// program, and then quits.
+func (h *Host) Quit() bt.Cmd {
+	if s := h.kitty.close(); s != "" {
+		return bt.Sequence(bt.Raw(s), bt.Quit)
+	}
+	return bt.Quit
+}
+
 // Event turns msg into a ui.Event. It reports false for a message that is
 // not input. Mouse events also update Pointer and the frame's Hover from the
-// last frame's hit map.
+// last frame's hit map. Pass every message: the replies of a kitty terminal
+// tell the host which pictures it still holds.
 func (h *Host) Event(msg bt.Msg) (ui.Event, bool) {
 	switch m := msg.(type) {
 	case ui.Event:
@@ -89,6 +117,10 @@ func (h *Host) Event(msg bt.Msg) (ui.Event, bool) {
 		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
 	case bt.ClipboardMsg:
 		return ui.Event{Kind: ui.PasteEvent, Text: m.Content}, true
+	case bt.ResumeMsg:
+		h.kitty.redraw()
+	case uv.KittyGraphicsEvent:
+		h.kitty.reply(uint32(m.Options.ID), string(m.Payload))
 	case bt.FocusMsg:
 		h.Frame.Clock.Unfocused = false
 		return ui.Event{Kind: ui.FocusEvent}, true
@@ -138,6 +170,7 @@ func (h *Host) mouse(m bt.Mouse, a ui.MouseAction) ui.Event {
 	case bt.MouseWheelRight:
 		ev.Mouse.Button = ui.WheelRight
 	}
+	h.mx, h.my, h.moused = m.X, m.Y, true
 	h.Pointer.Hover = 0
 	if h.Frame.Hits != nil {
 		if r, ok := h.Frame.Hits.At(m.X, m.Y); ok {
@@ -146,6 +179,21 @@ func (h *Host) mouse(m bt.Mouse, a ui.MouseAction) ui.Event {
 	}
 	h.Frame.Hover = h.Pointer.Hover
 	return ev
+}
+
+func (h *Host) pointerShape() bt.Cmd {
+	if !h.moused || h.Frame.Hits == nil {
+		return nil
+	}
+	c := hit.CursorDefault
+	if r, ok := h.Frame.Hits.At(h.mx, h.my); ok {
+		c = r.Cursor
+	}
+	if c == h.shape {
+		return nil
+	}
+	h.shape = c
+	return bt.Raw("\x1b]22;" + c.String() + "\x1b\\")
 }
 
 func mods(m bt.KeyMod) ui.Mod {
@@ -182,27 +230,40 @@ func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
 	if h.Link != nil {
 		h.Link.End(f)
 	}
-	if h.encode(f.Buf) {
-		h.content = string(h.out)
+	extra := h.pictures()
+	h.encode(f.Buf)
+	if h.moved {
+		h.moved = false
+		h.marks++
+		done := bt.RawMsg{Msg: unmark{h, h.marks}}
+		extra = batch(extra, bt.Tick(markSettle, func(time.Time) bt.Msg { return done }))
 	}
-	h.images = pictures(h.images[:0], f)
 	f.Buf.ClearDirty()
-	if !ok {
-		return nil
+	if shape := h.pointerShape(); extra == nil {
+		extra = shape
+	} else if shape != nil {
+		extra = bt.Batch(extra, shape)
 	}
-	return bt.Tick(max(at.Sub(now), 0), func(t time.Time) bt.Msg { return TickMsg{Gen: gen, At: t} })
+	if !ok {
+		return extra
+	}
+	tick := bt.Tick(max(at.Sub(now), 0), func(t time.Time) bt.Msg { return TickMsg{Gen: gen, At: t} })
+	if extra == nil {
+		return tick
+	}
+	return bt.Batch(extra, tick)
 }
 
-func (h *Host) encode(b *cell.Buffer) bool {
+func (h *Host) encode(b *cell.Buffer) {
 	full := !h.drawn || b.W != h.w || b.H != h.hh || b.Tab != h.tab || b.Tab.Gen() != h.gen
 	if full {
 		h.drawn, h.w, h.hh, h.tab, h.gen = true, b.W, b.H, b.Tab, b.Tab.Gen()
 		h.prev = slices.Grow(h.prev[:0], len(b.Cells))[:len(b.Cells)]
 		h.rows = slices.Grow(h.rows[:0], b.H)[:b.H]
 	} else if b.DirtyRows() == 0 {
-		return false
+		return
 	}
-	changed := full
+	changed := 0
 	for y := range b.H {
 		if !full && !b.IsDirty(y) {
 			continue
@@ -212,12 +273,25 @@ func (h *Host) encode(b *cell.Buffer) bool {
 			continue
 		}
 		copy(old, row)
-		h.rows[y] = encodeRow(h.rows[y][:0], b, y)
-		changed = true
+		h.rows[y] = h.encodeRow(h.rows[y][:0], y)
+		changed++
 	}
-	if !changed {
-		return false
+	if changed == 0 && !full {
+		return
 	}
+	if changed >= markRows && !full && h.kitty.showing() {
+		h.moved = true
+		if !h.marked {
+			h.marked = true
+			h.encodeRows()
+		}
+	}
+	h.join()
+}
+
+const plainEnd = "\x1b[m"
+
+func (h *Host) join() {
 	h.out = h.out[:0]
 	for y, r := range h.rows {
 		if y > 0 {
@@ -225,7 +299,56 @@ func (h *Host) encode(b *cell.Buffer) bool {
 		}
 		h.out = append(h.out, r...)
 	}
-	return true
+	h.content = string(append(h.out, plainEnd...))
+}
+
+const (
+	markRows   = 3
+	markBits   = 9
+	markSettle = 120 * time.Millisecond
+	markRune   = 0xa0
+)
+
+type unmark struct {
+	h *Host
+	n uint64
+}
+
+func (u unmark) String() string {
+	if h := u.h; h.marked && u.n == h.marks {
+		h.marked = false
+		h.encodeRows()
+		h.join()
+	}
+	return ""
+}
+
+func (h *Host) encodeRows() {
+	for y := range h.rows {
+		h.rows[y] = h.encodeRow(h.rows[y][:0], y)
+	}
+}
+
+func (h *Host) encodeRow(dst []byte, y int) []byte {
+	row := h.prev[y*h.w : (y+1)*h.w]
+	if !h.marked {
+		return encodeCells(dst, row, h.tab)
+	}
+	h.line = append(h.line[:0], row...)
+	bit := 0
+	for i := range h.line {
+		c := &h.line[i]
+		if c.Rune != ' ' || c.Flags != 0 || c.Width != 1 {
+			continue
+		}
+		if (y+1)>>bit&1 != 0 {
+			c.Rune = markRune
+		}
+		if bit++; bit == markBits {
+			break
+		}
+	}
+	return encodeCells(dst, h.line, h.tab)
 }
 
 func sameCells(a, b []cell.Cell) bool {
@@ -238,14 +361,26 @@ func sameCells(a, b []cell.Cell) bool {
 }
 
 // View is the last frame as a tea.View, with the cursor a part asked for.
+// Each time a kitty picture moves, the content gains or loses a style reset
+// at its end, which shows nothing. Bubble Tea stops its frame clock while the
+// view stays the same, and a picture that moves alone would wait for it.
 func (h *Host) View() bt.View {
-	v := bt.NewView(h.content)
+	content := h.content
+	if n := len(content) - len(plainEnd); n > 0 && !h.kitty.turned() {
+		content = content[:n]
+	}
+	v := bt.NewView(content)
 	v.AltScreen = true
 	v.MouseMode = bt.MouseModeAllMotion
 	v.ReportFocus = true
 	v.Images = h.images
 	if x, y, ok := h.Frame.CursorAt(); ok {
-		v.Cursor = teaCursor(x, y, h.Frame.CursorStyleAt())
+		st := h.Frame.CursorStyleAt()
+		if h.cursor == nil || h.curX != x || h.curY != y || h.curStyle != st {
+			h.curX, h.curY, h.curStyle = x, y, st
+			h.cursor = teaCursor(x, y, st)
+		}
+		v.Cursor = h.cursor
 	}
 	return v
 }
@@ -278,24 +413,24 @@ func Encode(dst []byte, b *cell.Buffer) []byte {
 		if y > 0 {
 			dst = append(dst, '\n')
 		}
-		dst = encodeRow(dst, b, y)
+		dst = encodeCells(dst, b.Row(y), b.Tab)
 	}
 	return dst
 }
 
-func encodeRow(dst []byte, b *cell.Buffer, y int) []byte {
+func encodeCells(dst []byte, row []cell.Cell, tab *cell.Table) []byte {
 	cur := -1
-	for _, c := range b.Row(y) {
+	for _, c := range row {
 		if c.Width == 0 {
 			continue
 		}
 		if int(c.Style) != cur {
-			dst = appendSGR(dst, b.Tab.StyleOf(c.Style))
+			dst = appendSGR(dst, tab.StyleOf(c.Style))
 			cur = int(c.Style)
 		}
 		switch {
 		case c.Flags&cell.FlagCluster != 0:
-			dst = append(dst, b.Tab.ClusterOf(c.Rune)...)
+			dst = append(dst, tab.ClusterOf(c.Rune)...)
 		case c.Rune < 0x80:
 			dst = append(dst, byte(c.Rune))
 		default:
@@ -335,31 +470,38 @@ func appendSGR(dst []byte, s cell.Style) []byte {
 	return append(dst, 'm')
 }
 
+var byteDec = func() [256]string {
+	var a [256]string
+	for i := range a {
+		a[i] = strconv.Itoa(i)
+	}
+	return a
+}()
+
 func appendColor(dst []byte, c cell.Color, base int) []byte {
 	v := uint32(c)
 	switch v >> 24 {
 	case 1:
 		n := int(v & 15)
-		if n < 8 {
-			dst = append(dst, ';')
-			return strconv.AppendInt(dst, int64(base+n), 10)
-		}
 		dst = append(dst, ';')
-		return strconv.AppendInt(dst, int64(base+60+n-8), 10)
+		if n < 8 {
+			return append(dst, byteDec[base+n]...)
+		}
+		return append(dst, byteDec[base+60+n-8]...)
 	case 2:
 		dst = append(dst, ';')
-		dst = strconv.AppendInt(dst, int64(base+8), 10)
+		dst = append(dst, byteDec[base+8]...)
 		dst = append(dst, ";5;"...)
-		return strconv.AppendInt(dst, int64(v&0xff), 10)
+		return append(dst, byteDec[v&0xff]...)
 	case 3:
 		dst = append(dst, ';')
-		dst = strconv.AppendInt(dst, int64(base+8), 10)
+		dst = append(dst, byteDec[base+8]...)
 		dst = append(dst, ";2;"...)
-		dst = strconv.AppendInt(dst, int64(v>>16&0xff), 10)
+		dst = append(dst, byteDec[v>>16&0xff]...)
 		dst = append(dst, ';')
-		dst = strconv.AppendInt(dst, int64(v>>8&0xff), 10)
+		dst = append(dst, byteDec[v>>8&0xff]...)
 		dst = append(dst, ';')
-		return strconv.AppendInt(dst, int64(v&0xff), 10)
+		return append(dst, byteDec[v&0xff]...)
 	}
 	return dst
 }

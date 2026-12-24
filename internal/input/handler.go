@@ -48,6 +48,10 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 	case tea.PasteEndMsg:
 		return o, nil
 	case tea.MouseClickMsg:
+		defer o.DialogClickDone()
+		if !o.CaptureActive() && !o.DialogTakesClick(msg.X, msg.Y) {
+			return o, nil
+		}
 		if _, inside := o.SidebarSessionAt(msg.X, msg.Y); !inside {
 			o.BlurSidebarSession()
 		}
@@ -102,6 +106,8 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		}
 		return moved, cmd
 	case tea.MouseReleaseMsg:
+		o.DialogTakesRelease()
+		defer o.DialogClickDone()
 		if o.ReviewOpen() && !o.CaptureActive() {
 			o.ReviewMouseRelease()
 			return o, nil
@@ -147,6 +153,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 			result, cmd = handleMouseWheel(msg, o)
 		}
 	case app.StripTouchMsg:
+		if o.DialogHolds() {
+			return o, nil
+		}
 		o.CloseHints()
 		o.ClosePaneLabels()
 		if o.ReviewOpen() || o.ScreenshotPreviewOpen() || o.ShowScrollbackBrowser {
@@ -154,9 +163,8 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		}
 		result, cmd = handleStripTouch(msg, o)
 	case tea.PasteMsg:
-		if o.AskpassOpen() {
-			o.AskpassPaste(msg.Content)
-			return o, nil
+		if cmd, onTop := o.DialogPaste(msg.Content); onTop {
+			return o, cmd
 		}
 		if o.ShowAgentMail && o.AgentMail.Composing {
 			return o, o.AgentMailPaste(msg.Content)
@@ -195,6 +203,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		o.NotePasteArrived()
 		if !o.ClaimPasteReply(msg.Content) {
 			return o, nil
+		}
+		if cmd, onTop := o.DialogPaste(msg.Content); onTop {
+			return o, cmd
 		}
 		if o.ShowAgentMail && o.AgentMail.Composing {
 			if msg.Content == "" {
@@ -272,7 +283,7 @@ func pasteTakenByOverlay(o *app.OS, content string) (tea.Cmd, bool) {
 		return nil, true
 	}
 	if paste := textFieldPaste(o); paste != nil {
-		return paste(pasteLine(content)), true
+		return paste(app.PasteLine(content)), true
 	}
 	return nil, o.HintsOpen() || o.PaneLabelsOpen() || o.OverlayOwnsKeyboard()
 }
@@ -352,7 +363,7 @@ func HandleKeyPress(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 
 	var escCmd tea.Cmd
-	if msg.String() == "esc" {
+	if msg.String() == "esc" && !o.DialogHolds() {
 		if o.ProjectNoticeEsc() {
 			return o, nil
 		}
@@ -381,6 +392,16 @@ func routeAfterEsc(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	key := msg.String()
+	if !o.DialogTakesKey(key, msg.IsRepeat) {
+		return o, nil
+	}
+	m, cmd := routeKeyToOwner(msg, o)
+	m.DialogKeyDone(key)
+	return m, cmd
+}
+
+func routeKeyToOwner(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.UpgradeConfirmOpen() {
 		return o, o.UpgradeConfirmKey(msg.String())
 	}
@@ -389,6 +410,9 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 	if o.AskpassOpen() {
 		return o, o.AskpassKey(msg)
+	}
+	if o.AccessOpen() {
+		return o, o.AccessKey(msg.String())
 	}
 	if o.TaskCaptureOpen() {
 		return o, o.TaskCaptureKey(msg)
@@ -405,6 +429,9 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.PromptOpen() {
 		cmd, _ := o.ListPickerKey(msg.String(), msg)
 		return o, cmd
+	}
+	if o.JumpAskOnTop() {
+		return o, o.JumpAskKey(msg.String())
 	}
 	if o.ShowSessionClose {
 		return handleSessionCloseInput(msg, o)
@@ -465,6 +492,9 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 	if o.SimpleAskOpen() {
 		return o, o.SimpleAskKey(msg.String())
+	}
+	if o.JumpAskOpen() {
+		return o, o.JumpAskKey(msg.String())
 	}
 
 	if o.CopyDialogOpen() {

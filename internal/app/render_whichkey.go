@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -11,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"tuios.dev/ui/token"
 )
 
 const (
@@ -420,10 +422,10 @@ func (m *OS) renderWhichKey() (string, int, int) {
 
 	pal := m.overlayUI()
 	bg := pal.Surface
-	keyStyle := overlay.Style(bg).Foreground(theme.Readable(pal.AccentBright, bg)).Bold(true)
-	descStyle := overlay.Style(bg).Foreground(pal.FgDim)
-	subStyle := overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg))
-	headStyle := overlay.Style(bg).Foreground(pal.FgMute).Bold(true)
+	keyStyle := overlay.BoldStyle(bg, theme.Readable(pal.AccentBright, bg), true)
+	descStyle := overlay.ColorStyle(bg, pal.FgDim)
+	subStyle := overlay.ColorStyle(bg, theme.Readable(pal.Accent, bg))
+	headStyle := overlay.BoldStyle(bg, pal.FgMute, true)
 
 	height := wkHeight(cols)
 	contentWidth := max(wkWidth(cols), lipgloss.Width(title))
@@ -438,12 +440,12 @@ func (m *OS) renderWhichKey() (string, int, int) {
 		case l.bind != nil:
 			descW := max(w-c.keyW-whichKeyKeyGap, 1)
 			key := keyStyle.Render(l.bind.Key) +
-				overlay.Style(bg).Render(strings.Repeat(" ", c.keyW-lipgloss.Width(l.bind.Key)+whichKeyKeyGap))
+				overlay.PlainText(bg, strings.Repeat(" ", c.keyW-lipgloss.Width(l.bind.Key)+whichKeyKeyGap))
 			if l.bind.Submenu {
 				mark := chevron(&m.Settings)
 				desc := overlay.Truncate(l.bind.Description, max(descW-1, 1))
 				pad := max(descW-lipgloss.Width(desc)-lipgloss.Width(mark), 0)
-				return chromekit.Fill(key+subStyle.Render(desc)+overlay.Style(bg).Render(strings.Repeat(" ", pad))+subStyle.Render(mark), w, bg)
+				return chromekit.Fill(key+subStyle.Render(desc)+overlay.PlainText(bg, strings.Repeat(" ", pad))+subStyle.Render(mark), w, bg)
 			}
 			return chromekit.Fill(key+descStyle.Render(overlay.Truncate(l.bind.Description, descW)), w, bg)
 		case l.header != "":
@@ -453,7 +455,7 @@ func (m *OS) renderWhichKey() (string, int, int) {
 	}
 
 	var body []string
-	gap := overlay.Style(bg).Render(strings.Repeat(" ", whichKeyGap))
+	gap := overlay.PlainText(bg, strings.Repeat(" ", whichKeyGap))
 	for y := range height {
 		var b strings.Builder
 		for i := range cols {
@@ -476,7 +478,7 @@ func (m *OS) renderWhichKey() (string, int, int) {
 			}
 			y = len(cols[last].lines)
 		}
-		note := overlay.Style(bg).Foreground(pal.FgMute).Render(fmt.Sprintf("+%d more", more))
+		note := overlay.Text(bg, pal.FgMute, fmt.Sprintf("+%d more", more))
 		if y >= len(body) {
 			body = append(body, chromekit.Fill("", contentWidth, bg))
 			y = len(body) - 1
@@ -485,18 +487,50 @@ func (m *OS) renderWhichKey() (string, int, int) {
 		body[y] = chromekit.Fill(ansi.Truncate(ansi.Truncate(row, x, "")+note, contentWidth, ""), contentWidth, bg)
 	}
 
-	pad := overlay.Style(bg).Render("  ")
-	blank := overlay.Style(bg).Render(strings.Repeat(" ", contentWidth+4))
-	lines := []string{blank,
-		pad + chromekit.Fill(overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(overlay.Truncate(whichKeyTitle(title, m.Menu != ""), contentWidth)), contentWidth, bg) + pad,
-		pad + overlay.Rule(contentWidth, bg, pal) + pad,
+	pad := overlay.PlainText(bg, "  ")
+	blank := overlay.PlainText(bg, strings.Repeat(" ", contentWidth+4))
+	name := overlay.Truncate(whichKeyTitle(title, m.Menu != ""), contentWidth)
+	look := chromekit.CurrentLook()
+	inEdge := look.Title == token.TitleEdge && pal.Framed
+	lines := []string{blank}
+	if inEdge {
+		lines = append(lines, blank)
+	} else {
+		lines = append(lines,
+			pad+chromekit.Fill(whichKeyTitleText(name, contentWidth, look.Title, bg, pal), contentWidth, bg)+pad,
+			pad+overlay.Rule(contentWidth, bg, pal)+pad)
 	}
 	for _, l := range body {
 		lines = append(lines, pad+l+pad)
 	}
+	if inEdge {
+		lines = append(lines, blank)
+	}
 	lines = append(lines, blank)
 	lines = overlay.FrameBlock(lines, contentWidth+4, bg, pal)
+	if inEdge {
+		tl, tr, _, _, h, _ := overlay.PanelFrame(pal)
+		edge := overlay.ColorStyle(bg, pal.FrameInk(pal.Edge))
+		label := overlay.Text(bg, pal.FgDim, " "+name+" ")
+		rest := max(contentWidth+4-2-1-lipgloss.Width(label), 0)
+		lines[0] = edge.Render(tl+h) + label + edge.Render(strings.Repeat(h, rest)+tr)
+	}
 	return strings.Join(lines, "\n"), contentWidth + 4, len(lines)
+}
+
+func whichKeyTitleText(name string, width int, t token.Title, bg color.Color, pal chromekit.Palette) string {
+	switch t {
+	case token.TitleTab:
+		if width < 3 {
+			return overlay.Text(bg, pal.FgDim, name)
+		}
+		return overlay.Text(pal.Card, pal.FgDim, " "+overlay.Truncate(name, width-2)+" ")
+	case token.TitlePlain, token.TitleEdge:
+		return overlay.Text(bg, pal.FgDim, name)
+	case token.TitleAccent:
+		return overlay.Text(bg, pal.Accent, name)
+	}
+	return overlay.BoldText(bg, pal.Fg, true, name)
 }
 
 func whichKeyTitle(title string, declared bool) string {

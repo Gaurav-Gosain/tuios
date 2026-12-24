@@ -18,6 +18,7 @@ Plan complete
 =====
 # harness: maki
 # want: working
+# box: draft
 # how: derived. The status bar with the spinner in front of the mode, herdr's
 # status_bar_spinner_working.
 ---
@@ -26,6 +27,7 @@ Plan complete
 =====
 # harness: maki
 # want: idle
+# box: empty
 # how: derived. The status bar with the mode label and no spinner, herdr's
 # status_bar_idle.
 ---
@@ -34,6 +36,7 @@ Plan complete
 =====
 # harness: maki
 # want: idle
+# box: empty
 # how: derived. A narrow pane where the right side of the status bar covers
 # the mode label, so only the prompt chevron is left, herdr's
 # prompt_box_idle. The empty prompt line is read with its trailing space

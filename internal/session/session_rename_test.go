@@ -296,12 +296,12 @@ func TestRenameRefusesASavedSessionsName(t *testing.T) {
 	}
 }
 
-// TestStaleDaemonErrorNamesTheRestart: an older daemon answers unknown_verb
+// TestStaleDaemonErrorChecksAvailableVerbs: an older daemon answers unknown_verb
 // for rename-session, and the person is told to restart it.
-func TestStaleDaemonErrorNamesTheRestart(t *testing.T) {
+func TestStaleDaemonErrorChecksAvailableVerbs(t *testing.T) {
 	err := StaleDaemonError("rename-session", &VerbCallError{Code: ErrVerbUnknownVerb, Message: "unknown verb"})
-	if err == nil || !strings.Contains(err.Error(), "tuios restart-server") {
-		t.Errorf("StaleDaemonError = %v, want the restart-server restart", err)
+	if err == nil || !strings.Contains(err.Error(), "tuios list-verbs") || strings.Contains(err.Error(), "restart-server") {
+		t.Errorf("StaleDaemonError = %v, want the list of available verbs", err)
 	}
 	if StaleDaemonError("no-such-verb", &VerbCallError{Code: ErrVerbUnknownVerb}) != nil {
 		t.Error("a verb this tuios does not know either was blamed on the daemon")

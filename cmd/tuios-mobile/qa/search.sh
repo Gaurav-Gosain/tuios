@@ -55,11 +55,11 @@ pass "the search for beta shows beta-docs alone"
 
 step=5
 hide_keyboard
-tap "Allow" || fail "tap Allow on the card"
+tap "Allow once" || fail "tap Allow once on the card"
 got=$(answer beta-docs) || fail "the hook of beta-docs got no answer"
 echo "$got" | grep -q '"behavior":"allow"' || fail "Allow reached beta-docs as: $got"
 [ ! -f "$dir/work/alpha-build.json" ] || fail "Allow reached alpha-build: $(cat "$dir/work/alpha-build.json")"
-pass "Allow on the found card reaches beta-docs and not alpha-build"
+pass "Allow once on the found card reaches beta-docs and not alpha-build"
 
 step=6
 tap "Clear the search" || fail "clear the search"

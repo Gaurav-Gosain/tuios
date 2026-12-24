@@ -1,5 +1,9 @@
 # The Go files of internal/session that hold the grant checks the model
 # describes. spec/grants/go-files.sh writes this list. Do not edit it.
+internal/session/access.go
+internal/session/access_life.go
+internal/session/access_recovery.go
+internal/session/access_verbs.go
 internal/session/agent_depth.go
 internal/session/agent_parent.go
 internal/session/agent_state.go
@@ -13,10 +17,12 @@ internal/session/daemon_native.go
 internal/session/dir_env.go
 internal/session/drop_files.go
 internal/session/fan_judge.go
+internal/session/file_saver.go
 internal/session/grants_spec_test.go
 internal/session/holds.go
 internal/session/host_switches.go
 internal/session/human_origin.go
+internal/session/lead_answers.go
 internal/session/mail_grant.go
 internal/session/manager.go
 internal/session/own_tree.go
@@ -27,6 +33,7 @@ internal/session/plugin_grants.go
 internal/session/session.go
 internal/session/session_ops.go
 internal/session/session_place.go
+internal/session/sync_retry.go
 internal/session/task_verify.go
 internal/session/transfer.go
 internal/session/transfer_grants.go
@@ -52,6 +59,7 @@ internal/session/verb_protocol_task.go
 internal/session/verb_receipts.go
 internal/session/verb_rex.go
 internal/session/verb_ship.go
+internal/session/verb_spec.go
 internal/session/verb_start_agent.go
 internal/session/verb_task_dispatch.go
 internal/session/verb_worktree.go

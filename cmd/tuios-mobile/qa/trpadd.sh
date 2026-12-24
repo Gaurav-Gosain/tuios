@@ -113,7 +113,7 @@ screen_size phone
 adb shell am start -W -n "$pkg/$act" >/dev/null
 tap "Type an address" || fail "open Type an address"
 dump
-key=$(tr '>' '\n' <"$out/ui.xml" | grep -o 'text="ssh-ed25519 [^"]*"' | head -1 | sed -E 's/^text="(.*)"$/\1/' || true)
+key=$(tr '>' '\n' <"$out/ui.xml" | grep -o 'ssh-ed25519 [^"&]*' | head -1 || true)
 [ -n "$key" ] || fail "the screen shows the phone's key"
 echo "$key" >"$dir/dev/trp_keys"
 # The binary, not the tuios function: a function runs in a subshell, and $!

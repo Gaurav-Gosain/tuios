@@ -58,15 +58,10 @@ lines     = 10
 state    = "needs_input"
 priority = 30
 message  = "Waits for approval of a tool call."
+asks     = "tool"
 all      = ["Do you want"]
 any      = ["1. Yes", "❯ 1."]
 
-# How the menu is answered without attaching: the menu takes the digit of an
-# option, and esc is its "No, and tell Claude what to do differently". Each
-# answer is bound to a label, so approve_always is offered only while an option
-# starting "Yes, " (don't ask again, allow all edits this session) is on the
-# screen: on a menu with only Yes and No it is not offered at all, rather than
-# pressing 2 for No.
 [screen.rule.answers]
 approve        = { option = "yes" }
 approve_always = { option = "yes, " }
@@ -80,6 +75,8 @@ choose         = "digit"
 state    = "needs_input"
 priority = 20
 message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
 all      = ["Do you trust the files in this folder"]
 
 # Yes trusts the folder; No exits Claude Code, which is what denying means here.
@@ -87,6 +84,111 @@ all      = ["Do you trust the files in this folder"]
 approve = { option = "yes" }
 deny    = { option = "no" }
 choose  = "digit"
+
+# The same question as Claude Code 2.1.355 asks it, with no numbers and the
+# cursor on No. Enter takes the row under the cursor and the list wraps, so
+# there is one rule for each row the cursor can be on. Above the form rule
+# below, which reads the same footer. Outside a repository it says folder.
+#
+#    Trust this repository?
+#
+#    /home/u/src/app
+#
+#    Files here can run code without asking. Learn more
+#
+#    ❯ No, exit
+#      Yes, I trust this repository
+#
+#    enter to confirm · esc to cancel
+# Fallback for folder trust when the menu has an extra row and the cursor sits
+# on it. No static keys: a caller reads the rows to move the cursor first.
+[[screen.rule]]
+state    = "needs_input"
+priority = 26
+kind     = "approval"
+message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
+any      = ["trust this repository?", "trust this folder?"]
+all      = ["enter to confirm · esc to cancel"]
+regex    = ['^\s*❯?\s*No, exit\s*$', '^\s*❯?\s*Yes, I trust this (?:repository|folder)\s*$']
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 27
+kind     = "approval"
+message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
+any      = ["trust this repository?", "trust this folder?"]
+all      = ["enter to confirm · esc to cancel"]
+regex    = ['^\s*❯\s*No, exit\s*$', '^\s*Yes, I trust this (?:repository|folder)\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["down", "enter"] }
+deny    = { keys = ["esc"] }
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 27
+kind     = "approval"
+message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
+any      = ["trust this repository?", "trust this folder?"]
+all      = ["enter to confirm · esc to cancel"]
+regex    = ['^\s*No, exit\s*$', '^\s*❯\s*Yes, I trust this (?:repository|folder)\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["enter"] }
+deny    = { keys = ["esc"] }
+
+# A folder that --add-dir names, where Claude Code has not worked before. It is
+# not marked as a start-up prompt or as folder trust: the folder is another one
+# than the agent starts in, so only the person answers it. Esc ends Claude Code,
+# so no takes the row that starts without the folder.
+#
+#    Adding a new directory:
+#
+#    /home/u/notes
+#
+#    ❯ No, start without it
+#      Yes, add it
+#
+#    enter to confirm · esc to exit
+# Fallback for add-folder when the menu has an extra row and the cursor sits on
+# it. No static keys: a caller reads the rows to move the cursor first.
+[[screen.rule]]
+state    = "needs_input"
+priority = 26
+kind     = "approval"
+message  = "Asks to add a folder to the session."
+all      = ["adding a new directory:", "enter to confirm · esc to exit"]
+regex    = ['^\s*❯?\s*No, start without it\s*$', '^\s*❯?\s*Yes, add it\s*$']
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 27
+kind     = "approval"
+message  = "Asks to add a folder to the session."
+all      = ["adding a new directory:", "enter to confirm · esc to exit"]
+regex    = ['^\s*❯\s*No, start without it\s*$', '^\s*Yes, add it\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["down", "enter"] }
+deny    = { keys = ["enter"] }
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 27
+kind     = "approval"
+message  = "Asks to add a folder to the session."
+all      = ["adding a new directory:", "enter to confirm · esc to exit"]
+regex    = ['^\s*No, start without it\s*$', '^\s*❯\s*Yes, add it\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["enter"] }
+deny    = { keys = ["up", "enter"] }
 
 # Plan mode, where the agent has stopped and is waiting on approval to act.
 [[screen.rule]]
@@ -133,6 +235,7 @@ region   = "after_last_horizontal_rule"
 all      = ["esc to cancel"]
 any_of   = [
   { all = ["enter to confirm"] },
+  { all = ["enter to submit"] },
   { all = ["enter to select"], any = ["tab/arrow keys to navigate", "arrow keys to navigate", "arrows to navigate", "↑/↓ to navigate", "↑↓ to navigate"] },
   { all = ["do you want to proceed?"], any_of = [ { regex = ['(?i)^\s*❯?\s*1\.\s*yes\b'] }, { regex = ['(?i)^\s*2\.\s*(?:yes|no)\b'] } ] },
 ]
@@ -233,6 +336,8 @@ message  = "An MCP server asks for your input."
 all      = ["esc to cancel", "requests your input"]
 regex    = ['^\s*MCP server ["\x{201C}].+["\x{201D}] requests your input\s*$']
 any_of   = [ { regex = ['^\s*\x{276F}?\s*Accept\b'] }, { regex = ['^\s*\x{276F}?\s*Decline\b'] } ]
+[screen.rule.answers]
+deny = { keys = ["esc"] }
 
 # Older blocking prompts that carry one of these phrases. An empty prompt line
 # at the bottom means the prompt was answered and the agent is back at rest.
@@ -244,6 +349,53 @@ priority  = 7
 message   = "Waits for your answer on the screen."
 any       = ["waiting for permission", "do you want to allow this connection?", "tab to amend", "ctrl+e to explain", "review your answers", "skip interview and plan immediately"]
 not_regex = ['^\s*❯\s*$']
+
+[[screen.rule]]
+state = "needs_input"
+priority = 36
+kind = "question"
+message = "Waits for your answer."
+region = "bottom_non_empty_lines(1)"
+regex = ['^\s*↑/↓ to navigate · (?:←/→ to switch · |← to go back · )?(?:enter to (?:select|submit|confirm)|space to toggle) · (?:ctrl\+g to edit in [^·]+ · )?esc to cancel\s*$']
+
+[screen.rule.answers]
+choose = "digit"
+text = true
+deny = { keys = ["esc"] }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 35
+kind = "approval"
+message = "Asks whether to exit plan mode."
+all = ["Exit plan mode?", "Claude wants to exit plan mode", "1. yes, and switch to default (ask each time) for this session", "2. no"]
+regex = ['enter to confirm · esc to cancel\s*\z']
+
+[screen.rule.answers]
+approve = { option = "yes, and switch to default" }
+deny = { option = "no" }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 35
+kind = "question"
+message = "An MCP server asks for your input."
+regex = ['^\s*MCP server “.+” requests your input\s*$', '^\s*❯ Accept +Decline\s*$', '↑/↓ to navigate · esc to cancel\s*\z']
+
+[screen.rule.answers]
+approve = { keys = ["enter"] }
+deny = { keys = ["esc"] }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 35
+kind = "question"
+message = "An MCP server asks for your input."
+regex = ['^\s*MCP server “.+” requests your input\s*$', '^\s*Accept +❯ Decline\s*$', '↑/↓ to navigate · esc to cancel\s*\z']
+
+[screen.rule.answers]
+approve = { keys = ["left", "enter"] }
+deny = { keys = ["esc"] }
 
 # /btw, the side-question overlay: it runs a turn of its own until closed.
 [[screen.rule]]
@@ -337,9 +489,10 @@ not_regex = ['^\s*❯\s*\d+\.', '(?i)esc to cancel|enter to select|to navigate']
 # the person has no draft there. A placeholder or a suggested next prompt is
 # drawn faint, and the daemon leaves faint cells out before this reads the box.
 [prompt_box]
-region = "prompt_box"
-empty  = ['\A[\s\x{00A0}]*(?:❯[\s\x{00A0}]*)?\z']
-source = "measured on Claude Code 2.1.280: an empty box and one holding typed text"
+region  = "prompt_box"
+empty   = ['\A[\s\x{00A0}]*❯[\s\x{00A0}]*\z']
+blocked = ['(?i)(?:^|\n)(?:[ \t]*|[ \t]*/ for commands[ \t]+)! for bash mode']
+source  = "measured on Claude Code 2.1.280: an empty box and one holding typed text"
 
 # The window title. Claude Code puts a spinner there while a turn runs and a ✳
 # when it is at rest: "✳ Claude Code" was measured on 2.1.280. Braille covers
@@ -430,11 +583,15 @@ source = "claude --help: -r, --resume [value] resumes a conversation by session 
 # naming it, read off a running claude's command line to find its transcript.
 continue = ["--continue", "-c"]
 # The flags a resume carries over from the command line the agent was started
-# with. Each name is from claude --help (Claude Code 2.1.312). -p/--print, a
+# with. Each name is from claude --help (Claude Code 2.1.356). -p/--print, a
 # prompt, -c/--continue and --resume are left behind.
-keep_options = ["--model", "--permission-mode", "--effort", "--agent", "--fallback-model"]
-keep_flags   = ["--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--chrome", "--no-chrome", "--ide"]
-keep_source  = "claude --help, Claude Code 2.1.312"
+keep_options = ["--model", "--permission-mode", "--effort", "--agent", "--agents", "--fallback-model", "--settings", "--setting-sources", "--system-prompt", "--append-system-prompt", "--plugin-dir", "--plugin-url", "--autocompact", "--name", "-n", "--debug-file"]
+keep_flags   = ["--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--chrome", "--no-chrome", "--ide", "--strict-mcp-config", "--disable-slash-commands", "--restricted", "--safe-mode", "--bare", "--brief", "--verbose", "--ax-screen-reader"]
+# These take every argument up to the next flag.
+keep_lists   = ["--add-dir", "--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools", "--tools", "--mcp-config", "--betas"]
+leave = ["--fork-session"]
+leave_options = ["-p", "--print", "-r", "--session-id", "--from-pr", "--output-format", "--input-format"]
+keep_source  = "claude --help, Claude Code 2.1.356"
 # The kept flags that turn approvals off. A resume with one is shown with a
 # warning and is never typed automatically. From claude --help: "Bypass all
 # permission checks", and the bypassPermissions permission mode.
@@ -453,6 +610,8 @@ permission_flag   = "--permission-mode"
 permissions       = ["manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"]
 risky_permissions = ["bypassPermissions"]
 add_dir_flag      = "--add-dir"
+# No trust_args: Claude Code 2.1.355 has no flag that trusts a folder for one
+# launch. The folder_trust rules answer its prompt instead.
 # claude auth status prints JSON with "loggedIn": true when signed in. Only
 # the match is kept: the output also holds the account's email.
 signed_in_args    = ["auth", "status", "--json"]

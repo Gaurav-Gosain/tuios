@@ -9,6 +9,8 @@ import (
 
 const childQuestionHold = 10 * time.Minute
 
+const leadBusyHold = 60 * time.Second
+
 func childQuestionHoldFor() time.Duration {
 	if d := testknob.Millis("child_hold_ms"); d > 0 {
 		return d
@@ -21,12 +23,16 @@ type childLink struct {
 	linked       bool
 	asksParent   bool
 	delegated    bool
+	news         string
+	far          *LinkLead
 }
 
 func childLinkOf(w *WindowState) childLink {
 	var l childLink
 	if w.AgentLink != nil && w.StartedBy != nil {
-		l.parent, l.root, l.linked = *w.StartedBy, w.AgentLink.Root, true
+		l.parent, l.root, l.linked, l.news = *w.StartedBy, w.AgentLink.Root, true, w.AgentLink.News
+	} else if w.LinkLead != nil {
+		l.far, l.news = w.LinkLead, w.LinkLead.News
 	}
 	if r := w.Delegation; r != nil && r.Parent != nil && !delegateFinished(r.State) {
 		l.delegated = true
@@ -50,7 +56,13 @@ func (d *Daemon) SetChildQuestionsToParent(on bool) {
 		return
 	}
 	a.parentFirst.Store(on)
-	if on {
+	if !on {
+		a.releaseParentHolds()
+	}
+}
+
+func (a *attentionStore) releaseParentHolds() {
+	if a == nil {
 		return
 	}
 	a.mu.Lock()
@@ -63,10 +75,14 @@ func (d *Daemon) SetChildQuestionsToParent(on bool) {
 	a.armParentLocked()
 }
 
-func (a *attentionStore) parentHoldUntilLocked(key string) int64 {
-	if cur := a.openOrSnoozedLocked(key); cur != nil && cur.Kind == AttentionQuestion {
+func (a *attentionStore) parentHoldUntilLocked(kind, key string) int64 {
+	if cur := a.openOrSnoozedLocked(key); cur != nil && cur.Kind == kind {
 		return cur.WithParentUntil
 	}
+	return a.parentHoldEndLocked()
+}
+
+func (a *attentionStore) parentHoldEndLocked() int64 {
 	hold := a.parentHold
 	if hold <= 0 {
 		hold = childQuestionHoldFor()
@@ -135,6 +151,82 @@ func (a *attentionStore) releaseParentHold(sessionName, window string) {
 	a.armParentLocked()
 }
 
+func (d *Daemon) leadHold(sess *Session, lead WindowState) time.Duration {
+	if sess == nil || d.agentsOff.Load() || !d.mailWake.on.Load() {
+		return 0
+	}
+	if pty := sess.GetPTY(lead.PTYID); pty == nil || pty.IsExited() {
+		return 0
+	}
+	switch {
+	case d.agentReady(lead, fanReadyStates):
+		return childQuestionHoldFor()
+	case lead.AgentState == AgentStateWorking:
+		return min(leadBusyHold, childQuestionHoldFor())
+	}
+	return 0
+}
+
+func (d *Daemon) leadHoldOf(lead PaneRef) time.Duration {
+	sess := d.sessionHoldingWindow(lead.Window)
+	if sess == nil {
+		return 0
+	}
+	w, ok := findWindowState(sess.GetState(), lead.Window)
+	if !ok {
+		return 0
+	}
+	return d.leadHold(sess, w)
+}
+
+func (a *attentionStore) limitParentHold(sessionName, window string, hold time.Duration) bool {
+	if a == nil {
+		return true
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, ok := a.byKey[attentionKey(AttentionQuestion, sessionName, window, 0)]
+	if !ok {
+		return false
+	}
+	it := a.items[id]
+	if it.WithParentUntil == 0 {
+		return true
+	}
+	if hold <= 0 {
+		a.releaseParentLocked(it)
+	} else if end := a.clock().Add(hold).UnixNano(); it.WithParentUntil > end {
+		a.rev++
+		it.WithParentUntil, it.Seq = end, a.rev
+		a.publish(attentionEvent(AttentionUpdated, *it))
+		a.changedLocked()
+	}
+	a.armParentLocked()
+	return true
+}
+
+func (a *attentionStore) holdForLead(sessionName, window string, hold time.Duration) bool {
+	if a == nil || hold <= 0 {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, ok := a.byKey[attentionKey(AttentionQuestion, sessionName, window, 0)]
+	if !ok || a.items[id].RequestID != "" {
+		return false
+	}
+	it := a.items[id]
+	if it.WithParentUntil != 0 {
+		return true
+	}
+	a.rev++
+	it.WithParentUntil, it.Seq = min(a.parentHoldEndLocked(), a.clock().Add(hold).UnixNano()), a.rev
+	a.publish(attentionEvent(AttentionUpdated, *it))
+	a.changedLocked()
+	a.armParentLocked()
+	return true
+}
+
 func (a *attentionStore) releaseChildrenOfLocked(window string) {
 	if a.parentAt == 0 {
 		return
@@ -156,5 +248,5 @@ func (d *Daemon) childApprovalRefusal(caller string, target WindowState) string 
 		return ""
 	}
 	return "window " + shortWindowID(target.ID) + " is a child agent waiting on an approval, and only the person answers it. " +
-		"Ask the person with send-agent-message -w human"
+		d.childRefusalWay(caller, target)
 }

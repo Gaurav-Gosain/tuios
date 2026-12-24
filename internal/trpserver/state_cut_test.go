@@ -46,4 +46,21 @@ func TestStateJumpKeepsAnUnackedImage(t *testing.T) {
 	if rp == nil || at != ring.End()-uint64(len(" more")) {
 		t.Fatalf("a cut in state gave %d %q, want a keyframe at the cut", at, rp)
 	}
+
+	ring.AddRef(session.ImageRef{Pane: "p", Seq: ring.End()})
+	for range 2 {
+		if !ring.DropOldestImage() {
+			t.Fatal("the ring did not drop its images")
+		}
+	}
+	v.write([]byte(" last"))
+	ring.AddRef(session.ImageRef{Pane: "p", Seq: ring.End()})
+	v.noteImage()
+	last := ring.End()
+	v.mu.Lock()
+	at, rp = v.cutLocked()
+	v.mu.Unlock()
+	if rp == nil || at != last || !bytes.Contains(rp, []byte("last")) {
+		t.Fatalf("after the cut image was dropped, a new image gave %d %q, want a keyframe at %d", at, rp, last)
+	}
 }

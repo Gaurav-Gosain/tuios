@@ -19,6 +19,7 @@ import (
 	"tuios.dev/cellstr"
 	"tuios.dev/ui"
 	"tuios.dev/ui/kit"
+	"tuios.dev/ui/token"
 )
 
 const overlayKindUpgradeOffer = "upgradeoffer"
@@ -121,6 +122,9 @@ func (m *OS) warnOnBuildMismatch() tea.Cmd {
 	}
 	m.LogWarn("Build mismatch: client %s, daemon %s", clientBuild, daemonBuild)
 	if !m.DaemonRestartAvailable() {
+		if m.tookOver {
+			return nil
+		}
 		m.ShowNotification(remoteMismatchText(m.daemonMachine(), daemonBuild, clientBuild), "warning", 2*m.Settings.NotificationDuration)
 		return nil
 	}
@@ -384,7 +388,7 @@ func (m *OS) UpgradeOfferActivate(idx int) tea.Cmd {
 	case "Upgrade":
 		return m.startUpgrade()
 	case "Restart window":
-		return m.followUpgrade(&UpgradeExec{Binary: o.binary, Session: m.SessionName, Version: o.daemon, CatchUp: true}, m.DaemonClient)
+		return m.catchUpCmd(followTarget{binary: o.binary, version: o.daemon})
 	case "Restart daemon":
 		o.phase = offerClosed
 		m.OpenDaemonRestart()
@@ -506,7 +510,7 @@ const offerListMax = 6
 
 func (m *OS) renderUpgradeOffer() (string, overlay.Geometry, []overlayRowHit) {
 	o := &m.upgradeOffer
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindUpgradeOffer)
 	w := max(min(upgradeOfferWidth, m.modalRoomWidth()-4), 30)
 	inner := w - 6
 	title, text := m.upgradeOfferText()
@@ -590,7 +594,6 @@ func (m *OS) renderUpgradeOffer() (string, overlay.Geometry, []overlayRowHit) {
 	f := m.kit.begin(overlayKindUpgradeOffer, fw, fh, pal, !m.Settings.NerdFontsOff() && !m.Settings.UseASCIIOnly)
 	o.dlg.Hosted = true
 	o.dlg.Draw(f, kcell.Rect{X: edge - 2, W: w + 4, H: fh})
-	content := m.kit.end(overlayKindUpgradeOffer)
 
 	r := o.dlg.Rect()
 	var hits []overlayRowHit
@@ -598,9 +601,13 @@ func (m *OS) renderUpgradeOffer() (string, overlay.Geometry, []overlayRowHit) {
 	for i := len(o.dlg.Actions) - 1; i >= 0; i-- {
 		bw := kit.ButtonWidth(o.dlg.Actions[i].Label)
 		bx -= bw
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: bx, Y0: by, X1: bx + bw, Y1: by + 1}, Idx: i})
+		if pal.Wait {
+			kit.Button(f, bx, by, o.dlg.Actions[i].Label, kit.Secondary, token.Disabled)
+		}
+		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: bx, Y0: by, X1: bx + bw, Y1: by + 1}, Idx: i, Focus: i == o.dlg.Focus})
 		bx -= 2
 	}
+	content := m.kit.end(overlayKindUpgradeOffer)
 	geo := overlay.Geometry{Width: fw, Height: fh, BodyX: r.X + 3, BodyY: 1, InnerWidth: inner,
 		TitleBar: overlay.Rect{X0: r.X, Y0: r.Y, X1: r.X + r.W, Y1: r.Y + 2}}
 	return content, geo, hits
@@ -624,6 +631,6 @@ func (m *OS) dockUpgradeDot() string {
 	if key.ascii {
 		glyph = "*"
 	}
-	o.dot, o.dotKey = overlay.Style(pal.Canvas).Foreground(pal.Warn).Render(" "+glyph), key
+	o.dot, o.dotKey = overlay.Text(pal.Canvas, pal.Warn, " "+glyph), key
 	return o.dot
 }

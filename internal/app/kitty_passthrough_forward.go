@@ -54,7 +54,7 @@ func (kp *KittyPassthrough) ForwardCommand(
 	contentCols, contentRows int,
 	contentOffsetX, contentOffsetY int,
 	cursorX, cursorY int,
-	scrollbackLen int,
+	screenTop int,
 	isAltScreen bool,
 	ptyInput func([]byte),
 ) *PlacementResult {
@@ -74,8 +74,11 @@ func (kp *KittyPassthrough) ForwardCommand(
 		}
 	}()
 
-	kittyPassthroughLog("ForwardCommand: action=%c, enabled=%v, imageID=%d, windowID=%s, win=(%d,%d), size=(%d,%d), cursor=(%d,%d), scrollback=%d, altScreen=%v",
-		cmd.Action, kp.enabled, cmd.ImageID, windowID[:min(8, len(windowID))], windowX, windowY, contentCols, contentRows, cursorX, cursorY, scrollbackLen, isAltScreen)
+	if isAltScreen {
+		screenTop = 0
+	}
+	kittyPassthroughLog("ForwardCommand: action=%c, enabled=%v, imageID=%d, windowID=%s, win=(%d,%d), size=(%d,%d), cursor=(%d,%d), screenTop=%d, altScreen=%v",
+		cmd.Action, kp.enabled, cmd.ImageID, windowID[:min(8, len(windowID))], windowX, windowY, contentCols, contentRows, cursorX, cursorY, screenTop, isAltScreen)
 
 	if cmd.Action == vt.KittyActionTransmit && len(cmd.RawPayload) > 0 && vt.IsKittyEchoedResponse(cmd) {
 		kittyPassthroughLog("ForwardCommand: DISCARDING echoed response: %q", cmd.RawPayload)
@@ -138,7 +141,7 @@ func (kp *KittyPassthrough) ForwardCommand(
 	case vt.KittyActionTransmitPlace:
 		kittyPassthroughLog("ForwardCommand: handling TRANSMIT+PLACE, more=%v", cmd.More)
 		isFileBased := cmd.Medium == vt.KittyMediumSharedMemory || cmd.Medium == vt.KittyMediumTempFile || cmd.Medium == vt.KittyMediumFile
-		result := kp.forwardTransmit(cmd, rawData, windowID, true, windowX, windowY, contentCols, contentRows, contentOffsetX, contentOffsetY, cursorX, cursorY, scrollbackLen, isAltScreen)
+		result := kp.forwardTransmit(cmd, rawData, windowID, true, windowX, windowY, contentCols, contentRows, contentOffsetX, contentOffsetY, cursorX, cursorY, screenTop, isAltScreen)
 		if result != nil {
 			return result
 		}
@@ -165,7 +168,7 @@ func (kp *KittyPassthrough) ForwardCommand(
 
 	case vt.KittyActionPlace:
 		kittyPassthroughLog("ForwardCommand: handling PLACE")
-		kp.forwardPlace(cmd, windowID, windowX, windowY, contentCols, contentRows, contentOffsetX, contentOffsetY, cursorX, cursorY, scrollbackLen, isAltScreen)
+		kp.forwardPlace(cmd, windowID, windowX, windowY, contentCols, contentRows, contentOffsetX, contentOffsetY, cursorX, cursorY, screenTop, isAltScreen)
 		if cmd.Virtual {
 			break
 		}
@@ -227,9 +230,9 @@ func (kp *KittyPassthrough) hostReadsFiles() bool {
 	return kp.hostCaps().KittyFileTransfer
 }
 
-func (kp *KittyPassthrough) forwardTransmit(cmd *vt.KittyCommand, rawData []byte, windowID string, andPlace bool, windowX, windowY, contentCols, contentRows, contentOffsetX, contentOffsetY, cursorX, cursorY, scrollbackLen int, isAltScreen bool) *PlacementResult {
+func (kp *KittyPassthrough) forwardTransmit(cmd *vt.KittyCommand, rawData []byte, windowID string, andPlace bool, windowX, windowY, contentCols, contentRows, contentOffsetX, contentOffsetY, cursorX, cursorY, screenTop int, isAltScreen bool) *PlacementResult {
 	if cmd.Medium == vt.KittyMediumSharedMemory || cmd.Medium == vt.KittyMediumTempFile || cmd.Medium == vt.KittyMediumFile {
-		kp.forwardFileTransmit(cmd, windowID, andPlace, windowX, windowY, contentCols, contentRows, contentOffsetX, contentOffsetY, cursorX, cursorY, scrollbackLen, isAltScreen)
+		kp.forwardFileTransmit(cmd, windowID, andPlace, windowX, windowY, contentCols, contentRows, contentOffsetX, contentOffsetY, cursorX, cursorY, screenTop, isAltScreen)
 		return nil
 	}
 
@@ -303,7 +306,7 @@ func (kp *KittyPassthrough) forwardTransmit(cmd *vt.KittyCommand, rawData []byte
 			ContentOffsetY: contentOffsetY,
 			CursorX:        cursorX,
 			CursorY:        cursorY,
-			ScrollbackLen:  scrollbackLen,
+			ScreenTop:      screenTop,
 			IsAltScreen:    isAltScreen,
 		}
 		kp.pendingDirectData[windowID] = pending
@@ -412,13 +415,14 @@ func (kp *KittyPassthrough) forwardTransmit(cmd *vt.KittyCommand, rawData []byte
 
 	if kp.placements[windowID] == nil {
 		kp.placements[windowID] = make(map[placementKey]*PassthroughPlacement)
+		kp.placed.Store(true)
 	}
 	if existing := kp.placements[windowID][imageKey(hostID)]; existing != nil && update != bitmapFull {
 		existing.DataDirty = existing.DataDirty || existing.drawnDifferently(pending.XOffset, pending.YOffset, pending.ZIndex, native) ||
 			existing.HostX != hostX || existing.HostY != hostY
 		existing.XOffset, existing.YOffset, existing.ZIndex, existing.Native = pending.XOffset, pending.YOffset, pending.ZIndex, native
 		existing.HostX, existing.HostY = hostX, hostY
-		existing.AbsoluteLine = pending.ScrollbackLen + pending.CursorY
+		existing.AbsoluteLine = pending.ScreenTop + pending.CursorY
 		existing.GuestX = pending.CursorX
 		existing.Cols = displayCols
 		existing.ImageCols = imgCols
@@ -446,7 +450,7 @@ func (kp *KittyPassthrough) forwardTransmit(cmd *vt.KittyCommand, rawData []byte
 		HostImageID:       hostID,
 		WindowID:          windowID,
 		GuestX:            pending.CursorX,
-		AbsoluteLine:      pending.ScrollbackLen + pending.CursorY,
+		AbsoluteLine:      pending.ScreenTop + pending.CursorY,
 		HostX:             hostX,
 		HostY:             hostY,
 		Cols:              displayCols,
@@ -478,7 +482,7 @@ func (kp *KittyPassthrough) forwardTransmit(cmd *vt.KittyCommand, rawData []byte
 	return nil
 }
 
-func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID string, andPlace bool, windowX, windowY, contentCols, contentRows, contentOffsetX, contentOffsetY, cursorX, cursorY, scrollbackLen int, isAltScreen bool) {
+func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID string, andPlace bool, windowX, windowY, contentCols, contentRows, contentOffsetX, contentOffsetY, cursorX, cursorY, screenTop int, isAltScreen bool) {
 	if cmd.FilePath == "" {
 		return
 	}
@@ -495,7 +499,7 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 		kp.forwardFileTransmitInline(cmd, filePath, checked, windowID, andPlace,
 			windowX, windowY, contentCols, contentRows,
 			contentOffsetX, contentOffsetY,
-			cursorX, cursorY, scrollbackLen, isAltScreen)
+			cursorX, cursorY, screenTop, isAltScreen)
 		return
 	}
 
@@ -535,7 +539,7 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 				existing.DisplayRows = min(existing.Rows, max(contentRows, 1))
 			}
 			existing.GuestX = cursorX
-			existing.AbsoluteLine = scrollbackLen + cursorY
+			existing.AbsoluteLine = screenTop + cursorY
 			existing.HostX = windowX + contentOffsetX + cursorX
 			existing.HostY = windowY + contentOffsetY + cursorY
 			existing.PlacedOnAltScreen = isAltScreen
@@ -707,6 +711,7 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 
 	if kp.placements[windowID] == nil {
 		kp.placements[windowID] = make(map[placementKey]*PassthroughPlacement)
+		kp.placed.Store(true)
 	}
 	if existing := kp.placements[windowID][imageKey(hostID)]; existing != nil {
 		existing.DataDirty = !placedNow
@@ -720,7 +725,7 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 		}
 		existing.XOffset, existing.YOffset, existing.ZIndex, existing.Native = cmd.XOffset, cmd.YOffset, cmd.ZIndex, native
 		existing.GuestX = cursorX
-		existing.AbsoluteLine = scrollbackLen + cursorY
+		existing.AbsoluteLine = screenTop + cursorY
 		existing.HostX = hostX
 		existing.HostY = hostY
 		existing.Cols = displayCols
@@ -744,7 +749,7 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 		HostImageID:       hostID,
 		WindowID:          windowID,
 		GuestX:            cursorX,
-		AbsoluteLine:      scrollbackLen + cursorY,
+		AbsoluteLine:      screenTop + cursorY,
 		HostX:             hostX,
 		HostY:             hostY,
 		Cols:              displayCols,
@@ -804,7 +809,7 @@ func (kp *KittyPassthrough) forwardFileTransmitInline(
 	windowX, windowY, contentCols, contentRows int,
 	contentOffsetX, contentOffsetY int,
 	cursorX, cursorY int,
-	scrollbackLen int,
+	screenTop int,
 	isAltScreen bool,
 ) {
 	defer releaseKittyMedium(cmd, filePath)
@@ -962,7 +967,7 @@ func (kp *KittyPassthrough) forwardFileTransmitInline(
 				hostID, format, compression, cmd.Width, cmd.Height, data)...)
 		}
 		kp.trackInlinePlacement(cmd, windowID, hostID, hostX, hostY,
-			displayCols, displayRows, imgCols, imgRows, cursorX, scrollbackLen, cursorY, isAltScreen)
+			displayCols, displayRows, imgCols, imgRows, cursorX, screenTop, cursorY, isAltScreen)
 		return
 	}
 
@@ -984,7 +989,7 @@ func (kp *KittyPassthrough) forwardFileTransmitInline(
 	}
 
 	kp.trackInlinePlacement(cmd, windowID, hostID, hostX, hostY,
-		displayCols, displayRows, imgCols, imgRows, cursorX, scrollbackLen, cursorY, isAltScreen)
+		displayCols, displayRows, imgCols, imgRows, cursorX, screenTop, cursorY, isAltScreen)
 	_ = andPlace
 }
 
@@ -992,11 +997,12 @@ func (kp *KittyPassthrough) trackInlinePlacement(
 	cmd *vt.KittyCommand,
 	windowID string,
 	hostID uint32,
-	hostX, hostY, displayCols, displayRows, imgCols, imgRows, cursorX, scrollbackLen, cursorY int,
+	hostX, hostY, displayCols, displayRows, imgCols, imgRows, cursorX, screenTop, cursorY int,
 	isAltScreen bool,
 ) {
 	if kp.placements[windowID] == nil {
 		kp.placements[windowID] = make(map[placementKey]*PassthroughPlacement)
+		kp.placed.Store(true)
 	}
 	if existing := kp.placements[windowID][imageKey(hostID)]; existing != nil {
 		native := kp.nativeScale(cmd)
@@ -1008,7 +1014,7 @@ func (kp *KittyPassthrough) trackInlinePlacement(
 		existing.DisplayRows = displayRows
 		existing.HostX = hostX
 		existing.HostY = hostY
-		existing.AbsoluteLine = scrollbackLen + cursorY
+		existing.AbsoluteLine = screenTop + cursorY
 		existing.ImagePixelWidth = cmd.Width
 		existing.ImagePixelHeight = cmd.Height
 		return
@@ -1019,7 +1025,7 @@ func (kp *KittyPassthrough) trackInlinePlacement(
 		HostImageID:       hostID,
 		WindowID:          windowID,
 		GuestX:            cursorX,
-		AbsoluteLine:      scrollbackLen + cursorY,
+		AbsoluteLine:      screenTop + cursorY,
 		HostX:             hostX,
 		HostY:             hostY,
 		Cols:              displayCols,
@@ -1042,7 +1048,25 @@ func (kp *KittyPassthrough) trackInlinePlacement(
 	})
 }
 
+func (kp *KittyPassthrough) tempMedium() byte {
+	if kp.inlineGraphics || kp.remoteClient {
+		return 0
+	}
+	return kp.hostCaps().KittyTempMedium
+}
+
 func (kp *KittyPassthrough) buildInlineChunks(hostID uint32, format vt.KittyGraphicsFormat, compression vt.KittyGraphicsCompression, width, height int, raw []byte) []byte {
+	if m := kp.tempMedium(); m != 0 && len(raw) >= kittyTempMediumMin {
+		if name, ok := writeKittyTempMedium(m, raw); ok {
+			out := fmt.Appendf(nil, "\x1b_Ga=t,t=%c,i=%d,f=%d,s=%d,v=%d,S=%d,q=2", m, hostID, format, width, height, len(raw))
+			if compression == vt.KittyCompressionZlib {
+				out = append(out, ",o=z"...)
+			}
+			out = append(out, ';')
+			out = base64.StdEncoding.AppendEncode(out, []byte(name))
+			return append(out, "\x1b\\"...)
+		}
+	}
 	encoded := base64.StdEncoding.EncodeToString(raw)
 	const chunkSize = 4096
 	var out bytes.Buffer
@@ -1199,7 +1223,7 @@ func (kp *KittyPassthrough) forwardPlace(
 	contentCols, contentRows int,
 	contentOffsetX, contentOffsetY int,
 	cursorX, cursorY int,
-	scrollbackLen int,
+	screenTop int,
 	isAltScreen bool,
 ) {
 	if cmd.Virtual {
@@ -1310,7 +1334,7 @@ func (kp *KittyPassthrough) forwardPlace(
 		Hidden:            !fits || replayed,
 		WindowID:          windowID,
 		GuestX:            cursorX,
-		AbsoluteLine:      scrollbackLen + cursorY,
+		AbsoluteLine:      screenTop + cursorY,
 		HostX:             hostX,
 		HostY:             hostY,
 		Cols:              displayCols,

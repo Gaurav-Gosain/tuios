@@ -53,11 +53,11 @@ func (t *GhosttyTerminal) historyTextLocked(src *gh.Terminal, n int) (string, bo
 	if n <= 0 || t.width <= 0 {
 		return "", false
 	}
-	start, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, X: 0, Y: 0})
+	start, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, X: 0, Y: uint32(t.historyStart)})
 	if err != nil || start == nil {
 		return "", false
 	}
-	end, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, X: uint16(t.width - 1), Y: uint32(n - 1)})
+	end, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, X: uint16(t.width - 1), Y: uint32(t.historyStart + n - 1)})
 	if err != nil || end == nil {
 		return "", false
 	}
@@ -82,7 +82,7 @@ func (t *GhosttyTerminal) historyTextLocked(src *gh.Terminal, n int) (string, bo
 		if exact[i] {
 			continue
 		}
-		ref, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, Y: uint32(i)})
+		ref, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, Y: uint32(t.historyStart + i)})
 		if err != nil || ref == nil {
 			return "", false
 		}

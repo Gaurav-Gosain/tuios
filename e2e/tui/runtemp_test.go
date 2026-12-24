@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 )
 
 const runTempPrefix = "tuios-e2e-run-"
@@ -17,24 +19,42 @@ const runTempMark = ".tuios-e2e-run"
 
 var (
 	runTempRoot string
+	runTempHold *os.File
 
 	runScratchMu    sync.Mutex
 	runScratchPaths = map[string]bool{}
 )
 
+const runTempNext = 1 << 22
+
 func startRunTemp() error {
 	sweepStaleRunTemps()
-	root := filepath.Join("/tmp", runTempPrefix+strconv.Itoa(os.Getpid()))
-	if err := os.RemoveAll(root); err != nil {
+	root := ""
+	for n := os.Getpid(); root == ""; n += runTempNext {
+		dir := filepath.Join("/tmp", runTempPrefix+strconv.Itoa(n))
+		if _, err := os.Lstat(dir); err == nil {
+			held, free := lockRunTemp(dir)
+			if !free {
+				continue
+			}
+			err := os.RemoveAll(dir)
+			_ = held.Close()
+			if err != nil {
+				return err
+			}
+		}
+		if err := os.Mkdir(dir, 0o700); errors.Is(err, fs.ErrExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		root = dir
+	}
+	hold, err := holdRunTemp(root)
+	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(root, runTempMark), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
-		return err
-	}
-	runTempRoot = root
+	runTempHold, runTempRoot = hold, root
 	if err := os.Setenv("TMPDIR", root); err != nil {
 		return err
 	}
@@ -189,6 +209,34 @@ func sweepStaleRunTemps() {
 		if processAlive(pid) || !ownedByMe(path) {
 			continue
 		}
-		_ = os.RemoveAll(path)
+		if held, free := lockRunTemp(path); free {
+			_ = os.RemoveAll(path)
+			_ = held.Close()
+		}
 	}
+}
+
+func holdRunTemp(root string) (*os.File, error) {
+	mark := filepath.Join(root, runTempMark)
+	f, err := os.OpenFile(mark+".new", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, os.Rename(mark+".new", mark)
+}
+
+func lockRunTemp(root string) (held *os.File, free bool) {
+	f, err := os.Open(filepath.Join(root, runTempMark))
+	if err != nil {
+		return nil, false
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+		return nil, false
+	}
+	return f, true
 }

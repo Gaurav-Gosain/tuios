@@ -129,3 +129,37 @@ func TestReportProgramStatusVerbOriginHonorsPromptHold(t *testing.T) {
 	})
 	result(t, callP(sibling, t, "queue-prompt", map[string]any{"session": "a", "window": a2, "text": "hello"}))
 }
+
+// TestARepeatedWorkingReportKeepsAnAgentThatWaitsOnItsJob: Antigravity reports
+// working for as long as a background task runs. The screen says that it rests,
+// and the same report sent again must not make it work. With no job on the
+// screen the report counts.
+func TestARepeatedWorkingReportKeepsAnAgentThatWaitsOnItsJob(t *testing.T) {
+	for _, tc := range []struct {
+		waits string
+		want  AgentState
+	}{{"1 background task", AgentStateIdle}, {"", AgentStateWorking}} {
+		t.Run(tc.want.Name(), func(t *testing.T) {
+			d, _, _, id, _ := scopeFixture(t)
+			sess := d.manager.GetSession("a")
+			pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+			attributeHarness(t, sess, id, "antigravity")
+			sess.noteAgentWaitsOn(id, tc.waits)
+			if _, applied, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceScreen, Harness: "antigravity"}); err != nil || !applied {
+				t.Fatalf("screen report: applied=%v, err=%v", applied, err)
+			}
+			feedProgramStatus(t, pty, "\x1b]7501;state=working:app=antigravity:msg=YWdhaW4=\x1b\\")
+			eventually(t, "the report is recorded", 5*time.Second, func() bool {
+				w, _ := findWindowState(sess.GetState(), id)
+				return len(w.ProgramStatus) == 1
+			})
+			if tc.want == AgentStateWorking {
+				eventually(t, "the report counts", 5*time.Second, func() bool { return agentStateOf(t, sess, id) == tc.want })
+			}
+			sess.applyProgramStatus(id, ptyIDOfWindow(t, sess, id), true, nil)
+			if got := agentStateOf(t, sess, id); got != tc.want {
+				t.Errorf("state = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

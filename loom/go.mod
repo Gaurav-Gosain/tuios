@@ -8,13 +8,13 @@ require (
 	github.com/charmbracelet/x/ansi v0.11.10
 	github.com/charmbracelet/x/term v0.2.2
 	golang.org/x/image v0.48.0
-	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
-	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
-	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597
-	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
-	tuios.dev/ui v0.0.0-20261219165306-46334741efb5
-	tuios.dev/ui/chart v0.0.0-20261219165421-876abe7feaa0
+	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e
+	tuios.dev/plot v0.2.3-0.20261223234558-aa63f2ae7ed3
+	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6
+	tuios.dev/sketch v0.4.1-0.20261223234610-b54b39cece46
+	tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40
+	tuios.dev/ui v0.0.0-20261224215205-1f9cc597d2e5
+	tuios.dev/ui/chart v0.0.0-20261224215212-5a6ea42d0b95
 )
 
 require (
@@ -31,6 +31,6 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
-	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
+	tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640 // indirect
+	tuios.dev/glint v0.0.0-20261224215130-cc50a0b51c6d // indirect
 )

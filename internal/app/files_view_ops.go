@@ -578,14 +578,14 @@ func (m *OS) filesRereadDirs(host string, dirs []string) tea.Cmd {
 			}
 		}
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) filesTransferLanded(row session.TransferRow) tea.Cmd {
 	if !m.explorer.open || !transferEnded(row.State) {
 		return nil
 	}
-	return tea.Batch(m.filesRereadDirs(row.Dst.Host, []string{row.Dst.Path, path.Dir(row.Dst.Path)}),
+	return batchCmds(m.filesRereadDirs(row.Dst.Host, []string{row.Dst.Path, path.Dir(row.Dst.Path)}),
 		m.filesRereadDirs(row.Src.Host, []string{path.Dir(row.Src.Path)}))
 }
 

@@ -172,7 +172,7 @@ func (m *OS) buildWindowButtons(col color.Color, window *terminal.Window, isTili
 	}
 
 	if m.DrawsTML(window) && !window.IsPopup {
-		pieces = append([]windowButtonPiece{{WindowButtonNone, " "}, {WindowButtonFloat, lipgloss.NewStyle().Foreground(col).Bold(true).Render("float")},
+		pieces = append([]windowButtonPiece{{WindowButtonNone, " "}, {WindowButtonFloat, boldText(col, true, "float")},
 			{WindowButtonNone, " "}}, pieces...)
 	}
 	var pill strings.Builder
@@ -190,7 +190,7 @@ func (m *OS) buildWindowButtons(col color.Color, window *terminal.Window, isTili
 }
 
 func windowPillPieces(col color.Color, isTiling bool, s *config.Settings) []windowButtonPiece {
-	pillCap := lipgloss.NewStyle().Foreground(col).Render
+	pillCap := foregroundStyle(col).Render
 	glyph := badgeStyle(col).Render
 
 	type control struct {
@@ -218,7 +218,7 @@ func windowPillPieces(col color.Color, isTiling bool, s *config.Settings) []wind
 
 func (m *OS) windowDotPieces(col color.Color, window *terminal.Window, isTiling bool) []windowButtonPiece {
 	ground := m.terminalBg()
-	gap := lipgloss.NewStyle().Foreground(col).Render(" ")
+	gap := coloredText(col, " ")
 	hovered := m.windowButtonHover == window.ID
 
 	actions := []WindowButtonAction{WindowButtonClose, WindowButtonMinimize, WindowButtonZoom}
@@ -233,7 +233,7 @@ func (m *OS) windowDotPieces(col color.Color, window *terminal.Window, isTiling 
 		if hovered {
 			glyph = windowDotSymbol(a, &m.Settings)
 		}
-		cell := lipgloss.NewStyle().Foreground(dot).Render(glyph)
+		cell := coloredText(dot, glyph)
 		pieces = append(pieces, windowButtonPiece{a, cell + gap})
 	}
 	return pieces

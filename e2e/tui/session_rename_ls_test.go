@@ -51,7 +51,7 @@ func TestSessionPickerRenameReachesLs(t *testing.T) {
 	if err := term.SendKeys(tuitest.Ctrl('r')); err != nil {
 		t.Fatalf("start the rename: %v", err)
 	}
-	if err := term.WaitForText("rename session test", uiTimeout); err != nil {
+	if err := term.WaitForText("Rename session test", uiTimeout); err != nil {
 		t.Fatalf("the rename editor did not open on test: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys(strings.Repeat("\x7f", 8)); err != nil {

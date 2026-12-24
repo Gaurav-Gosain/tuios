@@ -9,6 +9,15 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 )
 
+func (s *Session) protocolPane(id string) bool {
+	panes := s.protocolPanes.Load()
+	if panes == nil {
+		return false
+	}
+	_, ok := panes.Load(id)
+	return ok
+}
+
 func (d *Daemon) markProtocolPane(windowID, protocol string) {
 	d.protocolPanes.Store(windowID, protocol)
 }

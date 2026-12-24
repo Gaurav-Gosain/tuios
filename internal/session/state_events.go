@@ -15,6 +15,7 @@ type lifecycleWindow struct {
 	minimized              bool
 	agentState             AgentState
 	shownState             AgentState
+	waitsOn                string
 	agentReason            string
 	agentQuiet             bool
 	agentHarness           string
@@ -25,7 +26,8 @@ type lifecycleWindow struct {
 	program                bool
 	worktree, agentSession string
 	convHarness, cwd       string
-	convFlags              []string
+	convFlags, convLeft    []string
+	convLaunch             *AgentLaunch
 	link                   childLink
 	x, y, w, h             int
 	zoomed, floating       bool
@@ -83,6 +85,7 @@ func snapshotLifecycle(state *SessionState) lifecycleSnapshot {
 			minimized:     w.Minimized,
 			agentState:    w.AgentState,
 			shownState:    w.ShownAgentState(),
+			waitsOn:       w.ShownWaitsOn(),
 			agentReason:   w.AgentReason,
 			agentQuiet:    w.AgentQuiet,
 			agentHarness:  w.AgentHarness,
@@ -95,6 +98,8 @@ func snapshotLifecycle(state *SessionState) lifecycleSnapshot {
 			agentSession:  w.AgentSessionID,
 			convHarness:   resumeHarnessOf(*w),
 			convFlags:     resumeFlagsOf(*w, resumeHarnessOf(*w)),
+			convLaunch:    resumeLaunchOf(*w),
+			convLeft:      resumeLeftOf(*w),
 			cwd:           w.Cwd,
 			link:          childLinkOf(w),
 			x:             w.X,
@@ -120,6 +125,8 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 				PTYID:         w.ptyID,
 				hookTitle:     w.displayTitle(),
 				hookWorkspace: w.workspace,
+				hookPrevState: w.agentState.Name(),
+				link:          w.link,
 			})
 		}
 	}
@@ -180,7 +187,12 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 				PTYID:  w.ptyID,
 			})
 		}
-		if w.agentState != prev.agentState || w.shownState != prev.shownState {
+		endedJob := jobEnded(prev.waitsOn, w.waitsOn, w.agentState)
+		if w.agentState != prev.agentState || w.shownState != prev.shownState || endedJob {
+			prevState := prev.agentState
+			if endedJob {
+				prevState = AgentStateWorking
+			}
 			events = append(events, SessionEvent{
 				Type:          EventAgentState,
 				Window:        w.id,
@@ -189,7 +201,7 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 				Reason:        w.agentReason,
 				hookTitle:     w.displayTitle(),
 				hookWorkspace: w.workspace,
-				hookPrevState: prev.agentState.Name(),
+				hookPrevState: prevState.Name(),
 				hookHarness:   w.agentHarness,
 				hookMessage:   w.agentMessage,
 
@@ -223,6 +235,13 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 				completionSeq:     w.completionSeq,
 				prevCompletionSeq: w.completionSeq,
 			})
+		}
+	}
+
+	for i := range after.windows {
+		w := &after.windows[i]
+		if j, ok := before.find(i, w.id); ok && before.windows[j].agentHarness != w.agentHarness {
+			events = append(events, SessionEvent{Type: eventAgentHarness, Window: w.id, PTYID: w.ptyID})
 		}
 	}
 

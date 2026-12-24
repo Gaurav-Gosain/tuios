@@ -1,10 +1,14 @@
 package loom
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"tuios.dev/tml"
 )
@@ -60,11 +64,12 @@ func newView() *View {
 
 // Effect is an action that leaves the document: the host carries it out.
 type Effect struct {
-	Action string // emit, close, copy, open, pane, or link (a click on a link, for the host to confirm)
+	Action string // emit, close, copy, open, pane, say (a Surface shows it itself), or link (a click on a link, or an open action with a web address, for the host to confirm)
 	Name   string // emit: the event name; open: the path; pane: the verb; run and refresh: the state path
 	Value  any
 	// HasValue tells close(null) from close().
 	HasValue bool
+	Source   string // the JSON Pointer of the node that the person used
 }
 
 // Result is what running actions did.
@@ -129,6 +134,28 @@ func runActions(doc *tml.Node, store *tml.Store, view *View, source string, acti
 				return res, err
 			}
 			ch, err := store.Set(a.Literal(0), v)
+			if err != nil {
+				return res, err
+			}
+			res.Changed = append(res.Changed, ch...)
+		case "add":
+			v, err := evalArg(a, 2)
+			if err != nil {
+				return res, err
+			}
+			ch, err := addRow(store, a.Literal(0), a.Literal(1), v)
+			if err != nil {
+				return res, err
+			}
+			res.Changed = append(res.Changed, ch...)
+		case "remove":
+			ch, err := removeRows(store, a.Literal(0), a.Literal(1))
+			if err != nil {
+				return res, err
+			}
+			res.Changed = append(res.Changed, ch...)
+		case "tally":
+			ch, err := tally(store, a, env.Now, func(i int) (any, error) { return evalArg(a, i) })
 			if err != nil {
 				return res, err
 			}
@@ -207,7 +234,7 @@ func runActions(doc *tml.Node, store *tml.Store, view *View, source string, acti
 			view.Focus = a.Literal(0)
 			res.View = true
 		default:
-			eff := Effect{Action: a.Name}
+			eff := Effect{Action: a.Name, Source: source}
 			valueArg := 0
 			switch a.Name {
 			case "emit", "open", "pane", "refresh", "run":
@@ -215,6 +242,9 @@ func runActions(doc *tml.Node, store *tml.Store, view *View, source string, acti
 				valueArg = 1
 			}
 			if a.Name == "open" {
+				if strings.HasPrefix(eff.Name, "https://") || strings.HasPrefix(eff.Name, "http://") {
+					eff.Action, eff.Value, eff.HasValue = "link", eff.Name, true
+				}
 				eff.Name = strings.TrimPrefix(eff.Name, "file:")
 			}
 			if valueArg < len(a.Args) {
@@ -228,6 +258,93 @@ func runActions(doc *tml.Node, store *tml.Store, view *View, source string, acti
 		}
 	}
 	return res, nil
+}
+
+func rowsAt(store *tml.Store, path string) (string, []any, error) {
+	ptr, err := tml.PathPointer(path)
+	if err != nil {
+		return "", nil, err
+	}
+	rows, _ := store.Get(ptr).([]any)
+	return ptr, rows, nil
+}
+
+func addRow(store *tml.Store, path, field string, v any) ([]string, error) {
+	if s, ok := v.(string); ok {
+		v = strings.TrimSpace(s)
+	}
+	if v == nil || v == "" {
+		return nil, nil
+	}
+	ptr, rows, err := rowsAt(store, path)
+	if err != nil {
+		return nil, err
+	}
+	row := map[string]any{field: v}
+	if rows == nil {
+		return store.SetAt(ptr, []any{row})
+	}
+	return store.SetAt(ptr+"/-", row)
+}
+
+func removeRows(store *tml.Store, path, field string) ([]string, error) {
+	ptr, rows, err := rowsAt(store, path)
+	if err != nil {
+		return nil, err
+	}
+	left := slices.DeleteFunc(slices.Clone(rows), func(r any) bool {
+		m, _ := r.(map[string]any)
+		return tml.Truthy(m[field])
+	})
+	if len(left) == len(rows) {
+		return nil, nil
+	}
+	return store.SetAt(ptr, left)
+}
+
+func tally(store *tml.Store, a tml.Action, clock func() time.Time, arg func(int) (any, error)) ([]string, error) {
+	by, err := arg(3)
+	if err != nil {
+		return nil, err
+	}
+	n, ok := by.(float64)
+	if !ok {
+		return nil, fmt.Errorf("tally: the fourth value must be a number")
+	}
+	at := ""
+	if len(a.Args) > 4 {
+		v, err := arg(4)
+		if err != nil {
+			return nil, err
+		}
+		if at = tml.Stringify(v); at == "" {
+			return nil, fmt.Errorf("tally: the label is empty")
+		}
+	}
+	if clock == nil {
+		clock = time.Now
+	}
+	ptr, err := tml.PathPointer(a.Literal(0))
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := store.Get(ptr).([]any)
+	i, row, found, ok := tml.Tally(rows, a.Literal(1), a.Literal(2), at, n, clock())
+	if !ok {
+		return nil, fmt.Errorf("tally(%q): the labels are not times, so there is no row for now", a.Literal(0))
+	}
+	v, err := json.Marshal(row)
+	if err != nil {
+		return nil, err
+	}
+	op := tml.Op{Op: "add", Path: ptr + "/" + strconv.Itoa(i), Value: v}
+	switch {
+	case found:
+		op.Op = "replace"
+	case rows == nil:
+		op.Path, op.Value = ptr, append(append([]byte{'['}, v...), ']')
+	}
+	return store.Apply([]tml.Op{op})
 }
 
 func parentPointer(ptr string) string {

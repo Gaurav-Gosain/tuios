@@ -33,8 +33,12 @@ func TestE2EWelcomeNodeMustGiveThePin(t *testing.T) {
 		name := map[bool]string{true: "quic", false: "tcp"}[quic]
 		t.Run(name+"/own key", func(t *testing.T) {
 			cfg := &ServerConfig{Authorizer: authorizedFile(t, keyLine(alice, "alice")), TokenKey: NewTokenKey()}
-			r := newRig(t, cfg, false)
-			cfg.Node = r.id.Node()
+			id, err := transport.GenerateIdentity()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.Node = id.Node()
+			r := newRigWithIdentity(t, cfg, false, id)
 			cs, err := Handshake(ctx10(t), r.dial(t, quic), &ClientConfig{Signers: []ssh.Signer{alice}, Pin: r.id.Pin()})
 			if err != nil {
 				t.Fatalf("handshake: %v", err)

@@ -656,6 +656,9 @@ func (d *Daemon) verbReplyApproval(cs *connState, params json.RawMessage) (any, 
 		now = d.attention.recheckRisk(requestID)
 	}
 	out, hold, applied, err := d.attention.answer(requestID, p.Decision, message, by, p.Summary, p.RiskAck, p.PlanSHA, p.EditSHA, now)
+	if applied {
+		d.personAnswers(hold.window)
+	}
 	switch {
 	case errors.Is(err, errNoHold):
 		return nil, noHoldError("no approval is held under request " + echoName(requestID))

@@ -146,6 +146,7 @@ func TestWorktreeLockShowsAndUnlocks(t *testing.T) {
 	}
 	yes := func() {
 		t.Helper()
+		dialogReady(t)
 		if err := term.SendKeys(tuitest.Down, tuitest.Enter); err != nil {
 			t.Fatalf("choose Yes: %v", err)
 		}

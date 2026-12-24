@@ -176,8 +176,9 @@ func TestTaskCaptureFromAnywhere(t *testing.T) {
 	if len(got) != 2 || got[1]["title"] != "Write the release notes" || !claimed || got[1]["project"] != nil {
 		t.Errorf("ASSERTION: home holds %v, want t2 claimed by the new pane, of no project\n%s", got, out)
 	}
-	if argv, _ := os.ReadFile(argvFile); string(argv) != "--permission-mode\nplan\n" {
-		t.Errorf("ASSERTION: claude started with argv %q, want its plan mode", argv)
+	argv, _ := os.ReadFile(argvFile)
+	if mail, rest, _ := strings.Cut(string(argv), "\n"); !strings.HasPrefix(mail, "--allowedTools=Bash(tuios read-agent-messages ") || rest != "--permission-mode\nplan\n" {
+		t.Errorf("ASSERTION: claude started with argv %q, want its mail commands and its plan mode", argv)
 	}
 	deadline := time.Now().Add(30 * time.Second)
 	var first []byte

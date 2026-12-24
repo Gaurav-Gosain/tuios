@@ -45,6 +45,13 @@ type RadioGroup struct {
 	Name string
 
 	rects []cell.Rect
+	helps []radioWrap
+}
+
+type radioWrap struct {
+	help  string
+	w     int
+	lines []string
 }
 
 // Height is the rows Draw uses in w cells: one per choice and the lines of
@@ -54,17 +61,29 @@ func (g *RadioGroup) Height(w int) int {
 		return 1
 	}
 	n := 0
-	for _, o := range g.Options {
-		n += 1 + len(radioHelpLines(o.Help, w))
+	for i := range g.Options {
+		n += 1 + len(g.helpLines(i, w))
 	}
 	return n
 }
 
-func radioHelpLines(help string, w int) []string {
+func (g *RadioGroup) helpLines(i, w int) []string {
+	help := g.Options[i].Help
 	if help == "" {
 		return nil
 	}
-	return cellstr.Wrap(help, max(w-4, 1), cellstr.WrapOptions{})
+	tw := max(w-4, 1)
+	for len(g.helps) < len(g.Options) {
+		g.helps = append(g.helps, radioWrap{})
+	}
+	c := &g.helps[i]
+	if c.w == tw && c.help == help {
+		return c.lines
+	}
+	c.help = help
+	c.w = tw
+	c.lines = cellstr.Wrap(help, tw, cellstr.WrapOptions{})
+	return c.lines
 }
 
 func (g *RadioGroup) usable(i int) bool {
@@ -161,7 +180,7 @@ func (g *RadioGroup) Draw(f *ui.Frame, r cell.Rect) {
 		}
 		y++
 		hs := f.Style(radioHelp, st&token.Disabled)
-		for _, s := range radioHelpLines(o.Help, r.W) {
+		for _, s := range g.helpLines(i, r.W) {
 			f.TextCut(x+n, y, s, hs, r.X+r.W-x-n)
 			y++
 		}

@@ -25,6 +25,7 @@ tells more about the options that need it.
 | [`[panes]`](#the-panes-table) | The keys of the pane labels that <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>Q</kbd> shows |
 | [`[scratch]`](#the-scratch-table) | The size of the scratch terminal that <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>g</kbd> shows |
 | [`[pip]`](#the-pip-table) | The size and corner of the picture-in-picture view that <kbd>p</kbd> pins |
+| [`[style]`](#the-style-table) | The style of menus, popups, dialogs, pickers and toasts |
 | [`[spotlight]`](#the-spotlight-table) | The beam that dims all but one part of the screen |
 | [`[dock]`](#the-dock-table) | Which components the bar draws, and your own |
 | [`[hosts]`](#the-hosts-table) | Other machines this daemon links to, and what each may do here |
@@ -470,6 +471,36 @@ opens the link through it. A message names the host and the ports:
 - A plain `ssh` in a local pane is not a host that tuios knows, so its links
   open as they are.
 
+### Open ports
+
+When a program in a pane starts to listen on a port, tuios shows a message in
+the dock, for example "Port 8888 is open in build-shell."
+
+- For a pane on another machine, the message has three choices. Forward
+  forwards the port to this machine. Open in browser forwards the port and
+  opens it. Ignore stops the message for that port on that machine.
+- For a pane on this machine, the message has Open in browser and Ignore.
+- tuios shows one message for each port in each pane.
+- If the port is in use on this machine, the forward uses the next free port.
+  The message names the port.
+- A forward from this message stops when the program stops listening, or when
+  the pane closes. The Ports list shows it.
+- tuios sees ports that listen on 0.0.0.0, ::, 127.0.0.1 or ::1, from 1 to
+  32767.
+- `port_detect = "forward"` forwards a port of another machine at once. The
+  message shows the local address, with Open in browser and Stop. tuios
+  forwards at most 16 ports of one machine this way. It offers the next ones.
+- tuios shows at most 10 of these messages for one other machine in a minute.
+- `port_detect = "off"` turns the messages off.
+
+```toml
+[appearance]
+port_detect = "offer"   # off, offer or forward
+```
+
+Right-click a web link in a pane to open the link menu. The menu has Open in
+browser, Forward port for a link to a port of another machine, and Copy URL.
+
 ### The Ports list
 
 Press the leader, then <kbd>t</kbd>, then <kbd>P</kbd>, or run "Ports" in the
@@ -600,7 +631,7 @@ In the scrolling layout, up and down wrap inside the column. Left and right
 move along the strip and do not wrap. With tiling off, focus does not wrap.
 The tmux shim always wraps, as tmux does, and does not read this option.
 
-`persist_scrollback` in `[daemon]` (default `true`) saves each pane's history with its session. After a daemon restart or a reboot, the restored pane shows that history above a dim divider, and the new shell starts under it. `persist_scrollback_lines` (default 1000) and `persist_scrollback_kb` (default 2048) set the most lines and the most KiB one pane saves. The files hold what your panes printed, secrets included. Set `persist_scrollback = false` to stop this. The next time the daemon starts, it deletes the history it saved before. See [SESSIONS.md](SESSIONS.md#pane-history).
+`persist_scrollback` in `[daemon]` (default `true`) saves each pane's history with its session. After a daemon restart or a reboot, the restored pane shows that history above a dim divider, and the new shell starts under it. `persist_scrollback_lines` (default 1000) and `persist_scrollback_kb` (default 2048) set the most lines and the most KiB one pane saves. The files hold what your panes printed, secrets included. Set `persist_scrollback = false` to stop this. The next time the daemon starts, it deletes the history it saved before. The setting also covers the last screen of each session, which a client saves to draw a switch at once. See [SESSIONS.md](SESSIONS.md#pane-history).
 
 The daemon's timings are in `[daemon]` as whole seconds. `0` is the default.
 The daemon reads them when it starts, and each has an environment variable,
@@ -632,7 +663,7 @@ The daemon reads them when it starts. The client reads `reconnect_seconds` and
 time a dial to one machine may take is `connect_timeout` in that machine's
 `[hosts.NAME]` table.
 
-`client_follows_upgrade` in `[daemon]` (default `true`) makes a client on this machine follow a live upgrade (`tuios daemon upgrade`). When the new image takes the session back and its build is newer than the client's, the client runs the binary the upgrade named, as `tuios attach` on the same terminal. The session, its panes and the flags you started the client with stay. A client of another machine, over ssh or in a browser, keeps its build. Set it to `false` to keep the old client running; it then says that it still runs the old build.
+`client_follows_upgrade` in `[daemon]` (default `true`) makes a client on this machine follow a live upgrade (`tuios daemon upgrade`). When the new image takes the session back and its build is newer than the client's, the client runs the binary the upgrade named, as `tuios attach` on the same terminal. The session, its panes and the flags you started the client with stay. This also holds for a window that shows a session of another machine: it follows an upgrade of the machine it runs on, and an upgrade of the other machine only connects it again. The view stays as it was: the scroll position, the agents view and a reply you did not send. The window changes when you do not type, drag, select, copy or answer a prompt. A client over ssh or in a browser keeps its build. Set it to `false` to keep the old client running; it then says that it still runs the old build.
 
 `window_size` in `[daemon]` sets the size of a session that has more than one client. The names are the names of the tmux `window-size` option. See [SESSIONS.md](SESSIONS.md#session-size-with-more-than-one-client).
 
@@ -696,27 +727,33 @@ display = "follow"
 - `XAUTHORITY` must be a file that you own, in folders that pass the same checks.
 - The daemon removes its links when it stops and when you set the option to `"off"`. At start, it removes the links that a stopped daemon left.
 
-`keep_awake` in `[daemon]` (default `"off"`) keeps the machine from sleeping while agents work.
+`keep_awake` in `[daemon]` (default `"off"`) keeps the machine from sleeping while panes are busy.
 
 | Value | The machine stays awake |
 |---|---|
 | `off` (default) | Never. The machine sleeps as its own settings say. |
+| `busy` | While a pane on this machine runs a command or holds an agent with the state `working`. |
 | `agents` | While an agent pane on this machine has the state `working`. |
 | `on` | While the daemon runs. |
 
 ```toml
 [daemon]
-keep_awake = "agents"
+keep_awake = "busy"
 ```
+
+- The cup on the dock shows the value. A click on the cup sets `busy`, and a second click sets `off`. The cup is lit while the daemon holds the machine awake. Its tooltip says why, since when, and what a closed lid does. The command palette item "Keep this computer awake" and the `toggle_keep_awake` action do the same as the click.
+- In `busy`, the hold starts when a pane is busy for 3 seconds. It ends 15 seconds after the last busy pane stops. A pane counts as busy for a command only when its shell sends the shell integration marks (`tuios doctor shell`).
 
 - The daemon holds the machine awake, so it works when no client is attached, over ssh, and on a host.
 - On Linux the daemon runs `systemd-inhibit` for idle and sleep. `systemd-inhibit --list` shows a `tuios` row while it holds. On macOS it runs `caffeinate`. On Windows it calls `SetThreadExecutionState`.
-- Only sleep is held off. The display can still dim and lock. On a Mac, a closed lid still sleeps.
+- Only sleep is held off. The display can still dim and lock.
+- On a Mac on the power adapter, the hold keeps the Mac awake when you close the lid. On battery, a closed lid still puts the Mac to sleep. The tooltip and `tuios keep-awake` show the power source, and a message tells you when the Mac runs on battery.
+- On Linux, logind can still suspend the machine when you close the lid. `LidSwitchIgnoreInhibited` in `logind.conf` decides it.
 - A pane whose program runs on another machine, in a global session, does not count. That machine runs the agent.
 - With `[agents] enabled = false`, no agent works, so `agents` holds nothing.
 - The daemon does no work while nothing changes. It counts the working panes only when the state of a pane changes or a pane closes.
 - When the daemon stops, or a live upgrade replaces it, the hold ends. The new daemon takes it again.
-- `tuios keep-awake agents` sets the value, applies it at once and saves it to the config file. `tuios keep-awake` shows the hold. `tuios doctor keep-awake` checks that this machine can be held awake. The Daemon tab of the settings has the same option. A change in the config file applies at once.
+- `tuios keep-awake busy` (or `tuios awake busy`) sets the value, applies it at once and saves it to the config file. `tuios keep-awake` shows the hold. `tuios doctor keep-awake` checks that this machine can be held awake. The Daemon tab of the settings has the same option. A change in the config file applies at once.
 
 `[hints]` sets what hints mode (`Ctrl+B F`) labels. See [HINTS.md](HINTS.md).
 
@@ -779,9 +816,8 @@ to copy the file or folder here and open the copy. Press `esc` to say not now.
 - The copy uses the same engine as `S` and `tuios cp`. It shows in the Copies
   panel.
 - When the far file did not change since the last copy, `o` opens the copy
-  here at once. When it changed, tuios copies it again. When the copy here
-  changed too, tuios keeps it and opens it. Run
-  `tuios transfers clear-opened` to get a new copy.
+  here at once. When it changed, tuios copies it again. If you also
+  edited the local copy, tuios asks before it replaces that copy.
 - tuios does not send changes back. Changes to the copy stay here.
 - A folder is copied with all it holds. tuios does not copy links, so a link
   cannot bring in a file from outside the folder.
@@ -790,9 +826,8 @@ to copy the file or folder here and open the copy. Press `esc` to say not now.
   it to a folder here instead.
 - tuios replaces each character that a file name cannot hold with `_`. A
   name such as `..\..\x` stays in the folder of its copy.
-- tuios deletes a copy that nobody opened for 7 days when the daemon starts,
-  and each time `o` makes a copy. `tuios transfers clear-opened` deletes them
-  all now.
+- tuios deletes unchanged copies after 7 days without use.
+  `tuios transfers clear-opened` deletes unchanged copies immediately.
 
 ```toml
 [files]
@@ -1538,7 +1573,7 @@ welcome_logo = '''
 Empty, the default, keeps the built-in art. A `'''` literal string keeps
 every space and backslash, and the closing `'''` on its own line leaves the
 art's last newline in; tuios drops blank first and last lines before it
-draws. The art takes the colour of `appearance.chrome.accent`.
+draws. It also removes escape sequences and control characters from the art. The art takes the colour of `appearance.chrome.accent`.
 
 The screen needs the art's width plus 6 columns, and enough height for the
 art plus the splash's subtitle and hints. When it does not fit, the splash
@@ -3965,8 +4000,10 @@ max = 8
 
 [agents.mail]
 wake = true
+allow_commands = true
 questions_to_parent = true
 archive = true
+news = "parent"                   # parent, root or off
 
 [agents.checkpoints]
 enabled = true
@@ -4024,20 +4061,32 @@ ready_timeout = 180000
   reads it at start and again when the file changes; a queue already longer
   keeps what it holds. The queue is built: see
   [AGENT_STATE.md](AGENT_STATE.md#queued-messages).
-- `[agents.mail]` `wake` types one line into an agent at rest that has mail
-  nobody told it about, through the delivery queue: the count, the senders
-  and the command that reads the mail, never the mail itself. It is true by
-  default. Set it to false to stop it. The daemon reads it at start. A file
+- `[agents.mail]` `wake` types mail into an agent at rest that has mail
+  nobody told it about, through the delivery queue. A known agent gets the
+  text of the mail, marked as mail and not as a request from you. Any other
+  program gets one line with the count and the command that reads the mail.
+  It is true by default. Set it to false to stop it. The daemon reads it at start. A file
   change turns it off at once. Turning it on again waits for `tuios config
   apply` from outside tuios, or a restart. See
   [AGENT_STATE.md](AGENT_STATE.md#mail-that-wakes-an-agent-at-rest).
+- `[agents.mail]` `allow_commands` lets an agent that `tuios start-agent`
+  starts read its own mail and send mail without a question to you. It adds a
+  permission rule for two commands to the start command of Claude Code
+  (`--allowedTools`). The rule holds for that session only, and tuios writes no
+  settings file. The two commands are `tuios read-agent-messages` for the
+  agent's own pane and `tuios send-agent-message`. Codex has no such option,
+  and Antigravity's `--settings` `permissions.allow` replaces the user's allow
+  list instead of adding to it, so both get the text of their mail from `wake`.
+  It is true by default. A file change turns it off for the next start. Turning
+  it on again waits for `tuios config apply` from outside tuios, or a restart.
 - `[agents.mail]` `archive` keeps the direct mail that a session's ring drops
   in a file in the state folder, `mail/SESSION.jsonl` under the tuios state
   folder, with mode 0600. The file holds the mail text, so mail is kept on
   disk while the session lives. It is cut at 4 MiB, and one older file is
   kept. Both files are deleted when the session ends. `tuios
   read-agent-messages --archive` reads them. It is true by default. Set it to
-  false to keep mail only in memory. A file change turns it off at once.
+  false to keep mail only in memory: tuios then writes no mail text to the disk,
+  so a restart or a crash loses all mail. A file change turns it off at once.
   Turning it on again waits for `tuios config apply` from outside tuios, or a
   restart.
 - `[agents.mail]` `questions_to_parent` sends a question from a child agent
@@ -4045,11 +4094,23 @@ ready_timeout = 180000
   mail first, and lets the parent answer it with `tuios respond`. With it off
   nothing is mailed, and the parent has no right to answer. The Inbox
   shows the question as "With the parent agent" for 10 minutes, and does not
-  count it or alert on it. After that, it is a normal Inbox item. It is true by
+  count it or alert on it. The time is 60 seconds when the parent works. When the
+  parent cannot hear, you get the question at once. That is so when it has ended,
+  waits on a prompt of its own, or gets no typed mail. After that time, it is a
+  normal Inbox item. It is true by
   default. Set it to false to send every such question to the Inbox at once.
   A file change turns it off at once. Turning it on again waits for `tuios
   config apply` from outside tuios, or a restart. An approval of a child agent
-  always goes to the person, and no pane can answer it.
+  goes to the person, and its parent gets one line that says so. No pane can
+  answer it, unless the person lets the lead with `tuios set-lead-answers`.
+  Then the same times apply to it.
+- `[agents.mail]` `news` says which agent gets mail when an agent that it
+  started finishes a turn, stops, goes silent or ends. `parent` is the agent that
+  started it. `root` also tells the first agent of the chain. `off` tells none,
+  and then `tuios start-agent --news` changes nothing. `parent` is the default.
+  A file change that sends less applies at once. A change that sends more waits
+  for `tuios config apply` from outside tuios, or a restart. See
+  [News of an agent](AGENT_STATE.md#news-of-an-agent-for-the-agent-that-started-it).
 - `[agents.presets.NAME]` names a `tuios start-agent --preset NAME`: the
   agent, and any of `cwd`, `args`, `add_dirs`, `grants`, `model`, `effort`,
   `permission_mode`, `env` (each `NAME=VALUE`), `after_ready` and
@@ -4073,10 +4134,26 @@ ready_timeout = 180000
   `tuios review`, review-stage, fan compare and `tuios fan diff`, which never
   read such a file: review lists it as not read. Reading one would copy it
   into the repository's object store, and through a clean filter such as Git
-  LFS's into that store too, on every read. The daemon reads these at start
-  and again when the file changes. See [Turn checkpoints](AGENT_STATE.md#turn-checkpoints).
+  LFS's into that store too, on every read. Review never reads a file larger
+  than 50 MB, tracked or not, whatever this limit is. The daemon reads these at
+  start and again when the file changes. See [Turn checkpoints](AGENT_STATE.md#turn-checkpoints).
 
-One rail option goes with them: [`appearance.sidebar.agent_rest_fold`](config-options.md#appearance.sidebar.agent_rest_fold), how long
+[`appearance.sidebar.done_hold`](config-options.md#appearance.sidebar.done_hold) keeps the done mark on the agent row after you focus a pane.
+The timer starts when the turn ends. For example, if you focus the pane after
+50 minutes, the setting below keeps the mark for another 10 minutes.
+Focusing the pane again does not restart the timer.
+
+The hold applies only to the Agents section. The row stays visible until
+the hold ends, even if other rows fold sooner. Unread counts and sorting
+stay the same. Unread turns keep the mark until you see them.
+Use `"off"` (the default) or a zero duration to disable the hold.
+
+```toml
+[appearance.sidebar]
+done_hold = "1h"
+```
+
+[`appearance.sidebar.agent_rest_fold`](config-options.md#appearance.sidebar.agent_rest_fold) sets how long
 an agent row rests (idle, unknown, or done and already seen) before the rail
 folds it into one line, as a duration such as `1h` (the default) or `off`. The
 settings page shows it on its Sidebar tab once an agent has been seen. The
@@ -4360,6 +4437,7 @@ allow = ["list", "mail"]
 | `list` | Read: sessions, windows, captures, screenshots, agent state, the Inbox, prompts, waits and the event stream. It also gives a live stream of the bytes of any pane (`stream-pane`). |
 | `mail` | Send and read agent mail, and use the stash. |
 | `open` | Start processes: sessions, windows, worktrees, fans, `start-agent`, clones of a repository by its URL, and panes this machine runs for it. |
+| `preview` | Open the web pages of panes: connect to a port of the loopback that a program in a pane listens on now. The program that accepts the connection must also run in a pane. It starts nothing, and it reaches no program outside the panes, also when that program shares the port. `open` includes it, and reaches any port of the loopback. The Preview of the phone app needs it, together with `list`. |
 | `write` | Change what is here: type into panes, `run` a line at a prompt, close and move windows, set options, layouts and names, report agent state, and attach. The person at a client attached over the link may also dismiss, snooze and settle Inbox items. Also read a worktree's work out with `bundle-worktree` (`tuios worktree pull`), since a machine that may type into a shell here can read those files already. |
 | `respond` | Answer for the person: prompts, held approvals, `ask-human` questions, and passing on held mail. A dismiss of a held approval or an `ask-human` question needs it too, because the dismiss ends the question. Also type into a pane that waits on a prompt, from a pane on the other machine. The person on the other machine, outside every pane, needs only `write` for that. |
 | `transcripts` | Read the conversation of an agent here, from the person's own client attached over the link. The client must send the nonce of its attach: an agent in a pane, a link the other machine did not vouch for, and a caller with no nonce are refused. `respond` includes it. |
@@ -4367,7 +4445,10 @@ allow = ["list", "mail"]
 | `files` | Read and write files here with the file verbs: a file's bytes, copies in and out (`transfer-start` on the other machine), new folders, moves and removes. It is apart from `write`, so you can stop one machine's copies and keep its typing. A write that arrives over the link lands only in the folders of `files_roots` (the receive folder unless you add more, see below), and the drop folder for dropped files, never in `~/.ssh`, `~/.gnupg`, credentials, shell start files, login items or tuios's own config, whatever `allow` and `files_roots` say. A read never returns keys or credentials. It also lets a window here that the other machine draws show kitty images that a program names by path (`kitten icat --transfer-mode=file`): this machine reads the file under the same read rules and `files_read_roots`, and sends the bytes. See [protocol.md](protocol.md#files-and-transfers). |
 
 With no table, a machine may `list`, `mail`, `open`, `write`, `files`,
-`transcripts` and `x11`. `respond` is opt-in. A table that sets `allow`
+`transcripts` and `x11`. `respond` is opt-in. When you act on another machine
+and it refuses, tuios asks there, and Yes in that dialog adds the word to `allow`
+(see [An agent asks you for access](AGENT_STATE.md#an-agent-asks-you-for-access)).
+A table that sets `allow`
 without `x11` refuses X11 forwarding to that machine. Relaying on to this machine's own hosts needs the five capabilities a
 link had before `files` (`list`, `mail`, `open`, `write`, `respond`), because
 the next machine sees the relay as coming from this one; a table written for an
@@ -4949,7 +5030,7 @@ Pastes, notifications, OSC 66 text and link addresses lose their control charact
 
 `[appearance.sidebar]` configures the rail at the side of the screen.
 
-These options are in the [option reference](config-options.md): [`appearance.sidebar.enabled`](config-options.md#appearance.sidebar.enabled), [`appearance.sidebar.per_session`](config-options.md#appearance.sidebar.per_session), [`appearance.sidebar.position`](config-options.md#appearance.sidebar.position), [`appearance.sidebar.width`](config-options.md#appearance.sidebar.width), [`appearance.sidebar.background`](config-options.md#appearance.sidebar.background), [`appearance.sidebar.cursor_background`](config-options.md#appearance.sidebar.cursor_background), [`appearance.sidebar.agent_rest_fold`](config-options.md#appearance.sidebar.agent_rest_fold), [`appearance.sidebar.subagent_rows`](config-options.md#appearance.sidebar.subagent_rows), [`appearance.sidebar.subagent_collapse`](config-options.md#appearance.sidebar.subagent_collapse), [`appearance.sidebar.subagent_fields`](config-options.md#appearance.sidebar.subagent_fields), [`appearance.sidebar.subagent_max_rows`](config-options.md#appearance.sidebar.subagent_max_rows), [`appearance.sidebar.subagent_hide_finished`](config-options.md#appearance.sidebar.subagent_hide_finished), [`appearance.sidebar.header_case`](config-options.md#appearance.sidebar.header_case), [`appearance.sidebar.sections`](config-options.md#appearance.sidebar.sections), [`appearance.sidebar.show_glyphs`](config-options.md#appearance.sidebar.show_glyphs), [`appearance.sidebar.show_counts`](config-options.md#appearance.sidebar.show_counts), [`appearance.sidebar.files_button`](config-options.md#appearance.sidebar.files_button), [`appearance.sidebar.show_numbers`](config-options.md#appearance.sidebar.show_numbers), [`appearance.sidebar.marquee`](config-options.md#appearance.sidebar.marquee), [`appearance.sidebar.tooltips`](config-options.md#appearance.sidebar.tooltips), [`appearance.sidebar.file_icons`](config-options.md#appearance.sidebar.file_icons), [`appearance.sidebar.file_icon_colors`](config-options.md#appearance.sidebar.file_icon_colors), [`appearance.sidebar.folder_click`](config-options.md#appearance.sidebar.folder_click), [`appearance.sidebar.file_actions`](config-options.md#appearance.sidebar.file_actions), [`appearance.sidebar.file_delete`](config-options.md#appearance.sidebar.file_delete), [`appearance.sidebar.editor`](config-options.md#appearance.sidebar.editor).
+These options are in the [option reference](config-options.md): [`appearance.sidebar.enabled`](config-options.md#appearance.sidebar.enabled), [`appearance.sidebar.per_session`](config-options.md#appearance.sidebar.per_session), [`appearance.sidebar.position`](config-options.md#appearance.sidebar.position), [`appearance.sidebar.width`](config-options.md#appearance.sidebar.width), [`appearance.sidebar.background`](config-options.md#appearance.sidebar.background), [`appearance.sidebar.cursor_background`](config-options.md#appearance.sidebar.cursor_background), [`appearance.sidebar.agent_rest_fold`](config-options.md#appearance.sidebar.agent_rest_fold), [`appearance.sidebar.done_hold`](config-options.md#appearance.sidebar.done_hold), [`appearance.sidebar.subagent_rows`](config-options.md#appearance.sidebar.subagent_rows), [`appearance.sidebar.subagent_collapse`](config-options.md#appearance.sidebar.subagent_collapse), [`appearance.sidebar.subagent_fields`](config-options.md#appearance.sidebar.subagent_fields), [`appearance.sidebar.subagent_max_rows`](config-options.md#appearance.sidebar.subagent_max_rows), [`appearance.sidebar.subagent_hide_finished`](config-options.md#appearance.sidebar.subagent_hide_finished), [`appearance.sidebar.header_case`](config-options.md#appearance.sidebar.header_case), [`appearance.sidebar.sections`](config-options.md#appearance.sidebar.sections), [`appearance.sidebar.show_glyphs`](config-options.md#appearance.sidebar.show_glyphs), [`appearance.sidebar.show_counts`](config-options.md#appearance.sidebar.show_counts), [`appearance.sidebar.files_button`](config-options.md#appearance.sidebar.files_button), [`appearance.sidebar.show_numbers`](config-options.md#appearance.sidebar.show_numbers), [`appearance.sidebar.marquee`](config-options.md#appearance.sidebar.marquee), [`appearance.sidebar.tooltips`](config-options.md#appearance.sidebar.tooltips), [`appearance.sidebar.file_icons`](config-options.md#appearance.sidebar.file_icons), [`appearance.sidebar.file_icon_colors`](config-options.md#appearance.sidebar.file_icon_colors), [`appearance.sidebar.folder_click`](config-options.md#appearance.sidebar.folder_click), [`appearance.sidebar.file_actions`](config-options.md#appearance.sidebar.file_actions), [`appearance.sidebar.file_delete`](config-options.md#appearance.sidebar.file_delete), [`appearance.sidebar.editor`](config-options.md#appearance.sidebar.editor).
 
 Deprecated keys still load: `show_windows`, `show_agents` and `workspaces` in this table, and the flat `sidebar_*` keys in `[appearance]`. They are folded into the current keys when the file is read.
 
@@ -5771,8 +5852,8 @@ open_programs = false   # let the system app open a program or a script
 - `Copy to this machine` shows the size before the copy starts. You can
   cancel the copy in the transfers panel. A cancelled copy leaves no file.
 - `Open with system app` copies the file into a private cache folder. Only
-  you can read it. The oldest copies go when the cache is full.
-  `tuios transfers clear-opened` deletes all the copies.
+  you can read it. When the cache fills, tuios removes the oldest unchanged copies.
+  `tuios transfers clear-opened` keeps edited copies.
 - The copy is read-only, so an app here cannot save a change that never
   goes back to the file on the other machine. Set `read_only = false` to
   make the copies writable. A change to a copy stays here in both cases.
@@ -5813,6 +5894,19 @@ These options are in the [option reference](config-options.md): [`scratch.width`
 
 The old `session` key is no longer used. TUIOS ignores it, and the config warnings tell you to remove it.
 
+## The `[awake]` table
+
+`[awake]` sets how this client shows keep awake. The mode is `keep_awake` in [`[daemon]`](#the-daemon-table).
+
+```toml
+[awake]
+animation = true   # a short coffee animation when you turn keep awake on
+```
+
+Calm mode and `appearance.motion = "none"` skip the animation. Any key or click stops it, and the key or click still does its work.
+
+These options are in the [option reference](config-options.md): [`awake.animation`](config-options.md#awake.animation).
+
 ## The `[pip]` table
 
 `[pip]` sets the size and the first place of the picture-in-picture view.
@@ -5827,6 +5921,32 @@ corner = "bottom-center" # or a corner, or top-center
 See [Picture in picture](SESSIONS.md#picture-in-picture).
 
 These options are in the [option reference](config-options.md): [`pip.width`](config-options.md#pip.width), [`pip.height`](config-options.md#pip.height), [`pip.corner`](config-options.md#pip.corner).
+
+## The `[style]` table
+
+`[style]` sets the style of menus, popups, dialogs, pickers and toasts. `preset` picks a whole style. Each other key changes one part of the preset. An empty key keeps the part of the preset.
+
+```toml
+[style]
+preset = "card"       # card, hairline, slab or classic
+border = ""           # none, hairline, rounded or spine
+selection = ""        # fill, bar, text or pill
+separators = ""       # dashed, solid or blank
+padding = ""          # compact, normal or roomy
+keys = ""             # text or chips
+title = ""            # tab, edge, accent or plain
+```
+
+- `card` draws one tone a step off the ground, with no border. The title is a small tab. The command palette shows shortcuts as text. Dashed lines split the groups.
+- `hairline` draws the ground in a thin round frame. The title sits in the top edge. An accent bar marks the selected row.
+- `slab` draws a raised panel two steps off the ground. A pill marks the selected row. Blank rows split the groups.
+- `classic` draws the panels as tuios drew them before styles. A `›` marks the selected row.
+
+The Style tab in Settings shows a menu, a picker, a dialog and a toast in the current style, under the rows. A change shows at once and goes to `[style]`.
+
+When `appearance.frame_panels` or `appearance.screen_reader` is on, the panels keep the classic look: a frame around each panel, and a `›` on the selected row. At 16 colors the panels keep the classic look too.
+
+These options are in the [option reference](config-options.md): [`style.preset`](config-options.md#style.preset), [`style.border`](config-options.md#style.border), [`style.selection`](config-options.md#style.selection), [`style.separators`](config-options.md#style.separators), [`style.padding`](config-options.md#style.padding), [`style.keys`](config-options.md#style.keys), [`style.title`](config-options.md#style.title).
 
 ## The `[paste_buffers]` table
 
@@ -6128,7 +6248,8 @@ test_patterns = ["go test", "pytest"]
 max = 8                                 # at most 64
 
 [agents.mail]
-wake = true                             # type one line into an idle agent with unread mail
+wake = true                             # type unread mail into an idle agent
+allow_commands = true                   # let an agent read and send its mail without a question
 
 [agents.checkpoints]
 enabled = true
@@ -6136,7 +6257,7 @@ keep = 50                               # at most 1000
 max_untracked_mb = 50                   # a negative value means no limit
 ```
 
-These options are in the [option reference](config-options.md): [`agents.approvals.enabled`](config-options.md#agents.approvals.enabled), [`agents.approvals.hold_seconds`](config-options.md#agents.approvals.hold_seconds), [`agents.approvals.hold_plans`](config-options.md#agents.approvals.hold_plans), [`agents.approvals.risk.builtin`](config-options.md#agents.approvals.risk.builtin), [`agents.approvals.risk.panes_may_allow`](config-options.md#agents.approvals.risk.panes_may_allow), [`agents.approvals.risk.rule`](config-options.md#agents.approvals.risk.rule), [`agents.permissions.mode`](config-options.md#agents.permissions.mode), [`agents.permissions.grants`](config-options.md#agents.permissions.grants), [`agents.recap.mode`](config-options.md#agents.recap.mode), [`agents.recap.away`](config-options.md#agents.recap.away), [`agents.recap.test_patterns`](config-options.md#agents.recap.test_patterns), [`agents.queue.max`](config-options.md#agents.queue.max), [`agents.mail.wake`](config-options.md#agents.mail.wake), [`agents.mail.questions_to_parent`](config-options.md#agents.mail.questions_to_parent), [`agents.mail.archive`](config-options.md#agents.mail.archive), [`agents.checkpoints.enabled`](config-options.md#agents.checkpoints.enabled), [`agents.checkpoints.keep`](config-options.md#agents.checkpoints.keep), [`agents.checkpoints.max_untracked_mb`](config-options.md#agents.checkpoints.max_untracked_mb), [`agents.presets.NAME`](config-options.md#agents.presets.NAME).
+These options are in the [option reference](config-options.md): [`agents.approvals.enabled`](config-options.md#agents.approvals.enabled), [`agents.approvals.hold_seconds`](config-options.md#agents.approvals.hold_seconds), [`agents.approvals.hold_plans`](config-options.md#agents.approvals.hold_plans), [`agents.approvals.risk.builtin`](config-options.md#agents.approvals.risk.builtin), [`agents.approvals.risk.panes_may_allow`](config-options.md#agents.approvals.risk.panes_may_allow), [`agents.approvals.risk.rule`](config-options.md#agents.approvals.risk.rule), [`agents.permissions.mode`](config-options.md#agents.permissions.mode), [`agents.permissions.grants`](config-options.md#agents.permissions.grants), [`agents.recap.mode`](config-options.md#agents.recap.mode), [`agents.recap.away`](config-options.md#agents.recap.away), [`agents.recap.test_patterns`](config-options.md#agents.recap.test_patterns), [`agents.queue.max`](config-options.md#agents.queue.max), [`agents.mail.wake`](config-options.md#agents.mail.wake), [`agents.mail.allow_commands`](config-options.md#agents.mail.allow_commands), [`agents.mail.questions_to_parent`](config-options.md#agents.mail.questions_to_parent), [`agents.mail.archive`](config-options.md#agents.mail.archive), [`agents.checkpoints.enabled`](config-options.md#agents.checkpoints.enabled), [`agents.checkpoints.keep`](config-options.md#agents.checkpoints.keep), [`agents.checkpoints.max_untracked_mb`](config-options.md#agents.checkpoints.max_untracked_mb), [`agents.presets.NAME`](config-options.md#agents.presets.NAME).
 
 After turning on `approvals.enabled`, run `tuios integration install` for that harness again, so its hook is the version that waits. The grants are `read`, `write`, `fan`, `respond`, `files` and `admin`. See [What a pane may do](AGENT_STATE.md#what-a-pane-may-do).
 

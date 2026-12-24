@@ -181,12 +181,16 @@ func (p *PTY) noteLeadOwner(owner string) {
 }
 
 func (p *PTY) leadLeaseLocked() (paneLease, bool) {
-	if p.leadOwner == "" || p.noClients.Load() {
+	if p.leadOwner == "" {
 		return paneLease{}, false
 	}
+	detached := p.noClients.Load()
 	var lead paneLease
 	found := false
 	for _, l := range p.leases {
+		if detached && l.fit && !l.yield {
+			return paneLease{}, false
+		}
 		if l.yield && l.owner == p.leadOwner && l.width > 0 && l.height > 0 {
 			if !found || l.width*l.height > lead.width*lead.height {
 				lead = l

@@ -140,7 +140,7 @@ func (m *OS) applyFilesGitRoots(msg filesGitRootsMsg) tea.Cmd {
 			cmds = append(cmds, m.filesGitRead(root))
 		}
 	}
-	return tea.Batch(append(cmds, m.filesGitWatch())...)
+	return batchCmds(append(cmds, m.filesGitWatch())...)
 }
 
 func (m *OS) filesGitRead(root string) tea.Cmd {
@@ -210,7 +210,7 @@ func (m *OS) applyFilesGit(msg filesGitMsg) tea.Cmd {
 	}
 	g.draw++
 	m.explorer.gen++
-	return tea.Batch(next, m.filesGitWatch())
+	return batchCmds(next, m.filesGitWatch())
 }
 
 func filesGitMarks(d *reviewDiffResult) (map[string]filesGitMark, map[string]bool) {
@@ -360,7 +360,7 @@ func (m *OS) applyFilesGitChanged(msg filesGitChangedMsg) tea.Cmd {
 	for root := range g.repos {
 		cmds = append(cmds, m.filesGitRead(root))
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) filesGitStop() {

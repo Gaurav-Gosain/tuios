@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"os"
 	"runtime"
 	"slices"
@@ -62,7 +61,7 @@ type WorktreeSetup struct {
 	StartedAt  int64 `json:"started_at,omitempty"`
 	FinishedAt int64 `json:"finished_at,omitempty"`
 	// Tail is the last lines of the setup's screen, at most four.
-	Tail []string `json:"tail,omitempty"`
+	Tail []string `json:"tail,omitempty" wire:"lines"`
 	// Agent is the agent stage: waiting, started or not_started.
 	Agent string `json:"agent,omitempty"`
 	// Shell says what starts after the setup is a shell, not an agent.
@@ -140,7 +139,7 @@ func (t *worktreeSetups) applyConfig(cmd string, async, byPerson bool) bool {
 		t.setConfig(cmd, async)
 		return true
 	}
-	log.Printf("[worktree] The new setup command in config.toml waits for tuios config apply from outside tuios, or a daemon restart. The setup in force stays.")
+	logPrintf("[worktree] The new setup command in config.toml waits for tuios config apply from outside tuios, or a daemon restart. The setup in force stays.")
 	return false
 }
 
@@ -210,6 +209,7 @@ read -r _
 exit "$s"`
 
 type setupLaunch struct {
+	opener  *paneOpener
 	sess    *Session
 	info    *WorktreeInfo
 	created bool
@@ -250,7 +250,7 @@ func (d *Daemon) startWorktreeSetup(l setupLaunch) (WindowState, error) {
 	none := Grants(0)
 	sessionID := l.sess.ID
 	onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
-	win, err := l.sess.AddDaemonWindowWith(NewWindowOptions{
+	win, err := d.startWindow(l.opener, l.sess, NewWindowOptions{
 		Name:       worktreeSetupWindow,
 		Cwd:        l.info.Path,
 		Command:    argv,
@@ -600,32 +600,4 @@ func (s *Session) setWorktreeSetupAgent(stage string) {
 		}
 		return nil
 	})
-}
-
-func (d *Daemon) startedByLater(cs *connState) func(window string) {
-	ref := d.callerPaneRef(cs)
-	depth := 0
-	if ref != nil {
-		depth = d.paneChainDepth(ref.Window) + 1
-	}
-	return func(window string) {
-		if ref == nil || window == "" || ref.Window == window {
-			return
-		}
-		if sess := d.sessionHoldingWindow(window); sess != nil {
-			sess.setStartedBy(window, ref, depth)
-		}
-	}
-}
-
-var setupParams = []verbParam{
-	{Name: "setup", Type: "string"},
-	{Name: "setup_async", Type: "bool"},
-}
-
-var setupReturns = []verbParam{
-	{Name: "setup", Type: "object"},
-	{Name: "setup_window_id", Type: "string"},
-	{Name: "setup_error", Type: "string"},
-	{Name: "agent_pending", Type: "bool"},
 }

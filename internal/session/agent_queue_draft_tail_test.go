@@ -2,11 +2,16 @@ package session
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"slices"
+	"strings"
 	"testing"
 
 	"tuios.dev/vt"
 )
+
+const tailShownAllocsEnv = "TUIOS_TEST_TAIL_SHOWN_ALLOCS"
 
 func tailShownWrite(p *PTY, s string) {
 	p.terminalMu.Lock()
@@ -34,9 +39,17 @@ func TestTailShownAllocatesOnce(t *testing.T) {
 		t.Fatalf("tailShown(10) = %q, %q, want %q, %q", tail, shown, wantTail, wantShown)
 	}
 
-	got := testing.AllocsPerRun(50, func() { _, _ = p.tailShown(10) })
-	if got > 10 {
-		t.Errorf("tailShown(10) on a 120x40 screen allocates %v times, want at most 10", got)
+	if os.Getenv(tailShownAllocsEnv) != "" {
+		got := testing.AllocsPerRun(50, func() { _, _ = p.tailShown(10) })
+		if got > 10 {
+			t.Errorf("tailShown(10) on a 120x40 screen allocates %v times, want at most 10", got)
+		}
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestTailShownAllocatesOnce$", "-test.v")
+	cmd.Env = append(os.Environ(), tailShownAllocsEnv+"=1")
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: TestTailShownAllocatesOnce") {
+		t.Errorf("the allocation count in its own process: %v\n%s", err, out)
 	}
 
 	tailShownWrite(p, "\x1b[36;1HDONE READING")

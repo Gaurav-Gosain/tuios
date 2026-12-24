@@ -26,6 +26,14 @@ func (m *OS) popSettingsPage() bool {
 	if n == 0 {
 		return false
 	}
+	if m.trustedRepos.confirm != "" && m.settingsPages[n-1].title == trustedReposPageTitle {
+		m.trustedRepos.confirm = ""
+		return true
+	}
+	if m.accessList.confirm != "" && m.settingsPages[n-1].title == accessPageTitle {
+		m.accessList.confirm = ""
+		return true
+	}
 	m.leaveSettingsPage()
 	m.settingsList = m.settingsPages[n-1].back
 	m.settingsPages = m.settingsPages[:n-1]

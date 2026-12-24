@@ -19,7 +19,7 @@ type flags struct {
 func newFlags(name, use, about string, io IO) *flags {
 	fs := &flags{FlagSet: flag.NewFlagSet(name, flag.ContinueOnError), use: use, about: about, io: io}
 	fs.SetOutput(io.Err)
-	fs.accent = fs.String("accent", "", "the accent colour, such as #e0af68 (default: KIT_ACCENT, else blue)")
+	fs.accent = fs.String("accent", "", "the accent color, such as #e0af68 (default: KIT_ACCENT, else blue)")
 	fs.Usage = func() {
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s\n\nUsage:\n  %s %s\n\nFlags:\n", about, io.prog, use)
@@ -40,6 +40,15 @@ func (fs *flags) parse(args []string) (int, bool) {
 		return Usage, false
 	}
 	return 0, true
+}
+
+func (fs *flags) parseFiles(args []string) (files []string, code int, ok bool) {
+	for {
+		if code, ok = fs.parse(args); !ok || fs.NArg() == 0 {
+			return files, code, ok
+		}
+		files, args = append(files, fs.Arg(0)), fs.Args()[1:]
+	}
 }
 
 func (fs *flags) open(h int) (*term.Host, int, bool) {

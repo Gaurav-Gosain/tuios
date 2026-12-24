@@ -1,30 +1,34 @@
 package mosaic
 
+import "sync"
+
 var (
 	halfGlyphs     = []rune{' ', '▀', '▄', '█'}
 	quadrantGlyphs = []rune{
 		' ', '▘', '▝', '▀', '▖', '▌', '▞', '▛',
 		'▗', '▚', '▐', '▜', '▄', '▙', '▟', '█',
 	}
-	sextantGlyphs = buildSextants()
-	octantGlyphs  = buildOctants()
+	sextantGlyphsOnce = sync.OnceValue(buildSextants)
+	octantGlyphsOnce  = sync.OnceValue(buildOctants)
 )
 
 func glyphStrings(k Kind) []string {
-	if int(k) >= len(glyphStringTables) {
+	tables := glyphStringTablesOnce()
+	if int(k) >= len(tables) {
 		return nil
 	}
-	return glyphStringTables[k]
+	return tables[k]
 }
 
-var glyphStringTables = func() (t [Octant + 1][]string) {
+var glyphStringTablesOnce = sync.OnceValue(func() *[Octant + 1][]string {
+	var t [Octant + 1][]string
 	for k := Half; k <= Octant; k++ {
 		for _, r := range glyphTable(k) {
 			t[k] = append(t[k], string(r))
 		}
 	}
-	return t
-}()
+	return &t
+})
 
 func glyphTable(k Kind) []rune {
 	switch k {
@@ -33,9 +37,9 @@ func glyphTable(k Kind) []rune {
 	case Quadrant:
 		return quadrantGlyphs
 	case Sextant:
-		return sextantGlyphs
+		return sextantGlyphsOnce()
 	case Octant:
-		return octantGlyphs
+		return octantGlyphsOnce()
 	}
 	return nil
 }
@@ -93,7 +97,7 @@ func buildOctants() []rune {
 // because its embedded font has none of these glyphs. ok is false for any
 // other rune, the blocks of U+2580..U+259F included.
 func Shape(r rune) (gx, gy int, mask uint8, ok bool) {
-	s, ok := shapes[r]
+	s, ok := shapesOnce()[r]
 	return s.gx, s.gy, s.mask, ok
 }
 
@@ -102,7 +106,7 @@ type shape struct {
 	mask   uint8
 }
 
-var shapes = func() map[rune]shape {
+var shapesOnce = sync.OnceValue(func() map[rune]shape {
 	m := map[rune]shape{}
 	add := func(table []rune, gx, gy int) {
 		for mask, r := range table {
@@ -112,7 +116,7 @@ var shapes = func() map[rune]shape {
 			m[r] = shape{gx: gx, gy: gy, mask: uint8(mask)}
 		}
 	}
-	add(sextantGlyphs, 2, 3)
-	add(octantGlyphs, 2, 4)
+	add(sextantGlyphsOnce(), 2, 3)
+	add(octantGlyphsOnce(), 2, 4)
 	return m
-}()
+})

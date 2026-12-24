@@ -135,9 +135,18 @@ func (d *tableDemo) Update(ev ui.Event) ui.Action {
 	return ui.Action{}
 }
 
+var (
+	tableColItems = [2]layout.Item{{Min: 40, Grow: 3, Priority: 3}, {Min: 28, Max: 48, Grow: 2, Priority: 1}}
+	treeColItems  = [3]layout.Item{{Min: 30, Max: 48, Grow: 2, Priority: 3}, {Min: 26, Max: 36, Grow: 1, Priority: 1}, {Min: 24, Grow: 1, Priority: 2}}
+	tabsNotes     = []string{"Left and right, or 1 to 9, pick a tab.", "The pill slides to it.", "Arrows show tabs that do not fit."}
+	scrollCols    = [2]layout.Item{{Min: 30, Grow: 1, Priority: 2}, {Min: 30, Grow: 1, Priority: 1}}
+	splitRows     = [2]layout.Item{{Min: 7, Max: 12, Grow: 1, Priority: 2}, {Min: 6, Grow: 1, Priority: 1}}
+	splitCols     = [3]layout.Item{{Min: 22, Grow: 1, Priority: 3}, {Min: 22, Grow: 1, Priority: 2}, {Min: 22, Grow: 1, Priority: 1}}
+)
+
 func (d *tableDemo) Draw(f *ui.Frame, r cell.Rect) {
 	shotHover(f, d.main.ID.Sub(4))
-	d.cols = layout.Row(layout.Inset(r, 0, 2, 0, 2), 2, []layout.Item{{Min: 40, Grow: 3, Priority: 3}, {Min: 28, Max: 48, Grow: 2, Priority: 1}}, d.cols)
+	d.cols = layout.Row(layout.Inset(r, 0, 2, 0, 2), 2, tableColItems[:], d.cols)
 	A := d.cols[0]
 	A.H = min(A.H, len(runs)+6)
 	prev := kit.Card(f, A, token.Surface)
@@ -148,7 +157,8 @@ func (d *tableDemo) Draw(f *ui.Frame, r cell.Rect) {
 		return
 	}
 	n := paraRows(d.cols[1].W-4, tableNotes)
-	d.rows = layout.Column(d.cols[1], 2, []layout.Item{{Min: 7, Max: 14, Grow: 1, Priority: 2}, {Min: n, Max: n, Priority: 1}}, d.rows)
+	rowItems := [2]layout.Item{{Min: 7, Max: 14, Grow: 1, Priority: 2}, {Min: n, Max: n, Priority: 1}}
+	d.rows = layout.Column(d.cols[1], 2, rowItems[:], d.rows)
 	if B := d.rows[0]; !B.Empty() {
 		prev = kit.Card(f, B, token.Surface)
 		title(f, B, "Narrow", "no focus")
@@ -225,9 +235,7 @@ func (d *treeDemo) Update(ev ui.Event) ui.Action {
 
 func (d *treeDemo) Draw(f *ui.Frame, r cell.Rect) {
 	shotHover(f, d.tree.ID.Sub(3))
-	d.cols = layout.Row(layout.Inset(r, 0, 2, 0, 2), 2, []layout.Item{
-		{Min: 30, Max: 48, Grow: 2, Priority: 3}, {Min: 26, Max: 36, Grow: 1, Priority: 1}, {Min: 24, Grow: 1, Priority: 2},
-	}, d.cols)
+	d.cols = layout.Row(layout.Inset(r, 0, 2, 0, 2), 2, treeColItems[:], d.cols)
 	A := d.cols[0]
 	A.H = min(A.H, 24)
 	prev := kit.Card(f, A, token.Surface)
@@ -287,7 +295,7 @@ func (d *tabsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	f.TextCut(A.X+2, y, "Too many to fit", f.Style(ui.TextMuted, 0), w)
 	d.over.Draw(f, cell.Rect{X: A.X + 2, Y: y + 2, W: min(40, w), H: 1})
 	y += 4
-	para(f, cell.Rect{X: A.X + 2, Y: y, W: w, H: A.Y + A.H - y}, []string{"Left and right, or 1 to 9, pick a tab.", "The pill slides to it.", "Arrows show tabs that do not fit."}, ui.TextMuted)
+	para(f, cell.Rect{X: A.X + 2, Y: y, W: w, H: A.Y + A.H - y}, tabsNotes, ui.TextMuted)
 	f.Restore(prev)
 }
 
@@ -359,9 +367,10 @@ func (d *scrollDemo) Draw(f *ui.Frame, r cell.Rect) {
 	shotHover(f, d.top.ID.Sub(0))
 	in := layout.Inset(r, 0, 2, 0, 2)
 	n := paraRows(in.W-4, scrollNotes)
-	d.rows = layout.Column(in, 2, []layout.Item{{Min: 7, Max: 16, Grow: 1, Priority: 2}, {Min: n, Max: n, Priority: 1}}, d.rows)
-	d.cols = layout.Row(d.rows[0], 2, []layout.Item{{Min: 30, Grow: 1, Priority: 2}, {Min: 30, Grow: 1, Priority: 1}}, d.cols)
-	for i, s := range []*kit.Scroll{&d.log, &d.top} {
+	rowItems := [2]layout.Item{{Min: 7, Max: 16, Grow: 1, Priority: 2}, {Min: n, Max: n, Priority: 1}}
+	d.rows = layout.Column(in, 2, rowItems[:], d.rows)
+	d.cols = layout.Row(d.rows[0], 2, scrollCols[:], d.cols)
+	for i, s := range [2]*kit.Scroll{&d.log, &d.top} {
 		C := d.cols[i]
 		if C.Empty() {
 			continue
@@ -417,10 +426,10 @@ func (d *splitDemo) Update(ev ui.Event) ui.Action {
 func (d *splitDemo) Draw(f *ui.Frame, r cell.Rect) {
 	shotHover(f, d.hover.ID)
 	in := layout.Inset(r, 0, 2, 0, 2)
-	d.rows = layout.Column(in, 2, []layout.Item{{Min: 7, Max: 12, Grow: 1, Priority: 2}, {Min: 6, Grow: 1, Priority: 1}}, d.rows)
-	d.cols = layout.Row(d.rows[0], 2, []layout.Item{{Min: 22, Grow: 1, Priority: 3}, {Min: 22, Grow: 1, Priority: 2}, {Min: 22, Grow: 1, Priority: 1}}, d.cols)
+	d.rows = layout.Column(in, 2, splitRows[:], d.rows)
+	d.cols = layout.Row(d.rows[0], 2, splitCols[:], d.cols)
 	labels := [3]string{"At rest", "Pointer on the handle", "Focused or held"}
-	for i, s := range []*kit.Split{&d.rest, &d.hover, &d.held} {
+	for i, s := range [3]*kit.Split{&d.rest, &d.hover, &d.held} {
 		C := d.cols[i]
 		if C.Empty() {
 			continue
@@ -444,7 +453,11 @@ func (d *splitDemo) Draw(f *ui.Frame, r cell.Rect) {
 	f.Restore(prev)
 }
 
-type statusDemo struct{ bars [4]kit.StatusBar }
+type statusDemo struct {
+	bars     [4]kit.StatusBar
+	colW     [4]int
+	colLabel [4]string
+}
 
 func statusItems() ([]kit.StatusItem, []kit.StatusItem, []kit.StatusItem) {
 	return []kit.StatusItem{
@@ -493,7 +506,11 @@ func (d *statusDemo) Draw(f *ui.Frame, r cell.Rect) {
 			continue
 		}
 		last = w
-		f.Text(in.X, y, itoa(w)+" columns", f.Style(ui.TextMuted, 0), 30)
+		if d.colW[i] != w || d.colLabel[i] == "" {
+			d.colW[i] = w
+			d.colLabel[i] = itoa(w) + " columns"
+		}
+		f.Text(in.X, y, d.colLabel[i], f.Style(ui.TextMuted, 0), 30)
 		C := cell.Rect{X: in.X, Y: y + 2, W: w, H: 1}
 		prev := kit.Card(f, C, token.Surface)
 		d.bars[i].Draw(f, C)

@@ -58,7 +58,7 @@ func debugEnabled() bool {
 
 func debugLog(format string, args ...any) {
 	if debugEnabled() {
-		log.Printf(format, args...)
+		logPrintf(format, args...)
 	}
 }
 
@@ -71,8 +71,12 @@ func debugLog(format string, args ...any) {
 // replaced whole and never changed in place, since copies of a window share
 // it.
 type KeptFlags struct {
-	Harness string   `json:"harness"`
-	Flags   []string `json:"flags,omitempty"`
+	Left      []string `json:"left,omitempty"`
+	SessionID string   `json:"session_id,omitempty"`
+	PID       int      `json:"pid,omitempty"`
+	Start     uint64   `json:"start,omitempty"`
+	Harness   string   `json:"harness"`
+	Flags     []string `json:"flags,omitempty"`
 }
 
 // WindowState represents the serializable state of a window.
@@ -237,7 +241,7 @@ type WindowState struct {
 	// AgentWaitsOn is what the pane's screen says its agent still runs after
 	// its turn, such as "1 background shell" (harness waits_on). It is read
 	// on each screen look and shown only beside done and idle; see
-	// agentWaitsOn.
+	// ShownWaitsOn.
 	AgentWaitsOn string `json:"agent_waits_on,omitempty"`
 	// AgentReason is why the state a reader is shown differs from AgentState,
 	// empty when it does not. The one value is AgentReasonSilent: a pane whose
@@ -285,6 +289,9 @@ type WindowState struct {
 	// AgentSessionID. Daemon-owned. A pointer, because WindowState is copied
 	// by value all over the daemon and this is rarely set.
 	AgentFlags *KeptFlags `json:"agent_flags,omitempty"`
+	// AgentLaunch are the options start-agent gave the pane's agent, for a
+	// resume to give again.
+	AgentLaunch *AgentLaunch `json:"agent_launch,omitempty"`
 	// AgentMeta is what the pane reported about its agent through
 	// set-agent-meta (model, context, cost, a summary), in the order the keys
 	// first arrived. Daemon-owned like AgentState, display only, and cleared
@@ -456,6 +463,11 @@ type WindowState struct {
 	// this copy, and it is saved so a restored pane holds what it held.
 	// Older peers and older state read it as absent, which is the default.
 	Grants []string `json:"grants,omitempty"`
+	// LeadAnswers is which prompts of its own child agents this pane may
+	// answer: startup, tools or both. Only the person sets it, with
+	// set-lead-answers, and a child does not inherit it. Daemon-owned like
+	// Grants. Nil means none.
+	LeadAnswers []string `json:"lead_answers,omitempty"`
 	// StartedBy names the pane whose call created this one: a process in
 	// that pane ran new-window, split-window, start-agent, fan or
 	// new-worktree. Nil when the call came from outside every pane or over a
@@ -468,6 +480,10 @@ type WindowState struct {
 	// pane. Daemon-owned like StartedBy, and saved, so a restored or handed
 	// over pane keeps it. See agent_parent.go.
 	AgentLink *AgentLink `json:"agent_link,omitempty"`
+	// LinkLead is set on an agent pane that an agent on another machine
+	// started over a link: the pane that gets its news. Daemon-owned like
+	// AgentLink, and saved. See agent_news.go.
+	LinkLead *LinkLead `json:"link_lead,omitempty"`
 	// ChainDepth is how many panes lead from a pane nobody started to this
 	// one, along StartedBy: 1 for a pane that such a pane started. Every
 	// pane a pane made counts, a shell too, so a shell in between does not
@@ -480,6 +496,10 @@ type WindowState struct {
 	// Daemon-owned like AgentLink, and saved, so a handed over pane keeps
 	// it. See verb_delegate.go.
 	Delegation *Delegation `json:"delegation,omitempty"`
+	// LostGrants is what a pane held before a change of access that could not be
+	// saved: grant names, or "default". The pane has no access. The Inbox offers
+	// to give it back while this is set. Daemon-owned like Grants, and saved.
+	LostGrants []string `json:"lost_grants,omitempty"`
 }
 
 // Delegation is the record of a task one agent handed to a child agent with
@@ -540,6 +560,9 @@ type AgentLink struct {
 	// Depth is how many links lead from the root to this pane: 1 for a child
 	// of the root. It is at most agentLinkMaxDepth.
 	Depth int `json:"depth"`
+	// News is the --news of the start: parent, root or off. Empty means
+	// [agents.mail] news.
+	News string `json:"news,omitempty"`
 }
 
 // PaneRef names a pane by its session and window id. See daemonclient.PaneRef.
@@ -891,6 +914,10 @@ type SessionState struct {
 	// misinterpreted. Absent (0) means pre-versioning state, which is a
 	// structural subset of the current schema and loads fine.
 	ResurrectionVersion int `json:"resurrection_version,omitempty"`
+	// MessageLog is stamped on every save by a tuios that keeps the message
+	// log. An older tuios drops it, so a file without it was last saved by
+	// one, which may have typed a prompt that the log still holds.
+	MessageLog bool `json:"message_log,omitempty"`
 	// Version counts the daemon-side mutations of this state: every headless
 	// window operation bumps it, a client sync does not. It is the daemon's
 	// answer to "how much have I changed since you last looked", and it is
@@ -1127,6 +1154,8 @@ type PTY struct {
 	quiesced                 bool
 	resumed                  chan struct{}
 	respMu                   sync.Mutex
+	termCloseMu              sync.Mutex
+	termClosed               bool
 	respWake                 chan struct{}
 	vtDone                   chan struct{}
 	frozen                   atomic.Bool
@@ -1182,9 +1211,11 @@ type PTY struct {
 	exitSignal  atomic.Int32
 	closedLive  atomic.Bool
 	keepOpen    *exitNote
+	resumeMu    sync.Mutex
 	closeOnExit bool
 
 	vtWriteChan    chan vtChunk
+	pictures       viewerPictures
 	screenStopped  atomic.Bool
 	recording      atomic.Bool
 	logging        atomic.Bool
@@ -1198,6 +1229,7 @@ type PTY struct {
 	askedW, askedH int
 	leases         map[string]paneLease
 	noClients      atomic.Bool
+	zoomed         bool
 	leadOwner      string
 	leaseAt        time.Time
 	leaseTimer     *time.Timer
@@ -1225,11 +1257,15 @@ type PTY struct {
 	emit func(SessionEvent)
 
 	lastOutput atomic.Int64
+	outputTick atomic.Int64
 
 	textClock textClock
 
-	humanKeyAt atomic.Int64
-	draftWatch atomic.Pointer[func()]
+	humanKeyAt   atomic.Int64
+	humanDraftAt atomic.Int64
+	ownText      atomic.Int64
+	draftWatch   atomic.Pointer[func()]
+	boxSeen      atomic.Pointer[string]
 
 	lastAgentProbe atomic.Int64
 
@@ -1250,11 +1286,14 @@ type PTY struct {
 
 	progStatus         progstatus.Store
 	progStatusDirty    atomic.Bool
+	portHint           atomic.Bool
 	progStatusOriginMu sync.Mutex
 	progStatusOutside  bool
 	resume             *paneResume
 	chunkGroup         atomic.Int64
 	progStatusApplyMu  sync.Mutex
+	statusSeen         bool
+	signInTimer        *time.Timer
 
 	title    atomic.Pointer[string]
 	iconName atomic.Pointer[string]
@@ -1334,6 +1373,8 @@ func (p *PTY) takeAgentProgress() (vt.ProgressState, bool) {
 // Session represents a persistent TUIOS session.
 // The daemon manages PTYs and stores state; the client runs the TUI.
 type Session struct {
+	agentPlacementMu sync.Mutex
+
 	warmNext       warmNext
 	preselect      atomic.Int32
 	layoutCycle    atomic.Int32
@@ -1349,13 +1390,19 @@ type Session struct {
 	optionsWaiting map[string]waitingOption
 
 	// Identity
-	ID        string
-	name      atomic.Pointer[string]
-	persistMu sync.Mutex
-	startDir  atomic.Pointer[string]
+	ID           string
+	name         atomic.Pointer[string]
+	persistMu    sync.Mutex
+	savedVersion int
+	saveFailed   atomic.Bool
+	noSync       atomic.Bool
+	syncOwed     atomic.Bool
+	again        syncRetry
+	startDir     atomic.Pointer[string]
 
 	ptys                     map[string]*PTY
 	ptysMu                   sync.RWMutex
+	spawning                 sync.WaitGroup
 	stopped                  bool
 	reportBgHex, reportFgHex string
 	reportBg, reportFg       color.Color
@@ -1365,6 +1412,7 @@ type Session struct {
 	reportHeld               *heldReportColors
 	tuiClients               atomic.Int32
 	viewers                  sessionViewers
+	zoomSyncMu               sync.Mutex
 
 	cwdCache            map[string]string
 	cwdReadAt           time.Time
@@ -1408,13 +1456,17 @@ type Session struct {
 	focusAskedBy      string
 	movingWindow      string
 
-	stateDirty  wakeLatch
-	saveStale   wakeLatch
-	saverWakes  atomic.Int64
-	wakes       atomic.Pointer[idleWakes]
-	offerProbe  atomic.Pointer[sshOfferProbe]
-	stateWake   chan struct{}
-	stateWakeMu sync.Mutex
+	mustSave      atomic.Uint64
+	didSave       atomic.Uint64
+	savedWindows  atomic.Pointer[[]string]
+	stateDirty    wakeLatch
+	saveStale     wakeLatch
+	saverWakes    atomic.Int64
+	wakes         atomic.Pointer[idleWakes]
+	protocolPanes atomic.Pointer[sync.Map]
+	offerProbe    atomic.Pointer[sshOfferProbe]
+	stateWake     chan struct{}
+	stateWakeMu   sync.Mutex
 
 	eventSink    func(SessionEvent)
 	eventSinkMu  sync.RWMutex
@@ -1469,6 +1521,9 @@ type Session struct {
 	agentHoldMu    sync.Mutex
 
 	idle idleGate
+
+	jobEndMu sync.Mutex
+	jobEnds  map[string]*time.Timer
 
 	agentTurns     map[string]agentTurn
 	completionSeen map[string]uint64
@@ -1644,7 +1699,7 @@ type SessionConfig struct {
 	PaneToken func(windowID string) string
 	grants    *paneGrantTable
 	warm      *warmPool
-	paneLife  *sync.RWMutex
+	paneLife  *paneLifetime
 	history   *HistoryPolicy
 	// Global creates the session as a global one. See SessionState.Global.
 	Global bool
@@ -1847,16 +1902,114 @@ func (s *Session) setName(name string) {
 func (s *Session) persist(state *SessionState) error {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
+	if state != nil && state.Version < s.savedVersion {
+		state = s.ResurrectionState()
+	}
 	if state == nil || state.Name != s.Name() {
 		return nil
 	}
 	if s.holdingCheckpoint() {
 		return nil
 	}
-	state.SessionID = s.ID
-	err := SaveSessionForResurrection(state)
+	err := s.writeStateLocked(state, false)
 	s.saveHistory(state, false)
 	return err
+}
+
+func (s *Session) persistTaken(onLocked func(bool)) (saved, locked bool) {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	path, err := getResurrectionPath(s.Name())
+	sync := !s.noSync.Load()
+	locked = err == nil && lockSavedFile(path, sync)
+	onLocked(locked)
+	s.stateMu.RLock()
+	s.savedVersion = max(s.savedVersion, s.state.Version)
+	s.stateMu.RUnlock()
+	saved = s.persistNowLocked()
+	if err == nil && !saved && locked != sync {
+		s.syncOwed.Store(true)
+		if sync {
+			s.again.later(s.retrySync)
+		}
+	}
+	return saved, locked
+}
+
+func (s *Session) persistNow() bool {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	return s.persistNowLocked()
+}
+
+func (s *Session) persistNowLocked() bool {
+	if s.discardHistory.Load() {
+		return false
+	}
+	state := s.ResurrectionState()
+	if state.Name != s.Name() || s.holdingCheckpoint() {
+		return false
+	}
+	if err := s.writeStateLocked(state, true); err != nil {
+		LogError("Resurrection save for session %q failed: %v", state.Name, err)
+		return false
+	}
+	return true
+}
+
+func (s *Session) syncDoneBy(deadline time.Time) bool {
+	return lockBy(&s.persistMu, deadline)
+}
+
+func (s *Session) syncState() {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	s.syncOwed.Store(true)
+	if s.noSync.Load() {
+		return
+	}
+	path, err := getResurrectionPath(s.Name())
+	if err != nil {
+		LogError("Failed to write the session %q to the disk: %v", s.Name(), err)
+		return
+	}
+	if err := syncSaved(path); err != nil {
+		LogError("Failed to write the session %q to the disk: %v", s.Name(), err)
+		s.again.later(s.retrySync)
+		return
+	}
+	s.syncOwed.Store(false)
+	s.again.done()
+}
+
+func (s *Session) retrySync() {
+	if s.syncOwed.Load() {
+		s.syncState()
+	}
+}
+
+func (s *Session) writeStateLocked(state *SessionState, durable bool) error {
+	state.SessionID = s.ID
+	sync := durable && !s.noSync.Load()
+	err := saveSessionState(state, sync)
+	s.saveFailed.Store(err != nil)
+	if err != nil {
+		return err
+	}
+	switch {
+	case sync:
+		s.syncOwed.Store(false)
+		s.again.done()
+	case durable:
+		s.syncOwed.Store(true)
+	}
+	s.savedVersion = state.Version
+	windows := make([]string, len(state.Windows))
+	for i := range state.Windows {
+		windows[i] = state.Windows[i].ID
+	}
+	s.savedWindows.Store(&windows)
+	return nil
 }
 
 // SetEventSink installs the control-plane event sink for this session. It is
@@ -2039,6 +2192,7 @@ type ptySpawn struct {
 	workspace             int
 	noStartDir            bool
 	keepOpen              bool
+	direct                *directAgent
 	closeOnExit           bool
 	shellIntegration      string
 	cellWidth, cellHeight int
@@ -2066,7 +2220,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 
 	shell, missingShell := s.resolveShell()
 	if missingShell != "" {
-		log.Printf("Warning: configured shell %q not found, using %s", missingShell, shell)
+		logPrintf("Warning: configured shell %q not found, using %s", missingShell, shell)
 	}
 	var hookEnv, hookUnset, hookArgs []string
 	ownShell := len(sp.command) == 0 && sp.host == "" && !sp.waitHost
@@ -2086,7 +2240,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 				if info, err := os.Stat(*ch.Cwd); err == nil && info.IsDir() {
 					startDir = *ch.Cwd
 				} else {
-					log.Printf("[PLUGINS] a spawn hook gave the folder %q, which is not a folder. The pane starts in its own folder", *ch.Cwd)
+					logPrintf("[PLUGINS] a spawn hook gave the folder %q, which is not a folder. The pane starts in its own folder", *ch.Cwd)
 				}
 			}
 			hookEnv, hookUnset = hookVars(ch)
@@ -2104,11 +2258,15 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	}
 
 	s.ptysMu.Lock()
-	defer s.ptysMu.Unlock()
 	if s.stopped {
+		s.ptysMu.Unlock()
 		return nil, errSessionStopped
 	}
+	s.spawning.Add(1)
+	s.ptysMu.Unlock()
+	defer s.spawning.Done()
 
+	installed := false
 	id := uuid.New().String()
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -2123,7 +2281,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 			}
 		}
 		defer func() {
-			if _, ok := s.ptys[id]; !ok {
+			if !installed {
 				table.remove(sp.windowID, id)
 			}
 		}()
@@ -2138,15 +2296,17 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 		err         error
 	)
 	if sp.waitHost {
+		s.ptysMu.RLock()
 		ptyInstance = s.waitingRemotePaneFor(sp.windowID, sp.host, width, height, sp.cwd)
+		s.ptysMu.RUnlock()
 	} else if sp.host != "" {
 		ptyInstance, err = s.openRemotePaneFor(sp.windowID, sp.host, width, height, sp.cwd, sp.command)
 		if err != nil {
 			cancel()
 			return nil, err
 		}
-		if rp, ok := ptyInstance.(*remotePane); ok && s.onRemotePane != nil {
-			s.onRemotePane(sp.windowID, rp)
+		if rp, ok := ptyInstance.(*remotePane); ok {
+			s.remotePaneUp(sp.windowID, rp)
 		}
 	} else {
 		if s.config != nil && s.config.CellSize != nil {
@@ -2228,7 +2388,12 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	} else {
 		terminal = vt.NewWithScrollback(width, height, s.scrollbackLines())
 	}
+	rawLog := newPTYLogger(id)
+	s.ptysMu.Lock()
+	defer s.ptysMu.Unlock()
 	pty := s.installPTY(ctx, cancel, id, ptyInstance, cmd, width, height, sp, terminal)
+	pty.rawLog = rawLog
+	installed = true
 	if cmd != nil {
 		pty.proc = cmd.Process
 		pty.procStart = processStart(cmd.Process)
@@ -2266,13 +2431,13 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		exitedAlone: s.notePaneExitedAlone,
 		ownShell:    len(sp.command) == 0 && !sp.closeOnExit && sp.host == "",
 		debug:       debugEnabled(),
-		rawLog:      newPTYLogger(id),
 		spawnedAt:   time.Now(),
 		cellWidth:   sp.cellWidth,
 		cellHeight:  sp.cellHeight,
 	}
-	if sp.keepOpen {
+	if sp.keepOpen || sp.direct != nil {
 		pty.keepOpen = newExitNote()
+		pty.keepOpen.direct = sp.direct
 	}
 	pty.closeOnExit = sp.closeOnExit
 	if sp.host == "" {
@@ -2287,7 +2452,7 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		owner := pty.owner()
 		owner.emit(ev)
 		if ev.Type == EventWindowExit {
-			go owner.endAgentOnExit(sp.windowID)
+			go owner.endAgentOnExit(sp.windowID, id)
 		}
 		if bit := paneMarkBit(ev.Type); bit != 0 && pty.raisePaneMark(bit) {
 			owner.notePaneMark(id, sp.windowID, bit)
@@ -3273,7 +3438,9 @@ func (s *Session) unlockState() {
 }
 
 func (s *Session) emitLifecycleLocked(before lifecycleSnapshot) {
-	events := diffLifecycle(before, snapshotLifecycle(s.state))
+	after := snapshotLifecycle(s.state)
+	s.noteZoomLocked(before, after)
+	events := diffLifecycle(before, after)
 	events = append(events, releasedTaskEvents(s, s.state, events, time.Now().UnixNano())...)
 	moving := s.movingWindow
 	events = append(events, endedConversations(before, events, moving, s.Name())...)
@@ -3298,7 +3465,7 @@ func (s *Session) Stop() {
 	}
 	final := s.ResurrectionState()
 	if s.holdingCheckpoint() {
-		log.Printf("Session %q keeps its last saved layout: panes were killed by a signal just before the stop", s.Name())
+		logPrintf("Session %q keeps its last saved layout: panes were killed by a signal just before the stop", s.Name())
 	} else {
 		if err := s.persist(final); err != nil {
 			LogError("Final resurrection save for session %q failed, it will not come back: %v", s.Name(), err)
@@ -3317,8 +3484,11 @@ func (s *Session) Stop() {
 
 	defer s.holdPaneLife()()
 	s.ptysMu.Lock()
-	defer s.ptysMu.Unlock()
 	s.stopped = true
+	s.ptysMu.Unlock()
+	s.spawning.Wait()
+	s.ptysMu.Lock()
+	defer s.ptysMu.Unlock()
 
 	for id, pty := range s.ptys {
 		_ = pty.Close()
@@ -3492,6 +3662,7 @@ func (s *Session) windowSummaries() []WindowSummary {
 			Title:         title,
 			AgentState:    string(w.ShownAgentState()),
 			AgentReason:   w.AgentReason,
+			AgentWaitsOn:  w.ShownWaitsOn(),
 			AgentStateAt:  w.AgentStateAt,
 			AgentHarness:  w.AgentHarness,
 			AgentMessage:  w.AgentMessage,
@@ -3628,6 +3799,9 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 	env = append(env, "TUIOS_ENV=1")
 	if s.config != nil && s.config.SocketPath != "" {
 		env = append(env, envvars.Socket+"="+s.config.SocketPath)
+		if ui := UISocketPath(s.config.SocketPath, windowID); ui != "" {
+			env = append(env, envvars.UISocket+"="+ui)
+		}
 	}
 	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, serverscope.Env+"=") })
 	if name := serverscope.Name(); name != "" {
@@ -3673,6 +3847,7 @@ type ptySubscriber struct {
 	gfxSent, gfxTaken atomic.Uint64
 	gfxWake           chan struct{}
 	mediaReader       atomic.Int32
+	pictureCheck      atomic.Pointer[func(*os.File, string) error]
 
 	seen      int64
 	skipFrame bool
@@ -3689,6 +3864,7 @@ type ptyChunk struct {
 	width, height int
 	frame         *queuedFrame
 	end           int64
+	pic           *viewerPicture
 }
 
 func (c ptyChunk) size() int64 {
@@ -4196,6 +4372,8 @@ type paneGraphics struct {
 	sixels []SixelReplay
 	keep   map[uint32]uint32
 	remap  bool
+
+	numbers *vt.KittyGuestImagesState
 }
 
 func (p *PTY) graphicsLocked(state *TerminalState, graphics bool) paneGraphics {
@@ -4384,8 +4562,12 @@ func (p *PTY) Close() error {
 
 	p.kittyReplay.close()
 
-	if p.terminal != nil {
-		_ = p.terminal.Close()
+	p.termCloseMu.Lock()
+	p.termClosed = true
+	term := p.terminal
+	p.termCloseMu.Unlock()
+	if term != nil {
+		_ = term.Close()
 	}
 
 	p.closeWinsize()
@@ -4537,6 +4719,9 @@ func (p *PTY) readOutput() {
 			}
 
 			reportGroup := p.readerReportGroup(data)
+			if portHintIn(data) {
+				p.portHint.Store(true)
+			}
 
 			p.rawLog.Write(data)
 
@@ -4552,12 +4737,13 @@ func (p *PTY) readOutput() {
 			}
 			p.outputMu.Unlock()
 
-			if p.broadcast(ptyChunk{data: data}, seq) {
+			held, pics := p.broadcast(ptyChunk{data: data}, seq)
+			if held {
 				rb = nil
 			}
 
 			select {
-			case p.vtWriteChan <- vtChunk{data: data, seq: seq, group: reportGroup, buf: rb}:
+			case p.vtWriteChan <- vtChunk{data: data, seq: seq, group: reportGroup, buf: rb, pics: pics}:
 			case <-p.ctx.Done():
 				p.streamMu.Unlock()
 				return
@@ -4567,7 +4753,9 @@ func (p *PTY) readOutput() {
 
 			p.keepWinsize()
 
-			p.lastOutput.Store(time.Now().UnixNano())
+			outputAt := time.Now()
+			p.outputTick.Store(quietTick(outputAt))
+			p.lastOutput.Store(outputAt.UnixNano())
 			if f := p.draftWatch.Load(); f != nil {
 				(*f)()
 			}
@@ -4605,6 +4793,7 @@ type vtChunk struct {
 	group         int64
 	ack           chan struct{}
 	notice        bool
+	pics          []*viewerPicture
 }
 
 func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks {
@@ -4692,6 +4881,7 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks
 	terminal.KittyMainState().SetClearCallback(func() { pty.kittyReplay.clearScreen(false) })
 	terminal.KittyAltState().SetClearCallback(func() { pty.kittyReplay.clearScreen(true) })
 	terminal.SetKittyFilesElsewhere(remotePane)
+	pty.kittyReplay.followLineShifts(terminal)
 	terminal.SetKittyPassthroughFunc(func(cmd *vt.KittyCommand, rawData []byte) {
 		if cmd.Action == vt.KittyActionQuery {
 			if response := pty.owner().kittyQueryResponse(cmd, remotePane); response != nil {
@@ -4708,6 +4898,9 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks
 		}
 		pty.kittyReplay.note(cmd, rawData, at)
 		if r, ok := terminal.(interface{ ReserveKittyPlacement(*vt.KittyCommand) }); ok {
+			if !remotePane {
+				cmd = withFileSize(cmd)
+			}
 			r.ReserveKittyPlacement(cmd)
 		}
 		if !remotePane && pty.subscriberCount.Load() == 0 {
@@ -4738,7 +4931,13 @@ func (p *PTY) vtWriter() {
 		if resize {
 			size = [2]int{chunk.width, chunk.height}
 		}
+		if len(chunk.pics) > 0 {
+			p.kittyReplay.handPictures(chunk.pics)
+		}
 		focusOn, fault, stack := p.feedVT(chunk, frozen)
+		if len(chunk.pics) > 0 {
+			p.kittyReplay.leavePictures(chunk.pics)
+		}
 		if chunk.buf != nil {
 			ptyReadBufs.Put(chunk.buf)
 		}
@@ -4774,7 +4973,7 @@ func (p *PTY) ringLimit() int {
 	return max(p.output.Limit(), outputRingMax)
 }
 
-func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool) {
+func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool, pics []*viewerPicture) {
 	p.subscribersMu.RLock()
 	defer p.subscribersMu.RUnlock()
 
@@ -4794,7 +4993,7 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool) {
 				sub.forgetFrames()
 			}
 		}
-		return true
+		return true, nil
 	}
 
 	p.reads++
@@ -4813,14 +5012,13 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool) {
 		for clientID, sub := range p.subscribers {
 			p.route(clientID, sub, fan.segsFor(sub, segs))
 		}
-		fan.finish()
-		return true
+		return true, fan.finish(p)
 	}
 	for clientID, sub := range p.subscribers {
 		held = held || !sub.gapped.Load()
 		p.route(clientID, sub, segs)
 	}
-	return held
+	return held, nil
 }
 
 func (p *PTY) noteExit(code int) {
@@ -4844,7 +5042,7 @@ func (p *PTY) noteExit(code int) {
 
 	p.dropProgramStatusTransient()
 
-	if p.exitedAlone != nil && p.ctx.Err() == nil && p.keepOpen == nil {
+	if p.exitedAlone != nil && p.ctx.Err() == nil && !p.staysOpen() {
 		p.exitedAlone(p.ID, p.ownShell, p.ExitSignal())
 	}
 

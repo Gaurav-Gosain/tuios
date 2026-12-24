@@ -23,6 +23,7 @@
 =====
 # harness: crush
 # want: none
+# box: empty
 # how: measured. The same Crush after the tool ran, at rest. The chat still
 # shows the tool call, and no rule matches.
 ---
@@ -35,3 +36,137 @@
  :::
  :::
  tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+m models …
+=====
+# harness: crush
+# want: none
+# box: empty
+# how: measured on crush 1.1.0 with an empty prompt box.
+---
+
+  ╱╱╱╱╱╱  Charm™                   v1.1.0 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ▄▀▀▀▀▀▀▀ █▀▀▀▄ █   █ ▄▀▀▀▀ █   █ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ █        █▀▀▀▄ █   █ ▀▀▀▀█ █▀▀▀█ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱  ▀▀▀▀▀▀▀ ▀   ▀  ▀▀▀  ▀▀▀▀  ▀   ▀ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+  ~/x
+
+  ◇ Fake via Fake
+
+  LSPs                     MCPs                     Skills
+
+  None                     None                     ● crush-config
+                                                    …and 2 more
+
+
+   > Ready...
+ :::
+ :::
+
+  ▼ NORMAL   tab change focus • / or ctrl+p commands • shift+tab mode …
+=====
+# harness: crush
+# want: none
+# box: draft
+# how: measured on crush 1.1.0 with typed draft text.
+---
+
+  ╱╱╱╱╱╱  Charm™                   v1.1.0 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ▄▀▀▀▀▀▀▀ █▀▀▀▄ █   █ ▄▀▀▀▀ █   █ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ █        █▀▀▀▄ █   █ ▀▀▀▀█ █▀▀▀█ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱  ▀▀▀▀▀▀▀ ▀   ▀  ▀▀▀  ▀▀▀▀  ▀   ▀ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+  ~/x
+
+  ◇ Fake via Fake
+
+  LSPs                     MCPs                     Skills
+
+  None                     None                     ● crush-config
+                                                    …and 2 more
+
+
+   > hello there
+ :::
+ :::
+
+  ▼ NORMAL   tab change focus • ctrl+p commands • shift+tab mode …
+=====
+# harness: crush
+# want: none
+# how: measured on crush 1.1.0 with the command palette open.
+---
+    ╭────────────────────────────────────────────────────────────────────╮
+  ╱╱│ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │╱╱
+  ╱╱│                                                                    │╱
+  ╱╱│ > Type to filter                                                   │
+  ╱╱│                                                                    │
+    │ New Session                                               ctrl+n  ┃│
+  ~/│ Sessions                                                  ctrl+s  ┃│
+    │ Switch Model                                              ctrl+l  ┃│
+  ◇ │ Open External Editor                                      ctrl+o  ┃│
+    │ Toggle Skills                                                     ┃│
+  LS│ Terminals                                                         ┃│
+    │ Notification Style                                                ┃│
+  No│ Switch Mode                                                alt+m  ┃│
+    │ Toggle Yolo Mode                                          ctrl+y  ┃│
+    │ Toggle Sysadmin Mode                                              ┃│
+    │ Toggle Help                                               ctrl+g  ┃│
+   >│ Initialize Project                                                ││
+ :::│ Disable Background Color                                          ││
+ :::│ Themes                                                            ││
+    │                                                                    │
+  ▼ │ enter confirm • esc exit • ↑/↓ choose                              │
+    ╰────────────────────────────────────────────────────────────────────╯
+=====
+# harness: crush
+# want: none
+# how: measured on crush 1.1.0 in shell mode ("!").
+---
+
+  ╱╱╱╱╱╱  Charm™                   v1.1.0 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ▄▀▀▀▀▀▀▀ █▀▀▀▄ █   █ ▄▀▀▀▀ █   █ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ █        █▀▀▀▄ █   █ ▀▀▀▀█ █▀▀▀█ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱  ▀▀▀▀▀▀▀ ▀   ▀  ▀▀▀  ▀▀▀▀  ▀   ▀ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+  ~/x
+
+  ◇ Fake via Fake
+
+  LSPs                     MCPs                     Skills
+
+  None                     None                     ● crush-config
+                                                    …and 2 more
+
+
+  !  Run a shell command
+ :::
+ :::
+
+  ▼ NORMAL   tab change focus • / or ctrl+p commands • shift+tab mode …
+=====
+# harness: crush
+# want: none
+# box: draft
+# how: measured on crush 1.1.0 while working on a turn.
+---
+
+   Charm™ CRUSH ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ ~/x • 0% • ctrl+d open
+
+ │ hello there
+
+   Done. All is well.
+
+   ◇ Fake via Fake in 0s • 02:57 ──────────────────────────────────────────
+
+ │ now slowly
+
+   !16cB1d9#df8*6! 4s
+
+
+
+
+   > Working!
+ :::
+ :::
+
+  ▼ NORMAL   esc cancel • tab focus chat • shift+tab mode …

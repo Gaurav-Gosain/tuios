@@ -33,8 +33,8 @@ A build script runs 'tuios hold check NAME' first and stops when it fails. A
 pane that must wait runs 'tuios wait-for hold-released NAME'.
 
 A hold ends when its holder releases it, when its --ttl ends, or when the
-holder pane closes. A hold taken outside a pane needs --ttl. A live upgrade
-keeps the holds. A daemon restart drops them.
+holder pane closes. A hold taken outside a pane needs --ttl. A live upgrade, a
+restart and a crash of the daemon keep the holds.
 
 From inside a pane, taking and releasing a hold needs the grant that
 send-agent-message needs. Releasing another holder's hold needs the admin
@@ -86,6 +86,7 @@ message names the holder.`,
 			if err != nil {
 				return err
 			}
+			warnUnsaved(raw)
 			if jsonOut {
 				return printVerbResult(raw, true)
 			}

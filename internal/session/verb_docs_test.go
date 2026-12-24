@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -170,5 +171,14 @@ func TestVerbDocsAreDecodedOnlyWhenAsked(t *testing.T) {
 	callVerb(t, c, "list-verbs", map[string]any{"verb": "hello"})
 	if !verbDocsDecoded.Load() {
 		t.Fatal("list-verbs did not read the verb docs")
+	}
+}
+
+func TestSingleVerbMatchesFullCatalog(t *testing.T) {
+	for _, want := range VerbDocs() {
+		entry := verbRegistry()[want.Verb]
+		if got := describeVerb(want.Verb, entry); !reflect.DeepEqual(got, want) {
+			t.Errorf("the single entry for %q differs from the full catalog", want.Verb)
+		}
 	}
 }

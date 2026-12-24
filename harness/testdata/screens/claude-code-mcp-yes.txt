@@ -1,0 +1,10 @@
+# harness: claude-code
+# want: needs_input
+# how: measured on claude-code 2.1.355 with a local test provider.
+---
+  MCP server “demo” requests your input
+  Use blue?
+
+  ❯ Accept    Decline
+
+  ↑/↓ to navigate · esc to cancel

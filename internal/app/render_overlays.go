@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"strings"
 	"time"
 
@@ -11,7 +12,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/ui"
+	"tuios.dev/vt"
 )
 
 func (m *OS) renderOverlays() []*lipgloss.Layer {
@@ -118,6 +121,8 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	if m.navigator.open {
 		content, geo, rows := m.renderNavigator()
 		layers = m.placeOverlayPanel(layers, "navigator", content, geo, rows)
+		m.stackedOverlays = true
+		defer func() { m.stackedOverlays = false }()
 	}
 
 	if m.ShowLayoutPicker {
@@ -147,7 +152,9 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 	if m.ShowSettings {
 		content, geo, rows := m.fadingPanel("settings", m.renderSettings)
-		layers = m.placeOverlayPanel(layers, "settings", content, geo, rows)
+		layers = m.placeSettings(layers, content, geo, rows)
+		m.stackedOverlays = true
+		defer func() { m.stackedOverlays = false }()
 	}
 
 	if m.ShowKeybindManager {
@@ -201,13 +208,14 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 	if content, geo, x, y, ok := m.renderRenameDialog(); ok {
 		m.renameHit = overlay.Rect{X0: x, Y0: y, X1: x + geo.Width, Y1: y + geo.Height}
+		m.renameCaret = image.Pt(x+geo.BodyX+m.renameCaretCol(geo.InnerWidth), y+geo.BodyY)
 		m.renameClearHit = overlay.Rect{}
 		if renameHintClear < len(geo.Hints) && !geo.Hints[renameHintClear].Empty() {
 			r := geo.Hints[renameHintClear]
 			m.renameClearHit = overlay.Rect{X0: x + r.X0, Y0: y + r.Y0, X1: x + r.X1, Y1: y + r.Y1}
 		}
 		layers = append(layers, lipgloss.NewLayer(content).
-			X(x).Y(y).Z(config.ZIndexOverlayBase).ID("rename"))
+			X(x).Y(y).Z(config.ZIndexOverlayBase+len(m.OverlayZOrder)).ID("rename"))
 	}
 
 	if m.ShowScrollbackBrowser {
@@ -231,9 +239,9 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 	layers = append(layers, m.renderCaptureMode()...)
 
-	if m.daemonReconnect != nil && m.Settings.DockbarPosition == "hidden" {
+	if m.daemonReconnect != nil && !m.inputHeld && m.Settings.DockbarPosition == "hidden" {
 		pal := theme.UI()
-		box := overlay.Style(pal.Surface).Foreground(pal.Fg).Render("  " + daemonWaitNote + "  ")
+		box := overlay.Text(pal.Surface, pal.Fg, "  "+m.daemonWaitText()+"  ")
 		layers = append(layers, m.centeredBoxLayer(box, config.ZIndexOverlayBase, "daemon-wait"))
 	}
 
@@ -297,6 +305,11 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = m.placeOverlayPanel(layers, overlayKindSimpleAsk, content, geo, rows)
 	}
 
+	if m.JumpAskOpen() {
+		content, geo, rows := m.renderJumpAsk()
+		layers = m.placeOverlayPanel(layers, overlayKindJumpAsk, content, geo, rows)
+	}
+
 	if m.MachineSheetOpen() {
 		content, geo := m.renderMachineSheet()
 		layers = m.placeOverlayPanel(layers, overlayKindMachineSheet, content, geo, nil)
@@ -305,6 +318,11 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	if m.TaskCaptureOpen() {
 		content, geo := m.renderTaskCapture()
 		layers = m.placeOverlayPanel(layers, overlayKindTaskCapture, content, geo, nil)
+	}
+
+	if m.AccessOpen() {
+		content, geo, rows := m.renderAccess()
+		layers = m.placeOverlayPanel(layers, overlayKindAccess, content, geo, rows)
 	}
 
 	if m.UpgradeConfirmOpen() {
@@ -342,8 +360,8 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 		pal := m.overlayUI()
 		bg := pal.Surface
-		labelStyle := overlay.Style(bg).Foreground(pal.FgDim).Render
-		valueStyle := overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render
+		labelStyle := overlay.ColorStyle(bg, pal.FgDim).Render
+		valueStyle := overlay.BoldStyle(bg, pal.Fg, true).Render
 
 		var statsLines []string
 		statsLines = append(statsLines, labelStyle("Hit Rate:      ")+valueStyle(fmt.Sprintf("%.2f%%", stats.HitRate)))
@@ -366,7 +384,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			perfText, perfColor = "Fair", pal.Warning
 		}
 		statsLines = append(statsLines,
-			labelStyle("Performance:   ")+overlay.Style(bg).Foreground(perfColor).Bold(true).Render(perfText))
+			labelStyle("Performance:   ")+overlay.BoldText(bg, perfColor, true, perfText))
 
 		width := m.panelWidth(60)
 		hints := []overlay.Hint{{Key: "r", Label: "reset"}, {Key: "esc", Label: "close"}}
@@ -445,9 +463,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		}
 
 		pal := theme.UI()
-		scriptStyle := lipgloss.NewStyle().
-			Foreground(theme.ContrastText(pal.Accent)).
-			Background(pal.Accent).
+		scriptStyle := foregroundStyle(theme.ContrastText(pal.Accent)).Background(pal.Accent).
 			Padding(0, 1)
 
 		scriptIndicator := scriptStyle.Render(scriptStatus)
@@ -524,17 +540,17 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		}
 		before, at, after := focusedWindow.CopyMode.Search.Parts()
 		room := min(lipgloss.Width(before+at+after)+1, max(focusedWindow.Width-24, 8))
-		body := overlay.Style(bg).Foreground(pal.Fg).Render(prompt) +
+		body := overlay.Text(bg, pal.Fg, prompt) +
 			overlay.FieldLine(before, at, after, room, bg, pal.Fg)
 		switch {
 		case matchCount > 0:
-			body += overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).
-				Render(fmt.Sprintf(" [%d/%s]", currentMatch+1, terminal.SearchMatchCount(matchCount, m.Settings.SearchMaxMatches)))
+			body += overlay.BoldText(bg, pal.AccentBright, true,
+				fmt.Sprintf(" [%d/%s]", currentMatch+1, terminal.SearchMatchCount(matchCount, m.Settings.SearchMaxMatches)))
 		case searchQuery != "":
-			body += overlay.Style(bg).Foreground(pal.FgMute).Render(" [0]")
+			body += overlay.Text(bg, pal.FgMute, " [0]")
 		}
 
-		pad := overlay.Style(bg).Render(" ")
+		pad := overlay.PlainText(bg, " ")
 		renderedSearch := pad + body + pad
 
 		searchOff := focusedWindow.BorderOffset()
@@ -684,8 +700,7 @@ func (m *OS) badgeRowReserved() bool {
 func (m *OS) welcomeBox(contentW, contentH int) string {
 	asciiArt := builtInWelcomeArt
 	artCols, artRows := builtInCols, builtInRows
-	if logo := strings.TrimSpace(m.Settings.WelcomeLogo); logo != "" {
-		logo = strings.Trim(logo, "\n")
+	if logo := welcomeLogoArt(m.Settings.WelcomeLogo); logo != "" {
 		asciiArt = logo
 		artCols = lipgloss.Width(logo)
 		artRows = lipgloss.Height(logo)
@@ -695,20 +710,15 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 
 	ui := welcomeUI()
 	titleText := asciiArt
-	if avail < artCols || availRows < artRows {
+	if avail < artCols || availRows < artRows+belowArtRows {
 		titleText = "TUIOS"
 	}
-	title := lipgloss.NewStyle().
-		Foreground(ui.Accent).
-		Bold(true).
-		Render(titleText)
+	title := boldText(ui.Accent, true, titleText)
 
 	parts := []string{title}
 
 	if avail >= subtitleCols && availRows >= 8 {
-		parts = append(parts, "", lipgloss.NewStyle().
-			Foreground(ui.AccentBright).
-			Render("Terminal UI Operating System"))
+		parts = append(parts, "", coloredText(ui.AccentBright, "Terminal UI Operating System"))
 	}
 
 	hints := make([]string, 0, 4)
@@ -729,7 +739,7 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 			continue
 		}
 		hints = append(hints, overlay.KeyBadge(h.Key, ui)+
-			lipgloss.NewStyle().Foreground(ui.FgDim).Render(" "+h.Label))
+			coloredText(ui.FgDim, " "+h.Label))
 	}
 	if m.WelcomeQuestionShown() {
 		parts = append(parts, "", lipgloss.JoinVertical(lipgloss.Left, m.welcomeQuestionLines(avail)...))
@@ -749,9 +759,7 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 
 	box := boxStyle.Render(content)
 	if lipgloss.Width(box) > contentW || lipgloss.Height(box) > contentH {
-		box = lipgloss.NewStyle().
-			Foreground(ui.FgDim).
-			MaxWidth(contentW).
+		box = foregroundStyle(ui.FgDim).MaxWidth(contentW).
 			Render("n new window")
 	}
 
@@ -762,9 +770,24 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 	)
 }
 
+func welcomeLogoArt(logo string) string {
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\t", "    ").Replace(logo), "\n")
+	for i, line := range lines {
+		lines[i] = vt.StripControls(ansi.Strip(line))
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return strings.Join(lines, "\n")
+}
+
 const (
 	builtInCols  = 38
-	builtInRows  = 12
+	builtInRows  = 6
+	belowArtRows = 6
 	subtitleCols = 28
 	boxCols      = 6
 	boxRows      = 4

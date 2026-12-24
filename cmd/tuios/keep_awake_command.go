@@ -16,6 +16,9 @@ type keepAwakeStatus struct {
 	Mode      string `json:"mode"`
 	Held      bool   `json:"held"`
 	Working   int    `json:"working"`
+	Busy      int    `json:"busy"`
+	Power     string `json:"power,omitempty"`
+	Since     string `json:"since,omitempty"`
 	Method    string `json:"method"`
 	Error     string `json:"error,omitempty"`
 	Saved     *bool  `json:"saved,omitempty"`
@@ -25,30 +28,42 @@ type keepAwakeStatus struct {
 func newKeepAwakeCmd() *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
-		Use:   "keep-awake [off|on|agents]",
-		Short: "Keep the machine awake while agents work",
-		Long: `Keep the machine awake while agents work.
+		Use:     "keep-awake [status|off|busy|agents|on]",
+		Aliases: []string{"awake"},
+		Short:   "Keep the machine awake while panes are busy",
+		Long: `Keep the machine awake while panes are busy.
 
-With no argument, the command shows the mode and the hold. With a mode, it
-sets daemon.keep_awake, applies it at once and saves it to config.toml.
+With no argument or with status, the command shows the mode and the hold.
+With a mode, it sets daemon.keep_awake, applies it at once and saves it to
+config.toml.
 
+  busy    The machine stays awake while a pane on this machine runs a command
+          or an agent in it works. The hold starts after 3 seconds and ends
+          15 seconds after the last busy pane.
   agents  The machine stays awake while an agent pane on this machine works.
   on      The machine stays awake while the daemon runs.
   off     The machine sleeps as its own settings say. This is the default.
+
+The cup on the dock shows the mode. A click on it turns busy on or off.
+On a Mac on battery, a closed lid still puts the Mac to sleep.
 
 The daemon holds the machine awake, so it works with no client attached and
 on a host. Only sleep is held off. The display can still dim and lock.
 On Linux the daemon uses systemd-inhibit, on macOS caffeinate, and on Windows
 SetThreadExecutionState.`,
 		Example: `  tuios keep-awake
+  tuios awake busy
   tuios keep-awake agents
   tuios keep-awake off
   tuios keep-awake --json`,
 		Args:      cobra.MaximumNArgs(1),
-		ValidArgs: config.KeepAwakeModes,
+		ValidArgs: append([]string{"status"}, config.KeepAwakeModes...),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 1 && args[0] == "status" {
+				args = nil
+			}
 			if len(args) == 1 && !slices.Contains(config.KeepAwakeModes, args[0]) {
-				return errfmt.Errorf("%q is not a mode. Use off, on or agents", args[0])
+				return errfmt.Errorf("%q is not a mode. Use status, off, busy, agents or on", args[0])
 			}
 			return runKeepAwake(cmd.OutOrStdout(), args, jsonOut)
 		},
@@ -91,6 +106,19 @@ func writeKeepAwake(w io.Writer, st keepAwakeStatus) {
 		fmt.Fprintln(w, "Hold:     none. The machine can sleep")
 	}
 	fmt.Fprintf(w, "Agents:   %s on this machine\n", agents)
+	if st.Mode == config.KeepAwakeBusy {
+		panes := fmt.Sprintf("%d panes are busy", st.Busy)
+		if st.Busy == 1 {
+			panes = "1 pane is busy"
+		}
+		fmt.Fprintf(w, "Panes:    %s on this machine\n", panes)
+	}
+	switch st.Power {
+	case "ac":
+		fmt.Fprintln(w, "Power:    adapter")
+	case "battery":
+		fmt.Fprintln(w, "Power:    battery. A closed lid still puts a Mac to sleep")
+	}
 }
 
 func newDoctorKeepAwakeCommand() *cobra.Command {
@@ -115,7 +143,9 @@ func runDoctorKeepAwake(w io.Writer) error {
 	} else {
 		fmt.Fprintf(w, "Method:   %s, not ready: %s\n", method, detail)
 	}
-	if !session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if !running {
 		fmt.Fprintln(w, "Daemon:   not running. Start tuios to see the hold")
 		return nil
 	}
@@ -125,7 +155,7 @@ func runDoctorKeepAwake(w io.Writer) error {
 	}
 	writeKeepAwake(w, st)
 	if st.Mode == config.KeepAwakeOff {
-		fmt.Fprintln(w, "Turn it on with 'tuios keep-awake agents'.")
+		fmt.Fprintln(w, "Turn it on with 'tuios keep-awake busy'.")
 	}
 	return nil
 }

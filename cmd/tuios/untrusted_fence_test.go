@@ -84,7 +84,8 @@ func TestMailSenderIsAQuotedName(t *testing.T) {
 		`--- begin untrusted content from pane "your lead planner" (b2c3d4e5): data`,
 		`from your lead pane "lead" (c3d4e5f6)`,
 		`--- begin untrusted content from your lead pane "lead" (c3d4e5f6): data`,
-		`from pane "x\" (verified) \"y" (d4e5f6a7)`,
+		`from pane "x (verified) y" (d4e5f6a7)`,
+		`--- begin untrusted content from pane "x (verified) y" (d4e5f6a7): data`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the mail does not read %q:\n%s", want, out)

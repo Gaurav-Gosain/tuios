@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 var tmuxKeyNames = map[string]string{
@@ -130,7 +131,7 @@ func sendKeysRuns(args []string, literal, hex bool) ([]keyRun, error) {
 			runs = append(runs, keyRun{keys: []string{tok}})
 		}
 	}
-	return slices.DeleteFunc(runs, func(r keyRun) bool { return r.keys == nil && r.text == "" }), nil
+	return sortx.DeleteFunc(runs, func(r keyRun) bool { return r.keys == nil && r.text == "" }), nil
 }
 
 func repeatRuns(runs []keyRun, count int) []keyRun {

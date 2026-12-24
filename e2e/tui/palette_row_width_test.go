@@ -56,7 +56,7 @@ func paletteRowLine(t *testing.T, term *tuitest.Terminal, query string) string {
 //   - On a 120 column screen the longest action name, with its shortcut and
 //     category, shows in full on one row.
 //   - On a 72 column screen the same row is cut, with an ellipsis, and the
-//     cut is at the edge: one space parts the ellipsis from the shortcut, and
+//     cut is at the edge: two spaces part the ellipsis from the shortcut, and
 //     the shortcut and the category still show.
 //
 // How this could pass wrongly, written down first:
@@ -89,8 +89,8 @@ func TestPaletteRowsUseTheirRoom(t *testing.T) {
 		if strings.Contains(line, longPaletteRow) {
 			t.Fatalf("on a 72 column screen the whole name fits, so this run cannot see a cut:\n%q", line)
 		}
-		if !strings.Contains(line, "… prefix+") && !strings.Contains(line, "…   prefix+") {
-			t.Fatalf("the cut row does not end one space before its shortcut:\n%q", line)
+		if !strings.Contains(line, "…  prefix+") {
+			t.Fatalf("the cut row does not end two spaces before its shortcut:\n%q", line)
 		}
 		if !strings.Contains(line, "Session") {
 			t.Fatalf("the cut row lost its category:\n%q", line)

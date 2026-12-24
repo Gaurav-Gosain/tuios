@@ -257,12 +257,15 @@ func TestScrollArea(t *testing.T) {
 	}
 	s.Update(ui.Key("pgdown"))
 	draw()
-	if first != 4 {
-		t.Fatalf("page down: first %d, want 4", first)
+	if first != 3 {
+		t.Fatalf("page down: first %d, want 3", first)
+	}
+	if c := f.Buf.At(0, 4); c.Rune == ' ' || c.Rune == 0 {
+		t.Fatal("no edge rule on the last row while more content is below")
 	}
 	s.Update(ui.Click(19, 4))
 	draw()
-	if first <= 4 {
+	if first <= 3 {
 		t.Fatalf("click on the track below the thumb did not page: %d", first)
 	}
 	s.Update(ui.Key("home"))
@@ -273,6 +276,9 @@ func TestScrollArea(t *testing.T) {
 	draw()
 	if first != s.Max() {
 		t.Fatalf("thumb drag to the end: first %d, max %d", first, s.Max())
+	}
+	if c := f.Buf.At(0, 4); c.Rune != ' ' && c.Rune != 0 {
+		t.Fatalf("edge rule %q shows at the end", rune(c.Rune))
 	}
 	s.Content = 3
 	draw()

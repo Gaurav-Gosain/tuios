@@ -1,14 +1,18 @@
 package session
 
 import (
+	"cmp"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
+	"github.com/google/uuid"
 )
 
 const startAgentDefaultReadyTimeout = 2 * time.Minute
@@ -25,6 +29,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		Focus        bool              `json:"focus"`
 		Prompt       string            `json:"prompt"`
 		ReadyTimeout int               `json:"ready_timeout"`
+		Force        bool              `json:"force"`
 		NoWait       bool              `json:"no_wait"`
 		Env          map[string]string `json:"env"`
 		Protocol     string            `json:"protocol"`
@@ -37,6 +42,9 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		Parent       string            `json:"parent"`
 		AddDirs      []string          `json:"add_dirs"`
 		AfterReady   []string          `json:"after_ready"`
+		LowMemory    bool              `json:"low_memory"`
+		News         string            `json:"news"`
+		LinkLead     *linkLeadParam    `json:"link_lead"`
 		launchChoice
 	}
 	params, verr := d.expandAgentPreset(params)
@@ -59,7 +67,21 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if verr != nil {
 		return nil, verr
 	}
+	if p.News != "" && !slices.Contains(config.AgentNewsModes, p.News) {
+		return nil, invalidParam("news", "news is parent, root or off", config.AgentNewsModes...)
+	}
+	if parent != nil {
+		parent.link.News = p.News
+	}
+	far, newsNote, verr := d.linkLeadOf(cs, p.LinkLead, p.News)
+	if verr != nil {
+		return nil, verr
+	}
+	led := parent != nil || far != nil
 	if verr := d.depthRefusal(cs, "start-agent", parent); verr != nil {
+		return nil, verr
+	}
+	if verr := d.memoryRefusal(cs, "start-agent", p.LowMemory || p.Force); verr != nil {
 		return nil, verr
 	}
 	if strings.TrimSpace(p.Agent) == "" {
@@ -122,6 +144,22 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if argv, verr = d.clampChildMode(cs, "start-agent", launch.harness, argv, env, p.Protocol != ""); verr != nil {
 		return nil, verr
 	}
+	if _, _, verr := d.childWindowBound(cs, "start-agent", cwd); verr != nil {
+		return nil, verr
+	}
+	started := d.launchOf(launch.harness, argv, led)
+	if p.Protocol != "" && started != nil {
+		started.Left = optionNames(started.Left, []string{"--protocol"})
+	}
+	sess := d.findTargetSession(cs, name)
+	var trust *trustUse
+	if p.Protocol == "" {
+		dir := cwd
+		if dir == "" && sess != nil {
+			dir = cmp.Or(sess.inheritedCwd(d.callerCwd(cs)), sess.StartDir())
+		}
+		argv, trust = d.withFolderTrust(launch.harness, argv, dir)
+	}
 	command := argv
 	if p.Protocol != "" {
 		var verr *verbError
@@ -130,10 +168,6 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		}
 	}
 
-	if _, _, verr := d.childWindowBound(cs, "start-agent", cwd); verr != nil {
-		return nil, verr
-	}
-	sess := d.findTargetSession(cs, name)
 	var task *taskParam
 	taskHost := strings.TrimSpace(p.TaskHost)
 	if taskHost != "" {
@@ -177,10 +211,6 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		created = true
 	}
 
-	if p.Workspace == 0 {
-		p.Workspace = d.callerWorkspaceIn(cs, sess)
-	}
-
 	sessionID := sess.ID
 	var (
 		markMu   sync.Mutex
@@ -196,7 +226,21 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		}
 		markMu.Unlock()
 	}
-	win, bverr, err := d.addWindowFor(cs, "start-agent", sess, NewWindowOptions{
+	windowID := uuid.NewString()
+	var direct *directAgent
+	if p.Protocol == "" {
+		if d.mailCommands.Load() {
+			argv = withMailCommands(launch.harness, argv, sess.Name(), windowID)
+			command = argv
+		}
+		direct = &directAgent{Program: command[0], Env: env, Led: led, launch: started}
+		if launch.harness != "" && d.agentMatcher.registry != nil {
+			direct.flags = &KeptFlags{Harness: launch.harness, Flags: d.agentMatcher.registry.KeptFlags(launch.harness, argv)}
+		}
+	}
+	opener := d.openerOf(cs).under(parent)
+	opener.far = far
+	win, bverr, err := d.addAgentWindow(cs, sess, NewWindowOptions{
 		Title:       p.Name,
 		Name:        p.Name,
 		Cwd:         cwd,
@@ -204,6 +248,10 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		Workspace:   p.Workspace,
 		Focus:       p.Focus,
 		Command:     command,
+		direct:      direct,
+		launch:      started,
+		opener:      opener,
+		id:          windowID,
 		Env:         env,
 		Grants:      grants,
 		modeChecked: true,
@@ -214,12 +262,8 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if err != nil {
 		return nil, newWindowErr(err, sess, p.Workspace)
 	}
-	if parent != nil {
-		sess.setAgentParent(win.ID, parent)
-	} else {
-		d.noteStartedBy(cs, win.ID)
-	}
 	d.noteAgentStarted(sess, win.ID)
+	d.noteTrustUse(sess, win.ID, trust)
 	var taskRow *TaskRow
 	taskNote := ""
 	if taskHost != "" {
@@ -263,6 +307,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		markMu.Unlock()
 	}
 
+	defer d.ends.startWait(win.ID)()
 	timeout := durationOr(p.ReadyTimeout, startAgentDefaultReadyTimeout)
 	var w WindowState
 	var outcome agentStartOutcome
@@ -296,12 +341,18 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		"outcome":         string(outcome),
 		"path_from":       launch.pathFrom(pathList != ""),
 	}
+	if started != nil && len(started.Left) > 0 {
+		out["command"] = strings.Join(append(slices.Clip(argv[:modeArgsAt(argv)]), started.Options...), " ")
+	}
 	if cloned {
 		out["cloned"] = true
 	}
 	if parent != nil {
 		out["parent"] = parent.ref
 		out["root"] = parent.link.Root
+	}
+	if newsNote != "" {
+		out["news_note"] = newsNote
 	}
 	if p.Protocol != "" {
 		out["protocol"] = p.Protocol
@@ -333,6 +384,9 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	case agentStartBlocked:
 		out["blocked_by"] = agentBlockedBy(w)
 		out["reason"] = "The agent is waiting on a prompt of its own, and the person has to answer it first. The pane is kept: read the prompt with peek-prompt, and wait for the agent with wait-for agent-state --until idle."
+		if w.AgentKind == "auth" {
+			out["reason"] = "Sign in to the agent in the pane. Run wait-for agent-state --until idle to check when it is ready."
+		}
 	case agentStartTimeout:
 		out["reason"] = "The agent showed no sign of being at its prompt before ready_timeout. The pane is kept: look at it with capture-pane."
 	case agentStartWindowClosed:
@@ -373,7 +427,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			out["prompt_note"] = "The agent was not ready, so the prompt was not typed. Send it with send-text once it is."
 			return out, nil
 		}
-		status, note, _ := d.typeFirstPrompt(sess, win.ID, p.Prompt)
+		status, note, _ := d.typeFirstPrompt(sess, win.ID, launch.harness, p.Prompt)
 		out["prompt_status"] = status
 		if note != "" {
 			out["prompt_note"] = note
@@ -401,6 +455,6 @@ func (d *Daemon) deliverStartAfter(sess *Session, windowID, harness string, time
 		}
 	}
 	if prompt != "" {
-		d.typeFirstPrompt(sess, windowID, prompt)
+		d.typeFirstPrompt(sess, windowID, harness, prompt)
 	}
 }

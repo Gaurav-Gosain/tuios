@@ -19,6 +19,7 @@ what does and does not come back after each kind of interruption.
 - [Picture in Picture](#picture-in-picture)
 - [Return Notes](#return-notes)
 - [What Survives](#what-survives)
+- [Mail, Queued Prompts and Holds After a Crash](#mail-queued-prompts-and-holds-after-a-crash)
 - [Upgrading the Daemon Without Ending Programs](#upgrading-the-daemon-without-ending-programs)
 - [Running the Daemon as a Service](#running-the-daemon-as-a-service)
 - [Resurrection](#resurrection)
@@ -173,8 +174,9 @@ which `restart-server` and the app run, it says "restart". After a plain
   was upgraded. tuios reattached." When the new image is a newer build, the
   client runs that build instead, on the same terminal. See [Upgrading the Daemon Without Ending Programs](#upgrading-the-daemon-without-ending-programs).
 
-Each dial of the wait gives the daemon 2 seconds to answer. Keys typed while
-the client waits are not sent, and the wait note says so. When no daemon comes
+Each dial of the wait gives the daemon 2 seconds to answer. After a restart or
+a drop, keys typed while the client waits are not sent, and the wait note says
+so. After a live upgrade, tuios keeps them for 10 seconds. When no daemon comes
 back, or the new daemon does not hold the session, the client quits with the
 same message as before.
 
@@ -600,6 +602,7 @@ BSP tree and the layout mode.
 | Sidebar shown or hidden | Yes | Yes | Yes | Partial: as of the last save | Partial: as of the last save |
 | Space membership | Yes | Yes | Yes | Partial: as of the last save | Partial: as of the last save |
 | Return notes | Yes | Yes | Yes | Partial: as of the last save | Partial: as of the last save |
+| Mail, queued prompts, holds, task cards | Yes | Yes | Yes, see below | Yes: all that a command reported, see below | Partial after a power loss: the last moment can be lost |
 | Copy-mode position, selection | No, per-client | No, per-client: the client attaches again | No | No | No |
 | Input mode (window vs terminal) | No, per-client | No, per-client: the client attaches again | No | No | No |
 
@@ -617,6 +620,67 @@ The session id is saved in the state file, so a restored session keeps its id
 and a client that stored the id still finds the session. A state file from a
 build before ids were saved has none, and that session gets a new id once.
 
+## Mail, Queued Prompts and Holds After a Crash
+
+When a command says that it left a message, queued a prompt, took a hold or
+changed a task card, that is on file. If the daemon crashes or is killed one
+moment later, the next daemon has it.
+
+| What | After the next start |
+|---|---|
+| Mail between agents and to you | In the same inbox, read or unread as before. Unread mail to you is in the Inbox again. |
+| Queued prompts | They wait for the agent in the same pane. tuios types them when it is back and at rest. |
+| A prompt that tuios was typing | The Inbox says "Maybe typed already" and asks you. tuios does not type it again by itself. |
+| Files in mail | A stashed file stays as long as its message. Other stashed files go when the daemon ends. |
+| Holds | The same holder has them, with the same end time. A hold of a pane that did not come back ends. |
+| Task cards | As they were, with no holder. |
+
+The question about a prompt has two answers: `Type it again` and `Drop it`.
+Look at the pane first. Until you answer, the prompts behind it wait. If you
+dismiss the question, tuios drops the prompt. tuios asks in the same way about a
+prompt whose sender is gone or may no longer type into the pane, and about a
+prompt for an earlier conversation when the pane now runs another one.
+
+Each question is about one sender. It names the sender, the times and the whole
+text, with a line break shown as `\n`. Your answer is only for the prompts in that
+question. A prompt that comes later is a new question. A long text is cut, and
+a text that looks like a password is hidden. The question then says so, and
+`tuios queue ls --json` in a shell outside tuios shows all of it. For a sender
+that is gone, such a question offers only `Drop it`, because your Yes would let
+the pane type what you did not see. To use the text, queue it yourself.
+
+tuios checks the rights again before it types. A linked machine has the rights
+that `[hosts]` gives it now. A pane has the grants that it has now. A pane that
+is gone has none.
+
+**An older tuios** does not know this file. If you go back to one and later
+forward again, the older tuios may have typed a prompt that the file still holds.
+tuios sees that an older one ran: it saved a session, or it took the daemon over
+in a live upgrade. Then tuios types nothing from the file by itself. Each prompt
+is a "Maybe typed already" question, and so is the unread mail of an agent. Mail
+to you comes back with its age. The holds are gone.
+
+**A power loss** can lose the last moment. A command does not wait for the disk
+to confirm: tuios writes the change at once and asks the disk to keep it right
+after. That takes some milliseconds, or some seconds on a very busy disk. What
+you did in that time can be gone. A prompt is still not typed two times, because
+tuios waits for the disk before it types.
+
+**When tuios cannot write**, for example on a full disk, a command waits at most
+2 seconds. It then does its work and says that a crash can lose it. In JSON the
+answer has `saved: false` and a `warning`. Queued prompts wait until the disk
+works again.
+
+The file is `messages/messages.log` in the state folder. Only you can read it
+(mode 0600). It holds the text of mail and of queued prompts. A prompt leaves
+the file about 10 minutes after it was typed, and mail about one day after it
+was read. The mail of a session leaves with the session, and a new session with
+the same name does not get it. With `[agents.mail] archive = false` no mail is
+written, so mail does not survive a restart, and tuios removes the copies that
+hold mail. If the file is damaged, tuios keeps what it can read, puts a copy in the
+`archive` folder for 14 days, says so in the Inbox, and asks you before it types
+a prompt.
+
 ## Upgrading the Daemon Without Ending Programs
 
 `tuios daemon upgrade` replaces the running daemon's binary in place. The daemon keeps its pid, and every pane's program keeps running with the same process, the same terminal and the same screen. It is experimental, opt-in, and macOS and Linux only.
@@ -630,9 +694,9 @@ tuios daemon upgrade --binary ~/.local/bin/tuios --or-restart   # live, else a r
 
 The new binary is run once first and must say it reads this daemon's state; a refusal changes nothing. The daemon then pauses every pane, writes down what each holds, and execs the new binary, which takes the panes over. The pause is well under a second, and a program writing output during it waits and loses nothing. If the new binary cannot take the panes over, the daemon goes back to the binary it was running, with every pane, and the command says so. If the new binary crashes or is killed before it is up, a keeper process the upgrade started holding every pane's terminal brings the binary that was running back in its place: every program keeps running, the daemon comes back under a new pid, and the command says so. A daemon brought back this way is no longer the parent of those programs: it learns when one ends, with its exit status on macOS, without it on Linux.
 
-Attached clients are dropped, and a tuios client on this machine attaches again by itself: it waits up to 15 seconds for the new image, as after a restart, draws the session as it was, and says "The daemon was upgraded. tuios reattached." Keys typed while it waits are not sent. When the new image is a newer build than the client's, the client runs that build instead of reattaching on its own: it starts the binary the upgrade named as `tuios attach <session>` in the same process and terminal, with the interface flags it was started with, and says "The daemon was upgraded to <version>. This window runs it too." The panes never stop. A source build counts as newer when it differs, and an upgrade to an older release keeps the newer client. Set `client_follows_upgrade = false` in `[daemon]` to keep the old client running. When the new image speaks another wire protocol than the client's build, the client learns it from the new daemon's answer to its hello, before it attaches, and exits instead, saying the daemon is being upgraded and that the programs are still running; run `tuios attach <session>` to continue. A client that does not get the session back within the wait says the same. A client attached to a session on another machine, and the clients that `tuios ssh` and `tuios-web` serve, exit with that message too. Copy-mode state and input mode start fresh, as for any attach. Each pane carries the last 1000 lines of its history; deeper history is not carried.
+Attached clients are dropped, and a tuios client on this machine attaches again by itself: it waits up to 15 seconds for the new image, as after a restart, draws the session as it was, and says "The daemon was upgraded. tuios reattached." tuios keeps the keys that you type while it waits, and sends them to the same pane. If that pane is gone, or the wait is longer than 10 seconds, tuios drops them and says "The text you typed was not sent." When the new image is a newer build than the client's, the client runs that build instead of reattaching on its own: it starts the binary the upgrade named as `tuios attach <session>` on the same terminal, with the interface flags it was started with. The screen stays as it is, and the scroll position, the agents view and an unsent reply come back. The old version keeps the window until the new version has drawn it. After that the first process of the window waits as `tuios __window-parent`, with about 2 MB of its own memory. There is one such process for each window, also after many upgrades. It puts the terminal back if the window stops. The panes never stop. A source build counts as newer when it differs, and an upgrade to an older release keeps the newer client. Set `client_follows_upgrade = false` in `[daemon]` to keep the old client running. When the new image speaks another wire protocol than the client's build, the client learns it from the new daemon's answer to its hello, before it attaches, and exits instead, saying the daemon is being upgraded and that the programs are still running; run `tuios attach <session>` to continue. A client that does not get the session back within the wait says the same. A window that shows a session of another machine follows an upgrade of its own machine, and comes back to the same host and session. An upgrade of the other machine only connects it again. The clients that `tuios ssh` and `tuios-web` serve exit, and say that the daemon is being upgraded. The window waits until you do not type, drag, select, copy or answer a prompt. If the new version does not start, stops or hangs before it draws the window, the window keeps the old version and says so. The longest wait is 20 seconds. A copy-mode search starts fresh. Each pane carries the last 1000 lines of its history; deeper history is not carried.
 
-What the daemon holds about a window carries over too: a window made with `close_on_exit` still closes when its program exits, also when the program exits during the upgrade, and so do popups and plugin panes; a session whose workspace empties still goes back where `xpanes` or the trail of workspaces says; and a session with no client attached keeps telling its programs the colours the last client pushed. Prompts waiting in the delivery queue, agent activity and paste buffers are memory only and do not carry; [CLI_REFERENCE.md](CLI_REFERENCE.md#tuios-daemon-upgrade) lists both in full.
+What the daemon holds about a window carries over too: a window made with `close_on_exit` still closes when its program exits, also when the program exits during the upgrade, and so do popups and plugin panes; a session whose workspace empties still goes back where `xpanes` or the trail of workspaces says; and a session with no client attached keeps telling its programs the colours the last client pushed. Messages waiting in the delivery queue carry over with their order and ids. Paste buffers carry over too. Agent activity is memory only and does not carry; [CLI_REFERENCE.md](CLI_REFERENCE.md#tuios-daemon-upgrade) lists both in full.
 
 The daemon refuses an upgrade while it holds something it cannot hand over: a pane hosted for another machine or one running on another machine, a running `tuios fan verify` check, or a popup capturing its output. It is refused on Windows, where `tuios restart-server` moves the daemon to another build and stops every program in every pane.
 
@@ -751,6 +815,30 @@ while the shells are still alive, which is what makes the working directories in
 it accurate. The write is atomic: a temp file is renamed into place, so a crash
 mid-write cannot leave a half-written file where a good one used to be.
 
+When you take access away from a pane, tuios first locks the old file. It takes
+every permission off the file (mode `000`). Then it saves the new file in its
+place. If the disk is full or the folder is read-only, the locked file stays:
+
+- The next daemon restores the layout from it, with no grants and no answers for
+  any pane of that session. A note in the Inbox names these panes. Press Enter
+  on the note to open the access dialog of the first pane. The dialog says what
+  the pane had. **Yes** gives that back to this pane only, and **No** leaves the
+  pane without access. The note then offers the next pane, until none is left.
+  You can also run `tuios set-pane-grants -w PANE --reset` in a terminal
+  outside tuios.
+- An older version of tuios cannot open the file, so it does not restore the
+  session. A daemon that runs as root can.
+- The list of saved access (`access/access.json`) works the same way. Its
+  access ends for every pane.
+
+Only the daemon opens a locked file. Until it does, `tuios ls` and `tuios
+resurrect` list the session with `-` for its windows, and `--json` adds
+`"locked": true`.
+
+If the whole file system is read-only, tuios cannot lock the file. The command
+then warns that the access can come back after a restart. A daemon that starts
+while the file system is still read-only gives no saved access.
+
 The state file holds the session's structure: its windows with their geometry,
 titles, custom names, workspace, minimize state, its focus, its BSP trees, its
 layout mode, and each window's working directory. It does not hold anything
@@ -828,7 +916,8 @@ harness again on the same conversation, as `daemon.resume_agents` says: `ask`
 types `claude --resume <id>` (or the harness's own form) into the new shell,
 and `off` does neither. A Resume row goes away when any pane reports that
 conversation, for example after you resume it by hand in another pane.
-`tuios resume-agent -w <pane>` does it by hand. See
+`tuios resume-agent -w <pane>` does it by hand. The resume passes the options of
+the first start again. See
 [Agent state](AGENT_STATE.md#resuming-after-a-restart).
 
 #### Programs that say how to resume
@@ -926,6 +1015,13 @@ Where it goes and how big it gets:
 > the pane or the session goes. To stop this, set `persist_scrollback = false`
 > in `[daemon]`. The next time the daemon starts, it deletes the history it
 > saved before.
+>
+> A client also saves the last screen of each session you switch away from, in
+> `tuios/frames` in your cache folder. It uses the screen to draw the session at
+> once when you switch back. This includes sessions on other machines. A screen
+> goes when its session ends or when you remove its host. With
+> `persist_scrollback = false`, tuios keeps these screens in memory only and
+> deletes the folder.
 
 ```toml
 [daemon]
@@ -1550,6 +1646,7 @@ a match in a pane are the same colour.
 | What | Path |
 |---|---|
 | Saved session state | `$XDG_STATE_HOME/tuios/sessions/<name>.json` (typically `~/.local/state/tuios/sessions/`) |
+| Mail, queued prompts and holds | `$XDG_STATE_HOME/tuios/sessions/messages/messages.log`, mode 0600 |
 | Archived bad state | `$XDG_STATE_HOME/tuios/sessions/archive/`, pruned after 14 days |
 | Daemon socket | `$XDG_RUNTIME_DIR/tuios/tuios.sock`. Without `XDG_RUNTIME_DIR`, `/run/user/<uid>/tuios/tuios.sock` on Linux, falling back to `/tmp/tuios-<uid>/tuios.sock` |
 | Daemon PID file | the socket path with `.pid` appended |
@@ -1669,7 +1766,8 @@ NAS, a router or a Kubernetes API server. Programs from Apple, such as
 work. See [issue #1133](https://github.com/Gaurav-Gosain/tuios/issues/1133).
 
 To check for this problem, look at the parent of the daemon. A parent process
-ID of 1 means that the app that started the daemon is gone:
+ID of 1 means that the app that started the daemon is gone. A daemon that the
+TUIOS Daemon app (below) started has `tuios-daemon-app` as its parent:
 
 ```bash
 ps -o pid,ppid,command -p "$(pgrep -f 'tuios daemon' | head -1)"
@@ -1699,6 +1797,12 @@ all panes of every daemon that the app starts.
 - **An update of tuios does not change the app.** The app starts the tuios at
   the path that `tuios daemon-app status` shows, normally the link that your
   package manager keeps, such as `/opt/homebrew/bin/tuios`.
+- **The app stays open while its daemon runs.** It starts the daemon as its
+  child, so that macOS checks pane programs against TUIOS Daemon and not
+  against the tuios binary, whose signature names it `a.out`. A signal
+  that stops the app, such as `SIGTERM`, stops the daemon too. An app that
+  tuios 0.13.3 or earlier wrote runs the daemon in its own place. On macOS
+  27.2, install it again with `tuios daemon-app install --force`.
 - **To start the daemon at login**, add `--login`. It writes a LaunchAgent and
   shows the `launchctl` command that loads it. A daemon that the login item
   starts gets the environment of your login shell.

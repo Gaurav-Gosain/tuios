@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -62,6 +63,7 @@ func (m *OS) pressFor(action, fallback string) string {
 	return fallback
 }
 
+//go:noinline
 func (m *OS) keyHints(pairs ...string) []overlay.Hint {
 	var hints []overlay.Hint
 	for i := 0; i+1 < len(pairs); i += 2 {
@@ -78,10 +80,10 @@ func (m *OS) keyHints(pairs ...string) []overlay.Hint {
 
 const inboxPeekMaxLines = 14
 
-func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, overlay.Geometry, []overlayRowHit) {
 	pal := m.overlayUI()
 	bg := pal.Surface
-	width := m.panelWidth(inboxWidth)
+	width := min(m.panelWidth(inboxWidth), max(room-4, 1))
 	textW := max(width-2, 1)
 	it := p.Item
 	pk := p.Peek
@@ -89,7 +91,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geome
 	var body []string
 	add := func(ink color.Color, s string) {
 		for _, l := range wrapPlain(s, textW) {
-			body = append(body, overlay.Style(bg).Foreground(ink).Render("  "+l))
+			body = append(body, overlay.Text(bg, ink, "  "+l))
 		}
 	}
 
@@ -102,7 +104,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geome
 		what = "is " + sidebarStateWords(pk.State) + " now, not waiting on a prompt"
 	}
 	add(pal.Fg, inboxWho(it)+" in "+m.inboxWhere(it)+" "+what+sepWord()+"waited "+units.Waited(since, now))
-	if it.Host == "" {
+	if it.Host == "" && !directMenu(pk) && (pk == nil || len(pk.Actions) > 0) {
 		if facts := m.agentFactsLine(it.Session, it.Window, it.Harness); facts != "" {
 			add(pal.FgDim, facts)
 		}
@@ -131,28 +133,42 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geome
 	case pk == nil:
 	case !pk.Found:
 		body = append(body, "")
-		add(pal.FgDim, capitalize(printableTitle(pk.Reason))+".")
+		add(pal.FgDim, "Open the pane to answer")
 	default:
 		body = append(body, "")
 		lines := pk.Lines
+		if directMenu(pk) && len(pk.Detail) > 0 {
+			lines = nil
+			for _, line := range pk.Detail {
+				lines = append(lines, wrapPlain(printableTitle(line), textW-2)...)
+			}
+		}
+		if len(pk.Actions) == 0 && p.Err != "" {
+			lines = nil
+		}
+		partial := pk.Partial && !slices.Contains(pk.Detail, partialPromptWords)
 		if len(lines) > inboxPeekMaxLines {
 			lines = lines[len(lines)-inboxPeekMaxLines:]
+			partial = true
 		}
 		for _, l := range lines {
-			body = append(body, overlay.Style(bg).Foreground(pal.FgMute).Render("  "+bar)+
-				overlay.Style(bg).Foreground(pal.FgDim).Render(overlay.Truncate(peekBodyLine(l), max(textW-2, 1))))
+			body = append(body, overlay.Text(bg, pal.FgMute, "  "+bar)+
+				overlay.Text(bg, pal.FgDim, overlay.Truncate(peekBodyLine(l), max(textW-2, 1))))
+		}
+		if partial && len(lines) > 0 {
+			add(pal.Warning, partialPromptWords)
 		}
 		if pk.Offers(harness.ActionChoose) && len(pk.Options) > 0 {
 			body = append(body, "")
 			for _, o := range pk.Options {
 				key := strconv.Itoa(o.N)
-				body = append(body, overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render("  "+key)+
-					overlay.Style(bg).Foreground(pal.Fg).Render("  "+overlay.Truncate(printableTitle(o.Label), max(textW-len(key)-2, 1))))
+				body = append(body, overlay.BoldText(bg, pal.AccentBright, true, "  "+key)+
+					overlay.Text(bg, pal.Fg, "  "+overlay.Truncate(printableTitle(o.Label), max(textW-len(key)-2, 1))))
 			}
 		}
-		if !pk.Answerable {
+		if len(pk.Actions) == 0 && p.Err == "" {
 			body = append(body, "")
-			add(pal.FgDim, capitalize(printableTitle(pk.Reason))+". Enter goes to the pane.")
+			add(pal.FgDim, "Open the pane to answer")
 		}
 		hints = m.inboxPeekHints(pk)
 	}
@@ -161,7 +177,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geome
 		body = append(body, "")
 		add(pal.FgDim, "Answer:")
 		for _, l := range p.Answer.Render(max(textW-2, 8), composerStyles(pal), bg) {
-			body = append(body, overlay.Style(bg).Render("  ")+l)
+			body = append(body, overlay.PlainText(bg, "  ")+l)
 		}
 		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "cancel"}}
 	}
@@ -231,27 +247,50 @@ func sepWord() string {
 	return " · "
 }
 
+func optionKeys(options []harness.Option) string {
+	options = sortx.DeleteFunc(slices.Clone(options), func(o harness.Option) bool { return o.N < 1 || o.N > 9 })
+	if len(options) == 0 {
+		return ""
+	}
+	key := strconv.Itoa(options[0].N)
+	if options[len(options)-1].N-options[0].N+1 != len(options) {
+		for _, option := range options[1:] {
+			key += "," + strconv.Itoa(option.N)
+		}
+	} else if last := options[len(options)-1].N; last != options[0].N {
+		key += "-" + strconv.Itoa(last)
+	}
+	return key
+}
+
 func (m *OS) inboxPeekHints(pk *session.PromptPeek) []overlay.Hint {
 	var hints []overlay.Hint
-	if pk.Offers(harness.ActionChoose) && len(pk.Options) > 0 {
-		key := strconv.Itoa(pk.Options[0].N)
-		if last := pk.Options[len(pk.Options)-1].N; last != pk.Options[0].N {
-			key += "-" + strconv.Itoa(min(last, 9))
-		}
+	if key := optionKeys(pk.Options); pk.Offers(harness.ActionChoose) && key != "" {
 		hints = append(hints, overlay.Hint{Key: key, Label: "choose"})
 	} else {
+		once, always := "approve", "always"
+		if directMenu(pk) {
+			once, always = "allow once", "allow in this chat"
+		}
 		if pk.Offers(harness.ActionApprove) {
-			hints = append(hints, m.keyHints(config.ActionPeekApprove, "approve")...)
+			hints = append(hints, m.keyHints(config.ActionPeekApprove, once)...)
 		}
 		if pk.Offers(harness.ActionApproveAlways) {
-			hints = append(hints, m.keyHints(config.ActionPeekApproveAlways, "always")...)
+			hints = append(hints, m.keyHints(config.ActionPeekApproveAlways, always)...)
 		}
 		if pk.Offers(harness.ActionDeny) {
 			hints = append(hints, m.keyHints(config.ActionPeekDeny, "reject")...)
 		}
 	}
+	if pk.Offers(harness.ActionSkip) {
+		hints = append(hints, m.keyHints(config.ActionPeekDeny, "skip")...)
+	}
 	if pk.Offers(harness.ActionText) {
-		hints = append(hints, m.keyHints(config.ActionPeekType, "type")...)
+		label := "type"
+		if directMenu(pk) && pk.Kind == harness.PromptKindApproval {
+			label = "reject with reason"
+		}
+		hints = append(hints, m.keyHints(config.ActionPeekType, label)...)
 	}
 	return hints
 }
@@ -263,7 +302,7 @@ var inboxAnswerOrder = []struct{ key, decision, label string }{
 }
 
 func inboxAnswerKeys(it session.AttentionItem) string {
-	if it.RequestID == "" {
+	if it.RequestID == "" || it.Access != nil {
 		return ""
 	}
 	if it.Kind == session.AttentionAsk {
@@ -342,6 +381,14 @@ func inboxAskDetail(it session.AttentionItem, width int) []string {
 	var lines []string
 	for _, l := range wrapPlain(printableTitle(it.Summary), width) {
 		lines = append(lines, "  "+l)
+	}
+	if it.Access != nil {
+		if it.Access.Reason != "" {
+			for _, l := range wrapPlain("The agent says: “"+printableTitle(it.Access.Reason)+"”", width) {
+				lines = append(lines, "  "+l)
+			}
+		}
+		return lines
 	}
 	for i, o := range it.Options {
 		if i >= 9 {

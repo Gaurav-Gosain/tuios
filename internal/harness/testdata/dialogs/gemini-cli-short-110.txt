@@ -1,0 +1,37 @@
+░░░███         ███░░░░░███░░███░░░░░█░░██████ ██████ ░░███ ░░██████ ░░███ ░░███
+  ░░░███      ███     ░░░  ░███  █ ░  ░███░█████░███  ░███  ░███░███ ░███  ░███
+    ░░░███   ░███          ░██████    ░███░░███ ░███  ░███  ░███░░███░███  ░███
+     ███░    ░███    █████ ░███░░█    ░███ ░░░  ░███  ░███  ░███ ░░██████  ░███
+   ███░      ░░███  ░░███  ░███ ░   █ ░███      ░███  ░███  ░███  ░░█████  ░███
+ ███░         ░░█████████  ██████████ █████     █████ █████ █████  ░░█████ █████
+░░░            ░░░░░░░░░  ░░░░░░░░░░ ░░░░░     ░░░░░ ░░░░░ ░░░░░    ░░░░░ ░░░░░
+
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Gemini 3 is now available.                                                                                 │
+│ To use Gemini 3, enable "Preview features" in /settings                                                    │
+│ Learn more at https://goo.gle/enable-preview-features                                                      │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+Tips for getting started:
+1. Ask questions, edit files, or run commands.
+2. Be specific for the best results.
+3. Create GEMINI.md files to customize your interactions with Gemini.
+4. /help for more information.
+
+> question
+
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ?  Shell touch sample.txt [current working directory /home/sample/.cache/local-tem/sample-work/rec/work… ← │
+│                                                                                                            │
+│ touch sample.txt                                                                                           │
+│                                                                                                            │
+│ Allow execution of: 'touch'?                                                                               │
+│                                                                                                            │
+│ ● 1. Yes, allow once                                                                                       │
+│   2. Yes, allow always ...                                                                                 │
+│   3. No, suggest changes (esc)                                                                             │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠏ Waiting for user confirmation...
+
+
+ /home/.../rec/work                 no sandbox (see /docs)                 auto | ✖ 1 error (F12 for details)

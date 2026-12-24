@@ -10,7 +10,12 @@ import (
 
 func (m *OS) inboxDialer() inboxDial { return m.attachedDialer() }
 
-func (m *OS) inboxActCaller() inboxVerbCall { return m.machineCaller(m.attachedMachine()) }
+func (m *OS) inboxActCaller() inboxVerbCall {
+	if m.AttachedHost == "" {
+		return m.machineCaller(m.attachedMachine())
+	}
+	return asksForAccess(m.machineCaller(m.attachedMachine()))
+}
 
 func (m *OS) inboxCanAct(what string) bool {
 	if m.DaemonClient != nil || m.Inbox.call != nil {
@@ -20,29 +25,22 @@ func (m *OS) inboxCanAct(what string) bool {
 	return false
 }
 
-func (m *OS) inboxElsewhere(it session.AttentionItem, what string) bool {
-	if it.Host == "" {
-		return false
-	}
-	m.ShowNotification(what+" is not sent: this item is on "+printableTitle(it.Host)+". Attach there to act on it", "warning", m.Settings.NotificationDuration)
-	return true
-}
-
 // InboxRewatchMsg starts the Inbox watch again, on the daemon the client is
 // now attached to.
 type InboxRewatchMsg struct{}
 
 func (m *OS) restartInboxWatch() tea.Cmd {
+	m.closePersonLinks()
 	ck := &m.Inbox.ck
 	ck.farCards, ck.dispatch, ck.dispatchBoard, ck.dispatchBusy, ck.card = nil, nil, "", false, nil
 	ck.cardsGen++
 	var board tea.Cmd
 	if ck.board {
-		board = tea.Batch(m.cockpitFarCardsCmd(), m.cockpitDispatchCmd())
+		board = batchCmds(m.cockpitFarCardsCmd(), m.cockpitDispatchCmd())
 	}
 	if m.inboxEvents == nil {
 		ck.cards = nil
-		return tea.Batch(m.startInboxWatch(), board)
+		return batchCmds(m.startInboxWatch(), board)
 	}
 	m.endInboxWatch()
 	m.inboxEvents = nil
@@ -50,10 +48,13 @@ func (m *OS) restartInboxWatch() tea.Cmd {
 	ck.cards = nil
 	m.Inbox.Live = false
 	m.MarkAllDirty()
-	return tea.Batch(m.startInboxWatch(), board)
+	return batchCmds(m.startInboxWatch(), board)
 }
 
 func inboxActErr(err error, host string) string {
+	if e, ok := errors.AsType[*machineAccessErr](err); ok && host != "" {
+		return machineAccessText(e, host)
+	}
 	ce, ok := errors.AsType[*session.VerbCallError](err)
 	if !ok || ce.Code != session.ErrVerbForbidden || ce.Hint == nil || len(ce.Hint.Missing) == 0 || host == "" {
 		return err.Error()

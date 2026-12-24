@@ -39,7 +39,7 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 	layers := (*layersPtr)[:0]
 	defer pool.PutLayerSlice(layersPtr)
 
-	if render {
+	if render && !m.switchPreviewOn() {
 		m.chooseDirectPanes()
 		if len(m.direct.list) == 0 || !m.direct.list[0].lone {
 			m.directHold.drawn = false
@@ -296,6 +296,10 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 	layers = append(layers, m.renderTimeMarks()...)
 
 	paneLayers := len(layers)
+	if m.switchPreviewOn() {
+		layers = append(layers[:0], m.switchPreviewLayer())
+		paneLayers = 1
+	}
 
 	if render {
 		if sidebarLayer := m.renderSidebar(); sidebarLayer != nil {
@@ -612,14 +616,14 @@ func (m *OS) composeFrameParts() (*frameCanvas, string) {
 }
 
 func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
-	if m.Settings.TimeMarks {
+	if m.Settings.TimeMarks || m.hoverHelp.on {
 		return nil, false
 	}
 	return m.loneWindow(false)
 }
 
 func (m *OS) loneWindow(direct bool) (*terminal.Window, bool) {
-	if m.anyEffectLive() || m.Renaming() {
+	if m.anyEffectLive() || m.Renaming() || m.switchPreviewOn() {
 		return nil, false
 	}
 	if m.Settings.BorderFocusedGradient != "" && m.gradientOn() {
@@ -887,6 +891,10 @@ func (m *OS) View() tea.View {
 		view.Cursor, cursorShown = m.viewCursor()
 	}
 	m.cursorPark.set(view.Cursor, cursorShown)
+	m.publishA11y()
+	if composed {
+		m.inspectFrame()
+	}
 	view.WindowTitle = m.ClientTitle
 	if view.WindowTitle == "" {
 		view.WindowTitle = m.hostTitle()
@@ -930,7 +938,7 @@ func (m *OS) flushGraphicsForView() {
 		m.gotoPicker.open || m.buffers.open || m.navigator.open || m.ShowLayoutPicker || m.ShowHostPicker || m.ports.open || m.slowCmds.open || m.locate.open || m.ShowQuitMenu || m.DaemonRestartOpen() || m.ShowScrollbackBrowser ||
 		m.ShowLogs || m.msgView.open || m.relNotes.open || m.helpAnswer.open || m.ShowCacheStats ||
 		m.ShowSettings || m.ShowThemePicker || m.themeEditor.open || m.presetPicker.open || m.ShowKeybindManager || m.ShowAccentPicker || m.ShowTapeManager || m.ShowTapeReview ||
-		m.ShotPreview.Open || m.review.open || m.quickLook.open
+		m.ShotPreview.Open || m.review.open || m.quickLook.open || m.switchPreviewOn()
 	if m.KittyPassthrough != nil {
 		m.KittyPassthrough.SetOverlayActive(hideImages)
 		m.KittyPassthrough.SetChromeOccluders(m.pipOccluders(m.kittyChrome))
@@ -955,17 +963,20 @@ func (m *OS) flushGraphicsForView() {
 	}
 }
 
-func (m *OS) snapshotPlacementScrollbackLens() {
-	if m.placementScrollbackLen == nil {
-		m.placementScrollbackLen = make(map[string]int, len(m.Windows))
+type rowNumbers struct{ first, top int }
+
+func (m *OS) snapshotPlacementRows() {
+	if m.placementRowsPerWindow == nil {
+		m.placementRowsPerWindow = make(map[string]rowNumbers, len(m.Windows))
 	} else {
-		clear(m.placementScrollbackLen)
+		clear(m.placementRowsPerWindow)
 	}
 	for _, w := range m.Windows {
 		if w == nil || w.Terminal == nil {
 			continue
 		}
-		m.placementScrollbackLen[w.ID] = w.ScrollbackLenSync()
+		first, top := w.RowNumbersSync()
+		m.placementRowsPerWindow[w.ID] = rowNumbers{first, top}
 	}
 }
 
@@ -979,7 +990,7 @@ func (m *OS) GetKittyGraphicsCmd() tea.Cmd {
 	}
 
 	if m.KittyPassthrough.HasPlacements() {
-		m.snapshotPlacementScrollbackLens()
+		m.snapshotPlacementRows()
 		m.KittyPassthrough.RefreshAllPlacements(func() map[string]*WindowPositionInfo {
 			if m.kittyPosMap == nil {
 				m.kittyPosMap = make(map[string]*WindowPositionInfo, len(m.Windows))
@@ -1002,7 +1013,7 @@ func (m *OS) GetKittyGraphicsCmd() tea.Cmd {
 			n := 0
 			for _, w := range m.Windows {
 				visible := w.Workspace == m.CurrentWorkspace && !w.Minimized
-				scrollbackLen := m.placementScrollbackLen[w.ID]
+				rows := m.placementRowsPerWindow[w.ID]
 				announcedW, announcedH := w.AnnouncedSize()
 				if announcedW <= 0 || announcedH <= 0 {
 					announcedW, announcedH = w.ContentWidth(), w.ContentHeight()
@@ -1017,7 +1028,8 @@ func (m *OS) GetKittyGraphicsCmd() tea.Cmd {
 					ContentWidth:       announcedW,
 					ContentHeight:      announcedH,
 					Visible:            visible,
-					ScrollbackLen:      scrollbackLen,
+					ScreenTop:          rows.top,
+					HistoryStart:       rows.first,
 					ScrollOffset:       w.ScrollbackOffset,
 					IsBeingManipulated: w.IsBeingManipulated,
 					WindowZ:            HitZ(w),

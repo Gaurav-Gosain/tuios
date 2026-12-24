@@ -122,8 +122,15 @@ func (q *QR) Draw(f *ui.Frame, r cell.Rect) {
 		return x >= 0 && y >= 0 && x < q.code.Size && y < q.code.Size && q.code.Black(x, y)
 	}
 	noColor := f.Depth() == token.NoColor
+	clip := at.Intersect(f.ClipRect())
 	for cy := range h {
+		if y := at.Y + cy; y < clip.Y || y >= clip.Y+clip.H {
+			continue
+		}
 		for cx := range w {
+			if x := at.X + cx; x < clip.X || x >= clip.X+clip.W {
+				continue
+			}
 			i := 0
 			if black(cx, cy*2) {
 				i |= 1

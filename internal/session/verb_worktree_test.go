@@ -141,6 +141,21 @@ func TestADetectedRecordFollowsTheDirectoryAndAManagedOneStays(t *testing.T) {
 	}
 }
 
+// TestListWorktreesCountsCommitsSinceTheStart: a worktree made without a base
+// still says how many commits it got.
+func TestListWorktreesCountsCommitsSinceTheStart(t *testing.T) {
+	_, sp, repo := worktreeFixture(t)
+	c := dialVerb(t, sp)
+	path := newWorktreeCall(t, c, repo, "counted", nil)["path"].(string)
+	for want := range 2 {
+		rows, _ := result(t, c.call(t, `{"id":2,"verb":"list-worktrees","params":{"changes":true}}`))["worktrees"].([]any)
+		if len(rows) != 1 || rows[0].(map[string]any)["commits"] != float64(want) {
+			t.Fatalf("after %d commits the rows are %v", want, rows)
+		}
+		testutil.Git(t, path, "commit", "--allow-empty", "-qm", "work")
+	}
+}
+
 func TestARemovedWorktreeDirectoryIsListedGoneAndTheSessionIsKept(t *testing.T) {
 	d, sp, repo := worktreeFixture(t)
 	c := dialVerb(t, sp)

@@ -18,14 +18,16 @@ import (
 const emojiDataPath = "testdata/unicode/emoji-data.txt"
 
 var emojiSourceAllowed = map[string]string{
-	"internal/harness/answers.go":      "matches option cursors agent CLIs draw",
-	"harness/prompt.go":                "matches prompt cursors agent CLIs draw",
-	"vt/vtgen/vtgen.go":                "emulator width input",
-	"internal/fuzz/pools.go":           "emulator width input",
-	"internal/scrollback/parser.go":    "matches icons other programs print",
-	"internal/webshell/agent.go":       "imitates another program's screen",
-	"internal/config/keynormalizer.go": "macOS Option-key character map",
-	"internal/guios/proto/proto.go":    "matches marks agent CLIs draw",
+	"internal/harness/answers.go":        "matches option cursors agent CLIs draw",
+	"internal/harness/dialog_answers.go": "matches check marks agent CLIs draw",
+	"cmd/tuios-mobile/phone/ask.go":      "matches option cursors agent CLIs draw",
+	"harness/prompt.go":                  "matches prompt cursors agent CLIs draw",
+	"vt/vtgen/vtgen.go":                  "emulator width input",
+	"internal/fuzz/pools.go":             "emulator width input",
+	"internal/scrollback/parser.go":      "matches icons other programs print",
+	"internal/webshell/agent.go":         "imitates another program's screen",
+	"internal/config/keynormalizer.go":   "macOS Option-key character map",
+	"internal/guios/proto/proto.go":      "matches marks agent CLIs draw",
 }
 
 var emojiSourceRoots = []string{"internal", "cmd", "vt", "harness"}

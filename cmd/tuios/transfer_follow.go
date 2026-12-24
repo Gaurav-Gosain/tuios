@@ -60,6 +60,7 @@ type copyRow struct {
 	FailedFiles      int                    `json:"failed_files"`
 	Created          int64                  `json:"created"`
 	Pane             string                 `json:"pane"`
+	Relay            *session.TransferRelay `json:"relay"`
 }
 
 func (r copyRow) ended() bool {
@@ -378,7 +379,7 @@ func (f *follower) jsonRow(r copyRow, was string) {
 		if was == "done" {
 			return
 		}
-		f.emit(map[string]any{"event": "done", "id": r.ID, "dst": r.where(), "files": r.Files, "files_done": r.FilesDone, "bytes": r.Size, "wire_bytes": r.Wire, "same": r.Same, "conflicts_skipped": r.ConflictsSkipped, "conflicts_left": r.ConflictsLeft, "skipped": r.Skipped, "denied": r.Denied, "verified": r.Verified, "sha256": r.SHA256, "exit": rowExit(r, f.explicit)})
+		f.emit(withRelay(r, map[string]any{"event": "done", "id": r.ID, "dst": r.where(), "files": r.Files, "files_done": r.FilesDone, "bytes": r.Size, "wire_bytes": r.Wire, "same": r.Same, "conflicts_skipped": r.ConflictsSkipped, "conflicts_left": r.ConflictsLeft, "skipped": r.Skipped, "denied": r.Denied, "verified": r.Verified, "sha256": r.SHA256, "exit": rowExit(r, f.explicit)}))
 		return
 	case r.State == "failed" || r.State == "cancelled":
 		if was == r.State {
@@ -395,8 +396,24 @@ func (f *follower) jsonRow(r copyRow, was string) {
 		}
 		f.mu.Unlock()
 		if due {
-			f.emit(map[string]any{"event": "progress", "id": r.ID, "state": r.State, "done": r.Done, "size": r.Size, "rate": r.Rate, "eta_ms": r.ETAms, "files": r.Files, "files_done": r.FilesDone, "current": r.Current, "wire_bytes": r.Wire})
+			f.emit(withRelay(r, map[string]any{"event": "progress", "id": r.ID, "state": r.State, "done": r.Done, "size": r.Size, "rate": r.Rate, "eta_ms": r.ETAms, "files": r.Files, "files_done": r.FilesDone, "current": r.Current, "wire_bytes": r.Wire}))
 		}
+	}
+}
+
+func withRelay(r copyRow, ev map[string]any) map[string]any {
+	if r.Relay != nil {
+		ev["relay"] = r.Relay
+	}
+	return ev
+}
+
+func (f *follower) sayRelay(r copyRow, said bool) {
+	if r.Relay == nil || said {
+		return
+	}
+	for _, l := range relayNote(r, 0) {
+		_, _ = fmt.Fprintln(f.stderr, l)
 	}
 }
 
@@ -410,6 +427,13 @@ func (f *follower) plainRow(r copyRow, was string) {
 		if !said {
 			_, _ = fmt.Fprintf(f.stderr, "%s: %s\n", r.shownName(), stateWords(r))
 		}
+	}
+	if r.State == "running" && r.Relay != nil {
+		f.mu.Lock()
+		said := f.said[r.ID+"\x00relay"]
+		f.said[r.ID+"\x00relay"] = true
+		f.mu.Unlock()
+		f.sayRelay(r, said)
 	}
 	if r.State == "running" {
 		f.mu.Lock()
@@ -659,7 +683,7 @@ func (f *follower) block(r copyRow) []string {
 	if r.Kind == "dir" {
 		name += "/"
 	}
-	head := f.style(pal.Fg).Bold(true).Render(name) + f.dim("  to "+r.shownWhere())
+	head := lipgloss.NewStyle().Bold(true).Render(name) + "  to " + r.shownWhere()
 	lines := []string{head}
 	barW := max(min(f.width-66, 44), 10)
 	switch r.State {
@@ -680,10 +704,18 @@ func (f *follower) block(r copyRow) []string {
 			lines = append(lines, "  "+f.dim("file ")+" "+f.bar(r.CurrentDone, r.CurrentSize, barW)+fmt.Sprintf("  %3d%%  %s of %s", percent(r.CurrentDone, r.CurrentSize), units.Bytes(r.CurrentDone), units.Bytes(r.CurrentSize)))
 		}
 		lines = append(lines, "  "+f.dim("total")+" "+f.bar(r.Done, r.Size, barW)+fmt.Sprintf("  %3d%%  %s of %s", percent(r.Done, r.Size), units.Bytes(r.Done), units.Bytes(r.Size))+f.rateLine(r))
-		return lines
+		return append(lines, f.relayLines(r)...)
 	}
 	lines = append(lines, fmt.Sprintf("  %s of %s  %d%%", units.Bytes(r.Done), units.Bytes(r.Size), percent(r.Done, r.Size))+f.rateLine(r))
-	return append(lines, "  "+f.bar(r.Done, r.Size, barW))
+	return append(append(lines, "  "+f.bar(r.Done, r.Size, barW)), f.relayLines(r)...)
+}
+
+func (f *follower) relayLines(r copyRow) []string {
+	lines := relayNote(r, max(f.width-3, 10))
+	for i, l := range lines {
+		lines[i] = "  " + l
+	}
+	return lines
 }
 
 func (f *follower) rateLine(r copyRow) string {
@@ -721,6 +753,7 @@ func (f *follower) summary() int {
 		case "done":
 			if f.out != outQuiet {
 				_, _ = fmt.Fprintln(f.stdout, doneLine(r))
+				f.sayRelay(r, f.said[r.ID+"\x00relay"])
 			}
 		case "cancelled":
 			_, _ = fmt.Fprintf(f.stderr, "The copy of %s to %s was cancelled. Nothing more is written.\n", r.shownName(), r.shownWhere())

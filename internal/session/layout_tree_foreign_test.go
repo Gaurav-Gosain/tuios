@@ -374,7 +374,7 @@ func sendTree(t *testing.T, sess *Session, c *TUIClient, ws int, tree *Serialize
 	if err := c.SendLayoutTree(ws, tree, leaves, base); err != nil {
 		t.Fatalf("SendLayoutTree: %v", err)
 	}
-	return stateOnceCounted(t, sess, c, c.pushSeq.Load())
+	return stateOnceCounted(t, sess, c, c.pushes().seq.Load())
 }
 
 func sendForeign(t *testing.T, sess *Session, c *TUIClient, ws int) *SessionState {

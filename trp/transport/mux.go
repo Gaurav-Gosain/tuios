@@ -20,7 +20,7 @@ const (
 	muxStreamWindow = 1 << 20
 	muxConnWindow   = 16 << 20
 
-	muxAcceptQueue   = 64
+	muxAcceptQueue   = MaxStreams
 	muxDatagramQueue = 128
 	muxControlQueue  = 512
 	muxMaxReason     = 1024
@@ -102,6 +102,8 @@ type muxConn struct {
 	accept    chan *muxStream
 	datagrams chan []byte
 
+	openMu sync.Mutex
+
 	mu          sync.Mutex
 	streams     map[uint32]*muxStream
 	nextID      uint32
@@ -166,11 +168,15 @@ func (m *muxConn) armPing() {
 	}
 	m.pingMu.Lock()
 	defer m.pingMu.Unlock()
+	wait := muxPingEvery
+	if m.latest == 0 {
+		wait = 0
+	}
 	if m.pingTimer == nil {
-		m.pingTimer = time.AfterFunc(muxPingEvery, m.ping)
+		m.pingTimer = time.AfterFunc(wait, m.ping)
 		return
 	}
-	m.pingTimer.Reset(muxPingEvery)
+	m.pingTimer.Reset(wait)
 }
 
 func (m *muxConn) ping() {
@@ -193,11 +199,16 @@ func (m *muxConn) ping() {
 }
 
 func (m *muxConn) pong(payload []byte) {
-	seq := binary.BigEndian.Uint64(payload)
+	if next := m.notePong(binary.BigEndian.Uint64(payload)); next != 0 {
+		m.queueControl(muxPing, 0, binary.BigEndian.AppendUint64(nil, next))
+	}
+}
+
+func (m *muxConn) notePong(seq uint64) (next uint64) {
 	m.pingMu.Lock()
 	defer m.pingMu.Unlock()
 	if seq != m.pingSeq || m.pingAt.IsZero() {
-		return
+		return 0
 	}
 	sample := time.Since(m.pingAt)
 	m.pingAt = time.Time{}
@@ -213,8 +224,9 @@ func (m *muxConn) pong(payload []byte) {
 	if sample >= muxPingFloor && m.bulkWrote.Swap(false) {
 		m.pingSeq++
 		m.pingAt = time.Now()
-		m.queueControl(muxPing, 0, binary.BigEndian.AppendUint64(nil, m.pingSeq))
+		return m.pingSeq
 	}
+	return 0
 }
 
 func (m *muxConn) admit() {
@@ -249,7 +261,11 @@ func (m *muxConn) RTTStats() RTTStats {
 	if every < muxPingFloor {
 		every = muxPingEvery
 	}
-	return RTTStats{Min: m.minRTT, Smoothed: m.srtt, Latest: m.latest, Every: every}
+	st := RTTStats{Min: m.minRTT, Smoothed: m.srtt, Latest: m.latest, Every: every}
+	if !m.pingAt.IsZero() {
+		st.Waiting = time.Since(m.pingAt)
+	}
+	return st
 }
 
 func (m *muxConn) RTT() time.Duration {
@@ -351,6 +367,8 @@ func (m *muxConn) controlLoop() {
 }
 
 func (m *muxConn) OpenStream(ctx context.Context) (Stream, error) {
+	m.openMu.Lock()
+	defer m.openMu.Unlock()
 	m.mu.Lock()
 	if m.closeErr != nil {
 		err := m.closeErr
@@ -562,6 +580,8 @@ type muxStream struct {
 	rsig chan struct{}
 	wsig chan struct{}
 
+	sendMu sync.Mutex
+
 	mu         sync.Mutex
 	buf        []byte
 	recvd      uint64
@@ -740,16 +760,31 @@ func (s *muxStream) Read(p []byte) (int, error) {
 func (s *muxStream) Write(p []byte) (int, error) {
 	written := 0
 	for len(p) > 0 {
+		n, err := s.writeChunk(p[:min(len(p), muxChunk)])
+		written += n
+		p = p[n:]
+		if err != nil {
+			return written, err
+		}
+	}
+	return written, nil
+}
+
+func (s *muxStream) writeChunk(p []byte) (int, error) {
+	for {
+		s.sendMu.Lock()
 		s.mu.Lock()
 		switch {
 		case s.reset || s.stopped:
 			s.mu.Unlock()
-			return written, ErrStreamReset
+			s.sendMu.Unlock()
+			return 0, ErrStreamReset
 		case s.sentFin:
 			s.mu.Unlock()
-			return written, ErrClosed
+			s.sendMu.Unlock()
+			return 0, ErrClosed
 		}
-		n := min(len(p), muxChunk)
+		n := len(p)
 		streamRoom := s.sendLimit - s.sent
 		s.m.mu.Lock()
 		connRoom := s.m.connSendLimit - s.m.connSent
@@ -760,29 +795,31 @@ func (s *muxStream) Write(p []byte) (int, error) {
 			s.m.mu.Unlock()
 			bulk := s.bulk
 			s.mu.Unlock()
-			if err := s.m.writeFrame(!bulk, muxData, s.id, p[:n]); err != nil {
-				return written, err
+			err := s.m.writeFrame(!bulk, muxData, s.id, p[:n])
+			s.sendMu.Unlock()
+			if err != nil {
+				return 0, err
 			}
-			written += n
-			p = p[n:]
-			continue
+			return n, nil
 		}
 		s.m.mu.Unlock()
 		deadline := s.wdl
 		s.mu.Unlock()
+		s.sendMu.Unlock()
 		select {
 		case <-s.m.done:
-			return written, s.m.err()
+			return 0, s.m.err()
 		default:
 		}
 		if err := s.wait(s.wsig, deadline); err != nil {
-			return written, err
+			return 0, err
 		}
 	}
-	return written, nil
 }
 
 func (s *muxStream) CloseWrite() error {
+	s.sendMu.Lock()
+	defer s.sendMu.Unlock()
 	s.mu.Lock()
 	if s.sentFin || s.reset {
 		s.mu.Unlock()

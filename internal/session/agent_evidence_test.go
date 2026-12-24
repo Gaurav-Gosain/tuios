@@ -1,6 +1,8 @@
 package session
 
 import (
+	"os"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -170,5 +172,137 @@ func TestEvidenceAgeFollowsOutputForAnInferredState(t *testing.T) {
 	now.Store(reportedAt + int64(10*time.Second))
 	if got := detectionRow(t, sp, "get-agent-state", "printing", winID)["evidence_age_ms"]; got != float64(10000) {
 		t.Errorf("a reported state reads evidence_age_ms %v, want 10000 from the report", got)
+	}
+}
+
+func TestStallChecksTheReportedTool(t *testing.T) {
+	d, sp := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1, AgentStallTimeout: -1})
+	s := makeSessionWithWindow(t, d, "work")
+	id := s.GetState().Windows[0].ID
+	agentInPane(t, d, s, id, "claude", "sleep 600\n")
+	pty := s.GetPTY(ptyIDOfWindow(t, s, id))
+	info, ok := d.foregroundResolver(s)(pty.ID)
+	if !ok || info.group == nil {
+		t.Skip("no foreground group")
+	}
+	eventually(t, "a child command", time.Second*5, func() bool { return commandInGroup(info, "sleep 600", info.pid) })
+	scan := func() {
+		s.applyStallHeuristic(time.Now(), time.Second, func(string) int64 { return 0 }, func(pid string) bool {
+			return d.scanQuietPane(s, pid, time.Now().Add(-time.Second).UnixNano())
+		})
+	}
+	for _, tc := range []struct {
+		tool, target string
+		finished     bool
+		want         AgentState
+	}{
+		{"Bash", "sleep 600", false, AgentStateWorking},
+		{"Bash", "sleep 700", false, AgentStateUnknown},
+		{"Poll", "", false, AgentStateWorking},
+		{"Poll", "", true, AgentStateUnknown},
+	} {
+		_, _, err := s.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: "claude-code", SessionID: "outer", HarnessPID: info.pid, HarnessIsCaller: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		backdateAgentClaim(t, s, id, time.Minute)
+		r := AgentActivityReport{Event: ActivityTool, Tool: tc.tool, Target: tc.target}
+		d.recordAgentActivity(s, id, &r, AgentStateWorking)
+		if tc.finished {
+			r.Event = ActivityToolDone
+			d.recordAgentActivity(s, id, &r, AgentStateWorking)
+		}
+		scan()
+		row := detectionRow(t, sp, "list-agents", "work", id)
+		if row["state"] != tc.want.Name() || (tc.want == AgentStateUnknown && row["reason"] != "no_output") {
+			t.Errorf("%+v: got %s, reason %s", tc, row["state"], row["reason"])
+		}
+	}
+}
+
+func waitForOpenTranscript(t *testing.T, s *Session, id, path string) {
+	t.Helper()
+	pid := s.transcriptReporter(id).pid
+	eventually(t, "the agent opens the transcript", 5*time.Second, func() bool { return hasConversationOpen(pid, path) })
+}
+
+func TestStallChecksFreshCodexProgress(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("The test reads open files from procfs.")
+	}
+	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1, AgentStallTimeout: -1})
+	s := makeSessionWithWindow(t, d, "demo")
+	id := s.GetState().Windows[0].ID
+	path := writeTranscript(t, t.TempDir(), convA+".jsonl", "")
+	agentInPane(t, d, s, id, "codex", "exec 3<'"+path+"'\nsleep 600\n")
+	waitForOpenTranscript(t, s, id, path)
+	_, _, _ = s.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: "codex"})
+	backdateAgentClaim(t, s, id, time.Minute)
+	now := time.Now()
+	body := `{"type":"response_item","timestamp":"` + now.Format(time.RFC3339Nano) + `","payload":{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"I will inspect the sample."}]}}` + "\n"
+	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.JoinAgentTranscriptAs(id, "codex", "codex-rollout", path, true); err != nil {
+		t.Fatal(err)
+	}
+	w := s.GetState().Windows[0]
+	if !d.scanQuietPane(s, w.PTYID, now.Add(-time.Second).UnixNano()) {
+		t.Fatal("missed recent work")
+	}
+	if d.scanQuietPane(s, w.PTYID, now.Add(time.Second).UnixNano()) {
+		t.Fatal("old progress kept the turn alive")
+	}
+}
+
+func TestDeadOwnerCannotConfirmACommand(t *testing.T) {
+	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1, AgentStallTimeout: -1})
+	s := makeSessionWithWindow(t, d, "dead")
+	w := s.GetState().Windows[0]
+	agentInPane(t, d, s, w.ID, "claude", "sleep 600\n")
+	info, ok := d.foregroundResolver(s)(w.PTYID)
+	if !ok || info.group == nil {
+		t.Skip("no foreground group")
+	}
+	_, _, _ = s.ApplyAgentReport(w.ID, AgentReport{Harness: "claude-code", State: AgentStateWorking, SessionID: "dead", HarnessPID: info.pid, HarnessIsCaller: true})
+	s.stateMu.Lock()
+	h := s.agentHarnessPIDs[w.ID]
+	h.start--
+	s.agentHarnessPIDs[w.ID] = h
+	s.stateMu.Unlock()
+	d.recordAgentActivity(s, w.ID, &AgentActivityReport{Event: ActivityTool, Tool: "Bash", Target: "sleep 600"}, AgentStateWorking)
+	if d.scanQuietPane(s, w.PTYID, time.Now().Add(-time.Second).UnixNano()) {
+		t.Fatal("a command outlived its owner")
+	}
+}
+
+func TestQuietTimersIgnoreFutureWallTime(t *testing.T) {
+	for _, silent := range []bool{true, false} {
+		s, id := bareSessionWithSilentWindow(t)
+		_, _, _ = s.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: "claude-code"})
+		s.stateMu.Lock()
+		s.state.Windows[0].AgentStateAt = time.Now().Add(time.Hour).UnixNano()
+		s.stateMu.Unlock()
+		now := time.Now().Add(time.Minute)
+		if silent {
+			s.markSilent(now, time.Second)
+		} else {
+			s.applyStallHeuristic(now, time.Second, func(string) int64 { return 0 }, func(string) bool { return false })
+		}
+		if w := s.GetState().Windows[0]; w.ShownAgentState() != AgentStateUnknown {
+			t.Fatalf("silent=%t: wall time delayed demotion", silent)
+		}
+	}
+}
+
+func TestQuietChecksShareAWakeup(t *testing.T) {
+	start := quietTick(time.Now())
+	start -= start % int64(time.Second)
+	deadline := quietDeadline(start+1, 5*time.Second)
+	for i := range 50 {
+		at := start + int64(i+1)*int64(10*time.Millisecond)
+		if got := quietDeadline(at, 5*time.Second); !got.Equal(deadline) || got.Before(quietTime(at)) {
+			t.Fatalf("pane %d scheduled at %s, want %s", i, got, deadline)
+		}
 	}
 }

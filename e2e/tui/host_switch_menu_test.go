@@ -86,8 +86,7 @@ func TestAMachineMutesAndDisconnectsFromItsMenu(t *testing.T) {
 		t.Fatalf("open the Inbox: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		text := s.Text()
-		return strings.Contains(text, "may I deploy now") && !strings.Contains(text, "rate limited")
+		return containsAll(s.Text(), "1 needs you", "Asks", "may I deploy now")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the Inbox of a muted machine is wrong: %v\n%s", err, term.Snapshot())
 	}

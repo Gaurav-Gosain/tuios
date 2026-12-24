@@ -4,11 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
 	"os"
 	"syscall"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 )
 
@@ -53,14 +53,9 @@ type DaemonDiagnosis struct {
 func (d DaemonDiagnosis) Running() bool { return d.State == DaemonRunning }
 
 // DiagnoseDaemon probes the daemon socket and classifies what it finds.
-//
-// It is deliberately more informative than IsDaemonRunning, which answers only
-// yes or no: a stale socket and a permission-denied socket both read as "not
-// running" there, yet one is fixed by starting a session and the other is not
-// fixed by anything the user would think to try.
 func DiagnoseDaemon() DaemonDiagnosis {
 	d := probeDaemonSocket()
-	if !d.Running() {
+	if d.State == DaemonAbsent || d.State == DaemonStaleSocket {
 		names, err := ListResurrectableSessions()
 		if err == nil {
 			d.Restorable = len(names)
@@ -92,9 +87,8 @@ func probeDaemonSocket() DaemonDiagnosis {
 		return d
 	}
 
-	conn, dialErr := net.DialTimeout("unix", socketPath, time.Second)
+	dialErr := probeListener(socketPath, daemonsock.Timeout)
 	if dialErr == nil {
-		_ = conn.Close()
 		d.State = DaemonRunning
 		d.PID = GetDaemonPID()
 		return d
@@ -102,7 +96,9 @@ func probeDaemonSocket() DaemonDiagnosis {
 
 	d.Err = dialErr
 	switch {
-	case errors.Is(dialErr, syscall.ECONNREFUSED), errors.Is(dialErr, syscall.ENOENT):
+	case errors.Is(dialErr, syscall.ENOENT):
+		d.State = DaemonAbsent
+	case daemonsock.Refused(dialErr):
 		d.State = DaemonStaleSocket
 	case errors.Is(dialErr, fs.ErrPermission), errors.Is(dialErr, syscall.EACCES):
 		d.State = DaemonPermissionDenied
@@ -164,6 +160,9 @@ func (d DaemonDiagnosis) savedSessionsPhrase() string {
 // likely cause, and the exact command that resolves it. It returns an empty
 // string when the daemon is running, so a caller can use it as a guard.
 func (d DaemonDiagnosis) Explain() string {
+	if errors.Is(d.Err, daemonsock.ErrBusy) {
+		return daemonsock.ErrBusy.Error()
+	}
 	if _, ok := errors.AsType[*SocketEnvError](d.Err); ok {
 		return d.Err.Error()
 	}

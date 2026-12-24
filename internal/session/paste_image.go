@@ -306,7 +306,7 @@ func (s *pasteStore) sweepLocked(dir string) {
 	}
 }
 
-func (s *pasteStore) removeWritten() {
+func (s *pasteStore) removeWritten(keep map[string]bool) {
 	if s == nil {
 		return
 	}
@@ -317,6 +317,9 @@ func (s *pasteStore) removeWritten() {
 		s.timer = nil
 	}
 	for path := range s.written {
+		if keep[path] {
+			continue
+		}
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			LogError("Failed to remove pasted image %s: %v", path, err)
 		}

@@ -65,12 +65,12 @@ func (m *OS) RequestHostPaste() tea.Cmd {
 	}
 	m.pasteSeq++
 	m.pastePending = true
-	m.pasteAskedAt = time.Now()
+	m.pasteAskedAt, m.pasteFor = time.Now(), m.dialogNow().question()
 	seq := m.pasteSeq
 
 	if m.nativeClipboardAllowed() {
 		if tool := DetectClipboardTool(); tool != nil {
-			return tea.Batch(
+			return batchCmds(
 				func() tea.Msg {
 					text, err := tool.Read()
 					if err != nil {
@@ -83,7 +83,7 @@ func (m *OS) RequestHostPaste() tea.Cmd {
 		}
 	}
 
-	return tea.Batch(
+	return batchCmds(
 		tea.ReadClipboard,
 		m.tickUntilStop(hostPasteTimeout, func(time.Time) tea.Msg { return PasteTimeoutMsg{Seq: seq} }),
 	)
@@ -106,6 +106,9 @@ func (m *OS) NotePasteArrived() {
 // answer one, and the reply then arrives here as if the user had pressed the
 // paste key. Typed into the focused pane, it would run.
 //
+// A reply also answers nothing when another dialog is on top now than when
+// tuios asked, or when that dialog closed.
+//
 // An empty reply does not use the query up. It pastes nothing, and some
 // terminals answer at once with an empty clipboard before the real answer
 // arrives.
@@ -114,7 +117,7 @@ func (m *OS) ClaimPasteReply(content string) bool {
 	if content != "" {
 		m.pasteAskedAt = time.Time{}
 	}
-	return !asked.IsZero() && time.Since(asked) <= hostPasteReplyWindow
+	return !asked.IsZero() && time.Since(asked) <= hostPasteReplyWindow && m.pasteFor == m.dialogNow().question()
 }
 
 func (m *OS) pasteTimedOut(msg PasteTimeoutMsg) bool {

@@ -64,14 +64,14 @@ func (m *OS) presetPickerPanel() livePickerPanel {
 			if gap < 2 {
 				sample, gap = "", max(width-lipgloss.Width(line), 0)
 			}
-			text := overlay.Style(bg).Foreground(pal.Fg).Bold(selected).Render(line) +
-				overlay.Style(bg).Render(strings.Repeat(" ", gap)) +
-				overlay.Style(bg).Foreground(pal.FgDim).Render(sample)
+			text := overlay.BoldText(bg, pal.Fg, selected, line) +
+				overlay.PlainText(bg, strings.Repeat(" ", gap)) +
+				overlay.Text(bg, pal.FgDim, sample)
 			return pal.Mark(text, st)
 		},
 		Footer: func(pal chromekit.Palette, width int) []string {
 			bg := pal.Surface
-			dim := overlay.Style(bg).Foreground(pal.FgDim)
+			dim := overlay.ColorStyle(bg, pal.FgDim)
 			if p.list.Cursor < 0 || p.list.Cursor >= len(names) {
 				return nil
 			}

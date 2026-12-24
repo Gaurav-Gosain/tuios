@@ -19,6 +19,52 @@ type ProcInfo struct {
 	Exe string
 }
 
+const deletedMark = " (deleted)"
+
+var replacedSuffixes = map[string]struct{}{"old": {}, "bak": {}, "backup": {}, "orig": {}, "prev": {}, "deleted": {}}
+
+func replacedSuffix(s string) bool {
+	numbers, words := 0, 0
+	for part := range strings.SplitSeq(strings.ToLower(s), ".") {
+		if _, ok := replacedSuffixes[part]; ok {
+			words++
+			continue
+		}
+		if part == "" || strings.Trim(part, "0123456789") != "" {
+			return false
+		}
+		numbers++
+	}
+	return words == 1 && numbers <= 1
+}
+
+// StartedExe is Exe as it was when the process started. An agent that updates
+// itself while it runs deletes its program file, which Linux shows as "path
+// (deleted)", or renames it, such as to agy.1798010452841788914.old. The new
+// name counts as a rename only when it is the old name with such an ending, and
+// both comm and argv[0] still give the old name. The folder is never changed,
+// so a rule that names a folder still decides.
+func (p ProcInfo) StartedExe() string {
+	exe := strings.TrimSuffix(p.Exe, deletedMark)
+	cut := strings.LastIndexAny(exe, `/\`) + 1
+	name := p.Argv0Base()
+	if name == "" || name != p.CommBase() {
+		return exe
+	}
+	base := exe[cut:]
+	if len(base) <= len(name) || !strings.EqualFold(base[:len(name)], name) {
+		return exe
+	}
+	rest, end := base[len(name):], len(name)
+	if len(rest) >= 4 && strings.EqualFold(rest[:4], ".exe") {
+		rest, end = rest[4:], end+4
+	}
+	if len(rest) < 2 || rest[0] != '.' || !replacedSuffix(rest[1:]) {
+		return exe
+	}
+	return exe[:cut+end]
+}
+
 // CommBase is Comm reduced to a lowercased base name.
 func (p ProcInfo) CommBase() string { return BaseName(p.Comm) }
 

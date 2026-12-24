@@ -53,6 +53,20 @@ message  = "Works on a turn."
 region   = "bottom_non_empty_lines(4)"
 all      = ["working..."]
 
+[[screen.rule]]
+state    = "working"
+priority = 95
+message  = "Works on a turn."
+region   = "bottom_non_empty_lines(6)"
+regex    = ['^\s*[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s+Working\.\.\.\s*$']
+
+[prompt_box]
+region       = "tail"
+rule_borders = true
+present      = ['(?:\A|\n)(?:[^\n]+\n){0,8}[^\n]*%/[^\n]*\z']
+empty        = ['\A─{3,}\n─{3,}\n(?:[^─→\n][^\n]*\n){0,2}[^\n]*%/[^\n]*\z']
+source       = "measured on pi 0.73.1: empty box, draft, shell mode, slash menu and model selector"
+
 # How a prompt is typed in. Not measured.
 [input]
 submit          = "cr"
@@ -90,5 +104,20 @@ argv   = ["pi", "--session", "{session_id}"]
 source = "pi --help: --session <path|id> opens by file path, exact ID, or partial ID"
 # From pi --help (pi 0.73.1). -p/--print, messages, -c/--continue and
 # -r/--resume are left behind. pi's --mode is its output mode, so it stays too.
-keep_options = ["--provider", "--model", "--thinking"]
+keep_options = ["--provider", "--model", "--thinking", "--system-prompt", "--append-system-prompt", "--session-dir", "--models", "--tools", "-t", "--extension", "-e", "--skill", "--prompt-template", "--theme"]
+keep_flags   = ["--no-tools", "-nt", "--no-builtin-tools", "-nbt", "--no-extensions", "-ne", "--no-skills", "-ns", "--no-prompt-templates", "-np", "--no-themes", "--no-context-files", "-nc", "--verbose", "--offline"]
+leave = ["-c", "--continue"]
+leave_options = ["-p", "--print", "-r", "--resume", "--fork"]
 keep_source  = "pi --help, pi 0.73.1"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "question"
+message = "Waits for a choice."
+all = ["↑↓ navigate  enter select  escape/ctrl+c cancel"]
+regex = ['^ → \S']
+
+[screen.rule.answers]
+choose = "cursor"
+deny = { keys = ["esc"] }

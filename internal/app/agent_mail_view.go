@@ -241,7 +241,7 @@ func (m *OS) agentMailCopySelection() tea.Cmd {
 	if text == "" {
 		return nil
 	}
-	cmd := tea.Batch(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
+	cmd := batchCmds(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
 	m.ShowNotification(agentMailLinesNote(text), "success", m.Settings.NotificationDuration)
 	return cmd
 }
@@ -314,7 +314,7 @@ func (m *OS) AgentMailCopy() tea.Cmd {
 	if text == "" {
 		return nil
 	}
-	cmd := tea.Batch(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
+	cmd := batchCmds(m.CopyToClipboard(text), m.SaveToPasteBuffers(text))
 	m.ShowNotification("Copied the message from "+v.from[msg]+".", "success", m.Settings.NotificationDuration)
 	return cmd
 }

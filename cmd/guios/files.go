@@ -436,8 +436,15 @@ func (a *App) fetchDir(h *host, dir string, ignored bool, stamp string) *dirList
 
 func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *fileView, width float32) {
 	h := a.hostOf(fv.pane)
-	if fv.look == nil && !h.remote() {
+	editing := fv.st != nil && (fv.st.Buffer.Modified() || fv.edits.saving)
+	if old := fv.look; !h.remote() && (old == nil || old.changed && !editing) {
 		fv.look = a.openLook(fv.path)
+		fv.fetched = time.Time{}
+		if old != nil {
+			fv.look.view = old.view
+			keepPlace(old, fv.look)
+			old.close()
+		}
 	}
 	l := fv.look
 	if l != nil {
@@ -451,17 +458,6 @@ func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *file
 	if working {
 		c.After(3 * time.Second)
 	}
-	text := l == nil || l.wantsText()
-	editing := fv.st != nil && (fv.st.Buffer.Modified() || fv.edits.saving)
-	stale := fv.fetched.IsZero() || fv.stamp != stamp || working && time.Since(fv.fetched) > 3*time.Second
-	switch {
-	case text && !fv.busy && !editing && h.cl != nil && stale:
-		a.loadFile(h.cl, fv, stamp)
-	case !text && l.detected && stale:
-		fv.fetched, fv.stamp = time.Now(), stamp
-		a.checkLook(fv)
-	}
-
 	dir, name := path.Split(fv.rel)
 	a.viewerHeader(c, pal, s, fileIcon, name, editing, func() {
 		if dir = strings.TrimSuffix(dir, "/"); dir != "" {
@@ -480,7 +476,9 @@ func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *file
 			iconButton(c, "open", openFileIcon, locales.ChangesOpenFile(), pal, func() { a.openPath(full) })
 		}
 	})
-	a.lookBar(c, pal, l)
+	a.lookBar(c, pal, fv, width)
+	text := l == nil || l.wantsText()
+	a.refreshFile(fv, h, stamp, working, editing)
 	if l != nil && !text {
 		a.lookBody(c, pal, fv)
 		return
@@ -504,8 +502,30 @@ func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *file
 	}
 }
 
+func (a *App) refreshFile(fv *fileView, h *host, stamp string, working, editing bool) {
+	stale := func(last time.Time, previous string) bool {
+		return last.IsZero() || previous != stamp || working && time.Since(last) > 3*time.Second
+	}
+	if l := fv.look; l != nil && !l.wantsText() {
+		if l.detected && stale(l.checked, l.stamp) {
+			l.checked, l.stamp = time.Now(), stamp
+			a.checkLook(fv)
+		}
+		return
+	}
+	if fv.busy || editing || !stale(fv.fetched, fv.stamp) {
+		return
+	}
+	if h.cl == nil {
+		fv.err = locales.StatusDisconnected()
+		return
+	}
+	a.loadFile(h.cl, fv, stamp)
+}
+
 func (a *App) loadFile(cl *client.Client, fv *fileView, stamp string) {
 	fv.busy = true
+	look := fv.look
 	go func() {
 		var st proto.FSStat
 		var data []byte
@@ -516,7 +536,11 @@ func (a *App) loadFile(cl *client.Client, fv *fileView, stamp string) {
 			data = r.Data
 		}
 		a.update(func() {
-			fv.busy, fv.fetched, fv.stamp = false, time.Now(), stamp
+			fv.busy = false
+			if look != fv.look {
+				return
+			}
+			fv.fetched, fv.stamp = time.Now(), stamp
 			if err != nil {
 				fv.err = err.Error()
 				return

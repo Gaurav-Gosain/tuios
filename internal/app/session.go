@@ -455,6 +455,13 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 
 	for _, ws := range state.Windows {
 		if existingWindow, exists := existingByID[ws.ID]; exists {
+			if existingWindow.PTYID != "" && ws.PTYID != "" && existingWindow.PTYID != ws.PTYID {
+				if m.DaemonClient != nil {
+					m.unsubscribeFromPTY(existingWindow)
+				}
+				existingWindow.Close()
+				existingWindow = m.connectSyncedWindow(&ws)
+			}
 			wasFloating := existingWindow.IsFloating
 			wasZoomed := existingWindow.Zoomed
 			wasMinimized := existingWindow.Minimized
@@ -743,7 +750,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	if stripMoved && m.AutoTiling && m.UseScrollingLayout {
 		m.SyncStateToDaemon()
 	}
-	if staleRects && !fromPeer && m.laidOutOffState(incomingByID) {
+	if staleRects && !fromPeer && m.answersLayout() && m.laidOutOffState(incomingByID) {
 		m.SyncStateToDaemon()
 	}
 
@@ -839,7 +846,7 @@ func (m *OS) updateWindowFromState(w *terminal.Window, ws *session.WindowState) 
 	if !w.DaemonMode || w.PTYID == "" || !m.SubscribedPTYs[w.PTYID] {
 		w.SetTitle(ws.Title)
 	}
-	adoptWindowHost(w, ws.Host)
+	m.adoptWindowHost(w, ws.Host)
 	m.takeDaemonCwd(w, ws)
 	m.takeDaemonDnD(w, ws)
 	m.noteHostEnded(ws)
@@ -973,7 +980,7 @@ func (m *OS) newWindowFromState(ws *session.WindowState) *terminal.Window {
 		window.DiscardScrollback()
 		window.KeepModesOnly()
 	}
-	adoptWindowHost(window, ws.Host)
+	m.adoptWindowHost(window, ws.Host)
 	m.takeDaemonCwd(window, ws)
 	m.takeDaemonDnD(window, ws)
 	m.noteHostEnded(ws)
@@ -1001,14 +1008,17 @@ func (m *OS) createWindowFromSync(ws *session.WindowState) *terminal.Window {
 		return nil
 	}
 
-	window := m.newWindowFromState(ws)
+	window := m.connectSyncedWindow(ws)
+	m.FireHook(hooks.AfterNewWindow, window.ID, window.Title())
+	return window
+}
 
+func (m *OS) connectSyncedWindow(ws *session.WindowState) *terminal.Window {
+	window := m.newWindowFromState(ws)
 	if m.DaemonClient != nil {
 		m.wireDaemonPTY(window, func() { m.primePaneFromDaemon(window) })
 		window.EnableCallbacks()
 	}
-
-	m.FireHook(hooks.AfterNewWindow, window.ID, window.Title())
 
 	return window
 }
@@ -1183,6 +1193,10 @@ func (m *OS) RestoreTerminalStates() error {
 	if m.DaemonClient == nil {
 		return nil
 	}
+	if m.attachScreens != nil {
+		m.restoreFromScreens(m.attachScreens)
+		return nil
+	}
 
 	for _, w := range m.Windows {
 		if w.DaemonMode && w.PTYID != "" {
@@ -1326,7 +1340,11 @@ func (m *OS) SetupPTYOutputHandlers() error {
 	for i, w := range m.Windows {
 		m.LogInfo("[SETUP] Window %d: DaemonMode=%v, PTYID=%s, Workspace=%d", i, w.DaemonMode, w.PTYID, w.Workspace)
 		if w.DaemonMode && w.PTYID != "" {
-			m.wireDaemonPTY(w, func() { m.subscribeToPTY(w, m.RestoredStreamSeq[w.PTYID]) })
+			m.wireDaemonPTY(w, func() {
+				if !m.paneLoadPending(w.PTYID) {
+					m.subscribeToPTY(w, m.RestoredStreamSeq[w.PTYID])
+				}
+			})
 		}
 	}
 
@@ -1337,10 +1355,7 @@ func (m *OS) wireDaemonPTY(window *terminal.Window, subscribe func()) {
 	ptyID := window.PTYID
 
 	window.DaemonWriteFunc = func(data []byte) error {
-		if m.daemonWaiting.Load() {
-			return nil
-		}
-		return m.DaemonClient.WritePTY(ptyID, data)
+		return m.writeToPane(ptyID, data)
 	}
 	window.FramePastes = m.DaemonClient.HasFeature(session.FeaturePasteFrames)
 	window.DaemonResizeFunc = func(width, height int) error {
@@ -1370,6 +1385,13 @@ func holdPanePrimeForTest() {
 
 func (m *OS) primePaneFromDaemon(window *terminal.Window) {
 	if m.DaemonClient == nil || window.PTYID == "" {
+		return
+	}
+	if m.paneLoadPending(window.PTYID) && window.Workspace == m.CurrentWorkspace {
+		return
+	}
+	if m.panePrimes.ch != nil {
+		m.startPanePrime(window)
 		return
 	}
 	holdPanePrimeForTest()
@@ -1703,8 +1725,13 @@ func (m *OS) SendInputToDaemon(window *terminal.Window, data []byte) error {
 	return m.DaemonClient.WritePTY(window.PTYID, data)
 }
 
-func adoptWindowHost(w *terminal.Window, host string) {
+func (m *OS) adoptWindowHost(w *terminal.Window, host string) {
 	if w == nil {
+		return
+	}
+	if m.DaemonClient != nil && m.DaemonClient.DaemonElsewhere() {
+		w.Host = host
+		w.SetProcessElsewhere()
 		return
 	}
 	w.SetHost(host)
@@ -1720,6 +1747,7 @@ func startedByFromWire(ref *session.PaneRef) (sessionName, window string) {
 func copyAgentWire(w *terminal.Window, ws *session.WindowState) {
 	w.AgentMessage = ws.AgentMessage
 	w.AgentReason = ws.AgentReason
+	w.AgentWaitsOn = ws.ShownWaitsOn()
 	w.AgentKind = ws.AgentKind
 	w.AgentHarness = ws.AgentHarness
 	w.StartedBySession, w.StartedByWindow = startedByFromWire(ws.StartedBy)

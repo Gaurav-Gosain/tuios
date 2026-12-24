@@ -24,6 +24,7 @@ before:
     - ./scripts/plugin-assets.sh {{ .Version }}
     # Ensure dependencies are up to date
     - go mod tidy
+    - ./scripts/tml-export-module.sh
     # Run tests before building
     # - go test ./...
 
@@ -316,6 +317,25 @@ builds:
     flags:
       - -trimpath
 
+  - id: tml-runner
+    main: ./cmd/tml-runner
+    binary: tml-runner
+    env:
+      - GOFLAGS={{ .Env.TUIOS_GOFLAGS }}
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - '{{ if eq .Arch "amd64" }}-funcalign=16{{ end }}'
+    flags:
+      - -trimpath
+
   - id: tml
     dir: loom
     main: ./cmd/tml
@@ -467,6 +487,20 @@ archives:
         dst: README.md
       - src: plot/LICENSE
         dst: LICENSE
+
+  - id: tml-runner-archive
+    name_template: >-
+      tml-runner_
+      {{- .Version }}_
+      {{- title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else }}{{ .Arch }}{{ end }}
+    ids:
+      - tml-runner
+    files:
+      - LICENSE
+      - src: sketch/LICENSE
+        dst: licenses/sketch/LICENSE
 
   - id: tml-archive
     name_template: >-

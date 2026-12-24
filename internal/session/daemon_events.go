@@ -63,6 +63,7 @@ const (
 	EventTheme                = daemonclient.EventTheme
 	EventPluginUI             = daemonclient.EventPluginUI
 	EventSubscribed           = daemonclient.EventSubscribed
+	EventSubscriptionEnded    = daemonclient.EventSubscriptionEnded
 )
 
 const defaultEventQueue = 256
@@ -85,6 +86,10 @@ const (
 	// events are not kept for replay, so some may be missing.
 	GapNotRetained = "not_retained"
 )
+
+// EndedAccess is the reason a subscription-ended line carries when the caller
+// may not subscribe any more: its grants, its link policy or its reach changed.
+const EndedAccess = "access_changed"
 
 type streamEvent struct {
 	Seq        uint64              `json:"seq,omitempty"`
@@ -187,6 +192,8 @@ const eventCompletionUnseen = "completion-unseen"
 
 const eventAttentionDetail = "attention-detail"
 
+const eventAgentHarness = "agent-harness"
+
 const eventPaneFocused = "pane-focused"
 
 const eventTaskReleased = "task-released"
@@ -249,6 +256,7 @@ type eventSub struct {
 	stopOnce sync.Once
 
 	preface []streamEvent
+	access  *streamAccess
 }
 
 func (s *eventSub) close() {

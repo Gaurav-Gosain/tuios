@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 	kcell "tuios.dev/cell"
 	"tuios.dev/ui"
@@ -139,12 +140,12 @@ func (m *OS) HelpCategories() []HelpCategory {
 		cats = withoutAgentHelp(cats)
 	}
 	if !m.agentsSeen() {
-		return slices.DeleteFunc(cats, func(c HelpCategory) bool { return c.Name == HelpCategoryAgents })
+		return sortx.DeleteFunc(cats, func(c HelpCategory) bool { return c.Name == HelpCategoryAgents })
 	}
 	if !m.agentsPageAvailable() {
 		for i := range cats {
 			if cats[i].Name == HelpCategoryAgents {
-				cats[i].Bindings = slices.DeleteFunc(slices.Clone(cats[i].Bindings), func(b HelpBinding) bool {
+				cats[i].Bindings = sortx.DeleteFunc(slices.Clone(cats[i].Bindings), func(b HelpBinding) bool {
 					return b.Description == config.ActionDescriptions["prefix_agents_settings"]
 				})
 			}
@@ -224,7 +225,7 @@ func generateAgentBindings(registry *config.KeybindRegistry, s *config.Settings)
 		config.ActionInboxPeek, config.ActionInboxGo, config.ActionInboxWrite, config.ActionInboxNewAgent, config.ActionInboxCompare, config.ActionInboxArtifact,
 		config.ActionInboxBoard, config.ActionInboxBoardLayout, config.ActionInboxViewList, config.ActionInboxTake, config.ActionInboxShip,
 		config.ActionInboxStagePrev, config.ActionInboxStageNext,
-		config.ActionInboxDismiss, config.ActionInboxResume, config.ActionInboxPassOn, config.ActionInboxFilter,
+		config.ActionInboxDismiss, config.ActionInboxResume, config.ActionInboxPassOn, config.ActionInboxLetLead, config.ActionInboxTrustRepo, config.ActionInboxFilter,
 		config.ActionInboxSelect, config.ActionInboxMailbox, config.ActionInboxReview, config.ActionInboxSnooze,
 		config.ActionInboxSettle, config.ActionInboxUndo, config.ActionInboxShowSnoozed, config.ActionInboxMark, config.ActionInboxMarkAll,
 		config.ActionInboxViewPane, config.ActionInboxOpen, config.ActionInboxBack,
@@ -398,17 +399,9 @@ func generateMouseBindings() []HelpBinding {
 
 func generateSidebarBindings(registry *config.KeybindRegistry, s *config.Settings) []HelpBinding {
 	const cat = "Sidebar"
-	row := func(action string) HelpBinding {
-		return HelpBinding{
-			Action:      action,
-			Keys:        registry.Keys(config.TableSidebar, action),
-			Description: config.ScopedDescription(config.ScopeSidebar, action, s.WorkspaceIndexOffset),
-			Category:    cat,
-		}
-	}
 
 	bindings := generateCategoryBindings(registry, cat, []string{"focus_sidebar"})
-	for _, action := range []string{"prefix_explore", "prefix_toggle_sidebar", "prefix_toggle_other_rail"} {
+	for _, action := range [...]string{"prefix_explore", "prefix_toggle_sidebar", "prefix_toggle_other_rail"} {
 		for _, key := range registry.GetKeys(action) {
 			desc := config.ActionDescriptions[action]
 			if desc == "" {
@@ -423,16 +416,17 @@ func generateSidebarBindings(registry *config.KeybindRegistry, s *config.Setting
 		}
 	}
 
-	bindings = append(bindings,
-		row("exit"),
-		row("cursor_down"),
-		row("cursor_up"),
-		row("first"),
-		row("last"),
-		row("collapse"),
-		row("expand"),
-		row("activate"),
-	)
+	addSidebar := func(actions []string) {
+		for _, action := range actions {
+			bindings = append(bindings, HelpBinding{
+				Action:      action,
+				Keys:        registry.Keys(config.TableSidebar, action),
+				Description: config.ScopedDescription(config.ScopeSidebar, action, s.WorkspaceIndexOffset),
+				Category:    cat,
+			})
+		}
+	}
+	addSidebar([]string{"exit", "cursor_down", "cursor_up", "first", "last", "collapse", "expand", "activate"})
 	if first, last := registry.Keys(config.TableSidebar, "jump_1"), registry.Keys(config.TableSidebar, "jump_9"); len(first) > 0 && len(last) > 0 {
 		bindings = append(bindings, HelpBinding{
 			Keys:        []string{first[0] + "-" + last[0]},
@@ -440,74 +434,51 @@ func generateSidebarBindings(registry *config.KeybindRegistry, s *config.Setting
 			Category:    cat,
 		})
 	}
-	bindings = append(bindings,
-		row("reorder_down"),
-		row("reorder_up"),
-		row("section"),
-		row("switch_edge"),
-		row("agents_filter"),
-		row("agents_sort"),
-		row("file_search"),
-		row("mail"),
-		row("palette"),
-		row("narrow"),
-		row("widen"),
-		row("new_session"),
-		row("new_window"),
-		row("menu"),
-		row("kill"),
-		row("rename"),
-		row("accent"),
-		row("help"),
-	)
+	addSidebar([]string{
+		"reorder_down", "reorder_up", "section", "switch_edge", "agents_filter", "agents_sort",
+		"file_search", "mail", "palette", "narrow", "widen", "new_session", "new_window",
+		"menu", "kill", "rename", "accent", "help",
+	})
 
-	fileRow := func(action, desc string) HelpBinding {
-		return HelpBinding{
-			Action:      action,
-			Keys:        registry.Keys(config.TableSidebarFiles, action),
-			Description: desc,
-			Category:    cat,
+	addTable := func(table config.Table, rows [][2]string) {
+		for _, r := range rows {
+			bindings = append(bindings, HelpBinding{
+				Action:      r[0],
+				Keys:        registry.Keys(table, r[0]),
+				Description: r[1],
+				Category:    cat,
+			})
 		}
 	}
-	quickLookRow := func(action, desc string) HelpBinding {
-		return HelpBinding{Action: action, Keys: registry.Keys(config.TableQuickLook, action), Description: desc, Category: cat}
-	}
-	bindings = append(bindings,
-		fileRow("file_create", "Files: make a file, or a folder with a / at the end"),
-		fileRow("file_rename", "Files: rename the file under the cursor"),
-		fileRow("file_delete", "Files: delete the file under the cursor"),
-		fileRow("file_delete_forever", "Files: delete for good, with no trash"),
-		fileRow("file_copy", "Files: copy the file under the cursor"),
-		fileRow("file_cut", "Files: cut the file under the cursor"),
-		fileRow("file_paste", "Files: paste into the folder on screen"),
-		fileRow("file_open", "Files: open the folder, or copy the file path"),
-		fileRow("file_edit", "Files: edit a text file in the configured editor"),
-		fileRow("file_copy_path", "Files: copy the path of the file or folder"),
-		fileRow("file_send", "Files: send the file or folder to a host"),
-		fileRow("file_insert_path", "Files: paste the path into the focused pane"),
-		fileRow("file_quick_look", "Files: show a preview of the file or folder"),
-		fileRow("file_open_system", "Files: open with the system opener"),
-		quickLookRow("seek_down", "Preview: move forward in the file"),
-		quickLookRow("seek_up", "Preview: move back in the file"),
-		quickLookRow("go_inside", "Preview: move the keyboard inside the file"),
-		quickLookRow("full_size", "Preview: fill the area of the panes"),
-	)
-
-	copyRow := func(action, desc string) HelpBinding {
-		return HelpBinding{
-			Action:      action,
-			Keys:        registry.Keys(config.TableTransfers, action),
-			Description: desc,
-			Category:    cat,
-		}
-	}
-	bindings = append(bindings,
-		copyRow(config.ActionTransfersPause, "Copies: pause the copy, or go on with it"),
-		copyRow(config.ActionTransfersCancel, "Copies: cancel the copy, after a question"),
-		copyRow(config.ActionTransfersRetry, "Copies: try a failed copy again"),
-		copyRow(config.ActionTransfersClear, "Copies: remove the copies that ended"),
-		copyRow(config.ActionTransfersAnswer, "Copies: answer a copy that waits for an answer"),
-	)
+	addTable(config.TableSidebarFiles, [][2]string{
+		{"file_create", "Files: make a file, or a folder with a / at the end"},
+		{"file_rename", "Files: rename the file under the cursor"},
+		{"file_delete", "Files: delete the file under the cursor"},
+		{"file_delete_forever", "Files: delete for good, with no trash"},
+		{"file_copy", "Files: copy the file under the cursor"},
+		{"file_cut", "Files: cut the file under the cursor"},
+		{"file_paste", "Files: paste into the folder on screen"},
+		{"file_open", "Files: open the folder, or copy the file path"},
+		{"file_edit", "Files: edit a text file in the configured editor"},
+		{"file_copy_path", "Files: copy the path of the file or folder"},
+		{"file_send", "Files: send the file or folder to a host"},
+		{"file_insert_path", "Files: paste the path into the focused pane"},
+		{"file_quick_look", "Files: show a preview of the file or folder"},
+		{"file_open_system", "Files: open with the system opener"},
+	})
+	addTable(config.TableQuickLook, [][2]string{
+		{"seek_down", "Preview: move forward in the file"},
+		{"seek_up", "Preview: move back in the file"},
+		{"go_inside", "Preview: move the keyboard inside the file"},
+		{"full_size", "Preview: fill the area of the panes"},
+	})
+	addTable(config.TableTransfers, [][2]string{
+		{config.ActionTransfersPause, "Copies: pause the copy, or go on with it"},
+		{config.ActionTransfersCancel, "Copies: cancel the copy, after a question"},
+		{config.ActionTransfersRetry, "Copies: try a failed copy again"},
+		{config.ActionTransfersClear, "Copies: remove the copies that ended"},
+		{config.ActionTransfersAnswer, "Copies: answer a copy that waits for an answer"},
+	})
 
 	bound := bindings[:0]
 	for _, b := range bindings {
@@ -1034,22 +1005,22 @@ func helpBindingRow(b HelpBinding, keyColW int, showCategoryTag bool, pal chrome
 		text = helpKeysText(keys)
 	}
 	text = overlay.Truncate(text, keyColW)
-	key := overlay.Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).
-		Render(chromekit.Fill(text, keyColW, bg))
+	key := overlay.BoldText(bg, chromekit.Readable(pal.AccentBright, bg), true,
+		chromekit.Fill(text, keyColW, bg))
 
 	tag := ""
 	tagW := 0
 	if showCategoryTag && b.Category != "" {
 		label := helpTabLabel(b.Category)
-		tag = overlay.Style(bg).Foreground(chromekit.Structure(bg)).Render(label)
+		tag = overlay.Text(bg, chromekit.Structure(bg), label)
 		tagW = lipgloss.Width(label) + kitColumnGap
 	}
 
 	desc := overlay.Truncate(b.Description, max(width-keyColW-kitColumnGap-tagW, 1))
-	line := key + overlay.Style(bg).Render(strings.Repeat(" ", kitColumnGap)) + overlay.Style(bg).Foreground(pal.Fg).Render(desc)
+	line := key + overlay.PlainText(bg, strings.Repeat(" ", kitColumnGap)) + overlay.Text(bg, pal.Fg, desc)
 	if tag != "" {
 		if gap := width - lipgloss.Width(line) - lipgloss.Width(tag); gap >= kitColumnGap {
-			line += overlay.Style(bg).Render(strings.Repeat(" ", gap)) + tag
+			line += overlay.PlainText(bg, strings.Repeat(" ", gap)) + tag
 		}
 	}
 	return line
@@ -1080,7 +1051,7 @@ var agentHelpActions = map[string]bool{
 func withoutAgentHelp(cats []HelpCategory) []HelpCategory {
 	out := make([]HelpCategory, 0, len(cats))
 	for _, c := range cats {
-		c.Bindings = slices.DeleteFunc(slices.Clone(c.Bindings), func(b HelpBinding) bool { return agentHelpActions[b.Action] })
+		c.Bindings = sortx.DeleteFunc(slices.Clone(c.Bindings), func(b HelpBinding) bool { return agentHelpActions[b.Action] })
 		for i := range c.Bindings {
 			if c.Name == HelpCategorySidebar {
 				if c.Bindings[i].Action == "section" {

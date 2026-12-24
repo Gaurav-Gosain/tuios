@@ -352,7 +352,7 @@ func runSetWindow(sessionName, windowTarget string, name *string, minimized *boo
 	return nil
 }
 
-func runSendText(sessionName, windowTarget, text string, allowBlocked, jsonOutput bool) error {
+func runSendText(sessionName, windowTarget, text string, enter, allowBlocked, jsonOutput bool) error {
 	t, err := dialTarget(sessionName, windowTarget)
 	if err != nil {
 		return err
@@ -367,6 +367,9 @@ func runSendText(sessionName, windowTarget, text string, allowBlocked, jsonOutpu
 	if allowBlocked {
 		params["allow_blocked"] = true
 	}
+	if enter {
+		params["submit"] = true
+	}
 	raw, err := t.client.Call("send-text", t.params(params))
 	if err != nil {
 		return t.explain("send-text", err)
@@ -377,6 +380,9 @@ func runSendText(sessionName, windowTarget, text string, allowBlocked, jsonOutpu
 			return errfmt.Errorf("failed to parse response: %w", err)
 		}
 		return printJSON(pretty)
+	}
+	if id := promptIDOf(raw); id != "" {
+		fmt.Printf("Typed the text %s%s.\n%s", plainLine(id), t.on(), answerHint(sessionName, windowTarget, id, true))
 	}
 	return nil
 }

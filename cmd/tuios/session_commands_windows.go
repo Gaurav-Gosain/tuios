@@ -24,11 +24,12 @@ func daemonSysProcAttr() *syscall.SysProcAttr {
 
 func forceKillCommand(pid int) string { return fmt.Sprintf("taskkill /F /PID %d", pid) }
 
-func stopDaemon(pid int, socketPath string) error {
+func stopDaemon(pid int, socketPath string, proved func() bool) error {
+	ended := session.WatchProcess(pid)
 	err := stopevent.Request(socketPath)
 	if err == nil {
 		fmt.Printf("Asked the daemon (PID %d) to stop\n", pid)
-		return awaitDaemonShutdown(pid, socketPath)
+		return awaitDaemonShutdown(pid, socketPath, ended)
 	}
 	if !errors.Is(err, stopevent.ErrNotWaiting) {
 		return &diagnosticError{
@@ -37,6 +38,9 @@ func stopDaemon(pid int, socketPath string) error {
 			Fix:   fmt.Sprintf("stop it with '%s'. This loses any session state that was not yet written.", forceKillCommand(pid)),
 			Err:   err,
 		}
+	}
+	if proved != nil && !proved() {
+		return errfmt.Errorf("the daemon (PID %d) ended before tuios could stop it. Nothing was stopped. Run 'tuios kill-server' again", pid)
 	}
 	if err := terminateDaemon(pid); err != nil {
 		return err
@@ -48,6 +52,13 @@ func stopDaemon(pid int, socketPath string) error {
 	}
 	fmt.Printf("tuios daemon (PID %d) stopped. It did not answer the stop request, so tuios terminated it. Sessions that were not saved are lost.\n", pid)
 	return nil
+}
+
+func killDaemonProcess(pid int, proved func() bool) error {
+	if !proved() {
+		return errfmt.Errorf("the daemon (PID %d) ended before tuios could stop it", pid)
+	}
+	return stopevent.Request(session.DiagnoseDaemon().SocketPath)
 }
 
 func terminateDaemon(pid int) error {

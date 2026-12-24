@@ -180,7 +180,7 @@ func (t *GhosttyTerminal) RestoreGuestColors(c GuestColors) {
 	t.colors = c.Palette
 	t.guestFg, t.guestBg, t.guestCur = c.Fg, c.Bg, c.Cursor
 	t.refreshPaletteClaimsLocked()
-	t.styleCache = make(map[uint16]uv.Style)
+	t.styleCache = make(map[uint32]uv.Style)
 	t.scrollCache = make(map[int]uv.Line)
 	t.scrollCacheGen = 0
 	t.markAllDirtyLocked()

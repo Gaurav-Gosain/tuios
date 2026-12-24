@@ -43,6 +43,7 @@ state    = "needs_input"
 priority = 300
 kind     = "approval"
 message  = "Waits for approval of a tool call."
+asks     = "tool"
 all      = ["permission required", "allow for session", "deny"]
 # The peek shows the dialog alone: tool, path, description and command,
 # without the chat on either side of it.
@@ -71,9 +72,28 @@ deny           = { keys = ["d"] }
 # paste (DECSET 2004) at start and pushes kitty keyboard flags 1, under which
 # Enter is still a carriage return. It is a Bubble Tea program, which reads a
 # carriage return as Enter and a line feed as Ctrl+J.
+[prompt_box]
+region  = "tail"
+present = ['(?:\A|\n)[ \t]*>[ \t]*[^\n]*(?:\n[ \t]*:::[^\n]*)+\n[^\n]+\z']
+blocked = ['╭─|╰─']
+empty   = ['(?:\A|\n)[ \t]*>(?:[ \t]+(?:Ready!|Ready\.\.\.|Ready\?|Ready for instructions))?\n(?:[ \t]*:::\n)+[^\n]*/ or ctrl\+p commands[^\n]*\z']
+source  = "measured on crush 0.97.2 and 1.1.0: empty box, draft, command palette, shell mode and working screen"
+
 [input]
 submit          = "cr"
 bracketed_paste = true
 source          = "measured on crush v0.96.1 (DECSET 2004 on, kitty flags 1)"
 images          = "path_paste"
 images_source   = "measured on crush v0.98.1: a path pasted on its own became an attachment over the input box (TestHarnessTakesAPastedImagePath)"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "question"
+message = "Waits for yes or no."
+all = ["←/→ switch", "enter confirm", "y yes", "n no"]
+regex = ['^\s*Yes\s+No\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["y"] }
+deny = { keys = ["n"] }

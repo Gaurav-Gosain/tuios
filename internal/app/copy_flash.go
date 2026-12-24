@@ -2,13 +2,13 @@ package app
 
 import (
 	"image/color"
-	"slices"
 	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/pool"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -28,7 +28,7 @@ func (m *OS) noteCopyFlash(f copyFlash) bool {
 	if !m.copyFlashAllowed() {
 		return false
 	}
-	f.At = time.Now()
+	f.At = m.now()
 	m.copyFlash = &f
 	m.copyFlashMore = nil
 	return true
@@ -140,7 +140,7 @@ func (m *OS) dropCopyFlash(id string) {
 		return
 	}
 	if m.copyFlash.WindowID != id {
-		m.copyFlashMore = slices.DeleteFunc(m.copyFlashMore, func(f copyFlash) bool { return f.WindowID == id })
+		m.copyFlashMore = sortx.DeleteFunc(m.copyFlashMore, func(f copyFlash) bool { return f.WindowID == id })
 		return
 	}
 	if len(m.copyFlashMore) == 0 {
@@ -210,7 +210,7 @@ func (m *OS) copyFlashClock() (float64, bool) {
 	if m.copyFlash == nil {
 		return 0, false
 	}
-	elapsed := time.Since(m.copyFlash.At)
+	elapsed := m.now().Sub(m.copyFlash.At)
 	total := m.copyFlashDuration()
 	if total <= 0 || elapsed >= total {
 		m.copyFlash = nil
@@ -225,7 +225,7 @@ func (m *OS) CopyFlashActive() bool {
 	if m.copyFlash == nil {
 		return false
 	}
-	if time.Since(m.copyFlash.At) >= m.copyFlashDuration() {
+	if m.now().Sub(m.copyFlash.At) >= m.copyFlashDuration() {
 		m.copyFlash = nil
 		return false
 	}

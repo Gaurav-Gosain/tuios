@@ -90,6 +90,7 @@ func (d *Daemon) verbRestrictConnection(cs *connState, params json.RawMessage) (
 		}
 	}
 	cs.scope.Store(next)
+	d.rightsChanged()
 	cs.mu.Lock()
 	cs.presenceNonce, cs.presenceSession, cs.drawsPopups = "", "", false
 	cs.mu.Unlock()
@@ -212,14 +213,15 @@ func (d *Daemon) sessionInScope(own, target string) bool {
 		own = o.Name()
 	}
 	t, _ := d.manager.ResolveSession(target)
-	if t != nil {
-		target = t.Name()
-	}
-	if target == own {
-		return true
-	}
 	if t == nil {
-		return false
+		return target == own
+	}
+	return d.sessionReaches(own, t)
+}
+
+func (d *Daemon) sessionReaches(own string, t *Session) bool {
+	if t.Name() == own {
+		return true
 	}
 	tw := t.Worktree()
 	if tw == nil {

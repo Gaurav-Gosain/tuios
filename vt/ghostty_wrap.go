@@ -40,7 +40,7 @@ func (t *GhosttyTerminal) scrollbackSoftWrappedLocked(index int) (wrapped, known
 			return false, false
 		}
 	}
-	return ghosttyRowWrap(src, gh.Point{Tag: gh.PointTagHistory, Y: uint32(index)}), true
+	return ghosttyRowWrap(src, gh.Point{Tag: gh.PointTagHistory, Y: uint32(t.historyStart + index)}), true
 }
 
 func ghosttyRowWrap(term *gh.Terminal, p gh.Point) bool {
@@ -84,7 +84,7 @@ func (t *GhosttyTerminal) ScrollbackPadded(index int) bool {
 			return false
 		}
 	}
-	return ghosttySpacerHead(src, gh.Point{Tag: gh.PointTagHistory, X: uint16(t.width - 1), Y: uint32(index)})
+	return ghosttySpacerHead(src, gh.Point{Tag: gh.PointTagHistory, X: uint16(t.width - 1), Y: uint32(t.historyStart + index)})
 }
 
 func ghosttySpacerHead(term *gh.Terminal, p gh.Point) bool {

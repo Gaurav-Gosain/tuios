@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -41,9 +42,14 @@ const (
 	copyDialogDrop
 )
 
-var copyConflictChoices = []string{"Replace", "Keep both", "Skip"}
+const (
+	copyDropRowPaste = iota + 1
+	copyDropRowSend
+)
 
-var copyConflictWire = []string{"replace", "keep-both", "skip"}
+var copyConflictChoices = []string{"Skip", "Keep both", "Replace"}
+
+var copyConflictWire = []string{"skip", "keep-both", "replace"}
 
 type copyDialog struct {
 	kind      copyDialogKind
@@ -61,6 +67,7 @@ type copyDialog struct {
 	size      int64
 	sizeKnown bool
 	big       bool
+	sent      bool
 }
 
 type dropAsk struct {
@@ -88,7 +95,7 @@ func (m *OS) openCopyDialog(d *copyDialog) {
 	case copyDialogCancel:
 		d.rows = []string{"Keep copying", "Cancel the copy"}
 	case copyDialogDrop:
-		d.rows = []string{"Send", "Paste the text"}
+		d.rows = []string{"Cancel", "Paste the text", "Send"}
 	}
 	m.transfers.dialog = d
 	m.transfersChanged()
@@ -183,6 +190,33 @@ func (m *OS) CopyDialogPaste(text string) {
 	}
 }
 
+func (m *OS) closeAnsweredCopy(id string) {
+	if d := m.transfers.dialog; d != nil && d.sent && d.row.ID == id {
+		m.CloseCopyDialog()
+	}
+}
+
+func (m *OS) refreshCopyDialog(row session.TransferRow) {
+	d := m.transfers.dialog
+	if d == nil || d.row.ID != row.ID {
+		return
+	}
+	switch d.kind {
+	case copyDialogCancel:
+		if transferEnded(row.State) {
+			m.CloseCopyDialog()
+		}
+	case copyDialogConflict:
+		switch {
+		case row.State != "conflict" || len(row.Conflicts) == 0:
+			m.CloseCopyDialog()
+		case len(d.row.Conflicts) == 0 || d.row.Conflicts[0].Rel != row.Conflicts[0].Rel:
+			d.all, d.list = false, listnav.State{}
+			d.row = row
+		}
+	}
+}
+
 // CopyDialogActivate answers the dialog with row idx.
 func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 	d := m.transfers.dialog
@@ -192,17 +226,18 @@ func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 	d.list.Cursor = idx
 	switch d.kind {
 	case copyDialogCancel:
-		m.CloseCopyDialog()
 		if idx != 1 {
+			m.CloseCopyDialog()
 			return nil
 		}
+		d.sent = true
 		return m.transferCallCmd("transfer-cancel", d.row.Name, map[string]any{"id": d.row.ID})
 	case copyDialogConflict:
 		if idx >= len(d.rows) {
 			d.all = !d.all
 			return nil
 		}
-		m.CloseCopyDialog()
+		d.sent = true
 		params := map[string]any{"id": d.row.ID, "choice": copyConflictWire[idx]}
 		if d.all || len(d.row.Conflicts) == 0 {
 			params["all"] = true
@@ -237,13 +272,15 @@ func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 	case copyDialogDrop:
 		m.CloseCopyDialog()
 		ask := d.drop
-		if idx == 1 {
+		switch idx {
+		case copyDropRowPaste:
 			if w := m.windowByID(ask.window); w != nil {
 				m.PasteIntoWindow(w, ask.text)
 			}
-			return nil
+		case copyDropRowSend:
+			return m.sendDropCmd(ask)
 		}
-		return m.sendDropCmd(ask)
+		return nil
 	}
 	return nil
 }
@@ -463,7 +500,7 @@ func (m *OS) applyDropSent(msg dropSentMsg) tea.Cmd {
 	if len(pd.ids) == 0 {
 		cmds = append(cmds, m.finishDrop(pd))
 	}
-	return tea.Batch(append(cmds, m.transfersLingerCmd())...)
+	return batchCmds(append(cmds, m.transfersLingerCmd())...)
 }
 
 func (m *OS) dropCopyEnded(row session.TransferRow) (tea.Cmd, bool) {
@@ -487,7 +524,7 @@ func (m *OS) dropCopyEnded(row session.TransferRow) (tea.Cmd, bool) {
 }
 
 func (m *OS) finishDrop(pd *pendingDrop) tea.Cmd {
-	m.transfers.drops = slices.DeleteFunc(m.transfers.drops, func(x *pendingDrop) bool { return x == pd })
+	m.transfers.drops = sortx.DeleteFunc(m.transfers.drops, func(x *pendingDrop) bool { return x == pd })
 	if pd.failed {
 		return nil
 	}
@@ -604,15 +641,15 @@ func parseDroppedPaths(s string) ([]string, bool) {
 func (d *copyDialog) title() string {
 	switch d.kind {
 	case copyDialogCancel:
-		return "cancel copy"
+		return "Cancel copy"
 	case copyDialogConflict:
-		return "file is there"
+		return "File is there"
 	case copyDialogSendHost:
-		return "send to host"
+		return "Send to host"
 	case copyDialogSendDir:
-		return "send to folder"
+		return "Send to folder"
 	case copyDialogDrop:
-		return "dropped file"
+		return "Dropped file"
 	}
 	return ""
 }
@@ -689,7 +726,7 @@ func conflictLines(row session.TransferRow) []string {
 
 func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 	d := m.transfers.dialog
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindCopyDialog)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(copyDialogWidth, m.modalRoomWidth())
 
@@ -698,74 +735,45 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 		for _, wrapped := range wrapPlain(l, max(width-2, 1)) {
 			ink := pal.FgDim
 			if i == 0 {
-				body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+
-					overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(wrapped), width, bg))
+				body = append(body, chromekit.Fill(overlay.PlainText(bg, " ")+
+					overlay.BoldText(bg, pal.Fg, true, wrapped), width, bg))
 				continue
 			}
 			body = append(body, dialogBodyLine(wrapped, width, ink, bg))
 		}
 	}
 
-	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "close"}}
-	var hits []overlayRowHit
 	if d.kind == copyDialogSendDir {
 		body = append(body, chromekit.Fill(fieldRow(&d.input, width, bg, pal), width, bg))
 		note, ink := "A file that is there stays. The copy gets a new name.", pal.FgMute
 		if d.err != "" {
 			note, ink = d.err, pal.Warn
 		}
-		body = append(body, dialogBodyLine(note, width, ink, bg))
-		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "back"}}
-	} else {
-		body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-		top := len(body)
-		for i := range d.rowCount() {
-			body = append(body, m.copyDialogRow(d, i, width, pal))
-		}
-		if d.kind == copyDialogConflict && d.row.ConflictCount > 1 {
-			hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "space", Label: "all files"}, {Key: "esc", Label: "close"}}
-		}
-		content, geo := overlay.Dialog{Title: d.title(), Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
-		for i := range d.rowCount() {
-			y := geo.BodyY + top + i
-			hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i})
-		}
-		return content, geo, hits
+		body = dialogWrapped(body, note, width, ink, bg)
+		content, geo := overlay.Dialog{
+			Title: d.title(), Width: width, Body: strings.Join(body, "\n"), Room: m.askPanelRoom(),
+			Hints: []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "back"}},
+		}.Render(pal)
+		return content, geo, nil
 	}
-	content, geo := overlay.Dialog{Title: d.title(), Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
-	return content, geo, nil
-}
 
-func (m *OS) copyDialogRow(d *copyDialog, idx, width int, pal chromekit.Palette) string {
-	bg := pal.Canvas
-	cursor := d.list.Cursor == idx
-	if cursor {
-		bg = pal.Surface
-	}
-	marker := " "
-	if cursor {
-		marker = chromekit.SigilMark()
-	}
-	var label string
-	if idx < len(d.rows) {
-		label = d.rows[idx]
-	} else {
-		box := "[ ]"
-		if d.all {
-			box = "[x]"
-		}
-		label = box + " Do this for the other files in this copy"
-	}
-	ink := pal.FgDim
-	if cursor {
-		ink = pal.Fg
-		if d.kind == copyDialogCancel && idx == 1 {
-			ink = pal.Warn
+	labels, risky, hints := d.rows, -1, answerHints("cancel")
+	switch d.kind {
+	case copyDialogCancel:
+		risky, hints = 1, answerHints("back")
+	case copyDialogConflict:
+		risky = slices.Index(copyConflictWire, "replace")
+		if d.rowCount() > len(d.rows) {
+			all := "[ ] Same answer for all files"
+			if d.all {
+				all = "[x] Same answer for all files"
+			}
+			labels = append(slices.Clone(labels), all)
+			hints = slices.Insert(hints, 1, overlay.Hint{Key: "space", Label: "all files"})
 		}
 	}
-	row := overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
-		overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(overlay.Truncate(label, max(width-4, 1)))
-	return pal.Mark(chromekit.Fill(row, width, bg), chromekit.RowState{Cursor: cursor, Focused: true})
+	if d.sent {
+		body, hints = waitingText(body, "Sending your answer...", width, pal), nil
+	}
+	return m.renderAnswerDialog(overlay.Dialog{Title: d.title(), Width: width, Hints: hints}, body, answerRows(labels, d.list.Cursor, risky, width, pal), pal)
 }

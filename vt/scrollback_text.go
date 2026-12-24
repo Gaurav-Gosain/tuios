@@ -21,13 +21,23 @@ func (e *Emulator) AppendScrollbackText(buf *strings.Builder) {
 	if sb == nil {
 		return
 	}
-	size := sb.Len() + e.Height()*(e.Width()+1)
-	for i := range sb.Len() {
-		size += len(sb.lines[sb.slot(i)])
+	size := sb.length + e.Height()*(e.Width()+1)
+	for i := range sb.chunks {
+		if sb.chunks[i].compressed {
+			size += sb.chunks[i].rawLen
+		} else {
+			size += len(sb.chunks[i].data)
+		}
 	}
 	buf.Grow(size)
-	for i := range sb.Len() {
-		sb.appendLineText(buf, sb.lines[sb.slot(i)])
+	var decBuf []byte
+	decChunk := -1
+	for i := range sb.length {
+		ci, li := sb.locate(i)
+		var raw []byte
+		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
+		start, end := sb.chunks[ci].lineRange(li)
+		sb.appendLineText(buf, raw[start:end])
 		buf.WriteByte('\n')
 	}
 }

@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"maps"
 	"slices"
 	"time"
@@ -21,6 +20,7 @@ func clearLiveAgent(w *WindowState) {
 	w.AgentHarness = ""
 	w.AgentMeta = nil
 	w.AgentQueued = 0
+	w.AgentWaitsOn = ""
 	w.AgentDraftHeld = false
 	w.AgentSettled = false
 	w.AgentQuiet = false
@@ -43,13 +43,14 @@ func (d *Daemon) restoreAllSessions() {
 		if d.manager.GetSession(name) != nil {
 			continue
 		}
-		state, err := LoadResurrectionState(name)
+		state, err := d.loadSavedSession(name)
 		if err != nil {
-			log.Printf("Skipping resurrection of %q: %v", name, err)
+			logPrintf("Skipping resurrection of %q: %v", name, err)
 			continue
 		}
+		d.olderRan = d.olderRan || !state.MessageLog
 		if len(state.Windows) == 0 {
-			log.Printf("Discarding saved state for %q: it has no windows", name)
+			logPrintf("Discarding saved state for %q: it has no windows", name)
 			RemoveResurrectionState(name)
 			continue
 		}
@@ -59,7 +60,7 @@ func (d *Daemon) restoreAllSessions() {
 			continue
 		}
 		d.pendingResumes = append(d.pendingResumes, offers...)
-		log.Printf("Restored session %q (%d windows)", name, len(state.Windows))
+		logPrintf("Restored session %q (%d windows)", name, len(state.Windows))
 	}
 }
 
@@ -68,6 +69,7 @@ func (d *Daemon) restoreSession(state *SessionState) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.wakeMessages(sess, true)
 	d.applyResumeOffers(offers)
 	return sess, nil
 }
@@ -167,6 +169,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			w.AgentSessionID = ""
 			w.AgentSessionHarness = ""
 			w.AgentFlags = nil
+			w.AgentLaunch = nil
 		}
 
 		saved[w.ID] = *w
@@ -210,8 +213,10 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	var offers []resumeOffer
 	ids := make(map[string]WindowState, len(kept))
 	grants := make(map[string][]string)
+	leads := make(map[string]leadKinds)
 	startedBy := make(map[string]*PaneRef)
 	agentLinks := make(map[string]*AgentLink)
+	linkLeads := make(map[string]*LinkLead)
 	chainDepths := make(map[string]int)
 	delegations := make(map[string]*Delegation)
 	var notes map[string]string
@@ -225,11 +230,17 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		if w.Grants != nil {
 			grants[w.ID] = w.Grants
 		}
+		if k := savedLeadKinds(w.LeadAnswers); k != 0 && w.Host == "" {
+			leads[w.ID] = k
+		}
 		if w.StartedBy != nil {
 			startedBy[w.ID] = w.StartedBy
 		}
 		if w.AgentLink != nil {
 			agentLinks[w.ID] = w.AgentLink
+		}
+		if w.LinkLead != nil {
+			linkLeads[w.ID] = w.LinkLead
 		}
 		if w.ChainDepth != 0 {
 			chainDepths[w.ID] = w.ChainDepth
@@ -293,6 +304,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 					st.Windows[i].AgentSessionID = saved.AgentSessionID
 					st.Windows[i].AgentSessionHarness = saved.AgentSessionHarness
 					st.Windows[i].AgentFlags = saved.AgentFlags
+					st.Windows[i].AgentLaunch = saved.AgentLaunch
 				}
 			}
 			return nil
@@ -303,12 +315,18 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			for i := range st.Windows {
 				if g, ok := grants[st.Windows[i].ID]; ok {
 					st.Windows[i].Grants = grantNamesPtr(savedGrants(g))
+					st.Windows[i].LostGrants = saved[st.Windows[i].ID].LostGrants
 				}
 			}
 			return nil
 		})
 	}
-	if len(startedBy) > 0 || len(agentLinks) > 0 || len(chainDepths) > 0 || len(delegations) > 0 {
+	for id, k := range leads {
+		if d.manager.grants.setLead(id, k) {
+			sess.saveLeadAnswers(id, k)
+		}
+	}
+	if len(startedBy) > 0 || len(agentLinks) > 0 || len(linkLeads) > 0 || len(chainDepths) > 0 || len(delegations) > 0 {
 		_ = sess.mutateState(func(st *SessionState) error {
 			for i := range st.Windows {
 				if ref, ok := startedBy[st.Windows[i].ID]; ok {
@@ -316,6 +334,9 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 				}
 				if link, ok := agentLinks[st.Windows[i].ID]; ok {
 					st.Windows[i].AgentLink = link
+				}
+				if lead, ok := linkLeads[st.Windows[i].ID]; ok {
+					st.Windows[i].LinkLead = lead
 				}
 				if depth, ok := chainDepths[st.Windows[i].ID]; ok {
 					st.Windows[i].ChainDepth = depth

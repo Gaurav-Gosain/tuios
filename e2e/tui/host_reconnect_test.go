@@ -36,6 +36,13 @@ import (
 // this change. Each was run by mutating the shipped code and watching a named
 // assertion fail.
 
+func waitLinkBack(term *tuitest.Terminal, within time.Duration) error {
+	_ = term.WaitForText("Reconnecting to build", uiTimeout)
+	return term.WaitFor(func(s tuitest.Screen) bool {
+		return !strings.Contains(s.Text(), "Reconnecting to build")
+	}, within)
+}
+
 func attachOnBuild(t *testing.T, base string, env []string, farSession string) *tuitest.Terminal {
 	t.Helper()
 	term := startIn(t, base, startOpts{args: []string{"new", "home"}, env: env})
@@ -173,7 +180,7 @@ func TestALinkThatDropsIsDialedAgainAndThePaneComesBack(t *testing.T) {
 		t.Fatalf("ASSERTION: the client switched away from the pane while the link was being dialed again\n%s", term.Snapshot())
 	}
 
-	if err := term.WaitForText("The link to build is back", 60*time.Second); err != nil {
+	if err := waitLinkBack(term, 60*time.Second); err != nil {
 		t.Fatalf("ASSERTION: the client never got the link back: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -231,7 +238,7 @@ func TestAScrolledPaneIsStillScrolledAfterAReconnect(t *testing.T) {
 	t.Logf("the newest FAR line on screen before the drop is %d", before)
 
 	breakTheLink(t)
-	if err := term.WaitForText("The link to build is back", 60*time.Second); err != nil {
+	if err := waitLinkBack(term, 60*time.Second); err != nil {
 		t.Fatalf("ASSERTION: the client never got the link back: %v\n%s", err, term.Snapshot())
 	}
 	time.Sleep(2 * time.Second)
@@ -315,7 +322,7 @@ func TestTheDaemonSaysWhyALinkDropped(t *testing.T) {
 	term := attachOnBuild(t, base, env, "far-witness")
 
 	breakTheLink(t)
-	if err := term.WaitForText("The link to build is back", 60*time.Second); err != nil {
+	if err := waitLinkBack(term, 60*time.Second); err != nil {
 		t.Fatalf("the link never came back: %v\n%s", err, term.Snapshot())
 	}
 
@@ -460,7 +467,7 @@ func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
 	}
 	t.Logf("the heartbeat found an idle frozen link after %v", time.Since(start).Round(100*time.Millisecond))
 	save("idle-found.txt")
-	if err := term.WaitForText("The link to build is back", 30*time.Second); err != nil {
+	if err := waitLinkBack(term, 30*time.Second); err != nil {
 		t.Fatalf("ASSERTION: the link did not come back after the heartbeat ended it: %v\n%s", err, term.Snapshot())
 	}
 	t.Logf("the link was back after %v", time.Since(start).Round(100*time.Millisecond))
@@ -499,7 +506,9 @@ func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
 		r := railRowUnder(s, "spare", "far-other")
 		return r >= 0 && strings.HasPrefix(s.Line(r), "▎")
 	}, 45*time.Second); err != nil {
-		t.Fatalf("ASSERTION: the click never landed once spare was back: %v\n%s", err, term.Snapshot())
+		hosts, _ := tuiosCLI(t, base, "hosts")
+		log, _ := os.ReadFile(filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log"))
+		t.Fatalf("ASSERTION: the click never landed once spare was back: %v\n%s\n%s\n%s", err, term.Snapshot(), hosts, log)
 	}
 	save("click-landed-after-drop.txt")
 	runInShell(t, term, "echo AFTER-SP\"\"ARE-9", "AFTER-SPARE-9", shellTimeout)

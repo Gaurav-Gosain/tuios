@@ -63,6 +63,7 @@ type holdEntry struct {
 }
 
 type holdTable struct {
+	log   *messageLog
 	mu    sync.Mutex
 	holds map[string]*holdEntry
 	gen   uint64
@@ -88,58 +89,12 @@ type HoldRow struct {
 }
 
 func holdVerbs() map[string]verbEntry {
-	name := verbParam{Name: "name", Type: "string", Required: true}
-	row := []verbParam{
-		{Name: "hold", Type: "object"},
-	}
-	return map[string]verbEntry{
-		"take-hold": {
-			scope: scopeMail,
-			link:  needMail,
-			params: []verbParam{
-				name,
-				{Name: "reason", Type: "string", Required: true},
-				{Name: "ttl", Type: "int"},
-			},
-			returns: append([]verbParam{
-				{Name: "renewed", Type: "bool"},
-			}, row...),
-			handler: (*Daemon).verbTakeHold,
-		},
-		"release-hold": {
-			scope: scopeMail,
-			link:  needMail,
-			params: []verbParam{
-				name,
-				{Name: "force", Type: "bool", Default: "false"},
-			},
-			returns: append([]verbParam{
-				{Name: "released", Type: "bool"},
-			}, row...),
-			handler: (*Daemon).verbReleaseHold,
-		},
-		"check-hold": {
-			scope: scopeOpen,
-			link:  needList,
-			params: []verbParam{
-				name,
-			},
-			returns: []verbParam{
-				{Name: "name", Type: "string"},
-				{Name: "held", Type: "bool"},
-			},
-			handler: (*Daemon).verbCheckHold,
-		},
-		"list-holds": {
-			scope: scopeOpen,
-			link:  needList,
-			returns: []verbParam{
-				{Name: "holds", Type: "[]object"},
-				{Name: "total", Type: "int"},
-			},
-			handler: (*Daemon).verbListHolds,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "take-hold", scope: scopeMail, link: needMail, params: "*name;*reason;ttl:int", returns: "renewed:bool;hold:object;saved:bool;warning", handler: (*Daemon).verbTakeHold},
+		{name: "release-hold", scope: scopeMail, link: needMail, params: "*name;force:bool=false", returns: "released:bool;hold:object", handler: (*Daemon).verbReleaseHold},
+		{name: "check-hold", scope: scopeOpen, link: needList, params: "*name", returns: "name;held:bool", handler: (*Daemon).verbCheckHold},
+		{name: "list-holds", scope: scopeOpen, link: needList, returns: "holds:[]object;total:int", handler: (*Daemon).verbListHolds},
+	})
 }
 
 func holdName(raw string) (string, *verbError) {
@@ -315,6 +270,8 @@ func (d *Daemon) verbTakeHold(cs *connState, params json.RawMessage) (any, *verb
 		e.timer = time.AfterFunc(ttl, func() { d.endHold(name, gen, holdReasonTTL) })
 	}
 	snap := *e
+	saved := e.handoffRecord()
+	h.log.add(&logRow{Op: rowHold, Hold: &saved})
 	h.mu.Unlock()
 
 	row := d.holdRow(&snap)
@@ -335,15 +292,20 @@ func (d *Daemon) endHold(name string, gen uint64, reason string) {
 		h.mu.Unlock()
 		return
 	}
-	delete(h.holds, name)
-	if e.timer != nil {
-		e.timer.Stop()
-	}
-	snap := *e
+	snap := h.dropLocked(e)
 	h.mu.Unlock()
 	row := d.holdRow(&snap)
 	LogBasic("Hold %s released (%s), held by %s", name, reason, row.Label)
 	d.publishHold(holdReleased, reason, row)
+}
+
+func (h *holdTable) dropLocked(e *holdEntry) holdEntry {
+	delete(h.holds, e.name)
+	h.log.add(&logRow{Op: rowUnhold, Name: e.name})
+	if e.timer != nil {
+		e.timer.Stop()
+	}
+	return *e
 }
 
 func (d *Daemon) verbReleaseHold(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -385,11 +347,7 @@ func (d *Daemon) verbReleaseHold(cs *connState, params json.RawMessage) (any, *v
 		}
 		reason = holdReasonForced
 	}
-	delete(h.holds, name)
-	if e.timer != nil {
-		e.timer.Stop()
-	}
-	snap := *e
+	snap := h.dropLocked(e)
 	h.mu.Unlock()
 	row := d.holdRow(&snap)
 	LogBasic("Hold %s released (%s), held by %s", name, reason, row.Label)
@@ -526,16 +484,20 @@ func (h *holdTable) handoffState() []handoffHold {
 	defer h.mu.Unlock()
 	out := make([]handoffHold, 0, len(h.holds))
 	for _, e := range h.holds {
-		r := handoffHold{
-			Name: e.name, Reason: e.reason, Window: e.owner.window, Link: e.owner.link,
-			Plugin: e.owner.plugin, Outside: e.owner.outside, PID: e.owner.pid, TakenAt: e.takenAt.UnixNano(),
-		}
-		if !e.expires.IsZero() {
-			r.Expires = e.expires.UnixNano()
-		}
-		out = append(out, r)
+		out = append(out, e.handoffRecord())
 	}
 	return out
+}
+
+func (e *holdEntry) handoffRecord() handoffHold {
+	r := handoffHold{
+		Name: e.name, Reason: e.reason, Window: e.owner.window, Link: e.owner.link,
+		Plugin: e.owner.plugin, Outside: e.owner.outside, PID: e.owner.pid, TakenAt: e.takenAt.UnixNano(),
+	}
+	if !e.expires.IsZero() {
+		r.Expires = e.expires.UnixNano()
+	}
+	return r
 }
 
 func (d *Daemon) restoreHolds(in []handoffHold) {

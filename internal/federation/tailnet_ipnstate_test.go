@@ -2,6 +2,7 @@ package federation
 
 import (
 	"encoding/json"
+	"net/netip"
 	"testing"
 )
 
@@ -38,5 +39,39 @@ func TestTailnetStatusReadsTheCommandOutput(t *testing.T) {
 	}
 	if m := byName["pixel"]; !m.Shared || m.User != "friend@example.com" || m.Offered {
 		t.Errorf("pixel = %+v", m)
+	}
+}
+
+// TestRouteComesOnlyFromWhatTailscaleSays: a peer that is not active, a
+// machine with one address off the tailnet and two peers with different paths
+// have no route. A relay is named only for an active peer with no address.
+func TestRouteComesOnlyFromWhatTailscaleSays(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		peer tailnetPeer
+		via  string
+	}{
+		{"idle", tailnetPeer{Relay: "fra"}, ""},
+		{"nothing", tailnetPeer{Active: true}, ""},
+		{"direct", tailnetPeer{Active: true, Relay: "fra", CurAddr: "198.51.100.7:41641"}, RouteDirect},
+		{"peer relay", tailnetPeer{Active: true, Relay: "fra", PeerRelay: "198.51.100.8:7777:vni:1"}, RoutePeerRelay},
+		{"relay", tailnetPeer{Active: true, Relay: "fra"}, RouteRelay},
+	} {
+		if r, ok := c.peer.route(); r.Via != c.via || ok != (c.via != "") {
+			t.Errorf("%s: route = %+v %v, want %q", c.name, r, ok, c.via)
+		}
+	}
+	a, b, lan := netip.MustParseAddr("100.64.0.2"), netip.MustParseAddr("100.64.0.3"), netip.MustParseAddr("192.168.1.9")
+	peers := map[netip.Addr]Route{a: {Via: RouteRelay, Relay: "fra"}, b: {Via: RouteDirect, Addr: "198.51.100.7:41641"}}
+	if r := routeTo(peers, []netip.Addr{a}); !r.Relayed() {
+		t.Errorf("one relayed address: route = %+v, want a relay", r)
+	}
+	for _, addrs := range [][]netip.Addr{nil, {lan}, {a, lan}, {a, b}} {
+		if r := routeTo(peers, addrs); r != nil {
+			t.Errorf("addresses %v: route = %+v, want none", addrs, r)
+		}
+	}
+	if allOnTailnet([]netip.Addr{a, lan}) {
+		t.Error("a machine with a LAN address counts as reached on its Tailscale address")
 	}
 }

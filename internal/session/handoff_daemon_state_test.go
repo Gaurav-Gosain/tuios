@@ -58,13 +58,13 @@ func TestHandoffKeepsRelayedEventsAndNotices(t *testing.T) {
 	bus := newAgentBus()
 	bus.leaseSeq = 3
 	bus.noticed = map[string]noticeMark{
-		"pane-a": {id: 9, session: "s"},
-		"pane-b": {id: 2, session: "s", lease: 3, leaseTo: 4, leaseUntil: until},
+		"pane-a": {id: 9, sid: "s"},
+		"pane-b": {id: 2, sid: "s", lease: 3, leaseTo: 4, leaseUntil: until},
 	}
 	var mail handoffMail
 	roundTripJSON(t, bus.handoffState(), &mail)
 	next := newAgentBus()
-	next.restore(mail)
+	next.restore(mail, nil)
 	if !reflect.DeepEqual(next.noticed, bus.noticed) || next.leaseSeq != 3 {
 		t.Errorf("notices after the handoff = %+v (lease seq %d), want %+v (3)", next.noticed, next.leaseSeq, bus.noticed)
 	}

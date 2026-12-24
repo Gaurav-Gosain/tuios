@@ -155,13 +155,13 @@ var lookKeys = []string{
 
 // LookKeys returns the options a look may set, sorted.
 func LookKeys() []string {
-	out := make([]string, 0, len(lookKeys)+len(lookFileKeys))
+	out := make([]string, 0, len(lookKeys)+len(lookFileKeys()))
 	for _, k := range lookKeys {
 		if IsLookKey(k) {
 			out = append(out, k)
 		}
 	}
-	for k := range lookFileKeys {
+	for k := range lookFileKeys() {
 		out = append(out, k)
 	}
 	slices.Sort(out)
@@ -172,7 +172,7 @@ func LookKeys() []string {
 // list, a registered option, and does not reach the host, or it is one of the
 // dock keys the registry does not carry (see lookFileKeys).
 func IsLookKey(path string) bool {
-	if _, ok := lookFileKeys[path]; ok {
+	if _, ok := lookFileKeys()[path]; ok {
 		return true
 	}
 	if !slices.Contains(lookKeys, path) || ReachesHost(path) {
@@ -230,7 +230,7 @@ type LookKeyList struct {
 func LookKeysJSON() ([]byte, error) {
 	list := LookKeyList{Look: LookVersion}
 	for _, k := range LookKeys() {
-		if spec, ok := lookFileKeys[k]; ok {
+		if spec, ok := lookFileKeys()[k]; ok {
 			info := LookKeyInfo{
 				Path: k, Type: spec.Type, Description: spec.Description, Default: spec.Default,
 				Color: spec.Color, MaxItems: spec.MaxItems,
@@ -373,7 +373,7 @@ func ParseLook(data []byte) (*Look, error) {
 		s := LookSetting{Path: path, Value: v}
 		installed := (lk.Theme != nil && path == "appearance.theme" && v == lk.Theme.ID) ||
 			(lk.Glyphs != nil && path == "appearance.glyphs" && v == lk.Glyphs.ID)
-		switch _, file := lookFileKeys[path]; {
+		switch _, file := lookFileKeys()[path]; {
 		case file:
 			if err := checkLookFileValue(path, v); err != nil {
 				return nil, err
@@ -961,7 +961,7 @@ func lookChanges(from, to *LayeredConfig) ([]LookChange, error) {
 			out = append(out, LookChange{Path: opt.Path, From: a, To: b})
 		}
 	}
-	for _, path := range lookSortedKeys(lookFileKeys) {
+	for _, path := range lookSortedKeys(lookFileKeys()) {
 		a, b := lookFileValueText(before, path), lookFileValueText(after, path)
 		if a != b {
 			out = append(out, LookChange{Path: path, From: a, To: b})

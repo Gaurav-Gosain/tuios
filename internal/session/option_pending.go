@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"sort"
 
 	"github.com/google/uuid"
@@ -91,7 +90,7 @@ func (d *Daemon) applyWaitingOptions(sess *Session) {
 			continue
 		}
 		if ok, why := d.routeOption(tui, path, w.value, w.noSave); !ok {
-			log.Printf("Session %s: the client did not apply the waiting option %s: %s",
+			logPrintf("Session %s: the client did not apply the waiting option %s: %s",
 				sess.Name(), path, why)
 			for j := i; j < len(paths); j++ {
 				sess.waitOption(paths[j], values[j].value, values[j].noSave)

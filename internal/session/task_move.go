@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
@@ -181,7 +182,7 @@ func (tk *TaskState) apply(m cardMove, now int64) (action, holder string, verr *
 	case moveAttach:
 		list := slices.Clone(tk.Attachments)
 		for _, a := range m.attachments {
-			list = slices.DeleteFunc(list, func(b TaskAttachment) bool { return b.Name == a.Name })
+			list = sortx.DeleteFunc(list, func(b TaskAttachment) bool { return b.Name == a.Name })
 			list = append(list, a)
 		}
 		tk.Attachments = list

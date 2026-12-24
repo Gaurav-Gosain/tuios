@@ -77,6 +77,11 @@ func (s *Surface) Focus() string {
 
 func (s *Surface) defaultFocus() *box {
 	for _, b := range s.focus {
+		if w, ok := b.w.(*fieldWidget); ok && s.app() && w.editable() {
+			return b
+		}
+	}
+	for _, b := range s.focus {
 		switch b.w.(type) {
 		case *tableWidget, *listWidget:
 			return b
@@ -133,6 +138,9 @@ func (s *Surface) Key(key string) (Result, error) {
 			return s.press(b, bw.press)
 		}
 	}
+	if s.app() && (key == "down" || key == "up") && s.steps(s.focused()) {
+		key = map[string]string{"down": "tab", "up": "shift+tab"}[key]
+	}
 	switch key {
 	case "tab", "shift+tab":
 		if len(s.focus) == 0 {
@@ -162,13 +170,34 @@ func (s *Surface) Key(key string) (Result, error) {
 			return res, err
 		}
 	}
+	acts := s.actionsOf(s.doc, "on-key")
+	if b, w := s.onlyField(); b != nil && len(acts) == 0 && key != "space" && typedText(key) != "" {
+		s.setFocus(b)
+		s.focusMoved = true
+		res, _, err := s.fieldKey(b, w, key)
+		res.View = true
+		return res, err
+	}
 	if s.pageKey(key) {
 		return Result{View: true}, nil
 	}
-	if acts := s.actionsOf(s.doc, "on-key"); len(acts) > 0 {
+	if len(acts) > 0 {
 		return s.run(s.root, acts, map[string]any{"key": key})
 	}
 	return Result{}, nil
+}
+
+func (s *Surface) steps(b *box) bool {
+	if b == nil {
+		return false
+	}
+	switch w := b.w.(type) {
+	case *buttonWidget:
+		return true
+	case *fieldWidget:
+		return w.kind == "checkbox" || w.kind == "toggle"
+	}
+	return false
 }
 
 func (s *Surface) keyOn(b *box, key string) (Result, bool, error) {
@@ -344,6 +373,7 @@ func (s *Surface) run(b *box, acts []tml.Action, event map[string]any) (Result, 
 		vars["event"] = event
 	}
 	res, err := runActions(s.doc, s.store, s.view, b.ptr, acts, &tml.Env{Vars: vars, Now: s.opts.Now})
+	s.hear(&res)
 	s.pending = append(s.pending, res.Changed...)
 	if res.View {
 		s.full = true
@@ -405,16 +435,22 @@ func (s *Surface) Mouse(m Mouse) (Result, error) {
 		return Result{}, nil
 	}
 	if href := s.links[pt]; href != "" {
-		return Result{Effects: []Effect{{Action: "link", Name: href, Value: href, HasValue: true}}}, nil
+		eff := Effect{Action: "link", Name: href, Value: href, HasValue: true}
+		if len(path) > 0 {
+			eff.Source = path[len(path)-1].ptr
+		}
+		return Result{Effects: []Effect{eff}}, nil
 	}
+	before := s.view.Focus
 	for _, b := range slices.Backward(path) {
 		if b.kind == "split" && s.onDivider(b, pt) {
 			s.drag = b
 			return Result{}, nil
 		}
 		if res, ok, err := s.clickOn(b, pt); ok || err != nil {
-			if focusable(s, b) {
+			if focusable(s, b) && s.view.Focus == before {
 				s.setFocus(b)
+				s.typeAgain(b)
 			}
 			return res, err
 		}
@@ -540,7 +576,7 @@ func (s *Surface) clickOn(b *box, pt image.Point) (Result, bool, error) {
 			}
 		}
 	case *cardWidget:
-		if pt.Y == in.Min.Y && !w.modal {
+		if pt.Y == in.Min.Y && !w.modal && (!w.border || w.foldable) {
 			s.toggleFold(b, w)
 			return Result{View: true}, true, nil
 		}

@@ -20,7 +20,7 @@ tuios sets these in the environment of the program in each pane. A `tuios` comma
 | `TUIOS_SESSION` | The name of the session the pane belongs to. A command run in the pane uses it as the default session. |
 | `TUIOS_SESSION_REMOTE` | Set when the session is on another machine. |
 | `TUIOS_SOCKET` | The path of the daemon's socket. A tuios command in the pane connects there. |
-| `TUIOS_UI_SOCKET` | The socket a tuios/ui app in the pane serves agents on. |
+| `TUIOS_UI_SOCKET` | The socket a tuios/ui app in the pane serves agents on. tuios inspect reads the app's tree from it. |
 | `TUIOS_WINDOW_ID` | The id of the pane. The same value as TUIOS_PANE_ID, under the older name. |
 | `TUIOS_WINDOW_NAME` | The name of the pane. |
 
@@ -39,6 +39,7 @@ Set these in the shell that starts tuios, or in the environment of a service.
 | `TUIOS_HARNESS_DIR` | A folder of harness manifests to read, in place of the user folder under the XDG config home. |
 | `TUIOS_KITTY_ANIMATION` | 1 or 0 forces the host's kitty animation support on or off, in place of what tuios detects. |
 | `TUIOS_KITTY_GRAPHICS` | 1 or 0 forces the host's kitty graphics support on or off, in place of what tuios detects. |
+| `TUIOS_KITTY_MEDIUM` | 0 sends each image to the host terminal as base64, also when the terminal reads images from shared memory or a temporary file. |
 | `TUIOS_KITTY_PLACEHOLDERS` | 1 or 0 forces the host's unicode placeholder support on or off, in place of what tuios detects. |
 | `TUIOS_NO_DAEMON` | Set to 1 to run in one process with no daemon, as --standalone does, for a shell that has to keep working. |
 | `TUIOS_NO_DAEMON_APP` | Set to 1 to start the daemon directly even when the desktop app is installed. |
@@ -142,4 +143,4 @@ tuios sets these for the process of a plugin.
 | `TUIOS_PLUGIN_STATE_DIR` | The folder of a plugin's state. |
 | `TUIOS_PLUGIN_TOKEN` | The token that proves to the daemon which plugin a request comes from. |
 
-tuios also reads 14 variables that only its test suites set, and 20 that one tuios process passes to the next. They are in the table and not on this page.
+tuios also reads 15 variables that only its test suites set, and 22 that one tuios process passes to the next. They are in the table and not on this page.

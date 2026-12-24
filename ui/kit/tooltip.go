@@ -9,9 +9,21 @@ import (
 	"tuios.dev/ui/hit"
 	"tuios.dev/ui/layout/anchor"
 	"tuios.dev/ui/motion"
+	"tuios.dev/ui/token"
 )
 
-var tipSlot = ui.DefineSlot("tooltip", ui.Spec{Bg: ui.Ink, Fg: ui.Ink})
+var (
+	tipSlot = ui.DefineSlot("tooltip", ui.Spec{Bg: ui.Ink, Fg: ui.Ink})
+	tipNote = ui.DefineSlot("tooltip.note", ui.Spec{Bg: ui.Fill, Fg: ui.Ink})
+)
+
+func tipOn(f *ui.Frame) (uint16, func()) {
+	if f.Flat() || f.Look == (token.Look{}) {
+		return f.Style(tipSlot, 0), func() {}
+	}
+	prev := f.On(token.Overlay, 0)
+	return f.Style(tipNote, 0), func() { f.Restore(prev) }
+}
 
 // TipDelay is how long the pointer rests on a thing before its tooltip
 // shows.
@@ -25,9 +37,10 @@ const tipMax = 48
 func Tooltip(f *ui.Frame, at cell.Rect, text string, avoid cell.Rect) cell.Rect {
 	w := min(ui.Width(text), tipMax) + 2
 	r, _ := anchor.Fit(anchor.Spec{Anchor: at, W: w, H: 1, Bounds: f.Rect(), Prefer: anchor.Tip, Avoid: avoid}, tipPlane(f))
-	st := f.Style(tipSlot, 0)
+	st, done := tipOn(f)
 	f.Fill(r, st)
 	f.TextCut(r.X+1, r.Y, text, st, w-2)
+	done()
 	return r
 }
 
@@ -41,9 +54,10 @@ func Unfold(f *ui.Frame, at cell.Rect, text string) cell.Rect {
 		r.X -= over
 	}
 	r.X = max(r.X, 0)
-	st := f.Style(tipSlot, 0)
+	st, done := tipOn(f)
 	f.Fill(r, st)
 	f.TextCut(r.X+1, r.Y, text, st, w-2)
+	done()
 	return r
 }
 
@@ -71,6 +85,7 @@ type Tip struct {
 	p      motion.Presence
 	last   time.Time
 	text   string
+	rect   cell.Rect
 	lines  [4]string
 	nline  int
 }
@@ -84,7 +99,7 @@ func (t *Tip) Point(now time.Time, id hit.ID, x, y int) {
 	}
 	t.target, t.since = id, now
 	if t.p.Dur == 0 {
-		t.p = motion.Presence{Dur: motion.Fast, Ease: motion.OutCubic}
+		t.p = motion.PopoverSpan.Presence()
 	}
 	t.p.Hide(now)
 }
@@ -112,7 +127,7 @@ func (t *Tip) Draw(f *ui.Frame, at cell.Rect, text string) {
 	if next, ok := t.p.Next(f.Now); ok {
 		f.Wake(next)
 	}
-	if !t.p.Visible(f.Now) {
+	if !t.p.Visible(f.Now) || (f.Motion == motion.Off && !t.p.Shown(f.Now)) {
 		return
 	}
 	alpha := f.Motion.Fade(t.p.Value(f.Now))
@@ -132,12 +147,18 @@ func (t *Tip) Draw(f *ui.Frame, at cell.Rect, text string) {
 	}
 	w += 2
 	r, _ := anchor.Fit(anchor.Spec{Anchor: at, W: w, H: t.nline, Bounds: f.Rect(), Prefer: anchor.Tip, Avoid: cell.Rect{X: t.x, Y: t.y, W: 1, H: 1}}, tipPlane(f))
-	st := f.Style(tipSlot, 0)
+	t.rect = r
+	st, done := tipOn(f)
+	defer done()
+	var under ui.Layer
+	if alpha < 1 {
+		under = f.Layer(r)
+	}
 	f.Fill(r, st)
 	for i, l := range t.lines[:t.nline] {
 		f.Text(r.X+1, r.Y+i, l, st, w-2)
 	}
 	if alpha < 1 {
-		f.Fade(r, alpha)
+		f.Blend(under, alpha)
 	}
 }

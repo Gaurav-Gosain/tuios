@@ -29,7 +29,7 @@ func Width(w io.Writer, def int) int {
 }
 
 // Print writes a drawn frame to w and ends on the line after it. A terminal
-// gets the colours. Anything else gets plain text with no trailing spaces.
+// gets the colors. Anything else gets plain text with no trailing spaces.
 func Print(w io.Writer, f *ui.Frame) error {
 	b := f.Buf
 	b.TouchAll()

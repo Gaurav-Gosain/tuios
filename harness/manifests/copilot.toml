@@ -24,7 +24,7 @@ argv_path = ["@github/copilot"]
 [screen]
 enabled   = true
 fold_case = true
-lines     = 8
+lines     = 12
 
 # herdr rule: selection_blocker. A selection dialog is on screen: a cancel
 # hint together with a select, confirm, submit or accept hint.
@@ -72,6 +72,13 @@ dir    = "{home}/.copilot/session-state"
 glob   = "*/events.jsonl"
 verify = ["cwd"]
 
+[prompt_box]
+region  = "tail"
+present = ['(?:\A|\n)[ \t]*╻▄{3,}\n(?:[ \t]*┃[^\n]*\n)+[ \t]*╹▀{3,}\n[^\n]* · [^\n]*(?:\n[^\n]+)?\z']
+blocked = ['(?m)^[ \t]*Shell[ \t]*·', '(?i)exit shell mode', '(?i)esc cancel', '(?i)any key close help']
+empty   = ['(?:\A|\n)[ \t]*╻▄{3,}\n[ \t]*┃\n[ \t]*╹▀{3,}\n[^\n]*/ commands · \? help[^\n]*(?:\n[^\n]+)?\z']
+source  = "measured on GitHub Copilot 1.0.98 and 1.0.129: empty box, draft, help overlay, shell mode and slash menu"
+
 [input]
 submit              = "cr"
 bracketed_paste     = true
@@ -85,7 +92,20 @@ source = "herdr src/agent_resume.rs; not measured"
 # --resume are left behind.
 keep_options = ["--model", "--reasoning-effort", "--agent", "--mode"]
 keep_flags   = ["--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--allow-all", "--yolo", "--autopilot", "--plan", "--experimental"]
+leave_options = ["-p", "--prompt", "-i", "--interactive"]
 keep_source  = "copilot --help, GitHub Copilot CLI 1.0.98"
 # The kept flags that turn approvals off, from copilot --help: the allow-all
 # family ("without confirmation"), --yolo, and autopilot mode.
 keep_risky   = ["--allow-all-tools", "--allow-all-paths", "--allow-all-urls", "--allow-all", "--yolo", "--autopilot", "--mode=autopilot"]
+
+[[screen.rule]]
+state = "needs_input"
+priority = 1100
+kind = "approval"
+message = "Asks you to trust the folder for this session."
+all = ["do you trust the files in this folder?", "1. yes", "2. yes, and remember this folder for future sessions", "3. no (esc)", "enter to select · esc to cancel"]
+regex = ['^\s*│\s*❯ [123]\. ']
+
+[screen.rule.answers]
+approve = { option = "yes", keys = ["1"] }
+deny = { keys = ["esc"] }

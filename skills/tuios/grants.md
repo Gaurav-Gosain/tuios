@@ -96,10 +96,34 @@ send-text is refused for this pane: writing into the pane's own session needs th
 ```
 
 That is the person's decision. Do the work inside what you hold, or ask the
-person (`tuios ask-human`, or mail to `human`). Do not look for another verb or
+person with the command that the refusal names (`tuios request-access`, next
+section). Do not look for another verb or
 process that does the same thing, and do not try to raise your own grants: you
 cannot, and trying says the wrong thing about what you are doing. From a pane
 without `admin`, a call that names no session means your own session.
+
+## Ask for access you lack
+
+When a refusal names `tuios request-access`, ask the person. Give one plain line
+that says what you need it for:
+
+```sh
+tuios request-access write --reason 'Restart the dev server in pane web'
+tuios request-access startup --reason 'I start three workers' --no-wait
+```
+
+The person sees your reason and answers in tuios. The command waits 2 minutes.
+After that the request stays open, and the answer comes as mail, so go on with
+other work. `status` in `--json` is `allowed`, `refused` or `open`.
+
+- Ask once. After a No, do not ask again and do not do it another way.
+- You cannot ask for `admin`, or for more than the agent that started you holds.
+- What you get is for your pane. An agent that you start does not get it.
+- "For this task" ends when your process ends, or when your task card is finished,
+  released or removed. Ask again for the next task.
+- `startup` and `tools` let a lead answer the prompts of its own agents
+  (`tuios --skill lead`). For `startup`, tuios asks the person by itself when
+  one of your agents first waits.
 
 ## Where grants come from
 
@@ -166,8 +190,10 @@ widen that:
 tuios set-pane-grants --grants read,write,mail,task && exec claude
 ```
 
-A supervisor the person trusts to approve its workers' tool calls is the one
-pane that should hold `respond`, and the person gives it:
+No grant lets you answer an approval of an agent you started. For that, ask with
+`tuios request-access startup` or `tools` (`tuios --skill lead`).
+
+`respond` is for a supervisor of panes it did not start. The person gives it:
 
 ```sh
 tuios set-pane-grants -w supervisor --grants read,write,fan,respond

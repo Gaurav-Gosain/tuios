@@ -5,8 +5,8 @@
 // often empty, and empty when signal aborts the call), or to null when the
 // event has to go through `tuios agent-hook` instead: no socket in the
 // environment, a socket that cannot be reached, or a daemon older than the
-// verb. The two last are remembered, so
-// the events after them go to the process at once. A call that reached the
+// verb. A missing socket or an older daemon sends later events to
+// the process at once. A call that reached the
 // daemon is never sent again, so an event is never reported twice.
 import { connect as tuiosConnect } from "node:net";
 
@@ -83,8 +83,8 @@ function hookViaSocket(harness, payload, limitMs, signal, verb = "agent-hook-eve
       const out = msg && msg.result ? msg.result.stdout : "";
       done(typeof out === "string" ? out : "");
     });
-    sock.on("error", () => {
-      if (!connected) tuiosSocketOff = true;
+    sock.on("error", (err) => {
+      if (!connected && err.code === "ENOENT") tuiosSocketOff = true;
       done(connected ? "" : null);
     });
     sock.on("close", () => done(connected ? "" : null));

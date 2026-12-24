@@ -41,10 +41,12 @@ func scanJSON(x *lx, st State) State {
 			x.emitHot(j, Text)
 			i = j
 		case b == '"' || b == '\'':
-			j := quoted(x, i, b, StringDouble)
+			j := quoteEnd(s, i+1, b)
+			cls := StringDouble
 			if k := skipSpace(s, j); k < len(s) && s[k] == ':' {
-				retag(x, i, NameAttribute)
+				cls = NameAttribute
 			}
+			x.emitHot(j, cls)
 			i = j
 		case hasAt(s, i, "//"):
 			x.emitHot(len(s), CommentSingle)
@@ -86,24 +88,6 @@ func scanJSON(x *lx, st State) State {
 	return State{}
 }
 
-func retag(x *lx, i int, c Class) {
-	n := len(x.toks)
-	if n == 0 {
-		return
-	}
-	start := x.base
-	if n > 1 {
-		start = x.toks[n-2].End()
-	}
-	if start != i+x.base {
-		end := x.toks[n-1].End()
-		x.toks[n-1] = tok(i+x.base, x.toks[n-1].Class())
-		x.toks = append(x.toks, tok(end, c))
-		return
-	}
-	x.toks[n-1] = tok(x.toks[n-1].End(), c)
-}
-
 func quoted(x *lx, i int, q byte, c Class) int {
 	s := x.s
 	for j := i + 1; j < len(s); j++ {
@@ -117,6 +101,30 @@ func quoted(x *lx, i int, q byte, c Class) int {
 		}
 	}
 	x.emit(len(s), c)
+	return len(s)
+}
+
+func quoteEnd(s string, j int, q byte) int {
+	for j+8 <= len(s) {
+		v := load8(s, j)
+		stop := eqBytes(v, q) | eqBytes(v, '\\')
+		if stop == 0 {
+			j += 8
+			continue
+		}
+		j += tz8(stop)
+		if s[j] == q {
+			return j + 1
+		}
+		j += 2
+	}
+	for ; j < len(s); j++ {
+		if s[j] == '\\' {
+			j++
+		} else if s[j] == q {
+			return j + 1
+		}
+	}
 	return len(s)
 }
 
@@ -170,7 +178,7 @@ func scanYAML(x *lx, st State) State {
 		st = State{}
 	}
 	i := ind
-	x.emit(i, Text)
+	x.emitHot(i, Text)
 	if i == 0 && (hasAt(s, 0, "---") || hasAt(s, 0, "...")) && (len(s) == 3 || isSpace(s[3])) {
 		x.emit(3, Punctuation)
 		i = 3
@@ -182,13 +190,13 @@ func scanYAML(x *lx, st State) State {
 	for i < len(s) && s[i] == '-' && (i+1 == len(s) || s[i+1] == ' ') {
 		x.emit(i+1, Punctuation)
 		i = skipSpace(s, i+1)
-		x.emit(i, Text)
+		x.emitHot(i, Text)
 	}
 	var embed Lang
 	if k := yamlKey(s, i); k > i {
 		embed = yamlEmbed(s[i:k])
-		x.emit(k, NameAttribute)
-		x.emit(k+1, Punctuation)
+		x.emitHot(k, NameAttribute)
+		x.emitHot(k+1, Punctuation)
 		i = k + 1
 	} else if hasAt(s, i, "? ") {
 		x.emit(i+1, Punctuation)
@@ -197,7 +205,7 @@ func scanYAML(x *lx, st State) State {
 	if embed != 0 {
 		j := skipSpace(s, i)
 		if j < len(s) && s[j] != '|' && s[j] != '>' && s[j] != '"' && s[j] != '\'' && s[j] != '#' {
-			x.emit(j, Text)
+			x.emitHot(j, Text)
 			def := &langs[embed]
 			_, toks := scanNested(def, State{}, s[j:], x.toks, x.base+j)
 			x.toks, x.end = toks, len(s)
@@ -269,7 +277,7 @@ func yamlValue(x *lx, i, ind int) State {
 		switch {
 		case isSpace(b):
 			j := skipSpace(s, i)
-			x.emit(j, Text)
+			x.emitHot(j, Text)
 			i = j
 		case b == '#' && (i == 0 || isSpace(s[i-1])):
 			x.emit(len(s), CommentSingle)
@@ -333,8 +341,8 @@ func yamlValue(x *lx, i, ind int) State {
 		default:
 			if flow > 0 {
 				if k := yamlKey(s, i); k > i {
-					x.emit(k, NameAttribute)
-					x.emit(k+1, Punctuation)
+					x.emitHot(k, NameAttribute)
+					x.emitHot(k+1, Punctuation)
 					i = k + 1
 					continue
 				}
@@ -347,7 +355,7 @@ func yamlValue(x *lx, i, ind int) State {
 			for e > i && isSpace(s[e-1]) {
 				e--
 			}
-			x.emit(e, yamlScalar(s[i:e]))
+			x.emitHot(e, yamlScalar(s[i:e]))
 			i = e
 		}
 	}
@@ -460,7 +468,8 @@ func scanTOML(x *lx, st State) State {
 			if b == '\'' {
 				c = StringSingle
 			}
-			i = quoted(x, i, b, c)
+			i = quoteEnd(s, i+1, b)
+			x.emitHot(i, c)
 		case key && (isWord(b) || b == '-'):
 			j := i
 			for j < len(s) && (isWord(s[j]) || s[j] == '-') {

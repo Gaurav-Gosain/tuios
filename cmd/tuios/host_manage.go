@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/framecache"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsetup"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsync"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -120,6 +121,11 @@ asks about a host key. Run ssh to the machine once by hand to accept its key.
 tuios binary the link found there, over the same ssh. When tuios is missing on
 the host, --start does nothing: run 'tuios hosts sync NAME --start' to install
 it and start the daemon.
+
+When the host is reached on a Tailscale address, the command also asks
+Tailscale if the path is direct or goes through a relay. A relay is slower. For
+a relay, tuios lets Tailscale try for a direct path for some seconds and checks
+the network of this machine. Then it says what you can do. It changes nothing.
 
 --speed measures the link the daemon holds to the host, the way a copy uses
 it: the round trip of a small call, then 64 MiB of random bytes up and 64 MiB
@@ -263,6 +269,7 @@ func runHostRemove(name string) error {
 		}
 		return errfmt.Errorf("no host is named %q. Run 'tuios hosts' to see the names", name)
 	}
+	framecache.RemoveHost(name)
 	fmt.Printf("Host %s is removed. A running daemon closes the link now.\n", name)
 	return nil
 }
@@ -284,6 +291,8 @@ type hostTestResult struct {
 	Action       string            `json:"action,omitempty"`
 	StartCommand string            `json:"start_command,omitempty"`
 	Error        string            `json:"error,omitempty"`
+
+	Check *federation.RouteCheck `json:"route_check,omitempty"`
 }
 
 const (
@@ -316,6 +325,9 @@ func runHostTest(name string, opts hostTestOptions) error {
 	}
 
 	if opts.json {
+		if res.Status == federation.StatusUp {
+			res.Check = checkHostRoute(io.Discard, host)
+		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(res); err != nil {
@@ -345,6 +357,9 @@ func runHostTest(name string, opts hostTestOptions) error {
 	}
 	if startErr != nil {
 		return startErr
+	}
+	if res.Status == federation.StatusUp {
+		writeHostRoute(os.Stdout, r.Host, checkHostRoute(os.Stdout, host))
 	}
 	return err
 }
@@ -425,10 +440,11 @@ func writeHostTest(w io.Writer, r federation.HostReport, starting bool) error {
 		fmt.Fprintln(w, gate.Sentence())
 		return errfmt.Errorf("host %s waits for a Tailscale approval", r.Host)
 	}
-	if r.Reason != "" {
+	if r.Reason != "" && !(r.Status == federation.StatusUp && r.Reason == "The host is answering.") {
 		fmt.Fprintln(w, r.Reason)
 	}
-	if r.Detail != "" {
+	const upgrade = "Upgrade tuios on one of the two machines."
+	if r.Detail != "" && !(r.Status == federation.StatusIncompatible && r.Detail == upgrade) {
 		fmt.Fprintf(w, "  the link reported: %s\n", r.Detail)
 	}
 	switch r.Status {
@@ -457,7 +473,7 @@ func writeHostTest(w io.Writer, r federation.HostReport, starting bool) error {
 		fmt.Fprintf(w, "Install tuios on the host. 'tuios hosts sync %s --start' installs it and starts the daemon.\n", r.Host)
 		fmt.Fprintf(w, "If tuios is somewhere else, run 'tuios hosts add %s %s --command PATH'.\n", r.Host, r.Addr)
 	case federation.StatusIncompatible:
-		fmt.Fprintln(w, "Upgrade tuios on one of the two machines.")
+		fmt.Fprintln(w, upgrade)
 	default:
 		if r.Fix != "" {
 			fmt.Fprintln(w, r.Fix)
@@ -587,6 +603,10 @@ func runHostSpeed(name string, jsonOut bool) error {
 		return reportVerbError(err, jsonOut)
 	}
 	defer func() { _ = ctl.Close() }()
+	host, err := resolveConfiguredHost(name)
+	if err != nil {
+		return reportVerbError(err, jsonOut)
+	}
 	if !jsonOut {
 		fmt.Printf("Measuring the link to %s: 64 MiB each way...\n", name)
 	}
@@ -611,5 +631,6 @@ func runHostSpeed(name string, jsonOut bool) error {
 		return nil
 	}
 	fmt.Printf("%s: round trip %.1f ms, up %s/s, down %s/s (%s each way, random bytes).\n", r.Host, r.RTT, units.Bytes(int64(r.Up)), units.Bytes(int64(r.Down)), units.Bytes(r.Bytes))
+	writeHostRoute(os.Stdout, r.Host, checkHostRoute(os.Stdout, host))
 	return nil
 }

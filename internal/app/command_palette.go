@@ -65,6 +65,7 @@ func (m *OS) applyReloadedConfig(cfg *config.UserConfig, byPerson bool) tea.Cmd 
 	m.keepSessionSidebar(false)
 	m.applyAppearanceLive(true)
 	cmd := m.ReloadDockComponents(cfg)
+	m.keepsSwitchFrames()
 	m.pruneOrphanScratches()
 	if m.KeybindRegistry != nil {
 		m.KeybindRegistry.Reload(cfg)
@@ -73,7 +74,7 @@ func (m *OS) applyReloadedConfig(cfg *config.UserConfig, byPerson bool) tea.Cmd 
 	}
 	m.PruneKeyModes()
 	m.SetSpotlight(cfg.Spotlight.IsEnabled())
-	cmd = tea.Batch(cmd, m.applyAgentsSwitch())
+	cmd = batchCmds(cmd, m.applyAgentsSwitch())
 	m.MarkAllDirty()
 	return cmd
 }
@@ -825,6 +826,11 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Name:     "Calm mode: stop motion and quiet messages",
 			Bind:     "toggle_calm",
 			Category: "View",
+		},
+		{
+			Name:     "Keep this computer awake: on while a pane is busy, or off",
+			Bind:     "toggle_keep_awake",
+			Category: "Session",
 		},
 		{
 			Name:     "Scratch: show or hide the scratch terminal",

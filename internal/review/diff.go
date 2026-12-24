@@ -164,16 +164,48 @@ type Options struct {
 	// read: it is listed as Skipped, with no counts and no hunks. Zero or
 	// less is no limit.
 	MaxUntracked int64
+	// Paged sends a file past Limits.LinesPerFile as a paged file in place
+	// of a truncated one, when Engine is set and the diff is of the working
+	// state. Engine.Page then reads its lines.
+	Paged bool
+	// Engine, when set, keeps old blobs and per-file diffs between reads of
+	// the same worktree, so a read after one file changed diffs that file
+	// alone. Nil reads everything again.
+	Engine *Engine
 }
 
 // Build reads the diff. Nothing in the repository, its index or its working
-// tree is changed: the working state is written as a tree through a
-// temporary index, whose objects git gc collects like any other loose object.
+// tree is changed. The diff of a worktree's working state is computed in this
+// process (see Engine), and TreeSHA is then empty. Any other diff, and a
+// worktree the Engine does not cover, goes through git diff: the working
+// state is written as a tree through a temporary index, whose objects git gc
+// collects like any other loose object.
 func Build(ctx context.Context, opt Options) (*Diff, error) {
 	lim := opt.Limits
 	if lim.Files <= 0 {
 		lim = DefaultLimits
 	}
+	if engineFits(opt) {
+		e := opt.Engine
+		if e == nil {
+			e = NewEngine()
+		}
+		d, err := e.build(ctx, opt, lim)
+		if err == nil {
+			MarkMoves(d.Files)
+		}
+		if !errors.Is(err, errEngineFallback) {
+			return d, err
+		}
+	}
+	d, err := buildWithGit(ctx, opt, lim)
+	if err == nil {
+		MarkMoves(d.Files)
+	}
+	return d, err
+}
+
+func buildWithGit(ctx context.Context, opt Options, lim Limits) (*Diff, error) {
 	tree := opt.Tree
 	var skipped []string
 	var err error
@@ -199,9 +231,9 @@ func Build(ctx context.Context, opt Options) (*Diff, error) {
 	}
 	spec := pathspec(opt.Paths)
 
-	common := []string{"-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "-M"}
+	common := []string{"-c", "core.quotePath=false", "-c", bigFileThreshold, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "-M"}
 
-	listArgs := append(append([]string{}, common...), "--raw", "--numstat", "-z", from, tree)
+	listArgs := append(append([]string{}, common...), "--raw", "--no-abbrev", "--numstat", "-z", from, tree)
 	out, err := git(ctx, opt.Dir, nil, append(listArgs, spec...)...)
 	if err != nil {
 		return nil, err
@@ -224,10 +256,13 @@ func Build(ctx context.Context, opt Options) (*Diff, error) {
 			return nil, err
 		}
 		d.Truncated = truncated
+		if err := markLarge(ctx, opt.Dir, files, defaultReadLimits.side); err != nil {
+			return nil, err
+		}
 	}
 	for _, p := range skipped {
 		if underPaths(p, opt.Paths) {
-			files = append(files, File{Path: p, Status: StatusUntracked, Skipped: true, Hunks: []Hunk{}})
+			files = append(files, File{Path: p, Status: StatusUntracked, Skipped: true, SkipReason: skipUntracked, Hunks: []Hunk{}})
 		}
 	}
 	d.Files = files
@@ -359,7 +394,7 @@ func BlobLines(ctx context.Context, dir, rev, path string) ([]string, error) {
 	if err := ValidPath(path); err != nil {
 		return nil, err
 	}
-	out, err := git(ctx, dir, nil, "cat-file", "blob", rev+":"+path)
+	out, err := gitHead(ctx, dir, nil, maxAnchorFile+1, "cat-file", "blob", rev+":"+path)
 	if err != nil {
 		return nil, err
 	}

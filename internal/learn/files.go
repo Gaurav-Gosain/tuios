@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/webshell"
 )
 
@@ -110,7 +111,7 @@ func (m *Model) registerReviewVerbs() {
 			}
 			event["path"], event["line"], event["text"] = list[i].Path, list[i].Line, list[i].Text
 		case "remove":
-			list = slices.DeleteFunc(list, func(x review.Note) bool { return x.ID == str(p, "id") })
+			list = sortx.DeleteFunc(list, func(x review.Note) bool { return x.ID == str(p, "id") })
 		default:
 			return nil, &session.VerbCallError{Code: "bad_params", Message: "unknown action"}
 		}

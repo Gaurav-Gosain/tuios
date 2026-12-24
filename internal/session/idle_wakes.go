@@ -18,6 +18,7 @@ type idleWakes struct {
 	listingNow wakeLatch
 
 	detectTicks  atomic.Int64
+	detectProbes atomic.Int64
 	stallTicks   atomic.Int64
 	cleanupTicks atomic.Int64
 	listingTicks atomic.Int64
@@ -92,8 +93,8 @@ func (s *Session) nextStallAt(stall time.Duration, lastOutput func(ptyID string)
 	s.stateMu.RLock()
 	for i := range s.state.Windows {
 		w := &s.state.Windows[i]
-		if w.AgentState == AgentStateWorking {
-			panes = append(panes, working{w.PTYID, w.AgentStateAt})
+		if w.AgentState == AgentStateWorking && !s.protocolPane(w.ID) {
+			panes = append(panes, working{w.PTYID, s.lastHeardLocked(w)})
 		}
 	}
 	s.stateMu.RUnlock()

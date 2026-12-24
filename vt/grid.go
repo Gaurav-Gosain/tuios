@@ -1221,7 +1221,6 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 		next.ext[y] = ext
 		if ext > 0 || len(p.tails[top+y]) > 0 {
 			r.live, r.plain = true, plain
-			r.mirror = cells[:len(cells):len(cells)]
 		}
 		next.wrap[y] = p.flags[top+y]
 		if t := p.tails[top+y]; len(t) > 0 {

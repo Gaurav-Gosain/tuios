@@ -71,7 +71,7 @@ func (a *App) hunkBar(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, f
 			edge = pal.accent
 		}
 		ui.Box(c).Width(2).AlignSelf(ui.Stretch).Background(edge).Shrink(0)
-		ui.Text(c, h.Header).Font(a.termFamily()).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Padding(0, 0, 0, 8)
+		ui.Text(c, h.Header).Font(a.termFamily()).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).Tooltip(h.Header).Padding(0, 0, 0, 8)
 		switch mark {
 		case review.InIndex:
 			ui.Text(c, locales.CockpitStaged()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.done).SingleLine()

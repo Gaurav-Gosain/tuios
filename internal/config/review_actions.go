@@ -26,17 +26,7 @@ const (
 )
 
 func getDefaultReviewKeybinds() map[string][]string {
-	return map[string][]string{
-		ActionReviewNextHunk:    {"]"},
-		ActionReviewPrevHunk:    {"["},
-		ActionReviewNextFile:    {"}"},
-		ActionReviewPrevFile:    {"{"},
-		ActionReviewStageHunk:   {"a"},
-		ActionReviewUnstageHunk: {"d"},
-		ActionReviewStageFile:   {"A"},
-		ActionReviewUnstageFile: {"D"},
-		ActionReviewUndoStage:   {"z"},
-	}
+	return parseKeybindTable("review_next_hunk\t]\nreview_prev_hunk\t[\nreview_next_file\t}\nreview_prev_file\t{\nreview_stage_hunk\ta\nreview_unstage_hunk\td\nreview_stage_file\tA\nreview_unstage_file\tD\nreview_undo_stage\tz")
 }
 
 var reviewFixedKeys = map[string]bool{

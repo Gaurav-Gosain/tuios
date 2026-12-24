@@ -1,7 +1,9 @@
 package trpserver
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"path"
@@ -14,7 +16,9 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
 type linkAuth struct {
@@ -148,11 +152,18 @@ func shellWords(s string) ([]string, bool) {
 	return words, true
 }
 
+func linkOnlyCaps(p session.Principal, caps uint64) uint64 {
+	if p.Command != "" || p.Token != "" {
+		return caps &^ trplink.CapHostAttach
+	}
+	return caps
+}
+
 func (cs *clientSession) linkRefusal(fam frame.Family) string {
 	if !cs.linkOnly || fam == frame.FamilyLink || fam == frame.FamilyLinkBulk {
 		return ""
 	}
-	return "this key may open host link streams only"
+	return trplink.ReasonLinkOnly
 }
 
 func (cs *clientSession) serveLink(lc *linkConn, open session.StreamOpen, st transport.Stream) {
@@ -164,12 +175,20 @@ func (cs *clientSession) serveLink(lc *linkConn, open session.StreamOpen, st tra
 		}
 	}
 	lo.Bulk = frame.Family(open.Family) == frame.FamilyLinkBulk
+	var rs resumeOpen
+	if len(open.Link) > 0 {
+		_ = jsonx.Unmarshal(open.Link, &rs)
+	}
+	if rs.Resume != "" && !lo.Bulk {
+		cs.serveResumable(lo, rs, st)
+		return
+	}
 	if !cs.q.takeConn() {
 		refuse(st, session.CodeNotAllowed, errTooManyConns.Error())
 		return
 	}
 	defer cs.q.giveConn()
-	conn, err := tuiosession.DialForLink(cs.s.cfg.SocketPath, lo, cs.linkPeer, cs.linkPair)
+	conn, err := cs.dialLink(lo)
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return
@@ -190,6 +209,34 @@ func (cs *clientSession) serveLink(lc *linkConn, open session.StreamOpen, st tra
 		out = session.PaceStream(st, lc.pacer)
 	}
 	relayLink(st, out, conn, lo.HalfClose)
+}
+
+func (cs *clientSession) dialLink(lo federation.StreamOpen) (net.Conn, error) {
+	return tuiosession.DialForSharedLink(cs.s.cfg.SocketPath, lo, cs.linkPeer, cs.linkPair, cs.linkID)
+}
+
+func (cs *clientSession) dialAttach(lc *linkConn, link []byte) (*daemonConn, error) {
+	if !lc.hostLink {
+		if len(link) > 0 {
+			return nil, errNotHostLink
+		}
+		return cs.dial()
+	}
+	var lo federation.StreamOpen
+	if len(link) > 0 {
+		if err := jsonx.Unmarshal(link, &lo); err != nil {
+			return nil, errors.New("the link field of the stream is not JSON")
+		}
+	}
+	if !cs.q.takeConn() {
+		return nil, errTooManyConns
+	}
+	conn, err := cs.dialLink(lo)
+	if err != nil {
+		cs.q.giveConn()
+		return nil, err
+	}
+	return &daemonConn{conn: conn, br: bufio.NewReaderSize(conn, 64<<10), release: cs.q.giveConn}, nil
 }
 
 func relayLink(st transport.Stream, out io.Writer, conn net.Conn, halfClose bool) {
@@ -220,4 +267,109 @@ func relayLink(st transport.Stream, out io.Writer, conn net.Conn, halfClose bool
 	<-done
 	_ = conn.Close()
 	_ = st.Close()
+}
+
+type resumeOpen struct {
+	Resume string `json:"resume"`
+	Again  bool   `json:"again"`
+	Recv   uint64 `json:"recv"`
+}
+
+var errLinkGone = errors.New("the server no longer holds this link stream")
+
+var errNotHostLink = errors.New("the link field is only for an attach of a host link")
+
+func writeOK(st transport.Stream) error {
+	ok := session.ErrorMsg{Code: session.CodeOK}
+	return frame.NewWriter(st).WriteFrame(frame.TypeError, ok.Append(nil))
+}
+
+func (cs *clientSession) serveResumable(lo federation.StreamOpen, rs resumeOpen, st transport.Stream) {
+	if len(rs.Resume) > 64 {
+		refuse(st, session.CodeProtocol, "the link stream id is too long")
+		return
+	}
+	cs.mu.Lock()
+	rc := cs.links[rs.Resume]
+	cs.mu.Unlock()
+	if rs.Again {
+		if rc == nil {
+			refuse(st, session.CodeNotAllowed, errLinkGone.Error())
+			return
+		}
+		if err := writeOK(st); err != nil {
+			st.Abort(session.CodeOK)
+			return
+		}
+		_ = rc.Attach(st, rs.Recv)
+		return
+	}
+	if rc != nil || rs.Recv != 0 {
+		refuse(st, session.CodeProtocol, "the link stream id is already in use")
+		return
+	}
+	if !cs.q.takeConn() {
+		refuse(st, session.CodeNotAllowed, errTooManyConns.Error())
+		return
+	}
+	defer cs.q.giveConn()
+	conn, err := cs.dialLink(lo)
+	if err != nil {
+		refuse(st, session.CodeNotAllowed, err.Error())
+		return
+	}
+	if err := writeOK(st); err != nil {
+		_ = conn.Close()
+		st.Abort(session.CodeOK)
+		return
+	}
+	rc = linkresume.New(linkresume.Options{})
+	cs.mu.Lock()
+	if cs.links == nil {
+		cs.links = map[string]*linkresume.Conn{}
+	}
+	cs.links[rs.Resume] = rc
+	ended := cs.ended
+	cs.mu.Unlock()
+	if ended {
+		rc.Fail(errLinkGone)
+	}
+	defer func() {
+		cs.mu.Lock()
+		if cs.links[rs.Resume] == rc {
+			delete(cs.links, rs.Resume)
+		}
+		cs.mu.Unlock()
+	}()
+	_ = rc.Attach(st, 0)
+	relayResumable(rc, conn, lo.HalfClose)
+}
+
+func relayResumable(rc *linkresume.Conn, conn net.Conn, halfClose bool) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, err := io.Copy(conn, rc)
+		if err == nil && !halfClose {
+			if n, ok := conn.(federation.PurposeCloser); ok {
+				n.NoteClosedOnPurpose()
+			}
+		}
+		if cw, ok := conn.(interface{ CloseWrite() error }); ok && err == nil {
+			_ = cw.CloseWrite()
+			return
+		}
+		_ = conn.Close()
+	}()
+	_, err := io.Copy(rc, conn)
+	switch {
+	case err != nil && rc.Err() != nil:
+	case halfClose:
+		_ = rc.CloseWrite()
+	default:
+		_ = rc.Close()
+	}
+	<-done
+	_ = conn.Close()
+	_ = rc.Close()
 }

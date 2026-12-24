@@ -25,12 +25,14 @@ func fanFixture(t *testing.T) (base, repo string) {
 	hook := func(event string) string {
 		return "printf '%s' '{\"hook_event_name\":\"" + event + "\",\"session_id\":\"fake\"}' | '" + tuiosBin + "' agent-hook claude-code >/dev/null 2>&1; "
 	}
+	rule := strings.Repeat("─", 30)
+	box := "printf '" + rule + "\\n❯ \\n" + rule + "\\r\\033[1A\\033[2C'\n"
 	script := "#!/bin/sh\nif [ \"$1\" = auth ]; then echo '{\"loggedIn\": true}'; exit 0; fi\n" +
 		"printf '\\033]0;\\342\\234\\263 Claude Code\\007'\necho fake claude starting\n" +
 		hook("SessionStart") + "\n" +
-		"sleep 2\nstty -icanon min 0 time 1\ncat >/dev/null\nstty icanon\nprintf '\\033[?2004h'\necho fake claude ready\n" +
-		"while IFS= read -r line; do echo \"GOT: $line\"; printf '\\033]0;\\342\\240\\220 Claude Code\\007'; " + hook("UserPromptSubmit") + "sleep 1; " +
-		"while [ -e \"$FAKE_TURN_GATE\" ]; do sleep 0.05; done; printf '\\033]0;\\342\\234\\263 Claude Code\\007'; " + hook("Stop") + "done\n"
+		"sleep 2\nstty -icanon min 0 time 1\ncat >/dev/null\nstty icanon\nprintf '\\033[?2004h'\necho fake claude ready\n" + box +
+		"while IFS= read -r line; do printf '\\r\\033[J'; echo \"GOT: $line\"; printf '\\033]0;\\342\\240\\220 Claude Code\\007'; " + hook("UserPromptSubmit") + "sleep 1; " +
+		"while [ -e \"$FAKE_TURN_GATE\" ]; do sleep 0.05; done; printf '\\033]0;\\342\\234\\263 Claude Code\\007'; " + box + hook("Stop") + "done\n"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -549,7 +549,7 @@ func TestKittyImageStaysUnderPopovers(t *testing.T) {
 				if err := term.SendKeys("r"); err != nil {
 					t.Fatalf("open the rename dialog: %v", err)
 				}
-				if err := term.WaitForText("rename", uiTimeout); err != nil {
+				if err := term.WaitForText("Rename", uiTimeout); err != nil {
 					t.Fatalf("the rename dialog never opened: %v\n%s", err, term.Snapshot())
 				}
 			}

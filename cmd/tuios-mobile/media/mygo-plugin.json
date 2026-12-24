@@ -1,0 +1,9 @@
+{
+  "mobile": {
+    "id": "tuiosmedia",
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "PromptMediaPlugin"
+    }
+  }
+}

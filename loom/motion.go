@@ -114,6 +114,9 @@ func (s *Surface) NextFrame() (time.Duration, bool) {
 	if len(s.ghosts) > 0 {
 		at(FrameGap)
 	}
+	if s.said.text != "" {
+		at(s.said.until.Sub(s.timeNow()))
+	}
 	if len(s.motions) == 0 {
 		return wait, ok
 	}

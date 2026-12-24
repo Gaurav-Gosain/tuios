@@ -108,6 +108,7 @@ func sessionLabel(s *Session) string {
 }
 
 type transcriptRejoin struct {
+	owner                          harnessProc
 	harness, format, path, session string
 	exact                          bool
 }
@@ -185,7 +186,7 @@ func (s *Session) releaseWindow(windowID, to string) (*paneTransfer, error) {
 
 	s.transcripts.mu.Lock()
 	if j, ok := s.transcripts.joins[id]; ok {
-		t.transcript = &transcriptRejoin{harness: j.harness, format: j.format, path: j.reader.Path(), session: j.session, exact: j.exact}
+		t.transcript = &transcriptRejoin{harness: j.harness, format: j.format, path: j.reader.Path(), session: j.session, exact: j.exact, owner: j.owner}
 		delete(s.transcripts.joins, id)
 		s.releaseJoinLocked(j)
 	}
@@ -206,6 +207,7 @@ func (s *Session) adoptWindow(t *paneTransfer, workspace int, focus bool) (Windo
 	pty.home.Store(s)
 	s.ptysMu.Unlock()
 	pty.setNoClients(s.tuiClients.Load() == 0)
+	pty.setZoomed(false)
 	pty.setScreenLook(nil)
 	s.forgetCwdCache()
 
@@ -322,7 +324,7 @@ func (s *Session) adoptWindow(t *paneTransfer, workspace int, focus bool) (Windo
 		if t.transcript.session != "" {
 			s.JoinAgentSession(id, t.transcript.harness, t.transcript.format, t.transcript.path, t.transcript.session)
 		} else {
-			_ = s.JoinAgentTranscriptAs(id, t.transcript.harness, t.transcript.format, t.transcript.path, t.transcript.exact)
+			_ = s.joinTranscriptFile(id, t.transcript.harness, t.transcript.format, t.transcript.path, t.transcript.exact, nil, t.transcript.owner)
 		}
 	}
 	s.stateDirty.Set()
@@ -367,11 +369,20 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 		return WindowState{}, err
 	}
 
+	if tiledPane(&win) {
+		d.layoutAfterMove(src, t.win.Workspace)
+		d.layoutAfterMove(dst, workspace)
+		if placed, ok := findWindowState(dst.GetState(), windowID); ok {
+			win = placed
+		}
+	}
 	srcName, dstName := src.Name(), dst.Name()
 	d.manager.grants.moveWindow(windowID, dstName)
+	d.offerLostAccess(src)
 	d.attention.moveWindow(srcName, dstName, windowID)
+	d.offerLostAccess(dst)
 	d.activity.moveWindow(src.ID, dst.ID, windowID)
-	d.moveQueuedWindow(windowID, dstName)
+	d.moveQueuedWindow(windowID, dstName, dst.ID)
 	d.noteMovedWindow(windowID, src.ID, srcName)
 	moveWindowHistory(src, dst, windowID)
 
@@ -379,6 +390,38 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 		d.notifyPTYClosed(dst.ID, t.pty.ID)
 	}
 	return win, nil
+}
+
+func (d *Daemon) layoutAfterMove(sess *Session, ws int) {
+	if d.hasTUIClient(sess) {
+		return
+	}
+	box := sess.layoutBox()
+	var sizes []paneSize
+	err := sess.mutateState(func(st *SessionState) error {
+		e := newLayoutEdit(st, box)
+		e.tree(ws)
+		if st.AutoTiling {
+			e.commit()
+			sess.noteTreeOpLocked(st.Version+1, "", ws)
+		} else if st.LayoutMode != "" {
+			for i := range st.Windows {
+				w := &st.Windows[i]
+				if w.Workspace == ws && w.Unplaced && tiledPane(w) {
+					w.Unplaced = false
+					w.X, w.Y, w.Width, w.Height = box.X, box.Y, box.W, box.H
+					sizes = append(sizes, paneSize{w.PTYID, max(1, box.W-2), max(1, box.H-2)})
+				}
+			}
+			return nil
+		}
+		sizes = e.place()
+		st.DaemonLayout = st.Version + 1
+		return nil
+	})
+	if err == nil {
+		sess.resizePanes(sizes)
+	}
 }
 
 func (d *Daemon) unsubscribeSessionClients(sessionID string, pty *PTY) {
@@ -424,6 +467,7 @@ func (d *Daemon) noteMovedWindow(windowID, fromID, fromName string) {
 		m.names = append(m.names, fromName)
 	}
 	m.mu.Unlock()
+	d.rightsChanged()
 }
 
 func forgetMovedWindow(windowID string) { movedWindows.Delete(windowID) }
@@ -516,6 +560,7 @@ func (t *paneGrantTable) moveWindow(windowID, session string) {
 	if t == nil {
 		return
 	}
+	defer t.rights.bump()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if e, ok := t.panes[windowID]; ok {
@@ -581,7 +626,7 @@ func (a *activityStore) moveWindow(fromID, toID, windowID string) {
 	}
 }
 
-func (d *Daemon) moveQueuedWindow(window, session string) {
+func (d *Daemon) moveQueuedWindow(window, session, sid string) {
 	q := &d.queue
 	if q.total.Load() == 0 && q.stamped.Load() == 0 {
 		return
@@ -593,7 +638,8 @@ func (d *Daemon) moveQueuedWindow(window, session string) {
 		q.typed[window] = st
 	}
 	if pq := q.panes[window]; pq != nil {
-		pq.session = session
+		pq.session, pq.sid = session, sid
+		q.log.add(&logRow{Op: rowQueue, Session: sid, Window: window})
 	}
 }
 

@@ -259,7 +259,7 @@ func (m *OS) renderStackRows() []*lipgloss.Layer {
 		if at < 0 || len(members) < 2 || open.Width < 4 {
 			continue
 		}
-		style := lipgloss.NewStyle().Foreground(theme.BorderUnfocusedOn(m.host.bg))
+		style := foregroundStyle(theme.BorderUnfocusedOn(m.host.bg))
 		for i, w := range members {
 			if i == at {
 				continue

@@ -2,6 +2,7 @@ package phone
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -15,16 +16,51 @@ import (
 type Machine struct {
 	// Name is the computer's name, as the pairing code gave it.
 	Name string
-	// Addr is where the phone reaches it: an ssh address or a tuios:// URI.
-	Addr string
-	// Via names the transport in use: "tuios://" or "SSH".
-	Via    string
-	Status dc.TransportStatus
+	// Addrs are the addresses the phone knows for it, the one that worked
+	// last first: ssh addresses or a tuios:// URI.
+	Addrs []string
+	// Via names the transport in use, "tuios://" or "SSH", and Addr the
+	// address in use. Both are empty while the phone is not connected.
+	Via, Addr string
+	Status    dc.TransportStatus
+	// Advice says what to do about a failed connection, in plain words.
+	Advice string
 	State  appui.State
 }
 
 // Up reports whether the phone is connected to the machine.
 func (m Machine) Up() bool { return m.Status.State == dc.TransportUp }
+
+// Over is the transport and the address in use, or empty.
+func (m Machine) Over() string {
+	if !m.Up() || m.Via == "" {
+		return ""
+	}
+	if m.Addr == "" {
+		return m.Via
+	}
+	return m.Via + ", " + strings.TrimPrefix(m.Addr, "tuios://")
+}
+
+// ErrNameInUse says that the computer has another device of this name.
+var ErrNameInUse = errors.New("Another device has this name on the machine. Give this device another name.")
+
+// DeviceName makes a name for a device out of s, such as its model: letters,
+// digits, dot, dash and underscore, with a letter or a digit first.
+func DeviceName(s string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(s) {
+		alnum := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+		switch {
+		case b.Len() >= 32:
+		case alnum, b.Len() > 0 && (r == '.' || r == '_' || r == '-'):
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+	}
+	return strings.TrimRight(b.String(), "-._")
+}
 
 // Snapshot is what the screens show, read once a frame.
 type Snapshot struct {
@@ -50,13 +86,22 @@ type Fold struct {
 // main thread.
 type Backend interface {
 	Snapshot() Snapshot
-	// Approve allows a held approval once, or always.
-	Approve(machine string, it dc.AttentionItem, always bool) error
-	// Deny refuses a held approval, with a message for the agent or none.
-	Deny(machine string, it dc.AttentionItem, message string) error
-	// Reply sends text to an agent: the answer to its open prompt when it
-	// takes text, else a message.
-	Reply(machine string, ag dc.Agent, text string) error
+	// Decide answers a held approval, plan or edit.
+	Decide(machine string, it dc.AttentionItem, reply dc.ApprovalReply) error
+	// AnswerAsk answers a question an agent put to the person with one of
+	// the item's options.
+	AnswerAsk(machine string, it dc.AttentionItem, answer string) error
+	// Approval reads what a held approval asks for, whole.
+	Approval(machine, requestID string) (dc.Approval, error)
+	// Prompt reads the prompt a pane waits on, without answering it.
+	Prompt(machine, session, window string) (dc.Prompt, error)
+	// Answer answers the prompt a pane waits on.
+	Answer(machine, session, window string, answer dc.PromptAnswer) (dc.PromptResult, error)
+	// Mail sends a message to the mailbox of a pane.
+	Mail(machine, session, window, text string) error
+	// Transcript reads a page of an agent's conversation: the newest page,
+	// or the one after or before a cursor of an earlier page.
+	Transcript(machine, session, window, after, before string) (appui.Page, error)
 	// Thread reads an agent's messages, the oldest first.
 	Thread(machine, session string) ([]dc.Message, error)
 	// Call runs a daemon verb on a computer and decodes its reply into out.
@@ -70,10 +115,18 @@ type Backend interface {
 	// OpenPane starts showing a pane. changed runs after each change of
 	// its screen.
 	OpenPane(machine, session, window string, changed func()) Pane
-	// Pair adds a computer from a tuios://pair link.
-	Pair(ctx context.Context, link string, progress func(string)) error
-	// Add adds a computer by address and user, for a key added by hand.
-	Add(ctx context.Context, addr, user string) error
+	// Pair adds a computer from a tuios://pair link. name is the name of
+	// this device there, and empty takes DeviceName. It returns the machine
+	// once it is saved, which can be before it connects. ErrNameInUse asks
+	// for another name, and a PairError says what to do next.
+	Pair(ctx context.Context, link, name string, progress func(PairStep)) (Paired, error)
+	// DeviceName is the name this device gives itself.
+	DeviceName() string
+	// Retry connects to a computer again now.
+	Retry(machine string)
+	// Add adds a computer by address and user, for a key added by hand. It
+	// saves the computer only when it connects, and returns its name.
+	Add(ctx context.Context, addr, user string) (string, error)
 	// Mark changes an Inbox item or an agent for the person, as the
 	// mark-attention verb does: params name the item by id, or the agent by
 	// session and window, and the action: snooze, wake, restore, settle or
@@ -90,15 +143,15 @@ type Backend interface {
 	PublicKey() string
 	// Do runs a daemon verb on a computer and returns its result.
 	Do(machine, verb string, params map[string]any) (map[string]any, error)
-	// Queue answers an agent's open text prompt with text, or else queues
-	// text to be typed as a prompt when the agent comes to rest. It
-	// returns the queue entry's id, or empty when it answered a prompt.
-	Queue(machine string, ag dc.Agent, text string) (string, error)
+	// Queue queues a message, typed as a prompt when the agent comes to
+	// rest. It never answers a prompt. It returns the queue entry's id.
+	Queue(machine string, q dc.QueuedPrompt) (string, error)
 	// Queued lists the messages waiting in a pane's queue.
 	Queued(machine, session, window string) ([]Queued, error)
-	// Unqueue drops a message from a pane's queue. With now it then types
-	// text into the pane at once and submits it.
-	Unqueue(machine, session, window, id, text string, now bool) error
+	// Unqueue drops a message from a pane's queue.
+	Unqueue(machine, session, window, id string) error
+	// SendNow types text into the pane at once and submits it.
+	SendNow(machine, session, window, text string) error
 }
 
 // Queued is a message that waits in a pane's queue.
@@ -122,6 +175,12 @@ type Pane interface {
 	// client's size and the phone pans it sideways. Zero gives the size
 	// back.
 	Fit(cols, rows int)
+	// Unsent counts the bytes typed while the pane was not connected: those
+	// that go out when it connects, and those that are too old or too many
+	// and wait for SendUnsent or DropUnsent.
+	Unsent() (waiting, late int)
+	SendUnsent()
+	DropUnsent()
 	Close()
 }
 

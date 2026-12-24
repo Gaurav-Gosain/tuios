@@ -1,6 +1,8 @@
 package transcriptview
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -13,7 +15,12 @@ func codexLine(r *reader, line []byte, off int64) (decoded, bool) {
 	it := rec.obj("payload")
 	switch typ := rec.str("type"); typ {
 	case "response_item", "event_msg":
-	case "session_meta", "turn_context", "compacted", "":
+	case "compacted":
+		if r.opts.marks {
+			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindCompact, At: parseAt(rec.str("timestamp"))}}}, true
+		}
+		return decoded{}, true
+	case "session_meta", "turn_context", "":
 		return decoded{}, true
 	default:
 		it = rec
@@ -21,17 +28,23 @@ func codexLine(r *reader, line []byte, off int64) (decoded, bool) {
 	var out []Entry
 	if rec.str("type") == "event_msg" {
 		out = codexEvent(it)
+		if r.opts.marks {
+			out = codexMark(it, out)
+		}
 	} else {
-		out = codexItem(it)
+		out = codexItem(it, r.opts.marks)
 	}
 	at := parseAt(rec.str("timestamp"))
 	for i := range out {
 		out[i].ID, out[i].At = offID(off, i), at
+		if r.opts.marks {
+			out[i].turnID = cmp.Or(it.str("turn_id"), rec.str("turn_id"))
+		}
 	}
 	return decoded{entries: out}, true
 }
 
-func codexItem(it jobj) []Entry {
+func codexItem(it jobj, marks bool) []Entry {
 	switch it.str("type") {
 	case "message":
 		role := RoleUser
@@ -48,14 +61,15 @@ func codexItem(it jobj) []Entry {
 			switch c.str("type") {
 			case "input_text", "output_text", "text":
 				text := c.str("text")
-				if role == RoleUser && codexInjected(text) {
+				if role == RoleUser && codexInjected(text) && (!marks || codexOwnTag(text)) {
 					continue
 				}
 				if e, ok := textEntry(role, KindText, text); ok {
+					e.Stage, e.Key = codexStage(it.str("phase")), it.str("id")
 					out = append(out, e)
 				}
 			case "input_image":
-				out = append(out, Entry{Role: role, Kind: KindText, Text: "[image]"})
+				out = append(out, Entry{Role: role, Kind: KindText, Text: "[image]", Key: it.str("id")})
 			}
 		}
 		return out
@@ -84,6 +98,36 @@ func codexItem(it jobj) []Entry {
 		return []Entry{resultEntry(it.str("call_id"), text, failed)}
 	}
 	return nil
+}
+
+func codexMark(it jobj, out []Entry) []Entry {
+	switch it.str("type") {
+	case "task_started", "turn_started":
+		return []Entry{{Kind: kindTaskStart, Key: it.str("turn_id")}}
+	case "task_complete", "turn_complete":
+		e, ok := textEntry(RoleAssistant, kindTaskEnd, cmp.Or(it.str("error"), it.obj("error").str("message")))
+		if ok {
+			e.Stage = StageFailed
+		} else if e, ok = textEntry(RoleAssistant, kindTaskEnd, it.str("last_agent_message")); ok {
+			e.Stage = StageFinal
+		} else {
+			e.Kind = kindTaskEnd
+		}
+		return []Entry{e}
+	case "turn_aborted":
+		return []Entry{{Role: RoleUser, Kind: KindInterrupt, Text: it.str("reason")}}
+	}
+	return out
+}
+
+func codexStage(phase string) string {
+	switch phase {
+	case "commentary":
+		return StageProgress
+	case "final_answer":
+		return StageFinal
+	}
+	return ""
 }
 
 func codexEvent(it jobj) []Entry {
@@ -157,6 +201,16 @@ func codexInjected(s string) bool {
 	return oneTag(s, func(r rune) bool {
 		return r >= 'a' && r <= 'z' || r == '_' || r == '-' || r == ' '
 	})
+}
+
+var codexTags = []string{
+	"environment_context", "user_instructions", "permissions instructions", "skill", "skills_instructions", "apps_instructions", "plugins_instructions",
+	"turn_aborted", "subagent_notification", "user_shell_command", "collaboration_mode", "model_switch", "personality_spec", "hook_prompt", "goal_context",
+}
+
+func codexOwnTag(s string) bool {
+	s = strings.TrimSpace(s)
+	return strings.HasPrefix(s, "# ") || slices.ContainsFunc(codexTags, func(tag string) bool { return strings.HasPrefix(s, "<"+tag) })
 }
 
 func oneTag(s string, inTag func(rune) bool) bool {

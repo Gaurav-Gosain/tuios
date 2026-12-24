@@ -414,6 +414,9 @@ func randomFile(t *testing.T, path string, size int) string {
 	if _, err := io.CopyN(io.MultiWriter(f, h), rand.Reader, int64(size)); err != nil {
 		t.Fatalf("fill %s: %v", path, err)
 	}
+	if err := f.Chmod(0o644); err != nil {
+		t.Fatalf("chmod %s: %v", path, err)
+	}
 	if err := f.Close(); err != nil {
 		t.Fatalf("close %s: %v", path, err)
 	}

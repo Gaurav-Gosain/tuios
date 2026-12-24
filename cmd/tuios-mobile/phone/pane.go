@@ -3,6 +3,8 @@ package phone
 import (
 	"math"
 	"strings"
+	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
@@ -48,9 +50,12 @@ func (a *App) closeUnused() {
 		a.find = nil
 	}
 	for k, p := range a.panes {
-		if !keep[k] {
+		if waiting, late := p.Unsent(); !keep[k] && waiting+late == 0 {
 			p.Close()
 			delete(a.panes, k)
+			if a.fitKey == k {
+				a.fitKey = ""
+			}
 		}
 	}
 }
@@ -78,6 +83,28 @@ func (a *App) agentOf(machine, session, window string) (*dc.Agent, *dc.Attention
 	return nil, nil
 }
 
+func (s *Style) paneTitle(c *ui.Context, title string, f appui.Font) ui.Element {
+	var spans []ui.Span
+	start, font := 0, UIFont
+	for i, r := range title {
+		next := UIFont
+		if unicode.Is(unicode.Co, r) {
+			next = symbolsFont
+		}
+		if next != font {
+			if i > start {
+				spans = append(spans, ui.Span{Text: title[start:i], Font: font})
+			}
+			start, font = i, next
+		}
+	}
+	if start == 0 && font == UIFont {
+		return s.Txt(c, title, f, s.Text)
+	}
+	spans = append(spans, ui.Span{Text: title[start:], Font: font})
+	return ui.RichText(c, spans...).FontSize(f.Size).FixedLineHeight(f.Line).FontWeight(f.Weight).TextColor(s.Text)
+}
+
 func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	p := a.pane(r)
 	ag, it := a.agentOf(r.Machine, r.Session, r.Window)
@@ -89,9 +116,9 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	if hn := harnessName(harness); hn != "" {
 		sub = append(sub, hn)
 	}
-	ui.Row(c.Key("pane-header")).Padding(8, 12, 8, 4).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
+	ui.Row(c.Key("pane-header")).Padding(6, 8, 6, 4).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if alone {
-			if s.IconButton(c.Key("back"), "chevron-left", "Back", 44, false).Clicked() {
+			if s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
 				a.Back()
 			}
 		} else {
@@ -99,10 +126,14 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		}
 		s.Tile(c, harness, appui.PhoneTile, nil, s.Ground)
 		ui.Column(c).Grow(1).Basis(0).Children(func() {
-			s.Txt(c, r.Title, fontHeader, s.Text).SingleLine().Ellipsis("...")
+			s.paneTitle(c, r.Title, fontHeader).SingleLine().Ellipsis("...")
 			s.Txt(c, strings.Join(sub, " · "), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
 		})
-		s.IconButton(c.Key("menu"), "ellipsis", "Pane menu", 44, true).PopoverMenuButton(func(m *ui.Menu) {
+		a.splitButton(c, s, r)
+		s.IconButton(c.Key("menu"), "ellipsis", "Pane menu", 48, true).PopoverMenuButton(func(m *ui.Menu) {
+			if harness != "" && m.Item("Conversation").Chosen() {
+				a.openTalkOf(r, harness)
+			}
 			if m.Item("Messages").Chosen() {
 				a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
 			}
@@ -116,8 +147,14 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 					a.openInPlace(Route{Kind: routePane, Machine: n.Machine, Session: n.Session(), Window: n.Window(), Title: n.Name(), Harness: n.Harness()})
 				}
 			}
+			if ag != nil && m.Item("Changes").Chosen() {
+				a.Open(Route{Kind: routeReview, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
+			}
 			if ag != nil && m.Item("Checkpoints").Chosen() {
 				a.Open(Route{Kind: routeCheckpoints, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
+			}
+			if a.canPreview() && m.Item("Preview").Chosen() {
+				a.Open(Route{Kind: routePreview, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
 			}
 			label := "Show the key bar"
 			if a.keyBarShown() {
@@ -140,6 +177,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			if m.Item("Paste").Chosen() {
 				a.pasteInto(c, p)
 			}
+			a.fitChoice(m, r)
 			if m.Item("Larger text").Chosen() {
 				a.runAction(r, actionFontBigger)
 			}
@@ -157,16 +195,18 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			}
 		}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
 	})
+	a.paneSwitcher(c, s, r)
 	if e := p.Err(); e != "" {
 		s.Txt(c, e, s.Type.Meta, s.Need).PaddingX(20).Wrap()
 	}
+	a.unsentKeys(c, s, p)
 	if a.find != nil && a.find.pane == r.key() {
 		a.findBar(c, s, p)
 	}
 	a.flush = alone
-	a.terminal(c.Key("term-"+r.key()), s, r, p)
+	a.terminal(c.Key("term-"+r.key()), s, r, p, true)
 	a.flush = false
-	if it != nil && appui.Answerable(it) && !a.tabletopOn() {
+	if heldItem(it) && !a.tabletopOn() {
 		row := Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since}
 		if ag != nil {
 			row.State = ag.State
@@ -178,18 +218,29 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	}
 }
 
-func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
-	title, cmd := Decision(r.Item)
-	if (a.lay.Regions > 1 || a.lay.Short) && !narrow {
-		a.floatingBar(c, s, r, title, cmd)
+func (a *App) openTalkOf(r Route, harness string) {
+	if n := len(a.stack); n > 1 && a.stack[n-1].Kind == routePane && a.stack[n-2].Kind == routeTalk && a.stack[n-2].key() == r.key() {
+		a.Back()
 		return
 	}
-	card := ui.Column(c.Key("float")).Margin(0, 12, 12, 12).Padding(18, 20).Gap(10).Radius(appui.FloatRadius).Background(s.Raised).Shrink(0)
-	if s.Dark {
-		card.Border(1, s.Line2)
-	} else {
-		card.Shadow(0, 10, 30, -8, ui.RGBA(20, 20, 30, 0.18)).Border(1, s.Line)
+	a.Open(Route{Kind: routeTalk, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
+}
+
+func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
+	v := a.askOf(r)
+	if !appui.Answerable(r.Item) {
+		a.readAsk(c, r, v)
 	}
+	title, cmd := askTitle(r, v), ""
+	if appui.Answerable(r.Item) {
+		title, cmd = Decision(r.Item)
+	}
+	if (a.lay.Regions > 1 || a.lay.Short) && !narrow {
+		a.floatingBar(c, s, r)
+		return
+	}
+	armed, swapped := a.surface(c, "float-"+talkRoute(r).key(), askSig(r))
+	card := s.card(c.Key("float")).Margin(0, 12, 12, 12).Padding(18, 20).Gap(10).Radius(appui.FloatRadius).Shrink(0)
 	card.Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(10, 10).Radius(5).Background(s.Need)
@@ -197,79 +248,106 @@ func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
 			s.Txt(c, Age(a.now(), r.Since, false), s.Type.Meta, s.Text3)
 		})
 		if cmd != "" {
-			s.Mono(c, cmd, appui.Font{Size: 14, Line: 20, Weight: 400}, s.Text2).SingleLine().Ellipsis("...")
+			s.Mono(c, cmd, appui.Font{Size: 14, Line: 20, Weight: 400}, s.Text2).Wrap().MaxLines(cardLines)
 		}
-		ui.Row(c).Gap(12).Children(func() {
-			if s.Pill(c.Key("deny"), "Deny", btnSecondary, 44).Grow(1).Basis(0).Clicked() {
-				a.deny(r, "")
-			}
-			label := "Allow"
-			if risky(r.Item) {
-				label = "Review"
-			}
-			if s.Pill(c.Key("allow"), label, btnPrimary, 44).Grow(1).Basis(0).Clicked() {
-				if risky(r.Item) {
-					a.OpenItem(r)
-				} else {
-					a.approve(r, false)
-				}
-			}
-		})
+		a.askState(c, s, r, v, swapped)
+		a.quickAnswers(c, s, r, v, armed, true)
 	})
 	if card.Clicked() {
-		a.OpenItem(r)
+		a.review(r)
 	}
 }
 
 type paneState struct {
-	flush              bool
-	keyText            string
-	hwKeys             bool
-	panX               float32
-	dragX              float32
-	dragY              float32
-	scrollRest         float32
-	fingers            map[uint64][2]float32
-	starts             map[uint64][2]float32
-	pinchFrom          float32
-	gestured           bool
-	cellW              float32
-	cellH              float32
-	cols, rows         int
-	shownFrom, shownTo int
-	offX, offY         float32
-	caret              ui.Rect
-	pressCell          [2]int
-	pressOnly          bool
-	fitCols, fitRows   int
+	drawn                uint64
+	flush                bool
+	keyText              string
+	hwKeys               bool
+	panX                 float32
+	cursorX, cursorY     int
+	following, overflowX bool
+	visibleCols          float32
+	scroll               paneScroll
+	fingers              map[uint64][2]float32
+	starts               map[uint64][2]float32
+	pinchFrom            float32
+	gestured, tapped     bool
+	cellW                float32
+	cellH                float32
+	cols, rows           int
+	shownFrom, shownTo   int
+	offX, offY           float32
+	caret                ui.Rect
+	pressCell            [2]int
+	pressOnly            bool
+	fitCols, fitRows     int
 }
 
-func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
+func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane, chosen bool) bool {
+	layer := ui.Box(c).Grow(1).Basis(0).Margin(0, 8).ClipX().ClipY()
+	var clicked bool
+	layer.Children(func() {
+		clicked = a.terminalInput(c, s, layer, r, p, chosen)
+	})
+	return clicked
+}
+
+func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, p Pane, chosen bool) bool {
 	t := p.Term()
-	box := ui.Box(c).Grow(1).Basis(0).Margin(0, 8).Focusable().FocusRing(false).ClipX().ClipY()
+	box := ui.Box(c.Key("terminal")).Grow(1).Basis(0).Focusable().FocusRing(false).ClipX().ClipY()
 	ps := ui.Local(box, "pane", func() paneState { return paneState{fingers: map[uint64][2]float32{}, starts: map[uint64][2]float32{}} })
-	box.Label(frameText(t.Frame(), ps.shownFrom, ps.shownTo))
+	frame := t.Frame()
+	box.Label(frameText(frame, ps.shownFrom, ps.shownTo))
+	a.selectionTools(c, s, layer, p, ps, frame)
 	ps.flush = a.flush
-	box.TextCaret(ps.caret)
 	least := minFitCols
 	if a.lay.Width == appui.Expanded {
 		least = wideMinCols
 	}
+	key := r.key()
 	box.Draw(func(pt *ui.Painter, rect ui.Rect) {
 		a.drawTerm(pt, rect, s, t, ps)
-		fitPane(p, ps, least)
+		if a.fitKey == key {
+			fitPane(p, ps, least)
+		} else {
+			p.Fit(0, 0)
+		}
 	})
-	box.ObserveInput(func(ev ui.InputEvent) { a.termInput(r, p, ps, ev) })
+	if a.typing == key {
+		takeText(box).TextCaret(ps.caret)
+	}
+	box.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputText {
+			a.termInput(r, p, ps, ev)
+		}
+	})
+	box.HandleInput(func(ev ui.InputEvent) bool {
+		switch ev.Kind {
+		case ui.InputPointerDown, ui.InputPointerMove, ui.InputPointerUp, ui.InputScroll:
+			a.termInput(r, p, ps, ev)
+		}
+		return ev.Kind == ui.InputScroll
+	})
+	a.litPanes[key] = true
 	clicked := box.Clicked()
-	if clicked || a.focusTerm {
-		a.focusTerm = false
+	if _, _, dragged := box.DragEnded(); clicked && chosen && ps.tapped && !dragged && !ps.gestured {
+		a.openKeyboard(c, key)
+	}
+	ps.tapped = false
+	focus := a.focusTerm == key || a.lastTerm == key && ps.drawn != a.frame-1
+	ps.drawn, a.termDrawn = a.frame, true
+	if focus {
+		a.focusTerm = ""
 		box.Focus()
 	}
-	if box.Focused() {
-		a.termFocus = true
+	if focus || box.Focused() {
+		a.termFocus = key
+	} else if a.lastTerm == key {
+		a.lastTerm = ""
 	}
-	a.termGestures(box, r, p, ps)
+	a.termGestures(c, box, r, p, ps)
 	box.ContextMenu(func(m *ui.Menu) {
+		a.fitChoice(m, r)
 		if m.Item("Copy").Chosen() {
 			a.copySelection(p)
 		}
@@ -279,6 +357,9 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 		if m.Item("Find in pane").Chosen() {
 			a.openFind(r)
 		}
+		if ag, _ := a.agentOf(r.Machine, r.Session, r.Window); ag != nil && ag.Harness != "" && m.Item("Conversation").Chosen() {
+			a.openTalkOf(r, ag.Harness)
+		}
 		if m.Item("Messages").Chosen() {
 			a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness}, false)
 		}
@@ -286,7 +367,45 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 	return clicked
 }
 
-const termMinSize = 7.5
+func (a *App) openKeyboard(c *ui.Context, pane string) {
+	a.focusTerm = pane
+	if a.kbShown {
+		a.typing = pane
+		return
+	}
+	a.typing, a.typeNext, a.typeAt = "", pane, a.frame+1
+	c.Invalidate()
+}
+
+func (a *App) fitChoice(m *ui.Menu, r Route) {
+	label := "Resize pane to fit this device"
+	if a.fitKey == r.key() {
+		label = "Stop resizing the pane"
+	}
+	if m.Item(label).Chosen() {
+		if a.fitKey == r.key() {
+			a.fitKey = ""
+		} else {
+			a.fitKey = r.key()
+		}
+		a.redraw()
+	}
+}
+
+func (ps *paneState) followCursor(f termview.Frame, avail float32) {
+	limit := max(0, float32(f.Cols)*ps.cellW-avail)
+	ps.overflowX = limit > 0
+	if cur := f.Cursor; cur != nil {
+		if !ps.following || ps.visibleCols != avail/ps.cellW || ps.cursorX != cur.X || ps.cursorY != cur.Y {
+			left := float32(cur.X) * ps.cellW
+			ps.panX = max(left+ps.cellW-avail, min(ps.panX, left))
+		}
+		ps.cursorX, ps.cursorY = cur.X, cur.Y
+	}
+	ps.visibleCols = avail / ps.cellW
+	ps.following = f.Cursor != nil
+	ps.panX = min(max(ps.panX, 0), limit)
+}
 
 func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term, ps *paneState) {
 	f := t.Frame()
@@ -308,9 +427,6 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	avail := rect.W - 2*pad
 	ps.fitCols = int(avail / (w10 / 100 * size))
 	ps.fitRows = int((rect.H - 2*pad) / (18.0 / 13.0 * size))
-	if fit := avail / (float32(f.Cols) * w10 / 100); fit < size {
-		size = max(fit, termMinSize*a.fontScale)
-	}
 	cellW := w10 / 100 * size
 	if w, _ := pt.MeasureText(0, ui.Span{Text: probe, Font: MonoFont, Size: size}); w > 0 {
 		cellW = w / float32(len(probe))
@@ -321,10 +437,8 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	strut, mono := ui.Font{Family: th.Font, Size: th.FontSize}.Metrics(), ui.Font{Family: MonoFont, Size: size}.Metrics()
 	baseline := lineH - max(strut.Descent+strut.LineGap/2, mono.Descent+mono.LineGap/2)
 	textY := cellH/2 + (mono.Ascent-mono.Descent)/2 - baseline
-	gridW := cellW * float32(f.Cols)
 	ps.cellW, ps.cellH, ps.cols, ps.rows = cellW, cellH, f.Cols, f.Rows
-	maxPan := max(0, gridW-avail)
-	ps.panX = min(max(ps.panX, 0), maxPan)
+	ps.followCursor(f, avail)
 	x := rect.X + pad - ps.panX
 	used := usedRows(f)
 	usedH := cellH * float32(used)
@@ -336,8 +450,12 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	if overflow {
 		ps.shownTo = fit
 		if !back {
-			y = rect.Y + rect.H - pad - usedH
-			ps.shownFrom, ps.shownTo = used-fit, used
+			end := used
+			if f.Cursor != nil {
+				end = min(end, max(fit, f.Cursor.Y+max(1, fit/2)))
+			}
+			y = rect.Y + rect.H - pad - float32(end)*cellH
+			ps.shownFrom, ps.shownTo = end-fit, end
 		}
 	}
 	ps.offX, ps.offY = x-rect.X, y-rect.Y
@@ -351,7 +469,7 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 		if overflow {
 			edge, angle := rect, float32(180)
 			edge.H = 40
-			if back {
+			if back || ps.shownFrom == 0 {
 				edge.Y, angle = rect.Y+rect.H-edge.H, 0
 			}
 			pt.FillGradient(edge, ui.LinearGradient{Stops: []ui.GradientStop{{At: 0, Color: bg}, {At: 1, Color: ui.Color{R: bg.R, G: bg.G, B: bg.B, A: 0}}}, Angle: angle}, 0)
@@ -422,7 +540,8 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 			if run.Bg != nil {
 				pt.Fill(cell, col(run.Bg), 0)
 			}
-			if r, n := utf8.DecodeRuneInString(run.Text); n == len(run.Text) && drawn(r) {
+			r, n := utf8.DecodeRuneInString(run.Text)
+			if n == len(run.Text) && drawn(r) {
 				drawBox(pt, r, cell, col(run.Fg))
 				continue
 			}
@@ -432,6 +551,10 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 			sp := ui.Span{Text: run.Text, Font: MonoFont, Size: size, Color: col(run.Fg), Italic: run.Italic}
 			if run.Bold {
 				sp.Weight = 700
+			}
+			if unicode.Is(unicode.Co, r) {
+				drawSymbol(pt, cell, sp)
+				continue
 			}
 			pt.RichText(x0, ly+textY, 0, sp)
 		}
@@ -453,7 +576,7 @@ func (ps *paneState) cellAt(x, y float32) (int, int) {
 	return min(max(cx, 0), ps.cols-1), min(max(cy, 0), ps.rows-1)
 }
 
-func (a *App) termGestures(box ui.Element, r Route, p Pane, ps *paneState) {
+func (a *App) termGestures(c *ui.Context, box ui.Element, r Route, p Pane, ps *paneState) {
 	t := p.Term()
 	touches := box.Touches()
 	for _, tc := range touches {
@@ -499,7 +622,7 @@ func (a *App) termGestures(box ui.Element, r Route, p Pane, ps *paneState) {
 				switch {
 				case st[1] < 28 && dy > 120 && abs(dx) < dy/2:
 					a.paneGesture(r, appui.GestureEdgeDown)
-				case abs(dx) > 110 && abs(dy) < abs(dx)/2 && ps.panX <= 0 && !t.HasSelection():
+				case abs(dx) > 110 && abs(dy) < abs(dx)/2 && !ps.overflowX && !t.HasSelection():
 					if dx < 0 {
 						a.paneGesture(r, appui.GestureSwipeLeft)
 					} else {
@@ -520,25 +643,77 @@ func (a *App) termGestures(box ui.Element, r Route, p Pane, ps *paneState) {
 			ps.gestured = true
 		}
 	}
+	canceled := box.PressCanceled() || len(touches) == 1 && touches[0].Phase == ui.TouchCanceled
+	if len(touches) > 1 || canceled || ps.gestured || t.HasSelection() {
+		ps.scroll = paneScroll{}
+	}
 	if dx, dy, ok := box.Dragged(); ok && len(touches) <= 1 {
-		if t.HasSelection() && ps.gestured {
-			if x, y, ok := box.PointerPosition(); ok {
-				cx, cy := ps.cellAt(x, y)
-				t.Extend(t.PointAt(cx, cy))
-			}
-		} else if abs(dy) > abs(dx) && ps.cellH > 0 {
-			ps.scrollRest += dy
-			if n := int(ps.scrollRest / ps.cellH); n != 0 {
-				t.ScrollBy(n)
-				ps.scrollRest -= float32(n) * ps.cellH
-			}
-		} else {
+		x, y, over := box.PointerPosition()
+		if t.HasSelection() && ps.gestured && over {
+			cx, cy := ps.cellAt(x, y)
+			t.Extend(t.PointAt(cx, cy))
+		} else if abs(dy) > abs(dx) && ps.cellH > 0 && ps.scroll.active {
+			ps.scroll.x, ps.scroll.y = ps.cellAt(x, y)
+			ps.scroll.move(p, dy/ps.cellH)
+		} else if abs(dx) > abs(dy) {
 			ps.panX -= dx
 		}
 	}
-	if _, _, ended := box.DragEnded(); ended {
-		ps.scrollRest = 0
+	if vx, vy, ended := box.DragEnded(); ended && ps.scroll.active {
+		if abs(vy) <= abs(vx) || ps.cellH <= 0 {
+			ps.scroll = paneScroll{}
+			return
+		}
+		limit := float32(90)
+		if ps.scroll.mode.Mouse || ps.scroll.mode.Alternate {
+			limit = 24
+		}
+		ps.scroll.velocity = min(limit, max(-limit, vy/ps.cellH))
+		ps.scroll.last = c.Now()
+		ps.scroll.rest = 0
 	}
+	ps.scroll.coast(c, p)
+}
+
+type paneScroll struct {
+	active         bool
+	mode           termview.WheelMode
+	x, y           int
+	rest, velocity float32
+	last           time.Time
+}
+
+func (s *paneScroll) move(p Pane, rows float32) {
+	s.rest += rows
+	n := int(s.rest)
+	s.rest -= float32(n)
+	b, ok := p.Term().Swipe(n, s.x, s.y, s.mode)
+	if !ok {
+		*s = paneScroll{}
+		return
+	}
+	if len(b) > 0 {
+		p.Send(b)
+	}
+}
+
+func (s *paneScroll) coast(c *ui.Context, p Pane) {
+	if !s.active || s.last.IsZero() {
+		return
+	}
+	dt := c.Now().Sub(s.last).Seconds()
+	if dt > 0.1 || abs(s.velocity) < 3 {
+		*s = paneScroll{}
+		return
+	}
+	if dt > 0 {
+		decay := float32(math.Exp(-7 * dt))
+		rows := s.velocity * (1 - decay) / 7
+		s.velocity *= decay
+		s.last = c.Now()
+		s.move(p, rows)
+	}
+	c.After(time.Second / 60)
 }
 
 func spread(f map[uint64][2]float32) float32 {
@@ -575,6 +750,7 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 	t := p.Term()
 	switch ev.Kind {
 	case ui.InputText:
+		ps.scroll = paneScroll{}
 		if ev.Text == ps.keyText && ps.keyText != "" {
 			ps.keyText = ""
 			return
@@ -585,7 +761,8 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 			p.Send(t.Text(ev.Text))
 		}
 	case ui.InputKeyDown:
-		if ev.Mods&ui.Super != 0 || chordAction(ev) != "" {
+		ps.scroll = paneScroll{}
+		if ev.Mods&ui.Super != 0 || a.chordAction(ev) != "" {
 			return
 		}
 		if k, ok := keyEvent(ev); ok {
@@ -598,6 +775,7 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 			p.Send(t.Text(txt))
 		}
 	case ui.InputScroll:
+		ps.scroll = paneScroll{}
 		cx, cy := ps.cellAt(ev.X, ev.Y)
 		lines := int(-ev.DY / 18)
 		if lines == 0 && ev.DY != 0 {
@@ -606,13 +784,13 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 				lines = -1
 			}
 		}
-		if t.WantsMouse() {
-			p.Send(t.Wheel(lines, cx, cy))
-			return
+		if b := t.Wheel(lines, cx, cy); len(b) > 0 {
+			p.Send(b)
 		}
-		t.ScrollBy(lines)
 		a.redraw()
 	case ui.InputPointerDown:
+		ps.scroll = paneScroll{active: isTouch(ev), mode: t.WheelMode()}
+		ps.gestured = false
 		if ev.Button == 0 && !isTouch(ev) {
 			cx, cy := ps.cellAt(ev.X, ev.Y)
 			if t.WantsMouse() {
@@ -637,6 +815,10 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 			a.redraw()
 		}
 	case ui.InputPointerUp:
+		ps.tapped = ev.Button == 0 && !ev.Canceled
+		if ev.Canceled {
+			ps.scroll = paneScroll{}
+		}
 		if ps.pressOnly {
 			ps.pressOnly = false
 			t.ClearSelection()
@@ -690,8 +872,8 @@ func keyEvent(ev ui.InputEvent) (vt.KeyPressEvent, bool) {
 	if code, ok := uiKeys[ev.Key]; ok {
 		return vt.KeyPressEvent{Code: code, Mod: mod}, true
 	}
-	if ev.Mods&(ui.Ctrl|ui.Alt) != 0 && ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ {
-		return vt.KeyPressEvent{Code: rune('a' + int(ev.Key-ui.KeyA)), Mod: mod}, true
+	if ev.Mods&(ui.Ctrl|ui.Alt) != 0 && len(chordKeys[ev.Key]) == 1 {
+		return vt.KeyPressEvent{Code: rune(chordKeys[ev.Key][0]), Mod: mod}, true
 	}
 	return vt.KeyPressEvent{}, false
 }
@@ -703,73 +885,94 @@ var barIcons = map[string]string{
 
 func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 	t := p.Term()
-	h := float32(appui.KeyBarHeight)
-	ui.Row(c.Key("keybar")).Height(h).Shrink(0).AlignItems(ui.Center).Padding(0, 8).Gap(keyGap).Border(0, ui.Color{}).Children(func() {
-		keys := ui.Scroll(c.Key("keys")).Grow(1).Basis(0).ScrollbarAxes(true, false).Scrollbars(false)
-		w := keyWidth(keys.LayoutBounds().W, len(a.bar))
-		keys.Children(func() {
-			ui.Row(c).Gap(keyGap).AlignItems(ui.Center).Children(func() {
-				for i, k := range a.bar {
-					latched := k.Kind == termview.LatchMod && t.Latched()&k.Mod != 0
-					b := ui.ButtonBase(c.Key(i)).Height(appui.KeyHeight).Radius(appui.KeyRadius).Center().Label(barLabel(k))
-					if w > 0 {
-						b.Width(w).Shrink(0)
-					} else {
-						b.MinWidth(minKey).PaddingX(12)
+	row := ui.Column(c.Key("keybar")).Height(appui.KeyBarHeight).Shrink(0).Justify(ui.Center)
+	width := row.LayoutBounds().W
+	if width == 0 {
+		c.Invalidate()
+	}
+	compact := width < float32(len(a.bar)+1)*56
+	gap, pad := float32(6), float32(8)
+	if compact {
+		gap, pad = 3, 4
+	}
+	const keyHeight = 44
+	keys := a.bar
+	if compact {
+		keys = keys[:min(8, len(keys))]
+	}
+	stacked := compact && width < 10*keyHeight+9*gap+2*pad
+	if stacked {
+		row.Height(appui.KeyBarHeight + keyHeight + gap).Gap(gap)
+	}
+	press := func(k termview.BarKey) {
+		send, action := t.Press(k)
+		if len(send) > 0 {
+			t.ScrollToBottom()
+			p.Send(send)
+		}
+		a.runAction(r, action)
+		a.focusTerm = r.key()
+	}
+	draw := func(start, end int, more, keyboard bool) {
+		ui.Row(c).Height(keyHeight).PaddingX(pad).Gap(gap).Children(func() {
+			for i := start; i < end; i++ {
+				k := keys[i]
+				latched := k.Kind == termview.LatchMod && t.Latched()&k.Mod != 0
+				bg, fg := s.Fill, s.Text
+				if latched {
+					bg, fg = s.PrimBg, s.PrimFg
+				}
+				b := ui.ButtonBase(c.Key(i)).Height(keyHeight).Grow(1).Basis(0).Radius(appui.KeyRadius).Center().Background(bg).Label(barLabel(k))
+				if !compact && len(barLabel(k)) >= 4 && barIcons[k.Entry] == "" {
+					b.Grow(1.35)
+				}
+				b.Children(func() {
+					if ic, ok := barIcons[k.Entry]; ok {
+						Icon(c, ic, 18, fg)
+						return
+					}
+					font := fontKey
+					if compact {
+						font.Size = 14
+						if width < 360 {
+							font.Size = 12
+						}
 					}
 					if latched {
-						b.Border(1.5, s.Accent)
-					} else {
-						b.Background(s.Fill)
+						font.Weight = 700
 					}
-					b.Children(func() {
-						if ic, ok := barIcons[k.Entry]; ok {
-							Icon(c, ic, 18, s.Text)
-							return
-						}
-						clr := s.Text
-						if latched {
-							clr = s.Accent
-						}
-						s.Txt(c, barLabel(k), fontKey, clr)
-					})
-					if b.Clicked() {
-						send, action := t.Press(k)
-						if len(send) > 0 {
-							t.ScrollToBottom()
-							p.Send(send)
-						}
-						a.runAction(r, action)
-					}
+					s.Txt(c, barLabel(k), font, fg).SingleLine()
+				})
+				if b.Clicked() {
+					press(k)
 				}
-			})
+			}
+			button := func(id, icon, label string) ui.Element {
+				return ui.ButtonBase(c.Key(id)).Grow(1).Basis(0).Height(keyHeight).Radius(appui.KeyRadius).Background(s.Fill2).Center().Label(label).Children(func() { Icon(c, icon, 19, s.Text) })
+			}
+			if more && len(keys) < len(a.bar) {
+				button("more", "ellipsis", "More keys").PopoverMenuButton(func(m *ui.Menu) {
+					for _, k := range a.bar[len(keys):] {
+						if m.Item(barLabel(k)).Chosen() {
+							press(k)
+						}
+					}
+				}, ui.PopoverMenuButtonOptions{At: ui.AnchorTopEnd, Self: ui.AnchorBottomEnd})
+			}
+			if keyboard && button("kbd", "keyboard", "Keyboard").Clicked() {
+				a.openKeyboard(c, r.key())
+			}
 		})
-		kb := ui.ButtonBase(c.Key("kbd")).Size(52, appui.KeyHeight).Radius(appui.KeyRadius).Background(s.Fill).Center().Label("Keyboard").Children(func() {
-			Icon(c, "keyboard", 20, s.Text)
-		})
-		if kb.Clicked() {
-			a.focusTerm = true
+	}
+	row.Children(func() {
+		if stacked {
+			split := len(keys) / 2
+			draw(0, split, true, false)
+			draw(split, len(keys), false, true)
+		} else {
+			draw(0, len(keys), true, true)
 		}
 	})
-}
-
-const (
-	minKey = 48
-	keyGap = 8
-)
-
-func keyWidth(avail float32, keys int) float32 {
-	if avail <= 0 || keys == 0 {
-		return 0
-	}
-	fit := int((avail + keyGap) / (minKey + keyGap))
-	if fit < 1 {
-		return avail
-	}
-	if fit >= keys {
-		return minKey
-	}
-	return (avail - keyGap*float32(fit-1)) / float32(fit)
 }
 
 func barLabel(k termview.BarKey) string {
@@ -787,58 +990,60 @@ func (a *App) paneReply(c *ui.Context, s *Style, r Route) {
 	if ag == nil {
 		return
 	}
-	d := a.draft("reply-" + r.key())
-	ui.Row(c.Key("replyrow")).Margin(8, 12).Height(52).Radius(26).Background(s.Well).Padding(0, 6, 0, 20).AlignItems(ui.Center).Gap(8).Children(func() {
-		in := ui.TextInput(c.Key("reply"), d).Placeholder("Message "+r.Title).PlaceholderColor(s.Text3).Padding(0).Font(UIFont).FontSize(16).
-			TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).ReturnKey(ui.ReturnSend).Grow(1).Basis(0)
-		send := ui.ButtonBase(c.Key("send")).Size(40, 40).Radius(20).Background(s.Fill2).Center().Label("Send").Children(func() {
-			Icon(c, "arrow-up", 20, s.Text2)
-		}).Clicked()
-		if (in.Submitted() || send) && strings.TrimSpace(*d) != "" {
-			text := *d
-			*d = ""
-			a.reply(Row{Machine: r.Machine, Agent: ag}, text)
+	a.composer(c, s, r, ag, nil, func() {})
+}
+
+func (a *App) unsentKeys(c *ui.Context, s *Style, p Pane) {
+	waiting, late := p.Unsent()
+	if waiting == 0 && late == 0 {
+		return
+	}
+	words := "Your typing waits until the pane connects."
+	if late > 0 {
+		words = "Some of your typing did not reach the pane."
+	}
+	ui.Column(c.Key("unsent-keys")).Margin(4, 12, 8, 12).Padding(12, 16).Gap(10).Radius(appui.PhoneSelRadius).Background(s.Well).Shrink(0).Children(func() {
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(8, 8).Radius(4).Background(s.Need).Shrink(0)
+			s.Txt(c, words, s.Type.Meta, s.Text2).Wrap().Grow(1).Basis(0)
+		})
+		if late == 0 {
+			return
 		}
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if s.Pill(c.Key("drop"), "Discard", btnGhost, 48).Clicked() {
+				p.DropUnsent()
+			}
+			if s.Pill(c.Key("send"), "Send now", btnSecondary, 48).Disabled(p.Err() != "").DimDisabled(true).Clicked() {
+				p.SendUnsent()
+			}
+		})
 	})
 }
 
-func (a *App) floatingBar(c *ui.Context, s *Style, r Row, title, cmd string) {
-	if title == "" {
+func (a *App) floatingBar(c *ui.Context, s *Style, r Row) {
+	v := a.askOf(r)
+	title, cmd := askTitle(r, v), ""
+	if appui.Answerable(r.Item) {
 		title, cmd = Decision(r.Item)
 	}
-	card := ui.Row(c.Key("floatbar")).Margin(0, 12, 12, 12).Padding(14, 14, 14, 20).Gap(12).AlignItems(ui.Center).Radius(appui.FloatRadius).Background(s.Raised).Shrink(0)
-	if s.Dark {
-		card.Border(1, s.Line2)
-	} else {
-		card.Shadow(0, 10, 30, -8, ui.RGBA(20, 20, 30, 0.18)).Border(1, s.Line)
-	}
+	armed, swapped := a.surface(c, "float-"+talkRoute(r).key(), askSig(r))
+	card := s.card(c.Key("floatbar")).Row().Margin(0, 12, 12, 12).Padding(14, 14, 14, 20).Gap(16).AlignItems(ui.Center).Radius(appui.FloatRadius).Shrink(0)
 	card.Children(func() {
 		ui.Column(c).Grow(1).Basis(0).Gap(4).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Size(8, 8).Radius(4).Background(s.Need)
-				s.Txt(c, title, appui.Font{Size: 17, Line: 22, Weight: 600}, s.Text).SingleLine().Ellipsis("...")
+				s.Txt(c, title, appui.Font{Size: 17, Line: 22, Weight: 600}, s.Text).SingleLine().Ellipsis("...").Shrink(1)
 			})
 			if cmd != "" {
-				s.Mono(c, cmd, appui.Font{Size: 13, Line: 18, Weight: 400}, s.Text2).Wrap().MaxLines(2)
+				s.Mono(c, cmd, appui.Font{Size: 13, Line: 18, Weight: 400}, s.Text2).Wrap().MaxLines(cardLines)
 			}
+			a.askState(c, s, r, v, swapped)
 		})
-		if s.Pill(c.Key("deny"), "Deny", btnSecondary, 44).Clicked() {
-			a.deny(r, "")
-		}
-		label := "Allow"
-		if risky(r.Item) {
-			label = "Review"
-		}
-		if s.Pill(c.Key("allow"), label, btnPrimary, 44).Clicked() {
-			if risky(r.Item) {
-				a.OpenItem(r)
-			} else {
-				a.approve(r, false)
-			}
-		}
+		a.quickAnswers(c, s, r, v, armed, false)
 	})
 	if card.Clicked() {
-		a.OpenItem(r)
+		a.review(r)
 	}
 }
 

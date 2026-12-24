@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -23,6 +24,16 @@ func machineOfferText(machine string) string {
 }
 
 func isMachineOffer(t *NotifTarget) bool { return t != nil && t.OfferTarget != "" }
+
+func (m *OS) notifChoices(t *NotifTarget) []string {
+	switch {
+	case isMachineOffer(t):
+		return offerChoices[:]
+	case isPortAsk(t):
+		return m.portAskChoices(t.PortAsk)
+	}
+	return nil
+}
 
 func (m *OS) noteMachineOffer(w *terminal.Window, offer *session.SSHOffer) {
 	if offer == nil || w == nil || w.Host != "" || !m.Settings.NotificationMachineOffer {
@@ -48,7 +59,7 @@ func (m *OS) noteMachineOffer(w *terminal.Window, offer *session.SSHOffer) {
 }
 
 func (m *OS) answerMachineOffer(t NotifTarget, choice int) tea.Cmd {
-	m.Notifications = slices.DeleteFunc(m.Notifications, func(n Notification) bool {
+	m.Notifications = sortx.DeleteFunc(m.Notifications, func(n Notification) bool {
 		return n.Target != nil && n.Target.OfferTarget == t.OfferTarget
 	})
 	switch choice {

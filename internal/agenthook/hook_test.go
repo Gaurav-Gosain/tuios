@@ -9,6 +9,7 @@ import (
 )
 
 type fakeDaemon struct {
+	named          bool
 	calls          []fakeCall
 	old            bool
 	noActivity     bool
@@ -67,6 +68,11 @@ func (f *fakeDaemon) Call(verb string, params any) (json.RawMessage, error) {
 		}
 		out, _ := json.Marshal(map[string]any{"verbs": []any{map[string]any{"verb": "set-agent-state", "params": ps}}})
 		return out, nil
+	case "list-windows":
+		if f.named {
+			return json.RawMessage(`{"windows":[{"window_id":"3a42ab8f-0000","custom_name":"reviewer"}]}`), nil
+		}
+		return json.RawMessage(`{"windows":[]}`), nil
 	case "set-agent-state":
 		return json.RawMessage(`{"applied":true,"state":"` + p["state"].(string) + `"}`), nil
 	case "set-agent-meta":
@@ -448,3 +454,13 @@ type testVerbError struct{ code, message string }
 
 func (e *testVerbError) Error() string     { return e.code + ": " + e.message }
 func (e *testVerbError) ErrorCode() string { return e.code }
+
+func TestStartHintKeepsExplicitName(t *testing.T) {
+	for _, harness := range []string{"claude-code", "codex"} {
+		h := &hookRun{daemon: &fakeDaemon{named: true}, env: map[string]string{"TUIOS_PANE_ID": "3a42ab8f-0000", "TUIOS_SESSION": "work"}}
+		h.run(t, Options{}, `{"hook_event_name":"SessionStart","session_id":"s1","source":"startup"}`, harness)
+		if !strings.Contains(h.stdout.String(), "Do not rename your pane") {
+			t.Errorf("%s: %s", harness, h.stdout.String())
+		}
+	}
+}

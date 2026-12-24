@@ -56,9 +56,18 @@ commands that fill the state.
 - `close(v)` ends the app, and `tml run` prints `v` as JSON.
 - Give every path a starting value in `<state>`, so the first frame draws.
 
-Trust: a file the person runs runs its commands, as a shell script does.
-`tuios tml show` runs no commands. A data element and a run action there do
-nothing. `--no-commands` shows a file without running its commands.
+Trust: `tml run` asks the person before the first run of each command, and
+shows it. A changed command asks again. `--allow-commands` runs them without a
+question: use it only for a file you wrote. `tuios tml show` runs no commands. A
+data element and a run action there do nothing. `--no-commands` shows a file
+without running its commands.
+
+Build a standalone app with `tuios tml build app.tml -o app`.
+Run `./app --commands` to list its commands. Use `./app --no-commands` to preview it.
+Use `./app --allow-commands` only with a design you trust.
+
+Export Go source with `tuios tml export app.tml --go myapp`.
+Add code to `onClose` in `myapp/main.go`. Run `go build` in `myapp`.
 
 A status board:
 

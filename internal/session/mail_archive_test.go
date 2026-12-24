@@ -10,7 +10,7 @@ import (
 
 func archivedBus(t *testing.T) *agentBus {
 	t.Helper()
-	bus := newAgentBus()
+	bus := busWith("s", "old")
 	bus.archive.dir = filepath.Join(t.TempDir(), "mail")
 	bus.archive.setOn(true)
 	t.Cleanup(func() { settleArchive(t, &bus.archive) })
@@ -52,11 +52,11 @@ func archived(t *testing.T, bus *agentBus, session string) []AgentMessage {
 // send, the archive is empty and this fails.
 func TestMailArchiveKeepsWhatTheRingDrops(t *testing.T) {
 	bus := archivedBus(t)
-	root := bus.send("s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "the question"})
-	reply := bus.send("s", AgentMessage{Kind: agentMsgDirect, To: "worker", Text: "the first answer", ReplyTo: root.ID})
-	bus.send("s", AgentMessage{Kind: agentMsgNotice, Text: "a notice"})
+	root := mustMail(t, bus, "s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "the question"})
+	reply := mustMail(t, bus, "s", AgentMessage{Kind: agentMsgDirect, To: "worker", Text: "the first answer", ReplyTo: root.ID})
+	mustMail(t, bus, "s", AgentMessage{Kind: agentMsgNotice, Text: "a notice"})
 	for range agentMailboxMaxMessages {
-		bus.send("s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "filler"})
+		mustMail(t, bus, "s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "filler"})
 	}
 	if held(bus, "s", root.ID) || held(bus, "s", reply.ID) {
 		t.Fatal("the ring still holds the thread, so this test proves nothing")
@@ -83,7 +83,7 @@ func TestMailArchiveKeepsWhatTheRingDrops(t *testing.T) {
 		t.Errorf("the archive folder has mode %v, want 0700", dir.Mode().Perm())
 	}
 
-	late := bus.send("s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "a late answer", ReplyTo: reply.ID})
+	late := mustMail(t, bus, "s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "a late answer", ReplyTo: reply.ID})
 	if late.ThreadID != root.ID {
 		t.Errorf("a reply to an evicted reply is in thread %d, want the root's thread %d", late.ThreadID, root.ID)
 	}
@@ -97,7 +97,7 @@ func TestMailArchiveKeepsWhatTheRingDrops(t *testing.T) {
 func TestMailArchiveGoesWithItsSession(t *testing.T) {
 	bus := archivedBus(t)
 	for range agentMailboxMaxMessages + 4 {
-		bus.send("old", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "x"})
+		mustMail(t, bus, "old", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "x"})
 	}
 	settleArchive(t, &bus.archive)
 	bus.rename("old", "new")
@@ -109,16 +109,16 @@ func TestMailArchiveGoesWithItsSession(t *testing.T) {
 		t.Errorf("the archive of old is still there after the rename: %v", err)
 	}
 
-	bus.forget("new")
+	bus.forget("old", "new")
 	newPath, _ := bus.archive.path("new")
 	if _, err := os.Stat(newPath); !os.IsNotExist(err) {
 		t.Errorf("the archive of an ended session is still there: %v", err)
 	}
 
-	off := newAgentBus()
+	off := busWith("s")
 	off.archive.dir = filepath.Join(t.TempDir(), "mail")
 	for range agentMailboxMaxMessages + 4 {
-		off.send("s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "x"})
+		mustMail(t, off, "s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "x"})
 	}
 	settleArchive(t, &off.archive)
 	if _, err := os.Stat(off.archive.folder()); !os.IsNotExist(err) {
@@ -133,7 +133,7 @@ func TestMailArchiveIsCutAtItsCap(t *testing.T) {
 	big := strings.Repeat("y", agentMsgMaxText)
 	n := 3*mailArchiveMaxBytes/agentMsgMaxText + agentMailboxMaxBytes/agentMsgMaxText
 	for range n {
-		bus.send("s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: big})
+		mustMail(t, bus, "s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: big})
 	}
 	settleArchive(t, &bus.archive)
 	path, _ := bus.archive.path("s")
@@ -158,9 +158,9 @@ func TestReadAgentMessagesReadsTheArchive(t *testing.T) {
 	_, a, b := twoWindowSession(t, d, "arch")
 	d.agents.archive.dir = filepath.Join(t.TempDir(), "mail")
 	d.SetMailArchive(true)
-	first := d.agents.send("arch", AgentMessage{Kind: agentMsgDirect, To: a, From: b, Text: "the first report"})
+	first := mustMail(t, d.agents, sidOf(d, "arch"), AgentMessage{Kind: agentMsgDirect, To: a, From: b, Text: "the first report"})
 	for range agentMailboxMaxMessages {
-		d.agents.send("arch", AgentMessage{Kind: agentMsgDirect, To: b, From: a, Text: "filler"})
+		mustMail(t, d.agents, sidOf(d, "arch"), AgentMessage{Kind: agentMsgDirect, To: b, From: a, Text: "filler"})
 	}
 	settleArchive(t, &d.agents.archive)
 

@@ -1,0 +1,7 @@
+# harness: goose
+# want: needs_input
+# how: derived from a cliclack text prompt.
+---
+◆  Enter a color
+│
+└

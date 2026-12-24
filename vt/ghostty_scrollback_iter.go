@@ -94,6 +94,7 @@ func (t *GhosttyTerminal) CopyScrollback(from, end int) *ScrollbackCopy {
 		return t.copyScrollbackLocked(from, end)
 	}
 	alt := t.activeAltLiveLocked()
+	from, end = from+t.historyStart, end+t.historyStart
 	width, pal := t.width, t.paletteLocked()
 	return lazyScrollbackCopy(func() *Scrollback {
 		src := decodeHistorySnapshot(data, alt)
@@ -118,7 +119,7 @@ func (t *GhosttyTerminal) copyScrollbackLocked(from, end int) *ScrollbackCopy {
 	c := &ScrollbackCopy{}
 	for i := from; i < end; i++ {
 		c.push(t.readHistoryLineLocked(src, i),
-			wrapFlag(ghosttyRowWrap(src, gh.Point{Tag: gh.PointTagHistory, Y: uint32(i)})), end-from)
+			wrapFlag(ghosttyRowWrap(src, gh.Point{Tag: gh.PointTagHistory, Y: uint32(t.historyStart + i)})), end-from)
 	}
 	return c
 }

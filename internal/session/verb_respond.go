@@ -14,8 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
 
-const promptContextLines = 20
-
 const (
 	respondDefaultWait = 5 * time.Second
 	respondMaxWait     = 30 * time.Second
@@ -77,6 +75,10 @@ type promptLook struct {
 }
 
 func (d *Daemon) lookAtPrompt(sess *Session, windowID string) (promptLook, *verbError) {
+	return d.readPrompt(sess, windowID, false)
+}
+
+func (d *Daemon) readPrompt(sess *Session, windowID string, checking bool) (promptLook, *verbError) {
 	st := sess.GetState()
 	i, err := findWindowStateIndex(st.Windows, windowID)
 	if err != nil {
@@ -84,7 +86,7 @@ func (d *Daemon) lookAtPrompt(sess *Session, windowID string) (promptLook, *verb
 	}
 	w := st.Windows[i]
 	look := promptLook{window: w}
-	if w.AgentState != AgentStateNeedsInput {
+	if !checking && w.AgentState != AgentStateNeedsInput {
 		look.reason = "the pane is not waiting on a prompt: its state is " + w.AgentState.Name()
 		return look, nil
 	}
@@ -105,7 +107,8 @@ func (d *Daemon) lookAtPrompt(sess *Session, windowID string) (promptLook, *verb
 	var screen harness.Prompt
 	screenOK := false
 	if lines := reg.ScreenLines(hid); lines > 0 {
-		screen, screenOK = reg.ScreenPrompt(hid, pty.tailText(lines), pty.tailText(max(lines, promptContextLines)))
+		rows := strings.Split(pty.CaptureContent(false, false), "\n")
+		screen, screenOK = reg.PanePrompt(hid, rows)
 	}
 	title, titleOK := reg.TitlePrompt(hid, pty.Title())
 	switch {
@@ -134,6 +137,10 @@ func (d *Daemon) lookAtPrompt(sess *Session, windowID string) (promptLook, *verb
 	return look, nil
 }
 
+func (l promptLook) sameMenu(other promptLook) bool {
+	return other.found && l.window.PTYID == other.window.PTYID && l.window.AgentHarness == other.window.AgentHarness && l.prompt.SameMenu(other.prompt)
+}
+
 func promptID(w WindowState, hid string, p harness.Prompt) string {
 	h := sha256.New()
 	put := func(s string) {
@@ -141,11 +148,16 @@ func promptID(w WindowState, hid string, p harness.Prompt) string {
 		h.Write([]byte{0})
 	}
 	put(w.ID)
+	put(w.PTYID)
 	put(strconv.FormatInt(w.AgentStateAt, 10))
 	put(hid)
 	put(p.Source)
-	put(strconv.Itoa(p.Rule))
-	for _, l := range p.Lines {
+	if !p.FolderTrust {
+		put(strconv.Itoa(p.Rule))
+	} else {
+		put("folder trust")
+	}
+	for _, l := range p.IdentityLines() {
 		put(l)
 	}
 	for _, o := range p.Options {
@@ -158,7 +170,7 @@ func printableLine(s string) string {
 	var b strings.Builder
 	n := 0
 	for _, r := range s {
-		if r < 0x20 || (r >= 0x7f && r < 0xa0) {
+		if r < 0x20 || (r >= 0x7f && r < 0xa0) || invisible.Rune(r) {
 			continue
 		}
 		b.WriteRune(r)
@@ -201,11 +213,18 @@ func (d *Daemon) verbPeekPrompt(cs *connState, params json.RawMessage) (any, *ve
 	if verr != nil {
 		return nil, verr
 	}
-	return peekResult(sess, look, time.Now()), nil
+	out := peekResult(sess, look, time.Now())
+	if look.found {
+		if lead, why := d.promptLeadOf(sess, look); why == "" {
+			out["lead"] = windowNameOrID(lead)
+		}
+	}
+	return out, nil
 }
 
 // PromptPeek is the peek-prompt result as a client decodes it. The daemon
-// writes the same fields in peekResult.
+// writes the same fields in peekResult. Partial says that tuios cannot be sure
+// that Lines is all of the prompt, and only a person answers such a prompt.
 type PromptPeek struct {
 	Session    string           `json:"session"`
 	Window     string           `json:"window"`
@@ -223,8 +242,13 @@ type PromptPeek struct {
 	Message    string           `json:"message"`
 	PromptID   string           `json:"prompt_id"`
 	Lines      []string         `json:"lines"`
+	Partial    bool             `json:"partial,omitempty"`
+	Detail     []string         `json:"detail,omitempty"`
 	Options    []harness.Option `json:"options"`
 	Actions    []string         `json:"actions"`
+	// Lead is the name of the agent that let-lead-answer can hand this
+	// prompt to: the one that started the pane. Empty when there is none.
+	Lead string `json:"lead,omitempty"`
 }
 
 // Offers reports whether the peek lists action among the answers.
@@ -249,6 +273,7 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 	if w.AgentState == AgentStateNeedsInput && w.AgentStateAt > 0 {
 		waiting = max(now.Sub(time.Unix(0, w.AgentStateAt)).Milliseconds(), 0)
 	}
+	var detail []string
 	lines := []string{}
 	options := []harness.Option{}
 	actions := []string{}
@@ -256,6 +281,9 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 	rule := -1
 	if look.found {
 		pr := look.prompt
+		for _, l := range pr.Detail {
+			detail = append(detail, printableLine(l))
+		}
 		for _, l := range pr.Lines {
 			lines = append(lines, printableLine(l))
 		}
@@ -282,6 +310,7 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 		"blocked":    w.AgentState == AgentStateNeedsInput,
 		"found":      look.found,
 		"answerable": len(actions) > 0,
+		"partial":    look.found && !look.prompt.Whole,
 		"reason":     look.reason,
 		"source":     source,
 		"rule":       rule,
@@ -289,6 +318,7 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 		"message":    message,
 		"prompt_id":  look.id,
 		"lines":      lines,
+		"detail":     detail,
 		"options":    options,
 		"actions":    actions,
 		"untrusted":  true,
@@ -345,26 +375,33 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	}
 	byPane := ""
 	asPerson := d.mayRespond(cs, p.HumanNonce, sess.ID)
-	asParent := false
+	asParent, asLead := false, false
+	var caller *paneAuth
 	if !asPerson {
-		if pa := d.paneAuthority(cs); pa != nil && d.attention.parentFirst.Load() && parentMayRespond(pa.window, w) {
-			asParent, byPane = true, pa.window
+		if caller = d.paneAuthority(cs); caller != nil {
+			asParent = d.attention.parentFirst.Load() && parentMayRespond(caller, w)
+			asLead = d.leadKindsFor(caller, w) != 0
+			byPane = caller.window
 		}
 	}
-	if !asPerson && !asParent {
-		if !d.paneMayRespond(cs, sess.Name()) {
+	mayAnswerAny := asPerson || asParent
+	if !mayAnswerAny {
+		mayAnswerAny = d.paneMayRespond(cs, sess.Name())
+		if !mayAnswerAny && !asLead && isOwnChild(byPane, w) {
+			if why := d.childApprovalRefusal(byPane, w); why != "" {
+				return nil, childApprovalForbidden(why, "")
+			}
+		}
+		if !mayAnswerAny && !asLead {
 			return nil, hintedVerbError(ErrVerbNotHuman, "respond is for the person at an attached client", &VerbHint{
 				Param:  "human_nonce",
 				Detail: "Answering an agent's prompt is acting as the person, so it takes the nonce of a client attached right now, from a process outside every pane: the Inbox's peek sends its own. A shell outside tuios may respond when the daemon runs with [daemon] respond_from_shell = true, and a pane may when the person gave it the respond grant with tuios set-pane-grants. An agent that wants a prompt answered should ask the person with send-agent-message -w human.",
 			})
 		}
-		if pa := d.paneAuthority(cs); pa != nil {
-			byPane = pa.window
-		}
 	}
-	if !asPerson {
+	if !asPerson && !asLead {
 		if why := d.childApprovalRefusal(byPane, w); why != "" {
-			return nil, childApprovalForbidden(why)
+			return nil, childApprovalForbidden(why, "")
 		}
 	}
 	wait := respondDefaultWait
@@ -389,11 +426,24 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	case slot.answered != "" && slot.answered == look.id:
 		return nil, promptChangedError(look.window, "this prompt was already answered, by this client or another")
 	}
-	if !asPerson && look.window.AgentLink != nil && look.window.ID != byPane && look.prompt.Kind == harness.PromptKindApproval {
-		return nil, childApprovalForbidden("window " + shortWindowID(look.window.ID) + " is a child agent, and its screen shows an approval. Only the person answers it")
+	if isOwnChild(byPane, look.window) && !look.prompt.Whole {
+		return nil, childApprovalForbidden("tuios cannot see all of the prompt in window "+shortWindowID(look.window.ID)+", so only the person answers it", "The text is cut, or the agent can write a line that looks like the top of the prompt.")
 	}
-	if asParent && look.prompt.Kind != "" && look.prompt.Kind != harness.PromptKindQuestion {
-		return nil, childApprovalForbidden("window " + shortWindowID(look.window.ID) + " is your child agent, but its screen shows a " + look.prompt.Kind + " prompt, which only the person answers")
+	gated := !asPerson && look.window.AgentLink != nil && look.window.ID != byPane && childPromptGated(look)
+	handed := !asPerson && asLead && isOwnChild(byPane, look.window) && d.access.mayAnswerOnce(byPane, w.ID, look.id)
+	if gated {
+		if verr := d.leadRefusal(sess, look, byPane, d.leadKindsFor(caller, look.window), p.PromptID, p.Action, p.Value); verr != nil {
+			return nil, verr
+		}
+	} else if !mayAnswerAny && handed {
+		if p.PromptID == "" {
+			return nil, invalidParam("prompt_id", "prompt_id is required: a lead answers only a prompt that it has read. peek-prompt gives it")
+		}
+	} else if !mayAnswerAny {
+		return nil, childApprovalForbidden("the person lets this pane answer only the start-up prompts and the tool calls of its child agents, and window "+shortWindowID(look.window.ID)+" shows another prompt", "")
+	}
+	if asParent && !gated && look.prompt.Kind != "" && look.prompt.Kind != harness.PromptKindQuestion {
+		return nil, childApprovalForbidden("window "+shortWindowID(look.window.ID)+" is your child agent, but its screen shows a "+look.prompt.Kind+" prompt, which only the person answers", "")
 	}
 	reply, err := look.prompt.Resolve(p.Action, p.Value)
 	if err != nil {
@@ -417,22 +467,78 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	hidden := 0
 	if reply.Text != "" {
 		reply.Text, hidden = invisible.StripHidden(reply.Text)
+		if strings.TrimSpace(promptBody(reply.Text)) == "" {
+			return nil, invalidParam("value", "Type an answer.")
+		}
+	}
+	current, verr := d.lookAtPrompt(sess, w.ID)
+	if verr != nil {
+		return nil, verr
+	}
+	if !current.found || current.id != look.id || !current.prompt.Answerable() {
+		return nil, promptChangedError(look.window, "The prompt changed. Check the pane.")
+	}
+	fresh, resolveErr := current.prompt.Resolve(p.Action, p.Value)
+	if resolveErr != nil || !slices.Equal(fresh.Move, reply.Move) || !slices.Equal(fresh.Keys, reply.Keys) || !slices.Equal(fresh.BeforeText, reply.BeforeText) {
+		return nil, promptChangedError(look.window, "The selection changed. Check the pane.")
+	}
+	ended := asPerson && d.personAnswers(w.ID)
+	if ended {
+		defer func() { go d.childWaitAgain(w.ID) }()
+	}
+	if verr := d.moveToAnswer(sess, pty, look, p.Action, p.Value, reply, wait); verr != nil {
+		return nil, verr
+	}
+	if len(reply.BeforeText) > 0 {
+		if _, err := pty.Write(reply.BeforeText); err != nil {
+			return nil, promptWriteError(err)
+		}
+		deadline := time.Now().Add(min(wait, 2*time.Second))
+		for {
+			current, err := d.readPrompt(sess, w.ID, true)
+			if err == nil && look.sameMenu(current) && current.prompt.TextEditor() && current.prompt.Answerable() {
+				break
+			}
+			if time.Now().After(deadline) || d.ctx.Err() != nil {
+				return nil, hintedVerbError(ErrVerbTimeout, "The answer field did not open. Open the pane to answer.", nil)
+			}
+			time.Sleep(respondPoll)
+		}
 	}
 	if reply.Text != "" {
-		if _, werr := submitPrompt(d.ctx, pty, reply.Text, d.inputProfileFor(sess, w.ID)); werr != nil {
+		ctx := d.ctx
+		if len(reply.BeforeText) > 0 || look.prompt.TextEditor() {
+			ctx = withSubmitGuard(ctx, func() *verbError {
+				current, err := d.readPrompt(sess, w.ID, true)
+				if err != nil {
+					return err
+				}
+				if !look.sameMenu(current) || !current.prompt.TextEditor() {
+					return hintedVerbError(ErrVerbInvalidParams, "The answer field changed. Open the pane to answer.", nil)
+				}
+				return nil
+			})
+		}
+		if _, werr := submitPrompt(ctx, pty, reply.Text, d.inputProfileFor(sess, w.ID)); werr != nil {
 			return nil, promptWriteError(werr)
 		}
 	} else if _, werr := pty.Write(reply.Keys); werr != nil {
 		return nil, promptWriteError(werr)
 	}
 	slot.answered = look.id
-	if byPane != "" {
+	if handed && d.access.useOnce(byPane, w.ID, look.id) {
+		d.countHanded(byPane, leadKindOf(look.prompt))
+	}
+	if gated || handed {
+		d.recordLeadAnswer(sess, look.window, byPane, look.prompt, look.id, p.Action, reply, handed)
+		LogBasic("respond: %s %s on %s/%s (prompt %s), by lead pane %s that the person let answer it", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id, shortWindowID(byPane))
+	} else if byPane != "" {
 		LogBasic("respond: %s %s on %s/%s (prompt %s), by pane %s under its respond grant", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id, shortWindowID(byPane))
 	} else {
 		LogBasic("respond: %s %s on %s/%s (prompt %s)", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id)
 	}
 
-	settledBy, now := d.waitPromptAnswered(sess, w.ID, look.id, wait)
+	settledBy, now := d.waitPromptAnswered(sess, w.ID, look, wait)
 	out := map[string]any{
 		"type":              "prompt_response",
 		"session":           sess.Name(),
@@ -448,6 +554,12 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	if byPane != "" {
 		out["by_pane"] = byPane
 	}
+	if now.AgentState == AgentStateNeedsInput && settledBy == respondSettledPrompt {
+		d.childWaits.again(w.ID)
+		if now.AgentLink != nil {
+			go d.childWaitLook(w.ID)
+		}
+	}
 	return out, nil
 }
 
@@ -458,26 +570,51 @@ const (
 	respondSettledGone    = "gone"
 )
 
-func (d *Daemon) waitPromptAnswered(sess *Session, windowID, answered string, wait time.Duration) (string, WindowState) {
+func (d *Daemon) moveToAnswer(sess *Session, pty *PTY, look promptLook, action, value string, reply harness.Reply, wait time.Duration) *verbError {
+	if len(reply.Move) == 0 {
+		return nil
+	}
+	if _, err := pty.Write(reply.Move); err != nil {
+		return promptWriteError(err)
+	}
+	for deadline := time.Now().Add(min(wait, 2*time.Second)); ; time.Sleep(respondPoll) {
+		current, err := d.readPrompt(sess, look.window.ID, true)
+		if err == nil && look.sameMenu(current) {
+			next, e := current.prompt.Resolve(action, value)
+			if e == nil && current.prompt.Ready(next) && slices.Equal(next.Keys, reply.Keys) && slices.Equal(next.BeforeText, reply.BeforeText) {
+				return nil
+			}
+		}
+		if time.Now().After(deadline) || d.ctx.Err() != nil {
+			return hintedVerbError(ErrVerbTimeout, "The selection did not change. Open the pane to answer.", nil)
+		}
+	}
+}
+
+func (d *Daemon) waitPromptAnswered(sess *Session, windowID string, answered promptLook, wait time.Duration) (string, WindowState) {
 	deadline := time.Now().Add(wait)
 	var promptGoneAt time.Time
 	for {
-		look, verr := d.lookAtPrompt(sess, windowID)
+		look, verr := d.readPrompt(sess, windowID, true)
+		same := look.found && answered.prompt.SameQuestion(look.prompt)
+		if same {
+			promptGoneAt = time.Time{}
+		}
 		switch {
 		case verr != nil:
 			return respondSettledGone, WindowState{ID: windowID}
-		case look.window.AgentState != AgentStateNeedsInput:
+		case !same && look.window.AgentState != AgentStateNeedsInput:
 			return respondSettledState, look.window
-		case look.id != answered && promptGoneAt.IsZero():
+		case !same && promptGoneAt.IsZero():
 			promptGoneAt = time.Now()
 			if pty := sess.GetPTY(look.window.PTYID); pty != nil {
 				pty.runScreenLook()
 			}
 			continue
-		case look.id != answered && time.Since(promptGoneAt) >= respondStateGrace:
+		case !same && time.Since(promptGoneAt) >= respondStateGrace:
 			return respondSettledPrompt, look.window
 		case !time.Now().Before(deadline):
-			if look.id != answered {
+			if !same {
 				return respondSettledPrompt, look.window
 			}
 			return respondSettledTimeout, look.window
@@ -494,8 +631,11 @@ func isAnswerAction(a string) bool {
 	return slices.Contains(harness.AnswerActions, a)
 }
 
-func childApprovalForbidden(why string) *verbError {
+func childApprovalForbidden(why, way string) *verbError {
+	if way != "" {
+		way += " "
+	}
 	return hintedVerbError(ErrVerbForbidden, "respond is refused: "+why, &VerbHint{
-		Detail: "Nothing was pressed. The approval is in the person's Inbox. Ask the person with send-agent-message -w human.",
+		Detail: "Nothing was pressed. " + way + "The approval is in the person's Inbox. Ask the person with send-agent-message -w human.",
 	})
 }

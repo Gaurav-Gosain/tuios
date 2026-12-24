@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"tuios.dev/progstatus"
 )
 
 func TestSplitAgentWords(t *testing.T) {
@@ -222,4 +224,178 @@ func envValue(env []string, key string) string {
 		}
 	}
 	return ""
+}
+
+func TestHarnessLaunchChoices(t *testing.T) {
+	d := &Daemon{agentMatcher: newAgentMatcher(nil)}
+	for _, tc := range []struct {
+		id, model, effort, mode, want string
+	}{
+		{"codex", "gpt-6.3-astra", "low", "read-only", "--model gpt-6.3-astra -c model_reasoning_effort=low --sandbox read-only"},
+		{"codex", "", "high", "on-request", "-c model_reasoning_effort=high --ask-for-approval on-request"},
+		{"codex", "", "", "never", "--ask-for-approval never"},
+		{"antigravity", "gemini-4-neon-low", "low", "plan", "--model gemini-4-neon-low --effort low --mode plan"},
+		{"antigravity", "", "none", "", "--effort none"},
+		{"codex", "", "low=high", "", ""},
+		{"codex", "", "", "auto", ""},
+		{"antigravity", "", "", "never", ""},
+	} {
+		got, err := d.withChoice(agentLaunch{harness: tc.id}, launchChoice{Model: tc.model, Effort: tc.effort, PermissionMode: tc.mode})
+		if tc.want == "" {
+			if err == nil {
+				t.Errorf("accepted invalid choice %+v", tc)
+			}
+		} else if err != nil || !slices.Equal(got.argv, strings.Fields(tc.want)) {
+			t.Errorf("%+v: got %q, %v", tc, got.argv, err)
+		}
+	}
+}
+
+func TestAntigravityLaunchWaitsForAutomaticSignIn(t *testing.T) {
+	d, _, _, id, _ := scopeFixture(t)
+	sess := d.manager.GetSession("a")
+	attributeHarness(t, sess, id, "antigravity")
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	feedProgramStatus(t, pty, "\x1b]7501;state=blocked:kind=auth:app=antigravity\x1b\\")
+	eventually(t, "automatic sign-in", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, id) == AgentStateUnknown
+	})
+	done := make(chan agentStartOutcome, 1)
+	go func() {
+		_, outcome := d.waitAgentStart(sess, id, "antigravity", 5*time.Second, true, false, nil)
+		done <- outcome
+	}()
+	time.Sleep(time.Second)
+	feedProgramStatus(t, pty, "\x1b]7501;state=idle:app=antigravity\x1b\\")
+	if outcome := <-done; outcome != agentStartReady {
+		t.Fatalf("automatic sign-in: got %s, want ready", outcome)
+	}
+	feedProgramStatus(t, pty, "\x1b]7501;state=blocked:kind=auth:app=antigravity\x1b\\")
+	eventually(t, "sign-in prompt", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, id) == AgentStateNeedsInput
+	})
+	if _, outcome := d.waitAgentStart(sess, id, "antigravity", time.Second, true, false, nil); outcome != agentStartBlocked {
+		t.Fatalf("sign-in after startup: got %s, want blocked", outcome)
+	}
+}
+
+func TestCodexLaunchRequiresTheComposerAfterIdle(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	sess, id := bareSessionWithSilentWindow(t)
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	if _, applied, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceProgram, Harness: "codex"}); err != nil || !applied {
+		t.Fatalf("idle report: applied=%v, err=%v", applied, err)
+	}
+	const review = clearScreen + "  Hooks need review\r\n› 1. Review hooks\r\n  2. Trust all and continue\r\n  3. Continue without trusting (hooks won't run)\r\n  enter confirm · esc skip"
+	feedVT(t, pty, review)
+	w, outcome := d.waitAgentStart(sess, id, "codex", time.Second, true, false, nil)
+	if outcome != agentStartBlocked || w.AgentState != AgentStateNeedsInput || w.AgentKind != "approval" {
+		t.Fatalf("hook review: got %s, %s, %s", outcome, w.AgentState, w.AgentKind)
+	}
+	done := make(chan agentStartOutcome, 1)
+	go func() {
+		_, outcome := d.waitAgentStart(sess, id, "codex", 3*time.Second, false, false, nil)
+		done <- outcome
+	}()
+	select {
+	case got := <-done:
+		t.Fatalf("hook review returned %s before the composer appeared", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+	feedVT(t, pty, clearScreen+"› Ask Codex to do anything\r\n  ? for shortcuts")
+	if outcome := <-done; outcome != agentStartReady {
+		t.Fatalf("empty composer: got %s, want ready", outcome)
+	}
+	feedVT(t, pty, "\x1b[?2004h"+review)
+	if status, _, _ := d.typeFirstPrompt(sess, id, "codex", "hello"); status != PromptNotSent {
+		t.Fatalf("dialog replaced the composer: got %s, want no prompt", status)
+	}
+}
+
+func TestCodexLaunchWithoutAReadableBoxStillTakesItsPrompt(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	sess, id := bareSessionWithSilentWindow(t)
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	if _, applied, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceProgram, Harness: "codex"}); err != nil || !applied {
+		t.Fatalf("idle report: applied=%v, err=%v", applied, err)
+	}
+	feedVT(t, pty, "\x1b[?2004h"+clearScreen+"a build of codex that draws another box")
+	if _, outcome := d.waitAgentStart(sess, id, "codex", codexBoxGrace+3*time.Second, true, false, nil); outcome != agentStartReady {
+		t.Fatalf("no readable box: got %s, want ready", outcome)
+	}
+	if status, note, _ := d.typeFirstPrompt(sess, id, "codex", "hello"); status == PromptNotSent {
+		t.Fatalf("no readable box: the prompt was not typed: %s", note)
+	}
+}
+
+func TestAntigravityKeyringDoesNotAskForInput(t *testing.T) {
+	sess, id := bareSessionWithSilentWindow(t)
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	attributeHarness(t, sess, id, "antigravity")
+	now := time.Now()
+	for _, tc := range []struct {
+		state progstatus.State
+		age   time.Duration
+		want  AgentState
+	}{
+		{progstatus.Blocked, 16 * time.Second, AgentStateUnknown},
+		{progstatus.Idle, 0, AgentStateIdle},
+	} {
+		r := progstatus.Report{App: "antigravity", State: tc.state}
+		if tc.state == progstatus.Blocked {
+			r.Kind = progstatus.Auth
+		}
+		pty.progStatus.Apply(r, now.Add(-tc.age).UnixNano())
+		sess.applyProgramStatus(id, pty.ID, true, nil)
+		if got := agentStateOf(t, sess, id); got != tc.want {
+			t.Errorf("after %s: got %s, want %s", tc.age, got.Name(), tc.want.Name())
+		}
+	}
+}
+
+func TestAntigravityPersistentSignIn(t *testing.T) {
+	sess, id := bareSessionWithSilentWindow(t)
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	attributeHarness(t, sess, id, "antigravity")
+	auth := progstatus.Report{App: "antigravity", State: progstatus.Blocked, Kind: progstatus.Auth}
+	apply := func(r progstatus.Report) WindowState {
+		pty.progStatus.Apply(r, time.Now().Add(time.Hour).UnixNano())
+		sess.applyProgramStatus(id, pty.ID, true, nil)
+		return sess.GetState().Windows[0]
+	}
+	w := apply(auth)
+	if w.AgentState != AgentStateUnknown || pty.signInTimer == nil || antigravitySignInGrace > 20*time.Second {
+		t.Fatal("expected a bounded keyring wait independent of the report timestamp")
+	}
+	pty.signInTimer.Stop()
+	pty.signInTimer = nil
+	check := func(w WindowState) {
+		t.Helper()
+		if w.AgentState != AgentStateNeedsInput || w.AgentKind != "auth" || !strings.Contains(w.AgentMessage, "Sign in") {
+			t.Fatalf("sign-in: got %s %s %q", w.AgentState.Name(), w.AgentKind, w.AgentMessage)
+		}
+	}
+	check(apply(auth))
+	apply(progstatus.Report{State: progstatus.Idle, App: "antigravity"})
+	apply(progstatus.Report{State: progstatus.Clear})
+	check(apply(auth))
+}
+
+func TestAntigravityExplicitSignIn(t *testing.T) {
+	s, id, pid := agentPaneWithHarness(t, "antigravity", AgentStateUnknown)
+	p := s.GetPTY(pid)
+	r := progstatus.Report{App: "antigravity", State: progstatus.Blocked, Kind: progstatus.Auth}
+	p.progStatus.Apply(r, time.Now().UnixNano())
+	s.applyProgramStatus(id, pid, true, nil)
+	feedVT(t, p, clearScreen+"Sign in with Google\r\n")
+	s.scanPaneForAgent(pid, newAgentMatcher(nil).registry)
+	if w := s.GetState().Windows[0]; w.AgentState != AgentStateNeedsInput || w.AgentKind != "auth" {
+		t.Fatalf("missed sign-in on screen: %s %s", w.AgentState, w.AgentKind)
+	}
+	r.Msg = "Sign in now."
+	p.progStatus.Apply(r, time.Now().UnixNano())
+	s.applyProgramStatus(id, pid, true, nil)
+	if p.signInTimer != nil || agentStateOf(t, s, id) != AgentStateNeedsInput {
+		t.Fatal("explicit request still waits on the keyring")
+	}
 }

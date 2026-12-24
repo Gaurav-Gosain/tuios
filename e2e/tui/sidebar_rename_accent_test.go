@@ -61,7 +61,7 @@ func TestRailRenamesAndAccentsAWindow(t *testing.T) {
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
-		return strings.Contains(text, "accent") && strings.Contains(text, "hex")
+		return strings.Contains(text, "Accent") && strings.Contains(text, "hex")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the accent picker did not open: %v\n%s", err, term.Snapshot())
 	}

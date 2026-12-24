@@ -199,6 +199,22 @@ func InstallScript() string {
 	}, "; ")
 }
 
+// RunnerScript receives tml-runner on stdin and puts it beside the tuios in
+// $1, as syncResolveArg reads it. $2 is its size in bytes. It prints runner=1
+// once the file is in place.
+func RunnerScript() string {
+	return strings.Join([]string{
+		syncResolveArg,
+		`d=$(dirname "$a")`,
+		`t=$(mktemp "$d/.tml-runner.sync.XXXXXX") || exit 3`,
+		`trap "rm -f $t" 0 1 2 15`,
+		`cat > "$t" || exit 4`,
+		`s=$(wc -c < "$t" | tr -d " ")`,
+		`[ "$s" = "$2" ] || exit 4`,
+		`chmod 755 "$t" && mv -f "$t" "$d/tml-runner" && echo "runner=1"`,
+	}, "; ")
+}
+
 // RestartScript moves the daemon onto the binary in $1, as syncResolveArg
 // reads it. $2 is the mode of InstallScript's $4: 1 upgrades live or else
 // restarts, 2 upgrades live or else leaves the daemon. A binary from before
@@ -221,7 +237,7 @@ func syncLiveProbe(bin string) string {
 }
 
 func syncUpgradeStep(mode string) string {
-	return `if [ "` + mode + `" = 2 ]; then r=; else r=--or-restart; fi; "$a" daemon upgrade --binary "$a" $r --json </dev/null 2>/dev/null | while IFS= read -r l; do printf "upgrade=%s" "$l"; echo; done`
+	return `if [ "` + mode + `" = 2 ]; then r=; else r=--or-restart; fi; u=$("$a" daemon upgrade --binary "$a" $r --json </dev/null 2>/dev/null) || echo "upgradefail=1"; if [ -n "$u" ]; then printf "%s\n" "$u" | while IFS= read -r l; do printf "upgrade=%s\n" "$l"; done; fi`
 }
 
 // StartScript starts the daemon with the binary in $1, as syncResolveArg
@@ -258,7 +274,7 @@ func StartDaemonWith(ctx context.Context, runner Runner, arg, shown string) erro
 // runs a program, and so does a pane whose own process is not a shell.
 func PaneScript() string {
 	return strings.Join([]string{
-		`for p in "$@"; do g=$(ps -o tpgid= -p "$p" 2>/dev/null | tr -d " "); c=$(ps -o comm= -p "$p" 2>/dev/null); if [ -z "$c" ]; then continue; fi; f=; if [ -n "$g" ] && [ "$g" -gt 0 ] 2>/dev/null; then f=$(ps -o comm= -p "$g" 2>/dev/null); fi; echo "pane=$p|$g|$c|$f"; done`,
+		`for p in "$@"; do g=$(ps -o tpgid= -p "$p" 2>/dev/null | tr -d " "); c=$(ps -o comm= -p "$p" 2>/dev/null); if [ -z "$c" ]; then continue; fi; f=; if [ -n "$g" ] && [ "$g" -gt 0 ] 2>/dev/null; then f=$(ps -o comm= -p "$g" 2>/dev/null); fi; a=$(ps -o args= -p "$p" 2>/dev/null | tr "\n" " " | cut -c 1-256); printf "pane=%s|%s|%s|%s|%s\n" "$p" "$g" "$c" "$f" "$a"; done`,
 	}, "; ")
 }
 

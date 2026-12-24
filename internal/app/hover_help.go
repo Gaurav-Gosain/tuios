@@ -519,6 +519,13 @@ func (m *OS) helpDockCellComponent(name, parent string, rect image.Rectangle) he
 			"clients are attached. Clicking it opens the session switcher."
 		c.keys = m.helpKeys("prefix_session_switcher", "prefix_close_session")
 		c.cli = []string{"tuios rename-session <name>", "tuios set-session-accent <colour>", "tuios ls"}
+	case name == config.DockComponentAwake:
+		c.title = "Keep awake"
+		c.purpose = "The cup keeps this computer awake. A click turns keep awake on while a pane " +
+			"runs a command or an agent works, and a second click turns it off. The cup is lit " +
+			"while the daemon holds the computer awake. On a Mac on battery, a closed lid still sleeps."
+		c.keys = m.helpKeys("toggle_keep_awake")
+		c.cli = []string{"tuios keep-awake busy", "tuios keep-awake off", "tuios keep-awake"}
 	case name == config.DockComponentHelp:
 		c.title = "Help control"
 		c.purpose = "The ? control. A click turns hover help on or off, and it is lit while " +
@@ -690,12 +697,12 @@ func (m *OS) helpScrollLine(total, room, inner int, pal chromekit.Palette) strin
 	from := min(m.hoverHelp.scroll+1, total)
 	to := min(m.hoverHelp.scroll+room, total)
 	text := "lines " + strconv.Itoa(from) + "-" + strconv.Itoa(to) + " of " + strconv.Itoa(total)
-	return overlay.Style(pal.Surface).Foreground(pal.FgMute).Render(overlay.Truncate(text, inner))
+	return overlay.Text(pal.Surface, pal.FgMute, overlay.Truncate(text, inner))
 }
 
 func (m *OS) helpHeaderLines(comps []helpComponent, cur *helpComponent, inner int, pal chromekit.Palette) []string {
-	title := overlay.Style(pal.Surface).Foreground(pal.Fg).Bold(true)
-	muted := overlay.Style(pal.Surface).Foreground(pal.FgMute)
+	title := overlay.BoldStyle(pal.Surface, pal.Fg, true)
+	muted := overlay.ColorStyle(pal.Surface, pal.FgMute)
 	heading := cur.title
 	if kids := len(helpChildren(comps, cur.id)); kids == 1 {
 		heading += " (1 part)"
@@ -727,10 +734,10 @@ func helpPath(comps []helpComponent, cur *helpComponent) string {
 
 func (m *OS) helpSectionLines(cur *helpComponent, inner int, pal chromekit.Palette) []string {
 	bg := pal.Surface
-	muted := overlay.Style(bg).Foreground(pal.FgMute)
-	heading := overlay.Style(bg).Foreground(pal.FgDim).Bold(true)
-	body := overlay.Style(bg).Foreground(pal.Fg)
-	key := overlay.Style(bg).Foreground(pal.Accent).Bold(true)
+	muted := overlay.ColorStyle(bg, pal.FgMute)
+	heading := overlay.BoldStyle(bg, pal.FgDim, true)
+	body := overlay.ColorStyle(bg, pal.Fg)
+	key := overlay.BoldStyle(bg, pal.Accent, true)
 
 	section := func(lines []string, title string, keys []helpKey) []string {
 		lines = append(lines, "", heading.Render(title))
@@ -804,8 +811,8 @@ func helpKeyLines(keys []helpKey, width int, keyStyle, descStyle, deadStyle lipg
 
 func (m *OS) helpFooterLines(comps []helpComponent, cur *helpComponent, inner int, pal chromekit.Palette, scrollable bool) []string {
 	bg := pal.Surface
-	key := overlay.Style(bg).Foreground(pal.Success).Bold(true)
-	muted := overlay.Style(bg).Foreground(pal.FgMute)
+	key := overlay.BoldStyle(bg, pal.Success, true)
+	muted := overlay.ColorStyle(bg, pal.FgMute)
 
 	type hint struct{ press, desc string }
 	var hints []hint

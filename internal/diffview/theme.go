@@ -23,17 +23,21 @@ type Palette struct {
 	Accent color.Color
 	// Add and Delete tint added and removed lines.
 	Add, Delete color.Color
+	// Move tints the lines of a block that moved.
+	Move color.Color
 	// Syntax is each class's colour. A nil entry is drawn in Fg. At 16
 	// colours it is not read: the classes take the terminal's own slots.
 	Syntax [NumClasses]color.Color
 }
 
 const (
-	tintLine   = 0.16
-	tintGutter = 0.26
-	tintWord   = 0.36
-	tintCursor = 0.24
-	tintQuiet  = 0.05
+	tintLine       = 0.12
+	tintGutter     = 0.22
+	tintWord       = 0.40
+	tintCursor     = 0.24
+	tintQuiet      = 0.05
+	tintMove       = 0.06
+	tintMoveGutter = 0.14
 )
 
 const (
@@ -50,6 +54,7 @@ const (
 const (
 	slotRed   = 1
 	slotGreen = 2
+	slotCyan  = 6
 	slotMuted = 8
 )
 
@@ -112,7 +117,10 @@ func NewTheme(p Palette) *Theme {
 	if p.Delete == nil {
 		p.Delete = tone.Cherry
 	}
-	p.Accent, p.Add, p.Delete = solid(p.Accent), solid(p.Add), solid(p.Delete)
+	if p.Move == nil {
+		p.Move = tone.Malibu
+	}
+	p.Accent, p.Add, p.Delete, p.Move = solid(p.Accent), solid(p.Add), solid(p.Delete), solid(p.Move)
 
 	t := &Theme{pal: p}
 	var g [numKinds][2]grounds
@@ -127,7 +135,7 @@ func NewTheme(p Palette) *Theme {
 			t.gutterBg[k][c] = gut
 			for wi, bg := range []color.Color{l, w} {
 				for class := range NumClasses {
-					t.code[k][c][wi][class] = t.classSeq(Class(class), bg)
+					t.code[k][c][wi][class] = t.classSeq(Class(class), bg, attrs(wi)*attrBold)
 				}
 			}
 			numFg := chromekit.ReadableAt(chromekit.MixColors(p.Fg, gut, 0.45), gut, floorQuiet)
@@ -139,6 +147,9 @@ func NewTheme(p Palette) *Theme {
 			case Delete:
 				numFg = chromekit.ReadableAt(p.Delete, gut, floorQuiet)
 				signFg = chromekit.ReadableAt(p.Delete, l, floorQuiet)
+			case MovedFrom, MovedTo:
+				numFg = chromekit.ReadableAt(p.Move, gut, floorQuiet)
+				signFg = chromekit.ReadableAt(p.Move, l, floorQuiet)
 			}
 			t.gutter[k][c] = seq(numFg, gut, 0)
 			t.sign[k][c] = seq(signFg, l, attrBold)
@@ -165,6 +176,9 @@ func groundsTrueColor(p Palette) [numKinds][2]grounds {
 				chromekit.MixColors(p.Ground, p.Delete, tintWord),
 				chromekit.MixColors(p.Ground, p.Delete, tintGutter),
 			}
+		case MovedFrom, MovedTo:
+			line := chromekit.MixColors(p.Ground, p.Move, tintMove)
+			base = grounds{line, line, chromekit.MixColors(p.Ground, p.Move, tintMoveGutter)}
 		case Missing:
 			base = grounds{quiet, quiet, quiet}
 		default:
@@ -197,6 +211,7 @@ func grounds256(p Palette) [numKinds][2]grounds {
 			quiet = chromekit.Shown(chromekit.Lighter(p.Ground, 1.25))
 		}
 	}
+	move := grounds{quiet, quiet, quiet}
 	cursorLine := chromekit.Shown(chromekit.MixColors(p.Ground, p.Accent, tintCursor))
 	cursorGutter := chromekit.Shown(chromekit.MixColors(quiet, p.Accent, tintCursor+0.1))
 
@@ -207,6 +222,8 @@ func grounds256(p Palette) [numKinds][2]grounds {
 			g[k][0], g[k][1] = add, grounds{add.line, add.word, cursorGutter}
 		case Delete:
 			g[k][0], g[k][1] = del, grounds{del.line, del.word, cursorGutter}
+		case MovedFrom, MovedTo:
+			g[k][0], g[k][1] = move, grounds{move.line, move.word, cursorGutter}
 		case Missing:
 			g[k][0] = grounds{quiet, quiet, quiet}
 			g[k][1] = grounds{cursorLine, cursorLine, cursorGutter}
@@ -234,6 +251,8 @@ func newTheme16(p Palette) *Theme {
 			num, sign = p.Add, p.Add
 		case Delete:
 			num, sign = p.Delete, p.Delete
+		case MovedFrom, MovedTo:
+			num, sign = chromekit.Slot(slotCyan), chromekit.Slot(slotCyan)
 		}
 		for c := range 2 {
 			t.gutterBg[k][c] = chromekit.NoColor
@@ -259,7 +278,7 @@ func classAttrs(class Class) attrs {
 	return 0
 }
 
-func (t *Theme) classSeq(class Class, bg color.Color) string {
+func (t *Theme) classSeq(class Class, bg color.Color, extra attrs) string {
 	fg := t.pal.Syntax[class]
 	if fg == nil {
 		fg = t.pal.Fg
@@ -268,7 +287,15 @@ func (t *Theme) classSeq(class Class, bg color.Color) string {
 	if class == Comment || class == Meta {
 		floor = floorQuiet
 	}
-	return seq(chromekit.ReadableAt(solid(fg), bg, floor), bg, classAttrs(class))
+	return seq(chromekit.ReadableAt(solid(fg), bg, floor), bg, classAttrs(class)|extra)
+}
+
+// MoveInk is the colour that marks a moved line.
+func (t *Theme) MoveInk() color.Color {
+	if t.pal.Depth == chromekit.Depth16 {
+		return chromekit.Slot(slotCyan)
+	}
+	return t.pal.Move
 }
 
 // GutterBg is the ground of a line's number column.

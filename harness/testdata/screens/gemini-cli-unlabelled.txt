@@ -1,0 +1,8 @@
+# harness: gemini-cli
+# want: needs_input
+# how: derived from the unnumbered confirmation in ToolConfirmationMessage.
+---
+│ Allow execution of: 'go'?            │
+│ ● Allow once                         │
+│   Allow for this session             │
+│   No, suggest changes (esc)          │

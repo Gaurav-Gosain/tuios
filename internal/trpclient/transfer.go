@@ -48,8 +48,8 @@ func (c *Client) Put(ctx context.Context, src, dst string, progress trplink.Prog
 			return trplink.Result{}, err
 		}
 		id := c.nextID.Add(1)
-		pacer := session.NewPacer(conn.RTTStats)
-		st, err := session.OpenStream(ctx, conn, session.StreamOpen{Family: uint32(frame.FamilyTransfer), Transfer: id}, pacer)
+		pacer := session.PacerFor(conn)
+		st, err := openStream(ctx, conn, session.StreamOpen{Family: uint32(frame.FamilyTransfer), Transfer: id}, pacer)
 		if err != nil {
 			return trplink.Result{}, &trplink.LinkError{Err: err}
 		}
@@ -78,6 +78,9 @@ func (c *Client) Get(ctx context.Context, src, dst string, progress trplink.Prog
 		case <-ctx.Done():
 			c.unexpect(id)
 			return trplink.Result{}, ctx.Err()
+		case <-c.ctx.Done():
+			c.unexpect(id)
+			return trplink.Result{}, c.lostOrClosed()
 		case <-time.After(30 * time.Second):
 			c.unexpect(id)
 			return trplink.Result{}, &trplink.LinkError{Err: errors.New("the server did not open the transfer stream")}

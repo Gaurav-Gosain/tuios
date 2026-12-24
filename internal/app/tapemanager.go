@@ -352,7 +352,7 @@ func (m *OS) RenderTapeManager() string {
 	width := m.panelWidth(tapeManagerWidth)
 
 	text := func(fg color.Color) func(string) string {
-		return func(s string) string { return overlay.Style(bg).Foreground(fg).Render(s) }
+		return func(s string) string { return overlay.Text(bg, fg, s) }
 	}
 	dim := text(pal.FgDim)
 
@@ -370,7 +370,7 @@ func (m *OS) RenderTapeManager() string {
 		lines = append(lines,
 			dim("Name this tape"),
 			"",
-			overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(chromekit.Sigil())+
+			overlay.BoldText(bg, pal.Accent, true, chromekit.FieldSigil())+
 				m.tapeNameField(max(width-4, 1), bg, pal.Fg))
 		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "save"}, {Key: "esc", Label: "cancel"}}
 
@@ -401,7 +401,7 @@ func (m *OS) RenderTapeManager() string {
 
 		if len(m.TapeManager.Files) == 0 {
 			lines = append(lines,
-				overlay.Style(bg).Foreground(pal.FgDim).Italic(true).Render("No tapes recorded yet"))
+				overlay.ColorStyle(bg, pal.FgDim).Italic(true).Render("No tapes recorded yet"))
 			break
 		}
 
@@ -450,16 +450,16 @@ func (m *OS) tapeFileRow(i, width int, pal chromekit.Palette) string {
 		nameW = max(width-lipgloss.Width(size)-4, 6)
 	}
 
-	row := overlay.Style(rowBg).Foreground(pal.Accent).Bold(true).Render(marker) +
-		overlay.Style(rowBg).Foreground(nameFg).Bold(selected).
-			Render(overlay.Truncate(file.Name, nameW))
-	right := overlay.Style(rowBg).Foreground(pal.FgDim).Render(size)
+	row := overlay.BoldText(rowBg, pal.Accent, true, marker) +
+		overlay.BoldText(rowBg, nameFg, selected,
+			overlay.Truncate(file.Name, nameW))
+	right := overlay.Text(rowBg, pal.FgDim, size)
 	if stamp != "" {
-		right += overlay.Style(rowBg).Foreground(pal.FgMute).Render("  " + stamp)
+		right += overlay.Text(rowBg, pal.FgMute, "  "+stamp)
 	}
 
 	gap := max(width-lipgloss.Width(row)-lipgloss.Width(right), 1)
-	return pal.Row(row+overlay.Style(rowBg).Render(strings.Repeat(" ", gap))+right, width, st, pal.Surface)
+	return pal.Row(row+overlay.PlainText(rowBg, strings.Repeat(" ", gap))+right, width, st, pal.Surface)
 }
 
 // HandleTapeManagerInput handles keyboard input for the tape manager

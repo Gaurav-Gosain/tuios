@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 
 	"github.com/Gaurav-Gosain/mygo"
@@ -28,10 +29,30 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
+func buildVersion() string {
+	if client.Version != "guios" {
+		return client.Version
+	}
+	if v := mygo.App.Version(); v != "" {
+		return v
+	}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		if info.Main.Sum != "" && info.Main.Version != "" && info.Main.Version != "(devel)" {
+			return info.Main.Version
+		}
+		for _, s := range info.Settings {
+			if s.Key == "vcs.revision" && s.Value != "" {
+				return "dev " + s.Value
+			}
+		}
+	}
+	return "dev (commit unavailable)"
+}
+
 func main() {
 	proto.IsDev = mygo.IsDev
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "version") {
-		fmt.Println("guios", client.Version)
+		fmt.Println("guios", buildVersion())
 		return
 	}
 	tuios, err := findTuios(os.Getenv("GUIOS_TUIOS"))

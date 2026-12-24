@@ -154,9 +154,7 @@ func (t *GhosttyTerminal) flushRestoreLocked() {
 		t.term.VTWrite(seq.Bytes())
 		seq.Reset()
 		t.captureScreenLocked(0)
-		if n, err := t.term.ScrollbackRows(); err == nil {
-			t.mainSbLen = int(n)
-		}
+		t.updateHistoryLocked()
 		altMode := 1049
 		switch {
 		case r.modes[1049]:

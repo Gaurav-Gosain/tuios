@@ -466,6 +466,7 @@ func TestGhosttyDifferentialCensus(t *testing.T) {
 
 	type finding struct {
 		count  int
+		last   uint64
 		seed   uint64
 		mode   string
 		detail string
@@ -475,11 +476,14 @@ func TestGhosttyDifferentialCensus(t *testing.T) {
 
 	record := func(seed uint64, mode string, script vtgen.Script, d divergence, replay func(vtgen.Script) divergence) {
 		if f, ok := found[d.Sig]; ok {
-			f.count++
+			if f.last != seed {
+				f.count++
+				f.last = seed
+			}
 			return
 		}
 		found[d.Sig] = &finding{
-			count: 1, seed: seed, mode: mode, detail: d.Detail,
+			count: 1, last: seed, seed: seed, mode: mode, detail: d.Detail,
 			repro: shrinkTo(script, d.Sig, replay),
 		}
 	}
@@ -504,7 +508,13 @@ func TestGhosttyDifferentialCensus(t *testing.T) {
 	for sig := range found {
 		sigs = append(sigs, sig)
 	}
-	sort.Slice(sigs, func(i, j int) bool { return found[sigs[i]].count > found[sigs[j]].count })
+	sort.Slice(sigs, func(i, j int) bool {
+		a, b := found[sigs[i]], found[sigs[j]]
+		if a.count == b.count {
+			return sigs[i] < sigs[j]
+		}
+		return a.count > b.count
+	})
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d seeds of %d steps produced %d distinct divergences:\n", seeds, steps, len(found))
@@ -647,6 +657,8 @@ func TestGhosttyDivergence_SurplusCSIParameters(t *testing.T) {
 		pureCol, pureRow   int
 		ghostCol, ghostRow int
 	}{
+		{"HPA one parameter", "\x1b[24`", 23, 0, 23, 0},
+		{"HPA seed 0", "\x1b[5;3H\x1b[24;24;0;106`", 23, 4, 2, 4},
 		{"CUF one parameter is obeyed by both", "\x1b[5C", 5, 0, 5, 0},
 		{"CUF with a surplus parameter", "\x1b[5;9C", 5, 0, 0, 0},
 		{"CUD with a surplus parameter", "\x1b[3;9B", 0, 3, 0, 0},
@@ -1051,5 +1063,14 @@ func TestGhosttyUTF8C1ControlsAgree(t *testing.T) {
 					p.ghCell, "B")
 			}
 		})
+	}
+}
+
+func TestGhosttyWideWrapPadding(t *testing.T) {
+	for _, prefix := range []string{"\x1b[38G", "\x1b[?69h\x1b[1;3s", "\x1b[?69h\x1b[38;40s\x1b[38G"} {
+		p := probeBoth(t, prefix+"\x1b[9;44m世界", 2, 0)
+		if d := diffScreens(p.pure, p.gh); d.found() {
+			t.Errorf("prefix %q: %s", prefix, d)
+		}
 	}
 }

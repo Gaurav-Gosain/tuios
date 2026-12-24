@@ -113,9 +113,23 @@ var inputLabels = [8]string{"Rest, with a placeholder", "Focused, the caret on a
 
 var inputStates = [8]token.State{0, token.Focused, token.Focused, token.Focused, token.Focused, 0, 0, token.Focused}
 
+var (
+	inputColItems  = [3]layout.Item{{Min: 24, Max: 40, Grow: 1, Priority: 3}, {Min: 24, Max: 40, Grow: 1, Priority: 1}, {Min: 30, Max: 48, Grow: 1, Priority: 2}}
+	inputKeyHints  = []kit.Hint{{Key: "↑↓", Label: "history", Priority: 1}, {Key: "↵", Label: "save", Priority: 3}, {Key: "esc", Label: "leave", Priority: 2}}
+	inputHelpLines = [4]string{"ctrl a select all", "shift ←→ select", "alt ←→ words", "ctrl z undo, ctrl y redo"}
+	taColItems     = [2]layout.Item{{Min: 36, Grow: 3, Priority: 2}, {Min: 26, Grow: 2, Priority: 1}}
+	taRowItems     = [3]layout.Item{{Min: 8, Max: 8, Priority: 3}, {Min: 6, Max: 6, Priority: 2}, {Min: 6, Max: 6, Priority: 1}}
+	taKeyHints     = []kit.Hint{
+		{Key: "↵", Label: "send", Priority: 3},
+		{Key: "shift ↵", Label: "new line", Priority: 3},
+		{Key: "ctrl e", Label: "open the paste", Priority: 1},
+		{Key: "esc", Label: "leave", Priority: 2},
+	}
+)
+
 func (d *inputDemo) Draw(f *ui.Frame, r cell.Rect) {
 	in := layout.Inset(r, 0, 3, 0, 3)
-	d.cols = layout.Row(in, 3, []layout.Item{{Min: 24, Max: 40, Grow: 1, Priority: 3}, {Min: 24, Max: 40, Grow: 1, Priority: 1}, {Min: 30, Max: 48, Grow: 1, Priority: 2}}, d.cols)
+	d.cols = layout.Row(in, 3, inputColItems[:], d.cols)
 	s := &d.states
 	for c := range 2 {
 		col := d.cols[c]
@@ -149,10 +163,9 @@ func (d *inputDemo) Draw(f *ui.Frame, r cell.Rect) {
 		f.TextCut(x, y, d.said, f.Style(ui.TextTone.Tone(ui.Success), 0), w)
 	}
 	y += 2
-	hints := []kit.Hint{{Key: "↑↓", Label: "history", Priority: 1}, {Key: "↵", Label: "save", Priority: 3}, {Key: "esc", Label: "leave", Priority: 2}}
-	kit.Hints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, hints, 2)
+	textHints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, inputKeyHints, 2)
 	y += 2
-	for _, k := range []string{"ctrl a select all", "shift ←→ select", "alt ←→ words", "ctrl z undo, ctrl y redo"} {
+	for _, k := range inputHelpLines {
 		if y >= card.Y+card.H {
 			break
 		}
@@ -235,7 +248,7 @@ func (d *textareaDemo) Update(ev ui.Event) ui.Action {
 }
 
 func (d *textareaDemo) Draw(f *ui.Frame, r cell.Rect) {
-	d.cols = layout.Row(layout.Inset(r, 0, 3, 0, 3), 4, []layout.Item{{Min: 36, Grow: 3, Priority: 2}, {Min: 26, Grow: 2, Priority: 1}}, d.cols)
+	d.cols = layout.Row(layout.Inset(r, 0, 3, 0, 3), 4, taColItems[:], d.cols)
 	L := d.cols[0]
 	x, w := L.X+2, L.W-4
 	shown := d.sent[max(len(d.sent)-3, 0):]
@@ -265,12 +278,7 @@ func (d *textareaDemo) Draw(f *ui.Frame, r cell.Rect) {
 		y++
 	}
 	if y < card.Y+card.H {
-		kit.Hints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, []kit.Hint{
-			{Key: "↵", Label: "send", Priority: 3},
-			{Key: "shift ↵", Label: "new line", Priority: 3},
-			{Key: "ctrl e", Label: "open the paste", Priority: 1},
-			{Key: "esc", Label: "leave", Priority: 2},
-		}, 2)
+		textHints(f, cell.Rect{X: x, Y: y, W: w, H: 1}, taKeyHints, 2)
 	}
 	f.Restore(prev)
 	d.caret.Draw(f, cell.Rect{X: L.X, Y: card.Y + card.H + 2, W: min(L.W, 40), H: L.Y + L.H - card.Y - card.H - 2})
@@ -279,8 +287,8 @@ func (d *textareaDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if R.Empty() {
 		return
 	}
-	d.rows = layout.Column(R, 1, []layout.Item{{Min: 8, Max: 8, Priority: 3}, {Min: 6, Max: 6, Priority: 2}, {Min: 6, Max: 6, Priority: 1}}, d.rows)
-	parts := []struct {
+	d.rows = layout.Column(R, 1, taRowItems[:], d.rows)
+	parts := [3]struct {
 		label string
 		t     *kit.Textarea
 		h     int

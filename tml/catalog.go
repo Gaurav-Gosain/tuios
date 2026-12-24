@@ -201,13 +201,43 @@ func componentAlias(s string) string {
 	return ""
 }
 
-func lookup(name string) *Component {
+var (
+	tableByName  map[string]*Component
+	globalByName map[string]AttrSpec
+	knownAttrs   map[string]string
+)
+
+func init() {
+	tableByName = make(map[string]*Component, len(table))
+	globalByName = make(map[string]AttrSpec, len(globals))
+	knownAttrs = make(map[string]string, 128)
+	for i := range globals {
+		g := globals[i]
+		globalByName[g.Name] = g
+		knownAttrs[g.Name] = g.Name
+	}
 	for i := range table {
-		if table[i].Name == name {
-			return &table[i]
+		c := &table[i]
+		tableByName[c.Name] = c
+		for j := range c.Attrs {
+			knownAttrs[c.Attrs[j].Name] = c.Attrs[j].Name
 		}
 	}
-	return nil
+}
+
+func lookup(name string) *Component {
+	return tableByName[name]
+}
+
+func lookupBytes(b []byte) *Component {
+	return tableByName[string(b)]
+}
+
+func internAttrBytes(b []byte) string {
+	if s, ok := knownAttrs[string(b)]; ok {
+		return s
+	}
+	return string(b)
 }
 
 // Lookup returns a copy of the catalog entry for a component type.
@@ -275,17 +305,13 @@ func (c Component) hasOwn(name string) bool {
 
 // Spec returns the spec of the named attribute, own or global.
 func (c Component) Spec(name string) (AttrSpec, bool) {
-	for _, a := range c.Attrs {
-		if a.Name == name {
-			return a, true
+	for i := range c.Attrs {
+		if c.Attrs[i].Name == name {
+			return c.Attrs[i], true
 		}
 	}
-	for _, g := range globals {
-		if g.Name == name {
-			return g, true
-		}
-	}
-	return AttrSpec{}, false
+	g, ok := globalByName[name]
+	return g, ok
 }
 
 // AttrTypeOf returns the type of an attribute of a component type, without
@@ -368,6 +394,7 @@ var globals = [...]AttrSpec{
 var table = [...]Component{
 	{Name: "tml", Group: "document", Doc: "The document root.", Content: ContentBlocks, Attrs: []AttrSpec{
 		{Name: "accent", Type: TAccent, Doc: "The accent: a role, or an ANSI slot such as slot:magenta."},
+		{Name: "keep", Type: TField, Doc: "The state keys that a program saves when they change and reads at the next start, such as todo or todo,done."},
 		{Name: "on-key", Type: TAction, Doc: "Runs on a key press no node took. event.key names the key."},
 		{Name: "state", Type: TObject, Doc: "The JSON state store. In TML text, a <state> element."},
 		{Name: "title", Type: TString, Doc: "The title on the frame."},
@@ -430,10 +457,11 @@ var table = [...]Component{
 	{Name: "kbd", Group: "inline", Doc: "A key name.", Content: ContentRaw, Inline: true},
 	{Name: "s", Group: "inline", Doc: "Strikethrough.", Content: ContentInline, Inline: true},
 	{Name: "u", Group: "inline", Doc: "Underline.", Content: ContentInline, Inline: true},
-	{Name: "data", Group: "data", Doc: "Fills a state path with the output of a command. It shows nothing. Only a file the person runs runs its commands.", Content: ContentNone, Block: true, Attrs: []AttrSpec{
+	{Name: "data", Group: "data", Doc: "Fills a state path with a file or with the output of a command. It shows nothing. Only a file the person runs reads files and runs commands, and the person allows each one first. Give file or cmd.", Content: ContentNone, Block: true, Attrs: []AttrSpec{
 		{Name: "bind", Type: TPath, Required: true, Doc: "The state path the output goes to."},
-		{Name: "cmd", Type: TString, Required: true, Doc: "The command, run by sh -c."},
-		{Name: "every", Type: TDuration, Doc: "Runs the command again after this much time, such as 5s."},
+		{Name: "cmd", Type: TString, Doc: "The command, run by sh -c."},
+		{Name: "every", Type: TDuration, Doc: "Runs the command or reads the file again after this much time, such as 5s."},
+		{Name: "file", Type: TString, Doc: "The file to read, with no command. A path that is not absolute starts in the folder where the app starts."},
 		{Name: "format", Type: TEnum, Enum: []string{"json", "lines", "csv", "text"}, Doc: "How to read the output: JSON, a list of lines, CSV rows as objects, or text. The default is text."},
 	}},
 	{Name: "column", Group: "data", Doc: "A column of a table.", Content: ContentNone, Attrs: []AttrSpec{

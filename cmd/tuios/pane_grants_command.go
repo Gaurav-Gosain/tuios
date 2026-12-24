@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -129,11 +130,15 @@ func runPaneGrants(jsonOutput bool) error {
 		DefaultGrants []string `json:"default_grants"`
 		RestartNeeded bool     `json:"restart_needed"`
 		WidenedNote   string   `json:"widened_note"`
+		LeadAnswers   []string `json:"lead_answers"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
 	fmt.Print(describePaneGrants(res.Pane, res.Window, res.Session, res.Grants, res.Explicit, res.Mode, res.DefaultGrants))
+	if len(res.LeadAnswers) > 0 {
+		fmt.Printf("It %s.\n", leadAnswerWords(res.LeadAnswers))
+	}
 	if res.RestartNeeded {
 		fmt.Println(restartNeededNote)
 	}
@@ -193,6 +198,7 @@ func runSetPaneGrants(sessionName, window string, grants []string, reset, jsonOu
 		Grants   []string `json:"grants"`
 		Explicit bool     `json:"explicit"`
 		Previous []string `json:"previous"`
+		Warning  string   `json:"warning"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
@@ -202,5 +208,12 @@ func runSetPaneGrants(sessionName, window string, grants []string, reset, jsonOu
 		what += ", the default"
 	}
 	fmt.Printf("Pane %s now holds %s (it held %s).\n", shortWindowID(res.Window), what, grantList(res.Previous))
+	printVerbWarning(res.Warning)
 	return nil
+}
+
+func printVerbWarning(text string) {
+	if text != "" {
+		fmt.Fprintln(os.Stderr, "Warning: "+plainLine(text))
+	}
 }

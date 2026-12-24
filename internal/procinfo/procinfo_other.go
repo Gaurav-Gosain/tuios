@@ -16,6 +16,9 @@ func PeerPID(net.Conn) int { return 0 }
 // StartTime cannot be read here.
 func StartTime(int) (uint64, bool) { return 0, false }
 
+// RunningStart is unavailable on this platform.
+func RunningStart(int) (uint64, bool) { return 0, false }
+
 // ParentPID cannot be read here.
 func ParentPID(int) (int, bool) { return 0, false }
 
@@ -36,3 +39,6 @@ func SessionMembers(int) []int { return nil }
 
 // RSS is not read here.
 func RSS(int) (int64, bool) { return 0, false }
+
+// ExeID is not read here.
+func ExeID(int) (FileID, bool) { return FileID{}, false }

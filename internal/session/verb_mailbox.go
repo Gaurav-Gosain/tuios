@@ -1,11 +1,13 @@
 package session
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -95,7 +97,7 @@ type AgentMessage struct {
 	To      string `json:"to,omitempty"`
 	ToLabel string `json:"to_label,omitempty"`
 	Subject string `json:"subject,omitempty"`
-	Text    string `json:"text"`
+	Text    string `json:"text" wire:"lines"`
 
 	// ReplyTo is the id of the message this one answers, zero when it answers
 	// nothing. It is what "acked" means between two agents: no transport
@@ -200,10 +202,10 @@ type AgentMessage struct {
 	ReleasedFrom uint64 `json:"released_from,omitempty"`
 }
 
-func (b *agentBus) takeHeld(session string, id uint64) (AgentMessage, bool) {
+func (b *agentBus) takeHeld(sid string, id uint64) (AgentMessage, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	mb, ok := b.boxes[session]
+	mb, ok := b.boxes[sid]
 	if !ok {
 		return AgentMessage{}, false
 	}
@@ -215,13 +217,16 @@ func (b *agentBus) takeHeld(session string, id uint64) (AgentMessage, bool) {
 	if m.ReadAt == 0 {
 		m.ReadAt = time.Now().UnixNano()
 	}
+	b.log.add(&logRow{Op: rowReleased, Session: mb.sid, IDs: []uint64{id}, At: m.ReadAt})
 	return *m, true
 }
 
 type agentBus struct {
-	mu     sync.Mutex
-	boxes  map[string]*agentMailbox
-	nextID uint64
+	deliveries deliveryStore
+	log        *messageLog
+	mu         sync.Mutex
+	boxes      map[string]*agentMailbox
+	nextID     uint64
 
 	asks map[string]map[string]int
 
@@ -231,6 +236,8 @@ type agentBus struct {
 }
 
 type agentMailbox struct {
+	sid               string
+	name              string
 	msgs              []*AgentMessage
 	bytes             int
 	evicted           uint64
@@ -253,33 +260,35 @@ func newAgentBus() *agentBus {
 	}
 }
 
-func (b *agentBus) box(session string) *agentMailbox {
-	mb := b.boxes[session]
-	if mb == nil {
-		mb = &agentMailbox{buckets: map[string]*sendBucket{}}
-		b.boxes[session] = mb
-	}
-	return mb
+func newMailbox(sid, name string) *agentMailbox {
+	return &agentMailbox{sid: sid, name: name, buckets: map[string]*sendBucket{}}
 }
 
-func (b *agentBus) forget(session string) {
+func (b *agentBus) box(sid string) *agentMailbox {
+	if mb := b.boxes[sid]; mb != nil {
+		return mb
+	}
+	return newMailbox("", "")
+}
+
+func (b *agentBus) forget(sid, name string) {
 	if b == nil {
 		return
 	}
 	b.mu.Lock()
-	delete(b.boxes, session)
+	b.dropBoxLocked(sid)
 	b.mu.Unlock()
-	b.forgetNotices(session, "")
-	b.archive.forget(session)
+	b.forgetNotices(sid, "")
+	b.archive.forget(name)
 }
 
-func (b *agentBus) forgetInbox(session, window string) {
+func (b *agentBus) forgetInbox(sid, window string) {
 	if b == nil || window == "" {
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	mb := b.boxes[session]
+	mb := b.boxes[sid]
 	if mb == nil {
 		return
 	}
@@ -399,24 +408,40 @@ func waitsToBeRead(m *AgentMessage) bool {
 	return m.Kind == agentMsgDirect && m.ReadAt == 0
 }
 
-func (b *agentBus) send(session string, m AgentMessage) AgentMessage {
+func (b *agentBus) send(sid string, m AgentMessage) (AgentMessage, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	mb := b.boxes[sid]
+	if mb == nil {
+		LogError("A message for session %q was not sent: the session has no mailbox", cmp.Or(m.Session, sid))
+		return AgentMessage{}, false
+	}
 	b.nextID++
 	m.ID = b.nextID
-	m.Session = session
+	m.Session = cmp.Or(m.Session, mb.name)
 	m.SentAt = time.Now().UnixNano()
-	mb := b.box(session)
 	m.ThreadID, m.ReplyToMissing = mb.threadFor(m.ID, m.ReplyTo)
-	stored := &m
-	b.archive.add(session, mb.append(stored))
-	return *stored
+	stored, saved := &m, m
+	b.archive.add(mb.name, mb.append(stored))
+	b.log.add(&logRow{Op: rowMail, Session: sid, Msg: &saved})
+	return *stored, true
 }
 
-func (b *agentBus) checkRate(session, sender string) bool {
+func (d *Daemon) sendMail(sess *Session, m AgentMessage) (AgentMessage, bool) {
+	m.Session = sess.Name()
+	return d.agents.send(sess.ID, m)
+}
+
+func noMailboxError(sess *Session) *verbError {
+	return hintedVerbError(ErrVerbInternal, "session "+strconv.Quote(sess.Name())+" has no mailbox, so the message was not sent", &VerbHint{
+		Detail: "This can happen while a session starts or ends. Send the message again.",
+	})
+}
+
+func (b *agentBus) checkRate(sid, sender string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.box(session).allow(sender, time.Now())
+	return b.box(sid).allow(sender, time.Now())
 }
 
 type readQuery struct {
@@ -441,18 +466,18 @@ type readResult struct {
 	EvictedUnread uint64
 }
 
-func (b *agentBus) read(session string, q readQuery) readResult {
-	res := b.collect(session, q)
+func (b *agentBus) read(sid string, q readQuery) readResult {
+	res := b.collect(sid, q)
 	for i := range res.Messages {
 		res.Messages[i].Attachments = resolveAttachments(res.Messages[i].Attachments)
 	}
 	return res
 }
 
-func (b *agentBus) collect(session string, q readQuery) readResult {
+func (b *agentBus) collect(sid string, q readQuery) readResult {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	mb := b.box(session)
+	mb := b.box(sid)
 
 	now := time.Now().UnixNano()
 	res := readResult{Evicted: mb.evicted}
@@ -499,6 +524,7 @@ func (b *agentBus) collect(session string, q readQuery) readResult {
 		picked = picked[len(picked)-limit:]
 	}
 
+	var read, seen []uint64
 	res.Messages = make([]AgentMessage, 0, len(picked))
 	for _, m := range picked {
 		out := *m
@@ -518,14 +544,22 @@ func (b *agentBus) collect(session string, q readQuery) readResult {
 					m.ReadAt = now
 					out.ReadAt = now
 					res.MarkedRead++
+					read = append(read, m.ID)
 				case q.markSeen && m.SeenAt == 0:
 					m.SeenAt = now
 					out.SeenAt = now
 					res.MarkedSeen++
+					seen = append(seen, m.ID)
 				}
 			}
 		}
 		res.Messages = append(res.Messages, out)
+	}
+	if len(read) > 0 {
+		b.log.add(&logRow{Op: rowRead, Session: mb.sid, IDs: read, At: now})
+	}
+	if len(seen) > 0 {
+		b.log.add(&logRow{Op: rowSeen, Session: mb.sid, IDs: seen, At: now})
 	}
 	return res
 }
@@ -544,10 +578,10 @@ func resolveAttachments(in []AgentAttachment) []AgentAttachment {
 	return out
 }
 
-func (b *agentBus) linkQueued(session string) (unread, notices int) {
+func (b *agentBus) linkQueued(sid string) (unread, notices int) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for _, m := range b.box(session).msgs {
+	for _, m := range b.box(sid).msgs {
 		if m.Origin != AgentOriginLink {
 			continue
 		}
@@ -563,14 +597,14 @@ func (b *agentBus) linkQueued(session string) (unread, notices int) {
 	return unread, notices
 }
 
-func (b *agentBus) unreadCounts(session string) map[string]int {
+func (b *agentBus) unreadCounts(sid string) map[string]int {
 	counts := map[string]int{}
 	if b == nil {
 		return counts
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for _, m := range b.box(session).msgs {
+	for _, m := range b.box(sid).msgs {
 		if m.Kind == agentMsgDirect && m.ReadAt == 0 && m.To != "" {
 			counts[m.To]++
 		}
@@ -578,14 +612,14 @@ func (b *agentBus) unreadCounts(session string) map[string]int {
 	return counts
 }
 
-func (b *agentBus) seenCounts(session string) map[string]int {
+func (b *agentBus) seenCounts(sid string) map[string]int {
 	counts := map[string]int{}
 	if b == nil {
 		return counts
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for _, m := range b.box(session).msgs {
+	for _, m := range b.box(sid).msgs {
 		if m.Kind == agentMsgDirect && m.ReadAt == 0 && m.SeenAt != 0 && m.To != "" {
 			counts[m.To]++
 		}
@@ -593,11 +627,11 @@ func (b *agentBus) seenCounts(session string) map[string]int {
 	return counts
 }
 
-func (b *agentBus) threadSeen(session, inbox string, thread uint64) int {
+func (b *agentBus) threadSeen(sid, inbox string, thread uint64) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	n := 0
-	for _, m := range b.box(session).msgs {
+	for _, m := range b.box(sid).msgs {
 		if m.ThreadID == thread && m.Kind == agentMsgDirect && m.To == inbox && m.ReadAt == 0 && m.SeenAt != 0 {
 			n++
 		}
@@ -611,10 +645,10 @@ func (b *agentBus) highestID() uint64 {
 	return b.nextID
 }
 
-func (b *agentBus) newerThan(session string, baseline, thread uint64) (AgentMessage, bool) {
+func (b *agentBus) newerThan(sid string, baseline, thread uint64) (AgentMessage, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for _, m := range b.box(session).msgs {
+	for _, m := range b.box(sid).msgs {
 		if thread != 0 && m.ThreadID != thread {
 			continue
 		}
@@ -625,10 +659,10 @@ func (b *agentBus) newerThan(session string, baseline, thread uint64) (AgentMess
 	return AgentMessage{}, false
 }
 
-func (b *agentBus) firstUnread(session, inbox string, thread uint64) (AgentMessage, bool) {
+func (b *agentBus) firstUnread(sid, inbox string, thread uint64) (AgentMessage, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for _, m := range b.box(session).msgs {
+	for _, m := range b.box(sid).msgs {
 		if thread != 0 && m.ThreadID != thread {
 			continue
 		}
@@ -661,13 +695,13 @@ func (mb *agentMailbox) threadFor(id, replyTo uint64) (uint64, bool) {
 	return replyTo, true
 }
 
-func (b *agentBus) resolveThread(session string, id uint64) uint64 {
+func (b *agentBus) resolveThread(sid string, id uint64) uint64 {
 	if id == 0 {
 		return 0
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	mb := b.box(session)
+	mb := b.box(sid)
 	if m := mb.find(id); m != nil {
 		return m.ThreadID
 	}
@@ -795,23 +829,23 @@ func mediaTypeFor(path string) string {
 	}
 }
 
-func (b *agentBus) rename(old, newName string) {
-	if b == nil || old == newName {
-		return
+func (b *agentBus) rename(sid, name string) {
+	a := &b.archive
+	a.wmu.Lock()
+	defer a.wmu.Unlock()
+	b.mu.Lock()
+	mb, old := b.boxes[sid], ""
+	if mb != nil {
+		old, mb.name = mb.name, name
 	}
-	defer b.archive.rename(old, newName)
+	b.mu.Unlock()
+	if mb != nil && old != name {
+		a.renameLocked(old, name)
+	}
+}
+
+func (b *agentBus) nameOf(sid string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if mb := b.boxes[old]; mb != nil {
-		delete(b.boxes, old)
-		if b.boxes[newName] == nil {
-			b.boxes[newName] = mb
-		}
-	}
-	for w, m := range b.noticed {
-		if m.session == old {
-			m.session = newName
-			b.noticed[w] = m
-		}
-	}
+	return b.box(sid).name
 }

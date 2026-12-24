@@ -14,6 +14,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/framecache"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
@@ -159,6 +160,9 @@ func (f *hostFleet) reconcile(names, reset []string) {
 	f.mu.Unlock()
 	for _, name := range dropped {
 		f.d.attention.hostDrop(name, AttentionClosedHostRemoved)
+		if !slices.Contains(names, name) {
+			framecache.RemoveHost(name)
+		}
 	}
 }
 

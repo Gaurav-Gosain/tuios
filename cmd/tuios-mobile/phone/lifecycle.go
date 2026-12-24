@@ -138,7 +138,7 @@ func (a *App) dismiss(r Row) {
 }
 
 func canDismiss(it *dc.AttentionItem) bool {
-	return it != nil && !appui.Answerable(it) && it.Kind != dc.AttentionOutbox
+	return it != nil && (!heldItem(it) || isAsk(it)) && it.Kind != dc.AttentionOutbox
 }
 
 func stateKey(machine, session, window string) string {
@@ -159,7 +159,7 @@ func (a *App) inboxNow(filter string) Inbox {
 
 func (a *App) sheetActions(c *ui.Context, s *Style, r Row) {
 	it := r.Item
-	snooze := appui.Snoozable(it) && !appui.Answerable(it)
+	snooze := appui.Snoozable(it) && !heldItem(it)
 	wake := it != nil && it.SnoozedUntil != 0
 	dismiss := canDismiss(it)
 	if !snooze && !wake && !dismiss {
@@ -168,17 +168,17 @@ func (a *App) sheetActions(c *ui.Context, s *Style, r Row) {
 	picking := snooze && a.snoozePick == r.Key()
 	ui.Column(c.Key("actions")).Gap(10).Children(func() {
 		ui.Row(c).Gap(10).Wrap().Children(func() {
-			if snooze && s.Pill(c.Key("snooze"), "Snooze", btnSecondary, 44).Grow(1).Basis(0).Clicked() {
+			if snooze && s.Pill(c.Key("snooze"), "Snooze", btnSecondary, 48).Grow(1).Basis(0).Clicked() {
 				if picking {
 					a.snoozePick = ""
 				} else {
 					a.snoozePick = r.Key()
 				}
 			}
-			if wake && s.Pill(c.Key("wake"), "Wake", btnSecondary, 44).Grow(1).Basis(0).Clicked() {
+			if wake && s.Pill(c.Key("wake"), "Wake", btnSecondary, 48).Grow(1).Basis(0).Clicked() {
 				a.wake(r)
 			}
-			if dismiss && s.Pill(c.Key("dismiss"), "Dismiss", btnSecondary, 44).Grow(1).Basis(0).Clicked() {
+			if dismiss && s.Pill(c.Key("dismiss"), "Dismiss", btnSecondary, 48).Grow(1).Basis(0).Clicked() {
 				a.dismiss(r)
 			}
 		})
@@ -191,7 +191,7 @@ func (a *App) sheetActions(c *ui.Context, s *Style, r Row) {
 				if ch.params(a.now())["until_change"] != nil && it.Window == "" {
 					continue
 				}
-				if s.Pill(c.Key(ch.label), ch.label, btnSecondary, 40).Clicked() {
+				if s.Pill(c.Key(ch.label), ch.label, btnSecondary, 48).Clicked() {
 					a.snooze(r, ch)
 				}
 			}
@@ -225,9 +225,9 @@ func (a *App) undoView(c *ui.Context, s *Style) bool {
 	ui.Overlay(c, func() {
 		w, h := c.Size()
 		ui.Box(c.Key("undo")).Absolute().Left(20).Top(h - 148).Width(w - 40).Center().Children(func() {
-			ui.Row(c).Padding(6, 6, 6, 18).Gap(12).Radius(26).Background(s.PrimBg).AlignItems(ui.Center).MaxWidth(min(w-40, 520)).Children(func() {
+			ui.Row(c).Padding(4, 4, 4, 20).Gap(12).Radius(28).Background(s.PrimBg).AlignItems(ui.Center).MaxWidth(min(w-40, 520)).Children(func() {
 				s.Txt(c, u.text, s.Type.RowLine, s.PrimFg).Wrap().Grow(1).Basis(0)
-				b := ui.ButtonBase(c.Key("undo-btn")).Height(40).PaddingX(16).Radius(20).Background(ui.Color{R: s.PrimFg.R, G: s.PrimFg.G, B: s.PrimFg.B, A: 30}).Center().Label("Undo").Children(func() {
+				b := ui.ButtonBase(c.Key("undo-btn")).Height(48).PaddingX(18).Radius(24).Background(ui.Color{R: s.PrimFg.R, G: s.PrimFg.G, B: s.PrimFg.B, A: 30}).Center().Label("Undo").Children(func() {
 					s.Txt(c, "Undo", appui.Font{Size: 15, Line: 20, Weight: 500}, s.PrimFg)
 				})
 				if b.Clicked() {

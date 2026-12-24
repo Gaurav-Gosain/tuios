@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
 // Hooks across a live handoff. A hook runs as a child of the daemon, and one
@@ -36,11 +38,11 @@ func defunctChildren(t *testing.T, pid int) []string {
 //   - "exec": the handoff goes through. Once the hook would have ended, the
 //     daemon must have no zombie child, and the hook must not have run.
 //   - "put back": the binary is replaced in the hold, so the handoff is put
-//     back. The held hook must run then.
+//     back. The switch and its hook must run then.
 //
 // How it could pass wrongly: the switch could be answered by the new image,
-// whose hook is its own child and is waited for. The test checks the old
-// image answered it.
+// whose hook is its own child and is waited for. The test checks how the
+// switch ended: refused by the old image, or answered after the put-back.
 func TestHandoffHoldsHooks(t *testing.T) {
 	requireReal(t, "live upgrade execs a new binary")
 	for _, tc := range []struct {
@@ -61,16 +63,19 @@ func TestHandoffHoldsHooks(t *testing.T) {
 				params["binary"] = second
 			}
 
-			early := dialEarly(t, base)
+			early := rawCaller(t, base)
 			img := helloImage(t, base)
 			_ = mustCall(t, base, "test-handoff", params)
-			if _, err := early.Call("select-workspace", map[string]any{"session": sess, "workspace": 2}); err != nil {
-				t.Fatalf("switch workspace in the hold: %v", err)
-			}
-			inHold := answeredBy(t, early) == img.Instance
+			switched := inBackground(func() string {
+				return early("select-workspace", map[string]any{"session": sess, "workspace": 2})
+			})
+			want := session.ErrVerbUpgradeTryAgain
 			if tc.putBack {
+				pause(t, "nothing on screen says the switch waits at the daemon", 300*time.Millisecond)
 				replaceWithNonTuios(t, second)
+				want = "ok"
 			}
+			ended := switched()
 			time.Sleep(5 * time.Second)
 			var ran []byte
 			for deadline := time.Now().Add(5 * time.Second); tc.putBack && len(ran) == 0 && time.Now().Before(deadline); {
@@ -82,11 +87,11 @@ func TestHandoffHoldsHooks(t *testing.T) {
 			ran, _ = os.ReadFile(mark)
 
 			writeHandoffArtifact(t, map[string]any{
-				"instance_before": img.Instance, "instance_after": after.Instance, "switch_in_hold": inHold,
+				"instance_before": img.Instance, "instance_after": after.Instance, "switch_in_hold": ended,
 				"defunct": zombies, "hook_output": string(ran),
 			})
-			if !inHold {
-				t.Fatalf("the switch was answered by the new image, so the test exercised nothing")
+			if ended != want {
+				t.Fatalf("ASSERTION: the switch in the hold ended with %q, want %q", ended, want)
 			}
 			if after.PID != img.PID {
 				t.Fatalf("the daemon's pid changed from %d to %d", img.PID, after.PID)

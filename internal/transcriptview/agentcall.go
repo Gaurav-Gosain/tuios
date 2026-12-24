@@ -99,10 +99,10 @@ var talkSpecs = map[string]callSpec{
 	"ask-human": {CallAskHuman, flagSet("session=", "window=", "option=", "timeout=", "no-wait", "request-id=", "json"),
 		map[byte]string{'s': "session", 'w': "window", 'o': "option", 'h': "help"}},
 	"start-agent": {CallStart, flagSet("session=", "name=", "cwd=", "repo=", "clone", "workspace=", "focus", "prompt=", "parent=",
-		"model=", "effort=", "permission-mode=", "task=", "protocol=", "ready-timeout=", "env=", "grants=", "preset=", "print-id",
-		"no-wait", "json"), map[byte]string{'s': "session", 'h': "help"}},
+		"model=", "effort=", "permission-mode=", "task=", "protocol=", "ready-timeout=", "env=", "grants=", "preset=", "low-memory", "print-id",
+		"no-wait", "force", "news=", "json"), map[byte]string{'s': "session", 'h': "help"}},
 	"delegate": {CallDelegate, flagSet("session=", "agent=", "role=", "isolation=", "name=", "cwd=", "parent=", "wait=",
-		"ready-timeout=", "env=", "grants=", "json"), map[byte]string{'s': "session", 'h': "help"}},
+		"ready-timeout=", "env=", "grants=", "low-memory", "json"), map[byte]string{'s': "session", 'h': "help"}},
 	"queue": {CallQueue, flagSet("session=", "window=", "json"), sw},
 }
 

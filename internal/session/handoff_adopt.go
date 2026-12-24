@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -28,6 +29,7 @@ import (
 // image ran, which adopts the panes as it wrote them. See adoptFallback.
 func (d *Daemon) RunAdopted(fd int) error {
 	InstallDaemonLogging(d.foreground, d.logFile)
+	defer flushDaemonLog()
 	LogBasic("Daemon %s adopting its predecessor's panes (pid %d)", d.version, os.Getpid())
 	handoffTestCrash(crashAtStart)
 	kept, err := keptDescriptors()
@@ -93,8 +95,14 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 		d.manager.paneTokenKey = m.Daemon.PaneTokenKey
 	}
 	d.events.restore(m.Daemon.Events)
-	d.agents.restore(m.Daemon.Mail)
+	ids := make(map[string]string, len(m.Sessions))
+	for _, s := range m.Sessions {
+		ids[s.State.Name] = s.ID
+	}
+	d.agents.restore(m.Daemon.Mail, ids)
 	d.restoreHolds(m.Daemon.Holds)
+	d.queue.restore(m.Daemon.Queue)
+	d.restoreBuffers(m.Daemon.Buffers)
 	d.restoreWindowRecords(m.Daemon)
 	listeners := map[string]net.Listener{}
 	var inherited []*os.File
@@ -120,11 +128,15 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 		lock := adoptedFile(m.Daemon.LockFD, startLockPath(socketPath))
 		fb.keep(lock)
 		d.startLock = lock
+		d.writeStartOwner(socketPath)
 	}
 
 	d.listener = listeners["main"]
 	d.linkListener = listeners["link"]
 	d.linkHumanListener = listeners["link-human"]
+	if err := claimListener(d.listener); err != nil {
+		LogError("Live upgrade: claiming the socket: %v", err)
+	}
 	if err := d.writePidFile(); err != nil {
 		LogError("Live upgrade: writing the pid file: %v", err)
 	}
@@ -174,6 +186,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 		select {}
 	}
 	setProcessName(filepath.Base(os.Args[0]))
+	d.readAccess(true)
 	for _, p := range started {
 		p.startPTY()
 	}
@@ -193,11 +206,17 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 		d.remoteHolds.note(h.Window, remoteHold{host: h.Host, session: h.Session, id: h.ID}, true)
 	}
 	d.checkRestoredHolds()
-	d.loadStores(true)
+	d.loadStores(&m.Daemon)
+	d.syncInheritedSaves()
 	d.prevMu.Lock()
 	defer d.prevMu.Unlock()
 	d.serve()
+	d.plugins.refreshDock()
 	d.resumeDelegations()
+	d.resumeQueues()
+	for i, w := range m.Daemon.MailWakes {
+		m.Daemon.MailWakes[i].SID = cmp.Or(w.SID, ids[w.Session])
+	}
 	d.restoreMailWakes(m.Daemon.MailWakes)
 	state := "upgraded"
 	if stats.Fallback {
@@ -316,6 +335,7 @@ func checkAdoptable(m *handoffManifest) error {
 
 func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adoptFallback) ([]*PTY, []func(), error) {
 	st := rec.State
+	cleanResumeState(st)
 	width, height := st.Width, st.Height
 	if width <= 0 {
 		width = 80
@@ -358,8 +378,7 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
 		var closeWindow func(ptyID string)
 		switch {
-		case p.KeepOpen:
-			onExit = nil
+		case p.Agent != nil || p.KeepOpen:
 		case p.CloseOnExit:
 			closeWindow = func(ptyID string) { d.closeWindowOfPTY(sess, ptyID, false) }
 		case w.Popup && !w.Scratch:
@@ -367,8 +386,9 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		}
 		if closeWindow != nil {
 			onExit = func(ptyID string) {
-				d.notifyPTYClosed(sessionID, ptyID)
-				closeWindow(ptyID)
+				if d.notifyPTYClosed(sessionID, ptyID) {
+					closeWindow(ptyID)
+				}
 			}
 		}
 		if d.paneProtocol(w.ID) != "" {
@@ -386,12 +406,20 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		}
 		fb.keep(pty.pty)
 		out = append(out, pty)
-		if p.Exited && closeWindow != nil {
-			ptyID := p.ID
-			closes = append(closes, func() { closeWindow(ptyID) })
+		if p.Exited && (p.ExitSignal > 0 && w.AgentSessionID != "" || pty.staysOpen() && p.Agent != nil) {
+			closes = append(closes, func() { d.keepEndedAgent(sess, pty, false) })
+		} else if p.Exited && closeWindow != nil {
+			closes = append(closes, func() { closeWindow(p.ID) })
 		}
 	}
 	sess.adoptState(st, rec)
+	for _, w := range st.Windows {
+		if w.AgentState == AgentStateUnknown && w.AgentHarness == "antigravity" {
+			if sum, ok := ProgramStatusSummary(w.ProgramStatus); ok && sum.Kind == "auth" {
+				sess.applyProgramStatus(w.ID, w.PTYID, !d.agentsOff.Load(), d.agentMatcher.isHarnessID)
+			}
+		}
+	}
 	return out, closes, nil
 }
 
@@ -400,12 +428,14 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 	if err != nil {
 		return nil, err
 	}
+	rawLog := newPTYLogger(rec.ID)
 	s.ptysMu.Lock()
 	defer s.ptysMu.Unlock()
 
 	if s.config != nil && s.config.grants != nil && w.ID != "" {
 		table := s.config.grants
 		table.add(w.ID, rec.ID, s.Name(), savedGrants(w.Grants))
+		table.setLead(w.ID, savedLeadKinds(w.LeadAnswers))
 		exit := onExit
 		onExit = func(ptyID string) {
 			table.remove(w.ID, ptyID)
@@ -416,11 +446,19 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	sp := ptySpawn{windowID: w.ID, onExit: onExit, workspace: w.Workspace, keepOpen: rec.KeepOpen && !rec.Exited, closeOnExit: rec.CloseOnExit}
+	sp := ptySpawn{windowID: w.ID, onExit: onExit, workspace: w.Workspace, keepOpen: rec.KeepOpen && !rec.Exited, direct: rec.Agent, closeOnExit: rec.CloseOnExit}
 	pty := s.installPTY(ctx, cancel, rec.ID, master, nil, rec.Width, rec.Height, sp, terminal)
+	pty.rawLog = rawLog
 	pty.spawnW, pty.spawnH = rec.SpawnW, rec.SpawnH
+	pty.streamMu.Lock()
+	pty.askedW, pty.askedH = rec.AskedW, rec.AskedH
+	pty.streamMu.Unlock()
 	pty.restoreLive(rec.Live)
 	if rec.Exited {
+		if n := pty.keepOpen; n != nil {
+			n.once.Do(func() { close(n.shown) })
+			n.exitOnce.Do(func() { close(n.exit) })
+		}
 		pty.exitedMu.Lock()
 		pty.exited, pty.exitCode = true, rec.ExitCode
 		pty.exitedMu.Unlock()
@@ -437,6 +475,29 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 	st.Name = s.Name()
 	s.state = st
 	s.publishTabKeys(st.WorkspaceTabKeys)
+	for _, w := range st.Windows {
+		a, ok := rec.Agents[w.ID]
+		if !ok {
+			continue
+		}
+		if a.Source != "" {
+			s.setAgentClaim(w.ID, agentClaim{source: a.Source, harness: w.AgentHarness, auto: a.Auto, sawProcess: a.SawProcess})
+		}
+		if a.PID > 1 || a.Gone {
+			h := harnessProc{pid: a.PID, start: a.Start, timed: a.Timed, gone: a.Gone}
+			h.exe.Dev, h.exe.Ino = a.Dev, a.Ino
+			if s.agentHarnessPIDs == nil {
+				s.agentHarnessPIDs = make(map[string]harnessProc)
+			}
+			s.agentHarnessPIDs[w.ID] = h
+		}
+		if a.SharedOwner != "" {
+			if s.agentSharedGuards == nil {
+				s.agentSharedGuards = make(map[string]sharedGuard)
+			}
+			s.agentSharedGuards[w.ID] = sharedGuard{harness: a.SharedHarness, owner: a.SharedOwner, history: a.History}
+		}
+	}
 	s.returnTo = maps.Clone(rec.ReturnTo)
 	s.workspaceTrail = slices.Clone(rec.WorkspaceTrail)
 	s.noteStateChangeLocked()

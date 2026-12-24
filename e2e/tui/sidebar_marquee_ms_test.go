@@ -36,7 +36,7 @@ func TestSidebarMarqueeTimingIsAnOption(t *testing.T) {
 			if out, err := tuiosCLI(t, base, "set-window", "-s", "mq", "--name", name); err != nil {
 				t.Fatalf("name: %v\n%s", err, out)
 			}
-			term := startIn(t, base, startOpts{cols: 120, rows: 40, args: []string{"attach", "mq"}})
+			term := startIn(t, base, startOpts{cols: 120, rows: 40, args: []string{"attach", "mq"}, animations: true})
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
 				return strings.Contains(s.Text(), "marquee-row")
 			}, bootTimeout); err != nil {

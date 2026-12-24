@@ -24,8 +24,9 @@ var (
 
 func ansiTable() []uint8 {
 	ansiOnce.Do(func() {
+		tl := toLinearTable()
 		for i, c := range vga16 {
-			ansiLab[i] = linearToOKLab(toLinear[c.R], toLinear[c.G], toLinear[c.B])
+			ansiLab[i] = linearToOKLab(tl[c.R], tl[c.G], tl[c.B])
 		}
 		dist := func(a, b [3]float32) float32 {
 			d0, d1, d2 := a[0]-b[0], a[1]-b[1], a[2]-b[2]
@@ -43,7 +44,7 @@ func ansiTable() []uint8 {
 		ansiLUT = make([]uint8, 1<<15)
 		for i := range ansiLUT {
 			r, g, b := uint8(i>>10)<<3|4, uint8(i>>5&31)<<3|4, uint8(i&31)<<3|4
-			lab := linearToOKLab(toLinear[r], toLinear[g], toLinear[b])
+			lab := linearToOKLab(tl[r], tl[g], tl[b])
 			best, bestD := 0, float32(math.MaxFloat32)
 			for j := range 16 {
 				if d := dist(lab, ansiLab[j]); d < bestD {

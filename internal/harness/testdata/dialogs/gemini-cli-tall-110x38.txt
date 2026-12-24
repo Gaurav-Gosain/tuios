@@ -1,0 +1,37 @@
+1. Ask questions, edit files, or run commands.
+2. Be specific for the best results.
+3. Create GEMINI.md files to customize your interactions with Gemini.
+4. /help for more information.
+
+> question
+
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ?  Shell touch one.txt: line 1: line 2: line 3: line 4: line 5: line 6: line 7: line 8: line 9: line 10… ← │
+│                                                                                                            │
+│ ... first 49 lines hidden ...                                                                              │
+│ : line 49                                                                                                  │
+│ : line 50                                                                                                  │
+│ : line 51                                                                                                  │
+│ : line 52                                                                                                  │
+│ : line 53                                                                                                  │
+│ : line 54                                                                                                  │
+│ : line 55                                                                                                  │
+│ : line 56                                                                                                  │
+│ : line 57                                                                                                  │
+│ : line 58                                                                                                  │
+│ : line 59                                                                                                  │
+│ : line 60                                                                                                  │
+│ : end                                                                                                      │
+│                                                                                                            │
+│ Allow execution of: 'touch, :'?                                                                            │
+│                                                                                                            │
+│ ● 1. Yes, allow once                                                                                       │
+│   2. Yes, allow always ...                                                                                 │
+│   3. No, suggest changes (esc)                                                                             │
+│                                                                                                            │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+Press ctrl-s to show more lines
+⠏ Waiting for user confirmation...
+
+
+ /home/.../rec/work                 no sandbox (see /docs)                 auto | ✖ 1 error (F12 for details)

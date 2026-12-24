@@ -24,8 +24,8 @@ The `justfile` at the root holds the dev commands. Install [just](https://just.s
 
 | Recipe | What it does |
 |--------|--------------|
-| `just build` | Builds `tuios` and `tuios-web` into `.dev/bin`, stamped `dev+COMMIT`. |
-| `just install` | Installs both to `~/.local/bin` and keeps the old ones as `.bak`. |
+| `just build` | Builds `tuios`, `tuios-web` and `tml-runner` into `.dev/bin`, stamped `dev+COMMIT`. |
+| `just install` | Installs all three to `~/.local/bin` and keeps the old ones as `.bak`. |
 | `just deploy [host...]` | Installs this checkout here and on the `[hosts]` hosts, and restarts old daemons. The restart ends the programs in their panes. |
 | `just restart` | Restarts the live daemon. This ends the programs in every pane. |
 | `just sandbox [args]` | Runs tuios against a throwaway daemon. It does not touch your own daemon. |

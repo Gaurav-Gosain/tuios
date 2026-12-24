@@ -15,7 +15,7 @@ const overlayKindRestart = "restartdaemon"
 const restartInnerWidth = 66
 
 func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindRestart)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(restartInnerWidth, m.modalRoomWidth())
 	r := &m.restart
@@ -115,6 +115,7 @@ func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
 
 	content, geo := overlay.Dialog{
 		Title: "Restart the daemon",
+		Room:  m.askPanelRoom(),
 		Width: width,
 		Body:  strings.Join(body, "\n"),
 		Hints: hints,
@@ -127,7 +128,7 @@ func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
 		if r.phase != restartConfirm {
 			idx = RestartRowCancel
 		}
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: idx})
+		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: idx, Focus: i == r.list.Cursor})
 	}
 	return content, geo, hits
 }

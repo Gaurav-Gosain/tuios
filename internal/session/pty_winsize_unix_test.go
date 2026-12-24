@@ -112,13 +112,16 @@ func waitKernelCells(t *testing.T, p *PTY, cols, rows uint16) *unix.Winsize {
 func putBackPane(t *testing.T, script string, rows, cols int) (*PTY, *outputTap, *strings.Builder) {
 	t.Helper()
 	_, sess := newTestDaemonSession(t)
-	pty, err := sess.createPTY(40, 12, ptySpawn{windowID: "w-put-back", command: []string{"/bin/sh", "-c", script},
+	pty, err := sess.createPTY(40, 12, ptySpawn{windowID: "w-put-back", command: []string{"/bin/sh", "-c", "read go; " + script},
 		env: []string{"ROWS=" + strconv.Itoa(rows), "COLS=" + strconv.Itoa(cols)}})
 	if err != nil {
 		t.Fatalf("createPTY: %v", err)
 	}
 	tap := pty.addOutputTap()
 	seen := &strings.Builder{}
+	if _, err := pty.Write([]byte("\n")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
 	waitOutput(t, tap, seen, "READY")
 	if err := pty.Resize(50, 10); err != nil {
 		t.Fatalf("Resize: %v", err)

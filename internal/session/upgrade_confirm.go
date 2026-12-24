@@ -162,5 +162,5 @@ func (a *attentionStore) askIsUpgrade(requestID string) bool {
 		return false
 	}
 	it, ok := a.items[h.itemID]
-	return ok && (it.Upgrade != nil || it.Plugin != nil)
+	return ok && (it.Upgrade != nil || it.Plugin != nil || it.Access != nil)
 }

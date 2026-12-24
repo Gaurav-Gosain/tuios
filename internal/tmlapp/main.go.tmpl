@@ -1,0 +1,21 @@
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"os"
+)
+
+//go:embed design.tml
+var design []byte
+
+func main() {
+	os.Exit(Run(design, onClose))
+}
+
+// Add your code here. For example, this button calls onClose with "save".
+// <button on-press="close('save')">Save</button>
+func onClose(value json.RawMessage) {
+	fmt.Println(string(value))
+}

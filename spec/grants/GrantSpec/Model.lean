@@ -508,6 +508,16 @@ def State.grantGate (s : State) (pa : PaneAuth) (verb : String) : Except Refusal
     else if !g.write && !g.fan then .error .forbidden
     else .ok (.reach (s.writeReach pa))
 
+/-- leadRespondParams: a respond to a pane that the caller started, while that
+pane waits on an approval. Only the person answers it, also when the caller
+holds respond. What the person let a lead answer (lead_answers.go) is out of
+the model, so no pane here has it. -/
+def State.ownChildApproval (s : State) (pa : PaneAuth) (verb : String) (t : Target) : Bool :=
+  verb == "respond" && t.window != "" &&
+    (match (s.targetSession pa t.session).bind (fun x => s.paneIn? x.name t.window) with
+     | some p => p.id != pa.window && p.link.isSome && p.startedBy == pa.window && p.needsInput && p.approval
+     | none => false)
+
 /-- checkGrants: a call from a pane, held to what the pane holds. -/
 def State.checkGrants (s : State) (c : Caller) (verb : String) (t : Target) : Except Refusal Target :=
   match s.auth c with
@@ -528,7 +538,7 @@ def State.checkGrants (s : State) (c : Caller) (verb : String) (t : Target) : Ex
           | .error d => .error d
           | .ok .pass => .ok t
           | .ok (.reach f) =>
-            if pa.session = "" then .error .forbidden
+            if pa.session = "" ∨ s.ownChildApproval pa verb t = true then .error .forbidden
             else match holdToPane verb (verbInfo verb).grant t pa.session pa.window f with
               | .error d => .error d
               | .ok t' => if typingVerb verb then s.holdTyping pa verb t' else .ok t'

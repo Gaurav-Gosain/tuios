@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -1549,6 +1550,7 @@ func hostPictures(t *testing.T, stream []byte) []shot.Image {
 	decoded := map[uint32]image.Image{}
 	live := map[gfxKey]placed{}
 	arriving := map[uint32]bool{}
+	keysOf := map[uint32]map[string]string{}
 	var sending uint32
 	for _, m := range placedAPC.FindAllSubmatch(stream, -1) {
 		if bytes.Equal(m[0], []byte("\x1b[2J")) {
@@ -1562,6 +1564,7 @@ func hostPictures(t *testing.T, stream []byte) []shot.Image {
 		switch p["a"] {
 		case "t", "T":
 			sending = id
+			keysOf[id] = p
 			data[id] = append([]byte(nil), m[4]...)
 			delete(decoded, id)
 			arriving[id] = p["m"] == "1"
@@ -1607,7 +1610,11 @@ func hostPictures(t *testing.T, stream []byte) []shot.Image {
 		if !ok {
 			raw, err := base64.StdEncoding.DecodeString(string(data[k.img]))
 			if err == nil {
-				img, err = png.Decode(bytes.NewReader(raw))
+				if p := keysOf[k.img]; p["t"] == "t" || p["t"] == "f" {
+					img, err = decodeHostPicture(raw, p)
+				} else if img = decodeKitty(p, raw); img == nil {
+					err = errors.New("not a picture in the format its keys name")
+				}
 			}
 			if err != nil {
 				t.Errorf("ASSERTION: image %d is placed but its picture does not decode: %v", k.img, err)
@@ -1623,6 +1630,26 @@ func hostPictures(t *testing.T, stream []byte) []shot.Image {
 		out = append(out, shot.Image{Pixels: img, Col: pl.col, Row: pl.row, Cols: pl.cols, Rows: pl.rows})
 	}
 	return out
+}
+
+func decodeHostPicture(raw []byte, p map[string]string) (image.Image, error) {
+	if p["t"] != "t" && p["t"] != "f" {
+		return png.Decode(bytes.NewReader(raw))
+	}
+	b, err := os.ReadFile(string(raw))
+	if err != nil {
+		return nil, err
+	}
+	w, _ := strconv.Atoi(p["s"])
+	h, _ := strconv.Atoi(p["v"])
+	if p["f"] != "24" || w <= 0 || h <= 0 || len(b) < w*h*3 {
+		return nil, fmt.Errorf("a file picture with f=%s s=%d v=%d has %d bytes", p["f"], w, h, len(b))
+	}
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i := range w * h {
+		img.Pix[i*4], img.Pix[i*4+1], img.Pix[i*4+2], img.Pix[i*4+3] = b[i*3], b[i*3+1], b[i*3+2], 0xff
+	}
+	return img, nil
 }
 
 func pictureSize(stream []byte, id string) (w, h int) {

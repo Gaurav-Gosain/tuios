@@ -172,6 +172,10 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 	labels := !ck.stacked && level < ckHeadNoLabels
 	iconNew := ck.narrow || level >= ckHeadIconNew
 	counts := !ck.narrow && level < ckHeadNoCounts
+	belowControls := ownControls && a.win != nil && controlsW() > 0 && a.side.rowW > 0 && a.side.rowW < 380
+	if belowControls {
+		ui.Box(c).Height(headerH - 8).Shrink(0).DragWindow()
+	}
 	hr := ui.Row(c.Key("ck-head")).Height(headerH).Shrink(0).AlignItems(ui.Center).Gap(sp3).Padding(0, ckHeadPadR, 0, a.chrome.headerPad).DragWindow()
 	var title, mid, end ui.Rect
 	hr.Children(func() {
@@ -244,7 +248,9 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 				a.newAgent()
 			}
 			iconButton(c, "ck-close", closeIcon, a.tip(locales.CockpitClose(), "agents.toggle"), pal, a.closeCockpit)
-			a.controlsRoom(c, 0)
+			if !belowControls {
+				a.controlsRoom(c, 0)
+			}
 		})
 	})
 	room := a.side.rowW
@@ -324,7 +330,7 @@ func (a *App) cockpitFleet(c *ui.Context, pal *palette, width float32, shown boo
 			return
 		}
 		a.ckBulkBar(c, pal)
-		a.ckFilterBar(c, pal)
+		a.ckFilterBar(c, pal, width)
 		ui.Scroll(c.Key("rows")).Grow(1).Padding(0, 8, 12, 8).Children(func() {
 			for _, r := range ck.rows {
 				switch r.kind {
@@ -389,14 +395,18 @@ func ckGroupDot(pal *palette, g int) (ui.Color, bool) {
 	return ui.Color{}, false
 }
 
-func (a *App) ckFilterBar(c *ui.Context, pal *palette) {
+func (a *App) ckFilterBar(c *ui.Context, pal *palette, width float32) {
 	ck := &a.ck
 	all := 0
 	for _, n := range ck.groupN {
 		all += n
 	}
+	pad, gap := float32(10), float32(6)
+	if width > 0 && width < 290 {
+		pad, gap = 4, 3
+	}
 	seg := func(key, label string, n int, on bool, count ui.Color, pick func()) {
-		b := ui.ButtonBase(c.Key(key)).Height(26).Padding(0, 10).Gap(6).Radius(6).AlignItems(ui.Center).Shrink(0).Label(label)
+		b := ui.ButtonBase(c.Key(key)).Height(26).Padding(0, pad).Gap(gap).Radius(6).AlignItems(ui.Center).Shrink(0).Label(label)
 		switch {
 		case on:
 			b.Background(pal.control)
@@ -417,7 +427,7 @@ func (a *App) ckFilterBar(c *ui.Context, pal *palette) {
 		}
 	}
 	ui.Row(c.Key("ck-filter")).Shrink(0).Padding(12, 12, 4, 12).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Padding(3).Gap(2).Radius(rControl).Background(pal.chip).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Wrap().MinWidth(0).Padding(3).Gap(2).Radius(rControl).Background(pal.chip).AlignItems(ui.Center).Children(func() {
 			none := !ck.needsOnly && !ck.workingOnly && ck.kind == ""
 			seg("ck-f-all", locales.CockpitFilterAll(), all, none, pal.textFaint, func() { ck.needsOnly, ck.workingOnly, ck.kind = false, false, "" })
 			seg("ck-f-needs", locales.CockpitGroupNeeds(), ck.groupN[ckNeeds], ck.needsOnly, pal.attnText, func() { ck.needsOnly, ck.workingOnly, ck.kind = true, false, "" })

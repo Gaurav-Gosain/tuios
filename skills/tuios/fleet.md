@@ -23,6 +23,7 @@ To give an agent work:
 | --- | --- | --- |
 | Its first task, as it starts | `--prompt` on `worktree new`, `start-agent` or `fan` | Always, for the first task. The prompt waits for the agent to be at its prompt. |
 | Its next task, once it is at rest | `tuios queue -s SESSION -w NAME 'Then run the migrations.'` | The agent is busy, and you do not wait for it. |
+| Its next task, with proof that it took it | `tuios tell-agent -s SESSION NAME 'Then run the migrations.'` | You need the answer to this text later. It prints an ID for `read-agent --answer-to`. |
 | An answer, now | `tuios ask-agent -s SESSION -w NAME 'Is the retry safe?'` | You block until it answers: 5 minutes by default, more with `--timeout`. |
 | A note it reads when it can | `tuios send-agent-message -s SESSION -w NAME 'main moved, rebase'` | It types nothing. Use it for news, not for a task. |
 
@@ -297,8 +298,9 @@ hold (`tuios --skill grants`). The helper also never gets a wider permission
 mode than yours.
 
 An agent you start is your child. `list-agents` shows its `parent` and the
-`root` of the chain, and the rail draws it under your row. Wait for all your
-children with your own window id:
+`root` of the chain, and the rail draws it under your row. tuios mails you when it
+finishes, stops or ends (`tuios --skill lead`), so you can end your turn. To wait
+for all your children in this turn, use your own window id:
 
 ```sh
 tuios wait-for agent-state --select "parent:$TUIOS_PANE_ID" --until idle,done --every
@@ -352,8 +354,8 @@ End your turn now. tuios wakes you when the child agent finishes. Do not wait or
 
 End your turn after the command. When the child finishes, tuios sends you one
 message from the child. Its subject is `Delegated task done: ROLE`, and its body
-is the child's last answer. When you are at rest, tuios types one line that says
-you have mail. Read it:
+is the child's last answer. When you are at rest, tuios types the
+mail, or one line that says you have mail. After the line, read it:
 
 ```sh
 tuios read-agent-messages -w "$TUIOS_PANE_ID" --unread
@@ -367,13 +369,15 @@ If the child stops on a question, you get the question as mail, with the subject
 `Delegated task asks a question: ROLE`. To answer it, type into the child's
 pane with `tuios send-text --allow-blocked`. That needs the `respond` grant.
 The person's Inbox shows
-the question as "With the parent agent" for 10 minutes. After that, the
+the question as "With the parent agent" for 10 minutes, or for 60 seconds when
+you work. After that, the
 question goes to the person. The person can turn this off with
 `[agents.mail] questions_to_parent = false`. Then every question goes to the
 person at once.
 
-An approval of a child always goes to the person. You cannot answer it, with
-any grant: tuios refuses typing into it and `respond`. Every Inbox item of a
+An approval of a child goes to the person. You cannot answer it, with any
+grant: tuios refuses typing into it and `respond`. The person can let you
+answer some with `respond` (`tuios --skill lead`, "A blocked worker"). Every Inbox item of a
 child names its parent and its root agent, and your row in the agents view
 shows "N waiting in children".
 

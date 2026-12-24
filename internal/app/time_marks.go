@@ -121,7 +121,7 @@ func (m *OS) timeMarksRefresh() tea.Cmd {
 			cmds = append(cmds, c)
 		}
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) readTimeMarks(w *terminal.Window, p *paneTimeMarks, key timeMarkKey) tea.Cmd {
@@ -208,7 +208,7 @@ func (m *OS) renderTimeMarks() []*lipgloss.Layer {
 		return nil
 	}
 	pal := theme.UI()
-	style := lipgloss.NewStyle().Foreground(pal.FgDim).Background(pal.Card)
+	style := foregroundStyle(pal.FgDim).Background(pal.Card)
 	var layers []*lipgloss.Layer
 	zoomed := m.zoomedWindow()
 	for i, w := range m.Windows {

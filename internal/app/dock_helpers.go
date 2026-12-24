@@ -521,7 +521,11 @@ func (m *OS) CalculateDockLayout() DockLayout {
 
 	barWidth := max(m.GetRenderWidth()-m.dockSessionStripWidth(), 0)
 
-	layout.WorkspaceStrip = m.planDockWorkspaceStrip(max(barWidth-layout.LeftWidth, 0), barWidth)
+	stripRoom := barWidth - layout.LeftWidth
+	if layout.CustomCenter > 0 && m.dockPlan.Has(config.DockComponentNotifications) {
+		stripRoom = max(stripRoom-layout.CustomCenter-dockNotifMinWidth, min(stripRoom, barWidth/3))
+	}
+	layout.WorkspaceStrip = m.planDockWorkspaceStrip(max(stripRoom, 0), barWidth)
 	layout.LeftWidth += layout.WorkspaceStrip.Width
 
 	allItems := m.getDockItems()
@@ -714,9 +718,6 @@ func dockItemsWidth(items []DockItem) int {
 }
 
 func (m *OS) dockRightWidth() (width int, yields bool) {
-	if block, ok := m.dockNotificationBlock(m.GetRenderWidth(), 0); ok {
-		return block.Width, false
-	}
 	if legend := m.dockModeLegend(); len(legend) > 0 {
 		return modeLegendWidth(legend), false
 	}

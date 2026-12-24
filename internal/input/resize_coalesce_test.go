@@ -182,6 +182,9 @@ func TestSharedBorderResizeSettlesAtRelease(t *testing.T) {
 // windows the workspace held, while the same drag without shared borders stayed
 // flat. Allocations stand in for cost here because they are deterministic.
 func TestSharedBorderMotionCostDoesNotScaleWithWindowCount(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector drops pooled buffers, so allocations are not stable")
+	}
 	prev := config.Global.SharedBorders
 	config.Global.SharedBorders = true
 	t.Cleanup(func() { config.Global.SharedBorders = prev })

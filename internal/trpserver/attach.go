@@ -2,6 +2,7 @@ package trpserver
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"slices"
@@ -37,6 +38,8 @@ type attachment struct {
 	rings     map[string]*session.OutputRing
 	views     map[string]*paneView
 	cuts      map[string]*imageCut
+	placed    map[string][]placement
+	moved     map[string]bool
 	acks      map[string]*heldAcks
 	lc        *linkConn
 	stateSync bool
@@ -49,11 +52,12 @@ type attachment struct {
 	awaySent bool
 
 	once sync.Once
-	done chan struct{}
+	ctx  context.Context
+	end  context.CancelFunc
 	err  error
 }
 
-func (cs *clientSession) attachFor(id uint64, stateSync bool) (*attachment, error) {
+func (cs *clientSession) attachFor(lc *linkConn, id uint64, link []byte) (*attachment, error) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	if a := cs.attaches[id]; a != nil && !a.ended() {
@@ -62,12 +66,14 @@ func (cs *clientSession) attachFor(id uint64, stateSync bool) (*attachment, erro
 	if !cs.q.takeAttach() {
 		return nil, errTooManyAttaches
 	}
-	d, err := cs.dial()
+	d, err := cs.dialAttach(lc, link)
 	if err != nil {
 		cs.q.giveAttach()
 		return nil, err
 	}
-	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewSharedOutbox(AttachBacklog, cs.q.memory), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, cuts: map[string]*imageCut{}, stateSync: stateSync, done: make(chan struct{})}
+	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewSharedOutbox(AttachBacklog, cs.q.memory), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, cuts: map[string]*imageCut{}, stateSync: lc.stateSync}
+	a.ctx, a.end = context.WithCancel(context.Background())
+	a.images.memory = cs.q.memory
 	cs.attaches[id] = a
 	go a.readDaemon()
 	return a, nil
@@ -75,10 +81,10 @@ func (cs *clientSession) attachFor(id uint64, stateSync bool) (*attachment, erro
 
 const minPaneRing = 64 << 10
 
-var errAttachMemory = errors.New("the attaches of this key use all the memory the server allows. Close an attach, then attach again")
+var errAttachMemory = errors.New(trplink.ReasonMemory + ". Close an attach, then attach again")
 
-func (cs *clientSession) serveAttach(lc *linkConn, id uint64, st transport.Stream) {
-	a, err := cs.attachFor(id, lc.stateSync)
+func (cs *clientSession) serveAttach(lc *linkConn, open session.StreamOpen, st transport.Stream) {
+	a, err := cs.attachFor(lc, open.Transfer, open.Link)
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return
@@ -94,20 +100,19 @@ func (cs *clientSession) serveAttach(lc *linkConn, id uint64, st transport.Strea
 	}
 }
 
-func (a *attachment) ended() bool {
-	select {
-	case <-a.done:
-		return true
-	default:
-		return false
-	}
+func (a *attachment) ended() bool { return a.ctx.Err() != nil }
+
+func (a *attachment) paneContext(lc *linkConn) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(lc.ctx)
+	stop := context.AfterFunc(a.ctx, cancel)
+	return ctx, func() { stop(); cancel() }
 }
 
 func (a *attachment) close(err error) {
 	a.once.Do(func() {
 		a.cs.s.cfg.Logf("trp: an attach ended: %v", err)
 		a.err = err
-		close(a.done)
+		a.end()
 		a.out.Close(err)
 		a.daemon.close()
 		a.cs.mu.Lock()
@@ -119,6 +124,7 @@ func (a *attachment) close(err error) {
 		a.cs.q.memory.Release(a.ringBytes)
 		a.ringBytes = 0
 		a.mu.Unlock()
+		a.images.close()
 		a.cs.q.giveAttach()
 	})
 }
@@ -170,18 +176,21 @@ func (a *attachment) welcomed(m *tuiosession.Message) {
 }
 
 func (a *attachment) servePane(lc *linkConn, pane string, ring *session.OutputRing, from uint64) {
-	if v := a.views[pane]; v != nil && lc.stateSync {
-		go v.serve(lc, a, from)
-		return
-	}
+	v := a.views[pane]
 	go func() {
+		ctx, cancel := a.paneContext(lc)
+		defer cancel()
+		if v != nil && lc.stateSync {
+			v.serve(ctx, lc, a, from)
+			return
+		}
 		for {
-			st, err := session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: pane, Transfer: a.id}, nil)
+			st, err := session.OpenStream(ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: pane, Transfer: a.id}, nil)
 			if err != nil {
 				return
 			}
-			err = session.ServePaneOutputRefs(lc.ctx, st, session.PaneOutputServe{Pane: pane, Ring: ring, Seq: from, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }, InputAck: a.outputAcks(lc, pane)})
-			if !errors.Is(err, session.ErrOutputOverrun) || lc.ctx.Err() != nil {
+			err = session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: pane, Ring: ring, Seq: from, Image: func(ref session.ImageRef) session.ImageRef { return a.imageFor(lc, ref) }, InputAck: a.outputAcks(lc, pane)})
+			if !errors.Is(err, session.ErrOutputOverrun) || ctx.Err() != nil {
 				_ = st.Close()
 				return
 			}
@@ -222,7 +231,7 @@ func (a *attachment) readDaemon() {
 	for {
 		m, err := tuiosession.ReadMessage(a.daemon.br)
 		if err != nil {
-			a.close(errors.New("the daemon ended the attach"))
+			a.close(errors.New(trplink.ReasonDaemonEnd))
 			return
 		}
 		if m.Type == tuiosession.MsgPTYOutput {
@@ -341,8 +350,9 @@ func (a *attachment) writeInput(pane string, data []byte) error {
 	return tuiosession.WritePTYInput(a.daemon.conn, pane, data)
 }
 
-func (cs *clientSession) serveInput(lc *linkConn, id uint64, pane string, st transport.Stream) {
-	a, err := cs.attachFor(id, lc.stateSync)
+func (cs *clientSession) serveInput(lc *linkConn, open session.StreamOpen, st transport.Stream) {
+	id, pane := open.Transfer, open.Pane
+	a, err := cs.attachFor(lc, id, open.Link)
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return

@@ -119,7 +119,7 @@ func TestPanePluginInstallConfirmedAtTheClient(t *testing.T) {
 	r.waitTrustDialog(t, term, "yes")
 	screen := squashed(term.Screen().Text())
 	for what, want := range map[string]string{
-		"pane":    "agent(pane" + r.agent[:min(8, len(r.agent))] + "insessione2e-trust-yes)askstoinstallthisplugin",
+		"pane":    "Pane" + r.agent[:min(8, len(r.agent))] + "insessione2e-trust-yesaskstoinstallthisplugin.Thepane'snameis“agent”.",
 		"id":      "e2e.trust1.0.0",
 		"runs":    "Itrunsonitsown,withyourrights:",
 		"grants":  "Itcanusetuioswiththesegrants:",

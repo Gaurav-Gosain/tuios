@@ -281,9 +281,11 @@ func (m *Menu) Draw(f *ui.Frame, bounds cell.Rect) {
 	for i, it := range m.Items {
 		y := r.Y + i
 		if it.Separator {
-			st := f.Style(menuSep, 0)
-			for x := r.X + 1; x < r.X+r.W-1; x++ {
-				f.Set(x, y, f.Glyph.Rule, st)
+			if g, ok := lookRule(f); ok {
+				st := f.Style(menuSep, 0)
+				for x := r.X + 1; x < r.X+r.W-1; x++ {
+					f.Set(x, y, g, st)
+				}
 			}
 			continue
 		}

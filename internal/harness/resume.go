@@ -28,7 +28,7 @@ func (r *Registry) RiskyFlags(id string, argv []string) []string {
 	if m == nil || len(m.Resume.KeepRisky) == 0 || len(argv) <= len(m.Resume.Argv) {
 		return nil
 	}
-	return m.Resume.Risky(argv[len(m.Resume.Argv):])
+	return m.RiskyOptions(argv[len(m.Resume.Argv):])
 }
 
 // KeptFlags returns the flags of argv, the command line a process of harness
@@ -56,12 +56,40 @@ func (r *Registry) ResumeArgv(id, sessionID string, flags []string) ([]string, e
 	if !harness.ValidResumeSessionID(sessionID) {
 		return nil, ErrBadResumeID
 	}
-	kept := m.Resume.Keep(flags)
-	out := make([]string, len(m.Resume.Argv), len(m.Resume.Argv)+len(kept))
+	return append(resumeBase(m, sessionID), m.Resume.Keep(flags)...), nil
+}
+
+func resumeBase(m *harness.Manifest, sessionID string) []string {
+	out := make([]string, len(m.Resume.Argv))
 	for i, tok := range m.Resume.Argv {
 		out[i] = strings.ReplaceAll(tok, harness.ResumePlaceholder, sessionID)
 	}
-	return append(out, kept...), nil
+	return out
+}
+
+// LaunchOptions returns the options of args, the arguments harness id was
+// started with, that a resume passes again, and the names of the ones it
+// leaves out (harness.Manifest.LaunchOptions). ok is false for a harness that
+// is not known.
+func (r *Registry) LaunchOptions(id string, args []string) (kept, left []string, ok bool) {
+	m := r.Lookup(id)
+	if m == nil {
+		return nil, nil, false
+	}
+	kept, left = m.LaunchOptions(args)
+	return kept, left, true
+}
+
+// ResumeLaunchArgv is ResumeArgv with the options LaunchOptions kept. A value
+// can hold any character, so the result is for an exec and never for a shell
+// line that does not quote it.
+func (r *Registry) ResumeLaunchArgv(id, sessionID string, options []string) ([]string, error) {
+	base, err := r.ResumeArgv(id, sessionID, nil)
+	if err != nil {
+		return nil, err
+	}
+	kept, _ := r.Lookup(id).LaunchOptions(options)
+	return append(base, kept...), nil
 }
 
 // ResumeCommandLine is argv as it is typed into a shell. Every token passed

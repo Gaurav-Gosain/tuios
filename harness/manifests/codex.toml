@@ -45,15 +45,12 @@ state    = "needs_input"
 priority = 30
 kind     = "approval"
 message  = "Waits for approval."
+asks     = "tool"
 region   = "bottom_non_empty_lines(3)"
 any      = ["press enter to confirm or esc to cancel", "enter to submit answer", "enter to submit all", "allow command?"]
 
-# Codex prints each option's own shortcut after its label, "(y)", "(a)" and
-# "(esc)", and those are the keys pressed here. Each is bound to the label it
-# belongs to, so a question form that shares this footer offers deny and
-# nothing else.
 [screen.rule.answers]
-approve        = { option = "yes", keys = ["y"] }
+approve        = { option = "yes, proceed (y)", keys = ["y"] }
 approve_always = { option = "yes, and don't ask again", keys = ["a"] }
 deny           = { keys = ["esc"] }
 
@@ -78,8 +75,54 @@ state    = "needs_input"
 priority = 30
 kind     = "approval"
 message  = "Asks you to trust the directory."
+asks     = "startup"
+folder_trust = true
 regex    = ['(?i)(?:do\s+you\s+trust\s+the\s+contents\s+of\s+this\s+directory\?|trust\s+this\s+folder\?)']
 any      = ["press enter to continue", "enter continue · esc back", "1. yes", "1. trust and continue"]
+
+[screen.rule.answers]
+deny = { option = "no, quit", keys = ["2"] }
+
+# The newer form again, above the rule before, to answer it. Measured on
+# Codex 0.179.0: a digit only moves the cursor here, and enter confirms.
+[[screen.rule]]
+state    = "needs_input"
+priority = 31
+kind     = "approval"
+message  = "Asks you to trust the directory."
+asks     = "startup"
+folder_trust = true
+all      = ["trust this folder?", "enter continue · esc back"]
+regex    = ['^\s*›?\s*1\. Trust and continue\s*$']
+
+[screen.rule.answers]
+approve = { option = "trust and continue", keys = ["1", "enter"] }
+deny    = { keys = ["esc"] }
+
+# New or changed hooks, asked after the folder. They block the first prompt even
+# if Codex reports idle. Measured on Codex 0.179.0: 2 only moves the cursor, so
+# it takes enter too, and 3 acts at once. Choice 1 opens a list to read in the
+# pane, so it is no answer here.
+#
+#     Hooks need review
+#     1 hook is new or changed.
+#     Hooks can run outside the sandbox after you trust them.
+#   › 1. Review hooks
+#     2. Trust all and continue
+#     3. Continue without trusting (hooks won't run)
+#     enter confirm · esc skip
+[[screen.rule]]
+state    = "needs_input"
+priority = 31
+kind     = "approval"
+message  = "Asks you to trust its hooks."
+asks     = "startup"
+all      = ["hooks need review", "enter confirm · esc skip"]
+regex    = ['^\s*›?\s*2\. Trust all and continue\s*$', '^\s*›?\s*3\. Continue without trusting\b']
+
+[screen.rule.answers]
+approve = { option = "trust all and continue", keys = ["2", "enter"] }
+deny    = { option = "continue without trusting", keys = ["3"] }
 
 # The update offer at start, which waits for a key before Codex runs.
 #
@@ -92,8 +135,12 @@ state    = "needs_input"
 priority = 30
 kind     = "question"
 message  = "Offers an update and waits."
+asks     = "startup"
 all      = ["update available!", "update now"]
 regex    = ['Skip\s+until\s+next\s+version', 'Press enter to continue\s*\z']
+
+[screen.rule.answers]
+skip = { keys = ["esc"] }
 
 # The update chooser of Codex 0.159 and later, which has a different heading
 # and footer. The passive update notice in the history has neither footer.
@@ -107,7 +154,11 @@ state    = "needs_input"
 priority = 30
 kind     = "question"
 message  = "Offers an update and waits."
+asks     = "startup"
 regex    = ['(?i)^\s*update\s+available\s+·', '(?i)enter\s+continue\s+·\s+esc\s+skip\s*\z']
+
+[screen.rule.answers]
+skip = { keys = ["esc"] }
 
 # The file mention popup, which takes keys until a choice or esc. herdr reads
 # it below the prompt marker; here the three tab names are enough.
@@ -119,7 +170,10 @@ priority = 30
 kind     = "question"
 message  = "Waits for a mention choice."
 region   = "bottom_non_empty_lines(8)"
-all      = ["all results", "filesystem only", "plugins"]
+any_of = [{ all = ["all results", "filesystem only", "plugins"] }, { all = ["enter/tab insert · esc close · ↑/↓ select · ←/→ filter"] }]
+
+[screen.rule.answers]
+skip = { keys = ["esc"] }
 
 # A turn in progress: the status line above the composer carries an elapsed
 # timer and the interrupt hint.
@@ -146,10 +200,10 @@ priority = 6
 message  = "Stopped on the usage limit."
 region   = "bottom_non_empty_lines(5)"
 all      = ["hit your usage limit"]
-regex    = ['^›(?:\s|$)']
+regex    = ['^[›»](?:\s|$)']
 not      = ["to interrupt"]
 
-# The composer at rest: its "›" marker at column zero and the footer under it.
+# The composer at rest: its "›" or "»" marker at column zero and the footer under it.
 # An approval menu numbers its choices behind the same marker, and a turn in
 # progress shows the interrupt hint, so either refuses the rule.
 #
@@ -160,10 +214,35 @@ not      = ["to interrupt"]
 state     = "idle"
 priority  = 5
 message   = "Waits at its prompt."
-regex     = ['^›(?:\s|$)']
+regex     = ['^[›»](?:[\s\x{2800}-\x{28FF}]|$)']
 any       = ["? for shortcuts", "context left"]
 not       = ["to interrupt"]
-not_regex = ['^›\s*[0-9]+\.']
+not_regex = ['^[›»]\s*[0-9]+\.']
+
+[[screen.rule]]
+state = "needs_input"
+priority = 35
+kind = "question"
+message = "Waits for an answer."
+region = "bottom_non_empty_lines(3)"
+all = ["tab to add notes | enter to submit"]
+any = ["enter to submit answer", "enter to submit all"]
+
+[screen.rule.answers]
+choose = "digit"
+deny = { keys = ["esc"] }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 35
+kind = "approval"
+message = "Asks whether to implement the plan."
+all = ["Implement this plan?", "Yes, implement this plan", "No, stay in Plan mode"]
+regex = ['enter select · esc back\s*\z']
+
+[screen.rule.answers]
+choose = "digit"
+deny = { option = "no, stay in plan mode" }
 
 # Codex writes "Action Required" into the window title when it is waiting on a
 # person, and a braille spinner while a turn runs.
@@ -213,8 +292,7 @@ regex    = ['\S']
 # raw mode reads a carriage return as Enter and a line feed as Ctrl+J, and Codex
 # turns bracketed paste on. It also detects an unbracketed paste by timing and
 # turns an Enter inside the burst into a newline, which is why the submitter
-# waits between the paste and the Enter. Not measured here: Codex is not
-# installed on the machine these values were written on.
+# waits between the paste and the Enter.
 # Codex writes each session to a rollout, one JSON record per line, at
 # ~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl (codex-rs/
 # rollout in openai/codex). The hook (tuios integration install codex) reports
@@ -253,15 +331,22 @@ region = "tail"
 # " for agents", which Codex shows only while the box is empty, so text typed
 # on a second composer line still reads as a draft.
 empty  = [
-	'(?:\A|\n)[›»][ \x{00A0}]*(?:Ask Codex to do anything|Ask a follow-up question)?[ \x{00A0}]*(?:\n[^\n]*)?\z',
-	'(?:\A|\n)[›»][ \x{00A0}]*(?:Ask Codex to do anything|Ask a follow-up question)?[ \x{00A0}]*\n[^\n]*\n[^\n]* for agents\b[^\n]*\z',
+	'(?:\A|\n)[›»][ \x{00A0}]*(?:Ask Codex to do anything|Ask a follow-up question)?[ \x{00A0}]*(?:\n[^\n]*(?:\? for shortcuts|context left|tab to cycle|for agents\b| · )[^\n]*)?\z',
+	'(?:\A|\n)[›»][ \x{00A0}]*(?:Ask Codex to do anything|Ask a follow-up question)?[ \x{00A0}]*\n[^\n]* · [^\n]*\n[^\n]* for agents\b[^\n]*\z',
 ]
-source = "read from openai/codex rust-v0.165.0 (360319d8dee6) and its composer snapshots; the two-row footer measured on live codex-cli 0.166.0 and 0.167.0 screens (issue #1588)"
+blocked = ['(?i)(?:^|\n)(?:[ \t]*|[ \t]*/ commands[ \t]+)! shell mode\b']
+# A narrow pane wraps the status line and the hints over more rows. The
+# placeholder is faint at every width, so it says the box is empty there.
+marker = '\A[›»]'
+# After it starts, Codex moves braille dots over the empty composer for some
+# seconds. They are not faint, and one can be on the cell after the marker.
+noise  = '[\x{2800}-\x{28FF}]'
+source = "read from openai/codex rust-v0.165.0 (360319d8dee6) and its composer snapshots; the two-row footer measured on live codex-cli 0.166.0 and 0.167.0 screens (issue #1588); the faint placeholder measured on live codex-cli 0.179.0 at 80, 20 and 10 columns, and the dots at 65x8 and 43x6"
 
 [input]
 submit          = "cr"
 bracketed_paste = true
-source          = "crossterm reads CR as Enter and LF as Ctrl+J in raw mode; paste-burst handling per herdr src/app/api/agents.rs; not measured"
+source          = "measured on codex-cli 0.179.0 with tuios ask-agent: bracketed paste followed by CR"
 images          = "path_paste"
 images_source   = "a paste that is one image path attaches it (chat_composer.rs); not measured"
 
@@ -272,10 +357,53 @@ source = "codex resume <SESSION_ID>; herdr src/agent_resume.rs"
 # TuiCli in codex-rs/cli/src/main.rs. The names are from SharedCliOptions in
 # codex-rs/utils/cli/src/shared_options.rs and TuiCli in
 # codex-rs/tui/src/cli.rs. In Codex -p is --profile, not a one-shot print.
-keep_options = ["--model", "-m", "--profile", "-p", "--sandbox", "-s", "--ask-for-approval", "-a", "--local-provider"]
-keep_flags   = ["--dangerously-bypass-approvals-and-sandbox", "--yolo", "--approve-for-me", "--oss", "--search"]
-keep_source  = "openai/codex at b5c5d46: shared_options.rs, tui/src/cli.rs, cli/src/main.rs"
+keep_options = ["--model", "-m", "--profile", "-p", "--sandbox", "-s", "--ask-for-approval", "-a", "--local-provider", "--config", "-c", "--enable", "--disable", "--add-dir", "--cd", "-C", "--remote", "--remote-auth-token-env"]
+keep_flags   = ["--dangerously-bypass-approvals-and-sandbox", "--yolo", "--approve-for-me", "--oss", "--search", "--strict-config", "--no-alt-screen", "--no-daemon", "--dangerously-bypass-hook-trust"]
+leave = ["--last", "--all"]
+leave_options = ["-i", "--image"]
+keep_source  = "openai/codex at b5c5d46: shared_options.rs, tui/src/cli.rs, cli/src/main.rs; codex resume --help, codex-cli 0.179.0"
 # The kept flags that turn approvals or the sandbox off: the bypass flag and
 # its alias, and the values SandboxModeCliArg::DangerFullAccess and
 # ApprovalModeCliArg::Never (codex-rs/utils/cli/src, kebab-case).
-keep_risky   = ["--dangerously-bypass-approvals-and-sandbox", "--yolo", "--sandbox=danger-full-access", "-s=danger-full-access", "--ask-for-approval=never", "-a=never"]
+keep_risky   = ["--dangerously-bypass-approvals-and-sandbox", "--yolo", "--dangerously-bypass-hook-trust", "--sandbox=danger-full-access", "-s=danger-full-access", "--ask-for-approval=never", "-a=never"]
+
+[launch]
+model_flag        = "--model"
+models            = ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol"]
+effort_flag       = "-c"
+effort_key        = "model_reasoning_effort"
+efforts           = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
+permission_flag   = "--sandbox"
+permissions       = ["read-only", "workspace-write", "danger-full-access", "on-request", "never"]
+permission_flags  = { on-request = "--ask-for-approval", never = "--ask-for-approval" }
+risky_permissions = ["danger-full-access", "never"]
+add_dir_flag      = "--add-dir"
+# The person's trust of a repository, passed for one launch. Measured on Codex
+# 0.179.0: the folder starts with no trust prompt, config.toml is not written,
+# and new hooks are still a prompt of their own. The dotted form,
+# projects."PATH".trust_level="trusted", ends Codex at once.
+trust_args        = ["-c", 'projects={"{path}"={trust_level="trusted"}}']
+source            = "codex --help and the local model catalog, codex-cli 0.179.0"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 36
+kind = "question"
+message = "Asks whether to submit incomplete answers."
+all = ["Submit with unanswered questions?", "1. Proceed", "2. Go back"]
+regex = ['Press enter to confirm or esc to go back\s*\z']
+
+[screen.rule.answers]
+choose = "cursor"
+deny = { keys = ["esc"] }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 36
+kind = "question"
+message = "Waits for notes on the selected option."
+region = "bottom_non_empty_lines(3)"
+all = ["tab or esc to clear notes | enter to submit"]
+
+[screen.rule.answers]
+text = true

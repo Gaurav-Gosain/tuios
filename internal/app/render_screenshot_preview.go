@@ -68,8 +68,8 @@ func (m *OS) renderScreenshotPreview() (string, overlay.Geometry, []overlayRowHi
 	bodyCols, bodyRows := m.screenshotPreviewBody()
 	hints := m.shotPreviewHints()
 
-	dim := overlay.Style(pal.Surface).Foreground(pal.FgDim)
-	mute := overlay.Style(pal.Surface).Foreground(pal.FgMute)
+	dim := overlay.ColorStyle(pal.Surface, pal.FgDim)
+	mute := overlay.ColorStyle(pal.Surface, pal.FgMute)
 
 	var lines []string
 	for i, meta := range m.shotPreviewMetaLines() {
@@ -173,7 +173,7 @@ func shotRowToLine(g *shot.Grid, y, fromCol, cols int) string {
 }
 
 func shotCellStyle(g *shot.Grid, c shot.Cell) lipgloss.Style {
-	s := lipgloss.NewStyle().Foreground(lipgloss.Color(shot.Hex(c.FG)))
+	s := foregroundStyle(lipgloss.Color(shot.Hex(c.FG)))
 	if !c.BGDefault {
 		s = s.Background(lipgloss.Color(shot.Hex(c.BG)))
 	} else {

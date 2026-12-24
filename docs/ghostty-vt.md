@@ -173,6 +173,11 @@ so that entry is gone. These differ by design and have no entry:
   row after a narrowing on the library backend.
 - `SetScrollbackMaxLines` after construction is a no-op on the library
   backend (the limit is a construction option).
+- The library backend does not number its history (`ScrollbackBase`) and
+  does not say where rows go (`SetReflowFunc` and `SetLineShiftFunc` are
+  no-ops). A kitty image there keeps its screen row when the alternate
+  screen scrolls, when a line is inserted or deleted, when the text scrolls
+  under a history at its limit, and on a resize that reflows.
 - The pen's open OSC 8 hyperlink is not carried across a wire snapshot
   (cell hyperlinks are).
 - Grapheme clustering (DEC mode 2027) is set by default on both backends,
@@ -223,3 +228,49 @@ and copy-mode search, selection text, attach snapshots and OSC 133 marks
 that are slower on this backend today because of how the adapter reaches
 the library. Earlier versions of this page said 1.6x, 2.7x and 15x; those
 figures do not reproduce on the current pure emulator.
+
+## Compare seeds 0 through 50
+
+Seed 0 sends HPA with parameters 24, 24, 0 and 106.
+[ECMA-48, sections 5.4.2 and 8.3.57](https://ecma-international.org/wp-content/uploads/ECMA-48_5th_edition_june_1991.pdf)
+defines one parameter for HPA. The standard does not specify how to recover from this extra input.
+[The xterm handler](https://github.com/ThomasDickey/xterm-snapshots/blob/master/charproc.c)
+uses the first parameter in `CASE_HPA`. The Go emulator follows xterm and moves to column 24.
+Ghostty ignores the sequence and stays at column 3. Both move to column 24 with one parameter.
+
+Run the census with libghostty-vt 1.0.2 and the Ghostty build environment.
+
+```sh
+TUIOS_DIFF_CENSUS=51 TUIOS_DIFF_CENSUS_STEPS=100 go test -tags ghostty ./vt -run '^TestGhosttyDifferentialCensus$'
+```
+
+The census fails when it finds a difference. It records the first difference for each seed in each write mode.
+The table shows the initial results for whole sequences and split writes. Each row counts a seed once.
+A seed can appear in two rows. The example comes from the first matching seed.
+Other seeds can have different causes.
+
+| Difference | Seeds | Example |
+| --- | --- | --- |
+| `cursor:column` | 0, 4, 6, 11, 12, 15, 16, 21, 22, 25, 27, 29, 33, 40, 42, 43, 44, 50 | Extra HPA parameters |
+| `cell[content:same-rune-count]` | 4, 9, 20, 23, 25, 26, 31, 34, 35, 38, 40 | DEL appears as text in Ghostty |
+| `cell[content:ghostty-holds-more-runes]` | 14, 36, 41, 46, 47, 48, 49 | A base character has 40 combining marks |
+| `cursor:row` | 2, 11, 24, 30, 35, 45, 49 | Extra CUU parameters |
+| `cell[content:pure-holds-more-runes]` | 8, 17, 31 | REP follows a wide character with a combining mark |
+| `cell[link]` | 1, 13, 18 | An escape interrupts an OSC 8 link |
+| `cell[bg]` | 10, 28 | DCH requests 2147483647 cells |
+| `cursor:both-axes` | 21, 39 | Extra HVP parameters |
+| `altscreen` | 5 | A DCS sequence contains a screen switch |
+| `cell[attrs,fg]` | 3 | A keycap wraps after an invalid RGB value |
+| `cell[attrs,underline,fg]` | 48 | A flag wraps in one column after an invalid RGB value |
+| `cell[attrs]` | 32 | A wide character wraps at an interior margin |
+| `cell[content:ghostty-holds-more-runes,attrs,underline,bg]` | 43 | An APC sequence precedes HPA and a partial character |
+| `cell[content:same-rune-count,attrs,ulcolor]` | 19 | A DCS sequence contains a screen switch after styled text |
+| `cell[content:same-rune-count,attrs]` | 24 | Extra CNL parameters precede halfwidth text |
+| `cell[content:same-rune-count,fg]` | 45 | The screen changes from two columns to one row |
+| `cell[content:same-rune-count,width]` | 37 | REP has a large count and an extra parameter |
+| `cell[underline]` | 7 | SGR requests underline style 7 |
+| `scrollback:len` | 22 | A reset follows a sixel image |
+
+The Go emulator now keeps the style of the blank cell when a wide character wraps at an interior right margin.
+Both write modes now pass that step in seed 32.
+Whole sequences next differ in the cursor row. Split writes next differ in cell text, width and foreground color.

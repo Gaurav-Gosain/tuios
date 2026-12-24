@@ -27,6 +27,7 @@ require (
 	github.com/ebitengine/purego v0.11.2
 	github.com/epilande/go-devicons v0.0.0-20250505162540-0661cab71a28
 	github.com/fsnotify/fsnotify v1.10.1
+	github.com/godbus/dbus/v5 v5.2.2
 	github.com/google/go-cmp v0.7.0
 	github.com/google/uuid v1.6.0
 	github.com/lrstanley/bubbletint/v2 v2.0.2
@@ -48,22 +49,22 @@ require (
 	golang.org/x/text v0.45.0
 	rsc.io/qr v0.2.0
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826
-	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b
-	tuios.dev/glint v0.0.0-20261218134205-1310751152f9
-	tuios.dev/harness v0.0.0-20261218230912-6ce3c65b3de1
-	tuios.dev/loom v0.2.3-0.20261219182535-592d50dc541c
-	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
+	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e
+	tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640
+	tuios.dev/glint v0.0.0-20261224215130-cc50a0b51c6d
+	tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a
+	tuios.dev/loom v0.2.3-0.20261224215219-2c5861338564
+	tuios.dev/plot v0.2.3-0.20261223234558-aa63f2ae7ed3
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
-	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597
+	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6
+	tuios.dev/sketch v0.4.1-0.20261223234610-b54b39cece46
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b
-	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
-	tuios.dev/trp v0.0.0-20261219225805-2874976be306
-	tuios.dev/ui v0.0.0-20261219165306-46334741efb5
-	tuios.dev/ui/cli v0.0.0-20261219182629-8a354444f2bc
-	tuios.dev/vt v0.3.4-0.20261219035133-1f05d98f7855
+	tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40
+	tuios.dev/trp v0.0.0-20261223001110-fec000638166
+	tuios.dev/ui v0.0.0-20261224215205-1f9cc597d2e5
+	tuios.dev/ui/cli v0.0.0-20261224215234-06800e9ae276
+	tuios.dev/vt v0.3.4-0.20261224215129-60f6693d98cb
 )
 
 require (
@@ -98,5 +99,5 @@ require (
 	github.com/xo/terminfo v1.2.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
-	tuios.dev/ui/chart v0.0.0-20261219165421-876abe7feaa0 // indirect
+	tuios.dev/ui/chart v0.0.0-20261224215212-5a6ea42d0b95 // indirect
 )

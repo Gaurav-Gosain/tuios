@@ -129,6 +129,19 @@ func reachQuickLookOS(t *testing.T) *app.OS {
 	return o
 }
 
+func reachQuickLookGIFInsideOS(t *testing.T) *app.OS {
+	t.Helper()
+	o := reachFilesOS(t)
+	if !o.QuickLookOpenGIFForTest() || !o.QuickLookGoInside() {
+		t.Fatal("the fixture's GIF cannot be moved through")
+	}
+	return o
+}
+
+var reachActionOS = map[string]func(*testing.T) *app.OS{
+	"quick_look_inside/play_pause": reachQuickLookGIFInsideOS,
+}
+
 func reachQuickLookInsideOS(t *testing.T) *app.OS {
 	t.Helper()
 	o := reachQuickLookOS(t)
@@ -248,7 +261,11 @@ func checkDefaultBindingsReach(t *testing.T, helpUp bool) {
 						if unit, pending := pendingActions[action]; pending {
 							t.Skipf("%s is bound ahead of its work (%s)", action, unit)
 						}
-						o := sec.newOS(t)
+						newOS := sec.newOS
+						if f, ok := reachActionOS[sec.name+"/"+action]; ok {
+							newOS = f
+						}
+						o := newOS(t)
 						if helpUp && !o.HoverHelpOn() {
 							o.ToggleHoverHelp()
 						}
@@ -417,6 +434,7 @@ func TestReachabilityTableCoversEveryBindingSection(t *testing.T) {
 
 var actionsWithNoDefaultBinding = map[string]string{
 	"toggle_hover_help":       "dock ? control and the command palette",
+	"toggle_keep_awake":       "dock keep-awake cup and the command palette",
 	"path_preview":            "path menu row, and ctrl+click on a path",
 	"path_edit":               "path menu row",
 	"path_open_system":        "path menu row",
@@ -424,6 +442,9 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"path_reveal":             "path menu row",
 	"path_copy":               "path menu row",
 	"path_copy_far":           "path menu row",
+	"url_open":                "link menu row",
+	"url_forward":             "link menu row",
+	"url_copy":                "link menu row",
 	"clear_selection":         "context menu row",
 	"leave_mode":              "esc in a key mode, or a key the user binds",
 	"kill_session":            "context menu row",
@@ -700,6 +721,7 @@ var namedBindingKeys = map[string]rune{
 	"backspace": tea.KeyBackspace,
 	"delete":    tea.KeyDelete,
 	"insert":    tea.KeyInsert,
+	"menu":      tea.KeyMenu,
 	"up":        tea.KeyUp,
 	"down":      tea.KeyDown,
 	"left":      tea.KeyLeft,

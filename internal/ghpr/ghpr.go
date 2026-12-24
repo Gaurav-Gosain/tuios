@@ -17,12 +17,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
 // PR states, lower case.
@@ -189,15 +189,15 @@ func View(ctx context.Context, dir, branch string) (PR, error) {
 	return pr, nil
 }
 
-var prURLRE = regexp.MustCompile(`^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+/?$`)
+var prURLRE = lazyre.New(`^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+/?$`)
 
 // IsURL reports whether s is a GitHub pull request's address.
-func IsURL(s string) bool { return prURLRE.MatchString(s) }
+func IsURL(s string) bool { return prURLRE().MatchString(s) }
 
 // ViewURL reads the pull request at url, a GitHub pull request's address,
 // with its title. It needs no repository: gh reads the address.
 func ViewURL(ctx context.Context, url string) (PR, error) {
-	if !prURLRE.MatchString(url) {
+	if !IsURL(url) {
 		return PR{}, errfmt.Errorf("%q is not a GitHub pull request address", url)
 	}
 	out, err := run(ctx, os.TempDir(), "pr", "view", url, "--json", viewFields+",title")
@@ -320,7 +320,7 @@ func Create(ctx context.Context, dir string, o CreateOptions) (string, error) {
 	return url, nil
 }
 
-var githubLogin = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9]|-[A-Za-z0-9]){0,38}$`)
+var githubLogin = lazyre.New(`^[A-Za-z0-9](?:[A-Za-z0-9]|-[A-Za-z0-9]){0,38}$`)
 
 // Login is the GitHub login gh is signed in with. It asks gh for the login
 // and nothing else, so no address of the person's reaches tuios.
@@ -334,7 +334,7 @@ func Login(ctx context.Context) (string, error) {
 		return "", err
 	}
 	login := strings.TrimSpace(out)
-	if !githubLogin.MatchString(login) {
+	if !githubLogin().MatchString(login) {
 		return "", errfmt.Errorf("gh answered %q, which is not a GitHub login", login)
 	}
 	return login, nil

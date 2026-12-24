@@ -117,7 +117,7 @@ func (s *Source) InitDev(dir string) error {
 }
 
 // BuildDev cross-compiles the checkout for one platform with the release
-// flags.
+// flags, and tml-runner with it where a TML app can run.
 func (s *Source) BuildDev(platform string) (*Binary, error) {
 	goos, goarch, _ := strings.Cut(platform, "/")
 	out := filepath.Join(s.tmpDir, "tuios-"+goos+"-"+goarch)
@@ -145,19 +145,32 @@ func (s *Source) BuildDev(platform string) (*Binary, error) {
 	if link != "" {
 		ldflags += " " + link
 	}
-	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-ldflags", ldflags, "-o", out, "./cmd/tuios")
-	cmd.Dir = s.SrcDir
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+goos, "GOARCH="+goarch, "GOFLAGS="+goflags)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return nil, errfmt.Errorf("the build for %s failed: %v: %s", platform, err, LastLine(stderr.String()))
+	build := func(pkg, out string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-ldflags", ldflags, "-o", out, pkg)
+		cmd.Dir = s.SrcDir
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+goos, "GOARCH="+goarch, "GOFLAGS="+goflags)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			return nil, errfmt.Errorf("the build for %s failed: %v: %s", platform, err, LastLine(stderr.String()))
+		}
+		return os.ReadFile(out)
 	}
-	data, err := os.ReadFile(out)
+	data, err := build("./cmd/tuios", out)
 	if err != nil {
 		return nil, err
 	}
-	return NewBinary(data, s.Version), nil
+	b := NewBinary(data, s.Version)
+	if _, err := os.Stat(filepath.Join(s.SrcDir, "cmd", "tml-runner")); err == nil && hasRunner(goos, goarch) {
+		if b.Runner, err = build("./cmd/tml-runner", out+"-runner"); err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
+}
+
+func hasRunner(goos, goarch string) bool {
+	return (goos == "linux" || goos == "darwin") && (goarch == "amd64" || goarch == "arm64")
 }
 
 // LookupRelease reads the release of this version and its checksums.

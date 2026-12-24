@@ -740,3 +740,44 @@ func mustPath(p string, err error) string {
 	}
 	return p
 }
+
+func TestHistoryConcurrentSavesKeepTheirBytes(t *testing.T) {
+	for i := range 4 {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			src := vt.NewWithScrollback(60, 6, 1800)
+			var in strings.Builder
+			for j := range 1600 {
+				fmt.Fprintf(&in, "pane %d line %04d 日本語\r\n", i, j)
+			}
+			if _, err := src.Write([]byte(in.String())); err != nil {
+				t.Fatal(err)
+			}
+			state := historyStateOf(src, 1800)
+			data, err := encodeHistory(&savedHistory{Version: historyVersion, State: state})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 4 {
+				if _, err := encodeHistory(&savedHistory{Version: historyVersion, SavedAt: time.Now(), State: state}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h, err := decodeHistory(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !h.SavedAt.IsZero() {
+				t.Fatal("a later save replaced the first timestamp")
+			}
+			dst := newRestoredEmulator(60, 6, 1800, "", &restoreSpec{history: h})
+			rows := allRows(dst)
+			for _, j := range []int{0, 255, 256, 1599} {
+				line := fmt.Sprintf("pane %d line %04d 日本語", i, j)
+				if indexOf(rows, line) < 0 {
+					t.Errorf("the restored pane lost %q", line)
+				}
+			}
+		})
+	}
+}

@@ -57,6 +57,7 @@ type State struct {
 	ScrollbackEpoch uint64      `json:"scrollback_epoch,omitempty"`
 	IsAltScreen     bool        `json:"is_alt_screen,omitempty"` // Alternate screen buffer active (for mouse event forwarding)
 	Pen             *StyleState `json:"pen,omitempty"`           // Graphic rendition in force: what the guest's next output is painted with
+	IndexedPen      *StyleState `json:"indexed_pen,omitempty"`   // Pen before OSC 4 colors replace palette indices
 	// Margins is the scroll region, as x, y, width, height. A guest sets it
 	// once to hold a header or a status line out of the scrolling part of the
 	// screen.
@@ -322,6 +323,7 @@ type SavedCursorState struct {
 	X           int         `json:"x,omitempty"`            // cursor column, zero-based
 	Y           int         `json:"y,omitempty"`            // cursor row, zero-based
 	Pen         *StyleState `json:"pen,omitempty"`          // rendition and hyperlink
+	IndexedPen  *StyleState `json:"indexed_pen,omitempty"`  // see State.IndexedPen
 	PendingWrap bool        `json:"pending_wrap,omitempty"` // wrap pending at the last column
 	Origin      bool        `json:"origin,omitempty"`       // origin mode (DECOM)
 	Protected   bool        `json:"protected,omitempty"`    // DECSCA protection
@@ -330,12 +332,13 @@ type SavedCursorState struct {
 	Charsets []int `json:"charsets,omitempty"`
 }
 
-func savedCursorToWire(c vt.SavedCursor) *SavedCursorState {
-	pen := styleToWire(c.Pen, c.Link)
+func savedCursorToWire(c vt.SavedCursor, palette []PaletteColorState) *SavedCursorState {
+	pen, indexed := penToWire(c.Pen, c.Link, palette)
 	return &SavedCursorState{
 		X:           c.X,
 		Y:           c.Y,
-		Pen:         &pen,
+		Pen:         pen,
+		IndexedPen:  indexed,
 		PendingWrap: c.PendingWrap,
 		Origin:      c.Origin,
 		Protected:   c.Protected,
@@ -354,7 +357,7 @@ func savedCursorFromWire(t vt.Terminal, s SavedCursorState) vt.SavedCursor {
 		Charsets:    [4]byte{'B', 'B', 'B', 'B'},
 	}
 	if s.Pen != nil {
-		c.Pen, c.Link = styleFromWire(t, *s.Pen)
+		c.Pen, c.Link = penFromWire(t, *s.Pen, s.IndexedPen)
 	}
 	if len(s.Charsets) == 6 {
 		for i := range 4 {
@@ -445,6 +448,39 @@ func styleToWire(s uv.Style, link uv.Link) StyleState {
 	}
 }
 
+func penToWire(s uv.Style, link uv.Link, palette []PaletteColorState) (*StyleState, *StyleState) {
+	pen := styleToWire(s, link)
+	if len(palette) == 0 {
+		return &pen, nil
+	}
+	indexed := pen
+	for _, slot := range palette {
+		i := slot.Index
+		if i >= len(basicColorWire) {
+			continue
+		}
+		if pen.FgColor == basicColorWire[i] || pen.FgColor == indexedColorWire[i] {
+			pen.FgColor = slot.Color
+		}
+		if pen.UlColor == basicColorWire[i] || pen.UlColor == indexedColorWire[i] {
+			pen.UlColor = slot.Color
+		}
+	}
+	if pen == indexed {
+		return &pen, nil
+	}
+	return &pen, &indexed
+}
+
+func penFromWire(t vt.Terminal, ss StyleState, indexed *StyleState) (uv.Style, uv.Link) {
+	if indexed != nil {
+		ss = *indexed
+	}
+	pen, link := styleFromWire(nil, ss)
+	pen.Bg = colorFromWire(t, ss.BgColor)
+	return pen, link
+}
+
 func styleFromWire(t vt.Terminal, ss StyleState) (uv.Style, uv.Link) {
 	style := uv.Style{
 		Fg:             colorFromWire(t, ss.FgColor),
@@ -453,11 +489,8 @@ func styleFromWire(t vt.Terminal, ss StyleState) (uv.Style, uv.Link) {
 		Underline:      ansi.Underline(ss.Underline),
 		Attrs:          ss.Attrs,
 	}
-	link := uv.Link{
-		URL:    ss.LinkURL,
-		Params: ss.LinkParams,
-	}
-	return style, link
+	url, params := safeLink(ss.LinkURL, ss.LinkParams)
+	return style, uv.Link{URL: url, Params: params}
 }
 
 func colorToWire(c color.Color) string {
@@ -518,6 +551,15 @@ func colorFromWire(t vt.Terminal, s string) color.Color {
 	}
 	n, err := strconv.Atoi(s[1:])
 	if err != nil {
+		return nil
+	}
+	if t == nil {
+		if s[0] == 'a' && n >= 0 && n < 16 {
+			return ansi.BasicColor(n)
+		}
+		if s[0] == 'i' && n >= 0 && n <= 255 {
+			return ansi.IndexedColor(n)
+		}
 		return nil
 	}
 	switch s[0] {

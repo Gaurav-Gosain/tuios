@@ -15,8 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layouttmpl"
 )
 
-var layoutTemplateActions = []string{"list", "save", "load", "delete"}
-
 type layoutTemplateParams struct {
 	Action    string `json:"action"`
 	Session   string `json:"session"`

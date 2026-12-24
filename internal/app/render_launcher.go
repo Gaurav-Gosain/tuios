@@ -130,7 +130,7 @@ func launcherRow(item LauncherItem, selected bool, bg color.Color, pal chromekit
 	if width >= launcherDetailWidth {
 		if d := launcherDetail(item.Entry); d != "" {
 			d = overlay.Truncate(d, width/3)
-			detail = overlay.Style(bg).Foreground(pal.FgDim).Render(d)
+			detail = overlay.Text(bg, pal.FgDim, d)
 			detailW = lipgloss.Width(d)
 		}
 	}
@@ -139,14 +139,14 @@ func launcherRow(item LauncherItem, selected bool, bg color.Color, pal chromekit
 	if selected {
 		marker = "› "
 	}
-	icon := overlay.Style(bg).Render(strings.Repeat(" ", iconW))
+	icon := overlay.PlainText(bg, strings.Repeat(" ", iconW))
 
 	name := overlay.Truncate(item.Entry.Label(), max(width-2-iconW-detailW-kitColumnGap, 1))
-	left := overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true).Render(marker) +
+	left := overlay.BoldText(bg, theme.Readable(pal.Accent, bg), true, marker) +
 		icon + launcherRowName(name, item.Match, bg, nameColor, selected, pal)
 
 	gap := max(width-lipgloss.Width(left)-detailW, kitColumnGap)
-	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + detail
+	return left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + detail
 }
 
 func launcherDetail(e applist.Entry) string {

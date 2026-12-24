@@ -1,0 +1,29 @@
+ ▐▛███▛█   Claude Code v2.1.356
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /home/sample/.cache/local-tem/sample-work/rec/work
+
+
+❯ question
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Color
+
+  │ Which color?
+  │ ──────────────────────────────────────────────────────────────────────────
+  │ ──────────────────────────
+  │ Ask · Color
+  │ Which?
+  ❯ 1. Blue
+       Use blue
+    2. Green
+       Use green
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

@@ -15,61 +15,172 @@ import (
 
 type modalOverlay struct {
 	id    string
-	open  func(*OS) bool
 	scrim bool
 }
 
 var modalOverlays = [...]modalOverlay{
-	{id: "palette", open: func(m *OS) bool { return m.ShowCommandPalette }, scrim: true},
-	{id: "launcher", open: func(m *OS) bool { return m.ShowLauncher }, scrim: true},
-	{id: "goto", open: func(m *OS) bool { return m.gotoPicker.open }, scrim: true},
-	{id: "agentmail", open: func(m *OS) bool { return m.ShowAgentMail }, scrim: true},
-	{id: "inbox", open: func(m *OS) bool { return m.ShowInbox }},
-	{id: overlayKindFiles, open: func(m *OS) bool { return m.explorer.open }},
-	{id: overlayKindBuffers, open: func(m *OS) bool { return m.buffers.open }, scrim: true},
-	{id: overlayKindTransfers, open: func(m *OS) bool { return m.transfers.open }, scrim: true},
-	{id: "navigator", open: func(m *OS) bool { return m.navigator.open }, scrim: true},
-	{id: "layout", open: func(m *OS) bool { return m.ShowLayoutPicker }, scrim: true},
-	{id: "hostpicker", open: func(m *OS) bool { return m.ShowHostPicker }, scrim: true},
-	{id: overlayKindPorts, open: func(m *OS) bool { return m.ports.open }, scrim: true},
-	{id: overlayKindSlowCmds, open: func(m *OS) bool { return m.slowCmds.open }, scrim: true},
-	{id: overlayKindLocate, open: func(m *OS) bool { return m.locate.open }, scrim: true},
-	{id: "settings", open: func(m *OS) bool { return m.ShowSettings }, scrim: true},
-	{id: "keybinds", open: func(m *OS) bool { return m.ShowKeybindManager }, scrim: true},
-	{id: "themepicker", open: func(m *OS) bool { return m.ShowThemePicker }},
-	{id: "themeeditor", open: func(m *OS) bool { return m.themeEditor.open }},
-	{id: "presetpicker", open: func(m *OS) bool { return m.presetPicker.open }, scrim: true},
-	{id: "dockeditor", open: func(m *OS) bool { return m.ShowDockEditor }},
-	{id: "sectioneditor", open: func(m *OS) bool { return m.ShowSectionEditor }},
-	{id: "glyphpicker", open: func(m *OS) bool { return m.ShowGlyphPicker }},
-	{id: "effectpicker", open: func(m *OS) bool { return m.ShowEffectPicker }},
-	{id: "accent", open: func(m *OS) bool { return m.ShowAccentPicker }},
-	{id: "rename", open: func(m *OS) bool { return m.Renaming() }, scrim: true},
-	{id: overlayKindShot, open: func(m *OS) bool { return m.ShotPreview.Open }, scrim: true},
-	{id: "quit", open: func(m *OS) bool { return m.ShowQuitMenu }, scrim: true},
-	{id: "sessionclose", open: func(m *OS) bool { return m.ShowSessionClose }, scrim: true},
-	{id: overlayKindRestart, open: func(m *OS) bool { return m.DaemonRestartOpen() }, scrim: true},
-	{id: overlayKindUpgradeOffer, open: func(m *OS) bool { return m.UpgradeOfferOpen() }, scrim: true},
-	{id: "filedialog", open: func(m *OS) bool { return m.FilePromptOpen() }, scrim: true},
-	{id: "worktreeprompt", open: func(m *OS) bool { return m.WorktreePromptOpen() }, scrim: true},
-	{id: overlayKindCopyDialog, open: func(m *OS) bool { return m.CopyDialogOpen() }, scrim: true},
-	{id: overlayKindPluginApproval, open: func(m *OS) bool { return m.PluginApprovalOpen() }, scrim: true},
-	{id: overlayKindEnvApproval, open: func(m *OS) bool { return m.EnvApprovalOpen() }, scrim: true},
-	{id: overlayKindIntegrationAsk, open: func(m *OS) bool { return m.IntegrationAskOpen() }, scrim: true},
-	{id: overlayKindSimpleAsk, open: func(m *OS) bool { return m.SimpleAskOpen() }, scrim: true},
-	{id: overlayKindMachineSheet, open: func(m *OS) bool { return m.MachineSheetOpen() }, scrim: true},
-	{id: overlayKindTaskCapture, open: func(m *OS) bool { return m.TaskCaptureOpen() }, scrim: true},
-	{id: overlayKindUpgradeConfirm, open: func(m *OS) bool { return m.UpgradeConfirmOpen() }, scrim: true},
-	{id: overlayKindWorktreeUnlock, open: func(m *OS) bool { return m.WorktreeUnlockOpen() }, scrim: true},
-	{id: overlayKindAskpass, open: func(m *OS) bool { return m.AskpassOpen() }, scrim: true},
-	{id: "help", open: func(m *OS) bool { return m.ShowHelp }, scrim: true},
-	{id: "tape-manager", open: func(m *OS) bool { return m.ShowTapeManager }, scrim: true},
-	{id: "tape-review", open: func(m *OS) bool { return m.ShowTapeReview }, scrim: true},
-	{id: overlayKindLogs, open: func(m *OS) bool { return m.ShowLogs }, scrim: true},
-	{id: overlayKindMessage, open: func(m *OS) bool { return m.msgView.open }, scrim: true},
-	{id: overlayKindReleaseNotes, open: func(m *OS) bool { return m.relNotes.open }, scrim: true},
-	{id: overlayKindHelpAnswer, open: func(m *OS) bool { return m.helpAnswer.open }, scrim: true},
-	{id: "cache-stats", open: func(m *OS) bool { return m.ShowCacheStats }, scrim: true},
+	{id: "palette", scrim: true},
+	{id: "launcher", scrim: true},
+	{id: "goto", scrim: true},
+	{id: "agentmail", scrim: true},
+	{id: "inbox"},
+	{id: overlayKindFiles},
+	{id: overlayKindBuffers, scrim: true},
+	{id: overlayKindTransfers, scrim: true},
+	{id: "navigator", scrim: true},
+	{id: "layout", scrim: true},
+	{id: "hostpicker", scrim: true},
+	{id: overlayKindPorts, scrim: true},
+	{id: overlayKindSlowCmds, scrim: true},
+	{id: overlayKindLocate, scrim: true},
+	{id: "settings", scrim: true},
+	{id: "keybinds", scrim: true},
+	{id: "themepicker"},
+	{id: "themeeditor"},
+	{id: "presetpicker", scrim: true},
+	{id: "dockeditor"},
+	{id: "sectioneditor"},
+	{id: "glyphpicker"},
+	{id: "effectpicker"},
+	{id: "accent"},
+	{id: "rename", scrim: true},
+	{id: overlayKindShot, scrim: true},
+	{id: "quit", scrim: true},
+	{id: "sessionclose", scrim: true},
+	{id: overlayKindRestart, scrim: true},
+	{id: overlayKindUpgradeOffer, scrim: true},
+	{id: "filedialog", scrim: true},
+	{id: "worktreeprompt", scrim: true},
+	{id: overlayKindCopyDialog, scrim: true},
+	{id: overlayKindPluginApproval, scrim: true},
+	{id: overlayKindEnvApproval, scrim: true},
+	{id: overlayKindIntegrationAsk, scrim: true},
+	{id: overlayKindSimpleAsk, scrim: true},
+	{id: overlayKindJumpAsk, scrim: true},
+	{id: overlayKindMachineSheet, scrim: true},
+	{id: overlayKindTaskCapture, scrim: true},
+	{id: overlayKindAccess, scrim: true},
+	{id: overlayKindUpgradeConfirm, scrim: true},
+	{id: overlayKindWorktreeUnlock, scrim: true},
+	{id: overlayKindAskpass, scrim: true},
+	{id: "help", scrim: true},
+	{id: "tape-manager", scrim: true},
+	{id: "tape-review", scrim: true},
+	{id: overlayKindLogs, scrim: true},
+	{id: overlayKindMessage, scrim: true},
+	{id: overlayKindReleaseNotes, scrim: true},
+	{id: overlayKindHelpAnswer, scrim: true},
+	{id: "cache-stats", scrim: true},
+}
+
+func (m *OS) modalOpen(i int) bool {
+	switch i {
+	case 0:
+		return m.ShowCommandPalette
+	case 1:
+		return m.ShowLauncher
+	case 2:
+		return m.gotoPicker.open
+	case 3:
+		return m.ShowAgentMail
+	case 4:
+		return m.ShowInbox
+	case 5:
+		return m.explorer.open
+	case 6:
+		return m.buffers.open
+	case 7:
+		return m.transfers.open
+	case 8:
+		return m.navigator.open
+	case 9:
+		return m.ShowLayoutPicker
+	case 10:
+		return m.ShowHostPicker
+	case 11:
+		return m.ports.open
+	case 12:
+		return m.slowCmds.open
+	case 13:
+		return m.locate.open
+	case 14:
+		return m.ShowSettings
+	case 15:
+		return m.ShowKeybindManager
+	case 16:
+		return m.ShowThemePicker
+	case 17:
+		return m.themeEditor.open
+	case 18:
+		return m.presetPicker.open
+	case 19:
+		return m.ShowDockEditor
+	case 20:
+		return m.ShowSectionEditor
+	case 21:
+		return m.ShowGlyphPicker
+	case 22:
+		return m.ShowEffectPicker
+	case 23:
+		return m.ShowAccentPicker
+	case 24:
+		return m.Renaming()
+	case 25:
+		return m.ShotPreview.Open
+	case 26:
+		return m.ShowQuitMenu
+	case 27:
+		return m.ShowSessionClose
+	case 28:
+		return m.DaemonRestartOpen()
+	case 29:
+		return m.UpgradeOfferOpen()
+	case 30:
+		return m.FilePromptOpen()
+	case 31:
+		return m.WorktreePromptOpen()
+	case 32:
+		return m.CopyDialogOpen()
+	case 33:
+		return m.PluginApprovalOpen()
+	case 34:
+		return m.EnvApprovalOpen()
+	case 35:
+		return m.IntegrationAskOpen()
+	case 36:
+		return m.SimpleAskOpen()
+	case 37:
+		return m.JumpAskOpen()
+	case 38:
+		return m.MachineSheetOpen()
+	case 39:
+		return m.TaskCaptureOpen()
+	case 40:
+		return m.AccessOpen()
+	case 41:
+		return m.UpgradeConfirmOpen()
+	case 42:
+		return m.WorktreeUnlockOpen()
+	case 43:
+		return m.AskpassOpen()
+	case 44:
+		return m.ShowHelp
+	case 45:
+		return m.ShowTapeManager
+	case 46:
+		return m.ShowTapeReview
+	case 47:
+		return m.ShowLogs
+	case 48:
+		return m.msgView.open
+	case 49:
+		return m.relNotes.open
+	case 50:
+		return m.helpAnswer.open
+	case 51:
+		return m.ShowCacheStats
+	}
+	return false
 }
 
 const maxModalOverlays = 64

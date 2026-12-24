@@ -888,6 +888,8 @@ func (a *App) copyView(c *ui.Context, pal *palette, cm *copyMode) {
 		}
 	}
 	mono := a.termFamily()
+	advance, _ := c.MeasureText(0, ui.Span{Text: "0000000000", Font: mono, Size: size})
+	spacing := cellW - advance/10
 	if cm.hist != nil && cm.dark != pal.dark {
 		light, dark := a.termThemes()
 		th := light
@@ -1000,7 +1002,7 @@ func (a *App) copyView(c *ui.Context, pal *palette, cm *copyMode) {
 				if len(spans) == 0 {
 					spans = []ui.Span{{Text: " "}}
 				}
-				ui.RichText(c, spans...).Font(mono).FontSize(size).TextColor(pal.text).Height(rowH).NoWrap().Shrink(0)
+				ui.RichText(c, spans...).AlignSelf(ui.Start).LetterSpacing(spacing).Font(mono).FontSize(size).TextColor(pal.text).Height(rowH).NoWrap().Shrink(0)
 			}
 		})
 		ui.Row(c.Key("status")).Height(rowH + 6).Shrink(0).Gap(10).AlignItems(ui.Center).Children(func() {

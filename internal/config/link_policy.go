@@ -23,6 +23,11 @@ const (
 	// LinkAllowOpen starts processes here: sessions, windows, panes run for
 	// the other machine, worktrees and fans.
 	LinkAllowOpen = "open"
+	// LinkAllowPreview connects to the servers that programs in panes here
+	// run on the loopback, to show their pages. It starts nothing and
+	// reaches no port of another program. open includes it, and reaches any
+	// port of the loopback.
+	LinkAllowPreview = "preview"
 	// LinkAllowWrite changes what is already here: typing into panes, closing
 	// and moving windows, options, layouts, names and agent reports.
 	LinkAllowWrite = "write"
@@ -54,7 +59,7 @@ const (
 )
 
 // LinkCapabilities is every capability, in the order they are documented.
-var LinkCapabilities = []string{LinkAllowList, LinkAllowMail, LinkAllowOpen, LinkAllowWrite, LinkAllowRespond, LinkAllowFiles, LinkAllowTranscripts, LinkAllowX11}
+var LinkCapabilities = []string{LinkAllowList, LinkAllowMail, LinkAllowOpen, LinkAllowPreview, LinkAllowWrite, LinkAllowRespond, LinkAllowFiles, LinkAllowTranscripts, LinkAllowX11}
 
 // LinkRelayCapabilities is what a machine needs to relay through this one to
 // its hosts: every capability there was before files. A table written for
@@ -72,6 +77,8 @@ func LinkCapabilityWords(c string) string {
 		return "send and read agent mail"
 	case LinkAllowOpen:
 		return "start programs"
+	case LinkAllowPreview:
+		return "open the web pages of panes"
 	case LinkAllowWrite:
 		return "type into panes and change windows"
 	case LinkAllowRespond:
@@ -142,10 +149,11 @@ type LinkPolicy struct {
 }
 
 // Allows reports whether the policy grants every capability in caps.
-// respond includes transcripts.
+// respond includes transcripts, and open includes preview.
 func (p LinkPolicy) Allows(caps ...string) bool {
+	in := map[string]string{LinkAllowTranscripts: LinkAllowRespond, LinkAllowPreview: LinkAllowOpen}
 	for _, c := range caps {
-		if !slices.Contains(p.Allow, c) && (c != LinkAllowTranscripts || !slices.Contains(p.Allow, LinkAllowRespond)) {
+		if !slices.Contains(p.Allow, c) && (in[c] == "" || !slices.Contains(p.Allow, in[c])) {
 			return false
 		}
 	}

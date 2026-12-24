@@ -3,10 +3,11 @@ package session
 import (
 	"bytes"
 	"encoding/base64"
-	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,7 +25,7 @@ const (
 
 func mediaReaderFor(cs *connState) int32 {
 	cs.mu.Lock()
-	far := cs.viaLink || cs.linkPeer != "" || (cs.machine != "" && cs.machine != localHostLabel())
+	far := cs.viaLink || cs.farClient || cs.linkPeer != "" || (cs.machine != "" && cs.machine != localHostLabel())
 	cs.mu.Unlock()
 	if far {
 		return mediaFarReader
@@ -66,12 +67,11 @@ func noteMediaLink(path string, now time.Time) {
 }
 
 type fanItem struct {
-	cmd      *vt.KittyCommand
-	m        *kittyLinkMedium
-	head     []byte
-	inline   []byte
-	inlineOK bool
-	taken    bool
+	cmd   *vt.KittyCommand
+	m     *kittyLinkMedium
+	head  []byte
+	pic   *viewerPicture
+	taken bool
 }
 
 type mediaFanout struct {
@@ -123,9 +123,11 @@ func (p *PTY) fanOutMedia(segs []gfxSeg) *mediaFanout {
 		if cmd.Medium == vt.KittyMediumFile && far == 0 {
 			continue
 		}
-		m, _ := openKittyLinkMedium(cmd, nil)
-		if m == nil {
-			continue
+		var m *kittyLinkMedium
+		if cmd.Medium != vt.KittyMediumFile {
+			if m, _ = openKittyLinkMedium(cmd, nil); m == nil && far == 0 {
+				continue
+			}
 		}
 		f.items[i] = &fanItem{cmd: cmd, m: m, head: body}
 	}
@@ -154,13 +156,12 @@ func (f *mediaFanout) segsFor(sub *ptySubscriber, segs []gfxSeg) []gfxSeg {
 			it.taken = true
 			continue
 		}
-		if kind == mediaLocalReader {
+		if kind == mediaLocalReader && it.m != nil {
 			b = it.linked()
 		}
 		if b == nil {
-			b = it.inlined()
-		}
-		if b == nil {
+			sg.pic = it.picture()
+			sg.pic.ask(sub)
 			continue
 		}
 		sg.span = len(sg.b)
@@ -169,10 +170,34 @@ func (f *mediaFanout) segsFor(sub *ptySubscriber, segs []gfxSeg) []gfxSeg {
 	return f.segs
 }
 
-func (f *mediaFanout) finish() {
-	for _, it := range f.items {
-		it.m.release(!it.taken)
+func (it *fanItem) picture() *viewerPicture {
+	if it.pic == nil {
+		it.pic = newViewerPicture(it.cmd, it.head, it.m)
 	}
+	return it.pic
+}
+
+func (f *mediaFanout) finish(p *PTY) (replay []*viewerPicture) {
+	var batch []*viewerPicture
+	for _, i := range slices.Sorted(maps.Keys(f.items)) {
+		it := f.items[i]
+		if it.pic == nil {
+			if it.m != nil {
+				it.m.release(!it.taken)
+			}
+			continue
+		}
+		it.pic.spent = it.taken
+		if it.cmd.Medium != vt.KittyMediumFile && p.vtDone != nil {
+			it.pic.ask(nil)
+			replay = append(replay, it.pic)
+		}
+		batch = append(batch, it.pic)
+	}
+	if len(batch) > 0 {
+		p.queuePictures(batch)
+	}
+	return replay
 }
 
 func (it *fanItem) linked() []byte {
@@ -213,30 +238,4 @@ func (it *fanItem) linked() []byte {
 	out = append(out, ';')
 	out = base64.StdEncoding.AppendEncode(out, []byte(name))
 	return append(out, "\x1b\\"...)
-}
-
-func (it *fanItem) inlined() []byte {
-	if it.inlineOK {
-		return it.inline
-	}
-	it.inlineOK = true
-	buf, _ := kittyReplayReadBufs.Get().(*[]byte)
-	if buf == nil {
-		buf = new([]byte)
-	}
-	defer kittyReplayReadBufs.Put(buf)
-	if int64(cap(*buf)) < it.m.n {
-		*buf = make([]byte, it.m.n)
-	}
-	data := (*buf)[:it.m.n]
-	if _, err := io.ReadFull(it.m.f, data); err != nil {
-		debugLog("[DEBUG] kitty media fan-out: read: %v", err)
-		return nil
-	}
-	out := make([]byte, 0, len(it.head)+16+base64.StdEncoding.EncodedLen(len(data)))
-	out = append(out, "\x1b_"...)
-	out = appendKittyKeys(out, it.head, "tSO", "t=d")
-	out = base64.StdEncoding.AppendEncode(out, data)
-	it.inline = append(out, "\x1b\\"...)
-	return it.inline
 }

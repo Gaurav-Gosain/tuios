@@ -23,11 +23,11 @@ var agentOnlyVerbs = []string{
 	"explain-agent-detect", "explain-agent-screen",
 	"set-agent-state", "set-agent-session", "set-agent-meta", "set-agent-quiet",
 	"get-agent-state", "report-agent-activity", "agent-activity", "agent-hook-event", "agent-statusline-event",
-	"agent-transcript",
+	"agent-transcript", "read-agent",
 	"send-agent-message", "release-agent-message", "read-agent-messages", "agent-mail-notice",
 	"list-attention", "dismiss-attention", "mark-attention",
 	"peek-prompt", "respond", "request-approval", "reply-approval",
-	"get-approval", "ask-human", "answer-ask", "askpass",
+	"get-approval", "ask-human", "answer-ask", "askpass", "request-access",
 	"queue-prompt", "list-queued", "cancel-queued", "send-review",
 	"reply-history", "add-reply-history",
 }
@@ -112,17 +112,20 @@ func (d *Daemon) clearAgentsForOff() {
 func (d *Daemon) dropAllQueued() {
 	q := &d.queue
 	var touched []string
+	var dropped []*queueEntry
 	q.mu.Lock()
 	for id := range q.typed {
 		q.unstampLocked(id)
 	}
 	for id, pq := range q.panes {
 		pq.delivering = false
-		if len(q.removeLocked(id, pq, func(*queueEntry) bool { return true })) > 0 {
+		if gone := q.removeLocked(id, pq, func(*queueEntry) bool { return true }); len(gone) > 0 {
 			touched = append(touched, id)
+			dropped = append(dropped, gone...)
 		}
 	}
 	q.mu.Unlock()
+	endQueued(dropped)
 	if len(touched) > 0 {
 		go d.publishQueued(touched...)
 	}
@@ -136,16 +139,6 @@ func (d *Daemon) noteSessionScanned(s *Session) bool {
 	s.clearAllAgentState()
 	d.agentsSwitchMu.Unlock()
 	return true
-}
-
-func (d *Daemon) notePaneCreator(cs *connState, window string) {
-	if cs == nil || window == "" {
-		return
-	}
-	if pa := d.paneAuthority(cs); pa != nil && pa.window != "" {
-		d.paneCreators.Store(window, pa.window)
-	}
-	d.noteStartedBy(cs, window)
 }
 
 func (d *Daemon) callerPaneRef(cs *connState) *PaneRef {
@@ -192,19 +185,6 @@ func (d *Daemon) callerCwd(cs *connState) string {
 		return sess.windowCwd(ref.Window)
 	}
 	return ""
-}
-
-func (d *Daemon) noteStartedBy(cs *connState, window string) {
-	if cs == nil || window == "" {
-		return
-	}
-	ref := d.callerPaneRef(cs)
-	if ref == nil || ref.Window == window {
-		return
-	}
-	if sess := d.sessionHoldingWindow(window); sess != nil {
-		sess.setStartedBy(window, ref, d.paneChainDepth(ref.Window)+1)
-	}
 }
 
 func (d *Daemon) offTypingAllowed(pa *paneAuth, target WindowState) bool {
@@ -299,11 +279,11 @@ func (e *AgentsOffHereError) Error() string {
 // ErrorCode is the code the refusal carries, the one the daemon uses.
 func (e *AgentsOffHereError) ErrorCode() string { return ErrVerbAgentsDisabled }
 
-func (s *Session) endAgentOnExit(windowID string) {
+func (s *Session) endAgentOnExit(windowID, ptyID string) {
 	_ = s.mutateState(func(st *SessionState) error {
 		for i := range st.Windows {
 			w := &st.Windows[i]
-			if w.ID != windowID {
+			if w.ID != windowID || w.PTYID != ptyID {
 				continue
 			}
 			if w.AgentState == AgentStateNone {

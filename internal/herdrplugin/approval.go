@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -73,7 +74,7 @@ func Approve(path string, p *Plugin, trust string, admin bool) error {
 	x := approval{ID: p.PluginID, Trust: trust, Grants: slices.Clone(p.Grants)}
 	if slices.Contains(x.Grants, "admin") {
 		if !admin {
-			x.Grants = slices.DeleteFunc(x.Grants, func(g string) bool { return g == "admin" })
+			x.Grants = sortx.DeleteFunc(x.Grants, func(g string) bool { return g == "admin" })
 		} else {
 			x.Code = CodeHash(p)
 		}
@@ -88,7 +89,7 @@ func Deny(path string, p *Plugin, trust string) error {
 
 func writeApproval(path string, x approval) error {
 	a := readApprovals(path)
-	a.Approval = slices.DeleteFunc(a.Approval, func(y approval) bool { return y.ID == x.ID })
+	a.Approval = sortx.DeleteFunc(a.Approval, func(y approval) bool { return y.ID == x.ID })
 	a.Approval = append(a.Approval, x)
 	return saveApprovals(path, a)
 }
@@ -98,7 +99,7 @@ func writeApproval(path string, x approval) error {
 func Forget(path, id string) error {
 	a := readApprovals(path)
 	n := len(a.Approval)
-	a.Approval = slices.DeleteFunc(a.Approval, func(y approval) bool { return y.ID == id })
+	a.Approval = sortx.DeleteFunc(a.Approval, func(y approval) bool { return y.ID == id })
 	if len(a.Approval) == n {
 		return nil
 	}

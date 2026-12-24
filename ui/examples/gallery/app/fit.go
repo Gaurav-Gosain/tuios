@@ -1,7 +1,9 @@
 package app
 
 import (
+	"strconv"
 	"strings"
+	"sync"
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
@@ -9,10 +11,41 @@ import (
 	"tuios.dev/ui/token"
 )
 
+type appWrapKey struct {
+	s string
+	w int
+}
+
+var (
+	appWrapMu    sync.Mutex
+	appWrapCache = make(map[appWrapKey][]string, 64)
+	smallIntText = func() [256]string {
+		var a [256]string
+		for i := range a {
+			a[i] = strconv.Itoa(i)
+		}
+		return a
+	}()
+)
+
+func smallInt(n int) string {
+	if n >= 0 && n < len(smallIntText) {
+		return smallIntText[n]
+	}
+	return strconv.Itoa(n)
+}
+
 func wrap(s string, w int) []string {
 	if w <= 0 {
 		return nil
 	}
+	k := appWrapKey{s: s, w: w}
+	appWrapMu.Lock()
+	if cached, ok := appWrapCache[k]; ok {
+		appWrapMu.Unlock()
+		return cached
+	}
+	appWrapMu.Unlock()
 	var out []string
 	line := ""
 	for _, word := range strings.Fields(s) {
@@ -29,6 +62,12 @@ func wrap(s string, w int) []string {
 	if line != "" {
 		out = append(out, line)
 	}
+	appWrapMu.Lock()
+	if len(appWrapCache) > 512 {
+		clear(appWrapCache)
+	}
+	appWrapCache[k] = out
+	appWrapMu.Unlock()
 	return out
 }
 
@@ -102,4 +141,8 @@ func (p panel) render(f *ui.Frame, r cell.Rect) {
 	}
 	p.draw(f, cell.Rect{X: r.X + 2, Y: r.Y + 3, W: r.W - 4, H: r.H - 4})
 	f.Restore(prev)
+}
+
+func textHints(f *ui.Frame, r cell.Rect, hs []kit.Hint, gap int) int {
+	return kit.HintsAs(f, r, hs, gap+1, kit.TextKeys)
 }

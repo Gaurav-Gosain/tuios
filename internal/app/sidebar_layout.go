@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type sidebarSectionPlan struct {
@@ -81,7 +82,7 @@ func sidebarLayoutWithFiles(source string) string {
 			share = e.Share
 		}
 	}
-	return config.SidebarSectionsString(slices.Insert(entries, at, config.SidebarSectionShare{Name: "files", Share: share}))
+	return config.SidebarSectionsString(sortx.Insert(entries, at, config.SidebarSectionShare{Name: "files", Share: share}))
 }
 
 func sidebarLayoutHas(section sidebarSection, s *config.Settings) bool {

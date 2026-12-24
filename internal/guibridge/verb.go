@@ -32,6 +32,9 @@ var heldVerbs = map[string]bool{
 var personOnlyVerbs = map[string]bool{
 	"daemon-upgrade":       true,
 	"daemon-upgrade-check": true,
+	"list-access":          true,
+	"remove-access":        true,
+	"request-access":       true,
 }
 
 const verbTimeout = 35 * time.Second

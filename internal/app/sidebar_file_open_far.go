@@ -31,6 +31,7 @@ type farOpenAsk struct {
 	line             int
 	guard            bool
 	typeAsk          bool
+	replaceLocal     string
 }
 
 type farOpenJob struct {
@@ -228,11 +229,10 @@ func prepareFarOpen(ask farOpenAsk, files config.FilesConfig, hint string, onHos
 				openedcopy.Touch(place.Record)
 				_ = openedcopy.SetReadOnly(place.Path, files.RemoteReadOnly())
 				return farOpenPreparedMsg{Open: place.Path, Host: ask.host}
-			case local != rec.Local:
+			case local != rec.Local && ask.replaceLocal != local:
 				openedcopy.Touch(place.Record)
-				_ = openedcopy.SetReadOnly(place.Path, files.RemoteReadOnly())
-				return farOpenPreparedMsg{Open: place.Path, Host: ask.host, Note: name + " changed on " + host +
-					", and the copy here has changes too. tuios kept the copy here. Run tuios transfers clear-opened to get a new copy."}
+				ask.replaceLocal = local
+				return farOpenPreparedMsg{Ask: &ask, Text: name + " changed on " + host + ". Replace your edited copy? Click to discard your edits and copy this file again."}
 			}
 		}
 	}
@@ -249,6 +249,15 @@ func prepareFarOpen(ask farOpenAsk, files config.FilesConfig, hint string, onHos
 	if size > files.RemoteCacheBytes() {
 		return note("warning", name+" on "+host+" is "+units.Bytes(size)+". That is over the cache limit of "+
 			units.Bytes(files.RemoteCacheBytes())+". Change files.remote.cache_mb, or copy it to a folder here.")
+	}
+	if entries, err := os.ReadDir(place.Dir); err == nil && len(entries) > 0 {
+		rec, ok := openedcopy.ReadRecord(place.Record)
+		local, err := openedcopy.LocalFingerprint(place.Path, rec.Dir)
+		if !ok || err != nil || len(entries) != 1 || entries[0].Type()&os.ModeSymlink != 0 || (local != rec.Local && local != ask.replaceLocal) {
+			return note("warning", "The local copy changed. Save your edits and open the file again.")
+		}
+	} else if err != nil && !os.IsNotExist(err) {
+		return note("error", "Cannot check the local copy. Check the folder permissions.")
 	}
 	_, _ = openedcopy.Trim(root, files.RemoteCacheBytes()-size, place.Dir)
 	_ = os.Remove(place.Record)
@@ -325,7 +334,7 @@ func (m *OS) handleFarOpenPrepared(msg farOpenPreparedMsg) tea.Cmd {
 		}
 		cmd := m.applyTransferRow(*msg.Row, false)
 		m.transfersChanged()
-		return tea.Batch(cmd, m.transfersLingerCmd())
+		return batchCmds(cmd, m.transfersLingerCmd())
 	default:
 		m.ShowNotification(msg.Note, msg.Level, m.Settings.NotificationDuration)
 	}

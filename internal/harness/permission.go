@@ -117,10 +117,7 @@ var permissionTable = map[string]permissionHarness{
 			},
 		),
 		combine: codexLevel,
-		steps: []permissionStep{
-			{PermissionReadOnly, []string{"--sandbox", "read-only"}},
-			{PermissionAsk, []string{"--ask-for-approval", "untrusted"}},
-		},
+		steps:   []permissionStep{{PermissionReadOnly, []string{"--sandbox", "read-only"}}},
 	},
 	"copilot": {
 		def: PermissionAsk,

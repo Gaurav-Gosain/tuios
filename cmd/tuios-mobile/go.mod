@@ -5,12 +5,13 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.3.0.20261207192317-8e4b89bfb79b
+	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.8
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	golang.org/x/crypto v0.61.0
+	golang.org/x/image v0.48.0
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
-	tuios.dev/trp v0.0.0-20261210131641-aac2141bce02
-	tuios.dev/vt v0.3.4-0.20261210002648-a759ff3917f8
+	tuios.dev/trp v0.0.0-20261223001110-fec000638166
+	tuios.dev/vt v0.3.4-0.20261224215129-60f6693d98cb
 )
 
 require (
@@ -57,18 +58,21 @@ require (
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	go.mitchellh.com/libghostty v0.0.0-20261123035439-5bbe1d0d0990 // indirect
-	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
-	tuios.dev/harness v0.0.0-20261210182415-24060ff74506 // indirect
+	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e // indirect
+	tuios.dev/cellstr v0.0.0-20261223124445-0041a8868fd7 // indirect
+	tuios.dev/glint v0.0.0-20261224215130-cc50a0b51c6d // indirect
+	tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
-	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 // indirect
-	tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 // indirect
-	tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c // indirect
+	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6 // indirect
+	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect
+	tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40 // indirect
+	tuios.dev/ui v0.0.0-20261224215205-1f9cc597d2e5 // indirect
 )
 
 replace github.com/Gaurav-Gosain/tuios => ../..

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"golang.org/x/term"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -48,7 +49,7 @@ func (c *Client) Connect() error {
 		return errfmt.Errorf("failed to get socket path: %w", err)
 	}
 
-	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
+	conn, err := daemonsock.Dial(socketPath)
 	if err != nil {
 		return errfmt.Errorf("failed to connect to daemon: %w", err)
 	}

@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -17,8 +19,8 @@ import (
 // and a deny could be counted as an allow (the call records allow).
 func TestPluginApprovalTakesOnlyTheTypedWord(t *testing.T) {
 	now := time.Unix(1000, 0)
-	pluginApprovalNow = func() time.Time { return now }
-	defer func() { pluginApprovalNow = time.Now }()
+	dialogClock = func() time.Time { return now }
+	defer func() { dialogClock = time.Now }()
 	var calls []map[string]any
 	pluginCaller = func(_ string, params map[string]any) error {
 		calls = append(calls, params)
@@ -40,7 +42,7 @@ func TestPluginApprovalTakesOnlyTheTypedWord(t *testing.T) {
 			if len(k) == 1 {
 				text = k
 			}
-			if cmd := m.PluginApprovalKey(k, text); cmd != nil {
+			if cmd := gatedKey(m, k, func(k string) tea.Cmd { return m.PluginApprovalKey(k, text) }); cmd != nil {
 				cmd()
 			}
 		}
@@ -62,6 +64,7 @@ func TestPluginApprovalTakesOnlyTheTypedWord(t *testing.T) {
 
 	now = now.Add(time.Second)
 	m = open()
+	m.noteDialog()
 	now = now.Add(time.Second)
 	press(m, "up", "up", "enter", "tab", "enter", "down", "down", "down", "up", "up", "up", "enter")
 	if allowed() {
@@ -87,11 +90,13 @@ func TestPluginApprovalTakesOnlyTheTypedWord(t *testing.T) {
 		return false
 	}
 	md := open()
+	md.noteDialog()
 	now = now.Add(time.Second)
 	press(md, "up", "enter")
 	if denied() {
 		t.Fatal("Up then Enter denied the plugin without a second Enter")
 	}
+	now = now.Add(time.Second)
 	press(md, "enter")
 	if !denied() {
 		t.Fatal("a second Enter on Deny did not deny")
@@ -106,6 +111,8 @@ func TestPluginApprovalTakesOnlyTheTypedWord(t *testing.T) {
 	}
 	mr.ProcessingRemoteKeys = false
 
+	m.noteDialog()
+	now = now.Add(time.Second)
 	press(m, "a", "l", "l", "o", "w", "enter")
 	if !allowed() {
 		t.Fatalf("allow and Enter did not allow: %v", calls)

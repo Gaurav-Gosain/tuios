@@ -149,6 +149,42 @@ func Blank(r rune) bool {
 // draws over the lines around it and can hide what is under it.
 const MaxMarks = 4
 
+// Line makes s safe to draw on one line: control characters (which include the
+// escape that starts a terminal sequence) and line separators become spaces,
+// invisible characters (Rune) go, runs of space fold to one, the ends are
+// trimmed, and the result is cut to limit characters. It reports whether it
+// cut anything.
+func Line(s string, limit int) (string, bool) {
+	var b strings.Builder
+	b.Grow(len(s))
+	space := false
+	n := 0
+	cut := false
+	for _, r := range s {
+		if r == utf8.RuneError || unicode.IsControl(r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
+			r = ' '
+		} else if Rune(r) {
+			continue
+		}
+		if unicode.IsSpace(r) {
+			if space || b.Len() == 0 {
+				continue
+			}
+			space = true
+			r = ' '
+		} else {
+			space = false
+		}
+		if n == limit {
+			cut = true
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return strings.TrimRight(b.String(), " "), cut
+}
+
 // Printable reports whether s reads on screen as it is: valid UTF-8, every
 // rune a visible character or a plain space, none of them blank (Blank), and
 // no character with more than MaxMarks combining marks. A format character

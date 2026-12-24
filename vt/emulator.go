@@ -126,7 +126,8 @@ type Emulator struct {
 	semanticMarkers *SemanticMarkerList
 	historyDropped  atomic.Int64
 
-	onReflow func(remap func(absLine int) int)
+	onReflow    func(remap func(absLine int) int)
+	onLineShift func(alt bool, y, n int, area uv.Rectangle)
 
 	pending []byte
 
@@ -186,6 +187,14 @@ func NewEmulator(w, h int) *Emulator {
 	t.semanticMarkers = NewSemanticMarkerList(10000)
 	t.scrs[0].lineShift = func(y, n int, area uv.Rectangle) {
 		t.semanticMarkers.moveRows(t.ScrollbackLen(), y, n, area)
+		if t.onLineShift != nil {
+			t.onLineShift(false, y, n, area)
+		}
+	}
+	t.scrs[1].lineShift = func(y, n int, area uv.Rectangle) {
+		if t.onLineShift != nil {
+			t.onLineShift(true, y, n, area)
+		}
 	}
 
 	if sb := t.scrs[0].Scrollback(); sb != nil {
@@ -328,11 +337,11 @@ func penDiff(from, to *uv.Style) string {
 		case fgSame && bgSame:
 			return ""
 		case bgSame:
-			if s, ok := paletteSGR(to.Fg, fgSGR); ok {
+			if s, ok := paletteSGR(to.Fg, fgSGR()); ok {
 				return s
 			}
 		case fgSame:
-			if s, ok := paletteSGR(to.Bg, bgSGR); ok {
+			if s, ok := paletteSGR(to.Bg, bgSGR()); ok {
 				return s
 			}
 		}
@@ -341,8 +350,8 @@ func penDiff(from, to *uv.Style) string {
 }
 
 var (
-	fgSGR = paletteSGRTable(ansi.Style.ForegroundColor)
-	bgSGR = paletteSGRTable(ansi.Style.BackgroundColor)
+	fgSGR = sync.OnceValue(func() *[16 + 256]string { return paletteSGRTable(ansi.Style.ForegroundColor) })
+	bgSGR = sync.OnceValue(func() *[16 + 256]string { return paletteSGRTable(ansi.Style.BackgroundColor) })
 )
 
 func paletteSGRTable(set func(ansi.Style, ansi.Color) ansi.Style) *[16 + 256]string {
@@ -438,6 +447,19 @@ func (e *Emulator) RowStamp(y int) RowStamp {
 // on, which reads as blank cells.
 func (e *Emulator) RowCells(y int) uv.Line {
 	return e.scr.buf.rowCells(y)
+}
+
+// CopyMainRow decodes a main screen row into a full-width destination.
+// A history save needs its own copy and must not populate the grid's read cache.
+func (e *Emulator) CopyMainRow(y int, dst uv.Line) {
+	g := e.scrs[0].buf
+	if g.rows[y].live {
+		g.decodeInto(dst, g.rows[y].cells)
+		return
+	}
+	for x := range dst {
+		dst[x] = uv.EmptyCell
+	}
 }
 
 // MainCellAt reads a cell from the normal screen whether or not the alternate
@@ -790,6 +812,8 @@ func (e *Emulator) ReleaseScrollbackCache() {
 	sb.cacheMu.Lock()
 	sb.cache = nil
 	sb.cacheCells = 0
+	sb.decompBuf = nil
+	sb.decompChunk = -1
 	sb.cacheMu.Unlock()
 }
 
@@ -911,11 +935,34 @@ func (e *Emulator) CursorPen() (uv.Style, uv.Link) {
 	return e.scr.cursorPen(), e.scr.cursorLink()
 }
 
+// SnapshotPen returns the pen before theme colors replace placeholder IDs.
+func (e *Emulator) SnapshotPen() (uv.Style, uv.Link) {
+	return e.scr.cur.snapshotPen(), e.scr.cursorLink()
+}
+
+func (e *Emulator) restorePen(c *Cursor, pen uv.Style) {
+	c.Pen = pen
+	c.Pen.Fg, c.fgIndex = e.restorePenColor(pen.Fg)
+	c.Pen.UnderlineColor, c.ulIndex = e.restorePenColor(pen.UnderlineColor)
+}
+
+func (e *Emulator) restorePenColor(c color.Color) (color.Color, uint8) {
+	switch v := c.(type) {
+	case ansi.BasicColor:
+		return e.PaletteColor(int(v)), basicPenFlag | uint8(v)
+	case ansi.IndexedColor:
+		if v < 16 {
+			return e.IndexedColor(int(v)), uint8(v) + 1
+		}
+	}
+	return c, 0
+}
+
 // RestoreCursorPen puts back the rendition a snapshot was taken under, so the
 // output that arrives after the snapshot is painted the colour the guest set
 // rather than whatever this emulator was left in.
 func (e *Emulator) RestoreCursorPen(pen uv.Style, link uv.Link) {
-	e.scr.cur.Pen = pen
+	e.restorePen(&e.scr.cur, pen)
 	e.scr.cur.Link = link
 }
 
@@ -1143,12 +1190,14 @@ func (e *Emulator) Resize(width int, height int) {
 	x = clamp(x, 0, width-1)
 
 	sb := main.scrollback
-	var cursorNumber int64
+	var cursorNumber, oldBase int64
 	if sb != nil {
+		oldBase = sb.base
 		cursorNumber = sb.base + int64(sb.Len()+main.cur.Y)
 	}
+	var remap func(int) int
 	if reflowMain {
-		e.reflowMain(width, height)
+		remap = e.reflowMain(width, height)
 		if e.scr == main {
 			x = main.cur.X
 		}
@@ -1159,6 +1208,10 @@ func (e *Emulator) Resize(width int, height int) {
 		if base := cursorNumber - int64(sb.Len()+main.cur.Y); base != sb.base {
 			sb.base = base
 			sb.epoch++
+		}
+		if remap != nil {
+			newBase := sb.base
+			e.onReflow(func(n int) int { return int(newBase) + remap(n-int(oldBase)) })
 		}
 	}
 	if e.altSized {
@@ -1197,7 +1250,7 @@ func (e *Emulator) reopenClusterAtCursor(open OpenCluster) {
 	e.RestoreOpenCluster(open)
 }
 
-func (e *Emulator) reflowMain(width, height int) {
+func (e *Emulator) reflowMain(width, height int) func(int) int {
 	main := &e.scrs[0]
 	sb := main.scrollback
 	var phantom *bool
@@ -1246,9 +1299,10 @@ func (e *Emulator) reflowMain(width, height int) {
 	if trimmed > 0 && onTrim != nil {
 		onTrim(trimmed)
 	}
-	if e.onReflow != nil {
-		e.onReflow(func(abs int) int { return remap(abs) - trimmed })
+	if e.onReflow == nil {
+		return nil
 	}
+	return func(index int) int { return remap(index) - trimmed }
 }
 
 // Read reads data from the terminal input buffer.
@@ -1870,6 +1924,12 @@ func (e *Emulator) sixelOn() bool {
 // Terminal.SetReflowFunc.
 func (e *Emulator) SetReflowFunc(fn func(remap func(absLine int) int)) {
 	e.onReflow = fn
+}
+
+// SetLineShiftFunc sets the function told of rows that move inside a scroll
+// region. See Terminal.SetLineShiftFunc.
+func (e *Emulator) SetLineShiftFunc(fn func(alt bool, y, n int, area uv.Rectangle)) {
+	e.onLineShift = fn
 }
 
 // SetTextSizingFunc installs the function that takes each OSC 66 text

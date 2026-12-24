@@ -140,11 +140,10 @@ func (c *TUIClient) ScrollColumnOps() bool {
 func (c *TUIClient) SendScrollColumns(ws int, cols []SerializedScrollColumn) error {
 	c.pushMu.Lock()
 	defer c.pushMu.Unlock()
-	seq := c.pushSeq.Load() + 1
+	run := c.pushes()
+	seq := run.seq.Load() + 1
 	p := &ScrollColumnsPayload{PushSeq: seq, Workspace: ws, Columns: cols}
-	if origin := c.pushOrigin.Load(); origin != nil {
-		p.PushOrigin = *origin
-	}
+	p.PushOrigin = run.origin
 	msg, err := NewMessage(MsgScrollColumns, p)
 	if err != nil {
 		return err
@@ -155,6 +154,6 @@ func (c *TUIClient) SendScrollColumns(ws int, cols []SerializedScrollColumn) err
 	if err := c.send(msg); err != nil {
 		return err
 	}
-	c.pushSeq.Store(seq)
+	run.seq.Store(seq)
 	return nil
 }

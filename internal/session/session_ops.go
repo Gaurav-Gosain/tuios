@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -201,9 +202,13 @@ type NewWindowOptions struct {
 	// workspace and its process starts at RailWidth by RailHeight cells.
 	Rail                  string
 	RailWidth, RailHeight int
+	id                    string
 	stdout                *os.File
 	extraFiles            []*os.File
 	keepOpen              bool
+	direct                *directAgent
+	launch                *AgentLaunch
+	opener                *paneOpener
 	modeChecked           bool
 	closeOnExit           bool
 	// Env is KEY=VALUE pairs the process gets on top of the daemon's own
@@ -306,7 +311,7 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		width, height = ptyWidth+2, ptyHeight+2
 	}
 
-	windowID := uuid.New().String()
+	windowID := cmp.Or(opts.id, uuid.New().String())
 	if title == "" {
 		title = "Terminal " + windowID[:8]
 	}
@@ -349,7 +354,7 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 
 	pty, err := s.createPTY(ptyWidth, ptyHeight, ptySpawn{
 		windowID: windowID, cwd: cwd, command: opts.Command, env: opts.Env, host: opts.Host,
-		onExit: onExit, stdout: opts.stdout, extraFiles: opts.extraFiles, grants: opts.Grants, keepOpen: opts.keepOpen,
+		onExit: onExit, stdout: opts.stdout, extraFiles: opts.extraFiles, grants: opts.Grants, keepOpen: opts.keepOpen, direct: opts.direct,
 		workspace: opts.Workspace, noStartDir: noStartDir, closeOnExit: opts.closeOnExit,
 		shellIntegration: opts.ShellIntegration,
 	})
@@ -457,8 +462,14 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 			Kind:        opts.Kind,
 			URI:         opts.URI,
 		}
+		opts.opener.mark(&win)
 		if opts.Host == "" {
 			win.Grants = grantNamesPtr(opts.Grants)
+			win.AgentLaunch = opts.launch
+			if opts.direct != nil {
+				win.AgentFlags = opts.direct.flags
+				win.AgentLaunch = opts.direct.launch
+			}
 		}
 		if opts.Split != nil {
 			split = newLayoutEdit(state, box)
@@ -576,6 +587,9 @@ func (s *Session) dropPaneStatesLocked(id string) {
 func (s *Session) dropPaneStores(id string) {
 	s.dropAgentHold(id)
 	s.idle.forget(id)
+	s.transcripts.mu.Lock()
+	delete(s.transcripts.past, id)
+	s.transcripts.mu.Unlock()
 	s.startDirs.Delete(id)
 	s.agentDirsMu.Lock()
 	delete(s.agentDirs, id)
@@ -688,18 +702,6 @@ func (s *Session) CycleDaemonFocus(delta int) error {
 		}
 		state.WorkspaceFocus[state.CurrentWorkspace] = win.ID
 		state.FocusHistory = RecordFocus(state.FocusHistory, state.CurrentWorkspace, win.ID)
-		return nil
-	})
-}
-
-func (s *Session) setStartedBy(window string, ref *PaneRef, depth int) {
-	_ = s.mutateState(func(state *SessionState) error {
-		idx, err := findWindowStateIndex(state.Windows, window)
-		if err != nil {
-			return err
-		}
-		state.Windows[idx].StartedBy = ref
-		state.Windows[idx].ChainDepth = depth
 		return nil
 	})
 }

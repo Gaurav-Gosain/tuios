@@ -129,6 +129,11 @@ type Settings struct {
 	// See internal/app/calm.go.
 	Calm bool
 
+	// ScreenReader is appearance.screen_reader: the terminal cursor is shown
+	// where the keyboard is when tuios has it, on a panel's selected row or the
+	// focused pane's title. With it off the cursor is parked there hidden.
+	ScreenReader bool `opt:"appearance.screen_reader"`
+
 	// NoAnimationsFlag records --no-animations, so re-applying the config at
 	// runtime keeps the level at none until something sets the level itself
 	// (OS.SetMotion).
@@ -178,6 +183,16 @@ type Settings struct {
 	// BorderStyle controls which border style to use for windows
 	// Set via --border-style flag or appearance.border_style config
 	BorderStyle string `opt:"appearance.border_style,keep"`
+
+	// StylePreset and the Style keys after it are the [style] section: the
+	// shape of menus, popups, dialogs, pickers and toasts. See StyleLook.
+	StylePreset     string `opt:"style.preset"`
+	StyleBorder     string `opt:"style.border"`
+	StyleSelection  string `opt:"style.selection"`
+	StyleSeparators string `opt:"style.separators"`
+	StylePadding    string `opt:"style.padding"`
+	StyleKeys       string `opt:"style.keys"`
+	StyleTitle      string `opt:"style.title"`
 
 	// FramePanels frames every overlay panel in OverlayBorder, not only the
 	// panels at 16 colours that need a frame. Set via appearance.frame_panels.
@@ -349,6 +364,10 @@ type Settings struct {
 	// done and seen) before the rail folds it into one line with the others.
 	// Zero never folds. From appearance.sidebar.agent_rest_fold.
 	SidebarAgentRestFold time.Duration
+
+	// SidebarDoneHold keeps a seen done mark visible from completion.
+	// Zero shows idle immediately. From appearance.sidebar.done_hold.
+	SidebarDoneHold time.Duration
 
 	// SidebarGroupMain gives each repository a row of its own, with the main
 	// checkout under it. Off, the main checkout's row is the repository's row.

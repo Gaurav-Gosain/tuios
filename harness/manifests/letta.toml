@@ -55,6 +55,10 @@ message  = "Waits for approval."
 region   = "bottom_non_empty_lines(20)"
 all      = ["run this command?", "enter to select · esc to cancel"]
 
+[screen.rule.answers]
+approve = { option = "yes", keys = ["1"] }
+deny = { keys = ["esc"] }
+
 # herdr rule: active_status. The status line of a turn, with the interrupt
 # hint or the word interrupting.
 #
@@ -108,6 +112,11 @@ state    = "working"
 priority = 5
 message  = "Works on a turn."
 regex    = ['(?:^| )[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏](?: |$)']
+
+[prompt_box]
+region = "bottom_non_empty_lines(1)"
+empty  = ['\A›(?: Try "explain this codebase")?\z']
+source = "derived from testdata/screens/rules/letta.txt: the bare prompt, placeholder and typed line"
 
 # How a prompt is typed in. Not measured.
 [input]

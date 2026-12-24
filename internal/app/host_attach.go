@@ -3,11 +3,14 @@ package app
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // SwitchToHostSession attaches a session on host in place of the current one.
@@ -52,6 +55,7 @@ type hostDial struct {
 	kind                        string
 	served, viewOnly            bool
 	upgradeDialog, pluginDialog bool
+	screens                     []string
 }
 
 func (m *OS) hostDialFor(host, name string, create, global bool) hostDial {
@@ -81,6 +85,15 @@ func (d hostDial) open() (*session.TUIClient, *session.SessionState, error) {
 	client.Term, client.ColorTerm = d.term, d.colorTerm
 	client.Kind, client.Served, client.ViewOnly = d.kind, d.served, d.viewOnly
 	client.UpgradeDialog, client.PluginDialog = d.upgradeDialog, d.pluginDialog
+	if d.host != federation.LocalHostName {
+		holdHostAttachForTest()
+	}
+	if d.name != "" && !d.create && !d.global {
+		client.EarlyAttach = &session.EarlyAttach{Name: d.name}
+		if d.host != federation.LocalHostName {
+			client.EarlyScreens = d.screens
+		}
+	}
 	var err error
 	if d.host == federation.LocalHostName {
 		err = client.ConnectWithCapabilities(d.version, d.width, d.height, d.caps)
@@ -117,13 +130,19 @@ func (d hostDial) open() (*session.TUIClient, *session.SessionState, error) {
 	return client, state, nil
 }
 
+func holdHostAttachForTest() {
+	if hold := testknob.String("hold_host_attach"); hold != "" {
+		testknob.WaitWhile(hold, 20*time.Millisecond, time.Minute)
+	}
+}
+
 func (m *OS) applyStartupToUnarranged() {
 	if m.sessionUnarranged {
 		m.applyStartupTiling()
 	}
 }
 
-func (m *OS) switchToHostAsync(host, name string, create bool, cwd, requestID string) error {
+func (m *OS) switchToHostAsync(host, name string, create bool, cwd, pane, requestID string) error {
 	if m.DaemonClient == nil {
 		return errfmt.Errorf("not in daemon mode")
 	}
@@ -131,12 +150,17 @@ func (m *OS) switchToHostAsync(host, name string, create bool, cwd, requestID st
 		return &hostUnavailableError{host: host}
 	}
 	m.cancelHostOpen()
+	m.beginSwitch(host, name)
 	d := m.hostDialFor(host, name, create, false)
 	d.cwd = cwd
+	d.screens = m.switchFrameScreens(host, name)
 	ch := m.sessionCreateChan()
 	go func() {
 		client, state, err := d.open()
-		msg := SessionCreatedMsg{Err: err, Client: client, State: state, Host: host, RequestID: requestID, Switched: true, Create: create}
+		msg := SessionCreatedMsg{Err: err, Client: client, State: state, Host: host, RequestID: requestID, Switched: true, Create: create, Pane: pane}
+		if err == nil && host != federation.LocalHostName {
+			msg.Screens = prefetchScreens(client, state)
+		}
 		if client != nil {
 			msg.Name = client.SessionName()
 		}
@@ -147,6 +171,7 @@ func (m *OS) switchToHostAsync(host, name string, create bool, cwd, requestID st
 
 func (m *OS) finishHostSwitch(msg SessionCreatedMsg) {
 	if msg.Err != nil {
+		m.endSwitch(false)
 		refusal := &hostSwitchError{msg: hostAttachRefusal(msg.Host, msg.Err)}
 		if m.DaemonClient != nil && msg.RequestID != "" {
 			_ = m.DaemonClient.SendCommandResult(msg.RequestID, false, refusal.Error())
@@ -161,6 +186,9 @@ func (m *OS) finishHostSwitch(msg SessionCreatedMsg) {
 	m.adoptHostClient(msg.Client, msg.State, msg.Host)
 	if msg.Create && len(m.Windows) == 0 {
 		m.AddWindow("")
+	}
+	if msg.Pane != "" {
+		m.focusNamedPane(msg.Pane)
 	}
 }
 
@@ -197,6 +225,7 @@ func (m *OS) adoptClient(client *session.TUIClient, state *session.SessionState,
 	m.cancelHostOpen()
 	m.hostReconnectDeferred = false
 
+	m.paneLoads, m.paneLoadCh, m.paneLoadsFresh = nil, nil, false
 	old := m.DaemonClient
 	if old != nil {
 		m.UnwireDaemonClient(old)
@@ -218,6 +247,7 @@ func (m *OS) adoptClient(client *session.TUIClient, state *session.SessionState,
 	m.refreshAttachedHosts()
 	m.SessionName = client.SessionName()
 	m.rebuildForSessionOn(state, savedWidth, savedHeight)
+	m.sendUnsent()
 	m.SyncDockContext()
 	m.resetAgentMail()
 	m.QueueClientEvent(ClientEvent{Type: "agent-mail-load"})
@@ -229,6 +259,7 @@ func (m *OS) adoptClient(client *session.TUIClient, state *session.SessionState,
 	}
 	m.FireAttached()
 	m.applyStartupToUnarranged()
+	m.endSwitch(true)
 }
 
 func (m *OS) rebuildForSessionOn(state *session.SessionState, savedWidth, savedHeight int) {
@@ -321,6 +352,10 @@ func (m *OS) switchSession(host, name string) error {
 	if m.sessionSwitchHook != nil {
 		return m.sessionSwitchHook(host, name)
 	}
+	if host == "" && m.AttachedHost != "" && slices.Contains(m.DaemonClient.AvailableSessionNames(), name) {
+		m.openRemoteSession(m.AttachedHost, name)
+		return nil
+	}
 	if host == "" {
 		return m.SwitchToSession(name)
 	}
@@ -348,6 +383,10 @@ func (m *OS) leftSession(from lastSession) {
 func (m *OS) LastSession() {
 	if m.lastSession.name == "" {
 		m.ShowNotification("No last session", "info", m.Settings.NotificationDuration)
+		return
+	}
+	if host := m.lastSession.host; host != "" && host != m.attachedMachine() {
+		m.openRemoteSession(host, m.lastSession.name)
 		return
 	}
 	m.openSession(m.lastSession.host, m.lastSession.name)

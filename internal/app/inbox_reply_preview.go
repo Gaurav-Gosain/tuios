@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,12 +19,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"tuios.dev/shot"
 	"tuios.dev/shot/mosaic"
+	"tuios.dev/ui/kit"
 )
 
-const replyPreviewMax = 64
+const replyPreviewMax = 128
 
 const replyPreviewBytes = 32 << 20
 
@@ -41,19 +42,29 @@ type previewKey struct {
 	colors     mosaic.Colors
 	kind       mosaic.Kind
 	ground     [4]uint32
+	fast       bool
+	edged      bool
 }
 
 type previewPicture struct {
 	lines []string
 	png   []byte
+	file  string
+	sent  bool
 	w, h  int
+
+	margin int
+}
+
+func (pic *previewPicture) sendable() bool {
+	return pic != nil && (len(pic.png) > 0 || pic.file != "" && !pic.sent)
 }
 
 func (pic *previewPicture) size() int {
 	if pic == nil {
 		return 0
 	}
-	n := cap(pic.png)
+	n := cap(pic.png) + len(pic.file)
 	for _, l := range pic.lines {
 		n += len(l)
 	}
@@ -110,6 +121,13 @@ func (m *OS) replyPreviewer() *replyPreview {
 		}
 	}
 	return m.replyPreview
+}
+
+func (p *replyPreview) ready(k previewKey) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, up := p.hostID[k]
+	return up || p.pics[k].sendable()
 }
 
 func (p *replyPreview) Mode() composer.PreviewMode {
@@ -256,7 +274,7 @@ func (m *OS) applyReplyPreview(msg replyPreviewMsg) {
 		delete(p.asked, old)
 		if id, up := p.hostID[old]; up {
 			delete(p.hostID, old)
-			p.hostOrder = slices.DeleteFunc(p.hostOrder, func(k previewKey) bool { return k == old })
+			p.hostOrder = sortx.DeleteFunc(p.hostOrder, func(k previewKey) bool { return k == old })
 			p.gone = append(p.gone, id)
 		}
 	}
@@ -266,6 +284,12 @@ func (m *OS) applyReplyPreview(msg replyPreviewMsg) {
 }
 
 func preparePicture(img *composer.Image, k previewKey, cellW, cellH int, ground color.Color) *previewPicture {
+	if img.Format == quickLookRawFormat {
+		if k.mode != composer.PreviewPixels {
+			return nil
+		}
+		return &previewPicture{file: string(img.Data), w: img.Width, h: img.Height}
+	}
 	if img.Width <= 0 || img.Height <= 0 || img.Width > replyPreviewMaxPixels/img.Height {
 		return nil
 	}
@@ -280,14 +304,28 @@ func preparePicture(img *composer.Image, k previewKey, cellW, cellH int, ground 
 			f = min(f, math.Sqrt(float64(quickLookZoomUploadPx)/float64(img.Width*img.Height)))
 			w, h = max(int(float64(img.Width)*f+0.5), 1), max(int(float64(img.Height)*f+0.5), 1)
 		}
+		if sb := src.Bounds(); k.fast && k.zoom <= 1 && sb.Dx() <= w && sb.Dy() <= h {
+			w, h = sb.Dx(), sb.Dy()
+		}
 		dst := boxScale(src, w, h)
+		if k.fast && dst.Opaque() {
+			return &previewPicture{png: fastPNG(dst), w: dst.Bounds().Dx(), h: dst.Bounds().Dy()}
+		}
+		margin := 0
+		if k.edged {
+			margin = max((w+k.cols-1)/k.cols, (h+k.rows-1)/k.rows) + 1
+			wide := image.NewRGBA(image.Rect(0, 0, w+2*margin, h+2*margin))
+			draw.Draw(wide, image.Rect(margin, margin, margin+w, margin+h), dst, image.Point{}, draw.Src)
+			kit.RepeatEdge(wide, image.Rect(margin, margin, margin+w, margin+h))
+			dst = wide
+		}
 		var b bytes.Buffer
 		if png.Encode(&b, dst) != nil {
 			return nil
 		}
 		out := make([]byte, b.Len())
 		copy(out, b.Bytes())
-		return &previewPicture{png: out, w: dst.Bounds().Dx(), h: dst.Bounds().Dy()}
+		return &previewPicture{png: out, w: w, h: h, margin: margin}
 	}
 	const pw, ph = 4, 8
 	dst := image.NewRGBA(image.Rect(0, 0, k.cols*pw, k.rows*ph))
@@ -305,6 +343,14 @@ func boxScale(src image.Image, w, h int) *image.RGBA {
 	b := src.Bounds()
 	if b.Dx() <= 0 || b.Dy() <= 0 {
 		return dst
+	}
+	if _, ok := src.(*image.RGBA); !ok {
+		rgba := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+		draw.Draw(rgba, rgba.Bounds(), src, b.Min, draw.Src)
+		src, b = rgba, rgba.Bounds()
+		if b.Dx() == w && b.Dy() == h {
+			return rgba
+		}
 	}
 	if w >= b.Dx() && h >= b.Dy() {
 		shot.ScaleBilinear(dst, dst.Bounds(), src, b, false)
@@ -470,7 +516,7 @@ func (p *replyPreview) shotPieces() []shotPiece {
 		}
 		if c := pl.crop; !c.Empty() {
 			piece.source = func(pix image.Image) image.Rectangle {
-				return quickLookCropRect(c, pix.Bounds().Dx(), pix.Bounds().Dy()).Add(pix.Bounds().Min)
+				return c.Add(pix.Bounds().Min)
 			}
 			piece.row, piece.rows = pl.y, pl.rows
 			piece.sub = image.Rect(0, 0, pl.cols, pl.rows)

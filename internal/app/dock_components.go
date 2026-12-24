@@ -79,14 +79,14 @@ func dockRefreshableComponents(cfg *config.UserConfig, plan dockPlan, showClock 
 			},
 		})
 	}
-	if plan.Has(config.DockComponentCPU) && s.ShowCPU {
+	if plan.Has(config.DockComponentCPU) && s.ShowCPU && !s.ScreenReader {
 		comps = append(comps, &dockengine.Component{
 			Name:    config.DockComponentCPU,
 			Builtin: true,
 			Refresh: config.DockRefresh{Kind: config.DockRefreshInterval, Interval: time.Duration(s.DockMeterIntervalMS) * time.Millisecond},
 		})
 	}
-	if plan.Has(config.DockComponentRAM) && s.ShowRAM {
+	if plan.Has(config.DockComponentRAM) && s.ShowRAM && !s.ScreenReader {
 		comps = append(comps, &dockengine.Component{
 			Name:    config.DockComponentRAM,
 			Builtin: true,
@@ -137,7 +137,7 @@ func (m *OS) DockCustomComponentAt(x, y int) string {
 }
 
 func (m *OS) dockCustomCell(name string) string {
-	if name == config.DockComponentClock && (!m.Settings.ShowClock || m.Settings.HideClock) {
+	if name == config.DockComponentClock && (!m.Settings.ShowClock || m.Settings.HideClock || m.Settings.ScreenReader) {
 		return ""
 	}
 	if name == config.DockComponentTransfers {
@@ -148,6 +148,9 @@ func (m *OS) dockCustomCell(name string) string {
 	}
 	if name == config.DockComponentHelp {
 		return m.dockHelpCell()
+	}
+	if name == config.DockComponentAwake {
+		return m.dockAwakeCell()
 	}
 	text := m.dockEngine.Text(name)
 	if name == config.DockComponentClock && text == "" {
@@ -178,7 +181,7 @@ func renderDockCell(text string, st config.DockCellStyle, pal chromekit.Palette)
 	if chromekit.IsNoColor(bg) {
 		return strings.Repeat(" ", lipgloss.Width(st.CapLeft)) + body + strings.Repeat(" ", lipgloss.Width(st.CapRight))
 	}
-	caps := lipgloss.NewStyle().Foreground(bg)
+	caps := foregroundStyle(bg)
 	if st.CapLeft != "" {
 		body = caps.Render(st.CapLeft) + body
 	}
@@ -231,12 +234,13 @@ func (m *OS) dockCustomCells(names []string) (cells []string, widths []int, keys
 
 func dockCellComponent(name string) bool {
 	return strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix) || name == config.DockComponentClock ||
-		name == config.DockComponentTransfers || name == config.DockComponentSession || name == config.DockComponentHelp
+		name == config.DockComponentTransfers || name == config.DockComponentSession || name == config.DockComponentHelp ||
+		name == config.DockComponentAwake
 }
 
 func dockCellClickable(name string) bool {
 	return strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix) ||
-		name == config.DockComponentTransfers || name == config.DockComponentHelp
+		name == config.DockComponentTransfers || name == config.DockComponentHelp || name == config.DockComponentAwake
 }
 
 func (m *OS) dockHelpCell() string {

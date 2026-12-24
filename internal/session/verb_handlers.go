@@ -162,6 +162,11 @@ func (d *Daemon) verbSessionInfo(cs *connState, params json.RawMessage) (any, *v
 	hasClient := d.findTUIClient(sess.ID) != nil
 	data := buildSessionInfoData(sess, sess.GetState(), hasClient, d.sessionHostFocus(sess.ID))
 	data["type"] = "session_info"
+	dir := sess.StartDir()
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	data["start_dir"] = dir
 	if data["window_size"] == "" {
 		data["window_size"] = d.sessionWindowSize(sess)
 	}
@@ -380,11 +385,7 @@ func (d *Daemon) openWindow(cs *connState, p *newWindowParams, split *splitAsk) 
 		if pty := sess.GetPTY(ptyID); pty != nil {
 			exitStatus.recordPTY(pty)
 		}
-		if p.KeepOpen {
-			return
-		}
-		d.notifyPTYClosed(sess.ID, ptyID)
-		if p.CloseOnExit {
+		if d.notifyPTYClosed(sess.ID, ptyID) && p.CloseOnExit {
 			d.closeWindowOfPTY(sess, ptyID, false)
 		}
 	}
@@ -426,8 +427,6 @@ func (d *Daemon) openWindow(cs *connState, p *newWindowParams, split *splitAsk) 
 	if p.Name != "" {
 		displayName = p.Name
 	}
-
-	d.notePaneCreator(cs, win.ID)
 
 	if win.Unplaced && d.findTUIClient(sess.ID) != nil {
 		win.Unplaced = !d.awaitPlacement(sess, win.ID, win.PTYID, newWindowPlaceWait)
@@ -739,6 +738,9 @@ func (d *Daemon) verbCloseWindow(cs *connState, params json.RawMessage) (any, *v
 	}
 
 	onExit := func(ptyID string) { d.notifyPTYClosed(sess.ID, ptyID) }
+	if id := closeTarget(sess, p.Window); id != "" {
+		defer d.closesFor(cs, id)()
+	}
 	by := d.askerOf(cs) + " (close-window)"
 	if _, err := d.executeDaemonCommandEnv(sess, "CloseWindow", args, NewWindowOptions{closeAskedBy: by}, onExit); err != nil {
 		return nil, mapResolveErr(err, sess)
@@ -785,6 +787,7 @@ func (d *Daemon) verbCloseWorkspace(cs *connState, params json.RawMessage) (any,
 	}
 	ids := WindowsToCloseOnWorkspace(state.Windows, ws)
 	closed := make([]string, 0, len(ids))
+	defer d.closesFor(cs, ids...)()
 	by := d.askerOf(cs) + " (close-workspace)"
 	for _, id := range ids {
 		if _, err := sess.CloseDaemonWindow(id, by); err != nil {
@@ -906,6 +909,16 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 	if (p.Literal || p.Raw) && repeat > 1 {
 		keys = strings.Repeat(p.Keys, repeat)
 	}
+	if pty, err := d.resolvePTYForTarget(sess, p.Window); err == nil {
+		p.Window = pty.windowID
+		use := inputKeys
+		if p.Literal || p.Raw {
+			use = inputRaw
+		}
+		if _, verr := d.agentTyping(cs, sess, p.Window, use, p.AllowBlocked); verr != nil {
+			return nil, verr
+		}
+	}
 	win, err := d.writeKeysToWindow(sess, p.Window, keys, p.Literal, p.Raw, parsed)
 	if err != nil {
 		var unknown errUnknownKey
@@ -981,23 +994,38 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 	if verr := d.recheckBlocked(cs, "send-text", sess, p.Window, p.AllowBlocked); verr != nil {
 		return nil, verr
 	}
+	window := pty.windowID
+	proof, verr := d.agentTyping(cs, sess, window, inputRaw, p.AllowBlocked)
+	if verr != nil {
+		return nil, verr
+	}
 	if p.Submit {
-		window := p.Window
-		if window == "" {
-			window, _ = focusedWindowID(sess.GetState())
-		} else if idx, err := findWindowStateIndex(sess.GetState().Windows, window); err == nil {
-			window = sess.GetState().Windows[idx].ID
-		}
 		ctx := withSubmitGuard(d.ctx, func() *verbError {
 			if verr := d.recheckTyping(cs, "send-text", sess, window); verr != nil {
 				return verr
 			}
-			return d.recheckBlocked(cs, "send-text", sess, window, p.AllowBlocked)
+			if verr := d.recheckBlocked(cs, "send-text", sess, window, p.AllowBlocked); verr != nil {
+				return verr
+			}
+			return d.typingLost(sess, window, proof)
 		})
-		if _, err := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, window)); err != nil {
+		d.typedAt(window, []byte(p.Text+"\r"))
+		out, id := map[string]any{"type": "ok", "window": window}, ""
+		if target, ok := findWindowState(sess.GetState(), window); ok && isAgentWindow(target) && strings.TrimSpace(p.Text) != "" {
+			id = d.notePrompt(sess, window, p.Text)
+			out["id"] = id
+		}
+		gate := d.newPromptGate(sess, window)
+		at, err := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, window))
+		if err != nil {
+			d.queue.sent.forget(id)
 			return nil, ptyWriteError(err)
 		}
-		return map[string]any{"type": "ok"}, nil
+		if id != "" {
+			gate.markSubmitted(at)
+			d.watchNotedPrompt(sess, pty, gate, id)
+		}
+		return out, nil
 	}
 	text := p.Text
 	if p.Paste {
@@ -1006,10 +1034,11 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 			text = bracketedPasteStart + text + bracketedPasteEnd
 		}
 	}
+	d.typedAt(pty.windowID, []byte(text))
 	if _, err := pty.Write([]byte(text)); err != nil {
 		return nil, ptyWriteError(err)
 	}
-	return map[string]any{"type": "ok"}, nil
+	return map[string]any{"type": "ok", "window": window}, nil
 }
 
 func paneBusyError(err error) *verbError {
@@ -1230,7 +1259,7 @@ func (d *Daemon) verbResize(cs *connState, params json.RawMessage) (any, *verbEr
 	return map[string]any{"type": "resized", "width": p.Width, "height": p.Height}, nil
 }
 
-func (d *Daemon) verbKillSession(_ *connState, params json.RawMessage) (any, *verbError) {
+func (d *Daemon) verbKillSession(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
 	}
@@ -1242,7 +1271,7 @@ func (d *Daemon) verbKillSession(_ *connState, params json.RawMessage) (any, *ve
 			"session is required (kill-session never guesses which session to destroy)",
 			&VerbHint{Param: "session", Command: "tuios ls", Available: d.sessionNames()})
 	}
-	if err := d.manager.DeleteSession(p.Session); err != nil {
+	if err := d.deleteSessionFor(cs, p.Session); err != nil {
 		if renamed, ok := d.manager.ResolveSession(p.Session); ok && renamed != nil {
 			return nil, hintedVerbError(ErrVerbSessionNotFound, RenamedSessionMessage(p.Session, renamed.Name()), &VerbHint{
 				Param:   "session",
@@ -1513,14 +1542,14 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 		Subagent:   p.SubagentID,
 		IfSubagent: p.IfSubagentID,
 
-		HarnessIsCaller: p.AgentSessionID != "" && callerRunsHarness(cs, p.HarnessPID),
+		HarnessIsCaller: callerRunsHarness(cs, p.HarnessPID),
 
 		SessionStart: p.SessionStart,
 		SharedServer: d.agentMatcher.registry.SharedServer(p.Harness),
 
 		event: p.Notification,
 	}
-	report.foreignPane = d.harnessOutsidePane(cs, sess, target, p.HarnessPID)
+	report.foreignPane = d.harnessOutsidePane(cs, sess, target, p.HarnessPID, p.AgentSessionID)
 	report.harnessGone = p.AgentSessionID != "" && d.harnessLeftPane(cs, sess, target, p.HarnessPID)
 	report.fromPane = ownPane || d.reportFromOwnPane(cs, sess, target)
 	if routed {
@@ -1678,7 +1707,7 @@ func (d *Daemon) verbReportAgentActivity(cs *connState, params json.RawMessage) 
 		SessionID:    p.AgentSessionID,
 		HarnessPID:   p.HarnessPID,
 		SharedServer: d.agentMatcher.registry.SharedServer(p.Harness),
-		foreignPane:  d.harnessOutsidePane(cs, sess, target, p.HarnessPID),
+		foreignPane:  d.harnessOutsidePane(cs, sess, target, p.HarnessPID, p.AgentSessionID),
 	}
 	if routed {
 		placeRoutedReport(&guarded, route)
@@ -1764,7 +1793,7 @@ func (d *Daemon) verbSetAgentSession(cs *connState, params json.RawMessage) (any
 		Harness:     harnessID,
 		SessionID:   sid,
 		HarnessPID:  p.HarnessPID,
-		foreignPane: d.harnessOutsidePane(cs, sess, target, p.HarnessPID),
+		foreignPane: d.harnessOutsidePane(cs, sess, target, p.HarnessPID, p.AgentSessionID),
 
 		HarnessIsCaller: callerRunsHarness(cs, p.HarnessPID),
 		TranscriptOnly:  p.TranscriptPath != "" || p.TranscriptLeaf != nil,
@@ -2066,7 +2095,7 @@ func (d *Daemon) verbGetAgentState(cs *connState, params json.RawMessage) (any, 
 		"activity":         w.ShownAgentState().Activity(),
 		"ready":            d.agentReady(w, agentRestStates),
 		"blocked_by":       agentBlockedBy(w),
-		"waits_on":         agentWaitsOn(w),
+		"waits_on":         w.ShownWaitsOn(),
 		"agent_session_id": w.AgentSessionID,
 		"meta":             agentMetaMap(w.AgentMeta, time.Now().UnixNano()),
 		"queued":           w.AgentQueued,

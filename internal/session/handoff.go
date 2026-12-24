@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"log"
 	"maps"
 	"net"
 	"os"
@@ -38,10 +37,18 @@ import (
 // older image adopted, so MinHandoffVersion stays at 2. An image of version
 // 3 or older refuses a version 4 manifest, and its preflight answer says so
 // before anything pauses.
+//
+// Version 5 carries unsaved attention items and review notes. Older images
+// would silently discard these fields and load stale files.
 const (
-	HandoffVersion    = 4
+	HandoffVersion    = 5
 	MinHandoffVersion = 2
 )
+
+// UnreportedHandoffVersion is the manifest version of a daemon that has
+// daemon-upgrade and sends no handoff field in its hello reply. Every release
+// of that kind, v0.13.0 to v0.13.3, writes version 3.
+const UnreportedHandoffVersion = 3
 
 // ErrHandoffUnsupported is a platform with no live handoff. Its message is
 // built when it is shown, so the restart-server it names carries the --server
@@ -90,6 +97,7 @@ type handoffRun struct {
 	timer *time.Timer
 
 	panes         int
+	mailID        uint64
 	manifestBytes int64
 	closedRemote  []string
 	started       time.Time
@@ -103,6 +111,8 @@ type HandoffStats struct {
 	// From is the build the panes were handed over by.
 	From  string `json:"from"`
 	Panes int    `json:"panes"`
+	// Binary is the path the upgrade ran, as the clients it closed were told.
+	Binary string `json:"binary,omitempty"`
 	// ManifestBytes is the size of the manifest.
 	ManifestBytes int64 `json:"manifest_bytes"`
 	// PreflightMS is the run of the new binary before anything paused.
@@ -179,7 +189,7 @@ func (d *Daemon) prepareHandoff(req handoffRequest) (*handoffRun, error) {
 	}
 	run.timer = time.AfterFunc(handoffCommitTimeout, func() {
 		if run.abandon() {
-			log.Printf("Live upgrade abandoned: it was not committed within %s", handoffCommitTimeout)
+			logPrintf("Live upgrade abandoned: it was not committed within %s", handoffCommitTimeout)
 		}
 	})
 	return run, nil
@@ -187,9 +197,21 @@ func (d *Daemon) prepareHandoff(req handoffRequest) (*handoffRun, error) {
 
 func (r *handoffRun) prepare() error {
 	d := r.d
+	savesBy := time.Now().Add(slowDiskWait)
+	r.undo = append(r.undo, d.syncAgain)
+	if err := d.savesReadyForUpgrade(savesBy); err != nil {
+		return err
+	}
 
+	if !d.outbox.pause() {
+		return errors.New("mail delivery is in progress. Try the live upgrade again after delivery")
+	}
+	r.undo = append(r.undo, d.outbox.resume)
 	d.pauseAccepting()
 	r.undo = append(r.undo, d.resumeAccepting)
+
+	r.undo = append(r.undo, func() { d.queue.open(d) })
+	d.queue.shut(queueTypingWait)
 
 	d.verifies.hold(verifyWaitDelay + time.Second)
 	r.undo = append(r.undo, func() {
@@ -198,8 +220,14 @@ func (r *handoffRun) prepare() error {
 			d.resumeVerifies(sess)
 		}
 	})
+	d.plugins.runner.Pause()
+	if what := d.pipes.first(); what != "" {
+		d.plugins.runner.Resume()
+		return pipeRefusal(what)
+	}
 	d.plugins.stop()
 	d.fleet.stop()
+	d.drainHostRelays(relayDrainWait)
 	if d.federation != nil {
 		d.federation.Stop()
 	}
@@ -220,6 +248,9 @@ func (r *handoffRun) prepare() error {
 		d.awake.start(d.ctx)
 	})
 
+	r.undo = append(r.undo, d.requests.open)
+	d.requests.shut(requestDrainWait)
+
 	shut := map[*PTY]bool{}
 	shutAll := func() {
 		for _, sess := range d.manager.AllSessions() {
@@ -237,7 +268,9 @@ func (r *handoffRun) prepare() error {
 			p.reap.open()
 		}
 	})
-	d.manager.paneLife.Lock()
+	if !d.manager.paneLife.lockForUpgrade() {
+		return errors.New("a pane is starting or stopping. Try the live upgrade again when the pane is ready")
+	}
 	r.undo = append(r.undo, d.manager.paneLife.Unlock)
 	shutAll()
 	if err := d.handoffRefusal(); err != nil {
@@ -305,6 +338,10 @@ func (r *handoffRun) prepare() error {
 	d.setKeeper(k)
 	r.undo = append(r.undo, d.releaseKeeper)
 
+	if err := d.savesReadyForUpgrade(savesBy); err != nil {
+		return err
+	}
+
 	ctx, cancel := context.WithTimeout(d.ctx, handoffQuiesceTimeout)
 	defer cancel()
 	quiesced := make([]*PTY, len(refs))
@@ -336,6 +373,10 @@ func (r *handoffRun) prepare() error {
 		})
 	}
 
+	d.flushAgentEnds()
+	if !d.prepareSavedState() {
+		return d.saveRefusal()
+	}
 	if err := r.writeManifest(sessions, refs); err != nil {
 		return errfmt.Errorf("writing the handoff manifest: %w", err)
 	}
@@ -394,6 +435,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		}
 	}
 	r.stats.CaptureMS = msSince(t0)
+	r.stats.Binary = r.bin.path
 	r.stats.Panes = len(refs)
 
 	dr := handoffDaemon{
@@ -408,7 +450,12 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		Stats:        r.stats,
 		FarHolds:     d.remoteHolds.far(),
 		Holds:        d.holds.handoffState(),
+		Queue:        d.queue.handoffState(),
+		Buffers:      d.handoffBuffers(),
 	}
+	dr.MessageLog, _ = d.log.state()
+	d.capturePendingStores(&dr)
+	r.mailID = dr.Mail.NextID
 	if dr.FallbackFD >= 0 {
 		r.fds = append(r.fds, dr.FallbackFD)
 	}
@@ -437,9 +484,6 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		return err
 	}
 	r.manifestBytes = n
-	if err := r.file.Sync(); err != nil {
-		return err
-	}
 	if _, err := r.file.Seek(0, 0); err != nil {
 		return err
 	}
@@ -507,7 +551,6 @@ func (r *handoffRun) commit() error {
 	if r.req.holdAfterWrite > 0 {
 		time.Sleep(r.req.holdAfterWrite)
 	}
-	d.attention.saveNow()
 	if !r.bin.stillThere() {
 		if r.req.pinned != nil {
 			r.bin.close()
@@ -524,10 +567,24 @@ func (r *handoffRun) commit() error {
 		}
 		r.bin = bin
 	}
+	var late error
+	if !d.requiredSavesReady(time.Now().Add(saveReplyWait)) {
+		late = d.saveRefusal()
+	} else if !d.mailUnchanged(r.mailID) {
+		late = errHandoffMail
+	} else if !d.log.handOver(time.Now().Add(saveReplyWait)) {
+		late = slowDiskRefusal([]string{messageLogWhat})
+	}
+	if late != nil {
+		r.bin.close()
+		r.putBack()
+		d.handoffMu.Unlock()
+		return late
+	}
 	d.closeClientsForHandoff(r.bin.accepts.Version, r.bin.path)
 
 	argv := append([]string{r.bin.path}, d.handoffArgs(fdNum(r.file))...)
-	log.Printf("Live upgrade: exec %s with %d panes (manifest %d bytes, stopped %s)", r.bin.path, r.panes, r.manifestBytes, time.Since(r.started).Round(time.Millisecond))
+	logPrintf("Live upgrade: exec %s with %d panes (manifest %d bytes, stopped %s)", r.bin.path, r.panes, r.manifestBytes, time.Since(r.started).Round(time.Millisecond))
 	path := r.bin.execTarget()
 	worktree.RemoveTemp(tempRemoveWait)
 	waitPaneGraces()
@@ -553,6 +610,12 @@ func (r *handoffRun) abandon() bool {
 	r.putBack()
 	r.d.handoffMu.Unlock()
 	return true
+}
+
+func (r *handoffRun) callerLeft() {
+	if r.abandon() {
+		LogBasic("Live upgrade abandoned: the caller left before the answer")
+	}
 }
 
 func (r *handoffRun) putBack() {
@@ -581,6 +644,20 @@ func (s *Session) handoffRecord() handoffSession {
 	rec.Created = s.Created.UnixNano()
 	rec.LastActive = s.LastActive().UnixNano()
 	s.stateMu.RLock()
+	for _, w := range st.Windows {
+		h, c, g := s.agentHarnessPIDs[w.ID], s.agentClaims[w.ID], s.agentSharedGuards[w.ID]
+		if h.pid == 0 && c.source == "" && g.owner == "" {
+			continue
+		}
+		if rec.Agents == nil {
+			rec.Agents = make(map[string]handoffAgent)
+		}
+		rec.Agents[w.ID] = handoffAgent{
+			PID: h.pid, Start: h.start, Dev: h.exe.Dev, Ino: h.exe.Ino, Timed: h.timed, Gone: h.gone,
+			Source: c.source, Auto: c.auto, SawProcess: c.sawProcess,
+			SharedHarness: g.harness, SharedOwner: g.owner, History: slices.Clone(g.history),
+		}
+	}
 	rec.ReturnTo = maps.Clone(s.returnTo)
 	rec.WorkspaceTrail = slices.Clone(s.workspaceTrail)
 	s.stateMu.RUnlock()
@@ -592,6 +669,9 @@ func (s *Session) handoffRecord() handoffSession {
 
 func (p *PTY) handoffRecord(sess *Session, window string) (handoffPane, bool) {
 	rec := handoffPane{ID: p.ID, Session: sess.ID, Window: window, FD: -1, TTY: p.TTYName(), KeepOpen: p.keepOpen != nil, CloseOnExit: p.closeOnExit}
+	if p.keepOpen != nil {
+		rec.Agent = p.keepOpen.direct
+	}
 	if !ptyspawn.ControlMaster(p.pty, func(fd int) { rec.FD = fd }) || rec.FD < 0 {
 		return rec, false
 	}
@@ -602,6 +682,9 @@ func (p *PTY) handoffRecord(sess *Session, window string) (handoffPane, bool) {
 	rec.Width, rec.Height = p.width, p.height
 	p.terminalMu.RUnlock()
 	rec.SpawnW, rec.SpawnH = p.spawnW, p.spawnH
+	p.streamMu.Lock()
+	rec.AskedW, rec.AskedH = p.askedW, p.askedH
+	p.streamMu.Unlock()
 	if code, exited := p.ExitStatus(); exited {
 		rec.Exited, rec.ExitCode, rec.ExitSignal = true, code, p.ExitSignal()
 	}
@@ -644,4 +727,65 @@ func forEachBounded(n, workers int, fn func(i int) error) error {
 	close(next)
 	wg.Wait()
 	return first
+}
+
+var (
+	errHandoffSave = errors.New("the daemon could not confirm all saves. Check the log and retry the live upgrade")
+	errHandoffMail = errors.New("mail for an agent arrived during the live upgrade. Run the upgrade again")
+)
+
+func (d *Daemon) requiredSavesReady(deadline time.Time) bool {
+	if !lockBy(&d.configMu, deadline) {
+		return false
+	}
+	for _, sess := range d.manager.AllSessions() {
+		if sess.saveFailed.Load() && !sess.persistNow() {
+			return false
+		}
+	}
+	return d.waitForSaves(deadline)
+}
+
+func (d *Daemon) prepareSavedState() bool {
+	deadline := time.Now().Add(saveReplyWait)
+	d.attention.submit(false)
+	d.reviewNotes.submit(false)
+	if !d.requiredSavesReady(deadline) {
+		return false
+	}
+	for _, f := range []*fileSaver{&d.attention.file, &d.reviewNotes.file} {
+		if f.savedBy(deadline) {
+			continue
+		}
+		f.mu.Lock()
+		path, busy := f.path, f.busy != nil
+		f.mu.Unlock()
+		if busy {
+			LogError("TUIOS is still saving %s. The upgrade carries the unsaved data.", path)
+		}
+	}
+	return true
+}
+
+func (d *Daemon) mailUnchanged(id uint64) bool {
+	if !d.ends.sending.TryLock() {
+		return false
+	}
+	defer d.ends.sending.Unlock()
+	return len(d.ends.waiting()) == 0 && d.agents.highestID() == id
+}
+
+func (d *Daemon) capturePendingStores(dr *handoffDaemon) {
+	a := d.attention
+	a.mu.Lock()
+	if a.saveTimer != nil || a.file.pending() {
+		dr.Attention = a.encodeLocked()
+	}
+	a.mu.Unlock()
+	s := &d.reviewNotes
+	s.mu.Lock()
+	if s.saveTimer != nil || s.file.pending() {
+		dr.ReviewNotes = s.encodeLocked()
+	}
+	s.mu.Unlock()
 }

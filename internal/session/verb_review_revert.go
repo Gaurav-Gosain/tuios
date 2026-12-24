@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/review"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // ErrVerbAgentWriting reports a revert of a hunk whose agent works now. A
@@ -57,7 +58,7 @@ func (s *reviewRevertStore) get(id, root string) (reviewRevert, bool) {
 func (s *reviewRevertStore) drop(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.kept = slices.DeleteFunc(s.kept, func(r reviewRevert) bool { return r.id == id })
+	s.kept = sortx.DeleteFunc(s.kept, func(r reviewRevert) bool { return r.id == id })
 }
 
 type reviewRevertParams struct {
@@ -182,8 +183,8 @@ func (d *Daemon) verbReviewRevert(cs *connState, params json.RawMessage) (any, *
 	if f == nil {
 		return nil, changed()
 	}
-	if f.Binary || f.Truncated || f.Status == review.StatusRenamed {
-		return nil, hintedVerbError(ErrVerbWholeFileOnly, p.Path+" is a rename, a binary file or past the diff caps, so it has no hunk to revert", &VerbHint{
+	if f.Binary || f.Truncated || f.Skipped || f.Status == review.StatusRenamed {
+		return nil, hintedVerbError(ErrVerbWholeFileOnly, p.Path+" is a rename, a binary file or past the size limits, so it has no hunk to revert", &VerbHint{
 			Detail: "Nothing was changed. Change the file yourself.",
 		})
 	}

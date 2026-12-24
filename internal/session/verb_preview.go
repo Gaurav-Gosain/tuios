@@ -74,6 +74,9 @@ func (d *Daemon) verbFilePreview(cs *connState, params json.RawMessage) (any, *v
 		From          int64  `json:"from"`
 		Back          bool   `json:"back"`
 		Line          int64  `json:"line"`
+		Frames        int    `json:"frames"`
+		FrameFrom     int    `json:"frame_from"`
+		FPS           int    `json:"fps"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -119,7 +122,7 @@ func (d *Daemon) verbFilePreview(cs *connState, params json.RawMessage) (any, *v
 		previewWindow(f, fi.Size(), *p.Offset, p.Limit, out)
 		return out, nil
 	}
-	return previewOpened(ctx, f, fi, err, path, maxPx, PreviewWant{Page: page, PagesKnown: p.PagesKnown, Words: p.Words, Seek: p.AtMs != nil, AtMs: atMs, DurationKnown: p.DurationKnown && p.AtMs != nil, NoFrame: p.NoFrame, Format: p.Format, Details: p.Details}), nil
+	return previewOpened(ctx, f, fi, err, path, maxPx, PreviewWant{Page: page, PagesKnown: p.PagesKnown, Words: p.Words, Seek: p.AtMs != nil, AtMs: atMs, DurationKnown: p.DurationKnown && p.AtMs != nil, NoFrame: p.NoFrame, Format: p.Format, Details: p.Details, Frames: p.Frames, FrameFrom: p.FrameFrom, FPS: p.FPS}), nil
 }
 
 // PreviewLocalFile makes the preview of a file on this machine, in this
@@ -162,6 +165,11 @@ type PreviewWant struct {
 	NoFrame       bool
 	Format        bool
 	Details       bool
+	Frames        int
+	FrameFrom     int
+	FPS           int
+	RawDir        string
+	RawW, RawH    int
 }
 
 // PreviewLocalWant is PreviewLocalFile with a PreviewWant. A cancelled ctx kills the
@@ -253,6 +261,10 @@ func previewOpened(ctx context.Context, f *os.File, fi fs.FileInfo, openErr erro
 	ext := strings.ToLower(filepath.Ext(path))
 	if pdf.Details {
 		previewDetails(ctx, f, fi, path, pdf, out)
+		return out
+	}
+	if pdf.Frames > 0 {
+		previewPlay(ctx, f, fi.Size(), ext, maxPx, pdf, out)
 		return out
 	}
 
@@ -385,7 +397,7 @@ func previewImage(ctx context.Context, f *os.File, ext string, size int64, maxPx
 	var img image.Image
 	r := io.NewSectionReader(f, 0, size)
 	if format == "gif" {
-		if img = previewGIFFrame(f, size, cfg, page, out); img == nil {
+		if img = previewGIFFrame(f, size, page, out); img == nil {
 			img, err = gif.Decode(r)
 		}
 	} else {
@@ -902,65 +914,7 @@ func describeBinary(f *os.File, out map[string]any, note string) {
 }
 
 func previewVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"file-preview": {
-			scope: scopeDeny,
-			link:  needFiles,
-			params: []verbParam{
-				{Name: "path", Type: "string", Required: true},
-				{Name: "max_px", Type: "int", Default: "1600"},
-				{Name: "page", Type: "int", Default: "1"},
-				{Name: "pages_known", Type: "bool", Default: "false"},
-				{Name: "words", Type: "bool", Default: "false"},
-				{Name: "at_ms", Type: "int"},
-				{Name: "duration_known", Type: "bool", Default: "false"},
-				{Name: "no_frame", Type: "bool", Default: "false"},
-				{Name: "format", Type: "bool", Default: "false"},
-				{Name: "details", Type: "bool", Default: "false"},
-				{Name: "offset", Type: "int"},
-				{Name: "limit", Type: "int", Default: "262144"},
-				{Name: "find", Type: "string"},
-				{Name: "from", Type: "int"},
-				{Name: "back", Type: "bool"},
-				{Name: "line", Type: "int"},
-			},
-			returns: []verbParam{
-				{Name: "kind", Type: "string", Accepted: []string{"image", "svg", "pdf", "video", "text", "dir", "binary"}},
-				{Name: "image", Type: "string"},
-				{Name: "mime", Type: "string"},
-				{Name: "width", Type: "int"},
-				{Name: "height", Type: "int"},
-				{Name: "text", Type: "string"},
-				{Name: "truncated", Type: "bool"},
-				{Name: "offset", Type: "int"},
-				{Name: "reached", Type: "int"},
-				{Name: "counted", Type: "int"},
-				{Name: "next_offset", Type: "int"},
-				{Name: "pdf", Type: "string"},
-				{Name: "pages", Type: "int"},
-				{Name: "words", Type: "string"},
-				{Name: "no_tool", Type: "string"},
-				{Name: "at_ms", Type: "int"},
-				{Name: "formatted", Type: "bool"},
-				{Name: "entries", Type: "array"},
-				{Name: "capped", Type: "bool"},
-				{Name: "head", Type: "string"},
-				{Name: "details", Type: "bool"},
-				{Name: "mode", Type: "string"},
-				{Name: "owner", Type: "string"},
-				{Name: "group", Type: "string"},
-				{Name: "git", Type: "string"},
-				{Name: "diff", Type: "string"},
-				{Name: "video_codec", Type: "string"},
-				{Name: "audio_codec", Type: "string"},
-				{Name: "fps", Type: "number"},
-				{Name: "duration_ms", Type: "int"},
-				{Name: "note", Type: "string"},
-				{Name: "size", Type: "int"},
-				{Name: "mtime", Type: "int"},
-				{Name: "previewers", Type: "[]string"},
-			},
-			handler: (*Daemon).verbFilePreview,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "file-preview", scope: scopeDeny, link: needFiles, params: "*path;max_px:int=1600;page:int=1;pages_known:bool=false;words:bool=false;at_ms:int;duration_known:bool=false;no_frame:bool=false;format:bool=false;details:bool=false;frames:int;frame_from:int;fps:int;offset:int;limit:int=262144;find;from:int;back:bool;line:int", returns: "kind{image|svg|pdf|video|text|dir|binary};image;mime;width:int;height:int;text;truncated:bool;offset:int;reached:int;counted:int;next_offset:int;pdf;pages:int;words;no_tool;at_ms:int;formatted:bool;entries:array;capped:bool;head;details:bool;mode;owner;group;git;diff;video_codec;audio_codec;fps:number;duration_ms:int;note;size:int;mtime:int;previewers:[]string;frames:[]string;delays:[]int;frame_from:int;ended:bool", handler: (*Daemon).verbFilePreview},
+	})
 }

@@ -1,4 +1,4 @@
-//go:build !windows && !js && !darwin && !dragonfly && !freebsd && !netbsd && !openbsd
+//go:build !windows && !js && !darwin && !dragonfly && !freebsd && !netbsd && !openbsd && !linux
 
 package session
 

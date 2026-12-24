@@ -396,7 +396,7 @@ func (m *OS) handleTMLWake() tea.Cmd {
 		m.renderSkipped = len(cmds) == 0
 	}
 	cmds = append(cmds, m.listenForTML(), m.tmlClockCmd())
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) applyTMLSurface(p *session.TMLSurfacePayload) bool {
@@ -524,6 +524,14 @@ func (m *OS) DrawsTML(w *terminal.Window) bool {
 	return w != nil && w.Kind == session.WindowKindTML && (m.tml.local != nil || m.DaemonClient != nil && m.DaemonClient.DrawsTML())
 }
 
+func (m *OS) tmlHoverAt(x, y int) bool {
+	if m.tml.hoverWin != "" {
+		return true
+	}
+	i := m.WindowAt(x, y)
+	return i >= 0 && m.DrawsTML(m.Windows[i])
+}
+
 func (m *OS) tmlCaller() inboxVerbCall {
 	if m.tml.local != nil {
 		return m.tml.local
@@ -645,7 +653,7 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 		if tmlQuestionFits(len(m.tmlQuestion(*v.confirm, cw)), ch) {
 			confirmText = tmlConfirmText(m.tmlQuestion(*v.confirm, cw), ground)
 		} else {
-			ask := lipgloss.NewStyle().Foreground(theme.UI().Warning).Bold(true)
+			ask := foregroundStyle(theme.UI().Warning).Bold(true)
 			if ground != nil {
 				ask = ask.Background(ground)
 			}
@@ -709,7 +717,7 @@ func tmlWaitingFrame(w, h int) string {
 		line = line[:w]
 	}
 	var b strings.Builder
-	b.WriteString(lipgloss.NewStyle().Foreground(theme.UI().FgDim).Render(line))
+	b.WriteString(coloredText(theme.UI().FgDim, line))
 	for range h - 1 {
 		b.WriteByte('\n')
 	}
@@ -875,7 +883,7 @@ func (m *OS) tmlResult(w *terminal.Window, v *tmlView, res loom.Result) tea.Cmd 
 	if r.sends() {
 		cmds = append(cmds, m.tmlInput(v, r))
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 type tmlHost interface {

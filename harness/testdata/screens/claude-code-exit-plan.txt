@@ -1,0 +1,12 @@
+# harness: claude-code
+# want: needs_input
+# how: measured on claude-code 2.1.355 with a local test provider.
+---
+   Exit plan mode?
+
+   Claude wants to exit plan mode
+
+   ❯ 1. Yes, and switch to default (ask each time) for this session
+     2. No
+
+   enter to confirm · esc to cancel

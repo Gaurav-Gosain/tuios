@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -85,6 +86,7 @@ func (m *OS) currentSessionInput() sessiontree.SessionInput {
 			Harness:       w.AgentHarness,
 			Message:       message,
 			Reason:        w.AgentReason,
+			WaitsOn:       w.AgentWaitsOn,
 			AgentKind:     kind,
 			Meta:          w.AgentMeta,
 			Queued:        w.AgentQueued,
@@ -149,6 +151,7 @@ func (m *OS) foreignSessionInput(client *session.TUIClient, name string) session
 			Harness:      w.AgentHarness,
 			Message:      message,
 			Reason:       w.AgentReason,
+			WaitsOn:      w.AgentWaitsOn,
 			AgentKind:    kind,
 			Meta:         agentMetaFromWire(nil, w.AgentMeta),
 			Queued:       w.AgentQueued,
@@ -242,7 +245,7 @@ func clearAgentMarks(nodes []sessiontree.Node) {
 }
 
 func (m *OS) railNeighbourSession(delta int) string {
-	sessions := slices.DeleteFunc(m.railSessionOrder(m.BuildSessionTree().Sessions), func(s sessiontree.Node) bool {
+	sessions := sortx.DeleteFunc(m.railSessionOrder(m.BuildSessionTree().Sessions), func(s sessiontree.Node) bool {
 		return !s.IsCurrent && m.sidebarFoldHides(s)
 	})
 	return railNeighbourIn(sessions, delta)

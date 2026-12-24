@@ -419,7 +419,8 @@ func (l *link) retry() {
 	l.eagerUntil = now.Add(retryWindow)
 	l.asked = true
 	up := l.status == StatusUp
-	recent := !l.lastTry.IsZero() && now.Sub(l.lastTry) < retryMinGap
+	since := now.Sub(l.lastTry)
+	recent := !l.lastTry.IsZero() && since < retryMinGap
 	if up {
 		recent = !l.lastProbe.IsZero() && now.Sub(l.lastProbe) < retryMinGap
 		if !recent {
@@ -427,13 +428,18 @@ func (l *link) retry() {
 		}
 	}
 	l.mu.Unlock()
-	if recent {
-		return
+	switch {
+	case recent && !up:
+		time.AfterFunc(retryMinGap-since, func() { poke(l.wake) })
+	case recent:
+	case up:
+		poke(l.probe)
+	default:
+		poke(l.wake)
 	}
-	ch := l.wake
-	if up {
-		ch = l.probe
-	}
+}
+
+func poke(ch chan struct{}) {
 	select {
 	case ch <- struct{}{}:
 	default:
@@ -836,7 +842,7 @@ func handshake(ctx context.Context, c *caller, opts Options) (Handshake, *handsh
 		"client":   opts.ClientName,
 		"version":  opts.ClientVersion,
 		"protocol": opts.VerbProtocol,
-	})
+	}, nil)
 	if err != nil {
 		var rerr *RemoteError
 		switch {
@@ -890,26 +896,65 @@ func handshake(ctx context.Context, c *caller, opts Options) (Handshake, *handsh
 }
 
 func (l *link) call(ctx context.Context, verb string, params any) (json.RawMessage, error) {
-	l.mu.Lock()
-	c, status, reason := l.ctrl, l.status, l.reason
-	l.mu.Unlock()
-	if c == nil {
-		return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason}
-	}
-
 	callCtx, cancel := context.WithTimeout(ctx, l.opts.CallTimeout)
 	defer cancel()
-	raw, err := c.call(callCtx, verb, params)
-	if err == nil {
+	var last *caller
+	for {
 		l.mu.Lock()
-		l.ctrlFailures = 0
+		c, status, reason := l.ctrl, l.status, l.reason
 		l.mu.Unlock()
-		return raw, nil
+		if c == nil {
+			return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason}
+		}
+		if c == last {
+			return nil, ErrStreamClosed
+		}
+		raw, err := c.call(callCtx, verb, params, func(err error) {
+			if errors.Is(err, context.Canceled) {
+				l.replaceControlStream(c)
+				return
+			}
+			l.controlStreamFailed(c)
+		})
+		if err == nil {
+			l.mu.Lock()
+			l.ctrlFailures = 0
+			l.mu.Unlock()
+			return raw, nil
+		}
+		if !errors.Is(err, errCallNotSent) {
+			return raw, err
+		}
+		if cerr := callCtx.Err(); cerr != nil {
+			return nil, cerr
+		}
+		last = c
 	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		l.controlStreamFailed(c)
+}
+
+func (l *link) replaceControlStream(failed *caller) bool {
+	l.mu.Lock()
+	m := l.mux
+	if l.ctrl != failed {
+		l.mu.Unlock()
+		return true
 	}
-	return raw, err
+	l.mu.Unlock()
+	if m == nil {
+		return false
+	}
+	s, err := m.openStream(0, StreamOpen{})
+	if err != nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ctrl != failed {
+		_ = s.Close()
+		return true
+	}
+	l.ctrl = newCaller(s)
+	return true
 }
 
 const maxControlFailures = 3
@@ -926,20 +971,16 @@ func (l *link) controlStreamFailed(failed *caller) {
 	l.mu.Unlock()
 
 	if m != nil && failures < maxControlFailures && m.alive(l.opts.linkQuietLimit) {
-		if s, err := m.openStream(0, StreamOpen{}); err == nil {
-			l.mu.Lock()
-			if l.ctrl == failed {
-				l.ctrl = newCaller(s)
-				l.mu.Unlock()
-				l.logf("host %s: a listing did not answer in time. The link is still carrying traffic, so it is kept and the control stream is replaced.", l.host.Name)
-				return
-			}
-			l.mu.Unlock()
-			_ = s.Close()
+		if l.replaceControlStream(failed) {
+			l.logf("host %s: a listing did not answer in time. The link is still carrying traffic, so it is kept and the control stream is replaced.", l.host.Name)
 			return
 		}
 	}
 
+	if r := resumerOf(m); r != nil && r.Down() < resumeGrace {
+		l.replaceControlStream(failed)
+		return
+	}
 	l.mu.Lock()
 	l.ctrl = nil
 	l.mu.Unlock()

@@ -177,7 +177,11 @@ func readUsage(cl *client.Client, last *usageView, hosts []hostLoad) *usageView 
 	if v.loadOK && v.cores > 0 {
 		v.load = v.load.push(float32(loadPct(v)))
 	}
-	v.mem = v.mem.push(float32(math.Round(v.memPct)))
+	if v.memPct > 0 {
+		v.mem = v.mem.push(float32(math.Round(v.memPct)))
+	} else {
+		v.mem = nil
+	}
 	for _, p := range r.Panes {
 		k := usageKey(p.Session, p.Window)
 		pu := &paneUsage{cpuNow: p.CPU, rss: p.RSS, procs: p.Procs}
@@ -218,7 +222,7 @@ func readHostLoads(cl *client.Client) []hostLoad {
 }
 
 func usageChanged(last, next *usageView) (draw, busy bool) {
-	if last == nil || last.supported != next.supported || len(last.panes) != len(next.panes) {
+	if last == nil || last.supported != next.supported || (last.memPct > 0) != (next.memPct > 0) || len(last.panes) != len(next.panes) {
 		return true, true
 	}
 	for _, p := range next.panes {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
 )
 
@@ -350,7 +351,12 @@ func readNodes() (map[transport.NodeID]KnownNode, error) {
 func writeNodes(nodes map[transport.NodeID]KnownNode) error {
 	var b strings.Builder
 	b.WriteString("# Node ids of TRP servers: the node id, its relays (- for none) and the last address.\n")
-	for _, n := range slices.SortedFunc(maps.Keys(nodes), func(a, b transport.NodeID) int { return strings.Compare(a.String(), b.String()) }) {
+	ids := make([]transport.NodeID, 0, len(nodes))
+	for n := range nodes {
+		ids = append(ids, n)
+	}
+	sortx.SortFunc(ids, func(a, b transport.NodeID) int { return strings.Compare(a.String(), b.String()) })
+	for _, n := range ids {
 		k := nodes[n]
 		b.WriteString(n.String())
 		b.WriteByte(' ')

@@ -17,6 +17,13 @@ import (
 
 func (a *App) run(id string, args map[string]string) {
 	a.tourSaw(id)
+	if a.ck.open {
+		switch id {
+		case "pane.new", "pane.split.right", "pane.split.down", "gui_split_root_right", "gui_split_root_down",
+			"session.new", "session.newHome", "session.newWorktree":
+			a.closeCockpit()
+		}
+	}
 	s := a.session(a.selected)
 	switch id {
 	case "settings.open":
@@ -102,16 +109,33 @@ func (a *App) run(id string, args map[string]string) {
 		a.closeFocused()
 	case "session.close":
 		a.closeSession(a.selected, true)
+	case "gui_copy_mode":
+		a.openCopyMode()
+	case "gui_keys":
+		a.openHelp()
+	case "gui_switcher", "gui_switcher_back":
+		a.recentPane(s, id == "gui_switcher_back")
+	case "gui_pane_picker":
+		a.runKeyAction("display_panes")
+	case "toggle_multifocus_active":
+		a.toggleMultifocus()
+	case "gui_reopen_closed":
+		if p := a.closedPane; s != nil && p.Split == s.ID {
+			a.closedPane = proto.CreateParams{}
+			a.split(s, p)
+		}
+	case "gui_split_root_down", "gui_split_root_right":
+		if s != nil {
+			a.split(s, proto.CreateParams{Split: s.ID, Direction: strings.TrimPrefix(id, "gui_split_"), Dir: s.WorkDir()})
+		}
+	case "swap_left", "swap_right", "swap_up", "swap_down":
+		a.swapDirection(s, strings.TrimPrefix(id, "swap_"))
+	case "gui_resize_left", "gui_resize_right", "gui_resize_up", "gui_resize_down":
+		a.resizeDirection(s, strings.TrimPrefix(id, "gui_resize_"))
 	case "find.open":
-		if v := a.viewOf(s); a.side.focused && v != nil {
-			if v.kind == sideFiles && v.file != nil && v.file.st != nil {
-				v.file.st.Find("")
-				break
-			}
-			if f := a.side.changes.focus; v.kind == sideChanges && f != nil && f.d != nil {
-				f.d.Find("")
-				break
-			}
+		if v := a.viewOf(s); v != nil && a.paneTarget().viewer {
+			a.findInViewer(v)
+			break
 		}
 		a.openFind()
 	case "find.next":
@@ -192,6 +216,10 @@ func (a *App) run(id string, args map[string]string) {
 	case "workspace.1", "workspace.2", "workspace.3", "workspace.4", "workspace.5", "workspace.6", "workspace.7", "workspace.8", "workspace.9":
 		a.showWorkspace(s, int(id[len(id)-1]-'0'))
 	case "pane.workspace.1", "pane.workspace.2", "pane.workspace.3", "pane.workspace.4", "pane.workspace.5", "pane.workspace.6", "pane.workspace.7", "pane.workspace.8", "pane.workspace.9":
+		if s != nil && a.focusOf(s) != "" {
+			a.call(s.ID, "workspace", proto.WorkspaceParams{Session: s.ID, Pane: a.focusOf(s), Workspace: int(id[len(id)-1] - '0'), Follow: true}, nil)
+		}
+	case "send_to_workspace_1", "send_to_workspace_2", "send_to_workspace_3", "send_to_workspace_4", "send_to_workspace_5", "send_to_workspace_6", "send_to_workspace_7", "send_to_workspace_8", "send_to_workspace_9":
 		a.movePaneTo(s, "", int(id[len(id)-1]-'0'))
 	case "sidebar.toggle":
 		a.toggleSidebar()
@@ -380,17 +408,21 @@ func (a *App) items(menu string, groups ...[]string) []*mygo.MenuItem {
 }
 
 func (a *App) menu() *mygo.Menu {
-	appMenu := []*mygo.MenuItem{{Role: mygo.RoleAbout}, updater.MenuItem(), mygo.Separator(), a.item("settings.open"), a.item("cli.install"),
+	return a.buildMenu(updater.MenuItem())
+}
+
+func (a *App) buildMenu(update *mygo.MenuItem) *mygo.Menu {
+	appMenu := []*mygo.MenuItem{{Role: mygo.RoleAbout}, update, mygo.Separator(), a.item("settings.open"), a.item("cli.install"),
 		mygo.Separator(), {Role: mygo.RoleHide}, {Role: mygo.RoleHideOthers}, {Role: mygo.RoleUnhide}, mygo.Separator(),
-		{Label: locales.MenuQuitApp(mygo.App.Name()), Accelerator: quitKeys, ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+		{Label: locales.MenuQuitApp(mygo.App.Name()), ID: "gui_quit", Accelerator: a.actionKeys("gui_quit"), ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 		a.item("app.quitAll")}
 	kero := &mygo.MenuItem{Role: mygo.RoleAppMenu, Submenu: appMenu}
 	if runtime.GOOS != "darwin" {
 		kero = &mygo.MenuItem{Label: "guios", Submenu: []*mygo.MenuItem{a.item("settings.open"), a.item("cli.install"), mygo.Separator(),
-			{Label: locales.MenuQuit(), Accelerator: quitKeys, ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+			{Label: locales.MenuQuit(), ID: "gui_quit", Accelerator: a.actionKeys("gui_quit"), ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 			a.item("app.quitAll")}}
 	}
-	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{"theme.pick", "theme.edit"}, []string{quickAction, "view.celebrate"}, []string{"learn.tour", "learn.tutor"}),
+	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{"theme.pick", "theme.edit"}, []string{quickAction, "view.celebrate"}, []string{"gui_keys", "learn.tour", "learn.tutor"}),
 		mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleToggleFullScreen})
 	if inspectorWanted {
 		view = append(view, &mygo.MenuItem{Role: mygo.RoleToggleDevTools})
@@ -398,16 +430,20 @@ func (a *App) menu() *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
 		kero,
 		{Label: locales.MenuSession(), Submenu: a.items("Session",
-			[]string{"session.new", "session.newHome", "session.newWorktree", "project.open", "host.add"},
+			[]string{"session.new", "session.newHome", "session.newWorktree", "project.open", "host.add", "machine.forwards"},
 			[]string{"palette.open", "conversation.resume", "session.attention", "agents.toggle", "agents.new", "session.next", "session.previous"},
 			[]string{"reply.mention", "reply.preview", "agents.artifacts"},
 			[]string{"session.rename", "session.color", "session.space", "space.rename", "pane.restart"},
 			[]string{"popup.close", "pane.close", "session.close"})},
 		{Role: mygo.RoleEditMenu, Submenu: append([]*mygo.MenuItem{{Role: mygo.RoleUndo}, {Role: mygo.RoleRedo}, mygo.Separator(),
-			{Role: mygo.RoleCut}, {Role: mygo.RoleCopy}, {Role: mygo.RolePaste}, {Role: mygo.RoleSelectAll}, mygo.Separator()},
-			a.items("Edit", []string{"find.open", "find.next", "find.previous"})...)},
+			{Role: mygo.RoleCut}, {ID: "gui_copy", Role: mygo.RoleCopy, Accelerator: a.actionKeys("gui_copy")}, {ID: "gui_paste", Role: mygo.RolePaste, Accelerator: a.actionKeys("gui_paste")}, {Role: mygo.RoleSelectAll}, mygo.Separator()},
+			a.items("Edit", []string{"gui_copy_mode", "find.open", "find.next", "find.previous"})...)},
 		{Label: locales.MenuPane(), Submenu: a.items("Pane",
 			[]string{"pane.new", "pane.split.right", "pane.split.down"},
+			[]string{"gui_split_root_right", "gui_split_root_down", "gui_reopen_closed"},
+			[]string{"gui_switcher", "gui_switcher_back", "gui_pane_picker", "toggle_multifocus_active"},
+			[]string{"swap_left", "swap_right", "swap_up", "swap_down"},
+			[]string{"gui_resize_left", "gui_resize_right", "gui_resize_up", "gui_resize_down"},
 			[]string{"pane.browser", "browser.address"},
 			[]string{"pane.zoom", "pane.color"},
 			[]string{"pane.stack.with", "pane.stack.next", "pane.stack.previous", "pane.unstack"},
@@ -438,13 +474,14 @@ func (a *App) layoutMenu() []*mygo.MenuItem {
 }
 
 func (a *App) workspaceMenu() []*mygo.MenuItem {
-	var show, move []string
+	var show, move, send []string
 	for n := 1; n <= 9; n++ {
 		show = append(show, "workspace."+itoa(n))
+		send = append(send, "send_to_workspace_"+itoa(n))
 		move = append(move, "pane.workspace."+itoa(n))
 	}
 	items := a.items("Workspace", []string{"workspace.next", "workspace.previous", "workspace.new"}, show)
-	return append(items, mygo.Separator(), &mygo.MenuItem{Label: locales.MenuMovePaneToWorkspace(), Submenu: a.items("Workspace", move)})
+	return append(items, mygo.Separator(), &mygo.MenuItem{Label: locales.MenuMovePaneToWorkspace(), Submenu: a.items("Workspace", move, send)})
 }
 
 func (a *App) keys(id string) string {
@@ -486,10 +523,3 @@ func (a *App) menuShortcut(it *ui.MenuItem, id string) *ui.MenuItem {
 	}
 	return it
 }
-
-var quitKeys = func() string {
-	if runtime.GOOS == "darwin" {
-		return "CmdOrCtrl+Q"
-	}
-	return "Ctrl+Shift+Q"
-}()

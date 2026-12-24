@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"image/color"
 	"slices"
 	"strconv"
@@ -187,6 +188,11 @@ func (m *OS) InboxAgentsBulkReply() tea.Cmd {
 		m.openInboxReply(t.session, t.window, t.who, "", false)
 		return nil
 	}
+	m.openBulkReply(targets)
+	return nil
+}
+
+func (m *OS) openBulkReply(targets []replyTarget) {
 	comp := m.Inbox.reply.bulkDraft
 	m.Inbox.reply.bulkDraft = nil
 	if comp == nil {
@@ -202,7 +208,6 @@ func (m *OS) InboxAgentsBulkReply() tea.Cmd {
 		comp:       comp,
 		targets:    targets,
 	}
-	return nil
 }
 
 type replyTarget struct {
@@ -244,7 +249,7 @@ func (m *OS) InboxAgentsBulkDeny() tea.Cmd {
 	}
 	m.Inbox.agents.marks = nil
 	m.Inbox.agents.marksGen++
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 // InboxAgentsBulkAllow opens the confirm sheet for allowing the marked
@@ -308,7 +313,7 @@ func (m *OS) InboxAgentsSheetKey(key string) tea.Cmd {
 	if changed > 0 {
 		m.ShowNotification(strconv.Itoa(changed)+" changed after the list showed them and were not allowed. Look at them again", "warning", m.Settings.NotificationDuration*2)
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) bulkSheetLines(width, rows int) []string {
@@ -405,7 +410,7 @@ func (m *OS) InboxAgentsBulkDismiss() tea.Cmd {
 	}
 	m.Inbox.agents.marks = nil
 	m.Inbox.agents.marksGen++
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) bulkItems() []session.AttentionItem {
@@ -461,7 +466,7 @@ func (m *OS) bulkSnoozeCmd(params func() map[string]any, words string) tea.Cmd {
 	}
 	a.snooze, a.marks = nil, nil
 	a.marksGen++
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) bulkHints() []overlay.Hint {
@@ -495,13 +500,23 @@ type InboxBulkResumedMsg struct {
 	Failed   []string
 	// IDs are the offers that did not resume, whose rows show Resume again.
 	IDs []string
+	// Later is how many resumes the daemon runs later, and Memory is what it
+	// says about memory when that is the reason.
+	Later  int
+	Memory string
 }
 
 func (m *OS) markedResumes() []session.AttentionItem {
 	a := &m.Inbox.agents
 	var out []session.AttentionItem
+	marked := map[string]bool{}
+	for _, r := range m.cockpitRows() {
+		if len(r.batch) > 0 && a.marks["\x01"+r.item.ID] {
+			marked[r.item.Batch] = true
+		}
+	}
 	for _, it := range m.shownResumes() {
-		if a.marks["\x01"+it.ID] || a.marks[agentKey(sidebarAgentEntry{SessionID: it.Session, WindowID: it.Window})] {
+		if marked[it.Batch] || a.marks["\x01"+it.ID] || a.marks[agentKey(sidebarAgentEntry{SessionID: it.Session, WindowID: it.Window})] {
 			out = append(out, it)
 		}
 	}
@@ -513,10 +528,17 @@ func (m *OS) shownResumes() []session.AttentionItem {
 	var out []session.AttentionItem
 	seen := map[string]bool{}
 	for _, r := range m.cockpitRows() {
-		if !r.selectable() || !r.hasItem || r.item.Kind != session.AttentionResume || seen[r.item.ID] || a.resuming[r.item.ID] {
+		if !r.selectable() || !r.hasItem || r.item.Kind != session.AttentionResume || seen[r.item.ID] {
 			continue
 		}
 		seen[r.item.ID] = true
+		if len(r.batch) > 0 {
+			out = append(out, m.resumable(r.batch)...)
+			continue
+		}
+		if a.resuming[r.item.ID] {
+			continue
+		}
 		out = append(out, r.item)
 	}
 	return out
@@ -573,7 +595,7 @@ func (m *OS) resumeOffers(offers []session.AttentionItem) tea.Cmd {
 	build := m.DaemonClient.ClientVersion()
 	return func() tea.Msg {
 		var msg InboxBulkResumedMsg
-		var command string
+		var command, waits string
 		var lastErr error
 		fail := func(t target, err error) {
 			lastErr = err
@@ -597,9 +619,17 @@ func (m *OS) resumeOffers(offers []session.AttentionItem) tea.Cmd {
 			var res struct {
 				Command        string `json:"command"`
 				AgentSessionID string `json:"agent_session_id"`
+				WaitsFor       string `json:"waits_for"`
+				Memory         string `json:"memory"`
 			}
 			if err := jsonx.Unmarshal(raw, &res); err != nil {
 				fail(t, errfmt.Errorf("read the resume-agent answer: %w", err))
+				continue
+			}
+			if res.WaitsFor != "" {
+				msg.Later++
+				msg.IDs = append(msg.IDs, t.id)
+				waits, msg.Memory = res.WaitsFor, cmp.Or(res.Memory, msg.Memory)
 				continue
 			}
 			command = res.Command
@@ -612,7 +642,7 @@ func (m *OS) resumeOffers(offers []session.AttentionItem) tea.Cmd {
 			if len(msg.Failed) > 0 {
 				return InboxResumedMsg{Err: lastErr, ID: targets[0].id}
 			}
-			return InboxResumedMsg{Command: command}
+			return InboxResumedMsg{Command: command, ID: targets[0].id, Waits: waits, Memory: msg.Memory}
 		}
 		return msg
 	}
@@ -624,7 +654,23 @@ func (m *OS) applyInboxBulkResumed(msg InboxBulkResumedMsg) {
 		m.ShowNotification("Not resumed: "+strings.Join(msg.Failed, ", "), "error", m.Settings.NotificationDuration*2)
 		return
 	}
+	if msg.Later > 0 {
+		m.ShowNotification(resumeLaterWords(msg.Resumed+msg.Later, msg.Memory), "info", m.Settings.NotificationDuration)
+		return
+	}
 	m.ShowNotification(resumedWords(msg.Resumed, msg.Programs), "success", m.Settings.NotificationDuration)
+}
+
+func resumeLaterWords(n int, memory string) string {
+	switch {
+	case memory != "" && n == 1:
+		return printableTitle(memory) + " The resume waits until memory is free."
+	case memory != "":
+		return printableTitle(memory) + " The resumes wait until memory is free."
+	case n == 1:
+		return "The resume waits for the one before it."
+	}
+	return "tuios resumes " + strconv.Itoa(n) + " agents, one after another."
 }
 
 func resumedWords(n, programs int) string {

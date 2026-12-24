@@ -17,6 +17,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
+
+	"tuios.dev/ui/kit"
 )
 
 type ckImageView struct {
@@ -28,6 +30,7 @@ type ckImageView struct {
 	box                          overlay.Rect
 	cols, rows                   int
 	mode                         composer.PreviewMode
+	boxX, boxY                   int
 	placeX, plcY                 int
 	zoom                         picZoom
 	fitCols, fitRows             int
@@ -110,8 +113,8 @@ func (m *OS) cockpitImageClick(x, y int) {
 	switch {
 	case !v.box.Contains(x, y):
 		m.cockpitCloseImage()
-	case v.zoom.scale > 0:
-		v.zoom.press(x, y)
+	case v.zoom.Scale > 0:
+		v.zoom.Press(x, y)
 	}
 }
 
@@ -122,15 +125,16 @@ func (m *OS) cockpitImageGeom(w, h int) (quickLookZoomGeom, bool) {
 		return quickLookZoomGeom{}, false
 	}
 	margin := ckImageMargin(w)
-	g := quickLookZoomGeom{availW: max(w-2*margin-4, 1), availH: max(h-7, 3) - 2}
-	g.cw, g.ch = m.quickLookCell()
-	g.bw, g.bh = float64(img.Width), float64(img.Height)
-	g.fit = min(float64(v.fitCols*g.cw)/g.bw, float64(v.fitRows*g.ch)/g.bh)
-	g.top = max(quickLookZoomMax, g.fit*quickLookZoomStep*quickLookZoomStep)
+	var g quickLookZoomGeom
+	g.Cols, g.Rows = max(w-2*margin-4, 1), max(h-7, 3)-2
+	g.CellW, g.CellH = m.quickLookCell()
+	g.PicW, g.PicH = float64(img.Width), float64(img.Height)
+	g.Fit = min(float64(v.fitCols*g.CellW)/g.PicW, float64(v.fitRows*g.CellH)/g.PicH)
+	g.Max = max(kit.ZoomMax, g.Fit*kit.ZoomStep*kit.ZoomStep)
 	if v.ph {
-		g.top = min(g.top, float64(placeholderMaxCells*g.cw)/g.bw, float64(placeholderMaxCells*g.ch)/g.bh)
+		g.Max = min(g.Max, float64(placeholderMaxCells*g.CellW)/g.PicW, float64(placeholderMaxCells*g.CellH)/g.PicH)
 	}
-	return g, g.fit > 0 && g.top > g.fit*1.001
+	return g, g.Fit > 0 && g.Max > g.Fit*1.001
 }
 
 func (m *OS) cockpitImageGeomNow() (quickLookZoomGeom, bool) {
@@ -157,8 +161,8 @@ func (m *OS) cockpitImageWheel(x, y int, up bool) {
 	if !ok || !v.box.Contains(x, y) {
 		return
 	}
-	ax, ay := (float64(x-v.placeX)+0.5)*float64(g.cw), (float64(y-v.plcY)+0.5)*float64(g.ch)
-	if !g.wheel(&v.zoom, ax, ay, up) {
+	bx, by := (float64(x-v.boxX)+0.5)*float64(g.CellW), (float64(y-v.boxY)+0.5)*float64(g.CellH)
+	if !g.wheel(&v.zoom, bx, by, up) {
 		v.zoom = picZoom{}
 	}
 	m.cockpitTouch()
@@ -167,23 +171,23 @@ func (m *OS) cockpitImageWheel(x, y int, up bool) {
 // CockpitImageDrag moves the zoomed picture with the pointer while a press
 // on it is held. It reports whether one is.
 func (m *OS) CockpitImageDrag(x, y int) bool {
-	if !m.CockpitImageOpen() || !m.Inbox.ck.img.zoom.drag {
+	if !m.CockpitImageOpen() || !m.Inbox.ck.img.zoom.Dragging() {
 		return false
 	}
 	v := m.Inbox.ck.img
 	g, ok := m.cockpitImageGeomNow()
-	if !ok || v.zoom.scale <= 0 {
-		v.zoom.drag = false
+	if !ok || v.zoom.Scale <= 0 {
+		v.zoom.Release()
 		return false
 	}
-	g.dragTo(&v.zoom, x, y)
+	g.DragTo(&v.zoom.Zoom, x, y)
 	m.cockpitTouch()
 	return true
 }
 
 // CockpitImageDragging reports whether a press on the zoomed picture is held.
 func (m *OS) CockpitImageDragging() bool {
-	return m.CockpitImageOpen() && m.Inbox.ck.img.zoom.drag
+	return m.CockpitImageOpen() && m.Inbox.ck.img.zoom.Dragging()
 }
 
 // CockpitImageRelease ends a drag of the picture. It reports whether one was
@@ -192,7 +196,7 @@ func (m *OS) CockpitImageRelease() bool {
 	if !m.CockpitImageDragging() {
 		return false
 	}
-	m.Inbox.ck.img.zoom.drag = false
+	m.Inbox.ck.img.zoom.Release()
 	return true
 }
 
@@ -307,12 +311,12 @@ func (m *OS) drawImageView(c *ckCanvas, l ckLook, top int) {
 	}
 	key("c", "copy path")
 	key("s", "save")
-	zoomed := v.zoom.scale > 0
+	zoomed := v.zoom.Scale > 0
 	if len(v.imgs) > 1 && !zoomed {
 		key(chromekit.ArrowLeft()+" "+chromekit.ArrowRight(), "other images")
 	}
 	if _, ok := m.cockpitImageGeom(c.w, c.h); ok {
-		key("+ -", zoomLabel(v.zoom.scale))
+		key("+ -", zoomLabel(v.zoom.Scale))
 	}
 	if zoomed {
 		key("0", "fit")
@@ -337,23 +341,30 @@ func (m *OS) cockpitImageLayout(w, h, top int) {
 	cols, rows := ckFitBox(img, maxCols, maxRows, float64(ch)/float64(cw), 1)
 	px, py := margin+(w-2*margin-cols)/2, ay+(ah-rows)/2
 	v.fitCols, v.fitRows = cols, rows
+	v.boxX, v.boxY = margin+2, top+ay+1
 	v.key, v.crop = pixelsKey(img, cols, rows), image.Rectangle{}
 	v.phCols, v.phRows, v.phCol, v.phRow = cols, rows, 0, 0
-	if g, ok := m.cockpitImageGeom(w, h); ok && v.zoom.scale > 0 {
-		s := v.zoom.scale
-		zv, cx, cy := g.view(s, v.zoom.ox, v.zoom.oy)
-		px, py, cols, rows = margin+1+zv.x, ay+zv.y, zv.cols, zv.rows
+	if g, ok := m.cockpitImageGeom(w, h); ok && v.zoom.Scale > 0 {
+		s := v.zoom.Scale
+		zv, cx, cy := g.view(s, v.zoom.X, v.zoom.Y)
 		if v.zoom.heldOK && v.zoom.held.sum == v.key.sum {
 			v.key = v.zoom.held
 		}
+		if !v.ph {
+			p := m.replyPreviewer()
+			p.mu.Lock()
+			zv = g.place(&v.zoom, p.pics[v.key])
+			p.mu.Unlock()
+		}
+		px, py, cols, rows = margin+1+zv.x, ay+zv.y, zv.cols, zv.rows
 		if v.ph {
-			v.phCols, v.phRows = max(int(g.bw*s/float64(cw)+0.5), cols), max(int(g.bh*s/float64(ch)+0.5), rows)
+			v.phCols, v.phRows = max(int(g.PicW*s/float64(cw)+0.5), cols), max(int(g.PicH*s/float64(ch)+0.5), rows)
 			v.phCol = max(min(int(cx*s/float64(cw)+0.5), v.phCols-cols), 0)
 			v.phRow = max(min(int(cy*s/float64(ch)+0.5), v.phRows-rows), 0)
 		} else {
 			v.crop = zv.crop
 		}
-	} else if v.zoom.scale > 0 {
+	} else if v.zoom.Scale > 0 {
 		v.zoom = picZoom{}
 	}
 	v.box = overlay.Rect{X0: px, Y0: top + py, X1: px + cols, Y1: top + py + rows}
@@ -377,12 +388,12 @@ func (m *OS) CockpitImagePicture() tea.Cmd {
 	}
 	res := m.viewReserve()
 	m.cockpitImageLayout(m.GetRenderWidth(), m.GetRenderHeight()-res.Top-res.Bottom, res.Top)
-	return tea.Batch(m.cockpitImagePicture(), m.cockpitImageSharp())
+	return batchCmds(m.cockpitImagePicture(), m.cockpitImageSharp())
 }
 
 func (m *OS) cockpitImageSharp() tea.Cmd {
 	v := m.Inbox.ck.img
-	if v == nil || v.zoom.scale <= 0 {
+	if v == nil || v.zoom.Scale <= 0 {
 		return nil
 	}
 	g, ok := m.cockpitImageGeomNow()
@@ -390,7 +401,8 @@ func (m *OS) cockpitImageSharp() tea.Cmd {
 		return nil
 	}
 	img := v.imgs[v.idx]
-	want := quickLookZoomKey(g, v.zoom.scale, img, v.fitCols, v.fitRows)
+	want := quickLookZoomKey(g, v.zoom.Scale, img, v.fitCols, v.fitRows)
+	want.edged = !v.ph
 	if want == v.zoom.held && v.zoom.heldOK {
 		return nil
 	}

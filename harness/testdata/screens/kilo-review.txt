@@ -1,0 +1,9 @@
+# harness: kilo
+# want: needs_input
+# how: derived from Kilo-Org/kilo question.tsx.
+---
+┃ Color  Size  Confirm
+┃ Review
+┃ Color: Blue, Green
+┃ Size: Small
+┃ ⇆ tab  enter submit  esc dismiss

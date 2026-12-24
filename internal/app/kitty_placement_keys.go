@@ -60,6 +60,7 @@ func (kp *KittyPassthrough) index(windowID string) *placementIndex {
 func (kp *KittyPassthrough) putPlacement(windowID string, key placementKey, p *PassthroughPlacement) {
 	if kp.placements[windowID] == nil {
 		kp.placements[windowID] = make(map[placementKey]*PassthroughPlacement)
+		kp.placed.Store(true)
 	}
 	ix := kp.index(windowID)
 	old := kp.placements[windowID][key]

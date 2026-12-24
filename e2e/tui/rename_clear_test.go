@@ -71,6 +71,7 @@ func TestRenameDialogClears(t *testing.T) {
 	openRenameOn(t, term, "second")
 	sendKeys(t, term, tuitest.Ctrl('c'))
 	waitRenameField(t, term, "the first ctrl+c emptied the field", "")
+	pause(t, "the same key again at once counts as a repeat", answerSettle)
 	sendKeys(t, term, tuitest.Ctrl('c'))
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !renameDialogUp(s) }, uiTimeout); err != nil {
 		t.Fatalf("ctrl+c on an empty field did not close the dialog: %v\n%s", err, term.Snapshot())
@@ -144,7 +145,7 @@ func renameField(s tuitest.Screen) (string, bool) {
 		return strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(text, "›"), ">")), true
 	}
 	if b, ok := renameBox(s); ok {
-		field := []rune(s.Line(b.y0 + 1))
+		field := []rune(s.Line(b.y0 + 2))
 		if b.x1 > len(field) || b.x0+1 > b.x1 {
 			return "", false
 		}

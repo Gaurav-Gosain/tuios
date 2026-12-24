@@ -866,16 +866,23 @@ func TestDelegatedChildrenRouteTheirAttention(t *testing.T) {
 	}
 	text, _ := tuiosCLI(t, base, "list-attention")
 	fmt.Fprintf(&log, "-- list-attention:\n%s\n", text)
-	if !strings.Contains(text, "with the parent agent") || !strings.Contains(text, "1 waiting.") {
+	if !strings.Contains(text, "with the parent agent") || !strings.Contains(text, "1 need you, 1 to read.") {
 		t.Fatalf("ASSERTION: the command line does not show the held question apart:\n%s", text)
 	}
 
-	time.Sleep(time.Second)
-	msgs := parentMail(t, base, session, parent)
-	fmt.Fprintf(&log, "-- the parent's mail: %+v\n", msgs)
-	if len(msgs) != 1 || msgs[0].From != reader.Window || msgs[0].Subject != "Delegated task asks a question: research" {
-		t.Fatalf("ASSERTION: the parent's mail is not the one question: %+v", msgs)
-	}
+	waitUntil(t, "the parent has the question, and one line about the approval", uiTimeout, func() (bool, string) {
+		msgs := parentMail(t, base, session, parent)
+		questions, lines := 0, 0
+		for _, m := range msgs {
+			switch {
+			case m.From == reader.Window && m.Subject == "Delegated task asks a question: research":
+				questions++
+			case m.From == builder.Window && strings.Contains(m.Text, "only the person can answer this") && !strings.Contains(m.Text, "rm -rf"):
+				lines++
+			}
+		}
+		return len(msgs) == 2 && questions == 1 && lines == 1, fmt.Sprintf("%+v", msgs)
+	})
 
 	term := startIn(t, base, startOpts{args: []string{"attach", session}, cols: 160, rows: 40, shippedLooks: true})
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) >= 1 }, bootTimeout); err != nil {
@@ -959,7 +966,7 @@ func TestDelegatedChildrenRouteTheirAttention(t *testing.T) {
 		t.Fatalf("ASSERTION: the agents view did not move the released question to Needs you: %v\n%s", err, term.Snapshot())
 	}
 	saveCockpitFrames(t, term, "child-question-released")
-	if msgs := parentMail(t, base, session, parent); len(msgs) != 1 {
+	if msgs := parentMail(t, base, session, parent); len(msgs) != 2 {
 		t.Fatalf("ASSERTION: the release mailed the parent again: %+v", msgs)
 	}
 	alive(t, term, "after a child's question was released")

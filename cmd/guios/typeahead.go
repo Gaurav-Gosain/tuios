@@ -14,6 +14,9 @@ const typeaheadMax = 64 << 10
 func (a *App) pendingInput(c *ui.Context, id string) {
 	box := ui.Box(c.Key("typeahead")).Fill().Focusable().FocusRing(false).Bind(a.paneRef(id))
 	box.HandleInput(func(ev ui.InputEvent) bool {
+		if a.viewerBlocks(id) {
+			return true
+		}
 		var b []byte
 		switch ev.Kind {
 		case ui.InputKeyDown:

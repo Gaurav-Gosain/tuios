@@ -204,7 +204,7 @@ func (m *OS) learnFilesChanged() tea.Cmd {
 	if !m.learnFiles() || !m.filesOn() {
 		return nil
 	}
-	return tea.Batch(m.refreshChangedFolder(), m.refreshTreeAll())
+	return batchCmds(m.refreshChangedFolder(), m.refreshTreeAll())
 }
 
 func (m *OS) learnOpenFile(path string, edit bool) {

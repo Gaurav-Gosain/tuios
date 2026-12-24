@@ -277,3 +277,37 @@ func TestAQueuedImageIsWrittenWhenTyped(t *testing.T) {
 		t.Fatalf("the file holds %d bytes, want the image's %d", len(got), len(png))
 	}
 }
+
+func TestCheckPicturesQueuesNothing(t *testing.T) {
+	_, _, _, c, _, b := queueFixture(t)
+	setAgentState(t, c, "work", b, "working", "", "")
+	p := map[string]any{"session": "work", "window": b, "check_images": true}
+	if res := result(t, callP(c, t, "queue-prompt", p)); res["images"] != true || res["id"] != nil {
+		t.Fatal(res)
+	}
+	if res := result(t, callP(c, t, "list-queued", map[string]any{"session": "work", "window": b})); len(res["entries"].([]any)) != 0 {
+		t.Fatal(res)
+	}
+}
+
+func TestCheckPicturesNeedsFiles(t *testing.T) {
+	d := &Daemon{}
+	d.SetLinkPolicies(linkPolicyTable{"phone": {Allow: []string{"write"}}})
+	cs := &connState{viaLink: true, linkPeer: "phone"}
+	if _, err := d.verbQueuePrompt(cs, json.RawMessage(`{"check_images":true}`)); err == nil || err.Code != ErrVerbForbidden {
+		t.Fatalf("picture check without files returned %v", err)
+	}
+	if _, err := d.verbQueuePrompt(cs, json.RawMessage(`{"check_images":true,"text":"caption"}`)); err == nil || err.Code != ErrVerbInvalidParams {
+		t.Fatalf("check with a caption returned %v", err)
+	}
+}
+
+func TestQueueImagePreviewSeparatesTheCaption(t *testing.T) {
+	for _, caption := range []string{"Forecast", "Forecast "} {
+		parts := []queuePart{{Kind: queuePartText, Text: caption}, {Kind: queuePartImage, Data: testPNG("sky")}}
+		shown, _, err := checkQueueParts(parts)
+		if err != nil || shown != "Forecast [Image #1 · png]" || parts[0].Text != caption {
+			t.Fatalf("preview %q, caption %q, error %v", shown, parts[0].Text, err)
+		}
+	}
+}

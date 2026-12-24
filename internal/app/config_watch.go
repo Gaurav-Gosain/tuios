@@ -142,7 +142,7 @@ func (m *OS) startConfigWatch() tea.Cmd {
 		return nil
 	}
 	m.configReloads, m.themeReloads, m.stopConfigWatch = configWatch.subscribe()
-	return tea.Batch(listenForConfigReload(m.configReloads), listenForThemeReload(m.themeReloads))
+	return batchCmds(listenForConfigReload(m.configReloads), listenForThemeReload(m.themeReloads))
 }
 
 type themeWatchMsg struct {

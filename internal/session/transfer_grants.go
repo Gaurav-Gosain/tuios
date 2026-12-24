@@ -159,6 +159,10 @@ func (d *Daemon) addWindowFor(cs *connState, verb string, sess *Session, opts Ne
 			opts.Command = argv
 		}
 	}
-	win, err := sess.AddDaemonWindowWith(opts, onExit)
+	o := opts.opener
+	if o == nil {
+		o = d.openerOf(cs)
+	}
+	win, err := d.startWindow(o, sess, opts, onExit)
 	return win, nil, err
 }

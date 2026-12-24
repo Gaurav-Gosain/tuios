@@ -803,6 +803,8 @@ func TestGUIBridgeResyncsOnePaneOnRequest(t *testing.T) {
 		return s.window(ids[0]) != nil && s.window(ids[1]) != nil && s.window(ids[0]).PTY != "" && s.window(ids[1]).PTY != ""
 	}, "two panes")
 	flood, quiet := st.window(ids[0]).PTY, st.window(ids[1]).PTY
+	b.input(quiet, "echo QUIET-$((6*7))\r")
+	b.waitFor(func() bool { return bytes.Contains(b.outputs[quiet], []byte("QUIET-42")) }, shellTimeout, "the quiet pane streaming after its first screen")
 	b.input(flood, "yes FLOODING | head -c 20000000; echo AFTER-$((6*7))\r")
 	b.waitFor(func() bool { return bytes.Contains(b.outputs[flood], []byte("FLOODING")) }, shellTimeout, "the flood")
 	b.mu.Lock()

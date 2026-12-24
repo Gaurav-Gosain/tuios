@@ -22,7 +22,9 @@ the prompts only the person may answer.
 - a question an agent asked with `ask-human` (kind `ask`)
 - mail to `human`
 - a pane on `errored`
-- a conversation a daemon restart left to resume (kind `resume`), or a
+- a conversation a daemon restart left to resume (kind `resume`), an agent that
+  was killed or crashed (`ended` says why, `batch` groups those that ended
+  together), or a
   program that reported its own resume command with OSC 7577. A program row
   has no `agent_session_id`. `tuios resume-agent` types either one
 - a finished turn nobody has looked at
@@ -184,6 +186,9 @@ it read, so an answer never lands on a prompt it has not seen:
 tuios respond -s work -w review --prompt-id 75f8b9fadb5b5dfc approve
 tuios respond -s work -w review choose 2
 ```
+
+For an agent you started yourself, `respond` does not reach an approval even with
+that grant. Ask the person with `tuios request-access startup` or `tools` (`tuios --skill lead`).
 
 `prompt_changed` means the prompt moved or was answered first, and nothing was
 pressed. Without that grant, tell the person which pane waits and on what.

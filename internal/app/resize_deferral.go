@@ -44,6 +44,12 @@ func (m *OS) resizeNow(win *terminal.Window, width, height int) {
 	win.Resize(width, height)
 }
 
+func (m *OS) retargetPendingResize(win *terminal.Window, width, height int) {
+	if _, ok := m.PendingResizes[win.ID]; ok {
+		m.PendingResizes[win.ID] = [2]int{width, height}
+	}
+}
+
 func (m *OS) placePaneAt(win *terminal.Window, x, y, width, height int, deferring bool) {
 	win.X, win.Y = x, y
 	win.InvalidateCache()

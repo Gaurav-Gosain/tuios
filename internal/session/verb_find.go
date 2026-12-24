@@ -387,77 +387,11 @@ func (d *Daemon) verbCommandHistory(cs *connState, params json.RawMessage) (any,
 }
 
 func findVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"search-panes": {
-			scope: scopeGlobal,
-			link:  needList,
-			params: []verbParam{
-				{Name: "query", Type: "string", Required: true},
-				{Name: "regex", Type: "bool", Default: "false"},
-				{Name: "case", Type: "string", Accepted: searchCases, Default: "smart"},
-				{Name: "sessions", Type: "[]string"},
-				{Name: "max", Type: "int", Default: "200"},
-				{Name: "per_pane", Type: "int", Default: "20"},
-			},
-			returns: []verbParam{
-				{Name: "matches", Type: "[]object"},
-				{Name: "panes_searched", Type: "int"},
-				{Name: "truncated", Type: "bool"},
-			},
-			handler: (*Daemon).verbSearchPanes,
-		},
-		"time-marks": {
-			scope: scopeRead,
-			link:  needList,
-			params: []verbParam{
-				{Name: "session", Type: "string"},
-				{Name: "window", Type: "string", Required: true},
-			},
-			returns: []verbParam{
-				{Name: "marks", Type: "[]object"},
-				{Name: "scrollback", Type: "int"},
-				{Name: "alt_screen", Type: "bool"},
-			},
-			handler: (*Daemon).verbTimeMarks,
-		},
-		"command-history": {
-			scope: scopeRead,
-			link:  needList,
-			params: []verbParam{
-				{Name: "session", Type: "string"},
-				{Name: "window", Type: "string"},
-				{Name: "limit", Type: "int", Default: "200"},
-				{Name: "query", Type: "string"},
-			},
-			returns: []verbParam{
-				{Name: "commands", Type: "[]object"},
-			},
-			handler: (*Daemon).verbCommandHistory,
-		},
-		"list-ports": {
-			scope: scopeRead,
-			link:  needList,
-			params: []verbParam{
-				{Name: "session", Type: "string"},
-			},
-			returns: []verbParam{
-				{Name: "supported", Type: "bool"},
-				{Name: "ports", Type: "[]object"},
-			},
-			handler: (*Daemon).verbListPorts,
-		},
-		"pane-usage": {
-			scope: scopeRead,
-			link:  needList,
-			params: []verbParam{
-				{Name: "session", Type: "string"},
-			},
-			returns: []verbParam{
-				{Name: "supported", Type: "bool"},
-				{Name: "panes", Type: "[]object"},
-				{Name: "machine", Type: "object"},
-			},
-			handler: (*Daemon).verbPaneUsage,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "search-panes", scope: scopeGlobal, link: needList, params: "*query;regex:bool=false;case=smart{smart|sensitive|insensitive};sessions:[]string;max:int=200;per_pane:int=20", returns: "matches:[]object;panes_searched:int;truncated:bool", handler: (*Daemon).verbSearchPanes},
+		{name: "time-marks", scope: scopeRead, link: needList, params: "session;window", returns: "marks:[]object;scrollback:int;alt_screen:bool", handler: (*Daemon).verbTimeMarks},
+		{name: "command-history", scope: scopeRead, link: needList, params: "session;window;limit:int=200;query", returns: "commands:[]object", handler: (*Daemon).verbCommandHistory},
+		{name: "list-ports", scope: scopeRead, link: needList, params: "session", returns: "supported:bool;ports:[]object", handler: (*Daemon).verbListPorts},
+		{name: "pane-usage", scope: scopeRead, link: needList, params: "plans:bool;quota:bool;session", returns: "quota:[]object;supported:bool;panes:[]object;machine:object", handler: (*Daemon).verbPaneUsage},
+	})
 }

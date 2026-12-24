@@ -65,6 +65,16 @@ func moveDown(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 	}
 }
 
+func wrapDown(cm *terminal.CopyMode, grid terminal.CopyGrid) bool {
+	y, off := cm.CursorY, cm.ScrollOffset
+	moveDown(cm, grid)
+	if cm.CursorY == y && cm.ScrollOffset == off {
+		return false
+	}
+	cm.CursorX = 0
+	return true
+}
+
 func moveWordForward(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 	maxWidth := grid.LastContentCol()
 	maxIterations := 1000
@@ -81,8 +91,9 @@ func moveWordForward(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 		}
 
 		if cm.CursorX >= maxWidth {
-			cm.CursorX = 0
-			moveDown(cm, grid)
+			if !wrapDown(cm, grid) {
+				break
+			}
 		} else {
 			cm.CursorX++
 		}
@@ -97,8 +108,9 @@ func moveWordForward(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 		}
 
 		if cm.CursorX >= maxWidth {
-			cm.CursorX = 0
-			moveDown(cm, grid)
+			if !wrapDown(cm, grid) {
+				break
+			}
 		} else {
 			cm.CursorX++
 		}
@@ -184,8 +196,7 @@ func moveWordEnd(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 	if cm.CursorX < maxWidth {
 		cm.CursorX++
 	} else {
-		cm.CursorX = 0
-		moveDown(cm, grid)
+		wrapDown(cm, grid)
 		return
 	}
 
@@ -197,8 +208,9 @@ func moveWordEnd(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 		}
 
 		if cm.CursorX >= maxWidth {
-			cm.CursorX = 0
-			moveDown(cm, grid)
+			if !wrapDown(cm, grid) {
+				break
+			}
 		} else {
 			cm.CursorX++
 		}
@@ -243,8 +255,9 @@ func moveWordForwardBig(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 		}
 
 		if cm.CursorX >= maxWidth {
-			cm.CursorX = 0
-			moveDown(cm, grid)
+			if !wrapDown(cm, grid) {
+				break
+			}
 		} else {
 			cm.CursorX++
 		}
@@ -258,8 +271,9 @@ func moveWordForwardBig(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 		}
 
 		if cm.CursorX >= maxWidth {
-			cm.CursorX = 0
-			moveDown(cm, grid)
+			if !wrapDown(cm, grid) {
+				break
+			}
 		} else {
 			cm.CursorX++
 		}
@@ -331,8 +345,7 @@ func moveWordEndBig(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 	if cm.CursorX < maxWidth {
 		cm.CursorX++
 	} else {
-		cm.CursorX = 0
-		moveDown(cm, grid)
+		wrapDown(cm, grid)
 		return
 	}
 
@@ -344,8 +357,9 @@ func moveWordEndBig(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 		}
 
 		if cm.CursorX >= maxWidth {
-			cm.CursorX = 0
-			moveDown(cm, grid)
+			if !wrapDown(cm, grid) {
+				break
+			}
 		} else {
 			cm.CursorX++
 		}

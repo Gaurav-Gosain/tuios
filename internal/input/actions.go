@@ -133,6 +133,20 @@ func (d *ActionDispatcher) registerHandlers() {
 
 	d.Register("toggle_zoom", handleToggleZoom)
 	d.Register("start_screensaver", handleStartScreensaver)
+	d.Register("open_pane_menu", handleOpenPaneMenu)
+	for name, n := range map[string][4]int{
+		"nudge_window_left":  {-nudgeCols, 0, 0, 0},
+		"nudge_window_right": {nudgeCols, 0, 0, 0},
+		"nudge_window_up":    {0, -1, 0, 0},
+		"nudge_window_down":  {0, 1, 0, 0},
+	} {
+		d.Register(name, func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+			if !o.NudgeFocused(n[0], n[1], n[2], n[3]) {
+				o.ShowNotification("Float the window to move it with the keys", "info", o.Settings.NotificationDuration)
+			}
+			return o, nil
+		})
+	}
 
 	d.Register("screenshot", handleScreenshotPick)
 	d.Register("screenshot_window", handleScreenshotWindow)
@@ -177,6 +191,9 @@ func (d *ActionDispatcher) registerHandlers() {
 	d.Register("enter_window_mode", handleEnterWindowMode)
 	d.Register("toggle_help", handleToggleHelp)
 	d.Register(config.ActionToggleHoverHelp, handleToggleHoverHelp)
+	d.Register("toggle_keep_awake", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		return o, o.ToggleKeepAwake()
+	})
 	d.Register("open_settings", handleOpenSettings)
 	d.Register("open_keybind_presets", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.OpenKeybindPresets()
@@ -249,6 +266,12 @@ func (d *ActionDispatcher) registerHandlers() {
 	} {
 		d.Register(action, func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			return o, o.PathMenuAction(action)
+		})
+	}
+
+	for _, action := range []string{"url_open", "url_forward", "url_copy"} {
+		d.Register(action, func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+			return o, o.URLMenuAction(action)
 		})
 	}
 
@@ -610,28 +633,36 @@ func handleSwapDown(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func handleResizeMasterShrink(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	if o.AutoTiling {
+	if floatingFocused(o) {
+		o.NudgeFocused(0, 0, -4, 0)
+	} else if o.AutoTiling {
 		o.ResizeFocusedWindowWidth(-4)
 	}
 	return o, nil
 }
 
 func handleResizeMasterGrow(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	if o.AutoTiling {
+	if floatingFocused(o) {
+		o.NudgeFocused(0, 0, 4, 0)
+	} else if o.AutoTiling {
 		o.ResizeFocusedWindowWidth(4)
 	}
 	return o, nil
 }
 
 func handleResizeHeightShrink(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	if o.AutoTiling {
+	if floatingFocused(o) {
+		o.NudgeFocused(0, 0, 0, -2)
+	} else if o.AutoTiling {
 		o.ResizeFocusedWindowHeight(-2)
 	}
 	return o, nil
 }
 
 func handleResizeHeightGrow(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	if o.AutoTiling {
+	if floatingFocused(o) {
+		o.NudgeFocused(0, 0, 0, 2)
+	} else if o.AutoTiling {
 		o.ResizeFocusedWindowHeight(2)
 	}
 	return o, nil
@@ -1183,6 +1214,18 @@ func handleScrollExpel(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.AutoTiling && o.UseScrollingLayout {
 		o.ScrollingExpelWindow()
 	}
+	return o, nil
+}
+
+const nudgeCols = 2
+
+func floatingFocused(o *app.OS) bool {
+	w := o.GetFocusedWindow()
+	return w != nil && (!o.AutoTiling || w.IsFloating)
+}
+
+func handleOpenPaneMenu(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	o.OpenPaneMenu()
 	return o, nil
 }
 

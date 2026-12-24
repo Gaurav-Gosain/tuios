@@ -203,19 +203,19 @@ func (m *OS) renderSlowCommands() (string, overlay.Geometry, []overlayRowHit) {
 			if selected {
 				nameFg = pal.Fg
 			}
-			mute := overlay.Style(rowBg).Foreground(pal.FgMute)
+			mute := overlay.ColorStyle(rowBg, pal.FgMute)
 			statusFg := pal.FgMute
 			if r.ExitCode != nil && *r.ExitCode != 0 {
 				statusFg = pal.Warn
 			}
 			trail := mute.Render(fmt.Sprintf("%-12s %7s  ", overlay.Truncate(m.slowCmdPane(r), 12), units.Duration(time.Duration(r.DurationMS)*time.Millisecond))) +
-				overlay.Style(rowBg).Foreground(statusFg).Render(fmt.Sprintf("%-9s", slowCmdStatus(r))) +
+				overlay.Text(rowBg, statusFg, fmt.Sprintf("%-9s", slowCmdStatus(r))) +
 				mute.Render(fmt.Sprintf(" %7s", units.Waited(r.At, now)+" ago"))
 			label := overlay.Truncate(printableTitle(r.Cmdline), max(width-lipgloss.Width(trail)-6, 1))
-			left := overlay.Style(rowBg).Foreground(pal.Accent).Bold(true).Render(listRowMarker(selected)) +
-				overlay.Style(rowBg).Foreground(nameFg).Bold(selected).Render(label)
+			left := overlay.BoldText(rowBg, pal.Accent, true, listRowMarker(selected)) +
+				overlay.BoldText(rowBg, nameFg, selected, label)
 			gap := max(width-lipgloss.Width(left)-lipgloss.Width(trail), kitColumnGap)
-			return left + overlay.Style(rowBg).Render(strings.Repeat(" ", gap)) + trail
+			return left + overlay.PlainText(rowBg, strings.Repeat(" ", gap)) + trail
 		},
 	})
 }

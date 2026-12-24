@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -40,11 +39,11 @@ func (d *Daemon) startRig(socketPath string) {
 		return
 	}
 	if why := rigRefusal(socketPath, os.Getenv, accountHome(), sockpath.PersonDirs()); why != "" {
-		log.Printf("Warning: TUIOS_RIG is set, and this daemon is not a rig: %s. A tape's keys do not act for the person here.", why)
+		logPrintf("Warning: TUIOS_RIG is set, and this daemon is not a rig: %s. A tape's keys do not act for the person here.", why)
 		return
 	}
 	d.rig = true
-	log.Printf("This daemon is a docs rig: a tape's keys act for the person in a client started with TUIOS_RIG=1. Do not use it for real work.")
+	logPrintf("This daemon is a docs rig: a tape's keys act for the person in a client started with TUIOS_RIG=1. Do not use it for real work.")
 }
 
 func accountHome() string {

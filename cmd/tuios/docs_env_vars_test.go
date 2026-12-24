@@ -13,6 +13,8 @@ import (
 var internalEnvVars = map[string]string{
 	"TUIOS_BASH_LOGIN":           "tuios sets it for its own bash rc file",
 	"TUIOS_ZSH_ZDOTDIR":          "tuios sets it for its own zsh shim",
+	"TUIOS_HANDOVER":             "a window sets it for the new version that takes its terminal over",
+	"TUIOS_WINDOW_PARENT":        "the first process of a window sets it for itself when it starts to wait",
 	"TUIOS_HANDOFF_FALLBACK":     "the live upgrade sets it on the image it starts",
 	"TUIOS_HANDOFF_KEPT":         "the live upgrade sets it on the image it starts",
 	"TUIOS_HANDOFF_OLD_COPY":     "the live upgrade sets it on the image it starts",
@@ -21,6 +23,7 @@ var internalEnvVars = map[string]string{
 	"TUIOS_TEST_ISOLATED":        "tests set it",
 	"TUIOS_TEST_KNOBS":           "tests set it",
 	"TUIOS_LOAD1":                "tests and screenshots set it",
+	"TUIOS_MEMINFO":              "tests and screenshots set it",
 	"TUIOS_VIEW_ONLY":            "tests set it",
 	"TUIOS_TML_LINK_LEGACY":      "tests set it",
 	"TUIOS_GUI_BRIDGE_QUEUE_MAX": "tests set it",

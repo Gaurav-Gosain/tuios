@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/gob"
+	"encoding/json"
 	"errors"
 	"io"
 	"sync/atomic"
@@ -33,17 +34,29 @@ type handoffHeader struct {
 	Panes    int    `json:"panes"`
 }
 
+type handoffAgent struct {
+	PID                        int
+	Start                      uint64
+	Dev, Ino                   uint64
+	Timed, Gone                bool
+	Source                     AgentSource
+	Auto, SawProcess           bool
+	SharedHarness, SharedOwner string
+	History                    []string
+}
+
 type handoffSession struct {
-	State           *SessionState       `json:"state"`
-	ID              string              `json:"id"`
-	StartDir        string              `json:"start_dir,omitempty"`
-	WindowStartDirs map[string]string   `json:"window_start_dirs,omitempty"`
-	LastUsed        int64               `json:"last_used,omitempty"`
-	Created         int64               `json:"created,omitempty"`
-	LastActive      int64               `json:"last_active,omitempty"`
-	ReturnTo        map[int]int         `json:"return_to,omitempty"`
-	WorkspaceTrail  []int               `json:"workspace_trail,omitempty"`
-	ReportColors    handoffReportColors `json:"report_colors,omitzero"`
+	Agents          map[string]handoffAgent `json:"agents,omitempty"`
+	State           *SessionState           `json:"state"`
+	ID              string                  `json:"id"`
+	StartDir        string                  `json:"start_dir,omitempty"`
+	WindowStartDirs map[string]string       `json:"window_start_dirs,omitempty"`
+	LastUsed        int64                   `json:"last_used,omitempty"`
+	Created         int64                   `json:"created,omitempty"`
+	LastActive      int64                   `json:"last_active,omitempty"`
+	ReturnTo        map[int]int             `json:"return_to,omitempty"`
+	WorkspaceTrail  []int                   `json:"workspace_trail,omitempty"`
+	ReportColors    handoffReportColors     `json:"report_colors,omitzero"`
 }
 
 type handoffReportColors struct {
@@ -63,16 +76,21 @@ type handoffPane struct {
 	Height      int
 	SpawnW      int
 	SpawnH      int
+	AskedW      int
+	AskedH      int
 	Exited      bool
 	ExitCode    int
 	ExitSignal  int
 	KeepOpen    bool
+	Agent       *directAgent
 	CloseOnExit bool
 	State       *TerminalState
 	Live        handoffLive
 }
 
 type handoffDaemon struct {
+	Attention    json.RawMessage     `json:"attention,omitempty"`
+	ReviewNotes  json.RawMessage     `json:"review_notes,omitempty"`
 	SocketPath   string              `json:"socket_path"`
 	Listeners    map[string]int      `json:"listeners"`
 	LockFD       int                 `json:"lock_fd"`
@@ -86,6 +104,9 @@ type handoffDaemon struct {
 	Stats        HandoffStats        `json:"stats"`
 	FarHolds     []handoffFarHold    `json:"far_holds,omitempty"`
 	Holds        []handoffHold       `json:"holds,omitempty"`
+	Queue        handoffQueue        `json:"queue,omitzero"`
+	MessageLog   bool                `json:"message_log,omitempty"`
+	Buffers      handoffBuffers      `json:"buffers,omitzero"`
 
 	PluginPanes   map[string]handoffPluginPane `json:"plugin_panes,omitempty"`
 	ProtocolPanes map[string]string            `json:"protocol_panes,omitempty"`

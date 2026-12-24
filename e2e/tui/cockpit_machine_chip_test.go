@@ -19,7 +19,8 @@ func TestCockpitMachineChip(t *testing.T) {
 	term, _ := startFrameA(t, 200, 55)
 	row := func(s tuitest.Screen, name string) string {
 		if r := fleetRowWith(s, name); r >= 0 {
-			return fleetCol(s, r)
+			line := []rune(s.Line(r))
+			return string(line[:min(len(line), 56)])
 		}
 		return ""
 	}

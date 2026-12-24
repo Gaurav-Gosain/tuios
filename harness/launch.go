@@ -1,10 +1,12 @@
 package harness
 
 import (
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Launch is how a new agent of this harness is started with a choice the
@@ -31,17 +33,20 @@ type Launch struct {
 	// models faster than a manifest does.
 	ModelFlag string   `toml:"model_flag"`
 	Models    []string `toml:"models"`
-	// EffortFlag takes one of Efforts.
+	// EffortFlag takes one of Efforts. With EffortKey the argument is key=value.
+	EffortKey  string   `toml:"effort_key"`
 	EffortFlag string   `toml:"effort_flag"`
 	Efforts    []string `toml:"efforts"`
 	// PermissionFlag takes one of Permissions. RiskyPermissions are the
 	// ones that turn approvals off, shown with a warning and never chosen
 	// for the person. DefaultPermission is the mode the harness uses with
 	// no flag, so a choice of it passes no flag.
-	PermissionFlag    string   `toml:"permission_flag"`
-	Permissions       []string `toml:"permissions"`
-	RiskyPermissions  []string `toml:"risky_permissions"`
-	DefaultPermission string   `toml:"default_permission"`
+	// PermissionFlags overrides PermissionFlag for individual modes.
+	PermissionFlags   map[string]string `toml:"permission_flags"`
+	PermissionFlag    string            `toml:"permission_flag"`
+	Permissions       []string          `toml:"permissions"`
+	RiskyPermissions  []string          `toml:"risky_permissions"`
+	DefaultPermission string            `toml:"default_permission"`
 	// SignedInArgs are the arguments that make the harness say whether it
 	// is signed in, and SignedInMatch the pattern its output matches when it
 	// is. Both or neither.
@@ -51,6 +56,14 @@ type Launch struct {
 	// per directory (Claude Code's --add-dir). A start-agent preset's
 	// add_dirs go through it; a harness without one refuses them.
 	AddDirFlag string `toml:"add_dir_flag"`
+	// TrustArgs start the harness with one folder trusted, for that launch
+	// alone: the harness writes nothing. One of them holds "{path}", in double
+	// quotes, once. TrustArgs passes the folder there. Never name an argument
+	// here that also turns off approvals, a sandbox or the review of hooks.
+	TrustArgs []string `toml:"trust_args"`
+	// TrustFlagOnce says the harness reads the flag of TrustArgs one time, so
+	// a launch that already passes that flag gets no TrustArgs.
+	TrustFlagOnce bool `toml:"trust_flag_once"`
 	// Source is where the flags and values came from, in words.
 	Source string `toml:"source"`
 
@@ -72,7 +85,15 @@ func LaunchValueOK(v string) bool {
 
 func (l *Launch) normalize() error {
 	l.Source = strings.TrimSpace(l.Source)
-	for _, f := range []struct{ name, flag string }{{"model_flag", l.ModelFlag}, {"effort_flag", l.EffortFlag}, {"permission_flag", l.PermissionFlag}, {"add_dir_flag", l.AddDirFlag}} {
+	type launchFlag struct{ name, flag string }
+	flags := []launchFlag{{"model_flag", l.ModelFlag}, {"effort_flag", l.EffortFlag}, {"permission_flag", l.PermissionFlag}, {"add_dir_flag", l.AddDirFlag}}
+	for mode, flag := range l.PermissionFlags {
+		if !slices.Contains(l.Permissions, mode) || flag == "" {
+			return errorf("permission_flags needs a listed permission and a flag for %q", mode)
+		}
+		flags = append(flags, launchFlag{"permission_flags", flag})
+	}
+	for _, f := range flags {
 		if f.flag != "" && (len(f.flag) < 2 || f.flag[0] != '-' || strings.Contains(f.flag, "=") || !safeResumeToken(f.flag)) {
 			return errorf("%s %q: a flag is - or -- and then letters, digits and _ . / : + -", f.name, f.flag)
 		}
@@ -93,6 +114,9 @@ func (l *Launch) normalize() error {
 			}
 		}
 	}
+	if l.EffortKey != "" && (l.EffortFlag == "" || !LaunchValueOK(l.EffortKey) || !safeResumeToken(l.EffortKey) || strings.Contains(l.EffortKey, "=")) {
+		return errorf("effort_key %q needs a valid key and an effort_flag", l.EffortKey)
+	}
 	if l.EffortFlag != "" && len(l.Efforts) == 0 {
 		return errorf("effort_flag %q lists no efforts", l.EffortFlag)
 	}
@@ -109,6 +133,9 @@ func (l *Launch) normalize() error {
 	}
 	if slices.Contains(l.RiskyPermissions, l.DefaultPermission) && l.DefaultPermission != "" {
 		return errorf("default_permission %q is a risky one", l.DefaultPermission)
+	}
+	if err := l.checkTrustArgs(); err != nil {
+		return err
 	}
 	if (len(l.SignedInArgs) == 0) != (l.SignedInMatch == "") {
 		return errorf("signed_in_args and signed_in_match go together")
@@ -142,3 +169,47 @@ func (l *Launch) SignedIn(output []byte) (signedIn, ok bool) {
 
 // RiskyPermission reports whether mode turns approvals off.
 func (l Launch) RiskyPermission(mode string) bool { return slices.Contains(l.RiskyPermissions, mode) }
+
+const trustPathMark = `"{path}"`
+
+func (l *Launch) checkTrustArgs() error {
+	if len(l.TrustArgs) == 0 {
+		if l.TrustFlagOnce {
+			return errorf("trust_flag_once is set with no trust_args")
+		}
+		return nil
+	}
+	if len(l.TrustArgs) > 4 {
+		return errorf("trust_args has %d arguments, limit 4", len(l.TrustArgs))
+	}
+	if f := l.TrustArgs[0]; len(f) < 2 || f[0] != '-' || !safeResumeToken(f) || strings.Contains(f, "=") {
+		return errorf("trust_args %q: the first argument is a flag", f)
+	}
+	all := strings.Join(l.TrustArgs, "\n")
+	if strings.Count(all, trustPathMark) != 1 || strings.Count(all, "{path}") != 1 {
+		return errorf("trust_args: one argument holds %s, once", trustPathMark)
+	}
+	return nil
+}
+
+// TrustFolder returns the arguments that start the harness with path trusted
+// for that launch. argv is the rest of the command line. ok is false when the
+// manifest has no such arguments, when argv already passes a flag the harness
+// reads one time, or when path cannot be written in them: it is not absolute,
+// not UTF-8, or holds a control character.
+func (l *Launch) TrustFolder(path string, argv []string) (args []string, ok bool) {
+	if len(l.TrustArgs) == 0 || !filepath.IsAbs(path) || !utf8.ValidString(path) || strings.ContainsFunc(path, unicode.IsControl) {
+		return nil, false
+	}
+	if l.TrustFlagOnce && slices.ContainsFunc(argv, func(a string) bool {
+		return a == l.TrustArgs[0] || strings.HasPrefix(a, l.TrustArgs[0]+"=")
+	}) {
+		return nil, false
+	}
+	quoted := `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(path) + `"`
+	args = make([]string, len(l.TrustArgs))
+	for i, a := range l.TrustArgs {
+		args[i] = strings.Replace(a, trustPathMark, quoted, 1)
+	}
+	return args, true
+}

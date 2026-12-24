@@ -99,10 +99,33 @@ func (v *paneView) write(data []byte) {
 func (v *paneView) noteImage() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.term != nil && v.cutFrame == nil {
+	if v.term != nil && (v.cutFrame == nil || v.cutAt < v.ring.Start()) {
 		v.cutAt, v.cutFrame = v.ring.End(), keyframe(v.term)
 	}
 	v.wakeLocked()
+}
+
+func (v *paneView) cursor() (x, y int, ok bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.term == nil {
+		return 0, 0, false
+	}
+	p := v.term.CursorPosition()
+	return p.X, p.Y, true
+}
+
+func (v *paneView) layOutImage(keys string) {
+	cmd, err := vt.ParseKittyHeader([]byte(keys))
+	if err != nil {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if r, ok := v.term.(interface{ ReserveKittyPlacement(*vt.KittyCommand) }); ok {
+		r.ReserveKittyPlacement(cmd)
+		v.wakeLocked()
+	}
 }
 
 func (v *paneView) cutLocked() (uint64, []byte) {
@@ -217,14 +240,14 @@ func (v *paneView) setInState(on bool) {
 	v.mu.Unlock()
 }
 
-func (v *paneView) serve(lc *linkConn, a *attachment, from uint64) {
+func (v *paneView) serve(ctx context.Context, lc *linkConn, a *attachment, from uint64) {
 	var replay []byte
 	v.mu.Lock()
 	inState := v.inState
 	v.mu.Unlock()
-	for lc.ctx.Err() == nil {
+	for ctx.Err() == nil {
 		if !inState {
-			behind, ok := v.serveOutput(lc, a, from, replay)
+			behind, ok := v.serveOutput(ctx, lc, a, from, replay)
 			if !ok {
 				return
 			}
@@ -239,13 +262,13 @@ func (v *paneView) serve(lc *linkConn, a *attachment, from uint64) {
 			}
 			inState = true
 			if v.flooding(time.Now()) {
-				a.cs.s.cfg.Logf("trp: pane %s floods, sending screen state", v.pane)
+				a.cs.s.cfg.Logf("trp: pane %s floods, sending screen state from output %d", v.pane, v.ring.End())
 			} else {
-				a.cs.s.cfg.Logf("trp: pane %s fell behind, sending screen state", v.pane)
+				a.cs.s.cfg.Logf("trp: pane %s fell behind, sending screen state from output %d", v.pane, v.ring.End())
 			}
 			continue
 		}
-		at, rp, ok := v.serveState(lc, a)
+		at, rp, ok := v.serveState(ctx, lc, a)
 		if !ok {
 			return
 		}
@@ -255,8 +278,8 @@ func (v *paneView) serve(lc *linkConn, a *attachment, from uint64) {
 	}
 }
 
-func (v *paneView) serveOutput(lc *linkConn, a *attachment, from uint64, replay []byte) (behind, ok bool) {
-	ctx, cancel := context.WithCancel(lc.ctx)
+func (v *paneView) serveOutput(ctx context.Context, lc *linkConn, a *attachment, from uint64, replay []byte) (behind, ok bool) {
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	st, err := session.OpenStream(ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: v.pane, Transfer: a.id}, nil)
 	if err != nil {
@@ -264,7 +287,7 @@ func (v *paneView) serveOutput(lc *linkConn, a *attachment, from uint64, replay 
 	}
 	errc := make(chan error, 1)
 	go func() {
-		errc <- session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: v.pane, Ring: v.ring, Seq: from, Replay: replay, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }, InputAck: a.outputAcks(lc, v.pane)})
+		errc <- session.ServePaneOutputRefs(ctx, st, session.PaneOutputServe{Pane: v.pane, Ring: v.ring, Seq: from, Replay: replay, Image: func(ref session.ImageRef) session.ImageRef { return a.imageFor(lc, ref) }, InputAck: a.outputAcks(lc, v.pane)})
 	}()
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
@@ -298,7 +321,7 @@ func (v *paneView) serveOutput(lc *linkConn, a *attachment, from uint64, replay 
 	}
 }
 
-func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool) {
+func (v *paneView) serveState(ctx context.Context, lc *linkConn, a *attachment) (uint64, []byte, bool) {
 	var st transport.Stream
 	var sw *frame.Writer
 	defer func() {
@@ -403,7 +426,7 @@ func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool
 			}
 			if big {
 				if st == nil {
-					st, err = session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneState), Pane: v.pane, Transfer: a.id}, nil)
+					st, err = session.OpenStream(ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneState), Pane: v.pane, Transfer: a.id}, nil)
 					if err != nil {
 						return 0, nil, false
 					}
@@ -426,7 +449,7 @@ func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool
 		}
 		timer.Reset(max(due, time.Millisecond))
 		select {
-		case <-lc.ctx.Done():
+		case <-ctx.Done():
 			return 0, nil, false
 		case <-wake:
 		case <-timer.C:

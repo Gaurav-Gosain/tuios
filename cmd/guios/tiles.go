@@ -297,17 +297,8 @@ func (a *App) tiled(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32,
 		}
 	}
 	moving := left > 0
-	tilesMoving.Store(moving)
-	if b.W > 0 && zoomed == "" && len(hidden) == 0 && g == nil {
-		if !moving && a.lease.restBefore {
-			a.learnTiles(c, s.ID, target, ew, eh, right)
-		}
-		a.lease.restBefore = !moving
-		if !a.side.sliding && a.slides[s.ID] == nil {
-			a.sendEndGrids(s.ID, target, ew, eh, right)
-		}
-	}
 	if moving {
+		holdLeases(leaseSettle)
 		c.AnimationFrame()
 	} else if a.motion.moved {
 		releaseLeases()
@@ -359,7 +350,6 @@ func (a *App) tiled(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32,
 		}
 	}
 	area.Children(func() {
-		ui.Box(c.Key("scale")).Absolute().Size(1, 1).PassThrough().Draw(func(p *ui.Painter, _ ui.Rect) { a.lease.scale = p.Scale() })
 		for _, id := range order {
 			p := s.PaneByID(id)
 			if g != nil && id == g.id {

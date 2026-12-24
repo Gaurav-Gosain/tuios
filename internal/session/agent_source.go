@@ -63,6 +63,9 @@ type agentClaim struct {
 	promptHold   int64
 	holdFg       int
 	heardAt      int64
+	workAt       int64
+	quietAt      int64
+	turnAt       int64
 	subagent     string
 }
 

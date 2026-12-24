@@ -203,7 +203,7 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 		return m.learnSpawnInfoCmd(s.gen, info)
 	}
 	s.folderEd.SetText(spawnFolderText(s.folder))
-	return tea.Batch(spawnInfoCmd(s.gen, s.folder), m.spawnReadyCmd(s))
+	return batchCmds(spawnInfoCmd(s.gen, s.folder), m.spawnReadyCmd(s))
 }
 
 const spawnHostAny = "any"
@@ -354,7 +354,7 @@ func (m *OS) spawnReadyCmd(s *spawnSheet) tea.Cmd {
 			return spawnInfoMsg{gen: gen, ready: r}
 		})
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (s *spawnSheet) installedThere() bool {
@@ -665,7 +665,7 @@ func (m *OS) applySpawnInfo(msg spawnInfoMsg) tea.Cmd {
 	}
 	if s.startWhenRead {
 		s.startWhenRead = false
-		return tea.Batch(m.spawnPlaceCmd(s, false), m.spawnStart())
+		return batchCmds(m.spawnPlaceCmd(s, false), m.spawnStart())
 	}
 	return m.spawnPlaceCmd(s, false)
 }
@@ -753,9 +753,9 @@ func (m *OS) CockpitSpawnKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	before, field := s.agentID(), s.field
 	cmd := m.spawnKey(s, msg)
-	cmd = tea.Batch(cmd, m.spawnFolderLeft(s, field))
+	cmd = batchCmds(cmd, m.spawnFolderLeft(s, field))
 	if s2 := m.Inbox.ck.spawn; s2 == s && s.agentID() != before && !s.starting {
-		return tea.Batch(cmd, m.spawnPlaceCmd(s, false))
+		return batchCmds(cmd, m.spawnPlaceCmd(s, false))
 	}
 	return cmd
 }
@@ -1511,7 +1511,7 @@ func (m *OS) spawnClick(x, y int) tea.Cmd {
 	s := m.Inbox.ck.spawn
 	field := s.field
 	cmd := m.spawnClickAt(s, x, y)
-	return tea.Batch(cmd, m.spawnFolderLeft(s, field))
+	return batchCmds(cmd, m.spawnFolderLeft(s, field))
 }
 
 func (m *OS) spawnClickAt(s *spawnSheet, x, y int) tea.Cmd {

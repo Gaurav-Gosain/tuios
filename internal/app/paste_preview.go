@@ -44,7 +44,7 @@ func (m *OS) showPastePreview(window, path string, data []byte) tea.Cmd {
 	gen := m.pastePreview.gen + 1
 	m.pastePreview = pastePreviewState{img: img, window: window, path: path, gen: gen}
 	m.renderSkipped = false
-	return tea.Batch(m.pastePreviewPicture(), tea.Tick(m.Settings.PastePreviewDuration(), func(time.Time) tea.Msg {
+	return batchCmds(m.pastePreviewPicture(), tea.Tick(m.Settings.PastePreviewDuration(), func(time.Time) tea.Msg {
 		return pastePreviewExpireMsg{gen: gen}
 	}))
 }
@@ -164,7 +164,7 @@ func (m *OS) placePastePreview(layers []*lipgloss.Layer) []*lipgloss.Layer {
 	}
 	c.text(0, rows, width, ckSeg{t: shortenMiddle(meta, width), fg: pal.FgMute})
 
-	content, geo := overlay.Dialog{Title: "pasted image", Width: width, Body: c.render()}.Render(pal)
+	content, geo := overlay.Dialog{Title: "Pasted image", Width: width, Body: c.render()}.Render(pal)
 
 	x, y, _ := overlay.Place(overlay.PointRect(ax-1, ay), geo.Width, geo.Height, overlayRect(room), overlay.Placement{Side: overlay.SideAbove})
 

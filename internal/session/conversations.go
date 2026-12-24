@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
@@ -23,6 +22,9 @@ type Conversation struct {
 	// Flags are the kept flags of the agent's command line, which the resume
 	// command carries (resumeFlagsOf).
 	Flags []string `json:"flags,omitempty"`
+	Left  []string `json:"left,omitempty"`
+	// Launch are the options start-agent gave the agent.
+	Launch *AgentLaunch `json:"launch,omitempty"`
 	// EndedAt is when it ended, in unix milliseconds.
 	EndedAt int64 `json:"ended_at"`
 }
@@ -33,9 +35,10 @@ type conversationLog struct {
 	mu     sync.Mutex
 	loaded bool
 	list   []Conversation
+	file   fileSaver
 
 	writesMu sync.Mutex
-	writes   sync.WaitGroup
+	tail     chan struct{}
 	closed   bool
 }
 
@@ -58,7 +61,7 @@ func endedConversations(before lifecycleSnapshot, events []SessionEvent, moving,
 		w := &before.windows[i]
 		out = append(out, SessionEvent{Type: eventConversationEnded, Window: w.id, conversation: &Conversation{
 			Harness: w.convHarness, ID: w.agentSession, Cwd: w.cwd, Title: w.displayTitle(),
-			Session: session, Flags: w.convFlags, EndedAt: time.Now().UnixMilli(),
+			Session: session, Flags: w.convFlags, Left: w.convLeft, Launch: w.convLaunch, EndedAt: time.Now().UnixMilli(),
 		}})
 	}
 	return out
@@ -70,7 +73,19 @@ func (l *conversationLog) loadLocked() {
 	}
 	l.loaded = true
 	if data, err := os.ReadFile(conversationsPath()); err == nil {
-		_ = jsonx.Unmarshal(data, &l.list)
+		if jsonx.Unmarshal(data, &l.list) != nil {
+			l.list = nil
+			return
+		}
+		dirty := false
+		for i := range l.list {
+			if l.list[i].cleanOptions() {
+				dirty = true
+			}
+		}
+		if dirty {
+			l.saveLocked()
+		}
 	}
 }
 
@@ -79,9 +94,7 @@ func (l *conversationLog) saveLocked() {
 	if err != nil {
 		return
 	}
-	if err := atomicfile.WritePrivate(conversationsPath(), data, false); err != nil {
-		LogError("Failed to save the ended conversations: %v", err)
-	}
+	l.file.save(conversationsPath(), data)
 }
 
 func (l *conversationLog) add(c Conversation) {
@@ -94,6 +107,12 @@ func (l *conversationLog) add(c Conversation) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.loadLocked()
+	c.cleanOptions()
+	for _, prev := range l.list {
+		if prev.Harness == c.Harness && prev.ID == c.ID && prev.EndedAt > c.EndedAt {
+			return
+		}
+	}
 	l.dropLocked(c.Harness, c.ID)
 	l.list = append(l.list, Conversation{})
 	copy(l.list[1:], l.list)
@@ -108,14 +127,36 @@ func (l *conversationLog) addLater(c Conversation) {
 	if l.closed {
 		return
 	}
-	l.writes.Go(func() { l.add(c) })
+	prev, done := l.tail, make(chan struct{})
+	l.tail = done
+	go func() {
+		defer close(done)
+		if prev != nil {
+			<-prev
+		}
+		l.add(c)
+	}()
 }
 
 func (l *conversationLog) close() {
 	l.writesMu.Lock()
 	l.closed = true
 	l.writesMu.Unlock()
-	l.writes.Wait()
+}
+
+func (l *conversationLog) addedBy(deadline time.Time) bool {
+	l.writesMu.Lock()
+	done := l.tail
+	l.writesMu.Unlock()
+	if done == nil {
+		return true
+	}
+	select {
+	case <-done:
+		return true
+	case <-time.After(time.Until(deadline)):
+		return false
+	}
 }
 
 //go:noinline
@@ -193,5 +234,15 @@ func (d *Daemon) verbForgetConversation(cs *connState, params json.RawMessage) (
 	if p.ID == "" {
 		return nil, invalidParam("id", "forget-conversation needs id: a conversation id from list-conversations.")
 	}
-	return map[string]any{"type": "conversation_forgotten", "id": p.ID, "forgotten": d.conversations.forget(p.Harness, p.ID)}, nil
+	l := &d.conversations
+	deadline := time.Now().Add(saveReplyWait)
+	if !l.addedBy(deadline) {
+		return nil, newVerbError(ErrVerbBusy, "TUIOS is still recording a conversation. Try again when the save finishes.")
+	}
+	forgotten := l.forget(p.Harness, p.ID)
+	l.file.retry()
+	if !l.file.savedBy(deadline) {
+		return nil, newVerbError(ErrVerbCommandFailed, "The conversation can return after a restart. Check the disk and repeat the command.")
+	}
+	return map[string]any{"type": "conversation_forgotten", "id": p.ID, "forgotten": forgotten}, nil
 }

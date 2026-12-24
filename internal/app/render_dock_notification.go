@@ -177,7 +177,7 @@ func notifBudget(renderWidth int) int {
 	if budget < config.NotificationMinWidth {
 		budget = max(renderWidth-4, 8)
 	}
-	return budget
+	return max(budget, min(renderWidth-4, dockNotifMinWidth))
 }
 
 func (s notifStatus) notifMeta(pal chromekit.Palette) string {
@@ -186,14 +186,14 @@ func (s notifStatus) notifMeta(pal chromekit.Palette) string {
 
 	var parts []string
 	if s.msg.Sticky {
-		parts = append(parts, lipgloss.NewStyle().Foreground(dim).Render("esc"))
+		parts = append(parts, coloredText(dim, "esc"))
 	}
 	if s.queued > 0 {
 		col := dim
 		if notifSeverityRank(s.worst) > notifSeverityRank(s.msg.Type) {
 			col = theme.Readable(theme.NotificationSeverity(s.worst), bg)
 		}
-		parts = append(parts, lipgloss.NewStyle().Foreground(col).Render(fmt.Sprintf("+%d", s.queued)))
+		parts = append(parts, coloredText(col, fmt.Sprintf("+%d", s.queued)))
 	}
 	if len(parts) == 0 {
 		return ""
@@ -212,7 +212,7 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 	ground := m.groundUI()
 	bg := ground.Canvas
 	sev := theme.ReadableAt(theme.NotificationSeverity(s.msg.Type), bg, theme.MarkFloor)
-	inked := lipgloss.NewStyle().Foreground(sev)
+	inked := foregroundStyle(sev)
 
 	lead := inked.Render(notifCap(s.msg.Type, &m.Settings))
 	if m.Settings.NotificationsPlain() {
@@ -220,12 +220,20 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 	}
 	mark := inked.Render(" " + notifGlyph(s.msg.Type, &m.Settings))
 	if glyph, fg := agentMark(s.msg.AgentState, false, 0, ground); glyph != "" {
-		mark = lipgloss.NewStyle().Foreground(theme.ReadableAt(fg, bg, theme.MarkFloor)).Render(" " + glyph)
+		mark = coloredText(theme.ReadableAt(fg, bg, theme.MarkFloor), " "+glyph)
 	}
 
 	chromeW := notifChromeWidth + max(lipgloss.Width(mark)-2, 0)
 
+	labels := m.notifChoices(s.msg.Target)
 	budget := notifBudget(renderWidth)
+	if len(labels) > 0 {
+		extra := 0
+		for _, l := range labels {
+			extra += 2 + lipgloss.Width(l)
+		}
+		budget = min(budget+extra, max(renderWidth-config.NotificationDockReserve, budget))
+	}
 	if avail > 0 {
 		budget = min(budget, max(avail-1, chromeW))
 	}
@@ -242,13 +250,22 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 
 	room := budget - chromeW - lipgloss.Width(meta)
 
-	offer := isMachineOffer(s.msg.Target)
+	offer := len(labels) > 0
+	gap, tail := "  ", "  "
+	if !offer && budget < notifReadableWidth && lipgloss.Width(s.msg.Message) > room {
+		gap, tail, meta = " ", "", ""
+		room = budget - chromeW + 3
+		if room < notifMoreMinText+notifMoreWidth {
+			lead = ""
+			room++
+		}
+	}
 	var choiceText []string
 	if offer {
 		fg := theme.Readable(ground.Fg, bg)
-		for i, label := range offerChoices {
-			st := lipgloss.NewStyle().Foreground(fg).Underline(true)
-			if i == offerAdd {
+		for i, label := range labels {
+			st := foregroundStyle(fg).Underline(true)
+			if i == 0 {
 				st = st.Foreground(theme.Readable(ground.Accent, bg)).Bold(true)
 			}
 			choiceText = append(choiceText, st.Render(label))
@@ -258,29 +275,29 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 
 	cut := lipgloss.Width(s.msg.Message) > room
 	more := ""
-	if cut && !offer && room-notifMoreWidth >= notifMoreMinText {
-		room -= notifMoreWidth
-		more = "  " + lipgloss.NewStyle().Foreground(theme.Readable(ground.FgDim, bg)).Render(notifMoreLabel)
+	if moreW := lipgloss.Width(gap + notifMoreLabel); cut && !offer && room-moreW >= notifMoreMinText {
+		room -= moreW
+		more = gap + coloredText(theme.Readable(ground.FgDim, bg), notifMoreLabel)
 	}
 
 	text := notifFit(s.msg.Message, room)
-	bodyStyle := lipgloss.NewStyle().Foreground(theme.Readable(ground.Fg, bg))
+	bodyStyle := foregroundStyle(theme.Readable(ground.Fg, bg))
 	if (s.msg.Target != nil || cut) && !offer {
 		bodyStyle = bodyStyle.Underline(true)
 	}
-	body := "  " + bodyStyle.Render(text) + more
+	body := gap + bodyStyle.Render(text) + more
 	var choices []notifSpan
 	if offer {
 		x := lipgloss.Width(lead + mark + body)
 		for i, c := range choiceText {
-			w := lipgloss.Width(offerChoices[i])
+			w := lipgloss.Width(labels[i])
 			choices = append(choices, notifSpan{X0: x + 2, X1: x + 2 + w})
 			x += 2 + w
 			body += "  " + c
 		}
 	}
 
-	block := lead + mark + body + meta + "  "
+	block := lead + mark + body + meta + tail
 	width := lipgloss.Width(block)
 
 	lit := m.notifLit(s.frac, width)
@@ -288,8 +305,8 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 		Text:     block,
 		Rule:     notifBurnRule(s, width, lit, &m.Settings, m.railRule()),
 		Width:    width,
-		DismissW: lipgloss.Width(meta) + 2,
-		Cut:      cut && !offer,
+		DismissW: lipgloss.Width(meta + tail),
+		Cut:      cut,
 		Choices:  choices,
 		drawn: notifDrawn{
 			id:     s.msg.ID,
@@ -303,7 +320,9 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 const (
 	notifMoreLabel   = "more"
 	notifMoreWidth   = 2 + len(notifMoreLabel)
-	notifMoreMinText = 12
+	notifMoreMinText = 9
+
+	notifReadableWidth = 40
 )
 
 func notifFit(message string, room int) string {
@@ -335,10 +354,10 @@ func notifBurnRule(s notifStatus, span, lit int, set *config.Settings, rule colo
 		return ""
 	}
 
-	burnt := lipgloss.NewStyle().Foreground(theme.NotificationSeverity(s.msg.Type)).
-		Render(strings.Repeat(notifRuleStroke(s.msg.Type, set), lit))
-	rest := lipgloss.NewStyle().Foreground(rule).
-		Render(strings.Repeat(set.GetWindowSeparatorChar(), span-lit))
+	burnt := coloredText(theme.NotificationSeverity(s.msg.Type),
+		strings.Repeat(notifRuleStroke(s.msg.Type, set), lit))
+	rest := coloredText(rule,
+		strings.Repeat(set.GetWindowSeparatorChar(), span-lit))
 	return burnt + rest
 }
 

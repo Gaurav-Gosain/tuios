@@ -1,0 +1,330 @@
+package quota
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
+)
+
+type Window struct {
+	LastsUntil string  `json:"lasts_until,omitempty"`
+	Used       float64 `json:"used_percent"`
+	Reset      string  `json:"resets_at,omitempty"`
+	Minutes    int     `json:"window_minutes"`
+}
+
+type Reading struct {
+	Host    string    `json:"host,omitempty"`
+	Harness string    `json:"harness"`
+	Model   string    `json:"model,omitempty"`
+	Week    *Window   `json:"week,omitempty"`
+	Short   *Window   `json:"short,omitempty"`
+	At      time.Time `json:"read_at,omitzero"`
+	Age     int64     `json:"age_seconds"`
+}
+
+var names = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
+
+func Supported(h string) bool { return names[h] != "" }
+
+// Name returns the name of the program that a harness ID stands for.
+func Name(h string) string { return names[h] }
+
+// Top returns the limit with the most use, the week first when they are equal.
+func (r Reading) Top() *Window {
+	if r.Week == nil || r.Short != nil && r.Short.Used > r.Week.Used {
+		return r.Short
+	}
+	return r.Week
+}
+
+// Period returns the length of the limit in words, such as "5h" or "the week".
+func (w *Window) Period() string {
+	if w.Minutes <= 0 || w.Minutes >= 10080 {
+		return "the week"
+	}
+	return strings.TrimSuffix(units.Duration(time.Duration(w.Minutes)*time.Minute), " 00m")
+}
+
+// Resets returns the local time at which the limit starts again, or "".
+func (w *Window) Resets() string {
+	if t, err := time.Parse(time.RFC3339, w.Reset); err == nil {
+		return t.Local().Format("Jan 2 15:04")
+	}
+	return w.Reset
+}
+
+// Text returns one line with both limits, their resets and the age of the reading.
+func (r Reading) Text(now time.Time) string {
+	label := names[r.Harness]
+	if r.Host != "" {
+		label = r.Host + "  " + label
+	}
+	if r.Model != "" {
+		label += " " + r.Model
+	}
+	if r.At.IsZero() {
+		return label + "  Quota unavailable"
+	}
+	parts := []string{label}
+	for _, w := range []*Window{r.Week, r.Short} {
+		if w == nil {
+			continue
+		}
+		s := fmt.Sprintf("%g%% of %s used", w.Used, w.Period())
+		if reset := w.Resets(); reset != "" {
+			s += ", resets " + reset
+		}
+		if until, err := time.Parse(time.RFC3339, w.LastsUntil); err == nil {
+			s += ", lasts until " + until.Local().Format("Jan 2 15:04")
+		}
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, "  ") + "  " + units.Waited(r.At.UnixNano(), now) + " ago"
+}
+
+var harnesses = [...]string{"claude-code", "codex", "antigravity"}
+
+const (
+	keep     = 10 * time.Minute
+	readFor  = 2 * time.Minute
+	firstFor = 20 * time.Second
+)
+
+// CallTimeout is how long a client waits for the readings.
+const CallTimeout = firstFor + 5*time.Second
+
+type Cache struct {
+	entries [len(harnesses)]entry
+}
+
+type entry struct {
+	mu         sync.Mutex
+	last       time.Time
+	rows       []Reading
+	refreshing chan struct{}
+	signedOut  bool
+}
+
+// Plans includes programs with usage data even when no pane runs them.
+func (c *Cache) Plans(ctx context.Context) ([]Reading, time.Time) {
+	active := make(map[string]bool)
+	for _, h := range harnesses {
+		active[h] = true
+	}
+	rows, next := c.collect(ctx, active, true)
+	return slices.DeleteFunc(rows, func(r Reading) bool { return r.Harness != "codex" && r.Top() == nil }), next
+}
+
+// Read returns the active readings and the first time any entry can refresh.
+func (c *Cache) Read(ctx context.Context, active map[string]bool) ([]Reading, time.Time) {
+	return c.collect(ctx, active, false)
+}
+
+func (c *Cache) collect(ctx context.Context, active map[string]bool, plans bool) ([]Reading, time.Time) {
+	var pending []chan struct{}
+	cold := true
+	for i, h := range harnesses {
+		if !active[h] {
+			continue
+		}
+		e := &c.entries[i]
+		e.mu.Lock()
+		cold = cold && e.last.IsZero()
+		if time.Since(e.last) >= keep {
+			if e.refreshing == nil {
+				e.refreshing = make(chan struct{})
+				go e.refresh(ctx, h)
+			}
+			pending = append(pending, e.refreshing)
+		}
+		e.mu.Unlock()
+	}
+	if cold && len(pending) > 0 {
+		wait, cancel := context.WithTimeout(ctx, firstFor)
+		defer cancel()
+		for _, done := range pending {
+			select {
+			case <-done:
+			case <-wait.Done():
+			}
+		}
+	}
+	var groups [len(harnesses)][]Reading
+	var expires [len(harnesses)]time.Time
+	for i, h := range harnesses {
+		if active[h] {
+			groups[i], expires[i] = c.entries[i].snapshot(h, plans)
+		}
+	}
+	rows := slices.Concat(groups[:]...)
+	for i, r := range rows {
+		if !r.At.IsZero() {
+			rows[i].Age = max(0, int64(time.Since(r.At).Seconds()))
+		}
+	}
+	var next time.Time
+	for _, at := range expires {
+		if !at.IsZero() && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
+	}
+	return rows, next
+}
+
+func (e *entry) snapshot(h string, plans bool) ([]Reading, time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	next := e.last.Add(keep)
+	if e.refreshing != nil {
+		next = time.Now().Add(5 * time.Second)
+	}
+	if plans && e.signedOut {
+		return nil, next
+	}
+	if len(e.rows) == 0 {
+		return []Reading{{Harness: h}}, next
+	}
+	return e.rows, next
+}
+
+func (e *entry) refresh(ctx context.Context, h string) {
+	ctx, cancel := context.WithTimeout(ctx, readFor)
+	defer cancel()
+	signedOut := false
+	if h == "codex" {
+		status := childproc.CommandContext(ctx, "codex", "login", "status")
+		childproc.OwnGroup(status)
+		status.WaitDelay = time.Second
+		signedOut = status.Run() != nil && ctx.Err() == nil
+	}
+	var rows []Reading
+	if ctx.Err() == nil {
+		rows = read(ctx, h)
+	}
+	for _, r := range rows {
+		for _, w := range []*Window{r.Week, r.Short} {
+			if w != nil {
+				w.forecast(r.At)
+			}
+		}
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(rows) > 0 {
+		e.rows = rows
+	}
+	if ctx.Err() == nil {
+		e.signedOut = signedOut
+	}
+	e.last = time.Now()
+	close(e.refreshing)
+	e.refreshing = nil
+}
+
+func read(ctx context.Context, h string) []Reading {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	if h == "codex" {
+		return codex(home)
+	}
+	args := []string{"agy", "usage"}
+	if h == "claude-code" {
+		args = []string{"claude", "-p", "/usage", "--strict-mcp-config"}
+	}
+	cmd := childproc.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = home
+	childproc.OwnGroup(cmd)
+	cmd.WaitDelay = time.Second
+	for _, s := range cmd.Environ() {
+		if !strings.HasPrefix(s, "TUIOS_") {
+			cmd.Env = append(cmd.Env, s)
+		}
+	}
+	data, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	return parse(h, ansi.ReplaceAllString(string(data), ""))
+}
+
+var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")
+var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 .()+/-]{0,63}$`)
+var claudeLine = regexp.MustCompile(`(?i)^Current (session|week \(all models\)):\s*([0-9.]+)%`)
+
+func parse(h, output string) []Reading {
+	var rows []Reading
+	now := time.Now()
+	for line := range strings.SplitSeq(output, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.ContainsAny(line, "\x1b\x00\r") || len(line) > 512 {
+			continue
+		}
+		var model, pct, reset string
+		var week bool
+		if h == "claude-code" {
+			m := claudeLine.FindStringSubmatch(line)
+			if m == nil {
+				continue
+			}
+			pct = m[2]
+			week = strings.HasPrefix(strings.ToLower(m[1]), "week")
+			if i := strings.Index(strings.ToLower(line), "resets "); i >= 0 {
+				reset, _, _ = strings.Cut(line[i+7:], "(")
+			}
+		} else {
+			f := strings.Split(line, "\t")
+			if len(f) < 3 {
+				continue
+			}
+			var ok bool
+			pct, _, ok = strings.Cut(strings.TrimSpace(f[2]), "%")
+			if !ok {
+				continue
+			}
+			model = strings.TrimSpace(f[0])
+			if !modelName.MatchString(model) || !strings.ContainsAny(f[1], "0123456789") && !strings.Contains(strings.ToLower(f[1]), "week") {
+				continue
+			}
+			week = strings.Contains(strings.ToLower(f[1]), "week")
+			if len(f) > 3 {
+				reset = f[3]
+			}
+		}
+		used, err := strconv.ParseFloat(pct, 64)
+		if err != nil || !(used >= 0 && used <= 100) {
+			continue
+		}
+		if h == "antigravity" {
+			used = 100 - used
+		}
+		idx := slices.IndexFunc(rows, func(r Reading) bool { return r.Model == model })
+		if idx < 0 {
+			idx = len(rows)
+			rows = append(rows, Reading{Harness: h, Model: model, At: now})
+		}
+		reset = strings.TrimSpace(reset)
+		if resetTime(reset, now).IsZero() && !slices.Contains([]string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}, reset) {
+			reset = ""
+		}
+		w := &Window{Used: used, Reset: reset, Minutes: 300}
+		if week {
+			w.Minutes = 10080
+			rows[idx].Week = w
+		} else {
+			rows[idx].Short = w
+		}
+	}
+	return rows
+}

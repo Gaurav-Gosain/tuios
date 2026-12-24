@@ -143,8 +143,8 @@ func leftoverBody(k leftoverKey) string {
 	if k.ascii {
 		dot = "."
 	}
-	dotStyle := lipgloss.NewStyle().Foreground(k.dot)
-	textStyle := lipgloss.NewStyle().Foreground(k.text)
+	dotStyle := foregroundStyle(k.dot)
+	textStyle := foregroundStyle(k.text)
 
 	var hintLines []string
 	if k.hint != "" {

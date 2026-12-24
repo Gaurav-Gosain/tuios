@@ -246,6 +246,16 @@ const (
 	// that read MsgPluginApprovals. An older client ignores the type. See
 	// dir_env.go.
 	MsgDirEnv
+	// MsgKeepAwake carries the daemon's keep-awake state (KeepAwakePayload)
+	// to the clients that read MsgPluginApprovals: once on attach, and each
+	// time the mode, the hold, the busy count or the power source changes. An
+	// older client ignores the type. See keep_awake_push.go.
+	MsgKeepAwake
+	// MsgPortSeen says a process in a pane started or stopped listening on a
+	// TCP port (PortSeenPayload). It goes to the clients that read
+	// MsgPluginApprovals. An older client ignores the type. See
+	// port_watch.go.
+	MsgPortSeen
 
 	msgTypeEnd
 )
@@ -271,7 +281,7 @@ type WatchDirPayload struct {
 // DirChangedPayload is the body of MsgDirChanged: the folder whose names
 // changed.
 type DirChangedPayload struct {
-	Dir string
+	Dir string `wire:"raw"`
 }
 
 // HostsChangedPayload names the change behind a MsgHostsChanged push.
@@ -304,6 +314,8 @@ type Message struct {
 	// (wireCodecGobTagged), outside the payload, so a reply is matched to its
 	// request without decoding it.
 	ReqID uint64
+
+	attached *AttachedPayload
 }
 
 // HelloPayload is sent by client on initial connection.
@@ -383,6 +395,11 @@ type HelloPayload struct {
 	// leaves. It is a label and nothing else: no check reads it. The daemon
 	// keeps it only when it is a valid link peer name.
 	Machine string `json:"machine,omitempty"`
+	// FarClient says the client reached the daemon from another machine, by a
+	// host link or over TRP. It cannot open a file that a pane names, so the
+	// daemon sends it the bytes of an image file. Machine does not tell: two
+	// machines can have one name. A client that predates it sends none.
+	FarClient bool `json:"far_client,omitempty"`
 	// ClientKind says what serves the client when it is not a terminal on
 	// Machine: "ssh" for the SSH server, "web" for tuios-web. The hint names
 	// such a client by its kind, since Machine is the server's.
@@ -694,6 +711,10 @@ type WindowSummary struct {
 	// reporting, whose AgentState here is unknown. Additive and omitted when
 	// empty. See WindowState.AgentReason.
 	AgentReason string `json:"agent_reason,omitempty"`
+	// AgentWaitsOn is what the agent of a pane at rest still runs, such as
+	// "1 background shell". Additive and omitted when empty. See
+	// WindowState.ShownWaitsOn.
+	AgentWaitsOn string `json:"agent_waits_on,omitempty"`
 	// AgentStateAt is when the pane entered AgentState (Unix nanoseconds).
 	// Additive and omitted when zero, so an older peer just reads no elapsed time.
 	AgentStateAt int64 `json:"agent_state_at,omitempty"`
@@ -708,7 +729,7 @@ type WindowSummary struct {
 	// watching somebody else's session cannot infer from the state alone.
 	// Additive and omitted when empty, which is what an older peer sends and
 	// what every client reads as "the agent did not say".
-	AgentMessage string `json:"agent_message,omitempty"`
+	AgentMessage string `json:"agent_message,omitempty" wire:"lines"`
 	// AgentKind is what sort of block a needs_input pane is on ("approval",
 	// "question"), so a rail watching another session can say what the pane
 	// wants from you. Empty in any other state. Additive and omitted when
@@ -771,7 +792,7 @@ type WindowSummary struct {
 	Rail bool `json:"rail,omitempty"`
 	// Note is the pane's return note (WindowState.Note). Additive and omitted
 	// when empty, which is what an older peer sends.
-	Note string `json:"note,omitempty"`
+	Note string `json:"note,omitempty" wire:"lines"`
 	// AgentParent is the agent pane that started this one, set only for a
 	// pane with an agent link (WindowState.AgentLink), so a rail watching
 	// another session can draw the child under its parent. Additive and
@@ -818,7 +839,7 @@ type SessionInfo struct {
 	// Note is the session's return note (SessionState.Note), so a client can
 	// show it for a session it is not attached to. Omitted when empty, which
 	// is also what an older daemon sends.
-	Note string `json:"note,omitempty"`
+	Note string `json:"note,omitempty" wire:"lines"`
 	// CurrentWorkspace is the workspace the session is showing, which is what
 	// decides whether one of its panes counts as "here" and so goes untagged.
 	// Additive and omitted when zero; a client reading zero tags nothing, which
@@ -1094,10 +1115,10 @@ type ExecuteCommandPayload struct {
 
 // CommandResultPayload contains the result of a remote command execution.
 type CommandResultPayload struct {
-	RequestID string         `json:"request_id,omitempty"` // Matches the request
-	Success   bool           `json:"success"`              // Whether the command succeeded
-	Message   string         `json:"message,omitempty"`    // Result message or error
-	Data      map[string]any `json:"data,omitempty"`       // Structured data (window_id, etc.)
+	RequestID string         `json:"request_id,omitempty"`           // Matches the request
+	Success   bool           `json:"success"`                        // Whether the command succeeded
+	Message   string         `json:"message,omitempty" wire:"lines"` // Result message or error
+	Data      map[string]any `json:"data,omitempty" wire:"lines"`    // Structured data (window_id, etc.)
 }
 
 // RemoteCommandPayload is sent from daemon to TUI client for execution.
@@ -1442,9 +1463,15 @@ func NewMessage(msgType MessageType, payload any) (*Message, error) {
 var wireTap atomic.Pointer[func(MessageType, any)]
 
 // ParsePayload decodes the message's gob payload into v. An empty payload
-// leaves v untouched.
+// leaves v untouched. The text of the peer has no control characters
+// afterwards, so it is safe to print. A field tagged wire:"lines" keeps its
+// line feeds and tabs. A field tagged wire:"raw" and the types in
+// wireRawTypes, which hold what a client asks for and what a pane shows, stay
+// as they came.
 func (m *Message) ParsePayload(v any) error {
-	return decodePayload(m.Payload, v)
+	err := decodePayload(m.Payload, v)
+	cleanWireText(v)
+	return err
 }
 
 const ptyFrameHeaderLen = 4 + 2 + 36
@@ -1526,13 +1553,13 @@ type ReadDirPayload struct {
 // already returns: anything more would cost a stat per name, and the icon and
 // the ordering are the client's business.
 type DirEntry struct {
-	Name  string `json:"name"`
+	Name  string `json:"name" wire:"raw"`
 	IsDir bool   `json:"is_dir"`
 }
 
 // DirListingPayload is the answer.
 type DirListingPayload struct {
-	Dir     string     `json:"dir"`
+	Dir     string     `json:"dir" wire:"raw"`
 	Entries []DirEntry `json:"entries,omitempty"`
 	// Capped reports that the directory holds more names than were sent.
 	Capped bool `json:"capped,omitempty"`

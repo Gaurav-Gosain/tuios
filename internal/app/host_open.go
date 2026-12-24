@@ -47,6 +47,11 @@ func (m *OS) openRemoteSessionAt(host, sessionName string, workspace int, paneID
 		return
 	}
 	m.cancelHostOpen()
+	if m.hostIsUp(host) {
+		m.beginSwitch(host, sessionName)
+	} else {
+		m.captureSwitchFrame()
+	}
 	p := &hostOpenPending{host: host, name: sessionName, gen: m.hostOpenGen, until: time.Now().Add(hostOpenWait), workspace: workspace, paneID: paneID}
 	p.wasUp = m.hostWasUp(host)
 	if m.hostReconnect != nil {
@@ -62,7 +67,7 @@ func (m *OS) openRemoteSessionAt(host, sessionName string, workspace int, paneID
 		m.ShowNotification(hostOpenWaitNote(p)+".", "info", m.Settings.NotificationDuration)
 		cmds = append(cmds, m.federationRefreshTick(hostOpenPoll))
 	}
-	m.queueSidebarCmd(tea.Batch(cmds...))
+	m.queueSidebarCmd(batchCmds(cmds...))
 }
 
 func (m *OS) cancelHostOpen() {
@@ -78,6 +83,7 @@ func (m *OS) CancelHostOpen() tea.Cmd {
 		return nil
 	}
 	m.cancelHostOpen()
+	m.endSwitch(false)
 	m.ShowNotification("Stopped connecting to "+printableTitle(p.host)+".", "info", m.Settings.NotificationDuration)
 	return m.resumeAfterHostOpen()
 }
@@ -99,11 +105,16 @@ func (m *OS) dialHostOpen(p *hostOpenPending) {
 	}
 	p.dialing = true
 	d := m.hostDialFor(p.host, p.name, false, false)
+	d.screens = m.switchFrameScreens(p.host, p.name)
 	ch := m.sessionCreateChan()
 	gen, host := p.gen, p.host
 	go func() {
 		client, state, err := d.open()
-		ch <- SessionCreatedMsg{Err: err, Client: client, State: state, Host: host, Switched: true, OpenGen: gen}
+		msg := SessionCreatedMsg{Err: err, Client: client, State: state, Host: host, Switched: true, OpenGen: gen}
+		if err == nil && host != federation.LocalHostName {
+			msg.Screens = prefetchScreens(client, state)
+		}
+		ch <- msg
 	}()
 }
 
@@ -153,6 +164,7 @@ func (m *OS) advanceHostOpen() tea.Cmd {
 
 func (m *OS) endHostOpen(p *hostOpenPending, note string) tea.Cmd {
 	m.cancelHostOpen()
+	m.endSwitch(false)
 	m.ShowNotification(note, "warning", m.Settings.NotificationWarningDuration*2)
 	return m.resumeAfterHostOpen()
 }
@@ -195,9 +207,10 @@ func (m *OS) finishHostOpen(msg SessionCreatedMsg) tea.Cmd {
 	}
 	p.dialing = false
 	if msg.Err != nil {
+		m.endSwitch(false)
 		if !hostReconnectFinal(msg.Err) && time.Now().Before(p.until) {
 			p.notBefore = time.Now().Add(hostOpenRetryGap)
-			return tea.Batch(retryHostCmd(p.host), m.federationRefreshTick(hostOpenPoll))
+			return batchCmds(retryHostCmd(p.host), m.federationRefreshTick(hostOpenPoll))
 		}
 		m.cancelHostOpen()
 		m.reportSwitchFailure(&hostSwitchError{msg: hostAttachRefusal(p.host, msg.Err)})
@@ -231,7 +244,7 @@ func hostOpenWaitNote(p *hostOpenPending) string {
 func (m *OS) hostOpenNote() string {
 	p := m.hostOpen
 	if p == nil {
-		return ""
+		return m.paneLoadNote()
 	}
 	name := p.host
 	const room = 12

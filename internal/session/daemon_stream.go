@@ -1,7 +1,7 @@
 package session
 
 import (
-	"log"
+	"net"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -209,6 +209,11 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 func takeChunk(batch []byte, c ptyChunk, sub *ptySubscriber) []byte {
 	if c.frame != nil {
 		if c.frame.take() {
+			if c.frame.pic != nil {
+				if data, _ := c.frame.pic.answer(sub); data != nil {
+					return append(batch, data...)
+				}
+			}
 			for _, part := range c.frame.parts {
 				batch = append(batch, part...)
 			}
@@ -218,14 +223,24 @@ func takeChunk(batch []byte, c ptyChunk, sub *ptySubscriber) []byte {
 	if sub != nil {
 		sub.queued.Add(-int64(len(c.data)))
 	}
+	if c.pic != nil {
+		if data, _ := c.pic.answer(sub); data != nil {
+			return append(batch, data...)
+		}
+	}
 	return append(batch, c.data...)
 }
 
-func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) {
+func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) bool {
 	if holder := d.sessionHoldingPTY(ptyID); holder != nil {
+		p := holder.GetPTY(ptyID)
+		if d.keepEndedAgent(holder, p, true) || p != nil && p.staysOpen() {
+			return false
+		}
 		sessionID = holder.ID
 	}
 	debugLog("[DEBUG] notifyPTYClosed: sessionID=%s, ptyID=%s", shortID(sessionID), shortID(ptyID))
+	d.awake.commandEvent()
 
 	d.clientsMu.RLock()
 	defer d.clientsMu.RUnlock()
@@ -243,7 +258,7 @@ func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) {
 		d.goTracked(func() {
 			defer func() {
 				if r := recover(); r != nil {
-					log.Printf("PANIC in notifyPTYClosed send goroutine: %v\n%s", r, debug.Stack())
+					logPrintf("PANIC in notifyPTYClosed send goroutine: %v\n%s", r, debug.Stack())
 				}
 			}()
 			if err := d.sendMessage(client, MsgPTYClosed, &ClosePTYPayload{PTYID: ptyID}); err != nil {
@@ -251,6 +266,7 @@ func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) {
 			}
 		})
 	}
+	return true
 }
 
 func (d *Daemon) sendMessage(cs *connState, msgType MessageType, payload any) error {
@@ -279,6 +295,9 @@ func (d *Daemon) reply(cs *connState, req *Message, msgType MessageType, payload
 	}
 	if req != nil {
 		msg.ReqID = req.ReqID
+	}
+	if !d.requests.mayAnswer(cs.done) {
+		return net.ErrClosed
 	}
 	return d.sendEncoded(cs, msg)
 }
@@ -371,6 +390,10 @@ var statePushTestHold = sync.OnceValue(func() time.Duration {
 	return min(testknob.Millis("state_push_hold_ms"), time.Minute)
 })
 
+var slowPaneState = sync.OnceValue(func() time.Duration {
+	return min(testknob.Millis("slow_pane_state_ms"), time.Minute)
+})
+
 func (d *Daemon) sendInBroadcastOrder(cs *connState, msgType MessageType, payload any) error {
 	msg, err := NewMessage(msgType, payload)
 	if err != nil {
@@ -389,7 +412,7 @@ func (d *Daemon) queueBroadcast(cs *connState, msg *Message, what string) {
 		defer client.finishBroadcast()
 		defer func() {
 			if r := recover(); r != nil {
-				log.Printf("PANIC in %s send goroutine: %v\n%s", what, r, debug.Stack())
+				logPrintf("PANIC in %s send goroutine: %v\n%s", what, r, debug.Stack())
 			}
 		}()
 		client.awaitBroadcastTurn(ticket)

@@ -102,7 +102,6 @@ type App struct {
 	sbLabels  map[string]string
 	sbSeen    map[[2]string]int
 	motion    motionWatch
-	lease     leaseMath
 	usage     *usageView
 	usageOpen bool
 	sampler   usageSampler
@@ -145,6 +144,7 @@ type App struct {
 	ads           adBlock
 	icons         favicons
 	lru           []string
+	closedPane    proto.CreateParams
 	refs          map[string]*ui.Handle
 	focus         map[string]string
 	focusAsk      map[string]string
@@ -413,12 +413,17 @@ func (a *App) setState(h *host, st proto.State) {
 	if s := a.session(a.selected); s != nil {
 		inPane = a.focusOf(s)
 	}
+	if old := a.session(a.selected); old != nil && a.hostOf(old.ID) == h {
+		for i := range st.Sessions {
+			if st.Sessions[i].ID == old.ID {
+				a.rememberClosed(old, &st.Sessions[i])
+				break
+			}
+		}
+	}
 	a.mergeState(h, st)
 	a.loaded = true
 	a.adoptDaemonFocus(prevFocus)
-	if !h.remote() || a.hostOf(a.selected) == h {
-		a.stateEndGrids(a.session(a.selected))
-	}
 	if !h.remote() {
 		a.followPanes()
 	}
@@ -437,6 +442,12 @@ func (a *App) setState(h *host, st proto.State) {
 		}
 	}
 	a.heldPanes(live)
+	for sid, v := range a.side.views {
+		if a.session(sid) == nil && v.file != nil && v.file.look != nil {
+			v.file.look.close()
+			v.file.look = nil
+		}
+	}
 	for id := range a.terms {
 		if !live[id] {
 			a.dropTerm(id)
@@ -557,6 +568,19 @@ func (a *App) updateTitle() {
 		title = a.hostedName(s)
 	}
 	a.win.SetTitle(title)
+}
+
+func (a *App) localSession(name string) *proto.Session {
+	if name == "" {
+		return nil
+	}
+	for i := range a.st.Sessions {
+		s := &a.st.Sessions[i]
+		if !a.hostOf(s.ID).remote() && (s.ID == name || a.sessionName(s.ID) == name) {
+			return s
+		}
+	}
+	return nil
 }
 
 func (a *App) session(id string) *proto.Session {
@@ -742,10 +766,7 @@ type gated struct {
 	mu   sync.Mutex
 	past [][]byte
 
-	lmu      sync.Mutex
-	lastSent [4]int
-	end      [4]int
-	endAt    time.Time
+	resize paneResize
 }
 
 func (g *gated) Write(p []byte) (int, error) {
@@ -785,7 +806,7 @@ func (g *gated) Read(p []byte) (int, error) {
 
 func (a *App) ensureTerm(id string) {
 	h := a.hostOf(id)
-	if a.terms[id] != nil || h.conn != connReady || a.isBrowser(id) {
+	if a.terms[id] != nil || h.conn != connReady || !h.loaded || a.isBrowser(id) {
 		return
 	}
 	e := &termEntry{started: time.Now()}
@@ -834,7 +855,6 @@ func (a *App) ensureTerm(id string) {
 				return
 			}
 			e.term, e.stream, e.gate = term, stream, g
-			a.attachedEnd(id, g)
 			a.flushTypeahead(id, e)
 			if a.selected == id {
 				a.focusTerminal()
@@ -943,7 +963,7 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 		},
 		OpenLink: func(link string) bool { return a.openLink(id, link) },
 		OnPaste: func(d transfer.Data) bool {
-			if a.pasteImage(id, d) {
+			if a.viewerBlocks(id) || a.pasteImage(id, d) {
 				return true
 			}
 			a.mirrorPaste(id, d)
@@ -1291,7 +1311,7 @@ func (a *App) newNamedSession(h *host, projectID, name string) {
 				p.Dir = cur.WorkDir()
 			}
 		}
-		p.Cols, p.Rows = cur.Cols, cur.Rows
+		p.Cols, p.Rows = max(cur.Cols, shownPaneCols), cur.Rows
 	}
 	home := proto.Home()
 	if h.remote() {

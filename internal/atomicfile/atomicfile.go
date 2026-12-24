@@ -3,12 +3,73 @@
 package atomicfile
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
+
+var beforeSync atomic.Pointer[func()]
+
+// BeforeSync runs f before each fsync of this package, until undo is called.
+// A test stands in for a slow disk with it. The fsync_ms knob does the same
+// for a tuios that a test starts.
+func BeforeSync(f func()) (undo func()) {
+	old := beforeSync.Swap(&f)
+	return func() { beforeSync.Store(old) }
+}
+
+// SyncFile is f.Sync, with the wait that a test asked for.
+func SyncFile(f *os.File) error {
+	if hook := beforeSync.Load(); hook != nil {
+		(*hook)()
+	}
+	if d := testknob.Millis("fsync_ms"); d > 0 {
+		time.Sleep(d)
+	}
+	return f.Sync()
+}
+
+// Sync flushes path and its folder to the disk, for a file that Write put
+// there without sync. A file that is missing is left as it is.
+func Sync(path string) error {
+	flag := os.O_RDONLY
+	if runtime.GOOS == "windows" {
+		flag = os.O_RDWR
+	}
+	f, err := os.OpenFile(path, flag, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	err = SyncOpened(f)
+	_ = f.Close()
+	return err
+}
+
+// SyncOpened is Sync for a file that is open under its own name.
+func SyncOpened(f *os.File) error {
+	err := SyncFile(f)
+	SyncDir(filepath.Dir(f.Name()))
+	return err
+}
+
+// SyncDir flushes the folder dir, so a file that was renamed into it keeps its
+// name after a power loss. It is best effort: some file systems refuse it.
+func SyncDir(dir string) {
+	if df, err := os.Open(dir); err == nil {
+		_ = SyncFile(df)
+		_ = df.Close()
+	}
+}
 
 // Write replaces path with data. It writes a temporary file with a fresh name
 // in path's folder, gives it mode perm, and renames it over path. The folder
@@ -36,7 +97,7 @@ func Write(path string, data []byte, perm fs.FileMode, sync bool) error {
 		_, err = f.Write(data)
 	}
 	if err == nil && sync {
-		err = f.Sync()
+		err = SyncFile(f)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
@@ -49,10 +110,7 @@ func Write(path string, data []byte, perm fs.FileMode, sync bool) error {
 		return err
 	}
 	if sync {
-		if df, err := os.Open(dir); err == nil {
-			_ = df.Sync()
-			_ = df.Close()
-		}
+		SyncDir(dir)
 	}
 	return nil
 }

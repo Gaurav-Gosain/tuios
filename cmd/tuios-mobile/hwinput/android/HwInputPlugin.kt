@@ -72,6 +72,7 @@ class HwInputPlugin : MyGoPlugin {
         f.put("keyboard", keyboard)
         f.put("pointer", pointer)
         f.put("multi_window", multi)
+        f.put("model", android.os.Build.MODEL)
         return f
     }
 }

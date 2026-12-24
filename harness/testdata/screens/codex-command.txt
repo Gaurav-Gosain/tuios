@@ -1,0 +1,18 @@
+# harness: codex
+# want: needs_input
+# how: measured on codex 0.179.0 with a local test provider.
+---
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Create a sample file?
+
+  $ touch sample.txt
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `touch sample.txt` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

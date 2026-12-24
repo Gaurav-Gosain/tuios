@@ -82,11 +82,11 @@ func setupCardRows(s *session.WorktreeSetup, branch string, w int, pal chromekit
 	bg := pal.Surface
 	label := func(stage string) string { return fmt.Sprintf("%-9s", stage) }
 	line := func(mark string, ink color.Color, stage, text string, textInk color.Color) string {
-		head := overlay.Style(bg).Foreground(chromekit.Readable(ink, bg)).Render(mark) +
-			overlay.Style(bg).Render(" ") +
-			overlay.Style(bg).Foreground(pal.Fg).Render(label(stage))
+		head := overlay.Text(bg, chromekit.Readable(ink, bg), mark) +
+			overlay.PlainText(bg, " ") +
+			overlay.Text(bg, pal.Fg, label(stage))
 		room := max(w-2-lipgloss.Width(head), 1)
-		return overlay.Style(bg).Render(" ") + head + overlay.Style(bg).Foreground(textInk).Render(ansi.Truncate(text, room, chromekit.Ellipsis()))
+		return overlay.PlainText(bg, " ") + head + overlay.Text(bg, textInk, ansi.Truncate(text, room, chromekit.Ellipsis()))
 	}
 	done, failed, working, waiting := setupMarks()
 
@@ -107,7 +107,7 @@ func setupCardRows(s *session.WorktreeSetup, branch string, w int, pal chromekit
 	}
 	tailInk := pal.FgDim
 	for _, t := range s.Tail {
-		lines = append(lines, overlay.Style(bg).Render("   ")+overlay.Style(bg).Foreground(tailInk).Render(ansi.Truncate(printableTitle(t), max(w-4, 1), chromekit.Ellipsis())))
+		lines = append(lines, overlay.PlainText(bg, "   ")+overlay.Text(bg, tailInk, ansi.Truncate(printableTitle(t), max(w-4, 1), chromekit.Ellipsis())))
 	}
 
 	stage := "Agent"
@@ -124,7 +124,7 @@ func setupCardRows(s *session.WorktreeSetup, branch string, w int, pal chromekit
 	}
 	if s.Note != "" {
 		for l := range strings.SplitSeq(ansi.Wordwrap(s.Note, max(w-4, 8), ""), "\n") {
-			lines = append(lines, overlay.Style(bg).Render("   ")+overlay.Style(bg).Foreground(pal.FgMute).Render(l))
+			lines = append(lines, overlay.PlainText(bg, "   ")+overlay.Text(bg, pal.FgMute, l))
 		}
 	}
 

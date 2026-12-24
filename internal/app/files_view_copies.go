@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/charmbracelet/x/ansi"
@@ -78,7 +80,7 @@ func (m *OS) HandleFilesJobCall(msg filesJobCallMsg) tea.Cmd {
 	}
 	msg.call.Quiet = true
 	cmd := m.applyTransferCall(msg.call)
-	return tea.Batch(cmd, m.filesJobMaybeEnded(j))
+	return batchCmds(cmd, m.filesJobMaybeEnded(j))
 }
 
 func (m *OS) filesJobRows(j *filesJob) (rows []session.TransferRow, ok bool) {
@@ -112,13 +114,18 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 		}
 	}
 	j.noticed = true
-	done, checked := 0, true
+	done, whole, skipped, checked := 0, 0, 0, true
 	var why string
 	for _, r := range rows {
 		switch r.State {
 		case "done":
-			done++
-			checked = checked && r.Verified
+			whole++
+			copied, left := transferCounts(r)
+			skipped += left
+			if copied > 0 || left == 0 {
+				done++
+				checked = checked && r.Verified
+			}
 		case "failed":
 			if why == "" {
 				why = transferFailedText(r)
@@ -136,15 +143,27 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 	}
 	place := transferPlace(j.dstHost)
 	d := m.Settings.NotificationDuration
+	some := ""
+	if skipped > 0 {
+		some = skippedSomeText(skipped)
+	}
 	switch {
-	case done == len(j.names):
+	case whole == len(j.names) && done == 0:
+		what := countOf(skipped, "file")
+		if len(j.names) == 1 && skipped == 1 {
+			what = printableTitle(j.names[0])
+		}
+		m.ShowNotification(skippedAllText(what, skipped, place), "info", d)
+	case whole == len(j.names):
 		text := verb + " " + countOf(done, "file") + " to " + place + "."
 		if checked {
 			text += " Checked."
 		}
-		m.ShowNotification(text, "success", d)
+		m.ShowNotification(text+some, "success", d)
 	case done > 0:
-		m.ShowNotification(verb+" "+strconv.Itoa(done)+" of "+countOf(len(j.names), "file")+" to "+place+". "+why, "warning", d*2)
+		m.ShowNotification(verb+" "+strconv.Itoa(done)+" of "+countOf(len(j.names), "file")+" to "+place+"."+some+" "+why, "warning", d*2)
+	case some != "":
+		m.ShowNotification(strings.TrimSpace(some+" "+why), "warning", d*2)
 	case why != "":
 		m.ShowNotification(why, "error", d*2)
 	}
@@ -194,6 +213,39 @@ func (g filesCopyJob) state() string {
 		}
 	}
 	return "done"
+}
+
+func (g filesCopyJob) doneText() string {
+	copied, skipped := 0, 0
+	for _, r := range g.rows {
+		c, s := transferCounts(r)
+		skipped += s
+		if c > 0 || s == 0 {
+			copied++
+		}
+	}
+	text := "done, checked"
+	if g.job != nil && len(g.rows) > 1 {
+		text = countOf(copied, "file") + " done, checked"
+	}
+	switch {
+	case skipped == 0:
+		return text
+	case copied > 0:
+		return text + ", " + strconv.Itoa(skipped) + " skipped"
+	case skipped == 1:
+		return "skipped"
+	}
+	return strconv.Itoa(skipped) + " skipped"
+}
+
+func (g filesCopyJob) relay() *session.TransferRelay {
+	for _, r := range g.rows {
+		if r.Relay != nil && (r.State == "running" || r.State == "verifying") {
+			return r.Relay
+		}
+	}
+	return nil
 }
 
 func (g filesCopyJob) totals() (done, size int64, rate float64, left time.Duration) {
@@ -268,6 +320,9 @@ func (m *OS) filesCopiesRows(h int) int {
 		if g.job != nil && m.explorer.jobOpen[g.job.id] && len(g.rows) > 1 {
 			n += len(g.rows)
 		}
+		if g.relay() != nil {
+			n++
+		}
 	}
 	return min(n, max(h/3, 3))
 }
@@ -323,8 +378,17 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal chromekit.Palette, y, w, rows, top
 		if ry >= y+rows {
 			break
 		}
-		m.drawFilesCopyGroup(c, pal, g, gi, ry, w, barX, barW, top)
+		m.drawFilesCopyGroup(c, pal, g, gi, ry, w, barW, top)
 		ry++
+		if r := g.relay(); r != nil && ry < y+rows {
+			host := printableTitle(r.Host)
+			text := federation.RelaySentence(host, r.Via)
+			if advice := " " + federation.RelayAdvice(host); ansi.StringWidth(text+advice) <= w-5 {
+				text += advice
+			}
+			c.text(4, ry, w-1, ckSeg{t: text, fg: pal.FgDim})
+			ry++
+		}
 		if g.job == nil || !e.jobOpen[g.job.id] || len(g.rows) < 2 {
 			continue
 		}
@@ -338,7 +402,7 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal chromekit.Palette, y, w, rows, top
 	}
 }
 
-func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJob, gi, y, w, barX, barW, top int) {
+func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJob, gi, y, w, barW, top int) {
 	e := &m.explorer
 	state := g.state()
 	glyph, ink := filesStateGlyph(state, pal)
@@ -376,14 +440,19 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJ
 	var tail []ckSeg
 	switch state {
 	case "running":
-		t := units.Bytes(done) + " of " + units.Bytes(size)
+		percent := strconv.Itoa(int(pct)) + "%"
+		speed := ""
 		if rate > 0 {
-			t += "  " + units.Bytes(int64(rate)) + "/s"
+			speed = "  " + units.Bytes(int64(rate)) + "/s"
 		}
+		detail := "  " + units.Bytes(done) + " of " + units.Bytes(size) + speed
 		if left > 0 {
-			t += " · " + units.Duration(left) + " left"
+			detail += " · " + units.Duration(left) + " left"
 		}
-		tail = []ckSeg{{t: strconv.Itoa(int(pct)) + "%", fg: pal.AccentBright, attrs: ckBold}, {t: "  " + t, fg: pal.FgDim}}
+		if right-ansi.StringWidth(percent+detail)-barW < 30 {
+			detail = speed
+		}
+		tail = []ckSeg{{t: percent, fg: pal.AccentBright, attrs: ckBold}, {t: detail, fg: pal.FgDim}}
 	case "paused":
 		tail = []ckSeg{{t: strconv.Itoa(int(pct)) + "%", fg: pal.Warning}, {t: "  paused", fg: pal.FgDim}}
 	case "asks":
@@ -397,11 +466,7 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJ
 	case "queued", "waiting":
 		tail = []ckSeg{{t: "queued: starts when a copy ends", fg: pal.FgDim}}
 	case "done":
-		t := "done"
-		if g.job != nil && len(g.rows) > 1 {
-			t = countOf(len(g.rows), "file") + " done"
-		}
-		tail = []ckSeg{{t: t + ", checked", fg: pal.Success}}
+		tail = []ckSeg{{t: g.doneText(), fg: pal.Success}}
 	case "failed":
 		tail = []ckSeg{{t: "stopped", fg: pal.Warn}}
 	}
@@ -413,18 +478,53 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJ
 		if state == "paused" {
 			barInk = pal.Warning
 		}
-		bx := min(barX, right-barW)
+		barW = min(barW, max(4, right-24))
+		bx := right - barW
 		filesBar(c, pal, bx, y, barW, pct, barInk)
 		right = bx - 2
 	}
+	if right <= 3 {
+		return
+	}
 	x := c.text(1, y, right, ckSeg{t: glyph + " ", fg: ink})
+	src := printableTitle(m.filesShortOn(srcHost, srcDir))
+	dst := printableTitle(m.filesShortOn(dstHost, dstDir))
 	route := []ckSeg{
-		{t: transferPlaceShort(srcHost), fg: pal.Fg, attrs: ckBold}, {t: ":" + m.filesShortOn(srcHost, srcDir), fg: pal.FgDim},
-		{t: "  " + transferArrow() + "  ", fg: pal.FgMute},
-		{t: transferPlaceShort(dstHost), fg: pal.Fg, attrs: ckBold}, {t: ":" + m.filesShortOn(dstHost, dstDir), fg: pal.FgDim},
+		{t: transferPlaceShort(srcHost), fg: pal.Fg, attrs: ckBold}, {fg: pal.FgDim},
+		{t: " " + transferArrow() + " ", fg: pal.FgMute},
+		{t: transferPlaceShort(dstHost), fg: pal.Fg, attrs: ckBold}, {fg: pal.FgDim},
+	}
+	room := right - x - ckWidth(route...)
+	if room < ansi.StringWidth(path.Base(src))+2 {
+		route = []ckSeg{{t: filesCopyPath(src, right-x), fg: pal.Fg}}
+	} else {
+		srcW := room - 1
+		if room >= ansi.StringWidth(path.Base(src))+ansi.StringWidth(path.Base(dst))+4 {
+			srcW = max(ansi.StringWidth(path.Base(src))+1, min(room/2-1, room-3-ansi.StringWidth(path.Base(dst))))
+			route[4].t = ":" + filesCopyPath(dst, room-2-min(srcW, ansi.StringWidth(src)))
+		}
+		route[1].t = ":" + filesCopyPath(src, srcW)
 	}
 	end := c.text(x, y, right, route...)
 	e.copyHits = append(e.copyHits, filesCopyHit{y: top + y, x0: 0, x1: end, what: "open", group: gi})
+}
+
+func filesCopyPath(s string, width int) string {
+	full := ansi.StringWidth(s)
+	if full <= width {
+		return s
+	}
+	dots := chromekit.Ellipsis()
+	keep := width - ansi.StringWidth(dots)
+	if keep <= 0 {
+		return ansi.Truncate(dots, width, "")
+	}
+	head := min(keep/2, max(0, keep-ansi.StringWidth(path.Base(s))-1))
+	tail := ansi.TruncateLeft(s, full-keep+head, "")
+	if ansi.StringWidth(tail) > keep {
+		tail = ansi.TruncateLeft(s, full-keep+1, "")
+	}
+	return ansi.Truncate(s, keep-ansi.StringWidth(tail), "") + dots + tail
 }
 
 func (m *OS) drawFilesCopyFile(c *ckCanvas, pal chromekit.Palette, r session.TransferRow, y, w, barX, barW int) {
@@ -439,16 +539,26 @@ func (m *OS) drawFilesCopyFile(c *ckCanvas, pal chromekit.Palette, r session.Tra
 		state, nameInk = "queued", pal.FgDim
 	}
 	glyph, ink := filesStateGlyph(state, pal)
-	c.text(4, y, barX-20, ckSeg{t: glyph + " ", fg: ink}, ckSeg{t: printableTitle(r.Name), fg: nameInk})
+
 	size := units.Bytes(r.Size)
 	if r.State == "running" || r.State == "paused" {
 		size = units.Bytes(r.Done) + " of " + units.Bytes(r.Size)
 	}
-	c.textR(barX-3, y, ckSeg{t: size, fg: pal.FgMute})
+	end := barX - 2
+	if end-ansi.StringWidth(size) >= 18 {
+		end = c.textR(end, y, ckSeg{t: size, fg: pal.FgMute}) - 2
+	}
+	x := c.text(4, y, end, ckSeg{t: glyph + " ", fg: ink})
+	if x < end {
+		c.text(x, y, end, ckSeg{t: filesCopyPath(printableTitle(r.Name), end-x), fg: nameInk})
+	}
 	switch r.State {
 	case "done":
 		t := "done"
-		if r.Verified {
+		switch copied, skipped := transferCounts(r); {
+		case skipped > 0 && copied == 0:
+			t = "skipped"
+		case r.Verified:
 			t = "sha256 matches"
 		}
 		c.textR(w-1, y, ckSeg{t: t, fg: pal.Success})

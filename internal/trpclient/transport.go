@@ -27,7 +27,7 @@ func (c *Client) Open(ctx context.Context, _ daemonclient.OpenOptions) (net.Conn
 	if err != nil {
 		return nil, err
 	}
-	st, err := session.OpenStream(ctx, conn, session.StreamOpen{Family: uint32(frame.FamilyDaemon)}, nil)
+	st, err := openStream(ctx, conn, session.StreamOpen{Family: uint32(frame.FamilyDaemon)}, nil)
 	if err != nil {
 		return nil, err
 	}

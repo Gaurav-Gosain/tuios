@@ -1,0 +1,19 @@
+# pane-size: tiling went on with shared borders and motion on, so the panes lost
+# their borders and slid to their tiles, each with its emulator still at the
+# size inside a border. A host resize to the same size cut the slides short. The
+# pane whose tile has the width and height it had was only moved, so its guest
+# kept 27x7 in a 29x9 pane. Found 2026-12-23 by FuzzModel with 137 actions.
+sidebar
+tiling
+tiling
+sidebar-collapse
+resize 60 20
+chord "b"
+overlay-open 1
+key "space"
+shared-borders
+tiling
+sidebar
+tiling
+resize 60 20
+tick

@@ -5,8 +5,13 @@ package session
 import (
 	"os"
 	"os/signal"
+	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
+
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
+	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
 func (d *Daemon) catchSignals() {
@@ -35,7 +40,12 @@ func (d *Daemon) handleSignals() {
 	}
 }
 
-// GetDaemonPID returns the PID of the running daemon.
+// GetDaemonPID returns the PID of the running daemon, or 0 when this process
+// cannot tell. The process that is proved to hold the start lock comes first.
+// After it, on Linux, the socket gives the id, because the number in the pid
+// file is the id in the pid namespace of the daemon and can name another
+// process here. The socket names the process that first listened on it, which
+// ended when a live upgrade went back to the previous binary.
 func GetDaemonPID() int {
 	pidPath, err := GetPidFilePath()
 	if err != nil {
@@ -52,6 +62,17 @@ func GetDaemonPID() int {
 		return 0
 	}
 
+	socketPath := strings.TrimSuffix(pidPath, ".pid")
+	if proved := LiveDaemonPID(socketPath); proved > 0 {
+		return proved
+	}
+	if peer, ok := daemonSocketPID(); ok {
+		return peer
+	}
+	if _, _, recorded := daemonsock.StartOwner(socketPath); recorded {
+		return 0
+	}
+
 	process, err := os.FindProcess(pid)
 	if err != nil {
 		return 0
@@ -62,4 +83,20 @@ func GetDaemonPID() int {
 	}
 
 	return pid
+}
+
+func daemonSocketPID() (int, bool) {
+	if runtime.GOOS != "linux" {
+		return 0, false
+	}
+	socketPath, err := GetSocketPath()
+	if err != nil {
+		return 0, false
+	}
+	conn, err := daemonsock.Dial(socketPath)
+	if err != nil {
+		return 0, false
+	}
+	defer func() { _ = conn.Close() }()
+	return procinfo.PeerPID(conn), true
 }

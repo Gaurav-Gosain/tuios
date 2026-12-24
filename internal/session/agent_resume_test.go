@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -381,11 +382,98 @@ func TestSavedResumeItemsAreNotLoaded(t *testing.T) {
 	a, _ := recordingAttention()
 	a.path = path
 	a.openResume(AttentionItem{Session: "work", Window: "w1", Summary: "claude --resume 5f1c"})
-	a.saveNowAndFreeze()
+	a.submit(true)
+	a.file.wait()
 
 	b, _ := recordingAttention()
 	b.load(path, func(string, string) bool { return true })
 	if items := openItems(t, b); len(items) != 0 {
 		t.Errorf("a saved resume item came back: %v", items)
+	}
+}
+
+func TestResumeEndedCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name, finish        string
+		keep, close, killed bool
+	}{
+		{"quit", "exit 0", true, false, false},
+		{"signal", "kill -9 $$", false, false, true},
+		{"close", "kill -9 $$", false, true, true},
+		{"keep", "kill -9 $$", true, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			echoHarness(t)
+			d, sp := startTestDaemon(t)
+			sess := makeSessionWithWindow(t, d, "resume")
+			c := dialVerb(t, sp)
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := result(t, callP(c, t, "new-window", map[string]any{
+				"session": "resume", "name": "worker", "cwd": dir, "grants": []string{"read"},
+				"command":   []string{"sh", "-c", "read line; " + tc.finish},
+				"keep_open": tc.keep, "close_on_exit": tc.close,
+			}))
+			id := got["window_id"].(string)
+			result(t, callP(c, t, "set-agent-session", map[string]any{
+				"session": "resume", "window": id, "harness": "echoer", "agent_session_id": "conv-123",
+			}))
+			before, _ := findWindowState(sess.GetState(), id)
+			p := sess.GetPTY(before.PTYID)
+			if _, err := p.Write([]byte("stop\r")); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-p.exitedChan():
+			case <-time.After(5 * time.Second):
+				t.Fatal("program did not exit")
+			}
+			if tc.killed {
+				waitAttention(t, c, "resume after signal", hasKind(AttentionResume, id))
+			} else if hasKind(AttentionResume, id)(mustList(t, c)) {
+				t.Fatal("offered to resume after a normal exit")
+			}
+			if !tc.killed {
+				if hold := d.pipes.shut(); hold != "" {
+					t.Fatal(hold)
+				}
+				plan, err := d.typeResume(sess, id)
+				d.pipes.open()
+				if err == nil {
+					t.Fatal("resumed during an upgrade")
+				}
+				verr := d.resumeError(sess, plan, err)
+				if !strings.Contains(verr.Message, "program ended") || verr.Hint == nil || verr.Hint.Command != "echo resumed-conv-123" {
+					t.Fatalf("missing recovery command: %+v", verr)
+				}
+			}
+			result(t, callP(c, t, "resume-agent", map[string]any{"session": "resume", "window": id}))
+			waitPaneHolds(t, c, "resume", id, "resumed-conv-123")
+			after, ok := findWindowState(sess.GetState(), id)
+			if !ok || before.PTYID == after.PTYID || after.AgentSessionID != "conv-123" ||
+				after.Cwd != before.Cwd || after.CustomName != before.CustomName || !slices.Equal(after.Grants, []string{"read"}) ||
+				after.Workspace != before.Workspace || after.X != before.X || after.Y != before.Y {
+				t.Errorf("pane changed: %+v", after)
+			}
+		})
+	}
+}
+
+func TestProtocolLaunchKeepsResumeOptions(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	fakeProtoExe(t, d)
+	fakeProgramOnPath(t, "codex")
+	c := dialVerb(t, sp)
+	res := result(t, c.call(t, `{"id":1,"verb":"start-agent","params":{"session":"proto","agent":"codex","args":["-c","model_reasoning_effort=high","--other-policy=private"],"protocol":"codex","no_wait":true}}`))
+	sess := d.manager.GetSession("proto")
+	w, ok := findWindowState(sess.GetState(), res["window_id"].(string))
+	if !ok || w.AgentLaunch == nil {
+		t.Fatal("protocol launch lost the original options")
+	}
+	k := w.AgentLaunch
+	if !slices.Equal(k.Options, []string{"-c", "model_reasoning_effort=high"}) || !slices.Contains(k.Left, "--other-policy") || !slices.Contains(k.Left, "--protocol") {
+		t.Fatalf("resume options %+v", k)
 	}
 }

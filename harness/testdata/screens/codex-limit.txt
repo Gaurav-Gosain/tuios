@@ -1,5 +1,6 @@
 # harness: codex
 # want: limit_reached
+# box: empty
 # how: derived from source. The words are codex-rs/protocol/src/error.rs at
 # 6a6e2fb1f0e9 (testdata/limits/codex.txt); the composer frame is the idle one
 # the other codex fixtures hold. Not captured.

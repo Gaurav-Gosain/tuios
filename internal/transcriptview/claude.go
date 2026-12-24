@@ -17,8 +17,19 @@ type ccRecord struct {
 	Timestamp   string `json:"timestamp"`
 	IsSidechain bool   `json:"isSidechain"`
 	IsMeta      bool   `json:"isMeta"`
-	Message     struct {
-		Content ccContent `json:"content"`
+	Subtype     string `json:"subtype"`
+	UUID        string `json:"uuid"`
+	IsSummary   bool   `json:"isCompactSummary"`
+	IsAPIError  bool   `json:"isApiErrorMessage"`
+	Attachment  struct {
+		Type   string    `json:"type"`
+		Prompt ccContent `json:"prompt"`
+	} `json:"attachment"`
+	Message struct {
+		ID         string    `json:"id"`
+		Model      string    `json:"model"`
+		StopReason string    `json:"stop_reason"`
+		Content    ccContent `json:"content"`
 	} `json:"message"`
 	ToolUseResult ccToolUseResult `json:"toolUseResult"`
 }
@@ -59,6 +70,16 @@ func (c *ccContent) UnmarshalJSON(b []byte) error {
 	err := jsonx.Unmarshal(b, &blocks)
 	*c = blocks
 	return err
+}
+
+func (c ccContent) text() string {
+	var parts []string
+	for _, b := range c {
+		if b.Type == "text" {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.TrimSpace(strings.Join(parts, "\n"))
 }
 
 type ccResultContent struct {
@@ -181,6 +202,31 @@ func claudeLine(r *reader, line []byte, off int64) (decoded, bool) {
 	if err := unmarshalRecord(line, &rec); err != nil {
 		return decoded{}, false
 	}
+	if r.opts.marks && !rec.IsSidechain {
+		switch text := rec.Message.Content.text(); {
+		case rec.Type == "user" && rec.IsMeta && !rec.IsSummary:
+			by := byHarness
+			if strings.HasPrefix(text, "Stop hook feedback") {
+				by = byHook
+			}
+			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindHarness, Key: rec.UUID, Text: by, At: parseAt(rec.Timestamp)}}}, true
+		case rec.Type == "assistant" && rec.Message.Model == "<synthetic>" && text == "No response requested.":
+			return decoded{}, true
+		case rec.Type == "attachment" && rec.Attachment.Type == "queued_command":
+			e, ok := textEntry(RoleUser, KindText, rec.Attachment.Prompt.text())
+			if !ok {
+				return decoded{}, true
+			}
+			e.ID, e.Key, e.Stage, e.At = offID(off, 0), rec.UUID, stageQueued, parseAt(rec.Timestamp)
+			return decoded{entries: []Entry{e}}, true
+		case rec.IsSummary:
+			return decoded{}, true
+		case rec.Type == "system" && rec.Subtype == "compact_boundary":
+			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindCompact, Key: rec.UUID, At: parseAt(rec.Timestamp)}}}, true
+		case rec.Type == "system" && rec.Subtype == "turn_duration":
+			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindTurnEnd, At: parseAt(rec.Timestamp)}}}, true
+		}
+	}
 	return decoded{entries: r.recordEntries(&rec, off)}, true
 }
 
@@ -204,12 +250,35 @@ func (r *reader) recordEntries(rec *ccRecord, off int64) []Entry {
 		}
 		e.ID = prefix + strconv.Itoa(i)
 		e.At = at
+		if e.Role == RoleAssistant {
+			e.Message = rec.Message.ID
+		}
+		if e.Role == RoleAssistant && e.Kind == KindText {
+			e.Stage = claudeStage(rec.Message.StopReason)
+			if rec.IsAPIError {
+				e.Stage = StageFailed
+			}
+		} else if e.Role == RoleUser {
+			e.Key = rec.UUID
+		}
 		out = append(out, e)
 		if b.Type == "tool_result" {
 			out = resultImages(out, rec, &b, e.ID, at)
 		}
 	}
 	return out
+}
+
+func claudeStage(stop string) string {
+	switch stop {
+	case "":
+		return ""
+	case "tool_use", "pause_turn":
+		return StageProgress
+	case "max_tokens", "model_context_window_exceeded":
+		return stageLength
+	}
+	return StageFinal
 }
 
 const resultImagesMax = 8
@@ -262,7 +331,11 @@ func (r *reader) blockEntry(rec *ccRecord, b *ccBlock) (Entry, bool) {
 //go:noinline
 func rawText(s string) *rawEntry {
 	text, cut := cutString(s, rawTextMax)
-	return &rawEntry{text: text, textCut: cut}
+	raw := &rawEntry{text: text, textCut: cut}
+	if cut {
+		raw.whole = s
+	}
+	return raw
 }
 
 func (r *reader) toolResult(rec *ccRecord, b *ccBlock) Entry {
@@ -478,7 +551,7 @@ func lineDiff(a, b []string, budget *int) lineDiffResult {
 		ops = appendSide(ops, '+', mb, DiffLinesMax/2, &res.cut)
 	default:
 		*budget -= cells
-		lcs := linediff.LCS(ma, mb)
+		lcs := linediff.Diff(ma, mb)
 		res.added, res.removed = 0, 0
 		for _, o := range lcs {
 			switch o.Op {

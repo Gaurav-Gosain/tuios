@@ -40,9 +40,10 @@ type portRow struct {
 }
 
 type portsCache struct {
-	mu   sync.Mutex
-	at   time.Time
-	rows []portRow
+	mu    sync.Mutex
+	began time.Time
+	at    time.Time
+	rows  []portRow
 }
 
 func (d *Daemon) verbListPorts(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -78,6 +79,20 @@ func (d *Daemon) readPorts() []portRow {
 	if !c.at.IsZero() && time.Since(c.at) < portsCacheTTL {
 		return c.rows
 	}
+	return d.scanPortsLocked()
+}
+
+func (d *Daemon) readPortsSince(t time.Time) []portRow {
+	c := &d.ports
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.began.After(t) {
+		return c.rows
+	}
+	return d.scanPortsLocked()
+}
+
+func (d *Daemon) paneRoots() map[int]paneProc {
 	roots := map[int]paneProc{}
 	for _, sess := range d.manager.AllSessions() {
 		wt := ""
@@ -89,12 +104,19 @@ func (d *Daemon) readPorts() []portRow {
 				continue
 			}
 			if pty := sess.GetPTY(w.PTYID); pty != nil {
-				if pid := pty.ShellPID(); pid > 0 {
+				if pid := pty.livePID(); pid > 0 {
 					roots[pid] = paneProc{session: sess.Name(), window: w.ID, worktree: wt}
 				}
 			}
 		}
 	}
+	return roots
+}
+
+func (d *Daemon) scanPortsLocked() []portRow {
+	c := &d.ports
+	c.began = time.Now()
+	roots := d.paneRoots()
 	rows := make([]portRow, 0)
 	if len(roots) > 0 {
 		owner := paneTrees(roots)
@@ -156,8 +178,19 @@ const tcpListen = "0A"
 func parseProcNetTCP(data string) []procNetListen {
 	var out []procNetListen
 	for line := range strings.Lines(data) {
-		f := strings.Fields(line)
-		if len(f) < 10 || f[3] != tcpListen {
+		if !strings.Contains(line, tcpListen) {
+			continue
+		}
+		var f [10]string
+		n := 0
+		for field := range strings.FieldsSeq(line) {
+			f[n] = field
+			n++
+			if n == len(f) || n == 4 && field != tcpListen {
+				break
+			}
+		}
+		if n < len(f) {
 			continue
 		}
 		host, portHex, ok := strings.Cut(f[1], ":")

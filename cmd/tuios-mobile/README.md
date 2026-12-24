@@ -9,19 +9,30 @@ built with [MyGo](https://github.com/Gaurav-Gosain/mygo), from design v2.
 It shows what your agents need from you and lets you answer:
 
 - **Inbox**: a search by agent, session, machine, harness and question,
-  and a machine pill. An approval as a card with Allow and Deny, an approve sheet
-  with Always allow, and a reply. Then what else waits, what works and
-  what failed. A long press on a row snoozes or dismisses it, with Undo,
+  and a machine pill. An approval is a card with Allow once and Reject. A
+  long command opens in a sheet that scrolls above its buttons. The sheet
+  also has Always allow and Reject and say why. Then come the messages that
+  are not sent, what else waits, what works and what failed. A long press on a row snoozes or dismisses it, with Undo,
   and a snoozed row waits in its own section until it wakes.
-- **Agents** and their thread, **sessions** and their panes, **machines**
+- **Agents**: every agent of every machine, by state: needs you, working,
+  done and quiet, with its task, session, machine and last change. A tap
+  opens the conversation: prose, code, collapsed tool calls and edits. It
+  loads older messages as you scroll up, follows new ones, and reads what
+  it missed after a reconnect. Terminal is one tap away, and the way back
+  keeps the place and the draft. On a large screen the list and the
+  conversation are side by side. The machine must allow the device to read
+  conversations (see [Read conversations](#read-conversations)).
+- **Sessions** and their panes, **machines**
   and **settings**. The Sessions tab starts a session; a session's menu
   opens a new pane, renames the session and ends it; a pane's menu
   renames and closes the pane. A sheet asks before a pane closes or a
   session ends. In an agent's Messages, Send queues the message as
   the agent's next prompt, or answers its open text prompt. The messages
   that wait show above the composer with Send now and Cancel.
-- **Panes**: one pane at a time on a compact screen, sized to fit the
-  screen while no TUI client shows its session (see below). On a large screen the
+- **Preview**: the web servers that run in panes, first the ones of the
+  session. A tap opens the page in the app, and a comment on a part of the
+  page goes to the agent (see [Preview a page](#preview-a-page)).
+- **Panes**: one pane at a time on a compact screen. On a large screen the
   session's layout tree is drawn as tiles, the panes that wait first, with
   chips for the panes that do not fit. A key bar shows only when no
   hardware keyboard is there. The pane menu finds text in the pane and
@@ -34,9 +45,17 @@ It shows what your agents need from you and lets you answer:
   the hinge, and its keys and reply box are below it, above the on-screen
   keyboard. A fold, an unfold or a turn of the screen keeps the focused
   pane, the line of its history in view, and the draft reply.
-- **Notifications** with Allow, Deny and an inline reply, also from the
-  shade while the app is in the background. The app asks for the
-  permission once: after the first machine is added, or when the person
+- **Lost links**: the app stays readable and says that it is not
+  connected. A message that you send then waits on the phone, also when
+  the app starts again, and goes one time when the link is back. The app
+  asks before it sends a message again if it cannot tell that the first
+  one arrived. An answer goes only to the question that it was for.
+- **Notifications** for each request that is not on the screen: approvals,
+  plans and questions. A tap opens that request. A short approval that
+  matches no risk rule has Allow once, Reject and Reject with reason. A
+  risky or long one has no Allow once. A question has its answers when the
+  machine can take them. The notification goes when another device answers.
+  The app asks for the permission once: after the first machine is added, or when the person
   turns notifications on.
 
 The app links the client side of tuios only. It reaches the daemon with
@@ -44,37 +63,109 @@ tuios:// (TRP) when the machine runs `tuios server --listen`, and
 otherwise over SSH with `tuios stdio-proxy`, through the desktop link
 layer (`internal/federation` by way of `internal/dial`).
 
+## Pictures and speech on Android
+
+Open an agent’s conversation. Tap **Add pictures** to choose up to eight pictures.
+Tap the cross beside a preview to remove that picture.
+The app saves the pictures with the draft. It reduces large pictures and removes location metadata.
+Tap **Send** to queue the caption and the pictures in preview order.
+A picture message waits for the agent to finish any open question.
+
+The machine must support the picture check in `queue-prompt`.
+The link needs `write` and `files` access. The agent must accept pictures.
+If the check fails, the draft stays on the device. Tap **Retry** after you correct the problem.
+
+Tap **Dictate**. Read the notice before you tap **Speak**.
+Android uses the speech service on your device. This service can send audio to its servers.
+Edit the text in the message box. Tap **Send** when you are ready.
+
 ## Pane size
 
-The phone asks for the grid that fits the pane's space at the text size in
-use: about 45 columns on a phone, about 50 on an open foldable. On a
-screen wider than compact it asks only when that gives 40 columns or
-more. It holds a `yield` lease on the
-pane (docs/protocol.md, The size lease), renewed every 10 seconds:
+The phone keeps the pane size and follows the cursor. Drag sideways to read other columns.
+Pinch to change the text size.
 
-- While no TUI client shows the session, the daemon sizes the pane to the
-  phone.
-- While a TUI client shows the session, the pane keeps that client's size
-  and the phone draws it smaller, then pans it sideways (FORMFACTORS.md:
-  the pane is not made narrower for a phone that shares it).
-- Under `window_size latest`, the phone counts as a client: input from the
-  phone makes it the latest client, and input at the TUI client takes the
-  size back. This is the daemon's rule for every viewer.
-- A pinch changes the text size and asks for the grid again. On a shared
-  pane it zooms the drawing, and the pane keeps the client's size.
-
-When the phone leaves the pane, the lease ends and the pane goes back to
-the size its clients asked for. Over a host link that is 15 seconds after
-the stream closes.
+To resize the pane, open the pane menu and select **Resize pane to fit this device**.
+This can change the pane size on a desktop that uses `window_size latest`.
+Select **Stop resizing the pane** to release the size request.
 
 ## Pair
 
-On the machine, run `tuios pair` and scan the code. The phone sends its
-key and keeps the machine's host key. Or choose **Type an address**, give
-`host:port` for SSH or `tuios://host:port?pin=PIN` for TRP. Run
-`tuios server pin` on the machine to see the pin. Add the key the app
-shows to authorized_keys on the machine with
-`command="tuios stdio-proxy --as phone"`.
+On the machine, run `tuios pair` and scan the code. The app shows the name
+of the machine and a code of six digits. Check that the machine shows the
+same digits, then accept the device there. The phone sends its key and
+keeps the machine's host key.
+
+If you cannot scan, copy the link that `tuios pair` shows and paste it on
+the same screen. If the pairing fails, the screen says why and what to do
+next. The camera does not scan again until you tap **Scan again**. A
+machine that you pair again keeps its place in the list.
+
+Or choose **Type an address** and give `USER@HOST:PORT` for SSH, or
+`tuios://HOST:PORT?pin=PIN` for TRP. Run `tuios server pin` on the machine
+to see the pin. Copy the line that the app shows to
+`~/.ssh/authorized_keys` on the machine. The app saves the machine after
+it connects.
+
+## Read conversations
+
+A paired device can list agents and send mail. It cannot read
+conversations until you allow it. On the machine, run
+`tuios config edit` and add `transcripts` to the list of the device:
+
+```toml
+[hosts.phone]
+allow = ["list", "mail", "transcripts"]
+```
+
+Save the file. Then run `tuios config apply`. `respond` includes
+`transcripts`. Without it, the app shows this setting in place of the
+conversation.
+
+## Preview a page
+
+Open the menu of a session, a pane or a conversation. Tap **Preview**.
+The list shows the web servers that run in panes on that machine.
+Tap a server to open its page.
+
+The machine must allow the device to open pages. If it does not, tap **Ask**.
+tuios shows a question on the machine. Choose **Yes** there, and the page opens.
+You can also add the right in `tuios config edit`:
+
+```toml
+[hosts.phone]
+allow = ["list", "mail", "transcripts", "write", "preview"]
+```
+
+Save the file. Then run `tuios config apply`.
+
+`preview` opens only web servers that run in panes. It does not give the
+device a shell. `open` includes `preview`.
+
+To comment, tap **Comment**, then tap the part of the page that you mean.
+Write or dictate the text, and tap **Send**. The agent of the session gets your
+text, the part of the page, its address and the size of the screen. This needs
+`write`.
+
+A page loads nothing from other sites until you allow it. The app names one site
+at a time, such as fonts.example.com. Tap **Allow** to load from that site. The
+page can then also send data to it. The app asks again when you open the page
+again. The buttons take a tap after they show for a moment, so that a page
+cannot catch your tap.
+
+When a page asks for a file, tap **Choose a file** and select it. The page gets
+only the files that you select.
+
+Limits:
+
+- An allowed site must be on the internet and use https. An address of your
+  network does not open.
+- A server that uses https does not open.
+- A page has no WebRTC.
+- Android System WebView must be version 152 or later. If it is older, the app
+  tells you to update it.
+- A page cannot call a second port of the machine. Use the proxy of your dev
+  server for its API.
+- A server that runs outside a pane does not show in the list.
 
 ## Build and run
 
@@ -119,10 +210,10 @@ app decrypts it in Go (internal/pushnotify, Decrypt). The UnifiedPush app
 and its server see only ciphertext.
 
 A push that comes while the app does not run starts it without a window
-(`upush`, a MyGo plugin). The app shows the notification with Allow, Deny
-and Reply, as when it runs, and a close push removes it. A risky approval
-has only Deny. With `[notify.webpush] content_free = true` on the
-computer, the notification says only how many items wait.
+(`upush`, a MyGo plugin). The app shows the same notification as when it
+runs, and a close push removes it. A push that comes twice shows once. With `[notify.webpush] content_free = true` on the
+computer, the notification says only how many requests wait, also when
+the app is connected.
 
 This needs the MyGo fork with plugin queries (mygo pull request 5), so
 that the app can see the UnifiedPush apps on Android 11 and later.
@@ -142,7 +233,7 @@ that the app can see the UnifiedPush apps on Android 11 and later.
   `fit-medium-as-tiles.patch` are bugs it must catch. The QA
   scripts share `qa/lib.sh`.
 - `qa/search.sh` checks the Inbox search: a search for one agent shows its
-  approval on the card, and Allow reaches that agent and not the other.
+  approval on the card, and Allow once reaches that agent and not the other.
   `qa/mutants/search-keeps-decision.patch` is a bug it must catch.
 - `qa/find.sh` checks Find in pane: it counts matches in any case, steps
   through them both ways deep into the scrollback, and copies and pastes
@@ -159,9 +250,13 @@ that the app can see the UnifiedPush apps on Android 11 and later.
   types when the agent stops work. It reads the daemon's queue and what
   the pane got after each step. `qa/mutants/queue-cancel-first.patch`
   and `qa/mutants/queue-now-keeps-entry.patch` are bugs it must catch.
+- `qa/preview.sh` opens the page of a server in a pane, first without the
+  right `preview`, then with it. The page tries to start the phone app, to
+  open a window and to reach a second port. Then a comment on its button must
+  reach the pane of a fake agent, with the words of the button.
 - `qa/stale.sh` checks approvals that can no longer be answered: when the
   program in a pane ends, its approval leaves the Inbox; when a hold ends,
-  the sheet and the row say why and offer no Allow button.
+  the sheet and the row say why and offer no Allow once button.
 - `qa/polish.sh` checks at phone width, with the on-screen keyboard: the
   tab bar covers no part of a screen and hides with the keyboard, the key
   bar shows only whole keys, the app asks for notifications once, after a
@@ -223,11 +318,12 @@ that the app can see the UnifiedPush apps on Android 11 and later.
   message alone for done. `qa/mutants/progress-no-bar.patch` and
   `qa/mutants/progress-window-only.patch` are bugs it must catch.
 - `qa/checkpoints.sh` checks the checkpoints of an agent pane: the list,
-  the newest first, the diff of one, a restore that waits for the confirm
-  sheet, and a refused restore while the agent works.
+  the newest first, the diff of one, a note on a line, a restore that
+  waits for the confirm sheet, and a refused restore while the agent works.
   `qa/mutants/checkpoints-no-confirm.patch` and
   `qa/mutants/checkpoints-oldest-first.patch` are bugs it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
-- `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in
-  `e2e/tui` drive the link without a phone.
+- `TestAppTransportOverSSH`, `TestAppModelAnswersAnApprovalOverSSH` and
+  `TestAppModelReadsAConversationOverSSH` in `e2e/tui` drive the link
+  without a phone.

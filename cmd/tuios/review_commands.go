@@ -29,7 +29,8 @@ base it was made from, or for a plain repository against the merge base with
 its upstream branch, else only what is not committed. Committed and
 uncommitted work show together, untracked files included and ignored files
 left out. An untracked file larger than [agents.checkpoints] max_untracked_mb
-(50 by default) is listed but not read. The diff is read by the daemon, on the machine the pane runs on,
+(50 by default) is listed but not read, and so is any file larger than 50 MB.
+The diff is read by the daemon, on the machine the pane runs on,
 through a temporary git index: the repository, its index and its files are
 not changed.
 
@@ -233,7 +234,7 @@ func printDiffFiles(w io.Writer, files []review.File, notes []review.Note, stat 
 		}
 		if f.Skipped {
 			counts = "not read"
-			note = "untracked and larger than max_untracked_mb"
+			note = plainLine(f.WhySkipped())
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", plainLine(f.Status), name, counts, note)
 	}

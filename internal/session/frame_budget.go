@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -173,6 +173,11 @@ func (d *Daemon) admitConnectionWith(conn net.Conn, open *atomic.Int64, limit in
 		return true
 	}
 	open.Add(-1)
+	runtime.Gosched()
+	if open.Add(1) <= limit {
+		return true
+	}
+	open.Add(-1)
 	refuse(conn)
 	n := d.connRefusals.Add(1)
 	now := time.Now().UnixNano()
@@ -180,9 +185,9 @@ func (d *Daemon) admitConnectionWith(conn net.Conn, open *atomic.Int64, limit in
 	if now-last >= int64(connRefusedLogEvery) && d.connRefusedLog.CompareAndSwap(last, now) {
 		d.connRefusals.Add(-n)
 		if n == 1 {
-			log.Printf("Refused a new connection. The socket already serves %d connections, which is the maximum.", limit)
+			logPrintf("Refused a new connection. The socket already serves %d connections, which is the maximum.", limit)
 		} else {
-			log.Printf("Refused %d new connections. The socket already serves %d connections, which is the maximum.", n, limit)
+			logPrintf("Refused %d new connections. The socket already serves %d connections, which is the maximum.", n, limit)
 		}
 	}
 	return false
@@ -296,7 +301,7 @@ func (d *Daemon) logPeerRefusal(format string, limit int) {
 	now := time.Now().UnixNano()
 	last := d.connRefusedLog.Load()
 	if now-last >= int64(connRefusedLogEvery) && d.connRefusedLog.CompareAndSwap(last, now) {
-		log.Printf(format, limit)
+		logPrintf(format, limit)
 	}
 }
 

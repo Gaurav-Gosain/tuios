@@ -230,7 +230,7 @@ func reviewNumW(f *review.File) int {
 const reviewSplitMinCode = 24
 
 func reviewSplitFits(f *review.File, width int) bool {
-	if f == nil || len(f.Hunks) == 0 {
+	if f == nil || len(f.Hunks) == 0 || f.Paged {
 		return false
 	}
 	return width >= 2+2*(reviewNumW(f)+1+diffview.SignWidth+reviewSplitMinCode)
@@ -257,6 +257,7 @@ func (m *OS) reviewRows(width int) []reviewRow {
 	if e == nil {
 		return nil
 	}
+	r.reviewPagedLines(e.file)
 	now := time.Now()
 	split := m.reviewSplitOn(width)
 	noteW := width - reviewNoteIndent(e.file, split) - 2
@@ -309,7 +310,7 @@ func (m *OS) reviewRows(width int) []reviewRow {
 	case e.file == nil:
 		info("No longer changed. Its notes are kept until you resolve them with x.")
 	case e.file.Skipped:
-		info("Untracked and larger than max_untracked_mb, so it was not read.")
+		info("Not read: " + reviewText(e.file.WhySkipped()) + ".")
 	case e.file.Binary:
 		info("Binary file, " + reviewFileCounts(*r, *e) + ". No text is shown.")
 	case e.file.Truncated:
@@ -889,8 +890,11 @@ func (d reviewDraw) rowBody(row reviewRow, st chromekit.RowState) string {
 	if cursor && st.Focused && (row.kind != reviewRowNote || row.first) {
 		mark = chromekit.SigilMark()
 	} else if row.kind == reviewRowLine && d.file != nil {
-		if ln := d.file.Hunks[row.hunk].Lines[row.line]; ln.Op != "context" && ln.Origin > 0 {
+		switch ln := d.file.Hunks[row.hunk].Lines[row.line]; {
+		case ln.Op != "context" && ln.Origin > 0:
 			mark, markInk = reviewAuthorBar(), d.m.review.reviewAuthorInk(ln.Origin, pal)
+		case ln.Moved > 0:
+			mark, markInk = reviewAuthorBar(), d.look.dv.MoveInk()
 		}
 	}
 	markCell := func(bg color.Color) string {
@@ -1045,6 +1049,16 @@ func (d reviewDraw) shownKind(ln review.Line) diffview.Kind {
 }
 
 func lineKind(ln review.Line) diffview.Kind {
+	switch {
+	case ln.Moved > 0 && ln.Op == review.OpAdd:
+		return diffview.MovedTo
+	case ln.Moved > 0 && ln.Op == review.OpDelete:
+		return diffview.MovedFrom
+	}
+	return opKind(ln)
+}
+
+func opKind(ln review.Line) diffview.Kind {
 	switch ln.Op {
 	case review.OpAdd:
 		return diffview.Add
@@ -1052,6 +1066,26 @@ func lineKind(ln review.Line) diffview.Kind {
 		return diffview.Delete
 	}
 	return diffview.Context
+}
+
+func reviewMoveNote(lines []review.Line, l int) string {
+	ln := lines[l]
+	if ln.Moved <= 0 {
+		return ""
+	}
+	if l > 0 {
+		if p := lines[l-1]; p.Op == ln.Op && p.Moved == ln.Moved-1 && p.MovedPath == ln.MovedPath {
+			return ""
+		}
+	}
+	where := strconv.Itoa(ln.Moved)
+	if ln.MovedPath != "" {
+		where = ln.MovedPath + ":" + where
+	}
+	if ln.Op == review.OpDelete {
+		return "  (moved to " + where + ")"
+	}
+	return "  (moved from " + where + ")"
 }
 
 func (d reviewDraw) code(h, l int, kind diffview.Kind, cursor bool, width int) string {
@@ -1062,7 +1096,12 @@ func (d reviewDraw) code(h, l int, kind diffview.Kind, cursor bool, width int) s
 		text += "  (no newline at end)"
 		spans = append(spans[:len(spans):len(spans)], diffview.Span{Start: end, End: len(text), Class: diffview.Meta})
 	}
-	return d.look.dv.Code(text, spans, hl.changed[l], kind, cursor, d.m.review.xOff, width)
+	if note := reviewMoveNote(d.file.Hunks[h].Lines, l); note != "" {
+		end := len(text)
+		text += note
+		spans = append(spans[:len(spans):len(spans)], diffview.Span{Start: end, End: len(text), Class: diffview.Meta})
+	}
+	return d.look.dv.CodeRanges(text, spans, hl.changed[l], kind, cursor, d.m.review.xOff, width)
 }
 
 func (d reviewDraw) scrolled(h, l int) bool {

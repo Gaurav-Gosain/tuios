@@ -966,32 +966,8 @@ func (m *transferManager) relayTreeFile(ctx context.Context, j *transferJob, in 
 }
 
 func treeVerbs() map[string]verbEntry {
-	return map[string]verbEntry{
-		"file-check": {
-			scope: scopeDeny,
-			link:  needFiles,
-			params: []verbParam{
-				{Name: "root", Type: "string", Required: true},
-				{Name: "rels", Type: "[]string", Required: true},
-				{Name: "hash", Type: "bool"},
-			},
-			returns: []verbParam{
-				{Name: "entries", Type: "[]object"},
-			},
-			handler: (*Daemon).verbFileCheck,
-		},
-		"open-tree-stream": {
-			stream: &verbStream{},
-			scope:  scopeDeny,
-			link:   needFiles,
-			params: []verbParam{
-				{Name: "root", Type: "string", Required: true},
-				{Name: "mode", Type: "string", Required: true, Accepted: []string{"read", "write"}},
-				{Name: "part_id", Type: "string"},
-				{Name: "compress", Type: "bool"},
-			},
-			returns: []verbParam{{Name: "root", Type: "string"}},
-			handler: (*Daemon).verbOpenTreeStream,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "file-check", scope: scopeDeny, link: needFiles, params: "*root;*rels:[]string;hash:bool", returns: "entries:[]object", handler: (*Daemon).verbFileCheck},
+		{name: "open-tree-stream", scope: scopeDeny, link: needFiles, params: "*root;*mode{read|write};part_id;compress:bool", returns: "root", stream: "*", handler: (*Daemon).verbOpenTreeStream},
+	})
 }

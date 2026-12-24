@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 	"github.com/charmbracelet/x/xpty"
 )
 
@@ -116,7 +117,7 @@ func SpawnTTY(width, height, cellWidth, cellHeight int, build func(tty string) *
 		cmd := build(tty)
 		configureCommand(cmd)
 
-		if err = StartProcess(pty, cmd); err == nil {
+		if err = procprio.StartWith(cmd, func() error { return StartProcess(pty, cmd) }); err == nil {
 			return pty, cmd, nil
 		}
 		_ = pty.Close()

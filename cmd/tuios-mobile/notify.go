@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -14,31 +16,112 @@ import (
 	"github.com/Gaurav-Gosain/mygo"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
-	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-type notifier struct {
-	b   *backend
-	on  func() bool
-	dir string
-
-	syncMu sync.Mutex
-	mu     sync.Mutex
-	front  bool
-	seen   bool
-	shown  map[string]*mygo.Notification
-	items  map[string]phone.Row
-	choice map[string][]string
-	pushed map[string]bool
+type tray interface {
+	show(o mygo.NotificationOptions) error
+	close(id string)
 }
 
-func newNotifier(b *backend, dir string, on func() bool) *notifier {
-	n := &notifier{b: b, on: on, dir: dir, front: true, shown: map[string]*mygo.Notification{}, items: map[string]phone.Row{}, choice: map[string][]string{}, pushed: map[string]bool{}}
+type systemTray struct{}
+
+func (systemTray) show(o mygo.NotificationOptions) error { return mygo.NewNotification(o).Show() }
+func (systemTray) close(id string) {
+	mygo.NewNotification(mygo.NotificationOptions{ID: id}).Close()
+}
+
+type screen interface {
+	OnScreen(machine, id string) (on, known bool)
+	OpenAlert(r phone.Row)
+	KeepUnsent(r phone.Row, text, why string) error
+}
+
+type alert struct {
+	Machine  string           `json:"machine"`
+	Item     dc.AttentionItem `json:"item"`
+	Prompt   *dc.Prompt       `json:"prompt,omitempty"`
+	Cut      bool             `json:"cut,omitempty"`
+	Shown    bool             `json:"shown,omitempty"`
+	Seen     bool             `json:"seen,omitempty"`
+	Answered bool             `json:"answered,omitempty"`
+	Text     string           `json:"text,omitempty"`
+	Count    int              `json:"count,omitempty"`
+
+	agent  *dc.Agent
+	asking bool
+}
+
+func (a *alert) row() phone.Row {
+	it := a.Item
+	r := phone.Row{Machine: a.Machine, Agent: a.agent, Item: &it, Since: it.Since}
+	return r
+}
+
+type keptAlerts struct {
+	Alerts map[string]*alert `json:"alerts"`
+	Quiet  map[string]bool   `json:"quiet,omitempty"`
+}
+
+type notifier struct {
+	b    phone.Backend
+	ui   screen
+	tray tray
+	on   func() bool
+	path string
+
+	mu    sync.Mutex
+	front bool
+	seen  bool
+	kept  keptAlerts
+	saved []byte
+	due   map[string]*mygo.NotificationOptions
+	busy  map[string]bool
+
+	retry time.Duration
+}
+
+func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool) *notifier {
+	n := &notifier{b: b, ui: ui, tray: tr, on: on, path: filepath.Join(dir, "alerts.json"), front: true, retry: time.Second,
+		due: map[string]*mygo.NotificationOptions{}, busy: map[string]bool{}}
+	if data, err := os.ReadFile(n.path); err == nil {
+		_ = json.Unmarshal(data, &n.kept)
+	}
+	if n.kept.Alerts == nil {
+		n.kept.Alerts = map[string]*alert{}
+	}
+	if n.kept.Quiet == nil {
+		n.kept.Quiet = map[string]bool{}
+	}
+	maps.DeleteFunc(n.kept.Alerts, func(_ string, a *alert) bool { return a == nil })
+	for _, a := range n.kept.Alerts {
+		if a.Text != "" && n.keep(a, a.Text, "The app closed before "+a.Machine+" confirmed this text. Look at the pane before you send it again.") {
+			a.Text = ""
+		}
+	}
+	n.mu.Lock()
+	n.saveLocked()
+	n.mu.Unlock()
+	return n
+}
+
+func (n *notifier) watch() {
 	mygo.App.OnNotificationAction(n.action)
+	mygo.App.OnNotificationClick(n.tapped)
 	mygo.App.OnDidBecomeActive(func() { n.setFront(true) })
 	mygo.App.OnDidResignActive(func() { n.setFront(false) })
-	return n
+}
+
+func (n *notifier) saveLocked() {
+	data, err := json.Marshal(n.kept)
+	if err != nil || string(data) == string(n.saved) {
+		return
+	}
+	if err := writeKept(filepath.Dir(n.path), strings.TrimSuffix(filepath.Base(n.path), ".json"), data); err != nil {
+		log.Printf("notify: save: %v", err)
+		return
+	}
+	n.saved = data
 }
 
 func (n *notifier) setFront(front bool) {
@@ -48,217 +131,291 @@ func (n *notifier) setFront(front bool) {
 	go n.sync()
 }
 
+func (n *notifier) flush() {
+	for {
+		n.mu.Lock()
+		id, found := "", false
+		for k := range n.due {
+			if !n.busy[k] {
+				id, found = k, true
+				break
+			}
+		}
+		if !found {
+			n.mu.Unlock()
+			return
+		}
+		o := n.due[id]
+		delete(n.due, id)
+		n.busy[id] = true
+		n.mu.Unlock()
+		var err error
+		if o == nil {
+			n.tray.close(id)
+		} else if err = n.tray.show(*o); err != nil {
+			log.Printf("notify: %v", err)
+		}
+		n.mu.Lock()
+		delete(n.busy, id)
+		if a := n.kept.Alerts[id]; err != nil && a != nil {
+			a.Shown = false
+		}
+		n.mu.Unlock()
+	}
+}
+
+func (n *notifier) hideLocked(id string) { n.due[id] = nil }
+
 func (n *notifier) inFront() bool { return n.front && n.seen }
 
 func noteID(machine, item string) string { return "tuios:" + machine + ":" + item }
 
+const waitingItem = "waiting"
+
+func sameRequest(a, b dc.AttentionItem, cut bool) bool {
+	if a.Kind != b.Kind || a.RequestID != b.RequestID || a.PlanSHA != "" && a.PlanSHA != b.PlanSHA {
+		return false
+	}
+	return cut || a.RequestID != "" || a.Summary == "" || a.Summary == b.Summary
+}
+
+type liveItem struct {
+	machine string
+	item    dc.AttentionItem
+	agent   *dc.Agent
+}
+
 func (n *notifier) sync() {
-	n.syncMu.Lock()
-	defer n.syncMu.Unlock()
-	snap := n.b.Snapshot()
-	want := map[string]phone.Row{}
+	defer n.flush()
 	n.mu.Lock()
-	show := !n.inFront() && n.on()
-	n.mu.Unlock()
-	if show {
-		for _, m := range snap.Machines {
-			for i := range m.State.Items {
-				it := m.State.Items[i]
-				if !appui.NeedsItem(&it) || !appui.Answerable(&it) {
-					continue
-				}
-				var ag *dc.Agent
-				for j := range m.State.Agents {
-					if a := m.State.Agents[j]; a.Session == it.Session && a.Window == it.Window {
-						ag = &a
-					}
-				}
-				want[noteID(m.Name, it.ID)] = phone.Row{Machine: m.Name, Agent: ag, Item: &it, Since: it.Since}
+	defer n.mu.Unlock()
+	defer n.saveLocked()
+	on := n.on()
+	live := map[string]liveItem{}
+	known, fresh := map[string]bool{}, map[string]bool{}
+	for _, m := range n.b.Snapshot().Machines {
+		known[m.Name], fresh[m.Name] = true, m.State.Fresh()
+		for _, it := range m.State.Items {
+			if !fresh[m.Name] || !phone.Alerts(&it) {
+				continue
 			}
+			l := liveItem{machine: m.Name, item: it}
+			for i := range m.State.Agents {
+				if ag := m.State.Agents[i]; it.Window != "" && ag.Session == it.Session && ag.Window == it.Window {
+					l.agent = &ag
+				}
+			}
+			live[noteID(m.Name, it.ID)] = l
 		}
 	}
-	up := map[string]bool{}
-	for _, m := range snap.Machines {
-		up[m.Name] = m.State.Up
-	}
-	var gone []*mygo.Notification
-	var add []mygo.NotificationOptions
-	n.mu.Lock()
-	for id, note := range n.shown {
-		if n.pushed[id] && !up[n.items[id].Machine] && show {
+
+	front := n.inFront()
+	for id, a := range n.kept.Alerts {
+		if a.Count > 0 {
+			if !on || !known[a.Machine] {
+				n.dropLocked(id)
+			}
 			continue
 		}
-		if _, ok := want[id]; !ok {
-			if n.pushed[id] {
-				n.forgetLocked(id)
+		l, open := live[id]
+		switch {
+		case !on || !known[a.Machine]:
+			n.dropLocked(id)
+		case !fresh[a.Machine]:
+		case !open:
+			n.dropLocked(id)
+		case !sameRequest(a.Item, l.item, a.Cut):
+			ended := a.Item.RequestID != "" && l.item.RequestID == "" && a.Item.Kind == l.item.Kind
+			if a.Shown {
+				n.hideLocked(id)
 			}
-			delete(n.pushed, id)
-			gone = append(gone, note)
-			delete(n.shown, id)
-			delete(n.items, id)
+			n.kept.Alerts[id] = &alert{Machine: a.Machine, Item: l.item, Seen: ended}
+		default:
+			if a.Cut {
+				a.Cut, a.Prompt = false, nil
+			}
+			a.Item = l.item
 		}
 	}
-	for id, r := range want {
-		n.items[id] = r
-		if n.shown[id] == nil {
-			add = append(add, n.options(id, r))
+	for machine := range n.kept.Quiet {
+		if !known[machine] {
+			delete(n.kept.Quiet, machine)
 		}
 	}
-	n.mu.Unlock()
-	for _, note := range gone {
-		note.Close()
+	if !on {
+		return
 	}
-	for _, o := range add {
-		note := mygo.NewNotification(o)
-		if err := note.Show(); err != nil {
-			log.Printf("notify: %v", err)
+	waiting := map[string]int{}
+	for _, id := range slices.Sorted(maps.Keys(live)) {
+		l := live[id]
+		a := n.kept.Alerts[id]
+		if a == nil {
+			if !n.seen {
+				continue
+			}
+			a = &alert{Machine: l.machine, Item: l.item}
+			n.kept.Alerts[id] = a
+		}
+		a.agent = l.agent
+		if front {
+			looked, judged := n.ui.OnScreen(l.machine, l.item.ID)
+			if !judged {
+				continue
+			}
+			if looked {
+				if a.Shown {
+					n.hideLocked(id)
+				}
+				a.Seen, a.Shown = true, false
+				continue
+			}
+		}
+		if a.Answered || front && a.Seen {
 			continue
 		}
-		n.mu.Lock()
-		n.shown[o.ID] = note
-		n.mu.Unlock()
+		if n.kept.Quiet[l.machine] {
+			if a.Shown {
+				n.hideLocked(id)
+				a.Shown = false
+			}
+			waiting[l.machine]++
+			continue
+		}
+		if a.Shown || a.asking {
+			continue
+		}
+		if a.Prompt == nil && phone.AlertReads(&a.Item) {
+			a.asking = true
+			go n.read(id, a)
+			continue
+		}
+		n.showLocked(id, a, a.Seen)
+	}
+	for machine := range n.kept.Quiet {
+		if fresh[machine] && (front || n.seen) {
+			n.waitingLocked(machine, waiting[machine], false)
+		}
 	}
 }
 
-func (n *notifier) options(id string, r phone.Row) mygo.NotificationOptions {
-	it := r.Item
-	o := mygo.NotificationOptions{ID: id, Subtitle: r.Session() + " on " + r.Machine, Level: mygo.NotificationTimeSensitive}
-	reply := mygo.NotificationAction{ID: "reply", Title: "Reply", Input: &mygo.NotificationInput{Placeholder: "Tell " + r.Name() + " what to do", Button: "Send"}}
-	if it.Kind == dc.AttentionApproval {
-		title, cmd := phone.Decision(it)
-		o.Title = r.Name() + ": " + title
-		o.Body = cmd
-		if len(it.Risk) > 0 {
-			o.Actions = []mygo.NotificationAction{{ID: "deny", Title: "Deny", Destructive: true, Authenticate: true}}
-			return o
-		}
-		o.Actions = []mygo.NotificationAction{
-			{ID: "allow", Title: "Allow", Authenticate: true},
-			{ID: "deny", Title: "Deny", Destructive: true, Authenticate: true},
-			reply,
-		}
-		return o
+func (n *notifier) read(id string, a *alert) {
+	it := a.Item
+	p, err := n.b.Prompt(a.Machine, it.Session, it.Window)
+	if err == nil && !p.Found {
+		time.Sleep(n.retry)
+		p, err = n.b.Prompt(a.Machine, it.Session, it.Window)
 	}
-	o.Title = r.Name() + " asks"
-	o.Body = it.Summary
-	var choices []string
-	for i, c := range it.Options {
-		if i == 2 {
-			break
-		}
-		choices = append(choices, c)
-		o.Actions = append(o.Actions, mygo.NotificationAction{ID: "choice-" + itoa(i), Title: c, Authenticate: true})
+	n.mu.Lock()
+	a.asking = false
+	if err != nil {
+		p = dc.Prompt{}
+		log.Printf("notify: read %s: %v", id, err)
 	}
-	n.choice[id] = choices
-	o.Actions = append(o.Actions, reply)
-	return o
+	a.Prompt = &p
+	n.mu.Unlock()
+	n.sync()
+}
+
+func (n *notifier) dropLocked(id string) {
+	if a := n.kept.Alerts[id]; a != nil && a.Shown {
+		n.hideLocked(id)
+	}
+	delete(n.kept.Alerts, id)
+}
+
+func (n *notifier) waitingLocked(machine string, count int, loud bool) {
+	id := noteID(machine, waitingItem)
+	a := n.kept.Alerts[id]
+	if count == 0 {
+		if a != nil {
+			n.dropLocked(id)
+		}
+		return
+	}
+	was := 0
+	if a != nil {
+		was = a.Count
+	}
+	if was == count {
+		return
+	}
+	n.due[id] = &mygo.NotificationOptions{ID: id, Title: "Agents need you on " + machine, Level: mygo.NotificationTimeSensitive, Silent: !loud && count < was,
+		Body: fmt.Sprintf("%d %s. Open tuios to answer.", count, plural(count, "request waits", "requests wait"))}
+	n.kept.Alerts[id] = &alert{Machine: machine, Count: count, Shown: true}
+}
+
+func (n *notifier) showLocked(id string, a *alert, silent bool) {
+	r := a.row()
+	al := phone.AlertFor(r, a.Prompt, a.Cut)
+	o := mygo.NotificationOptions{ID: id, Title: al.Title, Body: al.Body, Subtitle: r.Session() + " on " + r.Machine, Silent: silent, Level: mygo.NotificationTimeSensitive}
+	for _, x := range al.Actions {
+		act := mygo.NotificationAction{ID: x.ID, Title: x.Label, Destructive: x.Refuses, Authenticate: true}
+		if x.Hint != "" {
+			act.Destructive, act.Input = false, &mygo.NotificationInput{Placeholder: x.Hint, Button: "Send"}
+		}
+		o.Actions = append(o.Actions, act)
+	}
+	n.due[id], a.Shown = &o, true
 }
 
 func (n *notifier) fromPush(machine string, p pushPayload) {
+	defer n.flush()
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	defer n.saveLocked()
+	on, fresh := n.on(), false
+	for _, m := range n.b.Snapshot().Machines {
+		fresh = fresh || m.Name == machine && m.State.Fresh()
+	}
 	if p.ContentFree {
-		id := "tuios:" + machine + ":waiting"
-		n.mu.Lock()
-		old := n.shown[id]
-		delete(n.shown, id)
-		n.mu.Unlock()
-		if old != nil {
-			old.Close()
+		n.kept.Quiet[machine] = true
+		for id, a := range n.kept.Alerts {
+			if a.Machine == machine && a.Count == 0 && a.Shown {
+				n.hideLocked(id)
+				a.Shown = false
+			}
 		}
-		if p.Count == 0 || !n.on() {
-			return
+		if p.Count == 0 || on && !(n.inFront() && fresh) {
+			n.waitingLocked(machine, p.Count, p.Type == "open")
 		}
-		note := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: "Agents need you on " + machine,
-			Body: fmt.Sprintf("%d %s. Open tuios to answer.", p.Count, plural(p.Count, "item waits", "items wait")), Level: mygo.NotificationTimeSensitive})
-		if err := note.Show(); err != nil {
-			log.Printf("notify: %v", err)
-			return
-		}
-		n.mu.Lock()
-		n.shown[id], n.pushed[id] = note, true
-		n.mu.Unlock()
 		return
+	}
+	if n.kept.Quiet[machine] {
+		delete(n.kept.Quiet, machine)
+		n.waitingLocked(machine, 0, false)
 	}
 	id := noteID(machine, p.ID)
 	if p.Type == "close" {
-		n.mu.Lock()
-		old := n.shown[id]
-		delete(n.shown, id)
-		delete(n.items, id)
-		delete(n.pushed, id)
-		n.forgetLocked(id)
-		n.mu.Unlock()
-		if old == nil {
-			old = mygo.NewNotification(mygo.NotificationOptions{ID: id})
+		n.hideLocked(id)
+		delete(n.kept.Alerts, id)
+		return
+	}
+	if p.Type != "open" || !on || n.inFront() && fresh {
+		return
+	}
+	it := dc.AttentionItem{ID: p.ID, Kind: p.Kind, Host: p.Host, Session: p.Session, Window: p.Window, Harness: p.Harness, Name: p.Name,
+		Summary: p.Summary, Risk: p.Risk, RequestID: p.RequestID, HeldEdit: p.HeldEdit, Options: p.Options, Since: time.Now().UnixNano()}
+	if !phone.Alerts(&it) {
+		return
+	}
+	it.Summary = cmp.Or(it.Summary, p.Question)
+	if p.PlanHead != "" {
+		it.Summary = p.PlanHead
+	}
+	a := n.kept.Alerts[id]
+	if a != nil && sameRequest(a.Item, it, a.Cut || p.Truncated || p.PlanHead != "") {
+		return
+	}
+	next := &alert{Machine: machine, Item: it, Cut: p.Truncated}
+	if phone.AlertReads(&it) {
+		pr := dc.Prompt{Found: p.PromptID != "", PromptID: p.PromptID, Message: p.Question, Actions: p.Actions}
+		for _, c := range p.Choices {
+			pr.Options = append(pr.Options, dc.PromptOption{N: c.N, Label: c.Label})
 		}
-		old.Close()
-		return
+		next.Prompt = &pr
 	}
-	n.mu.Lock()
-	_, shown := n.shown[id]
-	front, pushed := n.inFront(), n.pushed[id]
-	n.mu.Unlock()
-	if p.Type != "open" || front || !n.on() || (shown && !pushed) {
-		return
-	}
-	it := dc.AttentionItem{ID: p.ID, Kind: p.Kind, Session: p.Session, Window: p.Window, Harness: p.Harness, Name: p.Name,
-		Summary: p.Summary, Risk: p.Risk, RequestID: p.RequestID, Options: p.Options}
-	if it.Summary == "" {
-		it.Summary = cmp.Or(p.Question, p.PlanHead)
-	}
-	r := phone.Row{Machine: machine, Item: &it, Since: time.Now().UnixNano()}
-	n.mu.Lock()
-	o := n.options(id, r)
-	n.mu.Unlock()
-	note := mygo.NewNotification(o)
-	if err := note.Show(); err != nil {
-		log.Printf("notify: %v", err)
-		return
-	}
-	n.mu.Lock()
-	n.shown[id], n.items[id], n.pushed[id] = note, r, true
-	n.keepLocked(id, r)
-	n.mu.Unlock()
-}
-
-type keptRow struct {
-	Machine string           `json:"machine"`
-	Item    dc.AttentionItem `json:"item"`
-	Choices []string         `json:"choices,omitempty"`
-}
-
-func (n *notifier) keptLocked() map[string]keptRow {
-	kept := map[string]keptRow{}
-	if n.dir == "" {
-		return kept
-	}
-	if data, err := os.ReadFile(filepath.Join(n.dir, "pushed.json")); err == nil {
-		_ = json.Unmarshal(data, &kept)
-	}
-	return kept
-}
-
-func (n *notifier) writeKeptLocked(kept map[string]keptRow) {
-	if n.dir == "" {
-		return
-	}
-	data, _ := json.Marshal(kept)
-	if err := os.WriteFile(filepath.Join(n.dir, "pushed.json"), data, 0o600); err != nil {
-		log.Printf("notify: save: %v", err)
-	}
-}
-
-func (n *notifier) keepLocked(id string, r phone.Row) {
-	kept := n.keptLocked()
-	kept[id] = keptRow{Machine: r.Machine, Item: *r.Item, Choices: n.choice[id]}
-	n.writeKeptLocked(kept)
-}
-
-func (n *notifier) forgetLocked(id string) {
-	kept := n.keptLocked()
-	if _, ok := kept[id]; ok {
-		delete(kept, id)
-		n.writeKeptLocked(kept)
-	}
+	n.kept.Alerts[id] = next
+	n.showLocked(id, next, a != nil && a.Item.RequestID != "" && it.RequestID == "")
 }
 
 func plural(n int, one, many string) string {
@@ -268,78 +425,91 @@ func plural(n int, one, many string) string {
 	return many
 }
 
-func itoa(i int) string {
-	return string(rune('0' + i))
+func (n *notifier) keep(a *alert, text, why string) bool {
+	err := n.ui.KeepUnsent(a.row(), text, why)
+	if err != nil {
+		log.Printf("notify: keep the text: %v", err)
+	}
+	return err == nil
+}
+
+func (n *notifier) tapped(id string) {
+	n.mu.Lock()
+	a := n.kept.Alerts[id]
+	var r phone.Row
+	if a != nil {
+		a.Seen = true
+		if r = a.row(); a.Count > 0 {
+			r.Item = nil
+			delete(n.kept.Alerts, id)
+		}
+		n.saveLocked()
+	}
+	n.mu.Unlock()
+	if a == nil {
+		for _, m := range n.b.Snapshot().Machines {
+			if item, ok := strings.CutPrefix(id, noteID(m.Name, "")); ok && item != waitingItem {
+				r = phone.Row{Machine: m.Name, Item: &dc.AttentionItem{ID: item}}
+			}
+		}
+	}
+	n.ui.OpenAlert(r)
 }
 
 func (n *notifier) action(id, action, text string) {
+	text = strings.TrimSpace(text)
 	n.mu.Lock()
-	r, ok := n.items[id]
-	choices := n.choice[id]
-	if !ok {
-		if k, found := n.keptLocked()[id]; found {
-			it := k.Item
-			r, ok, choices = phone.Row{Machine: k.Machine, Item: &it}, true, k.Choices
-		}
-	}
-	n.mu.Unlock()
-	if !ok || r.Item == nil {
-		log.Printf("notify: %s for an item no longer shown", action)
-		return
-	}
-	it := *r.Item
-	go func() {
-		var err error
-		for try := 0; try < 20; try++ {
-			if err = n.run(r, it, choices, action, text); err == nil {
-				break
-			}
-			time.Sleep(time.Second)
-		}
-		if err != nil {
-
-			log.Printf("notify: %s on %s: %v", action, id, err)
-			note := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: r.Name(), Body: "Not sent: " + err.Error(), Level: mygo.NotificationPassive})
-			_ = note.Show()
+	a := n.kept.Alerts[id]
+	if a == nil || a.Answered {
+		n.mu.Unlock()
+		log.Printf("notify: %s for a request that is closed or answered", action)
+		if text == "" {
 			return
 		}
-		log.Printf("notify: %s on %s sent", action, id)
-		n.mu.Lock()
-		note := n.shown[id]
-		delete(n.shown, id)
-		n.forgetLocked(id)
-		n.mu.Unlock()
-		if note == nil {
-			note = mygo.NewNotification(mygo.NotificationOptions{ID: id})
+		if a == nil || !n.keep(a, text, "You answered this request already.") {
+			n.say(id, "Not sent", "The request is closed. Your text: "+text)
 		}
-		note.Close()
+		return
+	}
+	a.Answered, a.Shown, a.Text = true, true, text
+	n.saveLocked()
+	r, p, cut := a.row(), a.Prompt, a.Cut
+	n.mu.Unlock()
+	go func() {
+		n.say(id, r.Name(), "Sending your answer")
+		var err error
+		for try := 0; try < 20; try++ {
+			if err = phone.AnswerAlert(n.b, r, p, cut, action, text); err == nil || !phone.CanRetry(err) {
+				break
+			}
+			time.Sleep(n.retry)
+		}
+		if err == nil {
+			log.Printf("notify: %s on %s sent", action, id)
+			n.mu.Lock()
+			a.Text, a.Shown = "", false
+			n.hideLocked(id)
+			n.saveLocked()
+			n.mu.Unlock()
+			n.flush()
+			return
+		}
+		log.Printf("notify: %s on %s: %v", action, id, err)
+		body := phone.AnswerWords(r.Machine, err)
+		if text != "" && n.keep(a, text, body) {
+			body += " Your text is in the Inbox."
+			n.mu.Lock()
+			a.Text = ""
+			n.saveLocked()
+			n.mu.Unlock()
+		}
+		n.say(id, r.Name(), body)
 	}()
 }
 
-func (n *notifier) run(r phone.Row, it dc.AttentionItem, choices []string, action, text string) error {
-	switch {
-	case action == "allow":
-		return n.b.Approve(r.Machine, it, false)
-	case action == "deny":
-		return n.b.Deny(r.Machine, it, "")
-	case action == "reply" && strings.TrimSpace(text) != "":
-		if it.Kind == dc.AttentionApproval {
-			return n.b.Deny(r.Machine, it, text)
-		}
-		return n.reply(r, text)
-	case strings.HasPrefix(action, "choice-"):
-		i := int(action[len("choice-")] - '0')
-		if i >= 0 && i < len(choices) {
-			return n.reply(r, choices[i])
-		}
-	}
-	return nil
-}
-
-func (n *notifier) reply(r phone.Row, text string) error {
-	ag := dc.Agent{Session: r.Item.Session, Window: r.Item.Window}
-	if r.Agent != nil {
-		ag = *r.Agent
-	}
-	return n.b.Reply(r.Machine, ag, text)
+func (n *notifier) say(id, title, body string) {
+	n.mu.Lock()
+	n.due[id] = &mygo.NotificationOptions{ID: id, Title: title, Body: body, Level: mygo.NotificationPassive}
+	n.mu.Unlock()
+	n.flush()
 }

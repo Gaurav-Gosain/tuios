@@ -46,14 +46,13 @@ func (p *PTY) refreshRemoteCwdOnOutput() {
 }
 
 func closeDaemonLogFile() {
-	daemonLogMu.Lock()
-	defer daemonLogMu.Unlock()
-	if daemonLogFH != nil {
-		_ = daemonLogFH.Close()
-		daemonLogFH = nil
+	if s := daemonLog.Swap(nil); s != nil {
+		s.mu.Lock()
+		s.stopping = true
+		s.signal()
+		s.mu.Unlock()
+		<-s.done
 	}
-	daemonLogPath = ""
-	daemonLogSize = 0
 }
 
 func (d *Daemon) uploadBytes() int {

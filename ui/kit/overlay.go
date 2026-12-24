@@ -21,25 +21,36 @@ var (
 // it. The zero value is closed.
 type Overlay struct {
 	p      motion.Presence
+	span   motion.Span
 	opened bool
+	still  bool
 	last   time.Time
 }
 
 func (o *Overlay) now() time.Time { return o.last }
 
-// Open shows the overlay from now.
-func (o *Overlay) Open(now time.Time) {
-	if o.p.Dur == 0 {
-		o.p.Dur = motion.Fast
-		o.p.Ease = motion.OutCubic
+// Open shows the overlay from now, with the popover motion.
+func (o *Overlay) Open(now time.Time) { o.open(now, motion.PopoverSpan) }
+
+func (o *Overlay) open(now time.Time, s motion.Span) {
+	o.span = s
+	switch {
+	case o.still:
+		o.p = motion.Presence{}
+	case o.p.Dur != s.In:
+		o.p = s.Presence()
 	}
 	o.opened = true
 	o.p.Show(now)
 }
 
-// Close starts the exit motion. Visible stays true until it ends.
+// Close starts the exit motion. Visible stays true until it ends. With
+// motion off the overlay goes at once.
 func (o *Overlay) Close(now time.Time) {
 	o.opened = false
+	if o.still {
+		o.p = motion.Presence{}
+	}
 	o.p.Hide(now)
 }
 
@@ -52,18 +63,14 @@ func (o *Overlay) Visible(now time.Time) bool { return o.opened || o.p.Visible(n
 
 func (o *Overlay) frame(f *ui.Frame) motion.Frame {
 	o.last = f.Now
+	o.still = f.Motion == motion.Off
 	if t, ok := o.p.Next(f.Now); ok {
 		f.Wake(t)
 	}
 	if !o.p.Visible(f.Now) && o.opened {
 		return motion.Frame{Pos: 1, Alpha: 1}
 	}
-	v := o.p.Value(f.Now)
-	m := f.Motion.Mover(v)
-	if f.Motion == motion.Full {
-		m.Alpha = min(1, v*1.5)
-	}
-	return m
+	return f.Motion.Mover(o.p.Value(f.Now))
 }
 
 func rise(m motion.Frame) int {
@@ -74,21 +81,30 @@ func rise(m motion.Frame) int {
 }
 
 func surface(f *ui.Frame, r cell.Rect) ui.Ctx {
-	return raise(f, r, true)
+	return raiseCard(f, r, true, true)
 }
 
 func raise(f *ui.Frame, r cell.Rect, shadow bool) ui.Ctx {
+	return raiseCard(f, r, shadow, false)
+}
+
+func raiseCard(f *ui.Frame, r cell.Rect, shadow, solid bool) ui.Ctx {
 	if f.Flat() {
 		f.Float()
 		return Card(f, r, token.Overlay)
 	}
-	prev := f.On(token.Overlay, 0)
+	prev := f.On(floatGround(f.Look), 0)
 	st := f.Style(ui.Surface, 0)
 	f.Fill(r, st)
-	floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
-	if shadow {
+	switch {
+	case f.Look.Framed():
+		drawFrame(f, r)
+		f.Float()
+	case shadow:
+		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg, solid)
 		f.Shadow(r)
-	} else {
+	default:
+		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg, solid)
 		f.Float()
 	}
 	f.Clip(r)
@@ -99,11 +115,55 @@ func panel(f *ui.Frame, r cell.Rect) ui.Ctx {
 	if f.Flat() {
 		return Card(f, r, token.Overlay)
 	}
-	prev := f.On(token.Overlay, 0)
+	prev := f.On(floatGround(f.Look), 0)
 	st := f.Style(ui.Surface, 0)
 	f.Fill(r, st)
-	floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg)
+	if f.Look.Framed() {
+		drawFrame(f, r)
+	} else {
+		floatLips(f, r, f.Buf.Tab.StyleOf(st).Bg, false)
+	}
 	return prev
+}
+
+// LookGround is the ground a floating part draws on in look l: the overlay
+// level for the zero look, else the ground l.Surface steps up the ramp, or
+// the sunken well for a negative lift.
+func LookGround(l token.Look) token.Ground {
+	if l == (token.Look{}) {
+		return token.Overlay
+	}
+	switch {
+	case l.Surface < 0:
+		return token.Sunken
+	case l.Surface == 0:
+		return token.Canvas
+	case l.Surface == 1:
+		return token.Surface
+	case l.Surface == 2:
+		return token.Raised
+	}
+	return token.Overlay
+}
+
+func floatGround(l token.Look) token.Ground {
+	if l.Framed() {
+		return LookGround(l)
+	}
+	return token.Overlay
+}
+
+func lookRule(f *ui.Frame) (rune, bool) {
+	switch f.Look.Rule {
+	case token.RuleBlank:
+		return ' ', false
+	case token.RuleDashed:
+		if f.Glyph.Rule < 0x80 {
+			return f.Glyph.Rule, true
+		}
+		return '╌', true
+	}
+	return f.Glyph.Rule, true
 }
 
 func lipBelow(f *ui.Frame, r cell.Rect, fill cell.Color) {
@@ -118,7 +178,7 @@ func lipBelow(f *ui.Frame, r cell.Rect, fill cell.Color) {
 	}
 }
 
-func floatLips(f *ui.Frame, r cell.Rect, fill cell.Color) {
+func floatLips(f *ui.Frame, r cell.Rect, fill cell.Color, solid bool) {
 	tab := f.Buf.Tab
 	top, bot := f.Glyph.LipTop, f.Glyph.LipBottom
 	for _, e := range [2]struct {
@@ -128,11 +188,27 @@ func floatLips(f *ui.Frame, r cell.Rect, fill cell.Color) {
 		if e.y < 0 || e.y >= f.Buf.H {
 			continue
 		}
+		if solid && glyphsIn(f.Buf, e.y, max(r.X, 0), min(r.X+r.W, f.Buf.W)) {
+			st := tab.Style(cell.Style{Bg: fill})
+			for x := max(r.X, 0); x < r.X+r.W && x < f.Buf.W; x++ {
+				f.Buf.Set(x, e.y, cell.Cell{Rune: ' ', Width: 1, Style: st})
+			}
+			continue
+		}
 		for x := max(r.X, 0); x < r.X+r.W && x < f.Buf.W; x++ {
 			under := tab.StyleOf(f.Buf.At(x, e.y).Style).Bg
 			f.Buf.Set(x, e.y, cell.Cell{Rune: uint32(e.g), Width: 1, Style: tab.Style(cell.Style{Fg: fill, Bg: under})})
 		}
 	}
+}
+
+func glyphsIn(b *cell.Buffer, y, x0, x1 int) bool {
+	for _, c := range b.Row(y)[x0:max(x0, x1)] {
+		if c.Rune != ' ' && c.Rune != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func cursorState(f *ui.Frame) token.State {
@@ -147,9 +223,28 @@ func itemRow(f *ui.Frame, x, y, w int, st token.State) {
 		x, w = x+1, w-2
 	}
 	f.Fill(cell.Rect{X: x, Y: y, W: w, H: 1}, f.Style(overlayRow, st))
-	if st&token.Selected != 0 && st&token.Focused != 0 {
+	if st&token.Selected == 0 || st&token.Focused == 0 {
+		return
+	}
+	switch f.Look.Select {
+	case token.SelectFill, token.SelectText:
+	case token.SelectPill:
+		pillEnds(f, x, y, w, st)
+	default:
 		f.Set(x, y, f.Glyph.Bar, f.Style(overlayBar, st))
 	}
+}
+
+func pillEnds(f *ui.Frame, x, y, w int, st token.State) {
+	if f.Flat() || w < 3 || f.Glyph.CapL == ' ' {
+		return
+	}
+	row := f.Buf.Tab.StyleOf(f.Style(overlayRow, st))
+	cap := row
+	cap.Fg, cap.Bg, cap.Attrs = row.Bg, f.Buf.Tab.StyleOf(f.Style(ui.Surface, 0)).Bg, 0
+	s := f.Buf.Tab.Style(cap)
+	f.Set(x, y, f.Glyph.CapL, s)
+	f.Set(x+w-1, y, f.Glyph.CapR, s)
 }
 
 func focusRing(f *ui.Frame, r cell.Rect) {
@@ -184,54 +279,21 @@ func unsafeString(b []byte) string {
 }
 
 type fader struct {
-	snap []cell.Cell
-	r    cell.Rect
+	l  ui.Layer
+	on bool
 }
 
 func (fd *fader) begin(f *ui.Frame, r cell.Rect, alpha float64) bool {
-	fd.r = r.Intersect(cell.Rect{W: f.Buf.W, H: f.Buf.H})
-	if alpha >= 1 || fd.r.Empty() || f.Theme.Depth() >= token.Color16 {
-		fd.r = cell.Rect{}
-		return false
+	fd.on = alpha < 1
+	if fd.on {
+		fd.l = f.Layer(r)
 	}
-	fd.snap = fd.snap[:0]
-	for y := fd.r.Y; y < fd.r.Y+fd.r.H; y++ {
-		fd.snap = append(fd.snap, f.Buf.Row(y)[fd.r.X:fd.r.X+fd.r.W]...)
-	}
-	return true
+	return fd.on
 }
 
 func (fd *fader) end(f *ui.Frame, alpha float64) {
-	if fd.r.Empty() {
-		return
-	}
-	tab := f.Buf.Tab
-	ink := f.Theme.Shown(f.Theme.Ink(token.Canvas, 0).Fg.Color)
-	cv := f.Theme.Shown(f.Theme.Fill(token.Canvas, 0).Bg)
-	i := 0
-	for y := fd.r.Y; y < fd.r.Y+fd.r.H; y++ {
-		row := f.Buf.Row(y)
-		for x := fd.r.X; x < fd.r.X+fd.r.W; x++ {
-			was, now := fd.snap[i], row[x]
-			i++
-			if was == now {
-				continue
-			}
-			a, b := tab.StyleOf(was.Style), tab.StyleOf(now.Style)
-			out := b
-			out.Bg = blend(f, a.Bg, b.Bg, alpha, cv)
-			if was.Rune == now.Rune && was.Width == now.Width && was.Flags == now.Flags {
-				out.Fg = blend(f, a.Fg, b.Fg, alpha, ink)
-			} else if alpha < 0.5 && !was.IsBlank() {
-				out.Fg = blend(f, a.Fg, b.Bg, alpha*2, ink)
-				now.Rune, now.Width, now.Flags = was.Rune, was.Width, was.Flags
-			} else {
-				out.Fg = blend(f, a.Bg, b.Fg, alpha, ink)
-			}
-			now.Style = tab.Style(out)
-			row[x] = now
-		}
-		f.Buf.Touch(y)
+	if fd.on {
+		f.Blend(fd.l, alpha)
 	}
 }
 

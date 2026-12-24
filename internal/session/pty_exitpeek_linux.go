@@ -13,6 +13,30 @@ const canPeekExit = true
 func peekExit(pid int) error {
 	var info unix.Siginfo
 	for {
+		err := unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOWAIT|unix.WNOHANG, nil)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if info.Signo != 0 {
+			return nil
+		}
+		break
+	}
+	if mux := sharedEpollMux(); mux != nil {
+		if fd, err := unix.PidfdOpen(pid, 0); err == nil {
+			_ = mux.waitFD(fd)
+			_ = unix.Close(fd)
+		}
+	}
+	return blockingPeekExit(pid)
+}
+
+func blockingPeekExit(pid int) error {
+	var info unix.Siginfo
+	for {
 		err := unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOWAIT, nil)
 		if errors.Is(err, unix.EINTR) {
 			continue
@@ -22,15 +46,21 @@ func peekExit(pid int) error {
 }
 
 func waitForeignExit(pid int) (code, sig int) {
-	fd, err := unix.PidfdOpen(pid, 0)
+	return waitForeignPID(pid, unix.PidfdOpen)
+}
+
+func waitForeignPID(pid int, open func(int, int) (int, error)) (code, sig int) {
+	fd, err := open(pid, 0)
 	if err != nil {
 		return -1, 0
 	}
 	defer func() { _ = unix.Close(fd) }()
-	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}} //nolint:gosec // a descriptor number
-	for {
-		if _, err := unix.Poll(fds, -1); !errors.Is(err, unix.EINTR) {
-			break
+	if mux := sharedEpollMux(); mux == nil || mux.waitFD(fd) != nil {
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}} //nolint:gosec // a descriptor number
+		for {
+			if _, err := unix.Poll(fds, -1); !errors.Is(err, unix.EINTR) {
+				break
+			}
 		}
 	}
 	return pidfdExitStatus(fd, foreignReapWait)

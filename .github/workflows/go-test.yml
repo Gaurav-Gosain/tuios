@@ -316,8 +316,8 @@ jobs:
     # file, the job object of the opencode export, the choice between a
     # conpty.dll beside tuios.exe and the inbox ConPTY, the host capability
     # probe on a console, the web daemon E2E tests, tuios.exe itself on a
-    # console with TERM unset, and the process reader agent detection reads a
-    # pane's foreground with.
+    # console with TERM unset, the process reader agent detection reads a
+    # pane's foreground with, and the junction check of internal/pathroot.
     # The whole suite has never run on Windows and does not run here: of
     # internal/session, internal/app and cmd/tuios only the tests the steps
     # below name run.
@@ -332,7 +332,7 @@ jobs:
           cache-id: tests
 
       - name: Test
-        run: go test -count=1 -timeout 10m ./internal/shimlink/ ./internal/herdrplugin/ ./internal/stopevent/ ./internal/herdrcli/ ./cmd/tuios-web/
+        run: go test -count=1 -timeout 10m ./internal/daemonsock/ ./internal/pathroot/ ./internal/shimlink/ ./internal/herdrplugin/ ./internal/stopevent/ ./internal/herdrcli/ ./cmd/tuios-web/
 
       - name: Test the foreground reader of agent detection
         # Windows has no process groups, so agent detection picks a pane's

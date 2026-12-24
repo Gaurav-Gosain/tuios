@@ -169,4 +169,9 @@ const (
 	// link, and only one that names it in types.
 	EventPluginUI   = "plugin-ui"
 	EventSubscribed = "subscribed" // subscribe ack result type
+	// EventSubscriptionEnded is the last line of a stream whose caller may not
+	// subscribe any more. Reason is a code and Body is the sentence for the
+	// person. The daemon closes the connection after it. It always comes when
+	// it applies, so types does not take it.
+	EventSubscriptionEnded = "subscription-ended"
 )

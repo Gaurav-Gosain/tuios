@@ -1,4 +1,5 @@
 # harness: claude-code
+# waits: 1 background shell
 # want: needs_input
 # how: measured. The bottom of two Claude Code panes held by this form on
 # 2026-11-08 (auto mode on), from capture-pane. The form is drawn over the input

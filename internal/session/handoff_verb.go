@@ -71,6 +71,7 @@ func (d *Daemon) verbDaemonUpgrade(cs *connState, params json.RawMessage) (any, 
 		return nil, upgradeRefusal(err)
 	}
 	cs.takeover = func(*bufio.Reader) { LogError("Live upgrade: %v", run.commit()) }
+	cs.abandon = run.callerLeft
 	return map[string]any{
 		"type":           "daemon_upgrading",
 		"pid":            os.Getpid(),

@@ -18,13 +18,5 @@ const (
 )
 
 func getDefaultHelpKeybinds() map[string][]string {
-	return map[string][]string{
-		ActionHelpNext:       {"ctrl+alt+right"},
-		ActionHelpPrev:       {"ctrl+alt+left"},
-		ActionHelpDeeper:     {"ctrl+alt+down"},
-		ActionHelpShallower:  {"ctrl+alt+up"},
-		ActionHelpScrollUp:   {"ctrl+alt+pgup"},
-		ActionHelpScrollDown: {"ctrl+alt+pgdown"},
-		ActionHelpKeys:       {"alt+shift+h"},
-	}
+	return parseKeybindTable("help_next\tctrl+alt+right\nhelp_prev\tctrl+alt+left\nhelp_deeper\tctrl+alt+down\nhelp_shallower\tctrl+alt+up\nhelp_scroll_up\tctrl+alt+pgup\nhelp_scroll_down\tctrl+alt+pgdown\nhelp_keys\talt+shift+h")
 }

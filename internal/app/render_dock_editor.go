@@ -104,14 +104,14 @@ func (m *OS) dockEditorLine(row dockEditorRow, selected bool, bg color.Color, pa
 }
 
 func editorHeaderRow(label, sep string, bg color.Color, pal chromekit.Palette, width int) string {
-	head := overlay.Style(bg).Foreground(pal.FgMute).Bold(true).Render("  " + label)
+	head := overlay.BoldText(bg, pal.FgMute, true, "  "+label)
 	rule := max(width-lipgloss.Width(head)-1, 0)
-	return head + overlay.Style(bg).Foreground(chromekit.Structure(bg)).Render(" "+strings.Repeat(sep, rule))
+	return head + overlay.Text(bg, chromekit.Structure(bg), " "+strings.Repeat(sep, rule))
 }
 
 func editorEmptyRow(selected bool, bg color.Color, pal chromekit.Palette) string {
-	return overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(listMarker(selected)) +
-		overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render("nothing here")
+	return overlay.BoldText(bg, pal.Accent, true, listMarker(selected)) +
+		overlay.ColorStyle(bg, pal.FgMute).Italic(true).Render("nothing here")
 }
 
 func editorItemRow(name, tail string, nameColor, tailInk color.Color, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
@@ -119,13 +119,13 @@ func editorItemRow(name, tail string, nameColor, tailInk color.Color, selected b
 	if tail != "" {
 		tailW = lipgloss.Width(tail) + kitColumnGap
 	}
-	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(listMarker(selected)) +
-		overlay.Style(bg).Foreground(nameColor).Bold(selected).Render(overlay.Truncate(name, max(width-2-tailW, 1)))
+	left := overlay.BoldText(bg, pal.Accent, true, listMarker(selected)) +
+		overlay.BoldText(bg, nameColor, selected, overlay.Truncate(name, max(width-2-tailW, 1)))
 	if tail == "" {
 		return left
 	}
 	gap := max(width-lipgloss.Width(left)-lipgloss.Width(tail), kitColumnGap)
-	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + overlay.Style(bg).Foreground(tailInk).Render(tail)
+	return left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + overlay.Text(bg, tailInk, tail)
 }
 
 func listMarker(selected bool) string {

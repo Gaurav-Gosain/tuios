@@ -1,0 +1,22 @@
+  Creating ─────────────────────────────────────────────────────────────────────
+  ─────────────────────────────── Bash command Create a sample file
+  ⎿  $ touch a.txt
+
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ │ Create
+ │ ────────────────────────────────────────────────────────────────────────────
+ │ ────────────────────────
+ │ Bash command
+ │ Create a sample file
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ touch a.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to
+      /home/sample/.cache/local-tem/sample-work/rec/work from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ tab to amend · esc to cancel

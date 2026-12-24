@@ -107,9 +107,7 @@ func TestColourPickerRecolorsTheBorderOnScreen(t *testing.T) {
 
 	openSettings(t, term)
 	clickSettingsRow(t, term, "Focused border color")
-	if err := term.WaitForText("focused border color", uiTimeout); err != nil {
-		t.Fatalf("the colour picker did not open: %v\n%s", err, term.Snapshot())
-	}
+	waitColourPicker(t, term, "Focused border color")
 
 	if err := term.SendKeys(tuitest.Tab); err != nil {
 		t.Fatalf("tab to the hex field: %v", err)
@@ -144,9 +142,7 @@ func TestColourPickerRecolorsTheBorderOnScreen(t *testing.T) {
 
 	openSettings(t, term)
 	clickSettingsRow(t, term, "Focused border color")
-	if err := term.WaitForText("focused border color", uiTimeout); err != nil {
-		t.Fatalf("the picker did not reopen: %v\n%s", err, term.Snapshot())
-	}
+	waitColourPicker(t, term, "Focused border color")
 	if err := term.SendKeys("x"); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
@@ -176,9 +172,7 @@ func TestTintPickerOffersItsKeywords(t *testing.T) {
 
 	openSettings(t, term)
 	clickSettingsRow(t, term, "Scrollbar tint")
-	if err := term.WaitForText("scrollbar tint", uiTimeout); err != nil {
-		t.Fatalf("the tint's picker did not open: %v\n%s", err, term.Snapshot())
-	}
+	waitColourPicker(t, term, "Scrollbar tint")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return screenHas(s, "quiet", "border", "muted")
 	}, uiTimeout); err != nil {

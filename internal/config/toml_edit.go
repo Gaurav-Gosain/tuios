@@ -465,7 +465,7 @@ func shadowEntry(m map[string]any, path []string) {
 		setPath(m, arrPath, append(slices.Clone(arr), tomb))
 		return
 	}
-	setPath(m, arrPath, slices.Insert(slices.Clone(arr), at, any(tomb)))
+	setPath(m, arrPath, sortx.Insert(slices.Clone(arr), at, any(tomb)))
 }
 
 func tombstoneFor(seg string) map[string]any {

@@ -22,6 +22,8 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cell"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ttymode"
 )
 
 // Screen is one terminal's view of the frames written to it. Its methods run
@@ -52,6 +54,9 @@ type Screen struct {
 	console  *os.File
 	restore  func()
 	released bool
+	lent     bool
+	saved    ttymode.Mode
+	handed   *Handed
 
 	environ   []string
 	profile   colorprofile.Profile
@@ -72,6 +77,9 @@ type Output struct {
 	// and back while it is released and when it is closed, as Bubble Tea
 	// does for its input when it runs a renderer.
 	Console *os.File
+	// Handed is the terminal as the window before this one left it, nil when
+	// this Screen is the first.
+	Handed *Handed
 }
 
 // New makes the Screen for a terminal reached through out. environ is the
@@ -80,7 +88,11 @@ type Output struct {
 func New(out io.Writer, environ []string, profile colorprofile.Profile, o Output) *Screen {
 	s := &Screen{out: newWriter(out), console: o.Console,
 		environ: environ, profile: profile, output: o}
+	s.handed, s.saved = o.Handed, ttymode.Get(o.Console)
 	s.restore = makeRaw(o.Console)
+	if o.Handed != nil && o.Handed.Mode != "" {
+		s.saved, s.restore = o.Handed.Mode, s.restoreFirst
+	}
 	s.cf = newCellFrame(encoderCaps(environ, o, profile))
 	s.query = shouldQuerySync(environ)
 	return s
@@ -127,7 +139,11 @@ func (s *Screen) start() {
 		return
 	}
 	s.started = true
-	s.pre.WriteString(ansi.SetModeAltScreenSaveCursor)
+	if s.handed != nil {
+		s.startHanded(s.handed)
+	} else {
+		s.pre.WriteString(ansi.SetModeAltScreenSaveCursor)
+	}
 	if s.query {
 		s.pre.WriteString(ansi.RequestModeSynchronizedOutput + ansi.RequestModeUnicodeCore)
 	}
@@ -149,7 +165,7 @@ func (s *Screen) Frame(buf *cell.Buffer) bool {
 // Only the marked rows, and those of frames not yet written, are compared
 // with the frame shown.
 func (s *Screen) FrameRows(buf *cell.Buffer, rows []bool) bool {
-	if s.closed || s.released {
+	if s.off() {
 		return false
 	}
 	s.staged = buf
@@ -198,7 +214,7 @@ func (s *Screen) FrameString(content string, w, h int) bool {
 // framed says a frame was composed for it: that write goes out even when
 // empty, because the writer behind it may owe graphics to a frame write.
 func (s *Screen) Flush(v tea.View, framed bool) {
-	if s.closed || s.released {
+	if s.off() {
 		return
 	}
 	keep := v
@@ -212,7 +228,7 @@ func (s *Screen) Flush(v tea.View, framed bool) {
 // Tea's flush message), so everything composed before it goes out in one
 // write.
 func (s *Screen) Commit() {
-	if s.closed || s.released || s.view == nil {
+	if s.off() || s.view == nil {
 		return
 	}
 	v := s.view
@@ -225,7 +241,32 @@ func (s *Screen) Commit() {
 		s.diff(buf)
 		s.staged = nil
 	}
-	lv := s.last
+	last, took := s.last, s.handed
+	if took != nil {
+		last = staleView(v)
+		s.handed = nil
+	}
+	out := s.encode(s.pre.Bytes(), last, v, took != nil)
+	if took != nil {
+		out = endHanded(out)
+	}
+	switch {
+	case s.out.over(len(out)):
+		s.cf.enc.Invalidate()
+		s.out.replace(s.encode([]byte(ansi.SetModeAltScreenSaveCursor), staleView(v), v, true))
+	case len(out) > 0 || s.framed:
+		s.out.enqueue(out)
+	}
+	s.pre.Reset()
+	s.framed = false
+	s.last = v
+	s.view = nil
+	if took != nil && took.Drawn != nil {
+		took.Drawn()
+	}
+}
+
+func (s *Screen) encode(pre []byte, lv, v *tea.View, force bool) []byte {
 	first := lv == nil
 	var modes, post bytes.Buffer
 	writeModes(&modes, lv, v)
@@ -241,7 +282,7 @@ func (s *Screen) Commit() {
 
 	didShow := !first && lv.Cursor != nil
 	show := v.Cursor != nil
-	change := first || didShow != show
+	change := first || force || didShow != show
 	around := !s.syncd && s.body.Len() > 0 && show && didShow
 	if (change && !show) || around {
 		modes.WriteString(ansi.ResetModeTextCursorEnable)
@@ -250,19 +291,40 @@ func (s *Screen) Commit() {
 		post.WriteString(ansi.SetModeTextCursorEnable)
 	}
 
-	out := make([]byte, 0, s.pre.Len()+modes.Len()+s.body.Len()+post.Len())
-	out = append(out, s.pre.Bytes()...)
+	out := make([]byte, 0, len(pre)+modes.Len()+s.body.Len()+post.Len())
+	out = append(out, pre...)
 	out = append(out, modes.Bytes()...)
 	out = append(out, s.body.Bytes()...)
 	out = append(out, post.Bytes()...)
-	if len(out) > 0 || s.framed {
-		s.out.enqueue(out)
-	}
-	s.pre.Reset()
 	s.body.Reset()
-	s.framed = false
-	s.last = v
-	s.view = nil
+	return out
+}
+
+type staleColor struct{}
+
+func (staleColor) RGBA() (r, g, b, a uint32) { return 0, 0, 0, 0xffff }
+
+func staleView(v *tea.View) *tea.View {
+	lv := &tea.View{
+		DisableBracketedPasteMode: !v.DisableBracketedPasteMode,
+		ReportFocus:               !v.ReportFocus,
+		WindowTitle:               v.WindowTitle + " ",
+		KeyboardEnhancements:      v.KeyboardEnhancements,
+		ForegroundColor:           staleColor{},
+		BackgroundColor:           staleColor{},
+		Cursor:                    &tea.Cursor{Color: staleColor{}},
+	}
+	lv.KeyboardEnhancements.ReportEventTypes = !v.KeyboardEnhancements.ReportEventTypes
+	if v.MouseMode == tea.MouseModeAllMotion {
+		lv.MouseMode = tea.MouseModeCellMotion
+	} else {
+		lv.MouseMode = tea.MouseModeAllMotion
+	}
+	if v.Cursor != nil {
+		lv.Cursor.Shape = (v.Cursor.Shape + 1) % 3
+		lv.Cursor.Blink = v.Cursor.Blink
+	}
+	return lv
 }
 
 // Sync writes the frames Commit queued now, on the caller's goroutine, and
@@ -270,7 +332,7 @@ func (s *Screen) Commit() {
 // counts the bytes written to the terminal, and a frame still in the queue
 // would not be in that count.
 func (s *Screen) Sync() {
-	if s.closed || s.released {
+	if s.off() {
 		return
 	}
 	s.out.flush()
@@ -280,7 +342,7 @@ func (s *Screen) Sync() {
 // or cuts what it shows when it resizes, even when it comes back to the size
 // of the frame shown, so the next Commit draws every cell again.
 func (s *Screen) Resized() {
-	if s.closed || s.released {
+	if s.off() {
 		return
 	}
 	s.shown = cell.Buffer{}
@@ -378,7 +440,7 @@ func (s *Screen) Close() {
 	}
 	s.closed = true
 	s.out.stop()
-	if !s.released {
+	if !s.released && (s.last != nil || s.handed == nil) {
 		s.out.writeNow(s.leave())
 		s.restore()
 	}
@@ -388,7 +450,7 @@ func (s *Screen) Close() {
 // on a suspend): the queued frames go out, the modes are put back, the
 // alternate screen is left and the console leaves raw mode.
 func (s *Screen) Release() {
-	if s.closed || s.released || !s.started {
+	if s.off() || !s.started {
 		return
 	}
 	s.released = true
@@ -405,13 +467,19 @@ func (s *Screen) Restore() {
 	}
 	s.released = false
 	s.restore = makeRaw(s.console)
-	s.started = false
 	s.last = nil
+	s.forget()
+}
+
+func (s *Screen) forget() {
+	s.started = false
 	s.w, s.h = 0, 0
 	s.shown = cell.Buffer{}
 	s.staged, s.view = nil, nil
 	s.cf = newCellFrame(encoderCaps(s.environ, s.output, s.profile))
 }
+
+func (s *Screen) off() bool { return s.closed || s.released || s.lent }
 
 func (s *Screen) leave() []byte {
 	lv := s.last

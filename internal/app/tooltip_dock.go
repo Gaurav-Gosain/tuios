@@ -2,6 +2,7 @@ package app
 
 import (
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -24,7 +25,7 @@ func (m *OS) DockHoverActive() bool {
 	return m.dockSessionHover != DockSessionNone || m.dockButtonHover != 0 ||
 		m.Tooltip.Source == tooltipDockButton ||
 		m.Tooltip.Source == tooltipDockSession || m.Tooltip.Source == tooltipDockWorkspace ||
-		m.Tooltip.Source == tooltipDockItem ||
+		m.Tooltip.Source == tooltipDockItem || m.Tooltip.Source == tooltipDockAwake ||
 		m.notifPaused() || m.Tooltip.Source == tooltipDockNotif
 }
 
@@ -145,13 +146,16 @@ func (m *OS) dockHoverChangesAt(x, y int) bool {
 		src, key = tooltipDockWorkspace, ws
 	} else if h, ok := m.dockItemCutAt(x, y); ok {
 		src, key = tooltipDockItem, h.WindowIndex
+	} else if m.DockCustomComponentAt(x, y) == config.DockComponentAwake {
+		src = tooltipDockAwake
 	}
 	switch {
 	case src == tooltipNone && m.notifBlockAt(x, y):
 		return false
 	case src == tooltipNone:
 		return m.Tooltip.Source == tooltipDockSession || m.Tooltip.Source == tooltipDockWorkspace ||
-			m.Tooltip.Source == tooltipDockButton || m.Tooltip.Source == tooltipDockItem
+			m.Tooltip.Source == tooltipDockButton || m.Tooltip.Source == tooltipDockItem ||
+			m.Tooltip.Source == tooltipDockAwake
 	case !m.tooltipsEnabled(src):
 		return m.Tooltip.Source != tooltipNone
 	default:

@@ -178,22 +178,23 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 		y := r.Y + cfg.MaxVisible + 1
 		for _, l := range detail {
 			if cfg.DetailStyled {
-				kitpanel.Text(f, r.X, y, r.W, l, f.Style(kpSurface, 0))
+				kitpanel.Text(f, r.X+1, y, r.W-2, l, f.Style(kpSurface, 0))
 			} else {
-				f.TextCut(r.X, y, l, f.Style(ui.TextInk, 0), r.W)
+				f.TextCut(r.X+1, y, l, f.Style(ui.TextInk, 0), r.W-2)
 			}
 			y++
 		}
 	})
 	if cfg.DetailAt != nil && len(detail) > 0 {
-		cfg.DetailAt(geo.BodyX, geo.BodyY+lead+cfg.MaxVisible+1)
+		cfg.DetailAt(geo.BodyX+1, geo.BodyY+lead+cfg.MaxVisible+1)
 	}
 	rows := make([]overlayRowHit, 0, max(end-start, 0))
 	for i := start; i < end; i++ {
 		rowY := geo.BodyY + lead + i - start
 		rows = append(rows, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
-			Idx:  i,
+			Rect:  overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
+			Idx:   i,
+			Focus: i == cfg.Selected && !cfg.Unfocused,
 		})
 	}
 	return content, geo, rows
@@ -246,23 +247,23 @@ func listRowMarker(selected bool) string {
 }
 
 func listRowSpans(width int, marker, left, right string, bg color.Color, pal chromekit.Palette) string {
-	m := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker)
-	ell := overlay.Style(bg).Foreground(pal.FgMute).Render(chromekit.Ellipsis())
+	m := overlay.BoldText(bg, pal.Accent, true, marker)
+	ell := overlay.Text(bg, pal.FgMute, chromekit.Ellipsis())
 	avail := width - lipgloss.Width(m) - lipgloss.Width(right) - kitColumnGap
 	if lipgloss.Width(left) > avail {
 		left = ansi.Truncate(left, max(avail-lipgloss.Width(ell), 0), "") + ell
 	}
 	gap := max(width-lipgloss.Width(m)-lipgloss.Width(left)-lipgloss.Width(right), kitColumnGap)
-	return m + left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + right
+	return m + left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + right
 }
 
 func listRowLine(width int, marker, label, trailing string, labelColor, trailingColor color.Color, bold bool, bg color.Color, pal chromekit.Palette) string {
-	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
-		overlay.Style(bg).Foreground(labelColor).Bold(bold).Render(label)
+	left := overlay.BoldText(bg, pal.Accent, true, marker) +
+		overlay.BoldText(bg, labelColor, bold, label)
 	trail := ""
 	if trailing != "" {
-		trail = overlay.Style(bg).Foreground(trailingColor).Render(trailing)
+		trail = overlay.Text(bg, trailingColor, trailing)
 	}
 	gap := max(width-lipgloss.Width(left)-lipgloss.Width(trail), kitColumnGap)
-	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + trail
+	return left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + trail
 }

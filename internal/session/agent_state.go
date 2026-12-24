@@ -98,6 +98,7 @@ type AgentReport struct {
 	paneWroteAt int64
 	event       bool
 	promptGone  bool
+	overJob     bool
 }
 
 // SetDaemonWindowAgentState records an explicit report on the window matching
@@ -187,8 +188,14 @@ type errAgentReportRefused string
 
 func (e errAgentReportRefused) Error() string { return "agent report refused: " + string(e) }
 
-func sessionGuard(w *WindowState, claim agentClaim, held bool, ownerPID int, g sharedGuard, r AgentReport) string {
+func sessionGuard(w *WindowState, held bool, owner harnessProc, g sharedGuard, r AgentReport) string {
+	if r.HarnessIsCaller && r.HarnessPID > 1 && owner.exited() {
+		return ""
+	}
 	if r.SessionID == "" {
+		if r.Source == AgentSourceReport && r.Harness != "" && w.AgentHarness != "" && r.Harness != w.AgentHarness && held {
+			return agentRefusedForeignHarness
+		}
 		return ""
 	}
 	if r.SharedServer && g.owner != "" && g.harness == r.Harness && r.SessionID != g.owner {
@@ -199,19 +206,19 @@ func sessionGuard(w *WindowState, claim agentClaim, held bool, ownerPID int, g s
 			return agentRefusedForeignSession
 		}
 	}
-	if !held || claim.source != AgentSourceReport {
+	if !held {
 		return ""
 	}
 	if w.AgentState != AgentStateWorking && w.AgentState != AgentStateNeedsInput {
 		return ""
 	}
 	if w.AgentSessionID != "" && w.AgentSessionID != r.SessionID {
-		if r.HarnessPID > 1 && r.HarnessPID == ownerPID {
+		if r.HarnessPID > 1 && r.HarnessPID == owner.pid && !owner.exited() {
 			return ""
 		}
 		return agentRefusedForeignSession
 	}
-	if r.Harness != "" && claim.identity == identityReport && claim.harness != "" && claim.harness != r.Harness {
+	if r.Harness != "" && w.AgentHarness != "" && w.AgentHarness != r.Harness {
 		return agentRefusedForeignHarness
 	}
 	return ""
@@ -233,8 +240,8 @@ func (s *Session) guardReport(target string, r AgentReport, strict bool) (string
 	if r.foreignPane {
 		return w.ID, w.AgentState, agentRefusedForeignPane, nil
 	}
-	claim, held := s.agentClaims[w.ID]
-	reason := sessionGuard(w, claim, held, s.agentHarnessPIDs[w.ID].pid, s.agentSharedGuards[w.ID], r)
+	_, held := s.agentClaims[w.ID]
+	reason := sessionGuard(w, held, s.agentHarnessPIDs[w.ID], s.agentSharedGuards[w.ID], r)
 	switch {
 	case reason != "" || !strict:
 	case r.SessionID != "" && w.AgentSessionID != "" && r.SessionID != w.AgentSessionID && !sharedAccepts(s.agentSharedGuards[w.ID], r):
@@ -301,7 +308,7 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 			effective = prev
 			return errAgentReportRefused(agentRefusedIfState)
 		}
-		if reason := sessionGuard(w, claim, held, s.agentHarnessPIDs[w.ID].pid, s.agentSharedGuards[w.ID], r); reason != "" {
+		if reason := sessionGuard(w, held, s.agentHarnessPIDs[w.ID], s.agentSharedGuards[w.ID], r); reason != "" {
 			effective = prev
 			return errAgentReportRefused(reason)
 		}
@@ -310,7 +317,7 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 			return errAgentClaimHeld
 		}
 		override := false
-		if held && r.Source.Rank() < claim.source.Rank() && !eventClaimStale(claim, w, r) {
+		if held && r.Source.Rank() < claim.source.Rank() && !eventClaimStale(claim, w, r) && !(r.overJob && programSaysOnlyJob(claim, w)) {
 			if !blockerOverridesClaim(w, r, claim, time.Now()) {
 				effective = w.AgentState
 				if screenNamesPrompt(claim, w, r) {
@@ -356,11 +363,10 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 		w.AgentStateAt = time.Now().UnixNano()
 		s.noteSharedGuard(w.ID, r)
 		if r.SessionID != "" {
-			w.AgentSessionID = r.SessionID
-			w.AgentSessionHarness = r.Harness
-			if w.AgentSessionHarness == "" {
-				w.AgentSessionHarness = next.harness
-			}
+			owner := s.agentHarnessPIDs[w.ID].pid
+			w.setConversation(firstNonEmpty(r.Harness, next.harness), r.SessionID, owner > 1 && r.HarnessPID > 1 && owner != r.HarnessPID)
+		}
+		if r.HarnessIsCaller || r.harnessGone || r.SessionID != "" && r.HarnessPID > 1 {
 			s.setAgentHarnessPID(w.ID, r.HarnessPID, r.HarnessIsCaller, r.harnessGone)
 		}
 		if r.State == AgentStateNone {
@@ -508,6 +514,9 @@ func blockerOverridesClaim(w *WindowState, r AgentReport, claim agentClaim, now 
 	if r.Source != AgentSourceScreen || !agentStateBlocks(r.State) || w.AgentState == r.State {
 		return false
 	}
+	if w.AgentHarness == "antigravity" && r.Kind == "auth" && claim.source == AgentSourceProgram && w.AgentState == AgentStateUnknown {
+		return true
+	}
 	if claim.screenWins && r.paneWroteAt != 0 {
 		return true
 	}
@@ -601,7 +610,7 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 	if stall <= 0 {
 		return 0
 	}
-	cutoff := now.Add(-stall).UnixNano()
+	cutoff := quietTick(now.Add(-stall))
 
 	type candidate struct {
 		windowID, ptyID string
@@ -611,8 +620,8 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 	s.stateMu.RLock()
 	for i := range s.state.Windows {
 		w := &s.state.Windows[i]
-		if w.AgentState == AgentStateWorking {
-			pending = append(pending, candidate{w.ID, w.PTYID, w.AgentStateAt})
+		if w.AgentState == AgentStateWorking && !s.protocolPane(w.ID) {
+			pending = append(pending, candidate{w.ID, w.PTYID, s.lastHeardLocked(w)})
 		}
 	}
 	s.stateMu.RUnlock()
@@ -654,6 +663,9 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 		readClocks()
 	}
 
+	if len(pending) == 0 {
+		return 0
+	}
 	flipped := 0
 	_ = s.mutateState(func(st *SessionState) error {
 		for _, c := range pending {
@@ -662,17 +674,17 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 				continue
 			}
 			w := &st.Windows[idx]
-			if w.PTYID != c.ptyID {
+			if w.PTYID != c.ptyID || s.protocolPane(w.ID) {
 				continue
 			}
-			if w.AgentState != AgentStateWorking || !stalledAt(w.AgentStateAt, w.PTYID, cutoff, clock) {
+			if w.AgentState != AgentStateWorking || !stalledAt(s.lastHeardLocked(w), w.PTYID, cutoff, clock) {
 				continue
 			}
-			workEnd := w.AgentStateAt
+			workEnd := s.lastHeardLocked(w)
 			if w.PTYID != "" {
 				workEnd = max(workEnd, clock(w.PTYID))
 			}
-			s.noteWorkEndLocked(w.ID, workEnd)
+			s.noteWorkEndLocked(w.ID, now.Add(quietTime(workEnd).Sub(now)).UnixNano())
 			w.AgentState = quiet
 			w.AgentStateAt = now.UnixNano()
 			claim := s.agentClaims[w.ID]

@@ -106,7 +106,8 @@ Where the binary comes from:
   sends the binary to the host, so the host needs no internet.
   --dev builds the binary from a tuios checkout for each host system. The
   source is --src DIR, or else the current folder. A dev build also does this
-  when the current folder is a checkout. The version is dev+COMMIT.
+  when the current folder is a checkout. The version is dev+COMMIT. It also
+  puts tml-runner beside tuios, which tuios tml edit needs to make an app.
   --binary PATH sends that file. A host with a different system is refused.
 
 sync installs over the tuios that the host has, if you can write its folder.

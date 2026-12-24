@@ -150,6 +150,10 @@ func TestNewAgentSheetChoicesAndReadiness(t *testing.T) {
 		return nil
 	}
 	argv := string(read(argvFile, "argv"))
+	mail, argv, _ := strings.Cut(argv, "\n")
+	if !strings.HasPrefix(mail, "--allowedTools=Bash(tuios read-agent-messages ") {
+		t.Errorf("ASSERTION: the agent started with %q first, want its mail commands", mail)
+	}
 	if want := "--model\nopus\n--effort\nhigh\n--permission-mode\nplan\n"; argv != want {
 		t.Errorf("ASSERTION: the agent started with argv %q, want %q", argv, want)
 	}

@@ -134,6 +134,7 @@ type reviewState struct {
 	loading       bool
 	loadingSince  time.Time
 	who           string
+	host          string
 	query         reviewQuery
 	diff          *reviewDiffResult
 	notes         []review.Note
@@ -159,6 +160,8 @@ type reviewState struct {
 	listBack      int
 	look          *reviewLook
 	hunks         map[*review.File][]*reviewHunkLook
+	pages         map[reviewPageKey]uint8
+	pageSeen      reviewPageSeen
 	origins       map[*review.File]int
 	originsOf     *reviewDiffResult
 	index         *review.Index
@@ -352,15 +355,11 @@ func (m *OS) InboxReview() (tea.Cmd, bool) {
 		}
 		it = session.AttentionItem{Session: e.SessionID, Window: e.WindowID, Host: e.Host, Name: e.Title}
 	}
-	if machine := m.itemMachine(it.Host); machine != m.attachedMachine() {
-		m.reviewNotify(inboxWho(it)+" is on "+printableTitle(machine)+". Attach there to review it", "info", m.Settings.NotificationDuration)
-		return nil, true
-	}
 	if it.Window == "" {
 		m.reviewNotify("That item has no pane to review", "info", m.Settings.NotificationDuration)
 		return nil, true
 	}
-	return m.openReview(it.Session, it.Window, inboxWho(it)), true
+	return m.openReviewOn(it.Host, it.Session, it.Window, inboxWho(it)), true
 }
 
 // SidebarAgentReview opens the review of the pane of a rail agent row.
@@ -398,6 +397,10 @@ func (m *OS) attachedHostPane(sessionID, windowID string) (label string, ok bool
 }
 
 func (m *OS) openReview(sessionName, windowID, who string) tea.Cmd {
+	return m.openReviewOn("", sessionName, windowID, who)
+}
+
+func (m *OS) openReviewOn(host, sessionName, windowID, who string) tea.Cmd {
 	if !m.IsDaemonSession {
 		m.reviewNotify("Review needs the daemon. Start a daemon session with: tuios new", "info", m.Settings.NotificationDuration)
 		return nil
@@ -407,12 +410,15 @@ func (m *OS) openReview(sessionName, windowID, who string) tea.Cmd {
 		return nil
 	}
 	m.reviewLiveStop()
-	*r = reviewState{gen: r.gen + 1, pending: true, who: who, openedAt: time.Now(), split: r.split, listWidth: r.listWidth}
+	*r = reviewState{gen: r.gen + 1, pending: true, who: who, host: host, openedAt: time.Now(), split: r.split, listWidth: r.listWidth}
 	r.query = reviewQuery{Session: sessionName, Window: windowID, Uncommitted: m.reviewOpensUncommitted()}
 	return m.reviewLoadCmd(r.query, true)
 }
 
 func (m *OS) reviewCaller() inboxVerbCall {
+	if m.review.host != "" {
+		return m.callerOn(m.review.host)
+	}
 	if m.Inbox.call == nil && m.AttachedHost != "" && m.DaemonClient != nil {
 		return m.reviewFar.caller(m.DaemonClient, m.verbDialer())
 	}
@@ -429,26 +435,9 @@ func (m *OS) CloseReview() {
 func (m *OS) reviewLoadCmd(q reviewQuery, probeFan bool) tea.Cmd {
 	call := m.reviewCaller()
 	gen := m.review.gen
-	params := map[string]any{}
-	if q.Session != "" {
-		params["session"] = q.Session
-	}
-	if q.Window != "" {
-		params["window"] = q.Window
-	}
-	if q.Dir != "" {
-		params["dir"] = q.Dir
-	}
-	if q.Against != "" {
-		params["against"] = q.Against
-	} else {
-		params["origins"] = true
-		if q.Base != "" {
-			params["base"] = q.Base
-		}
-		if q.Uncommitted {
-			params["uncommitted"] = true
-		}
+	params := reviewQueryParams(q)
+	if q.Against == "" {
+		params["origins"], params["paged"] = true, true
 	}
 	return func() tea.Msg {
 		msg := ReviewDiffMsg{Gen: gen, Query: q, ProbeFan: probeFan}
@@ -468,6 +457,30 @@ func (m *OS) reviewLoadCmd(q reviewQuery, probeFan bool) tea.Cmd {
 		}
 		return msg
 	}
+}
+
+func reviewQueryParams(q reviewQuery) map[string]any {
+	params := map[string]any{}
+	if q.Session != "" {
+		params["session"] = q.Session
+	}
+	if q.Window != "" {
+		params["window"] = q.Window
+	}
+	if q.Dir != "" {
+		params["dir"] = q.Dir
+	}
+	if q.Against != "" {
+		params["against"] = q.Against
+	} else {
+		if q.Base != "" {
+			params["base"] = q.Base
+		}
+		if q.Uncommitted {
+			params["uncommitted"] = true
+		}
+	}
+	return params
 }
 
 func reviewDiffCall(call inboxVerbCall, params map[string]any) (*reviewDiffResult, error) {
@@ -495,6 +508,9 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 		return
 	}
 	first := r.pending
+	if !first && msg.Query != r.query {
+		return
+	}
 	r.loading = false
 	if msg.Err != nil {
 		r.pending = false
@@ -517,7 +533,9 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 		prevPath = e.path
 	}
 	r.pending, r.open, r.loadErr = false, true, ""
+	prev := r.diff
 	r.diff = msg.Diff
+	r.reviewKeepPages(prev)
 	r.hunks, r.stageMarks = nil, nil
 	r.notes = msg.Diff.Notes
 	r.query = msg.Query
@@ -839,6 +857,10 @@ func (m *OS) ReviewNote(hunk bool) {
 			return
 		}
 		ln := h.Lines[row.line]
+		if ln.Op == "" {
+			m.reviewNotify("This line is still loading. Try again in a moment.", "info", m.Settings.NotificationDuration)
+			return
+		}
 		ed.lineIdx = row.line
 		ed.quote = ln.Text
 		if ln.Op == review.OpDelete {

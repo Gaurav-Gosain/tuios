@@ -1,5 +1,6 @@
 # harness: claude-code
 # want: working
+# box: empty
 # how: derived. A turn whose footer does not show the interrupt hint; the
 # spinner line alone carries it.
 ---

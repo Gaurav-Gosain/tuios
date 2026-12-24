@@ -6,9 +6,13 @@
 package phone
 
 import (
+	"crypto/rand"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/ui/markdown"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
@@ -20,6 +24,7 @@ type Tab int
 // The tabs, in the order of the navigation.
 const (
 	TabInbox Tab = iota
+	TabAgents
 	TabSessions
 	TabMachines
 	TabSettings
@@ -30,6 +35,7 @@ var tabs = []struct {
 	icon, label string
 }{
 	{TabInbox, "inbox", "Inbox"},
+	{TabAgents, "bot", "Agents"},
 	{TabSessions, "layers", "Sessions"},
 	{TabMachines, "server", "Machines"},
 	{TabSettings, "settings-2", "Settings"},
@@ -46,6 +52,11 @@ const (
 	routeMachine
 	routeCheckpoints
 	routeCheckpoint
+	routeTalk
+	routeReview
+	routeWorkers
+	routePreview
+	routePreviewPage
 )
 
 // Route is a screen on the stack over a tab.
@@ -53,7 +64,9 @@ type Route struct {
 	Kind                     routeKind
 	Machine, Session, Window string
 	Title, Harness           string
-	// N and Label name a checkpoint, for routeCheckpoint.
+	// N and Label name a checkpoint, for routeCheckpoint, and the port and
+	// the name of a web server, for routePreviewPage. N is 0 for
+	// routeReview, the changes as they are now.
 	N     int
 	Label string
 }
@@ -110,15 +123,25 @@ type Settings struct {
 	// a UnifiedPush app, so that notifications come also while the app is
 	// closed.
 	PushClosed bool
+
+	DisabledShortcuts map[string]bool
 }
 
 // Hooks are what the screens need from the device.
 type Hooks struct {
+	Pick    func(limit int) ([][]byte, error)
+	Dictate func() (string, error)
 	// Scan shows the camera looking for a QR code, and calls found with
 	// each code it reads. Nil when there is no camera.
 	Scan func(c *ui.Context, found func(code string)) ui.Element
 	// ScanDone stops the camera when the pairing screen goes.
 	ScanDone func()
+	// Camera says whether Scan can show the camera. Nil is CameraOn.
+	Camera func() CameraState
+	// AskCamera asks the system to let the app use the camera.
+	AskCamera func()
+	// CameraSettings opens the settings of the app on the device.
+	CameraSettings func()
 	// SaveSettings keeps the settings.
 	SaveSettings func(Settings)
 	// Copy puts text on the clipboard.
@@ -135,14 +158,30 @@ type Hooks struct {
 	NotifyBlocked func() bool
 	// NotifySettings opens the system's settings of the app's notifications.
 	NotifySettings func()
+	// Looked runs on the main thread after the requests on the screen
+	// change (see OnScreen).
+	Looked func()
 	// LoadHolds and SaveHolds keep the holds of approvals while the app is
 	// not running, so that an ended hold still says why (see Ended) after
 	// the app starts again.
 	LoadHolds func() []byte
 	SaveHolds func([]byte)
+	// Keep writes a small file of the app's by name before it returns, and
+	// Kept reads it back. The app keeps unsent messages and drafts there.
+	Keep func(name string, data []byte) error
+	Kept func(name string) []byte
 	// PushStatus says how the pushes of PushClosed come, or why they do
 	// not. Nil on a device without push.
 	PushStatus func() string
+	// AskWeb asks a port of a machine for a page through the app's link, and
+	// OpenPage shows the page in the app. They reach only the loopback of the
+	// machine. Without them the app has no Preview.
+	AskWeb   func(machine string, port int) (WebAnswer, error)
+	OpenPage func(machine string, port int) (PreviewPage, error)
+	// AskAccess asks the person at a machine to give this device a right on
+	// it, and returns the answer so far: open while the question waits,
+	// allowed or refused.
+	AskAccess func(machine, access string) (string, error)
 }
 
 // App is the phone app's screens.
@@ -155,51 +194,88 @@ type App struct {
 	// Now is the clock, for ages; nil is time.Now.
 	Now func() time.Time
 
-	tab         Tab
-	stack       []Route
-	sheet       *Row
-	restore     *restoreAsk
-	filter      string
-	query       string
-	searching   bool
-	focusSearch bool
-	drafts      map[string]*string
-	panes       map[string]Pane
-	bar         []termview.BarKey
-	barFlip     bool
-	barNeed     bool
-	clip        func() string
-	toast       string
-	toastAt     time.Time
-	riskyArm    string
-	find        *findState
-	ask         *askState
-	listGen     int
-	queuedText  map[string]string
-	snoozePick  string
-	undo        *undoOffer
-	dismissed   map[string]int64
+	tab           Tab
+	stack         []Route
+	sheet         *Row
+	restore       *restoreAsk
+	filter        string
+	query         string
+	searching     bool
+	focusSearch   bool
+	drafts        map[string]*string
+	media         map[string]*promptMedia
+	panes         map[string]Pane
+	fitKey        string
+	bar           []termview.BarKey
+	barFlip       bool
+	barNeed       bool
+	clip          func() string
+	toast         string
+	toastAt       time.Time
+	sidebarHidden bool
+	riskyArm      string
+	find          *findState
+	ask           *askState
+	talks         map[string]*talk
+	reports       map[paneID]AgentList
+	roster        workerCache
+	lastTalk      *Route
+	prose         *markdown.Options
+	proseDark     bool
+	listGen       int
+	queuedText    map[string]string
+	snoozePick    string
+	undo          *undoOffer
+	dismissed     map[string]int64
+	comment       *commentEditor
+	commentKey    string
+	savedTalks    []savedTalk
+	talksDirty    bool
+
+	out        *outbox
+	keptDrafts map[string]string
+	draftsAt   time.Time
+	draftsDue  bool
+	draftAsk   map[string]string
+	flying     map[string]string
+	sendAfter  map[string]time.Time
+	queueGen   int
+	asks       map[string]*askView
+	surfaces   map[string]*askSurface
+
+	notes   map[string]reviewNotes
+	reviews map[string]*reviewState
+	jump    *reviewState
+	preview *previewState
+
+	want     *wanted
+	judging  []string
+	judged   atomic.Pointer[[]string]
+	litRows  map[string]bool
+	litPanes map[string]bool
 
 	pair pairState
 	add  addState
 
-	invalidate func()
-	pending    chan func()
-	stageKeys  []string
-	stageFocus *Route
-	termFocus  bool
-	focusTerm  bool
-	flush      bool
-	scanDrawn  bool
-	snap       Snapshot
-	lay        appui.Layout
-	st         *Style
-	fontScale  float32
-	holds      map[string]hold
-	titles     map[string]string
-	curPane    *Route
-	lastPane   *Route
-	link       paneLink
+	invalidate                  atomic.Pointer[func()]
+	pending                     chan func()
+	stageKeys                   []string
+	stageFocus                  *Route
+	termFocus, lastTerm         string
+	frame, typeAt               uint64
+	focusTerm, typing, typeNext string
+	kbShown, kbHeld, termDrawn  bool
+	flush                       bool
+	scanDrawn                   bool
+	snap                        Snapshot
+	lay                         appui.Layout
+	st                          *Style
+	fontScale                   float32
+	holds                       map[string]hold
+	titles                      map[string]string
+	curPane                     *Route
+	lastPane                    *Route
+	link                        paneLink
 }
 
 type paneLink struct {
@@ -209,8 +285,23 @@ type paneLink struct {
 // New is the app over b.
 func New(b Backend, h Hooks, s Settings) *App {
 	RegisterFonts()
-	return &App{B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
+	a := &App{media: map[string]*promptMedia{}, B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
+		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
+		litRows: map[string]bool{}, litPanes: map[string]bool{},
+		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, pending: make(chan func(), 64)}
+	a.loadKept()
+	return a
+}
+
+// KeepUnsent keeps a message that something outside the screens could not
+// send, such as a reply to a notification. The Inbox shows it with why. It is
+// safe on any goroutine.
+func (a *App) KeepUnsent(r Row, text, why string) error {
+	err := a.out.add(Unsent{ID: "phone-" + rand.Text(), Machine: r.Machine, Session: r.Session(), Window: r.Window(), Title: r.Name(), Harness: r.Harness(),
+		Text: text, At: time.Now().UnixNano(), State: sendRefused, Why: why, Mail: r.Harness() == ""})
+	a.redraw()
+	return err
 }
 
 func (a *App) now() time.Time {
@@ -256,6 +347,14 @@ func (a *App) Open(r Route, replace bool) {
 
 // Back leaves the route on top. It reports whether there was one.
 func (a *App) Back() bool {
+	if a.comment != nil {
+		a.comment = nil
+		return true
+	}
+	if a.ask != nil {
+		a.ask = nil
+		return true
+	}
 	if a.sheet != nil {
 		a.sheet = nil
 		return true
@@ -264,7 +363,18 @@ func (a *App) Back() bool {
 		a.restore = nil
 		return true
 	}
-	if a.searching && len(a.stack) == 0 && a.tab == TabInbox {
+	if a.jump != nil {
+		a.jump = nil
+		return true
+	}
+	if a.previewBack() {
+		return true
+	}
+	if a.sidebarHidden {
+		a.sidebarHidden = false
+		return true
+	}
+	if a.searching && len(a.stack) == 0 && (a.tab == TabInbox || a.tab == TabAgents) {
 		a.endSearch()
 		return true
 	}
@@ -287,6 +397,9 @@ func (a *App) Back() bool {
 
 // SetTab shows a tab, with its stack emptied.
 func (a *App) SetTab(t Tab) {
+	if t != a.tab {
+		a.endSearch()
+	}
 	a.tab, a.stack, a.sheet = t, nil, nil
 }
 
@@ -299,7 +412,12 @@ func (a *App) Search(q string) {
 // OpenItem opens the approve sheet of an Inbox row.
 func (a *App) OpenItem(r Row) {
 	a.tab = TabInbox
-	a.sheet = &r
+	a.review(r)
+}
+
+func (a *App) review(r Row) {
+	a.toast = ""
+	a.sheet, a.riskyArm, a.snoozePick = &r, "", ""
 }
 
 // Toast shows a short line at the bottom for a few seconds. It is safe on
@@ -316,7 +434,7 @@ func (a *App) OpenLink(link string) {
 		a.tab = TabMachines
 		a.stack = []Route{{Kind: routePair}}
 		if !a.pair.busy {
-			a.startPair(link)
+			a.startPair(link, "")
 		}
 	}
 	a.redraw()
@@ -329,8 +447,8 @@ func (a *App) Redraw() { a.redraw() }
 func (a *App) Settings() Settings { return a.Set }
 
 func (a *App) redraw() {
-	if a.invalidate != nil {
-		a.invalidate()
+	if f := a.invalidate.Load(); f != nil {
+		(*f)()
 	}
 }
 
@@ -358,7 +476,8 @@ func (a *App) window(w, h float32) appui.Window {
 // View draws the app. Give it to ui.View.
 func (a *App) View(c *ui.Context) {
 	a.SystemDark = c.Theme().Dark
-	a.invalidate = c.Invalidate
+	invalidate := c.Invalidate
+	a.invalidate.Store(&invalidate)
 	a.clip = c.ReadClipboard
 	for drained := false; !drained; {
 		select {
@@ -369,18 +488,42 @@ func (a *App) View(c *ui.Context) {
 		}
 	}
 	a.snap = a.B.Snapshot()
+	a.reports = nil
+	a.rememberWorkers()
+	a.syncTalks()
 	lastFocus := a.stageFocus
-	a.stageFocus, a.termFocus = nil, false
+	a.holdTerm()
+	if a.typeNext != "" {
+		if a.frame > a.typeAt {
+			a.typing, a.typeNext = a.typeNext, ""
+		} else {
+			c.Invalidate()
+		}
+	}
+	a.stageFocus, a.termFocus, a.termDrawn = nil, "", false
+	_, _, bottom, _ := c.SafeArea()
+	a.kbShown = bottom >= keyboardAtLeast
 	a.noteHolds()
+	clear(a.litRows)
+	clear(a.litPanes)
+	defer a.lookedAt()
 	if a.sheet != nil {
 		if r, ok := a.liveRow(*a.sheet); ok {
 			a.sheet = &r
-		} else {
+		} else if m := a.machineOf(a.sheet.Machine); m == nil || m.Up() {
+			if a.askOf(*a.sheet).flying == "" {
+				a.toast, a.toastAt = "This question is closed.", a.now()
+			}
 			a.sheet = nil
-			a.Toast("This question is closed.")
 		}
 	}
+	a.dropAsks()
+	a.dropReviews()
+	a.rescueDrafts()
+	a.pump(c)
+	defer a.keepDrafts(c)
 	defer a.closeUnused()
+	defer a.dropPreview()
 	scanned := a.scanDrawn
 	a.scanDrawn = false
 	defer func() {
@@ -394,10 +537,18 @@ func (a *App) View(c *ui.Context) {
 	was := a.lay
 	a.lay = appui.LayoutFor(a.window(w, h))
 	a.keepFocus(was, lastFocus)
+	a.openWanted(c)
+	if !a.canHideSidebar() {
+		a.sidebarHidden = false
+	}
 	if a.lay.KeyBar != a.barNeed {
 		a.barNeed, a.barFlip = a.lay.KeyBar, false
 	}
 	a.chords(c)
+	a.commentKey = ""
+	if a.tab != TabInbox || len(a.stack) > 0 || a.searching || a.sheet != nil || a.ask != nil || a.restore != nil || a.jump != nil {
+		c.OnWindowShortcut(0, ui.KeyBack, func() { a.Back() })
+	}
 	ui.Column(c).Fill().Background(s.Ground).Children(func() {
 		switch {
 		case a.lay.Regions == 1 && a.lay.Nav == appui.NavTabs:
@@ -408,16 +559,33 @@ func (a *App) View(c *ui.Context) {
 			a.regions(c, s)
 		}
 	})
+	if e := a.comment; e != nil {
+		if a.commentKey != e.route.key() {
+			a.comment = nil
+		} else {
+			a.commentSheet(c, s, e)
+		}
+	}
 	if a.sheet != nil {
 		a.approveSheet(c, s, *a.sheet)
 	}
 	if a.ask != nil {
 		a.askSheet(c, s)
 	}
+	if a.jump != nil {
+		a.jumpSheet(c, s, a.jump)
+	}
 	if a.restore != nil {
 		a.restoreSheet(c, s, *a.restore)
 	}
 	a.toastView(c, s)
+	if a.termFocus == "" && !a.termDrawn && a.typing != "" && a.typing == a.lastTerm {
+		takeText(ui.Box(c).Width(0).Height(0).TextCaret(ui.Rect{})).Focus()
+	}
+}
+
+func takeText(box ui.Element) ui.Element {
+	return box.HandleInput(func(ui.InputEvent) bool { return false }).Autocorrect(false).Capitalize(ui.CapitalizeNone)
 }
 
 func (a *App) compact(c *ui.Context, s *Style) {
@@ -434,6 +602,9 @@ func (a *App) compact(c *ui.Context, s *Style) {
 	ui.Box(c).Grow(1).Basis(0).Children(func() {
 		ui.Column(c).Fill().Padding(0, 0, room, 0).Children(func() { a.tabScreen(c, s, true) })
 		if tabs {
+			clear := s.Ground
+			clear.A = 0
+			ui.Box(c.Key("fade")).Absolute().Left(0).Right(0).Bottom(room).Height(24).Gradient(clear, s.Ground, 180)
 			a.capsule(c, s)
 		}
 	})
@@ -449,8 +620,14 @@ const keyboardAtLeast = 120
 
 const tabletopRoom = appui.KeyBarHeight + 68
 
+func (a *App) canHideSidebar() bool {
+	t := a.top()
+	return a.lay.Regions > 1 && a.lay.First.Empty() && t != nil && (t.Kind == routePane || t.Kind == routeSession)
+}
+
 func (a *App) regions(c *ui.Context, s *Style) {
 	l := a.lay
+	hidden := a.sidebarHidden
 	listW := l.List
 	gap := float32(0)
 	_, _, _, left := c.SafeArea()
@@ -459,8 +636,11 @@ func (a *App) regions(c *ui.Context, s *Style) {
 		gap = l.Second.X - l.First.W
 	}
 	ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
-		a.rail(c, s)
-		if l.Regions == 1 {
+		if !hidden {
+			a.rail(c, s)
+		}
+		settings := a.tab == TabSettings && a.top() == nil && l.Second.Empty()
+		if l.Regions == 1 || settings || a.reviewFills(c) {
 			ui.Column(c.Key("one")).Grow(1).Basis(0).Children(func() {
 				if r := a.top(); r != nil {
 					a.route(c, s, *r, true)
@@ -470,20 +650,41 @@ func (a *App) regions(c *ui.Context, s *Style) {
 			})
 			return
 		}
-		ui.Column(c.Key("list")).Width(listW).Shrink(0).Children(func() { a.tabScreen(c, s, false) })
-		if gap > 0 {
-			ui.Box(c.Key("hinge")).Width(gap).Shrink(0)
-		} else {
-			ui.Box(c).Width(1).Background(s.Line).Shrink(0)
+		if !hidden {
+			ui.Column(c.Key("list")).Width(listW).Shrink(0).Children(func() { a.tabScreen(c, s, false) })
+			if gap > 0 {
+				ui.Box(c.Key("hinge")).Width(gap).Shrink(0)
+			} else {
+				ui.Box(c).Width(1).Background(s.Line).Shrink(0)
+			}
 		}
 		ui.Column(c.Key("detail")).Grow(1).Basis(0).Background(s.Pane).Children(func() {
 			if r := a.top(); r != nil {
+				a.route(c, s, *r, a.overTalk() || hidden && (r.Kind == routePane || l.Panes == 1))
+			} else if r := a.shownTalk(); r != nil {
 				a.route(c, s, *r, false)
 			} else {
 				a.emptyDetail(c, s)
 			}
 		})
 	})
+}
+
+func (a *App) holdTerm() {
+	a.frame++
+	top := a.top()
+	switch {
+	case a.termFocus != "":
+		a.lastTerm, a.kbHeld = a.termFocus, a.kbShown
+	case top == nil || top.Kind != routeSession && top.Kind != routePane ||
+		!strings.HasPrefix(a.lastTerm, Route{Machine: top.Machine, Session: top.Session}.key()):
+		a.lastTerm = ""
+	case !a.kbHeld:
+		a.typing = ""
+	}
+	if a.typing != a.lastTerm && a.typing != a.focusTerm {
+		a.typing = ""
+	}
 }
 
 func (a *App) keepFocus(was appui.Layout, focus *Route) {
@@ -529,17 +730,17 @@ func (a *App) tabletop(c *ui.Context, s *Style) {
 		}
 		if r != nil && r.Kind == routePane {
 			ag, it := a.agentOf(r.Machine, r.Session, r.Window)
-			waits := it != nil && appui.Answerable(it)
+			waits := heldItem(it)
 			if !typing {
 				ui.Box(c.Key("gap")).Height(12)
 				if waits {
-					a.floatingBar(c, s, Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)}, "", "")
+					a.floatingBar(c, s, Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)})
 				}
 			}
-			if p := a.panes[r.key()]; p != nil && a.keyBarShown() && (!short || a.termFocus) {
+			if p := a.panes[r.key()]; p != nil && a.keyBarShown() && (!short || a.termFocus != "") {
 				a.keyBar(c, s, p, *r)
 			}
-			if !short || !a.termFocus {
+			if !short || a.termFocus == "" {
 				a.paneReply(c, s, *r)
 			}
 			if !waits && !typing {
@@ -555,6 +756,8 @@ func (a *App) tabScreen(c *ui.Context, s *Style, compact bool) {
 	switch a.tab {
 	case TabInbox:
 		a.inbox(c, s, compact)
+	case TabAgents:
+		a.agents(c, s)
 	case TabSessions:
 		a.sessions(c, s, compact)
 	case TabMachines:
@@ -575,7 +778,13 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 		}
 		a.sessionScreen(c, s, r, alone)
 	case routeThread:
+		a.commentKey = r.key()
 		a.threadScreen(c, s, r, alone)
+	case routeWorkers:
+		a.workerScreen(c, s, r)
+	case routeTalk:
+		a.commentKey = r.key()
+		a.talkScreen(c, s, r, alone)
 	case routePair:
 		a.pairScreen(c, s, alone)
 	case routeAdd:
@@ -584,32 +793,60 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 		a.machineScreen(c, s, r, alone)
 	case routeCheckpoints:
 		a.checkpointsScreen(c, s, r, alone)
-	case routeCheckpoint:
-		a.checkpointScreen(c, s, r, alone)
+	case routeCheckpoint, routeReview:
+		a.reviewScreen(c, s, r, alone)
+	case routePreview:
+		a.previewScreen(c, s, r, alone)
+	case routePreviewPage:
+		a.pageScreen(c, s, r, alone)
 	}
 }
 
 func (a *App) emptyDetail(c *ui.Context, s *Style) {
+	hint := "Choose an item in the Inbox."
+	switch {
+	case len(a.snap.Machines) == 0:
+		hint = "Pair a machine to get started."
+	case a.tab == TabAgents:
+		hint = "Choose an agent or a terminal."
+	case a.tab == TabSessions && a.top() != nil:
+		hint = "This session has no panes."
+	case a.tab == TabSessions:
+		hint = "Choose a session."
+	case a.tab == TabMachines:
+		hint = "Choose a machine."
+	case a.tab == TabSettings:
+		hint = "Change settings on the left."
+	}
 	ui.Column(c).Fill().Center().Gap(8).Padding(24).Children(func() {
-		s.Txt(c, "Choose an agent or a pane.", fontHint, s.Text3).TextAlign(ui.Center).Wrap()
+		s.Txt(c, hint, fontHint, s.Text3).TextAlign(ui.Center).Wrap()
 	})
 }
 
 func (a *App) capsule(c *ui.Context, s *Style) {
 	inbox := a.inboxNow("")
+	w, _ := c.Size()
+	tabW := min(64, (w-38-4*float32(len(tabs)-1))/float32(len(tabs)))
+	gap := float32(4)
+	if tabW < 56 {
+		gap = 0
+		tabW = max(48, (w-22)/float32(len(tabs)))
+	}
+	labelSize := min(float32(11), (tabW-2)/4.95)
 	ui.Row(c.Key("capsule")).Absolute().Bottom(capsuleBottom).LeftPercent(50).TranslatePercent(-50, 0).
-		Height(capsuleHeight).Radius(capsuleHeight/2).Padding(6).Gap(4).Background(s.Raised).
+		Height(capsuleHeight).Radius(capsuleHeight/2).Padding(6).Gap(gap).Background(s.Raised).
 		Shadow(0, 12, 32, -8, ui.RGBA(0, 0, 0, shadowAlpha(s))).Border(1, s.Line).Children(func() {
 		for _, t := range tabs {
 			sel := a.tab == t.tab
-			b := ui.ButtonBase(c.Key(t.label)).Size(60, 48).Radius(24).Center().Label(t.label).Children(func() {
+			b := ui.ButtonBase(c.Key(t.label)).Column().Size(tabW, 48).Radius(24).Center().Gap(1).Label(t.label).Children(func() {
 				clr := s.Text3
 				if sel {
 					clr = s.Text
 				}
-				Icon(c, t.icon, 22, clr)
+				Icon(c, t.icon, 20, clr)
+				s.Txt(c, t.label, appui.Font{Size: labelSize, Line: 14, Weight: 500}, clr).SingleLine()
 				if t.tab == TabInbox && inbox.Count() > 0 {
-					ui.Box(c).Absolute().Top(8).Right(14).Size(10, 10).Radius(5).Background(s.Need).Border(2, s.Raised)
+					ui.Box(c).Absolute().Top(4).Left(tabW/2+4).Size(10, 10).Radius(5).Background(s.Need).Border(2, s.Raised)
 				}
 			})
 			if sel {
@@ -635,7 +872,7 @@ func (a *App) rail(c *ui.Context, s *Style) {
 	ui.Column(c.Key("rail")).Width(appui.RailWidth).Shrink(0).Padding(16, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 		for _, t := range tabs {
 			sel := a.tab == t.tab
-			b := ui.ButtonBase(c.Key(t.label)).Column().Width(72).Padding(4).Gap(4).AlignItems(ui.Center).Label(t.label).Children(func() {
+			b := ui.ButtonBase(c.Key(t.label)).Column().Width(72).MinHeight(48).Padding(4).Gap(4).AlignItems(ui.Center).Label(t.label).Children(func() {
 				clr := s.Text3
 				if sel {
 					clr = s.Text
@@ -657,6 +894,13 @@ func (a *App) rail(c *ui.Context, s *Style) {
 				a.SetTab(t.tab)
 			}
 		}
+		if a.canHideSidebar() {
+			ui.Box(c).Grow(1)
+			if s.IconButton(c.Key("hide-sidebar"), "columns-2", "Hide sidebar", 48, false).Clicked() {
+				a.sidebarHidden = true
+				c.Invalidate()
+			}
+		}
 	})
 }
 
@@ -674,7 +918,12 @@ func (a *App) toastView(c *ui.Context, s *Style) {
 	c.After(4 * time.Second)
 	ui.Overlay(c, func() {
 		w, h := c.Size()
-		ui.Box(c.Key("toast")).Absolute().Left(20).Top(h - 140).Width(w - 40).Center().Children(func() {
+		y := h - 140
+		if t := a.top(); t != nil && t.Kind != routeMachine {
+			top, _, _, _ := c.SafeArea()
+			y = top + 76
+		}
+		ui.Box(c.Key("toast")).Absolute().Left(20).Top(y).Width(w - 40).Center().Children(func() {
 			ui.Box(c).Padding(12, 18).Radius(22).Background(s.PrimBg).Children(func() {
 				s.Txt(c, a.toast, s.Type.RowLine, s.PrimFg).Wrap()
 			})
@@ -685,7 +934,7 @@ func (a *App) toastView(c *ui.Context, s *Style) {
 func (a *App) header(c *ui.Context, s *Style, title, sub string, alone bool, right func()) {
 	ui.Row(c.Key("header")).Padding(12, 12, 12, 8).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if alone {
-			if s.IconButton(c.Key("back"), "chevron-left", "Back", 44, false).Clicked() {
+			if s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
 				a.Back()
 			}
 		} else {

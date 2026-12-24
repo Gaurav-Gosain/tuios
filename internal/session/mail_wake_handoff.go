@@ -5,6 +5,7 @@ import "slices"
 type handoffWake struct {
 	Window  string              `json:"window"`
 	Session string              `json:"session"`
+	SID     string              `json:"sid,omitempty"`
 	Senders []handoffWakeSender `json:"senders"`
 }
 
@@ -28,7 +29,7 @@ func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
 	for window, p := range w.panes {
 		var senders []mailWakeSender
 		if p.entry != nil && d.queue.waiting(window, p.entry) {
-			if n, ok := mail.Noticed[window]; ok && n.ID == p.claimed && n.Lease == 0 {
+			if n, ok := mail.Noticed[window]; ok && p.entry.claimed > 0 && n.ID == p.entry.claimed && n.Lease == 0 {
 				n.ID = p.was
 				mail.Noticed[window] = n
 			}
@@ -42,7 +43,12 @@ func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
 		if len(senders) == 0 {
 			continue
 		}
-		rec := handoffWake{Window: window, Session: p.session}
+		rec := handoffWake{Window: window, SID: p.sid}
+		for name, box := range mail.Boxes {
+			if box.SID == p.sid {
+				rec.Session = name
+			}
+		}
 		for _, s := range senders {
 			o := s.origin
 			rec.Senders = append(rec.Senders, handoffWakeSender{
@@ -58,7 +64,7 @@ func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
 func (d *Daemon) restoreMailWakes(wakes []handoffWake) {
 	for _, rec := range wakes {
 		for _, s := range rec.Senders {
-			d.noteMailSentAs(rec.Session, rec.Window, s.ID, queueOrigin{
+			d.noteMailSentAs(rec.SID, rec.Window, s.ID, queueOrigin{
 				kind: s.Kind, window: s.Window, session: s.Session, hosted: s.Hosted,
 				outside: s.Outside, peer: s.Peer, conn: s.Conn,
 			}, s.Finished)
@@ -69,8 +75,11 @@ func (d *Daemon) restoreMailWakes(wakes []handoffWake) {
 func (q *agentQueues) waiting(window string, e *queueEntry) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if e.id == "" {
+		return true
+	}
 	pq := q.panes[window]
 	return pq != nil && slices.ContainsFunc(pq.entries, func(x *queueEntry) bool {
-		return x == e && x.state == queueWaiting
+		return x == e && (x.state == queueWaiting || x.state == queueStalled && x.submitted == 0)
 	})
 }

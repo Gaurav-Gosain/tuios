@@ -178,6 +178,12 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 				}
 				return o, nil
 			}
+			if name == config.DockComponentAwake {
+				if msg.Button == tea.MouseLeft {
+					return o, o.ToggleKeepAwake()
+				}
+				return o, nil
+			}
 			if ok, cmd := o.RunDockComponentClick(name, int(msg.Button)); ok {
 				return o, cmd
 			}
@@ -320,7 +326,7 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 	if clickedWindowIndex != -1 && o.Mode == app.TerminalMode &&
 		msg.Button == tea.MouseRight && msg.Mod == 0 {
-		if o.TouchClient || o.Settings.RightClickOpensMenu || o.PathUnder(X, Y) {
+		if o.TouchClient || o.Settings.RightClickOpensMenu || o.PathUnder(X, Y) || o.URLUnder(X, Y) {
 			o.OpenContextMenu(X, Y)
 		}
 		return o, nil

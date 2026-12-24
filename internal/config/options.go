@@ -2,7 +2,6 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
@@ -250,6 +249,12 @@ var optionSpecs = []Option{
 		Description: "Ask before tuios starts a forward for a localhost link. The message names the machine and the port. Click it to start the forward",
 	},
 	{
+		Path: "appearance.port_detect", Type: OptionString, Section: "appearance",
+		Description: "What tuios does when a program in a pane starts to listen on a port. Offer shows a message with Forward, Open in browser and Ignore. Forward forwards a port of another machine at once. Off does nothing",
+		Default:     PortDetectOffer,
+		Accepted:    PortDetectModes,
+	},
+	{
 		Path: "appearance.hide_window_buttons", Type: OptionBool, Section: "appearance",
 		Description: "Hide the minimize, maximize and close buttons",
 		Flag:        "hide-window-buttons",
@@ -377,6 +382,11 @@ var optionSpecs = []Option{
 	{
 		Path: "appearance.calm", Type: OptionBool, Section: "appearance",
 		Description: "Calm mode: nothing moves or blinks, and only messages that need you show in the dock",
+		Default:     "false",
+	},
+	{
+		Path: "appearance.screen_reader", Type: OptionBool, Section: "appearance",
+		Description: "Show the cursor on the selected row of a panel and on the focused pane's title, so a screen reader can read it",
 		Default:     "false",
 	},
 	{
@@ -560,10 +570,9 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.max_fps", Type: OptionInt, Section: "appearance",
-		Description: fmt.Sprintf("Highest frame rate tuios draws at. Your terminal and monitor can show fewer frames. "+
-			"A value above what they can show does not make tuios smoother. "+
-			"0 uses %d. auto uses the refresh rate of your display. The range is %d to %d.",
-			DefaultFPS, MinConfiguredFPS, MaxFPSCap),
+		Description: "Highest frame rate tuios draws at. Your terminal and monitor can show fewer frames. " +
+			"A value above what they can show does not make tuios smoother. " +
+			"0 uses 60. auto uses the refresh rate of your display. The range is 10 to 240.",
 		Default: "0", Min: 0, Max: MaxFPSCap, Auto: true,
 	},
 	{
@@ -1260,6 +1269,11 @@ var optionSpecs = []Option{
 		Check:       checkAgentRestFold,
 	},
 	{
+		Path: "appearance.sidebar.done_hold", Type: OptionString, Section: "sidebar",
+		Description: "How long the agent row shows the done mark after a turn ends. Use a duration such as 1h, off or 0",
+		Check:       checkDoneHold,
+	},
+	{
 		Path: "appearance.sidebar.subagent_rows", Type: OptionString, Section: "sidebar",
 		Description: "How an agent row shows its subagents: a row for each under it, the rows on tree lines, or the count alone",
 		Accepted:    SidebarSubagentRowsValues,
@@ -1560,9 +1574,14 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "daemon.keep_awake", Type: OptionString, Section: "daemon",
-		Description: "Keep the machine from sleeping: while an agent works on this machine, while the daemon runs, or never. The display can still lock.",
+		Description: "Keep the machine from sleeping: while a pane is busy, while an agent works, while the daemon runs, or never. The display can still lock.",
 		Accepted:    KeepAwakeModes,
 		Fallback:    KeepAwakeOff,
+	},
+	{
+		Path: "awake.animation", Type: OptionBool, Section: "daemon",
+		Description: "Play a short coffee animation when you turn on keep awake. Calm mode and motion none skip it.",
+		Default:     "true",
 	},
 	{
 		Path: "daemon.resume_agents", Type: OptionString, Section: "daemon",
@@ -1577,7 +1596,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "daemon.persist_scrollback", Type: OptionBool, Section: "daemon",
-		Description: "Save each pane's history and show it again after a daemon restart. A change applies when the daemon next starts.",
+		Description: "Save each pane's history and show it again after a daemon restart. Off, a client also saves no session screens. A change applies to the history when the daemon next starts.",
 		Default:     "true",
 	},
 	{
@@ -2037,20 +2056,56 @@ var optionSpecs = []Option{
 
 	{
 		Path: "pip.width", Type: OptionString, Section: "pip",
-		Description: fmt.Sprintf("Width of the picture-in-picture view, border included: cells (%d to %d) or percent of the pane area (30%%)", PiPMinWidth, PiPMaxWidth),
-		Default:     strconv.Itoa(PiPDefaultWidth),
+		Description: "Width of the picture-in-picture view, border included: cells (12 to 200) or percent of the pane area (30%)",
+		Default:     "40",
 		BoxSize:     true,
 	},
 	{
 		Path: "pip.height", Type: OptionString, Section: "pip",
-		Description: fmt.Sprintf("Height of the picture-in-picture view, border included: cells (%d to %d) or percent of the pane area (30%%)", PiPMinHeight, PiPMaxHeight),
-		Default:     strconv.Itoa(PiPDefaultHeight),
+		Description: "Height of the picture-in-picture view, border included: cells (3 to 100) or percent of the pane area (30%)",
+		Default:     "12",
 		BoxSize:     true,
 	},
 	{
 		Path: "pip.corner", Type: OptionString, Section: "pip",
 		Description: "Place the picture-in-picture view goes to first: a corner, or the centre of the top or bottom edge. It moves to another place when the cursor enters it",
 		Accepted:    PiPCorners,
+	},
+
+	{
+		Path: "style.preset", Type: OptionString, Section: "style",
+		Description: "Style of menus, popups, dialogs, pickers and toasts: card, hairline, slab or classic. Frame panels and the screen reader option keep the classic panels",
+		Accepted:    StylePresets,
+	},
+	{
+		Path: "style.border", Type: OptionString, Section: "style",
+		Description: "Edge of a panel. Empty uses the preset",
+		Accepted:    StyleBorders,
+	},
+	{
+		Path: "style.selection", Type: OptionString, Section: "style",
+		Description: "Look of the selected row: fill, bar, text or pill. Empty uses the preset",
+		Accepted:    StyleSelections,
+	},
+	{
+		Path: "style.separators", Type: OptionString, Section: "style",
+		Description: "Line between groups of rows: dashed, solid or blank. Empty uses the preset",
+		Accepted:    StyleSeparators,
+	},
+	{
+		Path: "style.padding", Type: OptionString, Section: "style",
+		Description: "Space inside a panel: compact, normal or roomy. Empty uses the preset",
+		Accepted:    StylePaddings,
+	},
+	{
+		Path: "style.keys", Type: OptionString, Section: "style",
+		Description: "Look of a key in a hint: text or chips. Empty uses the preset",
+		Accepted:    StyleKeys,
+	},
+	{
+		Path: "style.title", Type: OptionString, Section: "style",
+		Description: "Look of a panel title: tab, edge, accent or plain. Empty uses the preset",
+		Accepted:    StyleTitles,
 	},
 
 	{

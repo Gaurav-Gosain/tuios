@@ -90,7 +90,7 @@ func (e *Emulator) RestorePads(screen, history []bool) {
 	base := sb.Len() - len(history)
 	for i, p := range history {
 		if p && base+i >= 0 && sb.lineFlags(base+i)&rowWrapped != 0 {
-			sb.wraps[sb.slot(base+i)] |= rowPadded
+			sb.setPadded(base + i)
 		}
 	}
 }

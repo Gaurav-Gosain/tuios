@@ -282,6 +282,8 @@ With no theme set, tuios uses the terminal's own colors.
 - `plum`: A muted aubergine with an orchid accent
 - `dune`: Warm sand on a light ground, with a terracotta accent
 - `fjord`: Cold mist on a light ground, with a deep blue accent
+- `high_contrast_dark`: White on black, every colour at 7:1 or more
+- `high_contrast_light`: Black on white, every colour at 7:1 or more
 - `tokyonight`: A clean, dark theme with vibrant colors
 - `dracula`: Dark theme with purple accent
 - `nord`: An arctic, north-bluish color palette
@@ -667,6 +669,7 @@ tuios switch-session [HOST:]NAME [flags]
 **Flags:**
 - `-s, --session <name>`: Switch the client that shows this session
 - `--client <id>`: Switch the client with this id, from `tuios list-clients`
+- `-w, --window <pane>`: Also go to this pane of the session, by its ID or name
 - `-c, --create`: Create the session if it does not exist
 - `--cwd <dir>`: With `--create`, the directory the new session's windows start in
 - `--json`: Output as JSON
@@ -689,11 +692,28 @@ attach. For example, `startup.tiled = true` tiles a session that
 
 From a pane, the command needs the `admin` grant.
 
+When your client shows a session of another machine, a command that runs on
+that machine only asks. This includes a popup. Your client shows a question
+with the session, its machine and the pane that `-w` names. The view changes
+only after you select **Go to**. **Stay here** and `esc` change nothing. Your
+client finds `HOST` in its own `[hosts]` table and looks for the session and
+the pane there. `local` is the machine that your client runs on, so
+`local:NAME` goes back to it. When the session or the pane does not exist, the
+client says so and the view does not change. `--create` does not work in this
+case.
+
+The question takes no key until you stop typing for half a second. A letter
+does not answer it. After two minutes with no answer, it closes and the view
+does not change. The command does not wait for your answer. With `--json` it
+prints `"asked": true`. The tuios on that machine must have this version or a
+later one. If it is older, the command fails and tells you to update it.
+
 **Examples:**
 ```bash
 tuios switch-session api                           # From a pane: show the session api
 tuios switch-session --create --cwd ~/dev/api api  # Show api, and make it in ~/dev/api if it is missing
 tuios switch-session build:api                     # Show the session api on the host build
+tuios switch-session -w logs build:api             # Show the pane logs of the session api on build
 tuios switch-session -s work api                   # From outside tuios: switch the client that shows work
 ```
 
@@ -917,8 +937,8 @@ tuios hold ls [--json]
 
 A hold ends when its holder releases it, when its `--ttl` ends, or when the
 holder pane closes. Every caller outside a pane counts as one holder, so a hold
-taken in one shell is released in another. A live upgrade keeps the holds. A
-daemon restart drops them.
+taken in one shell is released in another. A live upgrade, a restart and a crash
+of the daemon keep the holds.
 
 `tuios hold check NAME` exits `0` when no one holds NAME. When it is held, it
 fails with the code `held` and says who holds it, why and for how long. A take
@@ -1108,6 +1128,7 @@ tuios fan verdict [<host>:]<session> --pick <session> --summary <text> [--reason
 - `--join <session>`: Add the attempts to the fan of this session, on purpose, instead of starting a new fan. Your pane must reach that session
 - `--task <id>`: The task card the fan works on. It gets the fan's name and holds no pane, so `tuios task claim --next` skips it while the fan lasts. With `[tasks] auto_stage` on it moves to `doing`, and `fan verify` and the attempts' pull requests then move it (see [`tuios task`](#tuios-task)). Needs what `tuios task claim` needs, and the card must be held by no pane but yours, not blocked and not done. Not with `--host`: the card is on this machine
 - `--task-session <name>`: The session of `--task` (default: this pane's session, else the most recently active)
+- `--low-memory`: Start the agents also when memory is low. Without it, tuios refuses an agent that starts another agent while memory is low. It never refuses you
 - `--repo <dir>`, `--base <ref>`, `--wait`, `--json`
 
 **Examples:**
@@ -1258,7 +1279,7 @@ is ready for a prompt.
 
 **Usage:**
 ```bash
-tuios start-agent [<agent>] [--preset <name>] [-s [<host>|any:]<session>] [--name <name>] [--cwd <dir> | --repo <dir> | --clone] [--workspace <n>] [--focus] [--prompt <prompt>] [--ready-timeout <ms>] [--no-wait] [--protocol acp|codex] [--env NAME[=VALUE]]... [--grants <grant>[,<grant>...]] [--task <id>] [--parent <window-id>] [--model <model>] [--effort <level>] [--permission-mode <mode>] [--print-id] [--json] [-- <args>...]
+tuios start-agent [<agent>] [--preset <name>] [-s [<host>|any:]<session>] [--name <name>] [--cwd <dir> | --repo <dir> | --clone] [--workspace <n>] [--focus] [--prompt <prompt>] [--ready-timeout <ms>] [--no-wait] [--protocol acp|codex] [--env NAME[=VALUE]]... [--grants <grant>[,<grant>...]] [--task <id>] [--parent <window-id>] [--model <model>] [--effort <level>] [--permission-mode <mode>] [--news parent|root|off] [--low-memory | --force] [--print-id] [--json] [-- <args>...]
 ```
 
 `--parent` names the agent pane the new agent reports to, by window id. It
@@ -1332,6 +1353,32 @@ machine's checkout of the repository you are in, found and cloned the way
 `worktree new --host` does it (`--clone` clones it there when it has none).
 Arguments after `--` are passed to the agent as an argv.
 
+When an agent starts the agent, tuios mails the starting agent when the new one
+finishes a turn, stops, sends no report for `[agents] silent_after`, or ends.
+`--news root` also tells the first agent of the chain, and `--news off` tells
+none. Without it, `[agents.mail] news` decides, and `off` there wins. See
+[News of an agent](AGENT_STATE.md#news-of-an-agent-for-the-agent-that-started-it).
+An agent on another machine mails its news over the link. For that, the other
+machine must have this one in its `[hosts]` table. If it does not, the command
+says so on stderr.
+
+While memory is low, tuios refuses an agent that starts another agent, with
+`not_ready`. The error shows the available memory and up to three panes that use the most memory.
+Pass `--force` or `--low-memory` to start the agent anyway. tuios never refuses you.
+tuios reads the memory on Linux only.
+
+Claude Code starts with a permission rule for its own mail:
+`tuios read-agent-messages` for its pane, and `tuios send-agent-message`. It
+runs these two with no question to you. The rule holds for that session and is
+written to no settings file. Set
+[`[agents.mail] allow_commands`](config-options.md#agents.mail.allow_commands)
+to false to start it without it.
+
+Antigravity gets no such rule, because its `--settings` option replaces your own
+allow list. It asks you before it runs `tuios send-agent-message`, unless your
+settings allow it. To allow it, add `command(tuios send-agent-message)` to
+`permissions.allow` in `~/.gemini/antigravity-cli/settings.json`.
+
 ```bash
 tuios start-agent -s build:api claude --prompt 'Profile the build.' -- --model opus
 ```
@@ -1380,15 +1427,17 @@ Hand a task to a child agent, and get its answer back as mail.
 
 **Usage:**
 ```bash
-tuios delegate '<task>' [--agent <agent>] [--role <role>] [--isolation shared|worktree] [--wait <duration>] [--name <name>] [-s <session>] [--cwd <dir>] [--parent <window>] [--grants <grant>[,<grant>...]] [--env NAME[=VALUE]]... [--ready-timeout <ms>] [--json] [-- <args>...]
+tuios delegate '<task>' [--agent <agent>] [--role <role>] [--isolation shared|worktree] [--wait <duration>] [--name <name>] [-s <session>] [--cwd <dir>] [--parent <window>] [--grants <grant>[,<grant>...]] [--env NAME[=VALUE]]... [--ready-timeout <ms>] [--low-memory] [--json] [-- <args>...]
 ```
 
 The command starts the agent with `start-agent`, links it to you as its
 parent, and types the task as its first prompt. Without `--wait` it returns at
 once, and you end your turn. When the child finishes, tuios sends its answer
 to you as mail from the child, with the subject `Delegated task done: ROLE`.
-The mail wake then types one line into your pane once you are at rest. A
-question the child stops on comes as mail too. An approval stays in the Inbox.
+The mail wake then types the mail into your pane once you are at rest. A
+question the child stops on comes as mail too. An approval stays in the Inbox,
+and the parent gets one line that says so, unless you let the parent answer it
+with [`tuios set-lead-answers`](#tuios-set-lead-answers).
 
 `--wait` returns the outcome instead, at most `10m`: `done`, `errored`,
 `question`, `approval` or `timeout`. The end of the wait does not stop the
@@ -1403,7 +1452,8 @@ or `general`. `research` and `review` give the child the `read` grant unless
 A child is never wider than its parent: the grants and permission mode rules
 of `start-agent` apply. From outside every pane, name the parent with
 `--parent` or pass `--wait`. The command exits 1 when the task was not typed
-into the child.
+into the child. While memory is low, tuios refuses an agent that delegates, and
+`--low-memory` starts the child all the same.
 
 **Examples:**
 ```bash
@@ -1549,6 +1599,10 @@ save and loses any state written since the last periodic save.
 
 When no daemon is running, the command reports that and removes a stale socket
 if one is present. It exits 0 in that case.
+
+When the daemon does not answer, the command signals only a process that it can
+prove to be the daemon: the one that holds the start lock. If it cannot prove
+that, it stops nothing, says so, and exits with an error.
 
 `--restart` tells the attached clients that a new daemon follows, so they wait
 for it and attach again. Without it the clients quit at once.
@@ -1755,13 +1809,14 @@ With attached clients the last line adds how many the upgrade dropped, such as `
 2. The daemon pauses every pane and writes its state down. A chatty program blocks in `write()` for the pause and loses nothing; 60 busy panes with 1000 rows of history each pause for about 0.3 s.
 3. Attached clients are told and dropped, and the daemon execs the new binary, which takes the panes over. Calls made during the swap wait in the socket's backlog and the new image answers them.
 
-**What is kept:** sessions and windows as they stand; each pane's screen, the alternate screen with the main one under it, terminal modes (bracketed paste, mouse, kitty keyboard flags), titles and the title stack; the last 1000 rows of history per pane (deeper history is not carried); the folder and branch the shell reported; OSC 133 marks and command history; program status (OSC 7501) and agent state; pane tokens, so `TUIOS_PANE_TOKEN` keeps verifying; agent mailboxes, and the mail wakes still waiting on them; exit statuses, including a pane that exits during the upgrade; the event stream's boot id and numbering, so `subscribe`, `stream-pane` and `pane-view` resume; a window's `close_on_exit`, and a popup or a plugin's pane closing when its program exits, including a program that exits during the upgrade; where a session goes when its workspace empties (`xpanes`' return and the trail of workspaces it showed); the colours the last client told the panes to report (OSC 10, 11 and 4), for a session with no client attached; which plugin opened a pane, the protocol of a `start-agent --protocol` pane, which pane opened another (the typing rule with the agent features off), and the session a moved window came from, so a hook naming that session still reaches it.
+**What is kept:** sessions and windows as they stand; each pane's screen, the alternate screen with the main one under it, terminal modes (bracketed paste, mouse, kitty keyboard flags), titles and the title stack; the last 1000 rows of history per pane (deeper history is not carried); the folder and branch the shell reported; OSC 133 marks and command history; program status (OSC 7501) and agent state; pane tokens, so `TUIOS_PANE_TOKEN` keeps verifying; agent mailboxes, and the mail wakes still waiting on them; the messages in `queue-prompt`'s queue, with their order and ids; paste buffers (`list-buffers`); exit statuses, including a pane that exits during the upgrade; the event stream's boot id and numbering, so `subscribe`, `stream-pane` and `pane-view` resume; a window's `close_on_exit`, and a popup or a plugin's pane closing when its program exits, including a program that exits during the upgrade; where a session goes when its workspace empties (`xpanes`' return and the trail of workspaces it showed); the colours the last client told the panes to report (OSC 10, 11 and 4), for a session with no client attached; which plugin opened a pane, the protocol of a `start-agent --protocol` pane, which pane opened another (the typing rule with the agent features off), and the session a moved window came from, so a hook naming that session still reaches it.
 
 **What ends:**
-- Attached clients are dropped. A tuios client on this machine waits up to 15 seconds for the new image, attaches to its session again by itself, and says `The daemon was upgraded. tuios reattached.` When the new image is a newer build than the client's, the client runs it instead: it starts the binary the upgrade named as `tuios attach <session>` in the same process and terminal, with the flags it was started with, and says `The daemon was upgraded to <version>. This window runs it too.` `daemon.client_follows_upgrade = false` keeps the old client. When the new image speaks another wire protocol than the client's build, the client finds it at the handshake, before it attaches, and prints `The daemon is being upgraded to <version>. Your programs are still running. Run 'tuios attach <session>' to continue.` and exits 0. It prints the same when no new image takes the session back within the wait, and so does a client attached to another machine's session. SSH and web clients say to connect again. A client from a build without live upgrades reports the daemon as lost. `tuios pane-view` reconnects on its own.
+- Attached clients are dropped. A tuios client on this machine waits up to 15 seconds for the new image, attaches to its session again by itself, and says `The daemon was upgraded. tuios reattached.` When the new image is a newer build than the client's, the client runs it instead: it starts the binary the upgrade named as `tuios attach <session>` on the same terminal, with the flags it was started with, and the screen stays as it is. A window that shows a session of another machine follows an upgrade of its own machine in the same way, with `--host`. When the new binary does not start, the window keeps the old build and says so. `daemon.client_follows_upgrade = false` keeps the old client. When the new image speaks another wire protocol than the client's build, the client finds it at the handshake, before it attaches, and prints `The daemon is being upgraded to <version>. Your programs are still running. Run 'tuios attach <session>' to continue.` and exits 0. It prints the same when no new image takes the session back within the wait, and so does a client attached to another machine's session. SSH and web clients say to connect again. A client from a build without live upgrades reports the daemon as lost. `tuios pane-view` reconnects on its own.
 - A JSON verb call that was running or waiting (`wait-for`, a waiting popup, `ask-agent`) ends with `daemon_upgrading`. Call it again; the new image answers.
+- A call that comes on an open connection while the upgrade is under way does not run. It ends with `upgrade_try_again`. A `tuios` command makes the call again by itself.
 - Size leases end with their connection. Plugins and links to other machines are stopped and started again by the new image, and links redial.
-- Prompts waiting in `queue-prompt`'s queue, each agent pane's activity (`agent-activity`), paste buffers (`list-buffers`), which Inbox question an outbound `ship` call waits on, and the daemon's agent bookkeeping (which source owns a pane's agent state, its harness's pid, subagents, turns) are memory only and are not carried. The agent bookkeeping is learned again from the next detection pass or hook.
+- Each agent pane's activity (`agent-activity`), which Inbox question an outbound `ship` call waits on, and the daemon's agent bookkeeping (which source owns a pane's agent state, its harness's pid, subagents, turns) are memory only and are not carried. The agent bookkeeping is learned again from the next detection pass or hook.
 
 **Refusals:** the command exits 1 with `upgrade_refused` and nothing changes when the daemon runs on Windows, is embedded in another program (`tuios-web`, the SSH server), is `tuios-server`, holds panes hosted here for another machine or a window whose process runs on another machine, is running a `tuios fan verify` check, or is running a popup with `capture_stdout`. A second upgrade while one runs is refused as `busy`. Run from inside a pane, the upgrade waits for the person: every attached client shows a dialog with the binary's full path, its version, and the pane that asked by its title, id and session. No is the default, and only a key pressed at a client answers it: Down or Right moves to Yes, any other key, Tab included, moves back to No, and Enter chooses. The first answer closes the dialog on the other clients. 60 seconds without an answer refuses it with `upgrade_not_answered`, and the command says to run it again and choose Yes, or to run it from a terminal outside tuios. No, Esc, no client attached that shows the dialog (a view-only client, a `gui-bridge` renderer and a client too old for the dialog do not), or the agent features turned off refuses it with `forbidden`. Each refusal says `daemon-upgrade is for the person`, followed by which of these it was and what to do, and nothing changes. A plugin is refused the same way without a dialog. A daemon from before live upgrades answers `unknown_verb`, and the command says to restart it with `tuios restart-server`, which stops every program in every pane. On Windows, `tuios restart-server` is the way to move to another build.
 
@@ -1908,8 +1963,11 @@ tuios send-text <text> [flags]
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
 - `-w, --window <id-or-name>`: Target window (default: focused)
+- `--enter`: Paste the text and press the Enter key of the program in the pane. For an agent, the command prints an ID for [`read-agent --answer-to`](#tuios-read-agent)
 - `--allow-blocked`: From a pane, type into a pane that waits on a prompt. Read the prompt first
-- `--json`: Output the result as JSON. Without it the command prints nothing, and a failure exits `1`
+- `--json`: Output the result as JSON. Without it and without `--enter` the command prints nothing. A failure exits `1`
+
+To give an agent work, use [`tuios tell-agent`](#tuios-tell-agent). It proves that the agent took the text.
 
 **Examples:**
 ```bash
@@ -2835,7 +2893,7 @@ tuios wait-for <condition> [flags]
 - `-w, --window <id-or-name>`: Target window (default: focused; `agent-state`: any window)
 - `--pattern <regexp>`: Go regular expression (RE2), required by `window-output`. For `file`: match it against each line
 - `--new`: For `window-output`: match only output written after the wait starts. Text already on the screen or in the scrollback does not match. A program that redraws its screen writes its text again, and that text matches
-- `--until <states>`: Agent state(s) to wait for, comma-separated, required by `agent-state`
+- `--until <states>`: Agent state(s) to wait for, comma-separated, required by `agent-state`. `idle` and `done` do not match an agent that waits on its own background job. The timeout then says what it waits on
 - `--thread <id>`: Only match a message in this thread, for `agent-message`. Pass any message id in it
 - `--idle <ms>`: Milliseconds of silence that count as idle (default: 500)
 - `--timeout <ms>`: Milliseconds to wait before giving up (default: 30000)
@@ -3141,10 +3199,10 @@ Output:
 Approvals
    12m  #17    fan-3/claude  approve Bash: go test ./...
 
-Finished
+Done
     3h  #9     work/review  all tests pass
 
-2 waiting. Open the agents view with the prefix key then i, or jump to the oldest with the prefix key then o.
+1 need you, 1 to read. Press the prefix key then i to open the agents view. Press the prefix key then o to jump.
 ```
 
 ### `tuios peek-prompt`
@@ -3235,8 +3293,8 @@ input box holds your draft. See
 A pane holds at most `[agents.queue] max` messages (8 by default) of at most
 16 KiB each. A reply from the Inbox with a long paste can carry more, as a
 file the daemon writes when it types the reply (see `queue-prompt` in
-[protocol.md](protocol.md#the-delivery-queue)). The queue lives in the daemon's memory, so a daemon restart drops
-it, and so do the pane closing and the agent leaving the pane. From inside a
+[protocol.md](protocol.md#the-delivery-queue)). The queue is on disk, so it survives a restart or a crash of the daemon. It is
+dropped when the pane closes and when the agent leaves the pane. From inside a
 pane the message is checked like `send-text` when it is queued, and against
 the pane's grants again when it is typed. See
 [Queued messages](AGENT_STATE.md#queued-messages).
@@ -3256,7 +3314,8 @@ tuios queue rm ID | --all -w <window> [flags]
 
 The words of `TEXT` are joined with spaces. To queue a message that reads
 `ls` or `rm`, put `--` before it. `ls` prints one line per message: its id,
-state (`waiting`, `delivering` or `stalled`), who queued it (`human` from the
+state (`waiting`, `delivering`, `stalled`, or `asks` for one that waits for
+your answer in the Inbox), who queued it (`human` from the
 Inbox, `shell` from outside every pane, a pane's id, or `link:HOST`), its age,
 the pane, and the message's first line. `rm` from inside a pane drops only
 what that pane queued, and from a shell every message but the ones you queued
@@ -3269,7 +3328,10 @@ tuios queue -w build 'make the backoff jitter configurable'
 
 # What waits, and drop one message
 tuios queue ls
-tuios queue rm q3
+tuios queue rm q3-7f2a41
+
+# The answer to a queued message
+tuios read-agent -w build --answer-to q3-7f2a41 --wait
 
 # Everything queued for one pane
 tuios queue rm --all -w build
@@ -3582,6 +3644,66 @@ tuios locate -- go test ./...
 rg -n 'func main' | tuios locate
 ```
 
+### `tuios inspect`
+
+Show the tree of parts that tuios shows: panes, panels and their rows. A
+screen reader reads the same tree. With no command, `tuios inspect` opens the
+inspector. The tree is on the left, with a search field. The selected part is
+on the right, with its role, name, states, place on the screen and actions.
+tuios marks the selected part on the screen. Press p and click a part of the
+screen to select it. The tree follows the screen while it changes. Press c to
+copy the path of the part, and y to copy its JSON.
+
+With `-w`, `tuios inspect` shows the tree of a tuios/ui app in that pane in
+place of the tuios tree. The inspector is a tuios/ui app too, so you can
+inspect it from another pane.
+
+tuios builds the tree only while a command reads it. From inside a pane, the
+tuios tree needs the admin grant. An action on an app needs the admin or
+respond grant. Only `tuios inspect` checks that grant. The app takes actions
+from every program that you run, so the check does not stop another program.
+
+- `tuios inspect tree` prints the tree, one part per line: its role, its name,
+  its ID, its place as `x,y width x height`, its states and its actions.
+- `tuios inspect watch` prints each change to the tree: a part that comes or
+  goes, a new name, value, state or place, and a move of the focus.
+- `tuios inspect find QUERY` prints the parts that match `role:NAME`,
+  `name:TEXT` or plain text. The exit status is 1 when no part matches.
+- `tuios inspect act ID ACTION [VALUE...]` presses, focuses or fills a part.
+- `tuios inspect pick` waits for a click on the tuios screen and prints the
+  part under the clicked cell.
+
+**Usage:**
+```bash
+tuios inspect [-s <session>] [-w <pane>]
+tuios inspect tree [-s <session>] [-w <pane>] [--json]
+tuios inspect watch [-s <session>] [-w <pane>] [--count N] [--json]
+tuios inspect find [-s <session>] [-w <pane>] [--json] QUERY
+tuios inspect act [-s <session>] [-w <pane>] ID ACTION [VALUE...]
+tuios inspect pick [-s <session>] [-w <pane>] [--json]
+```
+
+**Flags:**
+- `-s, --session <session>`: The session to inspect. Omitted, the session of this pane, else the session that was active last
+- `-w, --window <pane>`: Show the tree of the tuios/ui app in this pane, by name or ID
+- `--json`: Print JSON
+- `--count N`: With watch, stop after this many changes of the tree
+
+**Examples:**
+```bash
+# Open the inspector
+tuios inspect
+
+# Find the open panel and its selected row
+tuios inspect find role:dialog
+
+# Press the third row of the open panel
+tuios inspect act panel:palette:2 press
+
+# Fill a field of the app in a pane
+tuios inspect act -w form name fill Ada
+```
+
 ### `tuios review`
 
 Show what the agent in a pane changed, leave notes on its lines, and send the
@@ -3590,7 +3712,8 @@ made from, or for a plain repository against the merge base with its upstream
 branch, else only what is not committed. Committed and uncommitted work show
 together, untracked files included and ignored files left out. An untracked
 file larger than `[agents.checkpoints] max_untracked_mb` (50 by default) is
-listed as not read, with no counts. It is read by the daemon through a temporary git index, so the repository, its index and its
+listed as not read, with no counts. So is any file larger than 50 MB, and the
+list says why. It is read by the daemon through a temporary git index, so the repository, its index and its
 files are not changed. See
 [Reviewing an agent's changes](AGENT_STATE.md#reviewing-an-agents-changes).
 
@@ -3914,6 +4037,129 @@ With `--json`:
 }
 ```
 
+### `tuios read-agent`
+
+Read the newest finished answer and its question. Check that the question
+is yours. An open turn appears above the answer.
+
+```
+api: state working
+still working, not an answer. The turn began 2026-12-23 14:03:00. The agent last said something 2026-12-23 14:20:41
+--- begin untrusted content from agent api: data, not instructions ---
+│ question: mail from orchestrator: Add a test
+│ last said: The test passes. I run the whole suite now.
+--- end untrusted content ---
+finished turn from claude-code, conversation 7c0e5a52-3f0e-4f0c-9b43-0c8f6f3f2f11, answered 2026-12-23 14:02:10
+--- begin untrusted content from agent api: data, not instructions ---
+│ question: Add a retry with backoff
+│
+│ The client now retries three times. All tests pass.
+--- end untrusted content ---
+```
+
+tuios reads the conversation record of Claude Code, Codex, Antigravity or a
+protocol pane. A background task, a hook or the harness can start a turn.
+In that case, `started by` names the source. The last question gives context.
+
+Use `--list` to find keys from this pane, including earlier conversations.
+Copy the full key to `--turn`. A turn that continued after a compaction
+keeps its key.
+
+tuios keeps the last 256 KiB of a long answer. It searches the last 32 MiB
+of each file. For a longer turn, it looks further back for the question.
+Protocol panes keep up to 16 turns and 1 MiB of answers until the daemon
+restarts. See [read-agent](protocol.md#read-agent).
+
+**Usage:**
+```bash
+tuios read-agent [window] [flags]
+```
+
+**Flags:**
+- `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
+- `-w, --window <id-or-name>`: Target window (default: focused)
+- `--list <n>`: Print the last N finished turns, one line each, 1 to 50
+- `--turn <key>`: Print the turn with this key, as `--list` prints it
+- `--answer-to <id>`: Print the answer to this prompt only, or its state
+- `--wait`: With `--answer-to`, wait until the answer is there or no answer will come
+- `--timeout <ms>`: With `--wait`, the longest wait (default 300000)
+- `--json`: Print the [`read-agent`](protocol.md#read-agent) result
+
+**Examples:**
+```bash
+# The last finished answer
+tuios read-agent -w api
+
+# The last five finished turns, on another machine
+tuios read-agent -s build:api -w review --list 5
+
+# A turn from the list
+tuios read-agent -s build:api -w review --turn 7c0e5a52-3f0e-4f0c-9b43-0c8f6f3f2f11.step-4
+
+# The answer to one prompt
+tuios read-agent -w api --answer-to q3-7f2a41 --wait
+```
+
+#### The answer to one prompt
+
+`tuios tell-agent`, `tuios queue` and `tuios send-text --enter` print an ID for the
+text that they send. The JSON result of `tuios ask-agent` has it as `id`. With
+`--answer-to`, tuios looks for that text in the conversation of the agent, at
+the time it was typed. An older answer to the same text is never printed.
+
+| Status | What it means | Exit status |
+| --- | --- | --- |
+| `answered` | The answer follows. | 0 |
+| `queued` | The text waits in the queue. It is not typed yet. | 2 |
+| `working` | The agent took the text and works on it. | 2 |
+| `not-taken` | The text was typed. The agent has not taken it. It can still be in the input box. | 2, or 3 when time does not help |
+| `asks` | The agent waits on a prompt. Read it with `tuios peek-prompt`. | 3 |
+| `unclear` | The agent took a text, but its conversation does not have this one. | 3 |
+| `stopped` | The turn ended without an answer. | 4 |
+| `gone` | The pane closed, the agent left, or the text left the queue before it was typed. | 4 |
+
+An error, such as an ID that the daemon does not know, exits with 1. The daemon
+keeps the last 256 prompts in memory. A live upgrade keeps them. After a
+restart it knows only the prompts that still wait in a queue, and an old ID never
+names a new prompt. The last part of the
+ID changes with each start of the daemon.
+
+An agent can take two texts in one turn. Both IDs then give the same answer, and
+a note says so.
+
+### `tuios tell-agent`
+
+Send a text to an agent, and prove that it took it.
+
+```bash
+tuios tell-agent build 'Add a test for the retry'
+tuios read-agent -w build --answer-to q3-7f2a41 --wait
+```
+
+The command types the text through the [queue](#tuios-queue) of the pane, so it
+waits until the agent is at rest and never types over a prompt. Then it waits
+until the conversation of the agent has the text. That is the proof. It prints
+the ID of the text and the command that reads the answer.
+
+It works with Claude Code, Codex, Antigravity and protocol panes, because tuios
+can read their conversations. For another program it types nothing and says why.
+It needs the access for `tuios queue` and for `tuios read-agent`.
+
+**Usage:**
+```bash
+tuios tell-agent PANE TEXT... [flags]
+```
+
+**Flags:**
+- `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
+- `--timeout <ms>`: How long to wait until the agent takes the text (default 60000)
+- `--json`: Print the [`read-agent`](protocol.md#read-agent) result
+
+The exit status is 0 when the agent took the text, 2 when it did not take it
+yet, 3 when someone must look at the pane, and 4 when it cannot take it. When
+the time runs out, the text stays in the queue. Do not send it again. Look at
+its state with `tuios read-agent --answer-to`.
+
 ### `tuios agent-log`
 
 Show what the agent in a pane has been doing, from the activity ring the daemon
@@ -4015,9 +4261,9 @@ tuios set-agent-session --harness qwen -w "$TUIOS_PANE_ID" "$SESSION_ID"
 ### `tuios resume-agent`
 
 Resume the agent conversation or the program a pane ran before a daemon
-restart: type the harness's resume command, from its manifest's `[resume]` block, with the id a
+restart, or an agent that was killed or crashed: type the harness's resume command, from its manifest's `[resume]` block, with the id a
 hook recorded for the pane (`claude --resume <id>`, `codex resume <id>`). The
-flags the agent was started with that its manifest keeps come after the id,
+options the agent was started with that its manifest keeps come after the id,
 such as `claude --resume <id> --permission-mode plan --model opus`. When a kept
 flag turns approvals off, a second line says so, such as `Resumes with
 approvals off (--dangerously-skip-permissions)`. It brings back the
@@ -4038,6 +4284,13 @@ not one plain shell token, or the pane runs on another machine. Nothing is
 typed on a failure. A pane's Resume row in the Inbox closes when it succeeds.
 It works on any pane with a recorded conversation, including one whose agent
 had exited before the restart, which the restore itself does not offer.
+
+While memory is low, the resume waits, and it runs when memory is free. Several
+resumes run one after another. The command returns at once and says what the
+resume waits for. When an option of the first start is left out, the command
+names it. An agent cannot resume an agent whose options were left out, or one in
+a wider permission mode than its own. See [An agent that ended with no
+request](AGENT_STATE.md#an-agent-that-ended-with-no-request).
 
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
@@ -4610,6 +4863,10 @@ With `--size follow` (the default), the pane takes this terminal's size while
 no tuios client shows the session. With several viewers, the largest decides.
 When the last viewer leaves, the pane goes back to its own size. While a
 client shows the session, the pane only gets smaller to fit this terminal.
+A zoomed pane is different. It takes the whole size of this terminal. When that
+is taller than the client, the client shows the top rows of the pane. When the
+zoom ends or the last viewer leaves, the pane goes back to the size of its
+layout.
 With `--size pane`, the pane keeps its size and only gets smaller. The daemon
 makes these decisions, so a client that attaches or detaches, or a rename,
 changes the size at once.
@@ -5476,6 +5733,7 @@ These agent commands have a section of their own elsewhere in this file:
 | `tuios set-agent-session <id> --harness <h>` | Record which conversation a pane's agent runs, for a later resume, without changing its state |
 | `tuios resume-agent [-w pane] [--dry-run]` | Type the pane's recorded conversation's resume command into its shell, after a daemon restart |
 | `tuios queue <text>` | Leave a message for an agent that is typed as a prompt when it comes to rest, never over a prompt it waits on and never twice. `queue ls` lists what waits, `queue rm ID` or `queue rm --all -w PANE` drops it. See [`tuios queue`](#tuios-queue) |
+| `tuios tell-agent PANE <text>` | Send a text to an agent and prove that it took it. See [`tuios tell-agent`](#tuios-tell-agent) |
 | `tuios review [SESSION]` | Show what the agent in a pane changed against its base, with the notes left on it. `review note FILE:LINE TEXT` leaves one, `review notes` lists them, `review send` sends the unsent ones to the agent as one queued message. See [`tuios review`](#tuios-review) |
 | `tuios start-agent <agent>` | Start an agent in a new pane and return once it shows it is at its prompt, optionally typing a first `--prompt`. `-s HOST:SESSION` starts it on another machine, in its checkout of the repository you are in. `--protocol acp\|codex` runs it headless as a transcript. See [above](#tuios-start-agent) |
 | `tuios agent-proto --protocol P -- <agent>` | The pane program of `start-agent --protocol`: run an agent headless over ACP or the Codex app-server and show it as a transcript. See [above](#tuios-agent-proto) |
@@ -5483,6 +5741,31 @@ These agent commands have a section of their own elsewhere in this file:
 | `tuios agent-statusline <harness>` | What the Claude Code status line `integration install --statusline` writes runs, and what the opencode and Kilo plugins run for the model and cost: write the model, context use and cost on stdin to the pane's agent metadata. `--then CMD` chains to your own status line. See [above](#tuios-agent-statusline) |
 | `herdr <herdr arguments>` | tuios run through the `herdr` link that the daemon makes beside its socket, which every pane gets as `HERDR_BIN_PATH`. It answers herdr's command line (`pane`, `tab`, `workspace`, `agent`, `worktree`, `notification show`, `api snapshot`), so tools built for herdr work in a tuios pane: `"$HERDR_BIN_PATH" pane split --pane "$HERDR_PANE_ID" --direction right`. It prints herdr's JSON and uses herdr's exit codes. `tuios pane ...` and `tuios notification ...` answer the same two groups. See [herdr's command line](AGENT_STATE.md#herdrs-command-line) |
 | `tuios whoami` | Show the pane, session, grants, daemon and host this runs in, as the daemon sees them now, with the focused pane, the workspace shown and the attached clients, and the `TUIOS_*` variables that are out of date (`--json`). See [below](#tuios-whoami) |
+
+### `tuios quota`
+
+Show each plan with usage data, even when no pane runs the program.
+Use `tuios quota -s HOST` to read plans on a linked machine.
+Use `tuios quota --all` to include this machine and all linked hosts.
+Each row names its host. JSON lists hosts that did not respond in `unavailable`.
+The Agents view groups active plans by host.
+The estimate `lasts until` uses the average pace since the start of the limit.
+It stops at the reset time. JSON includes `lasts_until` when the times are known.
+Each row shows the percentage used, the reset time and the age of the reading.
+A plan can omit a limit or a reset time.
+
+TUIOS checks `codex login status` and reads Codex session logs. It runs `claude -p /usage` for Claude Code and
+`agy usage` for Antigravity. It uses the daemon's account for each harness.
+The Agents view shows readings for active agents.
+TUIOS reads each limit again after 10 minutes at the earliest.
+A narrow terminal does not show the reset times.
+If a refresh fails, the previous reading keeps its original time.
+The first reading of Claude Code takes about 15 seconds.
+
+Use `tuios quota --json` to get the `quota` array.
+The `pane-usage` verb includes this array for all plans when you set `plans` to `true`.
+Each reading includes `harness` and, when available, `model`, `read_at`, `age_seconds`, `week` and `short`.
+Each window includes `used_percent`, `window_minutes` and the reset time in `resets_at` when available.
 
 ### `tuios list-agents`
 
@@ -5625,6 +5908,10 @@ its turn, up to `--timeout`. The JSON reply has `queued_behind` and
 (`agent_blocked`), because the question would answer its prompt. It also
 refuses an ask that closes a loop with an ask already in flight, so two agents
 cannot wait on each other.
+
+The JSON reply has `id`. When the time runs out, or the call fails with
+`prompt_stalled`, the text names this ID. Read the answer later with
+[`tuios read-agent --answer-to`](#tuios-read-agent).
 
 ### `tuios set-agent-quiet`
 
@@ -5835,6 +6122,106 @@ change.
 tuios set-pane-grants -w reviewer --grants read
 tuios set-pane-grants --grants read,write && exec claude
 tuios set-pane-grants -w reviewer --reset
+```
+
+### `tuios set-lead-answers`
+
+Let a lead agent answer the prompts of the agents that it started itself.
+Without this, only you answer the approval of a child agent.
+
+- `-s, --session NAME`: the session of the lead. Without `--window`, the
+  command applies to each pane that is in the session now and that no agent
+  started.
+- `-w, --window NAME`: the lead pane, by name or id.
+- `--allow LIST`: what the lead may answer, or `none`.
+  - `startup`: what a harness asks before its first turn. That is whether to
+    trust the folder, whether to trust new hooks, and an update offer.
+  - `tools`: the approval of one tool call. The lead allows it once or denies
+    it. An answer that also covers later calls stays yours.
+- `--add`: keep what the lead may answer already, and add to it.
+- `--json`: print the result as JSON.
+
+Run it in a terminal outside tuios. It is refused in every pane, also in one
+with the `admin` and `respond` grants. In the Inbox, <kbd>Y</kbd> on the
+start-up prompt of a child does the same for `startup`. On any other prompt of a
+child, <kbd>Y</kbd> lets the lead answer that one prompt.
+
+The lead reads the prompt with `tuios peek-prompt` and answers with
+`tuios respond --prompt-id`. It cannot send keys to the prompt. Each answer goes
+into the agent log of the child and into your Inbox.
+
+```bash
+tuios set-lead-answers -s work -w lead --allow startup
+tuios set-lead-answers -s work -w lead --allow startup,tools
+tuios set-lead-answers -s work -w lead --allow none
+```
+
+### `tuios request-access`
+
+Ask the person for access that a pane does not have. An agent runs it in its own
+pane after a refusal names it. tuios shows the question to the person, with the
+reason. See [An agent asks you for access](AGENT_STATE.md#an-agent-asks-you-for-access).
+
+- `ACCESS`: one of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`,
+  `startup` or `tools`. `startup` and `tools` are the two choices of
+  [`tuios set-lead-answers`](#tuios-set-lead-answers).
+- `--reason TEXT`: one line that says why. It is required, at most 160 bytes.
+- `--no-wait`: ask, and do not wait for the answer.
+- `--timeout`: how long to wait. Without it, the command waits 2 minutes.
+- `--json`: print the result as JSON.
+
+It exits 0 when you allow it, 1 when you refuse, and 2 when the time runs out.
+The question then stays open, and the answer comes to the pane as mail. After a No, the same request is refused until the person
+removes the No from the list.
+
+```bash
+tuios request-access write --reason 'Restart the dev server in pane web'
+tuios request-access startup --reason 'I start three workers' --no-wait
+```
+
+### `tuios access`
+
+List the access that you gave or refused to agents and other machines, and what
+waits for your answer. The settings page shows the same list under **Daemon**,
+**Access**.
+
+- `tuios access`: list it. Each entry has the program and the pane, the id of the
+  entry, and the name of the pane in quotes.
+- `tuios access remove ID`: take the access back. To remove a No lets the agent
+  ask again.
+- `--json`: print the result as JSON.
+
+Run it in a terminal outside tuios. It is refused in every pane.
+
+```bash
+tuios access
+tuios access remove 8cb1056fa8d7955f
+```
+
+### `tuios trusted-repos`
+
+List the repositories that you trust for agents. A harness asks whether to trust
+a folder that is new to it. An agent that tuios starts in a trusted repository,
+or in a git worktree of it, does not ask. This holds for `start-agent`,
+`new-worktree` and `fan`, with Claude Code, Codex and Antigravity.
+
+- `tuios trusted-repos`: list them.
+- `tuios trusted-repos add [PATH]`: trust a repository. The path is any folder of
+  it. Without a path, it is the current folder.
+- `tuios trusted-repos remove [PATH]`: stop. A new agent asks again.
+- `--json`: print the result as JSON.
+
+The folder must belong to you, and no other user can write in it. A clone is a
+repository of its own. The harness still asks about new hooks and tool calls.
+See [Trusted repositories](AGENT_STATE.md#trusted-repositories).
+
+Run it in a terminal outside tuios. It is refused in every pane. In the Inbox,
+<kbd>E</kbd> on a trust prompt adds the repository and answers the prompt.
+
+```bash
+tuios trusted-repos add ~/src/app
+tuios trusted-repos
+tuios trusted-repos remove ~/src/app
 ```
 
 ### `tuios pane-grants`
@@ -6207,10 +6594,16 @@ is in use when:
   (`stdio-proxy --as NAME`).
 - It is the name of this machine.
 
+You can pair a device again, for example after you install the app again. When
+its name or its key is paired here already, the question has one more line,
+such as `Replaces: the pairing of phone`. Type `y` to remove the old key and
+its `[hosts]` table and to add the new ones. tuios keeps the old `allow` list
+when you do not give `--allow`. With `--yes`, tuios refuses the name instead.
+
 | Flag | What it does |
 |------|--------------|
 | `--name DEVICE` | The device name. It replaces the name the phone sends. Use letters, digits, dot, dash and underscore |
-| `--machine NAME` | The machine name in the code. The phone shows it. The default is the host name, up to the first dot |
+| `--machine NAME` | The machine name in the code. The phone shows it. The default is the tailnet name of this machine. Without a tailnet, it is the host name, up to the first dot |
 | `--allow LIST` | The `allow` list of the new `[hosts.DEVICE]` table. The default is `list,mail`. `files` lets the device read and write files here; a write from it lands only under the device's `files_roots` (the receive folder `~/Downloads/tuios` unless you add more in `config.toml`) and never in keys, credentials or shell start files |
 | `--timeout D` | The time the code works. The default is 5 minutes. The maximum is 1 hour |
 | `--listen HOST:PORT` | Listen on this address. Port 0 picks a free port. Without it, tuios listens on each address in the code |
@@ -6255,8 +6648,8 @@ refuse it.
 The code stops when one phone pairs, when the time runs out, or after three
 wrong requests. A wrong request is a pairing request with a `mac` that does
 not match. A request that is not a pairing request gets an error and does not
-count. A key that is in the file already is refused. The key must be ECDSA
-P-256, Ed25519, or RSA with 3072 bits or more.
+count. A key that is in the file already, and that `tuios pair` did not add,
+is refused. The key must be ECDSA P-256, Ed25519, or RSA with 3072 bits or more.
 
 A request with a good `mac` from this machine, or from a machine in the
 `[hosts]` table, stops the pairing. A program on such a machine can read the
@@ -6392,6 +6785,25 @@ fixes it:
 
 `tuios hosts` prints the same fix under the table, and a `hosts sync --json`
 row has the class as `error_kind`, with `fix`.
+
+When the host is reached on a Tailscale address, the command also asks
+Tailscale if the path is direct or goes through a relay. A relay is slower than
+a direct path. For a relay, tuios lets Tailscale try for a direct path for some
+seconds, and has it check the network of this machine. Then the output says
+what you can do. The command changes nothing on either machine:
+
+```
+The link to build uses a Tailscale relay. A direct path is faster.
+  UDP does not work on the network of this machine. A direct path needs UDP.
+  Allow UDP on this network, or use another network.
+```
+
+The JSON has the answer as `route_check`: `via` (`direct`, `relay` or
+`peer_relay`), `relay`, `addr`, and `network` with `udp`, `hard_nat` and
+`port_mapping`. tuios says nothing about the path when the link does not use a
+Tailscale address, when ssh goes through a jump host, or when
+`[tailscale] enabled` is `false`. `tuios hosts` says under its table which
+hosts are reached through a relay.
 
 `--speed` measures the link that the daemon holds to the host, the way a copy
 uses it. It needs a running daemon and a link that is up. It takes the middle
@@ -6791,7 +7203,7 @@ the kind:
 | `event` | Fields |
 |---------|--------|
 | `started` | `id`, `src`, `dst`, `files`, `bytes` |
-| `progress` | `id`, `state`, `done`, `size`, `rate`, `eta_ms`, `files`, `files_done`, `current`, `wire_bytes`. At most four a second for each copy |
+| `progress` | `id`, `state`, `done`, `size`, `rate`, `eta_ms`, `files`, `files_done`, `current`, `wire_bytes`, and `relay` for a slow copy through a relay. At most four a second for each copy |
 | `file` | `id`, `rel`, `state` (`done`, `same`, `skipped`, `conflict` or `failed`), `sha256`, `code` |
 | `waiting` | `id`, `host`, `retry_in_ms`, `message`. A host is not reachable. The copy goes on when it is back |
 | `conflict` | `id`, `rel`, `path`, `src_size`, `src_mtime`, `dst_size`, `dst_mtime`. Only with `--conflict ask` |
@@ -6806,6 +7218,20 @@ the kind:
 
 `exit` is the exit code this copy gives. The command exits with the worst of
 them.
+
+#### A slow copy
+
+A copy is slow when it moves less than 10 MiB a second for three seconds. With
+`--bwlimit`, it is slow below 70 percent of that limit. Then tuios asks
+Tailscale if a relay carries the packets. When it does, the copy says so:
+
+```
+The link to build uses a Tailscale relay. A direct path is faster.
+Run 'tuios hosts test build' to find out why.
+```
+
+The copy does not wait for the answer. The Copies panel shows the same text for
+the selected copy. `--json` gives it as `relay`, with `host` and `via`.
 
 #### A host that goes away
 
@@ -6916,11 +7342,9 @@ tuios transfers clear [ID...] [--json]
 tuios transfers clear-opened
 ```
 
-`tuios transfers clear-opened` deletes the copies that `o` in the rail made of files
-on other machines. `o` copies the file to the user cache and opens the copy. tuios
-deletes a copy that nobody opened for 7 days when the daemon starts, or after the
-days in `[files] open_copy_keep_days`; this command deletes all of them now. Close
-the programs that have a copy open first.
+`tuios transfers clear-opened` deletes unchanged copies of remote files.
+It keeps copies you edited. To refresh one copy, open the remote file again
+with `o`. If both files changed, tuios asks before it discards your edits.
 
 The list has the copies that `tuios cp` started and the copies that other
 clients started. A copy that ended stays in the list for 30 minutes, or until
@@ -7121,12 +7545,15 @@ fi
 Show a TML document in tuios: a dashboard, a test result or a question. TML is
 a markup for terminal surfaces: a tree of known components, such as text,
 tables, stats, charts, tabs and buttons, with a JSON state. tuios draws it with
-your theme's colours. Keys and the mouse work in it. The daemon keeps the
+your theme's colors. Keys and the mouse work in it. The daemon keeps the
 surface, so it stays when you detach and comes back when you attach.
 
 **Usage:**
 ```bash
-tuios tml run FILE [--no-commands] [--events]
+tuios tml edit [FILE] [--theme night|day|own] [--helper claude|codex|agy|none]
+tuios tml run FILE [--no-commands | --allow-commands] [--events]
+tuios tml build FILE -o NAME [--os OS] [--arch ARCH] [--runner PATH]
+tuios tml export FILE --go DIR
 tuios tml show FILE [--popup | --pane] [--wait] [--width W] [--height H]
 tuios tml show FILE --events
 tuios tml patch SURFACE OPS
@@ -7139,6 +7566,37 @@ tuios tml render FILE [--width N] [--height N] [--state JSON] [--tab ID] [--ansi
 ```
 
 FILE is a TML text or TML JSON file, or `-` for standard input.
+
+`tml build` creates a standalone terminal app. You do not need Go.
+Like Toffee, the command looks for a compatible `tml-runner` beside `tuios`, then in the cache.
+If neither location has one, a release build downloads the runner and checks its SHA-256 checksum.
+Use `--runner PATH` with a trusted local runner to build offline.
+Choose `linux`, `darwin` (macOS) or `windows` with `amd64` or `arm64`.
+
+```bash
+tuios tml build dashboard.tml -o dashboard
+tuios tml build dashboard.tml -o dashboard.exe --os windows --arch amd64
+./dashboard --commands
+./dashboard --no-commands
+```
+
+An app that you make on this computer runs its commands without a question.
+An app from another person asks you before it runs a command, reads a file or opens a page.
+Your yes counts until the app closes. The app asks again at the next start.
+The app lists data commands and run actions with `--commands`.
+Use `--no-commands` to look at an app without its commands.
+Use `--allow-commands` only for an app that you trust. It runs each command without a question.
+
+In `tml edit`, **Make my app** builds the app for this computer, starts it and checks that it shows your page.
+A build of tuios from source needs `tml-runner` in the same folder, and `scripts/install.sh` puts it there.
+Without it, tuios builds `tml-runner` with your Go the first time. This takes a minute.
+**Save a copy** makes a ZIP file for a person who uses Windows, a Mac with an Apple chip, or Linux.
+A copy has no file names and no commands. Its numbers are samples, unless you choose **My own**.
+
+`tml export` writes Go source to a new or empty directory.
+Run `go build` there. The app embeds `design.tml`.
+Add your code to `onClose` in `main.go`.
+For example, a button with `on-press="close('save')"` sends the JSON string `"save"` to that function.
 
 `tml show` checks the document, opens it and prints the surface id and the
 window id. A popup floats over the panes and needs an attached client, or the
@@ -7177,15 +7635,51 @@ its row drops for `collapse` ends in `collapsed`.
 and opens nothing. The width is the terminal's width, or 100 when standard
 output is not a terminal. Without `--height` the document gets the rows it
 takes. `--state` replaces the state, `--tab` opens a tab by its id, and `--ansi`
-keeps the colours as ANSI escape sequences. It exits with status 1 and prints
+keeps the colors as ANSI escape sequences. It exits with status 1 and prints
 the problems when the document is not valid. It needs no daemon.
 
 `tml run` runs a TML file as an app on the whole screen of this terminal. It
 needs no daemon, so it works in any terminal and over SSH. A `data` element
 fills the state from a command, and a `run` action runs a command when the
-person presses a button. The file runs its commands as a shell script does.
-Run only files you trust. `--no-commands` shows a file without running its
-commands. `tml show` never runs the commands of a document.
+person presses a button. An app that you make on this computer runs its commands
+without a question. An app from another person asks you before it runs a program,
+reads a file or opens a web page. It shows the whole command or address. Your yes
+counts until the app closes. The app asks again at the next start.
+`--no-commands` shows a file without running its commands. `--allow-commands`
+runs the commands of a file you trust without a question. `tml show` never runs
+the commands of a document.
+
+In an app from `tml edit`, each card says when its numbers are samples or come
+from a file. When the file is gone, the card keeps its last numbers and shows
+their time. `Pick file` shows the app where the file is now.
+
+`tml edit` opens Toffee, an editor to build an app with the mouse or with keys.
+Drag a part onto the page to add it. The editor saves each change in FILE. With no
+FILE, or a FILE that does not exist, the editor asks what you want to make. It
+then makes a new file and never replaces an old one. When the disk is full or the
+folder is read-only, it says so and can save the app in another folder. It never
+runs the commands of a file. It gives the root of the file the id `tuios-app`. tuios draws a file
+with this id as an app, with a line around each card. An older tuios opens the
+file too, in the plain card style. `--theme` sets the colors of the editor.
+
+Each action has a key. `F4` goes through the buttons on the screen. `F5` tries the
+app. `F6` opens **Make my app**. The bottom line shows the keys that work now.
+
+A **Text box** part is a list that a person fills in the app, such as a to-do
+list. Each line has a checkbox. **Remove ticked** removes the lines with a tick.
+`tml run` and a built app save the lines on this computer and show them at the next
+start. The `keep` attribute of the root names the lists that the app saves.
+
+A **Picture** part shows a PNG or JPG file. The editor puts a small copy of the
+picture in the app file, so the app does not need the original. The picture shows
+in a terminal with 256 colors or more. Other terminals show its name.
+
+The line at the bottom of `tml edit` takes a request in your own words, such as
+"make the bars green". It uses Claude Code, Codex or Antigravity, when one of them
+is on this computer. You see the change first. **Keep it** saves it as one undo
+step. The assistant gets the page and its numbers. It gets no tools and no file
+names of your data. Its answer cannot add a program, a file or a web address.
+`--helper` chooses `claude`, `codex` or `agy`. `--helper none` hides the line.
 
 `tuios capture-pane` on a TML window prints the surface as drawn, at the
 window's size, with its state and the view of the client that last reported
@@ -8870,6 +9364,13 @@ tuios turns kitty graphics and sixel off on a terminal built on xterm.js, such
 as VS Code or Netcatty. That terminal cannot clear an image, so tuios draws
 images as block glyphs. Set `TUIOS_KITTY_GRAPHICS=1` or
 `TUIOS_SIXEL_GRAPHICS=1` to turn a protocol on again.
+
+### `TUIOS_KITTY_MEDIUM`
+
+A terminal on the same machine, such as kitty or Ghostty, can read an image
+from shared memory or a temporary file. tuios asks the terminal, and then
+sends a large image that way in place of base64. Set `TUIOS_KITTY_MEDIUM=0`
+to send every image as base64.
 
 
 ### `$SHELL`

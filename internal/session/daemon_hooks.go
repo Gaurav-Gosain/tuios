@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -146,7 +145,7 @@ func (d *Daemon) reloadHooks(uc *config.UserConfig, byPerson bool) {
 		for _, c := range next.Commands() {
 			if !slices.Contains(running, c) {
 				if !d.hooksWaiting.Swap(true) {
-					log.Printf("[hooks] config.toml has a hook the daemon does not run yet. It runs after tuios config apply from outside tuios, or a daemon restart.")
+					logPrintf("[hooks] config.toml has a hook the daemon does not run yet. It runs after tuios config apply from outside tuios, or a daemon restart.")
 				}
 				return
 			}
@@ -204,6 +203,7 @@ func hookContext(sessionName string, ev SessionEvent) hooks.Context {
 	return ctx
 }
 
+//go:noinline
 func findWindowState(state *SessionState, id string) (WindowState, bool) {
 	if state == nil {
 		return WindowState{}, false

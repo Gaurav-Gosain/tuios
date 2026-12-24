@@ -76,8 +76,14 @@ type SessionCreatedMsg struct {
 	// attach makes is empty, and switch-session's sessions get a first
 	// window, as they do on this machine (finishHostSwitch).
 	Create bool
+	// Pane is the pane that switch-session's window names, or empty.
+	Pane string
 	// OpenGen is the rail click this dial answers, or 0. See host_open.go.
 	OpenGen uint64
+	// Screens holds a screen-only snapshot of each pane on the session's
+	// current workspace, for a switch to another machine. The switch draws
+	// from them and loads each pane's history and images after it.
+	Screens map[string]*session.TerminalState
 }
 
 // SessionKilledMsg carries the result of killing a session this client is not
@@ -148,7 +154,7 @@ type RemoteCommandMsg struct {
 	released     bool
 }
 
-type remoteSwitchSessionMsg struct{ name string }
+type remoteSwitchSessionMsg struct{ name, pane string }
 
 // RemoteKeyMsg represents a single key to be processed from a remote send-keys command.
 // Keys are sent one at a time to allow proper sequential processing.
@@ -223,6 +229,10 @@ type ClientEvent struct {
 	PluginUI session.PluginUIPayload
 	// DirEnv is the push behind a "dir-env" event.
 	DirEnv session.DirEnvPayload
+	// KeepAwake is the push behind a "keep-awake" event.
+	KeepAwake session.KeepAwakePayload
+	// PortSeen is the push behind a "port-seen" event.
+	PortSeen session.PortSeenPayload
 	// Prompt is the push behind a "prompt" event.
 	Prompt session.PromptPayload
 	// Attach is the client's attach generation when a session's own event
@@ -371,6 +381,7 @@ func (m *OS) reportConfigWarnings() {
 // in the View() method as per bubbletea v2.0.0-beta.5 API changes.
 func (m *OS) Init() tea.Cmd {
 	m.reportConfigWarnings()
+	m.keepsSwitchFrames()
 	if m.sidebarSessionEvents == nil {
 		m.sidebarSessionEvents = make(chan sidebarSessionEvent, 64)
 		m.sidebarSessionDone = make(chan struct{})
@@ -394,6 +405,7 @@ func (m *OS) Init() tea.Cmd {
 		listenForFileChange(m.stopSignal(), m.fileWatchChan(), time.Time{}),
 		listenNvimNavigationUntil(m.stopSignal(), m.ensureNvimNavigationChan()),
 		listenDnDUntil(m.stopSignal(), m.ensureDnDInbox()),
+		listenPanePrimesUntil(m.stopSignal(), m.ensurePanePrimeChan()),
 	}
 
 	if cmd := m.sixelProbe(); cmd != nil {
@@ -416,6 +428,10 @@ func (m *OS) Init() tea.Cmd {
 		cmds = append(cmds, cmd)
 	}
 
+	if cmd := m.startA11y(); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+
 	if cmd := m.startConfigWatch(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
@@ -429,6 +445,10 @@ func (m *OS) Init() tea.Cmd {
 
 	if m.ClientEventChan != nil {
 		cmds = append(cmds, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+	}
+
+	if cmd := m.takenTick(); cmd != nil {
+		cmds = append(cmds, cmd)
 	}
 
 	cmds = append(cmds, m.listenForTML())
@@ -474,10 +494,10 @@ func (m *OS) Init() tea.Cmd {
 		cmds = append(cmds, m.foreignSessionRefreshTick(after))
 
 		m.federationPolling = true
-		cmds = append(cmds, refreshFederationCmd(), refreshRexCmd())
+		cmds = append(cmds, refreshFederationCmd(false), refreshRexCmd())
 	}
 
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func listenWindowExitsUntil(stop <-chan struct{}, exitChan chan string) tea.Cmd {
@@ -538,6 +558,10 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 		return PluginUIMsg{Payload: event.PluginUI}
 	case "dir-env":
 		return DirEnvMsg{Payload: event.DirEnv}
+	case "keep-awake":
+		return KeepAwakeMsg{Payload: event.KeepAwake}
+	case "port-seen":
+		return PortSeenMsg{Payload: event.PortSeen}
 	case "prompt":
 		return PromptMsg{Payload: event.Prompt}
 	case "paste-refused":
@@ -736,7 +760,7 @@ func (m *OS) foreignSessionReplanCmd() tea.Cmd {
 	if !refresh {
 		return m.foreignSessionRefreshTick(after)
 	}
-	return tea.Batch(refreshForeignSessionsCmd(m.DaemonClient), m.foreignSessionRefreshTick(after))
+	return batchCmds(refreshForeignSessionsCmd(m.DaemonClient), m.foreignSessionRefreshTick(after))
 }
 
 func (m *OS) foreignSessionRefreshPlan() (after time.Duration, refresh bool) {
@@ -782,6 +806,7 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.noteProgramOutput(msg)
 	defer m.settleNest()
 	defer m.settleWindowModeOff()
+	defer m.noteDialog()
 	if _, ok := msg.(flushMsg); ok {
 		m.handleFlush()
 		m.renderSkipped = true
@@ -819,17 +844,32 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	m.machineSheetAfter()
 	m.syncAskpass()
+	m.noteDialog()
+	if _, ok := msg.(dialogQuietMsg); ok {
+		m.dialogKeys.ticking = false
+		m.renderSkipped = false
+		m.MarkAllDirty()
+	}
+	if dc := m.dialogQuietCmd(); dc != nil {
+		cmd = tea.Batch(cmd, dc)
+	}
 	if qc := m.quickLookPicture(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
 	}
 	if pc := m.pastePreviewPicture(); pc != nil {
 		cmd = tea.Batch(cmd, pc)
 	}
+	if rc := m.hostRoutesCmd(); rc != nil {
+		cmd = tea.Batch(cmd, rc)
+	}
 	if qc := m.quickLookWindow(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
 	}
 	if qc := m.quickLookPageRead(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
+	}
+	if rc := m.reviewPageRead(); rc != nil {
+		cmd = tea.Batch(cmd, rc)
 	}
 	if qc := m.quickLookDirStatsRead(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
@@ -840,12 +880,18 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if qc := m.quickLookFilmRead(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
 	}
+	if qc := m.quickLookPlayAfter(); qc != nil {
+		cmd = tea.Batch(cmd, qc)
+	}
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseReleaseMsg, tea.WindowSizeMsg:
 		cmd = tea.Batch(cmd, m.refreshSidebarSessions())
 	}
 	if hc := m.hostProgramStatusAfter(); hc != nil {
 		cmd = tea.Batch(cmd, hc)
+	}
+	if dc := m.dropTick(); dc != nil {
+		cmd = tea.Batch(cmd, dc)
 	}
 	if hc := m.hostResumeAfter(); hc != nil {
 		cmd = tea.Batch(cmd, hc)
@@ -966,6 +1012,9 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if check := m.upgradeOfferCmd(); check != nil {
 		agents = tea.Batch(agents, check)
 	}
+	if taken := m.stepTaken(); taken != nil {
+		agents = tea.Batch(agents, taken)
+	}
 	tick := m.tickWakeCmd()
 	if sync == nil && replan == nil && gitSync == nil && secondFiles == nil && secondGit == nil && dockSync == nil && railSync == nil && loading == nil && motion == nil && agents == nil && tick == nil {
 		return model, cmd
@@ -974,15 +1023,6 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
-	if m.crash != nil {
-		if key, ok := msg.(tea.KeyPressMsg); ok {
-			if c, consumed := m.handleCrashKey(key); consumed {
-				m.renderSkipped = false
-				return m, c
-			}
-		}
-	}
-
 	defer func() {
 		if r := recover(); r != nil {
 			stack := debug.Stack()
@@ -992,6 +1032,23 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			cmd = nil
 		}
 	}()
+
+	return m.dispatchMsg(msg)
+}
+
+func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
+	if m.crash != nil {
+		if key, ok := msg.(tea.KeyPressMsg); ok {
+			if c, consumed := m.handleCrashKey(key); consumed {
+				m.renderSkipped = false
+				return m, c
+			}
+		}
+	}
+
+	if m.dropsInput(msg) {
+		return m, nil
+	}
 
 	if _, isTick := msg.(TickerMsg); !isTick {
 		m.renderSkipped = false
@@ -1023,7 +1080,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	switch msg := msg.(type) {
 	case sidebarSessionNotice:
 		cmd := m.handleSidebarSessionEvent(msg.sidebarSessionEvent)
-		return m, tea.Batch(cmd, m.listenSidebarSession())
+		return m, batchCmds(cmd, m.listenSidebarSession())
 	case sidebarSessionEvent:
 		return m, m.handleSidebarSessionEvent(msg)
 	case PTYDataMsg:
@@ -1079,6 +1136,12 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyReplyImage(msg)
 		return m, m.replyPreviewCmd()
 
+	case quotaMsg:
+		if msg.gen == m.Inbox.agents.quotaGen {
+			m.Inbox.agents.quota = msg
+			m.cockpitTouch()
+		}
+		return m, nil
 	case inboxAgentsTickMsg:
 		return m, m.applyInboxAgentsTick(msg)
 
@@ -1101,6 +1164,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case threadWatchEnded:
 		m.applyThreadWatchEnded(msg)
 		return m, m.InboxThreadFetch()
+
+	case personItemsMsg:
+		return m, m.applyPersonItems(msg)
 
 	case mentionFolderMsg:
 		m.applyMentionFolder(msg)
@@ -1170,6 +1236,16 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		cmd := m.applyQuickLookFilm(msg)
 		m.renderSkipped = false
 		return m, cmd
+
+	case quickLookPlayMsg:
+		cmd := m.applyQuickLookPlay(msg)
+		m.renderSkipped = false
+		return m, cmd
+
+	case quickLookPlayTick:
+		m.applyQuickLookPlayTick(msg)
+		m.renderSkipped = false
+		return m, nil
 
 	case quickLookSharpMsg:
 		m.applyQuickLookSharp(msg)
@@ -1309,7 +1385,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.idleFrameTicker(time.Time(msg))
 		m.releaseEmulatorScratch(time.Time(msg))
 
-		if !m.tickNeedsWork() {
+		doneExpired := m.expireSidebarDone(time.Time(msg))
+		if !doneExpired && !m.tickNeedsWork() {
 			m.renderSkipped = true
 			return m, nil
 		}
@@ -1366,14 +1443,14 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			cmds = append(cmds, settle)
 		}
 
-		needsRender := hadAnimations || hasAnimations || gestureEnded || whichKey ||
+		needsRender := doneExpired || hadAnimations || hasAnimations || gestureEnded || whichKey ||
 			hasBackgroundChanges || m.notifBurnMoved() || notifExpired || leftScriptMode ||
 			m.SidebarMarqueeActive() || m.TooltipPending() || railTitleChanged || zenCrossed
 		if !needsRender {
 			m.renderSkipped = true
-			return m, tea.Batch(cmds...)
+			return m, batchCmds(cmds...)
 		}
-		m.quietFrame = !(hadAnimations || hasAnimations || gestureEnded || whichKey ||
+		m.quietFrame = !(doneExpired || hadAnimations || hasAnimations || gestureEnded || whichKey ||
 			hasBackgroundChanges || leftScriptMode || m.SidebarMarqueeActive() || m.TooltipPending() ||
 			railTitleChanged || zenCrossed || m.pointerMotionPending)
 		m.renderSkipped = false
@@ -1383,7 +1460,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.lastInteractionRender = time.Now()
 		}
 
-		return m, tea.Batch(cmds...)
+		return m, batchCmds(cmds...)
 
 	case dockClickFailedMsg:
 		m.handleDockClickFailed(msg)
@@ -1405,11 +1482,16 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case SessionCreatedMsg:
 		cmd := listenSessionCreateUntil(m.stopSignal(), m.sessionCreateChan())
 		if msg.OpenGen != 0 {
-			return m, tea.Batch(cmd, m.finishHostOpen(msg))
+			m.attachScreens = msg.Screens
+			open := m.finishHostOpen(msg)
+			m.attachScreens = nil
+			return m, batchCmds(cmd, open, m.startPaneLoads(), m.takeSwitchKeys())
 		}
 		if msg.Switched {
+			m.attachScreens = msg.Screens
 			m.finishHostSwitch(msg)
-			return m, cmd
+			m.attachScreens = nil
+			return m, batchCmds(cmd, m.startPaneLoads(), m.takeSwitchKeys())
 		}
 		if msg.Err != nil {
 			m.ShowNotification("Create failed: "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
@@ -1440,10 +1522,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.ShowNotification("Killed session: "+msg.Label, "success", m.Settings.NotificationDuration)
 		}
 		m.refreshGotoRows()
-		return m, cmd
+		return m, tea.Batch(cmd, m.navigatorReload())
 
 	case ClipboardSetMsg:
-		return m, tea.Batch(
+		return m, batchCmds(
 			m.paneClipboardWrite(msg),
 			listenClipboardSetUntil(m.stopSignal(), m.PendingClipboardSet),
 		)
@@ -1476,6 +1558,12 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.renderSkipped = false
 		return m, nil
 
+	case a11yReadyMsg:
+		m.handleA11yReady(msg)
+		m.renderSkipped = false
+		return m, nil
+	case inspectExpireMsg:
+		return m, m.handleInspectExpire()
 	case NotificationMsg:
 		if msg.Bell {
 			if msg.WindowID != "" {
@@ -1495,21 +1583,21 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case CwdChangedMsg:
 		cmd := m.onCwdChange(msg)
-		return m, tea.Batch(cmd, listenCwdChangeUntil(m.stopSignal(), m.PendingCwdChange))
+		return m, batchCmds(cmd, listenCwdChangeUntil(m.stopSignal(), m.PendingCwdChange))
 
 	case fileDirChangedMsg:
 		root, dirs := m.fileWatch.takeDirty()
 		cmd := m.refreshChangedTree(dirs, root)
 		if root || (len(dirs) == 0 && !m.gitWatch.changed.Load()) {
-			cmd = tea.Batch(m.refreshChangedFolder(), cmd)
+			cmd = batchCmds(m.refreshChangedFolder(), cmd)
 		}
-		return m, tea.Batch(cmd, listenForFileChange(m.stopSignal(), m.fileWatchChan(), msg.at))
+		return m, batchCmds(cmd, listenForFileChange(m.stopSignal(), m.fileWatchChan(), msg.at))
 	case LearnFilesChangedMsg:
 		return m, m.learnFilesChanged()
 	case filesListMsg:
 		settle := m.HandleFilesList(msg)
 		m.renderSkipped = false
-		return m, tea.Batch(m.QuickLookSync(), m.filesGitSync(), settle)
+		return m, batchCmds(m.QuickLookSync(), m.filesGitSync(), settle)
 	case filesGitRootsMsg:
 		return m, m.applyFilesGitRoots(msg)
 	case filesGitMsg:
@@ -1673,14 +1761,14 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if !refresh {
 			return m, m.foreignSessionRefreshTick(after)
 		}
-		return m, tea.Batch(refreshForeignSessionsCmd(m.DaemonClient), m.foreignSessionRefreshTick(after))
+		return m, batchCmds(refreshForeignSessionsCmd(m.DaemonClient), m.foreignSessionRefreshTick(after))
 
 	case SessionsChangedMsg:
 		m.pruneWindowKeyedState()
 		m.renderSkipped = true
 		listen := listenClientEventsUntil(m.stopSignal(), m.ClientEventChan)
 		if _, refresh := m.foreignSessionRefreshPlan(); refresh {
-			return m, tea.Batch(refreshForeignSessionsCmd(m.DaemonClient), listen)
+			return m, batchCmds(refreshForeignSessionsCmd(m.DaemonClient), listen)
 		}
 		return m, listen
 
@@ -1710,6 +1798,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.portStopped(msg)
 
 	case windowLinkListedMsg:
+		m.dialogKeys.asked = msg.press
 		cmd := m.followWindowLink(msg.target, msg.rawURL, msg.sessions)
 		if m.IsDaemonSession {
 			m.SyncStateToDaemon()
@@ -1718,16 +1807,19 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case foreignSessionsChangedMsg:
 		m.pruneWindowKeyedState()
+		if m.DaemonClient != nil {
+			m.keepSwitchFrames(m.attachedMachine(), m.DaemonClient.AvailableSessionNames())
+		}
 		m.renderSkipped = false
 		return m, m.threadRetryOnState()
 
 	case FederationHostsMsg:
 		m.applyFederationSnapshot(msg)
 		m.sidebarCache.invalidate()
-		open := tea.Batch(m.advanceHostOpen(), m.resumeAfterHostOpen(), m.filesMachineUp())
-		signIn := tea.Batch(open, m.takePendingSignIns())
+		open := batchCmds(m.advanceHostOpen(), m.resumeAfterHostOpen(), m.filesMachineUp())
+		signIn := batchCmds(open, m.takePendingSignIns())
 		if after, refresh := m.federationRefreshPlan(); refresh {
-			return m, tea.Batch(signIn, m.federationRefreshTick(after))
+			return m, batchCmds(signIn, m.federationRefreshTick(after))
 		}
 		return m, signIn
 
@@ -1807,6 +1899,20 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.handleDirEnv(msg.Payload)
 		return m, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan)
 
+	case KeepAwakeMsg:
+		m.handleKeepAwake(msg.Payload)
+		return m, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan)
+
+	case PortSeenMsg:
+		return m, batchCmds(m.notePortSeen(msg.Payload), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+
+	case portForwardDoneMsg:
+		return m, m.portForwardDone(msg)
+
+	case keepAwakeSetMsg:
+		m.handleKeepAwakeSet(msg)
+		return m, m.motionCmd()
+
 	case envApprovalDoneMsg:
 		m.envApprovalDone(msg)
 		return m, nil
@@ -1821,7 +1927,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case HostsChangedMsg:
 		m.federationPolling = true
-		return m, tea.Batch(refreshFederationCmd(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+		return m, batchCmds(refreshFederationCmd(false), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 
 	case tcAgentsMsg:
 		m.applyTCAgents(msg)
@@ -1860,7 +1966,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.applyAgentTokenRevoked(msg)
 
 	case RexChangedMsg:
-		return m, tea.Batch(refreshRexCmd(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+		return m, batchCmds(refreshRexCmd(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 
 	case RexServersMsg:
 		m.applyRexServers(msg)
@@ -1878,7 +1984,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if !refresh {
 			return m, nil
 		}
-		return m, tea.Batch(refreshFederationCmd(), m.federationRefreshTick(after))
+		return m, batchCmds(refreshFederationCmd(m.hostRoutesShown()), m.federationRefreshTick(after))
 
 	case subagentHideMsg:
 		m.sidebarCache.invalidate()
@@ -1906,10 +2012,12 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.NotifHoldEnd()
 			m.hideSetupCard()
 			m.hidePastePreview()
+			m.DismissAwakeAnim()
 		case tea.MouseWheelMsg:
 			m.notePointerEvent(time.Now())
 		case tea.MouseClickMsg:
 			m.hidePastePreview()
+			m.DismissAwakeAnim()
 			m.notePointerEvent(time.Now())
 			m.dndHostMouseSeen()
 			m.pointerDown = true
@@ -1928,6 +2036,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 		m.renderSkipped = false
 
+		if m.inspectPickInput(msg) {
+			return m, nil
+		}
+
 		if m.screensaver.active {
 			return m, m.dismissScreensaver()
 		}
@@ -1945,20 +2057,20 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 		handler := getInputHandler()
 		if handler == nil {
-			return m, tea.Batch(shakeCmd, m.armScreensaver())
+			return m, batchCmds(shakeCmd, m.armScreensaver())
 		}
 		newModel, cmd := handler(input, m)
 		if shakeCmd != nil {
-			cmd = tea.Batch(cmd, shakeCmd)
+			cmd = batchCmds(cmd, shakeCmd)
 		}
 		if saverCmd := m.armScreensaver(); saverCmd != nil {
-			cmd = tea.Batch(cmd, saverCmd)
+			cmd = batchCmds(cmd, saverCmd)
 		}
 
 		switch msg.(type) {
 		case tea.MouseMotionMsg, tea.MouseWheelMsg:
 			if settle := m.budgetPointerMotion(time.Now()); settle != nil {
-				cmd = tea.Batch(cmd, settle)
+				cmd = batchCmds(cmd, settle)
 			}
 		}
 		m.holdInputFrame()
@@ -1984,7 +2096,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.applyStartupPreferences()
 			m.syncScratchView()
 			if probe := m.warnOnBuildMismatch(); probe != nil {
-				settle = tea.Batch(settle, probe)
+				settle = batchCmds(settle, probe)
 			}
 			m.announceRestart()
 			m.announceUpgradeFollowed()
@@ -2039,8 +2151,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.ClampWindowsToView()
 		}
 
-		if cmd := tea.Batch(m.CockpitImagePicture(), m.cockpitLiveFollow(), m.QuickLookSync()); cmd != nil {
-			return m, tea.Batch(settle, cmd)
+		if cmd := batchCmds(m.CockpitImagePicture(), m.cockpitLiveFollow(), m.QuickLookSync()); cmd != nil {
+			return m, batchCmds(settle, cmd)
 		}
 		return m, settle
 
@@ -2095,7 +2207,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case StateSyncMsg:
 		if m.staleAttach(msg.Attach) {
-			return m, tea.Batch(listenStateSyncUntil(m.stopSignal(), m.StateSyncChan), m.noteStateSyncApplied(msg.arrival))
+			return m, batchCmds(listenStateSyncUntil(m.stopSignal(), m.StateSyncChan), m.noteStateSyncApplied(msg.arrival))
 		}
 		if msg.State != nil {
 			oldWindowCount := m.windowCountForNotice()
@@ -2137,7 +2249,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				m.refreshGotoRows()
 			}
 		}
-		return m, tea.Batch(listenStateSyncUntil(m.stopSignal(), m.StateSyncChan), m.refreshSidebarSessions(), m.noteStateSyncApplied(msg.arrival), m.threadRetryOnState())
+		return m, batchCmds(listenStateSyncUntil(m.stopSignal(), m.StateSyncChan), m.refreshSidebarSessions(), m.noteStateSyncApplied(msg.arrival), m.threadRetryOnState())
 
 	case heldRemoteTimeoutMsg:
 		if msg.gen != m.heldRemoteGen {
@@ -2173,7 +2285,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case PasteBufferFetchedMsg:
 		cmd := m.handlePasteBufferFetched(msg)
 		if msg.held {
-			cmd = tea.Batch(cmd, m.releasePasteHold())
+			cmd = batchCmds(cmd, m.releasePasteHold())
 		}
 		return m, cmd
 
@@ -2194,7 +2306,17 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				what = "Rename"
 			}
 			m.ShowNotification(what+" failed: "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
-			return m, nil
+			return m, m.navigatorReload()
+		}
+		if msg.host != "" {
+			m.editFederationSessions(msg.host, func(l []FederationSession) []FederationSession {
+				for i := range l {
+					if l[i].Name == msg.session {
+						l[i].DisplayName = msg.name
+					}
+				}
+				return l
+			})
 		}
 		m.refreshGotoRows()
 		return m, m.refreshListingCmd()
@@ -2217,7 +2339,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case listingRefreshedMsg:
 		m.refreshGotoRows()
-		return m, nil
+		return m, m.navigatorReload()
 
 	case ClientJoinedMsg:
 		if m.staleAttach(msg.Attach) {
@@ -2246,14 +2368,20 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case agentsActionMsg:
 		return m, m.applyAgentAction(msg)
 
+	case paneLoadedMsg:
+		return m, m.handlePaneLoaded(msg)
+
+	case panePrimedMsg:
+		return m, m.handlePanePrimed(msg)
+
 	case InboxRewatchMsg:
-		return m, tea.Batch(m.restartInboxWatch(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+		return m, batchCmds(m.restartInboxWatch(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 
 	case AgentMailLoadMsg:
-		return m, tea.Batch(m.agentMailLoad(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+		return m, batchCmds(m.agentMailLoad(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 
 	case AgentMailMarkMsg:
-		return m, tea.Batch(m.agentMailMarkRead(msg.Thread), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+		return m, batchCmds(m.agentMailMarkRead(msg.Thread), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 
 	case AgentMailLoadedMsg:
 		m.applyAgentMailLoaded(msg)
@@ -2286,6 +2414,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case foreignListingRefreshedMsg:
 		return m, m.threadRetryOnState()
 
+	case inboxDownDueMsg:
+		m.applyInboxDownDue(msg)
+		return m, nil
+
 	case InboxAlertDueMsg:
 		m.applyInboxAlertDue(msg)
 		return m, nil
@@ -2311,6 +2443,16 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case NavigatorMoveDoneMsg:
 		return m, m.ApplyNavigatorMoveDone(msg)
+
+	case jumpCheckedMsg:
+		return m, m.applyJumpChecked(msg)
+
+	case jumpExpiredMsg:
+		m.applyJumpExpired(msg)
+		return m, nil
+
+	case navigatorClosedMsg:
+		return m, m.applyNavigatorClosed(msg)
 
 	case navDeepTickMsg:
 		return m, m.navigatorDeepSearch(msg)
@@ -2343,7 +2485,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case InboxRepliedMsg:
 		echo := m.echoReplied(msg)
 		m.applyInboxReplied(msg)
-		return m, tea.Batch(m.replyHistoryOnSent(msg), echo)
+		return m, batchCmds(m.replyHistoryOnSent(msg), echo)
 
 	case echoTickMsg:
 		return m, m.applyEchoTick()
@@ -2376,6 +2518,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyPaneLogDone(msg)
 		return m, nil
 
+	case ReviewPageMsg:
+		m.applyReviewPage(msg)
+		return m, nil
+
 	case ReviewDiffMsg:
 		if msg.Live && msg.Gen == m.review.gen && m.review.editor != nil {
 			m.review.live.reading = false
@@ -2387,7 +2533,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			done = m.reviewLiveDone()
 		}
 		if msg.Err == nil && msg.Gen == m.review.gen && m.review.open {
-			return m, tea.Batch(m.reviewIndexCmd(), m.reviewLiveSync(), done)
+			return m, batchCmds(m.reviewIndexCmd(), m.reviewLiveSync(), done)
 		}
 		return m, done
 
@@ -2454,6 +2600,21 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyInboxBulkResumed(msg)
 		return m, nil
 
+	case InboxLeadLetMsg:
+		return m, m.applyInboxLeadLet(msg)
+
+	case InboxTrustedMsg:
+		m.applyInboxTrusted(msg)
+		return m, nil
+
+	case TrustedReposMsg:
+		m.applyTrustedRepos(msg)
+		return m, nil
+
+	case AccessListMsg:
+		m.applyAccessList(msg)
+		return m, nil
+
 	case InboxReleasedMsg:
 		m.applyInboxReleased(msg)
 		return m, nil
@@ -2514,7 +2675,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if m.layoutGenApplied > m.layoutGenPushed {
 			m.SyncStateToDaemon()
 		}
-		return m, tea.Batch(listenClientEventsUntil(m.stopSignal(), m.ClientEventChan), m.refreshSidebarSessions())
+		return m, batchCmds(listenClientEventsUntil(m.stopSignal(), m.ClientEventChan), m.refreshSidebarSessions())
 
 	case ForceRefreshMsg:
 		m.MarkAllDirty()
@@ -2527,7 +2688,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if m.AttachedHost != "" && !m.QuitRequested {
 			listen := listenDaemonExitUntil(m.stopSignal(), m.daemonExitChan())
 			if cmd := m.beginHostReconnect(msg.Err); cmd != nil {
-				return m, tea.Batch(cmd, listen)
+				return m, batchCmds(cmd, listen)
 			}
 			if m.ReconnectingToHost() {
 				return m, listen
@@ -2539,7 +2700,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			return m, m.QuitCmd()
 		}
 		if cmd := m.beginDaemonReconnect(); cmd != nil {
-			return m, tea.Batch(cmd, listenDaemonExitUntil(m.stopSignal(), m.daemonExitChan()))
+			return m, batchCmds(cmd, listenDaemonExitUntil(m.stopSignal(), m.daemonExitChan()))
 		}
 		if m.ReconnectingToDaemon() {
 			return m, listenDaemonExitUntil(m.stopSignal(), m.daemonExitChan())
@@ -2561,11 +2722,30 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case upgradeProbeMsg, upgradeCheckMsg, upgradeRunMsg:
 		return m, m.handleUpgradeMsg(msg)
 
+	case followFoundMsg, followTickMsg, swapMsg, catchUpMsg, inputHoldMsg:
+		return m, m.handleFollowMsg(msg)
+
+	case tea.ModeReportMsg:
+		if msg.Mode != nil {
+			return m, m.noteInputDrained(msg.Mode.Mode())
+		}
+		return m, nil
+
+	case takenTickMsg:
+		return m, m.takenTick()
+
+	case dropTickMsg:
+		m.handleDropTick()
+		return m, nil
+
 	case hostReconnectTickMsg:
 		return m, m.handleHostReconnectTick(msg)
 
 	case hostReconnectResultMsg:
 		return m, m.handleHostReconnectResult(msg)
+
+	case hostDropNoticeMsg:
+		return m, m.handleHostDropNotice(msg)
 
 	case SessionEndedMsg:
 		if m.restart.running() {
@@ -2579,6 +2759,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 		if m.DaemonClient != nil && m.DaemonClient.DetachedReason() != "" {
 			m.ExitReason = ExitDetached
+		}
+		if m.ExitReason == ExitSessionKilled {
+			m.forgetSwitchFrame(m.attachedMachine(), msg.SessionName)
 		}
 		return m, m.QuitCmd()
 
@@ -2596,11 +2779,11 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case configWatchMsg:
 		_, cmd := m.Update(msg.msg)
-		return m, tea.Batch(cmd, listenForConfigReload(m.configReloads))
+		return m, batchCmds(cmd, listenForConfigReload(m.configReloads))
 
 	case themeWatchMsg:
 		_, cmd := m.Update(msg.msg)
-		return m, tea.Batch(cmd, listenForThemeReload(m.themeReloads))
+		return m, batchCmds(cmd, listenForThemeReload(m.themeReloads))
 
 	case ThemeFilesReloadedMsg:
 		m.UpdateAllWindowThemes()
@@ -2611,7 +2794,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.ShowNotification(msg.Problems[0], "warning", m.Settings.NotificationWarningDuration)
 		}
 		if m.asksHostColors() {
-			return m, tea.Batch(hostColorRequests()...)
+			return m, batchCmds(hostColorRequests()...)
 		}
 		return m, nil
 
@@ -2631,7 +2814,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			}
 			m.ShowNotification(msg.Config.LoadWarnings[0], "warning", m.Settings.NotificationWarningDuration)
 		}
-		return m, tea.Batch(cmd, m.refreshSidebarSessions())
+		return m, batchCmds(cmd, m.refreshSidebarSessions())
 
 	case ConfigReloadFailedMsg:
 		if msg.Err != nil {
@@ -2712,7 +2895,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			relisten = listenRemoteCommandsUntil(m.stopSignal(), m.RemoteCommandChan)
 		}
 		if held, wait := m.holdRemote(msg); held {
-			return m, tea.Batch(relisten, wait)
+			return m, batchCmds(relisten, wait)
 		}
 		var err error
 		var persistCmd tea.Cmd
@@ -2741,6 +2924,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 					_ = m.DaemonClient.SendCommandResultWithData(msg.RequestID, true, "command executed", resultData)
 				}
 				return m, relisten
+			case InspectCommand:
+				return m, batchCmds(m.inspectRemote(msg.TapeArgs, msg.RequestID), relisten)
 			case LocateCommand:
 				data, cmd, err := m.locateRemote(msg.TapeArgs)
 				if m.DaemonClient != nil && msg.RequestID != "" {
@@ -2750,7 +2935,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 						_ = m.DaemonClient.SendCommandResultWithData(msg.RequestID, true, "command executed", data)
 					}
 				}
-				return m, tea.Batch(cmd, relisten)
+				return m, batchCmds(cmd, relisten)
 			case "ShareLook":
 				var name, author string
 				if len(msg.TapeArgs) > 0 {
@@ -2759,7 +2944,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				if len(msg.TapeArgs) > 1 {
 					author = msg.TapeArgs[1]
 				}
-				return m, tea.Batch(m.ShareLook(name, author, msg.RequestID), relisten)
+				return m, batchCmds(m.ShareLook(name, author, msg.RequestID), relisten)
 			case "GetWindow":
 				if len(msg.TapeArgs) > 0 {
 					resultData, err = m.GetWindowData(msg.TapeArgs[0])
@@ -2792,7 +2977,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			cmd, err = m.startRemoteSendKeys(msg.Keys, msg.Literal, msg.Raw, msg.WindowTarget, msg.RequestID)
 			if err == nil {
 				m.showRemoteNotice(notificationMsg)
-				return m, tea.Batch(cmd, relisten)
+				return m, batchCmds(cmd, relisten)
 			}
 		case "set_config":
 			notificationMsg = fmt.Sprintf("Remote: set %s=%s", msg.ConfigPath, msg.ConfigValue)
@@ -2887,6 +3072,12 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			}
 			resultData = map[string]any{"changed": m.ClientTitle != title}
 			m.ClientTitle = title
+		case session.AskJumpCommand:
+			ask, refusal := m.askJump(msg.TapeArgs)
+			if m.DaemonClient != nil && msg.RequestID != "" {
+				_ = m.DaemonClient.SendCommandResultWithData(msg.RequestID, refusal == "", refusal, map[string]any{"asked": refusal == ""})
+			}
+			return m, batchCmds(ask, relisten)
 		case "switch_session":
 			if len(msg.TapeArgs) < 1 || msg.TapeArgs[0] == "" {
 				err = errfmt.Errorf("switch_session needs a session name")
@@ -2906,7 +3097,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				if len(msg.TapeArgs) > 3 {
 					cwd = msg.TapeArgs[3]
 				}
-				if err = m.switchToHostAsync(host, name, create, cwd, msg.RequestID); err != nil {
+				if err = m.switchToHostAsync(host, name, create, cwd, switchPaneArg(msg.TapeArgs), msg.RequestID); err != nil {
 					break
 				}
 				return m, relisten
@@ -2914,7 +3105,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			if m.DaemonClient != nil && msg.RequestID != "" {
 				_ = m.DaemonClient.SendCommandResult(msg.RequestID, true, "command executed")
 			}
-			return m, tea.Batch(func() tea.Msg { return remoteSwitchSessionMsg{name: name} }, relisten)
+			return m, batchCmds(func() tea.Msg { return remoteSwitchSessionMsg{name: name, pane: switchPaneArg(msg.TapeArgs)} }, relisten)
 		case "leave_session":
 			if len(msg.TapeArgs) < 2 || msg.TapeArgs[0] != m.SessionName {
 				err = errfmt.Errorf("leave_session names a session this client does not show")
@@ -2924,7 +3115,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			if m.DaemonClient != nil && msg.RequestID != "" {
 				_ = m.DaemonClient.SendCommandResultWithData(msg.RequestID, true, "command executed", map[string]any{"session": to})
 			}
-			return m, tea.Batch(func() tea.Msg { return remoteSwitchSessionMsg{name: to} }, relisten)
+			return m, batchCmds(func() tea.Msg { return remoteSwitchSessionMsg{name: to} }, relisten)
 		case "notice":
 			if len(msg.TapeArgs) > 0 {
 				m.heldNotice = msg.TapeArgs[0]
@@ -2947,7 +3138,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				if m.tapeStatusShown() {
 					m.showRemoteNotice(notificationMsg)
 				}
-				return m, tea.Batch(cmd, relisten)
+				return m, batchCmds(cmd, relisten)
 			}
 		default:
 			err = errfmt.Errorf("unknown remote command type: %s", msg.CommandType)
@@ -2973,10 +3164,17 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			}
 		}
 
-		return m, tea.Batch(cmd, persistCmd, relisten)
+		return m, batchCmds(cmd, persistCmd, relisten)
 
 	case remoteSwitchSessionMsg:
-		m.openSession("", msg.name)
+		if msg.name != m.SessionName && !m.openSession("", msg.name) {
+			m.MarkAllDirty()
+			return m, nil
+		}
+		if msg.pane != "" {
+			m.focusSwitchTarget(0, msg.pane)
+			m.SyncStateToDaemon()
+		}
 		m.MarkAllDirty()
 		return m, nil
 
@@ -3097,7 +3295,7 @@ func remoteKeyThen(cmd tea.Cmd, next tea.Msg, wait time.Duration) tea.Cmd {
 		}
 		return nil
 	}
-	return tea.Batch(tea.Sequence(cmd, inOrder), late)
+	return batchCmds(tea.Sequence(cmd, inOrder), late)
 }
 
 func isPersonInput(msg tea.Msg) bool {

@@ -339,6 +339,8 @@ type Window struct {
 
 	lastScrollbackLen atomic.Int64
 
+	lastFirstRow, lastTopRow atomic.Int64
+
 	// PTYDataChan is a shared channel (buffered 1) that PTY readers signal
 	// to trigger rendering. Non-blocking send coalesces rapid updates.
 	PTYDataChan chan struct{}
@@ -356,6 +358,9 @@ type Window struct {
 	// "silent" for a hooked pane that stopped reporting, whose AgentState is
 	// then unknown. Empty otherwise.
 	AgentReason string
+	// AgentWaitsOn is what the agent of a pane at rest still runs, such as
+	// "1 background shell". Empty otherwise.
+	AgentWaitsOn string
 	// AgentKind is what sort of block a needs_input state is ("approval",
 	// "question"), as the daemon recorded it, empty when the source did not
 	// say. The rail draws it as the row's need word.
@@ -982,6 +987,11 @@ func (w *Window) SetHost(host string) {
 	w.Host = host
 	w.hostElsewhere.Store(host != "")
 }
+
+// SetProcessElsewhere says that the pane's process runs on another machine
+// although Host names none: the daemon that owns the pane is itself on another
+// machine, and Host is empty for its own panes.
+func (w *Window) SetProcessElsewhere() { w.hostElsewhere.Store(true) }
 
 // ProcessElsewhere reports whether the pane's process runs on another
 // machine. It is safe from any goroutine.

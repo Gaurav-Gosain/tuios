@@ -32,7 +32,8 @@ func (m *OS) renderWorktreePrompt() (string, overlay.Geometry, []overlayRowHit) 
 	body = append(body, dialogBodyLine(note, width, ink, bg))
 
 	content, geo := overlay.Dialog{
-		Title: "new worktree",
+		Title: "New worktree",
+		Room:  m.askPanelRoom(),
 		Width: width,
 		Body:  strings.Join(body, "\n"),
 		Hints: []overlay.Hint{
@@ -66,9 +67,9 @@ func (m *OS) worktreePromptField(field worktreeField, label string, width int, p
 
 	room := max(width-4-worktreeFieldLabelW, 1)
 	text := fieldTail(printableRunes(value), room)
-	row := overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
-		overlay.Style(bg).Foreground(pal.FgMute).Render(labelPad(label))
+	row := overlay.PlainText(bg, " ") +
+		overlay.BoldText(bg, pal.AccentBright, true, marker) +
+		overlay.Text(bg, pal.FgMute, labelPad(label))
 	if active && quiet {
 		row += overlay.Cursor(" ", bg, pal.Fg)
 	}
@@ -77,7 +78,7 @@ func (m *OS) worktreePromptField(field worktreeField, label string, width int, p
 		row += overlay.FieldLine(before, at, after, room, bg, pal.Fg)
 		return chromekit.Fill(row, width, bg)
 	}
-	row += overlay.Style(bg).Foreground(ink).Render(text)
+	row += overlay.Text(bg, ink, text)
 	return chromekit.Fill(row, width, bg)
 }
 

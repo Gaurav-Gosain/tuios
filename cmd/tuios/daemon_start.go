@@ -23,8 +23,8 @@ func ensureDaemon() error {
 	if err := session.CheckSocketEnv(); err != nil {
 		return err
 	}
-	if session.IsDaemonRunning() {
-		return nil
+	if running, err := session.DaemonAvailable(); err != nil || running {
+		return err
 	}
 
 	n, _ := fmt.Println("Starting tuios daemon...")
@@ -55,8 +55,10 @@ func daemonStderr() *os.File {
 var spawnDaemon = func() error { return startDaemonBackground() }
 
 func startDaemonBackground(daemonArgs ...string) error {
-	if len(daemonArgs) == 0 && startDaemonThroughService() {
-		return nil
+	if len(daemonArgs) == 0 {
+		if running, err := startDaemonThroughService(); err != nil || running {
+			return err
+		}
 	}
 
 	if handled, err := startDaemonThroughApp(daemonArgs); handled {
@@ -81,17 +83,22 @@ func startDaemonBackground(daemonArgs ...string) error {
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 
+	path, err := session.GetSocketPath()
+	if err != nil {
+		return err
+	}
 	start := time.Now()
 	deadline := start.Add(daemonStartLimit)
 	noted := false
 	childGone := false
 	var childErr error
-	for {
-		if session.IsDaemonRunning() {
+	var probeErr error
+	for time.Now().Before(deadline) {
+		step := time.Now().Add(min(50*time.Millisecond, time.Until(deadline)))
+		var running bool
+		running, probeErr = session.DaemonAvailableAt(path, time.Until(step))
+		if running {
 			return nil
-		}
-		if time.Now().After(deadline) {
-			break
 		}
 		if !noted && !childGone && time.Since(start) >= daemonStartTimeout {
 			noted = true
@@ -104,10 +111,13 @@ func startDaemonBackground(daemonArgs ...string) error {
 			if grace := time.Now().Add(time.Second); grace.Before(deadline) {
 				deadline = grace
 			}
-		case <-time.After(50 * time.Millisecond):
+		case <-time.After(time.Until(step)):
 		}
 	}
 
+	if probeErr != nil {
+		return probeErr
+	}
 	if childGone {
 		if childErr != nil {
 			return errfmt.Errorf("the daemon exited immediately: %w", childErr)
@@ -115,17 +125,4 @@ func startDaemonBackground(daemonArgs ...string) error {
 		return errors.New("the daemon exited immediately without taking the socket")
 	}
 	return errfmt.Errorf("daemon did not start within %v", daemonStartLimit)
-}
-
-func waitForDaemon(timeout time.Duration) bool {
-	deadline := time.Now().Add(timeout)
-	for {
-		if session.IsDaemonRunning() {
-			return true
-		}
-		if time.Now().After(deadline) {
-			return false
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
 }

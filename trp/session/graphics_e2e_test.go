@@ -68,6 +68,53 @@ func TestE2EImageRefsArriveAtTheirOffset(t *testing.T) {
 	}
 }
 
+// TestE2EImageHookNamesTheRef: the Image hook of a served stream decides the
+// reference the client reads, so a server can send a newer frame in place of
+// one it skips.
+func TestE2EImageHookNamesTheRef(t *testing.T) {
+	c, s := pair(t, true, linkshim.Profile{})
+	ctx := ctx10(t)
+	ring := NewOutputRing(1 << 10)
+	ring.AddRef(ImageRef{Pane: "p", Hash: []byte{1}})
+	_, _ = ring.Write([]byte("a"))
+	ring.AddRef(ImageRef{Pane: "p", Hash: []byte{2}})
+	_, _ = ring.Write([]byte("b"))
+	go func() {
+		st, err := OpenStream(ctx, s, StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: "p"}, nil)
+		if err != nil {
+			return
+		}
+		_ = ServePaneOutputRefs(ctx, st, PaneOutputServe{Pane: "p", Ring: ring, Image: func(r ImageRef) ImageRef {
+			if r.Hash[0] == 1 {
+				r.Hash = []byte{2}
+			}
+			return r
+		}})
+	}()
+	_, st, err := AcceptStream(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	po, err := ReadPaneOutput(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refs []seenRef
+	po.Ref = func(r ImageRef) { refs = append(refs, seenRef{po.Seq, r.Hash[0]}) }
+	var got []byte
+	buf := make([]byte, 16)
+	for len(got) < 2 {
+		n, err := po.Read(buf)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		got = append(got, buf[:n]...)
+	}
+	if want := []seenRef{{0, 2}, {1, 2}}; len(refs) != 2 || refs[0] != want[0] || refs[1] != want[1] {
+		t.Fatalf("refs %v, want %v", refs, want)
+	}
+}
+
 func TestOutputRingDropsRefsWithTheirBytes(t *testing.T) {
 	ring := NewOutputRing(8)
 	var dropped []byte
@@ -157,6 +204,17 @@ func TestE2EImageGoesWholeOrNotAtAll(t *testing.T) {
 	}
 	if _, _, err := ReadImage(st, 1000); !errors.Is(err, frame.ErrTooLarge) {
 		t.Fatalf("an image over the limit gave %v, want ErrTooLarge", err)
+	}
+	st.Abort(CodeOK)
+
+	go send(img, ImageBegin{Image: 4}, false)
+	_, st, err = AcceptStream(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused, asked := errors.New("no memory"), 0
+	if _, _, err := ReadImageReserved(st, 1<<20, nil, func(n int) error { asked = n; return refused }); !errors.Is(err, refused) || asked != len(img) {
+		t.Fatalf("a refused reserve of %d bytes gave %v, want the error of reserve for %d bytes", asked, err, len(img))
 	}
 	st.Abort(CodeOK)
 }

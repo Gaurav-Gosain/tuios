@@ -1,0 +1,14 @@
+<!-- 60x16 -->
+<tml id="tuios-app" version="1">
+  <col gap="1">
+    <grid cols="3" gap="2">
+      <card title="Cups" role="error"><stat label="" value="128"/></card>
+      <card title="Money" role="success"><row gap="1"><stat label="" value="$41"/><sparkline values="[2,3,5]" h="3"/></row></card>
+      <card title="Mood" role="info" meta="new"><stat label="today" value="Good" delta="+2"/></card>
+    </grid>
+    <row gap="2">
+      <card title="Cups by hour" w="fill"><bar data='[{"h":"7","n":5},{"h":"8","n":8},{"h":"9","n":13}]' x="h" y="n" h="6"/></card>
+      <stat label="guests" value="97%" delta="+3" w="16"/>
+    </row>
+  </col>
+</tml>

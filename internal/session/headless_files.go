@@ -199,7 +199,7 @@ func (d *Daemon) headlessFileEdit(sess *Session, path string, base NewWindowOpti
 	opts.Cwd = filepath.Dir(path)
 	opts.Name = filepath.Base(path)
 	opts.Focus = true
-	win, err := sess.AddDaemonWindowWith(opts, onExit)
+	win, err := d.startWindow(d.openerOf(opts.caller), sess, opts, onExit)
 	if err != nil {
 		return nil, err
 	}

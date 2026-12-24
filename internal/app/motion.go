@@ -156,7 +156,7 @@ func (m *OS) shimmerCovered(now time.Time) bool {
 func (m *OS) trackModalOverlays() {
 	var open uint64
 	for i := range modalOverlays {
-		if modalOverlays[i].open(m) {
+		if m.modalOpen(i) {
 			open |= 1 << i
 		}
 	}

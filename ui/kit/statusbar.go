@@ -220,6 +220,13 @@ func (s *StatusBar) draw(f *ui.Frame, i, x int) int {
 		f.Text(x+2, y, label, ps, w-4)
 		f.Set(x+w-1, y, g.capR, cp)
 		return x + w
+	case it.Key != "" && HintLookOf(f) == TextKeys:
+		kw := cellstr.Width(it.Key)
+		f.Text(x, y, it.Key, f.Style(slotHintKey, 0), kw)
+		x += kw + 1
+		if label == "" {
+			return x - 1
+		}
 	case it.Key != "":
 		ks := f.Style(statusKey, 0)
 		kw := cellstr.Width(it.Key)

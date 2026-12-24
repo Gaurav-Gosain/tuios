@@ -59,7 +59,7 @@ func TestPaletteMovesAPaneAndRenamesItsWorkspace(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("run the rename row: %v", err)
 	}
-	if err := term.WaitForText("rename workspace 2", uiTimeout); err != nil {
+	if err := term.WaitForText("Rename workspace 2", uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the rename row did not open the editor on workspace 2: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys("zebra"); err != nil {

@@ -14,6 +14,8 @@ type cardWidget struct {
 	indent            int
 	press             []tml.Action
 	foldable          bool
+	border            bool
+	tile, airy        bool
 }
 
 func (s *Surface) buildCard(b *box, vars map[string]any) widget {
@@ -21,6 +23,9 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 	w := &cardWidget{title: s.str(n, "title", vars), meta: s.str(n, "meta", vars),
 		role: s.roleOr(n, vars, "accent-bright"), modal: n.Type == "modal", press: s.actionsOf(n, "on-press"),
 		foldable: n.AttrString("fold") != ""}
+	if w.border = !w.modal && s.app(); w.border {
+		w.role = s.roleOr(n, vars, "edge")
+	}
 	if f, ok := lookup(s.view.Fold, b); ok {
 		w.folded = f
 	} else {
@@ -30,6 +35,12 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 		b.kids = s.buildChildren(n, b.ptr, b.scope, b)
 	}
 	w.indent = 2
+	if w.border {
+		w.indent = 6
+		w.tile = loneNumber(n) != nil
+		w.airy = w.tile || s.h >= lowPage && loneRows(n)
+		return w
+	}
 	if len(b.kids) > 0 {
 		switch k := b.kids[0].w.(type) {
 		case *tableWidget:
@@ -45,17 +56,73 @@ func (s *Surface) buildCard(b *box, vars map[string]any) widget {
 	return w
 }
 
-func (w *cardWidget) body(in Rect) Rect {
+func loneRows(card *tml.Node) bool {
+	return len(card.Children) == 1 && (card.Children[0].Type == "table" || card.Children[0].Type == "list")
+}
+
+func loneNumber(card *tml.Node) *tml.Node {
+	var found *tml.Node
+	for _, n := range card.Children {
+		if n.Type == "row" {
+			n = loneNumber(n)
+		}
+		if n == nil || n.Type != "stat" {
+			continue
+		}
+		if found != nil || n.AttrString("each") != "" {
+			return nil
+		}
+		found = n
+	}
+	return found
+}
+
+func (b *box) cardAbove() *box {
+	p := b.parent
+	for p != nil && p.kind == "row" {
+		p = p.parent
+	}
+	if p == nil || p.kind != "card" {
+		return nil
+	}
+	return p
+}
+
+func besideNumber(b *box) bool {
+	card := b.cardAbove()
+	return card != nil && b.parent != card && loneNumber(card.src) != nil
+}
+
+func (w *cardWidget) framed() bool { return w.modal || w.border && !w.folded }
+
+func (w *cardWidget) head() int {
+	if w.airy {
+		return 2
+	}
+	return 1
+}
+
+func (w *cardWidget) side() int {
 	if w.modal {
-		return rect(in.Min.X+2, in.Min.Y+1, in.Dx()-4, in.Dy()-2)
+		return 2
+	}
+	return 3
+}
+
+func (w *cardWidget) body(in Rect) Rect {
+	if w.framed() {
+		side := w.side()
+		top := w.head()
+		return rect(in.Min.X+side, in.Min.Y+top, in.Dx()-2*side, in.Dy()-top-1)
 	}
 	return rect(in.Min.X+w.indent, in.Min.Y+1, in.Dx()-w.indent, in.Dy()-1)
 }
 
 func (w *cardWidget) measure(s *Surface, b *box, maxW int) (int, int) {
-	if w.modal {
-		cw, ch := s.measureCol(b.kids, max(maxW-4, 0), b.gap)
-		return min(max(cw+4, width(w.title)+6), maxW), ch + 2
+	if w.framed() {
+		side := 2 * w.side()
+		cw, ch := s.measureCol(b.kids, max(maxW-side, 0), b.gap)
+		return min(max(cw+side, width(w.title)+6), maxW), ch + w.head() + 1
 	}
 	if w.folded {
 		return min(4+width(w.title)+width(w.meta), maxW), 1
@@ -73,6 +140,20 @@ func (w *cardWidget) place(s *Surface, b *box, in Rect) {
 func (w *cardWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	if w.modal {
 		s.frame(c, r, w.title, "", "edge")
+		return
+	}
+	if w.framed() && r.Dy() >= 2 {
+		s.frame(c, r, "", w.meta, w.role)
+		st := style{fg: "fg", attrs: attrBold}
+		if w.tile && w.role != "edge" {
+			st.fg = w.role
+		}
+		if holdsFocus(s, b) && focusable(s, b) {
+			st.fg = "accent"
+		}
+		if room := r.Dx() - 4; w.title != "" && room > 2 {
+			c.text(r.Min.X+2, r.Min.Y, truncate(" "+w.title+" ", room, s.g.ellipsis), st, -1)
+		}
 		return
 	}
 	mark := s.g.foldOpen
@@ -254,12 +335,13 @@ func (s *Surface) buildList(b *box, vars map[string]any) widget {
 	if alias == "" {
 		alias = "item"
 	}
+	rows := b.scope.place(n.AttrString("items"))
 	for i, it := range w.items {
 		if !s.exp.Take(1) {
 			w.items = w.items[:i]
 			break
 		}
-		g := &box{kind: listItem, src: n, ptr: b.ptr, key: b.key + "#" + strconv.Itoa(i), base: b.base, parent: b, scope: b.scope.with(alias, it, i), dirty: true}
+		g := &box{kind: listItem, src: n, ptr: b.ptr, key: b.key + "#" + strconv.Itoa(i), base: b.base, parent: b, scope: b.scope.row(alias, it, i, rows), dirty: true}
 		g.kids = s.buildChildren(n, b.ptr, g.scope, g)
 		b.kids = append(b.kids, g)
 	}
@@ -465,22 +547,26 @@ func (s *Surface) paint(b *box, c *canvas, force bool) {
 		if cw, ok := b.w.(*cardWidget); ok && cw.folded {
 			return
 		}
-		kc := c.withClip(viewport(b))
+		prevClip := c.clip
+		c.clip = prevClip.Intersect(viewport(b))
 		for _, k := range b.kids {
-			s.paint(k, kc, false)
+			s.paint(k, c, false)
 		}
+		c.clip = prevClip
 		return
 	}
-	cc := c.withClip(b.rect)
+	prevClip := c.clip
+	c.clip = prevClip.Intersect(b.rect)
 	if !force {
-		s.addDamage(b.rect.Intersect(c.clip))
+		s.addDamage(c.clip)
 		ground := s.ground()
 		if b.parent != nil {
 			ground = b.parent.ground
 		}
-		cc.fill(b.rect, ground)
+		c.fill(b.rect, ground)
 	}
-	s.paintBox(b, cc)
+	s.paintBox(b, c)
+	c.clip = prevClip
 }
 
 func (s *Surface) paintBox(b *box, c *canvas) {
@@ -507,16 +593,19 @@ func (s *Surface) paintBox(b *box, c *canvas) {
 }
 
 func (s *Surface) paintContent(b *box, c *canvas) {
-	if b.w != nil {
+	if b.w != nil && !c.clip.Empty() {
 		b.w.paint(s, b, c, b.inner())
 	}
 	if cw, ok := b.w.(*cardWidget); ok && cw.folded {
 		return
 	}
-	kc := c.withClip(viewport(b))
+	prevClip := c.clip
+	vp := prevClip.Intersect(viewport(b))
 	for _, k := range b.kids {
-		s.paintBox(k, kc.withClip(k.rect))
+		c.clip = vp.Intersect(k.rect)
+		s.paintBox(k, c)
 	}
+	c.clip = prevClip
 }
 
 func markPainted(b *box) {

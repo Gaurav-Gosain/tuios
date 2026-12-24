@@ -11,7 +11,11 @@
 #
 # With check, the script fails when a file the calls reach is missing from
 # the list. A listed file that the calls no longer reach is reported and
-# does not fail, since a function can also run on a daemon timer.
+# does not fail.
+#
+# The test does not start its daemon, so no timer of the daemon runs beside
+# the calls and the list does not depend on the load of the machine. To check
+# that, compare a run with a run that has -grantspec.delay=60s.
 #
 # Needs the model built (cd spec/grants && lake build).
 set -euo pipefail

@@ -153,7 +153,7 @@ func (m *OS) FilesDragMotion(x, y int, alt bool) tea.Cmd {
 	if at.kind == filesDropFolder && at.refusal == "" {
 		cmds = append(cmds, tea.Tick(filesCheckRest, func(time.Time) tea.Msg { return filesDragTickMsg{gen: gen} }))
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) filesDropPointer() {

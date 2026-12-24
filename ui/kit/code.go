@@ -104,7 +104,8 @@ type Code struct {
 	maxW    int
 	src     string
 	lang    glint.Lang
-	langKey string
+	langIn  string
+	fileIn  string
 	lines   []string
 	toks    [][]glint.Token
 	rows    []codeRow
@@ -137,11 +138,10 @@ func (c *Code) Language() string {
 }
 
 func (c *Code) prepare() {
-	key := c.Lang + "\x00" + c.File
-	if c.lines != nil && c.src == c.Source && c.langKey == key {
+	if c.lines != nil && c.src == c.Source && c.langIn == c.Lang && c.fileIn == c.File {
 		return
 	}
-	c.src, c.langKey = c.Source, key
+	c.src, c.langIn, c.fileIn = c.Source, c.Lang, c.File
 	text := strings.TrimRight(strings.ReplaceAll(c.Source, "\r\n", "\n"), "\n")
 	c.lines = strings.Split(text, "\n")
 	c.maxW = 0

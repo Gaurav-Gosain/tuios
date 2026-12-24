@@ -5,7 +5,7 @@ package bench
 import (
 	"testing"
 
-	"samouly.fun/twig/crayon"
+	"samouly.fun/crayon"
 	"tuios.dev/glint"
 )
 

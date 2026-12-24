@@ -1,7 +1,6 @@
 package session
 
 import (
-	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,6 +36,7 @@ const (
 type agentMatcher struct {
 	names    map[string]struct{}
 	registry *harness.Registry
+	kept     *keptIdentities
 }
 
 func (m agentMatcher) isHarnessID(app string) bool {
@@ -63,9 +63,9 @@ func newAgentMatcher(extra []string) agentMatcher {
 	}
 	registry, errs := harness.Load(harness.UserDir())
 	for _, e := range errs {
-		log.Printf("harness manifest %s: %v", e.Source, e.Err)
+		logPrintf("harness manifest %s: %v", e.Source, e.Err)
 	}
-	return agentMatcher{names: names, registry: registry}
+	return agentMatcher{names: names, registry: registry, kept: &keptIdentities{}}
 }
 
 type identityTier string
@@ -96,6 +96,8 @@ type detection struct {
 	via     []string
 	visited []foregroundInfo
 	flags   []string
+	left    []string
+	start   uint64
 }
 
 func (m agentMatcher) identifyDetail(info foregroundInfo) (detection, bool) {
@@ -116,7 +118,12 @@ func (m agentMatcher) identifyDetail(info foregroundInfo) (detection, bool) {
 func (m agentMatcher) identifyKept(info foregroundInfo) (detection, bool) {
 	d, ok := m.identifyDetail(info)
 	if ok && d.tier == identityManifest && m.registry != nil {
-		d.flags = m.registry.KeptFlags(d.harness, d.proc.argv)
+		if manifest := m.registry.Lookup(d.harness); manifest != nil && len(d.proc.argv) > 0 {
+			d.flags, d.left = manifest.Resume.ShellOptions(d.proc.argv[modeArgsAt(d.proc.argv):])
+		}
+		if d.proc.pid > 1 {
+			d.start, _ = procinfo.StartTime(d.proc.pid)
+		}
 	}
 	return d, ok
 }
@@ -161,7 +168,13 @@ func (m agentMatcher) walkGroup(info foregroundInfo) (detection, bool) {
 func (m agentMatcher) matchProc(info foregroundInfo) (detection, bool) {
 	p := info.proc()
 	if m.registry != nil {
-		if id, rule, ok := m.registry.IdentifyDetail(p); ok {
+		id, rule, ok := m.registry.IdentifyDetail(p)
+		if ok {
+			m.kept.keep(info, id, rule)
+		} else {
+			id, rule, ok = m.kept.find(info)
+		}
+		if ok {
 			return detection{harness: id, rule: rule, tier: identityManifest, proc: info}, true
 		}
 	}
@@ -353,6 +366,7 @@ func foregroundProcess(shellPid int) (foregroundInfo, bool) {
 type harnessProc struct {
 	pid   int
 	start uint64
+	exe   procinfo.FileID
 	timed bool
 	gone  bool
 }
@@ -360,6 +374,7 @@ type harnessProc struct {
 func readHarnessProc(pid int) harnessProc {
 	h := harnessProc{pid: pid}
 	h.start, h.timed = procinfo.StartTime(pid)
+	h.exe, _ = procinfo.ExeID(pid)
 	return h
 }
 
@@ -370,8 +385,36 @@ func (h harnessProc) exited() bool {
 	if !h.timed {
 		return false
 	}
-	start, ok := procinfo.StartTime(h.pid)
-	return !ok || start != h.start
+	start, ok := procinfo.RunningStart(h.pid)
+	if !ok || start != h.start {
+		return true
+	}
+	if h.exe == (procinfo.FileID{}) {
+		return false
+	}
+	exe, ok := procinfo.ExeID(h.pid)
+	return !ok || exe != h.exe
+}
+
+func foregroundAgentChild(w *WindowState, d detection) bool {
+	k := w.AgentFlags
+	if k == nil || k.PID <= 1 || k.Start == 0 || k.Harness != w.AgentHarness ||
+		d.proc.pid <= 1 || d.proc.pid == k.PID {
+		return false
+	}
+	pid := d.proc.pid
+	for range agentGroupWalkDepth {
+		parent, ok := procinfo.ParentPID(pid)
+		if !ok || parent <= 1 {
+			return false
+		}
+		if parent == k.PID {
+			start, ok := procinfo.StartTime(parent)
+			return ok && start == k.Start
+		}
+		pid = parent
+	}
+	return false
 }
 
 const agentDetectMissLimit = 6
@@ -401,7 +444,7 @@ func (s *Session) scanAgentDetection(
 ) int {
 	type target struct {
 		windowID, ptyID string
-		holdsAgent      bool
+		trackProcess    bool
 	}
 	s.stateMu.RLock()
 	targets := make([]target, 0, len(s.state.Windows))
@@ -410,15 +453,17 @@ func (s *Session) scanAgentDetection(
 		if w.PTYID == "" {
 			continue
 		}
-		_, claimed := s.agentClaims[w.ID]
-		holdsAgent := w.AgentState != AgentStateNone || claimed || s.agentHarnessPIDs[w.ID].pid != 0
-		targets = append(targets, target{w.ID, w.PTYID, holdsAgent})
+		claim := s.agentClaims[w.ID]
+		proc := s.agentHarnessPIDs[w.ID]
+		trackProcess := claim.auto || claim.misses > 0 || claim.herdrAt != 0 ||
+			claim.sawProcess && claim.source != AgentSourceReport || proc.timed || proc.gone
+		targets = append(targets, target{w.ID, w.PTYID, trackProcess})
 	}
 	s.stateMu.RUnlock()
 
 	readings := make(map[string]detectReading, len(targets))
 	for _, t := range targets {
-		if due != nil && !t.holdsAgent && !due(t.ptyID) {
+		if due != nil && !t.trackProcess && !due(t.ptyID) {
 			continue
 		}
 		at := time.Now().UnixNano()
@@ -511,10 +556,16 @@ func (s *Session) detectionPass(st *SessionState, readings map[string]detectRead
 		}
 		det := r.det
 		detected := running && r.isAgent
-		if detected && det.tier == identityManifest && det.harness != "" &&
-			(w.AgentFlags == nil || w.AgentFlags.Harness != det.harness || !slices.Equal(w.AgentFlags.Flags, det.flags)) {
+		if detected && foregroundAgentChild(w, det) {
+			continue
+		}
+		if detected && det.tier == identityManifest && det.harness != "" && !s.protocolPane(w.ID) &&
+			(w.AgentFlags == nil || w.AgentFlags.Harness != det.harness || w.AgentFlags.PID != det.proc.pid || w.AgentFlags.Start != det.start) {
 			if write {
-				w.AgentFlags = &KeptFlags{Harness: det.harness, Flags: det.flags}
+				if k := w.AgentFlags; k != nil && (k.Harness != det.harness || k.PID > 1) {
+					w.AgentLaunch = nil
+				}
+				w.AgentFlags = &KeptFlags{Harness: det.harness, Flags: det.flags, Left: det.left, SessionID: w.AgentSessionID, PID: det.proc.pid, Start: det.start}
 			}
 			out.labels++
 		}
@@ -553,20 +604,43 @@ func (s *Session) detectionPass(st *SessionState, readings map[string]detectRead
 				s.setAgentClaim(w.ID, agentClaim{
 					source: AgentSourceDetect, harness: det.harness, identity: det.tier, auto: true,
 				})
-			} else if w.AgentHarness == "" && det.harness != "" && claim.source != AgentSourceReport {
+			} else if det.harness != "" && w.AgentHarness != det.harness && (claim.source != AgentSourceReport || s.agentHarnessPIDs[w.ID].exited()) {
 				out.changed++
 				if !write {
 					continue
 				}
+				switched := w.AgentHarness != ""
 				w.AgentHarness = det.harness
+				if switched {
+					w.AgentState = AgentStateWorking
+					clearAgentNote(w)
+					w.AgentMeta = nil
+					w.AgentStateAt = now
+					delete(s.agentHarnessPIDs, w.ID)
+					delete(s.agentSharedGuards, w.ID)
+					s.setAgentClaim(w.ID, agentClaim{
+						source: AgentSourceDetect, harness: det.harness, identity: det.tier, auto: true, sawProcess: true,
+					})
+				}
 				out.named = append(out.named, w.PTYID)
 			}
 		case detected && owned:
-			if w.AgentHarness == "" && det.harness != "" && claim.source != AgentSourceReport {
+			if det.harness != "" && w.AgentHarness != det.harness && claim.source != AgentSourceReport {
 				out.changed++
 				if write {
+					switched := w.AgentHarness != ""
 					w.AgentHarness = det.harness
+					if switched {
+						w.AgentState = AgentStateWorking
+						clearAgentNote(w)
+						w.AgentMeta = nil
+						w.AgentStateAt = now
+						delete(s.agentHarnessPIDs, w.ID)
+						delete(s.agentSharedGuards, w.ID)
+						claim.source = AgentSourceDetect
+					}
 					claim.harness, claim.identity = det.harness, det.tier
+					claim.misses = 0
 					s.setAgentClaim(w.ID, claim)
 					out.named = append(out.named, w.PTYID)
 				}
@@ -689,7 +763,7 @@ func (s *Session) reconcileAgentOnOutput(
 				if !quiet || claim.source.Rank() > AgentSourceDetect.Rank() {
 					return errNoAgentDetectChange
 				}
-				if textAt <= w.AgentStateAt {
+				if textAt <= w.AgentStateAt || foregroundAgentChild(w, det) {
 					return errNoAgentDetectChange
 				}
 				w.AgentState = AgentStateWorking

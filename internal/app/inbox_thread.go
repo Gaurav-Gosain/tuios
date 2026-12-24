@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"image/color"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -59,6 +60,7 @@ func threadSum(e *threadEntry) uint64 {
 
 type agentThread struct {
 	root                    string
+	host                    string
 	key                     string
 	session                 string
 	window                  string
@@ -118,6 +120,7 @@ type threadBodyKey struct {
 	keep                int
 	card                bool
 	echo                uint64
+	down                bool
 }
 
 type threadsState struct {
@@ -176,7 +179,7 @@ func (m *OS) thread(e sidebarAgentEntry) *agentThread {
 	if ts.byKey == nil {
 		ts.byKey = make(map[string]*agentThread)
 	}
-	t := &agentThread{key: key, session: e.SessionID, window: e.WindowID, harness: e.Harness}
+	t := &agentThread{host: e.Host, key: key, session: e.SessionID, window: e.WindowID, harness: e.Harness}
 	ts.byKey[key] = t
 	ts.order = append(ts.order, key)
 	for len(ts.order) > threadsKept {
@@ -218,17 +221,24 @@ func (m *OS) InboxThreadFetch() tea.Cmd {
 	}
 	t := m.thread(e)
 	var cmds []tea.Cmd
-	if e.Host != "" {
-		m.stopThreadWatch()
-		if !t.echoAsked {
-			t.echoAsked = true
-			return m.echoQueueCmd(e.Host, e.SessionID, e.WindowID, printableTitle(e.Title), true)
-		}
-		return nil
-	}
 	if !t.echoAsked {
 		t.echoAsked = true
 		cmds = append(cmds, m.echoQueueCmd(e.Host, e.SessionID, e.WindowID, printableTitle(e.Title), true))
+	}
+	if e.Host != "" {
+		if m.inboxNonce() == "" {
+			m.stopThreadWatch()
+			if why := m.hostNotPerson(e.Host); !t.read && t.err != why {
+				t.err = why
+				t.gen++
+			}
+			return batchCmds(cmds...)
+		}
+		cmds = append(cmds, m.personWatch(e.Host))
+		if !t.read && t.err != "" {
+			t.err = ""
+			t.gen++
+		}
 	}
 	if t.fallback && e.StateAt != t.fallbackAt && !t.loading {
 		t.fallback, t.read = false, false
@@ -252,7 +262,7 @@ func (m *OS) InboxThreadFetch() tea.Cmd {
 			cmds = append(cmds, m.threadRecapCmd(t, rk))
 		}
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) threadRetryOnState() tea.Cmd {
@@ -274,7 +284,7 @@ func (m *OS) threadRetryOnState() tea.Cmd {
 func (m *OS) agentCaller() inboxVerbCall { return m.inboxActCaller() }
 
 func (m *OS) threadPageCmd(t *agentThread, after string) tea.Cmd {
-	call, nonce := m.agentCaller(), m.inboxNonce()
+	call, nonce := m.callerOn(t.host), m.inboxNonce()
 	key, sess, window := t.key, t.session, t.window
 	var stateAt int64
 	if e, ok := m.cockpitAgent(); ok && agentKey(e) == key {
@@ -304,7 +314,7 @@ func (m *OS) threadPageCmd(t *agentThread, after string) tea.Cmd {
 }
 
 func (m *OS) threadRecapCmd(t *agentThread, recapKey string) tea.Cmd {
-	call, key, sess, window := m.agentCaller(), t.key, t.session, t.window
+	call, key, sess, window := m.callerOn(t.host), t.key, t.session, t.window
 	return func() tea.Msg {
 		rc, err := agentActivityRecapCall(call, sess, window, 0)
 		return threadRecapMsg{key: key, recapKey: recapKey, recap: rc, err: err}
@@ -320,7 +330,7 @@ func (m *OS) applyThreadPage(msg threadPageMsg) tea.Cmd {
 	t.gen++
 	if msg.err != nil {
 		t.read = true
-		t.err = threadReadError(msg.err, m.AttachedHost)
+		t.err = threadReadError(msg.err, m.hostOr(t.host))
 		if threadNoTranscript(msg.err) && !msg.after {
 			t.fallback, t.fallbackAt, t.err, t.recapKey = true, msg.stateAt, "", ""
 			m.stopThreadWatch()
@@ -400,10 +410,21 @@ func threadNoTranscript(err error) bool {
 	return code == session.ErrVerbNoTranscript || code == session.ErrVerbUnsupportedHarness
 }
 
+func hostOfflineText(host string) string {
+	return printableTitle(host) + " is not connected. The conversation shows when the link is back. To see why, run 'tuios hosts'."
+}
+
 func threadReadError(err error, host string) string {
 	daemon := "The daemon"
 	if host != "" {
 		daemon = "tuios on " + printableTitle(host)
+	}
+	connect, down := errors.AsType[*session.HostConnectError](err)
+	if host != "" && (session.VerbErrCode(err) == session.ErrVerbHostUnreachable || (down && connect.Code == session.ErrVerbHostUnreachable)) {
+		return hostOfflineText(host)
+	}
+	if host != "" && errors.Is(err, os.ErrDeadlineExceeded) {
+		return daemon + " did not answer in time. tuios tries again while this view is open."
 	}
 	if ce, ok := errors.AsType[*session.VerbCallError](err); ok {
 		switch ce.Code {
@@ -412,6 +433,9 @@ func threadReadError(err error, host string) string {
 		case session.ErrVerbUnknownVerb:
 			return daemon + " cannot read transcripts. " + restartHintPlain
 		case session.ErrVerbNotHuman:
+			if host != "" {
+				return daemon + " did not accept this client as the person, so it did not send the conversation. Start tuios in a terminal that is not a tuios pane, then open this agent again."
+			}
 			return daemon + " did not accept this client as the person, so it did not send the conversation. Attach again from a terminal outside tuios."
 		case session.ErrVerbForbidden:
 			if h := ce.Hint; host != "" && h != nil && len(h.Missing) > 0 && h.Table != "" {
@@ -421,6 +445,9 @@ func threadReadError(err error, host string) string {
 				}
 				return daemon + " does not let this machine read agent conversations. To allow it, add " +
 					strings.Join(quoted, ", ") + " to allow in " + h.Table + " in the config on " + printableTitle(host) + "."
+			}
+			if h := ce.Hint; host != "" && h != nil && h.Detail != "" {
+				return daemon + " did not send the conversation. " + strings.TrimPrefix(h.Detail, "Nothing was done. ")
 			}
 		}
 	}
@@ -450,12 +477,19 @@ func (m *OS) startThreadWatch(t *agentThread) tea.Cmd {
 	ts.watchKey, ts.stop, ts.events = t.key, cancel, ch
 	build := m.DaemonClient.ClientVersion()
 	dial := func() (*session.VerbClient, error) { return session.DialVerbClientAs(build) }
-	if m.AttachedHost != "" {
-		dial = m.verbDialer()
+	rest := time.Second
+	if host := m.hostOr(t.host); host != "" {
+		dial, rest = m.machineDialer(host), 3*time.Second
 	}
 	key, sess, window := t.key, t.session, t.window
 	go func() {
 		defer close(ch)
+		defer func() {
+			select {
+			case <-ctx.Done():
+			case <-time.After(rest):
+			}
+		}()
 		client, err := dial()
 		if err != nil {
 			return
@@ -519,7 +553,7 @@ func (m *OS) applyThreadGrew(msg threadGrewMsg) tea.Cmd {
 		return listen
 	}
 	t.loading = true
-	return tea.Batch(listen, m.threadPageCmd(t, t.cursor))
+	return batchCmds(listen, m.threadPageCmd(t, t.cursor))
 }
 
 func (m *OS) applyThreadWatchEnded(msg threadWatchEnded) {
@@ -543,6 +577,7 @@ func (m *OS) threadBody(e sidebarAgentEntry, width, room int, now time.Time, car
 		pics:    m.threadPicsVersion(t),
 		card:    card,
 		echo:    m.Inbox.echoes.gen,
+		down:    e.Host != "" && m.ckLinkDown(e.Host),
 	}
 	if t.keep == 0 && m.threadReadsTranscript(e) {
 		t.keep = ckKeepTurns
@@ -605,17 +640,14 @@ func (m *OS) threadBodyLines(e sidebarAgentEntry, t *agentThread, width, room in
 			out = append(out, chromekit.Fill(st.Foreground(chromekit.Readable(pal.FgDim, bg)).Render("  "+l), width, bg))
 		}
 	}
-	if e.Host != "" {
-		note(printableTitle(e.Title) + " runs on " + printableTitle(e.Host) + ". Attach there to read its conversation.")
-		if t != nil {
-			echo, hits := m.threadEchoLines(t.key, width, e.StateAt)
-			t.hits = append(make([]string, len(out)), hits...)
-			out = append(out, echo...)
-		}
-		return out
-	}
 	if t == nil || (!t.read && t.recap == nil && t.loading) {
-		note("Reading...")
+		if e.Host != "" && m.ckLinkDown(e.Host) {
+			note(hostOfflineText(e.Host))
+		} else if m.personConnecting(e.Host) {
+			note("Connecting to " + printableTitle(e.Host) + "...")
+		} else {
+			note("Reading...")
+		}
 		return out
 	}
 	if m.threadReadsTranscript(e) {
@@ -735,7 +767,8 @@ func (m *OS) InboxAgentsViewPane() tea.Cmd {
 		return nil
 	}
 	if e.Host != "" {
-		m.ShowNotification(printableTitle(e.Title)+" runs on "+printableTitle(e.Host)+". Attach there to see its pane", "info", m.Settings.NotificationDuration)
+		m.CloseInbox()
+		m.inboxJump(session.AttentionItem{Host: e.Host, Session: e.SessionID, Window: e.WindowID})
 		return nil
 	}
 	ck := &m.Inbox.ck

@@ -52,19 +52,11 @@ func (d *Daemon) verbTimeMarks(cs *connState, params json.RawMessage) (any, *ver
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
-	if p.Window == "" {
-		return nil, invalidParam("window", "window names the pane to read the time marks of")
-	}
-	sess, verr := d.resolveVerbSession(cs, p.Session)
+	sess, win, verr := d.resolveVerbPane(cs, p.Session, p.Window)
 	if verr != nil {
 		return nil, verr
 	}
-	state := sess.GetState()
-	idx, err := findWindowStateIndex(state.Windows, p.Window)
-	if err != nil {
-		return nil, mapResolveErr(err, sess)
-	}
-	pty := sess.GetPTY(state.Windows[idx].PTYID)
+	pty := sess.GetPTY(win.PTYID)
 	if pty == nil {
 		return map[string]any{"marks": []timemarks.Mark{}, "scrollback": 0, "alt_screen": false}, nil
 	}

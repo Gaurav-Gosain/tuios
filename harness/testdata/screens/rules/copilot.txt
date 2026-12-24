@@ -26,3 +26,141 @@
 ---
 ● Reading src/main.go
 ∙ Thinking (Esc to cancel)
+=====
+# harness: copilot
+# want: none
+# box: empty
+# how: measured on Copilot 1.0.98 with an empty prompt box.
+---
+  Current   Sessions   Issues   Pull requests   Gists
+
+  ╭─╮╭─╮
+  ╰─╯╰─╯  Copilot v1.0.98 uses AI.
+  █ ▘▝ █  Check for mistakes.
+   ▔▔▔▔
+
+ ● Tip: /app
+   └ Prefer a visual workspace? Try out the GitHub Copilot desktop app
+      https://github.com/features/ai/github-app
+
+ ● MCP Servers reloaded: 0 servers connected
+
+
+
+
+Please use /login to sign in to use Copilot
+ ~/x
+╻▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+┃
+╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ Interactive · Manual Approval · / commands · ? help · tab next tab
+=====
+# harness: copilot
+# want: none
+# box: draft
+# how: measured on Copilot 1.0.98 with typed draft text.
+---
+  Current   Sessions   Issues   Pull requests   Gists
+
+  ╭─╮╭─╮
+  ╰─╯╰─╯  Copilot v1.0.98 uses AI.
+  █ ▘▝ █  Check for mistakes.
+   ▔▔▔▔
+
+ ● Tip: /app
+   └ Prefer a visual workspace? Try out the GitHub Copilot desktop app
+      https://github.com/features/ai/github-app
+
+ ● MCP Servers reloaded: 0 servers connected
+
+
+
+
+Please use /login to sign in to use Copilot
+ ~/x
+╻▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+┃ hello there
+╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ Interactive · Manual Approval · @ files · # issues
+=====
+# harness: copilot
+# want: none
+# how: measured on Copilot 1.0.129 with the help overlay open over an empty box.
+---
+  Current   Sessions   Issues   Pull requests   Gists
+
+╭──────────────────────────────────────────────────────────────────────────╮
+│                                                                          │
+│  ╭─╮╭─╮                             │  Getting started                   │
+│  ╰─╯╰─╯  Copilot v1.0.129 uses AI.  │  Use the tabs above to explore yo… │
+│  █ ▘▝ █  Check for mistakes.        │  /model — Switch models across pr… │
+│   ▔▔▔▔                              │                                    │
+│                                                                          │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ ● MCP Servers reloaded: 0 servers connected
+
+
+
+Please use /login to sign in to use Copilot
+ /help show full help · ctrl+c cancel
+ pgup/pgdown scroll timeline by one page
+╻▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+┃
+╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ any key close help
+=====
+# harness: copilot
+# want: none
+# how: measured on Copilot 1.0.129 in shell mode ("!").
+---
+  Current   Sessions   Issues   Pull requests   Gists
+
+╭──────────────────────────────────────────────────────────────────────────╮
+│                                                                          │
+│  ╭─╮╭─╮                             │  Getting started                   │
+│  ╰─╯╰─╯  Copilot v1.0.129 uses AI.  │  Use the tabs above to explore yo… │
+│  █ ▘▝ █  Check for mistakes.        │  /model — Switch models across pr… │
+│   ▔▔▔▔                              │                                    │
+│                                                                          │
+╰──────────────────────────────────────────────────────────────────────────╯
+
+ ● MCP Servers reloaded: 0 servers connected
+
+
+
+
+Please use /login to sign in to use Copilot
+ ~/x                          Run on: This computer ctrl+e change environment
+╻▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+┃ Execute shell command
+╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ Shell · Manual Approval · / commands · tab next tab   · esc exit shell mode
+=====
+# harness: copilot
+# want: none
+# box: draft
+# how: measured on Copilot 1.0.129 with the slash menu open.
+---
+  Current   Sessions   Issues   Pull requests   Gists
+
+│  ╭─╮╭─╮                             │  Getting started                   │ ┃
+│  ╰─╯╰─╯  Copilot v1.0.129 uses AI.  │  Use the tabs above to explore yo… │ ┃
+│  █ ▘▝ █  Check for mistakes.        │  /model — Switch models across pr… │ ┃
+│   ▔▔▔▔                              │                                    │ ┃
+│                                                                          │ ┃
+╰──────────────────────────────────────────────────────────────────────────╯ ┃
+                                                                             ┃
+ ● MCP Servers reloaded: 0 servers connected                                 ┃
+                                                                             ┃
+Please use /login to sign in to use Copilot
+┃ ❯ /add-dir                            Allow file access to a directory and …
+┃   /after                              Schedule a one-shot prompt, skill, or…
+┃   /agent                              Browse and select agents: /agent [nam…
+┃   /ahp                                Agent Host Protocol: manage the hosts…
+┃   /allow-all                          Enable all permissions (tools, paths,…
+┃   /app                                Prefer a visual workspace? Try out th…
+╻▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+┃ /add-dir
+╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ Interactive · Manual Approval · /help show help

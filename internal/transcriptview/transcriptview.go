@@ -16,8 +16,10 @@
 // moves from "decode nothing" to "decode only for the person, and only on
 // request":
 //
-//   - It is reachable from two places. The agent-transcript verb runs only
-//     for a caller that holds the person's live human_nonce. delegate reads
+//   - It is reachable from three places. The agent-transcript verb runs only
+//     for a caller that holds the person's live human_nonce. read-agent gives
+//     questions and final messages, with no thinking and no tools, to a caller
+//     that may capture the pane (ReadQuestions). delegate reads
 //     the newest page of a child agent's transcript once, when the child
 //     finishes the task its parent gave it, for the answer it mails to that
 //     parent; the parent chose to hand the child the task, and could read
@@ -50,6 +52,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/oneline"
 	"github.com/Gaurav-Gosain/tuios/internal/transcript"
 )
 
@@ -65,10 +68,15 @@ const (
 	ResultLines = 20
 	// DiffLinesMax bounds the diff lines of one entry.
 	DiffLinesMax = 400
-	diffLineMax  = 1 << 10
-	targetMax    = 512
-	toolMax      = 64
-	todosMax     = 100
+	// LongTextMax is how much text Options.LongText keeps of one entry, in
+	// bytes.
+	LongTextMax = 256 << 10
+	longRawMax  = 2 << 20
+	tailMax     = 20_000
+	diffLineMax = 1 << 10
+	targetMax   = 512
+	toolMax     = 64
+	todosMax    = 100
 	// DefaultMaxBytes is the bound on one page's entries as JSON.
 	DefaultMaxBytes = 2 << 20
 	pageOverhead    = 4 << 10
@@ -121,6 +129,28 @@ const (
 	StatusDeclined = "declined"
 )
 
+// Stages of an assistant's message.
+const (
+	StageProgress = "progress"
+	StageFinal    = "final"
+	// StageFailed is a message that the harness wrote about a failed request.
+	StageFailed = "failed"
+)
+
+const (
+	kindTurnEnd = "turn_end"
+	kindCompact = "compact"
+	kindUnknown = "unknown"
+
+	kindTaskStart = "task_start"
+	kindTaskEnd   = "task_end"
+	kindHarness   = "harness"
+	kindGap       = "gap"
+
+	stageLength = "length"
+	stageQueued = "queued"
+)
+
 // Entry is one item of the conversation.
 type Entry struct {
 	// ID is stable: the same record gives the same id on every read.
@@ -149,15 +179,27 @@ type Entry struct {
 	// See agentcall.go.
 	Calls []AgentCall `json:"calls,omitempty"`
 
-	line int64
-	sub  int
-	key  string
-	rec  cursorPos
+	// Message names the harness message that a text is part of. Texts of one
+	// message share it. Stage says whether the harness marked the message as
+	// progress before more work, or as final. CutFront is how many characters
+	// Options.LongText left out before Text. A client gets none of them.
+	// Key is the harness's own id of a question.
+	Message  string `json:"-"`
+	Stage    string `json:"-"`
+	CutFront int    `json:"-"`
+	Key      string `json:"-"`
+
+	turnID string
+	line   int64
+	sub    int
+	key    string
+	rec    cursorPos
 
 	raw *rawEntry
 }
 
 type rawEntry struct {
+	whole   string
 	text    string
 	textCut bool
 	tool    string
@@ -254,6 +296,16 @@ type Options struct {
 	Limit int
 	// MaxBytes bounds the page's entries as JSON, DefaultMaxBytes when 0.
 	MaxBytes int
+	// LongText keeps the last LongTextMax bytes of what the agent said, in
+	// place of the first TextMax. CutFront then counts what is left out. A
+	// prompt keeps its start.
+	LongText bool
+	// Enough stops the search for older entries once it says that the entries
+	// hold what the caller needs. The page then has no entry limit but its
+	// bytes, so one read is enough. Nil reads until Limit.
+	Enough func([]Entry) bool
+
+	marks bool
 	// Clean makes a string safe to show. It is applied to every string that
 	// leaves this package, before it is cut to its bound. Nil leaves strings
 	// as they are, which only a test should do.
@@ -304,7 +356,10 @@ func Read(path string, opts Options) (Page, error) {
 	if opts.Limit <= 0 {
 		opts.Limit = DefaultLimit
 	}
-	opts.Limit = min(opts.Limit, MaxLimit)
+	if opts.Enough != nil {
+		opts.Limit = tailMax
+	}
+	opts.Limit = min(opts.Limit, max(MaxLimit, opts.enoughLimit()))
 	if opts.MaxBytes <= 0 {
 		opts.MaxBytes = DefaultMaxBytes
 	}
@@ -380,6 +435,13 @@ func Read(path string, opts Options) (Page, error) {
 	return r.newest(id)
 }
 
+func (o Options) enoughLimit() int {
+	if o.Enough == nil {
+		return 0
+	}
+	return tailMax
+}
+
 type reader struct {
 	src     io.ReaderAt
 	size    int64
@@ -409,6 +471,21 @@ func (r *reader) readAt(from, to int64) ([]byte, error) {
 	return buf[:n], nil
 }
 
+func (r *reader) readBefore(from, to int64, after []byte) ([]byte, error) {
+	buf := make([]byte, to-from+int64(len(after)))
+	n, err := r.src.ReadAt(buf[:to-from], from)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	n += copy(buf[n:], after)
+	clear(after)
+	if after != nil {
+		r.bufs = r.bufs[:len(r.bufs)-1]
+	}
+	r.bufs = append(r.bufs, buf)
+	return buf[:n], nil
+}
+
 func (r *reader) atBoundary(off int64) bool {
 	if off == 0 {
 		return true
@@ -434,12 +511,14 @@ func (r *reader) back(to cursorPos, id string, atEnd bool) (Page, error) {
 		}
 	}
 	window := int64(scanFirst)
+	have, held := []byte(nil), stop
 	for {
 		start := max(stop-window, 0)
-		buf, err := r.readAt(start, stop)
+		buf, err := r.readBefore(start, held, have)
 		if err != nil {
 			return Page{}, err
 		}
+		have, held = buf, start
 		end := bytes.LastIndexByte(buf, '\n') + 1
 		lines := buf[:end]
 		base := start
@@ -460,7 +539,7 @@ func (r *reader) back(to cursorPos, id string, atEnd bool) (Page, error) {
 		}
 		r.trimmed = false
 		entries := r.decode(lines, base, decodeBounds{before: before, keepLast: r.opts.Limit + 1})
-		if len(entries) >= r.opts.Limit || start == 0 || window >= scanMax {
+		if len(entries) >= r.opts.Limit || start == 0 || window >= scanMax || r.opts.Enough != nil && r.opts.Enough(entries) {
 			keep := len(entries) - min(len(entries), r.opts.Limit)
 			foldResults(entries[keep:])
 			total := 0
@@ -499,7 +578,6 @@ func (r *reader) back(to cursorPos, id string, atEnd bool) (Page, error) {
 			}
 			return page, nil
 		}
-		clear(buf)
 		window = min(window*4, scanMax)
 	}
 }
@@ -599,14 +677,17 @@ func (r *reader) decode(lines []byte, base int64, b decodeBounds) []Entry {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		if len(line) > lineMax {
-			r.skipped++
-			continue
+		var dec decoded
+		ok := false
+		if len(line) <= lineMax {
+			dec, ok = r.fm.line(r, line, start)
 		}
-		dec, ok := r.fm.line(r, line, start)
 		if !ok {
 			r.skipped++
-			continue
+			if !r.opts.marks {
+				continue
+			}
+			dec = decoded{entries: []Entry{{ID: offID(start, 0), Kind: kindGap}}}
 		}
 		at, place := len(out), cursorPos{off: -1}
 		if b.before == nil || start < b.before.off || start == b.before.off && b.before.sub > 0 {
@@ -619,6 +700,9 @@ func (r *reader) decode(lines []byte, base int64, b decodeBounds) []Entry {
 		var add []Entry
 		for i, e := range dec.entries {
 			e.line, e.sub, e.key = start, i, dec.key
+			if e.Message == "" {
+				e.Message = strconv.FormatInt(start, 36)
+			}
 			e.rec = cursorPos{off: start, sub: i}
 			if place.off >= 0 {
 				e.line, e.sub = place.off, place.sub+i
@@ -670,8 +754,12 @@ func (r *reader) finish(e *Entry) {
 	}
 	e.raw = nil
 	switch e.Kind {
-	case KindText, KindThinking, KindError:
+	case KindText, KindThinking, KindError, kindTaskEnd:
 		var cut bool
+		if r.opts.LongText && e.Role == RoleAssistant && e.Kind != KindThinking {
+			r.finishLong(e, raw)
+			break
+		}
 		e.Text, cut = r.clean(raw.text, TextMax)
 		e.Truncated = raw.textCut || cut
 	case KindToolResult:
@@ -708,6 +796,19 @@ func (r *reader) finish(e *Entry) {
 	for _, c := range raw.calls {
 		e.Calls = append(e.Calls, r.cleanCall(c))
 	}
+}
+
+func (r *reader) finishLong(e *Entry, raw *rawEntry) {
+	text := raw.text
+	if raw.whole != "" {
+		text, e.CutFront = oneline.KeepEnd(raw.whole, longRawMax)
+	}
+	if r.opts.Clean != nil {
+		text = r.opts.Clean(text)
+	}
+	text, cut := oneline.KeepEnd(text, LongTextMax)
+	e.Text, e.CutFront = text, e.CutFront+cut
+	e.Truncated = e.CutFront > 0
 }
 
 func (r *reader) cleanCall(c AgentCall) AgentCall {

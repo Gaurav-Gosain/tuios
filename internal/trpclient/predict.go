@@ -116,6 +116,31 @@ func (b *bridge) writePane(name string, data []byte) error {
 	return b.writeRemote(func() error { return tuiosession.WritePTYOutput(b.remote, name, out) })
 }
 
+func (b *bridge) writeImage(name, keys string, data []byte) error {
+	pr := b.predictorFor(name)
+	if pr == nil {
+		return b.writeRemote(func() error { return writeImage(b.remote, name, keys, data) })
+	}
+	pr.mu.Lock()
+	defer pr.mu.Unlock()
+	pre := pr.restore(nil)
+	if pr.term != nil {
+		if cmd, err := vt.ParseKittyHeader([]byte(keys)); err == nil {
+			if r, ok := pr.term.(interface{ ReserveKittyPlacement(*vt.KittyCommand) }); ok {
+				r.ReserveKittyPlacement(cmd)
+			}
+		}
+	}
+	return b.writeRemote(func() error {
+		if len(pre) > 0 {
+			if err := tuiosession.WritePTYOutput(b.remote, name, pre); err != nil {
+				return err
+			}
+		}
+		return writeImage(b.remote, name, keys, data)
+	})
+}
+
 func (b *bridge) writeMessage(pane string, data []byte) error {
 	var pr *predictor
 	if pane != "" {

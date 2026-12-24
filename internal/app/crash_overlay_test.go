@@ -389,3 +389,13 @@ func TestCrashOverlaySaysWhenItLeftDetailsOut(t *testing.T) {
 		}
 	}
 }
+
+func TestCrashOverlayWithBlockedDisk(t *testing.T) {
+	crashWriter <- struct{}{}
+	defer func() { <-crashWriter }()
+	m := crashTestOS(t)
+	m.NoteCrash("drawing the screen", "broken", nil)
+	if r := m.Crash(); r == nil || r.LogPath != "" {
+		t.Fatalf("expected a report without a saved file, got %#v", r)
+	}
+}

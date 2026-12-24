@@ -3,12 +3,12 @@ package session
 import (
 	"bufio"
 	"errors"
-	"net"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -45,6 +45,11 @@ func DialVerbClient() (*VerbClient, error) {
 // rather than surfacing later as an unexplained connection reset. A daemon that
 // speaks the protocol but predates the handshake verb connects normally.
 func DialVerbClientAs(clientVersion string) (*VerbClient, error) {
+	return DialVerbClientUntil(clientVersion, time.Time{})
+}
+
+// DialVerbClientUntil bounds the local connection and handshake to a polling step.
+func DialVerbClientUntil(clientVersion string, deadline time.Time) (*VerbClient, error) {
 	if r := remoteDaemon.Load(); r != nil {
 		return dialRemoteVerbClient(r, clientVersion)
 	}
@@ -52,21 +57,34 @@ func DialVerbClientAs(clientVersion string) (*VerbClient, error) {
 	if err != nil {
 		return nil, errfmt.Errorf("failed to get socket path: %w", err)
 	}
-	return DialVerbClientAt(socketPath, clientVersion)
+	return dialVerbClientAt(socketPath, clientVersion, deadline)
 }
 
 // DialVerbClientAt is DialVerbClientAs on the socket at socketPath, for a
 // caller that found the daemon's socket some other way than GetSocketPath.
 func DialVerbClientAt(socketPath, clientVersion string) (*VerbClient, error) {
-	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
+	return dialVerbClientAt(socketPath, clientVersion, time.Time{})
+}
+
+func dialVerbClientAt(socketPath, clientVersion string, deadline time.Time) (*VerbClient, error) {
+	timeout := daemonsock.Timeout
+	if !deadline.IsZero() {
+		timeout = time.Until(deadline)
+	}
+	conn, err := daemonsock.DialTimeout(socketPath, timeout)
 	if err != nil {
 		return nil, errfmt.Errorf("failed to connect to daemon: %w", err)
+	}
+	if !deadline.IsZero() {
+		timer := time.AfterFunc(time.Until(deadline), func() { _ = conn.Close() })
+		defer timer.Stop()
 	}
 	c := daemonclient.New(conn, nil)
 	if err := c.Hello(clientVersion); err != nil {
 		_ = c.Close()
 		return nil, err
 	}
+	c.SetRedial(func() (*VerbClient, error) { return DialVerbClientAt(socketPath, clientVersion) })
 	if err := presentPaneToken(c, peerPIDSupported, os.Getenv, socketPath); err != nil {
 		_ = c.Close()
 		return nil, err
@@ -131,5 +149,9 @@ func dialVerbClientThroughHost(host, clientVersion string, params map[string]any
 		return nil, info, errfmt.Errorf("tuios on %s did not accept this client: %w", host, err)
 	}
 	c.SetHost(host)
+	c.SetRedial(func() (*VerbClient, error) {
+		next, _, err := dialVerbClientThroughHost(host, clientVersion, params)
+		return next, err
+	})
 	return c, info, nil
 }

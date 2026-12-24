@@ -1,8 +1,6 @@
 package kit
 
 import (
-	"strconv"
-
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
@@ -154,8 +152,18 @@ func (s *Steps) compact(f *ui.Frame, r cell.Rect, done, now, todo rune) {
 	if s.At < len(s.Items) {
 		x += f.TextCut(x+1, r.Y, s.Items[s.At], f.Style(stepCurrent, 0), r.X+r.W-x-1) + 1
 	}
-	f.TextCut(x+1, r.Y, strconv.Itoa(min(s.At+1, len(s.Items)))+" of "+strconv.Itoa(len(s.Items)),
-		f.Style(stepTodo, 0), r.X+r.W-x-1)
+	a := intText(min(s.At+1, len(s.Items)))
+	b := intText(len(s.Items))
+	rem := r.X + r.W - x - 1
+	st := f.Style(stepTodo, 0)
+	if len(a)+4+len(b) <= rem {
+		tx := x + 1
+		tx += f.Text(tx, r.Y, a, st, rem)
+		tx += f.Text(tx, r.Y, " of ", st, r.X+r.W-tx)
+		f.Text(tx, r.Y, b, st, r.X+r.W-tx)
+	} else {
+		f.TextCut(x+1, r.Y, a+" of "+b, st, rem)
+	}
 	s.report(f, r)
 }
 

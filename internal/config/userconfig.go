@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -71,11 +70,17 @@ type UserConfig struct {
 	// PiP is the [pip] table: the size and corner of the picture-in-picture
 	// view that toggle_pip pins. Client-local, like the spotlight. See pip.go.
 	PiP PiPConfig `toml:"pip"`
+	// Style is the [style] table: the shape of menus, popups, dialogs,
+	// pickers and toasts. See style.go.
+	Style StyleConfig `toml:"style"`
 	// QuickLook is the [quick_look] table: the previewers quick look runs.
 	// See quicklook.go.
 	QuickLook QuickLookConfig `toml:"quick_look"`
 	// Rex is the [rex] table: the daemon's bridge to a Rex server. See rex.go.
 	Rex RexConfig `toml:"rex"`
+	// Awake is the [awake] table: how this client shows keep awake. See
+	// awake.go.
+	Awake AwakeConfig `toml:"awake"`
 
 	// Profile is a set of defaults: "simple" or "keyboard", the default. See
 	// profile.go.
@@ -130,10 +135,12 @@ type UserConfig struct {
 	FirstRun bool `toml:"-"`
 	// DroppedKeys are the keys the load took out because tuios cannot read
 	// them. Worked out on load and never written. See DropUnreadableKeys.
-	DroppedKeys []DroppedKey `toml:"-"`
-	baseline    []byte
-	layers      *LayeredConfig
-	holds       *optionHolds
+	DroppedKeys    []DroppedKey `toml:"-"`
+	baseline       []byte
+	rawBaseline    []byte
+	hasRawBaseline bool
+	layers         *LayeredConfig
+	holds          *optionHolds
 	// Dock is the [dock] table: the bar as ordered lists of named components.
 	// It sits outside the option registry for the same reason [hooks] and
 	// [keybindings] do, being file-plane config rather than a settable option.
@@ -447,7 +454,8 @@ type DaemonConfig struct {
 	// shell. Nil means on, the default. The files hold whatever the panes
 	// printed, secrets included, so false is for the person who does not want
 	// that on disk; turning it off deletes what was saved when the daemon
-	// next starts.
+	// next starts. It also covers the last screen of each session, which a
+	// client saves to draw a switch at once.
 	PersistScrollback *bool `toml:"persist_scrollback"`
 	// ClientFollowsUpgrade makes a client on this machine follow a live
 	// upgrade of its daemon to a newer build: once the new image takes the
@@ -485,8 +493,9 @@ type DaemonConfig struct {
 	// internal/session/display_follow.go.
 	Display string `toml:"display"`
 	// KeepAwake keeps the machine from sleeping: "on" while the daemon runs,
-	// "agents" while an agent pane on this machine works, and "off", the
-	// default, never. The display can still dim and lock. See
+	// "busy" while a pane on this machine runs a command or holds a working
+	// agent, "agents" while an agent pane on this machine works, and "off",
+	// the default, never. The display can still dim and lock. See
 	// internal/session/keep_awake.go.
 	KeepAwake string `toml:"keep_awake"`
 }
@@ -544,10 +553,11 @@ const (
 	KeepAwakeOff    = "off"
 	KeepAwakeOn     = "on"
 	KeepAwakeAgents = "agents"
+	KeepAwakeBusy   = "busy"
 )
 
 // KeepAwakeModes lists the valid values for daemon.keep_awake.
-var KeepAwakeModes = []string{KeepAwakeOff, KeepAwakeAgents, KeepAwakeOn}
+var KeepAwakeModes = []string{KeepAwakeOff, KeepAwakeBusy, KeepAwakeAgents, KeepAwakeOn}
 
 // ResolveKeepAwake is the mode a daemon.keep_awake value means. Empty is the
 // default, off, and so is an unknown value, so a typo never keeps a machine
@@ -582,6 +592,26 @@ func (a AppearanceConfig) LinkForwardOn() bool {
 	return a.LinkForward == nil || *a.LinkForward
 }
 
+// The values of appearance.port_detect.
+const (
+	PortDetectOff     = "off"
+	PortDetectOffer   = "offer"
+	PortDetectForward = "forward"
+)
+
+// PortDetectModes lists the valid values for appearance.port_detect.
+var PortDetectModes = []string{PortDetectOff, PortDetectOffer, PortDetectForward}
+
+// PortDetectMode reports what tuios does when a program in a pane opens a
+// port. Unset or unknown is offer.
+func (a AppearanceConfig) PortDetectMode() string {
+	switch a.PortDetect {
+	case PortDetectOff, PortDetectForward:
+		return a.PortDetect
+	}
+	return PortDetectOffer
+}
+
 // AppearanceConfig holds appearance-related settings
 type AppearanceConfig struct {
 	BorderStyle              string                  `toml:"border_style"`                 // Border style: rounded, normal, thick, double, hidden, block, ascii, outer-half-block, inner-half-block, glyphs
@@ -596,6 +626,7 @@ type AppearanceConfig struct {
 	LinkOpener               string                  `toml:"link_opener"`                  // Command that opens a web link; empty uses $BROWSER, then the system opener
 	LinkForward              *bool                   `toml:"link_forward"`                 // Open a localhost link of a pane on another machine through a forward to that machine (default: true)
 	LinkForwardAsk           bool                    `toml:"link_forward_ask"`             // Ask before such a forward starts (default: false)
+	PortDetect               string                  `toml:"port_detect"`                  // What tuios does when a pane program opens a port: off, offer, forward (default: offer)
 	HideWindowButtons        bool                    `toml:"hide_window_buttons"`          // Hide window control buttons (minimize, maximize, close)
 	WindowButtonStyle        string                  `toml:"window_button_style"`          // Window control style: pill, dots (default: dots)
 	WindowButtonPosition     string                  `toml:"window_button_position"`       // Which end of the title bar the window controls sit on: right, left (default: left)
@@ -623,6 +654,7 @@ type AppearanceConfig struct {
 	PreferredShell           string                  `toml:"preferred_shell"`              // Preferred shell: if empty, auto-detect based on platform.
 	AnimationsEnabled        *bool                   `toml:"animations_enabled,omitempty"` // Deprecated: folded into motion on load (false is none)
 	Motion                   string                  `toml:"motion"`                       // How much moves: none, basic (window slides, copy sweep), full (also fades and the working shimmer) (default: full)
+	ScreenReader             *bool                   `toml:"screen_reader"`                // Show the cursor on the selected row of a panel, for a screen reader (default: false)
 	Calm                     *bool                   `toml:"calm"`                         // Calm mode: no motion or blinking, and only messages that need you reach the dock (default: false)
 	ModalDim                 *int                    `toml:"modal_dim"`                    // Percent the screen behind a modal overlay is darkened; 0 is off (default: 30)
 	PopupDim                 *int                    `toml:"popup_dim"`                    // Percent the screen behind a popup is darkened; 0 is off (default: 0)
@@ -1195,6 +1227,8 @@ type SidebarConfig struct {
 	// AgentRestFold is how long an agent row rests before the rail folds it
 	// into one line: a duration, or off (default: 1h).
 	AgentRestFold string `toml:"agent_rest_fold"`
+	// DoneHold keeps the done mark until this long after completion.
+	DoneHold string `toml:"done_hold"`
 	// SubagentRows is how an agent row shows its subagents: rows, one row
 	// each under it, or count, the count alone (default: rows).
 	SubagentRows string `toml:"subagent_rows"`
@@ -1403,6 +1437,12 @@ type KeybindingsConfig struct {
 
 // DefaultConfig returns the default configuration
 func DefaultConfig() *UserConfig {
+	cfg := defaultConfigBase()
+	cfg.Keybindings = defaultKeybindings()
+	return cfg
+}
+
+func defaultConfigBase() *UserConfig {
 	cfg := &UserConfig{
 		Motion: MotionConfig{
 			Workspace: WorkspaceTransitionSlide, WorkspaceMs: new(WorkspaceTransitionMsDefault),
@@ -1419,6 +1459,7 @@ func DefaultConfig() *UserConfig {
 			ZenMode:                  ZenModeDisabled,
 			Links:                    LinksAll,
 			LinkClick:                LinkClickBoth,
+			PortDetect:               PortDetectOffer,
 			LinkHover:                LinkHoverSafe,
 			LinkLabel:                LinkLabelOn,
 			DropPreview:              DropPreviewOutline,
@@ -1499,6 +1540,7 @@ func DefaultConfig() *UserConfig {
 				Density:              RailDensityNormal,
 				FileDelete:           SidebarFileDeleteTrash,
 				AgentRestFold:        "1h",
+				DoneHold:             "off",
 				SubagentRows:         SidebarSubagentRowsRows,
 				SubagentCollapse:     SidebarSubagentCollapseOff,
 				SubagentFields:       DefaultSubagentFields,
@@ -1554,6 +1596,7 @@ func DefaultConfig() *UserConfig {
 		Hints:        defaultHintsConfig(),
 		Scratch:      defaultScratchConfig(),
 		PiP:          defaultPiPConfig(),
+		Style:        StyleConfig{Preset: DefaultStylePreset},
 		SSH:          defaultSSHConfig(),
 		Mermaid:      MermaidConfig{Theme: "tuios", Background: "theme"},
 		Panes:        defaultPanesConfig(),
@@ -1581,274 +1624,74 @@ func DefaultConfig() *UserConfig {
 			DropKeepMB:       DefaultDropKeepMB,
 			Remote:           FilesRemoteConfig{PreviewAskMB: DefaultRemotePreviewAskMB, CacheMB: DefaultRemoteCacheMB},
 		},
-		Keybindings: KeybindingsConfig{
-			LeaderKey: "ctrl+b",
-			WindowManagement: map[string][]string{
-				"new_window":        {"n"},
-				"new_session":       {"N"},
-				"close_window":      {"w", "x"},
-				"rename_window":     {"r"},
-				"minimize_window":   {"m"},
-				"restore_all":       {"M"},
-				"toggle_zoom":       {"z"},
-				"start_screensaver": {"S"},
-				"toggle_pip":        {"p"},
-				"focus_rail_pane":   {"P"},
-				"copy_selection":    {"c"},
-				"next_window":       {"tab"},
-				"prev_window":       {"shift+tab"},
-				"last_pane":         {";"},
-				"select_window_1":   {"1"},
-				"select_window_2":   {"2"},
-				"select_window_3":   {"3"},
-				"select_window_4":   {"4"},
-				"select_window_5":   {"5"},
-				"select_window_6":   {"6"},
-				"select_window_7":   {"7"},
-				"select_window_8":   {"8"},
-				"select_window_9":   {"9"},
-				"focus_sidebar":     {"s"},
-				"next_session":      {"alt+shift+n"},
-				"prev_session":      {"alt+shift+p"},
-				"next_agent":        {"alt+shift+j"},
-				"prev_agent":        {"alt+shift+k"},
-			},
-			Workspaces: getDefaultWorkspaceKeybinds(),
-			Layout:     getDefaultLayoutKeybinds(),
-			ModeControl: map[string][]string{
-				"enter_terminal_mode":  {"i", "enter"},
-				"enter_window_mode":    {"esc"},
-				"toggle_help":          {"?"},
-				"quit":                 {"q"},
-				"open_settings":        {","},
-				"open_keybind_presets": {"U"},
-			},
-			System: map[string][]string{
-				"toggle_spotlight": {"B"},
-			},
-			Navigation: map[string][]string{},
-			RestoreMinimized: map[string][]string{
-				"restore_minimized_1": {"shift+1", "!"},
-				"restore_minimized_2": {"shift+2", "@"},
-				"restore_minimized_3": {"shift+3", "#"},
-				"restore_minimized_4": {"shift+4", "$"},
-				"restore_minimized_5": {"shift+5", "%"},
-				"restore_minimized_6": {"shift+6", "^"},
-				"restore_minimized_7": {"shift+7", "&"},
-				"restore_minimized_8": {"shift+8", "*"},
-				"restore_minimized_9": {"shift+9", "("},
-			},
-			PrefixMode: map[string][]string{
-				"new_window":                {"c"},
-				"close_window":              {"x"},
-				"prefix_rename_window":      {"r"},
-				"open_settings":             {","},
-				"prefix_keybinds":           {"k"},
-				"prefix_next_window":        {"n", "tab"},
-				"prefix_prev_window":        {"p", "shift+tab"},
-				"last_pane":                 {"l"},
-				"terminal_focus_left":       {"left"},
-				"terminal_focus_right":      {"right"},
-				"focus_up":                  {"up"},
-				"focus_down":                {"down"},
-				"next_session":              {")"},
-				"prev_session":              {"("},
-				"next_agent":                {"J"},
-				"prev_agent":                {"K"},
-				"launcher":                  {"a"},
-				"command_line":              {":"},
-				"prefix_select_0":           {"0"},
-				"prefix_select_1":           {"1"},
-				"prefix_select_2":           {"2"},
-				"prefix_select_3":           {"3"},
-				"prefix_select_4":           {"4"},
-				"prefix_select_5":           {"5"},
-				"prefix_select_6":           {"6"},
-				"prefix_select_7":           {"7"},
-				"prefix_select_8":           {"8"},
-				"prefix_select_9":           {"9"},
-				"prefix_toggle_tiling":      {"space"},
-				"prefix_workspace":          {"w"},
-				"prefix_minimize":           {"m"},
-				"prefix_window":             {"t"},
-				"prefix_detach":             {"d"},
-				"prefix_close_session":      {"X"},
-				"prefix_exit_mode":          {"esc"},
-				"prefix_selection":          {"["},
-				"toggle_help":               {"?"},
-				"prefix_debug":              {"D"},
-				"prefix_tape":               {"T"},
-				"prefix_quit":               {"q"},
-				"prefix_fullscreen":         {"z"},
-				"split_horizontal":          {"-"},
-				"split_vertical":            {"|", "\\"},
-				"rotate_split":              {"R"},
-				"equalize_splits":           {"="},
-				"prefix_scrollback":         {"s"},
-				"prefix_screenshot":         {"C"},
-				"command_palette":           {"P"},
-				"prefix_file_search":        {"f"},
-				"prefix_toggle_sidebar":     {"b"},
-				"prefix_toggle_other_rail":  {"H"},
-				"toggle_spotlight":          {"B"},
-				"prefix_session_switcher":   {"S"},
-				"prefix_new_task":           {"+"},
-				"prefix_workspace_switcher": {"W"},
-				"goto_picker":               {"G"},
-				"new_worktree":              {"U"},
-				"choose_tree":               {"/"},
-				"prefix_layout":             {"L"},
-				"prefix_explore":            {"e"},
-				"prefix_jump_notif":         {"j"},
-				"prefix_last_message":       {"N"},
-				"prefix_mail":               {"M"},
-				"prefix_inbox":              {"i"},
-				"prefix_next_attention":     {"o"},
-				"prefix_review":             {"v"},
-				"prefix_next_finished":      {"O"},
-				"prefix_agents_settings":    {"A"},
-				"hints":                     {"F"},
-				"pick_path":                 {"."},
-				"nest":                      {"enter"},
-				"display_panes":             {"Q"},
-				"toggle_scratch":            {"g"},
-				"toggle_calm":               {"Z"},
-				"paste_image":               {"V"},
-				"paste_buffer":              {"]"},
-				"choose_buffer":             {"#"},
-				"prefix_transfers":          {"u"},
-				ActionEditScrollback:        {"E"},
-				ActionCopyLastOutput:        {"y"},
-				"set_note":                  {"I"},
-			},
-			WindowPrefix: map[string][]string{
-				"new_window":           {"n"},
-				"close_window":         {"x"},
-				"window_prefix_rename": {"r"},
-				"prefix_next_window":   {"tab"},
-				"prefix_prev_window":   {"shift+tab"},
-				"toggle_tiling":        {"t"},
-				"window_prefix_float":  {"f"},
-				ActionTogglePaneLog:    {"o"},
-				ActionToggleTimeMarks:  {"m"},
-				"ports_picker":         {"P"},
-				"slow_commands":        {"C"},
-				"prefix_cancel":        {"esc"},
-				"swap_left":            {"H"},
-				"swap_down":            {"J"},
-				"swap_up":              {"K"},
-				"swap_right":           {"L"},
-				"resize_master_shrink": {"<", "shift+,"},
-				"resize_master_grow":   {">", "shift+."},
-				"resize_height_shrink": {"{", "shift+["},
-				"resize_height_grow":   {"}", "shift+]"},
-			},
-			MinimizePrefix: map[string][]string{
-				"minimize_prefix_focused":    {"m"},
-				"minimize_prefix_restore_1":  {"1"},
-				"minimize_prefix_restore_2":  {"2"},
-				"minimize_prefix_restore_3":  {"3"},
-				"minimize_prefix_restore_4":  {"4"},
-				"minimize_prefix_restore_5":  {"5"},
-				"minimize_prefix_restore_6":  {"6"},
-				"minimize_prefix_restore_7":  {"7"},
-				"minimize_prefix_restore_8":  {"8"},
-				"minimize_prefix_restore_9":  {"9"},
-				"restore_all":                {"M"},
-				"minimize_prefix_focus_only": {"f"},
-				"prefix_cancel":              {"esc"},
-			},
-			WorkspacePrefix: map[string][]string{
-				"workspace_prefix_switch_1": {"1"},
-				"workspace_prefix_switch_2": {"2"},
-				"workspace_prefix_switch_3": {"3"},
-				"workspace_prefix_switch_4": {"4"},
-				"workspace_prefix_switch_5": {"5"},
-				"workspace_prefix_switch_6": {"6"},
-				"workspace_prefix_switch_7": {"7"},
-				"workspace_prefix_switch_8": {"8"},
-				"workspace_prefix_switch_9": {"9"},
-				"workspace_prefix_move_1":   {"!"},
-				"workspace_prefix_move_2":   {"@"},
-				"workspace_prefix_move_3":   {"#"},
-				"workspace_prefix_move_4":   {"$"},
-				"workspace_prefix_move_5":   {"%"},
-				"workspace_prefix_move_6":   {"^"},
-				"workspace_prefix_move_7":   {"&"},
-				"workspace_prefix_move_8":   {"*"},
-				"workspace_prefix_move_9":   {"("},
-				"workspace_prefix_rename":   {"r"},
-				"prefix_cancel":             {"esc"},
-			},
-			DebugPrefix: map[string][]string{
-				"debug_prefix_logs":       {"l"},
-				"debug_prefix_cache":      {"c"},
-				"debug_prefix_animations": {"a"},
-				"debug_prefix_showkeys":   {"k"},
-				"prefix_cancel":           {"esc"},
-			},
-			TapePrefix: map[string][]string{
-				"toggle_tape_manager": {"m"},
-				"tape_prefix_review":  {"t"},
-				"tape_prefix_record":  {"r"},
-				"tape_prefix_stop":    {"s"},
-				"record_screen":       {"v"},
-				"record_mark":         {"n"},
-				"prefix_cancel":       {"esc"},
-			},
-			LayoutPrefix: map[string][]string{
-				"layout_prefix_load":    {"l"},
-				"layout_prefix_save":    {"s"},
-				"prefix_cancel":         {"esc"},
-				"snap_corner_1":         {"1"},
-				"snap_corner_2":         {"2"},
-				"snap_corner_3":         {"3"},
-				"snap_corner_4":         {"4"},
-				"resize_width_50":       {"5"},
-				"resize_width_60":       {"6"},
-				"resize_width_70":       {"7"},
-				"resize_width_80":       {"8"},
-				"resize_width_90":       {"9"},
-				"resize_height_50":      {"shift+5"},
-				"resize_height_60":      {"shift+6"},
-				"resize_height_70":      {"shift+7"},
-				"resize_height_80":      {"shift+8"},
-				"resize_height_90":      {"shift+9"},
-				"cycle_master_position": {"o"},
-				"swap_with_master":      {"enter"},
-				"focus_master":          {"m"},
-				"add_master":            {"i"},
-				"remove_master":         {"d"},
-			},
-			TerminalMode:    getDefaultTerminalModeKeybinds(),
-			Sidebar:         getDefaultSidebarKeybinds(),
-			SidebarFiles:    getDefaultSidebarFilesKeybinds(),
-			SidebarAgents:   getDefaultSidebarAgentsKeybinds(),
-			QuickLook:       getDefaultQuickLookKeybinds(),
-			QuickLookInside: getDefaultQuickLookInsideKeybinds(),
-			Inbox:           getDefaultInboxKeybinds(),
-			InboxPeek:       getDefaultInboxPeekKeybinds(),
-			Mail:            getDefaultMailKeybinds(),
-			Transfers:       getDefaultTransfersKeybinds(),
-			Files:           getDefaultFilesKeybinds(),
-			CopyMode:        getDefaultCopyModeKeybinds(),
-			Review:          getDefaultReviewKeybinds(),
-			Help:            getDefaultHelpKeybinds(),
-			GUI:             getDefaultGUIKeybinds(),
-			Global: map[string][]string{
-				"command_palette": {"ctrl+p"},
-				"launcher":        {"alt+space"},
-			},
-			Script: map[string][]string{
-				"script_pause": {"ctrl+p"},
-			},
-			Lists: getDefaultListsKeybinds(),
-		},
 	}
 	cfg.Notifications.Bell = BellToast
 	cfg.Notifications.Style = NotificationStyleFull
 	cfg.Notifications.Level = NotificationLevelInfo
 	return cfg
+}
+
+func defaultKeybindings() KeybindingsConfig {
+	return KeybindingsConfig{
+		LeaderKey:        "ctrl+b",
+		WindowManagement: parseKeybindTable("new_window\tn\nnew_session\tN\nclose_window\tw\tx\nrename_window\tr\nminimize_window\tm\nrestore_all\tM\ntoggle_zoom\tz\nstart_screensaver\tS\ntoggle_pip\tp\nfocus_rail_pane\tP\ncopy_selection\tc\nnext_window\ttab\nprev_window\tshift+tab\nlast_pane\t;\nselect_window_1\t1\nselect_window_2\t2\nselect_window_3\t3\nselect_window_4\t4\nselect_window_5\t5\nselect_window_6\t6\nselect_window_7\t7\nselect_window_8\t8\nselect_window_9\t9\nfocus_sidebar\ts\nnext_session\talt+shift+n\nprev_session\talt+shift+p\nnext_agent\talt+shift+j\nprev_agent\talt+shift+k"),
+		Workspaces:       getDefaultWorkspaceKeybinds(),
+		Layout:           getDefaultLayoutKeybinds(),
+		ModeControl:      parseKeybindTable("enter_terminal_mode\ti\tenter\nenter_window_mode\tesc\ntoggle_help\t?\nquit\tq\nopen_settings\t,\nopen_keybind_presets\tU"),
+		System: map[string][]string{
+			"toggle_spotlight": {"B"},
+		},
+		Navigation:       map[string][]string{},
+		RestoreMinimized: parseKeybindTable("restore_minimized_1\tshift+1\t!\nrestore_minimized_2\tshift+2\t@\nrestore_minimized_3\tshift+3\t#\nrestore_minimized_4\tshift+4\t$\nrestore_minimized_5\tshift+5\t%\nrestore_minimized_6\tshift+6\t^\nrestore_minimized_7\tshift+7\t&\nrestore_minimized_8\tshift+8\t*\nrestore_minimized_9\tshift+9\t("),
+		PrefixMode:       parseKeybindTable("new_window\tc\nclose_window\tx\nprefix_rename_window\tr\nopen_settings\t,\nprefix_keybinds\tk\nprefix_next_window\tn\ttab\nprefix_prev_window\tp\tshift+tab\nlast_pane\tl\nterminal_focus_left\tleft\nterminal_focus_right\tright\nfocus_up\tup\nfocus_down\tdown\nnext_session\t)\nprev_session\t(\nnext_agent\tJ\nprev_agent\tK\nlauncher\ta\ncommand_line\t:\nprefix_select_0\t0\nprefix_select_1\t1\nprefix_select_2\t2\nprefix_select_3\t3\nprefix_select_4\t4\nprefix_select_5\t5\nprefix_select_6\t6\nprefix_select_7\t7\nprefix_select_8\t8\nprefix_select_9\t9\nprefix_toggle_tiling\tspace\nprefix_workspace\tw\nprefix_minimize\tm\nprefix_window\tt\nprefix_detach\td\nprefix_close_session\tX\nprefix_exit_mode\tesc\nprefix_selection\t[\ntoggle_help\t?\nprefix_debug\tD\nprefix_tape\tT\nprefix_quit\tq\nprefix_fullscreen\tz\nsplit_horizontal\t-\nsplit_vertical\t|\t\\\nrotate_split\tR\nequalize_splits\t=\nprefix_scrollback\ts\nprefix_screenshot\tC\ncommand_palette\tP\nprefix_file_search\tf\nprefix_toggle_sidebar\tb\nprefix_toggle_other_rail\tH\ntoggle_spotlight\tB\nprefix_session_switcher\tS\nprefix_new_task\t+\nprefix_workspace_switcher\tW\ngoto_picker\tG\nnew_worktree\tU\nchoose_tree\t/\nprefix_layout\tL\nprefix_explore\te\nprefix_jump_notif\tj\nprefix_last_message\tN\nprefix_mail\tM\nprefix_inbox\ti\nprefix_next_attention\to\nprefix_review\tv\nprefix_next_finished\tO\nprefix_agents_settings\tA\nhints\tF\npick_path\t.\nnest\tenter\ndisplay_panes\tQ\ntoggle_scratch\tg\ntoggle_calm\tZ\npaste_image\tV\npaste_buffer\t]\nchoose_buffer\t#\nprefix_transfers\tu\nedit_scrollback\tE\ncopy_last_output\ty\nset_note\tI"),
+		WindowPrefix: map[string][]string{
+			"new_window":           {"n"},
+			"close_window":         {"x"},
+			"window_prefix_rename": {"r"},
+			"prefix_next_window":   {"tab"},
+			"prefix_prev_window":   {"shift+tab"},
+			"toggle_tiling":        {"t"},
+			"window_prefix_float":  {"f"},
+			ActionTogglePaneLog:    {"o"},
+			ActionToggleTimeMarks:  {"m"},
+			"ports_picker":         {"P"},
+			"slow_commands":        {"C"},
+			"prefix_cancel":        {"esc"},
+			"swap_left":            {"H"},
+			"swap_down":            {"J"},
+			"swap_up":              {"K"},
+			"swap_right":           {"L"},
+			"resize_master_shrink": {"<", "shift+,"},
+			"resize_master_grow":   {">", "shift+."},
+			"resize_height_shrink": {"{", "shift+["},
+			"resize_height_grow":   {"}", "shift+]"},
+		},
+		MinimizePrefix:  parseKeybindTable("minimize_prefix_focused\tm\nminimize_prefix_restore_1\t1\nminimize_prefix_restore_2\t2\nminimize_prefix_restore_3\t3\nminimize_prefix_restore_4\t4\nminimize_prefix_restore_5\t5\nminimize_prefix_restore_6\t6\nminimize_prefix_restore_7\t7\nminimize_prefix_restore_8\t8\nminimize_prefix_restore_9\t9\nrestore_all\tM\nminimize_prefix_focus_only\tf\nprefix_cancel\tesc"),
+		WorkspacePrefix: parseKeybindTable("workspace_prefix_switch_1\t1\nworkspace_prefix_switch_2\t2\nworkspace_prefix_switch_3\t3\nworkspace_prefix_switch_4\t4\nworkspace_prefix_switch_5\t5\nworkspace_prefix_switch_6\t6\nworkspace_prefix_switch_7\t7\nworkspace_prefix_switch_8\t8\nworkspace_prefix_switch_9\t9\nworkspace_prefix_move_1\t!\nworkspace_prefix_move_2\t@\nworkspace_prefix_move_3\t#\nworkspace_prefix_move_4\t$\nworkspace_prefix_move_5\t%\nworkspace_prefix_move_6\t^\nworkspace_prefix_move_7\t&\nworkspace_prefix_move_8\t*\nworkspace_prefix_move_9\t(\nworkspace_prefix_rename\tr\nprefix_cancel\tesc"),
+		DebugPrefix:     parseKeybindTable("debug_prefix_logs\tl\ndebug_prefix_cache\tc\ndebug_prefix_animations\ta\ndebug_prefix_showkeys\tk\nprefix_cancel\tesc"),
+		TapePrefix:      parseKeybindTable("toggle_tape_manager\tm\ntape_prefix_review\tt\ntape_prefix_record\tr\ntape_prefix_stop\ts\nrecord_screen\tv\nrecord_mark\tn\nprefix_cancel\tesc"),
+		LayoutPrefix:    parseKeybindTable("layout_prefix_load\tl\nlayout_prefix_save\ts\nprefix_cancel\tesc\nsnap_corner_1\t1\nsnap_corner_2\t2\nsnap_corner_3\t3\nsnap_corner_4\t4\nresize_width_50\t5\nresize_width_60\t6\nresize_width_70\t7\nresize_width_80\t8\nresize_width_90\t9\nresize_height_50\tshift+5\nresize_height_60\tshift+6\nresize_height_70\tshift+7\nresize_height_80\tshift+8\nresize_height_90\tshift+9\ncycle_master_position\to\nswap_with_master\tenter\nfocus_master\tm\nadd_master\ti\nremove_master\td"),
+		TerminalMode:    getDefaultTerminalModeKeybinds(),
+		Sidebar:         getDefaultSidebarKeybinds(),
+		SidebarFiles:    getDefaultSidebarFilesKeybinds(),
+		SidebarAgents:   getDefaultSidebarAgentsKeybinds(),
+		QuickLook:       getDefaultQuickLookKeybinds(),
+		QuickLookInside: getDefaultQuickLookInsideKeybinds(),
+		Inbox:           getDefaultInboxKeybinds(),
+		InboxPeek:       getDefaultInboxPeekKeybinds(),
+		Mail:            getDefaultMailKeybinds(),
+		Transfers:       getDefaultTransfersKeybinds(),
+		Files:           getDefaultFilesKeybinds(),
+		CopyMode:        getDefaultCopyModeKeybinds(),
+		Review:          getDefaultReviewKeybinds(),
+		Help:            getDefaultHelpKeybinds(),
+		GUI:             getDefaultGUIKeybinds(),
+		Global:          parseKeybindTable("command_palette\tctrl+p\nlauncher\talt+space\nopen_pane_menu\tshift+f10\tmenu"),
+		Script: map[string][]string{
+			"script_pause": {"ctrl+p"},
+		},
+		Lists: getDefaultListsKeybinds(),
+	}
 }
 
 // The actions that move the cursor in a list, named once so the input path
@@ -1863,75 +1706,34 @@ const (
 )
 
 func getDefaultListsKeybinds() map[string][]string {
-	return map[string][]string{
-		ActionListUp:       {"up", "ctrl+p", "k"},
-		ActionListDown:     {"down", "ctrl+n", "j"},
-		ActionListPageUp:   {"pgup"},
-		ActionListPageDown: {"pgdown"},
-		ActionListFirst:    {"home", "g"},
-		ActionListLast:     {"end", "G"},
-	}
+	return parseKeybindTable("list_up\tup\tctrl+p\tk\nlist_down\tdown\tctrl+n\tj\nlist_page_up\tpgup\nlist_page_down\tpgdown\nlist_first\thome\tg\nlist_last\tend\tG")
 }
 
 func getDefaultSidebarKeybinds() map[string][]string {
-	return map[string][]string{
-		"cursor_down":   {"j", "down"},
-		"cursor_up":     {"k", "up"},
-		"first":         {"g", "home"},
-		"last":          {"G", "end"},
-		"expand":        {"l", "right"},
-		"collapse":      {"h", "left"},
-		"activate":      {"enter"},
-		"reorder_down":  {"J", "shift+down"},
-		"reorder_up":    {"K", "shift+up"},
-		"section":       {"tab", "shift+tab"},
-		"switch_edge":   {"e"},
-		"agents_filter": {"f"},
-		"agents_sort":   {"o"},
-		"mail":          {"i"},
-		"palette":       {"/"},
-		"file_search":   {"ctrl+f"},
-		"narrow":        {"<"},
-		"widen":         {">"},
-		"jump_1":        {"1"},
-		"jump_2":        {"2"},
-		"jump_3":        {"3"},
-		"jump_4":        {"4"},
-		"jump_5":        {"5"},
-		"jump_6":        {"6"},
-		"jump_7":        {"7"},
-		"jump_8":        {"8"},
-		"jump_9":        {"9"},
-		"new_session":   {"n"},
-		"new_window":    {"t"},
-		"rename":        {"r"},
-		"accent":        {"c"},
-		"kill":          {"x"},
-		"menu":          {"m"},
-		"help":          {"?"},
-		"exit":          {"esc", "s"},
-	}
+	return parseKeybindTable("cursor_down\tj\tdown\ncursor_up\tk\tup\nfirst\tg\thome\nlast\tG\tend\nexpand\tl\tright\ncollapse\th\tleft\nactivate\tenter\nreorder_down\tJ\tshift+down\nreorder_up\tK\tshift+up\nsection\ttab\tshift+tab\nswitch_edge\te\nagents_filter\tf\nagents_sort\to\nmail\ti\npalette\t/\nfile_search\tctrl+f\nnarrow\t<\nwiden\t>\njump_1\t1\njump_2\t2\njump_3\t3\njump_4\t4\njump_5\t5\njump_6\t6\njump_7\t7\njump_8\t8\njump_9\t9\nnew_session\tn\nnew_window\tt\nrename\tr\naccent\tc\nkill\tx\nmenu\tm\nhelp\t?\nexit\tesc\ts")
 }
 
 // The actions of the Inbox, the prompt open over it and the mailbox, named
 // once so the input path, the key hints and the defaults cannot drift apart.
 const (
-	ActionInboxDown     = "inbox_down"
-	ActionInboxUp       = "inbox_up"
-	ActionInboxPageDown = "inbox_page_down"
-	ActionInboxPageUp   = "inbox_page_up"
-	ActionInboxFirst    = "inbox_first"
-	ActionInboxLast     = "inbox_last"
-	ActionInboxGo       = "inbox_go"
-	ActionInboxPeek     = "inbox_peek"
-	ActionInboxDismiss  = "inbox_dismiss"
-	ActionInboxReply    = "inbox_reply"
-	ActionInboxResume   = "inbox_resume"
-	ActionInboxPassOn   = "inbox_pass_on"
-	ActionInboxFilter   = "inbox_filter"
-	ActionInboxSelect   = "inbox_select"
-	ActionInboxMailbox  = "inbox_mailbox"
-	ActionInboxClose    = "inbox_close"
+	ActionInboxDown      = "inbox_down"
+	ActionInboxUp        = "inbox_up"
+	ActionInboxPageDown  = "inbox_page_down"
+	ActionInboxPageUp    = "inbox_page_up"
+	ActionInboxFirst     = "inbox_first"
+	ActionInboxLast      = "inbox_last"
+	ActionInboxGo        = "inbox_go"
+	ActionInboxPeek      = "inbox_peek"
+	ActionInboxDismiss   = "inbox_dismiss"
+	ActionInboxReply     = "inbox_reply"
+	ActionInboxResume    = "inbox_resume"
+	ActionInboxPassOn    = "inbox_pass_on"
+	ActionInboxLetLead   = "inbox_let_lead"
+	ActionInboxTrustRepo = "inbox_trust_repo"
+	ActionInboxFilter    = "inbox_filter"
+	ActionInboxSelect    = "inbox_select"
+	ActionInboxMailbox   = "inbox_mailbox"
+	ActionInboxClose     = "inbox_close"
 	// ActionInboxWrite opens the reply editor for the selected agent: tab,
 	// where the next words go. It took tab from inbox_agents, which
 	// switched the Inbox to the agents view before the Inbox became it.
@@ -2071,78 +1873,7 @@ const (
 )
 
 func getDefaultInboxKeybinds() map[string][]string {
-	return map[string][]string{
-		ActionInboxDown:          {"j", "down"},
-		ActionInboxUp:            {"k", "up"},
-		ActionInboxPageDown:      {"pgdown"},
-		ActionInboxPageUp:        {"pgup"},
-		ActionInboxFirst:         {"g", "home"},
-		ActionInboxLast:          {"G", "end"},
-		ActionInboxGo:            {"enter"},
-		ActionInboxPeek:          {"space"},
-		ActionInboxDismiss:       {"d", "delete"},
-		ActionInboxReply:         {"r"},
-		ActionInboxResume:        {"y"},
-		ActionInboxPassOn:        {"p"},
-		ActionInboxFilter:        {"f"},
-		ActionInboxSelect:        {"/"},
-		ActionInboxMailbox:       {"m"},
-		ActionInboxClose:         {"q"},
-		ActionInboxEscape:        {"esc"},
-		ActionInboxWrite:         {"i"},
-		ActionInboxRegionNext:    {"tab"},
-		ActionInboxRegionPrev:    {"shift+tab"},
-		ActionInboxNextNeeds:     {"N"},
-		ActionInboxListNarrower:  {"<"},
-		ActionInboxListWider:     {">"},
-		ActionInboxSide:          {"w"},
-		ActionInboxZoom:          {"Z"},
-		ActionInboxSort:          {"s"},
-		ActionInboxViewPane:      {"ctrl+]"},
-		ActionInboxReview:        {"v"},
-		ActionInboxSnooze:        {"z"},
-		ActionInboxUndo:          {"u"},
-		ActionInboxShowSnoozed:   {"S"},
-		ActionInboxSettle:        {"D"},
-		ActionInboxDenyReason:    {"R"},
-		ActionInboxNewAgent:      {"n"},
-		ActionInboxCompare:       {"c"},
-		ActionInboxBoard:         {"b"},
-		ActionInboxTake:          {"t"},
-		ActionInboxShip:          {"M"},
-		ActionInboxStagePrev:     {"H", "shift+left"},
-		ActionInboxStageNext:     {"L", "shift+right"},
-		ActionInboxBoardLayout:   {"B"},
-		ActionInboxDispatchMode:  {"ctrl+t"},
-		ActionInboxDispatchPause: {"ctrl+x"},
-		ActionInboxViewList:      {"\\"},
-		ActionInboxArtifact:      {"o"},
-		ActionInboxDetailDown:    {"J", "ctrl+d"},
-		ActionInboxDetailUp:      {"K", "ctrl+u"},
-		ActionInboxAllow:         {"a"},
-		ActionInboxAllowAlways:   {"A"},
-		ActionInboxReject:        {"X"},
-		ActionInboxOpen:          {"l", "right"},
-		ActionInboxBack:          {"h", "left"},
-		ActionInboxHelp:          {"?"},
-		ActionInboxMark:          {"x"},
-		ActionInboxMarkAll:       {"*"},
-		ActionInboxTabPrev:       {"["},
-		ActionInboxTabNext:       {"]"},
-		ActionInboxExpand:        {"e"},
-		ActionInboxFold:          {"F"},
-		ActionInboxPin:           {"P"},
-		ActionInboxCodeWrap:      {"W"},
-		ActionInboxCodeLeft:      {"("},
-		ActionInboxCodeRight:     {")"},
-		ActionInboxCodeCopy:      {"C"},
-		ActionInboxBlockSource:   {"V"},
-		ActionInboxBlockPicture:  {"T"},
-		ActionInboxPromptPrev:    {"{"},
-		ActionInboxPromptNext:    {"}"},
-		ActionInboxChild:         {"."},
-		ActionInboxJumpBack:      {"ctrl+o"},
-	}
+	return parseKeybindTable("inbox_down\tj\tdown\ninbox_up\tk\tup\ninbox_page_down\tpgdown\ninbox_page_up\tpgup\ninbox_first\tg\thome\ninbox_last\tG\tend\ninbox_go\tenter\ninbox_peek\tspace\ninbox_dismiss\td\tdelete\ninbox_reply\tr\ninbox_resume\ty\ninbox_pass_on\tp\ninbox_let_lead\tY\ninbox_trust_repo\tE\ninbox_filter\tf\ninbox_select\t/\ninbox_mailbox\tm\ninbox_close\tq\ninbox_escape\tesc\ninbox_write\ti\ninbox_region_next\ttab\ninbox_region_prev\tshift+tab\ninbox_next_needs\tN\ninbox_list_narrower\t<\ninbox_list_wider\t>\ninbox_side\tw\ninbox_zoom\tZ\ninbox_sort\ts\ninbox_view_pane\tctrl+]\ninbox_review\tv\ninbox_snooze\tz\ninbox_undo\tu\ninbox_show_snoozed\tS\ninbox_settle\tD\ninbox_deny_reason\tR\ninbox_new_agent\tn\ninbox_compare\tc\ninbox_board\tb\ninbox_take\tt\ninbox_ship\tM\ninbox_stage_prev\tH\tshift+left\ninbox_stage_next\tL\tshift+right\ninbox_board_layout\tB\ninbox_dispatch_mode\tctrl+t\ninbox_dispatch_pause\tctrl+x\ninbox_view_list\t\\\ninbox_artifact\to\ninbox_detail_down\tJ\tctrl+d\ninbox_detail_up\tK\tctrl+u\ninbox_allow\ta\ninbox_allow_always\tA\ninbox_reject\tX\ninbox_open\tl\tright\ninbox_back\th\tleft\ninbox_help\t?\ninbox_mark\tx\ninbox_mark_all\t*\ninbox_tab_prev\t[\ninbox_tab_next\t]\ninbox_expand\te\ninbox_fold\tF\ninbox_pin\tP\ninbox_code_wrap\tW\ninbox_code_left\t(\ninbox_code_right\t)\ninbox_code_copy\tC\ninbox_block_source\tV\ninbox_block_picture\tT\ninbox_prompt_prev\t{\ninbox_prompt_next\t}\ninbox_child\t.\ninbox_jump_back\tctrl+o")
 }
 
 // The actions of the Copies panel, named once so the input path, the key
@@ -2159,16 +1890,7 @@ const (
 )
 
 func getDefaultTransfersKeybinds() map[string][]string {
-	return map[string][]string{
-		ActionTransfersDown:   {"j", "down"},
-		ActionTransfersUp:     {"k", "up"},
-		ActionTransfersPause:  {"p"},
-		ActionTransfersCancel: {"x"},
-		ActionTransfersRetry:  {"r"},
-		ActionTransfersClear:  {"c"},
-		ActionTransfersAnswer: {"enter"},
-		ActionTransfersClose:  {"esc", "q"},
-	}
+	return parseKeybindTable("transfers_down\tj\tdown\ntransfers_up\tk\tup\ntransfers_pause\tp\ntransfers_cancel\tx\ntransfers_retry\tr\ntransfers_clear\tc\ntransfers_answer\tenter\ntransfers_close\tesc\tq")
 }
 
 // The actions of the Files view, named once so the input path, the key
@@ -2230,297 +1952,54 @@ const (
 )
 
 func getDefaultFilesKeybinds() map[string][]string {
-	return map[string][]string{
-		ActionFilesDown:        {"j", "down"},
-		ActionFilesUp:          {"k", "up"},
-		ActionFilesPageDown:    {"pgdown", "ctrl+d"},
-		ActionFilesPageUp:      {"pgup", "ctrl+u"},
-		ActionFilesTop:         {"g", "home"},
-		ActionFilesBottom:      {"G", "end"},
-		ActionFilesOpen:        {"l", "enter", "right"},
-		ActionFilesParent:      {"h", "backspace", "left"},
-		ActionFilesHome:        {"~"},
-		ActionFilesGoTo:        {":"},
-		ActionFilesFind:        {"ctrl+f"},
-		ActionFilesFilter:      {"/"},
-		ActionFilesQuickLook:   {"space"},
-		ActionFilesFill:        {"f"},
-		ActionFilesHidden:      {"."},
-		ActionFilesSort:        {"s"},
-		ActionFilesSortReverse: {"S"},
-		ActionFilesEdit:        {"e"},
-		ActionFilesOpenSystem:  {"o"},
-		ActionFilesInsertPath:  {"I"},
-		ActionFilesCopyPath:    {"Y"},
-		ActionFilesClose:       {"q"},
-		ActionFilesMark:        {"x"},
-		ActionFilesMarkAll:     {"*"},
-		ActionFilesCopy:        {"c"},
-		ActionFilesMove:        {"m"},
-		ActionFilesYank:        {"y"},
-		ActionFilesPaste:       {"p"},
-		ActionFilesPasteMove:   {"P"},
-		ActionFilesRename:      {"r"},
-		ActionFilesNew:         {"a"},
-		ActionFilesTrash:       {"d"},
-		ActionFilesUndo:        {"u"},
-		ActionFilesTwoSides:    {"\\"},
-		ActionFilesOtherSide:   {"tab"},
-		ActionFilesPrevTab:     {"["},
-		ActionFilesNextTab:     {"]"},
-		ActionFilesNewTab:      {"+"},
-		ActionFilesCloseTab:    {"ctrl+w"},
-		ActionFilesNarrow:      {"<"},
-		ActionFilesWiden:       {">"},
-		ActionFilesZoom:        {"Z"},
-		ActionFilesMachine:     {"M"},
-		ActionFilesReview:      {"v"},
-		ActionFilesTab1:        {"1"},
-		ActionFilesTab2:        {"2"},
-		ActionFilesTab3:        {"3"},
-		ActionFilesTab4:        {"4"},
-		ActionFilesTab5:        {"5"},
-		ActionFilesTab6:        {"6"},
-		ActionFilesTab7:        {"7"},
-		ActionFilesTab8:        {"8"},
-		ActionFilesTab9:        {"9"},
-	}
+	return parseKeybindTable("files_down\tj\tdown\nfiles_up\tk\tup\nfiles_page_down\tpgdown\tctrl+d\nfiles_page_up\tpgup\tctrl+u\nfiles_top\tg\thome\nfiles_bottom\tG\tend\nfiles_open\tl\tenter\tright\nfiles_parent\th\tbackspace\tleft\nfiles_home\t~\nfiles_go_to\t:\nfiles_find\tctrl+f\nfiles_filter\t/\nfiles_quick_look\tspace\nfiles_fill\tf\nfiles_hidden\t.\nfiles_sort\ts\nfiles_sort_reverse\tS\nfiles_edit\te\nfiles_open_system\to\nfiles_insert_path\tI\nfiles_copy_path\tY\nfiles_close\tq\nfiles_mark\tx\nfiles_mark_all\t*\nfiles_copy\tc\nfiles_move\tm\nfiles_yank\ty\nfiles_paste\tp\nfiles_paste_move\tP\nfiles_rename\tr\nfiles_new\ta\nfiles_trash\td\nfiles_undo\tu\nfiles_two_sides\t\\\nfiles_other_side\ttab\nfiles_prev_tab\t[\nfiles_next_tab\t]\nfiles_new_tab\t+\nfiles_close_tab\tctrl+w\nfiles_narrow\t<\nfiles_widen\t>\nfiles_zoom\tZ\nfiles_machine\tM\nfiles_review\tv\nfiles_tab_1\t1\nfiles_tab_2\t2\nfiles_tab_3\t3\nfiles_tab_4\t4\nfiles_tab_5\t5\nfiles_tab_6\t6\nfiles_tab_7\t7\nfiles_tab_8\t8\nfiles_tab_9\t9")
 }
 
 func getDefaultSidebarAgentsKeybinds() map[string][]string {
-	return map[string][]string{
-		ActionAgentUnread:       {"u"},
-		ActionAgentSnooze:       {"z"},
-		ActionAgentReply:        {"r"},
-		ActionAgentReview:       {"v"},
-		ActionAgentCancelQueued: {"x"},
-		ActionAgentSubagents:    {"space"},
-	}
+	return parseKeybindTable("agent_unread\tu\nagent_snooze\tz\nagent_reply\tr\nagent_review\tv\nagent_cancel_queued\tx\nagent_subagents\tspace")
 }
 
 func getDefaultInboxPeekKeybinds() map[string][]string {
-	return map[string][]string{
-		ActionPeekApprove:       {"a"},
-		ActionPeekApproveAlways: {"A"},
-		ActionPeekDeny:          {"d"},
-		ActionPeekType:          {"tab"},
-		ActionPeekReadAgain:     {"r"},
-		ActionPeekGo:            {"enter"},
-		ActionPeekBack:          {"esc", "q", "space"},
-	}
+	return parseKeybindTable("peek_approve\ta\npeek_approve_always\tA\npeek_deny\td\npeek_type\ttab\npeek_read_again\tr\npeek_go\tenter\npeek_back\tesc\tq\tspace")
 }
 
 func getDefaultMailKeybinds() map[string][]string {
-	return map[string][]string{
-		ActionMailDown:      {"j", "down", "ctrl+n"},
-		ActionMailUp:        {"k", "up", "ctrl+p"},
-		ActionMailPageDown:  {"pgdown"},
-		ActionMailPageUp:    {"pgup"},
-		ActionMailOpen:      {"enter"},
-		ActionMailReply:     {"r"},
-		ActionMailFocusPane: {"o"},
-		ActionMailCopy:      {"y"},
-		ActionMailNew:       {"n"},
-		ActionMailBack:      {"esc", "q"},
-	}
+	return parseKeybindTable("mail_down\tj\tdown\tctrl+n\nmail_up\tk\tup\tctrl+p\nmail_page_down\tpgdown\nmail_page_up\tpgup\nmail_open\tenter\nmail_reply\tr\nmail_focus_pane\to\nmail_copy\ty\nmail_new\tn\nmail_back\tesc\tq")
 }
 
 func getDefaultSidebarFilesKeybinds() map[string][]string {
-	return map[string][]string{
-		"file_create":         {"a"},
-		"file_rename":         {"r"},
-		"file_delete":         {"d"},
-		"file_delete_forever": {"D"},
-		"file_copy":           {"y"},
-		"file_cut":            {"x"},
-		"file_paste":          {"p"},
-		"file_open":           {"enter"},
-		"file_edit":           {"shift+enter"},
-		"file_copy_path":      {"Y"},
-		"file_send":           {"S"},
-		"file_insert_path":    {"I"},
-		"file_quick_look":     {"space"},
-		"file_open_system":    {"o"},
-	}
+	return parseKeybindTable("file_create\ta\nfile_rename\tr\nfile_delete\td\nfile_delete_forever\tD\nfile_copy\ty\nfile_cut\tx\nfile_paste\tp\nfile_open\tenter\nfile_edit\tshift+enter\nfile_copy_path\tY\nfile_send\tS\nfile_insert_path\tI\nfile_quick_look\tspace\nfile_open_system\to")
 }
 
 func getDefaultQuickLookKeybinds() map[string][]string {
-	return map[string][]string{
-		"seek_down": {"J", "shift+down"},
-		"seek_up":   {"K", "shift+up"},
-		"half_down": {"ctrl+d", "pgdown"},
-		"half_up":   {"ctrl+u", "pgup"},
-		"go_inside": {"tab"},
-		"full_size": {"f"},
-		"filmstrip": {"t"},
-		"next_view": {"v"},
-		"zoom_in":   {"+", "="},
-		"zoom_out":  {"-"},
-		"zoom_fit":  {"0"},
-	}
+	return parseKeybindTable("seek_down\tJ\tshift+down\nseek_up\tK\tshift+up\nhalf_down\tctrl+d\tpgdown\nhalf_up\tctrl+u\tpgup\ngo_inside\ttab\nfull_size\tf\nfilmstrip\tt\nnext_view\tv\nzoom_in\t+\t=\nzoom_out\t-\nzoom_fit\t0")
 }
 
 func getDefaultQuickLookInsideKeybinds() map[string][]string {
-	return map[string][]string{
-		"line_down":      {"j", "down"},
-		"line_up":        {"k", "up"},
-		"column_left":    {"h", "left"},
-		"column_right":   {"l", "right"},
-		"open_details":   {"enter"},
-		"select_text":    {"v"},
-		"select_lines":   {"V"},
-		"next_view":      {"o"},
-		"half_down":      {"d", "ctrl+d", "J", "pgdown"},
-		"half_up":        {"u", "ctrl+u", "K", "pgup"},
-		"start":          {"g", "home"},
-		"end":            {"G", "end"},
-		"go_back":        {"esc", "tab"},
-		"full_size":      {"f"},
-		"find":           {"/"},
-		"find_next":      {"n"},
-		"find_prev":      {"N"},
-		"go_to":          {":"},
-		"wrap":           {"w"},
-		"filmstrip":      {"t"},
-		ActionCopyMode:   {"["},
-		"open_editor":    {"e"},
-		"parent":         {"backspace"},
-		"reveal_in_rail": {"r"},
-		"zoom_in":        {"+", "="},
-		"zoom_out":       {"-"},
-		"zoom_fit":       {"0"},
-		"zoom_actual":    {"1"},
-	}
+	return parseKeybindTable("line_down\tj\tdown\nline_up\tk\tup\ncolumn_left\th\tleft\ncolumn_right\tl\tright\nopen_details\tenter\nselect_text\tv\nselect_lines\tV\nnext_view\to\nhalf_down\td\tctrl+d\tJ\tpgdown\nhalf_up\tu\tctrl+u\tK\tpgup\nstart\tg\thome\nend\tG\tend\ngo_back\tesc\ttab\nfull_size\tf\nfind\t/\nfind_next\tn\nfind_prev\tN\ngo_to\t:\nwrap\tw\nfilmstrip\tt\nplay_pause\tspace\ncopy_mode\t[\nopen_editor\te\nparent\tbackspace\nreveal_in_rail\tr\nzoom_in\t+\t=\nzoom_out\t-\nzoom_fit\t0\nzoom_actual\t1")
 }
 
 func getDefaultTerminalModeKeybinds() map[string][]string {
 	if isMacOS() {
-		return map[string][]string{
-			"terminal_next_window":      {"opt+tab", "alt+n"},
-			"terminal_prev_window":      {"opt+shift+tab", "alt+p"},
-			"terminal_exit_mode":        {"opt+esc"},
-			"terminal_focus_left":       {"alt+left"},
-			"terminal_focus_right":      {"alt+right"},
-			"focus_up":                  {"alt+up"},
-			"focus_down":                {"alt+down"},
-			"terminal_scroll_up":        {"shift+up"},
-			"terminal_scroll_down":      {"shift+down"},
-			"terminal_scroll_page_up":   {"shift+pgup"},
-			"terminal_scroll_page_down": {"shift+pgdown"},
-			"terminal_paste_host":       {"ctrl+shift+v", "super+v", "shift+super+v", "middle"},
-			"pick_path":                 {"opt+;"},
-		}
+		return parseKeybindTable("terminal_next_window\topt+tab\talt+n\nterminal_prev_window\topt+shift+tab\talt+p\nterminal_exit_mode\topt+esc\nterminal_focus_left\talt+left\nterminal_focus_right\talt+right\nfocus_up\talt+up\nfocus_down\talt+down\nterminal_scroll_up\tshift+up\nterminal_scroll_down\tshift+down\nterminal_scroll_page_up\tshift+pgup\nterminal_scroll_page_down\tshift+pgdown\nterminal_paste_host\tctrl+shift+v\tsuper+v\tshift+super+v\tmiddle\npick_path\topt+;")
 	}
-	return map[string][]string{
-		"terminal_next_window":      {"alt+n"},
-		"terminal_prev_window":      {"alt+p"},
-		"terminal_exit_mode":        {"alt+esc"},
-		"terminal_focus_left":       {"alt+left"},
-		"terminal_focus_right":      {"alt+right"},
-		"focus_up":                  {"alt+up"},
-		"focus_down":                {"alt+down"},
-		"terminal_scroll_up":        {"shift+up"},
-		"terminal_scroll_down":      {"shift+down"},
-		"terminal_scroll_page_up":   {"shift+pgup"},
-		"terminal_scroll_page_down": {"shift+pgdown"},
-		"terminal_paste_host":       {"ctrl+shift+v", "super+v", "shift+super+v", "middle"},
-		"pick_path":                 {"alt+;"},
-	}
+	return parseKeybindTable("terminal_next_window\talt+n\nterminal_prev_window\talt+p\nterminal_exit_mode\talt+esc\nterminal_focus_left\talt+left\nterminal_focus_right\talt+right\nfocus_up\talt+up\nfocus_down\talt+down\nterminal_scroll_up\tshift+up\nterminal_scroll_down\tshift+down\nterminal_scroll_page_up\tshift+pgup\nterminal_scroll_page_down\tshift+pgdown\nterminal_paste_host\tctrl+shift+v\tsuper+v\tshift+super+v\tmiddle\npick_path\talt+;")
 }
 
 func getDefaultWorkspaceKeybinds() map[string][]string {
 	var base map[string][]string
 
 	if isMacOS() {
-		base = map[string][]string{
-			"switch_workspace_1":  {"opt+1"},
-			"switch_workspace_2":  {"opt+2"},
-			"switch_workspace_3":  {"opt+3"},
-			"switch_workspace_4":  {"opt+4"},
-			"switch_workspace_5":  {"opt+5"},
-			"switch_workspace_6":  {"opt+6"},
-			"switch_workspace_7":  {"opt+7"},
-			"switch_workspace_8":  {"opt+8"},
-			"switch_workspace_9":  {"opt+9"},
-			"move_and_follow_1":   {"opt+shift+1"},
-			"move_and_follow_2":   {"opt+shift+2"},
-			"move_and_follow_3":   {"opt+shift+3"},
-			"move_and_follow_4":   {"opt+shift+4"},
-			"move_and_follow_5":   {"opt+shift+5"},
-			"move_and_follow_6":   {"opt+shift+6"},
-			"move_and_follow_7":   {"opt+shift+7"},
-			"move_and_follow_8":   {"opt+shift+8"},
-			"move_and_follow_9":   {"opt+shift+9"},
-			"send_to_workspace_1": {"ctrl+opt+1"},
-			"send_to_workspace_2": {"ctrl+opt+2"},
-			"send_to_workspace_3": {"ctrl+opt+3"},
-			"send_to_workspace_4": {"ctrl+opt+4"},
-			"send_to_workspace_5": {"ctrl+opt+5"},
-			"send_to_workspace_6": {"ctrl+opt+6"},
-			"send_to_workspace_7": {"ctrl+opt+7"},
-			"send_to_workspace_8": {"ctrl+opt+8"},
-			"send_to_workspace_9": {"ctrl+opt+9"},
-		}
+		base = parseKeybindTable("switch_workspace_1\topt+1\nswitch_workspace_2\topt+2\nswitch_workspace_3\topt+3\nswitch_workspace_4\topt+4\nswitch_workspace_5\topt+5\nswitch_workspace_6\topt+6\nswitch_workspace_7\topt+7\nswitch_workspace_8\topt+8\nswitch_workspace_9\topt+9\nmove_and_follow_1\topt+shift+1\nmove_and_follow_2\topt+shift+2\nmove_and_follow_3\topt+shift+3\nmove_and_follow_4\topt+shift+4\nmove_and_follow_5\topt+shift+5\nmove_and_follow_6\topt+shift+6\nmove_and_follow_7\topt+shift+7\nmove_and_follow_8\topt+shift+8\nmove_and_follow_9\topt+shift+9\nsend_to_workspace_1\tctrl+opt+1\nsend_to_workspace_2\tctrl+opt+2\nsend_to_workspace_3\tctrl+opt+3\nsend_to_workspace_4\tctrl+opt+4\nsend_to_workspace_5\tctrl+opt+5\nsend_to_workspace_6\tctrl+opt+6\nsend_to_workspace_7\tctrl+opt+7\nsend_to_workspace_8\tctrl+opt+8\nsend_to_workspace_9\tctrl+opt+9")
 	} else {
-		base = map[string][]string{
-			"switch_workspace_1":  {"alt+1"},
-			"switch_workspace_2":  {"alt+2"},
-			"switch_workspace_3":  {"alt+3"},
-			"switch_workspace_4":  {"alt+4"},
-			"switch_workspace_5":  {"alt+5"},
-			"switch_workspace_6":  {"alt+6"},
-			"switch_workspace_7":  {"alt+7"},
-			"switch_workspace_8":  {"alt+8"},
-			"switch_workspace_9":  {"alt+9"},
-			"move_and_follow_1":   {"alt+shift+1"},
-			"move_and_follow_2":   {"alt+shift+2"},
-			"move_and_follow_3":   {"alt+shift+3"},
-			"move_and_follow_4":   {"alt+shift+4"},
-			"move_and_follow_5":   {"alt+shift+5"},
-			"move_and_follow_6":   {"alt+shift+6"},
-			"move_and_follow_7":   {"alt+shift+7"},
-			"move_and_follow_8":   {"alt+shift+8"},
-			"move_and_follow_9":   {"alt+shift+9"},
-			"send_to_workspace_1": {"ctrl+alt+1"},
-			"send_to_workspace_2": {"ctrl+alt+2"},
-			"send_to_workspace_3": {"ctrl+alt+3"},
-			"send_to_workspace_4": {"ctrl+alt+4"},
-			"send_to_workspace_5": {"ctrl+alt+5"},
-			"send_to_workspace_6": {"ctrl+alt+6"},
-			"send_to_workspace_7": {"ctrl+alt+7"},
-			"send_to_workspace_8": {"ctrl+alt+8"},
-			"send_to_workspace_9": {"ctrl+alt+9"},
-		}
+		base = parseKeybindTable("switch_workspace_1\talt+1\nswitch_workspace_2\talt+2\nswitch_workspace_3\talt+3\nswitch_workspace_4\talt+4\nswitch_workspace_5\talt+5\nswitch_workspace_6\talt+6\nswitch_workspace_7\talt+7\nswitch_workspace_8\talt+8\nswitch_workspace_9\talt+9\nmove_and_follow_1\talt+shift+1\nmove_and_follow_2\talt+shift+2\nmove_and_follow_3\talt+shift+3\nmove_and_follow_4\talt+shift+4\nmove_and_follow_5\talt+shift+5\nmove_and_follow_6\talt+shift+6\nmove_and_follow_7\talt+shift+7\nmove_and_follow_8\talt+shift+8\nmove_and_follow_9\talt+shift+9\nsend_to_workspace_1\tctrl+alt+1\nsend_to_workspace_2\tctrl+alt+2\nsend_to_workspace_3\tctrl+alt+3\nsend_to_workspace_4\tctrl+alt+4\nsend_to_workspace_5\tctrl+alt+5\nsend_to_workspace_6\tctrl+alt+6\nsend_to_workspace_7\tctrl+alt+7\nsend_to_workspace_8\tctrl+alt+8\nsend_to_workspace_9\tctrl+alt+9")
 	}
 
 	return base
 }
 
 func getDefaultLayoutKeybinds() map[string][]string {
-	layout := map[string][]string{
-		"snap_left":                {"h"},
-		"snap_right":               {"l"},
-		"focus_down":               {"j"},
-		"focus_up":                 {"k"},
-		"snap_fullscreen":          {"f"},
-		"unsnap":                   {"u"},
-		"toggle_tiling":            {"t"},
-		"swap_left":                {"H", "ctrl+left"},
-		"swap_right":               {"L", "ctrl+right"},
-		"swap_up":                  {"K", "ctrl+up"},
-		"swap_down":                {"J", "ctrl+down"},
-		"resize_master_shrink":     {"<", "shift+,"},
-		"resize_master_grow":       {">", "shift+."},
-		"resize_height_shrink":     {"{", "shift+["},
-		"resize_height_grow":       {"}", "shift+]"},
-		"resize_master_grow_left":  {"."},
-		"resize_height_shrink_top": {"["},
-		"resize_height_grow_top":   {"]"},
-		"split_horizontal":         {"-"},
-		"split_vertical":           {"|", "\\"},
-		"rotate_split":             {"R"},
-		"equalize_splits":          {"="},
-	}
+	layout := parseKeybindTable("snap_left\th\nsnap_right\tl\nfocus_down\tj\nfocus_up\tk\nsnap_fullscreen\tf\nunsnap\tu\ntoggle_tiling\tt\nswap_left\tH\tctrl+left\nswap_right\tL\tctrl+right\nswap_up\tK\tctrl+up\nswap_down\tJ\tctrl+down\nresize_master_shrink\t<\tshift+,\nresize_master_grow\t>\tshift+.\nresize_height_shrink\t{\tshift+[\nresize_height_grow\t}\tshift+]\nresize_master_grow_left\t.\nresize_height_shrink_top\t[\nresize_height_grow_top\t]\nsplit_horizontal\t-\nsplit_vertical\t|\t\\\nrotate_split\tR\nequalize_splits\t=\nnudge_window_left\tctrl+shift+left\nnudge_window_right\tctrl+shift+right\nnudge_window_up\tctrl+shift+up\nnudge_window_down\tctrl+shift+down")
 
 	if isMacOS() {
 		layout["preselect_left"] = []string{"opt+h"}
@@ -2603,6 +2082,39 @@ func LoadUserConfig() (*UserConfig, error) {
 	return cfg, nil
 }
 
+// LoadDaemonUserConfig loads the user configuration for the daemon process,
+// omitting UI keybinding defaults and keybinding conflict checks that the
+// daemon never reads.
+func LoadDaemonUserConfig() (*UserConfig, error) {
+	if overridePath := configurePath(); overridePath != "" {
+		cfg, _, err := loadConfigFileOpts(overridePath, true)
+		if err != nil {
+			return nil, errfmt.Errorf("failed to read config file: %w", err)
+		}
+		if stored := firstConfigPath.Load(); stored != nil && *stored == overridePath {
+			cfg.FirstRun = true
+		}
+		return cfg, nil
+	}
+
+	configPath, err := xdg.SearchConfigFile("tuios/config.toml")
+	if err != nil {
+		return createDefaultConfigOpts(true)
+	}
+
+	cfg, _, err := loadConfigFileOpts(configPath, true)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, errfmt.Errorf("failed to read config file: %w", err)
+		}
+		return nil, err
+	}
+	if p := firstConfigPath.Load(); p != nil && *p == configPath {
+		cfg.FirstRun = true
+	}
+	return cfg, nil
+}
+
 // ParseUserConfig turns the bytes of a config file into a config with every
 // missing section filled from the defaults. It does not validate.
 //
@@ -2611,7 +2123,23 @@ func LoadUserConfig() (*UserConfig, error) {
 // gets back, for example, an empty [spotlight], [tape], [screenshot] and
 // [screensaver], and a beam whose radius reads as zero.
 func ParseUserConfig(data []byte) (*UserConfig, error) {
-	cfg, err := parseUserConfigOnce(data)
+	cfg, err := parseUserConfigInternal(data, false)
+	if err != nil {
+		return nil, err
+	}
+	cfg.rawBaseline = slices.Clone(data)
+	cfg.hasRawBaseline = true
+	return cfg, nil
+}
+
+func parseUserConfigInternal(data []byte, skipKeybinds bool) (*UserConfig, error) {
+	var defaultCfg *UserConfig
+	if skipKeybinds {
+		defaultCfg = defaultConfigBase()
+	} else {
+		defaultCfg = DefaultConfig()
+	}
+	cfg, err := parseUserConfigOnce(data, defaultCfg, skipKeybinds)
 	if err != nil {
 		return nil, err
 	}
@@ -2619,27 +2147,37 @@ func ParseUserConfig(data []byte) (*UserConfig, error) {
 	if err != nil {
 		return nil, errfmt.Errorf("failed to parse config file: %w", err)
 	}
-	if seeded, ok := seedDefaults(raw, cfg); ok {
-		if again, err := parseUserConfigOnce(seeded); err == nil {
-			cfg = again
-		}
-	}
-	applyProfile(cfg, data)
-	cfg.baseline, _ = MarshalUserConfig(cfg)
+	seedStructDefaults(raw, reflect.ValueOf(cfg).Elem(), reflect.ValueOf(defaultCfg).Elem(), nil)
+	applyProfile(cfg, raw)
 	return cfg, nil
 }
 
-func parseUserConfigOnce(data []byte) (*UserConfig, error) {
+func (cfg *UserConfig) resolveBaseline() []byte {
+	if cfg.baseline != nil || !cfg.hasRawBaseline {
+		return cfg.baseline
+	}
+	baseCfg, err := parseUserConfigInternal(cfg.rawBaseline, false)
+	if err != nil {
+		return nil
+	}
+	cfg.baseline, _ = MarshalUserConfig(baseCfg)
+	cfg.rawBaseline = nil
+	cfg.hasRawBaseline = false
+	return cfg.baseline
+}
+
+func parseUserConfigOnce(data []byte, defaultCfg *UserConfig, skipKeybinds bool) (*UserConfig, error) {
 	var cfg UserConfig
 	if err := toml.Unmarshal(data, &cfg); err != nil {
 		return nil, errfmt.Errorf("failed to parse config file: %w", err)
 	}
 	cfg.Appearance.MaxFPS = cfg.Appearance.MaxFPS.canonical()
-	defaultCfg := DefaultConfig()
 	fillMissingAppearance(&cfg, defaultCfg)
 	fillMissingDaemon(&cfg, defaultCfg)
 	fillMissingTape(&cfg, defaultCfg)
-	fillMissingKeybinds(&cfg, defaultCfg)
+	if !skipKeybinds {
+		fillMissingKeybinds(&cfg, defaultCfg)
+	}
 	fillMissingScreenshot(&cfg, defaultCfg)
 	fillMissingScreensaver(&cfg, defaultCfg)
 	fillMissingSpotlight(&cfg, defaultCfg)
@@ -2661,81 +2199,92 @@ var legacyEmptyKeys = map[string]bool{
 	"appearance.selection.cursor_fg": true,
 }
 
-var seedTables = sync.OnceValues(func() (map[string]any, [][]string) {
-	empty, err := parseUserConfigOnce(nil)
-	if err != nil {
-		return nil, nil
-	}
-	ed, _ := MarshalUserConfig(empty)
-	dd, _ := MarshalUserConfig(DefaultConfig())
-	e, err1 := parseLayer(ed)
-	d, err2 := parseLayer(dd)
-	if err1 != nil || err2 != nil {
-		return nil, nil
-	}
-	var leaves [][]string
-	collectLeaves(d, nil, &leaves)
-	collectLeaves(e, nil, &leaves)
-	seen := map[string]bool{}
-	var paths [][]string
-	for _, p := range leaves {
-		k := strings.Join(p, ".")
-		if seen[k] || legacyEmptyKeys[k] {
-			continue
+func structHasExportedFields(t reflect.Type) bool {
+	for i := range t.NumField() {
+		if t.Field(i).IsExported() {
+			return true
 		}
-		seen[k] = true
-		ev, eok := lookupPath(e, p)
-		dv, dok := lookupPath(d, p)
-		if !dok || (eok && reflect.DeepEqual(ev, dv)) {
-			continue
-		}
-		paths = append(paths, p)
 	}
-	out := map[string]any{"default": d, "empty": e}
-	return out, paths
-})
+	return false
+}
 
-func seedDefaults(raw map[string]any, parsed *UserConfig) ([]byte, bool) {
-	tables, paths := seedTables()
-	if tables == nil || len(paths) == 0 {
-		return nil, false
-	}
-	gotData, err := MarshalUserConfig(parsed)
-	if err != nil {
-		return nil, false
-	}
-	got, err := parseLayer(gotData)
-	if err != nil {
-		return nil, false
-	}
-	d, e := tables["default"].(map[string]any), tables["empty"].(map[string]any)
-	seeded := false
-	for _, p := range paths {
-		if _, ok := lookupPath(raw, p); ok {
+func seedStructDefaults(raw map[string]any, cv, dv reflect.Value, path []string) {
+	t := cv.Type()
+	for i := range t.NumField() {
+		sf := t.Field(i)
+		if !sf.IsExported() {
 			continue
 		}
-		ev, eok := lookupPath(e, p)
-		gv, gok := lookupPath(got, p)
-		if eok != gok || !reflect.DeepEqual(ev, gv) {
+		tag := sf.Tag.Get("toml")
+		if tag == "-" {
 			continue
 		}
-		dv, _ := lookupPath(d, p)
-		setPath(raw, p, dv)
-		seeded = true
+		name, _, _ := strings.Cut(tag, ",")
+		if sf.Anonymous && name == "" {
+			if sf.Type.Kind() == reflect.Struct {
+				seedStructDefaults(raw, cv.Field(i), dv.Field(i), path)
+			}
+			continue
+		}
+		if name == "" {
+			name = sf.Name
+		}
+		childPath := append(path[:len(path):len(path)], name)
+		if legacyEmptyKeys[strings.Join(childPath, ".")] {
+			continue
+		}
+		cf := cv.Field(i)
+		df := dv.Field(i)
+		switch cf.Kind() {
+		case reflect.Struct:
+			if structHasExportedFields(cf.Type()) {
+				seedStructDefaults(raw, cf, df, childPath)
+			} else if cf.IsZero() && !df.IsZero() {
+				if _, ok := lookupPath(raw, childPath); !ok {
+					cf.Set(df)
+				}
+			}
+		case reflect.Pointer:
+			if df.IsNil() {
+				continue
+			}
+			if cf.IsNil() {
+				if _, ok := lookupPath(raw, childPath); ok {
+					continue
+				}
+				cp := reflect.New(df.Type().Elem())
+				cp.Elem().Set(df.Elem())
+				cf.Set(cp)
+			} else if cf.Elem().Kind() == reflect.Struct && structHasExportedFields(cf.Elem().Type()) {
+				seedStructDefaults(raw, cf.Elem(), df.Elem(), childPath)
+			}
+		case reflect.Map:
+			if df.IsNil() || df.Len() == 0 {
+				continue
+			}
+			if _, ok := lookupPath(raw, childPath); ok {
+				continue
+			}
+			if cf.IsNil() || cf.Len() == 0 {
+				cf.Set(df)
+			}
+		default:
+			if cf.IsZero() && !df.IsZero() {
+				if _, ok := lookupPath(raw, childPath); !ok {
+					cf.Set(df)
+				}
+			}
+		}
 	}
-	if !seeded {
-		return nil, false
-	}
-	out, err := toml.Marshal(raw)
-	if err != nil {
-		return nil, false
-	}
-	return out, true
 }
 
 var firstConfigPath atomic.Pointer[string]
 
 func createDefaultConfig() (*UserConfig, error) {
+	return createDefaultConfigOpts(false)
+}
+
+func createDefaultConfigOpts(skipKeybinds bool) (*UserConfig, error) {
 	configPath := configurePath()
 	if configPath == "" {
 		var err error
@@ -2745,7 +2294,7 @@ func createDefaultConfig() (*UserConfig, error) {
 		}
 	}
 	first := FirstRunConfig(configPath, "")
-	if err := writeConfigBytes(first, configPath); err != nil {
+	if err := writeFirstConfig(first, configPath); err != nil {
 		log.Printf("Warning: tuios could not write %s: %v", configPath, err)
 	}
 	lc, err := loadLayered(configPath, true)
@@ -2760,11 +2309,13 @@ func createDefaultConfig() (*UserConfig, error) {
 		}
 		lc.Layered = true
 	}
-	cfg, err := parseLayered(lc)
+	cfg, err := parseLayeredOpts(lc, skipKeybinds)
 	if err != nil {
 		return nil, err
 	}
-	cfg.LoadWarnings = append(cfg.LoadWarnings, DroppedWarnings(DropUnreadableKeys(cfg, lc))...)
+	if !skipKeybinds {
+		cfg.LoadWarnings = append(cfg.LoadWarnings, DroppedWarnings(DropUnreadableKeys(cfg, lc))...)
+	}
 	cfg.FirstRun = true
 	firstConfigPath.Store(&configPath)
 	return cfg, nil
@@ -3002,6 +2553,7 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	s.RailRoomy = sb.Density == RailDensityRoomy
 	s.SidebarAgentRow = ParseSidebarAgentRow(sb.AgentRow)
 	s.SidebarAgentRestFold, _ = ParseAgentRestFold(sb.AgentRestFold)
+	s.SidebarDoneHold, _ = ParseDoneHold(sb.DoneHold)
 	s.SidebarSubagents = ResolveSidebarSubagentView(cfg.Appearance.Sidebar, primary)
 	if cfg.Appearance.DockWorkspaceLabelMax != nil {
 		s.DockWorkspaceLabelMax = max(*cfg.Appearance.DockWorkspaceLabelMax, 0)
@@ -3721,6 +3273,7 @@ func keySpellings(key string) []string {
 	return append([]string{c}, shiftAliases(c, strings.ToLower(c))...)
 }
 
+//go:noinline
 func fillMapDefaults(target, defaults map[string][]string) {
 	for k, v := range defaults {
 		if _, exists := target[k]; !exists {
@@ -3729,6 +3282,7 @@ func fillMapDefaults(target, defaults map[string][]string) {
 	}
 }
 
+//go:noinline
 func fillMapDefaultsYielding(target, defaults map[string][]string) []YieldedDefault {
 	taken := make(map[string]string)
 	for action, keys := range target {
@@ -3920,4 +3474,16 @@ func (a *AppearanceConfig) BorderOverrides() theme.BorderOverrides {
 		FocusedTerminal: a.BorderFocusedColorTerminal,
 		Unfocused:       a.BorderUnfocusedColor,
 	}
+}
+
+func writeFirstConfig(first []byte, path string) error {
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		return err
+	}
+	return writeConfigBytes(first, path)
 }

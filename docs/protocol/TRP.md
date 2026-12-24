@@ -271,7 +271,7 @@ the receiver MUST get it in 10 seconds.
 | graphics | 5 | server | server to client | `transfer` holds the image id |
 | transfer | 6 | either | both | `transfer` |
 | forward | 7 | either | both | `transfer` holds the forward id |
-| attach | 8 | client | both | `transfer` holds the attach id |
+| attach | 8 | client | both | `transfer` holds the attach id, and `link` the hub's statement on a host link |
 | daemon | 9 | client | both | none |
 | pane-state | 10 | server | server to client | `pane` |
 | link | 11 | client | both | `link` holds the hub's statement |
@@ -300,6 +300,16 @@ can write before the answer comes, so a link stream costs no round trip.
 With `half_close`, each end passes on a close of its write side as a FIN
 and keeps reading. A link stream ends with its connection and does not
 resume.
+
+A host link can also attach. A hub that sets caps bit 18 in Hello, and gets
+it back in Welcome, puts `link` with `human` and `from` in the StreamOpen
+of each attach stream and of each input stream of that attach. The server
+then connects the attach to the daemon the way it connects a link stream.
+So the attach has the rights that the `[hosts]` table gives the hub, and a
+`human_nonce` from it works on the link streams of the same session. A
+server MUST refuse `link` on an attach from a client without the bit. It
+does not give the bit to an agent token, or to a key that is forced to
+`tuios stdio-proxy`. Bit 17 is retired. It was the same without `link`.
 
 ### 4.2. The control stream
 
@@ -755,6 +765,12 @@ graphics stream: ImageBegin, then ImageChunk frames.
   again.
 - An image with `preview` set is a small version. The full version follows
   with another hash.
+- With caps bit 3 in Hello and in Welcome, the server MAY send the bytes of
+  an `rgb` or `rgba` image compressed with deflate (RFC 1951). `ImageBegin.encoding` is
+  then `deflate`, `size` is the compressed size, and `raw_size` is the size
+  of the image. The hash is the hash of the image, not of the compressed
+  bytes. A server never sends an encoding to a client that did not set the
+  bit, and a PNG image always goes as it is.
 
 ## 9. Transfers
 

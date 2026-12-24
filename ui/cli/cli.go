@@ -30,7 +30,9 @@ const (
 type IO struct {
 	In       io.Reader
 	Out, Err io.Writer
-	prog     string
+	// Builder lets the editor make a finished app. Nil hides that button.
+	Builder Builder
+	prog    string
 }
 
 // Std is the process's standard input, output and error.
@@ -54,6 +56,7 @@ func init() {
 		{"spin", "Show a spinner while a command runs", runSpin},
 		{"chart", "Draw a chart from numbers", runChart},
 		{"run", "Run a TML file as an app", runRun},
+		{"edit", "Build an app by dragging parts onto a page", runEdit},
 	}
 }
 
@@ -90,7 +93,7 @@ func usage(name string, w io.Writer) {
 	}
 	fmt.Fprintf(&b, "\nThe answer goes to standard output. The exit status is 0 for yes or an\n")
 	fmt.Fprintf(&b, "answer, 1 for no, 2 for a bad command line and 130 for esc or ctrl+c.\n")
-	fmt.Fprintf(&b, "Set KIT_ACCENT to a colour such as #e0af68 to change the accent.\n\n")
+	fmt.Fprintf(&b, "Set KIT_ACCENT to a color such as #e0af68 to change the accent.\n\n")
 	fmt.Fprintf(&b, "Examples:\n")
 	fmt.Fprintf(&b, "  %s confirm 'Deploy to production?' && make deploy\n", name)
 	fmt.Fprintf(&b, "  git branch --format='%%(refname:short)' | %s choose | xargs git switch\n", name)

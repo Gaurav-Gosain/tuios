@@ -8,6 +8,7 @@
     "severity": "error",
     "did_you_mean": "emit",
     "accepted": [
+      "add",
       "close",
       "copy",
       "emit",
@@ -17,10 +18,13 @@
       "open",
       "pane",
       "refresh",
+      "remove",
       "run",
+      "say",
       "set",
       "sort",
       "tab",
+      "tally",
       "toggle"
     ]
   },
@@ -32,6 +36,7 @@
     "message": "on-press does not parse: argument 1 of set must be a quoted string.",
     "severity": "error",
     "accepted": [
+      "add",
       "close",
       "copy",
       "emit",
@@ -41,10 +46,13 @@
       "open",
       "pane",
       "refresh",
+      "remove",
       "run",
+      "say",
       "set",
       "sort",
       "tab",
+      "tally",
       "toggle"
     ]
   },
@@ -53,9 +61,10 @@
     "line": 7,
     "col": 13,
     "code": "bad_action",
-    "message": "on-press does not parse: open takes a file: path, such as open('file:notes.md').",
+    "message": "on-press does not parse: open takes a file: path or an https:// or http:// address, such as open('file:notes.md').",
     "severity": "error",
     "accepted": [
+      "add",
       "close",
       "copy",
       "emit",
@@ -65,10 +74,13 @@
       "open",
       "pane",
       "refresh",
+      "remove",
       "run",
+      "say",
       "set",
       "sort",
       "tab",
+      "tally",
       "toggle"
     ]
   },
@@ -80,6 +92,7 @@
     "message": "on-press does not parse: pane takes one of focus, new-window, send-text.",
     "severity": "error",
     "accepted": [
+      "add",
       "close",
       "copy",
       "emit",
@@ -89,10 +102,13 @@
       "open",
       "pane",
       "refresh",
+      "remove",
       "run",
+      "say",
       "set",
       "sort",
       "tab",
+      "tally",
       "toggle"
     ]
   },
@@ -104,6 +120,7 @@
     "message": "on-press does not parse: \"state.open\" is not an action call; write one such as emit('name').",
     "severity": "error",
     "accepted": [
+      "add",
       "close",
       "copy",
       "emit",
@@ -113,10 +130,13 @@
       "open",
       "pane",
       "refresh",
+      "remove",
       "run",
+      "say",
       "set",
       "sort",
       "tab",
+      "tally",
       "toggle"
     ]
   },

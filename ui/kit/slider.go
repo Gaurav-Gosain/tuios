@@ -40,8 +40,14 @@ type Slider struct {
 	// Name is the ref an agent reads the slider by.
 	Name string
 
-	track cell.Rect
-	drag  bool
+	track   cell.Rect
+	drag    bool
+	fmtOK   bool
+	fmtVal  float64
+	fmtMin  float64
+	fmtMax  float64
+	fmtText string
+	fmtW    int
 }
 
 func (s *Slider) step() float64 {
@@ -138,13 +144,17 @@ func (s *Slider) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	tw := r.W
 	if s.Format != nil {
-		label := s.Format(s.Value)
-		lw := max(ui.Width(label), ui.Width(s.Format(s.Min)), ui.Width(s.Format(s.Max)))
-		n := f.TextR(r.X+r.W, r.Y, label, f.Style(sliderValue, st))
+		if !s.fmtOK || s.Value != s.fmtVal || s.Min != s.fmtMin || s.Max != s.fmtMax {
+			label := s.Format(s.Value)
+			s.fmtW = max(ui.Width(label), ui.Width(s.Format(s.Min)), ui.Width(s.Format(s.Max)))
+			s.fmtText = label
+			s.fmtVal, s.fmtMin, s.fmtMax, s.fmtOK = s.Value, s.Min, s.Max, true
+		}
+		n := f.TextR(r.X+r.W, r.Y, s.fmtText, f.Style(sliderValue, st))
 		if s.Focused && !s.Disabled {
 			focusRing(f, cell.Rect{X: r.X + r.W - n, Y: r.Y, W: n, H: 1})
 		}
-		tw = r.W - lw - 2
+		tw = r.W - s.fmtW - 2
 	}
 	tw = max(tw, 2)
 	s.track = cell.Rect{X: r.X, Y: r.Y, W: tw, H: 1}

@@ -2,12 +2,10 @@ package app
 
 import (
 	"image/color"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
@@ -29,8 +27,9 @@ type worktreeUnlockState struct {
 }
 
 type worktreeUnlockedMsg struct {
-	Path string
-	Err  error
+	Session string
+	Path    string
+	Err     error
 }
 
 // WorktreeUnlockOpen reports whether the dialog owns the keyboard.
@@ -67,7 +66,7 @@ func (m *OS) closeWorktreeUnlock() { m.worktreeUnlock = worktreeUnlockState{} }
 // Yes, any other key back to No, and Enter chooses.
 func (m *OS) WorktreeUnlockKey(key string) tea.Cmd {
 	st := &m.worktreeUnlock
-	if !st.open || st.sent {
+	if !st.open {
 		return nil
 	}
 	switch key {
@@ -95,18 +94,21 @@ func (m *OS) worktreeUnlockAnswer(idx int) tea.Cmd {
 	}
 	st.sent = true
 	dial := m.verbDialer()
-	params := map[string]any{"session": st.session, "force": !st.stale}
+	name := st.session
+	params := map[string]any{"session": name, "force": !st.stale}
 	return func() tea.Msg {
 		var res struct {
 			Path string `json:"path"`
 		}
 		err := callWorktreeVerb(dial, "unlock-worktree", "unlock the worktree", params, 60*time.Second, &res)
-		return worktreeUnlockedMsg{Path: res.Path, Err: err}
+		return worktreeUnlockedMsg{Session: name, Path: res.Path, Err: err}
 	}
 }
 
 func (m *OS) handleWorktreeUnlocked(msg worktreeUnlockedMsg) {
-	m.closeWorktreeUnlock()
+	if m.worktreeUnlock.sent && m.worktreeUnlock.session == msg.Session {
+		m.closeWorktreeUnlock()
+	}
 	if msg.Err != nil {
 		m.ShowNotification(msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
 		return
@@ -116,7 +118,7 @@ func (m *OS) handleWorktreeUnlocked(msg worktreeUnlockedMsg) {
 
 func (m *OS) renderWorktreeUnlock() (string, overlay.Geometry, []overlayRowHit) {
 	st := &m.worktreeUnlock
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindWorktreeUnlock)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(worktreeUnlockWidth, m.modalRoomWidth())
 	inner := max(width-2, 1)
@@ -158,16 +160,15 @@ func (m *OS) renderWorktreeUnlock() (string, overlay.Geometry, []overlayRowHit) 
 	if st.sent {
 		note = "Unlocking..."
 	}
-	body = append(body, dialogBodyLine(note, width, pal.FgMute, bg))
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	yes := "Yes, unlock"
-	if !st.stale && !st.second {
-		yes = "Yes"
+	body = dialogWrapped(body, note, width, pal.FgMute, bg)
+	yes, risky := "Yes, unlock", -1
+	if !st.stale {
+		risky = 1
+		if !st.second {
+			yes = "Yes"
+		}
 	}
-	for i, label := range []string{"No", yes} {
-		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1 && !st.stale, width, pal))
-	}
-	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "no"}}
-	content, geo := overlay.Dialog{Title: "worktree lock", Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
+	content, geo, _ := m.renderAnswerDialog(overlay.Dialog{Title: "Worktree lock", Width: width, Hints: answerHints("cancel")},
+		body, answerRows([]string{"No", yes}, st.selected, risky, width, pal), pal)
 	return content, geo, nil
 }

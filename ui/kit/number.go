@@ -59,6 +59,10 @@ type NumberInput struct {
 	minus    cell.Rect
 	plus     cell.Rect
 	last     time.Time
+	fmtOK    bool
+	fmtVal   float64
+	fmtDec   int
+	fmtStr   string
 }
 
 // Width is the width the field needs for its widest value. Draw uses the
@@ -81,7 +85,14 @@ func (n *NumberInput) step() float64 {
 }
 
 func (n *NumberInput) format(v float64) string {
-	return strconv.FormatFloat(v, 'f', n.Decimals, 64)
+	if n.fmtOK && n.fmtVal == v && n.fmtDec == n.Decimals {
+		return n.fmtStr
+	}
+	s := strconv.FormatFloat(v, 'f', n.Decimals, 64)
+	if v == n.Value {
+		n.fmtOK, n.fmtVal, n.fmtDec, n.fmtStr = true, v, n.Decimals, s
+	}
+	return s
 }
 
 func (n *NumberInput) ok(v float64) bool {
@@ -227,6 +238,8 @@ func (n *NumberInput) Draw(f *ui.Frame, r cell.Rect) {
 	if f.Flat() {
 		f.Set(r.X, r.Y, '[', f.Style(numberStep, 0))
 		f.Set(r.X+r.W-1, r.Y, ']', f.Style(numberStep, 0))
+	} else if framedField(f) {
+		fieldBox(f, r, false)
 	} else {
 		f.Lips(r, f.Well(f.G))
 	}

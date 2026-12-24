@@ -1,0 +1,50 @@
+package quota
+
+import (
+	"strings"
+	"time"
+)
+
+func resetTime(s string, at time.Time) time.Time {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t
+	}
+	for _, layout := range []string{"3pm", "3:04pm", "15:04", "Jan 2, 3pm", "Jan 2, 3:04pm", "Jan 2 15:04", "Jan 2, 15:04"} {
+		t, err := time.ParseInLocation(layout, strings.ToLower(s), at.Location())
+		if err != nil {
+			continue
+		}
+		if strings.HasPrefix(layout, "Jan") {
+			t = t.AddDate(at.Year(), 0, 0)
+			if t.Before(at) {
+				t = t.AddDate(1, 0, 0)
+			}
+		} else {
+			t = time.Date(at.Year(), at.Month(), at.Day(), t.Hour(), t.Minute(), 0, 0, at.Location())
+			if t.Before(at) {
+				t = t.AddDate(0, 0, 1)
+			}
+		}
+		return t
+	}
+	return time.Time{}
+}
+
+func (w *Window) forecast(at time.Time) {
+	reset := resetTime(w.Reset, at)
+	if reset.IsZero() || reset.Before(at) || w.Minutes <= 0 || w.Minutes > 10080 {
+		return
+	}
+	elapsed := at.Sub(reset.Add(-time.Duration(w.Minutes) * time.Minute))
+	if elapsed <= 0 {
+		return
+	}
+	until := reset
+	if w.Used > 0 {
+		left := float64(elapsed) * (100 - w.Used) / w.Used
+		if left < float64(reset.Sub(at)) {
+			until = at.Add(time.Duration(left))
+		}
+	}
+	w.LastsUntil = until.UTC().Format(time.RFC3339)
+}

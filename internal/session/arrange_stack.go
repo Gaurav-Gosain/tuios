@@ -6,6 +6,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 func (e *engine) stackOp(p ArrangeParams) error {
@@ -71,7 +72,7 @@ func StackMembers(rows []WindowRow, key string) []WindowRow {
 			v = append(v, w)
 		}
 	}
-	slices.SortStableFunc(v, func(a, b WindowRow) int { return a.StackIndex - b.StackIndex })
+	sortx.SortStableFunc(v, func(a, b WindowRow) int { return a.StackIndex - b.StackIndex })
 	return v
 }
 

@@ -2,7 +2,6 @@ package session
 
 import (
 	"encoding/json"
-	"log"
 	"slices"
 	"strings"
 
@@ -82,7 +81,7 @@ func (d *Daemon) notePluginAsks(asks []PluginApprovalAsk) {
 	d.pluginAsks = asks
 	d.pluginAsksMu.Unlock()
 	for _, a := range asks {
-		log.Printf("[PLUGINS] %s waits for your approval. It does not run until you allow it", a.ID)
+		logPrintf("[PLUGINS] %s waits for your approval. It does not run until you allow it", a.ID)
 	}
 	d.publishPluginUI("", "")
 	msg, err := NewMessage(MsgPluginApprovals, &PluginApprovalsPayload{Asks: asks})
@@ -157,9 +156,9 @@ func (d *Daemon) herdrPluginApprove(cs *connState, params json.RawMessage) (any,
 		return nil, herdrErr("plugin_registry_save_failed", err.Error())
 	}
 	if in.Allow {
-		log.Printf("[PLUGINS] You allowed %s. It runs now", id)
+		logPrintf("[PLUGINS] You allowed %s. It runs now", id)
 	} else {
-		log.Printf("[PLUGINS] You denied %s. It stays off until you allow it", id)
+		logPrintf("[PLUGINS] You denied %s. It stays off until you allow it", id)
 		d.plugins.stopPlugin(id)
 	}
 	d.plugins.refresh()

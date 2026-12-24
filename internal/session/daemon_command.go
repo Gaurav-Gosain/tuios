@@ -30,6 +30,7 @@ var clientQueryCommands = map[string]bool{
 	"GetWindow":      true,
 	"ShareLook":      true,
 	"Locate":         true,
+	"Inspect":        true,
 }
 
 func resolveCommandName(name string, args []string) (string, []string, bool) {
@@ -103,6 +104,10 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 	}
 
 	tuiClient := d.findTUIClient(session.ID)
+	if tuiClient == nil && payload.CommandType == "Inspect" {
+		return d.sendCommandResult(cs, payload.RequestID, false,
+			"no client is attached to session "+session.Name()+". The chrome tree comes from an attached client. Attach to the session, or give a pane with -w")
+	}
 	if tuiClient == nil || daemonOwnedCommands[payload.CommandType] || d.runsAction(session, payload.CommandType, payload.Args) {
 		if payload.TapeScript != "" {
 			return d.sendCommandResult(cs, payload.RequestID, false,
@@ -110,9 +115,6 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 		}
 		keepOpen := payload.KeepOpen && payload.CommandType == "NewWindow" && len(payload.Args) > 1
 		onExit := func(ptyID string) {
-			if keepOpen {
-				return
-			}
 			d.notifyPTYClosed(session.ID, ptyID)
 		}
 		var data map[string]any
@@ -126,7 +128,7 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 			err = paneHoldForTest()
 			var win WindowState
 			if err == nil {
-				win, err = session.AddDaemonWindowWith(NewWindowOptions{
+				win, err = d.startWindow(d.openerOf(cs), session, NewWindowOptions{
 					FocusIfShown: true, Cwd: payload.Cwd, Workspace: payload.Workspace, TabKey: payload.TabKey,
 					Name: name, Command: command, Env: newWindowEnv,
 					Cols: payload.Cols, Rows: payload.Rows,

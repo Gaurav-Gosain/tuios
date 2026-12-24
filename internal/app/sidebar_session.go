@@ -112,7 +112,7 @@ func (m *OS) refreshSidebarSessions() tea.Cmd {
 			m.MarkAllDirty()
 		}
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) closeSidebarSession(edge sidebarEdge) {
@@ -305,7 +305,7 @@ func (m *OS) applySidebarSessionState(edge sidebarEdge, state *session.SessionSt
 		})
 	}
 	m.MarkAllDirty()
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (m *OS) handleSidebarSessionEvent(event sidebarSessionEvent) tea.Cmd {

@@ -1,0 +1,41 @@
+<tml version="1" title="My coffee shop">
+  <!-- a note of mine -->
+  <col gap="1" pad="1 3">
+    <row>
+      <heading>Good morning, Mia</heading>
+      <spacer/>
+      <text role="dim">Wednesday</text>
+    </row>
+    <grid cols="3" gap="2">
+      <card border="true" title="Cups today" role="error">
+        <row gap="2">
+          <stat big="true" label="" value="128" role="error"/>
+          <spacer/>
+          <sparkline values="[2,3,3,5,4,6,7]" role="error-tint" h="3"/>
+        </row>
+      </card>
+      <card border="true" title="Money in" role="success">
+        <row gap="2">
+          <stat big="true" label="" value="$412" role="success"/>
+          <spacer/>
+          <sparkline values="[3,2,4,4,6,5,7]" role="success-tint" h="3"/>
+        </row>
+      </card>
+      <card border="true" title="Happy guests" role="info">
+        <row gap="2">
+          <stat big="true" label="" value="97%" role="info"/>
+          <spacer/>
+          <sparkline values="[4,5,4,6,5,7,7]" role="info-tint" h="3"/>
+        </row>
+      </card>
+    </grid>
+    <row gap="2">
+      <card border="true" title="Cups by hour" role="warning" w="fill:5">
+        <bar axis="false" h="14" x="hour" y="cups" role="warning" data='[{"hour":"7","cups":5},{"hour":"8","cups":8},{"hour":"9","cups":13},{"hour":"10","cups":18,"role":"error"},{"hour":"11","cups":12},{"hour":"12","cups":9},{"hour":"1","cups":11},{"hour":"2","cups":7}]'/>
+      </card>
+      <card border="true" title="Favorites" role="series5" w="fill:2">
+        <bar dir="h" h="14" x="drink" y="cups" data='[{"drink":"Latte","cups":46,"role":"error"},{"drink":"Mocha","cups":31,"role":"warning"},{"drink":"Cocoa","cups":23,"role":"info"},{"drink":"Tea","cups":12,"role":"success"}]'/>
+      </card>
+    </row>
+  </col>
+</tml>

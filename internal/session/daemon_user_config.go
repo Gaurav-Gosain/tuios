@@ -75,8 +75,10 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	cfg.QueueMax = uc.Agents.Queue.MaxEntries()
 	cfg.AgentSilentAfter = silentAfterFromConfig(uc.Agents)
 	cfg.MailWakeOff = !uc.Agents.Mail.WakeOn()
+	cfg.MailCommandsOff = !uc.Agents.Mail.AllowCommandsOn()
 	cfg.MailArchiveOff = !uc.Agents.Mail.ArchiveOn()
 	cfg.ChildQuestionsToPerson = !uc.Agents.Mail.QuestionsToParentOn()
+	cfg.AgentNews = uc.Agents.Mail.NewsMode()
 	cfg.TaskAutoStageOff = !uc.Tasks.AutoStageOn()
 	cfg.TaskLifecycleOff = !uc.Tasks.LifecycleOn()
 	cfg.MachineCap = uc.Tasks.MachineCap

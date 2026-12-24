@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -45,50 +46,60 @@ func tabMarkKey(desc string) lookFileKey {
 	return lookFileKey{Type: OptionString, Description: desc, MaxBytes: lookMarkBytes}
 }
 
-var lookFileKeys = map[string]lookFileKey{
-	"dock.left":   dockListKey("on the left end", defaultDockLeft),
-	"dock.center": dockListKey("in the middle", defaultDockCenter),
-	"dock.right":  dockListKey("on the right end", defaultDockRight),
+var (
+	lookFileKeysOnce sync.Once
+	lookFileKeysMap  map[string]lookFileKey
+)
 
-	"dock.tabs.style": {
-		Type: OptionString, Description: "How the workspace strip draws its tabs: pill, or flat for coloured runs of text",
-		Accepted: []string{"", DockTabStylePill, DockTabStyleFlat}, MaxBytes: lookMarkBytes,
-	},
-	"dock.tabs.separator":    tabMarkKey("Text between two flat tabs. Empty is one blank column."),
-	"dock.tabs.separator_fg": tabColourKey("Colour of the text between two flat tabs"),
-	"dock.tabs.active_fg":    tabColourKey("Text colour of the tab of the current workspace"),
-	"dock.tabs.active_bg":    tabColourKey("Background colour of the tab of the current workspace"),
-	"dock.tabs.active_bold":  {Type: OptionBool, Description: "Draw the flat tab of the current workspace in bold. A pill is always bold.", Default: "false"},
-	"dock.tabs.active_underline": {
-		Type: OptionBool, Description: "Underline the tab of the current workspace. Unset underlines a pill and not a flat tab.",
-	},
-	"dock.tabs.inactive_fg": tabColourKey("Text colour of the tabs of the other workspaces"),
-	"dock.tabs.inactive_bg": tabColourKey("Background colour of the tabs of the other workspaces"),
-	"dock.tabs.inactive_bold": {
-		Type: OptionBool, Description: "Draw the tabs of the other workspaces in bold", Default: "false",
-	},
-	"dock.tabs.caps": {Type: OptionBool, Description: "Draw rounded ends on each flat tab, in the colour of the tab", Default: "false"},
-	"dock.tabs.number_glyphs": {
-		Type:        LookList,
-		Description: "What {icon} in appearance.dock_workspace_tab_format shows for each workspace, the first item for workspace 1. A workspace past the end shows its number.",
-		Default:     "[]", MaxBytes: lookMarkBytes, MaxItems: 9,
-	},
-	"dock.tabs.zoom_marker":     tabMarkKey("What {zoom} shows on the tab of the current workspace while a pane in it is zoomed"),
-	"dock.tabs.show_add":        {Type: OptionBool, Description: "Keep the + tab in the flat style", Default: "false"},
-	"dock.tabs.attention_fg":    tabColourKey("Text colour of the tab of a workspace with a pane that waits for you"),
-	"dock.tabs.attention_bg":    tabColourKey("Background colour of the tab of a workspace with a pane that waits for you"),
-	"dock.tabs.working_fg":      tabColourKey("Text colour of the tab of a workspace with an agent at work"),
-	"dock.tabs.working_bg":      tabColourKey("Background colour of the tab of a workspace with an agent at work"),
-	"dock.tabs.done_fg":         tabColourKey("Text colour of the tab of a workspace with an agent that finished a turn you have not looked at"),
-	"dock.tabs.done_bg":         tabColourKey("Background colour of the tab of a workspace with an agent that finished a turn you have not looked at"),
-	"dock.tabs.bell_marker":     tabMarkKey("Text after the label of a workspace whose pane rang the bell. Empty shows none."),
-	"dock.tabs.activity_marker": tabMarkKey("Text after the label of a workspace whose pane printed since you looked. Empty shows none."),
+func lookFileKeys() map[string]lookFileKey {
+	lookFileKeysOnce.Do(func() {
+		lookFileKeysMap = map[string]lookFileKey{
+			"dock.left":   dockListKey("on the left end", defaultDockLeft),
+			"dock.center": dockListKey("in the middle", defaultDockCenter),
+			"dock.right":  dockListKey("on the right end", defaultDockRight),
+
+			"dock.tabs.style": {
+				Type: OptionString, Description: "How the workspace strip draws its tabs: pill, or flat for coloured runs of text",
+				Accepted: []string{"", DockTabStylePill, DockTabStyleFlat}, MaxBytes: lookMarkBytes,
+			},
+			"dock.tabs.separator":    tabMarkKey("Text between two flat tabs. Empty is one blank column."),
+			"dock.tabs.separator_fg": tabColourKey("Colour of the text between two flat tabs"),
+			"dock.tabs.active_fg":    tabColourKey("Text colour of the tab of the current workspace"),
+			"dock.tabs.active_bg":    tabColourKey("Background colour of the tab of the current workspace"),
+			"dock.tabs.active_bold":  {Type: OptionBool, Description: "Draw the flat tab of the current workspace in bold. A pill is always bold.", Default: "false"},
+			"dock.tabs.active_underline": {
+				Type: OptionBool, Description: "Underline the tab of the current workspace. Unset underlines a pill and not a flat tab.",
+			},
+			"dock.tabs.inactive_fg": tabColourKey("Text colour of the tabs of the other workspaces"),
+			"dock.tabs.inactive_bg": tabColourKey("Background colour of the tabs of the other workspaces"),
+			"dock.tabs.inactive_bold": {
+				Type: OptionBool, Description: "Draw the tabs of the other workspaces in bold", Default: "false",
+			},
+			"dock.tabs.caps": {Type: OptionBool, Description: "Draw rounded ends on each flat tab, in the colour of the tab", Default: "false"},
+			"dock.tabs.number_glyphs": {
+				Type:        LookList,
+				Description: "What {icon} in appearance.dock_workspace_tab_format shows for each workspace, the first item for workspace 1. A workspace past the end shows its number.",
+				Default:     "[]", MaxBytes: lookMarkBytes, MaxItems: 9,
+			},
+			"dock.tabs.zoom_marker":     tabMarkKey("What {zoom} shows on the tab of the current workspace while a pane in it is zoomed"),
+			"dock.tabs.show_add":        {Type: OptionBool, Description: "Keep the + tab in the flat style", Default: "false"},
+			"dock.tabs.attention_fg":    tabColourKey("Text colour of the tab of a workspace with a pane that waits for you"),
+			"dock.tabs.attention_bg":    tabColourKey("Background colour of the tab of a workspace with a pane that waits for you"),
+			"dock.tabs.working_fg":      tabColourKey("Text colour of the tab of a workspace with an agent at work"),
+			"dock.tabs.working_bg":      tabColourKey("Background colour of the tab of a workspace with an agent at work"),
+			"dock.tabs.done_fg":         tabColourKey("Text colour of the tab of a workspace with an agent that finished a turn you have not looked at"),
+			"dock.tabs.done_bg":         tabColourKey("Background colour of the tab of a workspace with an agent that finished a turn you have not looked at"),
+			"dock.tabs.bell_marker":     tabMarkKey("Text after the label of a workspace whose pane rang the bell. Empty shows none."),
+			"dock.tabs.activity_marker": tabMarkKey("Text after the label of a workspace whose pane printed since you looked. Empty shows none."),
+		}
+	})
+	return lookFileKeysMap
 }
 
 // IsLookFileKey reports whether path is a look key the registry does not
 // carry: a dock list or a [dock.tabs] key. SetLookValue sets one.
 func IsLookFileKey(path string) bool {
-	_, ok := lookFileKeys[path]
+	_, ok := lookFileKeys()[path]
 	return ok
 }
 
@@ -100,7 +111,7 @@ func lookItemKeys(path string) ([]string, bool) {
 	if path == "appearance.sidebar.sections" {
 		return lookSectionItems(), true
 	}
-	if k, ok := lookFileKeys[path]; ok && k.Type == LookList && k.Accepted != nil {
+	if k, ok := lookFileKeys()[path]; ok && k.Type == LookList && k.Accepted != nil {
 		return k.Accepted, true
 	}
 	return nil, false
@@ -116,7 +127,7 @@ func lookItems(path string, v any) (kept any, dropped []string, err error) {
 		}
 		return lookSections(s)
 	}
-	spec, ok := lookFileKeys[path]
+	spec, ok := lookFileKeys()[path]
 	if !ok || spec.Type != LookList {
 		return v, nil, nil
 	}
@@ -197,7 +208,7 @@ func lookSections(s string) (any, []string, error) {
 }
 
 func checkLookFileValue(path string, v any) error {
-	spec := lookFileKeys[path]
+	spec := lookFileKeys()[path]
 	switch spec.Type {
 	case OptionBool:
 		if _, ok := v.(bool); !ok {
@@ -233,7 +244,7 @@ func lookFileValueText(cfg *UserConfig, path string) string {
 	}
 	if field.Kind() == reflect.Pointer {
 		if field.IsNil() {
-			return lookFileKeys[path].Default
+			return lookFileKeys()[path].Default
 		}
 		field = field.Elem()
 	}
@@ -264,7 +275,7 @@ func SetLookValue(cfg *UserConfig, path, text string) error {
 	if err := CheckLookItems(path, text); err != nil {
 		return err
 	}
-	spec, file := lookFileKeys[path]
+	spec, file := lookFileKeys()[path]
 	if !file {
 		return SetOptionValue(cfg, path, text)
 	}

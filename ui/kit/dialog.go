@@ -1,10 +1,13 @@
 package kit
 
 import (
+	"time"
+
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/behavior"
 	"tuios.dev/ui/hit"
+	"tuios.dev/ui/motion"
 	"tuios.dev/ui/token"
 )
 
@@ -12,6 +15,9 @@ var (
 	dialogTitle = ui.DefineSlot("dialog.title", ui.Spec{Bg: ui.Fill, Fg: ui.Ink, Attrs: cell.Bold})
 	dialogBody  = ui.DefineSlot("dialog.body", ui.Spec{Bg: ui.Fill, Fg: ui.Muted})
 	dialogHint  = ui.DefineSlot("dialog.hint", ui.Spec{Bg: ui.Fill, Fg: ui.Faint})
+	dialogTab   = ui.DefineSlot("dialog.title.tab", ui.Spec{Bg: ui.Up, Fg: ui.Muted})
+	dialogQuiet = ui.DefineSlot("dialog.title.quiet", ui.Spec{Bg: ui.Fill, Fg: ui.Muted})
+	dialogLoud  = ui.DefineSlot("dialog.title.accent", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Accent, Attrs: cell.Bold})
 )
 
 const dialogLines = 8
@@ -68,6 +74,22 @@ type Dialog struct {
 	textR cell.Rect
 	nline int
 	fd    fader
+}
+
+func (d *Dialog) title(f *ui.Frame, r cell.Rect, x, y, room int) {
+	switch f.Look.Title {
+	case token.TitleTab:
+		st := f.Style(dialogTab, 0)
+		n := min(ui.Width(d.Title), max(room-2, 0))
+		f.Fill(cell.Rect{X: x - 1, Y: y, W: n + 2, H: 1}, st)
+		f.TextCut(x, y, d.Title, st, n)
+	case token.TitleEdge, token.TitlePlain:
+		f.TextCut(x, y, d.Title, f.Style(dialogQuiet, 0), room)
+	case token.TitleAccent:
+		f.TextCut(x, y, d.Title, f.Style(dialogLoud, 0), room)
+	default:
+		f.TextCut(x, y, d.Title, f.Style(dialogTitle, 0), room)
+	}
 }
 
 // Rect is where the dialog drew last.
@@ -165,7 +187,11 @@ func (d *Dialog) Draw(f *ui.Frame, screen cell.Rect) {
 	w = min(w, screen.W-4)
 	inner := w - 6
 	d.wrap(inner)
+	edge := f.Look.Title == token.TitleEdge && f.Look.Framed() && !f.Flat()
 	h := 1 + 1 + 1 + d.BodyH + 2 + 1
+	if edge {
+		h -= 2
+	}
 	if d.nline > 0 {
 		h += d.nline + 1
 	}
@@ -186,9 +212,15 @@ func (d *Dialog) Draw(f *ui.Frame, screen cell.Rect) {
 	prev := raise(f, r, !d.Hosted)
 	x := r.X + 3
 	y := r.Y + 1
-	f.TextCut(x, y, d.Title, f.Style(dialogTitle, 0), inner-6)
-	Kbd(f, r.X+r.W-3-KbdWidth("esc"), y, "esc")
-	y += 2
+	if !edge {
+		d.title(f, r, x, y, inner-6)
+		if HintLookOf(f) == TextKeys {
+			f.TextR(r.X+r.W-3, y, "esc", f.Style(slotHintKey, 0))
+		} else {
+			Kbd(f, r.X+r.W-3-KbdWidth("esc"), y, "esc")
+		}
+		y += 2
+	}
 	if d.nline > 0 {
 		d.textR = cell.Rect{X: x, Y: y, W: inner, H: d.nline}
 		d.text.Draw(f, d.textR, 0)
@@ -221,7 +253,16 @@ func (d *Dialog) Draw(f *ui.Frame, screen cell.Rect) {
 		f.TextCut(x, by, d.Hint, f.Style(dialogHint, 0), max(bx-x, 0))
 	}
 	f.Restore(prev)
+	if edge {
+		g := f.On(floatGround(f.Look), 0)
+		f.TextCut(x-1, r.Y-1, " "+d.Title+" ", f.Style(dialogQuiet, 0), inner-8)
+		f.TextR(r.X+r.W-2, r.Y-1, " esc ", f.Style(slotHintKey, 0))
+		f.Restore(g)
+	}
 	if faded {
 		d.fd.end(f, m.Alpha)
 	}
 }
+
+// Open shows the dialog from now.
+func (x *Dialog) Open(now time.Time) { x.open(now, motion.DialogSpan) }

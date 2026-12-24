@@ -37,7 +37,7 @@ func TestPlainLineCostsItsTextInBytes(t *testing.T) {
 	}
 	sb := NewScrollback(4)
 	sb.PushLine(line)
-	if got, want := len(sb.lines[0]), len(text)+2; got != want {
+	if got, want := len(sb.lineBytes(0)), len(text)+2; got != want {
 		t.Fatalf("a %d-character plain line is stored in %d bytes, want %d (text plus a two-byte width)", len(text), got, want)
 	}
 }
@@ -79,13 +79,13 @@ func TestScrollbackRoundTripsEveryKindOfCell(t *testing.T) {
 			t.Errorf("cell %d: got %#v, want %#v", x, got[x], want[x])
 		}
 	}
-	if got, ok := storedCellWidth(sb.lines[0], 13); !ok || got != 1 {
+	if got, ok := storedCellWidth(sb.lineBytes(0), 13); !ok || got != 1 {
 		t.Errorf("cell 13 is stored with width %d (%v), want 1", got, ok)
 	}
-	if _, ok := storedCellWidth(sb.lines[0], 14); ok {
+	if _, ok := storedCellWidth(sb.lineBytes(0), 14); ok {
 		t.Errorf("cell 14 is stored: the blank tail is not stored")
 	}
-	if w, _ := binary.Uvarint(sb.lines[0]); int(w) != width {
+	if w, _ := binary.Uvarint(sb.lineBytes(0)); int(w) != width {
 		t.Errorf("stored width %d, want %d", w, width)
 	}
 }
@@ -360,15 +360,15 @@ func TestEncodeLinePlainShortcutWritesTheSameBytes(t *testing.T) {
 // before the pane had printed anything, on each side of the socket.
 func TestScrollbackRingGrowsAsLinesArrive(t *testing.T) {
 	sb := NewScrollback(10000)
-	if sb.lines != nil {
-		t.Fatalf("a new ring holds %d line slots, want none", cap(sb.lines))
+	if sb.chunks != nil {
+		t.Fatalf("a new ring holds %d chunks, want none", len(sb.chunks))
 	}
 	line := uv.Line{{Content: "x", Width: 1}}
 	for range 100 {
 		sb.PushLine(line)
 	}
-	if cap(sb.lines) > 1000 {
-		t.Fatalf("after 100 lines the ring has room for %d, want it to grow with use", cap(sb.lines))
+	if len(sb.chunks) != 1 || cap(sb.chunks[0].ends) > sbChunkLines {
+		t.Fatalf("after 100 lines the ring has %d chunks (cap %d), want 1 chunk <= %d", len(sb.chunks), cap(sb.chunks[0].ends), sbChunkLines)
 	}
 	for range 10000 {
 		sb.PushLine(line)
@@ -376,8 +376,8 @@ func TestScrollbackRingGrowsAsLinesArrive(t *testing.T) {
 	if got := sb.Len(); got != 10000 {
 		t.Fatalf("ring holds %d lines, want 10000", got)
 	}
-	if got := cap(sb.lines); got != 10000 {
-		t.Fatalf("a full ring has room for %d lines, want exactly 10000", got)
+	if maxChunks := 10000/sbChunkLines + 2; len(sb.chunks) > maxChunks {
+		t.Fatalf("a full ring holds %d chunks, want at most %d", len(sb.chunks), maxChunks)
 	}
 	if got := sb.Line(0)[0].Content; got != "x" {
 		t.Fatalf("oldest line is %q, want x", got)
@@ -444,7 +444,7 @@ func TestScrollbackWritesALinkOncePerLine(t *testing.T) {
 	}
 	sb := NewScrollback(4)
 	sb.PushLine(line)
-	if stored := len(sb.lines[0]); stored > len(long.URL)+len(other.URL)+300 {
+	if stored := len(sb.lineBytes(0)); stored > len(long.URL)+len(other.URL)+300 {
 		t.Errorf("line stores %d bytes, want each link's text written once", stored)
 	}
 	got := sb.Line(0)
@@ -498,7 +498,7 @@ func TestScrollbackDecodesEveryTruncationSafely(t *testing.T) {
 	}
 	sb := NewScrollback(4)
 	sb.PushLine(line)
-	whole := sb.lines[0]
+	whole := sb.lineBytes(0)
 	if got := sb.decodeLine(whole); !reflect.DeepEqual(got, line) {
 		t.Fatalf("line did not round trip:\n got %#v\nwant %#v", got, line)
 	}

@@ -19,6 +19,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/upush"
 	"github.com/Gaurav-Gosain/tuios/internal/pushnotify"
 )
@@ -36,23 +37,32 @@ type pushReg struct {
 }
 
 type pushPayload struct {
-	V           int      `json:"v"`
-	Type        string   `json:"type"`
-	ID          string   `json:"id"`
-	Kind        string   `json:"kind"`
-	Session     string   `json:"session"`
-	Window      string   `json:"window"`
-	Harness     string   `json:"harness"`
-	Name        string   `json:"name"`
-	Summary     string   `json:"summary"`
-	Risk        []string `json:"risk"`
-	RequestID   string   `json:"request_id"`
-	Options     []string `json:"options"`
-	Machine     string   `json:"machine"`
-	Question    string   `json:"question"`
-	PlanHead    string   `json:"plan_head"`
-	ContentFree bool     `json:"content_free"`
-	Count       int      `json:"count"`
+	V         int      `json:"v"`
+	Type      string   `json:"type"`
+	ID        string   `json:"id"`
+	Kind      string   `json:"kind"`
+	Session   string   `json:"session"`
+	Window    string   `json:"window"`
+	Harness   string   `json:"harness"`
+	Name      string   `json:"name"`
+	Summary   string   `json:"summary"`
+	Risk      []string `json:"risk"`
+	RequestID string   `json:"request_id"`
+	Options   []string `json:"options"`
+	Machine   string   `json:"machine"`
+	Host      string   `json:"host"`
+	HeldEdit  bool     `json:"held_edit"`
+	Truncated bool     `json:"truncated"`
+	PromptID  string   `json:"prompt_id"`
+	Actions   []string `json:"actions"`
+	Choices   []struct {
+		N     int    `json:"n"`
+		Label string `json:"label"`
+	} `json:"choices"`
+	Question    string `json:"question"`
+	PlanHead    string `json:"plan_head"`
+	ContentFree bool   `json:"content_free"`
+	Count       int    `json:"count"`
 }
 
 var pushKeys = mygo.Secrets.Service("tuios-push")
@@ -139,6 +149,17 @@ func (p *pusher) sync() {
 			p.drop(ctx, r)
 		}
 		return
+	}
+	p.mu.Lock()
+	var gone []*pushReg
+	for _, r := range p.regs {
+		if !slices.ContainsFunc(snap.Machines, func(m phone.Machine) bool { return m.Name == r.Machine }) {
+			gone = append(gone, r)
+		}
+	}
+	p.mu.Unlock()
+	for _, r := range gone {
+		p.drop(ctx, r)
 	}
 	dist, err := upush.Distributors(ctx)
 	if err != nil {

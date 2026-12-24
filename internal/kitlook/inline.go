@@ -69,6 +69,7 @@ func Block(p chromekit.Palette, on color.Color, nerd bool, w, h int, draw func(f
 		f.Buf.Resize(w, h)
 	}
 	f.Theme, f.Motion, f.Glyph = th, motion.Off, Glyphs(nerd)
+	f.Look = chromekit.CurrentLook()
 	f.Begin(time.Time{})
 	f.Buf.Fill(cell.Rect{W: w, H: h}, cell.Cell{Width: 1})
 	g := groundOf(p, on)

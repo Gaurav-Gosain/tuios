@@ -85,6 +85,11 @@ func reviewFanAt(t *testing.T, base, repo, name string) (string, string) {
 	return second, path
 }
 
+func dialogReady(t *testing.T) {
+	t.Helper()
+	pause(t, "a dialog takes no Enter in the moment after it opens", answerSettle)
+}
+
 func sendKeys(t *testing.T, term *tuitest.Terminal, keys ...any) {
 	t.Helper()
 	for _, k := range keys {

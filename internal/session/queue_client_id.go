@@ -2,11 +2,11 @@ package session
 
 import (
 	"os"
-	"slices"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
@@ -48,19 +48,51 @@ func (q *queueDedup) once(key queueDedupKey, now time.Time, queue func() (queued
 	if verr != nil {
 		return res, false, verr
 	}
+	if known {
+		q.order = sortx.DeleteFunc(q.order, func(k queueDedupKey) bool { return k == key })
+	}
+	q.keepLocked(key, queueDedupEntry{res: res, at: now})
+	return res, false, nil
+}
+
+func (q *queueDedup) keepLocked(key queueDedupKey, e queueDedupEntry) {
 	if q.seen == nil {
 		q.seen = make(map[queueDedupKey]queueDedupEntry)
 	}
-	if known {
-		q.order = slices.DeleteFunc(q.order, func(k queueDedupKey) bool { return k == key })
-	}
-	q.seen[key] = queueDedupEntry{res: res, at: now}
+	q.seen[key] = e
 	q.order = append(q.order, key)
 	for len(q.order) > queueDedupKeep {
 		delete(q.seen, q.order[0])
 		q.order = q.order[1:]
 	}
-	return res, false, nil
+}
+
+func (k queueDedupKey) client() *logClient {
+	return &logClient{Kind: k.kind, Peer: k.peer, Window: k.window, Target: k.target, ID: k.id}
+}
+
+func (q *queueDedup) savedRows(now time.Time) (rows []*logRow) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, k := range q.order {
+		if e := q.seen[k]; now.Sub(e.at) < queueDedupAge {
+			c := k.client()
+			c.Prompt, c.Position, c.At = e.res.ID, e.res.Position, e.at.UnixNano()
+			rows = append(rows, &logRow{Op: rowClient, Client: c})
+		}
+	}
+	return rows
+}
+
+func (q *queueDedup) restore(clients []*logClient) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, c := range clients {
+		k := queueDedupKey{kind: c.Kind, peer: c.Peer, window: c.Window, target: c.Target, id: c.ID}
+		if _, known := q.seen[k]; !known {
+			q.keepLocked(k, queueDedupEntry{res: queuedResult{ID: c.Prompt, Position: c.Position, Queued: c.Position}, at: time.Unix(0, c.At)})
+		}
+	}
 }
 
 func queueDedupNow() time.Time {

@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/tape/trust"
 )
 
@@ -120,7 +121,7 @@ func (s *Store) listLocked() []Entry {
 	for _, e := range s.entries {
 		list = append(list, e)
 	}
-	slices.SortFunc(list, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) })
+	sortx.SortFunc(list, func(a, b Entry) int { return strings.Compare(a.Path, b.Path) })
 	return list
 }
 

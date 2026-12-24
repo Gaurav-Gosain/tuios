@@ -12,7 +12,7 @@ import (
 func (s *Surface) put(b *box, bind, key string, v any, change bool) (Result, error) {
 	res := Result{View: true}
 	if bind != "" {
-		ch, err := s.store.Set(bind, v)
+		ch, err := s.store.SetAt(bind, v)
 		if err != nil {
 			return res, err
 		}

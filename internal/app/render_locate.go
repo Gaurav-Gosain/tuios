@@ -105,15 +105,15 @@ func (m *OS) locateRow(r locateRow, selected bool, bg color.Color, pal chromekit
 	if lw := lipgloss.Width(label); lw > room*3/5 {
 		label = shortenMiddle(label, max(room*3/5, 8))
 	}
-	out := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
-		overlay.Style(bg).Foreground(labelFg).Bold(selected).Render(label)
+	out := overlay.BoldText(bg, pal.Accent, true, marker) +
+		overlay.BoldText(bg, labelFg, selected, label)
 	used := lipgloss.Width(marker) + lipgloss.Width(label)
 	if text := printableTitle(r.text); text != "" && width-used-2 > 4 {
-		out += overlay.Style(bg).Render("  ") +
-			overlay.Style(bg).Foreground(pal.FgMute).Render(overlay.Truncate(text, width-used-2))
+		out += overlay.PlainText(bg, "  ") +
+			overlay.Text(bg, pal.FgMute, overlay.Truncate(text, width-used-2))
 	}
 	if gap := width - lipgloss.Width(out); gap > 0 {
-		out += overlay.Style(bg).Render(strings.Repeat(" ", gap))
+		out += overlay.PlainText(bg, strings.Repeat(" ", gap))
 	}
 	return out
 }
@@ -125,7 +125,7 @@ func (m *OS) locatePreviewLines(width int) []string {
 	}
 	pal := m.overlayUI()
 	p := m.locate.preview
-	head := overlay.Style(pal.Surface).Foreground(pal.FgMute).Render(overlay.Truncate(printableTitle(m.locateShownPath(p.path)), width))
+	head := overlay.Text(pal.Surface, pal.FgMute, overlay.Truncate(printableTitle(m.locateShownPath(p.path)), width))
 	height := 2*locateContext + 1
 	out := make([]string, 0, height+1)
 	out = append(out, head)
@@ -134,7 +134,7 @@ func (m *OS) locatePreviewLines(width int) []string {
 		if msg == "" {
 			msg = " "
 		}
-		out = append(out, overlay.Style(pal.Surface).Foreground(pal.FgMute).Render(overlay.Truncate(msg, width)))
+		out = append(out, overlay.Text(pal.Surface, pal.FgMute, overlay.Truncate(msg, width)))
 		for len(out) < height+1 {
 			out = append(out, "")
 		}
@@ -151,8 +151,8 @@ func (m *OS) locatePreviewLines(width int) []string {
 	spans := diffview.Highlight(p.path, text)
 	dv := diffTheme(pal, pal.Surface)
 	numW := len(strconv.Itoa(to)) + 1
-	mark := overlay.Style(pal.Surface).Foreground(pal.Accent).Bold(true).Render("› ")
-	blank := overlay.Style(pal.Surface).Render("  ")
+	mark := overlay.BoldText(pal.Surface, pal.Accent, true, "› ")
+	blank := overlay.PlainText(pal.Surface, "  ")
 	for i, t := range text {
 		n := from + i
 		cursor := n == hit

@@ -6,14 +6,14 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
-	tuios.dev/cell v0.0.0-20261219011234-1b1bde26a1af
-	tuios.dev/loom v0.2.3-0.20261219041953-b6e94f01df08
-	tuios.dev/plot v0.2.3-0.20261219041907-4de959afdcfd
+	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
+	tuios.dev/loom v0.2.3-0.20261223081543-015b6bc43c17
+	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
 	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
-	tuios.dev/ui v0.0.0-20261219041907-4de959afdcfd
-	tuios.dev/ui/chart v0.0.0-20261219041923-a121986a20b2
-	tuios.dev/ui/tea v0.0.0-20261219041921-1953bff80b8b
+	tuios.dev/ui v0.0.0-20261223072053-9c285fa48b34
+	tuios.dev/ui/chart v0.0.0-20261223081344-d5adba350480
+	tuios.dev/ui/tea v0.0.0-20261223081344-d5adba350480
 )
 
 require (
@@ -37,5 +37,5 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
-	tuios.dev/sketch v0.4.1-0.20261219041927-d851349645e3 // indirect
+	tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597 // indirect
 )

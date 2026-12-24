@@ -202,3 +202,48 @@ func TestInboxPeekDropsAStaleReply(t *testing.T) {
 		t.Errorf("the peek shows prompt %s, want new", id)
 	}
 }
+
+func TestAntigravityPromptStillVisible(t *testing.T) {
+	pk := claudePeek("p1")
+	pk.Harness = "antigravity"
+	f := &fakeDaemon{peeks: []session.PromptPeek{pk}}
+	f.respond = func(map[string]any) (json.RawMessage, error) {
+		return json.Marshal(session.PromptResponse{Sent: "1", SettledBy: "timeout"})
+	}
+	m := peekOS(t, f)
+	run(t, m, m.InboxPeek())
+	run(t, m, m.InboxAnswer(harness.ActionApprove, ""))
+	if p := m.Inbox.Peek; p == nil || !strings.Contains(p.Err, "Open the pane to answer") || len(p.Peek.Actions) != 0 {
+		t.Fatalf("stuck prompt: %+v", p)
+	}
+}
+
+func TestInboxUnanswerablePromptOpensPane(t *testing.T) {
+	pk := claudePeek("p1")
+	pk.Actions = nil
+	pk.Answerable = false
+	m := peekOS(t, &fakeDaemon{peeks: []session.PromptPeek{pk}})
+	run(t, m, m.InboxPeek())
+	panel, _, _ := m.renderInboxPeek(m.Inbox.Peek, time.Now(), 64)
+	if !strings.Contains(ansi.Strip(panel), "Open the pane to answer") || len(m.inboxPeekHints(&pk)) != 0 {
+		t.Fatalf("unanswerable prompt: %s", panel)
+	}
+	m.InboxPeekGo()
+	if m.ShowInbox || m.Inbox.Peek != nil {
+		t.Fatal("the pane did not open")
+	}
+}
+
+func TestInboxDialogChoices(t *testing.T) {
+	pk := claudePeek("test")
+	pk.Options = []harness.Option{{N: 1, Label: "Yes"}, {N: 4, Label: "No"}}
+	m := peekOS(t, &fakeDaemon{})
+	if hints := m.inboxPeekHints(&pk); len(hints) == 0 || hints[0].Key != "1,4" {
+		t.Fatalf("hints include hidden settings: %v", hints)
+	}
+	pk.Harness = "codex"
+	pk.Actions = []string{harness.ActionSkip}
+	if !directMenu(&pk) {
+		t.Fatal("the skip key would send deny")
+	}
+}

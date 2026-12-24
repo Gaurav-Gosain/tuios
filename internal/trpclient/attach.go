@@ -17,6 +17,9 @@ import (
 	"tuios.dev/trp/state"
 	"tuios.dev/trp/transport"
 
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
@@ -29,15 +32,40 @@ const maxPaneBuf = 4 << 20
 
 const outputChunk = 32 << 10
 
+const (
+	maxPaneInserts = 8192
+	maxPaneMarks   = 4096
+	maxPaneJumps   = 4096
+	maxPaint       = 1 << 20
+)
+
+var imageWait = 30 * time.Second
+
 const activityEvery = time.Second
 
 // Attach opens an attach of a full tuios client and returns the connection
 // the client speaks the attach protocol on, as on the local socket. Pane
 // output and input go on streams of their own. The attach goes on after a
 // lost connection, with no lost output.
-func (c *Client) Attach() (net.Conn, error) {
+func (c *Client) Attach() (net.Conn, error) { return c.attach(nil) }
+
+// AttachLink is Attach for a host link. open is what the hub says about the
+// process that asked for the attach. The server attaches with the identity
+// and the rights of a link stream that OpenLink opens with the same open.
+func (c *Client) AttachLink(open federation.StreamOpen) (net.Conn, error) {
+	link, err := jsonx.Marshal(linkOpen{Human: open.Human, From: open.From})
+	if err != nil {
+		return nil, err
+	}
+	if len(link) > session.MaxLinkOpen {
+		return nil, errfmt.Errorf("the link stream header is %d bytes, more than %d", len(link), session.MaxLinkOpen)
+	}
+	return c.attach(link)
+}
+
+func (c *Client) attach(link []byte) (net.Conn, error) {
 	local, remote := net.Pipe()
-	b := &bridge{c: c, id: rand.Uint64() | 1, local: local, remote: remote, out: trplink.NewOutbox(AttachBacklog), panes: map[string]*paneState{}, inputs: map[string]*inputLane{}, predictors: map[string]*predictor{}}
+	b := &bridge{c: c, link: link, id: rand.Uint64() | 1, local: local, remote: remote, out: trplink.NewOutbox(AttachBacklog), panes: map[string]*paneState{}, inputs: map[string]*inputLane{}, predictors: map[string]*predictor{}}
 	b.cond = sync.NewCond(&b.mu)
 	c.pmu.Lock()
 	c.bridges[b.id] = b
@@ -51,8 +79,8 @@ func (c *Client) Attach() (net.Conn, error) {
 		b.end(err)
 		return nil, err
 	}
-	b.connected(conn)
-	return local, nil
+	b.join(conn, false)
+	return &attachConn{Conn: local, b: b}, nil
 }
 
 type jump struct{ at, to uint64 }
@@ -66,6 +94,14 @@ type paneState struct {
 	paint      []byte
 	inserts    []imageInsert
 	refsAtRecv int
+
+	missing      *imageInsert
+	missingSince time.Time
+	missingConn  transport.Conn
+	missingTimer *time.Timer
+
+	repaintAt   int
+	repaintFrom *state.Screen
 
 	marks       []uint64
 	marksAtRecv int
@@ -86,13 +122,25 @@ type inputLane struct {
 	mu      sync.Mutex
 	log     *session.InputLog
 	sender  *session.InputSender
+	st      transport.Stream
 	opening bool
 	full    bool
+	ended   bool
+}
+
+func (l *inputLane) end() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.ended = true
+	if l.st != nil {
+		_ = l.st.Close()
+	}
 }
 
 type bridge struct {
 	c      *Client
 	id     uint64
+	link   []byte
 	local  net.Conn
 	remote net.Conn
 	out    *trplink.Outbox
@@ -142,9 +190,11 @@ func (b *bridge) pane(name string) *paneState {
 	return p
 }
 
-func (b *bridge) connected(conn transport.Conn) {
+func (b *bridge) connected(conn transport.Conn) { b.join(conn, true) }
+
+func (b *bridge) join(conn transport.Conn, move bool) {
 	b.mu.Lock()
-	if b.ended {
+	if b.ended || b.conn == conn || (b.conn != nil && !move) {
 		b.mu.Unlock()
 		return
 	}
@@ -162,8 +212,9 @@ func (b *bridge) connected(conn transport.Conn) {
 }
 
 func (b *bridge) runAttach(conn transport.Conn) {
-	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyAttach), Transfer: b.id}, nil)
+	st, err := openStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyAttach), Transfer: b.id, Link: b.link}, nil)
 	if err != nil {
+		b.lost(conn, err)
 		return
 	}
 	end := make(chan struct{})
@@ -177,8 +228,13 @@ func (b *bridge) runAttach(conn transport.Conn) {
 		b.end(pe)
 		return
 	}
-	if errors.Is(err, io.EOF) && conn.Context().Err() == nil {
-		b.end(errors.New("the server ended the attach"))
+	b.lost(conn, err)
+}
+
+func (b *bridge) lost(conn transport.Conn, err error) {
+	ended := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, transport.ErrStreamReset)
+	if ended && conn.Context().Err() == nil {
+		b.end(&trplink.PeerError{Message: trplink.ReasonAttachEnd})
 	}
 }
 
@@ -202,6 +258,7 @@ func (b *bridge) readPane(st transport.Stream) {
 	b.mu.Lock()
 	p := b.pane(po.Pane)
 	p.gen++
+	b.cond.Broadcast()
 	gen := p.gen
 	at := po.Seq
 	resynced := false
@@ -209,12 +266,22 @@ func (b *bridge) readPane(st transport.Stream) {
 	case po.Replay != nil:
 		resynced = p.shown != nil
 		p.buf, p.jumps = nil, nil
+		p.inserts, p.refsAtRecv = nil, 0
+		if len(p.paint)+len(po.Replay) > maxPaint {
+			p.paint = nil
+		}
 		p.paint = append(p.paint, po.Replay...)
+		p.repaintAt, p.repaintFrom = len(p.paint), nil
 		p.recv, p.delivered = po.Seq, po.Seq
 		p.shown, p.shownSeq, p.states = nil, 0, nil
 		p.marks, p.marksAtRecv, p.early = nil, 0, nil
 		b.cond.Broadcast()
 	case po.Seq > p.recv:
+		if len(p.jumps) >= maxPaneJumps {
+			p.buf, p.jumps = nil, nil
+			p.delivered = p.recv
+			resynced = true
+		}
 		p.jumps = append(p.jumps, jump{at: p.recv, to: po.Seq})
 		b.gaps++
 		b.c.opts.Logf("trp: the server no longer held %d bytes of the output of pane %s", po.Seq-p.recv, po.Pane)
@@ -243,6 +310,12 @@ func (b *bridge) readPane(st transport.Stream) {
 			return
 		}
 		p.refsAtRecv++
+		for len(p.inserts) >= maxPaneInserts && p.gen == gen && !b.ended {
+			b.cond.Wait()
+		}
+		if p.gen != gen || b.ended || ref.Seq < p.recv {
+			return
+		}
 		p.inserts = append(p.inserts, imageInsert{at: ref.Seq, hash: string(ref.Hash), keys: ref.Keys})
 		b.cond.Broadcast()
 	}
@@ -351,6 +424,9 @@ func (b *bridge) addMarkLocked(name string, p *paneState, seq uint64) {
 		p.early = slices.Delete(p.early, i, i+1)
 		return
 	}
+	if len(p.marks) >= maxPaneMarks {
+		return
+	}
 	p.marks = append(p.marks, seq)
 	b.armMarkLocked(name, p)
 	b.cond.Broadcast()
@@ -388,7 +464,7 @@ func (b *bridge) markExpired(name string, p *paneState, g, at uint64) {
 func (b *bridge) screenAtLocked(name string, p *paneState, seq uint64) {
 	i := slices.Index(p.marks, seq)
 	if i < 0 {
-		if seq >= p.recv {
+		if seq >= p.recv && len(p.early) < maxPaneMarks {
 			p.early = append(p.early, seq)
 		}
 		return
@@ -399,6 +475,33 @@ func (b *bridge) screenAtLocked(name string, p *paneState, seq uint64) {
 		p.markTimer = nil
 		b.armMarkLocked(name, p)
 	}
+}
+
+func (b *bridge) imageLostLocked(p *paneState, ins imageInsert) bool {
+	now := time.Now()
+	if p.missing == nil || *p.missing != ins || p.missingConn != b.conn {
+		p.missing, p.missingSince, p.missingConn = &ins, now, b.conn
+	}
+	quiet, idle := b.c.images.quietSince()
+	if !idle || (b.conn != nil && b.conn.Context().Err() != nil) {
+		p.missingSince = now
+	} else if quiet.After(p.missingSince) {
+		p.missingSince = quiet
+	}
+	left := imageWait - now.Sub(p.missingSince)
+	if left <= 0 {
+		p.missing = nil
+		return true
+	}
+	if p.missingTimer == nil {
+		p.missingTimer = time.AfterFunc(left, func() {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			p.missingTimer = nil
+			b.cond.Broadcast()
+		})
+	}
+	return false
 }
 
 func (b *bridge) pump() {
@@ -453,12 +556,18 @@ func (b *bridge) pump() {
 			if len(p.inserts) > 0 && p.inserts[0].at <= p.delivered {
 				ins := p.inserts[0]
 				img, ok := b.c.images.get(ins.hash)
-				if !ok {
+				if !ok && !b.imageLostLocked(p, ins) {
 					continue
 				}
 				p.inserts = p.inserts[1:]
+				b.cond.Broadcast()
+				if !ok {
+					b.c.opts.Logf("trp: image %x of pane %s did not come. The pane goes on without it.", ins.hash[:min(4, len(ins.hash))], name)
+					wrote = true
+					break
+				}
 				b.mu.Unlock()
-				err := writeImage(b.remote, name, ins.keys, img)
+				err := b.writeImage(name, ins.keys, img)
 				b.mu.Lock()
 				if err != nil {
 					b.pumpFailedLocked(err)
@@ -580,13 +689,18 @@ func (b *bridge) input(pane string, data []byte) {
 }
 
 func (b *bridge) openInput(conn transport.Conn, pane string, lane *inputLane) {
-	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyInput), Pane: pane, Transfer: b.id}, nil)
+	st, err := openStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyInput), Pane: pane, Transfer: b.id, Link: b.link}, nil)
 	lane.mu.Lock()
 	defer lane.mu.Unlock()
 	lane.opening = false
 	if err != nil {
 		return
 	}
+	if lane.ended {
+		st.Abort(session.CodeOK)
+		return
+	}
+	lane.st = st
 	s, err := session.NewInputSender(st, lane.log)
 	if err != nil {
 		st.Abort(session.CodeOK)
@@ -696,6 +810,9 @@ func (b *bridge) endLocked(err error) {
 	b.ended = true
 	b.err = err
 	b.cond.Broadcast()
+	for _, lane := range b.inputs {
+		go lane.end()
+	}
 	b.out.Close(err)
 	_ = b.local.Close()
 	_ = b.remote.Close()

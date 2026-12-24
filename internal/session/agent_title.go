@@ -77,6 +77,9 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 	screenLooked := false
 	if look.screen {
 		s.noteAgentWaitsOn(winID, reg.WaitsOn(hid, pty.tailText(reg.ScreenLines(hid))))
+		if reg.HasBoxRule(hid) && !pty.hasSeenBox(hid) {
+			readBox(pty, hid, reg)
+		}
 		screen, screenLooked = screenVerdict(pty, hid, reg)
 		if screenLooked && !screen.ok {
 			s.releaseAgentBlockerOverride(winID)
@@ -113,6 +116,21 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 			continue
 		}
 		matched = true
+		if look.stalled && v.source == AgentSourceScreen && v.state == AgentStateWorking && (hid == "claude-code" || hid == "codex") {
+			s.stateMu.RLock()
+			owner := s.agentHarnessPIDs[winID]
+			claim := s.agentClaims[winID]
+			s.stateMu.RUnlock()
+			tick := pty.outputTick.Load()
+			if tick == 0 {
+				tick = wrote
+			}
+			if owner.exited() || tick <= claim.quietAt {
+				matched = false
+				continue
+			}
+			s.confirmWork(winID, hid, tick)
+		}
 		_, _, _ = s.ApplyAgentReport(winID, AgentReport{
 			State:       v.state,
 			Message:     v.message,
@@ -139,7 +157,8 @@ func (s *Session) applyIdleVerdict(winID, ptyID string, reg *harness.Registry, v
 		s.idle.cancel(winID)
 		return false
 	}
-	if held && claim.source.Rank() > v.source.Rank() && !s.eventClaimWrittenOver(winID, claim, wrote) {
+	overJob := held && screenIdle && s.programSaysOnlyJob(winID, claim)
+	if held && claim.source.Rank() > v.source.Rank() && !overJob && !s.eventClaimWrittenOver(winID, claim, wrote) {
 		s.idle.cancel(winID)
 		return false
 	}
@@ -165,6 +184,7 @@ func (s *Session) applyIdleVerdict(winID, ptyID string, reg *harness.Registry, v
 		Harness:     hid,
 		paneWroteAt: wrote,
 		promptGone:  hookPrompt,
+		overJob:     overJob,
 	})
 	return true
 }

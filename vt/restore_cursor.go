@@ -60,7 +60,7 @@ func (e *Emulator) SavedCursor(main bool) SavedCursor {
 	return SavedCursor{
 		X:           s.saved.X,
 		Y:           s.saved.Y,
-		Pen:         s.saved.Pen,
+		Pen:         s.saved.snapshotPen(),
 		Link:        s.saved.Link,
 		PendingWrap: x.phantom,
 		Origin:      x.origin,
@@ -79,11 +79,11 @@ func (e *Emulator) RestoreSavedCursor(main bool, c SavedCursor) {
 		s = &e.scrs[0]
 	}
 	s.saved = Cursor{
-		Pen:       c.Pen,
 		Link:      c.Link,
 		Position:  uv.Pos(max(c.X, 0), max(c.Y, 0)),
 		Protected: c.Protected,
 	}
+	e.restorePen(&s.saved, c.Pen)
 	x := savedExtras{phantom: c.PendingWrap, origin: c.Origin}
 	for i, id := range c.Charsets {
 		switch id {

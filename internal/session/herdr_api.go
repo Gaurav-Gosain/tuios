@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -200,80 +201,82 @@ var (
 	herdrMethodsMap  map[string]herdrMethod
 )
 
+type herdrMethodDef struct {
+	name string
+	req  string
+	run  func(d *Daemon, cs *connState, in *herdrIn) (*herdrResult, *herdrError)
+}
+
 func buildHerdrMethods() map[string]herdrMethod {
-	pane := []string{"pane_id"}
-	tab := []string{"tab_id"}
-	ws := []string{"workspace_id"}
-	target := []string{"target"}
-	return map[string]herdrMethod{
-		"ping":             {run: (*Daemon).herdrPing},
-		"session.snapshot": {run: (*Daemon).herdrSnapshot},
-
-		"workspace.list":   {run: (*Daemon).herdrWorkspaceList},
-		"workspace.get":    {run: (*Daemon).herdrWorkspaceGet, required: ws},
-		"workspace.create": {run: (*Daemon).herdrWorkspaceCreate},
-		"workspace.rename": {run: (*Daemon).herdrWorkspaceRename, required: []string{"workspace_id", "label"}},
-		"workspace.close":  {run: (*Daemon).herdrWorkspaceClose, required: ws},
-
-		"tab.list":   {run: (*Daemon).herdrTabList},
-		"tab.get":    {run: (*Daemon).herdrTabGet, required: tab},
-		"tab.create": {run: (*Daemon).herdrTabCreate},
-		"tab.rename": {run: (*Daemon).herdrTabRename, required: []string{"tab_id", "label"}},
-		"tab.focus":  {run: (*Daemon).herdrTabFocus, required: tab},
-		"tab.move":   {run: (*Daemon).herdrTabMove, required: []string{"tab_id", "insert_index"}},
-		"tab.close":  {run: (*Daemon).herdrTabClose, required: tab},
-
-		"pane.list":            {run: (*Daemon).herdrPaneList},
-		"pane.get":             {run: (*Daemon).herdrPaneGet, required: pane},
-		"pane.current":         {run: (*Daemon).herdrPaneCurrent},
-		"pane.layout":          {run: (*Daemon).herdrPaneLayout},
-		"pane.read":            {run: (*Daemon).herdrPaneRead, required: []string{"pane_id", "source"}},
-		"pane.send_text":       {run: (*Daemon).herdrPaneSend, required: []string{"pane_id", "text"}},
-		"pane.send_keys":       {run: (*Daemon).herdrPaneSend, required: []string{"pane_id", "keys"}},
-		"pane.send_input":      {run: (*Daemon).herdrPaneSend, required: pane},
-		"pane.rename":          {run: (*Daemon).herdrPaneRename, required: pane},
-		"pane.focus":           {run: (*Daemon).herdrPaneFocus, required: pane},
-		"pane.split":           {run: (*Daemon).herdrPaneSplit, required: []string{"direction"}},
-		"pane.close":           {run: (*Daemon).herdrPaneClose, required: pane},
-		"pane.wait_for_output": {run: (*Daemon).herdrPaneWaitForOutput, required: []string{"pane_id", "source", "match"}},
-
-		"agent.list":      {run: (*Daemon).herdrAgentList},
-		"agent.get":       {run: (*Daemon).herdrAgentGet, required: target},
-		"agent.read":      {run: (*Daemon).herdrAgentRead, required: []string{"target", "source"}},
-		"agent.send_keys": {run: (*Daemon).herdrAgentSendKeys, required: []string{"target", "keys"}},
-		"agent.focus":     {run: (*Daemon).herdrAgentFocus, required: target},
-		"agent.prompt":    {run: (*Daemon).herdrAgentPrompt, required: []string{"target", "text"}},
-		"agent.wait":      {run: (*Daemon).herdrAgentWait, required: target},
-
-		"worktree.list":   {run: (*Daemon).herdrWorktreeList},
-		"worktree.create": {run: (*Daemon).herdrWorktreeCreate},
-		"worktree.open":   {run: (*Daemon).herdrWorktreeOpen},
-		"worktree.remove": {run: (*Daemon).herdrWorktreeRemove, required: ws},
-
-		"events.wait": {run: (*Daemon).herdrEventsWait, required: []string{"match_event"}},
-
-		"pane.process_info":         {run: (*Daemon).herdrPaneProcessInfo},
-		"pane.neighbor":             {run: (*Daemon).herdrPaneNeighbor, required: []string{"direction"}},
-		"pane.edges":                {run: (*Daemon).herdrPaneEdges},
-		"pane.focus_direction":      {run: (*Daemon).herdrPaneFocusDirection, required: []string{"direction"}},
-		"pane.swap":                 {run: (*Daemon).herdrPaneSwap},
-		"pane.zoom":                 {run: (*Daemon).herdrPaneZoom},
-		"workspace.focus":           {run: (*Daemon).herdrWorkspaceFocus, required: ws},
-		"agent.start":               {run: (*Daemon).herdrAgentStart, required: []string{"name", "kind", "pane_id"}},
-		"pane.resize":               {run: (*Daemon).herdrPaneResize, required: []string{"direction"}},
-		"server.reload_config":      {run: (*Daemon).herdrReloadConfig},
-		"server.agent_manifests":    {run: (*Daemon).herdrAgentManifests},
-		"agent.rename":              {run: (*Daemon).herdrAgentRename, required: target},
-		"pane.move":                 {run: (*Daemon).herdrPaneMove, required: []string{"pane_id", "destination"}},
-		"workspace.report_metadata": {run: (*Daemon).herdrWorkspaceReportMetadata, required: []string{"workspace_id", "source", "tokens"}},
-		"agent.explain":             {run: (*Daemon).herdrAgentExplain, required: target},
-
-		"client.window_title.set":   {run: herdrClientTitle(false), required: []string{"title"}},
-		"client.window_title.clear": {run: herdrClientTitle(true)},
-
-		"release_notes.dismiss":        {run: (*Daemon).herdrDismissReleaseNotes, required: []string{"version"}},
-		"product_announcement.dismiss": {run: (*Daemon).herdrDismissAnnouncement, required: []string{"version", "id"}},
+	defs := [...]herdrMethodDef{
+		{"ping", "", (*Daemon).herdrPing},
+		{"session.snapshot", "", (*Daemon).herdrSnapshot},
+		{"workspace.list", "", (*Daemon).herdrWorkspaceList},
+		{"workspace.get", "workspace_id", (*Daemon).herdrWorkspaceGet},
+		{"workspace.create", "", (*Daemon).herdrWorkspaceCreate},
+		{"workspace.rename", "workspace_id,label", (*Daemon).herdrWorkspaceRename},
+		{"workspace.close", "workspace_id", (*Daemon).herdrWorkspaceClose},
+		{"tab.list", "", (*Daemon).herdrTabList},
+		{"tab.get", "tab_id", (*Daemon).herdrTabGet},
+		{"tab.create", "", (*Daemon).herdrTabCreate},
+		{"tab.rename", "tab_id,label", (*Daemon).herdrTabRename},
+		{"tab.focus", "tab_id", (*Daemon).herdrTabFocus},
+		{"tab.move", "tab_id,insert_index", (*Daemon).herdrTabMove},
+		{"tab.close", "tab_id", (*Daemon).herdrTabClose},
+		{"pane.list", "", (*Daemon).herdrPaneList},
+		{"pane.get", "pane_id", (*Daemon).herdrPaneGet},
+		{"pane.current", "", (*Daemon).herdrPaneCurrent},
+		{"pane.layout", "", (*Daemon).herdrPaneLayout},
+		{"pane.read", "pane_id,source", (*Daemon).herdrPaneRead},
+		{"pane.send_text", "pane_id,text", (*Daemon).herdrPaneSend},
+		{"pane.send_keys", "pane_id,keys", (*Daemon).herdrPaneSend},
+		{"pane.send_input", "pane_id", (*Daemon).herdrPaneSend},
+		{"pane.rename", "pane_id", (*Daemon).herdrPaneRename},
+		{"pane.focus", "pane_id", (*Daemon).herdrPaneFocus},
+		{"pane.split", "direction", (*Daemon).herdrPaneSplit},
+		{"pane.close", "pane_id", (*Daemon).herdrPaneClose},
+		{"pane.wait_for_output", "pane_id,source,match", (*Daemon).herdrPaneWaitForOutput},
+		{"agent.list", "", (*Daemon).herdrAgentList},
+		{"agent.get", "target", (*Daemon).herdrAgentGet},
+		{"agent.read", "target,source", (*Daemon).herdrAgentRead},
+		{"agent.send_keys", "target,keys", (*Daemon).herdrAgentSendKeys},
+		{"agent.focus", "target", (*Daemon).herdrAgentFocus},
+		{"agent.prompt", "target,text", (*Daemon).herdrAgentPrompt},
+		{"agent.wait", "target", (*Daemon).herdrAgentWait},
+		{"worktree.list", "", (*Daemon).herdrWorktreeList},
+		{"worktree.create", "", (*Daemon).herdrWorktreeCreate},
+		{"worktree.open", "", (*Daemon).herdrWorktreeOpen},
+		{"worktree.remove", "workspace_id", (*Daemon).herdrWorktreeRemove},
+		{"events.wait", "match_event", (*Daemon).herdrEventsWait},
+		{"pane.process_info", "", (*Daemon).herdrPaneProcessInfo},
+		{"pane.neighbor", "direction", (*Daemon).herdrPaneNeighbor},
+		{"pane.edges", "", (*Daemon).herdrPaneEdges},
+		{"pane.focus_direction", "direction", (*Daemon).herdrPaneFocusDirection},
+		{"pane.swap", "", (*Daemon).herdrPaneSwap},
+		{"pane.zoom", "", (*Daemon).herdrPaneZoom},
+		{"workspace.focus", "workspace_id", (*Daemon).herdrWorkspaceFocus},
+		{"agent.start", "name,kind,pane_id", (*Daemon).herdrAgentStart},
+		{"pane.resize", "direction", (*Daemon).herdrPaneResize},
+		{"server.reload_config", "", (*Daemon).herdrReloadConfig},
+		{"server.agent_manifests", "", (*Daemon).herdrAgentManifests},
+		{"agent.rename", "target", (*Daemon).herdrAgentRename},
+		{"pane.move", "pane_id,destination", (*Daemon).herdrPaneMove},
+		{"workspace.report_metadata", "workspace_id,source,tokens", (*Daemon).herdrWorkspaceReportMetadata},
+		{"agent.explain", "target", (*Daemon).herdrAgentExplain},
+		{"client.window_title.set", "title", herdrClientTitle(false)},
+		{"client.window_title.clear", "", herdrClientTitle(true)},
+		{"release_notes.dismiss", "version", (*Daemon).herdrDismissReleaseNotes},
+		{"product_announcement.dismiss", "version,id", (*Daemon).herdrDismissAnnouncement},
 	}
+	out := make(map[string]herdrMethod, len(defs))
+	for _, d := range defs {
+		m := herdrMethod{run: d.run}
+		if d.req != "" {
+			m.required = strings.Split(d.req, ",")
+		}
+		out[d.name] = m
+	}
+	return out
 }
 
 var herdrUnsupported = []string{
@@ -660,7 +663,7 @@ func (d *Daemon) herdrTabMove(cs *connState, in *herdrIn) (*herdrResult, *herdrE
 	order := herdrOrderedTabs(sess.GetState())
 	from := slices.Index(order, ws)
 	at := min(*in.InsertIndex, len(order))
-	order = slices.Insert(order, at, ws)
+	order = sortx.Insert(order, at, ws)
 	if at <= from {
 		from++
 	}
@@ -1125,7 +1128,7 @@ func (d *Daemon) herdrWaitAgent(cs *connState, id string, until []string, timeou
 		if !ok {
 			return false, true
 		}
-		return slices.Contains(until, herdrStatus(w.AgentState, sess.finishedUnread(&w))), false
+		return w.ShownWaitsOn() == "" && slices.Contains(until, herdrStatus(w.AgentState, sess.finishedUnread(&w))), false
 	}
 	if ok, gone := matches(); ok {
 		return nil
@@ -1135,7 +1138,11 @@ func (d *Daemon) herdrWaitAgent(cs *connState, id string, until []string, timeou
 	for {
 		select {
 		case <-deadline:
-			return herdrFromVerb(agentStateTimeout(strings.Join(until, ",")), "wait_failed")
+			var overJob []WindowState
+			if w, ok := findWindowState(sess.GetState(), win.ID); ok && w.ShownWaitsOn() != "" {
+				overJob = append(overJob, w)
+			}
+			return herdrFromVerb(agentStateTimeout(strings.Join(until, ","), overJob...), "wait_failed")
 		case <-d.ctx.Done():
 			return herdrErr("internal_error", "daemon is shutting down")
 		case ev := <-sub.ch:

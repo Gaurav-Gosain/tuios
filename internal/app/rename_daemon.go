@@ -11,6 +11,8 @@ import (
 type RenameAppliedMsg struct {
 	What string
 	Err  error
+
+	host, session, name string
 }
 
 func labelVerbCmd(dial agentMailDial, what, verb string, params map[string]any) tea.Cmd {

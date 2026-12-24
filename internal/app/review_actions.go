@@ -226,7 +226,7 @@ func (m *OS) applyReviewReverted(msg ReviewRevertedMsg) tea.Cmd {
 		}
 	}
 	m.reviewNotify(text, kind, m.Settings.NotificationDuration*2)
-	return tea.Batch(m.ReviewReload(), m.nextQueuedReviewStage())
+	return batchCmds(m.ReviewReload(), m.nextQueuedReviewStage())
 }
 
 func (r *reviewState) reviewLastRevert(path string) *reviewRevertStep {
@@ -269,6 +269,9 @@ func (m *OS) ReviewOpenEditor() tea.Cmd {
 		return nil
 	case m.ProcessingRemoteKeys:
 		m.reviewNotify(reviewRemoteRefusal, "error", m.Settings.NotificationDuration)
+		return nil
+	case r.host != "":
+		m.reviewNotify("This file is on "+printableTitle(r.host)+". Attach there to open it", "info", m.Settings.NotificationDuration)
 		return nil
 	}
 	line := 0

@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -44,7 +45,11 @@ func (m *OS) sidebarAgentTokenValue(name string, e sidebarAgentEntry, variant in
 	case "name":
 		tk.Text = sidebarAgentName(e)
 	case "state":
-		tk.Text = sidebarStateWords(displayState(e.State, e.DoneSeen, e.Subagents))
+		state, seen, _ := m.donePresentation(&e, now)
+		tk.Text = sidebarStateWords(displayState(state, seen, e.Subagents))
+		if e.waitsOnJob() {
+			tk.Text = waitsOnJobWords
+		}
 	case "progress":
 		if sum, ok := programSummary(e.Program); ok {
 			if tk.Text = programProgressText(sum); tk.Text != "" {
@@ -187,7 +192,7 @@ func sidebarAgentQuietMessage(note []sidebarAgentToken, e sidebarAgentEntry) []s
 	if !drop {
 		return note
 	}
-	return slices.DeleteFunc(note, func(tk sidebarAgentToken) bool { return tk.Name == "message" })
+	return sortx.DeleteFunc(note, func(tk sidebarAgentToken) bool { return tk.Name == "message" })
 }
 
 func sidebarContextPercent(v string) (float64, bool) {
@@ -236,7 +241,11 @@ func (m *OS) sidebarAgentNeedText(e sidebarAgentEntry, variant int, now time.Tim
 	if e.Reason == session.AgentReasonSilent {
 		return silentNote(e.StateAt, now)
 	}
-	word, _ := sidebarAgentNeed(e.State, e.DoneSeen, e.AgentKind, e.Message)
+	if e.waitsOnJob() {
+		return "Waits on " + printableTitle(e.WaitsOn)
+	}
+	state, seen, _ := m.donePresentation(&e, now)
+	word, _ := sidebarAgentNeed(state, seen, e.AgentKind, e.Message)
 	if sidebarAgentGroup(e.State, e.DoneSeen) != sidebarGroupNeedsYou {
 		return word
 	}
@@ -322,7 +331,7 @@ func sidebarAgentMetaValue(meta []sessiontree.MetaToken, key string) string {
 }
 
 func (m *OS) sidebarAgentsHaveNotes(agents []sidebarAgentEntry, variant int) bool {
-	now := time.Now()
+	now := m.railClock()
 	for _, e := range agents {
 		if (!e.Head && e.sidebarSubRow() && m.Settings.SidebarSubagents.Fields.Note) || len(m.sidebarAgentTokensFor(e, variant, true, now).Note) > 0 {
 			return true

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -15,7 +17,7 @@ type ckMenu struct {
 
 type ckAnchor struct{ x, y, w int }
 
-var ckMenuControls = map[string]bool{"board": true, "group": true, "scope": true, "talked": true}
+var ckMenuControls = map[string]bool{"board": true, "group": true, "scope": true, "talked": true, quotaAction: true}
 
 // CockpitMenuOpen reports whether a header menu is open.
 func (m *OS) CockpitMenuOpen() bool { return m.Inbox.ck.menu != nil }
@@ -70,6 +72,10 @@ func (m *OS) cockpitMenuItems(action string) ([]ddItem, []func(m *OS) tea.Cmd) {
 			m.cockpitTouchRows()
 			return nil
 		})
+	case quotaAction:
+		for _, it := range m.quotaItems(time.Now()) {
+			add(it, nil)
+		}
 	case "talked":
 		e, ok := m.cockpitAgent()
 		if !ok {

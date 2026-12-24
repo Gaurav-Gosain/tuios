@@ -63,6 +63,7 @@ type ckRow struct {
 	card    int
 	item    session.AttentionItem
 	hasItem bool
+	batch   []session.AttentionItem
 	child   sessiontree.Subagent
 	last    bool
 	attempt bool
@@ -400,6 +401,9 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		}
 		groups[g] = append(groups[g], ckRow{kind: kind, group: g, agent: idx, item: it, hasItem: true, key: "i:" + it.ID})
 	}
+	if !searching {
+		groups[ckNeeds] = foldEnded(groups[ckNeeds])
+	}
 	kindFilter := st.Filter != ""
 	for i, e := range list {
 		if used[i] || kindFilter || judges[e.Host+"\x00"+e.WindowID] {
@@ -416,7 +420,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		case sidebarGroupWorking:
 			g = ckWorking
 		default:
-			if e.State != "limit_reached" && e.StateAt > 0 && now.Sub(time.Unix(0, e.StateAt)) > ckSettleAfter {
+			if e.State != "limit_reached" && !e.waitsOnJob() && e.StateAt > 0 && now.Sub(time.Unix(0, e.StateAt)) > ckSettleAfter {
 				g = ckSettled
 			}
 		}
@@ -452,7 +456,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			e = list[r.agent]
 		}
 		r.inline = false
-		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached")
+		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached" || e.waitsOnJob())
 		if (g == ckIdle || g == ckSettled) && !chainWaits || g == ckSnoozed || r.kind == ckRowNote || r.attempt || !m.ckHasLine2(r, e) {
 			r.lines = 1
 		}
@@ -1151,10 +1155,20 @@ func (m *OS) cockpitUnheldApproval() bool {
 }
 
 // CockpitAnswerLetter answers the held approval under the cursor with a
-// letter: a allows once, A always, X rejects. handled is false when no
-// approval waits, and the key then does what it does on any row.
+// letter: a allows once, A always, X rejects. On an agent that asks whether to
+// trust its folder, a trusts that folder. handled is false when no approval
+// waits, and the key then does what it does on any row.
 func (m *OS) CockpitAnswerLetter(key string) (tea.Cmd, bool) {
 	if _, ok := m.cockpitHeldItem(); !ok {
+		if r, sel := m.cockpitSelected(); key == "a" && sel && r.hasItem && m.inboxOffersTrust(r.item) {
+			m.cockpitSync()
+			return m.inboxTrustFolder(r.item), true
+		}
+		if r, ok := m.cockpitSelected(); ok && r.hasItem {
+			if cmd, handled := m.inboxMenuKey(r.item, key); handled {
+				return cmd, true
+			}
+		}
 		if m.cockpitUnheldApproval() {
 			m.ShowNotification(inboxNotHeldWords, "warning", m.Settings.NotificationDuration)
 			return nil, true
@@ -1288,7 +1302,7 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 	switch action {
 	case "new":
 		return m.CockpitNewAgent()
-	case "group", "board", "scope", "talked":
+	case "group", "board", "scope", "talked", quotaAction:
 		m.cockpitOpenMenu(action)
 		return nil
 	case "dispatch-mode":
@@ -1338,6 +1352,15 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 		m.cockpitSync()
 		cmd, _ := m.InboxReview()
 		return cmd
+	case "let-lead":
+		m.cockpitSync()
+		return m.InboxLetLead()
+	case "trust-repo":
+		m.cockpitSync()
+		return m.InboxTrustRepo()
+	case "resume":
+		m.cockpitSync()
+		return m.InboxResume()
 	case "settle":
 		cmd, _ := m.InboxSettle()
 		return cmd

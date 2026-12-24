@@ -11,7 +11,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 )
 
@@ -19,10 +18,7 @@ import (
 // truth for both the list-verbs parameter schema and the "accepted" field on an
 // invalid_params hint, so the two can never drift apart.
 var (
-	captureSources    = []string{"visible", "recent", captureLastCommand}
-	waitOutputSources = []string{"visible", "recent"}
-	screenshotFormats = config.ScreenshotFormats
-	screenshotFrames  = config.ScreenshotFrames
+	captureSources = []string{"visible", "recent", captureLastCommand}
 	// retiredCaptureSources maps a capture source that was once accepted to the
 	// reason it no longer is, so the rejection can say what happened rather than
 	// only listing what is allowed. "recent-unwrapped" was documented as reserved
@@ -154,6 +150,7 @@ var errorCodeCatalog = []struct {
 	{ErrVerbUpgradeRefused, "daemon-upgrade did not start: the new binary failed the preflight, the daemon holds something a live upgrade cannot hand over (a pane on another machine, a running fan check), or this platform cannot hand off. Nothing was changed. The message says which."},
 	{ErrVerbUpgradeNotAnswered, "daemon-upgrade from a pane waited for the person, and nobody answered the dialog at an attached client within 60 seconds, or it closed with no answer. Nothing was changed. Call again and ask the person to choose Yes, or ask them to run tuios daemon upgrade from a terminal outside tuios."},
 	{ErrVerbDaemonUpgrading, "A live upgrade replaced the daemon's image while it worked on, or waited in, this call. The connection closes after it. A call that reads or waits can be made again: the new image answers, with the same panes. A call that changes something, such as fan or send-text, may have partly run, so check what it did before calling again."},
+	{ErrVerbUpgradeTryAgain, "A live upgrade was under way when this call came, and the daemon did not run it. Nothing was done. The connection closes after it. Make the call again on a new connection: the upgraded daemon answers it. A tuios command does this by itself."},
 	{ErrVerbInvalidTML, "The TML document does not parse or does not validate. Nothing was opened or changed. The error lists each problem with a JSON Pointer to the node and the fix. Check a document with tuios tml validate."},
 	{ErrVerbNoSurface, "No open TML surface has that id. It closed, or the id is wrong. list-windows names the surface of each TML window."},
 	{ErrVerbTooManySurfaces, "The caller holds as many open TML surfaces as it may: one caller holds 8, and the person 32 per session. Nothing was opened. Close one with tml-close."},

@@ -153,11 +153,10 @@ func (d *Daemon) handleMasterLayout(cs *connState, msg *Message) error {
 func (c *TUIClient) SendMasterLayout(ws int, st MasterLayoutState, ifAbsent bool) error {
 	c.pushMu.Lock()
 	defer c.pushMu.Unlock()
-	seq := c.pushSeq.Load() + 1
+	run := c.pushes()
+	seq := run.seq.Load() + 1
 	p := &MasterLayoutPayload{PushSeq: seq, Workspace: ws, Layout: st, IfAbsent: ifAbsent}
-	if origin := c.pushOrigin.Load(); origin != nil {
-		p.PushOrigin = *origin
-	}
+	p.PushOrigin = run.origin
 	msg, err := NewMessage(MsgMasterLayout, p)
 	if err != nil {
 		return err
@@ -165,7 +164,7 @@ func (c *TUIClient) SendMasterLayout(ws int, st MasterLayoutState, ifAbsent bool
 	if err := c.send(msg); err != nil {
 		return err
 	}
-	c.pushSeq.Store(seq)
+	run.seq.Store(seq)
 	return nil
 }
 

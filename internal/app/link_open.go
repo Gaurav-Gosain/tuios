@@ -109,6 +109,7 @@ func (m *OS) openLinkFrom(src *terminal.Window, rawURL string) tea.Cmd {
 	if t, ok := m.linkForwardFor(src, rawURL); ok {
 		return m.openLinkForward(t)
 	}
+	rawURL = loopbackForWildcard(rawURL)
 	return m.openWebLink(rawURL, "Opening "+linkHostLabel(rawURL)+".")
 }
 
@@ -134,6 +135,19 @@ func (m *OS) openWebLink(rawURL, note string) tea.Cmd {
 	}
 	m.ShowNotification(note, "success", m.Settings.NotificationDuration)
 	return watch
+}
+
+func loopbackForWildcard(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !wildcardHost(u.Hostname()) {
+		return rawURL
+	}
+	if p := u.Port(); p != "" {
+		u.Host = "localhost:" + p
+	} else {
+		u.Host = "localhost"
+	}
+	return u.String()
 }
 
 func frameLink(u string) bool {
@@ -176,10 +190,10 @@ func (m *OS) openWindowLink(target tuiosLink, rawURL string) tea.Cmd {
 	if m.DaemonClient == nil {
 		return m.followWindowLink(target, rawURL, nil)
 	}
-	client := m.DaemonClient
+	client, press := m.DaemonClient, m.personPress()
 	return func() tea.Msg {
 		sessions, _ := client.RefreshSessionList()
-		return windowLinkListedMsg{target: target, rawURL: rawURL, sessions: sessions}
+		return windowLinkListedMsg{target: target, rawURL: rawURL, sessions: sessions, press: press}
 	}
 }
 
@@ -208,6 +222,7 @@ type windowLinkListedMsg struct {
 	target   tuiosLink
 	rawURL   string
 	sessions []session.SessionInfo
+	press    int
 }
 
 func (m *OS) windowLinkMiss(rawURL string) tea.Cmd {

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/framecache"
 	"tuios.dev/vt"
 	"tuios.dev/vt/snapshot"
 )
@@ -152,6 +152,7 @@ func cleanOrphanHistory() {
 func (d *Daemon) dropHistoryWhenOff() {
 	if d.manager.HistoryPolicy().TurnedOff {
 		RemoveAllHistory()
+		framecache.RemoveAll()
 	}
 }
 
@@ -355,12 +356,24 @@ func (p *PTY) captureHistory(lines int) (*snapshot.History, int64) {
 	return snapshot.CaptureHistory(p.terminal, lines), p.vtSeq
 }
 
+var historyGzipPool sync.Pool
+
 func encodeHistory(h *savedHistory) ([]byte, error) {
 	var buf bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
-	if err != nil {
-		return nil, err
+	zw, _ := historyGzipPool.Get().(*gzip.Writer)
+	if zw == nil {
+		var err error
+		zw, err = gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		zw.Reset(&buf)
 	}
+	defer func() {
+		zw.Reset(io.Discard)
+		historyGzipPool.Put(zw)
+	}()
 	if err := gob.NewEncoder(zw).Encode(h); err != nil {
 		return nil, err
 	}
@@ -425,11 +438,11 @@ func loadHistory(sessionName string) map[string]*savedHistory {
 		h, err := decodeHistory(f)
 		_ = f.Close()
 		if _, ok := errors.AsType[errHistoryVersion](err); ok {
-			log.Printf("Skipping saved history %s: %v", path, err)
+			logPrintf("Skipping saved history %s: %v", path, err)
 			continue
 		}
 		if err != nil {
-			log.Printf("Discarding saved history %s: %v", path, err)
+			logPrintf("Discarding saved history %s: %v", path, err)
 			_ = os.Remove(path)
 			continue
 		}

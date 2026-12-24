@@ -246,7 +246,7 @@ func renderLookExport(opts LookExportOptions, values, assets map[string]any) ([]
 }
 
 func lookKeyText(cfg *UserConfig, path string) string {
-	if _, file := lookFileKeys[path]; file {
+	if _, file := lookFileKeys()[path]; file {
 		return lookFileValueText(cfg, path)
 	}
 	v, _ := GetOptionValue(cfg, path)
@@ -254,7 +254,7 @@ func lookKeyText(cfg *UserConfig, path string) string {
 }
 
 func lookKeyValue(cfg *UserConfig, path string) (any, error) {
-	if spec, file := lookFileKeys[path]; file {
+	if spec, file := lookFileKeys()[path]; file {
 		return lookFileValue(cfg, path, spec)
 	}
 	opt, ok := LookupOption(path)

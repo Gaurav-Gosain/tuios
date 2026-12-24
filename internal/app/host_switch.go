@@ -136,5 +136,5 @@ func (m *OS) applyHostSwitch(msg hostSwitchMsg) tea.Cmd {
 		note = "Unmuted " + msg.Host + "."
 	}
 	m.ShowNotification(note, "info", m.Settings.NotificationDuration)
-	return refreshFederationCmd()
+	return refreshFederationCmd(false)
 }

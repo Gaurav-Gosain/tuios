@@ -261,7 +261,7 @@ func respondApproves(prompt harness.Prompt, action string, reply harness.Reply) 
 		return false
 	case harness.ActionChoose:
 		deny, err := prompt.Resolve(harness.ActionDeny, "")
-		return err != nil || deny.Text != "" || !bytes.Equal(deny.Keys, reply.Keys)
+		return err != nil || deny.Text != "" || !bytes.Equal(deny.Move, reply.Move) || !bytes.Equal(deny.Keys, reply.Keys)
 	}
 	return true
 }
@@ -288,6 +288,10 @@ func (d *Daemon) respondRiskRefusal(sess *Session, window string, prompt harness
 		return riskUnacknowledgedError(rules, "Nothing was pressed. The Inbox's peek allows a risky call on a second press of the same key.")
 	}
 	return nil
+}
+
+func (d *Daemon) leadMayOnlyDeny(sess *Session, w WindowState, prompt harness.Prompt) bool {
+	return !d.approvalPolicy().PanesMayAllow && (len(d.attention.riskOn(sess.Name(), w.ID)) > 0 || len(d.promptRisk(sess, w, prompt)) > 0)
 }
 
 func (d *Daemon) promptRisk(sess *Session, w WindowState, prompt harness.Prompt) []string {

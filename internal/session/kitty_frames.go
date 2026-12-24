@@ -21,6 +21,7 @@ type queuedFrame struct {
 	pinned  bool
 	key     string
 	follows bool
+	pic     *viewerPicture
 }
 
 const (
@@ -56,6 +57,7 @@ type gfxSeg struct {
 
 	file bool
 	span int
+	pic  *viewerPicture
 }
 
 const (
@@ -508,8 +510,10 @@ func (p *PTY) route(clientID string, sub *ptySubscriber, segs []gfxSeg) {
 		if sg.span > 0 {
 			n = sg.span
 		}
+		pic := sg.pic
 		if start := sg.end - int64(n); start < sub.seen {
 			b = b[sub.seen-start:]
+			pic = nil
 			if sg.frame {
 				plain = true
 				sub.passFrame = !sg.last
@@ -531,12 +535,13 @@ func (p *PTY) route(clientID string, sub *ptySubscriber, segs []gfxSeg) {
 				sub.skipSpan = false
 				if start := sg.end - int64(n); end > start && sg.span == 0 {
 					b = b[end-start:]
+					pic = nil
 				}
 			}
 			if sg.pins {
 				sub.pinAll()
 			}
-			p.enqueue(clientID, sub, ptyChunk{data: b}, sg.end)
+			p.enqueue(clientID, sub, ptyChunk{data: b, pic: pic}, sg.end)
 			continue
 		}
 		sub.skipSpan = false
@@ -561,7 +566,7 @@ func (p *PTY) route(clientID string, sub *ptySubscriber, segs []gfxSeg) {
 				sub.passFrame = false
 			}
 			sub.lastFrame = nil
-			p.enqueue(clientID, sub, ptyChunk{data: b}, sg.end)
+			p.enqueue(clientID, sub, ptyChunk{data: b, pic: pic}, sg.end)
 			continue
 		}
 		if sg.first {
@@ -575,6 +580,7 @@ func (p *PTY) route(clientID string, sub *ptySubscriber, segs []gfxSeg) {
 		f.parts = append(f.parts, b)
 		f.size += int64(len(b))
 		f.end = sg.end
+		f.pic = pic
 		switch {
 		case sg.last:
 			sub.open = nil

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -78,5 +79,47 @@ func TestWriteRecordDoesNotWriteThroughAPlantedTempLink(t *testing.T) {
 	}
 	if _, ok := ReadRecord(path); !ok {
 		t.Error("the record was not written")
+	}
+}
+
+func TestCleanupKeepsEditedCopies(t *testing.T) {
+	for _, action := range []string{"clear", "trim", "sweep"} {
+		t.Run(action, func(t *testing.T) {
+			root := t.TempDir()
+			p, err := PlaceFor(root, "build", "/doc", "doc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = os.MkdirAll(p.Dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err = os.WriteFile(p.Path, []byte("initial"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			local, err := LocalFingerprint(p.Path, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = WriteRecord(p.Record, Record{Host: "build", Path: "/doc", Local: local}); err != nil {
+				t.Fatal(err)
+			}
+			if err = os.WriteFile(p.Path, []byte("edited here"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			switch action {
+			case "clear":
+				_, _, err = Clear(root)
+			case "trim":
+				_, err = Trim(root, 0, "")
+			case "sweep":
+				_, err = Sweep(root, time.Hour, time.Now().Add(2*time.Hour))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(p.Path); err != nil || string(b) != "edited here" {
+				t.Fatal(string(b), err)
+			}
+		})
 	}
 }

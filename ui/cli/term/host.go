@@ -9,6 +9,7 @@ package term
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"image/color"
 	"os"
@@ -25,6 +26,10 @@ import (
 
 // ErrNoTerminal is the error Open returns when the process has no terminal.
 var ErrNoTerminal = errors.New("no terminal: run this in a terminal, or give the output a file")
+
+// ErrStopped is the error Run returns when the system asks the program to end,
+// or when its terminal goes away. The caller saves its work, then calls Close.
+var ErrStopped = errors.New("the program must end")
 
 // Options set up a Host.
 type Options struct {
@@ -45,18 +50,20 @@ type Options struct {
 type Host struct {
 	Frame *ui.Frame
 
-	opt    Options
-	tty    *os.File
-	state  *xterm.State
-	enc    *cell.Encoder
-	out    []byte
-	events chan uv.Event
-	posted chan ui.Event
-	cancel context.CancelFunc
-	top    int
-	inline bool
-	clicks behavior.Clicks
-	closed bool
+	opt           Options
+	tty, screen   *os.File
+	restoreScreen func()
+	state         *xterm.State
+	enc           *cell.Encoder
+	out           []byte
+	events        chan uv.Event
+	posted        chan ui.Event
+	gone          chan struct{}
+	cancel        context.CancelFunc
+	top           int
+	inline        bool
+	clicks        behavior.Clicks
+	closed        bool
 
 	ground grounder
 }
@@ -64,22 +71,21 @@ type Host struct {
 // Open takes the terminal, asks it for its background, and makes a frame of
 // the terminal's width. It waits for the answer for at most a short time.
 func Open(opt Options) (*Host, error) {
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	tty, screen, restore, err := openTerminal()
 	if err != nil {
-		if !xterm.IsTerminal(int(os.Stdin.Fd())) {
-			return nil, ErrNoTerminal
-		}
-		tty = os.Stdin
+		return nil, ErrNoTerminal
 	}
-	w, th, err := xterm.GetSize(int(tty.Fd()))
+	w, th, err := xterm.GetSize(int(screen.Fd()))
 	if err != nil {
+		restore()
 		return nil, ErrNoTerminal
 	}
 	state, err := xterm.MakeRaw(int(tty.Fd()))
 	if err != nil {
+		restore()
 		return nil, ErrNoTerminal
 	}
-	h := &Host{opt: opt, tty: tty, state: state, top: -1, inline: opt.Height > 0}
+	h := &Host{opt: opt, tty: tty, screen: screen, restoreScreen: restore, state: state, top: -1, inline: opt.Height > 0}
 	h.enc = cell.NewEncoder(cell.DefaultCaps &^ cell.CapScroll)
 	h.enc.Inline = h.inline
 	rows := th
@@ -91,7 +97,11 @@ func Open(opt Options) (*Host, error) {
 	h.events = make(chan uv.Event, 64)
 	h.posted = make(chan ui.Event, 8)
 	r := uv.NewTerminalReader(tty, os.Getenv("TERM"))
-	go func() { _ = r.StreamEvents(ctx, h.events) }()
+	h.gone = make(chan struct{})
+	go func() {
+		_ = r.StreamEvents(ctx, h.events)
+		close(h.gone)
+	}()
 
 	var b []byte
 	b = append(b, "\x1b[?25l\x1b[?2004h"...)
@@ -113,7 +123,7 @@ func Open(opt Options) (*Host, error) {
 		b = append(b, "\x1b[?1003h\x1b[?1006h"...)
 	}
 	b = append(b, "\x1b]11;?\x07\x1b[c"...)
-	_, _ = tty.Write(b)
+	_, _ = screen.Write(b)
 
 	var ground color.Color
 	deadline := time.NewTimer(40 * time.Millisecond)
@@ -130,6 +140,8 @@ wait:
 			case uv.PrimaryDeviceAttributesEvent:
 				break wait
 			}
+		case <-h.gone:
+			break wait
 		case <-deadline.C:
 			break wait
 		}
@@ -157,6 +169,8 @@ func appendInt(b []byte, n int) []byte {
 func (h *Host) Run(draw func(f *ui.Frame), update func(ev ui.Event) bool) error {
 	winch, stop := resizes()
 	defer stop()
+	end, endStop := stops()
+	defer endStop()
 	var timer *time.Timer
 	var tick <-chan time.Time
 	for {
@@ -180,10 +194,20 @@ func (h *Host) Run(draw func(f *ui.Frame), update func(ev ui.Event) bool) error 
 				return nil
 			}
 		case ev := <-h.posted:
+			h.Frame.Seen = max(h.Frame.Seen, ev.Agent)
 			if update(ev) {
 				return nil
 			}
 		case <-tick:
+		case <-end:
+			return ErrStopped
+		case <-h.gone:
+			for len(h.events) > 0 {
+				if ev, ok := h.event(<-h.events); ok && update(ev) {
+					return nil
+				}
+			}
+			return ErrStopped
 		case <-winch:
 			h.resize()
 		}
@@ -198,7 +222,7 @@ func (h *Host) draw(draw func(f *ui.Frame)) (time.Time, bool) {
 	h.ground.apply(f)
 	h.out = h.enc.Encode(h.out[:0], f.Buf, cell.Cursor{})
 	if len(h.out) > 0 {
-		_, _ = h.tty.Write(h.out)
+		_, _ = h.screen.Write(h.out)
 	}
 	return at, ok
 }
@@ -243,7 +267,7 @@ func (g *grounder) apply(f *ui.Frame) {
 }
 
 func (h *Host) resize() {
-	w, th, err := xterm.GetSize(int(h.tty.Fd()))
+	w, th, err := xterm.GetSize(int(h.screen.Fd()))
 	if err != nil {
 		return
 	}
@@ -252,11 +276,11 @@ func (h *Host) resize() {
 		rows = min(h.opt.Height, th)
 		h.out = h.home(h.out[:0])
 		h.out = append(h.out, "\x1b[J"...)
-		_, _ = h.tty.Write(h.out)
+		_, _ = h.screen.Write(h.out)
 		h.enc = cell.NewEncoder(h.enc.Caps)
 		h.enc.Inline = true
 		h.top = -1
-		_, _ = h.tty.Write([]byte("\x1b[6n"))
+		_, _ = h.screen.Write([]byte("\x1b[6n"))
 	}
 	h.Frame.Buf.Resize(w, rows)
 	h.Frame.Buf.TouchAll()
@@ -344,6 +368,12 @@ func (h *Host) Wake() {
 	}
 }
 
+// Copy puts text on the clipboard of the terminal. Call it from the function
+// that Run calls.
+func (h *Host) Copy(text string) {
+	_, _ = h.screen.Write([]byte("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(text)) + "\x07"))
+}
+
 // Close gives the terminal back: it erases an inline frame unless Keep is
 // set, leaves the alternate screen, and shows the cursor.
 func (h *Host) Close() {
@@ -371,9 +401,7 @@ func (h *Host) Close() {
 		b = append(b, "\x1b[J"...)
 	}
 	b = append(b, "\x1b[?25h"...)
-	_, _ = h.tty.Write(b)
+	_, _ = h.screen.Write(b)
 	_ = xterm.Restore(int(h.tty.Fd()), h.state)
-	if h.tty != os.Stdin {
-		_ = h.tty.Close()
-	}
+	h.restoreScreen()
 }

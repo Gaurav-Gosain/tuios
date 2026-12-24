@@ -214,7 +214,7 @@ func (m *OS) msBegin(names []string, work func(ctx context.Context, b *hostsetup
 		send(work(ctx, &hostsetup.Bridge{Send: send}))
 		return nil
 	}
-	return tea.Batch(runCmd, msListen(r))
+	return batchCmds(runCmd, msListen(r))
 }
 
 func msListen(r *msRun) tea.Cmd {

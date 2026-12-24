@@ -37,7 +37,7 @@ func (f overlayFrame) String() string {
 // How this could pass wrongly: the panes' own borders take the same style, so
 // a ╔ anywhere on screen proves nothing. Every glyph is read at a cell found
 // from the overlay's own title: the dialog's top-left corner is three cells
-// left of its title, the panel's is two cells left of its title and two
+// left of its title, the panel's is three cells left of its title and two
 // rows above it, and the right edge is found from the dialog's hints, which
 // end two cells inside it. The terminal is truecolor, because at 16 colours a panel
 // frames itself and the unframed case would not be tested, except in the
@@ -89,7 +89,7 @@ func TestOverlayBordersFollowBorderStyle(t *testing.T) {
 		if strings.ContainsAny(region.String(), frameGlyphs) {
 			t.Fatalf("the hidden rename dialog drew a frame glyph:\n%s\n%s", region.String(), term.Snapshot())
 		}
-		for _, want := range []string{"rename", "save", "esc cancel"} {
+		for _, want := range []string{"Rename", "save", "esc cancel"} {
 			if !hintIn(region.String(), want) {
 				t.Fatalf("the hidden rename dialog lost %q:\n%s\n%s", want, region.String(), term.Snapshot())
 			}
@@ -201,30 +201,30 @@ func filledBox(s tuitest.Screen, y, x0 int, foot string) (overlayBox, bool) {
 
 func renameBox(s tuitest.Screen) (overlayBox, bool) {
 	_, rows := s.Size()
-	for y := 0; y+2 < rows; y++ {
-		tx := rowCol(s, y, " rename ")
+	for y := 0; y+4 < rows; y++ {
+		tx := rowCol(s, y, " Rename ")
 		if tx < 0 {
 			continue
 		}
 		hint := "esc  cancel"
-		hx := rowCol(s, y+2, hint)
+		hx := rowCol(s, y+4, hint)
 		if hx < 0 {
 			hint = "esc cancel"
-			hx = rowCol(s, y+2, hint)
+			hx = rowCol(s, y+4, hint)
 		}
 		if hx < 0 {
 			continue
 		}
 		e := hx + len(hint)
 		x1 := e + 1
-		if strings.Contains(frameGlyphs, s.Cell(e+1, y+2).Content) {
+		if strings.Contains(frameGlyphs, s.Cell(e+1, y+4).Content) {
 			x1 = e + 2
 		}
 		x0 := tx - 2
 		if !strings.Contains(frameGlyphs, s.Cell(x0, y).Content) || s.Cell(x0, y).Content == " " {
 			x0 = tx - 1
 		}
-		return overlayBox{x0: x0, x1: x1, y0: y, y1: y + 2}, true
+		return overlayBox{x0: x0, x1: x1, y0: y, y1: y + 4}, true
 	}
 	return overlayBox{}, false
 }
@@ -289,7 +289,7 @@ func openPaletteFrameByCorners(t *testing.T, term *tuitest.Terminal, tr, bl stri
 		if tx < 0 {
 			continue
 		}
-		b := overlayBox{x0: tx - 2, x1: tx - 2, y0: y - 2, y1: y - 2}
+		b := overlayBox{x0: tx - 3, x1: tx - 3, y0: y - 2, y1: y - 2}
 		for x := b.x0 + 1; x < cols; x++ {
 			if s.Cell(x, b.y0).Content == tr {
 				b.x1 = x

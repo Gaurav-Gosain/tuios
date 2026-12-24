@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"sync"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -18,10 +19,24 @@ type fileIcon struct {
 const fileIconParentGlyph = ""
 
 var (
-	fileIconDir    = fileIconFor("", true)
-	fileIconAny    = fileIconFor("", false)
-	fileIconParent = fileIcon{Glyph: fileIconParentGlyph, Hex: fileIconDir.Hex}
+	defaultFileIconsOnce sync.Once
+	fileIconDir          fileIcon
+	fileIconAny          fileIcon
+	fileIconParent       fileIcon
 )
+
+func initDefaultFileIcons() {
+	defaultFileIconsOnce.Do(func() {
+		fileIconDir = fileIconFor("", true)
+		fileIconAny = fileIconFor("", false)
+		fileIconParent = fileIcon{Glyph: fileIconParentGlyph, Hex: fileIconDir.Hex}
+	})
+}
+
+func defaultFileIconDir() fileIcon {
+	initDefaultFileIcons()
+	return fileIconDir
+}
 
 type dirEntryInfo struct {
 	name string
@@ -75,8 +90,10 @@ func fileRowMark(icon fileIcon, dir, parent bool, s *config.Settings) fileIcon {
 	}
 	switch {
 	case parent:
+		initDefaultFileIcons()
 		icon = fileIconParent
 	case icon.Glyph == "":
+		initDefaultFileIcons()
 		if dir {
 			icon = fileIconDir
 		} else {

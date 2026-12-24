@@ -58,6 +58,9 @@ func startResumeServer(t *testing.T, signer ssh.Signer) *resumeServer {
 	s := &resumeServer{id: id, shim: sh, pane: &fakePane{ring: NewOutputRing(1 << 20)}, sessions: make(chan *ServerSession, 8)}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() {
+		if err := sh.DialError(); err != nil {
+			t.Logf("the link shim could not reach the server: %v", err)
+		}
 		cancel()
 		_ = sh.Close()
 		_ = l.Shutdown()

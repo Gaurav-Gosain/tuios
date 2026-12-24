@@ -8,8 +8,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
+	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 	"github.com/Gaurav-Gosain/tuios/internal/winpath"
 )
 
@@ -37,8 +39,9 @@ const (
 	ActivityToolDone = "tool_done"
 	// ActivityToolFailed is a tool call that failed. Text is the error.
 	ActivityToolFailed = "tool_failed"
-	// ActivityTurnEnd is the agent finishing a turn. Text is the first line
-	// of what it said last.
+	// ActivitySaid is a message in the transcript. It does not end a turn.
+	ActivitySaid = "said"
+	// ActivityTurnEnd is the agent finishing a turn. Text summarizes the reply.
 	ActivityTurnEnd = "turn_end"
 	// ActivityCommand is a command the pane's shell ran, from its OSC 133
 	// marks. Target is the command line and Exit its status.
@@ -62,6 +65,15 @@ const (
 	// ActivitySessionStart is the agent starting a conversation: a new one, a
 	// resumed one, or a fresh one after a clear. Text says which.
 	ActivitySessionStart = "session_start"
+	// ActivityAnswer is a prompt of this pane that the agent which started it
+	// answered, because the person lets it (set-lead-answers). Target is what
+	// the prompt asked. Text is the answer and who gave it.
+	ActivityAnswer = "answer"
+	// ActivityTrust is recorded when an agent started trusted, or its folder
+	// trust prompt was answered, because the person trusts the work folders of
+	// the repository (trusted-repos). Target is the folder, and Text says what
+	// was done and names the repository.
+	ActivityTrust = "trust"
 )
 
 // Reserved agent metadata keys. Only the daemon writes them, from hook
@@ -105,7 +117,7 @@ type AgentActivityEntry struct {
 	OK *bool `json:"ok,omitempty"`
 	// Exit is a command's exit status, nil when the shell sent none.
 	Exit *int `json:"exit,omitempty"`
-	// Text is a prompt's first line, a failure, the first line a turn ended
+	// Text is a prompt's first line, a failure, what a turn ended
 	// with, a state entry's new state, or the subagent a subagent entry is
 	// about.
 	Text string `json:"text,omitempty"`
@@ -117,7 +129,8 @@ type AgentActivityEntry struct {
 	DurationMS int64 `json:"duration_ms,omitempty"`
 	Tools      int   `json:"tools,omitempty"`
 
-	turns uint64
+	turns    uint64
+	recorded int64
 }
 
 type activityRing struct {
@@ -179,7 +192,9 @@ func (a *activityStore) add(sessionID, sessionName, windowID string, e AgentActi
 		a.rings[key] = ring
 	}
 	if e.At == 0 {
-		e.At = time.Now().UnixNano()
+		now := time.Now()
+		e.At = now.UnixNano()
+		e.recorded = quietTick(now)
 	}
 	e = ring.push(e)
 	if a.publish != nil {
@@ -297,6 +312,9 @@ type AgentActivityReport struct {
 	Target string `json:"target,omitempty"`
 	// Text is a prompt's first line, a failure, or what a turn ended with.
 	Text string `json:"text,omitempty"`
+	// Turn is the question of a protocol pane's prompt or turn_end, with its
+	// answer. read-agent reads it.
+	Turn *agentproto.TurnRecord `json:"turn,omitempty"`
 	// Files are the files a tool call wrote.
 	Files []string `json:"files,omitempty"`
 	// OK says whether a finished tool call succeeded, nil when unknown.
@@ -401,6 +419,7 @@ func (d *Daemon) recordAgentActivity(sess *Session, windowID string, r *AgentAct
 		d.dropRingOfClosedWindow(sess, windowID)
 		return true
 	}
+	d.noteProtocolTurn(windowID, r.Turn)
 	d.activity.add(sess.ID, sess.Name(), windowID, e, true)
 	d.dropRingOfClosedWindow(sess, windowID)
 	sess.applyActivityMeta(windowID, m)
@@ -592,7 +611,7 @@ type AgentActivityRecap struct {
 	Commands int `json:"commands"`
 	// Tests is the newest command that reads as a test run, nil when none.
 	Tests *AgentActivityTest `json:"tests,omitempty"`
-	// LastSaid is the first line the newest turn ended with.
+	// LastSaid summarizes the newest message from the agent.
 	LastSaid string `json:"last_said,omitempty"`
 	// State is the pane's agent state now.
 	State string `json:"state"`
@@ -610,7 +629,7 @@ type AgentActivityTest struct {
 	At int64 `json:"at"`
 }
 
-var shellTools = []string{"Bash", "bash", "shell", "exec_command", "local_shell", "run_shell_command"}
+var shellTools = []string{"Bash", "bash", "shell", "exec_command", "local_shell", "run_shell_command", "run_command"}
 
 func agentActivityRecap(entries []AgentActivityEntry, since int64, state AgentState, patterns []string) AgentActivityRecap {
 	rc := AgentActivityRecap{Since: since, Files: []string{}, State: state.Name()}
@@ -638,10 +657,10 @@ func agentActivityRecap(entries []AgentActivityEntry, since int64, state AgentSt
 			}
 		}
 	}
+	var latest int64
 	for _, e := range slices.Backward(entries) {
-		if e.Kind == ActivityTurnEnd && e.Text != "" {
-			rc.LastSaid = e.Text
-			break
+		if (e.Kind == ActivityTurnEnd || e.Kind == ActivitySaid) && e.Text != "" && (rc.LastSaid == "" || e.At > latest) {
+			rc.LastSaid, latest = e.Text, e.At
 		}
 	}
 	rc.Tests = newestTestRun(entries, patterns)
@@ -740,6 +759,7 @@ func (d *Daemon) verbAgentActivity(cs *connState, params json.RawMessage) (any, 
 	}
 	w := st.Windows[idx]
 
+	d.readTranscriptActivity(sess, w)
 	all, _, dropped := d.activity.read(sess.ID, w.ID)
 	var lastSeq uint64
 	if n := len(all); n > 0 {
@@ -768,7 +788,7 @@ func (d *Daemon) verbAgentActivity(cs *connState, params json.RawMessage) (any, 
 		if len(all) > 0 && all[0].At > since && (since == 0 || dropped) {
 			since = all[0].At
 		}
-		rc := agentActivityRecap(matched, since, w.AgentState, d.recapTestPatterns())
+		rc := agentActivityRecap(matched, since, w.ShownAgentState(), d.recapTestPatterns())
 		rc.Folder = cwdPath(w.Cwd)
 		out["recap"] = rc
 	}
@@ -784,4 +804,55 @@ func cwdPath(cwd string) string {
 		return cwd
 	}
 	return ""
+}
+
+func (d *Daemon) readTranscriptActivity(sess *Session, w WindowState) {
+	if w.AgentHarness != "antigravity" && w.AgentHarness != "codex" {
+		return
+	}
+	sess.transcripts.mu.Lock()
+	j := sess.transcripts.joins[w.ID]
+	sess.transcripts.mu.Unlock()
+	if j == nil {
+		return
+	}
+	j.activityMu.Lock()
+	defer j.activityMu.Unlock()
+	c := conversationFile{path: j.reader.Path(), harness: j.harness, format: j.format}
+	if !isCurrent(w, c) || !d.frontWrote(sess, w)(c) {
+		return
+	}
+	path, opts, ok := d.transcriptOptions(sess, w.ID)
+	if !ok || path != c.path {
+		return
+	}
+	opts.After, opts.Limit = j.activityCursor, activityRingSize
+	page, err := transcriptview.Read(path, opts)
+	if err != nil {
+		return
+	}
+	sess.transcripts.mu.Lock()
+	current := sess.transcripts.joins[w.ID] == j
+	sess.transcripts.mu.Unlock()
+	if !current {
+		return
+	}
+	j.activityCursor = page.Cursor
+	for _, row := range page.Entries {
+		var r AgentActivityReport
+		switch {
+		case row.Kind == transcriptview.KindText && row.Role == transcriptview.RoleAssistant:
+			r.Event, r.Text = ActivitySaid, row.Text
+		case j.harness == "antigravity" && row.Kind == transcriptview.KindToolCall:
+			r.Event, r.Tool, r.Target = ActivityTool, row.Tool, row.Target
+		default:
+			continue
+		}
+		entry := activityEntryOf(&r)
+		if row.At > 0 {
+			entry.At = time.UnixMilli(row.At).UnixNano()
+		}
+		d.activity.add(sess.ID, sess.Name(), w.ID, entry, true)
+	}
+	d.dropRingOfClosedWindow(sess, w.ID)
 }

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/loom"
@@ -124,7 +123,7 @@ func (t *TMLPaneView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if t.closed || t.err != nil {
 		return t, t.m.QuitCmd()
 	}
-	return t, tea.Batch(cmd, t.timers())
+	return t, batchCmds(cmd, t.timers())
 }
 
 func (t *TMLPaneView) update(msg tea.Msg) tea.Cmd {
@@ -358,7 +357,7 @@ func (t *TMLPaneView) result(res loom.Result) tea.Cmd {
 	if r.sends() {
 		cmds = append(cmds, t.input(r))
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (t *TMLPaneView) input(r tmlInputReq) tea.Cmd {
@@ -408,7 +407,7 @@ func (t *TMLPaneView) timers() tea.Cmd {
 		t.clockArmed = true
 		cmds = append(cmds, tea.Tick(time.Minute, func(time.Time) tea.Msg { return tmlPaneClock{} }))
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func (t *TMLPaneView) noteText() string {
@@ -455,7 +454,7 @@ func (t *TMLPaneView) frame() string {
 		if tmlQuestionFits(len(lines), ch) {
 			confirmText = tmlConfirmText(lines, nil)
 		} else {
-			ask := lipgloss.NewStyle().Foreground(theme.UI().Warning).Bold(true)
+			ask := foregroundStyle(theme.UI().Warning).Bold(true)
 			var out []string
 			for _, l := range tmlWrapWords(tmlTooSmall, cw) {
 				out = append(out, ask.Render(l))
@@ -479,7 +478,7 @@ func (t *TMLPaneView) frame() string {
 func (t *TMLPaneView) View() tea.View {
 	text := t.frame()
 	if note := t.noteText(); note != "" && t.h > 1 {
-		dim := lipgloss.NewStyle().Foreground(theme.UI().FgDim)
+		dim := foregroundStyle(theme.UI().FgDim)
 		text += "\n" + dim.Render(ansi.Truncate(note, max(t.w, 1), "…"))
 	}
 	view := tea.NewView(text)

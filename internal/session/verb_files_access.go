@@ -38,6 +38,20 @@ func (d *Daemon) linkAccessOf(cs *connState, dir string) linkAccess {
 	return a
 }
 
+func (d *Daemon) trashOpen(cs *connState) filetrash.Open {
+	if cs == nil || !cs.viaLink {
+		return nil
+	}
+	return func(path string, do func(dir *os.Root, name string) error) error {
+		fsys, verr := d.linkWriteFS(cs, path)
+		if verr != nil {
+			return callError(verr)
+		}
+		defer fsys.Close()
+		return fsys.at(fsys.confine(path), do)
+	}
+}
+
 func (d *Daemon) verbFileTrash(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Paths []string `json:"paths"`
@@ -64,7 +78,7 @@ func (d *Daemon) verbFileTrash(cs *connState, params json.RawMessage) (any, *ver
 		fsys.Close()
 		paths = append(paths, path)
 	}
-	got, err := filetrash.PutUndoable(paths, time.Now())
+	got, err := filetrash.PutUndoable(paths, time.Now(), d.trashOpen(cs))
 	out := map[string]any{"trashed": got}
 	if err != nil {
 		if len(got) == 0 {
@@ -96,7 +110,7 @@ func (d *Daemon) verbFileUntrash(cs *connState, params json.RawMessage) (any, *v
 		return nil, verr
 	}
 	fsys.Close()
-	if err := filetrash.Restore(file, to); err != nil {
+	if err := filetrash.Restore(file, to, d.trashOpen(cs)); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return nil, newVerbError(ErrVerbFileExists, "untrash: "+echoName(to)+" is there now")
 		}

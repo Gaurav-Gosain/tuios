@@ -25,6 +25,7 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 		Host        string `json:"host"`
 		SSHAuthSock string `json:"ssh_auth_sock"`
 		HalfClose   bool   `json:"half_close"`
+		Attach      bool   `json:"attach"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -44,7 +45,7 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 
 	ctx, cancel := context.WithTimeout(d.ctx, federationVerbBudget)
 	defer cancel()
-	conn, err := d.federation.OpenConnectionAs(ctx, p.Host, federation.StreamOpen{Human: d.mayActAsHuman(cs) && !d.rig, HalfClose: p.HalfClose})
+	conn, err := d.federation.OpenConnectionAs(ctx, p.Host, federation.StreamOpen{Human: d.mayActAsHuman(cs) && !d.rig, HalfClose: p.HalfClose, Attach: p.Attach && !p.HalfClose})
 	if err != nil {
 		return nil, hostConnectionError(p.Host, err)
 	}
@@ -58,6 +59,7 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 	}
 
 	LogBasic("Client %s connected through to host %s", cs.clientID, p.Host)
+	cs.abandon = func() { _ = conn.Close() }
 	if p.HalfClose {
 		cs.takeover = func(br *bufio.Reader) {
 			d.relayHalfClose(cs, br, conn)
@@ -70,8 +72,14 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 			"protocol":       report.Protocol,
 		}, nil
 	}
+	attach := p.Attach
 	cs.takeover = func(br *bufio.Reader) {
-		d.relayHostConnection(cs, br, conn, func() { d.agentNote(cs, p.SSHAuthSock, hostKey) })
+		var relay *hostRelay
+		if attach {
+			relay = d.hostRelays.add(p.Host, cs.conn)
+			defer d.hostRelays.end(relay)
+		}
+		d.relayHostConnection(cs, br, conn, relay, func() { d.agentNote(cs, p.SSHAuthSock, hostKey) })
 		LogBasic("Client %s left host %s", cs.clientID, p.Host)
 	}
 	return map[string]any{
@@ -104,7 +112,7 @@ func hostConnectionError(host string, err error) *verbError {
 	return hintedVerbError(code, message, hint)
 }
 
-func (d *Daemon) relayHostConnection(cs *connState, br *bufio.Reader, remote io.ReadWriteCloser, onInput func()) {
+func (d *Daemon) relayHostConnection(cs *connState, br *bufio.Reader, remote io.ReadWriteCloser, relay *hostRelay, onInput func()) {
 	conn := cs.conn
 	_ = conn.SetReadDeadline(time.Time{})
 	_ = conn.SetWriteDeadline(time.Time{})
@@ -129,6 +137,7 @@ func (d *Daemon) relayHostConnection(cs *connState, br *bufio.Reader, remote io.
 		_ = conn.Close()
 	}()
 	_, cerr := io.Copy(conn, remote)
+	relay.awaitClient(done)
 	if note := relayLossNote(cs.clientID, cerr, clientLeft.Load()); note != "" {
 		LogBasic("%s", note)
 	}

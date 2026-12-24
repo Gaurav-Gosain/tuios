@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -51,21 +52,38 @@ func DialForLink(socketPath string, open federation.StreamOpen, pinnedPeer, pair
 // daemon the display and Xauthority file that panes opened over this
 // connection get. Empty values give none.
 func DialForLinkX11(socketPath string, open federation.StreamOpen, pinnedPeer, pairID, display, xauthority string) (net.Conn, error) {
-	agent := os.Getenv("SSH_AUTH_SOCK")
-	id := linkIdentity{peer: open.From}
+	return dialForLink(socketPath, open, linkIdentityOf(open, pinnedPeer, pairID), display, xauthority)
+}
+
+// DialForSharedLink is DialForLink for a process that carries the links of
+// several machines, as the TRP server does. linkID names the link. The kernel
+// gives every such link the same process id, so the daemon needs linkID to
+// refuse a human_nonce that was made on another link.
+func DialForSharedLink(socketPath string, open federation.StreamOpen, pinnedPeer, pairID, linkID string) (net.Conn, error) {
+	id := linkIdentityOf(open, pinnedPeer, pairID)
+	id.link = linkID
+	return dialForLink(socketPath, open, id, "", "")
+}
+
+func linkIdentityOf(open federation.StreamOpen, pinnedPeer, pairID string) linkIdentity {
 	if pinnedPeer != "" {
-		id = linkIdentity{peer: pinnedPeer, pinned: true, pair: pairID}
+		return linkIdentity{peer: pinnedPeer, pinned: true, pair: pairID}
 	}
+	return linkIdentity{peer: open.From}
+}
+
+func dialForLink(socketPath string, open federation.StreamOpen, id linkIdentity, display, xauthority string) (net.Conn, error) {
+	agent := os.Getenv("SSH_AUTH_SOCK")
 	if open.Human {
-		if conn, err := dialLinkSocket(LinkHumanSocketPath(socketPath), id, agent, display, xauthority); err == nil {
-			return conn, nil
+		if conn, err := dialLinkSocket(LinkHumanSocketPath(socketPath), id, agent, display, xauthority); !daemonsock.Absent(err) {
+			return conn, err
 		}
 	}
 	conn, err := dialLinkSocket(LinkSocketPath(socketPath), id, agent, display, xauthority)
 	if err == nil {
 		return conn, nil
 	}
-	if _, ok := errors.AsType[*linkHandshakeError](err); ok {
+	if !daemonsock.Absent(err) {
 		return nil, err
 	}
 	old, err := daemonPredatesLinkSockets(socketPath)
@@ -75,7 +93,7 @@ func DialForLinkX11(socketPath string, open federation.StreamOpen, pinnedPeer, p
 	if !old || id.pinned {
 		return nil, ErrLinkSocketMissing
 	}
-	return net.DialTimeout("unix", socketPath, linkDialTimeout)
+	return daemonsock.Dial(socketPath)
 }
 
 type linkHandshakeError struct{ verr *verbError }
@@ -86,10 +104,11 @@ type linkIdentity struct {
 	peer   string
 	pinned bool
 	pair   string
+	link   string
 }
 
 func dialLinkSocket(path string, id linkIdentity, agent, display, xauthority string) (net.Conn, error) {
-	conn, err := net.DialTimeout("unix", path, linkDialTimeout)
+	conn, err := daemonsock.Dial(path)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +130,11 @@ func dialLinkSocket(path string, id linkIdentity, agent, display, xauthority str
 		return &linkConn{Conn: conn, path: path, id: id, token: token}, nil
 	case verr.Code == ErrVerbUnknownVerb:
 		_ = conn.Close()
-		return net.DialTimeout("unix", path, linkDialTimeout)
+		return daemonsock.Dial(path)
+	case verr.Code == ErrVerbInvalidParams && id.link != "":
+		_ = conn.Close()
+		id.link = ""
+		return dialLinkSocket(path, id, agent, display, xauthority)
 	default:
 		_ = conn.Close()
 		return nil, &linkHandshakeError{verr: verr}
@@ -160,7 +183,7 @@ type linkConn struct {
 }
 
 func (c *linkConn) NoteClosedOnPurpose() {
-	conn, err := net.DialTimeout("unix", c.path, linkDialTimeout)
+	conn, err := daemonsock.Dial(c.path)
 	if err != nil {
 		return
 	}
@@ -181,6 +204,9 @@ func linkPeerParams(id linkIdentity, agent string) map[string]any {
 	p := map[string]any{"peer": id.peer, "pinned": id.pinned}
 	if id.pair != "" {
 		p["pair"] = id.pair
+	}
+	if id.link != "" {
+		p["link"] = id.link
 	}
 	if agent != "" {
 		p["ssh_auth_sock"] = agent
@@ -204,7 +230,7 @@ func readLineUnbuffered(conn net.Conn, limit int) ([]byte, error) {
 }
 
 func daemonPredatesLinkSockets(socketPath string) (bool, error) {
-	conn, err := net.DialTimeout("unix", socketPath, linkDialTimeout)
+	conn, err := daemonsock.Dial(socketPath)
 	if err != nil {
 		return false, err
 	}
@@ -247,8 +273,11 @@ func LinkX11Allowed(socketPath string, offer federation.StreamOpen, pinnedPeer, 
 		id = linkIdentity{peer: pinnedPeer, pinned: true, pair: pairID}
 	}
 	peer := id.peer
-	conn, err := net.DialTimeout("unix", LinkSocketPath(socketPath), linkDialTimeout)
+	conn, err := daemonsock.Dial(LinkSocketPath(socketPath))
 	if err != nil {
+		if !daemonsock.Absent(err) {
+			return err
+		}
 		return errors.New("the tuios daemon on this machine is not running")
 	}
 	defer func() { _ = conn.Close() }()

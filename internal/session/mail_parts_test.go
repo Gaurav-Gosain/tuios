@@ -57,7 +57,7 @@ func storedMessage(t *testing.T, d *Daemon, id uint64) AgentMessage {
 	t.Helper()
 	d.agents.mu.Lock()
 	defer d.agents.mu.Unlock()
-	m := d.agents.box("work").find(id)
+	m := d.agents.box(sidOf(d, "work")).find(id)
 	if m == nil {
 		t.Fatalf("no message %d in the ring", id)
 	}

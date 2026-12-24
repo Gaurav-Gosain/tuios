@@ -70,7 +70,9 @@ func ensureDaemon(tuios string) error {
 	if err := session.CheckSocketEnv(); err != nil {
 		return err
 	}
-	if session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if running {
 		return nil
 	}
 	out, err := exec.Command(tuios, "start-server").CombinedOutput()

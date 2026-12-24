@@ -5,13 +5,12 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const mailArchiveMaxBytes = 4 << 20
@@ -82,16 +81,17 @@ func (a *mailArchive) add(session string, gone []*AgentMessage) {
 
 func (a *mailArchive) drain() {
 	for {
+		a.wmu.Lock()
 		a.mu.Lock()
 		batch := a.pending
 		a.pending = nil
 		if len(batch) == 0 {
 			a.writing = false
 			a.mu.Unlock()
+			a.wmu.Unlock()
 			return
 		}
 		a.mu.Unlock()
-		a.wmu.Lock()
 		for len(batch) > 0 {
 			session := batch[0].session
 			var lines [][]byte
@@ -104,7 +104,7 @@ func (a *mailArchive) drain() {
 				}
 			}
 			if err := a.write(session, lines); err != nil {
-				log.Printf("Mail archive: session %s: %v", session, err)
+				logPrintf("Mail archive: session %s: %v", session, err)
 			}
 			batch = rest
 		}
@@ -165,7 +165,7 @@ func appendFile(path string, b []byte) error {
 
 func (a *mailArchive) forget(session string) {
 	a.mu.Lock()
-	a.pending = slices.DeleteFunc(a.pending, func(l archiveLine) bool { return l.session == session })
+	a.pending = sortx.DeleteFunc(a.pending, func(l archiveLine) bool { return l.session == session })
 	a.mu.Unlock()
 	a.wmu.Lock()
 	defer a.wmu.Unlock()
@@ -175,12 +175,12 @@ func (a *mailArchive) forget(session string) {
 	}
 	for _, p := range []string{path, path + ".1"} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("Mail archive: remove %s: %v", p, err)
+			logPrintf("Mail archive: remove %s: %v", p, err)
 		}
 	}
 }
 
-func (a *mailArchive) rename(old, name string) {
+func (a *mailArchive) renameLocked(old, name string) {
 	a.mu.Lock()
 	for i := range a.pending {
 		if a.pending[i].session == old {
@@ -188,8 +188,6 @@ func (a *mailArchive) rename(old, name string) {
 		}
 	}
 	a.mu.Unlock()
-	a.wmu.Lock()
-	defer a.wmu.Unlock()
 	from, err1 := a.path(old)
 	to, err2 := a.path(name)
 	if err1 != nil || err2 != nil {
@@ -197,7 +195,7 @@ func (a *mailArchive) rename(old, name string) {
 	}
 	for _, sfx := range []string{"", ".1"} {
 		if err := os.Rename(from+sfx, to+sfx); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("Mail archive: rename %s: %v", from+sfx, err)
+			logPrintf("Mail archive: rename %s: %v", from+sfx, err)
 		}
 	}
 }
@@ -259,4 +257,8 @@ func (mb *agentMailbox) noteEvictedThreads(gone []*AgentMessage) {
 // SetMailArchive applies [agents.mail] archive.
 func (d *Daemon) SetMailArchive(on bool) {
 	d.agents.archive.setOn(on)
+	d.log.setMail(on)
+	if !on {
+		removeCopies(ResurrectionArchiveDir(), "messages.log.", ".bak")
+	}
 }

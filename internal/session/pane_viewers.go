@@ -18,6 +18,8 @@ type sessionViewers struct {
 	by    map[string]ViewerReport
 	panes map[string]string
 	focus map[string]string
+
+	tuiKitty, tuiSixel bool
 }
 
 func (s *Session) addViewer(holder, window string, r ViewerReport) {
@@ -37,8 +39,8 @@ func (s *Session) addViewer(holder, window string, r ViewerReport) {
 
 func (s *Session) removeViewer(holder string) {
 	s.viewers.mu.Lock()
-	defer s.viewers.mu.Unlock()
 	if _, ok := s.viewers.by[holder]; !ok {
+		s.viewers.mu.Unlock()
 		return
 	}
 	delete(s.viewers.by, holder)
@@ -49,6 +51,14 @@ func (s *Session) removeViewer(holder string) {
 			break
 		}
 	}
+	s.viewers.mu.Unlock()
+	s.applyViewers()
+}
+
+func (s *Session) noteTUIGraphics(kitty, sixel bool) {
+	s.viewers.mu.Lock()
+	s.viewers.tuiKitty, s.viewers.tuiSixel = kitty, sixel
+	s.viewers.mu.Unlock()
 }
 
 func (s *Session) rexBlocksOf(window string) []string {
@@ -64,10 +74,22 @@ func (s *Session) rexBlocksOf(window string) []string {
 }
 
 func (s *Session) applyViewers() {
-	if s.tuiClients.Load() > 0 {
+	tui := s.tuiClients.Load() > 0
+	s.viewers.mu.Lock()
+	kitty, sixel := false, false
+	if tui {
+		kitty, sixel = s.viewers.tuiKitty, s.viewers.tuiSixel
+	}
+	for _, r := range s.viewers.by {
+		kitty = kitty || r.Kitty
+		sixel = sixel || r.Sixel
+	}
+	if tui {
+		s.viewers.mu.Unlock()
+		s.SetKittyAdvertised(kitty)
+		s.SetSixelAdvertised(sixel || kitty)
 		return
 	}
-	s.viewers.mu.Lock()
 	if len(s.viewers.order) == 0 {
 		s.viewers.mu.Unlock()
 		return
@@ -78,11 +100,6 @@ func (s *Session) applyViewers() {
 			newest = r
 			break
 		}
-	}
-	kitty, sixel := false, false
-	for _, r := range s.viewers.by {
-		kitty = kitty || r.Kitty
-		sixel = sixel || r.Sixel
 	}
 	s.viewers.mu.Unlock()
 	s.applyReportColors(newest.Bg, newest.Fg, newest.Palette)
@@ -101,9 +118,7 @@ func (s *Session) noteTUIClients(n int) {
 	for _, p := range ptys {
 		p.setNoClients(n == 0)
 	}
-	if n == 0 {
-		s.applyViewers()
-	}
+	s.applyViewers()
 }
 
 func (d *Daemon) verbReportViewer(cs *connState, params json.RawMessage) (any, *verbError) {

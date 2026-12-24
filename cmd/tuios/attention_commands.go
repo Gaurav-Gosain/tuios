@@ -14,34 +14,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
-type attentionRow struct {
-	ID              string   `json:"id"`
-	Kind            string   `json:"kind"`
-	Host            string   `json:"host"`
-	Session         string   `json:"session"`
-	Window          string   `json:"window"`
-	Workspace       int      `json:"workspace"`
-	Harness         string   `json:"harness"`
-	Name            string   `json:"name"`
-	Summary         string   `json:"summary"`
-	RiskyFlags      []string `json:"risky_flags"`
-	Since           int64    `json:"since"`
-	Thread          uint64   `json:"thread"`
-	Count           int      `json:"count"`
-	Seen            int      `json:"seen"`
-	RequestID       string   `json:"request_id"`
-	Options         []string `json:"options"`
-	Stale           bool     `json:"stale"`
-	SeenAt          int64    `json:"seen_at"`
-	HeldFor         string   `json:"held_for"`
-	HeldID          uint64   `json:"held_id"`
-	ForHost         string   `json:"for_host"`
-	SnoozedUntil    int64    `json:"snoozed_until"`
-	WithParentUntil int64    `json:"with_parent_until"`
-}
+type attentionRow = session.AttentionItem
 
 const attentionHeldNote = "held: answer in the Inbox"
 
@@ -124,7 +101,8 @@ func printAttentionList(w io.Writer, raw json.RawMessage, now time.Time) error {
 		title := attentionGroupTitle(it.Kind)
 		if it.SnoozedUntil != 0 {
 			title = "Snoozed"
-		} else if it.WithParentUntil == 0 {
+		}
+		if it.NeedsYou() {
 			waiting++
 		}
 		if title != heading {
@@ -171,9 +149,19 @@ func printAttentionList(w io.Writer, raw json.RawMessage, now time.Time) error {
 			for i, o := range it.Options {
 				opts[i] = strconv.Itoa(i+1) + " " + plainLine(o)
 			}
-			fmt.Fprintf(w, "  (%s; answer in the Inbox)", strings.Join(opts, ", "))
+			where := "answer in the Inbox"
+			if it.Access != nil {
+				where = "answer in the dialog that tuios opens"
+			}
+			fmt.Fprintf(w, "  (%s; %s)", strings.Join(opts, ", "), where)
 		case it.RequestID != "":
 			fmt.Fprintf(w, "  (%s)", attentionHeldNote)
+		}
+		if it.TrustOffer != nil && it.TrustOffer.Repo != "" && it.Host == "" {
+			fmt.Fprintf(w, "  [trust every work folder of %s: tuios trusted-repos add %s]", plainLine(it.TrustOffer.Name), shquote.Word(plainLine(it.TrustOffer.Repo)))
+		}
+		if it.LeadOffer != "" && it.Parent != nil && it.Host == "" {
+			fmt.Fprintf(w, "  [let %s answer these: tuios set-lead-answers -w %s --allow startup --add]", plainLine(it.LeadOffer), shortWindowID(it.Parent.Window))
 		}
 		if it.SnoozedUntil != 0 {
 			fmt.Fprintf(w, "  [%s]", snoozedUntilWords(it.SnoozedUntil, now))
@@ -191,7 +179,7 @@ func printAttentionList(w io.Writer, raw json.RawMessage, now time.Time) error {
 		}
 		fmt.Fprintln(w)
 	}
-	fmt.Fprintf(w, "\n%d waiting. Open the agents view with the prefix key then i, or jump to the oldest with the prefix key then o.\n", waiting)
+	fmt.Fprintf(w, "\n%d need you, %d to read. Press the prefix key then i to open the agents view. Press the prefix key then o to jump.\n", waiting, len(res.Items)-waiting)
 	return nil
 }
 

@@ -135,6 +135,8 @@ type transferJob struct {
 	limiter          rateLimiter
 	ranges           map[string][]*byteRange
 	noRanges         bool
+	relay            *TransferRelay
+	relayAsked       time.Time
 }
 
 type transferLink struct {
@@ -238,6 +240,8 @@ type transferManager struct {
 	order     []string
 	running   chan struct{}
 	journalMu sync.Mutex
+	dir       string
+	changed   func(TransferRow)
 }
 
 func newTransferManager(d *Daemon, keep time.Duration) *transferManager {
@@ -274,13 +278,29 @@ func busyKey(host, path string) string {
 	return path
 }
 
+func (j *transferJob) nests() bool { return j.opts.Place == "auto" || j.opts.Place == "into" }
+
+func (j *transferJob) clashes(other *transferJob) bool {
+	if j.dst.Path == "" || j.dst.Host != other.dst.Host {
+		return false
+	}
+	key, name := busyKey(j.dst.Host, j.dst.Path), transferName(j.src.Path)
+	if target := other.getTarget(); target != "" {
+		target = busyKey(other.dst.Host, target)
+		return target == key || j.nests() && target == busyKey(j.dst.Host, joinRemote(j.dst.Path, name))
+	}
+	if other.dst.Path == "" || busyKey(other.dst.Host, other.dst.Path) != key {
+		return false
+	}
+	return !j.nests() || !other.nests() || name == transferName(other.src.Path)
+}
+
 func (m *transferManager) start(src, dst Endpoint, o transferOptions) (*transferJob, error) {
 	j := newJob(newTransferID(), src, dst, o)
-	key := busyKey(dst.Host, dst.Path)
 	m.mu.Lock()
 	for _, id := range m.order {
 		other := m.jobs[id]
-		if key != "" && other.dst.Host == dst.Host && (busyKey(other.dst.Host, other.dst.Path) == key || busyKey(other.dst.Host, other.getTarget()) == key) && !transferEnded(other.getState()) {
+		if !transferEnded(other.getState()) && j.clashes(other) {
 			m.mu.Unlock()
 			return nil, errfmt.Errorf("%w: copy %s writes %s", errTransferBusy, other.id, dst)
 		}
@@ -634,15 +654,15 @@ func (m *transferManager) resolveTarget(ctx context.Context, j *transferJob, dst
 			return "", permanent(ErrVerbInvalidParams, "a folder cannot be copied into itself: "+j.dst.String())
 		}
 	}
+	key := busyKey(j.dst.Host, target)
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	for _, id := range m.order {
 		o := m.jobs[id]
-		if o != j && o.dst.Host == j.dst.Host && o.getTarget() == target && !transferEnded(o.getState()) {
-			m.mu.Unlock()
+		if o != j && o.dst.Host == j.dst.Host && !transferEnded(o.getState()) && busyKey(o.dst.Host, o.getTarget()) == key {
 			return "", permanent(ErrVerbBusy, "another copy writes "+target+" now: "+o.id)
 		}
 	}
-	m.mu.Unlock()
 	j.set(func(j *transferJob) { j.target = target })
 	return target, nil
 }
@@ -1641,6 +1661,9 @@ type TransferRow struct {
 	// session.
 	Pane        string `json:"pane,omitempty"`
 	PaneSession string `json:"pane_session,omitempty"`
+	// Relay is set while the copy is slow and Tailscale says that a relay
+	// carries it. A copy that ended keeps what it had.
+	Relay *TransferRelay `json:"relay,omitempty"`
 }
 
 func (j *transferJob) row() TransferRow {
@@ -1655,7 +1678,7 @@ func (j *transferJob) row() TransferRow {
 		Skipped: j.skippedCount, SkippedItems: j.skipped, Denied: j.denied,
 		Same: j.same, ConflictsSkipped: j.conflictsSkipped, ConflictsLeft: j.conflictsLeft,
 		ConflictCount: len(j.pending), FailedFiles: j.failedFiles,
-		Pane: j.opts.Pane, PaneSession: j.opts.PaneSession,
+		Pane: j.opts.Pane, PaneSession: j.opts.PaneSession, Relay: j.relay,
 	}
 	if j.isDir {
 		r.Kind = "dir"
@@ -1963,6 +1986,71 @@ func (d *Daemon) transferJobFor(cs *connState, id string) (*transferJob, *verbEr
 	return j, nil
 }
 
+func (m *transferManager) control(j *transferJob, op string) {
+	j.mu.Lock()
+	state := j.state
+	switch op {
+	case "cancel", "pause":
+		switch {
+		case transferEnded(state):
+			j.mu.Unlock()
+			return
+		case j.cancel != nil:
+			j.stop = transferStop(op)
+			j.cancel()
+		case op == "cancel":
+			j.to(transferCancelled)
+			j.ended = time.Now()
+			j.mu.Unlock()
+			go m.abortParts(j)
+			select {
+			case j.wake <- struct{}{}:
+			default:
+			}
+			m.note(j, false)
+			return
+		default:
+			j.to(transferPaused)
+		}
+	case "resume":
+		switch state {
+		case transferPaused, transferWaiting:
+			if state == transferPaused {
+				j.to(transferQueued)
+			}
+			select {
+			case j.wake <- struct{}{}:
+			default:
+			}
+		case transferFailed:
+			j.reopen()
+			j.ended = time.Time{}
+			j.errText, j.errCode = "", ""
+			j.restarts = 0
+			j.failedFiles = 0
+			go m.run(j)
+		}
+	}
+	j.mu.Unlock()
+	m.note(j, false)
+}
+
+func (j *transferJob) answer(rels []string, choice string, all bool) {
+	j.mu.Lock()
+	if all {
+		j.answerAll = choice
+	}
+	for _, rel := range rels {
+		j.answers[rel] = choice
+	}
+	j.pending = slices.DeleteFunc(slices.Clone(j.pending), func(it ConflictItem) bool { return all || j.answers[it.Rel] != "" })
+	j.mu.Unlock()
+	select {
+	case j.answered <- struct{}{}:
+	default:
+	}
+}
+
 func transferControl(op string) verbHandler {
 	return func(d *Daemon, cs *connState, params json.RawMessage) (any, *verbError) {
 		var p struct {
@@ -1975,53 +2063,7 @@ func transferControl(op string) verbHandler {
 		if verr != nil {
 			return nil, verr
 		}
-		j.mu.Lock()
-		state := j.state
-		switch op {
-		case "cancel", "pause":
-			switch state {
-			case transferDone, transferFailed, transferCancelled:
-				j.mu.Unlock()
-				return j.row(), nil
-			}
-			if j.cancel != nil {
-				j.stop = transferStop(op)
-				j.cancel()
-			} else if op == "cancel" {
-				j.to(transferCancelled)
-				j.ended = time.Now()
-				j.mu.Unlock()
-				go d.transfers.abortParts(j)
-				select {
-				case j.wake <- struct{}{}:
-				default:
-				}
-				d.transfers.note(j, false)
-				return j.row(), nil
-			} else {
-				j.to(transferPaused)
-			}
-		case "resume":
-			switch state {
-			case transferPaused, transferWaiting:
-				if state == transferPaused {
-					j.to(transferQueued)
-				}
-				select {
-				case j.wake <- struct{}{}:
-				default:
-				}
-			case transferFailed:
-				j.reopen()
-				j.ended = time.Time{}
-				j.errText, j.errCode = "", ""
-				j.restarts = 0
-				j.failedFiles = 0
-				go d.transfers.run(j)
-			}
-		}
-		j.mu.Unlock()
-		d.transfers.note(j, false)
+		d.transfers.control(j, op)
 		return j.row(), nil
 	}
 }
@@ -2052,18 +2094,7 @@ func (d *Daemon) verbTransferAnswer(cs *connState, params json.RawMessage) (any,
 	if verr != nil {
 		return nil, verr
 	}
-	j.mu.Lock()
-	if p.All {
-		j.answerAll = p.Choice
-	}
-	for _, rel := range p.Rels {
-		j.answers[rel] = p.Choice
-	}
-	j.mu.Unlock()
-	select {
-	case j.answered <- struct{}{}:
-	default:
-	}
+	j.answer(p.Rels, p.Choice, p.All)
 	LogBasic("Transfer %s: %s for %d files (all %v)", j.id, p.Choice, len(p.Rels), p.All)
 	return j.row(), nil
 }
@@ -2090,96 +2121,13 @@ func (d *Daemon) verbTransferClear(cs *connState, params json.RawMessage) (any, 
 }
 
 func transferVerbs() map[string]verbEntry {
-	endpoint := func(name, what string) verbParam {
-		return verbParam{Name: name, Type: "object", Required: true}
-	}
-	rowReturn := []verbParam{
-		{Name: "id", Type: "string"},
-		{Name: "state", Type: "string", Accepted: []string{transferQueued, transferRunning, transferVerifying, transferWaiting, transferPaused, transferConflict, transferDone, transferFailed, transferCancelled}},
-		{Name: "size", Type: "int"},
-		{Name: "done", Type: "int"},
-		{Name: "wire", Type: "int"},
-		{Name: "rate", Type: "float"},
-		{Name: "eta_ms", Type: "int"},
-		{Name: "resumed_from", Type: "int"},
-		{Name: "verified", Type: "bool"},
-		{Name: "final", Type: "string"},
-		{Name: "same", Type: "int"},
-		{Name: "conflicts_skipped", Type: "int"},
-		{Name: "conflicts", Type: "[]object"},
-		{Name: "error", Type: "string"},
-	}
-	idParam := verbParam{Name: "id", Type: "string", Required: true}
-	return map[string]verbEntry{
-		"transfer-start": {
-			scope: scopeDeny,
-			link:  needRelay | needFiles,
-			params: []verbParam{
-				endpoint("src", "What to copy"),
-				endpoint("dst", "Where it goes: the full path of the copy, or with place a folder"),
-				{Name: "move", Type: "bool"},
-				{Name: "conflict", Type: "string", Accepted: []string{"replace", "keep-both", "merge", "skip", "ask", "fail"}, Default: "fail"},
-				{Name: "each", Type: "string", Accepted: []string{"replace", "keep-both", "skip", "ask"}},
-				{Name: "place", Type: "string", Accepted: []string{"auto", "into", "contents"}},
-				{Name: "perms", Type: "bool", Default: "true"},
-				{Name: "times", Type: "bool", Default: "true"},
-				{Name: "compress", Type: "bool", Default: "true"},
-				{Name: "rate_limit", Type: "int", Default: "0"},
-				{Name: "keep_from", Type: "bool", Default: "true"},
-			},
-			returns: rowReturn,
-			handler: (*Daemon).verbTransferStart,
-		},
-		"transfer-list": {
-			scope:  scopeDeny,
-			link:   needRelay | needFiles,
-			params: []verbParam{{Name: "id", Type: "string"}},
-			returns: []verbParam{
-				{Name: "transfers", Type: "[]object"},
-				{Name: "active", Type: "int"},
-			},
-			handler: (*Daemon).verbTransferList,
-		},
-		"transfer-cancel": {
-			scope:   scopeDeny,
-			link:    needRelay | needFiles,
-			params:  []verbParam{idParam},
-			returns: rowReturn,
-			handler: transferControl("cancel"),
-		},
-		"transfer-pause": {
-			scope:   scopeDeny,
-			link:    needRelay | needFiles,
-			params:  []verbParam{idParam},
-			returns: rowReturn,
-			handler: transferControl("pause"),
-		},
-		"transfer-resume": {
-			scope:   scopeDeny,
-			link:    needRelay | needFiles,
-			params:  []verbParam{idParam},
-			returns: rowReturn,
-			handler: transferControl("resume"),
-		},
-		"transfer-answer": {
-			scope: scopeDeny,
-			link:  needRelay | needFiles,
-			params: []verbParam{
-				idParam,
-				{Name: "choice", Type: "string", Required: true, Accepted: []string{"replace", "keep-both", "skip"}},
-				{Name: "rel", Type: "string"},
-				{Name: "rels", Type: "[]string"},
-				{Name: "all", Type: "bool"},
-			},
-			returns: rowReturn,
-			handler: (*Daemon).verbTransferAnswer,
-		},
-		"transfer-clear": {
-			scope:   scopeDeny,
-			link:    needRelay | needFiles,
-			params:  []verbParam{{Name: "ids", Type: "[]string"}},
-			returns: []verbParam{{Name: "cleared", Type: "int"}},
-			handler: (*Daemon).verbTransferClear,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "transfer-start", scope: scopeDeny, link: needRelay | needFiles, params: "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true", returns: "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error", handler: (*Daemon).verbTransferStart},
+		{name: "transfer-list", scope: scopeDeny, link: needRelay | needFiles, params: "id", returns: "transfers:[]object;active:int", handler: (*Daemon).verbTransferList},
+		{name: "transfer-cancel", scope: scopeDeny, link: needRelay | needFiles, params: "*id", returns: "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error", handler: transferControl("cancel")},
+		{name: "transfer-pause", scope: scopeDeny, link: needRelay | needFiles, params: "*id", returns: "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error", handler: transferControl("pause")},
+		{name: "transfer-resume", scope: scopeDeny, link: needRelay | needFiles, params: "*id", returns: "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error", handler: transferControl("resume")},
+		{name: "transfer-answer", scope: scopeDeny, link: needRelay | needFiles, params: "*id;*choice{replace|keep-both|skip};rel;rels:[]string;all:bool", returns: "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error", handler: (*Daemon).verbTransferAnswer},
+		{name: "transfer-clear", scope: scopeDeny, link: needRelay | needFiles, params: "ids:[]string", returns: "cleared:int", handler: (*Daemon).verbTransferClear},
+	})
 }

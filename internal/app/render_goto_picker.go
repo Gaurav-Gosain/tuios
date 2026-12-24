@@ -55,7 +55,7 @@ func (m *OS) renderGotoPicker() (string, overlay.Geometry, []overlayRowHit) {
 			}
 			pal := m.overlayUI()
 			ask := "Delete session " + printableTitle(gotoRowLabel(g.killing)) + "? y yes, n no"
-			return []string{overlay.Style(pal.Surface).Foreground(pal.Warning).Render(overlay.Truncate(ask, width))}
+			return []string{overlay.Text(pal.Surface, pal.Warning, overlay.Truncate(ask, width))}
 		},
 		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
 			return m.gotoPickerRow(rows[i], selected, rowBg, pal, width)
@@ -78,32 +78,32 @@ func (m *OS) gotoPickerRow(r gotoRow, selected bool, rowBg color.Color, pal chro
 	if selected {
 		labelColor = pal.Fg
 	}
-	left := overlay.Style(rowBg).Foreground(tagColor).Render(tag+strings.Repeat(" ", gotoTagWidth-len(tag))) +
-		overlay.Style(rowBg).Foreground(labelColor).Bold(selected).Render(printableTitle(gotoRowLabel(r)))
+	left := overlay.Text(rowBg, tagColor, tag+strings.Repeat(" ", gotoTagWidth-len(tag))) +
+		overlay.BoldText(rowBg, labelColor, selected, printableTitle(gotoRowLabel(r)))
 	if r.kind == gotoSession && r.space != "" {
-		left += overlay.Style(rowBg).Foreground(pal.FgMute).Render(" [space: " + printableTitle(r.space) + "]")
+		left += overlay.Text(rowBg, pal.FgMute, " [space: "+printableTitle(r.space)+"]")
 	}
 	if r.kind == gotoSession && r.node.Note != "" {
-		left += overlay.Style(rowBg).Foreground(pal.FgMute).Render("  " + printableTitle(r.node.Note))
+		left += overlay.Text(rowBg, pal.FgMute, "  "+printableTitle(r.node.Note))
 	}
 
 	var right string
 	switch r.kind {
 	case gotoAgent:
-		words := agentRowStateWords(sidebarAgentEntry{State: r.state, AgentKind: r.agentKind})
+		words := agentRowStateWords(sidebarAgentEntry{State: r.state, AgentKind: r.agentKind, WaitsOn: r.waitsOn})
 		if r.message != "" {
 			words += ": " + printableTitle(r.message)
 		}
-		right = overlay.Style(rowBg).Foreground(pal.FgMute).Render(overlay.Truncate(words, max(width/3, 8)))
+		right = overlay.Text(rowBg, pal.FgMute, overlay.Truncate(words, max(width/3, 8)))
 		if glyph, glyphColor := agentMark(r.state, r.doneSeen, r.subagents, pal); glyph != "" {
-			right += overlay.Style(rowBg).Foreground(glyphColor).Bold(r.needsYou()).Render(" " + glyph)
+			right += overlay.BoldText(rowBg, glyphColor, r.needsYou(), " "+glyph)
 		}
 	case gotoSession, gotoWorkspace:
-		right = overlay.Style(rowBg).Foreground(pal.FgMute).Render(plural.Count(r.panes, "pane"))
+		right = overlay.Text(rowBg, pal.FgMute, plural.Count(r.panes, "pane"))
 	case gotoPane:
 		return m.gotoPaneRow(r, selected, left, rowBg, pal, width)
 	}
-	right += overlay.Style(rowBg).Render("  ") + gotoCurrentCell(r, rowBg, pal)
+	right += overlay.PlainText(rowBg, "  ") + gotoCurrentCell(r, rowBg, pal)
 	return listRowSpans(width, listRowMarker(selected), left, right, rowBg, pal)
 }
 
@@ -111,9 +111,9 @@ const gotoCurrentWord = "current"
 
 func gotoCurrentCell(r gotoRow, rowBg color.Color, pal chromekit.Palette) string {
 	if r.current {
-		return overlay.Style(rowBg).Foreground(pal.Success).Render(gotoCurrentWord)
+		return overlay.Text(rowBg, pal.Success, gotoCurrentWord)
 	}
-	return overlay.Style(rowBg).Render(strings.Repeat(" ", len(gotoCurrentWord)))
+	return overlay.PlainText(rowBg, strings.Repeat(" ", len(gotoCurrentWord)))
 }
 
 const gotoDirMin = 10
@@ -125,8 +125,8 @@ func (m *OS) gotoPaneRow(r gotoRow, selected bool, left string, rowBg color.Colo
 	if r.dir != "" {
 		room := width - lipgloss.Width(marker) - lipgloss.Width(left) - 2 - len(gotoCurrentWord) - 2
 		if room >= gotoDirMin {
-			right = overlay.Style(rowBg).Foreground(pal.FgMute).Render(shortenMiddle(printableTitle(r.dir), room)) +
-				overlay.Style(rowBg).Render("  ") + current
+			right = overlay.Text(rowBg, pal.FgMute, shortenMiddle(printableTitle(r.dir), room)) +
+				overlay.PlainText(rowBg, "  ") + current
 		}
 	}
 	return listRowSpans(width, marker, left, right, rowBg, pal)

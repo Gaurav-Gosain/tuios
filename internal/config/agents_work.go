@@ -137,14 +137,44 @@ type MailConfig struct {
 	// minutes with no answer. False sends it to the Inbox at once. Unset
 	// means true.
 	QuestionsToParent *bool `toml:"questions_to_parent,omitempty"`
+	// AllowCommands makes start-agent pass a rule for that one session to a
+	// harness that takes one, so the agent reads its own mail and sends mail
+	// without a question. Unset means true.
+	AllowCommands *bool `toml:"allow_commands,omitempty"`
 	// Archive keeps the direct mail a session's ring drops in a file in the
 	// state folder, until the session ends. Unset means true.
 	Archive *bool `toml:"archive,omitempty"`
+	// News says which agent gets mail when an agent that it started
+	// finishes, stops, goes silent or ends: parent, root (the parent and the
+	// first agent of the chain) or off. Empty means parent.
+	News string `toml:"news,omitempty"`
+}
+
+// The values of agents.mail.news and of start-agent --news.
+const (
+	AgentNewsParent = "parent"
+	AgentNewsRoot   = "root"
+	AgentNewsOff    = "off"
+)
+
+// AgentNewsModes lists the values of agents.mail.news.
+var AgentNewsModes = []string{AgentNewsParent, AgentNewsRoot, AgentNewsOff}
+
+// NewsMode is News with its default applied.
+func (c MailConfig) NewsMode() string {
+	if m := strings.ToLower(strings.TrimSpace(c.News)); slices.Contains(AgentNewsModes, m) {
+		return m
+	}
+	return AgentNewsParent
 }
 
 // WakeOn reports whether an idle agent is told about its mail. It is unless
 // the file says wake = false.
 func (c MailConfig) WakeOn() bool { return c.Wake == nil || *c.Wake }
+
+// AllowCommandsOn reports whether a started agent may use its mail without a
+// question of its harness. It may unless the file says allow_commands = false.
+func (c MailConfig) AllowCommandsOn() bool { return c.AllowCommands == nil || *c.AllowCommands }
 
 // ArchiveOn reports whether the mail a ring drops is kept on disk. It is
 // unless the file says archive = false.
@@ -233,6 +263,9 @@ func validateAgentWork(cfg *UserConfig, result *ValidationResult) {
 			warn("agents", "silent_after", fmt.Sprintf("'%s' is not a duration such as 10m. tuios reads it as %s", cfg.Agents.SilentAfter, DefaultSilentAfter))
 		}
 	}
+	if n := strings.ToLower(strings.TrimSpace(cfg.Agents.Mail.News)); n != "" && n != cfg.Agents.Mail.NewsMode() {
+		warn("agents.mail", "news", fmt.Sprintf("'%s' is not a valid value (allowed: %s); read as %s", cfg.Agents.Mail.News, strings.Join(AgentNewsModes, ", "), AgentNewsParent))
+	}
 	if k := cfg.Agents.Checkpoints.Keep; k < 0 || k > MaxCheckpointKeep {
 		warn("agents.checkpoints", "keep", fmt.Sprintf("%d is outside 1 to %d, so it reads as %d", k, MaxCheckpointKeep, cfg.Agents.Checkpoints.KeepCount()))
 	}
@@ -281,6 +314,27 @@ func ParseAgentRestFold(v string) (d time.Duration, ok bool) {
 func checkAgentRestFold(v string) error {
 	if _, ok := ParseAgentRestFold(v); !ok {
 		return errfmt.Errorf("%q is not a duration such as 1h, or off", v)
+	}
+	return nil
+}
+
+// ParseDoneHold reads how long a completed turn keeps its done mark.
+// An invalid setting leaves the hold disabled.
+func ParseDoneHold(v string) (time.Duration, bool) {
+	v = strings.TrimSpace(v)
+	if v == "" || v == "0" || strings.EqualFold(v, "off") {
+		return 0, true
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < 0 {
+		return 0, false
+	}
+	return d, true
+}
+
+func checkDoneHold(v string) error {
+	if _, ok := ParseDoneHold(v); !ok {
+		return errfmt.Errorf("%q is not a valid duration. Use a duration such as 1h, off or 0", v)
 	}
 	return nil
 }

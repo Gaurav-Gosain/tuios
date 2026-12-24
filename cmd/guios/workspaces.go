@@ -167,28 +167,54 @@ func (a *App) stageBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 		if shown < 0.5 {
 			a.sidebarButtons(c, pal, bar, shown, s, false, false)
 		}
-		oneLine(c, a.railTitle(s, false), fsTitle, wSemibold).TextColor(pal.text).Shrink(0).MaxWidth(280)
-		ui.Text(c, machineName(h)).FontSize(fsBody).TextColor(pal.textFaint).SingleLine().Shrink(0)
-		if g := sessionGit(s); g != nil {
-			if b := branchName(g); b != "" {
-				ui.Row(c.Key("stage-branch")).Gap(5).AlignItems(ui.Center).MinWidth(0).Shrink(1).Margin(0, 0, 0, 4).Children(func() {
-					ui.Icon(c, branchIcon).Size(12, 12).TextColor(pal.textFaint).Shrink(0)
-					oneLine(c, b, fsBody, 0).TextColor(pal.textFaint)
-				})
+		room := max(0, a.side.rowW-a.chrome.headerPad-a.cornerW(true)-2*sp2)
+		tabs := float32(12)
+		for _, ws := range s.Workspaces {
+			tabs += 16 + min(96, natural(c, workspaceName(ws), fsSmall, wSemibold)) + 5 + 6 + 2
+			if ws.Minimized > 0 {
+				tabs += 5 + natural(c, "−"+strconv.Itoa(ws.Minimized), fsSmall, 0)
 			}
 		}
-		ui.Spacer(c)
-		a.workspaceTabs(c, pal, s)
+		if freeWorkspace(s) > 0 {
+			tabs += 28
+		}
+		title := a.railTitle(s, false)
+		machine := machineName(h)
+		branch := ""
+		if g := sessionGit(s); g != nil {
+			branch = branchName(g)
+		}
+		need := min(titleKeep, natural(c, title, fsTitle, wSemibold)) + sp2 + natural(c, machine, fsBody, 0)
+		if branch != "" {
+			need += sp2 + 21 + natural(c, branch, fsBody, 0)
+		}
+		ui.Row(c.Key("stage-title")).Grow(1).Basis(0).MinWidth(0).ClipX().AlignItems(ui.Center).Gap(sp2).Children(func() {
+			if room-tabs < titleLeast {
+				return
+			}
+			oneLine(c, title, fsTitle, wSemibold).TextColor(pal.text).MaxWidth(280)
+			if room-tabs < need {
+				return
+			}
+			ui.Text(c, machine).FontSize(fsBody).TextColor(pal.textFaint).SingleLine().Shrink(0)
+			if branch != "" {
+				ui.Row(c.Key("stage-branch")).Gap(5).AlignItems(ui.Center).Shrink(0).Margin(0, 0, 0, 4).Children(func() {
+					ui.Icon(c, branchIcon).Size(12, 12).TextColor(pal.textFaint)
+					oneLine(c, branch, fsBody, 0).TextColor(pal.textFaint)
+				})
+			}
+		})
+		a.workspaceTabs(c, pal, s, room)
 		a.showRightButton(c, pal)
 		a.controlsRoom(c, 0)
 	})
 }
 
-func (a *App) workspaceTabs(c *ui.Context, pal *palette, s *proto.Session) {
+func (a *App) workspaceTabs(c *ui.Context, pal *palette, s *proto.Session, room float32) {
 	if len(s.Workspaces) == 0 {
 		return
 	}
-	ui.Row(c.Key("ws-tabs")).Height(30).Padding(0, 3).Gap(2).Radius(rControl).Background(pal.chip).AlignItems(ui.Center).Shrink(0).Margin(0, 6, 0, 0).Children(func() {
+	ui.ScrollHorizontal(c.Key("ws-tabs")).MaxWidth(max(0, room-6)).Height(30).Padding(0, 3).Gap(2).Radius(rControl).Background(pal.chip).AlignItems(ui.Center).Shrink(0).Margin(0, 6, 0, 0).Children(func() {
 		for _, w := range s.Workspaces {
 			a.workspacePill(c, pal, s, w)
 		}
@@ -224,7 +250,7 @@ func (a *App) newWorkspaceButton(c *ui.Context, pal *palette, s *proto.Session) 
 func (a *App) workspacePill(c *ui.Context, pal *palette, s *proto.Session, w proto.Workspace) {
 	cur := w.N == s.Workspace
 	sid, n := s.ID, w.N
-	pill := ui.Row(c.Key("ws-"+strconv.Itoa(w.N))).Height(24).MinWidth(28).Padding(0, 8).Gap(5).Radius(rRow).AlignItems(ui.Center).Justify(ui.Center)
+	pill := ui.Row(c.Key("ws-"+strconv.Itoa(w.N))).Shrink(0).Height(24).MinWidth(28).Padding(0, 8).Gap(5).Radius(rRow).AlignItems(ui.Center).Justify(ui.Center)
 	over := false
 	if d, ok := ui.DragOver[paneDrag](pill); ok && d.session == sid && !cur {
 		over = true

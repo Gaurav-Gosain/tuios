@@ -70,7 +70,7 @@ cut text, empty charts and boxes that do not line up.`,
 	cmd.Flags().IntVar(&o.height, "height", 0, "Height in cells (default: the rows the document takes)")
 	cmd.Flags().StringVar(&o.state, "state", "", "A JSON object to use as the document's state")
 	cmd.Flags().StringVar(&o.tab, "tab", "", "Open the tab with this id")
-	cmd.Flags().BoolVarP(&o.styled, "ansi", "e", false, "Keep the colours and styles as ANSI escape codes, as capture-pane --ansi does")
+	cmd.Flags().BoolVarP(&o.styled, "ansi", "e", false, "Keep the colors and styles as ANSI escape codes, as capture-pane --ansi does")
 	cmd.Flags().BoolVar(&o.ascii, "ascii", false, "Draw with ASCII characters only")
 	cmd.Flags().BoolVar(&o.popup, "popup", false, "Draw it as a popup: view.placement reads popup")
 	return cmd

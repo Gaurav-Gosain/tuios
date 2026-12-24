@@ -12,20 +12,27 @@ import (
 func openBackgrounds(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	openSettings(t, term)
-	if err := term.SendKeys("]"); err != nil {
-		t.Fatalf("next tab: %v", err)
+	for range 2 {
+		if err := term.SendKeys("]"); err != nil {
+			t.Fatalf("next tab: %v", err)
+		}
 	}
 	if err := term.WaitForText("All surfaces", uiTimeout); err != nil {
 		t.Fatalf("the Backgrounds tab did not open: %v\n%s", err, term.Snapshot())
 	}
 }
 
+func waitColourPicker(t *testing.T, term *tuitest.Terminal, title string) {
+	t.Helper()
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return screenHas(s, title, "hex") }, uiTimeout); err != nil {
+		t.Fatalf("the colour picker did not open on %q: %v\n%s", title, err, term.Snapshot())
+	}
+}
+
 func pickHex(t *testing.T, term *tuitest.Terminal, row, hex string) {
 	t.Helper()
 	clickSettingsRow(t, term, row)
-	if err := term.WaitForText(strings.ToLower(row), uiTimeout); err != nil {
-		t.Fatalf("the colour picker did not open on %q: %v\n%s", row, err, term.Snapshot())
-	}
+	waitColourPicker(t, term, row)
 	if err := term.SendKeys(tuitest.Tab); err != nil {
 		t.Fatalf("tab to the hex field: %v", err)
 	}

@@ -611,3 +611,129 @@ func TestEndedConversationResumes(t *testing.T) {
 	}
 	writeReviewArtifact(t, "ended-conversations.txt", log.String())
 }
+
+func TestResumeKilledAgentInPlace(t *testing.T) {
+	testResumeKilledAgent(t, false)
+}
+
+func TestResumeKilledAgentAfterUpgrade(t *testing.T) {
+	requireReal(t, "live upgrade execs a new binary")
+	testResumeKilledAgent(t, true)
+}
+
+func testResumeKilledAgent(t *testing.T, upgrade bool) {
+	t.Helper()
+	base := t.TempDir()
+	killDaemon(t, base)
+	script := `#!/bin/sh
+echo "started $*"
+if [ "$1" != --resume ]; then
+ while [ ! -f crash ]; do sleep .05; done
+ kill -KILL $$
+fi
+sleep 600
+`
+	if err := os.WriteFile(filepath.Join(base, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", base+string(os.PathListSeparator)+agentFreePath("/usr/bin", "/bin"))
+	writeConfig(t, base, "[daemon]\nagent_detect_seconds = 1\n[agents.mail]\nallow_commands = false\n")
+	const sess = "crashed"
+	mustCLI(t, base, "new", sess, "--detach")
+	out, _ := tuiosCLI(t, base, "start-agent", "claude --model sonnet", "-s", sess, "--name", "worker", "--focus", "--cwd", base, "--ready-timeout", "500", "--json")
+	var started struct {
+		ID string `json:"window_id"`
+	}
+	if json.Unmarshal([]byte(out), &started) != nil || started.ID == "" {
+		t.Fatal(out)
+	}
+	id := started.ID
+	mustCLI(t, base, "set-agent-state", "-s", sess, "-w", id, "working", "--harness", "claude-code", "--agent-session-id", "abc-123")
+	wait := func(args []string, want ...string) {
+		t.Helper()
+		deadline := time.Now().Add(uiTimeout)
+		for {
+			out, err := tuiosCLI(t, base, args...)
+			if err == nil && !slices.ContainsFunc(want, func(s string) bool { return !strings.Contains(out, s) }) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%v: want %v, got %s (%v)", args, want, out, err)
+			}
+			pause(t, "poll again", 100*time.Millisecond)
+		}
+	}
+	const command = "--resume abc-123 --model sonnet"
+	wait([]string{"resume-agent", "-s", sess, "-w", id, "--dry-run"}, command)
+	if upgrade {
+		if _, out, err := daemonUpgrade(t, base, copyTuios(t)); err != nil {
+			t.Fatalf("upgrade: %v\n%s", err, out)
+		}
+	}
+	term := startIn(t, base, startOpts{args: []string{"attach", sess}})
+	if err := term.WaitForText("--model sonnet", bootTimeout); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "crash"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	capture := []string{"capture-pane", "-s", sess, "-w", id}
+	wait(capture, "The agent was killed")
+	if err := term.WaitForText("The agent was killed", uiTimeout); err != nil {
+		t.Fatal(err)
+	}
+	saveFrame(t, term, "killed-agent")
+	wait([]string{"list-agents", "-s", sess, "--json"}, id, "ended", "exited")
+	wait([]string{"list-attention", "-s", sess, "--json"}, id, "resume", command)
+	mustCLI(t, base, "resume-agent", "-s", sess, "-w", id)
+	wait(capture, "started "+command)
+	if err := term.WaitForText("started "+command, uiTimeout); err != nil {
+		t.Fatal(err)
+	}
+	saveFrame(t, term, "resumed-agent")
+	if out, err := tuiosCLI(t, base, "resume-agent", "-s", sess, "-w", id); err == nil {
+		t.Fatalf("resumed a live agent twice: %s", out)
+	}
+	if out := mustCLI(t, base, "list-attention", "-s", sess, "--json"); strings.Contains(out, command) {
+		t.Fatalf("offer still open: %s", out)
+	}
+}
+
+func TestResumeKilledNewWindow(t *testing.T) {
+	for _, upgrade := range []bool{false, true} {
+		t.Run(fmt.Sprintf("upgrade=%t", upgrade), func(t *testing.T) {
+			if upgrade {
+				requireReal(t, "live upgrade execs a new binary")
+			}
+			base := t.TempDir()
+			killDaemon(t, base)
+			script := writeAgentScript(t, base, "probe", `#!/bin/sh
+echo "running $1"
+if [ "$1" = initial ]; then
+  read -r line
+  kill -KILL $$
+fi
+exec sleep 600
+`)
+			writeConfigPart(t, base, "harnesses/probe.toml", fmt.Sprintf(
+				"schema_version = 1\nid = 'probe'\ndisplay_name = 'Probe'\n[detect]\ncomm = ['probe']\n[resume]\nargv = [%q, '{session_id}']\n", script))
+			const sess = "crashed"
+			mustCLI(t, base, "new", sess, "--detach")
+			id := newPaneRunning(t, base, sess, "worker", script, "initial")
+			waitCapture(t, base, sess, id, "running initial")
+			mustCLI(t, base, "set-agent-state", "-s", sess, "-w", id, "working", "--harness", "probe", "--agent-session-id", "conv-123")
+			mustCLI(t, base, "send-text", "-s", sess, "-w", id, "stop\n")
+			mustCLI(t, base, "wait-for", "window-exit", "-s", sess, "-w", id)
+			if upgrade {
+				if _, out, err := daemonUpgrade(t, base, copyTuios(t)); err != nil {
+					t.Fatalf("upgrade: %v\n%s", err, out)
+				}
+			}
+			waitTextOf(t, "the Inbox did not offer the conversation", uiTimeout, func() string {
+				return mustCLI(t, base, "list-attention", "-s", sess, "--json")
+			}, func(out string) bool { return containsAll(out, id, "resume", "conv-123") })
+			mustCLI(t, base, "resume-agent", "-s", sess, "-w", id)
+			waitCapture(t, base, sess, id, "running conv-123")
+		})
+	}
+}

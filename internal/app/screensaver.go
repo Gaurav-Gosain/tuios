@@ -74,7 +74,7 @@ func screensaverRate(s *config.Settings) int {
 func (m *OS) handleScreensaverArm() tea.Cmd {
 	m.screensaver.armed = false
 	cfg := m.screensaverConfig()
-	if !cfg.IsEnabled() || m.screensaver.active {
+	if !cfg.IsEnabled() || m.screensaver.active || !m.Settings.MotionAllows(config.MotionBasic) {
 		return nil
 	}
 	delay := screensaverIdleDelay(cfg)
@@ -101,6 +101,10 @@ func (m *OS) handleScreensaverArm() tea.Cmd {
 // arguing with a direct instruction.
 func (m *OS) StartScreensaverNow() tea.Cmd {
 	if m.screensaver.active {
+		return nil
+	}
+	if !m.Settings.MotionAllows(config.MotionBasic) {
+		m.ShowNotification("Motion is off. The screen saver does not start.", "info", m.Settings.NotificationDuration)
 		return nil
 	}
 	if !m.startScreensaver(m.screensaverConfig()) {

@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -231,10 +234,17 @@ func dialTCP(ctx context.Context, addr string, cfg *tls.Config) (Conn, error) {
 	tc := tls.Client(nc, cfg)
 	if err := tc.HandshakeContext(ctx); err != nil {
 		_ = nc.Close()
+		if errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) {
+			return nil, fmt.Errorf("%w: %w", ErrDialRefused, err)
+		}
 		return nil, err
 	}
 	return newMuxConn(tc, tc, true), nil
 }
+
+// ErrDialRefused reports a server that closed a new TCP connection before the
+// TLS handshake ended, as a listener with too many waiting connections does.
+var ErrDialRefused = errors.New("trp: the server closed the new connection, so it may be busy")
 
 // FailureCache remembers hosts where QUIC failed. With a path it keeps the
 // list in a file, one "addr unix-seconds" line per host, so a new process

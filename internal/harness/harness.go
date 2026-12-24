@@ -49,6 +49,14 @@ func (r *Registry) BoxDraft(id string, tail, shown []string) (draft, known bool)
 	return r.Registry.BoxDraft(id, tail, shown)
 }
 
+// ReadBox is harness.Registry.ReadBox. A nil registry knows no harness.
+func (r *Registry) ReadBox(id string, tail, shown []string, below int) Box {
+	if r == nil {
+		return Box{}
+	}
+	return r.Registry.ReadBox(id, tail, shown, below)
+}
+
 // UserDir is where a user's own manifests live. It follows XDG, so a manifest
 // dropped there is picked up on the next daemon start with no rebuild.
 func UserDir() string {
@@ -77,6 +85,7 @@ type (
 	Transcript   = harness.Transcript
 	Launch       = harness.Launch
 	Answer       = harness.Answer
+	Box          = harness.Box
 )
 
 // The library constants tuios names.
@@ -86,6 +95,7 @@ const (
 	PromptKindAuth      = harness.PromptKindAuth
 	ActionApprove       = harness.ActionApprove
 	ActionApproveAlways = harness.ActionApproveAlways
+	ActionSkip          = harness.ActionSkip
 	ActionDeny          = harness.ActionDeny
 	ActionChoose        = harness.ActionChoose
 	ActionText          = harness.ActionText

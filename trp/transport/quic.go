@@ -75,7 +75,7 @@ func (q *quicConn) NativeDatagrams() bool {
 func (q *quicConn) Kind() Kind                         { return KindQUIC }
 func (q *quicConn) HandshakeComplete() <-chan struct{} { return q.c.HandshakeComplete() }
 func (q *quicConn) Used0RTT() bool                     { return q.c.ConnectionState().Used0RTT }
-func (q *quicConn) RTT() time.Duration                 { return q.c.ConnectionStats().SmoothedRTT }
+func (q *quicConn) RTT() time.Duration                 { return q.RTTStats().Smoothed }
 
 func (q *quicConn) LossStats() (sent, lost uint64) {
 	s := q.c.ConnectionStats()
@@ -83,8 +83,14 @@ func (q *quicConn) LossStats() (sent, lost uint64) {
 }
 
 func (q *quicConn) RTTStats() RTTStats {
-	s := q.c.ConnectionStats()
-	return RTTStats{Min: s.MinRTT, Smoothed: s.SmoothedRTT, Latest: s.LatestRTT}
+	return quicRTTStats(q.c.ConnectionStats())
+}
+
+func quicRTTStats(s quic.ConnectionStats) RTTStats {
+	if s.MinRTT == 100*time.Millisecond && s.MeanDeviation == 0 {
+		return RTTStats{Sent: s.PacketsSent, Lost: s.PacketsLost}
+	}
+	return RTTStats{Min: s.MinRTT, Smoothed: s.SmoothedRTT, Latest: s.LatestRTT, Sent: s.PacketsSent, Lost: s.PacketsLost}
 }
 func (q *quicConn) LocalAddr() net.Addr      { return q.c.LocalAddr() }
 func (q *quicConn) RemoteAddr() net.Addr     { return q.c.RemoteAddr() }

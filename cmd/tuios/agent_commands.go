@@ -73,6 +73,7 @@ type agentRow struct {
 	State      string        `json:"state"`
 	LastState  string        `json:"last_state"`
 	Reason     string        `json:"reason"`
+	WaitsOn    string        `json:"waits_on"`
 	LastHeard  int64         `json:"last_heard_at"`
 	Message    string        `json:"message"`
 	Source     string        `json:"source"`
@@ -145,9 +146,13 @@ func printAgentList(w io.Writer, raw json.RawMessage, all bool, on string) error
 		AllSessions bool       `json:"all_sessions"`
 		Select      string     `json:"select"`
 		Confirm     string     `json:"confirm"`
+		Memory      string     `json:"memory"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
+	}
+	if res.Memory != "" {
+		fmt.Fprintln(w, plainLine(res.Memory)+" A new agent can make the system stop one that runs.")
 	}
 	if len(res.Agents) == 0 && res.Select != "" {
 		fmt.Fprintf(w, "No pane matches the selector %q.\n", plainLine(res.Select))
@@ -186,8 +191,20 @@ func printAgentList(w io.Writer, raw json.RawMessage, all bool, on string) error
 			}
 		}
 		state := a.State
-		if a.Reason == "silent" && a.LastState == "working" {
-			state = "working (silent " + silentFor(a.LastHeard) + ")"
+		if state == "unknown" {
+			switch a.Reason {
+			case "silent":
+				state += " (no report for " + silentFor(a.LastHeard) + ")"
+			case "no_output":
+				state += " (no recent output)"
+			case "sign_in_pending":
+				state += " (checking sign-in)"
+			default:
+				state += " (no state evidence)"
+			}
+		}
+		if a.WaitsOn != "" {
+			state += " (waits on " + plainLine(a.WaitsOn) + ")"
 		}
 		if a.BlockedBy != "" {
 			state += " (" + plainLine(a.BlockedBy) + ")"
@@ -298,6 +315,7 @@ func runSendAgentMessage(sessionName, to, from, subject, text string, replyTo ui
 	if err != nil {
 		return reportVerbError(t.explain("send-agent-message", err), jsonOutput)
 	}
+	warnUnsaved(raw)
 	if jsonOutput {
 		return printVerbResultOn(t, raw, jsonOutput)
 	}
@@ -369,6 +387,8 @@ func queueAgentMessage(host, sess, window, from, subject, text string, replyTo u
 	}
 	var res struct {
 		Queued    bool   `json:"queued"`
+		Saved     bool   `json:"saved"`
+		Warning   string `json:"warning"`
 		MessageID uint64 `json:"message_id"`
 		Waiting   int    `json:"waiting"`
 	}
@@ -379,7 +399,13 @@ func queueAgentMessage(host, sess, window, from, subject, text string, replyTo u
 		fmt.Printf("message %d delivered to %s:%s\n", res.MessageID, host, sess)
 		return nil
 	}
-	fmt.Printf("the link to %s is down: the message waits here and goes when it is back (%d waiting). The Inbox shows it; dismissing it there discards what waits.\n", host, res.Waiting)
+	fmt.Printf("The message waits here for %s (%d waiting).\n", host, res.Waiting)
+	if res.Saved {
+		fmt.Println("TUIOS saved the message on disk.")
+	} else if res.Warning != "" {
+		fmt.Println(plainLine(res.Warning))
+	}
+	fmt.Println("If you dismiss the item in the Inbox, TUIOS discards all messages that wait for this machine.")
 	return nil
 }
 
@@ -679,6 +705,7 @@ func askGrace(readyTimeout, timeout int) time.Duration {
 
 func printAskReply(w io.Writer, raw json.RawMessage, host string) error {
 	var res struct {
+		ID           string `json:"id"`
 		Name         string `json:"name"`
 		Window       string `json:"window"`
 		SettledBy    string `json:"settled_by"`
@@ -710,6 +737,9 @@ func printAskReply(w io.Writer, raw json.RawMessage, host string) error {
 	}
 	if res.SettledBy == "timeout" {
 		fmt.Fprintln(w, "the timeout elapsed rather than the agent finishing, so the reply may be partial.")
+		if res.ID != "" {
+			fmt.Fprintf(w, "To wait for the whole answer, run tuios read-agent --answer-to %s --wait with the same -s and -w.\n", plainLine(res.ID))
+		}
 	}
 	return nil
 }

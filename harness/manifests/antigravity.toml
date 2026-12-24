@@ -5,10 +5,8 @@
 #   go run ./herdrconv
 # herdr's evidence is Antigravity CLI 1.2.17 live pane reads and reporter
 # captures from 1.1.28 through 1.2.16.
-# herdr has no idle rule for it, so none ships: an idle Antigravity pane is
-# left to the other tiers. Background tasks and subagents left running once
-# the agent is back at its prompt do not count as working, so herdr's
-# background_tasks_working rule is gone and none ships here.
+# Antigravity CLI 1.6.2 shows the mode and model beside its key hints.
+# Background tasks alone do not indicate a live turn.
 
 schema_version = 1
 id             = "antigravity"
@@ -39,10 +37,21 @@ exe_glob = ["**/bin/agy", "**/winget/links/agy.exe"]
 [screen]
 enabled   = true
 fold_case = true
-lines     = 12
+lines     = 24
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 340
+kind     = "auth"
+message  = "Sign in to Antigravity in the pane."
+region   = "bottom_non_empty_lines(8)"
+any      = ["sign in with google", "sign in to antigravity", "press enter to sign in", "open this url to sign in"]
+# The sign-in screen has no prompt box. With one on the screen, the words are
+# part of a reply. A divider alone is no box.
+not_regex = ['^─{3,}\n>', '^─{3,}\n\? for shortcuts\b']
 
 # Dialogs replace the prompt box and end with a key-hint row directly above
-# the "esc to cancel" footer. Some captures hold only the two footer rows, so
+# the "esc to cancel" footer. Some captures hold only the two footer rows. A custom status line can follow them, so
 # the dialog rules read those rows and do not need the question text.
 #
 # herdr rule: permission_prompt. The permission dialog's hint row.
@@ -54,8 +63,38 @@ state    = "needs_input"
 priority = 300
 kind     = "approval"
 message  = "Waits for permission."
-region   = "bottom_non_empty_lines(2)"
+region   = "bottom_non_empty_lines(4)"
 all      = ["navigate", "tab amend"]
+
+[screen.rule.answers]
+approve        = { option = "Yes, run command" }
+approve_always = { option = "Yes, and always allow in this conversation" }
+deny           = { option = "No, cancel" }
+text           = true
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 310
+kind     = "approval"
+message  = "Asks to edit a file."
+region   = "bottom_non_empty_lines(4)"
+all      = ["navigate", "f full diff"]
+
+[screen.rule.answers]
+approve = { option = "Yes, accept this change" }
+deny    = { option = "No, reject this change" }
+text    = true
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 320
+kind     = "approval"
+message  = "Asks why you declined."
+region   = "bottom_non_empty_lines(8)"
+all      = ["no, and tell antigravity cli what to do differently", "enter submit"]
+
+[screen.rule.answers]
+text = true
 
 # herdr rule: question_prompt. The question dialog's hint row.
 #
@@ -65,8 +104,24 @@ state    = "needs_input"
 priority = 290
 kind     = "question"
 message  = "Asks you a question."
-region   = "bottom_non_empty_lines(2)"
+region   = "bottom_non_empty_lines(4)"
 all      = ["navigate", "esc skip"]
+
+[screen.rule.answers]
+choose = "digit"
+text   = true
+skip   = { keys = ["esc"] }
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 295
+kind     = "question"
+message  = "Asks for your answer."
+region   = "bottom_non_empty_lines(4)"
+all      = ["enter submit", "esc back"]
+
+[screen.rule.answers]
+text = true
 
 # herdr rule: trust_prompt. The folder trust dialog.
 #
@@ -78,8 +133,46 @@ state    = "needs_input"
 priority = 280
 kind     = "approval"
 message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
 region   = "bottom_non_empty_lines(8)"
 all      = ["do you trust the contents of this project?", "yes, i trust this folder", "enter confirm"]
+
+# The same dialog, to answer it. Measured on agy 1.6.2: the rows have no
+# numbers, enter takes the row under the cursor and the list wraps, so there
+# is one rule for each row the cursor can be on.
+#
+#   > Yes, I trust this folder
+#     No, exit
+[[screen.rule]]
+state    = "needs_input"
+priority = 285
+kind     = "approval"
+message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
+region   = "bottom_non_empty_lines(8)"
+all      = ["do you trust the contents of this project?", "enter confirm"]
+regex    = ['^\s*>\s*Yes, I trust this folder\s*$', '^\s*No, exit\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["enter"] }
+deny    = { keys = ["down", "enter"] }
+
+[[screen.rule]]
+state    = "needs_input"
+priority = 285
+kind     = "approval"
+message  = "Asks you to trust the folder."
+asks     = "startup"
+folder_trust = true
+region   = "bottom_non_empty_lines(8)"
+all      = ["do you trust the contents of this project?", "enter confirm"]
+regex    = ['^\s*Yes, I trust this folder\s*$', '^\s*>\s*No, exit\s*$']
+
+[screen.rule.answers]
+approve = { keys = ["up", "enter"] }
+deny    = { keys = ["enter"] }
 
 # herdr rule: legacy_permission_prompt. The pre-1.1.28 permission banner with
 # the proceed question, or with the amend-command hints.
@@ -99,7 +192,9 @@ any_of   = [ { all = ["do you want to proceed?"] }, { all = ["tab amend", "edit 
 state    = "working"
 priority = 110
 message  = "Works on a turn."
-region   = "bottom_non_empty_lines(2)"
+region   = "bottom_non_empty_lines(3)"
+# 1.6.2 places the hint on the next row. A dialog can also say
+# "esc to cancel", so require the border in both layouts.
 regex    = ['^\s*─{3,}\s*esc to cancel\b']
 
 # herdr rule: spinner_working. A braille spinner in front of a word or a
@@ -113,12 +208,71 @@ message  = "Works on a turn."
 region   = "bottom_non_empty_lines(12)"
 regex    = ['^\s*[\x{2801}-\x{28FF}]+\s+\S']
 
-# How a prompt is typed in. Not measured: Antigravity is not installed on the
-# machine these values were written on.
+# At rest the shortcut hint replaces the cancel hint. The first prompt
+# contains a mode hint. After a turn only the marker remains.
+# bottom_non_empty_lines(5) allows one stacked custom statusLine row below
+# the default footer.
+[[screen.rule]]
+state    = "idle"
+priority = 50
+message  = "Waits at its prompt."
+region   = "bottom_non_empty_lines(5)"
+regex    = ['^─{3,}\n>[^\n]*\n─{3,}\n\? for shortcuts\b']
+
+# The same rest with background tasks: a section between the box and the hint
+# row, one line for each task.
+#
+#   ──────────────────
+#   >
+#   ──────────────────
+#     ● [22:47:04] sleep 200 running
+#   ──────────────────
+#   ? for shortcuts      auto · Gemini Neon · high · 1 task(s) · /tasks
+[[screen.rule]]
+state    = "idle"
+priority = 50
+message  = "Waits at its prompt."
+region   = "bottom_non_empty_lines(12)"
+regex    = ['^─{3,}\n>[^\n]*\n─{3,}\n(?:[ ]+\S[^\n]*\n)+─{3,}\n\? for shortcuts\b']
+
+# The footer counts the background tasks. In a narrow pane it does not, so the
+# rows under the box are counted. That list shows two or three rows and says how
+# many more there are. Only rows that end in running count.
+# Measured on 1.6.2.
+#
+#     ● [03:27:09] sleep 176 running
+#     ● [03:27:09] sleep 175 running
+#     ↓ 5 more
+[[screen.waits_on]]
+region = "bottom_non_empty_lines(1)"
+regex  = '·\s+(\d+)\s+task\(s\)\s+·\s+/tasks\s*$'
+what   = "background task"
+
+[[screen.waits_on]]
+region = "bottom_non_empty_lines(12)"
+regex  = '(?:\A|\n)─{3,}\n>[^\n]*\n─{3,}\n((?:[ ]+\S[^\n]*\n)+)─{3,}(?:\n[^\n─]*)?\z'
+rows   = '^\s+(?:● \[\d{2}:\d{2}:\d{2}\] .* running\s*$|[↑↓] (\d+) more\s*$)'
+what   = "background task"
+
+# Background tasks are a section of their own under the box, so the last two
+# borders do not hold the box and the pattern takes the section too. The mode
+# hint fills an empty box before the first turn. It is grey, not faint, so the
+# pattern names it. A narrow pane cuts the hint at any letter and
+# ends it with three dots, so the hint of each mode is listed.
+[prompt_box]
+region = "tail"
+empty  = ['(?:\A|\n)─{3,}\n>[ \x{00A0}]*(?:\S+ mode: [^\n]*(?:\n[^\n─]*)?\(shift\+tab to cycle\)[ \x{00A0}]*)?\n─{3,}(?:(?:\n[ ]+\S[^\n]*)+\n─{3,})?(?:\n[^\n─>][^\n]*){0,3}\z']
+source = "measured on Antigravity CLI 1.6.2: an empty box, the mode hint, typed text, and an empty box over a background task; the hint of each mode measured on 1.6.1 at 12 to 80 columns"
+hints  = [
+	"> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)",
+	"> Plan mode: research & plan only (shift+tab to cycle)",
+	"> Accept-edits mode: file edits auto-approved (shift+tab to cycle)",
+]
+
 [input]
 submit          = "cr"
 bracketed_paste = true
-source          = "default: Enter sends CR in raw mode; not measured"
+source          = "measured on Antigravity CLI 1.6.2 with tuios ask-agent: bracketed paste followed by CR"
 
 # Antigravity CLI writes a conversation as JSONL steps in
 # ~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/
@@ -139,4 +293,52 @@ session_file = "{session_id}/.system_generated/logs/transcript_full.jsonl"
 
 [resume]
 argv   = ["agy", "--conversation", "{session_id}"]
-source = "herdr src/agent_resume.rs; not measured"
+source = "agy --help: --conversation resumes a previous conversation by ID, Antigravity CLI 1.6.2"
+continue = ["--continue", "-c"]
+# The options a resume passes again. A prompt, a print mode and the other
+# names of --conversation belong to one run, so they are left behind.
+keep_options = ["--add-dir", "--agent", "--effort", "--log-file", "--mode", "--model", "--project", "--settings"]
+keep_flags   = ["--dangerously-skip-permissions", "--sandbox", "--no-server", "--server", "--remote-agent", "--remote-control"]
+leave = ["--new-project"]
+leave_options = ["-p", "--print", "--prompt", "-i", "--prompt-interactive", "-r", "--resume", "--input-format", "--output-format", "--print-timeout"]
+keep_risky   = ["--dangerously-skip-permissions"]
+keep_source  = "agy --help, Antigravity CLI 1.6.2"
+
+[launch]
+model_flag      = "--model"
+models          = ["gemini-4-neon-low", "gemini-4-carbon-medium", "gemini-helium-high"]
+effort_flag     = "--effort"
+efforts         = ["none", "low", "medium", "high", "xhigh", "max"]
+permission_flag = "--mode"
+permissions     = ["accept-edits", "auto", "plan"]
+add_dir_flag    = "--add-dir"
+# The person's trust of a repository, passed for one launch. Measured on agy
+# 1.6.2: --settings holds for the session, settings.json is not written, and
+# trustedWorkspaces matches the exact folder. agy reads --settings one time.
+trust_args      = ["--settings", '{"trustedWorkspaces":["{path}"]}']
+trust_flag_once = true
+source          = "agy --help and agy models, Antigravity CLI 1.6.2"
+
+[[screen.rule]]
+state = "needs_input"
+priority = 315
+kind = "approval"
+message = "Asks for file creation outside the workspace."
+region = "bottom_non_empty_lines(8)"
+all = ["allow creation of this file?", "reason: outside workspace", "navigate", "esc to cancel"]
+
+[screen.rule.answers]
+approve = { option = "Yes, allow creation" }
+deny = { option = "No, deny creation" }
+
+[[screen.rule]]
+state = "needs_input"
+priority = 315
+kind = "approval"
+message = "Asks for file access outside the workspace."
+region = "bottom_non_empty_lines(8)"
+all = ["allow access to this file?", "reason: outside workspace", "navigate", "esc to cancel"]
+
+[screen.rule.answers]
+approve = { option = "Yes, allow access" }
+deny = { option = "No, deny access" }

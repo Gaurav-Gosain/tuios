@@ -1,0 +1,446 @@
+package session
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+)
+
+const (
+	convA = "aaaaaaaa-1111-4222-8333-444444444444"
+	convB = "bbbbbbbb-1111-4222-8333-444444444444"
+)
+
+func ccRecord(t *testing.T, id, question, answer string) string {
+	t.Helper()
+	out := recLine(t, map[string]any{"type": "user", "uuid": id, "timestamp": "2026-12-23T10:00:00Z", "message": map[string]any{"content": question}})
+	if answer != "" {
+		out += recLine(t, map[string]any{"type": "assistant", "timestamp": "2026-12-23T10:00:05Z", "message": map[string]any{
+			"id": "m" + id, "stop_reason": "end_turn", "content": []any{map[string]any{"type": "thinking", "thinking": "private thought"}, map[string]any{"type": "text", "text": answer}},
+		}})
+	}
+	return out
+}
+
+func joinRecord(t *testing.T, sess *Session, window, harnessID, format, conversation, body string) {
+	t.Helper()
+	path := writeTranscript(t, filepath.Join(t.TempDir(), "p"), conversation+".jsonl", body)
+	if err := sess.JoinAgentTranscriptAs(window, harnessID, format, path, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func agentInPane(t *testing.T, d *Daemon, sess *Session, window, name, script string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "agent.sh")
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runAgentInPane(t, d, sess, window, name, path)
+	inFront(t, d, sess, window, path)
+}
+
+func inFront(t *testing.T, d *Daemon, sess *Session, window, arg string) {
+	t.Helper()
+	w, _ := findWindowState(sess.GetState(), window)
+	eventually(t, "the program is in front", 5*time.Second, func() bool {
+		info, running := d.foregroundResolver(sess)(w.PTYID)
+		return running && (arg == "" && info.atShell() || arg != "" && !info.atShell() && strings.Contains(strings.Join(info.argv, " "), arg))
+	})
+}
+
+func readTurns(t *testing.T, resp map[string]any) []map[string]any {
+	t.Helper()
+	rows, _ := result(t, resp)["turns"].([]any)
+	out := make([]map[string]any, len(rows))
+	for i, r := range rows {
+		out[i], _ = r.(map[string]any)
+	}
+	return out
+}
+
+// TestReadAgentHasTheRightsOfCapturePane: over every grant, both scopes of a
+// connection and two link policies, a caller may read an agent exactly when it
+// may capture the pane.
+//
+// Negative control: with the scope of read-agent set to scopeOpen, a pane
+// without the read grant reads and this fails.
+func TestReadAgentHasTheRightsOfCapturePane(t *testing.T) {
+	d, sp, a1, a2, b1 := scopeFixture(t)
+	for _, w := range []struct{ session, window string }{{"a", a2}, {"b", b1}} {
+		joinRecord(t, d.manager.GetSession(w.session), w.window, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "k", "Q", "the answer"))
+	}
+	asked := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	ids := map[string]string{}
+	for _, w := range []struct{ session, window string }{{"a", a2}, {"b", b1}} {
+		ids[w.window] = d.notePrompt(d.manager.GetSession(w.session), w.window, "Q")
+		d.queue.sent.typing(ids[w.window], "Q", asked)
+	}
+	same := func(what string, call func(verb string, p map[string]any) map[string]any) {
+		t.Helper()
+		for _, target := range []map[string]any{{"session": "a", "window": a2}, {"session": "b", "window": b1}} {
+			captured := call("capture-pane", target)
+			read := call("read-agent", map[string]any{"session": target["session"], "window": target["window"], "turn": convA + ".k"})
+			if (captured["error"] == nil) != (read["error"] == nil) {
+				t.Errorf("%s in session %s: capture-pane gives %v, read-agent gives %v", what, target["session"], captured["error"], read["error"])
+			}
+			if read["error"] == nil && !strings.Contains(jsonParams(read), "the answer") {
+				t.Errorf("%s in session %s gives %v", what, target["session"], read)
+			}
+			id := ids[target["window"].(string)]
+			byID := call("read-agent", map[string]any{"session": target["session"], "window": target["window"], "answer_to": id})
+			if (captured["error"] == nil) != (byID["error"] == nil) {
+				t.Errorf("%s in session %s: capture-pane gives %v, read-agent with answer_to gives %v", what, target["session"], captured["error"], byID["error"])
+			}
+			if byID["error"] == nil && !strings.Contains(jsonParams(byID), "the answer") {
+				t.Errorf("%s in session %s gives %v for its prompt", what, target["session"], byID)
+			}
+			if bare := call("read-agent", map[string]any{"answer_to": id}); bare["error"] == nil && captured["error"] != nil {
+				t.Errorf("%s in session %s cannot capture the pane, and reads %v by the ID alone", what, target["session"], bare)
+			}
+		}
+	}
+	same("the person", func(verb string, p map[string]any) map[string]any { return callP(dialVerb(t, sp), t, verb, p) })
+	for _, allow := range [][]string{{config.LinkAllowList}, {config.LinkAllowMail}} {
+		d.SetLinkPolicies(map[string]config.HostConfig{"*": {Allow: allow}})
+		same(fmt.Sprint("a link with ", allow), func(verb string, p map[string]any) map[string]any { return callP(dialLink(t, sp), t, verb, p) })
+	}
+	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
+	for _, g := range []Grants{0, GrantRead, GrantWrite, GrantFan, GrantRead | GrantFan, GrantAdmin} {
+		d.manager.grants.set(a1, &g)
+		same("a pane with "+g.String(), func(verb string, p map[string]any) map[string]any { return callP(dialVerb(t, sp), t, verb, p) })
+	}
+	c := dialVerb(t, sp)
+	restrict(t, c, map[string]any{"scope": "own", "read_only": true})
+	same("a restricted connection", func(verb string, p map[string]any) map[string]any { return callP(c, t, verb, p) })
+}
+
+// TestReadAgentGivesTheLastFinishedAnswer: the answer comes with its question
+// and its record, a later open question is named, and no hook text and no
+// thinking gets in.
+func TestReadAgentGivesTheLastFinishedAnswer(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	call := func(p map[string]any) map[string]any {
+		p["session"], p["window"] = "s", w
+		return callP(dialVerb(t, sp), t, "read-agent", p)
+	}
+	if code := errCode(t, call(map[string]any{})); code != ErrVerbNoTranscript {
+		t.Errorf("a shell pane answers %s", code)
+	}
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA,
+		ccRecord(t, "k1", "First", "one")+ccRecord(t, "k2", "Second", "two\nlines, API_KEY=abcdef123456")+ccRecord(t, "k3", "Third", ""))
+	result(t, callP(dialVerb(t, sp), t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "done", "harness": "claude-code",
+		"activity": map[string]any{"event": "turn_end", "text": "a text from a hook"}}))
+
+	resp := call(map[string]any{})
+	turns := readTurns(t, resp)
+	if len(turns) != 1 || turns[0]["question"] != "Second" || turns[0]["answer"] != "two\nlines, API_KEY=[redacted]" || turns[0]["conversation"] != convA || turns[0]["harness"] != "claude-code" {
+		t.Errorf("the last answer is %v", turns)
+	}
+	if res := result(t, resp); res["open_turn"].(map[string]any)["question"] != "Third" || res["untrusted"] != true || strings.Contains(jsonParams(resp), "thought") || strings.Contains(jsonParams(resp), "hook") {
+		t.Errorf("the reply is %v", res)
+	}
+	turns = readTurns(t, call(map[string]any{"list": 5}))
+	if len(turns) != 2 || turns[0]["question"] != "First" || turns[0]["answer"] != nil {
+		t.Fatalf("the list is %v", turns)
+	}
+	if got := readTurns(t, call(map[string]any{"turn": turns[0]["key"]})); got[0]["answer"] != "one" {
+		t.Errorf("the key gives %v", got)
+	}
+	if got := call(map[string]any{"turn": convA + ".k3"}); result(t, got)["open_turn"] == nil || len(readTurns(t, got)) != 0 {
+		t.Errorf("an open turn gives %v", got)
+	}
+	if code := errCode(t, call(map[string]any{"turn": "nothing"})); code != ErrVerbInvalidParams {
+		t.Errorf("an unknown key answers %s", code)
+	}
+}
+
+// TestANewConversationHasOnlyItsOwnTurns: after a new conversation, and after
+// another agent in the same pane, the old answer needs its key. Before the
+// first question of the new agent there is no answer.
+//
+// Negative control: with isCurrent always true, Codex is given Claude's answer.
+func TestANewConversationHasOnlyItsOwnTurns(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	c := dialVerb(t, sp)
+	call := func(p map[string]any) map[string]any {
+		p["session"], p["window"] = "s", w
+		return callP(c, t, "read-agent", p)
+	}
+	state := func(harnessID, conversation string) {
+		result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": harnessID, "agent_session_id": conversation, "session_start": true}))
+	}
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	state("claude-code", convA)
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "k1", "Old", "OLD"))
+	if got := readTurns(t, call(map[string]any{})); got[0]["answer"] != "OLD" {
+		t.Fatalf("the first conversation gives %v", got)
+	}
+	state("claude-code", convB)
+	if resp := call(map[string]any{}); strings.Contains(jsonParams(resp), "OLD") {
+		t.Errorf("a new conversation with no file gives %v", resp)
+	}
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convB, ccRecord(t, "k2", "New", ""))
+	if resp := call(map[string]any{}); strings.Contains(jsonParams(resp), "OLD") || len(readTurns(t, resp)) != 0 {
+		t.Errorf("a new conversation gives %v", resp)
+	}
+	if got := readTurns(t, call(map[string]any{"turn": convA + ".k1"})); got[0]["answer"] != "OLD" || got[0]["conversation"] != convA {
+		t.Errorf("the old key gives %v", got)
+	}
+	state("claude-code", convA)
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "k1", "Old", "OLD"))
+	result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "none"}))
+	result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": "codex"}))
+	if resp := call(map[string]any{}); strings.Contains(jsonParams(resp), "OLD") {
+		t.Errorf("a new agent in the pane gives %v", resp)
+	}
+}
+
+// TestReadAgentListsAConversationOnce: the agent goes back to an earlier
+// conversation. The list has each turn once.
+//
+// Negative control: with the joined file left in the earlier ones, "Old" is
+// there twice.
+func TestReadAgentListsAConversationOnce(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	c := dialVerb(t, sp)
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	dir := filepath.Join(t.TempDir(), "p")
+	paths := map[string]string{
+		convA: writeTranscript(t, dir, convA+".jsonl", ccRecord(t, "k1", "Old", "OLD")),
+		convB: writeTranscript(t, dir, convB+".jsonl", ccRecord(t, "k2", "New", "NEW")),
+	}
+	for _, conversation := range []string{convA, convB, convA} {
+		result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": "claude-code", "agent_session_id": conversation, "session_start": true}))
+		if err := sess.JoinAgentTranscriptAs(w, "claude-code", "claude-code-jsonl", paths[conversation], true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var questions []any
+	for _, turn := range readTurns(t, callP(c, t, "read-agent", map[string]any{"session": "s", "window": w, "list": 5})) {
+		questions = append(questions, turn["question"])
+	}
+	if len(questions) != 2 || questions[0] != "New" || questions[1] != "Old" {
+		t.Errorf("the list has %v, want New and Old", questions)
+	}
+}
+
+// TestAnotherProgramHasNoOldAnswer: when the agent ends and its shell, or a new
+// agent that wrote nothing yet, is in front, the default read gives no old
+// work. It names --list, and the list has the old turn.
+//
+// Negative control: with frontWrote always true, each read gives OLD.
+func TestAnotherProgramHasNoOldAnswer(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	c := dialVerb(t, sp)
+	call := func(p map[string]any) map[string]any {
+		p["session"], p["window"] = "s", w
+		return callP(c, t, "read-agent", p)
+	}
+	state := func() {
+		result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": "claude-code"}))
+	}
+	stop := filepath.Join(t.TempDir(), "stop")
+	agentInPane(t, d, sess, w, "claude", "while [ ! -e "+stop+" ]; do sleep 0.05; done\n")
+	state()
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "k1", "Old", "OLD"))
+	if got := readTurns(t, call(map[string]any{})); len(got) != 1 || got[0]["answer"] != "OLD" {
+		t.Fatalf("the agent that wrote the file gives %v", got)
+	}
+	none := func(what string) {
+		t.Helper()
+		resp := call(map[string]any{})
+		if strings.Contains(jsonParams(resp), "OLD") || !strings.Contains(jsonParams(resp), "has not answered yet") || !strings.Contains(jsonParams(resp), "--list 10") {
+			t.Errorf("%s gives %v", what, resp)
+		}
+		if got := readTurns(t, call(map[string]any{"list": 5})); len(got) != 1 || got[0]["key"] != convA+".k1" {
+			t.Errorf("%s lists %v", what, got)
+		}
+	}
+	if err := os.WriteFile(stop, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inFront(t, d, sess, w, "")
+	none("a shell")
+	exitEditor := filepath.Join(t.TempDir(), "exit-editor")
+	agentInPane(t, d, sess, w, "editor", "while [ ! -e "+exitEditor+" ]; do sleep 0.05; done\n")
+	none("an editor")
+	if err := os.WriteFile(exitEditor, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inFront(t, d, sess, w, "")
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	state()
+	none("a new agent")
+	old, ok := sess.joinedConversation(w)
+	if !ok {
+		t.Fatal("the pane lost its file")
+	}
+	f, err := os.OpenFile(old.path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString("{\"type\":\"system\",\"subtype\":\"turn_duration\"}\n")
+	if closeErr := f.Close(); err != nil || closeErr != nil {
+		t.Fatalf("append: %v, close: %v", err, closeErr)
+	}
+	none("a late write to the old file")
+	sess.readAgentTranscript(w)
+	none("a refresh after the late write")
+	sess.DropAgentTranscript(w)
+	result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "none"}))
+	none("a pane with only past conversations")
+}
+
+// TestReadAgentReadsAntigravity: the pane has no agent log, and its lead still
+// gets the whole answer.
+func TestReadAgentReadsAntigravity(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	agentInPane(t, d, sess, w, "agy", "sleep 600\n")
+	result(t, callP(dialVerb(t, sp), t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": "antigravity"}))
+	joinRecord(t, sess, w, "antigravity", "antigravity-jsonl", convA,
+		recLine(t, map[string]any{"step_index": 0, "type": "USER_INPUT", "status": "DONE", "content": "Q"})+
+			recLine(t, map[string]any{"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE", "content": "line one\nline two"}))
+	got := readTurns(t, callP(dialVerb(t, sp), t, "read-agent", map[string]any{"session": "s", "window": w}))
+	if len(got) != 1 || got[0]["answer"] != "line one\nline two" || got[0]["key"] != convA+".step-0" {
+		t.Errorf("Antigravity gives %v", got)
+	}
+}
+
+// TestAProtocolPaneKeepsItsTurns: each record carries its question, so a late
+// and a doubled report change nothing. Another harness's file is not read, and
+// a pane that is no protocol pane cannot report such a record.
+func TestAProtocolPaneKeepsItsTurns(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	c := dialVerb(t, sp)
+	report := func(event string, turn map[string]any) {
+		turn["conversation"] = "conv"
+		result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "working", "harness": "my-agent",
+			"activity": map[string]any{"event": event, "text": "short", "turn": turn}}))
+	}
+	read := func(p map[string]any) map[string]any {
+		p["session"], p["window"] = "s", w
+		return callP(c, t, "read-agent", p)
+	}
+	report("turn_end", map[string]any{"key": "x", "question": "Q", "stop": "finished", "answer": "forged"})
+	if resp := read(map[string]any{}); resp["error"] == nil {
+		t.Errorf("a pane that is no protocol pane gives %v", resp)
+	}
+	d.markProtocolPane(w, "acp")
+	report("prompt", map[string]any{"key": "a", "question": "A"})
+	report("prompt", map[string]any{"key": "b", "question": "B"})
+	endA := func() {
+		report("turn_end", map[string]any{"key": "a", "question": "A", "stop": "finished", "answer": "answer A\nline two"})
+	}
+	endA()
+	resp := read(map[string]any{})
+	if got := readTurns(t, resp); got[0]["question"] != "A" || got[0]["answer"] != "answer A\nline two" || result(t, resp)["open_turn"].(map[string]any)["question"] != "B" {
+		t.Errorf("a late end of A gives %v", resp)
+	}
+	report("turn_end", map[string]any{"key": "b", "question": "B", "stop": "cancelled"})
+	endA()
+	resp = read(map[string]any{})
+	if got := readTurns(t, resp); got[0]["question"] != "A" || result(t, resp)["later_turn"].(map[string]any)["end"] != "stopped" {
+		t.Errorf("a stopped B gives %v", resp)
+	}
+	if got := readTurns(t, read(map[string]any{"list": 9})); len(got) != 2 {
+		t.Errorf("a doubled end gives %d turns", len(got))
+	}
+	log := jsonParams(result(t, callP(c, t, "agent-activity", map[string]any{"session": "s", "window": w})))
+	if strings.Contains(log, "line two") {
+		t.Errorf("the agent log holds the answer: %s", log)
+	}
+}
+
+// A fork can keep a question's UUID and give it a different answer.
+func TestReadAgentKeySelectsTheOriginalConversation(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	c := dialVerb(t, sp)
+	const question = "cccccccc-1111-4222-8333-444444444444"
+	join := func(id, answer string) {
+		joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", id, ccRecord(t, question, "Which file?", answer))
+	}
+	read := func(params map[string]any) []map[string]any {
+		params["session"], params["window"] = "s", w
+		return readTurns(t, callP(c, t, "read-agent", params))
+	}
+	join(convA, "first.go")
+	key := read(map[string]any{"list": 1})[0]["key"]
+	join(convB, "second.go")
+	if got := read(map[string]any{"turn": key}); len(got) != 1 || got[0]["conversation"] != convA || got[0]["answer"] != "first.go" {
+		t.Errorf("the original key gives %v", got)
+	}
+}
+
+func TestReadAgentReportsTheSearchLimit(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	c := dialVerb(t, sp)
+	result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "working", "harness": "claude-code"}))
+	old := ccRecord(t, "old", "Count", "Five")
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, old+strings.Repeat(" ", 33<<20)+"\n"+ccRecord(t, "new", "Sort", ""))
+	for _, key := range []string{"", convA + ".old"} {
+		resp := callP(c, t, "read-agent", map[string]any{"session": "s", "window": w, "turn": key})
+		got := jsonParams(resp)
+		if !strings.Contains(got, "32 MiB") || strings.Contains(got, "has not answered yet") || strings.Contains(got, "no conversation") {
+			t.Errorf("a limited search gives %s", got)
+		}
+		if key != "" && (errCode(t, resp) != ErrVerbInvalidParams || !strings.Contains(got, "--list")) {
+			t.Errorf("the missing key gives %s", got)
+		}
+	}
+}
+
+func TestReadAgentRemembersAnOpenFile(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("The test reads open files from procfs.")
+	}
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0].ID
+	path := writeTranscript(t, filepath.Join(t.TempDir(), "p"), convA+".jsonl", ccRecord(t, "k", "First", "One"))
+	closeFile := filepath.Join(t.TempDir(), "close")
+	agentInPane(t, d, sess, w, "claude", "exec 3<"+path+"\nwhile [ ! -f "+closeFile+" ]; do sleep 0.05; done\nexec 3<&-\nsleep 600\n")
+	c := dialVerb(t, sp)
+	result(t, callP(c, t, "set-agent-state", map[string]any{"session": "s", "window": w, "state": "idle", "harness": "claude-code"}))
+	if err := sess.JoinAgentTranscriptAs(w, "claude-code", "claude-code-jsonl", path, false); err != nil {
+		t.Fatal(err)
+	}
+	pid := sess.transcriptReporter(w).pid
+	eventually(t, "the agent opens the file", 5*time.Second, func() bool { return hasConversationOpen(pid, path) })
+	read := func() {
+		t.Helper()
+		if got := readTurns(t, callP(c, t, "read-agent", map[string]any{"session": "s", "window": w})); len(got) != 1 || got[0]["answer"] != "One" {
+			t.Errorf("got %v", got)
+		}
+	}
+	read()
+	if err := os.WriteFile(closeFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the agent closes the file", 5*time.Second, func() bool { return !hasConversationOpen(pid, path) })
+	read()
+}

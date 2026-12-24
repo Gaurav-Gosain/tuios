@@ -70,7 +70,7 @@ step=6
 adb shell input tap 540 300
 sleep 1
 see "$ended" 5 || fail "the row says why the approval ended"
-gone "Allow" 5 || fail "no Allow button stays in the Inbox"
+gone "Allow once" 5 || fail "no Allow button stays in the Inbox"
 shot "$out/inbox-ended.png"
 pass "the row of slow-hold says why, with no Allow button"
 

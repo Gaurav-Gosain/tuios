@@ -122,31 +122,37 @@ type CollisionLoser struct {
 
 // Collisions returns every key claimed more than once inside a single scope.
 func (r *KeybindRegistry) Collisions() []Collision {
+	return r.collisionsFrom(r.Bindings())
+}
+
+func (r *KeybindRegistry) collisionsFrom(bindings []Binding) []Collision {
 	scopeNames := map[string]Scope{}
 	for _, s := range ScopesFor(&r.config.Keybindings) {
 		scopeNames[s.ID] = s
 	}
 
 	type group struct {
-		winner   Binding
-		losers   []Binding
-		sections map[string]bool
+		winner       Binding
+		losers       []Binding
+		firstSection string
+		crossSection bool
 	}
-	groups := map[string]*group{}
+	groups := make(map[string]*group, len(bindings))
 	var order []string
 
-	for _, b := range r.Bindings() {
+	for _, b := range bindings {
 		if b.Unbound {
 			continue
 		}
 		id := b.Scope + "\x00" + lookupForm(b.Key)
 		g := groups[id]
 		if g == nil {
-			g = &group{sections: map[string]bool{}}
+			g = &group{firstSection: b.Section}
 			groups[id] = g
 			order = append(order, id)
+		} else if b.Section != g.firstSection {
+			g.crossSection = true
 		}
-		g.sections[b.Section] = true
 		if b.Shadowed {
 			g.losers = append(g.losers, b)
 		} else {
@@ -164,7 +170,9 @@ func (r *KeybindRegistry) Collisions() []Collision {
 			l := g.losers[0]
 			g.winner = Binding{Scope: l.Scope, Key: l.Key, Press: l.Press, Action: l.ShadowedBy,
 				Desc: describeAction(l.ShadowedBy), Section: SectionGlobal}
-			g.sections[SectionGlobal] = true
+			if SectionGlobal != g.firstSection {
+				g.crossSection = true
+			}
 		}
 		scope := scopeNames[g.winner.Scope]
 		c := Collision{
@@ -174,7 +182,7 @@ func (r *KeybindRegistry) Collisions() []Collision {
 			Press:        g.winner.Press,
 			Winner:       g.winner.Action,
 			WinnerDesc:   g.winner.Desc,
-			CrossSection: len(g.sections) > 1,
+			CrossSection: g.crossSection,
 			Evidence:     EvidenceCertain,
 			WinnerSource: r.config.BindingSource(g.winner.Section, g.winner.Action),
 		}
@@ -209,13 +217,18 @@ type LeaderClash struct {
 
 // LeaderClashes returns every binding the leader key also claims.
 func (r *KeybindRegistry) LeaderClashes() []LeaderClash {
+	return r.leaderClashesFrom(r.Bindings())
+}
+
+func (r *KeybindRegistry) leaderClashesFrom(bindings []Binding) []LeaderClash {
 	leader := r.config.Keybindings.LeaderKey
 	if leader == "" {
 		leader = DefaultLeaderKey
 	}
+	leaderForm := lookupForm(leader)
 	var out []LeaderClash
-	for _, b := range r.Bindings() {
-		if b.Unbound || b.Shadowed || lookupForm(b.Press) != lookupForm(leader) ||
+	for _, b := range bindings {
+		if b.Unbound || b.Shadowed || lookupForm(b.Press) != leaderForm ||
 			b.Scope != ScopeGlobal && b.Scope != ScopeWindowMode && b.Scope != ScopeTerminalMode {
 			continue
 		}

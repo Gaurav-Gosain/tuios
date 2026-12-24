@@ -49,6 +49,20 @@ func shmCommand(name string, w, h int) []byte {
 		base64.StdEncoding.EncodeToString([]byte(name)))
 }
 
+// TestFarClientReadsNoFiles: a client that says it is on another machine gets
+// the bytes of an image file, also when both machines have the same name.
+func TestFarClientReadsNoFiles(t *testing.T) {
+	for _, far := range []bool{false, true} {
+		want := mediaLocalReader
+		if far {
+			want = mediaFarReader
+		}
+		if got := mediaReaderFor(&connState{machine: localHostLabel(), farClient: far}); got != want {
+			t.Errorf("far client %v: media reader %d, want %d", far, got, want)
+		}
+	}
+}
+
 func fileSegOf(t *testing.T, segs []gfxSeg) []byte {
 	t.Helper()
 	var found []byte
@@ -97,10 +111,21 @@ func TestFanOutMediaGivesEachReaderItsOwnFrame(t *testing.T) {
 		t.Fatal("two local readers and a far one got no fan-out")
 	}
 	got := make([][]byte, len(subs))
+	var pic *viewerPicture
 	for i, sub := range subs {
-		got[i] = append([]byte(nil), fileSegOf(t, fan.segsFor(sub, segs))...)
+		routed := fan.segsFor(sub, segs)
+		got[i] = append([]byte(nil), fileSegOf(t, routed)...)
+		for _, sg := range routed {
+			if sg.pic != nil {
+				pic = sg.pic
+			}
+		}
 	}
-	fan.finish()
+	fan.finish(p)
+	if pic == nil {
+		t.Fatal("the far client got no picture")
+	}
+	got[2], _ = pic.answer(subs[2])
 
 	original, linked := got[0], got[1]
 	if !bytes.Equal(original, cmd) {
@@ -144,12 +169,25 @@ func TestFanOutMediaDeletesWhatNoLocalClientReads(t *testing.T) {
 	if fan == nil {
 		t.Fatal("far readers got no fan-out")
 	}
+	pics := map[*viewerPicture]bool{}
 	for _, sub := range subs {
-		if b := fileSegOf(t, fan.segsFor(sub, segs)); !bytes.Contains(b, []byte(",t=d;")) {
-			t.Fatalf("far client got %q", b)
+		for _, sg := range fan.segsFor(sub, segs) {
+			if sg.pic != nil {
+				pics[sg.pic] = true
+			}
 		}
 	}
-	fan.finish()
+	if len(pics) != 1 {
+		t.Fatalf("the daemon reads the object %d times for two far clients, want once", len(pics))
+	}
+	fan.finish(p)
+	for pic := range pics {
+		for _, sub := range subs {
+			if b, why := pic.answer(sub); !bytes.Contains(b, []byte(",t=d;")) {
+				t.Fatalf("far client got %q, %s", b, why)
+			}
+		}
+	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("the object no local client got is still there: %v", err)
 	}
@@ -168,10 +206,18 @@ func benchmarkFanOut(b *testing.B, kinds ...int32) {
 		var s gfxScanner
 		segs, _ := s.scan(cmd, int64(len(cmd)))
 		if fan := p.fanOutMedia(segs); fan != nil {
+			var pic *viewerPicture
 			for _, sub := range subs {
-				fan.segsFor(sub, segs)
+				for _, sg := range fan.segsFor(sub, segs) {
+					if sg.pic != nil {
+						pic = sg.pic
+					}
+				}
 			}
-			fan.finish()
+			fan.finish(p)
+			if pic != nil {
+				<-pic.done
+			}
 		}
 		b.StopTimer()
 		matches, _ := filepath.Glob(path + ".tuios*")

@@ -12,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -110,7 +111,7 @@ func (m *OS) applyReviewCompare(msg ReviewCompareMsg) tea.Cmd {
 	c.rows = rows
 	c.group, c.repo, c.base = msg.Fan.Group, msg.Fan.Repo, msg.Fan.Base
 	c.cursor = max(slices.IndexFunc(c.rows, func(row reviewFanRow) bool { return row.Session == selected }), 0)
-	c.marks = slices.DeleteFunc(c.marks, func(s string) bool {
+	c.marks = sortx.DeleteFunc(c.marks, func(s string) bool {
 		return !slices.ContainsFunc(c.rows, func(row reviewFanRow) bool { return row.Session == s })
 	})
 	if r.fan != nil {
@@ -416,7 +417,7 @@ func (m *OS) applyReviewKept(msg ReviewKeptMsg) tea.Cmd {
 	if msg.Gen != r.gen || c == nil {
 		return nil
 	}
-	c.rows = slices.DeleteFunc(c.rows, func(row reviewFanRow) bool { return slices.Contains(removed, row.Session) })
+	c.rows = sortx.DeleteFunc(c.rows, func(row reviewFanRow) bool { return slices.Contains(removed, row.Session) })
 	c.marks = nil
 	c.cursor = max(slices.IndexFunc(c.rows, func(row reviewFanRow) bool { return row.Session == msg.Kept }), 0)
 	if slices.Contains(removed, c.from.Session) {

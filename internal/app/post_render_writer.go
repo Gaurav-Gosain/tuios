@@ -35,6 +35,7 @@ type PostRenderWriter struct {
 	file      *os.File
 	mu        sync.Mutex
 	pending   []byte
+	muted     bool
 	frameHook FrameHook
 	frameOwed bool
 	written   func()
@@ -119,6 +120,8 @@ var kittyGraphicsStart = []byte("\x1b_G")
 
 const pictureRepaintDelay = 20 * time.Millisecond
 
+const mutedMax = 8 << 20
+
 var emptySyncUpdate = []byte("\x1b[?2026h\x1b[?2026l")
 
 type pictureRepaint struct {
@@ -175,6 +178,12 @@ func (w *PostRenderWriter) write(p []byte, frame bool) (n int, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
+	if w.muted {
+		if !frame && len(w.pending)+len(p) <= mutedMax {
+			w.pending = append(w.pending, p...)
+		}
+		return len(p), nil
+	}
 	pending := w.pending
 	w.pending = nil
 	out := p
@@ -224,7 +233,18 @@ func (w *PostRenderWriter) write(p []byte, frame bool) (n int, err error) {
 func (w *PostRenderWriter) writeRepaint() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.muted {
+		return
+	}
 	_, _ = w.writeOut(emptySyncUpdate)
+}
+
+// Mute keeps everything from the terminal while another process draws on it.
+// What is not a frame goes out behind the first frame after that.
+func (w *PostRenderWriter) Mute(on bool) {
+	w.mu.Lock()
+	w.muted = on
+	w.mu.Unlock()
 }
 
 // QueuePostRender queues data to be written after bubbletea's next Write.

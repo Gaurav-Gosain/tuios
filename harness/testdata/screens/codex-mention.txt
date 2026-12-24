@@ -1,0 +1,24 @@
+# harness: codex
+# want: needs_input
+# how: measured on codex 0.179.0 with a local test provider.
+---
+  Mentions
+  Files, directories, plugins, skills and tasks
+
+   All Results   Filesystem Only   Plugins
+
+  Type to search mentions
+
+› Image Gen          Generate or edit images for websites, games, and more                              Skill
+  OpenAI Docs        Codex and ChatGPT Work Q&A, plus first-time API setup                              Skill
+  Review Agent       Find actionable bugs in code changes                                               Skill
+  Skill Creator      Create or update a skill                                                           Skill
+  Skill Installer    Install curated skills from openai/skills or other repos                           Skill
+  create-statusline  Build and enable a custom MCP statusline for the Codex CLI. Use when someone wan…  Skill
+
+
+
+  enter/tab insert · esc close · ↑/↓ select · ←/→ filter
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› @
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────

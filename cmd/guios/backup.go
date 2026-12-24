@@ -24,10 +24,11 @@ type viewerBackup struct {
 }
 
 type viewBackup struct {
-	Kind string `json:"kind"`
-	Pane string `json:"pane,omitempty"`
-	Path string `json:"path,omitempty"`
-	Rel  string `json:"rel,omitempty"`
+	Workspace int    `json:"workspace,omitempty"`
+	Kind      string `json:"kind"`
+	Pane      string `json:"pane,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Rel       string `json:"rel,omitempty"`
 }
 
 type unsavedText struct {
@@ -71,7 +72,7 @@ func (a *App) loadBackup() {
 		if a.side.views == nil {
 			a.side.views = map[string]*sideView{}
 		}
-		sv := &sideView{kind: v.Kind}
+		sv := &sideView{kind: v.Kind, workspace: v.Workspace}
 		if v.Path != "" {
 			sv.file = &fileView{pane: v.Pane, path: v.Path, rel: v.Rel}
 		}
@@ -99,7 +100,7 @@ func (a *App) backupNow() viewerBackup {
 		if v.kind == "" {
 			continue
 		}
-		b := viewBackup{Kind: v.kind}
+		b := viewBackup{Kind: v.kind, Workspace: v.workspace}
 		if f := v.file; f != nil {
 			b.Pane, b.Path, b.Rel = f.pane, f.path, f.rel
 		}
@@ -119,7 +120,7 @@ func (a *App) backupSig() string {
 	var b strings.Builder
 	for sid, v := range a.side.views {
 		if v.kind != "" {
-			fmt.Fprint(&b, sid, v.kind)
+			fmt.Fprint(&b, sid, v.kind, v.workspace)
 			if v.file != nil {
 				b.WriteString(v.file.path)
 			}

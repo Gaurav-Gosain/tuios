@@ -1,0 +1,7 @@
+# harness: opencode
+# want: needs_input
+# how: derived from opencode v2.5.1 permission.tsx.
+---
+┃ △ Permission required
+┃ $ go test ./...
+┃ Allow once   Always allow   Reject     ⇆ select  enter confirm

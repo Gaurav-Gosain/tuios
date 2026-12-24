@@ -1,7 +1,6 @@
 package tuie2e
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
@@ -107,19 +106,6 @@ func dialEarly(t *testing.T, base string) *session.VerbClient {
 	return c
 }
 
-func answeredBy(t *testing.T, c *session.VerbClient) string {
-	t.Helper()
-	raw, err := c.Call("hello", map[string]any{})
-	if err != nil {
-		t.Fatalf("hello: %v", err)
-	}
-	var h struct {
-		Instance string `json:"instance"`
-	}
-	_ = json.Unmarshal(raw, &h)
-	return h.Instance
-}
-
 // TestSelfExecFreezesPaneDuringHandoff holds a handoff for 2.5 s between
 // writing the manifest and the exec, and in that span resizes the probe pane
 // and pushes light report colours for its session, on connections opened
@@ -138,7 +124,7 @@ func answeredBy(t *testing.T, c *session.VerbClient) string {
 //
 // How it could pass wrongly: the calls in the span could land after the
 // exec, on the new image, which would apply them. Each call is checked to
-// have been answered by the old image's instance. The handoff could have
+// have been refused as not run, by the old image. The handoff could have
 // failed: the image must change and the daemon keep its pid.
 func TestSelfExecFreezesPaneDuringHandoff(t *testing.T) {
 	requireReal(t, "live upgrade execs a new binary")
@@ -156,20 +142,18 @@ func TestSelfExecFreezesPaneDuringHandoff(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	heardBefore := readPaneHeard(t, base, sess, win)
 
-	resizer, viewer := dialEarly(t, base), dialEarly(t, base)
+	resizer, viewer := rawCaller(t, base), rawCaller(t, base)
 	img := helloImage(t, base)
 	res := mustCall(t, base, "test-handoff", map[string]any{"hold_ms": 2500})
 	time.Sleep(300 * time.Millisecond)
-	if _, err := resizer.Call("resize", map[string]any{"session": sess, "window": win, "width": 117, "height": 33}); err != nil {
-		t.Fatalf("resize in the hold: %v", err)
-	}
-	stream, _, err := viewer.OpenPaneStream(map[string]any{"session": sess, "window": win, "viewer": map[string]any{"bg": "#ffffff", "fg": "#101010"}})
-	if err != nil {
-		t.Fatalf("push light colours in the hold: %v", err)
-	}
-	inHold := answeredBy(t, resizer) == img.Instance
+	resized := inBackground(func() string {
+		return resizer("resize", map[string]any{"session": sess, "window": win, "width": 117, "height": 33})
+	})
+	pushed := inBackground(func() string {
+		return viewer("stream-pane", map[string]any{"session": sess, "window": win, "viewer": map[string]any{"bg": "#ffffff", "fg": "#101010"}})
+	})
 	after := awaitNewImage(t, base, img, 20*time.Second)
-	_ = stream.Close()
+	resizeEnd, pushEnd := resized(), pushed()
 	time.Sleep(500 * time.Millisecond)
 
 	sizeAfter := streamedSize(t, base, sess, win)
@@ -191,15 +175,15 @@ func TestSelfExecFreezesPaneDuringHandoff(t *testing.T) {
 
 	writeHandoffArtifact(t, map[string]any{
 		"pid_before": img.PID, "pid_after": after.PID, "manifest_bytes": res["manifest_bytes"],
-		"calls_answered_by_old_image": inHold,
-		"size_before":                 sizeBefore, "size_after": sizeAfter, "kernel_after": kernelAfter,
+		"resize_in_hold": resizeEnd, "push_in_hold": pushEnd,
+		"size_before": sizeBefore, "size_after": sizeAfter, "kernel_after": kernelAfter,
 		"heard_before": heardBefore, "heard_after": heardAfter, "heard_after_announce": again,
 	})
 	if after.PID != img.PID {
 		t.Fatalf("ASSERTION: the daemon's pid changed from %d to %d", img.PID, after.PID)
 	}
-	if !inHold {
-		t.Fatalf("the calls in the hold were answered by the new image, so the test exercised nothing")
+	if resizeEnd != session.ErrVerbUpgradeTryAgain || pushEnd != session.ErrVerbUpgradeTryAgain {
+		t.Fatalf("ASSERTION: the calls in the hold ended with %q and %q, want %s: the old image must not answer what the new one does not have", resizeEnd, pushEnd, session.ErrVerbUpgradeTryAgain)
 	}
 	if sizeAfter != sizeBefore {
 		t.Errorf("ASSERTION: after the handoff the pane is %s, want %s, the size it was written down at", sizeAfter, sizeBefore)
@@ -252,19 +236,21 @@ func TestHandoffPutBackAppliesWhatWasHeld(t *testing.T) {
 	sizeBefore := streamedSize(t, base, sess, win)
 	second := copyTuios(t)
 
-	resizer, viewer := dialEarly(t, base), dialEarly(t, base)
+	resizer, viewer := rawCaller(t, base), rawCaller(t, base)
 	img := helloImage(t, base)
 	_ = mustCall(t, base, "test-handoff", map[string]any{"binary": second, "hold_ms": 2500})
 	time.Sleep(300 * time.Millisecond)
-	if _, err := resizer.Call("resize", map[string]any{"session": sess, "window": win, "width": 117, "height": 33}); err != nil {
-		t.Fatalf("resize in the hold: %v", err)
-	}
-	stream, _, err := viewer.OpenPaneStream(map[string]any{"session": sess, "window": win, "viewer": map[string]any{"bg": "#ffffff", "fg": "#101010"}})
-	if err != nil {
-		t.Fatalf("push light colours in the hold: %v", err)
-	}
-	defer stream.Close()
+	resized := inBackground(func() string {
+		return resizer("resize", map[string]any{"session": sess, "window": win, "width": 117, "height": 33})
+	})
+	pushed := inBackground(func() string {
+		return viewer("stream-pane", map[string]any{"session": sess, "window": win, "viewer": map[string]any{"bg": "#ffffff", "fg": "#101010"}})
+	})
+	pause(t, "nothing on screen says the calls wait at the daemon", 300*time.Millisecond)
 	replaceWithNonTuios(t, second)
+	if r, p := resized(), pushed(); r != "ok" || p != "ok" {
+		t.Errorf("ASSERTION: the calls that waited through the put-back ended with %q and %q, want ok", r, p)
+	}
 	time.Sleep(3500 * time.Millisecond)
 
 	after := helloImage(t, base)

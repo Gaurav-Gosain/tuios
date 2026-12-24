@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // DefaultAlphabet is the home row, which is where tmux-fingers and kitty's
@@ -76,7 +78,7 @@ func KeyLabels(n int, alphabet string) []string {
 		}
 		return out
 	}
-	slices.SortStableFunc(leaves, func(a, b string) int {
+	sortx.SortStableFunc(leaves, func(a, b string) int {
 		if len(a) != len(b) {
 			return len(a) - len(b)
 		}
@@ -128,7 +130,7 @@ func Assign(targets []Target, alphabet string) []string {
 		byText[k] = e
 		order = append(order, e)
 	}
-	slices.SortStableFunc(order, func(a, b *text) int {
+	sortx.SortStableFunc(order, func(a, b *text) int {
 		if a.distance != b.distance {
 			return a.distance - b.distance
 		}

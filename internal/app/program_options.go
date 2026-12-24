@@ -228,7 +228,7 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		return msg
 	}
 
-	if (m.quickLook.barDrag || m.quickLook.zoom.drag || m.CockpitImageDragging()) && movedCell {
+	if (m.quickLook.barDrag || m.quickLook.zoom.Dragging() || m.CockpitImageDragging()) && movedCell {
 		return msg
 	}
 
@@ -271,6 +271,10 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 	}
 
 	if m.ShowScrollbackBrowser {
+		return msg
+	}
+
+	if movedCell && m.tmlHoverAt(mouse.X, mouse.Y) {
 		return msg
 	}
 

@@ -66,17 +66,17 @@ func (m *OS) glyphRow(id string, selected bool, bg color.Color, pal chromekit.Pa
 	}
 
 	name := overlay.Truncate(id, max(width-2-stripW-kitColumnGap, 1))
-	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
-		overlay.Style(bg).Foreground(nameColor).Bold(selected).Render(name)
+	left := overlay.BoldText(bg, pal.Accent, true, marker) +
+		overlay.BoldText(bg, nameColor, selected, name)
 
-	shape := overlay.Style(bg).Foreground(pal.Fg).Render(strip)
+	shape := overlay.Text(bg, pal.Fg, strip)
 	gap := max(width-lipgloss.Width(left)-stripW, kitColumnGap)
-	return pal.Mark(left+overlay.Style(bg).Render(strings.Repeat(" ", gap)), st) + shape
+	return pal.Mark(left+overlay.PlainText(bg, strings.Repeat(" ", gap)), st) + shape
 }
 
 func (m *OS) glyphPickerDetail(items []string, pal chromekit.Palette, width int) []string {
 	bg := pal.Surface
-	blank := overlay.Style(bg).Render(" ")
+	blank := overlay.PlainText(bg, " ")
 	if m.glyphList.Cursor < 0 || m.glyphList.Cursor >= len(items) {
 		return []string{blank, blank}
 	}
@@ -101,7 +101,7 @@ func (m *OS) glyphPickerDetail(items []string, pal chromekit.Palette, width int)
 	}
 
 	lines := []string{
-		overlay.Style(bg).Foreground(pal.FgMute).Italic(true).
+		overlay.ColorStyle(bg, pal.FgMute).Italic(true).
 			Render(overlay.Truncate(summary, max(width, 1))),
 	}
 
@@ -109,6 +109,6 @@ func (m *OS) glyphPickerDetail(items []string, pal chromekit.Palette, width int)
 		return append(lines, blank)
 	}
 	dropped := "Wrong width. tuios draws the default: " + strings.Join(sample.Dropped, ", ")
-	return append(lines, overlay.Style(bg).Foreground(pal.Warning).
-		Render(overlay.Truncate(dropped, max(width, 1))))
+	return append(lines, overlay.Text(bg, pal.Warning,
+		overlay.Truncate(dropped, max(width, 1))))
 }

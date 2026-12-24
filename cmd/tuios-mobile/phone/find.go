@@ -85,13 +85,13 @@ func (a *App) findBar(c *ui.Context, s *Style, p Pane) {
 		if word := findCount(f); word != "" {
 			s.Txt(c, word, s.Type.Meta, s.Text3).FontFeatures("tnum").SingleLine().Padding(0, 4)
 		}
-		if s.IconButton(c.Key("older"), "chevron-up", "Previous match", 40, false).Clicked() {
+		if s.IconButton(c.Key("older"), "chevron-up", "Previous match", 48, false).Clicked() {
 			a.findStep(p, true)
 		}
-		if s.IconButton(c.Key("newer"), "chevron-down", "Next match", 40, false).Clicked() {
+		if s.IconButton(c.Key("newer"), "chevron-down", "Next match", 48, false).Clicked() {
 			a.findStep(p, false)
 		}
-		if s.IconButton(c.Key("close"), "x", "Close the search", 40, false).Clicked() {
+		if s.IconButton(c.Key("close"), "x", "Close the search", 48, false).Clicked() {
 			a.closeFind(p)
 		}
 	})
@@ -115,7 +115,98 @@ func (a *App) pasteInto(c *ui.Context, p Pane) {
 		a.Toast("The clipboard is empty.")
 		return
 	}
+	pasteText(p, txt)
+}
+
+func pasteText(p Pane, txt string) {
 	t := p.Term()
+	t.ClearSelection()
 	t.ScrollToBottom()
 	p.Send(t.Paste(txt))
+}
+
+func (a *App) selectionTools(c *ui.Context, s *Style, box ui.Element, p Pane, ps *paneState, frame termview.Frame) {
+	t := p.Term()
+	first, last := -1, -1
+	for i, line := range frame.Lines {
+		if line.SelFrom < line.SelTo {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first < 0 || ps.cellW <= 0 || ps.cellH <= 0 || ps.pressOnly {
+		return
+	}
+	b := box.Bounds()
+	if b.W < 44 || b.H < 44 {
+		return
+	}
+	left, right := frame.Lines[first].SelFrom, frame.Lines[last].SelTo
+	x1, x2 := ps.offX+float32(left)*ps.cellW, ps.offX+float32(right)*ps.cellW
+	y1, y2 := ps.offY+float32(first)*ps.cellH, ps.offY+float32(last+1)*ps.cellH
+
+	handle := func(id string, x, y float32, col, row, otherCol, otherRow int, start bool) {
+		d := float32(10)
+		if start {
+			d = -d
+		}
+		cx := min(max(x+d, 10), b.W-10)
+		cy := min(max(y+d, 10), b.H-10)
+		h := ui.Box(c.Key(id)).Absolute().Left(cx-22).Top(cy-22).Size(44, 44).Label(id)
+		h.Children(func() {
+			ui.Box(c).Absolute().Left(13).Top(13).Size(18, 18).Radius(9).Background(s.Accent).Border(2, s.Pane)
+		})
+		type drag struct {
+			x, y   float32
+			anchor termview.Point
+			active bool
+		}
+		state := ui.Local(h, "drag", func() drag { return drag{} })
+		if dx, dy, ok := h.Dragged(); ok && (dx != 0 || dy != 0) {
+			if !state.active {
+				state.x, state.y = ps.offX+(float32(col)+0.5)*ps.cellW, ps.offY+(float32(row)+0.5)*ps.cellH
+				state.anchor = t.PointAt(otherCol, otherRow)
+				state.active = true
+			}
+			state.x += dx
+			state.y += dy
+			at := t.PointAt(ps.cellAt(state.x, state.y))
+			before := at.Row < state.anchor.Row || at.Row == state.anchor.Row && at.Col < state.anchor.Col
+			t.Select(state.anchor)
+			if start == before {
+				t.Extend(at)
+			}
+			c.Invalidate()
+		}
+		if _, _, end := h.DragEnded(); end || h.PressCanceled() {
+			state.active = false
+		}
+	}
+	handle("Selection start", x1, y1, left, first, right-1, last, true)
+	handle("Selection end", x2, y2, right-1, last, left, first, false)
+	w := min(float32(168), b.W-8)
+	x := min(max((x1+x2-w)/2, 4), b.W-w-4)
+	y := y1 - 84
+	if y < 4 {
+		y = y2 + 36
+		if y+52 > b.H {
+			y = max(4, (b.H-48)/2)
+		}
+	}
+	ui.Row(c.Key("selection-actions")).Absolute().Left(x).Top(y).Width(w).Height(48).Radius(24).Background(s.Raised).Border(1, s.Line2).AlignItems(ui.Center).Children(func() {
+		button := func(label string) bool {
+			return ui.ButtonBase(c.Key(label)).Grow(1).Basis(0).Height(48).Radius(24).Center().Label(label).Children(func() {
+				s.Txt(c, label, s.Type.Button, s.Text)
+			}).Clicked()
+		}
+		if button("Copy") {
+			a.copySelection(p)
+		}
+		ui.Box(c).Size(1, 20).Background(s.Line2)
+		if button("Paste") {
+			a.pasteInto(c, p)
+		}
+	})
 }

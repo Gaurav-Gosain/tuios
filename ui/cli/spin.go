@@ -105,14 +105,16 @@ func exitOf(err error) int {
 }
 
 type tail struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu        sync.Mutex
+	buf       bytes.Buffer
+	truncated bool
 }
 
 func (t *tail) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.buf.Write(p)
+	t.truncated = t.truncated || t.buf.Len() > spinKeep
 	if n := t.buf.Len(); n > 2*spinKeep {
 		t.buf.Next(n - spinKeep)
 	}

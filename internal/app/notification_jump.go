@@ -33,8 +33,13 @@ func (m *OS) JumpToNotification() bool {
 		return false
 	}
 	target := *m.Notifications[i].Target
+	if target.Access && m.notThePersonsKey() {
+		return false
+	}
 	m.Notifications = append(m.Notifications[:i], m.Notifications[i+1:]...)
+	m.noteDialog()
 	m.jumpToNotifTarget(target)
+	m.noteDialog()
 	return true
 }
 
@@ -45,6 +50,10 @@ func (m *OS) jumpToNotifTarget(t NotifTarget) {
 	}
 	if t.DaemonUpgrade {
 		m.OpenUpgradeOffer()
+		return
+	}
+	if t.Access {
+		m.OpenAccess("")
 		return
 	}
 	if t.OfferTarget != "" {
@@ -61,6 +70,10 @@ func (m *OS) jumpToNotifTarget(t NotifTarget) {
 	}
 	if t.LinkForward != 0 {
 		m.acceptLinkForward(t.LinkForward)
+		return
+	}
+	if t.PortAsk != 0 {
+		m.queueSidebarCmd(m.answerPortAsk(t.PortAsk, 0))
 		return
 	}
 	if t.Thread != 0 {
@@ -130,6 +143,18 @@ func (m *OS) NotificationClick(x, y int) bool {
 		}
 		return true
 	}
+	if top := m.Notifications[len(m.Notifications)-1]; isPortAsk(top.Target) && sameDrawnNotification(top, z.Drawn) {
+		for i, c := range z.Choices {
+			if x >= c.X0 && x < c.X1 {
+				m.queueSidebarCmd(m.answerPortAsk(top.Target.PortAsk, i))
+				return true
+			}
+		}
+		if x >= z.DismissX0 {
+			m.dismissVisibleNotification()
+		}
+		return true
+	}
 	if x >= z.DismissX0 {
 		if top := m.Notifications[len(m.Notifications)-1]; sameDrawnNotification(top, z.Drawn) {
 			m.noteNoticesDismissed([]Notification{top})
@@ -154,7 +179,7 @@ func (m *OS) clickVisibleNotification() {
 		return
 	}
 	m.Notifications = m.Notifications[:n-1]
-	if m.notifHit.Cut && !isClipboardAsk(visible.Target) && !isRestartNotice(visible.Target) && !isInstallNotice(visible.Target) && !isFarOpenAsk(visible.Target) && !isLinkForwardAsk(visible.Target) {
+	if m.notifHit.Cut && !isAccessNotice(visible.Target) && !isClipboardAsk(visible.Target) && !isRestartNotice(visible.Target) && !isInstallNotice(visible.Target) && !isFarOpenAsk(visible.Target) && !isLinkForwardAsk(visible.Target) && !isPortAsk(visible.Target) {
 		m.notifHoverEnd()
 		m.openMessageView(m.notificationEntry(visible))
 		return

@@ -28,6 +28,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/fold"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/hwinput"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/media"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/pairclient"
@@ -88,10 +89,20 @@ func start() {
 		}
 	}
 	go checkNotify()
-	mygo.App.OnDidBecomeActive(func() { go checkNotify() })
+	gate := newCameraGate(func() {
+		if app != nil {
+			app.Redraw()
+		}
+	})
+	go gate.check()
+	mygo.App.OnDidBecomeActive(func() {
+		go checkNotify()
+		go gate.check()
+	})
 
 	var cam *camera.Camera
 	hooks := phone.Hooks{
+		Pick: media.Pick, Dictate: media.Dictate,
 		AskNotify: func() {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -115,6 +126,16 @@ func start() {
 		SaveHolds: func(data []byte) {
 			if err := os.WriteFile(filepath.Join(dir, "holds.json"), data, 0o600); err != nil {
 				log.Printf("save holds: %v", err)
+			}
+		},
+		Keep: func(name string, data []byte) error { return writeKept(dir, name, data) },
+		Kept: func(name string) []byte {
+			data, _ := os.ReadFile(filepath.Join(dir, name+".json"))
+			return data
+		},
+		Looked: func() {
+			if note != nil {
+				go note.sync()
 			}
 		},
 		Version: appVersion,
@@ -141,12 +162,21 @@ func start() {
 				}})
 				if err != nil {
 					log.Printf("camera: %v", err)
+					cam = nil
+					gate.none()
 				}
 			}
 			if cam == nil {
 				return ui.Box(c)
 			}
 			return ui.WebView(c, cam)
+		},
+		Camera:    gate.state,
+		AskCamera: gate.ask,
+		CameraSettings: func() {
+			if err := permissionflow.OpenSettings(permissionflow.Camera); err != nil {
+				log.Printf("camera: settings: %v", err)
+			}
 		},
 		ScanDone: func() {
 			if cam != nil {
@@ -155,6 +185,11 @@ func start() {
 			}
 		},
 	}
+	newPreviews(b, dir, func() *mygo.Window { return win }, func() {
+		if app != nil {
+			app.Redraw()
+		}
+	}).hooks(&hooks)
 	app = phone.New(b, hooks, set)
 	mygo.App.OnOpenURL(func(url string) {
 		log.Printf("open %s", strings.SplitN(url, "?", 2)[0])
@@ -162,11 +197,13 @@ func start() {
 			app.OpenLink(url)
 		}
 	})
-	note = newNotifier(b, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
+	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
+	note.watch()
 	push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
 	go push.sync()
 	mygo.App.OnDidResignActive(func() { b.SetAway(true) })
 	mygo.App.OnDidBecomeActive(func() { b.SetAway(false) })
+	mygo.Network.OnChanged(func(mygo.NetworkStatus) { go b.networkChanged() })
 
 	win = mygo.NewWindow(mygo.WindowOptions{
 		Title:   "tuios",
@@ -176,6 +213,7 @@ func start() {
 	})
 	hwinput.Watch(func(f hwinput.Facts) {
 		log.Printf("input: keyboard %v, pointer %v, multi-window %v", f.Keyboard, f.Pointer, f.MultiWindow)
+		b.setModel(f.Model)
 		b.setFacts(func(s *phone.Snapshot) { s.Keyboard, s.Pointer = f.Keyboard, f.Pointer })
 	})
 	fold.Watch(func(st fold.State) {
@@ -193,6 +231,21 @@ func start() {
 		})
 	})
 	once.Do(func() { log.Printf("first window after %d ms", time.Since(started).Milliseconds()) })
+}
+
+func writeKept(dir, name string, data []byte) error {
+	path := filepath.Join(dir, name+".json")
+	f, err := os.CreateTemp(dir, name+"-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = f.Write(data)
+	err = errors.Join(err, f.Sync(), f.Close())
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 func loadSettings(dir string) phone.Settings {

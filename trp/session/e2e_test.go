@@ -66,6 +66,11 @@ func newRig(t *testing.T, cfg *ServerConfig, shim bool) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return newRigWithIdentity(t, cfg, shim, id)
+}
+
+func newRigWithIdentity(t *testing.T, cfg *ServerConfig, shim bool, id *transport.Identity) *rig {
+	t.Helper()
 	l, err := transport.Listen("127.0.0.1:0", id, transport.ListenOptions{})
 	if err != nil {
 		t.Fatal(err)

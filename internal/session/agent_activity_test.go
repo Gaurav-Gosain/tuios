@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -185,5 +186,64 @@ func TestActivityForAClosedWindowLeavesNoRing(t *testing.T) {
 	d.recordAgentActivity(sess, id, &AgentActivityReport{Event: ActivityTool, Tool: "Bash", Target: "make"}, AgentStateWorking)
 	if !d.activity.has(sess.ID, id) {
 		t.Error("activity for a live window left no ring")
+	}
+}
+
+func TestAgentLogUsesJoinedActivity(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	c := dialVerb(t, sp)
+	for _, tc := range []struct{ id, body, want string }{
+		{"antigravity", `{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-24T14:45:35Z","thinking":"Private reasoning","content":"I will check the build.","tool_calls":[{"name":"run_command","args":{"CommandLine":"go test ./demo"}}]}`, "I will check the build."},
+		{"codex", `{"timestamp":"2026-11-24T14:45:35Z","type":"response_item","payload":{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"I will read the example."}]}}`, "I will read the example."},
+	} {
+		if tc.id == "codex" && runtime.GOOS != "linux" {
+			continue
+		}
+		sess := makeSessionWithWindow(t, d, tc.id)
+		id := sess.GetState().Windows[0].ID
+		path := writeTranscript(t, t.TempDir(), "log.jsonl", tc.body+"\n")
+		agentInPane(t, d, sess, id, map[string]string{"antigravity": "agy", "codex": "codex"}[tc.id], "exec 3<'"+path+"'\nsleep 600\n")
+		if tc.id == "codex" {
+			waitForOpenTranscript(t, sess, id, path)
+		}
+		_, _, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: tc.id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		format := d.agentMatcher.registry.TranscriptFor(tc.id).Reader
+		if err := sess.JoinAgentTranscriptAs(id, tc.id, format, path, true); err != nil {
+			t.Fatal(err)
+		}
+		params := map[string]any{"session": tc.id, "window": id, "recap": true}
+		entries, res := activityOf(t, c, params)
+		recap := res["recap"].(map[string]any)
+		if recap["last_said"] != tc.want || recap["turns"] != float64(0) || len(entries) == 0 {
+			t.Errorf("%s: %v", tc.id, res)
+		}
+		if tc.id == "antigravity" && (len(entries) != 2 || entries[1].Tool != "run_command") {
+			t.Errorf("unexpected activity: %+v", entries)
+		}
+		params["since_seq"] = res["last_seq"]
+		if next, _ := activityOf(t, c, params); len(next) != 0 {
+			t.Errorf("repeated entries: %v", next)
+		}
+	}
+}
+
+func TestForeignCodexTranscript(t *testing.T) {
+	w := WindowState{AgentHarness: "codex", AgentSessionHarness: "codex", AgentSessionID: "123"}
+	c := conversationFile{path: "rollout-2026-12-23T18-00-00-other-conv-12345.jsonl", harness: "codex"}
+	if isCurrent(w, c) {
+		t.Fatal("a partial session id matched a different conversation")
+	}
+	d, _ := startTestDaemon(t)
+	s := makeSessionWithWindow(t, d, "foreign")
+	id := s.GetState().Windows[0].ID
+	agentInPane(t, d, s, id, "codex", "sleep 600\n")
+	_, _, _ = s.ApplyAgentReport(id, AgentReport{Harness: "codex", State: AgentStateWorking})
+	joinRecord(t, s, id, "codex", "codex-rollout", convA, "{}\n")
+	file, ok := s.joinedConversation(id)
+	if !ok || d.frontWrote(s, s.GetState().Windows[0])(file) {
+		t.Fatal("the pane never opened this transcript")
 	}
 }

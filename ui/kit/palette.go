@@ -8,6 +8,7 @@ import (
 	"tuios.dev/ui"
 	"tuios.dev/ui/behavior"
 	"tuios.dev/ui/hit"
+	"tuios.dev/ui/motion"
 	"tuios.dev/ui/token"
 )
 
@@ -26,6 +27,7 @@ var (
 	paletteOn      = ui.DefineSlot("palette.row.on", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Accent})
 	paletteFooter  = ui.DefineSlot("palette.footer", ui.Spec{Bg: ui.Rest, Fg: ui.Muted})
 	paletteEmpty   = ui.DefineSlot("palette.empty", ui.Spec{Bg: ui.Fill, Fg: ui.Muted})
+	paletteTab     = ui.DefineSlot("palette.title.tab", ui.Spec{Bg: ui.Step, Fg: ui.Muted})
 	paletteTitle   = ui.DefineSlot("palette.title", ui.Spec{Bg: ui.Fill, Fg: ui.Ink, Attrs: cell.Bold})
 	paletteTint    = ui.DefineSlot("palette.row.tint", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Attrs: cell.Bold})
 )
@@ -417,7 +419,11 @@ func (p *Palette) Draw(f *ui.Frame, screen cell.Rect) {
 	}
 	w = min(w, screen.W-4)
 	top := p.top()
-	h := min(p.rowsShown()+7+top, screen.H-4)
+	lift := 0
+	if f.Look.Framed() && !f.Flat() {
+		lift = 1
+	}
+	h := min(p.rowsShown()+7+top-2*lift, screen.H-4)
 	r := cell.Rect{X: screen.X + (screen.W-w)/2, Y: screen.Y + max(min(6, (screen.H-h)/3), 1), W: w, H: h}
 	if p.At.W > 0 {
 		r = p.inset(f)
@@ -439,10 +445,16 @@ func (p *Palette) Draw(f *ui.Frame, screen cell.Rect) {
 		prev = surface(f, r)
 	}
 	if top > 0 {
-		f.TextCut(r.X+3, r.Y+1, p.Title, f.Style(paletteTitle, 0), r.W-6)
+		st, room := f.Style(paletteTitle, 0), r.W-6
+		if f.Look.Title == token.TitleTab {
+			st = f.Style(paletteTab, 0)
+			room = min(ui.Width(p.Title), max(room-2, 0))
+			f.Fill(cell.Rect{X: r.X + 2, Y: r.Y + 1, W: room + 2, H: 1}, st)
+		}
+		f.TextCut(r.X+3, r.Y+1, p.Title, st, room)
 	}
-	p.field(f, cell.Rect{X: r.X + 2, Y: r.Y + 2 + top, W: r.W - 4, H: 1})
-	lr := cell.Rect{X: r.X + 1, Y: r.Y + 5 + top, W: r.W - 2, H: r.H - 7 - top}
+	p.field(f, cell.Rect{X: r.X + 2, Y: r.Y + 2 + top - lift, W: r.W - 4, H: 1})
+	lr := cell.Rect{X: r.X + 1, Y: r.Y + 5 + top - 2*lift, W: r.W - 2, H: r.H - 7 - top + 2*lift}
 	p.list.Rect = lr
 	p.list.Offset = min(p.list.Offset, max(len(p.rows)-lr.H, 0))
 	p.list.Clamp(len(p.rows))
@@ -490,7 +502,9 @@ func (p *Palette) Draw(f *ui.Frame, screen cell.Rect) {
 func (p *Palette) field(f *ui.Frame, r cell.Rect) {
 	st := f.Style(paletteField, 0)
 	f.Fill(r, st)
-	f.Lips(r, f.Well(f.G))
+	if !f.Look.Framed() {
+		f.Lips(r, f.Well(f.G))
+	}
 	f.Set(r.X+1, r.Y, f.Glyph.Search, f.Style(paletteIcon, 0))
 	x := r.X + 3
 	shown, total := p.Count()
@@ -506,7 +520,9 @@ func (p *Palette) field(f *ui.Frame, r cell.Rect) {
 	c := caretFor(f, true, p.Cursor, p.CursorStyle, &p.blink, p.ed.Ver())
 	if p.query == "" {
 		if c.drawn {
+			prev := f.On(f.Well(f.G), 0)
 			c.past(f, x, r.Y)
+			f.Restore(prev)
 		}
 		f.TextCut(x+1, r.Y, p.Placeholder, f.Style(paletteHolder, 0), room-1)
 		if c.terminal {
@@ -612,8 +628,14 @@ func (p *Palette) drawRow(f *ui.Frame, i int, r cell.Rect) {
 	}
 	inner := f.On(f.G, st)
 	for k := len(it.Keys) - 1; k >= 0; k-- {
-		end -= KbdWidth(it.Keys[k])
-		Kbd(f, end, r.Y, it.Keys[k])
+		key := it.Keys[k]
+		if HintLookOf(f) == TextKeys {
+			end -= ui.Width(key)
+			f.Text(end, r.Y, key, f.Style(slotHintKey, 0), 32)
+		} else {
+			end -= KbdWidth(key)
+			Kbd(f, end, r.Y, key)
+		}
 		end--
 	}
 	f.Restore(inner)
@@ -656,3 +678,6 @@ func appendInt(b []byte, n int) []byte {
 	}
 	return append(b, byte('0'+n%10))
 }
+
+// Open shows the palette from now.
+func (x *Palette) Open(now time.Time) { x.open(now, motion.DialogSpan) }

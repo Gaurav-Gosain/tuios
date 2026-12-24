@@ -26,6 +26,7 @@ func listenerFD(l net.Listener, fn func(fd int)) bool {
 }
 
 func execHandoff(path string, argv, env []string, fds []int, inWindow func()) error {
+	flushDaemonLog()
 	syscall.ForkLock.Lock()
 	defer syscall.ForkLock.Unlock()
 	cleared := make([]int, 0, len(fds))

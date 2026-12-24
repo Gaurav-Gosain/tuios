@@ -139,7 +139,7 @@
     ]
   },
   "answer-ask": {
-    "description": "Answer an ask-human question for the person. Only a client attached right now can, with the nonce from its attach reply, or a process outside every pane when the daemon runs with [daemon] respond_from_shell: an agent never can. A secret prompt, a live upgrade and a plugin change take an attached client. The answer must be one of the question's options. The first answer wins; a later one is answered with the one that stands and applied false.",
+    "description": "Answer an ask-human question for the person. Only a client attached right now can, with the nonce from its attach reply, or a process outside every pane when the daemon runs with [daemon] respond_from_shell: an agent never can. A secret prompt, a live upgrade, a plugin change and a request for access take an attached client. The answer must be one of the question's options. The first answer wins; a later one is answered with the one that stands and applied false.",
     "params": [
       {
         "name": "request_id",
@@ -159,7 +159,11 @@
       },
       {
         "name": "upgrade_dialog",
-        "description": "The answer is a key pressed in a client's live upgrade dialog. A live upgrade's ask takes only an answer that carries it. The TUI sends it from that dialog alone, and gui-bridge drops it."
+        "description": "The answer is a key pressed in the dialog of a live upgrade, a plugin change or a request for access. Such an ask takes only an answer that carries it. The TUI sends it from those dialogs alone, and gui-bridge drops it."
+      },
+      {
+        "name": "prompts",
+        "description": "For a request that lets a lead answer the prompts that wait: the agents that the dialog showed, each as WINDOW:PROMPT from access.agents of the item. When they are not the agents that wait now, nothing is answered: applied is false with reason changed. The TUI always sends it."
       },
       {
         "name": "secret",
@@ -403,6 +407,10 @@
         "description": "With select: how many did not."
       },
       {
+        "name": "id",
+        "description": "The ID of the prompt. Give it to read-agent as answer_to to get the answer from the conversation of the agent."
+      },
+      {
         "name": "window",
         "description": "The window that was asked."
       },
@@ -559,8 +567,8 @@
       {
         "name": "dialogs",
         "description": "True when the client shows the person the dialog of a live upgrade or a plugin change that a pane asks for, and answers it only with a key the person pressed in it. The presence then counts as a client that shows them, as an attached TUI does."
-        },
-        {
+      },
+      {
         "name": "draws_popups",
         "description": "Set it to true when this app draws popups. The popup verb and tml-open with target popup then work while no TUI client is attached, as long as the presence lasts."
       }
@@ -1038,6 +1046,10 @@
         "description": "Environment variables for the agent, as start-agent takes them."
       },
       {
+        "name": "low_memory",
+        "description": "Start the agent also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it."
+      },
+      {
         "name": "grants",
         "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
       }
@@ -1400,6 +1412,10 @@
         "description": "The permission mode for every agent, one of each harness's [launch] permissions. From an agent pane it is held to the caller's own mode."
       },
       {
+        "name": "low_memory",
+        "description": "Start the agents also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it."
+      },
+      {
         "name": "grants",
         "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
       },
@@ -1617,7 +1633,7 @@
     ]
   },
   "get-keep-awake": {
-    "description": "Report whether the daemon holds the machine awake: [daemon] keep_awake, the hold, the working agent panes on this machine, and the method the system uses.",
+    "description": "Report whether the daemon holds the machine awake: [daemon] keep_awake, the hold, the working agent panes and the busy panes on this machine, the power source, and the method the system uses.",
     "returns": [
       {
         "name": "mode",
@@ -1632,12 +1648,24 @@
         "description": "Agent panes that work now on this machine."
       },
       {
+        "name": "busy",
+        "description": "Panes on this machine that keep it awake in the busy mode: a pane that runs a command or holds a working agent."
+      },
+      {
         "name": "method",
         "description": "How the hold is made: systemd-inhibit, caffeinate, SetThreadExecutionState, or none."
       },
       {
         "name": "error",
         "description": "Why the machine could not be held awake. Absent when nothing failed."
+      },
+      {
+        "name": "power",
+        "description": "The power source while a hold lasts: ac or battery. Absent when the daemon cannot tell. A Mac on battery sleeps when its lid closes."
+      },
+      {
+        "name": "since",
+        "description": "When the current hold started, in RFC 3339. Absent while no hold is held."
       }
     ],
     "examples": [
@@ -1878,6 +1906,10 @@
         "description": "The pair id from stdio-proxy --pair, which tuios pair wrote in the forced command of the key. A pinned connection is refused unless it matches the pair id in the [hosts] table of its name."
       },
       {
+        "name": "link",
+        "description": "The id of the link, when one process carries the links of several machines, as tuios server does. A human_nonce made on one link is refused on another. Empty when each link has a process of its own."
+      },
+      {
         "name": "ssh_auth_sock",
         "description": "The SSH_AUTH_SOCK stdio-proxy runs with: the agent the link's ssh forwards. A client attached through the link uses it for ssh_agent = \"follow\"."
       },
@@ -1943,7 +1975,7 @@
     "returns": [
       {
         "name": "agents",
-        "description": "One entry per pane: session, window_id, name, state, reason, message, agent_state_at, source, harness_id, foreground, cwd, workspace, focused, unread, seen, ready, blocked_by, needs_you, confidence, identity, evidence_age_ms, completion_seq, finished_unread, agent_session_id, meta, context, limit_resets, group, protocol, queued, settled, subagents, subagent_list. context is how full the agent's context is, null when no source said: tokens (from the transcript, the status line feed or a protocol agent), window (only from a source that states it), percent (only with a window, or when the harness stated it) and near (percent at 80 or more). limit_resets is, for a pane on limit_reached, the reset its harness named, in the harness's words, empty when it named none and for every other state. queued is how many messages wait in the pane's delivery queue. settled is true while the person has put the agent away with mark-attention settle. subagents is how many subagents the pane's agent is running, as its hooks reported them. subagent_list is the subagents themselves, as get-agent-state reports them. ready is whether ask-agent would type at the pane now: true for idle, done, errored, limit_reached and none, false for working, needs_input and unknown. reason is silent for a pane shown as unknown because its hooks reported working and then sent no report for agents.silent_after, empty otherwise. blocked_by is approval or question for a pane on needs_input, empty when the source did not say and for every other state. completion_seq counts the turns the pane finished; finished_unread is true while it is at rest after a turn no attached client has focused it since. agent_session_id is the harness's own conversation id, as a hook reported it. meta is the set-agent-meta keys, key to value. group is the fan-out group of the pane's session, empty outside one. protocol is acp or codex for an agent start-agent runs headless over that protocol, empty for every other pane. parent, root and depth are on a pane another agent started: parent is the agent that started it (session, window, harness, agent_session_id), root is the first agent of the chain (session, window), and depth counts the links from the root. Either carries gone: true once its pane has closed. identity, confidence and evidence_age_ms are as get-agent-state reports them. limited is true on a row cut to session, window_id, name, state and harness_id: a pane that lists a session it may not read, by the mail grant, gets only what addressing a message needs."
+        "description": "One entry per pane: session, window_id, name, state, reason, message, agent_state_at, source, harness_id, foreground, cwd, workspace, focused, unread, seen, ready, blocked_by, needs_you, confidence, identity, evidence_age_ms, completion_seq, finished_unread, agent_session_id, meta, context, limit_resets, group, protocol, queued, settled, subagents, subagent_list. context is how full the agent's context is, null when no source said: tokens (from the transcript, the status line feed or a protocol agent), window (only from a source that states it), percent (only with a window, or when the harness stated it) and near (percent at 80 or more). limit_resets is, for a pane on limit_reached, the reset its harness named, in the harness's words, empty when it named none and for every other state. queued is how many messages wait in the pane's delivery queue. settled is true while the person has put the agent away with mark-attention settle. subagents is how many subagents the pane's agent is running, as its hooks reported them. subagent_list is the subagents themselves, as get-agent-state reports them. ready is whether ask-agent would type at the pane now: true for idle, done, errored, limit_reached and none, false for working, needs_input and unknown. reason is silent for a pane shown as unknown because its hooks reported working and then sent no report for agents.silent_after, empty otherwise. blocked_by is approval or question for a pane on needs_input, empty when the source did not say and for every other state. completion_seq counts the turns the pane finished; finished_unread is true while it is at rest after a turn no attached client has focused it since. agent_session_id is the harness's own conversation id, as a hook reported it. meta is the set-agent-meta keys, key to value. group is the fan-out group of the pane's session, empty outside one. protocol is acp or codex for an agent start-agent runs headless over that protocol, empty for every other pane. parent, root and depth are on a pane another agent started: parent is the agent that started it (session, window, harness, agent_session_id), root is the first agent of the chain (session, window), and depth counts the links from the root. Either carries gone: true once its pane has closed. link_lead is on an agent that a pane on another machine started over a link: machine, window, and pinned, which is false when the machine named itself. identity, confidence and evidence_age_ms are as get-agent-state reports them. limited is true on a row cut to session, window_id, name, state and harness_id: a pane that lists a session it may not read, by the mail grant, gets only what addressing a message needs."
       },
       {
         "name": "total",
@@ -1960,6 +1992,10 @@
       {
         "name": "holds",
         "description": "The holds the daemon keeps, as list-holds gives them, oldest first. Omitted when there are none."
+      },
+      {
+        "name": "memory",
+        "description": "A sentence that says how much memory is free, present only while memory is low."
       }
     ],
     "examples": [
@@ -2193,10 +2229,16 @@
   },
   "list-hosts": {
     "description": "List the machines named in the [hosts] config table, with the state of each link.",
+    "params": [
+      {
+        "name": "route",
+        "description": "Ask Tailscale how it reaches the hosts that are up, before the answer. The daemon asks at most once in 30 seconds and waits at most 1.5 seconds. Without it, a row has the last answer if it is not older than two minutes."
+      }
+    ],
     "returns": [
       {
         "name": "hosts",
-        "description": "One entry per configured host, carrying its name, address, status, plain reason, remote daemon version, control protocol range, the last time it answered, and events: live when this daemon streams the host's agents and Inbox, polling when the host's tuios is too old to (events_note says what to update), empty while the link is not up. queued is how many messages this daemon holds for the host until its link is back. cores, load1, mem_pct and agents_working are the host's load from the last hello on the link, at load_at (Unix seconds), and rtt_ms is that hello's round trip in milliseconds; all are absent until a hello from the host carried a load."
+        "description": "One entry per configured host, carrying its name, address, status, plain reason, remote daemon version, control protocol range, the last time it answered, and events: live when this daemon streams the host's agents and Inbox, polling when the host's tuios is too old to (events_note says what to update), empty while the link is not up. queued is how many messages this daemon holds for the host until its link is back. cores, load1, mem_pct and agents_working are the host's load from the last hello on the link, at load_at (Unix seconds), and rtt_ms is that hello's round trip in milliseconds; all are absent until a hello from the host carried a load. path is the state of the network path of a TRP host that is up: carrier, remote, rtt_ms, min_rtt_ms, packets_sent, packets_lost, and while a copy runs copy_rate (bytes a second) and copy_delay_ms. route is how Tailscale carries packets to a host that is up: via (direct, relay or peer_relay), relay, addr and asked_at. It is absent when the link does not use a Tailscale address, and when Tailscale does not say."
       },
       {
         "name": "total",
@@ -2245,6 +2287,14 @@
       {
         "name": "max_repeat",
         "description": "The largest repeat send-keys takes."
+      },
+      {
+        "name": "leader",
+        "description": "The leader key of the person's config, such as ctrl+b. It is absent for a program on another machine."
+      },
+      {
+        "name": "prefix_keys",
+        "description": "The keys that run each action after the leader, by action name: {\"new_window\":[\"c\"]}. An action with no key is absent. The whole field is absent for a program on another machine."
       }
     ],
     "examples": [
@@ -2467,7 +2517,7 @@
     "returns": [
       {
         "name": "worktrees",
-        "description": "One entry per worktree session: session, repo, repo_root, branch, path, base, group, main (true when the entry is the repository's main checkout, which no worktree verb acts on), managed, gone, state, harness, windows, attached, prompt_status, prompt_note, launched_from (the session whose pane ran the fan, only when a pane did), pr (the branch's pull request as ship-status reports it, only when tuios knows of one), setup (the worktree setup's record, only when it ran one: command, async, state of pending, running, passed or failed, exit, started_at, finished_at, tail with the last four lines, agent of waiting, started or not_started, removed and branch_removed after a failed sync setup, and note), and with changes: changes, ahead, merged, and merged_into. merged is true when the branch has commits of its own and merging it into base, or into the upstream of base, changes nothing. A merge commit, a fast-forward, a rebase and a squash all count. merged_into names the ref, only when merged is true. No fetch is run, so a remote ref is as git last fetched it."
+        "description": "One entry per worktree session: session, repo, repo_root, branch, path, base, group, main (true when the entry is the repository's main checkout, which no worktree verb acts on), managed, gone, state, harness, windows, attached, prompt_status, prompt_note, launched_from (the session whose pane ran the fan, only when a pane did), pr (the branch's pull request as ship-status reports it, only when tuios knows of one), setup (the worktree setup's record, only when it ran one: command, async, state of pending, running, passed or failed, exit, started_at, finished_at, tail with the last four lines, agent of waiting, started or not_started, removed and branch_removed after a failed sync setup, and note), and with changes: changes, ahead, commits (since tuios made the worktree), merged, and merged_into. merged is true when the branch has commits of its own and merging it into base, or into the upstream of base, changes nothing. A merge commit, a fast-forward, a rebase and a squash all count. merged_into names the ref, only when merged is true. No fetch is run, so a remote ref is as git last fetched it."
       },
       {
         "name": "total",
@@ -2900,6 +2950,10 @@
       {
         "name": "half_close",
         "description": "For a connection that will carry a TCP connection (port-connect): pass on a half-close in each direction instead of closing the whole connection, so a client that shuts its write side still reads the answer."
+      },
+      {
+        "name": "attach",
+        "description": "For a connection that will carry an attach. Over a TRP link that may attach, the connection goes through the TRP attach path, which sends images once and predicts keys."
       }
     ],
     "returns": [
@@ -3052,6 +3106,28 @@
       "{\"id\":1,\"verb\":\"pane-agent\",\"params\":{\"pane\":\"f2c1\"}}"
     ]
   },
+  "pane-ports": {
+    "description": "The TCP ports that the processes of a pane this machine runs for another machine listen on. The daemon that owns the window calls it to notice a server that starts in the pane. Ports above 32767 are left out.",
+    "params": [
+      {
+        "name": "pane",
+        "description": "The pane id open-pane returned."
+      }
+    ],
+    "returns": [
+      {
+        "name": "pane",
+        "description": "The pane asked about."
+      },
+      {
+        "name": "ports",
+        "description": "One row per port: port, addr (the address it listens on) and comm (the process name)."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"pane-ports\",\"params\":{\"pane\":\"f2c1\"}}"
+    ]
+  },
   "pane-calls": {
     "description": "Open the report channel of a pane this machine runs for another machine. Only the daemon that owns the window holds the token. After the reply this machine writes one request line per report the pane's process sends naming its pane ({\"id\",\"verb\",\"params\"}: set-agent-state, set-agent-meta, set-agent-session, read-agent-messages, send-agent-message, or wait-for agent-message), and the owner answers each with {\"id\",\"result\"} or {\"id\",\"error\"}. The owner runs every request as its own window, whatever it says.",
     "params": [
@@ -3160,6 +3236,10 @@
       {
         "name": "default_grants",
         "description": "What a pane started with no grants of its own holds now."
+      },
+      {
+        "name": "lead_answers",
+        "description": "Which prompts of its own child agents the pane may answer (set-lead-answers). Empty when it may answer none."
       }
     ],
     "examples": [
@@ -3327,6 +3407,10 @@
         "description": "True when respond can answer the prompt: actions is not empty."
       },
       {
+        "name": "partial",
+        "description": "True when tuios cannot be sure that lines is all of the prompt. Only the person answers such a prompt."
+      },
+      {
         "name": "reason",
         "description": "Why nothing can be answered, when that is so."
       },
@@ -3357,6 +3441,10 @@
       {
         "name": "actions",
         "description": "The answers respond accepts now."
+      },
+      {
+        "name": "lead",
+        "description": "The agent that let-lead-answer can hand this prompt to: the one that started the pane. Absent when there is none."
       },
       {
         "name": "untrusted",
@@ -4535,7 +4623,7 @@
     ]
   },
   "respond": {
-    "description": "Answer the prompt an agent is blocked on, with the keys its harness's manifest declares, without attaching. It reads the prompt again first and refuses with prompt_changed when the pane left needs_input, when the prompt is not the one prompt_id names, or when another client already answered it: the first answer wins. It then waits up to timeout for the pane to leave needs_input and returns its state. Only the person may call it: a client attached right now passing its attach nonce, or, when the daemon runs with [daemon] respond_from_shell, a process outside every pane. A pane the person gave the respond grant may also call it, for a pane in its own session, in its fan group when it also holds fan, and anywhere when it also holds admin.",
+    "description": "Answer the prompt an agent is blocked on, with the keys its harness's manifest declares, without attaching. It reads the prompt again first and refuses with prompt_changed when the pane left needs_input, when the prompt is not the one prompt_id names, or when another client already answered it: the first answer wins. It then waits up to timeout for the pane to leave needs_input and returns its state. Only the person may call it, apart from what set-lead-answers and the respond grant allow: a client attached right now passing its attach nonce, or, when the daemon runs with [daemon] respond_from_shell, a process outside every pane. A pane the person gave the respond grant may also call it, for a pane in its own session, in its fan group when it also holds fan, and anywhere when it also holds admin. No grant lets a pane answer a start-up prompt or an approval of a child agent. For that the person lets the pane which started the child with set-lead-answers, and the call then needs prompt_id.",
     "params": [
       {
         "name": "session",
@@ -4711,6 +4799,18 @@
       {
         "name": "typed",
         "description": "Whether it was typed: false for dry_run."
+      },
+      {
+        "name": "left_out",
+        "description": "Options of the first start that the resume does not pass, because tuios does not know if they can go to a resume."
+      },
+      {
+        "name": "waits_for",
+        "description": "Why the resume runs later: memory (memory is low) or turn (another agent resumes first). Absent when it ran."
+      },
+      {
+        "name": "memory",
+        "description": "How much memory is free, when waits_for is memory."
       }
     ],
     "examples": [
@@ -4973,6 +5073,10 @@
         "description": "The name of the machine the sender is on, normally $TUIOS_HOST. Kept only for a send that arrived over a link, as the sender's own claim."
       },
       {
+        "name": "delivery_id",
+        "description": "The sending daemon supplies this ID over a link. The receiver remembers the last 2048 deliveries across restarts."
+      },
+      {
         "name": "subject",
         "description": "Optional one-line summary, at most 120 characters."
       },
@@ -5029,6 +5133,14 @@
       {
         "name": "queued",
         "description": "With host: true when the message waits here: the link was down, the far machine did not answer, or earlier mail for it still waits."
+      },
+      {
+        "name": "saved",
+        "description": "For queued mail, true means TUIOS saved the outbox on disk. If false, for all mail, a crash can lose the message."
+      },
+      {
+        "name": "warning",
+        "description": "If TUIOS cannot confirm the save, check for delivery before you send the message again."
       },
       {
         "name": "queue_id",
@@ -5186,6 +5298,16 @@
         "description": "From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held."
       }
     ],
+    "returns": [
+      {
+        "name": "id",
+        "description": "With submit, for a pane that runs an agent: the ID of the prompt. Give it to read-agent as answer_to to get the answer to this prompt."
+      },
+      {
+        "name": "window",
+        "description": "The window id of the pane that got the text."
+      }
+    ],
     "examples": [
       "{\"id\":1,\"verb\":\"send-text\",\"params\":{\"session\":\"work\",\"text\":\"echo hi\\n\"}}",
       "{\"id\":1,\"verb\":\"send-text\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"text\":\"line one\\nline two\",\"paste\":true}}",
@@ -5198,6 +5320,12 @@
       {
         "name": "session",
         "description": "Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one."
+      }
+    ],
+    "returns": [
+      {
+        "name": "start_dir",
+        "description": "The folder that a new pane opens in when the session has no panes."
       }
     ],
     "examples": [
@@ -5458,7 +5586,7 @@
     ]
   },
   "set-keep-awake": {
-    "description": "Set [daemon] keep_awake: off, on (while the daemon runs) or agents (while an agent pane on this machine works). It applies at once and is saved to config.toml, so the settings page, the file and every client show one value.",
+    "description": "Set [daemon] keep_awake: off, busy (while a pane on this machine runs a command or holds a working agent), agents (while an agent pane on this machine works) or on (while the daemon runs). It applies at once and is saved to config.toml, so the settings page, the file and every client show one value.",
     "params": [
       {
         "name": "mode",
@@ -5479,12 +5607,24 @@
         "description": "Agent panes that work now on this machine."
       },
       {
+        "name": "busy",
+        "description": "Panes on this machine that keep it awake in the busy mode: a pane that runs a command or holds a working agent."
+      },
+      {
         "name": "method",
         "description": "How the hold is made."
       },
       {
         "name": "error",
         "description": "Why the machine could not be held awake. Absent when nothing failed."
+      },
+      {
+        "name": "power",
+        "description": "The power source while a hold lasts: ac or battery. Absent when the daemon cannot tell. A Mac on battery sleeps when its lid closes."
+      },
+      {
+        "name": "since",
+        "description": "When the current hold started, in RFC 3339. Absent while no hold is held."
       },
       {
         "name": "saved",
@@ -5645,6 +5785,239 @@
       "{\"id\":1,\"verb\":\"set-option\",\"params\":{\"session\":\"work\",\"key\":\"appearance.sidebar.enabled\",\"value\":\"false\",\"no_save\":true}}"
     ]
   },
+  "set-lead-answers": {
+    "description": "Let a lead pane answer prompts of the agents it started itself, with respond. Off for every pane until the person sets it. Only the person may call it, from outside every pane or with the nonce of a client attached now: a pane is refused whatever it holds. It covers the pane's direct children only, and a child does not inherit it. It is saved with the pane.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session of the lead pane. With no window, the call applies to each pane that is in the session now and that no agent started."
+      },
+      {
+        "name": "window",
+        "description": "The lead pane, by window id or name."
+      },
+      {
+        "name": "allow",
+        "description": "What the lead may answer. startup is what a harness asks before its first turn: folder trust, hook review, an update offer. tools is the approval of one tool call, once or deny. none is neither."
+      },
+      {
+        "name": "add",
+        "description": "Add to what the lead may answer already, instead of replacing it."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The Inbox sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "session",
+        "description": "The session of the panes."
+      },
+      {
+        "name": "panes",
+        "description": "One object per pane: window, name, allow (what it may answer now) and previous."
+      },
+      {
+        "name": "warning",
+        "description": "Given when access was taken away and the change is not on disk after 2 seconds. It says if the access stays away or can come back, and after what: a restart, a crash, a reboot or a downgrade."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"set-lead-answers\",\"params\":{\"session\":\"work\",\"window\":\"a1b2c3d4\",\"allow\":[\"startup\"]}}"
+    ]
+  },
+  "let-lead-answer": {
+    "description": "Let the agent that started a pane answer the prompt that the pane shows now, and only that one. The lead gets the prompt and the command that answers it as mail at once. It ends when the prompt is answered or changes, when the pane leaves needs_input, when the person answers or types in the pane, or when the program of the lead ends. tuios must know which program runs in the pane of the lead, and it refuses the call when it does not. The lead allows a tool call once or denies it: an answer that also covers later calls stays with the person. A call that a risk rule matched is refused here. Only the person may call it, with the rules of set-lead-answers. After three tool calls that a lead answered this way, tuios asks the person one time whether that lead may approve commands.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session of the pane that waits."
+      },
+      {
+        "name": "window",
+        "description": "The pane that waits, by window id or name. An agent must have started it."
+      },
+      {
+        "name": "prompt_id",
+        "description": "The prompt that the person saw, as peek-prompt gave it. When the pane shows another prompt now, nothing is changed and the error is prompt_changed."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The Inbox sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "session",
+        "description": "The session of the pane that waits."
+      },
+      {
+        "name": "window",
+        "description": "The pane that waits."
+      },
+      {
+        "name": "lead",
+        "description": "The window id of the lead that may answer."
+      },
+      {
+        "name": "lead_name",
+        "description": "The name of that lead."
+      },
+      {
+        "name": "prompt_id",
+        "description": "The prompt that it may answer."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"let-lead-answer\",\"params\":{\"session\":\"work\",\"window\":\"a1b2c3d4\",\"prompt_id\":\"75f8b9fadb5b5dfc\"}}"
+    ]
+  },
+  "request-access": {
+    "description": "Ask the person for access. From a pane, an agent asks for a grant that a call was refused for, or to answer prompts of the agents it started. The person sees who asks, the reason and what the access means, and answers in the access dialog of a client attached to this machine. It asks for no more than the pane's own lead holds, and never for admin. One request for each pane and access is open at a time: a second call joins it. A No holds until the person removes it from the access list. Over a link, the person's client asks for a link capability that this machine refused it.",
+    "params": [
+      {
+        "name": "access",
+        "description": "What to ask for. A pane asks for read, write, mail, fan, respond, files or task (see pane-grants), startup or tools (see set-lead-answers). A machine asks for a link capability, as in allow of [hosts.NAME]."
+      },
+      {
+        "name": "reason",
+        "description": "Why the agent needs it: one printable line, at most 160 bytes. Required from a pane. The dialog shows it as the agent's words."
+      },
+      {
+        "name": "wait",
+        "description": "Wait for the answer. A request over a link never waits."
+      },
+      {
+        "name": "timeout",
+        "description": "How long to wait, in milliseconds, at most one hour. The request stays open after it."
+      },
+      {
+        "name": "human_nonce",
+        "description": "Over a link: the nonce of the person's client. Without it, a machine cannot ask."
+      }
+    ],
+    "returns": [
+      {
+        "name": "access",
+        "description": "The access asked for."
+      },
+      {
+        "name": "status",
+        "description": "open while the person has not answered, allowed, or refused."
+      },
+      {
+        "name": "request_id",
+        "description": "The Inbox item's request, when one was made."
+      },
+      {
+        "name": "note",
+        "description": "What to do next, in one or two sentences."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"request-access\",\"params\":{\"access\":\"write\",\"reason\":\"Restart the dev server in pane web\",\"wait\":false}}"
+    ]
+  },
+  "list-access": {
+    "description": "List what the person allowed or refused, and the requests that wait. It holds access from the access dialog, what leads may answer, what other machines may do here beyond the default, and grants the person set by hand. Only the person may call it, as trusted-repos.",
+    "params": [
+      {
+        "name": "session",
+        "description": "The session the nonce's client is attached to."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The TUI sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "entries",
+        "description": "One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who (the program and the pane, or the machine), name (what the pane calls itself), what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window and reason."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"list-access\"}"
+    ]
+  },
+  "remove-access": {
+    "description": "Remove one entry of list-access. An allowed access ends now, and a refused one can be asked for again. For a machine, the word goes from its allow list in config.toml. Only the person may call it, and never over a link.",
+    "params": [
+      {
+        "name": "id",
+        "description": "The id of the entry, from list-access."
+      },
+      {
+        "name": "session",
+        "description": "The session the nonce's client is attached to."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The TUI sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "removed",
+        "description": "The entry that was removed."
+      },
+      {
+        "name": "entries",
+        "description": "The list after it, as list-access gives it."
+      },
+      {
+        "name": "warning",
+        "description": "Given when access was taken away and the change is not on disk after 2 seconds. It says if the access stays away or can come back, and after what: a restart, a crash, a reboot or a downgrade."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"remove-access\",\"params\":{\"id\":\"0123456789abcdef\"}}"
+    ]
+  },
+  "trusted-repos": {
+    "description": "List, add or remove the repositories whose work folders start trusted. An agent that start-agent, new-worktree or fan starts in the main checkout of such a repository, or in a git worktree of it, shows no folder trust prompt. A clone is a repository of its own. Only the person may call it, from outside every pane or with the nonce of a client attached now. A pane, a hook and a plugin are refused whatever they hold, and add and remove are refused over a link.",
+    "params": [
+      {
+        "name": "action",
+        "description": "list, add or remove."
+      },
+      {
+        "name": "repo",
+        "description": "The repository, by an absolute path in it. A worktree names its main checkout. ~ is this machine's home folder. With window, it must be the repository the window's agent runs in."
+      },
+      {
+        "name": "session",
+        "description": "Session of window, or the session the nonce's client is attached to."
+      },
+      {
+        "name": "window",
+        "description": "With add: a window whose agent asks whether to trust its folder. Its repository is added, and the prompt is answered."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply of a client attached now. The Inbox sends its own."
+      }
+    ],
+    "returns": [
+      {
+        "name": "repos",
+        "description": "One object per trusted repository: path and added_at, in unix nanoseconds."
+      },
+      {
+        "name": "repo",
+        "description": "The repository that was added or removed."
+      },
+      {
+        "name": "answered",
+        "description": "With window: whether the prompt was answered."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"trusted-repos\"}",
+      "{\"id\":2,\"verb\":\"trusted-repos\",\"params\":{\"action\":\"add\",\"repo\":\"/no/such/repository\"}}"
+    ]
+  },
   "set-pane-grants": {
     "description": "Give a pane grants, or with reset the default of [agents.permissions]. Grants are read (its own session and fan group), write (type into its own session), fan (write in its fan group and start agents), respond (answer prompts without the person's nonce) and admin (everything else, as before grants existed). From outside every pane anything may be given. A pane may change only its own grants unless it holds admin, and may never give more than it holds, so a pane cannot widen itself. Refused over a link.",
     "params": [
@@ -5689,6 +6062,10 @@
       {
         "name": "previous_explicit",
         "description": "Whether what it held before was its own."
+      },
+      {
+        "name": "warning",
+        "description": "Given when access was taken away and the change is not on disk after 2 seconds. It says if the access stays away or can come back, and after what: a restart, a crash, a reboot or a downgrade."
       }
     ],
     "examples": [
@@ -6080,6 +6457,10 @@
         "description": "Milliseconds to wait for the agent to be ready."
       },
       {
+        "name": "force",
+        "description": "Start the agent even when memory is low."
+      },
+      {
         "name": "no_wait",
         "description": "Answer once the agent's process has started and has not exited within a second, without waiting for it to be ready (outcome started). after_ready and prompt are then sent in the background once it is ready, and their status reads pending. An agent that stays unready shows in the Inbox."
       },
@@ -6140,6 +6521,18 @@
         "description": "Steps sent once the agent is ready, in order and before prompt: a step that is one key name (Enter, Escape, Tab, C-c) is that key, anything else is typed as text. A step is refused while the pane waits on a prompt of its own, which stops the rest."
       },
       {
+        "name": "low_memory",
+        "description": "Start the agent also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it."
+      },
+      {
+        "name": "news",
+        "description": "Which agent gets mail when this one finishes a turn, stops on an error or a limit, goes silent or ends: parent, root (also the first agent of the chain) or off. Omit for agents.mail.news. When that setting is off, this one changes nothing."
+      },
+      {
+        "name": "link_lead",
+        "description": "Over a link only: the agent pane on the calling machine that starts this agent, with session, window (the full id) and as (the name of this machine there). The news of the agent goes to it as mail, when this machine has the other one in its [hosts] table. The tuios command sends it."
+      },
+      {
         "name": "grants",
         "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
       },
@@ -6192,6 +6585,10 @@
       {
         "name": "root",
         "description": "The first agent of the parent chain, session and window, when the new agent has a parent. Absent otherwise."
+      },
+      {
+        "name": "news_note",
+        "description": "Why no news of the agent reaches the caller's machine. Absent when it does, or when none was asked for."
       },
       {
         "name": "window_id",
@@ -6483,6 +6880,10 @@
         "description": "Send the H frame, the id of the snapshot's first history row for pane-history, before each S."
       },
       {
+        "name": "images",
+        "description": "Send the pane's pictures in G frames after each S, and the bytes of a picture in place of a file or shared memory name."
+      },
+      {
         "name": "cell_width",
         "description": "Viewer cell width in pixels, for a fit lease."
       },
@@ -6492,7 +6893,7 @@
       },
       {
         "name": "viewer",
-        "description": "The terminal the stream shows the pane in: bg, fg (#rrggbb), palette (sixteen comma-separated #rrggbb), kitty and sixel (bool). While no TUI client shows the session, the daemon answers the pane's OSC 10, 11 and 4, DA1 and kitty graphics queries from the newest viewer's report."
+        "description": "The terminal the stream shows the pane in: bg, fg (#rrggbb), palette (sixteen comma-separated #rrggbb), kitty and sixel (bool). While no TUI client shows the session, the daemon answers the pane's OSC 10, 11 and 4 queries from the newest viewer's report. DA1 and kitty graphics queries get yes when one client or viewer can show images."
       }
     ],
     "returns": [
@@ -6658,7 +7059,7 @@
       },
       {
         "name": "host",
-        "description": "Machine from the client's [hosts] table that holds the session. Omit, or local, for this daemon."
+        "description": "Machine from the client's [hosts] table that holds the session. Omit for this daemon. local is the machine the client runs on."
       },
       {
         "name": "create",
@@ -6675,6 +7076,10 @@
       {
         "name": "client",
         "description": "Id of the client to switch, from list-clients."
+      },
+      {
+        "name": "window",
+        "description": "Pane of the session to go to, by id or name. Not with create."
       }
     ],
     "returns": [
@@ -6697,6 +7102,10 @@
       {
         "name": "already",
         "description": "True when the client already showed the session. Nothing changed."
+      },
+      {
+        "name": "asked",
+        "description": "True when the client asked its person first, because it shows this daemon through a host link. The answer does not come back."
       }
     ],
     "examples": [
@@ -7094,7 +7503,7 @@
       },
       {
         "name": "until",
-        "description": "Agent state(s) to wait for, comma-separated, required by agent-state. With no window, any window in the session reaching one of them matches."
+        "description": "Agent state(s) to wait for, comma-separated, required by agent-state. With no window, any window in the session reaching one of them matches. idle and done do not match an agent that waits on its own background job, and the timeout then says what it waits on."
       },
       {
         "name": "thread",
@@ -7204,7 +7613,7 @@
     ]
   },
   "port-connect": {
-    "description": "Connect to a TCP port on this machine's loopback (127.0.0.1, then ::1) and turn this connection into that TCP connection. After the reply, every byte written here reaches the port and every byte the port sends comes back. Send nothing until the reply has arrived. Over a link it needs open, as exec does. tuios forward sends it.",
+    "description": "Connect to a TCP port on this machine's loopback (127.0.0.1, then ::1) and turn this connection into that TCP connection. After the reply, every byte written here reaches the port and every byte the port sends comes back. Send nothing until the reply has arrived. Over a link it needs preview, which open includes. With preview and without open, it reaches only a program in a pane: tuios connects to a port that such a program listens on, and gives the connection on when such a program accepted it. Any other port answers port_closed. A program that does not accept in 20 seconds gives port_unreachable. tuios forward sends it.",
     "params": [
       {
         "name": "port",

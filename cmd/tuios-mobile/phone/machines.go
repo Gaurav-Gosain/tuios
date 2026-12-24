@@ -13,7 +13,7 @@ import (
 
 func (a *App) machines(c *ui.Context, s *Style, compact bool) {
 	a.screenTitle(c, s, "Machines", func() {
-		if s.IconButton(c.Key("add"), "plus", "Pair a machine", 44, true).Clicked() {
+		if s.IconButton(c.Key("add"), "plus", "Pair a machine", 48, true).Clicked() {
 			a.Open(Route{Kind: routePair}, a.lay.Regions > 1)
 		}
 	})
@@ -46,7 +46,7 @@ func (a *App) machineRow(c *ui.Context, s *Style, m Machine) {
 	case dc.TransportDown:
 		dot = s.Err
 	}
-	el := ui.Row(c.Key("m-"+m.Name)).Gap(12).Padding(12, 0, 0, 0).Children(func() {
+	el := ui.Row(c.Key("m-"+m.Name)).Gap(12).Padding(12, 0, 0, 0).AlignItems(ui.Start).Children(func() {
 		ui.Box(c).Size(appui.PhoneTile, appui.PhoneTile).Radius(appui.TileRadius(appui.PhoneTile)).Background(s.Fill2).Center().Children(func() {
 			Icon(c, "laptop", 16, s.Text2)
 			ui.Box(c).Absolute().Top(-3).Right(-3).Size(12, 12).Radius(6).Background(dot).Border(2, s.Ground)
@@ -59,7 +59,11 @@ func (a *App) machineRow(c *ui.Context, s *Style, m Machine) {
 					s.Txt(c, itoa(n)+" waiting", s.Type.Meta, s.Text3)
 				}
 			})
-			s.Txt(c, machineLine(m), s.Type.RowLine, s.Text2).Wrap().MaxLines(2)
+			line := machineLine(m)
+			if m.Advice != "" {
+				line += ". " + m.Advice
+			}
+			s.Txt(c, line, s.Type.RowLine, s.Text2).Wrap().MaxLines(4)
 			ui.Box(c).Height(12)
 			s.Hairline(c, 0)
 		})
@@ -93,30 +97,63 @@ func (a *App) machineScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	if m == nil {
 		return
 	}
-	ui.Scroll(c.Key("machine")).Grow(1).Basis(0).Children(func() {
+	body := ui.Scroll(c.Key("machine-" + r.Machine)).Grow(1).Basis(0)
+	retryUntil := ui.Local(body, "retry", func() time.Time { return time.Time{} })
+	if m.Status.State != dc.TransportDown {
+		*retryUntil = time.Time{}
+	}
+	body.Children(func() {
 		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Gap(0).Children(func() {
 			a.group(c, s, func() {
-				a.field(c, s, "Address", m.Addr)
-				a.field(c, s, "Connected over", m.Via)
 				a.field(c, s, "Status", machineLine(*m))
+				if over := m.Over(); over != "" {
+					a.field(c, s, "Connected over", over)
+				}
+				label := "Address"
+				if len(m.Addrs) > 1 {
+					label = "Addresses"
+				}
+				a.field(c, s, label, strings.Join(m.Addrs, "\n")).MaxLines(2 * len(m.Addrs))
 				if m.Status.DaemonVersion != "" {
 					a.field(c, s, "tuios", m.Status.DaemonVersion)
 				}
 				a.field(c, s, "Sessions", itoa(len(m.State.Sessions)))
 				a.field(c, s, "Agents", itoa(len(m.State.Agents)))
 			})
+			if m.Status.State == dc.TransportDown {
+				if m.Advice != "" {
+					s.Txt(c, m.Advice, s.Type.RowLine, s.Text).Wrap().Padding(8, 4)
+				}
+				label := "Try again"
+				left := retryUntil.Sub(a.now())
+				if left > 0 {
+					label = "Connecting"
+					c.After(left)
+				}
+				if s.Pill(c.Key("retry"), label, btnPrimary, 48).Disabled(left > 0).Margin(8, 0).AlignSelf(ui.Start).Clicked() {
+					*retryUntil = a.now().Add(time.Second)
+					c.Invalidate()
+					a.B.Retry(m.Name)
+				}
+			}
 			if m.Status.Detail != "" {
 				s.Txt(c, m.Status.Detail, s.Type.Meta, s.Text3).Wrap().Padding(8, 4)
 			}
 			ui.Row(c).Padding(24, 0, 0, 0).Children(func() {
-				if s.Pill(c.Key("forget"), "Forget this machine", btnDanger, 44).Clicked() {
+				if s.Pill(c.Key("forget"), "Forget this machine", btnDanger, 48).Clicked() {
 					name := m.Name
-					go func() {
+					a.askSure("Forget "+name+"?", "You must pair this machine again to connect.", "Forget", func() {
 						if err := a.B.Forget(name); err != nil {
-							a.Toast(err.Error())
+							a.Toast("Could not forget " + name + ". Try again.")
+							return
 						}
-					}()
-					a.Back()
+						a.pending <- func() {
+							if top := a.top(); top != nil && top.Kind == routeMachine && top.Machine == name {
+								a.Back()
+							}
+						}
+						a.redraw()
+					})
 				}
 			})
 		})
@@ -131,161 +168,119 @@ func (a *App) group(c *ui.Context, s *Style, rows func()) {
 	g.Children(rows)
 }
 
-func (a *App) field(c *ui.Context, s *Style, label, value string) {
+func (a *App) field(c *ui.Context, s *Style, label, value string) (v ui.Element) {
 	ui.Row(c.Key("f-"+label)).MinHeight(52).Padding(14, 16).Gap(12).AlignItems(ui.Center).Children(func() {
 		s.Txt(c, label, s.Type.RowName, s.Text).Shrink(0)
-		s.Txt(c, value, s.Type.RowLine, s.Text2).Grow(1).Basis(0).TextAlign(ui.End).Wrap().MaxLines(2)
+		v = s.Txt(c, value, s.Type.RowLine, s.Text2).Grow(1).Basis(0).TextAlign(ui.End).Wrap().MaxLines(2)
 	})
-}
-
-type pairState struct {
-	busy  bool
-	step  string
-	err   string
-	done  string
-	last  string
-	typed string
-}
-
-func (a *App) pairScreen(c *ui.Context, s *Style, alone bool) {
-	a.header(c, s, "Pair a machine", "", alone, nil)
-	ps := &a.pair
-	ui.Scroll(c.Key("pair")).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Gap(16).Children(func() {
-			s.Txt(c, "On the machine, run tuios pair. Then point the camera at the code.", appui.Font{Size: 17, Line: 24, Weight: 400}, s.Text).Wrap()
-			if ps.done != "" {
-				ui.Column(c).Padding(16).Radius(16).Background(s.Raised).Gap(8).Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						Icon(c, "check", 20, s.Ok)
-						s.Txt(c, ps.done, s.Type.RowName, s.Text).Wrap()
-					})
-				})
-				if s.Pill(c.Key("ok"), "Done", btnPrimary, 48).Clicked() {
-					*ps = pairState{}
-					a.SetTab(TabInbox)
-				}
-				return
-			}
-			if !ps.busy && a.Hooks.Scan != nil {
-				a.scanDrawn = true
-				ui.Box(c.Key("camera")).Height(320).Radius(24).Clip().Background(ui.RGB(0, 0, 0)).Children(func() {
-					a.Hooks.Scan(c, func(code string) {
-						if code != ps.last && !ps.busy {
-							ps.last = code
-							a.startPair(code)
-						}
-					}).Fill()
-					ui.Box(c).Absolute().Top(60).Left(60).Right(60).Bottom(60).Radius(20).Border(2, ui.RGBA(255, 255, 255, 0.8))
-				})
-			}
-			if ps.step != "" {
-				s.Txt(c, ps.step, s.Type.RowLine, s.Text2).Wrap()
-			}
-			if ps.err != "" {
-				s.Txt(c, ps.err, s.Type.RowLine, s.Err).Wrap()
-			}
-			s.Txt(c, "Or paste the link that tuios pair shows.", s.Type.Meta, s.Text3)
-			ui.Row(c).Height(52).Radius(26).Background(s.Well).Padding(0, 6, 0, 20).AlignItems(ui.Center).Gap(8).Children(func() {
-				in := ui.TextInput(c.Key("link"), &ps.typed).Placeholder("tuios://pair?...").PlaceholderColor(s.Text3).Padding(0).Font(MonoFont).FontSize(14).
-					TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).Autocorrect(false).Capitalize(ui.CapitalizeNone).Keyboard(ui.KeyboardURL).Grow(1).Basis(0)
-				go1 := ui.ButtonBase(c.Key("go")).Size(40, 40).Radius(20).Background(s.Fill2).Center().Label("Pair").Children(func() {
-					Icon(c, "arrow-right", 20, s.Text2)
-				}).Clicked()
-				if (in.Submitted() || go1) && strings.TrimSpace(ps.typed) != "" && !ps.busy {
-					a.startPair(ps.typed)
-				}
-			})
-			if s.Pill(c.Key("addr"), "Type an address instead", btnGhost, 44).Clicked() {
-				a.Open(Route{Kind: routeAdd}, false)
-			}
-		})
-	})
-}
-
-func (a *App) startPair(link string) {
-	ps := &a.pair
-	ps.busy, ps.err, ps.step = true, "", "Sending this phone's key to the machine."
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
-		defer cancel()
-		err := a.B.Pair(ctx, strings.TrimSpace(link), func(step string) {
-			a.pending <- func() { ps.step = step }
-			a.redraw()
-		})
-		a.pending <- func() {
-			ps.busy = false
-			if err != nil {
-				ps.err, ps.step = err.Error(), ""
-				ps.last = ""
-				return
-			}
-			ps.done = "The machine is paired."
-			ps.step = ""
-			a.askNotify()
-		}
-		a.redraw()
-	}()
+	return v
 }
 
 type addState struct {
 	addr, user string
 	busy       bool
 	err        string
+	stop       context.CancelFunc
+	gen        int
 }
 
 func (a *App) addScreen(c *ui.Context, s *Style, alone bool) {
 	a.header(c, s, "Type an address", "", alone, nil)
 	st := &a.add
 	ui.Scroll(c.Key("add")).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Gap(12).Children(func() {
-			s.Txt(c, "Give the address of the machine: host:port for ssh, or tuios://host:port?pin=PIN when it runs tuios server --listen. Run tuios server pin on the machine to see the pin.", s.Type.RowLine, s.Text2).Wrap()
-			a.input(c, s, "Address", &st.addr, "machine.example:22", ui.KeyboardURL)
-			a.input(c, s, "User", &st.user, "me", ui.KeyboardDefault)
-			s.Txt(c, "Add this phone's key to authorized_keys on the machine, with command=\"tuios stdio-proxy --as phone\".", s.Type.Meta, s.Text3).Wrap()
-			ui.Box(c).Padding(14, 16).Radius(16).Background(s.Well).Children(func() {
-				s.Mono(c, a.B.PublicKey(), appui.Font{Size: 12, Line: 18, Weight: 400}, s.Text).Wrap().Selectable()
+		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).MaxWidth(formWidth).Gap(16).Children(func() {
+			ui.Column(c).Gap(8).Children(func() {
+				a.input(c, s, "Address", &st.addr, "192.168.1.20 or studio.local", ui.KeyboardURL)
+				s.Txt(c, "A name or an IP address. Add :PORT when SSH does not use port 22.", s.Type.Meta, s.Text3).Wrap()
 			})
-			ui.Row(c).Gap(12).Children(func() {
-				if s.Pill(c.Key("copy"), "Copy the key", btnSecondary, 48).Clicked() && a.Hooks.Copy != nil {
-					a.Hooks.Copy(a.B.PublicKey())
-					a.Toast("Copied the key.")
-				}
+			ui.Column(c).Gap(8).Children(func() {
+				a.input(c, s, "User", &st.user, "me", ui.KeyboardDefault)
+				s.Txt(c, "Your user name on the machine. An address that starts with tuios:// needs no user.", s.Type.Meta, s.Text3).Wrap()
+			})
+			if st.err != "" {
+				a.problem(c.Key("problem"), s, st.err)
+			}
+			ui.Row(c).Gap(12).Wrap().Children(func() {
 				label := "Connect"
 				if st.busy {
 					label = "Connecting"
 				}
-				if s.Pill(c.Key("connect"), label, btnPrimary, 48).Disabled(st.busy || st.addr == "").Clicked() {
-					st.busy, st.err = true, ""
-					addr, user := strings.TrimSpace(st.addr), strings.TrimSpace(st.user)
-					go func() {
-						ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-						defer cancel()
-						err := a.B.Add(ctx, addr, user)
-						a.pending <- func() {
-							st.busy = false
-							if err != nil {
-								st.err = err.Error()
-								return
-							}
-							*st = addState{}
-							a.SetTab(TabMachines)
-							a.askNotify()
-						}
-						a.redraw()
-					}()
+				if s.Pill(c.Key("connect"), label, btnPrimary, 48).Disabled(st.busy || strings.TrimSpace(st.addr) == "").Clicked() {
+					a.startAdd()
+				}
+				if st.busy && s.Pill(c.Key("cancel"), "Cancel", btnGhost, 48).Clicked() {
+					st.stop()
+					st.gen++
+					st.busy = false
 				}
 			})
-			if st.err != "" {
-				s.Txt(c, st.err, s.Type.RowLine, s.Err).Wrap()
-			}
+			a.group(c, s, func() {
+				ui.Column(c).Padding(16).Gap(10).Children(func() {
+					s.Txt(c, "Let this device in", s.Type.RowName, s.Text)
+					s.Txt(c, "tuios pair does this for you. To do it by hand, add this line to ~/.ssh/authorized_keys on the machine.", s.Type.RowLine, s.Text2).Wrap()
+					line := keyLine(a.B.DeviceName(), a.B.PublicKey())
+					ui.Box(c).Padding(14, 16).Radius(12).Background(s.Well).Children(func() {
+						s.Mono(c, line, appui.Font{Size: 12, Line: 18, Weight: 400}, s.Text).Wrap().Selectable()
+					})
+					if s.Pill(c.Key("copy"), "Copy the line", btnSecondary, 48).AlignSelf(ui.Start).Clicked() && a.Hooks.Copy != nil {
+						a.Hooks.Copy(line)
+						a.Toast("Copied the line.")
+					}
+				})
+			})
+			s.Txt(c, "For a machine that runs tuios server --listen, type tuios://HOST:PORT?pin=PIN. Run tuios server pin on the machine to see the pin.", s.Type.Meta, s.Text3).Wrap()
 		})
 	})
+}
+
+func keyLine(device, key string) string {
+	return "command=\"tuios stdio-proxy --as " + device + "\",restrict " + strings.TrimSpace(key)
+}
+
+func (a *App) startAdd() {
+	st := &a.add
+	addr, user := strings.TrimSpace(st.addr), strings.TrimSpace(st.user)
+	if isPairLink(addr) {
+		*st = addState{}
+		a.Open(Route{Kind: routePair}, a.lay.Regions > 1)
+		a.startPair(addr, "")
+		return
+	}
+	if name, host, ok := strings.Cut(addr, "@"); ok && !strings.Contains(addr, "://") {
+		addr = host
+		if user == "" {
+			user = name
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	st.gen++
+	st.busy, st.err, st.stop = true, "", cancel
+	gen := st.gen
+	go func() {
+		defer cancel()
+		name, err := a.B.Add(ctx, addr, user)
+		a.pending <- func() {
+			if st.gen != gen {
+				return
+			}
+			st.busy = false
+			if err != nil {
+				st.err = err.Error()
+				return
+			}
+			*st = addState{gen: gen}
+			a.SetTab(TabMachines)
+			a.toast, a.toastAt = "Connected to "+name+".", a.now()
+			a.askNotify()
+		}
+		a.redraw()
+	}()
 }
 
 func (a *App) input(c *ui.Context, s *Style, label string, v *string, ph string, kb ui.KeyboardType) {
 	s.Txt(c, label, s.Type.Section, s.Text2)
 	ui.Row(c).Height(52).Radius(26).Background(s.Well).Padding(0, 20).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c.Key(label), v).Placeholder(ph).PlaceholderColor(s.Text3).Padding(0).Font(UIFont).FontSize(16).TextColor(s.Text).
+		ui.TextInput(c.Key(label), v).Label(label).Placeholder(ph).PlaceholderColor(s.Text3).Padding(0).Font(UIFont).FontSize(16).TextColor(s.Text).
 			Background(ui.Color{}).Border(0, ui.Color{}).Autocorrect(false).Capitalize(ui.CapitalizeNone).Keyboard(kb).Grow(1).Basis(0)
 	})
 }

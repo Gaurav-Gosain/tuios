@@ -385,12 +385,16 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 	if verr := d.recheckBlocked(cs, "paste-buffer", sess, p.Window, p.AllowBlocked); verr != nil {
 		return nil, verr
 	}
+	if _, verr := d.agentTyping(cs, sess, pty.windowID, inputRaw, p.AllowBlocked); verr != nil {
+		return nil, verr
+	}
 	text := vt.SanitizePaste(pastebuf.PasteText(b.Data, p.Raw))
 	bracketed := false
 	if text != "" && pty.BracketedPasteOn() {
 		text = bracketedPasteStart + text + bracketedPasteEnd
 		bracketed = true
 	}
+	d.typedAt(pty.windowID, []byte(text))
 	if _, err := pty.Write([]byte(text)); err != nil {
 		return nil, ptyWriteError(err)
 	}
@@ -409,91 +413,11 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 }
 
 func bufferVerbs() map[string]verbEntry {
-	nameParam := func(what string) verbParam {
-		return verbParam{Name: "name", Type: "string"}
-	}
-	rowReturns := []verbParam{
-		{Name: "name", Type: "string"},
-		{Name: "bytes", Type: "int"},
-		{Name: "created", Type: "int"},
-		{Name: "version", Type: "int"},
-		{Name: "automatic", Type: "bool"},
-		{Name: "sample", Type: "string"},
-		{Name: "pane", Type: "string"},
-	}
-	version := verbParam{Name: "version", Type: "int"}
-	sampleWidth := verbParam{Name: "sample_width", Type: "int", Default: "60"}
-	return map[string]verbEntry{
-		"list-buffers": {
-			scope:  scopeBufferRead,
-			link:   needList,
-			params: []verbParam{sampleWidth},
-			returns: []verbParam{
-				{Name: "buffers", Type: "[]object"},
-				{Name: "total", Type: "int"},
-				{Name: "bytes", Type: "int"},
-				{Name: "limit", Type: "int"},
-				{Name: "max_bytes", Type: "int"},
-			},
-			handler: (*Daemon).verbListBuffers,
-		},
-		"show-buffer": {
-			scope: scopeBufferRead,
-			link:  needList,
-			params: []verbParam{nameParam("show"), version,
-				{Name: "encoding", Type: "string", Accepted: []string{"base64"}},
-			},
-			returns: append(append([]verbParam{}, rowReturns...),
-				verbParam{Name: "data", Type: "string"},
-				verbParam{Name: "data_b64", Type: "string"}),
-			handler: (*Daemon).verbShowBuffer,
-		},
-		"set-buffer": {
-			scope: scopeBufferWrite,
-			link:  needWrite,
-			params: []verbParam{
-				{Name: "data", Type: "string"},
-				{Name: "data_b64", Type: "string"},
-				{Name: "upload", Type: "string"},
-				{Name: "more", Type: "bool", Default: "false"},
-				{Name: "name", Type: "string"},
-				{Name: "append", Type: "bool", Default: "false"},
-			},
-			returns: append(append([]verbParam{}, rowReturns...),
-				verbParam{Name: "stored", Type: "bool"}),
-			handler: (*Daemon).verbSetBuffer,
-		},
-		"delete-buffer": {
-			scope: scopeBufferWrite,
-			link:  needWrite,
-			params: []verbParam{
-				nameParam("delete"),
-				version,
-			},
-			returns: []verbParam{
-				{Name: "name", Type: "string"},
-			},
-			handler: (*Daemon).verbDeleteBuffer,
-		},
-		"paste-buffer": {
-			scope: scopeWrite,
-			link:  needWrite,
-			params: []verbParam{
-				sessionParam,
-				windowParam,
-				nameParam("paste"),
-				{Name: "delete", Type: "bool", Default: "false"},
-				{Name: "raw", Type: "bool", Default: "false"},
-				version,
-				typingAllowBlockedParam,
-			},
-			returns: []verbParam{
-				{Name: "name", Type: "string"},
-				{Name: "bytes", Type: "int"},
-				{Name: "bracketed", Type: "bool"},
-				{Name: "deleted", Type: "bool"},
-			},
-			handler: (*Daemon).verbPasteBuffer,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "list-buffers", scope: scopeBufferRead, link: needList, params: "sample_width:int=60", returns: "buffers:[]object;total:int;bytes:int;limit:int;max_bytes:int", handler: (*Daemon).verbListBuffers},
+		{name: "show-buffer", scope: scopeBufferRead, link: needList, params: "name;version:int;encoding{base64}", returns: "name;bytes:int;created:int;version:int;automatic:bool;sample;pane;data;data_b64", handler: (*Daemon).verbShowBuffer},
+		{name: "set-buffer", scope: scopeBufferWrite, link: needWrite, params: "data;data_b64;upload;more:bool=false;name;append:bool=false", returns: "name;bytes:int;created:int;version:int;automatic:bool;sample;pane;stored:bool", handler: (*Daemon).verbSetBuffer},
+		{name: "delete-buffer", scope: scopeBufferWrite, link: needWrite, params: "name;version:int", returns: "name", handler: (*Daemon).verbDeleteBuffer},
+		{name: "paste-buffer", scope: scopeWrite, link: needWrite, params: "session;window;name;delete:bool=false;raw:bool=false;version:int;allow_blocked:bool=false", returns: "name;bytes:int;bracketed:bool;deleted:bool", handler: (*Daemon).verbPasteBuffer},
+	})
 }

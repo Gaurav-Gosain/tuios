@@ -146,8 +146,17 @@ func TestAChildAgentNeverRunsWiderThanItsParent(t *testing.T) {
 		t.Errorf("a parent in bypass mode could not start a child in bypass mode: %v", out[0])
 	}
 
+	out = callAsChildProcess(t, sp, "claude", start("codex"))
+	res, ok := out[0]["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("a parent that asks first could not start a codex child: %v", out[0])
+	}
+	if cmd, _ := res["command"].(string); !strings.HasSuffix(cmd, "--sandbox read-only") {
+		t.Errorf("a parent that asks first started %q, want the codex child in --sandbox read-only", cmd)
+	}
+
 	c := dialVerb(t, sp)
-	res := result(t, callP(c, t, "start-agent", map[string]any{
+	res = result(t, callP(c, t, "start-agent", map[string]any{
 		"session": "a", "agent": "claude --dangerously-skip-permissions", "env": env, "ready_timeout": 200,
 	}))
 	if cmd, _ := res["command"].(string); !strings.HasSuffix(cmd, "--dangerously-skip-permissions") {

@@ -49,6 +49,7 @@ func TestBaseLayoutKeyRunsInboxBinding(t *testing.T) {
 func TestBaseLayoutKeyAnswersQuitMenu(t *testing.T) {
 	o := twoPaneWM(t)
 	o.ShowQuitMenu = true
+	o.SettleDialogForTest()
 	o, _ = HandleKeyPress(ukr('т', 'n'), o)
 	if o.ShowQuitMenu {
 		t.Fatal("т on the N key did not close the quit menu")

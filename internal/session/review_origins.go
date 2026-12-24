@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -23,8 +25,100 @@ type reviewOriginCache struct {
 
 const reviewOriginCacheMax = 512
 
-func (c *reviewOriginCache) read(dir string) review.OriginDiffs {
+type reviewEngines struct {
+	mu      sync.Mutex
+	m       map[string]*reviewEngine
+	timer   *time.Timer
+	origins reviewOriginCache
+	unfreed int
+}
+
+type reviewEngine struct {
+	eng  *review.Engine
+	used time.Time
+}
+
+const (
+	reviewEnginesMax = 16
+	reviewEngineIdle = 2 * time.Minute
+	reviewEngineFree = 4 << 20
+)
+
+func reviewEngineIdleFor() time.Duration {
+	if d := testknob.Millis("review_cache_idle_ms"); d > 0 {
+		return d
+	}
+	return reviewEngineIdle
+}
+
+func (r *reviewEngines) get(root, kind string) *review.Engine {
+	key := root + "\x00" + kind
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now()
+	if e := r.m[key]; e != nil {
+		e.used = now
+		return e.eng
+	}
+	if r.m == nil || len(r.m) >= reviewEnginesMax {
+		r.m = map[string]*reviewEngine{}
+	}
+	e := &reviewEngine{eng: review.NewEngine(), used: now}
+	r.m[key] = e
+	if r.timer == nil {
+		idle := reviewEngineIdleFor()
+		r.timer = time.AfterFunc(idle, func() { r.expire(idle) })
+	}
+	return e.eng
+}
+
+func (r *reviewEngines) expire(idle time.Duration) {
+	r.mu.Lock()
+	freed, next := 0, time.Duration(0)
+	now := time.Now()
+	for key, e := range r.m {
+		if left := idle - now.Sub(e.used); left > 0 {
+			if next == 0 || left < next {
+				next = left
+			}
+			continue
+		}
+		freed += e.eng.Bytes()
+		delete(r.m, key)
+	}
+	if next > 0 {
+		r.timer.Reset(next)
+	} else {
+		r.timer = nil
+		freed += r.origins.drop()
+	}
+	r.unfreed += freed
+	trim := r.unfreed >= reviewEngineFree || (next == 0 && r.unfreed > 0)
+	if trim {
+		r.unfreed = 0
+	}
+	r.mu.Unlock()
+	if trim {
+		debug.FreeOSMemory()
+	}
+}
+
+func (c *reviewOriginCache) drop() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for key, out := range c.diff {
+		n += len(key) + len(out)
+	}
+	c.diff = nil
+	return n
+}
+
+func (c *reviewOriginCache) read(dir string, eng *review.Engine) review.OriginDiffs {
 	return func(ctx context.Context, from, to string, paths []string) (string, error) {
+		if to == "" {
+			return review.WorkStepDiff(ctx, dir, from, paths, eng)
+		}
 		key := from + " " + to + " " + strings.Join(paths, "\x00")
 		c.mu.Lock()
 		out, ok := c.diff[key]
@@ -174,7 +268,7 @@ func (d *Daemon) reviewOrigins(ctx context.Context, repo reviewRepo, diff *revie
 		}
 	}
 	steps = append(steps, final)
-	if err := review.Origins(ctx, diff.Files, steps, d.reviewOriginCache.read(repo.root), last); err != nil {
+	if err := review.Origins(ctx, diff.Files, steps, d.reviewEngines.origins.read(repo.root, d.reviewEngines.get(repo.root, "origins")), last); err != nil {
 		return nil, err
 	}
 	review.NameHunks(diff.Files, authors)
@@ -203,7 +297,7 @@ func (d *Daemon) reviewPanes(root string) map[string]agentPane {
 
 func reviewAgentName(w WindowState) string {
 	for _, s := range []string{w.AgentHarness, w.AgentKind, w.CustomName, w.Title} {
-		if s = strings.TrimSpace(s); s != "" {
+		if s = AgentName(s, 40); s != "" {
 			return s
 		}
 	}

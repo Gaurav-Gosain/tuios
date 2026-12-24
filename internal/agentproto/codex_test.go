@@ -64,21 +64,24 @@ func TestCodexTurn(t *testing.T) {
 	p.send(map[string]any{"id": ts["id"], "result": map[string]any{"turn": map[string]any{"id": "tu-1", "status": "inProgress"}}})
 	notify(p, "item/agentMessage/delta", map[string]any{"threadId": "th-1", "turnId": "tu-1", "itemId": "m1", "delta": "Hel"})
 	notify(p, "item/agentMessage/delta", map[string]any{"threadId": "th-1", "turnId": "tu-1", "itemId": "m1", "delta": "lo"})
-	notify(p, "item/completed", map[string]any{"item": map[string]any{"type": "agentMessage", "id": "m1", "text": "Hello"}})
-	notify(p, "item/completed", map[string]any{"item": map[string]any{"type": "agentMessage", "id": "m2", "text": "Unstreamed"}})
-	notify(p, "item/started", map[string]any{"item": map[string]any{"type": "commandExecution", "id": "c1", "command": "go test ./...", "cwd": "/src/api", "status": "inProgress"}})
-	notify(p, "item/completed", map[string]any{"item": map[string]any{"type": "commandExecution", "id": "c1", "command": "go test ./...", "status": "failed", "exitCode": 1}})
-	notify(p, "item/started", map[string]any{"item": map[string]any{"type": "fileChange", "id": "f1", "status": "inProgress", "changes": []any{
+	notify(p, "item/completed", map[string]any{"turnId": "tu-1", "item": map[string]any{"type": "agentMessage", "id": "m1", "text": "Hello"}})
+	notify(p, "item/completed", map[string]any{"turnId": "tu-1", "item": map[string]any{"type": "agentMessage", "id": "m2", "text": "Unstreamed"}})
+	notify(p, "item/started", map[string]any{"turnId": "tu-1", "item": map[string]any{"type": "commandExecution", "id": "c1", "command": "go test ./...", "cwd": "/src/api", "status": "inProgress"}})
+	notify(p, "item/completed", map[string]any{"turnId": "tu-1", "item": map[string]any{"type": "commandExecution", "id": "c1", "command": "go test ./...", "status": "failed", "exitCode": 1}})
+	notify(p, "item/started", map[string]any{"turnId": "tu-1", "item": map[string]any{"type": "fileChange", "id": "f1", "status": "inProgress", "changes": []any{
 		map[string]any{"path": "a.go", "kind": map[string]any{"type": "update"}, "diff": "@@ -1 +1 @@\n-a\n+b\n"},
 	}}})
 	notify(p, "turn/completed", map[string]any{"threadId": "th-1", "turn": map[string]any{"id": "tu-1", "status": "completed"}})
 
-	var texts []string
-	for range 3 {
-		texts = append(texts, ev.next(t).(Text).Text)
-	}
-	if strings.Join(texts, "|") != "Hel|lo|Unstreamed" {
-		t.Errorf("texts = %q", texts)
+	for _, want := range []Text{
+		{MessageID: "m1", Text: "Hel", Progress: true},
+		{MessageID: "m1", Text: "lo", Progress: true},
+		{MessageID: "m1", Text: "Hello", Replace: true},
+		{MessageID: "m2", Text: "Unstreamed", Replace: true},
+	} {
+		if got := ev.next(t); got != want {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
 	}
 	if tool := ev.next(t).(Tool); tool.Title != "go test ./..." || tool.Status != ToolRunning || tool.Kind != "execute" {
 		t.Errorf("command started = %+v", tool)
@@ -141,12 +144,21 @@ func TestCodexInterrupt(t *testing.T) {
 	}
 }
 
+func startApprovalTurn(t *testing.T) (*peer, *events) {
+	t.Helper()
+	c, p, ev := startCodex(t)
+	go func() { _, _ = c.Prompt(t.Context(), "edit a file") }()
+	start := p.expect("turn/start")
+	p.respond(start, map[string]any{"turn": map[string]any{"id": "tu-1"}})
+	return p, ev
+}
+
 // TestCodexApprovals: a command approval is the command line, answered with
 // accept, decline or cancel; a command that needs the network or is input to
 // a running command is not the Inbox's; a file change carries the item's
 // diff; anything else is method not found.
 func TestCodexApprovals(t *testing.T) {
-	_, p, ev := startCodex(t)
+	p, ev := startApprovalTurn(t)
 	p.send(map[string]any{"id": 5, "method": "item/commandExecution/requestApproval", "params": map[string]any{
 		"threadId": "th-1", "turnId": "tu-1", "itemId": "c1", "startedAtMs": 1, "environmentId": nil,
 		"command": "go test ./...", "cwd": "/src/api", "reason": "run the tests",
@@ -180,7 +192,7 @@ func TestCodexApprovals(t *testing.T) {
 		}
 	}
 
-	notify(p, "item/started", map[string]any{"item": map[string]any{"type": "fileChange", "id": "f1", "status": "inProgress", "changes": []any{
+	notify(p, "item/started", map[string]any{"turnId": "tu-1", "item": map[string]any{"type": "fileChange", "id": "f1", "status": "inProgress", "changes": []any{
 		map[string]any{"path": "a.go", "diff": "@@ -1 +1 @@\n-a\n+b\n"},
 	}}})
 	ev.next(t)
@@ -210,7 +222,7 @@ func TestCodexApprovals(t *testing.T) {
 // Neither fits one Inbox line, so both are the pane's, and the pane says the
 // root.
 func TestCodexFileChangeApprovalTheInboxCannotShow(t *testing.T) {
-	_, p, ev := startCodex(t)
+	p, ev := startApprovalTurn(t)
 
 	p.send(map[string]any{"id": 40, "method": "item/fileChange/requestApproval", "params": map[string]any{"threadId": "th-1", "turnId": "tu-1", "itemId": "unknown"}})
 	perm := ev.permission(t)
@@ -231,7 +243,7 @@ func TestCodexFileChangeApprovalTheInboxCannotShow(t *testing.T) {
 	perm.Cancel()
 	p.next()
 
-	notify(p, "item/started", map[string]any{"item": map[string]any{"type": "fileChange", "id": "f2", "status": "inProgress", "changes": []any{
+	notify(p, "item/started", map[string]any{"turnId": "tu-1", "item": map[string]any{"type": "fileChange", "id": "f2", "status": "inProgress", "changes": []any{
 		map[string]any{"path": "b.go", "diff": "@@ -1 +1 @@\n-a\n+b\n"},
 	}}})
 	ev.next(t)
@@ -249,5 +261,69 @@ func TestCodexErrorNotice(t *testing.T) {
 	notify(p, "error", map[string]any{"error": map[string]any{"message": "rate limited"}, "willRetry": true})
 	if n := ev.next(t).(Notice); n.Text != "rate limited (retrying)" || n.Error {
 		t.Errorf("notice = %+v", n)
+	}
+}
+
+func TestCodexRecordedAnswer(t *testing.T) {
+	const (
+		delta     = `{"method":"item/agentMessage/delta","params":{"turnId":"b","itemId":"m","delta":"Yellow"}}`
+		full      = `{"method":"item/completed","params":{"turnId":"b","item":{"type":"agentMessage","id":"m","text":"Yellow rose"}}}`
+		late      = `{"method":"item/completed","params":{"turnId":"a","item":{"type":"agentMessage","id":"other","text":"Bread"}}}`
+		lateDelta = `{"method":"item/agentMessage/delta","params":{"turnId":"a","itemId":"other","delta":"Bread"}}`
+		lateTool  = `{"method":"item/started","params":{"turnId":"a","item":{"type":"commandExecution","id":"tool","command":"bake"}}}`
+		end       = `{"method":"turn/completed","params":{"turn":{"id":"b","status":"completed"}}}`
+	)
+	for name, items := range map[string][]string{
+		"late message":           {full, late, end},
+		"missing turn ID":        {full, strings.Replace(late, `"turnId":"a",`, "", 1), end},
+		"late delta":             {full, lateDelta, end},
+		"late tool":              {full, lateTool, end},
+		"duplicate":              {full, full, end},
+		"partial stream":         {delta, full, end},
+		"delta after completion": {full, delta, end},
+		"item after end":         {full, end, strings.Replace(late, `"a"`, `"b"`, 1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, p, ev := startCodex(t)
+			done := make(chan TurnResult, 1)
+			go func() {
+				res, _ := c.Prompt(t.Context(), "What blooms?")
+				done <- res
+			}()
+			start := p.expect("turn/start")
+			for _, item := range items {
+				p.line(item)
+			}
+			p.respond(start, map[string]any{"turn": map[string]any{"id": "b"}})
+			res := <-done
+			var screen strings.Builder
+			s := Session{Events: ev.ch, Out: &screen, r: newRenderer()}
+			s.beginRecord("What blooms?")
+			s.drain()
+			if got := s.endRecord(res); got.Answer != "Yellow rose" || screen.String() != got.Answer {
+				t.Errorf("answer %q, screen %q", got.Answer, screen.String())
+			}
+		})
+	}
+}
+
+func TestCodexDeltaOnlyAppearsOnScreen(t *testing.T) {
+	c, p, ev := startCodex(t)
+	done := make(chan TurnResult, 1)
+	go func() {
+		res, _ := c.Prompt(t.Context(), "What blooms?")
+		done <- res
+	}()
+	start := p.expect("turn/start")
+	p.respond(start, map[string]any{"turn": map[string]any{"id": "b"}})
+	notify(p, "item/agentMessage/delta", map[string]any{"turnId": "b", "itemId": "m", "delta": "Yellow"})
+	notify(p, "turn/completed", map[string]any{"turn": map[string]any{"id": "b", "status": "completed"}})
+	res := <-done
+	var screen strings.Builder
+	s := Session{Events: ev.ch, Out: &screen, r: newRenderer()}
+	s.beginRecord("What blooms?")
+	s.drain()
+	if got := s.endRecord(res); got.Answer != "" || screen.String() != "Yellow" {
+		t.Errorf("answer %q, screen %q", got.Answer, screen.String())
 	}
 }

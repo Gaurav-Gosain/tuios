@@ -342,14 +342,20 @@ func (ti *ArrangeTree) Arrange(wins []WindowRow, focus string) *ArrangeView {
 	}
 	z := ti.LS.Z
 	sortx.SortStableFunc(floats, func(x, y WindowRow) int { return z[x.ID] - z[y.ID] })
-	step := 0
-	for _, w := range floats {
+	for i, w := range floats {
 		r := layout.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}
 		if slices.Contains(ti.LS.Unplaced, w.ID) || r.W < 2 || r.H < 2 {
 			r = layout.SnapBounds(b, layout.Unsnap)
-			r.X += 2 * step
-			r.Y += step
-			step++
+			if i > 0 {
+				prev := a.Rects[floats[i-1].ID]
+				r.X, r.Y = max(b.X, prev.X+4), max(b.Y, prev.Y+2)
+				if r.X+r.W > b.X+b.W {
+					r.X = b.X
+				}
+				if r.Y+r.H > b.Y+b.H {
+					r.Y = b.Y
+				}
+			}
 		}
 		put(w.ID, r)
 		a.Float = append(a.Float, w.ID)

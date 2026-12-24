@@ -324,6 +324,9 @@ func (e *Encoder) line(dst []byte, next *Buffer, y int) []byte {
 		dst = e.setPen(dst, c.Style)
 		dst = next.appendText(dst, c)
 		e.advance(int(c.Width), w)
+		if c.Flags&FlagCluster != 0 && c.Width == 2 {
+			e.cx = -1
+		}
 		x += int(c.Width)
 	}
 	if el {
@@ -437,7 +440,9 @@ link:
 }
 
 // Pos is where the encoder left the cursor, relative to the buffer's top
-// left. x is -1 after a write to the last column, until the next move.
+// left. x is -1 after a write to the last column and after an emoji of more
+// than one code point, whose width differs between terminals, until the next
+// move.
 func (e *Encoder) Pos() (x, y int) { return e.cx, e.cy }
 
 func (e *Encoder) move(dst []byte, x, y int) []byte {

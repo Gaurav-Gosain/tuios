@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const overlayKindPluginApproval = "pluginapproval"
@@ -34,9 +34,9 @@ type pluginApprovalState struct {
 	selected  int
 	typed     string
 	denyArmed bool
-	openedAt  time.Time
 	err       string
 	busy      bool
+	pager     askPager
 }
 
 // PluginApprovalsMsg carries the daemon's list of plugins that wait.
@@ -80,7 +80,6 @@ func (m *OS) openNextPluginAsk() {
 		if a := st.asks[i]; !st.seen[pluginAskKey(a)] {
 			st.seen[pluginAskKey(a)] = true
 			st.open, st.selected, st.typed, st.err, st.busy = &a, pluginRowLater, "", "", false
-			st.openedAt = pluginApprovalNow()
 			st.denyArmed = false
 			return
 		}
@@ -93,14 +92,6 @@ func (m *OS) ClosePluginApproval() {
 	m.openNextPluginAsk()
 }
 
-const pluginApprovalSettle = 500 * time.Millisecond
-
-var pluginApprovalNow = time.Now
-
-func (m *OS) pluginApprovalSettled() bool {
-	return pluginApprovalNow().Sub(m.pluginApproval.openedAt) >= pluginApprovalSettle
-}
-
 func pluginApprovalWord(a *session.PluginApprovalAsk) string {
 	if pluginAskAdmin(a) {
 		return "admin"
@@ -110,7 +101,7 @@ func pluginApprovalWord(a *session.PluginApprovalAsk) string {
 
 // PluginApprovalSelect puts the cursor on an answer row, as a hover does.
 func (m *OS) PluginApprovalSelect(idx int) {
-	if idx >= 0 && idx < len(pluginApprovalRows) && m.pluginApprovalSettled() {
+	if idx >= 0 && idx < len(pluginApprovalRows) {
 		m.pluginApproval.selected = idx
 	}
 }
@@ -122,7 +113,7 @@ func (m *OS) PluginApprovalSelect(idx int) {
 // as Tab and Enter or Up, Up and Enter, cannot. The cursor does not wrap.
 func (m *OS) PluginApprovalKey(key, text string) tea.Cmd {
 	st := &m.pluginApproval
-	if st.open == nil || !m.pluginApprovalSettled() || m.ProcessingRemoteKeys || m.pressingTapeKeys {
+	if st.open == nil || m.ProcessingRemoteKeys || m.pressingTapeKeys {
 		return nil
 	}
 	if key != "enter" {
@@ -137,6 +128,12 @@ func (m *OS) PluginApprovalKey(key, text string) tea.Cmd {
 		return nil
 	case "down":
 		st.selected = min(st.selected+1, len(pluginApprovalRows)-1)
+		return nil
+	case "pgdown":
+		st.pager.next()
+		return nil
+	case "pgup":
+		st.pager.back()
 		return nil
 	case "enter":
 		if strings.TrimSpace(st.typed) == pluginApprovalWord(st.open) {
@@ -167,7 +164,7 @@ func (m *OS) PluginApprovalKey(key, text string) tea.Cmd {
 // asks for the typed word.
 func (m *OS) PluginApprovalActivate(idx int) tea.Cmd {
 	st := &m.pluginApproval
-	if st.open == nil || st.busy || !m.pluginApprovalSettled() {
+	if st.open == nil {
 		return nil
 	}
 	if idx != pluginRowDeny {
@@ -184,12 +181,12 @@ func (m *OS) pluginApprovalChoose(idx int) tea.Cmd {
 		m.ClosePluginApproval()
 		return nil
 	case pluginRowAllow:
-		st.err = "Type " + pluginApprovalWord(st.open) + " in the field, then press Enter."
+		st.err = "Type " + pluginApprovalWord(st.open) + ", then press Enter."
 		return nil
 	}
 	if !st.denyArmed {
 		st.denyArmed = true
-		st.err = "Press Enter or click Deny again to deny the plugin."
+		st.err = "Press Enter or click Deny again."
 		return nil
 	}
 	return m.pluginApprovalAnswer(false)
@@ -197,7 +194,7 @@ func (m *OS) pluginApprovalChoose(idx int) tea.Cmd {
 
 func (m *OS) pluginApprovalAnswer(allow bool) tea.Cmd {
 	st := &m.pluginApproval
-	if st.open == nil || st.busy {
+	if st.open == nil {
 		return nil
 	}
 	admin := allow && pluginAskAdmin(st.open)
@@ -219,7 +216,7 @@ func (m *OS) pluginApprovalDone(msg pluginApprovalDoneMsg) {
 		}
 		st.open = nil
 	}
-	st.asks = slices.DeleteFunc(st.asks, func(a session.PluginApprovalAsk) bool { return a.ID == msg.id && a.Trust == msg.trust })
+	st.asks = sortx.DeleteFunc(st.asks, func(a session.PluginApprovalAsk) bool { return a.ID == msg.id && a.Trust == msg.trust })
 	if msg.err == nil {
 		text := fmt.Sprintf("You allowed the plugin %s. It runs now.", msg.id)
 		if !msg.allow {
@@ -235,30 +232,35 @@ const pluginApprovalMaxRuns = 4
 func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) {
 	st := &m.pluginApproval
 	a := st.open
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindPluginApproval)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(pluginApprovalWidth, m.modalRoomWidth())
 	inner := max(width-2, 1)
 
-	var body []string
+	var details []string
 	line := func(text string, ink color.Color) {
-		body = append(body, dialogBodyLine(text, width, ink, bg))
+		details = append(details, dialogBodyLine(text, width, ink, bg))
 	}
 	name := herdrplugin.ShownName(a.Name)
 	if name == "" {
 		name = a.ID
 	}
-	body = append(body, dialogTitleLine("Allow the plugin "+name+"?", inner, width, pal.Fg, bg))
-	pluginAskLines(a, inner, pal, line)
-	line("", pal.FgDim)
+	title := dialogTitleLine("Allow the plugin "+name+"?", inner, width, pal.Fg, bg)
+	pluginAskLines(a, inner, false, pal, line)
+
 	word := pluginApprovalWord(a)
-	line("To allow it, type "+word+" and press Enter:", pal.Fg)
-	field := fieldTail(printableRunes(st.typed), max(width-4, 1))
-	body = append(body, chromekit.Fill(
-		overlay.Style(bg).Render(" ")+
-			overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.Sigil())+
-			overlay.Style(bg).Foreground(pal.Fg).Render(field)+
-			overlay.Cursor(" ", bg, pal.Fg), width, bg))
+	field := func(empty string) string {
+		typed := fieldTail(printableRunes(st.typed), max(width-4, 1))
+		if typed != "" {
+			empty = ""
+		}
+		return chromekit.Fill(
+			overlay.PlainText(bg, " ")+
+				overlay.BoldText(bg, pal.AccentBright, true, chromekit.FieldSigil())+
+				overlay.Text(bg, pal.Fg, typed)+
+				fieldCaret(pal)+
+				overlay.Text(bg, pal.FgMute, overlay.Truncate(empty, max(width-5, 1))), width, bg)
+	}
 	note, ink := "Not now leaves it off. You can answer later with tuios plugins approve.", pal.FgMute
 	switch {
 	case st.busy:
@@ -268,61 +270,84 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 	case len(st.asks) > 1:
 		note = fmt.Sprintf("%d plugins wait for your answer.", len(st.asks))
 	}
-	for _, wrapped := range wrapPlain(note, inner) {
-		line(wrapped, ink)
+	prompt := []string{dialogBodyLine("To allow it, type "+word+" and press Enter:", width, pal.Fg, bg), field("")}
+	tail := dialogWrapped(append([]string{dialogBodyLine("", width, pal.FgDim, bg)}, prompt...), note, width, ink, bg)
+	rows := answerRows(pluginApprovalRows, st.selected, pluginApprovalRisky(st), width, pal)
+	hints := answerHints("answer later")
+
+	room := m.GetRenderHeight() - answerDialogFrame - len(rows)
+	page := len(details)
+	if room > 0 && 1+len(details)+len(tail) > room {
+		if page = room - 2 - len(prompt); page < askPageRows {
+			prompt = []string{field(" Type " + word + " and press Enter")}
+			page = room - 2 - len(prompt)
+		}
+		page = max(page, 0)
 	}
-	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
-	top := len(body)
-	for i := range pluginApprovalRows {
-		body = append(body, m.pluginApprovalRow(i, width, pal))
+	shown := st.pager.show(details, page)
+	if page < len(details) {
+		p := &st.pager
+		notes := []string{dialogBodyLine(note, width, ink, bg)}
+		switch {
+		case st.busy:
+		case st.err != "":
+			notes = dialogWrapped(nil, st.err, width, pal.Warn, bg)
+			notes = notes[:min(len(notes), page+1)]
+			shown = shown[:len(shown)-min(len(notes)-1, len(shown))]
+		case p.page > 0 && !p.unread():
+			notes = []string{dialogBodyLine(p.position("PgDn", width), width, pal.FgMute, bg)}
+		default:
+			notes = []string{dialogBodyLine(p.position("PgDn", width), width, pal.Warn, bg)}
+		}
+		tail = append(notes, prompt...)
+		hints = answerHints("later")
+		if page > 0 {
+			hints[0].Priority = overlay.HintOptional
+			hints = slices.Insert(hints, 1, overlay.Hint{Key: "pgdn", Label: "more"})
+		}
 	}
-	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "not now"}}
-	content, geo := overlay.Dialog{Title: "plugin approval", Width: width, Body: strings.Join(body, "\n"), Hints: hints}.Render(pal)
-	var hits []overlayRowHit
-	for i := range pluginApprovalRows {
-		y := geo.BodyY + top + i
-		hits = append(hits, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1}, Idx: i})
+	text := append(append([]string{title}, shown...), tail...)
+	if over := len(text) - room; page == 0 && over > 0 {
+		text = text[min(over, len(text)-1):]
 	}
-	return content, geo, hits
+	return m.renderAnswerDialog(overlay.Dialog{Title: "Plugin approval", Width: width, Hints: hints}, text, rows, pal)
 }
 
-func pluginAskLines(a *session.PluginApprovalAsk, inner int, pal chromekit.Palette, line func(string, color.Color)) {
-	line(a.ID+" "+herdrplugin.ShownName(a.Version), pal.FgDim)
-	from, src := "from ", a.Source
-	if p, ok := strings.CutPrefix(src, "folder "); ok {
-		from, src = "from the folder ", p
+func pluginApprovalRisky(st *pluginApprovalState) int {
+	if st.selected == pluginRowAllow && pluginAskAdmin(st.open) {
+		return pluginRowAllow
 	}
-	src, commit, _ := strings.Cut(src, " @ ")
-	line(from+truncPathLeft(src, max(inner-len(from), 1)), pal.FgDim)
-	if commit != "" {
-		line("commit "+overlay.Truncate(commit, max(inner-7, 1)), pal.FgDim)
+	return -1
+}
+
+func pluginPowers(a *session.PluginApprovalAsk) []string {
+	var out []string
+	switch {
+	case slices.Contains(a.Grants, "admin"):
+		out = append(out, "Admin: it does all that you can do in tuios.")
+	case slices.Contains(a.Grants, "write"):
+		out = append(out, "Write: it types in your panes and can run commands as you.")
 	}
-	line("", pal.FgDim)
-	for _, r := range a.Report {
-		for i, w := range wrapPlain(r.Text, max(inner-8, 10)) {
-			label := ""
-			if i == 0 {
-				label = r.Label
-			}
-			line(fmt.Sprintf("%-7s %s", label, w), pal.FgDim)
+	own, asked := false, false
+	for _, r := range a.Runs {
+		switch kind, _, _ := strings.Cut(r, " "); kind {
+		case "actions", "panes", "links":
+			asked = true
+		case "themes", "cells":
+		default:
+			own = true
 		}
 	}
-	if len(a.Report) > 0 {
-		line("", pal.FgDim)
+	switch {
+	case own:
+		out = append(out, "It runs programs on its own, with your rights.")
+	case asked:
+		out = append(out, "It runs programs with your rights when you use it.")
 	}
-	line("It runs on its own, with your rights:", pal.FgDim)
-	runs := a.Runs
-	if len(runs) == 0 {
-		runs = []string{"nothing"}
-	}
-	for i, r := range runs {
-		if i == pluginApprovalMaxRuns {
-			line(fmt.Sprintf("  and %d more. Run tuios plugins info %s to see all.", len(runs)-pluginApprovalMaxRuns, a.ID), pal.FgDim)
-			break
-		}
-		line("  "+r, pal.FgDim)
-	}
-	line("", pal.FgDim)
+	return out
+}
+
+func pluginAskLines(a *session.PluginApprovalAsk, inner int, all bool, pal chromekit.Palette, line func(string, color.Color)) {
 	if len(a.Grants) == 0 {
 		line("It can use tuios only for what every pane may do.", pal.FgDim)
 	} else {
@@ -341,30 +366,59 @@ func pluginAskLines(a *session.PluginApprovalAsk, inner int, pal chromekit.Palet
 			}
 		}
 	}
-	line("Grants are not a sandbox. It can read your files.", pal.FgDim)
-}
-
-func (m *OS) pluginApprovalRow(idx, width int, pal chromekit.Palette) string {
-	st := &m.pluginApproval
-	bg := pal.Canvas
-	cursor := st.selected == idx
-	if cursor {
-		bg = pal.Surface
+	line("It runs on its own, with your rights:", pal.FgDim)
+	runs := a.Runs
+	if len(runs) == 0 {
+		runs = []string{"nothing"}
 	}
-	marker := " "
-	if cursor {
-		marker = chromekit.SigilMark()
-	}
-	ink := pal.FgDim
-	if cursor {
-		ink = pal.Fg
-		if idx == pluginRowAllow && pluginAskAdmin(st.open) {
-			ink = pal.Warn
+	for i, r := range runs {
+		if !all && i == pluginApprovalMaxRuns {
+			line(fmt.Sprintf("  and %d more. Run tuios plugins info %s to see all.", len(runs)-pluginApprovalMaxRuns, a.ID), pal.FgDim)
+			break
+		}
+		if !all {
+			line("  "+r, pal.FgDim)
+			continue
+		}
+		for j, w := range breakEvery(printableRunes(r), max(inner-4, 1)) {
+			indent := "  "
+			if j > 0 {
+				indent = "    "
+			}
+			line(indent+w, pal.FgDim)
 		}
 	}
-	row := overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
-		overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(overlay.Truncate(pluginApprovalRows[idx], max(width-4, 1)))
-	return pal.Mark(chromekit.Fill(row, width, bg), chromekit.RowState{Cursor: cursor, Focused: true})
+	line("Grants are not a sandbox. It can read your files.", pal.FgDim)
+	line("", pal.FgDim)
+	from, src := "from ", a.Source
+	if p, ok := strings.CutPrefix(src, "folder "); ok {
+		from, src = "from the folder ", p
+	}
+	src, commit, _ := strings.Cut(src, " @ ")
+	id := a.ID + " " + herdrplugin.ShownName(a.Version)
+	if all {
+		for _, s := range []string{id, from + src} {
+			for _, l := range breakEvery(printableRunes(s), inner) {
+				line(l, pal.FgDim)
+			}
+		}
+	} else {
+		line(id, pal.FgDim)
+		line(from+truncPathLeft(src, max(inner-len(from), 1)), pal.FgDim)
+	}
+	if commit != "" {
+		line("commit "+overlay.Truncate(commit, max(inner-7, 1)), pal.FgDim)
+	}
+	if len(a.Report) > 0 {
+		line("", pal.FgDim)
+	}
+	for _, r := range a.Report {
+		for i, w := range wrapPlain(r.Text, max(inner-8, 10)) {
+			label := ""
+			if i == 0 {
+				label = r.Label
+			}
+			line(fmt.Sprintf("%-7s %s", label, w), pal.FgDim)
+		}
+	}
 }

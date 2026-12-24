@@ -55,11 +55,12 @@ func (t Tile) Draw(f *ui.Frame, r cell.Rect) {
 		f.Text(lx+1, r.Y+1, t.Unit, f.Style(ui.TextFaint, 0), right-lx-1)
 	}
 	s := stylerOf(f)
+	s.prepare()
 	d := plot.Digits{Text: t.Value}
 	m := Mode(f)
 	if r.H >= TileHeight && d.Width(m) <= w {
 		s.grid = d.DrawTo(s.grid, m)
-		s.grid.Paint(f.Buf, x, r.Y+r.H-1-d.Rows(), s)
+		paintGrid(f.Buf, x, r.Y+r.H-1-d.Rows(), s.grid, s)
 		return
 	}
 	if r.H >= 3 {
@@ -97,19 +98,18 @@ func Readout(f *ui.Frame, r cell.Rect, title string, rows []ReadoutRow) {
 	x, right := r.X+2, r.X+r.W-2
 	f.Text(x, r.Y, title, f.Style(ui.TextMuted, 0), right-x)
 	s := stylerOf(f)
+	s.prepare()
+	dot := '●'
+	if f.Glyph == &ui.ASCIIGlyphs {
+		dot = '*'
+	}
 	for i, row := range rows {
 		y := r.Y + 1 + i
 		if y >= r.Y+r.H {
 			break
 		}
 		if row.Role != plot.None {
-			s.grid = s.grid.Reset(1, 1)
-			dot := "●"
-			if f.Glyph == &ui.ASCIIGlyphs {
-				dot = "*"
-			}
-			s.grid.Text(0, 0, dot, row.Role, false)
-			s.grid.Paint(f.Buf, x, y, s)
+			f.Set(x, y, dot, s.Style(row.Role, plot.None, false))
 		}
 		vst := f.Style(ui.TextStrong, 0)
 		if row.Bold {

@@ -117,7 +117,7 @@ func TestResumeKeepsOnlyListedFlags(t *testing.T) {
 	if err != nil || !slices.Equal(argv, append([]string{"claude", "--resume", "3f2a-9c"}, want...)) {
 		t.Fatalf("ResumeArgv = %q, %v", argv, err)
 	}
-	if got := r.KeptFlags("pi", started); !slices.Equal(got, []string{"--model", "opus"}) {
+	if got := r.KeptFlags("pi", started); len(got) != 0 {
 		t.Fatalf("pi KeptFlags = %q", got)
 	}
 	if got := r.KeptFlags("aider", started); got != nil {

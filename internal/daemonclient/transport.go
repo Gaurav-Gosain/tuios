@@ -33,6 +33,10 @@ type OpenOptions struct {
 	// presence (attach-presence), which answers prompts for the person.
 	// A transport without CapHuman refuses it.
 	Human bool
+	// Bulk marks a connection that carries file bytes. On a host link it
+	// waits behind every other connection, so that a copy does not slow the
+	// panes.
+	Bulk bool
 }
 
 // Caps is a set of transport capabilities.

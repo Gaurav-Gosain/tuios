@@ -27,14 +27,14 @@ Over the socket every failure carries a stable code in the error envelope:
 `no_buffer`, `no_recording`, `no_pipe`, `risk_unacknowledged`, `edit_unreviewed`, `agents_disabled`, `busy`, `too_many_connections`,
 `no_file`, `file_exists`, `no_permission`, `hash_mismatch`, `source_changed`,
 `cross_device`, `disk_full`, `no_transfer`, `same_session`, `pane_not_movable`,
-`upgrade_refused`, `upgrade_not_answered`, `daemon_upgrading`, `invalid_tml`, `no_surface`, `too_many_surfaces`,
+`upgrade_refused`, `upgrade_not_answered`, `daemon_upgrading`, `upgrade_try_again`, `invalid_tml`, `no_surface`, `too_many_surfaces`,
 `internal`. `internal` is a failure inside the daemon
 that none of the others names; its message says what went wrong. The CLI folds
 the same information into its messages.
 
 ## What each asks of you
 
-A retry without a change fails the same way, except for `busy`, `too_many_connections`, `timeout` and `daemon_upgrading`. The first two clear when other requests finish or other connections close. After `daemon_upgrading` the upgraded daemon answers a call that reads or waits, but a call that changes something may have partly run, so check what it did first (see the table below).
+A retry without a change fails the same way, except for `busy`, `too_many_connections`, `timeout`, `daemon_upgrading` and `upgrade_try_again`. The first two clear when other requests finish or other connections close. After `daemon_upgrading` the upgraded daemon answers a call that reads or waits, but a call that changes something may have partly run, so check what it did first (see the table below). After `upgrade_try_again` nothing ran, so make the call again.
 
 | Code | What to do |
 | --- | --- |
@@ -100,7 +100,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `full_screen` | From `clear-history`: a full-screen program uses the pane. Nothing was cleared. Wait for the program to exit. |
 | `no_row_ids` | From `pane-history`: the pane's emulator gives its history rows no ids. Nothing was read. Read the history with `capture-pane`. |
 | `confirm_required` | A write by selector, or a `ship-push` or `ship-pr`. The hint lists the panes, or what would be sent, and a token. Check them, then call again with the token. |
-| `no_transcript`, `unsupported_harness` | From `agent-transcript`: the pane is not joined to a transcript, or its harness keeps none this daemon reads. Read the pane with `capture-pane`. |
+| `no_transcript`, `unsupported_harness` | From `agent-transcript`: the pane is not joined to a transcript, or its harness keeps none this daemon reads. From `read-agent`: there is no conversation it can read yet. Read the pane with `capture-pane`. |
 | `protocol_mismatch` | The caller's protocol version is outside what this daemon accepts. Use a matching tuios. |
 | `unknown_host` | No host by that name. Names are matched exactly and never guessed. |
 | `host_unreachable` | The host is not answering: its link is down or does not answer. Nothing was queued except mail. `tuios hosts` says why. |
@@ -123,6 +123,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `upgrade_refused` | From `daemon-upgrade`: the new binary failed its check, the daemon holds something a live upgrade cannot hand over (a pane on another machine, a running fan check, a capturing popup), or the platform has no live upgrade. Nothing was changed. The message says which. Tell the person. |
 | `upgrade_not_answered` | From `daemon-upgrade` in your pane: nobody answered the dialog at an attached client within 60 seconds, or it closed with no answer. Nothing was changed. Ask the person to choose Yes when you run it again, or to run `tuios daemon upgrade` from a terminal outside tuios. |
 | `daemon_upgrading` | A live upgrade replaced the daemon while your call ran or waited, and the connection closed. Your pane and its program are as they were. A call that reads or waits can be made again: the upgraded daemon answers it. A call that changes something, such as `fan` or `send-text`, may have partly run, so check what it did before you make it again. |
+| `upgrade_try_again` | A live upgrade was under way when this call came, and the daemon did not run it. Nothing was done. The connection closes after it. Make the call again on a new connection: the upgraded daemon answers it. A `tuios` command does this by itself. |
 | `same_session`, `pane_not_movable` | From `move-window` with `to_session`: the window is already in that session, or it is a popup, a scratch pane, a TML pane or a pane on another machine. Nothing moved. |
 | `invalid_tml` | A TML document does not parse or validate. The error lists each problem with a JSON Pointer to the node and the fix. Run `tuios tml validate`. |
 | `no_surface` | No open TML surface has that id. It closed, or the id is wrong. |

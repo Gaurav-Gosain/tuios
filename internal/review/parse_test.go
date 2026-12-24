@@ -26,13 +26,13 @@ func TestParseRawNumstat(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []File{
-		{Path: "api/retry.go", Status: "M", Added: 80, Removed: 12, oldMode: "100644", newMode: "100644"},
-		{Path: "docs/new.md", Status: "A", Added: 9, oldMode: "000000", newMode: "100644"},
-		{Path: "new/name.go", OldPath: "old/name.go", Status: "R", Added: 2, Removed: 1, oldMode: "100644", newMode: "100644"},
-		{Path: "gone.txt", Status: "D", Removed: 3, oldMode: "100644", newMode: "000000"},
-		{Path: "logo.png", Status: "M", Binary: true, oldMode: "100644", newMode: "100644"},
-		{Path: "run.sh", Status: "M", oldMode: "100644", newMode: "100755"},
-		{Path: "copy.go", Status: "A", Added: 4, oldMode: "100644", newMode: "100644"},
+		{Path: "api/retry.go", Status: "M", Added: 80, Removed: 12, oldMode: "100644", newMode: "100644", oldOID: "aaaaaaa", newOID: "bbbbbbb"},
+		{Path: "docs/new.md", Status: "A", Added: 9, oldMode: "000000", newMode: "100644", oldOID: "0000000", newOID: "ccccccc"},
+		{Path: "new/name.go", OldPath: "old/name.go", Status: "R", Added: 2, Removed: 1, oldMode: "100644", newMode: "100644", oldOID: "ddddddd", newOID: "eeeeeee"},
+		{Path: "gone.txt", Status: "D", Removed: 3, oldMode: "100644", newMode: "000000", oldOID: "fffffff", newOID: "0000000"},
+		{Path: "logo.png", Status: "M", Binary: true, oldMode: "100644", newMode: "100644", oldOID: "1111111", newOID: "2222222"},
+		{Path: "run.sh", Status: "M", oldMode: "100644", newMode: "100755", oldOID: "3333333", newOID: "3333333"},
+		{Path: "copy.go", Status: "A", Added: 4, oldMode: "100644", newMode: "100644", oldOID: "4444444", newOID: "5555555"},
 	}
 	if len(files) != len(want) {
 		t.Fatalf("got %d files, want %d: %+v", len(files), len(want), files)

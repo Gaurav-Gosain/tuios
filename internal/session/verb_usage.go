@@ -5,6 +5,8 @@ import (
 	"runtime"
 	"sync"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/quota"
 )
 
 const usageMinGap = 400 * time.Millisecond
@@ -25,15 +27,18 @@ type usageRow struct {
 }
 
 type usageCache struct {
-	mu   sync.Mutex
-	at   time.Time
-	cpu  map[int]time.Duration
-	rows []usageRow
+	quotas quota.Cache
+	mu     sync.Mutex
+	at     time.Time
+	cpu    map[int]time.Duration
+	rows   []usageRow
 }
 
 func (d *Daemon) verbPaneUsage(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
+		Plans   bool   `json:"plans"`
+		Quota   bool   `json:"quota"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -53,11 +58,35 @@ func (d *Daemon) verbPaneUsage(cs *connState, params json.RawMessage) (any, *ver
 		}
 	}
 	load1, memPct, ok := readMachineLoad()
-	return map[string]any{
+	result := map[string]any{
 		"supported": usageSupported,
 		"panes":     rows,
 		"machine":   map[string]any{"cores": runtime.NumCPU(), "load1": load1, "mem_pct": memPct, "load_ok": ok},
-	}, nil
+	}
+	if p.Plans {
+		readings, next := d.usage.quotas.Plans(d.ctx)
+		result["quota"] = append([]quota.Reading{}, readings...)
+		result["quota_refresh_seconds"] = max(0, int64(time.Until(next)/time.Second))
+	} else if p.Quota {
+		active := map[string]bool{}
+		for _, sess := range d.manager.AllSessions() {
+			if only != "" && sess.Name() != only {
+				continue
+			}
+			for _, w := range sess.GetState().Windows {
+				if w.Host != "" || !quota.Supported(w.AgentHarness) {
+					continue
+				}
+				if pty := sess.GetPTY(w.PTYID); pty != nil && !pty.IsExited() {
+					active[w.AgentHarness] = true
+				}
+			}
+		}
+		readings, next := d.usage.quotas.Read(d.ctx, active)
+		result["quota"] = append([]quota.Reading{}, readings...)
+		result["quota_refresh_seconds"] = max(0, int64(time.Until(next)/time.Second))
+	}
+	return result, nil
 }
 
 func (d *Daemon) readUsage() []usageRow {

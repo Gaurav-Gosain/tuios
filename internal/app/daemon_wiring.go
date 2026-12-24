@@ -109,6 +109,16 @@ func (m *OS) WireDaemonClient(client *session.TUIClient) {
 			clientLog("ClientEventChan full, displaced an event for a .tuios-env file")
 		}
 	})
+	client.OnKeepAwake(func(p session.KeepAwakePayload) {
+		if m.QueueClientEvent(ClientEvent{Type: "keep-awake", KeepAwake: p}) {
+			clientLog("ClientEventChan full, displaced an event for keep awake")
+		}
+	})
+	client.OnPortSeen(func(p session.PortSeenPayload) {
+		if m.QueueClientEvent(ClientEvent{Type: "port-seen", PortSeen: p}) {
+			clientLog("ClientEventChan full, displaced an event for a port")
+		}
+	})
 	client.OnPrompt(func(p session.PromptPayload) {
 		if m.QueueClientEvent(ClientEvent{Type: "prompt", Prompt: p}) {
 			clientLog("ClientEventChan full, displaced an event for a prompt")
@@ -230,7 +240,7 @@ func (m *OS) RestoreAttachedSession(state *session.SessionState) {
 		if len(m.Windows) > 0 && m.FocusedWindow >= 0 {
 			m.ChooseMode(TerminalMode, ModeCauseRestore)
 		}
-		m.rehydrateWindows()
+		m.rehydrateWindows(state)
 		m.LogInfo("Restore complete, %d windows", len(m.Windows))
 	} else {
 		m.LogInfo("No existing state to restore")
@@ -321,7 +331,7 @@ func (m *OS) adoptEmptySessionVersion(state *session.SessionState) {
 	m.joinSession(state)
 }
 
-func (m *OS) rehydrateWindows() {
+func (m *OS) rehydrateWindows(state *session.SessionState) {
 	if err := m.RestoreTerminalStates(); err != nil {
 		m.LogWarn("Failed to restore terminal states: %v", err)
 	}
@@ -332,4 +342,22 @@ func (m *OS) rehydrateWindows() {
 		m.TileAllWindows()
 	}
 	m.SyncDaemonPTYDimensions()
+	m.pushArrivalLayout(state)
+}
+
+func (m *OS) pushArrivalLayout(state *session.SessionState) {
+	if !m.AutoTiling || !m.answersLayout() {
+		return
+	}
+	byID := make(map[string]*session.WindowState, len(state.Windows))
+	for i := range state.Windows {
+		byID[state.Windows[i].ID] = &state.Windows[i]
+	}
+	if m.laidOutOffState(byID) {
+		m.SyncStateToDaemon()
+	}
+}
+
+func (m *OS) answersLayout() bool {
+	return m.DaemonClient != nil && !m.DaemonClient.IsViewOnly()
 }

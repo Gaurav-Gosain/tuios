@@ -1,0 +1,28 @@
+<tml id="tuios-app" version="1" title="My coffee shop">
+  <col gap="1" pad="1 3">
+    <row pad="0 1 1 1">
+      <heading>Good morning, Mia</heading>
+      <spacer/>
+      <text role="dim">Wednesday</text>
+    </row>
+    <grid cols="3" gap="2">
+      <card title="Cups today" role="error">
+        <stat id="sample-1" label="" value="128" role="error"/>
+      </card>
+      <card title="Money in" role="success">
+        <stat id="sample-2" label="" value="$412" role="success"/>
+      </card>
+      <card title="Happy guests" role="info">
+        <stat id="sample-3" label="" value="97%" role="info"/>
+      </card>
+    </grid>
+    <row gap="2">
+      <card title="Cups by hour" role="warning" w="fill:5">
+        <bar h="14" x="time" y="cups" role="warning" data='[{"time":"7 am","cups":5,"_sample":true},{"time":"8 am","cups":8,"_sample":true},{"time":"9 am","cups":13,"_sample":true},{"time":"10 am","cups":18,"role":"error","_sample":true},{"time":"11 am","cups":12,"_sample":true},{"time":"12 pm","cups":9,"_sample":true},{"time":"1 pm","cups":11,"_sample":true},{"time":"2 pm","cups":7,"_sample":true}]'/>
+      </card>
+      <card title="Favorites" role="series5" w="fill:2">
+        <bar dir="h" h="14" x="drink" y="cups" data='[{"drink":"Latte","cups":46,"role":"error","_sample":true},{"drink":"Mocha","cups":31,"role":"warning","_sample":true},{"drink":"Cocoa","cups":23,"role":"info","_sample":true},{"drink":"Tea","cups":12,"role":"success","_sample":true}]'/>
+      </card>
+    </row>
+  </col>
+</tml>

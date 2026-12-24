@@ -242,7 +242,7 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 			if !ok {
 				return nil, errors.New("no such pane")
 			}
-			_, err = c.verb("move-window", map[string]any{"session": name, "window": p.Pane, "workspace": p.Workspace})
+			_, err = c.verb("move-window", map[string]any{"session": name, "window": p.Pane, "workspace": p.Workspace, "follow": p.Follow})
 			return true, err
 		}
 		_, err = c.verb("select-workspace", map[string]any{"session": c.st.nameOf(p.Session), "workspace": p.Workspace})
@@ -600,7 +600,7 @@ func (c *Client) sessionNamed(name, id string) (proto.Session, error) {
 		return proto.Session{}, err
 	}
 	for _, s := range st.Sessions {
-		if s.ID == id || s.Name == name {
+		if s.ID == id || name != "" && c.SessionName(s.ID) == name {
 			return s, nil
 		}
 	}

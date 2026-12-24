@@ -1,8 +1,8 @@
 package session
 
 import (
+	"bytes"
 	"errors"
-	"log"
 	"net"
 	"time"
 
@@ -76,7 +76,6 @@ func (c *TUIClient) isLargeInput(n int) bool {
 func (c *TUIClient) writeInputLocked(ptyID string, data []byte) error {
 	if hold := c.inputHolds[ptyID]; hold != nil {
 		if err := c.connLost(); err != nil {
-			delete(c.inputHolds, ptyID)
 			return err
 		}
 		hold.queue = append(hold.queue, append([]byte(nil), data...))
@@ -87,6 +86,21 @@ func (c *TUIClient) writeInputLocked(ptyID string, data []byte) error {
 	}
 	_ = c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	return WritePTYInput(c.conn, ptyID, data)
+}
+
+// TakeHeldInput returns, for each pane, the input that waited behind a large
+// paste when the connection ended. The daemon did not get it.
+func (c *TUIClient) TakeHeldInput() map[string][]byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[string][]byte, len(c.inputHolds))
+	for id, hold := range c.inputHolds {
+		if held := bytes.Join(hold.queue, nil); len(held) > 0 {
+			out[id] = held
+		}
+	}
+	c.inputHolds = nil
+	return out
 }
 
 func (c *TUIClient) connLost() error {
@@ -135,11 +149,11 @@ func (c *TUIClient) sendPasteLocked(ptyID string, data []byte, retried bool) err
 		delete(c.inputHolds, ptyID)
 		return err
 	}
-	time.AfterFunc(pasteHoldTimeout, func() { c.pasteHoldExpired(id, ping, rec) })
+	time.AfterFunc(c.pasteHoldTimeout, func() { c.pasteHoldExpired(id, ping, rec) })
 	return nil
 }
 
-var pasteHoldTimeout = 30 * time.Second
+const pasteHoldTimeout = 30 * time.Second
 
 func (c *TUIClient) pasteHoldExpired(id, ping uint64, rec *pasteRecord) {
 	c.pastesMu.Lock()
@@ -150,7 +164,7 @@ func (c *TUIClient) pasteHoldExpired(id, ping uint64, rec *pasteRecord) {
 	if !waiting {
 		return
 	}
-	log.Printf("The daemon did not answer a paste of %d bytes within %v. The input held behind it is sent now.", len(rec.data), pasteHoldTimeout)
+	logPrintf("The daemon did not answer a paste of %d bytes within %v. The input held behind it is sent now.", len(rec.data), c.pasteHoldTimeout)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.releaseHoldLocked(rec.ptyID)
@@ -205,7 +219,7 @@ func (c *TUIClient) settlePaste(rec *pasteRecord) {
 
 func (c *TUIClient) releaseHoldLocked(ptyID string) {
 	hold := c.inputHolds[ptyID]
-	if hold == nil {
+	if hold == nil || c.connLost() != nil {
 		return
 	}
 	delete(c.inputHolds, ptyID)

@@ -60,6 +60,9 @@ func shownPanes(s *proto.Session) []string {
 }
 
 func (a *App) setFocus(s *proto.Session, pane string) {
+	if v := a.viewOf(s); v != nil && !a.viewerCovers(v, pane) {
+		v.pane = pane
+	}
 	if a.focus == nil {
 		a.focus = map[string]string{}
 	}
@@ -148,6 +151,10 @@ func (a *App) panes(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32,
 	}
 	area.Children(func() {
 		ws := ui.Column(c.Key("ws-" + view)).Grow(1).Basis(0).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+		if a.side.coverWidth > 0 && a.stageShown {
+			area.ClipX()
+			ws.MinWidth(a.side.coverWidth)
+		}
 		switch {
 		case sl == nil:
 		case s.Workspace == sl.to:
@@ -266,6 +273,15 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 		}
 		a.cardBox[p.ID] = b
 	}
+	if v := a.viewOf(s); v != nil {
+		if a.viewerCovers(v, p.ID) {
+			card.IgnoreInput(true)
+			if v.pane == p.ID {
+				v.pane = ""
+			}
+		}
+		focused = focused && v.pane == p.ID
+	}
 	hovered := card.Hovered()
 	if a.set.FocusFollowsMouse && multi {
 		a.followMouse(c, s, p, card, hovered, focused)
@@ -273,9 +289,14 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 	if !hovered && top && right {
 		hovered = underControls(card, a.paneRef("card-"+p.ID).Bounds(c).W)
 	}
-	if card.Pressed() && !focused {
-		a.setFocus(s, p.ID)
-		a.paneRef(p.ID).Focus()
+	if (card.Pressed() || card.PressedInside()) && (p.Browser() || c.Modifiers() != ui.Cmd|ui.Shift) {
+		if !focused {
+			a.setFocus(s, p.ID)
+			focused = true
+		}
+		if !card.FocusWithin() {
+			a.paneRef(p.ID).Focus()
+		}
 	}
 
 	zone := zoneNone
@@ -510,9 +531,6 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			sid, pid := s.ID, p.ID
 			a.defer_(func() { a.toggleMultifocusPane(a.session(sid), pid) })
 		}
-	} else if h.Pressed() && !focused {
-		a.setFocus(s, p.ID)
-		a.paneRef(p.ID).Focus()
 	}
 	hsid, hpid := s.ID, p.ID
 	h.ContextMenu(func(m *ui.Menu) {
@@ -1150,11 +1168,14 @@ func (a *App) splitPane(s *proto.Session, at, direction string) {
 }
 
 func splitGrid(box ui.Rect, cols, rows int, down bool) (int, int) {
+	if cols > 0 {
+		cols = max(cols, shownPaneCols)
+	}
 	if box.W <= 0 || box.H <= 0 || cols <= 0 || rows <= 0 {
 		if down {
 			return cols, max(rows/2, 4)
 		}
-		return max(cols/2, 10), rows
+		return max(cols/2, shownPaneCols), rows
 	}
 	padX, padY := float32(2*termPadX), float32(2*termPadY)
 	cellW := (box.W - padX) / float32(cols)
@@ -1164,7 +1185,7 @@ func splitGrid(box ui.Rect, cols, rows int, down bool) (int, int) {
 		return cols, max(int(h/cellH), 4)
 	}
 	w := (box.W-paneGap)/2 - padX
-	return max(int(w/cellW), 10), rows
+	return max(int(w/cellW), shownPaneCols), rows
 }
 
 func (a *App) split(s *proto.Session, p proto.CreateParams) {
@@ -1196,6 +1217,15 @@ func (a *App) split(s *proto.Session, p proto.CreateParams) {
 		}
 		p.Cols, p.Rows = splitGrid(a.cardBox[pane.ID], cols, rows, down)
 	}
+	a.closeViewThen(s, func() {
+		if current := a.session(s.ID); current != nil {
+			a.createSplit(current, p)
+		}
+	})
+}
+
+func (a *App) createSplit(s *proto.Session, p proto.CreateParams) {
+	h := a.hostOf(s.ID)
 	cl := h.cl
 	if cl == nil {
 		return

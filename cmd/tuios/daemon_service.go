@@ -113,7 +113,10 @@ func runInstallService(out io.Writer, binary string, dryRun bool) error {
 		fmt.Fprintf(out, "# %s\n%s", path, text)
 		return nil
 	}
-	running := session.IsDaemonRunning()
+	running, err := session.DaemonAvailable()
+	if err != nil {
+		return err
+	}
 	if err := service.Install(spec, !running); err != nil {
 		return &diagnosticError{
 			What: "The service could not be installed: " + err.Error() + ".",
@@ -174,7 +177,9 @@ func newDaemonServiceStatusCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			rep := serviceReport{Status: service.Get(serviceName())}
-			if session.IsDaemonRunning() {
+			if running, err := session.DaemonAvailable(); err != nil {
+				return err
+			} else if running {
 				rep.DaemonPID = session.GetDaemonPID()
 			}
 			rep.UnderService = rep.DaemonPID != 0 && rep.DaemonPID == rep.PID
@@ -212,31 +217,31 @@ func writeServiceStatus(out io.Writer, rep serviceReport) {
 	}
 }
 
-func startDaemonThroughService() bool {
+func startDaemonThroughService() (bool, error) {
 	if os.Getenv(serviceOffEnv) == "1" {
-		return false
+		return false, nil
 	}
 	socket, err := session.GetSocketPath()
 	if err != nil {
-		return false
+		return false, err
 	}
 	name := serviceName()
 	if !service.Serves(name, socket) {
-		return false
+		return false, nil
 	}
 	if st := service.Get(name); st.Binary != "" && !sameFile(st.Binary, mustExecutable()) {
 		fmt.Fprintf(os.Stderr, "The service %s runs %s, not this tuios. tuios starts the daemon without the service. To change the service, run: tuios daemon install-service\n", name, st.Binary)
-		return false
+		return false, nil
 	}
 	if missing := service.GroupsMissing(); len(missing) > 0 {
 		fmt.Fprintf(os.Stderr, "The service manager started before you joined these groups: %s. tuios starts the daemon without the service, so new panes get these groups. After the next reboot, the service starts the daemon again.\n", strings.Join(missing, ", "))
-		return false
+		return false, nil
 	}
 	if err := service.Start(name); err != nil {
 		fmt.Fprintf(os.Stderr, "The service %s did not start: %v. tuios starts the daemon without it.\n", name, err)
-		return false
+		return false, nil
 	}
-	return waitForDaemon(daemonStartTimeout)
+	return session.WaitForDaemon(daemonStartTimeout)
 }
 
 func mustExecutable() string {
@@ -263,7 +268,9 @@ func sameFile(a, b string) bool {
 }
 
 func runServiceDaemon(noRestore bool) error {
-	if session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if running {
 		fmt.Fprintf(os.Stderr, "A daemon already runs (PID %d). The service does not start another one.\n", session.GetDaemonPID())
 		return nil
 	}

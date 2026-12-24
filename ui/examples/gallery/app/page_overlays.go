@@ -75,6 +75,7 @@ type dialogDemo struct {
 	name kit.Input
 	sel  kit.Select
 	now  time.Time
+	held bool
 }
 
 func newDialogDemo() Demo {
@@ -128,12 +129,20 @@ func (d *dialogDemo) Update(ev ui.Event) ui.Action {
 		}
 	}
 	if ev.Kind == ui.MouseEvent {
+		if ev.Mouse.Action == ui.Press {
+			d.held = true
+		} else if ev.Mouse.Action == ui.Release {
+			d.held = false
+		}
 		if a := d.name.Update(ev); a.Used() {
 			d.d.Focus = 0
 			return ui.Action{Kind: ui.Handled}
 		}
 		if a := d.sel.Update(ev); a.Used() {
 			return ui.Action{Kind: ui.Handled}
+		}
+		if ev.Mouse.Action == ui.Motion && !d.held {
+			return ui.Action{}
 		}
 	}
 	switch a := d.d.Update(ev); a.Kind {
@@ -184,6 +193,24 @@ func (d *menuDemo) Update(ev ui.Event) ui.Action {
 			d.m.Open(d.now)
 			d.m.Cursor = -1
 			d.m.Move(1)
+			return ui.Action{Kind: ui.Handled}
+		}
+		return ui.Action{}
+	}
+	if ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Motion {
+		prevCur := d.m.Cursor
+		prevSub := d.m.SubOpen()
+		prevSubCur := -1
+		if prevSub != nil {
+			prevSubCur = prevSub.Cursor
+		}
+		d.m.Update(ev)
+		curSub := d.m.SubOpen()
+		curSubCur := -1
+		if curSub != nil {
+			curSubCur = curSub.Cursor
+		}
+		if d.m.Cursor != prevCur || curSub != prevSub || curSubCur != prevSubCur {
 			return ui.Action{Kind: ui.Handled}
 		}
 		return ui.Action{}
@@ -241,6 +268,9 @@ func (d *paletteDemo) Update(ev ui.Event) ui.Action {
 			d.p.Open(d.now)
 			return ui.Action{Kind: ui.Handled}
 		}
+		return ui.Action{}
+	}
+	if ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Motion {
 		return ui.Action{}
 	}
 	switch a := d.p.Update(ev); a.Kind {
@@ -313,8 +343,15 @@ func (d *toastsDemo) Update(ev ui.Event) ui.Action {
 		if !d.at.Intersect(cell.Rect{X: ev.Mouse.X, Y: ev.Mouse.Y, W: 1, H: 1}).Empty() {
 			id = 1
 		}
+		prevTarget := d.tip.Target()
+		firstMove := !d.move
 		d.move = true
 		d.tip.Point(d.now, id, ev.Mouse.X, ev.Mouse.Y)
+		a := d.t.Update(ev)
+		if firstMove || id != prevTarget || a.Used() {
+			return ui.Action{Kind: ui.Handled}
+		}
+		return ui.Action{}
 	}
 	if ev.Is("n") {
 		t := demoToasts[d.n%len(demoToasts)]

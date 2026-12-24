@@ -76,7 +76,11 @@ func linkSettleBudget(h federation.Host) time.Duration {
 }
 
 func readLocalDaemon(ctx context.Context, t *syncTarget) {
-	if !session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		t.Res.Daemon.State = daemonUnknown
+		t.Note("The daemon could not be read: " + err.Error())
+		return
+	} else if !running {
 		t.Res.Daemon.State = daemonStopped
 		return
 	}
@@ -210,13 +214,14 @@ type paneProc struct {
 	tpgid      int
 	comm       string
 	foreground string
+	args       []string
 }
 
 func parsePaneProcs(out string) map[int]paneProc {
 	procs := map[int]paneProc{}
 	for _, line := range hostsync.ParseFacts(out)["pane"] {
-		parts := strings.SplitN(line, "|", 4)
-		if len(parts) != 4 {
+		parts := strings.SplitN(line, "|", 5)
+		if len(parts) < 4 {
 			continue
 		}
 		pid, err := strconv.Atoi(parts[0])
@@ -224,7 +229,11 @@ func parsePaneProcs(out string) map[int]paneProc {
 			continue
 		}
 		tpgid, _ := strconv.Atoi(strings.TrimSpace(parts[1]))
-		procs[pid] = paneProc{tpgid: tpgid, comm: strings.TrimSpace(parts[2]), foreground: strings.TrimSpace(parts[3])}
+		p := paneProc{tpgid: tpgid, comm: strings.TrimSpace(parts[2]), foreground: strings.TrimSpace(parts[3])}
+		if len(parts) == 5 {
+			p.args = strings.Fields(parts[4])
+		}
+		procs[pid] = p
 	}
 	return procs
 }
@@ -239,6 +248,29 @@ func programName(comm string) string {
 	return strings.TrimPrefix(path.Base(strings.TrimSpace(comm)), "-")
 }
 
+func shellRunsScript(shell string, args []string) bool {
+	if len(args) < 2 {
+		return false
+	}
+	if first := args[1]; !strings.HasPrefix(first, "-") && !strings.HasPrefix(first, "+") {
+		return true
+	}
+	for _, a := range args[1:] {
+		switch {
+		case shell == "pwsh":
+			switch strings.ToLower(a) {
+			case "-c", "-command", "-f", "-file", "-e", "-ec", "-encodedcommand":
+				return true
+			}
+		case strings.HasPrefix(a, "--command"):
+			return true
+		case len(a) > 1 && a[0] == '-' && strings.Trim(a[1:], "abcdefghijklmnopqrstuvwxyz") == "" && strings.Contains(a, "c"):
+			return true
+		}
+	}
+	return false
+}
+
 func paneBusy(f paneFacts, procs map[int]paneProc) (string, bool) {
 	if p, ok := procs[f.pid]; ok && f.pid > 0 {
 		own := programName(p.comm)
@@ -248,7 +280,7 @@ func paneBusy(f paneFacts, procs map[int]paneProc) (string, bool) {
 			}
 			return "a program", true
 		}
-		if !shellNames[own] {
+		if !shellNames[own] || shellRunsScript(own, p.args) {
 			return own, true
 		}
 		return "", false

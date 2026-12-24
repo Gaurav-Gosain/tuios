@@ -10,6 +10,7 @@ import (
 	"tuios.dev/trp/transport"
 
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
 // MaxForwards is how many forwarded connections one session may hold open.
@@ -33,7 +34,7 @@ func (cs *clientSession) serveForward(st transport.Stream) {
 	}
 	cs.mu.Unlock()
 	if full {
-		fc.Refuse(session.CodeNotAllowed, "the session has too many forwards open")
+		fc.Refuse(session.CodeNotAllowed, trplink.ReasonForwards)
 		return
 	}
 	defer func() {
@@ -43,7 +44,7 @@ func (cs *clientSession) serveForward(st transport.Stream) {
 	}()
 	c, err := dialLoopback(port)
 	if err != nil {
-		fc.Refuse(session.CodeNotAllowed, fmt.Sprintf("nothing answers on port %d of the server", port))
+		fc.Refuse(session.CodeNotAllowed, fmt.Sprintf(trplink.ReasonPort+"%d of the server", port))
 		return
 	}
 	if err := fc.Ready(); err != nil {

@@ -95,6 +95,34 @@ func TestLeaderQuitKillsSession(t *testing.T) {
 	}
 }
 
+// TestLeaderQuitAnswersAtOnce: the person's own key opened the quit menu, so
+// the next key answers it, also when both come in one write. The menu detaches,
+// and the session stays.
+func TestLeaderQuitAnswersAtOnce(t *testing.T) {
+	for name, keys := range map[string]string{"y": "\x02qy", "enter": "\x02q\r"} {
+		t.Run(name, func(t *testing.T) {
+			base := t.TempDir()
+			killDaemon(t, base)
+			if out, err := tuiosCLI(t, base, "new", "quick", "--detach"); err != nil {
+				t.Fatalf("create detached session: %v: %s", err, out)
+			}
+			term := startIn(t, base, startOpts{args: []string{"attach", "quick"}})
+			if err := term.WaitFor(func(s tuitest.Screen) bool {
+				return countWindows(s) == 1
+			}, bootTimeout); err != nil {
+				t.Fatalf("never attached: %v\n%s", err, term.Snapshot())
+			}
+			if err := term.SendKeys(keys); err != nil {
+				t.Fatalf("send %q: %v", keys, err)
+			}
+			waitExit(t, term, "after leader q and "+name+" in one write")
+			if !sessionListed(t, base, "quick") {
+				t.Fatal("the session is gone after the default answer")
+			}
+		})
+	}
+}
+
 // TestLeaderQuitConfirm exercises the quit menu: leader q raises it;
 // cancelling leaves the session alive; the kill row kills it and reports a
 // kill. (In a daemon session the menu always opens; confirm_quit is set so

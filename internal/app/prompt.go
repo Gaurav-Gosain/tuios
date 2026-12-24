@@ -11,15 +11,12 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-const promptSettle = 400 * time.Millisecond
-
 const promptHeadMax = 3
 
 type promptState struct {
-	req      *session.PromptRequest
-	openedAt time.Time
-	marked   map[string]bool
-	done     string
+	req    *session.PromptRequest
+	marked map[string]bool
+	done   string
 }
 
 const (
@@ -54,7 +51,7 @@ func (m *OS) setPrompt(p session.PromptPayload) {
 		m.CloseCommandPalette()
 	}
 	req := p.Prompt
-	*st = promptState{req: req, openedAt: time.Now(), done: st.done}
+	*st = promptState{req: req, done: st.done}
 	if req.Multiple {
 		st.marked = map[string]bool{}
 	}
@@ -160,10 +157,6 @@ func (m *OS) promptKey(key string) (tea.Cmd, bool) {
 func (m *OS) promptAccept() tea.Cmd {
 	st := &m.prompt
 	req := st.req
-	if time.Since(st.openedAt) < promptSettle {
-		m.ShowNotification("This prompt just appeared. Read it, then answer", "warning", m.Settings.NotificationDuration)
-		return nil
-	}
 	query := m.paletteList.Query.String()
 	params := map[string]any{"request_id": req.ID}
 	if req.Kind == session.PromptInput {

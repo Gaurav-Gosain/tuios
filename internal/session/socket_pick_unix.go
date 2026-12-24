@@ -37,7 +37,12 @@ func pickLiveSocket(primary string) string {
 		return primary
 	}
 	if env := os.Getenv(SocketEnv); env != "" && filepath.Clean(env) == filepath.Clean(other) {
-		if _, ok := liveOther.Load(other); ok || isDaemonRunningAt(other) {
+		if _, ok := liveOther.Load(other); ok {
+			return other
+		}
+		if running, err := DaemonAvailableAt(other, startLockRetry); err != nil {
+			return other
+		} else if running {
 			liveOther.Store(other, true)
 			return other
 		}
@@ -45,12 +50,14 @@ func pickLiveSocket(primary string) string {
 	if _, ok := livePrimary.Load(primary); ok {
 		return primary
 	}
-	if isDaemonRunningAt(primary) {
+	if running, err := DaemonAvailableAt(primary, startLockRetry); err != nil {
+		return primary
+	} else if running {
 		livePrimary.Store(primary, true)
 		otherDaemonWarned.Do(func() { warnOtherDaemon(primary, other) })
 		return primary
 	}
-	if isDaemonRunningAt(other) {
+	if running, err := DaemonAvailableAt(other, startLockRetry); err != nil || running {
 		return other
 	}
 	return primary
@@ -59,7 +66,7 @@ func pickLiveSocket(primary string) string {
 const otherDaemonMark = "other-daemon-warned"
 
 func warnOtherDaemon(primary, other string) {
-	if !isDaemonRunningAt(other) {
+	if running, _ := DaemonAvailableAt(other, startLockRetry); !running {
 		return
 	}
 	pid := 0

@@ -483,5 +483,51 @@
     "examples": [
       "{\"id\":1,\"verb\":\"file-untrash\",\"params\":{\"file\":\"~/.local/share/Trash/files/old.log\",\"to\":\"~/out/old.log\"}}"
     ]
+  },
+  "file-find": {
+    "description": "Find files under a folder on this machine: by name, the ones that changed last, or the ones that git says changed. It looks for at most two seconds and at 200000 names. It leaves out .git, node_modules and, unless hidden is set, every name that starts with a dot. It follows no links. Over a link, an entry in the read deny list is left out and not named.",
+    "params": [
+      {
+        "name": "dir",
+        "description": "The folder. An absolute path, or one that starts with ~. Omit for the home folder."
+      },
+      {
+        "name": "query",
+        "description": "Words that the path under the folder must hold, in any order and any case."
+      },
+      {
+        "name": "what",
+        "description": "name finds files and folders by query, the best match first. recent finds files, the newest first. changed finds what git status names under the folder."
+      },
+      {
+        "name": "limit",
+        "description": "At most this many entries, up to 1000."
+      },
+      {
+        "name": "hidden",
+        "description": "Look also at names that start with a dot. changed names them always."
+      }
+    ],
+    "returns": [
+      {
+        "name": "dir",
+        "description": "The folder, made absolute."
+      },
+      {
+        "name": "entries",
+        "description": "What file-list gives for an entry, with rel (the path under the folder, slash separated) and, for changed, git: modified, added, deleted, renamed or untracked."
+      },
+      {
+        "name": "capped",
+        "description": "The search stopped at a limit, so there can be more."
+      },
+      {
+        "name": "git",
+        "description": "The folder is in a git repository."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"file-find\",\"params\":{\"dir\":\"~/src/web\",\"query\":\"token test\"}}"
+    ]
   }
 }

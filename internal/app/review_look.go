@@ -107,7 +107,8 @@ type reviewHunkLook struct {
 	text    []string
 	kinds   []diffview.Kind
 	pairs   []diffview.Pair
-	changed []diffview.Range
+	partner []int32
+	changed [][]diffview.Range
 	spans   [][]diffview.Span
 	done    []bool
 }
@@ -128,18 +129,19 @@ func (r *reviewState) reviewHunk(f *review.File, h, line int) *reviewHunkLook {
 		hl = &reviewHunkLook{
 			text:    make([]string, n),
 			kinds:   make([]diffview.Kind, n),
-			changed: make([]diffview.Range, n),
+			partner: make([]int32, n),
+			changed: make([][]diffview.Range, n),
 			spans:   make([][]diffview.Span, n),
 			done:    make([]bool, (n+reviewHighlightChunk-1)/reviewHighlightChunk),
 		}
 		for i, ln := range lines {
 			hl.text[i] = reviewText(ln.Text)
-			hl.kinds[i] = lineKind(ln)
+			hl.kinds[i] = opKind(ln)
 		}
 		hl.pairs = diffview.Pairs(hl.kinds)
 		for _, p := range hl.pairs {
 			if p.Left >= 0 && p.Right >= 0 && p.Left != p.Right {
-				hl.changed[p.Left], hl.changed[p.Right] = diffview.Changed(hl.text[p.Left], hl.text[p.Right])
+				hl.partner[p.Left], hl.partner[p.Right] = int32(p.Right+1), -int32(p.Left+1)
 			}
 		}
 		looks[h] = hl
@@ -147,10 +149,27 @@ func (r *reviewState) reviewHunk(f *review.File, h, line int) *reviewHunkLook {
 	if line >= 0 && line < len(hl.text) {
 		if c := line / reviewHighlightChunk; !hl.done[c] {
 			hl.done[c] = true
-			hl.highlight(f, c*reviewHighlightChunk, min((c+1)*reviewHighlightChunk, len(hl.text)))
+			from, to := c*reviewHighlightChunk, min((c+1)*reviewHighlightChunk, len(hl.text))
+			hl.words(from, to)
+			hl.highlight(f, from, to)
 		}
 	}
 	return hl
+}
+
+func (hl *reviewHunkLook) words(from, to int) {
+	for i := from; i < to; i++ {
+		p := int(hl.partner[i])
+		if p == 0 {
+			continue
+		}
+		old, new := i, p-1
+		if p < 0 {
+			old, new = -p-1, i
+		}
+		hl.partner[old], hl.partner[new] = 0, 0
+		hl.changed[old], hl.changed[new] = diffview.Words(hl.text[old], hl.text[new])
+	}
 }
 
 func (hl *reviewHunkLook) highlight(f *review.File, from, to int) {

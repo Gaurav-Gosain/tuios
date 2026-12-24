@@ -34,7 +34,7 @@ type navWidget struct {
 
 func (s *Surface) buildNav(b *box, vars map[string]any) widget {
 	n := b.src
-	w := &navWidget{kind: n.Type, bind: n.AttrString("bind")}
+	w := &navWidget{kind: n.Type, bind: b.scope.place(n.AttrString("bind"))}
 	for _, it := range s.data(n, "items", vars) {
 		w.items = append(w.items, tml.Stringify(it))
 	}

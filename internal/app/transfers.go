@@ -80,6 +80,7 @@ type transfersLingerMsg struct {
 }
 
 type transferCallMsg struct {
+	ID    string
 	Verb  string
 	Name  string
 	Row   *session.TransferRow
@@ -315,7 +316,7 @@ func (m *OS) handleTransfersWatch(msg transfersWatchMsg) tea.Cmd {
 	case nil:
 		return nil
 	}
-	return tea.Batch(cmd, listenForTransfers(m.transfers.events))
+	return batchCmds(cmd, listenForTransfers(m.transfers.events))
 }
 
 func newerTransferRow(a, b session.TransferRow) session.TransferRow {
@@ -403,7 +404,7 @@ func (m *OS) applyTransferEvents(events []transferEvent) tea.Cmd {
 	}
 	m.transfersChanged()
 	cmds = append(cmds, m.transfersLingerCmd())
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func transferRemovedEvent(ev transferEvent) bool {
@@ -411,7 +412,7 @@ func transferRemovedEvent(ev transferEvent) bool {
 }
 
 func (m *OS) dropTransferRow(id string) {
-	m.transfers.rows = slices.DeleteFunc(m.transfers.rows, func(r session.TransferRow) bool { return r.ID == id })
+	m.transfers.rows = sortx.DeleteFunc(m.transfers.rows, func(r session.TransferRow) bool { return r.ID == id })
 }
 
 func (m *OS) applyTransferRow(row session.TransferRow, progress bool) tea.Cmd {
@@ -419,6 +420,7 @@ func (m *OS) applyTransferRow(row session.TransferRow, progress bool) tea.Cmd {
 		return nil
 	}
 	prev, had := m.upsertTransferRow(row)
+	m.refreshCopyDialog(row)
 	ended := transferEnded(row.State) && (!had || !transferEnded(prev.State))
 	if row.State == "failed" && m.transfers.open {
 		m.markTransferSeen(row.ID)
@@ -432,13 +434,13 @@ func (m *OS) applyTransferRow(row session.TransferRow, progress bool) tea.Cmd {
 	m.transfers.lastEnd = time.Now()
 	landed := m.filesTransferLanded(row)
 	if cmd, taken := m.farOpenCopyEnded(row); taken {
-		return tea.Batch(cmd, landed)
+		return batchCmds(cmd, landed)
 	}
 	if cmd, taken := m.dropCopyEnded(row); taken {
-		return tea.Batch(cmd, landed)
+		return batchCmds(cmd, landed)
 	}
 	if j := m.filesJobOfCopy(row.ID); j != nil {
-		return tea.Batch(landed, m.filesJobMaybeEnded(j))
+		return batchCmds(landed, m.filesJobMaybeEnded(j))
 	}
 	m.transferEndNotice(row)
 	return landed
@@ -526,9 +528,22 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 		if row.Move {
 			verb = "Moved"
 		}
-		text := verb + " " + name + " to " + transferPlace(row.Dst.Host) + "."
-		if row.Verified {
+		place := transferPlace(row.Dst.Host)
+		text, kind := verb+" "+name+" to "+place+".", "success"
+		copied, skipped := transferCounts(row)
+		switch {
+		case skipped > 0 && copied > 0:
+			text = verb + " " + countOf(copied, "file") + " of " + name + " to " + place + "."
+		case skipped > 0 && row.Kind == "dir":
+			text, kind = skippedAllText(countOf(skipped, "file")+" of "+name, skipped, place), "info"
+		case skipped > 0:
+			text, kind = skippedAllText(name, 1, place), "info"
+		}
+		if row.Verified && (skipped == 0 || copied > 0) {
 			text += " Checked."
+		}
+		if skipped > 0 && copied > 0 {
+			text += skippedSomeText(skipped)
 		}
 		if row.FailedFiles > 0 {
 			text += " " + countOf(row.FailedFiles, "file") + " did not copy."
@@ -540,7 +555,7 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 			}
 			text += " " + countOf(row.Denied, "item") + were + " not copied. A linked machine may not read keys or credentials."
 		}
-		m.ShowNotification(text, "success", d)
+		m.ShowNotification(text, kind, d)
 	case "failed":
 		text := transferFailedText(row)
 		if how := m.transfersRetryHow(); how != "" {
@@ -548,6 +563,28 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 		}
 		m.ShowNotification(text, "error", d*2)
 	}
+}
+
+func transferCounts(row session.TransferRow) (copied, skipped int) {
+	copied, skipped = row.FilesDone, row.ConflictsSkipped+row.ConflictsLeft
+	if !row.Move {
+		copied, skipped = copied-row.Same, skipped+row.Same
+	}
+	return max(copied, 0), skipped
+}
+
+func skippedAllText(what string, n int, place string) string {
+	if n == 1 {
+		return "Skipped " + what + ". It is already on " + place + "."
+	}
+	return "Skipped " + what + ". They are already on " + place + "."
+}
+
+func skippedSomeText(n int) string {
+	if n == 1 {
+		return " Skipped 1 file that is already there."
+	}
+	return " Skipped " + countOf(n, "file") + " that are already there."
 }
 
 func transferFailedText(row session.TransferRow) string {
@@ -578,9 +615,10 @@ func (m *OS) transferCaller() inboxVerbCall {
 
 func (m *OS) transferCallCmd(verb, name string, params map[string]any) tea.Cmd {
 	call := m.transferCaller()
+	id, _ := params["id"].(string)
 	return func() tea.Msg {
 		raw, err := call(verb, params, transferCallTimeout)
-		msg := transferCallMsg{Verb: verb, Name: name, Err: err}
+		msg := transferCallMsg{ID: id, Verb: verb, Name: name, Err: err}
 		if err == nil {
 			var row session.TransferRow
 			if jsonx.Unmarshal(raw, &row) == nil && row.ID != "" {
@@ -592,6 +630,9 @@ func (m *OS) transferCallCmd(verb, name string, params map[string]any) tea.Cmd {
 }
 
 func (m *OS) applyTransferCall(msg transferCallMsg) tea.Cmd {
+	if msg.Verb == "transfer-answer" || msg.Verb == "transfer-cancel" {
+		m.closeAnsweredCopy(msg.ID)
+	}
 	if msg.Err != nil {
 		m.ShowNotification(transferCallFailed(msg), "error", m.Settings.NotificationDuration*2)
 		return nil
@@ -604,7 +645,7 @@ func (m *OS) applyTransferCall(msg transferCallMsg) tea.Cmd {
 	if msg.Verb == "transfer-start" && !msg.Quiet {
 		m.ShowNotification("The copy of "+printableTitle(msg.Row.Name)+" to "+transferPlace(msg.Row.Dst.Host)+" started.", "info", m.Settings.NotificationDuration)
 	}
-	return tea.Batch(cmd, m.transfersLingerCmd())
+	return batchCmds(cmd, m.transfersLingerCmd())
 }
 
 func transferCallFailed(msg transferCallMsg) string {
@@ -805,7 +846,7 @@ func (m *OS) applyTransfersCleared(msg transfersClearedMsg) {
 	for _, id := range msg.IDs {
 		gone[id] = true
 	}
-	m.transfers.rows = slices.DeleteFunc(m.transfers.rows, func(r session.TransferRow) bool { return gone[r.ID] })
+	m.transfers.rows = sortx.DeleteFunc(m.transfers.rows, func(r session.TransferRow) bool { return gone[r.ID] })
 	m.transfersChanged()
 }
 

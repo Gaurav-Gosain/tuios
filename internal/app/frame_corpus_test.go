@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
@@ -36,6 +37,27 @@ func TestFrameCorpus(t *testing.T) {
 		name  string
 		build func(testing.TB) *OS
 	}{
+		{"sidebar-done-hold", func(tb testing.TB) *OS {
+			now := time.Unix(1700000000, 0)
+			prev := railTimeNow
+			railTimeNow = func() time.Time { return now }
+			tb.Cleanup(func() { railTimeNow = prev })
+			m := keystrokeOS(tb, 1, 48, 12)
+			m.Width += railFixtureWidth
+			m.Settings.SidebarEnabled = true
+			m.Settings.SidebarPosition = "right"
+			m.Settings.SidebarWidth = railFixtureWidth
+			m.Settings.SidebarSections = "agents"
+			m.Settings.SidebarShowGlyphs = true
+			m.Settings.SidebarDoneHold = time.Hour
+			m.SidebarAgentsSeen = true
+			w := m.Windows[0]
+			w.CustomName = "ALPHA"
+			w.AgentState = "done"
+			w.AgentStateAt = now.Add(-30 * time.Minute).UnixNano()
+			m.markFocusedAgentSeen(0)
+			return m
+		}},
 		{"lone-pane", func(tb testing.TB) *OS { return corpusContent(tb, keystrokeOS(tb, 1, 100, 30)) }},
 		{"floating-4", func(tb testing.TB) *OS { return corpusContent(tb, keystrokeOS(tb, 4, 100, 30)) }},
 		{"tiled-4", func(tb testing.TB) *OS { return corpusContent(tb, tiledKeystrokeOS(tb, 4, 100, 30)) }},

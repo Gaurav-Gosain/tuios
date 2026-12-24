@@ -7,6 +7,24 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
+var quietEpoch = time.Now()
+
+func quietTick(now time.Time) int64 {
+	return quietEpoch.UnixNano() + int64(now.Sub(quietEpoch))
+}
+
+func quietTime(tick int64) time.Time {
+	return quietEpoch.Add(time.Duration(tick - quietEpoch.UnixNano()))
+}
+
+func quietDeadline(next int64, delay time.Duration) time.Time {
+	step := int64(min(time.Second, delay/5))
+	if step > 0 {
+		next += (step - next%step) % step
+	}
+	return quietTime(next)
+}
+
 // AgentReasonSilent is WindowState.AgentReason for a hooked pane that
 // reported working and then sent no report for the silent window.
 const AgentReasonSilent = "silent"
@@ -25,19 +43,25 @@ func (s *Session) silentCandidate(w *WindowState) bool {
 		return false
 	}
 	claim, held := s.agentClaims[w.ID]
-	return held && claim.source.Rank() == AgentSourceReport.Rank() && !claim.blocker
+	return held && claim.source.Rank() == AgentSourceReport.Rank() && !claim.blocker && !s.protocolPane(w.ID)
 }
 
 func (s *Session) lastHeardLocked(w *WindowState) int64 {
-	return max(w.AgentStateAt, s.agentClaims[w.ID].heardAt)
+	c := s.agentClaims[w.ID]
+	if c.quietAt != 0 {
+		return c.quietAt
+	}
+	return min(w.AgentStateAt, quietEpoch.UnixNano())
 }
 
 func (s *Session) noteHeardLocked(w *WindowState, claim agentClaim, held bool, r AgentReport) bool {
 	if r.Source != AgentSourceReport || !held || claim.source.Rank() != AgentSourceReport.Rank() ||
-		sessionGuard(w, claim, held, s.agentHarnessPIDs[w.ID].pid, s.agentSharedGuards[w.ID], r) != "" {
+		sessionGuard(w, held, s.agentHarnessPIDs[w.ID], s.agentSharedGuards[w.ID], r) != "" {
 		return false
 	}
-	claim.heardAt = time.Now().UnixNano()
+	now := time.Now()
+	claim.heardAt = now.UnixNano()
+	claim.quietAt = quietTick(now)
 	s.setAgentClaim(w.ID, claim)
 	if w.AgentReason == "" {
 		return false
@@ -67,7 +91,7 @@ func (s *Session) markSilent(now time.Time, after time.Duration) int {
 	if after <= 0 {
 		return 0
 	}
-	cutoff := now.Add(-after).UnixNano()
+	cutoff := quietTick(now.Add(-after))
 	marked := 0
 	_ = s.mutateState(func(st *SessionState) error {
 		for i := range st.Windows {
@@ -143,7 +167,7 @@ func (d *Daemon) silentMonitor() {
 			}
 			now := time.Now()
 			for _, sess := range d.manager.AllSessions() {
-				sess.markSilent(now, after)
+				d.checkSilent(sess, now, after)
 			}
 		}
 	}
@@ -164,7 +188,7 @@ func (d *Daemon) nextSilentCheck() (time.Time, bool) {
 	if !found {
 		return time.Time{}, false
 	}
-	at := time.Unix(0, next)
+	at := quietDeadline(next, after)
 	if now := time.Now(); !at.After(now) {
 		at = now.Add(time.Second)
 	}
@@ -176,4 +200,23 @@ func silentAfterFromConfig(a config.AgentsConfig) time.Duration {
 		return d
 	}
 	return -1
+}
+
+func (d *Daemon) checkSilent(s *Session, now time.Time, after time.Duration) {
+	cutoff := quietTick(now.Add(-after))
+	var due []string
+	s.stateMu.RLock()
+	for i := range s.state.Windows {
+		w := &s.state.Windows[i]
+		if s.silentCandidate(w) && s.lastHeardLocked(w) <= cutoff {
+			due = append(due, w.PTYID)
+		}
+	}
+	s.stateMu.RUnlock()
+	for _, id := range due {
+		d.scanQuietPane(s, id, cutoff)
+	}
+	if len(due) > 0 {
+		s.markSilent(now, after)
+	}
 }

@@ -10,6 +10,11 @@ import (
 	"time"
 )
 
+//go:noinline
+func logPrintf(format string, args ...any) {
+	log.Printf(format, args...)
+}
+
 // DebugLevel controls the verbosity of protocol logging.
 type DebugLevel int
 
@@ -72,7 +77,7 @@ func ParseDebugLevel(s string) DebugLevel {
 type LogEntry struct {
 	Timestamp int64  `json:"timestamp"`
 	Level     string `json:"level"`
-	Message   string `json:"message"`
+	Message   string `json:"message" wire:"lines"`
 }
 
 // LogBuffer is a ring buffer for storing recent log entries.
@@ -224,15 +229,15 @@ func logRaw(level DebugLevel, message string) {
 		logBuffer.Add(level.String(), message)
 	}
 
-	if GetDebugLevel() >= level {
-		debugMu.RLock()
-		logger := debugLogger
-		debugMu.RUnlock()
-		logger.Print(message)
+	debugMu.RLock()
+	enabled := currentDebugLevel >= level
+	var echo *log.Logger
+	if enabled {
+		echo = debugLogger
 	}
-
-	if alwaysFile(level) || GetDebugLevel() >= level {
-		writeDaemonLogFile(level.String(), message)
+	debugMu.RUnlock()
+	if alwaysFile(level) || enabled {
+		writeDaemonLogFile(level.String(), message, echo)
 	}
 }
 
@@ -367,6 +372,8 @@ var messageTypeNames = [...]string{
 	MsgPTYGraphicsTaken:  "PTYGraphicsTaken",
 	MsgClientAway:        "ClientAway",
 	MsgDirEnv:            "DirEnv",
+	MsgKeepAwake:         "KeepAwake",
+	MsgPortSeen:          "PortSeen",
 }
 
 // MessageTypeName returns a human-readable name for a message type.

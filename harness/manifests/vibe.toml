@@ -73,6 +73,10 @@ message  = "Waits for permission."
 region   = "bottom_non_empty_lines(3)"
 all      = ["navigate", "enter select", "esc reject"]
 
+[screen.rule.answers]
+approve = { keys = ["y"] }
+deny = { keys = ["n"] }
+
 # The question dialog the ask tool draws.
 #
 #   │   6. Type your answer...
@@ -84,6 +88,10 @@ kind     = "question"
 message  = "Asks you a question."
 region   = "bottom_non_empty_lines(3)"
 all      = ["navigate", "enter select", "esc cancel"]
+
+[screen.rule.answers]
+choose = "digit"
+deny = { keys = ["esc"] }
 
 # A turn in progress: the spinner line above the box, with the seconds and
 # the interrupt hint. The words before the parenthesis change with the step

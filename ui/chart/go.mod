@@ -3,9 +3,9 @@ module tuios.dev/ui/chart
 go 1.26.0
 
 require (
-	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
-	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
-	tuios.dev/ui v0.0.0-20261219165306-46334741efb5
+	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e
+	tuios.dev/plot v0.2.3-0.20261223234558-aa63f2ae7ed3
+	tuios.dev/ui v0.0.0-20261224215205-1f9cc597d2e5
 )
 
 require (
@@ -16,7 +16,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.30 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
-	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
-	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 // indirect
+	tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640 // indirect
+	tuios.dev/glint v0.0.0-20261224215130-cc50a0b51c6d // indirect
+	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6 // indirect
 )

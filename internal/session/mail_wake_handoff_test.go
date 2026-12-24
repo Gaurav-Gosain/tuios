@@ -2,29 +2,37 @@ package session
 
 import "testing"
 
-// A wake queued and not yet typed is lost with the queue, so the snapshot must
-// give its mail back as unannounced. A wake being typed, and mail a hook
-// announced since, must stay announced, or the agent is told twice. The live
-// mark never moves, since a refused upgrade leaves the daemon running.
+// A wake queued and not yet sent is lost with the queue, so the snapshot must
+// carry its senders and give back the mail it had claimed. A wake being typed,
+// and mail a hook announced since, must stay announced, or the agent is told
+// twice. The live mark never moves, since a refused upgrade leaves the daemon
+// running.
 func TestHandoffGivesBackOnlyAnUntypedWake(t *testing.T) {
 	origin := queueOrigin{kind: "pane", window: "sender", session: "s", outside: true}
 	for _, tc := range []struct {
 		name    string
 		state   string
+		claimed uint64
 		mark    uint64
 		want    uint64
 		senders int
 	}{
-		{"waiting", queueWaiting, 7, 3, 1},
-		{"being typed", queueDelivering, 7, 7, 0},
-		{"hook announced later mail", queueWaiting, 9, 9, 1},
+		{"before queuePrompt", "", 0, 3, 3, 1},
+		{"waiting", queueWaiting, 0, 3, 3, 1},
+		{"typed and not sent", queueStalled, 7, 7, 3, 1},
+		{"being typed", queueDelivering, 7, 7, 7, 0},
+		{"hook announced later mail", queueWaiting, 0, 9, 9, 1},
+		{"hook announced later mail over a stalled wake", queueStalled, 7, 9, 9, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := &Daemon{}
-			e := &queueEntry{state: tc.state}
-			d.queue.panes = map[string]*paneQueue{"w": {entries: []*queueEntry{e}}}
+			e := &queueEntry{state: tc.state, claimed: tc.claimed}
+			if tc.state != "" {
+				e.id = "q1"
+				d.queue.panes = map[string]*paneQueue{"w": {entries: []*queueEntry{e}}}
+			}
 			d.mailWake.panes = map[string]*mailWakePane{"w": {
-				session: "s", entry: e, was: 3, claimed: 7,
+				sid: "s", entry: e, was: 3,
 				covered: []mailWakeSender{{id: 7, origin: origin, finished: delegateDone}},
 			}}
 			mail := handoffMail{Noticed: map[string]handoffNotice{"w": {ID: tc.mark}}}

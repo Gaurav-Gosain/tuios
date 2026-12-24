@@ -312,6 +312,9 @@ func Apply(t *Target, src *Source) {
 				t.Note(fmt.Sprintf("A login shell on %s runs %s, not %s.", t.Name, login, t.Res.InstallPath))
 			}
 		}
+		if b.Runner != nil {
+			sendRunner(ctx, t, b.Runner)
+		}
 		if t.Restart {
 			restartResult(t, f)
 		}
@@ -337,6 +340,13 @@ func Apply(t *Target, src *Source) {
 	}
 	installService(t)
 	startDaemon(t)
+}
+
+func sendRunner(ctx context.Context, t *Target, data []byte) {
+	out, _, err := t.Runner.Run(ctx, RunnerScript(), []string{t.TargetArg, strconv.Itoa(len(data))}, bytes.NewReader(data))
+	if err != nil || !ParseFacts(out).Has("runner") {
+		t.Note("The new tuios is installed, but tml-runner did not arrive. Without it, tuios on this machine needs Go to make a TML app.")
+	}
 }
 
 func installService(t *Target) {
@@ -417,6 +427,10 @@ func (t *Target) restartMode() string {
 }
 
 func restartResult(t *Target, f Facts) {
+	if f.Has("upgradefail") && !f.Has("upgrade") {
+		t.Fail(errors.New("the daemon upgrade failed without a response. Run 'tuios logs' on the host"))
+		return
+	}
 	if lines := f["upgrade"]; len(lines) > 0 {
 		upgradeResult(t, lines[len(lines)-1])
 		return
@@ -432,6 +446,8 @@ func restartResult(t *Target, f Facts) {
 		t.Res.Daemon.Restarted = true
 		t.Res.RestartNeeded = false
 		t.Res.RestartCommand = ""
+	default:
+		t.Fail(errors.New("the daemon did not report the upgrade result. Check the daemon on the host"))
 	}
 }
 

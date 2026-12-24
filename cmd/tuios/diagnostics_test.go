@@ -21,3 +21,16 @@ func TestNoDaemonMessageNeverMisnamesTheFix(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownVerbDoesNotRecommendRestart(t *testing.T) {
+	for _, tc := range []*session.VerbCallError{
+		{Code: session.ErrVerbUnknownVerb, Message: "unknown verb typo", Hint: &session.VerbHint{Param: "verb", DidYouMean: "list-windows"}},
+		{Code: session.ErrVerbUnknownVerb, Message: "unknown verb list-verbs"},
+		{Code: session.ErrVerbInvalidParams, Message: "unknown argument"},
+	} {
+		got := explainVerbError("list-verbs", tc).Error()
+		if strings.Contains(got, "restart-server") || !strings.Contains(got, tc.Message) {
+			t.Errorf("%s: %s", tc.Message, got)
+		}
+	}
+}

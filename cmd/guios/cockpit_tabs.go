@@ -57,6 +57,8 @@ type ckFile struct {
 	Removed   int           `json:"removed"`
 	Hunks     []review.Hunk `json:"hunks"`
 	Truncated bool          `json:"truncated"`
+	Skipped   bool          `json:"skipped"`
+	Reason    string        `json:"skip_reason"`
 	diff      *transcriptview.Diff
 }
 
@@ -211,7 +213,7 @@ func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, 
 	defer func() { a.diffClip = ui.Rect{} }()
 	page.Children(func() {
 		ui.Column(c).Gap(12).Children(func() {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				ta, tr := 0, 0
 				for _, f := range d.files {
 					ta += f.Added
@@ -237,7 +239,10 @@ func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, 
 						ui.Text(c, fmt.Sprint("+", f.Added)).Font(mono).FontSize(fsSmall).TextColor(added)
 						ui.Text(c, fmt.Sprint("−", f.Removed)).Font(mono).FontSize(fsSmall).TextColor(removed)
 					})
-					if f.Truncated && len(f.Hunks) == 0 {
+					if f.Skipped {
+						why := review.File{SkipReason: f.Reason}
+						ui.Text(c, locales.CockpitNotRead(why.WhySkipped())).FontSize(fsSmall).TextColor(pal.textMuted).Padding(4, 12, 10, 12)
+					} else if f.Truncated && len(f.Hunks) == 0 {
 						a.diffCut(c, pal, ag, d, f)
 					} else {
 						if notes && ag.Host == "" {

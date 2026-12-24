@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // ErrNothingToCommit reports a work tree with no change to commit.
@@ -279,7 +280,7 @@ func ResolvePush(ctx context.Context, dir, branch, remote string) (PushTarget, e
 		return t, err
 	}
 	remotes := strings.Fields(out)
-	shippable := slices.DeleteFunc(slices.Clone(remotes), isCheckoutRemote)
+	shippable := sortx.DeleteFunc(slices.Clone(remotes), isCheckoutRemote)
 	configured, _ := runCtx(ctx, dir, nil, "config", "--get", "branch."+branch+".remote")
 	configured = strings.TrimSpace(configured)
 	switch {

@@ -1,7 +1,11 @@
 package session
 
 import (
+	"os"
+	"os/exec"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
 func setAgentStateVerb(t *testing.T, c *verbConn, params string) map[string]any {
@@ -185,5 +189,77 @@ func TestMatchPaneByProcess(t *testing.T) {
 				t.Fatalf("got %+v %v, want %s by %s", m, ok, tc.want, tc.by)
 			}
 		})
+	}
+}
+
+func TestNestedHookCannotReplaceDetectedAgent(t *testing.T) {
+	for _, source := range []AgentSource{AgentSourceOSC, AgentSourceScreen, AgentSourceProgram} {
+		sess, id := bareSessionWithWindow(t)
+		_, _, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Source: source, Harness: "codex"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := AgentReport{State: AgentStateDone, Harness: "claude-code", SessionID: "nested"}
+		state, applied, reason, err := sess.applyAgentReport(id, r)
+		if err != nil || applied || state != AgentStateWorking || reason != agentRefusedForeignHarness {
+			t.Errorf("%s: nested hook returned %s, %v, %q, %v", source, state.Name(), applied, reason, err)
+		}
+	}
+}
+
+func TestNestedHarnessUnderRestingOwner(t *testing.T) {
+	sess, id := bareSessionWithWindow(t)
+	owner := readHarnessProc(os.Getpid())
+	if !owner.timed {
+		t.Skip("the system has no process start times")
+	}
+	child := exec.Command("sleep", "30")
+	if err := child.Start(); err != nil {
+		t.Skip(err)
+	}
+	defer func() {
+		_ = child.Process.Kill()
+		_ = child.Wait()
+	}()
+	sess.stateMu.Lock()
+	sess.setAgentHarnessPID(id, owner.pid, true, false)
+	sess.stateMu.Unlock()
+	d := &Daemon{}
+	if !d.harnessOutsidePane(nil, sess, id, child.Process.Pid, "") || d.harnessOutsidePane(&connState{peerPID: child.Process.Pid}, sess, id, 0, "") || d.harnessOutsidePane(nil, sess, id, owner.pid, "") {
+		t.Fatal("the owner and its child must have different rights to the pane")
+	}
+}
+
+func TestAgentOwnerAfterUpgradeAndCrash(t *testing.T) {
+	s, id := bareSessionWithWindow(t)
+	child := exec.Command("sleep", "60")
+	if err := child.Start(); err != nil {
+		t.Skip(err)
+	}
+	defer func() { _ = child.Process.Kill(); _ = child.Wait() }()
+	self, _ := procinfo.ExeID(os.Getpid())
+	waitFor(t, "the child runs its own program", func() bool {
+		exe, ok := procinfo.ExeID(child.Process.Pid)
+		return !ok || exe != self
+	})
+	r := AgentReport{Harness: "claude-code", State: AgentStateWorking, SessionID: "first", HarnessPID: child.Process.Pid, HarnessIsCaller: true}
+	if _, ok, err := s.ApplyAgentReport(id, r); err != nil || !ok {
+		t.Fatal(err)
+	}
+	h := s.handoffRecord()
+	next, _ := bareSessionWithWindow(t)
+	next.adoptState(h.State, h)
+	owner := next.agentHarnessPIDs[id]
+	if !owner.timed {
+		t.Fatal("upgrade lost the process identity")
+	}
+	r.SessionID, r.HarnessPID = "second", os.Getpid()
+	if _, ok, err := next.ApplyAgentReport(id, r); err != nil || ok {
+		t.Fatal("a second process replaced the live owner")
+	}
+	_ = child.Process.Kill()
+	_ = child.Wait()
+	if _, ok, reason, err := next.applyAgentReport(id, r); err != nil || !ok {
+		t.Fatalf("replacement refused: %s %v", reason, err)
 	}
 }

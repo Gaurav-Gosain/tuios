@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -29,24 +30,74 @@ func (idleModel) View() tea.View                      { return tea.NewView("") }
 
 func reserveWebPort(t *testing.T) string {
 	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve the WebTransport port: %v", err)
+	}
+	start := pc.LocalAddr().(*net.UDPAddr).Port - 1
+	_ = pc.Close()
+	port, err := freePortPair(start, 200, listenLoopback)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strconv.Itoa(port)
+}
+
+func listenLoopback(network string, port int) (io.Closer, error) {
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	if network == "udp" {
+		return net.ListenPacket("udp", addr)
+	}
+	return net.Listen("tcp", addr)
+}
+
+func freePortPair(start, tries int, listen func(network string, port int) (io.Closer, error)) (int, error) {
 	var last error
-	for range 50 {
-		pc, err := net.ListenPacket("udp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatalf("reserve the WebTransport port: %v", err)
-		}
-		port := strconv.Itoa(pc.LocalAddr().(*net.UDPAddr).Port - 1)
-		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", port))
-		_ = pc.Close()
+	for p := start; p > 1024 && p > start-tries; p-- {
+		tcp, err := listen("tcp", p)
 		if err != nil {
 			last = err
 			continue
 		}
-		_ = l.Close()
-		return port
+		udp, err := listen("udp", p+1)
+		_ = tcp.Close()
+		if err != nil {
+			last = err
+			continue
+		}
+		_ = udp.Close()
+		return p, nil
 	}
-	t.Fatalf("no free TCP port below a free UDP port: %v", last)
-	return ""
+	return 0, fmt.Errorf("no free TCP port below a free UDP port from %d: %v", start, last)
+}
+
+// TestFreePortPairSkipsAPortThatRefusesAccess holds the port helper to skip a
+// port that does not bind, whatever the error. On Windows a port in an
+// excluded range fails with an access error (WSAEACCES), and the next port is
+// often free.
+func TestFreePortPairSkipsAPortThatRefusesAccess(t *testing.T) {
+	refused := errors.New("bind: An attempt was made to access a socket in a way forbidden by its access permissions")
+	var tried []string
+	listen := func(network string, port int) (io.Closer, error) {
+		tried = append(tried, fmt.Sprintf("%s:%d", network, port))
+		switch {
+		case network == "tcp" && port == 49765:
+			return nil, refused
+		case network == "udp" && port == 49765:
+			return nil, refused
+		}
+		return io.NopCloser(nil), nil
+	}
+	got, err := freePortPair(49765, 10, listen)
+	if err != nil {
+		t.Fatalf("freePortPair: %v (tried %v)", err, tried)
+	}
+	if got != 49763 {
+		t.Fatalf("freePortPair = %d, want 49763: TCP 49765 and UDP 49765 refuse access (tried %v)", got, tried)
+	}
+	if _, err := freePortPair(49765, 1, listen); err == nil || !strings.Contains(err.Error(), "access permissions") {
+		t.Fatalf("with one try the refused port must fail with its error, got %v", err)
+	}
 }
 
 func startAccessServer(t *testing.T, access *webAccess) string {

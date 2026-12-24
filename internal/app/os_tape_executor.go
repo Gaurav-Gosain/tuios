@@ -521,6 +521,7 @@ func (m *OS) RenameWindowByID(windowID, name string) error {
 	for _, w := range m.Windows {
 		if w.ID == windowID {
 			w.CustomName = name
+			m.navigatorRefreshCurrent()
 			m.MarkAllDirty()
 			return nil
 		}

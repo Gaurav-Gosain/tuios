@@ -13,14 +13,14 @@ const fileDialogWidth = 54
 func (m *OS) filePromptTitle() string {
 	switch m.filePrompt.Kind {
 	case filePromptCreate:
-		return "new file or folder"
+		return "New file or folder"
 	case filePromptRename:
-		return "rename"
+		return "Rename"
 	case filePromptConfirm:
 		if m.filePrompt.Trash {
-			return "move to trash"
+			return "Move to trash"
 		}
-		return "delete permanently"
+		return "Delete permanently"
 	}
 	return ""
 }
@@ -33,7 +33,7 @@ func (m *OS) renderFileDialog() (string, overlay.Geometry, []overlayRowHit) {
 }
 
 func (m *OS) renderFileNamePrompt() (string, overlay.Geometry, []overlayRowHit) {
-	pal := m.overlayUI()
+	pal := m.dialogUI(dialogKindFile)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(fileDialogWidth, m.modalRoomWidth())
 
@@ -55,6 +55,7 @@ func (m *OS) renderFileNamePrompt() (string, overlay.Geometry, []overlayRowHit) 
 		Title: m.filePromptTitle(),
 		Width: width,
 		Body:  strings.Join(body, "\n"),
+		Room:  m.askPanelRoom(),
 		Hints: []overlay.Hint{
 			{Key: overlay.EnterKey(), Label: "save"},
 			{Key: "esc", Label: "cancel"},
@@ -83,7 +84,7 @@ func (m *OS) filePromptNote() string {
 }
 
 func (m *OS) renderFileConfirm() (string, overlay.Geometry, []overlayRowHit) {
-	pal := m.overlayUI()
+	pal := m.dialogUI(dialogKindFile)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(fileDialogWidth, m.modalRoomWidth())
 	m.filePrompt.List.Cursor = clampInt(m.filePrompt.List.Cursor, 0, fileConfirmRowCount-1)
@@ -101,65 +102,11 @@ func (m *OS) renderFileConfirm() (string, overlay.Geometry, []overlayRowHit) {
 		outcomeInk = pal.FgDim
 	}
 
-	body := []string{
-		chromekit.Fill(overlay.Style(bg).Render(" ")+
-			overlay.Style(bg).Foreground(pal.Fg).Bold(true).
-				Render(overlay.Truncate(m.fileConfirmQuestion(), max(width-1, 1))), width, bg),
+	text := []string{
+		dialogTitleLine(m.fileConfirmQuestion(), max(width-1, 1), width, pal.Fg, bg),
 		dialogBodyLine(path, width, pal.FgMute, bg),
-		dialogBodyLine(m.fileConfirmOutcome(), width, outcomeInk, bg),
-		chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg),
-		m.fileConfirmRow(fileConfirmRowCancel, width, pal),
-		m.fileConfirmRow(fileConfirmRowGo, width, pal),
 	}
-
-	content, geo := overlay.Dialog{
-		Title: m.filePromptTitle(),
-		Width: width,
-		Body:  strings.Join(body, "\n"),
-		Hints: []overlay.Hint{
-			{Key: overlay.EnterKey(), Label: "run"},
-			{Key: "esc", Label: "cancel"},
-		},
-	}.Render(pal)
-
-	hits := make([]overlayRowHit, 0, fileConfirmRowCount)
-	for i := range fileConfirmRowCount {
-		y := geo.BodyY + 4 + i
-		hits = append(hits, overlayRowHit{
-			Rect: overlay.Rect{X0: 0, Y0: y, X1: geo.Width, Y1: y + 1},
-			Idx:  i,
-		})
-	}
-	return content, geo, hits
-}
-
-func (m *OS) fileConfirmRow(idx, width int, pal chromekit.Palette) string {
-	bg := pal.Canvas
-	cursor := m.filePrompt.List.Cursor == idx
-	if cursor {
-		bg = pal.Surface
-	}
-	marker := " "
-	if cursor {
-		marker = chromekit.SigilMark()
-	}
-
-	label, ink := "Cancel", pal.FgDim
-	if idx == fileConfirmRowGo {
-		label, ink = "Delete permanently", pal.FgMute
-		if m.filePrompt.Trash {
-			label = "Move to trash"
-		}
-		if cursor {
-			ink = pal.Warn
-		}
-	} else if cursor {
-		ink = pal.Fg
-	}
-
-	row := overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
-		overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(label)
-	return chromekit.Fill(row, width, bg)
+	text = dialogWrapped(text, m.fileConfirmOutcome(), width, outcomeInk, bg)
+	return m.renderAnswerDialog(overlay.Dialog{Title: m.filePromptTitle(), Width: width, Hints: answerHints("cancel")},
+		text, answerRows([]string{"Cancel", m.filePromptTitle()}, m.filePrompt.List.Cursor, fileConfirmRowGo, width, pal), pal)
 }

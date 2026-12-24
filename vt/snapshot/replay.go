@@ -34,14 +34,18 @@ import (
 //     encodings, and alternate scroll.
 //   - The tab stops, the window title, insert mode (IRM) and newline mode
 //     (LNM).
+//   - The cursor DECSC or SCOSC saved, with its pen. The keyframe a TRP
+//     server sends starts with RIS, which drops the client's saved cursor.
+//     chafa saves the cursor once and restores it before each frame of an
+//     animation, so without it each frame lands where the last one ended.
 //   - The sequence the daemon's parser was in the middle of, last, so the
 //     stream that follows the snapshot finishes it.
 //
 // The tuios-gpui renderer primes each pane with the same bytes, through
 // tuios gui-bridge (Replay), so one encoder serves both.
 //
-// What it does not: left and right margins, the cursor DECSC
-// saved, protected cells, the character REP repeats, the title stack and the
+// What it does not: left and right margins, the origin mode, pending wrap and
+// character sets of the saved cursor, protected cells, the character REP repeats, the title stack and the
 // colours the guest set with OSC 4, 10, 11 and 12. They decide how later
 // output is painted, and a phone that misses them paints a rare sequence
 // differently until the next snapshot; the input it sends is the same.
@@ -116,6 +120,15 @@ func replay(st *State) []byte {
 		b.WriteString(";")
 		b.WriteString(strconv.Itoa(m[1] + m[3]))
 		b.WriteString("r")
+	}
+
+	if c := st.SavedCursor; c != nil && !defaultSaved(c) {
+		w.cup(c.X, c.Y)
+		if c.Pen != nil {
+			w.pen(*c.Pen)
+		}
+		b.WriteString("\x1b7")
+		w.resetPen()
 	}
 
 	cy := st.CursorY
@@ -244,6 +257,10 @@ func (w *vtWriter) cup(x, y int) {
 	w.b.WriteString("H")
 }
 
+func defaultSaved(c *SavedCursorState) bool {
+	return c.X == 0 && c.Y == 0 && (c.Pen == nil || *c.Pen == StyleState{}) && !c.Origin && !c.PendingWrap
+}
+
 func (w *vtWriter) resetPen() {
 	if !w.set {
 		return
@@ -256,6 +273,7 @@ func (w *vtWriter) resetPen() {
 }
 
 func (w *vtWriter) pen(s StyleState) {
+	s.LinkURL, s.LinkParams = safeLink(s.LinkURL, s.LinkParams)
 	if s.LinkURL != w.cur.LinkURL || s.LinkParams != w.cur.LinkParams {
 		w.b.WriteString("\x1b]8;")
 		w.b.WriteString(s.LinkParams)

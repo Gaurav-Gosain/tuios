@@ -19,6 +19,7 @@ Requesting permission for: run_command
 =====
 # harness: antigravity
 # want: working
+# box: draft
 # how: derived. A braille spinner in front of an -ing word, herdr's
 # spinner_working.
 ---
@@ -27,6 +28,7 @@ Requesting permission for: run_command
 =====
 # harness: antigravity
 # want: none
+# box: draft
 # how: derived, after herdr's antigravity manifest 2026.10.05.1: background
 # tasks left running at the prompt do not count as working.
 ---
@@ -63,6 +65,7 @@ Do you trust the contents of this project?
 =====
 # harness: antigravity
 # want: working
+# box: draft
 # how: derived. "esc to cancel" directly under the prompt box's bottom
 # border, herdr's esc_cancel_footer_working.
 ---
@@ -74,8 +77,45 @@ Do you trust the contents of this project?
 =====
 # harness: antigravity
 # want: none
+# box: draft
 # how: derived. A finished answer: no spinner line, no task count.
 ---
 > fix the flaky test
 The test now allocates its buffer per case.
 >
+=====
+# harness: antigravity
+# want: needs_input
+# how: measured. Live agy 1.6.2 pane on 2026-12-22; path shortened.
+---
+Accessing workspace:
+
+/home/u/src/app
+
+Do you trust the contents of this project?
+
+Antigravity CLI requires permission to read, edit, and execute files here.
+
+> Yes, I trust this folder
+  No, exit
+
+  ↑/↓ Navigate · enter Confirm
+                                          auto · Gemini Neon · high
+=====
+# harness: antigravity
+# want: needs_input
+# how: measured. Live agy 1.6.2 pane on 2026-12-22; path shortened.
+---
+Accessing workspace:
+
+/home/u/src/app
+
+Do you trust the contents of this project?
+
+Antigravity CLI requires permission to read, edit, and execute files here.
+
+  Yes, I trust this folder
+> No, exit
+
+  ↑/↓ Navigate · enter Confirm
+                                          auto · Gemini Neon · high

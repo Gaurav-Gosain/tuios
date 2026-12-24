@@ -400,6 +400,7 @@ func (m *OS) MoveWindowToWorkspace(windowIndex int, workspace int) {
 
 	window.Workspace = workspace
 	window.MarkPositionDirty()
+	m.scrollingMoveWindow(window, oldWorkspace, workspace)
 
 	if windowIndex == m.FocusedWindow {
 		m.LogInfo("Moved focused window, finding next in workspace %d", m.CurrentWorkspace)
@@ -447,6 +448,7 @@ func (m *OS) moveWindowToWorkspaceAndFollow(windowIndex int, workspace int) {
 
 	window.Workspace = workspace
 	window.MarkPositionDirty()
+	m.scrollingMoveWindow(window, oldWorkspace, workspace)
 
 	if m.AutoTiling && m.CurrentWorkspace == oldWorkspace {
 		m.TileVisibleWorkspaceWindows()

@@ -51,7 +51,7 @@ func (m *OS) replayKittyGraphics(w *terminal.Window, cmds []session.KittyReplay)
 	if w.Terminal == nil {
 		return
 	}
-	history := w.Terminal.ScrollbackLen() //tuios:allow-history the kitty placements count rows in the client emulator
+	history := w.ScrollbackLen()
 	var buf []byte
 	for _, c := range cmds {
 		if history+c.Row < 0 {

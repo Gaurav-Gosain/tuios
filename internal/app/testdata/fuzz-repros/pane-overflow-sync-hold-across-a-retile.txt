@@ -1,0 +1,9 @@
+# seed 0 (nightly input cb03a2b550fc7abf). The focused pane's guest opens a
+# synchronized update (DEC 2026) and never closes it, then a new pane makes the
+# tiler shorten that pane from 17 rows to 7. renderTerminal serves the frame it
+# held from before the update, at the old size, and windowBox fits it to the
+# new box (27ac0e6f7). Not a product bug: the oracle measured the held frame
+# before the fit.
+new-pane
+guest "\x1b[?2026h"
+new-pane

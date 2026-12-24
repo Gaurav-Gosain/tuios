@@ -184,7 +184,7 @@ func (m *OS) hostColorQueries() tea.Cmd {
 		m.host.settlePending = true
 		cmds = append(cmds, func() tea.Msg { return hostColorsSettledMsg{} })
 	}
-	return tea.Batch(cmds...)
+	return batchCmds(cmds...)
 }
 
 func hostColorRequests() []tea.Cmd {
@@ -212,7 +212,7 @@ func (m *OS) handleHostColorMsg(msg tea.Msg) (tea.Cmd, bool) {
 		if !m.asksHostColors() {
 			return nil, true
 		}
-		return tea.Batch(hostColorRequests()...), true
+		return batchCmds(hostColorRequests()...), true
 	case hostColorsSettledMsg:
 		m.host.settlePending = false
 		m.hostColorsChanged()

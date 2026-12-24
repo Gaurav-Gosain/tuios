@@ -126,7 +126,7 @@ func runCommandLine(self string, args, env []string) (string, bool, error) {
 var commandLinePaneVars = []string{
 	envvars.PaneID, envvars.WindowID, envvars.WindowName, envvars.Session,
 	envvars.SessionRemote, envvars.Socket, envvars.PaneToken, envvars.PaneGrants,
-	envvars.PaneHosted, envvars.PaneTTY, envvars.Restored, envvars.Host,
+	envvars.PaneHosted, envvars.PaneTTY, envvars.Restored, envvars.Host, envvars.UISocket,
 }
 
 func commandLineEnv(base []string, sessionName, socket string) []string {

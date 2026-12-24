@@ -18,9 +18,26 @@ func (m *OS) daemonRestartBudget() time.Duration {
 
 const daemonDialTimeout = 2 * time.Second
 
-const daemonWaitNote = "Waiting for the daemon. Keys are not sent."
+const (
+	daemonWaitNote    = "Waiting for the daemon. Keys are not sent."
+	daemonUpgradeNote = "Waiting for the new version. Your keys are kept."
+	daemonOfflineNote = "The daemon was upgraded. This window restarts when it is free."
+)
 
-const daemonReconnectEvery = 500 * time.Millisecond
+func (m *OS) daemonWaitText() string {
+	if m.follow != nil && m.follow.offline {
+		return daemonOfflineNote
+	}
+	if m.droppedByUpgrade() && m.daemonReconnect != nil && time.Since(m.daemonReconnect.since) < unsentFor {
+		return daemonUpgradeNote
+	}
+	return daemonWaitNote
+}
+
+const (
+	daemonReconnectEvery = 500 * time.Millisecond
+	daemonUpgradeEvery   = 100 * time.Millisecond
+)
 
 type daemonReconnect struct {
 	gen           int
@@ -37,6 +54,7 @@ type (
 		client *session.TUIClient
 		state  *session.SessionState
 		err    error
+		follow *followTarget
 	}
 )
 
@@ -64,21 +82,28 @@ func (m *OS) beginDaemonReconnect() tea.Cmd {
 		width:       m.Width,
 		height:      m.Height,
 	}
-	m.daemonWaiting.Store(true)
+	m.unsent.hold(m.DaemonClient, !m.droppedByUpgrade())
 	m.LogWarn("The daemon connection was lost. Waiting for a new daemon.")
 	m.MarkAllDirty()
-	return m.daemonReconnectWait()
+	return tea.Batch(m.daemonReconnectWait(), m.holdInputForUpgrade())
 }
 
 func (m *OS) daemonReconnectWait() tea.Cmd {
 	gen := m.daemonReconnect.gen
-	return tea.Tick(daemonReconnectEvery, func(time.Time) tea.Msg { return daemonReconnectTickMsg{gen: gen} })
+	every := daemonReconnectEvery
+	if m.droppedByUpgrade() {
+		every = daemonUpgradeEvery
+	}
+	return tea.Tick(every, func(time.Time) tea.Msg { return daemonReconnectTickMsg{gen: gen} })
 }
 
 func (m *OS) handleDaemonReconnectTick(msg daemonReconnectTickMsg) tea.Cmd {
 	r := m.daemonReconnect
 	if r == nil || r.gen != msg.gen {
 		return nil
+	}
+	if m.swap != nil {
+		return m.daemonReconnectWait()
 	}
 	gen, name, width, height := r.gen, r.sessionName, r.width, r.height
 	end := r.since.Add(r.budget)
@@ -91,6 +116,10 @@ func (m *OS) handleDaemonReconnectTick(msg daemonReconnectTickMsg) tea.Cmd {
 		agent, display = m.DaemonClient.SSHAuthSock, m.DaemonClient.Display
 		upgradeDialog, pluginDialog = m.DaemonClient.UpgradeDialog, m.DaemonClient.PluginDialog
 	}
+	var follow *followTarget
+	if exec := m.upgradeToFollow(); exec != nil {
+		follow = &followTarget{binary: exec.Binary, version: exec.Version}
+	}
 	return func() tea.Msg {
 		client := session.NewTUIClient()
 		client.SetOwnLayoutReserve(reserve)
@@ -102,14 +131,20 @@ func (m *OS) handleDaemonReconnectTick(msg daemonReconnectTickMsg) tea.Cmd {
 		client.UseCallerTerm()
 		if err := client.ConnectWithCapabilities(version, width, height, caps); err != nil {
 			_ = client.Close()
-			return daemonReconnectResultMsg{gen: gen, err: err}
+			if follow != nil && session.ProtocolRefused(err) {
+				follow.check()
+			}
+			return daemonReconnectResultMsg{gen: gen, err: err, follow: follow}
 		}
 		state, err := client.AttachSession(name, false, width, height)
 		if err != nil {
 			_ = client.Close()
 			return daemonReconnectResultMsg{gen: gen, err: err}
 		}
-		return daemonReconnectResultMsg{gen: gen, client: client, state: state}
+		if follow != nil {
+			follow.check()
+		}
+		return daemonReconnectResultMsg{gen: gen, client: client, state: state, follow: follow}
 	}
 }
 
@@ -122,30 +157,25 @@ func (m *OS) handleDaemonReconnectResult(msg daemonReconnectResultMsg) tea.Cmd {
 		return nil
 	}
 	if msg.err == nil && msg.client != nil {
-		if exec := m.upgradeToFollow(); exec != nil {
-			return m.followUpgrade(exec, msg.client)
-		}
-		return m.resumeOnNewDaemon(msg.client, msg.state)
+		return m.resumeOnNewDaemon(msg.client, msg.state, msg.follow)
 	}
-	if session.ProtocolRefused(msg.err) {
-		if exec := m.upgradeToFollow(); exec != nil {
-			return m.followUpgrade(exec, nil)
-		}
+	if t := msg.follow; t != nil && t.err == nil && session.ProtocolRefused(msg.err) {
+		m.releaseHeldInput()
+		return m.followSoon(&pendingFollow{target: *t, offline: true})
 	}
 	if session.AttachRefused(msg.err) || session.ProtocolRefused(msg.err) || time.Since(r.since) > r.budget {
 		m.LogWarn("No new daemon took the session back: %v", msg.err)
 		m.daemonReconnect = nil
-		m.daemonWaiting.Store(false)
 		m.ExitReason = m.daemonGoneReason()
 		return m.QuitCmd()
 	}
 	return m.daemonReconnectWait()
 }
 
-func (m *OS) resumeOnNewDaemon(client *session.TUIClient, state *session.SessionState) tea.Cmd {
+func (m *OS) resumeOnNewDaemon(client *session.TUIClient, state *session.SessionState, follow *followTarget) tea.Cmd {
 	upgraded := m.droppedByUpgrade()
+	kept, copying := m.WindowState(), m.copyModes()
 	m.daemonReconnect = nil
-	m.daemonWaiting.Store(false)
 	if old := m.DaemonClient; old != nil {
 		m.UnwireDaemonClient(old)
 		_ = old.Close()
@@ -158,10 +188,23 @@ func (m *OS) resumeOnNewDaemon(client *session.TUIClient, state *session.Session
 	m.SubscribedPTYs = make(map[string]bool)
 	m.paneRequests = nil
 	m.rebuildForSessionOn(state, m.Width, m.Height)
+	m.TakeWindowState(kept)
+	m.putCopyModes(copying)
+	if m.taken == nil || m.taken.agents == nil {
+		m.releaseHeldInput()
+	}
+	take := m.takenTick()
 	m.SyncDockContext()
 	m.MarkAllDirty()
 	m.clearRestartNotice()
 	m.upgradeOfferReattached()
+	if cmd := m.followFound(follow); cmd != nil {
+		m.LogInfo("The daemon was upgraded. This window runs %s at the next quiet moment.", follow.version)
+		return tea.Batch(cmd, take, m.CockpitSideFetch())
+	}
+	if m.followTried != "" && follow != nil {
+		return tea.Batch(take, m.CockpitSideFetch())
+	}
 	text := "The daemon restarted. tuios reattached."
 	if upgraded {
 		text = "The daemon was upgraded. tuios reattached."
@@ -175,7 +218,7 @@ func (m *OS) resumeOnNewDaemon(client *session.TUIClient, state *session.Session
 	}
 	m.LogInfo("%s", text)
 	m.ShowNotification(text, "success", 2*m.Settings.NotificationDuration)
-	return m.CockpitSideFetch()
+	return tea.Batch(take, m.CockpitSideFetch())
 }
 
 func (m *OS) droppedByUpgrade() bool {

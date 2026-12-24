@@ -54,6 +54,11 @@ type StreamOpen struct {
 	// connection. It is the only stream the far side may open, and the hub
 	// takes it only after its offer was answered.
 	X11 bool `json:"x11,omitempty"`
+	// Attach asks for a stream that speaks the attach protocol of a client.
+	// A TRP link that may attach opens one on the TRP attach path, so images
+	// go by hash and keys are predicted. Every other link opens an ordinary
+	// stream to the daemon, which speaks the same protocol.
+	Attach bool `json:"-"`
 }
 
 const maxStreamOpenPayload = 1024

@@ -7,21 +7,15 @@ import (
 	"time"
 )
 
-// TestReflowScratchReleasedBySweep: a pane resized more than once keeps a
-// spare block of cells and the history rows its last reflow decoded, so the
-// next step of a drag allocates nothing. The daemon's cleanup sweep drops
-// them. Two daemons get the same panes, the same text and the same resizes;
-// one sweeps every second, the other not within the test. The one that sweeps
-// must hold less heap by at least half a screen of cells per pane, which is
-// below the spare block alone. After the sweep, one more resize must lay the
-// text out exactly as the daemon that kept its buffers does.
+// TestReflowScratchReleasedBySweep: a reflow borrows its buffers and gives them
+// back when it ends, so a pane that was resized holds no more heap than before.
+// Two daemons get the same panes, the same text and the same resizes. One
+// sweeps every second, the other not within the test. Neither may keep half a
+// screen of cells per pane after three resizes. Then one more resize must lay
+// the text out in the same way in both.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Reflow scratch released
-// by the cleanup sweep"):
-//   - with the releaseReflowScratch call cut from cleanupLoop, the test fails
-//     at "the sweep released".
-//   - with ReleaseReflowScratch also dropping the main screen's rows, it
-//     fails at "laid pane 0 out differently".
+// by the cleanup sweep").
 func TestReflowScratchReleasedBySweep(t *testing.T) {
 	const (
 		panes   = 4
@@ -30,7 +24,7 @@ func TestReflowScratchReleasedBySweep(t *testing.T) {
 		height  = 60
 		cellLen = 112
 	)
-	const fill = `awk 'BEGIN{for(i=1;i<=20000;i++) printf "%d,", i; print ""}'; echo FILL$((1+1))DONE` + "\n"
+	const fill = `PS1="$ "; awk 'BEGIN{for(i=1;i<=20000;i++) printf "%d,", i; print ""}'; echo FILL$((1+1))DONE` + "\n"
 	var line strings.Builder
 	for i := 1; i <= 20000; i++ {
 		fmt.Fprintf(&line, "%d,", i)
@@ -77,7 +71,29 @@ func TestReflowScratchReleasedBySweep(t *testing.T) {
 		return out
 	}
 
+	heapNow := func(d daemon) int64 {
+		t.Helper()
+		var heap uint64
+		for range 3 {
+			var err error
+			if heap, err = pprofHeapHeld(d.addr); err != nil {
+				t.Fatalf("heap of the daemon at %s: %v", d.addr, err)
+			}
+		}
+		return int64(heap)
+	}
+	leastHeap := func(d daemon) int64 {
+		t.Helper()
+		least := heapNow(d)
+		for range 10 {
+			time.Sleep(100 * time.Millisecond)
+			least = min(least, heapNow(d))
+		}
+		return least
+	}
+
 	swept, held := start("1"), start("3600")
+	before := map[string]int64{}
 	for _, d := range []daemon{swept, held} {
 		resize(d, width)
 		for _, id := range d.ids {
@@ -94,27 +110,22 @@ func TestReflowScratchReleasedBySweep(t *testing.T) {
 				time.Sleep(100 * time.Millisecond)
 			}
 		}
+		before[d.addr] = leastHeap(d)
 		resize(d, narrow)
 		resize(d, width)
 		resize(d, narrow)
 	}
-	time.Sleep(3 * time.Second)
 
-	sweptHeap, err := pprofHeapHeld(swept.addr)
-	if err != nil {
-		t.Fatalf("heap of the sweeping daemon: %v", err)
-	}
-	heldHeap, err := pprofHeapHeld(held.addr)
-	if err != nil {
-		t.Fatalf("heap of the other daemon: %v", err)
-	}
-	released := int64(heldHeap) - int64(sweptHeap)
-	want := int64(panes * narrow * height * cellLen / 2)
-	t.Logf("daemon heap after %d panes resized three times at %dx%d: %d KiB without a sweep, %d KiB with one (%d KiB released, %d KiB/pane)",
-		panes, narrow, height, heldHeap/1024, sweptHeap/1024, released/1024, released/1024/panes)
-	if released < want {
-		t.Fatalf("ASSERTION: the sweep released %d KiB of heap across %d panes, want at least %d KiB (half a %dx%d screen of cells per pane)",
-			released/1024, panes, want/1024, narrow, height)
+	most := int64(panes * narrow * height * cellLen / 2)
+	for _, d := range []daemon{swept, held} {
+		after := leastHeap(d)
+		kept := after - before[d.addr]
+		t.Logf("daemon heap with %d panes at %dx%d: %d KiB before three resizes, %d KiB after (%d KiB kept)",
+			panes, narrow, height, before[d.addr]/1024, after/1024, kept/1024)
+		if kept > most {
+			t.Errorf("ASSERTION: three resizes left %d KiB more heap in the daemon, want at most %d KiB (half a %dx%d screen of cells per pane)",
+				kept/1024, most/1024, narrow, height)
+		}
 	}
 
 	resize(swept, 150)
@@ -123,7 +134,7 @@ func TestReflowScratchReleasedBySweep(t *testing.T) {
 	for i := range swept.ids {
 		got, want := capture(swept, swept.ids[i]), capture(held, held.ids[i])
 		if got != want {
-			t.Fatalf("ASSERTION: after the sweep, a resize to 150 columns laid pane %d out differently from a daemon that kept its buffers:\n--- swept ---\n%s\n--- kept ---\n%s", i, got, want)
+			t.Fatalf("ASSERTION: after the sweep, a resize to 150 columns laid pane %d out differently from the daemon without a sweep:\n--- swept ---\n%s\n--- kept ---\n%s", i, got, want)
 		}
 		rows := strings.Split(got, "\n")
 		end := -1

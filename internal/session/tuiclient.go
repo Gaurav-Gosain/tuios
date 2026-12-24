@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
@@ -44,6 +45,8 @@ type DisconnectHandler func(err error)
 // TUIClient is used by the TUIOS TUI to communicate with the daemon.
 // It handles PTY I/O and state synchronization.
 type TUIClient struct {
+	pasteHoldTimeout time.Duration
+
 	// HandshakeTimeout, when set, bounds the dial and each read of the
 	// handshake, instead of the 30 seconds an attach is given. A client that
 	// dials a daemon that may still be starting sets it. See handshaking.
@@ -58,7 +61,11 @@ type TUIClient struct {
 	// EarlyAttach, when set, is sent right after the Hello of the next
 	// handshake. See EarlyAttach.
 	EarlyAttach *EarlyAttach
-	earlySent   *earlyAttachSent
+	// EarlyScreens names panes whose visible screens are asked for right
+	// after an EarlyAttach, in the same flight. See TakeEarlyScreens.
+	EarlyScreens []string
+	earlyScreens map[string]chan *Message
+	earlySent    *earlyAttachSent
 	// OnHostLinked, when set, is called by ConnectThroughHost once this
 	// machine's daemon has opened the connection to the host, before the
 	// hello to the host's daemon. The attach command uses it to say which
@@ -132,8 +139,7 @@ type TUIClient struct {
 	rig         atomic.Bool
 
 	pushMu     sync.Mutex
-	pushOrigin atomic.Pointer[string]
-	pushSeq    atomic.Uint64
+	pushRun    atomic.Pointer[pushRun]
 	appliedSeq atomic.Uint64
 
 	availableSessions []SessionInfo
@@ -205,6 +211,9 @@ type TUIClient struct {
 	tmlSurfaceHandler      func(*TMLSurfacePayload)
 	pluginAsksHandler      func(PluginApprovalsPayload)
 	dirEnvHandler          func(DirEnvPayload)
+	keepAwakeHandler       func(KeepAwakePayload)
+	portSeenHandler        func(PortSeenPayload)
+	keepAwakeLast          *KeepAwakePayload
 	pluginAsksLast         *PluginApprovalsPayload
 	promptHandler          func(PromptPayload)
 	promptLast             *PromptPayload
@@ -248,6 +257,7 @@ func NewTUIClient() *TUIClient {
 		pendingResponses:  make(map[MessageType]*pendingReply),
 		pendingByID:       make(map[uint64]*pendingReply),
 		done:              make(chan struct{}),
+		pasteHoldTimeout:  pasteHoldTimeout,
 	}
 }
 
@@ -301,7 +311,7 @@ func (c *TUIClient) ConnectWithCapabilities(version string, width, height int, c
 	if c.HandshakeTimeout > 0 {
 		dialWait = min(dialWait, c.HandshakeTimeout)
 	}
-	conn, err := net.DialTimeout("unix", socketPath, dialWait)
+	conn, err := daemonsock.DialTimeout(socketPath, dialWait)
 	if err != nil {
 		return errfmt.Errorf("failed to connect to daemon: %w", err)
 	}
@@ -335,6 +345,7 @@ func (c *TUIClient) handshake(version string, width, height int, caps *ClientCap
 		Goodbye:     true,
 	}
 	hello.TMLSurfaces = true
+	hello.FarClient = c.viaHost != ""
 	hello.PluginApprovals = c.viaHost == ""
 	hello.Prompts = c.viaHost == ""
 
@@ -380,6 +391,9 @@ func (c *TUIClient) handshake(version string, width, height int, caps *ClientCap
 			return err
 		}
 		c.earlySent = &earlyAttachSent{EarlyAttach: *ea, width: width, height: height}
+		if err := c.sendEarlyScreens(); err != nil {
+			return err
+		}
 	}
 
 	resp, err := c.recv()
@@ -526,7 +540,7 @@ func (c *TUIClient) attachMessage(name string, createNew bool, width, height int
 		Served:        c.Served,
 		AllowNested:   c.AllowNested,
 		NestProbe:     probe,
-		ViewOnly:      c.viewOnly(),
+		ViewOnly:      c.IsViewOnly(),
 		UpgradeDialog: c.UpgradeDialog,
 		PluginDialog:  c.PluginDialog,
 		Passive:       c.Passive,
@@ -537,32 +551,37 @@ func (c *TUIClient) attachMessage(name string, createNew bool, width, height int
 }
 
 func (c *TUIClient) takeAttachReply(resp *Message) (*SessionState, error) {
-	var payload AttachedPayload
-	if err := resp.ParsePayload(&payload); err != nil {
-		return nil, err
+	payload := resp.attached
+	if payload == nil {
+		payload = &AttachedPayload{}
+		if err := resp.ParsePayload(payload); err != nil {
+			return nil, err
+		}
+		c.noteAttached(payload)
 	}
 	c.sessionID = payload.SessionID
 	c.setSessionName(payload.SessionName)
 	c.humanNonce.Store(&payload.HumanNonce)
 	c.rig.Store(payload.Rig)
-	if !c.readLoopRunning {
-		c.attachGen.Store(attachCounter.Add(1))
-	}
-	c.startPushes()
-	c.appliedSeq.Store(stateSeq(payload.State))
 	if err := validateSessionState(payload.State); err != nil {
 		return nil, errfmt.Errorf("attach: the session state the daemon sent was refused: %w", err)
 	}
 	c.NoteSession(payload.SessionName)
-	c.multiClientMu.Lock()
-	c.sessionLayoutGen = 0
-	c.multiClientMu.Unlock()
-	c.noteSessionLayout(payload.Generation, payload.Reserve)
 	c.noteSizePolicy(payload.Policy)
 	c.sizedBy.Store(&sessionSizer{machine: payload.SizedBy, client: payload.SizedByClient, kind: payload.SizedByKind})
 	c.selfID.Store(&payload.ClientID)
 	c.attachClients.Store(int64(payload.ClientCount))
 	return payload.State, nil
+}
+
+func (c *TUIClient) noteAttached(payload *AttachedPayload) {
+	c.attachGen.Store(attachCounter.Add(1))
+	c.startPushes()
+	c.appliedSeq.Store(stateSeq(payload.State))
+	c.multiClientMu.Lock()
+	c.sessionLayoutGen = 0
+	c.multiClientMu.Unlock()
+	c.noteSessionLayout(payload.Generation, payload.Reserve)
 }
 
 type attachRefused struct {
@@ -777,7 +796,7 @@ func (c *TUIClient) attachWhileReading(name string, createNew bool, width, heigh
 		Served:        c.Served,
 		AllowNested:   c.AllowNested,
 		NestProbe:     probe,
-		ViewOnly:      c.viewOnly(),
+		ViewOnly:      c.IsViewOnly(),
 		UpgradeDialog: c.UpgradeDialog,
 		PluginDialog:  c.PluginDialog,
 		Passive:       c.Passive,
@@ -1155,6 +1174,31 @@ func (c *TUIClient) OnDirEnv(handler func(DirEnvPayload)) {
 	c.multiClientMu.Unlock()
 }
 
+// OnKeepAwake registers the handler for MsgKeepAwake, the daemon's
+// keep-awake state. A push that came before the handler is handed to it
+// now. It runs on the read-loop goroutine, so it only queues. See
+// keep_awake_push.go.
+func (c *TUIClient) OnKeepAwake(handler func(KeepAwakePayload)) {
+	c.multiClientMu.Lock()
+	c.keepAwakeHandler = handler
+	last := c.keepAwakeLast
+	c.keepAwakeLast = nil
+	c.multiClientMu.Unlock()
+	if handler != nil && last != nil {
+		handler(*last)
+	}
+}
+
+// OnPortSeen registers the handler for MsgPortSeen: a process in a pane
+// started or stopped listening on a TCP port. A push with no handler is
+// dropped. It runs on the read-loop goroutine, so it only queues. See
+// port_watch.go.
+func (c *TUIClient) OnPortSeen(handler func(PortSeenPayload)) {
+	c.multiClientMu.Lock()
+	c.portSeenHandler = handler
+	c.multiClientMu.Unlock()
+}
+
 // OnPluginApprovals registers the handler for MsgPluginApprovals, the
 // daemon's list of native plugins that wait for the person. A push that
 // came before the handler is handed to it now. It runs on the read-loop
@@ -1307,7 +1351,11 @@ func (c *TUIClient) WritePTY(ptyID string, data []byte) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.writeInputLocked(ptyID, data)
+	err := c.writeInputLocked(ptyID, data)
+	if err != nil && c.connLost() == nil {
+		go c.handleDisconnect(err)
+	}
+	return err
 }
 
 // ResizePTY resizes a PTY.
@@ -1453,10 +1501,9 @@ func (c *TUIClient) sendNewWindow(payload *ExecuteCommandPayload) error {
 func (c *TUIClient) UpdateState(state *SessionState) error {
 	c.pushMu.Lock()
 	defer c.pushMu.Unlock()
-	seq := c.pushSeq.Load() + 1
-	if origin := c.pushOrigin.Load(); origin != nil {
-		state.PushOrigin, state.PushSeq = *origin, seq
-	}
+	run := c.pushes()
+	seq := run.seq.Load() + 1
+	state.PushOrigin, state.PushSeq = run.origin, seq
 	msg, err := NewMessage(MsgUpdateState, state)
 	if err != nil {
 		return err
@@ -1467,7 +1514,7 @@ func (c *TUIClient) UpdateState(state *SessionState) error {
 	if err := c.send(msg); err != nil {
 		return err
 	}
-	c.pushSeq.Store(seq)
+	run.seq.Store(seq)
 	return nil
 }
 
@@ -1484,11 +1531,10 @@ func (c *TUIClient) UpdateState(state *SessionState) error {
 func (c *TUIClient) SendLayoutTree(ws int, tree *SerializedBSPTree, leaves map[int]string, base int) error {
 	c.pushMu.Lock()
 	defer c.pushMu.Unlock()
-	seq := c.pushSeq.Load() + 1
+	run := c.pushes()
+	seq := run.seq.Load() + 1
 	p := &LayoutTreePayload{PushSeq: seq, Workspace: ws, Tree: tree, Leaves: leaves, BaseVersion: base}
-	if origin := c.pushOrigin.Load(); origin != nil {
-		p.PushOrigin = *origin
-	}
+	p.PushOrigin = run.origin
 	msg, err := NewMessage(MsgLayoutTree, p)
 	if err != nil {
 		return err
@@ -1499,7 +1545,7 @@ func (c *TUIClient) SendLayoutTree(ws int, tree *SerializedBSPTree, leaves map[i
 	if err := c.send(msg); err != nil {
 		return err
 	}
-	c.pushSeq.Store(seq)
+	run.seq.Store(seq)
 	return nil
 }
 
@@ -1509,10 +1555,20 @@ func (c *TUIClient) startPushes() {
 	if _, err := rand.Read(raw[:]); err == nil {
 		origin = hex.EncodeToString(raw[:])
 	}
-	c.pushMu.Lock()
-	defer c.pushMu.Unlock()
-	c.pushOrigin.Store(&origin)
-	c.pushSeq.Store(0)
+	c.pushRun.Store(&pushRun{origin: origin})
+}
+
+type pushRun struct {
+	origin string
+	seq    atomic.Uint64
+}
+
+func (c *TUIClient) pushes() *pushRun {
+	if run := c.pushRun.Load(); run != nil {
+		return run
+	}
+	c.pushRun.CompareAndSwap(nil, &pushRun{})
+	return c.pushRun.Load()
 }
 
 var attachCounter atomic.Uint64
@@ -1593,11 +1649,11 @@ func (c *TUIClient) PredatesOwnPush(state *SessionState) bool {
 	if state == nil || (state.PushSeen == nil && !state.PushTable) {
 		return false
 	}
-	origin := c.pushOrigin.Load()
-	if origin == nil || *origin == "" {
+	run := c.pushes()
+	if run.origin == "" {
 		return false
 	}
-	return state.PushSeen[*origin] < c.pushSeq.Load()
+	return state.PushSeen[run.origin] < run.seq.Load()
 }
 
 // KillSession terminates the currently attached session.
@@ -1751,6 +1807,10 @@ func (c *TUIClient) readLoop() {
 		}
 
 		c.handleMessage(msg)
+		if msg.Type == MsgDaemonUpgrading {
+			c.handleDisconnect(errDaemonUpgrading)
+			return
+		}
 	}
 }
 
@@ -1967,6 +2027,35 @@ func (c *TUIClient) handleMessage(msg *Message) {
 			handler(payload)
 		}
 
+	case MsgKeepAwake:
+		var payload KeepAwakePayload
+		if err := msg.ParsePayload(&payload); err != nil {
+			debugLog("[CLIENT] Failed to parse a keep-awake message: %v", err)
+			return
+		}
+		c.multiClientMu.Lock()
+		handler := c.keepAwakeHandler
+		if handler == nil {
+			c.keepAwakeLast = &payload
+		}
+		c.multiClientMu.Unlock()
+		if handler != nil {
+			handler(payload)
+		}
+
+	case MsgPortSeen:
+		var payload PortSeenPayload
+		if err := msg.ParsePayload(&payload); err != nil {
+			debugLog("[CLIENT] Failed to parse a port message: %v", err)
+			return
+		}
+		c.multiClientMu.RLock()
+		handler := c.portSeenHandler
+		c.multiClientMu.RUnlock()
+		if handler != nil {
+			handler(payload)
+		}
+
 	case MsgPluginApprovals:
 		var payload PluginApprovalsPayload
 		if err := msg.ParsePayload(&payload); err != nil {
@@ -2019,6 +2108,7 @@ func (c *TUIClient) handleMessage(msg *Message) {
 
 		debugLog("[REMOTE] Received command: type=%s, tapeCmd=%s, args=%v, keys=%s", payload.CommandType, payload.TapeCommand, payload.TapeArgs, payload.Keys)
 
+		c.askHostSwitch(&payload)
 		if why := c.refuseHostCommand(&payload); why != "" {
 			debugLog("[REMOTE] Refused a command from host %s: %s", c.viaHost, why)
 			_ = c.SendCommandResult(payload.RequestID, false, why)
@@ -2628,7 +2718,11 @@ func (c *TUIClient) routeReply(msg *Message) replyRoute {
 		delete(c.pendingResponses, msg.Type)
 	}
 	if msg.Type == MsgAttached {
-		c.attachGen.Store(attachCounter.Add(1))
+		payload := &AttachedPayload{}
+		if err := msg.ParsePayload(payload); err == nil {
+			msg.attached = payload
+			c.noteAttached(payload)
+		}
 	}
 	select {
 	case p.ch <- msg:
@@ -2642,12 +2736,11 @@ func (c *TUIClient) sendAndWaitResponse(msg *Message, expectedTypes ...MessageTy
 }
 
 func (c *TUIClient) sendAndWaitMatching(msg *Message, accept func(*Message) bool, expectedTypes ...MessageType) (*Message, error) {
-	c.roundTripMu.Lock()
-	defer c.roundTripMu.Unlock()
-
 	msg.ReqID = c.nextReqID.Add(1)
 
 	if !c.readLoopRunning {
+		c.roundTripMu.Lock()
+		defer c.roundTripMu.Unlock()
 		if err := c.send(msg); err != nil {
 			return nil, err
 		}
@@ -2697,7 +2790,7 @@ func windowSummariesAgree(a, b WindowSummary) bool {
 	return a.ID == b.ID && a.Title == b.Title &&
 		a.AgentState == b.AgentState && a.AgentStateAt == b.AgentStateAt &&
 		a.AgentHarness == b.AgentHarness && a.AgentMessage == b.AgentMessage &&
-		a.AgentKind == b.AgentKind && a.AgentReason == b.AgentReason &&
+		a.AgentKind == b.AgentKind && a.AgentReason == b.AgentReason && a.AgentWaitsOn == b.AgentWaitsOn &&
 		a.CompletionSeq == b.CompletionSeq &&
 		slices.Equal(a.AgentMeta, b.AgentMeta) &&
 		a.AgentQueued == b.AgentQueued && a.DraftHeld == b.DraftHeld && a.AgentSettled == b.AgentSettled && a.AgentQuiet == b.AgentQuiet && a.Subagents == b.Subagents &&

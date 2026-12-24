@@ -1,6 +1,6 @@
 ---
 name: tuios
-description: "Drive tuios from inside one of its panes: read and type into panes, wait for work, talk to other agents and the person, and report your state."
+description: "Drive tuios from inside one of its panes: read and type into panes, wait for work, talk to other agents and the person, report your state, and copy files between machines with tuios cp instead of scp or rsync."
 ---
 
 # tuios from inside a pane
@@ -37,9 +37,12 @@ command. It opens the window manager.
 | I want to | Run |
 | --- | --- |
 | See the agents and their states | `tuios list-agents -s "$TUIOS_SESSION"` |
+| Read the last finished answer of an agent | `tuios read-agent -s "$TUIOS_SESSION" -w worker`. Check that the question in it is yours |
+| Give an agent work, and get the answer to it | `tuios tell-agent -s "$TUIOS_SESSION" worker 'Fix the retry test.'` prints an ID. Then `tuios read-agent -s "$TUIOS_SESSION" -w worker --answer-to ID --wait` |
 | See every pane | `tuios list-windows -s "$TUIOS_SESSION"` |
 | Run a command in a new pane, and get its exit code | `tuios new-window -s "$TUIOS_SESSION" tests --cwd "$PWD" --no-focus --keep-open --wait -- ./run-tests.sh` |
 | Run a command in a shell pane, and get its exit code | `tuios run -s "$TUIOS_SESSION" -w build --timeout 600000 -- make test` |
+| Copy a file or a folder to or from another machine. Use this, not scp or rsync. | `tuios cp --json --conflict skip ./report.pdf HOST:`. `HOST:` alone is the receive folder on that host. `tuios --skill files` has the rest. |
 | Open a pane beside yours, and keep the focus | `tuios split-window -s "$TUIOS_SESSION" right --no-focus -- tail -f app.log` |
 | Zoom, swap, move or resize a pane | `tuios zoom-window -s "$TUIOS_SESSION" -w build --on`. `tuios --skill panes` has swap, move and resize. |
 | Read the end of a pane | `tuios capture-pane -s "$TUIOS_SESSION" -w build --scrollback --lines 40` |
@@ -48,7 +51,8 @@ command. It opens the window manager.
 | Start an agent in its own worktree and session, and give it work | `tuios worktree new feat/retry --base main --agent claude --detach --prompt 'Add a retry with backoff to the HTTP client.'`. `tuios --skill fleet` has `fan` and `delegate`. |
 | Press keys in a full-screen program | `tuios send-keys -s "$TUIOS_SESSION" -w menu Down --repeat 3` |
 | Wait for text in a pane | `tuios wait-for window-output -s "$TUIOS_SESSION" -w build --pattern 'BUILD OK' --timeout 600000` |
-| Wait for an agent to stop or to need input | `tuios wait-for agent-state -s "$TUIOS_SESSION" -w worker --until needs_input,idle,done --timeout 600000` |
+| Know when an agent that you started finishes, stops or ends | Do nothing. tuios mails you, and the mail wakes you. Do not run a watch script. `tuios --skill lead` has the rest. |
+| Wait in this turn for an agent to stop or to need input | `tuios wait-for agent-state -s "$TUIOS_SESSION" -w worker --until needs_input,idle,done --timeout 600000` |
 | Read the prompt an agent waits on | `tuios peek-prompt -s "$TUIOS_SESSION" -w deploy` |
 | Ask the person, and wait for the answer | `tuios ask-human 'Deploy to staging?' -o yes -o no --timeout 90000` |
 | Show the person a form, a table or a dashboard, and wait for the answer | `tuios tml show FILE --wait`. `tuios --skill tml` has the components. |
@@ -106,6 +110,7 @@ work. Do not rename a session with `rename-session` unless the person asks.
 | Command | Use it when | What it does |
 | --- | --- | --- |
 | `tuios ask-agent -s "$TUIOS_SESSION" -w review 'Is the retry safe?'` | You need the answer now | Waits until the agent is at rest, types the question, and prints the answer. Refuses an agent on `needs_input`. |
+| `tuios tell-agent -s "$TUIOS_SESSION" review 'Run the migrations'` | You give work and must know that the agent took it | Queues the text, and waits until the conversation of the agent has it. Prints an ID for `read-agent --answer-to`. Claude Code, Codex and Antigravity. |
 | `tuios send-agent-message -s "$TUIOS_SESSION" -w review 'Rebased, please retest'` | You leave a note, or the agent is busy or not running | Puts mail in its inbox. Types nothing. |
 | `tuios queue -s "$TUIOS_SESSION" -w review 'Then run the migrations'` | You give a busy agent its next task | Types the text as a prompt when the agent next comes to rest. |
 | `tuios send-text` | The pane runs a shell or a program, not an agent | Types at once. Do not use it to talk to an agent. |

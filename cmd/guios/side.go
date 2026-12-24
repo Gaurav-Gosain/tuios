@@ -37,6 +37,7 @@ type sideState struct {
 	barW            float32
 	crowded, forced bool
 	rowW            float32
+	coverWidth      float32
 	edge            float32
 	focused         bool
 	changes         changesState
@@ -49,9 +50,12 @@ type sideState struct {
 }
 
 type sideView struct {
-	kind string
-	file *fileView
-	full bool
+	workspace int
+	pane      string
+	find      bool
+	kind      string
+	file      *fileView
+	full      bool
 }
 
 type changesState struct {
@@ -155,10 +159,30 @@ func (a *App) viewOf(s *proto.Session) *sideView {
 	if s == nil {
 		return nil
 	}
-	if v := a.side.views[s.ID]; v != nil && v.kind != "" {
-		return v
+	v := a.side.views[s.ID]
+	if v == nil || v.kind == "" {
+		return nil
 	}
-	return nil
+	if v.workspace == 0 {
+		v.workspace = s.Workspace
+	}
+	if v.workspace != s.Workspace {
+		return nil
+	}
+	return v
+}
+
+func (a *App) viewerCovers(v *sideView, pane string) bool {
+	w := a.side.rowW
+	left := w - a.drawerWidth(w)
+	b := a.cardBox[pane]
+	return v.full || left <= 0 || b.W > 0 && b.X >= a.area.X+left
+}
+
+func (a *App) viewerBlocks(pane string) bool {
+	s := a.session(a.selected)
+	v := a.viewOf(s)
+	return v != nil && s.PaneByID(pane) != nil && (v.pane != pane || a.viewerCovers(v, pane))
 }
 
 func (a *App) openView(s *proto.Session, kind string, f *fileView) {
@@ -170,7 +194,7 @@ func (a *App) openView(s *proto.Session, kind string, f *fileView) {
 		v = &sideView{}
 		a.side.views[s.ID] = v
 	}
-	v.kind = kind
+	v.kind, v.workspace, v.pane, v.find = kind, s.Workspace, "", false
 	if f != nil {
 		if v.file != nil && v.file != f {
 			v.file.look.close()
@@ -180,8 +204,15 @@ func (a *App) openView(s *proto.Session, kind string, f *fileView) {
 }
 
 func (a *App) closeView(s *proto.Session) {
+	a.closeViewThen(s, nil)
+}
+
+func (a *App) closeViewThen(s *proto.Session, then func()) {
 	v := a.viewOf(s)
 	if v == nil {
+		if then != nil {
+			then()
+		}
 		return
 	}
 	a.askToSave(a.viewTargets(v), func() {
@@ -191,23 +222,20 @@ func (a *App) closeView(s *proto.Session) {
 			v.file.look.close()
 			v.file.look = nil
 		}
-		if a.side.focused {
-			a.side.focused = false
+		if s.ID == a.selected && (a.side.focused || v.pane == "") {
+			a.side.focused, a.side.focusNext = false, false
 			a.focusTerminal()
+		}
+		if then != nil {
+			then()
 		}
 	})
 }
 
-func (a *App) focusFiles() {
-	if s := a.session(a.selected); s != nil {
-		if v := a.viewOf(s); v != nil && v.file != nil && a.side.files.cursor == "" {
-			a.side.files.cursor = v.file.path
-		}
-	}
-	a.paneRef("files-tree").Focus()
-}
-
 func (a *App) focusViewer() {
+	if v := a.viewOf(a.session(a.selected)); v != nil {
+		v.pane = ""
+	}
 	a.side.focusNext = true
 	a.paneRef("side-card").Focus()
 }
@@ -237,9 +265,9 @@ func (a *App) rightHandle(c *ui.Context, right float32) {
 	}
 }
 
-func (a *App) rightSidebar(c *ui.Context, pal *palette, s *proto.Session) {
+func (a *App) rightSidebar(c *ui.Context, pal *palette, s *proto.Session, width float32) {
 	tab := a.sideTab()
-	w := a.rightWidth() - 10
+	w := width - 10
 	shown := w
 	if ownControls && a.win != nil && controlsW() > 0 {
 		w -= controlsW() + 8
@@ -304,11 +332,14 @@ func (a *App) drawerWidth(w float32) float32 {
 	if w <= 0 {
 		return sw
 	}
-	return max(min(sw, w-drawerPeek-paneGap), min(minSide, w-paneGap))
+	if w < minSide+drawerPeek+paneGap {
+		return w
+	}
+	return min(sw, w-drawerPeek-paneGap)
 }
 
 const (
-	drawerPeek  = 96
+	drawerPeek  = 192
 	drawerShare = 0.45
 )
 
@@ -338,13 +369,22 @@ func (a *App) sideEdge(c *ui.Context, pal *palette, row float32) {
 func (a *App) viewerCard(c *ui.Context, pal *palette, s *proto.Session, v *sideView, width float32) {
 	card := floating(ui.Column(c.Key("side")).Width(width).Shrink(0).MinHeight(0).Radius(rPane).Clip().Background(pal.card), pal)
 	card.Focusable().Bind(a.paneRef("side-card"))
-	if a.side.focusNext {
+	if card.PressedInside() || card.FocusWithin() && !a.side.focused {
+		v.pane = ""
+	}
+	paneFocused := a.paneRef("ws-area").FocusWithin(c) || a.paneRef(a.focusOf(s)).FocusWithin(c)
+	if a.side.focusNext || paneFocused && a.keyTarget().viewer {
 		a.side.focusNext = false
 		card.Focus()
 	}
 	a.side.focused = card.FocusWithin()
+	keysRing(card, a.side.focused, pal, rPane)
 	card.Children(func() {
 		if v.kind == sideFiles && v.file != nil {
+			if v.find && v.file.st != nil {
+				v.find = false
+				v.file.st.Run(editor.Find)
+			}
 			a.fileViewer(c, pal, s, v.file, width)
 			if v.full {
 				a.lookHints(c, pal, v.file.look)
@@ -357,20 +397,39 @@ func (a *App) viewerCard(c *ui.Context, pal *palette, s *proto.Session, v *sideV
 		a.lookKeys(card, v, v.file.look)
 	}
 	if card.Shortcut(0, ui.KeyEscape) {
-		switch {
-		case v.full:
-			a.closeView(s)
-			if a.rightShown() && a.sideTab() == sideFiles {
-				a.focusFiles()
-			}
-		default:
-			a.closeView(s)
-			a.focusTerminal()
-		}
+		a.closeView(s)
 	}
 	if card.Shortcut(ui.Cmd, ui.KeyS) {
 		a.saveFocused(v)
 	}
+}
+
+func (a *App) findInViewer(v *sideView) {
+	if v.kind == sideChanges {
+		if f := a.side.changes.focus; f != nil && f.d != nil {
+			f.d.Run(editor.Find)
+		}
+		return
+	}
+	f := v.file
+	if f == nil {
+		return
+	}
+	if l := f.look; l != nil {
+		if l.big != nil && l.current() == viewText {
+			a.lookFind(l)
+			return
+		}
+		i := slices.Index(l.views(), viewText)
+		if i < 0 {
+			return
+		}
+		a.setView(l, i)
+	}
+	if f.st == nil {
+		f.fetched = time.Time{}
+	}
+	v.find = true
 }
 
 func (a *App) viewerHeader(c *ui.Context, pal *palette, s *proto.Session, svg *ui.SVG, title string, dirty bool, after, buttons func()) {
@@ -385,13 +444,15 @@ func (a *App) viewerHeader(c *ui.Context, pal *palette, s *proto.Session, svg *u
 			after()
 		}
 		ui.Box(c.Key("drag")).Grow(1).AlignSelf(ui.Stretch).DragWindow()
-		if buttons != nil && roomy {
+		if buttons != nil {
 			buttons()
 		}
 		sid := s.ID
 		closeButton(c, pal, locales.SideClose(), dirty, func() { a.defer_(func() { a.closeView(a.session(sid)) }) })
 		a.showRightButton(c, pal)
-		a.controlsRoom(c, 8)
+		if !a.stageShown {
+			a.controlsRoom(c, 8)
+		}
 	})
 }
 

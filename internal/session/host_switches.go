@@ -71,38 +71,11 @@ func (d *Daemon) saveHostSwitches() {
 }
 
 func hostSwitchVerbs() map[string]verbEntry {
-	host := verbParam{Name: "host", Type: "string", Required: true}
-	row := []verbParam{
-		{Name: "host", Type: "string"},
-		{Name: "status", Type: "string"},
-		{Name: "muted", Type: "bool"},
-	}
-	return map[string]verbEntry{
-		"disconnect-host": {
-			scope:   scopeDeny,
-			link:    needRelay,
-			params:  []verbParam{host},
-			returns: row,
-			handler: (*Daemon).verbDisconnectHost,
-		},
-		"connect-host": {
-			scope:   scopeDeny,
-			link:    needRelay,
-			params:  []verbParam{host},
-			returns: row,
-			handler: (*Daemon).verbConnectHost,
-		},
-		"mute-host": {
-			scope: scopeDeny,
-			link:  needRelay,
-			params: []verbParam{
-				host,
-				{Name: "muted", Type: "bool", Default: "true"},
-			},
-			returns: row,
-			handler: (*Daemon).verbMuteHost,
-		},
-	}
+	return buildVerbMap([]verbDef{
+		{name: "disconnect-host", scope: scopeDeny, link: needRelay, params: "*host", returns: "host;status;muted:bool", handler: (*Daemon).verbDisconnectHost},
+		{name: "connect-host", scope: scopeDeny, link: needRelay, params: "*host", returns: "host;status;muted:bool", handler: (*Daemon).verbConnectHost},
+		{name: "mute-host", scope: scopeDeny, link: needRelay, params: "*host;muted:bool=true", returns: "host;status;muted:bool", handler: (*Daemon).verbMuteHost},
+	})
 }
 
 func (d *Daemon) hostSwitchParams(params json.RawMessage, p any, host *string) *verbError {

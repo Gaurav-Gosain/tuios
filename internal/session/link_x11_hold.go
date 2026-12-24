@@ -7,6 +7,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/x11fwd"
 )
@@ -104,7 +105,7 @@ func LinkX11Reserve(socketPath string, offer federation.StreamOpen, pinnedPeer, 
 	if pinnedPeer != "" {
 		id = linkIdentity{peer: pinnedPeer, pinned: true, pair: pairID}
 	}
-	conn, err := net.DialTimeout("unix", LinkSocketPath(socketPath), linkDialTimeout)
+	conn, err := daemonsock.Dial(LinkSocketPath(socketPath))
 	if err != nil {
 		return 0, nil, nil, err
 	}

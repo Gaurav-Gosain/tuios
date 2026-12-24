@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
@@ -9,6 +8,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 func (m *OS) allPaletteItems() []CommandPaletteItem {
@@ -32,19 +32,19 @@ func (m *OS) rebuildPaletteItems() {
 	}
 	m.liveShortcuts(static)
 	if !m.agentsSeen() {
-		static = slices.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Category == paletteCategoryAgents })
+		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Category == paletteCategoryAgents })
 	}
 	if !m.agentsPageAvailable() {
-		static = slices.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Name == paletteAgentsSettingsName })
+		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Name == paletteAgentsSettingsName })
 	}
 	if !m.DaemonRestartAvailable() {
-		static = slices.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Name == paletteRestartDaemonName })
+		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Name == paletteRestartDaemonName })
 	}
 	if len(m.MultifocusSet) == 0 {
-		static = slices.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Name == paletteMultiCopyName })
+		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Name == paletteMultiCopyName })
 	}
 	if m.WindowModeOff() {
-		static = slices.DeleteFunc(static, func(it CommandPaletteItem) bool { return config.IsWindowModeAction(it.Bind) })
+		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return config.IsWindowModeAction(it.Bind) })
 	}
 	items := make([]CommandPaletteItem, 0,
 		len(static)+len(m.PaletteSessionItems)+len(m.PaletteKeybindItems)+len(m.PaletteSettingItems))

@@ -387,7 +387,7 @@ func TestStashSweepClearsEverything(t *testing.T) {
 	}
 	root := filepath.Join(base, "stash")
 
-	s.sweep()
+	s.sweep(nil)
 
 	if _, err := os.Stat(res.Entry.Path); !os.IsNotExist(err) {
 		t.Errorf("a stashed file survived the sweep (%v)", err)

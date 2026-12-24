@@ -3768,6 +3768,12 @@ type ImageBegin struct {
 	// preview is true for a small first version. A full version with another
 	// hash follows.
 	Preview bool
+	// encoding is "" for the image bytes as they are, or "deflate" for rgb or
+	// rgba bytes compressed with deflate. Only a client that set caps bit 3 gets
+	// "deflate". size is then the compressed size.
+	Encoding string
+	// raw_size is the length of the decoded image when encoding is set.
+	RawSize uint64
 	aliased bool
 }
 
@@ -3790,6 +3796,8 @@ func (m *ImageBegin) Reset() {
 	m.Width = 0
 	m.Height = 0
 	m.Preview = false
+	m.Encoding = ""
+	m.RawSize = 0
 	m.aliased = false
 }
 
@@ -3815,6 +3823,12 @@ func (m *ImageBegin) ProtoSize() (n int) {
 	}
 	if m.Preview {
 		n += 1 + wire.SizeVarint(wire.Bool(m.Preview))
+	}
+	if len(m.Encoding) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Encoding))
+	}
+	if m.RawSize != 0 {
+		n += 1 + wire.SizeVarint(m.RawSize)
 	}
 	return n
 }
@@ -3847,6 +3861,13 @@ func (m *ImageBegin) AppendProto(b []byte) []byte {
 	if m.Preview {
 		b = append(b, 0x38)
 		b = wire.AppendVarint(b, wire.Bool(m.Preview))
+	}
+	if len(m.Encoding) > 0 {
+		b = wire.AppendString(append(b, 0x42), m.Encoding)
+	}
+	if m.RawSize != 0 {
+		b = append(b, 0x48)
+		b = wire.AppendVarint(b, m.RawSize)
 	}
 	return b
 }
@@ -3933,6 +3954,29 @@ func (m *ImageBegin) merge(b []byte, alias bool) error {
 				return wire.Err(n)
 			}
 			m.Preview = v != 0
+			b = b[n:]
+		case num == 8 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if !utf8.Valid(v) {
+				return wire.ErrUTF8
+			}
+			var s string
+			if alias {
+				s = unsafe.String(unsafe.SliceData(v), len(v))
+			} else {
+				s = string(v)
+			}
+			m.Encoding = s
+		case num == 9 && typ == wire.VarintType:
+			v, n := wire.ConsumeVarint(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			m.RawSize = v
 			b = b[n:]
 		default:
 			n := wire.SkipField(b, num, typ)

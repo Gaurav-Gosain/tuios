@@ -10,13 +10,14 @@ import (
 const (
 	ActionApprove       = "approve"
 	ActionApproveAlways = "approve_always"
+	ActionSkip          = "skip"
 	ActionDeny          = "deny"
 	ActionChoose        = "choose"
 	ActionText          = "text"
 )
 
-// ChooseDigit is the one choose mode: the option's number, typed as digits.
 const ChooseDigit = "digit"
+const ChooseCursor = "cursor"
 
 const maxAnswerKeys = 8
 
@@ -24,10 +25,9 @@ const maxAnswerKeys = 8
 type Answers struct {
 	Approve       *Answer `toml:"approve"`
 	ApproveAlways *Answer `toml:"approve_always"`
+	Skip          *Answer `toml:"skip"`
 	Deny          *Answer `toml:"deny"`
-	// Choose is "digit" to let a caller pick a numbered option by number, and
-	// empty to offer no choice.
-	Choose string `toml:"choose"`
+	Choose        string  `toml:"choose"`
 	// Text lets a caller answer in words.
 	Text bool `toml:"text"`
 }
@@ -44,7 +44,7 @@ type Answer struct {
 
 // Any reports whether the block offers anything at all.
 func (a *Answers) Any() bool {
-	return a.Approve != nil || a.ApproveAlways != nil || a.Deny != nil || a.Choose != "" || a.Text
+	return a.Skip != nil || a.Approve != nil || a.ApproveAlways != nil || a.Deny != nil || a.Choose != "" || a.Text
 }
 
 func (a *Answers) check(block, state string) error {
@@ -60,7 +60,7 @@ func (a *Answers) check(block, state string) error {
 	for _, e := range []struct {
 		name string
 		ans  *Answer
-	}{{ActionApprove, a.Approve}, {ActionApproveAlways, a.ApproveAlways}, {ActionDeny, a.Deny}} {
+	}{{ActionApprove, a.Approve}, {ActionApproveAlways, a.ApproveAlways}, {ActionDeny, a.Deny}, {ActionSkip, a.Skip}} {
 		if e.ans == nil {
 			continue
 		}
@@ -69,9 +69,9 @@ func (a *Answers) check(block, state string) error {
 		}
 	}
 	switch a.Choose = strings.ToLower(strings.TrimSpace(a.Choose)); a.Choose {
-	case "", ChooseDigit:
+	case "", ChooseDigit, ChooseCursor:
 	default:
-		return errorf("answers.choose %q (digit, or leave it out)", a.Choose)
+		return errorf("answers.choose %q (digit, cursor, or leave it out)", a.Choose)
 	}
 	if a.Choose != "" && block == "title" {
 		return errorf("answers.choose: a title rule has no options on the screen to choose from")

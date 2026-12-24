@@ -48,23 +48,28 @@ type Session struct {
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
 
-	r           *renderer
-	buf         []rune
-	shown       bool
-	work        workPhase
-	ready       bool
-	queued      string
-	reply       strings.Builder
-	perms       []*Permission
-	shownAt     time.Time
-	hold        context.CancelFunc
-	holds       chan holdResult
-	meta        map[string]string
-	feed        *feed
-	feedRetry   time.Duration
-	toolPhase   map[string]int
-	keysHandled func()
-	waiting     bool
+	r       *renderer
+	buf     []rune
+	shown   bool
+	work    workPhase
+	ready   bool
+	queued  string
+	reply   strings.Builder
+	replyID string
+	final   finalMessage
+	turn    TurnRecord
+
+	conversation string
+	perms        []*Permission
+	shownAt      time.Time
+	hold         context.CancelFunc
+	holds        chan holdResult
+	meta         map[string]string
+	feed         *feed
+	feedRetry    time.Duration
+	toolPhase    map[string]int
+	keysHandled  func()
+	waiting      bool
 }
 
 type workPhase uint8
@@ -179,6 +184,7 @@ func (s *Session) Run(ctx context.Context) int {
 			}
 			s.ready = true
 			s.write(s.r.line(oneLine(startedLine(st.info))))
+			s.conversation = oneLine(st.info.Session)
 			s.report("idle", "", "", "")
 			if st.info.Model != "" {
 				s.setMeta(map[string]string{MetaModel: oneLine(st.info.Model)})
@@ -260,8 +266,9 @@ func (s *Session) onEvent(ev Event) {
 			s.showPermission()
 		}
 	case Text:
-		if !e.Thought && s.reply.Len() < 4096 {
-			s.reply.WriteString(e.Text)
+		if !e.Thought {
+			s.appendReply(e)
+			e.Text = s.final.add(e)
 		}
 		s.write(s.r.event(e))
 	case Usage:
@@ -272,6 +279,9 @@ func (s *Session) onEvent(ev Event) {
 		}
 		s.write(s.r.event(e))
 	case Tool:
+		if _, known := s.toolPhase[e.ID]; !known {
+			s.final = finalMessage{}
+		}
 		s.toolActivity(e)
 		s.write(s.r.event(e))
 	case AgentState:
@@ -485,7 +495,7 @@ func (s *Session) startTurn(ctx context.Context, text string, turns chan turnRes
 		s.feed.resync()
 	}
 	s.toolPhase = nil
-	s.activity(Activity{Event: ActivityPrompt, Text: firstLine(text)})
+	s.activity(Activity{Event: ActivityPrompt, Text: firstLine(text), Turn: s.beginRecord(text)})
 	go func() {
 		res, err := s.Agent.Prompt(ctx, text)
 		turns <- turnResult{res: res, err: err}
@@ -507,18 +517,19 @@ func (s *Session) endTurn(t turnResult) {
 		res = TurnResult{Stop: StopFailed, Detail: t.err.Error()}
 	}
 	s.write(s.r.turnEnd(res))
+	summary := lastParagraph(s.reply.String())
 	endState := "done"
 	switch res.Stop {
-	case StopFailed, StopRefused:
+	case StopFailed, StopRefused, StopLimit:
 		endState = "errored"
 		s.report(endState, "", oneLine(firstOf(res.Detail, "turn "+res.Stop)), "")
 	case StopCancelled:
 		endState = "idle"
 		s.report(endState, "", "", "")
 	default:
-		s.report(endState, "", firstLine(s.reply.String()), "")
+		s.report(endState, "", summary, "")
 	}
-	end := Activity{Event: ActivityTurnEnd, Text: firstLine(s.reply.String()), State: endState}
+	end := Activity{Event: ActivityTurnEnd, Text: summary, State: endState, Turn: s.endRecord(res)}
 	if res.Stop != StopFinished {
 		end.Text = oneLine(firstOf(res.Detail, "turn "+res.Stop))
 	}
@@ -582,6 +593,40 @@ func (s *Session) activity(a Activity) {
 		a.State = "working"
 	}
 	s.feed.activity(a)
+}
+
+func (s *Session) appendReply(e Text) {
+	if e.clearsOther(s.replyID) {
+		return
+	}
+	const keep = 4096
+	if e.Replace || e.MessageID != s.replyID {
+		s.reply.Reset()
+		s.replyID = e.MessageID
+	}
+	if len(e.Text) >= keep {
+		s.reply.Reset()
+		e.Text = e.Text[len(e.Text)-keep:]
+	} else if s.reply.Len()+len(e.Text) > 2*keep {
+		tail := s.reply.String()[s.reply.Len()-keep:]
+		s.reply.Reset()
+		s.reply.WriteString(tail)
+	}
+	s.reply.WriteString(e.Text)
+}
+
+func lastParagraph(text string) string {
+	const width = 120
+	lines := strings.Split(strings.TrimSpace(clean(text)), "\n")
+	start := len(lines) - 1
+	for start > 0 && strings.TrimSpace(lines[start-1]) != "" {
+		start--
+	}
+	summary := oneLine(strings.Join(lines[start:], " "))
+	if w := ansi.StringWidth(summary); w > width {
+		return ansi.TruncateLeft(summary, w-width+3, "...")
+	}
+	return summary
 }
 
 func firstLine(s string) string {

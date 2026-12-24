@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -70,23 +71,72 @@ func runDaemonAppLauncher() int {
 		if err != nil {
 			return fail("read the environment file: %v", err)
 		}
-		err = syscall.Exec(target, argv, env)
-		return fail("start %s: %v", target, err)
+		code, err := superviseDaemon(target, argv, env)
+		if err != nil {
+			return fail("start %s: %v", target, err)
+		}
+		return code
 	}
 
 	if shell := os.Getenv("SHELL"); filepath.IsAbs(shell) {
+		var shellArgv []string
 		switch filepath.Base(shell) {
 		case "sh", "bash", "zsh", "dash", "ksh":
-			_ = syscall.Exec(shell, append([]string{shell, "-l", "-c", `exec "$0" "$@"`, target}, args...), os.Environ())
+			shellArgv = append([]string{shell, "-l", "-c", `exec "$0" "$@"`, target}, args...)
 		case "fish":
-			_ = syscall.Exec(shell, append([]string{shell, "-l", "-c", "exec $argv", target}, args...), os.Environ())
+			shellArgv = append([]string{shell, "-l", "-c", "exec $argv", target}, args...)
+		}
+		if shellArgv != nil {
+			if code, err := superviseDaemon(shell, shellArgv, os.Environ()); err == nil {
+				return code
+			}
 		}
 	}
 	env := os.Environ()
 	path := strings.Join([]string{filepath.Dir(target), "/opt/homebrew/bin", "/usr/local/bin", os.Getenv("PATH")}, ":")
 	env = append(env, "PATH="+path)
-	err = syscall.Exec(target, argv, env)
-	return fail("start %s: %v", target, err)
+	code, err := superviseDaemon(target, argv, env)
+	if err != nil {
+		return fail("start %s: %v", target, err)
+	}
+	return code
+}
+
+func superviseDaemon(path string, argv, env []string) (int, error) {
+	cmd := &exec.Cmd{
+		Path:        path,
+		Args:        argv,
+		Env:         env,
+		Stdout:      os.Stdout,
+		Stderr:      os.Stderr,
+		SysProcAttr: &syscall.SysProcAttr{Setsid: true},
+	}
+	sigs := make(chan os.Signal, 4)
+	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
+	defer signal.Stop(sigs)
+	if err := cmd.Start(); err != nil {
+		return 0, err
+	}
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		for {
+			select {
+			case sig := <-sigs:
+				_ = cmd.Process.Signal(sig)
+			case <-done:
+				return
+			}
+		}
+	}()
+	_ = cmd.Wait()
+	if code := cmd.ProcessState.ExitCode(); code >= 0 {
+		return code, nil
+	}
+	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 128 + int(ws.Signal()), nil
+	}
+	return 1, nil
 }
 
 func readDaemonAppEnvFile(path string) ([]string, error) {
@@ -130,12 +180,11 @@ func startDaemonThroughApp(daemonArgs []string) (bool, error) {
 		fmt.Fprintf(os.Stderr, "Could not start the daemon through %s: %v %s\nStarting it directly.\n", app, err, strings.TrimSpace(string(out)))
 		return false, nil
 	}
-	deadline := time.Now().Add(daemonStartTimeout)
-	for time.Now().Before(deadline) {
-		if session.IsDaemonRunning() {
-			return true, nil
-		}
-		time.Sleep(50 * time.Millisecond)
+	if running, err := session.WaitForDaemon(daemonStartTimeout); running {
+		return true, nil
+	} else if err != nil {
+		_ = os.Remove(envFile)
+		return true, err
 	}
 	_ = os.Remove(envFile)
 	return true, errors.New("the daemon did not start through " + app + " within " + daemonStartTimeout.String() +

@@ -56,7 +56,7 @@ func (a *App) runCommandEntry(c config.CommandBinding) {
 	}
 	pane := a.focusOf(s)
 	dir := a.workDir(pane)
-	name := s.Name
+	name := a.sessionName(s.ID)
 	label := c.Label()
 	line := strings.TrimSpace(c.Command)
 	fail := func(_ json.RawMessage, err error) {

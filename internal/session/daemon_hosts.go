@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -21,7 +20,7 @@ func (d *Daemon) startHostsWatch() {
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(d.configPath), 0o750); err != nil {
-		log.Printf("[FEDERATION] The daemon cannot watch the config file. A host change needs a restart: %v", err)
+		logPrintf("[FEDERATION] The daemon cannot watch the config file. A host change needs a restart: %v", err)
 		return
 	}
 	w, err := config.NewWatcherWithOptions(d.configPath, d.onConfigFileChanged, config.WatcherOptions{
@@ -29,7 +28,7 @@ func (d *Daemon) startHostsWatch() {
 		DeliverUnchanged:  true,
 	})
 	if err != nil {
-		log.Printf("[FEDERATION] The daemon cannot watch the config file. A host change needs a restart: %v", err)
+		logPrintf("[FEDERATION] The daemon cannot watch the config file. A host change needs a restart: %v", err)
 		return
 	}
 	d.federationMu.Lock()
@@ -60,7 +59,7 @@ func (d *Daemon) onConfigFileChanged(cfg *config.UserConfig, err error) {
 
 func (d *Daemon) onConfigReload(cfg *config.UserConfig, err error) {
 	if err != nil {
-		log.Printf("[FEDERATION] The config file has an error, so the hosts did not change: %v", err)
+		logPrintf("[FEDERATION] The config file has an error, so the hosts did not change: %v", err)
 		return
 	}
 	d.applyUserConfig(cfg, false)
@@ -103,7 +102,7 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	if !byPerson {
 		approvals, approvalsWait = narrowApprovalPolicy(d.approvalPolicy(), approvals)
 		if approvalsWait {
-			log.Printf("The new [agents.approvals.risk] gives panes more than before. The risk rules in force stay, and panes may not allow a risky call. The rest applies after tuios config apply from outside tuios, or a daemon restart.")
+			logPrintf("The new [agents.approvals.risk] gives panes more than before. The risk rules in force stay, and panes may not allow a risky call. The rest applies after tuios config apply from outside tuios, or a daemon restart.")
 		}
 	}
 	d.SetApprovalPolicy(approvals)
@@ -114,21 +113,33 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	wake := cfg.Agents.Mail.WakeOn()
 	if wake && !byPerson && !d.mailWake.on.Load() {
 		wake = false
-		log.Printf("[agents.mail] wake = true in the file waits for tuios config apply from outside tuios, or a daemon restart. The wake stays off.")
+		logPrintf("[agents.mail] wake = true in the file waits for tuios config apply from outside tuios, or a daemon restart. The wake stays off.")
 	}
 	d.SetMailWake(wake)
+	mailCommands := cfg.Agents.Mail.AllowCommandsOn()
+	if mailCommands && !byPerson && !d.mailCommands.Load() {
+		mailCommands = false
+		logPrintf("[agents.mail] allow_commands = true in the file waits for tuios config apply from outside tuios, or a daemon restart. New agents ask before they read their mail until then.")
+	}
+	d.mailCommands.Store(mailCommands)
 	archive := cfg.Agents.Mail.ArchiveOn()
 	if archive && !byPerson && !d.agents.archive.isOn() {
 		archive = false
-		log.Printf("[agents.mail] archive = true in the file waits for tuios config apply from outside tuios, or a daemon restart. The archive stays off.")
+		logPrintf("[agents.mail] archive = true in the file waits for tuios config apply from outside tuios, or a daemon restart. The archive stays off.")
 	}
 	d.SetMailArchive(archive)
 	toParent := cfg.Agents.Mail.QuestionsToParentOn()
 	if toParent && !byPerson && d.attention != nil && !d.attention.parentFirst.Load() {
 		toParent = false
-		log.Printf("[agents.mail] questions_to_parent = true in the file waits for tuios config apply from outside tuios, or a daemon restart. A child's question goes to the Inbox at once until then.")
+		logPrintf("[agents.mail] questions_to_parent = true in the file waits for tuios config apply from outside tuios, or a daemon restart. A child's question goes to the Inbox at once until then.")
 	}
 	d.SetChildQuestionsToParent(toParent)
+	news := cfg.Agents.Mail.NewsMode()
+	if !byPerson && newsRank(news) > d.newsRank.Load() {
+		logPrintf("[agents.mail] news = %q in the file waits for tuios config apply from outside tuios, or a daemon restart. The setting in force stays.", news)
+	} else {
+		d.SetAgentNews(news)
+	}
 	d.SetCheckpoints(cfg.Agents.Checkpoints)
 	d.SetAgentPresets(cfg.Agents.Presets)
 	d.setAgentMaxDepth(cfg.Agents.MaxDepth)
@@ -198,7 +209,7 @@ func (d *Daemon) reloadHosts(hosts []federation.Host) (waits bool) {
 	d.federationMu.Lock()
 	d.federationProblems = append(d.federationProblems, msg)
 	d.federationMu.Unlock()
-	log.Printf("[FEDERATION] %s", msg)
+	logPrintf("[FEDERATION] %s", msg)
 	return true
 }
 
@@ -271,7 +282,7 @@ func (d *Daemon) reloadLinkPolicies(next map[string]config.HostConfig) (waits bo
 		d.transfers.failRevoked()
 	}
 	if widened {
-		log.Printf("[FEDERATION] A link policy in config.toml gives another machine more than before. That part applies after tuios config apply from outside tuios, or a daemon restart.")
+		logPrintf("[FEDERATION] A link policy in config.toml gives another machine more than before. That part applies after tuios config apply from outside tuios, or a daemon restart.")
 	}
 	return widened
 }
@@ -358,10 +369,10 @@ func (d *Daemon) ApplyHosts(hosts []federation.Host) {
 		return
 	}
 	for _, p := range problems {
-		log.Printf("[FEDERATION] %v", p)
+		logPrintf("[FEDERATION] %v", p)
 	}
 	if change.Changed() {
-		log.Printf("[FEDERATION] The host table changed: %s", describeTableChange(change))
+		logPrintf("[FEDERATION] The host table changed: %s", describeTableChange(change))
 		d.broadcastHostsChanged(change, nil)
 	}
 }

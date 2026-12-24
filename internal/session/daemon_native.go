@@ -46,7 +46,7 @@ func (d *Daemon) executeDaemonCommandEnv(sess *Session, commandType string, args
 		if opts.Split == nil && opts.Workspace == 0 {
 			opts.Split = d.takePreselect(sess)
 		}
-		win, err := sess.AddDaemonWindowWith(opts, onExit)
+		win, err := d.startWindow(d.openerOf(opts.caller), sess, opts, onExit)
 		if err != nil {
 			return nil, err
 		}
@@ -255,6 +255,7 @@ func (d *Daemon) writeKeysToWindow(sess *Session, target, keys string, literal, 
 			return win, err
 		}
 	}
+	d.typedAt(win.ID, data)
 	_, err = pty.Write(data)
 	return win, err
 }
@@ -405,6 +406,9 @@ func windowStateToData(state *SessionState, idx int) map[string]any {
 	}
 	if w.Grants != nil {
 		info["grants"] = w.Grants
+	}
+	if w.LeadAnswers != nil {
+		info["lead_answers"] = w.LeadAnswers
 	}
 	return info
 }

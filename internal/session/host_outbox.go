@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/google/uuid"
 )
 
 const (
@@ -26,12 +26,13 @@ const (
 )
 
 type outboxEntry struct {
-	ID       uint64          `json:"id"`
-	Host     string          `json:"host"`
-	Session  string          `json:"session"`
-	To       string          `json:"to,omitempty"`
-	Params   json.RawMessage `json:"params"`
-	QueuedAt int64           `json:"queued_at"`
+	saveRequested bool
+	ID            uint64          `json:"id"`
+	Host          string          `json:"host"`
+	Session       string          `json:"session"`
+	To            string          `json:"to,omitempty"`
+	Params        json.RawMessage `json:"params"`
+	QueuedAt      int64           `json:"queued_at"`
 }
 
 type outboxFailure struct {
@@ -53,13 +54,16 @@ type hostOutbox struct {
 
 	mu       sync.Mutex
 	path     string
+	file     fileSaver
 	nextID   uint64
 	entries  []outboxEntry
 	failures map[string][]outboxFailure
+	paused   bool
 	flushing map[string]bool
 	retry    map[string]*time.Timer
 	backoff  map[string]time.Duration
 	failCall func(params json.RawMessage) error
+	upCall   func(host string) bool
 }
 
 func newHostOutbox(d *Daemon) *hostOutbox {
@@ -83,10 +87,30 @@ func (o *hostOutbox) call(host string, params json.RawMessage) (json.RawMessage,
 	}
 	ctx, cancel := context.WithTimeout(o.d.ctx, outboxDeliverBudget)
 	defer cancel()
-	return o.d.federation.Call(ctx, host, "send-agent-message", params)
+	raw, err := o.d.federation.Call(ctx, host, "send-agent-message", params)
+	var remote *federation.RemoteError
+	if errors.As(err, &remote) {
+		if remote.Code == ErrVerbBusy && remote.Message == deliveryPending {
+			return nil, errors.New(remote.Message)
+		}
+		if remote.Code == ErrVerbInvalidParams && remote.Message == "verb send-agent-message has no parameter delivery_id" {
+			var fields map[string]json.RawMessage
+			if jsonx.Unmarshal(params, &fields) == nil && fields["delivery_id"] != nil {
+				delete(fields, "delivery_id")
+				return o.d.federation.Call(ctx, host, "send-agent-message", fields)
+			}
+		}
+	}
+	return raw, err
 }
 
 func (o *hostOutbox) hostUp(host string) bool {
+	o.mu.Lock()
+	up := o.upCall
+	o.mu.Unlock()
+	if up != nil {
+		return up(host)
+	}
 	if o.d.federation == nil {
 		return false
 	}
@@ -118,7 +142,9 @@ func (o *hostOutbox) load(path string) {
 	o.mu.Lock()
 	o.path = path
 	o.nextID = max(o.nextID, f.NextID)
-	o.entries = append(o.entries, f.Entries...)
+	for _, e := range f.Entries {
+		o.entries = append(o.entries, e.withDeliveryID())
+	}
 	for host, fails := range f.Failures {
 		o.failures[host] = append(o.failures[host], fails...)
 	}
@@ -147,18 +173,17 @@ func (o *hostOutbox) hostsLocked() []string {
 	return out
 }
 
-func (o *hostOutbox) saveLocked() {
+func (o *hostOutbox) saveLocked() bool {
 	if o.path == "" {
-		return
+		return false
 	}
 	f := outboxFile{Version: 1, NextID: o.nextID, Entries: o.entries, Failures: o.failures}
 	data, err := jsonx.Marshal(f)
 	if err != nil {
-		return
+		return false
 	}
-	if err := atomicfile.WritePrivate(o.path, data, false); err != nil {
-		LogError("Failed to save the outbox: %v", err)
-	}
+	o.file.save(o.path, data)
+	return true
 }
 
 func (o *hostOutbox) enqueue(host, sessionName, to string, params json.RawMessage) (outboxEntry, int, *verbError) {
@@ -178,8 +203,9 @@ func (o *hostOutbox) enqueue(host, sessionName, to string, params json.RawMessag
 	}
 	o.nextID++
 	e := outboxEntry{ID: o.nextID, Host: host, Session: sessionName, To: to, Params: params, QueuedAt: time.Now().UnixNano()}
+	e = e.withDeliveryID()
 	o.entries = append(o.entries, e)
-	o.saveLocked()
+	e.saveRequested = o.saveLocked()
 	o.mu.Unlock()
 	o.noteAttention(host)
 	o.pushHost(host)
@@ -243,7 +269,7 @@ func (o *hostOutbox) kick(host string) {
 		t.Stop()
 		delete(o.retry, host)
 	}
-	if o.flushing[host] || !o.hasLocked(host) {
+	if o.paused || o.flushing[host] || !o.hasLocked(host) {
 		o.mu.Unlock()
 		return
 	}
@@ -293,10 +319,12 @@ func (o *hostOutbox) flush(host string) {
 			LogBasic("Queued message %d to %s was refused there: %v", next.ID, host, err)
 			o.remove(next.ID, &outboxFailure{Session: next.Session, To: next.To, Reason: err.Error(), At: time.Now().UnixNano()})
 		default:
-			up := o.hostUp(host)
 			o.mu.Lock()
 			delete(o.flushing, host)
-			if up && o.retry[host] == nil && o.d.ctx.Err() == nil {
+			o.mu.Unlock()
+			up := o.hostUp(host)
+			o.mu.Lock()
+			if up && !o.flushing[host] && o.hasLocked(host) && o.retry[host] == nil && o.d.ctx.Err() == nil {
 				wait := o.backoff[host]
 				if wait == 0 {
 					wait = outboxRetryMin
@@ -313,7 +341,6 @@ func (o *hostOutbox) flush(host string) {
 
 func (o *hostOutbox) remove(id uint64, failed *outboxFailure) {
 	o.mu.Lock()
-	defer o.mu.Unlock()
 	for i, e := range o.entries {
 		if e.ID != id {
 			continue
@@ -328,7 +355,11 @@ func (o *hostOutbox) remove(id uint64, failed *outboxFailure) {
 		}
 		break
 	}
-	o.saveLocked()
+	requested := o.saveLocked()
+	o.mu.Unlock()
+	if !requested || !o.file.savedBy(time.Now().Add(saveReplyWait)) {
+		LogError("The outbox still has an unsaved removal for message %d. Check the disk.", id)
+	}
 }
 
 func (o *hostOutbox) waitReason(host string) string {
@@ -385,6 +416,7 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 	if err := jsonx.Unmarshal(params, &fields); err != nil {
 		return nil, newVerbError(ErrVerbInvalidParams, "params: "+err.Error())
 	}
+	fields["delivery_id"] = mustJSON(uuid.NewString())
 	delete(fields, "host")
 	delete(fields, "human_nonce")
 	if self := linkSelfName(d.hostedPaneHostName()); self != "" {
@@ -425,10 +457,12 @@ func (d *Daemon) queueForHost(host, sessionName, to string, params []byte, why s
 		return nil, verr
 	}
 	LogBasic("Queued message %d for %s: %s", e.ID, host, why)
+	saved := e.saveRequested && d.outbox.file.savedBy(time.Now().Add(saveReplyWait))
 	if d.outbox.hostUp(host) {
 		d.outbox.kick(host)
 	}
-	return map[string]any{
+	res := map[string]any{
+		"saved":    saved,
 		"type":     "agent_message_queued",
 		"host":     host,
 		"session":  sessionName,
@@ -436,7 +470,11 @@ func (d *Daemon) queueForHost(host, sessionName, to string, params []byte, why s
 		"queued":   true,
 		"queue_id": e.ID,
 		"waiting":  waiting,
-	}, nil
+	}
+	if !saved {
+		res["warning"] = "TUIOS cannot confirm the save. A crash can lose the message. Keep a copy. Check with the recipient before you send it again."
+	}
+	return res, nil
 }
 
 func outboxSummary(host string, waiting int, fails []outboxFailure, why string) string {
@@ -460,4 +498,35 @@ func outboxSummary(host string, waiting int, fails []outboxFailure, why string) 
 		}
 	}
 	return s
+}
+
+func (o *hostOutbox) pause() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(o.flushing) != 0 {
+		return false
+	}
+	o.paused = true
+	return true
+}
+
+func (o *hostOutbox) resume() {
+	o.mu.Lock()
+	o.paused = false
+	hosts := o.hostsLocked()
+	o.mu.Unlock()
+	for _, h := range hosts {
+		if o.hostUp(h) {
+			o.kick(h)
+		}
+	}
+}
+
+func (e outboxEntry) withDeliveryID() outboxEntry {
+	var fields map[string]json.RawMessage
+	if jsonx.Unmarshal(e.Params, &fields) == nil && fields != nil && fields["delivery_id"] == nil {
+		fields["delivery_id"] = mustJSON("legacy-" + strconv.FormatInt(e.QueuedAt, 10) + "-" + strconv.FormatUint(e.ID, 10))
+		e.Params = mustJSON(fields)
+	}
+	return e
 }

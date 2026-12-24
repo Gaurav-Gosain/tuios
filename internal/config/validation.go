@@ -139,7 +139,8 @@ func ValidateConfig(cfg *UserConfig) *ValidationResult {
 	validateNotify(cfg, result)
 
 	registry := NewKeybindRegistry(cfg)
-	for _, c := range registry.Collisions() {
+	bindings := registry.Bindings()
+	for _, c := range registry.collisionsFrom(bindings) {
 		key := c.Press
 		actions := []string{c.Winner}
 		where := []string{c.Winner + " in " + c.WinnerSource.String()}
@@ -157,7 +158,7 @@ func ValidateConfig(cfg *UserConfig) *ValidationResult {
 			Message: fmt.Sprintf("%s runs %s. These never run: %s. The bindings are set here: %s. %s", key, actions[0], strings.Join(actions[1:], ", "), strings.Join(where, ", "), how),
 		})
 	}
-	for _, c := range registry.LeaderClashes() {
+	for _, c := range registry.leaderClashesFrom(bindings) {
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field: "keybindings",
 			Key:   c.Press,
@@ -352,6 +353,13 @@ func validateAppearance(cfg *UserConfig, result *ValidationResult) {
 			Field:   "appearance.sidebar",
 			Key:     "agent_rest_fold",
 			Message: fmt.Sprintf("'%s' is not a duration such as 1h, or off. tuios reads it as 1h", cfg.Appearance.Sidebar.AgentRestFold),
+		})
+	}
+	if err := checkDoneHold(cfg.Appearance.Sidebar.DoneHold); err != nil {
+		result.Warnings = append(result.Warnings, ValidationError{
+			Field:   "appearance.sidebar",
+			Key:     "done_hold",
+			Message: err.Error() + ". tuios reads it as off",
 		})
 	}
 	validateSidebarSubagents(cfg.Appearance.Sidebar, result)

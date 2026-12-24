@@ -23,6 +23,14 @@
       {
         "name": "hold",
         "description": "The hold: name, reason, holder (the window id of the holder pane), holder_name, holder_session, holder_host (a linked machine), holder_plugin, holder_pid, label (the holder in words), taken_at and expires_at (Unix nanoseconds, expires_at omitted for no ttl)."
+      },
+      {
+        "name": "saved",
+        "description": "Only sent as false: the daemon could not write the change to its file, so a crash can lose it."
+      },
+      {
+        "name": "warning",
+        "description": "Says so in words, with saved false."
       }
     ],
     "examples": [

@@ -145,7 +145,7 @@ func (m *OS) applyMermaidPic(msg mermaidPicMsg) tea.Cmd {
 	if m.quickLook.open {
 		m.quickLook.mdNeed = true
 	}
-	return tea.Batch(m.threadPicPrepare(p.ti), m.quickLookMDImagesCmd())
+	return batchCmds(m.threadPicPrepare(p.ti), m.quickLookMDImagesCmd())
 }
 
 func (m *OS) threadPicPrepare(ti *ckThreadImage) tea.Cmd {

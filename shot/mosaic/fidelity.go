@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"sync"
 )
 
 // Fidelity says how much of a picture's shape survives in its cells: the
@@ -103,13 +104,13 @@ func colorLightness(c color.RGBA) float64 {
 }
 
 func coverage(glyph string) float64 {
-	if f, ok := glyphCoverage[glyph]; ok {
+	if f, ok := glyphCoverageOnce()[glyph]; ok {
 		return f
 	}
 	return 0
 }
 
-var glyphCoverage = func() map[string]float64 {
+var glyphCoverageOnce = sync.OnceValue(func() map[string]float64 {
 	m := map[string]float64{}
 	for k := Half; k <= Octant; k++ {
 		gx, gy := k.grid()
@@ -125,7 +126,7 @@ var glyphCoverage = func() map[string]float64 {
 		}
 	}
 	return m
-}()
+})
 
 // MinFidelity is the Fidelity under which a picture drawn at sixteen colours
 // is not shown, and the image box is drawn instead.

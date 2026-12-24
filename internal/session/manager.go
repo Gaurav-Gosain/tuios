@@ -1,8 +1,8 @@
 package session
 
 import (
+	"context"
 	"fmt"
-	"log"
 	"os"
 	"runtime"
 	"sort"
@@ -15,7 +15,23 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/google/uuid"
+	"golang.org/x/sync/semaphore"
 )
+
+const paneLifeSlots = 1 << 32
+
+type paneLifetime struct{ slots *semaphore.Weighted }
+
+func (p *paneLifetime) RLock()        { _ = p.slots.Acquire(context.Background(), 1) }
+func (p *paneLifetime) RUnlock()      { p.slots.Release(1) }
+func (p *paneLifetime) TryLock() bool { return p.slots.TryAcquire(paneLifeSlots) }
+func (p *paneLifetime) Unlock()       { p.slots.Release(paneLifeSlots) }
+
+func (p *paneLifetime) lockForUpgrade() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	return p.slots.Acquire(ctx, paneLifeSlots) == nil
+}
 
 // Manager manages all persistent sessions for a user.
 // It handles session creation, lookup, and lifecycle management.
@@ -52,7 +68,8 @@ type Manager struct {
 	askpassAgentsOn     atomic.Pointer[func() bool]
 	paneTokenKey        []byte
 	grants              *paneGrantTable
-	paneLife            sync.RWMutex
+	rights              rightsClock
+	paneLife            paneLifetime
 	warm                *warmPool
 
 	onCreate func(*Session)
@@ -80,7 +97,8 @@ func (m *Manager) SetSessionHooks(onCreate, onDelete func(*Session)) {
 
 // NewManager creates a new session manager.
 func NewManager() *Manager {
-	return &Manager{
+	m := &Manager{
+		paneLife:     paneLifetime{slots: semaphore.NewWeighted(paneLifeSlots)},
 		sessions:     make(map[string]*Session),
 		byID:         make(map[string]*Session),
 		aliases:      make(map[string]string),
@@ -89,6 +107,8 @@ func NewManager() *Manager {
 		grants:       newPaneGrantTable(),
 		warm:         newWarmPool(),
 	}
+	m.grants.rights = &m.rights
+	return m
 }
 
 // SetWarmShells sets how many started shells each recent request key keeps
@@ -98,7 +118,7 @@ func (m *Manager) SetWarmShells(n int) {
 		if dir, err := warmDirFor(m.SocketPath()); err == nil {
 			m.warm.setDir(dir)
 		} else {
-			log.Printf("Warm shells are off: %v", err)
+			logPrintf("Warm shells are off: %v", err)
 			n = 0
 		}
 	}
@@ -547,6 +567,9 @@ func (m *Manager) RenameSession(old, newName string) (*Session, error) {
 		st.DisplayName = ""
 		return nil
 	})
+	if onRename != nil {
+		onRename(sess, old)
+	}
 
 	for _, s := range others {
 		if wt := s.Worktree(); wt != nil && wt.LaunchedFrom == old {
@@ -566,10 +589,7 @@ func (m *Manager) RenameSession(old, newName string) (*Session, error) {
 	}
 	moveHistory(old, newName)
 	RemoveResurrectionState(old)
-
-	if onRename != nil {
-		onRename(sess, old)
-	}
+	m.rights.bump()
 	return sess, nil
 }
 
@@ -608,6 +628,7 @@ func (m *Manager) DeleteSession(name string) error {
 	if onDelete != nil {
 		onDelete(session)
 	}
+	m.rights.bump()
 
 	session.discardHistory.Store(true)
 	session.Stop()

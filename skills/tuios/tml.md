@@ -17,7 +17,8 @@ status boards and yes/no questions.
    A component that holds nothing takes its text in attributes:
    `<stat label="Passed" value="{state.passed}"/>`.
 4. Actions run on a key or a click: `set('state.x', v)` and `toggle('state.x')`
-   change the state; `emit('name', v)` tells you; `close(v)` ends the surface
+   change the state; `add('state.x', 'text', v)` and `remove('state.x', 'done')`
+   change a list; `emit('name', v)` tells you; `close(v)` ends the surface
    with a value; `copy(v)` copies; `pane('send-text', state.run)` acts on a
    pane, with `state.run` = `{"window": "build", "text": "make\n"}` (also
    `focus` and `new-window`). Expressions have no object literals, so the
@@ -64,7 +65,7 @@ A field is a component with `name*`. Every field also takes bind=path disabled l
 
 Root:
 
-- `tml` accent on-key state title version*: holds components
+- `tml` accent keep on-key state title version*: holds components
 
 Layout:
 
@@ -92,7 +93,7 @@ Inside text:
 
 Data:
 
-- `data` bind*=path cmd* every format=json|lines|csv|text
+- `data` bind*=path cmd every file format=json|lines|csv|text
 - `column` align=left|center|right field* format sort title
 - `item` k* role v
 - `kv`: holds `item`

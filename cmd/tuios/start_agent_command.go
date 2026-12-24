@@ -1,24 +1,29 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/spf13/cobra"
 )
 
 func newStartAgentCommand() *cobra.Command {
 	var sessionName, name, cwd, repo, prompt, protocol, task, parent, preset string
-	var model, effort, permissionMode string
+	var model, effort, permissionMode, news string
 	var env, grants []string
 	var workspace, readyTimeout int
-	var focus, clone, jsonOutput, printID, noWait bool
+	var focus, clone, jsonOutput, printID, noWait, lowMemory bool
 	cmd := &cobra.Command{
 		Use:   "start-agent [agent] [-- args...]",
 		Short: "Start an agent in a new pane and return once it is ready",
@@ -75,6 +80,12 @@ parent. --parent names the parent for a script that runs outside the parent's
 pane, by its window id. A pane may name itself or a pane it could type into.
 You may name any agent pane. A chain stops at 8 agents, or earlier when
 agents.max_depth sets a lower cap.
+
+That agent gets one mail from tuios when the new agent finishes a turn, stops
+on an error or a limit, sends no report for [agents] silent_after, or ends.
+--news root tells the first agent of the chain too, and --news off tells none.
+An agent on another machine mails its news over the link, when that machine has
+this one in its [hosts] table.
 
 --model, --effort and --permission-mode pass the harness's own flags for
 them, as its manifest names them ([launch]): for Claude Code, --model,
@@ -152,7 +163,7 @@ the id printed when the agent is not ready, and the command exits non-zero.`,
 				session: sessionName, agent: positional[0], args: extra, name: name, cwd: cwd, repo: repo, prompt: prompt, protocol: protocol,
 				env: callerEnv, explicitEnv: len(env) > 0, workspace: workspace, readyTimeout: readyTimeout, focus: focus, clone: clone,
 				grants: grants, task: task, parent: parent, model: model, effort: effort, permissionMode: permissionMode,
-				preset: preset, printID: printID, noWait: noWait,
+				preset: preset, printID: printID, noWait: noWait, lowMemory: lowMemory, news: news,
 			}, jsonOutput)
 		},
 	}
@@ -165,6 +176,8 @@ the id printed when the agent is not ready, and the command exits non-zero.`,
 	cmd.Flags().BoolVar(&focus, "focus", false, "Focus the new pane")
 	cmd.Flags().StringVar(&prompt, "prompt", "", "A first prompt, typed once the agent is ready")
 	cmd.Flags().StringVar(&parent, "parent", "", "The agent pane the new agent reports to, by window id (default: the agent pane this runs in)")
+	cmd.Flags().StringVar(&news, "news", "", "Who gets mail when the agent finishes, stops, goes silent or ends: parent, root (also the first agent of the chain) or off (default: [agents.mail] news)")
+	_ = cmd.RegisterFlagCompletionFunc("news", cobra.FixedCompletions(config.AgentNewsModes, cobra.ShellCompDirectiveNoFileComp))
 	cmd.Flags().StringVar(&model, "model", "", "The model, passed with the harness's own model flag")
 	cmd.Flags().StringVar(&effort, "effort", "", "The effort, one the harness lists, such as low, medium or high")
 	cmd.Flags().StringVar(&permissionMode, "permission-mode", "", "The permission mode, one the harness lists, such as plan or acceptEdits")
@@ -176,6 +189,8 @@ the id printed when the agent is not ready, and the command exits non-zero.`,
 	cmd.Flags().StringSliceVar(&grants, "grants", nil, "What the agent may do through tuios, comma separated: read, write, mail, fan, files, task, respond, admin, or none (default: [agents.permissions], or the calling pane's own)")
 	cmd.Flags().StringVar(&preset, "preset", "", "Start from [agents.presets.NAME] of your config. Then you can leave out the agent")
 	cmd.Flags().BoolVar(&printID, "print-id", false, "Print only the new pane's full id")
+	cmd.Flags().BoolVar(&lowMemory, "low-memory", false, lowMemoryHelp)
+	cmd.Flags().BoolVar(&lowMemory, "force", false, "Start the agent even when memory is low")
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "Return once the agent has started, without waiting for it to be ready; --prompt is typed once it is")
 	addJSONFlag(cmd, &jsonOutput)
 	_ = cmd.RegisterFlagCompletionFunc("grants", completeGrantNames)
@@ -196,8 +211,11 @@ type startAgentOptions struct {
 	grants                                  []string
 	preset                                  string
 	printID                                 bool
-	noWait                                  bool
+	noWait, lowMemory                       bool
+	news                                    string
 }
+
+const lowMemoryHelp = "Start the agent although memory is low. An agent that starts another is refused then without this"
 
 func startAgentEnv(o startAgentOptions, host string) map[string]string {
 	if host != "" && !o.explicitEnv {
@@ -293,7 +311,16 @@ func runStartAgent(o startAgentOptions, jsonOutput bool) error {
 	if wait <= 0 {
 		wait = 120000
 	}
+	if lead := linkLeadParams(t.host); lead != nil {
+		params["link_lead"] = lead
+	}
 	raw, err := t.client.CallWithTimeout("start-agent", params, time.Duration(wait)*time.Millisecond+5*time.Minute)
+	oldNote := ""
+	if call, ok := errors.AsType[*session.VerbCallError](err); ok && call.Code == session.ErrVerbInvalidParams && call.Hint != nil && call.Hint.Param == "link_lead" && strings.Contains(call.Message, "has no parameter") {
+		delete(params, "link_lead")
+		oldNote = "The tuios on " + t.host + " is too old to send news of this agent. Wait for it with tuios wait-for agent-state."
+		raw, err = t.client.CallWithTimeout("start-agent", params, time.Duration(wait)*time.Millisecond+5*time.Minute)
+	}
 	if err != nil {
 		return reportVerbError(explainHostedVerb(t, "start-agent", err), jsonOutput)
 	}
@@ -322,6 +349,7 @@ func runStartAgent(o startAgentOptions, jsonOutput bool) error {
 			Window string `json:"window"`
 		} `json:"parent"`
 		TaskNote string `json:"task_note"`
+		NewsNote string `json:"news_note"`
 		PathFrom string `json:"path_from"`
 		Outcome  string `json:"outcome"`
 	}
@@ -330,6 +358,9 @@ func runStartAgent(o startAgentOptions, jsonOutput bool) error {
 	}
 	if !jsonOutput && res.PathFrom == "daemon" && params["env"] != nil {
 		fmt.Fprintln(os.Stderr, "The agent is not on this command's PATH. It was found on the PATH the daemon gives new panes, and runs with that PATH.")
+	}
+	if note := cmp.Or(res.NewsNote, oldNote); note != "" {
+		fmt.Fprintln(os.Stderr, plainLine(note))
 	}
 	switch {
 	case jsonOutput:
@@ -391,10 +422,28 @@ func runStartAgent(o startAgentOptions, jsonOutput bool) error {
 	return nil
 }
 
+func linkLeadParams(host string) map[string]any {
+	pane := os.Getenv(envvars.PaneID)
+	if host == "" || pane == "" {
+		return nil
+	}
+	var own struct {
+		Session string `json:"session"`
+		Window  string `json:"window_id"`
+		State   string `json:"state"`
+	}
+	err := localVerbInto("get-agent-state", map[string]any{"session": os.Getenv(envvars.Session), "window": pane}, 5*time.Second, false, &own)
+	own.Session = cmp.Or(own.Session, os.Getenv(envvars.Session))
+	if err != nil || own.Window == "" || own.State == "" || own.State == "none" {
+		return nil
+	}
+	return map[string]any{"session": own.Session, "window": own.Window, "as": host}
+}
+
 func startAgentParams(o startAgentOptions, host string) map[string]any {
 	params := map[string]any{}
 	for k, v := range map[string]string{"agent": o.agent, "name": o.name, "prompt": o.prompt, "protocol": o.protocol, "task": o.task, "parent": o.parent,
-		"model": o.model, "effort": o.effort, "permission_mode": o.permissionMode} {
+		"model": o.model, "effort": o.effort, "permission_mode": o.permissionMode, "news": o.news} {
 		if v != "" {
 			params[k] = v
 		}
@@ -410,6 +459,9 @@ func startAgentParams(o startAgentOptions, host string) map[string]any {
 	}
 	if o.noWait {
 		params["no_wait"] = true
+	}
+	if o.lowMemory {
+		params["low_memory"] = true
 	}
 	if o.readyTimeout > 0 {
 		params["ready_timeout"] = o.readyTimeout

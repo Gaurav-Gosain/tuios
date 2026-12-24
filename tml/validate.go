@@ -133,7 +133,7 @@ func (v *validator) run() {
 		}
 	}
 	sc := scope{roots: map[string]bool{"state": true, "view": true}}
-	v.node(root, "", nil, sc, 1)
+	v.node(root, nil, nil, sc, 1)
 	for _, r := range v.tabRefs {
 		ptr, ok := v.ids[r.id]
 		if !ok || v.doc.At(ptr) == nil || v.doc.At(ptr).Type != "tab" {
@@ -157,11 +157,46 @@ func (v *validator) tabIDs() []string {
 	return out
 }
 
-func childPointer(ptr string, c *Node, i int) string {
-	if c.src > 0 {
-		i = c.src - 1
+type ptrPath struct {
+	parent *ptrPath
+	idx    int
+}
+
+func (p *ptrPath) node() string {
+	if p == nil {
+		return ""
 	}
-	return ptr + "/children/" + strconv.Itoa(i)
+	var idxs [36]int
+	n := 0
+	for cur := p; cur != nil; cur = cur.parent {
+		idxs[n] = cur.idx
+		n++
+	}
+	var b strings.Builder
+	b.Grow(n * 12)
+	for i := n - 1; i >= 0; i-- {
+		b.WriteString("/children/")
+		b.WriteString(strconv.Itoa(idxs[i]))
+	}
+	return b.String()
+}
+
+func (p *ptrPath) attr(name string) string {
+	return p.node() + "/" + escapePointer(name)
+}
+
+func (p *ptrPath) at(attrName string) string {
+	if attrName == "" {
+		return p.node()
+	}
+	return p.attr(attrName)
+}
+
+func childIndex(c *Node, i int) int {
+	if c.src > 0 {
+		return c.src - 1
+	}
+	return i
 }
 
 func candidates(parent *Component) []string {
@@ -177,28 +212,28 @@ func candidates(parent *Component) []string {
 	return out
 }
 
-func (v *validator) node(n *Node, ptr string, parent *Component, sc scope, depth int) {
+func (v *validator) node(n *Node, path *ptrPath, parent *Component, sc scope, depth int) {
 	v.nodes++
 	if v.nodes == v.lim.Nodes+1 {
-		v.add(Problem{At: ptr, Code: CodeLimit, Message: fmt.Sprintf("The document has more than %d nodes.", v.lim.Nodes)}, n.Pos)
+		v.add(Problem{At: path.node(), Code: CodeLimit, Message: fmt.Sprintf("The document has more than %d nodes.", v.lim.Nodes)}, n.Pos)
 	}
 	if depth == v.lim.Depth+1 {
-		v.add(Problem{At: ptr, Code: CodeLimit, Message: fmt.Sprintf("The document nests deeper than %d levels.", v.lim.Depth)}, n.Pos)
+		v.add(Problem{At: path.node(), Code: CodeLimit, Message: fmt.Sprintf("The document nests deeper than %d levels.", v.lim.Depth)}, n.Pos)
 		return
 	}
 	if n.IsText() {
 		if parent == nil || parent.Content != ContentRaw {
-			v.text(n, ptr, sc)
+			v.text(n, path, sc)
 		}
 		return
 	}
 	if n.Type == "state" {
-		v.add(Problem{At: ptr, Code: CodeMisplacedState, Message: "state belongs on the tml root only."}, n.Pos)
+		v.add(Problem{At: path.node(), Code: CodeMisplacedState, Message: "state belongs on the tml root only."}, n.Pos)
 		return
 	}
 	comp := lookup(n.Type)
 	if comp == nil && v.room(SevError) {
-		p := Problem{At: ptr, Code: CodeUnknownComponent, Message: fmt.Sprintf("<%s> is not a TML component.", n.Type)}
+		p := Problem{At: path.node(), Code: CodeUnknownComponent, Message: fmt.Sprintf("<%s> is not a TML component.", n.Type)}
 		legal := candidates(parent)
 		if a := componentAlias(strings.ToLower(n.Type)); a != "" && slices.Contains(legal, a) {
 			p.DidYouMean = a
@@ -214,6 +249,7 @@ func (v *validator) node(n *Node, ptr string, parent *Component, sc scope, depth
 	}
 
 	if id := n.ID(); id != "" {
+		ptr := path.node()
 		if prev, dup := v.ids[id]; dup {
 			v.add(Problem{At: ptr + "/id", Code: CodeDuplicateID, Message: fmt.Sprintf("The id %q is also used at %s. Each id names one node.", id, pointerOrRoot(prev))}, n.Pos)
 		} else {
@@ -229,7 +265,7 @@ func (v *validator) node(n *Node, ptr string, parent *Component, sc scope, depth
 		nodeScope = nodeScope.form()
 	}
 	if comp != nil {
-		v.attrs(n, comp, ptr, nodeScope)
+		v.attrs(n, comp, path, nodeScope)
 	}
 
 	childScope := nodeScope
@@ -246,10 +282,10 @@ func (v *validator) node(n *Node, ptr string, parent *Component, sc scope, depth
 	}
 	count := 0
 	for i, c := range n.Children {
-		cptr := childPointer(ptr, c, i)
+		cpath := ptrPath{parent: path, idx: childIndex(c, i)}
 		if c.IsText() {
 			if comp != nil && content != ContentInline && content != ContentRaw {
-				v.add(Problem{At: cptr, Code: CodeTextNotAllowed, Message: fmt.Sprintf("<%s> holds components, not text. Put the text in <text>.", n.Type), DidYouMean: "text"}, c.Pos)
+				v.add(Problem{At: cpath.node(), Code: CodeTextNotAllowed, Message: fmt.Sprintf("<%s> holds components, not text. Put the text in <text>.", n.Type), DidYouMean: "text"}, c.Pos)
 			}
 		} else {
 			count++
@@ -258,21 +294,21 @@ func (v *validator) node(n *Node, ptr string, parent *Component, sc scope, depth
 				if content == ContentNone || content == ContentRaw {
 					msg = fmt.Sprintf("<%s> holds no components.", n.Type)
 				}
-				v.add(Problem{At: cptr, Code: CodeBadChild, Message: msg, Accepted: comp.accepted()}, c.Pos)
+				v.add(Problem{At: cpath.node(), Code: CodeBadChild, Message: msg, Accepted: comp.accepted()}, c.Pos)
 			}
 		}
 		next := childScope
 		if n.Type == "table" && c.Type == "column" {
 			next = childScope.with("value").with("row")
 		}
-		v.node(c, cptr, comp, next, depth+1)
+		v.node(c, &cpath, comp, next, depth+1)
 	}
 	if comp != nil {
 		if comp.MinChildren > 0 && count < comp.MinChildren {
-			v.add(Problem{At: ptr, Code: CodeChildCount, Message: fmt.Sprintf("<%s> needs at least %d %s.", n.Type, comp.MinChildren, childWord(comp)), Accepted: comp.accepted()}, n.Pos)
+			v.add(Problem{At: path.node(), Code: CodeChildCount, Message: fmt.Sprintf("<%s> needs at least %d %s.", n.Type, comp.MinChildren, childWord(comp)), Accepted: comp.accepted()}, n.Pos)
 		}
 		if comp.MaxChildren > 0 && count > comp.MaxChildren {
-			v.add(Problem{At: ptr, Code: CodeChildCount, Message: fmt.Sprintf("<%s> holds at most %d %s.", n.Type, comp.MaxChildren, childWord(comp))}, n.Pos)
+			v.add(Problem{At: path.node(), Code: CodeChildCount, Message: fmt.Sprintf("<%s> holds at most %d %s.", n.Type, comp.MaxChildren, childWord(comp))}, n.Pos)
 		}
 	}
 }
@@ -308,18 +344,18 @@ func (s scope) names() []string {
 	return out
 }
 
-func (v *validator) text(n *Node, ptr string, sc scope) {
+func (v *validator) text(n *Node, path *ptrPath, sc scope) {
 	if !strings.Contains(n.Text, "{") && !strings.Contains(n.Text, "}") {
 		return
 	}
 	t, err := ParseTemplate(n.Text)
 	if err != nil {
 		te := err.(*TemplateError)
-		v.add(Problem{At: ptr, Code: CodeBadExpression, Message: fmt.Sprintf("The binding in this text does not parse: %s Write {{ for a literal {.", sentence(te.Message))}, n.Pos)
+		v.add(Problem{At: path.node(), Code: CodeBadExpression, Message: fmt.Sprintf("The binding in this text does not parse: %s Write {{ for a literal {.", sentence(te.Message))}, n.Pos)
 		return
 	}
 	for _, e := range t.Exprs() {
-		v.expr(e, ptr, n.Pos, sc)
+		v.expr(e, path, "", n.Pos, sc)
 	}
 }
 
@@ -333,29 +369,67 @@ func sentence(s string) string {
 	return s
 }
 
-func (v *validator) expr(e *Expr, at string, pos Pos, sc scope) {
-	rs := map[string]int{}
-	roots(e.root, rs)
-	names := make([]string, 0, len(rs))
-	for name := range rs {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		if !sc.roots[name] {
-			p := Problem{At: at, Code: CodeUnknownRoot, Message: fmt.Sprintf("%s is not a name here. A path starts with one of: %s.", name, strings.Join(sc.names(), ", ")),
-				DidYouMean: suggest(name, sc.names()), Accepted: sc.names()}
-			if name == "form" {
-				p.Message = "form is only known inside a <form>."
+func allRootsKnown(n exprNode, known map[string]bool) bool {
+	switch x := n.(type) {
+	case *pathNode:
+		return known[x.name]
+	case *memberNode:
+		return allRootsKnown(x.x, known)
+	case *indexNode:
+		return allRootsKnown(x.x, known) && allRootsKnown(x.idx, known)
+	case *unaryNode:
+		return allRootsKnown(x.x, known)
+	case *binaryNode:
+		return allRootsKnown(x.l, known) && allRootsKnown(x.r, known)
+	case *condNode:
+		return allRootsKnown(x.c, known) && allRootsKnown(x.a, known) && allRootsKnown(x.b, known)
+	case *callNode:
+		for _, a := range x.args {
+			if !allRootsKnown(a, known) {
+				return false
 			}
-			v.add(p, pos)
+		}
+	case *arrayNode:
+		for _, e := range x.elems {
+			if !allRootsKnown(e, known) {
+				return false
+			}
+		}
+	case *objectNode:
+		for _, v := range x.vals {
+			if !allRootsKnown(v, known) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (v *validator) expr(e *Expr, path *ptrPath, attrName string, pos Pos, sc scope) {
+	if !allRootsKnown(e.root, sc.roots) {
+		rs := map[string]int{}
+		roots(e.root, rs)
+		names := make([]string, 0, len(rs))
+		for name := range rs {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			if !sc.roots[name] {
+				p := Problem{At: path.at(attrName), Code: CodeUnknownRoot, Message: fmt.Sprintf("%s is not a name here. A path starts with one of: %s.", name, strings.Join(sc.names(), ", ")),
+					DidYouMean: suggest(name, sc.names()), Accepted: sc.names()}
+				if name == "form" {
+					p.Message = "form is only known inside a <form>."
+				}
+				v.add(p, pos)
+			}
 		}
 	}
 	calls(e.root, func(c *callNode) {
 		if isFunc(c.name) {
 			return
 		}
-		p := Problem{At: at, Code: CodeUnknownFunction, Message: fmt.Sprintf("%s is not a function.", c.name), Accepted: Funcs()}
+		p := Problem{At: path.at(attrName), Code: CodeUnknownFunction, Message: fmt.Sprintf("%s is not a function.", c.name), Accepted: Funcs()}
 		if _, isAction := findAction(c.name); isAction {
 			p.Message = fmt.Sprintf("%s is an action. Use it in an on-* attribute, such as on-press.", c.name)
 		} else if alias := funcAlias(strings.ToLower(c.name)); alias != "" {
@@ -372,13 +446,18 @@ func (v *validator) expr(e *Expr, at string, pos Pos, sc scope) {
 		if d.Root != "state" || d.Path == "" {
 			continue
 		}
+		if seg := d.Path[1:]; !strings.ContainsAny(seg, "/~") {
+			if _, ok := v.state[seg]; ok {
+				continue
+			}
+		}
 		toks, _ := splitPointer(d.Path)
 		if _, err := get(v.state, toks); err == nil {
 			continue
 		}
 		avail := v.available(toks)
 		want := pointerToPath(d.Path)
-		v.add(Problem{At: at, Code: CodeBindingMissing, Severity: SevWarning,
+		v.add(Problem{At: path.at(attrName), Code: CodeBindingMissing, Severity: SevWarning,
 			Message:    fmt.Sprintf("{%s} reads a path the state does not have.", want),
 			DidYouMean: suggestPath(want, avail), Available: avail}, pos)
 	}
@@ -581,29 +660,29 @@ func looksLikeColor(s string) bool {
 	return isHexColor(l) || strings.HasPrefix(l, "rgb(") || strings.HasPrefix(l, "rgba(") || strings.HasPrefix(l, "hsl(")
 }
 
-func (v *validator) attrs(n *Node, comp *Component, ptr string, sc scope) {
+func (v *validator) attrs(n *Node, comp *Component, path *ptrPath, sc scope) {
 	for _, a := range n.Attrs {
-		at := ptr + "/" + escapePointer(a.Name)
 		if a.Name == "state" && n.Type == "tml" {
 			continue
 		}
 		spec, ok := comp.Spec(a.Name)
 		if !ok {
-			v.unknownAttr(n, comp, a, at)
+			v.unknownAttr(n, comp, a, path.attr(a.Name))
 			continue
 		}
-		v.value(n, a, spec, at, sc)
+		v.value(n, a, spec, path, sc)
 	}
-	var missing []string
-	for _, name := range comp.AttrNames() {
-		spec, _ := comp.Spec(name)
-		if _, has := n.Attr(name); spec.Required && !has {
-			missing = append(missing, name)
+	if n.Type == "data" && (n.AttrString("cmd") == "") == (n.AttrString("file") == "") {
+		v.add(Problem{At: path.node(), Code: CodeMissingAttribute, Message: "<data> needs one source. Give file or cmd.", Accepted: []string{"file", "cmd"}}, n.Pos)
+	}
+	for i := range comp.Attrs {
+		spec := &comp.Attrs[i]
+		if !spec.Required {
+			continue
 		}
-	}
-	for _, name := range missing {
-		spec, _ := comp.Spec(name)
-		v.add(Problem{At: ptr, Code: CodeMissingAttribute, Message: fmt.Sprintf("<%s> needs the %s attribute. %s", n.Type, name, spec.Doc), Accepted: []string{name}}, n.Pos)
+		if _, has := n.Attr(spec.Name); !has {
+			v.add(Problem{At: path.node(), Code: CodeMissingAttribute, Message: fmt.Sprintf("<%s> needs the %s attribute. %s", n.Type, spec.Name, spec.Doc), Accepted: []string{spec.Name}}, n.Pos)
+		}
 	}
 }
 
@@ -636,22 +715,61 @@ func (v *validator) bad(a Attr, at, format string, args ...any) {
 	v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf(format, args...)}, a.Pos)
 }
 
-func (v *validator) value(n *Node, a Attr, spec AttrSpec, at string, sc scope) {
+func isExprIdent(s string) bool {
+	if s == "" || !isLetter(s[0]) {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		if !isLetter(s[i]) && !isDigit(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func (v *validator) validateSimpleBinding(text string, sc scope) bool {
+	if len(text) < 4 || text[0] != '{' || text[len(text)-1] != '}' {
+		return false
+	}
+	inner := text[1 : len(text)-1]
+	dot := strings.IndexByte(inner, '.')
+	if dot <= 0 || dot == len(inner)-1 {
+		return false
+	}
+	root, field := inner[:dot], inner[dot+1:]
+	if root == "true" || root == "false" || root == "null" {
+		return false
+	}
+	if !isExprIdent(root) || !isExprIdent(field) || !sc.roots[root] {
+		return false
+	}
+	if root == "state" && v.state != nil && !v.opts.NoStateCheck {
+		if _, ok := v.state[field]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func (v *validator) value(n *Node, a Attr, spec AttrSpec, path *ptrPath, sc scope) {
 	val := a.Value
 	text := val.Text()
 	if spec.Bind && val.Kind == KindString && strings.ContainsAny(text, "{}") {
+		if v.validateSimpleBinding(text, sc) {
+			return
+		}
 		t, err := ParseTemplate(text)
 		if err != nil {
 			te := err.(*TemplateError)
-			v.add(Problem{At: at, Code: CodeBadExpression, Message: fmt.Sprintf("The binding in %s does not parse: %s Write {{ for a literal {.", a.Name, sentence(te.Message))}, a.Pos)
+			v.add(Problem{At: path.attr(a.Name), Code: CodeBadExpression, Message: fmt.Sprintf("The binding in %s does not parse: %s Write {{ for a literal {.", a.Name, sentence(te.Message))}, a.Pos)
 			return
 		}
 		for _, e := range t.Exprs() {
-			v.expr(e, at, a.Pos, sc)
+			v.expr(e, path, a.Name, a.Pos, sc)
 		}
 		if t.HasExpr() {
 			if spec.Type != TString && len(t.parts) != 1 {
-				v.bad(a, at, "%s takes a %s or one binding such as {state.x}, not text around a binding.", a.Name, spec.Type)
+				v.bad(a, path.attr(a.Name), "%s takes a %s or one binding such as {state.x}, not text around a binding.", a.Name, spec.Type)
 			}
 			return
 		}
@@ -661,42 +779,42 @@ func (v *validator) value(n *Node, a Attr, spec AttrSpec, at string, sc scope) {
 	case TInt, TNumber:
 		f, ok := val.Float()
 		if !ok {
-			v.bad(a, at, "%s must be a number, not %q.", a.Name, text)
+			v.bad(a, path.attr(a.Name), "%s must be a number, not %q.", a.Name, text)
 			return
 		}
 		if spec.Type == TInt && f != float64(int64(f)) {
-			v.bad(a, at, "%s must be a whole number, not %s.", a.Name, text)
+			v.bad(a, path.attr(a.Name), "%s must be a whole number, not %s.", a.Name, text)
 			return
 		}
 		if spec.HasRange && (f < spec.Min || f > spec.Max) {
-			v.bad(a, at, "%s must be from %s to %s, not %s.", a.Name, formatNum(spec.Min), formatNum(spec.Max), text)
+			v.bad(a, path.attr(a.Name), "%s must be from %s to %s, not %s.", a.Name, formatNum(spec.Min), formatNum(spec.Max), text)
 		}
 	case TBool:
 		if val.Kind != KindBool {
-			v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf("%s must be true or false, not %q.", a.Name, text), Accepted: []string{"false", "true"}}, a.Pos)
+			v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("%s must be true or false, not %q.", a.Name, text), Accepted: []string{"false", "true"}}, a.Pos)
 		}
 	case TEnum:
 		if !contains(spec.Enum, text) {
-			v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf("%s cannot be %q.", a.Name, text), DidYouMean: suggest(text, spec.Enum), Accepted: spec.Enum}, a.Pos)
+			v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("%s cannot be %q.", a.Name, text), DidYouMean: suggest(text, spec.Enum), Accepted: spec.Enum}, a.Pos)
 		}
 	case TRole:
-		v.role(a, at, text, false)
+		v.role(a, path, text, false)
 	case TAccent:
-		v.role(a, at, text, true)
+		v.role(a, path, text, true)
 	case TSize:
 		if val.Kind == KindNumber {
 			if f, _ := val.Float(); f < 0 || f != float64(int64(f)) {
-				v.bad(a, at, "%s must be a whole number of cells, not %s.", a.Name, text)
+				v.bad(a, path.attr(a.Name), "%s must be a whole number of cells, not %s.", a.Name, text)
 			}
 			return
 		}
 		if !isSize(text) {
-			v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf("%s must be cells (12), a percentage (50%%), fill or fill:2, not %q.", a.Name, text)}, a.Pos)
+			v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("%s must be cells (12), a percentage (50%%), fill or fill:2, not %q.", a.Name, text)}, a.Pos)
 			return
 		}
 		if before, ok := strings.CutSuffix(text, "%"); ok {
 			if p, _ := strconv.Atoi(before); p > 100 {
-				v.bad(a, at, "%s cannot be more than 100%%.", a.Name)
+				v.bad(a, path.attr(a.Name), "%s cannot be more than 100%%.", a.Name)
 			}
 		}
 	case TPad:
@@ -708,64 +826,64 @@ func (v *validator) value(n *Node, a Attr, spec AttrSpec, at string, sc scope) {
 			}
 		}
 		if !ok {
-			v.bad(a, at, "pad must be 1, 2 or 4 cell counts, such as \"1\" or \"0 1\", not %q.", text)
+			v.bad(a, path.attr(a.Name), "pad must be 1, 2 or 4 cell counts, such as \"1\" or \"0 1\", not %q.", text)
 		}
 	case TData, TPath:
-		v.dataAttr(a, spec, at, sc)
+		v.dataAttr(a, spec, path, sc)
 	case TExpr:
 		e, off, err := exprOrBinding(text)
 		if err != nil {
-			v.add(Problem{At: at, Code: CodeBadExpression, Message: fmt.Sprintf("%s does not parse at character %d: %s", a.Name, off+1, sentence(exprMsg(err)))}, a.Pos)
+			v.add(Problem{At: path.attr(a.Name), Code: CodeBadExpression, Message: fmt.Sprintf("%s does not parse at character %d: %s", a.Name, off+1, sentence(exprMsg(err)))}, a.Pos)
 			return
 		}
 		esc := sc
 		if n.Type == "column" && a.Name == "format" {
 			esc = sc.with("value").with("row")
 		}
-		v.expr(e, at, a.Pos, esc)
+		v.expr(e, path, a.Name, a.Pos, esc)
 	case TAction:
-		v.actions(a, at, sc)
+		v.actions(a, path, sc)
 	case TDuration:
 		if !isDuration(text) {
-			v.bad(a, at, "%s must be a duration such as 300ms, 5s or 2m, not %q.", a.Name, text)
+			v.bad(a, path.attr(a.Name), "%s must be a duration such as 300ms, 5s or 2m, not %q.", a.Name, text)
 		}
 	case THref:
 		switch {
 		case strings.HasPrefix(text, "file:"):
 			if err := checkFilePath(strings.TrimPrefix(text, "file:")); err != nil {
-				v.bad(a, at, "%s", sentence(err.Error()))
+				v.bad(a, path.attr(a.Name), "%s", sentence(err.Error()))
 			}
 		case strings.HasPrefix(text, "https://"):
 		default:
-			v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf("href must start with file: or https://, not %q.", text), Accepted: []string{"file:", "https://"}}, a.Pos)
+			v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("href must start with file: or https://, not %q.", text), Accepted: []string{"file:", "https://"}}, a.Pos)
 		}
 	case TSrc:
-		v.src(a, at, text)
+		v.src(a, path, text)
 	case TIdent:
 		if !isIdent(text) {
-			v.bad(a, at, "%s must be a name of letters, digits, - and _, not %q.", a.Name, text)
+			v.bad(a, path.attr(a.Name), "%s must be a name of letters, digits, - and _, not %q.", a.Name, text)
 		}
 	case TField:
 		if !isField(text) {
-			v.bad(a, at, "%s must be a field name, or a comma list of them, not %q.", a.Name, text)
+			v.bad(a, path.attr(a.Name), "%s must be a field name, or a comma list of them, not %q.", a.Name, text)
 		}
 	case TSort:
 		if !parseSort(text) {
-			v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf("sort must be field, field:asc or field:desc, not %q.", text)}, a.Pos)
+			v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("sort must be field, field:asc or field:desc, not %q.", text)}, a.Pos)
 		}
 	case TKey:
 		if !isKey(text) {
-			v.bad(a, at, "%s must be a key name such as enter, esc, r or ctrl+s, not %q.", a.Name, text)
+			v.bad(a, path.attr(a.Name), "%s must be a key name such as enter, esc, r or ctrl+s, not %q.", a.Name, text)
 		}
 	case TPattern:
 		if len(text) > 256 {
-			v.bad(a, at, "pattern is longer than 256 characters.")
+			v.bad(a, path.attr(a.Name), "pattern is longer than 256 characters.")
 		} else if _, err := regexp.Compile(text); err != nil {
-			v.bad(a, at, "pattern is not a valid RE2 regular expression. Check its brackets, parentheses and escapes.")
+			v.bad(a, path.attr(a.Name), "pattern is not a valid RE2 regular expression. Check its brackets, parentheses and escapes.")
 		}
 	case TObject:
 		if val.Kind != KindObject {
-			v.bad(a, at, "%s must be a JSON object.", a.Name)
+			v.bad(a, path.attr(a.Name), "%s must be a JSON object.", a.Name)
 		}
 	}
 }
@@ -777,10 +895,11 @@ func exprMsg(err error) string {
 	return err.Error()
 }
 
-func (v *validator) role(a Attr, at, text string, accent bool) {
+func (v *validator) role(a Attr, path *ptrPath, text string, accent bool) {
 	if slices.Contains(roles[:], text) {
 		return
 	}
+	at := path.attr(a.Name)
 	if accent && strings.HasPrefix(text, "slot:") {
 		slot := strings.TrimPrefix(text, "slot:")
 		if !slices.Contains(slots[:], slot) {
@@ -793,7 +912,7 @@ func (v *validator) role(a Attr, at, text string, accent bool) {
 		return
 	}
 	if looksLikeColor(text) {
-		v.add(Problem{At: at, Code: CodeHexColor, Message: fmt.Sprintf("%s takes a theme role, never a colour value such as %q. tuios picks the colour from the theme.", a.Name, text),
+		v.add(Problem{At: at, Code: CodeHexColor, Message: fmt.Sprintf("%s takes a theme role, never a color value such as %q. tuios picks the color from the theme.", a.Name, text),
 			Accepted: Roles()}, a.Pos)
 		return
 	}
@@ -806,41 +925,41 @@ func (v *validator) role(a Attr, at, text string, accent bool) {
 	v.add(p, a.Pos)
 }
 
-func (v *validator) dataAttr(a Attr, spec AttrSpec, at string, sc scope) {
+func (v *validator) dataAttr(a Attr, spec AttrSpec, path *ptrPath, sc scope) {
 	val := a.Value
 	if val.Kind == KindArray {
 		if spec.Type == TPath {
-			v.bad(a, at, "%s takes a state path such as state.tab, not a literal.", a.Name)
+			v.bad(a, path.attr(a.Name), "%s takes a state path such as state.tab, not a literal.", a.Name)
 		}
 		return
 	}
 	text := val.Text()
 	if after, ok := strings.CutPrefix(strings.TrimSpace(text), "{"); ok {
 		inner := strings.TrimSuffix(after, "}")
-		v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf("%s takes a path without braces.", a.Name), DidYouMean: inner}, a.Pos)
+		v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("%s takes a path without braces.", a.Name), DidYouMean: inner}, a.Pos)
 		return
 	}
 	e, err := ParseExpr(text)
 	if err != nil {
-		v.add(Problem{At: at, Code: CodeBadExpression, Message: fmt.Sprintf("%s must be a path such as state.items: %s", a.Name, sentence(exprMsg(err)))}, a.Pos)
+		v.add(Problem{At: path.attr(a.Name), Code: CodeBadExpression, Message: fmt.Sprintf("%s must be a path such as state.items: %s", a.Name, sentence(exprMsg(err)))}, a.Pos)
 		return
 	}
 	root, _, dyn, ok := staticPath(e.root)
 	if !ok || dyn {
-		v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf("%s must be a path of names, such as state.items, not %q.", a.Name, text)}, a.Pos)
+		v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("%s must be a path of names, such as state.items, not %q.", a.Name, text)}, a.Pos)
 		return
 	}
-	if spec.Type == TPath && root != "state" {
-		v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf("%s must be a path into the state, such as state.tab.", a.Name)}, a.Pos)
+	if spec.Type == TPath && root != "state" && (!sc.roots[root] || root == "view" || root == "form") {
+		v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("%s must be a path into the state, such as state.tab, or into the row of a list, such as item.done.", a.Name)}, a.Pos)
 		return
 	}
-	v.expr(e, at, a.Pos, sc)
+	v.expr(e, path, a.Name, a.Pos, sc)
 }
 
-func (v *validator) actions(a Attr, at string, sc scope) {
+func (v *validator) actions(a Attr, path *ptrPath, sc scope) {
 	acts, err := ParseActions(a.Value.Text())
 	if err != nil {
-		p := Problem{At: at, Code: CodeBadAction, Message: fmt.Sprintf("%s does not parse: %s", a.Name, sentence(exprMsg(err))), Accepted: ActionNames()}
+		p := Problem{At: path.attr(a.Name), Code: CodeBadAction, Message: fmt.Sprintf("%s does not parse: %s", a.Name, sentence(exprMsg(err))), Accepted: ActionNames()}
 		if se, ok := err.(*SyntaxError); ok {
 			p.DidYouMean = se.Suggest
 		}
@@ -850,39 +969,39 @@ func (v *validator) actions(a Attr, at string, sc scope) {
 	asc := sc.with("event")
 	for _, act := range acts {
 		if act.Name == "tab" {
-			v.tabRefs = append(v.tabRefs, tabRef{act.Literal(0), at, a.Pos})
+			v.tabRefs = append(v.tabRefs, tabRef{act.Literal(0), path.attr(a.Name), a.Pos})
 		}
 		for i, arg := range act.Args {
 			if spec, _ := findAction(act.Name); i < spec.literal {
 				continue
 			}
-			v.expr(arg, at, a.Pos, asc)
+			v.expr(arg, path, a.Name, a.Pos, asc)
 		}
 	}
 }
 
-func (v *validator) src(a Attr, at, text string) {
+func (v *validator) src(a Attr, path *ptrPath, text string) {
 	switch {
 	case strings.HasPrefix(text, "file:"):
 		if err := checkFilePath(strings.TrimPrefix(text, "file:")); err != nil {
-			v.bad(a, at, "%s", sentence(err.Error()))
+			v.bad(a, path.attr(a.Name), "%s", sentence(err.Error()))
 		}
 	case strings.HasPrefix(text, "data:"):
 		m := dataImagePrefix(text)
 		if m == "" {
-			v.add(Problem{At: at, Code: CodeBadValue, Message: "A data: image must be data:image/png, jpeg, gif or webp with ;base64,.", Accepted: []string{"data:image/png;base64,", "data:image/jpeg;base64,", "data:image/gif;base64,", "data:image/webp;base64,"}}, a.Pos)
+			v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: "A data: image must be data:image/png, jpeg, gif or webp with ;base64,.", Accepted: []string{"data:image/png;base64,", "data:image/jpeg;base64,", "data:image/gif;base64,", "data:image/webp;base64,"}}, a.Pos)
 			return
 		}
 		payload := text[len(m):]
 		if base64.StdEncoding.DecodedLen(len(payload)) > v.lim.ImageBytes {
-			v.add(Problem{At: at, Code: CodeLimit, Message: fmt.Sprintf("The image is over %d bytes.", v.lim.ImageBytes)}, a.Pos)
+			v.add(Problem{At: path.attr(a.Name), Code: CodeLimit, Message: fmt.Sprintf("The image is over %d bytes.", v.lim.ImageBytes)}, a.Pos)
 			return
 		}
 		if _, err := base64.StdEncoding.DecodeString(payload); err != nil {
-			v.bad(a, at, "The image data is not valid base64.")
+			v.bad(a, path.attr(a.Name), "The image data is not valid base64.")
 		}
 	default:
-		v.add(Problem{At: at, Code: CodeBadValue, Message: fmt.Sprintf("src must be a file: path or a data:image URI, not %q. TML fetches nothing from the network.", text), Accepted: []string{"file:", "data:image/"}}, a.Pos)
+		v.add(Problem{At: path.attr(a.Name), Code: CodeBadValue, Message: fmt.Sprintf("src must be a file: path or a data:image URI, not %q. TML fetches nothing from the network.", text), Accepted: []string{"file:", "data:image/"}}, a.Pos)
 	}
 }
 

@@ -228,7 +228,7 @@ func (a *App) startRailPane(s *proto.Session, line string, rows int) {
 	if !a.hostOf(sid).remote() {
 		dir, _ = os.UserHomeDir()
 	}
-	a.call(sid, "rail.pane", proto.RailPaneParams{Session: sid, Command: line, Cols: a.railCols(), Rows: rows, Dir: dir}, nil)
+	a.call(sid, "rail.pane", proto.RailPaneParams{Session: sid, Command: line, Cols: max(a.railCols(), shownPaneCols), Rows: rows, Dir: dir}, nil)
 }
 
 func (a *App) railPaneStopped(c *ui.Context, pal *palette, s *proto.Session, line string, rows int) {

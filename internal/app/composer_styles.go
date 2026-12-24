@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
@@ -20,7 +21,7 @@ func composerStyles(pal chromekit.Palette) composer.Styles {
 		Selected:  pal.RowSel,
 		Selection: pal.Selected,
 		ASCII:     chromekit.UseASCII(),
-		Sigil:     chromekit.SigilMark(),
+		Sigil:     strings.TrimSuffix(chromekit.FieldSigil(), " "),
 		Readable:  chromekit.Readable,
 	}
 	if pal.Depth == chromekit.Depth16 {

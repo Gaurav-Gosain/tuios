@@ -67,6 +67,9 @@ type Frame struct {
 	Now    time.Time
 	Motion motion.Level
 	Glyph  *Glyphs
+	// Look is the shape of floating parts: edge, title, padding, selection,
+	// group breaks and key hints. The zero Look draws the kit's own shape.
+	Look token.Look
 	// G and S are the current context. A container sets them with On while
 	// its children draw, and puts them back with Restore.
 	G token.Ground
@@ -116,6 +119,8 @@ type Frame struct {
 	fade    [8][]uint16
 	fadeK   int
 	lips    map[lipKey]uint16
+	blends  map[blendKey]uint16
+	under   []cell.Cell
 	inkRGB  token.RGB
 	ground  token.RGB
 }
@@ -154,6 +159,7 @@ func (f *Frame) Begin(now time.Time) {
 	f.boxes, f.spills, f.nspill = f.boxes[:0], f.spills[:0], 0
 	clear(f.pictures)
 	f.pictures = f.pictures[:0]
+	f.under = f.under[:0]
 	f.seq++
 	f.sync()
 }
@@ -177,8 +183,13 @@ func (f *Frame) Clip(r cell.Rect) Ctx {
 func (f *Frame) Cut(r cell.Rect) Ctx {
 	prev := f.Clip(r)
 	f.cut = f.clip
+	if f.cut.Empty() {
+		f.cut = hiddenCut
+	}
 	return prev
 }
+
+var hiddenCut = cell.Rect{X: -1 << 30, Y: -1 << 30, W: 1, H: 1}
 
 // ClipRect is the current clip.
 func (f *Frame) ClipRect() cell.Rect { return f.clip }
@@ -311,6 +322,7 @@ func (f *Frame) sync() {
 		clear(f.fade[i])
 	}
 	clear(f.lips)
+	clear(f.blends)
 	f.inkRGB = f.Theme.Shown(f.Theme.Ink(token.Canvas, 0).Fg.Color)
 	f.ground = f.Theme.Shown(token.Default)
 }
@@ -367,7 +379,15 @@ func (f *Frame) Well(g token.Ground) token.Ground {
 	if g == token.Canvas || g == token.Sunken {
 		return token.Surface
 	}
-	return min(g+1, token.Overlay)
+	if g < token.Overlay {
+		return g + 1
+	}
+	for d > token.Canvas {
+		if d = down(d); f.Theme.Distinct(f.Theme.Fill(d, 0).Bg, f.Theme.Fill(g, 0).Bg) {
+			break
+		}
+	}
+	return d
 }
 
 func down(g token.Ground) token.Ground {

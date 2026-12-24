@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -160,7 +161,7 @@ func (c navVerbMover) restoreSlot(sess string, want int) (slot int, order []int,
 			continue
 		}
 		at := min(max(want-1, 0), len(used))
-		order = slices.Insert(slices.Clone(used), at, ws)
+		order = sortx.Insert(slices.Clone(used), at, ws)
 		slots := slices.Sorted(slices.Values(order))
 		return ws, order, slots[at], nil
 	}
@@ -722,27 +723,7 @@ func (m *OS) ApplyNavigatorMoveDone(msg NavigatorMoveDoneMsg) tea.Cmd {
 	if msg.Err == nil || msg.Undo != nil {
 		nav.mark = nil
 	}
-	before, had := m.navigatorSelectedKey()
-	fresh := m.navigatorSessions()
-	for i := range fresh {
-		if j := m.navSessionIndex(fresh[i].key()); j >= 0 && fresh[i].Current {
-			fresh[i].Title = nav.sessions[j].Title
-		}
-	}
-	nav.sessions = fresh
-	if nav.cancel != nil {
-		nav.cancel()
-	}
-	nav.gen++
-	nav.loading = m.DaemonClient != nil
-	if had && m.navigatorHasKey(before) {
-		m.navigatorSelectKey(before)
-	}
-	m.MarkAllDirty()
-	if m.DaemonClient == nil {
-		return nil
-	}
-	return m.navigatorLoad()
+	return m.navigatorReload()
 }
 
 func (m *OS) navigatorRefreshCurrent() {
@@ -756,12 +737,26 @@ func (m *OS) navigatorRefreshCurrent() {
 	}
 	before, had := m.navigatorSelectedKey()
 	fresh := m.navigatorCurrentSession()
-	fresh.Title = nav.sessions[i].Title
+	fresh.Title = m.navCurrentTitle(nav.sessions[i].Title)
 	nav.sessions[i] = fresh
-	if had && m.navigatorHasKey(before) {
-		m.navigatorSelectKey(before)
-	}
+	m.navigatorRestore(before, had)
 	m.MarkAllDirty()
+}
+
+func (m *OS) navigatorRestore(key string, had bool) {
+	nav := &m.navigator
+	if had {
+		m.navigatorSelectKey(key)
+	}
+	nav.list.Cursor = max(min(nav.list.Cursor, len(m.navigatorRows())-1), 0)
+	if cm := m.ContextMenu; cm != nil && cm.Target == CtxTargetNavigator && !m.navigatorHasKey(cm.navKey) {
+		m.CloseContextMenu()
+		m.noteNavigatorRowGone()
+	}
+}
+
+func (m *OS) noteNavigatorRowGone() {
+	m.ShowNotification("That row is gone. The menu did nothing.", "info", m.Settings.NotificationDuration)
 }
 
 func (m *OS) navMarkedRow(r navRow) bool {

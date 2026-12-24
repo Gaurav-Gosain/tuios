@@ -1,8 +1,6 @@
 package session
 
 import (
-	"log"
-
 	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
 )
 
@@ -96,7 +94,7 @@ func (l *rexLink) setBlockMode(sess *Session, w WindowState, block string, want 
 		}
 		a, found := l.anchorIn(win, block)
 		if !found {
-			log.Printf("[REX] The bridge did not put block %s back in its tab: the tab has no tiled block to put it beside.", block)
+			logPrintf("[REX] The bridge did not put block %s back in its tab: the tab has no tiled block to put it beside.", block)
 			return
 		}
 		err = l.ctl.MoveBlock(b, a, rexCallWait)
@@ -105,7 +103,7 @@ func (l *rexLink) setBlockMode(sess *Session, w WindowState, block string, want 
 			return
 		}
 		if want == rexMinimized && !otherShown(win, block) {
-			log.Printf("[REX] The bridge did not minimize block %s: it is the last block its tab shows.", block)
+			logPrintf("[REX] The bridge did not minimize block %s: it is the last block its tab shows.", block)
 			return
 		}
 		if a, ok := tiledLayout(win).AnchorOf(block); ok {
@@ -121,7 +119,7 @@ func (l *rexLink) setBlockMode(sess *Session, w WindowState, block string, want 
 			return
 		}
 		if want == rexMinimized && !otherShown(win, block) {
-			log.Printf("[REX] The bridge did not minimize block %s: it is the last block its tab shows.", block)
+			logPrintf("[REX] The bridge did not minimize block %s: it is the last block its tab shows.", block)
 			return
 		}
 		state := "normal"
@@ -131,7 +129,7 @@ func (l *rexLink) setBlockMode(sess *Session, w WindowState, block string, want 
 		err = l.ctl.SetLayerState(b.SessionID, layer.LayerID, state, rexCallWait)
 	}
 	if err != nil {
-		log.Printf("[REX] The bridge did not make block %s %s: %v", block, want, err)
+		logPrintf("[REX] The bridge did not make block %s %s: %v", block, want, err)
 	}
 }
 
@@ -221,7 +219,7 @@ func (l *rexLink) setPaneMode(key rexPaneKey, w WindowState, want rexMode, layer
 	d, name := l.b.d, key.sess.Name()
 	if w.Minimized != (want == rexMinimized) {
 		if _, verr := d.callVerb(l.cs, "set-window", map[string]any{"session": name, "window": key.window, "minimized": want == rexMinimized}); verr != nil {
-			log.Printf("[REX] The bridge did not make pane %s %s: %s", key.window, want, verr.Message)
+			logPrintf("[REX] The bridge did not make pane %s %s: %s", key.window, want, verr.Message)
 			return
 		}
 	}
@@ -237,6 +235,6 @@ func (l *rexLink) setPaneMode(key rexPaneKey, w WindowState, want rexMode, layer
 		}
 	}
 	if _, verr := d.callVerb(l.cs, "set-layout-state", map[string]any{"session": name, "workspace": w.Workspace, "windows": []any{rect}}); verr != nil {
-		log.Printf("[REX] The bridge did not make pane %s %s: %s", key.window, want, verr.Message)
+		logPrintf("[REX] The bridge did not make pane %s %s: %s", key.window, want, verr.Message)
 	}
 }

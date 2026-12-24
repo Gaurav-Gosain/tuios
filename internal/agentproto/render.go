@@ -22,9 +22,8 @@ const (
 )
 
 const (
-	maxDiffLines   = 200
-	maxToolText    = 5
-	maxLineDiffOps = 4_000_000
+	maxDiffLines = 200
+	maxToolText  = 5
 )
 
 func clean(s string) string {
@@ -310,7 +309,7 @@ func (r *renderer) answered(p *Permission, i int, how string) string {
 func (r *renderer) turnEnd(res TurnResult) string {
 	var b strings.Builder
 	switch res.Stop {
-	case StopFailed, StopRefused:
+	case StopFailed, StopRefused, StopLimit:
 		msg := "turn " + res.Stop
 		if d := oneLine(res.Detail); d != "" {
 			msg += ": " + d

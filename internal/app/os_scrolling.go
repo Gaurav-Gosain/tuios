@@ -7,6 +7,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -464,6 +465,19 @@ func (m *OS) ScrollingOnWindowRemoved(windowIntID int) {
 	}
 }
 
+func (m *OS) scrollingMoveWindow(w *terminal.Window, from, to int) {
+	intID := m.GetWindowIntID(w.ID)
+	if sl := m.WorkspaceScrollingLayouts[from]; sl != nil {
+		sl.RemoveWindow(intID)
+	}
+	sl := m.WorkspaceScrollingLayouts[to]
+	if sl == nil || sl.HasWindow(intID) || w.Minimized || w.IsFloating {
+		return
+	}
+	at := min(max(sl.FocusedCol+1, 0), len(sl.Columns))
+	sl.Columns = sortx.Insert(sl.Columns, at, layout.ScrollColumn{WindowIDs: []int{intID}})
+}
+
 func (m *OS) scrollingLayoutStale() bool {
 	sl := m.WorkspaceScrollingLayouts[m.CurrentWorkspace]
 	if sl == nil || len(sl.Columns) == 0 {
@@ -721,7 +735,7 @@ func (m *OS) scrollColumnsFromState(ws int, cols []session.SerializedScrollColum
 		}
 		if intID := m.GetWindowIntID(w.ID); !placed[intID] {
 			placed[intID] = true
-			out = slices.Insert(out, at, layout.ScrollColumn{WindowIDs: []int{intID}})
+			out = sortx.Insert(out, at, layout.ScrollColumn{WindowIDs: []int{intID}})
 			at++
 		}
 	}

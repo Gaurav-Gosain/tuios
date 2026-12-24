@@ -14,6 +14,7 @@ const (
 	PaneFrameViewer   = daemonclient.PaneFrameViewer
 	PaneFrameShown    = daemonclient.PaneFrameShown
 	PaneFrameHistory  = daemonclient.PaneFrameHistory
+	PaneFrameGraphics = daemonclient.PaneFrameGraphics
 	PaneFrameInputAt  = daemonclient.PaneFrameInputAt
 	PaneFrameActivity = daemonclient.PaneFrameActivity
 )

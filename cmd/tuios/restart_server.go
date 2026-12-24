@@ -176,7 +176,7 @@ func planRestart() *restartReport {
 	defer cancel()
 	readLocalDaemon(ctx, t)
 	d := t.Res.Daemon
-	rep.Daemon = &restartplan.Daemon{State: d.State, Version: d.Version, PID: d.PID, SessionCount: d.SessionCount, Sessions: d.Sessions, Unread: d.Unread}
+	rep.Daemon = &restartplan.Daemon{State: d.State, Version: d.Version, PID: d.PID, SessionCount: d.SessionCount, Sessions: d.Sessions, Unread: d.Unread || d.State == daemonUnknown}
 
 	cfg := session.DaemonConfigFromUser(nil)
 	if uc, err := config.LoadUserConfig(); err == nil {

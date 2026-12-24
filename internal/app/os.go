@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/dockengine"
 	"github.com/Gaurav-Gosain/tuios/internal/fileops"
+	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
 
 	tea "charm.land/bubbletea/v2"
@@ -226,7 +227,6 @@ type OS struct {
 	DaemonExitChan     chan tea.Msg
 	daemonReconnect    *daemonReconnect
 	daemonReconnectGen int
-	daemonWaiting      atomic.Bool
 	restart            daemonRestart
 	upgradeOffer       upgradeOffer
 	// RestartExec is set with ExitRestarted: what the entry point runs to
@@ -243,6 +243,21 @@ type OS struct {
 	caughtUp         bool
 	upgradeAnnounced bool
 	followUpgrades   bool
+	follow           *pendingFollow
+	followGen        int
+	followTried      string
+	startedAt        time.Time
+	inputHeld        bool
+	inputDrained     bool
+	inputHoldGen     int
+	heldFor          *inputTarget
+	unsent           unsentInput
+	dropped          *droppedInput
+	swap             *handover.Swap
+	windowCommand    func(*UpgradeExec) (args, env []string)
+	notDrawn         bool
+	taken            *takenWindow
+	tookOver         bool
 	calm             calmState
 	restartLater     bool
 	afterRestart     bool
@@ -327,6 +342,8 @@ type OS struct {
 	rename                    textedit.Line
 	RenameTargetID            string // Window the rename in flight applies to
 	renameMachine, renameSeed string
+	renameSession             string
+	renameSessionLabel        string
 	renameHit                 overlay.Rect
 	renameClearHit            overlay.Rect
 	PrefixActive              bool // True when prefix key was pressed (tmux-style)
@@ -430,6 +447,7 @@ type OS struct {
 	// m.Windows can change while the dialog is open, and an index would then
 	// name another pane. "" is no pane.
 	SessionCloseWindow string
+	closeElsewhere     *closeElsewhere
 
 	focusOnlyHidden map[int][]string
 	closeList       listnav.State
@@ -446,6 +464,7 @@ type OS struct {
 	pastePending       bool
 	pasteSeq           uint64
 	pasteAskedAt       time.Time
+	pasteFor           dialogID
 	imagePaste         imagePasteState
 	clipboardAsks      map[string]*clipboardAsk
 	clipboardCopyNotes map[string]string
@@ -481,6 +500,7 @@ type OS struct {
 
 	shake                 shakeState
 	celebration           celebrationState
+	keepAwake             keepAwakeState
 	themeFx               themeTransition
 	wsSlide               workspaceSlide
 	arriving              bool
@@ -544,7 +564,7 @@ type OS struct {
 	kittyPosMap                            map[string]*WindowPositionInfo
 	kittyPosBacking                        []WindowPositionInfo
 	kittyChrome                            []cellRect
-	placementScrollbackLen                 map[string]int
+	placementRowsPerWindow                 map[string]rowNumbers
 	// SSH mode fields
 	SSHSession        SSHConn // SSH session reference (nil in local mode)
 	configReloads     <-chan tea.Msg
@@ -688,6 +708,13 @@ type OS struct {
 	// RestoredStreamSeq is the stream position each pane's snapshot was taken
 	// at, from the restore that precedes the subscribe on the attach path.
 	RestoredStreamSeq map[string]int64
+
+	attachScreens  map[string]*session.TerminalState
+	paneLoads      map[string]paneLoad
+	paneLoadsFresh bool
+	paneLoadCh     chan paneLoadedMsg
+	panePrimes     panePrimes
+	switchFrames   switchFrames
 	// ExitReason records why the program stopped, for the caller to report and
 	// to pick an exit status. Empty means the user quit or detached normally.
 	// It is written only on the Bubble Tea goroutine, in Update.
@@ -929,6 +956,13 @@ type OS struct {
 	PostRenderWriter *PostRenderWriter
 	settleOwed       []string
 	cursorPark       *cursorPark
+	menuCaret        *image.Point
+	renameCaret      image.Point
+	a11y             a11yBridge
+	a11yHeard        map[string]bool
+	a11yOut          a11yOutput
+	a11yShell        string
+	inspect          inspectState
 	// Hooks manager for shell-command hooks
 	HookManager *hooks.Manager
 	// PendingClipboardSet receives clipboard content from guest apps via OSC 52.
@@ -974,6 +1008,7 @@ type OS struct {
 	TapeReview     *TapeReviewState
 	review         reviewState
 	reviewFar      tmlFar
+	personLinks    map[string]*personLink
 	reviewLive     reviewLive
 	filesGit       filesGitState
 	filesGitLive   reviewLive
@@ -1084,6 +1119,7 @@ type OS struct {
 	// the last host listing carried it: Cores is 0 until one did.
 	LocalLoad             federation.Load
 	federationGen         uint64
+	hostRoutesAsked       bool
 	federationPolling     bool
 	federationPushed      bool
 	hostSignInUntil       time.Time
@@ -1151,6 +1187,8 @@ type OS struct {
 	settingsSearch   settingsSearchState
 	settingsUndo     []settingsUndoEntry
 	settingsPages    []settingsPage
+	styleTab         int
+	stackedOverlays  bool
 	wheelMoving      bool
 
 	configApplyPending bool
@@ -1284,6 +1322,7 @@ type OS struct {
 	pluginApproval      pluginApprovalState
 	envApproval         envApprovalState
 	upgradeConfirm      upgradeConfirmState
+	access              accessState
 	worktreeUnlock      worktreeUnlockState
 	askpass             askpassState
 	prompt              promptState
@@ -1296,6 +1335,10 @@ type OS struct {
 	sidebarPendingCmd   tea.Cmd
 	integrationAsk      integrationAsk
 	simpleAsk           simpleAsk
+	dialogKeys          dialogKeys
+	jumpAsk             jumpAsk
+	jumpAskGen          uint64
+	jumpAskQuietUntil   time.Time
 	// SidebarPeek is the session the terminals section is previewing while the
 	// pointer or the rail cursor rests on its row. Gesture-scoped runtime state
 	// like the marquee: never persisted, cleared by the same motion stream that
@@ -1312,9 +1355,13 @@ type OS struct {
 	SidebarAgentsSeen         bool
 	agentIntegrationInstalled bool
 	agentsPage                agentsPageState
+	trustedRepos              trustedReposState
+	accessList                accessListState
 	agentNoticesDismissed     map[string]bool
 	machineOffersShown        map[string]bool
 	machineOffersNever        map[string]bool
+	portsIgnored              map[string]bool
+	portWatch                 portWatchState
 	upgradeSkipped            string
 	noticesSeen               map[string]bool
 	projectNotice             projectNoticeState
@@ -1519,6 +1566,7 @@ type OS struct {
 	menuRepo      string
 	menuFile      fileMenuTarget
 	menuPath      pathMenuTarget
+	menuURL       urlMenuTarget
 
 	// UserConfig is the loaded user configuration. The settings page mutates
 	// it in place and persists it so live changes survive a restart. May be
@@ -1620,6 +1668,9 @@ type NotifTarget struct {
 	// DaemonUpgrade marks the version notice that offers an upgrade:
 	// activating it opens the upgrade dialog. See upgrade_offer.go.
 	DaemonUpgrade bool
+	// Access marks the notice for requests for access: activating it opens
+	// the access dialog. See access_dialog.go.
+	Access bool
 	// AgentInstall names the harness of an integration notice: activating
 	// the message asks to install or update that integration, then does it
 	// the way the Agents tab's action row does. See installFromNotice.
@@ -1631,6 +1682,9 @@ type NotifTarget struct {
 	// LinkForward names an ask to forward a port of another machine for a
 	// link: activating the message starts the forward. See link_forward.go.
 	LinkForward uint64
+	// PortAsk names the notice for a port that a program in a pane opened:
+	// its choices are in portAskChoices. See port_offer.go.
+	PortAsk uint64
 	// ClipboardVersion counts the changes to that ask's text. It is part of
 	// the target, so a message drawn with one text is not the same message as
 	// one holding another. See clickVisibleNotification.
@@ -1696,6 +1750,8 @@ func (m *OS) SwitchToSession(targetSession string) error {
 		return errfmt.Errorf("session name cannot be empty")
 	}
 	m.cancelHostOpen()
+	m.endSwitch(false)
+	m.captureSwitchFrame()
 
 	m.LogInfo("[SWITCH] Starting: %s → %s", m.SessionName, targetSession)
 
@@ -1789,7 +1845,7 @@ func (m *OS) rebuildForSession(state *session.SessionState, savedWidth, savedHei
 	m.Width = savedWidth
 	m.Height = savedHeight
 
-	m.rehydrateWindows()
+	m.rehydrateWindows(state)
 	m.TriggerAltScreenRedraws()
 }
 
@@ -1825,6 +1881,10 @@ func (m *OS) Cleanup() {
 		m.FireDetached()
 	}
 
+	if m.a11y != nil {
+		m.a11y.Close()
+		m.a11y = nil
+	}
 	m.flushSessionOrders(time.Second)
 	if m.settingsSaves != nil {
 		m.settingsSaves.flush()
@@ -1843,6 +1903,7 @@ func (m *OS) Cleanup() {
 	m.stopRailGitWatch()
 	m.stopFileWatch()
 	m.stopThreadWatch()
+	m.closePersonLinks()
 	m.signalStop()
 	m.KittyPassthrough.stopAsyncWriter()
 	m.StopDockComponents()

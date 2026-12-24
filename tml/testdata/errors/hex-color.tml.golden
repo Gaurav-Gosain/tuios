@@ -4,7 +4,7 @@
     "line": 3,
     "col": 11,
     "code": "hex_color",
-    "message": "role takes a theme role, never a colour value such as \"#ff5f87\". tuios picks the colour from the theme.",
+    "message": "role takes a theme role, never a color value such as \"#ff5f87\". tuios picks the color from the theme.",
     "severity": "error",
     "accepted": [
       "fg",

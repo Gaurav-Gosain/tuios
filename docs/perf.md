@@ -2478,6 +2478,17 @@ KeystrokeFrameCells/tiled/panes-1/cells, read +27% (p=0.028). A second run of
 the KeystrokeFrame benchmarks with 16 rounds put it at 2.996 ms and 3.043 ms
 (p=0.70), and no row changed.
 
+#### The answer to one prompt
+
+On 2026-12-24 `read-agent --answer-to`, `tell-agent` and the prompt IDs added
+about 80 KB. The base was `152a3cdbb` with Go 1.27.5.
+
+| Target | Base | With prompt IDs | Added |
+|---|---:|---:|---:|
+| linux/amd64 | 59,543,712 | 59,625,632 | 81,920 |
+| darwin/arm64 | 55,221,234 | 55,288,562 | 67,328 |
+| windows/amd64 | 59,608,064 | 59,690,496 | 82,432 |
+
 #### The verb docs
 
 The text of the JSON verb docs was about 320 KB of strings, and the code that
@@ -2499,12 +2510,63 @@ The output of `tuios list-verbs --json`, `tuios list-verbs`, `tuios
 list-verbs VERB` for eight verbs, with and without `--json`, and the
 `tuios mcp` tools/list reply is byte for byte the same as main's.
 
-#### Inlining off in the cold packages
+#### Shared standard library calls
 
-Since 2026-11-12 every shipped build turns inlining off in the packages
-`scripts/noinline-packages.txt` lists. A package is on the list only when
-nothing on a hot path calls into it: drawing a frame, key and mouse input, the
-pty read loop, and the daemon's pane streams. The list was checked against the
+Every release build turns off inlining for the packages in
+`scripts/noinline-packages.txt`. The compiler otherwise copies small functions
+and their line information into many callers.
+
+On 2026-12-23 the following changes saved 614,400 bytes on Linux amd64.
+Each row includes the previous changes. The base was `37b5941c6` with Go 1.27.5.
+
+| Packages added | Binary size in bytes | Bytes saved |
+|---|---:|---:|
+| Base | 58,708,128 | |
+| `sync` | 58,269,856 | 438,272 |
+| `errors`, `os`, `io/fs`, `path`, `path/filepath`, `internal/filepathlite`, `net` | 58,122,400 | 147,456 |
+| `fmt` | 58,093,728 | 28,672 |
+
+These packages also run during input, drawing and pane output.
+Check both time and allocations on those paths when changing the list.
+Keep `sync/atomic` and `strings` inlined.
+In a trial build with inlining off for `sync` and `strings`, the crowded dock allocated 617 times per draw.
+The base allocated 182 times in the same test (`DockCrowded/min-4`).
+
+#### Shared unlocks and styles
+
+Go 1.27.5 emits a separate wrapper for each `defer mu.Unlock()`.
+The app and session packages bind the method before the defer to share the wrapper.
+
+```go
+mu.Lock()
+unlock := mu.Unlock
+defer unlock()
+```
+
+Both forms capture the receiver when the lock is held.
+The Linux build drops 1,023 wrappers.
+The style helpers share the code that sets the foreground, background and text weight.
+Keep Lip Gloss inlined. Disabling inlining for the whole package raised allocations per draw from 182 to 617 in `DockCrowded/min-4`.
+
+Each row uses the changes in the rows above it. Sizes are in bytes.
+
+| Change | Linux amd64 | Windows amd64 |
+|---|---:|---:|
+| Base at `055f967f9` | 59,801,760 | 59,865,088 |
+| Share deferred unlocks | 59,568,288 | 59,625,472 |
+| Share calls to `context` and `strconv` | 59,498,656 | 59,554,304 |
+| Share style helpers | 59,166,880 | 59,226,624 |
+
+On macOS arm64, the median time for `--version` went from 12.66 to 12.60 ms over 80 pairs.
+Across 40 pairs, the median time from daemon start to the first `list-sessions` reply went from 73.90 to 65.98 ms.
+Median peak resident memory for the daemon went from 38.48 to 38.25 MiB.
+Each daemon used a private home directory and `--no-restore`.
+The startup times varied. Neither time difference was statistically significant.
+
+#### Original list of cold packages
+
+The first list on 2026-11-12 excluded packages used during drawing, input,
+PTY reads and pane streams. The list was checked against the
 compiler (`-gcflags=-m` on internal/app, internal/input, internal/session,
 internal/terminal, internal/server, internal/served, `tuios.dev/loom` and
 `tuios.dev/vt`, which prints each call those packages inline from another
@@ -7138,6 +7200,19 @@ Headless Chromium without a GPU, 1400x900, three runs each:
 
 With a GPU (`--gpu`) the page keeps WebGL: key to screen p95 16 ms, 5 ms of
 main thread per typed frame.
+
+The wasm size limit is 11.1 MB of brotli. It was 11.0 MB until the screen
+reader work. That work adds 18 KB to the raw wasm and 3 KB to the gzip file.
+The brotli file grew by 58 KB, from 10,961,884 to 11,020,380 bytes. Brotli at
+quality 11 is not proportional on a 62 MB input: a small change in the input
+moves its matches, so the brotli size can move much more than the raw size.
+The limit keeps about 80 KB of room for that.
+
+The limit is 11.2 MB from 2026-12-22. Instant session switching, the live
+review diff and the overlay motion fixes together add 188 KB to the raw wasm.
+On CI the brotli file grew by 52 KB, from 11,064,201 to 11,115,987 bytes. Each
+of the three changes alone adds 43 KB to 52 KB of brotli, so the old limit
+left room for one of them at most. The new limit keeps about 84 KB of room.
 
 ## 2026-12 TRP on an impaired link
 

@@ -73,10 +73,14 @@ func (m *OS) AccentPickerNamed(i int) {
 
 func (m *OS) namedColor(keyword string) (color.RGBA, bool) {
 	cs, ok := lookupColorSetting(m.AccentPickerTargetID)
-	if !ok || cs.namedColor == nil {
+	if !ok {
 		return color.RGBA{}, false
 	}
-	return toRGBA(cs.namedColor(keyword, theme.UI().Canvas)), true
+	c, ok := cs.namedColor(keyword, theme.UI().Canvas)
+	if !ok {
+		return color.RGBA{}, false
+	}
+	return toRGBA(c), true
 }
 
 func (s *accentPickerState) settingSelection() string {

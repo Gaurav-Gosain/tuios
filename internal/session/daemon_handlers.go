@@ -3,7 +3,6 @@ package session
 import (
 	"errors"
 	"fmt"
-	"log"
 	"sync/atomic"
 	"time"
 
@@ -29,6 +28,7 @@ func (d *Daemon) handleHello(cs *connState, msg *Message) error {
 	cs.scrollOps = payload.ScrollColumnOps
 	cs.holdOptions = payload.HoldOptions
 	cs.machine, cs.kind = helloMachine(payload.Machine), helloKind(payload.ClientKind)
+	cs.farClient = payload.FarClient
 	cs.mu.Unlock()
 
 	if protocolMismatch(payload.Protocol) {
@@ -192,7 +192,7 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 	d.refreshLinkedViewer(session.ID)
 
 	clientCount := d.getSessionClientCount(session.ID)
-	log.Printf("Client %s attached to session %s (TUI client, %d clients total, size=%dx%d)",
+	logPrintf("Client %s attached to session %s (TUI client, %d clients total, size=%dx%d)",
 		cs.clientID, session.Name(), clientCount, payload.Width, payload.Height)
 
 	if clientCount > 1 {
@@ -260,6 +260,7 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 	d.sendTMLSurfaces(cs, session.ID)
 	d.sendPluginAsks(cs)
 	d.sendPrompt(cs)
+	d.sendKeepAwake(cs)
 	go d.applyWaitingOptions(session)
 
 	if inside == nil && !cs.viaLink {
@@ -400,10 +401,10 @@ func (d *Daemon) handleNew(cs *connState, msg *Message) error {
 	if payload.Detach && !payload.Global {
 		sessionID := sess.ID
 		onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
-		if _, err := sess.AddDaemonWindow("", onExit); err != nil {
+		if _, err := d.startWindow(d.openerOf(cs), sess, NewWindowOptions{Focus: true}, onExit); err != nil {
 			return d.replyError(cs, msg, ErrCodeInternal, fmt.Sprintf("failed to create initial window: %v", err))
 		}
-		log.Printf("Created detached session %q with an initial window", name)
+		logPrintf("Created detached session %q with an initial window", name)
 	}
 
 	return d.handleList(cs, msg)
@@ -422,7 +423,7 @@ func (d *Daemon) handleKill(cs *connState, msg *Message) error {
 		return errfmt.Errorf("invalid kill payload: %w", err)
 	}
 
-	if err := d.manager.DeleteSession(payload.SessionName); err != nil {
+	if err := d.deleteSessionFor(cs, payload.SessionName); err != nil {
 		if renamed, ok := d.manager.ResolveSession(payload.SessionName); ok && renamed != nil {
 			return d.replyError(cs, msg, ErrCodeSessionNotFound, RenamedSessionMessage(payload.SessionName, renamed.Name()))
 		}
@@ -449,16 +450,18 @@ func (d *Daemon) handleResurrect(cs *connState, msg *Message) error {
 		return d.handleList(cs, msg)
 	}
 
-	state, err := LoadResurrectionState(payload.SessionName)
+	state, err := d.loadSavedSession(payload.SessionName)
 	if err != nil {
 		return d.replyError(cs, msg, ErrCodeSessionNotFound, err.Error())
 	}
 
-	if _, err := d.restoreSession(state); err != nil {
+	sess, err := d.restoreSession(state)
+	if err != nil {
 		return d.replyError(cs, msg, ErrCodeInternal, fmt.Sprintf("failed to restore session: %v", err))
 	}
+	d.offerLostAccess(sess)
 
-	log.Printf("Resurrected session %q on demand (%d windows)", payload.SessionName, len(state.Windows))
+	logPrintf("Resurrected session %q on demand (%d windows)", payload.SessionName, len(state.Windows))
 	return d.handleList(cs, msg)
 }
 
@@ -489,6 +492,8 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 				return nil
 			}
 			debugLog("[DEBUG] Writing %d bytes to PTY %s", len(data), shortID(ptyID))
+			d.typedAt(pty.windowID, data)
+			asked := session.paneAsks(pty.windowID)
 			if _, err := pty.Write(data); errors.Is(err, errPaneInputBusy) {
 				_ = d.replyError(cs, msg, ErrCodeBusy, "refused: "+err.Error()+". Try again.")
 				return nil
@@ -496,7 +501,7 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 			pty.noteProgramStatusInput(data)
 			session.TouchActive()
 			cs.lastInput.Store(time.Now().UnixNano())
-			pty.noteHumanKey(data)
+			pty.noteHumanKeyAt(data, asked)
 		} else {
 			debugLog("[DEBUG] PTY %s not found for input", shortID(ptyID))
 		}
@@ -661,8 +666,7 @@ func (d *Daemon) recountTUIClients(sessionID string) {
 	d.clientsMu.RUnlock()
 	session.SetKittyAnimation(animate && tuiClients > 0)
 	if tuiClients > 0 {
-		session.SetSixelAdvertised(images)
-		session.SetKittyAdvertised(kittyImages)
+		session.noteTUIGraphics(kittyImages, images)
 	}
 	if hook := treeOpsCounted.Load(); hook != nil {
 		(*hook)()
@@ -792,6 +796,10 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 	}
 
 	cs.mu.Lock()
+	if cs.sessionID != sessionID {
+		cs.mu.Unlock()
+		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
+	}
 	if _, already := cs.ptySubscriptions[payload.PTYID]; already {
 		cs.mu.Unlock()
 		debugLog("[DEBUG] PTY %s already subscribed for client %s", payload.PTYID, cs.clientID)
@@ -812,12 +820,21 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 	sub.frames.Store(frames)
 	sub.acks.Store(acks)
 	sub.gfxHold.Store(cs.features.Has(FeatureGraphicsHold))
-	sub.mediaReader.Store(mediaReaderFor(cs))
+	if reader := mediaReaderFor(cs); reader == mediaFarReader {
+		sub.readsPictures(d, cs)
+	} else {
+		sub.mediaReader.Store(reader)
+	}
 	cs.mu.Lock()
-	if s, claimed := cs.ptySubscriptions[payload.PTYID]; claimed && s == nil {
+	s, claimed := cs.ptySubscriptions[payload.PTYID]
+	if claimed && s == nil {
 		cs.ptySubscriptions[payload.PTYID] = sub
 	}
 	cs.mu.Unlock()
+	if !claimed {
+		pty.unsubscribeSub(cs.clientID, sub)
+		return nil
+	}
 	pty.rearmPaneMarks()
 	if !paces {
 		pty.SetPacing(cs.clientID, false)
@@ -885,6 +902,9 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 		return d.replyError(cs, msg, ErrCodePTYNotFound, fmt.Sprintf("PTY %s not found", payload.PTYID))
 	}
 
+	if hold := slowPaneState(); hold > 0 && (payload.Graphics || payload.IncludeScrollback) {
+		time.Sleep(hold)
+	}
 	maxScrollback := -1
 	if payload.IncludeScrollback {
 		maxScrollback = payload.MaxScrollbackLines

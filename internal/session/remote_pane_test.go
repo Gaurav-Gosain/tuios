@@ -662,3 +662,44 @@ func TestThePaneIsNotAskedOncePerTick(t *testing.T) {
 		t.Errorf("twenty looks asked the far machine %d times, want one", got)
 	}
 }
+
+type heldPaneDial struct {
+	noLinks
+	started, release chan struct{}
+}
+
+func (f heldPaneDial) OpenConnection(context.Context, string) (io.ReadWriteCloser, error) {
+	close(f.started)
+	<-f.release
+	return nil, io.EOF
+}
+
+func TestListSessionsDuringRemotePaneDial(t *testing.T) {
+	d := &Daemon{manager: NewManager()}
+	defer d.manager.Shutdown()
+	s, err := d.manager.CreateSession("dialing", nil, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := heldPaneDial{started: make(chan struct{}), release: make(chan struct{})}
+	s.SetFederation(f)
+	defer close(f.release)
+	go func() {
+		_, _ = s.createPTY(80, 24, ptySpawn{host: "far"})
+	}()
+	select {
+	case <-f.started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the pane did not dial")
+	}
+	done := make(chan struct{})
+	go func() {
+		_, _ = d.verbListSessions(nil, nil)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(50 * time.Millisecond):
+		t.Fatal("list-sessions waited for the remote pane")
+	}
+}

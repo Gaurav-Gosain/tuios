@@ -11,8 +11,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
@@ -117,7 +119,7 @@ func (t *delegates) deliver(p *delegatePending, o delegateOutcome) bool {
 func (t *delegates) unwait(p *delegatePending, ch chan delegateOutcome) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	p.waiters = slices.DeleteFunc(p.waiters, func(c chan delegateOutcome) bool { return c == ch })
+	p.waiters = sortx.DeleteFunc(p.waiters, func(c chan delegateOutcome) bool { return c == ch })
 }
 
 func (d *Daemon) noteDelegateEvent(ev SessionEvent) {
@@ -165,6 +167,13 @@ func (d *Daemon) delegateLook(window string, closedEv bool) {
 			return
 		}
 		q := d.delegateQuestionOf(sess, w)
+		if blankLines(q.Lines) && q.Kind != harness.PromptKindAuth {
+			if promptUnsettled(w) {
+				time.AfterFunc(childLookEvery, func() { d.delegateLook(window, false) })
+				return
+			}
+			q.Message, q.Lines = unreadQuestion, []string{unreadQuestion}
+		}
 		kind := "question"
 		if q.Kind == "approval" {
 			kind = "approval"
@@ -181,12 +190,14 @@ func (d *Daemon) delegateLook(window string, closedEv bool) {
 		}
 		if mail == 0 {
 			d.attention.releaseParentHold(sess.Name(), window)
+		} else {
+			d.attention.limitParentHold(sess.Name(), window, d.leadHoldOf(*rec.Parent))
 		}
 		sess.updateDelegation(window, func(r *Delegation) {
 			r.State, r.AskedAt, r.QuestionMail = delegateAsking, now, mail
 		})
 	case w.AgentState == AgentStateIdle || w.AgentState == AgentStateDone || w.AgentState == AgentStateErrored || w.AgentState == AgentStateLimitReached:
-		if w.AgentReason == AgentReasonSilent || w.AgentStateAt <= rec.StartedAt*int64(time.Millisecond) {
+		if w.ShownWaitsOn() != "" || w.AgentReason == AgentReasonSilent || w.AgentStateAt <= rec.StartedAt*int64(time.Millisecond) {
 			return
 		}
 		state := delegateDone
@@ -353,7 +364,7 @@ func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child Wind
 	if limit := agentMsgMaxText - 256; len(body) > limit {
 		msg.Text = cutUTF8(body, limit)
 		if stashName != "" {
-			referenced := func() map[string]bool { return d.agents.referencedPaths(parentSess.Name()) }
+			referenced := func() map[string]bool { return d.agents.referencedPaths(parentSess.ID) }
 			if res, err := d.stash.putFrom(parentSess.ID, stashName, strings.NewReader(body), referenced); err == nil {
 				if att, err := classifyAttachment(res.Entry.Path); err == nil {
 					att.Stashed = true
@@ -363,14 +374,17 @@ func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child Wind
 			}
 		}
 	}
-	stored := d.agents.send(parentSess.Name(), msg)
+	stored, sent := d.sendMail(parentSess, msg)
+	if !sent {
+		return 0
+	}
 	d.broadcastToSession(parentSess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: parentSess.Name(), Window: stored.To})
 	origin := queueOrigin{kind: queueByShell}
 	if by != "" {
 		origin = queueOrigin{kind: "pane", window: by, session: d.sessionOfWindow(by)}
 	}
-	d.noteMailSentAs(parentSess.Name(), pw.ID, stored.ID, origin, finished)
+	d.noteMailSentAs(parentSess.ID, pw.ID, stored.ID, origin, finished)
 	return stored.ID
 }
 
@@ -398,6 +412,7 @@ type delegateParams struct {
 	Env          map[string]string `json:"env"`
 	Wait         int               `json:"wait"`
 	ReadyTimeout int               `json:"ready_timeout"`
+	LowMemory    bool              `json:"low_memory"`
 }
 
 func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -467,6 +482,9 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 		}
 	}
 
+	if verr := d.memoryRefusal(cs, "delegate", p.LowMemory); verr != nil {
+		return nil, verr
+	}
 	var wt *delegateWorktreeMade
 	if isolation == delegateWorktree {
 		if wt, verr = d.delegateMakeWorktree(cs, cwd, role); verr != nil {
@@ -492,6 +510,9 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 	}
 	if p.ReadyTimeout > 0 {
 		start["ready_timeout"] = p.ReadyTimeout
+	}
+	if p.LowMemory {
+		start["low_memory"] = true
 	}
 	raw, _ := jsonx.Marshal(start)
 	res, verr := d.verbStartAgent(cs, raw)
@@ -559,7 +580,8 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 		return nil
 	})
 	d.delegates.add(window, pend)
-	status, note, _ := d.typeFirstPrompt(childSess, window, p.Prompt)
+	harnessID, _ := out["agent"].(string)
+	status, note, _ := d.typeFirstPrompt(childSess, window, harnessID, p.Prompt)
 	out["prompt_status"] = status
 	if note != "" {
 		out["prompt_note"] = note
@@ -598,6 +620,9 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 	case "":
 		out["outcome"] = "timeout"
 		note := "The wait ended, and the child agent still works. It was not stopped."
+		if w, ok := findWindowState(childSess.GetState(), window); ok && w.ShownWaitsOn() != "" {
+			note = "The wait ended, and the child agent waits on " + w.ShownWaitsOn() + ". It was not stopped."
+		}
 		if rec.Parent != nil {
 			note += " tuios mails the answer to the parent when the child finishes."
 		} else {
@@ -684,8 +709,10 @@ func (d *Daemon) addDelegation(row map[string]any, w WindowState) {
 		out["asked_at"] = rec.AskedAt
 	}
 	if rec.QuestionMail > 0 && rec.Parent != nil {
-		out["question_mail"] = rec.QuestionMail
-		out["question_read"] = d.agents.messageRead(d.sessionOfWindow(rec.Parent.Window), rec.QuestionMail)
+		out["question_mail"], out["question_read"] = rec.QuestionMail, true
+		if parent := d.sessionHoldingWindow(rec.Parent.Window); parent != nil {
+			out["question_read"] = d.agents.messageRead(parent.ID, rec.QuestionMail)
+		}
 	}
 	if rec.ResultMail > 0 {
 		out["result_mail"] = rec.ResultMail
@@ -694,10 +721,10 @@ func (d *Daemon) addDelegation(row map[string]any, w WindowState) {
 	row["delegation"] = out
 }
 
-func (b *agentBus) messageRead(session string, id uint64) bool {
+func (b *agentBus) messageRead(sid string, id uint64) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	mb := b.boxes[session]
+	mb := b.boxes[sid]
 	if mb == nil {
 		return true
 	}

@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -106,6 +107,12 @@ func AttentionSelectorTarget(it AttentionItem) SelectorTarget {
 		Name:    it.Name,
 		Harness: it.Harness,
 	}
+	if it.Parent != nil {
+		t.Parent = it.Parent.Window
+	}
+	if it.Root != nil {
+		t.Root = it.Root.Window
+	}
 	switch it.Kind {
 	case AttentionApproval, AttentionQuestion, AttentionPlan:
 		t.State, t.NeedsYou = AgentStateNeedsInput.Name(), true
@@ -129,6 +136,9 @@ func (d *Daemon) selectAttention(items []AttentionItem, sel *Selector) []Attenti
 				}
 				if w, ok := findWindowState(st, it.Window); ok {
 					t.Cwd = w.Cwd
+					if w.AgentLink != nil && w.StartedBy != nil {
+						t.Parent, t.Root = w.StartedBy.Window, w.AgentLink.Root.Window
+					}
 				}
 			}
 		}
@@ -164,6 +174,9 @@ func (d *Daemon) verbDismissAttention(cs *connState, params json.RawMessage) (an
 		return nil, verr
 	}
 	it, ok := d.attention.dismiss(p.ID)
+	if !ok && it.ID != "" {
+		return nil, newVerbError(ErrVerbBusy, "TUIOS is saving the answer. Check the access list before you try again.")
+	}
 	if !ok {
 		return nil, hintedVerbError(ErrVerbInvalidParams, "no open attention item has id "+echoName(p.ID), &VerbHint{
 			Param:   "id",
@@ -184,6 +197,9 @@ func (d *Daemon) verbDismissAttention(cs *connState, params json.RawMessage) (an
 	}
 	if it.Kind == AttentionOutbox {
 		dropped := d.outbox.discard(it.ForHost)
+		if !d.outbox.file.savedBy(time.Now().Add(saveReplyWait)) {
+			return nil, newVerbError(ErrVerbCommandFailed, "TUIOS removed the messages from memory. They can return after a restart. Check the disk before restarting.")
+		}
 		return map[string]any{
 			"type":      "attention_dismissed",
 			"id":        it.ID,

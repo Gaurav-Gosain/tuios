@@ -14,13 +14,15 @@ type queueState struct {
 	list   []Queued
 	loaded bool
 	at     time.Time
+	busy   string
+	gen    int
 }
 
 func (a *App) loadQueue(r Route, qs *queueState) {
-	if qs.loaded && a.now().Sub(qs.at) < 3*time.Second {
+	if qs.loaded && qs.gen == a.queueGen && a.now().Sub(qs.at) < 3*time.Second {
 		return
 	}
-	qs.loaded, qs.at = true, a.now()
+	qs.loaded, qs.at, qs.gen = true, a.now(), a.queueGen
 	go func() {
 		list, err := a.B.Queued(r.Machine, r.Session, r.Window)
 		a.pending <- func() {
@@ -32,45 +34,45 @@ func (a *App) loadQueue(r Route, qs *queueState) {
 	}()
 }
 
-func (a *App) queue(r Route, ag dc.Agent, text string, qs *queueState) {
-	go func() {
-		id, err := a.B.Queue(r.Machine, ag, text)
-		if err != nil {
-			a.Toast("Not sent: " + err.Error())
-			return
-		}
-		a.pending <- func() {
-			qs.loaded = false
-			if id != "" {
-				a.queuedText[id] = text
-			}
-		}
-		if id == "" {
-			a.Toast("Sent to " + r.Title)
-		} else {
-			a.Toast("Queued for " + r.Title)
-		}
-	}()
-}
-
 func (a *App) unqueue(r Route, q Queued, now bool, qs *queueState) {
-	text := a.queuedText[q.ID]
+	text, draft := a.queuedText[q.ID], "thread-"+r.key()
+	if qs.busy != "" {
+		return
+	}
+	qs.busy = q.ID
+	if now {
+		a.flying[draft], a.draftsDue = text, true
+	}
 	go func() {
-		err := a.B.Unqueue(r.Machine, r.Session, r.Window, q.ID, text, now)
+		err := a.B.Unqueue(r.Machine, r.Session, r.Window, q.ID)
+		canceled := err == nil
+		if canceled && now {
+			err = a.B.SendNow(r.Machine, r.Session, r.Window, text)
+		}
 		a.pending <- func() {
-			qs.loaded = false
-			if err == nil {
+			qs.busy, qs.loaded = "", false
+			if now {
+				delete(a.flying, draft)
+			}
+			if canceled {
 				delete(a.queuedText, q.ID)
 			}
+			words := "The message is not sent."
+			switch {
+			case err != nil && canceled:
+				a.returnDraft(r, text)
+				words = "Not sent: " + refusedWords(r.Machine, "write", err) + " Your text is in the message box."
+				if dc.VerbReplyLost(err) {
+					words = r.Machine + " did not confirm the message. Look at the pane before you send it again."
+				}
+			case err != nil:
+				words = "The queue did not change: " + refusedWords(r.Machine, "write", err)
+			case now:
+				words = "Sent to " + r.Title
+			}
+			a.toast, a.toastAt = words, a.now()
 		}
-		switch {
-		case err != nil:
-			a.Toast("The queue did not change: " + err.Error())
-		case now:
-			a.Toast("Sent to " + r.Title)
-		default:
-			a.Toast("The message is not sent.")
-		}
+		a.redraw()
 	}()
 }
 
@@ -98,15 +100,15 @@ func (a *App) queuedRows(c *ui.Context, s *Style, r Route, qs *queueState, waits
 					why = "Waits until you answer the agent"
 				}
 				s.Txt(c, why, s.Type.Meta, s.Text3).SingleLine().Ellipsis("...")
-				if q.State == "delivering" {
+				if q.State == "delivering" || qs.busy == q.ID {
 					return
 				}
 				ui.Row(c).Margin(8, 0, 0, 0).Gap(8).Justify(ui.End).Children(func() {
-					if s.Pill(c.Key("cancel"), "Cancel", btnGhost, 36).Label("Cancel: " + q.Preview).Clicked() {
+					if s.Pill(c.Key("cancel"), "Cancel", btnGhost, 48).Label("Cancel: " + q.Preview).Clicked() {
 						a.unqueue(r, q, false, qs)
 					}
 					if _, ok := a.queuedText[q.ID]; ok && !waits {
-						if s.Pill(c.Key("now"), "Send now", btnSecondary, 36).Label("Send now: " + q.Preview).Clicked() {
+						if s.Pill(c.Key("now"), "Send now", btnSecondary, 48).Label("Send now: " + q.Preview).Clicked() {
 							a.unqueue(r, q, true, qs)
 						}
 					}

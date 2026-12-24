@@ -138,6 +138,32 @@ func TestDetachAndReattachKeepsScrollback(t *testing.T) {
 	alive(t, second, "after reattach scrollback")
 }
 
+// TestKillServerStopsADaemonWhoseSocketIsGone removes the socket of a running
+// daemon and asks it to stop. Without the look at the start lock, kill-server
+// says that no daemon runs, exits with 0 and leaves the daemon and its panes.
+func TestKillServerStopsADaemonWhoseSocketIsGone(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
+	base := t.TempDir()
+	killDaemon(t, base)
+	if out, err := tuiosCLI(t, base, "new", "e2e-nosock", "--detach"); err != nil {
+		t.Fatalf("create detached session: %v: %s", err, out)
+	}
+	pid := daemonPID(t, base)
+	if err := os.Remove(filepath.Join(xdgDir(base, "XDG_RUNTIME_DIR"), "tuios", "tuios.sock")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := tuiosCLI(t, base, "kill-server")
+	if err != nil {
+		t.Fatalf("kill-server: %v: %s", err, out)
+	}
+	if processAlive(pid) {
+		t.Fatalf("the daemon %d still runs after kill-server ended with 0 and said:\n%s", pid, out)
+	}
+	if !strings.Contains(out, "TUIOS daemon stopped.") {
+		t.Errorf("kill-server does not say that the daemon stopped:\n%s", out)
+	}
+}
+
 // TestSessionSurvivesTheDaemonAndSaysItWasRestored is resurrection through the
 // real binary: kill the server, start a fresh one, and the session is back.
 //

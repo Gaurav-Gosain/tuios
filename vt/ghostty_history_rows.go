@@ -13,6 +13,7 @@ import (
 const historyChunkRows = 64
 
 func (t *GhosttyTerminal) historyTextFast(src *gh.Terminal, from, end, width int) ([]uv.Line, []bool) {
+	from, end = from+t.historyStart, end+t.historyStart
 	n := end - from
 	if n <= 0 || width <= 0 {
 		return nil, nil

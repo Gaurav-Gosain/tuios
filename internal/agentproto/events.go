@@ -13,6 +13,15 @@ type Event interface{ isEvent() }
 type Text struct {
 	Text    string
 	Thought bool
+	// MessageID joins chunks of one reply. Replace discards its earlier text.
+	MessageID string
+	Replace   bool
+	// Progress marks text that cannot serve as the final message.
+	Progress bool
+}
+
+func (t Text) clearsOther(id string) bool {
+	return t.Replace && t.Text == "" && t.MessageID != id
 }
 
 // Tool is a tool call as it stands now: each event carries everything known

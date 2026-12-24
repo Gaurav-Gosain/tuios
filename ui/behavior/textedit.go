@@ -1282,7 +1282,7 @@ func Clean(s string, oneLine bool) string {
 		if kind == cellstr.Text {
 			r, rs := utf8.DecodeRuneInString(s[i:])
 			if !isChip(r) && !(r == utf8.RuneError && rs == 1) && !(r >= 0x80 && r < 0xa0) {
-				b.WriteString(s[i : i+size])
+				b.WriteString(dropChipRunes(s[i : i+size]))
 			}
 		}
 		i += size

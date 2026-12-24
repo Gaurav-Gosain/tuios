@@ -9,6 +9,7 @@ import (
 )
 
 type askState struct {
+	split bool
 	title string
 	note  string
 	ok    string
@@ -48,6 +49,11 @@ func (a *App) askSheet(c *ui.Context, s *Style) {
 			ui.Row(c).Justify(ui.Center).Children(func() {
 				ui.Box(c).Size(36, 5).Radius(2.5).Background(s.Line2)
 			})
+			if q.split {
+				s.paneTitle(c, q.title, s.Type.RowName).SingleLine().Ellipsis("...")
+				a.splitChoices(c, s, q)
+				return
+			}
 			s.Txt(c, q.title, s.Type.RowName, s.Text).Wrap()
 			if q.note != "" {
 				s.Txt(c, q.note, s.Type.RowLine, s.Text2).Wrap()
@@ -218,7 +224,7 @@ func (a *App) newSessionButton(c *ui.Context, s *Style) {
 	if len(up) == 0 {
 		return
 	}
-	b := s.IconButton(c.Key("new-session"), "plus", "New session", 44, true)
+	b := s.IconButton(c.Key("new-session"), "plus", "New session", 48, true)
 	if len(up) == 1 {
 		if b.Clicked() {
 			a.newSession(up[0])
@@ -235,9 +241,12 @@ func (a *App) newSessionButton(c *ui.Context, s *Style) {
 }
 
 func (a *App) sessionMenu(c *ui.Context, s *Style, r Route) {
-	s.IconButton(c.Key("session-menu"), "ellipsis", "Session menu", 44, true).PopoverMenuButton(func(m *ui.Menu) {
+	s.IconButton(c.Key("session-menu"), "ellipsis", "Session menu", 48, true).PopoverMenuButton(func(m *ui.Menu) {
 		if m.Item("New pane").Chosen() {
 			a.newPane(r.Machine, r.Session)
+		}
+		if a.canPreview() && m.Item("Preview").Chosen() {
+			a.Open(Route{Kind: routePreview, Machine: r.Machine, Session: r.Session, Title: r.Session}, false)
 		}
 		if m.Item("Rename the session").Chosen() {
 			a.renameSession(r)
@@ -246,4 +255,95 @@ func (a *App) sessionMenu(c *ui.Context, s *Style, r Route) {
 			a.endSession(r)
 		}
 	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+}
+
+func splitDiagram(c *ui.Context, s *Style, below bool, w, h float32) {
+	diagram := ui.Row(c).Size(w, h).Gap(3).AlignItems(ui.Stretch)
+	if below {
+		diagram.Column()
+	}
+	diagram.Children(func() {
+		ui.Box(c).Grow(1).Basis(0).Radius(3).Border(1.5, s.Text2)
+		ui.Box(c).Grow(1).Basis(0).Radius(3).Background(s.Accent)
+	})
+}
+
+func (a *App) splitButton(c *ui.Context, s *Style, r Route) {
+	button := ui.ButtonBase(c.Key("split-" + r.Window)).Label("Split").Height(48).Shrink(0).Center()
+	button.Children(func() {
+		ui.Row(c).Height(32).Radius(16).PaddingX(10).Gap(6).AlignItems(ui.Center).Background(s.Fill2).Children(func() {
+			splitDiagram(c, s, false, 18, 15)
+			s.Txt(c, "Split", fontNav, s.Text)
+		})
+	})
+	if button.Clicked() {
+		a.ask = &askState{split: true, title: "Split " + r.Title, run: func(side string) {
+			out, ok := a.do(r.Machine, "split-window", map[string]any{"session": r.Session, "window": r.Window, "focus": false, "side": side}, "The pane did not split")
+			if !ok {
+				return
+			}
+			id, _ := out["window_id"].(string)
+			if id == "" {
+				a.Toast("The pane ID is missing. Open the session again.")
+				return
+			}
+			name, _ := out["name"].(string)
+			if name == "" {
+				name = id
+			}
+			a.pending <- func() {
+				top := a.top()
+				if top == nil || top.Machine != r.Machine || top.Session != r.Session {
+					return
+				}
+				if top.Kind == routePane && top.Window != r.Window {
+					return
+				}
+				a.selectPane(r, id, name)
+			}
+			a.redraw()
+		}}
+	}
+}
+
+func (a *App) selectPane(r Route, id, title string) {
+	top := a.top()
+	if top == nil || top.Machine != r.Machine || top.Session != r.Session {
+		return
+	}
+	next := Route{Kind: routePane, Machine: r.Machine, Session: r.Session, Window: id, Title: title}
+	switch top.Kind {
+	case routePane:
+		if a.lay.Panes != 1 {
+			next.Kind = routeSession
+			next.Title = r.Session
+		}
+		a.stack = a.stack[:len(a.stack)-1]
+		a.Open(next, false)
+	case routeSession:
+		top.Window = id
+	default:
+		return
+	}
+	a.titles[next.key()] = title
+	a.focusTerm = next.key()
+}
+
+func (a *App) splitChoices(c *ui.Context, s *Style, q *askState) {
+	ui.Row(c).Gap(12).Children(func() {
+		for _, choice := range []struct{ label, side string }{{"Right", "right"}, {"Below", "down"}} {
+			b := ui.ButtonBase(c.Key(choice.side)).Label(choice.label).Grow(1).Basis(0).Height(108).Column().Center().Gap(10).Radius(18).Background(s.Fill)
+			b.Children(func() {
+				splitDiagram(c, s, choice.side == "down", 58, 40)
+				s.Txt(c, choice.label, s.Type.RowName, s.Text)
+			})
+			if b.Clicked() {
+				a.ask = nil
+				go q.run(choice.side)
+			}
+		}
+	})
+	if s.Pill(c.Key("ask-cancel"), "Cancel", btnSecondary, 50).Clicked() {
+		a.ask = nil
+	}
 }

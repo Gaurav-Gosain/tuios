@@ -241,7 +241,7 @@ func TestNativePluginApproval(t *testing.T) {
 
 	term := dialog("truecolor", []string{"TERM=xterm-256color", "COLORTERM=truecolor"})
 	keys(term, "\x1b[A", "\x1b[A", "\r", "\t", "\r")
-	if err := term.WaitForText("Type allow in the field, then press Enter.", uiTimeout); err != nil {
+	if err := term.WaitForText("Type allow, then press Enter.", uiTimeout); err != nil {
 		t.Fatalf("Enter on Allow did not ask for the word: %v\n%s", err, term.Snapshot())
 	}
 	saveArtifact(t, term, art, "dialog-keys")
@@ -466,7 +466,7 @@ func TestPluginApprovalDialogFits(t *testing.T) {
 	if strings.Contains(text, "plugins wait for your answer") || strings.Contains(text, "Twin") {
 		t.Errorf("the dialog asks about the shadowed copy:\n%s", term.Snapshot())
 	}
-	for _, want := range []string{"Types into your panes and shells", "Does all that you can do in tuios.", "type admin and press Enter", "Not now"} {
+	for _, want := range []string{"Types into your panes and shells", "Does all that you can do in tuios.", "admin and press Enter", "Not now"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the dialog lost %q on a 24-row screen:\n%s", want, term.Snapshot())
 		}
