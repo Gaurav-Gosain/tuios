@@ -43,7 +43,7 @@ func settingShots() []shot {
 	}
 	return []shot{
 		{name: "settings", prep: more, act: open(), hooks: device(false)},
-		{name: "key-order", prep: func(a *phone.App, b *phonetest.Backend) { more(a, b) }, act: open("Key order", "Move ctrl up"), hooks: device(false)},
+		{name: "key-order", prep: func(a *phone.App, b *phonetest.Backend) { more(a, b) }, act: open("Key order", "Move Ctrl up"), hooks: device(false)},
 		{name: "shortcuts", prep: more, act: open("Keyboard shortcuts"), hooks: device(false)},
 		{name: "notify", prep: more, act: open("Notifications", "Also while the app is closed, Each machine sends the notification through a UnifiedPush app, such as ntfy. Only this device can read it."), hooks: device(false)},
 		{name: "notify-lock", prep: more, act: open("Notifications", "Everything"), hooks: device(false)},
