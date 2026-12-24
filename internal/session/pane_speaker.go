@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
+	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
 type callerKind int
@@ -77,16 +78,70 @@ func (d *Daemon) placePeer(cs *connState) caller {
 	if d.pluginOfPeer(cs) != nil || d.hookOfPeer(cs) || d.inExecGroup(cs.peerPID) {
 		return caller{kind: callerProgram, via: "pid"}
 	}
-	if cs.fromPaneWhy == paneOriginEnv && !d.claimsOpenPane(cs) {
+	if cs.fromPaneWhy != paneOriginEnv {
+		return caller{}
+	}
+	if _, claims := d.paneClaim(cs.peerEnv); !claims {
 		return caller{kind: callerPerson}
+	}
+	if cs.byClient {
+		return caller{kind: callerProgram, via: "pid"}
 	}
 	return caller{}
 }
 
-func (d *Daemon) claimsOpenPane(cs *connState) bool {
-	id, _ := cs.peerEnv.Get(envvars.PaneID)
-	token, _ := cs.peerEnv.Get(envvars.PaneToken)
-	return token == "" && d.paneIsOpen(id)
+func (d *Daemon) paneClaim(env procinfo.Env) (proved string, claims bool) {
+	id, _ := env.Get(envvars.PaneID)
+	window, _ := env.Get(envvars.WindowID)
+	token, _ := env.Get(envvars.PaneToken)
+	if token != "" {
+		for _, open := range append([]string{id, window}, d.manager.grants.windows()...) {
+			if d.manager.VerifyPaneToken(open, token) && d.paneIsOpen(open) {
+				proved = open
+				break
+			}
+		}
+	}
+	for _, named := range []string{id, window} {
+		if named != proved && d.paneIsOpen(named) {
+			return "", true
+		}
+	}
+	return proved, proved != ""
+}
+
+func (d *Daemon) belowPersonsClient(cs *connState) bool {
+	clients := map[int]*connState{}
+	d.clientsMu.RLock()
+	for _, c := range d.clients {
+		if c != cs && c.peerPID > 1 && c.peerStartOK && !c.viaLink {
+			clients[c.peerPID] = c
+		}
+	}
+	d.clientsMu.RUnlock()
+	read := d.procLink()
+	pid, _, last, ok := read(cs.peerPID)
+	if !ok || cs.peerStartOK && last != cs.peerStart {
+		return false
+	}
+	for range paneOriginMaxDepth {
+		up, _, start, ok := read(pid)
+		if !ok || pid <= 1 || start > last {
+			return false
+		}
+		if c := clients[pid]; c != nil && c.peerStart == start && d.isPersonsClient(c) {
+			return true
+		}
+		pid, last = up, start
+	}
+	return false
+}
+
+func (d *Daemon) isPersonsClient(c *connState) bool {
+	c.mu.Lock()
+	attached := c.attached && c.isTUIClient
+	c.mu.Unlock()
+	return attached && d.peerPane(c).kind == callerPerson
 }
 
 func (d *Daemon) callerIsNobody(cs *connState) bool {
@@ -103,9 +158,11 @@ func (d *Daemon) bindPeerPaneToken(cs *connState) {
 	if cs.viaLink || cs.paneOnly || !cs.peerEnvOK || cs.pluginBound.Load() != nil {
 		return
 	}
-	id, _ := cs.peerEnv.Get(envvars.PaneID)
-	token, _ := cs.peerEnv.Get(envvars.PaneToken)
-	if !d.manager.VerifyPaneToken(id, token) || !d.paneIsOpen(id) || !d.tokenMayPlace(cs) {
+	id, claims := d.paneClaim(cs.peerEnv)
+	if claims && id == "" && d.connFromPane(cs) && cs.fromPaneWhy == paneOriginEnv {
+		cs.byClient = d.belowPersonsClient(cs)
+	}
+	if id == "" || !d.tokenMayPlace(cs) {
 		return
 	}
 	if d.peerPane(cs).window == "" {

@@ -498,6 +498,173 @@ func TestTheEnvironmentPlacesAProcessOutsideThePanesTree(t *testing.T) {
 	}
 }
 
+// TestEveryClaimOfAPaneIsProvedOrGivesNothing: a process says which pane it
+// comes from with TUIOS_PANE_ID, TUIOS_WINDOW_ID and TUIOS_PANE_TOKEN. A wrong
+// token or a window id made it the person. This goes through every mix of the
+// three, for each kind of process.
+func TestEveryClaimOfAPaneIsProvedOrGivesNothing(t *testing.T) {
+	skipWithoutPeerPID(t)
+	d, sp, a1, a2, _ := scopeFixture(t)
+	w3, err := d.manager.GetSession("a").AddDaemonWindow("Third", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := w3.ID
+	result(t, callP(dialVerb(t, sp), t, "close-window", map[string]any{"session": "a", "window": gone}))
+	for deadline := time.Now().Add(20 * time.Second); d.paneIsOpen(gone); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("setup: the pane did not close")
+		}
+	}
+	token := d.manager.PaneToken
+	ids := map[string]string{"missing": "-", "empty": "", "right": a1, "wrong": "no-such-pane", "another pane": a2, "a closed pane": gone}
+	tokens := map[string]string{"missing": "-", "empty": "", "right": token(a1), "wrong": strings.Repeat("0", len(token(a1))), "another pane": token(a2), "a closed pane": token(gone)}
+	type mix struct{ id, window, token string }
+	var mixes []mix
+	script := ""
+	for id := range ids {
+		for window := range ids {
+			for tok := range tokens {
+				mixes = append(mixes, mix{id, window, tok})
+				line := "env -i"
+				for name, value := range map[string]string{envvars.PaneID: ids[id], envvars.WindowID: ids[window], envvars.PaneToken: tokens[tok]} {
+					if value != "-" {
+						line += " " + name + "='" + value + "'"
+					}
+				}
+				script += line + " /bin/sleep 300 >/dev/null 2>&1 </dev/null & echo $! >>\"$1.tmp\"\n"
+			}
+		}
+	}
+	file := filepath.Join(t.TempDir(), "claims.sh")
+	if err := os.WriteFile(file, []byte(script+"mv \"$1.tmp\" \"$1\"\nwait\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	proves := func(m mix) (window string, claims bool) {
+		open := map[string]string{"right": a1, "another pane": a2}
+		window = open[m.token]
+		for _, named := range []string{open[m.id], open[m.window]} {
+			if named != "" && named != window {
+				return "", true
+			}
+		}
+		return window, window != ""
+	}
+	start := func(out string) *exec.Cmd {
+		cmd := exec.Command("/bin/sh", file, out)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		return cmd
+	}
+	detached := func(out string) int {
+		pid := out + ".pid"
+		cmd := exec.Command("/bin/sh", "-c", "/bin/sh '"+file+"' '"+out+"' & echo $! >'"+pid+"'")
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(waitHelper(t, pid)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for kind, tc := range map[string]struct {
+		run  func(out string)
+		want func(m mix) caller
+	}{
+		"a process outside every pane": {func(out string) { detached(out) }, func(m mix) caller {
+			window, claims := proves(m)
+			switch {
+			case window != "":
+				return caller{kind: callerPane, window: window}
+			case claims:
+				return caller{}
+			}
+			return caller{kind: callerPerson}
+		}},
+		"a process in the pane": {func(out string) {
+			runInPane(t, d, d.manager.GetSession("a"), a1, "/bin/sh '"+file+"' '"+out+"'")
+		}, func(mix) caller { return caller{kind: callerPane, window: a1} }},
+		"an exec line": {func(out string) {
+			cmd := start(out)
+			if err := d.startExecGroup(cmd); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		}, func(m mix) caller {
+			if window, _ := proves(m); window != "" {
+				return caller{kind: callerPane, window: window}
+			}
+			return caller{kind: callerProgram}
+		}},
+		"a hook of the person's client": {func(out string) {
+			client := connOfPID(d, detached(out))
+			client.attached, client.isTUIClient = true, true
+			d.clientsMu.Lock()
+			d.clients[client.clientID] = client
+			d.clientsMu.Unlock()
+			t.Cleanup(func() {
+				d.clientsMu.Lock()
+				delete(d.clients, client.clientID)
+				d.clientsMu.Unlock()
+			})
+		}, func(m mix) caller {
+			window, claims := proves(m)
+			switch {
+			case window != "":
+				return caller{kind: callerPane, window: window}
+			case claims:
+				return caller{kind: callerProgram}
+			}
+			return caller{kind: callerPerson}
+		}},
+	} {
+		out := filepath.Join(t.TempDir(), "pids")
+		tc.run(out)
+		pids := strings.Fields(waitHelper(t, out))
+		if len(pids) != len(mixes) {
+			t.Fatalf("setup: %s: %d processes for %d mixes", kind, len(pids), len(mixes))
+		}
+		t.Cleanup(func() {
+			for _, p := range pids {
+				if pid, err := strconv.Atoi(p); err == nil {
+					_ = syscall.Kill(pid, syscall.SIGKILL)
+				}
+			}
+		})
+		for i, m := range mixes {
+			pid, err := strconv.Atoi(pids[i])
+			if err != nil {
+				t.Fatal(err)
+			}
+			awaitExec(t, pid)
+			cs, want := connOfPID(d, pid), tc.want(m)
+			if got := d.peerPane(cs); got.kind != want.kind || got.window != want.window {
+				t.Errorf("ASSERTION: %s, pane id %s, window id %s, token %s: caller %+v, want %+v", kind, m.id, m.window, m.token, got, want)
+			}
+			if person := d.paneAuthority(cs) == nil; person != (want.kind == callerPerson) {
+				t.Errorf("ASSERTION: %s, pane id %s, window id %s, token %s: every right: %v", kind, m.id, m.window, m.token, person)
+			}
+			if human := d.mayActAsHuman(cs); human && want.kind != callerPerson {
+				t.Errorf("ASSERTION: %s, pane id %s, window id %s, token %s: it acts as the person", kind, m.id, m.window, m.token)
+			}
+		}
+	}
+}
+
+func awaitExec(t *testing.T, pid int) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
+		out, _ := exec.Command("ps", "-o", "comm=", "-p", strconv.Itoa(pid)).Output()
+		if strings.HasSuffix(strings.TrimSpace(string(out)), "sleep") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("setup: process %d is %q", pid, out)
+		}
+	}
+}
+
 // TestATokenFromBeforeARestartProvesItsPane: tmux in a pane lives longer than
 // the daemon. The pane comes back with its id, so the old token must place the
 // person there and not shut them out. The saved state holds no token.
@@ -623,10 +790,6 @@ func TestWhatTheDaemonStartsForThePersonKeepsTheDefault(t *testing.T) {
 	}
 	if d.mayActAsHuman(hook) {
 		t.Error("ASSERTION: a hook acts as the person")
-	}
-	byClient := connOfPID(d, detachedProcess(t, envvars.WindowID+"="+a1))
-	if _, _, verr := d.admitVerb(byClient, "capture-pane", capture); verr != nil {
-		t.Errorf("a hook that the client of the person runs may not capture a pane: %v", verr)
 	}
 }
 

@@ -6846,12 +6846,17 @@ A caller is nobody in these cases:
 
 - The process that opened the connection has ended, or tuios cannot read it.
 - Its pane is closed, or the program of the pane has ended.
-- It names an open pane in `TUIOS_PANE_ID` and has no token of that pane.
+- It names an open pane in `TUIOS_PANE_ID` or `TUIOS_WINDOW_ID` and does not
+  prove it. The token is missing, is wrong or belongs to another pane.
+- Its token proves one pane, and `TUIOS_PANE_ID` or `TUIOS_WINDOW_ID` names
+  another open pane.
 - The daemon started it outside every pane, as it starts git or an ssh proxy
   command.
 
 A hook, a herdr plugin and a line of the `exec` verb are programs that the daemon
-starts for you. They hold the default, as a new pane does.
+starts for you. They hold the default, as a new pane does. The same is true for a
+hook that your own client runs. tuios knows each of them by its process, and not
+by a name or a variable.
 
 A program in tmux can live longer than the pane that tmux began in. Its token is
 then worth nothing. A new command in that tmux counts by its own process, so your

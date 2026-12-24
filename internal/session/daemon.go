@@ -455,6 +455,7 @@ type connState struct {
 	peerStart    uint64
 	peerStartOK  bool
 	peerUnread   bool
+	byClient     bool
 	peerEnv      procinfo.Env
 	peerEnvOK    bool
 	paneOnly     bool

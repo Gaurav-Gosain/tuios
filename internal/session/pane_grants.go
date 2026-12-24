@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -267,6 +268,15 @@ func (t *paneGrantTable) remove(windowID, ptyID string) {
 		}
 		delete(t.panes, windowID)
 	}
+}
+
+func (t *paneGrantTable) windows() []string {
+	if t == nil {
+		return nil
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return slices.Collect(maps.Keys(t.panes))
 }
 
 func (t *paneGrantTable) lookup(windowID string) (paneGrantEntry, bool) {

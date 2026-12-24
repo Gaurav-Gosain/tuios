@@ -91,6 +91,11 @@ func (d *Daemon) paneOriginWith(pid int, env procinfo.Env, envOK bool) (bool, st
 			return true, paneOriginEnv
 		}
 	}
+	if envOK {
+		if _, claims := d.paneClaim(env); claims {
+			return true, paneOriginEnv
+		}
+	}
 	if sock, ok := env.Get(envvars.Socket); envOK && ok && sock != "" && sock == d.manager.SocketPath() {
 		return true, paneOriginEnv
 	}
