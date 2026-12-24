@@ -47,6 +47,16 @@ func (m *Model) Transcript(session, window, after, before string) (Page, error) 
 	return p, err
 }
 
+// TranscriptImage reads the bytes of an image in the conversation of the
+// agent in a pane, as the person. id is the ID of the image's entry.
+func (m *Model) TranscriptImage(session, window, id string) ([]byte, error) {
+	var out struct {
+		Data []byte `json:"data"`
+	}
+	err := m.r.CallHuman("agent-transcript", map[string]any{"session": session, "window": window, "image": id}, &out)
+	return out.Data, err
+}
+
 // Grant is what a refusal over a link says is missing: the capabilities,
 // and the config table on the refusing computer that grants them.
 type Grant struct {
@@ -169,7 +179,8 @@ const (
 	BlockError
 	// BlockStop marks where the person stopped the agent.
 	BlockStop
-	// BlockImage is an image the person sent.
+	// BlockImage is an image the person sent, or one of a tool that
+	// belongs to no step.
 	BlockImage
 )
 
@@ -190,6 +201,9 @@ type Block struct {
 	Entry Entry
 	// Steps are the calls of a BlockWork or a BlockEdit.
 	Steps []Step
+	// Images are the entries of the images that the tools of a BlockWork
+	// or a BlockEdit gave back.
+	Images []Entry
 }
 
 // Failed is how many steps ended with an error.
@@ -265,9 +279,12 @@ func (c *Conversation) Blocks() []Block {
 		case transcriptview.Interrupt(e.Role, e.Kind, e.Text):
 			add(BlockStop, e)
 		case e.Image != nil:
-			if e.Role == transcriptview.RoleUser {
-				add(BlockImage, e)
+			if n := len(out); e.Role != transcriptview.RoleUser && n > 0 && (out[n-1].Kind == BlockWork || out[n-1].Kind == BlockEdit) {
+				out[n-1].Images = append(out[n-1].Images, e)
+				ids[n-1] = append(ids[n-1], e.ID)
+				continue
 			}
+			add(BlockImage, e)
 		case e.Kind == transcriptview.KindText && strings.TrimSpace(e.Text) == "":
 		case e.Kind == transcriptview.KindText && e.Role == transcriptview.RoleUser:
 			add(BlockPrompt, e)

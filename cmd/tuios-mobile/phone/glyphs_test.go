@@ -56,6 +56,10 @@ func (b *artBackend) Mark(string, map[string]any) (string, error)         { retu
 func (b *artBackend) Dismiss(string, string) error                        { return nil }
 func (b *artBackend) Refresh()                                            {}
 func (b *artBackend) PublicKey() string                                   { return "" }
+func (b *artBackend) TranscriptImage(string, string, string, string) ([]byte, error) {
+	return nil, nil
+}
+
 func (b *artBackend) Transcript(string, string, string, string, string) (appui.Page, error) {
 	return appui.Page{}, nil
 }

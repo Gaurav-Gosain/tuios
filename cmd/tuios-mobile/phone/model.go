@@ -140,6 +140,9 @@ type Backend interface {
 	// Transcript reads a page of an agent's conversation: the newest page,
 	// or the one after or before a cursor of an earlier page.
 	Transcript(machine, session, window, after, before string) (appui.Page, error)
+	// TranscriptImage reads the bytes of an image in an agent's
+	// conversation. id is the ID of the image's entry.
+	TranscriptImage(machine, session, window, id string) ([]byte, error)
 	// Thread reads an agent's messages, the oldest first.
 	Thread(machine, session string) ([]dc.Message, error)
 	// Call runs a daemon verb on a computer and decodes its reply into out.

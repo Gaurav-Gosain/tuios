@@ -347,6 +347,14 @@ func (b *backend) Transcript(machine, session, window, after, before string) (ap
 	return m.Transcript(session, window, after, before)
 }
 
+func (b *backend) TranscriptImage(machine, session, window, id string) ([]byte, error) {
+	_, m, err := b.remoteSoon(machine)
+	if err != nil {
+		return nil, err
+	}
+	return m.TranscriptImage(session, window, id)
+}
+
 func (b *backend) Thread(machine, session string) ([]dc.Message, error) {
 	_, m, err := b.remote(machine)
 	if err != nil {
