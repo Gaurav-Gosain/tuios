@@ -96,7 +96,9 @@ func TestWalk(t *testing.T) {
 		name, began := fmt.Sprintf("%02d-%s", i+1, s.name), time.Now()
 		ok := t.Run(s.name, func(t *testing.T) {
 			d.t = t
-			defer func() { d.t = t }()
+			if w.m != nil {
+				w.m.t = t
+			}
 			if s.name != "motion" && s.name != "feel" && !lent {
 				defer w.film(name, true)()
 			}
@@ -114,6 +116,9 @@ func TestWalk(t *testing.T) {
 			s.run(w)
 		})
 		d.t = t
+		if w.m != nil {
+			w.m.t = t
+		}
 		result := "passed"
 		if !ok {
 			result = "**failed**"
@@ -371,7 +376,7 @@ func (w *walk) closePane() {
 	}
 	took := w.until("the machine closes the pane", 25*time.Second, func() bool { return !w.m.has("gamma") })
 	if took = time.Since(began); took > time.Second {
-		w.t.Errorf("the machine closes the pane %.1f s after the tap on x", took.Seconds())
+		w.t.Errorf("the pane still runs on the machine %.1f s after the tap on x", took.Seconds())
 	}
 	w.page("close-after", false)
 
@@ -449,7 +454,10 @@ func (w *walk) writer() {
 		w.m.agent("writer", "idle", "", "")
 		w.m.talks("writer", turns)
 	}
-	w.root("Home")
+	w.root("Projects")
+	if all, _, err := w.look(3*time.Second, func(n Node) bool { return n.Press && strings.HasPrefix(n.Text, "Show all") }); err == nil {
+		w.TapNode(all)
+	}
 	w.TapNode(w.prefix("writer"))
 	w.See(fmt.Sprintf("Answer %d", turns), 20*time.Second)
 }
@@ -521,6 +529,12 @@ func (w *walk) feel() {
 }
 
 func (w *walk) conversation() {
+	w.writer()
+	w.root("Home")
+	if !w.Has("writer", 5*time.Second) {
+		w.t.Error("Home does not show an agent that waits for its next task")
+		w.Shot("home-without-agent")
+	}
 	w.writer()
 	w.page("talk", false)
 	w.scroll(1)
@@ -640,7 +654,11 @@ func (w *walk) longPress() {
 		before, _ := w.Buzzes()
 		w.Drag(x, y, x, y, 1000*time.Millisecond)
 		if after, ok := w.Buzzes(); ok {
-			w.note("Long press on a %s: the device buzzes: %t", c.name, after > before)
+			fresh := slices.DeleteFunc(slices.Clone(after), func(line string) bool { return slices.Contains(before, line) })
+			w.note("Long press on a %s: Android notes %d new vibrations of the app", c.name, len(fresh))
+			for _, line := range fresh {
+				w.t.Log(strings.TrimSpace(line))
+			}
 		}
 		if same(nodes, w.page("hold-"+c.name, false)) {
 			w.t.Errorf("a long press on a %s does nothing", c.name)

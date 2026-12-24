@@ -22,7 +22,10 @@ import (
 // machine is a tuios daemon with folders of its own, and an SSH server that
 // lets the app in.
 type machine struct {
-	t   testing.TB
+	// t is the step that runs now, whole the test that the machine lives for.
+	t     testing.TB
+	whole testing.TB
+
 	bin string
 	dir string
 	env []string
@@ -33,7 +36,7 @@ type machine struct {
 
 func startMachine(t testing.TB) *machine {
 	t.Helper()
-	m := &machine{t: t, dir: t.TempDir(), bin: os.Getenv("TUIOS_BIN")}
+	m := &machine{t: t, whole: t, dir: t.TempDir(), bin: os.Getenv("TUIOS_BIN")}
 	if m.bin == "" {
 		m.bin = m.build("../../../..", "./cmd/tuios")
 	}
@@ -150,7 +153,7 @@ func (m *machine) pair(reach func(port string) string) *pairing {
 	if err := cmd.Start(); err != nil {
 		m.t.Fatal(err)
 	}
-	m.t.Cleanup(func() { _ = cmd.Process.Kill() })
+	m.whole.Cleanup(func() { _ = cmd.Process.Kill() })
 	var first struct{ URL string }
 	if err := json.NewDecoder(said).Decode(&first); err != nil || first.URL == "" {
 		rest, _ := io.ReadAll(asks)
@@ -232,7 +235,7 @@ func (m *machine) listen() string {
 		_ = host.Process.Kill()
 		_ = host.Wait()
 	})
-	m.t.Cleanup(m.unplug)
+	m.whole.Cleanup(m.unplug)
 	lines := bufio.NewScanner(out)
 	for lines.Scan() {
 		if found := regexp.MustCompile(`listening on \S+:(\d+),`).FindStringSubmatch(lines.Text()); found != nil {
@@ -296,9 +299,13 @@ func (m *machine) id(name string) string {
 	return ""
 }
 
-// open adds a pane that runs a command, or a shell without one.
+// open adds a pane that runs a command, or a shell without one. It does nothing
+// when the pane is there.
 func (m *machine) open(name string, command ...string) {
 	m.t.Helper()
+	if m.has(name) {
+		return
+	}
 	args := []string{"new-window", "-s", "shop", "--no-focus", name}
 	if len(command) > 0 {
 		args = append(append(args, "--"), command...)

@@ -101,14 +101,17 @@ func (d *Device) Drawn(do func()) Frames {
 	return best
 }
 
-// Buzzes returns how often Android says that the app made the device vibrate.
-// ok is false when the device does not say.
-func (d *Device) Buzzes() (n int, ok bool) {
+// Buzzes returns the lines that Android keeps about vibrations of the app. ok
+// is false when the device does not say.
+func (d *Device) Buzzes() (lines []string, ok bool) {
 	d.t.Helper()
-	out, err := d.try("shell", "dumpsys vibrator_manager | grep -cF '"+pkg+"' || true")
-	if err != nil {
-		return 0, false
+	uid := "no number"
+	if m := regexp.MustCompile(`(?:userId|appId)=(\d+)`).FindStringSubmatch(d.shell("dumpsys", "package", pkg)); m != nil {
+		uid = m[1]
 	}
-	n, err = strconv.Atoi(strings.TrimSpace(out))
-	return n, err == nil
+	out, err := d.try("shell", "dumpsys vibrator_manager | grep -E '"+regexp.QuoteMeta(pkg)+"|uid[=: ]+"+uid+"' || true")
+	if err != nil {
+		return nil, false
+	}
+	return slices.Collect(strings.Lines(out)), true
 }
