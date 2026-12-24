@@ -128,9 +128,10 @@ func TestAPhoneOpensAPageAfterAYes(t *testing.T) {
 		t.Errorf("ASSERTION: the Yes gave open too:\n%s", config)
 	}
 
-	if page, err = get(port); err != nil || !strings.Contains(page, "Harbor Coffee") {
-		t.Fatalf("ASSERTION: after the Yes the page gave %q, %v", page, err)
-	}
+	waitUntil(t, "the page opens after the Yes", uiTimeout, func() (bool, string) {
+		page, err = get(port)
+		return err == nil && strings.Contains(page, "Harbor Coffee"), fmt.Sprintf("%q, %v", page, err)
+	})
 	if page, err = get(outside.Addr().(*net.TCPAddr).Port); daemonclient.VerbErrCode(err) != "port_closed" {
 		t.Errorf("ASSERTION: a port outside the panes gave %q, %v", page, err)
 	}
