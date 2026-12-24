@@ -139,7 +139,7 @@ func toolSize() toolSizes {
 	}
 }
 
-var bubbleStyle = s.Of(s.MinHeight(toolHeight), s.Radius(toolHeight/2), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: tone.Shadow}))
+var bubbleStyle = s.Of(s.MinHeight(toolHeight), s.Radius(toolHeight/2), raisedStyle)
 
 func (v *paneView) selectionBar() {
 	size := toolSize()

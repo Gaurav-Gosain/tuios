@@ -171,7 +171,7 @@ func picPill(c s.Color) {
 }
 
 func picCard(content func()) {
-	column(s.Gap(6), s.Padding(7), s.Radius(9), s.NoShrink(true), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(content)
+	column(s.Gap(6), s.Padding(7), s.Radius(9), s.NoShrink(true), raisedStyle).Children(content)
 }
 
 // picAgent is an agent as a dot in the colour of its state and a line.

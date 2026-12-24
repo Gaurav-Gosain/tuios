@@ -93,7 +93,7 @@ func (a *App) newComposer(v *ui.Memo[newView], home bool) {
 			}
 		}
 	}
-	column(s.Background(tone.Raised), s.Radius(24), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Padding(6)).Children(func() {
+	column(raisedStyle, s.Radius(24), s.Padding(6)).Children(func() {
 		in := ui.TextAreaBase(f.text).Placeholder(label).Lines(least, most)
 		in.Label(label).Style(s.Padding(12, 12, 8, 12), face(font.Body), s.MaxHeight(a.composerHeight(large)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 		if home {

@@ -64,7 +64,7 @@ func (a *App) pictureStrip(list func() []picture, remove func(id int)) {
 						})
 					}
 					tap("Remove the picture", func() { remove(p.id) }).Style(s.Position(s.Absolute), s.Top(-8), s.Right(-8), s.Size(s.Px(touch)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center), s.Pressed(s.Background(s.Transparent))).Children(func() {
-						ui.Box().Style(s.Size(s.Px(24)), s.Radius(12), s.Background(tone.Sheet), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Box().Style(s.Size(s.Px(24)), s.Radius(12), raisedStyle, s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 							Icon("x", 14, tone.Text)
 						})
 					})

@@ -224,7 +224,7 @@ func (a *App) markPreview(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int
 			h := size.Get().Height
 			track := min(h-12, max(88, float32(count.Get())*20))
 			return s.Px(max(6, min(h-112, (h-track)/2+drag.Get().y-50)))
-		}), s.Padding(12, 16), s.Gap(4), s.Radius(18), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: tone.Shadow})).IgnoreInput(true).Children(func() {
+		}), s.Padding(12, 16), s.Gap(4), s.Radius(18), raisedStyle).IgnoreInput(true).Children(func() {
 			line(label, font.Small, tone.Accent).Style(s.FontFeatures("cv11, ss01, tnum"))
 			txt(func() string {
 				a.on()

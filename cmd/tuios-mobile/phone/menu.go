@@ -21,7 +21,7 @@ func (a *App) menu(label string, look s.Attr, choices func() []choice) {
 	m := ui.MenuBase(open)
 	m.Trigger.Label(label).Style(s.MinWidth(touch), s.MinHeight(touch), s.NoShrink(true), pressStyle, look).Children(func() { Icon("ellipsis", 21, tone.Text2) })
 	m.Popup(func(panel ui.Element) {
-		panel.Style(columnStyle, s.MinWidth(236), s.Padding(6), s.Radius(20), s.Background(tone.Sheet), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: tone.Shadow}))
+		panel.Style(columnStyle, s.MinWidth(236), s.Padding(6), s.Radius(20), raisedStyle)
 		for _, x := range choices() {
 			if x.gap {
 				hairline(14)

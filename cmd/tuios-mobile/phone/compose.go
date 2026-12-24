@@ -94,7 +94,7 @@ func (a *App) messageBox(t *talk) {
 		}
 	}
 	a.attachedRows(r, x)
-	column(s.NoShrink(true), s.MarginTop(8), s.Radius(28), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
+	column(s.NoShrink(true), s.MarginTop(8), s.Radius(28), raisedStyle).Children(func() {
 		ui.Show(func() bool { a.on(); return len(x.pics) > 0 }, func() {
 			column(s.Padding(14, 16, 0, 16)).Children(func() {
 				a.pictureStrip(func() []picture { return x.pics }, func(id int) {

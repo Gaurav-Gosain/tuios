@@ -540,7 +540,7 @@ func (a *App) liveCard(t *talk) {
 		a.on()
 		return a.liveStep(t)
 	})
-	column(s.Radius(20), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Padding(14, 16), s.Gap(12), s.MarginY(4)).Children(func() {
+	column(s.Radius(20), raisedStyle, s.Padding(14, 16), s.Gap(12), s.MarginY(4)).Children(func() {
 		row(s.Gap(10), s.MinHeight(24)).Children(func() {
 			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Work))
 			txt(func() string { return live.Get().words }, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxLines(2))

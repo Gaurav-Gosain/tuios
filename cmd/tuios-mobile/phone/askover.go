@@ -132,7 +132,7 @@ func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool) 
 			return
 		}
 		a.change(func() { q.queue.Open(r) })
-	}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Padding(10, 12, 10, 16), s.Margin(6, 0), side, s.MinHeight(touch), s.Radius(22), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
+	}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Padding(10, 12, 10, 16), s.Margin(6, 0), side, s.MinHeight(touch), s.Radius(22), raisedStyle).Children(func() {
 		needDot()
 		line(words, font.Line, tone.Text).Style(grow)
 		Icon("chevron-up", 18, tone.Text3)

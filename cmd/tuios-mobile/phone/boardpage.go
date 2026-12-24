@@ -395,7 +395,7 @@ func (a *App) narrowBoard(view *ui.Memo[boardView]) {
 		safe := ui.Current().SafeArea()
 		ui.Overlay(func() {
 			row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Justify(s.Center), s.Bottom(func() s.Length { return s.Px(safe.Get().Bottom + barRoom) })).Children(func() {
-				txt(a.dropWords, font.Line, tone.Text).Role(ui.RoleStatus).Style(s.Padding(12, 20), s.Radius(22), s.Background(tone.Sheet), s.BorderWidth(1), s.BorderColor(tone.Line2))
+				txt(a.dropWords, font.Line, tone.Text).Role(ui.RoleStatus).Style(s.Padding(12, 20), s.Radius(22), raisedStyle)
 			})
 		})
 	})
@@ -493,7 +493,7 @@ func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end 
 				}[col], font.Line, tone.Text3).Style(s.Padding(8, 4))
 			})
 			if col == appui.ColToDo {
-				tap("Add a card", a.writeCard).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(48), s.Radius(24), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
+				tap("Add a card", a.writeCard).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(48), s.Radius(controlRadius), s.Background(tone.Fill)).Children(func() {
 					Icon("plus", 18, tone.Text2)
 					txt("Add a card", font.Button, tone.Text2)
 				})
@@ -703,7 +703,7 @@ func (a *App) cardSheet() {
 func (a *App) addParts() (stays, rest func()) {
 	t := &a.tasks
 	stays = func() {
-		column(s.Background(tone.Raised), s.Radius(24), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Padding(6)).Children(func() {
+		column(raisedStyle, s.Radius(24), s.Padding(6)).Children(func() {
 			in := ui.TextAreaBase(t.text).Placeholder("What do you want done?").Lines(3, 9)
 			in.OnSubmit(a.addCard)
 			in.Label("What do you want done?").Style(s.Padding(12, 12, 8, 12), face(font.Body), s.MaxHeight(a.composerHeight(a.ownLine)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))

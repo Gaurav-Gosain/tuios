@@ -382,7 +382,7 @@ func (a *App) olderNote(t *talk) {
 		return last > first && first <= talkNearTop
 	}, func() {
 		row(s.Position(s.Absolute), s.Top(8), s.Left(0), s.Right(0), s.Justify(s.Center)).IgnoreInput(true).Children(func() {
-			row(s.MinHeight(34), s.PaddingX(14), s.Gap(8), s.Radius(17), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Role(ui.RoleStatus).Children(func() {
+			row(s.MinHeight(34), s.PaddingX(14), s.Gap(8), s.Radius(17), raisedStyle).Role(ui.RoleStatus).Children(func() {
 				ui.Spinner().Style(s.TextColor(tone.Text3), s.FontSize(11))
 				txt("Loading older messages", font.Small, tone.Text2)
 			})
@@ -428,7 +428,7 @@ func (a *App) latestButton(t *talk, turns *ui.Memo[[]turn]) {
 	}
 	ui.Show(func() bool { return !t.list.AtEnd() && len(turns.Get()) > 0 }, func() {
 		row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(8), s.Justify(s.Center)).PassThrough(true).Children(func() {
-			tap("Jump to the latest message", func() { a.toLatest(t) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Radius(22), s.Padding(0, 18, 0, 14), s.Gap(6), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
+			tap("Jump to the latest message", func() { a.toLatest(t) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Radius(22), s.Padding(0, 18, 0, 14), s.Gap(6), raisedStyle).Children(func() {
 				Icon("arrow-down", 16, tone.Text2)
 				txt(label, font.Header, tone.Text).Style(s.FontFeatures("cv11, ss01, tnum"))
 			})
