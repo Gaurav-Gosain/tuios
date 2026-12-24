@@ -41,6 +41,9 @@ func TestHandoffKeepsTheSizeBeforeTheViewer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if next.gate != nil {
+		t.Cleanup(next.gate.close)
+	}
 	next.noClients.Store(true)
 	if err := next.setViewerLeaseNow("viewer", paneLease{width: 48, height: 50, fit: true}); err != nil {
 		t.Fatal(err)
