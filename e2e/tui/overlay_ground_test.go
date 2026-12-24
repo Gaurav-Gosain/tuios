@@ -176,9 +176,10 @@ func holes(after groundCells, r overlayRect, ground tuitest.Color, titleRow int)
 	var out []string
 	panelAt := func(x, y int) bool { return after[y][x].Bg == r.panel }
 	for y := r.y0; y <= r.y1; y++ {
+		from, to := searchField(after, r, ground, y)
 		for x := r.x0; x <= r.x1; x++ {
 			c := after[y][x]
-			if c.Bg != ground || c.Width == 0 {
+			if c.Bg != ground || c.Width == 0 || x >= from && x < to {
 				continue
 			}
 			left, right, up, down := false, false, false, false
@@ -200,6 +201,38 @@ func holes(after groundCells, r overlayRect, ground tuitest.Color, titleRow int)
 		}
 	}
 	return out
+}
+
+// searchField returns the columns of a search field on row y. With the theme's
+// background, a field on a card has the color of the ground on purpose. It
+// counts only as one unbroken run, with the panel at both ends and on the rows
+// above and below it.
+func searchField(after groundCells, r overlayRect, ground tuitest.Color, y int) (from, to int) {
+	if y <= r.y0 || y >= r.y1 {
+		return 0, 0
+	}
+	for x := r.x0 + 1; x < r.x1; x++ {
+		if after[y][x].Content != "\uf002" || after[y][x].Bg != ground {
+			continue
+		}
+		from, to = x, x+1
+		for from > r.x0 && after[y][from-1].Bg == ground {
+			from--
+		}
+		for to <= r.x1 && after[y][to].Bg == ground {
+			to++
+		}
+		if from == r.x0 || to > r.x1 {
+			return 0, 0
+		}
+		for i := from; i < to; i++ {
+			if after[y-1][i].Bg != r.panel || after[y+1][i].Bg != r.panel {
+				return 0, 0
+			}
+		}
+		return from, to
+	}
+	return 0, 0
 }
 
 type groundStep struct {
