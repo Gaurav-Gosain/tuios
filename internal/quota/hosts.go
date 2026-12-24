@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"sync"
 
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
+
+const maxText = 80
 
 type Request struct {
 	Host string
@@ -18,7 +21,20 @@ type Result struct {
 	Err            error     `json:"-"`
 }
 
-// Fetch keeps request order and takes the host name from the caller.
+func (r *Reading) clean() {
+	texts := []*string{&r.Harness, &r.Model}
+	for _, w := range []*Window{r.Week, r.Short} {
+		if w != nil {
+			texts = append(texts, &w.Reset, &w.LastsUntil)
+		}
+	}
+	for _, s := range texts {
+		*s, _ = invisible.Line(*s, maxText)
+	}
+}
+
+// Fetch keeps request order and takes the host name from the caller. Every
+// reading passes here, so it takes out what a terminal would act on.
 func Fetch(requests []Request) []Result {
 	out := make([]Result, len(requests))
 	var wg sync.WaitGroup
@@ -31,6 +47,7 @@ func Fetch(requests []Request) []Result {
 			}
 			r.Err = err
 			for j := range r.Quota {
+				r.Quota[j].clean()
 				r.Quota[j].Host = req.Host
 			}
 		})

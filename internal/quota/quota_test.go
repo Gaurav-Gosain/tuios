@@ -117,6 +117,33 @@ func TestHostPlans(t *testing.T) {
 	}
 }
 
+// TestFetchCleansTheTextOfAnotherMachine: a reading holds text that another
+// machine chose. None of it reaches the terminal as an escape or a new line.
+func TestFetchCleansTheTextOfAnotherMachine(t *testing.T) {
+	const c1, bidi = "\xc2\x9b", "\xe2\x80\xae"
+	bad := "x\x1b]2;title\a\x1b[2J\nlocal  Codex  0% used" + c1 + bidi
+	raw, err := json.Marshal(map[string]any{"quota": []Reading{{
+		Harness: bad, Model: bad, At: time.Now(),
+		Week:  &Window{Used: 1, Reset: bad, LastsUntil: bad},
+		Short: &Window{Used: 2, Reset: bad, LastsUntil: bad},
+	}, {
+		Harness: "codex", Model: "gpt 5", At: time.Now(), Week: &Window{Used: 1, Reset: "Dec 26, 3pm"},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := Fetch([]Request{{Host: "lab", Read: func() (json.RawMessage, error) { return raw, nil }}})[0].Quota
+	r := rows[0]
+	for _, s := range []string{r.Text(time.Now()), r.Harness, r.Model, r.Week.Reset, r.Week.LastsUntil, r.Short.Reset, r.Short.LastsUntil} {
+		if strings.ContainsAny(s, "\x1b\a\n"+c1+bidi) {
+			t.Errorf("control characters of the other machine are left: %q", s)
+		}
+	}
+	if r := rows[1]; r.Harness != "codex" || r.Model != "gpt 5" || r.Week.Reset != "Dec 26, 3pm" {
+		t.Errorf("plain text changed: %+v", r)
+	}
+}
+
 func TestExpiredPlansReturnDuringRefresh(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
