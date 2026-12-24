@@ -295,7 +295,7 @@ func runConnect(arg string, o connectOptions) error {
 		return err
 	}
 	if o.forward != 0 {
-		return connectForward(client, "tuios://"+target.Addr(), o)
+		return explainLinkKey(target.Addr(), connectForward(client, "tuios://"+target.Addr(), o))
 	}
 	if o.verb != "" {
 		var params json.RawMessage
@@ -303,14 +303,17 @@ func runConnect(arg string, o connectOptions) error {
 			params = json.RawMessage(o.params)
 		}
 		if o.verb == "subscribe" {
-			return streamTRPEvents(client, params, o.count)
+			return explainLinkKey(target.Addr(), streamTRPEvents(client, params, o.count))
 		}
 		raw, err := client.CallWithTimeout(o.verb, params, 30*time.Second)
 		if err != nil {
-			return err
+			return explainLinkKey(target.Addr(), err)
 		}
 		fmt.Println(string(raw))
 		return nil
+	}
+	if _, err := client.CallWithTimeout("list-sessions", nil, 10*time.Second); err != nil && linkKeyRefused(err) {
+		return explainLinkKey(target.Addr(), err)
 	}
 	name := "tuios://" + target.Addr()
 	session.SetRemoteDaemon(&session.RemoteDaemon{
@@ -326,6 +329,17 @@ func runConnect(arg string, o connectOptions) error {
 	defer session.SetRemoteDaemon(nil)
 	connectedRemote = name
 	return runDaemonSessionOn("", target.Session, target.Session != "")
+}
+
+func linkKeyRefused(err error) bool {
+	return strings.Contains(err.Error(), "this key may open host link streams only")
+}
+
+func explainLinkKey(addr string, err error) error {
+	if err == nil || !linkKeyRefused(err) {
+		return err
+	}
+	return errfmt.Errorf("the server at %s takes this SSH key for a host link only, because tuios paired it. Add the machine to [hosts] in the config on this machine. Then run 'tuios attach --host NAME'. For tuios connect, add another key to ~/.ssh/authorized_keys on the server", addr)
 }
 
 func closeOnHangup(client *trpclient.Client) func() {
@@ -647,7 +661,7 @@ func runTRPCopy(args []string) error {
 		tr, err = client.Get(ctx, t.Path, dst, nil)
 	}
 	if err != nil {
-		return err
+		return explainLinkKey(t.Addr(), err)
 	}
 	fmt.Print(copyReport(tr, time.Since(start), client.Kind()))
 	if !up && tr.Path != "" {
