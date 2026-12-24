@@ -122,6 +122,8 @@ func (a *App) homeAgents(label string, pick func(Inbox) []Row) {
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		if label != "" {
 			section(label, "")
+		} else {
+			ui.Box().Style(s.Height(12), s.NoShrink(true))
 		}
 		column(s.Gap(2), s.MarginX(-12)).Children(func() {
 			ui.For(rows, func(e entry) string { return e.key }, func(e entry) {

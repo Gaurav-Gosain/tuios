@@ -58,6 +58,7 @@ func TestRefusedPicturesSayWhy(t *testing.T) {
 func TestRefusedWordsFitARow(t *testing.T) {
 	for _, h := range []float32{10, 11.5, 14, 18} {
 		tt := ui.NewTesterWith(func() {
+			ui.Current().SetThemes(themeOf(false, false), themeOf(false, true))
 			ui.Box().Style(s.Grow(1)).Draw(func(pt *ui.Painter, _ ui.Rect) {
 				drawRefused(pt, ui.Rect{X: 10, Y: 10, W: 160, H: h}, dc.PictureNoRight)
 			})

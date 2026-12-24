@@ -37,7 +37,7 @@ func (a *App) questionsPill(open *ui.Signal[bool]) {
 				return
 			}
 			open.Set(true)
-		}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.MinHeight(48), s.MarginTop(8), s.MarginBottom(8), s.Padding(10, 20), s.Radius(24), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
+		}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.MinHeight(48), s.MarginTop(8), s.MarginBottom(8), s.Padding(10, 20), s.Radius(20), raisedStyle).Children(func() {
 			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
 			txt(a.questionWords, font.Button, tone.Text)
 			Icon("chevron-right", 18, tone.Text3)

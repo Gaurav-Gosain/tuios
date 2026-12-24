@@ -153,7 +153,7 @@ func (b *barView) openTray() {
 	ui.OnCleanup(func() { b.takes(func(n *barSize) { n.tray = 0 }) })
 	column(s.Position(s.Absolute), s.Right(b.end), s.Bottom(func() float32 { return b.size.Get().Height + trayGap }),
 		s.Width(func() s.Length { return s.Px(box.Get().w) }), s.Height(func() s.Length { return s.Px(box.Get().h) }),
-		s.Padding(trayPad), s.Gap(tileGap), s.Radius(appui.CardRadius), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2),
+		s.Padding(trayPad), s.Gap(tileGap), s.Radius(appui.CardRadius), raisedStyle,
 		s.Shadow(s.BoxShadow{Y: 12, Blur: 36, Spread: -6, Color: tone.Shadow}),
 		ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: ui.Snappy}), s.Enter(s.Opacity(0), s.Y(6))).Children(func() {
 		type shape struct {

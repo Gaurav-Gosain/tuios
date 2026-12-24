@@ -264,10 +264,18 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 		r := q.row()
 		return r.Name() + ", " + placeOf(r.Row) + ", " + q.title() + " " + command() + plan()
 	}
+	huge := func() bool { return a.scale() >= hugeText }
 	el := card(func() {
-		tap(words, open).Style(columnStyle, s.Gap(16), s.Padding(20, 20, 16, 20), s.Radius(appui.CardRadius)).Children(func() {
+		tap(words, open).Style(columnStyle, s.Radius(appui.CardRadius), s.Dynamic(func() s.Attr {
+			if huge() {
+				return s.Of(s.Gap(10), s.Padding(14, 16, 12, 16))
+			}
+			return s.Of(s.Gap(16), s.Padding(20, 20, 16, 20))
+		})).Children(func() {
 			row(s.Gap(14)).Children(func() {
-				ui.DynamicOn(func() string { return q.row().Harness() }, func(h string) { tile(h, homeTile, lampOff, tone.Raised) })
+				ui.DynamicOn(func() string { return q.row().Harness() }, func(h string) {
+					ui.Show(huge, func() { tile(h, 28, lampOff, tone.Raised) }, func() { tile(h, homeTile, lampOff, tone.Raised) })
+				})
 				column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 					line(func() string { return q.row().Name() }, font.Name, tone.Text)
 					line(func() string { return placeOf(q.row().Row) }, font.Line, tone.Text3)
@@ -280,7 +288,7 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 				txt(q.title, font.Header, tone.Text).Style(s.MaxLines(6))
 			})
 			ui.Show(func() bool { return command() != "" }, func() {
-				column(s.Padding(14, 16), s.Radius(controlRadius), s.Background(tone.Well)).Children(func() {
+				column(s.Padding(12, 16), s.Radius(controlRadius), s.Background(tone.Well)).Children(func() {
 					mono(command, font.Command, tone.Text).Style(s.MaxLines(cardLines))
 				})
 			})
@@ -288,7 +296,12 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 				txt(plan, font.Line, tone.Text2).Style(s.MaxLines(cardLines))
 			})
 		})
-		column(s.Gap(12), s.Padding(0, 20, 20, 20)).Children(func() {
+		column(s.Gap(12), s.Padding(func() s.Edges {
+			if huge() {
+				return s.Edges{Right: 16, Bottom: 16, Left: 16}
+			}
+			return s.Edges{Right: 20, Bottom: 20, Left: 20}
+		})).Children(func() {
 			q.says()
 			a.cardAnswers(q, main, still, open)
 		})
