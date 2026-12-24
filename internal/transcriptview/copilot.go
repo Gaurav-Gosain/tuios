@@ -41,6 +41,7 @@ func copilotLine(r *reader, line []byte, off int64) (decoded, bool) {
 			text = msg
 		}
 		e := resultEntry(d.str("toolCallId"), text, !ok)
+		e.commandResult(d.obj("error").str("message"))
 		if detail := res.str("detailedContent"); strings.Contains(detail, "\n@@ ") {
 			if files := parseUnified(detail, ""); len(files) > 0 {
 				e.raw.diff = &diffSrc{file: files[0].file, patch: files[0].hunks}

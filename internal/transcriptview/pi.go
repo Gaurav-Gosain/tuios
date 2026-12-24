@@ -291,6 +291,7 @@ func piLine(r *reader, line []byte, off int64) (decoded, bool) {
 				text = "Command cancelled\n" + text
 			}
 			result := resultEntry(id, text, cancelled || !hasCode || code != 0)
+			result.ExitCode = number(m["exitCode"])
 			result.raw.textCut = result.raw.textCut || m["truncated"] == true
 			for i := range calls {
 				calls[i].Role, calls[i].Status = RoleUser, result.Status

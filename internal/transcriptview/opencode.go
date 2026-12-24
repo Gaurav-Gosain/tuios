@@ -471,7 +471,9 @@ func openCodeMessage(m jobj) []Entry {
 		}
 		if st := m.str("status"); st != "" && st != "running" {
 			exit, _ := m["exit"].(float64)
-			add("r", resultEntry(id, "", st != "exited" || exit != 0))
+			e := resultEntry(id, m.str("output"), st != "exited" || exit != 0)
+			e.ExitCode = number(m["exit"])
+			add("r", e)
 		}
 	}
 	return out
@@ -497,6 +499,10 @@ func openCodeTool(c jobj) []Entry {
 		}
 	}
 	res := resultEntry(id, text, status == "error")
+	res.ExitCode = number(st.obj("metadata")["exit"])
+	if start, end := number(st.obj("time")["start"]), number(st.obj("time")["end"]); start != nil && end != nil && *end > *start {
+		res.DurationMS = int64(*end - *start)
+	}
 	for _, f := range st.obj("metadata").list("files") {
 		f := asObj(f)
 		if files := parseUnified(f.str("patch"), f.str("file")); len(files) > 0 {

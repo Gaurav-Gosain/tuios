@@ -57,7 +57,9 @@ func agyLine(r *reader, line []byte, off int64) (decoded, bool) {
 				text = rec.str("error")
 			}
 		}
-		out = append(out, resultEntry(stepID(0), text, failed))
+		e := resultEntry(stepID(0), text, failed)
+		e.commandResult(text)
+		out = append(out, e)
 	}
 	at := parseAt(rec.str("created_at"))
 	for i := range out {

@@ -128,6 +128,8 @@ func (c *ccResultContent) UnmarshalJSON(b []byte) error {
 }
 
 type ccToolUseResult struct {
+	ExitCode        *int      `json:"exitCode"`
+	DurationMS      int64     `json:"durationMs"`
 	FilePath        string    `json:"filePath"`
 	Type            string    `json:"type"`
 	StructuredPatch []ccPatch `json:"structuredPatch"`
@@ -286,7 +288,7 @@ const resultImagesMax = 8
 func resultImages(out []Entry, rec *ccRecord, b *ccBlock, id string, at int64) []Entry {
 	imgs := b.Content.images
 	for _, src := range imgs[:min(len(imgs), resultImagesMax)] {
-		e := Entry{ID: id + "." + strconv.Itoa(src.at), At: at, Role: RoleTool, Kind: KindText, Text: "[image]", ToolID: b.ToolUseID}
+		e := Entry{ID: id + "." + strconv.Itoa(src.at), At: at, Role: RoleTool, Kind: KindText, Text: "[image]", ToolID: cleanToolID(b.ToolUseID)}
 		if src.Type == "base64" && imageType(src.MediaType) {
 			e.Image = &Image{MediaType: src.MediaType}
 			if dim := rec.ToolUseResult.File.Dimensions; len(imgs) == 1 && dim.OriginalWidth > 0 && dim.OriginalHeight > 0 {
@@ -339,17 +341,18 @@ func rawText(s string) *rawEntry {
 }
 
 func (r *reader) toolResult(rec *ccRecord, b *ccBlock) Entry {
-	e := Entry{Role: RoleTool, Kind: KindToolResult, ToolID: b.ToolUseID, Status: StatusOK}
 	content := b.Content.text
-	if b.IsError {
-		e.Status = StatusError
-		if reason, ok := declined(content); ok {
-			e.Status, content = StatusDeclined, reason
-		}
+	reason, denied := declined(content)
+	if b.IsError && denied {
+		content = reason
 	}
-	text, cutLines := headLines(content, ResultLines)
-	text, cutBytes := cutString(text, rawTextMax)
-	e.raw = &rawEntry{text: text, textCut: cutLines || cutBytes}
+	e := resultEntry(b.ToolUseID, content, b.IsError && !denied)
+	if b.IsError && denied {
+		e.Status = StatusDeclined
+	}
+	e.Created = rec.ToolUseResult.Type == "create"
+	e.ExitCode = rec.ToolUseResult.ExitCode
+	e.DurationMS = rec.ToolUseResult.DurationMS
 	if p := rec.ToolUseResult.StructuredPatch; len(p) > 0 {
 		e.raw.diff = &diffSrc{file: rec.ToolUseResult.FilePath, patch: p}
 	}
@@ -387,13 +390,16 @@ func (r *reader) toolCall(b *ccBlock) Entry {
 	raw := &rawEntry{}
 	raw.tool, _ = cutString(oneLine(b.Name), 4*toolMax)
 	raw.target, _ = cutString(oneLine(target(b.Name, in)), 4*targetMax)
-	e := Entry{Role: RoleAssistant, Kind: KindToolCall, ToolID: b.ID, raw: raw}
+	e := Entry{Role: RoleAssistant, Kind: KindToolCall, ToolID: cleanToolID(b.ID), raw: raw}
 	var args jobj
 	if strings.Contains(b.Name, "tuios_") {
 		args, _ = parseObj(b.Input)
 	}
 	raw.calls = AgentCallsOf(b.Name, in.Command, args)
 	switch b.Name {
+	case "Bash":
+		raw.command, raw.textCut = cutString(in.Command, longRawMax)
+		raw.description = in.Description
 	case "TodoWrite":
 		e.Kind = KindTodos
 		for _, t := range in.Todos[:min(len(in.Todos), todosMax)] {

@@ -75,7 +75,11 @@ func gmCall(tc jobj) []Entry {
 	default:
 		return out
 	}
-	res := resultEntry(id, genaiResponseText(tc["result"]), failed)
+	text := genaiResponseText(tc["result"])
+	res := resultEntry(id, text, failed)
+	if ShellTool(name) {
+		res.commandResult(text)
+	}
 	res.raw.diff = fileDiffOf(tc["resultDisplay"])
 	return append(out, res)
 }

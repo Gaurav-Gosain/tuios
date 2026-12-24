@@ -32,6 +32,9 @@ func qwenLine(r *reader, line []byte, off int64) (decoded, bool) {
 				id = res.str("callId")
 			}
 			e := resultEntry(id, responseText(fr.obj("response")), failed)
+			if ShellTool(fr.str("name")) {
+				e.commandResult(responseText(fr.obj("response")))
+			}
 			e.raw.diff = fileDiffOf(res["resultDisplay"])
 			out = append(out, e)
 		}

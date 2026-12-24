@@ -3,7 +3,6 @@ package transcriptview
 import (
 	"cmp"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -94,8 +93,7 @@ func codexItem(it jobj, marks bool) []Entry {
 		e[0].Status = StatusOK
 		return e
 	case "function_call_output", "custom_tool_call_output":
-		text, failed := codexOutput(it["output"])
-		return []Entry{resultEntry(it.str("call_id"), text, failed)}
+		return []Entry{codexOutput(it.str("call_id"), it["output"])}
 	}
 	return nil
 }
@@ -157,7 +155,7 @@ func codexClass(name string) toolClass {
 	return classOther
 }
 
-func codexOutput(v any) (string, bool) {
+func codexOutput(id string, v any) Entry {
 	var text string
 	switch v := v.(type) {
 	case string:
@@ -175,22 +173,25 @@ func codexOutput(v any) (string, bool) {
 		text = strings.Join(parts, "\n")
 	case map[string]any:
 		ok, isBool := v["success"].(bool)
-		return jobj(v).str("content"), isBool && !ok
+		return resultEntry(id, jobj(v).str("content"), isBool && !ok)
 	}
 	if t := strings.TrimSpace(text); strings.HasPrefix(t, "{") {
 		if o, _ := parseObj([]byte(t)); o != nil {
 			if code, ok := o.obj("metadata")["exit_code"].(float64); ok {
-				return o.str("output"), code != 0
+				e := resultEntry(id, o.str("output"), code != 0)
+				e.ExitCode = number(code)
+				if sec, ok := o.obj("metadata")["duration_seconds"].(float64); ok {
+					e.DurationMS = int64(sec * 1000)
+				}
+				return e
 			}
 		}
 	}
-	if rest, ok := strings.CutPrefix(text, "Exit code: "); ok {
-		code, _, _ := strings.Cut(rest, "\n")
-		if n, err := strconv.Atoi(strings.TrimSpace(code)); err == nil {
-			return text, n != 0
-		}
-	}
-	return text, false
+	var meta Entry
+	meta.commandResult(text)
+	e := resultEntry(id, text, meta.Status == StatusError)
+	e.ExitCode, e.DurationMS = meta.ExitCode, meta.DurationMS
+	return e
 }
 
 func codexInjected(s string) bool {

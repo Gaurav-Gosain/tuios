@@ -18,6 +18,10 @@ const (
 	ActionCommand
 	ActionRead
 	ActionSearch
+	ActionWeb
+	ActionWait
+	ActionQuestion
+	ActionHelper
 	ActionOther
 	// NumActions is how many actions there are.
 	NumActions
@@ -29,18 +33,29 @@ func ToolAction(tool string, edit bool) Action {
 	if edit {
 		return ActionEdit
 	}
+	if ShellTool(tool) {
+		return ActionCommand
+	}
 	switch strings.ToLower(tool) {
 	case "edit", "multiedit", "write", "notebookedit",
-		"apply_patch", "replace", "write_file", "edit_file", "search_replace", "create", "str_replace":
+		"apply_patch", "replace", "write_file", "edit_file", "search_replace", "create", "create_file", "str_replace", "strreplace", "smart_edit":
 		return ActionEdit
 	case "bash", "shell", "exec_command", "local_shell", "run_shell_command", "run_terminal_cmd", "powershell":
 		return ActionCommand
 	case "read", "ls", "notebookread",
 		"read_file", "read_many_files", "list_directory", "view", "view_image":
 		return ActionRead
-	case "grep", "glob", "websearch",
-		"grep_search", "search_file_content", "google_web_search", "web_search":
+	case "grep", "glob", "file_search", "codebase_search",
+		"grep_search", "search_file_content":
 		return ActionSearch
+	case "websearch", "web_search", "google_web_search", "search_web", "webfetch", "web_fetch", "read_web_page", "read_url_content", "fetch", "open_page":
+		return ActionWeb
+	case "wait", "wait_agent", "wait_for_agent", "wait_for_agents", "wait_for_task", "taskoutput", "sleep":
+		return ActionWait
+	case "askuserquestion", "ask_user", "ask_user_question", "question", "request_user_input", "request_user_input_async":
+		return ActionQuestion
+	case "agent", "task", "spawn_agent", "subagent", "invoke_subagent":
+		return ActionHelper
 	}
 	return ActionOther
 }

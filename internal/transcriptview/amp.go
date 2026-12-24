@@ -92,6 +92,10 @@ func ampResult(id string, run jobj) (Entry, bool) {
 		}
 	}
 	e := resultEntry(id, text, failed)
+	e.ExitCode = number(run.obj("result")["exitCode"])
+	if run.str("status") == "rejected-by-user" {
+		e.Status = StatusDeclined
+	}
 	e.raw.diff = diff
 	return e, true
 }

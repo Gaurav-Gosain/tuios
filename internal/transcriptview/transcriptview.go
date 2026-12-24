@@ -163,11 +163,18 @@ type Entry struct {
 	Truncated bool   `json:"truncated,omitzero"`
 	Tool      string `json:"tool,omitempty"`
 	Target    string `json:"target,omitempty"`
-	Status    string `json:"status,omitempty"`
-	ToolID    string `json:"tool_id,omitempty"`
-	Diff      *Diff  `json:"diff,omitempty"`
-	Plan      string `json:"plan,omitempty"`
-	Todos     []Todo `json:"todos,omitempty"`
+	// Command preserves the shell input when the one-line target differs.
+	Command     string      `json:"command,omitempty"`
+	Description string      `json:"description,omitempty"`
+	Created     bool        `json:"created,omitzero"`
+	ExitCode    *int        `json:"exit_code,omitempty"`
+	DurationMS  int64       `json:"duration_ms,omitzero"`
+	Report      *TestReport `json:"report,omitempty"`
+	Status      string      `json:"status,omitempty"`
+	ToolID      string      `json:"tool_id,omitempty"`
+	Diff        *Diff       `json:"diff,omitempty"`
+	Plan        string      `json:"plan,omitempty"`
+	Todos       []Todo      `json:"todos,omitempty"`
 	// Image is set on the "[image]" text entry of an image a client can
 	// fetch with ReadImage, by the entry's ID. The data stays in the
 	// transcript, so a page carries only its media type. An image a tool
@@ -199,15 +206,16 @@ type Entry struct {
 }
 
 type rawEntry struct {
-	whole   string
-	text    string
-	textCut bool
-	tool    string
-	target  string
-	plan    string
-	todos   []Todo
-	diff    *diffSrc
-	calls   []AgentCall
+	whole                string
+	text                 string
+	textCut              bool
+	tool                 string
+	target               string
+	command, description string
+	plan                 string
+	todos                []Todo
+	diff                 *diffSrc
+	calls                []AgentCall
 }
 
 type diffSrc struct {
@@ -784,6 +792,16 @@ func (r *reader) finish(e *Entry) {
 			target = ControlPictures(target)
 		}
 		e.Target, _ = r.clean(target, targetMax)
+	}
+	if raw.command != "" {
+		cmd, cut := r.clean(raw.command, LongTextMax)
+		if cmd != e.Target {
+			e.Command = cmd
+		}
+		e.Truncated = e.Truncated || cut || raw.textCut
+	}
+	if raw.description != "" {
+		e.Description, _ = r.clean(oneLine(raw.description), targetMax)
 	}
 	for _, t := range raw.todos {
 		text, _ := r.clean(t.Text, targetMax)
