@@ -23,7 +23,7 @@ type hostLink struct {
 }
 
 func (t *hostLink) open(ctx context.Context, opts daemonclient.OpenOptions) (net.Conn, error) {
-	rw, err := t.mgr.OpenConnectionAs(ctx, linkHostName, federation.StreamOpen{Human: opts.Human, Window: true})
+	rw, err := t.mgr.OpenConnectionAs(ctx, linkHostName, federation.StreamOpen{Human: opts.Human, Bulk: opts.Bulk, Window: !opts.Bulk})
 	if err != nil {
 		return nil, err
 	}

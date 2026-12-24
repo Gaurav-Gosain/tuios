@@ -240,6 +240,8 @@ type transferManager struct {
 	order     []string
 	running   chan struct{}
 	journalMu sync.Mutex
+	dir       string
+	changed   func(TransferRow)
 }
 
 func newTransferManager(d *Daemon, keep time.Duration) *transferManager {
@@ -1968,6 +1970,70 @@ func (d *Daemon) transferJobFor(cs *connState, id string) (*transferJob, *verbEr
 	return j, nil
 }
 
+func (m *transferManager) control(j *transferJob, op string) {
+	j.mu.Lock()
+	state := j.state
+	switch op {
+	case "cancel", "pause":
+		switch {
+		case transferEnded(state):
+			j.mu.Unlock()
+			return
+		case j.cancel != nil:
+			j.stop = transferStop(op)
+			j.cancel()
+		case op == "cancel":
+			j.to(transferCancelled)
+			j.ended = time.Now()
+			j.mu.Unlock()
+			go m.abortParts(j)
+			select {
+			case j.wake <- struct{}{}:
+			default:
+			}
+			m.note(j, false)
+			return
+		default:
+			j.to(transferPaused)
+		}
+	case "resume":
+		switch state {
+		case transferPaused, transferWaiting:
+			if state == transferPaused {
+				j.to(transferQueued)
+			}
+			select {
+			case j.wake <- struct{}{}:
+			default:
+			}
+		case transferFailed:
+			j.reopen()
+			j.ended = time.Time{}
+			j.errText, j.errCode = "", ""
+			j.restarts = 0
+			j.failedFiles = 0
+			go m.run(j)
+		}
+	}
+	j.mu.Unlock()
+	m.note(j, false)
+}
+
+func (j *transferJob) answer(rels []string, choice string, all bool) {
+	j.mu.Lock()
+	if all {
+		j.answerAll = choice
+	}
+	for _, rel := range rels {
+		j.answers[rel] = choice
+	}
+	j.mu.Unlock()
+	select {
+	case j.answered <- struct{}{}:
+	default:
+	}
+}
+
 func transferControl(op string) verbHandler {
 	return func(d *Daemon, cs *connState, params json.RawMessage) (any, *verbError) {
 		var p struct {
@@ -1980,53 +2046,7 @@ func transferControl(op string) verbHandler {
 		if verr != nil {
 			return nil, verr
 		}
-		j.mu.Lock()
-		state := j.state
-		switch op {
-		case "cancel", "pause":
-			switch state {
-			case transferDone, transferFailed, transferCancelled:
-				j.mu.Unlock()
-				return j.row(), nil
-			}
-			if j.cancel != nil {
-				j.stop = transferStop(op)
-				j.cancel()
-			} else if op == "cancel" {
-				j.to(transferCancelled)
-				j.ended = time.Now()
-				j.mu.Unlock()
-				go d.transfers.abortParts(j)
-				select {
-				case j.wake <- struct{}{}:
-				default:
-				}
-				d.transfers.note(j, false)
-				return j.row(), nil
-			} else {
-				j.to(transferPaused)
-			}
-		case "resume":
-			switch state {
-			case transferPaused, transferWaiting:
-				if state == transferPaused {
-					j.to(transferQueued)
-				}
-				select {
-				case j.wake <- struct{}{}:
-				default:
-				}
-			case transferFailed:
-				j.reopen()
-				j.ended = time.Time{}
-				j.errText, j.errCode = "", ""
-				j.restarts = 0
-				j.failedFiles = 0
-				go d.transfers.run(j)
-			}
-		}
-		j.mu.Unlock()
-		d.transfers.note(j, false)
+		d.transfers.control(j, op)
 		return j.row(), nil
 	}
 }
@@ -2057,18 +2077,7 @@ func (d *Daemon) verbTransferAnswer(cs *connState, params json.RawMessage) (any,
 	if verr != nil {
 		return nil, verr
 	}
-	j.mu.Lock()
-	if p.All {
-		j.answerAll = p.Choice
-	}
-	for _, rel := range p.Rels {
-		j.answers[rel] = p.Choice
-	}
-	j.mu.Unlock()
-	select {
-	case j.answered <- struct{}{}:
-	default:
-	}
+	j.answer(p.Rels, p.Choice, p.All)
 	LogBasic("Transfer %s: %s for %d files (all %v)", j.id, p.Choice, len(p.Rels), p.All)
 	return j.row(), nil
 }
