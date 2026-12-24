@@ -1,0 +1,10 @@
+# seed 0 (fuzz input 36c749ec8c5066b7). An overlay panel closed while the
+# pointer held it, so the panel took the release of the pane drag that followed.
+# The terminal was resized during that drag, and the pane kept its old size.
+overlay-open 2
+press 15 11 2
+sidebar-pos 1
+press 0 0 2
+press 0 0 1
+resize 60 20
+release 0 0 1
