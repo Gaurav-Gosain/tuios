@@ -17,6 +17,8 @@ import (
 const (
 	readEvery   = 4 * time.Second
 	titleHeight = 48
+	titleRoom   = 340
+	onlyLook    = "This device may only look"
 )
 
 type stageView struct {
@@ -207,16 +209,29 @@ func (a *App) stagePage(st *stage, root bool) {
 				a.on()
 				return !st.loaded && view.Get().pane == ""
 			}, func() {
-				txt(func() string {
+				ui.DynamicOn(func() [2]string {
 					a.on()
-					if st.err != "" {
-						return st.err
-					}
 					if m := a.machineOf(st.at.Machine); m != nil && !m.Up() {
-						return a.listWords(m.Name, nil)
+						return [2]string{awayWords(*m), "The panes show again when it answers."}
+					} else if st.err != "" {
+						return [2]string{"The panes do not show", st.err}
 					}
-					return "Loading the panes"
-				}, font.Line, tone.Text2).Style(s.Padding(12, margin))
+					return [2]string{}
+				}, func(words [2]string) {
+					if words[0] == "" {
+						txt("Loading the panes", font.Line, tone.Text2).Style(s.Padding(12, margin))
+						return
+					}
+					column(s.Padding(0, margin), s.MaxWidth(440+2*margin)).Children(func() {
+						a.emptyWords(words[0], words[1])
+						row(s.PaddingTop(24)).Children(func() {
+							button("Try again", lookMain, func() {
+								a.B.Retry(st.at.Machine)
+								a.change(func() { a.readStage(st) })
+							})
+						})
+					})
+				})
 			})
 			column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() {
 				body := ui.Box().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Margin(func() s.Edges {

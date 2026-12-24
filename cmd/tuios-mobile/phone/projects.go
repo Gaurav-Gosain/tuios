@@ -246,14 +246,23 @@ func (a *App) projectMenu(p project, open *ui.Signal[bool]) {
 		}
 	}
 	to := func(kind routeKind) func() { return then(func() { a.Open(p.route(kind), false) }) }
+	look := func() bool {
+		a.on()
+		return a.viewOnly(p.machine)
+	}
+	ui.Show(look, func() {
+		card(func() {
+			item{Icon: "circle-alert", Name: fixed(onlyLook), Value: fixed("Allow"), First: true, Tap: then(func() { a.offerAccess(p.machine, a.lastGrantOf(p.machine, "write")) })}.show()
+		})
+	})
 	card(func() {
 		item{Icon: "terminal", Name: fixed("Open the terminal"), First: true, NoChevron: true, Tap: to(routeSession)}.show()
 		item{Icon: "folder", Name: fixed("Files"), NoChevron: true, Tap: to(routeFiles)}.show()
 		item{Icon: "monitor", Name: fixed("Preview"), Line: fixed("The web pages that run here"), NoChevron: true, Tap: to(routePreview)}.show()
 	})
 	card(func() {
-		item{Icon: "pencil", Name: fixed("Rename the project"), First: true, NoChevron: true, Tap: then(func() { a.renameSession(p.route(routeSession)) })}.show()
-		item{Icon: "trash-2", Name: fixed("End the project"), Line: fixed("Its terminals close, and the programs in them stop"), NoChevron: true, Tap: then(func() { a.endSession(p.route(routeSession)) })}.show()
+		item{Icon: "pencil", Name: fixed("Rename the project"), First: true, NoChevron: true, Tap: then(func() { a.renameSession(p.route(routeSession)) })}.show().Disabled(look)
+		item{Icon: "trash-2", Name: fixed("End the project"), Line: fixed("Its terminals close, and the programs in them stop"), NoChevron: true, Tap: then(func() { a.endSession(p.route(routeSession)) })}.show().Disabled(look)
 	})
 }
 

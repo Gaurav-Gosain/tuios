@@ -15,6 +15,10 @@ func (a *App) OpenMachine(name string) {
 	a.Open(Route{Kind: routeMachine, Machine: name, Title: name}, false)
 }
 
+func (a *App) OpenSession(machine, name string) {
+	a.Open(Route{Kind: routeSession, Machine: machine, Session: name, Title: name}, false)
+}
+
 func (a *App) TailnetWarning(m Machine) string { return a.tailnetWarning(m) }
 
 func (a *App) OpenPair() { a.showPair() }

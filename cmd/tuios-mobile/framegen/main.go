@@ -257,7 +257,7 @@ func shots() []shot {
 			a.SetTab(phone.TabProjects)
 		}},
 		{name: "projects-new", prep: tab(phone.TabProjects), act: func(tt *ui.Tester) {
-			tt.Scroll(ui.Point{X: 200, Y: 500}, 0, 4000)
+			tt.Scroll(ui.Point{X: 200, Y: 250}, 0, 4000)
 			tt.Advance(time.Second)
 			click("New project")(tt)
 		}},
@@ -283,9 +283,15 @@ func shots() []shot {
 			b.Fail = phonetest.ErrOffline
 			a.SetTab(phone.TabTerminal)
 		}},
+		{name: "terminal-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabTerminal) }, act: click("Project menu")},
+		{name: "terminal-look-pane", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabTerminal) }, act: click("Menu of auth-refresh")},
+		{name: "projects-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabProjects) }, act: click("Menu of web, devbox · .../src/web")},
 		{name: "terminal-many", prep: func(a *phone.App, b *phonetest.Backend) { many(b); a.SetTab(phone.TabTerminal) }},
 		{name: "terminal-menu", prep: tab(phone.TabTerminal), act: click("Project menu")},
-		{name: "terminal-sessions", prep: tab(phone.TabTerminal), act: click("Other terminals, web")},
+		{name: "terminal-sessions", prep: func(a *phone.App, b *phonetest.Backend) {
+			b.Machines[2] = phonetest.Down(b.Machines[2])
+			a.SetTab(phone.TabTerminal)
+		}, act: click("Other terminals, web")},
 		{name: "terminal-move", prep: tab(phone.TabTerminal), act: func(tt *ui.Tester) {
 			name := "Menu of auth-refresh"
 			if _, ok := tt.AccessNamed(name); !ok {
@@ -347,6 +353,10 @@ func shots() []shot {
 }
 
 var notice = func() {}
+
+func looks(b *phonetest.Backend) {
+	b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false, "write": false}, Table: "[hosts.my-phone]"}
+}
 
 func many(b *phonetest.Backend) {
 	b.Panes = nil

@@ -234,6 +234,68 @@ func TestCloseWithoutTheRight(t *testing.T) {
 	}
 }
 
+// TestMenusOfADeviceThatMayOnlyLook: a menu says at its top that the device may
+// only look, leads to the way to allow more, and dims what would not work.
+func TestMenusOfADeviceThatMayOnlyLook(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := terminal(t, d, func(b *phonetest.Backend) { b.Machines[0].Rights = allows("list") })
+			r.tap("Project menu")
+			r.sees("This device may only look")
+			for _, name := range []string{"New pane", "Start an agent", "Rename the project", "End the project"} {
+				if n, ok := r.AccessNamed(name); !ok || !n.Disabled {
+					t.Errorf("%s works in the menu", name)
+				}
+			}
+			if n, ok := r.AccessNamed("Files"); !ok || n.Disabled {
+				t.Error("Files does not work in the menu")
+			}
+			r.tap("This device may only look")
+			r.sees("OK")
+		})
+	}
+}
+
+// TestTabSaysWhoWaits: the tab of a pane that waits says so in words.
+func TestTabSaysWhoWaits(t *testing.T) {
+	r := terminal(t, aPhone)
+	if !r.onScreen("auth-refresh, needs you") {
+		t.Errorf("no tab says who waits: %q", r.Texts())
+	}
+}
+
+// TestUprightTabletShowsTwoPanes: a tablet that stands up shows the panes of a
+// session together.
+func TestUprightTabletShowsTwoPanes(t *testing.T) {
+	r := terminal(t, device{"upright", 834, 1194, 32, 0, 20, 0})
+	for _, name := range []string{"Terminal auth-refresh", "Terminal shell"} {
+		if !r.onScreen(name) {
+			t.Errorf("%s is not on the screen: %q", name, r.Texts())
+		}
+	}
+}
+
+// TestSessionOfAMachineThatIsAway: a session with no pane known says what
+// happened and offers to try again.
+func TestSessionOfAMachineThatIsAway(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := open(t, d, func(b *phonetest.Backend) {
+				b.Machines[0] = phonetest.Down(b.Machines[0])
+				b.Fail = phonetest.ErrOffline
+			})
+			r.a.SetTab(phone.TabTerminal)
+			r.a.OpenSession("devbox", "web")
+			r.settle()
+			r.sees("devbox does not answer")
+			r.tap("Try again")
+			if !r.did("retry") {
+				t.Errorf("the app asked %q", r.b.Calls())
+			}
+		})
+	}
+}
+
 // TestPaneEndsOnTheMachine: a pane that closed somewhere else gives its place to
 // the next one, with a word on it.
 func TestPaneEndsOnTheMachine(t *testing.T) {
