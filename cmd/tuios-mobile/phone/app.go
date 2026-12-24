@@ -113,8 +113,11 @@ const (
 
 // Settings are what the Settings screen changes.
 type Settings struct {
-	Appearance    Appearance
-	KeyBar        KeyBarMode
+	Appearance Appearance
+	KeyBar     KeyBarMode
+	// FitPanes gives each pane on the screen the size of its room there,
+	// while the person uses this device.
+	FitPanes      bool
 	Notifications bool
 	// NotifyAsked is set once the app asked the system to let it show
 	// notifications. It asks only once.
@@ -205,7 +208,8 @@ type App struct {
 	drafts        map[string]*string
 	media         map[string]*promptMedia
 	panes         map[string]Pane
-	fitKey        string
+	fitPane       map[string]bool
+	usedAt        time.Time
 	bar           []termview.BarKey
 	barFlip       bool
 	barNeed       bool
@@ -295,7 +299,7 @@ func New(b Backend, h Hooks, s Settings) *App {
 	RegisterFonts()
 	a := &App{media: map[string]*promptMedia{}, B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
 		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
-		litRows: map[string]bool{}, litPanes: map[string]bool{},
+		litRows: map[string]bool{}, litPanes: map[string]bool{}, fitPane: map[string]bool{},
 		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, grown: 1, pending: make(chan func(), 64)}
 	a.loadKept()
@@ -337,6 +341,7 @@ func (a *App) Style() *Style {
 // Open shows a route over the current tab, as the only route on compact
 // screens' stack when replace is set.
 func (a *App) Open(r Route, replace bool) {
+	a.used()
 	if r.Kind == routePane {
 		if a.curPane != nil && a.curPane.key() != r.key() {
 			prev := *a.curPane
@@ -535,6 +540,7 @@ func (a *App) View(c *ui.Context) {
 	a.pump(c)
 	defer a.keepDrafts(c)
 	defer a.closeUnused()
+	defer a.letHiddenGo()
 	defer a.dropPreview()
 	scanned := a.scanDrawn
 	a.scanDrawn = false
@@ -561,7 +567,11 @@ func (a *App) View(c *ui.Context) {
 	if a.tab != TabInbox || len(a.stack) > 0 || a.searching || a.sheet != nil || a.ask != nil || a.restore != nil || a.jump != nil || a.menu != "" {
 		c.OnWindowShortcut(0, ui.KeyBack, func() { a.Back() })
 	}
-	ui.Column(c).Fill().Background(s.Ground).Children(func() {
+	ui.Column(c).Fill().Background(s.Ground).ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
+			a.used()
+		}
+	}).Children(func() {
 		switch {
 		case a.lay.Regions == 1 && a.lay.Nav == appui.NavTabs:
 			a.compact(c, s)

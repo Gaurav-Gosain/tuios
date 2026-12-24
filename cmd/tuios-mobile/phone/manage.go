@@ -277,6 +277,7 @@ func (a *App) splitPane(r Route, side string) {
 }
 
 func (a *App) selectPane(r Route, id, title string) {
+	a.used()
 	top := a.top()
 	if top == nil || top.Machine != r.Machine || top.Session != r.Session {
 		return

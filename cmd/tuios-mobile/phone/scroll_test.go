@@ -160,10 +160,49 @@ func TestWidePaneFollowsCursorWithoutLosingManualPan(t *testing.T) {
 
 type sizingPane struct {
 	artPane
-	cols, rows int
+	cols, rows, uses int
 }
 
 func (p *sizingPane) Fit(cols, rows int) { p.cols, p.rows = cols, rows }
+
+func (p *sizingPane) Used() { p.uses++ }
+
+// TestPaneFitsThisDevice: with the setting on, a pane asks for the size of its
+// room, less with the keyboard open. It says that it is used when it opens and
+// at a touch, and not when it only shows. A pane that no longer shows asks for
+// nothing.
+func TestPaneFitsThisDevice(t *testing.T) {
+	a := New(&artBackend{}, Hooks{}, Settings{FitPanes: true})
+	r := Route{Kind: routePane, Machine: "m", Session: "web", Window: "console"}
+	p := &sizingPane{artPane: artPane{termview.New(160, 40, termview.Palette{}, nil)}}
+	a.panes[r.key()] = p
+	a.Open(r, false)
+	tt := ui.NewTester(a.View, 1280, 800)
+	frames(tt)
+	cols, rows := p.cols, p.rows
+	if cols < 100 || rows < 30 || p.uses != 1 {
+		t.Fatalf("opened: %d by %d, used %d times", cols, rows, p.uses)
+	}
+	p.t.Resize(cols, rows)
+	tt.SetInsets(0, 0, 300, 0)
+	frames(tt)
+	if p.cols != cols || rows-p.rows < 14 || p.uses != 1 {
+		t.Fatalf("the keyboard: %d by %d, used %d times", p.cols, p.rows, p.uses)
+	}
+	tt.SetInsets(0, 0, 0, 0)
+	frames(tt)
+	tt.FingerDown(800, 300)
+	tt.FingerUp(800, 300)
+	frames(tt)
+	if p.cols != cols || p.rows != rows || p.uses != 2 {
+		t.Fatalf("a touch: %d by %d, used %d times", p.cols, p.rows, p.uses)
+	}
+	a.Open(Route{Kind: routeTalk, Machine: "m", Session: "web", Window: "console"}, false)
+	frames(tt)
+	if p.cols != 0 || p.rows != 0 {
+		t.Fatalf("hidden: %d by %d", p.cols, p.rows)
+	}
+}
 
 func TestPhoneKeepsWidePaneSizeUntilAsked(t *testing.T) {
 	a := New(&artBackend{}, Hooks{}, Settings{})

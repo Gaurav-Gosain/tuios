@@ -70,6 +70,7 @@ func (p artPane) Term() *termview.Term { return p.t }
 func (p artPane) Send([]byte)          {}
 func (p artPane) Err() string          { return "" }
 func (p artPane) Fit(int, int)         {}
+func (p artPane) Used()                {}
 func (p artPane) Unsent() (int, int)   { return 0, 0 }
 func (p artPane) SendUnsent()          {}
 func (p artPane) DropUnsent()          {}

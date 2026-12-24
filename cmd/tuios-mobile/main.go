@@ -249,7 +249,7 @@ func writeKept(dir, name string, data []byte) error {
 }
 
 func loadSettings(dir string) phone.Settings {
-	s := phone.Settings{Notifications: true}
+	s := phone.Settings{Notifications: true, FitPanes: true}
 	if data, err := os.ReadFile(filepath.Join(dir, "settings.json")); err == nil {
 		_ = json.Unmarshal(data, &s)
 	}

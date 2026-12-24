@@ -40,6 +40,10 @@ func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 					a.note(c, s, "Select “When needed” to hide the key bar when you connect a keyboard.")
 					a.hardwareShortcuts(c, s)
 				})
+				s.Section(c, "Panes", 0)
+				a.group(c, s, func() {
+					a.toggle(c, s, "Fit panes to this device", "The device that you use sets the size of a pane. Another device gets it back when you use that one.", &a.Set.FitPanes)
+				})
 			})
 			column(func() {
 				s.Section(c, "Notifications", 0)

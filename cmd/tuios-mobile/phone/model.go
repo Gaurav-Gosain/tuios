@@ -170,11 +170,12 @@ type Pane interface {
 	// Err is why the pane stopped, or empty.
 	Err() string
 	// Fit asks the computer to show the pane at cols by rows, the grid
-	// that fits the phone's screen. The computer does this only while no
-	// TUI client shows the pane's session: with one, the pane keeps that
-	// client's size and the phone pans it sideways. Zero gives the size
-	// back.
+	// that fits its room on the screen. The device that a person used last
+	// decides the size (Used). Zero gives the size back.
 	Fit(cols, rows int)
+	// Used says that a person opened or touched the pane here. Keys that
+	// Send types say so too.
+	Used()
 	// Unsent counts the bytes typed while the pane was not connected: those
 	// that go out when it connects, and those that are too old or too many
 	// and wait for SendUnsent or DropUnsent.

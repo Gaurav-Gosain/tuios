@@ -86,12 +86,10 @@ func (a *App) clipTiles(c *ui.Context, r Route, p Pane) []menuItem {
 
 func (a *App) fitItem(r Route) menuItem {
 	key := r.key()
-	on := a.fitKey == key
+	on := a.fits(key)
 	it := menuItem{icon: "scaling", label: "Resize pane to fit this device", run: func() {
-		a.fitKey = key
-		if on {
-			a.fitKey = ""
-		}
+		a.used()
+		a.fitPane[key] = !on
 		a.redraw()
 	}}
 	if on {

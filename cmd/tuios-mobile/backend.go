@@ -416,7 +416,7 @@ func (b *backend) SetLayout(machine, session string, t *phone.Tree) error {
 }
 
 func (b *backend) OpenPane(machine, session, window string, changed func()) phone.Pane {
-	p := &livePane{changed: changed, kick: make(chan struct{}, 1), b: b}
+	p := &livePane{changed: changed, kick: make(chan struct{}, 1), b: b, fitted: make(chan struct{})}
 	p.term = termview.New(80, 24, termview.Palette{}, nil)
 	p.remote = func() (*dc.Remote, error) {
 		r, _, err := b.remote(machine)
@@ -789,8 +789,17 @@ func (b *backend) SetAway(away bool) {
 	for _, c := range retry {
 		c.retry()
 	}
+	b.usePanes()
 	b.kickPanes()
 	b.changed()
+}
+
+func (b *backend) usePanes() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for p := range b.panes {
+		p.Used()
+	}
 }
 
 func (b *backend) wake() {
@@ -811,12 +820,19 @@ func (b *backend) wake() {
 
 func (b *backend) pause() {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	if !b.away || b.paused {
+		b.mu.Unlock()
 		return
 	}
 	b.paused = true
-	for _, c := range b.conns {
+	conns := slices.Clone(b.conns)
+	var gone sync.WaitGroup
+	for p := range b.panes {
+		gone.Go(p.letGo)
+	}
+	b.mu.Unlock()
+	gone.Wait()
+	for _, c := range conns {
 		c.stop()
 	}
 	log.Printf("links paused: the app is in the background")
@@ -1171,6 +1187,8 @@ type livePane struct {
 	err       string
 	fit, sent [2]int
 	fitTimer  *time.Timer
+	fitted    chan struct{}
+	usedAt    time.Time
 	held      []byte
 	heldAt    time.Time
 	late      []byte
@@ -1187,6 +1205,8 @@ const fitSettle = 250 * time.Millisecond
 
 const leaseRenew = 10 * time.Second
 
+const firstFit = 150 * time.Millisecond
+
 func (p *livePane) Fit(cols, rows int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -1194,10 +1214,60 @@ func (p *livePane) Fit(cols, rows int) {
 		return
 	}
 	p.fit = [2]int{cols, rows}
+	if p.fitted != nil {
+		close(p.fitted)
+		p.fitted = nil
+	}
 	if p.fitTimer != nil {
 		p.fitTimer.Stop()
 	}
-	p.fitTimer = time.AfterFunc(fitSettle, func() { p.sendFit(false) })
+	settle := fitSettle
+	if p.sent == [2]int{} {
+		settle = 0
+	}
+	p.fitTimer = time.AfterFunc(settle, func() { p.sendFit(false) })
+}
+
+func (p *livePane) Used() {
+	p.mu.Lock()
+	p.usedAt = time.Now()
+	ps := p.ps
+	p.mu.Unlock()
+	if ps != nil {
+		go p.sayUsed(ps)
+	}
+}
+
+func (p *livePane) letGo() {
+	p.mu.Lock()
+	ps, held := p.ps, p.sent != [2]int{}
+	p.sent = [2]int{}
+	p.mu.Unlock()
+	if ps != nil && held {
+		if err := ps.Lease(0, 0); err != nil {
+			log.Printf("pane lease: %v", err)
+		}
+	}
+}
+
+func (p *livePane) sayUsed(ps *dc.PaneStream) {
+	if err := ps.Activity(); err != nil {
+		log.Printf("pane activity: %v", err)
+	}
+}
+
+func (p *livePane) awaitFit(ctx context.Context) {
+	p.mu.Lock()
+	fitted := p.fitted
+	p.mu.Unlock()
+	if fitted == nil {
+		return
+	}
+	select {
+	case <-fitted:
+	case <-ctx.Done():
+	case <-time.After(firstFit):
+	}
 }
 
 func (p *livePane) sendFit(renew bool) {
@@ -1386,6 +1456,7 @@ func openPaneStream(ctx context.Context, open func(context.Context, map[string]a
 }
 
 func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window string) (closed bool, err error) {
+	p.awaitFit(ctx)
 	params := map[string]any{"session": session, "window": window, "yield": true}
 	p.mu.Lock()
 	fit := p.fit
@@ -1399,8 +1470,12 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window str
 	}
 	p.mu.Lock()
 	p.ps, p.err, p.sent = ps, "", fit
+	used := time.Since(p.usedAt) < holdInput
 	p.mu.Unlock()
 	p.sendFit(false)
+	if used {
+		p.sayUsed(ps)
+	}
 	p.sendHeld(ps)
 	done := make(chan struct{})
 	defer close(done)

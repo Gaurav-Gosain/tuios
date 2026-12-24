@@ -52,9 +52,7 @@ func (a *App) closeUnused() {
 		if waiting, late := p.Unsent(); !keep[k] && waiting+late == 0 {
 			p.Close()
 			delete(a.panes, k)
-			if a.fitKey == k {
-				a.fitKey = ""
-			}
+			delete(a.fitPane, k)
 		}
 	}
 }
@@ -244,15 +242,11 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	if !ps.grow {
 		a.grown = 1
 	}
-	least := minFitCols
-	if a.lay.Width == appui.Expanded {
-		least = wideMinCols
-	}
 	key := r.key()
 	box.Draw(func(pt *ui.Painter, rect ui.Rect) {
 		a.drawTerm(pt, rect, s, t, ps)
-		if a.fitKey == key {
-			fitPane(p, ps, least)
+		if a.fits(key) {
+			fitTo(p, ps)
 		} else {
 			p.Fit(0, 0)
 		}
@@ -268,6 +262,9 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	box.HandleInput(func(ev ui.InputEvent) bool {
 		switch ev.Kind {
 		case ui.InputPointerDown, ui.InputPointerMove, ui.InputPointerUp, ui.InputScroll:
+			if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputScroll {
+				p.Used()
+			}
 			a.termInput(r, p, ps, ev)
 		}
 		return ev.Kind == ui.InputScroll
@@ -285,6 +282,9 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	}
 	ps.tapped = false
 	focus := a.focusTerm == key || a.lastTerm == key && ps.drawn != a.frame-1
+	if (ps.drawn == 0 || ps.drawn != a.frame-1) && a.inUse() {
+		p.Used()
+	}
 	ps.drawn, a.termDrawn = a.frame, true
 	if focus {
 		a.focusTerm = ""
@@ -328,7 +328,7 @@ const maxGrow = 1.45
 
 func (a *App) growable(c *ui.Context, r Route) bool {
 	top := a.top()
-	return a.wide(c) && a.fitKey != r.key() && top != nil && top.Kind == routePane
+	return a.wide(c) && !a.fits(r.key()) && top != nil && top.Kind == routePane
 }
 
 func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term, ps *paneState) {
@@ -447,18 +447,6 @@ func usedRows(f termview.Frame) int {
 		}
 	}
 	return n
-}
-
-const minFitCols, minFitRows = 20, 6
-
-const wideMinCols = 40
-
-func fitPane(p Pane, ps *paneState, least int) {
-	if ps.fitCols >= least && ps.fitRows >= minFitRows {
-		p.Fit(ps.fitCols, ps.fitRows)
-		return
-	}
-	p.Fit(0, 0)
 }
 
 func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cellH, textY float32, s *Style) {
@@ -666,6 +654,7 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 		row.Height(appui.KeyBarHeight + keyHeight + gap).Gap(gap)
 	}
 	press := func(k termview.BarKey) {
+		p.Used()
 		send, action := t.Press(k)
 		if len(send) > 0 {
 			t.ScrollToBottom()
