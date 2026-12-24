@@ -60,7 +60,7 @@ func machineShots() []shot {
 			h.Scan, h.Camera, h.CameraSettings = lens, func() phone.CameraState { return st }, func() {}
 		}
 	}
-	pair := func(name string, state dc.TransportState, fail error) func(*phone.App, *phonetest.Backend) {
+	pairs := func(name string, state dc.TransportState, waits bool, fail error) func(*phone.App, *phonetest.Backend) {
 		return func(a *phone.App, b *phonetest.Backend) {
 			m := phonetest.New().Machines[1]
 			m.Name, m.Status.State = name, state
@@ -74,10 +74,13 @@ func machineShots() []shot {
 				if errors.Is(fail, context.Canceled) {
 					<-ctx.Done()
 				}
-				return phone.Paired{Name: name}, fail
+				return phone.Paired{Name: name, Waits: waits}, fail
 			}
 			a.OpenLink("tuios://pair?x")
 		}
+	}
+	pair := func(name string, state dc.TransportState, fail error) func(*phone.App, *phonetest.Backend) {
+		return pairs(name, state, false, fail)
 	}
 	settle := func(tt *ui.Tester) {
 		for range 10 {
@@ -156,6 +159,7 @@ func machineShots() []shot {
 		{name: "pair-failed", prep: pair("studio", dc.TransportConnecting, fault(phone.PairUnreachable, "studio", "The app cannot reach studio.", "Turn on Tailscale on this device, or join the same Wi-Fi network as studio.")), act: settle},
 		{name: "pair-used", prep: pair(longMachine, dc.TransportConnecting, fault(phone.PairUsed, longMachine, "This code does not work any more.", "Run tuios pair on "+longMachine+" again, then scan the new code.")), act: settle},
 		{name: "pair-done", prep: pair("studio", dc.TransportUp, nil), act: settle},
+		{name: "pair-waits", prep: pairs("studio", dc.TransportUp, true, nil), act: settle},
 		{name: "pair-saved", prep: pair("studio", dc.TransportDown, nil), act: settle},
 		{name: "address", act: func(tt *ui.Tester) {
 			clicks("More", "Add a machine", "Type an address")(tt)

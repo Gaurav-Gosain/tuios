@@ -76,7 +76,7 @@ func (a *App) stepTop(least float32) func() float32 {
 	size := ui.Current().Size()
 	return func() float32 {
 		if a.wide() {
-			return size.Get().Height * 0.14
+			return size.Get().Height * 0.06
 		}
 		return least
 	}

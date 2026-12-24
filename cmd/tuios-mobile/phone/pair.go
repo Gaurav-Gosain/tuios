@@ -27,6 +27,7 @@ type pairState struct {
 	note        string
 	dead        string
 	asked       bool
+	waits       bool
 	fresh       bool
 	stop        context.CancelFunc
 	gen         int
@@ -57,7 +58,7 @@ func (p *pairState) phase() pairPhase {
 }
 
 func (p *pairState) reset() {
-	p.busy, p.step, p.named, p.fail, p.done, p.note, p.asked = false, PairStep{}, false, nil, "", "", false
+	p.busy, p.step, p.named, p.fail, p.done, p.note, p.asked, p.waits = false, PairStep{}, false, nil, "", "", false, false
 }
 
 const (
@@ -315,6 +316,7 @@ func (a *App) pairOther(cam CameraState) {
 		}
 		row(s.MinHeight(56), s.NoShrink(true), s.Radius(28), s.Background(tone.Fill), s.PaddingRight(4), s.Gap(8)).Children(func() {
 			in := pillText("Link from tuios pair", "tuios://pair", p.typed).Keyboard(ui.KeyboardURL).ReturnKey(ui.ReturnGo).OnSubmit(a.pairTyped)
+			exact(in)
 			in.Style(s.PaddingLeft(20), monoFace(font.Line))
 			ui.Show(func() bool { return strings.TrimSpace(p.typed.Get()) == "" }, func() {
 				button("Paste", lookPlain, func() { a.pastePair(clip.Text()) })
@@ -445,6 +447,13 @@ func (a *App) pairDone() {
 			}, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 		})
 	})
+	if p.waits {
+		column(s.Gap(10)).Children(func() {
+			txt("One step is left on "+name+". Run this command there, in a terminal outside tuios.", font.Line, tone.Text)
+			a.codeBox("tuios config apply", "tuios config apply")
+			txt("Until then, this device cannot do all that you allowed.", font.Line, tone.Text2)
+		})
+	}
 	leave := func(home bool) func() {
 		return func() {
 			a.change(p.reset)
@@ -519,7 +528,7 @@ func (a *App) nameAgain() {
 		machineHead(fixed(p.step.Machine), nil)
 	}
 	txt(ErrNameInUse.Error(), font.Body, tone.Text).Role(ui.RoleStatus)
-	form("Name of this device", "tablet", "The code still works. You do not need to run tuios pair again.", p.name).ReturnKey(ui.ReturnGo).OnSubmit(again)
+	exact(form("Name of this device", "tablet", "The code still works. You do not need to run tuios pair again.", p.name)).ReturnKey(ui.ReturnGo).OnSubmit(again)
 	column(s.Gap(10)).Children(func() {
 		button("Try again", lookMain, again).Disabled(func() bool { return DeviceName(p.name.Get()) == "" })
 		button("Use another code", lookQuiet, func() {
@@ -540,6 +549,10 @@ func form(label, hint, help string, value *ui.Signal[string]) *ui.TextInputEleme
 		}
 	})
 	return in
+}
+
+func exact(in *ui.TextInputElement) *ui.TextInputElement {
+	return in.Capitalize(ui.CapitalizeNone).Autocorrect(false)
 }
 
 func nextName(name string) string {
@@ -619,6 +632,7 @@ func (a *App) paired(gen int, name string, got Paired, err error) {
 	}
 	p.typed.Set("")
 	a.saved(got.Name)
+	p.waits = got.Waits
 }
 
 // saved shows a new machine: on the page that added it, or in a line when the

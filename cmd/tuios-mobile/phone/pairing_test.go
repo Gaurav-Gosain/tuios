@@ -42,6 +42,7 @@ type pairing struct {
 	hold  chan struct{}
 	state dc.TransportState
 	was   string
+	left  bool
 }
 
 func (p *pairing) on(b *phonetest.Backend) {
@@ -59,7 +60,7 @@ func (p *pairing) on(b *phonetest.Backend) {
 			p.fail = p.fail[1:]
 			return phone.Paired{}, err
 		}
-		return phone.Paired{Name: "studio", Was: p.was}, nil
+		return phone.Paired{Name: "studio", Was: p.was, Waits: p.left}, nil
 	}
 	b.Machines = append(b.Machines, phone.Machine{Name: "studio", Status: dc.TransportStatus{State: p.state}})
 }
@@ -311,6 +312,20 @@ func TestSavedIsNotConnected(t *testing.T) {
 	}
 	r.tap("Done")
 	r.sees("Search all actions")
+}
+
+// TestTheLastPageNamesTheCommand: when the machine holds back a part of what
+// this device may do, the last page of the pairing says the one command to run
+// there. When nothing waits, it says nothing of it.
+func TestTheLastPageNamesTheCommand(t *testing.T) {
+	for _, left := range []bool{true, false} {
+		r := pairRig(t, aPhone, phone.Hooks{}, &pairing{state: dc.TransportUp, left: left})
+		r.a.OpenLink("tuios://pair?x")
+		r.waits("studio is connected.")
+		if got := r.HasText("tuios config apply"); got != left {
+			t.Errorf("a step is left: %v, and the page names the command: %v", left, got)
+		}
+	}
 }
 
 // TestAPairingEndsOnAnotherPage: the person looks at something else while the

@@ -541,7 +541,7 @@ func (b *backend) Pair(ctx context.Context, link, name string, progress func(pho
 	cmd, _, _ := strings.Cut(res.Command, " ")
 	m := saved{Name: l.Machine, Addr: addrs[0], Addrs: addrs, User: res.User, Command: cmd, Device: res.Device, HostKey: res.HostKey}
 	m, was := b.add(m)
-	return phone.Paired{Name: m.Name, Was: was}, nil
+	return phone.Paired{Name: m.Name, Was: was, Waits: res.Waits}, nil
 }
 
 func pairError(l pairclient.Link, err error) error {

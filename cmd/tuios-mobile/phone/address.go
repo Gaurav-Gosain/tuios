@@ -36,9 +36,9 @@ func (a *App) addPage() {
 	empty := func() bool { return strings.TrimSpace(st.addr.Get()) == "" }
 	a.sub(fixed("Type an address"), func() {
 		column(s.Width(s.Fill), s.MaxWidth(600), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(8)), s.Gap(20)).Children(func() {
-			form("Address", "192.168.1.20 or studio.local", "A name or an IP address. Add :PORT when SSH does not use port 22.", st.addr).
+			exact(form("Address", "192.168.1.20 or studio.local", "A name or an IP address. Add :PORT when SSH does not use port 22.", st.addr)).
 				Keyboard(ui.KeyboardURL).ReturnKey(ui.ReturnGo).OnSubmit(a.startAdd)
-			form("User", "me", "Your user name on the machine. An address that starts with tuios:// needs no user.", st.user).
+			exact(form("User", "me", "Your user name on the machine. An address that starts with tuios:// needs no user.", st.user)).
 				ReturnKey(ui.ReturnGo).OnSubmit(a.startAdd)
 			a.problem(func() string {
 				a.on()

@@ -739,6 +739,9 @@ type Paired struct {
 	Name string
 	// Was is the name the app had for the same machine before, or empty.
 	Was string
+	// Waits is true when the machine holds back a part of what this device may
+	// do, until tuios config apply runs there.
+	Waits bool
 }
 
 // PairFault is the class of a failed pairing. It decides what the screen
