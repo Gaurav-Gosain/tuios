@@ -205,7 +205,7 @@ func TestLiveFiles(t *testing.T) {
 			if err != nil || len(taken) != 3 {
 				t.Fatalf("take: %v, %+v", err, taken)
 			}
-			given, err := s.Give(files.Agent{Machine: "devbox", Session: "qa", Window: "1"}, taken)
+			given, err := s.Give(files.Agent{Machine: "devbox", Session: "qa", Window: "1"}, "read them", taken)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -251,6 +251,44 @@ func TestLiveFiles(t *testing.T) {
 			}
 			if _, err := os.Stat(taken[0].Path); err != nil {
 				t.Errorf("the file of the failed copy is lost: %v", err)
+			}
+			if why := files.Why(copyOf(s, put[0].ID)).Text; why != "This folder takes no files from this device." {
+				t.Errorf("the failed copy says %q", why)
+			}
+			if err := s.Elsewhere(put[0].ID, "devbox", inbox); err != nil {
+				t.Fatal(err)
+			}
+			if !waitFor(20*time.Second, func() bool { return s.Copies()[0].Ended() }) || !s.Copies()[0].Complete() || copyOf(s, put[0].ID).ID != "" {
+				t.Errorf("the copy to another folder is %+v", s.Copies())
+			}
+			if got, err := os.ReadFile(filepath.Join(inbox, "a.txt")); err != nil || string(got) != "new" {
+				t.Errorf("the copy in another folder: %q, %v", got, err)
+			}
+			if err := os.WriteFile(from[0], []byte("newer"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if taken, err = s.Take(r.dir, from[0]); err != nil {
+				t.Fatal(err)
+			}
+			if put, err = s.Put("devbox", inbox, taken); err != nil {
+				t.Fatal(err)
+			}
+			if !waitFor(20*time.Second, func() bool { return copyOf(s, put[0].ID).State == "conflict" }) {
+				t.Fatalf("a file with the same name gives %+v", copyOf(s, put[0].ID))
+			}
+			if err := s.Answer(put[0].ID, "keep-both"); err != nil {
+				t.Fatal(err)
+			}
+			if !waitFor(20*time.Second, func() bool { return copyOf(s, put[0].ID).Complete() }) {
+				t.Fatalf("after the answer the copy is %+v", copyOf(s, put[0].ID))
+			}
+			if got, err := os.ReadFile(filepath.Join(inbox, "a.txt")); err != nil || string(got) != "new" {
+				t.Errorf("the first file is %q, %v", got, err)
+			}
+			for _, name := range []string{"a.txt", filepath.Base(copyOf(s, put[0].ID).Final)} {
+				if err := os.Remove(filepath.Join(inbox, name)); err != nil {
+					t.Error(err)
+				}
 			}
 		})
 	}

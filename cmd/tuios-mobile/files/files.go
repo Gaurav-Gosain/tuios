@@ -163,9 +163,11 @@ type View struct {
 	Truncated bool `json:"truncated"`
 	Pages     int  `json:"pages"`
 	// PDF is the file itself when the machine cannot draw its pages.
-	PDF   []byte `json:"pdf"`
-	Size  int64  `json:"size"`
-	MTime int64  `json:"mtime"`
+	PDF []byte `json:"pdf"`
+	// NoTool names the program that the machine misses to draw the file.
+	NoTool string `json:"no_tool"`
+	Size   int64  `json:"size"`
+	MTime  int64  `json:"mtime"`
 }
 
 // View reads the preview of a file. page is the page of a PDF, from 1, and
@@ -270,18 +272,41 @@ func Explain(machine string, err error) Problem {
 	if g := appui.MissingGrant(err); len(g.Missing) > 0 {
 		return Problem{Text: machine + " does not let this device use files.", Right: g.Missing[0]}
 	}
-	switch dc.VerbErrCode(err) {
-	case session.ErrVerbUnknownVerb:
-		return Problem{Text: "Update tuios on " + machine + " to use this."}
-	case session.ErrVerbForbidden:
-		return Problem{Text: machine + " keeps this folder from your other machines. Choose another folder."}
-	case "cross_device":
-		return Problem{Text: "The trash of " + machine + " is on another disk. Remove this file on the machine."}
-	case session.ErrVerbHostUnreachable:
-		return Problem{Text: machine + " does not answer. The copy goes on when it is back."}
+	if p, ok := known(machine, dc.VerbErrCode(err)); ok {
+		return p
 	}
 	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok {
 		return Problem{Text: ve.Message}
 	}
 	return Problem{Text: err.Error()}
+}
+
+// Why puts the error of a copy in words.
+func Why(c Copy) Problem {
+	if c.Code == session.ErrVerbForbidden && c.Dst.Host != "" {
+		return Problem{Text: "This folder takes no files from this device."}
+	}
+	if p, ok := known(c.Machine(), c.Code); ok {
+		return p
+	}
+	if c.Error == "" {
+		return Problem{Text: "The copy stopped. Try again."}
+	}
+	return Problem{Text: strings.ToUpper(c.Error[:1]) + c.Error[1:]}
+}
+
+func known(machine, code string) (Problem, bool) {
+	words := map[string]string{
+		session.ErrVerbUnknownVerb:     "Update tuios on " + machine + " to use this.",
+		session.ErrVerbForbidden:       machine + " keeps this folder from your other machines. Choose another folder.",
+		session.ErrVerbCrossDevice:     "The trash of " + machine + " is on another disk. Remove this file on the machine.",
+		session.ErrVerbNoTrash:         machine + " has no trash. Remove this file on the machine.",
+		session.ErrVerbHostUnreachable: machine + " does not answer. Try again when it is back.",
+		session.ErrVerbNoFile:          "This file is not there now.",
+		session.ErrVerbFileExists:      "This name is in use here. Use another name.",
+		session.ErrVerbNoPermission:    machine + " does not let its own user do this here. Choose another folder.",
+		session.ErrVerbDiskFull:        "The disk is full. Free some room, then try again.",
+		session.ErrVerbHashMismatch:    "The file changed while it was copied. Try again.",
+	}[code]
+	return Problem{Text: words}, words != ""
 }

@@ -38,12 +38,17 @@ type Agent struct {
 	Machine string `json:"machine,omitempty"`
 	Session string `json:"session,omitempty"`
 	Window  string `json:"window,omitempty"`
+	// Name and Harness are what the person sees of the agent.
+	Name    string `json:"name,omitempty"`
+	Harness string `json:"harness,omitempty"`
 }
 
 type note struct {
 	For   Purpose   `json:"for"`
 	Group string    `json:"group,omitempty"`
 	Agent Agent     `json:"agent"`
+	Say   string    `json:"say,omitempty"`
+	Tried bool      `json:"tried,omitempty"`
 	Taken bool      `json:"taken,omitempty"`
 	At    time.Time `json:"at"`
 }
@@ -54,6 +59,10 @@ type Copy struct {
 	For   Purpose
 	Group string
 	Agent Agent
+	// Say is what the person wrote to the agent about the files. Tried says
+	// that the app began to send the message.
+	Say   string
+	Tried bool
 	// Taken says that the person has saved or shared the file, or that the
 	// message to the agent has it.
 	Taken bool
@@ -188,7 +197,7 @@ func (s *Store) begin(src, dst session.Endpoint, o session.CopyOptions, n note) 
 }
 
 func joined(r session.TransferRow, n note) Copy {
-	return Copy{TransferRow: r, For: n.For, Group: n.Group, Agent: n.Agent, Taken: n.Taken}
+	return Copy{TransferRow: r, For: n.For, Group: n.Group, Agent: n.Agent, Say: n.Say, Tried: n.Tried, Taken: n.Taken}
 }
 
 func (s *Store) fresh(kind string) (string, error) {
@@ -341,20 +350,70 @@ func (s *Store) Put(machine, dir string, files []Taken) ([]Copy, error) {
 }
 
 // Give sends taken files to the machine of an agent, into a private folder
-// for its next message. Given has their paths when all are there.
-func (s *Store) Give(a Agent, files []Taken) ([]Copy, error) {
+// for its next message, which says say. Given has their paths when all are
+// there.
+func (s *Store) Give(a Agent, say string, files []Taken) ([]Copy, error) {
 	var size int64
 	for _, f := range files {
 		size += f.Size
 	}
-	var out struct{ Dir string }
-	if err := s.o.Call(a.Machine, "file-drop-dir", map[string]any{"bytes": size}, &out); err != nil {
+	dir, err := s.dropDir(a.Machine, size)
+	if err != nil {
 		return nil, err
 	}
-	return s.put(a.Machine, out.Dir, files, note{For: ToAgent, Group: rand.Text(), Agent: a})
+	return s.put(a.Machine, dir, files, note{For: ToAgent, Group: rand.Text(), Agent: a, Say: say})
 }
 
+// Hand is Give for a file of size bytes on a machine that is not the one of
+// the agent.
+func (s *Store) Hand(a Agent, say, from, file string, size int64) (Copy, error) {
+	dir, err := s.dropDir(a.Machine, size)
+	if err != nil {
+		return Copy{}, err
+	}
+	return s.begin(session.Endpoint{Host: from, Path: file}, session.Endpoint{Host: a.Machine, Path: path.Join(dir, path.Base(file))}, session.CopyOptions{Conflict: "keep-both"}, note{For: ToAgent, Group: rand.Text(), Agent: a, Say: say})
+}
+
+func (s *Store) dropDir(machine string, size int64) (string, error) {
+	var out struct{ Dir string }
+	err := s.o.Call(machine, "file-drop-dir", map[string]any{"bytes": size}, &out)
+	return out.Dir, err
+}
+
+// Elsewhere starts a copy that failed again, into another folder of a machine,
+// and removes the failed one.
+func (s *Store) Elsewhere(id, machine, dir string) error {
+	for _, c := range s.Copies() {
+		if c.ID != id {
+			continue
+		}
+		if !c.Ended() || c.Complete() || c.Dst.Host == "" {
+			return errNotFailed
+		}
+		o, n := session.CopyOptions{Conflict: "ask"}, note{For: ToFolder}
+		if c.Src.Host == "" {
+			o.Move, o.Label = true, "from this device"
+		}
+		if _, err := s.begin(c.Src, session.Endpoint{Host: machine, Path: path.Join(dir, path.Base(c.Dst.Path))}, o, n); err != nil {
+			return err
+		}
+		s.copier.Clear(id)
+		s.mu.Lock()
+		delete(s.notes, id)
+		s.saveLocked()
+		s.mu.Unlock()
+		return nil
+	}
+	return errNotFailed
+}
+
+var errNotFailed = errors.New("This copy did not fail.")
+
 func (s *Store) put(machine, dir string, files []Taken, n note) ([]Copy, error) {
+	conflict := "ask"
+	if n.For == ToAgent {
+		conflict = "keep-both"
+	}
 	files = slices.Clone(files)
 	var got []Copy
 	for i, f := range files {
@@ -364,7 +423,7 @@ func (s *Store) put(machine, dir string, files []Taken, n note) ([]Copy, error) 
 			name = fmt.Sprintf("%s %d%s", strings.TrimSuffix(f.Name, ext), n, ext)
 		}
 		files[i].Name = name
-		c, err := s.begin(session.Endpoint{Path: f.Path}, session.Endpoint{Host: machine, Path: path.Join(dir, name)}, session.CopyOptions{Move: true, Conflict: "keep-both", Label: "from this device"}, n)
+		c, err := s.begin(session.Endpoint{Path: f.Path}, session.Endpoint{Host: machine, Path: path.Join(dir, name)}, session.CopyOptions{Move: true, Conflict: conflict, Label: "from this device"}, n)
 		if err != nil {
 			return got, err
 		}
@@ -414,11 +473,20 @@ func (s *Store) Copies() []Copy {
 // MarkTaken says that the person saved or shared a copy, or that the message
 // to the agent has the files of a group.
 func (s *Store) MarkTaken(idOrGroup string) {
+	s.mark(idOrGroup, func(n *note) { n.Taken = true })
+}
+
+// MarkTried says that the message to the agent with the files of a group is on
+// its way. A group that is tried and not taken after a restart may have
+// arrived, so only the person sends it again.
+func (s *Store) MarkTried(group string) { s.mark(group, func(n *note) { n.Tried = true }) }
+
+func (s *Store) mark(idOrGroup string, fn func(*note)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, n := range s.notes {
 		if id == idOrGroup || n.Group != "" && n.Group == idOrGroup {
-			n.Taken = true
+			fn(&n)
 			s.notes[id] = n
 		}
 	}
