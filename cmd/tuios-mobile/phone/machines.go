@@ -183,6 +183,7 @@ func overWords(m Machine) string {
 	if way == "" || m.Addr == "" {
 		return m.Over()
 	}
+	way = strings.TrimPrefix(way, "over ")
 	return strings.ToUpper(way[:1]) + way[1:] + ", " + strings.TrimPrefix(m.Addr, "tuios://")
 }
 

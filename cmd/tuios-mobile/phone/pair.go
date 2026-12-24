@@ -197,7 +197,7 @@ func (a *App) pairScan() {
 			column(s.Gap(20), s.PaddingTop(8)).Children(func() {
 				pairSteps(is.camera)
 				if is.camera != CameraNone {
-					a.scanner(is.camera, func() float32 { return min(high(room()), size.Get().Height*0.36) })
+					a.scanner(is.camera, func() float32 { return min(high(room()), size.Get().Height*0.26) })
 				}
 				a.scanNote()
 				a.pairOther(is.camera)

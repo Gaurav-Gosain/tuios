@@ -31,6 +31,11 @@ func (a *App) settings() {
 		a.columns(func() {
 			section("Look", "")
 			card(func() {
+				column(s.Padding(14, 18, 18, 18), s.Gap(14)).Children(func() {
+					txt("Home", font.Name, tone.Text)
+					homeViewChoice(a.homeNow, a.SetHome)
+				})
+				hairline(18)
 				choose("Appearance", "", setting(a, func(x Settings) int { return int(x.Appearance) }, func(x *Settings, v int) { x.Appearance = Appearance(v) }), "System", "Dark", "Light")
 			})
 			section("Terminal", "")
