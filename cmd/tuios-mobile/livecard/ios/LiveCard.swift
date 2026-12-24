@@ -1,0 +1,98 @@
+import SwiftUI
+
+#if os(iOS)
+import ActivityKit
+
+/// The Live Activity of the agents at work. The app and the widget each compile
+/// this file, and iOS matches the two by the name of the type.
+struct LiveCardAttributes: ActivityAttributes {
+    typealias ContentState = LiveCardState
+}
+#endif
+
+/// What the card says, as livecard.Card in Go.
+struct LiveCardState: Codable, Hashable {
+    enum Mood: String, Codable {
+        case works, needs, ended, stopped, lost
+    }
+
+    var title = ""
+    var body = ""
+    var short = ""
+    var chip = ""
+    var mood = Mood.works
+    /// The start of a timer, for one agent at work.
+    var since: Date?
+    /// When the app last heard from the machines.
+    var at = Date()
+}
+
+struct LiveCardColors {
+    let ground, text, soft: Color
+    private let need, work, fault, good: Color
+
+    init(_ scheme: ColorScheme) {
+        let dark = scheme == .dark
+        func pick(_ light: UInt32, _ night: UInt32) -> Color {
+            let v = dark ? night : light
+            return Color(red: Double(v >> 16 & 0xff) / 255, green: Double(v >> 8 & 0xff) / 255, blue: Double(v & 0xff) / 255)
+        }
+        ground = pick(0xf7f7f8, 0x0c0c0e)
+        text = pick(0x111113, 0xededef)
+        soft = pick(0x505159, 0xb4b4bb)
+        need = pick(0xb45f06, 0xf0a33a)
+        work = pick(0x2563eb, 0x6aa6ff)
+        fault = pick(0xbf2e24, 0xff6b61)
+        good = pick(0x107442, 0x4cc38a)
+    }
+
+    func of(_ mood: LiveCardState.Mood) -> Color {
+        switch mood {
+        case .works: work
+        case .needs: need
+        case .ended: good
+        case .stopped: fault
+        case .lost: soft
+        }
+    }
+}
+
+/// How long the agent works, or when the card was last right. iOS stops the app
+/// soon after it leaves the screen, and the card stays.
+struct LiveCardTime: View {
+    let card: LiveCardState
+    let old: Bool
+
+    var body: some View {
+        if old {
+            Text("As of \(card.at.formatted(date: .omitted, time: .shortened))")
+        } else if let since = card.since {
+            Text(since, style: .timer).monospacedDigit().multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+/// The card on the Lock Screen. It has the short words only, because a person
+/// who has not unlocked the device can read it.
+struct LiveCardView: View {
+    @Environment(\.colorScheme) private var scheme
+    let card: LiveCardState
+    let old: Bool
+
+    var body: some View {
+        let colors = LiveCardColors(scheme)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Circle().fill(colors.of(old ? .lost : card.mood)).frame(width: 9, height: 9).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+                Text(card.title).font(.headline).foregroundStyle(colors.text).lineLimit(2)
+                Spacer(minLength: 8)
+                LiveCardTime(card: card, old: old).font(.subheadline).foregroundStyle(colors.soft).lineLimit(1).fixedSize()
+            }
+            if !card.short.isEmpty {
+                Text(card.short).font(.subheadline).foregroundStyle(colors.soft).lineLimit(4).padding(.leading, 19)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+    }
+}

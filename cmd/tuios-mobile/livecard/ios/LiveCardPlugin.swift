@@ -1,0 +1,100 @@
+import ActivityKit
+import Foundation
+
+/// Starts, changes and ends the Live Activity of the agents at work.
+final class LiveCardPlugin: MyGoPlugin {
+    /// How long after an update the card says when it was last right.
+    private static let fresh: TimeInterval = 60
+
+    private var activity: Activity<LiveCardAttributes>?
+    private var watch: Task<Void, Never>?
+
+    /// A card that an ended app left behind has nobody to change it.
+    init() { Self.endAll() }
+
+    func call(_ method: String, _ args: [String: Any], _ reply: @escaping PluginReply) {
+        switch method {
+        case "start":
+            start(args, reply)
+        case "update":
+            update(args, reply)
+        case "end":
+            end(args["last"] as? [String: Any])
+            reply(.success(nil))
+        default:
+            reply(.failure(PluginFailure("NoMethod", method)))
+        }
+    }
+
+    /// iOS has no Live Activity that stays off the Lock Screen, so a card that
+    /// must not show there does not start.
+    private func start(_ args: [String: Any], _ reply: PluginReply) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled, args["hidden"] as? Bool != true else {
+            reply(.failure(PluginFailure("NotAllowed", "Live Activities are off")))
+            return
+        }
+        end(nil)
+        do {
+            let a = try Activity.request(attributes: LiveCardAttributes(), content: Self.content(args))
+            activity = a
+            watch = Task { [weak self] in
+                for await state in a.activityStateUpdates where state == .dismissed {
+                    await self?.hidden(a.id)
+                }
+            }
+            reply(.success(nil))
+        } catch {
+            reply(.failure(PluginFailure("NotAllowed", error.localizedDescription)))
+        }
+    }
+
+    private func update(_ args: [String: Any], _ reply: @escaping PluginReply) {
+        guard let activity else {
+            reply(.success(nil))
+            return
+        }
+        if args["hidden"] as? Bool == true {
+            end(nil)
+            reply(.success(nil))
+            return
+        }
+        let content = Self.content(args)
+        Task {
+            await activity.update(content)
+            reply(.success(nil))
+        }
+    }
+
+    private func end(_ last: [String: Any]?) {
+        watch?.cancel()
+        watch = nil
+        guard let a = activity else { return }
+        activity = nil
+        let content = last.flatMap { $0["hidden"] as? Bool == true ? nil : Self.content($0, stays: true) }
+        Task { await a.end(content, dismissalPolicy: content == nil ? .immediate : .default) }
+    }
+
+    /// The person took the card away.
+    @MainActor private func hidden(_ id: String) {
+        guard activity?.id == id else { return }
+        activity = nil
+        PluginHost.emit("tuioslive", "hide")
+    }
+
+    private static func endAll() {
+        for a in Activity<LiveCardAttributes>.activities {
+            Task { await a.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+
+    private static func content(_ args: [String: Any], stays: Bool = false) -> ActivityContent<LiveCardState> {
+        var s = LiveCardState()
+        s.title = args["title"] as? String ?? ""
+        s.body = args["body"] as? String ?? ""
+        s.short = args["short"] as? String ?? ""
+        s.chip = args["chip"] as? String ?? ""
+        s.mood = LiveCardState.Mood(rawValue: args["mood"] as? String ?? "") ?? .works
+        if let ms = args["since"] as? Double, ms > 0 { s.since = Date(timeIntervalSince1970: ms / 1000) }
+        return ActivityContent(state: s, staleDate: stays ? nil : s.at.addingTimeInterval(fresh))
+    }
+}
