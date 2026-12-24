@@ -47,6 +47,10 @@ var devices = []device{
 	{"tablet", 1376, 1032, ui.Insets{Top: 32, Bottom: 20}},
 }
 
+func homeAs(view string) func(*phone.App, *phonetest.Backend) {
+	return func(a *phone.App, _ *phonetest.Backend) { a.SetHome(view) }
+}
+
 func click(name string) func(*ui.Tester) {
 	return func(tt *ui.Tester) {
 		if err := tt.Click(name); err != nil {
@@ -113,6 +117,9 @@ func shots() []shot {
 	lost := func(b *phonetest.Backend) { b.PaneErr, b.PaneWaiting = phone.Offline, 12 }
 	return append(append(talkShots(), machineShots()...), []shot{
 		{name: "home"},
+		{name: "home-ask", prep: homeAs("ask")},
+		{name: "home-projects", prep: homeAs("projects")},
+		{name: "home-switch", act: steps("Change the look of Home")},
 		{name: "home-none", hooks: func(h *phone.Hooks) { h.Scan = lens }, prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }},
 		{name: "home-away", prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines[2] = phonetest.Down(b.Machines[2]) }},
 		{name: "home-notice", act: func(tt *ui.Tester) { notice() }},

@@ -253,14 +253,29 @@ func (r Row) Name() string {
 	switch {
 	case r.Agent != nil && r.Agent.Name != "":
 		return r.Agent.Name
-	case r.Item != nil && r.Item.Name != "":
+	case r.Item != nil && r.Item.Name != "" && !isPaneID(r.Item):
 		return r.Item.Name
-	case r.Agent != nil:
-		return r.Agent.Window
+	case r.Harness() != "":
+		return programName(r.Harness())
+	case r.Session() != "":
+		return r.Session()
 	case r.Item != nil && r.Item.Kind == dc.AttentionMail:
 		return "Mail"
 	}
 	return "Agent"
+}
+
+// isPaneID reports whether the name of it is only the id of its pane, which says
+// nothing to a person.
+func isPaneID(it *dc.AttentionItem) bool {
+	if len(it.Window) < 8 {
+		return false
+	}
+	at, id, ok := strings.Cut(it.Name, "/")
+	if !ok {
+		at, id = "", it.Name
+	}
+	return (at == "" || at == it.Session) && len(id) >= 8 && strings.HasPrefix(it.Window, id)
 }
 
 // Session is the row's session.
@@ -419,6 +434,9 @@ type Inbox struct {
 	// Snoozed are the items the person snoozed, the soonest to wake first.
 	// They are not in Count.
 	Snoozed []Row
+	// Notices are what a machine says about itself, as that its memory is low.
+	// No agent waits, so they are not in Count.
+	Notices []Row
 }
 
 // Count is how many things wait for the person.
@@ -481,8 +499,12 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 			b.Waiting = append(b.Waiting, r)
 		}
 		for _, n := range in.Failed {
-			if awake(n) {
-				b.Failed = append(b.Failed, row(n))
+			switch r := row(n); {
+			case !awake(n):
+			case r.Agent == nil && r.Item != nil && r.Item.Harness == "":
+				b.Notices = append(b.Notices, r)
+			default:
+				b.Failed = append(b.Failed, r)
 			}
 		}
 		for _, i := range in.Working {

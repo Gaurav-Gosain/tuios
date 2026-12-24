@@ -326,6 +326,11 @@ type KeyBarMode int
 
 // Settings are what the Settings screen changes.
 type Settings struct {
+	// HomeView is the view of Home, one of homeViews. Empty is the first.
+	HomeView string `json:"home_view,omitempty"`
+	// HomeAsked is set once the person saw the views of Home.
+	HomeAsked bool `json:",omitempty"`
+
 	Appearance Appearance
 	KeyBar     KeyBarMode
 	// FitPanes gives each pane on the screen the size of its room there,

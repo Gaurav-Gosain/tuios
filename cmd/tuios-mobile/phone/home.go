@@ -66,53 +66,6 @@ func questions(b Inbox) []Row {
 
 func (a *App) home() { ui.Show(a.alone, a.homeAlone, a.homeList) }
 
-func (a *App) homeList() {
-	lost := func() bool { return a.reach.Get() == reachLost }
-	title := func() string {
-		n := len(questions(a.inbox.Get()))
-		switch {
-		case lost():
-			return a.lostTitle()
-		case n == 1:
-			return "1 question"
-		case n > 1:
-			return strconv.Itoa(n) + " questions"
-		}
-		return "No questions"
-	}
-	words := func() string {
-		if lost() {
-			return a.lostLine()
-		}
-		return homeLine(a.inbox.Get())
-	}
-	a.main(title, words, true, func() {
-		ui.Show(lost, func() {
-			ui.Box().Style(s.Height(8), s.NoShrink(true))
-			a.lostMachines()
-		}, a.awayMachines)
-		groups := []struct {
-			label string
-			rows  func(Inbox) []Row
-		}{
-			{"Needs you", questions},
-			{"Stopped", func(b Inbox) []Row { return b.Failed }},
-			{"At work", func(b Inbox) []Row { return b.Working }},
-			{"Finished", func(b Inbox) []Row { return b.Done }},
-			{"Snoozed", func(b Inbox) []Row { return b.Snoozed }},
-		}
-		for _, g := range groups {
-			rows := ui.NewMemoFunc(func() []entry { return entries(g.rows(a.inbox.Get())) }, equalEntries)
-			ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
-				section(g.label, func() string { return strconv.Itoa(len(rows.Get())) })
-				column(s.Gap(2), s.MarginX(-12)).Children(func() {
-					ui.For(rows, func(e entry) string { return e.key }, a.homeRow)
-				})
-			})
-		}
-	})
-}
-
 func equalEntries(x, y []entry) bool {
 	if len(x) != len(y) {
 		return false

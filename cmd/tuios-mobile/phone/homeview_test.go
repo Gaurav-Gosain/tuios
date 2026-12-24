@@ -1,0 +1,116 @@
+package phone_test
+
+import (
+	"testing"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+var views = []string{"Needs you first", "Start something", "By project"}
+
+func (r *rig) view(name string) {
+	r.t.Helper()
+	r.tap("Change the look of Home")
+	r.tap(name)
+	r.settle()
+	r.tap("Close")
+	r.settle()
+}
+
+// TestHomeViewChangesAtOnce: a touch on a picture changes Home behind the
+// sheet, and the device keeps the choice.
+func TestHomeViewChangesAtOnce(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := open(t, d)
+			var saved phone.Settings
+			r.a.Hooks.SaveSettings = func(s phone.Settings) { saved = s }
+			r.sees("2 questions")
+			r.tap("Change the look of Home")
+			r.tap("Start something")
+			r.settle()
+			r.sees("Start something")
+			if !r.HasText("Your agents") {
+				t.Error("Home did not change behind the sheet")
+			}
+			if saved.HomeView != "ask" {
+				t.Errorf("the device keeps %q", saved.HomeView)
+			}
+			again := open(t, d)
+			again.a.Hooks.SaveSettings = nil
+			again.sees("2 questions")
+		})
+	}
+}
+
+// TestEveryViewShowsTheQuestions: no view hides a question, and one touch opens
+// it.
+func TestEveryViewShowsTheQuestions(t *testing.T) {
+	for _, d := range devices {
+		for _, v := range views {
+			t.Run(d.name+"/"+v, func(t *testing.T) {
+				r := open(t, d)
+				r.view(v)
+				r.sees("auth-refresh")
+				r.sees("flaky-tests")
+			})
+		}
+	}
+}
+
+// TestAViewKeepsItsPlace: a view that the person comes back to is where it was.
+func TestAViewKeepsItsPlace(t *testing.T) {
+	r := open(t, aPhone, manyAgents)
+	r.Scroll(ui.Point{X: 200, Y: 500}, 0, 700)
+	r.settle()
+	before, ok := r.AccessNamed("Finished")
+	where := func() float32 { n, _ := r.AccessNamed("Finished"); return n.UnclippedBounds.Y }
+	if !ok {
+		t.Fatalf("nothing to look at: %q", r.Texts())
+	}
+	for _, id := range []string{"ask", "projects", "needs-you"} {
+		r.a.SetHome(id)
+		r.settle()
+	}
+	if y := where(); y != before.UnclippedBounds.Y {
+		t.Errorf("the list moved from %v to %v", before.UnclippedBounds.Y, y)
+	}
+}
+
+func manyAgents(b *phonetest.Backend) {
+	m := &b.Machines[0]
+	for i := range 20 {
+		m.State.Agents = append(m.State.Agents, dc.Agent{Window: "x" + string(rune('a'+i)), Session: "batch", Name: "worker-" + string(rune('a'+i)), Harness: "claude-code", State: dc.AgentWorking, StateAt: phonetest.Ago(0)})
+	}
+	m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
+}
+
+// TestANoticeIsNoAgent: what a machine says about itself does not count as an
+// agent that stopped, and no pane shows its id as a name.
+func TestANoticeIsNoAgent(t *testing.T) {
+	r := open(t, aPhone, func(b *phonetest.Backend) {
+		m := &b.Machines[1]
+		m.State.Items = append(m.State.Items,
+			dc.AttentionItem{ID: "n1", Kind: dc.AttentionErrored, Name: "Low memory", Summary: "tuios starts no new agents until 2 GB of memory is free.", Since: phonetest.Ago(0)},
+			dc.AttentionItem{ID: "n2", Kind: dc.AttentionErrored, Session: "web", Window: "9ee74e35-77aa", Name: "web/9ee74e35", Summary: "exit status 1", Since: phonetest.Ago(0)})
+		m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
+	})
+	r.sees("2 at work, 1 finished, 1 stopped")
+	for _, view := range views {
+		r.view(view)
+		for _, text := range r.Texts() {
+			if len(text) >= 8 && (text == "web/9ee74e35" || text == "9ee74e35-77aa") {
+				t.Errorf("%s shows the id of a pane as a name", view)
+			}
+		}
+	}
+	r.view(views[0])
+	r.Scroll(ui.Point{X: 200, Y: 500}, 0, 2000)
+	r.settle()
+	r.sees("Low memory on laptop. tuios starts no new agents until 2 GB of memory is free.")
+}

@@ -455,7 +455,17 @@ func (a *App) pairDone() {
 		}
 	}
 	ui.Show(up, func() {
-		button("Open Home", lookMain, leave(true))
+		if !a.Settings().HomeAsked {
+			column(s.Gap(14), s.PaddingTop(8)).Children(func() {
+				txt("How do you want your Home?", font.Name, tone.Text).Role(ui.RoleHeading)
+				homeViewChoice(a.homeNow, a.SetHome)
+				txt("You can change it later at the top of Home.", font.Line, tone.Text2).Style(s.TextAlign(s.Center))
+			})
+		}
+		button("Open Home", lookMain, func() {
+			a.setSettings(func(set *Settings) { set.HomeAsked = true })
+			leave(true)()
+		})
 	}, func() {
 		column(s.Gap(10)).Children(func() {
 			ui.Show(down, func() { a.retryButton(lookMain, func() []Machine { return []Machine{of()} }) })

@@ -98,6 +98,7 @@ type App struct {
 	routers     [tabCount]*ui.Router
 	places      []Route
 	newOpen     *ui.Signal[bool]
+	homeOpen    *ui.Signal[bool]
 	pickMachine *ui.Signal[bool]
 	dialog      *ui.Signal[*dialog]
 	pair        pairState
@@ -139,7 +140,7 @@ type App struct {
 func New(b Backend, h Hooks, set Settings) *App {
 	_ = RegisterFonts()
 	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), snap: b.Snapshot(), lit: map[string]int{}, term: newTerminals(),
-		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{})}
+		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), homeOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{})}
 	a.set.Store(&set)
 	a.pair.typed, a.pair.name = ui.NewSignal(""), ui.NewSignal("")
 	a.add.addr, a.add.user = ui.NewSignal(""), ui.NewSignal("")

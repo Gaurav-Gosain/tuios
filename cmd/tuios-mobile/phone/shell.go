@@ -44,6 +44,7 @@ func (a *App) shell() {
 			a.endNew()
 		}
 	})
+	a.homeSheet()
 	a.machinePicker()
 	a.dialogs()
 	a.notices()
@@ -182,7 +183,13 @@ func (a *App) canStart() bool {
 // main is a main screen: a title, a line under it, the search button, and a
 // list that scrolls under the tabs.
 func (a *App) main(title, sub func() string, refresh bool, content func()) {
-	a.scroll(refresh, func() {
+	a.mainOver(title, sub, refresh, nil, nil, content)
+}
+
+// mainOver is a main screen with more buttons beside the search, and with a
+// foot that stays over the tabs while the content scrolls.
+func (a *App) mainOver(title, sub func() string, refresh bool, buttons, foot, content func()) {
+	a.scrollOver(refresh, foot, func() {
 		row(s.Gap(12), s.Padding(16, 0, 8, 0)).Children(func() {
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 				txt(title, font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6))
@@ -190,6 +197,9 @@ func (a *App) main(title, sub func() string, refresh bool, content func()) {
 					ui.Show(func() bool { return sub() != "" }, func() { txt(sub, font.Line, tone.Text2) })
 				}
 			})
+			if buttons != nil {
+				buttons()
+			}
 			iconButton("search", "Search", func() { a.Open(Route{Kind: routeActions, Title: "All actions"}, false) })
 		})
 		content()
@@ -207,7 +217,9 @@ func (a *App) sub(title func() string, content func()) {
 	a.scroll(false, content)
 }
 
-func (a *App) scroll(refresh bool, content func()) {
+func (a *App) scroll(refresh bool, content func()) { a.scrollOver(refresh, nil, content) }
+
+func (a *App) scrollOver(refresh bool, foot, content func()) {
 	view := ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).KeyboardDismiss()
 	if refresh {
 		c, on := ui.Current(), ui.NewSignal(false)
@@ -218,12 +230,21 @@ func (a *App) scroll(refresh bool, content func()) {
 	}
 	view.Children(func() {
 		column(s.Padding(0, margin), s.PaddingBottom(func() float32 {
-			if a.wide() {
+			if a.wide() || foot != nil {
 				return 32
 			}
 			return barRoom
 		})).Children(content)
 	})
+	if foot != nil {
+		safe := ui.Current().SafeArea()
+		column(s.NoShrink(true), s.PaddingX(margin), s.PaddingBottom(func() float32 {
+			if a.showsTabs() {
+				return barRoom
+			}
+			return safe.Get().Bottom + 12
+		})).Children(foot)
+	}
 }
 
 // columns puts groups side by side on a wide screen and under each other on a
