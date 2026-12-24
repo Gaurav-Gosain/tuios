@@ -190,7 +190,9 @@ func TestDaemonUpgradeKeeperStandsDown(t *testing.T) {
 //     disarmed.
 //   - killed-once-serving: SIGKILL after the new image has started reading
 //     the panes and serving, before it releases the keeper. What it read
-//     dies with it, so this case does not hold the counter to no gap.
+//     dies with it, so this case does not hold the counter to no gap. The
+//     image can also answer the command in the moment before it dies, and the
+//     command then says upgraded, which was true.
 //   - fallback-also-dies: the new image fails to adopt, the in-place fallback
 //     execs the previous binary, and that image is killed too.
 //
@@ -244,7 +246,10 @@ func TestDaemonUpgradeSurvivesACrashOfTheNewImage(t *testing.T) {
 			afterPIDs := panePIDs(t, base, sess)
 			stats := handoffStats(t, base)
 			oldAlive := processRunning(img.PID)
-			waitHandoffPane(t, base, sess, counter, regexp.MustCompile(`^k-`+strconv.Itoa(lastOf(ticksBefore)+60)+`$`), 20*time.Second)
+			waitUntil(t, "the counter goes on after the crash", 20*time.Second, func() (bool, string) {
+				n := lastOf(counterLines(mustScrollback(t, base, sess, counter), "k-"))
+				return n >= lastOf(ticksBefore)+60, strconv.Itoa(n)
+			})
 			ticks := counterLines(mustScrollback(t, base, sess, counter), "k-")
 			_ = mustCall(t, base, "send-text", map[string]any{"session": sess, "window": exiter, "text": "ping\n"})
 			waitHandoffPane(t, base, sess, exiter, regexp.MustCompile(`^got-ping`), 10*time.Second)
@@ -286,7 +291,9 @@ func TestDaemonUpgradeSurvivesACrashOfTheNewImage(t *testing.T) {
 			if rec, _ := stats["recovered"].(bool); !rec {
 				t.Errorf("ASSERTION: the image does not say the keeper brought it back: %v", stats)
 			}
-			if rec, _ := outcome["recovered"].(bool); !rec || upErr == nil || !strings.Contains(out, "died before it was up") {
+			if tc.gapsOK && upErr == nil && outcome["action"] == "upgraded" {
+				t.Log("the new image answered the command before it was killed, so the command says upgraded")
+			} else if rec, _ := outcome["recovered"].(bool); !rec || upErr == nil || !strings.Contains(out, "died before it was up") {
 				t.Errorf("ASSERTION: tuios daemon upgrade did not report the recovery (recovered %v, error %v):\n%s", outcome["recovered"], upErr, out)
 			}
 			for id, pid := range before {
