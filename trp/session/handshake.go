@@ -280,6 +280,9 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig, refused *b
 			if !handshakeDone(c) {
 				return nil, CodeProtocol, ErrProtocol
 			}
+			if transport.Restricted(c) {
+				return nil, transport.CodeBusy, errBackingOff
+			}
 			tries++
 			if tries == 1 {
 				if dl, ok := ctx.Deadline(); ok && ctx.Err() == nil {

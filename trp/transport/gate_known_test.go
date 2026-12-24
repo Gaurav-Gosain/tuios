@@ -516,14 +516,19 @@ func TestAStalledTLSHandshakeCountsAsAFailure(t *testing.T) {
 
 func TestABusyGateAsksQUICClientsToProveTheirAddress(t *testing.T) {
 	g := newGate(8, 8, nil)
-	if g.busy() {
-		t.Fatal("an empty gate is busy")
+	other := tcpFrom("203.0.113.1")
+	for i := range 8 {
+		if g.wantsRetry(other) {
+			t.Fatalf("ASSERTION: a gate with %d of 16 places taken asks for a QUIC Retry", i)
+		}
+		if from := tcpFrom(net.IPv4(198, 51, 100, byte(i+1)).String()); i%2 == 0 {
+			g.enter(from, true)
+		} else {
+			g.enterUnproved(from)
+		}
 	}
-	for i := range 2 {
-		g.enter(tcpFrom(net.IPv4(198, 51, 100, byte(i+1)).String()), true)
-	}
-	if !g.busy() {
-		t.Error("ASSERTION: a gate with a quarter of its places taken does not ask for a QUIC Retry")
+	if !g.wantsRetry(other) {
+		t.Error("ASSERTION: a gate with half of its places taken does not ask for a QUIC Retry")
 	}
 }
 
@@ -547,7 +552,7 @@ func TestAQUICClientConnectsThroughARetry(t *testing.T) {
 	if _, err := idle.Write([]byte{22}); err != nil {
 		t.Fatal(err)
 	}
-	for end := time.Now().Add(5 * time.Second); !ln.gate.busy(); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(5 * time.Second); !ln.gate.wantsRetry(ln.Addr()); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("the idle connection did not make the gate busy")
 		}

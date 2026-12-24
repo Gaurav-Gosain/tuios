@@ -46,7 +46,10 @@ type ListenOptions struct {
 	// the network or the address of the new client has fewer. When it has
 	// nothing to give, the oldest place past its four seconds goes. Else the
 	// listener refuses the new client, which costs that client no more than a
-	// retry. A network is a /16, or a /48 for IPv6.
+	// retry. A network is a /16, or a /48 for IPv6. A QUIC connection holds no
+	// place before it proves its address. When another one from its address
+	// has no proof yet, or half of all places are taken, the client proves it
+	// with one more round trip.
 	MaxPending int
 	// MaxPendingPerHost caps them per IP address, or per /56 for IPv6. A new
 	// one over the cap closes the oldest one of the same address if that one
@@ -163,11 +166,15 @@ func (l *Listener) deliver(c Conn) {
 }
 
 func (l *Listener) enterQUIC(ctx context.Context, info *quic.ClientInfo) (context.Context, error) {
-	t := l.gate.enter(info.RemoteAddr, false)
+	var t *ticket
+	if info.AddrVerified {
+		t = l.gate.enter(info.RemoteAddr, false)
+	} else {
+		t = l.gate.enterUnproved(info.RemoteAddr)
+	}
 	if t == nil {
 		return nil, errBusy
 	}
-	t.spoofable = !info.AddrVerified
 	t.releaseOnClose(ctx)
 	return context.WithValue(ctx, ticketKey{}, t), nil
 }
@@ -184,6 +191,7 @@ func (l *Listener) acceptQUIC() {
 			go shut()
 			continue
 		}
+		t.proveAfter(c.HandshakeComplete(), c.Context())
 		l.deliver(&quicConn{c: c, ticket: t, probe: newStallProbe(c)})
 	}
 }

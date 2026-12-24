@@ -119,26 +119,6 @@ func TestWrongKeysBesideAKnownAddressDoNotHoldIt(t *testing.T) {
 	}
 }
 
-// TestAKnownAddressThatWaitsMustShowItIsThere: anyone can write the address of
-// a known client on a QUIC packet, and eight such packets took all its places.
-func TestAKnownAddressThatWaitsMustShowItIsThere(t *testing.T) {
-	r := newGateRig(0, nil)
-	r.enter(tcpFrom("192.0.2.1"), false).end(true)
-	if r.wantsRetry(tcpFrom("192.0.2.1")) {
-		t.Error("ASSERTION: the first connection of a known address takes one more round trip")
-	}
-	c := r.enter(tcpFrom("192.0.2.1"), false)
-	if !r.wantsRetry(tcpFrom("192.0.2.1")) {
-		t.Error("ASSERTION: a second connection of a known address does not have to show its address")
-	}
-	if r.wantsRetry(tcpFrom("192.0.2.2")) {
-		t.Error("ASSERTION: another address must show itself too")
-	}
-	if c.end(false); r.wantsRetry(tcpFrom("192.0.2.1")) {
-		t.Error("ASSERTION: the address must show itself with nothing waiting")
-	}
-}
-
 // TestABusyAnswerIsAlwaysTryAgain: a busy server ended a connection with 0-RTT
 // data, or one in the middle of its handshake, with an error that the client
 // did not read as busy, so it gave up.

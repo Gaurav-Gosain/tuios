@@ -81,7 +81,8 @@ func Recognize(c Conn, id string) {
 
 // Restricted reports whether the address of c is in the back-off of Fail and c
 // has not been recognized. The server must close such a connection and not let
-// it try a key.
+// it try a key. The answer can change once, when a QUIC connection ends its
+// handshake and so proves its address: ask again before the first key.
 func Restricted(c Conn) bool {
 	g, ok := c.(gated)
 	return ok && g.place().isRestricted()
@@ -126,8 +127,9 @@ type gate struct {
 
 	mu sync.Mutex
 	pool
-	known pool
-	fails map[string]*failState
+	known    pool
+	unproved map[string]*ticket
+	fails    map[string]*failState
 }
 
 func newGate(room, perHost int, store *knownStore) *gate {
@@ -142,7 +144,8 @@ func newGate(room, perHost int, store *knownStore) *gate {
 	}
 	return &gate{
 		perHost: perHost, now: time.Now, store: store,
-		pool: newPool(room), known: newPool(room), fails: map[string]*failState{},
+		pool: newPool(room), known: newPool(room),
+		unproved: map[string]*ticket{}, fails: map[string]*failState{},
 	}
 }
 
@@ -195,30 +198,55 @@ func backoff(fails int) time.Duration {
 }
 
 func (g *gate) enter(a net.Addr, tcp bool) *ticket {
-	now := g.now()
-	t := &ticket{g: g, key: knownKey(a), host: hostKey(a), network: networkKey(a), tcp: tcp, at: now}
+	t := g.newTicket(a)
+	t.tcp = tcp
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.placeLocked(t, t.at) {
+		return nil
+	}
+	return t
+}
+
+func (g *gate) newTicket(a net.Addr) *ticket {
+	t := &ticket{g: g, key: knownKey(a), host: hostKey(a), network: networkKey(a), at: g.now()}
 	t.failKey = t.host
+	return t
+}
+
+func (g *gate) enterUnproved(a net.Addr) *ticket {
+	t := g.newTicket(a)
+	t.unproved = true
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.unproved[t.host] != nil {
+		return nil
+	}
+	g.unproved[t.host] = t
+	return t
+}
+
+func (g *gate) placeLocked(t *ticket, now time.Time) bool {
 	known := g.store.has(t.key, now)
 	if known {
 		t.failKey = "known " + t.key
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
+	if t.session != "" && g.known.give(t, t.session, t.session, knownPerID, now) {
+		t.known = true
+		return true
+	}
 	if f := g.fails[t.failKey]; f != nil && now.Sub(f.last) < backoff(f.fails) {
-		if now.Sub(f.tried) < provePause {
-			return nil
+		if now.Sub(f.tried) < provePause && t.session == "" {
+			return false
 		}
 		f.tried = now
-		t.restricted = true
+		t.restricted = t.session == ""
 	}
 	if known && g.known.give(t, t.key, t.key, g.perHost, now) {
 		t.known = true
-		return t
+		return true
 	}
-	if !g.give(t, t.network, t.host, g.perHost, now) {
-		return nil
-	}
-	return t
+	return g.give(t, t.network, t.host, g.perHost, now)
 }
 
 func (p *pool) give(t *ticket, network, host string, perHost int, now time.Time) bool {
@@ -227,7 +255,11 @@ func (p *pool) give(t *ticket, network, host string, perHost int, now time.Time)
 	if (hostCrowd.n >= perHost || len(p.waiting) >= p.max) && !p.takePlace(netCrowd, hostCrowd, perHost, now) {
 		return false
 	}
-	p.waiting = append(p.waiting, t)
+	after := slices.IndexFunc(p.waiting, func(o *ticket) bool { return o.at.After(t.at) })
+	if after < 0 {
+		after = len(p.waiting)
+	}
+	p.waiting = slices.Insert(p.waiting, after, t)
 	p.networks[network], p.hosts[host] = netCrowd, hostCrowd
 	netCrowd.n++
 	hostCrowd.n++
@@ -304,10 +336,7 @@ func joinCrowd(m map[string]*crowd, key string) *crowd {
 
 func (p *pool) evict(t *ticket) {
 	p.leave(t, t.network, t.host)
-	t.gone, t.evicted = true, true
-	if t.shut != nil {
-		go t.shut()
-	}
+	t.loseLocked()
 }
 
 func (p *pool) leave(t *ticket, network, host string) {
@@ -337,19 +366,10 @@ func (p *pool) forgetSilent(now time.Time) {
 	}
 }
 
-func (g *gate) busy() bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return len(g.waiting) >= max(g.max/4, 1)
-}
-
 func (g *gate) wantsRetry(a net.Addr) bool {
-	if g.busy() {
-		return true
-	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.known.hosts[knownKey(a)] != nil
+	return g.unproved[hostKey(a)] != nil || len(g.unproved)+len(g.waiting)+len(g.known.waiting) >= g.max
 }
 
 func (g *gate) failLocked(host string) {
@@ -391,8 +411,10 @@ type ticket struct {
 	hostCrowd     *crowd
 
 	shut       func()
+	handshake  <-chan struct{}
+	session    string
+	unproved   bool
 	known      bool
-	spoofable  bool
 	restricted bool
 	evicted    bool
 	gone       bool
@@ -415,6 +437,69 @@ func (t *ticket) onEvict(shut func()) bool {
 	return !t.evicted
 }
 
+func (t *ticket) proveAfter(handshake <-chan struct{}, closed context.Context) {
+	if t == nil {
+		return
+	}
+	t.g.mu.Lock()
+	t.handshake = handshake
+	unproved := t.unproved
+	t.g.mu.Unlock()
+	if !unproved {
+		return
+	}
+	go func() {
+		select {
+		case <-handshake:
+			t.g.mu.Lock()
+			defer t.g.mu.Unlock()
+			t.proveLocked()
+		case <-closed.Done():
+		}
+	}()
+}
+
+func (t *ticket) shownLocked() bool {
+	if !t.unproved {
+		return true
+	}
+	select {
+	case <-t.handshake:
+		return true
+	default:
+		return false
+	}
+}
+
+func (t *ticket) forgetUnprovedLocked() {
+	if t.unproved {
+		t.unproved = false
+		delete(t.g.unproved, t.host)
+	}
+}
+
+func (t *ticket) proveLocked() bool {
+	if !t.unproved || t.gone {
+		return !t.unproved
+	}
+	if !t.shownLocked() {
+		return false
+	}
+	t.forgetUnprovedLocked()
+	t.at = t.g.now()
+	if !t.g.placeLocked(t, t.at) {
+		t.loseLocked()
+	}
+	return true
+}
+
+func (t *ticket) loseLocked() {
+	t.gone, t.evicted = true, true
+	if t.shut != nil {
+		go t.shut()
+	}
+}
+
 func (t *ticket) recognize(id string) {
 	if t == nil {
 		return
@@ -422,12 +507,17 @@ func (t *ticket) recognize(id string) {
 	g := t.g
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	id = "session " + id
+	if !t.proveLocked() {
+		t.session = id
+		return
+	}
 	t.restricted = false
 	if t.gone || t.known {
 		return
 	}
 	from, network, host := t.in, t.network, t.host
-	if id = "session " + id; g.known.give(t, id, id, knownPerID, g.now()) {
+	if g.known.give(t, id, id, knownPerID, g.now()) {
 		from.leave(t, network, host)
 		t.known = true
 	}
@@ -439,6 +529,7 @@ func (t *ticket) isRestricted() bool {
 	}
 	t.g.mu.Lock()
 	defer t.g.mu.Unlock()
+	t.proveLocked()
 	return t.restricted
 }
 
@@ -453,12 +544,18 @@ func (t *ticket) end(admitted bool) {
 		return
 	}
 	t.gone = true
-	now := g.now()
-	if !admitted && !t.known && !t.spoofable {
-		t.in.noteSilent(t, now)
+	now, shown := g.now(), t.shownLocked()
+	t.forgetUnprovedLocked()
+	if t.in != nil {
+		if !admitted && !t.known {
+			t.in.noteSilent(t, now)
+		}
+		t.in.leave(t, t.network, t.host)
 	}
-	t.in.leave(t, t.network, t.host)
-	if admitted {
+	if admitted && shown {
+		if g.store.has(t.key, now) {
+			t.failKey = "known " + t.key
+		}
 		delete(g.fails, t.failKey)
 		g.store.add(t.key, now)
 	}
@@ -470,7 +567,9 @@ func (t *ticket) fail() {
 	}
 	t.g.mu.Lock()
 	defer t.g.mu.Unlock()
-	t.g.failLocked(t.failKey)
+	if t.proveLocked() {
+		t.g.failLocked(t.failKey)
+	}
 }
 
 func (t *ticket) stalled(err error) {

@@ -91,3 +91,34 @@ func TestE2EWrongKeysStopAtTheBackOff(t *testing.T) {
 		t.Errorf("ASSERTION: the ninth wrong key got %v, want a busy server", err)
 	}
 }
+
+// TestE2EEarlyDataDoesNotPassTheBackOff: a client that sends its Hello as 0-RTT
+// data has not proved its address yet, so the server asks for the back-off once
+// more before the first key.
+func TestE2EEarlyDataDoesNotPassTheBackOff(t *testing.T) {
+	alice, mallory := newSigner(t), newSigner(t)
+	r := newRig(t, &ServerConfig{Authorizer: authorizedFile(t, keyLine(alice, "alice")), TokenKey: NewTokenKey()}, false)
+	d := &transport.Dialer{Pin: r.id.Pin(), NoTCP: true}
+	sign := func(who ssh.Signer) (transport.Conn, error) {
+		c := r.dialWith(t, d)
+		_, err := Handshake(ctx10(t), c, &ClientConfig{Signers: []ssh.Signer{who}})
+		if errors.Is(transport.Cause(c), transport.ErrDialRefused) {
+			err = transport.ErrDialRefused
+		}
+		_ = c.CloseWithError(0, "")
+		r.next(t)
+		return <-r.conns, err
+	}
+	for i := range 8 {
+		if _, err := sign(mallory); !errors.Is(err, ErrRefused) {
+			t.Fatalf("setup: wrong key %d got %v", i+1, err)
+		}
+	}
+	c, err := sign(mallory)
+	if !c.Used0RTT() {
+		t.Fatal("setup: the ninth connection sent no 0-RTT data")
+	}
+	if !errors.Is(err, transport.ErrDialRefused) {
+		t.Errorf("ASSERTION: the ninth wrong key got %v, want a busy server", err)
+	}
+}

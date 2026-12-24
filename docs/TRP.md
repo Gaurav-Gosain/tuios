@@ -178,6 +178,12 @@ that prove no key. The server holds places for them:
 - A client has 4 seconds in its place to prove its key. With no flood, it has 30
   seconds.
 - One address holds at most 8 places in each half.
+- Anyone can write a false address on a QUIC packet. A connection therefore holds
+  no place until it proves its address. A TCP connection has proved it. A QUIC
+  connection proves it when its handshake ends, or with one more round trip.
+- The server asks a QUIC client for that round trip in two cases only. Another
+  connection from the same address has not proved it yet, or half of all places
+  are taken. Connections without a proof count for that half.
 - When all places of a half are taken, the network with the most places gives one
   up, and in it the address with the most. It gives up the oldest one that is
   past its 4 seconds. A network is a /16, or a /48 for IPv6.
@@ -187,12 +193,13 @@ that prove no key. The server holds places for them:
   past its 4 seconds.
 - An address that closes connections without a key counts as a larger crowd for
   the next 30 seconds.
-- Else the server refuses the client before it does any work for it. A refused
-  client loses nothing. The tuios client tries again for 20 seconds.
+- Else the server refuses the client. A refused client loses nothing. The tuios
+  client tries again for 20 seconds.
 - After 8 wrong keys, an address must wait before the next one. The wait grows
   to 30 seconds. A known address waits only for its own wrong keys.
 
-The places can cost 100 MB of memory while a flood goes on. A machine with less
+The places can cost 100 MB of memory while a flood goes on, and connections
+without a proof 50 MB more. A machine with less
 than 4 GB has fewer places, and at least 512.
 
 A flood from other addresses does not keep out a client at a known address. This
