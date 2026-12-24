@@ -10,7 +10,7 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-const overRoom = 440
+const overRoom = 480
 
 type overAsk struct {
 	machine, id string
