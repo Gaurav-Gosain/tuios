@@ -1,23 +1,21 @@
 package phone
 
 import (
-	"strings"
-
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/arrange"
-	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 )
 
 const (
-	trayGap   = 6
-	trayPad   = 10
-	trayWidth = 460
-	tileGap   = 8
-	trayHead  = 44
-	tileWord  = 52
+	trayGap    = 6
+	trayPad    = 10
+	trayWidth  = 460
+	tileGap    = 8
+	trayHead   = 44
+	tileWord   = 52
+	trayNarrow = 840
 )
 
 var tileFont = font.Section
@@ -28,7 +26,6 @@ const (
 	trayShut trayKind = iota
 	trayActions
 	trayPrefix
-	trayArrows
 )
 
 type trayLift struct {
@@ -105,8 +102,8 @@ func (a *App) goToLastPane(r Route) {
 func (b *barView) openTray() {
 	a, c := b.a, ui.Current()
 	size, safe := c.Size(), c.SafeArea()
-	narrow := func() bool { return !b.wide() || a.term.bar.tray.Get() == trayArrows }
-	scale, label, key := textScale(), textSize(tileFont), textSize(keyFont)
+	narrow := func() bool { return b.size.Get().Width < trayNarrow }
+	scale, label := textScale(), textSize(tileFont)
 	art := func() float32 { return 20 * min(max(scale(), 1), 1.5) }
 	box := ui.NewMemo(func() trayBox {
 		n := trayBox{kind: a.term.bar.tray.Get(), form: trayForm{rows: 2}}
@@ -116,8 +113,6 @@ func (b *barView) openTray() {
 		tile := (n.w - 2*trayPad - 3*tileGap) / 4
 		h, head := float32(68), float32(0)
 		switch {
-		case n.kind == trayArrows:
-			h = max(52, key()*keyFont.Line/keyFont.Size+20)
 		case narrow() && (scale() >= hugeText || tile < tileWord*scale()):
 			n.form = trayForm{rows: 4, list: true}
 			h = max(52, 2*word+12)
@@ -136,7 +131,7 @@ func (b *barView) openTray() {
 		}
 		if n.h = tall(); a.lay.Get().Short || keys-trayGap-n.h < in.Top+3*18 {
 			n.form = trayForm{rows: 1}
-			if n.kind != trayArrows && scale() >= largeText {
+			if scale() >= largeText {
 				h = art() + 6 + 2*word + 16
 			}
 			n.h = tall()
@@ -154,7 +149,6 @@ func (b *barView) openTray() {
 	column(s.Position(s.Absolute), s.Right(b.end), s.Bottom(func() float32 { return b.size.Get().Height + trayGap }),
 		s.Width(func() s.Length { return s.Px(box.Get().w) }), s.Height(func() s.Length { return s.Px(box.Get().h) }),
 		s.Padding(trayPad), s.Gap(tileGap), s.Radius(appui.CardRadius), raisedStyle,
-		s.Shadow(s.BoxShadow{Y: 12, Blur: 36, Spread: -6, Color: tone.Shadow}),
 		ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: ui.Snappy}), s.Enter(s.Opacity(0), s.Y(6))).Children(func() {
 		type shape struct {
 			kind trayKind
@@ -167,8 +161,6 @@ func (b *barView) openTray() {
 			case trayPrefix:
 				b.prefixHead()
 				b.actionTiles(a.prefixActions(), n.form, true)
-			case trayArrows:
-				b.arrowTiles(n.form.rows)
 			}
 		})
 	})
@@ -215,7 +207,7 @@ func (b *barView) liftPane(box *ui.Memo[trayBox]) {
 
 func tiles(rows, n int, draw func(i int)) {
 	if rows == 1 {
-		row(s.Overflow(s.Scroll), s.Align(s.Stretch), s.Grow(1), s.Basis(0), s.Gap(tileGap)).Scrollbars(false).Children(func() {
+		row(s.Overflow(s.ScrollX), s.Align(s.Stretch), s.Grow(1), s.Basis(0), s.Gap(tileGap)).Scrollbars(false).Children(func() {
 			for i := range n {
 				draw(i)
 			}
@@ -294,24 +286,6 @@ func (b *barView) prefixHead() {
 			}).Style(s.MinHeight(trayHead), s.PaddingX(16), s.Radius(trayHead/2), s.Background(tone.Fill2), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				line(words, tileFont, tone.Text)
 			})
-		})
-	})
-}
-
-func (b *barView) arrowTiles(rows int) {
-	keys := []string{"home", "up", "end", "pgup", "left", "down", "right", "pgdown"}
-	tiles(rows, len(keys), func(i int) {
-		k := keys[i]
-		name := k
-		if n, err := termview.ParseBarKey("send:" + k); err == nil {
-			name = n.Label
-		}
-		repeats(tap(k, nil), arrowStep, func() { b.a.pressNamed(b.route(), "send:"+k) }).Style(tileLook(64)).Children(func() {
-			if strings.HasPrefix(k, "pg") || k == "home" || k == "end" {
-				txt(name, keyFont, tone.Text).Style(s.SingleLine(true))
-				return
-			}
-			Icon("arrow-"+k, 20, tone.Text)
 		})
 	})
 }

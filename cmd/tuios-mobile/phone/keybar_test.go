@@ -38,6 +38,7 @@ func openPane(t *testing.T, d device, window string, prep ...func(*phonetest.Bac
 		}
 	})...)
 	r.a.Now = func() time.Time { return r.now }
+	r.a.Set(func(s *phone.Settings) { s.KeyBar = phone.KeyBarAlways })
 	r.a.Open(phone.Route{Kind: phone.RoutePane, Machine: "devbox", Session: "web", Window: window, Title: "reader", Harness: "claude-code"}, false)
 	r.pass(time.Second)
 	return r
@@ -67,6 +68,7 @@ func (r *barRig) box(name string) ui.Rect {
 }
 
 func (r *barRig) at(name string) ui.Point {
+	phonetest.Reach(r.Tester, name, r.pass)
 	b := r.box(name)
 	return ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 }
@@ -105,7 +107,7 @@ func TestTrayKeepsThePromptInSight(t *testing.T) {
 		r.keyboard(up)
 		end := func() float32 { b := r.box("Terminal auth-refresh"); return b.Y + b.H }
 		was, rest := size(), end()
-		for _, c := range [][2]string{{"Actions", "Split right"}, {"Prefix", "Split right"}, {"Arrows", "up"}} {
+		for _, c := range [][2]string{{"Actions", "Split right"}, {"Prefix", "Split right"}} {
 			r.press(c[0])
 			r.pass(time.Second)
 			if top := r.box(c[1]).Y; end() > top {
@@ -115,7 +117,7 @@ func TestTrayKeepsThePromptInSight(t *testing.T) {
 				t.Errorf("keyboard %v, %s: the pane is %v now, it was %v", up, c[0], size(), was)
 			}
 		}
-		r.press("Arrows")
+		r.press("Actions")
 		r.pass(time.Second)
 		if end() != rest {
 			t.Errorf("with the tray shut the terminal ends at %v, it was %v", end(), rest)
@@ -134,6 +136,7 @@ func TestNoticeKeepsOffTheKeys(t *testing.T) {
 			if !ok {
 				t.Fatal(r.Texts())
 			}
+			phonetest.Reach(r.Tester, name, r.pass)
 			if key := r.box(name); note.Y+note.H > key.Y {
 				t.Errorf("%s: the notice at %v covers %s at %v", d.name, note, name, key)
 			}
@@ -149,45 +152,71 @@ func TestNoticeKeepsOffTheKeys(t *testing.T) {
 func TestModifierLock(t *testing.T) {
 	r := openPane(t, aPhone, "w1")
 	r.press("Keyboard")
-	r.press("ctrl")
+	r.press("Ctrl")
 	r.Type("a")
 	r.Type("a")
 	r.pass(time.Second)
-	r.press("ctrl")
-	r.press("ctrl")
-	if i, _ := r.AccessNamed("ctrl"); i.Description != "Locked" {
+	r.press("Ctrl")
+	r.press("Ctrl")
+	if i, _ := r.AccessNamed("Ctrl"); i.Description != "Locked" {
 		t.Errorf("a locked key says %q", i.Description)
 	}
 	r.Type("b")
 	r.Type("b")
 	r.pass(time.Second)
-	r.press("ctrl")
+	r.press("Ctrl")
 	r.Type("c")
 	if got := r.got(); got != "\x01a\x02\x02c" {
 		t.Fatalf("the pane got %q", got)
 	}
 }
 
-// TestArrowKeyDrag: a drag on the arrow key sends the arrow of its direction
-// at once and again while the finger stays, and opens no tray.
-func TestArrowKeyDrag(t *testing.T) {
+// TestMoreKeys: a long press on a key opens its related keys, and sends only
+// the one that the person takes.
+func TestMoreKeys(t *testing.T) {
 	r := openPane(t, aPhone, "w1")
-	at := r.at("Arrows")
-	up := ui.Point{X: at.X, Y: at.Y - 20}
+	for _, c := range [][3]string{{"Ctrl", "Ctrl+D", "\x04"}, {"Tab", "Shift+Tab", "\x1b[Z"}, {"Alt", "Alt+B", "\x1bb"}, {"Ctrl", "Ctrl+C", "\x03"}} {
+		before := r.got()
+		at := r.at(c[0])
+		r.finger(ui.TouchBegan, at)
+		r.pass(800 * time.Millisecond)
+		r.finger(ui.TouchEnded, at)
+		r.pass(300 * time.Millisecond)
+		if got := r.got(); got != before {
+			t.Fatalf("a held %s sent %q", c[0], strings.TrimPrefix(got, before))
+		}
+		r.press(c[1])
+		r.pass(300 * time.Millisecond)
+		if got := strings.TrimPrefix(r.got(), before); got != c[2] {
+			t.Errorf("%s sent %q, want %q", c[1], got, c[2])
+		}
+	}
+}
+
+// TestSwipeOverTheKeys: a swipe that starts on a key shows the keys after it
+// and sends nothing.
+func TestSwipeOverTheKeys(t *testing.T) {
+	r := openPane(t, aPhone, "w2")
+	first := []string{"Esc", "Tab", "Ctrl", "Left", "Up", "Down", "Right"}
+	board := r.box("Keyboard")
+	for _, name := range first {
+		if b := r.box(name); b.X < 0 || b.X+b.W > board.X {
+			t.Errorf("%s is at %v, and the keyboard key at %v", name, b, board)
+		}
+	}
+	at := r.at("Right")
 	r.finger(ui.TouchBegan, at)
-	r.finger(ui.TouchMoved, up)
-	if got := r.got(); got != "\x1b[A" {
-		t.Fatalf("a drag up sent %q", got)
+	for range 20 {
+		at.X -= 12
+		r.finger(ui.TouchMoved, at)
 	}
-	r.pass(500 * time.Millisecond)
-	if got := r.got(); !strings.HasPrefix(got, "\x1b[A\x1b[A") {
-		t.Fatalf("a held drag sent %q", got)
-	}
-	r.finger(ui.TouchEnded, up)
-	sent := r.got()
+	r.finger(ui.TouchEnded, at)
 	r.pass(time.Second)
-	if _, open := r.AccessNamed("up"); r.got() != sent || open {
-		t.Fatalf("after the finger lifted the pane got %q, the tray shows: %v", r.got(), open)
+	if b := r.box("Alt"); b.X+b.W > board.X {
+		t.Errorf("after the swipe Alt is at %v", b)
+	}
+	if got := r.b.Pane("w2").Got(); got != "" {
+		t.Errorf("the swipe sent %q", got)
 	}
 }
 
@@ -229,12 +258,12 @@ func TestPrefixShowsTheKeysOfTheMachine(t *testing.T) {
 // stops when the finger lifts or the system takes it.
 func TestHeldArrowRepeats(t *testing.T) {
 	r := openPane(t, aTablet, "w1")
-	r.press("left")
+	r.press("Left")
 	r.pass(time.Second)
 	if got := r.got(); got != "\x1b[D" {
 		t.Fatalf("a tap sent %q", got)
 	}
-	at := r.at("left")
+	at := r.at("Left")
 	for _, lift := range []ui.TouchPhase{ui.TouchEnded, ui.TouchCanceled} {
 		before := len(r.got())
 		r.finger(ui.TouchBegan, at)
@@ -270,11 +299,8 @@ func TestKeyBarKeepsTheKeyboard(t *testing.T) {
 			r.press("Terminal auth-refresh")
 			typing("a tap on the pane", "", true)
 			r.keyboard(true)
-			keys := []string{"esc", "tab", "ctrl", "ctrl", "alt", "alt", "Actions", "Paste", "Actions", "Prefix", "Back to the actions", "Prefix", "Enlarge", "Actions", "Actions"}
-			if d.name == aPhone.name {
-				keys = append(keys, "Arrows")
-			}
-			for _, key := range append(keys, "left", "right", "up", "down") {
+			keys := []string{"Esc", "Tab", "Ctrl", "Ctrl", "Alt", "Alt", "Actions", "Paste", "Actions", "Prefix", "Back to the actions", "Prefix", "Enlarge", "Actions", "Actions"}
+			for _, key := range append(keys, "Left", "Right", "Up", "Down") {
 				at := r.at(key)
 				r.finger(ui.TouchBegan, at)
 				typing("the finger is down", key, true)
@@ -287,12 +313,35 @@ func TestKeyBarKeepsTheKeyboard(t *testing.T) {
 			r.press("Keyboard")
 			typing("the key closes it", "Keyboard", false)
 			r.keyboard(false)
-			r.press("esc")
-			typing("another key", "esc", false)
+			r.press("Esc")
+			typing("another key", "Esc", false)
 			r.press("Keyboard")
 			typing("the key opens it again", "Keyboard", true)
 		})
 	}
+}
+
+// TestTabletKeysComeWithTheKeyboard: a tablet shows the keys while its keyboard
+// is on the screen, and all the time only when the person asks for that.
+func TestTabletKeysComeWithTheKeyboard(t *testing.T) {
+	r := openPane(t, aTablet, "w1")
+	r.a.Set(func(s *phone.Settings) { s.KeyBar = phone.KeyBarAuto })
+	r.pass(time.Second)
+	r.hides("Esc")
+	r.keyboard(true)
+	r.sees("Esc")
+	r.keyboard(false)
+	r.hides("Esc")
+	r.choose("Key bar")
+	r.pass(time.Second)
+	r.sees("Esc")
+	r.keyboard(true)
+	r.keyboard(false)
+	r.sees("Esc")
+	r.a.Set(func(s *phone.Settings) { s.KeyBar = phone.KeyBarAlways })
+	r.choose("Key bar")
+	r.pass(time.Second)
+	r.hides("Esc")
 }
 
 // TestKeyBarOrder: the bar draws the keys in the saved order. A key that the
@@ -302,7 +351,7 @@ func TestKeyBarOrder(t *testing.T) {
 	r.a.Set(func(s *phone.Settings) { s.KeyOrder = []string{"send:ctrl+c", "gone", "send:tab"} })
 	r.pass(time.Second)
 	last := float32(0)
-	for _, k := range []string{"^C", "tab", "esc", "ctrl", "alt"} {
+	for _, k := range []string{"^C", "Tab", "Esc", "Ctrl", "Alt"} {
 		at := r.box(k)
 		if at.X <= last {
 			t.Fatalf("%s is at %v after %v", k, at.X, last)

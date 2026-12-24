@@ -23,7 +23,6 @@ func TestTrayFitsANarrowWindow(t *testing.T) {
 			}{
 				{"Actions", []string{"Split right", "Next pane", "Prefix"}},
 				{"Prefix", []string{"Split right", "Next pane", "Close pane"}},
-				{"Arrows", []string{"home", "pgup", "pgdown"}},
 			} {
 				r.press(c.open)
 				r.pass(time.Second)

@@ -22,7 +22,8 @@ const (
 
 // springy makes el answer a finger within one frame: it gets a little smaller
 // and lighter, and springs back. It paints only, and only while it moves.
-func springy(el ui.Element) ui.Element {
+// also gets each press too, for a thing that acts while a finger holds it.
+func springy(el ui.Element, also ...func(down bool)) ui.Element {
 	c := ui.Current()
 	size, light := ui.NewAnimated(1, pressOut), ui.NewAnimated(1, quick)
 	var since time.Time
@@ -34,6 +35,9 @@ func springy(el ui.Element) ui.Element {
 		}
 	}
 	return el.Style(ui.LivePose(ui.AnimatedPose{Scale: size}), ui.LiveOpacity(light)).OnPress(func(on bool) {
+		for _, fn := range also {
+			fn(on)
+		}
 		if on {
 			down, since = true, c.Now()
 			if w := el.Bounds().W; w > 0 && !c.Preferences().ReduceMotion {

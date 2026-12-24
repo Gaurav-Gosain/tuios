@@ -181,3 +181,36 @@ func TestKeyboardKeyTypesIntoTheChosenPane(t *testing.T) {
 	r.Type("ls")
 	r.want("", "ls")
 }
+
+// TestKeyboardMovesThePageAsOne: the pane and the keys go with the keyboard in
+// steps and keep their distance. The program in the pane gets one new size.
+func TestKeyboardMovesThePageAsOne(t *testing.T) {
+	for _, d := range devices {
+		r := openPane(t, d, "w2")
+		r.a.Set(func(s *phone.Settings) { s.FitPanes = true })
+		if d.name == aTablet.name {
+			r.a.SetTab(phone.TabTerminal)
+			r.pass(time.Second)
+			r.press("Terminal shell")
+		}
+		r.press("Terminal shell")
+		r.pass(time.Second)
+		gap := func() float32 { b := r.box("Terminal shell"); return r.box("Keyboard").Y - b.Y - b.H }
+		rest := gap()
+		for _, low := range []float32{300, d.bottom} {
+			tops, sizes := map[float32]bool{}, map[int]bool{}
+			r.SetInsets(d.top, d.right, low, d.left)
+			for i := range 40 {
+				if n := gap(); max(n-rest, rest-n) > 0.5 {
+					t.Errorf("%s, keyboard %v, frame %d: the keys are %v from the pane, at rest %v", d.name, low, i, n, rest)
+				}
+				tops[r.box("Keyboard").Y] = true
+				sizes[r.b.Pane("w2").Term().Frame().Rows] = true
+				r.pass(16 * time.Millisecond)
+			}
+			if len(tops) < 6 || len(sizes) != 2 {
+				t.Errorf("%s, keyboard %v: %d places and %d sizes", d.name, low, len(tops), len(sizes))
+			}
+		}
+	}
+}

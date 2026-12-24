@@ -26,6 +26,9 @@ var (
 	// paneTime moves and opens panes. It has no tail, as the text of a pane is
 	// only sharp at rest.
 	paneTime = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
+	// boardTime moves a page with the keyboard. The system says only where the
+	// keyboard ends, so this is the time that it takes on a phone.
+	boardTime = ui.Animation{Duration: 260 * time.Millisecond, Ease: ui.EaseOut}
 	// pageSpring moves pages.
 	pageSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond}}
 	// quick is a change of color or light.

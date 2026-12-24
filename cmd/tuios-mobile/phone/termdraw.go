@@ -17,14 +17,18 @@ import (
 )
 
 const (
-	maxGrow  = 1.45
-	minLook  = 0.35
-	closeFit = 0.75
-	iconWide = 1.55
-	termSize = 13
-	termLine = 18.0 / 13.0
-	termPad  = 10
-	probe    = "MMMMMMMMMM"
+	maxGrow    = 1.45
+	minLook    = 0.35
+	closeFit   = 0.75
+	iconWide   = 1.55
+	termSize   = 13
+	termLarge  = 18
+	roomyCols  = 80
+	roomyRows  = 30
+	roomyHeads = 150
+	termLine   = 18.0 / 13.0
+	termPad    = 10
+	probe      = "MMMMMMMMMM"
 )
 
 type faces struct {
@@ -166,8 +170,13 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	if w10 <= 0 {
 		return
 	}
-	size := termSize * v.a.term.scale.Peek()
 	avail := rect.W - 2*termPad
+	size := float32(termSize)
+	if ps.roomy {
+		tall := (v.win.Peek().Height - roomyHeads) / (roomyRows * termLine)
+		size = max(min(avail/(roomyCols*w10), tall, termLarge), termSize)
+	}
+	size *= v.a.term.scale.Peek()
 	var w, h float32
 	if v.ahead != nil {
 		w, h = v.ahead()

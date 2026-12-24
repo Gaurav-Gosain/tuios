@@ -127,12 +127,12 @@ func TestPaneFitsThisDevice(t *testing.T) {
 	}
 	p.t.Resize(cols, rows)
 	tt.SetInsets(0, 0, 300, 0)
-	frames(tt)
+	tt.Advance(time.Second)
 	if p.cols != cols || rows-p.rows < 14 || p.uses != uses {
 		t.Fatalf("the keyboard: %d by %d, used %d times", p.cols, p.rows, p.uses)
 	}
 	tt.SetInsets(0, 0, 0, 0)
-	frames(tt)
+	tt.Advance(time.Second)
 	tapAt(tt, 800, 300)
 	if p.cols != cols || p.rows != rows || p.uses <= uses {
 		t.Fatalf("a touch: %d by %d, used %d times, opened %d by %d", p.cols, p.rows, p.uses, cols, rows)

@@ -3,6 +3,7 @@ package phone
 import (
 	"time"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
@@ -33,5 +34,73 @@ func (a *App) watchKeyboard() {
 				stop()
 			}
 		})
+	})
+}
+
+// slide is a page that moves as one when the keyboard comes and goes. The
+// system gives the new room at once. The page keeps its height then, and goes
+// to the new one while the keyboard moves.
+type slide struct {
+	on   *ui.Signal[bool]
+	tall *ui.Animated
+	size ui.Reader[ui.Size]
+}
+
+func newSlide() *slide {
+	return &slide{on: ui.NewSignal(false), tall: ui.NewAnimated(0, boardTime)}
+}
+
+// height is how tall a part of the page is in this frame of the move, from its
+// height in the last one.
+func (l *slide) height(part float32) float32 {
+	if !l.on.Get() {
+		return part
+	}
+	return max(0, l.tall.Get()-l.size.Peek().Height+part)
+}
+
+func (l *slide) draw(page func()) {
+	c, safe := ui.Current(), ui.Current().SafeArea()
+	room := ui.Box().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Position(s.Relative))
+	full := room.Size()
+	ends := func() {
+		if l.tall.Target() == full.Peek().Height && ui.Untrack(l.tall.Settled) {
+			l.on.Set(false)
+		}
+	}
+	ui.Watch(func() float32 { return safe.Get().Bottom }, func(now, was float32) {
+		h := full.Peek().Height
+		if h == 0 || now == was || max(now, was) < keyboardRoom {
+			return
+		}
+		if !l.on.Peek() {
+			l.tall.Jump(h)
+			l.on.Set(true)
+		}
+		c.After(50*time.Millisecond, ends)
+	})
+	ui.Watch(full.Get, func(now, was ui.Size) {
+		switch {
+		case !l.on.Peek():
+		case now.Width != was.Width:
+			l.on.Set(false)
+		default:
+			l.tall.Animate(now.Height, boardTime)
+		}
+	})
+	ui.Watch(l.tall.Settled, func(done, _ bool) {
+		if done {
+			ends()
+		}
+	})
+	room.Children(func() {
+		el := column(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Height(func() s.Length {
+			if l.on.Get() {
+				return s.Px(l.tall.Get())
+			}
+			return s.Percent(100)
+		}))
+		l.size = el.Size()
+		el.Children(page)
 	})
 }

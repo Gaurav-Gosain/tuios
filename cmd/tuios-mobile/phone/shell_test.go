@@ -85,6 +85,7 @@ func (r *rig) tap(name string) {
 
 // touch taps name, and scrolls down to it as a person does.
 func (r *rig) touch(name string) error {
+	phonetest.Reach(r.Tester, name, func(d time.Duration) { r.Advance(d) })
 	err := r.Click(name)
 	for i := 0; err != nil && i < 8 && (r.HasText(name) || r.named(name)); i++ {
 		r.Scroll(ui.Point{X: 180, Y: 300}, 0, 160)
@@ -207,7 +208,11 @@ var screens = []screen{
 	{"notifications", func(r *rig) { r.settings("Notifications") }},
 	{"shortcuts", func(r *rig) { r.settings("Keyboard shortcuts") }},
 	{"pane", func(r *rig) { showPane(r) }},
-	{"pane tray", func(r *rig) { showPane(r); r.tap("Actions") }},
+	{"pane tray", func(r *rig) {
+		r.a.Set(func(s *phone.Settings) { s.KeyBar = phone.KeyBarAlways })
+		showPane(r)
+		r.tap("Actions")
+	}},
 	{"pane search", func(r *rig) {
 		showPane(r)
 		if _, ok := r.AccessNamed("Menu of auth-refresh"); ok {

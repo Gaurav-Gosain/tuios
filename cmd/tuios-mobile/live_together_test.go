@@ -128,7 +128,7 @@ func TestLivePicturesLinksAndSelection(t *testing.T) {
 			lost := l.within(20*time.Second, func() bool { return !l.b.Snapshot().Machines[0].Up() })
 			l.rest()
 			l.shot("lost")
-			if got := l.tt.HasText("esc"); got == (allow != nil) {
+			if got := l.tt.HasText("Esc"); got == (allow != nil) {
 				t.Errorf("lost: the key bar shows: %v", got)
 			}
 			if got := l.pictures(); allow == nil && got != 2 || allow != nil && got != 1 {

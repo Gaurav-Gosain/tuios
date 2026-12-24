@@ -37,7 +37,7 @@ func (a *App) keyOrder() {
 	size := textSize(keyFont)
 	high := func() float32 { return max(56, size()*keyFont.Line/keyFont.Size+36) }
 	ui.Show(open, func() {
-		txt("Hold a key and drag it to its new place, or use the arrows. The first key is at the left of the key bar.", font.Line, tone.Text2).Style(s.Padding(0, 18, 10, 18))
+		txt("Hold a key and drag it to its new place, or use the arrows. The first key is at the left of the key bar. In the bar, hold a key such as Ctrl for more keys.", font.Line, tone.Text2).Style(s.Padding(0, 18, 10, 18))
 		keys := ui.NewMemoFunc(func() []termview.BarKey {
 			a.on()
 			return a.barOrder()

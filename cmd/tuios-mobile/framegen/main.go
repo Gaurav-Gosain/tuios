@@ -39,6 +39,8 @@ type shot struct {
 	hooks func(h *phone.Hooks)
 	// asked says that the system asked the person about notifications.
 	asked bool
+	// keys says when the key bar shows.
+	keys phone.KeyBarMode
 	// files changes the files before the first frame.
 	files func(f *phonetest.Files)
 	// kept is the form of New that the device kept.
@@ -78,6 +80,7 @@ func agentsOnly(b *phonetest.Backend, n int) {
 
 func click(name string) func(*ui.Tester) {
 	return func(tt *ui.Tester) {
+		phonetest.Reach(tt, name, func(d time.Duration) { tt.Advance(d) })
 		if err := tt.Click(name); err != nil {
 			log.Print(err)
 		}
@@ -422,20 +425,18 @@ func shots() []shot {
 			click("Close shell")(tt)
 		}},
 		{name: "terminal-close-ask", prep: tab(phone.TabTerminal), act: click("Close auth-refresh")},
-		{name: "pane-tray", prep: agent, act: click("Actions")},
-		{name: "pane-prefix", prep: agent, act: func(tt *ui.Tester) {
+		{name: "pane-tray", keys: phone.KeyBarAlways, prep: agent, act: click("Actions")},
+		{name: "pane-prefix", keys: phone.KeyBarAlways, prep: agent, act: func(tt *ui.Tester) {
 			click("Actions")(tt)
 			tt.Advance(300 * time.Millisecond)
 			click("Prefix")(tt)
 			time.Sleep(50 * time.Millisecond)
 		}},
-		{name: "pane-arrows", prep: agent, act: click("Arrows")},
 		{name: "pane-typing", prep: agent, act: func(tt *ui.Tester) {
 			keyboard()
 			tt.Advance(300 * time.Millisecond)
-			click("ctrl")(tt)
-			click("ctrl")(tt)
-			click("alt")(tt)
+			click("Ctrl")(tt)
+			click("Ctrl")(tt)
 		}},
 		{name: "pane-menu", prep: agent, act: paneMenu},
 		{name: "pane-find", prep: agent, act: func(tt *ui.Tester) {
@@ -619,7 +620,7 @@ func draw(path string, d device, sh shot, dark bool) error {
 	if sh.hooks != nil {
 		sh.hooks(&h)
 	}
-	a := phone.New(b, h, phone.Settings{Notifications: true, FitPanes: true, NotifyAsked: sh.asked})
+	a := phone.New(b, h, phone.Settings{Notifications: true, FitPanes: true, NotifyAsked: sh.asked, KeyBar: sh.keys})
 	a.Now = func() time.Time { return phonetest.Now }
 	store.Moved = a.FilesChanged
 	if sh.prep != nil {

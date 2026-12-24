@@ -14,7 +14,7 @@ import (
 )
 
 type paneState struct {
-	grow, look           bool
+	grow, look, roomy    bool
 	keyText              string
 	panX                 float32
 	cursorX, cursorY     int
@@ -43,6 +43,7 @@ type paneView struct {
 	r      Route
 	p      *openPane
 	c      *ui.Context
+	win    ui.Reader[ui.Size]
 	chosen func() bool
 	alone  func() bool
 
@@ -62,6 +63,9 @@ type paneView struct {
 	// ahead is how much larger the pane gets in the move that it is in. The
 	// program gets the size at the end of a move, once.
 	ahead func() (w, h float32)
+	// slides says that the pane moves with the keyboard. Its program gets the
+	// size after that.
+	slides func() bool
 }
 
 func (a *App) paneView(r Route, chosen, alone func() bool) ui.Element {
@@ -69,7 +73,7 @@ func (a *App) paneView(r Route, chosen, alone func() bool) ui.Element {
 }
 
 func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
-	v := &paneView{a: a, r: r, p: a.pane(r), c: ui.Current(), chosen: chosen, alone: alone, tools: ui.NewSignal(paneTools{}), find: newPaneFind()}
+	v := &paneView{a: a, r: r, p: a.pane(r), c: ui.Current(), win: ui.Current().Size(), chosen: chosen, alone: alone, tools: ui.NewSignal(paneTools{}), find: newPaneFind()}
 	v.ps.grown = 1
 	v.p.show(v)
 	ui.OnCleanup(func() {
@@ -118,6 +122,7 @@ func (v *paneView) follow() {
 	}, func(now, _ looks) {
 		v.ps.look = now.look
 		v.ps.grow = now.wide && now.alone && (!now.fits || now.look)
+		v.ps.roomy = now.wide && now.alone && !v.ps.grow
 		if !v.ps.grow {
 			v.ps.grown = 1
 		}
@@ -194,9 +199,11 @@ func (v *paneView) draw(pt *ui.Painter, rect ui.Rect) {
 	v.tick(pt, rect)
 	f := t.Frame()
 	v.paint(pt, rect, f)
-	if v.a.fits(v.r.key()) && !ps.look {
+	switch {
+	case v.slides != nil && v.slides():
+	case v.a.fits(v.r.key()) && !ps.look:
 		fitTo(v.p, ps)
-	} else {
+	default:
 		v.p.Fit(0, 0)
 	}
 	if now := v.toolsOf(rect, f); now != v.shown {

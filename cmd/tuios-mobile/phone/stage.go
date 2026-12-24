@@ -185,21 +185,24 @@ func (a *App) whereIs(st *stage) string {
 func (a *App) stagePage(st *stage, root bool) {
 	live := ui.NewSignal(uint64(0))
 	size := ui.NewSignal(ui.Size{})
+	move := newSlide()
 	view := ui.NewMemoFunc(func() stageView {
 		a.on()
-		v := a.viewFor(st, size.Get())
+		room := size.Get()
+		room.Height = move.height(room.Height)
+		v := a.viewFor(st, room)
 		v.turn = live.Get()
 		return v
 	}, func(x, y stageView) bool { return x.whole == y.whole && reflect.DeepEqual(x, y) })
 	a.chords(func() Route { return st.route(view.Peek().pane) })
-	p := &stagePart{a: a, st: st, view: view, live: live, drag: ui.NewSignal(uint64(0)), moving: ui.NewSignal(false), tabs: map[int]ui.Element{}, heads: map[string]ui.Element{}}
+	p := &stagePart{a: a, st: st, view: view, live: live, drag: ui.NewSignal(uint64(0)), moving: ui.NewSignal(false), slide: move, tabs: map[int]ui.Element{}, heads: map[string]ui.Element{}}
 	a.sheet(p.moving, "Move the pane", 0.62, p.places)
 	loud := func() bool { return !a.tightTyping() }
 	empty := func() bool {
 		a.on()
 		return st.loaded && view.Get().pane == ""
 	}
-	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() {
+	p.slide.draw(func() {
 		ui.Show(loud, func() {
 			p.bar(root)
 			ui.Show(func() bool { return a.lay.Get().Panes == 1 }, p.strip, p.hiddenPanes)

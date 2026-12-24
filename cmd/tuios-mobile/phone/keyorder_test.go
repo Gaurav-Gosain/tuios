@@ -14,7 +14,7 @@ import (
 func TestKeyOrder(t *testing.T) {
 	var saved []string
 	a := New(&artBackend{}, Hooks{SaveSettings: func(s Settings) { saved = s.KeyOrder }}, Settings{})
-	tt := ui.NewTesterWith(func() { column(s.Grow(1)).Children(a.keyOrder) }, 393, 900, ui.TesterOptions{Dark: true})
+	tt := ui.NewTesterWith(func() { column(s.Grow(1)).Children(a.keyOrder) }, 393, 1200, ui.TesterOptions{Dark: true})
 	t.Cleanup(tt.Close)
 	click := func(name string) {
 		t.Helper()
@@ -34,18 +34,18 @@ func TestKeyOrder(t *testing.T) {
 			t.Fatalf("after %s the order is %q", when, got)
 		}
 	}
-	first := []string{"esc", "tab", "ctrl", "alt", "^C", "home", "end", "pgup", "pgdn", "Inbox"}
+	first := []string{"Esc", "Tab", "Ctrl", "Left", "Up", "Down", "Right", "Alt", "^C", "Home", "End", "PgUp", "PgDn", "Inbox"}
 	click("Key order")
 	want("nothing", first...)
 	if tt.HasText("Reset the order") {
 		t.Error("Reset shows before a change")
 	}
-	click("Move ctrl up")
-	want("the arrow", "esc", "ctrl", "tab", "alt")
-	click("Move esc down")
-	want("the second arrow", "ctrl", "esc", "tab", "alt")
-	from, ok := tt.AccessNamed("Move tab up")
-	to, ok2 := tt.AccessNamed("Move ctrl up")
+	click("Move Ctrl up")
+	want("the arrow", "Esc", "Ctrl", "Tab", "Left")
+	click("Move Esc down")
+	want("the second arrow", "Ctrl", "Esc", "Tab", "Left")
+	from, ok := tt.AccessNamed("Move Tab up")
+	to, ok2 := tt.AccessNamed("Move Ctrl up")
 	if !ok || !ok2 {
 		t.Fatal(tt.Texts())
 	}
@@ -60,7 +60,7 @@ func TestKeyOrder(t *testing.T) {
 	}
 	f.up(x, end)
 	tt.Advance(time.Second)
-	want("the drag", "tab", "ctrl", "esc", "alt")
+	want("the drag", "Tab", "Ctrl", "Esc", "Left")
 	if len(saved) != len(first) || !slices.Equal(saved, a.Settings().KeyOrder) {
 		t.Errorf("saved %q", saved)
 	}

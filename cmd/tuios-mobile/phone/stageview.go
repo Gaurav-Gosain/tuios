@@ -17,6 +17,7 @@ type stagePart struct {
 	view       *ui.Memo[stageView]
 	live, drag *ui.Signal[uint64]
 	moving     *ui.Signal[bool]
+	slide      *slide
 	body       ui.Element
 	tabs       map[int]ui.Element
 	heads      map[string]ui.Element
@@ -484,7 +485,7 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 		return s.Radius(appui.PaneRadius)
 	}), s.Dynamic(func() s.Attr {
 		p.live.Get()
-		if st.pull != nil {
+		if st.pull != nil || p.slide.on.Get() {
 			return ui.Animate(nil)
 		}
 		return ui.Animate(placeMove)
@@ -506,6 +507,12 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 			to, now := ui.Untrack(at), box.LayoutBounds()
 			return to.W - now.W, to.H - now.H
 		}
+		v.slides = p.slide.on.Peek
+		ui.Watch(p.slide.on.Get, func(on, was bool) {
+			if was && !on {
+				v.box.Repaint()
+			}
+		})
 	}
 }
 
