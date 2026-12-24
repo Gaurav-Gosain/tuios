@@ -153,7 +153,7 @@ func trpAttention(t *testing.T, c *fileVerbConn, kind string) map[string]any {
 		raw := c.mustRaw("list-attention", map[string]any{"session": "held"})
 		_ = json.Unmarshal(raw, &res)
 		for _, it := range res.Items {
-			if it["kind"] == kind {
+			if it["kind"] == kind && (kind != "approval" || it["request_id"] != nil) {
 				found = it
 				return true, ""
 			}
