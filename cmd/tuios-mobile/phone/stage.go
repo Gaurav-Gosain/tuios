@@ -101,7 +101,7 @@ func (a *App) noTerminal() {
 			a.on()
 			return len(a.snap.Machines) > 0
 		}
-		ui.Show(func() bool { return !known() }, func() { column(s.MaxWidth(440)).Children(a.connect) })
+		ui.Show(func() bool { return !known() }, func() { column(s.MaxWidth(440)).Children(a.connectUnder) })
 		ui.Show(func() bool { return len(a.upMachines("")) > 0 }, func() {
 			a.emptyWords("No terminal is open", "Open one in the home folder of a machine.")
 			row(s.PaddingTop(20)).Children(func() { button("New terminal", lookMain, func() { a.newProject("") }) })

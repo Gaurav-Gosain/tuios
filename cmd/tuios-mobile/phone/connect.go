@@ -112,6 +112,19 @@ func (a *App) lead(title, words func() string) {
 // and then here.
 func (a *App) connect() {
 	a.lead(fixed("Connect a machine"), fixed("Your agents run on it. Here you see their work and answer their questions."))
+	a.connectSteps()
+}
+
+// connectUnder is connect under the title of a page.
+func (a *App) connectUnder() {
+	column(s.Gap(4), s.PaddingTop(8), s.PaddingBottom(16)).Children(func() {
+		txt("Connect a machine", font.Header, tone.Text).Role(ui.RoleHeading)
+		txt("Your projects and terminals are on it.", font.Body, tone.Text2)
+	})
+	a.connectSteps()
+}
+
+func (a *App) connectSteps() {
 	card(func() {
 		column(s.Padding(20), s.Gap(20)).Children(func() {
 			pairStep("1", func() { txt("Open a terminal on the machine.", font.Body, tone.Text) })

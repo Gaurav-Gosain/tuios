@@ -77,7 +77,7 @@ func (a *App) projects() {
 			}, func() { iconButton("folder-plus", "New project", fresh) })
 		})
 	}}, func() {
-		ui.Show(func() bool { return !known() }, func() { column(s.MaxWidth(440)).Children(a.connect) })
+		ui.Show(func() bool { return !known() }, func() { column(s.MaxWidth(440)).Children(a.connectUnder) })
 		a.awayBut(func(m Machine) bool { return len(m.State.Sessions) > 0 })
 		a.projectList(func() bool { return a.lay.Get().Width >= appui.Expanded }, only, func(to Route) { a.Open(to, false) })
 	})
