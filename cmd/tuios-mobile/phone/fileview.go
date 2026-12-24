@@ -337,7 +337,10 @@ func codeTheme() *editor.Theme {
 	return &t
 }
 
-func codeFont() editor.Font { return editor.Font{Family: MonoFont, Size: 13} }
+func codeFont() func() editor.Font {
+	size := textSize(font.Small)
+	return func() editor.Font { return editor.Font{Family: MonoFont, Size: size()} }
+}
 
 func (a *App) textFace(machine string, r fileRow, v fileShown, wrap *ui.Signal[bool]) {
 	text := v.Text
@@ -346,8 +349,13 @@ func (a *App) textFace(machine string, r fileRow, v fileShown, wrap *ui.Signal[b
 	}
 	buf := editor.NewBuffer(text)
 	buf.SetLanguage(editor.LanguageFor(r.Name))
-	st := &editor.State{Buffer: buf, ReadOnly: true, SoftWrap: wrap.Peek(), Font: codeFont(), LineHeight: 1.5, Theme: codeTheme(), Label: r.Name,
+	letters := codeFont()
+	st := &editor.State{Buffer: buf, ReadOnly: true, SoftWrap: wrap.Peek(), Font: ui.Untrack(letters), LineHeight: 1.5, Theme: codeTheme(), Label: r.Name,
 		NoActiveLine: true, NoFolding: true, NoStickyScroll: true, NoScrollPastEnd: true, NoIndentGuides: true, GutterDigits: 2, CursorShape: editor.CursorNone}
+	ui.Watch(letters, func(f, _ editor.Font) {
+		st.Font = f
+		st.Refresh()
+	})
 	ui.Watch(wrap.Get, func(on, _ bool) {
 		st.SoftWrap = on
 		st.Refresh()
@@ -408,7 +416,8 @@ func (a *App) changesFace(patch string) {
 		noFace("git says that the file changed, and shows no lines of it.")
 		return
 	}
-	d := &editor.DiffState{Layout: editor.DiffUnified, Indicators: editor.DiffClassic, Font: codeFont(), LineHeight: 1.5, Theme: codeTheme(), Wrap: true}
+	letters := codeFont()
+	d := &editor.DiffState{Layout: editor.DiffUnified, Indicators: editor.DiffClassic, Font: ui.Untrack(letters), LineHeight: 1.5, Theme: codeTheme(), Wrap: true}
 	d.RenderSeparator = func(sep ui.Element, x *editor.DiffSeparator) {
 		if x.Lines > 0 || x.Blank {
 			editor.DefaultSeparator(sep, x)
@@ -417,6 +426,10 @@ func (a *App) changesFace(patch string) {
 		sep.Style(s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() { line(hunkWords(x.Header), font.Line, tone.Text2) })
 	}
 	d.SetPatch(list[0])
+	ui.Watch(letters, func(f, _ editor.Font) {
+		d.Font = f
+		d.Refresh()
+	})
 	editor.DiffView(d).Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
 }
 
