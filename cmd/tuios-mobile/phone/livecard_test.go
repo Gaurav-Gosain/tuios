@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +21,7 @@ func TestLiveCardWords(t *testing.T) {
 		keys = append(keys, AgentKey{"studio", "web", w})
 	}
 	card := func(up bool, agents ...dc.Agent) LiveCard {
-		return LiveCardOf([]Machine{{Name: "studio", State: appui.State{Up: up, Agents: agents}}}, keys, time.UTC)
+		return LiveCardOf([]Machine{{Name: "studio", State: appui.State{Up: up, Agents: agents}}}, keys, 5, time.UTC)
 	}
 	api, docs := agent("api", dc.AgentWorking, "Runs go test.\nsecond line", at(10, 42)), agent("docs", dc.AgentNeedsInput, "Which port?", at(10, 50))
 	ui, db := agent("ui", dc.AgentIdle, "", at(11, 1)), agent("db", dc.AgentErrored, "", at(11, 2))
@@ -62,6 +63,10 @@ func TestLiveCardWords(t *testing.T) {
 		if c.Mood != want {
 			t.Errorf("the mood is %q, want %q", c.Mood, want)
 		}
+	}
+	few := LiveCardOf([]Machine{{Name: "studio", State: appui.State{Up: true, Agents: []dc.Agent{api, ui, db, docs}}}}, keys, 3, time.UTC)
+	if !strings.HasSuffix(few.Body, "\ndb: Stopped with an error at 11:02\nAnd 1 more.") {
+		t.Errorf("a card with room for 3 agents says %q", few.Body)
 	}
 	api.Meta = map[string]any{appui.MetaNow: "Bash: go test ./..."}
 	if c := card(true, api); c.Body != "Running go test ./...\nweb on studio" {

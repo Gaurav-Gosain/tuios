@@ -1,9 +1,13 @@
-// Package livecard keeps one notification on Android while agents work, and
-// keeps the app awake for its link during that time. The notification belongs
-// to a foreground service, so both end together. Android 16 can show it as a
-// Live Update.
+// Package livecard keeps one card outside the app while agents work.
 //
-// It is a MyGo plugin, Kotlin on Android (mygo-plugin.json). Elsewhere Here is
+// On Android it is a notification of a foreground service, which keeps the app
+// awake for its link, so both end together. Android 16 can show it as a Live
+// Update. On iOS it is a Live Activity on the Lock Screen and in the Dynamic
+// Island. iOS stops the app soon after it leaves the screen, and the card then
+// says when it was last right.
+//
+// It is a MyGo plugin, Kotlin on Android and Swift on iOS (mygo-plugin.json).
+// The widget that draws the Live Activity is in widget. Elsewhere Here is
 // false.
 package livecard
 
@@ -24,6 +28,8 @@ const (
 	ID = "tuios:live"
 	// Hide is the action of a person who takes the card away.
 	Hide = "hide"
+	// Link is the address that a touch on the card opens on iOS.
+	Link = "tuios://live"
 )
 
 // Card is what the notification says.
@@ -43,18 +49,32 @@ type Card struct {
 }
 
 // Here reports whether this system has the card.
-func Here() bool { return runtime.GOOS == "android" }
+func Here() bool { return runtime.GOOS == "android" || runtime.GOOS == "ios" }
 
-// Start shows c and keeps the app awake. Android lets an app do that only
-// while it is on the screen, as it leaves it, or after a touch on one of its
-// notifications.
+// Lines is how many agents the card has room for.
+func Lines() int {
+	if runtime.GOOS == "ios" {
+		return 3
+	}
+	return 5
+}
+
+// OnHide calls fn on the main thread when the person takes the card away on
+// iOS. On Android this is the action Hide of the notification ID.
+func OnHide(fn func()) (off func()) {
+	return mygo.Native(pluginID).On(Hide, func([]byte) { fn() })
+}
+
+// Start shows c, and keeps the app awake on Android. An app can do that only
+// while it is on the screen or as it leaves it, on Android also after a touch on
+// one of its notifications.
 func Start(c Card) error { return call("start", c) }
 
 // Update changes the card.
 func Update(c Card) error { return call("update", c) }
 
-// End lets the app sleep. last stays as an ordinary notification. It is nil
-// when nothing stays.
+// End lets the app sleep. last stays, as an ordinary notification on Android and
+// for up to 4 hours on the Lock Screen of iOS. It is nil when nothing stays.
 func End(last *Card) error {
 	return call("end", struct {
 		Last *Card `json:"last,omitempty"`

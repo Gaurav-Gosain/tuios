@@ -15,6 +15,11 @@
   },
   "ios": {
     "darkIcon": "icon.png",
+    "extensions": [
+      {
+        "path": "dist/TuiosCard.appex"
+      }
+    ],
     "infoPlist": {
       "NSCameraUsageDescription": "tuios scans the code that tuios pair shows, and takes the pictures that you send to your machines.",
       "NSLocalNetworkUsageDescription": "tuios connects to your machines on this network."

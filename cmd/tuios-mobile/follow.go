@@ -107,7 +107,7 @@ func (f *follower) sync() {
 		f.endLocked(nil)
 		return
 	}
-	c := phone.LiveCardOf(ms, slices.Collect(maps.Keys(f.keys)), time.Local)
+	c := phone.LiveCardOf(ms, slices.Collect(maps.Keys(f.keys)), livecard.Lines(), time.Local)
 	next := cardOf(c, f.rule())
 	empty := c.Working+c.Needs+c.Ended == 0
 	if f.running && f.lostLocked(ms) {
@@ -143,6 +143,7 @@ func (f *follower) sync() {
 			f.refused = true
 			return
 		}
+		log.Printf("live card: on")
 		f.running = true
 		f.hold(true)
 		f.shown, f.shownAt, f.heard, f.open = next, time.Now(), time.Now(), c.Open

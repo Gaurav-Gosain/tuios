@@ -26,7 +26,7 @@ struct LiveCardWidget: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(card.title).font(.headline).lineLimit(1)
-                        Text(card.body).font(.subheadline).foregroundStyle(colors.soft).lineLimit(3)
+                        Text(card.body).font(.subheadline).foregroundStyle(colors.soft).lineLimit(4)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)

@@ -14,7 +14,7 @@ to put the app on your own iPhone.
 | Answer from the lock screen | receiver, app stays closed | iOS starts the app in the background and asks for Face ID or the passcode | Swift is ready. Try it on a device |
 | Notification while the app is closed | UnifiedPush | only APNs can do this | missing. It needs the paid program and a relay (see [Push](#push)) |
 | Link in the background | ends a few seconds after the app leaves the screen | the same: iOS stops the app | the app connects again when it is back |
-| Message that is on its way when the app goes to the background | runs on | about 30 seconds with `Power.KeepRunning` | after the move to MyGo 1.0 |
+| Message that is on its way when the app goes to the background | runs on | about 30 seconds with `Power.KeepRunning` | done |
 | Camera for the pairing code | CameraX | AVFoundation, by the same MyGo plugin | done by MyGo. The simulator has no camera: paste the link |
 | Permission for the local network | none | iOS asks one time | text is in `mygo.json` |
 | Back | key or gesture of the system | swipe from the left edge | done by MyGo: it sends the same Back to the app |
@@ -26,7 +26,7 @@ to put the app on your own iPhone.
 | Preview of a web page | in the app | the web view cannot hold a page to one site yet | done: iOS has no Preview |
 | Share into tuios | share target | share extension | missing |
 | Icon | `icon.png` | `icon.png` on white, and as it is in dark mode | done. The file has 512 pixels, iOS wants 1024 |
-| Card of the agents at work | ongoing notification | Live Activity | missing |
+| Card of the agents at work | ongoing notification | Live Activity on the Lock Screen and in the Dynamic Island | done (`livecard`). Try it on a device |
 
 ## Build and test
 
@@ -34,9 +34,14 @@ An iOS build needs a Mac with Xcode. The workflow `mobile-ios` builds and runs
 the app on a macOS runner: push the branch `mobile-ios`. It keeps pictures of
 iPhone and iPad.
 
+Before each iOS build, run `livecard/widget/build.sh`. It makes the widget that
+draws the Live Activity, for the simulator, or with `iphoneos` for a device.
+Without it `mygo build` stops and names `dist/TuiosCard.appex`.
+
 `qa/simapp` drives the app against a tuios daemon with its own folders. It reads
 the screen, presses buttons and takes pictures. It connects over SSH and over
-`tuios://`. Without Xcode it drives a build that shows no window:
+`tuios://`, pairs with a link of `tuios pair`, types in a terminal and answers
+requests. Without Xcode it drives a build that shows no window:
 
 ```sh
 cd cmd/tuios-mobile
@@ -115,5 +120,8 @@ Without push, an iPhone shows notifications only while the app runs.
 - It [cannot use the network](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities).
   The app updates it while the app runs. After that, only push does.
 
-So without push, the card of a closed app shows old data. The card must say
-when it was last updated.
+So without push, the card of a closed app shows old data. tuios keeps its link
+for about 30 seconds after it leaves the screen, and updates the card in this
+time. One minute after the last update, the card shows its time, as "As of 9:41".
+A touch on the card opens the agent. When the lock screen must show nothing, the
+app shows no card, because iOS has no card that stays off the Lock Screen.

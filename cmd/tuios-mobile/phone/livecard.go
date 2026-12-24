@@ -44,10 +44,7 @@ type LiveCard struct {
 	Open AgentKey
 }
 
-const (
-	cardAgents = 5
-	cardStep   = 80
-)
+const cardStep = 80
 
 // OpenFollowed opens the page of an agent over Home. Without a window, or when
 // the agent is gone, it shows Home. It is safe on any goroutine.
@@ -80,8 +77,9 @@ func Follows(ag dc.Agent) bool {
 }
 
 // LiveCardOf says what the agents in keys do. An agent that is not in the
-// lists of its machine any more is left out.
-func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
+// lists of its machine any more is left out. The card has a line for each of the
+// first lines agents.
+func LiveCardOf(ms []Machine, keys []AgentKey, lines int, loc *time.Location) LiveCard {
 	var list []followed
 	for _, m := range ms {
 		for i := range m.State.Agents {
@@ -136,7 +134,7 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 				unknown++
 			}
 		}
-		if i < cardAgents {
+		if i < lines {
 			state := f.state(loc)
 			short = append(short, f.r.Name()+": "+state)
 			if step := f.step(); step != "" {
@@ -145,7 +143,7 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 			full = append(full, f.r.Name()+": "+state)
 		}
 	}
-	if n := len(list) - cardAgents; n > 0 {
+	if n := len(list) - lines; n > 0 {
 		more := "And " + itoa(n) + " more."
 		full, short = append(full, more), append(short, more)
 	}
