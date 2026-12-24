@@ -41,7 +41,7 @@ func opens(el ui.Element, build func(m *ui.Menu)) ui.Element {
 	return el.Menu(func(m *ui.Menu) {
 		m.Style(s.Radius(18), s.Padding(6), s.MinWidth(248), s.Background(tone.Sheet), s.BorderWidth(1), s.BorderColor(tone.Line2),
 			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 130 * time.Millisecond}, Opacity: true, Pose: true, Flip: true}), s.Enter(s.Opacity(0), s.Y(-6)), s.Exit(s.Opacity(0)))
-		m.ItemStyle(s.MinHeight(46), s.Padding(5, 14), s.Radius(12), s.Font(UIFont), s.FontSize(textSize(font.Name)))
+		m.ItemStyle(s.MinHeight(46), s.Padding(5, 14), s.Radius(12), s.Font(UIFont), s.FontSize(ui.Untrack(textSize(font.Name))))
 		build(m)
 	})
 }

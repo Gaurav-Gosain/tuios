@@ -90,6 +90,7 @@ func (a *App) peekTop() (Route, bool) {
 // Open shows a page over the main screen in use. With replace it takes the
 // place of the page shown now, as a list beside its page does.
 func (a *App) Open(r Route, replace bool) {
+	a.used()
 	rt := a.routers[a.tab.Peek()]
 	to := a.path(r)
 	switch now := ui.Untrack(rt.Path); {
