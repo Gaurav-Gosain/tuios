@@ -58,6 +58,9 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 	if len(m.OverlayHits) == 0 {
 		return false, nil
 	}
+	if !m.DialogTakesClick(x, y) {
+		return true, nil
+	}
 
 	h, part, ok := m.overlayPartAt(x, y)
 	if !ok || h.Kind == "inbox" && m.inboxCovered() || h.Kind == overlayKindFiles && m.filesCovered() {
@@ -162,6 +165,9 @@ func (m *OS) OverlayMouseMotion(x, y int) bool {
 	if len(m.OverlayHits) == 0 {
 		return false
 	}
+	if m.DialogHolds() {
+		return true
+	}
 	h, part, ok := m.overlayPartAt(x, y)
 	if !ok {
 		return false
@@ -255,6 +261,9 @@ func (m *OS) OverlayMouseRelease() {
 // OverlayMouseWheel scrolls the overlay panel under the cursor (falling back to
 // the topmost panel). Returns whether it was consumed.
 func (m *OS) OverlayMouseWheel(x, y int, up bool) bool {
+	if m.DialogHolds() {
+		return true
+	}
 	h, ok := m.overlayHitAt(x, y)
 	if !ok || h.Kind == "inbox" && m.inboxCovered() || h.Kind == overlayKindFiles && m.filesCovered() {
 		h, ok = m.overlayHitByKind(m.topmostOverlayKind())
@@ -490,9 +499,6 @@ func (m *OS) layoutPickerActivate(idx int) {
 }
 
 func (m *OS) closeOverlay(kind string) {
-	if m.dialogSent(kind) {
-		return
-	}
 	if p := listPickerOfKind(kind); p != nil {
 		_ = p.close(m)
 		return

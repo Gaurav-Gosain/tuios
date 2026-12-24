@@ -6430,9 +6430,9 @@ There are three kinds of question:
 
 How the questions behave:
 
-- The dialog starts on No. Keys in the first half second do nothing. A key other
-  than Down, Up and Enter goes back to No. Esc closes the dialog, and the
-  question stays.
+- The dialog starts on No. Keys and clicks do nothing until you stop typing for
+  half a second. The answers are dim during that time. A key other than Down, Up
+  and Enter goes back to No. Esc closes the dialog, and the question stays.
 - Only a key or a click in a client on this machine answers. A pane, a tape,
   `send-keys`, a script and another machine cannot, and they cannot open the
   dialog.

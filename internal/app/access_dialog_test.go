@@ -44,13 +44,18 @@ func newAccessRig(t *testing.T, items ...session.AttentionItem) *accessRig {
 	return r
 }
 
-func (r *accessRig) settle() { r.access.readyAt = time.Now().Add(-time.Second) }
+func (r *accessRig) settle() { r.SettleDialogForTest() }
+
+func (r *accessRig) waits() bool {
+	r.noteDialog()
+	return r.DialogHolds()
+}
 
 func (r *accessRig) keys(keys ...string) {
 	r.t.Helper()
 	for _, k := range keys {
 		r.screen()
-		if cmd := r.AccessKey(k); cmd != nil {
+		if cmd := gatedKey(r.OS, k, r.AccessKey); cmd != nil {
 			cmd()
 		}
 	}
@@ -86,7 +91,7 @@ func TestAnAccessRequestOnlyShowsANotice(t *testing.T) {
 // dialog starts on No, a key with no meaning goes back to No, and a key from
 // send-keys never answers.
 //
-// Negative control: with accessSettle at 0, the first keys send an answer.
+// Negative control: with dialogQuiet at 0, the first keys send an answer.
 func TestTheAccessDialogStartsOnNo(t *testing.T) {
 	r := newAccessRig(t, accessAskItem("1", "web", "type in other panes"))
 	r.OpenAccess("1")
@@ -153,8 +158,8 @@ func TestManyAccessRequestsAreOneList(t *testing.T) {
 	open := r.access.item
 	open.Summary = "Let this agent answer questions for you?"
 	r.applyInboxEvents(InboxEventsMsg{Events: []InboxEvent{{Action: session.AttentionUpdated, Item: &open}}})
-	if r.access.selected != 0 || r.accessTakesInput() {
-		t.Errorf("after the question changed the cursor is on %d and takes input %v", r.access.selected, r.accessTakesInput())
+	if r.access.selected != 0 || !r.waits() {
+		t.Errorf("after the question changed the cursor is on %d and the dialog waits %v", r.access.selected, r.waits())
 	}
 }
 
@@ -311,8 +316,8 @@ func TestAnOfferForOtherAgentsIsANewQuestion(t *testing.T) {
 	other.ID, other.RequestID = r.access.item.ID, r.access.item.RequestID
 	other.Access.Agents[0].Window, other.Access.Agents[0].Prompt = "child9", "p9"
 	r.applyInboxEvents(InboxEventsMsg{Events: []InboxEvent{{Action: session.AttentionUpdated, Item: &other}}})
-	if r.access.selected != 0 || r.accessTakesInput() || r.access.item.Access.Agents[0].Window != "child9" {
-		t.Errorf("after an agent changed the cursor is on %d and takes input %v", r.access.selected, r.accessTakesInput())
+	if r.access.selected != 0 || !r.waits() || r.access.item.Access.Agents[0].Window != "child9" {
+		t.Errorf("after an agent changed the cursor is on %d and the dialog waits %v", r.access.selected, r.waits())
 	}
 }
 

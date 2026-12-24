@@ -47,8 +47,8 @@ func chainNext(cmd tea.Cmd) tea.Msg {
 }
 
 func TestOverlappingSendKeysDoNotAllowAPlugin(t *testing.T) {
-	pluginApprovalNow = func() time.Time { return time.Unix(1000, 0) }
-	t.Cleanup(func() { pluginApprovalNow = time.Now })
+	dialogClock = func() time.Time { return time.Unix(1000, 0) }
+	t.Cleanup(func() { dialogClock = time.Now })
 	allowed := false
 	pluginCaller = func(_ string, p map[string]any) error {
 		allowed = allowed || p["allow"] == true
@@ -64,7 +64,7 @@ func TestOverlappingSendKeysDoNotAllowAPlugin(t *testing.T) {
 	cfg := config.DefaultConfig()
 	m := NewOS(OSOptions{UserConfig: cfg, KeybindRegistry: config.NewKeybindRegistry(cfg)})
 	m.setPluginAsks([]session.PluginApprovalAsk{{ID: "p", Name: "P", Trust: "t", Grants: []string{"write"}}})
-	pluginApprovalNow = func() time.Time { return time.Unix(1001, 0) }
+	dialogClock = func() time.Time { return time.Unix(1001, 0) }
 
 	runInterleaved(t, m, "x", "x a l l o w enter")
 	if m.pluginApproval.busy || allowed {

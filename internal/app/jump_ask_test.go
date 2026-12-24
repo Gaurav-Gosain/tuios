@@ -12,8 +12,8 @@ import (
 func jumpAskTestOS(t *testing.T) (*OS, func(time.Duration)) {
 	t.Helper()
 	now := time.Unix(1000, 0)
-	pluginApprovalNow = func() time.Time { return now }
-	t.Cleanup(func() { pluginApprovalNow = time.Now })
+	dialogClock = func() time.Time { return now }
+	t.Cleanup(func() { dialogClock = time.Now })
 	m, _ := sectionsTestOS(t, 120, 30)
 	m.AttachedHost = "alpha"
 	m.FederationHosts = []FederationHost{{Name: "alpha", Status: "up"}, {Name: "beta", Status: "up"}}
@@ -74,7 +74,7 @@ func TestJumpAskIsNotAnsweredByTyping(t *testing.T) {
 			openJump(t, m, "main", "beta", "", "", "")
 			for _, k := range keys {
 				wait(gap)
-				m.JumpAskKey(k)
+				gatedKey(m, k, m.JumpAskKey)
 			}
 			if m.jumpAsk.busy {
 				t.Errorf("%v with %s between the keys answered Go to", keys, gap)
@@ -83,17 +83,17 @@ func TestJumpAskIsNotAnsweredByTyping(t *testing.T) {
 	}
 	m, wait := jumpAskTestOS(t)
 	openJump(t, m, "main", "beta", "", "", "")
-	m.JumpAskKey("down")
-	m.JumpAskKey("enter")
+	gatedKey(m, "down", m.JumpAskKey)
+	gatedKey(m, "enter", m.JumpAskKey)
 	if m.jumpAsk.busy {
 		t.Error("Down and Enter answered the question at the moment it opened")
 	}
-	if m.JumpAskActivate(jumpAskRowGo); m.jumpAsk.busy {
+	if m.DialogTakesClick(0, 0) {
 		t.Error("a click answered the question at the moment it opened")
 	}
 	wait(time.Second)
-	m.JumpAskKey("down")
-	if m.JumpAskKey("enter"); !m.jumpAsk.busy {
+	gatedKey(m, "down", m.JumpAskKey)
+	if gatedKey(m, "enter", m.JumpAskKey); !m.jumpAsk.busy {
 		t.Error("Down and Enter did not answer a question that was open for a second")
 	}
 }

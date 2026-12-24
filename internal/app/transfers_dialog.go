@@ -130,7 +130,7 @@ func (m *OS) CopyDialogMove(delta int) {
 
 // CopyDialogSelect puts the cursor on row idx.
 func (m *OS) CopyDialogSelect(idx int) {
-	if d := m.transfers.dialog; d != nil && !d.sent && idx >= 0 && idx < d.rowCount() {
+	if d := m.transfers.dialog; d != nil && idx >= 0 && idx < d.rowCount() {
 		d.list.Cursor = idx
 	}
 }
@@ -220,7 +220,7 @@ func (m *OS) refreshCopyDialog(row session.TransferRow) {
 // CopyDialogActivate answers the dialog with row idx.
 func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 	d := m.transfers.dialog
-	if d == nil || d.sent {
+	if d == nil {
 		return nil
 	}
 	d.list.Cursor = idx
@@ -726,7 +726,7 @@ func conflictLines(row session.TransferRow) []string {
 
 func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 	d := m.transfers.dialog
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindCopyDialog)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(copyDialogWidth, m.modalRoomWidth())
 

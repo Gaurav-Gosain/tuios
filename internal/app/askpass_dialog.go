@@ -16,12 +16,9 @@ import (
 
 const overlayKindAskpass = "askpass"
 
-const askpassSettle = 500 * time.Millisecond
-
 type askpassState struct {
 	open      *session.AttentionItem
 	buf       []byte
-	openedAt  time.Time
 	sent      bool
 	hidden    string
 	holdPane  string
@@ -66,23 +63,17 @@ func (m *OS) syncAskpass() {
 		return
 	}
 	cp := *front
-	st.open, st.openedAt = &cp, time.Now()
+	st.open = &cp
 }
 
 // AskpassKey handles a key while the dialog is open.
 func (m *OS) AskpassKey(msg tea.KeyPressMsg) tea.Cmd {
 	st := &m.askpass
-	if m.notThePersonsKey() || time.Since(st.openedAt) < askpassSettle {
+	if m.notThePersonsKey() {
 		return nil
 	}
-	esc := msg.Code == tea.KeyEscape
 	switch {
-	case st.sent:
-		if esc {
-			clear(st.buf)
-			*st = askpassState{buf: st.buf[:0], hidden: st.open.RequestID, holdPane: st.holdPane, holdUntil: st.holdUntil}
-		}
-	case esc:
+	case msg.Code == tea.KeyEscape:
 		st.holdPane, st.holdUntil = st.open.Window, time.Now().Add(askpassHold)
 		return m.askpassSend(true)
 	case msg.Code == tea.KeyEnter:
@@ -102,11 +93,17 @@ func (m *OS) AskpassKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+func (m *OS) hideAskpass() {
+	st := &m.askpass
+	clear(st.buf)
+	*st = askpassState{buf: st.buf[:0], hidden: st.open.RequestID, holdPane: st.holdPane, holdUntil: st.holdUntil}
+}
+
 // AskpassPaste puts text in the field: printable characters of its first
 // line, as a password manager pastes it.
 func (m *OS) AskpassPaste(text string) {
 	st := &m.askpass
-	if st.sent || m.notThePersonsKey() {
+	if m.notThePersonsKey() {
 		return
 	}
 	for _, r := range text {
@@ -133,7 +130,7 @@ func (m *OS) askpassSend(cancel bool) tea.Cmd {
 }
 
 func (m *OS) askpassAnswered(msg InboxAskAnsweredMsg) {
-	if st := &m.askpass; st.open != nil && st.sent && (msg.Err != nil || !msg.Applied) {
+	if st := &m.askpass; st.open != nil && st.sent && msg.Request == st.open.RequestID && (msg.Err != nil || !msg.Applied) {
 		st.sent = false
 	}
 }
@@ -148,7 +145,7 @@ func dialogWrapped(body []string, text string, width int, ink, bg color.Color) [
 func (m *OS) renderAskpass() (string, overlay.Geometry) {
 	st := &m.askpass
 	sec := st.open.Secret
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindAskpass)
 	width := overlay.DialogFitWidth(64, m.modalRoomWidth())
 	title, field, shown := "Enter a secret", "Answer:", false
 	switch sec.Kind {
@@ -184,7 +181,11 @@ func (m *OS) renderAskpass() (string, overlay.Geometry) {
 	if st.sent {
 		note = "Sending your answer..."
 	}
-	answer = append(answer, dialogBodyLine(" "+fieldTail(typed, max(width-5, 1))+"▏", width, pal.Fg, pal.Surface))
+	ink, caret := pal.Fg, "▏"
+	if pal.Wait {
+		ink, caret = pal.FgMute, ""
+	}
+	answer = append(answer, dialogBodyLine(" "+fieldTail(typed, max(width-5, 1))+caret, width, ink, pal.Surface))
 	foot := dialogWrapped([]string{""}, note, width, pal.FgMute, pal.Canvas)
 	if room := m.GetRenderHeight() - askpassFrame; len(body)+len(answer)+len(foot) > room {
 		body, answer, foot = withoutEmptyLines(body), withoutEmptyLines(answer), withoutEmptyLines(foot)

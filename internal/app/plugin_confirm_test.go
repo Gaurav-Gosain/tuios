@@ -46,7 +46,7 @@ func TestAPluginGetsYesOnlyAfterEveryLineWasShown(t *testing.T) {
 				}
 				return json.RawMessage(`{"applied":true}`), nil
 			}, func() string { return "nonce" })
-			m.upgradeConfirm = upgradeConfirmState{open: &it, openedAt: time.Now().Add(-time.Minute)}
+			m.upgradeConfirm = upgradeConfirmState{open: &it}
 			press := func(k string) {
 				if cmd := m.UpgradeConfirmKey(k); cmd != nil {
 					cmd()

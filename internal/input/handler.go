@@ -48,6 +48,10 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 	case tea.PasteEndMsg:
 		return o, nil
 	case tea.MouseClickMsg:
+		defer o.DialogClickDone()
+		if !o.CaptureActive() && !o.DialogTakesClick(msg.X, msg.Y) {
+			return o, nil
+		}
 		if _, inside := o.SidebarSessionAt(msg.X, msg.Y); !inside {
 			o.BlurSidebarSession()
 		}
@@ -102,6 +106,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		}
 		return moved, cmd
 	case tea.MouseReleaseMsg:
+		defer o.DialogClickDone()
 		if o.ReviewOpen() && !o.CaptureActive() {
 			o.ReviewMouseRelease()
 			return o, nil
@@ -147,6 +152,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 			result, cmd = handleMouseWheel(msg, o)
 		}
 	case app.StripTouchMsg:
+		if o.DialogHolds() {
+			return o, nil
+		}
 		o.CloseHints()
 		o.ClosePaneLabels()
 		if o.ReviewOpen() || o.ScreenshotPreviewOpen() || o.ShowScrollbackBrowser {
@@ -154,6 +162,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		}
 		result, cmd = handleStripTouch(msg, o)
 	case tea.PasteMsg:
+		if o.DialogSent() {
+			return o, nil
+		}
 		if o.AskpassOpen() {
 			o.AskpassPaste(msg.Content)
 			return o, nil
@@ -193,7 +204,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		return o, nil
 	case tea.ClipboardMsg:
 		o.NotePasteArrived()
-		if !o.ClaimPasteReply(msg.Content) {
+		if !o.ClaimPasteReply(msg.Content) || o.DialogSent() {
 			return o, nil
 		}
 		if o.ShowAgentMail && o.AgentMail.Composing {
@@ -352,7 +363,7 @@ func HandleKeyPress(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 
 	var escCmd tea.Cmd
-	if msg.String() == "esc" {
+	if msg.String() == "esc" && !o.DialogHolds() {
 		if o.ProjectNoticeEsc() {
 			return o, nil
 		}
@@ -382,7 +393,7 @@ func routeAfterEsc(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	key := msg.String()
-	if !o.DialogTakesKey(key) {
+	if !o.DialogTakesKey(key, msg.IsRepeat) {
 		return o, nil
 	}
 	m, cmd := routeKeyToOwner(msg, o)

@@ -63,6 +63,7 @@ func TestDockCloseAlwaysConfirms(t *testing.T) {
 			t.Errorf("daemon %v: clicking close asked to quit outright", daemon)
 		}
 
+		o.SettleDialogForTest()
 		o, _ = HandleKeyPress(press("esc"), o)
 		if o.ShowSessionClose || o.QuitRequested {
 			t.Errorf("daemon %v: esc did not cancel cleanly", daemon)

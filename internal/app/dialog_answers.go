@@ -80,6 +80,9 @@ func dialogAnswerRow(label string, cursor, destructive bool, width int, pal chro
 }
 
 func dialogAnswerLine(label, key string, ink color.Color, cursor bool, width int, pal chromekit.Palette) string {
+	if pal.Wait {
+		ink, cursor = pal.FgMute, false
+	}
 	st := chromekit.RowState{Cursor: cursor, Focused: true}
 	bg := pal.Ground(st, pal.Canvas)
 	bar, sigil := " ", " "

@@ -8,7 +8,7 @@ import (
 const sessionCloseInnerWidth = 56
 
 func (m *OS) renderSessionClose() (string, overlay.Geometry, []overlayRowHit) {
-	pal := m.overlayUI()
+	pal := m.dialogUI(dialogKindSessionClose)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(sessionCloseInnerWidth, m.modalRoomWidth())
 	rows := m.sessionCloseRowCount()

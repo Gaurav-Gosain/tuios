@@ -1474,7 +1474,9 @@ func (m *OS) InboxAnswerAsk(n int) tea.Cmd {
 
 // InboxAskAnsweredMsg is the answer to an answer-ask.
 type InboxAskAnsweredMsg struct {
-	Name string
+	// Request is the question that the answer was for.
+	Request string
+	Name    string
 	// Host is the machine of the question, empty for this one.
 	Host   string
 	Answer string
@@ -1519,7 +1521,7 @@ func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra ma
 			clear(b)
 		}
 		if err != nil {
-			return InboxAskAnsweredMsg{Name: name, Host: it.Host, Answer: answer, From: from, Err: err}
+			return InboxAskAnsweredMsg{Request: it.RequestID, Name: name, Host: it.Host, Answer: answer, From: from, Err: err}
 		}
 		var res struct {
 			Answer  string `json:"answer"`
@@ -1527,9 +1529,9 @@ func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra ma
 			Reason  string `json:"reason"`
 		}
 		if err := jsonx.Unmarshal(raw, &res); err != nil {
-			return InboxAskAnsweredMsg{Name: name, Host: it.Host, Answer: answer, From: from, Err: err}
+			return InboxAskAnsweredMsg{Request: it.RequestID, Name: name, Host: it.Host, Answer: answer, From: from, Err: err}
 		}
-		return InboxAskAnsweredMsg{Name: name, Host: it.Host, Answer: answer, From: from, Standing: res.Answer, Applied: res.Applied, Reason: res.Reason}
+		return InboxAskAnsweredMsg{Request: it.RequestID, Name: name, Host: it.Host, Answer: answer, From: from, Standing: res.Answer, Applied: res.Applied, Reason: res.Reason}
 	}
 }
 

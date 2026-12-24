@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	kcell "tuios.dev/cell"
@@ -39,7 +38,6 @@ type envApprovalState struct {
 	top      int
 	seenEnd  bool
 	selected int
-	openedAt time.Time
 	busy     bool
 	err      string
 }
@@ -87,17 +85,13 @@ func (m *OS) handleDirEnv(p session.DirEnvPayload) {
 	for i, l := range lines {
 		lines[i] = direnv.Visible(l)
 	}
-	m.envApproval = envApprovalState{open: &a, lines: lines, selected: envRowLater, openedAt: pluginApprovalNow()}
+	m.envApproval = envApprovalState{open: &a, lines: lines, selected: envRowLater}
 	m.envApproval.seenEnd = len(lines) <= envViewRows
-}
-
-func (m *OS) envApprovalSettled() bool {
-	return pluginApprovalNow().Sub(m.envApproval.openedAt) >= pluginApprovalSettle
 }
 
 // EnvApprovalSelect puts the cursor on a row, as a hover does.
 func (m *OS) EnvApprovalSelect(idx int) {
-	if idx >= 0 && idx < len(envApprovalRows) && m.envApprovalSettled() {
+	if idx >= 0 && idx < len(envApprovalRows) {
 		m.envApproval.selected = idx
 	}
 }
@@ -125,7 +119,7 @@ func (m *OS) envScroll(delta int) {
 // a pane sent through the client answer nothing.
 func (m *OS) EnvApprovalKey(key string) tea.Cmd {
 	st := &m.envApproval
-	if st.open == nil || !m.envApprovalSettled() || m.ProcessingRemoteKeys || m.pressingTapeKeys {
+	if st.open == nil || m.ProcessingRemoteKeys || m.pressingTapeKeys {
 		return nil
 	}
 	switch key {
@@ -155,7 +149,7 @@ func (m *OS) EnvApprovalKey(key string) tea.Cmd {
 // Approve needs the whole file to have been on the screen.
 func (m *OS) EnvApprovalActivate(idx int) tea.Cmd {
 	st := &m.envApproval
-	if st.open == nil || st.busy || !m.envApprovalSettled() {
+	if st.open == nil {
 		return nil
 	}
 	st.selected = idx
@@ -220,7 +214,7 @@ var (
 func (m *OS) renderEnvApproval() (string, overlay.Geometry, []overlayRowHit) {
 	st := &m.envApproval
 	a := st.open
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindEnvApproval)
 	inner := max(min(envApprovalWidth, m.modalRoomWidth()-6), 30)
 
 	status := "It is not approved. New shells in its folder do not get its variables."
@@ -341,7 +335,10 @@ func (m *OS) renderEnvApproval() (string, overlay.Geometry, []overlayRowHit) {
 					bs |= token.Disabled
 				}
 			}
-			if st.selected == idx {
+			switch {
+			case pal.Wait:
+				bs |= token.Disabled
+			case st.selected == idx:
 				bs |= token.Focused
 			}
 			kit.ButtonKey(f, x, y, key, label, kind, bs)

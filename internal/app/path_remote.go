@@ -281,6 +281,7 @@ type farPathMsg struct {
 	exists bool
 	info   session.FileInfo
 	err    error
+	press  int
 }
 
 func (m *OS) farPathAct(host, p string, line int, act pathAct) tea.Cmd {
@@ -298,9 +299,9 @@ func (m *OS) farPathAct(host, p string, line int, act pathAct) tea.Cmd {
 			return nil
 		}
 	}
-	call := m.verbOnHostCallerFor(nil, farPathStatTimeout)
+	call, press := m.verbOnHostCallerFor(nil, farPathStatTimeout), m.dialogKeys.presses
 	return func() tea.Msg {
-		msg := farPathMsg{act: act, host: host, path: p, line: line}
+		msg := farPathMsg{act: act, host: host, path: p, line: line, press: press}
 		raw, err := call(host, "file-stat", map[string]any{"path": p})
 		if err != nil {
 			msg.err = err
@@ -320,6 +321,7 @@ func (m *OS) farPathAct(host, p string, line int, act pathAct) tea.Cmd {
 }
 
 func (m *OS) handleFarPath(msg farPathMsg) tea.Cmd {
+	m.dialogKeys.asked = msg.press
 	name := printableTitle(path.Base(msg.path))
 	host := sanitizeLinkText(msg.host)
 	d := m.Settings.NotificationDuration

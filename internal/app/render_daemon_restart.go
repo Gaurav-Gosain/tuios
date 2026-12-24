@@ -15,7 +15,7 @@ const overlayKindRestart = "restartdaemon"
 const restartInnerWidth = 66
 
 func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindRestart)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(restartInnerWidth, m.modalRoomWidth())
 	r := &m.restart

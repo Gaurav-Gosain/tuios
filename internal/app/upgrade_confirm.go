@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image/color"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -20,16 +19,14 @@ const overlayKindUpgradeConfirm = "upgradeconfirm"
 
 const upgradeConfirmWidth = 66
 
-const upgradeConfirmSettle = 500 * time.Millisecond
-
 var upgradeConfirmRows = []string{"No", "Yes"}
 
 type upgradeConfirmState struct {
 	open     *session.AttentionItem
 	selected int
-	openedAt time.Time
 	sent     bool
 	pager    askPager
+	hidden   string
 }
 
 // UpgradeConfirmOpen reports whether the dialog owns the keyboard.
@@ -38,14 +35,14 @@ func (m *OS) UpgradeConfirmOpen() bool { return m.upgradeConfirm.open != nil }
 func (m *OS) syncUpgradeConfirm() {
 	st := &m.upgradeConfirm
 	if st.open != nil && m.inboxIndex(st.open.ID) < 0 {
-		*st = upgradeConfirmState{}
+		*st = upgradeConfirmState{hidden: st.hidden}
 	}
 	if st.open != nil || m.AttachedHost != "" || m.DaemonClient == nil || !m.DaemonClient.UpgradeDialog || m.DaemonClient.HumanNonce() == "" {
 		return
 	}
 	for _, it := range m.Inbox.Items {
-		if (it.Upgrade != nil || (it.Plugin != nil && m.DaemonClient.PluginDialog)) && it.Host == "" && it.RequestID != "" {
-			*st = upgradeConfirmState{open: &it, openedAt: time.Now()}
+		if (it.Upgrade != nil || (it.Plugin != nil && m.DaemonClient.PluginDialog)) && it.Host == "" && it.RequestID != "" && it.RequestID != st.hidden {
+			*st = upgradeConfirmState{open: &it, hidden: st.hidden}
 			return
 		}
 	}
@@ -54,7 +51,7 @@ func (m *OS) syncUpgradeConfirm() {
 // UpgradeConfirmKey handles a key while the dialog is open.
 func (m *OS) UpgradeConfirmKey(key string) tea.Cmd {
 	st := &m.upgradeConfirm
-	if st.open == nil || m.ProcessingRemoteKeys || m.pressingTapeKeys || time.Since(st.openedAt) < upgradeConfirmSettle {
+	if st.open == nil || m.ProcessingRemoteKeys || m.pressingTapeKeys {
 		return nil
 	}
 	switch key {
@@ -87,9 +84,6 @@ func (m *OS) UpgradeConfirmKey(key string) tea.Cmd {
 
 func (m *OS) upgradeConfirmAnswer(idx int) tea.Cmd {
 	st := &m.upgradeConfirm
-	if st.sent {
-		return nil
-	}
 	st.sent, st.selected = true, idx
 	return m.inboxAnswerAskCmd(*st.open, upgradeConfirmRows[idx], map[string]any{"upgrade_dialog": true})
 }
@@ -100,7 +94,7 @@ func (m *OS) renderUpgradeConfirm() (string, overlay.Geometry, []overlayRowHit) 
 	if it.Plugin != nil {
 		return m.renderPluginConfirm()
 	}
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindUpgradeConfirm)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(upgradeConfirmWidth, m.modalRoomWidth())
 	inner := max(width-2, 1)
@@ -152,7 +146,7 @@ func (m *OS) renderConfirm(title string, pinned, details []string, width int, pa
 func (m *OS) renderPluginConfirm() (string, overlay.Geometry, []overlayRowHit) {
 	it := m.upgradeConfirm.open
 	a := it.Plugin
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindUpgradeConfirm)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(pluginApprovalWidth, m.modalRoomWidth())
 	inner := max(width-2, 1)

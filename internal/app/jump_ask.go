@@ -22,7 +22,6 @@ const (
 	jumpAskQuiet   = 3 * time.Second
 	jumpAskTimeout = 10 * time.Second
 	jumpAskNameMax = 256
-	jumpAskSettle  = pluginApprovalSettle
 	jumpAskExpiry  = 2 * time.Minute
 	jumpNameMin    = 8
 )
@@ -38,7 +37,6 @@ type jumpAsk struct {
 	from, host, session, pane string
 	paneName                  string
 	selected                  int
-	quietFrom                 time.Time
 }
 
 type jumpExpiredMsg struct{ gen uint64 }
@@ -68,6 +66,7 @@ func (m *OS) JumpAskOnTop() bool {
 // calls it.
 func (m *OS) OpenJumpAskForTest(host, session string) {
 	m.jumpAsk = jumpAsk{open: true, from: m.attachedMachine(), host: host, session: session}
+	m.SettleDialogForTest()
 }
 
 // CloseJumpAsk closes the dialog. The view stays as it is.
@@ -182,10 +181,6 @@ func jumpPlace(host string) string {
 	return printableTitle(host)
 }
 
-func (m *OS) jumpAskSettled() bool {
-	return pluginApprovalNow().Sub(m.jumpAsk.quietFrom) >= jumpAskSettle
-}
-
 func (m *OS) applyJumpExpired(msg jumpExpiredMsg) {
 	if msg.gen != m.jumpAskGen || !m.jumpAsk.open || m.jumpAsk.busy {
 		return
@@ -210,7 +205,7 @@ func (m *OS) applyJumpChecked(msg jumpCheckedMsg) tea.Cmd {
 		a.paneName = shortPaneID(a.pane)
 	}
 	if !msg.yes {
-		a.open, a.selected, a.quietFrom = true, jumpAskRowStay, pluginApprovalNow()
+		a.open, a.selected = true, jumpAskRowStay
 		m.MarkAllDirty()
 		gen := m.jumpAskGen
 		return tea.Tick(jumpAskExpiry, func(time.Time) tea.Msg { return jumpExpiredMsg{gen: gen} })
@@ -262,7 +257,7 @@ func shortPaneID(id string) string {
 
 // JumpAskSelect puts the cursor on a row, as a hover does.
 func (m *OS) JumpAskSelect(idx int) {
-	if idx >= 0 && idx < jumpAskRows && m.jumpAskSettled() && !m.jumpAsk.busy {
+	if idx >= 0 && idx < jumpAskRows {
 		m.jumpAsk.selected = idx
 	}
 }
@@ -270,16 +265,11 @@ func (m *OS) JumpAskSelect(idx int) {
 // JumpAskKey handles a key while the dialog is open. A key that a tape or the
 // other machine sends does nothing, so only the person answers.
 //
-// The question can open while the person types in a pane. So it takes no key
-// until the keyboard was quiet for jumpAskSettle, no letter moves the cursor,
-// and a letter puts the cursor back on Stay here and starts the wait again.
+// The question can open while the person types in a pane. So no letter moves the
+// cursor, and a letter puts it back on Stay here.
 func (m *OS) JumpAskKey(key string) tea.Cmd {
 	a := &m.jumpAsk
 	if !a.open || m.ProcessingRemoteKeys || m.pressingTapeKeys {
-		return nil
-	}
-	if !m.jumpAskSettled() {
-		a.quietFrom = pluginApprovalNow()
 		return nil
 	}
 	switch key {
@@ -292,7 +282,7 @@ func (m *OS) JumpAskKey(key string) tea.Cmd {
 	case "enter":
 		return m.JumpAskActivate(a.selected)
 	default:
-		a.selected, a.quietFrom = jumpAskRowStay, pluginApprovalNow()
+		a.selected = jumpAskRowStay
 	}
 	return nil
 }
@@ -300,7 +290,7 @@ func (m *OS) JumpAskKey(key string) tea.Cmd {
 // JumpAskActivate answers with row idx, from enter or a click. A yes reads the
 // target once more before the client goes there. The dialog stays until then.
 func (m *OS) JumpAskActivate(idx int) tea.Cmd {
-	if !m.jumpAsk.open || m.jumpAsk.busy || !m.jumpAskSettled() {
+	if !m.jumpAsk.open {
 		return nil
 	}
 	if idx != jumpAskRowGo {
@@ -320,7 +310,7 @@ func jumpWhere(name, host string, room int) string {
 func (m *OS) renderJumpAsk() (string, overlay.Geometry, []overlayRowHit) {
 	const goTo = "Go to "
 	a := &m.jumpAsk
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindJumpAsk)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(jumpAskWidth, m.modalRoomWidth())
 	name, host := printableTitle(a.session), jumpPlace(a.host)

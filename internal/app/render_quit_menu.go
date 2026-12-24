@@ -9,7 +9,7 @@ import (
 const quitMenuInnerWidth = 38
 
 func (m *OS) renderQuitMenu() (string, overlay.Geometry, []overlayRowHit) {
-	pal := m.overlayUI()
+	pal := m.dialogUI(dialogKindQuit)
 	width := overlay.DialogFitWidth(quitMenuInnerWidth, m.modalRoomWidth())
 	title := "Quit TUIOS"
 	if m.IsDaemonSession && m.SessionName != "" {

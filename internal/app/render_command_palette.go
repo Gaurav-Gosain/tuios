@@ -172,7 +172,7 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 	filtered := m.filteredPaletteItems()
 	grouped := paletteGrouped(m.paletteList.Query.String()) && !m.fileSearch && m.prompt.req == nil
 
-	pal := m.overlayUI()
+	pal := m.dialogUI(dialogKindPrompt)
 	bg := pal.Surface
 
 	width, visible, hints := m.paletteLayout()
@@ -216,7 +216,7 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		return m.renderKitPalette(filtered, grouped, width, visible, hints, count, title, m.paletteEmpty(), pal)
 	}
 	before, at, after := m.paletteList.Query.Parts()
-	fd := &kitpanel.Field{Before: before, At: at, After: after, Count: count}
+	fd := &kitpanel.Field{Before: before, At: at, After: after, Count: count, Idle: pal.Wait}
 	req := m.prompt.req
 	if req != nil {
 		title = promptPanelTitle(req)
@@ -246,7 +246,7 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 					listLines = append(listLines, headerStyle.Render(overlay.Truncate(l.header, width)))
 					continue
 				}
-				st := chromekit.RowState{Cursor: l.item == m.paletteList.Cursor, Focused: true}
+				st := chromekit.RowState{Cursor: l.item == m.paletteList.Cursor && !pal.Wait, Focused: true}
 				listLines = append(listLines, pal.Row(paletteRow(filtered[l.item], st.Cursor, pal, width, metaW), width, st, bg))
 			}
 		}
@@ -304,7 +304,10 @@ func (m *OS) paletteEmpty() string {
 func paletteRow(item CommandPaletteItem, selected bool, pal chromekit.Palette, width, metaW int) string {
 	bg := pal.Ground(chromekit.RowState{Cursor: selected, Focused: true}, pal.Surface)
 	nameColor := pal.FgDim
-	if selected {
+	switch {
+	case pal.Wait:
+		nameColor = pal.FgMute
+	case selected:
 		nameColor = pal.Fg
 	}
 

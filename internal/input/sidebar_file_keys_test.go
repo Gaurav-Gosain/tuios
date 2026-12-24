@@ -117,6 +117,7 @@ func TestEnterOnTheDialogAsItOpensRunsNothing(t *testing.T) {
 	o := filesRailOS(t, dir, "report.txt")
 
 	o, _ = HandleKeyPress(press("d"), o)
+	o.SettleDialogForTest()
 	o, cmd := HandleKeyPress(pressEnter(), o)
 	if cmd != nil {
 		t.Fatal("enter on an untouched dialog produced a command")
@@ -216,6 +217,7 @@ func TestEscapeLeavesTheDialogAndKeepsTheRail(t *testing.T) {
 	o := filesRailOS(t, dir, "report.txt")
 
 	o, _ = HandleKeyPress(press("d"), o)
+	o.SettleDialogForTest()
 	o, _ = HandleKeyPress(press("esc"), o)
 	if o.FilePromptOpen() {
 		t.Error("escape left the dialog up")

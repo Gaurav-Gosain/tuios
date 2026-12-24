@@ -577,8 +577,9 @@ When you attach, tuios asks in a dialog:
 - **Not now** closes the dialog. The plugin keeps waiting. Enter and esc
   start on Not now.
 
-The dialog ignores keys and clicks for half a second after it opens, so
-what you were typing into a pane answers nothing.
+The dialog takes no key and no click until you stop typing for half a second.
+The answers are dim during that time. What you were typing into a pane answers
+nothing.
 
 `tuios plugins approve ID` asks the same question in a terminal, and
 `--deny` denies. Before it writes an answer, it asks each tuios daemon

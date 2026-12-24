@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -35,7 +34,6 @@ type pluginApprovalState struct {
 	selected  int
 	typed     string
 	denyArmed bool
-	openedAt  time.Time
 	err       string
 	busy      bool
 	pager     askPager
@@ -82,7 +80,6 @@ func (m *OS) openNextPluginAsk() {
 		if a := st.asks[i]; !st.seen[pluginAskKey(a)] {
 			st.seen[pluginAskKey(a)] = true
 			st.open, st.selected, st.typed, st.err, st.busy = &a, pluginRowLater, "", "", false
-			st.openedAt = pluginApprovalNow()
 			st.denyArmed = false
 			return
 		}
@@ -95,14 +92,6 @@ func (m *OS) ClosePluginApproval() {
 	m.openNextPluginAsk()
 }
 
-const pluginApprovalSettle = 500 * time.Millisecond
-
-var pluginApprovalNow = time.Now
-
-func (m *OS) pluginApprovalSettled() bool {
-	return pluginApprovalNow().Sub(m.pluginApproval.openedAt) >= pluginApprovalSettle
-}
-
 func pluginApprovalWord(a *session.PluginApprovalAsk) string {
 	if pluginAskAdmin(a) {
 		return "admin"
@@ -112,7 +101,7 @@ func pluginApprovalWord(a *session.PluginApprovalAsk) string {
 
 // PluginApprovalSelect puts the cursor on an answer row, as a hover does.
 func (m *OS) PluginApprovalSelect(idx int) {
-	if idx >= 0 && idx < len(pluginApprovalRows) && m.pluginApprovalSettled() {
+	if idx >= 0 && idx < len(pluginApprovalRows) {
 		m.pluginApproval.selected = idx
 	}
 }
@@ -124,7 +113,7 @@ func (m *OS) PluginApprovalSelect(idx int) {
 // as Tab and Enter or Up, Up and Enter, cannot. The cursor does not wrap.
 func (m *OS) PluginApprovalKey(key, text string) tea.Cmd {
 	st := &m.pluginApproval
-	if st.open == nil || !m.pluginApprovalSettled() || m.ProcessingRemoteKeys || m.pressingTapeKeys {
+	if st.open == nil || m.ProcessingRemoteKeys || m.pressingTapeKeys {
 		return nil
 	}
 	if key != "enter" {
@@ -175,7 +164,7 @@ func (m *OS) PluginApprovalKey(key, text string) tea.Cmd {
 // asks for the typed word.
 func (m *OS) PluginApprovalActivate(idx int) tea.Cmd {
 	st := &m.pluginApproval
-	if st.open == nil || st.busy || !m.pluginApprovalSettled() {
+	if st.open == nil {
 		return nil
 	}
 	if idx != pluginRowDeny {
@@ -205,7 +194,7 @@ func (m *OS) pluginApprovalChoose(idx int) tea.Cmd {
 
 func (m *OS) pluginApprovalAnswer(allow bool) tea.Cmd {
 	st := &m.pluginApproval
-	if st.open == nil || st.busy {
+	if st.open == nil {
 		return nil
 	}
 	admin := allow && pluginAskAdmin(st.open)
@@ -243,7 +232,7 @@ const pluginApprovalMaxRuns = 4
 func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) {
 	st := &m.pluginApproval
 	a := st.open
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindPluginApproval)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(pluginApprovalWidth, m.modalRoomWidth())
 	inner := max(width-2, 1)
@@ -269,7 +258,7 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 			overlay.Style(bg).Render(" ")+
 				overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.FieldSigil())+
 				overlay.Style(bg).Foreground(pal.Fg).Render(typed)+
-				overlay.Cursor(" ", bg, pal.Fg)+
+				fieldCaret(pal)+
 				overlay.Style(bg).Foreground(pal.FgMute).Render(overlay.Truncate(empty, max(width-5, 1))), width, bg)
 	}
 	note, ink := "Not now leaves it off. You can answer later with tuios plugins approve.", pal.FgMute

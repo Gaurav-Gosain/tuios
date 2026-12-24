@@ -85,6 +85,10 @@ type Palette struct {
 	// because the host asked for framed panels (see SetFramePanels).
 	Framed bool
 
+	// Wait says the dialog takes no answer yet, so its answers draw dim and with
+	// no cursor. Derive leaves it alone: it is the host's, set per dialog.
+	Wait bool
+
 	// Frame is the ink of a dialog's or a framed panel's frame line, for a host
 	// that draws its overlays' frames like its own window borders. Nil keeps
 	// FgMute on a dialog and Edge on a panel. Derive leaves it alone: it is the

@@ -17,6 +17,9 @@ type dialogKeysOS struct {
 	calls []string
 	wait  func(time.Duration)
 	cmds  []tea.Cmd
+
+	by     string
+	press1 int
 }
 
 func newDialogKeysOS(t *testing.T) *dialogKeysOS {
@@ -121,20 +124,23 @@ func TestDoubleEscapeClosesTwoLevels(t *testing.T) {
 	for name, b := range below {
 		d := newDialogKeysOS(t)
 		b.open(d.OS)
+		d.Update(tea.FocusMsg{})
 		d.openJump()
 		d.press(tea.KeyEscape)
 		if d.JumpAskOpen() || !b.up(d.OS) {
 			t.Fatalf("%s: one Escape did not close the question alone", name)
 		}
+		d.wait(150 * time.Millisecond)
 		d.press(tea.KeyEscape)
 		if b.up(d.OS) {
 			t.Errorf("%s: a fast second Escape did not close it", name)
 		}
-		if d.DialogTakesKey("esc") {
+		d.wait(150 * time.Millisecond)
+		if d.DialogTakesKey("esc", false) {
 			t.Errorf("%s: a fast third Escape goes to the pane", name)
 		}
 		d.wait(time.Second)
-		if !d.DialogTakesKey("esc") {
+		if !d.DialogTakesKey("esc", false) {
 			t.Errorf("%s: Escape after a pause does not go to the pane", name)
 		}
 	}
@@ -216,6 +222,7 @@ func TestDoubleEnterSendsNothing(t *testing.T) {
 	if !d.CopyDialogOpen() {
 		t.Fatal("the question about the folder is not on the screen")
 	}
+	d.wait(time.Second)
 	d.press('x', tea.KeyEnter)
 	d.answer()
 	if len(d.calls) == 0 {
@@ -247,6 +254,7 @@ func TestDoubleEnterDoesNotDeny(t *testing.T) {
 func TestDoubleEscapeKeepsTheSecretAway(t *testing.T) {
 	d := newDialogKeysOS(t)
 	d.askpass = askpassState{open: &session.AttentionItem{ID: "a", RequestID: "r", Window: "w1", Secret: &session.SecretAsk{Kind: "password"}}}
+	d.SettleDialogForTest()
 	d.press(tea.KeyEscape, tea.KeyEscape)
 	if d.askpass.holdPane != "w1" || !d.askpass.holdUntil.After(time.Now()) {
 		t.Errorf("the hold is %q until %v", d.askpass.holdPane, d.askpass.holdUntil)
@@ -263,6 +271,7 @@ func TestEveryDialogIgnoresTheEnterThatOpenedIt(t *testing.T) {
 		d := newDialogKeysOS(t)
 		d.SessionName = "work"
 		c.open(d.OS)
+		d.dialogKeys = dialogKeys{}
 		before := d.openOverlayKinds()
 		renaming := d.Renaming()
 		d.Update(tea.BlurMsg{})

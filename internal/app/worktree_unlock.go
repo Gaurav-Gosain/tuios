@@ -27,8 +27,9 @@ type worktreeUnlockState struct {
 }
 
 type worktreeUnlockedMsg struct {
-	Path string
-	Err  error
+	Session string
+	Path    string
+	Err     error
 }
 
 // WorktreeUnlockOpen reports whether the dialog owns the keyboard.
@@ -65,7 +66,7 @@ func (m *OS) closeWorktreeUnlock() { m.worktreeUnlock = worktreeUnlockState{} }
 // Yes, any other key back to No, and Enter chooses.
 func (m *OS) WorktreeUnlockKey(key string) tea.Cmd {
 	st := &m.worktreeUnlock
-	if !st.open || st.sent {
+	if !st.open {
 		return nil
 	}
 	switch key {
@@ -93,18 +94,21 @@ func (m *OS) worktreeUnlockAnswer(idx int) tea.Cmd {
 	}
 	st.sent = true
 	dial := m.verbDialer()
-	params := map[string]any{"session": st.session, "force": !st.stale}
+	name := st.session
+	params := map[string]any{"session": name, "force": !st.stale}
 	return func() tea.Msg {
 		var res struct {
 			Path string `json:"path"`
 		}
 		err := callWorktreeVerb(dial, "unlock-worktree", "unlock the worktree", params, 60*time.Second, &res)
-		return worktreeUnlockedMsg{Path: res.Path, Err: err}
+		return worktreeUnlockedMsg{Session: name, Path: res.Path, Err: err}
 	}
 }
 
 func (m *OS) handleWorktreeUnlocked(msg worktreeUnlockedMsg) {
-	m.closeWorktreeUnlock()
+	if m.worktreeUnlock.sent && m.worktreeUnlock.session == msg.Session {
+		m.closeWorktreeUnlock()
+	}
 	if msg.Err != nil {
 		m.ShowNotification(msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
 		return
@@ -114,7 +118,7 @@ func (m *OS) handleWorktreeUnlocked(msg worktreeUnlockedMsg) {
 
 func (m *OS) renderWorktreeUnlock() (string, overlay.Geometry, []overlayRowHit) {
 	st := &m.worktreeUnlock
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindWorktreeUnlock)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(worktreeUnlockWidth, m.modalRoomWidth())
 	inner := max(width-2, 1)

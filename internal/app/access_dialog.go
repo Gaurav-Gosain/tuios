@@ -28,7 +28,6 @@ const (
 	accessNoticeWide  = 120
 	accessNoticeRoom  = config.NotificationMaxWidth - notifChromeWidth - 10
 	accessNoteRows    = 26
-	accessSettle      = 500 * time.Millisecond
 )
 
 type accessState struct {
@@ -37,7 +36,7 @@ type accessState struct {
 	listNav  listnav.State
 	item     session.AttentionItem
 	selected int
-	readyAt  time.Time
+	asked    int
 	sent     bool
 	pager    askPager
 
@@ -52,7 +51,7 @@ func (m *OS) AccessOpen() bool { return m.access.open }
 // Inbox.
 func (m *OS) CloseAccess() {
 	st := &m.access
-	*st = accessState{noticed: st.noticed, seen: st.seen}
+	*st = accessState{noticed: st.noticed, seen: st.seen, asked: st.asked}
 }
 
 func isAccessNotice(t *NotifTarget) bool { return t != nil && t.Access }
@@ -99,13 +98,12 @@ func (m *OS) OpenAccess(id string) {
 func (m *OS) showAccessItem(it session.AttentionItem, fromList bool) {
 	st := &m.access
 	st.open, st.list, st.item, st.selected, st.sent, st.pager = true, fromList, it, 0, false, askPager{}
-	st.readyAt = time.Now().Add(accessSettle)
+	st.asked++
 }
 
 func (m *OS) showAccessList() {
 	st := &m.access
 	st.open, st.list, st.item, st.sent = true, true, session.AttentionItem{}, false
-	st.readyAt = time.Now().Add(accessSettle)
 }
 
 func (m *OS) syncAccess() {
@@ -230,7 +228,7 @@ func (m *OS) accessRowCount() int {
 }
 
 func (m *OS) accessTakesInput() bool {
-	return m.access.open && !m.access.sent && !m.notThePersonsKey() && !time.Now().Before(m.access.readyAt)
+	return m.access.open && !m.notThePersonsKey()
 }
 
 // AccessKey handles a key while the dialog is open. Down and Up move, Enter
@@ -334,7 +332,7 @@ func (m *OS) AccessActivate(idx int) tea.Cmd {
 }
 
 func (m *OS) accessAnswered(msg InboxAskAnsweredMsg) {
-	if m.access.sent && (msg.Err != nil || !msg.Applied) {
+	if m.access.sent && msg.Request == m.access.item.RequestID && (msg.Err != nil || !msg.Applied) {
 		m.access.sent, m.access.selected = false, 0
 	}
 }
@@ -345,7 +343,7 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 		return m.renderAccessList()
 	}
 	it := st.item
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindAccess)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(accessDialogWidth, m.modalRoomWidth())
 	inner := max(width-2, 1)
@@ -435,7 +433,7 @@ func (m *OS) renderAccessList() (string, overlay.Geometry, []overlayRowHit) {
 	st := &m.access
 	asks := m.accessAsks()
 	st.listNav.Fit(len(asks), accessListRows)
-	pal := m.overlayUI()
+	pal := m.dialogUI(overlayKindAccess)
 	width := overlay.DialogFitWidth(accessDialogWidth, m.modalRoomWidth())
 	body := []string{
 		dialogTitleLine(strconv.Itoa(len(asks))+" requests for access", max(width-2, 1), width, pal.Fg, pal.Canvas),

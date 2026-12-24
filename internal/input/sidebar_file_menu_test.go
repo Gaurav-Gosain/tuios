@@ -131,6 +131,7 @@ func TestMenuDeleteGoesThroughTheDialog(t *testing.T) {
 		t.Fatalf("the file went without an answer: %v", err)
 	}
 
+	o.SettleDialogForTest()
 	o, _ = HandleKeyPress(pressEnter(), o)
 	if o.FileConfirmOpen() {
 		t.Error("enter left the confirmation up")
@@ -161,6 +162,7 @@ func TestMenuDeleteDestroysTheRowThatWasClicked(t *testing.T) {
 		t.Fatal("the permanent delete raised no confirmation")
 	}
 
+	o.SettleDialogForTest()
 	o, _ = HandleKeyPress(tea.KeyPressMsg{Code: tea.KeyDown}, o)
 	o, cmd = HandleKeyPress(pressEnter(), o)
 	runCmd(o, cmd)

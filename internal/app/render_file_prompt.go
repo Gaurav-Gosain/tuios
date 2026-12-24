@@ -33,7 +33,7 @@ func (m *OS) renderFileDialog() (string, overlay.Geometry, []overlayRowHit) {
 }
 
 func (m *OS) renderFileNamePrompt() (string, overlay.Geometry, []overlayRowHit) {
-	pal := m.overlayUI()
+	pal := m.dialogUI(dialogKindFile)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(fileDialogWidth, m.modalRoomWidth())
 
@@ -84,7 +84,7 @@ func (m *OS) filePromptNote() string {
 }
 
 func (m *OS) renderFileConfirm() (string, overlay.Geometry, []overlayRowHit) {
-	pal := m.overlayUI()
+	pal := m.dialogUI(dialogKindFile)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(fileDialogWidth, m.modalRoomWidth())
 	m.filePrompt.List.Cursor = clampInt(m.filePrompt.List.Cursor, 0, fileConfirmRowCount-1)

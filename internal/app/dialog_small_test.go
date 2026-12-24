@@ -37,7 +37,7 @@ func TestAPluginChangeCanBeReadInASmallWindow(t *testing.T) {
 		m.SetInboxVerbCaller(func(string, map[string]any, time.Duration) (json.RawMessage, error) {
 			return json.RawMessage(`{"applied":true}`), nil
 		}, func() string { return "nonce" })
-		m.upgradeConfirm = upgradeConfirmState{open: &it, openedAt: time.Now().Add(-time.Minute)}
+		m.upgradeConfirm = upgradeConfirmState{open: &it}
 		first, seen := smallScreen(m), ""
 		for range 60 {
 			seen += squashedDialog(smallScreen(m))

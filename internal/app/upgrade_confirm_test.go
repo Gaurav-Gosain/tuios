@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -31,7 +30,7 @@ func TestTheConfirmDialogAlwaysShowsItsAnswers(t *testing.T) {
 	}}
 	m := inboxOS(t, zeroSettle())
 	m.Width, m.Height = 80, 24
-	m.upgradeConfirm = upgradeConfirmState{open: &it, openedAt: time.Now().Add(-time.Minute)}
+	m.upgradeConfirm = upgradeConfirmState{open: &it}
 	screen := func() string {
 		t.Helper()
 		out, _, _ := m.renderUpgradeConfirm()

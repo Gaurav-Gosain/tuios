@@ -222,7 +222,6 @@ func TestPluginApprovalScrolls(t *testing.T) {
 			continue
 		}
 		m, before := dialogScreen(t, 40, 12, c)
-		m.pluginApproval.openedAt = time.Time{}
 		m.PluginApprovalKey("pgdown", "")
 		m.MarkAllDirty()
 		after := strings.Split(ansi.Strip(string(m.composeView())), "\n")

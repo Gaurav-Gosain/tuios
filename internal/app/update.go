@@ -844,6 +844,15 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	m.machineSheetAfter()
 	m.syncAskpass()
+	m.noteDialog()
+	if _, ok := msg.(dialogQuietMsg); ok {
+		m.dialogKeys.ticking = false
+		m.renderSkipped = false
+		m.MarkAllDirty()
+	}
+	if dc := m.dialogQuietCmd(); dc != nil {
+		cmd = tea.Batch(cmd, dc)
+	}
 	if qc := m.quickLookPicture(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
 	}
@@ -1789,6 +1798,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.portStopped(msg)
 
 	case windowLinkListedMsg:
+		m.dialogKeys.asked = msg.press
 		cmd := m.followWindowLink(msg.target, msg.rawURL, msg.sessions)
 		if m.IsDaemonSession {
 			m.SyncStateToDaemon()
