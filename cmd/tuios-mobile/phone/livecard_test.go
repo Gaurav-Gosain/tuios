@@ -24,14 +24,17 @@ func TestLiveCardWords(t *testing.T) {
 	}
 	api, docs := agent("api", dc.AgentWorking, "Runs go test.\nsecond line", at(10, 42)), agent("docs", dc.AgentNeedsInput, "Which port?", at(10, 50))
 	ui, db := agent("ui", dc.AgentIdle, "", at(11, 1)), agent("db", dc.AgentErrored, "", at(11, 2))
+	remote := agent("docs", dc.AgentWorking, "", at(9, 0))
+	remote.Host = "elsewhere"
 	for name, tc := range map[string]struct {
 		got                      LiveCard
 		title, body, short, chip string
 		open                     string
 	}{
-		"one at work":    {card(true, api), "api is working", "Runs go test\nweb on studio", "web on studio", "1 busy", "api"},
-		"one that asks":  {card(true, docs), "docs needs you", "web on studio", "web on studio", "Asks", "docs"},
-		"one that ended": {card(true, ui), "ui finished", "web on studio", "web on studio", "Done", "ui"},
+		"one at work":         {card(true, api), "api is working", "Runs go test\nweb on studio", "web on studio", "1 busy", "api"},
+		"one of another host": {card(true, api, remote), "api is working", "Runs go test\nweb on studio", "web on studio", "1 busy", "api"},
+		"one that asks":       {card(true, docs), "docs needs you", "web on studio", "web on studio", "Asks", "docs"},
+		"one that ended":      {card(true, ui), "ui finished", "web on studio", "web on studio", "Done", "ui"},
 		"four": {card(true, api, ui, db, docs), "1 agent needs you, 1 is working",
 			"docs: Needs you\napi: Runs go test, working since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01",
 			"docs: Needs you\napi: Working since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01", "Asks", "docs"},

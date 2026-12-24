@@ -104,6 +104,12 @@ func (r *followRig) quiet(what string) {
 	r.want(what)
 }
 
+func (r *followRig) holds() bool {
+	r.f.mu.Lock()
+	defer r.f.mu.Unlock()
+	return r.held
+}
+
 func follows(t *testing.T) *followRig {
 	t.Helper()
 	r := &followRig{t: t, m: phone.Machine{Name: "studio", State: appui.State{Up: true}}}
@@ -127,15 +133,15 @@ func TestTheCardFollowsWhatThePersonSaw(t *testing.T) {
 	r.quiet("the app is on the screen")
 	r.f.setAway(true)
 	r.want("the app goes away", "start")
-	if !r.held || r.card.Title != "api is working" || r.card.Body != "Runs go test\nweb on studio" || r.card.Short != "web on studio" {
-		t.Fatalf("held %v, card %+v", r.held, r.card)
+	if !r.holds() || r.card.Title != "api is working" || r.card.Body != "Runs go test\nweb on studio" || r.card.Short != "web on studio" {
+		t.Fatalf("held %v, card %+v", r.holds(), r.card)
 	}
 	if k := r.f.opens(); k.Window != "api" {
 		t.Fatalf("a touch opens %+v", k)
 	}
 	r.f.setAway(false)
 	r.want("back on the screen", "end")
-	if r.held {
+	if r.holds() {
 		t.Fatal("the link does not sleep")
 	}
 }
@@ -187,8 +193,8 @@ func TestTheCardEndsWithTheWork(t *testing.T) {
 	r.f.mu.Unlock()
 	r.agent("api", dc.AgentIdle, "")
 	r.want("the end", "update", "end with a card")
-	if r.held || r.card.Title != "api finished" {
-		t.Fatalf("held %v, card %+v", r.held, r.card)
+	if r.holds() || r.card.Title != "api finished" {
+		t.Fatalf("held %v, card %+v", r.holds(), r.card)
 	}
 }
 
@@ -213,7 +219,7 @@ func TestALostMachineEndsTheCard(t *testing.T) {
 	r.f.mu.Unlock()
 	r.f.sync()
 	r.want("lost for long", "end with a card")
-	if r.held {
+	if r.holds() {
 		t.Fatal("the link does not sleep")
 	}
 }
@@ -228,7 +234,7 @@ func TestWhenNoCardShows(t *testing.T) {
 	r.fail = errors.New("not allowed")
 	r.f.setAway(true)
 	r.want("the system refuses", "start")
-	if r.held {
+	if r.holds() {
 		t.Fatal("the link stays awake without a card")
 	}
 	r.agent("api", dc.AgentWorking, "next")
