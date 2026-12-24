@@ -126,6 +126,7 @@ func (a *App) choice(c *ui.Context, s *Style, label string, opts []string, cur i
 						s.Txt(c, o, appui.Font{Size: 14, Line: 18, Weight: 500}, clr).SingleLine()
 					})
 				})
+				s.press(b)
 				if b.Clicked() && i != cur {
 					set(i)
 					a.save()
@@ -159,6 +160,7 @@ func switchRow(c *ui.Context, s *Style, label, sub string, on bool) bool {
 			ui.Box(c).Absolute().Top(3).Left(knob).Size(22, 22).Radius(11).Background(ui.RGB(255, 255, 255))
 		})
 	})
+	s.press(row)
 	return row.Clicked()
 }
 
@@ -169,6 +171,7 @@ func (a *App) note(c *ui.Context, s *Style, text string) {
 func (a *App) hardwareShortcuts(c *ui.Context, s *Style) {
 	row := ui.Row(c.Key("hardware")).Padding(14, 16).AlignItems(ui.Center)
 	open := ui.Local(row, "expanded", func() bool { return false })
+	s.press(row)
 	if row.Clicked() {
 		*open = !*open
 	}

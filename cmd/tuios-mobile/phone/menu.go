@@ -9,11 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// menuItem is one choice of a menu. gap draws a line above it. tile puts it in
-// a strip with the tiles beside it, under its short name. dim shows an item that
-// has nothing to do yet: a tap says why. A stepper has less
-// and more, which keep the menu open, and shows value between them. reset
-// goes back to the automatic value, and auto is set while that is the value.
 type menuItem struct {
 	icon, label, short string
 	danger, gap, tile  bool
@@ -32,9 +27,6 @@ type stepper struct {
 	resetName          string
 }
 
-// menuSpec is a menu: its title, which a phone always shows and a tablet only
-// when titled is set, and its items. choice is set when one of them is the
-// current one.
 type menuSpec struct {
 	title  string
 	titled bool
@@ -55,8 +47,6 @@ const (
 	holdStep     = 120 * time.Millisecond
 )
 
-// menuButton is a button that opens a menu: beside the button on a tablet, and
-// as a bottom sheet on a phone. look dresses the button.
 func (a *App) menuButton(c *ui.Context, s *Style, key string, look func(b ui.Element), build func() menuSpec) ui.Element {
 	open := a.menu == key
 	m := ui.MenuBase(c.Key(key), &open)
@@ -65,8 +55,6 @@ func (a *App) menuButton(c *ui.Context, s *Style, key string, look func(b ui.Ele
 	return m.Trigger
 }
 
-// contextMenu gives target the same menu on a right click, where it was
-// clicked.
 func (a *App) contextMenu(c *ui.Context, s *Style, key string, target ui.Element, build func() menuSpec) {
 	open := a.menu == key
 	m := ui.ContextMenuBase(c, target, &open)
@@ -122,8 +110,6 @@ func (a *App) drawMenu(c *ui.Context, s *Style, m ui.MenuParts, key string, open
 	}
 }
 
-// menuRoom keeps the panel of a menu above the keyboard and the system bars. A
-// longer menu scrolls.
 func (a *App) menuRoom(c *ui.Context, m ui.MenuParts, panel ui.Element) {
 	_, h := c.Size()
 	top, _, bottom, _ := c.SafeArea()
@@ -144,7 +130,7 @@ func (a *App) menuItems(c *ui.Context, s *Style, m ui.MenuParts, spec menuSpec) 
 	for i := 0; i < len(spec.items); i++ {
 		it := spec.items[i]
 		if it.gap && i > 0 {
-			ui.Box(c.Key("gap-"+it.label)).Height(1).Margin(6, 14).Background(s.Line2).Shrink(0)
+			ui.Box(c.Key("gap-"+it.label)).Height(1).Margin(5, 14).Background(s.Line2).Shrink(0)
 		}
 		if it.tile {
 			end := i
@@ -254,7 +240,6 @@ func (a *App) menuStepper(c *ui.Context, s *Style, m ui.MenuParts, it menuItem) 
 	})
 }
 
-// repeats runs run on a tap of b, and again and again while a finger holds b.
 func (a *App) repeats(c *ui.Context, b ui.Element, key string, run func()) {
 	mine := a.holdKey == key
 	if b.Pressed() {
@@ -278,7 +263,6 @@ func (a *App) repeats(c *ui.Context, b ui.Element, key string, run func()) {
 	}
 }
 
-// menuRowHeight keeps the longest menu whole on a tablet on its side.
 func (a *App) menuRowHeight(c *ui.Context) float32 {
 	if a.wide(c) {
 		return menuRow - 4
@@ -288,8 +272,6 @@ func (a *App) menuRowHeight(c *ui.Context) float32 {
 
 func percent(v float32) string { return itoa(int(math.Round(float64(v)*100))) + "%" }
 
-// wide reports whether questions show as a card and menus beside their button,
-// as on a tablet, rather than as bottom sheets.
 func (a *App) wide(c *ui.Context) bool {
 	w, _ := c.Size()
 	return w >= wideWindow && !a.lay.Short

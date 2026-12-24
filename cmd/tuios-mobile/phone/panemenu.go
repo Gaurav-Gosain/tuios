@@ -100,7 +100,6 @@ func (a *App) fitItem(r Route) menuItem {
 	return it
 }
 
-// backWords names the screen that Back shows from the pane beside the list.
 func (a *App) backWords() string {
 	if n := len(a.stack); n > 1 {
 		switch a.stack[n-2].Kind {

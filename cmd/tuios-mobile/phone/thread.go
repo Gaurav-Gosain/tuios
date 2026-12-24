@@ -165,6 +165,7 @@ func (a *App) messageBox(c *ui.Context, s *Style, d *string, hint string, can bo
 		send := ui.ButtonBase(c.Key("send")).Size(48, 48).Radius(24).Background(bg).Center().Label("Send").Children(func() {
 			Icon(c, "arrow-up", 20, fg)
 		})
+		s.press(send)
 		if send.Clicked() && ready && (m == nil || m.busy == "" && !m.consent) && submit(*d) {
 			if m != nil {
 				m.notice = ""

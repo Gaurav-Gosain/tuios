@@ -126,6 +126,7 @@ func (a *App) workerBar(c *ui.Context, s *Style, r Route, l AgentList) {
 			})
 			Icon(c, "chevron-right", 16, s.Text3).Shrink(0)
 		})
+		s.press(head)
 		if head.Clicked() {
 			a.Open(r, false)
 			a.openOver(r, routeWorkers)

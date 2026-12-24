@@ -464,9 +464,6 @@ func askTitle(r Row, v *askView) string {
 
 func (a *App) askDetail(c *ui.Context, s *Style, r Row, v *askView) {
 	it := r.Item
-	if it == nil {
-		return
-	}
 	mono := func(text string) {
 		if strings.TrimSpace(text) == "" {
 			return
@@ -474,6 +471,12 @@ func (a *App) askDetail(c *ui.Context, s *Style, r Row, v *askView) {
 		ui.Box(c).Padding(14, 16).Radius(16).Background(s.Well).Children(func() {
 			s.Mono(c, strings.ReplaceAll(text, "\t", "    "), s.Type.Command, s.Text).Wrap().Selectable()
 		})
+	}
+	if it == nil {
+		if r.State == dc.AgentErrored {
+			mono(r.Line())
+		}
+		return
 	}
 	_, cmd := Decision(it)
 	switch {

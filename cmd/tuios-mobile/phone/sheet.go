@@ -6,9 +6,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// sheetSpec is a sheet: a card in the middle of the window on a tablet, and a
-// bottom sheet on a phone. pad is the padding of its sides, and 0 leaves the
-// sides to the body. A finger can pull the bottom sheet down.
 type sheetSpec struct {
 	key    string
 	width  float32
@@ -25,8 +22,6 @@ const (
 	pullClose  = 100
 )
 
-// sheetFrame draws the one frame that all questions, forms and file lists share.
-// body gets the width of the sheet.
 func (a *App) sheetFrame(c *ui.Context, s *Style, o sheetSpec, body func(sw float32)) {
 	ui.Overlay(c, func() {
 		w, h := c.Size()
@@ -72,8 +67,6 @@ func (a *App) sheetFrame(c *ui.Context, s *Style, o sheetSpec, body func(sw floa
 	})
 }
 
-// choices are the two buttons under a question: Cancel, and what the question
-// asks for.
 func (s *Style) choices(c *ui.Context, key, ok string, risky bool, cancel func()) bool {
 	done := false
 	ui.Row(c.Key(key+"-choices")).Gap(12).Shrink(0).Margin(4, 0, 0, 0).Children(func() {
@@ -93,7 +86,6 @@ func (s *Style) choices(c *ui.Context, key, ok string, risky bool, cancel func()
 	return done
 }
 
-// sheetTitle is the header of a sheet that has a button to close it.
 func (s *Style) sheetTitle(c *ui.Context, title, sub string, closeIt func()) {
 	ui.Row(c.Key("sheet-title")).Padding(0, 12, 8, 24).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Column(c).Grow(1).Basis(0).Children(func() {
@@ -108,8 +100,6 @@ func (s *Style) sheetTitle(c *ui.Context, title, sub string, closeIt func()) {
 	})
 }
 
-// sheetGap is the space between the grabber of a bottom sheet and its first
-// line. A card has no grabber.
 func (a *App) sheetGap(c *ui.Context) float32 {
 	if a.wide(c) {
 		return 0

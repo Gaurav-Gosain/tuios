@@ -136,6 +136,7 @@ func (a *App) searchBar(c *ui.Context, s *Style, hint string) {
 				clr := ui.ButtonBase(c.Key("clear")).Size(48, 48).Radius(24).Center().Label("Clear the search").Children(func() {
 					Icon(c, "x", 16, s.Text2)
 				})
+				s.press(clr)
 				if clr.Clicked() {
 					a.query, a.focusSearch = "", true
 				}
@@ -238,6 +239,7 @@ func (a *App) quickAnswers(c *ui.Context, s *Style, r Row, v *askView, armed, wi
 		if wide && !tall {
 			b.Grow(1).Basis(0)
 		}
+		s.press(b)
 		if b.Clicked() && !off {
 			run()
 		}
@@ -305,53 +307,41 @@ func (a *App) rows(c *ui.Context, s *Style, label string, rows []Row) {
 		return
 	}
 	s.Section(c, label, len(rows))
-	for _, r := range rows {
-		a.row(c, s, r)
+	for i, r := range rows {
+		a.row(c, s, r, i == len(rows)-1 || a.rowOpen(rows[i+1]))
 	}
 }
 
-func (a *App) row(c *ui.Context, s *Style, r Row) {
+func (a *App) rowOpen(r Row) bool {
+	t := a.top()
+	return t != nil && a.lay.Regions > 1 && t.Machine == r.Machine && t.Window != "" && t.Window == r.Window() && t.Session == r.Session()
+}
+
+func (a *App) row(c *ui.Context, s *Style, r Row, last bool) {
 	working := r.State == dc.AgentWorking && r.Item == nil
 	age := Age(a.now(), r.Since, working)
-	sel := false
-	if t := a.top(); t != nil && a.lay.Regions > 1 && t.Machine == r.Machine && t.Window != "" && t.Window == r.Window() && t.Session == r.Session() {
-		sel = true
-	}
 	dot := s.StateColor(r.State, r.Item)
 	if r.Item != nil && r.Item.SnoozedUntil != 0 {
 		dot = nil
 	}
-	el := ui.Row(c.Key("row-"+r.Key())).Gap(12).Padding(12, 0, 0, 0).AlignItems(ui.Start).Children(func() {
-		s.Tile(c, r.Harness(), appui.PhoneTile, dot, s.Ground)
-		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				s.Txt(c, r.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Shrink(1)
-				s.Txt(c, meta(r.Session(), r.Machine), s.Type.RowLine, s.Text3).SingleLine().Ellipsis("...").Grow(1).Basis(0)
-				if age != "" {
-					s.Txt(c, age, appui.Font{Size: 14, Line: 21, Weight: 400}, s.Text3).FontFeatures("tnum")
-				}
-			})
-			if line := r.Line(); line != "" {
-				s.Txt(c, line, s.Type.RowLine, s.Text2).Wrap().MaxLines(2)
-			}
-			if why := a.Ended(r); why != "" {
-				s.Txt(c, why, s.Type.Meta, s.Text3).Wrap()
-			}
-			if r.Item != nil && r.Item.SnoozedUntil != 0 {
-				s.Txt(c, snoozedWords(a.now(), r.Item.SnoozedUntil), s.Type.Meta, s.Text3).Wrap()
-			}
-			ui.Box(c).Height(12)
-			if !sel {
-				s.Hairline(c, 0)
+	el := s.listRow(c, ui.Row(c.Key("row-"+r.Key())), a.rowOpen(r), last, func(under ui.Color) { s.Tile(c, r.Harness(), appui.PhoneTile, dot, under) }, func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			s.Txt(c, r.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Shrink(1)
+			s.Txt(c, meta(r.Session(), r.Machine), s.Type.RowLine, s.Text3).SingleLine().Ellipsis("...").Grow(1).Basis(0)
+			if age != "" {
+				s.Txt(c, age, appui.Font{Size: 14, Line: 21, Weight: 400}, s.Text3).FontFeatures("tnum")
 			}
 		})
-	})
-	if sel {
-		el.Background(s.Sel).Radius(appui.PhoneSelRadius).Margin(0, -12).Padding(12, 12, 0, 12)
-		if !s.Dark {
-			el.Shadow(0, 4, 14, -4, ui.RGBA(20, 20, 30, 0.10))
+		if line := r.Line(); line != "" {
+			s.Txt(c, line, s.Type.RowLine, s.Text2).Wrap().MaxLines(2)
 		}
-	}
+		if why := a.Ended(r); why != "" {
+			s.Txt(c, why, s.Type.Meta, s.Text3).Wrap()
+		}
+		if r.Item != nil && r.Item.SnoozedUntil != 0 {
+			s.Txt(c, snoozedWords(a.now(), r.Item.SnoozedUntil), s.Type.Meta, s.Text3).Wrap()
+		}
+	})
 	a.litRow(c, el, r)
 	if el.Clicked() {
 		a.openRow(r)
@@ -558,6 +548,9 @@ func (a *App) sheetReply(c *ui.Context, s *Style, r Row, v *askView) {
 
 func questionTitle(r Row) string {
 	if r.Item == nil {
+		if r.State == dc.AgentErrored {
+			return r.Name() + " stopped with an error"
+		}
 		return r.Name() + " needs you"
 	}
 	switch r.Item.Kind {

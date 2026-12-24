@@ -63,6 +63,7 @@ func (a *App) readingBar(c *ui.Context, s *Style, t *talk) {
 			s.Txt(c, text, fontNav, fg).SingleLine().Ellipsis("…").Grow(1).Basis(0)
 		})
 		a.latestButton(c, s, t, t.conv.Blocks())
+		s.press(b)
 		if b.Clicked() {
 			t.reading = readingState{focus: true}
 		}

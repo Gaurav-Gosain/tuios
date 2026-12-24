@@ -17,8 +17,6 @@ var lookSizes = []struct {
 	w, h int
 }{{"tablet", 1280, 800}, {"tablet-tall", 800, 1280}, {"split", 640, 800}, {"phone", 393, 852}}
 
-// crowd gives the machines long names, 40 sessions and 24 agents, as a busy
-// person has them.
 func crowd(f *fixture) {
 	names := []string{"customer-dashboard-redesign-2026", "api", "infra-terraform-production-eu-west", "docs", "payments-reconciliation-service"}
 	st := &f.machines[0].State
@@ -39,7 +37,6 @@ func crowd(f *fixture) {
 	f.machines[1].Name = "gauge-workstation-basement-office"
 }
 
-// wideScreen uses all 80 columns of a pane, as most programs do.
 var wideScreen = strings.Join([]string{
 	esc + "[32m●" + esc + "[0m The check in Stale used < and not <=, so a token at exactly 29 seconds",
 	"  never refreshed. I changed the check and added a test for that age.",
@@ -115,6 +112,12 @@ func lookShots(click func(tt *ui.Tester, name string)) []shot {
 			f.machines[i].State = appui.State{Up: true}
 		}
 	}, nil)
+	each("inbox-failed", tab(phone.TabInbox), func(tt *ui.Tester) {
+		tt.Scroll(200, 500, 0, 2000)
+		tt.Advance(time.Second)
+		tt.Frame()
+		tap("relation users_v2 already exists")(tt)
+	})
 	each("inbox-filter", tab(phone.TabInbox), tap("Machine: All machines"))
 	each("inbox-one-filter", func(a *phone.App, f *fixture) { f.machines = f.machines[:1] }, tap("Machine: devbox"))
 	each("agents", tab(phone.TabAgents), nil)

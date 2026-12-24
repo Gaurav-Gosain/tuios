@@ -121,6 +121,7 @@ func (a *App) reviewTools(c *ui.Context, s *Style, st *reviewState, room float32
 			Icon(c, "rotate-ccw", 18, s.Text2)
 			s.Txt(c, "Restore this checkpoint", fontNav, s.Text).SingleLine()
 		})
+		s.press(b)
 	} else {
 		b = s.IconButton(c.Key("restore"), "rotate-ccw", "Restore this checkpoint", 48, true)
 	}
@@ -274,6 +275,7 @@ func (a *App) reviewFiles(c *ui.Context, s *Style, st *reviewState, list *ui.Lis
 			}
 			s.counts(c, f)
 		})
+		s.press(row)
 		if row.Clicked() {
 			st.show(f.Path)
 			if picked != nil {
@@ -397,6 +399,7 @@ func (a *App) fileHead(c *ui.Context, s *Style, st *reviewState, f *review.File,
 	}
 	ui.Row(c.Key("head")).Padding(0, 12, 0, 0).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 		b := ui.ButtonBase(c.Key("jump")).Row().Grow(1).Basis(0).MinWidth(0).MinHeight(60).Padding(8, 8, 8, 20).Gap(10).AlignItems(ui.Center).Label("Jump to file. This is " + f.Path).Children(func() { inside(true) })
+		s.press(b)
 		if b.Clicked() {
 			a.openJump(st)
 		}
@@ -442,6 +445,7 @@ func (a *App) reviewFoot(c *ui.Context, s *Style, st *reviewState, send func(), 
 				if ready == 0 || tight {
 					b.Grow(1)
 				}
+				s.press(b)
 				if b.Clicked() {
 					a.openJump(st)
 				}
@@ -566,6 +570,7 @@ func (a *App) nextRow(c *ui.Context, s *Style, st *reviewState) {
 		})
 		Icon(c, "arrow-right", 18, s.Text2).Shrink(0)
 	})
+	s.press(b)
 	if b.Clicked() {
 		a.step(st, 1)
 	}

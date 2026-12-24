@@ -131,6 +131,7 @@ func (a *App) updateFold(c *ui.Context, s *Style, t *talk, key string, updates [
 		Icon(c, chevron(open), 16, s.Text3).Shrink(0)
 		s.Txt(c, label, fontSubhead, s.Text2).Wrap()
 	})
+	s.press(head)
 	if head.Clicked() {
 		a.unfold(t, key)
 	}

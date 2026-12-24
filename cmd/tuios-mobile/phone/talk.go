@@ -399,6 +399,7 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 				Icon(c, "terminal", 18, s.Text2)
 				s.Txt(c, "Terminal", fontNav, s.Text).SingleLine()
 			})
+			s.press(term)
 			if term.Clicked() {
 				a.openTerminal(r)
 			}
@@ -586,6 +587,7 @@ func (a *App) latestButton(c *ui.Context, s *Style, t *talk, blocks []appui.Bloc
 			Icon(c, "arrow-down", 16, s.Text2)
 			s.Txt(c, label, fontNav, s.Text).SingleLine().FontFeatures("tnum")
 		})
+		s.press(b)
 		if b.Clicked() {
 			t.latest()
 		}
@@ -803,6 +805,7 @@ func (a *App) workBlock(c *ui.Context, s *Style, t *talk, b *appui.Block) {
 			}
 			Icon(c, chevron(open), 18, s.Text3).Shrink(0)
 		})
+		s.press(head)
 		if head.Clicked() {
 			a.unfold(t, b.Key)
 		}
@@ -893,6 +896,7 @@ func (a *App) stepRow(c *ui.Context, s *Style, t *talk, st *appui.Step, card boo
 				Icon(c, chevron(open), 18, s.Text3).Shrink(0)
 			}
 		})
+		s.press(head)
 		if can && head.Clicked() {
 			a.unfold(t, key)
 		}
@@ -957,6 +961,7 @@ func (a *App) editRow(c *ui.Context, s *Style, t *talk, st *appui.Step) {
 		}
 		Icon(c, chevron(open), 18, s.Text3).Shrink(0)
 	})
+	s.press(head)
 	if head.Clicked() {
 		a.unfold(t, key)
 	}
@@ -972,6 +977,7 @@ func (a *App) editRow(c *ui.Context, s *Style, t *talk, st *appui.Step) {
 		s.Txt(c, "Review in Changes", s.Type.Meta, s.Text2).Grow(1).Basis(0)
 		Icon(c, "arrow-right", 18, s.Text3).Shrink(0)
 	})
+	s.press(see)
 	if see.Clicked() {
 		a.openChange(t.r, d, name)
 	}

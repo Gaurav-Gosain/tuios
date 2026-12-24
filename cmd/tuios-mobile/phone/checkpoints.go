@@ -80,6 +80,7 @@ func (a *App) checkpointsScreen(c *ui.Context, s *Style, r Route, alone bool) {
 				}
 				for i, k := range st.list {
 					row := ui.ButtonBase(c.Key(k.N)).Row().Gap(14).Padding(12, 0).AlignItems(ui.Start).Label(k.title())
+					s.press(row)
 					if row.Clicked() {
 						a.Open(Route{Kind: routeCheckpoint, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness, N: k.N, Label: k.title()}, false)
 					}
@@ -98,7 +99,9 @@ func (a *App) checkpointsScreen(c *ui.Context, s *Style, r Route, alone bool) {
 							s.Txt(c, strings.Join(parts, " · "), s.Type.Meta, s.Text3).FontFeatures("tnum")
 						})
 					})
-					s.Hairline(c, 22)
+					if i < len(st.list)-1 {
+						s.Hairline(c, 22)
+					}
 				}
 			})
 		})

@@ -545,24 +545,18 @@ func (a *App) unsentSection(c *ui.Context, s *Style) {
 	}
 	s.Section(c, "Not sent", total)
 	for i, u := range list {
-		el := ui.ButtonBase(c.Key("unsent-"+u.key())).Row().Gap(12).Padding(12, 0, 0, 0).AlignItems(ui.Start).Label("Not sent to " + u.Title).Children(func() {
-			s.Tile(c, u.Harness, appui.PhoneTile, nil, s.Ground)
-			ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					s.Txt(c, u.Title, s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Grow(1).Basis(0)
-					s.Txt(c, Age(a.now(), u.At, false), appui.Font{Size: 14, Line: 21, Weight: 400}, s.Text3).FontFeatures("tnum")
-				})
-				s.Txt(c, u.message(), s.Type.RowLine, s.Text2).Wrap().MaxLines(2).TextAlign(ui.Start)
-				why := a.unsentWhy(u, true)
-				if n := count[u.key()]; n > 1 {
-					why = itoa(n) + " messages. " + why
-				}
-				s.Txt(c, why, s.Type.Meta, s.Text3).Wrap().MaxLines(2).TextAlign(ui.Start)
-				ui.Box(c).Height(12)
-				if i < len(list)-1 {
-					s.Hairline(c, 0)
-				}
+		row := ui.ButtonBase(c.Key("unsent-" + u.key())).Label("Not sent to " + u.Title)
+		el := s.listRow(c, row, false, i == len(list)-1, func(under ui.Color) { s.Tile(c, u.Harness, appui.PhoneTile, nil, under) }, func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				s.Txt(c, u.Title, s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Grow(1).Basis(0)
+				s.Txt(c, Age(a.now(), u.At, false), appui.Font{Size: 14, Line: 21, Weight: 400}, s.Text3).FontFeatures("tnum")
 			})
+			s.Txt(c, u.message(), s.Type.RowLine, s.Text2).Wrap().MaxLines(2).TextAlign(ui.Start)
+			why := a.unsentWhy(u, true)
+			if n := count[u.key()]; n > 1 {
+				why = itoa(n) + " messages. " + why
+			}
+			s.Txt(c, why, s.Type.Meta, s.Text3).Wrap().MaxLines(2).TextAlign(ui.Start)
 		})
 		if el.Clicked() {
 			a.openTalk(u.route())

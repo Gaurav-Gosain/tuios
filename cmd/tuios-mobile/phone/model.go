@@ -389,6 +389,10 @@ func (b Inbox) Count() int {
 	return n
 }
 
+func (b Inbox) blank() bool {
+	return b.Count() == 0 && len(b.Working) == 0
+}
+
 // BuildInbox merges the Inbox of each machine the filter lets through
 // (empty: all).
 func BuildInbox(ms []Machine, filter string) Inbox {

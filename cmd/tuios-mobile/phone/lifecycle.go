@@ -230,6 +230,7 @@ func (a *App) undoView(c *ui.Context, s *Style) bool {
 				b := ui.ButtonBase(c.Key("undo-btn")).Height(48).PaddingX(18).Radius(24).Background(ui.Color{R: s.PrimFg.R, G: s.PrimFg.G, B: s.PrimFg.B, A: 30}).Center().Label("Undo").Children(func() {
 					s.Txt(c, "Undo", appui.Font{Size: 15, Line: 20, Weight: 500}, s.PrimFg)
 				})
+				s.press(b)
 				if b.Clicked() {
 					a.runUndo()
 				}

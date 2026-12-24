@@ -28,15 +28,16 @@ func (a *App) sessions(c *ui.Context, s *Style, compact bool) {
 					s.Txt(c, m.Status.Text, s.Type.Meta, s.Text3).Wrap()
 					continue
 				}
-				for _, ss := range m.State.Sessions {
-					a.sessionRow(c, s, m, ss)
+				for i, ss := range m.State.Sessions {
+					last := i == len(m.State.Sessions)-1 || a.sessionOpen(m.Name, m.State.Sessions[i+1].Name)
+					a.sessionRow(c, s, m, ss, last)
 				}
 			}
 		})
 	})
 }
 
-func (a *App) sessionRow(c *ui.Context, s *Style, m Machine, ss dc.SessionRow) {
+func (a *App) sessionRow(c *ui.Context, s *Style, m Machine, ss dc.SessionRow, last bool) {
 	agents, need := 0, false
 	for _, ag := range m.State.Agents {
 		if ag.Session == ss.Name && ag.Harness != "" {
@@ -44,39 +45,29 @@ func (a *App) sessionRow(c *ui.Context, s *Style, m Machine, ss dc.SessionRow) {
 			need = need || ag.State == dc.AgentNeedsInput
 		}
 	}
-	sel := false
-	if r := a.top(); r != nil && r.Kind == routeSession && r.Machine == m.Name && r.Session == ss.Name {
-		sel = true
+	var dot *ui.Color
+	if need {
+		dot = &s.Need
 	}
-	el := ui.Row(c.Key("sess-"+m.Name+ss.Name)).Gap(12).Padding(12, 12).Radius(appui.PhoneSelRadius).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(appui.PhoneTile, appui.PhoneTile).Radius(appui.TileRadius(appui.PhoneTile)).Background(s.Fill2).Center().Children(func() {
-			Icon(c, "layers", 16, s.Text2)
-			if need {
-				ui.Box(c).Absolute().Top(-3).Right(-3).Size(12, 12).Radius(6).Background(s.Need).Border(2, s.Ground)
-			}
-		})
-		ui.Column(c).Grow(1).Basis(0).Children(func() {
-			s.Txt(c, ss.Name, s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
-			line := shortPath(ss.Dir)
+	el := s.listRow(c, ui.Row(c.Key("sess-"+m.Name+ss.Name)), a.sessionOpen(m.Name, ss.Name), last, func(under ui.Color) { s.iconTile(c, "layers", dot, under) }, func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			s.Txt(c, ss.Name, s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Grow(1).Basis(0)
 			if agents > 0 {
-				if line != "" {
-					line += " · "
-				}
-				line += plural(agents, "agent", "agents")
+				s.Txt(c, plural(agents, "agent", "agents"), s.Type.Meta, s.Text3).SingleLine().Shrink(0).FontFeatures("tnum")
 			}
-			s.Txt(c, line, s.Type.RowLine, s.Text2)
 		})
-		Icon(c, "chevron-right", 18, s.Text3)
-	})
-	if sel {
-		el.Background(s.Sel)
-		if !s.Dark {
-			el.Shadow(0, 4, 14, -4, ui.RGBA(20, 20, 30, 0.10))
+		if line := shortPath(ss.Dir); line != "" {
+			s.Txt(c, line, s.Type.RowLine, s.Text2).SingleLine().Ellipsis("...")
 		}
-	}
+	})
 	if el.Clicked() {
 		a.Open(Route{Kind: routeSession, Machine: m.Name, Session: ss.Name, Title: ss.Name}, a.lay.Regions > 1)
 	}
+}
+
+func (a *App) sessionOpen(machine, session string) bool {
+	r := a.top()
+	return r != nil && a.lay.Regions > 1 && r.Machine == machine && r.Session == session
 }
 
 func plural(n int, one, many string) string {
@@ -113,7 +104,7 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			if st.err != "" {
 				s.Txt(c, st.err, s.Type.Meta, s.Need).Wrap()
 			}
-			for _, w := range st.ws {
+			for i, w := range st.ws {
 				ag, it := a.agentOf(r.Machine, r.Session, w.ID)
 				row := Row{Machine: r.Machine, Agent: ag, Item: it}
 				if ag == nil {
@@ -124,31 +115,27 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 				if row.Agent.Name == "" {
 					row.Agent.Name = windowTitle(w)
 				}
-				el := ui.Row(c.Key("w-"+w.ID)).Gap(12).Padding(12, 0, 0, 0).Children(func() {
-					s.Tile(c, row.Harness(), appui.PhoneTile, s.StateColor(row.State, it), s.Ground)
-					ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-						s.Txt(c, row.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
-						recs := w.Program
-						if ag != nil && len(ag.Program) > 0 {
-							recs = ag.Program
-						}
-						pg, hasPg := programOf(recs)
-						line := row.Line()
-						if line == "" && hasPg {
-							line = pg.text
-						}
-						if line == "" {
-							line = w.Title
-						}
-						if line != "" && line != row.Name() {
-							s.Txt(c, line, s.Type.RowLine, s.Text2).SingleLine().Ellipsis("...")
-						}
-						if hasPg && pg.pct >= 0 {
-							s.progressBar(c, pg.pct)
-						}
-						ui.Box(c).Height(12)
-						s.Hairline(c, 0)
-					})
+				lead := func(under ui.Color) { s.Tile(c, row.Harness(), appui.PhoneTile, s.StateColor(row.State, it), under) }
+				el := s.listRow(c, ui.Row(c.Key("w-"+w.ID)), false, i == len(st.ws)-1, lead, func() {
+					s.Txt(c, row.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
+					recs := w.Program
+					if ag != nil && len(ag.Program) > 0 {
+						recs = ag.Program
+					}
+					pg, hasPg := programOf(recs)
+					line := row.Line()
+					if line == "" && hasPg {
+						line = pg.text
+					}
+					if line == "" {
+						line = w.Title
+					}
+					if line != "" && line != row.Name() {
+						s.Txt(c, line, s.Type.RowLine, s.Text2).SingleLine().Ellipsis("...")
+					}
+					if hasPg && pg.pct >= 0 {
+						s.progressBar(c, pg.pct)
+					}
 				})
 				if el.Clicked() {
 					a.openPane(r.Machine, r.Session, w.ID, row.Name(), row.Harness())
@@ -516,6 +503,7 @@ func (a *App) hiddenPanes(c *ui.Context, s *Style, ids []string, st *stageState,
 					}
 					s.paneTitle(c, name, fontNav)
 				})
+				s.press(chip)
 				if chip.Clicked() {
 					a.focusStage(id)
 				}
@@ -727,5 +715,6 @@ func paneTab(c *ui.Context, s *Style, label string, active bool) ui.Element {
 		b.ScrollIntoView()
 	}
 	*last = active
+	s.press(b)
 	return b
 }

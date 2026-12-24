@@ -518,22 +518,14 @@ func (a *App) serverRow(c *ui.Context, s *Style, r Route, p *previewState, w web
 	if w.Session != r.Session {
 		about += " · " + w.Session
 	}
-	el := ui.ButtonBase(c.Key("port-"+itoa(w.Port))).Row().Gap(12).Padding(12, 0, 0, 0).AlignItems(ui.Start).Label("Open " + w.name() + ", port " + itoa(w.Port)).Children(func() {
-		ui.Box(c).Size(appui.PhoneTile, appui.PhoneTile).Radius(appui.TileRadius(appui.PhoneTile)).Background(s.Fill2).Center().Shrink(0).Children(func() {
-			Icon(c, "monitor", 16, s.Text2)
-		})
-		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-					s.Txt(c, w.name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
-					s.Txt(c, about, s.Type.RowLine, s.Text2).SingleLine().Ellipsis("...").FontFeatures("tnum")
-				})
-				Icon(c, "chevron-right", 18, s.Text3).Shrink(0)
+	row := ui.ButtonBase(c.Key("port-" + itoa(w.Port))).Label("Open " + w.name() + ", port " + itoa(w.Port))
+	el := s.listRow(c, row, false, last, func(under ui.Color) { s.iconTile(c, "monitor", nil, under) }, func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
+				s.Txt(c, w.name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
+				s.Txt(c, about, s.Type.RowLine, s.Text2).SingleLine().Ellipsis("...").FontFeatures("tnum")
 			})
-			ui.Box(c).Height(12)
-			if !last {
-				s.Hairline(c, 0)
-			}
+			Icon(c, "chevron-right", 18, s.Text3).Shrink(0)
 		})
 	})
 	if el.Clicked() {
@@ -777,6 +769,7 @@ func (a *App) pageBar(c *ui.Context, s *Style, p *previewState, st PageState) {
 			Icon(c, "message-square", 18, s.Text)
 			s.Txt(c, "Comment", s.Type.Button, s.Text).SingleLine()
 		})
+		s.press(b)
 		if b.Clicked() {
 			p.picking = true
 		}
@@ -871,6 +864,7 @@ func (a *App) commentBox(c *ui.Context, s *Style, r Route, p *previewState, ag *
 		send := ui.ButtonBase(c.Key("send")).Size(48, 48).Radius(24).Background(bg).Center().Label("Send").Children(func() {
 			Icon(c, "arrow-up", 20, fg)
 		})
+		s.press(send)
 		if send.Clicked() && ready && a.sendText(to, ag, pageCommentMessage(p.text, p.open.Port, *p.el)) {
 			p.el, p.text = nil, ""
 			a.toast, a.toastAt = "Comment sent to "+name, a.now()

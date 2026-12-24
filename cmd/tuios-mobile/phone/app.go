@@ -218,6 +218,7 @@ type App struct {
 	ask           *askState
 	menu          string
 	menuDrawn     uint64
+	fielded       bool
 	holdKey       string
 	holdAt        time.Time
 	held          bool
@@ -816,10 +817,17 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 }
 
 func (a *App) emptyDetail(c *ui.Context, s *Style) {
-	hint := "Choose an item in the Inbox."
+	hint, icon := "Choose an item in the Inbox.", "inbox"
+	for _, t := range tabs {
+		if t.tab == a.tab {
+			icon = t.icon
+		}
+	}
 	switch {
 	case len(a.snap.Machines) == 0:
-		hint = "Pair a machine to get started."
+		hint, icon = "Pair a machine to get started.", "laptop"
+	case a.tab == TabInbox && a.inboxNow(a.filter).blank():
+		hint = "The item you choose opens here."
 	case a.tab == TabAgents:
 		hint = "Choose an agent or a terminal."
 	case a.tab == TabSessions && a.top() != nil:
@@ -831,7 +839,8 @@ func (a *App) emptyDetail(c *ui.Context, s *Style) {
 	case a.tab == TabSettings:
 		hint = "Change settings on the left."
 	}
-	ui.Column(c).Fill().Center().Gap(8).Padding(24).Children(func() {
+	ui.Column(c).Fill().Center().Gap(14).Padding(24).Children(func() {
+		ui.Box(c).Size(56, 56).Radius(18).Center().Background(s.Fill).Children(func() { Icon(c, icon, 24, s.Text3) })
 		s.Txt(c, hint, fontHint, s.Text3).TextAlign(ui.Center).Wrap()
 	})
 }
@@ -865,6 +874,7 @@ func (a *App) capsule(c *ui.Context, s *Style) {
 			if sel {
 				b.Background(s.Fill2)
 			}
+			s.press(b)
 			if b.Clicked() {
 				a.SetTab(t.tab)
 			}
@@ -903,6 +913,7 @@ func (a *App) rail(c *ui.Context, s *Style) {
 					s.Txt(c, t.label, appui.Font{Size: 12, Line: 16, Weight: 500}, clr)
 				}
 			})
+			s.press(b)
 			if b.Clicked() {
 				a.SetTab(t.tab)
 			}
@@ -951,7 +962,7 @@ func (a *App) header(c *ui.Context, s *Style, title, sub string, alone bool, rig
 				a.Back()
 			}
 		} else {
-			ui.Box(c).Width(8)
+			ui.Box(c).Width(4)
 		}
 		ui.Column(c).Grow(1).Basis(0).Children(func() {
 			s.Txt(c, title, fontHeader, s.Text).SingleLine().Ellipsis("...")
@@ -966,7 +977,7 @@ func (a *App) header(c *ui.Context, s *Style, title, sub string, alone bool, rig
 }
 
 func (a *App) screenTitle(c *ui.Context, s *Style, title string, right func()) {
-	ui.Row(c.Key("title")).Padding(20, appui.PhoneMargin, 8, appui.PhoneMargin).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
+	ui.Row(c.Key("title")).MinHeight(76).Padding(20, appui.PhoneMargin, 8, appui.PhoneMargin).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
 		s.Txt(c, title, s.Type.Title, s.Text).LetterSpacing(-0.6).Grow(1)
 		if right != nil {
 			right()

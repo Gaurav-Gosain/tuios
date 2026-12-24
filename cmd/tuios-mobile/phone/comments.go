@@ -65,6 +65,7 @@ func (a *App) commentChips(c *ui.Context, s *Style, r Route, m *promptMedia) {
 							s.Txt(c, n.Quote, s.Type.Meta, s.Text2).SingleLine().Ellipsis("…").TextAlign(ui.Start)
 						})
 					})
+					s.press(edit)
 					if edit.Clicked() {
 						a.comment = &commentEditor{route: r, index: i, note: n}
 					}

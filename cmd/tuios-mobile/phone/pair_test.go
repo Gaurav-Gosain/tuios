@@ -218,7 +218,7 @@ func TestTabletDetailMatchesTheTab(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 	b.list = []Machine{{Name: "studio", Status: dc.TransportStatus{State: dc.TransportUp}}}
-	for tab, want := range map[Tab]string{TabSessions: "Choose a session.", TabMachines: "Choose a machine.", TabAgents: "Choose an agent or a terminal.", TabInbox: "Choose an item in the Inbox."} {
+	for tab, want := range map[Tab]string{TabSessions: "Choose a session.", TabMachines: "Choose a machine.", TabAgents: "Choose an agent or a terminal.", TabInbox: "The item you choose opens here."} {
 		a.SetTab(tab)
 		frames(tt)
 		if !tt.HasText(want) {

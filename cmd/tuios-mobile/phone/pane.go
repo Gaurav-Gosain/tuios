@@ -315,12 +315,8 @@ func (ps *paneState) followCursor(f termview.Frame, avail float32) {
 	ps.panX = min(max(ps.panX, 0), limit)
 }
 
-// maxGrow is how much larger the text of a pane gets to fill a wide screen,
-// while the pane keeps its size.
 const maxGrow = 1.45
 
-// growable reports whether the text of the pane grows to fill the screen: on a
-// tablet, for the one pane of a pane page, which keeps its size.
 func (a *App) growable(c *ui.Context, r Route) bool {
 	top := a.top()
 	return a.wide(c) && a.fitKey != r.key() && top != nil && top.Kind == routePane
