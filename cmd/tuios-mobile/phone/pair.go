@@ -224,8 +224,10 @@ func pairSteps(cam CameraState) {
 }
 
 func pairStep(n string, content func()) {
+	size := textSize(font.Section)
+	side := func() float32 { return size() * 2 }
 	row(s.Gap(12), s.Align(s.Start)).Children(func() {
-		ui.Box().Style(s.Size(s.Px(26)), s.Radius(13), s.Background(tone.Fill2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Box().Style(s.Size(func() s.Length { return s.Px(side()) }), s.Radius(func() float32 { return side() / 2 }), s.Background(tone.Fill2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 			txt(n, font.Section, tone.Text).Style(s.FontFeatures("tnum"))
 		})
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingTop(1), s.Gap(10)).Children(content)

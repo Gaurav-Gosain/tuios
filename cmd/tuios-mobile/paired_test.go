@@ -83,7 +83,7 @@ func TestPairedDeviceOverTRP(t *testing.T) {
 				t.Fatalf("the app shows %+v after the server stopped", b.Snapshot().Machines[0].Status)
 			}
 			t.Logf("Reconnecting after %s", time.Since(lost))
-			if p.Err() != "Reconnecting." {
+			if p.Err() != phone.Offline {
 				t.Fatalf("the pane says %q", p.Err())
 			}
 			p.Send([]byte("typed while away\r"))
