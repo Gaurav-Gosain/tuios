@@ -9,6 +9,7 @@ import (
 	"time"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 // State is what the model knows, as one value a view reads.
@@ -73,8 +74,10 @@ type Model struct {
 	changed func()
 	reading sync.Mutex
 
-	mu sync.Mutex
-	st State
+	mu     sync.Mutex
+	st     State
+	narrow bool
+	again  context.CancelFunc
 }
 
 // Lists names lists of the model, to read again.
@@ -172,6 +175,37 @@ var WatchTypes = []string{
 	dc.EventTaskClaimed, dc.EventTaskFinished, dc.EventTaskChanged,
 }
 
+// MetaNow is the key in the meta of an agent for the tool that it runs now, as
+// TOOL: TARGET.
+const MetaNow = "now"
+
+// NarrowTypes are the events a narrow model reads: what agents do and ask.
+var NarrowTypes = []string{dc.EventAttention, dc.EventAgentState, dc.EventAgentActivity, dc.EventWindowClosed, dc.EventWindowExit}
+
+// Narrow makes the model read only NarrowTypes, for an app that nobody looks
+// at. Off, the model reads every event and list again.
+func (m *Model) Narrow(on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.narrow != on && m.again != nil {
+		m.again()
+	}
+	m.narrow = on
+}
+
+func (m *Model) watchTypes(ctx context.Context) (context.Context, []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.again != nil {
+		m.again()
+	}
+	ctx, m.again = context.WithCancel(ctx)
+	if m.narrow {
+		return ctx, NarrowTypes
+	}
+	return ctx, WatchTypes
+}
+
 // Watch keeps the model live until ctx ends. It reads every list again
 // each time the stream opens, since events from before it are lost.
 func (m *Model) Watch(ctx context.Context) {
@@ -194,19 +228,22 @@ func (m *Model) Watch(ctx context.Context) {
 			_ = m.Read(what)
 		}
 	}()
-	m.r.Watch(ctx, WatchTypes, func(ev dc.Event) {
-		what := m.Apply(ev)
-		if what == 0 {
-			return
-		}
-		mu.Lock()
-		due |= what
-		mu.Unlock()
-		select {
-		case wake <- struct{}{}:
-		default:
-		}
-	})
+	for ctx.Err() == nil {
+		wctx, types := m.watchTypes(ctx)
+		m.r.Watch(wctx, types, func(ev dc.Event) {
+			what := m.Apply(ev)
+			if what == 0 {
+				return
+			}
+			mu.Lock()
+			due |= what
+			mu.Unlock()
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		})
+	}
 	<-read
 }
 
@@ -244,6 +281,9 @@ func (m *Model) Apply(ev dc.Event) Lists {
 		m.mu.Unlock()
 		m.changed()
 		return ListAgents
+	case dc.EventAgentActivity:
+		m.stepped(ev)
+		return 0
 	case dc.EventWindowClosed:
 		m.mu.Lock()
 		if i := m.agentLocked(ev); i >= 0 {
@@ -289,6 +329,48 @@ func (m *Model) Apply(ev dc.Event) Lists {
 		m.changed()
 	}
 	return 0
+}
+
+func (m *Model) stepped(ev dc.Event) {
+	var got struct {
+		Entry struct {
+			Kind   string `json:"kind"`
+			Tool   string `json:"tool"`
+			Target string `json:"target"`
+		} `json:"entry"`
+	}
+	if jsonx.Unmarshal(ev.Raw, &got) != nil {
+		return
+	}
+	now := got.Entry.Tool
+	switch got.Entry.Kind {
+	case "tool":
+		if got.Entry.Target != "" {
+			now += ": " + got.Entry.Target
+		}
+	case "prompt", "tool_failed", "turn_end":
+		now = ""
+	default:
+		return
+	}
+	m.mu.Lock()
+	i := m.agentLocked(ev)
+	if i < 0 {
+		m.mu.Unlock()
+		return
+	}
+	m.st.Agents = slices.Clone(m.st.Agents)
+	meta := maps.Clone(m.st.Agents[i].Meta)
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	delete(meta, MetaNow)
+	if now != "" {
+		meta[MetaNow] = now
+	}
+	m.st.Agents[i].Meta = meta
+	m.mu.Unlock()
+	m.changed()
 }
 
 func (m *Model) agentLocked(ev dc.Event) int {

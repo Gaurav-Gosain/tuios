@@ -121,6 +121,8 @@ type backend struct {
 
 	away   bool
 	paused bool
+	hold   bool
+	quiet  bool
 	pauseT *time.Timer
 	panes  map[*livePane]struct{}
 
@@ -829,6 +831,9 @@ const pauseAfter = 10 * time.Second
 func (b *backend) SetAway(away bool) {
 	b.mu.Lock()
 	b.away = away
+	if !away {
+		b.quietLocked(false)
+	}
 	if b.pauseT != nil {
 		b.pauseT.Stop()
 		b.pauseT = nil
@@ -858,6 +863,41 @@ func (b *backend) SetAway(away bool) {
 	b.usePanes()
 	b.kickPanes()
 	b.changed()
+}
+
+func (b *backend) Hold(on bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.hold == on {
+		return
+	}
+	b.hold = on
+	if on || !b.away || b.paused {
+		return
+	}
+	if b.pauseT != nil {
+		b.pauseT.Stop()
+	}
+	b.pauseT = time.AfterFunc(pauseAfter, b.pause)
+}
+
+func (b *backend) isQuiet() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.quiet
+}
+
+func (b *backend) quietLocked(on bool) {
+	if b.quiet == on {
+		return
+	}
+	b.quiet = on
+	for _, c := range b.conns {
+		if _, m := c.live(); m != nil {
+			m.Narrow(on)
+		}
+		poke(c.moved)
+	}
 }
 
 func (b *backend) usePanes() {
@@ -890,14 +930,25 @@ func (b *backend) pause() {
 		b.mu.Unlock()
 		return
 	}
-	b.paused = true
+	hold := b.hold
+	b.paused = !hold
+	b.quietLocked(hold)
 	conns := slices.Clone(b.conns)
 	var gone sync.WaitGroup
 	for p := range b.panes {
-		gone.Go(p.letGo)
+		gone.Go(func() {
+			p.letGo()
+			if hold {
+				p.hush()
+			}
+		})
 	}
 	b.mu.Unlock()
 	gone.Wait()
+	if hold {
+		log.Printf("panes closed: the app is in the background, and agents work")
+		return
+	}
 	for _, c := range conns {
 		c.stop()
 	}
@@ -1272,12 +1323,23 @@ func (c *conn) run(ctx context.Context) {
 		if c.rest(ctx, wait) {
 			wait = time.Second
 		} else {
-			wait = min(wait*2, redialMax)
+			wait = min(wait*2, pick(c.b.isQuiet(), quietRedial, redialMax))
 		}
 	}
 }
 
-const redialMax = 5 * time.Second
+const (
+	redialMax   = 5 * time.Second
+	quietRedial = time.Minute
+	quietCheck  = 15 * time.Second
+)
+
+func pick(quiet bool, slow, fast time.Duration) time.Duration {
+	if quiet {
+		return slow
+	}
+	return fast
+}
 
 const (
 	routeCheck  = 3 * time.Second
@@ -1294,7 +1356,7 @@ func (c *conn) rest(ctx context.Context, wait time.Duration) (changed bool) {
 	addrs := c.saved().sshAddrs()
 	route := dial.Route(addrs)
 	end := time.After(wait)
-	tick := time.NewTicker(routeCheck)
+	tick := time.NewTicker(pick(c.b.isQuiet(), quietCheck, routeCheck))
 	defer tick.Stop()
 	for {
 		select {
@@ -1328,6 +1390,7 @@ func (c *conn) follow(ctx context.Context, o *opened) (next *opened) {
 	addrs := c.saved().sshAddrs()
 	check := time.NewTicker(followCheck)
 	defer check.Stop()
+	quiet := false
 	var route string
 	var down, routed time.Time
 	var beside *besideSSH
@@ -1343,6 +1406,11 @@ func (c *conn) follow(ctx context.Context, o *opened) (next *opened) {
 		}
 	}()
 	for {
+		if q := c.b.isQuiet(); q != quiet {
+			quiet = q
+			o.model.Narrow(q)
+			check.Reset(pick(q, quietCheck, followCheck))
+		}
 		var ssh <-chan *opened
 		if beside != nil {
 			ssh = beside.up
@@ -1715,6 +1783,15 @@ func (p *livePane) letGo() {
 	}
 }
 
+func (p *livePane) hush() {
+	p.mu.Lock()
+	ps := p.ps
+	p.mu.Unlock()
+	if ps != nil {
+		_ = ps.Close()
+	}
+}
+
 func (p *livePane) sayUsed(ps *dc.PaneStream) {
 	if err := ps.Activity(); err != nil {
 		log.Printf("pane activity: %v", err)
@@ -2010,6 +2087,15 @@ func (p *livePane) run(ctx context.Context) {
 	wait := time.Second
 	note := "Connecting."
 	for ctx.Err() == nil {
+		if p.b != nil && p.b.isQuiet() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-p.kick:
+			}
+			wait = time.Second
+			continue
+		}
 		r, err := p.remote()
 		if err == nil {
 			var closed bool

@@ -1,0 +1,258 @@
+package main
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+type followRig struct {
+	phone.Backend
+	t *testing.T
+	f *follower
+
+	mu    sync.Mutex
+	m     phone.Machine
+	looks string
+	off   bool
+	rule  phone.LockRule
+	fail  error
+	calls []string
+	card  livecard.Card
+	held  bool
+}
+
+func (r *followRig) Snapshot() phone.Snapshot {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m := r.m
+	m.State.Agents = slices.Clone(m.State.Agents)
+	m.State.Items = slices.Clone(m.State.Items)
+	return phone.Snapshot{Machines: []phone.Machine{m}}
+}
+
+func (r *followRig) LooksAt(_, _, window string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return window != "" && strings.Contains(r.looks, window)
+}
+
+func (r *followRig) say(call string, c livecard.Card) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls, r.card = append(r.calls, call), c
+	return r.fail
+}
+
+func (r *followRig) Start(c livecard.Card) error  { return r.say("start", c) }
+func (r *followRig) Update(c livecard.Card) error { return r.say("update", c) }
+func (r *followRig) End(last *livecard.Card) error {
+	if last == nil {
+		return r.say("end", livecard.Card{})
+	}
+	return r.say("end with a card", *last)
+}
+
+func (r *followRig) set(fn func()) {
+	r.mu.Lock()
+	fn()
+	r.mu.Unlock()
+	r.f.sync()
+}
+
+func (r *followRig) agent(window, state, step string) {
+	r.set(func() {
+		i := slices.IndexFunc(r.m.State.Agents, func(a dc.Agent) bool { return a.Window == window })
+		if i < 0 {
+			r.m.State.Agents = append(r.m.State.Agents, dc.Agent{Session: "web", Window: window, Name: window, Harness: "claude-code", StateAt: 1})
+			i = len(r.m.State.Agents) - 1
+		}
+		r.m.State.Agents[i].State, r.m.State.Agents[i].Message = state, step
+	})
+}
+
+func (r *followRig) want(what string, calls ...string) {
+	r.t.Helper()
+	var got []string
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		r.mu.Lock()
+		got = slices.Clone(r.calls)
+		r.mu.Unlock()
+		if slices.Equal(got, calls) {
+			break
+		}
+	}
+	if !slices.Equal(got, calls) {
+		r.t.Fatalf("%s: calls %q, want %q", what, got, calls)
+	}
+	r.mu.Lock()
+	r.calls = nil
+	r.mu.Unlock()
+}
+
+func (r *followRig) quiet(what string) {
+	r.t.Helper()
+	time.Sleep(20 * time.Millisecond)
+	r.want(what)
+}
+
+func follows(t *testing.T) *followRig {
+	t.Helper()
+	r := &followRig{t: t, m: phone.Machine{Name: "studio", State: appui.State{Up: true}}}
+	r.f = newFollower(r, r, r, func() bool { return !r.off }, func() phone.LockRule { return r.rule }, func(on bool) { r.held = on })
+	r.f.setAway(false)
+	return r
+}
+
+// TestTheCardFollowsWhatThePersonSaw: the card shows the agents that the
+// person looked at while they worked, and no other. It ends with the app on
+// the screen, and the link sleeps only without a card.
+func TestTheCardFollowsWhatThePersonSaw(t *testing.T) {
+	r := follows(t)
+	r.agent("api", dc.AgentWorking, "Runs go test")
+	r.agent("docs", dc.AgentWorking, "Reads")
+	r.f.setAway(true)
+	r.quiet("nobody looked at an agent")
+	r.f.setAway(false)
+	r.set(func() { r.looks = "api" })
+	r.set(func() { r.looks = "" })
+	r.quiet("the app is on the screen")
+	r.f.setAway(true)
+	r.want("the app goes away", "start")
+	if !r.held || r.card.Title != "api is working" || r.card.Body != "Runs go test\nweb on studio" || r.card.Short != "web on studio" {
+		t.Fatalf("held %v, card %+v", r.held, r.card)
+	}
+	if k := r.f.opens(); k.Window != "api" {
+		t.Fatalf("a touch opens %+v", k)
+	}
+	r.f.setAway(false)
+	r.want("back on the screen", "end")
+	if r.held {
+		t.Fatal("the link does not sleep")
+	}
+}
+
+// TestTheCardIsNotBusy: many steps in a short time give one change. A
+// question shows at once.
+func TestTheCardIsNotBusy(t *testing.T) {
+	r := follows(t)
+	r.set(func() { r.looks = "api docs" })
+	r.agent("api", dc.AgentWorking, "one")
+	r.f.setAway(true)
+	r.want("the app goes away", "start")
+	for _, step := range []string{"two", "three", "four"} {
+		r.agent("api", dc.AgentWorking, step)
+	}
+	r.quiet("steps within the gap")
+	r.f.mu.Lock()
+	r.f.gap = 5 * time.Millisecond
+	r.f.mu.Unlock()
+	r.f.sync()
+	r.want("after the gap", "update")
+	if !strings.HasPrefix(r.card.Body, "four\n") {
+		t.Fatalf("the card has an old step: %+v", r.card)
+	}
+	r.f.mu.Lock()
+	r.f.gap = time.Hour
+	r.f.mu.Unlock()
+	r.agent("api", dc.AgentNeedsInput, "")
+	r.want("a question", "update")
+	if !r.card.Urgent || r.card.Title != "api needs you" || r.card.Chip != "Asks" {
+		t.Fatalf("card %+v", r.card)
+	}
+}
+
+// TestTheCardEndsWithTheWork: a short rest between two turns does not end the
+// card. After it the card says who finished, and the link sleeps.
+func TestTheCardEndsWithTheWork(t *testing.T) {
+	r := follows(t)
+	r.set(func() { r.looks = "api" })
+	r.agent("api", dc.AgentWorking, "")
+	r.f.setAway(true)
+	r.want("the app goes away", "start")
+	r.agent("api", dc.AgentIdle, "")
+	r.want("a rest", "update")
+	r.agent("api", dc.AgentWorking, "")
+	r.want("the next turn", "update")
+	r.f.mu.Lock()
+	r.f.grace = 5 * time.Millisecond
+	r.f.mu.Unlock()
+	r.agent("api", dc.AgentIdle, "")
+	r.want("the end", "update", "end with a card")
+	if r.held || r.card.Title != "api finished" {
+		t.Fatalf("held %v, card %+v", r.held, r.card)
+	}
+}
+
+// TestALostMachineEndsTheCard: the card says that the machine is away, and it
+// does not keep the device awake without an end.
+func TestALostMachineEndsTheCard(t *testing.T) {
+	r := follows(t)
+	r.set(func() { r.looks = "api" })
+	r.agent("api", dc.AgentWorking, "")
+	r.f.setAway(true)
+	r.want("the app goes away", "start")
+	r.f.mu.Lock()
+	r.f.gap = 0
+	r.f.mu.Unlock()
+	r.set(func() { r.m.State.Up = false })
+	r.want("the link is lost", "update")
+	if want := "web on studio\nstudio is not connected. This is what it said last."; r.card.Body != want {
+		t.Fatalf("body %q, want %q", r.card.Body, want)
+	}
+	r.f.mu.Lock()
+	r.f.lost = 5 * time.Millisecond
+	r.f.mu.Unlock()
+	r.f.sync()
+	r.want("lost for long", "end with a card")
+	if r.held {
+		t.Fatal("the link does not sleep")
+	}
+}
+
+// TestWhenNoCardShows: the setting, a person who hides the card, and a system
+// that refuses it. After a refusal the app asks again only when the person did
+// something.
+func TestWhenNoCardShows(t *testing.T) {
+	r := follows(t)
+	r.set(func() { r.looks = "api" })
+	r.agent("api", dc.AgentWorking, "")
+	r.fail = errors.New("not allowed")
+	r.f.setAway(true)
+	r.want("the system refuses", "start")
+	if r.held {
+		t.Fatal("the link stays awake without a card")
+	}
+	r.agent("api", dc.AgentWorking, "next")
+	r.quiet("the app asks again on its own")
+	r.fail = nil
+	r.f.answered(phone.Row{Machine: "studio", Item: &dc.AttentionItem{Session: "web", Window: "api"}})
+	r.want("after an answer from a notification", "start")
+	r.f.hide()
+	r.want("hidden", "end")
+	r.agent("api", dc.AgentWorking, "more")
+	r.quiet("hidden, and the agent works")
+	r.f.setAway(false)
+	r.off = true
+	r.f.setAway(true)
+	r.quiet("off in the settings")
+}
+
+// TestTheCardOnALockedScreen: the short form has no step of an agent.
+func TestTheCardOnALockedScreen(t *testing.T) {
+	c := phone.LiveCard{Title: "api is working", Body: "Runs make deploy", Short: "web on studio"}
+	for show, want := range map[phone.LockShow][2]string{phone.LockKind: {"web on studio", ""}, phone.LockFull: {"Runs make deploy", ""}, phone.LockNothing: {"web on studio", "hidden"}} {
+		got := cardOf(c, phone.LockRule{Show: show})
+		if got.Short != want[0] || got.Hidden != (want[1] != "") {
+			t.Errorf("rule %d gives %+v", show, got)
+		}
+	}
+}

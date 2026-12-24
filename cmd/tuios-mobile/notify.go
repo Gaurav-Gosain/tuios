@@ -15,6 +15,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/lockcard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -112,7 +113,9 @@ type notifier struct {
 	asks  map[string]int
 	held  []heldPush
 
-	retry time.Duration
+	retry    time.Duration
+	answered func(phone.Row)
+	live     func(hide bool)
 }
 
 func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool) *notifier {
@@ -579,6 +582,10 @@ func (n *notifier) keep(a *alert, text, why string) bool {
 }
 
 func (n *notifier) tapped(id string) {
+	if id == livecard.ID {
+		n.live(false)
+		return
+	}
 	n.mu.Lock()
 	a := n.kept.Alerts[id]
 	var r phone.Row
@@ -602,6 +609,10 @@ func (n *notifier) tapped(id string) {
 }
 
 func (n *notifier) action(id, action, text string) {
+	if id == livecard.ID {
+		n.live(action == livecard.Hide)
+		return
+	}
 	if action == phone.AlertOpen {
 		n.tapped(id)
 		return
@@ -635,6 +646,9 @@ func (n *notifier) action(id, action, text string) {
 		}
 		if err == nil {
 			log.Printf("notify: %s on %s sent", action, id)
+			if n.answered != nil {
+				n.answered(r)
+			}
 			n.mu.Lock()
 			a.Text, a.Shown = "", false
 			n.hideLocked(id)

@@ -80,23 +80,6 @@ func BuildAgents(ms []Machine, filter, q string) AgentList {
 	return l
 }
 
-func itemOf(items []dc.AttentionItem, ag dc.Agent) *dc.AttentionItem {
-	var snoozed *dc.AttentionItem
-	for i := range items {
-		it := &items[i]
-		if it.Session != ag.Session || it.Window != ag.Window || it.Host != ag.Host {
-			continue
-		}
-		if appui.NeedsItem(it) && it.Kind != dc.AttentionMail {
-			return it
-		}
-		if it.SnoozedUntil != 0 {
-			snoozed = it
-		}
-	}
-	return snoozed
-}
-
 func (a *App) agents(c *ui.Context, s *Style) {
 	l := BuildAgents(a.snap.Machines, a.filter, a.query)
 	if a.searching {

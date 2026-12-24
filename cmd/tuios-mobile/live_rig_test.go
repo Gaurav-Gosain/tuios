@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -48,6 +49,31 @@ type live struct {
 	machine string
 	near    *dc.Remote
 	silent  atomic.Bool
+	traffic traffic
+}
+
+type traffic struct {
+	mu             sync.Mutex
+	packets, bytes int
+	wakes          int
+	last           time.Time
+}
+
+func (f *traffic) add(n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if time.Since(f.last) > time.Second {
+		f.wakes++
+	}
+	f.packets, f.bytes, f.last = f.packets+1, f.bytes+n, time.Now()
+}
+
+func (f *traffic) take() (packets, bytes, wakes int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	packets, bytes, wakes = f.packets, f.bytes, f.wakes
+	f.packets, f.bytes, f.wakes = 0, 0, 0
+	return packets, bytes, wakes
 }
 
 func startLive(t *testing.T, w, h float32) *live {
@@ -121,7 +147,7 @@ func startLive(t *testing.T, w, h float32) *live {
 		data, err := os.ReadFile(filepath.Join(base, "xdg_state_home", "tuios", "trp", "server.json"))
 		return err == nil && json.Unmarshal(data, &info) == nil && info.Port != 0
 	})
-	addr := slowLink(t, &l.silent, fmt.Sprintf("127.0.0.1:%d", info.Port))
+	addr := slowLink(t, &l.silent, &l.traffic, fmt.Sprintf("127.0.0.1:%d", info.Port))
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	if l.machine, err = b.Add(ctx, "tuios://"+addr+"?pin="+info.Pin, ""); err != nil {
@@ -141,7 +167,7 @@ func startLive(t *testing.T, w, h float32) *live {
 	return l
 }
 
-func slowLink(t *testing.T, silent *atomic.Bool, to string) string {
+func slowLink(t *testing.T, silent *atomic.Bool, count *traffic, to string) string {
 	t.Helper()
 	front, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
@@ -174,6 +200,7 @@ func slowLink(t *testing.T, silent *atomic.Bool, to string) string {
 			if silent.Load() {
 				continue
 			}
+			count.add(n)
 			line <- packet{time.Now().Add(liveDelay), append([]byte(nil), buf[:n]...)}
 		}
 	}

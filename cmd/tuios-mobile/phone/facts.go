@@ -353,6 +353,9 @@ type Settings struct {
 	// KeyOrder is the order of the keys of the key bar, as BarKey.Entry
 	// names them. Nil is the order of the app.
 	KeyOrder []string `json:",omitempty"`
+	// NoLiveCard turns off the card about the agents that work while the app
+	// is not on the screen.
+	NoLiveCard bool `json:",omitempty"`
 	// Lock is what a locked screen shows of a request and lets a person do.
 	Lock LockRule `json:",omitzero"`
 }
@@ -944,4 +947,21 @@ func plural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return itoa(n) + " " + many
+}
+
+func itemOf(items []dc.AttentionItem, ag dc.Agent) *dc.AttentionItem {
+	var snoozed *dc.AttentionItem
+	for i := range items {
+		it := &items[i]
+		if it.Session != ag.Session || it.Window != ag.Window || it.Host != ag.Host {
+			continue
+		}
+		if appui.NeedsItem(it) && it.Kind != dc.AttentionMail {
+			return it
+		}
+		if it.SnoozedUntil != 0 {
+			snoozed = it
+		}
+	}
+	return snoozed
 }

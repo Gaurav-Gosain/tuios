@@ -54,6 +54,8 @@ type Hooks struct {
 	NotifyBlocked func() bool
 	// NotifySettings opens the system's settings of the app's notifications.
 	NotifySettings func()
+	// LiveCard is set where the system can show the card of working agents.
+	LiveCard bool
 	// Looked runs on the main thread after the requests on the screen
 	// change (see OnScreen).
 	Looked func()

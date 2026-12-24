@@ -29,6 +29,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/fold"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/hwinput"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/media"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -65,6 +66,7 @@ func start(shared *incoming) {
 	var win *mygo.Window
 	var once sync.Once
 	var note *notifier
+	var follow *follower
 	var push *pusher
 	var app *phone.App
 	redraw := func() {
@@ -73,6 +75,9 @@ func start(shared *incoming) {
 		}
 		if note != nil {
 			go note.sync()
+		}
+		if follow != nil {
+			go follow.sync()
 		}
 		if push != nil {
 			push.kick()
@@ -143,13 +148,18 @@ func start(shared *incoming) {
 			if note != nil {
 				go note.sync()
 			}
+			if follow != nil {
+				go follow.sync()
+			}
 		},
-		Version: appVersion,
-		Copy:    func(s string) { mygo.Clipboard.WriteText(s) },
+		LiveCard: livecard.Here(),
+		Version:  appVersion,
+		Copy:     func(s string) { mygo.Clipboard.WriteText(s) },
 		SaveSettings: func(s phone.Settings) {
 			saveSettings(dir, s)
 			themeSource(s)
 			go note.sync()
+			go follow.sync()
 			if push != nil {
 				go push.sync()
 			}
@@ -227,13 +237,28 @@ func start(shared *incoming) {
 	})
 	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
 	note.lock = func() phone.LockRule { return app.Settings().Lock }
+	follow = newFollower(b, app, systemCard{}, func() bool { return livecard.Here() && !app.Settings().NoLiveCard && allowed.Load() }, note.lock, b.Hold)
+	note.answered = follow.answered
+	note.live = func(hide bool) {
+		if hide {
+			go follow.hide()
+			return
+		}
+		app.OpenFollowed(follow.opens())
+	}
 	note.watch()
 	if runtime.GOOS != "ios" {
 		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
 		go push.sync()
 	}
-	mygo.App.OnDidResignActive(func() { b.SetAway(true) })
-	mygo.App.OnDidBecomeActive(func() { b.SetAway(false) })
+	mygo.App.OnDidResignActive(func() {
+		b.SetAway(true)
+		go follow.setAway(true)
+	})
+	mygo.App.OnDidBecomeActive(func() {
+		b.SetAway(false)
+		go follow.setAway(false)
+	})
 	mygo.Network.OnChanged(func(mygo.NetworkStatus) { go b.networkChanged() })
 
 	win = mygo.NewWindow(mygo.WindowOptions{
