@@ -151,7 +151,9 @@ func TestLongPressInTheChatChoosesAWord(t *testing.T) {
 // under it.
 func TestReadingBarsKeepPlace(t *testing.T) {
 	r := openTalk(t, 90, 393, 852)
-	words, _ := r.Find("reader")
+	r.settle()
+	name := func() ui.Rect { i, _ := r.AccessByRole(ui.RoleHeading, "reader"); return i.Bounds }
+	words := name()
 	r.x, r.y = 164, 350
 	text, y := r.near()
 	r.FingerDown(r.at())
@@ -160,7 +162,7 @@ func TestReadingBarsKeepPlace(t *testing.T) {
 	if !r.talk().reading.Peek() || r.HasText("Ready") || !r.HasText("reader") {
 		t.Fatalf("the bars did not shrink: %q", r.Texts())
 	}
-	if now, _ := r.Find("reader"); now.Y+now.H > words.Y+words.H {
+	if now := name(); now.H == 0 || now.Y+now.H > words.Y+words.H {
 		t.Errorf("the name went down from %v to %v", words, now)
 	}
 	for _, label := range []string{"Terminal", "Conversation menu", "Back"} {

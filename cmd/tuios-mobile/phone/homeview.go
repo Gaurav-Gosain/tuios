@@ -199,7 +199,13 @@ func (a *App) questionWords() string {
 
 // homeNeedsYou is the view with the questions first.
 func (a *App) homeNeedsYou() {
-	a.homePage(a.questionWords, func() string { return homeLine(a.inbox.Get()) }, nil, func() {
+	a.homePage(a.questionWords, func() string {
+		b := a.inbox.Get()
+		if a.scale() >= hugeText && len(questions(b)) > 0 {
+			return ""
+		}
+		return homeLine(b)
+	}, nil, func() {
 		a.homeQuestions("")
 		a.homeAgents("Stopped", func(b Inbox) []Row { return b.Failed })
 		a.homeAgents("At work", func(b Inbox) []Row { return b.Working })

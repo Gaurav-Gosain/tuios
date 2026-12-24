@@ -209,7 +209,11 @@ func (a *App) beforeThis(q *asked) {
 				ui.DynamicOn(a.scale, func(float32) { a.prose(note) })
 			}
 			for i := range steps {
-				a.stepRow(t, &steps[i], false, false)
+				at := &talkRow{steps: steps[i : i+1]}
+				x := turn{key: "step-" + steps[i].ID}
+				ui.Row().Style(foldStyle, s.Align(s.Start), s.PaddingY(8)).Children(func() {
+					a.stepLine(x, at, faceOfStep(x, at), func() bool { return false })
+				})
 			}
 			tap("Open the conversation", func() { a.Open(pageOf(routeTalk, ui.Untrack(q.row).Row), a.isWide()) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.AlignSelf(s.Start), s.Radius(12), s.PaddingRight(8)).Children(func() {
 				txt("Open the conversation", font.Button, tone.Text)
