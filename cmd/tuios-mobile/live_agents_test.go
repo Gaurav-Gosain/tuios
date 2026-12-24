@@ -260,7 +260,12 @@ func TestLiveBoard(t *testing.T) {
 
 // TestLiveNewSheet starts an agent from the New sheet with a text and one
 // touch, sees the first steps, and takes the start back.
-func TestLiveNewSheet(t *testing.T) {
+func TestLiveNewSheet(t *testing.T) { liveStart(t, false) }
+
+// TestLiveHomeBox does the same from the box on Home.
+func TestLiveHomeBox(t *testing.T) { liveStart(t, true) }
+
+func liveStart(t *testing.T, home bool) {
 	l := startLive(t, 402, 874)
 	if err := os.WriteFile(filepath.Join(l.base, "agents", "claude"), []byte(standInBox), 0o700); err != nil {
 		t.Fatal(err)
@@ -274,13 +279,20 @@ func TestLiveNewSheet(t *testing.T) {
 	}
 	shows := func(text string) { t.Helper(); l.until(text, func() bool { return l.tt.HasText(text) }) }
 	l.tt.Advance(time.Second)
-	tap("New")
+	box := "What do you need done?"
+	if home {
+		box = "Describe the work"
+		l.app.SetHome("ask")
+		l.tt.Advance(time.Second)
+	} else {
+		tap("New")
+	}
 	shows("Claude")
-	l.until("Start can go", func() bool { i, ok := l.tt.AccessNamed("Start"); return ok && !i.Disabled })
-	if err := l.tt.Focus("What do you need done?"); err != nil {
+	if err := l.tt.Focus(box); err != nil {
 		t.Fatal(err)
 	}
 	l.tt.Type("Add a dark mode switch")
+	l.until("Start can go", func() bool { i, ok := l.tt.AccessNamed("Start"); return ok && !i.Disabled })
 	l.tt.Advance(time.Second)
 	tap("Start")
 	shows("Started Claude")

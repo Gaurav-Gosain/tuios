@@ -166,6 +166,15 @@ func shots() []shot {
 			}
 		}
 	}
+	team := func(b *phonetest.Backend) {
+		m := &b.Machines[0]
+		lead := m.State.Agents[slices.IndexFunc(m.State.Agents, func(ag dc.Agent) bool { return ag.Name == "billing-split" })].Window
+		for i, name := range []string{"tax-rules", "invoice-pdf", "rounding", "currency-table", "migration-test", "docs"} {
+			m.State.Agents = append(m.State.Agents, dc.Agent{Window: "m" + strconv.Itoa(i), Session: "api", Name: name, Harness: "claude-code", State: dc.AgentWorking,
+				StateAt: phonetest.Ago(time.Duration(i+1) * time.Minute), Parent: &dc.AgentParent{PaneRef: dc.PaneRef{Window: lead}}})
+		}
+		m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
+	}
 	ask := func(then ...func(*phonetest.Backend)) func(*phone.App, *phonetest.Backend) {
 		return func(a *phone.App, b *phonetest.Backend) {
 			starts(a, b)
@@ -218,6 +227,13 @@ func shots() []shot {
 			}
 			m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
 		})},
+		{name: "home-team", prep: func(_ *phone.App, b *phonetest.Backend) { team(b) }},
+		{name: "home-team-open", prep: func(_ *phone.App, b *phonetest.Backend) { team(b) }, act: func(tt *ui.Tester) {
+			tt.Scroll(ui.Point{X: 180, Y: 400}, 0, 260)
+			settle(tt)
+			click("6 agents, 6 at work")(tt)
+			settle(tt)
+		}},
 		{name: "home-ask-one", prep: ask(func(b *phonetest.Backend) {
 			b.Machines = b.Machines[:1]
 			m := &b.Machines[0]

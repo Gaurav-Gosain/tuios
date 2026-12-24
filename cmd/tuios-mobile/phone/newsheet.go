@@ -327,12 +327,14 @@ func (a *App) newNotes(v *ui.Memo[newView], home bool) {
 		}
 		return tone.Text3
 	}
-	says := func() { ui.Text(words).Style(face(font.Small), s.TextColor(color), s.PaddingX(8), s.Grow(1), s.MinWidth(0), s.Basis(func() s.Length {
-		if a.scale() >= largeText {
-			return s.Percent(100)
-		}
-		return s.Px(0)
-	})).Role(ui.RoleStatus) }
+	says := func() {
+		ui.Text(words).Style(face(font.Small), s.TextColor(color), s.PaddingX(8), s.Grow(1), s.MinWidth(0), s.Basis(func() s.Length {
+			if a.scale() >= largeText {
+				return s.Percent(100)
+			}
+			return s.Px(0)
+		})).Role(ui.RoleStatus)
+	}
 	denied := func() bool { n := v.Get(); return n.denied != "" && n.busy == "" && n.said == "" }
 	allow := func() {
 		button(howToAllow, lookPlain, func() {

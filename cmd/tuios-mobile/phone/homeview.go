@@ -116,13 +116,19 @@ func (a *App) homeQuestions(label string) {
 }
 
 // homeAgents is a group of agents with its label and count. It does not show
-// while no agent is in it.
+// while no agent is in it. The agents of a lead show under it, see foldTeams.
 func (a *App) homeAgents(label string, pick func(Inbox) []Row) {
-	rows := ui.NewMemoFunc(func() []entry { return a.entries(pick(a.inbox.Get())) }, equalEntries)
+	rows := ui.NewMemoFunc(func() []entry { return a.entries(a.folds.Get().alone(pick(a.inbox.Get()))) }, equalEntries)
+	all := ui.NewMemo(func() int { return len(pick(a.inbox.Get())) })
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
-		section(label, func() string { return strconv.Itoa(len(rows.Get())) })
+		section(label, func() string { return strconv.Itoa(all.Get()) })
 		column(s.Gap(2), s.MarginX(-12)).Children(func() {
-			ui.For(rows, func(e entry) string { return e.key }, a.homeRow)
+			ui.For(rows, func(e entry) string { return e.key }, func(e entry) {
+				column().Children(func() {
+					a.homeRow(e)
+					a.teamLine(e)
+				})
+			})
 		})
 	})
 }

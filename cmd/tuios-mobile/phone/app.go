@@ -130,8 +130,11 @@ type App struct {
 	// column there, and sheets stay in the middle.
 	side  *ui.Memo[bool]
 	inbox *ui.Memo[Inbox]
-	lit   map[string]int
-	term  *terminals
+	folds *ui.Memo[folds]
+	// teamsOpen are the leads whose agents show on Home.
+	teamsOpen map[string]bool
+	lit       map[string]int
+	term      *terminals
 
 	snap  Snapshot
 	out   *outbox
@@ -177,7 +180,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a.loadTalks()
 	a.loadDrafts()
 	a.form = newFormOf(h)
-	a.tasks = newTasks()
+	a.tasks, a.teamsOpen = newTasks(), map[string]bool{}
 	return a
 }
 
@@ -208,6 +211,7 @@ func (a *App) View() {
 		a.on()
 		return BuildInbox(a.snap.Machines, "").Without(a.hidden)
 	}, func(x, y Inbox) bool { return reflect.DeepEqual(x, y) })
+	a.folds = ui.NewMemoFunc(func() folds { a.on(); return foldTeams(a.inbox.Get(), a.teams()) }, folds.equal)
 	a.reach = ui.NewMemo(a.reachNow)
 	a.fs.start()
 	a.first = a.firstAsk()
