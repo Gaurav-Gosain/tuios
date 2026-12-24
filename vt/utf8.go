@@ -513,7 +513,11 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 			}
 			return printConsumed
 		}
-		e.scr.SetCell(x, y, nil)
+		if right < e.Width() {
+			e.scr.SetCell(x, y, &uv.Cell{Content: " ", Width: 1, Style: cell.Style})
+		} else {
+			e.scr.SetCell(x, y, nil)
+		}
 		e.noteSoftWrap(left, right)
 		if e.scr.buf.SoftWrapped(y) {
 			e.scr.buf.setPadded(y)

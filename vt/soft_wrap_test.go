@@ -70,3 +70,15 @@ func TestSoftWrapFlagInScrollback(t *testing.T) {
 		}
 	}
 }
+
+func TestWideWrapInsideRightMarginKeepsBlankStyle(t *testing.T) {
+	term := New(8, 3)
+	defer term.Close()
+	if _, err := term.Write([]byte("\x1b[?69h\x1b[1;3s\x1b[9;44m世界")); err != nil {
+		t.Fatal(err)
+	}
+	blank, first := term.CellAt(2, 0), term.CellAt(0, 0)
+	if blank == nil || first == nil || blank.Content != " " || blank.Style.Bg == nil || blank.Style.Attrs == 0 || blank.Style != first.Style {
+		t.Fatalf("blank = %+v, first character = %+v", blank, first)
+	}
+}
