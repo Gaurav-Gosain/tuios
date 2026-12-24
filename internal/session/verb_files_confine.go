@@ -927,15 +927,54 @@ func (d *Daemon) linkWriteFSIn(cs *connState, rd *realDirs, paths ...string) (fi
 	if chosen == "" {
 		return fileFS{}, nil
 	}
-	if err := os.MkdirAll(chosen, 0o755); err != nil { //nolint:gosec // the receive folder; a link needs x to write under it
-		return fileFS{}, fileError("open", chosen, err)
-	}
-	r, err := os.OpenRoot(chosen)
+	r, err := openRealDir(chosen, true)
 	if err != nil {
 		return fileFS{}, fileError("open", chosen, err)
 	}
-	denied := func(path string) bool { return linkDenied(path, home, lp) }
+	denied := func(path string, change bool) bool {
+		keys := linkDenyKeys(path, home, lp)
+		return keys.covers(path) || change && keys.holds(path)
+	}
 	return fileFS{root: r, dir: chosen, link: true, rd: rd, denied: denied, held: &heldDir{}}, nil
+}
+
+func openRealDir(dir string, create bool) (*os.Root, error) {
+	r, err := os.OpenRoot(dir)
+	if parent := filepath.Dir(dir); create && parent != dir && errors.Is(err, fs.ErrNotExist) {
+		up, err := openRealDir(parent, true)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = up.Close() }()
+		if err := pathroot.MkdirAll(up, filepath.Base(dir), 0o755); err != nil {
+			return nil, err
+		}
+		made, _, err := pathroot.OpenParent(up, filepath.Join(filepath.Base(dir), "_"))
+		return made, err
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !openedIs(r, dir) {
+		_ = r.Close()
+		return nil, &fs.PathError{Op: "open", Path: dir, Err: pathroot.ErrLink}
+	}
+	return r, nil
+}
+
+func openedIs(r *os.Root, dir string) bool {
+	f, err := r.Open(".")
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	if real, ok := fdPath(f); ok {
+		real = trimDataVolume(real)
+		return pathUnder(real, dir) && pathUnder(dir, real)
+	}
+	fi, err := f.Stat()
+	li, lerr := os.Lstat(dir)
+	return err == nil && lerr == nil && os.SameFile(fi, li) && realPath(dir) == dir
 }
 
 func (d *Daemon) receiveFolder(cs *connState) (string, *verbError) {

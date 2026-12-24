@@ -22,7 +22,7 @@ func (a access) paneFS() (fileFS, *verbError) {
 	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() || realPath(dir) != dir {
 		return fileFS{}, paneRefused(dir, a.pane)
 	}
-	r, err := os.OpenRoot(dir)
+	r, err := openRealDir(dir, false)
 	if err != nil {
 		return fileFS{}, fileError("open", a.pane, err)
 	}

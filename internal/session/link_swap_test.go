@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/filetrash"
+	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 )
 
 type swapFixture struct {
@@ -120,6 +121,62 @@ func TestALinkDoesNotWriteThroughASwappedFolder(t *testing.T) {
 				s.wantUntouched(t)
 			})
 		}
+	}
+}
+
+// TestALinkDoesNotWriteThroughASwappedRoot: the folder that a linked machine may
+// write, or the folder that holds it, turns into a link after its path was
+// resolved and before it is opened.
+func TestALinkDoesNotWriteThroughASwappedRoot(t *testing.T) {
+	for _, c := range []struct{ root, file string }{{"a", "a/f"}, {"a/new", "a/new/f"}, {"a/new/deep", "a/new/deep/f"}} {
+		for _, swapped := range []bool{false, true} {
+			t.Run(c.root+map[bool]string{false: ", ordinary", true: ", swapped"}[swapped], func(t *testing.T) {
+				s := newSwapFixture(t)
+				s.d.SetLinkPolicies(map[string]config.HostConfig{"v": {Allow: []string{config.LinkAllowFiles}, FilesRoots: []string{s.path(c.root)}}})
+				rd := &realDirs{}
+				rd.writeRoots(s.d, s.d.linkPolicy(s.cs))
+				rd.path(s.path(c.file))
+				if swapped {
+					s.swap(t)
+				}
+				fsys, verr := s.d.linkWriteFSIn(s.cs, rd, s.path(c.file))
+				if !swapped {
+					if verr != nil {
+						t.Fatal(verr)
+					}
+					defer fsys.Close()
+					if _, err := fsys.Stat(s.path(c.root)); err != nil && c.root != "a" {
+						t.Errorf("the folder was not made: %v", err)
+					}
+					return
+				}
+				if verr == nil {
+					fsys.Close()
+					t.Error("the swapped folder opened")
+				} else if verr.Code != ErrVerbForbidden {
+					t.Errorf("the error is %v, want %s", verr, ErrVerbForbidden)
+				}
+				s.wantUntouched(t)
+			})
+		}
+	}
+}
+
+// TestAPaneFolderDoesNotOpenThroughALink: the folder of a pane is compared with
+// the path it has now.
+func TestAPaneFolderDoesNotOpenThroughALink(t *testing.T) {
+	s := newSwapFixture(t)
+	r, err := openRealDir(s.path("a"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Close()
+	s.swap(t)
+	if r, err := openRealDir(s.path("a"), false); !errors.Is(err, pathroot.ErrLink) {
+		t.Errorf("the swapped folder answered %v, %v", r, err)
+	}
+	if _, err := openRealDir(s.path("none"), false); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a folder that is not there answered %v", err)
 	}
 }
 
