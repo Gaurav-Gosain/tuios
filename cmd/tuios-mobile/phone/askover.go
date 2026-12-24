@@ -13,8 +13,11 @@ import (
 
 const (
 	overRoom  = 480
-	askRest   = 230
-	askLeast  = 130
+	askRest   = 45
+	askGrows  = 235
+	askText   = 56
+	askLeast  = 64
+	askEdges  = 24
 	paneLeast = 340
 	veilHigh  = 28
 )
@@ -51,7 +54,7 @@ func (a *App) askOver(at func() Route, on *askStage) func() bool {
 	tight := func() bool {
 		if floats {
 			p, _ := on.at(AgentKey{})
-			return p.whole-on.low() < (askRest+askLeast)*a.scale()
+			return p.whole-on.low() < a.askNeeds()
 		}
 		return size.Get().Height < overRoom*a.scale()
 	}
@@ -100,10 +103,11 @@ func (a *App) askOver(at func() Route, on *askStage) func() bool {
 		mine := askHere(last, AskPlace{Here: ui.Untrack(here)})
 		q.queue, q.worker = queue, mine && ui.Untrack(at).N == fromLead
 		key := agentKey(last)
+		q.near = mine
 		q.here = floats && ui.Untrack(func() bool { return askShown(last, AskPlace{Here: here(), Shown: shown}) })
 		spot := func() askSpot {
 			p, ok := on.at(key)
-			if room := (askRest + askLeast) * a.scale(); ok && (key == here() || p.W >= paneLeast*a.scale()) && p.Y+p.H >= room {
+			if ok && (key == here() || p.W >= paneLeast*a.scale()) && p.Y+p.H >= a.askNeeds() {
 				return p
 			}
 			return askSpot{whole: p.whole}
@@ -115,7 +119,7 @@ func (a *App) askOver(at func() Route, on *askStage) func() bool {
 				return p.whole - top
 			}
 			if key != here() {
-				if top = p.Y + titleHeight; p.H-titleHeight < (askRest+askLeast)*a.scale() {
+				if top = p.Y + titleHeight; p.H-titleHeight < a.askNeeds() {
 					top = 0
 				}
 			}
@@ -170,6 +174,8 @@ func (a *App) askOver(at func() Route, on *askStage) func() bool {
 	}
 }
 
+func (a *App) askNeeds() float32 { return askRest + askGrows*a.scale() }
+
 type askNow struct {
 	Ask
 	ok bool
@@ -219,10 +225,32 @@ func (a *App) lightsAsk(el ui.Element, q *asked) {
 func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element {
 	size := ui.Current().Size()
 	why := ui.NewSignal(false)
+	var head, in ui.Element
+	below, flows := ui.NewSignal(float32(0)), ui.NewSignal(false)
+	answers := func(edges s.Edges) {
+		in = column(s.Padding(edges), s.Gap(10), s.NoShrink(true))
+		foot := in.Size()
+		ui.Watch(func() float32 { return foot.Get().Height }, func(h, _ float32) { below.Set(h) })
+		in.Children(func() {
+			q.says()
+			q.show(func() float32 { return in.Size().Get().Width - edges.Left - edges.Right })
+			a.askWords(q, why)
+		})
+	}
 	q.small = true
 	el := column(cardStyle, s.NoShrink(true), s.Margin(6, 0))
 	el.Children(func() {
-		row(s.Gap(10), s.Padding(14, 8, 0, 18), s.MinHeight(touch)).Children(func() {
+		head = row(s.Gap(10), s.Padding(14, 8, 0, 18), s.MinHeight(touch), s.NoShrink(true))
+		above := head.Size()
+		left := func() float32 { return room() - above.Get().Height - askEdges }
+		if room != nil {
+			ui.Watch(func() bool { return q.all.Get() && left()-below.Get() < askLeast*a.scale() }, func(short, _ bool) {
+				if short {
+					flows.Set(true)
+				}
+			})
+		}
+		head.Children(func() {
 			needDot()
 			large := func() bool { return a.scale() >= largeText }
 			row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(func() float32 {
@@ -244,11 +272,20 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 				line(func() string { return q.row().Name() }, font.Name, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
 				line(func() string {
 					place := placeOf(q.row().Row)
+					if n := more(); q.near || q.here {
+						switch n {
+						case 0:
+							return ""
+						case 1:
+							return "1 more question"
+						}
+						return strconv.Itoa(n) + " more questions"
+					}
 					if n := more(); n > 0 {
 						return place + " · " + strconv.Itoa(n) + " more"
 					}
 					return place
-				}, font.Line, tone.Text3).Style(s.Shrink(1), s.MinWidth(0))
+				}, font.Line, tone.Text3).Style(s.Shrink(20), s.MinWidth(0))
 			})
 			button("Later", lookQuiet, func() {
 				r := ui.Untrack(q.row).Row
@@ -258,24 +295,22 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		veiled(tone.Raised, func(at *ui.ScrollState) {
 			ui.ScrollView().TrackScroll(at).Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length {
 				most := size.Get().Height * 0.38
-				if room != nil {
-					most = min(most, room()-askRest*a.scale())
+				switch {
+				case flows.Get():
+					return s.Px(max(askText, left()))
+				case room != nil:
+					return s.Px(max(askText, min(most, left()-below.Get())))
 				}
 				return s.Px(max(100, most))
 			})).Children(func() {
 				column(s.Padding(2, 18, 14, 18), s.Gap(12)).Children(func() {
 					txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading)
 					q.detail()
+					ui.Show(flows.Get, func() { answers(s.Edges{}) })
 				})
 			})
 		}).Style(s.Shrink(1))
-		var in ui.Element
-		in = column(s.Padding(0, 18, 16, 18), s.Gap(10), s.NoShrink(true))
-		in.Children(func() {
-			q.says()
-			q.show(func() float32 { return in.Size().Get().Width - 36 })
-			a.askWords(q, why)
-		})
+		ui.Show(func() bool { return !flows.Get() }, func() { answers(s.Edges{Right: 18, Bottom: 16, Left: 18}) })
 	})
 	a.footed(el)
 	a.lightsAsk(el, q)

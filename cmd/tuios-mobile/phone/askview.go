@@ -26,6 +26,7 @@ type asked struct {
 	armed, fresh *ui.Signal[bool]
 	worker, here bool
 	page, small  bool
+	near         bool
 	all          *ui.Signal[bool]
 	holds        int
 	queue        *AskQueue

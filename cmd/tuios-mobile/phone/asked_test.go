@@ -1420,3 +1420,23 @@ func TestTheNextQuestionOfAnotherMachine(t *testing.T) {
 	r.tap("Allow once")
 	r.until("the next question does not open", func() bool { to := r.page(); return to.Kind == routeItem && to.Machine == "laptop" })
 }
+
+// TestEveryAnswerWithItsCommand: at large text all answers and the command do not
+// fit in the pane. They scroll together, and the card stays under the header.
+func TestEveryAnswerWithItsCommand(t *testing.T) {
+	it := heldBash("r1", "go test ./internal/auth/...")
+	it.Options, it.AlwaysScope = []string{"once", "always", "deny"}, []string{"Bash(go test:*) in .claude/settings.local.json"}
+	r := askApp(t, 393, 852, it)
+	r.SetPreferences(ui.Preferences{TextScale: 1.8})
+	r.a.Open(Route{Kind: routePane, Machine: "devbox", Session: "web", Window: "w1"}, false)
+	r.settle()
+	r.tap("More answers")
+	r.settle()
+	top, later, allow := r.at("Close reader").Bounds, r.at("Later: reader").Bounds, r.at("Allow once").Bounds
+	if later.Y < top.Y+top.H {
+		t.Fatalf("the card %+v covers the header %+v", later, top)
+	}
+	if allow.Y < later.Y+later.H+100 {
+		t.Fatalf("no room for the command between %+v and %+v", later, allow)
+	}
+}
