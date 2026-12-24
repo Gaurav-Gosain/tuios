@@ -2478,6 +2478,17 @@ KeystrokeFrameCells/tiled/panes-1/cells, read +27% (p=0.028). A second run of
 the KeystrokeFrame benchmarks with 16 rounds put it at 2.996 ms and 3.043 ms
 (p=0.70), and no row changed.
 
+#### The answer to one prompt
+
+On 2026-12-24 `read-agent --answer-to`, `tell-agent` and the prompt IDs added
+about 80 KB. The base was `152a3cdbb` with Go 1.27.5.
+
+| Target | Base | With prompt IDs | Added |
+|---|---:|---:|---:|
+| linux/amd64 | 59,543,712 | 59,625,632 | 81,920 |
+| darwin/arm64 | 55,221,234 | 55,288,562 | 67,328 |
+| windows/amd64 | 59,608,064 | 59,690,496 | 82,432 |
+
 #### The verb docs
 
 The text of the JSON verb docs was about 320 KB of strings, and the code that
