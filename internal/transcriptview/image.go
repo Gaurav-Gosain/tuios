@@ -30,9 +30,38 @@ func imageType(t string) bool {
 }
 
 // ReadImage reads the image of the entry with the given ID: its media type
-// and its data. Only Claude Code transcripts carry images it reads.
+// and its data.
 func ReadImage(path, format, id string) (string, []byte, error) {
-	if format != "" && format != FormatClaude {
+	return ReadImageWithOptions(path, id, Options{Format: format})
+}
+
+// ReadImageWithOptions keeps the same session and Pi branch as the conversation.
+// Only embedded image data can be read. A URL or file name is never followed.
+func ReadImageWithOptions(path, id string, opts Options) (string, []byte, error) {
+	if opts.Format != "" && opts.Format != FormatClaude {
+		if id == "" || len(id) > toolIDMax || !Known(opts.Format) {
+			return "", nil, ErrNoImage
+		}
+		opts.After, opts.Before, opts.imageID = "", "", id
+		opts.Limit = tailMax
+		opts.Enough = func(entries []Entry) bool {
+			for i := range entries {
+				if entries[i].ID == id {
+					return true
+				}
+			}
+			return false
+		}
+		page, err := Read(path, opts)
+		if err != nil {
+			return "", nil, err
+		}
+		for i := range page.Entries {
+			e := &page.Entries[i]
+			if e.ID == id && e.Image != nil && e.raw != nil {
+				return decodeImage(e.Image.MediaType, e.raw.encoded)
+			}
+		}
 		return "", nil, ErrNoImage
 	}
 	offs, idxs, ok := strings.Cut(id, "-")
@@ -107,15 +136,21 @@ func ReadImage(path, format, id string) (string, []byte, error) {
 		}
 		b = parts[sub]
 	}
-	if b.Type != "image" || b.Source.Type != "base64" || !imageType(b.Source.MediaType) ||
-		base64.StdEncoding.DecodedLen(len(b.Source.Data)) > ImageMax+2 {
+	if b.Type != "image" || b.Source.Type != "base64" {
 		return "", nil, ErrNoImage
 	}
-	data, err := base64.StdEncoding.DecodeString(b.Source.Data)
+	return decodeImage(b.Source.MediaType, b.Source.Data)
+}
+
+func decodeImage(media, encoded string) (string, []byte, error) {
+	if !imageType(media) || encoded == "" || base64.StdEncoding.DecodedLen(len(encoded)) > ImageMax+2 {
+		return "", nil, ErrNoImage
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil || len(data) > ImageMax {
 		return "", nil, ErrNoImage
 	}
-	return b.Source.MediaType, data, nil
+	return media, data, nil
 }
 
 type imageBlock struct {
@@ -125,4 +160,42 @@ type imageBlock struct {
 		MediaType string `json:"media_type"`
 		Data      string `json:"data"`
 	} `json:"source"`
+}
+
+func picture(role, toolID string, b jobj) Entry {
+	e := Entry{Role: role, Kind: KindText, Text: "[image]", ToolID: cleanToolID(toolID)}
+	if in := b.obj("inlineData"); in != nil {
+		b = in
+	}
+	if src := b.obj("source"); src.str("type") == "base64" {
+		b = src
+	}
+	media, data := b.str("mimeType", "media_type", "mime"), b.str("data")
+	if uri, ok := strings.CutPrefix(b.str("image_url", "url"), "data:"); ok {
+		media, data, _ = strings.Cut(uri, ";base64,")
+	}
+	if imageType(media) && data != "" && base64.StdEncoding.DecodedLen(len(data)) <= ImageMax+2 {
+		e.Image = &Image{MediaType: media}
+		e.raw = rawText(e.Text)
+		e.raw.encoded = data
+	}
+	return e
+}
+
+func appendPictures(out []Entry, id string, parts []any) []Entry {
+	n := 0
+	for _, part := range parts {
+		b := asObj(part)
+		if b.str("type") != "input_image" && b.str("type") != "image" && b["inlineData"] == nil {
+			continue
+		}
+		if e := picture(RoleTool, id, b); e.Image != nil {
+			out = append(out, e)
+			n++
+			if n == resultImagesMax {
+				break
+			}
+		}
+	}
+	return out
 }

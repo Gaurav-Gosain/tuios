@@ -86,7 +86,7 @@ func gmCall(tc jobj) []Entry {
 		res.commandResult(text)
 	}
 	res.raw.diff = fileDiffOf(tc["resultDisplay"])
-	return append(out, res)
+	return appendPictures(append(out, res), id, tc.list("result"))
 }
 
 func gmClass(name string) toolClass {
@@ -126,7 +126,7 @@ func genaiEntries(v any, role string) []Entry {
 				return []Entry{e}
 			}
 		} else if p["inlineData"] != nil || p["fileData"] != nil {
-			return []Entry{{Role: role, Kind: KindText, Text: "[image]"}}
+			return []Entry{picture(role, "", p)}
 		}
 	}
 	return nil

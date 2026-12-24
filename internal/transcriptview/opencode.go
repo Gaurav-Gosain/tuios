@@ -72,6 +72,9 @@ func opencodeRead(path string, opts Options) (Page, error) {
 	for _, m := range msgs {
 		entries = append(entries, openCodeMessage(asObj(m))...)
 	}
+	if opts.imageID != "" {
+		return Page{Entries: entries}, nil
+	}
 	foldResults(entries)
 	total, keep := 0, 0
 	for i := len(entries) - 1; i >= 0; i-- {
@@ -519,7 +522,7 @@ func openCodeTool(c jobj) []Entry {
 			break
 		}
 	}
-	return append(out, res)
+	return appendPictures(append(out, res), id, st.list("content"))
 }
 
 func openCodeClass(name string) toolClass {

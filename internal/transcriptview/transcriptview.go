@@ -213,6 +213,7 @@ type Entry struct {
 }
 
 type rawEntry struct {
+	encoded              string
 	whole                string
 	text                 string
 	textCut              bool
@@ -320,7 +321,8 @@ type Options struct {
 	// bytes, so one read is enough. Nil reads until Limit.
 	Enough func([]Entry) bool
 
-	marks bool
+	marks   bool
+	imageID string
 	// Clean makes a string safe to show. It is applied to every string that
 	// leaves this package, before it is cut to its bound. Nil leaves strings
 	// as they are, which only a test should do.
@@ -555,6 +557,9 @@ func (r *reader) back(to cursorPos, id string, atEnd bool) (Page, error) {
 		r.trimmed = false
 		entries := r.decode(lines, base, decodeBounds{before: before, keepLast: r.opts.Limit + 1})
 		if len(entries) >= r.opts.Limit || start == 0 || window >= scanMax || r.opts.Enough != nil && r.opts.Enough(entries) {
+			if r.opts.imageID != "" {
+				return Page{Entries: entries}, nil
+			}
 			keep := len(entries) - min(len(entries), r.opts.Limit)
 			foldResults(entries[keep:])
 			total := 0

@@ -70,7 +70,9 @@ func codexItem(it jobj, marks bool) []Entry {
 					out = append(out, e)
 				}
 			case "input_image":
-				out = append(out, Entry{Role: role, Kind: KindText, Text: "[image]", Key: it.str("id")})
+				e := picture(role, "", c)
+				e.Key = it.str("id")
+				out = append(out, e)
 			}
 		}
 		return out
@@ -107,7 +109,7 @@ func codexItem(it jobj, marks bool) []Entry {
 		}
 		return e
 	case "function_call_output", "custom_tool_call_output":
-		return []Entry{codexOutput(it.str("call_id"), it["output"])}
+		return appendPictures([]Entry{codexOutput(it.str("call_id"), it["output"])}, it.str("call_id"), it.list("output"))
 	}
 	return nil
 }

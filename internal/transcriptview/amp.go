@@ -45,13 +45,13 @@ func ampLine(r *reader, line []byte, off int64) (decoded, bool) {
 				add(part, e)
 			}
 		case "image":
-			add(part, Entry{Role: role, Kind: KindText, Text: "[image]"})
+			add(part, picture(role, "", b))
 		case "tool_use":
 			name := b.str("name")
 			add(part, callEntry(name, b.str("id"), ampClass(name), args(b["input"]))...)
 		case "tool_result":
 			if e, ok := ampResult(b.str("toolUseID"), b.obj("run")); ok {
-				add(part, e)
+				add(part, appendPictures([]Entry{e}, e.ToolID, b.obj("run").obj("result").list("content"))...)
 			}
 		}
 	}

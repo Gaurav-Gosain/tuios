@@ -252,7 +252,7 @@ func piLine(r *reader, line []byte, off int64) (decoded, bool) {
 					}
 				case "image":
 					flush()
-					out = append(out, Entry{Role: role, Kind: KindText, raw: rawText("[image]")})
+					out = append(out, picture(role, "", b))
 				case "toolCall":
 					flush()
 					if role == RoleAssistant {
@@ -284,6 +284,7 @@ func piLine(r *reader, line []byte, off int64) (decoded, bool) {
 				e.commandResult(text)
 			}
 			out = append(out, e)
+			out = appendPictures(out, m.str("toolCallId"), m.list("content"))
 		case "bashExecution":
 			id := rec.str("id") + "-bash"
 			calls := callEntry("bash", id, classOther, jobj{"command": m.str("command")})

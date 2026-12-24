@@ -46,6 +46,7 @@ func qwenLine(r *reader, line []byte, off int64) (decoded, bool) {
 			}
 			e.raw.diff = fileDiffOf(res["resultDisplay"])
 			out = append(out, e)
+			out = appendPictures(out, id, fr.list("parts"))
 		}
 	}
 	at := parseAt(rec.str("timestamp"))

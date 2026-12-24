@@ -84,7 +84,7 @@ func (d *Daemon) verbAgentTranscript(cs *connState, params json.RawMessage) (any
 		Leaf:       leaf,
 	}
 	if p.Image != "" {
-		return d.transcriptImage(sess, w.ID, path, format, p.Image, opts)
+		return d.transcriptImage(sess, w.ID, path, p.Image, opts)
 	}
 	page, err := transcriptview.Read(path, opts)
 	if err != nil {
@@ -124,7 +124,7 @@ func (d *Daemon) verbAgentTranscript(cs *connState, params json.RawMessage) (any
 	return out, nil
 }
 
-func (d *Daemon) transcriptImage(sess *Session, window, path, format, id string, opts transcriptview.Options) (any, *verbError) {
+func (d *Daemon) transcriptImage(sess *Session, window, path, id string, opts transcriptview.Options) (any, *verbError) {
 	var mediaType string
 	var data []byte
 	var err error
@@ -135,7 +135,7 @@ func (d *Daemon) transcriptImage(sess *Session, window, path, format, id string,
 			mediaType, data, err = readFileImage(page.Entries, d.pasteDir(), id)
 		}
 	} else {
-		mediaType, data, err = transcriptview.ReadImage(path, format, id)
+		mediaType, data, err = transcriptview.ReadImageWithOptions(path, id, opts)
 	}
 	switch {
 	case errors.Is(err, transcriptview.ErrNoFile):

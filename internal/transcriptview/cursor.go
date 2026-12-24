@@ -50,7 +50,7 @@ func cursorLine(r *reader, line []byte, off int64) (decoded, bool) {
 					out = append(out, e)
 				}
 			case "image":
-				out = append(out, Entry{Role: role, Kind: KindText, Text: "[image]"})
+				out = append(out, picture(role, "", b))
 			case "tool_use":
 				name, in := b.str("name"), args(b["input"])
 				class := cursorClass(name)
@@ -61,6 +61,7 @@ func cursorLine(r *reader, line []byte, off int64) (decoded, bool) {
 			case "tool_result":
 				failed, _ := b["is_error"].(bool)
 				out = append(out, resultEntry(b.str("tool_use_id"), blockText(b["content"]), failed))
+				out = appendPictures(out, b.str("tool_use_id"), b.list("content"))
 			}
 		}
 	}
