@@ -36,6 +36,11 @@ func TestFrameCarriesTextStyles(t *testing.T) {
 	if f.Cursor == nil || f.Cursor.Shape != vt.CursorBar || f.Cursor.Color != nil {
 		t.Errorf("the cursor is %+v, want a bar without a color", f.Cursor)
 	}
+	_, _ = term.Write([]byte("\r\nsee \x1b]8;;https://example.com\x1b\\docs\x1b]8;;\x1b\\ now"))
+	line := term.Frame().Lines[1].Runs
+	if len(line) < 3 || line[0].Link || line[1].Text != "docs" || !line[1].Link || line[2].Link {
+		t.Errorf("the link is not a run of its own: %+v", line)
+	}
 	_, _ = term.Write([]byte("\x1b]12;#ff8800\x1b\\"))
 	if term.Frame().Cursor.Color == nil {
 		t.Error("the cursor does not take the color of the program")

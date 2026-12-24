@@ -143,6 +143,10 @@ func (a *App) termGestures(c *ui.Context, box ui.Element, r Route, p Pane, ps *p
 			ps.paste = &ui.Point{X: min(max(f.x, 0), b.W), Y: min(max(f.y, 0), b.H)}
 		}
 		a.link = paneLink{key: r.key(), url: t.LinkAt(at)}
+		if a.link.url != "" && a.Hooks.Copy != nil {
+			a.Hooks.Copy(a.link.url)
+			a.Toast("Copied the link.")
+		}
 		h.kind, h.did = handSelect, true
 		h.fingers[0].fx, h.fingers[0].fy = f.x, f.y
 	}
@@ -516,7 +520,12 @@ func (a *App) fingerTap(c *ui.Context, p Pane, ps *paneState, key string) {
 		t.ClearSelection()
 		return
 	}
-	if t.WantsMouse() {
+	if !t.WantsMouse() {
+		if url := t.LinkAt(t.PointAt(ps.tapCell[0], ps.tapCell[1])); url != "" {
+			c.OpenURL(url)
+			return
+		}
+	} else {
 		x, y := ps.tapCell[0], ps.tapCell[1]
 		p.Send(t.Mouse(vt.MouseClick{X: x, Y: y, Button: vt.MouseLeft}))
 		p.Send(t.Mouse(vt.MouseRelease{X: x, Y: y, Button: vt.MouseLeft}))

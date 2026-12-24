@@ -19,6 +19,9 @@ func inkOf(run termview.Run) ui.Color {
 }
 
 func drawTextLines(pt *ui.Painter, cell ui.Rect, run termview.Run) {
+	if run.Link && run.Underline == uv.UnderlineNone {
+		run.Underline, run.UnderlineColor, run.Faint = uv.UnderlineDotted, run.Fg, true
+	}
 	if run.Underline == uv.UnderlineNone && !run.Strike {
 		return
 	}

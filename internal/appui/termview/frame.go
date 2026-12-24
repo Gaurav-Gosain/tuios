@@ -53,6 +53,8 @@ type Run struct {
 	// its color, which is Fg when the program set none.
 	Underline      uv.UnderlineStyle
 	UnderlineColor color.Color
+	// Link says that the program made the text a web link.
+	Link bool
 }
 
 // Cursor is the cursor's cell and shape. Color is nil when the program set
@@ -107,12 +109,13 @@ func (t *Term) runsLocked(line uv.Line, cols, y int) []Run {
 	var runs []Run
 	var text strings.Builder
 	var cur uv.Style
+	link := ""
 	start, cells := 0, 0
 	flush := func() {
 		if cells == 0 {
 			return
 		}
-		runs = append(runs, t.styled(cur, Run{Col: start, Cells: cells, Text: text.String()}))
+		runs = append(runs, t.styled(cur, Run{Col: start, Cells: cells, Text: text.String(), Link: link != "" && isWebLink(link)}))
 		text.Reset()
 		cells = 0
 	}
@@ -125,10 +128,10 @@ func (t *Term) runsLocked(line uv.Line, cols, y int) []Run {
 			continue
 		}
 		style := uv.Style{}
-		content := " "
+		content, to := " ", ""
 		width := 1
 		if c != nil {
-			style = c.Style
+			style, to = c.Style, c.Link.URL
 			if c.Content != "" {
 				content = c.Content
 			}
@@ -141,11 +144,11 @@ func (t *Term) runsLocked(line uv.Line, cols, y int) []Run {
 			}
 		}
 		alone := len(content) != 1 || content[0] >= 0x80
-		if cells > 0 && (alone || !cur.Equal(&style)) {
+		if cells > 0 && (alone || to != link || !cur.Equal(&style)) {
 			flush()
 		}
 		if cells == 0 {
-			cur, start = style, x
+			cur, link, start = style, to, x
 		}
 		text.WriteString(content)
 		cells += width
