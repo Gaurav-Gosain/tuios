@@ -109,3 +109,37 @@ func TestShellStartingADifferentAgentUpdatesThePane(t *testing.T) {
 		t.Errorf("second scan harness = %q, want codex", w.AgentHarness)
 	}
 }
+
+// A child can take the foreground for one scan, then give it back to the
+// parent. Use the test process and its parent for real kernel lineage.
+func TestForegroundChildKeepsParentAgent(t *testing.T) {
+	parent, child := os.Getppid(), os.Getpid()
+	if parent <= 1 {
+		t.Skip("no parent process to sample")
+	}
+	sess, winID := bareSessionWithWindow(t)
+	ptyID := ptyIDOfWindow(t, sess, winID)
+	matcher := newAgentMatcher(nil)
+	scan := func(name string, pid int) WindowState {
+		info := foregroundInfo{comm: name, argv: []string{name}, pid: pid, shellPID: 1}
+		sess.applyAgentDetection(fakeResolver(map[string]fakeProc{ptyID: {info, true}}), matcher.identifyKept)
+		w, _ := findWindowState(sess.GetState(), winID)
+		return w
+	}
+	first := scan("claude", parent)
+	if first.AgentFlags == nil || first.AgentFlags.Start == 0 {
+		t.Skip("no process start time")
+	}
+	sess.stateMu.Lock()
+	sess.state.Windows[0].AgentMessage = "waiting on the build"
+	sess.stateMu.Unlock()
+	check := func(w WindowState) {
+		t.Helper()
+		if w.AgentHarness != "claude-code" || w.AgentMessage != "waiting on the build" || w.AgentFlags == nil || w.AgentFlags.PID != parent {
+			t.Errorf("harness %q, message %q, flags %+v", w.AgentHarness, w.AgentMessage, w.AgentFlags)
+		}
+	}
+	check(scan("claude", child))
+	check(scan("codex", child))
+	check(scan("claude", parent))
+}

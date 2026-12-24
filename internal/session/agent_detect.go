@@ -396,6 +396,27 @@ func (h harnessProc) exited() bool {
 	return !ok || exe != h.exe
 }
 
+func foregroundAgentChild(w *WindowState, d detection) bool {
+	k := w.AgentFlags
+	if k == nil || k.PID <= 1 || k.Start == 0 || k.Harness != w.AgentHarness ||
+		d.proc.pid <= 1 || d.proc.pid == k.PID {
+		return false
+	}
+	pid := d.proc.pid
+	for range agentGroupWalkDepth {
+		parent, ok := procinfo.ParentPID(pid)
+		if !ok || parent <= 1 {
+			return false
+		}
+		if parent == k.PID {
+			start, ok := procinfo.StartTime(parent)
+			return ok && start == k.Start
+		}
+		pid = parent
+	}
+	return false
+}
+
 const agentDetectMissLimit = 6
 
 type detectReading struct {
@@ -535,6 +556,9 @@ func (s *Session) detectionPass(st *SessionState, readings map[string]detectRead
 		}
 		det := r.det
 		detected := running && r.isAgent
+		if detected && foregroundAgentChild(w, det) {
+			continue
+		}
 		if detected && det.tier == identityManifest && det.harness != "" && !s.protocolPane(w.ID) &&
 			(w.AgentFlags == nil || w.AgentFlags.Harness != det.harness || w.AgentFlags.PID != det.proc.pid || w.AgentFlags.Start != det.start) {
 			if write {
@@ -739,7 +763,7 @@ func (s *Session) reconcileAgentOnOutput(
 				if !quiet || claim.source.Rank() > AgentSourceDetect.Rank() {
 					return errNoAgentDetectChange
 				}
-				if textAt <= w.AgentStateAt {
+				if textAt <= w.AgentStateAt || foregroundAgentChild(w, det) {
 					return errNoAgentDetectChange
 				}
 				w.AgentState = AgentStateWorking
