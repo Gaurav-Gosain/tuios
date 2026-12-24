@@ -169,6 +169,8 @@ func (a *App) page(r Route) {
 		a.filePage(r)
 	case routeTransfers:
 		a.transfersPage(r)
+	case routeTailscale:
+		a.tailscalePage()
 	default:
 		a.todoPage(r)
 	}

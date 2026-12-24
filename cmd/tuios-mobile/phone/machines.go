@@ -58,6 +58,9 @@ func (a *App) machinePage(r Route) {
 				hairline(18)
 				fact("Agents", func() string { return strconv.Itoa(len(of().State.Agents)) }, nil)
 			})
+			ui.Show(func() bool { return a.tailnetWarning(of()) != "" }, func() {
+				txt(func() string { return a.tailnetWarning(of()) }, font.Line, tone.Text2).Style(s.Padding(12, 4, 0, 4))
+			})
 			a.machineRights(of)
 			ui.Show(func() bool { return of().Status.Detail != "" }, func() {
 				txt(func() string { return of().Status.Detail }, font.Small, tone.Text3).Selectable().Style(s.Padding(16, 4, 0, 4))
@@ -102,7 +105,12 @@ func (a *App) lostLink(of func() Machine) {
 				button("Pair again", lookMain, a.goTo(routePair, "Add a machine"))
 				a.retryButton(lookPlain, func() []Machine { return []Machine{of()} })
 			}, func() {
-				a.retryButton(lookMain, func() []Machine { return []Machine{of()} })
+				ui.Show(func() bool { return of().SignIn && a.Hooks.Tailnet != nil }, func() {
+					button("Sign in with Tailscale", lookMain, a.goTo(routeTailscale, "Tailscale"))
+					a.retryButton(lookPlain, func() []Machine { return []Machine{of()} })
+				}, func() {
+					a.retryButton(lookMain, func() []Machine { return []Machine{of()} })
+				})
 			})
 		})
 	})
@@ -171,10 +179,11 @@ func machineState(m Machine) string {
 }
 
 func overWords(m Machine) string {
-	if m.Via == "tuios://" {
-		return "Direct, " + strings.TrimPrefix(m.Addr, "tuios://")
+	way := m.wayWords()
+	if way == "" || m.Addr == "" {
+		return m.Over()
 	}
-	return m.Over()
+	return strings.ToUpper(way[:1]) + way[1:] + ", " + strings.TrimPrefix(m.Addr, "tuios://")
 }
 
 // fact is a row with a name and a value, which takes more lines when it is

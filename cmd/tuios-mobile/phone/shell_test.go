@@ -164,6 +164,8 @@ var screens = []screen{
 	{"send", func(r *rig) { r.walk("More", "Files", "web", "README.md", "Send to an agent") }},
 	{"choose-folder", func(r *rig) { r.walk("More", "Files", "web", "More for README.md", "Copy to a folder", "laptop") }},
 	{"transfers", func(r *rig) { r.f.Set(phonetest.Copying()); r.walk("More", "Transfers") }},
+	{"tailscale", func(r *rig) { openTailnet(r, phonetest.SignedIn()) }},
+	{"tailscale-sign-in", func(r *rig) { openTailnet(r, phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Page: true}) }},
 	{"actions", func(r *rig) { r.a.SetTab(phone.TabMore); r.settle(); r.tap("Search all actions") }},
 }
 

@@ -156,6 +156,8 @@ func (n *Node) readPaths(run *running) {
 type Machine struct {
 	// Name is its short name, and Host its full name in the tailnet.
 	Name, Host string
+	// Addr is its first IP address in the tailnet.
+	Addr string
 	// OS is its system, as Tailscale names it.
 	OS string
 	// Online is whether it is in the tailnet now.
@@ -183,10 +185,11 @@ func (n *Node) Machines(ctx context.Context, port int) ([]Machine, error) {
 	}
 	var out []Machine
 	for _, p := range st.Peer {
-		if _, ok := address(p); !ok || p.OS == "android" || p.OS == "iOS" || p.OS == "tvOS" {
+		ip, ok := address(p)
+		if !ok || p.OS == "android" || p.OS == "iOS" || p.OS == "tvOS" {
 			continue
 		}
-		m := Machine{Host: dnsName(p), OS: p.OS, Online: p.Online}
+		m := Machine{Host: dnsName(p), Addr: ip.String(), OS: p.OS, Online: p.Online}
 		m.Name, _, _ = strings.Cut(m.Host, ".")
 		out = append(out, m)
 	}

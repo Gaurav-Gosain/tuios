@@ -1,14 +1,19 @@
 package main
 
 import (
+	"cmp"
+	"context"
 	"crypto/rand"
 	"errors"
 	"log"
+	"net"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo"
+	"github.com/Gaurav-Gosain/mygo/v2"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/devnet"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
@@ -74,22 +79,30 @@ func (b *backend) tailnetChanged() {
 			}
 		}
 	}
+	b.mu.Lock()
+	signs := b.signs
+	b.mu.Unlock()
+	if signs != nil {
+		signs.follow()
+	}
 	b.changed()
 }
 
-func (b *backend) tailnetAdvice(m saved) string {
+func (b *backend) tailnetAdvice(m saved) (words string, signIn bool) {
 	if b.node == nil || !slices.ContainsFunc(append(m.sshAddrs(), m.TRPAddr), dial.OnTailnet) {
-		return ""
+		return "", false
 	}
 	switch st := b.node.Status(); {
 	case st.Expired:
-		return "The Tailscale sign-in of this device ended. Sign in again."
+		return "The Tailscale sign-in of this device ended. Sign in again.", true
+	case st.Phase == tailnet.Off, st.Phase == tailnet.SignIn:
+		return "Sign in with Tailscale here, turn on the Tailscale app, or join the same Wi-Fi network as " + m.Name + ".", true
 	case st.Phase == tailnet.Approval:
-		return "An admin of the tailnet must approve this device."
+		return "An admin of the tailnet must approve this device.", false
 	case st.Phase == tailnet.On:
-		return "Check that " + m.Name + " is on, and that Tailscale runs there."
+		return "Check that " + m.Name + " is on, and that Tailscale runs there.", false
 	}
-	return ""
+	return "", false
 }
 
 func (b *backend) restTailnet() {
@@ -112,28 +125,160 @@ func (b *backend) restTailnet() {
 	}
 }
 
+const serverPort = 7878
+
 const (
-	wayDirect  = "Direct"
-	wayTailnet = "Over Tailscale"
-	wayRelayed = "Relayed by Tailscale"
+	wayDirect  = "direct"
+	wayTailnet = "through Tailscale"
+	wayRelayed = "relayed"
 )
 
-func (b *backend) way(t dc.Transport) string {
+func (b *backend) way(t dc.Transport) (way string, inside bool) {
 	l, ok := t.(interface {
 		Addr() string
 		Inside() bool
 	})
 	if !ok || l.Addr() == "" {
-		return ""
+		return "", false
 	}
 	addr := l.Addr()
 	switch {
 	case !dial.OnTailnet(addr):
-		return wayDirect
+		return wayDirect, false
 	case l.Inside() && b.node != nil:
 		if relayed, known := b.node.Relayed(addr); known && relayed {
-			return wayRelayed
+			return wayRelayed, true
+		}
+		return wayTailnet, true
+	}
+	return wayTailnet, false
+}
+
+type tailscale struct {
+	b     *backend
+	open  func(url string) error
+	mu    sync.Mutex
+	asked bool
+	wants bool
+	shown bool
+}
+
+func (b *backend) tailscale() phone.Tailnet {
+	if b.node == nil {
+		return nil
+	}
+	t := &tailscale{b: b, open: devnet.Open}
+	b.mu.Lock()
+	b.signs = t
+	b.mu.Unlock()
+	return t
+}
+
+func (t *tailscale) State() phone.TailnetState {
+	st := t.b.node.Status()
+	t.mu.Lock()
+	asked := t.asked
+	t.mu.Unlock()
+	out := phone.TailnetState{Asked: asked, Page: st.URL != "", Account: st.Account, Name: st.Name, Expires: st.Expires, Expired: st.Expired, Problem: st.Problem}
+	switch st.Phase {
+	case tailnet.Starting, tailnet.Asleep:
+		out.Phase = phone.TailnetStarting
+	case tailnet.SignIn:
+		out.Phase = phone.TailnetSignIn
+	case tailnet.Approval:
+		out.Phase = phone.TailnetApproval
+	case tailnet.On:
+		out.Phase = phone.TailnetOn
+	}
+	return out
+}
+
+func (t *tailscale) SignIn() {
+	t.mu.Lock()
+	t.asked, t.wants = true, true
+	t.mu.Unlock()
+	t.b.changed()
+	go func() {
+		if err := t.b.node.SignIn(); err != nil {
+			log.Printf("tailnet: sign in: %v", err)
+		}
+		t.follow()
+	}()
+}
+
+func (t *tailscale) follow() {
+	st := t.b.node.Status()
+	t.mu.Lock()
+	open := t.wants && st.Phase == tailnet.SignIn && st.URL != ""
+	closes := t.shown && st.Phase != tailnet.SignIn
+	if open {
+		t.wants, t.shown = false, true
+	}
+	if closes {
+		t.shown = false
+	}
+	if st.Phase == tailnet.On {
+		t.asked, t.wants = false, false
+	}
+	t.mu.Unlock()
+	switch {
+	case open:
+		t.show(st.URL)
+	case closes:
+		if err := devnet.Back(); err != nil {
+			log.Printf("tailnet: back to the app: %v", err)
 		}
 	}
-	return wayTailnet
+}
+
+func (t *tailscale) show(url string) {
+	if err := t.open(url); err != nil {
+		log.Printf("tailnet: open the page: %v", err)
+	}
+}
+
+func (t *tailscale) ShowPage() {
+	if url := t.b.node.Status().URL; url != "" {
+		t.mu.Lock()
+		t.shown = true
+		t.mu.Unlock()
+		go t.show(url)
+	}
+}
+
+func (t *tailscale) Cancel() {
+	t.mu.Lock()
+	t.asked, t.wants, t.shown = false, false, false
+	t.mu.Unlock()
+	go func() {
+		t.b.node.Cancel()
+		t.b.changed()
+	}()
+}
+
+func (t *tailscale) SignOut(ctx context.Context) error { return t.b.node.SignOut(ctx) }
+
+func (t *tailscale) Machines(ctx context.Context) ([]phone.TailnetMachine, error) {
+	found, err := t.b.node.Machines(ctx, serverPort)
+	if err != nil {
+		return nil, err
+	}
+	t.b.mu.Lock()
+	conns := append([]*conn(nil), t.b.conns...)
+	t.b.mu.Unlock()
+	known := map[string]string{}
+	for _, c := range conns {
+		m := c.saved()
+		for _, a := range append(m.sshAddrs(), m.TRPAddr) {
+			if host, _, err := net.SplitHostPort(a); err == nil {
+				known[strings.ToLower(strings.TrimSuffix(host, "."))] = m.Name
+			}
+		}
+	}
+	out := make([]phone.TailnetMachine, 0, len(found))
+	for _, m := range found {
+		out = append(out, phone.TailnetMachine{Name: m.Name, Host: m.Host, Online: m.Online, Tuios: m.Tuios,
+			Known: cmp.Or(known[strings.ToLower(m.Host)], known[strings.ToLower(m.Name)], known[m.Addr])})
+	}
+	return out, nil
 }

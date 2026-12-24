@@ -128,7 +128,8 @@ type backend struct {
 
 	trpOff map[string]time.Time
 
-	node *tailnet.Node
+	node  *tailnet.Node
+	signs *tailscale
 }
 
 const trpAgain = 10 * time.Minute
@@ -1131,12 +1132,16 @@ func (c *conn) machine() phone.Machine {
 	}
 	if m.Status.State == dc.TransportDown {
 		m.NoRoute, m.PairAgain = fault == dial.FaultUnreachable, fault == dial.FaultAuth || fault == dial.FaultHostKey
+		if m.NoRoute {
+			_, m.SignIn = c.b.tailnetAdvice(c.m)
+		}
 	}
 	if len(m.Addrs) == 0 {
 		m.Addrs = []string{"tuios://" + c.m.TRPAddr}
 	}
 	if m.Up() {
-		m.Via, m.Addr, m.Way = c.via, c.m.Addr, c.b.way(c.t)
+		m.Via, m.Addr = c.via, c.m.Addr
+		m.Way, m.Inside = c.b.way(c.t)
 		if c.via != "SSH" {
 			m.Addr = c.m.TRPAddr
 		}
@@ -1147,7 +1152,7 @@ func (c *conn) machine() phone.Machine {
 func (c *conn) adviceOf(err error) string {
 	f := dial.FaultOf(err)
 	if f == dial.FaultUnreachable {
-		if s := c.b.tailnetAdvice(c.m); s != "" {
+		if s, _ := c.b.tailnetAdvice(c.m); s != "" {
 			return s
 		}
 	}

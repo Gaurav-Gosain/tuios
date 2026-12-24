@@ -136,12 +136,8 @@ func machineWords(m Machine) string {
 		return "Not connected"
 	}
 	parts := []string{agentCount(len(m.State.Agents))}
-	switch m.Via {
-	case "":
-	case "SSH":
-		parts = append(parts, "over SSH")
-	default:
-		parts = append(parts, "direct")
+	if way := m.wayWords(); way != "" {
+		parts = append(parts, way)
 	}
 	if m.Status.RTTMillis > 0 {
 		parts = append(parts, strconv.Itoa(m.Status.RTTMillis)+" ms")

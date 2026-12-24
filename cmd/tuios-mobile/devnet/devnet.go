@@ -13,7 +13,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo"
+	"github.com/Gaurav-Gosain/mygo/v2"
 )
 
 const pluginID = "tuiosdevnet"

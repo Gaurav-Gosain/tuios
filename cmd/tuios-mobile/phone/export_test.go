@@ -15,6 +15,13 @@ func (a *App) OpenMachine(name string) {
 	a.Open(Route{Kind: routeMachine, Machine: name, Title: name}, false)
 }
 
+func (a *App) OpenTailscale() {
+	_, _, open, _ := a.tailscaleWay()
+	open()
+}
+
+func (a *App) TailnetWarning(m Machine) string { return a.tailnetWarning(m) }
+
 func (a *App) OpenPair() { a.showPair() }
 
 func NextName(name string) string                    { return nextName(name) }

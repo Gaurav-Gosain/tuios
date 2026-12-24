@@ -23,9 +23,11 @@ type Machine struct {
 	// Via names the transport in use, "tuios://" or "SSH", and Addr the
 	// address in use. Both are empty while the phone is not connected.
 	Via, Addr string
-	// Way says how the packets go, in plain words: direct, over Tailscale, or
-	// relayed by it. It is empty when it is not known.
-	Way    string
+	// Way says how the packets go, in plain words: direct, through Tailscale,
+	// or relayed by it. It is empty when it is not known.
+	Way string
+	// Inside is whether the packets go through the Tailscale of the app.
+	Inside bool
 	Status dc.TransportStatus
 	// Advice says what to do about a failed connection, in plain words.
 	Advice string
@@ -34,6 +36,8 @@ type Machine struct {
 	// NoRoute is set when no address of the machine answers: it is off,
 	// asleep or on another network. Advice says what to do.
 	NoRoute bool
+	// SignIn is set when a sign-in with Tailscale in this app may reach it.
+	SignIn bool
 	// PairAgain is set when the machine refuses the key of this device, or
 	// is not the one it was.
 	PairAgain bool
@@ -80,11 +84,21 @@ func (m Machine) Over() string {
 	if m.Addr == "" {
 		return m.Via
 	}
-	over := m.Via + ", " + strings.TrimPrefix(m.Addr, "tuios://")
-	if m.Way != "" {
-		over = m.Way + ", " + over
+	return m.Via + ", " + strings.TrimPrefix(m.Addr, "tuios://")
+}
+
+func (m Machine) wayWords() string {
+	switch {
+	case m.Via == "":
+		return ""
+	case m.Via != "SSH" && m.Way == "":
+		return "direct"
+	case m.Via != "SSH":
+		return m.Way
+	case m.Way == "" || m.Way == "direct":
+		return "over SSH"
 	}
-	return over
+	return m.Way + " over SSH"
 }
 
 // ErrNameInUse says that the computer has another device of this name.

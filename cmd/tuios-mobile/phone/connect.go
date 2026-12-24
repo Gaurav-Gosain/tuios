@@ -127,8 +127,8 @@ func (a *App) connect() {
 			}
 			return "Scan the code"
 		}, lookMain, a.goTo(routePair, "Add a machine"))
-		if name, _, open, ok := a.tailscaleWay(); ok {
-			button(name, lookPlain, open)
+		if _, _, open, ok := a.tailscaleWay(); ok {
+			button(a.tailscaleName, lookPlain, open)
 		}
 		button("Type an address", lookQuiet, a.goTo(routeAdd, "Type an address"))
 	})

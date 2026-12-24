@@ -23,6 +23,8 @@ import (
 
 // Hooks are what the screens need from the device.
 type Hooks struct {
+	// Tailnet is the Tailscale node in the app. Nil hides it.
+	Tailnet Tailnet
 	Pick    func(limit int) ([][]byte, error)
 	Dictate func() (string, error)
 	// Scan shows the camera looking for a QR code, and calls found with

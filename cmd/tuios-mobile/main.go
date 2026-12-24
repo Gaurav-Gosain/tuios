@@ -107,7 +107,8 @@ func start(shared *incoming) {
 
 	var cam *camera.Camera
 	hooks := phone.Hooks{
-		Pick: media.Pick,
+		Tailnet: b.tailscale(),
+		Pick:    media.Pick,
 		AskNotify: func() {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

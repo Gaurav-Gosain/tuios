@@ -126,7 +126,7 @@ func shots() []shot {
 			}
 		}
 	}
-	return append(append(talkShots(), machineShots()...), []shot{
+	return append(append(append(talkShots(), machineShots()...), tailShots()...), []shot{
 		{name: "home"},
 		{name: "home-ask", prep: homeAs("ask")},
 		{name: "home-projects", prep: homeAs("projects")},

@@ -323,8 +323,8 @@ func (a *App) pairOther(cam CameraState) {
 	})
 	card(func() {
 		first := true
-		if name, words, open, ok := a.tailscaleWay(); ok {
-			item{Icon: "wifi", Name: fixed(name), Line: fixed(words), First: true, Tap: open}.show()
+		if _, _, open, ok := a.tailscaleWay(); ok {
+			item{Icon: "wifi", Name: a.tailscaleName, Line: a.tailscaleLine, First: true, Tap: open}.show()
 			first = false
 		}
 		item{Icon: "keyboard", Name: fixed("Type an address"), Line: fixed("For a machine with SSH"), First: first, Tap: a.goTo(routeAdd, "Type an address")}.show()
