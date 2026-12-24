@@ -58,9 +58,6 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 	if len(m.OverlayHits) == 0 {
 		return false, nil
 	}
-	if !m.DialogTakesClick(x, y) {
-		return true, nil
-	}
 
 	h, part, ok := m.overlayPartAt(x, y)
 	if !ok || h.Kind == "inbox" && m.inboxCovered() || h.Kind == overlayKindFiles && m.filesCovered() {

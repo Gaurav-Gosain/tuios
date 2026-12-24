@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -28,6 +30,7 @@ func gatedKey(m *OS, key string, handle func(string) tea.Cmd) tea.Cmd {
 type ruleCase struct {
 	name, kind string
 	person     bool
+	paste      bool
 	open       func(d *dialogKeysOS)
 	send       func(d *dialogKeysOS)
 	text       bool
@@ -117,7 +120,7 @@ func ruleCases() []ruleCase {
 		}, send: func(d *dialogKeysOS) { d.upgradeConfirm.sent = true }},
 		{name: "unlock", person: true, kind: overlayKindWorktreeUnlock, open: unlock(true), send: func(d *dialogKeysOS) { d.worktreeUnlock.sent = true }},
 		{name: "unlock a live lock", person: true, kind: overlayKindWorktreeUnlock, open: then(unlock(false), keys(tea.KeyDown, tea.KeyEnter)), send: func(d *dialogKeysOS) { d.worktreeUnlock.sent = true }},
-		{name: "secret", kind: overlayKindAskpass, text: true, answer: 'x', open: func(d *dialogKeysOS) {
+		{name: "secret", paste: true, kind: overlayKindAskpass, text: true, answer: 'x', open: func(d *dialogKeysOS) {
 			d.AttachedHost = ""
 			it := askItem("s1", d.sidebarCurrentSessionID(), d.GetFocusedWindow().ID)
 			it.Secret = &session.SecretAsk{Kind: "password", Prompt: "Password for beta:", Program: "ssh beta"}
@@ -130,8 +133,8 @@ func ruleCases() []ruleCase {
 			d.Inbox.Items[0].Summary = "Let this agent answer questions for you?"
 			d.syncAccess()
 		})},
-		{name: "prompt with a list", kind: dialogKindPrompt, text: true, open: prompt(session.PromptPick)},
-		{name: "prompt with a field", kind: dialogKindPrompt, text: true, open: prompt(session.PromptInput)},
+		{name: "prompt with a list", paste: true, kind: dialogKindPrompt, text: true, open: prompt(session.PromptPick)},
+		{name: "prompt with a field", paste: true, kind: dialogKindPrompt, text: true, open: prompt(session.PromptInput)},
 		{name: "switch session", kind: overlayKindJumpAsk, open: func(d *dialogKeysOS) {
 			cmd, _ := d.askJump([]string{"main", "beta", "", "", ""})
 			d.Update(cmd())
@@ -142,29 +145,29 @@ func ruleCases() []ruleCase {
 		}},
 		{name: "restart, reading", person: true, kind: overlayKindRestart, open: restart(restartReading)},
 		{name: "restart", person: true, kind: overlayKindRestart, open: then(restart(restartReading), restart(restartConfirm)), send: restart(restartStopping), runs: true},
-		{name: "restart, starting", kind: overlayKindRestart, open: restart(restartConfirm), send: restart(restartStarting), runs: true},
-		{name: "restart, attaching", kind: overlayKindRestart, open: restart(restartConfirm), send: restart(restartReattaching), runs: true},
+		{name: "restart, starting", person: true, kind: overlayKindRestart, open: restart(restartConfirm), send: restart(restartStarting), runs: true},
+		{name: "restart, attaching", person: true, kind: overlayKindRestart, open: restart(restartConfirm), send: restart(restartReattaching), runs: true},
 		{name: "restart, failed", kind: overlayKindRestart, open: then(restart(restartReattaching), restart(restartFailed))},
 		{name: "upgrade offer, checking", person: true, kind: overlayKindUpgradeOffer, open: offer(offerChecking)},
 		{name: "upgrade offer", person: true, kind: overlayKindUpgradeOffer, open: then(offer(offerChecking), offer(offerAsk))},
 		{name: "upgrade offer, running", kind: overlayKindUpgradeOffer, open: offer(offerRunning)},
 		{name: "upgrade offer, failed", kind: overlayKindUpgradeOffer, open: offer(offerFailed)},
 		{name: "quit", person: true, kind: dialogKindQuit, open: func(d *dialogKeysOS) { openHarmlessQuit(d.OS) }},
-		{name: "new file", person: true, kind: dialogKindFile, text: true, open: file(filePromptState{Kind: filePromptCreate, Dir: "/work"})},
-		{name: "rename a file", person: true, kind: dialogKindFile, text: true, open: file(filePromptState{Kind: filePromptRename, Dir: "/work", Target: "notes.md"})},
+		{name: "new file", person: true, paste: true, kind: dialogKindFile, text: true, open: file(filePromptState{Kind: filePromptCreate, Dir: "/work"})},
+		{name: "rename a file", person: true, paste: true, kind: dialogKindFile, text: true, open: file(filePromptState{Kind: filePromptRename, Dir: "/work", Target: "notes.md"})},
 		{name: "delete a file", person: true, kind: dialogKindFile, open: file(filePromptState{Kind: filePromptConfirm, Paths: []string{"/work/notes.md"}})},
-		{name: "rename", person: true, kind: dialogKindRename, text: true, open: func(d *dialogKeysOS) { d.BeginRenameWorkspace(1) }},
-		{name: "new worktree", person: true, kind: dialogKindWorktree, text: true, open: func(d *dialogKeysOS) { d.worktreePrompt.RepoRoot = "/work/api" }},
+		{name: "rename", person: true, paste: true, kind: dialogKindRename, text: true, open: func(d *dialogKeysOS) { d.BeginRenameWorkspace(1) }},
+		{name: "new worktree", person: true, paste: true, kind: dialogKindWorktree, text: true, open: func(d *dialogKeysOS) { d.worktreePrompt.RepoRoot = "/work/api" }},
 		{name: "plugin", kind: overlayKindPluginApproval, text: true, open: plugin, send: func(d *dialogKeysOS) { d.pluginApproval.busy = true }},
 		{name: "plugin, deny again", kind: overlayKindPluginApproval, text: true, open: then(plugin, keys(tea.KeyUp, tea.KeyEnter)), send: func(d *dialogKeysOS) { d.pluginApproval.busy = true }},
 		{name: "variables", kind: overlayKindEnvApproval, open: func(d *dialogKeysOS) {
 			d.handleDirEnv(session.DirEnvPayload{Ask: &session.DirEnvAsk{Path: "/work/.tuios-env", Hash: "h1", Content: "FOO=1\n", Approved: true}})
 		}, send: func(d *dialogKeysOS) { d.envApproval.busy = true }},
-		{name: "integration", person: true, kind: overlayKindIntegrationAsk, open: func(d *dialogKeysOS) {
+		{name: "integration", kind: overlayKindIntegrationAsk, open: func(d *dialogKeysOS) {
 			d.integrationAsk = integrationAsk{open: true, verb: agentInstall, st: integration.Status{Name: "Claude Code"}, paths: []string{"~/.claude/settings.json"}, selected: integrationRowLater}
 		}},
 		{name: "simple controls", person: true, kind: overlayKindSimpleAsk, open: func(d *dialogKeysOS) {
-			d.handleSimpleOverrides(simpleOverridesMsg{press: d.dialogKeys.presses, overrides: []config.ProfileOverride{{Path: []string{"dock", "left"}, Label: "The left side of the dock"}}})
+			d.handleSimpleOverrides(simpleOverridesMsg{press: d.personPress(), overrides: []config.ProfileOverride{{Path: []string{"dock", "left"}, Label: "The left side of the dock"}}})
 		}},
 		{name: "cancel a copy", person: true, kind: overlayKindCopyDialog, open: copyOf(copyDialog{kind: copyDialogCancel, row: conflictRow(1)}), send: copySent},
 		{name: "file is there", person: true, kind: overlayKindCopyDialog, open: copyOf(copyDialog{kind: copyDialogConflict, row: conflictRow(3), rows: copyConflictChoices}), send: copySent},
@@ -176,7 +179,7 @@ func ruleCases() []ruleCase {
 		{name: "send to host", person: true, kind: overlayKindCopyDialog, open: func(d *dialogKeysOS) {
 			d.openSendHosts(session.Endpoint{Path: "/work/notes.md"}, "notes.md", []string{"alpha", "beta"})
 		}},
-		{name: "send to folder", person: true, kind: overlayKindCopyDialog, text: true, open: func(d *dialogKeysOS) {
+		{name: "send to folder", person: true, paste: true, kind: overlayKindCopyDialog, text: true, open: func(d *dialogKeysOS) {
 			c := &copyDialog{kind: copyDialogSendDir, name: "notes.md", host: "beta"}
 			c.input.Set(transferReceiveDir)
 			d.transfers.dialog = c
@@ -253,7 +256,8 @@ func (d *dialogKeysOS) panel(c ruleCase) string {
 	var out strings.Builder
 	for y := h.OriginY; y < min(h.OriginY+h.Geo.Height, len(lines)); y++ {
 		cells := []rune(lines[y])
-		out.WriteString(string(cells[min(h.OriginX, len(cells)):min(h.OriginX+h.Geo.Width, len(cells))]) + "\n")
+		out.WriteString(string(cells[min(h.OriginX, len(cells)):min(h.OriginX+h.Geo.Width, len(cells))]))
+		out.WriteByte('\n')
 	}
 	return out.String()
 }
@@ -323,7 +327,7 @@ func TestTheRulesKnowEveryDialog(t *testing.T) {
 		if c.send != nil {
 			c.send(d)
 			d.Update(tea.FocusMsg{})
-			if !d.DialogSent() {
+			if !d.dialogKeys.now.sent {
 				t.Errorf("%s: its answer is on its way, and the gate does not see it", c.name)
 			}
 			sent[c.kind] = true
@@ -432,9 +436,6 @@ func TestADialogThatThePersonOpenedTakesAKeyAtOnce(t *testing.T) {
 					d.DialogTakesClick(0, 0)
 				}
 				c.open(d)
-				if !c.person && !opensByItself(c.kind) {
-					d.Update(tea.FocusMsg{})
-				}
 				d.opened()
 				if got := d.dialogKeys.now; got.kind != c.kind {
 					t.Fatalf("%s: the gate sees %+v", c.name, got)
@@ -485,7 +486,7 @@ func TestADialogThatThePersonOpenedTakesAKeyAtOnce(t *testing.T) {
 // no key since the one that asked, it takes a key at once. With one, the person
 // types something else, and the dialog waits.
 func TestADialogThatComesAfterMoreKeysWaits(t *testing.T) {
-	pressed := func(d *dialogKeysOS) { d.press1 = d.dialogKeys.presses }
+	pressed := func(d *dialogKeysOS) { d.press1 = d.personPress() }
 	ask := map[string][2]func(d *dialogKeysOS){
 		"restart":       {func(d *dialogKeysOS) { d.restart.phase = restartReading }, func(d *dialogKeysOS) { d.restart.phase = restartConfirm }},
 		"upgrade offer": {func(d *dialogKeysOS) { d.upgradeOffer.kind = offerUpgrade; d.OpenUpgradeOffer() }, func(d *dialogKeysOS) { d.upgradeOffer.phase = offerAsk }},
@@ -524,16 +525,393 @@ func TestADialogThatComesAfterMoreKeysWaits(t *testing.T) {
 	}
 }
 
-// TestAScriptOpensNothingForThePerson: a dialog that send-keys opened waits.
+// TestAScriptOpensNothingForThePerson: a dialog that a script opened waits,
+// although the person pressed a key before. It is the same for a dialog that
+// needs a reply first, for each action that asks for one.
 func TestAScriptOpensNothingForThePerson(t *testing.T) {
+	who := map[string]struct {
+		person bool
+		do     func(d *dialogKeysOS, act func())
+	}{
+		"the person": {true, func(d *dialogKeysOS, act func()) {
+			d.DialogTakesKey("q", false)
+			act()
+			d.DialogKeyDone("q")
+		}},
+		"the person, with a click": {true, func(d *dialogKeysOS, act func()) {
+			d.DialogTakesClick(0, 0)
+			act()
+			d.DialogClickDone()
+		}},
+		"the person, with a release": {true, func(d *dialogKeysOS, act func()) {
+			d.DialogTakesRelease()
+			act()
+			d.DialogClickDone()
+		}},
+		"send-keys": {false, func(d *dialogKeysOS, act func()) {
+			d.ProcessingRemoteKeys = true
+			d.DialogTakesKey("q", false)
+			act()
+			d.DialogKeyDone("q")
+			d.ProcessingRemoteKeys = false
+		}},
+		"a tape": {false, func(d *dialogKeysOS, act func()) {
+			d.pressingTapeKeys = true
+			d.DialogTakesKey("q", false)
+			act()
+			d.DialogKeyDone("q")
+			d.pressingTapeKeys = false
+		}},
+		"an action that a key of the person runs in a script": {false, func(d *dialogKeysOS, act func()) {
+			before := actionRunner.Load()
+			SetActionRunner(func(string, *OS) (bool, tea.Cmd) { act(); return true, nil })
+			defer actionRunner.Store(before)
+			d.DialogTakesKey("q", false)
+			if err := d.RunAction("quit"); err != nil {
+				d.t.Fatal(err)
+			}
+			d.DialogKeyDone("q")
+		}},
+		"nobody": {false, func(d *dialogKeysOS, act func()) {
+			act()
+			d.Update(tea.FocusMsg{})
+		}},
+	}
+	path, err := config.GetConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(path) })
+	if err := os.WriteFile(path, []byte("[appearance]\ndockbar_position = \"top\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opens := map[string]func(d *dialogKeysOS) tea.Cmd{
+		"quit": func(d *dialogKeysOS) tea.Cmd { openHarmlessQuit(d.OS); return nil },
+		"simple": func(d *dialogKeysOS) tea.Cmd {
+			ask := d.turnOnSimple()
+			return func() tea.Msg {
+				msg := ask().(simpleOverridesMsg)
+				msg.err, msg.overrides = nil, []config.ProfileOverride{{Path: []string{"dock", "left"}, Label: "The left side of the dock"}}
+				return msg
+			}
+		},
+		"close link": func(d *dialogKeysOS) tea.Cmd {
+			d.DaemonClient = session.NewTUIClient()
+			defer func() { d.DaemonClient = nil }()
+			return d.openWindowLink(tuiosLink{id: d.Windows[0].ID, close: true}, "")
+		},
+		"copy here": func(d *dialogKeysOS) tea.Cmd {
+			d.transfers.call = func(string, map[string]any, time.Duration) (json.RawMessage, error) {
+				return json.RawMessage(`{"exists":true}`), nil
+			}
+			return d.farPathAct("beta", "/work/notes.md", 0, pathActCopyHere)
+		},
+	}
+	for by, w := range who {
+		for name, open := range opens {
+			d := newDialogKeysOS(t)
+			d.DialogTakesKey("a", false)
+			d.DialogKeyDone("a")
+			var cmd tea.Cmd
+			w.do(d, func() { cmd = open(d) })
+			if cmd != nil {
+				d.Update(cmd())
+			}
+			if d.dialogNow().kind == "" {
+				t.Fatalf("%s, %s: no dialog", name, by)
+			}
+			if d.dialogWaits() == w.person {
+				t.Errorf("%s, opened by %s: the dialog waits: %v", name, by, d.dialogWaits())
+			}
+		}
+	}
+}
+
+// TestADialogBehindAnotherWaitsWhenItShows: a dialog came behind another dialog
+// or panel, so the person did not see it. The key or the click that closes the
+// one in front does not open the one behind, which waits as any other.
+func TestADialogBehindAnotherWaitsWhenItShows(t *testing.T) {
+	fronts := []struct {
+		name        string
+		open, close func(d *dialogKeysOS)
+	}{
+		{"unlock", func(d *dialogKeysOS) {
+			d.worktreeUnlock = worktreeUnlockState{open: true, session: "front", stale: true}
+		}, func(d *dialogKeysOS) { d.closeWorktreeUnlock() }},
+		{"upgrade", func(d *dialogKeysOS) {
+			it := askItem("front", "work", "w1", "No", "Yes")
+			d.upgradeConfirm = upgradeConfirmState{open: &it}
+		}, func(d *dialogKeysOS) { d.upgradeConfirm = upgradeConfirmState{} }},
+		{"quit", func(d *dialogKeysOS) { openHarmlessQuit(d.OS) }, func(d *dialogKeysOS) { d.ShowQuitMenu = false }},
+		{"colours", func(d *dialogKeysOS) { d.ShowAccentPicker = true }, func(d *dialogKeysOS) { d.ShowAccentPicker = false }},
+	}
+	for _, c := range ruleCases() {
+		covered := c.kind == overlayKindUpgradeConfirm
+		for _, f := range fronts {
+			for _, by := range []string{"key", "click"} {
+				show := func() *dialogKeysOS {
+					d := openRule(t, c)
+					want := d.dialogNow()
+					d.dialogKeys = dialogKeys{}
+					f.open(d)
+					if d.dialogNow() == want || c.kind == overlayKindWorktreeUnlock && f.name == "unlock" || c.kind == overlayKindUpgradeConfirm {
+						return nil
+					}
+					d.Update(tea.FocusMsg{})
+					d.wait(time.Second)
+					if by == "key" {
+						d.DialogTakesKey("x", false)
+						f.close(d)
+						d.DialogKeyDone("x")
+					} else {
+						d.DialogTakesClick(0, 0)
+						f.close(d)
+						d.DialogClickDone()
+					}
+					d.Update(tea.FocusMsg{})
+					if got := d.dialogKeys.now; got != want {
+						t.Fatalf("%s behind %s: the gate sees %+v, want %+v", c.name, f.name, got, want)
+					}
+					return d
+				}
+				d := show()
+				if d == nil {
+					continue
+				}
+				covered = true
+				if !d.dialogWaits() {
+					t.Errorf("%s behind %s: a %s closed the front, and the dialog does not wait", c.name, f.name, by)
+					continue
+				}
+				before := d.state()
+				if d.press(tea.KeyEnter, tea.KeyEscape); d.state() != before {
+					t.Errorf("%s behind %s: Enter or Escape at once did something", c.name, f.name)
+				}
+				if rows := d.rows(c); len(rows) > 0 {
+					if d.click(rows[len(rows)-1][0], rows[len(rows)-1][1]); d.state() != before {
+						t.Errorf("%s behind %s: a click at once did something", c.name, f.name)
+					}
+				}
+			}
+		}
+		if !covered {
+			t.Errorf("%s: no front covers it", c.name)
+		}
+	}
+}
+
+func (d *dialogKeysOS) paste(text string, clipboard bool) {
+	d.t.Helper()
+	var msg tea.Msg = tea.PasteMsg{Content: text}
+	if clipboard {
+		d.pasteAskedAt, d.pasteFor = time.Now(), d.dialogNow().question()
+		msg = tea.ClipboardMsg{Content: text, Selection: 'c'}
+	}
+	if _, cmd := fuzzInput(msg, d.OS); cmd != nil {
+		d.cmds = append(d.cmds, cmd)
+	}
+}
+
+// TestAPasteGoesThroughTheGate: the column "paste" of the table. No dialog
+// takes a paste while it waits or while its answer is on its way. After the
+// wait, a dialog with a field takes it, and each other dialog drops it. The
+// fields and the pane behind a dialog never get it.
+func TestAPasteGoesThroughTheGate(t *testing.T) {
+	for _, c := range ruleCases() {
+		for _, clipboard := range []bool{false, true} {
+			covers := false
+			d := openRule(t, c, func(d *dialogKeysOS) {
+				d.Mode = TerminalMode
+				d.ShowHelp, d.HelpSearchMode = true, true
+			})
+			if d.dialogNow().kind != dialogKindRename {
+				d.BeginRenameWorkspace(1)
+				if covers = d.dialogNow().kind == c.kind; !covers {
+					d.EndRename()
+				}
+			}
+			d.ClipboardContent = ""
+			behind := func() string {
+				s := d.HelpSearchQuery() + d.ClipboardContent
+				if covers {
+					s += d.rename.String()
+				}
+				return s
+			}
+			before, back := d.state(), behind()
+			d.wait(300 * time.Millisecond)
+			d.paste("yes", clipboard)
+			if d.state() != before || behind() != back {
+				t.Errorf("%s: a paste (clipboard %v) did something while the dialog waits", c.name, clipboard)
+			}
+			d.wait(300 * time.Millisecond)
+			if !d.dialogWaits() {
+				t.Errorf("%s: the paste did not start the wait again", c.name)
+			}
+			d.wait(300 * time.Millisecond)
+			before = d.state()
+			d.paste("yes", clipboard)
+			if took := d.state() != before; took != c.paste {
+				t.Errorf("%s: the dialog took a paste (clipboard %v) after the wait: %v", c.name, clipboard, took)
+			}
+			if behind() != back {
+				t.Errorf("%s: a paste (clipboard %v) went behind the dialog", c.name, clipboard)
+			}
+			if c.send == nil {
+				continue
+			}
+			c.send(d)
+			d.Update(tea.FocusMsg{})
+			before = d.state()
+			if d.paste("yes", clipboard); d.state() != before || behind() != back {
+				t.Errorf("%s: a paste (clipboard %v) did something while the answer is on its way", c.name, clipboard)
+			}
+		}
+	}
+}
+
+// TestAFieldThatThePersonOpenedTakesAPasteAtOnce: a rename that the last key
+// opened takes a paste with no wait.
+func TestAFieldThatThePersonOpenedTakesAPasteAtOnce(t *testing.T) {
 	d := newDialogKeysOS(t)
-	d.ProcessingRemoteKeys = true
-	d.DialogTakesKey("q", false)
-	openHarmlessQuit(d.OS)
-	d.DialogKeyDone("q")
-	d.ProcessingRemoteKeys = false
-	if !d.dialogWaits() {
-		t.Error("the dialog takes a key at once")
+	d.DialogTakesKey("r", false)
+	d.BeginRenameWorkspace(1)
+	d.rename.Set("")
+	d.DialogKeyDone("r")
+	if d.paste("one\n  two", false); d.rename.String() != "one two" {
+		t.Errorf("the field has %q", d.rename.String())
+	}
+}
+
+// TestAClipboardReplyGoesWhereItWasAsked: the reply comes after another dialog
+// opened or after the dialog closed. It goes to no other place.
+func TestAClipboardReplyGoesWhereItWasAsked(t *testing.T) {
+	rename := func(d *dialogKeysOS) { d.BeginRenameWorkspace(1); d.rename.Set("") }
+	for name, steps := range map[string][2]func(d *dialogKeysOS){
+		"asked in the pane":   {func(*dialogKeysOS) {}, rename},
+		"asked in the dialog": {rename, func(d *dialogKeysOS) { d.EndRename() }},
+	} {
+		d := newDialogKeysOS(t)
+		d.Mode, d.ClipboardContent = TerminalMode, ""
+		steps[0](d)
+		d.Update(tea.FocusMsg{})
+		_ = d.RequestHostPaste()
+		steps[1](d)
+		d.Update(tea.FocusMsg{})
+		d.wait(time.Second)
+		fuzzInput(tea.ClipboardMsg{Content: "yes", Selection: 'c'}, d.OS)
+		if d.ClipboardContent != "" || d.rename.String() != "" {
+			t.Errorf("%s: the pane got %q and the field %q", name, d.ClipboardContent, d.rename.String())
+		}
+	}
+}
+
+// TestAPasteIsNotTheKeyThatOpened: a paste after the key that asked makes the
+// dialog wait, as a key does.
+func TestAPasteIsNotTheKeyThatOpened(t *testing.T) {
+	d := newDialogKeysOS(t)
+	d.DialogTakesKey("x", false)
+	press := d.personPress()
+	d.DialogKeyDone("x")
+	d.paste("yes", false)
+	d.Update(windowLinkListedMsg{press: press, target: tuiosLink{id: d.Windows[0].ID, close: true}})
+	if !d.ShowSessionClose || !d.dialogWaits() {
+		t.Errorf("the dialog is open: %v, and waits: %v", d.ShowSessionClose, d.dialogWaits())
+	}
+}
+
+// TestAMessageOnTheDockOpensNothingForThePerson: a key or a click on a message
+// opens what the newest message is about, and the person did not choose that
+// question. It waits.
+func TestAMessageOnTheDockOpensNothingForThePerson(t *testing.T) {
+	for _, by := range []string{"key", "click"} {
+		d := newDialogKeysOS(t)
+		d.Notifications = []Notification{{ID: "n", Message: "A new version is ready.", Target: &NotifTarget{DaemonUpgrade: true}}}
+		d.upgradeOffer.kind, d.upgradeOffer.to = offerUpgrade, "v2.0.0"
+		if by == "key" {
+			d.DialogTakesKey("j", false)
+			d.JumpToNotification()
+			d.DialogKeyDone("j")
+		} else {
+			d.notifHit.Drawn = d.Notifications[0]
+			d.DialogTakesClick(0, 0)
+			d.clickVisibleNotification()
+			d.DialogClickDone()
+		}
+		if !d.UpgradeOfferOpen() || !d.dialogWaits() {
+			t.Errorf("by %s: the offer is open: %v, and waits: %v", by, d.UpgradeOfferOpen(), d.dialogWaits())
+		}
+	}
+}
+
+// TestAClickOrAPasteEndsTheHoldOnAKey: Enter closed a dialog. Enter after a
+// click or a paste is a new press, for the pane and for the next dialog.
+func TestAClickOrAPasteEndsTheHoldOnAKey(t *testing.T) {
+	for _, by := range []string{"nothing", "click", "paste"} {
+		d := newDialogKeysOS(t)
+		openHarmlessQuit(d.OS)
+		d.SettleDialogForTest()
+		if d.press(tea.KeyEnter); d.ShowQuitMenu {
+			t.Fatal("Enter did not close the quit menu")
+		}
+		d.wait(200 * time.Millisecond)
+		switch by {
+		case "click":
+			d.DialogTakesClick(0, 0)
+			d.DialogClickDone()
+		case "paste":
+			d.paste("yes", false)
+		}
+		if got := d.DialogTakesKey("enter", false); got != (by != "nothing") {
+			t.Errorf("after %s: Enter goes on: %v", by, got)
+		}
+	}
+}
+
+// TestOneClickCountsOnce: a click on a row of a panel is one press.
+func TestOneClickCountsOnce(t *testing.T) {
+	d := newDialogKeysOS(t)
+	setTestSize(d.OS, 100, 30)
+	copiesBelow(d)
+	d.Update(tea.FocusMsg{})
+	d.screen()
+	hit, ok := d.overlayHitByKind(overlayKindTransfers)
+	if !ok || len(hit.Rows) == 0 {
+		t.Fatal("the panel is not on the screen")
+	}
+	before := d.dialogKeys.presses
+	d.click(hit.OriginX+hit.Rows[0].Rect.X0+2, hit.OriginY+hit.Rows[0].Rect.Y0)
+	if got := d.dialogKeys.presses - before; got != 1 {
+		t.Errorf("the gate counted %d presses", got)
+	}
+}
+
+// TestLeaderQuitAnswersAtAnySpeed: Ctrl+B q y quits with a pause at any place,
+// from a pane and from window mode. The q pressed twice does not answer.
+func TestLeaderQuitAnswersAtAnySpeed(t *testing.T) {
+	for _, mode := range []Mode{TerminalMode, WindowManagementMode} {
+		for pause := range 4 {
+			for _, last := range []rune{'y', 'q'} {
+				d := newDialogKeysOS(t)
+				d.Mode, d.IsDaemonSession = mode, true
+				fuzzInput(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}, d.OS)
+				if pause&1 != 0 {
+					d.wait(50 * time.Millisecond)
+					d.Update(tea.FocusMsg{})
+				}
+				d.press('q')
+				if !d.ShowQuitMenu {
+					t.Fatal("the quit menu did not open")
+				}
+				if pause&2 != 0 {
+					d.wait(50 * time.Millisecond)
+					d.Update(tea.FocusMsg{})
+				}
+				if d.press(last); d.ShowQuitMenu != (last == 'q') {
+					t.Errorf("mode %v, pauses %d: after %q the menu is open: %v", mode, pause, last, d.ShowQuitMenu)
+				}
+			}
+		}
 	}
 }
 
@@ -573,7 +951,7 @@ func TestNoRepeatAnswersADialog(t *testing.T) {
 		d = openRule(t, c, copiesBelow)
 		d.wait(time.Second)
 		d.press(tea.KeyEscape)
-		if d.DialogSent() {
+		if d.dialogKeys.now.sent {
 			continue
 		}
 		if d.dialogNow().kind != "" || !d.transfers.open {
@@ -700,7 +1078,7 @@ func TestOnlyTheKeyThatClosedADialogIsKept(t *testing.T) {
 		d := openRule(t, c)
 		d.wait(time.Second)
 		d.press(tea.KeyEscape)
-		if !d.DialogSent() {
+		if !d.dialogKeys.now.sent {
 			kept(d, c.name, "esc")
 		}
 		if c.send != nil && !c.runs {
@@ -776,7 +1154,7 @@ func TestEnterSendsTheFolderThatWasTypedFast(t *testing.T) {
 		t.Fatal("the folder question is not open")
 	}
 	d.wait(20 * time.Millisecond)
-	if d.press(tea.KeyEnter); d.CopyDialogOpen() && !d.DialogSent() {
+	if d.press(tea.KeyEnter); d.CopyDialogOpen() && !d.dialogKeys.now.sent {
 		t.Error("Enter did not send the folder that was typed")
 	}
 }

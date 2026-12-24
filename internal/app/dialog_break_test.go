@@ -306,10 +306,7 @@ func TestClicksAroundADialog(t *testing.T) {
 		if !ok || len(dlgHit.Rows) == 0 {
 			t.Fatalf("missing copyDialog overlay hit: ok=%v", ok)
 		}
-		_, cmd := d.OverlayMouseClick(dlgHit.OriginX+dlgHit.Rows[0].Rect.X0+2, dlgHit.OriginY+dlgHit.Rows[0].Rect.Y0, false)
-		if cmd != nil {
-			d.cmds = append(d.cmds, cmd)
-		}
+		d.click(dlgHit.OriginX+dlgHit.Rows[0].Rect.X0+2, dlgHit.OriginY+dlgHit.Rows[0].Rect.Y0)
 		if d.transfers.dialog == nil || !d.transfers.dialog.sent {
 			t.Fatal("expected copyDialog.sent == true after clicking Skip")
 		}
@@ -329,7 +326,7 @@ func TestClicksAroundADialog(t *testing.T) {
 		if clickX < 0 {
 			t.Skip("transfers row completely covered by copyDialog at 100x30")
 		}
-		d.OverlayMouseClick(clickX, clickY, false)
+		d.click(clickX, clickY)
 		if d.transfers.dialog != nil && !d.transfers.dialog.sent {
 			t.Errorf("clicking Transfers panel behind waiting File-is-there dialog replaced it with a fresh sent=false dialog, allowing duplicate transfer-answer")
 		}
@@ -367,7 +364,7 @@ func TestClicksAroundADialog(t *testing.T) {
 			t.Log("quit menu fully covered by jumpAsk at 100x30")
 			return
 		}
-		d.OverlayMouseClick(clickX, clickY, false)
+		d.click(clickX, clickY)
 		if !d.ShowQuitMenu || d.QuitRequested {
 			t.Errorf("clicking QuitMenu behind busy JumpAsk activated QuitMenu (ShowQuitMenu=%v, QuitRequested=%v)", d.ShowQuitMenu, d.QuitRequested)
 		}
@@ -386,8 +383,8 @@ func TestClicksAroundADialog(t *testing.T) {
 		}
 		r := hit.Rows[pluginRowDeny].Rect
 		x, y := hit.OriginX+r.X0+2, hit.OriginY+r.Y0
-		d.OverlayMouseClick(x, y, false)
-		d.OverlayMouseClick(x, y, false)
+		d.click(x, y)
+		d.click(x, y)
 		if d.pluginApproval.busy {
 			t.Errorf("two clicks 0ms apart on Deny immediately denied the plugin (mouse bypasses dialogKeyHold)")
 		}

@@ -464,6 +464,7 @@ type OS struct {
 	pastePending       bool
 	pasteSeq           uint64
 	pasteAskedAt       time.Time
+	pasteFor           dialogID
 	imagePaste         imagePasteState
 	clipboardAsks      map[string]*clipboardAsk
 	clipboardCopyNotes map[string]string

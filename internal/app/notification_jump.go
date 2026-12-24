@@ -42,6 +42,8 @@ func (m *OS) JumpToNotification() bool {
 }
 
 func (m *OS) jumpToNotifTarget(t NotifTarget) {
+	m.noteDialog()
+	defer m.noteDialog()
 	if t.ClipboardAsk != 0 {
 		m.allowClipboardAsk(t.ClipboardAsk, t.ClipboardVersion)
 		return

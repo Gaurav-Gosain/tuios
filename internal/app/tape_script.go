@@ -47,7 +47,10 @@ type scriptWait struct {
 func (m *OS) RunAction(name string) error {
 	was := m.runningScriptAction
 	m.runningScriptAction = true
-	defer func() { m.runningScriptAction = was }()
+	defer func() {
+		m.noteDialog()
+		m.runningScriptAction = was
+	}()
 	return m.runAction(name)
 }
 

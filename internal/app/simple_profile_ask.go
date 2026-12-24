@@ -39,7 +39,7 @@ func (m *OS) SimpleAskOpen() bool { return m.simpleAsk.open }
 func (m *OS) CloseSimpleAsk() { m.simpleAsk = simpleAsk{} }
 
 func (m *OS) turnOnSimple() tea.Cmd {
-	press := m.dialogKeys.presses
+	press := m.personPress()
 	return func() tea.Msg {
 		path, err := config.GetConfigPath()
 		if err != nil {

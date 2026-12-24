@@ -190,7 +190,7 @@ func (m *OS) openWindowLink(target tuiosLink, rawURL string) tea.Cmd {
 	if m.DaemonClient == nil {
 		return m.followWindowLink(target, rawURL, nil)
 	}
-	client, press := m.DaemonClient, m.dialogKeys.presses
+	client, press := m.DaemonClient, m.personPress()
 	return func() tea.Msg {
 		sessions, _ := client.RefreshSessionList()
 		return windowLinkListedMsg{target: target, rawURL: rawURL, sessions: sessions, press: press}

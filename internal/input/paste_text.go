@@ -1,28 +1,18 @@
 package input
 
 import (
-	"strings"
-	"unicode"
-
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
-func pasteLine(content string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, strings.Join(strings.Fields(content), " "))
-}
-
 func textFieldPaste(o *app.OS) func(string) tea.Cmd {
+	if paste, onTop := o.DialogField(); onTop {
+		return paste
+	}
 	switch {
-	case o.ShowSessionClose, o.DaemonRestartOpen(), o.HintsOpen(), o.PaneLabelsOpen(),
-		o.ShowQuitMenu, o.ContextMenuActive():
+	case o.HintsOpen(), o.PaneLabelsOpen(), o.ContextMenuActive():
 		return nil
 	case o.MachineSheetOpen():
 		return typed(o.MachineSheetType)
@@ -39,19 +29,6 @@ func textFieldPaste(o *app.OS) func(string) tea.Cmd {
 				o.AccentPickerHexKey(r)
 			}
 		})
-	case o.Renaming():
-		return typed(o.RenameAppend)
-	case o.FilePromptOpen():
-		if o.FileConfirmOpen() {
-			return nil
-		}
-		return typed(o.FilePromptType)
-	case o.WorktreePromptOpen():
-		return typed(o.WorktreePromptType)
-	case o.PluginApprovalOpen(), o.EnvApprovalOpen(), o.IntegrationAskOpen(), o.SimpleAskOpen(), o.JumpAskOpen():
-		return nil
-	case o.CopyDialogOpen():
-		return typed(o.CopyDialogPaste)
 	case o.TransfersOwnsKeys(), o.ShowTapeReview:
 		return nil
 	case o.SidebarFocused && !o.PanelOwnsKeyboard():

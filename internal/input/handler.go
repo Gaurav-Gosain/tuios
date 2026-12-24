@@ -106,6 +106,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		}
 		return moved, cmd
 	case tea.MouseReleaseMsg:
+		o.DialogTakesRelease()
 		defer o.DialogClickDone()
 		if o.ReviewOpen() && !o.CaptureActive() {
 			o.ReviewMouseRelease()
@@ -162,12 +163,8 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		}
 		result, cmd = handleStripTouch(msg, o)
 	case tea.PasteMsg:
-		if o.DialogSent() {
-			return o, nil
-		}
-		if o.AskpassOpen() {
-			o.AskpassPaste(msg.Content)
-			return o, nil
+		if cmd, onTop := o.DialogPaste(msg.Content); onTop {
+			return o, cmd
 		}
 		if o.ShowAgentMail && o.AgentMail.Composing {
 			return o, o.AgentMailPaste(msg.Content)
@@ -204,8 +201,11 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		return o, nil
 	case tea.ClipboardMsg:
 		o.NotePasteArrived()
-		if !o.ClaimPasteReply(msg.Content) || o.DialogSent() {
+		if !o.ClaimPasteReply(msg.Content) {
 			return o, nil
+		}
+		if cmd, onTop := o.DialogPaste(msg.Content); onTop {
+			return o, cmd
 		}
 		if o.ShowAgentMail && o.AgentMail.Composing {
 			if msg.Content == "" {
@@ -283,7 +283,7 @@ func pasteTakenByOverlay(o *app.OS, content string) (tea.Cmd, bool) {
 		return nil, true
 	}
 	if paste := textFieldPaste(o); paste != nil {
-		return paste(pasteLine(content)), true
+		return paste(app.PasteLine(content)), true
 	}
 	return nil, o.HintsOpen() || o.PaneLabelsOpen() || o.OverlayOwnsKeyboard()
 }

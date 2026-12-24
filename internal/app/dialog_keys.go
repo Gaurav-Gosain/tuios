@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,6 +22,7 @@ const (
 	dialogKeyEnter   = "enter"
 	dialogKeyEscape  = "esc"
 	dialogClick      = "click"
+	dialogPaste      = "paste"
 
 	dialogKindPrompt       = "prompt"
 	dialogKindRename       = "rename"
@@ -49,6 +51,9 @@ func (id dialogID) question() dialogID {
 type dialogKeys struct {
 	now       dialogID
 	seen      []dialogID
+	open      []string
+	fresh     bool
+	pressing  bool
 	known     bool
 	ready     bool
 	quietFrom time.Time
@@ -70,65 +75,95 @@ type dialogKeys struct {
 type dialogQuietMsg struct{}
 
 func (m *OS) dialogNow() dialogID {
-	switch {
-	case m.UpgradeConfirmOpen():
-		return dialogID{kind: overlayKindUpgradeConfirm, id: m.upgradeConfirm.open.ID, sent: m.upgradeConfirm.sent}
-	case m.WorktreeUnlockOpen():
-		u := &m.worktreeUnlock
-		return dialogID{kind: overlayKindWorktreeUnlock, id: u.session, armed: u.second, sent: u.sent}
-	case m.AskpassOpen():
-		return dialogID{kind: overlayKindAskpass, id: m.askpass.open.ID, sent: m.askpass.sent}
-	case m.AccessOpen():
-		if m.access.item.ID == "" {
-			return dialogID{kind: overlayKindAccess}
-		}
-		return dialogID{kind: overlayKindAccess, id: m.access.item.ID, step: m.access.asked, sent: m.access.sent}
-	case m.TaskCaptureOpen(), m.MachineSheetOpen():
-		return dialogID{}
-	case m.PromptOpen():
-		return dialogID{kind: dialogKindPrompt, id: m.prompt.req.ID}
-	case m.JumpAskOnTop():
-		return m.jumpDialogID()
-	case m.ShowSessionClose:
-		return dialogID{kind: dialogKindSessionClose, id: m.SessionCloseTarget + "\x00" + m.SessionCloseWindow, step: m.SessionCloseWorkspace}
-	case m.DaemonRestartOpen():
-		return dialogID{kind: overlayKindRestart, id: strconv.Itoa(m.restart.gen), step: int(m.restart.phase), sent: m.restart.running(), loading: m.restart.phase == restartReading}
-	case m.UpgradeOfferOpen():
-		return dialogID{kind: overlayKindUpgradeOffer, id: strconv.Itoa(m.upgradeOffer.gen), step: int(m.upgradeOffer.phase), loading: m.upgradeOffer.phase == offerChecking}
-	case m.HintsOpen(), m.PaneLabelsOpen():
-		return dialogID{}
-	case m.ShowQuitMenu:
-		return dialogID{kind: dialogKindQuit}
-	case m.ContextMenuActive(), m.PathPickerOpen(), m.Menu != "" && m.menuOrigin.Set, m.ReviewOpen(), m.ShowAccentPicker:
-		return dialogID{}
-	case m.Renaming():
-		return dialogID{kind: dialogKindRename, field: true}
-	case m.FilePromptOpen():
-		p := &m.filePrompt
-		return dialogID{kind: dialogKindFile, id: cmp.Or(p.Target, strings.Join(p.Paths, "\x00")), step: int(p.Kind), field: m.filePromptTyping()}
-	case m.WorktreePromptOpen():
-		return dialogID{kind: dialogKindWorktree, field: true}
-	case m.PluginApprovalOpen():
-		p := &m.pluginApproval
-		return dialogID{kind: overlayKindPluginApproval, id: pluginAskKey(*p.open), armed: p.denyArmed, sent: p.busy}
-	case m.EnvApprovalOpen():
-		e := &m.envApproval
-		return dialogID{kind: overlayKindEnvApproval, id: e.open.Path + "\x00" + e.open.Hash, sent: e.busy}
-	case m.IntegrationAskOpen():
-		return dialogID{kind: overlayKindIntegrationAsk, id: m.integrationAsk.st.Harness, step: int(m.integrationAsk.verb)}
-	case m.SimpleAskOpen():
-		return dialogID{kind: overlayKindSimpleAsk}
-	case m.JumpAskOpen():
-		return m.jumpDialogID()
-	case m.CopyDialogOpen():
-		d := m.transfers.dialog
-		id := dialogID{kind: overlayKindCopyDialog, id: d.row.ID, step: int(d.kind), field: d.kind == copyDialogSendDir, sent: d.sent}
-		if len(d.row.Conflicts) > 0 {
-			id.id += "\x00" + d.row.Conflicts[0].Rel
-		}
+	for id := range m.dialogs {
 		return id
 	}
 	return dialogID{}
+}
+
+func (m *OS) dialogs(yield func(dialogID) bool) {
+	if m.UpgradeConfirmOpen() && !yield(dialogID{kind: overlayKindUpgradeConfirm, id: m.upgradeConfirm.open.ID, sent: m.upgradeConfirm.sent}) {
+		return
+	}
+	if u := &m.worktreeUnlock; m.WorktreeUnlockOpen() && !yield(dialogID{kind: overlayKindWorktreeUnlock, id: u.session, armed: u.second, sent: u.sent}) {
+		return
+	}
+	if m.AskpassOpen() && !yield(dialogID{kind: overlayKindAskpass, id: m.askpass.open.ID, sent: m.askpass.sent}) {
+		return
+	}
+	if m.AccessOpen() && !yield(m.accessDialogID()) {
+		return
+	}
+	if (m.TaskCaptureOpen() || m.MachineSheetOpen()) && !yield(dialogID{}) {
+		return
+	}
+	if m.PromptOpen() && !yield(dialogID{kind: dialogKindPrompt, id: m.prompt.req.ID}) {
+		return
+	}
+	if m.JumpAskOnTop() && !yield(m.jumpDialogID()) {
+		return
+	}
+	if m.ShowSessionClose && !yield(dialogID{kind: dialogKindSessionClose, id: m.SessionCloseTarget + "\x00" + m.SessionCloseWindow, step: m.SessionCloseWorkspace}) {
+		return
+	}
+	if r := &m.restart; m.DaemonRestartOpen() && !yield(dialogID{kind: overlayKindRestart, id: strconv.Itoa(r.gen), step: int(r.phase), sent: r.running(), loading: r.phase == restartReading}) {
+		return
+	}
+	if u := &m.upgradeOffer; m.UpgradeOfferOpen() && !yield(dialogID{kind: overlayKindUpgradeOffer, id: strconv.Itoa(u.gen), step: int(u.phase), loading: u.phase == offerChecking}) {
+		return
+	}
+	if (m.HintsOpen() || m.PaneLabelsOpen()) && !yield(dialogID{}) {
+		return
+	}
+	if m.ShowQuitMenu && !yield(dialogID{kind: dialogKindQuit}) {
+		return
+	}
+	if (m.ContextMenuActive() || m.PathPickerOpen() || m.Menu != "" && m.menuOrigin.Set || m.ReviewOpen() || m.ShowAccentPicker) && !yield(dialogID{}) {
+		return
+	}
+	if m.Renaming() && !yield(dialogID{kind: dialogKindRename, field: true}) {
+		return
+	}
+	if p := &m.filePrompt; m.FilePromptOpen() && !yield(dialogID{kind: dialogKindFile, id: cmp.Or(p.Target, strings.Join(p.Paths, "\x00")), step: int(p.Kind), field: m.filePromptTyping()}) {
+		return
+	}
+	if m.WorktreePromptOpen() && !yield(dialogID{kind: dialogKindWorktree, field: true}) {
+		return
+	}
+	if p := &m.pluginApproval; m.PluginApprovalOpen() && !yield(dialogID{kind: overlayKindPluginApproval, id: pluginAskKey(*p.open), armed: p.denyArmed, sent: p.busy}) {
+		return
+	}
+	if e := &m.envApproval; m.EnvApprovalOpen() && !yield(dialogID{kind: overlayKindEnvApproval, id: e.open.Path + "\x00" + e.open.Hash, sent: e.busy}) {
+		return
+	}
+	if m.IntegrationAskOpen() && !yield(dialogID{kind: overlayKindIntegrationAsk, id: m.integrationAsk.st.Harness, step: int(m.integrationAsk.verb)}) {
+		return
+	}
+	if m.SimpleAskOpen() && !yield(dialogID{kind: overlayKindSimpleAsk}) {
+		return
+	}
+	if m.JumpAskOpen() && !yield(m.jumpDialogID()) {
+		return
+	}
+	if m.CopyDialogOpen() {
+		yield(m.copyDialogID())
+	}
+}
+
+func (m *OS) accessDialogID() dialogID {
+	if m.access.item.ID == "" {
+		return dialogID{kind: overlayKindAccess}
+	}
+	return dialogID{kind: overlayKindAccess, id: m.access.item.ID, step: m.access.asked, sent: m.access.sent}
+}
+
+func (m *OS) copyDialogID() dialogID {
+	d := m.transfers.dialog
+	id := dialogID{kind: overlayKindCopyDialog, id: d.row.ID, step: int(d.kind), field: d.kind == copyDialogSendDir, sent: d.sent}
+	if len(d.row.Conflicts) > 0 {
+		id.id += "\x00" + d.row.Conflicts[0].Rel
+	}
+	return id
 }
 
 func (m *OS) jumpDialogID() dialogID {
@@ -159,7 +194,14 @@ func (m *OS) dropDialog() {
 func (m *OS) noteDialog() {
 	d := &m.dialogKeys
 	id, asked := m.dialogNow(), d.asked
-	d.asked = 0
+	d.asked, d.pressing = 0, false
+	d.fresh = !slices.Contains(d.open, id.kind)
+	d.open = d.open[:0]
+	for behind := range m.dialogs {
+		if behind.kind != "" {
+			d.open = append(d.open, behind.kind)
+		}
+	}
 	if id == d.now {
 		return
 	}
@@ -183,7 +225,7 @@ func (m *OS) noteDialog() {
 	}
 	loaded := d.own && was.loading && was.kind == id.kind && d.openedAt == d.presses
 	d.own = false
-	if loaded || !opensByItself(id.kind) && asked == d.presses && asked > 0 {
+	if loaded || personOpens(id) && asked == d.presses && asked > 0 {
 		d.own = true
 		if !loaded {
 			d.opener, d.openedAt = d.last, d.presses
@@ -195,18 +237,32 @@ func (m *OS) noteOwnDialog() {
 	d := &m.dialogKeys
 	before := d.now
 	m.noteDialog()
-	if before == d.now || d.now.kind == "" || d.known || opensByItself(before.kind) || opensByItself(d.now.kind) || d.now.kind == overlayKindSimpleAsk {
+	nextPage := before.kind == d.now.kind && before.id == d.now.id
+	if before == d.now || !personOpens(d.now) || !d.fresh && !nextPage {
 		return
 	}
 	d.own, d.opener, d.openedAt = true, d.last, d.presses
 }
 
-func opensByItself(kind string) bool {
-	switch kind {
-	case overlayKindUpgradeConfirm, overlayKindAskpass, overlayKindAccess, dialogKindPrompt, overlayKindPluginApproval, overlayKindEnvApproval, overlayKindJumpAsk:
+func personOpens(id dialogID) bool {
+	switch id.kind {
+	case overlayKindWorktreeUnlock, dialogKindSessionClose, dialogKindQuit, dialogKindFile, dialogKindRename, dialogKindWorktree, overlayKindSimpleAsk:
 		return true
+	case overlayKindRestart:
+		return id.step == int(restartReading) || id.step == int(restartConfirm)
+	case overlayKindUpgradeOffer:
+		return id.step == int(offerChecking) || id.step == int(offerAsk)
+	case overlayKindCopyDialog:
+		return id.step != int(copyDialogDrop)
 	}
 	return false
+}
+
+func (m *OS) personPress() int {
+	if !m.dialogKeys.pressing || m.notThePersonsAction() {
+		return 0
+	}
+	return m.dialogKeys.presses
 }
 
 func (m *OS) dialogWaits() bool {
@@ -236,27 +292,23 @@ func (m *OS) DialogHolds() bool {
 	return m.dialogKeys.now.sent || m.dialogWaits()
 }
 
-// DialogSent reports whether the dialog on top waits for the reply to its
-// answer.
-func (m *OS) DialogSent() bool { return m.dialogKeys.now.sent }
-
 // DialogTakesKey reports whether key may go on to the dialog on top, or to the
 // screen when no dialog is open. held says that the host marked key as the
 // repeat of a key that is down. It decides for every dialog, so no dialog
 // looks at the time or at its own answer:
 //
-//   - A dialog that opened by itself, or that asks something else by itself,
-//     takes no key until the keyboard was quiet for half a second. Each key
-//     starts that time again. A field takes text at once, and only Enter and
-//     Escape wait.
+//   - A dialog takes no key until the keyboard was quiet for half a second.
+//     Each key starts that time again. A field takes text at once, and only
+//     Enter and Escape wait.
 //   - A dialog that the last key or click of the person opened takes each other
-//     key at once. Only that same key waits. When the dialog needed a reply
-//     first and a key came before it, the dialog opened by itself.
+//     key at once. Only that same key waits. A dialog that was open behind
+//     another one, that needed a reply first and got a key before it, or that a
+//     script or a message on the dock opened, waits.
 //   - A key that repeats does not answer and does not close.
 //   - A dialog whose answer is on its way takes no key. When no reply comes for
 //     a long time, Escape closes it.
 //   - The key that closed a dialog does not go to the pane for half a second,
-//     or until another key is pressed. Escape still closes what is open below,
+//     or until another key, a click or a paste comes. Escape still closes what is open below,
 //     and a letter is kept only while it repeats.
 //
 // A key from a script or from another machine is kept only from a dialog whose
@@ -271,6 +323,7 @@ func (m *OS) DialogTakesKey(key string, held bool) bool {
 		repeat = held || key == d.last && at.Sub(d.lastAt) < dialogRepeat
 		d.last, d.lastAt = key, at
 		d.presses++
+		d.pressing = true
 	}
 	switch {
 	case d.now.sent:
@@ -372,6 +425,10 @@ func (m *OS) DialogTakesClick(x, y int) bool {
 	twice := d.last == dialogClick && y == d.clickY && max(x-d.clickX, d.clickX-x) <= 1
 	d.last, d.clickX, d.clickY = dialogClick, x, y
 	d.presses++
+	d.pressing = true
+	if d.now.kind == "" {
+		d.used = ""
+	}
 	if d.now.kind == "" || over && hit.Kind == overlayKindShot {
 		return true
 	}
@@ -388,6 +445,87 @@ func (m *OS) DialogTakesClick(x, y int) bool {
 	}
 	d.ready, d.used = true, ""
 	return true
+}
+
+// DialogTakesRelease tells the gate that the person released a mouse button.
+func (m *OS) DialogTakesRelease() {
+	m.noteDialog()
+	m.dialogKeys.pressing = true
+}
+
+// DialogPaste gives a paste to the dialog on top. It reports false when no
+// dialog is on top. A dialog that DialogTakesKey keeps the keys from takes no
+// paste, and a dialog with no field drops it.
+func (m *OS) DialogPaste(text string) (cmd tea.Cmd, onTop bool) {
+	m.noteDialog()
+	d := &m.dialogKeys
+	d.last = dialogPaste
+	d.presses++
+	paste, onTop := m.DialogField()
+	if !onTop {
+		d.used = ""
+	}
+	if m.dialogWaits() {
+		d.quietFrom = dialogClock()
+		return nil, true
+	}
+	if paste == nil || d.now.sent {
+		return nil, onTop
+	}
+	d.ready, d.used = true, ""
+	return paste(text), true
+}
+
+// DialogField returns what puts a paste in the field of the dialog on top. It
+// is nil when that dialog has no field. onTop is false when no dialog is on
+// top.
+func (m *OS) DialogField() (paste func(string) tea.Cmd, onTop bool) {
+	now := m.dialogNow()
+	line := func(put func(string)) func(string) tea.Cmd {
+		return func(s string) tea.Cmd {
+			put(PasteLine(s))
+			return nil
+		}
+	}
+	switch now.kind {
+	case "":
+		return nil, false
+	case overlayKindAskpass:
+		return func(s string) tea.Cmd {
+			m.AskpassPaste(s)
+			return nil
+		}, true
+	case dialogKindPrompt:
+		return func(s string) tea.Cmd {
+			cmd, _ := m.ListPickerPaste(PasteLine(s))
+			return cmd
+		}, true
+	}
+	if !now.field {
+		return nil, true
+	}
+	switch now.kind {
+	case dialogKindRename:
+		return line(m.RenameAppend), true
+	case dialogKindFile:
+		return line(m.FilePromptType), true
+	case dialogKindWorktree:
+		return line(m.WorktreePromptType), true
+	case overlayKindCopyDialog:
+		return line(m.CopyDialogPaste), true
+	}
+	return nil, true
+}
+
+// PasteLine makes one line of a paste: no control characters, and one space
+// for each run of white space.
+func PasteLine(content string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.Join(strings.Fields(content), " "))
 }
 
 // DialogClickDone records what a click, or its release, opened.

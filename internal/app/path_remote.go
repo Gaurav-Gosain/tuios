@@ -299,7 +299,7 @@ func (m *OS) farPathAct(host, p string, line int, act pathAct) tea.Cmd {
 			return nil
 		}
 	}
-	call, press := m.verbOnHostCallerFor(nil, farPathStatTimeout), m.dialogKeys.presses
+	call, press := m.verbOnHostCallerFor(nil, farPathStatTimeout), m.personPress()
 	return func() tea.Msg {
 		msg := farPathMsg{act: act, host: host, path: p, line: line, press: press}
 		raw, err := call(host, "file-stat", map[string]any{"path": p})
