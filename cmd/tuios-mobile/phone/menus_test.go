@@ -121,7 +121,8 @@ func TestCloseThePaneIsInReach(t *testing.T) {
 			t.Fatalf("with a keyboard of %v, the last row is at %v", low, last.Bounds)
 		}
 		click(t, tt, "Close the pane")
-		if a.ask == nil || a.menu != "" {
+		frames(tt)
+		if a.closing == nil || a.menu != "" {
 			t.Fatal(tt.Texts())
 		}
 	}

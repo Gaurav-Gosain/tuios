@@ -3,6 +3,7 @@
 package phone
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -176,6 +177,9 @@ func (a *App) listWords(machine string, err error) string {
 
 func (a *App) loadWindows(r Route, st *windowsState) {
 	gen := a.paneGen(r)
+	if len(a.gone) > 0 {
+		st.ws = a.withoutGone(r, st.ws)
+	}
 	if st.loading || st.loaded && st.gen == gen && a.now().Sub(st.at) < 5*time.Second {
 		return
 	}
@@ -191,7 +195,7 @@ func (a *App) loadWindows(r Route, st *windowsState) {
 					return
 				}
 			}
-			st.ws = ws
+			st.ws = a.withoutGone(r, ws)
 			a.noteWindows(r, ws)
 		}
 		a.redraw()
@@ -223,11 +227,11 @@ func (a *App) loadStage(r Route, st *stageState) {
 	}
 	st.loading, st.at, st.gen = true, a.now(), gen
 	r = a.stageRoute(r)
-	workspace, gone := st.workspace, a.gone
+	workspace, gone := st.workspace, maps.Clone(a.gone)
 	go func() {
 		ws, err := a.B.Windows(r.Machine, r.Session)
 		ws = slices.DeleteFunc(ws, func(w dc.WindowRow) bool {
-			return Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key() == gone
+			return gone[Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key()]
 		})
 		groups := map[int][]dc.WindowRow{}
 		var tabs []int
@@ -254,6 +258,11 @@ func (a *App) loadStage(r Route, st *stageState) {
 		if tree == nil || layoutErr != nil {
 			save = nil
 			tree = chain(rows)
+		}
+		for _, id := range tree.Leaves() {
+			if gone[(Route{Machine: r.Machine, Session: r.Session, Window: id}).key()] {
+				tree, save = tree.without(id), nil
+			}
 		}
 		if whole := withAll(tree, rows, r.Window); whole != tree {
 			tree, save = whole, nil
@@ -762,6 +771,7 @@ func (a *App) stagePane(c *ui.Context, s *Style, r Route, window, focus string, 
 					a.offlineLine(c, s, p)
 				})
 				a.splitButton(c, s, pr, 36)
+				a.closeButton(c, s, pr, name, 44)
 			})
 		}
 		a.typingRefused(c, s, pr, p)
@@ -821,11 +831,21 @@ func (a *App) paneSwitcher(c *ui.Context, s *Style, r Route) {
 	strip.Height(50).Gap(8).PaddingX(14).Children(func() {
 		for n, w := range panes {
 			name := windowTitle(w)
-			b := paneTab(c.Key(w.ID), s, name, r.Window == w.ID).Shrink(0)
-			b.Children(func() {
+			words := func() {
 				s.Txt(c, itoa(n+1), fontNav, s.Text2)
 				s.paneTitle(c, name, fontNav).SingleLine().Ellipsis("...").MaxWidth(150)
-			})
+			}
+			if r.Window == w.ID && !a.viewOnly(r.Machine) {
+				tab := ui.Row(c.Key(w.ID)).Height(48).Radius(16).Border(1.5, s.Accent).Background(s.Sel).Shrink(0).AlignItems(ui.Center)
+				tab.Children(func() {
+					ui.ButtonBase(c.Key("tab")).Row().Height(48).Padding(0, 0, 0, 12.5).Gap(8).AlignItems(ui.Center).Label(name).AccessSelected(true).Children(words)
+					a.closeButton(c, s, r, name, 44)
+				})
+				showOnce(tab, true)
+				continue
+			}
+			b := paneTab(c.Key(w.ID), s, name, r.Window == w.ID).Shrink(0)
+			b.Children(words)
 			if b.Clicked() && r.Window != w.ID {
 				a.selectPane(r, w.ID, name)
 			}
@@ -838,11 +858,15 @@ func paneTab(c *ui.Context, s *Style, label string, active bool) ui.Element {
 	if active {
 		b.Border(1.5, s.Accent).PaddingX(12.5).Background(s.Sel)
 	}
+	showOnce(b, active)
+	s.press(b)
+	return b
+}
+
+func showOnce(b ui.Element, active bool) {
 	last := ui.Local(b, "selected", func() bool { return false })
 	if active && !*last {
 		b.ScrollIntoView()
 	}
 	*last = active
-	s.press(b)
-	return b
 }

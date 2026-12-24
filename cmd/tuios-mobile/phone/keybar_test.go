@@ -202,13 +202,13 @@ func TestPrefixShowsTheKeysOfTheMachine(t *testing.T) {
 	}
 }
 
-// TestCloseAsksFirst: Close pane closes nothing before the person says so.
-func TestCloseAsksFirst(t *testing.T) {
+// TestCloseFromTheKeysHasUndo: Close pane closes nothing while Undo shows.
+func TestCloseFromTheKeysHasUndo(t *testing.T) {
 	r := barApp(t, 1280, 800)
 	r.tap("Actions")
 	r.tap("Close pane")
-	if !r.tt.HasText("Close the pane reader?") || len(r.b.verbSeen) > 0 {
-		t.Fatalf("no question before the close: %q", r.tt.Texts())
+	if !r.tt.HasText("Closed reader.") || len(r.b.verbSeen) > 0 {
+		t.Fatalf("no Undo before the close: %q", r.tt.Texts())
 	}
 }
 

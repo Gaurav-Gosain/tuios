@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ type splitBackend struct {
 	split map[string]any
 	ratio float64
 	wide  bool
+	shut  []string
 }
 
 func (b *splitBackend) Windows(string, string) ([]dc.WindowRow, error) {
@@ -34,14 +36,18 @@ func (b *splitBackend) Windows(string, string) ([]dc.WindowRow, error) {
 	if b.split != nil {
 		ws = append(ws, dc.WindowRow{ID: "shell", Workspace: 1})
 	}
-	return ws, nil
+	return slices.DeleteFunc(ws, func(w dc.WindowRow) bool { return slices.Contains(b.shut, w.ID) }), nil
 }
 
 func (b *splitBackend) Do(_, verb string, p map[string]any) (map[string]any, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if verb == "split-window" {
+	switch verb {
+	case "split-window":
 		b.split = p
+	case "close-window":
+		id, _ := p["window"].(string)
+		b.shut = append(b.shut, id)
 	}
 	return map[string]any{"window_id": "shell", "name": "shell"}, nil
 }
@@ -53,6 +59,9 @@ func (b *splitBackend) Layout(string, string) (*Tree, error) {
 	if b.split != nil {
 		tree.B = line([]string{"logs", "shell"}, false)
 		tree.B.Ratio = b.ratio
+	}
+	for _, id := range b.shut {
+		tree = tree.without(id)
 	}
 	return tree, nil
 }

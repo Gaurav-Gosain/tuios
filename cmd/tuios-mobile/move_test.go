@@ -306,14 +306,9 @@ func TestTheKeyboardStaysForANewPane(t *testing.T) {
 			y.typed(made, "newest")
 			y.tap("Actions")
 			y.tap("Close pane")
-			y.rest(300 * time.Millisecond)
-			y.shot("sure")
-			y.keyboard("the app asks")
-			r, ok := y.tt.Access("Close the pane")
-			if !ok {
-				t.Fatalf("no button: %q", y.tt.Texts())
-			}
-			y.touch(r.Bounds.X+r.Bounds.W/2, r.Bounds.Y+r.Bounds.H/2)
+			y.wait("the app offers Undo", func() bool { return y.tt.HasText("Undo") })
+			y.shot("undo")
+			y.keyboard("the app offers Undo")
 			y.wait("the pane closes", func() bool { return !slices.Contains(y.rows(), made) })
 			y.rest(800 * time.Millisecond)
 			y.keyboard("the pane closed")

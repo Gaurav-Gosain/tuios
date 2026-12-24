@@ -86,7 +86,7 @@ func (a *App) leavePane(r Route, ws []dc.WindowRow) {
 	}
 	top := a.top()
 	ws = slices.DeleteFunc(slices.Clone(ws), func(w dc.WindowRow) bool { return w.ID == r.Window })
-	a.leaving, a.gone = "", r.key()
+	a.leaving, a.gone[r.key()] = "", true
 	a.toast, a.toastAt = "The pane "+a.paneName(r)+" closed.", a.now()
 	next, ok := a.nextPane(r, ws)
 	switch {
@@ -152,8 +152,8 @@ func nextSpace(ws []dc.WindowRow, space int) int {
 }
 
 func (a *App) knownPanes(r Route, m *Machine) []dc.WindowRow {
-	return slices.DeleteFunc(slices.Clone(a.windows[r.Machine+"\x00"+r.Session]), func(w dc.WindowRow) bool {
-		return w.ID == r.Window || w.Minimized || m.State.Gone[w.ID]
+	return slices.DeleteFunc(a.withoutGone(r, a.windows[r.Machine+"\x00"+r.Session]), func(w dc.WindowRow) bool {
+		return w.ID == r.Window || w.Minimized || m != nil && m.State.Gone[w.ID]
 	})
 }
 
