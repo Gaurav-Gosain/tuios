@@ -37,13 +37,18 @@ type emptyBackend struct {
 	did     []map[string]any
 	pane    *endingPane
 	hang    chan struct{}
+	quiet   chan struct{}
 	keep    bool
 }
 
 func (b *emptyBackend) Windows(string, string) ([]dc.WindowRow, error) {
 	b.mine.Lock()
-	defer b.mine.Unlock()
-	return slices.Clone(b.ws), nil
+	ws, quiet := slices.Clone(b.ws), b.quiet
+	b.mine.Unlock()
+	if quiet != nil {
+		<-quiet
+	}
+	return ws, nil
 }
 
 func (b *emptyBackend) OpenPane(string, string, string, func()) Pane { return b.pane }
@@ -267,6 +272,34 @@ func TestEndedPaneLeavesAtOnce(t *testing.T) {
 		r.pass(50 * time.Millisecond)
 		return r.a.top().Window == "w2"
 	})
+}
+
+// TestClosedPaneLeavesWithoutTheList: the app knows the other panes, so when a
+// pane closes it goes to the next one without asking for the panes again. It
+// skips a pane that closed too, and stays while the program only ended.
+func TestClosedPaneLeavesWithoutTheList(t *testing.T) {
+	r := emptySession(t, 393, 852, []string{"open", "write"}, dc.WindowRow{ID: "w1", Title: "one"}, dc.WindowRow{ID: "w2", Title: "two"}, dc.WindowRow{ID: "w3", Title: "three"})
+	r.a.openPane("devbox", "web", "w1", "one", "")
+	r.wait("the app does not know the panes", func() bool {
+		r.pass(50 * time.Millisecond)
+		return len(r.a.windows) > 0
+	})
+	quiet := make(chan struct{})
+	defer close(quiet)
+	r.b.mine.Lock()
+	r.b.quiet = quiet
+	r.b.mine.Unlock()
+	r.b.machine.State.Ended = map[string]bool{"w1": true}
+	r.pass(100 * time.Millisecond)
+	if top := r.a.top(); top.Window != "w1" {
+		t.Fatalf("the app left a pane that did not close, for %q", top.Window)
+	}
+	r.b.machine.State.Gone = map[string]bool{"w1": true, "w2": true}
+	r.b.machine.State.Moved = map[string]uint64{"web": 7}
+	r.pass(100 * time.Millisecond)
+	if r.a.move == nil || r.a.move.to.Window != "w3" || r.a.toast != "The pane one closed." {
+		t.Fatalf("the app goes to %v and says %q", r.a.move, r.a.toast)
+	}
 }
 
 // TestRefusedCloseKeepsTheEndedPane: a device that may not close panes still

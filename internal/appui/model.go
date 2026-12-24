@@ -39,6 +39,8 @@ type State struct {
 	// Ended holds the panes, by window id, that closed or whose program
 	// ended while the event stream was open.
 	Ended map[string]bool
+	// Gone holds the panes of Ended that closed.
+	Gone map[string]bool
 }
 
 // PanesMark names what a client knows of the panes of a session. A client
@@ -241,6 +243,7 @@ func (m *Model) Apply(ev dc.Event) Lists {
 			m.st.Agents = slices.Delete(slices.Clone(m.st.Agents), i, i+1)
 		}
 		m.endedLocked(ev.Window)
+		m.st.Gone = withPane(m.st.Gone, ev.Window)
 		m.mu.Unlock()
 		m.panesMoved(ev.Session)
 		return ListAgents
@@ -282,12 +285,16 @@ func (m *Model) agentLocked(ev dc.Event) int {
 }
 
 func (m *Model) endedLocked(window string) {
-	ended := maps.Clone(m.st.Ended)
-	if ended == nil {
-		ended = map[string]bool{}
+	m.st.Ended = withPane(m.st.Ended, window)
+}
+
+func withPane(panes map[string]bool, window string) map[string]bool {
+	panes = maps.Clone(panes)
+	if panes == nil {
+		panes = map[string]bool{}
 	}
-	ended[window] = true
-	m.st.Ended = ended
+	panes[window] = true
+	return panes
 }
 
 func (m *Model) panesMoved(session string) {

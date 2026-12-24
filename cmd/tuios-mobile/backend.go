@@ -1521,14 +1521,14 @@ const goneWait = 10 * time.Second
 func (p *livePane) Fit(cols, rows int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.fit == [2]int{cols, rows} {
-		return
-	}
-	p.fit = [2]int{cols, rows}
 	if p.fitted != nil {
 		close(p.fitted)
 		p.fitted = nil
 	}
+	if p.fit == [2]int{cols, rows} {
+		return
+	}
+	p.fit = [2]int{cols, rows}
 	if p.fitTimer != nil {
 		p.fitTimer.Stop()
 	}

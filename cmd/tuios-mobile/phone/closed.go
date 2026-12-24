@@ -41,6 +41,10 @@ func (a *App) leaveClosed() {
 		return
 	}
 	a.left, a.leaving, a.leavingAt = at, r.key(), a.now()
+	if ws := a.knownPanes(r, m); m.State.Gone[r.Window] && len(ws) > 0 {
+		a.leavePane(r, ws)
+		return
+	}
 	may := m.Rights.May["write"]
 	go func() {
 		stay := func() {
@@ -147,7 +151,14 @@ func nextSpace(ws []dc.WindowRow, space int) int {
 	return cmp.Or(after, first)
 }
 
+func (a *App) knownPanes(r Route, m *Machine) []dc.WindowRow {
+	return slices.DeleteFunc(slices.Clone(a.windows[r.Machine+"\x00"+r.Session]), func(w dc.WindowRow) bool {
+		return w.ID == r.Window || w.Minimized || m.State.Gone[w.ID]
+	})
+}
+
 func (a *App) noteWindows(r Route, ws []dc.WindowRow) {
+	a.windows[r.Machine+"\x00"+r.Session] = ws
 	for _, w := range ws {
 		k := Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key()
 		a.titles[k], a.spaces[k] = windowTitle(w), w.Workspace

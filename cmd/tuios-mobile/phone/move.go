@@ -57,8 +57,12 @@ func (a *App) startMove(from string, to Route) {
 	a.leaving = ""
 	a.move = &paneMove{from: from, to: to, at: a.now()}
 	p := a.pane(to)
-	if ps := &a.shown.ps; to.Kind == routePane && a.shown.key == from && !ps.look && a.fits(to.key()) {
+	switch ps := &a.shown.ps; {
+	case to.Kind != routePane:
+	case a.shown.key == from && !ps.look && a.fits(to.key()):
 		fitTo(p, ps)
+	default:
+		p.Fit(0, 0)
 	}
 	a.redraw()
 }
