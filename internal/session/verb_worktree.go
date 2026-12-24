@@ -581,6 +581,11 @@ func (c worktreeChanges) fill() {
 			row["ahead"] = n
 		}
 	}
+	if wt.StartCommit != "" {
+		if n, err := worktree.Ahead(wt.Path, wt.StartCommit); err == nil {
+			row["commits"] = n
+		}
+	}
 	into, _ := worktree.Merged(wt.Path, wt.RepoRoot, wt.Branch, wt.StartCommit, wt.Base)
 	row["merged"] = into != ""
 	if into != "" {
