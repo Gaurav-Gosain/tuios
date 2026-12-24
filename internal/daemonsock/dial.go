@@ -16,7 +16,14 @@ var ErrBusy = errors.New("tuios is busy and did not answer in 5 seconds. Try aga
 
 // Absent reports errors that allow a caller to start a daemon.
 func Absent(err error) bool {
-	return errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)
+	return errors.Is(err, syscall.ENOENT) || Refused(err)
+}
+
+// Refused reports that no process listens at the address. Windows reports its
+// own number for this, WSAECONNREFUSED, also when the socket file is missing.
+func Refused(err error) bool {
+	const wsaRefused = syscall.Errno(10061)
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, wsaRefused)
 }
 
 // Dial retries a full listen queue for up to five seconds.
@@ -60,7 +67,7 @@ func retryDial(path string, err error, locked bool, full func(string, bool) bool
 	if errors.Is(err, syscall.EAGAIN) || os.IsTimeout(err) {
 		return true
 	}
-	if !errors.Is(err, syscall.ECONNREFUSED) {
+	if !Refused(err) {
 		return false
 	}
 	for _, suffix := range []string{".link", ".link-human", ".herdr"} {

@@ -98,7 +98,7 @@ func probeDaemonSocket() DaemonDiagnosis {
 	switch {
 	case errors.Is(dialErr, syscall.ENOENT):
 		d.State = DaemonAbsent
-	case errors.Is(dialErr, syscall.ECONNREFUSED):
+	case daemonsock.Refused(dialErr):
 		d.State = DaemonStaleSocket
 	case errors.Is(dialErr, fs.ErrPermission), errors.Is(dialErr, syscall.EACCES):
 		d.State = DaemonPermissionDenied
