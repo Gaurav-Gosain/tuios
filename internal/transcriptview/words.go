@@ -168,7 +168,7 @@ func StepResult(e, result *Entry) string {
 					parts = append(parts, itoa(report.Failed)+" failed")
 				}
 			}
-			if len(parts) == 0 && result.ExitCode != nil {
+			if len(parts) == 0 && result.ExitCode != nil && e.Status != StatusError {
 				parts = append(parts, "exit "+strconv.Itoa(*result.ExitCode))
 			}
 		}

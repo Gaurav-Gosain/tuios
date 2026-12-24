@@ -8,6 +8,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -73,14 +74,25 @@ func (m *talkMaker) finds(what, out string, files int) {
 func change(file string, start int, lines ...string) *transcriptview.Diff {
 	d := &transcriptview.Diff{File: file}
 	h := transcriptview.Hunk{OldStart: start, NewStart: start}
-	for _, l := range lines {
+	code := make([]string, len(lines))
+	for i, l := range lines {
+		code[i] = l[1:]
+	}
+	colors := diffview.Tokens(file, code, 2000)
+	for i, l := range lines {
 		switch l[:1] {
 		case "+":
 			d.Added++
 		case "-":
 			d.Removed++
 		}
-		h.Lines = append(h.Lines, transcriptview.DiffLine{Op: l[:1], Text: l[1:]})
+		row := transcriptview.DiffLine{Op: l[:1], Text: l[1:]}
+		if i < len(colors) {
+			for _, c := range colors[i] {
+				row.Spans = append(row.Spans, transcriptview.Span{S: c.Start, E: c.End, K: c.Class})
+			}
+		}
+		h.Lines = append(h.Lines, row)
 	}
 	d.Hunks = []transcriptview.Hunk{h}
 	return d

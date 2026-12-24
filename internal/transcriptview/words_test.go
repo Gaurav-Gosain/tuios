@@ -64,6 +64,9 @@ func TestStepResults(t *testing.T) {
 			t.Errorf("%q: %q, want %q", tc.cmd, got, tc.want)
 		}
 	}
+	if got := StepResult(&Entry{Tool: "Bash", Target: "go build ./payments", Status: StatusError}, &Entry{Text: "undefined: store", ExitCode: new(1)}); got != "Failed" {
+		t.Errorf("a command that failed says %q", got)
+	}
 	es := readExample(t, FormatCodex, `{"type":"response_item","payload":{"type":"function_call","call_id":"a","name":"exec_command","arguments":{"cmd":"go test -v"}}}
 {"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"Exit code: 1\nWall time: 12.5 seconds\nOutput:\n`+strings.Repeat(`progress\n`, 40)+`--- FAIL: TestBlue (0.00s)\ntrace\nFAIL"}}`)
 	if len(es) != 2 || !strings.HasPrefix(es[1].Text, "--- FAIL: TestBlue") || !es[1].Truncated || StepResult(&es[0], &es[1]) != "1 failed, 12s" {

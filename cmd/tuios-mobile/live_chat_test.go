@@ -68,6 +68,11 @@ func (c *liveChat) ran(id, out string, failed bool) {
 	c.says("user", map[string]any{"type": "tool_result", "tool_use_id": id, "is_error": failed, "content": out})
 }
 
+func (c *liveChat) edits(id, file, was, is string) {
+	c.says("assistant", map[string]any{"type": "tool_use", "id": id, "name": "Edit", "input": map[string]any{"file_path": file, "old_string": was, "new_string": is}})
+	c.says("user", map[string]any{"type": "tool_result", "tool_use_id": id, "content": "The file is updated."})
+}
+
 // TestLiveConversation follows an agent on a real daemon: a step that runs, one
 // that fails, a question, Stop, and the answer.
 func TestLiveConversation(t *testing.T) {
@@ -106,6 +111,16 @@ func TestLiveConversation(t *testing.T) {
 			l.reads("refund_test.go:41: got nil, want store")
 			l.gone("Running all tests")
 			l.shot("failed-step")
+
+			c.edits("e1", "/work/pay.go", "\treturn store.Save(i)", "\treturn p.store.Save(i)")
+			l.reads("pay.go")
+			for _, s := range l.tt.Texts() {
+				if strings.HasPrefix(s, "Changed pay.go,") {
+					l.tapped(s)
+				}
+			}
+			l.reads("p.store.Save")
+			l.shot("change")
 
 			h := l.wantsToRun(c.window, "make seed")
 			l.reads("make seed")
