@@ -251,6 +251,15 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 	room := budget - chromeW - lipgloss.Width(meta)
 
 	offer := len(labels) > 0
+	gap, tail := "  ", "  "
+	if !offer && budget < notifReadableWidth && lipgloss.Width(s.msg.Message) > room {
+		gap, tail, meta = " ", "", ""
+		room = budget - chromeW + 3
+		if room < notifMoreMinText+notifMoreWidth {
+			lead = ""
+			room++
+		}
+	}
 	var choiceText []string
 	if offer {
 		fg := theme.Readable(ground.Fg, bg)
@@ -266,9 +275,9 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 
 	cut := lipgloss.Width(s.msg.Message) > room
 	more := ""
-	if cut && !offer && room-notifMoreWidth >= notifMoreMinText {
-		room -= notifMoreWidth
-		more = "  " + coloredText(theme.Readable(ground.FgDim, bg), notifMoreLabel)
+	if moreW := lipgloss.Width(gap + notifMoreLabel); cut && !offer && room-moreW >= notifMoreMinText {
+		room -= moreW
+		more = gap + coloredText(theme.Readable(ground.FgDim, bg), notifMoreLabel)
 	}
 
 	text := notifFit(s.msg.Message, room)
@@ -276,7 +285,7 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 	if (s.msg.Target != nil || cut) && !offer {
 		bodyStyle = bodyStyle.Underline(true)
 	}
-	body := "  " + bodyStyle.Render(text) + more
+	body := gap + bodyStyle.Render(text) + more
 	var choices []notifSpan
 	if offer {
 		x := lipgloss.Width(lead + mark + body)
@@ -288,7 +297,7 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 		}
 	}
 
-	block := lead + mark + body + meta + "  "
+	block := lead + mark + body + meta + tail
 	width := lipgloss.Width(block)
 
 	lit := m.notifLit(s.frac, width)
@@ -296,7 +305,7 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 		Text:     block,
 		Rule:     notifBurnRule(s, width, lit, &m.Settings, m.railRule()),
 		Width:    width,
-		DismissW: lipgloss.Width(meta) + 2,
+		DismissW: lipgloss.Width(meta + tail),
 		Cut:      cut,
 		Choices:  choices,
 		drawn: notifDrawn{
@@ -311,7 +320,9 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 const (
 	notifMoreLabel   = "more"
 	notifMoreWidth   = 2 + len(notifMoreLabel)
-	notifMoreMinText = 10
+	notifMoreMinText = 9
+
+	notifReadableWidth = 40
 )
 
 func notifFit(message string, room int) string {
