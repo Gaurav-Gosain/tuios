@@ -12,7 +12,7 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-var views = []string{"Needs you first", "By project"}
+var views = []string{"Needs you first", "Start something", "By project"}
 
 func (r *rig) view(name string) {
 	r.t.Helper()
@@ -52,11 +52,9 @@ func TestHomeViewChangesAtOnce(t *testing.T) {
 // has shows the first one.
 func TestAViewThatIsNotWholeIsNotShown(t *testing.T) {
 	r := open(t, aPhone)
-	r.a.SetHome("ask")
+	r.a.SetHome("gone")
 	r.settle()
 	r.sees("2 questions")
-	r.tap("Change the look of Home")
-	r.hides("Start something")
 }
 
 // TestEveryViewShowsTheQuestions: no view hides a question, and one touch opens

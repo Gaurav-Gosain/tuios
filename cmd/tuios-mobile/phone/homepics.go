@@ -19,6 +19,7 @@ type homeView struct{ id, name, words string }
 // is whole. A device that kept another one shows the first.
 var homeViews = []homeView{
 	{viewNeedsYou, "Needs you first", "Questions are at the top. Your agents are below."},
+	{viewAsk, "Start something", "A text box is always ready for new work."},
 	{viewProjects, "By project", "Each project shows its own agents."},
 }
 
