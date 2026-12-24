@@ -1,0 +1,408 @@
+// Package droid drives the built app on an Android device from a test, with
+// touches as a person makes them. It speaks to the device with adb: it reads
+// the elements on the screen from the accessibility tree, taps and drags at
+// their place, types with the keyboard of the device, and takes pictures and
+// clips.
+//
+// TUIOS_APK names the app. Without it the tests skip. The device is the one
+// that adb finds, or the one in ANDROID_SERIAL. Pictures, clips and the report
+// go to the folder in TUIOS_SHOTS.
+package droid
+
+import (
+	"bytes"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	pkg      = "dev.tuios.mobile"
+	activity = pkg + "/dev.mygo.MyGoActivity"
+)
+
+// Device is an Android device with the app on it.
+type Device struct {
+	t     testing.TB
+	shots string
+	log   string
+	width int
+	high  int
+}
+
+// Rect is a place on the screen, in pixels.
+type Rect struct{ X1, Y1, X2, Y2 int }
+
+func (r Rect) center() (int, int) { return (r.X1 + r.X2) / 2, (r.Y1 + r.Y2) / 2 }
+
+// Node is an element on the screen, as assistive technology reads it.
+type Node struct {
+	Text     string
+	Desc     string
+	Class    string
+	Package  string
+	Press    bool
+	Hold     bool
+	Enabled  bool
+	Selected bool
+	Focused  bool
+	At       Rect
+}
+
+func (n Node) says(text string) bool {
+	return strings.Contains(n.Text, text) || strings.Contains(n.Desc, text)
+}
+
+func (n Node) is(text string) bool { return n.Text == text || n.Desc == text }
+
+// Connect finds the device and installs the app as new.
+func Connect(t testing.TB) *Device {
+	t.Helper()
+	apk := os.Getenv("TUIOS_APK")
+	if apk == "" {
+		t.Skip("set TUIOS_APK to a built app")
+	}
+	d := &Device{t: t, shots: os.Getenv("TUIOS_SHOTS")}
+	if d.shots == "" {
+		d.shots = t.TempDir()
+	}
+	if err := os.MkdirAll(d.shots, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = d.try("uninstall", pkg)
+	d.adb("install", "-r", apk)
+	d.adb("logcat", "-G", "16M")
+	d.adb("logcat", "-c")
+	d.log = filepath.Join(d.shots, "logcat.txt")
+	out, err := os.Create(d.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("adb", "logcat", "-v", "threadtime")
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		_ = out.Close()
+	})
+	d.size()
+	return d
+}
+
+var twoNumbers = regexp.MustCompile(`(\d+)x(\d+)`)
+
+func (d *Device) size() {
+	d.t.Helper()
+	found := twoNumbers.FindAllStringSubmatch(d.shell("wm", "size"), -1)
+	if found == nil {
+		d.t.Fatal("the device does not say its size")
+	}
+	last := found[len(found)-1]
+	d.width, _ = strconv.Atoi(last[1])
+	d.high, _ = strconv.Atoi(last[2])
+	if turn := strings.TrimSpace(d.shell("settings", "get", "system", "user_rotation")); turn == "1" || turn == "3" {
+		d.width, d.high = d.high, d.width
+	}
+}
+
+func (d *Device) try(args ...string) (string, error) {
+	var errs bytes.Buffer
+	cmd := exec.Command("adb", args...)
+	cmd.Stderr = &errs
+	out, err := cmd.Output()
+	if err != nil {
+		err = fmt.Errorf("adb %s: %w: %s%s", strings.Join(args, " "), err, out, errs.Bytes())
+	}
+	return string(out), err
+}
+
+func (d *Device) adb(args ...string) string {
+	d.t.Helper()
+	out, err := d.try(args...)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	return out
+}
+
+func (d *Device) shell(args ...string) string {
+	d.t.Helper()
+	return d.adb(append([]string{"shell"}, args...)...)
+}
+
+// Open starts the app, or brings it back, and returns the milliseconds until
+// its first frame.
+func (d *Device) Open() int {
+	d.t.Helper()
+	out := d.shell("am", "start", "-W", "-n", activity)
+	if found := regexp.MustCompile(`TotalTime: (\d+)`).FindStringSubmatch(out); found != nil {
+		ms, _ := strconv.Atoi(found[1])
+		return ms
+	}
+	return 0
+}
+
+// Stop ends the app, as the system does when it needs the memory.
+func (d *Device) Stop() {
+	d.t.Helper()
+	d.shell("am", "force-stop", pkg)
+}
+
+type element struct {
+	Text      string    `xml:"text,attr"`
+	Desc      string    `xml:"content-desc,attr"`
+	Class     string    `xml:"class,attr"`
+	Package   string    `xml:"package,attr"`
+	Clickable bool      `xml:"clickable,attr"`
+	Long      bool      `xml:"long-clickable,attr"`
+	Enabled   bool      `xml:"enabled,attr"`
+	Selected  bool      `xml:"selected,attr"`
+	Focused   bool      `xml:"focused,attr"`
+	Bounds    string    `xml:"bounds,attr"`
+	Nodes     []element `xml:"node"`
+}
+
+var fourNumbers = regexp.MustCompile(`\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]`)
+
+func (e element) flat(into []Node) []Node {
+	n := Node{Text: e.Text, Desc: e.Desc, Class: e.Class, Package: e.Package, Press: e.Clickable, Hold: e.Long, Enabled: e.Enabled, Selected: e.Selected, Focused: e.Focused}
+	if b := fourNumbers.FindStringSubmatch(e.Bounds); b != nil {
+		at := [4]int{}
+		for i := range at {
+			at[i], _ = strconv.Atoi(b[i+1])
+		}
+		n.At = Rect{at[0], at[1], at[2], at[3]}
+		into = append(into, n)
+	}
+	for _, c := range e.Nodes {
+		into = c.flat(into)
+	}
+	return into
+}
+
+// Screen returns the elements on the screen.
+func (d *Device) Screen() ([]Node, error) {
+	out, err := d.try("exec-out", "uiautomator", "dump", "/dev/tty")
+	if err != nil {
+		return nil, err
+	}
+	return parseScreen(out)
+}
+
+func parseScreen(out string) ([]Node, error) {
+	from, to := strings.Index(out, "<?xml"), strings.LastIndex(out, "</hierarchy>")
+	if from < 0 || to < 0 {
+		return nil, errors.New("no elements: " + strings.TrimSpace(out[:min(len(out), 200)]))
+	}
+	var all struct {
+		Nodes []element `xml:"node"`
+	}
+	if err := xml.Unmarshal([]byte(out[from:to+len("</hierarchy>")]), &all); err != nil {
+		return nil, err
+	}
+	var nodes []Node
+	for _, e := range all.Nodes {
+		nodes = e.flat(nodes)
+	}
+	return nodes, nil
+}
+
+// Find waits until an element passes ok, and returns it. what names the
+// element for the failure.
+func (d *Device) Find(what string, within time.Duration, ok func(Node) bool) Node {
+	d.t.Helper()
+	n, nodes, err := d.look(within, ok)
+	if err == nil {
+		return n
+	}
+	d.t.Fatalf("no %s after %s (%v). The screen:%s", what, within, err, words(nodes))
+	return Node{}
+}
+
+func (d *Device) look(within time.Duration, ok func(Node) bool) (Node, []Node, error) {
+	var nodes []Node
+	var err error
+	for end := time.Now().Add(within); ; time.Sleep(150 * time.Millisecond) {
+		if nodes, err = d.Screen(); err == nil {
+			if i := slices.IndexFunc(nodes, ok); i >= 0 {
+				return nodes[i], nodes, nil
+			}
+			err = errors.New("not there")
+		}
+		if time.Now().After(end) {
+			return Node{}, nodes, err
+		}
+	}
+}
+
+// Has reports whether text comes on the screen in time.
+func (d *Device) Has(text string, within time.Duration) bool {
+	_, _, err := d.look(within, func(n Node) bool { return n.says(text) })
+	return err == nil
+}
+
+func words(nodes []Node) string {
+	var b strings.Builder
+	for _, n := range nodes {
+		if n.Text != "" || n.Desc != "" {
+			fmt.Fprintf(&b, "\n%s %q %q %v", n.Class[strings.LastIndexByte(n.Class, '.')+1:], n.Text, n.Desc, n.At)
+		}
+	}
+	return b.String()
+}
+
+// See waits until text is on the screen.
+func (d *Device) See(text string, within time.Duration) Node {
+	d.t.Helper()
+	return d.Find(strconv.Quote(text), within, func(n Node) bool { return n.says(text) })
+}
+
+// Gone waits until text is not on the screen.
+func (d *Device) Gone(text string, within time.Duration) {
+	d.t.Helper()
+	for end := time.Now().Add(within); ; time.Sleep(150 * time.Millisecond) {
+		nodes, err := d.Screen()
+		if err == nil && !slices.ContainsFunc(nodes, func(n Node) bool { return n.says(text) }) {
+			return
+		}
+		if time.Now().After(end) {
+			d.t.Fatalf("%q is on the screen after %s", text, within)
+		}
+	}
+}
+
+// Tap touches the element with the label.
+func (d *Device) Tap(label string) {
+	d.t.Helper()
+	d.TapNode(d.button(label))
+}
+
+func (d *Device) button(label string) Node {
+	d.t.Helper()
+	return d.Find(fmt.Sprintf("%q to tap", label), 15*time.Second, func(n Node) bool { return n.is(label) && n.Press && n.Enabled })
+}
+
+// TapNode touches the middle of n.
+func (d *Device) TapNode(n Node) {
+	d.t.Helper()
+	x, y := n.At.center()
+	d.TapAt(x, y)
+}
+
+// TapAt touches a point.
+func (d *Device) TapAt(x, y int) {
+	d.t.Helper()
+	d.shell("input", "tap", strconv.Itoa(x), strconv.Itoa(y))
+}
+
+// Hold presses the element with the label for a long time.
+func (d *Device) Hold(label string) {
+	d.t.Helper()
+	x, y := d.button(label).At.center()
+	d.Drag(x, y, x, y, 900*time.Millisecond)
+}
+
+// Drag moves a finger from one point to another.
+func (d *Device) Drag(x1, y1, x2, y2 int, took time.Duration) {
+	d.t.Helper()
+	d.shell("input", "touchscreen", "swipe", strconv.Itoa(x1), strconv.Itoa(y1), strconv.Itoa(x2), strconv.Itoa(y2), strconv.FormatInt(took.Milliseconds(), 10))
+}
+
+// Type types text with the keys of the device. The text must be ASCII.
+func (d *Device) Type(text string) {
+	d.t.Helper()
+	d.shell("input", "text", "'"+strings.ReplaceAll(strings.ReplaceAll(text, "'", `'\''`), " ", "%s")+"'")
+}
+
+// Key presses a key by its Android name, as BACK or ENTER.
+func (d *Device) Key(name string) {
+	d.t.Helper()
+	d.shell("input", "keyevent", "KEYCODE_"+name)
+}
+
+// Fill touches the field with the label and types text into it.
+func (d *Device) Fill(label, text string) {
+	d.t.Helper()
+	d.TapNode(d.Find("the field "+strconv.Quote(label), 15*time.Second, func(n Node) bool {
+		return strings.HasSuffix(n.Class, "EditText") && (n.is(label) || n.says(label))
+	}))
+	time.Sleep(700 * time.Millisecond)
+	d.Type(text)
+}
+
+// KeyboardShows reports whether the keyboard is on the screen.
+func (d *Device) KeyboardShows() bool {
+	d.t.Helper()
+	return strings.Contains(d.shell("dumpsys", "input_method"), "mInputShown=true")
+}
+
+// Shot saves a picture of the screen as name.png.
+func (d *Device) Shot(name string) {
+	d.t.Helper()
+	if err := d.shot(name); err != nil {
+		d.t.Errorf("picture %s: %v", name, err)
+	}
+}
+
+func (d *Device) shot(name string) error {
+	out, err := d.try("exec-out", "screencap", "-p")
+	if err != nil {
+		return err
+	}
+	i := strings.Index(out, "\x89PNG")
+	if i < 0 {
+		return errors.New("the device gives no picture: " + out[:min(len(out), 200)])
+	}
+	return os.WriteFile(filepath.Join(d.shots, name+".png"), []byte(out[i:]), 0o644)
+}
+
+// Record films the screen until the returned function ends it and saves the
+// clip as name.mp4. The device ends a clip after three minutes itself.
+func (d *Device) Record(name string) func() {
+	const file = "/sdcard/walk.mp4"
+	cmd := exec.Command("adb", "shell", "screenrecord", "--bit-rate", "12000000", file)
+	if err := cmd.Start(); err != nil {
+		d.t.Logf("clip %s: %v", name, err)
+		return func() {}
+	}
+	return func() {
+		time.Sleep(400 * time.Millisecond)
+		_, _ = d.try("shell", "pkill", "-INT", "screenrecord")
+		_ = cmd.Wait()
+		if _, err := d.try("pull", file, filepath.Join(d.shots, name+".mp4")); err != nil {
+			d.t.Logf("clip %s: %v", name, err)
+		}
+		_, _ = d.try("shell", "rm", "-f", file)
+	}
+}
+
+// Log returns what the device wrote to its log since the app was installed.
+func (d *Device) Log() string {
+	out, _ := os.ReadFile(d.log)
+	return string(out)
+}
+
+var crash = regexp.MustCompile(`FATAL EXCEPTION|Fatal signal|ANR in ` + regexp.QuoteMeta(pkg) + `|panic: |fatal error: `)
+
+// crashes returns the lines of the log that say that the app fell over.
+func crashes(log string) []string {
+	var out []string
+	for line := range strings.Lines(log) {
+		if crash.MatchString(line) {
+			out = append(out, strings.TrimSpace(line))
+		}
+	}
+	return out
+}

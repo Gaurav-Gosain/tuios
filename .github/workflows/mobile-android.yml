@@ -1,0 +1,101 @@
+name: mobile-android
+
+# Builds tuios-mobile for the Android emulator, runs it on a phone and on a
+# tablet against a tuios daemon of the test, drives it with qa/droid and keeps
+# pictures and a clip of each step. A push to the branch mobile-android runs the
+# quick part, a push to mobile-android-full runs the whole walk. The emulator
+# needs KVM, which the Linux runners have.
+on:
+  workflow_dispatch:
+  push:
+    branches: [mobile-android, mobile-android-full]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOWORK: "off"
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/mobile-android' || github.ref == 'refs/heads/mobile-android-full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version-file: cmd/tuios-mobile/go.mod
+          cache-id: mobile-android
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-mobile-${{ hashFiles('cmd/tuios-mobile/go.mod') }}
+          restore-keys: gradle-mobile-
+      - name: Build the app for the emulator
+        working-directory: cmd/tuios-mobile
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          jq '.android.abis = ["x86_64"]' mygo.json > "$RUNNER_TEMP/mygo.json"
+          cp "$RUNNER_TEMP/mygo.json" mygo.json
+          go build -o "$RUNNER_TEMP/mygo" github.com/Gaurav-Gosain/mygo/v2/cmd/mygo
+          tags=$(sh tailnet/tags.sh)
+          GOFLAGS="-tags=$tags" "$RUNNER_TEMP/mygo" build -platform android/amd64 .
+          cp dist/android/*.apk "$RUNNER_TEMP/out/tuios.apk"
+      - name: Build tuios and the walk
+        run: |
+          GOFLAGS="$(scripts/goflags.sh)" CGO_ENABLED=0 go build -o "$RUNNER_TEMP/out/tuios" ./cmd/tuios
+          cd cmd/tuios-mobile
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/out/devhost" ./devhost
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/out/walk" ./qa/droid
+          ls -l "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-android-build
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  walk:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [phone, tablet]
+    env:
+      TUIOS_DEVICE: ${{ matrix.device }}
+      TUIOS_WALK: ${{ github.ref == 'refs/heads/mobile-android-full' && 'full' || 'quick' }}
+      TUIOS_SHOTS: ${{ github.workspace }}/shots/${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: mobile-android-build
+          path: build
+      - name: Start the emulator
+        run: cmd/tuios-mobile/qa/droid/emulator.sh "$TUIOS_DEVICE"
+      - name: Walk through the app
+        run: |
+          chmod +x build/tuios build/devhost build/walk
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export TUIOS_APK="$PWD/build/tuios.apk" TUIOS_BIN="$PWD/build/tuios" TUIOS_DEVHOST="$PWD/build/devhost"
+          cd cmd/tuios-mobile/qa/droid
+          "$GITHUB_WORKSPACE/build/walk" -test.v -test.timeout 45m
+      - name: Show the report
+        if: always()
+        run: cat "$TUIOS_SHOTS/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Keep the pictures and clips
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mobile-android-${{ matrix.device }}
+          path: shots
+          if-no-files-found: error
+          retention-days: 14
