@@ -73,13 +73,6 @@ var lentSteps = []string{
 // plan returns the steps to go.
 func plan(lent, full bool) []step {
 	var out []step
-	if os.Getenv("TUIOS_WALK") == "modes" {
-		out = append(out, step{"start", false, (*walk).start}, step{"pair", false, (*walk).addMachine})
-		for i := range 6 {
-			out = append(out, step{fmt.Sprintf("tabs-%d", i+1), false, (*walk).tabs})
-		}
-		return out
-	}
 	if !lent {
 		for _, s := range steps {
 			if full || !s.full {
@@ -305,13 +298,19 @@ func (w *walk) page(name string, typing bool) []Node {
 // root goes back until the main screens are in reach, and opens one.
 func (w *walk) root(tab string) {
 	w.t.Helper()
+	w.tab(tab)
+	w.top()
+}
+
+// tab opens a tab and leaves the page as the tab shows it.
+func (w *walk) tab(tab string) {
+	w.t.Helper()
 	w.Open()
 	for range 7 {
 		n, _, err := w.look(1500*time.Millisecond, func(n Node) bool { return n.is(tab) && n.Press })
 		if err == nil {
 			w.TapNode(n)
 			time.Sleep(500 * time.Millisecond)
-			w.top()
 			return
 		}
 		w.Key("BACK")
@@ -361,7 +360,7 @@ func (w *walk) terminal(name string) Node {
 
 func (w *walk) tabs() {
 	for _, name := range []string{"Projects", "Terminal", "More", "Home"} {
-		w.root(name)
+		w.tab(name)
 		w.page("tab-"+strings.ToLower(name), false)
 	}
 }
