@@ -246,7 +246,7 @@ func describeConfigChanges(before, after configSnapshot) []string {
 			after.mode, grantWords(after.grants), before.mode, grantWords(before.grants)))
 	}
 	if a, b := after.limits, before.limits; a != b {
-		if a.child != b.child && a.child != a.pane {
+		if a.child != b.child && (len(out) == 0 || a.child != a.pane) {
 			out = append(out, "Agents that an agent starts: grants "+grantWords(a.child.Names())+". Before: "+grantWords(b.child.Names())+".")
 		}
 		if a.depth != b.depth {
@@ -254,6 +254,9 @@ func describeConfigChanges(before, after configSnapshot) []string {
 		}
 		if a.worktree != b.worktree {
 			out = append(out, fmt.Sprintf("[worktree] path is %q. Before: %q.", a.worktree, b.worktree))
+		}
+		if len(out) == 0 {
+			out = append(out, "Programs in a pane that tuios cannot name: grants "+grantWords(a.unplaced.Names())+". Before: "+grantWords(b.unplaced.Names())+".")
 		}
 	}
 	nKeys := make([]string, 0, len(after.hosts))

@@ -77,7 +77,11 @@ func TestTheFileOnlyProposesTheLimits(t *testing.T) {
 			if got := d.limitsInForce(); got != want || d.configWaiting() != c.waits || inboxTellsOfAWait(t, d) != c.waits {
 				t.Errorf("in force %+v, want %+v. It waits %v and the Inbox tells %v, want %v", got, want, d.configWaiting(), inboxTellsOfAWait(t, d), c.waits)
 			}
+			before := d.configSnapshot()
 			d.proposeLimits(now, true)
+			if told := describeConfigChanges(before, d.configSnapshot()); (len(told) > 0) != c.waits {
+				t.Errorf("the person applied the change and reads %q", told)
+			}
 			if got := d.limitsInForce(); got != now || d.configWaiting() {
 				t.Errorf("the person applied %+v, and %+v is in force", now, got)
 			}
