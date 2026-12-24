@@ -212,6 +212,16 @@ func (m *machine) ask(window, command string) chan string {
 	return answer
 }
 
+func (m *machine) holds(answer chan string) {
+	m.t.Helper()
+	select {
+	case got := <-answer:
+		agents, _ := m.command("list-agents", "-s", "web").CombinedOutput()
+		m.t.Fatalf("the daemon does not hold the request, its hook ends with %q. The agents:\n%s", got, agents)
+	case <-time.After(5 * time.Second):
+	}
+}
+
 func gets(t *testing.T, answer chan string, want string) {
 	t.Helper()
 	select {
@@ -324,7 +334,6 @@ func reveal(a *App, label, text string) {
 
 func join(a *App, m *machine) {
 	a.t.Helper()
-	a.t.Cleanup(a.failed)
 	m.allow(keyOf(a))
 	saved, err := json.Marshal([]map[string]string{{"name": "devbox", "addr": m.listen(), "user": "qa", "command": "tuios", "device": "phone"}})
 	if err != nil {
@@ -333,6 +342,7 @@ func join(a *App, m *machine) {
 	if err := os.WriteFile(filepath.Join(a.Files(), "machines.json"), saved, 0o600); err != nil {
 		a.t.Fatal(err)
 	}
+	a.t.Cleanup(a.failed)
 }
 
 func connect(a *App, m *machine) {
@@ -535,9 +545,11 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	a.System("lock", "")
 	a.System("lock", "")
 	says("works")
+	a.System("find", "billing-split is at work")
 	a.Snap(device + "-live-works")
 	m.finish("billing-split", "All 42 tests pass.")
 	says("ended")
+	a.System("find", "billing-split finished")
 	a.Snap(device + "-live-ended")
 	a.System("open", "billing-split finished")
 	opened("All 42 tests pass.")
@@ -575,7 +587,7 @@ func TestTuiosAsksForNotifications(t *testing.T) {
 			}
 			m := startMachine(t, paired+holds)
 			m.busy("billing-split")
-			m.busy("auth-tests")
+			m.run("new-window", "-s", "web", "--no-focus", "auth-tests", "--", "cat")
 			m.prompt("billing-split", "Move the payments out of the billing package.")
 			join(a, m)
 			a.Launch()
@@ -593,9 +605,10 @@ func TestTuiosAsksForNotifications(t *testing.T) {
 			open(a, "billing-split", "Move the payments out")
 			a.System("lock", "")
 			got := m.ask("auth-tests", "go test ./internal/auth/... -count=1")
-			time.Sleep(5 * time.Second)
+			m.holds(got)
 			a.System("lock", "")
-			time.Sleep(2 * time.Second)
+			a.System("find", "auth-tests")
+			a.System("hides", "go test")
 			a.Snap(device + "-notification")
 			a.System("open", "auth-tests")
 			a.See("Reject and say why", 30*time.Second)
@@ -607,7 +620,7 @@ func TestTuiosAsksForNotifications(t *testing.T) {
 			open(a, "billing-split", "Move the payments out")
 			a.System("lock", "")
 			got = m.ask("auth-tests", "go vet ./internal/auth/...")
-			time.Sleep(5 * time.Second)
+			m.holds(got)
 			a.Close()
 			a.System("lock", "")
 			a.System("open", "auth-tests")
