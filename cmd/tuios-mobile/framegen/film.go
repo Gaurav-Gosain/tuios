@@ -139,9 +139,10 @@ func films() []film {
 			run(tt, shoot, 400)
 		}},
 		{name: "page", play: after(finger("Search"), times...)},
+		{name: "agent", prep: quiet, ready: click("billing-split"), play: after(finger("docs-sync"), 16, 48, 96, 160, 240)},
 		{name: "back", ready: click("Search"), play: after(finger("Back"), times...)},
 		{name: "menu", prep: at(phone.TabTerminal), play: after(finger("Project menu"), times...)},
-		{name: "dialog", prep: at(phone.TabTerminal), ready: click("Project menu"), play: after(finger("Rename the pane"), times...)},
+		{name: "dialog", prep: at(phone.TabTerminal), ready: click("Project menu"), play: after(finger("Rename the p"), times...)},
 		{name: "notice", play: func(tt *ui.Tester, _ *phonetest.Backend, a *phone.App, shoot func()) {
 			shoot()
 			a.Toast("Allowed once for auth-refresh")
@@ -164,9 +165,10 @@ func films() []film {
 
 // shootFilms writes each film as one picture: its moments beside each other.
 func shootFilms(out, only string) error {
-	for _, d := range devices[:2] {
+	for i := range 2 * len(devices[:2]) {
+		d, dark := devices[i/2], i%2 == 0
 		for _, f := range films() {
-			name := d.name + "-film-" + f.name
+			name := d.name + "-film-" + f.name + map[bool]string{true: "-dark", false: "-light"}[dark]
 			if !strings.Contains(name, only) {
 				continue
 			}
@@ -176,7 +178,7 @@ func shootFilms(out, only string) error {
 			if f.prep != nil {
 				f.prep(a, b)
 			}
-			tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: true})
+			tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: dark})
 			tt.SetInsets(d.insets.Top, d.insets.Right, d.insets.Bottom, d.insets.Left)
 			settle(tt)
 			if f.ready != nil {

@@ -112,9 +112,9 @@ func (a *App) region(t Tab) {
 	rt.Transition, rt.Animation = ui.PageSlide, &pageSpring
 	if t == TabHome {
 		ui.Watch(split, func(on, _ bool) {
-			rt.Transition = ui.PageSlide
+			rt.Transition, rt.Animation = ui.PageSlide, &pageSpring
 			if on {
-				rt.Transition = ui.PageNone
+				rt.Transition, rt.Animation = ui.PageFade, &quick
 			}
 		})
 	}
