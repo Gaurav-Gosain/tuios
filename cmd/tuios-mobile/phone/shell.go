@@ -37,6 +37,7 @@ func (a *App) shell() {
 	})
 	a.sheet(a.newOpen, "New agent", 0.92, a.newBody)
 	ui.Watch(a.newOpen.Get, func(_, _ bool) { a.look() })
+	a.dialogs()
 	a.notices()
 }
 

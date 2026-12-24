@@ -97,6 +97,7 @@ type App struct {
 	routers  [tabCount]*ui.Router
 	places   []Route
 	newOpen  *ui.Signal[bool]
+	dialog   *ui.Signal[*dialog]
 	note     *ui.Signal[notice]
 	noteN    int
 	noteOff  func()
@@ -114,7 +115,7 @@ type App struct {
 func New(b Backend, h Hooks, set Settings) *App {
 	_ = RegisterFonts()
 	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), snap: b.Snapshot(), lit: map[string]int{},
-		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), note: ui.NewSignal(notice{})}
+		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{})}
 	a.set.Store(&set)
 	for t := range a.routers {
 		a.visited[t] = ui.NewSignal(Tab(t) == TabHome)

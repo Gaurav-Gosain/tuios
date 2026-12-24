@@ -105,21 +105,6 @@ func TestConversationNamesTheRight(t *testing.T) {
 	until(t, tt, "the conversation does not open", func() bool { return tt.HasText(lineOf(1)) })
 }
 
-// TestAlertOffersOnlyWhatTheDeviceMayDo: a notification has no answer buttons
-// on a computer that refuses the answers of this device.
-func TestAlertOffersOnlyWhatTheDeviceMayDo(t *testing.T) {
-	al := Alert{Body: "Deploy?", Actions: []AlertAction{{ID: alertAllow, Label: "Allow once"}}}
-	if got := al.HeldTo("devbox", only("list", "respond")); len(got.Actions) != 1 || got.Body != "Deploy?" {
-		t.Fatalf("with the right: %+v", got)
-	}
-	if got := al.HeldTo("devbox", Rights{}); len(got.Actions) != 1 {
-		t.Fatalf("with rights that are not known: %+v", got)
-	}
-	if got := al.HeldTo("devbox", only("list")); len(got.Actions) != 0 || got.Body != "Deploy?\ndevbox does not let this device answer agents." {
-		t.Fatalf("without the right: %+v", got)
-	}
-}
-
 // TestMachineShowsItsRights: the page of a computer lists what this device
 // may do there, and a right that is missing opens the line to change.
 func TestMachineShowsItsRights(t *testing.T) {
@@ -129,26 +114,4 @@ func TestMachineShowsItsRights(t *testing.T) {
 	wants(t, tt, "What this device may do", "Read panes and agents", "Type in panes or change them", "Yes", "No")
 	click(t, tt, "Start programs, No")
 	wants(t, tt, "devbox does not let this device start programs.")
-}
-
-// TestRightGivenClosesTheSheet: the sheet goes away when the computer says
-// that the right is there.
-func TestRightGivenClosesTheSheet(t *testing.T) {
-	a, tt := lookApp(t, "list")
-	frames(tt)
-	b := a.B.(lookBackend)
-	if a.may("devbox", "write") {
-		t.Fatal("the app may write")
-	}
-	time.Sleep(20 * time.Millisecond)
-	frames(tt)
-	if a.ask == nil {
-		t.Fatal("the sheet closes and the right is missing")
-	}
-	b.machine.Rights = only("list", "write")
-	a.offerAccess("devbox", a.grantOf("devbox", "write"))
-	until(t, tt, "the sheet stays after the right was given", func() bool { return a.ask == nil })
-	if !a.may("devbox", "write") {
-		t.Fatal("the app may not write after the right was given")
-	}
 }

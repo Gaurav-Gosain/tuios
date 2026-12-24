@@ -1,0 +1,127 @@
+package phone
+
+import (
+	"strings"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+)
+
+// dialog is a question of the app itself: a name to type, a loss to confirm, or
+// a right to ask for. run gets the text, and is not on the main thread.
+type dialog struct {
+	title, note, ok, value string
+	input, risky           bool
+	run                    func(string)
+	why                    *whyNot
+}
+
+// askName asks for a name. run gets it, never empty, on a goroutine.
+func (a *App) askName(title, ok, value string, run func(string)) {
+	a.dialog.Set(&dialog{title: title, ok: ok, value: value, input: true, run: run})
+}
+
+// askSure asks before something that has no way back. run runs on a goroutine.
+func (a *App) askSure(title, note, ok string, run func()) {
+	a.dialog.Set(&dialog{title: title, note: note, ok: ok, risky: true, run: func(string) { run() }})
+}
+
+func (a *App) dialogs() {
+	c := ui.Current()
+	size, safe := c.Size(), c.SafeArea()
+	ui.DialogFor(a.dialog, func(q *dialog, panel ui.Element) {
+		value := ui.NewSignal(q.value)
+		done := func() {
+			v := strings.TrimSpace(value.Peek())
+			if q.input && v == "" {
+				return
+			}
+			a.dialog.Set(nil)
+			go q.run(v)
+		}
+		panel.Label(q.title).Style(columnStyle, s.MinWidth(0), s.Padding(0), s.Radius(28), s.Background(tone.Sheet), s.BorderColor(tone.Line2), s.Overflow(s.Clip),
+			s.Width(func() s.Length { return s.Px(min(size.Get().Width-2*margin, 460)) }),
+			s.MaxHeight(func() s.Length {
+				in := safe.Get()
+				return s.Px(size.Get().Height - in.Top - in.Bottom - 2*margin)
+			}),
+			s.MarginBottom(func() float32 {
+				if in := safe.Get().Bottom; in >= keyboardRoom {
+					return in
+				}
+				return 0
+			})).Children(func() {
+			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+				column(s.Padding(24, 24, 20, 24), s.Gap(14)).Children(func() {
+					txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading)
+					if q.note != "" {
+						txt(q.note, font.Line, tone.Text2)
+					}
+					if w := q.why; w != nil {
+						txt(w.body, font.Line, tone.Text2)
+						a.settingBox(*w)
+						txt(w.after, font.Line, tone.Text2)
+					}
+					if q.input {
+						pill("Name", "Name", value).ReturnKey(ui.ReturnDone).OnSubmit(done).AutoFocus()
+					}
+					row(s.Gap(10), s.PaddingTop(6)).Children(func() {
+						half := s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
+						if q.why == nil || q.ok != "OK" {
+							button("Cancel", lookPlain, func() { a.dialog.Set(nil) }).Style(half)
+						}
+						look := lookMain
+						if q.risky {
+							look = lookDanger
+						}
+						button(q.ok, look, done).Style(half).Disabled(func() bool { return q.input && strings.TrimSpace(value.Get()) == "" })
+					})
+				})
+			})
+		})
+	})
+}
+
+// settingBox shows lines of a config or a command, with a button that copies
+// what the person needs of it.
+func (a *App) settingBox(w whyNot) {
+	text := strings.Join(w.setting, "\n")
+	clip := text
+	if w.after != "" {
+		clip = strings.TrimSuffix(strings.TrimPrefix(w.setting[len(w.setting)-1], "allow = [..., "), "]")
+	}
+	a.codeBox(text, clip)
+}
+
+func (a *App) codeBox(text, clip string) {
+	row(s.Radius(14), s.Background(tone.Well), s.Padding(4, 4, 4, 16), s.Gap(8)).Children(func() {
+		mono(text, font.Command, tone.Text).Selectable().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingY(10))
+		tap("Copy", func() { a.copy(clip) }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Icon("copy", 19, tone.Text2)
+		})
+	})
+}
+
+func (a *App) copy(text string) {
+	if a.Hooks.Copy == nil {
+		return
+	}
+	a.Hooks.Copy(text)
+	a.say("Copied", nil)
+}
+
+// pill is a text field of one line for a name, an address or a link.
+func pill(label, hint string, value *ui.Signal[string]) *ui.TextInputElement {
+	var in *ui.TextInputElement
+	row(s.Height(52), s.NoShrink(true), s.Radius(26), s.Background(tone.Fill)).Children(func() {
+		in = pillText(label, hint, value)
+		in.Style(s.PaddingX(20))
+	})
+	return in
+}
+
+func pillText(label, hint string, value *ui.Signal[string]) *ui.TextInputElement {
+	in := ui.TextInputBase(value).Placeholder(hint).Autocorrect(false).Capitalize(ui.CapitalizeNone)
+	in.Label(label).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(52), s.PaddingY(14), s.Font(UIFont), s.FontSize(font.Body.Size), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+	return in
+}

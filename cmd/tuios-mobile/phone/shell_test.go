@@ -34,11 +34,16 @@ type rig struct {
 
 func open(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
 	t.Helper()
+	return openWith(t, d, phone.Hooks{}, prep...)
+}
+
+func openWith(t *testing.T, d device, h phone.Hooks, prep ...func(*phonetest.Backend)) *rig {
+	t.Helper()
 	b := phonetest.New()
 	for _, fn := range prep {
 		fn(b)
 	}
-	a := phone.New(b, phone.Hooks{}, phone.Settings{Notifications: true})
+	a := phone.New(b, h, phone.Settings{Notifications: true})
 	a.Now = func() time.Time { return phonetest.Now }
 	tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: true})
 	t.Cleanup(tt.Close)
@@ -49,6 +54,17 @@ func open(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
 }
 
 func (r *rig) settle() { r.Advance(time.Second) }
+
+// until waits for work that is not on the main thread.
+func (r *rig) until(what string, ok func() bool) {
+	r.t.Helper()
+	for end := time.Now().Add(10 * time.Second); !ok(); r.settle() {
+		if time.Now().After(end) {
+			r.t.Fatalf("%s: %q", what, r.Texts())
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
 
 func (r *rig) tap(name string) {
 	r.t.Helper()
