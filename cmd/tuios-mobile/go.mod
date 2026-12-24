@@ -72,7 +72,7 @@ require (
 	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6 // indirect
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect
 	tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40 // indirect
-	tuios.dev/ui v0.0.0-20261223234558-aa63f2ae7ed3 // indirect
+	tuios.dev/ui v0.0.0-20261224054045-da919550c2c5 // indirect
 )
 
 replace github.com/Gaurav-Gosain/tuios => ../..
