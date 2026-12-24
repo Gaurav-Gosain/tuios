@@ -9,6 +9,12 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"tuios.dev/trp/session"
+	"tuios.dev/trp/transport"
+
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
 )
 
 // Stagger is how long Race waits for one address before it also tries the
@@ -115,6 +121,11 @@ const (
 	FaultHostKey Fault = "host_key"
 	// FaultAuth is a computer that does not take the device's key.
 	FaultAuth Fault = "auth"
+	// FaultVersion is a computer whose tuios speaks another protocol version.
+	FaultVersion Fault = "version"
+	// FaultNoTuios is a computer that took the key, and whose tuios refused
+	// the connection or did not answer on it.
+	FaultNoTuios Fault = "no_tuios"
 )
 
 // FaultOf returns the class of err. When the addresses of a Race failed for
@@ -123,11 +134,20 @@ func FaultOf(err error) Fault {
 	if err == nil {
 		return ""
 	}
+	if _, ok := errors.AsType[*daemonclient.ProtocolMismatchError](err); ok {
+		return FaultVersion
+	}
+	if _, ok := errors.AsType[*HelloError](err); ok || errors.Is(err, daemonclient.ErrNoHello) {
+		return FaultNoTuios
+	}
+	if _, ok := errors.AsType[*trpclient.StreamRefusedError](err); ok {
+		return FaultNoTuios
+	}
 	var netErr net.Error
 	switch {
-	case strings.Contains(err.Error(), "unable to authenticate"):
+	case strings.Contains(err.Error(), "unable to authenticate"), errors.Is(err, session.ErrRefused):
 		return FaultAuth
-	case errors.Is(err, ErrHostKeyChanged):
+	case errors.Is(err, ErrHostKeyChanged), errors.Is(err, transport.ErrPinMismatch):
 		return FaultHostKey
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return FaultRefused

@@ -20,6 +20,7 @@ import (
 const (
 	trpDialWait  = 5 * time.Second
 	trpHelloWait = 5 * time.Second
+	trpBeat      = 2 * time.Second
 )
 
 // TRPConfig is how a device reaches a computer over tuios://.
@@ -44,7 +45,7 @@ func (cfg *TRPConfig) dial(ctx context.Context, addrs []string, link bool) (*trp
 	ctx, cancel := context.WithTimeout(ctx, trpDialWait)
 	defer cancel()
 	return Race(ctx, addrs, Stagger, func(ctx context.Context, addr string) (*trpclient.Client, error) {
-		return trpclient.Dial(ctx, trpclient.Options{Addr: addr, Pin: cfg.Pin, Signers: []ssh.Signer{cfg.Key}, Build: cfg.ClientVersion, LinkResume: link, PreferQUIC: link})
+		return trpclient.Dial(ctx, trpclient.Options{Addr: addr, Pin: cfg.Pin, Signers: []ssh.Signer{cfg.Key}, Build: cfg.ClientVersion, LinkResume: link, PreferQUIC: link, Beat: trpBeat})
 	}, func(c *trpclient.Client) { _ = c.Close() })
 }
 

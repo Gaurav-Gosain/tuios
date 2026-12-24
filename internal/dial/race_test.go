@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"net"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,10 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"tuios.dev/trp/session"
+	"tuios.dev/trp/transport"
+
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 // TestRaceTriesTheNextAddress: the first address that works wins, a failure
@@ -73,6 +78,11 @@ func TestFaultOf(t *testing.T) {
 		{errors.Join(dns, refused), FaultRefused},
 		{errors.Join(dns, refused, stranger), FaultHostKey},
 		{errors.Join(dns, stranger, auth), FaultAuth},
+		{fmt.Errorf("dial: %w", session.ErrRefused), FaultAuth},
+		{fmt.Errorf("dial: %w", transport.ErrPinMismatch), FaultHostKey},
+		{&HelloError{&daemonclient.ProtocolMismatchError{ClientProtocol: 1, DaemonProtocol: 2}}, FaultVersion},
+		{&HelloError{context.DeadlineExceeded}, FaultNoTuios},
+		{fmt.Errorf("list: %w", daemonclient.ErrNoHello), FaultNoTuios},
 	} {
 		if got := FaultOf(c.err); got != c.want {
 			t.Errorf("FaultOf(%v) = %q, want %q", c.err, got, c.want)

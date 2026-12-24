@@ -74,6 +74,10 @@ type Options struct {
 	// Zero means 10 seconds. Each failed try doubles the wait, up to 5
 	// minutes.
 	UpgradeAfter time.Duration
+	// Beat is how often the client pings the server. A server that is silent
+	// for two beats is lost, and the client connects again. Zero means
+	// session.HeartbeatInterval.
+	Beat time.Duration
 }
 
 // ErrSessionLost reports a resume the server refused because it no longer
@@ -142,6 +146,9 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 		bridges:  map[uint64]*bridge{},
 		links:    map[*linkresume.Conn]struct{}{},
 		cleanup:  func() {},
+	}
+	if c.interval == 0 {
+		c.interval = opts.Beat
 	}
 	c.signers = opts.Signers
 	if c.signers == nil && len(opts.Token) == 0 {
