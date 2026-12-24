@@ -338,7 +338,8 @@ func TestHoldAMessage(t *testing.T) {
 	}
 	hold()
 	r.tap("Select")
-	if _, ok := r.AccessNamed("Select text"); !ok {
-		t.Fatalf("no text to choose from: %q", r.Texts())
+	r.tap("Quote")
+	if x := r.a.attachedAt(readerAt); len(x.comments) != 2 {
+		t.Fatalf("the sheet gave no quote: %+v", x.comments)
 	}
 }

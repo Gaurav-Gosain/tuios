@@ -177,6 +177,21 @@ func OtherTalk() []appui.Entry {
 	return m.out
 }
 
+// PictureTalk has a picture of the person and one that a step read.
+func PictureTalk() []appui.Entry {
+	m := &talkMaker{id: "p", ago: 12 * time.Minute}
+	picture := func(role string) {
+		m.add(appui.Entry{Role: role, Kind: "text", Text: "[image]", Image: &transcriptview.Image{MediaType: "image/png", Width: 640, Height: 400}})
+	}
+	m.person("Make the header look like this.")
+	picture("user")
+	m.runs("go run ./cmd/shot header.png", "wrote header.png", 2*time.Second, "")
+	m.reads("header.png", 0)
+	picture("tool")
+	m.says("The header has the same **height and color** now:\n\n```go\nconst headerHeight = 56\n```")
+	return m.out
+}
+
 // LimitTalk ends at the limit of the plan of the agent.
 func LimitTalk() []appui.Entry {
 	m := &talkMaker{id: "l", ago: 9 * time.Minute}

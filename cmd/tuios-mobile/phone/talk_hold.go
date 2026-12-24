@@ -38,7 +38,7 @@ func (a *App) talkHere() *talk {
 
 // pickSheet shows a text whose parts the person can choose.
 func (a *App) pickSheet(t *talk) {
-	a.sheet(t.picks, "Select text", 0, func() {
+	a.sheet(t.picks, "Select text", 0.86, func() {
 		now := t.pick.Peek()
 		box := column(s.Padding(14, 16), s.Radius(14), s.Background(tone.Well))
 		box.Children(func() {

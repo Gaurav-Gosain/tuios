@@ -1,6 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	draw2 "image/draw"
+	"image/png"
 	"log"
 	"strings"
 	"time"
@@ -84,6 +89,10 @@ func talkShots() []shot {
 		{name: "talk-open", hooks: device, prep: kinds(phonetest.OpenTalk, "done"), act: loaded(top, startsWith("Changed pay.go"), startsWith("Ran go build ./payments"), startsWith("Searched for NewInvoice"), top)},
 		{name: "talk-review", hooks: device, prep: kinds(phonetest.DoneTalk, "done"), act: loaded(startsWith("Review "))},
 		{name: "talk-other", hooks: device, prep: kinds(phonetest.OtherTalk, dc.AgentWorking, near), act: loaded()},
+		{name: "talk-picture", hooks: device, prep: kinds(phonetest.PictureTalk, "done", drawn), act: loaded(startsWith("Worked"), top)},
+		{name: "talk-hold", hooks: device, prep: kinds(phonetest.PictureTalk, "done", drawn), act: loaded(held("Make the header look like this."))},
+		{name: "talk-hold-code", hooks: device, prep: kinds(phonetest.PictureTalk, "done", drawn), act: loaded(held("go"))},
+		{name: "talk-select", hooks: device, prep: kinds(phonetest.PictureTalk, "done", drawn), act: loaded(held("Make the header look like this."), click("Select"))},
 		{name: "talk-limit", hooks: device, prep: kinds(phonetest.LimitTalk, dc.AgentErrored), act: loaded(click("Open the conversation"))},
 		{name: "talk-work", prep: talkOf(2), act: loaded()},
 		{name: "talk-work-plan", prep: talkOf(2), act: loaded(click("Plan, 3 of 4, Move payments to their own package"))},
@@ -103,6 +112,43 @@ func talkShots() []shot {
 			lose = func() { b.Machines[0].Status = dc.TransportStatus{State: dc.TransportDown}; a.Redraw() }
 		}, act: loaded(func(*ui.Tester) { lose() }, typed("Add a message", "Stop after the tests, I want to look at it first."), click("Send"))},
 		{name: "talk-long-names", prep: talkOf(2, long), act: loaded()},
+	}
+}
+
+// drawn gives every picture of a conversation a plain look.
+func drawn(b *phonetest.Backend) {
+	img := image.NewRGBA(image.Rect(0, 0, 640, 400))
+	for _, x := range []struct {
+		at image.Rectangle
+		c  color.RGBA
+	}{
+		{img.Bounds(), color.RGBA{240, 238, 246, 255}},
+		{image.Rect(0, 0, 640, 56), color.RGBA{94, 72, 190, 255}},
+		{image.Rect(40, 96, 420, 120), color.RGBA{60, 56, 84, 255}},
+		{image.Rect(40, 144, 600, 156), color.RGBA{190, 186, 208, 255}},
+		{image.Rect(40, 172, 540, 184), color.RGBA{190, 186, 208, 255}},
+	} {
+		draw2.Draw(img, x.at, image.NewUniform(x.c), image.Point{}, draw2.Src)
+	}
+	var out bytes.Buffer
+	if err := png.Encode(&out, img); err != nil {
+		log.Fatal(err)
+	}
+	b.Picture = out.Bytes()
+}
+
+// held presses a text for as long as a menu needs.
+func held(text string) func(*ui.Tester) {
+	return func(tt *ui.Tester) {
+		at, ok := tt.Find(text)
+		if !ok {
+			log.Printf("%q does not show", text)
+			return
+		}
+		p := ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}
+		tt.FingerDown(p)
+		tt.Advance(900 * time.Millisecond)
+		tt.FingerUp(p)
 	}
 }
 

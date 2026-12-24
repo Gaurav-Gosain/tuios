@@ -41,6 +41,8 @@ type Backend struct {
 	Asks    dc.Prompt
 	// Messages are the messages between agents.
 	Messages []dc.Message
+	// Picture is each picture of a conversation.
+	Picture []byte
 	// Panes is what Windows returns, and nil is a pane with an agent and a
 	// shell.
 	Panes []dc.WindowRow
@@ -380,5 +382,5 @@ func (p *Pane) Fit(cols, rows int) {
 }
 
 func (b *Backend) TranscriptImage(m, session, window, id string) ([]byte, error) {
-	return nil, b.note("transcript-image", m, session, window, id)
+	return b.Picture, b.note("transcript-image", m, session, window, id)
 }
