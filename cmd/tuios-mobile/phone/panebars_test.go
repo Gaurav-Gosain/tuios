@@ -11,11 +11,20 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 )
 
+func (r *barRig) openMenu() {
+	r.t.Helper()
+	name := "Project menu"
+	if r.d.name == aTablet.name {
+		name = "Menu of auth-refresh"
+	}
+	r.tap(name)
+}
+
 func (r *barRig) choose(path ...string) {
 	r.t.Helper()
-	r.press("Project menu")
-	if err := r.ChooseMenuItem(path...); err != nil {
-		r.t.Fatalf("%v: %q", err, r.Menu())
+	r.openMenu()
+	for _, name := range path {
+		r.tap(name)
 	}
 	r.pass(time.Second)
 }
@@ -89,7 +98,9 @@ func TestUnsentTextKeepsTheKeyboard(t *testing.T) {
 			if on, _ := r.TextInputActive(); !on || r.b.PaneLate != 0 {
 				t.Errorf("%s: after %s, %d bytes wait and the keyboard is open: %v", d.name, label, r.b.PaneLate, on)
 			}
-			r.hides(label)
+			if r.HasText(label) {
+				t.Errorf("%s: %s stays: %q", d.name, label, r.Texts())
+			}
 		}
 	}
 }
@@ -117,7 +128,7 @@ func TestLostLinkSays(t *testing.T) {
 	r.sees(phone.Offline + " Keys wait.")
 }
 
-const lookWords = "View only. devbox does not let this device type in panes or change them."
+const lookWords = "View only. devbox does not let this device type in terminals or change them."
 
 // TestViewOnlyStaysWhenTheLinkIsLost: a pane that takes no typing keeps its
 // line and gets no key bar while the machine cannot be reached.
@@ -146,7 +157,7 @@ func TestViewOnlySelectionOffersNoPaste(t *testing.T) {
 	for name, rights := range map[string][]string{"list": {"list"}, "write": {"list", "write"}} {
 		t.Run(name, func(t *testing.T) {
 			r := openPane(t, aPhone, "w1", func(b *phonetest.Backend) { b.Machines[0].Rights = allows(rights...) })
-			b := r.box("Terminal reader")
+			b := r.box("Terminal auth-refresh")
 			at := ui.Point{X: b.X + 30, Y: b.Y + 18}
 			r.finger(ui.TouchBegan, at)
 			r.pass(700 * time.Millisecond)
@@ -164,16 +175,15 @@ func TestViewOnlySelectionOffersNoPaste(t *testing.T) {
 // and one without an agent has no rows for agents.
 func TestMenuOfAnAgentsPane(t *testing.T) {
 	r := openPane(t, aPhone, "w1")
-	r.press("Project menu")
+	r.openMenu()
 	for _, want := range []string{"Paste", "Find in pane", "Conversation", "Changes", "Checkpoints", "Messages", "Text size", "Key bar"} {
-		if !slices.Contains(r.Menu(), want) {
-			t.Errorf("no %q in %q", want, r.Menu())
+		if !r.HasText(want) {
+			t.Errorf("no %q in %q", want, r.Texts())
 		}
 	}
-	r.CloseMenu()
 	r = openPane(t, aPhone, "w20")
-	r.press("Project menu")
-	if slices.Contains(r.Menu(), "Conversation") {
-		t.Errorf("a pane without an agent has %q", r.Menu())
+	r.openMenu()
+	if r.HasText("Conversation") {
+		t.Errorf("a pane without an agent has %q", r.Texts())
 	}
 }

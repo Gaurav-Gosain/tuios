@@ -207,10 +207,12 @@ var screens = []screen{
 	{"pane tray", func(r *rig) { showPane(r); r.tap("Actions") }},
 	{"pane search", func(r *rig) {
 		showPane(r)
-		r.tap("Project menu")
-		if err := r.ChooseMenuItem("Find in pane"); err != nil {
-			r.t.Fatal(err)
+		if _, ok := r.AccessNamed("Menu of auth-refresh"); ok {
+			r.tap("Menu of auth-refresh")
+		} else {
+			r.tap("Project menu")
 		}
+		r.tap("Find in pane")
 	}},
 	{"actions", func(r *rig) { r.a.SetTab(phone.TabMore); r.settle(); r.tap("Search all actions") }},
 }

@@ -100,7 +100,7 @@ func TestTrayKeepsThePromptInSight(t *testing.T) {
 	size := func() [2]int { f := r.b.Pane("w1").Term().Frame(); return [2]int{f.Cols, f.Rows} }
 	for _, up := range []bool{true, false} {
 		r.keyboard(up)
-		end := func() float32 { b := r.box("Terminal reader"); return b.Y + b.H }
+		end := func() float32 { b := r.box("Terminal auth-refresh"); return b.Y + b.H }
 		was, rest := size(), end()
 		for _, c := range [][2]string{{"Actions", "Split right"}, {"Prefix", "Split right"}, {"Arrows", "up"}} {
 			r.press(c[0])
@@ -240,7 +240,7 @@ func TestKeyBarKeepsTheKeyboard(t *testing.T) {
 					t.Fatalf("%s, %s: the pane takes text %v", key, when, on)
 				}
 			}
-			r.press("Terminal reader")
+			r.press("Terminal auth-refresh")
 			typing("a tap on the pane", "", true)
 			r.keyboard(true)
 			keys := []string{"esc", "tab", "ctrl", "ctrl", "alt", "alt", "Actions", "Paste", "Actions", "Prefix", "Back to the actions", "Prefix", "Enlarge", "Actions", "Actions"}

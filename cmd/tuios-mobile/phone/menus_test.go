@@ -18,11 +18,15 @@ func tabletPane(t *testing.T, cols int) (*App, *typedPane, *ui.Tester) {
 
 func choose(t *testing.T, tt *ui.Tester, path ...string) {
 	t.Helper()
-	press(t, tt, "Project menu")
-	if err := tt.ChooseMenuItem(path...); err != nil {
-		t.Fatalf("%v: %q", err, tt.Menu())
+	button := "Project menu"
+	if _, ok := tt.AccessNamed("Menu of one"); ok {
+		button = "Menu of one"
 	}
-	frames(tt)
+	press(t, tt, button)
+	for _, name := range path {
+		press(t, tt, name)
+	}
+	tt.Advance(time.Second)
 }
 
 // TestTextGrowsToFillATablet: the text of a pane gets larger to use the width,
@@ -68,8 +72,7 @@ func TestMenuSizesTheText(t *testing.T) {
 // TestTheMenuClosesAlone: Back closes the menu and sends nothing to the pane.
 func TestTheMenuClosesAlone(t *testing.T) {
 	a, p, tt := tabletPane(t, 80)
-	tt.SetSystemMenus(false)
-	press(t, tt, "Project menu")
+	press(t, tt, "Menu of one")
 	tt.Advance(time.Second)
 	if !tt.HasText("Find in pane") {
 		t.Fatal(tt.Texts())
