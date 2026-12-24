@@ -1340,12 +1340,17 @@ While memory is low, tuios refuses an agent that starts another agent, with
 Pass `--force` or `--low-memory` to start the agent anyway. tuios never refuses you.
 tuios reads the memory on Linux only.
 
-Claude Code and Antigravity start with a permission rule for their own mail:
-`tuios read-agent-messages` for their pane, and `tuios send-agent-message`. They
-run these two with no question to you. The rule holds for that session and is
+Claude Code starts with a permission rule for its own mail:
+`tuios read-agent-messages` for its pane, and `tuios send-agent-message`. It
+runs these two with no question to you. The rule holds for that session and is
 written to no settings file. Set
 [`[agents.mail] allow_commands`](config-options.md#agents.mail.allow_commands)
-to false to start them without it.
+to false to start it without it.
+
+Antigravity gets no such rule, because its `--settings` option replaces your own
+allow list. It asks you before it runs `tuios send-agent-message`, unless your
+settings allow it. To allow it, add `command(tuios send-agent-message)` to
+`permissions.allow` in `~/.gemini/antigravity-cli/settings.json`.
 
 ```bash
 tuios start-agent -s build:api claude --prompt 'Profile the build.' -- --model opus

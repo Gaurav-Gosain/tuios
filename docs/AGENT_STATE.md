@@ -5519,9 +5519,9 @@ it waited is dropped, and one that waited while more mail came has all of it.
   still announce it. After 30 seconds the lead of the agent gets a message
   with the reason and the command that shows the pane. When the agent ends
   before it gets the mail, the next agent in the pane gets it.
-- **The read command.** `tuios start-agent` lets Claude Code and Antigravity
-  run the read command for their own pane, and `tuios send-agent-message`,
-  with no question. Set `[agents.mail] allow_commands = false` to stop it.
+- **The read command.** `tuios start-agent` lets Claude Code run the read
+  command for its own pane, and `tuios send-agent-message`, with no question.
+  Set `[agents.mail] allow_commands = false` to stop it.
 
 - **Once per message.** A hook notice and a wake share one mark per pane. Mail
   a hook announced during a turn wakes nothing when the turn ends. A wake
