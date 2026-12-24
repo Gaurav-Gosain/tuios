@@ -61,6 +61,8 @@ type panePipe struct {
 	pos    int64
 
 	path     string
+	fsys     fileFS
+	file     string
 	f        *os.File
 	maxBytes int64
 	keep     int
@@ -261,9 +263,10 @@ func (d *Daemon) verbPipePane(cs *connState, params json.RawMessage) (any, *verb
 		if verr != nil {
 			return nil, verr
 		}
-		f, err := openPart(fsys, p.Out)
-		fsys.Close()
+		pp.fsys, pp.file = fsys, fsys.confine(p.Out)
+		f, err := openPart(fsys, pp.file)
 		if err != nil {
+			fsys.Close()
 			return nil, fileError("pipe-pane", p.Out, err)
 		}
 		pp.f = f
@@ -272,6 +275,7 @@ func (d *Daemon) verbPipePane(cs *connState, params json.RawMessage) (any, *verb
 		}
 		if _, err := f.Seek(0, io.SeekEnd); err != nil {
 			_ = f.Close()
+			fsys.Close()
 			return nil, fileError("pipe-pane", p.Out, err)
 		}
 	}
@@ -600,17 +604,17 @@ func (pp *panePipe) rotate() error {
 		return err
 	}
 	pp.f = nil
-	old := func(n int) string { return pp.path + "." + strconv.Itoa(n) }
-	_ = os.Remove(old(pp.keep))
+	old := func(n int) string { return pp.file + "." + strconv.Itoa(n) }
+	_ = pp.fsys.Remove(old(pp.keep))
 	for n := pp.keep - 1; n >= 1; n-- {
-		if err := os.Rename(old(n), old(n+1)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := pp.fsys.Rename(old(n), old(n+1)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	if err := os.Rename(pp.path, old(1)); err != nil {
+	if err := pp.fsys.Rename(pp.file, old(1)); err != nil {
 		return err
 	}
-	f, err := openPart(fileFS{}, pp.path)
+	f, err := openPart(pp.fsys, pp.file)
 	if err != nil {
 		return err
 	}
@@ -665,6 +669,7 @@ func (pp *panePipe) closeSink() {
 		}
 		pp.f = nil
 	}
+	pp.fsys.Close()
 	if pp.cmd == nil {
 		return
 	}

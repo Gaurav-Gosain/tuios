@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -235,6 +236,36 @@ type fileFS struct {
 	dir  string
 	link bool
 	rd   *realDirs
+
+	denied func(path string) bool
+	held   *heldDir
+}
+
+type heldDir struct {
+	mu  sync.Mutex
+	rel string
+	dir *os.Root
+}
+
+func (h *heldDir) at(root *os.Root, rel string, do func(dir *os.Root, base string) error) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if parent := filepath.Dir(rel); h.dir == nil || h.rel != parent {
+		dir, _, err := pathroot.OpenParent(root, rel)
+		if err != nil {
+			return err
+		}
+		h.closeLocked()
+		h.dir, h.rel = dir, parent
+	}
+	return do(h.dir, filepath.Base(rel))
+}
+
+func (h *heldDir) closeLocked() {
+	if h.dir != nil {
+		_ = h.dir.Close()
+		h.dir = nil
+	}
 }
 
 func (f fileFS) commitMode(perm uint32) os.FileMode {
@@ -253,59 +284,89 @@ func (f fileFS) rel(path string) (string, error) {
 	return r, nil
 }
 
-func (f fileFS) OpenFile(path string, flag int, perm os.FileMode) (*os.File, error) {
+func (f fileFS) at(path string, do func(dir *os.Root, base string) error) error {
+	r, err := f.rel(path)
+	if err != nil {
+		return err
+	}
+	if !f.link {
+		return do(f.root, r)
+	}
+	if verr := f.deniedNow(path); verr != nil {
+		return verr
+	}
+	return f.held.at(f.root, r, do)
+}
+
+func (f fileFS) deniedNow(path string) error {
+	if f.denied != nil && f.denied(path) {
+		return &fs.PathError{Op: "write", Path: path, Err: pathroot.ErrLink}
+	}
+	return nil
+}
+
+func (f fileFS) atFile(path string, do func(dir *os.Root, base string) error) error {
+	return f.at(path, func(dir *os.Root, base string) error {
+		if f.link {
+			if li, err := dir.Lstat(base); err != nil {
+				return err
+			} else if li.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
+				return &fs.PathError{Op: "write", Path: path, Err: pathroot.ErrLink}
+			}
+		}
+		return do(dir, base)
+	})
+}
+
+func (f fileFS) OpenFile(path string, flag int, perm os.FileMode) (file *os.File, err error) {
 	if f.root == nil {
 		return os.OpenFile(path, flag, perm)
 	}
-	r, err := f.rel(path)
-	if err != nil {
-		return nil, err
-	}
-	return f.root.OpenFile(r, flag, perm)
+	err = f.at(path, func(dir *os.Root, base string) error {
+		if f.link {
+			file, err = pathroot.OpenFileIn(dir, base, flag, perm)
+		} else {
+			file, err = dir.OpenFile(base, flag, perm)
+		}
+		return err
+	})
+	return file, err
 }
 
-func (f fileFS) Lstat(path string) (fs.FileInfo, error) {
+func (f fileFS) Lstat(path string) (fi fs.FileInfo, err error) {
 	if f.root == nil {
 		return os.Lstat(path)
 	}
-	r, err := f.rel(path)
-	if err != nil {
-		return nil, err
-	}
-	return f.root.Lstat(r)
+	err = f.at(path, func(dir *os.Root, base string) error {
+		fi, err = dir.Lstat(base)
+		return err
+	})
+	return fi, err
 }
 
-func (f fileFS) Stat(path string) (fs.FileInfo, error) {
+func (f fileFS) Stat(path string) (fi fs.FileInfo, err error) {
 	if f.root == nil {
 		return os.Stat(path)
 	}
-	r, err := f.rel(path)
-	if err != nil {
-		return nil, err
-	}
-	return f.root.Stat(r)
+	err = f.atFile(path, func(dir *os.Root, base string) error {
+		fi, err = dir.Stat(base)
+		return err
+	})
+	return fi, err
 }
 
 func (f fileFS) Chmod(path string, mode os.FileMode) error {
 	if f.root == nil {
 		return os.Chmod(path, mode)
 	}
-	r, err := f.rel(path)
-	if err != nil {
-		return err
-	}
-	return f.root.Chmod(r, mode)
+	return f.atFile(path, func(dir *os.Root, base string) error { return dir.Chmod(base, mode) })
 }
 
 func (f fileFS) Chtimes(path string, at, mt time.Time) error {
 	if f.root == nil {
 		return os.Chtimes(path, at, mt)
 	}
-	r, err := f.rel(path)
-	if err != nil {
-		return err
-	}
-	return f.root.Chtimes(r, at, mt)
+	return f.atFile(path, func(dir *os.Root, base string) error { return dir.Chtimes(base, at, mt) })
 }
 
 func (f fileFS) Rename(from, to string) error {
@@ -320,29 +381,30 @@ func (f fileFS) Rename(from, to string) error {
 	if err != nil {
 		return err
 	}
-	return f.root.Rename(a, b)
+	if !f.link {
+		return f.root.Rename(a, b)
+	}
+	if err := cmp.Or(f.deniedNow(from), f.deniedNow(to)); err != nil {
+		return err
+	}
+	if filepath.Dir(a) == filepath.Dir(b) {
+		return f.held.at(f.root, a, func(dir *os.Root, base string) error { return dir.Rename(base, filepath.Base(b)) })
+	}
+	return pathroot.Rename(f.root, a, b)
 }
 
 func (f fileFS) Remove(path string) error {
 	if f.root == nil {
 		return os.Remove(path)
 	}
-	r, err := f.rel(path)
-	if err != nil {
-		return err
-	}
-	return f.root.Remove(r)
+	return f.at(path, func(dir *os.Root, base string) error { return dir.Remove(base) })
 }
 
 func (f fileFS) RemoveAll(path string) error {
 	if f.root == nil {
 		return os.RemoveAll(path)
 	}
-	r, err := f.rel(path)
-	if err != nil {
-		return err
-	}
-	return f.root.RemoveAll(r)
+	return f.at(path, func(dir *os.Root, base string) error { return dir.RemoveAll(base) })
 }
 
 func (f fileFS) MkdirAll(path string, perm os.FileMode) error {
@@ -356,11 +418,25 @@ func (f fileFS) MkdirAll(path string, perm os.FileMode) error {
 	if r == "." {
 		return nil
 	}
-	return f.root.MkdirAll(r, perm)
+	if !f.link {
+		return f.root.MkdirAll(r, perm)
+	}
+	if err := f.deniedNow(path); err != nil {
+		return err
+	}
+	if f.held.at(f.root, filepath.Join(r, "_"), func(*os.Root, string) error { return nil }) == nil {
+		return nil
+	}
+	return pathroot.MkdirAll(f.root, r, perm)
 }
 
 //go:noinline
 func (f fileFS) Close() {
+	if f.held != nil {
+		f.held.mu.Lock()
+		f.held.closeLocked()
+		f.held.mu.Unlock()
+	}
 	if f.root != nil {
 		_ = f.root.Close()
 	}
@@ -842,7 +918,8 @@ func (d *Daemon) linkWriteFSIn(cs *connState, rd *realDirs, paths ...string) (fi
 	if err != nil {
 		return fileFS{}, fileError("open", chosen, err)
 	}
-	return fileFS{root: r, dir: chosen, link: true, rd: rd}, nil
+	denied := func(path string) bool { return linkDenied(path, home, lp) }
+	return fileFS{root: r, dir: chosen, link: true, rd: rd, denied: denied, held: &heldDir{}}, nil
 }
 
 func (d *Daemon) receiveFolder(cs *connState) (string, *verbError) {

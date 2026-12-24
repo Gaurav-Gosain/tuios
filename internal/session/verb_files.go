@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
@@ -183,6 +184,8 @@ func openRegularIn(fsys fileFS, path string) (*os.File, fs.FileInfo, error) {
 
 func fileError(what, path string, err error) *verbError {
 	switch {
+	case errors.Is(err, pathroot.ErrLink):
+		return newVerbError(ErrVerbForbidden, what+": "+echoName(path)+" goes through a link that changed while tuios worked on it, so tuios stopped. Try again")
 	case errors.Is(err, errNotRegular):
 		return newVerbError(ErrVerbInvalidParams, what+": "+echoName(path)+" is not a regular file, so tuios does not read or write it")
 	case errors.Is(err, errHardLinked):
@@ -210,6 +213,11 @@ func openPart(fsys fileFS, part string) (*os.File, error) {
 	if err != nil {
 		if errors.Is(err, syscall.ELOOP) {
 			return nil, notRegular
+		}
+		if fsys.link && errors.Is(err, pathroot.ErrLink) {
+			if li, lerr := fsys.Lstat(part); lerr != nil || li.Mode().IsRegular() {
+				return nil, err
+			}
 		}
 		if li, lerr := fsys.Lstat(part); lerr == nil && !li.Mode().IsRegular() {
 			return nil, notRegular
@@ -1095,7 +1103,7 @@ func freeNameIn(fsys fileFS, path, label string) string {
 	}
 	free := func(cand string) bool {
 		_, err := fsys.Lstat(cand)
-		return errors.Is(err, fs.ErrNotExist)
+		return err != nil
 	}
 	if label != "" {
 		stem += " (" + label + ")"
