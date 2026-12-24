@@ -70,7 +70,7 @@ func (l *slide) draw(page func()) {
 	}
 	ui.Watch(func() float32 { return safe.Get().Bottom }, func(now, was float32) {
 		h := full.Peek().Height
-		if h == 0 || now == was || max(now, was) < keyboardRoom {
+		if h == 0 || now == was {
 			return
 		}
 		if !l.on.Peek() {
