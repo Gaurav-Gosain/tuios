@@ -84,3 +84,25 @@ func TestRecordedMatches(t *testing.T) {
 		}
 	}
 }
+
+func TestStepParts(t *testing.T) {
+	for _, tc := range []struct {
+		entry        Entry
+		when         StepTime
+		verb, object string
+	}{
+		{Entry{Tool: "Read", Target: "app/main.go"}, StepDone, "Read", "main.go"},
+		{Entry{Tool: "Edit", Diff: &Diff{File: "src/a.go"}}, StepRuns, "Changing", "a.go"},
+		{Entry{Tool: "Bash", Command: "cd app && go test ./..."}, StepRuns, "Running", "all tests"},
+		{Entry{Tool: "Bash", Command: "go test ./api"}, StepAsked, "Run", "go test ./api"},
+		{Entry{Tool: "Bash", Description: "Check the build"}, StepDone, "", "Check the build"},
+		{Entry{Tool: "WebSearch", Target: "red blue"}, StepRuns, "Searching the web for", "red blue"},
+		{Entry{Tool: "wait", Target: "2 helpers"}, StepRuns, "Waiting for", "2 helpers"},
+		{Entry{Kind: KindThinking}, StepRuns, "Thinking", ""},
+	} {
+		verb, object := StepParts(&tc.entry, tc.when)
+		if verb != tc.verb || object != tc.object || StepWords(&tc.entry, tc.when) != strings.TrimSpace(tc.verb+" "+tc.object) {
+			t.Errorf("%+v: got %q + %q, want %q + %q", tc.entry, verb, object, tc.verb, tc.object)
+		}
+	}
+}

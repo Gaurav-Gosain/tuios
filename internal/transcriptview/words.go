@@ -36,12 +36,12 @@ func stepCommand(cmd string) string {
 }
 
 var knownCommands = map[string][3]string{
-	"go test ./...":     {"Ran the tests", "Running the tests", "Run the tests"},
-	"pytest":            {"Ran the tests", "Running the tests", "Run the tests"},
-	"python -m pytest":  {"Ran the tests", "Running the tests", "Run the tests"},
-	"jest":              {"Ran the tests", "Running the tests", "Run the tests"},
-	"npx jest":          {"Ran the tests", "Running the tests", "Run the tests"},
-	"cargo test":        {"Ran the tests", "Running the tests", "Run the tests"},
+	"go test ./...":     {"Ran the tests", "Running all tests", "Run the tests"},
+	"pytest":            {"Ran the tests", "Running all tests", "Run the tests"},
+	"python -m pytest":  {"Ran the tests", "Running all tests", "Run the tests"},
+	"jest":              {"Ran the tests", "Running all tests", "Run the tests"},
+	"npx jest":          {"Ran the tests", "Running all tests", "Run the tests"},
+	"cargo test":        {"Ran the tests", "Running all tests", "Run the tests"},
 	"go build ./...":    {"Built the project", "Building the project", "Build the project"},
 	"cargo build":       {"Built the project", "Building the project", "Build the project"},
 	"golangci-lint run": {"Checked the code", "Checking the code", "Check the code"},
@@ -56,8 +56,15 @@ var knownCommands = map[string][3]string{
 
 // StepWords describes a call without changing its target or command.
 func StepWords(e *Entry, when StepTime) string {
+	verb, object := StepParts(e, when)
+	return strings.TrimSpace(verb + " " + object)
+}
+
+// StepParts separates the action from its object for clients that style them
+// independently. A description supplied by the agent stays intact.
+func StepParts(e *Entry, when StepTime) (verb, object string) {
 	if e.Kind == KindThinking {
-		return [3]string{"Thought", "Thinking", "Think"}[when]
+		return [3]string{"Thought", "Thinking", "Think"}[when], ""
 	}
 	target := oneLine(e.Target)
 	if e.Diff != nil {
@@ -83,31 +90,32 @@ func StepWords(e *Entry, when StepTime) string {
 		}
 	case ActionCommand:
 		if d := oneLine(e.Description); d != "" {
-			return d
+			return "", d
 		}
 		target = stepCommand(e.ExactCommand())
 		if label, ok := knownCommands[target]; ok && !e.Truncated && !strings.Contains(e.ExactCommand(), "GOFLAGS=") && !strings.Contains(e.ExactCommand(), "PYTEST_ADDOPTS=") {
-			return label[when]
+			verb, object, _ = strings.Cut(label[when], " ")
+			return verb, object
 		}
 		words = [3]string{"Ran", "Running", "Run"}
 	case ActionWait:
 		words = [3]string{"Waited", "Waiting", "Wait"}
 		if target != "" {
-			target = "for " + target
+			return words[when] + " for", target
 		}
-		return strings.TrimSpace(words[when] + " " + target)
+		return words[when], target
 	case ActionQuestion:
 		words = [3]string{"Asked you", "Asking you", "Ask you"}
 	case ActionHelper:
 		words = [3]string{"Started a helper", "Starting a helper", "Start a helper"}
-		return strings.TrimSpace(words[when] + " " + target)
+		return words[when], target
 	default:
-		return strings.TrimSpace(e.Tool + " " + target)
+		return e.Tool, target
 	}
 	if target == "" || target == "." {
 		words, target = [3]string{"Used", "Using", "Use"}, e.Tool
 	}
-	return words[when] + " " + target
+	return words[when], target
 }
 
 // StepResult is the short result to the right of a step.
