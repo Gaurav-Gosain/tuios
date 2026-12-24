@@ -35,8 +35,8 @@ the app on a macOS runner: push the branch `mobile-ios`. It keeps pictures of
 iPhone and iPad.
 
 `qa/simapp` drives the app against a tuios daemon with its own folders. It reads
-the screen, presses buttons and takes pictures. Without Xcode it drives a build
-that shows no window:
+the screen, presses buttons and takes pictures. It connects over SSH and over
+`tuios://`. Without Xcode it drives a build that shows no window:
 
 ```sh
 cd cmd/tuios-mobile

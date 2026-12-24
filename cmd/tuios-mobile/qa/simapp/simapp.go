@@ -134,6 +134,7 @@ func (a *App) simulator() {
 	a.simctl("bootstatus", a.device, "-b")
 	_ = exec.Command("xcrun", "simctl", "status_bar", a.device, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100",
 		"--cellularMode", "active", "--cellularBars", "4").Run()
+	_ = exec.Command("xcrun", "simctl", "spawn", a.device, "defaults", "write", "com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction", "-bool", "true").Run()
 	_ = exec.Command("xcrun", "simctl", "uninstall", a.device, a.id).Run()
 	a.simctl("install", a.device, a.path)
 	a.Launch()
@@ -217,6 +218,9 @@ func (a *App) Look(appearance, text string) {
 		a.simctl("ui", a.device, "appearance", appearance)
 		a.simctl("ui", a.device, "content_size", text)
 		time.Sleep(time.Second)
+		if got := strings.TrimSpace(string(a.simctl("ui", a.device, "content_size"))); got != text {
+			a.t.Fatalf("the text size of the simulator is %q, want %q", got, text)
+		}
 	}
 }
 
@@ -340,15 +344,31 @@ func (a *App) act(action, label string, params map[string]any) {
 }
 
 // Shot saves a picture of the screen as name.png in TUIOS_SHOTS, when nothing
-// moves on it.
+// moves on it. In the simulator two pictures some seconds apart must be the same,
+// so that no banner of the system is over the app.
 func (a *App) Shot(name string) {
 	a.t.Helper()
-	if err := a.call("idle", map[string]any{"timeout": 5000}, nil); err != nil {
-		a.t.Logf("picture %s: %v", name, err)
+	if os.Getenv("TUIOS_SHOTS") == "" {
+		return
 	}
-	if err := a.shot(name); err != nil {
-		a.t.Fatalf("picture %s: %v", name, err)
+	if a.device == "" {
+		if err := a.call("idle", map[string]any{"timeout": 5000}, nil); err != nil {
+			a.t.Logf("picture %s: %v", name, err)
+		}
 	}
+	var last []byte
+	for range 4 {
+		if err := a.shot(name); err != nil {
+			a.t.Fatalf("picture %s: %v", name, err)
+		}
+		now, err := os.ReadFile(filepath.Join(os.Getenv("TUIOS_SHOTS"), name+".png"))
+		if a.device == "" || err == nil && bytes.Equal(now, last) {
+			return
+		}
+		last = now
+		time.Sleep(6 * time.Second)
+	}
+	a.t.Logf("picture %s: the screen still changes", name)
 }
 
 func (a *App) shot(name string) error {
