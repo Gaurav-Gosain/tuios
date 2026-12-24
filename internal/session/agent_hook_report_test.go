@@ -4,6 +4,8 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
 func setAgentStateVerb(t *testing.T, c *verbConn, params string) map[string]any {
@@ -235,6 +237,11 @@ func TestAgentOwnerAfterUpgradeAndCrash(t *testing.T) {
 		t.Skip(err)
 	}
 	defer func() { _ = child.Process.Kill(); _ = child.Wait() }()
+	self, _ := procinfo.ExeID(os.Getpid())
+	waitFor(t, "the child runs its own program", func() bool {
+		exe, ok := procinfo.ExeID(child.Process.Pid)
+		return !ok || exe != self
+	})
 	r := AgentReport{Harness: "claude-code", State: AgentStateWorking, SessionID: "first", HarnessPID: child.Process.Pid, HarnessIsCaller: true}
 	if _, ok, err := s.ApplyAgentReport(id, r); err != nil || !ok {
 		t.Fatal(err)
