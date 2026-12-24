@@ -39,6 +39,7 @@ func (a *App) leaveClosed() {
 		return
 	}
 	a.left, a.leaving, a.leavingAt = at, r.key(), a.now()
+	may := m.Rights.May["write"]
 	go func() {
 		stay := func() {
 			a.pending <- func() {
@@ -57,6 +58,10 @@ func (a *App) leaveClosed() {
 			if !ws[i].Exited || ws[i].KeepOpen {
 				stay()
 				return
+			}
+			if may && slices.ContainsFunc(ws, func(w dc.WindowRow) bool { return w.ID != r.Window && !w.Minimized }) {
+				a.pending <- func() { a.leavePane(r, ws) }
+				a.redraw()
 			}
 			if _, err := a.B.Do(r.Machine, "close-window", map[string]any{"session": r.Session, "window": r.Window}); err != nil {
 				stay()

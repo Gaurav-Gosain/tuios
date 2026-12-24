@@ -34,6 +34,8 @@ type emptyBackend struct {
 	refused int
 	did     []map[string]any
 	pane    *endingPane
+	hang    chan struct{}
+	keep    bool
 }
 
 func (b *emptyBackend) Windows(string, string) ([]dc.WindowRow, error) {
@@ -74,6 +76,9 @@ func (b *emptyBackend) Call(_, verb string, params map[string]any, out any) erro
 }
 
 func (b *emptyBackend) Do(_, verb string, params map[string]any) (map[string]any, error) {
+	if b.hang != nil && verb == "close-window" {
+		<-b.hang
+	}
 	b.mine.Lock()
 	defer b.mine.Unlock()
 	call := map[string]any{"verb": verb}
@@ -81,6 +86,10 @@ func (b *emptyBackend) Do(_, verb string, params map[string]any) (map[string]any
 		call[k] = v
 	}
 	b.did = append(b.did, call)
+	if verb == "close-window" && b.keep {
+		b.refused++
+		return nil, &dc.VerbCallError{Code: "forbidden", Hint: &dc.VerbHint{Missing: []string{"write"}}}
+	}
 	if verb == "close-window" {
 		b.ws = nil
 		return nil, nil
@@ -238,5 +247,45 @@ func TestLastPaneClosed(t *testing.T) {
 				t.Errorf("Back does not leave the session: %v", r.a.stack)
 			}
 		})
+	}
+}
+
+// TestEndedPaneLeavesAtOnce: when the program of a pane ends, the app goes to
+// the next pane without the reply of the close, which costs a round trip.
+func TestEndedPaneLeavesAtOnce(t *testing.T) {
+	r := emptySession(t, 393, 852, []string{"open", "write"}, dc.WindowRow{ID: "w1", Title: "ended", Exited: true}, dc.WindowRow{ID: "w2", Title: "other"})
+	r.b.hang = make(chan struct{})
+	defer close(r.b.hang)
+	r.a.openPane("devbox", "web", "w1", "ended", "")
+	r.pass(time.Second)
+	r.b.pane.mu.Lock()
+	r.b.pane.ended = true
+	r.b.pane.mu.Unlock()
+	r.wait("the app waits for the close", func() bool {
+		r.pass(50 * time.Millisecond)
+		return r.a.top().Window == "w2"
+	})
+}
+
+// TestRefusedCloseKeepsTheEndedPane: a device that may not close panes still
+// reads the last output of a pane that ended.
+func TestRefusedCloseKeepsTheEndedPane(t *testing.T) {
+	r := emptySession(t, 393, 852, []string{"open"}, dc.WindowRow{ID: "w1", Title: "ended", Exited: true}, dc.WindowRow{ID: "w2", Title: "other"})
+	r.b.keep = true
+	r.a.openPane("devbox", "web", "w1", "ended", "")
+	r.pass(time.Second)
+	r.b.pane.mu.Lock()
+	r.b.pane.ended = true
+	r.b.pane.mu.Unlock()
+	r.wait("the app does not try to close the pane", func() bool {
+		r.b.mine.Lock()
+		defer r.b.mine.Unlock()
+		if top := r.a.top(); top.Window != "w1" || r.a.toast != "" {
+			t.Fatalf("the app shows %q and says %q", top.Window, r.a.toast)
+		}
+		return r.b.refused > 0
+	})
+	if top := r.a.top(); top.Window != "w1" || r.a.toast != "" {
+		t.Fatalf("the app shows %q and says %q", top.Window, r.a.toast)
 	}
 }
