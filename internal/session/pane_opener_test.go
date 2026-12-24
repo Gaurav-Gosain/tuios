@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
@@ -105,7 +106,7 @@ func TestEveryPaneStartsInOnePlace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := len(calls.FindAll(data, -1)); n > 0 && !slices.Contains(allowed, f) && !regexp.MustCompile("_test\\.go$").MatchString(f) {
+		if n := len(calls.FindAll(data, -1)); n > 0 && !slices.Contains(allowed, f) && !strings.HasSuffix(f, "_test.go") {
 			t.Errorf("%s makes a pane %d times. Use startWindow", f, n)
 		}
 	}

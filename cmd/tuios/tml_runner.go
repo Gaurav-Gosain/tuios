@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsync"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/release"
 )
 
@@ -60,7 +60,7 @@ func (s runnerSource) build(ctx context.Context, goos, arch string) ([]byte, err
 			return nil, errfmt.Errorf("get the source of tuios: %w", err)
 		}
 		var mod struct{ Dir string }
-		if err := json.Unmarshal(out, &mod); err != nil {
+		if err := jsonx.Unmarshal(out, &mod); err != nil {
 			return nil, err
 		}
 		dir = mod.Dir
