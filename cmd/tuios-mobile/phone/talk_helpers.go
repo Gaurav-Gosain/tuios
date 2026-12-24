@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"slices"
 	"strings"
-	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -207,16 +206,11 @@ func (a *App) mailStep(t *talk, id string, w said, verbFirst bool, u helperUpdat
 	})
 }
 
-// settleTime is how long the lines of a step take to go when it ends.
-const settleTime = 200 * time.Millisecond
-
-var settles = &ui.Transition{Animation: ui.Animation{Duration: settleTime, Ease: ui.EaseOut}, Opacity: true, ExitDuration: settleTime, ExitEase: ui.EaseOut}
-
 // settle shows the lines of a step that just ended, and closes them.
 func (a *App) settle(st *appui.Step, w said) {
 	on := ui.NewSignal(true)
 	ui.Current().After(0, func() { on.Set(false) })
 	ui.Show(on.Get, func() {
-		column(ui.Animate(settles), s.Exit(s.Opacity(0), s.Collapse(true))).Children(func() { a.liveWell(st, w) })
+		column(ui.Animate(rowMove), s.Exit(s.Opacity(0), s.Collapse(true))).Children(func() { a.liveWell(st, w) })
 	})
 }

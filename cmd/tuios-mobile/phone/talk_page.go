@@ -69,6 +69,7 @@ func (a *App) talkColumn(t *talk) {
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { a.talkBody(t) })
 	asks := a.askOver(func() Route { return r }, nil)
 	ui.Show(func() bool { return !asks() }, func() { a.compose(t) }, func() { a.underAsk() })
+	a.pickSheet(t)
 }
 
 type talkFace int

@@ -29,9 +29,13 @@ func (a *App) unfold(t *talk, key string) {
 
 func (a *App) promptBlock(e appui.Entry) {
 	column(s.Align(s.End), s.Gap(6), s.PaddingLeft(48)).Children(func() {
-		ui.Box().Style(s.Padding(10, 16), s.Radius(20, 20, 6, 20), s.Background(tone.Fill2)).Children(func() {
-			txt(strings.TrimSpace(e.Text), font.Body, tone.Text).Selectable()
-		})
+		text := strings.TrimSpace(e.Text)
+		bubble := func() ui.Element {
+			box := ui.Box().Style(s.Padding(10, 16), s.Radius(20, 20, 6, 20), s.Background(tone.Fill2))
+			box.Children(func() { txt(text, font.Body, tone.Text) })
+			return box
+		}
+		a.holdText(bubble(), "your message", fixed(text), false, func() { bubble() })
 		if e.At > 0 {
 			txt(func() string {
 				a.clock.Get()
@@ -84,10 +88,15 @@ func (a *App) codeBlock(b *markdown.CodeBlockView) {
 	if lang == "" {
 		lang = "Code"
 	}
-	column(s.Radius(14), s.Background(tone.Well), s.Overflow(s.Clip)).Children(func() {
+	code := func() string { return strings.TrimSuffix(ui.Untrack(b.Code), "\n") }
+	box := column(s.Radius(14), s.Background(tone.Well), s.Overflow(s.Clip))
+	a.holdText(box, "the code", code, true, func() {
+		mono(code(), fontStep, tone.Text).Style(s.Padding(14))
+	})
+	box.Children(func() {
 		row(s.MinHeight(48), s.Padding(0, 0, 0, 14)).Children(func() {
 			txt(lang, font.Small, tone.Text3).Style(s.Grow(1), s.Basis(0)).Unselectable()
-			tap("Copy the code", func() { a.copy(strings.TrimSuffix(ui.Untrack(b.Code), "\n")) }).Style(s.Size(s.Px(48)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			tap("Copy the code", func() { a.copy(code()) }).Style(s.Size(s.Px(48)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				Icon("copy", 18, tone.Text2)
 			})
 		})

@@ -41,6 +41,9 @@ type talk struct {
 	reading *ui.Signal[bool]
 	// focus goes up to put the keyboard on the message box.
 	focus *ui.Signal[int]
+	// pick is the text that shows in the sheet of picks.
+	pick  *ui.Signal[picked]
+	picks *ui.Signal[bool]
 
 	busy, tried, again bool
 	gated, saved       bool
@@ -69,7 +72,7 @@ func (a *App) talkOf(r Route) *talk {
 	k := r.key()
 	t := a.talks[k]
 	if t == nil {
-		t = &talk{r: r, open: map[string]bool{}, opens: map[string]bool{}, reading: ui.NewSignal(false), focus: ui.NewSignal(0)}
+		t = &talk{r: r, open: map[string]bool{}, opens: map[string]bool{}, reading: ui.NewSignal(false), focus: ui.NewSignal(0), pick: ui.NewSignal(picked{}), picks: ui.NewSignal(false)}
 		a.restoreTalk(t)
 		a.talks[k] = t
 	}

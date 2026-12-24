@@ -449,8 +449,7 @@ func (a *App) quote(t *talk, text string) {
 
 // quoteHere is quote for the conversation that shows.
 func (a *App) quoteHere(text string) {
-	r, _ := a.peekTop()
-	if t := a.talks[r.key()]; t != nil {
+	if t := a.talkHere(); t != nil {
 		a.quote(t, text)
 	}
 }

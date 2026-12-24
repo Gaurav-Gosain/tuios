@@ -3,6 +3,7 @@ package phone
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -310,5 +311,34 @@ func TestManyMessageMarks(t *testing.T) {
 	r.settle()
 	if !r.HasText(lineOf(1009)) {
 		t.Fatalf("release: %q", r.Texts())
+	}
+}
+
+// TestHoldAMessage: a long press on what the person wrote gives a menu, and
+// Quote puts the message over the message box.
+func TestHoldAMessage(t *testing.T) {
+	r := openTalk(t, 1, 393, 852, func(b *talkBack) { b.entries[0].Role = "user" })
+	text := strings.TrimSpace(r.b.entries[0].Text)
+	hold := func() {
+		t.Helper()
+		at, ok := r.Find(text)
+		if !ok {
+			t.Fatalf("no message: %q", r.Texts())
+		}
+		p := ui.Point{X: at.X + 10, Y: at.Y + 8}
+		r.FingerDown(p)
+		r.Advance(900 * time.Millisecond)
+		r.FingerUp(p)
+		r.settle()
+	}
+	hold()
+	r.tap("Quote")
+	if x := r.a.attachedAt(readerAt); len(x.comments) != 1 || x.comments[0].Quote != text {
+		t.Fatalf("the quotes are %+v, want %q", x.comments, text)
+	}
+	hold()
+	r.tap("Select")
+	if _, ok := r.AccessNamed("Select text"); !ok {
+		t.Fatalf("no text to choose from: %q", r.Texts())
 	}
 }
