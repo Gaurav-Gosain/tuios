@@ -240,6 +240,38 @@ func TestMailThatMayBeTypedIsNotTypedAgain(t *testing.T) {
 	}
 }
 
+// TestALogThatWasHandedOverTypesNothingByItself starts a daemon with a log that
+// its writer handed over in a live upgrade, and that the new image never wrote
+// again: an older tuios took over, and it may have typed what the log holds.
+// The prompt and the mail wait for the person, and the holds are gone.
+func TestALogThatWasHandedOverTypesNothingByItself(t *testing.T) {
+	d, a := startWithLog(t, func(window, _ string) []*logRow {
+		return []*logRow{
+			{Op: rowQueue, Session: "work", Window: window, Entry: &handoffQueueEntry{
+				ID: "q1-aaaaaa", Text: []byte("run the tests"), By: queueByShell, At: time.Now().UnixNano(), Origin: handoffQueueOrigin{Kind: queueByShell},
+			}},
+			{Op: rowMail, Session: "work", Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "look", ThreadID: 7, SentAt: time.Now().UnixNano()}},
+			{Op: rowHold, Hold: &handoffHold{Name: "quiet", Reason: "test", Outside: true, TakenAt: time.Now().UnixNano()}},
+			{Op: rowHandOver},
+		}
+	})
+	asks := queuedAsks(d)
+	if len(asks) != 2 {
+		t.Fatalf("the Inbox asks %v, want one question for the prompt and one for the mail", asks)
+	}
+	for _, it := range asks {
+		if !strings.Contains(it.Summary, "Maybe typed already") {
+			t.Errorf("the question is %q", it.Summary)
+		}
+	}
+	if _, mark := d.agents.unannounced("work", a); mark != 7 {
+		t.Errorf("the mail is announced up to %d, want 7", mark)
+	}
+	if rows := d.holdRows(); len(rows) != 0 {
+		t.Errorf("the holds are back: %v", rows)
+	}
+}
+
 // TestMailIsNotWrittenWithTheArchiveOff turns the archive off. The text of the
 // mail leaves the disk at once, and new mail is not written.
 func TestMailIsNotWrittenWithTheArchiveOff(t *testing.T) {

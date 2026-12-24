@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"maps"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
@@ -14,6 +15,8 @@ type handoffQueue struct {
 	Panes []handoffQueuePane  `json:"panes,omitempty"`
 	Typed []handoffQueueTyped `json:"typed,omitempty"`
 	Sent  []sentPrompt        `json:"sent,omitempty"`
+
+	Mailing map[string]string `json:"mailing,omitempty"`
 }
 
 type handoffQueuePane struct {
@@ -119,7 +122,7 @@ func (q *agentQueues) submitted(e *queueEntry) {
 func (q *agentQueues) handoffState() handoffQueue {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	out := handoffQueue{Seq: q.seq, Sent: q.sent.snapshot()}
+	out := handoffQueue{Seq: q.seq, Sent: q.sent.snapshot(), Mailing: maps.Clone(q.mailing)}
 	stamps := make(map[string]typedStamp, len(q.typed))
 	for window, st := range q.typed {
 		stamps[window] = st
@@ -170,7 +173,7 @@ func (e *queueEntry) handoffRecord() handoffQueueEntry {
 func (q *agentQueues) restore(in handoffQueue) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.seq = in.Seq
+	q.seq, q.mailing = in.Seq, in.Mailing
 	for _, p := range in.Sent {
 		q.sent.add(p)
 	}

@@ -26,14 +26,8 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		LogError("TUIOS cannot read all of %s: %v", path, err)
 	}
 	if damaged {
-		good = 0
 		keepDamagedLog(path)
 		LogError("The message log %s was damaged. Some mail or queued prompts can be missing.", path)
-		for _, p := range s.panes {
-			for i := range p.Entries {
-				p.Entries[i].Asks = asksTyped
-			}
-		}
 	}
 	if _, mail := d.log.state(); !mail {
 		s.bus = newAgentBus()
@@ -41,14 +35,19 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		clear(s.mailing)
 	}
 	d.queueDedup.restore(s.clients)
-	if inherited != nil {
-		good = 0
-	} else {
+	if inherited == nil {
+		if older := s.handed || d.olderSavedLast(); damaged || older {
+			good = 0
+			s.doubt()
+			if older && len(s.bus.boxes)+len(s.panes)+len(s.holds) > 0 {
+				LogBasic("An older tuios ran after the message log was written, so tuios types nothing from it by itself")
+				clear(s.holds)
+			}
+		}
 		d.takeSaved(s)
+	} else {
+		good = 0
 	}
-	d.queue.mu.Lock()
-	d.queue.mailing = s.mailing
-	d.queue.mu.Unlock()
 	for _, sess := range d.manager.AllSessions() {
 		d.wakeMessages(sess, inherited == nil)
 	}
@@ -59,6 +58,34 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 	if damaged && inherited == nil {
 		d.attention.noteDamagedMessages()
 	}
+}
+
+func (s *savedMessages) doubt() {
+	for _, p := range s.panes {
+		for i := range p.Entries {
+			p.Entries[i].Asks = asksTyped
+		}
+	}
+	for _, mb := range s.bus.boxes {
+		for _, m := range mb.msgs {
+			if waitsToBeRead(m) && m.To != AgentInboxHuman && s.mailing[m.To] == "" {
+				s.mailing[m.To] = "doubt-" + m.To
+			}
+		}
+	}
+}
+
+func (d *Daemon) olderSavedLast() bool {
+	if !d.disableAutoRestore {
+		return d.olderRan
+	}
+	names, _ := ListResurrectableSessions()
+	for _, name := range names {
+		if state, err := LoadResurrectionState(name); err == nil && !state.MessageLog {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Daemon) takeSaved(s *savedMessages) {
@@ -92,6 +119,9 @@ func (d *Daemon) takeSaved(s *savedMessages) {
 			delete(s.mailing, window)
 		}
 	}
+	d.queue.mu.Lock()
+	d.queue.mailing = s.mailing
+	d.queue.mu.Unlock()
 	for _, w := range s.wakes {
 		d.restoreMailWakes([]handoffWake{*w})
 	}

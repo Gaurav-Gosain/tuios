@@ -341,6 +341,101 @@ func TestAPromptIsNeverTypedTwiceAfterAKill(t *testing.T) {
 	}
 }
 
+// TestAnOlderTuiosInBetweenTypesNothingTwice rolls back to a tuios that does not
+// know the message log and then comes forward again. In the first case the
+// older one is started on the files that the newer one left. In the second a
+// live upgrade gives it the queue, and it types the prompt. Then the newer one
+// starts on the old log. It types nothing by itself, and the Inbox says "maybe
+// typed". With no TUIOS_E2E_OLD_BIN the first case takes the stamp out of the
+// saved session, as an older tuios does when it saves, and the second is
+// skipped.
+func TestAnOlderTuiosInBetweenTypesNothingTwice(t *testing.T) {
+	requireReal(t, "kills a daemon process")
+	oldBin := os.Getenv("TUIOS_E2E_OLD_BIN")
+	stage := func(t *testing.T, name string) *stallStage {
+		t.Helper()
+		base := t.TempDir()
+		writeConfig(t, base, "[daemon]\nrespond_from_shell = true\n")
+		startHandoffDaemon(t, base)
+		s := newStallStageAt(t, base, name)
+		s.hook("UserPromptSubmit", "working")
+		return s
+	}
+	saved := func(s *stallStage) string {
+		return filepath.Join(xdgDir(s.base, "XDG_STATE_HOME"), "tuios", "sessions", s.sess+".json")
+	}
+	const stamp = `"message_log": true`
+	asks := func(s *stallStage, prompt string, taken int) string {
+		s.t.Helper()
+		if out := s.queueState(); !strings.Contains(out, "  asks  ") {
+			s.t.Fatalf("ASSERTION: after the older tuios the queue is:\n%s", out)
+		}
+		id := s.maybeTyped(prompt)
+		if id == "" {
+			s.t.Fatalf("ASSERTION: the Inbox does not say that the prompt is maybe typed\n%s", s.cli("list-attention", "list-attention"))
+		}
+		s.again()
+		s.rest()
+		pause(s.t, "nothing on screen says that tuios does not type the prompt", 3*time.Second)
+		if n := s.takenCount(prompt); n != taken {
+			s.t.Fatalf("ASSERTION: the agent took %s %d times, want %d", prompt, n, taken)
+		}
+		return id
+	}
+
+	t.Run("restart", func(t *testing.T) {
+		s := stage(t, "crash-older-restart")
+		const prompt = "before-the-roll-back"
+		s.cli("queue", "queue", "-s", s.sess, "-w", s.win, prompt)
+		s.cli("hold", "hold", "take", "old-hold", "--reason", "roll back", "--ttl", "1h")
+		waitUntil(t, "the session is saved with its stamp", uiTimeout, func() (bool, string) {
+			data, _ := os.ReadFile(saved(s))
+			return strings.Contains(string(data), stamp), string(data)
+		})
+		killNine(t, s.base, helloImage(t, s.base).PID)
+		if oldBin == "" {
+			data, err := os.ReadFile(saved(s))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(saved(s), bytes.Replace(data, []byte(stamp), []byte(`"message_log": false`), 1), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			if out, err := tuiosCLIBinEnv(t, oldBin, s.base, nil, "start-server"); err != nil {
+				t.Fatalf("start the older tuios: %v\n%s", err, out)
+			}
+			waitUntil(t, "the older tuios saves the session", uiTimeout, func() (bool, string) {
+				data, _ := os.ReadFile(saved(s))
+				return len(data) > 0 && !strings.Contains(string(data), stamp), string(data)
+			})
+			killNine(t, s.base, helloImage(t, s.base).PID)
+		}
+		startHandoffDaemon(t, s.base)
+		id := asks(s, prompt, 0)
+		if rows := rowsOf(mustCall(t, s.base, "list-holds", map[string]any{}), "holds", "name"); len(rows) != 0 {
+			t.Errorf("ASSERTION: a hold that the older tuios dropped is back: %v", rows)
+		}
+		mustCall(t, s.base, "answer-ask", map[string]any{"request_id": id, "answer": "Type it again"})
+		s.waitTaken(prompt, "the agent takes the prompt after the answer")
+	})
+
+	t.Run("live upgrade", func(t *testing.T) {
+		if oldBin == "" {
+			t.Skip("set TUIOS_E2E_OLD_BIN to a tuios from before the message log")
+		}
+		s := stage(t, "crash-older-upgrade")
+		const prompt = "typed-by-the-older-one"
+		s.cli("queue", "queue", "-s", s.sess, "-w", s.win, prompt)
+		s.upgrade(oldBin)
+		s.rest()
+		s.waitTaken(prompt, "the older tuios types the prompt")
+		killNine(t, s.base, helloImage(t, s.base).PID)
+		startHandoffDaemon(t, s.base)
+		asks(s, prompt, 1)
+	})
+}
+
 // TestADamagedMessageLogTypesNothingByItself cuts the log in its last line,
 // then breaks a line in the middle. A cut line is a write that never ended, so
 // the rest comes back as it was. After the damage the rest comes back too, but

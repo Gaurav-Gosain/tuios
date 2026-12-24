@@ -48,6 +48,7 @@ func (d *Daemon) restoreAllSessions() {
 			logPrintf("Skipping resurrection of %q: %v", name, err)
 			continue
 		}
+		d.olderRan = d.olderRan || !state.MessageLog
 		if len(state.Windows) == 0 {
 			logPrintf("Discarding saved state for %q: it has no windows", name)
 			RemoveResurrectionState(name)

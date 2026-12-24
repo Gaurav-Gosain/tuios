@@ -159,6 +159,7 @@ type Daemon struct {
 
 	queueDedup queueDedup
 	log        messageLog
+	olderRan   bool
 
 	responds         respondSlots
 	fanReserved      fanReservations

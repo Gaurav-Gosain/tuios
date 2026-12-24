@@ -23668,7 +23668,8 @@ and while it types a queued prompt. Run on 2026-12-24 on macOS, real backend:
 | The mark is not on the disk yet | `markTyping` waits for `writtenBy` in place of `syncedBy` | "the prompt was typed after 1.27s, before its mark was on the disk" | **caught** |
 | Damage is not a doubt | `Asks` is not set for a damaged log | "after the damage the queue is": two prompts wait | **caught** |
 | A new session is not saved with its first mail | `saveSoonWith` does nothing | the session is not found after the kill | **caught** |
+| An older tuios is not seen | `older` is always false in `loadMessages`, with `TUIOS_E2E_OLD_BIN` set | "after the older tuios the queue is": the prompt waits, also the one that the older tuios typed | **caught** |
 | The answer does not wait for the write | `confirmReported` does not ask `writtenBy` | "the answer does not say that the save is not sure" | **caught** |
 
 Repeat from `e2e/tui`, with `TUIOS_E2E_CRASH_ROUNDS=50` for a long run:
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWhatTheDaemonAnswered|^TestAPromptIsNever|^TestADamagedMessage|^TestASlowDiskDoesNot|^TestAFolderThatCannot|^TestMailKeepsIts' .`.
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWhatTheDaemonAnswered|^TestAPromptIsNever|^TestADamagedMessage|^TestASlowDiskDoesNot|^TestAFolderThatCannot|^TestMailKeepsIts|^TestAnOlderTuios' .`. `TUIOS_E2E_OLD_BIN` names a tuios from before the message log.

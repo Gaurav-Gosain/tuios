@@ -222,6 +222,7 @@ func saveSessionState(state *SessionState, durable bool) error {
 	}
 
 	state.ResurrectionVersion = ResurrectionVersion
+	state.MessageLog = true
 
 	dir := getResurrectionDir()
 	if err := os.MkdirAll(dir, 0700); err != nil {

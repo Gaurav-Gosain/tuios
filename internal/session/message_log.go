@@ -40,7 +40,7 @@ type messageLog struct {
 	writing, syncing, renewing bool
 	again, dirSync             bool
 	frozen, noSync, failing    bool
-	noMail                     bool
+	noMail, handed             bool
 
 	timer *time.Timer
 	due   time.Time
@@ -251,7 +251,7 @@ func (l *messageLog) renew() {
 }
 
 func (l *messageLog) renewLocked() {
-	if l.path == "" || l.frozen {
+	if l.path == "" || l.frozen || l.handed {
 		return
 	}
 	if l.renewing {
@@ -472,7 +472,22 @@ func (l *messageLog) syncAgain() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.noSync = false
+	if l.handed {
+		l.handed = false
+		l.renewLocked()
+	}
 	l.syncLocked()
+}
+
+func (l *messageLog) handOver(deadline time.Time) bool {
+	if !l.syncDoneBy(deadline) {
+		return false
+	}
+	l.mu.Lock()
+	l.handed = true
+	l.mu.Unlock()
+	l.add(&logRow{Op: rowHandOver})
+	return l.writtenBy(deadline)
 }
 
 func (l *messageLog) syncDoneBy(deadline time.Time) bool {

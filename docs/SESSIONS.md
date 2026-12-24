@@ -646,6 +646,13 @@ tuios checks the rights again before it types. A linked machine has the rights
 that `[hosts]` gives it now. A pane has the grants that it has now. A pane that
 is gone has none.
 
+**An older tuios** does not know this file. If you go back to one and later
+forward again, the older tuios may have typed a prompt that the file still holds.
+tuios sees that an older one ran: it saved a session, or it took the daemon over
+in a live upgrade. Then tuios types nothing from the file by itself. Each prompt
+is a "Maybe typed already" question, and so is the unread mail of an agent. Mail
+to you comes back with its age. The holds are gone.
+
 **A power loss** can lose the last moment. A command does not wait for the disk
 to confirm: tuios writes the change at once and asks the disk to keep it right
 after. That takes some milliseconds, or some seconds on a very busy disk. What

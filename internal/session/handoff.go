@@ -571,6 +571,8 @@ func (r *handoffRun) commit() error {
 		late = d.saveRefusal()
 	} else if !d.mailUnchanged(r.mailID) {
 		late = errHandoffMail
+	} else if !d.log.handOver(time.Now().Add(saveReplyWait)) {
+		late = slowDiskRefusal([]string{messageLogWhat})
 	}
 	if late != nil {
 		r.bin.close()

@@ -907,6 +907,10 @@ type SessionState struct {
 	// misinterpreted. Absent (0) means pre-versioning state, which is a
 	// structural subset of the current schema and loads fine.
 	ResurrectionVersion int `json:"resurrection_version,omitempty"`
+	// MessageLog is stamped on every save by a tuios that keeps the message
+	// log. An older tuios drops it, so a file without it was last saved by
+	// one, which may have typed a prompt that the log still holds.
+	MessageLog bool `json:"message_log,omitempty"`
 	// Version counts the daemon-side mutations of this state: every headless
 	// window operation bumps it, a client sync does not. It is the daemon's
 	// answer to "how much have I changed since you last looked", and it is

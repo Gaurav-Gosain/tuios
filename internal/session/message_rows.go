@@ -24,6 +24,7 @@ const (
 	rowClient   = "client"
 	rowHold     = "hold"
 	rowUnhold   = "unhold"
+	rowHandOver = "handover"
 )
 
 type logRow struct {
@@ -77,6 +78,7 @@ type savedMessages struct {
 	mailing map[string]string
 	clients []*logClient
 	holds   map[string]handoffHold
+	handed  bool
 }
 
 func newSavedMessages() *savedMessages {
@@ -165,6 +167,8 @@ func (s *savedMessages) apply(r *logRow) {
 		}
 	case rowUnhold:
 		delete(s.holds, r.Name)
+	case rowHandOver:
+		s.handed = true
 	}
 }
 
