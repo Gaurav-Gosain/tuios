@@ -121,9 +121,9 @@ type pairing struct {
 
 var checkCode = regexp.MustCompile(`Check: (\d{6})`)
 
-// pair runs tuios pair on the machine, for a device that reaches it at host.
-// The machine must listen.
-func (m *machine) pair(host string) *pairing {
+// pair runs tuios pair on the machine. reach gives the address that the device
+// has for a port here. The machine must listen.
+func (m *machine) pair(reach func(port string) string) *pairing {
 	m.t.Helper()
 	free, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -132,7 +132,7 @@ func (m *machine) pair(host string) *pairing {
 	at := free.Addr().(*net.TCPAddr).String()
 	_, port, _ := net.SplitHostPort(at)
 	_ = free.Close()
-	cmd := m.command("pair", "--json", "--accept-local", "--listen", at, "--advertise-pair", net.JoinHostPort(host, port), "--advertise-ssh", net.JoinHostPort(host, m.port),
+	cmd := m.command("pair", "--json", "--accept-local", "--listen", at, "--advertise-pair", net.JoinHostPort(reach(port), port), "--advertise-ssh", net.JoinHostPort(reach(m.port), m.port),
 		"--host-key", filepath.Join(m.dir, "host_key.pub"), "--authorized-keys", filepath.Join(m.dir, "authorized_keys"), "--command", m.bin,
 		"--name", "phone", "--machine", "studio", "--allow", "list,mail,open,write,respond,files")
 	p := &pairing{asked: make(chan string, 1), paired: make(chan error, 1)}

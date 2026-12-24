@@ -6,11 +6,14 @@
 //
 // TUIOS_APK names the app. Without it the tests skip. The device is the one
 // that adb finds, or the one in ANDROID_SERIAL. Pictures, clips and the report
-// go to the folder in TUIOS_SHOTS.
+// go to the folder in TUIOS_SHOTS. TUIOS_ADB names adb when it is not in PATH.
+//
+// TUIOS_LENT says that the device belongs to a person: see lent.go.
 package droid
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -25,10 +28,19 @@ import (
 	"time"
 )
 
-const (
-	pkg      = "dev.tuios.mobile"
+var (
+	lent     = os.Getenv("TUIOS_LENT") != ""
+	pkg      = packageOf(lent)
 	activity = pkg + "/dev.mygo.MyGoActivity"
+	adbTool  = cmp.Or(os.Getenv("TUIOS_ADB"), "adb")
 )
+
+func packageOf(lent bool) string {
+	if lent {
+		return lentPackage
+	}
+	return "dev.tuios.mobile"
+}
 
 // Device is an Android device with the app on it.
 type Device struct {
@@ -40,6 +52,13 @@ type Device struct {
 	asked int
 	// refuse leaves a question of Android about a right to the test.
 	refuse bool
+	// lies is how the device lies by itself, as user_rotation counts it.
+	lies int
+	kept []setting
+	// left says why the walk on a lent device must end.
+	left string
+	// may says that the test itself took the app from the front.
+	may bool
 }
 
 // Rect is a place on the screen, in pixels.
@@ -81,16 +100,21 @@ func Connect(t testing.TB) *Device {
 	if err := os.MkdirAll(d.shots, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = d.try("uninstall", pkg)
-	d.adb("install", "-r", apk)
-	d.adb("logcat", "-G", "16M")
-	d.adb("logcat", "-c")
+	logcat := []string{"logcat", "-v", "threadtime"}
+	if lent {
+		logcat = append(logcat, d.borrow(apk)...)
+	} else {
+		_, _ = d.try("uninstall", pkg)
+		d.adb("install", "-r", apk)
+		d.adb("logcat", "-G", "16M")
+		d.adb("logcat", "-c")
+	}
 	d.log = filepath.Join(d.shots, "logcat.txt")
 	out, err := os.Create(d.log)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("adb", "logcat", "-v", "threadtime")
+	cmd := exec.Command(adbTool, logcat...)
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -122,7 +146,7 @@ func (d *Device) size() {
 
 func (d *Device) try(args ...string) (string, error) {
 	var errs bytes.Buffer
-	cmd := exec.Command("adb", args...)
+	cmd := exec.Command(adbTool, args...)
 	cmd.Stderr = &errs
 	out, err := cmd.Output()
 	if err != nil {
@@ -149,6 +173,7 @@ func (d *Device) shell(args ...string) string {
 // its first frame.
 func (d *Device) Open() int {
 	d.t.Helper()
+	d.ask()
 	out := d.shell("am", "start", "-W", "-n", activity)
 	if found := regexp.MustCompile(`TotalTime: (\d+)`).FindStringSubmatch(out); found != nil {
 		ms, _ := strconv.Atoi(found[1])
@@ -160,6 +185,8 @@ func (d *Device) Open() int {
 // Stop ends the app, as the system does when it needs the memory.
 func (d *Device) Stop() {
 	d.t.Helper()
+	d.mine()
+	d.may = true
 	d.shell("am", "force-stop", pkg)
 }
 
@@ -197,6 +224,9 @@ func (e element) flat(into []Node) []Node {
 
 // Screen returns the elements on the screen.
 func (d *Device) Screen() ([]Node, error) {
+	if err := d.alone(); err != nil {
+		return nil, err
+	}
 	out, err := d.try("exec-out", "uiautomator", "dump", "/dev/tty")
 	if err != nil {
 		return nil, err
@@ -248,7 +278,7 @@ func (d *Device) look(within time.Duration, ok func(Node) bool) (Node, []Node, e
 			}
 			err = errors.New("not there")
 		}
-		if time.Now().After(end) {
+		if d.left != "" || time.Now().After(end) {
 			return Node{}, nodes, err
 		}
 	}
@@ -329,6 +359,7 @@ func (d *Device) TapNode(n Node) {
 // TapAt touches a point.
 func (d *Device) TapAt(x, y int) {
 	d.t.Helper()
+	d.mine()
 	d.shell("input", "tap", strconv.Itoa(x), strconv.Itoa(y))
 }
 
@@ -342,18 +373,22 @@ func (d *Device) Hold(label string) {
 // Drag moves a finger from one point to another.
 func (d *Device) Drag(x1, y1, x2, y2 int, took time.Duration) {
 	d.t.Helper()
+	d.mine()
 	d.shell("input", "touchscreen", "swipe", strconv.Itoa(x1), strconv.Itoa(y1), strconv.Itoa(x2), strconv.Itoa(y2), strconv.FormatInt(took.Milliseconds(), 10))
 }
 
 // Type types text with the keys of the device. The text must be ASCII.
 func (d *Device) Type(text string) {
 	d.t.Helper()
+	d.mine()
 	d.shell("input", "text", "'"+strings.ReplaceAll(strings.ReplaceAll(text, "'", `'\''`), " ", "%s")+"'")
 }
 
 // Key presses a key by its Android name, as BACK or ENTER.
 func (d *Device) Key(name string) {
 	d.t.Helper()
+	d.mine()
+	d.may = name == "BACK" || name == "HOME"
 	d.shell("input", "keyevent", "KEYCODE_"+name)
 }
 
@@ -382,6 +417,13 @@ func (d *Device) Shot(name string) {
 }
 
 func (d *Device) shot(name string) error {
+	if err := d.alone(); err != nil {
+		return err
+	}
+	hide, err := d.private()
+	if err != nil {
+		return err
+	}
 	out, err := d.try("exec-out", "screencap", "-p")
 	if err != nil {
 		return err
@@ -390,19 +432,30 @@ func (d *Device) shot(name string) error {
 	if i < 0 {
 		return errors.New("the device gives no picture: " + out[:min(len(out), 200)])
 	}
-	return os.WriteFile(filepath.Join(d.shots, name+".png"), []byte(out[i:]), 0o644)
+	picture := []byte(out[i:])
+	if lent {
+		if err := d.alone(); err != nil {
+			return err
+		}
+		if picture, err = cover(picture, hide); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(filepath.Join(d.shots, name+".png"), picture, 0o644)
 }
 
 // Record films the screen until the returned function ends it and saves the
 // clip as name.mp4, small with half the pixels. The device ends a clip after three minutes itself.
 func (d *Device) Record(name string, small bool) func() {
-	const file = "/sdcard/walk.mp4"
+	const file = "/data/local/tmp/walk.mp4"
 	args := []string{"shell", "screenrecord", "--bit-rate", "16000000", file}
-	if small {
-		args = []string{"shell", "screenrecord", "--bit-rate", "4000000", "--size", fmt.Sprintf("%dx%d", d.width/2&^1, d.high/2&^1), file}
+	if small || lent {
+		args = []string{"shell", "screenrecord", "--bit-rate", map[bool]string{true: "16000000", false: "4000000"}[lent], "--size", fmt.Sprintf("%dx%d", d.width/2&^1, d.high/2&^1), file}
 	}
-	cmd := exec.Command("adb", args...)
+	watched := d.watch()
+	cmd := exec.Command(adbTool, args...)
 	if err := cmd.Start(); err != nil {
+		_, _ = watched()
 		d.t.Logf("clip %s: %v", name, err)
 		return func() {}
 	}
@@ -410,10 +463,22 @@ func (d *Device) Record(name string, small bool) func() {
 		time.Sleep(400 * time.Millisecond)
 		_, _ = d.try("shell", "pkill", "-INT", "screenrecord")
 		_ = cmd.Wait()
-		if _, err := d.try("pull", file, filepath.Join(d.shots, name+".mp4")); err != nil {
-			d.t.Logf("clip %s: %v", name, err)
+		defer func() { _, _ = d.try("shell", "rm", "-f", file) }()
+		hide, err := watched()
+		if err != nil {
+			d.t.Logf("clip %s is not kept: %v", name, err)
+			return
 		}
-		_, _ = d.try("shell", "rm", "-f", file)
+		clip := filepath.Join(d.shots, name+".mp4")
+		if _, err := d.try("pull", file, clip); err != nil {
+			d.t.Logf("clip %s: %v", name, err)
+			return
+		}
+		if lent {
+			if err := coverClip(clip, hide, d.width, d.high); err != nil {
+				d.t.Logf("clip %s is not kept: %v", name, err)
+			}
+		}
 	}
 }
 
@@ -421,7 +486,7 @@ func (d *Device) Record(name string, small bool) func() {
 func (d *Device) Turn(quarters int) {
 	d.t.Helper()
 	d.shell("settings", "put", "system", "accelerometer_rotation", "0")
-	d.shell("settings", "put", "system", "user_rotation", strconv.Itoa(quarters))
+	d.shell("settings", "put", "system", "user_rotation", strconv.Itoa((d.lies+quarters)%4))
 	time.Sleep(1500 * time.Millisecond)
 	d.size()
 }
@@ -430,12 +495,14 @@ var touchDevice = regexp.MustCompile(`(?s)add device \d+: (/dev/input/event\d+)\
 
 // Pinch moves two fingers on a line through the point, from a distance of from
 // pixels to one of to pixels. It writes to the touch screen itself, as the
-// tools of Android have one finger only, and needs a device that lies as it
-// does by itself.
+// tools of Android have one finger only.
 func (d *Device) Pinch(x, y, from, to int) {
 	d.t.Helper()
-	_, _ = d.try("root")
-	d.adb("wait-for-device")
+	d.mine()
+	if !lent {
+		_, _ = d.try("root")
+		d.adb("wait-for-device")
+	}
 	name, most := "", [2]int{}
 	for _, m := range touchDevice.FindAllStringSubmatch(d.shell("getevent", "-lp"), -1) {
 		ax, ay := axis.FindStringSubmatch(m[3]), axisY.FindStringSubmatch(m[3])
@@ -460,8 +527,9 @@ func (d *Device) Pinch(x, y, from, to int) {
 				send(3, 57, 100+finger)
 				send(3, 58, 512)
 			}
-			send(3, 53, (x+side*half)*most[0]/d.width)
-			send(3, 54, y*most[1]/d.high)
+			rawX, rawY := unturn(x+side*half, y, d.width, d.high, d.lies)
+			send(3, 53, int(rawX*float64(most[0])))
+			send(3, 54, int(rawY*float64(most[1])))
 		}
 		if i == 0 {
 			send(1, 330, 1)
@@ -474,11 +542,30 @@ func (d *Device) Pinch(x, y, from, to int) {
 	}
 	send(1, 330, 0)
 	send(0, 0, 0)
-	cmd := exec.Command("adb", "shell", "sh")
+	cmd := exec.Command(adbTool, "shell", "sh")
 	cmd.Stdin = strings.NewReader(script.String())
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := cmd.CombinedOutput()
+	if lent && strings.Contains(strings.ToLower(string(out)), "denied") {
+		d.t.Skip("this device takes two fingers only from a hand")
+	}
+	if err != nil {
 		d.t.Fatalf("pinch: %v\n%s", err, out)
 	}
+}
+
+// unturn gives the place on the touch screen, from 0 to 1 on each axis, of a
+// point on a screen of width by high that is turned by quarters.
+func unturn(x, y, width, high, quarters int) (float64, float64) {
+	across, down := float64(x)/float64(width), float64(y)/float64(high)
+	switch quarters {
+	case 1:
+		return 1 - down, across
+	case 2:
+		return 1 - across, 1 - down
+	case 3:
+		return down, 1 - across
+	}
+	return across, down
 }
 
 var (
@@ -540,6 +627,25 @@ func crashes(log string) []string {
 	for line := range strings.Lines(log) {
 		if crash.MatchString(line) {
 			out = append(out, strings.TrimSpace(line))
+		}
+	}
+	return out
+}
+
+var ended = regexp.MustCompile(`(?s)timestamp=([^\n]*?) pid=(\d+).*?reason=(\d+) \(([^\n]*?)\) `)
+
+// Ends returns the times that Android ended the app for a fault.
+func (d *Device) Ends() []string {
+	d.t.Helper()
+	out, _ := d.try("shell", "dumpsys", "activity", "exit-info", pkg)
+	return ends(out)
+}
+
+func ends(info string) []string {
+	var out []string
+	for _, m := range ended.FindAllStringSubmatch(info, -1) {
+		if m[3] == "4" || m[3] == "5" || m[3] == "6" {
+			out = append(out, fmt.Sprintf("Android ended the app (process %s): %s", m[2], m[4]))
 		}
 	}
 	return out

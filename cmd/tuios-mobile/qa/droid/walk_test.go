@@ -25,6 +25,7 @@ type walk struct {
 	saw   map[string]bool
 	code  string
 	first int
+	felt  []string
 }
 
 var steps = []step{
@@ -35,6 +36,7 @@ var steps = []step{
 	{"pane", false, (*walk).pane},
 	{"close-pane", false, (*walk).closePane},
 	{"address", true, (*walk).address},
+	{"feel", true, (*walk).feel},
 	{"home-views", true, (*walk).homeViews},
 	{"answer", true, (*walk).answerQuestion},
 	{"agent-states", true, (*walk).agentStates},
@@ -54,6 +56,34 @@ var steps = []step{
 	{"link-lost", true, (*walk).linkLost},
 }
 
+// lentSteps are the steps for the device of a person. The quick part ends with
+// "close-pane". What only a real device can show comes next.
+var lentSteps = []string{
+	"start", "pair", "pane", "close-pane",
+	"feel", "long-press", "pinch", "motion", "tabs", "home-views", "answer", "agent-states", "conversation", "terminal-scroll", "terminal-select",
+	"turn", "new-agent", "files", "file-scroll", "address", "back", "link-lost",
+}
+
+// plan returns the steps to go.
+func plan(lent, full bool) []step {
+	var out []step
+	if !lent {
+		for _, s := range steps {
+			if full || !s.full {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	for _, name := range lentSteps {
+		out = append(out, steps[slices.IndexFunc(steps, func(s step) bool { return s.name == name })])
+		if name == "close-pane" && !full {
+			break
+		}
+	}
+	return out
+}
+
 // TestWalk goes through the app as a person does. Each step is a clip and
 // pictures. A step that fails does not end the walk: the app starts again and
 // the next step runs.
@@ -63,22 +93,19 @@ func TestWalk(t *testing.T) {
 	full := os.Getenv("TUIOS_WALK") == "full"
 	w := &walk{Device: d, whole: t, saw: map[string]bool{}}
 	report := []string{"## " + device + " " + cmp.Or(os.Getenv("TUIOS_WALK"), "quick"), "", "| Step | Result | Time |", "|---|---|---|"}
-	for i, s := range steps {
-		if s.full && !full {
-			continue
-		}
+	for i, s := range plan(lent, full) {
 		name, began := fmt.Sprintf("%02d-%s", i+1, s.name), time.Now()
 		ok := t.Run(s.name, func(t *testing.T) {
 			d.t = t
 			defer func() { d.t = t }()
-			if s.name != "motion" {
+			if s.name != "motion" && s.name != "feel" && !lent {
 				defer w.film(name, true)()
 			}
 			defer func() {
 				if err := d.shot(name); err != nil {
 					t.Logf("picture: %v", err)
 				}
-				for _, line := range crashes(d.Log()) {
+				for _, line := range append(crashes(d.Log()), d.Ends()...) {
 					if !w.saw[line] {
 						w.saw[line] = true
 						t.Errorf("crash: %s", line)
@@ -91,12 +118,17 @@ func TestWalk(t *testing.T) {
 		result := "passed"
 		if !ok {
 			result = "**failed**"
-			d.Stop()
-			d.Open()
+			d.again()
 		}
 		report = append(report, fmt.Sprintf("| %s | %s | %d s |", name, result, int(time.Since(began).Seconds())))
+		if d.left != "" {
+			report = append(report, "", "The walk ends here: "+d.left+".")
+			t.Errorf("the walk ends: %s", d.left)
+			break
+		}
 	}
-	report = append(report, "", fmt.Sprintf("First frame after %d ms.", w.first))
+	report = append(report, "", fmt.Sprintf("First frame after %d ms.", w.first), "")
+	report = append(report, w.felt...)
 	if err := os.WriteFile(filepath.Join(d.shots, "report.md"), []byte(strings.Join(report, "\n")+"\n"), 0o644); err != nil {
 		t.Error(err)
 	}
@@ -139,7 +171,7 @@ func (w *walk) camera() {
 func (w *walk) addMachine() {
 	w.m = startMachine(w.whole)
 	w.m.listen()
-	p := w.m.pair(emulatorHost)
+	p := w.m.pair(w.reach)
 	w.root("More")
 	w.Tap("Add a machine")
 	w.page("pair", false)
@@ -171,7 +203,7 @@ func (w *walk) address() {
 	w.root("More")
 	w.Tap("Add a machine")
 	w.Tap("Type an address")
-	w.Fill("Address", emulatorHost+":9")
+	w.Fill("Address", w.reach("9")+":9")
 	w.Fill("User", "qa")
 	w.Shot("address-typed")
 	w.Key("BACK")
@@ -385,13 +417,88 @@ func (w *walk) agentStates() {
 	w.page("agent-done", false)
 }
 
-func (w *walk) conversation() {
-	w.m.open("writer", "claude")
-	w.m.agent("writer", "idle", "", "")
-	w.m.talks("writer", 12)
+// writer opens the conversation of an agent that has talked for a while.
+func (w *walk) writer() {
+	w.t.Helper()
+	const turns = 40
+	if !w.m.has("writer") {
+		w.m.open("writer", "claude")
+		w.m.agent("writer", "idle", "", "")
+		w.m.talks("writer", turns)
+	}
 	w.root("Home")
 	w.TapNode(w.prefix("writer"))
-	w.See("Answer 12", 20*time.Second)
+	w.See(fmt.Sprintf("Answer %d", turns), 20*time.Second)
+}
+
+// note writes a measurement in the report.
+func (w *walk) note(format string, args ...any) {
+	line := fmt.Sprintf(format, args...)
+	w.t.Log(line)
+	w.felt = append(w.felt, "- "+line)
+}
+
+// feel measures what a hand feels: even frames while things move, what the
+// keyboard is told, and the short buzz of a long press.
+func (w *walk) feel() {
+	fling := func(what string) {
+		x, from, to := w.width*2/3, w.high*3/4, w.high/4
+		end := w.film("feel-"+what, false)
+		for _, way := range [][2]int{{to, from}, {from, to}} {
+			f := w.Drawn(func() {
+				w.Drag(x, way[0], x, way[1], 120*time.Millisecond)
+				time.Sleep(900 * time.Millisecond)
+			})
+			w.note("Scroll of the %s: %s", what, f)
+		}
+		end()
+	}
+	w.writer()
+	fling("conversation")
+	if !w.m.has("numbers") {
+		w.m.open("numbers", "sh", "-c", "seq 1 500; exec cat")
+	}
+	w.shop("numbers")
+	w.See("500", 15*time.Second)
+	fling("terminal")
+
+	x, y := w.terminal("numbers").At.center()
+	end := w.film("feel-keyboard", false)
+	w.note("Keyboard opens: %s", w.Drawn(func() {
+		w.TapAt(x, y)
+		time.Sleep(1200 * time.Millisecond)
+	}))
+	if kind, ok := w.EditorKind(); ok {
+		w.note("The keyboard gets inputType 0x%x from the terminal", kind)
+		if faults := editorFaults(kind); len(faults) > 0 {
+			w.t.Errorf("in the terminal, the keyboard %s", strings.Join(faults, ", "))
+		}
+	} else {
+		w.t.Error("Android does not say what the keyboard got from the terminal")
+	}
+	w.Shot("feel-keyboard-open")
+	w.note("Keyboard closes: %s", w.Drawn(func() {
+		w.Key("BACK")
+		time.Sleep(1200 * time.Millisecond)
+	}))
+	end()
+
+	for _, c := range []struct{ tab, label string }{{"Home", "New"}, {"Projects", "Menu of shop"}, {"More", "Settings"}} {
+		w.root(c.tab)
+		n := w.prefix(c.label)
+		w.note("%s opens: %s", c.label, w.Drawn(func() {
+			w.TapNode(n)
+			time.Sleep(900 * time.Millisecond)
+		}))
+		w.note("%s closes: %s", c.label, w.Drawn(func() {
+			w.Key("BACK")
+			time.Sleep(900 * time.Millisecond)
+		}))
+	}
+}
+
+func (w *walk) conversation() {
+	w.writer()
 	w.page("talk", false)
 	w.scroll(1)
 	w.page("talk-older", false)
@@ -449,7 +556,7 @@ func (w *walk) terminalSelect() {
 
 func (w *walk) pinch() {
 	if !w.m.has("words") {
-		w.m.open("words")
+		w.m.open("words", "sh", "-c", "for i in 1 2 3 4 5 6 7 8 9; do echo lamp chair table; done; exec cat")
 	}
 	w.shop("words")
 	before := w.page("pinch-before", false)
@@ -466,7 +573,7 @@ func (w *walk) pinch() {
 func same(a, b []Node) bool { return words(a) == words(b) }
 
 func (w *walk) turn() {
-	w.t.(*testing.T).Cleanup(func() { w.Turn(0) })
+	defer w.Turn(0)
 	for i, tab := range []string{"Home", "Projects", "Terminal", "More"} {
 		w.root(tab)
 		w.Turn((i + 1) % 2)
@@ -507,7 +614,11 @@ func (w *walk) longPress() {
 			continue
 		}
 		x, y := n.At.center()
+		before, _ := w.Buzzes()
 		w.Drag(x, y, x, y, 1000*time.Millisecond)
+		if after, ok := w.Buzzes(); ok {
+			w.note("Long press on a %s: the device buzzes: %t", c.name, after > before)
+		}
 		if same(nodes, w.page("hold-"+c.name, false)) {
 			w.t.Errorf("a long press on a %s does nothing", c.name)
 		}

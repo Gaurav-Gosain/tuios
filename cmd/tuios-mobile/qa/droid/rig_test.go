@@ -56,7 +56,7 @@ func TestMachinePairs(t *testing.T) {
 	}
 	m := startMachine(t)
 	port := m.listen()
-	p := m.pair("127.0.0.1")
+	p := m.pair(func(string) string { return "127.0.0.1" })
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
