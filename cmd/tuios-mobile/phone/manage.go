@@ -29,7 +29,7 @@ func (a *App) askSure(title, note, ok string, run func()) {
 func (a *App) askSheet(c *ui.Context, s *Style) {
 	q := a.ask
 	cancel := func() { a.ask = nil }
-	a.sheetFrame(c, s, sheetSpec{key: "ask", width: askWidth, pad: 24, gap: 14, close: cancel}, func(float32) {
+	a.sheetFrame(c, s, sheetSpec{key: "ask", width: askWidth, pad: 24, gap: 14, close: cancel, keep: !q.input && a.typing != ""}, func(float32) {
 		s.Txt(c, q.title, fontAskT, s.Text).LetterSpacing(-0.3).Wrap()
 		if q.note != "" {
 			s.Txt(c, q.note, s.Type.RowLine, s.Text2).Wrap()
@@ -117,7 +117,12 @@ func (a *App) newPane(machine, session string) {
 		id, _ := out["window_id"].(string)
 		name, _ := out["name"].(string)
 		if id != "" {
-			a.pending <- func() { a.openPane(machine, session, id, name, "") }
+			a.pending <- func() {
+				if !a.goTo(Route{Machine: machine, Session: session}, id, name) {
+					a.openPane(machine, session, id, name, "")
+				}
+			}
+			a.redraw()
 		}
 	}()
 }
@@ -301,7 +306,9 @@ func (a *App) splitPane(r Route, side string) {
 		if top.Kind == routePane && top.Window != r.Window {
 			return
 		}
-		a.selectPane(r, id, name)
+		if !a.goTo(r, id, name) {
+			a.selectPane(r, id, name)
+		}
 	}
 	a.redraw()
 }

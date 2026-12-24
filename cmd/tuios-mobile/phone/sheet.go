@@ -13,6 +13,7 @@ type sheetSpec struct {
 	gap    float32
 	height float32
 	close  func()
+	keep   bool
 }
 
 const (
@@ -25,7 +26,8 @@ func (a *App) sheetFrame(c *ui.Context, s *Style, o sheetSpec, body func(sw floa
 	ui.Overlay(c, func() {
 		w, h := c.Size()
 		top, _, bottom, _ := c.SafeArea()
-		if ui.Box(c.Key(o.key+"-scrim")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim).Label("Close").Clicked() {
+		scrim := ui.Box(c.Key(o.key+"-scrim")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim).Label("Close")
+		if scrim.Clicked() {
 			o.close()
 		}
 		room := h - top - bottom
@@ -34,6 +36,11 @@ func (a *App) sheetFrame(c *ui.Context, s *Style, o sheetSpec, body func(sw floa
 			o.close()
 		}
 		el := ui.Column(c.Key(o.key)).Gap(o.gap)
+		if o.keep {
+			scrim.KeepFocus()
+			middle.KeepFocus()
+			el.KeepFocus()
+		}
 		sw := min(w, o.width)
 		if a.wide(c) {
 			sw = min(w-2*cardMargin, o.width)

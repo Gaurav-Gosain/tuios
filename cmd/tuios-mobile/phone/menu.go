@@ -51,6 +51,9 @@ func (a *App) menuButton(c *ui.Context, s *Style, key string, look func(b ui.Ele
 	open := a.menu == key
 	m := ui.MenuBase(c.Key(key), &open)
 	look(m.Trigger)
+	if a.typing != "" {
+		m.Trigger.KeepFocus()
+	}
 	a.drawMenu(c, s, m, key, &open, build)
 	return m.Trigger
 }
@@ -79,6 +82,10 @@ func (a *App) drawMenu(c *ui.Context, s *Style, m ui.MenuParts, key string, open
 			}
 		})
 		m.Popup(func(panel ui.Element) {
+			if a.typing != "" {
+				shade.KeepFocus()
+				takeText(panel.KeepFocus()).TextCaret(ui.Rect{})
+			}
 			if sheet {
 				panel.AttachTo(shade, ui.AnchorBottom, ui.AnchorBottom).AttachEdgeMargin(0).Width(w).MaxHeight(h-top-12).
 					Padding(10, 12, 12+bottom, 12)

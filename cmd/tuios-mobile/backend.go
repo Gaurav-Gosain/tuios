@@ -1500,6 +1500,9 @@ func (p *livePane) Send(b []byte) {
 	up := p.up == nil || p.up()
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.closed {
+		return
+	}
 	p.typedAt = time.Now()
 	if p.ps == nil || !up || len(p.held) > 0 {
 		p.holdLocked(b)
@@ -1653,6 +1656,7 @@ func (p *livePane) fail(msg string) {
 func (p *livePane) end(msg string) {
 	p.mu.Lock()
 	p.closed = true
+	p.input, p.held, p.late = nil, nil, nil
 	p.mu.Unlock()
 	p.fail(msg)
 }

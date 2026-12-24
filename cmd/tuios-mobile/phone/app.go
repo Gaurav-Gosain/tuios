@@ -246,6 +246,14 @@ type App struct {
 	left          leftPane
 	starts        map[string]*starts
 	bare          bool
+	leaving, gone string
+	leavingAt     time.Time
+	move          *paneMove
+	fade          *paneFade
+	shown         shownTerm
+	still         bool
+	easing        bool
+	covered       bool
 	spaces        map[string]int
 	sessionIDs    map[string]map[string]string
 	queuedText    map[string]string
@@ -526,7 +534,9 @@ func (a *App) View(c *ui.Context) {
 	a.snap = a.B.Snapshot()
 	a.reports, a.bare = nil, false
 	a.followSessions()
+	a.still = c.Preferences().ReduceMotion
 	a.leaveClosed()
+	a.stepMove(c)
 	a.rememberWorkers()
 	a.syncTalks()
 	lastFocus := a.stageFocus
@@ -538,7 +548,7 @@ func (a *App) View(c *ui.Context) {
 			c.Invalidate()
 		}
 	}
-	a.stageFocus, a.termFocus, a.termDrawn = nil, "", false
+	a.stageFocus, a.termFocus, a.termDrawn, a.easing = nil, "", false, false
 	_, _, bottom, _ := c.SafeArea()
 	a.kbShown = bottom >= keyboardAtLeast
 	a.noteHolds()
@@ -625,7 +635,7 @@ func (a *App) View(c *ui.Context) {
 		a.restoreSheet(c, s, *a.restore)
 	}
 	a.toastView(c, s)
-	if a.termFocus == "" && !a.termDrawn && a.typing != "" && a.typing == a.lastTerm {
+	if a.termFocus == "" && !a.covers() && a.typing != "" && (a.typing == a.focusTerm || !a.termDrawn && a.typing == a.lastTerm) {
 		takeText(ui.Box(c).Width(0).Height(0).TextCaret(ui.Rect{})).Focus()
 	}
 }
@@ -731,7 +741,14 @@ func (a *App) holdTerm() {
 	if a.typing != a.lastTerm && a.typing != a.focusTerm {
 		a.typing = ""
 	}
+	covered := a.covers()
+	if a.covered && !covered && a.typing != "" {
+		a.focusTerm = a.typing
+	}
+	a.covered = covered
 }
+
+func (a *App) covers() bool { return a.menu != "" || a.ask != nil }
 
 func (a *App) keepFocus(was appui.Layout, focus *Route) {
 	top := a.top()

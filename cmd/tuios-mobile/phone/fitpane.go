@@ -31,7 +31,7 @@ func fitTo(p Pane, ps *paneState) {
 
 func (a *App) letHiddenGo() {
 	for k, p := range a.panes {
-		if !a.litPanes[k] {
+		if !a.litPanes[k] && (a.move == nil || a.move.to.key() != k) {
 			p.Fit(0, 0)
 		}
 	}

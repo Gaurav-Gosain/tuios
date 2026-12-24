@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"cmp"
 	"slices"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -24,35 +25,41 @@ type leftPane struct {
 	gen paneGen
 }
 
-func showsPane(r *Route) bool {
-	return r != nil && r.Window != "" && (r.Kind == routePane || r.Kind == routeSession)
-}
-
 func (a *App) leaveClosed() {
-	top := a.top()
-	if !showsPane(top) {
+	r, ok := a.shownPane()
+	if !ok || r.Window == "" || a.move != nil {
 		return
 	}
-	p, m := a.panes[top.key()], a.machineOf(top.Machine)
-	if p == nil || m == nil || !m.Up() || !p.Closed() && !m.State.Ended[top.Window] {
+	p, m := a.panes[r.key()], a.machineOf(r.Machine)
+	if p == nil || m == nil || !m.Up() || !p.Closed() && !m.State.Ended[r.Window] {
 		return
 	}
-	r := *top
 	at := leftPane{r.key(), a.paneGen(r)}
 	if a.left == at {
 		return
 	}
-	a.left = at
+	a.left, a.leaving, a.leavingAt = at, r.key(), a.now()
 	go func() {
+		stay := func() {
+			a.pending <- func() {
+				if a.leaving == r.key() {
+					a.leaving = ""
+				}
+			}
+			a.redraw()
+		}
 		ws, err := a.B.Windows(r.Machine, r.Session)
 		if err != nil {
+			stay()
 			return
 		}
 		if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == r.Window }); i >= 0 {
 			if !ws[i].Exited || ws[i].KeepOpen {
+				stay()
 				return
 			}
 			if _, err := a.B.Do(r.Machine, "close-window", map[string]any{"session": r.Session, "window": r.Window}); err != nil {
+				stay()
 				return
 			}
 		}
@@ -62,21 +69,23 @@ func (a *App) leaveClosed() {
 }
 
 func (a *App) leavePane(r Route, ws []dc.WindowRow) {
-	top := a.top()
-	if !showsPane(top) || top.key() != r.key() {
+	shown, ok := a.shownPane()
+	if !ok || r.Window == "" || shown.key() != r.key() || a.move != nil && a.move.from == r.key() {
 		return
 	}
+	top := a.top()
+	ws = slices.DeleteFunc(slices.Clone(ws), func(w dc.WindowRow) bool { return w.ID == r.Window })
+	a.leaving, a.gone = "", r.key()
 	a.toast, a.toastAt = "The pane "+a.paneName(r)+" closed.", a.now()
 	next, ok := a.nextPane(r, ws)
 	switch {
 	case ok:
-		top.Window, top.Harness = next.ID, next.Harness
-		if top.Kind == routePane {
-			top.Title = windowTitle(next)
-			pane := *top
-			a.curPane = &pane
+		to := *top
+		to.Window, to.Harness = next.ID, next.Harness
+		if to.Kind == routePane {
+			to.Title = windowTitle(next)
 		}
-		a.focusTerm = top.key()
+		a.startMove(r.key(), to)
 	case top.Kind == routePane:
 		a.stack = a.stack[:len(a.stack)-1]
 		if under := a.top(); len(ws) == 0 && (under == nil || under.Kind != routeSession || under.Machine != r.Machine || under.Session != r.Session) {
@@ -102,6 +111,9 @@ func (a *App) nextPane(r Route, ws []dc.WindowRow) (dc.WindowRow, bool) {
 	space := a.spaces[r.key()]
 	if near := slices.DeleteFunc(slices.Clone(ws), func(w dc.WindowRow) bool { return w.Workspace != space }); len(near) > 0 {
 		ws = near
+	} else if len(ws) > 0 {
+		space = nextSpace(ws, space)
+		ws = slices.DeleteFunc(ws, func(w dc.WindowRow) bool { return w.Workspace != space })
 	}
 	if l := a.lastPane; l != nil && l.Machine == r.Machine && l.Session == r.Session {
 		if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == l.Window }); i >= 0 {
@@ -115,6 +127,17 @@ func (a *App) nextPane(r Route, ws []dc.WindowRow) (dc.WindowRow, bool) {
 		return dc.WindowRow{}, false
 	}
 	return ws[0], true
+}
+
+func nextSpace(ws []dc.WindowRow, space int) int {
+	first, after := ws[0].Workspace, 0
+	for _, w := range ws {
+		first = min(first, w.Workspace)
+		if w.Workspace > space && (after == 0 || w.Workspace < after) {
+			after = w.Workspace
+		}
+	}
+	return cmp.Or(after, first)
 }
 
 func (a *App) noteWindows(r Route, ws []dc.WindowRow) {

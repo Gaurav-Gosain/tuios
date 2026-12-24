@@ -45,6 +45,9 @@ func (a *App) closeUnused() {
 	for _, k := range a.stageKeys {
 		keep[k] = true
 	}
+	if a.move != nil {
+		keep[a.move.to.key()] = true
+	}
 	if a.find != nil && !keep[a.find.pane] {
 		a.find = nil
 	}
@@ -130,7 +133,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		a.menuButton(c, s, "pane-menu", s.iconLook(c, "ellipsis", "Pane menu"), func() menuSpec { return a.paneMenu(c, r, p, ag, harness, alone) })
 	})
 	a.paneSwitcher(c, s, r)
-	if e := p.Err(); e != "" {
+	if e := p.Err(); e != "" && !a.moving(r.key()) {
 		s.Txt(c, e, s.Type.Meta, s.Need).PaddingX(20).Wrap()
 	}
 	a.typingRefused(c, s, r, p)
@@ -225,6 +228,7 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane, chosen bool) bo
 	var clicked bool
 	layer.Children(func() {
 		clicked = a.terminalInput(c, s, layer, r, p, chosen)
+		a.drawFade(c, s, r.key())
 	})
 	return clicked
 }
@@ -248,6 +252,9 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	a.tray.coverOf(key, box.Bounds(), ps.caret)
 	box.Draw(func(pt *ui.Painter, rect ui.Rect) {
 		a.drawTerm(pt, rect, s, t, ps)
+		if a.easing {
+			return
+		}
 		if a.fits(key) && !ps.look {
 			fitTo(p, ps)
 		} else {
@@ -284,7 +291,7 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 		a.openKeyboard(c, key)
 	}
 	ps.tapped = false
-	focus := a.focusTerm == key || a.lastTerm == key && ps.drawn != a.frame-1
+	focus := a.focusTerm == key || a.focusTerm == "" && a.lastTerm == key && ps.drawn != a.frame-1
 	if (ps.drawn == 0 || ps.drawn != a.frame-1) && a.inUse() {
 		p.Used()
 	}
@@ -293,9 +300,10 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 		a.focusTerm = ""
 		box.Focus()
 	}
-	if focus || box.Focused() {
+	if focus || box.Focused() && a.termFocus == "" {
 		a.termFocus = key
-	} else if a.lastTerm == key {
+		a.shown = shownTerm{key, *ps}
+	} else if a.lastTerm == key && !a.covers() && !a.covered {
 		a.lastTerm = ""
 	}
 	a.contextMenu(c, s, "terminal-"+key, box, func() menuSpec { return a.terminalMenu(c, r, p) })

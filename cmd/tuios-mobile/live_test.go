@@ -318,6 +318,7 @@ func (l *live) newPane(name string, workspace int) string {
 // tiles. Each change is on the screen within 200 ms.
 func TestLiveTiles(t *testing.T) {
 	l := startLive(t, 1280, 800)
+	l.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	l.newPane("alpha", 0)
 	l.newPane("beta", 0)
 	l.until("the session is listed", func() bool { return l.tt.HasText(liveSession) })

@@ -196,17 +196,23 @@ type stageState struct {
 	loading, saving, dragging bool
 	enlarged, empty           bool
 	save                      func() error
+	ease                      *stageEase
+	hold                      func()
 }
 
 func (a *App) loadStage(r Route, st *stageState) {
 	gen := a.paneGen(r)
-	if st.loading || st.dragging || st.saving || st.gen == gen && !st.at.IsZero() && a.now().Sub(st.at) < 4*time.Second {
+	if a.leaving != "" || st.ease != nil || st.hold != nil || st.loading || st.dragging || st.saving || st.gen == gen && !st.at.IsZero() && a.now().Sub(st.at) < 4*time.Second {
 		return
 	}
 	st.loading, st.at, st.gen = true, a.now(), gen
-	workspace := st.workspace
+	r = a.stageRoute(r)
+	workspace, gone := st.workspace, a.gone
 	go func() {
 		ws, err := a.B.Windows(r.Machine, r.Session)
+		ws = slices.DeleteFunc(ws, func(w dc.WindowRow) bool {
+			return Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key() == gone
+		})
 		groups := map[int][]dc.WindowRow{}
 		var tabs []int
 		for _, w := range ws {
@@ -233,13 +239,22 @@ func (a *App) loadStage(r Route, st *stageState) {
 			save = nil
 			tree = chain(rows)
 		}
+		if whole := withAll(tree, rows, r.Window); whole != tree {
+			tree, save = whole, nil
+		}
 		a.pending <- func() {
 			st.loading = false
 			if st.dragging || st.saving {
 				return
 			}
-			st.tree, st.save = tree, save
-			st.workspace, st.tabs = workspace, tabs
+			if a.leaving != "" || a.move != nil && a.stageRoute(r).Window != r.Window {
+				st.at = time.Time{}
+				return
+			}
+			a.putTree(st, tree, workspace, func() {
+				st.tree, st.save = tree, save
+				st.workspace, st.tabs = workspace, tabs
+			})
 			st.err, st.empty = "", err == nil && len(ws) == 0
 			if err != nil {
 				st.err = refusedWords(r.Machine, "list", err)
@@ -266,6 +281,18 @@ func (a *App) loadStage(r Route, st *stageState) {
 			a.redraw()
 		}
 	}()
+}
+
+func withAll(tree *Tree, rows []dc.WindowRow, want string) *Tree {
+	leaves := tree.Leaves()
+	for _, w := range rows {
+		apart := w.Minimized || w.Popup || w.Scratch || w.Rail != "" || w.Stack != ""
+		if n := len(leaves); n > 0 && (!apart || w.ID == want) && !slices.Contains(leaves, w.ID) {
+			tree = &Tree{Row: true, Ratio: float64(n) / float64(n+1), A: tree, B: &Tree{Pane: w.ID}}
+			leaves = append(leaves, w.ID)
+		}
+	}
+	return tree
 }
 
 func (a *App) followZoom(r Route, st *stageState, rows []dc.WindowRow) {
@@ -360,8 +387,14 @@ func fadeStrip(strip ui.Element) {
 func (a *App) stage(c *ui.Context, s *Style, r Route) {
 	body := ui.Column(c.Key("stage-" + r.Machine + "\x00" + r.Session)).Grow(1).Basis(0).Padding(appui.StageGap)
 	st := ui.Local(body, "stage", func() stageState { return stageState{titles: map[string]string{}, selected: map[int]string{}} })
+	a.stepEase(c, st)
 	a.loadStage(r, st)
+	a.easing = st.ease != nil
 	tree := st.tree
+	if mv := a.move; mv != nil && mv.to.Kind == routeSession && slices.Contains(tree.Leaves(), mv.to.Window) {
+		a.commitMove()
+		r = *a.top()
+	}
 	focus := r.Window
 	waits := func(w string) bool {
 		_, it := a.agentOf(r.Machine, r.Session, w)
@@ -590,6 +623,7 @@ func (a *App) drawTree(c *ui.Context, s *Style, r Route, t *Tree, focus string, 
 	if ratio <= 0.05 || ratio >= 0.95 {
 		ratio = 0.5
 	}
+	ratio, space := a.eased(st, t, ratio, appui.StageGap)
 	key := strings.Join(t.Leaves(), ",")
 	var box ui.Element
 	if t.Row {
@@ -601,11 +635,11 @@ func (a *App) drawTree(c *ui.Context, s *Style, r Route, t *Tree, focus string, 
 		ui.Column(c.Key("a")).Grow(ratio).Basis(0).Children(func() { a.drawTree(c, s, r, t.A, focus, st, root) })
 		gap := ui.Box(c.Key("gap"))
 		if t.Row {
-			gap.Width(appui.StageGap).Cursor(ui.CursorResizeColumn)
+			gap.Width(space).Cursor(ui.CursorResizeColumn)
 		} else {
-			gap.Height(appui.StageGap).Cursor(ui.CursorResizeRow)
+			gap.Height(space).Cursor(ui.CursorResizeRow)
 		}
-		if a.lay.Resize && st.save != nil && root == st.tree && !st.saving && !st.loading {
+		if a.lay.Resize && st.ease == nil && st.save != nil && root == st.tree && !st.saving && !st.loading {
 			handle := ui.Box(c.Key("divider")).Absolute().ZIndex(1).Center()
 			w, h := box.Bounds().W-appui.StageGap, box.Bounds().H-appui.StageGap
 			if t.Row {
