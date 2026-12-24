@@ -1,0 +1,369 @@
+// Package simapp drives a built MyGo app from a test: it reads the elements on
+// the screen, presses and fills them, and takes pictures. It speaks the
+// protocol of MyGo's automation plugin, which the app must import.
+//
+// TUIOS_APP names the app. A bundle (.app) runs in the iOS simulator that
+// TUIOS_SIM names, "iPhone" or "iPad" or the start of a longer name. Any other
+// file runs as a program: a build on MyGo's fake desktop (apptest.Install),
+// which shows no window and needs no Xcode. Pictures go to the folder in
+// TUIOS_SHOTS. Without TUIOS_APP the tests skip.
+package simapp
+
+import (
+	"bufio"
+	"bytes"
+	"cmp"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// App is a running app.
+type App struct {
+	t      testing.TB
+	path   string
+	dir    string
+	sock   string
+	device string
+	id     string
+	env    []string
+	stop   func()
+}
+
+// Node is an element on the screen, as assistive technology reads it.
+type Node struct {
+	ID      string   `json:"id"`
+	Role    string   `json:"role"`
+	Label   string   `json:"label"`
+	Value   string   `json:"value"`
+	Actions []string `json:"actions"`
+	States  []string `json:"states"`
+}
+
+// Start runs the app with env added to its environment, and ends it with the
+// test. In the simulator the app is new: an older one goes with its files.
+func Start(t testing.TB, env ...string) *App {
+	t.Helper()
+	path := os.Getenv("TUIOS_APP")
+	if path == "" {
+		t.Skip("set TUIOS_APP to a built app")
+	}
+	dir, err := os.MkdirTemp("/tmp", "simapp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	a := &App{t: t, path: path, dir: dir, sock: filepath.Join(dir, "s")}
+	a.env = append([]string{"MYGO_AUTOMATION=" + a.sock}, env...)
+	if strings.HasSuffix(strings.TrimSuffix(path, "/"), ".app") {
+		a.simulator()
+	} else {
+		a.program()
+		t.Cleanup(func() { a.stop() })
+	}
+	t.Cleanup(a.failed)
+	return a
+}
+
+func (a *App) program() {
+	a.t.Helper()
+	if a.stop != nil {
+		a.stop()
+		_ = os.Remove(a.sock)
+	}
+	log, err := os.Create(filepath.Join(a.dir, "log"))
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	cmd := exec.Command(a.path)
+	cmd.Env = append(append(os.Environ(), "HOME="+a.dir), a.env...)
+	cmd.Stdout, cmd.Stderr = log, log
+	if err := cmd.Start(); err != nil {
+		a.t.Fatal(err)
+	}
+	a.stop = sync.OnceFunc(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		_ = log.Close()
+	})
+}
+
+func (a *App) simulator() {
+	a.t.Helper()
+	var all struct {
+		Devices map[string][]struct{ UDID, Name string }
+	}
+	if err := json.Unmarshal(a.simctl("list", "devices", "available", "-j"), &all); err != nil {
+		a.t.Fatal(err)
+	}
+	want, newest, name := cmp.Or(os.Getenv("TUIOS_SIM"), "iPhone"), []int{}, ""
+	for runtime, devices := range all.Devices {
+		_, version, ok := strings.Cut(runtime, "SimRuntime.iOS-")
+		if !ok || slices.Compare(numbers(version), newest) <= 0 {
+			continue
+		}
+		for _, d := range devices {
+			if strings.HasPrefix(d.Name, want) {
+				a.device, newest = d.UDID, numbers(version)
+				name = d.Name + ", iOS " + strings.ReplaceAll(version, "-", ".")
+				break
+			}
+		}
+	}
+	if a.device == "" {
+		a.t.Fatalf("no simulator has a name that starts with %q", want)
+	}
+	a.t.Log(name)
+	id, err := exec.Command("plutil", "-extract", "CFBundleIdentifier", "raw", filepath.Join(a.path, "Info.plist")).Output()
+	if err != nil {
+		a.t.Fatalf("read the identifier of %s: %v", a.path, err)
+	}
+	a.id = strings.TrimSpace(string(id))
+	a.simctl("bootstatus", a.device, "-b")
+	_ = exec.Command("xcrun", "simctl", "status_bar", a.device, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100",
+		"--cellularMode", "active", "--cellularBars", "4").Run()
+	_ = exec.Command("xcrun", "simctl", "uninstall", a.device, a.id).Run()
+	a.simctl("install", a.device, a.path)
+	a.Launch()
+	a.t.Cleanup(func() { _ = exec.Command("xcrun", "simctl", "terminate", a.device, a.id).Run() })
+}
+
+func numbers(version string) []int {
+	var out []int
+	for part := range strings.SplitSeq(version, "-") {
+		n, _ := strconv.Atoi(part)
+		out = append(out, n)
+	}
+	return out
+}
+
+// Launch starts the app again, with the files that it has.
+func (a *App) Launch() {
+	a.t.Helper()
+	if a.device == "" {
+		a.program()
+		return
+	}
+	log := filepath.Join(a.dir, "log")
+	cmd := exec.Command("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout="+log, "--stderr="+log, a.device, a.id)
+	cmd.Env = os.Environ()
+	for _, kv := range a.env {
+		cmd.Env = append(cmd.Env, "SIMCTL_CHILD_"+kv)
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		a.t.Fatalf("start %s: %v\n%s", a.id, err, out)
+	}
+}
+
+// Files returns the folder where the app keeps its files. The app makes it when
+// it starts.
+func (a *App) Files() string {
+	a.t.Helper()
+	home := a.dir
+	if a.device != "" {
+		home = strings.TrimSpace(string(a.simctl("get_app_container", a.device, a.id, "data")))
+	}
+	found, _ := filepath.Glob(filepath.Join(home, "Library", "Application Support", "*"))
+	if len(found) != 1 {
+		a.t.Fatalf("the app keeps its files in %q", found)
+	}
+	return found[0]
+}
+
+// Log returns what the app wrote since its last start.
+func (a *App) Log() string {
+	log, _ := os.ReadFile(filepath.Join(a.dir, "log"))
+	return string(log)
+}
+
+// Look sets the appearance of the simulator, "dark" or "light", and its text
+// size, as "large" (the default) or "accessibility-large".
+func (a *App) Look(appearance, text string) {
+	a.t.Helper()
+	if a.device != "" {
+		a.simctl("ui", a.device, "appearance", appearance)
+		a.simctl("ui", a.device, "content_size", text)
+		time.Sleep(time.Second)
+	}
+}
+
+func (a *App) simctl(args ...string) []byte {
+	a.t.Helper()
+	var errs bytes.Buffer
+	cmd := exec.Command("xcrun", append([]string{"simctl"}, args...)...)
+	cmd.Stderr = &errs
+	out, err := cmd.Output()
+	if err != nil {
+		a.t.Fatalf("simctl %s: %v\n%s", args[0], err, errs.Bytes())
+	}
+	return out
+}
+
+func (a *App) call(method string, params map[string]any, result any) error {
+	nc, err := net.DialTimeout("unix", a.sock, time.Second)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = nc.Close() }()
+	_ = nc.SetDeadline(time.Now().Add(20 * time.Second))
+	if err := json.NewEncoder(nc).Encode(map[string]any{"id": 1, "method": method, "params": params}); err != nil {
+		return err
+	}
+	line, err := bufio.NewReader(nc).ReadBytes('\n')
+	if err != nil {
+		return err
+	}
+	var answer struct {
+		Result json.RawMessage
+		Error  *struct{ Code, Message string }
+	}
+	if err := json.Unmarshal(line, &answer); err != nil {
+		return err
+	}
+	if answer.Error != nil {
+		return errors.New(method + ": " + answer.Error.Code + ": " + answer.Error.Message)
+	}
+	if result == nil {
+		return nil
+	}
+	return json.Unmarshal(answer.Result, result)
+}
+
+// Screen returns the elements on the screen.
+func (a *App) Screen() ([]Node, error) {
+	var tree struct{ Nodes []Node }
+	err := a.call("tree", nil, &tree)
+	return tree.Nodes, err
+}
+
+// Find waits until an element passes ok, and returns it. what names the
+// element for the failure.
+func (a *App) Find(what string, within time.Duration, ok func(Node) bool) Node {
+	a.t.Helper()
+	var nodes []Node
+	var err error
+	for end := time.Now().Add(within); ; time.Sleep(100 * time.Millisecond) {
+		if nodes, err = a.Screen(); err == nil {
+			if i := slices.IndexFunc(nodes, ok); i >= 0 {
+				return nodes[i]
+			}
+		}
+		if time.Now().After(end) {
+			break
+		}
+	}
+	var screen strings.Builder
+	for _, n := range nodes {
+		fmt.Fprintf(&screen, "\n%s %q %q", n.Role, n.Label, n.Value)
+	}
+	a.t.Fatalf("no %s after %s (%v). The screen:%s", what, within, err, screen.String())
+	return Node{}
+}
+
+// See waits until text is on the screen.
+func (a *App) See(text string, within time.Duration) Node {
+	a.t.Helper()
+	return a.Find(strconv.Quote(text), within, func(n Node) bool {
+		return strings.Contains(n.Label, text) || strings.Contains(n.Value, text)
+	})
+}
+
+// Gone waits until text is not on the screen.
+func (a *App) Gone(text string, within time.Duration) {
+	a.t.Helper()
+	for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		nodes, err := a.Screen()
+		if err == nil && !slices.ContainsFunc(nodes, func(n Node) bool {
+			return strings.Contains(n.Label, text) || strings.Contains(n.Value, text)
+		}) {
+			return
+		}
+	}
+	a.t.Fatalf("%q is on the screen after %s", text, within)
+}
+
+// Press presses the element with the label.
+func (a *App) Press(label string) {
+	a.t.Helper()
+	a.act("press", label, nil)
+}
+
+// Fill replaces the text of the field with the label.
+func (a *App) Fill(label, text string) {
+	a.t.Helper()
+	a.act("setValue", label, map[string]any{"text": text})
+}
+
+func (a *App) act(action, label string, params map[string]any) {
+	a.t.Helper()
+	n := a.Find(fmt.Sprintf("%q to %s", label, action), 20*time.Second, func(n Node) bool {
+		return n.Label == label && slices.Contains(n.Actions, action) && !slices.Contains(n.States, "disabled")
+	})
+	all := map[string]any{"id": n.ID, "action": action}
+	maps.Copy(all, params)
+	if err := a.call("act", all, nil); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+// Shot saves a picture of the screen as name.png in TUIOS_SHOTS, when nothing
+// moves on it.
+func (a *App) Shot(name string) {
+	a.t.Helper()
+	if err := a.call("idle", map[string]any{"timeout": 5000}, nil); err != nil {
+		a.t.Logf("picture %s: %v", name, err)
+	}
+	if err := a.shot(name); err != nil {
+		a.t.Fatalf("picture %s: %v", name, err)
+	}
+}
+
+func (a *App) shot(name string) error {
+	dir := os.Getenv("TUIOS_SHOTS")
+	if dir == "" {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	file := filepath.Join(dir, name+".png")
+	if a.device != "" {
+		out, err := exec.Command("xcrun", "simctl", "io", a.device, "screenshot", file).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%w: %s", err, out)
+		}
+		return nil
+	}
+	var got struct{ PNG string }
+	if err := a.call("capture", nil, &got); err != nil {
+		return err
+	}
+	data, err := base64.StdEncoding.DecodeString(got.PNG)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file, data, 0o644)
+}
+
+func (a *App) failed() {
+	if !a.t.Failed() {
+		return
+	}
+	if err := a.shot("failed-" + strings.ReplaceAll(a.t.Name(), "/", "-")); err != nil {
+		a.t.Logf("no picture of the failure: %v", err)
+	}
+	log := a.Log()
+	a.t.Logf("the output of the app:\n%s", log[max(0, len(log)-8000):])
+}

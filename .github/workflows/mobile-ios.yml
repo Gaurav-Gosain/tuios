@@ -1,0 +1,69 @@
+name: mobile-ios
+
+# Builds tuios-mobile for the iOS simulator, runs it on an iPhone and an iPad
+# against a tuios daemon of the test, drives it with qa/simapp and keeps
+# pictures of each. iOS builds need Xcode, which only the macOS runners have, so
+# this runs on request: a push to the branch mobile-ios, or a manual start on
+# that branch. GitHub offers the manual start only while this file is on the
+# default branch too.
+on:
+  workflow_dispatch:
+  push:
+    branches: [mobile-ios]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios
+  cancel-in-progress: true
+
+env:
+  GOWORK: "off"
+
+jobs:
+  simulator:
+    if: github.ref == 'refs/heads/mobile-ios'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: cmd/tuios-mobile/go.mod
+          cache: false
+      - name: Show the tools
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Build the app for the simulator
+        working-directory: cmd/tuios-mobile
+        run: |
+          go tool mygo build -debug -platform ios/simulator .
+          echo "TUIOS_APP=$(ls -d "$PWD"/dist/ios-simulator/*.app)" >> "$GITHUB_ENV"
+      - name: Build tuios for the machine it connects to
+        run: |
+          GOFLAGS="$(scripts/goflags.sh)" go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios
+          echo "TUIOS_BIN=$RUNNER_TEMP/tuios" >> "$GITHUB_ENV"
+      - name: Run it on an iPhone
+        working-directory: cmd/tuios-mobile
+        env:
+          TUIOS_SIM: iPhone
+          TUIOS_SHOTS: ${{ runner.temp }}/shots
+        run: go test -count=1 -timeout 15m -v ./qa/simapp
+      - name: Run it on an iPad
+        if: success() || failure()
+        working-directory: cmd/tuios-mobile
+        env:
+          TUIOS_SIM: iPad
+          TUIOS_SHOTS: ${{ runner.temp }}/shots
+        run: |
+          xcrun simctl shutdown all
+          go test -count=1 -timeout 15m -v ./qa/simapp
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mobile-ios-pictures
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: error
