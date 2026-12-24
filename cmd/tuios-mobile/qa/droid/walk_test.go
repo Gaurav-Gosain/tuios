@@ -206,6 +206,7 @@ func (w *walk) camera() {
 	w.Shot("camera-allowed")
 	w.shell("pm", "revoke", pkg, "android.permission.CAMERA")
 	w.Open()
+	w.See("Connect a machine", 30*time.Second)
 }
 
 func (w *walk) addMachine() {
@@ -294,11 +295,17 @@ func (w *walk) page(name string, typing bool) []Node {
 func (w *walk) root(tab string) {
 	w.t.Helper()
 	w.Open()
+	taps := 0
 	for range 7 {
 		n, _, err := w.look(1500*time.Millisecond, func(n Node) bool { return n.is(tab) && n.Press })
 		if err == nil {
 			w.TapNode(n)
 			time.Sleep(500 * time.Millisecond)
+			taps++
+			if _, _, err := w.look(3*time.Second, func(n Node) bool { return n.is(tab) && n.Selected }); err != nil && taps < 3 {
+				w.t.Logf("a tap on the tab %s does not open it", tab)
+				continue
+			}
 			w.top()
 			return
 		}
