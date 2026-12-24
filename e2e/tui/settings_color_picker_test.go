@@ -172,9 +172,7 @@ func TestTintPickerOffersItsKeywords(t *testing.T) {
 
 	openSettings(t, term)
 	clickSettingsRow(t, term, "Scrollbar tint")
-	if err := term.WaitForText("scrollbar tint", uiTimeout); err != nil {
-		t.Fatalf("the tint's picker did not open: %v\n%s", err, term.Snapshot())
-	}
+	waitColourPicker(t, term, "Scrollbar tint")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return screenHas(s, "quiet", "border", "muted")
 	}, uiTimeout); err != nil {
