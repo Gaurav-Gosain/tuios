@@ -64,6 +64,7 @@ It also has more about the verbs that need it.
 - [`file-check`](#file-check)
 - [`file-commit`](#file-commit)
 - [`file-drop-dir`](#file-drop-dir)
+- [`file-find`](#file-find)
 - [`file-hash`](#file-hash)
 - [`file-list`](#file-list)
 - [`file-mkdir`](#file-mkdir)
@@ -1712,6 +1713,29 @@ Make a private folder on this machine for files dropped on a pane, and answer it
 
 ```json
 {"id":1,"verb":"file-drop-dir","params":{"bytes":1048576}}
+```
+
+### `file-find`
+
+Find files under a folder on this machine: by name, the ones that changed last, or the ones that git says changed. It looks for at most two seconds and at 200000 names. It leaves out .git, node_modules and, unless hidden is set, every name that starts with a dot. It follows no links. Over a link, an entry in the read deny list is left out and not named.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `dir` | string |  |  | The folder. An absolute path, or one that starts with ~. Omit for the home folder. |
+| `query` | string |  |  | Words that the path under the folder must hold, in any order and any case. |
+| `what` | string |  | `name` | name finds files and folders by query, the best match first. recent finds files, the newest first. changed finds what git status names under the folder. One of `name`, `recent` or `changed`. |
+| `limit` | int |  | `200` | At most this many entries, up to 1000. |
+| `hidden` | bool |  |  | Look also at names that start with a dot. changed names them always. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `dir` | string | The folder, made absolute. |
+| `entries` | []object | What file-list gives for an entry, with rel (the path under the folder, slash separated) and, for changed, git: modified, added, deleted, renamed or untracked. |
+| `capped` | bool | The search stopped at a limit, so there can be more. |
+| `git` | bool | The folder is in a git repository. |
+
+```json
+{"id":1,"verb":"file-find","params":{"dir":"~/src/web","query":"token test"}}
 ```
 
 ### `file-hash`
