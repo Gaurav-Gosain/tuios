@@ -214,19 +214,64 @@ func JoinResult(call Entry, result *Entry) Entry {
 		}
 	}
 	if ToolAction(call.Tool, false) == ActionHelper {
-		h := Helper{}
-		if call.Helper != nil {
-			h = *call.Helper
-		}
-		if result.Helper != nil {
-			u := result.Helper
-			h.Name, h.ID, h.State = cmp.Or(u.Name, h.Name), cmp.Or(u.ID, h.ID), cmp.Or(u.State, h.State)
-			h.LastStep, h.Steps, h.DurationMS = cmp.Or(u.LastStep, h.LastStep), max(h.Steps, u.Steps), cmp.Or(u.DurationMS, h.DurationMS)
-		}
+		h := mergeHelper(call.Helper, result.Helper)
 		if h.DurationMS == 0 && call.At > 0 && result.At > call.At && (h.State == "completed" || h.State == "failed" || h.State == "errored") {
 			h.DurationMS = result.At - call.At
 		}
-		call.Helper = &h
+		call.Helper = h
 	}
 	return call
+}
+
+// HelperLog joins a helper's updates to its original call. A later wait can
+// have its own tool ID while still naming the same helper.
+type HelperLog struct {
+	owner  map[string]string
+	latest map[string]Entry
+}
+
+// Record takes one entry in transcript order and returns the affected call ID.
+func (log *HelperLog) Record(e *Entry) string {
+	if e.Helper == nil || (e.Kind != KindHelper && e.Kind != KindToolResult) {
+		return ""
+	}
+	if log.owner == nil {
+		log.owner = map[string]string{}
+		log.latest = map[string]Entry{}
+	}
+	key := e.ToolID
+	if id := e.Helper.ID; id != "" {
+		if call := log.owner[id]; call != "" {
+			key = call
+		} else if key != "" {
+			log.owner[id] = key
+		}
+	}
+	if key == "" {
+		return ""
+	}
+	prev := log.latest[key]
+	merged := mergeHelper(prev.Helper, e.Helper)
+	log.latest[key] = Entry{ID: e.ID, Kind: KindHelper, Helper: merged, At: e.At}
+	return key
+}
+
+// Apply adds the latest recorded state to a helper call.
+func (log *HelperLog) Apply(call Entry) Entry {
+	if progress, ok := log.latest[call.ToolID]; ok {
+		return JoinResult(call, &progress)
+	}
+	return call
+}
+
+func mergeHelper(base, update *Helper) *Helper {
+	h := Helper{}
+	if base != nil {
+		h = *base
+	}
+	if u := update; u != nil {
+		h.Name, h.ID, h.State = cmp.Or(u.Name, h.Name), cmp.Or(u.ID, h.ID), cmp.Or(u.State, h.State)
+		h.LastStep, h.Steps, h.DurationMS = cmp.Or(u.LastStep, h.LastStep), max(h.Steps, u.Steps), cmp.Or(u.DurationMS, h.DurationMS)
+	}
+	return &h
 }

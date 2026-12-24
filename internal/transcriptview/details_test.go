@@ -87,3 +87,18 @@ func TestQuestionAndHelper(t *testing.T) {
 		t.Fatalf("helper: %+v", h)
 	}
 }
+
+func TestCodexWaitUpdatesSpawn(t *testing.T) {
+	es := readExample(t, FormatCodex, `{"type":"response_item","timestamp":"2026-11-01T00:00:00Z","payload":{"type":"function_call","call_id":"spawn","name":"spawn_agent","arguments":{"message":"Read notes"}}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"spawn","output":"{\"agent_id\":\"abc\",\"nickname\":\"Pat\"}"}}
+{"type":"response_item","payload":{"type":"function_call","call_id":"wait","name":"wait_agent","arguments":{"ids":["abc"]}}}
+{"type":"response_item","timestamp":"2026-11-01T00:00:30Z","payload":{"type":"function_call_output","call_id":"wait","output":"{\"status\":{\"abc\":{\"completed\":\"Done\"}},\"timed_out\":false}"}}`)
+	var log HelperLog
+	for i := range es {
+		log.Record(&es[i])
+	}
+	h := log.Apply(es[0]).Helper
+	if h == nil || h.Name != "Pat" || h.State != "completed" || h.LastStep != "Done" || h.DurationMS != 30000 {
+		t.Fatalf("helper %+v", h)
+	}
+}

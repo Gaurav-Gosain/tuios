@@ -87,7 +87,7 @@ type Conversation struct {
 	results       map[string]int
 	calls         map[string][]string
 	images        map[string][]int
-	updates       map[string][]int
+	helpers       transcriptview.HelperLog
 	lastTodos     string
 	dirty         map[string]bool
 	revision      uint64
@@ -126,7 +126,7 @@ func (c *Conversation) Take(p Page) int {
 			old := c.Entries[i]
 			resultsOnly = resultsOnly && old.Diff == nil
 			c.invalidate(&old)
-			if old.ToolID != e.ToolID || old.Kind != e.Kind || old.Image != nil || old.Helper != nil {
+			if old.ToolID != e.ToolID || old.Kind != e.Kind || old.Image != nil || old.Helper != nil || e.Helper != nil {
 				reindex = true
 			}
 			c.Entries[i] = e
@@ -218,7 +218,7 @@ func (c *Conversation) index() {
 	c.results = map[string]int{}
 	c.calls = map[string][]string{}
 	c.images = map[string][]int{}
-	c.updates = map[string][]int{}
+	c.helpers = transcriptview.HelperLog{}
 	c.lastTodos = ""
 	for i := range c.Entries {
 		c.at[c.Entries[i].ID] = i
@@ -240,6 +240,11 @@ func (c *Conversation) register(i int) {
 			e.ToolID = prev.ToolID
 		}
 	}
+	if owner := c.helpers.Record(e); owner != "" {
+		for _, id := range c.calls[owner] {
+			c.dirty[c.keys[id]] = true
+		}
+	}
 	if e.ToolID == "" {
 		return
 	}
@@ -248,8 +253,6 @@ func (c *Conversation) register(i int) {
 		c.calls[e.ToolID] = append(c.calls[e.ToolID], e.ID)
 	case e.Kind == transcriptview.KindToolResult:
 		c.results[e.ToolID] = i
-	case e.Kind == transcriptview.KindHelper:
-		c.updates[e.ToolID] = append(c.updates[e.ToolID], i)
 	case e.Image != nil && e.Role == transcriptview.RoleTool:
 		c.images[e.ToolID] = append(c.images[e.ToolID], i)
 	}
@@ -407,10 +410,7 @@ func (c *Conversation) step(e Entry) Step {
 	if i, ok := c.results[e.ToolID]; ok {
 		result = new(c.Entries[i])
 	}
-	for _, i := range c.updates[e.ToolID] {
-		e = transcriptview.JoinResult(e, &c.Entries[i])
-	}
-	s := Step{Entry: transcriptview.JoinResult(e, result), Result: result}
+	s := Step{Entry: c.helpers.Apply(transcriptview.JoinResult(e, result)), Result: result}
 	for _, i := range c.images[e.ToolID] {
 		s.Images = append(s.Images, c.Entries[i])
 	}

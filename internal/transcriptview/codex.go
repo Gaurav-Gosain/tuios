@@ -109,7 +109,16 @@ func codexItem(it jobj, marks bool) []Entry {
 		}
 		return e
 	case "function_call_output", "custom_tool_call_output":
-		return appendPictures([]Entry{codexOutput(it.str("call_id"), it["output"])}, it.str("call_id"), it.list("output"))
+		id := it.str("call_id")
+		result := codexOutput(id, it["output"])
+		out := appendPictures([]Entry{result}, id, it.list("output"))
+		if strings.Contains(result.raw.text, `"timed_out"`) {
+			o, _ := parseObj([]byte(result.raw.text))
+			if statuses := o.obj("status"); len(statuses) > 0 && o["timed_out"] != nil {
+				out = append(out, codexHelpers(jobj{"call_id": id, "statuses": map[string]any(statuses)})...)
+			}
+		}
+		return out
 	}
 	return nil
 }
@@ -289,7 +298,7 @@ func codexHelpers(it jobj) []Entry {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
-	for _, id := range ids {
+	for _, id := range ids[:min(len(ids), 32)] {
 		add(id, "", statuses[id])
 	}
 	return out
