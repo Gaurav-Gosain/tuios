@@ -138,13 +138,16 @@ type TaskState struct {
 }
 
 // TaskFrom is the caller that added a card: its pane, whether an agent runs
-// there, the depth of a pane that it opens, the most it may give one, and the
-// permission mode that holds it (Limit), nil when no mode does.
+// there, the depth of a pane that it opens, and the most it may give one.
+// Grants falls when the caller loses grants, and never rises. Under is what
+// else holds it down. The daemon changes both (rights_settle.go). Limit is the
+// permission mode that holds the caller, nil when no mode does.
 type TaskFrom struct {
 	Window string      `json:"window,omitempty"`
 	Agent  bool        `json:"agent,omitempty"`
 	Depth  int         `json:"depth,omitempty"`
 	Grants []string    `json:"grants,omitempty"`
+	Under  *HeldUnder  `json:"under,omitempty"`
 	Limit  *AgentStart `json:"limit,omitempty"`
 }
 

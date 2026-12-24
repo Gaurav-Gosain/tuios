@@ -2,7 +2,6 @@ package session
 
 import (
 	"slices"
-	"sync/atomic"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
@@ -32,29 +31,6 @@ func (r paneRules) rights(b birthAsk) bornRights {
 		}
 	}
 	return bornRights{want}
-}
-
-type paneParent struct {
-	window string
-	held   *atomic.Pointer[Grants]
-}
-
-func (t *paneGrantTable) parent(window string) paneParent {
-	return paneParent{window, t.held(window)}
-}
-
-func (t *paneGrantTable) mostOf(parents []paneParent) (caps []Grants) {
-	for _, p := range parents {
-		if p.held == nil {
-			continue
-		}
-		most := t.defaults()
-		if g := p.held.Load(); g != nil {
-			most = *g
-		}
-		caps = append(caps, most)
-	}
-	return caps
 }
 
 func linkMost(p config.LinkPolicy) Grants {
@@ -100,7 +76,8 @@ func (d *Daemon) bearAgain(sess *Session, w WindowState) func(ptyID, dir string)
 		defer d.birthMu.Unlock()
 		table := d.manager.grants
 		sess.stateMu.RLock()
-		if now, ok := findWindowState(sess.state, w.ID); ok {
+		now, live := findWindowState(sess.state, w.ID)
+		if live {
 			w = now
 		}
 		sess.stateMu.RUnlock()
@@ -109,30 +86,26 @@ func (d *Daemon) bearAgain(sess *Session, w WindowState) func(ptyID, dir string)
 			ask.asked = e.grants
 		}
 		if w.GrantsBy != grantsByPerson {
-			var parents []paneParent
-			for _, id := range parentsOf(w, d.creatorOf(w.ID)) {
-				parents = append(parents, table.parent(id))
-			}
-			ask.caps = table.mostOf(parents)
+			ask.caps = d.capsOver(d.windowStanding(sess, &w))
 		}
 		table.add(w.ID, ptyID, sess.Name(), table.rules().rights(ask))
+		if live {
+			d.settleLocked()
+		}
 		return nil
 	}
 }
 
-func (d *Daemon) clampRestored(sess *Session, windows []WindowState) {
+func (d *Daemon) settleRestored(sess *Session, saved, kept []WindowState) {
 	d.birthMu.Lock()
 	defer d.birthMu.Unlock()
-	bounds := map[string]Grants{}
-	for _, w := range windows {
-		if w.Host != "" {
-			continue
+	for i := range saved {
+		if w := &saved[i]; w.Host == "" && !hasWindow(kept, w.ID) {
+			if d.standings == nil {
+				d.standings = map[string]*standing{}
+			}
+			d.standings[w.ID] = d.windowStanding(sess, w)
 		}
-		held, explicit := d.manager.grants.base(w.ID)
-		if was := savedGrants(w.Grants); explicit && (was == nil || *was != held) {
-			sess.saveCutGrants(w.ID, held)
-		}
-		bounds[w.ID] = held
 	}
-	d.clampChildrenLocked(bounds)
+	d.settleLocked()
 }

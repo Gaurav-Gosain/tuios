@@ -359,7 +359,7 @@ func TestAPlaceForWorktreesFromTheFileWaits(t *testing.T) {
 func TestASlowBirthHoldsUpNoPerson(t *testing.T) {
 	d, sp, _, _ := birthFixture(t)
 	d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
-	d.births.begin("slow", "")
+	d.births.begin("slow")
 	defer d.births.end("slow")
 	result(t, callP(dialVerb(t, sp), t, "list-sessions", nil))
 	start := time.Now()
@@ -386,7 +386,7 @@ func TestASlowBirthHoldsUpNoPerson(t *testing.T) {
 		}
 	}
 	d.births.end("slow")
-	d.births.begin("half", "")
+	d.births.begin("half")
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, "half" })
 	if call(sp) == nil {
 		t.Error("a pane that is not in its session yet got an answer")
@@ -399,8 +399,8 @@ func TestASlowBirthHoldsUpNoPerson(t *testing.T) {
 }
 
 // TestLessForAPaneIsLessForItsChildren: a pane loses grants. The panes that it
-// started, and the ones that they started, hold no more than it does. What the
-// person gave a pane stays.
+// started, and the ones that they started, hold no more than it does. A pane
+// that the person set to less than its opener held follows too.
 func TestLessForAPaneIsLessForItsChildren(t *testing.T) {
 	d, _, worker, _ := birthFixture(t)
 	open := func(from string) string {
@@ -428,7 +428,7 @@ func TestLessForAPaneIsLessForItsChildren(t *testing.T) {
 	for name, c := range map[string]struct {
 		id   string
 		want Grants
-	}{"child": {child, GrantRead}, "grandchild": {grandchild, GrantRead}, "set by the person": {given, GrantRead | GrantWrite}, "below that": {below, GrantRead | GrantWrite}} {
+	}{"child": {child, GrantRead}, "grandchild": {grandchild, GrantRead}, "set by the person": {given, GrantRead}, "below that": {below, GrantRead}} {
 		held, _ := d.manager.grants.effective(c.id)
 		if held != c.want || !slices.Equal(windows[c.id].Grants, c.want.Names()) {
 			t.Errorf("%s holds %s and saves %v, want %s", name, held, windows[c.id].Grants, c.want)

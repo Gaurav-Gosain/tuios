@@ -123,6 +123,7 @@ func TestALimitedAgentMailsItsLead(t *testing.T) {
 	d.manager.GetSession("b").setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}})
 	limits := agentChildGrants
 	d.manager.grants.set(worker, &limits)
+	d.manager.GetSession("b").saveGrants(worker, &limits, "", false)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, worker })
 	c := dialVerb(t, sp)
 	send := func(params map[string]any) map[string]any {
@@ -188,7 +189,7 @@ func TestAWorkerOpensAPaneThatIsHeldLikeItself(t *testing.T) {
 	ref := PaneRef{Session: "a", Window: lead}
 	sess.setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}, chainDepth: 1})
 	d.manager.grants.set(worker, &limits)
-	sess.saveGrants(worker, &limits, "")
+	sess.saveGrants(worker, &limits, "", false)
 	d.access.mu.Lock()
 	d.access.records = append(d.access.records, &accessRecord{ID: "extra", State: AccessAllowed, Kind: AccessPane, Access: "files", Scope: AccessAlways, Window: worker})
 	d.setExtraLocked(worker)
@@ -257,6 +258,7 @@ func TestEveryRefusalNamesTheSourceOfTheGrants(t *testing.T) {
 	d.manager.GetSession("b").setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}})
 	limits := agentChildGrants
 	d.manager.grants.set(worker, &limits)
+	d.manager.GetSession("b").saveGrants(worker, &limits, "", false)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, worker })
 	c := dialVerb(t, sp)
 	for verb, p := range map[string]map[string]any{

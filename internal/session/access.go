@@ -793,22 +793,27 @@ func (d *Daemon) resetGrants(window string) {
 }
 
 func (d *Daemon) setGrantsLocked(sess *Session, window string, g *Grants, by string) bool {
-	was, _ := d.manager.grants.base(window)
 	if !d.manager.grants.set(window, g) {
 		return false
 	}
-	sess.saveGrants(window, g, by)
-	if now, _ := d.manager.grants.base(window); !now.Covers(was) {
-		d.clampChildrenLocked(map[string]Grants{window: now})
+	follows := false
+	if w, ok := findWindowState(sess.GetState(), window); ok && by == grantsByPerson {
+		now, _ := d.manager.grants.base(window)
+		follows = !slices.ContainsFunc(d.capsOver(d.windowStanding(sess, &w)), func(most Grants) bool { return !most.Covers(now) })
 	}
+	sess.saveGrants(window, g, by, follows)
+	d.settleLocked()
 	return true
 }
 
-func (s *Session) saveGrants(window string, g *Grants, by string) {
+func (s *Session) saveGrants(window string, g *Grants, by string, follows bool) {
 	_ = s.mutateState(func(st *SessionState) error {
 		for i := range st.Windows {
 			if st.Windows[i].ID == window {
 				st.Windows[i].Grants, st.Windows[i].LostGrants, st.Windows[i].GrantsBy = grantNamesPtr(g), nil, by
+				under := st.Windows[i].Under.value()
+				under.Follows = follows
+				st.Windows[i].Under = under.saved()
 			}
 		}
 		return nil

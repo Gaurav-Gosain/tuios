@@ -288,7 +288,12 @@ func (d *Daemon) verbAddTask(cs *connState, params json.RawMessage) (any, *verbE
 	if verr != nil {
 		return nil, verr
 	}
-	from := d.taskFromOf(cs, caller.by)
+	opener := &paneOpener{person: true}
+	if caller.by != queueByHuman {
+		opener = d.openerOf(cs)
+	}
+	d.birthMu.Lock()
+	from := d.taskFromLocked(opener)
 	var row TaskRow
 	err := sess.mutateState(func(st *SessionState) error {
 		if len(st.Tasks) >= taskMaxCards {
@@ -319,6 +324,10 @@ func (d *Daemon) verbAddTask(cs *connState, params json.RawMessage) (any, *verbE
 		d.taskEvent(sess, EventTaskChanged, TaskActionAdded, "", "", row)
 		return nil
 	})
+	if from != nil && err == nil {
+		d.settleLocked()
+	}
+	d.birthMu.Unlock()
 	if verr != nil {
 		return nil, verr
 	}

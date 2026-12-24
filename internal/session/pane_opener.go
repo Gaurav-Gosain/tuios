@@ -14,22 +14,22 @@ import (
 )
 
 type paneOpener struct {
-	startedBy  *PaneRef
-	link       *AgentLink
-	linkLead   *LinkLead
-	depth      int
-	creator    string
-	openedBy   string
-	agent      bool
-	person     bool
-	vouched    bool
-	auth       *paneAuth
-	grants     *atomic.Pointer[Grants]
-	parents    []paneParent
-	most       *Grants
-	linkAllows func() Grants
-	limit      *AgentStart
-	holds      *childLimit
+	startedBy *PaneRef
+	link      *AgentLink
+	linkLead  *LinkLead
+	depth     int
+	creator   string
+	openedBy  string
+	agent     bool
+	person    bool
+	vouched   bool
+	auth      *paneAuth
+	grants    *atomic.Pointer[Grants]
+	parents   []string
+	card      string
+	under     HeldUnder
+	limit     *AgentStart
+	holds     *childLimit
 }
 
 func (d *Daemon) openerOf(cs *connState) *paneOpener {
@@ -41,14 +41,15 @@ func (d *Daemon) openerOf(cs *connState) *paneOpener {
 		o.limit, o.holds = cs.startLimit, cs.startHolds
 	}
 	if f := cs.taskFrom; f != nil {
-		o.person, o.agent, o.depth, o.openedBy, o.most = false, f.Agent, f.Depth, f.Window, new(f.most())
-		o.parents = []paneParent{d.manager.grants.parent(f.Window)}
+		o.person, o.agent, o.depth, o.openedBy, o.card = false, f.Agent, f.Depth, f.Window, cs.taskCard
+		o.parents, o.under = []string{f.Window}, f.Under.value()
+		o.under.join(HeldUnder{Most: append([]string{}, f.Grants...)})
 		return o
 	}
 	o.person = !cs.viaLink && !cs.paneOnly && !d.connFromPane(cs)
 	if cs.viaLink {
 		o.vouched = cs.linkHuman
-		o.linkAllows = func() Grants { return linkMost(d.linkPolicy(cs)) }
+		o.under.Links = []OverLink{cs.overLink()}
 	}
 	if l, agent := cs.linkCaller(); agent {
 		o.linkLead, o.depth, o.agent = &l, 1, true
@@ -60,7 +61,7 @@ func (d *Daemon) openerOf(cs *connState) *paneOpener {
 	o.agent, o.person = o.agent || d.callerActsAsAgent(cs), false
 	o.creator, o.auth, o.grants = pa.window, pa, d.manager.grants.held(pa.window)
 	if pa.inPane() && !pa.hosted {
-		o.openedBy, o.parents = pa.window, []paneParent{d.manager.grants.parent(pa.window)}
+		o.openedBy, o.parents = pa.window, []string{pa.window}
 	}
 	if l, from, ok := d.callerLimit(cs, pa); ok && cs.startHolds == nil {
 		o.limit = &l
@@ -80,8 +81,8 @@ func (d *Daemon) openerUnder(o *paneOpener, p *agentParent) *paneOpener {
 	}
 	child, ref, link := *o, p.ref, p.link
 	child.startedBy, child.link, child.linkLead, child.depth = &ref, &link, nil, max(o.depth, p.chainDepth)
-	if !slices.ContainsFunc(o.parents, func(up paneParent) bool { return up.window == ref.Window }) {
-		child.parents = append(slices.Clone(o.parents), d.manager.grants.parent(ref.Window))
+	if !slices.Contains(o.parents, ref.Window) {
+		child.parents = append(slices.Clone(o.parents), ref.Window)
 	}
 	return &child
 }
@@ -152,28 +153,39 @@ func (d *Daemon) depthLimit(depth int, verb string) *verbError {
 	})
 }
 
-func (o *paneOpener) caps(rules paneRules, pa *paneAuth, link *Grants) (caps []Grants) {
+func (o *paneOpener) caps(rules paneRules, pa *paneAuth) []Grants {
 	switch {
-	case o.most != nil:
-		caps = append(caps, *o.most)
+	case o.card != "", o.person, o.vouched:
+		return nil
 	case pa != nil:
-		caps = append(caps, pa.own())
-	case o.person, o.vouched:
+		return []Grants{pa.own()}
 	case o.agent:
-		caps = append(caps, rules.child)
-	default:
-		caps = append(caps, rules.pane)
+		return []Grants{rules.child}
 	}
-	if link != nil {
-		caps = append(caps, *link)
+	return []Grants{rules.pane}
+}
+
+func (d *Daemon) beginBirth(o *paneOpener, window string) {
+	d.birthMu.Lock()
+	defer d.birthMu.Unlock()
+	n := &standing{window: window, parents: o.parents, under: o.under, held: d.manager.grants.defaults()}
+	if was := d.standings[window]; was != nil {
+		n.under.join(was.under)
 	}
-	return caps
+	if c := d.standings[o.card]; c != nil {
+		n.under.join(c.under)
+		n.under.join(HeldUnder{Most: grantNamesPtr(&c.held)})
+	}
+	if d.standings == nil {
+		d.standings = map[string]*standing{}
+	}
+	d.standings[window] = n
+	d.births.begin(window)
 }
 
 type birthPlace struct {
 	dir, folder string
 	extra       Grants
-	link        *Grants
 }
 
 func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, ptyID string, at birthPlace) error {
@@ -192,25 +204,22 @@ func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, 
 	if limited && at.dir != "" && (at.folder == "" || !pathUnder(at.dir, at.folder)) {
 		return d.outsideFolder(pa, opts.verb, at.dir, at.folder)
 	}
-	rules, above := table.rules(), table.mostOf(o.parents)
+	rules, born := table.rules(), d.standings[opts.id]
+	above := d.capsOver(born)
 	ask := birthAsk{asked: opts.Grants, agent: opts.startsAgent, byAgent: o.agent}
 	if e, ok := table.lookup(opts.id); ok && e.grants != nil {
 		ask.asked = e.grants
 	}
-	ask.caps = o.caps(rules, pa, at.link)
-	parents := make([]string, 0, len(o.parents))
+	ask.caps = o.caps(rules, pa)
 	if o.person && ask.asked != nil && slices.ContainsFunc(above, func(g Grants) bool { return !g.Covers(*ask.asked) }) {
-		opts.grantsBy = grantsByPerson
+		opts.grantsBy, born.person = grantsByPerson, true
 	} else {
 		ask.caps = append(ask.caps, above...)
-		for _, p := range o.parents {
-			parents = append(parents, p.window)
-		}
 	}
-	born := rules.rights(ask)
-	opts.Grants = born.held
-	d.births.begin(opts.id, parents...)
-	table.add(opts.id, ptyID, sess.Name(), born)
+	rights := rules.rights(ask)
+	opts.Grants, opts.under = rights.held, born.under.saved()
+	table.add(opts.id, ptyID, sess.Name(), rights)
+	born.held, born.explicit = table.base(opts.id)
 	return nil
 }
 
@@ -239,30 +248,26 @@ func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions
 	}
 	opts.bear = func(opts *NewWindowOptions, ptyID, dir string) error {
 		at := birthPlace{extra: d.openerExtra(o)}
-		if o.linkAllows != nil {
-			at.link = new(o.linkAllows())
-		}
 		if placed && dir != "" {
 			at.dir, at.folder = realPath(dir), d.paneFolder(o.auth)
 		}
 		return d.bearPane(o, sess, opts, ptyID, at)
 	}
-	defer d.births.end(opts.id)
 	if o.creator != "" {
 		d.paneCreators.Store(opts.id, o.creator)
 	}
+	d.beginBirth(o, opts.id)
+	defer d.births.end(opts.id)
 	win, err := sess.AddDaemonWindowWith(opts, onExit)
 	if err != nil {
 		d.paneCreators.Delete(opts.id)
 		return win, err
 	}
 	if opts.Host == "" {
-		d.birthMu.Lock()
-		if held, explicit := d.manager.grants.base(opts.id); explicit && !slices.Equal(win.Grants, grantNamesPtr(&held)) {
-			sess.saveCutGrants(opts.id, held)
-			win.Grants, win.GrantsBy = grantNamesPtr(&held), grantsByOpener
+		d.settle()
+		if now, ok := findWindowState(sess.GetState(), opts.id); ok {
+			win = now
 		}
-		d.birthMu.Unlock()
 	}
 	if o.linkLead != nil && o.linkLead.Stated {
 		d.askLinkLead(*o.linkLead)
@@ -276,13 +281,10 @@ func (d *Daemon) startBarePTY(cs *connState, sess *Session, window string, width
 		return nil, errBarePTY
 	}
 	opts := NewWindowOptions{id: window, verb: "create-pty", Grants: sess.recordedGrants(window)}
+	d.beginBirth(o, window)
 	defer d.births.end(window)
 	return sess.createPTY(width, height, ptySpawn{windowID: window, onExit: onExit, bear: func(ptyID, _ string) error {
-		at := birthPlace{}
-		if o.linkAllows != nil {
-			at.link = new(o.linkAllows())
-		}
-		return d.bearPane(o, sess, &opts, ptyID, at)
+		return d.bearPane(o, sess, &opts, ptyID, birthPlace{})
 	}})
 }
 
@@ -291,7 +293,6 @@ var errBarePTY = errors.New("a pane cannot start a process that has no window. U
 const birthWait = 2 * time.Second
 
 type paneBirth struct {
-	by   []string
 	done chan struct{}
 	late bool
 }
@@ -301,13 +302,13 @@ type paneBirths struct {
 	open map[string]*paneBirth
 }
 
-func (b *paneBirths) begin(window string, by ...string) {
+func (b *paneBirths) begin(window string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.open == nil {
 		b.open = make(map[string]*paneBirth)
 	}
-	b.open[window] = &paneBirth{by: by, done: make(chan struct{})}
+	b.open[window] = &paneBirth{done: make(chan struct{})}
 }
 
 func (b *paneBirths) end(window string) {
@@ -319,14 +320,10 @@ func (b *paneBirths) end(window string) {
 	}
 }
 
-func (b *paneBirths) openers() map[string][]string {
+func (b *paneBirths) has(window string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	by := make(map[string][]string, len(b.open))
-	for id, birth := range b.open {
-		by[id] = birth.by
-	}
-	return by
+	return b.open[window] != nil
 }
 
 func (b *paneBirths) wait() (known bool) {
@@ -366,6 +363,5 @@ func (d *Daemon) inUnknownPane(cs *connState) bool {
 	if window == "" {
 		return d.connFromPane(cs)
 	}
-	_, starts := d.births.openers()[window]
-	return starts
+	return d.births.has(window)
 }

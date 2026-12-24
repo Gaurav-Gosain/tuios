@@ -4,6 +4,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // StateFingerprint reduces a session state to a 64-bit value that changes when
@@ -236,6 +237,16 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.str(l.News)
 		}
 		h.str(w.OpenedBy)
+		h.flag(w.Under != nil)
+		if u := w.Under; u != nil {
+			h.str(strings.Join(u.Panes, " "))
+			h.str(strings.Join(u.Most, " "))
+			for _, l := range u.Links {
+				h.str(l.Machine)
+				h.str(l.Pair)
+				h.str(strings.Join(l.Gives, " "))
+			}
+		}
 		h.flag(w.LinkLead != nil)
 		if l := w.LinkLead; l != nil {
 			h.str(l.Machine)

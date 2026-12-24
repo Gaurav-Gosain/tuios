@@ -443,9 +443,7 @@ func (d *Daemon) confirmMachine(request, answer, shown, by string, yes bool, pol
 	}
 	a := d.answerAccessLocked(r, answer, shown, by, nil)
 	if yes && !a.applied {
-		d.linkPolicies.Store(table)
-		d.linkTableNames.Store(names)
-		d.rightsChanged()
+		d.putLinkPolicies(table, names)
 	}
 	return a
 }

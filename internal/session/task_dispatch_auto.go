@@ -315,7 +315,8 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 		return
 	}
 	conn := autoConn(limit, holds)
-	conn.taskFrom = c.from
+	card := cardStanding(c.sess, c.id)
+	conn.taskFrom, conn.taskCard = c.from, card
 	call := func(verb string, params map[string]any) (map[string]any, *verbError) {
 		var raw []byte
 		var err error
@@ -393,7 +394,7 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 	}
 	if place.Host != "" {
 		params["task_host"] = place.TaskHost
-		if held := d.autoRights(c.from); held != nil {
+		if held := d.autoRights(c.from, card); held != nil {
 			params["grants"] = held
 		}
 	}

@@ -138,8 +138,15 @@ func (d *Daemon) storeLinkPolicies(policies, file map[string]config.HostConfig) 
 			names[strings.ToLower(k)] = h.Pair
 		}
 	}
-	d.linkTableNames.Store(&names)
-	d.linkPolicies.Store(&t)
+	d.putLinkPolicies(&t, &names)
+}
+
+func (d *Daemon) putLinkPolicies(policies *linkPolicyTable, names *map[string]string) {
+	d.birthMu.Lock()
+	defer d.birthMu.Unlock()
+	d.linkTableNames.Store(names)
+	d.linkPolicies.Store(policies)
+	d.settleLocked()
 	d.rightsChanged()
 	d.dropGivenLines()
 }
@@ -162,18 +169,21 @@ func (d *Daemon) pinnedRefusal(cs *connState) (string, pinRefusal) {
 	if !pinned || peer == "" {
 		return "", pinOK
 	}
+	return peer, d.pinCheck(peer, func(want string) bool { return subtle.ConstantTimeCompare([]byte(want), []byte(pair)) == 1 })
+}
+
+func (d *Daemon) pinCheck(peer string, same func(pair string) bool) pinRefusal {
 	t := d.linkTableNames.Load()
 	if t == nil {
-		return peer, pinNoTable
+		return pinNoTable
 	}
-	want, ok := (*t)[strings.ToLower(peer)]
-	if !ok {
-		return peer, pinNoTable
+	switch want, ok := (*t)[strings.ToLower(peer)]; {
+	case !ok:
+		return pinNoTable
+	case !same(want):
+		return pinOtherPairing
 	}
-	if subtle.ConstantTimeCompare([]byte(want), []byte(pair)) != 1 {
-		return peer, pinOtherPairing
-	}
-	return peer, pinOK
+	return pinOK
 }
 
 //go:noinline

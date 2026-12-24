@@ -2646,14 +2646,23 @@ This does not apply under `mode = "strict"`, or to grants that the person set.
 tuios reads what the caller holds when the new pane starts, not when the call
 arrives. A caller that lost a grant in between gives only what is left. When a pane
 loses grants, the panes that it opened, the agents that report to it, and the
-ones that they opened, lose them too. Grants that the person gave such a pane
-stay.
+ones that they opened, lose them too. This also goes past a pane that closed:
+what it opened holds no more than that pane held last. A task card follows the
+pane that added it in the same way. When the pane gets grants back, or the
+default gets wider, the panes below it get no more than before.
+
+When the person gives a pane more than the pane above it holds, it keeps
+that. It then does not follow the panes above it.
 
 Over a link, a pane gets no more than the link allows here, also with `grants`
 in the call and under `mode = "open"`. `list` gives `read`. `write` gives
 `write` and `task`. `mail`, `open` and `files` give `mail`, `fan` and
 `files`. All five together give `admin`. A pane that an agent on the other
 machine starts gets no more than an agent here gives its own child.
+When the person allows a link less, or pairs its machine again, each pane that
+was opened over that link is cut to the new policy at once. This includes a pane
+that the person gave more. If the person allows the link more later, those
+panes get nothing back. `set-pane-grants` gives a pane more.
 
 From a pane without `admin`, `start-agent`, `new-worktree` and `fan` take
 only a repository in the folder of that pane, or the repository of its

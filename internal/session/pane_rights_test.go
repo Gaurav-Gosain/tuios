@@ -245,6 +245,7 @@ func TestALinkGivesNoMoreThanItHas(t *testing.T) {
 	d.manager.SetPanePermissions(config.PermissionsConfig{Mode: "open"}.Resolve())
 	d.SetLinkPolicies(map[string]config.HostConfig{"hub": {Allow: []string{config.LinkAllowList, config.LinkAllowOpen}}})
 	most := GrantRead | GrantFan
+	t.Cleanup(func() { windowSpawnedHook = nil })
 	for who, cs := range map[string]*connState{
 		"agent":  {clientID: "far", linkPane: "lead", linkPaneAgent: true},
 		"pane":   {clientID: "far", linkPane: "lead"},
@@ -260,6 +261,15 @@ func TestALinkGivesNoMoreThanItHas(t *testing.T) {
 				b.params["grants"] = []string{"admin"}
 			}
 			var verr *verbError
+			windowSpawnedHook = func(p *PTY) {
+				d.manager.grants.mu.RLock()
+				defer d.manager.grants.mu.RUnlock()
+				for id, e := range d.manager.grants.panes {
+					if e.ptyID == p.ID && (e.grants == nil || !most.Covers(*e.grants)) {
+						t.Errorf("%s by the %s: pane %s starts with %v", verb, who, id, e.grants)
+					}
+				}
+			}
 			made := bornIn(d, func() { _, verr = verbRegistry()[verb].handler(d, cs, []byte(jsonParams(b.params))) })
 			if len(made) == 0 {
 				t.Errorf("%s for the %s made no pane: %v", verb, who, verr)
@@ -374,7 +384,7 @@ func TestEveryParentCounts(t *testing.T) {
 		}
 		holds(name+" lost grants while the session did not run", id, GrantRead)
 		reset()
-		d.manager.GetSession("a").saveGrants(less, nil, "")
+		d.manager.GetSession("a").saveGrants(less, nil, "", false)
 		set(less, "none")
 		holds(name+" has less after the restart", id, 0)
 	}
@@ -412,7 +422,7 @@ func TestACardGivesAnAgentWhatItsWriterHolds(t *testing.T) {
 	person(d)
 	for _, p := range []map[string]any{{"action": "preset", "agent": "claude"}, {"action": "cap", "cap": 8, "machine_cap": 8}, {"action": "mode", "mode": "auto"}} {
 		p["session"] = "a"
-		if _, verr := callHandler(d, "set-task-dispatch", p); verr != nil {
+		if _, verr := callHandler(d, "set-task-dispatch", p); verr != nil && !strings.Contains(verr.Message, "The dispatch change is active") {
 			t.Fatalf("%v: %v", p, verr)
 		}
 	}

@@ -291,7 +291,7 @@ func TestCheckPicturesQueuesNothing(t *testing.T) {
 }
 
 func TestCheckPicturesNeedsFiles(t *testing.T) {
-	d := &Daemon{}
+	d := &Daemon{manager: NewManager()}
 	d.SetLinkPolicies(linkPolicyTable{"phone": {Allow: []string{"write"}}})
 	cs := &connState{viaLink: true, linkPeer: "phone"}
 	if _, err := d.verbQueuePrompt(cs, json.RawMessage(`{"check_images":true}`)); err == nil || err.Code != ErrVerbForbidden {

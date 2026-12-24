@@ -528,6 +528,10 @@ type WindowState struct {
 	// GrantsBy says who set Grants after the pane started: person, or the id of
 	// a pane. Empty is nobody. Daemon-owned like Grants, and saved.
 	GrantsBy string `json:"grants_by,omitempty"`
+	// Under is what else holds the grants of this pane down: the link that it
+	// was started over, and the panes above it that closed. Daemon-owned like
+	// Grants, and saved.
+	Under *HeldUnder `json:"under,omitempty"`
 }
 
 // Delegation is the record of a task one agent handed to a child agent with

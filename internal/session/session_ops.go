@@ -213,6 +213,7 @@ type NewWindowOptions struct {
 	Rail                  string
 	RailWidth, RailHeight int
 	id                    string
+	under                 *HeldUnder
 	stdout                *os.File
 	extraFiles            []*os.File
 	keepOpen              bool
@@ -485,7 +486,7 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		}
 		opts.opener.mark(&win)
 		if opts.Host == "" {
-			win.Grants, win.GrantsBy = grantNamesPtr(opts.Grants), opts.grantsBy
+			win.Grants, win.GrantsBy, win.Under = grantNamesPtr(opts.Grants), opts.grantsBy, opts.under
 			win.AgentLaunch = opts.launch
 			win.AgentStart = opts.agentStart
 			if opts.direct != nil {

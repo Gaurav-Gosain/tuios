@@ -175,17 +175,6 @@ func (t *paneGrantTable) defaults() Grants { return t.rules().pane }
 
 func (t *paneGrantTable) strictDefaults() Grants { return t.rules().unplaced }
 
-func (t *paneGrantTable) onDefault() (panes []string) {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	for id, e := range t.panes {
-		if e.grants == nil {
-			panes = append(panes, id)
-		}
-	}
-	return panes
-}
-
 func (t *paneGrantTable) mayMatter() bool {
 	if t == nil {
 		return false
@@ -1512,6 +1501,9 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 		setBy = caller.window
 	}
 	given := verr == nil && d.setGrantsLocked(sess, w.ID, want, setBy)
+	if given {
+		next, _ = d.manager.grants.base(w.ID)
+	}
 	d.birthMu.Unlock()
 	if verr != nil {
 		return nil, verr

@@ -3744,7 +3744,8 @@ max_depth = 2
   program only gets the grants of the shell.
 - A board in `auto` mode starts an agent for each task card. The agent of a
   card that a pane added is one deeper than that pane. It holds no more grants
-  than the pane did.
+  than the pane holds when the agent starts. For a pane that closed, what it
+  held last counts.
 - `0`, the default, sets no cap. A chain still stops at 8 agents.
 - The daemon reads the value when it starts and when the file changes. A
   higher cap, or no cap, waits for `tuios config apply`.

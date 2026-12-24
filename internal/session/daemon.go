@@ -298,6 +298,8 @@ type Daemon struct {
 	paneCreators   sync.Map
 	birthMu        sync.Mutex
 	births         paneBirths
+	standings      map[string]*standing
+	settleWaits    atomic.Bool
 	ports          portsCache
 	portWatch      portWatch
 	usage          usageCache
@@ -468,6 +470,7 @@ type connState struct {
 	peerEnvOK    bool
 	paneOnly     bool
 	taskFrom     *TaskFrom
+	taskCard     string
 	scope        atomic.Pointer[connScope]
 	paneBound    atomic.Pointer[string]
 	panePlaced   atomic.Pointer[string]
@@ -1122,6 +1125,10 @@ func (d *Daemon) handleSessionEvent(s *Session, sessionID string, ev SessionEven
 		d.paneCreators.Delete(ev.Window)
 		forgetMovedWindow(ev.Window)
 		d.protoTurns.forget(ev.Window)
+		d.settleSoon()
+	}
+	if ev.Type == EventWindowCreated && !d.births.has(ev.Window) {
+		d.settleSoon()
 	}
 	if ev.Type == EventWindowCreated && ev.PTYID != "" {
 		ptyID := ev.PTYID
@@ -1271,6 +1278,7 @@ func (d *Daemon) onSessionRenamed(s *Session, old string) {
 
 func (d *Daemon) onSessionDeleted(s *Session) {
 	d.noteSessionNews(s)
+	d.settleSoon()
 	d.wakes.sessionsChanged()
 	d.agentForgetSession(s.ID)
 	d.displayForgetSession(s.ID)
@@ -1398,6 +1406,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 		d.attention.saveNow()
 		d.readAccess(false)
 	}
+	d.settle()
 	d.reopenAccess()
 	d.dropGivenLines()
 	for _, sess := range d.manager.AllSessions() {

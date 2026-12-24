@@ -11,21 +11,14 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-func (d *Daemon) taskFromOf(cs *connState, by string) *TaskFrom {
-	if by == queueByHuman {
-		return nil
-	}
-	o := d.openerOf(cs)
+func (d *Daemon) taskFromLocked(o *paneOpener) *TaskFrom {
 	if o.person {
 		return nil
 	}
-	var link *Grants
-	if o.linkAllows != nil {
-		link = new(o.linkAllows())
-	}
+	n := &standing{parents: o.parents, under: o.under}
 	rules := d.manager.grants.rules()
-	most := rules.rights(birthAsk{asked: new(GrantAdmin), caps: o.caps(rules, d.openerNow(o, 0), link)})
-	from := &TaskFrom{Window: o.openedBy, Agent: o.agent, Depth: o.depth, Grants: grantNamesPtr(most.held)}
+	most := rules.rights(birthAsk{asked: new(GrantAdmin), caps: append(o.caps(rules, d.openerNow(o, 0)), d.capsOver(n)...)})
+	from := &TaskFrom{Window: o.openedBy, Agent: o.agent, Depth: o.depth, Grants: grantNamesPtr(most.held), Under: o.under.saved()}
 	if o.holds != nil {
 		from.Limit = o.limit
 	}
@@ -46,11 +39,17 @@ func (tk *TaskState) from() *TaskFrom {
 	return tk.From
 }
 
-func (d *Daemon) autoRights(f *TaskFrom) []string {
+func (d *Daemon) autoRights(f *TaskFrom, card string) []string {
 	if f == nil {
 		return nil
 	}
-	return grantNamesPtr(d.manager.grants.rules().rights(birthAsk{agent: true, byAgent: f.Agent, caps: []Grants{f.most()}}).held)
+	d.birthMu.Lock()
+	defer d.birthMu.Unlock()
+	n := d.standings[card]
+	if n == nil {
+		n = &standing{parents: []string{f.Window}, under: f.Under.value(), held: f.most()}
+	}
+	return grantNamesPtr(d.manager.grants.rules().rights(birthAsk{agent: true, byAgent: f.Agent, caps: append(d.capsOver(n), n.held)}).held)
 }
 
 func (d *Daemon) callHostFor(ctx context.Context, f *TaskFrom, host, verb string, params map[string]any, budget time.Duration) (json.RawMessage, error) {
