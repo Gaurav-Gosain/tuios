@@ -1347,7 +1347,11 @@ func (c *TUIClient) WritePTY(ptyID string, data []byte) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.writeInputLocked(ptyID, data)
+	err := c.writeInputLocked(ptyID, data)
+	if err != nil && c.connLost() == nil {
+		go c.handleDisconnect(err)
+	}
+	return err
 }
 
 // ResizePTY resizes a PTY.
@@ -1799,6 +1803,10 @@ func (c *TUIClient) readLoop() {
 		}
 
 		c.handleMessage(msg)
+		if msg.Type == MsgDaemonUpgrading {
+			c.handleDisconnect(errDaemonUpgrading)
+			return
+		}
 	}
 }
 

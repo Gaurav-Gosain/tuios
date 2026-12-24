@@ -9,6 +9,8 @@ import (
 
 const handoffNoticeWait = 500 * time.Millisecond
 
+var errDaemonUpgrading = errors.New("the daemon is being upgraded live")
+
 var errVerbAnswered = errors.New("the call was answered by a live upgrade")
 
 type inflightVerb struct {
@@ -73,7 +75,12 @@ func (d *Daemon) closeClientsForHandoff(version, binary string) {
 		cs.mu.Unlock()
 		wg.Go(func() {
 			if tui {
-				_ = d.sendMessage(cs, MsgDaemonUpgrading, &DaemonUpgradingPayload{Version: version, Binary: binary})
+				if d.sendMessage(cs, MsgDaemonUpgrading, &DaemonUpgradingPayload{Version: version, Binary: binary}) == nil && cs.served != nil {
+					select {
+					case <-cs.served:
+					case <-time.After(handoffNoticeWait):
+					}
+				}
 			}
 			if id, verb, ok := cs.verbCall.take(); ok {
 				_ = d.writeVerbError(cs, id, verb, hintedVerbError(ErrVerbDaemonUpgrading,

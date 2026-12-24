@@ -43,6 +43,21 @@ type DaemonHandshake struct {
 	// Instance names this run of the daemon. It is another after a restart
 	// or a live upgrade, and empty for a daemon from before it was sent.
 	Instance string `json:"instance"`
+	// Upgrade is the live upgrade that started this image, nil for a daemon
+	// that no live upgrade started.
+	Upgrade *DaemonUpgrade `json:"upgrade"`
+}
+
+// DaemonUpgrade is what a daemon says about the live upgrade that started it.
+type DaemonUpgrade struct {
+	// Binary is the path the upgrade ran. Empty from a daemon on another
+	// machine, and from one of before it was sent.
+	Binary string `json:"binary"`
+	// StoppedAt is when the panes stopped, in Unix nanoseconds.
+	StoppedAt int64 `json:"stopped_at"`
+	// Fallback and Recovered say the previous binary runs again.
+	Fallback  bool `json:"fallback"`
+	Recovered bool `json:"recovered"`
 }
 
 // ProtocolMismatchError reports that the running daemon cannot speak the control

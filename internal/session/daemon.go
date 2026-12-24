@@ -78,6 +78,7 @@ type Daemon struct {
 	clients     map[string]*connState
 	clientsMu   sync.RWMutex
 	hostFocusMu sync.Mutex
+	hostRelays  hostRelays
 
 	readBudgetOnce sync.Once
 	personBudget   *memBudget
@@ -350,6 +351,7 @@ type connState struct {
 	features FeatureSet
 	done     chan struct{}
 	doneOnce sync.Once
+	served   chan struct{}
 	sendMu   sendLock
 
 	bcastMu   sync.Mutex
@@ -1723,6 +1725,7 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 		conn:             conn,
 		clientID:         clientID,
 		done:             make(chan struct{}),
+		served:           make(chan struct{}),
 		ptySubscriptions: make(map[string]*ptySubscriber),
 		ptyResume:        make(map[string]int64),
 		viaLink:          viaLink,
@@ -1818,6 +1821,7 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 	}()
 
 	br := bufio.NewReaderSize(conn, connReadBuffer)
+	defer close(cs.served)
 	d.serveConnection(cs, br)
 }
 
