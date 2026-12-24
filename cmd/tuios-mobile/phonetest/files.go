@@ -73,6 +73,19 @@ const tokenPatch = `diff --git a/internal/auth/token.go b/internal/auth/token.go
  }
 `
 
+const legacyPatch = `diff --git a/internal/auth/legacy.go b/internal/auth/legacy.go
+deleted file mode 100644
+--- a/internal/auth/legacy.go
++++ /dev/null
+@@ -1,6 +0,0 @@
+-package auth
+-
+-// Old reports a token of the first version, which had no end time and was checked by the server alone.
+-func Old(t Token) bool {
+-	return t.ExpiresAt.IsZero()
+-}
+`
+
 const readme = `# web
 
 The site and its sign-in.
@@ -141,7 +154,7 @@ func NewFiles() *Files {
 		},
 		Changed: []files.Entry{said(tok, "internal/auth/token.go", "modified"), said(tokTest, "internal/auth/token_test.go", "untracked"),
 			said(Entry(auth+"/legacy.go", 0, 20*time.Minute), "internal/auth/legacy.go", "deleted")},
-		Patch: map[string]string{auth + "/token.go": tokenPatch},
+		Patch: map[string]string{auth + "/token.go": tokenPatch, auth + "/legacy.go": legacyPatch},
 		Views: map[string]files.View{
 			auth + "/token.go":        {Kind: "text", Text: token, Size: 1920, MTime: tok.MTime},
 			web + "/README.md":        {Kind: "text", Text: readme, Size: 6200, MTime: Now.Add(-26 * time.Hour).UnixMilli()},
@@ -304,7 +317,10 @@ func (f *Files) Get(machine, file string, p files.Purpose) (files.Copy, error) {
 }
 
 func (f *Files) Between(from, file, to, dir string) (files.Copy, error) {
-	return files.Copy{}, f.note("between", from, file, to, dir)
+	if err := f.note("between", from, file, to, dir); err != nil {
+		return files.Copy{}, err
+	}
+	return f.add(files.Copy{TransferRow: session.TransferRow{Name: path.Base(file), State: "running", Size: 1000, Src: session.Endpoint{Host: from, Path: file}, Dst: session.Endpoint{Host: to, Path: dir}}, For: files.ToFolder}), nil
 }
 
 func (f *Files) Put(machine, dir string, list []files.Taken) ([]files.Copy, error) {

@@ -1,7 +1,9 @@
 package phone
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -395,7 +397,7 @@ func (a *App) sendMenu(o outgoing) *fileMenu {
 			return
 		}
 		column(s.Gap(8)).Children(func() {
-			txt("Put in a folder", font.Section, tone.Text2).Role(ui.RoleHeading)
+			txt("Or copy "+map[bool]string{true: "it", false: "them"}[len(o.taken) < 2]+" to a folder", font.Section, tone.Text2).Role(ui.RoleHeading)
 			card(func() {
 				first := true
 				for _, mc := range a.snap.Machines {
@@ -462,17 +464,54 @@ func (a *App) give(o outgoing, ag files.Agent, say string) {
 func (a *App) askAgain(o outgoing) { a.later(func() { a.fs.show(a.sendMenu(o)) }) }
 
 func (a *App) place(o outgoing, machine, dir string) {
+	where := "Downloads"
+	if dir != "" {
+		where = folderName(dir)
+	}
 	a.act(machine, func() error {
 		if len(o.taken) > 0 {
 			begun, err := a.Hooks.Files.Put(machine, dir, o.taken)
 			if err != nil && len(begun) == 0 {
 				a.askAgain(o)
+				return err
 			}
+			what := countOf(len(o.taken), "file", "files")
+			if len(o.taken) == 1 {
+				what = o.taken[0].Name
+			}
+			a.offer("Copying "+what+" to "+where+" on "+machine+".", a.takeBack(machine, begun))
 			return err
 		}
-		_, err := a.Hooks.Files.Between(o.machine, o.row.Path, machine, dir)
+		c, err := a.Hooks.Files.Between(o.machine, o.row.Path, machine, dir)
+		if err == nil {
+			a.offer("Copying "+o.row.Name+" to "+where+" on "+machine+".", a.takeBack(machine, []files.Copy{c}))
+		}
 		return err
 	})
+}
+
+func (a *App) takeBack(machine string, begun []files.Copy) func() error {
+	return func() error {
+		defer a.FilesChanged()
+		var errs []error
+		for _, c := range a.Hooks.Files.Copies() {
+			if !slices.ContainsFunc(begun, func(b files.Copy) bool { return b.ID == c.ID }) {
+				continue
+			}
+			var err error
+			if c.Complete() {
+				if _, err = a.Hooks.Files.Trash(machine, cmp.Or(c.Final, c.Target)); err == nil {
+					a.Hooks.Files.Clear(c.ID)
+				}
+			} else if !c.Ended() {
+				err = a.Hooks.Files.Cancel(c.ID)
+			}
+			if err != nil {
+				errs = append(errs, errors.New(files.Explain(machine, err).Text))
+			}
+		}
+		return errors.Join(errs...)
+	}
 }
 
 func (a *App) folderMenu(title, machine string, put func(machine, dir string)) *fileMenu {
@@ -546,8 +585,19 @@ func (a *App) pickFolder(machine, dir string, open func(machine, dir string), he
 			case f.Home != "" && strings.HasPrefix(f.Dir, f.Home+"/"):
 				where = "~" + f.Dir[len(f.Home):]
 			}
+			top := f.Parent == "" || f.Parent == f.Dir
+			if top || f.Dir == f.Home {
+				row().Children(func() {
+					tap("All machines", func() { open("", "") }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingRight(16), s.Radius(22)).Children(func() {
+						Icon("arrow-left", 20, tone.Text2)
+						txt("All machines", font.Name, tone.Text2)
+					})
+				})
+			}
 			row(s.Gap(8)).Children(func() {
-				iconButton("arrow-left", "The folder above", up)
+				if !top {
+					iconButton("arrow-left", "The folder above", up)
+				}
 				column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 					line(name, font.Name, tone.Text)
 					line(machine+", "+where, font.Line, tone.Text2)

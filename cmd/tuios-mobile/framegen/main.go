@@ -385,6 +385,7 @@ func shots() []shot {
 		}, files: func(f *phonetest.Files) { f.Fail = phonetest.ErrAway }, act: files("web")},
 		{name: "file-code", prep: tab(phone.TabMore), act: files("web", "Changed", "token.go")},
 		{name: "file-changes", prep: tab(phone.TabMore), act: files("web", "Changed", "token.go", "Changes")},
+		{name: "file-removed", prep: tab(phone.TabMore), act: files("web", "Changed", "legacy.go")},
 		{name: "file-page", prep: tab(phone.TabMore), act: files("web", "README.md")},
 		{name: "file-picture", prep: tab(phone.TabMore), act: files("web", "login-screen.png")},
 		{name: "file-none", prep: tab(phone.TabMore), act: files("web", "seed.db")},

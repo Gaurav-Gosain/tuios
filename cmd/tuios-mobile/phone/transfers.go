@@ -508,6 +508,10 @@ func (a *App) pauseButton(r *ui.Memo[copyRow]) {
 
 func (a *App) needCard(r copyRow) {
 	fs := a.Hooks.Files
+	first := ui.NewMemo(func() bool {
+		list := a.fs.part(partNeeds)()
+		return len(list) > 0 && list[0].Key == r.Key
+	})
 	card(func() {
 		column(s.Padding(16, 18), s.Gap(12)).Children(func() {
 			column(s.Gap(2)).Children(func() {
@@ -523,39 +527,45 @@ func (a *App) needCard(r copyRow) {
 					txt("Replace removes the file that is there now.", font.Line, tone.Text2)
 				}
 			})
-			row(s.Gap(8), s.Wrap(true)).Children(func() {
-				answer := func(choice string) func() {
-					return func() { a.act(r.Machine, func() error { return fs.Answer(r.IDs, choice) }) }
+			ui.DynamicOn(first.Get, func(first bool) {
+				main := lookPlain
+				if first {
+					main = lookMain
 				}
-				drop := func() {
-					_ = r.each(func(id string) error { fs.Clear(id); return nil })
-					a.FilesChanged()
-				}
-				switch r.Ask {
-				case "conflict":
-					button("Keep both", lookMain, answer("keep-both"))
-					button("Replace", lookPlain, answer("replace"))
-					button("Skip", lookQuiet, answer("skip"))
-					return
-				case "folder":
-					button("Choose a folder", lookMain, func() {
-						a.fs.show(a.folderMenu("Choose a folder", r.Machine, func(machine, dir string) {
-							a.act(machine, func() error { return fs.Elsewhere(r.IDs, machine, dir) })
-						}))
-					})
-				case "tell":
-					button("Send it again", lookMain, func() {
-						for _, c := range fs.Copies() {
-							if c.ID == r.ids()[0] {
-								a.fs.tell(c)
-								a.FilesChanged()
+				row(s.Gap(8), s.Wrap(true)).Children(func() {
+					answer := func(choice string) func() {
+						return func() { a.act(r.Machine, func() error { return fs.Answer(r.IDs, choice) }) }
+					}
+					drop := func() {
+						_ = r.each(func(id string) error { fs.Clear(id); return nil })
+						a.FilesChanged()
+					}
+					switch r.Ask {
+					case "conflict":
+						button("Keep both", main, answer("keep-both"))
+						button("Replace", lookPlain, answer("replace"))
+						button("Skip", lookQuiet, answer("skip"))
+						return
+					case "folder":
+						button("Choose a folder", main, func() {
+							a.fs.show(a.folderMenu("Choose a folder", r.Machine, func(machine, dir string) {
+								a.act(machine, func() error { return fs.Elsewhere(r.IDs, machine, dir) })
+							}))
+						})
+					case "tell":
+						button("Send it again", main, func() {
+							for _, c := range fs.Copies() {
+								if c.ID == r.ids()[0] {
+									a.fs.tell(c)
+									a.FilesChanged()
+								}
 							}
-						}
-					})
-				default:
-					button("Try again", lookMain, func() { a.act(r.Machine, func() error { return r.each(fs.Resume) }) })
-				}
-				button("Remove", lookQuiet, drop)
+						})
+					default:
+						button("Try again", main, func() { a.act(r.Machine, func() error { return r.each(fs.Resume) }) })
+					}
+					button("Remove", lookQuiet, drop)
+				})
 			})
 		})
 	})

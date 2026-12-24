@@ -89,7 +89,6 @@ func (a *App) homePage(title, sub func() string, foot, content func()) {
 			ui.Box().Style(s.Height(8), s.NoShrink(true))
 			a.lostMachines()
 		}, a.awayMachines)
-		column(s.Gap(8), s.MarginTop(8)).Children(a.copyCard)
 		content()
 	})
 }
@@ -113,6 +112,7 @@ func (a *App) homeQuestions(label string) {
 	}, slices.Equal)
 	ui.Show(func() bool { return len(cards.Get()) > 0 }, func() { a.askCards(cards) })
 	a.homeAgents(label, func(b Inbox) []Row { return slices.DeleteFunc(slices.Clone(questions(b)), card) })
+	column(s.Gap(8), s.MarginTop(8)).Children(a.copyCard)
 }
 
 // homeAgents is a group of agents with its label and count. It does not show

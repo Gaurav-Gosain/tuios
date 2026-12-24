@@ -290,3 +290,45 @@ func TestIncomingText(t *testing.T) {
 	r.walk("Send to auth-refresh")
 	r.until("the message", func() bool { return r.queued() == 1 })
 }
+
+// TestCopyToAMachineCanBeUndone: Undo stops a copy that still moves, and puts a
+// finished one in the trash of its machine.
+func TestCopyToAMachineCanBeUndone(t *testing.T) {
+	for _, done := range []bool{false, true} {
+		r := open(t, aTablet)
+		r.walk("More", "Files", "web", "README.md", "Send to an agent", "Downloads on laptop")
+		r.asked("between devbox /home/me/src/web/README.md laptop ")
+		r.shows("Copying README.md to Downloads on laptop.")
+		want := "cancel " + r.f.Copies()[0].ID
+		if done {
+			c := r.f.Copies()[0]
+			c.State, c.Final = "done", "/home/me/Downloads/README.md"
+			r.f.Set([]files.Copy{c})
+			want = "trash laptop /home/me/Downloads/README.md"
+		}
+		r.walk("Undo")
+		r.asked(want)
+		r.shows("Undone.")
+	}
+}
+
+// TestRemovedFileShowsItsLines: a touch on a removed file shows what it had.
+func TestRemovedFileShowsItsLines(t *testing.T) {
+	for _, d := range devices {
+		r := open(t, d)
+		r.walk("More", "Files", "web", "Changed", "legacy.go")
+		r.shows("This file is removed. These are the lines that it had in the last commit.")
+		r.sees("Line 1")
+	}
+}
+
+// TestCopiesComeAfterTheQuestions: an agent waits, a copy does not.
+func TestCopiesComeAfterTheQuestions(t *testing.T) {
+	r := open(t, aPhone)
+	r.f.Set(phonetest.Copying())
+	r.shows("2 copies need you")
+	texts := r.Texts()
+	if card, last := slices.Index(texts, "2 copies need you"), slices.Index(texts, "flaky-tests"); card < last {
+		t.Errorf("the copies are above a question: %q", texts)
+	}
+}

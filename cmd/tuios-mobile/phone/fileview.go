@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -99,8 +100,22 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		} else {
 			a.fileHead(fixed(r.Name), where, func() {})
 		}
-		column(s.Padding(20, margin)).Children(func() {
-			txt("This file is removed. git still has it as it was in the last commit.", font.Body, tone.Text2)
+		side := float32(margin)
+		if beside {
+			side = 20
+		}
+		change := ui.NewAsync(fixed(r.Path), func(context.Context, string) (fileChange, error) { return a.readChange(machine, r.Path), nil })
+		column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Padding(16, side, 28, side), s.Gap(12)).Children(func() {
+			ui.Loading(func() { txt("Asking git what changed", font.Body, tone.Text2) }, func() {
+				ui.DynamicOn(func() string { return change.Get().patch }, func(patch string) {
+					if patch == "" {
+						txt("This file is removed. git still has it as it was in the last commit.", font.Body, tone.Text2)
+						return
+					}
+					txt("This file is removed. These are the lines that it had in the last commit.", font.Line, tone.Text2)
+					a.changesFace(patch)
+				})
+			})
 		})
 		return
 	}
@@ -140,15 +155,26 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		}
 		return where
 	}
+	blind := func() bool {
+		ui.IsPending(func() { got.Get() })
+		v := got.Peek()
+		return v.Kind != "" && v.Kind != "text" && v.picture == nil && v.problem.Text == ""
+	}
 	if beside {
 		row(s.Gap(8), s.MinHeight(64), s.Padding(12, 20, 4, 20), s.NoShrink(true)).Children(func() {
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 				line(r.Name, font.Sheet, tone.Text).Role(ui.RoleHeading)
 				line(func() string { _ = got.Err(); ui.IsPending(func() { got.Get() }); return facts() }, font.Line, tone.Text2)
 			})
-			button("Save to this device", lookPlain, save)
-			button("Share", lookPlain, share)
-			a.arrowButton("Send to an agent", lookMain, send)
+			ui.DynamicOn(blind, func(blind bool) {
+				one, two := lookPlain, lookMain
+				if blind {
+					one, two = two, one
+				}
+				button("Save to this device", one, save)
+				button("Share", lookPlain, share)
+				a.arrowButton("Send to an agent", two, send)
+			})
 			iconButton("ellipsis", "More for "+r.Name, menu)
 		})
 	} else {
@@ -219,10 +245,20 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 	}
 	column(s.Padding(8, margin, 12, margin), s.Gap(8), s.NoShrink(true)).Children(func() {
 		a.copyCard()
-		a.arrowButton("Send to an agent", lookMain, send)
-		row(s.Gap(8)).Children(func() {
-			button("Save to this device", lookPlain, save).Style(s.Grow(1))
-			button("Share", lookPlain, share)
+		ui.DynamicOn(blind, func(blind bool) {
+			if blind {
+				button("Save to this device", lookMain, save)
+			} else {
+				a.arrowButton("Send to an agent", lookMain, send)
+			}
+			row(s.Gap(8)).Children(func() {
+				if blind {
+					a.arrowButton("Send to an agent", lookPlain, send).Style(s.Grow(1))
+				} else {
+					button("Save to this device", lookPlain, save).Style(s.Grow(1))
+				}
+				button("Share", lookPlain, share)
+			})
 		})
 	})
 }
@@ -372,7 +408,31 @@ func (a *App) changesFace(patch string) {
 		noFace("git says that the file changed, and shows no lines of it.")
 		return
 	}
-	d := &editor.DiffState{Layout: editor.DiffUnified, Indicators: editor.DiffClassic, Font: codeFont(), LineHeight: 1.5, Theme: codeTheme()}
+	d := &editor.DiffState{Layout: editor.DiffUnified, Indicators: editor.DiffClassic, Font: codeFont(), LineHeight: 1.5, Theme: codeTheme(), Wrap: true}
+	d.RenderSeparator = func(sep ui.Element, x *editor.DiffSeparator) {
+		if x.Lines > 0 || x.Blank {
+			editor.DefaultSeparator(sep, x)
+			return
+		}
+		sep.Style(s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() { line(hunkWords(x.Header), font.Line, tone.Text2) })
+	}
 	d.SetPatch(list[0])
 	editor.DiffView(d).Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
+}
+
+var hunkHead = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$`)
+
+func hunkWords(header string) string {
+	m := hunkHead.FindStringSubmatch(header)
+	if m == nil {
+		return header
+	}
+	at := m[2]
+	if at == "0" {
+		at = m[1]
+	}
+	if in := strings.TrimRight(m[3], " {"); in != "" {
+		return "Line " + at + ", " + in
+	}
+	return "Line " + at
 }

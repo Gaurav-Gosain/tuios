@@ -180,7 +180,7 @@ func (a *App) readList(ctx context.Context, machine, dir string, q listAsk) list
 
 func (a *App) explain(machine string, err error) files.Problem {
 	if m := a.B.Snapshot().machine(machine); m != nil && !m.Up() {
-		return files.Problem{Text: machine + " does not answer. This page comes when it is back."}
+		return files.Problem{Text: machine + " does not answer. This page opens when it is back."}
 	}
 	return files.Explain(machine, err)
 }
@@ -456,8 +456,13 @@ func (p *folderPage) row(r fileRow) {
 		}
 		return s.Transparent
 	})).Children(func() {
-		tap(label, func() { p.open(r) }).Disabled(shut).AccessSelected(open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.Basis(0), s.Shrink(1), s.MinWidth(0), s.MinHeight(rowHeight), s.PaddingY(8), s.Gap(14), s.PaddingLeft(12), s.Radius(16)).Children(func() {
-			Icon(r.icon(), 20, tone.Text2)
+		tap(label, func() { p.open(r) }).Disabled(shut).AccessSelected(open).Style(s.Disabled(s.Opacity(1)), s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.Basis(0), s.Shrink(1), s.MinWidth(0), s.MinHeight(rowHeight), s.PaddingY(8), s.Gap(14), s.PaddingLeft(12), s.Radius(16)).Children(func() {
+			Icon(r.icon(), 20, tone.Text2).Style(s.Opacity(func() float32 {
+				if shut() {
+					return 0.45
+				}
+				return 1
+			}))
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
 				txt(r.Name, font.Name, tone.Text).Style(s.MaxLines(2))
 				if r.Line != "" {
@@ -465,10 +470,10 @@ func (p *folderPage) row(r fileRow) {
 				}
 			})
 			if word != "" {
-				t := txt(word, font.Line, color).Style(s.NoWrap(true), s.NoShrink(true))
-				if r.Git == "deleted" {
-					t.Style(s.MarginRight(12))
-				}
+				txt(word, font.Line, color).Style(s.NoWrap(true), s.NoShrink(true))
+			}
+			if r.Git == "deleted" {
+				row(s.Width(48), s.MarginLeft(-14), s.Justify(s.Center), s.NoShrink(true)).Children(func() { Icon("chevron-right", 18, tone.Text3) })
 			}
 		})
 		ui.Show(func() bool { return !shut() && r.Git != "deleted" }, func() {
