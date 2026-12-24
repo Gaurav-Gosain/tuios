@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -436,9 +437,9 @@ func TestAnAnswerInWords(t *testing.T) {
 	r.until("the question does not come back", func() bool { return r.shows("refused") })
 	r.pass(time.Minute)
 	r.answers(answered{Kind: "text", Request: "p1", Value: "blue"})
-	if d := r.a.draft(replyDraft(Row{Machine: "devbox", Agent: &dc.Agent{Session: "web", Window: "w1"}, Item: &dc.AttentionItem{ID: "q1"}})).Peek(); d != "blue" {
-		t.Fatalf("the words are %q", d)
-	}
+	r.sees("blue")
+	r.tap("Send")
+	r.until("the words do not go again", func() bool { return len(r.b.sent()) == 2 })
 }
 
 // TestAReasonComesBackWhenTheRejectFails: the words of a reject that did not go
@@ -1257,4 +1258,165 @@ func TestStuckAsksForTheTerminal(t *testing.T) {
 	if to := r.page(); to.Kind != routePane {
 		t.Fatalf("opens %+v", to)
 	}
+}
+
+func (r *askRig) down(name string) ui.Point {
+	r.t.Helper()
+	p := centre(r.at(name))
+	r.Press(p, 0)
+	r.Frame()
+	return p
+}
+
+// TestAReasonStaysWithItsRequest: a request comes in the place of another while
+// the finger is on Send. The reason goes to neither of them. It is at the new
+// request only after the person takes it over.
+func TestAReasonStaysWithItsRequest(t *testing.T) {
+	r := askApp(t, 393, 852, heldBash("r1", "ls"))
+	r.openItem("a1")
+	if err := r.Focus("Reject and say why"); err != nil {
+		t.Fatal(err)
+	}
+	r.Type("not this folder")
+	r.settle()
+	p := r.down("Send")
+	r.items(heldBash("r2", "pwd"))
+	r.Advance(50 * time.Millisecond)
+	r.Release(p)
+	r.settle()
+	r.answers()
+	r.sees("not this folder")
+	r.pass(time.Second)
+	r.tap("Send")
+	r.answers()
+	r.tap("Use it here")
+	r.tap("Send")
+	r.until("no answer", func() bool { return len(r.b.sent()) == 1 })
+	r.answers(answered{Kind: "decide", Request: "r2", Decision: dc.DecideDeny, Message: "not this folder"})
+}
+
+// TestWordsStayWithTheirQuestion: the next question of the agent comes while the
+// finger is on Send. The words do not answer it.
+func TestWordsStayWithTheirQuestion(t *testing.T) {
+	r := askApp(t, 393, 852)
+	r.b.prompt = dc.Prompt{Found: true, PromptID: "p1", Message: "Which name?", Actions: []string{"text"}}
+	r.items(question("q1"))
+	r.openItem("q1")
+	r.until("no text box", func() bool { _, ok := r.AccessNamed("Answer reader"); return ok })
+	r.settle()
+	if err := r.Focus("Answer reader"); err != nil {
+		t.Fatal(err)
+	}
+	r.Type("blue")
+	r.settle()
+	p := r.down("Send")
+	r.b.mu.Lock()
+	r.b.prompt = dc.Prompt{Found: true, PromptID: "p2", Message: "Which city?", Actions: []string{"text"}}
+	r.b.mu.Unlock()
+	r.Advance(promptEvery)
+	r.settle()
+	r.Release(p)
+	r.settle()
+	r.answers()
+	r.sees("blue")
+	r.tap("Delete these words")
+	if r.shows("blue") {
+		t.Fatalf("the words did not go: %q", r.Texts())
+	}
+}
+
+// TestWordsOutliveTheirRequest: the words for a request that another one took
+// the place of go to the message box of the agent when no request is open.
+func TestWordsOutliveTheirRequest(t *testing.T) {
+	r := askApp(t, 393, 852, heldBash("r1", "ls"))
+	r.openItem("a1")
+	if err := r.Focus("Reject and say why"); err != nil {
+		t.Fatal(err)
+	}
+	r.Type("not this folder")
+	r.settle()
+	r.items(heldBash("r2", "pwd"))
+	r.settle()
+	r.items()
+	r.settle()
+	if got := r.a.draft(talkDraft + Route{Machine: "devbox", Session: "web", Window: "w1"}.key()).Peek(); got != "not this folder" {
+		t.Fatalf("the words are %q", got)
+	}
+}
+
+func letter(id string) dc.AttentionItem {
+	it := heldBash("", "")
+	it.ID, it.Kind, it.Summary, it.Options = id, dc.AttentionMail, "status", nil
+	return it
+}
+
+// TestMailDoesNotHideARequest: mail of an agent came before its request. Both
+// show, and the request opens.
+func TestMailDoesNotHideARequest(t *testing.T) {
+	r := askApp(t, 393, 852, letter("m1"), heldBash("r1", "pwd"))
+	if n := r.a.inbox.Peek().Count(); n != 2 {
+		t.Fatalf("%d wait, want the mail and the request", n)
+	}
+	r.openItem("a1")
+	r.tap("Allow once")
+	r.until("no answer", func() bool { return len(r.b.sent()) == 1 })
+	r.answers(answered{Kind: "decide", Request: "r1", Decision: dc.DecideOnce})
+}
+
+// TestMailLoadsAgain: the first read of a message fails. The app reads it again
+// when the machine comes back, when the page opens again and when the person asks.
+func TestMailLoadsAgain(t *testing.T) {
+	for _, how := range []string{"the link", "the page", "the button"} {
+		t.Run(how, func(t *testing.T) {
+			r := askApp(t, 393, 852)
+			var bad atomic.Bool
+			bad.Store(true)
+			r.b.call = func(verb string, _ map[string]any, out any) error {
+				if verb != "read-agent-messages" {
+					return nil
+				}
+				if bad.Load() {
+					return errors.New("short outage")
+				}
+				return json.Unmarshal([]byte(`{"messages":[{"id":1,"from":"w1","text":"The build is green."}]}`), out)
+			}
+			r.items(letter("m1"))
+			r.openItem("m1")
+			r.until("no fault", func() bool { return r.shows("short outage") })
+			bad.Store(false)
+			switch how {
+			case "the link":
+				r.link(dc.TransportDown, 1)
+				r.settle()
+				r.link(dc.TransportUp, 1)
+			case "the page":
+				r.a.back()
+				r.settle()
+				r.openItem("m1")
+			case "the button":
+				r.tap("Try again")
+			}
+			r.until("the message does not load", func() bool { return r.shows("The build is green.") && !r.shows("short outage") })
+		})
+	}
+}
+
+// TestTheNextQuestionOfAnotherMachine: two machines can use the same id for
+// their questions.
+func TestTheNextQuestionOfAnotherMachine(t *testing.T) {
+	r := askApp(t, 1280, 800, heldBash("r1", "ls"))
+	r.b.mu.Lock()
+	m := r.b.ms[0]
+	m.Name = "laptop"
+	it := heldBash("r9", "pwd")
+	it.Since = 5
+	m.State.Items = []dc.AttentionItem{it}
+	m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
+	r.b.ms = append(r.b.ms, m)
+	r.b.mu.Unlock()
+	r.a.Redraw()
+	r.settle()
+	r.openItem("a1")
+	r.tap("Allow once")
+	r.until("the next question does not open", func() bool { to := r.page(); return to.Kind == routeItem && to.Machine == "laptop" })
 }

@@ -35,9 +35,10 @@ func NeedsItem(it *dc.AttentionItem) bool {
 	return it.SnoozedUntil == 0 && it.Kind != dc.AttentionFinished && it.Kind != dc.AttentionOutbox
 }
 
-// Needs merges the agents that wait or failed with the open Inbox items. An
-// item about an agent of this machine joins that agent's need. The list is
-// in tier order, the longest wait first within a tier.
+// Needs merges the agents that wait or failed with the open Inbox items. The
+// first item about an agent of this machine joins that agent's need, mail
+// last. Each other item is a need of its own. The list is in tier order, the
+// longest wait first within a tier.
 func Needs(agents []dc.Agent, items []dc.AttentionItem) []Need {
 	byKey := make(map[string]int, len(agents))
 	for i, ag := range agents {
@@ -53,11 +54,15 @@ func Needs(agents []dc.Agent, items []dc.AttentionItem) []Need {
 			out = append(out, Need{Agent: i, Tier: TierState, Since: ag.StateAt})
 		}
 	}
-	for i := range items {
-		it := &items[i]
-		if !NeedsItem(it) {
-			continue
+	order := make([]*dc.AttentionItem, 0, len(items))
+	for _, mail := range []bool{false, true} {
+		for i := range items {
+			if it := &items[i]; NeedsItem(it) && (it.Kind == dc.AttentionMail) == mail {
+				order = append(order, it)
+			}
 		}
+	}
+	for _, it := range order {
 		tier := TierItem
 		switch it.Kind {
 		case dc.AttentionMail:
@@ -77,16 +82,14 @@ func Needs(agents []dc.Agent, items []dc.AttentionItem) []Need {
 		}
 		if k, ok := at[idx]; ok {
 			n := &out[k]
-			if n.Item == nil {
-				n.Item = it
-			}
+			n.Item = it
 			n.Tier = min(n.Tier, tier)
 			if it.Since > 0 && (n.Since == 0 || it.Since < n.Since) {
 				n.Since = it.Since
 			}
+			delete(at, idx)
 			continue
 		}
-		at[idx] = len(out)
 		out = append(out, Need{Agent: idx, Item: it, Tier: tier, Since: it.Since})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -220,7 +223,7 @@ func BuildInbox(agents []dc.Agent, items []dc.AttentionItem) Inbox {
 }
 
 func failed(agents []dc.Agent, n Need) bool {
-	if n.Agent >= 0 && agents[n.Agent].State == dc.AgentErrored {
+	if n.Agent >= 0 && n.Tier == TierState && agents[n.Agent].State == dc.AgentErrored {
 		return true
 	}
 	return n.Item != nil && n.Item.Kind == dc.AttentionErrored

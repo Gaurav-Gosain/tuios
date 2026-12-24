@@ -2,6 +2,8 @@ package phone
 
 import (
 	"errors"
+	"hash/fnv"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -467,6 +469,26 @@ const replyMark = "sheet-"
 
 func replyDraft(r Row) string { return replyMark + r.Key() }
 
+func boundDraft(r Row, v *askView) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(v.sig + "\x00"))
+	if v.prompt != nil {
+		_, _ = h.Write([]byte(v.prompt.PromptID))
+	}
+	return replyDraft(r) + "\x00" + strconv.FormatUint(h.Sum64(), 36)
+}
+
+func (a *App) leftWords(r Row, now string) []*ui.Signal[string] {
+	base := replyDraft(r)
+	var out []*ui.Signal[string]
+	for _, k := range slices.Sorted(maps.Keys(a.drafts)) {
+		if k != now && (k == base || strings.HasPrefix(k, base+"\x00")) && strings.TrimSpace(a.drafts[k].Peek()) != "" {
+			out = append(out, a.drafts[k])
+		}
+	}
+	return out
+}
+
 func (a *App) rescueDrafts() {
 	for k, d := range a.drafts {
 		rest, ok := strings.CutPrefix(k, replyMark)
@@ -474,11 +496,11 @@ func (a *App) rescueDrafts() {
 			continue
 		}
 		p := strings.Split(rest, "\x00")
-		if len(p) != 4 || p[2] == "" {
+		if len(p) < 4 || p[2] == "" {
 			continue
 		}
 		m := a.machineOf(p[0])
-		if v := a.asks[rest]; m == nil || !m.Up() || !m.State.Fresh() || v != nil && (v.flying != "" || v.done != "") {
+		if v := a.asks[strings.Join(p[:4], "\x00")]; m == nil || !m.Up() || !m.State.Fresh() || v != nil && (v.flying != "" || v.done != "") {
 			continue
 		}
 		if _, open := a.liveRow(Row{Machine: p[0], Item: &dc.AttentionItem{ID: p[3]}}); open {

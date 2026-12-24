@@ -44,10 +44,11 @@ func (a *App) readItemMail(r Row) {
 		}
 		err := a.B.Call(r.Machine, "read-agent-messages", map[string]any{"session": it.Session, "thread": it.Thread, "peek": true}, &out)
 		a.later(func() {
-			v.mail = itemMail{loaded: true, msgs: appui.MailToShow(out.Messages)}
 			if err != nil {
-				v.mail.err = "The message did not load. " + refusedWords(r.Machine, "mail", err)
+				v.mail = itemMail{err: "The message did not load. " + refusedWords(r.Machine, "mail", err)}
+				return
 			}
+			v.mail = itemMail{loaded: true, msgs: appui.MailToShow(out.Messages)}
 		})
 	}()
 }
@@ -83,13 +84,19 @@ func (a *App) itemBody(r Row, mail itemMail) {
 
 func (a *App) mailBody(r Row, mail itemMail) {
 	switch {
+	case mail.err != "":
+		if r.Item.Summary != "" {
+			txt(r.Item.Summary, font.Body, tone.Text2)
+		}
+		txt(mail.err, font.Small, tone.Need)
+		button("Try again", lookPlain, func() {
+			a.change(func() { a.askOf(r).mail.err = "" })
+			a.readItemMail(r)
+		}).Style(s.AlignSelf(s.Start))
 	case !mail.loaded:
 		txt(cmp.Or(r.Item.Summary, "Reading the message"), font.Body, tone.Text2)
-	case mail.err != "" || len(mail.msgs) == 0:
+	case len(mail.msgs) == 0:
 		txt(cmp.Or(r.Item.Summary, "The message is not on "+r.Machine+" now."), font.Body, tone.Text2)
-		if mail.err != "" {
-			txt(mail.err, font.Small, tone.Need)
-		}
 	}
 	for i, m := range mail.msgs {
 		if i > 0 {

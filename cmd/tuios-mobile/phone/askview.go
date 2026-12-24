@@ -496,6 +496,20 @@ const (
 	replyLacks
 )
 
+type replyTo struct {
+	kind  replyKind
+	draft string
+}
+
+func (q *asked) replyTo() replyTo {
+	kind := q.replyKind()
+	r := q.row().Row
+	if kind == replyReason || kind == replyAnswer {
+		return replyTo{kind, boundDraft(r, q.a.askOf(r))}
+	}
+	return replyTo{kind, replyDraft(r)}
+}
+
 func (q *asked) replyKind() replyKind {
 	a := q.a
 	a.on()
@@ -526,7 +540,8 @@ func (q *asked) replyKind() replyKind {
 
 func (q *asked) reply(leave func()) {
 	a := q.a
-	ui.DynamicOn(q.replyKind, func(kind replyKind) {
+	ui.DynamicOn(q.replyTo, func(to replyTo) {
+		kind := to.kind
 		if kind == replyNone {
 			return
 		}
@@ -559,7 +574,10 @@ func (q *asked) reply(leave func()) {
 			}
 			return hint
 		}
-		d := a.draft(replyDraft(r))
+		d := a.draft(to.draft)
+		for _, old := range a.leftWords(r, to.draft) {
+			a.offerWords(old, d)
+		}
 		ui.Watch(d.Get, func(now, was string) {
 			if now != was {
 				a.keepDrafts()
@@ -596,15 +614,35 @@ func (q *asked) reply(leave func()) {
 			if on {
 				a.replying.Set(true)
 			}
-		}, func() { q.send(kind, d, leave) })
+		}, func() { q.send(to, d, leave) })
 	})
 }
 
-func (q *asked) send(kind replyKind, d *ui.Signal[string], leave func()) {
-	a := q.a
+func (a *App) offerWords(old, d *ui.Signal[string]) {
+	ui.Show(func() bool { return strings.TrimSpace(old.Get()) != "" }, func() {
+		column(s.Gap(8)).Children(func() {
+			txt("You wrote this before the request changed.", font.Small, tone.Text2)
+			txt(old, font.Body, tone.Text).Selectable().Style(s.MaxLines(4))
+			row(s.Gap(8), s.Wrap(true), s.Justify(s.End)).Children(func() {
+				button("Delete", lookQuiet, func() {
+					old.Set("")
+					a.keepDrafts()
+				}).Label("Delete these words")
+				button("Use it here", lookPlain, func() {
+					d.Set(joinWords(old.Peek(), d.Peek()))
+					old.Set("")
+					a.keepDrafts()
+				})
+			})
+		})
+	})
+}
+
+func (q *asked) send(to replyTo, d *ui.Signal[string], leave func()) {
+	a, kind := q.a, to.kind
 	r := ui.Untrack(q.row)
 	text := strings.TrimSpace(d.Peek())
-	if !r.ok || text == "" {
+	if !r.ok || text == "" || ui.Untrack(q.replyTo) != to || kind != replyMessage && !q.armed.Peek() {
 		return
 	}
 	v := a.askOf(r.Row)
@@ -614,7 +652,7 @@ func (q *asked) send(kind replyKind, d *ui.Signal[string], leave func()) {
 			q.sent(r.Row, v)
 		}
 	case replyAnswer:
-		if !q.armed.Peek() || !a.textAnswer(r.Row, v) {
+		if !a.textAnswer(r.Row, v) {
 			return
 		}
 		if a.press(r.Row, v, answerText, dc.PromptAnswer{Action: answerText, Value: text, PromptID: v.prompt.PromptID}, "Answered "+r.Name(), d) {

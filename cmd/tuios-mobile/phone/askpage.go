@@ -38,6 +38,12 @@ func (a *App) itemRow(to Route) (Row, bool) {
 			}
 		}
 	}
+	if m := a.machineOf(to.Machine); m != nil && to.Label != "" {
+		if i := slices.IndexFunc(m.State.Items, func(it dc.AttentionItem) bool { return it.ID == to.Label }); i >= 0 {
+			it := m.State.Items[i]
+			return withAgent(*m, Row{Machine: m.Name, Item: &it}), true
+		}
+	}
 	return Row{}, false
 }
 
@@ -295,7 +301,7 @@ func (a *App) leaveItem(to Route) {
 	}
 	if a.isWide() && a.tab.Peek() == TabHome {
 		for _, r := range questions(a.inbox.Peek()) {
-			if waitsForAnswer(r.Item) && r.Item.ID != to.Label {
+			if waitsForAnswer(r.Item) && (r.Machine != to.Machine || r.Item.ID != to.Label) {
 				a.Open(routeOf(r), true)
 				return
 			}
