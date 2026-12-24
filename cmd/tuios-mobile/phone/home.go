@@ -20,6 +20,7 @@ type entry struct {
 	// about.
 	asks    string
 	code    bool
+	waits   bool
 	harness string
 	lamp    lamp
 	since   int64
@@ -34,8 +35,27 @@ func entryOf(r Row) entry {
 	if r.Item != nil {
 		e.seen = seenKey(r.Machine, r.Item.ID)
 		e.asks, e.words, e.code = askWords(r, e.words)
+		e.waits = waitsForAnswer(r.Item)
 	}
 	return e
+}
+
+func (e entry) about() {
+	switch {
+	case e.asks != "":
+		line(e.asks, font.Line, tone.Text)
+		switch {
+		case e.code && e.words != "":
+			mono(e.words, font.Command, tone.Text2).Style(s.SingleLine(true))
+		case e.words != "":
+			line(e.words, font.Line, tone.Text2)
+		}
+	case e.words != "":
+		txt(e.words, font.Line, tone.Text2).Style(s.MaxLines(2))
+	}
+	if e.why != "" {
+		txt(e.why, font.Small, tone.Text3)
+	}
 }
 
 func itemRoute(r Row) Route {
@@ -130,21 +150,7 @@ func (a *App) homeRow(e entry) {
 				}, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
 			})
 			ui.Show(func() bool { return a.scale() >= largeText }, func() { line(e.where, font.Line, tone.Text3) })
-			switch {
-			case e.asks != "":
-				line(e.asks, font.Line, tone.Text)
-				switch {
-				case e.code && e.words != "":
-					mono(e.words, font.Command, tone.Text2).Style(s.SingleLine(true))
-				case e.words != "":
-					line(e.words, font.Line, tone.Text2)
-				}
-			case e.words != "":
-				txt(e.words, font.Line, tone.Text2).Style(s.MaxLines(2))
-			}
-			if e.why != "" {
-				txt(e.why, font.Small, tone.Text3)
-			}
+			e.about()
 		})
 	})
 	if e.seen != "" {

@@ -111,6 +111,15 @@ func TestProjectsViewLeadsToTheQuestions(t *testing.T) {
 	}
 }
 
+// TestProjectAnswersInItsCard: a project card allows a command with one touch.
+func TestProjectAnswersInItsCard(t *testing.T) {
+	r := open(t, aPhone)
+	r.a.SetHome("projects")
+	r.settle()
+	r.tap("Allow once")
+	r.until("the answer goes to the machine", func() bool { return r.did("decide") || r.did("answer") })
+}
+
 // TestAViewKeepsItsPlace: a view that the person comes back to is where it was.
 func TestAViewKeepsItsPlace(t *testing.T) {
 	r := open(t, aPhone, manyAgents)

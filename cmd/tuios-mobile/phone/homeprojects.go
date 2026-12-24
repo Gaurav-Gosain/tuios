@@ -11,7 +11,7 @@ func (a *App) homeProjects() {
 	open := ui.NewSignal(false)
 	to := func(r Route) { a.Open(r, a.isWide()) }
 	a.homePage(fixed("Projects"), nil, func() { a.questionsPill(open) }, func() {
-		a.projectList(func() bool { return false }, to)
+		a.projectList(func() bool { return false }, func() bool { return !a.wide() }, to)
 		a.homeNotices()
 	})
 	a.sheet(open, "Questions", 0.62, func() {

@@ -1,7 +1,6 @@
 package phone
 
 import (
-	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -59,12 +58,12 @@ func openShells(t *testing.T, b *shellsBackend) (*App, *ui.Tester) {
 	r.Window, r.Title = b.ws[0].ID, b.ws[0].DisplayName
 	a, tt := openWith(t, b, r, nil, 1376, 1032, 1)
 	for range 200 {
-		if frames(tt); len(b.panes) == len(b.ws) {
+		if frames(tt); !slices.ContainsFunc(b.ws, func(w dc.WindowRow) bool { return b.panes[w.ID] == nil }) {
 			return a, tt
 		}
 		time.Sleep(time.Millisecond)
 	}
-	t.Fatalf("%d of %d panes show: %q", len(b.panes), len(b.ws), slices.Collect(maps.Keys(b.panes)))
+	t.Fatalf("not all of the %d panes show", len(b.ws))
 	return nil, nil
 }
 

@@ -229,9 +229,9 @@ func (a *App) firstAsk() *ui.Memo[string] {
 
 func quickly(r Row) bool { return appui.Answerable(r.Item) && !reviewFirst(r.Item) }
 
-func (a *App) askCard(key string, still ui.Reader[bool]) {
+func (a *App) askedAt(key string) *asked {
 	var last Row
-	q := a.asked(func() rowNow {
+	return a.asked(func() rowNow {
 		for _, r := range questions(a.inbox.Get()) {
 			if r.Key() == key {
 				last = r
@@ -240,6 +240,10 @@ func (a *App) askCard(key string, still ui.Reader[bool]) {
 		}
 		return rowNow{last, false}
 	})
+}
+
+func (a *App) askCard(key string, still ui.Reader[bool]) {
+	q := a.askedAt(key)
 	open := func() {
 		if r := ui.Untrack(q.row); r.Item != nil {
 			a.Open(routeOf(r.Row), a.isWide())
@@ -363,10 +367,10 @@ func (a *App) cardAnswers(q *asked, still ui.Reader[bool], open func()) {
 	})
 }
 
-func (a *App) askCards(keys *ui.Memo[[]string]) {
+func (a *App) still(rows func() string) ui.Reader[bool] {
 	still := ui.NewSignal(true)
 	n := 0
-	ui.Watch(func() string { return strings.Join(keys.Get(), "\n") }, func(now, was string) {
+	ui.Watch(rows, func(now, was string) {
 		if was == "" || strings.HasPrefix(now, was) || strings.HasPrefix(was, now) {
 			return
 		}
@@ -379,6 +383,11 @@ func (a *App) askCards(keys *ui.Memo[[]string]) {
 			}
 		})
 	})
+	return still
+}
+
+func (a *App) askCards(keys *ui.Memo[[]string]) {
+	still := a.still(func() string { return strings.Join(keys.Get(), "\n") })
 	column(s.Gap(12), s.PaddingTop(8)).Children(func() {
 		ui.For(keys, func(k string) string { return k }, func(k string) { a.askCard(k, still) })
 	})

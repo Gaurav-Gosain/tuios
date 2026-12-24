@@ -35,7 +35,7 @@ func projectsOf(ms []Machine, only string) []project {
 	return out
 }
 
-func agentsOf(b Inbox, m *Machine, session string) []entry {
+func (a *App) agentsOf(b Inbox, m *Machine, session string) []entry {
 	if m == nil {
 		return nil
 	}
@@ -44,7 +44,7 @@ func agentsOf(b Inbox, m *Machine, session string) []entry {
 	for _, rows := range [][]Row{questions(b), b.Failed, b.Working, b.Done, b.Snoozed} {
 		for _, r := range rows {
 			if r.Machine == m.Name && r.Session() == session {
-				out = append(out, entryOf(r))
+				out = append(out, a.entries([]Row{r})...)
 				listed[r.Window()] = true
 			}
 		}
@@ -65,11 +65,11 @@ func (a *App) projects() {
 	a.main(fixed("Projects"), nil, true, func() {
 		ui.Show(func() bool { return !known() }, func() { column(s.MaxWidth(440)).Children(a.connect) })
 		a.awayMachines()
-		a.projectList(func() bool { return a.lay.Get().Width >= appui.Expanded }, func(to Route) { a.Open(to, false) })
+		a.projectList(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() bool { return true }, func(to Route) { a.Open(to, false) })
 	})
 }
 
-func (a *App) projectList(two func() bool, to func(Route)) {
+func (a *App) projectList(two, answers func() bool, to func(Route)) {
 	only := ui.NewSignal("")
 	chosen, menu := ui.NewSignal(project{}), ui.NewSignal(false)
 	list := ui.NewMemoFunc(func() []project {
@@ -88,6 +88,30 @@ func (a *App) projectList(two func() bool, to func(Route)) {
 		chosen.Set(p)
 		menu.Set(true)
 	}
+	still := a.still(func() string {
+		var keys []string
+		for _, p := range list.Get() {
+			keys = append(keys, p.machine+"/"+p.name)
+			for _, e := range a.agentsOf(a.inbox.Get(), a.machineOf(p.machine), p.name) {
+				keys = append(keys, e.key)
+			}
+		}
+		return strings.Join(keys, "\n")
+	})
+	agent := func(e entry) {
+		hairline(16)
+		a.projectAgent(e, to)
+		if !e.waits {
+			return
+		}
+		ui.Show(answers, func() {
+			q := a.askedAt(e.key)
+			column(s.Gap(12), s.Padding(0, 16, 14, 16)).Children(func() {
+				q.says()
+				a.cardAnswers(q, still, func() { to(e.to) })
+			})
+		})
+	}
 	a.machineFilter(only)
 	cards := func(keep func(i int) bool) func() {
 		return func() {
@@ -101,7 +125,7 @@ func (a *App) projectList(two func() bool, to func(Route)) {
 				return out
 			}, slices.Equal)
 			column(s.PaddingTop(12), s.Gap(12)).Children(func() {
-				ui.For(part, func(p project) string { return p.machine + "\x00" + p.name }, func(p project) { a.projectCard(p, open, to) })
+				ui.For(part, func(p project) string { return p.machine + "\x00" + p.name }, func(p project) { a.projectCard(p, open, agent) })
 			})
 		}
 	}
@@ -171,11 +195,11 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 	})
 }
 
-func (a *App) projectCard(p project, menu func(project), to func(Route)) {
+func (a *App) projectCard(p project, menu func(project), agent func(entry)) {
 	all := ui.NewSignal(false)
 	agents := ui.NewMemoFunc(func() []entry {
 		a.on()
-		return agentsOf(a.inbox.Get(), a.machineOf(p.machine), p.name)
+		return a.agentsOf(a.inbox.Get(), a.machineOf(p.machine), p.name)
 	}, equalEntries)
 	shown := ui.NewMemoFunc(func() []entry {
 		if es := agents.Get(); !all.Get() && len(es) > cardRows+1 {
@@ -195,10 +219,7 @@ func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 			iconButton("terminal", "Open the terminal of "+p.name, func() { a.Open(p.route(routeSession), false) })
 			iconButton("plus", "Start an agent in "+p.name, func() { a.startIn(p.route(routeSession)) }).Disabled(p.away)
 		})
-		ui.For(shown, func(e entry) string { return e.key }, func(e entry) {
-			hairline(16)
-			a.projectAgent(e, to)
-		})
+		ui.For(shown, func(e entry) string { return e.key }, agent)
 		ui.Show(func() bool { return len(agents.Get()) > len(shown.Get()) }, func() {
 			hairline(16)
 			more := func() string { return "Show all " + strconv.Itoa(len(agents.Get())) + " agents" }
@@ -212,7 +233,7 @@ func (a *App) projectAgent(e entry, to func(Route)) {
 		r, ok := a.top()
 		return ok && a.wide() && a.path(r) == a.path(e.to)
 	}
-	face := tap(strings.TrimSuffix(e.name+", "+e.words, ", "), func() { to(e.to) }).AccessSelected(open).
+	face := tap(strings.TrimSuffix(e.name+", "+strings.TrimSpace(e.asks+" "+e.words), ", "), func() { to(e.to) }).AccessSelected(open).
 		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(12), s.Padding(12, 16), s.Background(func() s.Color {
 			if open() {
 				return tone.Sel
@@ -228,9 +249,7 @@ func (a *App) projectAgent(e entry, to func(Route)) {
 					return Age(a.now(), e.since, e.timer)
 				}, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
 			})
-			if e.words != "" {
-				txt(e.words, font.Line, tone.Text2).Style(s.MaxLines(2))
-			}
+			e.about()
 		})
 	})
 	if e.seen != "" {

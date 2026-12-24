@@ -26,6 +26,7 @@ func hardShots() []shot {
 	long := func(_ *phone.App, b *phonetest.Backend) {
 		m := &b.Machines[0]
 		m.Name = "gpu-workstation-in-the-basement-office"
+		m.State.Sessions = append([]dc.SessionRow{{Name: "customer-portal-frontend-redesign"}, {Name: "batch"}}, m.State.Sessions...)
 		for i := range m.State.Agents {
 			m.State.Agents[i].Name = "refactor-the-authentication-and-session-layer-" + strconv.Itoa(i)
 			m.State.Agents[i].Session = "customer-portal-frontend-redesign"

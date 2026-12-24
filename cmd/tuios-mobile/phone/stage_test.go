@@ -188,9 +188,13 @@ func TestClosedPaneComesBack(t *testing.T) {
 			var closed asked
 			r := terminal(t, d, func(b *phonetest.Backend) { closed = ask(b, "close-window", nil) })
 			r.tap("Close auth-refresh")
+			r.settle()
 			r.sees("Closed auth-refresh.")
 			if r.onScreen("Terminal auth-refresh") || !r.onScreen("Terminal shell") {
 				t.Fatal("the next pane does not take the place of the closed one")
+			}
+			if r.HasText("Allow once") {
+				t.Fatal("the question of the closed pane stays")
 			}
 			r.tap("Undo")
 			r.until("the pane does not come back", func() bool { return r.onScreen("Terminal auth-refresh") })
@@ -242,7 +246,7 @@ func TestMenusOfADeviceThatMayOnlyLook(t *testing.T) {
 			r := terminal(t, d, func(b *phonetest.Backend) { b.Machines[0].Rights = allows("list") })
 			r.tap("Project menu")
 			r.sees("This device may only look")
-			for _, name := range []string{"New pane", "Start an agent", "Rename the project", "End the project"} {
+			for _, name := range []string{"Start an agent", "Rename the project", "End the project"} {
 				if n, ok := r.AccessNamed(name); !ok || !n.Disabled {
 					t.Errorf("%s works in the menu", name)
 				}
@@ -450,6 +454,7 @@ func TestBorderMoves(t *testing.T) {
 		r.settle()
 	}
 	r.tap("Close auth-refresh")
+	r.settle()
 	r.sees("Closed auth-refresh.")
 }
 

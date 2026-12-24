@@ -404,15 +404,11 @@ func spot(at func() arrange.Rect) s.Attr {
 
 var paneMoves = &ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond}, Position: true, Size: true}
 
-// underStrips is where the content of the chosen pane starts when lines such as
-// the one of unsent text show over it, and 0 without them.
+// underStrips is where the content of the chosen pane starts: under its title and
+// under lines such as the one of unsent text.
 func (p *stagePart) underStrips() float32 {
 	v := p.view.Get()
-	h := p.a.stripsOver(p.st.route(v.pane))
-	if h == 0 {
-		return 0
-	}
-	h += v.tree.Frames(v.box)[v.pane].Y
+	h := p.a.stripsOver(p.st.route(v.pane)) + v.tree.Frames(v.box)[v.pane].Y
 	if head, ok := p.heads[v.pane]; ok && !p.phone() && !p.a.tightTyping() {
 		h += head.Size().Get().Height
 	}
