@@ -51,7 +51,9 @@ type Link struct {
 	PairAddrs []string
 	// Fingerprint is the SHA256 fingerprint of the computer's host key.
 	Fingerprint string
-	token       []byte
+	// Tailnet is the tailnet inside the app, or nil.
+	Tailnet dial.Tailnet
+	token   []byte
 }
 
 // ErrVersion says that a link is from a tuios that pairs in a newer way.
@@ -164,19 +166,23 @@ func (l Link) Pair(ctx context.Context, device, key string) (Result, error) {
 
 func (l Link) reach(ctx context.Context) ([]string, error) {
 	d := net.Dialer{Timeout: dialTimeout}
-	c, first, err := dial.Race(ctx, l.PairAddrs, dial.Stagger, func(ctx context.Context, addr string) (net.Conn, error) {
-		return d.DialContext(ctx, "tcp", addr)
+	c, first, err := dial.Race(ctx, dial.Ways(l.PairAddrs, l.Tailnet), dial.Stagger, func(ctx context.Context, way string) (net.Conn, error) {
+		return dial.Connect(ctx, d, l.Tailnet, way)
 	}, func(c net.Conn) { _ = c.Close() })
 	if err != nil {
 		return nil, err
 	}
 	_ = c.Close()
-	return dial.First(first, l.PairAddrs), nil
+	return dial.First(first, dial.Ways(l.PairAddrs, l.Tailnet)), nil
 }
 
 const dialTimeout = 5 * time.Second
 
-func (l Link) post(ctx context.Context, addr string, body []byte) (Result, error) {
+func (l Link) post(ctx context.Context, way string, body []byte) (Result, error) {
+	addr, _ := dial.Inside(way)
+	connect := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return dial.Connect(ctx, net.Dialer{Timeout: dialTimeout}, l.Tailnet, way)
+	}
 	if _, _, err := net.SplitHostPort(addr); err != nil {
 		return Result{}, err
 	}
@@ -185,7 +191,7 @@ func (l Link) post(ctx context.Context, addr string, body []byte) (Result, error
 		return Result{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	c := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: dialTimeout}).DialContext}}
+	c := &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{Proxy: nil, DialContext: connect}}
 	resp, err := c.Do(req)
 	if err != nil {
 		return Result{}, err

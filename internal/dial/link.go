@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -78,29 +79,62 @@ func startLink(h federation.Host, w *way, opts federation.Options) (hostLink, er
 }
 
 type way struct {
+	tailnet Tailnet
+
 	mu    sync.Mutex
 	addrs []string
+	good  string
 	used  string
 	err   error
 }
 
 func (w *way) order() []string {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	return slices.Clone(w.addrs)
+	addrs, good := slices.Clone(w.addrs), w.good
+	w.mu.Unlock()
+	ways := Ways(addrs, w.tailnet)
+	if slices.Contains(ways, good) {
+		return First(good, ways)
+	}
+	return ways
 }
 
-func (w *way) note(addr string, err error) {
+func (w *way) direct() []string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.used, w.err = addr, err
+	if w.used == "" || !OnTailnet(strings.TrimPrefix(w.used, inside)) {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(w.addrs), OnTailnet)
+}
+
+func (w *way) note(used string, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.used, w.err = used, err
 	if err == nil {
-		w.addrs = First(addr, w.addrs)
+		addr, _ := Inside(used)
+		w.good, w.addrs = used, First(addr, w.addrs)
 	}
 }
 
-func (w *way) last() (addr string, err error) {
+func (w *way) last() (addr string, in bool, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.used, w.err
+	addr, in = Inside(w.used)
+	return addr, in, w.err
+}
+
+// Addr is the address of the last connection, or "" when the last attempt
+// failed.
+func (t *hostLink) Addr() string {
+	addr, _, _ := t.way.last()
+	return addr
+}
+
+// Inside reports whether the last connection went through the tailnet inside
+// the app.
+func (t *hostLink) Inside() bool {
+	_, in, _ := t.way.last()
+	return in
 }

@@ -35,6 +35,11 @@ import (
 type Options struct {
 	// Addr is the server, as host:port.
 	Addr string
+	// Dial, when set, opens each connection in place of the client's own
+	// dialer: the first one, and the one after a loss. It picks among several
+	// addresses of the server, and checks the pin on each. quic asks for a
+	// QUIC connection and nothing else.
+	Dial func(ctx context.Context, quic bool) (transport.Conn, error)
 	// Pin is the pin of the server key. The client refuses a server with
 	// another key.
 	Pin transport.Pin
@@ -234,10 +239,20 @@ func (c *Client) panes() []session.PaneSeq {
 	return out
 }
 
+func (c *Client) open(ctx context.Context, quic bool) (transport.Conn, error) {
+	switch {
+	case c.opts.Dial != nil:
+		return c.opts.Dial(ctx, quic)
+	case quic:
+		return (&transport.Dialer{Pin: c.opts.Pin, NoTCP: true}).Dial(ctx, c.opts.Addr)
+	}
+	return c.dialer.Dial(ctx, c.opts.Addr)
+}
+
 func (c *Client) connect(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	conn, err := c.dialer.Dial(ctx, c.opts.Addr)
+	conn, err := c.open(ctx, false)
 	if err != nil {
 		if errors.Is(err, transport.ErrPinMismatch) {
 			return errfmt.Errorf("the key of the server at %s does not match the pin %s. Someone may be in the path, or the server has a new key. Check the server with 'tuios server pin' and run 'tuios connect --forget %s' if you trust the new key: %w", c.opts.Addr, c.opts.Pin, c.opts.Addr, err)
@@ -453,32 +468,53 @@ func (c *Client) upgrade(tcp transport.Conn) {
 }
 
 func (c *Client) moveToQUIC(tcp transport.Conn) bool {
-	d := &transport.Dialer{Pin: c.opts.Pin, NoTCP: true}
 	ctx, cancel := context.WithTimeout(c.ctx, upgradeDial)
 	defer cancel()
-	qc, err := d.Dial(ctx, c.opts.Addr)
+	qc, err := c.open(ctx, true)
 	if err != nil {
 		return false
 	}
-	c.connMu.Lock()
-	defer c.connMu.Unlock()
-	c.mu.Lock()
-	same := c.conn == tcp
-	c.mu.Unlock()
-	if !same || tcp.Context().Err() != nil {
-		_ = qc.CloseWithError(session.CodeOK, "")
+	switch err := c.move(ctx, tcp, qc); {
+	case errors.Is(err, errMoved), errors.Is(err, ErrSessionLost):
 		return true
-	}
-	if err := c.establish(ctx, qc); err != nil {
-		if errors.Is(err, ErrSessionLost) {
-			c.fail(err)
-			return true
-		}
+	case err != nil:
 		return false
 	}
 	c.opts.Logf("trp: moved the session to %s from TCP to QUIC", c.opts.Addr)
 	return true
 }
+
+var errMoved = errors.New("the session has another connection by now")
+
+func (c *Client) move(ctx context.Context, from, to transport.Conn) error {
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	c.mu.Lock()
+	same := c.conn == from
+	c.mu.Unlock()
+	if !same || from.Context().Err() != nil {
+		_ = to.CloseWithError(session.CodeOK, "")
+		return errMoved
+	}
+	err := c.establish(ctx, to)
+	if errors.Is(err, ErrSessionLost) {
+		c.fail(err)
+	}
+	return err
+}
+
+// MoveTo moves the session to conn, another connection to the same server,
+// while the one it has still works. The link streams go on. When it fails,
+// conn is closed and the session stays where it is.
+func (c *Client) MoveTo(ctx context.Context, conn transport.Conn) error {
+	c.mu.Lock()
+	from := c.conn
+	c.mu.Unlock()
+	return c.move(ctx, from, conn)
+}
+
+// Done is closed when the client ended: after Close, or when it gave up.
+func (c *Client) Done() <-chan struct{} { return c.ctx.Done() }
 
 func (c *Client) failLinks(err error) {
 	c.pmu.Lock()

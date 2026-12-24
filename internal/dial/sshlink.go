@@ -31,6 +31,8 @@ type SSHConfig struct {
 	// that worked last first, then the others after a short wait each. The
 	// host key check is the same on all of them.
 	Addrs []string
+	// Tailnet is the tailnet inside the app, or nil.
+	Tailnet Tailnet
 	// User is the account on the computer.
 	User string
 	// Command is the tuios binary on the computer. Empty finds it as the
@@ -59,17 +61,10 @@ type SSHConfig struct {
 // "tuios stdio-proxy", which a pairing forces for the device's key.
 type SSHLink struct{ hostLink }
 
-// Addr is the address of the last connection, or "" when the last attempt
-// failed.
-func (t *SSHLink) Addr() string {
-	addr, _ := t.way.last()
-	return addr
-}
-
 // Err is why the last attempt to connect failed, or nil. It joins one
 // AddrError for each address.
 func (t *SSHLink) Err() error {
-	_, err := t.way.last()
+	_, _, err := t.way.last()
 	return err
 }
 
@@ -82,7 +77,7 @@ func NewSSHLink(cfg SSHConfig) (*SSHLink, error) {
 	if cfg.HostKey == "" && cfg.KnownHostFile == "" {
 		return nil, errors.New("no host key to check the computer against")
 	}
-	w := &way{}
+	w := &way{tailnet: cfg.Tailnet}
 	for _, a := range First(cfg.Addr, cfg.Addrs) {
 		if _, _, err := net.SplitHostPort(a); err != nil {
 			a = net.JoinHostPort(a, "22")
@@ -146,10 +141,11 @@ func pipeConn(rw io.ReadWriteCloser) net.Conn {
 
 func signIn(ctx context.Context, cfg *SSHConfig, addr string) (*ssh.Client, error) {
 	d := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 15 * time.Second}
-	nc, err := d.DialContext(ctx, "tcp", addr)
+	nc, err := Connect(ctx, d, cfg.Tailnet, addr)
 	if err != nil {
 		return nil, err
 	}
+	addr, _ = Inside(addr)
 	check := pinHostKey(cfg.KnownHostFile)
 	if cfg.HostKey != "" {
 		check, err = fixedHostKey(cfg.HostKey)
