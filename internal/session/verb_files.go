@@ -1394,6 +1394,7 @@ func fileVerbs() map[string]verbEntry {
 		{name: "file-remove", scope: scopeDeny, link: needFiles, params: "*path;recursive:bool", returns: "path", handler: (*Daemon).verbFileRemove},
 		{name: "file-hash", scope: scopeDeny, link: needFiles, params: "*path;offset:int=0;length:int;part:bool;part_id", returns: "sha256;bytes:int", handler: (*Daemon).verbFileHash},
 		{name: "file-walk", scope: scopeDeny, link: needFiles, params: "*path;stream:bool", returns: "entries:[]object;bytes:int;skipped:[]object;skipped_count:int;denied:int", stream: "stream=true", handler: (*Daemon).verbFileWalk},
+		{name: "file-find", scope: scopeDeny, link: needFiles, params: "dir;query;what=name{name|recent|changed};limit:int=200;hidden:bool", returns: "dir;entries:[]object;capped:bool;git:bool", handler: (*Daemon).verbFileFind},
 		{name: "open-file-stream", scope: scopeDeny, link: needFiles, params: "*path;mode=read{read|write|range};offset:int=0;length:int;part_id;sum:bool;progress:bool;compress:any", returns: "size:int;mtime:int;compressed:bool;sum:bool;part_size:int;length:int", stream: "*", handler: (*Daemon).verbOpenFileStream},
 		{name: "file-commit", scope: scopeDeny, link: needFiles, params: "*path;sha256;conflict=fail{replace|keep-both|skip|fail};label;perm:int;mtime:int;part_id", returns: "path;sha256;skipped:bool", handler: (*Daemon).verbFileCommit},
 		{name: "file-abort", scope: scopeDeny, link: needFiles, params: "*path;part_id", returns: "path", handler: (*Daemon).verbFileAbort},
