@@ -249,7 +249,7 @@ func mdInline(x *lx, i int) {
 			}
 		}
 		j := i + 1
-		for j < len(s) && !mdOpens(s[j]) {
+		for j < len(s) && !mdOpens[s[j]] {
 			j++
 		}
 		x.emit(j, Text)
@@ -257,12 +257,8 @@ func mdInline(x *lx, i int) {
 	}
 }
 
-func mdOpens(b byte) bool {
-	switch b {
-	case '\\', '`', '*', '_', '~', '[', '!', '<':
-		return true
-	}
-	return false
+var mdOpens = [256]bool{
+	'\\': true, '`': true, '*': true, '_': true, '~': true, '[': true, '!': true, '<': true,
 }
 
 func isPunctByte(b byte) bool {
