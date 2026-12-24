@@ -167,8 +167,8 @@ func TestTuiosReachesAMachine(t *testing.T) {
 	a.Shot(device + "-more")
 	a.Press("Search all actions")
 	a.See("Open files", 10*time.Second)
-	a.Fill("Type what you want to do", "race")
+	a.Fill("Type what you want to do", "kanban")
 	a.Gone("Open files", 10*time.Second)
-	a.See("Compare agents", 10*time.Second)
+	a.See("Open the board", 10*time.Second)
 	a.Shot(device + "-search")
 }
