@@ -126,3 +126,57 @@ func number(v any) *int {
 	}
 	return nil
 }
+
+func reportedTests(s *Step, failed bool) []string {
+	runner := testRunner(s.Target)
+	if runner == "" {
+		return nil
+	}
+	var names []string
+	for line := range strings.Lines(s.Output) {
+		line = strings.TrimSpace(line)
+		var name string
+		switch runner {
+		case "go test":
+			prefix := "--- PASS: "
+			if failed {
+				prefix = "--- FAIL: "
+			}
+			if rest, ok := strings.CutPrefix(line, prefix); ok {
+				name, _, _ = strings.Cut(rest, " ")
+			}
+		case "pytest":
+			status := " PASSED"
+			if failed {
+				status = " FAILED"
+			}
+			if strings.Contains(line, "::") {
+				if failed && strings.HasPrefix(line, "FAILED ") {
+					name, _, _ = strings.Cut(line[7:], " - ")
+				} else if before, _, ok := strings.Cut(line, status); ok {
+					name = before
+				}
+			}
+		case "cargo test":
+			end := " ... ok"
+			if failed {
+				end = " ... FAILED"
+			}
+			if strings.HasPrefix(line, "test ") && strings.HasSuffix(line, end) {
+				name = strings.TrimSuffix(line[5:], end)
+			}
+		case "jest":
+			prefix := "✓ "
+			if failed {
+				prefix = "✕ "
+			}
+			if rest, ok := strings.CutPrefix(line, prefix); ok {
+				name, _, _ = strings.Cut(rest, " (")
+			}
+		}
+		if name != "" {
+			names = append(names, runner+"\x00"+name)
+		}
+	}
+	return names
+}

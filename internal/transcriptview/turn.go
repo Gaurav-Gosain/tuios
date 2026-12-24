@@ -64,6 +64,8 @@ func ToolAction(tool string, edit bool) Action {
 // entry it holds.
 type Step struct {
 	Role, Kind, Tool, Status string
+	Target, Output           string
+	Truncated                bool
 	// Text is read only to tell a user entry that marks an interrupt from a
 	// prompt.
 	Text string
@@ -105,7 +107,10 @@ type Turn struct {
 	Failed      int
 	Interrupted bool
 	Declined    int
-	// Counts are the tool calls by action, and Thoughts the thinking.
+	// FixedBy links a failed step index to the first successful retry in this turn.
+	FixedBy map[int]int
+	// Counts are distinct targets. Calls includes repeated work.
+	Calls    [NumActions]int
 	Counts   [NumActions]int
 	Thoughts int
 	// StartAt and EndAt are the times of the first and the last step, in
@@ -114,16 +119,16 @@ type Turn struct {
 }
 
 // Folds reports whether the turn folds when the person has not opened or
-// closed it: it is finished, nothing in it failed, and it has work to fold.
+// closed it: it is finished, no failure remains, and it has work to fold.
 func (t *Turn) Folds() bool {
-	return t.Finished && t.Failed == 0 && !t.Interrupted && t.Declined == 0 && t.Work() > 0
+	return t.Finished && t.Failed == len(t.FixedBy) && !t.Interrupted && t.Declined == 0 && t.Work() > 0
 }
 
 // Work is how many tool calls and thoughts the turn holds.
 func (t *Turn) Work() int {
 	n := t.Thoughts
-	for _, c := range t.Counts {
-		n += c
+	for a, c := range t.Counts {
+		n += max(c, t.Calls[a])
 	}
 	return n
 }
@@ -132,7 +137,16 @@ func (t *Turn) Work() int {
 // answer and a plan stay, every other step hides.
 func (t *Turn) Hidden(steps []Step, i int) bool {
 	s := &steps[i]
-	return i != t.Answer && !(i == t.Start && s.prompt()) && s.Kind != KindPlan && !(s.Role == RoleUser && s.Image)
+	switch s.Kind {
+	case KindPlan, KindError:
+		return false
+	case KindToolCall:
+		action := ToolAction(s.Tool, s.Edit)
+		if action == ActionQuestion || action == ActionHelper && s.Status == StatusRunning {
+			return false
+		}
+	}
+	return i != t.Answer && !(i == t.Start && s.prompt()) && !s.Image
 }
 
 // Turns splits steps into turns. resting says the agent is not working, so
@@ -141,6 +155,11 @@ func Turns(steps []Step, resting bool) []Turn {
 	var out []Turn
 	for i := 0; i < len(steps); {
 		t := Turn{Start: i, Answer: -1}
+		type target struct {
+			action Action
+			name   string
+		}
+		seen := map[target]bool{}
 		j := i
 		for ; j < len(steps) && (j == i || !steps[j].prompt()); j++ {
 			s := &steps[j]
@@ -154,11 +173,19 @@ func Turns(steps []Step, resting bool) []Turn {
 			case s.interrupted():
 				t.Interrupted = true
 			case s.Kind == KindError:
-				t.Failed++
+				if j+1 == len(steps) || steps[j+1].prompt() {
+					t.Failed++
+				}
 			case s.Kind == KindThinking:
 				t.Thoughts++
 			case s.Kind == KindToolCall:
-				t.Counts[ToolAction(s.Tool, s.Edit)]++
+				a := ToolAction(s.Tool, s.Edit)
+				t.Calls[a]++
+				key := target{a, s.Target}
+				if s.Target == "" || s.Truncated || !seen[key] {
+					t.Counts[a]++
+					seen[key] = true
+				}
 				switch s.Status {
 				case StatusError:
 					t.Failed++
@@ -170,6 +197,9 @@ func Turns(steps []Step, resting bool) []Turn {
 			}
 		}
 		t.End = j
+		if t.Failed > 0 {
+			t.linkRetries(steps)
+		}
 		if j < len(steps) {
 			t.Finished = true
 		} else if resting {
@@ -187,7 +217,7 @@ func Turns(steps []Step, resting bool) []Turn {
 }
 
 // Summary is the sentence that stands for a folded turn's work, such as
-// "Edited 3 files, ran 4 commands and read 6 files (1 failed)". Up to three
+// "Changed 3 files, ran 4 commands and read 6 files (1 failed)". Up to three
 // actions are named, by the order of Action. With more, two are named and
 // the rest are "N other actions". A turn of thinking alone says so.
 func (t *Turn) Summary() string {
@@ -208,12 +238,12 @@ func (t *Turn) Summary() string {
 			rest += p.n
 		}
 		for _, p := range parts[:2] {
-			words = append(words, actionWords(p.a, p.n))
+			words = append(words, t.actionWords(p.a, p.n))
 		}
 		words = append(words, plural.CountAs(rest, "other action", "other actions"))
 	} else {
 		for _, p := range parts {
-			words = append(words, actionWords(p.a, p.n))
+			words = append(words, t.actionWords(p.a, p.n))
 		}
 	}
 	var s string
@@ -231,6 +261,12 @@ func (t *Turn) Summary() string {
 	}
 	s = strings.ToUpper(s[:1]) + s[1:]
 	switch {
+	case len(t.FixedBy) > 0:
+		s += " (" + itoa(len(t.FixedBy)) + " failed, then fixed"
+		if n := t.Failed - len(t.FixedBy); n > 0 {
+			s += ", " + itoa(n) + " still failed"
+		}
+		s += ")"
 	case t.Failed > 0:
 		s += " (" + strconv.Itoa(t.Failed) + " failed)"
 	case t.Interrupted:
@@ -241,16 +277,32 @@ func (t *Turn) Summary() string {
 	return s
 }
 
-func actionWords(a Action, n int) string {
+func (t *Turn) actionWords(a Action, n int) string {
 	switch a {
 	case ActionEdit:
-		return "edited " + plural.CountAs(n, "file", "files")
+		words := "changed " + plural.CountAs(n, "file", "files")
+		if t.Calls[a] > n {
+			words += ", " + plural.CountAs(t.Calls[a], "edit", "edits")
+		}
+		return words
 	case ActionCommand:
-		return "ran " + plural.CountAs(n, "command", "commands")
+		words := "ran " + plural.CountAs(n, "command", "commands")
+		if t.Calls[a] > n {
+			words += ", " + plural.CountAs(t.Calls[a], "run", "runs")
+		}
+		return words
 	case ActionRead:
 		return "read " + plural.CountAs(n, "file", "files")
 	case ActionSearch:
 		return "searched " + times(n)
+	case ActionWeb:
+		return "used the web " + times(n)
+	case ActionWait:
+		return "waited " + times(n)
+	case ActionQuestion:
+		return "asked " + plural.CountAs(n, "question", "questions")
+	case ActionHelper:
+		return "started " + plural.CountAs(n, "helper", "helpers")
 	}
 	return "used " + plural.CountAs(n, "tool", "tools")
 }
@@ -292,4 +344,61 @@ func Duration(from, to int64) string {
 		return strconv.FormatInt(sec/60, 10) + "m " + strconv.FormatInt(sec%60, 10) + "s"
 	}
 	return strconv.FormatInt(sec/3600, 10) + "h " + strconv.FormatInt(sec%3600/60, 10) + "m"
+}
+
+// FoldStep projects a call and its result onto the data needed by Turns.
+func FoldStep(e, result *Entry) Step {
+	s := Step{Role: e.Role, Kind: e.Kind, Tool: e.Tool, Target: e.Target, Text: e.Text, Status: e.Status, At: e.At, Image: e.Image != nil, Edit: e.Diff != nil, Truncated: e.Truncated}
+	if e.Diff != nil && e.Diff.File != "" {
+		s.Target = e.Diff.File
+	}
+	if ShellTool(e.Tool) {
+		s.Target = e.ExactCommand()
+	}
+	if result != nil {
+		s.Output = result.Text
+		if result.Status != "" {
+			s.Status = result.Status
+		}
+	}
+	return s
+}
+
+func (t *Turn) linkRetries(steps []Step) {
+	commands, tests := map[string]int{}, map[string]int{}
+	for i := t.End - 1; i >= t.Start; i-- {
+		s := &steps[i]
+		if s.Kind != KindToolCall || ToolAction(s.Tool, s.Edit) != ActionCommand || s.Target == "" || s.Truncated {
+			continue
+		}
+		switch s.Status {
+		case StatusOK:
+			commands[s.Target] = i
+			for _, name := range reportedTests(s, false) {
+				tests[name] = i
+			}
+		case StatusError:
+			fix := commands[s.Target]
+			names := reportedTests(s, true)
+			if len(names) > 0 {
+				last := 0
+				for _, name := range names {
+					if tests[name] == 0 {
+						last = 0
+						break
+					}
+					last = max(last, tests[name])
+				}
+				if last > 0 && (fix == 0 || last < fix) {
+					fix = last
+				}
+			}
+			if fix > 0 {
+				if t.FixedBy == nil {
+					t.FixedBy = map[int]int{}
+				}
+				t.FixedBy[i] = fix
+			}
+		}
+	}
 }
