@@ -10,10 +10,17 @@ func (a *App) lockCards(on *ui.Signal[bool]) {
 	show := setting(a, func(x Settings) int { return int(x.Lock.Show) }, func(x *Settings, v int) { x.Lock.Show = LockShow(v) })
 	allow := setting(a, func(x Settings) bool { return x.Lock.Allow }, func(x *Settings, v bool) { x.Lock.Allow = v })
 	ui.Show(on.Get, func() {
-		section("On the lock screen", "")
+		name, words := "On the lock screen", "What it shows"
+		if a.Hooks.OneForm {
+			name, words = "In messages", "What they show"
+		}
+		section(name, "")
 		card(func() {
-			choose("What it shows", "", show, "Who asks", "Everything", "Nothing")
+			choose(words, "", show, "Who asks", "Everything", "Nothing")
 			txt(func() string {
+				if a.Hooks.OneForm {
+					return oneFormWords(LockShow(show.Get()))
+				}
 				switch LockShow(show.Get()) {
 				case LockFull:
 					return "The lock screen shows the question and its answers."
@@ -41,4 +48,14 @@ func (a *App) lockCards(on *ui.Signal[bool]) {
 	column(cardStyle, s.MarginBottom(24)).Children(func() {
 		toggle("Agents at work", "One card shows the agents that you started or looked at, until their work ends.", work)
 	})
+}
+
+func oneFormWords(show LockShow) string {
+	switch show {
+	case LockFull:
+		return "A message shows the question and its answers, also on the lock screen."
+	case LockNothing:
+		return "The app sends no message about a question. Open the app to see it."
+	}
+	return "A message shows which agent asks, and what kind of question it is. Open it to read the question and to answer."
 }

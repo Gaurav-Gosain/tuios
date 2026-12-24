@@ -27,6 +27,7 @@ type alertRig struct {
 	fail   error
 	sent   []string
 	tray   map[string]mygo.NotificationOptions
+	single map[string]string
 	locks  map[string]mygo.NotificationOptions
 	loud   int
 	on     map[string]bool
@@ -74,6 +75,17 @@ func (r *alertRig) show(o note) error {
 	defer r.mu.Unlock()
 	r.tray[o.ID] = o.NotificationOptions
 	delete(r.locks, o.ID)
+	delete(r.single, o.ID)
+	if one, ok := o.single(); ok {
+		words := one.Title + "|" + one.Body
+		for _, a := range one.Actions {
+			words += "|" + a.Title
+			if a.Authenticate {
+				words += "*"
+			}
+		}
+		r.single[o.ID] = words
+	}
 	if o.lock != nil {
 		r.locks[o.ID] = *o.lock
 	}
@@ -159,7 +171,7 @@ func (r *alertRig) link(up bool) {
 
 func alerts(t *testing.T) *alertRig {
 	t.Helper()
-	r := &alertRig{t: t, dir: t.TempDir(), tray: map[string]mygo.NotificationOptions{}, locks: map[string]mygo.NotificationOptions{}, on: map[string]bool{},
+	r := &alertRig{t: t, dir: t.TempDir(), tray: map[string]mygo.NotificationOptions{}, single: map[string]string{}, locks: map[string]mygo.NotificationOptions{}, on: map[string]bool{},
 		m: phone.Machine{Name: "studio", State: appui.State{Up: true}}}
 	r.start()
 	r.n.front, r.n.seen = true, true
@@ -514,5 +526,38 @@ func TestOpenOnTheLockScreen(t *testing.T) {
 	r.n.action("tuios:studio:1", phone.AlertOpen, "")
 	if len(r.opened) != 1 || r.opened[0].Item == nil || r.opened[0].Item.ID != "1" || len(r.sent) != 0 {
 		t.Errorf("opened %+v, sent %q", r.opened, r.sent)
+	}
+}
+
+// TestOneTextForBothScreens: iOS shows the same text on a locked and on an open
+// screen. The command shows only when the person asked for the full question.
+func TestOneTextForBothScreens(t *testing.T) {
+	const id = "tuios:studio:1"
+	for _, tc := range []struct {
+		name string
+		rule phone.LockRule
+		want string
+	}{
+		{"by default", phone.LockRule{}, "a1 asks to run a command|Open it to read it and answer.|Reject|Open*"},
+		{"full", phone.LockRule{Show: phone.LockFull}, "a1: Run this command?|deploy --token hunter2|Allow once*|Reject|Reject with reason*"},
+		{"nothing", phone.LockRule{Show: phone.LockNothing}, ""},
+	} {
+		r := alerts(t)
+		r.on = map[string]bool{"1": false}
+		r.n.lock = func() phone.LockRule { return tc.rule }
+		r.items(approvalItem("1", "deploy --token hunter2"))
+		if got := r.single[id]; got != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
+		}
+		r.items()
+		r.n.action(id, "allow", "")
+		if got := r.single[id]; !strings.HasPrefix(got, tooLate) {
+			t.Errorf("%s: a late answer says %q", tc.name, got)
+		}
+	}
+	r := alerts(t)
+	r.n.action(id, "reason", "my secret")
+	if got := r.single[id]; got != "Not sent|The request is closed." {
+		t.Errorf("a late text says %q", got)
 	}
 }

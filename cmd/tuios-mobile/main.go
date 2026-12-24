@@ -30,6 +30,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/fold"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/hwinput"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/lockcard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/media"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/viewer"
@@ -155,6 +156,7 @@ func start(shared *incoming) {
 			}
 		},
 		LiveCard: livecard.Here(),
+		OneForm:  !lockcard.Here(),
 		Version:  appVersion,
 		Copy:     func(s string) { mygo.Clipboard.WriteText(s) },
 		Feel:     playFeel,

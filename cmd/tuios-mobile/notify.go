@@ -24,6 +24,28 @@ import (
 type note struct {
 	mygo.NotificationOptions
 	lock *mygo.NotificationOptions
+	bare *mygo.NotificationOptions
+	full bool
+}
+
+func (o note) single() (mygo.NotificationOptions, bool) {
+	short := cmp.Or(o.lock, o.bare)
+	switch {
+	case !o.full && short == nil:
+		return mygo.NotificationOptions{}, false
+	case !o.full:
+		return *short, true
+	case o.lock == nil:
+		return o.NotificationOptions, true
+	}
+	out := o.NotificationOptions
+	out.Actions = slices.Clone(out.Actions)
+	for i, x := range out.Actions {
+		if j := slices.IndexFunc(o.lock.Actions, func(y mygo.NotificationAction) bool { return y.ID == x.ID }); j >= 0 {
+			out.Actions[i].Authenticate = o.lock.Actions[j].Authenticate
+		}
+	}
+	return out, true
 }
 
 type tray interface {
@@ -37,7 +59,12 @@ func (systemTray) show(o note) error {
 	if lockcard.Here() {
 		return lockcard.Show(o.NotificationOptions, o.lock)
 	}
-	return mygo.NewNotification(o.NotificationOptions).Show()
+	one, ok := o.single()
+	if !ok {
+		mygo.NewNotification(mygo.NotificationOptions{ID: o.ID}).Close()
+		return nil
+	}
+	return mygo.NewNotification(one).Show()
 }
 
 func (systemTray) close(id string) {
@@ -466,7 +493,7 @@ func (n *notifier) showLocked(id string, a *alert, silent bool) {
 		}
 	}
 	a.Rule = n.lock()
-	next := &note{NotificationOptions: noteOf(id, al, silent)}
+	next := &note{NotificationOptions: noteOf(id, al, silent), full: a.Rule.Show == phone.LockFull}
 	where := r.Session() + " on " + r.Machine
 	next.Subtitle = where
 	if short, ok := al.Locked(r, a.Rule); ok {
@@ -632,9 +659,9 @@ func (n *notifier) action(id, action, text string) {
 		log.Printf("notify: %s for a request that is closed or answered", action)
 		switch {
 		case a == nil && text == "":
-			n.say(id, tooLate, "The request is closed. Nothing was sent.", true)
+			n.say(id, tooLate, "The request is closed. Nothing was sent.", "")
 		case text != "" && (a == nil || !n.keep(a, text, "You answered this request already.")):
-			n.say(id, "Not sent", "The request is closed. Your text: "+text, false)
+			n.say(id, "Not sent", "The request is closed.", text)
 		}
 		return
 	}
@@ -643,7 +670,7 @@ func (n *notifier) action(id, action, text string) {
 	r, p, cut := a.row(), a.Prompt, a.Cut
 	n.mu.Unlock()
 	go func() {
-		n.say(id, r.Name(), "Sending your answer", true)
+		n.say(id, r.Name(), "Sending your answer", "")
 		var err error
 		for try := 0; try < 20; try++ {
 			if err = phone.AnswerAlert(n.b, r, p, cut, action, text); err == nil || !phone.CanRetry(err) {
@@ -677,17 +704,22 @@ func (n *notifier) action(id, action, text string) {
 		if phone.TooLate(err) {
 			title = tooLate
 		}
-		n.say(id, title, body, true)
+		n.say(id, title, body, "")
 	}()
 }
 
 const tooLate = "Your answer came too late"
 
-func (n *notifier) say(id, title, body string, open bool) {
-	o := mygo.NotificationOptions{ID: id, Title: title, Body: body, Level: mygo.NotificationPassive}
+func (n *notifier) say(id, title, body, text string) {
+	bare := mygo.NotificationOptions{ID: id, Title: title, Body: body, Level: mygo.NotificationPassive}
+	o := bare
+	if text != "" {
+		o.Body += " Your text: " + text
+	}
 	n.mu.Lock()
-	n.due[id] = &note{NotificationOptions: o}
-	if open && n.lock().Show != phone.LockNothing {
+	show := n.lock().Show
+	n.due[id] = &note{NotificationOptions: o, bare: &bare, full: show == phone.LockFull}
+	if text == "" && show != phone.LockNothing {
 		n.due[id].lock = &o
 	}
 	n.mu.Unlock()

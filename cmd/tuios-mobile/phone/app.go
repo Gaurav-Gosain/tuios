@@ -59,6 +59,9 @@ type Hooks struct {
 	NotifySettings func()
 	// LiveCard is set where the system can show the card of working agents.
 	LiveCard bool
+	// OneForm says that a notification has the same text on a locked and on
+	// an open screen, so the rule for the locked screen is for both.
+	OneForm bool
 	// Looked runs on the main thread after the requests on the screen
 	// change (see OnScreen).
 	Looked func()
