@@ -211,27 +211,36 @@ func (a *App) canStart() bool {
 	return false
 }
 
-// main is a main screen: a title, a line under it, the search button, and a
-// list that scrolls under the tabs.
-func (a *App) main(title, sub func() string, refresh bool, content func()) {
-	a.mainOver(title, sub, refresh, nil, nil, content)
+// mainHead is the top of a main screen: a title, a line under it, buttons, and
+// the search button. The list under it scrolls under the tabs, and foot stays
+// over them.
+type mainHead struct {
+	title, sub    func() string
+	refresh       bool
+	buttons, foot func()
+	// noSearch is for a page that has a way to the search of its own.
+	noSearch bool
 }
 
-// mainOver is a main screen with more buttons beside the search, and with a
-// foot that stays over the tabs while the content scrolls.
-func (a *App) mainOver(title, sub func() string, refresh bool, buttons, foot, content func()) {
-	a.scrollOver(refresh, foot, func() {
-		row(s.Padding(16, 0, 8, 0), s.MarginRight(-13)).Children(func() {
+func (a *App) main(title, sub func() string, refresh bool, content func()) {
+	a.mainWith(mainHead{title: title, sub: sub, refresh: refresh}, content)
+}
+
+func (a *App) mainWith(h mainHead, content func()) {
+	a.scrollOver(h.refresh, h.foot, func() {
+		row(s.Padding(16, 0, 8, 0), s.MarginRight(-13), s.MinHeight(72)).Children(func() {
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
-				txt(title, font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6))
-				if sub != nil {
-					ui.Show(func() bool { return sub() != "" }, func() { txt(sub, font.Line, tone.Text2) })
+				txt(h.title, font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6))
+				if h.sub != nil {
+					ui.Show(func() bool { return h.sub() != "" }, func() { txt(h.sub, font.Line, tone.Text2) })
 				}
 			})
-			if buttons != nil {
-				buttons()
+			if h.buttons != nil {
+				h.buttons()
 			}
-			iconButton("search", "Search", func() { a.Open(Route{Kind: routeActions, Title: "All actions"}, false) })
+			if !h.noSearch {
+				iconButton("search", "Search", func() { a.Open(Route{Kind: routeActions, Title: "All actions"}, false) })
+			}
 		})
 		content()
 	})

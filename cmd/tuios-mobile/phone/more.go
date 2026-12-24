@@ -47,7 +47,7 @@ func (x action) match(q string) bool {
 }
 
 func (a *App) more() {
-	a.main(fixed("More"), nil, false, func() {
+	a.mainWith(mainHead{title: fixed("More"), noSearch: true}, func() {
 		tap("Search all actions", a.goTo(routeActions, "All actions")).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.MinHeight(48), s.MarginTop(8), s.Gap(10), s.PaddingX(16), s.Radius(24), s.Background(tone.Fill)).Children(func() {
 			Icon("search", 19, tone.Text3)
 			txt("Search all actions", font.Body, tone.Text3)
