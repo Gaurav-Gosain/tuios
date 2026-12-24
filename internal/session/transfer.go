@@ -278,13 +278,29 @@ func busyKey(host, path string) string {
 	return path
 }
 
+func (j *transferJob) nests() bool { return j.opts.Place == "auto" || j.opts.Place == "into" }
+
+func (j *transferJob) clashes(other *transferJob) bool {
+	if j.dst.Path == "" || j.dst.Host != other.dst.Host {
+		return false
+	}
+	key, name := busyKey(j.dst.Host, j.dst.Path), transferName(j.src.Path)
+	if target := other.getTarget(); target != "" {
+		target = busyKey(other.dst.Host, target)
+		return target == key || j.nests() && target == busyKey(j.dst.Host, joinRemote(j.dst.Path, name))
+	}
+	if other.dst.Path == "" || busyKey(other.dst.Host, other.dst.Path) != key {
+		return false
+	}
+	return !j.nests() || !other.nests() || name == transferName(other.src.Path)
+}
+
 func (m *transferManager) start(src, dst Endpoint, o transferOptions) (*transferJob, error) {
 	j := newJob(newTransferID(), src, dst, o)
-	key := busyKey(dst.Host, dst.Path)
 	m.mu.Lock()
 	for _, id := range m.order {
 		other := m.jobs[id]
-		if key != "" && other.dst.Host == dst.Host && (busyKey(other.dst.Host, other.dst.Path) == key || busyKey(other.dst.Host, other.getTarget()) == key) && !transferEnded(other.getState()) {
+		if !transferEnded(other.getState()) && j.clashes(other) {
 			m.mu.Unlock()
 			return nil, errfmt.Errorf("%w: copy %s writes %s", errTransferBusy, other.id, dst)
 		}
@@ -638,15 +654,15 @@ func (m *transferManager) resolveTarget(ctx context.Context, j *transferJob, dst
 			return "", permanent(ErrVerbInvalidParams, "a folder cannot be copied into itself: "+j.dst.String())
 		}
 	}
+	key := busyKey(j.dst.Host, target)
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	for _, id := range m.order {
 		o := m.jobs[id]
-		if o != j && o.dst.Host == j.dst.Host && o.getTarget() == target && !transferEnded(o.getState()) {
-			m.mu.Unlock()
+		if o != j && o.dst.Host == j.dst.Host && !transferEnded(o.getState()) && busyKey(o.dst.Host, o.getTarget()) == key {
 			return "", permanent(ErrVerbBusy, "another copy writes "+target+" now: "+o.id)
 		}
 	}
-	m.mu.Unlock()
 	j.set(func(j *transferJob) { j.target = target })
 	return target, nil
 }

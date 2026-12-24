@@ -496,6 +496,49 @@ func TestCopyExitCodes(t *testing.T) {
 	}
 }
 
+// TestTwoCopiesIntoOneFolderRunSideBySide starts three copies into one folder of
+// build, one right after the other, over a slow link. The first two have
+// different names, so both must land. The third has the name of the first, so
+// it is refused while the first runs.
+//
+// Negative control: with transferJob.clashes comparing the folder only, the
+// second copy is refused.
+func TestTwoCopiesIntoOneFolderRunSideBySide(t *testing.T) {
+	base := t.TempDir()
+	remote := remoteMachine(t)
+	hubWithFileHost(t, base, remote, writeSlowFakeSSH(t, base, remote, 4<<20, 1<<20))
+	into := filepath.Join(farHome(remote), "into")
+	other := filepath.Join(base, "other")
+	for _, dir := range []string{into, other} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one, two, again := filepath.Join(base, "one.bin"), filepath.Join(base, "two.bin"), filepath.Join(other, "one.bin")
+	wantOne, wantTwo := randomFile(t, one, 16<<20), randomFile(t, two, 16<<20)
+	randomFile(t, again, 1<<20)
+	first := runTuios(t, base, "cp", "--detach", one, "build:~/into/")
+	second := runTuios(t, base, "cp", "--detach", two, "build:~/into")
+	third := runTuios(t, base, "cp", "--detach", again, "build:~/into/")
+	artifact := map[string]any{"first": first, "second": second, "third": third}
+	defer func() { saveTransferArtifact(t, "cp-two-into-one-folder", artifact) }()
+	if first.Code != 0 || second.Code != 0 {
+		t.Fatalf("ASSERTION: a copy with another name was refused: %d %s, %d %s", first.Code, first.Stderr, second.Code, second.Stderr)
+	}
+	if third.Code == 0 || !strings.Contains(third.Stderr, "Another copy writes") {
+		t.Errorf("ASSERTION: a copy to a file that a copy writes was not refused: %d %s", third.Code, third.Stderr)
+	}
+	for _, r := range []cpRun{first, second} {
+		row := waitTransferEnd(t, base, strings.TrimSpace(r.Stdout), 90*time.Second)
+		if row.State != "done" {
+			t.Errorf("ASSERTION: the copy ended %s: %s", row.State, row.Error)
+		}
+	}
+	if fileSHA(t, filepath.Join(into, "one.bin")) != wantOne || fileSHA(t, filepath.Join(into, "two.bin")) != wantTwo {
+		t.Error("ASSERTION: a file on build is not its original")
+	}
+}
+
 // TestCopyPauseResumeAndCancel starts copies with --detach over a slow link
 // and controls them with tuios transfers: a paused copy moves no bytes, a
 // resumed one ends checked, and a cancelled one ends with its part removed
