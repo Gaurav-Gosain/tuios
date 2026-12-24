@@ -456,6 +456,11 @@ func (b *backend) OpenPane(machine, session, window string, changed func()) phon
 		c, err := b.conn(machine)
 		return err == nil && c.linkUp()
 	}
+	p.nudge = func() {
+		if c, err := b.conn(machine); err == nil {
+			c.nudge()
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
 	b.mu.Lock()
@@ -580,6 +585,7 @@ func (b *backend) networkChanged() {
 	log.Printf("the network changed: links checked")
 	for _, c := range conns {
 		c.retry()
+		c.check()
 	}
 	b.kickPanes()
 }
@@ -822,6 +828,7 @@ func (b *backend) SetAway(away bool) {
 	}
 	for _, c := range retry {
 		c.retry()
+		c.check()
 	}
 	b.usePanes()
 	b.kickPanes()
@@ -903,6 +910,11 @@ type conn struct {
 	askMu    sync.Mutex
 	rights   phone.Rights
 	rightsAt time.Time
+
+	checker  *dc.Remote
+	checking bool
+	mute     bool
+	nudged   time.Time
 }
 
 func (b *backend) start(m saved) *conn {
@@ -936,9 +948,99 @@ func (c *conn) live() (*dc.Remote, *appui.Model) {
 
 func (c *conn) linkUp() bool {
 	c.mu.Lock()
-	t := c.t
+	t, mute := c.t, c.mute
 	c.mu.Unlock()
-	return t != nil && t.Status().State == dc.TransportUp
+	return !mute && t != nil && t.Status().State == dc.TransportUp
+}
+
+const (
+	answerWait = time.Second
+	nudgeGap   = time.Second
+)
+
+func (c *conn) nudge() {
+	c.mu.Lock()
+	t, early := c.t, time.Since(c.nudged) < nudgeGap
+	if !early {
+		c.nudged = time.Now()
+	}
+	c.mu.Unlock()
+	switch {
+	case early:
+	case t != nil && t.Status().State == dc.TransportUp:
+		c.check()
+	default:
+		c.retry()
+	}
+}
+
+func (c *conn) check() {
+	c.mu.Lock()
+	t := c.t
+	if t == nil || c.checking {
+		c.mu.Unlock()
+		return
+	}
+	if c.checker == nil {
+		c.checker = dc.NewRemote(t, appVersion)
+	}
+	c.checking = true
+	r := c.checker
+	c.mu.Unlock()
+	go c.awaitAnswer(t, r)
+}
+
+func (c *conn) awaitAnswer(t dc.Transport, r *dc.Remote) {
+	answered := make(chan struct{})
+	go func() {
+		_ = r.Call("trp-pin", nil, nil)
+		close(answered)
+	}()
+	select {
+	case <-answered:
+		c.checked(t, false)
+		return
+	case <-time.After(answerWait):
+	}
+	if t.Status().State == dc.TransportUp {
+		log.Printf("%s: no answer in %v, so the link connects again", c.name(), answerWait)
+		c.checked(t, true)
+		c.retry()
+	}
+	look := time.NewTicker(100 * time.Millisecond)
+	defer look.Stop()
+	for t.Status().State == dc.TransportUp {
+		select {
+		case <-c.ctx.Done():
+			return
+		case <-answered:
+			c.checked(t, false)
+			return
+		case <-look.C:
+		}
+	}
+	c.checked(t, false)
+}
+
+func (c *conn) checked(t dc.Transport, mute bool) {
+	c.mu.Lock()
+	if c.t != t {
+		c.mu.Unlock()
+		return
+	}
+	was := c.mute
+	c.mute, c.checking = mute, mute
+	if !mute && t.Status().State != dc.TransportUp {
+		c.checker = nil
+	}
+	c.mu.Unlock()
+	if was == mute {
+		return
+	}
+	c.b.changed()
+	if !mute {
+		c.b.kickPanes()
+	}
 }
 
 func (c *conn) stop() {
@@ -978,6 +1080,9 @@ func (c *conn) machine() phone.Machine {
 	m := phone.Machine{Name: c.m.Name, Addrs: c.m.sshAddrs(), Status: c.status, Advice: c.advice, Rights: c.rights}
 	if c.t != nil {
 		m.Status, m.Advice = c.t.Status(), ""
+		if c.mute && m.Status.State == dc.TransportUp {
+			m.Status.State = dc.TransportConnecting
+		}
 		if m.Status.State == dc.TransportConnecting {
 			m.Status.Text = "Reconnecting"
 		}
@@ -1085,6 +1190,7 @@ func (c *conn) adopt(ctx context.Context, o *opened) bool {
 	old := c.t
 	c.t, c.r, c.model, c.via, c.advice = o.t, o.r, o.model, o.via, ""
 	c.rights, c.rightsAt = o.rights, time.Now()
+	c.checker, c.checking, c.mute = nil, false, false
 	c.mu.Unlock()
 	if old != nil {
 		_ = old.Close()
@@ -1128,10 +1234,12 @@ func (c *conn) run(ctx context.Context) {
 		if c.rest(ctx, wait) {
 			wait = time.Second
 		} else {
-			wait = min(wait*2, 30*time.Second)
+			wait = min(wait*2, redialMax)
 		}
 	}
 }
+
+const redialMax = 5 * time.Second
 
 const (
 	routeCheck  = 3 * time.Second
@@ -1215,6 +1323,7 @@ func (c *conn) follow(ctx context.Context, o *opened) (next *opened) {
 			}
 			if !down.IsZero() {
 				down = time.Time{}
+				o.r.Redial()
 				c.b.changed()
 				c.b.kickPanes()
 			}
@@ -1227,6 +1336,9 @@ func (c *conn) follow(ctx context.Context, o *opened) (next *opened) {
 		if down.IsZero() {
 			down, routed, route = now, now, dial.Route(addrs)
 			c.b.changed()
+			if o.via == "SSH" {
+				c.retry()
+			}
 		}
 		if now.Sub(routed) >= routeCheck {
 			routed = now
@@ -1379,6 +1491,11 @@ type livePane struct {
 	machine, session, window string
 
 	up      func() bool
+	nudge   func()
+	sentAt  time.Time
+	heardAt time.Time
+	heard   int
+	unheard []byte
 	may     func() error
 	denied  error
 	refusal error
@@ -1422,8 +1539,11 @@ func (p *livePane) Fit(cols, rows int) {
 func (p *livePane) Used() {
 	p.mu.Lock()
 	p.usedAt = time.Now()
-	ps, denied := p.ps, p.denied
+	ps, denied, quiet := p.ps, p.denied, time.Since(p.heardAt) > answerWait
 	p.mu.Unlock()
+	if quiet && p.nudge != nil {
+		go p.nudge()
+	}
 	if ps != nil && denied == nil {
 		go p.sayUsed(ps)
 	}
@@ -1482,7 +1602,7 @@ func (p *livePane) Err() string {
 	err, open := p.err, p.ps != nil
 	p.mu.Unlock()
 	if err == "" && open && p.up != nil && !p.up() {
-		return "Reconnecting."
+		return phone.Offline
 	}
 	return err
 }
@@ -1508,6 +1628,9 @@ func (p *livePane) Send(b []byte) {
 		p.holdLocked(b)
 		if up && p.kick != nil {
 			poke(p.kick)
+		}
+		if !up && p.nudge != nil {
+			go p.nudge()
 		}
 		return
 	}
@@ -1595,18 +1718,52 @@ func (p *livePane) sendInput(ps *dc.PaneStream) {
 		}
 		b := p.input[0]
 		p.input = p.input[1:]
+		if len(p.unheard) == 0 && p.nudge != nil {
+			p.sentAt = time.Now()
+			time.AfterFunc(echoWait, p.askIfUnheard)
+		}
+		if len(p.unheard)+len(b) <= holdInputMax {
+			p.unheard = append(p.unheard, b...)
+		}
+		heard := p.heard
 		p.mu.Unlock()
-		p.inputOrKeep(ps, b)
+		p.inputOrKeep(ps, b, heard)
 	}
 }
 
-func (p *livePane) inputOrKeep(ps *dc.PaneStream, b []byte) {
+const (
+	echoWait  = 800 * time.Millisecond
+	unheardIn = 30 * time.Second
+)
+
+func (p *livePane) askIfUnheard() {
+	p.mu.Lock()
+	quiet := len(p.unheard) > 0 && p.heardAt.Before(p.sentAt)
+	p.mu.Unlock()
+	if quiet {
+		p.nudge()
+	}
+}
+
+func (p *livePane) inputOrKeep(ps *dc.PaneStream, b []byte, heard int) {
 	if err := ps.Input(b); err != nil {
 		p.mu.Lock()
-		p.late = append(p.late, b...)
+		if p.heard != heard {
+			p.late = append(p.late, b...)
+		} else {
+			p.keepUnheardLocked()
+		}
 		p.mu.Unlock()
 		p.changed()
 	}
+}
+
+func (p *livePane) keepUnheardLocked() {
+	if len(p.unheard) > 0 && time.Since(p.sentAt) < unheardIn {
+		p.late = append(append(p.late, p.unheard...), p.held...)
+		p.held = nil
+	}
+	p.unheard = nil
 }
 
 func (p *livePane) sendHeld(ps *dc.PaneStream) {
@@ -1656,7 +1813,7 @@ func (p *livePane) fail(msg string) {
 func (p *livePane) end(msg string) {
 	p.mu.Lock()
 	p.closed = true
-	p.input, p.held, p.late = nil, nil, nil
+	p.input, p.held, p.late, p.unheard = nil, nil, nil, nil
 	p.mu.Unlock()
 	p.fail(msg)
 }
@@ -1694,7 +1851,7 @@ func (p *livePane) run(ctx context.Context) {
 			}
 			if err == nil {
 				wait = time.Second
-				note = "Reconnecting."
+				note = phone.Offline
 			}
 		}
 		if paneGone(err) {
@@ -1792,6 +1949,7 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote) (closed bool, err e
 		p.mu.Lock()
 		if p.ps == ps {
 			p.ps = nil
+			p.keepUnheardLocked()
 		}
 		p.mu.Unlock()
 		_ = ps.Close()
@@ -1805,6 +1963,10 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote) (closed bool, err e
 		if err != nil {
 			return false, nil
 		}
+		p.mu.Lock()
+		p.heardAt, p.unheard = time.Now(), nil
+		p.heard++
+		p.mu.Unlock()
 		switch kind {
 		case dc.PaneFrameError:
 			if msg, ok := forbiddenFrame(payload); ok {

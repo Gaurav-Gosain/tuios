@@ -26,12 +26,14 @@ type Remote struct {
 	hmu   sync.Mutex
 	human *VerbClient
 	nonce string
+
+	redial chan struct{}
 }
 
 // NewRemote returns a Remote that opens its connections on t and announces
 // clientVersion in each hello. It opens nothing until the first call.
 func NewRemote(t Transport, clientVersion string) *Remote {
-	return &Remote{t: t, version: clientVersion}
+	return &Remote{t: t, version: clientVersion, redial: make(chan struct{}, 1)}
 }
 
 // Transport returns the transport the Remote opens its connections on.
@@ -319,9 +321,18 @@ const (
 	WatchDown = "watch-down"
 )
 
+// Redial makes a Watch that waits to dial again dial now. An app calls it when
+// its link is up again.
+func (r *Remote) Redial() {
+	select {
+	case r.redial <- struct{}{}:
+	default:
+	}
+}
+
 // Watch follows the daemon's events of the given types until ctx ends,
-// dialing again after a lost connection, with a wait that grows to 15 s.
-// It calls fn on its own goroutine.
+// dialing again after a lost connection, with a wait that grows to 15 s
+// (Redial ends the wait). It calls fn on its own goroutine.
 func (r *Remote) Watch(ctx context.Context, types []string, fn func(Event)) {
 	wait := time.Second
 	for ctx.Err() == nil {
@@ -340,9 +351,11 @@ func (r *Remote) Watch(ctx context.Context, types []string, fn func(Event)) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-r.redial:
+			wait = time.Second
 		case <-time.After(wait):
+			wait = min(wait*2, 15*time.Second)
 		}
-		wait = min(wait*2, 15*time.Second)
 	}
 }
 

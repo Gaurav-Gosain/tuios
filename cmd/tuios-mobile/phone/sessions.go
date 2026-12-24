@@ -25,10 +25,8 @@ func (a *App) sessions(c *ui.Context, s *Style, compact bool) {
 				}
 				s.Section(c, m.Name, len(m.State.Sessions))
 				if !m.Up() {
-					s.Txt(c, m.Status.Text, s.Type.Meta, s.Text3).Wrap()
-					continue
-				}
-				if a.viewOnly(m.Name) {
+					s.Txt(c, m.Status.Text, s.Type.Meta, s.Text3).Wrap().PaddingBottom(8)
+				} else if a.viewOnly(m.Name) {
 					s.Txt(c, "View only. "+deniedTitle(m.Name, []string{"write"}), s.Type.Meta, s.Text3).Wrap().Margin(0, 0, 8, 0)
 				}
 				for i, ss := range m.State.Sessions {
@@ -162,6 +160,18 @@ func (a *App) windowList(c *ui.Context, s *Style, r Route, st *windowsState) {
 	})
 }
 
+func (a *App) offline(machine string) bool {
+	m := a.machineOf(machine)
+	return m != nil && !m.Up()
+}
+
+func (a *App) listWords(machine string, err error) string {
+	if a.offline(machine) {
+		return machine + " is offline. The app connects again."
+	}
+	return refusedWords(machine, "list", err)
+}
+
 func (a *App) loadWindows(r Route, st *windowsState) {
 	gen := a.paneGen(r)
 	if st.loading || st.loaded && st.gen == gen && a.now().Sub(st.at) < 5*time.Second {
@@ -172,11 +182,15 @@ func (a *App) loadWindows(r Route, st *windowsState) {
 		ws, err := a.B.Windows(r.Machine, r.Session)
 		a.pending <- func() {
 			st.loading, st.loaded = false, true
-			st.ws, st.err = ws, ""
-			a.noteWindows(r, ws)
+			st.err = ""
 			if err != nil {
-				st.err = refusedWords(r.Machine, "list", err)
+				st.err = a.listWords(r.Machine, err)
+				if a.offline(r.Machine) {
+					return
+				}
 			}
+			st.ws = ws
+			a.noteWindows(r, ws)
 		}
 		a.redraw()
 	}()
@@ -251,13 +265,19 @@ func (a *App) loadStage(r Route, st *stageState) {
 				st.at = time.Time{}
 				return
 			}
+			if err != nil && (st.tree != nil || a.offline(r.Machine)) {
+				if st.tree == nil {
+					st.err = a.listWords(r.Machine, err)
+				}
+				return
+			}
 			a.putTree(st, tree, workspace, func() {
 				st.tree, st.save = tree, save
 				st.workspace, st.tabs = workspace, tabs
 			})
 			st.err, st.empty = "", err == nil && len(ws) == 0
 			if err != nil {
-				st.err = refusedWords(r.Machine, "list", err)
+				st.err = a.listWords(r.Machine, err)
 			} else if st.empty {
 				st.tree, st.save = nil, nil
 			} else if tree == nil && layoutErr != nil {
@@ -387,6 +407,9 @@ func fadeStrip(strip ui.Element) {
 func (a *App) stage(c *ui.Context, s *Style, r Route) {
 	body := ui.Column(c.Key("stage-" + r.Machine + "\x00" + r.Session)).Grow(1).Basis(0).Padding(appui.StageGap)
 	st := ui.Local(body, "stage", func() stageState { return stageState{titles: map[string]string{}, selected: map[int]string{}} })
+	if a.tightTyping() {
+		body.Padding(0)
+	}
 	a.stepEase(c, st)
 	a.loadStage(r, st)
 	a.easing = st.ease != nil
@@ -414,8 +437,8 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 	if tree != nil && b.W == 0 {
 		c.Invalidate()
 	}
-	multi := len(tree.Leaves()) > 1
-	if st.enlarged && multi {
+	multi, tight := len(tree.Leaves()) > 1, a.tightTyping()
+	if (st.enlarged || tight) && multi {
 		tree = &Tree{Pane: focus}
 	} else if tree != nil && b.W > 0 {
 		h := b.H - 48 - 3*appui.StageGap
@@ -441,6 +464,9 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		}
 		if tree == nil {
 			a.showSidebarButton(c, s)
+			if st.err != "" {
+				return
+			}
 			if st.loading {
 				s.Txt(c, "Loading panes", s.Type.RowLine, s.Text2).Padding(12)
 				return
@@ -448,7 +474,7 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 			a.emptyDetail(c, s)
 			return
 		}
-		ui.Row(c.Key("workspace-bar")).Gap(8).AlignItems(ui.Center).Shrink(0).Margin(0, 0, appui.StageGap, 0).Children(func() {
+		bar := func() {
 			a.showSidebarButton(c, s)
 			if len(st.tabs) > 1 {
 				a.workspaceTabs(c, s, st)
@@ -470,8 +496,11 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 				}
 			}
 			a.sessionMenu(c, s, r, true)
-		})
-		if !st.enlarged && (tree != st.tree || st.save == nil && len(tree.Leaves()) > 1) {
+		}
+		if !tight {
+			ui.Row(c.Key("workspace-bar")).Gap(8).AlignItems(ui.Center).Shrink(0).Margin(0, 0, appui.StageGap, 0).Children(bar)
+		}
+		if !tight && !st.enlarged && (tree != st.tree || st.save == nil && len(tree.Leaves()) > 1) {
 			s.Txt(c, "Fitted view", s.Type.Meta, s.Text2).Padding(0, 6, 6, 6)
 		}
 		if len(hidden) > 0 {
@@ -718,12 +747,20 @@ func (a *App) stagePane(c *ui.Context, s *Style, r Route, window, focus string, 
 		card.Border(2, s.Line)
 	}
 	card.Children(func() {
-		ui.Row(c).Height(48).Padding(0, 8, 0, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-			s.Tile(c, harness, 20, s.StateColor(stateOf(ag), it), s.Pane)
-			s.paneTitle(c, name, appui.Font{Size: 14, Line: 18, Weight: 500}).SingleLine().Ellipsis("...").Grow(1).Basis(0)
-			a.splitButton(c, s, pr, 36)
-		})
+		if a.tightTyping() {
+			a.tightOffline(c, s, p)
+		} else {
+			ui.Row(c.Key("title")).Height(48).Padding(0, 8, 0, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+				s.Tile(c, harness, 20, s.StateColor(stateOf(ag), it), s.Pane)
+				ui.Column(c).Grow(1).Basis(0).Children(func() {
+					s.paneTitle(c, name, appui.Font{Size: 14, Line: 18, Weight: 500}).SingleLine().Ellipsis("...")
+					a.offlineLine(c, s, p)
+				})
+				a.splitButton(c, s, pr, 36)
+			})
+		}
 		a.typingRefused(c, s, pr, p)
+		a.unsentKeys(c, s, p)
 		if a.terminal(c.Key("t-"+window), s, pr, p, window == focus) && window != focus {
 			a.focusStage(window)
 		}

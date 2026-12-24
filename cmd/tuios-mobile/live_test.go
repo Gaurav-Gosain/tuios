@@ -38,6 +38,7 @@ type live struct {
 	tt      *ui.Tester
 	machine string
 	near    *dc.Remote
+	silent  atomic.Bool
 }
 
 func startLive(t *testing.T, w, h int) *live {
@@ -103,7 +104,7 @@ func startLive(t *testing.T, w, h int) *live {
 		data, err := os.ReadFile(filepath.Join(base, "xdg_state_home", "tuios", "trp", "server.json"))
 		return err == nil && json.Unmarshal(data, &info) == nil && info.Port != 0
 	})
-	addr := slowLink(t, fmt.Sprintf("127.0.0.1:%d", info.Port))
+	addr := slowLink(t, &l.silent, fmt.Sprintf("127.0.0.1:%d", info.Port))
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	if l.machine, err = b.Add(ctx, "tuios://"+addr+"?pin="+info.Pin, ""); err != nil {
@@ -125,7 +126,7 @@ func startLive(t *testing.T, w, h int) *live {
 	return l
 }
 
-func slowLink(t *testing.T, to string) string {
+func slowLink(t *testing.T, silent *atomic.Bool, to string) string {
 	t.Helper()
 	front, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
@@ -154,6 +155,9 @@ func slowLink(t *testing.T, to string) string {
 			n, err := read(buf)
 			if err != nil {
 				return
+			}
+			if silent.Load() {
+				continue
 			}
 			line <- packet{time.Now().Add(liveDelay), append([]byte(nil), buf[:n]...)}
 		}

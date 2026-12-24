@@ -6,12 +6,15 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
 const linkHostName = "computer"
+
+const redialMax = 5 * time.Second
 
 type hostLink struct {
 	addr string
@@ -68,6 +71,7 @@ func startLink(h federation.Host, w *way, opts federation.Options) (hostLink, er
 	opts.ClientName = "tuios-app"
 	opts.VerbProtocol = daemonclient.VerbProtocolVersion
 	opts.MinVerbProtocol = daemonclient.MinVerbProtocolVersion
+	opts.MaxBackoff = redialMax
 	m := federation.New(table, opts)
 	m.Start(context.Background())
 	return hostLink{addr: h.Addr, mgr: m, way: w}, nil

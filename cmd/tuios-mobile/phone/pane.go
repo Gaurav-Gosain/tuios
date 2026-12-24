@@ -116,7 +116,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	if hn := harnessName(harness); hn != "" {
 		sub = append(sub, hn)
 	}
-	ui.Row(c.Key("pane-header")).Padding(6, 8, 6, 4).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+	header := func() {
 		if alone {
 			if s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
 				a.Back()
@@ -127,13 +127,20 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		s.Tile(c, harness, appui.PhoneTile, nil, s.Ground)
 		ui.Column(c).Grow(1).Basis(0).Children(func() {
 			s.paneTitle(c, r.Title, fontHeader).SingleLine().Ellipsis("...")
-			s.Txt(c, strings.Join(sub, " · "), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
+			if !a.offlineLine(c, s, p) {
+				s.Txt(c, strings.Join(sub, " · "), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
+			}
 		})
 		a.splitButton(c, s, r, 48)
 		a.menuButton(c, s, "pane-menu", s.iconLook(c, "ellipsis", "Pane menu"), func() menuSpec { return a.paneMenu(c, r, p, ag, harness, alone) })
-	})
-	a.paneSwitcher(c, s, r)
-	if e := p.Err(); e != "" && !a.moving(r.key()) {
+	}
+	if a.tightTyping() {
+		a.tightOffline(c, s, p)
+	} else {
+		ui.Row(c.Key("pane-header")).Padding(6, 8, 6, 4).Gap(6).AlignItems(ui.Center).Shrink(0).Children(header)
+		a.paneSwitcher(c, s, r)
+	}
+	if e := p.Err(); e != "" && e != Offline && !a.moving(r.key()) {
 		s.Txt(c, e, s.Type.Meta, s.Need).PaddingX(20).Wrap()
 	}
 	a.typingRefused(c, s, r, p)
@@ -662,32 +669,62 @@ func (a *App) paneReply(c *ui.Context, s *Style, r Route) {
 	a.composer(c, s, r, ag, nil, func() {})
 }
 
+// Offline is what Pane.Err returns while the link of an open pane is down.
+const Offline = "Offline."
+
+func (a *App) offlineLine(c *ui.Context, s *Style, p Pane) bool {
+	if p.Err() != Offline {
+		return false
+	}
+	words := Offline + " Retrying."
+	if waiting, _ := p.Unsent(); waiting > 0 {
+		words = Offline + " Keys wait."
+	}
+	s.Txt(c, words, fontSubhead, s.Need).SingleLine().Ellipsis("...")
+	return true
+}
+
+func (a *App) tightOffline(c *ui.Context, s *Style, p Pane) {
+	if p.Err() == Offline {
+		ui.Row(c.Key("offline")).PaddingX(18).Shrink(0).Children(func() { a.offlineLine(c, s, p) })
+	}
+}
+
 func (a *App) unsentKeys(c *ui.Context, s *Style, p Pane) {
-	waiting, late := p.Unsent()
-	if waiting == 0 && late == 0 {
+	_, late := p.Unsent()
+	if late == 0 {
 		return
 	}
-	words := "Your typing waits until the pane connects."
-	if late > 0 {
-		words = "Some of your typing did not reach the pane."
+	words := "Some of your typing possibly did not reach the pane."
+	if a.tightTyping() {
+		a.unsentLine(c, s, p, words)
+		return
 	}
 	ui.Column(c.Key("unsent-keys")).Margin(4, 12, 8, 12).Padding(12, 16).Gap(10).Radius(appui.PhoneSelRadius).Background(s.Well).Shrink(0).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(8, 8).Radius(4).Background(s.Need).Shrink(0)
 			s.Txt(c, words, s.Type.Meta, s.Text2).Wrap().Grow(1).Basis(0)
 		})
-		if late == 0 {
-			return
-		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if s.Pill(c.Key("drop"), "Discard", btnGhost, 48).Clicked() {
-				p.DropUnsent()
-			}
-			if s.Pill(c.Key("send"), "Send now", btnSecondary, 48).Disabled(p.Err() != "").DimDisabled(true).Clicked() {
-				p.SendUnsent()
-			}
+			a.unsentButtons(c, s, p, 48)
 		})
 	})
+}
+
+func (a *App) unsentLine(c *ui.Context, s *Style, p Pane, words string) {
+	ui.Row(c.Key("unsent-keys")).PaddingX(16).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
+		s.Txt(c, words, s.Type.Meta, s.Need).SingleLine().Ellipsis("...").Grow(1).Basis(0)
+		a.unsentButtons(c, s, p, 36)
+	})
+}
+
+func (a *App) unsentButtons(c *ui.Context, s *Style, p Pane, height float32) {
+	if s.Pill(c.Key("drop"), "Discard", btnGhost, height).KeepFocus().Clicked() {
+		p.DropUnsent()
+	}
+	if s.Pill(c.Key("send"), "Send now", btnSecondary, height).KeepFocus().Disabled(p.Err() != "").DimDisabled(true).Clicked() {
+		p.SendUnsent()
+	}
 }
 
 func (a *App) floatingBar(c *ui.Context, s *Style, r Row) {

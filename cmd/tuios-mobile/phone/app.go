@@ -226,6 +226,7 @@ type App struct {
 	toast         string
 	toastAt       time.Time
 	sidebarHidden bool
+	shortFor      string
 	riskyArm      string
 	find          *findState
 	ask           *askState
@@ -587,9 +588,7 @@ func (a *App) View(c *ui.Context) {
 	a.lay = appui.LayoutFor(a.window(w, h))
 	a.keepFocus(was, lastFocus)
 	a.openWanted(c)
-	if !a.canHideSidebar() {
-		a.sidebarHidden = false
-	}
+	a.hideForShort()
 	if a.lay.KeyBar != a.barNeed {
 		a.barNeed, a.barFlip = a.lay.KeyBar, false
 	}
@@ -681,9 +680,27 @@ func (a *App) canHideSidebar() bool {
 	return a.lay.Regions > 1 && a.lay.First.Empty() && t != nil && (t.Kind == routePane || t.Kind == routeSession)
 }
 
+func (a *App) hideForShort() {
+	key := ""
+	if a.canHideSidebar() && a.lay.Short {
+		t := *a.top()
+		if t.Kind == routeSession {
+			t.Window = ""
+		}
+		key = t.key()
+	}
+	switch {
+	case !a.canHideSidebar(), key == "" && a.shortFor != "":
+		a.sidebarHidden = false
+	case key != a.shortFor:
+		a.sidebarHidden = true
+	}
+	a.shortFor = key
+}
+
 func (a *App) regions(c *ui.Context, s *Style) {
 	l := a.lay
-	hidden := a.sidebarHidden
+	hidden := a.sidebarHidden || a.tightTyping() && a.canHideSidebar()
 	listW := l.List
 	gap := float32(0)
 	_, _, _, left := c.SafeArea()
@@ -714,7 +731,11 @@ func (a *App) regions(c *ui.Context, s *Style) {
 				ui.Box(c).Width(1).Background(s.Line).Shrink(0)
 			}
 		}
-		ui.Column(c.Key("detail")).Grow(1).Basis(0).Background(s.Pane).Children(func() {
+		ground := s.Pane
+		if r := a.top(); hidden && r != nil && r.Kind == routePane {
+			ground = s.Ground
+		}
+		ui.Column(c.Key("detail")).Grow(1).Basis(0).Background(ground).Children(func() {
 			if r := a.top(); r != nil {
 				a.route(c, s, *r, a.overTalk() || hidden && (r.Kind == routePane || l.Panes == 1))
 			} else if r := a.shownTalk(); r != nil {
