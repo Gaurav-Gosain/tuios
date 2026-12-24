@@ -24,12 +24,10 @@ func (a *App) renamePane(r Route) {
 	})
 }
 
-// newPane opens a shell in the session of r.
 func (a *App) newPane(r Route) {
 	a.addPane(r, "new-window", map[string]any{"session": r.Session, "focus": false}, "The pane did not open", func(t *Tree, id string) *Tree { return t.With(id) })
 }
 
-// splitPane opens a shell at a side of the pane r.
 func (a *App) splitPane(r Route, side arrange.Side) {
 	a.addPane(r, "split-window", map[string]any{"session": r.Session, "window": r.Window, "focus": false, "side": string(side)}, "The pane did not split",
 		func(t *Tree, id string) *Tree { return t.Beside(id, r.Window, side) })
@@ -67,8 +65,6 @@ func (a *App) addPane(r Route, verb string, params map[string]any, fail string, 
 	}()
 }
 
-// steps lets the keys for the next pane and the next session work on st while
-// its page shows.
 func (a *App) steps(st *stage) {
 	a.known.stepper++
 	mine := a.known.stepper
@@ -106,7 +102,6 @@ func (a *App) steps(st *stage) {
 	}
 }
 
-// enlargePane shows a pane alone, or all panes again.
 func (a *App) enlargePane(r Route) {
 	st := a.stageOf(r)
 	a.change(func() {
@@ -116,8 +111,6 @@ func (a *App) enlargePane(r Route) {
 	})
 }
 
-// field is what a pane of st can move to. The menu takes the other sessions of
-// the machine too.
 func (a *App) field(st *stage, v stageView, sessions bool) arrange.Field {
 	f := arrange.Field{Tree: v.tree, Box: v.box, Fitted: !v.own, Workspace: v.space}
 	if v.single {
@@ -146,8 +139,6 @@ func (a *App) moved(st *stage, id string) arrange.Pane {
 	return arrange.Pane{ID: id, Host: w.Host, Loose: apart(w) || w.Floating, Popup: w.Popup, Scratch: w.Scratch, TML: w.Surface != ""}
 }
 
-// movePane puts a pane at t. The screen shows it at once, and the machine
-// follows.
 func (a *App) movePane(st *stage, f arrange.Field, p arrange.Pane, t arrange.Target) {
 	verb, params := t.Request(st.at.Session, p.ID)
 	if verb == "" || !a.may(st.at.Machine, "write") {
@@ -192,7 +183,6 @@ func (a *App) movePane(st *stage, f arrange.Field, p arrange.Pane, t arrange.Tar
 	}()
 }
 
-// stay goes to another pane of the workspace after the pane in use left it.
 func (a *App) stay(st *stage, left string) {
 	if st.pane != left {
 		return

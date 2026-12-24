@@ -10,8 +10,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// closingPane is a pane that the person closed and can still get back. The
-// machine closes it when the offer ends.
 type closingPane struct {
 	r    Route
 	note int
@@ -19,8 +17,6 @@ type closingPane struct {
 	stop func() bool
 }
 
-// closePane takes a pane off the screen at once, and closes it on the machine
-// when the person does not take it back.
 func (a *App) closePane(r Route) {
 	if !a.may(r.Machine, "write") {
 		return
@@ -78,7 +74,6 @@ func (a *App) endPane(r Route) {
 	a.B.Refresh()
 }
 
-// endClosing closes the pane that waits for Undo now.
 func (a *App) endClosing() {
 	if cl := a.known.closing; cl != nil {
 		a.known.closing = nil
@@ -86,7 +81,6 @@ func (a *App) endClosing() {
 	}
 }
 
-// watchClosing ends the offer of Undo when another notice takes its place.
 func (a *App) watchClosing() {
 	ui.Watch(a.note.Get, func(n, _ notice) {
 		if cl := a.known.closing; cl != nil && n.n != 0 && n.n != cl.note && cl.note != 0 {
@@ -95,8 +89,6 @@ func (a *App) watchClosing() {
 	})
 }
 
-// hideClosed takes the agents and the questions of the closed panes out of what
-// the screens show.
 func (a *App) hideClosed() {
 	if len(a.known.gone) == 0 {
 		return

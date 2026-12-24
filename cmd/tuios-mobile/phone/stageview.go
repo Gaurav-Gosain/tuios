@@ -12,31 +12,25 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui/arrange"
 )
 
-// stagePart draws the page of a session.
 type stagePart struct {
-	a    *App
-	st   *stage
-	view *ui.Memo[stageView]
-	// live moves on with a border, and drag with a pane under the finger.
+	a          *App
+	st         *stage
+	view       *ui.Memo[stageView]
 	live, drag *ui.Signal[uint64]
-	// moving opens the places that a pane can move to, on a phone.
-	moving *ui.Signal[bool]
-	body   ui.Element
-	// tabs and heads are the workspaces, and the titles of the panes.
-	tabs  map[int]ui.Element
-	heads map[string]ui.Element
+	moving     *ui.Signal[bool]
+	body       ui.Element
+	tabs       map[int]ui.Element
+	heads      map[string]ui.Element
 }
 
 func bump(sig *ui.Signal[uint64]) { sig.Update(func(n uint64) uint64 { return n + 1 }) }
 
 func (p *stagePart) phone() bool { return p.a.lay.Get().Panes == 1 }
 
-// menuOf is a round button with an icon that opens a menu.
 func menuOf(name, label string, build func(m *ui.Menu)) ui.Element {
 	return opens(iconButton(name, label, nil), build)
 }
 
-// opens makes el the button of a menu in the look of the app.
 func opens(el ui.Element, build func(m *ui.Menu)) ui.Element {
 	return el.Menu(func(m *ui.Menu) {
 		m.Style(s.Radius(18), s.Padding(6), s.MinWidth(248), s.Background(tone.Sheet), s.BorderWidth(1), s.BorderColor(tone.Line2),
@@ -46,8 +40,6 @@ func opens(el ui.Element, build func(m *ui.Menu)) ui.Element {
 	})
 }
 
-// bar is the row over the panes: the session, its workspaces, and what a person
-// does with the whole session.
 func (p *stagePart) bar(root bool) {
 	a, st := p.a, p.st
 	name := func() string {
@@ -102,7 +94,6 @@ func (p *stagePart) bar(root bool) {
 	})
 }
 
-// lost says that the pane in use shows old text and what its keys do.
 func (p *stagePart) lost() string {
 	open := p.a.openOf(p.st.route(p.view.Get().pane))
 	if open == nil {
@@ -117,11 +108,15 @@ func (p *stagePart) lost() string {
 	return Offline + " Retrying."
 }
 
+func (p *stagePart) roomy() func() bool {
+	scale := textScale()
+	return func() bool { return scale() < hugeText }
+}
+
 func (p *stagePart) spaceName(n int) string {
 	return cmp.Or(p.st.names[n], "Workspace "+itoa(n))
 }
 
-// sessionsMenu goes to another session, or opens a new one.
 func (p *stagePart) sessionsMenu(m *ui.Menu) {
 	a := p.a
 	many := len(a.snap.Machines) > 1
@@ -146,7 +141,6 @@ func (p *stagePart) sessionsMenu(m *ui.Menu) {
 	m.Item("New terminal").OnClick(func() { a.newProject("") })
 }
 
-// showSession puts another session in the place of the one on the screen.
 func (a *App) showSession(r Route) {
 	if _, over := a.peekTop(); over {
 		a.Open(r, true)
@@ -176,8 +170,6 @@ func (p *stagePart) splitItems(m *ui.Menu, id string) {
 	m.Item("Split below").OnClick(func() { p.a.splitPane(r, arrange.Down) })
 }
 
-// paneItems are what a person does with one pane. Move does the same as a drag
-// of its title.
 func (p *stagePart) paneItems(m *ui.Menu, id string) {
 	a, st := p.a, p.st
 	r, v := st.route(id), p.view.Peek()
@@ -202,7 +194,6 @@ func (p *stagePart) paneItems(m *ui.Menu, id string) {
 	m.Item("Close the pane").Danger().OnClick(func() { a.closePane(r) })
 }
 
-// places is the sheet of a phone with the places that the pane can move to.
 func (p *stagePart) places() {
 	a, st := p.a, p.st
 	ui.DynamicOn(p.moving.Get, func(on bool) {
@@ -240,7 +231,6 @@ func (p *stagePart) words(t arrange.Target) string {
 	return t.Text(func(id string) string { return p.a.paneName(p.st.route(id)) })
 }
 
-// chip is a tab in a row of tabs.
 func chip(label func() string, on func() bool, fn func()) ui.Element {
 	el := tap(label, fn).AccessSelected(on).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingX(14), s.Radius(16), s.BorderWidth(1.5), s.Dynamic(func() s.Attr {
 		if on() {
@@ -301,7 +291,6 @@ func (a *App) workspaceOf(st *stage, id string) int {
 	return 0
 }
 
-// paneChip is a pane in a row of tabs, with a dot when it has a question.
 func (p *stagePart) paneChip(id string) {
 	a, st := p.a, p.st
 	name := func() string {
@@ -315,12 +304,10 @@ func (p *stagePart) paneChip(id string) {
 		}, func() {
 			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
 		})
-		line(name, font.Line, tone.Text).Style(s.MaxWidth(150))
+		named(name, font.Line, tone.Text).Style(s.MaxWidth(150))
 	})
 }
 
-// strip has a tab for each pane, and at its end the button that closes the one
-// on the screen. The button does not move when the tabs change.
 func (p *stagePart) strip() {
 	a, st := p.a, p.st
 	ids := ui.NewMemoFunc(func() []string {
@@ -341,13 +328,12 @@ func (p *stagePart) strip() {
 				return "Close " + a.paneName(st.route(p.view.Get().pane))
 			}, func() { a.closePane(st.route(p.view.Peek().pane)) }).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(5), s.MinWidth(84), s.MinHeight(48), s.PaddingX(6), s.Radius(16)).Children(func() {
 				Icon("x", 15, tone.Text2)
-				line("Close", font.Line, tone.Text2)
+				ui.Show(p.roomy(), func() { line("Close", font.Line, tone.Text2) })
 			})
 		})
 	})
 }
 
-// hiddenPanes has a tab for each pane that has no room on the screen.
 func (p *stagePart) hiddenPanes() {
 	ids := ui.NewMemoFunc(func() []string { return p.view.Get().hidden }, slices.Equal)
 	ui.Show(func() bool { return len(ids.Get()) > 0 }, func() {
@@ -357,7 +343,6 @@ func (p *stagePart) hiddenPanes() {
 	})
 }
 
-// empty is a session without a pane: what a person can do next.
 func (p *stagePart) empty() {
 	a, r := p.a, p.st.at
 	column(s.Grow(1), s.Padding(0, margin), s.MaxWidth(440+2*margin)).Children(func() {
@@ -369,8 +354,6 @@ func (p *stagePart) empty() {
 	})
 }
 
-// stage puts each pane at its place. A pane that moves stays the same element,
-// so its terminal goes on.
 func (p *stagePart) stage() {
 	ids := ui.NewMemoFunc(func() []string { return p.view.Get().panes() }, slices.Equal)
 	frames := ui.NewMemo(func() *map[string]arrange.Rect {
@@ -385,7 +368,6 @@ func (p *stagePart) stage() {
 	p.preview()
 }
 
-// spot puts an element at a part of the stage.
 func spot(at func() arrange.Rect) s.Attr {
 	return s.Of(s.Position(s.Absolute), s.Left(func() float32 { return at().X }), s.Top(func() float32 { return at().Y }),
 		s.Width(func() s.Length { return s.Px(at().W) }), s.Height(func() s.Length { return s.Px(at().H) }))
@@ -424,8 +406,6 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 	})
 }
 
-// title is the row over a pane. Its name is the handle that moves the pane, and
-// a touch on it opens the menu that does the same.
 func (p *stagePart) title(id string) {
 	a, st := p.a, p.st
 	name := func() string {
@@ -448,7 +428,7 @@ func (p *stagePart) title(id string) {
 				}
 				return f
 			}, func(f face) { tile(f.harness, 20, f.lamp, tone.Pane) })
-			line(name, font.Line, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+			named(name, font.Line, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
 			Icon("chevron-down", 14, tone.Text3)
 		})
 		opens(tap(func() string { return "Split " + name() }, nil).KeepFocus(), func(m *ui.Menu) { p.splitItems(m, id) }).
@@ -457,7 +437,7 @@ func (p *stagePart) title(id string) {
 				ui.Box().Style(s.Grow(1), s.Radius(3), s.BorderWidth(1.5), s.BorderColor(tone.Text2))
 				ui.Box().Style(s.Grow(1), s.Radius(3), s.Background(tone.Accent))
 			})
-			line("Split", font.Line, tone.Text)
+			ui.Show(p.roomy(), func() { line("Split", font.Line, tone.Text) })
 		})
 		tap(func() string { return "Close " + name() }, func() { a.closePane(st.route(id)) }).KeepFocus().
 			Style(s.Size(s.Px(touch)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("x", 17, tone.Text2) })
@@ -470,7 +450,6 @@ func (p *stagePart) at(e ui.PointerEvent) arrange.Point {
 	return arrange.Point{X: e.Window.X - b.X, Y: e.Window.Y - b.Y}
 }
 
-// handle makes el the part that a finger moves the pane by.
 func (p *stagePart) handle(el ui.Element, id string) ui.Element {
 	a, st := p.a, p.st
 	return el.OnPointer(func(e ui.PointerEvent) {
@@ -512,7 +491,6 @@ func (p *stagePart) handle(el ui.Element, id string) ui.Element {
 	})
 }
 
-// dragged is the pane under the finger, as the preview draws it.
 type dragged struct {
 	name, words string
 	to          arrange.Rect
@@ -520,7 +498,6 @@ type dragged struct {
 	x, y        float32
 }
 
-// preview shows where the pane goes when the finger lifts.
 func (p *stagePart) preview() {
 	a, st := p.a, p.st
 	now := ui.NewMemo(func() dragged {
@@ -548,8 +525,6 @@ func (p *stagePart) preview() {
 	})
 }
 
-// borders are the lines between the panes that a finger moves. What takes the
-// touch is wider than the line.
 func (p *stagePart) borders() {
 	a, st := p.a, p.st
 	count := ui.NewMemoFunc(func() []int {
@@ -604,8 +579,6 @@ func (p *stagePart) borders() {
 	})
 }
 
-// free reports whether a touch at x and y of the border g is not for the title of
-// a pane beside it, which has its buttons there.
 func (p *stagePart) free(g arrange.Grip, x, y float32) bool {
 	if x < 0 || y < 0 || x > g.Touch.W || y > g.Touch.H {
 		return false

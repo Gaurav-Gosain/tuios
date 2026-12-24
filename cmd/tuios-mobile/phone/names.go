@@ -91,7 +91,6 @@ func harnessName(h string) string {
 	return h
 }
 
-// named is a name that may have symbols of a terminal font.
 func named(name func() string, f appui.Font, c s.Color) ui.Element {
 	return ui.Spans(func() []ui.Span { return nameSpans(name()) }).
 		Style(face(f), s.TextColor(c), shortLine())

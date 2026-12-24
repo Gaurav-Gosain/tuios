@@ -7,8 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// do asks a machine for a change and reads the machine again. It says what did
-// not work with fail. It is not for the main thread.
 func (a *App) do(machine, verb string, params map[string]any, fail string) (map[string]any, bool) {
 	out, err := a.B.Do(machine, verb, params)
 	if err != nil {
@@ -20,7 +18,6 @@ func (a *App) do(machine, verb string, params map[string]any, fail string) (map[
 	return out, true
 }
 
-// startIn opens New with the place of r set.
 func (a *App) startIn(r Route) {
 	if !a.may(r.Machine, "open") {
 		return
@@ -28,8 +25,6 @@ func (a *App) startIn(r Route) {
 	a.NewIn(r.Machine, a.folderOf(r.Machine, r.Session, r.Window))
 }
 
-// newProject makes a session on a machine: on the only one that answers, or on
-// the one that the person picks.
 func (a *App) newProject(only string) {
 	up := ui.Untrack(func() []string { return a.upMachines(only) })
 	switch len(up) {
@@ -134,7 +129,6 @@ func (a *App) endSession(r Route) {
 	}()
 }
 
-// leaveSession takes the pages of a session that is gone off each main screen.
 func (a *App) leaveSession(machine, session string) {
 	for _, rt := range a.routers {
 		for ui.Untrack(rt.CanGoBack) {

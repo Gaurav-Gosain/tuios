@@ -42,8 +42,6 @@ func (t *Tree) roomy(box Rect) bool {
 	return true
 }
 
-// grid puts the panes in rows of cols, and gives those of a row the same width
-// and the rows the same height.
 func grid(panes []string, cols int, box Rect) *Tree {
 	var rows []*Tree
 	for part := range slices.Chunk(panes, cols) {
@@ -56,7 +54,6 @@ func grid(panes []string, cols int, box Rect) *Tree {
 	return join(rows, false, box.H)
 }
 
-// join splits room between ts, with a gap after each one but the last.
 func join(ts []*Tree, row bool, room float32) *Tree {
 	if len(ts) == 1 {
 		return ts[0]

@@ -12,7 +12,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// endingPane is a terminal whose program may end.
 type endingPane struct {
 	typedPane
 	ended   bool

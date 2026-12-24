@@ -151,7 +151,7 @@ func TestNewSurvivesARestart(t *testing.T) {
 	a.Now = func() time.Time { return phonetest.Now }
 	tt := ui.NewTesterWith(a.View, aPhone.w, aPhone.h, ui.TesterOptions{})
 	defer tt.Close()
-	r := &rig{tt, t, a, b}
+	r := &rig{Tester: tt, t: t, a: a, b: b}
 	r.settle()
 	r.tap("New")
 	r.shows("Codex has 9% left. It is full again on Friday.")

@@ -15,28 +15,20 @@ import (
 )
 
 const (
-	// readEvery is how often a session on the screen is read again.
-	readEvery = 4 * time.Second
-	// titleHeight is the least height of the row of a pane with its name and its buttons.
+	readEvery   = 4 * time.Second
 	titleHeight = 48
 )
 
-// stageView is what the page of a session shows now.
 type stageView struct {
-	pane   string
-	space  int
-	spaces []int
-	// tree is what box shows, and whole the layout of the workspace.
-	tree, whole *Tree
-	box         arrange.Rect
-	hidden      []string
-	// own says that tree is the layout of the machine, so that a border
-	// moves and a pane has true sides.
-	own bool
-	// single is one pane alone, and many says that the workspace has more.
+	pane         string
+	space        int
+	spaces       []int
+	tree, whole  *Tree
+	box          arrange.Rect
+	hidden       []string
+	own          bool
 	single, many bool
-	// turn changes with each step of a border that a finger moves.
-	turn uint64
+	turn         uint64
 }
 
 func (v stageView) panes() []string {
@@ -78,7 +70,6 @@ func (a *App) viewFor(st *stage, box ui.Size) stageView {
 	return v
 }
 
-// terminal is the Terminal screen: the session used last.
 func (a *App) terminal() {
 	at := ui.NewMemo(func() string {
 		a.on()
@@ -123,8 +114,6 @@ func (a *App) emptyWords(title, words string) {
 	})
 }
 
-// session is the page of a session: its panes side by side, or one of them on a
-// phone. root says that it is a main screen and has no page before it.
 func (a *App) session(r Route, t Tab, root bool) {
 	st := a.stageOf(r)
 	if r.Window != "" && st.pane != r.Window {
@@ -142,7 +131,6 @@ func (a *App) session(r Route, t Tab, root bool) {
 	})
 }
 
-// follow keeps st up to date while its page shows.
 func (a *App) follow(st *stage) {
 	c := ui.Current()
 	ui.Watch(func() [2]uint64 {
@@ -171,8 +159,6 @@ func (a *App) follow(st *stage) {
 	})
 }
 
-// whereIs is the name of the session of st now, or empty when it ended. A
-// session keeps its id when it gets a new name.
 func (a *App) whereIs(st *stage) string {
 	m := a.machineOf(st.at.Machine)
 	if m == nil || !m.Up() || !m.State.Fresh() {

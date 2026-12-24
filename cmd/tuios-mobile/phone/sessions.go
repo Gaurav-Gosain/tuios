@@ -11,36 +11,25 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// keptTerminal names the small file with the session of the Terminal screen.
 const keptTerminal = "terminal"
 
-// stages is what the app knows of the panes of each session.
 type stages struct {
 	all     map[string]*stage
 	last    Route
 	closing *closingPane
-	// gone holds the panes that the person closed. The machine may list one
-	// for a moment more.
-	gone map[string]bool
-	rev  int
-	// stepper counts the pages that took the keys for the next pane.
+	gone    map[string]bool
+	rev     int
 	stepper int
 }
 
-// stage is a session as its page shows it. It stays when the page goes, so
-// that the person comes back to the same pane. Only the main thread uses it.
 type stage struct {
-	at Route
-	// id is the session, and was its name before the person changed it here,
-	// which the machine may list for a moment more.
+	at      Route
 	id, was string
 
 	ws     []dc.WindowRow
 	titles map[string]string
 	names  map[int]string
 
-	// tree is the layout of the workspace treeSpace, and save writes a change
-	// of its ratios. Save is nil for a layout that the app made up.
 	tree      *Tree
 	treeSpace int
 	save      func() error
@@ -79,9 +68,6 @@ func (st *stage) route(pane string) Route {
 	return r
 }
 
-// panes are the panes of the session that are open, in the order of their
-// workspaces. A device that may not close a pane keeps one that ended, to read
-// its last text.
 func (a *App) panes(st *stage) []dc.WindowRow {
 	m := a.machineOf(st.at.Machine)
 	look := a.viewOnly(st.at.Machine)
@@ -94,7 +80,6 @@ func (a *App) panes(st *stage) []dc.WindowRow {
 	return out
 }
 
-// apart reports whether w is out of the layout of its workspace.
 func apart(w dc.WindowRow) bool {
 	return w.Minimized || w.Popup || w.Scratch || w.Rail != "" || w.Stack != ""
 }
@@ -103,8 +88,6 @@ func has(ws []dc.WindowRow, pane string) bool {
 	return slices.ContainsFunc(ws, func(w dc.WindowRow) bool { return w.ID == pane })
 }
 
-// paneIn is the pane in use: the one that the person chose, or the best one of
-// ws after that one closed.
 func (a *App) paneIn(st *stage, ws []dc.WindowRow) string {
 	if has(ws, st.pane) {
 		return st.pane
@@ -137,7 +120,6 @@ func (a *App) paneIn(st *stage, ws []dc.WindowRow) string {
 	return best.ID
 }
 
-// nextSpace is space while it has a pane, or the workspace after it that does.
 func nextSpace(ws []dc.WindowRow, space int) int {
 	first, after := ws[0].Workspace, 0
 	for _, w := range ws {
@@ -152,8 +134,6 @@ func nextSpace(ws []dc.WindowRow, space int) int {
 	return cmp.Or(after, first)
 }
 
-// treeOf is the layout that shows the panes ws of a workspace. Own says that
-// the machine has the same one.
 func (st *stage) treeOf(ws []dc.WindowRow, pane string, space int) (tree *Tree, own bool) {
 	if st.treeSpace == space {
 		tree = st.tree
@@ -171,7 +151,6 @@ func (st *stage) treeOf(ws []dc.WindowRow, pane string, space int) (tree *Tree, 
 	return tree, tree != nil && tree == st.tree && st.save != nil
 }
 
-// paneRow is a pane with its agent and its question.
 func (a *App) paneRow(r Route) Row {
 	row := Row{Machine: r.Machine}
 	m := a.machineOf(r.Machine)
@@ -198,8 +177,6 @@ func (a *App) paneName(r Route) string {
 	return cmp.Or(a.stageOf(r).titles[r.Window], r.Title, "Shell")
 }
 
-// choosePane makes a pane the one in use. It opens the session when that is not
-// on the screen.
 func (a *App) choosePane(r Route) {
 	st := a.stageOf(r)
 	if st.pane == r.Window {
@@ -221,8 +198,6 @@ func (a *App) choose(st *stage, pane string) {
 	}
 }
 
-// lastStage is the session that the Terminal screen shows: the one used last on
-// this device, or else on the machines.
 func (a *App) lastStage() Route {
 	if a.known.last.Machine == "" && a.Hooks.Kept != nil {
 		if m, name, ok := strings.Cut(string(a.Hooks.Kept(keptTerminal)), "\n"); ok {
@@ -258,7 +233,6 @@ func (a *App) usedNow(r Route) {
 	}
 }
 
-// panesMark changes when a list of panes may be old.
 func (a *App) panesMark(r Route) [2]uint64 {
 	mark := [2]uint64{uint64(a.known.rev)}
 	if m := a.machineOf(r.Machine); m != nil {
@@ -270,7 +244,6 @@ func (a *App) panesMark(r Route) [2]uint64 {
 	return mark
 }
 
-// readStage reads the panes and the layout of a session again.
 func (a *App) readStage(st *stage) {
 	if st.busy {
 		st.again = true
@@ -345,7 +318,6 @@ func (a *App) listWords(machine string, err error) string {
 	return refusedWords(machine, "list", err)
 }
 
-// followZoom shows one pane alone when the session does.
 func (a *App) followZoom(st *stage) {
 	zoomed := ""
 	for _, w := range st.ws {
@@ -362,8 +334,6 @@ func (a *App) followZoom(st *stage) {
 	}
 }
 
-// layoutOf reads the layout of a workspace. The short call gives the one that
-// the session shows, and any other workspace needs the long one.
 func (a *App) layoutOf(r Route, ws []dc.WindowRow, space int) (*Tree, func() error) {
 	tree, err := a.B.Layout(r.Machine, r.Session)
 	if err == nil && slices.ContainsFunc(ws, func(w dc.WindowRow) bool {

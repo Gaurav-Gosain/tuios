@@ -11,10 +11,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// cardRows is how many agents a project shows before "Show all".
 const cardRows = 4
 
-// project is a session as its card shows it.
 type project struct {
 	machine, name, where string
 	away                 bool
@@ -37,8 +35,6 @@ func projectsOf(ms []Machine, only string) []project {
 	return out
 }
 
-// agentsOf are the agents of a project in the order of Home: what waits for the
-// person is first. Home leaves out an agent that is idle, and here it is last.
 func agentsOf(b Inbox, m *Machine, session string) []entry {
 	if m == nil {
 		return nil
@@ -104,8 +100,6 @@ func (a *App) projects() {
 	})
 }
 
-// machineFilter shows the projects of one machine alone. It is there with two
-// machines or more.
 func (a *App) machineFilter(only *ui.Signal[string]) {
 	names := ui.NewMemoFunc(func() []string {
 		a.on()
@@ -151,8 +145,6 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 	})
 }
 
-// projectCards are the cards, in two columns on a wide screen. A project keeps
-// its column while the ones before it stay.
 func (a *App) projectCards(list *ui.Memo[[]project], menu func(project)) {
 	cards := func(keep func(i int) bool) func() {
 		return func() {

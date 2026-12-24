@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,7 +18,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// asked holds what the app asked of a machine with one verb.
 type asked struct{ got chan map[string]any }
 
 func ask(b *phonetest.Backend, verb string, answer map[string]any, then ...func()) asked {
@@ -80,7 +80,6 @@ func (r *rig) box(name string) ui.Rect {
 
 func middle(b ui.Rect) ui.Point { return ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2} }
 
-// pull moves a finger from one point to another in steps, and holds it there.
 func (r *rig) pull(from, to ui.Point) {
 	r.FingerDown(from)
 	for i := range 8 {
@@ -89,7 +88,6 @@ func (r *rig) pull(from, to ui.Point) {
 	}
 }
 
-// reach scrolls a row of tabs until name shows, and taps it.
 func (r *rig) reach(name, first string) {
 	r.t.Helper()
 	at := middle(r.box(first))
@@ -156,8 +154,15 @@ func TestTerminalOfAPhone(t *testing.T) {
 }
 
 func TestTerminalGoesToAnotherSession(t *testing.T) {
-	kept := map[string][]byte{}
-	hooks := phone.Hooks{Keep: func(name string, data []byte) error { kept[name] = data; return nil }, Kept: func(name string) []byte { return kept[name] }}
+	var kept sync.Map
+	hooks := phone.Hooks{
+		Keep: func(name string, data []byte) error { kept.Store(name, data); return nil },
+		Kept: func(name string) []byte {
+			data, _ := kept.Load(name)
+			b, _ := data.([]byte)
+			return b
+		},
+	}
 	r := openWith(t, aTablet, hooks)
 	r.a.SetTab(phone.TabTerminal)
 	r.settle()
@@ -414,7 +419,13 @@ func TestNamesOfWorkspaces(t *testing.T) {
 // there, and the person stays where they are.
 func TestPaneGoesToAWorkspace(t *testing.T) {
 	var move asked
-	r := terminal(t, aTablet, five, func(b *phonetest.Backend) { move = ask(b, "move-window", nil) })
+	r := terminal(t, aTablet, five, func(b *phonetest.Backend) {
+		move = ask(b, "move-window", nil, func() {
+			b.Panes = slices.Clone(b.Panes)
+			b.Panes[0].Workspace = 2
+			b.Tree = &phone.Tree{Ratio: 0.5, A: &phone.Tree{Pane: "p2"}, B: &phone.Tree{Pane: "p3"}}
+		})
+	})
 	tab := middle(r.box("Workspace 2"))
 	r.pull(handleOf(r, "job 1"), tab)
 	r.sees("Move to Workspace 2")
