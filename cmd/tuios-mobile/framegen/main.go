@@ -100,6 +100,10 @@ func shots() []shot {
 			}
 		}
 	}
+	more := func(tt *ui.Tester) {
+		tt.Scroll(ui.Point{X: 200, Y: 500}, 0, 2000)
+		settle(tt)
+	}
 	write := func(open, in, text string, then ...string) func(*ui.Tester) {
 		return func(tt *ui.Tester) {
 			steps(open)(tt)
@@ -155,6 +159,7 @@ func shots() []shot {
 	lost := func(b *phonetest.Backend) { b.PaneErr, b.PaneWaiting = phone.Offline, 12 }
 	files := func(names ...string) func(*ui.Tester) {
 		return func(tt *ui.Tester) {
+			more(tt)
 			for _, n := range append([]string{"Files"}, names...) {
 				click(n)(tt)
 				settle(tt)
@@ -391,8 +396,8 @@ func shots() []shot {
 		{name: "file-none", prep: tab(phone.TabMore), act: files("web", "seed.db")},
 		{name: "file-send", prep: tab(phone.TabMore), act: files("web", "README.md", "Send to an agent")},
 		{name: "files-choose", prep: tab(phone.TabMore), act: files("web", "More for README.md", "Copy to a folder", "laptop")},
-		{name: "transfers", prep: tab(phone.TabMore), act: click("Transfers"), files: func(f *phonetest.Files) { f.Set(phonetest.Copying()) }},
-		{name: "transfers-none", prep: tab(phone.TabMore), act: click("Transfers")},
+		{name: "transfers", prep: tab(phone.TabMore), act: func(tt *ui.Tester) { more(tt); click("Transfers")(tt) }, files: func(f *phonetest.Files) { f.Set(phonetest.Copying()) }},
+		{name: "transfers-none", prep: tab(phone.TabMore), act: func(tt *ui.Tester) { more(tt); click("Transfers")(tt) }},
 		{name: "home-moving", files: func(f *phonetest.Files) { f.Set(phonetest.Copying()) }},
 	}...)
 }
