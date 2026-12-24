@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 type barRig struct {
@@ -23,6 +24,7 @@ func openPane(t *testing.T, d device, window string, prep ...func(*phonetest.Bac
 	t.Helper()
 	r := &barRig{d: d, now: phonetest.Now}
 	r.rig = open(t, d, append(prep, func(b *phonetest.Backend) {
+		b.Machines[0].State.Items = slices.DeleteFunc(b.Machines[0].State.Items, func(it dc.AttentionItem) bool { return it.Window == window })
 		b.On = map[string]func(string, map[string]any) (any, error){
 			"list-keys": func(string, map[string]any) (any, error) {
 				return map[string]any{"leader": "ctrl+a", "prefix_keys": map[string][]string{"split_vertical": {"v"}, "new_window": {"c"}}}, nil

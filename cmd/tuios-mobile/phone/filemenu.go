@@ -88,7 +88,7 @@ func (f *filing) named(title, old, ok string, run func(string)) *fileMenu {
 				run(v)
 			}
 		}
-		field(name, "Name", "").OnSubmit(done).ReturnKey(ui.ReturnDone).Focus()
+		field(name, "Name", "").OnSubmit(done).ReturnKey(ui.ReturnDone)
 		button(ok, lookMain, done).Disabled(func() bool { v := strings.TrimSpace(name.Get()); return v == "" || v == old })
 	}}
 }

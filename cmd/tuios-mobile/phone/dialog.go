@@ -61,7 +61,7 @@ func (a *App) dialogs() {
 			})
 			if q.input {
 				column(s.NoShrink(true), s.Padding(8, 24, 0, 24)).Children(func() {
-					pill("Name", "Name", value).ReturnKey(ui.ReturnDone).OnSubmit(done).AutoFocus()
+					pill("Name", "Name", value).ReturnKey(ui.ReturnDone).OnSubmit(done)
 				})
 			}
 			row(s.Gap(10), s.NoShrink(true), s.PaddingX(24), s.PaddingTop(func() float32 {

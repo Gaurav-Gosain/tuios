@@ -49,6 +49,7 @@ func (a *App) shell() {
 	a.dialogs()
 	a.fs.sheets()
 	a.notices()
+	a.watchKeyboard()
 }
 
 func (a *App) showsTabs() bool {

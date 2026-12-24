@@ -142,27 +142,16 @@ func (v *paneView) follow() {
 		a.remember(v.r)
 		switch t := a.term.typing; {
 		case t == v:
-		case t != nil && !v.ps.look:
+		case t != nil && !v.ps.look && ui.Untrack(a.keyboardUp):
 			v.keys.Focus(ui.FocusOptions{PreventScroll: true})
 		case t != nil || !v.c.FocusTakesText():
 			v.focus()
 		}
 	})
-	ui.Watch(a.keyboardUp, func(up, was bool) {
-		if was && !up && v.keys.Focused() {
-			v.focus()
-		}
-	})
 }
 
-func (a *App) keyboardUp() bool { return ui.Current().SafeArea().Get().Bottom >= keyboardRoom }
-
 func (v *paneView) focus() {
-	at := v.box
-	if v.a.snap.Keyboard && !v.ps.look {
-		at = v.keys
-	}
-	at.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
+	v.box.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
 }
 
 func (v *paneView) write() {
@@ -237,6 +226,9 @@ func (v *paneView) key(ev ui.KeyEvent, text bool) bool {
 	txt := keyText(ev)
 	if txt == "" {
 		return false
+	}
+	if v.a.snap.Keyboard && !v.ps.look && !v.keys.Focused() {
+		v.keys.Focus(ui.FocusOptions{PreventScroll: true, NoRing: true})
 	}
 	v.ps.keyText = txt
 	v.say(txt)
