@@ -1859,7 +1859,7 @@ Make the preview of a file on this machine. An image comes scaled to max_px on i
 | `owner` | string | details: the file's owner. |
 | `group` | string | details: the file's group. |
 | `git` | string | details: what git says of the file. |
-| `diff` | string | details: the diff of a changed file. |
+| `diff` | string | details: the diff of a changed file, or of a file that is removed and is in the last commit. |
 | `video_codec` | string | video: the codec, from ffprobe. |
 | `audio_codec` | string | video: the codec of the sound, from ffprobe, when it has sound. |
 | `fps` | number | video: the frames each second, from ffprobe. |

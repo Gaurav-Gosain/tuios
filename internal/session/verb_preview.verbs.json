@@ -182,7 +182,7 @@
       },
       {
         "name": "diff",
-        "description": "details: the diff of a changed file."
+        "description": "details: the diff of a changed file, or of a file that is removed and is in the last commit."
       },
       {
         "name": "video_codec",

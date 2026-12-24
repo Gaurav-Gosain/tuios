@@ -103,11 +103,16 @@ func (d *Daemon) verbFilePreview(cs *connState, params json.RawMessage) (any, *v
 	if verr != nil {
 		return nil, verr
 	}
-	if err != nil && fi == nil {
-		return nil, fileError("preview", path, err)
-	}
 	ctx, cancel := context.WithTimeout(d.ctx, previewToolTimeout)
 	defer cancel()
+	if err != nil && fi == nil {
+		if p.Details {
+			if out, ok := previewGone(ctx, path); ok {
+				return out, nil
+			}
+		}
+		return nil, fileError("preview", path, err)
+	}
 	if (p.Find != "" || p.Line > 0) && err == nil {
 		defer func() { _ = f.Close() }()
 		out := map[string]any{"path": path, "name": filepath.Base(path), "size": fi.Size(), "mtime": fi.ModTime().UnixMilli()}
