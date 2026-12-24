@@ -42,7 +42,13 @@ func (n findCount) words(query string) string {
 }
 
 func (v *paneView) bars() ui.Element {
-	return column(s.NoShrink(true)).Children(func() {
+	ground := func() s.Color {
+		if v.alone() {
+			return tone.Ground
+		}
+		return tone.Pane
+	}
+	return column(s.NoShrink(true), s.Background(ground)).Children(func() {
 		ui.Show(func() bool {
 			err := v.p.state.Get().err
 			return err != "" && (err != Offline || v.a.tightTyping())

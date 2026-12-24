@@ -33,15 +33,23 @@ type keyBar struct {
 	flip     *ui.Signal[bool]
 	tray     *ui.Signal[trayKind]
 	lift     *ui.Signal[trayLift]
+	room     *ui.Signal[barSize]
 	prefixes map[string]prefixSet
 	modTap   termview.Mods
 	modAt    time.Time
 }
 
+type barSize struct{ keys, tray float32 }
+
+func (a *App) keysRoom() float32 {
+	n := a.term.bar.room.Get()
+	return n.keys + n.tray
+}
+
 func newKeyBar() keyBar {
 	return keyBar{
 		keys: termview.DefaultBar([]termview.BarAction{{Action: actionInbox, Label: "Inbox"}}), prefixes: map[string]prefixSet{},
-		flip: ui.NewSignal(false), tray: ui.NewSignal(trayShut), lift: ui.NewSignal(trayLift{}),
+		flip: ui.NewSignal(false), tray: ui.NewSignal(trayShut), lift: ui.NewSignal(trayLift{}), room: ui.NewSignal(barSize{}),
 	}
 }
 
@@ -94,8 +102,16 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut }, b.openTray)
 		b.row = row(s.MinHeight(appui.KeyBarHeight), s.PaddingY(4), s.NoShrink(true), s.PaddingLeft(barPad), s.Gap(keyGap), s.PaddingRight(b.end))
 		b.size = b.row.Size()
+		ui.Watch(func() float32 { return b.size.Get().Height }, func(h, _ float32) { b.takes(func(n *barSize) { n.keys = h }) })
+		ui.OnCleanup(func() { b.takes(func(n *barSize) { n.keys = 0 }) })
 		b.row.Children(b.parts)
 	})
+}
+
+func (b *barView) takes(set func(*barSize)) {
+	n := b.a.term.bar.room.Peek()
+	set(&n)
+	b.a.term.bar.room.Set(n)
 }
 
 func (b *barView) route() Route { return b.at.Peek().Route }
@@ -394,7 +410,7 @@ func (b *barView) actionsKey() {
 		}
 		a.showTray(trayActions, b.route())
 	}).Children(func() {
-		ui.Icon(icon("layout-grid")).Style(s.Size(s.Px(20)), s.NoShrink(true), s.TextColor(keyInk(on)))
+		Icon("layout-grid", 20, tone.Text).Style(s.TextColor(keyInk(on)))
 		ui.Show(b.middle, func() { keyWord("Actions", on) })
 	})
 }

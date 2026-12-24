@@ -106,6 +106,7 @@ func (b *barView) openTray() {
 	size, safe := c.Size(), c.SafeArea()
 	narrow := func() bool { return !b.wide() || a.term.bar.tray.Get() == trayArrows }
 	scale, label, key := textScale(), textSize(tileFont), textSize(keyFont)
+	art := func() float32 { return 20 * min(max(scale(), 1), 1.5) }
 	box := ui.NewMemo(func() trayBox {
 		n := trayBox{kind: a.term.bar.tray.Get(), form: trayForm{rows: 2}}
 		word := label() * tileFont.Line / tileFont.Size
@@ -115,11 +116,11 @@ func (b *barView) openTray() {
 			h = max(52, key()*keyFont.Line/keyFont.Size+20)
 		case scale() >= hugeText && narrow():
 			n.form = trayForm{rows: 4, list: true}
-			h = max(52, word+20)
+			h = max(52, 2*word+12)
 		case scale() >= largeText:
-			h = 20*scale() + 6 + 2*word + 16
+			h = art() + 6 + 2*word + 16
 		default:
-			h = max(h, 20*scale()+6+word+20)
+			h = max(h, art()+6+word+20)
 		}
 		if n.kind == trayPrefix {
 			head = max(trayHead, word+16) + tileGap
@@ -133,7 +134,7 @@ func (b *barView) openTray() {
 		if n.h = tall(); keys-trayGap-n.h < in.Top+3*18 {
 			n.form = trayForm{rows: 1}
 			if n.kind != trayArrows && scale() >= largeText {
-				h = 20*scale() + 6 + 2*word + 16
+				h = art() + 6 + 2*word + 16
 			}
 			n.h = tall()
 		}
@@ -146,6 +147,8 @@ func (b *barView) openTray() {
 	})
 	ui.Shortcut(0, ui.KeyBack, a.shutTray)
 	b.liftPane(box)
+	ui.Watch(func() float32 { return box.Get().h }, func(h, _ float32) { b.takes(func(n *barSize) { n.tray = h + trayGap }) })
+	ui.OnCleanup(func() { b.takes(func(n *barSize) { n.tray = 0 }) })
 	column(s.Position(s.Absolute), s.Right(b.end), s.Bottom(func() float32 { return b.size.Get().Height + trayGap }),
 		s.Width(func() s.Length { return s.Px(box.Get().w) }), s.Height(func() s.Length { return s.Px(box.Get().h) }),
 		s.Padding(trayPad), s.Gap(tileGap), s.Radius(appui.CardRadius), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2),
@@ -233,8 +236,9 @@ func tileLook(least float32) s.Attr {
 
 func (b *barView) actionTiles(acts []barAction, form trayForm, letters bool) {
 	a := b.a
-	look := tileLook(78)
+	look, align := tileLook(78), s.TextAlign(s.Center)
 	if form.list {
+		align = s.Of(s.Grow(1), s.Basis(0))
 		look = s.Of(look, s.Direction(s.Horizontal), s.Justify(s.Start), s.PaddingX(12), s.Gap(10))
 	}
 	tiles(form.rows, len(acts), func(i int) {
@@ -247,7 +251,7 @@ func (b *barView) actionTiles(acts []barAction, form trayForm, letters bool) {
 			act.run(r)
 		}).Style(look).Children(func() {
 			Icon(act.icon, 20, tone.Text)
-			txt(act.label, tileFont, tone.Text).Style(s.MaxLines(2), s.PaddingX(4), s.TextAlign(s.Center))
+			txt(act.label, tileFont, tone.Text).Style(s.MaxLines(2), s.PaddingX(4), align)
 			if !letters {
 				return
 			}

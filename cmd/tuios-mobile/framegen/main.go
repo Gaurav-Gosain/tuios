@@ -142,7 +142,15 @@ func shots() []shot {
 			return map[string]any{"leader": "ctrl+b", "prefix_keys": map[string][]string{"split_vertical": {"|"}, "split_horizontal": {"-"}, "new_window": {"c"}, "prefix_next_window": {"n"}, "prefix_fullscreen": {"z"}, "last_pane": {";"}, "prefix_detach": {"d"}, "close_window": {"x"}}}, nil
 		}}
 		a.SetTab(phone.TabTerminal)
-		a.Open(phone.Route{Machine: "devbox", Session: "api", Window: "w4", Title: "billing-split", Harness: "claude-code"}, false)
+		a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh", Harness: "claude-code"}, false)
+	}
+	paneMenu := func(tt *ui.Tester) {
+		name := "Project menu"
+		if _, ok := tt.AccessNamed("Menu of auth-refresh"); ok {
+			name = "Menu of auth-refresh"
+		}
+		tt.Advance(300 * time.Millisecond)
+		click(name)(tt)
 	}
 	lost := func(b *phonetest.Backend) { b.PaneErr, b.PaneWaiting = phone.Offline, 12 }
 	files := func(names ...string) func(*ui.Tester) {
@@ -339,9 +347,9 @@ func shots() []shot {
 			click("ctrl")(tt)
 			click("alt")(tt)
 		}},
-		{name: "pane-menu", prep: agent, act: click("Project menu")},
+		{name: "pane-menu", prep: agent, act: paneMenu},
 		{name: "pane-find", prep: agent, act: func(tt *ui.Tester) {
-			click("Project menu")(tt)
+			paneMenu(tt)
 			tt.Advance(300 * time.Millisecond)
 			click("Find in pane")(tt)
 			tt.Advance(300 * time.Millisecond)

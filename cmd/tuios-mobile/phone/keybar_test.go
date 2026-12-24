@@ -120,6 +120,27 @@ func TestTrayKeepsThePromptInSight(t *testing.T) {
 	}
 }
 
+// TestNoticeKeepsOffTheKeys: a notice covers neither the keys nor the open tray.
+func TestNoticeKeepsOffTheKeys(t *testing.T) {
+	for _, d := range devices {
+		r := openPane(t, d, "w1")
+		for _, name := range []string{"Actions", "Enlarge"} {
+			r.a.Toast("The pane closed.")
+			r.pass(time.Second)
+			note, ok := r.Find("The pane closed.")
+			if !ok {
+				t.Fatal(r.Texts())
+			}
+			if key := r.box(name); note.Y+note.H > key.Y {
+				t.Errorf("%s: the notice at %v covers %s at %v", d.name, note, name, key)
+			}
+			if name == "Actions" {
+				r.press(name)
+			}
+		}
+	}
+}
+
 // TestModifierLock: a tap holds ctrl for one key, a double tap holds it until
 // the next tap.
 func TestModifierLock(t *testing.T) {

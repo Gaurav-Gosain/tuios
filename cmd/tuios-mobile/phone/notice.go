@@ -82,6 +82,7 @@ func (a *App) notices() {
 				if a.showsTabs() {
 					room += barRoom - 12
 				}
+				room += a.keysRoom()
 				return s.Px(room)
 			})).Children(func() {
 				row(s.Gap(12), s.MaxWidth(520), s.MinHeight(52), s.Padding(4, 4, 4, 20), s.Radius(26), s.Background(tone.PrimBg)).Role(ui.RoleStatus).Children(func() {
