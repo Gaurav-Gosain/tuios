@@ -4458,15 +4458,13 @@ least one of them:
 
 ## Reflow scratch released by the cleanup sweep
 
-`TestReflowScratchReleasedBySweep` starts two daemons with `--pprof`, one with `TUIOS_CLEANUP_SECONDS=1` and one with 3600. Each gets four panes at 200x60 holding one 108 KB line, and each pane is resized 190, 200, 190 columns wide. After three seconds the daemon that sweeps must hold less heap than the other by at least half a 190x60 screen of cells per pane (2493 KiB in all). It released 46200 KiB, 11550 KiB a pane: the spare block and the decoded history rows of a line that wraps through 240 rows of history. A resize to 150 columns must then lay every pane out byte for byte as the daemon that kept its buffers does, the rows of the line 150 columns wide and reading back as the end of the line.
+`TestReflowScratchReleasedBySweep` starts two daemons with `--pprof`, one with `TUIOS_CLEANUP_SECONDS=1` and one with 3600. Each gets four panes at 200x60 holding one 108 KB line, and each pane is resized 190, 200, 190 columns wide. A reflow borrows its buffers from a pool and gives them back, so neither daemon may hold half a 190x60 screen of cells per pane more than before the resizes (2493 KiB in all). The test reads the heap 11 times in a second, after three collections each time, and takes the least, because a save that runs at that moment holds up to 11 MB. One more resize must then lay the text out in the same way in both daemons.
 
-The controls were run on 2026-10-15 on the branch perf/release-reflow-scratch.
+The control was run on 2026-12-24.
 
 | Control | How | Tests that fail | Verdict |
 | --- | --- | --- | --- |
-| No release in the sweep | `cleanupLoop`: the `d.releaseReflowScratch()` call cut | `TestReflowScratchReleasedBySweep`: "the sweep released 56 KiB of heap across 4 panes, want at least 2493 KiB" (80864 KiB without a sweep, 80808 KiB with one) | **caught** |
-| A release that drops the screen too | `ReleaseReflowScratch`: also sets the main screen's grid to a new empty one | `TestReflowScratchReleasedBySweep`: "after the sweep, a resize to 150 columns laid pane 0 out differently from a daemon that kept its buffers": the swept pane shows numbers from 18167, the kept one from 18567 | **caught** |
-| A release outside the terminal lock | `releaseReflowScratch`: the `terminalMu` lock and unlock cut, binary built with `-race`, `GORACE=log_path=...` | the test passes, and the race detector reports a data race between the sweep and `Screen.reflow` (`reflow.go:468`). With the lock it reports none in the same run | **caught** (by the race detector, not by the test) |
+| Buffers that are kept | `putReflowScratch`: the buffers go into a package variable, not into the pool | `TestReflowScratchReleasedBySweep`: "three resizes left 155912 KiB more heap in the daemon, want at most 2493 KiB" | **caught** |
 
 ## Client emulator buffers released by the maintenance tick
 
