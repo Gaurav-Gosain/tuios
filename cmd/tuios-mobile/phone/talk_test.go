@@ -62,6 +62,8 @@ func (b *talkBack) Windows(string, string) ([]dc.WindowRow, error) {
 	return nil, errors.New("none")
 }
 
+func (b *talkBack) Layout(string, string) (*Tree, error) { return nil, errors.New("none") }
+
 func (b *talkBack) Queue(_ string, q dc.QueuedPrompt) (string, error) {
 	b.mu.Lock()
 	err := b.noSend

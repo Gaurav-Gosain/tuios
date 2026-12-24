@@ -1,10 +1,13 @@
 package phone
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 func (a *App) do(machine, verb string, params map[string]any, fail string) (map[string]any, bool) {
@@ -69,34 +72,64 @@ func (a *App) renameSession(r Route) {
 	if !a.may(r.Machine, "write") {
 		return
 	}
+	id := a.idOf(r)
 	a.askName("Rename the project", "Rename", r.Session, func(v string) {
 		if v == r.Session {
 			return
 		}
-		if _, ok := a.do(r.Machine, "rename-session", map[string]any{"session": r.Session, "name": v}, "The name of the project did not change"); ok {
+		if a.doIn(r, id, "rename-session", map[string]any{"name": v}, "The name of the project did not change") {
 			a.later(func() { a.sessionRenamed(r.Machine, r.Session, v) })
 		}
 	})
 }
 
 func (a *App) sessionRenamed(machine, was, now string) {
-	from, to := Route{Machine: machine, Session: was}, Route{Machine: machine, Session: now}
-	if st := a.known.all[from.key()]; st != nil {
-		delete(a.known.all, from.key())
-		a.known.all[to.key()] = st
-		st.at.Session, st.at.Title, st.was = now, now, was
-	}
-	if last := a.known.last; last.Machine == machine && last.Session == was {
-		a.usedNow(to)
-	}
-	for i := range a.places {
-		if p := &a.places[i]; p.Machine == machine && p.Session == was {
-			p.Session = now
-			if p.Title == was {
-				p.Title = now
+	a.moveSessions(machine, func(session, _ string) string {
+		if session == was {
+			return now
+		}
+		return session
+	})
+}
+
+var errEnded = errors.New("The project ended before.")
+
+func (a *App) idOf(r Route) string {
+	if m := a.machineOf(r.Machine); m != nil {
+		for _, ss := range m.State.Sessions {
+			if ss.Name == r.Session {
+				return ss.ID
 			}
 		}
 	}
+	return ""
+}
+
+func (a *App) nameNow(machine, id, name string) (string, error) {
+	if id == "" {
+		return name, nil
+	}
+	var out struct{ Sessions []dc.SessionRow }
+	if err := a.B.Call(machine, "list-sessions", nil, &out); err != nil {
+		return "", err
+	}
+	for _, ss := range out.Sessions {
+		if ss.ID == id {
+			return ss.Name, nil
+		}
+	}
+	return "", errEnded
+}
+
+func (a *App) doIn(r Route, id, verb string, params map[string]any, fail string) bool {
+	name, err := a.nameNow(r.Machine, id, r.Session)
+	if err != nil {
+		a.fail(r.Machine, fail, err)
+		return false
+	}
+	params["session"] = name
+	_, ok := a.do(r.Machine, verb, params, fail)
+	return ok
 }
 
 func endNote(panes int) string {
@@ -113,6 +146,7 @@ func (a *App) endSession(r Route) {
 	if !a.may(r.Machine, "write") {
 		return
 	}
+	id := a.idOf(r)
 	go func() {
 		ws, err := a.windowsOf(r.Machine, r.Session)
 		if err != nil {
@@ -121,7 +155,7 @@ func (a *App) endSession(r Route) {
 		}
 		a.later(func() {
 			a.askSure("End "+r.Session+"?", endNote(len(ws)), "End the project", func() {
-				if _, ok := a.do(r.Machine, "kill-session", map[string]any{"session": r.Session}, "The project did not end"); ok {
+				if a.doIn(r, id, "kill-session", map[string]any{}, "The project did not end") {
 					a.later(func() { a.leaveSession(r.Machine, r.Session) })
 				}
 			})

@@ -136,7 +136,17 @@ func (a *App) region(t Tab) {
 			rt.View(func(p *ui.Route) {
 				if r, ok := a.routeAt(p.Path()); ok {
 					p.Title(r.Title)
-					a.page(r)
+					ui.DynamicOn(func() string {
+						a.on()
+						now, _ := a.routeAt(p.Path())
+						if now.Kind == routeSession {
+							return ""
+						}
+						return now.Session
+					}, func(string) {
+						now, _ := a.routeAt(p.Path())
+						a.page(now)
+					})
 					return
 				}
 				p.Title(tabs[t].label)
@@ -267,7 +277,7 @@ func (a *App) main(title, sub func() string, refresh bool, content func()) {
 
 func (a *App) mainWith(h mainHead, content func()) {
 	a.scrollOver(h.refresh, h.foot, func() {
-		row(s.Padding(16, 0, 8, 0), s.MarginRight(-13), s.MinHeight(72)).Children(func() {
+		row(s.Padding(16, 0, 8, 0), s.MarginRight(func() float32 { return 11*min(max(a.scale(), 1), 1.5) - 24 }), s.MinHeight(72)).Children(func() {
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 				txt(h.title, font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6))
 				if h.sub != nil {

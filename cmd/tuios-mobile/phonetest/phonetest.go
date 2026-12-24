@@ -61,8 +61,13 @@ type Backend struct {
 	PaneErr               string
 	PaneWaiting, PaneLate int
 
+	// OnRead stands in for the way to the machine: Windows and Layout call it
+	// first, and wait for it.
+	OnRead func(verb string)
+
 	mu    sync.Mutex
 	calls []string
+	snaps int
 	// Prompts are the questions that the panes show, by window, and Approvals
 	// the requests that wait, by their id.
 	Prompts   map[string]dc.Prompt
@@ -124,7 +129,13 @@ func (b *Backend) note(words ...string) error {
 	return b.Fail
 }
 
-// Snapshot implements phone.Backend, as the other methods do.
+// Snapshots is how often the app asked for all it shows.
+func (b *Backend) Snapshots() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.snaps
+}
+
 // Change changes the data while the app runs.
 func (b *Backend) Change(fn func()) {
 	b.mu.Lock()
@@ -132,9 +143,11 @@ func (b *Backend) Change(fn func()) {
 	fn()
 }
 
+// Snapshot implements phone.Backend, as the other methods do.
 func (b *Backend) Snapshot() phone.Snapshot {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.snaps++
 	return phone.Snapshot{Machines: append([]phone.Machine(nil), b.Machines...), Fold: b.Fold, Keyboard: b.Keyboard}
 }
 
@@ -202,6 +215,9 @@ func (b *Backend) Call(m, verb string, params map[string]any, out any) error {
 var folders = map[string]string{"web": "/home/me/src/web", "api": "/home/me/src/api", "tuios": "/home/me/dev/tuios", "infra": "/srv/infra"}
 
 func (b *Backend) Windows(m, session string) ([]dc.WindowRow, error) {
+	if b.OnRead != nil {
+		b.OnRead("windows")
+	}
 	b.mu.Lock()
 	panes := b.Panes
 	b.mu.Unlock()
@@ -212,6 +228,9 @@ func (b *Backend) Windows(m, session string) ([]dc.WindowRow, error) {
 }
 
 func (b *Backend) Layout(m, session string) (*phone.Tree, error) {
+	if b.OnRead != nil {
+		b.OnRead("layout")
+	}
 	if b.Tree != nil {
 		return b.Tree, b.note("layout", m, session)
 	}

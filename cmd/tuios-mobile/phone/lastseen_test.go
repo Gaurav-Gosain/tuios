@@ -13,11 +13,7 @@ import (
 // TestLastSeenSurvivesARestart: the app says when a machine last answered, also
 // after a start without any answer. It forgets the time with the machine.
 func TestLastSeenSurvivesARestart(t *testing.T) {
-	kept := map[string][]byte{}
-	hooks := phone.Hooks{
-		Kept: func(n string) []byte { return kept[n] },
-		Keep: func(n string, data []byte) error { kept[n] = data; return nil },
-	}
+	hooks := kept()
 	start := func(b *phonetest.Backend) *rig {
 		a := phone.New(b, hooks, phone.Settings{})
 		a.Now = func() time.Time { return phonetest.Now }

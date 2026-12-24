@@ -95,6 +95,11 @@ func TestLivePane(t *testing.T) {
 	l.rest()
 	l.do("rename the project", "rename-session", map[string]any{"name": "play"}, l.named("Other terminals, play"))
 	l.rest()
+	l.do("another project takes the name", "new-session", map[string]any{"name": liveSession}, l.named("Other terminals, play"))
+	l.rest()
+	if !l.on("Other terminals, play") {
+		t.Fatalf("the page follows the name: %q", l.tt.Texts())
+	}
 	l.do("end the project", "kill-session", map[string]any{"session": "play"}, l.has("The project play ended."))
 	l.rest()
 	l.shot("ended")

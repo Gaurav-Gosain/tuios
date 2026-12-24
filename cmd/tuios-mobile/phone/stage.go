@@ -73,25 +73,24 @@ func (a *App) viewFor(st *stage, box ui.Size) stageView {
 }
 
 func (a *App) terminal() {
-	at := ui.NewMemo(func() string {
+	at := ui.NewMemo(func() *stage {
 		a.on()
-		return a.lastStage().key()
-	})
-	ui.DynamicOn(at.Get, func(string) {
-		r := a.lastStage()
-		if was := a.known.last; was.Machine != "" && was.key() != r.key() {
-			st := a.stageOf(was)
-			if a.whereIs(st) != "" {
-				a.sessionRenamed(was.Machine, was.Session, r.Session)
-			} else if st.id != "" {
-				ui.AfterFrame(func() { a.say("The project "+was.Session+" ended.", nil) })
-			}
+		if r := a.lastStage(); r.Machine != "" {
+			return a.stageOf(r)
 		}
-		if r.Machine == "" {
+		return nil
+	})
+	var shown *stage
+	ui.DynamicOn(at.Get, func(st *stage) {
+		if shown != nil && shown != st && shown.over {
+			words := "The project " + shown.at.Session + " ended."
+			ui.AfterFrame(func() { a.say(words, nil) })
+		}
+		if shown = st; st == nil {
 			a.noTerminal()
 			return
 		}
-		a.session(r, TabTerminal, true)
+		a.session(st.at, TabTerminal, true)
 	})
 }
 
@@ -126,14 +125,23 @@ func (a *App) session(r Route, t Tab, root bool) {
 		a.choose(st, r.Window)
 	}
 	ui.Show(func() bool { return a.tab.Get() == t }, func() {
+		if st.over && !root {
+			ui.AfterFrame(func() { a.stageEnded(st) })
+		}
+		a.whereIs(st)
 		a.usedNow(st.at)
-		a.follow(st)
+		a.follow(st, root)
 		a.steps(st)
 		a.stagePage(st, root)
 	})
 }
 
-func (a *App) follow(st *stage) {
+func (a *App) stageEnded(st *stage) {
+	a.say("The project "+st.at.Session+" ended.", nil)
+	a.leaveSession(st.at.Machine, st.at.Session)
+}
+
+func (a *App) follow(st *stage, root bool) {
 	c := ui.Current()
 	ui.Watch(func() [2]uint64 {
 		a.on()
@@ -142,23 +150,32 @@ func (a *App) follow(st *stage) {
 	var stop func()
 	var again func()
 	again = func() {
-		a.readStage(st)
+		if !st.busy {
+			a.readStage(st)
+		}
 		stop = c.After(readEvery, again)
 	}
 	stop = c.After(0, again)
 	ui.OnCleanup(func() { stop() })
 	ui.Watch(func() string {
 		a.on()
-		return a.whereIs(st)
-	}, func(now, _ string) {
-		switch {
-		case now == "" && st.id != "":
-			a.say("The project "+st.at.Session+" ended.", nil)
-			a.leaveSession(st.at.Machine, st.at.Session)
-		case now != "" && now != st.at.Session:
-			a.sessionRenamed(st.at.Machine, st.at.Session, now)
+		a.whereIs(st)
+		return st.id
+	}, func(id, _ string) {
+		if id != "" && !st.over {
+			a.usedNow(st.at)
 		}
 	})
+	if !root {
+		ui.Watch(func() bool {
+			a.on()
+			return st.over
+		}, func(over, _ bool) {
+			if over {
+				a.stageEnded(st)
+			}
+		})
+	}
 }
 
 func (a *App) whereIs(st *stage) string {
@@ -166,20 +183,24 @@ func (a *App) whereIs(st *stage) string {
 	if m == nil || !m.Up() || !m.State.Fresh() {
 		return st.at.Session
 	}
-	name := ""
-	for _, ss := range m.State.Sessions {
-		if ss.Name == st.at.Session {
-			st.id, st.was = ss.ID, ""
+	named := -1
+	for i, ss := range m.State.Sessions {
+		if ss.ID == st.id && (st.id != "" || ss.Name == st.was) {
+			if ss.Name == st.was {
+				return st.at.Session
+			}
+			st.was = ""
 			return ss.Name
 		}
-		if ss.ID != "" && ss.ID == st.id {
-			name = ss.Name
-			if name == st.was {
-				name = st.at.Session
-			}
+		if ss.Name == st.at.Session {
+			named = i
 		}
 	}
-	return name
+	if named < 0 || st.id != "" && m.State.Sessions[named].ID != "" {
+		return ""
+	}
+	st.id, st.was = m.State.Sessions[named].ID, ""
+	return st.at.Session
 }
 
 func (a *App) stagePage(st *stage, root bool) {

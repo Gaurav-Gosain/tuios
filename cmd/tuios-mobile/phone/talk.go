@@ -210,7 +210,7 @@ func (a *App) readTalk(t *talk, after, before string) {
 		a.later(func() {
 			t.busy = false
 			t.round++
-			if a.talks[r.key()] != t {
+			if a.talks[t.r.key()] != t {
 				return
 			}
 			if err != nil {

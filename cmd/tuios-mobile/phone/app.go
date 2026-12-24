@@ -298,6 +298,7 @@ func (a *App) step() {
 		a.reads++
 		a.noteSeen()
 		a.syncTalks()
+		a.followNames()
 		a.hideClosed()
 		defer a.tidy()
 		for {

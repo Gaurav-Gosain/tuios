@@ -247,7 +247,7 @@ func (b *barView) actionTiles(acts []barAction, form trayForm, letters bool) {
 				a.shutTray()
 			}
 			act.run(r)
-		}).Style(look).Children(func() {
+		}).PressKey(func() string { return b.route().key() }).Style(look).Children(func() {
 			Icon(act.icon, 20, tone.Text)
 			txt(act.label, tileFont, tone.Text).Style(s.MaxLines(2), s.PaddingX(4), align)
 			if !letters {

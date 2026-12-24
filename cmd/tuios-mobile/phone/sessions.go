@@ -3,6 +3,7 @@ package phone
 import (
 	"cmp"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -16,6 +17,9 @@ const keptTerminal = "terminal"
 type stages struct {
 	all     map[string]*stage
 	last    Route
+	lastID  string
+	read    bool
+	lists   map[string]sessionList
 	gone    map[string]bool
 	rev     int
 	stepper int
@@ -24,6 +28,7 @@ type stages struct {
 type stage struct {
 	at      Route
 	id, was string
+	over    bool
 
 	ws     []dc.WindowRow
 	titles map[string]string
@@ -40,7 +45,7 @@ type stage struct {
 	enlarged   bool
 
 	loaded, busy, again bool
-	err                 string
+	err, from           string
 	rev                 int
 
 	drag   *arrange.Drag
@@ -236,9 +241,14 @@ func (a *App) choose(st *stage, pane string) {
 }
 
 func (a *App) lastStage() Route {
-	if a.known.last.Machine == "" && a.Hooks.Kept != nil {
-		if m, name, ok := strings.Cut(string(a.Hooks.Kept(keptTerminal)), "\n"); ok {
-			a.known.last = Route{Kind: routeSession, Machine: m, Session: name, Title: name}
+	if !a.known.read && a.Hooks.Kept != nil {
+		a.known.read = true
+		if p := strings.Split(string(a.Hooks.Kept(keptTerminal)), "\n"); len(p) > 1 && a.known.last.Machine == "" {
+			a.known.last = Route{Kind: routeSession, Machine: p[0], Session: p[1], Title: p[1]}
+			if len(p) > 2 {
+				a.known.lastID = p[2]
+				a.stageOf(a.known.last).id = p[2]
+			}
 		}
 	}
 	last := a.known.last
@@ -261,12 +271,14 @@ func (a *App) lastStage() Route {
 }
 
 func (a *App) usedNow(r Route) {
-	if last := a.known.last; last.Machine == r.Machine && last.Session == r.Session {
+	id := a.stageOf(r).id
+	if last := a.known.last; last.Machine == r.Machine && last.Session == r.Session && a.known.lastID == id {
 		return
 	}
+	a.known.lastID = id
 	a.known.last = Route{Kind: routeSession, Machine: r.Machine, Session: r.Session, Title: r.Session}
 	if a.Hooks.Keep != nil {
-		_ = a.Hooks.Keep(keptTerminal, []byte(r.Machine+"\n"+r.Session))
+		_ = a.Hooks.Keep(keptTerminal, []byte(r.Machine+"\n"+r.Session+"\n"+id))
 	}
 }
 
@@ -290,13 +302,18 @@ func (a *App) readStage(st *stage) {
 		return
 	}
 	st.busy = true
-	r, rev := st.at, st.rev
+	r, rev, edits := st.at, st.rev, a.known.rev
 	ws := a.panes(st)
 	r.Window = a.paneIn(st, ws)
 	space := st.space
 	known := st.loaded
 	may := a.machineOf(r.Machine) != nil && !a.viewOnly(r.Machine)
 	go func() {
+		laid := make(chan layoutRead, 1)
+		go func() {
+			tree, err := a.B.Layout(r.Machine, r.Session)
+			laid <- layoutRead{tree, err}
+		}()
 		ws, err := a.windowsOf(r.Machine, r.Session)
 		if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == r.Window }); i >= 0 {
 			space = ws[i].Workspace
@@ -312,7 +329,7 @@ func (a *App) readStage(st *stage) {
 		var save func() error
 		names := map[int]string{}
 		if err == nil && len(ws) > 0 {
-			tree, save = a.layoutOf(r, ws, space)
+			tree, save = a.layoutOf(r, ws, space, <-laid)
 			if slices.ContainsFunc(ws, func(w dc.WindowRow) bool { return w.Workspace != space }) {
 				var info struct {
 					Names map[int]string `json:"workspace_names"`
@@ -322,28 +339,39 @@ func (a *App) readStage(st *stage) {
 				}
 			}
 		}
-		a.later(func() {
+		a.soon(func() {
 			st.busy = false
-			if st.again || st.rev != rev || st.drag != nil || st.pull != nil {
-				st.again = false
-				if st.drag == nil && st.pull == nil {
-					a.readStage(st)
-				}
+			held := st.drag != nil || st.pull != nil
+			old := held || st.rev != rev || a.known.rev != edits
+			if (st.again || old) && !held {
+				defer a.readStage(st)
+			}
+			st.again = false
+			if old {
 				return
 			}
 			if err != nil {
-				st.err = a.listWords(r.Machine, err)
+				if words := a.listWords(r.Machine, err); words != st.err {
+					a.change(func() { st.err = words })
+				}
 				return
 			}
-			st.err, st.loaded = "", true
-			st.ws, st.tree, st.save, st.treeSpace, st.names = ws, tree, save, space, names
-			for _, w := range ws {
-				st.titles[w.ID] = windowTitle(w)
+			if st.loaded && st.err == "" && st.from == r.Session && st.treeSpace == space && has(ws, st.pane) &&
+				reflect.DeepEqual(st.ws, ws) && reflect.DeepEqual(st.tree, tree) && maps.Equal(st.names, names) {
+				return
 			}
-			if !has(ws, st.pane) {
-				a.choose(st, a.paneIn(st, a.panes(st)))
-			}
-			a.followZoom(st)
+			a.change(func() {
+				st.err, st.loaded, st.from = "", true, r.Session
+				st.ws, st.tree, st.save, st.treeSpace, st.names = ws, tree, save, space, names
+				for _, w := range ws {
+					st.titles[w.ID] = windowTitle(w)
+				}
+				if !has(ws, st.pane) {
+					a.choose(st, a.paneIn(st, a.panes(st)))
+				}
+				a.followZoom(st)
+			})
+			a.look()
 		})
 	}()
 }
@@ -371,9 +399,14 @@ func (a *App) followZoom(st *stage) {
 	}
 }
 
-func (a *App) layoutOf(r Route, ws []dc.WindowRow, space int) (*Tree, func() error) {
-	tree, err := a.B.Layout(r.Machine, r.Session)
-	if err == nil && slices.ContainsFunc(ws, func(w dc.WindowRow) bool {
+type layoutRead struct {
+	tree *Tree
+	err  error
+}
+
+func (a *App) layoutOf(r Route, ws []dc.WindowRow, space int, laid layoutRead) (*Tree, func() error) {
+	tree := laid.tree
+	if laid.err == nil && slices.ContainsFunc(ws, func(w dc.WindowRow) bool {
 		return w.Workspace == space && slices.Contains(tree.Leaves(), w.ID)
 	}) {
 		return tree, func() error { return a.B.SetLayout(r.Machine, r.Session, tree) }
@@ -383,7 +416,7 @@ func (a *App) layoutOf(r Route, ws []dc.WindowRow, space int) (*Tree, func() err
 		Leaves map[string]string
 	}
 	params := map[string]any{"session": r.Session, "workspace": space}
-	err = a.B.Call(r.Machine, "layout-tree", params, &data)
+	err := a.B.Call(r.Machine, "layout-tree", params, &data)
 	root, _ := data.Tree["root"].(map[string]any)
 	if root == nil || err != nil {
 		return nil, nil

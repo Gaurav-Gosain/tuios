@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -154,15 +153,7 @@ func TestTerminalOfAPhone(t *testing.T) {
 }
 
 func TestTerminalGoesToAnotherSession(t *testing.T) {
-	var kept sync.Map
-	hooks := phone.Hooks{
-		Keep: func(name string, data []byte) error { kept.Store(name, data); return nil },
-		Kept: func(name string) []byte {
-			data, _ := kept.Load(name)
-			b, _ := data.([]byte)
-			return b
-		},
-	}
+	hooks := kept()
 	r := openWith(t, aTablet, hooks)
 	r.a.SetTab(phone.TabTerminal)
 	r.settle()
