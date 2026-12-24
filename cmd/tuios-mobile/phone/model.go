@@ -33,6 +33,8 @@ type Machine struct {
 	Advice string
 	State  appui.State
 	Rights Rights
+	// Seen is when the machine last answered, or zero when it never did.
+	Seen time.Time
 	// NoRoute is set when no address of the machine answers: it is off,
 	// asleep or on another network. Advice says what to do.
 	NoRoute bool

@@ -3,6 +3,7 @@ package phone
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -303,6 +304,7 @@ type away struct {
 func (a *App) awayMachines() {
 	rows := ui.NewMemoFunc(func() []away {
 		a.on()
+		a.clock.Get()
 		var out []away
 		for _, m := range a.snap.Machines {
 			if m.Up() {
@@ -311,6 +313,9 @@ func (a *App) awayMachines() {
 			w := away{name: m.Name, words: awayWords(m), down: m.Status.State == dc.TransportDown}
 			if len(m.State.Agents) > 0 {
 				w.line = "Its agents show as they were."
+			}
+			if seen := a.lastSeen(m); seen != "" {
+				w.line = strings.TrimSpace(seen + ". " + w.line)
 			}
 			out = append(out, w)
 		}
@@ -341,7 +346,11 @@ func (a *App) awayMachines() {
 
 func lastWords(a *App, m Machine) string {
 	words := agentCount(len(m.State.Agents))
-	if ago := seenAgo(a.now(), m.State.Refreshed); ago != "" {
+	at := m.State.Refreshed
+	if at.IsZero() {
+		at = m.Seen
+	}
+	if ago := seenAgo(a.now(), at); ago != "" {
 		words += ", " + ago
 	}
 	return words

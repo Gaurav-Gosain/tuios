@@ -99,6 +99,9 @@ func (a *App) lostLink(of func() Machine) {
 					ui.Show(func() bool { return whyAway(of()) != "" }, func() {
 						txt(func() string { return whyAway(of()) }, font.Line, tone.Text2)
 					})
+					ui.Show(func() bool { return a.lastSeen(of()) != "" }, func() {
+						txt(func() string { a.clock.Get(); return a.lastSeen(of()) }, font.Line, tone.Text2)
+					})
 				})
 			})
 			ui.Show(func() bool { return of().PairAgain }, func() {

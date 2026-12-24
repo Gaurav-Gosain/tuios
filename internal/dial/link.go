@@ -130,6 +130,17 @@ func (t *hostLink) Addr() string {
 	return addr
 }
 
+// Answered is when the computer last answered on this link, or zero when it did
+// not answer yet.
+func (t *hostLink) Answered() time.Time {
+	r, _ := t.mgr.Report(linkHostName)
+	at := max(r.LastOK, r.LoadAt)
+	if at == 0 {
+		return time.Time{}
+	}
+	return time.Unix(at, 0)
+}
+
 func (t *hostLink) Inside() bool {
 	_, in, _ := t.way.last()
 	return in

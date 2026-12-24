@@ -116,6 +116,7 @@ func machineShots() []shot {
 		return func(m *phone.Machine) {
 			*m = phonetest.Down(*m)
 			m.Advice, m.Status.Detail = advice, detail
+			m.Seen = phonetest.Now.Add(-40 * time.Minute)
 		}
 	}
 	lost := func(n int) func(*phone.App, *phonetest.Backend) {
@@ -125,6 +126,7 @@ func machineShots() []shot {
 				b.Machines[i].NoRoute = true
 				b.Machines[i].Advice = "Join the same Wi-Fi network as " + b.Machines[i].Name + ". Check that " + b.Machines[i].Name + " is on."
 				b.Machines[i].State.Refreshed = phonetest.Now.Add(-4 * time.Minute)
+				b.Machines[i].Seen = b.Machines[i].State.Refreshed
 			}
 			b.Machines = slices.Clip(b.Machines[:n])
 		}

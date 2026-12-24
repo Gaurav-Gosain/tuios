@@ -1162,6 +1162,9 @@ func (c *conn) machine() phone.Machine {
 	m, fault := phone.Machine{Name: c.m.Name, Addrs: c.m.sshAddrs(), Status: c.status, Advice: c.advice, Rights: c.rights}, c.fault
 	if c.t != nil {
 		m.Status, m.Advice, fault = c.t.Status(), "", ""
+		if l, ok := c.t.(interface{ Answered() time.Time }); ok {
+			m.Seen = l.Answered()
+		}
 		if c.mute && m.Status.State == dc.TransportUp {
 			m.Status.State = dc.TransportConnecting
 		}
@@ -1177,6 +1180,9 @@ func (c *conn) machine() phone.Machine {
 	}
 	if c.model != nil {
 		m.State = c.model.State()
+		if m.State.Refreshed.After(m.Seen) {
+			m.Seen = m.State.Refreshed
+		}
 		if !m.State.Up && m.Status.State == dc.TransportUp {
 			m.Status.State, m.Status.Text = dc.TransportConnecting, "Reconnecting"
 		}

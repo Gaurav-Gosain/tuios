@@ -158,6 +158,7 @@ type App struct {
 	known     stages
 	fs        *filing
 	tasks     tasks
+	seenAt    lastSeen
 	asking
 }
 
@@ -181,6 +182,8 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a.loadDrafts()
 	a.form = newFormOf(h)
 	a.tasks, a.teamsOpen = newTasks(), map[string]bool{}
+	a.seenAt = loadSeen(h)
+	a.noteSeen()
 	return a
 }
 
@@ -257,6 +260,7 @@ func (a *App) step() {
 	a.due.Store(false)
 	a.change(func() {
 		a.snap = a.B.Snapshot()
+		a.noteSeen()
 		a.syncTalks()
 		a.hideClosed()
 		defer a.tidy()

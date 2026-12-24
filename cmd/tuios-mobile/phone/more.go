@@ -93,7 +93,13 @@ func (a *App) notifyWord() string {
 }
 
 func (a *App) machineRows() {
-	names := a.machineItems(machineWords)
+	names := a.machineItems(func(m Machine) string {
+		a.clock.Get()
+		if seen := a.lastSeen(m); seen != "" && m.NoRoute && !m.SignIn {
+			return seen
+		}
+		return machineWords(m)
+	})
 	ui.Show(func() bool { return len(names.Get()) > 0 }, func() { hairline(52) })
 	item{Icon: "plus", Name: fixed("Add a machine"), First: true, Tap: a.goTo(routePair, "Add a machine")}.show()
 }

@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -46,10 +47,11 @@ func (a *App) newWhere(v *ui.Memo[newView]) {
 func (a *App) nothingAnswers() {
 	away := ui.NewMemoFunc(func() []place {
 		a.on()
+		a.clock.Get()
 		var out []place
 		for _, m := range a.snap.Machines {
 			if m.Advice = ""; m.Name != "" {
-				out = append(out, place{m.Name, machineWords(m)})
+				out = append(out, place{m.Name, cmp.Or(a.lastSeen(m), machineWords(m))})
 			}
 		}
 		return out
