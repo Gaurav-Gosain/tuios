@@ -33,6 +33,7 @@ internal/session/plugin_grants.go
 internal/session/session.go
 internal/session/session_ops.go
 internal/session/session_place.go
+internal/session/sync_retry.go
 internal/session/task_verify.go
 internal/session/transfer.go
 internal/session/transfer_grants.go
