@@ -213,14 +213,15 @@ func (d *Daemon) sessionInScope(own, target string) bool {
 		own = o.Name()
 	}
 	t, _ := d.manager.ResolveSession(target)
-	if t != nil {
-		target = t.Name()
-	}
-	if target == own {
-		return true
-	}
 	if t == nil {
-		return false
+		return target == own
+	}
+	return d.sessionReaches(own, t)
+}
+
+func (d *Daemon) sessionReaches(own string, t *Session) bool {
+	if t.Name() == own {
+		return true
 	}
 	tw := t.Worktree()
 	if tw == nil {

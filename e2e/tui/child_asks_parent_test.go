@@ -104,7 +104,7 @@ func TestAWorkersQuestionReachesItsLead(t *testing.T) {
 	var mail string
 	waitUntil(t, "the lead got mail with the worker's question", 60*time.Second, func() (bool, string) {
 		mail, _ = tuiosCLI(t, base, "read-agent-messages", "-s", sess, "-w", lead)
-		return strings.Contains(mail, "Which file should I edit first?") && strings.Contains(mail, "Your agent approver waits on a prompt"), mail
+		return strings.Contains(mail, "Which file should I edit first?") && strings.Contains(mail, "Your agent “approver” waits on a prompt"), mail
 	})
 	if strings.Contains(mail, "rm -rf build") {
 		t.Errorf("ASSERTION: the lead was mailed the text of the approval, which is the person's:\n%s", mail)

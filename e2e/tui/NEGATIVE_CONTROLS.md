@@ -23625,7 +23625,7 @@ Repeat from `e2e/tui`:
 ## News of an agent
 
 `agent_news_test.go` drives stand-in agents of a lead through each kind of news
-and reads the mail of the lead. All ten tests fail with the binary of the commit
+and reads the mail of the lead. The tests fail with the binary of the commit
 before the change.
 
 Run on 2026-12-24 on macOS, real backend:
@@ -23639,6 +23639,10 @@ Run on 2026-12-24 on macOS, real backend:
 | The upgrade sends nothing first | the call of `flushAgentEnds` is cut from the handoff | `TestALiveUpgradeKeepsTheNews`: the upgrade is refused, as news waits | **caught** |
 | The news does not wait | `newsGather` is 0 | `TestALeadGetsTheNewsOfItsAgents`: "work is no news", and `TestNewsOfTwentyAgentsIsOneMail`: "one mail for all of them" | **caught** |
 | `--news` does nothing | `newsLeads` does not read it | `TestNewsSettings`: the first agent of the chain has no mail | **caught** |
+| The subject is typed without quotes | `composeTypedMail` writes it as it is | `TestNewsWakesALeadAtRest`: "the prompt has no" the quoted subject, and `TestTypedMailQuotesTheSubject` | **caught** |
+| The path of a file is typed without quotes | `shquote.Word` is cut | `TestTypedMailQuotesTheSubject`: "the file is typed as" | **caught** |
+| The reach goes with the session | `noteSessionNews` stamps no reach | `TestNewsOfAClosedSessionNeedsTheRightToRead`: no message 1 | **caught** |
+| The reach counts as the right to read | the reach alone lets the news through | `TestNewsOfAClosedSessionNeedsTheRightToRead`: "a lead that may not read gets no news" | **caught** |
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadGetsTheNews|^TestALeadThatWaitsGets|^TestNews|^TestALiveUpgradeKeepsTheNews' .`.

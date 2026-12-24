@@ -143,6 +143,7 @@ func (t *agentEndTable) armLocked(b *leadBatch, wait time.Duration) {
 	b.timer.Reset(wait)
 }
 
+//go:noinline
 func (t *agentEndTable) batchLocked(lead newsLead, now time.Time) *leadBatch {
 	if t.leads == nil {
 		t.leads = make(map[string]*leadBatch)

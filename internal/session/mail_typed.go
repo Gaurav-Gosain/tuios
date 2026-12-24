@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 )
 
 const (
@@ -119,10 +120,10 @@ func composeTypedMail(msgs []AgentMessage, unread int, session, window, tally, l
 		who := typedMailWho(m, lead)
 		parts := []string{"\n\n#", strconv.FormatUint(m.ID, 10), " from ", who}
 		if s := cleanMailLine(m.Subject); s != "" {
-			parts = append(parts, "\nsubject: ", s)
+			parts = append(parts, "\nsubject: “", replaceQuotes(s, '\''), "”")
 		}
 		for _, a := range m.Attachments {
-			parts = append(parts, "\nattached: ", cleanMailLine(a.Kind), " ", cleanMailLine(a.Path))
+			parts = append(parts, "\nattached: ", cleanMailLine(a.Kind), " ", shquote.Word(cleanMailLine(a.Path)))
 		}
 		head := strings.Join(append(parts, "\n"), "")
 		body := cleanMailBlock(m.Text)

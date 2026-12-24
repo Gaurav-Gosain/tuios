@@ -31,6 +31,7 @@ type newsLead struct {
 	asks     bool
 }
 
+//go:noinline
 func (l newsLead) key() string { return l.host + "/" + l.ref.Window }
 
 func (l newsLead) reader() string {
@@ -168,6 +169,7 @@ func (b *leadBatch) newsAt(window string) int {
 	return -1
 }
 
+//go:noinline
 func (b *leadBatch) addNews(n childNews) {
 	i := b.newsAt(n.window)
 	if i < 0 {
@@ -182,6 +184,8 @@ func (b *leadBatch) addNews(n childNews) {
 }
 
 func (d *Daemon) noteSessionNews(s *Session) {
+	d.ends.sending.Lock()
+	defer d.ends.sending.Unlock()
 	now := time.Now()
 	for _, w := range s.GetState().Windows {
 		d.ends.forgetLead(w.ID)
@@ -193,6 +197,11 @@ func (d *Daemon) noteSessionNews(s *Session) {
 			continue
 		}
 		d.addNews(d.notClosers(leads, w.ID), childNews{session: s.Name(), window: w.ID, name: windowLabelOf(w), at: now.UnixNano(), gone: "its session closed"}, now)
+	}
+	for _, l := range d.ends.waiting() {
+		if l.host == "" && d.sessionReaches(d.sessionOfWindow(l.ref.Window), s) {
+			d.ends.sent(l.key()+" in "+s.Name(), now)
+		}
 	}
 }
 
@@ -314,7 +323,8 @@ func (d *Daemon) leadMayRead(l newsLead, session string) bool {
 		return config.LinkPolicyFor(hosts, l.host).Allows(config.LinkAllowList)
 	}
 	g, _ := d.manager.grants.effective(l.ref.Window)
-	return g.Has(GrantAdmin) || g.Has(GrantRead) && d.sessionInScope(d.sessionOfWindow(l.ref.Window), session)
+	return g.Has(GrantAdmin) || g.Has(GrantRead) && (d.sessionInScope(d.sessionOfWindow(l.ref.Window), session) ||
+		d.manager.GetSession(session) == nil && d.ends.wasTold(l.key()+" in", session, 0))
 }
 
 func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state AgentState, at int64, ok bool) {
@@ -434,12 +444,16 @@ func (d *Daemon) tellLead(lead newsLead, last bool) {
 	subject := "News of " + strconv.Itoa(total) + " of your agents"
 	body := ""
 	switch {
-	case len(lines) == 0 && total == 1:
-		subject = "Your agent " + ends[0].name + " ended"
+	case total == 1:
+		name, what := "", "ended"
+		if len(lines) == 0 {
+			name = ends[0].name
+		} else {
+			name, what = lines[0].name, lines[0].text[:strings.IndexAny(lines[0].text, ".,:")]
+		}
+		subject = "Your agent “" + name + "” " + what
 	case len(lines) == 0:
 		subject = strconv.Itoa(total) + " of your agents ended"
-	case total == 1:
-		subject = "Your agent " + lines[0].name + " " + lines[0].text[:strings.IndexAny(lines[0].text, ".,:")]
 	}
 	if len(lines) > 0 {
 		body = newsWords(lines)

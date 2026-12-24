@@ -266,7 +266,7 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 	}
 	held := p.may && d.attention.holdForLead(sess.Name(), window, hold)
 	p.asked = !held
-	name := windowNameOrID(w)
+	name := QuotedAgentName(windowNameOrID(w), 40)
 	LogBasic("Child agent %s waits on a prompt (%s). Its lead %s may answer it: %t", shortWindowID(window), cmp.Or(blocked, "no kind"), shortWindowID(lead.Window), p.may)
 	subject := "Your agent " + name + " waits on a prompt"
 	if p.question {

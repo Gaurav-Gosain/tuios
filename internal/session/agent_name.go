@@ -12,13 +12,16 @@ func AgentName(name string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	name = strings.Map(func(r rune) rune {
+	return ansi.Truncate(strings.TrimSpace(replaceQuotes(printableLine(name), -1)), width, "…")
+}
+
+func replaceQuotes(s string, with rune) string {
+	return strings.Map(func(r rune) rune {
 		if unicode.Is(unicode.Quotation_Mark, r) || strings.ContainsRune("\x60❛❜❝❞❟❠", r) {
-			return -1
+			return with
 		}
 		return r
-	}, printableLine(name))
-	return ansi.Truncate(strings.TrimSpace(name), width, "…")
+	}, s)
 }
 
 // QuotedAgentName puts the display name in one pair of quotes.

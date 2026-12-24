@@ -309,10 +309,7 @@ func (d *Daemon) tellMailHeld(sess *Session, w WindowState, why string) {
 	if sum.unread == 0 {
 		return
 	}
-	name := windowLabelOf(w)
-	if name == "" {
-		name = shortWindowID(w.ID)
-	}
+	name := QuotedAgentName(windowNameOrID(w), 40)
 	messages := "1 unread message"
 	if sum.unread != 1 {
 		messages = strconv.Itoa(sum.unread) + " unread messages"
