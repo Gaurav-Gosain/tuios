@@ -332,7 +332,7 @@ jobs:
           cache-id: tests
 
       - name: Test
-        run: go test -count=1 -timeout 10m ./internal/shimlink/ ./internal/herdrplugin/ ./internal/stopevent/ ./internal/herdrcli/ ./cmd/tuios-web/
+        run: go test -count=1 -timeout 10m ./internal/daemonsock/ ./internal/shimlink/ ./internal/herdrplugin/ ./internal/stopevent/ ./internal/herdrcli/ ./cmd/tuios-web/
 
       - name: Test the foreground reader of agent detection
         # Windows has no process groups, so agent detection picks a pane's
