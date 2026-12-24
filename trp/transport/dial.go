@@ -25,6 +25,16 @@ const RaceDelay = 250 * time.Millisecond
 // and goes straight to TCP.
 const QUICFailureTTL = 24 * time.Hour
 
+// Network opens the sockets of a Dialer in place of the operating system,
+// such as a tailnet that runs inside the process.
+type Network interface {
+	// DialContext connects to addr, as net.Dialer does.
+	DialContext(ctx context.Context, network, addr string) (net.Conn, error)
+	// ListenPacket opens a UDP socket that reaches addr, and gives addr as
+	// the socket names it. The caller closes the socket.
+	ListenPacket(ctx context.Context, addr string) (net.PacketConn, net.Addr, error)
+}
+
 // Dialer opens client connections to one pinned server.
 type Dialer struct {
 	// Pin is the server key the client accepts. Required.
@@ -38,6 +48,8 @@ type Dialer struct {
 	// NoQUIC and NoTCP turn off one carrier.
 	NoQUIC bool
 	NoTCP  bool
+	// Net opens the sockets. Nil is the operating system.
+	Net Network
 
 	once    sync.Once
 	session tls.ClientSessionCache
@@ -90,7 +102,7 @@ func (d *Dialer) Dial(ctx context.Context, addr string) (Conn, error) {
 		tcpStarted = true
 		pending++
 		go func() {
-			c, err := dialTCP(ctx, addr, cfg)
+			c, err := dialTCP(ctx, d.Net, addr, cfg)
 			results <- dialResult{c: c, err: err}
 		}()
 	}
@@ -105,7 +117,7 @@ func (d *Dialer) Dial(ctx context.Context, addr string) (Conn, error) {
 				}
 			})
 			defer stop()
-			c, err := dialQUIC(qctx, addr, cfg.Clone())
+			c, err := dialQUIC(qctx, d.Net, addr, cfg.Clone())
 			if err != nil {
 				quicErred.Store(true)
 				if closedNow(tcpWon) {
@@ -188,7 +200,7 @@ func (d *Dialer) watchEarly(c *quicConn, addr string, cfg *tls.Config) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	tc, err := dialTCP(ctx, addr, cfg)
+	tc, err := dialTCP(ctx, d.Net, addr, cfg)
 	if err != nil {
 		return
 	}
@@ -224,9 +236,11 @@ func closedNow(c chan struct{}) bool {
 	}
 }
 
-func dialTCP(ctx context.Context, addr string, cfg *tls.Config) (Conn, error) {
-	var nd net.Dialer
-	nc, err := nd.DialContext(ctx, "tcp", addr)
+func dialTCP(ctx context.Context, n Network, addr string, cfg *tls.Config) (Conn, error) {
+	if n == nil {
+		n = &system{}
+	}
+	nc, err := n.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err
 	}
@@ -240,6 +254,12 @@ func dialTCP(ctx context.Context, addr string, cfg *tls.Config) (Conn, error) {
 		return nil, err
 	}
 	return newMuxConn(tc, tc, true), nil
+}
+
+type system struct{ net.Dialer }
+
+func (*system) ListenPacket(ctx context.Context, addr string) (net.PacketConn, net.Addr, error) {
+	return openUDP(ctx, nil, addr)
 }
 
 // ErrDialRefused reports a server that closed a new TCP connection before the

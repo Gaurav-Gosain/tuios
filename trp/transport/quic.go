@@ -35,6 +35,7 @@ type quicConn struct {
 	tr   *quic.Transport
 	udp  net.PacketConn
 	olds []*quic.Transport
+	net  Network
 }
 
 func (q *quicConn) OpenStream(ctx context.Context) (Stream, error) {
@@ -127,6 +128,9 @@ func (q *quicConn) RetryAfterEarlyReject(ctx context.Context) error {
 }
 
 func (q *quicConn) Migrate(ctx context.Context) error {
+	if q.net != nil {
+		return errors.New("trp: a connection on a network of its own cannot migrate")
+	}
 	q.mu.Lock()
 	if q.tr == nil {
 		q.mu.Unlock()
@@ -210,12 +214,23 @@ func (s quicStream) SetReadDeadline(t time.Time) error  { return s.s.SetReadDead
 func (s quicStream) SetWriteDeadline(t time.Time) error { return s.s.SetWriteDeadline(t) }
 func (s quicStream) ID() uint64                         { return uint64(s.s.StreamID()) }
 
-func dialQUIC(ctx context.Context, addr string, tlsConf *tls.Config) (*quicConn, error) {
+func openUDP(ctx context.Context, n Network, addr string) (net.PacketConn, net.Addr, error) {
+	if n != nil {
+		return n.ListenPacket(ctx, addr)
+	}
 	raddr, err := net.ResolveUDPAddr("udp", addr)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	udp, err := net.ListenUDP("udp", nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return udp, raddr, nil
+}
+
+func dialQUIC(ctx context.Context, n Network, addr string, tlsConf *tls.Config) (*quicConn, error) {
+	udp, raddr, err := openUDP(ctx, n, addr)
 	if err != nil {
 		return nil, err
 	}
@@ -225,5 +240,5 @@ func dialQUIC(ctx context.Context, addr string, tlsConf *tls.Config) (*quicConn,
 		closeTransport(tr)
 		return nil, err
 	}
-	return &quicConn{c: c, tr: tr, udp: udp, probe: newStallProbe(c)}, nil
+	return &quicConn{c: c, tr: tr, udp: udp, probe: newStallProbe(c), net: n}, nil
 }
