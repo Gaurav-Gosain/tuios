@@ -49,3 +49,17 @@ func TestPaneDrawsLinesAndCursor(t *testing.T) {
 		t.Errorf("the bar covers %v and the underline cursor %v", bar, under)
 	}
 }
+
+// TestCharacterUnderTheCursor: a block cursor draws the character in its cell
+// again. A blank cell has none.
+func TestCharacterUnderTheCursor(t *testing.T) {
+	term := termview.New(30, 6, TermPalette(true), nil)
+	_, _ = term.Write([]byte("ab \x1b[31mcd\x1b[0m"))
+	line := term.Frame().Lines[0]
+	for x, want := range []string{"a", "b", "", "c", "d", ""} {
+		run, ok := runAt(line, x)
+		if ok != (want != "") || ok && run.Text != want {
+			t.Errorf("column %d has %q, %v, want %q", x, run.Text, ok, want)
+		}
+	}
+}

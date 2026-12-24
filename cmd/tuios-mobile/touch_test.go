@@ -125,7 +125,7 @@ func (tab *tablet) drag(dy float32) {
 	tab.tt.Frame()
 }
 
-const rowOnTablet = 18
+const rowOnTablet = 20
 
 var lineNumber = regexp.MustCompile(`line (\d{4})`)
 
@@ -140,7 +140,7 @@ func (tab *tablet) top() int {
 // TestFingerScrollsPrograms: a finger that drags over a pane scrolls the
 // program in it by as many rows as it goes, up and back down, when the app
 // opened the pane after the program started. The app draws a pane of 80
-// columns on a tablet with rows of rowOnTablet DIPs.
+// columns on a tablet with rows of about rowOnTablet DIPs.
 func TestFingerScrollsPrograms(t *testing.T) {
 	r := newTouchRig(t)
 	var text strings.Builder

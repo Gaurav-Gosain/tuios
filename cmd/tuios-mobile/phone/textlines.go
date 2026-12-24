@@ -2,6 +2,7 @@ package phone
 
 import (
 	"math"
+	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -75,20 +76,34 @@ func drawTextLines(pt *ui.Painter, cell ui.Rect, run termview.Run) {
 	}
 }
 
-func drawCursor(pt *ui.Painter, cell ui.Rect, cur *termview.Cursor) {
-	line, block := s.RGBA(0x80, 0x80, 0x88, 0.9), s.RGBA(0x80, 0x80, 0x88, 0.45)
-	if cur.Color != nil {
-		line = col(cur.Color)
-		block = line
-		block = block.Alpha(0.55)
-	}
+// drawCursor draws the shape that the program asks for. It says if that hides
+// the character in the cell.
+func drawCursor(pt *ui.Painter, cell ui.Rect, cur *termview.Cursor, paint s.Color) bool {
 	thick := max(2, cell.H/12)
 	switch cur.Shape {
 	case vt.CursorBar:
-		pt.Fill(ui.Rect{X: cell.X, Y: cell.Y, W: thick, H: cell.H}, line, 1)
+		pt.Fill(ui.Rect{X: cell.X, Y: cell.Y, W: thick, H: cell.H}, paint, 1)
 	case vt.CursorUnderline:
-		pt.Fill(ui.Rect{X: cell.X, Y: cell.Y + cell.H - thick, W: cell.W, H: thick}, line, 1)
+		pt.Fill(ui.Rect{X: cell.X, Y: cell.Y + cell.H - thick, W: cell.W, H: thick}, paint, 1)
 	default:
-		pt.Fill(cell, block, 1)
+		pt.Fill(cell, paint, 1)
+		return true
 	}
+	return false
+}
+
+// runAt is the character in column x of a line. A blank cell has none.
+func runAt(line termview.Line, x int) (termview.Run, bool) {
+	for _, run := range line.Runs {
+		at := x - run.Col
+		if at < 0 || at >= run.Cells {
+			continue
+		}
+		if run.Cells == len(run.Text) {
+			run.Text = run.Text[at : at+1]
+		}
+		run.Col, run.Cells = x, 1
+		return run, strings.TrimSpace(run.Text) != ""
+	}
+	return termview.Run{}, false
 }

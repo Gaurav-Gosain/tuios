@@ -21,13 +21,13 @@ const (
 	minLook    = 0.35
 	closeFit   = 0.75
 	iconWide   = 1.55
-	termSize   = 13
+	termSize   = 14
 	termLarge  = 18
 	roomyCols  = 80
 	roomyRows  = 30
-	roomyHeads = 150
+	roomyHeads = 180
 	termLine   = 18.0 / 13.0
-	termPad    = 10
+	termPad    = 14
 	probe      = "MMMMMMMMMM"
 )
 
@@ -389,7 +389,22 @@ func (v *paneView) drawFrame(pt *ui.Painter, x, y float32, f termview.Frame) {
 		}
 	}
 	if cur := f.Cursor; cur != nil && v.compose == "" {
-		drawCursor(pt, ui.Rect{X: x + float32(cur.X)*cellW, Y: y + float32(cur.Y)*cellH, W: max(cellW, 2), H: cellH}, cur)
+		cell := ui.Rect{X: x + float32(cur.X)*cellW, Y: y + float32(cur.Y)*cellH, W: max(cellW, 2), H: cellH}
+		if !ui.Untrack(v.chosen) {
+			drawCursor(pt, cell, cur, tone.Text3.Alpha(0.5))
+			return
+		}
+		paint, ink := tone.PrimBg, tone.PrimFg
+		if cur.Color != nil {
+			paint, ink = col(cur.Color), tone.Pane
+		}
+		if !drawCursor(pt, cell, cur, paint) || cur.Y >= len(f.Lines) {
+			return
+		}
+		if run, ok := runAt(f.Lines[cur.Y], cur.X); ok {
+			r, _ := utf8.DecodeRuneInString(run.Text)
+			paintLine(pt, pt.ShapeText(run.Text, v.faces.of(run, r), 0), cell.X, cell.Y+v.faces.base, ink)
+		}
 	}
 }
 

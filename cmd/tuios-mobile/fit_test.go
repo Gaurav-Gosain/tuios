@@ -158,7 +158,7 @@ func TestTabletFitsThePane(t *testing.T) {
 		r.frames(16 * time.Millisecond)
 	}
 	typing := r.want("the keyboard opens", func(s string) bool { return s != full })
-	if left, wide := rowsOf(typing); wide != cols || rows-left < 14 || rows-left > 18 {
+	if left, wide := rowsOf(typing); wide != cols || rows-left < 12 || rows-left > 18 {
 		t.Fatalf("the keyboard took the pane from %s to %s", full, typing)
 	}
 	r.tab.tt.SetInsets(24, 0, 16, 0)

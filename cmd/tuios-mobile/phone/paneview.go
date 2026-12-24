@@ -144,6 +144,7 @@ func (v *paneView) follow() {
 		}
 	})
 	ui.Watch(func() bool { return v.chosen() && in.Get() }, func(on, _ bool) {
+		v.box.Repaint()
 		if !on {
 			return
 		}

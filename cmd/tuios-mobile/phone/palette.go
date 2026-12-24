@@ -18,11 +18,12 @@ func TermPalette(dark bool) termview.Palette {
 		ansi, _, _, _, ok := theme.Colors("tokyonight")
 		if ok {
 			p.ANSI = ansi
+			p.ANSI[8] = hex(0x6b6c80)
 		}
-		p.Fg = hex(0xc9cbd6)
+		p.Fg = appui.Dark.Text
 	} else {
 		p.ANSI = lightANSI()
-		p.Fg = hex(0x2b2d36)
+		p.Fg = appui.Light.Text
 	}
 	p.Bg = appui.Light.Pane
 	if dark {
@@ -38,7 +39,7 @@ func hex(v uint32) color.NRGBA {
 
 func lightANSI() [16]color.Color {
 	return [16]color.Color{
-		hex(0x2b2d36), hex(0xc43d55), hex(0x3d7f2b), hex(0x8f6a00), hex(0x2e5fd8), hex(0x7c4fd6), hex(0x16798f), hex(0x5d5e66),
-		hex(0x868a99), hex(0xc43d55), hex(0x3d7f2b), hex(0x8f6a00), hex(0x2e5fd8), hex(0x7c4fd6), hex(0x16798f), hex(0x111113),
+		hex(0x2b2d36), hex(0xc43d55), hex(0x3d7a1f), hex(0x8f5e15), hex(0x2e5fd0), hex(0x7c4fd6), hex(0x0f718f), hex(0x5d5e66),
+		hex(0x7c7d8c), hex(0xc43d55), hex(0x3d7a1f), hex(0x8f5e15), hex(0x2e5fd0), hex(0x7c4fd6), hex(0x0f718f), hex(0x111113),
 	}
 }

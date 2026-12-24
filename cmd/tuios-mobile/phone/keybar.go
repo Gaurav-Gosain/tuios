@@ -129,7 +129,7 @@ func (a *App) paneKeys(of func() (Route, bool)) {
 }
 
 func (a *App) keyBar(at *ui.Memo[barAt]) {
-	b := &barView{a: a, at: at}
+	b, safe := &barView{a: a, at: at}, ui.Current().SafeArea()
 	ui.OnCleanup(a.shutTray)
 	ui.Watch(func() string { return at.Get().key() }, func(now, was string) {
 		if now != was && was != "" {
@@ -138,11 +138,14 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 	})
 	column(s.NoShrink(true), s.Position(s.Relative)).KeepFocus().Children(func() {
 		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut }, b.openTray)
-		b.row = row(s.MinHeight(appui.KeyBarHeight), s.PaddingY(4), s.NoShrink(true), s.PaddingLeft(barPad-keyGap/2), s.PaddingRight(func() float32 { return b.end() - keyGap/2 }))
+		b.row = row(s.MinHeight(appui.KeyBarHeight), s.PaddingY(4), s.NoShrink(true), s.Background(b.ground), s.PaddingLeft(barPad-keyGap/2), s.PaddingRight(func() float32 { return b.end() - keyGap/2 }))
 		b.size = b.row.Size()
 		ui.Watch(func() float32 { return b.size.Get().Height }, func(h, _ float32) { b.takes(func(n *barSize) { n.keys = h }) })
 		ui.OnCleanup(func() { b.takes(func(n *barSize) { n.keys = 0 }) })
 		b.row.Children(b.parts)
+		ui.Show(func() bool { return !a.wide() }, func() {
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(func() s.Length { return s.Px(safe.Get().Bottom) }), s.Background(b.ground))
+		})
 	})
 }
 
@@ -159,6 +162,15 @@ func (b *barView) end() float32 {
 		return barCorner
 	}
 	return barPad
+}
+
+// ground is the color under the keys. On a phone the sheet of the pane goes on
+// to the edge of the screen.
+func (b *barView) ground() s.Color {
+	if b.a.wide() {
+		return tone.Ground
+	}
+	return tone.Pane
 }
 
 func (b *barView) middle() bool { return b.size.Get().Width >= barMiddle }
@@ -323,19 +335,13 @@ func (b *barView) key(k termview.BarKey) {
 
 func (b *barView) slide(keys func() []termview.BarKey) {
 	st := ui.NewScrollState()
-	ground := func() s.Color {
-		if b.a.wide() {
-			return tone.Pane
-		}
-		return tone.Ground
-	}
 	ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), columnStyle, s.Position(s.Relative)).Children(func() {
 		row(s.Overflow(s.ScrollX), s.Width(s.Fill)).Scrollbars(false).TrackScroll(st).Children(func() {
 			ui.For(keys, barEntry, b.key)
 		})
 		fade := func(edge s.Attr, angle float32) {
 			ui.DynamicOn(func() bool { return b.a.wide() }, func(bool) {
-				g := ui.Untrack(ground)
+				g := ui.Untrack(b.ground)
 				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), edge, s.Top(0), s.Bottom(0), s.Width(14), ui.GradientFill(ui.LinearGradient{From: g.Alpha(0), To: g, Angle: angle}))
 			})
 		}

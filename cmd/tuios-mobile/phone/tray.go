@@ -129,7 +129,7 @@ func (b *barView) openTray() {
 			r := float32(n.form.rows)
 			return head + r*h + (r-1)*tileGap + 2*trayPad
 		}
-		if n.h = tall(); a.lay.Get().Short || keys-trayGap-n.h < in.Top+3*18 {
+		if n.h = tall(); a.lay.Get().Short || keys-trayGap-n.h < in.Top+3*termSize*termLine {
 			n.form = trayForm{rows: 1}
 			if scale() >= largeText {
 				h = art() + 6 + 2*word + 16
@@ -201,7 +201,7 @@ func (b *barView) liftPane(box *ui.Memo[trayBox]) {
 		if !covers {
 			return
 		}
-		set(max(0, min(layer.Y+layer.H-now.box.top+trayGap, layer.H-3*18)))
+		set(max(0, min(layer.Y+layer.H-now.box.top+trayGap, layer.H-3*termSize*termLine)))
 	})
 }
 

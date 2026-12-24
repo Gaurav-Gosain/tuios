@@ -2,6 +2,7 @@ package phone
 
 import (
 	"image"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -126,7 +127,8 @@ func TestSymbolsKeepToTheirCell(t *testing.T) {
 	for i, r := range all {
 		x, y := at(i)
 		box := func(col int) image.Rectangle {
-			return image.Rect(area.Min.X+int(float64(col)*cellW), area.Min.Y+int(float64(y)*cellH), area.Min.X+int(float64(col+1)*cellW), area.Min.Y+int(float64(y+1)*cellH))
+			edge := func(v float64) int { return int(math.Round(v)) }
+			return image.Rect(area.Min.X+edge(float64(col)*cellW), area.Min.Y+edge(float64(y)*cellH), area.Min.X+edge(float64(col+1)*cellW), area.Min.Y+edge(float64(y+1)*cellH))
 		}
 		if n, bad := ink(img, box(x+1)); n < 4 || bad > 0 {
 			t.Errorf("U+%04X %c: %d pixels of the text color, %d of others", r, r, n, bad)

@@ -118,7 +118,7 @@ func (f *fingerRig) up() {
 	finger{f.tt, 1}.up(f.x, f.y)
 }
 
-func (f *fingerRig) cell() float32 { return 18 * f.size() }
+func (f *fingerRig) cell() float32 { return termSize * termLine * f.size() }
 
 const mouseModes = "\x1b[?1000h\x1b[?1006h"
 

@@ -397,6 +397,7 @@ func shots() []shot {
 		{name: "pane-lost", prep: pane("refresh the tokens before they expire and keep the scopes", lost)},
 		{name: "terminal-lost", prep: func(a *phone.App, b *phonetest.Backend) { lost(b); a.SetTab(phone.TabTerminal) }},
 		{name: "terminal-long", prep: func(a *phone.App, b *phonetest.Backend) { long(b); a.SetTab(phone.TabTerminal) }},
+		{name: "terminal-shell", prep: func(a *phone.App, b *phonetest.Backend) { shell(b); a.SetTab(phone.TabTerminal) }},
 		{name: "terminal-none", prep: func(a *phone.App, b *phonetest.Backend) {
 			b.Panes = []dc.WindowRow{}
 			a.SetTab(phone.TabTerminal)
@@ -532,6 +533,23 @@ func many(b *phonetest.Backend) {
 	for i := range 2 {
 		b.Panes = append(b.Panes, dc.WindowRow{ID: "z" + strconv.Itoa(i+1), DisplayName: "build " + strconv.Itoa(i+1), Workspace: 2})
 	}
+}
+
+// shell is one pane with a prompt that uses the symbols of a Nerd Font.
+func shell(b *phonetest.Backend) {
+	b.Panes = []dc.WindowRow{{ID: "w1", DisplayName: "fish", Workspace: 1}}
+	b.Machines[0].State.Agents, b.Machines[0].State.Items, b.Machines[0].State.Inbox = nil, nil, appui.Inbox{}
+	g := func(r rune) string { return string(r) }
+	chip := func(color, icon int, word string) string {
+		c := strconv.Itoa(color)
+		return "\x1b[3" + c + "m" + g(0xe0b6) + "\x1b[4" + c + ";30m" + g(rune(icon)) + " \x1b[0;100m " + word + "\x1b[0;90m" + g(0xe0b4) + "\x1b[0m "
+	}
+	prompt := chip(4, 0xf07c, "web") + chip(2, 0xe725, "main")
+	b.Screen = prompt + "\r\n\x1b[1;35m$\x1b[0m eza -l\r\n"
+	for _, f := range [][3]string{{"   -", "12 Dec 13:10", "\x1b[1;34m" + g(0xf07b) + " cmd"}, {"   -", "20 Dec 09:42", "\x1b[1;34m" + g(0xf07b) + " internal"}, {"1.1k", "18 Jul 11:30", g(0xf15c) + " LICENSE"}, {" 21k", "12 Dec 13:10", "\x1b[1;33m" + g(0xf0ad) + " justfile"}, {"2.4k", "21 Dec 18:11", "\x1b[1;36m" + g(0xe627) + " go.mod"}} {
+		b.Screen += "\x1b[32m" + f[0] + "  \x1b[90m" + f[1] + "  \x1b[0m" + f[2] + "\x1b[0m\r\n"
+	}
+	b.Screen += "\r\n" + prompt + "\r\n\x1b[1;35m$\x1b[0m go test ./...\r\n\x1b[32mok\x1b[0m  web/cmd/web        0.412s\r\n\x1b[32mok\x1b[0m  web/internal/auth  1.204s\r\n\r\n" + prompt + chip(3, 0xf252, "3s") + "\r\n\x1b[1;35m$\x1b[0m "
 }
 
 func long(b *phonetest.Backend) {
