@@ -59,21 +59,12 @@ func keepRunningBinary(dir string) (*prevBinary, error) {
 	dst := filepath.Join(dir, prevBinaryName)
 	tmp := dst + ".new"
 	_ = os.Remove(tmp)
-	if err := os.Link(exe, tmp); err == nil {
-		if err := os.Rename(tmp, dst); err != nil {
+	var sum []byte
+	if cloneExecutable(exe, tmp) != nil && os.Link(exe, tmp) != nil {
+		if sum, err = copyExecutable(exe, tmp); err != nil {
+			_ = os.Remove(tmp)
 			return nil, err
 		}
-		id, err := statFileID(dst)
-		if err != nil {
-			return nil, err
-		}
-		return &prevBinary{path: dst, file: id}, nil
-	}
-
-	sum, err := copyExecutable(exe, tmp)
-	if err != nil {
-		_ = os.Remove(tmp)
-		return nil, err
 	}
 	if err := os.Rename(tmp, dst); err != nil {
 		return nil, err
@@ -82,11 +73,22 @@ func keepRunningBinary(dir string) (*prevBinary, error) {
 	if err != nil {
 		return nil, err
 	}
-	go func() {
-		//tuios:allow-exec runs the kept copy once so a fallback does not pay its first exec
-		_ = exec.Command(dst, "daemon", "handoff-accepts").Run()
-	}()
+	if sum != nil {
+		go func() {
+			//tuios:allow-exec runs the kept copy once so a fallback does not pay its first exec
+			_ = exec.Command(dst, "daemon", "handoff-accepts").Run()
+		}()
+	}
 	return &prevBinary{path: dst, file: id, sum: sum}, nil
+}
+
+func cloneExecutable(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	return cloneFrom(in, dst)
 }
 
 func copyExecutable(src, dst string) ([]byte, error) {
