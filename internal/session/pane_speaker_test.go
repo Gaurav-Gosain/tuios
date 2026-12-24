@@ -518,6 +518,48 @@ func TestACallerWithoutAPidKeepsTheDefault(t *testing.T) {
 	wantForbidden(t, "capture with the token of a pane with no grants", callP(c, t, "capture-pane", map[string]any{"session": "a", "window": a1}))
 }
 
+// TestACallerInSomePaneHoldsWhatEveryPaneHolds: on Windows a caller can be in a
+// pane that tuios cannot name. A pane with few grants must gain nothing when it
+// hides its token, also after it closed.
+func TestACallerInSomePaneHoldsWhatEveryPaneHolds(t *testing.T) {
+	d, sp, a1, a2, b1 := scopeFixture(t)
+	d.setApprovalPeer(nil)
+	d.manager.grants.keepClosedLimits()
+	d.paneJob = &paneJob{pidOf: func(net.Conn) int { return 1 }, member: func(int) (bool, bool) { return true, true }, works: true}
+	c, cs := dialPlaced(t, d, sp)
+	holds := func(when string, want Grants) {
+		t.Helper()
+		if got := d.paneAuthority(cs).grants; !got.Covers(want) || !want.Covers(got) {
+			t.Errorf("ASSERTION: %s: a caller in some pane holds %v, want %v", when, got, want)
+		}
+	}
+	give := func(window string, g Grants) { d.manager.grants.set(window, &g) }
+	capture := map[string]any{"session": "a", "window": a1}
+	holds("no pane is limited", GrantAdmin)
+	give(b1, GrantAdmin|GrantRespond)
+	holds("one pane has more than the default", GrantAdmin)
+	give(a1, GrantRead|GrantWrite)
+	holds("one pane has read and write", GrantRead|GrantWrite)
+	give(a2, GrantRead|GrantMail)
+	holds("another pane has read and mail", GrantRead)
+	give(a1, 0)
+	holds("one pane has nothing", 0)
+	wantForbidden(t, "capture while one pane has nothing", callP(c, t, "capture-pane", capture))
+	give(a1, GrantAdmin)
+	give(a2, GrantAdmin)
+	holds("the limits are gone", GrantAdmin)
+	result(t, callP(c, t, "capture-pane", capture))
+	give(a2, 0)
+	e, _ := d.manager.grants.lookup(a2)
+	d.manager.grants.remove(a2, e.ptyID)
+	holds("the limited pane closed", 0)
+	wantForbidden(t, "capture after the limited pane closed", callP(c, t, "capture-pane", capture))
+	if verr := presentToken(d, cs, "pane-grants", a1); verr != nil {
+		t.Fatal(verr)
+	}
+	holds("the caller shows the token of an open pane", GrantAdmin)
+}
+
 // TestWhatTheDaemonStartsForThePersonKeepsTheDefault: the person sets up a
 // hook, so what it runs may use tuios. Any other child of the daemon, such as
 // git or a proxy command, holds nothing.

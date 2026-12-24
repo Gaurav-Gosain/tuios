@@ -6818,8 +6818,20 @@ daemon reads both from the environment of the process, so a program in tmux in a
 pane belongs to that pane. The CLI also presents them when it does not run on
 the terminal of the pane, and on every connection from a pane on Windows and the
 BSDs, where the daemon cannot read the pid. It first asks the daemon to prove
-that it gave the token, so no other daemon gets it. A process on Windows or the
-BSDs that strips both from its environment is treated as the person.
+that it gave the token, so no other daemon gets it. A process on the BSDs that
+strips both from its environment is treated as the person.
+
+On Windows tuios can know that a caller is in a pane and not in which one,
+until the caller shows its token. Such a caller holds only what every open pane
+holds. With no limited pane that is the default. These are the limits:
+
+- A limited pane that closed still counts until the daemon restarts, because a
+  program can live longer than its pane. A program without a token can then hold
+  less than its own pane.
+- The daemon log can say that the daemon could not hold its processes in a job
+  object. Every local caller without a token then counts as a caller in a pane.
+  Your own commands hold only what every open pane holds. A limited pane that
+  closed does not count then.
 
 There are three kinds of caller:
 

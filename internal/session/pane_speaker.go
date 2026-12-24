@@ -12,6 +12,7 @@ const (
 	callerNobody callerKind = iota
 	callerPane
 	callerProgram
+	callerSomePane
 	callerPerson
 )
 
@@ -71,7 +72,7 @@ func (d *Daemon) placePeer(cs *connState) caller {
 		return d.openPaneCaller(window, "pid")
 	}
 	if j := d.paneJob; j != nil && !cs.viaLink && isLocalSocket(cs.conn) {
-		return caller{kind: callerProgram, via: "pid"}
+		return caller{kind: callerSomePane, via: "pid"}
 	}
 	if d.pluginOfPeer(cs) != nil || d.hookOfPeer(cs) || d.inExecGroup(cs.peerPID) {
 		return caller{kind: callerProgram, via: "pid"}

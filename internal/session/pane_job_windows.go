@@ -28,6 +28,7 @@ func holdChildrenInJob() *paneJob {
 		j.member = func(int) (bool, bool) { return false, false }
 		return j
 	}
+	j.works = true
 	j.member = func(pid int) (bool, bool) {
 		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid)) //nolint:gosec // a process id fits
 		if err != nil {

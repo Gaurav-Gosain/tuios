@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -145,6 +146,8 @@ type paneGrantTable struct {
 	extra         map[string][]paneExtra
 	explicit      int
 	policy        atomic.Pointer[panePolicy]
+	keepLimits    bool
+	closedLimits  []Grants
 	restartNeeded atomic.Bool
 }
 
@@ -196,7 +199,36 @@ func (t *paneGrantTable) mayMatter() bool {
 	}
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	return t.explicit > 0
+	return t.explicit > 0 || len(t.closedLimits) > 0
+}
+
+func (t *paneGrantTable) shared() Grants {
+	common := t.defaults()
+	if t == nil {
+		return common
+	}
+	hold := func(g Grants) {
+		if !g.Covers(common) {
+			common = common.expand() & g.expand()
+		}
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for _, e := range t.panes {
+		if e.grants != nil {
+			hold(*e.grants)
+		}
+	}
+	for _, g := range t.closedLimits {
+		hold(g)
+	}
+	return common
+}
+
+func (t *paneGrantTable) keepClosedLimits() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.keepLimits = true
 }
 
 func (t *paneGrantTable) add(windowID, ptyID, session string, g *Grants) {
@@ -229,6 +261,9 @@ func (t *paneGrantTable) remove(windowID, ptyID string) {
 	if old, ok := t.panes[windowID]; ok && old.ptyID == ptyID {
 		if old.grants != nil {
 			t.explicit--
+			if t.keepLimits && !old.grants.Covers(GrantAdmin) && !slices.Contains(t.closedLimits, *old.grants) {
+				t.closedLimits = append(t.closedLimits, *old.grants)
+			}
 		}
 		delete(t.panes, windowID)
 	}
@@ -479,6 +514,8 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 		return nobody
 	case by.kind == callerProgram:
 		return &paneAuth{window: unplacedWindow, via: by.via, grants: table.defaults()}
+	case by.kind == callerSomePane:
+		return &paneAuth{window: unplacedWindow, via: by.via, grants: table.shared()}
 	case by.hosted != "":
 		return &paneAuth{window: "hosted:" + by.hosted, via: by.via, grants: table.defaults(), hosted: true}
 	}

@@ -1534,6 +1534,9 @@ func (d *Daemon) Run() error {
 
 	protectDaemon()
 	d.paneJob = holdChildrenInJob()
+	if d.paneJob != nil && d.paneJob.works {
+		d.manager.grants.keepClosedLimits()
+	}
 	if err := d.Start(); err != nil {
 		LogError("The daemon could not start: %v", err)
 		return err
