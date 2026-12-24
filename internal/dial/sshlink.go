@@ -291,12 +291,33 @@ func pinHostKey(path string) ssh.HostKeyCallback {
 	}
 }
 
-// LoadKey reads the device's key from dir/id_ed25519, or makes one there on
+// KeyStore keeps the private key of a device, in PEM. Load returns
+// os.ErrNotExist only when the store holds no key: LoadKeyFrom then makes a
+// new one, and every machine that knows the old one refuses the device.
+type KeyStore interface {
+	Load() ([]byte, error)
+	Save(pem []byte) error
+}
+
+// KeyFile is a KeyStore in one file that only its owner can read.
+type KeyFile string
+
+// Load reads the file.
+func (f KeyFile) Load() ([]byte, error) { return os.ReadFile(string(f)) }
+
+// Save writes the file.
+func (f KeyFile) Save(pem []byte) error { return os.WriteFile(string(f), pem, 0o600) }
+
+// LoadKey is LoadKeyFrom with the file dir/id_ed25519.
+func LoadKey(dir, comment string) (ssh.Signer, string, error) {
+	return LoadKeyFrom(KeyFile(filepath.Join(dir, "id_ed25519")), comment)
+}
+
+// LoadKeyFrom reads the device's key from store, or makes one there on
 // first use. It returns the signer and the public key as one
 // authorized_keys line with comment as its comment.
-func LoadKey(dir, comment string) (ssh.Signer, string, error) {
-	path := filepath.Join(dir, "id_ed25519")
-	data, err := os.ReadFile(path)
+func LoadKeyFrom(store KeyStore, comment string) (ssh.Signer, string, error) {
+	data, err := store.Load()
 	if errors.Is(err, os.ErrNotExist) {
 		_, priv, gerr := ed25519.GenerateKey(rand.Reader)
 		if gerr != nil {
@@ -307,7 +328,7 @@ func LoadKey(dir, comment string) (ssh.Signer, string, error) {
 			return nil, "", merr
 		}
 		data = pem.EncodeToMemory(block)
-		if err := os.WriteFile(path, data, 0o600); err != nil {
+		if err := store.Save(data); err != nil {
 			return nil, "", err
 		}
 	} else if err != nil {

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/Gaurav-Gosain/mygo/v2"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -149,7 +152,7 @@ func (b *backend) trpRests(m saved) bool {
 }
 
 func newBackend(dir string, changed func()) (*backend, error) {
-	signer, pub, err := dial.LoadKey(dir, "tuios-mobile")
+	signer, pub, err := dial.LoadKeyFrom(deviceKey(runtime.GOOS, dir, mygo.Secrets), "tuios-mobile")
 	if err != nil {
 		return nil, fmt.Errorf("this phone's key: %w", err)
 	}
