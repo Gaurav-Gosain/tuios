@@ -271,6 +271,8 @@ func lampOf(r Row) lamp {
 		return lampNeed
 	case r.State == dc.AgentWorking:
 		return lampWork
+	case r.State == dc.AgentUnknown:
+		return lampOff
 	}
 	return lampOk
 }

@@ -20,7 +20,7 @@ type folds struct {
 	teams map[string]teamCount
 }
 
-type teamCount struct{ all, asks, stopped, work int }
+type teamCount struct{ all, asks, stopped, work, quiet int }
 
 // words say first what the person has to look at.
 func (n teamCount) words() string {
@@ -35,6 +35,8 @@ func (n teamCount) words() string {
 	switch {
 	case n.work > 0:
 		out = append(out, itoa(n.work)+" at work")
+	case n.quiet > 0:
+		out = append(out, itoa(n.quiet)+" quiet")
 	case len(out) == 1:
 		out = append(out, "finished")
 	}
@@ -75,6 +77,8 @@ func foldTeams(b Inbox, teams []appui.Team) folds {
 				continue
 			case dc.AgentWorking:
 				n.work++
+			case dc.AgentUnknown:
+				n.quiet++
 			}
 			if own := rank[pane(m)]; own >= lead && !stopped[pane(m)] {
 				f.under[pane(m)] = true

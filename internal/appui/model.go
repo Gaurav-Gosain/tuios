@@ -157,6 +157,7 @@ func (m *Model) Read(what Lists) error {
 		m.st.Err = err.Error()
 	} else {
 		if what&ListAgents != 0 {
+			keepWorks(next.Agents, m.st.Agents, time.Now())
 			m.st.Agents, m.st.Refreshed = next.Agents, time.Now()
 		}
 		if what&ListItems != 0 {
@@ -290,9 +291,14 @@ func (m *Model) Apply(ev dc.Event) Lists {
 	case dc.EventAgentState:
 		m.mu.Lock()
 		m.st.Agents = slices.Clone(m.st.Agents)
-		if i := m.agentLocked(ev); i >= 0 && m.st.Agents[i].State != ev.State {
-			m.st.Agents[i].State, m.st.Agents[i].Reason = ev.State, ev.Reason
-			m.st.Agents[i].StateAt = time.Now().UnixNano()
+		if i := m.agentLocked(ev); i >= 0 && (m.st.Agents[i].State != ev.State || m.st.Agents[i].QuietSince != 0) {
+			was := m.st.Agents[i]
+			ag := &m.st.Agents[i]
+			ag.State, ag.Reason, ag.LastHeard = ev.State, ev.Reason, 0
+			if was.State != ev.State {
+				ag.StateAt = time.Now().UnixNano()
+			}
+			keepWork(ag, &was, time.Now())
 		}
 		m.mu.Unlock()
 		m.changed()

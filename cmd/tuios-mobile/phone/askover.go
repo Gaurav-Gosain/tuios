@@ -10,15 +10,16 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-const overRoom = 480
+const (
+	overRoom = 480
+	askRest  = 300
+)
 
 type overAsk struct {
 	machine, id string
 	full        bool
 }
 
-// askOver shows the question for the page at. With low it lies over the page,
-// and its short form low under the top of it.
 func (a *App) askOver(at func() Route, low func() float32) func() bool {
 	floats := low != nil
 	keys := a.keyboardUp
@@ -96,7 +97,7 @@ func (a *App) askOver(at func() Route, low func() float32) func() bool {
 			return
 		}
 		q.reads()
-		place(func() { a.askFull(q, more) })
+		place(func() { a.askFull(q, more, low) })
 	})
 	return func() bool {
 		n := now.Get()
@@ -150,7 +151,7 @@ func (a *App) lightsAsk(el ui.Element, q *asked) {
 	a.lights(el, seenKey(r.Machine, r.Item.ID))
 }
 
-func (a *App) askFull(q *asked, more func() int) {
+func (a *App) askFull(q *asked, more func() int, low func() float32) {
 	size := ui.Current().Size()
 	why := ui.NewSignal(false)
 	q.small = true
@@ -188,7 +189,14 @@ func (a *App) askFull(q *asked, more func() int) {
 				a.change(func() { q.queue.Later(r) })
 			}).Label("Later: "+ui.Untrack(q.row).Name()).Style(s.Padding(10, 14), s.MinHeight(touch))
 		})
-		ui.ScrollView().Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length { return s.Px(max(120, size.Get().Height*0.38)) })).Children(func() {
+		ui.ScrollView().Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length {
+			h := size.Get().Height
+			most := h * 0.38
+			if low != nil {
+				most = min(most, h-low()-askRest*a.scale())
+			}
+			return s.Px(max(120, most))
+		})).Children(func() {
 			column(s.Padding(2, 18, 14, 18), s.Gap(12)).Children(func() {
 				txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading)
 				q.detail()

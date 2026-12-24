@@ -36,6 +36,9 @@ type LiveCard struct {
 	Mood string
 
 	Working, Needs, Ended int
+	// Quiet is when the agents at work said something last, unix nanoseconds,
+	// when all of them are quiet. It is 0 when one of them has news.
+	Quiet int64
 	// Open is the agent that a touch opens. It has no window when the touch
 	// opens the list.
 	Open AgentKey
@@ -97,8 +100,10 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 			return 1
 		case f.r.State == dc.AgentErrored:
 			return 2
+		case f.r.State == dc.AgentUnknown:
+			return 3
 		}
-		return 3
+		return 4
 	}
 	slices.SortStableFunc(list, func(x, y followed) int {
 		if d := rank(x) - rank(y); d != 0 {
@@ -107,7 +112,7 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 		return cmp64(x.r.Since, y.r.Since)
 	})
 	var c LiveCard
-	lost, failed := 0, 0
+	lost, failed, unknown, quiet := 0, 0, 0, 0
 	var full, short []string
 	for i, f := range list {
 		switch rank(f) {
@@ -118,10 +123,17 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 			if f.stale {
 				lost++
 			}
+			if at := f.r.Agent.QuietSince; at != 0 {
+				quiet++
+				c.Quiet = max(c.Quiet, at)
+			}
 		default:
 			c.Ended++
 			if f.r.State == dc.AgentErrored {
 				failed++
+			}
+			if f.r.State == dc.AgentUnknown {
+				unknown++
 			}
 		}
 		if i < cardAgents {
@@ -137,6 +149,9 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 		more := "And " + itoa(n) + " more."
 		full, short = append(full, more), append(short, more)
 	}
+	if quiet < c.Working {
+		c.Quiet = 0
+	}
 	c.Body, c.Short = strings.Join(full, "\n"), strings.Join(short, "\n")
 	switch {
 	case c.Needs > 0:
@@ -145,26 +160,31 @@ func LiveCardOf(ms []Machine, keys []AgentKey, loc *time.Location) LiveCard {
 		c.Chip, c.Mood = "Offline", "lost"
 	case c.Working > 0:
 		c.Chip, c.Mood = "At work", "works"
-		if c.Working > 1 {
+		switch {
+		case c.Quiet != 0:
+			c.Chip = "Quiet"
+		case c.Working > 1:
 			c.Chip = itoa(c.Working) + " work"
 		}
 	case failed > 0:
 		c.Chip, c.Mood = "Stopped", "stopped"
+	case unknown > 0:
+		c.Chip, c.Mood = "Quiet", "lost"
 	default:
 		c.Chip, c.Mood = "Done", "ended"
 	}
 	if len(list) == 1 {
-		c.one(list[0])
+		c.one(list[0], loc)
 		return c
 	}
-	c.Title = c.counts(lost)
+	c.Title = c.counts(lost, unknown)
 	if c.Needs == 1 {
 		c.Open = list[0].key()
 	}
 	return c
 }
 
-func (c *LiveCard) one(f followed) {
+func (c *LiveCard) one(f followed, loc *time.Location) {
 	name := f.r.Name()
 	where := onWord(f.r.Session(), f.r.Machine)
 	c.Open, c.Body, c.Short = f.key(), where, where
@@ -177,11 +197,17 @@ func (c *LiveCard) one(f followed) {
 		c.Title, c.Since = name+" is at work", f.r.Since
 	case f.r.State == dc.AgentErrored:
 		c.Title = name + " stopped with an error"
+	case f.r.State == dc.AgentUnknown:
+		c.Title = "No news from " + name
 	default:
 		c.Title = name + " finished"
 	}
 	if step := f.step(); step != "" {
 		c.Body = step + "\n" + where
+	}
+	if at := f.r.Agent.QuietSince; at != 0 && !f.needs() && !f.stale {
+		words := quietWords(at, loc)
+		c.Body, c.Short = c.Body+"\n"+words, c.Short+"\n"+words
 	}
 	if f.stale && (f.needs() || f.r.State == dc.AgentWorking) {
 		lost := f.r.Machine + " is not connected. This is what it said last."
@@ -189,7 +215,11 @@ func (c *LiveCard) one(f followed) {
 	}
 }
 
-func (c *LiveCard) counts(lost int) string {
+func quietWords(at int64, loc *time.Location) string {
+	return "Quiet since " + time.Unix(0, at).In(loc).Format("15:04")
+}
+
+func (c *LiveCard) counts(lost, unknown int) string {
 	var parts []string
 	say := func(n int, one, many string) {
 		if n == 0 {
@@ -212,7 +242,8 @@ func (c *LiveCard) counts(lost int) string {
 	say(c.Working-lost, "is at work", "are at work")
 	say(lost, "was at work", "were at work")
 	if len(parts) == 0 {
-		say(c.Ended, "stopped", "stopped")
+		say(c.Ended-unknown, "stopped", "stopped")
+		say(unknown, "is quiet", "are quiet")
 	}
 	return strings.Join(parts, ", ")
 }
@@ -251,6 +282,10 @@ func (f followed) state(loc *time.Location) string {
 		return "Not connected"
 	case f.needs():
 		return "Needs you"
+	case f.r.Agent.QuietSince != 0:
+		return quietWords(f.r.Agent.QuietSince, loc)
+	case f.r.State == dc.AgentUnknown:
+		return "No news"
 	case f.r.State == dc.AgentWorking && at == "":
 		return "At work"
 	case f.r.State == dc.AgentWorking:

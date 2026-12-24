@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -736,7 +737,14 @@ func (a *App) noteAt(r Row) string {
 	if r.Item != nil && r.Item.SnoozedUntil != 0 {
 		return snoozedWords(a.now(), r.Item.SnoozedUntil) + "."
 	}
+	if r.Agent != nil && r.Agent.QuietSince != 0 && r.Item == nil {
+		return a.quietNote(r) + "."
+	}
 	return a.Ended(r)
+}
+
+func (a *App) quietNote(r Row) string {
+	return "Quiet since " + clockOf(a.now(), r.Agent.QuietSince/int64(time.Millisecond))
 }
 
 func placeOf(r Row) string { return cmp.Or(onWord(r.Session(), r.Machine), r.Machine) }

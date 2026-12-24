@@ -101,7 +101,7 @@ func (a *App) rememberWorkers() {
 			roster.Agents = append(roster.Agents, dc.Agent{
 				Window: ag.Window, Session: ag.Session, Name: ag.Name, Harness: ag.Harness,
 				Parent: ag.Parent, StartedBy: ag.StartedBy, LinkLead: ag.LinkLead,
-				State: state, StateAt: ag.StateAt, FinishedUnread: ag.FinishedUnread, Settled: ag.Settled,
+				State: state, StateAt: ag.StateAt, QuietSince: ag.QuietSince, FinishedUnread: ag.FinishedUnread, Settled: ag.Settled,
 			})
 		}
 		if len(roster.Agents) > 0 {

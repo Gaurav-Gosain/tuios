@@ -351,8 +351,6 @@ func (a *App) askedAt(key string) *asked {
 	})
 }
 
-// askCard is a question with its answers. main says that its answer is the main
-// action of the screen, which one card at most has.
 func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 	q := a.askedAt(key)
 	open := func() {

@@ -171,6 +171,10 @@ func (a *App) talkWords(t *talk) (string, lamp) {
 		return say("Stopped"), l
 	case l == lampNeed:
 		return say("Needs you"), l
+	case row.Agent.QuietSince != 0:
+		return say(a.quietNote(row)), l
+	case l == lampOff:
+		return say("No news"), l
 	case l == lampWork:
 		return say("At work " + Age(a.now(), row.Since, true)), l
 	case appui.GroupOf(*row.Agent, row.Item) == appui.GroupDone:

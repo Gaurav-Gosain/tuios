@@ -302,6 +302,8 @@ func (a *App) targets(from string) []target {
 				word, t.Lamp = "at work", lampWork
 			case dc.AgentErrored:
 				word, t.Lamp = "stopped", lampErr
+			case dc.AgentUnknown:
+				word, t.Lamp = "quiet", lampOff
 			}
 			t.Line = ag.Session + " on " + m.Name + ", " + word
 			out = append(out, t)

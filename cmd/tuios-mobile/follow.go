@@ -9,6 +9,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -53,6 +54,7 @@ type follower struct {
 	idle    time.Time
 	heard   time.Time
 	timer   *time.Timer
+	due     time.Time
 }
 
 func newFollower(b phone.Backend, ui interface {
@@ -119,13 +121,21 @@ func (f *follower) sync() {
 	if f.running && empty && !allFresh(ms) {
 		return
 	}
-	if c.Working > 0 {
+	works := c.Working > 0
+	if works && c.Quiet != 0 {
+		if left := appui.QuietMost - time.Since(time.Unix(0, c.Quiet)); left > 0 {
+			f.againLocked(left)
+		} else {
+			works = false
+		}
+	}
+	if works {
 		f.idle = time.Time{}
 	} else if f.running && f.idle.IsZero() {
 		f.idle = time.Now()
 	}
 	if !f.running {
-		if c.Working == 0 || f.refused {
+		if !works || f.refused {
 			return
 		}
 		if err := f.card.Start(next); err != nil {
@@ -139,12 +149,12 @@ func (f *follower) sync() {
 		return
 	}
 	f.open = c.Open
-	if c.Working == 0 {
+	if !works {
 		if left := f.grace - time.Since(f.idle); left > 0 {
 			f.againLocked(left)
 		} else {
 			var last *livecard.Card
-			if c.Needs == 0 && c.Ended > 0 {
+			if c.Needs == 0 && c.Ended+c.Working > 0 {
 				last = &next
 			}
 			f.endLocked(last)
@@ -209,15 +219,20 @@ func allFresh(ms []phone.Machine) bool {
 }
 
 func (f *follower) againLocked(d time.Duration) {
+	if left := time.Until(f.due); f.timer != nil && left > 0 && left <= d {
+		return
+	}
 	if f.timer != nil {
 		f.timer.Stop()
 	}
+	f.due = time.Now().Add(d)
 	f.timer = time.AfterFunc(d, f.sync)
 }
 
 func (f *follower) endLocked(last *livecard.Card) {
 	if f.timer != nil {
 		f.timer.Stop()
+		f.timer = nil
 	}
 	f.idle = time.Time{}
 	if !f.running {

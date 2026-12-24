@@ -24,6 +24,10 @@ func TestLiveCardWords(t *testing.T) {
 	}
 	api, docs := agent("api", dc.AgentWorking, "Runs go test.\nsecond line", at(10, 42)), agent("docs", dc.AgentNeedsInput, "Which port?", at(10, 50))
 	ui, db := agent("ui", dc.AgentIdle, "", at(11, 1)), agent("db", dc.AgentErrored, "", at(11, 2))
+	quiet := api
+	quiet.QuietSince = at(10, 44)
+	gone := quiet
+	gone.State = dc.AgentUnknown
 	remote := agent("docs", dc.AgentWorking, "", at(9, 0))
 	remote.Host = "elsewhere"
 	for name, tc := range map[string]struct {
@@ -35,6 +39,10 @@ func TestLiveCardWords(t *testing.T) {
 		"one of another host": {card(true, api, remote), "api is at work", "Runs go test\nweb on studio", "web on studio", "At work", "api"},
 		"one that asks":       {card(true, docs), "docs needs you", "web on studio", "web on studio", "Asks", "docs"},
 		"one that ended":      {card(true, ui), "ui finished", "web on studio", "web on studio", "Done", "ui"},
+		"one that is quiet":   {card(true, quiet), "api is at work", "Runs go test\nweb on studio\nQuiet since 10:44", "web on studio\nQuiet since 10:44", "Quiet", "api"},
+		"one without news":    {card(true, gone), "No news from api", "web on studio\nQuiet since 10:44", "web on studio\nQuiet since 10:44", "Quiet", "api"},
+		"one quiet, one at work": {card(true, quiet, agent("e1", dc.AgentWorking, "", at(9, 0))), "2 agents are at work",
+			"e1: At work since 09:00\napi: Runs go test, quiet since 10:44", "e1: At work since 09:00\napi: Quiet since 10:44", "2 work", ""},
 		"four": {card(true, api, ui, db, docs), "1 agent needs you, 1 is at work",
 			"docs: Needs you\napi: Runs go test, at work since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01",
 			"docs: Needs you\napi: At work since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01", "Asks", "docs"},
@@ -50,7 +58,7 @@ func TestLiveCardWords(t *testing.T) {
 			t.Errorf("%s: got %+v", name, tc.got)
 		}
 	}
-	for want, c := range map[string]LiveCard{"works": card(true, api, ui, db), "needs": card(false, api, docs), "lost": card(false, api), "stopped": card(true, ui, db), "ended": card(true, ui)} {
+	for want, c := range map[string]LiveCard{"works": card(true, quiet, ui, db), "needs": card(false, api, docs), "lost": card(false, api), "stopped": card(true, ui, db), "ended": card(true, ui)} {
 		if c.Mood != want {
 			t.Errorf("the mood is %q, want %q", c.Mood, want)
 		}

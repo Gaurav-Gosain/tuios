@@ -198,6 +198,35 @@ func TestTheCardEndsWithTheWork(t *testing.T) {
 	}
 }
 
+// TestAQuietAgentKeepsTheCard: an agent without output is at work until it says
+// that it ended. After an hour without news the card ends and says so.
+func TestAQuietAgentKeepsTheCard(t *testing.T) {
+	r := follows(t)
+	r.set(func() { r.looks = "api" })
+	r.agent("api", dc.AgentWorking, "")
+	r.f.setAway(true)
+	r.want("the app goes away", "start")
+	r.f.mu.Lock()
+	r.f.gap, r.f.grace = 0, 5*time.Millisecond
+	r.f.mu.Unlock()
+	quiet := func(d time.Duration) {
+		r.set(func() { r.m.State.Agents[0].QuietSince = time.Now().Add(-d).UnixNano() })
+	}
+	quiet(2 * time.Minute)
+	r.want("a long build", "update")
+	time.Sleep(20 * time.Millisecond)
+	r.f.sync()
+	r.quiet("the build goes on")
+	if !r.holds() || r.card.Title != "api is at work" || r.card.Chip != "Quiet" {
+		t.Fatalf("held %v, card %+v", r.holds(), r.card)
+	}
+	quiet(appui.QuietMost - 30*time.Millisecond)
+	r.want("no news for an hour", "update", "end with a card")
+	if r.holds() || r.card.Chip == "Done" {
+		t.Fatalf("held %v, card %+v", r.holds(), r.card)
+	}
+}
+
 // TestALostMachineEndsTheCard: the card says that the machine is away, and it
 // does not keep the device awake without an end.
 func TestALostMachineEndsTheCard(t *testing.T) {

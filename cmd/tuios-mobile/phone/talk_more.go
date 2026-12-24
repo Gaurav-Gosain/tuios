@@ -244,7 +244,7 @@ func (a *App) helpers(r Route) []Row {
 
 // helperLine says under the name of an agent how many agents work for it.
 func (a *App) helperLine(t *talk) {
-	type counts struct{ all, need, work int }
+	type counts struct{ all, need, work, quiet int }
 	now := ui.NewMemo(func() counts {
 		a.on()
 		var n counts
@@ -255,6 +255,8 @@ func (a *App) helperLine(t *talk) {
 				n.need++
 			case lampWork:
 				n.work++
+			case lampOff:
+				n.quiet++
 			}
 		}
 		return n
@@ -267,6 +269,8 @@ func (a *App) helperLine(t *talk) {
 				return plural(n.need, "needs you", "need you")
 			case n.work > 0:
 				return itoa(n.work) + " at work"
+			case n.quiet > 0:
+				return itoa(n.quiet) + " quiet"
 			}
 			return "Finished"
 		}

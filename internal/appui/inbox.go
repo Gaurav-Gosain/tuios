@@ -134,7 +134,7 @@ func GroupOf(ag dc.Agent, it *dc.AttentionItem) Group {
 		return GroupWorking
 	case ag.Settled:
 		return GroupQuiet
-	case ag.State == agentDone || ag.FinishedUnread:
+	case ag.State == agentDone || ag.FinishedUnread && ag.State != dc.AgentUnknown:
 		return GroupDone
 	}
 	return GroupQuiet

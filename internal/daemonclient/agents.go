@@ -32,6 +32,11 @@ type Agent struct {
 	StateAt        int64          `json:"agent_state_at"` // unix nanoseconds
 	Message        string         `json:"message"`
 	Reason         string         `json:"reason"`
+	LastHeard      int64          `json:"last_heard_at"` // unix nanoseconds
+	// QuietSince is when a working agent said something last, when it has been
+	// quiet for so long that the daemon does not know its state. It is 0 for
+	// every other agent. appui sets it.
+	QuietSince int64 `json:"quiet_since,omitempty"`
 	Cwd            string         `json:"cwd"`
 	Source         string         `json:"source"`
 	Confidence     string         `json:"confidence"`
@@ -74,6 +79,7 @@ const (
 	AgentNeedsInput = "needs_input"
 	AgentErrored    = "errored"
 	AgentIdle       = "idle"
+	AgentUnknown    = "unknown"
 )
 
 // HostReport is a linked machine as list-hosts reports it. Every field but
