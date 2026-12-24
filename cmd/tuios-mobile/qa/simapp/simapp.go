@@ -179,6 +179,19 @@ func (a *App) Launch() {
 	}()
 }
 
+// Leave opens another app of the simulator, so that this one is in the
+// background.
+func (a *App) Leave() {
+	a.t.Helper()
+	a.simctl("launch", a.device, "com.apple.Preferences")
+}
+
+// Open opens url in the simulator, as a touch on a link does.
+func (a *App) Open(url string) {
+	a.t.Helper()
+	a.simctl("openurl", a.device, url)
+}
+
 // Files returns the folder where the app keeps its files. The app makes it when
 // it starts.
 func (a *App) Files() string {
@@ -329,6 +342,19 @@ func (a *App) Press(label string) {
 func (a *App) Fill(label, text string) {
 	a.t.Helper()
 	a.act("setValue", label, map[string]any{"text": text})
+}
+
+// Type types text into the element that has the focus, and then presses key when
+// it has a name, as "Enter".
+func (a *App) Type(text, key string) {
+	a.t.Helper()
+	events := []map[string]any{{"type": "text", "text": text}}
+	if key != "" {
+		events = append(events, map[string]any{"type": "key", "key": key})
+	}
+	if err := a.call("input", map[string]any{"events": events}, nil); err != nil {
+		a.t.Fatal(err)
+	}
 }
 
 func (a *App) act(action, label string, params map[string]any) {
