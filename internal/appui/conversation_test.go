@@ -161,3 +161,26 @@ func TestTurnRetryAcrossChanges(t *testing.T) {
 		t.Fatal(turn)
 	}
 }
+
+func TestFailureInfo(t *testing.T) {
+	var c Conversation
+	c.Take(Page{Entries: []Entry{
+		{ID: "first", Kind: "tool_call", ToolID: "a", Tool: "Bash", Target: "make"},
+		{ID: "bad", Kind: "tool_result", ToolID: "a", Status: "error", Text: "starting\nerror: missing file\ntrace"},
+		{ID: "edit", Kind: "tool_call", Tool: "Edit", Diff: &transcriptview.Diff{File: "a.go"}},
+	}})
+	if line, fixed := c.FailureInfo(&c.Blocks()[0].Steps[0]); line != "error: missing file" || fixed {
+		t.Fatal(line, fixed)
+	}
+	c.Take(Page{Entries: []Entry{
+		{ID: "retry", Kind: "tool_call", ToolID: "b", Tool: "Bash", Target: "make", Status: "running"},
+		{ID: "ok", Kind: "tool_result", ToolID: "b", Status: "ok"},
+	}})
+	blocks := c.Blocks()
+	if line, fixed := c.FailureInfo(&blocks[0].Steps[0]); line != "error: missing file" || !fixed {
+		t.Fatal(line, fixed)
+	}
+	if line, fixed := c.FailureInfo(&blocks[2].Steps[0]); line != "" || fixed {
+		t.Fatal(line, fixed)
+	}
+}

@@ -3,6 +3,7 @@ package appui
 import (
 	"errors"
 	"slices"
+	"sort"
 	"strings"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -283,6 +284,26 @@ func (c *Conversation) Turns(resting bool) []transcriptview.Turn {
 		c.resting = resting
 	}
 	return c.turns
+}
+
+// FailureInfo returns the first diagnostic and whether a later step in the
+// same turn fixed the failure, even if the retry is in another block.
+func (c *Conversation) FailureInfo(s *Step) (line string, fixedLater bool) {
+	if s.Status != transcriptview.StatusError {
+		return "", false
+	}
+	if s.Result != nil {
+		line = transcriptview.FailureLine(s.Result.Text)
+	} else {
+		line = transcriptview.FailureLine(s.Text)
+	}
+	at, ok := c.at[s.ID]
+	if !ok {
+		return line, false
+	}
+	turns := c.Turns(c.resting)
+	i := sort.Search(len(turns), func(i int) bool { return turns[i].End > at })
+	return line, i < len(turns) && turns[i].FixedLater(at)
 }
 
 // FailureWords counts the failures in a block and the retries that fixed them
