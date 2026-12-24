@@ -237,6 +237,25 @@ func TestBackLeavesOtherTabsAlone(t *testing.T) {
 	r.sees("Add a machine")
 }
 
+// TestTabsStandOverTheEdge keeps the tabs and New above what the system draws at
+// the lower edge: the home indicator, or the buttons of Android.
+func TestTabsStandOverTheEdge(t *testing.T) {
+	for _, inset := range []float32{0, 24, 34, 48} {
+		d := aPhone
+		d.bottom = inset
+		r := open(t, d)
+		for _, name := range []string{"More", "New"} {
+			i, ok := r.AccessNamed(name)
+			if !ok {
+				t.Fatalf("no %q", name)
+			}
+			if gap := d.h - inset - i.UnclippedBounds.Y - i.UnclippedBounds.H; gap < 8 || gap > 24 {
+				t.Errorf("%q ends %v pt over an inset of %v", name, gap, inset)
+			}
+		}
+	}
+}
+
 func TestTabsHideInAConversation(t *testing.T) {
 	r := open(t, aPhone)
 	r.tap("New")

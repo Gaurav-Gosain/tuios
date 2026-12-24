@@ -95,7 +95,7 @@ func (a *App) tabBar() {
 	safe := ui.Current().SafeArea()
 	fade := s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Padding(24, margin, 0, margin))
 	row(fade, s.Gap(10), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180, End: 0.3}),
-		s.PaddingBottom(func() float32 { return barEdge(safe.Get().Bottom) }), s.MarginBottom(func() float32 { return -safe.Get().Bottom })).Children(func() {
+		s.PaddingBottom(func() float32 { return barEdge(safe.Get().Bottom) })).Children(func() {
 		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(60), s.Padding(4), s.Radius(30), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Role(ui.RoleTabList).Children(func() {
 			for t := range tabCount {
 				a.tabButton(t).Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.Radius(26), s.Background(func() s.Color {
