@@ -157,7 +157,7 @@ func (a *App) closes(to Route, q *asked) {
 			if top, ok := a.peekTop(); !ok || a.path(top) != a.path(to) {
 				return
 			}
-			if v := a.asks[r.Key()]; r.Item == nil || Alerts(r.Item) && (v == nil || v.done == "") {
+			if v := a.asks[r.Key()]; r.Item == nil || Alerts(r.Item) && (v == nil || v.done == "" && v.flying == "") {
 				a.say("This question is closed.", nil)
 			}
 			a.leaveItem(to)
@@ -299,6 +299,24 @@ func (a *App) askCard(key string, still ui.Reader[bool]) {
 type cardPlan struct {
 	mark, first string
 	allow, both bool
+	options     string
+}
+
+const (
+	cardOptions = 3
+	optionRunes = 22
+)
+
+func (a *App) shortOptions(r Row) []string {
+	if !isAsk(r.Item) || len(r.Item.Options) > cardOptions || a.scale() >= hugeText {
+		return nil
+	}
+	for _, o := range r.Item.Options {
+		if len([]rune(o)) > optionRunes {
+			return nil
+		}
+	}
+	return r.Item.Options
 }
 
 func (a *App) cardAnswers(q *asked, still ui.Reader[bool], open func()) {
@@ -316,6 +334,9 @@ func (a *App) cardAnswers(q *asked, still ui.Reader[bool], open func()) {
 		p.both = appui.Answerable(r.Item)
 		if quickly(r.Row) && !p.allow {
 			p.first = "Allow once"
+		}
+		if !p.allow {
+			p.options = strings.Join(a.shortOptions(r.Row), "\n")
 		}
 		return p
 	}
@@ -360,6 +381,11 @@ func (a *App) cardAnswers(q *asked, still ui.Reader[bool], open func()) {
 			case p.both:
 				button(label("deny", "Reject"), lookPlain, answer("deny", p.mark)).Disabled(off).Style(wide("Reject"))
 				first(lookMain)
+			case p.options != "":
+				for i, o := range strings.Split(p.options, "\n") {
+					id := "ask-" + itoa(i)
+					button(label(id, o), lookPlain, answer(id, p.mark)).Disabled(off).Style(wide(o))
+				}
 			default:
 				first(lookPlain)
 			}

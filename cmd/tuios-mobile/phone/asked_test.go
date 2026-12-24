@@ -395,6 +395,20 @@ func TestAntigravityAnswersAreTheDesktopOnes(t *testing.T) {
 	}
 }
 
+// TestAKeyHintIsNoQuestion: the last line of a form in a terminal can be its
+// keys. The person reads the question.
+func TestAKeyHintIsNoQuestion(t *testing.T) {
+	r := askApp(t, 393, 852)
+	r.b.prompt = dc.Prompt{Found: true, PromptID: "p1", Message: "Enter to select · ↑/↓ to navigate · Esc to cancel", Actions: []string{"choose"}, Options: []dc.PromptOption{{N: 1, Label: "Red"}, {N: 2, Label: "Green"}}}
+	r.items(question("q1"))
+	r.a.Open(Route{Kind: routeTalk, Machine: "devbox", Session: "web", Window: "w1"}, false)
+	r.until("no answers", func() bool { return r.shows("Green") })
+	r.sees("Which name?")
+	if r.shows("to navigate") {
+		t.Fatalf("%q", r.Texts())
+	}
+}
+
 // TestAnAnswerInWords: the text box answers the question that shows, and keeps
 // the words when the machine did not take them. Nothing goes out a second time by
 // itself.
@@ -561,6 +575,59 @@ func TestNoNoticeCoversTheAnswers(t *testing.T) {
 	r.settle()
 	if box, ok := r.Find("Copied"); !ok || box.Y+box.H > r.at("Reject").Bounds.Y {
 		t.Fatalf("the notice at %v is over the answers at %v", box, r.at("Reject").Bounds)
+	}
+}
+
+// TestANoticeStaysOffTheNextQuestion: the notice of an answer in a terminal does
+// not lie over the answers of the question that follows.
+func TestANoticeStaysOffTheNextQuestion(t *testing.T) {
+	for _, kind := range []routeKind{routePane, routeTalk} {
+		r := askApp(t, 393, 852, heldBash("r1", "ls"))
+		r.a.Open(Route{Kind: kind, Machine: "devbox", Session: "web", Window: "w1"}, false)
+		r.settle()
+		r.tap("Allow once")
+		r.items(otherAgent(heldBash("", "touch build")), heldBash("r2", "make"))
+		r.until("the next question does not come", func() bool { return r.shows("make") && r.shows("Allowed once for reader") })
+		r.settle()
+		box, ok := r.Find("Allowed once for reader")
+		if card := r.at("Later: reader").Bounds; !ok || box.Y+box.H > card.Y {
+			t.Fatalf("route %d: the notice at %v is over the question at %v", kind, box, card)
+		}
+	}
+}
+
+// TestAnAnswerOnItsWayIsNotAClosedQuestion: the machine takes a request off its
+// list before the app has the reply to its answer. The app does not say that
+// another person closed it.
+func TestAnAnswerOnItsWayIsNotAClosedQuestion(t *testing.T) {
+	r := askApp(t, 393, 852, heldBash("r1", "ls"))
+	r.b.hold = make(chan struct{})
+	r.openItem("a1")
+	r.tap("Allow once")
+	r.items()
+	r.settle()
+	if r.shows("This question is closed.") {
+		t.Fatalf("%q", r.Texts())
+	}
+	close(r.b.hold)
+	r.until("the app does not say what it did", func() bool { return r.shows("Allowed once for reader") })
+}
+
+// TestHomeAnswersAShortQuestion: a question with few short answers takes one
+// touch on Home. One with long answers opens.
+func TestHomeAnswersAShortQuestion(t *testing.T) {
+	ask := dc.AttentionItem{ID: "h1", Kind: dc.AttentionAsk, RequestID: "q9", Session: "web", Window: "w1", Name: "reader", Harness: "claude-code", Summary: "Deploy to staging?", Options: []string{"yes", "no"}}
+	r := askApp(t, 393, 852, ask)
+	r.pass(time.Second)
+	r.tap("no")
+	r.until("no answer went out", func() bool { return len(r.b.sent()) > 0 })
+	r.answers(answered{Kind: "ask", Request: "q9", Value: "no"})
+	ask.ID, ask.RequestID, ask.Options = "h2", "q10", []string{"yes", strings.Repeat("a long answer ", 4)}
+	r.items(ask)
+	r.pass(time.Minute)
+	r.at("Answer")
+	if _, ok := r.AccessNamed("yes"); ok {
+		t.Fatal("a long answer is cut on Home")
 	}
 }
 

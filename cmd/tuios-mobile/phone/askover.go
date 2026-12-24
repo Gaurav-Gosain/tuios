@@ -200,6 +200,7 @@ func (a *App) askFull(q *asked, more func() int) {
 			a.askWords(q, why)
 		})
 	})
+	a.footed(el)
 	a.lightsAsk(el, q)
 }
 

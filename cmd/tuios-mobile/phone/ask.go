@@ -18,6 +18,7 @@ const (
 	askSettle   = 700 * time.Millisecond
 	askDone     = 15 * time.Second
 	askNote     = 6 * time.Second
+	askSlow     = 200 * time.Millisecond
 )
 
 type asking struct {
@@ -377,10 +378,15 @@ func askTitle(r Row, v *askView) string {
 	case it.Kind == dc.AttentionApproval:
 		title, _ := Decision(it)
 		return title
-	case it.Kind == dc.AttentionQuestion && v.prompt != nil && v.prompt.Found && strings.TrimSpace(v.prompt.Message) != "":
+	case it.Kind == dc.AttentionQuestion && v.prompt != nil && v.prompt.Found && strings.TrimSpace(v.prompt.Message) != "" && !keyHint(v.prompt.Message):
 		return strings.TrimSpace(v.prompt.Message)
 	}
 	return questionTitle(r)
+}
+
+func keyHint(line string) bool {
+	line = strings.ToLower(line)
+	return strings.Contains(line, "to select") && strings.Contains(line, "to navigate") || strings.Contains(line, "esc to cancel")
 }
 
 func questionTitle(r Row) string {

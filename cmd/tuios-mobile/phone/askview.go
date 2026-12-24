@@ -49,8 +49,10 @@ func (a *App) asked(row func() rowNow) *asked {
 		}
 		n++
 		mine := n
+		if q.armed.Peek() {
+			q.fresh.Set(true)
+		}
 		q.armed.Set(false)
-		q.fresh.Set(true)
 		a.after(askSettle, func() {
 			if mine == n {
 				q.armed.Set(true)
@@ -373,9 +375,13 @@ func (q *asked) text(d *askSeen) {
 		}
 	}
 	if d.reading {
-		row(s.Gap(10)).Children(func() {
-			ui.Spinner().Style(s.Size(s.Px(14)))
-			txt("Reading the request", font.Small, tone.Text2)
+		slow := ui.NewSignal(false)
+		a.after(askSlow, func() { slow.Set(true) })
+		ui.Show(slow.Get, func() {
+			row(s.Gap(10)).Children(func() {
+				ui.Spinner().Style(s.Size(s.Px(14)))
+				txt("Reading the request", font.Small, tone.Text2)
+			})
 		})
 	}
 }

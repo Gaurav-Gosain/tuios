@@ -78,6 +78,15 @@ type Model struct {
 	st     State
 	narrow bool
 	again  context.CancelFunc
+	// asking is set while a list of the items is on its way, and news are the
+	// changes of items that came since it was asked for.
+	asking bool
+	news   []itemNews
+}
+
+type itemNews struct {
+	action string
+	item   dc.AttentionItem
 }
 
 // Lists names lists of the model, to read again.
@@ -132,6 +141,9 @@ func (m *Model) Read(what Lists) error {
 		next.Agents, err = m.r.Agents()
 	}
 	if err == nil && what&ListItems != 0 {
+		m.mu.Lock()
+		m.asking = true
+		m.mu.Unlock()
 		next.Items, err = m.attention()
 	}
 	if err == nil && what&ListSessions != 0 {
@@ -149,6 +161,9 @@ func (m *Model) Read(what Lists) error {
 		}
 		if what&ListItems != 0 {
 			m.st.Items = next.Items
+			for _, n := range m.news {
+				m.st.Items = applyAttention(m.st.Items, n.action, n.item)
+			}
 		}
 		if what&ListSessions != 0 {
 			m.st.Sessions = next.Sessions
@@ -161,6 +176,7 @@ func (m *Model) Read(what Lists) error {
 		}
 		m.st.Err = ""
 	}
+	m.asking, m.news = false, nil
 	m.mu.Unlock()
 	m.changed()
 	return err
@@ -325,6 +341,9 @@ func (m *Model) Apply(ev dc.Event) Lists {
 		}
 		m.mu.Lock()
 		m.st.Items = applyAttention(m.st.Items, ev.Action, *ev.Attention)
+		if m.asking {
+			m.news = append(m.news, itemNews{ev.Action, *ev.Attention})
+		}
 		m.mu.Unlock()
 		m.changed()
 	}

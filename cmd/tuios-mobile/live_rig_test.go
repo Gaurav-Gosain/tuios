@@ -112,6 +112,13 @@ func startLive(t *testing.T, w, h float32) *live {
 		l.cli("kill-server")
 		_ = os.RemoveAll(base)
 	})
+	config := filepath.Join(base, "xdg_config_home", "tuios")
+	if err := os.MkdirAll(config, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(config, "config.toml"), []byte("[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 60\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	l.must("new", liveSession, "--detach")
 
 	b, err := newBackend(t.TempDir(), func() {
