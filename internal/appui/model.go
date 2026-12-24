@@ -32,6 +32,19 @@ type State struct {
 	// conversation of a pane, by its window id, grew last. See Mark.
 	Opened uint64
 	Grown  map[string]uint64
+	// Moved marks when the panes of a session, by its name, changed last: a
+	// pane opened, closed or moved, or their layout or a name did. See
+	// PanesMark.
+	Moved map[string]uint64
+	// Ended holds the panes, by window id, that closed or whose program
+	// ended while the event stream was open.
+	Ended map[string]bool
+}
+
+// PanesMark names what a client knows of the panes of a session. A client
+// that read them at one mark reads them again when the mark is another.
+func (s State) PanesMark(session string) uint64 {
+	return max(s.Opened, s.Moved[session])
 }
 
 // Mark names what a client knows of the conversation in a pane: it changes
@@ -50,10 +63,24 @@ var marks atomic.Uint64
 type Model struct {
 	r       *dc.Remote
 	changed func()
+	reading sync.Mutex
 
 	mu sync.Mutex
 	st State
 }
+
+// Lists names lists of the model, to read again.
+type Lists uint8
+
+// The lists of the model.
+const (
+	ListAgents Lists = 1 << iota
+	ListItems
+	ListSessions
+	ListHosts
+
+	AllLists = ListAgents | ListItems | ListSessions | ListHosts
+)
 
 // NewModel is a model of the daemon behind r. changed runs after each
 // change, on any goroutine.
@@ -80,31 +107,48 @@ func (m *Model) State() State {
 }
 
 // Refresh reads every list again.
-func (m *Model) Refresh() error {
+func (m *Model) Refresh() error { return m.Read(AllLists) }
+
+// Read reads some of the lists again.
+func (m *Model) Read(what Lists) error {
+	m.reading.Lock()
+	defer m.reading.Unlock()
 	m.mu.Lock()
-	opened := m.st.Opened
+	next := m.st
 	m.mu.Unlock()
-	agents, err := m.r.Agents()
-	var items []dc.AttentionItem
-	if err == nil {
-		items, err = m.attention()
+	var err error
+	if what&ListAgents != 0 {
+		next.Agents, err = m.r.Agents()
 	}
-	var sessions []dc.SessionRow
-	if err == nil {
-		sessions, err = m.r.Sessions()
+	if err == nil && what&ListItems != 0 {
+		next.Items, err = m.attention()
 	}
-	var hosts []dc.HostReport
-	var local dc.HostReport
-	if err == nil {
-		hosts, local, err = m.r.Hosts()
+	if err == nil && what&ListSessions != 0 {
+		next.Sessions, err = m.r.Sessions()
+	}
+	if err == nil && what&ListHosts != 0 {
+		next.Hosts, next.Local, err = m.r.Hosts()
 	}
 	m.mu.Lock()
 	if err != nil {
 		m.st.Err = err.Error()
 	} else {
-		m.st.Agents, m.st.Items, m.st.Sessions, m.st.Hosts, m.st.Local, m.st.Err = agents, items, sessions, hosts, local, ""
-		m.st.Read = opened
-		m.st.Refreshed = time.Now()
+		if what&ListAgents != 0 {
+			m.st.Agents, m.st.Refreshed = next.Agents, time.Now()
+		}
+		if what&ListItems != 0 {
+			m.st.Items = next.Items
+		}
+		if what&ListSessions != 0 {
+			m.st.Sessions = next.Sessions
+		}
+		if what&ListHosts != 0 {
+			m.st.Hosts, m.st.Local = next.Hosts, next.Local
+		}
+		if what == AllLists {
+			m.st.Read = next.Opened
+		}
+		m.st.Err = ""
 	}
 	m.mu.Unlock()
 	m.changed()
@@ -115,28 +159,58 @@ func (m *Model) Refresh() error {
 var WatchTypes = []string{
 	dc.EventAttention, dc.EventAgentState, dc.EventSessionCreated, dc.EventSessionClosed,
 	dc.EventSessionLabelled, dc.EventWindowCreated, dc.EventWindowClosed, dc.EventWindowRetitled,
-	dc.EventHostChanged, dc.EventTranscript,
+	dc.EventWindowMoved, dc.EventWindowMinimized, dc.EventWindowRestored, dc.EventLayoutChanged,
+	dc.EventWorkspaceRenamed, dc.EventWindowExit, dc.EventHostChanged, dc.EventTranscript,
 }
 
 // Watch keeps the model live until ctx ends. It reads every list again
 // each time the stream opens, since events from before it are lost.
 func (m *Model) Watch(ctx context.Context) {
+	var mu sync.Mutex
+	var due Lists
+	wake := make(chan struct{}, 1)
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+			}
+			mu.Lock()
+			what := due
+			due = 0
+			mu.Unlock()
+			_ = m.Read(what)
+		}
+	}()
 	m.r.Watch(ctx, WatchTypes, func(ev dc.Event) {
-		if m.Apply(ev) {
-			_ = m.Refresh()
+		what := m.Apply(ev)
+		if what == 0 {
+			return
+		}
+		mu.Lock()
+		due |= what
+		mu.Unlock()
+		select {
+		case wake <- struct{}{}:
+		default:
 		}
 	})
+	<-read
 }
 
-// Apply takes one event. It reports whether the lists must be read again.
-func (m *Model) Apply(ev dc.Event) bool {
+// Apply takes one event. What the event says is in the State at once, and
+// Apply returns the lists that must be read again for the rest.
+func (m *Model) Apply(ev dc.Event) Lists {
 	switch ev.Type {
 	case dc.WatchUp:
 		m.mu.Lock()
 		m.st.Opened = marks.Add(1)
 		m.mu.Unlock()
 		m.setUp(true)
-		return true
+		return AllLists
 	case dc.EventTranscript:
 		m.mu.Lock()
 		grown := maps.Clone(m.st.Grown)
@@ -147,21 +221,85 @@ func (m *Model) Apply(ev dc.Event) bool {
 		m.st.Grown = grown
 		m.mu.Unlock()
 		m.changed()
-		return false
+		return 0
 	case dc.WatchDown:
 		m.setUp(false)
-		return false
+		return 0
+	case dc.EventAgentState:
+		m.mu.Lock()
+		m.st.Agents = slices.Clone(m.st.Agents)
+		if i := m.agentLocked(ev); i >= 0 && m.st.Agents[i].State != ev.State {
+			m.st.Agents[i].State, m.st.Agents[i].Reason = ev.State, ev.Reason
+			m.st.Agents[i].StateAt = time.Now().UnixNano()
+		}
+		m.mu.Unlock()
+		m.changed()
+		return ListAgents
+	case dc.EventWindowClosed:
+		m.mu.Lock()
+		if i := m.agentLocked(ev); i >= 0 {
+			m.st.Agents = slices.Delete(slices.Clone(m.st.Agents), i, i+1)
+		}
+		m.endedLocked(ev.Window)
+		m.mu.Unlock()
+		m.panesMoved(ev.Session)
+		return ListAgents
+	case dc.EventWindowExit:
+		m.mu.Lock()
+		m.endedLocked(ev.Window)
+		m.mu.Unlock()
+		m.panesMoved(ev.Session)
+		return 0
+	case dc.EventWindowCreated, dc.EventWindowRetitled, dc.EventWindowMoved:
+		m.panesMoved(ev.Session)
+		return ListAgents
+	case dc.EventWindowMinimized, dc.EventWindowRestored, dc.EventLayoutChanged, dc.EventWorkspaceRenamed:
+		m.panesMoved(ev.Session)
+		return 0
+	case dc.EventSessionCreated, dc.EventSessionClosed:
+		m.panesMoved(ev.Session)
+		return ListSessions | ListAgents
+	case dc.EventSessionLabelled:
+		return ListSessions
+	case dc.EventHostChanged:
+		return AllLists
 	case dc.EventAttention:
 		if ev.Attention == nil {
-			return true
+			return ListItems
 		}
 		m.mu.Lock()
 		m.st.Items = applyAttention(m.st.Items, ev.Action, *ev.Attention)
 		m.mu.Unlock()
 		m.changed()
-		return false
 	}
-	return slices.Contains(WatchTypes, ev.Type)
+	return 0
+}
+
+func (m *Model) agentLocked(ev dc.Event) int {
+	return slices.IndexFunc(m.st.Agents, func(ag dc.Agent) bool {
+		return ag.Host == "" && ag.Window == ev.Window && ag.Session == ev.Session
+	})
+}
+
+func (m *Model) endedLocked(window string) {
+	ended := maps.Clone(m.st.Ended)
+	if ended == nil {
+		ended = map[string]bool{}
+	}
+	ended[window] = true
+	m.st.Ended = ended
+}
+
+func (m *Model) panesMoved(session string) {
+	m.mu.Lock()
+	moved := maps.Clone(m.st.Moved)
+	if moved == nil {
+		moved = map[string]uint64{}
+	}
+	moved[session] = marks.Add(1)
+	m.st.Moved = moved
+	m.mu.Unlock()
+	m.changed()
 }
 
 func (m *Model) setUp(up bool) {

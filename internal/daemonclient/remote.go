@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -355,7 +356,7 @@ func (r *Remote) watchOnce(ctx context.Context, types []string, fn func(Event)) 
 	defer vc.Close()
 	stop := context.AfterFunc(ctx, func() { _ = vc.Close() })
 	defer stop()
-	if _, err := vc.Call("subscribe", map[string]any{"types": types}); err != nil {
+	if err := subscribe(vc, types); err != nil {
 		return false, err
 	}
 	fn(Event{Type: WatchUp})
@@ -370,6 +371,21 @@ func (r *Remote) watchOnce(ctx context.Context, types []string, fn func(Event)) 
 		}
 		ev.Raw = append(json.RawMessage(nil), line...)
 		fn(ev)
+	}
+}
+
+func subscribe(vc *VerbClient, types []string) error {
+	for {
+		_, err := vc.Call("subscribe", map[string]any{"types": types})
+		ve, ok := errors.AsType[*VerbCallError](err)
+		if !ok || ve.Code != "invalid_params" || ve.Hint == nil || len(ve.Hint.Accepted) == 0 {
+			return err
+		}
+		known := slices.DeleteFunc(slices.Clone(types), func(t string) bool { return !slices.Contains(ve.Hint.Accepted, t) })
+		if len(known) == 0 || len(known) == len(types) {
+			return err
+		}
+		types = known
 	}
 }
 

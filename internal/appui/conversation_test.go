@@ -64,7 +64,7 @@ func TestMarkTellsWhenToRead(t *testing.T) {
 	m := NewModel(nil, nil)
 	m.Apply(dc.Event{Type: dc.WatchUp})
 	one, two := m.State().Mark("one"), m.State().Mark("two")
-	if m.Apply(dc.Event{Type: dc.EventTranscript, Window: "one"}) {
+	if m.Apply(dc.Event{Type: dc.EventTranscript, Window: "one"}) != 0 {
 		t.Error("a line in a conversation makes the app read every list again")
 	}
 	if st := m.State(); st.Mark("one") == one || st.Mark("two") != two {
