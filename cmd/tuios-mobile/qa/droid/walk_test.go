@@ -210,7 +210,13 @@ func (w *walk) addMachine() {
 	w.page("pair", false)
 	w.Fill("Link from tuios pair", p.link)
 	w.Shot("pair-link")
-	w.Tap("Connect")
+	if got := w.Holds("Link from tuios pair"); got == p.link || lent {
+		w.Tap("Connect")
+	} else {
+		w.t.Logf("typed %d signs, and the field holds %d: the keyboard changed the link. The link opens the app now", len(p.link), len(got))
+		w.Stop()
+		w.shell("am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "'"+p.link+"'", pkg)
+	}
 	code := p.accept(w.t, func() {
 		w.See("Code on this device", 15*time.Second)
 		w.Shot("pair-code")
