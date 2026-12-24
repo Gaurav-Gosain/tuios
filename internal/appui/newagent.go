@@ -365,6 +365,20 @@ func (c StartChoices) Start(call Caller, st State, n NewAgent) (StartedAgent, er
 	if !ok {
 		return StartedAgent{}, errors.New("Choose an agent.")
 	}
+	if n.Card == nil || n.Card.Blocked == nil {
+		return startAgent(call, st, g, n)
+	}
+	if err := Run(call, []VerbCall{n.Card.step("block-task", map[string]any{"clear": true})}); err != nil {
+		return StartedAgent{}, err
+	}
+	s, err := startAgent(call, st, g, n)
+	if err != nil && !errors.Is(err, ErrStartUnsure) {
+		_ = Run(call, []VerbCall{n.Card.step("block-task", map[string]any{"reason": n.Card.Blocked.Reason})})
+	}
+	return s, err
+}
+
+func startAgent(call Caller, st State, g AgentProgram, n NewAgent) (StartedAgent, error) {
 	if n.Worktree {
 		return startInWorktree(call, st, g, n)
 	}

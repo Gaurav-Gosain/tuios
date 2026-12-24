@@ -106,6 +106,92 @@ func TestLiveNewAgent(t *testing.T) {
 	}
 }
 
+// TestLiveUndoCardStart takes back starts that came from a card. The card is
+// then as it was, the agent is gone, and a copy stays only with changes in it.
+func TestLiveUndoCardStart(t *testing.T) {
+	l := startLive(t, 393, 852)
+	repo := l.repo()
+	for name, tc := range map[string]struct{ project, block, tree, changed bool }{
+		"in its session": {},
+		"blocked":        {block: true},
+		"clean copy":     {project: true, tree: true},
+		"changed copy":   {project: true, tree: true, changed: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			add := appui.AddCard(liveSession, "Card "+name)
+			if tc.project {
+				add.Params["project"] = "https://example.com/shop.git"
+			}
+			var made dc.Task
+			if err := l.call(add.Verb, add.Params, &made); err != nil {
+				t.Fatal(err)
+			}
+			if tc.block {
+				if err := l.call("block-task", map[string]any{"session": liveSession, "id": made.ID, "reason": "The key is missing"}, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			read := func() appui.Card {
+				t.Helper()
+				cards, err := appui.ReadCards(l.machine, l.call)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, c := range cards {
+					if c.ID == made.ID {
+						return c
+					}
+				}
+				t.Fatalf("card %s is not on the board", made.ID)
+				return appui.Card{}
+			}
+			was := read()
+			c, err := appui.ReadStartChoices(l.call, l.state())
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := c.Defaults(appui.NewAgent{Card: &was, Folder: repo}, appui.NewAgent{})
+			n.Worktree = tc.tree
+			s, err := c.Start(l.call, l.state(), n)
+			if err != nil || s.Note != "" {
+				t.Fatalf("started %+v: %v", s, err)
+			}
+			if _, w, ok := read().Pane(); !ok || w != s.Window {
+				t.Fatalf("the agent does not hold the card: %+v", read())
+			}
+			if tc.changed {
+				if err := os.WriteFile(filepath.Join(s.Folder, "new.txt"), []byte("work"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			kept, err := s.Undo(l.call, &was)
+			if err != nil || (kept != "") != tc.changed {
+				t.Fatalf("undo: %q, %v", kept, err)
+			}
+			got := read()
+			if got.Holder != nil || got.Stage != was.Stage || got.Column() != was.Column() || got.Status() != was.Status() {
+				t.Fatalf("the card is %+v, want %+v", got, was)
+			}
+			if tc.tree {
+				if _, err := os.Stat(s.Folder); (err == nil) != tc.changed {
+					t.Fatalf("the copy after the undo: %v", err)
+				}
+			}
+			var left struct {
+				Agents []dc.Agent `json:"agents"`
+			}
+			if err := l.call("list-agents", map[string]any{"all_sessions": true, "all": true}, &left); err != nil {
+				t.Fatal(err)
+			}
+			for _, ag := range left.Agents {
+				if ag.Window == s.Window {
+					t.Fatalf("the agent still runs: %+v", ag)
+				}
+			}
+		})
+	}
+}
+
 // TestLiveBoard moves a card through the columns of the board and takes each
 // move back, on a real daemon.
 func TestLiveBoard(t *testing.T) {

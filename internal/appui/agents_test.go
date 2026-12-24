@@ -129,6 +129,33 @@ func TestStartCalls(t *testing.T) {
 	}
 }
 
+// TestStartFromABlockedCard: the daemon refuses an agent for a blocked card, so
+// the start clears the block, and a start that fails puts it back.
+func TestStartFromABlockedCard(t *testing.T) {
+	card := &Card{Task: dc.Task{ID: "t3", Session: "web", Blocked: &dc.TaskBlock{Reason: "wait"}}}
+	clear, start, back := "block-task clear=true id=t3 session=web", "start-agent agent=claude cwd=/src/web focus=false name=fix-it no_wait=true session=web task=t3 task_session=web", "block-task id=t3 reason=wait session=web"
+	for name, tc := range map[string]struct {
+		fail error
+		want []string
+	}{
+		"starts": {want: []string{clear, start}},
+		"fails":  {fail: &dc.VerbCallError{Code: "invalid_params"}, want: []string{clear, start, back}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeDaemon{fail: func(verb string, _ map[string]any) error {
+				if verb == "start-agent" {
+					return tc.fail
+				}
+				return nil
+			}}
+			_, err := choices().Start(f.call, State{}, NewAgent{Text: "Fix it", Harness: "claude-code", Folder: "/src/web", Card: card})
+			if (err != nil) != (tc.fail != nil) || !slices.Equal(f.calls, tc.want) {
+				t.Fatalf("%v, calls:\n%s", err, strings.Join(f.calls, "\n"))
+			}
+		})
+	}
+}
+
 // TestUndoStart: taking a start back stops the agent and puts the card back,
 // and it removes a new worktree only when the daemon says nothing changed.
 func TestUndoStart(t *testing.T) {
