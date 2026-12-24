@@ -480,6 +480,43 @@ func TestAStartSaysWhenGrantsWidened(t *testing.T) {
 	}
 }
 
+// TestAnUpgradeKeepsTheGrantsInForce: a pane can write config.toml. A daemon
+// that takes over the panes holds a change that gives more, as a reload does,
+// and the Inbox says that it waits. A change that gives less applies.
+func TestAnUpgradeKeepsTheGrantsInForce(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
+	t.Cleanup(useResurrectionDir(t.TempDir()))
+	perms := func(mode string) config.ResolvedPermissions { return config.PermissionsConfig{Mode: mode}.Resolve() }
+	for _, c := range []struct {
+		name         string
+		was, now     string
+		depth, limit int
+		wantLimited  bool
+		wantDepth    int
+		waits        bool
+	}{
+		{"the same file", "", "", 3, 3, true, 3, false},
+		{"mode open", "", "open", 3, 3, true, 3, true},
+		{"no max_depth", "", "", 3, 0, true, 3, true},
+		{"a deeper max_depth", "", "", 2, 4, true, 2, true},
+		{"open was applied before", "open", "open", 0, 0, false, 0, false},
+		{"less", "open", "", 0, 2, true, 2, false},
+	} {
+		before := NewDaemon(&DaemonConfig{Version: "test", Permissions: perms(c.was), AgentMaxDepth: c.depth})
+		before.recordAppliedGrants()
+		d := NewDaemon(&DaemonConfig{Version: "test", Permissions: perms(c.now), AgentMaxDepth: c.limit})
+		d.loadStores(&handoffDaemon{})
+		told := false
+		for _, it := range openItems(t, d.attention) {
+			told = told || it.Name == configWaitsNotice
+		}
+		if limited, depth := d.manager.grants.limitsAgentChildren(), int(d.agentMaxDepth.Load()); limited != c.wantLimited || depth != c.wantDepth || told != c.waits {
+			t.Errorf("%s: agents of agents limited %v, max_depth %d, the Inbox tells %v", c.name, limited, depth, told)
+		}
+		d.waitSaves()
+	}
+}
+
 func paneText(t *testing.T, c *verbConn, session, window string) string {
 	t.Helper()
 	res := result(t, callP(c, t, "capture-pane", map[string]any{"session": session, "window": window}))

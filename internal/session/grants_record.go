@@ -67,6 +67,20 @@ func (d *Daemon) checkGrantsSinceLastRun() {
 	d.recordAppliedGrants()
 }
 
+func (d *Daemon) keepGrantsInForce() {
+	prev, ok := readAppliedGrants()
+	if !ok || prev.Open == nil || prev.MaxDepth == nil {
+		d.checkGrantsSinceLastRun()
+		return
+	}
+	p, depth := d.manager.grants.policy.Load(), int(d.agentMaxDepth.Load())
+	d.setAgentMaxDepth(*prev.MaxDepth)
+	d.manager.SetPanePermissions(config.ResolvedPermissions{Strict: prev.Strict, Open: *prev.Open, Grants: prev.Grants})
+	d.reloadAgentMaxDepth(depth, false)
+	d.reloadPanePermissions(config.ResolvedPermissions{Strict: p.strict, Open: p.open, Grants: p.grants.Names()})
+	d.noteConfigWaiting()
+}
+
 const (
 	configWidenedNotice = "config.toml"
 	configWaitsNotice   = "config.toml change waits"

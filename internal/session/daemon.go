@@ -1390,7 +1390,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 	if inherited != nil {
 		notes = inherited.ReviewNotes
 		d.attention.loadKeeping(attentionPath(), d.attentionLive, d.attentionWaiting, inherited.Attention)
-		d.checkGrantsSinceLastRun()
+		d.keepGrantsInForce()
 	} else {
 		d.attention.load(attentionPath(), d.attentionLive)
 		d.checkGrantsSinceLastRun()
