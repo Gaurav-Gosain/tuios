@@ -129,11 +129,11 @@ func TestADraftOfTheTurnOutlivesItsEnd(t *testing.T) {
 		{"a sent line", AgentStateWorking, []string{"delete the", "\r"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := newMailPane(t, "opencode", "opencode", "printf '\\033[?2004hAsk anything\\n'\n"+proofReadLine)
+			p := newMailPane(t, "aider", "aider", "printf '\\033[?2004hAsk anything\\n'\n"+proofReadLine)
 			oldEnough(t, p)
 			report := func(state AgentState) {
 				t.Helper()
-				if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: state, Source: AgentSourceReport, Harness: "opencode"}); err != nil {
+				if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: state, Source: AgentSourceReport, Harness: "aider"}); err != nil {
 					t.Fatal(err)
 				}
 			}

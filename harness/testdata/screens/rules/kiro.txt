@@ -63,8 +63,17 @@ Tool fs_write requires approval
 =====
 # harness: kiro
 # want: idle
+# box: empty
 # how: derived. The empty composer with its placeholder, herdr's
 # live_prompt_idle.
 ---
   Done. The stack deploys to us-east-1.
 > Ask a question or describe a task ↵
+=====
+# harness: kiro
+# want: none
+# box: draft
+# how: derived from the idle composer with text typed and not sent.
+---
+  Done. The stack deploys to us-east-1.
+> fix the flaky test

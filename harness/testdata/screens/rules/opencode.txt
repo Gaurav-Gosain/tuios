@@ -8,3 +8,135 @@
 ┃  Build · Muse Spark 1.3 Free OpenCode Zen
 ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
    ■■■■⬝⬝⬝⬝                    tab agents  ctrl+p commands
+=====
+# harness: opencode
+# want: idle
+# box: empty
+# how: measured on opencode 2.5.1 after a finished turn (empty box).
+---
+
+  ┃
+  ┃  hello there
+  ┃
+
+     Done. All is well.
+
+     Build · Fake · 72ms · 714.3 tok/s
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Fake Fake
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/x                                               14 (0%)  ctrl+p commands
+=====
+# harness: opencode
+# want: idle
+# box: draft
+# how: measured on opencode 2.5.1 with typed draft text.
+---
+
+
+
+
+
+                                                     ▄
+                    █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                    █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                    ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+
+  ┃
+  ┃  hello there
+  ┃
+  ┃  Build · Fake Fake
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/x                                      shift+tab agents  ctrl+p commands
+
+
+
+                                                                       2.5.1
+=====
+# harness: opencode
+# want: idle
+# how: measured on opencode 2.5.1 with the command palette open.
+---
+
+
+
+
+
+                                                     ▄
+
+             Search commands                                  esc
+
+             Suggested
+         ┃   Switch model                                ctrl+x m
+  ┃          Open settings
+  ┃  Ask
+  ┃          VCS
+  ┃  Buil
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/x                                      shift+tab agents  ctrl+p commands
+
+
+
+                                                                       2.5.1
+=====
+# harness: opencode
+# want: working
+# how: measured on opencode 2.5.1 with the command palette open above an empty box.
+---
+
+     Build · Fake · 72ms · 714.3 tok/s
+
+  ┃
+  ┃  now slowly
+  ┃
+
+     Done    Search commands                                  esc
+
+     Buil    Suggested
+         ┃   Switch session                              ctrl+x l
+  ┃          New session                                 ctrl+x n
+  ┃  next    Switch model                                ctrl+x m
+  ┃          Open settings
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Fake Fake
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝⬝⬝⬝⬝ esc interrupt                           14 (0%)  ctrl+p commands
+=====
+# harness: opencode
+# want: none
+# how: measured on opencode 2.5.1 in shell mode ("!").
+---
+
+
+
+
+
+                                                     ▄
+                    █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                    █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                    ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+
+  ┃
+  ┃  Run a command… "pwd"
+  ┃
+  ┃  Shell
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/x                                                    esc exit shell mode
+
+
+
+                                                                       2.5.1

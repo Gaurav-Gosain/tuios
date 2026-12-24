@@ -136,6 +136,12 @@ priority = 5
 message  = "Works on a turn."
 regex    = ['(?i)^[◐◓◑◒/|\\-]\s+kiro:']
 
+[prompt_box]
+region  = "tail"
+present = ['(?:\A|\n)[ \t]*>(?:[ \t]*[^\n]*)?(?:\n[ \t]+[^\n]+){0,6}\z']
+empty   = ['(?:\A|\n)[ \t]*>[ \t]+Ask a question or describe a task ↵\z']
+source  = "derived from testdata/screens/rules/kiro.txt: prompt with placeholder"
+
 # How a prompt is typed in. Not measured.
 [input]
 submit          = "cr"

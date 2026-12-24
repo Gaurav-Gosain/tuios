@@ -1,5 +1,6 @@
 # harness: opencode
 # want: idle
+# box: empty
 # how: measured. opencode 1.18.30 just started, in a 100x30 pane, read with
 # tmux capture-pane.
 ---

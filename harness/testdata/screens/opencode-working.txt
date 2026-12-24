@@ -1,5 +1,6 @@
 # harness: opencode
 # want: working
+# box: empty
 # how: derived. The measured input box with the progress bar and interrupt
 # hint herdr's opencode manifest keys on in its footer.
 ---

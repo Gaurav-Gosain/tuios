@@ -1,5 +1,6 @@
 # harness: gemini-cli
 # want: idle
+# box: empty
 # how: derived. The Gemini CLI input box at rest, as its README screenshots
 # show it. Gemini CLI is not installed where this was written.
 ---

@@ -489,9 +489,10 @@ not_regex = ['^\s*❯\s*\d+\.', '(?i)esc to cancel|enter to select|to navigate']
 # the person has no draft there. A placeholder or a suggested next prompt is
 # drawn faint, and the daemon leaves faint cells out before this reads the box.
 [prompt_box]
-region = "prompt_box"
-empty  = ['\A[\s\x{00A0}]*(?:❯[\s\x{00A0}]*)?\z']
-source = "measured on Claude Code 2.1.280: an empty box and one holding typed text"
+region  = "prompt_box"
+empty   = ['\A[\s\x{00A0}]*❯[\s\x{00A0}]*\z']
+blocked = ['(?i)(?:^|\n)[ \t]*! for bash mode', '(?m)\S  +esc$']
+source  = "measured on Claude Code 2.1.280: an empty box and one holding typed text"
 
 # The window title. Claude Code puts a spinner there while a turn runs and a ✳
 # when it is at rest: "✳ Claude Code" was measured on 2.1.280. Braille covers

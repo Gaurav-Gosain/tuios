@@ -19,7 +19,7 @@ argv_path = ["opencode-ai", "/opencode/"]
 #                                  tab agents  ctrl+p commands
 [screen]
 enabled = true
-lines   = 8
+lines   = 20
 
 # A permission request.
 [[screen.rule]]
@@ -74,6 +74,15 @@ reader     = "opencode-service"
 dir        = "{state}/opencode"
 glob       = "service.json"
 by_session = true
+
+[prompt_box]
+region  = "tail"
+present = ['(?:\A|\n)[ \t]*┃(?:[ \t]+[^\n]*)?\n(?:[ \t]*┃(?:[ \t]+[^\n]*)?\n){2,}[ \t]*┃[ \t]+[^\n]* · [^\n]*\n[ \t]*╹▀{3,}\n[^\n]*ctrl\+p commands[^\n]*(?:\n[^\n]+)?\z']
+blocked = ['(?m)\S  +esc$', '(?m)^[ \t]*┃[ \t]+Shell(?:\s|$)', '(?i)esc exit shell mode']
+empty   = [
+	'(?:\A|(?:\A|\n)[ \t]*[^┃\s][^\n]*\n)[ \t]*┃\n[ \t]*┃(?:[ \t]+Ask anything… "[^"\n]*"|[ \t]+Ask anything… "[^"\n]*\n[ \t]*┃[ \t]+[^"\n]*")?\n[ \t]*┃\n[ \t]*┃[ \t]+[^\n]* · [^\n]*\n[ \t]*╹▀{3,}\n[^\n]*ctrl\+p commands[^\n]*(?:\n[^\n]+)?\z',
+]
+source  = "measured on opencode 1.18.30 and 2.5.1: empty box, draft, command palette and shell mode"
 
 [input]
 submit          = "cr"

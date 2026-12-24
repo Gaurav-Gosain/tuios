@@ -21,6 +21,14 @@ type BoxRule struct {
 	// empty when one of them matches. Write them anchored, with \A and \z,
 	// since a pattern that matches part of the text matches a draft too.
 	Empty []string `toml:"empty"`
+	// Present holds patterns that must match the region's text for the screen
+	// to hold a prompt box at all. When none matches, ReadBox reports an
+	// unseen box rather than a draft.
+	Present []string `toml:"present"`
+	// Blocked holds patterns checked against the whole visible screen. When
+	// any matches, an overlay, command palette or shell mode owns the keys,
+	// and ReadBox reports an unseen box even if the empty box stays visible.
+	Blocked []string `toml:"blocked"`
 	// Marker matches the start of the row the person types on, for a harness
 	// that draws its placeholder faint on that row. When the last such row
 	// holds faint text and nothing else, the box is empty, whatever the rows
@@ -40,15 +48,17 @@ type BoxRule struct {
 	// measured on a release, or derived from a description.
 	Source string `toml:"source"`
 
-	empty  []*regexp.Regexp
-	marker *regexp.Regexp
-	noise  *regexp.Regexp
+	empty   []*regexp.Regexp
+	present []*regexp.Regexp
+	blocked []*regexp.Regexp
+	marker  *regexp.Regexp
+	noise   *regexp.Regexp
 }
 
 func (b *BoxRule) check(lines int, screenOn bool) error {
 	if len(b.Empty) == 0 {
-		if strings.TrimSpace(b.Region) != "" || b.Marker != "" || b.Noise != "" || len(b.Hints) > 0 {
-			return errorf("region, marker, noise or hints without empty patterns")
+		if strings.TrimSpace(b.Region) != "" || len(b.Present) > 0 || len(b.Blocked) > 0 || b.Marker != "" || b.Noise != "" || len(b.Hints) > 0 {
+			return errorf("region, present, blocked, marker, noise or hints without empty patterns")
 		}
 		return nil
 	}
@@ -68,6 +78,20 @@ func (b *BoxRule) check(lines int, screenOn bool) error {
 		return err
 	}
 	b.empty = res
+	if len(b.Present) > 0 {
+		present, err := compilePatterns(b.Present)
+		if err != nil {
+			return err
+		}
+		b.present = present
+	}
+	if len(b.Blocked) > 0 {
+		blocked, err := compilePatterns(b.Blocked)
+		if err != nil {
+			return err
+		}
+		b.blocked = blocked
+	}
 	if b.Marker != "" {
 		marker, err := compilePatterns([]string{b.Marker})
 		if err != nil {
@@ -150,20 +174,42 @@ func (b *BoxRule) scrolledMarker(tail []string) bool {
 	return false
 }
 
-func (b *BoxRule) showsPlaceholder(tail, shown []string) bool {
+func shellPromptRow(line string) bool {
+	t := strings.TrimSpace(line)
+	return t == "!" || strings.HasPrefix(t, "! ")
+}
+
+func (b *BoxRule) markerRow(tail []string) int {
 	if b.marker == nil {
-		return false
+		return -1
+	}
+	for i, line := range slices.Backward(tail) {
+		if b.marker.MatchString(line) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (b *BoxRule) showsPlaceholder(tail, shown []string) (int, bool) {
+	if b.marker == nil {
+		return -1, false
 	}
 	for i, line := range slices.Backward(tail) {
 		at := b.marker.FindStringIndex(line)
 		if at == nil {
 			continue
 		}
+		for _, after := range tail[i+1:] {
+			if shellPromptRow(after) {
+				return -1, false
+			}
+		}
 		left := b.marker.FindStringIndex(shown[i])
 		rest := strings.TrimSpace(b.stripNoise(line[at[1]:]))
-		return left != nil && !hasScrollArrow(rest) && strings.ContainsFunc(rest, unicode.IsLetter) && b.blank(shown[i][left[1]:])
+		return i, left != nil && !hasScrollArrow(rest) && strings.ContainsFunc(rest, unicode.IsLetter) && b.blank(shown[i][left[1]:])
 	}
-	return false
+	return -1, false
 }
 
 // HasBoxRule reports whether the harness says what its empty input box looks
@@ -206,29 +252,46 @@ type Box struct {
 
 var formChoice = regexp.MustCompile(`^\s*[❯›»>]\s*[0-9]+[.)]`)
 var formFooterStart = regexp.MustCompile(`(?i)^[\s─]*(?:press|use|enter|esc|tab|space|shift\+tab|ctrl|arrows?|\^|↑|↓|←|→)`)
-var formFooter = regexp.MustCompile(`(?i)(?:enter to (?:confirm|select|submit)|space to toggle|arrows? to navigate|(?:↑/↓|↑↓) to navigate|esc to (?:cancel|exit))\b`)
+var formFooter = regexp.MustCompile(`(?i)(?:enter\s+(?:to\s+)?(?:confirm|select|submit)|space to toggle|arrows? to navigate|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|esc\s+(?:to\s+)?(?:cancel|exit|close))\b`)
 
 var dialogBoxFooter = regexp.MustCompile(`(?i)\b(?:enter\s+submit|esc\s+back|enter\s+confirm|esc\s+skip)\b`)
+var belowBoxFooter = regexp.MustCompile(`(?i)\b(?:enter\s+(?:to\s+)?(?:submit|confirm|select)|esc\s+(?:to\s+)?(?:back|skip|exit|close)|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|arrows?\s+to\s+navigate|space to toggle)\b`)
+var bareCancelFooter = regexp.MustCompile(`(?i)^\s*esc\s+(?:to\s+)?cancel\s*$`)
+var formFooterNoCancel = regexp.MustCompile(`(?i)(?:enter\s+(?:to\s+)?(?:confirm|select|submit)|space to toggle|arrows? to navigate|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|esc\s+(?:to\s+)?(?:exit|close))\b`)
 
 const formFooterRows = 4
 
-func formAbove(tail []string, top int, sent []string) bool {
-	for i, line := range tail[:top] {
-		if formChoice.MatchString(line) && !sentPrompt(line, sent) {
-			return true
-		}
-		if !formFooterStart.MatchString(line) && (i > 0 || !strings.ContainsAny(line, "·|")) {
+func matchFooterLines(rows []string, pattern *regexp.Regexp) bool {
+	for i, line := range rows {
+		if !formFooterStart.MatchString(line) && (i > 0 || !strings.ContainsAny(line, "·|") || startsWithSpinner(line)) {
 			continue
 		}
-		rows := make([]string, 0, formFooterRows)
-		for _, row := range tail[i:min(i+formFooterRows, top)] {
-			rows = append(rows, strings.TrimSpace(row))
+		chunk := make([]string, 0, formFooterRows)
+		for _, row := range rows[i:min(i+formFooterRows, len(rows))] {
+			chunk = append(chunk, strings.TrimSpace(row))
 		}
-		if formFooter.MatchString(strings.Join(rows, "")) || formFooter.MatchString(strings.Join(rows, " ")) {
+		if pattern.MatchString(strings.Join(chunk, "")) || pattern.MatchString(strings.Join(chunk, " ")) {
 			return true
 		}
 	}
 	return false
+}
+
+func startsWithSpinner(line string) bool {
+	t := strings.TrimSpace(line)
+	for _, r := range t {
+		return r >= 0x2800 && r <= 0x28FF
+	}
+	return false
+}
+
+func formAbove(tail []string, top int, sent []string) bool {
+	for _, line := range tail[:top] {
+		if formChoice.MatchString(line) && !sentPrompt(line, sent) {
+			return true
+		}
+	}
+	return matchFooterLines(tail[:top], formFooter)
 }
 
 const sentPromptMin = 12
@@ -248,7 +311,24 @@ func sentPrompt(line string, sent []string) bool {
 }
 
 func dialogFooterBelow(tail []string) bool {
-	return dialogBoxFooter.MatchString(strings.Join(tail, "\n"))
+	for _, line := range tail {
+		if bareCancelFooter.MatchString(line) {
+			return true
+		}
+	}
+	return dialogBoxFooter.MatchString(strings.Join(tail, "\n")) || matchFooterLines(tail, formFooterNoCancel)
+}
+
+func formBelow(tail []string) bool {
+	if len(tail) == 0 {
+		return false
+	}
+	for _, line := range tail {
+		if bareCancelFooter.MatchString(line) {
+			return true
+		}
+	}
+	return belowBoxFooter.MatchString(strings.Join(tail, "\n")) || matchFooterLines(tail, formFooterNoCancel)
 }
 
 func (b *BoxRule) readCutBox(shown []string, top, below int) Box {
@@ -259,20 +339,36 @@ func (b *BoxRule) readCutBox(shown []string, top, below int) Box {
 	return Box{Known: len(rows) == 1 && below == 0, Cut: true}
 }
 
-func (b *BoxRule) matchesEmpty(rows []string) bool {
+func joinNonBlank(rows []string) string {
 	var kept []string
 	for _, line := range rows {
 		if strings.TrimFunc(line, unicode.IsSpace) != "" {
 			kept = append(kept, strings.TrimRightFunc(line, unicode.IsSpace))
 		}
 	}
-	text := strings.Join(kept, "\n")
-	for _, re := range b.empty {
+	return strings.Join(kept, "\n")
+}
+
+func matchesAny(patterns []*regexp.Regexp, rows []string) bool {
+	text := joinNonBlank(rows)
+	for _, re := range patterns {
 		if re.MatchString(text) {
 			return true
 		}
 	}
 	return false
+}
+
+func (b *BoxRule) isBlocked(tail []string) bool {
+	return len(b.blocked) > 0 && matchesAny(b.blocked, tail)
+}
+
+func (b *BoxRule) isPresent(rows []string) bool {
+	return len(b.present) == 0 || matchesAny(b.present, rows)
+}
+
+func (b *BoxRule) matchesEmpty(rows []string) bool {
+	return matchesAny(b.empty, rows)
 }
 
 // ReadBox reads the harness's input box as BoxDraft does, and also a box that
@@ -319,6 +415,9 @@ func (r *Registry) readBox(id string, tail, shown []string, below int, mail bool
 }
 
 func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
+	if b.isBlocked(tail) {
+		return Box{}
+	}
 	if len(shown) != len(tail) {
 		shown = tail
 	}
@@ -331,12 +430,18 @@ func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
 		if _, cut := cutPromptBox(tail); cut {
 			return b.readCutBox(shown, top, below)
 		}
+		if _, bottom, ok := promptBox(tail); ok && formBelow(tail[bottom+1:]) {
+			return Box{}
+		}
 	}
 	lo, hi, ok := regionBounds(tail, b.Region)
 	if !ok {
 		return Box{}
 	}
 	if b.Region == RegionPromptBox && lo == hi {
+		return Box{}
+	}
+	if !b.isPresent(tail[lo:hi]) {
 		return Box{}
 	}
 	if b.marker != nil {
@@ -353,15 +458,21 @@ func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
 	if b.scrolledMarker(tail[lo:hi]) {
 		return Box{Known: true, Draft: true}
 	}
-	if b.showsPlaceholder(tail[lo:hi], shown[lo:hi]) {
-		if b.Region != RegionPromptBox && dialogFooterBelow(tail[lo:hi]) {
+	if i, ok := b.showsPlaceholder(tail[lo:hi], shown[lo:hi]); ok {
+		if b.Region != RegionPromptBox && formBelow(tail[lo+i+1:hi]) {
 			return Box{}
 		}
 		return Box{Known: true}
 	}
 	if b.matchesEmpty(shown[lo:hi]) {
-		if b.Region != RegionPromptBox && dialogFooterBelow(tail[lo:hi]) {
-			return Box{}
+		if b.Region != RegionPromptBox {
+			if i := b.markerRow(tail[lo:hi]); i >= 0 {
+				if formBelow(tail[lo+i+1 : hi]) {
+					return Box{}
+				}
+			} else if dialogFooterBelow(tail[lo:hi]) {
+				return Box{}
+			}
 		}
 		return Box{Known: true}
 	}
@@ -369,6 +480,9 @@ func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
 }
 
 func (m *Manifest) readMailBox(tail, shown []string, below, start int, sent []string) Box {
+	if m.Box.isBlocked(tail) {
+		return Box{}
+	}
 	if m.Box.Region == RegionPromptBox {
 		top, found := promptBoxTop(tail)
 		if !found {
@@ -377,8 +491,11 @@ func (m *Manifest) readMailBox(tail, shown []string, below, start int, sent []st
 		if formAbove(tail, top, sent) {
 			return Box{Form: true}
 		}
+		if _, bottom, ok := promptBox(tail); ok && formBelow(tail[bottom+1:]) {
+			return Box{Form: true}
+		}
 		box := m.Box.read(tail, shown, below, sent)
-		if !box.Known {
+		if !box.Known && len(m.Box.present) == 0 {
 			for _, row := range tail {
 				if strings.HasPrefix(row, promptSign) {
 					return Box{Known: true, Draft: true}

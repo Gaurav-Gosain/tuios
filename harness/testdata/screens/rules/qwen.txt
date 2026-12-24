@@ -36,6 +36,7 @@ Do you trust this folder?
 =====
 # harness: qwen
 # want: working
+# box: empty
 # how: derived. The spinner line with its timer and cancel hint, herdr's
 # cancel_hint_working. The composer stays on screen during the turn, which
 # is why the working rules outrank the idle one.
@@ -47,6 +48,7 @@ Do you trust this folder?
 =====
 # harness: qwen
 # want: working
+# box: draft
 # how: derived. The same hint wrapped onto its own line on a narrow pane,
 # herdr's narrow_cancel_hint_working.
 ---
@@ -56,6 +58,7 @@ Do you trust this folder?
 =====
 # harness: qwen
 # want: idle
+# box: empty
 # how: derived. The composer with its placeholder and no working hint,
 # herdr's composer_idle.
 ---

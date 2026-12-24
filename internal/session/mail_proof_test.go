@@ -130,7 +130,7 @@ func TestMailNeedsItsAgentInFront(t *testing.T) {
 // line of the person with the mail behind it.
 func TestMailNeedsABoxItCanRead(t *testing.T) {
 	const body = "printf '\\033[?2004hAsk anything\\n'\n" + proofReadLine
-	p := newMailPane(t, "opencode", "opencode", body)
+	p := newMailPane(t, "aider", "aider", body)
 	if _, err := p.pty.Write([]byte("delete the ")); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestMailNeedsABoxItCanRead(t *testing.T) {
 		t.Error("a key is on the wrong side of the start of the agent")
 	}
 
-	p = newMailPane(t, "opencode", "opencode", body)
+	p = newMailPane(t, "aider", "aider", body)
 	p.mail("The build is red.")
 	eventually(t, "an agent that nobody typed at takes its mail", 5*time.Second, func() bool {
 		return strings.Contains(p.received(), "│ The build is red.") && strings.HasSuffix(p.received(), "\r")
@@ -160,7 +160,7 @@ func TestMailNeedsABoxItCanRead(t *testing.T) {
 //
 // Negative control: the same as for TestMailNeedsABoxItCanRead.
 func TestAHalfWrittenLineOfAnUnreadBoxIsNotSent(t *testing.T) {
-	p := newMailPane(t, "opencode", "opencode", "printf '\\033[?2004hAsk anything\\n'\n"+proofReadLine)
+	p := newMailPane(t, "aider", "aider", "printf '\\033[?2004hAsk anything\\n'\n"+proofReadLine)
 	target, _ := findWindowState(p.sess.GetState(), p.window)
 	eventually(t, "the agent is older than the slack", 10*time.Second, func() bool {
 		pid, front := p.d.agentInFront(p.sess, target)

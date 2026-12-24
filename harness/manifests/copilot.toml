@@ -72,6 +72,13 @@ dir    = "{home}/.copilot/session-state"
 glob   = "*/events.jsonl"
 verify = ["cwd"]
 
+[prompt_box]
+region  = "tail"
+present = ['(?:\A|\n)[ \t]*╻▄{3,}\n(?:[ \t]*┃[^\n]*\n)+[ \t]*╹▀{3,}\n[^\n]* · [^\n]*(?:\n[^\n]+)?\z']
+blocked = ['(?m)^[ \t]*Shell[ \t]*·', '(?i)exit shell mode', '(?i)esc cancel', '(?i)any key close help']
+empty   = ['(?:\A|\n)[ \t]*╻▄{3,}\n[ \t]*┃\n[ \t]*╹▀{3,}\n[^\n]*/ commands · \? help[^\n]*(?:\n[^\n]+)?\z']
+source  = "measured on GitHub Copilot 1.0.98 and 1.0.129: empty box, draft, help overlay, shell mode and slash menu"
+
 [input]
 submit              = "cr"
 bracketed_paste     = true
