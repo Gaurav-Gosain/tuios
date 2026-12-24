@@ -115,6 +115,7 @@ func TestEveryTuiosBuildReadsTheNoinlineList(t *testing.T) {
 
 	list := exec.Command("go", "list", "-deps", "./cmd/tuios")
 	list.Dir = root
+	list.Env = append(os.Environ(), "GOOS=linux")
 	deps, err := list.Output()
 	if err != nil {
 		t.Fatalf("go list -deps ./cmd/tuios: %v", err)
