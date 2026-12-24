@@ -831,6 +831,7 @@ func TestTheKeyForTheNewestMessageOpensNoAnswer(t *testing.T) {
 			d.Notifications = []Notification{{ID: "n", Message: "A new version is ready.", Target: &target}}
 			d.upgradeOffer.kind, d.upgradeOffer.to = offerUpgrade, "v2.0.0"
 			if target.AgentInstall != "" {
+				d.Client = ClientLocal
 				d.agentsPage.overview = &integration.Overview{Harnesses: []integration.Status{{Harness: "claude-code", Name: "Claude Code", ConfigDirExists: true}}}
 			}
 			if by == "key" {
