@@ -140,6 +140,7 @@ type paneExtra struct {
 }
 
 type paneGrantTable struct {
+	rights        *rightsClock
 	mu            sync.RWMutex
 	panes         map[string]paneGrantEntry
 	extra         map[string][]paneExtra
@@ -157,6 +158,7 @@ func (t *paneGrantTable) setPolicy(r config.ResolvedPermissions) {
 		return
 	}
 	t.policy.Store(&panePolicy{strict: r.Strict, grants: grantsFromNames(r.Grants)})
+	t.rights.bump()
 }
 
 func (t *paneGrantTable) strict() bool {
@@ -269,6 +271,7 @@ func (t *paneGrantTable) setExtra(windowID string, parts []paneExtra) {
 	if t == nil {
 		return
 	}
+	defer t.rights.bump()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if len(parts) == 0 {
@@ -289,6 +292,7 @@ func (t *paneGrantTable) set(windowID string, g *Grants) bool {
 	if t == nil {
 		return false
 	}
+	defer t.rights.bump()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	e, ok := t.panes[windowID]
@@ -378,7 +382,7 @@ type paneAuth struct {
 	linkTable string
 	plugin    string
 	panes     []string
-	waited    bool
+	again     bool
 }
 
 func (d *Daemon) addressesHostedPane(verb string, params json.RawMessage) bool {
@@ -585,9 +589,9 @@ func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage)
 	return d.checkGrantsAt(cs, verb, params, false)
 }
 
-func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessage, waited bool) (json.RawMessage, *verbError) {
+func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessage, again bool) (json.RawMessage, *verbError) {
 	if cs != nil && cs.viaLink && typingVerbs[verb] {
-		return d.holdLinkTyping(cs, verb, params)
+		return d.holdLinkTyping(cs, verb, params, again)
 	}
 	if cs != nil && cs.viaLink && grantKind(verb) == scopeSelf {
 		if pa := d.linkTypingAuthority(cs); pa != nil && !pa.grants.Has(GrantRespond) {
@@ -607,7 +611,7 @@ func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessag
 		cs.paneView.Store(nil)
 		return params, nil
 	}
-	pa.waited = waited
+	pa.again = again
 	cs.paneView.Store(pa)
 	if pa.via == viaToken {
 		return d.checkTokenGrants(cs, verb, pa, params)
@@ -766,12 +770,13 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 	return d.holdTypingTarget(cs, verb, pa, out, deny)
 }
 
-func (d *Daemon) holdLinkTyping(cs *connState, verb string, params json.RawMessage) (json.RawMessage, *verbError) {
+func (d *Daemon) holdLinkTyping(cs *connState, verb string, params json.RawMessage, again bool) (json.RawMessage, *verbError) {
 	pa := d.linkTypingAuthority(cs)
 	if pa == nil {
 		cs.paneView.Store(nil)
 		return params, nil
 	}
+	pa.again = again
 	cs.paneView.Store(pa)
 	deny := func(why string) *verbError {
 		LogBasic("Link %s (%s) refused %s: %s", cs.clientID, pa.window, verb, why)
@@ -809,7 +814,7 @@ var typingVerbs = map[string]bool{
 }
 
 func (d *Daemon) holdTypingTarget(cs *connState, verb string, pa *paneAuth, params json.RawMessage, deny func(string) *verbError) (json.RawMessage, *verbError) {
-	if pa.waited {
+	if pa.again {
 		return params, nil
 	}
 	var m map[string]json.RawMessage
@@ -1511,6 +1516,7 @@ func (t *paneGrantTable) renameSession(old, newName string) {
 	if t == nil || old == newName {
 		return
 	}
+	defer t.rights.bump()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for id, e := range t.panes {

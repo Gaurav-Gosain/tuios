@@ -467,6 +467,7 @@ func (d *Daemon) noteMovedWindow(windowID, fromID, fromName string) {
 		m.names = append(m.names, fromName)
 	}
 	m.mu.Unlock()
+	d.manager.rights.bump()
 }
 
 func forgetMovedWindow(windowID string) { movedWindows.Delete(windowID) }
@@ -559,6 +560,7 @@ func (t *paneGrantTable) moveWindow(windowID, session string) {
 	if t == nil {
 		return
 	}
+	defer t.rights.bump()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if e, ok := t.panes[windowID]; ok {

@@ -564,7 +564,10 @@ func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) er
 	replyFailed := cs.replyFailed
 	cs.replyFailed = nil
 	if verr != nil {
-		return d.writeVerbError(cs, req.ID, req.Verb, verr)
+		if err := d.writeVerbError(cs, req.ID, req.Verb, verr); err != nil || cs.takeover == nil {
+			return err
+		}
+		return errVerbAnswered
 	}
 	if err := d.writeVerbResponse(cs, &verbResponse{ID: req.ID, Result: result}); err != nil {
 		if replyFailed != nil {
@@ -577,6 +580,7 @@ func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) er
 }
 
 func (d *Daemon) runVerb(cs *connState, verb string, params json.RawMessage) (any, *verbError) {
+	a := d.admission(verb)
 	entry, params, verr := d.admitVerb(cs, verb, params)
 	if verr != nil {
 		return nil, verr
@@ -584,7 +588,7 @@ func (d *Daemon) runVerb(cs *connState, verb string, params json.RawMessage) (an
 	if result, verr, handled := d.forwardHostedCall(cs, verb, params); handled {
 		return result, verr
 	}
-	return d.answerVerb(cs, verb, entry, params)
+	return d.answerVerb(cs, a, entry, params)
 }
 
 func (d *Daemon) admitVerb(cs *connState, verb string, params json.RawMessage) (verbEntry, json.RawMessage, *verbError) {
@@ -608,8 +612,16 @@ func (d *Daemon) admitVerb(cs *connState, verb string, params json.RawMessage) (
 		return verbEntry{}, nil, verr
 	}
 
-	if verr := d.checkLinkVerb(cs, verb); verr != nil {
+	admitted, verr := d.admitAccess(cs, verb, params, false)
+	if verr != nil {
 		return verbEntry{}, nil, verr
+	}
+	return entry, admitted, nil
+}
+
+func (d *Daemon) admitAccess(cs *connState, verb string, params json.RawMessage, again bool) (json.RawMessage, *verbError) {
+	if verr := d.checkLinkVerb(cs, verb); verr != nil {
+		return nil, verr
 	}
 	if verb != linkPolicyVerb {
 		markLinkServed(cs)
@@ -618,15 +630,11 @@ func (d *Daemon) admitVerb(cs *connState, verb string, params json.RawMessage) (
 	params = d.followOwnPane(cs, verb, params)
 	params = d.followRenamedSession(verb, params)
 	params = d.followMovedWindow(params)
-	granted, verr := d.checkGrants(cs, verb, params)
+	granted, verr := d.checkGrantsAt(cs, verb, params, again)
 	if verr != nil {
-		return verbEntry{}, nil, verr
+		return nil, verr
 	}
-	scoped, verr := d.checkScope(cs, verb, granted)
-	if verr != nil {
-		return verbEntry{}, nil, verr
-	}
-	return entry, scoped, nil
+	return d.checkScope(cs, verb, granted)
 }
 
 func (d *Daemon) callVerb(cs *connState, verb string, params any) (any, *verbError) {
@@ -634,6 +642,7 @@ func (d *Daemon) callVerb(cs *connState, verb string, params any) (any, *verbErr
 	if err != nil {
 		return nil, newVerbError(ErrVerbInternal, "could not encode params")
 	}
+	a := d.admission(verb)
 	entry, admitted, verr := d.admitVerb(cs, verb, raw)
 	if verr != nil {
 		return nil, verr
@@ -641,7 +650,7 @@ func (d *Daemon) callVerb(cs *connState, verb string, params any) (any, *verbErr
 	if result, verr, handled := d.forwardHostedCall(cs, verb, admitted); handled {
 		return result, verr
 	}
-	result, verr := d.answerVerb(cs, verb, entry, admitted)
+	result, verr := d.answerVerb(cs, a, entry, admitted)
 	cs.replyFailed = nil
 	return result, verr
 }

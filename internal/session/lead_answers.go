@@ -89,6 +89,7 @@ func (t *paneGrantTable) setLead(windowID string, k leadKinds) bool {
 	if t == nil {
 		return false
 	}
+	defer t.rights.bump()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	e, ok := t.panes[windowID]

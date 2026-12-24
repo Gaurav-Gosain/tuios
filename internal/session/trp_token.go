@@ -280,7 +280,7 @@ func (d *Daemon) holdTokenTarget(verb string, pa *paneAuth, params json.RawMessa
 	if kind == scopeSelf {
 		return deny("it writes the record of a pane, and a token is no pane")
 	}
-	if len(pa.panes) == 0 || pa.waited {
+	if len(pa.panes) == 0 || pa.again {
 		return nil
 	}
 	switch kind {

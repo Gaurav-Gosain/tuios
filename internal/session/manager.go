@@ -68,6 +68,7 @@ type Manager struct {
 	askpassAgentsOn     atomic.Pointer[func() bool]
 	paneTokenKey        []byte
 	grants              *paneGrantTable
+	rights              rightsClock
 	paneLife            paneLifetime
 	warm                *warmPool
 
@@ -96,7 +97,7 @@ func (m *Manager) SetSessionHooks(onCreate, onDelete func(*Session)) {
 
 // NewManager creates a new session manager.
 func NewManager() *Manager {
-	return &Manager{
+	m := &Manager{
 		paneLife:     paneLifetime{slots: semaphore.NewWeighted(paneLifeSlots)},
 		sessions:     make(map[string]*Session),
 		byID:         make(map[string]*Session),
@@ -106,6 +107,8 @@ func NewManager() *Manager {
 		grants:       newPaneGrantTable(),
 		warm:         newWarmPool(),
 	}
+	m.grants.rights = &m.rights
+	return m
 }
 
 // SetWarmShells sets how many started shells each recent request key keeps
@@ -587,6 +590,7 @@ func (m *Manager) RenameSession(old, newName string) (*Session, error) {
 	if onRename != nil {
 		onRename(sess, old)
 	}
+	m.rights.bump()
 	return sess, nil
 }
 
@@ -625,6 +629,7 @@ func (m *Manager) DeleteSession(name string) error {
 	if onDelete != nil {
 		onDelete(session)
 	}
+	m.rights.bump()
 
 	session.discardHistory.Store(true)
 	session.Stop()

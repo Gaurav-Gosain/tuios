@@ -193,6 +193,7 @@ func (h *pluginHost) apply(cfg config.PluginsConfig, byPerson bool) (waits bool)
 		}
 	}
 	h.mu.Unlock()
+	h.d.manager.rights.bump()
 	for _, id := range stopped {
 		logPrintf("[PLUGINS] %s is disabled. Its processes are stopped", id)
 		h.runner.StopPlugin(id)
@@ -220,6 +221,7 @@ func (h *pluginHost) refresh() {
 	h.cache = nil
 	running := h.running
 	h.mu.Unlock()
+	h.d.manager.rights.bump()
 	if running {
 		h.runStartups()
 	}
