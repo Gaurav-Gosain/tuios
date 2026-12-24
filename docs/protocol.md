@@ -2640,12 +2640,20 @@ An agent that another agent started, with the grants that tuios gives it, may
 also call `new-window` for a terminal in its own session. So may a pane that it
 opened this way. The new pane holds the caller's own grants and folder limit,
 never access that the person gave on request. `[agents] max_depth` counts it.
+The pane opens at the cap too, but tuios starts no agent there.
 This does not apply under `mode = "strict"`, or to grants that the person set.
 
 tuios reads what the caller holds when the new pane starts, not when the call
 arrives. A caller that lost a grant in between gives only what is left. When a pane
-loses grants, the panes that it opened, and the ones that they opened, lose
-them too. Grants that the person gave such a pane stay.
+loses grants, the panes that it opened, the agents that report to it, and the
+ones that they opened, lose them too. Grants that the person gave such a pane
+stay.
+
+Over a link, a pane gets no more than the link allows here, also with `grants`
+in the call and under `mode = "open"`. `list` gives `read`. `write` gives
+`write` and `task`. `mail`, `open` and `files` give `mail`, `fan` and
+`files`. All five together give `admin`. A pane that an agent on the other
+machine starts gets no more than an agent here gives its own child.
 
 From a pane without `admin`, `start-agent`, `new-worktree` and `fan` take
 only a repository in the folder of that pane, or the repository of its

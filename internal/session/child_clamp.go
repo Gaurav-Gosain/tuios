@@ -10,15 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
-func (d *Daemon) clampDefaultGrants(pa *paneAuth) *Grants {
-	def := d.manager.grants.defaults()
-	if pa == nil || pa.own().Covers(def) {
-		return nil
-	}
-	g := def.expand() & pa.own().expand() &^ GrantUI
-	return &g
-}
-
 type callerAgentProc struct {
 	harness string
 	argv    []string

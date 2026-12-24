@@ -221,6 +221,7 @@ type NewWindowOptions struct {
 	agentStart            *AgentStart
 	opener                *paneOpener
 	verb                  string
+	grantsBy              string
 	startsAgent           bool
 	madeFolder            bool
 	bear                  func(opts *NewWindowOptions, ptyID, dir string) error
@@ -484,7 +485,7 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		}
 		opts.opener.mark(&win)
 		if opts.Host == "" {
-			win.Grants = grantNamesPtr(opts.Grants)
+			win.Grants, win.GrantsBy = grantNamesPtr(opts.Grants), opts.grantsBy
 			win.AgentLaunch = opts.launch
 			win.AgentStart = opts.agentStart
 			if opts.direct != nil {

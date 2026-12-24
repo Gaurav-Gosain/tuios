@@ -98,6 +98,7 @@ func (d *Daemon) clampChildrenLocked(bounds map[string]Grants) {
 	type pane struct {
 		sess *Session
 		id   string
+		last *Grants
 	}
 	kids := map[string][]pane{}
 	for _, s := range d.manager.AllSessions() {
@@ -105,16 +106,15 @@ func (d *Daemon) clampChildrenLocked(bounds map[string]Grants) {
 			if w.Host != "" || w.GrantsBy == grantsByPerson {
 				continue
 			}
-			if w.StartedBy != nil {
-				kids[w.StartedBy.Window] = append(kids[w.StartedBy.Window], pane{s, w.ID})
-			}
-			if by, ok := d.paneCreators.Load(w.ID); ok && (w.StartedBy == nil || w.StartedBy.Window != by) {
-				kids[by.(string)] = append(kids[by.(string)], pane{s, w.ID})
+			for _, by := range parentsOf(w, d.creatorOf(w.ID)) {
+				kids[by] = append(kids[by], pane{s, w.ID, savedGrants(w.Grants)})
 			}
 		}
 	}
-	for id, by := range d.births.openers() {
-		kids[by] = append(kids[by], pane{nil, id})
+	for id, parents := range d.births.openers() {
+		for _, by := range parents {
+			kids[by] = append(kids[by], pane{nil, id, nil})
+		}
 	}
 	queue := make([]string, 0, len(bounds))
 	for id := range bounds {
@@ -124,9 +124,15 @@ func (d *Daemon) clampChildrenLocked(bounds map[string]Grants) {
 		from := queue[i]
 		for _, k := range kids[from] {
 			held, _ := d.manager.grants.base(k.id)
+			if _, runs := d.manager.grants.lookup(k.id); !runs && k.last != nil {
+				held = *k.last
+				if b, cut := bounds[k.id]; cut {
+					held = bothGrant(held, b)
+				}
+			}
 			if !bounds[from].Covers(held) {
 				held = bothGrant(held, bounds[from])
-				if d.manager.grants.set(k.id, &held) && k.sess != nil {
+				if d.manager.grants.set(k.id, &held); k.sess != nil {
 					k.sess.saveCutGrants(k.id, held)
 				}
 			}

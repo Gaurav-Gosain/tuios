@@ -592,7 +592,7 @@ func (d *Daemon) handleCreatePTY(cs *connState, msg *Message) error {
 	}
 
 	debugLog("[DEBUG] Creating PTY %dx%d for session %s", width, height, session.Name())
-	pty, err := session.CreatePTY(payload.WindowID, width, height, onExit)
+	pty, err := d.startBarePTY(cs, session, payload.WindowID, width, height, onExit)
 	if err != nil {
 		debugLog("[DEBUG] handleCreatePTY: failed to create PTY: %v", err)
 		return d.replyError(cs, msg, ErrCodeInternal, fmt.Sprintf("failed to create PTY: %v", err))

@@ -669,12 +669,11 @@ func (d *Daemon) herdrPluginPaneOpen(cs *connState, params json.RawMessage) (any
 		return nil, herdrFromVerb(verr, "plugin_pane_open_failed")
 	}
 	if e.Plugin.Format == herdrplugin.FormatTuios {
-		g := d.manager.grants.defaults()
-		if grants != nil {
-			g = *grants
+		rules := d.manager.grants.rules()
+		if grants == nil {
+			grants = &rules.pane
 		}
-		g = g.expand() & grantsFromNames(e.Plugin.Held).expand() &^ GrantUI
-		grants = &g
+		grants = rules.rights(birthAsk{asked: grants, caps: []Grants{grantsFromNames(e.Plugin.Held)}}).held
 	}
 	focus := in.Focus || popup || placement == herdrplugin.PlacementZoomed
 	opts := NewWindowOptions{

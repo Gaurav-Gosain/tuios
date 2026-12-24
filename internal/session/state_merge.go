@@ -198,7 +198,7 @@ func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
 	w.PaneProofs = cw.PaneProofs
 	w.ProgramResume = cw.ProgramResume
 	w.StartedBy, w.AgentLink, w.Delegation = cw.StartedBy, cw.AgentLink, cw.Delegation
-	w.ChainDepth, w.LinkLead = cw.ChainDepth, cw.LinkLead
+	w.ChainDepth, w.LinkLead, w.OpenedBy = cw.ChainDepth, cw.LinkLead, cw.OpenedBy
 	w.LostGrants, w.GrantsBy = cw.LostGrants, cw.GrantsBy
 }
 

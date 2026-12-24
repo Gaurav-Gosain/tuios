@@ -499,6 +499,10 @@ type WindowState struct {
 	// pane. Daemon-owned like StartedBy, and saved, so a restored or handed
 	// over pane keeps it. See agent_parent.go.
 	AgentLink *AgentLink `json:"agent_link,omitempty"`
+	// OpenedBy is the pane that asked for this one, when that can be another
+	// pane than StartedBy, which names the pane it reports to. When either
+	// loses grants, so does this pane. Daemon-owned like StartedBy, and saved.
+	OpenedBy string `json:"opened_by,omitempty"`
 	// LinkLead is set on an agent pane that an agent on another machine
 	// started over a link. It names that agent's pane, which gets the news of
 	// this one, and mail from it can be marked. It gives no power over this
@@ -2232,12 +2236,12 @@ func (s *Session) CreatePTY(windowID string, width, height int, onExit func(ptyI
 	return s.createPTY(width, height, ptySpawn{windowID: windowID, onExit: onExit})
 }
 
-func (s *Session) restorePTYWithGrants(windowID string, width, height int, cwd string, grants *Grants, history *savedHistory, workspace int, onExit func(ptyID string)) (*PTY, error) {
-	return s.createPTY(width, height, ptySpawn{windowID: windowID, cwd: cwd, restored: &restoreSpec{history: history, savedCwd: cwd}, onExit: onExit, grants: grants, workspace: workspace})
+func (s *Session) restorePTY(windowID string, width, height int, cwd string, bear func(ptyID, dir string) error, history *savedHistory, workspace int, onExit func(ptyID string)) (*PTY, error) {
+	return s.createPTY(width, height, ptySpawn{windowID: windowID, cwd: cwd, restored: &restoreSpec{history: history, savedCwd: cwd}, onExit: onExit, bear: bear, workspace: workspace})
 }
 
-func (s *Session) restorePlaceholderPTY(windowID string, width, height int, cwd, kind, uri string, workspace int, onExit func(ptyID string)) (*PTY, error) {
-	return s.createPTY(width, height, ptySpawn{windowID: windowID, cwd: cwd, command: PlaceholderCommand(kind, uri), onExit: onExit, workspace: workspace})
+func (s *Session) restorePlaceholderPTY(windowID string, width, height int, cwd, kind, uri string, workspace int, bear func(ptyID, dir string) error, onExit func(ptyID string)) (*PTY, error) {
+	return s.createPTY(width, height, ptySpawn{windowID: windowID, cwd: cwd, command: PlaceholderCommand(kind, uri), onExit: onExit, bear: bear, workspace: workspace})
 }
 
 type ptySpawn struct {
@@ -2265,9 +2269,6 @@ type ptySpawn struct {
 
 func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	defer s.holdPaneLife()()
-	if sp.grants == nil && sp.host == "" && sp.windowID != "" {
-		sp.grants = s.recordedGrants(sp.windowID)
-	}
 	var startDir string
 	if sp.host == "" && sp.cwd != "" {
 		if info, err := os.Stat(sp.cwd); err == nil && info.IsDir() {
@@ -2341,7 +2342,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	if sp.host == "" && sp.windowID != "" && s.config != nil && s.config.grants != nil {
 		table := s.config.grants
 		if sp.bear == nil {
-			table.add(sp.windowID, id, s.Name(), sp.grants)
+			table.add(sp.windowID, id, s.Name(), table.rules().rights(birthAsk{asked: cmp.Or(sp.grants, s.recordedGrants(sp.windowID))}))
 		}
 		exit := sp.onExit
 		sp.onExit = func(ptyID string) {

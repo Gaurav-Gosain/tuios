@@ -204,9 +204,9 @@ func TestAPaneGetsWhatItsOpenerHoldsAtItsBirth(t *testing.T) {
 	}
 }
 
-// TestNoVerbOpensAPaneBeyondALimit: a pane without admin gets no pane deeper
-// than agents.max_depth and none outside its folder, whatever verb it uses.
-func TestNoVerbOpensAPaneBeyondALimit(t *testing.T) {
+// TestNoVerbOpensAPaneOutsideTheFolder: a pane without admin gets no pane
+// outside its folder, whatever verb it uses.
+func TestNoVerbOpensAPaneOutsideTheFolder(t *testing.T) {
 	d, _, worker, repo := birthFixture(t)
 	limits := agentChildGrants
 	d.manager.grants.set(worker, &limits)
@@ -218,11 +218,6 @@ func TestNoVerbOpensAPaneBeyondALimit(t *testing.T) {
 			t.Errorf("%s %s: %v, %d new panes", verb, what, verr, len(allWindows(d))-before)
 		}
 	}
-	d.agentMaxDepth.Store(1)
-	for verb, params := range openVerbs(repo, worker, "deep") {
-		refused("past max_depth", verb, params, "")
-	}
-	d.agentMaxDepth.Store(0)
 	far := testutil.GitRepo(t)
 	for verb, params := range openVerbs(far, worker, "far") {
 		switch verb {

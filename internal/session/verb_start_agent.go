@@ -238,7 +238,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			direct.flags = &KeptFlags{Harness: launch.harness, Flags: d.agentMatcher.registry.KeptFlags(launch.harness, argv)}
 		}
 	}
-	opener := d.openerOf(cs).under(parent)
+	opener := d.openerUnder(d.openerOf(cs), parent)
 	opener.toldBy(far, cs != nil && cs.linkHuman)
 	win, bverr, err := d.addAgentWindow(cs, sess, NewWindowOptions{
 		Title:       p.Name,

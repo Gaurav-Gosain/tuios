@@ -214,7 +214,8 @@ func TestAWorkerOpensAPaneThatIsHeldLikeItself(t *testing.T) {
 		}
 		last = id
 	}
-	wantForbidden(t, "a pane past agents.max_depth", open(last, map[string]any{}))
+	wantForbidden(t, "an agent past agents.max_depth", open(last, map[string]any{"command": []string{"claude"}}))
+	result(t, open(last, map[string]any{"command": []string{"sleep", "60"}}))
 	for what, p := range map[string]map[string]any{
 		"another session":          {"session": "a"},
 		"more grants":              {"grants": []string{"admin"}},

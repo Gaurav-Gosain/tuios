@@ -467,6 +467,7 @@ type connState struct {
 	peerEnv      procinfo.Env
 	peerEnvOK    bool
 	paneOnly     bool
+	taskFrom     *TaskFrom
 	scope        atomic.Pointer[connScope]
 	paneBound    atomic.Pointer[string]
 	panePlaced   atomic.Pointer[string]

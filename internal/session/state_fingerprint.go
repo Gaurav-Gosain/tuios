@@ -235,6 +235,7 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.num(l.Depth)
 			h.str(l.News)
 		}
+		h.str(w.OpenedBy)
 		h.flag(w.LinkLead != nil)
 		if l := w.LinkLead; l != nil {
 			h.str(l.Machine)

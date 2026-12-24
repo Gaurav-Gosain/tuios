@@ -227,10 +227,11 @@ func (t *paneGrantTable) keepClosedLimits() {
 	t.keepLimits = true
 }
 
-func (t *paneGrantTable) add(windowID, ptyID, session string, g *Grants) {
+func (t *paneGrantTable) add(windowID, ptyID, session string, born bornRights) {
 	if t == nil || windowID == "" {
 		return
 	}
+	g := born.held
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	old := t.panes[windowID]
@@ -1286,7 +1287,7 @@ func (d *Daemon) launchGrants(cs *connState, requested []string) (*Grants, *verb
 	}
 	if want == nil {
 		if pa.grants.Has(GrantAdmin) {
-			return d.clampDefaultGrants(pa), nil
+			return d.manager.grants.rules().rights(birthAsk{caps: []Grants{pa.own()}}).held, nil
 		}
 		g := pa.own()
 		return &g, nil

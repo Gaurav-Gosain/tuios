@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -13,26 +14,41 @@ import (
 )
 
 type paneOpener struct {
-	startedBy *PaneRef
-	link      *AgentLink
-	linkLead  *LinkLead
-	depth     int
-	creator   string
-	limit     *AgentStart
-	holds     *childLimit
-	agent     bool
-	auth      *paneAuth
-	grants    *atomic.Pointer[Grants]
+	startedBy  *PaneRef
+	link       *AgentLink
+	linkLead   *LinkLead
+	depth      int
+	creator    string
+	openedBy   string
+	agent      bool
+	person     bool
+	vouched    bool
+	auth       *paneAuth
+	grants     *atomic.Pointer[Grants]
+	parents    []paneParent
+	most       *Grants
+	linkAllows func() Grants
+	limit      *AgentStart
+	holds      *childLimit
 }
 
 func (d *Daemon) openerOf(cs *connState) *paneOpener {
-	o := &paneOpener{}
+	o := &paneOpener{person: true}
 	if cs == nil {
 		return o
 	}
 	if cs.startHolds != nil {
 		o.limit, o.holds = cs.startLimit, cs.startHolds
+	}
+	if f := cs.taskFrom; f != nil {
+		o.person, o.agent, o.depth, o.openedBy, o.most = false, f.Agent, f.Depth, f.Window, new(f.most())
+		o.parents = []paneParent{d.manager.grants.parent(f.Window)}
 		return o
+	}
+	o.person = !cs.viaLink && !cs.paneOnly && !d.connFromPane(cs)
+	if cs.viaLink {
+		o.vouched = cs.linkHuman
+		o.linkAllows = func() Grants { return linkMost(d.linkPolicy(cs)) }
 	}
 	if l, agent := cs.linkCaller(); agent {
 		o.linkLead, o.depth, o.agent = &l, 1, true
@@ -41,9 +57,12 @@ func (d *Daemon) openerOf(cs *connState) *paneOpener {
 	if pa == nil {
 		return o
 	}
-	o.agent = o.agent || d.callerActsAsAgent(cs)
+	o.agent, o.person = o.agent || d.callerActsAsAgent(cs), false
 	o.creator, o.auth, o.grants = pa.window, pa, d.manager.grants.held(pa.window)
-	if l, from, ok := d.callerLimit(cs, pa); ok {
+	if pa.inPane() && !pa.hosted {
+		o.openedBy, o.parents = pa.window, []paneParent{d.manager.grants.parent(pa.window)}
+	}
+	if l, from, ok := d.callerLimit(cs, pa); ok && cs.startHolds == nil {
 		o.limit = &l
 		if pa.inPane() {
 			o.holds = &childLimit{AgentStart: l, from: from, window: pa.window}
@@ -55,12 +74,15 @@ func (d *Daemon) openerOf(cs *connState) *paneOpener {
 	return o
 }
 
-func (o *paneOpener) under(p *agentParent) *paneOpener {
+func (d *Daemon) openerUnder(o *paneOpener, p *agentParent) *paneOpener {
 	if p == nil {
 		return o
 	}
 	child, ref, link := *o, p.ref, p.link
 	child.startedBy, child.link, child.linkLead, child.depth = &ref, &link, nil, max(o.depth, p.chainDepth)
+	if !slices.ContainsFunc(o.parents, func(up paneParent) bool { return up.window == ref.Window }) {
+		child.parents = append(slices.Clone(o.parents), d.manager.grants.parent(ref.Window))
+	}
 	return &child
 }
 
@@ -88,7 +110,7 @@ func (o *paneOpener) mark(w *WindowState) {
 	if o.startedBy != nil && o.startedBy.Window == w.ID {
 		return
 	}
-	w.StartedBy, w.AgentLink, w.ChainDepth, w.LinkLead = o.startedBy, o.link, o.depth, o.linkLead
+	w.StartedBy, w.AgentLink, w.ChainDepth, w.LinkLead, w.OpenedBy = o.startedBy, o.link, o.depth, o.linkLead, o.openedBy
 }
 
 func (d *Daemon) openerExtra(o *paneOpener) Grants {
@@ -130,9 +152,28 @@ func (d *Daemon) depthLimit(depth int, verb string) *verbError {
 	})
 }
 
+func (o *paneOpener) caps(rules paneRules, pa *paneAuth, link *Grants) (caps []Grants) {
+	switch {
+	case o.most != nil:
+		caps = append(caps, *o.most)
+	case pa != nil:
+		caps = append(caps, pa.own())
+	case o.person, o.vouched:
+	case o.agent:
+		caps = append(caps, rules.child)
+	default:
+		caps = append(caps, rules.pane)
+	}
+	if link != nil {
+		caps = append(caps, *link)
+	}
+	return caps
+}
+
 type birthPlace struct {
 	dir, folder string
 	extra       Grants
+	link        *Grants
 }
 
 func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, ptyID string, at birthPlace) error {
@@ -140,7 +181,7 @@ func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, 
 	defer d.birthMu.Unlock()
 	pa, table := d.openerNow(o, at.extra), d.manager.grants
 	limited := pa != nil && !pa.grants.Has(GrantAdmin)
-	if limited || opts.startsAgent {
+	if opts.startsAgent {
 		if verr := d.depthLimit(o.depth, opts.verb); verr != nil {
 			return verr
 		}
@@ -151,34 +192,31 @@ func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, 
 	if limited && at.dir != "" && (at.folder == "" || !pathUnder(at.dir, at.folder)) {
 		return d.outsideFolder(pa, opts.verb, at.dir, at.folder)
 	}
-	if opts.Grants == nil && opts.startsAgent && o.agent && table.limitsAgentChildren() {
-		opts.Grants = new(table.rules().child)
+	rules, above := table.rules(), table.mostOf(o.parents)
+	ask := birthAsk{asked: opts.Grants, agent: opts.startsAgent, byAgent: o.agent}
+	if e, ok := table.lookup(opts.id); ok && e.grants != nil {
+		ask.asked = e.grants
 	}
-	opts.Grants = d.childGrants(pa, opts.Grants)
-	by := o.creator
-	if o.startedBy != nil {
-		by = o.startedBy.Window
+	ask.caps = o.caps(rules, pa, at.link)
+	parents := make([]string, 0, len(o.parents))
+	if o.person && ask.asked != nil && slices.ContainsFunc(above, func(g Grants) bool { return !g.Covers(*ask.asked) }) {
+		opts.grantsBy = grantsByPerson
+	} else {
+		ask.caps = append(ask.caps, above...)
+		for _, p := range o.parents {
+			parents = append(parents, p.window)
+		}
 	}
-	d.births.begin(opts.id, by)
-	table.add(opts.id, ptyID, sess.Name(), opts.Grants)
+	born := rules.rights(ask)
+	opts.Grants = born.held
+	d.births.begin(opts.id, parents...)
+	table.add(opts.id, ptyID, sess.Name(), born)
 	return nil
-}
-
-func (d *Daemon) childGrants(pa *paneAuth, want *Grants) *Grants {
-	if pa == nil {
-		return want
-	}
-	if want == nil {
-		return d.clampDefaultGrants(pa)
-	}
-	if own := pa.own(); !own.Covers(*want) {
-		return new(want.expand() & own.expand())
-	}
-	return want
 }
 
 func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions, onExit func(ptyID string)) (WindowState, error) {
 	opts.opener, opts.id, opts.verb = o, cmp.Or(opts.id, uuid.NewString()), cmp.Or(opts.verb, "new-window")
+	opts.startsAgent = opts.startsAgent || d.childHarness(opts.Command) != ""
 	placed := opts.Host == "" && !opts.madeFolder && o.auth != nil
 	if placed {
 		if pa := d.openerNow(o, d.openerExtra(o)); !pa.grants.Has(GrantAdmin) {
@@ -201,6 +239,9 @@ func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions
 	}
 	opts.bear = func(opts *NewWindowOptions, ptyID, dir string) error {
 		at := birthPlace{extra: d.openerExtra(o)}
+		if o.linkAllows != nil {
+			at.link = new(o.linkAllows())
+		}
 		if placed && dir != "" {
 			at.dir, at.folder = realPath(dir), d.paneFolder(o.auth)
 		}
@@ -229,10 +270,28 @@ func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions
 	return win, nil
 }
 
+func (d *Daemon) startBarePTY(cs *connState, sess *Session, window string, width, height int, onExit func(ptyID string)) (*PTY, error) {
+	o := d.openerOf(cs)
+	if o.auth != nil || o.agent || !cs.viaLink && !o.person {
+		return nil, errBarePTY
+	}
+	opts := NewWindowOptions{id: window, verb: "create-pty", Grants: sess.recordedGrants(window)}
+	defer d.births.end(window)
+	return sess.createPTY(width, height, ptySpawn{windowID: window, onExit: onExit, bear: func(ptyID, _ string) error {
+		at := birthPlace{}
+		if o.linkAllows != nil {
+			at.link = new(o.linkAllows())
+		}
+		return d.bearPane(o, sess, &opts, ptyID, at)
+	}})
+}
+
+var errBarePTY = errors.New("a pane cannot start a process that has no window. Use tuios new-window")
+
 const birthWait = 2 * time.Second
 
 type paneBirth struct {
-	by   string
+	by   []string
 	done chan struct{}
 	late bool
 }
@@ -242,7 +301,7 @@ type paneBirths struct {
 	open map[string]*paneBirth
 }
 
-func (b *paneBirths) begin(window, by string) {
+func (b *paneBirths) begin(window string, by ...string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.open == nil {
@@ -260,10 +319,10 @@ func (b *paneBirths) end(window string) {
 	}
 }
 
-func (b *paneBirths) openers() map[string]string {
+func (b *paneBirths) openers() map[string][]string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	by := make(map[string]string, len(b.open))
+	by := make(map[string][]string, len(b.open))
 	for id, birth := range b.open {
 		by[id] = birth.by
 	}

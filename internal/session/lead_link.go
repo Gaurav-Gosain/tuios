@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
@@ -110,7 +111,7 @@ func (d *Daemon) markLeadLink(cs *connState, state *SessionState, msg *AgentMess
 	}
 }
 
-func (d *Daemon) callHostAsPane(ctx context.Context, host, pane string, agent bool, verb string, params json.RawMessage) (json.RawMessage, error) {
+func (d *Daemon) callHostAsPane(ctx context.Context, host, pane string, agent bool, verb string, params json.RawMessage, budget time.Duration) (json.RawMessage, error) {
 	conn, err := d.federation.OpenConnectionAs(ctx, host, federation.StreamOpen{Pane: pane, PaneAgent: agent, Key: d.linkKeyFor(host)})
 	if err != nil {
 		return nil, err
@@ -121,7 +122,7 @@ func (d *Daemon) callHostAsPane(ctx context.Context, host, pane string, agent bo
 		_ = conn.Close()
 	}()
 	c := &fleetConn{rw: conn, br: bufio.NewReader(conn)}
-	raw, err := c.call(verb, params, outboxDeliverBudget)
+	raw, err := c.call(verb, params, budget)
 	var refused *verbError
 	if errors.As(err, &refused) {
 		return nil, &federation.RemoteError{Code: refused.Code, Message: refused.Message}

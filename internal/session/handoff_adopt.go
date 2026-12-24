@@ -457,7 +457,7 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 
 	if s.config != nil && s.config.grants != nil && w.ID != "" {
 		table := s.config.grants
-		table.add(w.ID, rec.ID, s.Name(), savedGrants(w.Grants))
+		table.add(w.ID, rec.ID, s.Name(), table.rules().rights(birthAsk{asked: savedGrants(w.Grants)}))
 		table.setLead(w.ID, savedLeadKinds(w.LeadAnswers))
 		exit := onExit
 		onExit = func(ptyID string) {

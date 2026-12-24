@@ -366,7 +366,7 @@ func TestPaneGrantsEnvAndTableFollowTheProcess(t *testing.T) {
 		t.Error("a pane given nothing does not say it holds the open default")
 	}
 
-	m.grants.add(win.ID, "second-pty", "env", nil)
+	m.grants.add(win.ID, "second-pty", "env", bornRights{})
 	if got, explicit := m.grants.effective(win.ID); got != g || !explicit {
 		t.Errorf("after a second process the window holds %v (explicit %v), want read,write", got, explicit)
 	}

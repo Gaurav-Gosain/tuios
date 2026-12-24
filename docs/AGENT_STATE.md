@@ -6871,14 +6871,17 @@ its own.
 ### Agents that an agent starts
 
 An agent that another agent starts with `tuios start-agent`, `tuios fan` or
-`tuios delegate` holds `read`, `write`, `fan` and `task`. It works in its own
+`tuios delegate` holds `read`, `write`, `fan` and `task`. So does an agent that
+is the command of a new pane, and the agent of a task card that an agent added
+to a board in `auto` mode. It works in its own
 session and starts agents of its own. It can also send mail to the agent that
 started it, in any session. This also holds for an agent that an agent on another
 machine starts here.
 
 Your own rules win:
 
-- `--grants`, or `grants` in a preset, sets the grants of that agent.
+- `--grants`, or `grants` in a preset, sets the grants of that agent. An agent on
+  another machine cannot give more than this list that way.
 - A `mode` in `[agents.permissions]` sets the default for every pane, these
   agents included. `mode = "open"` gives them `admin`.
 - An agent that you start yourself, from a shell in a pane or outside tuios, is

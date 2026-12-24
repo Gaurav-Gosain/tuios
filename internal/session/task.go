@@ -107,8 +107,9 @@ type TaskState struct {
 	// on after a release or a finish, so the event says how a dispatched
 	// card ended.
 	Dispatched bool `json:"dispatched,omitempty"`
-	// From is the caller that added the card, nil for the person. An agent
-	// that dispatch starts for the card holds no more than that caller.
+	// From is what the caller that added the card held then, nil for the
+	// person. An agent that dispatch starts for the card gets no more, and
+	// runs in no wider permission mode.
 	From *TaskFrom `json:"from,omitempty"`
 	// By is who added the card (see taskCaller), and At when.
 	By      string     `json:"by"`
@@ -136,10 +137,15 @@ type TaskState struct {
 	History []TaskEvent `json:"history,omitempty"`
 }
 
-// TaskFrom is the caller that added a card. Limit is the permission mode that it
-// ran in then.
+// TaskFrom is the caller that added a card: its pane, whether an agent runs
+// there, the depth of a pane that it opens, the most it may give one, and the
+// permission mode that holds it (Limit), nil when no mode does.
 type TaskFrom struct {
-	Limit *AgentStart `json:"limit,omitempty"`
+	Window string      `json:"window,omitempty"`
+	Agent  bool        `json:"agent,omitempty"`
+	Depth  int         `json:"depth,omitempty"`
+	Grants []string    `json:"grants,omitempty"`
+	Limit  *AgentStart `json:"limit,omitempty"`
 }
 
 // TaskBlock says why a card is stuck, who said so and when.

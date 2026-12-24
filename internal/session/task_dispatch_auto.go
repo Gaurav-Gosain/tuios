@@ -109,7 +109,7 @@ func (d *Daemon) autoPass() {
 			if tk.Holder != "" && tk.Dispatched && tk.Stage != TaskStageDone {
 				held[autoKey(sess.Name(), tk.ID)] = true
 			} else if tk.Holder == "" && tk.Blocked == nil && !tk.AskFirst && (tk.Stage == TaskStageTodo || tk.Stage == TaskStagePlan) {
-				cards := append(open[board], autoCard{sess, board, tk.ID, tk.Title, tk.Project, tk.Harness, tk.Machine, tk.At, tk.From})
+				cards := append(open[board], autoCard{sess, board, tk.ID, tk.Title, tk.Project, tk.Harness, tk.Machine, tk.At, tk.from()})
 				for i := len(cards) - 1; i > 0 && cards[i-1].at > cards[i].at; i-- {
 					cards[i-1], cards[i] = cards[i], cards[i-1]
 				}
@@ -315,6 +315,7 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 		return
 	}
 	conn := autoConn(limit, holds)
+	conn.taskFrom = c.from
 	call := func(verb string, params map[string]any) (map[string]any, *verbError) {
 		var raw []byte
 		var err error
@@ -334,7 +335,7 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 			raw, err = jsonx.Marshal(res)
 		} else {
 			ctx, cancel := context.WithTimeout(d.ctx, autoStartBudget)
-			raw, err = d.federation.Call(ctx, place.Host, verb, params)
+			raw, err = d.callHostFor(ctx, c.from, place.Host, verb, params, autoStartBudget)
 			cancel()
 			if rerr, ok := errors.AsType[*federation.RemoteError](err); ok {
 				code := printableClaim(rerr.Code, 40)
@@ -392,6 +393,9 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 	}
 	if place.Host != "" {
 		params["task_host"] = place.TaskHost
+		if held := d.autoRights(c.from); held != nil {
+			params["grants"] = held
+		}
 	}
 	if d.dispatchReady > 0 {
 		params["ready_timeout"] = int(d.dispatchReady.Milliseconds())

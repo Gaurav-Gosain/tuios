@@ -1,9 +1,14 @@
 package session
 
 import (
+	"context"
+	"encoding/json"
 	"slices"
+	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 func (d *Daemon) taskFromOf(cs *connState, by string) *TaskFrom {
@@ -11,10 +16,52 @@ func (d *Daemon) taskFromOf(cs *connState, by string) *TaskFrom {
 		return nil
 	}
 	o := d.openerOf(cs)
-	if o.holds == nil {
+	if o.person {
 		return nil
 	}
-	return &TaskFrom{Limit: o.limit}
+	var link *Grants
+	if o.linkAllows != nil {
+		link = new(o.linkAllows())
+	}
+	rules := d.manager.grants.rules()
+	most := rules.rights(birthAsk{asked: new(GrantAdmin), caps: o.caps(rules, d.openerNow(o, 0), link)})
+	from := &TaskFrom{Window: o.openedBy, Agent: o.agent, Depth: o.depth, Grants: grantNamesPtr(most.held)}
+	if o.holds != nil {
+		from.Limit = o.limit
+	}
+	return from
+}
+
+func (f *TaskFrom) most() (g Grants) {
+	if held := savedGrants(f.Grants); held != nil {
+		g = *held
+	}
+	return g
+}
+
+func (tk *TaskState) from() *TaskFrom {
+	if tk.From == nil && tk.By != queueByHuman && tk.By != queueByShell {
+		return &TaskFrom{Window: tk.By, Agent: true, Depth: 1, Grants: []string{config.PaneGrantAdmin}}
+	}
+	return tk.From
+}
+
+func (d *Daemon) autoRights(f *TaskFrom) []string {
+	if f == nil {
+		return nil
+	}
+	return grantNamesPtr(d.manager.grants.rules().rights(birthAsk{agent: true, byAgent: f.Agent, caps: []Grants{f.most()}}).held)
+}
+
+func (d *Daemon) callHostFor(ctx context.Context, f *TaskFrom, host, verb string, params map[string]any, budget time.Duration) (json.RawMessage, error) {
+	if f == nil || !validLinkPane(f.Window) {
+		return d.federation.Call(ctx, host, verb, params)
+	}
+	raw, err := jsonx.Marshal(params)
+	if err != nil {
+		return nil, err
+	}
+	return d.callHostAsPane(ctx, host, f.Window, f.Agent, verb, raw, budget)
 }
 
 func (d *Daemon) presetArgv(agent, mode string) (hid string, argv []string, verr *verbError) {

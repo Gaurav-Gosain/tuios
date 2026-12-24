@@ -37,8 +37,7 @@ func (t *paneGrantTable) limitsAgentChildren() bool {
 	if t == nil {
 		return false
 	}
-	r := t.rules()
-	return !r.child.Covers(r.pane)
+	return t.rules().limitsAgents()
 }
 
 func (d *Daemon) callerActsAsAgent(cs *connState) bool {

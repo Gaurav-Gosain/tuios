@@ -307,7 +307,7 @@ func TestARepositoryReplacedDuringTheCallStartsNoPane(t *testing.T) {
 }
 
 // TestTheHerdrSocketHoldsTheSameLimits: tab.create from a pane without admin
-// stops at agents.max_depth and at the folder of the pane.
+// gives a tab what new-window gives, and stops at the folder of the pane.
 func TestTheHerdrSocketHoldsTheSameLimits(t *testing.T) {
 	d, sp, worker, repo := birthFixture(t)
 	limits := agentChildGrants
@@ -319,8 +319,14 @@ func TestTheHerdrSocketHoldsTheSameLimits(t *testing.T) {
 		return herdrDial(t, sp, "tab.create", map[string]any{"workspace_id": herdrWorkspaceID(d.manager.GetSession("a").ID), "cwd": cwd})
 	}
 	d.agentMaxDepth.Store(1)
-	if got := open(repo); !strings.Contains(jsonParams(got), "agents.max_depth is 1") {
-		t.Errorf("a tab past max_depth: %v", got)
+	before := allWindows(d)
+	if got := open(repo); got["error"] != nil {
+		t.Errorf("a tab at max_depth: %v", got)
+	}
+	for id, w := range allWindows(d) {
+		if _, old := before[id]; !old && (w.ChainDepth != 2 || !limits.Covers(*savedGrants(w.Grants))) {
+			t.Errorf("the tab holds %v at depth %d", w.Grants, w.ChainDepth)
+		}
 	}
 	d.agentMaxDepth.Store(0)
 	if got := open("/"); !strings.Contains(jsonParams(got), "outside the folder") {

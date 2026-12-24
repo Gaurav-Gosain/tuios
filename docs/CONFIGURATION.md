@@ -3732,11 +3732,19 @@ max_depth = 2
 - A pane that you open is at depth 0. A pane that a pane opens is one deeper.
 - A shell pane counts like an agent pane. An agent cannot open a shell and
   start the count again from there.
-- The daemon refuses `start-agent`, a preset, `delegate`, `fan` and
-  `new-worktree` with a command when the new pane would be deeper than the
-  cap. The grants of the caller do not change this. Nothing is started, and
-  the error names the depth and the cap.
-- A pane without `admin` cannot open any other pane past the cap either.
+- The daemon refuses each verb that starts an agent past the cap:
+  `start-agent`, a preset, `delegate`, `fan`, `judge-fan`, `resume-agent` and
+  `new-worktree` with a command. It also refuses `new-window` and the other
+  verbs when their command is an agent that tuios knows. The grants of the
+  caller do not change this. Nothing is started, and the error names the depth
+  and the cap.
+- At the cap an agent can still open a plain shell, for a build or a log. The
+  shell holds no more grants than the agent.
+- tuios does not stop a program that is typed by hand into such a shell. The
+  program only gets the grants of the shell.
+- A board in `auto` mode starts an agent for each task card. The agent of a
+  card that a pane added is one deeper than that pane. It holds no more grants
+  than the pane did.
 - `0`, the default, sets no cap. A chain still stops at 8 agents.
 - The daemon reads the value when it starts and when the file changes. A
   higher cap, or no cap, waits for `tuios config apply`.

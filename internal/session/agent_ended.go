@@ -771,6 +771,9 @@ func (d *Daemon) agentMayResume(cs *connState, plan *resumePlan, env []string) *
 	if _, _, ok := d.callerLimit(cs, pa); !ok && !d.callerIsAgent(cs) {
 		return nil
 	}
+	if verr := d.depthLimit(d.paneChainDepth(plan.window.ID), "resume-agent"); verr != nil {
+		return verr
+	}
 	if len(plan.left) > 0 {
 		return resumeForPerson("tuios omits " + strings.Join(plan.left, ", "))
 	}

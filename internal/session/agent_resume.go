@@ -911,7 +911,7 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan *resumePlan) error {
 	defer close(added)
 	spawn := ptySpawn{
 		windowID: w.ID, workspace: w.Workspace, cwd: firstNonEmpty(w.Cwd, sess.windowStartDir(w.ID)),
-		command: argv, direct: direct, grants: savedGrants(w.Grants), noStartDir: true,
+		command: argv, direct: direct, bear: d.bearAgain(sess, *w), noStartDir: true,
 		onExit: func(id string) { <-added; d.notifyPTYClosed(sess.ID, id) },
 	}
 	if direct != nil {

@@ -108,7 +108,7 @@ func (o *hostOutbox) call(host, pane string, params json.RawMessage) (json.RawMe
 	defer cancel()
 	send := func(params json.RawMessage) (json.RawMessage, error) {
 		if pane != "" && o.d.holdsWindow(pane) {
-			return o.d.callHostAsPane(ctx, host, pane, false, "send-agent-message", params)
+			return o.d.callHostAsPane(ctx, host, pane, false, "send-agent-message", params, outboxDeliverBudget)
 		}
 		return o.d.federation.Call(ctx, host, "send-agent-message", params)
 	}
