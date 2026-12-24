@@ -67,6 +67,18 @@ func RegisterFonts() error {
 	return fontErr
 }
 
+var symbols = sync.OnceValue(func() *sfnt.Font {
+	data, err := assets.ReadFile("assets/fonts/SymbolsNerdFontMono-Regular.ttf")
+	if err != nil {
+		return nil
+	}
+	f, err := sfnt.Parse(data)
+	if err != nil {
+		return nil
+	}
+	return f
+})
+
 var (
 	iconMu sync.Mutex
 	icons  = map[string]*ui.SVG{}

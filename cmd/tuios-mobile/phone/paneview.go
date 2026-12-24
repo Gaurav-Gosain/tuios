@@ -53,7 +53,7 @@ type paneView struct {
 	pane             s.Color
 	compose          string
 	touched          time.Time
-	wasChosen        bool
+	wasChosen, on    bool
 	link             string
 	shown            paneTools
 	tools            *ui.Signal[paneTools]
@@ -125,10 +125,11 @@ func (v *paneView) follow() {
 		v.box.Repaint()
 	})
 	ui.Watch(in.Get, func(on, was bool) {
+		v.on = on
 		switch {
 		case on && a.inUse():
 			v.p.Used()
-		case !on && was:
+		case !on && was && !v.p.seen():
 			v.p.Fit(0, 0)
 		}
 		if on {

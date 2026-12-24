@@ -1711,6 +1711,7 @@ type livePane struct {
 	closed    bool
 	fit, sent [2]int
 	fitTimer  *time.Timer
+	resting   bool
 	fitted    chan struct{}
 	usedAt    time.Time
 	held      []byte
@@ -1783,7 +1784,7 @@ func (p *livePane) Used() {
 func (p *livePane) letGo() {
 	p.mu.Lock()
 	ps, held := p.ps, p.sent != [2]int{}
-	p.sent = [2]int{}
+	p.sent, p.resting = [2]int{}, true
 	p.mu.Unlock()
 	if ps != nil && held {
 		if err := ps.Lease(0, 0); err != nil {
@@ -1824,7 +1825,7 @@ func (p *livePane) awaitFit(ctx context.Context) {
 func (p *livePane) sendFit(renew bool) {
 	p.mu.Lock()
 	ps, fit := p.ps, p.fit
-	if ps == nil || p.denied != nil || (!renew && fit == p.sent) || (renew && fit == [2]int{}) {
+	if ps == nil || p.resting || p.denied != nil || (!renew && fit == p.sent) || (renew && fit == [2]int{}) {
 		p.mu.Unlock()
 		return
 	}
@@ -2195,7 +2196,7 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote) (closed bool, err e
 		return false, err
 	}
 	p.mu.Lock()
-	p.ps, p.err, p.sent, p.closed = ps, "", fit, false
+	p.ps, p.err, p.sent, p.closed, p.resting = ps, "", fit, false, false
 	p.denied = denied
 	if denied == nil {
 		p.refusal = nil

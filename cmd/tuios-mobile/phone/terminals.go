@@ -119,6 +119,10 @@ func (p *openPane) check() {
 	p.drop()
 }
 
+func (p *openPane) seen() bool {
+	return slices.ContainsFunc(p.views, func(v *paneView) bool { return v.on })
+}
+
 func (p *openPane) show(v *paneView) { p.views = append(p.views, v) }
 
 func (p *openPane) hide(v *paneView) {
@@ -154,6 +158,11 @@ func (a *App) used() { a.term.usedAt = a.now() }
 func (a *App) seeInput(ev ui.InputEvent) {
 	if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 		a.used()
+		for _, p := range a.term.open {
+			if slices.ContainsFunc(p.views, func(v *paneView) bool { return v.on }) {
+				p.Used()
+			}
+		}
 	}
 }
 

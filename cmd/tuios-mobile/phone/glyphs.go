@@ -39,7 +39,7 @@ func drawn(r rune) bool {
 		return true
 	case 0x1fb00 <= r && r <= 0x1fb3b:
 		return true
-	case 0xe0b0 <= r && r <= 0xe0b7:
+	case 0xe0b0 <= r && r <= 0xe0bf:
 		return true
 	}
 	return false
@@ -86,13 +86,13 @@ func drawBox(p *ui.Painter, r rune, c ui.Rect, col s.Color) {
 		}
 		return
 	case 0xe0b4 <= r && r <= 0xe0b7:
-		const k = 0.5523
+		const round = 0.5523
 		ym := y0 + h/2
 		ex, fx := x1, x0
 		if r >= 0xe0b6 {
 			ex, fx = x0, x1
 		}
-		kx, ky := fx+(ex-fx)*k, h/2*k
+		kx, ky := fx+(ex-fx)*round, h/2*round
 		var path ui.Path
 		path.MoveTo(fx/k, y0/k).
 			CubeTo(kx/k, y0/k, ex/k, (ym-ky)/k, ex/k, ym/k).
@@ -103,6 +103,10 @@ func drawBox(p *ui.Painter, r rune, c ui.Rect, col s.Color) {
 		} else {
 			p.StrokePath(&path, max(1, float32(math.Round(float64(k))))/k, col)
 		}
+		return
+	}
+	if 0xe0b8 <= r && r <= 0xe0bf {
+		drawCorner(p, r, x0/k, y0/k, x1/k, y1/k, max(1, float32(math.Round(float64(k))))/k, col)
 		return
 	}
 	light := max(1, float32(math.Round(float64(k))))
@@ -139,6 +143,31 @@ func drawBox(p *ui.Painter, r rune, c ui.Rect, col s.Color) {
 		return
 	}
 	drawArms(fill, [4]int{int(arms[0] - '0'), int(arms[1] - '0'), int(arms[2] - '0'), int(arms[3] - '0')}, x0, y0, x1, y1, cx+light/2, cy+light/2, light)
+}
+
+func drawCorner(p *ui.Painter, r rune, x0, y0, x1, y1, light float32, col s.Color) {
+	var path ui.Path
+	if (r-0xe0b8)%2 != 0 {
+		if r == 0xe0b9 || r == 0xe0bf {
+			path.MoveTo(x0, y0).LineTo(x1, y1)
+		} else {
+			path.MoveTo(x0, y1).LineTo(x1, y0)
+		}
+		p.StrokePath(&path, light, col)
+		return
+	}
+	switch r {
+	case 0xe0b8:
+		path.MoveTo(x0, y0).LineTo(x1, y1).LineTo(x0, y1)
+	case 0xe0ba:
+		path.MoveTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1)
+	case 0xe0bc:
+		path.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x0, y1)
+	default:
+		path.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1)
+	}
+	path.Close()
+	p.FillPath(&path, col)
 }
 
 func drawArms(fill func(ax, ay, bx, by float32), a [4]int, x0, y0, x1, y1, mx, my, light float32) {

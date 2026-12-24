@@ -3,11 +3,14 @@ package phone
 import (
 	"math"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"golang.org/x/image/font/sfnt"
+	units "golang.org/x/image/math/fixed"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -16,6 +19,8 @@ import (
 const (
 	maxGrow  = 1.45
 	minLook  = 0.35
+	closeFit = 0.75
+	iconWide = 1.55
 	termSize = 13
 	termLine = 18.0 / 13.0
 	termPad  = 10
@@ -74,12 +79,65 @@ func paintLine(pt *ui.Painter, l *ui.TextLayout, x, y float32, c s.Color) {
 	}
 }
 
-func drawSymbol(pt *ui.Painter, cell ui.Rect, text string, c s.Color) {
-	l := pt.ShapeText(text, s.Of(s.Font(symbolsFont), s.FontSize(cell.W)), 0)
-	m := ui.Font{Family: symbolsFont, Size: cell.W}.Metrics()
-	pt.Clip(cell, 0, func() {
-		paintLine(pt, l, cell.X+(cell.W-l.Width)/2, cell.Y+(cell.H+m.Ascent-m.Descent)/2, c)
-	})
+type inkBox struct{ left, top, right, bottom float32 }
+
+var symbolInks sync.Map
+
+func symbolInk(r rune) inkBox {
+	if b, ok := symbolInks.Load(r); ok {
+		return b.(inkBox)
+	}
+	b := inkBox{top: -0.75, right: 1, bottom: 0.15}
+	if f := symbols(); f != nil {
+		var buf sfnt.Buffer
+		const em = 1024
+		if i, err := f.GlyphIndex(&buf, r); err == nil && i != 0 {
+			if g, _, err := f.GlyphBounds(&buf, i, units.I(em), 0); err == nil && !g.Empty() {
+				of := func(v units.Int26_6) float32 { return float32(v) / 64 / em }
+				b = inkBox{of(g.Min.X), of(g.Min.Y), of(g.Max.X), of(g.Max.Y)}
+			}
+		}
+	}
+	symbolInks.Store(r, b)
+	return b
+}
+
+func drawSymbol(pt *ui.Painter, cell ui.Rect, room float32, r rune, size float32, c s.Color) {
+	ink := symbolInk(r)
+	wide, high := ink.right-ink.left, ink.bottom-ink.top
+	if 0xe0c0 <= r && r <= 0xe0d7 {
+		size = cell.H
+		kx, ky := cell.W/(wide*size), cell.H/(high*size)
+		l := pt.ShapeText(string(r), s.Of(s.Font(symbolsFont), s.FontSize(size)), 0)
+		pt.Clip(cell, 0, func() {
+			pt.Transform(ui.Scaling(kx, ky).Then(ui.Translation(cell.X-ink.left*size*kx, cell.Y-ink.top*size*ky)), func() { paintLine(pt, l, 0, 0, c) })
+		})
+		return
+	}
+	if room > 1 {
+		room = iconWide
+	}
+	size = min(size, room*cell.W/wide, cell.H/high)
+	x := cell.X + max(0, cell.W-wide*size)/2
+	l := pt.ShapeText(string(r), s.Of(s.Font(symbolsFont), s.FontSize(size)), 0)
+	paintLine(pt, l, x-ink.left*size, cell.Y+cell.H/2-(ink.top+ink.bottom)/2*size, c)
+}
+
+func roomFor(line termview.Line, i, cols int) float32 {
+	run := line.Runs[i]
+	end := run.Col + run.Cells
+	if end >= cols {
+		return 1
+	}
+	for _, next := range line.Runs[i+1:] {
+		if next.Col == end {
+			if strings.HasPrefix(next.Text, " ") {
+				return 2
+			}
+			return 1
+		}
+	}
+	return 2
 }
 
 func (ps *paneState) followCursor(f termview.Frame, avail float32) {
@@ -123,6 +181,8 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	}
 	if ps.look {
 		size *= max(min(fill, 1), minLook)
+	} else if fill < 1 && fill >= closeFit && !(v.a.fits(v.r.key()) && v.a.inUse()) {
+		size *= fill
 	}
 	v.faces.set(pt, size)
 	cellW, cellH := v.faces.cellW, v.faces.cellH
@@ -292,7 +352,7 @@ func (v *paneView) drawFrame(pt *ui.Painter, x, y float32, f termview.Frame) {
 	}
 	for row, line := range f.Lines {
 		base := y + float32(row)*cellH + v.faces.base
-		for _, run := range line.Runs {
+		for i, run := range line.Runs {
 			cell := cellOf(row, run)
 			drawTextLines(pt, cell, run)
 			run.Text = plainSymbol(run.Text)
@@ -302,7 +362,7 @@ func (v *paneView) drawFrame(pt *ui.Painter, x, y float32, f termview.Frame) {
 				drawBox(pt, r, cell, inkOf(run))
 			case strings.TrimLeft(run.Text, " ") == "":
 			case unicode.Is(unicode.Co, r):
-				drawSymbol(pt, cell, run.Text, inkOf(run))
+				drawSymbol(pt, cell, roomFor(line, i, f.Cols), r, v.faces.size, inkOf(run))
 			default:
 				paintLine(pt, pt.ShapeText(run.Text, v.faces.of(run, r), 0), cell.X, base, inkOf(run))
 			}
