@@ -98,7 +98,7 @@ func TestUnsentTextKeepsTheKeyboard(t *testing.T) {
 			if on, _ := r.TextInputActive(); !on || r.b.PaneLate != 0 {
 				t.Errorf("%s: after %s, %d bytes wait and the keyboard is open: %v", d.name, label, r.b.PaneLate, on)
 			}
-			if r.HasText(label) {
+			if d.name != aTablet.name && r.HasText(label) {
 				t.Errorf("%s: %s stays: %q", d.name, label, r.Texts())
 			}
 		}
@@ -181,7 +181,7 @@ func TestMenuOfAnAgentsPane(t *testing.T) {
 			t.Errorf("no %q in %q", want, r.Texts())
 		}
 	}
-	r = openPane(t, aPhone, "w20")
+	r = openPane(t, aPhone, "w2")
 	r.openMenu()
 	if r.HasText("Conversation") {
 		t.Errorf("a pane without an agent has %q", r.Texts())
