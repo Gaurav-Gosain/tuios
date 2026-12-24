@@ -1,11 +1,14 @@
 package transport
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net"
 	"path/filepath"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -252,5 +255,118 @@ func TestHostsThatRenewKeepNobodyOut(t *testing.T) {
 		if in := clientsIn(r, step, tc.client); in < 45 {
 			t.Errorf("ASSERTION: %s: %d of 50 new clients signed in", name, in)
 		}
+	}
+}
+
+// TestALostRaceIsNoFailure: Dial starts both carriers and closes the slower
+// one. Each one closed in its TLS handshake counted as a failure, so ten
+// sessions at once put their own address in back-off.
+func TestALostRaceIsNoFailure(t *testing.T) {
+	id, err := GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := Listen("127.0.0.1:0", id, ListenOptions{NoQUIC: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Shutdown() }()
+	for range 2 * failBurst {
+		c, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = c.Write([]byte{22})
+		_ = c.Close()
+	}
+	silent := func() int {
+		ln.gate.mu.Lock()
+		defer ln.gate.mu.Unlock()
+		if len(ln.gate.waiting) > 0 {
+			return 0
+		}
+		return len(ln.gate.silent)
+	}
+	for end := time.Now().Add(10 * time.Second); silent() == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("setup: the connections did not end")
+		}
+	}
+	ln.gate.mu.Lock()
+	defer ln.gate.mu.Unlock()
+	if f := ln.gate.fails["127.0.0.1"]; f != nil {
+		t.Errorf("ASSERTION: closed handshakes count as %d failures of the address", f.fails)
+	}
+}
+
+// TestTenSessionsOfAKnownAddressAllConnect: ten sessions from one address on a
+// slow link closed each other in the handshake.
+func TestTenSessionsOfAKnownAddressAllConnect(t *testing.T) {
+	for _, round := range []time.Duration{400 * time.Millisecond, 800 * time.Millisecond} {
+		id, err := GenerateIdentity()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln, err := Listen("127.0.0.1:0", id, ListenOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln.gate.store.add("127.0.0.1", time.Now())
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+		go func() {
+			for {
+				c, err := ln.Accept(ctx)
+				if err != nil {
+					return
+				}
+				go func() {
+					s, err := c.AcceptStream(ctx)
+					if err != nil {
+						return
+					}
+					if _, err := s.Read(make([]byte, 4)); err != nil {
+						return
+					}
+					time.Sleep(300 * time.Millisecond)
+					Admit(c)
+					_, _ = s.Write([]byte("ok"))
+				}()
+			}
+		}()
+		delay := linkshim.Profile{Delay: round / 2}
+		shim, err := linkshim.New(ln.Addr().String(), delay, delay, 7)
+		if err != nil {
+			t.Fatal(err)
+		}
+		connect := func() error {
+			for start := time.Now(); ; {
+				c, err := (&Dialer{Pin: id.Pin(), Failures: NewFailureCache("")}).Dial(ctx, shim.Addr())
+				if err != nil {
+					return err
+				}
+				defer func() { _ = c.CloseWithError(0, "") }()
+				s, err := c.OpenStream(ctx)
+				if err == nil {
+					if _, err = s.Write([]byte("hi")); err == nil {
+						_, err = s.Read(make([]byte, 4))
+					}
+				}
+				if err == nil || !errors.Is(err, ErrDialRefused) || time.Since(start) > BusyFor || !BusyPause(ctx) {
+					return err
+				}
+			}
+		}
+		var wg sync.WaitGroup
+		for i := range 10 {
+			wg.Go(func() {
+				if err := connect(); err != nil {
+					t.Error("ASSERTION: " + round.String() + ": session " + strconv.Itoa(i+1) + ": " + err.Error())
+				}
+			})
+		}
+		wg.Wait()
+		cancel()
+		_ = shim.Close()
+		_ = ln.Shutdown()
 	}
 }

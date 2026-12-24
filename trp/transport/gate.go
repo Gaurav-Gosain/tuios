@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"slices"
 	"sync"
@@ -470,6 +471,17 @@ func (t *ticket) fail() {
 	t.g.mu.Lock()
 	defer t.g.mu.Unlock()
 	t.g.failLocked(t.failKey)
+}
+
+func (t *ticket) stalled(err error) {
+	if t == nil || closedByPeer(err) || errors.Is(err, io.ErrUnexpectedEOF) || t.failKey != t.host {
+		return
+	}
+	t.g.mu.Lock()
+	defer t.g.mu.Unlock()
+	if !t.evicted {
+		t.g.failLocked(t.failKey)
+	}
 }
 
 func (t *ticket) releaseOnClose(ctx context.Context) {

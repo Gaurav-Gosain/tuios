@@ -219,7 +219,7 @@ func (l *Listener) acceptTCP() {
 			cancel()
 			if err != nil || tc.ConnectionState().NegotiatedProtocol != ALPN {
 				_ = nc.Close()
-				t.fail()
+				t.stalled(err)
 				t.end(false)
 				return
 			}
