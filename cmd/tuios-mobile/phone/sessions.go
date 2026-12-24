@@ -78,7 +78,7 @@ func plural(n int, one, many string) string {
 }
 
 type windowsState struct {
-	gen     int
+	gen     paneGen
 	ws      []dc.WindowRow
 	loading bool
 	err     string
@@ -146,18 +146,17 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 }
 
 func (a *App) loadWindows(r Route, st *windowsState) {
-	if st.loading || st.loaded && st.gen == a.listGen && a.now().Sub(st.at) < 5*time.Second {
+	gen := a.paneGen(r)
+	if st.loading || st.loaded && st.gen == gen && a.now().Sub(st.at) < 5*time.Second {
 		return
 	}
-	st.loading, st.at, st.gen = true, a.now(), a.listGen
+	st.loading, st.at, st.gen = true, a.now(), gen
 	go func() {
 		ws, err := a.B.Windows(r.Machine, r.Session)
 		a.pending <- func() {
 			st.loading, st.loaded = false, true
 			st.ws, st.err = ws, ""
-			for _, w := range ws {
-				a.titles[Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key()] = windowTitle(w)
-			}
+			a.noteWindows(r, ws)
 			if err != nil {
 				st.err = err.Error()
 			}
@@ -172,7 +171,8 @@ type stageState struct {
 	at                        time.Time
 	titles                    map[string]string
 	names                     map[int]string
-	gen                       int
+	gen                       paneGen
+	zoomed                    string
 	workspace                 int
 	tabs                      []int
 	selected                  map[int]string
@@ -182,10 +182,11 @@ type stageState struct {
 }
 
 func (a *App) loadStage(r Route, st *stageState) {
-	if st.loading || st.dragging || st.saving || st.gen == a.listGen && !st.at.IsZero() && a.now().Sub(st.at) < 4*time.Second {
+	gen := a.paneGen(r)
+	if st.loading || st.dragging || st.saving || st.gen == gen && !st.at.IsZero() && a.now().Sub(st.at) < 4*time.Second {
 		return
 	}
-	st.loading, st.at, st.gen = true, a.now(), a.listGen
+	st.loading, st.at, st.gen = true, a.now(), gen
 	workspace := st.workspace
 	go func() {
 		ws, err := a.B.Windows(r.Machine, r.Session)
@@ -228,9 +229,10 @@ func (a *App) loadStage(r Route, st *stageState) {
 			} else if tree == nil && layoutErr != nil {
 				st.err = layoutErr.Error()
 			}
+			a.noteWindows(r, ws)
+			a.followZoom(r, st, rows)
 			for _, w := range ws {
 				st.titles[w.ID] = windowTitle(w)
-				a.titles[Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key()] = windowTitle(w)
 				if !slices.ContainsFunc(groups[w.Workspace], func(row dc.WindowRow) bool { return row.ID == st.selected[w.Workspace] }) {
 					st.selected[w.Workspace] = w.ID
 				}
@@ -245,6 +247,24 @@ func (a *App) loadStage(r Route, st *stageState) {
 			a.redraw()
 		}
 	}()
+}
+
+func (a *App) followZoom(r Route, st *stageState, rows []dc.WindowRow) {
+	zoomed := ""
+	if i := slices.IndexFunc(rows, func(w dc.WindowRow) bool { return w.Zoomed && !w.Minimized }); i >= 0 {
+		zoomed = rows[i].ID
+	}
+	if zoomed == st.zoomed {
+		return
+	}
+	st.zoomed = zoomed
+	if zoomed == "" {
+		st.enlarged = false
+		return
+	}
+	if top := a.top(); a.typing == "" && top != nil && top.Kind == routeSession && top.Machine == r.Machine && top.Session == r.Session {
+		top.Window, st.enlarged = zoomed, true
+	}
 }
 
 func (a *App) workspaceLayout(r Route, workspace int) (*Tree, func() error, error) {

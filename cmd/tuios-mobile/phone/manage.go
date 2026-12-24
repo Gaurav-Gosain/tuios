@@ -86,11 +86,9 @@ func (a *App) renamePane(r Route, name string) {
 func (a *App) closePane(r Route, name string) {
 	a.askSure("Close the pane "+name+"?", "The program in the pane stops.", "Close the pane", func() {
 		if _, ok := a.do(r.Machine, "close-window", map[string]any{"session": r.Session, "window": r.Window}, "The pane did not close"); ok {
-			a.pending <- func() {
-				if top := a.top(); top != nil && top.key() == r.key() {
-					a.Back()
-				}
-			}
+			ws, _ := a.B.Windows(r.Machine, r.Session)
+			a.pending <- func() { a.leavePane(r, ws) }
+			a.redraw()
 		}
 	})
 }

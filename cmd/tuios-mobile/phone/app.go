@@ -234,6 +234,9 @@ type App struct {
 	prose         *markdown.Options
 	proseDark     bool
 	listGen       int
+	left          leftPane
+	spaces        map[string]int
+	sessionIDs    map[string]map[string]string
 	queuedText    map[string]string
 	snoozePick    string
 	undo          *undoOffer
@@ -300,6 +303,7 @@ func New(b Backend, h Hooks, s Settings) *App {
 	a := &App{media: map[string]*promptMedia{}, B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
 		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
 		litRows: map[string]bool{}, litPanes: map[string]bool{}, fitPane: map[string]bool{},
+		spaces: map[string]int{}, sessionIDs: map[string]map[string]string{},
 		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, grown: 1, pending: make(chan func(), 64)}
 	a.loadKept()
@@ -506,6 +510,8 @@ func (a *App) View(c *ui.Context) {
 	}
 	a.snap = a.B.Snapshot()
 	a.reports = nil
+	a.followSessions()
+	a.leaveClosed()
 	a.rememberWorkers()
 	a.syncTalks()
 	lastFocus := a.stageFocus
@@ -957,6 +963,9 @@ func (a *App) toastView(c *ui.Context, s *Style) {
 		if t := a.top(); t != nil && t.Kind != routeMachine {
 			top, _, _, _ := c.SafeArea()
 			y = top + 76
+			if t.Kind == routePane {
+				y += 58
+			}
 		}
 		ui.Box(c.Key("toast")).Absolute().Left(20).Top(y).Width(w - 40).Center().Children(func() {
 			ui.Box(c).Padding(12, 18).Radius(22).Background(s.PrimBg).Children(func() {

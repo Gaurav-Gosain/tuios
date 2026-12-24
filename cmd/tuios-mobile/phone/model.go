@@ -169,6 +169,9 @@ type Pane interface {
 	Send(b []byte)
 	// Err is why the pane stopped, or empty.
 	Err() string
+	// Closed says that the pane is gone from the computer, or that its
+	// program ended.
+	Closed() bool
 	// Fit asks the computer to show the pane at cols by rows, the grid
 	// that fits its room on the screen. The device that a person used last
 	// decides the size (Used). Zero gives the size back.

@@ -111,6 +111,8 @@ func (p *fakePane) Err() string          { return "" }
 func (p *fakePane) Unsent() (int, int)   { return p.unsent[0], p.unsent[1] }
 func (p *fakePane) SendUnsent()          {}
 func (p *fakePane) DropUnsent()          {}
+func (p *fakePane) Closed() bool         { return false }
+func (p *fakePane) Used()                {}
 func (p *fakePane) Close()               {}
 func (p *fakePane) Fit(cols, rows int) {
 	f := p.t.Frame()

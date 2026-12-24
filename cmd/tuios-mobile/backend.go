@@ -1223,6 +1223,7 @@ type livePane struct {
 	mu        sync.Mutex
 	ps        *dc.PaneStream
 	err       string
+	closed    bool
 	fit, sent [2]int
 	fitTimer  *time.Timer
 	fitted    chan struct{}
@@ -1244,6 +1245,8 @@ const fitSettle = 250 * time.Millisecond
 const leaseRenew = 10 * time.Second
 
 const firstFit = 150 * time.Millisecond
+
+const goneWait = 10 * time.Second
 
 func (p *livePane) Fit(cols, rows int) {
 	p.mu.Lock()
@@ -1328,6 +1331,12 @@ func (p *livePane) Err() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.err
+}
+
+func (p *livePane) Closed() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.closed
 }
 
 func (p *livePane) Send(b []byte) {
@@ -1454,6 +1463,33 @@ func (p *livePane) fail(msg string) {
 	p.changed()
 }
 
+func (p *livePane) end(msg string) {
+	p.mu.Lock()
+	p.closed = true
+	p.mu.Unlock()
+	p.fail(msg)
+}
+
+func paneEnd(reason string) (words string, ended bool) {
+	kind, code, _ := strings.Cut(reason, " ")
+	switch {
+	case kind == "closed":
+		return "The pane closed.", true
+	case kind == "exited" && code == "0":
+		return "The program in the pane ended.", true
+	case kind == "exited":
+		return "The program in the pane ended with exit code " + code + ".", true
+	case kind == "killed":
+		return "Signal " + code + " stopped the program in the pane.", true
+	}
+	return "", false
+}
+
+func paneGone(err error) bool {
+	ve, ok := errors.AsType[*dc.VerbCallError](err)
+	return ok && (ve.Code == "window_not_found" || ve.Code == "session_not_found")
+}
+
 func (p *livePane) run(ctx context.Context, session, window string) {
 	wait := time.Second
 	note := "Connecting."
@@ -1470,7 +1506,12 @@ func (p *livePane) run(ctx context.Context, session, window string) {
 				note = "Connecting again."
 			}
 		}
-		p.fail(note)
+		if paneGone(err) {
+			wait = goneWait
+			p.end("The pane closed.")
+		} else {
+			p.fail(note)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -1507,7 +1548,7 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window str
 		return false, err
 	}
 	p.mu.Lock()
-	p.ps, p.err, p.sent = ps, "", fit
+	p.ps, p.err, p.sent, p.closed = ps, "", fit, false
 	used := time.Since(p.usedAt) < holdInput
 	p.mu.Unlock()
 	p.sendFit(false)
@@ -1546,10 +1587,19 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window str
 		if err != nil {
 			return false, nil
 		}
-		if !p.term.Apply(kind, payload) {
-			p.fail("The pane closed: " + p.term.Ended())
-			return true, nil
+		switch kind {
+		case dc.PaneFrameError:
+			log.Printf("pane %s: %s", window, payload)
+			continue
+		case dc.PaneFrameEnd:
+			if words, ended := paneEnd(string(payload)); ended {
+				p.end(words)
+				return true, nil
+			}
+			log.Printf("pane %s: the stream ended: %s", window, payload)
+			return false, nil
 		}
+		p.term.Apply(kind, payload)
 		p.changed()
 	}
 }

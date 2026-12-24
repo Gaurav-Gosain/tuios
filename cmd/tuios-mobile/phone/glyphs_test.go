@@ -74,6 +74,7 @@ func (p artPane) Used()                {}
 func (p artPane) Unsent() (int, int)   { return 0, 0 }
 func (p artPane) SendUnsent()          {}
 func (p artPane) DropUnsent()          {}
+func (p artPane) Closed() bool         { return false }
 func (p artPane) Close()               {}
 
 // TestBlockArtHasNoSeams draws block art at three text sizes and at the
