@@ -9,5 +9,5 @@ import (
 func trashAvailable() bool { return filetrash.Available() }
 
 func trashPathsUndoable(paths []string, now time.Time) ([]filetrash.Item, error) {
-	return filetrash.PutUndoable(paths, now)
+	return filetrash.PutUndoable(paths, now, nil)
 }

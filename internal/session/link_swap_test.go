@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/filetrash"
 )
 
 type swapFixture struct {
@@ -243,4 +244,88 @@ func TestAPaneLogDoesNotRotateIntoASwappedFolder(t *testing.T) {
 		t.Error(err)
 	}
 	s.wantUntouched(t)
+}
+
+// TestTheTrashDoesNotFollowASwappedFolder: the folder turns into a link after
+// file-trash or file-untrash checked the path, and before the move. An ordinary
+// link and a call of the person work.
+func TestTheTrashDoesNotFollowASwappedFolder(t *testing.T) {
+	if !filetrash.Available() {
+		t.Skip("this system has no trash")
+	}
+	trash := func(t *testing.T) string {
+		dir, prev := filepath.Join(t.TempDir(), "Trash"), filetrash.DirFunc
+		filetrash.DirFunc = func() (string, error) { return dir, nil }
+		t.Cleanup(func() { filetrash.DirFunc = prev })
+		return dir
+	}
+	swapFirst := func(s swapFixture, open filetrash.Open, at int) filetrash.Open {
+		calls := 0
+		return func(path string, do func(*os.Root, string) error) error {
+			return open(path, func(dir *os.Root, name string) error {
+				if calls++; calls == at {
+					s.swap(t)
+				}
+				return do(dir, name)
+			})
+		}
+	}
+	for _, at := range []int{1, 2} {
+		t.Run("trash", func(t *testing.T) {
+			dir, s := trash(t), newSwapFixture(t)
+			got, err := filetrash.PutUndoable([]string{s.path("a/f")}, time.Now(), swapFirst(s, s.d.trashOpen(s.cs), at))
+			if err == nil || len(got) != 0 {
+				t.Errorf("swap %d: the trash took %v, %v", at, got, err)
+			}
+			if left, _ := os.ReadDir(filepath.Join(dir, "info")); len(left) != 0 {
+				t.Errorf("the trash keeps a record of a file it did not take: %v", left)
+			}
+			s.wantUntouched(t)
+		})
+		t.Run("untrash", func(t *testing.T) {
+			trash(t)
+			s := newSwapFixture(t)
+			got, err := filetrash.PutUndoable([]string{s.path("a/f")}, time.Now(), s.d.trashOpen(s.cs))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(s.path(".ssh/f")); err != nil {
+				t.Fatal(err)
+			}
+			if err := filetrash.Restore(got[0].File, got[0].From, swapFirst(s, s.d.trashOpen(s.cs), at)); err == nil {
+				t.Errorf("swap %d: the file came back through the swapped folder", at)
+			}
+			if left, _ := os.ReadDir(s.path(".ssh")); len(left) != 0 {
+				t.Errorf(".ssh holds %v", left)
+			}
+			if _, err := os.Stat(got[0].File); err != nil {
+				t.Errorf("the file is no longer in the trash: %v", err)
+			}
+		})
+	}
+	for name, viaLink := range map[string]bool{"ordinary link": true, "person": false} {
+		t.Run(name, func(t *testing.T) {
+			trash(t)
+			s := newSwapFixture(t)
+			s.cs.viaLink = viaLink
+			if err := errors.Join(os.Symlink("real", s.path("shortcut")), os.WriteFile(s.path("real/f"), []byte("mine"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+			path := s.path("shortcut/f")
+			out, verr := s.d.verbFileTrash(s.cs, mustJSON(map[string]any{"paths": []string{path}}))
+			if verr != nil {
+				t.Fatal(verr)
+			}
+			if _, err := os.Lstat(s.path("real/f")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the file is still there: %v", err)
+			}
+			item := out.(map[string]any)["trashed"].([]filetrash.Item)[0]
+			if _, verr := s.d.verbFileUntrash(s.cs, mustJSON(map[string]any{"file": item.File, "to": path})); verr != nil {
+				t.Fatal(verr)
+			}
+			if b, _ := os.ReadFile(s.path("real/f")); string(b) != "mine" {
+				t.Errorf("the file came back with %q", b)
+			}
+		})
+	}
 }
