@@ -138,7 +138,7 @@ func TestTabletFitsThePane(t *testing.T) {
 	r.enter()
 	halves := r.want("the pane opens", func(s string) bool { return s != home })
 	before := len(r.sizes())
-	r.tab.enlarge()
+	r.tab.enlarge("sizes")
 	full := r.want("the pane grows", func(s string) bool { return s != halves })
 	if n := len(r.sizes()) - before; n != 1 {
 		t.Fatalf("the pane grew in %d sizes: %q", n, r.sizes())

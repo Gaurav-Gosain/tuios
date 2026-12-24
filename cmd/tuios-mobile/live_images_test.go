@@ -165,16 +165,16 @@ func (l *live) openPane(name string) (id, other string) {
 	l.t.Helper()
 	id, other = l.newPane(name, 0), l.newPane("other", 0)
 	l.show(id, name)
-	l.enlarge()
+	l.enlarge(name)
 	return id, other
 }
 
-func (l *live) enlarge() {
+func (l *live) enlarge(name string) {
 	l.t.Helper()
-	if _, ok := l.tt.AccessNamed("Enlarge pane"); !ok {
+	if _, ok := l.tt.AccessNamed("Enlarge " + name); !ok {
 		return
 	}
-	if err := l.tt.Click("Enlarge pane"); err != nil {
+	if err := l.tt.Click("Enlarge " + name); err != nil {
 		l.t.Fatal(err)
 	}
 	l.rest()

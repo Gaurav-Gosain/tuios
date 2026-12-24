@@ -22,7 +22,7 @@ type tablet struct {
 	pane phone.Pane
 }
 
-func (r *touchRig) open(window, want string) *tablet {
+func (r *touchRig) open(name, window, want string) *tablet {
 	r.t.Helper()
 	b, err := newBackend(r.dir, func() {})
 	if err != nil {
@@ -40,7 +40,7 @@ func (r *touchRig) open(window, want string) *tablet {
 	tab := &tablet{t: r.t, b: b, tt: ui.NewTesterWith(app.View, 1280, 800, ui.TesterOptions{Dark: true})}
 	app.SetTab(phone.TabTerminal)
 	app.Open(phone.Route{Machine: "devbox", Session: "qa", Window: window, Title: "pane"}, false)
-	tab.enlarge()
+	tab.enlarge(name)
 	b.mu.Lock()
 	for p := range b.panes {
 		if p.window == window {
@@ -64,17 +64,15 @@ func (tab *tablet) until(ok func() bool) bool {
 	})
 }
 
-func (tab *tablet) enlarge() {
+func (tab *tablet) enlarge(name string) {
 	tab.t.Helper()
 	tab.tt.Frame()
 	if _, ok := tab.tt.AccessNamed("Show all panes"); ok {
 		return
 	}
-	if !tab.until(func() bool { _, ok := tab.tt.AccessNamed("Enlarge pane"); return ok }) {
+	label := "Enlarge " + name
+	if !tab.until(func() bool { return tab.tt.Click(label) == nil }) {
 		tab.t.Fatalf("the pane has no room to grow: %q", tab.tt.Texts())
-	}
-	if err := tab.tt.Click("Enlarge pane"); err != nil {
-		tab.t.Fatal(err)
 	}
 	tab.tt.Advance(time.Second)
 	tab.tt.Frame()
@@ -169,7 +167,7 @@ func TestFingerScrollsPrograms(t *testing.T) {
 				t.Skip(err)
 			}
 			r.t = t
-			tab := r.open(r.pane(c.name, c.want, c.argv...), c.want)
+			tab := r.open(c.name, r.pane(c.name, c.want, c.argv...), c.want)
 			mode := tab.pane.Term().WheelMode()
 			start := tab.top()
 			for _, way := range []int{1, -1} {

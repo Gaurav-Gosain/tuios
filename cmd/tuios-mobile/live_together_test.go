@@ -86,7 +86,7 @@ func TestLivePicturesLinksAndSelection(t *testing.T) {
 			}
 			id := strings.TrimSpace(l.must("new-window", "-s", liveSession, "--no-focus", "--print-id", "art", "--", "sh", "-c", "cat "+out+"; exec sleep 600"))
 			l.show(id, "art")
-			l.enlarge()
+			l.enlarge("art")
 			check := func(when string) {
 				t.Helper()
 				want := 2

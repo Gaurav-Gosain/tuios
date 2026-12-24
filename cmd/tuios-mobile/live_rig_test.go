@@ -178,7 +178,7 @@ func startLive(t *testing.T, w, h float32, allow ...string) *live {
 			c.stop()
 		}
 	})
-	l.app = phone.New(b, phone.Hooks{Copy: func(s string) { l.copied = s }}, phone.Settings{})
+	l.app = phone.New(b, phone.Hooks{Copy: func(s string) { l.copied = s }}, phone.Settings{KeyBar: phone.KeyBarAlways})
 	l.tt = ui.NewTesterWith(l.app.View, w, h, ui.TesterOptions{Dark: true})
 	l.until("the machine connects", func() bool {
 		ms := b.Snapshot().Machines
