@@ -4,11 +4,12 @@ name: mobile-android
 # tablet against a tuios daemon of the test, drives it with qa/droid and keeps
 # pictures and a clip of each step. A push to the branch mobile-android runs the
 # quick part, a push to mobile-android-full runs the whole walk. The emulator
-# needs KVM, which the Linux runners have.
+# needs KVM, which the Linux runners have. A push to mobile-android-modes tries
+# ways to draw of the emulator, to find one that does not end during a walk.
 on:
   workflow_dispatch:
   push:
-    branches: [mobile-android, mobile-android-full]
+    branches: [mobile-android, mobile-android-full, mobile-android-modes]
 
 permissions:
   contents: read
@@ -22,7 +23,7 @@ env:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/mobile-android' || github.ref == 'refs/heads/mobile-android-full'
+    if: startsWith(github.ref, 'refs/heads/mobile-android')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -61,7 +62,52 @@ jobs:
           path: ${{ runner.temp }}/out
           retention-days: 7
 
+  modes:
+    if: github.ref == 'refs/heads/mobile-android-modes'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [phone, tablet]
+        mode: [swangle, lavapipe, swiftshader-new]
+    env:
+      TUIOS_DEVICE: ${{ matrix.device }}
+      TUIOS_WALK: modes
+      TUIOS_SHOTS: ${{ github.workspace }}/shots
+      QA_GPU: ${{ matrix.mode == 'swiftshader-new' && 'swiftshader' || matrix.mode }}
+      QA_CHANNEL: ${{ matrix.mode == 'swiftshader-new' && '3' || '0' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: mobile-android-build
+          path: build
+      - name: Start the emulator
+        run: cmd/tuios-mobile/qa/droid/emulator.sh "$TUIOS_DEVICE"
+      - name: Change the tabs for a while
+        run: |
+          chmod +x build/tuios build/devhost build/walk
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export TUIOS_APK="$PWD/build/tuios.apk" TUIOS_BIN="$PWD/build/tuios" TUIOS_DEVHOST="$PWD/build/devhost"
+          cd cmd/tuios-mobile/qa/droid
+          "$GITHUB_WORKSPACE/build/walk" -test.v -test.timeout 12m
+      - name: Show the report
+        if: always()
+        run: |
+          mkdir -p "$TUIOS_SHOTS"
+          cp "$RUNNER_TEMP"/emulator*.log "$TUIOS_SHOTS/" || true
+          cat "$TUIOS_SHOTS/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mobile-android-${{ matrix.device }}-${{ matrix.mode }}
+          path: shots
+          retention-days: 7
+
   walk:
+    if: github.ref != 'refs/heads/mobile-android-modes'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 60
