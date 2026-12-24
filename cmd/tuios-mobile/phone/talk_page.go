@@ -256,7 +256,7 @@ func (a *App) talkHead(t *talk) {
 		return s.Px(48)
 	}
 	round := s.Of(s.Width(size), s.Height(size), s.Radius(24), s.Align(s.Center), s.Justify(s.Center))
-	row(s.NoShrink(true), s.Gap(8), s.PaddingLeft(8), s.PaddingRight(margin), s.MinHeight(func() s.Length {
+	row(s.NoShrink(true), s.Gap(4), s.PaddingLeft(8), s.PaddingRight(8), s.MinHeight(func() s.Length {
 		if short() {
 			return s.Px(touch)
 		}

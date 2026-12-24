@@ -96,13 +96,13 @@ func (a *App) helpersRow(t *talk) {
 			}
 			return n > 1
 		}, func() {
-			wellButton("Stop all", func() {
+			tap("Stop all", func() {
 				for _, h := range busy.Peek() {
 					if h.stops {
 						a.stopTalk(&talk{r: h.to})
 					}
 				}
-			})
+			}).Style(s.Align(s.Center), s.Justify(s.Center)).Children(func() { txt("Stop all", fontResult, tone.Text2) })
 		})
 	})
 	column(s.PaddingLeft(stepIndent)).Children(func() {
@@ -147,7 +147,10 @@ func (a *App) helperRow(h helper) {
 // helperUpdates are the messages between the agent and its helpers that came
 // before an answer.
 func (a *App) helperUpdates(t *talk, key string) {
-	ui.DynamicOn(func() int { a.on(); return len(t.mail.byReply[key]) }, func(int) {
+	ui.DynamicOn(func() int { a.on(); return len(t.mail.byReply[key]) }, func(n int) {
+		if n == 0 {
+			return
+		}
 		wrote := map[string]bool{}
 		for i, u := range t.mail.byReply[key] {
 			words, first := said{u.name, "wrote"}, false
@@ -160,6 +163,7 @@ func (a *App) helperUpdates(t *talk, key string) {
 			}
 			a.mailStep(t, "mail-"+key+"-"+itoa(i), words, first, u)
 		}
+		ui.Box().Style(s.Height(8))
 	})
 }
 

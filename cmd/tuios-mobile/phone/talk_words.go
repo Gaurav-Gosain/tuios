@@ -17,42 +17,22 @@ type said struct{ verb, object string }
 
 func (w said) String() string { return strings.TrimSpace(w.verb + " " + w.object) }
 
-var longVerbs = []string{"Searched the web for ", "Searching the web for ", "Search the web for ", "Searched for ", "Searching for ", "Search for ", "Waited for ", "Waiting for ", "Asked you ", "Asking you ", "Started a helper ", "Starting a helper "}
-
-func cutVerb(words string) said {
-	for _, v := range longVerbs {
-		if rest, ok := strings.CutPrefix(words, v); ok {
-			return said{strings.TrimSpace(v), rest}
-		}
-	}
-	verb, object, _ := strings.Cut(words, " ")
-	return said{verb, object}
-}
-
 // stepsSaid are the words of equal steps in a row.
 func stepsSaid(steps []appui.Step, when transcriptview.StepTime) said {
-	st := &steps[0]
-	w := cutVerb(oneLine(transcriptview.StepWords(&st.Entry, when), 240))
-	n := len(steps)
-	switch {
-	case st.Kind == transcriptview.KindThinking || n == 1:
-	case stepAction(st) == transcriptview.ActionRead:
-		w = cutVerb((&appui.Block{Steps: steps}).Summary())
-	default:
-		w.object += ", " + itoa(n) + " times"
+	if verb, object, _ := transcriptview.GroupParts(steps); verb != "" {
+		return said{verb, oneLine(object, 240)}
 	}
-	return w
+	verb, object := transcriptview.StepParts(&steps[0].Entry, when)
+	return said{verb, oneLine(object, 240)}
 }
 
 // stepsResult is what the steps gave, short enough for the end of their line.
 func stepsResult(steps []appui.Step) string {
-	if len(steps) == 1 {
-		return transcriptview.StepResult(&steps[0].Entry, steps[0].Result)
+	if len(steps) > 1 {
+		_, _, result := transcriptview.GroupParts(steps)
+		return result
 	}
-	if steps[0].Diff == nil {
-		return ""
-	}
-	return changedResult(steps)
+	return transcriptview.StepResult(&steps[0].Entry, steps[0].Result)
 }
 
 // changedResult is how many lines the steps added and removed.
@@ -63,19 +43,8 @@ func changedResult(steps []appui.Step) string {
 
 // workSaid are the words of a whole turn.
 func workSaid(w *turnWork, now time.Time) said {
-	sum := (&appui.Block{Steps: w.steps}).Summary()
-	end, verb := w.end, "Worked "
-	if w.works {
-		end, verb = now.UnixMilli(), "Working "
-	}
-	d := transcriptview.Duration(w.start, end)
-	if d == "" {
-		return said{sum, ""}
-	}
-	if w.works {
-		return said{verb + d, plural(len(w.steps), "step", "steps")}
-	}
-	return said{verb + d, strings.ToLower(sum[:1]) + sum[1:]}
+	label, result := transcriptview.TurnParts(&w.turn, now.UnixMilli())
+	return said{label, result}
 }
 
 // firstError is the line that says why a step failed.
@@ -83,12 +52,7 @@ func firstError(st *appui.Step) string {
 	if st.Result == nil {
 		return ""
 	}
-	for l := range strings.Lines(transcriptview.FailureOutput(st.Result.Text)) {
-		if l = strings.TrimSpace(l); l != "" {
-			return oneLine(l, 200)
-		}
-	}
-	return ""
+	return oneLine(transcriptview.FailureLine(st.Result.Text), 200)
 }
 
 // ended says how a command ended: "Exit 1 after 1.2 s".

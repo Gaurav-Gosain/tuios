@@ -39,6 +39,8 @@ type Backend struct {
 	Unread  error
 	Waiting []phone.Queued
 	Asks    dc.Prompt
+	// Messages are the messages between agents.
+	Messages []dc.Message
 	// Panes is what Windows returns, and nil is a pane with an agent and a
 	// shell.
 	Panes []dc.WindowRow
@@ -177,7 +179,7 @@ func (b *Backend) Transcript(m, session, window, after, before string) (appui.Pa
 }
 
 func (b *Backend) Thread(m, session string) ([]dc.Message, error) {
-	return nil, b.note("thread", m, session)
+	return b.Messages, b.note("thread", m, session)
 }
 
 func (b *Backend) Call(m, verb string, params map[string]any, out any) error {

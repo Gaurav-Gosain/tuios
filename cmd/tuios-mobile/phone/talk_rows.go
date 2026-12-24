@@ -80,6 +80,7 @@ type turnWork struct {
 	steps      []appui.Step
 	start, end int64
 	works      bool
+	turn       transcriptview.Turn
 }
 
 type turnShape struct {
@@ -154,6 +155,7 @@ func (m *rowMaker) turn(blocks []appui.Block, last bool) {
 	}
 	fresh := last && (m.works || m.asks)
 	work.works = fresh
+	work.turn.StartAt, work.turn.EndAt, work.turn.Finished = work.start, work.end, !fresh
 	cut := len(pieces)
 	for cut > 0 && pieces[cut-1].row.kind != rowStep && pieces[cut-1].row.kind != rowPicture {
 		cut--
@@ -266,7 +268,8 @@ func (m *rowMaker) pieces(blocks []appui.Block, last bool) ([]piece, *turnWork) 
 			work.steps = append(work.steps, *st)
 		}
 	}
-	fixed := (&appui.Block{Steps: work.steps}).Turn().FixedBy
+	work.turn = (&appui.Block{Steps: work.steps}).Turn()
+	fixed := work.turn.FixedBy
 	var out []piece
 	n := 0
 	for i := range blocks {
@@ -313,26 +316,24 @@ func entryPiece(key string, kind rowKind, e appui.Entry) piece {
 }
 
 // joins reports whether st shows in one line with the steps before it: reads,
-// thoughts, and changes of one file, as long as none of them failed.
+// thoughts, and the same change, search or command again. The shared words
+// decide what can stand in one line.
 func joins(steps []appui.Step, st *appui.Step) bool {
 	was := &steps[len(steps)-1]
-	if was.Status != st.Status || st.Kind != transcriptview.KindThinking && st.Status != transcriptview.StatusOK || was.Kind != st.Kind {
-		return false
-	}
 	if st.Kind == transcriptview.KindThinking {
-		return true
+		return was.Kind == st.Kind
 	}
-	act := stepAction(st)
-	if act != stepAction(was) {
+	switch act := stepAction(st); act {
+	case transcriptview.ActionRead:
+	case transcriptview.ActionEdit, transcriptview.ActionSearch, transcriptview.ActionCommand:
+		if st.Created || stepFile(st) != stepFile(was) {
+			return false
+		}
+	default:
 		return false
 	}
-	switch act {
-	case transcriptview.ActionRead:
-		return true
-	case transcriptview.ActionEdit:
-		return !st.Created && stepFile(st) != "" && stepFile(st) == stepFile(was)
-	}
-	return false
+	verb, _, _ := transcriptview.GroupParts([]appui.Step{*was, *st})
+	return verb != ""
 }
 
 func stepAction(st *appui.Step) transcriptview.Action {

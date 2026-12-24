@@ -35,8 +35,12 @@ func (a *App) turnRow(t *talk, x turn, _ ui.ListRow) {
 		top, bottom = 8, 8
 	case rowProse:
 		top, bottom = 8, 10
-	case rowPlan, rowError, rowStop, rowChanged, rowCompact, rowLimit:
+	case rowPlan, rowStop, rowChanged, rowLimit:
 		top, bottom = 10, 10
+	case rowError:
+		if at := t.at[x.key]; at != nil && !at.fixed {
+			top, bottom = 10, 10
+		}
 	}
 	row(s.Justify(s.Center), s.PaddingX(margin)).Children(func() {
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxWidth(talkWidth), s.Padding(top, 0, bottom, 0)).Children(func() {
@@ -130,7 +134,7 @@ func (a *App) workRow(t *talk, key string, w *turnWork) {
 				}
 				return ""
 			}).Style(s.TextColor(tone.Text3))
-		}).Style(face(fontStep), tabular, s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start), shortLine())
+		}).Style(face(fontStep), tabular, s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start), s.MaxLines(3))
 	})
 }
 
@@ -153,32 +157,22 @@ func (a *App) beforeRow(t *talk, key string, at *talkRow) {
 	})
 }
 
+var stepIcons = map[transcriptview.Action]string{
+	transcriptview.ActionThinking: "brain", transcriptview.ActionEdit: "file-pen", transcriptview.ActionCreate: "file-plus",
+	transcriptview.ActionRead: "file-text", transcriptview.ActionSearch: "search", transcriptview.ActionCommand: "terminal",
+	transcriptview.ActionWeb: "globe", transcriptview.ActionWait: "history", transcriptview.ActionQuestion: "circle-help",
+	transcriptview.ActionHelper: "users", transcriptview.ActionMail: "mail", transcriptview.ActionPicture: "image",
+}
+
 func stepIcon(st *appui.Step) string {
-	if st.Kind == transcriptview.KindThinking {
-		return "brain"
+	name := stepIcons[transcriptview.StepAction(&st.Entry)]
+	switch {
+	case name == "" && len(st.Images) > 0:
+		return "image"
+	case name == "":
+		return "ellipsis"
 	}
-	switch stepAction(st) {
-	case transcriptview.ActionEdit:
-		if st.Created {
-			return "file-plus"
-		}
-		return "file-pen"
-	case transcriptview.ActionRead:
-		return "file-text"
-	case transcriptview.ActionSearch:
-		return "search"
-	case transcriptview.ActionCommand:
-		return "terminal"
-	case transcriptview.ActionWeb:
-		return "globe"
-	case transcriptview.ActionWait:
-		return "history"
-	case transcriptview.ActionQuestion:
-		return "circle-help"
-	case transcriptview.ActionHelper:
-		return "users"
-	}
-	return "ellipsis"
+	return name
 }
 
 // stepFace is how a step looks when it is closed.
@@ -188,7 +182,9 @@ type stepFace struct {
 	// why is the first error line of a failure that still stands.
 	why string
 	// under is what the person chose.
-	under           string
+	under string
+	// when is the time of a question.
+	when            int64
 	sign, resultClr s.Color
 }
 
@@ -224,6 +220,9 @@ func faceOfStep(x turn, at *talkRow) stepFace {
 	}
 	if stepAction(st) == transcriptview.ActionQuestion && st.Status == transcriptview.StatusOK && f.result != "" {
 		f.under, f.result = f.result, ""
+		if st.At > 0 {
+			f.when = st.At
+		}
 	}
 	return f
 }
@@ -257,7 +256,7 @@ func saidText(w said, strong bool) ui.Element {
 	return ui.RichText(func() {
 		ui.Text(w.verb).Style(s.TextColor(verb), s.FontWeight(light))
 		if w.object != "" {
-			ui.Text(" " + w.object).Style(s.TextColor(tone.Text), s.FontWeight(heavy))
+			ui.Text(" "+w.object).Style(s.TextColor(tone.Text), s.FontWeight(heavy))
 		}
 	}).Style(face(fontStep), s.TextAlign(s.Start), shortLine())
 }
@@ -295,7 +294,7 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow) {
 	case can:
 		if t.live == key {
 			t.live = ""
-			a.settle(&at.steps[len(at.steps)-1], cutVerb(""))
+			a.settle(&at.steps[len(at.steps)-1], said{})
 		}
 		ui.Show(open, func() { a.stepWell(t, key, at) })
 	}
@@ -319,6 +318,8 @@ func (a *App) stepLine(x turn, at *talkRow, f stepFace, open func() bool) {
 		switch {
 		case x.runs && since > 0:
 			txt(func() string { a.clock.Get(); return Age(a.now(), since, true) }, fontResult, tone.Text3).Style(s.NoShrink(true), s.NoWrap(true), tabular, s.TextAlign(s.Start))
+		case f.when > 0:
+			txt(func() string { a.clock.Get(); return clockOf(a.now(), f.when) }, fontResult, tone.Text3).Style(s.NoShrink(true), tabular)
 		case f.result != "":
 			resultText(f.result, f.resultClr).Style(s.NoShrink(true), s.TextAlign(s.Start))
 		}
@@ -329,7 +330,14 @@ func (a *App) stepLine(x turn, at *talkRow, f stepFace, open func() bool) {
 			})
 		}
 		if f.under != "" {
-			line(f.under, fontStep, tone.Text).Style(s.TextAlign(s.Start))
+			ui.RichText(func() {
+				chose, what := "", f.under
+				if rest, ok := strings.CutPrefix(f.under, "You chose "); ok {
+					chose, what = "You chose ", rest
+				}
+				ui.Text(chose).Style(s.TextColor(tone.Text2))
+				ui.Text(what).Style(s.TextColor(tone.Text), s.FontWeight(500))
+			}).Style(face(fontStep), s.TextAlign(s.Start), shortLine())
 		}
 	})
 }

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"log"
+	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -52,7 +54,37 @@ func talkShots() []shot {
 			{ID: "q2", Preview: "Then look at the refund path. It has the same bug, and the test for it does not run on CI because of the build tag.", State: "waiting"},
 		}
 	}
+	kinds := func(entries func() []appui.Entry, state string, more ...func(b *phonetest.Backend)) func(*phone.App, *phonetest.Backend) {
+		return talkOf(2, append(more, func(b *phonetest.Backend) {
+			b.Talks["w4"] = appui.Page{Entries: entries(), Cursor: "c1"}
+			m := &b.Machines[0]
+			m.State.Agents[2].State = state
+			m.State.Items = nil
+			m.State.Inbox = appui.BuildInbox(m.State.Agents, nil)
+		})...)
+	}
+	device := func(h *phone.Hooks) {
+		h.Pick = func(int) ([][]byte, error) { return nil, nil }
+		h.Dictate = func() (string, error) { return "", nil }
+	}
+	near := func(b *phonetest.Backend) {
+		used := 82
+		b.Machines[0].State.Agents[2].Context = &dc.AgentContext{Percent: &used}
+		b.AddHelpers()
+	}
+	top := func(tt *ui.Tester) { tt.Scroll(ui.Point{X: 250, Y: 450}, 0, -5000) }
 	return []shot{
+		{name: "talk-now", hooks: device, prep: kinds(phonetest.NowTalk, dc.AgentWorking), act: loaded()},
+		{name: "talk-now-full", hooks: device, prep: kinds(phonetest.NowTalk, dc.AgentWorking), act: loaded(startsWith("Ran the tests, "), func(tt *ui.Tester) {
+			tt.Scroll(ui.Point{X: 700, Y: 600}, 0, 260)
+			tt.Scroll(ui.Point{X: 250, Y: 600}, 0, 260)
+		}, click("All output"))},
+		{name: "talk-answer", hooks: device, prep: kinds(phonetest.DoneTalk, "done"), act: loaded()},
+		{name: "talk-kinds", hooks: device, prep: kinds(phonetest.DoneTalk, "done"), act: loaded(top, startsWith("Worked"), top)},
+		{name: "talk-open", hooks: device, prep: kinds(phonetest.OpenTalk, "done"), act: loaded(top, startsWith("Changed pay.go"), startsWith("Ran go build ./payments, Failed"), startsWith("Searched for NewInvoice"), top)},
+		{name: "talk-review", hooks: device, prep: kinds(phonetest.DoneTalk, "done"), act: loaded(startsWith("Review "))},
+		{name: "talk-other", hooks: device, prep: kinds(phonetest.OtherTalk, dc.AgentWorking, near), act: loaded()},
+		{name: "talk-limit", hooks: device, prep: kinds(phonetest.LimitTalk, dc.AgentErrored), act: loaded(click("Open the conversation"))},
 		{name: "talk-work", prep: talkOf(2), act: loaded()},
 		{name: "talk-work-plan", prep: talkOf(2), act: loaded(click("Plan, 3 of 4, Move payments to their own package"))},
 		{name: "talk-work-typed", prep: talkOf(2), act: loaded(typed("Add a message", "Keep the old name as an alias, and say so in the changelog. Do not touch the API of the payments package before I looked at it."))},
@@ -60,7 +92,7 @@ func talkShots() []shot {
 		{name: "talk-menu", prep: talkOf(2), act: loaded(click("Conversation menu"))},
 		{name: "talk-asks", prep: talkOf(0), act: loaded()},
 		{name: "talk-done", prep: talkOf(3), act: loaded()},
-		{name: "talk-done-open", prep: talkOf(3), act: loaded(click("Changed token.go, +6 -1"))},
+		{name: "talk-done-open", prep: talkOf(3), act: loaded(startsWith("Worked"), startsWith("Changed token.go"))},
 		{name: "talk-long", prep: talkOf(2, many), act: loaded(func(tt *ui.Tester) { tt.Scroll(ui.Point{X: 220, Y: 400}, 0, -900) })},
 		{name: "talk-none", prep: talkOf(4), act: loaded()},
 		{name: "talk-no-file", prep: talkOf(4, func(b *phonetest.Backend) { b.Unread = phonetest.NoTranscript() }), act: loaded()},
@@ -71,6 +103,19 @@ func talkShots() []shot {
 			lose = func() { b.Machines[0].Status = dc.TransportStatus{State: dc.TransportDown}; a.Redraw() }
 		}, act: loaded(func(*ui.Tester) { lose() }, typed("Add a message", "Stop after the tests, I want to look at it first."), click("Send"))},
 		{name: "talk-long-names", prep: talkOf(2, long), act: loaded()},
+	}
+}
+
+// startsWith touches the first part whose name starts with name.
+func startsWith(name string) func(*ui.Tester) {
+	return func(tt *ui.Tester) {
+		for _, x := range tt.Texts() {
+			if strings.HasPrefix(x, name) {
+				click(x)(tt)
+				return
+			}
+		}
+		log.Printf("nothing starts with %q: %q", name, tt.Texts())
 	}
 }
 

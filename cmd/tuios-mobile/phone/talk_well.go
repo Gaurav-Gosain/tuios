@@ -83,18 +83,21 @@ var errorLine = regexp.MustCompile(`^\s*(--- FAIL|FAIL|error|Error|panic:|E  |[^
 // outputLine is a line of what a command wrote, with what passed in green and,
 // after a failure, what went wrong in red.
 func outputLine(l string, failed bool) {
+	outputText(l, failed).Style(s.NoWrap(true), s.PaddingX(16), s.MinHeight(fontCode.Line))
+}
+
+func outputText(l string, failed bool) ui.Element {
 	word, rest, _ := strings.Cut(l, " ")
 	switch {
 	case failed && errorLine.MatchString(l):
-		codeLine(l, tone.Err)
+		return mono(l, fontCode, tone.Err)
 	case word == "ok" || word == "PASS":
-		ui.RichText(func() {
+		return ui.RichText(func() {
 			ui.Text(word).Style(s.TextColor(tone.Ok))
 			ui.Text(" " + rest)
-		}).Style(monoFace(fontCode), s.TextColor(tone.Text2), s.NoWrap(true), s.PaddingX(16))
-	default:
-		codeLine(l, tone.Text2)
+		}).Style(monoFace(fontCode), s.TextColor(tone.Text2))
 	}
+	return mono(l, fontCode, tone.Text2)
 }
 
 // stepWell is an open step.

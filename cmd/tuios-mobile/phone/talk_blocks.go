@@ -62,11 +62,11 @@ func (a *App) prose(text string) *markdown.ViewElement {
 				Code: tone.Text, CodeBackground: tone.Fill2, CodeSize: 0.78, InlineCodeSize: 0.875,
 				BlockSpacing: 0.75, ItemSpacing: 0.375, ListIndent: 1.5,
 				Headings: [6]markdown.HeadingStyle{
-					{Size: 1.295, Weight: 600, Top: 0.8, Bottom: 0.35}, {Size: 1.125, Weight: 600, Top: 1, Bottom: 0.5}, small, small, small, small,
+					{Size: 1.295, Weight: 600, Top: 0.8, Bottom: 0.35}, small, small, small, small, small,
 				},
 				QuoteBar: tone.Line2, QuoteText: tone.Text2, Rule: tone.Line2,
 				CodeBlockBackground: tone.Well, CodeBlockRadius: 14,
-				TableBorder: tone.Line2, TableHeader: tone.Fill, Checkbox: tone.Accent,
+				TableBorder: s.Transparent, TableHeader: s.Transparent, Checkbox: tone.Accent,
 			},
 			CodeBlock: a.codeBlock,
 			Menu: func(m *ui.Menu, selection string) {

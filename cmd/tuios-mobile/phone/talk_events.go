@@ -47,14 +47,16 @@ func (a *App) pastError(t *talk, key string, e appui.Entry) {
 		}, func() {})
 	})
 	ui.Show(open, func() {
-		panel(func() { txt(transcriptview.EventWords(&e), font.Line, tone.Text2).Selectable().Style(s.Padding(14, 16)) })
+		panel(func() {
+			txt(transcriptview.EventWords(&e), font.Line, tone.Text2).Selectable().Style(s.Padding(14, 16))
+		})
 	})
 }
 
 // limitRow says that the agent came to the limit of its plan, and when it can go
 // on.
 func (a *App) limitRow(t *talk, e appui.Entry) {
-	column(raisedStyle, s.Radius(24), s.Padding(18), s.Gap(6)).Children(func() {
+	column(raisedStyle, s.Radius(24), s.Padding(20), s.MarginX(-6), s.Gap(6)).Children(func() {
 		row(s.Gap(10)).Children(func() {
 			Icon("gauge", 20, tone.Err)
 			txt("Stopped", font.Section, tone.Err)

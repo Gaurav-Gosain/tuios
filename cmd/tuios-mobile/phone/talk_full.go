@@ -82,11 +82,7 @@ func (a *App) stepFull(t *talk, key string, leave func()) {
 			if stepAction(st) == transcriptview.ActionCommand {
 				copied = strings.TrimSpace(st.ExactCommand() + "\n" + all)
 			}
-			result := f.result
-			if e := ended(st); e != "" && !strings.Contains(strings.ToLower(result), strings.ToLower(e)) {
-				result = strings.TrimPrefix(result+", "+e, ", ")
-			}
-			a.fullHead(f.words.String(), result, clr, copied, leave)
+			a.fullHead(f.words.String(), f.result, clr, copied, leave)
 			a.outputFull(t, st, all, from)
 		}
 	})
@@ -184,14 +180,10 @@ func (a *App) outputFull(t *talk, st *appui.Step, all, from string) {
 
 // fullLine is a line of output that wraps, so that all of it can be read.
 func fullLine(l string, failed bool) {
-	clr := tone.Text2
-	if failed && errorLine.MatchString(l) {
-		clr = tone.Err
-	}
 	if l == "" {
 		l = " "
 	}
-	mono(l, fontCode, clr).Style(s.PaddingX(margin))
+	outputText(l, failed).Style(s.PaddingX(margin))
 }
 
 // askAbout puts the lines that the person chose over the message box, or the
