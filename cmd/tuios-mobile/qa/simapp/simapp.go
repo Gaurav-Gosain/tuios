@@ -42,6 +42,7 @@ type App struct {
 	stop   func()
 	robot  string
 	asked  int
+	told   bool
 }
 
 // Node is an element on the screen, as assistive technology reads it.
@@ -363,6 +364,20 @@ func (a *App) Press(label string) {
 	a.act("press", label, nil)
 }
 
+// PressLike presses the element with a label that starts with prefix, for a
+// label that changes with the time or the work.
+func (a *App) PressLike(prefix string) {
+	a.t.Helper()
+	var err error
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+		n := a.Find("a button "+strconv.Quote(prefix), 30*time.Second, func(n Node) bool { return strings.HasPrefix(n.Label, prefix) && slices.Contains(n.Actions, "press") })
+		if err = a.call("act", map[string]any{"id": n.ID, "action": "press"}, nil); err == nil {
+			return
+		}
+	}
+	a.t.Fatalf("press %q: %v", prefix, err)
+}
+
 // Fill replaces the text of the field with the label.
 func (a *App) Fill(label, text string) {
 	a.t.Helper()
@@ -450,9 +465,10 @@ func (a *App) shot(name string) error {
 }
 
 func (a *App) failed() {
-	if !a.t.Failed() {
+	if !a.t.Failed() || a.told {
 		return
 	}
+	a.told = true
 	if err := a.shot("failed-" + strings.ReplaceAll(a.t.Name(), "/", "-")); err != nil {
 		a.t.Logf("no picture of the failure: %v", err)
 	}
