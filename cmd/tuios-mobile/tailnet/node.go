@@ -349,11 +349,16 @@ func (n *Node) launch() (*running, error) {
 	run := &running{srv: srv, lc: lc}
 	run.ctx, run.cancel = context.WithCancel(context.Background())
 	if _, err := lc.EditPrefs(run.ctx, &ipn.MaskedPrefs{Prefs: ipn.Prefs{ShieldsUp: true}, ShieldsUpSet: true}); err != nil {
-		run.cancel()
-		_ = srv.Close()
-		return nil, err
+		return nil, errors.Join(err, run.close())
 	}
 	return run, nil
+}
+
+func (r *running) close() error {
+	err := r.lc.DisconnectControl(context.Background())
+	r.cancel()
+	_ = r.srv.Close()
+	return err
 }
 
 func (n *Node) stop(phase Phase) {
@@ -362,8 +367,14 @@ func (n *Node) stop(phase Phase) {
 	n.run = nil
 	n.mu.Unlock()
 	if run != nil {
-		run.cancel()
-		_ = run.srv.Close()
+		if err := run.close(); err != nil {
+			n.cfg.Logf("tailnet: the node did not stop cleanly: %v", err)
+		}
+	}
+	if n.store != nil {
+		if err := n.store.flush(); err != nil {
+			n.cfg.Logf("tailnet: the sign-in is not saved: %v", err)
+		}
 	}
 	n.set(func(st *Status) {
 		if phase == Off {
@@ -422,7 +433,7 @@ func (n *Node) state(run *running, s ipn.State) {
 		store := n.store
 		n.mu.Unlock()
 		if first && store != nil {
-			if err := store.WriteState(joinedKey, []byte("yes")); err != nil {
+			if err := errors.Join(store.WriteState(joinedKey, []byte("yes")), store.flush()); err != nil {
 				n.cfg.Logf("tailnet: save the sign-in: %v", err)
 			}
 		}

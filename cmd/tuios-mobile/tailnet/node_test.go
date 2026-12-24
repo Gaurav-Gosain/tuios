@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http/httptest"
@@ -153,6 +155,66 @@ func TestTheSignInEnds(t *testing.T) {
 	}
 }
 
+// TestASlowDisk: Tailscale writes its state under its main lock, and ends the
+// process when that lock is held for 30 s. So a write does not wait for the
+// disk, and flush does.
+func TestASlowDisk(t *testing.T) {
+	dir, key := t.TempDir(), bytes.Repeat([]byte{7}, keySize)
+	s, err := openStore(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 200 {
+		if err := s.WriteState("a", fmt.Append(nil, i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.flush(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := openStore(dir, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := again.ReadState("a"); string(got) != "199" {
+		t.Errorf("the disk has %q, want the last write", got)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.WriteState("a", []byte("lost"))
+	if s.flush() == nil {
+		t.Error("flush hides that the state is not on the disk")
+	}
+}
+
+// TestSleepWhileItWakes: a node that is put to sleep at any moment of its
+// start stops cleanly, and the next wake brings it back. The control connection
+// must end before the node closes: Tailscale panics on a network map that it
+// still applies when its sockets close.
+func TestSleepWhileItWakes(t *testing.T) {
+	c := tailtest.Control(t)
+	for i := range 3 {
+		tailtest.Computer(t, c, fmt.Sprintf("box%d", i))
+	}
+	n := device(t, c, filepath.Join(t.TempDir(), "tailnet"))
+	n.cfg.Logf = func(format string, args ...any) {
+		if strings.Contains(format, "did not stop cleanly") {
+			t.Errorf(format, args...)
+		}
+	}
+	if err := n.SignIn(); err != nil {
+		t.Fatal(err)
+	}
+	until(t, n, "signed in", on)
+	for i := range 60 {
+		n.Sleep()
+		n.Wake()
+		time.Sleep(time.Duration(i%30) * 4 * time.Millisecond)
+	}
+	until(t, n, "awake at the end", on)
+}
+
 // TestAnotherKeyAsksForANewSignIn: a state file that the key does not open,
 // such as one from a backup of another device, is no sign-in.
 func TestAnotherKeyAsksForANewSignIn(t *testing.T) {
@@ -161,7 +223,7 @@ func TestAnotherKeyAsksForANewSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.WriteState(joinedKey, []byte("yes")); err != nil {
+	if err := errors.Join(s.WriteState(joinedKey, []byte("yes")), s.flush()); err != nil {
 		t.Fatal(err)
 	}
 	for key, want := range map[byte]Phase{1: Asleep, 2: Off} {

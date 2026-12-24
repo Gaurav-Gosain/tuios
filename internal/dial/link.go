@@ -125,15 +125,11 @@ func (w *way) last() (addr string, in bool, err error) {
 	return addr, in, w.err
 }
 
-// Addr is the address of the last connection, or "" when the last attempt
-// failed.
 func (t *hostLink) Addr() string {
 	addr, _, _ := t.way.last()
 	return addr
 }
 
-// Inside reports whether the last connection went through the tailnet inside
-// the app.
 func (t *hostLink) Inside() bool {
 	_, in, _ := t.way.last()
 	return in

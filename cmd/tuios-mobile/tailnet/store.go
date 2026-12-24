@@ -32,6 +32,9 @@ type sealed struct {
 
 	mu    sync.Mutex
 	state map[ipn.StateKey][]byte
+	dirty bool
+	saved chan struct{}
+	err   error
 }
 
 func openStore(dir string, key []byte) (*sealed, error) {
@@ -81,17 +84,47 @@ func (s *sealed) ReadState(id ipn.StateKey) ([]byte, error) {
 func (s *sealed) WriteState(id ipn.StateKey, v []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := maps.Clone(s.state)
+	if old, ok := s.state[id]; ok == (v != nil) && bytes.Equal(old, v) {
+		return nil
+	}
 	if v == nil {
-		delete(next, id)
+		delete(s.state, id)
 	} else {
-		next[id] = bytes.Clone(v)
+		s.state[id] = bytes.Clone(v)
 	}
-	if err := s.save(next); err != nil {
-		return err
+	s.dirty = true
+	if s.saved == nil {
+		s.saved = make(chan struct{})
+		go s.saveAll(s.saved)
 	}
-	s.state = next
 	return nil
+}
+
+func (s *sealed) saveAll(saved chan struct{}) {
+	defer close(saved)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for s.dirty {
+		s.dirty = false
+		state := maps.Clone(s.state)
+		s.mu.Unlock()
+		err := s.save(state)
+		s.mu.Lock()
+		s.err = err
+	}
+	s.saved = nil
+}
+
+func (s *sealed) flush() error {
+	s.mu.Lock()
+	saved := s.saved
+	s.mu.Unlock()
+	if saved != nil {
+		<-saved
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err
 }
 
 func (s *sealed) save(state map[ipn.StateKey][]byte) error {
