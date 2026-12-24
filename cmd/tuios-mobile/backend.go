@@ -886,6 +886,12 @@ func (b *backend) Hold(on bool) {
 	b.pauseT = time.AfterFunc(pauseAfter, b.pause)
 }
 
+func (b *backend) held() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.hold
+}
+
 func (b *backend) isQuiet() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()

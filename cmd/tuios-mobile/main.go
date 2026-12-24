@@ -253,7 +253,7 @@ func start(shared *incoming) {
 		go func() { app.OpenFollowed(follow.opens()) }()
 	}
 	if runtime.GOOS == "ios" {
-		follow.hold = holdOnIOS(b.Hold)
+		follow.early = true
 		livecard.OnHide(func() { note.live(true) })
 	}
 	mygo.App.OnOpenURL(func(url string) {
@@ -270,8 +270,13 @@ func start(shared *incoming) {
 		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
 		go push.sync()
 	}
+	awake := func(bool) {}
+	if runtime.GOOS == "ios" {
+		awake = stayAwake(b.held)
+	}
 	leave := func(away bool) func() {
 		return func() {
+			awake(away)
 			b.SetAway(away)
 			app.SetAway(away)
 			go follow.setAway(away)
@@ -313,17 +318,30 @@ func start(shared *incoming) {
 	once.Do(func() { log.Printf("first window after %d ms", time.Since(started).Milliseconds()) })
 }
 
-func holdOnIOS(link func(bool)) func(bool) {
+func stayAwake(held func() bool) func(on bool) {
 	var release func()
+	var rest *time.Timer
+	sleep := func() {
+		if release != nil {
+			release()
+			release = nil
+			rest.Stop()
+			log.Printf("awake: off")
+		}
+	}
 	return func(on bool) {
-		link(on)
-		mygo.RunOnMain(func() {
-			if release != nil {
-				release()
-				release = nil
-			}
-			if on {
-				release = mygo.Power.KeepRunning("Agents at work")
+		if !on {
+			sleep()
+			return
+		}
+		if release != nil {
+			return
+		}
+		release = mygo.Power.KeepRunning("Agents at work")
+		log.Printf("awake: on")
+		rest = time.AfterFunc(pauseAfter+2*time.Second, func() {
+			if !held() {
+				mygo.RunOnMain(sleep)
 			}
 		})
 	}
