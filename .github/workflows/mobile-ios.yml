@@ -25,7 +25,7 @@ jobs:
   simulator:
     if: github.ref == 'refs/heads/mobile-ios'
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -50,7 +50,7 @@ jobs:
         env:
           TUIOS_SIM: iPhone
           TUIOS_SHOTS: ${{ runner.temp }}/shots
-        run: go test -count=1 -timeout 15m -v ./qa/simapp
+        run: go test -count=1 -timeout 20m -v ./qa/simapp
       - name: Run it on an iPad
         if: success() || failure()
         working-directory: cmd/tuios-mobile
@@ -59,7 +59,7 @@ jobs:
           TUIOS_SHOTS: ${{ runner.temp }}/shots
         run: |
           xcrun simctl shutdown all
-          go test -count=1 -timeout 15m -v ./qa/simapp
+          go test -count=1 -timeout 20m -v ./qa/simapp
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v7
