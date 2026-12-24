@@ -375,7 +375,8 @@ func (f *leadFixture) replaceProgram(window string) {
 		f.t.Fatal(err)
 	}
 	w, _ := f.d.windowOf(window)
-	old := f.sess.frontProgram(w)
+	front := f.sess.frontProgram(w)
+	old := harnessProc{pid: front.pid, start: front.start, timed: front.timed}
 	if _, err := pty.Write([]byte("\x03")); err != nil {
 		f.t.Fatal(err)
 	}
