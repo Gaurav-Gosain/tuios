@@ -84,7 +84,7 @@ func (m *OS) selectionStyle(s *config.Settings) lipgloss.Style {
 }
 
 func linkHoverStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(theme.LinkHover()).Underline(true)
+	return foregroundStyle(theme.LinkHover()).Underline(true)
 }
 
 func isBlankRender(s string) bool {

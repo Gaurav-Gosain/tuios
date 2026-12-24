@@ -72,12 +72,12 @@ func (m *OS) effectRow(name string, selected bool, bg color.Color, pal chromekit
 	}
 
 	label := overlay.Truncate(name, max(width-2-timingW-kitColumnGap, 1))
-	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
-		overlay.Style(bg).Foreground(nameColor).Bold(selected).Render(label)
+	left := overlay.BoldText(bg, pal.Accent, true, marker) +
+		overlay.BoldText(bg, nameColor, selected, label)
 
-	right := overlay.Style(bg).Foreground(timingColor).Render(timing)
+	right := overlay.Text(bg, timingColor, timing)
 	gap := max(width-lipgloss.Width(left)-timingW, kitColumnGap)
-	return pal.Mark(left+overlay.Style(bg).Render(strings.Repeat(" ", gap))+right, st)
+	return pal.Mark(left+overlay.PlainText(bg, strings.Repeat(" ", gap))+right, st)
 }
 
 func effectOpeningWord(band effectOpeningBand) string {
@@ -120,9 +120,9 @@ func (m *OS) effectPickerDetail(items []string, pal chromekit.Palette, width int
 	description, status := m.effectDetailText(name)
 	lines := describeLines(description, "", width, effectPickerDetailRows, pal)
 
-	style := overlay.Style(bg).Foreground(pal.FgMute).Italic(true)
+	style := overlay.ColorStyle(bg, pal.FgMute).Italic(true)
 	if m.effectPreview.resized || effectOpeningBandOf(name, &m.Settings) == effectOpeningLong {
-		style = overlay.Style(bg).Foreground(pal.Warning)
+		style = overlay.ColorStyle(bg, pal.Warning)
 	}
 	return append(lines, style.Render(overlay.Truncate(status, max(width, 1))))
 }
@@ -155,7 +155,7 @@ func (m *OS) effectDetailText(name string) (description, status string) {
 func blankLines(bg color.Color, n int) []string {
 	out := make([]string, n)
 	for i := range out {
-		out[i] = overlay.Style(bg).Render(" ")
+		out[i] = overlay.PlainText(bg, " ")
 	}
 	return out
 }

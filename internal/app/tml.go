@@ -653,7 +653,7 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 		if tmlQuestionFits(len(m.tmlQuestion(*v.confirm, cw)), ch) {
 			confirmText = tmlConfirmText(m.tmlQuestion(*v.confirm, cw), ground)
 		} else {
-			ask := lipgloss.NewStyle().Foreground(theme.UI().Warning).Bold(true)
+			ask := foregroundStyle(theme.UI().Warning).Bold(true)
 			if ground != nil {
 				ask = ask.Background(ground)
 			}
@@ -717,7 +717,7 @@ func tmlWaitingFrame(w, h int) string {
 		line = line[:w]
 	}
 	var b strings.Builder
-	b.WriteString(lipgloss.NewStyle().Foreground(theme.UI().FgDim).Render(line))
+	b.WriteString(coloredText(theme.UI().FgDim, line))
 	for range h - 1 {
 		b.WriteByte('\n')
 	}

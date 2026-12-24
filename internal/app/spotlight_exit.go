@@ -45,7 +45,7 @@ func (m *OS) spotlightChip() string {
 	label := overlay.Badge(spotlightChipLabel, ui.Warning, pal.Panel, pal)
 	hint := []overlay.Hint{m.spotlightOffHint()}
 	strip, _ := overlay.FitHintStrip(hint, overlay.HintStripWidth(hint), pal.Panel, pal)
-	pad := overlay.Style(pal.Panel).Render(" ")
+	pad := overlay.PlainText(pal.Panel, " ")
 	return " " + label + pad + strip + pad
 }
 

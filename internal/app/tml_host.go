@@ -115,9 +115,9 @@ func (m *OS) renderTMLHostTooOld(window *terminal.Window, dim int) string {
 		text  string
 		style lipgloss.Style
 	}{
-		{"tuios on " + host + " is too old to send this surface here.", lipgloss.NewStyle().Foreground(pal.Warning).Bold(true)},
-		{"Update it with 'tuios hosts sync " + host + "', then restart its daemon.", lipgloss.NewStyle().Foreground(pal.Fg)},
-		{"Press q to close the surface.", lipgloss.NewStyle().Foreground(pal.FgDim)},
+		{"tuios on " + host + " is too old to send this surface here.", foregroundStyle(pal.Warning).Bold(true)},
+		{"Update it with 'tuios hosts sync " + host + "', then restart its daemon.", foregroundStyle(pal.Fg)},
+		{"Press q to close the surface.", foregroundStyle(pal.FgDim)},
 	}
 	var lines []string
 	for _, p := range parts {

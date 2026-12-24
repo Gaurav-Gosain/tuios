@@ -1005,22 +1005,22 @@ func helpBindingRow(b HelpBinding, keyColW int, showCategoryTag bool, pal chrome
 		text = helpKeysText(keys)
 	}
 	text = overlay.Truncate(text, keyColW)
-	key := overlay.Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).
-		Render(chromekit.Fill(text, keyColW, bg))
+	key := overlay.BoldText(bg, chromekit.Readable(pal.AccentBright, bg), true,
+		chromekit.Fill(text, keyColW, bg))
 
 	tag := ""
 	tagW := 0
 	if showCategoryTag && b.Category != "" {
 		label := helpTabLabel(b.Category)
-		tag = overlay.Style(bg).Foreground(chromekit.Structure(bg)).Render(label)
+		tag = overlay.Text(bg, chromekit.Structure(bg), label)
 		tagW = lipgloss.Width(label) + kitColumnGap
 	}
 
 	desc := overlay.Truncate(b.Description, max(width-keyColW-kitColumnGap-tagW, 1))
-	line := key + overlay.Style(bg).Render(strings.Repeat(" ", kitColumnGap)) + overlay.Style(bg).Foreground(pal.Fg).Render(desc)
+	line := key + overlay.PlainText(bg, strings.Repeat(" ", kitColumnGap)) + overlay.Text(bg, pal.Fg, desc)
 	if tag != "" {
 		if gap := width - lipgloss.Width(line) - lipgloss.Width(tag); gap >= kitColumnGap {
-			line += overlay.Style(bg).Render(strings.Repeat(" ", gap)) + tag
+			line += overlay.PlainText(bg, strings.Repeat(" ", gap)) + tag
 		}
 	}
 	return line

@@ -554,7 +554,7 @@ func waitingText(text []string, note string, width int, pal chromekit.Palette) [
 
 func fieldCaret(pal chromekit.Palette) string {
 	if pal.Wait {
-		return overlay.Style(pal.Canvas).Render(" ")
+		return overlay.PlainText(pal.Canvas, " ")
 	}
 	return overlay.Cursor(" ", pal.Canvas, pal.Fg)
 }

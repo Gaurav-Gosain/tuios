@@ -255,11 +255,11 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 			empty = ""
 		}
 		return chromekit.Fill(
-			overlay.Style(bg).Render(" ")+
-				overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.FieldSigil())+
-				overlay.Style(bg).Foreground(pal.Fg).Render(typed)+
+			overlay.PlainText(bg, " ")+
+				overlay.BoldText(bg, pal.AccentBright, true, chromekit.FieldSigil())+
+				overlay.Text(bg, pal.Fg, typed)+
 				fieldCaret(pal)+
-				overlay.Style(bg).Foreground(pal.FgMute).Render(overlay.Truncate(empty, max(width-5, 1))), width, bg)
+				overlay.Text(bg, pal.FgMute, overlay.Truncate(empty, max(width-5, 1))), width, bg)
 	}
 	note, ink := "Not now leaves it off. You can answer later with tuios plugins approve.", pal.FgMute
 	switch {

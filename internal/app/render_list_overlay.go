@@ -247,23 +247,23 @@ func listRowMarker(selected bool) string {
 }
 
 func listRowSpans(width int, marker, left, right string, bg color.Color, pal chromekit.Palette) string {
-	m := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker)
-	ell := overlay.Style(bg).Foreground(pal.FgMute).Render(chromekit.Ellipsis())
+	m := overlay.BoldText(bg, pal.Accent, true, marker)
+	ell := overlay.Text(bg, pal.FgMute, chromekit.Ellipsis())
 	avail := width - lipgloss.Width(m) - lipgloss.Width(right) - kitColumnGap
 	if lipgloss.Width(left) > avail {
 		left = ansi.Truncate(left, max(avail-lipgloss.Width(ell), 0), "") + ell
 	}
 	gap := max(width-lipgloss.Width(m)-lipgloss.Width(left)-lipgloss.Width(right), kitColumnGap)
-	return m + left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + right
+	return m + left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + right
 }
 
 func listRowLine(width int, marker, label, trailing string, labelColor, trailingColor color.Color, bold bool, bg color.Color, pal chromekit.Palette) string {
-	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
-		overlay.Style(bg).Foreground(labelColor).Bold(bold).Render(label)
+	left := overlay.BoldText(bg, pal.Accent, true, marker) +
+		overlay.BoldText(bg, labelColor, bold, label)
 	trail := ""
 	if trailing != "" {
-		trail = overlay.Style(bg).Foreground(trailingColor).Render(trailing)
+		trail = overlay.Text(bg, trailingColor, trailing)
 	}
 	gap := max(width-lipgloss.Width(left)-lipgloss.Width(trail), kitColumnGap)
-	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + trail
+	return left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + trail
 }

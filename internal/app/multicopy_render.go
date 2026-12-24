@@ -98,18 +98,18 @@ func (m *OS) multiCopySaveLayer() *lipgloss.Layer {
 	var info string
 	switch full, err := m.MultiCopySaveResolved(); {
 	case mc.Save.Err != "":
-		info = overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).
-			Render(overlay.Truncate(mc.Save.Err, width-2))
+		info = overlay.BoldText(bg, pal.AccentBright, true,
+			overlay.Truncate(mc.Save.Err, width-2))
 	case err == nil:
-		info = overlay.Style(bg).Foreground(pal.FgMute).
-			Render(overlay.Truncate("File: "+full, width-2))
+		info = overlay.Text(bg, pal.FgMute,
+			overlay.Truncate("File: "+full, width-2))
 	}
 	room := width - 2 - len("Save to: ")
 	before, at, after := mc.Save.Path.Parts()
-	input := overlay.Style(bg).Foreground(pal.FgMute).Render("Save to: ") +
+	input := overlay.Text(bg, pal.FgMute, "Save to: ") +
 		overlay.FieldLine(before, at, after, max(room, 1), bg, pal.Fg)
 
-	pad := overlay.Style(bg).Render(" ")
+	pad := overlay.PlainText(bg, " ")
 	body := pad + input + pad
 	y := fw.Y + fw.Height - off - 1
 	if info != "" {

@@ -363,9 +363,9 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 			if i > 0 {
 				label = ""
 			}
-			details = append(details, chromekit.Fill(overlay.Style(bg).Render(" ")+
-				overlay.Style(bg).Foreground(pal.FgMute).Render(label+strings.Repeat(" ", max(accessLabelWidth-lipgloss.Width(label), 0)))+
-				overlay.Style(bg).Foreground(pal.Fg).Render(l), width, bg))
+			details = append(details, chromekit.Fill(overlay.PlainText(bg, " ")+
+				overlay.Text(bg, pal.FgMute, label+strings.Repeat(" ", max(accessLabelWidth-lipgloss.Width(label), 0)))+
+				overlay.Text(bg, pal.Fg, l), width, bg))
 		}
 	}
 	if it.Access.Machine != "" {
@@ -444,7 +444,7 @@ func (m *OS) renderAccessList() (string, overlay.Geometry, []overlayRowHit) {
 	for _, it := range asks[from:min(from+accessListRows, len(asks))] {
 		labels = append(labels, overlay.Truncate(accessQuestion(it), max(width-4, 1)))
 	}
-	body = append(body, chromekit.Fill(overlay.Style(pal.Canvas).Render(" ")+overlay.DashRule(max(width-2, 0), pal.Canvas, pal), width, pal.Canvas))
+	body = append(body, chromekit.Fill(overlay.PlainText(pal.Canvas, " ")+overlay.DashRule(max(width-2, 0), pal.Canvas, pal), width, pal.Canvas))
 	top := len(body)
 	body = append(body, askAnswerRows(labels, from, st.listNav.Cursor, false, false, width, pal)...)
 	return m.accessPanel(body, top, len(labels), from, st.listNav.Cursor, []overlay.Hint{{Key: overlay.EnterKey(), Label: "open"}, {Key: "esc", Label: "answer later"}}, width, pal)

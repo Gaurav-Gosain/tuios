@@ -735,8 +735,8 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 		for _, wrapped := range wrapPlain(l, max(width-2, 1)) {
 			ink := pal.FgDim
 			if i == 0 {
-				body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+
-					overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(wrapped), width, bg))
+				body = append(body, chromekit.Fill(overlay.PlainText(bg, " ")+
+					overlay.BoldText(bg, pal.Fg, true, wrapped), width, bg))
 				continue
 			}
 			body = append(body, dialogBodyLine(wrapped, width, ink, bg))

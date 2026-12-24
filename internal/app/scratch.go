@@ -689,7 +689,7 @@ func (m *OS) renderScratchFrame() *lipgloss.Layer {
 		rows = append(rows, mid)
 	}
 	rows = append(rows, "╰"+strings.Repeat("─", inner)+"╯")
-	style := lipgloss.NewStyle().Foreground(theme.BorderFocusedWindowOn(m.host.bg))
+	style := foregroundStyle(theme.BorderFocusedWindowOn(m.host.bg))
 	return lipgloss.NewLayer(style.Render(strings.Join(rows, "\n"))).X(outer.X).Y(outer.Y).Z(-1).ID("scratch-frame")
 }
 

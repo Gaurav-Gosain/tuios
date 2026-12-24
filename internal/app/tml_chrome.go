@@ -80,8 +80,8 @@ func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string 
 	if chromekit.UseASCII() {
 		tl, tr, bl, br, h, v, vr, bottomRule = "+", "+", "+", "+", "-", "|", "|", "-"
 	}
-	frame := overlay.Style(bg).Foreground(pal.FgMute)
-	gap := overlay.Style(bg).Render(" ")
+	frame := overlay.ColorStyle(bg, pal.FgMute)
+	gap := overlay.PlainText(bg, " ")
 	ruleOf := func(glyph string) func(int) string {
 		return func(n int) string {
 			if n <= 0 {
@@ -107,22 +107,22 @@ func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string 
 	top := frame.Render(tl) + rule(1) + gap
 	used := 2
 	if ownerW > 0 {
-		top += overlay.Style(bg).Foreground(pal.FgDim).Render(ownerText)
+		top += overlay.Text(bg, pal.FgDim, ownerText)
 		used += ownerW
 	}
 	if titleText != "" {
 		if ownerW > 0 {
-			top += overlay.Style(bg).Foreground(pal.FgMute).Render(sep)
+			top += overlay.Text(bg, pal.FgMute, sep)
 			used += len([]rune(sep))
 		}
-		top += overlay.Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true).Render(titleText)
+		top += overlay.BoldText(bg, chromekit.Readable(pal.Accent, bg), true, titleText)
 		used += lipgloss.Width(titleText)
 	}
 	dock := " dock "
 	dockW := lipgloss.Width(dock)
 	var controls []WindowButtonRect
 	if fill := w - used - 2 - dockW; fill >= 1 {
-		top += gap + rule(fill) + overlay.Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).Render(dock) + rule(1) + frame.Render(tr)
+		top += gap + rule(fill) + overlay.BoldText(bg, chromekit.Readable(pal.AccentBright, bg), true, dock) + rule(1) + frame.Render(tr)
 		controls = []WindowButtonRect{{Action: WindowButtonFloat, X: window.X + 1 + w - 1 - dockW, W: dockW, Y: window.Y}}
 	} else {
 		top += gap + rule(w-used-1) + frame.Render(tr)
@@ -166,7 +166,7 @@ func (m *OS) renderTMLRaisedBox(window *terminal.Window, content string, pal chr
 	bg := overlay.DialogGround(pal)
 	w := window.ContentWidth()
 	totalW := w + 2
-	side := overlay.Style(bg).Render(" ")
+	side := overlay.PlainText(bg, " ")
 
 	owner, title, _ := tmlWindowParts(window)
 	dock := overlay.Pill("dock", pal.Card, chromekit.Readable(pal.Fg, pal.Card), bg, false)
@@ -180,28 +180,28 @@ func (m *OS) renderTMLRaisedBox(window *terminal.Window, content string, pal chr
 	head, used := "", 0
 	if owner != "" {
 		text := overlay.Truncate("from "+owner, max(room, 1))
-		head = overlay.Style(bg).Foreground(pal.FgDim).Render(text)
+		head = overlay.Text(bg, pal.FgDim, text)
 		used = lipgloss.Width(text)
 	}
 	if titleRoom := room - used - len([]rune(sep)); title != "" && titleRoom >= 4 {
 		if used > 0 {
-			head += overlay.Style(bg).Foreground(pal.FgMute).Render(sep)
+			head += overlay.Text(bg, pal.FgMute, sep)
 			used += len([]rune(sep))
 		}
 		text := overlay.Truncate(title, titleRoom)
-		head += overlay.Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true).Render(text)
+		head += overlay.BoldText(bg, chromekit.Readable(pal.Accent, bg), true, text)
 		used += lipgloss.Width(text)
 	}
 	top := side + side + head
 	var controls []WindowButtonRect
 	if showDock {
-		top += overlay.Style(bg).Render(strings.Repeat(" ", max(totalW-2-used-dockW-1, 0))) + dock + side
+		top += overlay.PlainText(bg, strings.Repeat(" ", max(totalW-2-used-dockW-1, 0))) + dock + side
 		controls = []WindowButtonRect{{Action: WindowButtonFloat, X: window.X + totalW - 1 - dockW, W: dockW, Y: window.Y}}
 	}
 
 	band := overlay.FieldGround(pal)
 	strip, stripW := overlay.FitHintStrip(m.tmlDialogHints(), max(w-1, 0), band, pal)
-	bottom := overlay.Style(band).Render(strings.Repeat(" ", max(totalW-1-stripW, 0))) + strip
+	bottom := overlay.PlainText(band, strings.Repeat(" ", max(totalW-1-stripW, 0))) + strip
 
 	lines := strings.Split(content, "\n")
 	out := make([]string, 0, window.Height)
@@ -232,7 +232,7 @@ func (m *OS) tmlOwnerTag(window *terminal.Window, s *config.Settings, room int) 
 	if s.WindowTitleStyle != "pill" && s.WindowTitleStyle != "" && m.GetFocusedWindow() != window {
 		fg = pal.FgMute
 	}
-	return lipgloss.NewStyle().Foreground(fg).Render(text), ansi.StringWidth(text)
+	return coloredText(fg, text), ansi.StringWidth(text)
 }
 
 func (m *OS) popupScrimTarget() (string, int) {

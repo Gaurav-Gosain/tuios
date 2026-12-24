@@ -183,7 +183,7 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 	var lines []string
 	head := m.promptHead(width)
 	for _, l := range head {
-		lines = append(lines, overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(l))
+		lines = append(lines, overlay.BoldText(bg, pal.Fg, true, l))
 	}
 
 	count := ""
@@ -237,9 +237,9 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 			}
 			listLines = empty.Lines(width, visible, bg, pal)
 		} else {
-			headerStyle := overlay.Style(bg).Foreground(pal.FgDim).Bold(true)
+			headerStyle := overlay.BoldStyle(bg, pal.FgDim, true)
 			if pal.Depth == chromekit.Depth16 {
-				headerStyle = overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true)
+				headerStyle = overlay.BoldStyle(bg, theme.Readable(pal.Accent, bg), true)
 			}
 			for _, l := range list[start:end] {
 				if l.item < 0 {
@@ -314,14 +314,14 @@ func paletteRow(item CommandPaletteItem, selected bool, pal chromekit.Palette, w
 	right := ""
 	rightW := 0
 	if item.Shortcut != "" {
-		right = overlay.Style(bg).Foreground(pal.FgDim).Render(item.Shortcut)
+		right = overlay.Text(bg, pal.FgDim, item.Shortcut)
 		rightW = lipgloss.Width(item.Shortcut)
 	}
 	if metaW > 0 {
 		cat := overlay.Truncate(item.Category, metaW)
-		right += overlay.Style(bg).Render("  ") +
-			overlay.Style(bg).Foreground(pal.FgMute).Render(cat) +
-			overlay.Style(bg).Render(strings.Repeat(" ", metaW-lipgloss.Width(cat)))
+		right += overlay.PlainText(bg, "  ") +
+			overlay.Text(bg, pal.FgMute, cat) +
+			overlay.PlainText(bg, strings.Repeat(" ", metaW-lipgloss.Width(cat)))
 		rightW += 2 + metaW
 	}
 
@@ -336,18 +336,18 @@ func paletteRow(item CommandPaletteItem, selected bool, pal chromekit.Palette, w
 		if item.promptMark == promptMarkOn {
 			text, ink = on+" ", theme.Readable(pal.Accent, bg)
 		}
-		mark, markW = overlay.Style(bg).Foreground(ink).Bold(true).Render(text), lipgloss.Width(text)
+		mark, markW = overlay.BoldText(bg, ink, true, text), lipgloss.Width(text)
 	}
 	name := overlay.Truncate(printableTitle(item.Name), max(width-2-markW-rightW-kitColumnGap, 1))
-	left := overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true).Render(marker) + mark +
+	left := overlay.BoldText(bg, theme.Readable(pal.Accent, bg), true, marker) + mark +
 		paletteRowName(name, item.AgentState, item.AgentSeen, item.AgentSubagents, item.Match, bg, nameColor, selected, pal)
 
 	gap := max(width-lipgloss.Width(left)-rightW, kitColumnGap)
-	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + right
+	return left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + right
 }
 
 func paletteRowName(name, agentState string, doneSeen bool, running int, match []int, bg, nameColor color.Color, selected bool, pal chromekit.Palette) string {
-	nameStyle := overlay.Style(bg).Foreground(nameColor).Bold(selected)
+	nameStyle := overlay.BoldStyle(bg, nameColor, selected)
 	glyph, glyphColor := agentMark(agentState, doneSeen, running, pal)
 	glyphAt := -1
 	if glyph != "" {
@@ -357,7 +357,7 @@ func paletteRowName(name, agentState string, doneSeen bool, running int, match [
 		return nameStyle.Render(name)
 	}
 
-	hitStyle := overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true).Underline(pal.Depth == chromekit.Depth16)
+	hitStyle := overlay.BoldStyle(bg, theme.Readable(pal.Accent, bg), true).Underline(pal.Depth == chromekit.Depth16)
 	var out, run strings.Builder
 	hot := false
 	flush := func() {
@@ -380,7 +380,7 @@ func paletteRowName(name, agentState string, doneSeen bool, running int, match [
 		if i == glyphAt {
 			flush()
 			hot = false
-			out.WriteString(overlay.Style(bg).Foreground(glyphColor).Bold(true).Render(glyph))
+			out.WriteString(overlay.BoldText(bg, glyphColor, true, glyph))
 			i += len(glyph)
 			continue
 		}

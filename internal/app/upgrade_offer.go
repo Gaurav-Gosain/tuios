@@ -631,6 +631,6 @@ func (m *OS) dockUpgradeDot() string {
 	if key.ascii {
 		glyph = "*"
 	}
-	o.dot, o.dotKey = overlay.Style(pal.Canvas).Foreground(pal.Warn).Render(" "+glyph), key
+	o.dot, o.dotKey = overlay.Text(pal.Canvas, pal.Warn, " "+glyph), key
 	return o.dot
 }

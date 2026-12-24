@@ -44,7 +44,7 @@ func (m *OS) windowMarkState(w *terminal.Window) string {
 }
 
 func badgeStyle(badgeBg color.Color) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(theme.ContrastText(badgeBg)).Background(badgeBg)
+	return foregroundStyle(theme.ContrastText(badgeBg)).Background(badgeBg)
 }
 
 func titleBadgeText(windowName, agentState string, badgeBg color.Color, focused bool) string {
@@ -96,13 +96,13 @@ func focusMark(st lipgloss.Style, focused bool) lipgloss.Style {
 }
 
 func titlePlainText(windowName, agentState string, col color.Color, focused bool) string {
-	nameStyle := focusMark(lipgloss.NewStyle().Foreground(col), focused)
+	nameStyle := focusMark(foregroundStyle(col), focused)
 	glyph := agentStateIndicator(agentState)
 	if glyph == "" || !strings.HasPrefix(windowName, glyph) {
 		return nameStyle.Render(" " + windowName + " ")
 	}
 	rest := strings.TrimPrefix(windowName, glyph)
-	glyphStyle := lipgloss.NewStyle().Foreground(agentGlyphColor(agentState, theme.UI())).Bold(true)
+	glyphStyle := foregroundStyle(agentGlyphColor(agentState, theme.UI())).Bold(true)
 	return nameStyle.Render(" ") + glyphStyle.Render(glyph) + nameStyle.Render(rest+" ")
 }
 
@@ -317,7 +317,7 @@ func (m *OS) windowBorderRows(width int, color color.Color, window *terminal.Win
 	if titlePos == "bottom" && windowName != "" {
 		bottomBorder = renderTitleBadge(windowName, markState, width, color, m.titleInk(window, color), m.GetFocusedWindow() == window, false, &m.Settings)
 	} else if scrollIndicator != "" {
-		indicatorStyle := lipgloss.NewStyle().Foreground(theme.ScrollIndicator()).Bold(true)
+		indicatorStyle := foregroundStyle(theme.ScrollIndicator()).Bold(true)
 		indicator := indicatorStyle.Render(scrollIndicator)
 		indicatorWidth := lipgloss.Width(indicator)
 		lineWidth := max(width-indicatorWidth, 0)

@@ -559,14 +559,14 @@ func bufferChooserRow(b PasteBufferItem, selected bool, rowBg color.Color, pal c
 			tag = "pane"
 		}
 	}
-	right := overlay.Style(rowBg).Foreground(pal.FgMute).Render(size)
+	right := overlay.Text(rowBg, pal.FgMute, size)
 	if tag != "" {
-		right = overlay.Style(rowBg).Foreground(pal.Warning).Render(tag) + overlay.Style(rowBg).Render("  ") + right
+		right = overlay.Text(rowBg, pal.Warning, tag) + overlay.PlainText(rowBg, "  ") + right
 		fixed += ansi.StringWidth(tag) + 2
 	}
-	left := overlay.Style(rowBg).Foreground(nameColor).Bold(true).Render(name)
+	left := overlay.BoldText(rowBg, nameColor, true, name)
 	if room := width - fixed; room > 0 {
-		left += overlay.Style(rowBg).Foreground(sampleColor).Render("  " + overlay.Truncate(printableTitle(b.Sample), room))
+		left += overlay.Text(rowBg, sampleColor, "  "+overlay.Truncate(printableTitle(b.Sample), room))
 	}
 	return listRowSpans(width, listRowMarker(selected), left, right, rowBg, pal)
 }

@@ -245,7 +245,7 @@ func transferRoute(row session.TransferRow) string {
 }
 
 func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Color, room int) string {
-	st := func(c color.Color) lipgloss.Style { return overlay.Style(bg).Foreground(c) }
+	st := func(c color.Color) lipgloss.Style { return overlay.ColorStyle(bg, c) }
 	pct := transferPercent(row.Done, row.Size)
 	bytes := units.Bytes(row.Done) + "/" + units.Bytes(row.Size)
 	switch row.State {
@@ -329,9 +329,9 @@ func transferPanelRow(row session.TransferRow, selected bool, rowBg color.Color,
 	room := width - ansi.StringWidth(marker) - kitColumnGap - 2 - ansi.StringWidth(route)
 	status := transferStatus(row, pal, rowBg, room-min(ansi.StringWidth(name), 10))
 	room = max(room-ansi.StringWidth(status), 1)
-	left := overlay.Style(rowBg).Foreground(nameInk).Bold(selected).Render(overlay.Truncate(name, min(room, 28))) +
-		overlay.Style(rowBg).Render("  ") +
-		overlay.Style(rowBg).Foreground(pal.FgMute).Render(route)
+	left := overlay.BoldText(rowBg, nameInk, selected, overlay.Truncate(name, min(room, 28))) +
+		overlay.PlainText(rowBg, "  ") +
+		overlay.Text(rowBg, pal.FgMute, route)
 	return listRowSpans(width, marker, left, status, rowBg, pal)
 }
 

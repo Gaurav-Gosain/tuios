@@ -56,12 +56,12 @@ func crashPanel(report *CrashReport, notice string, width, height int, pal chrom
 
 func crashBody(report *CrashReport, notice string, width, rows int, pal chromekit.Palette) []string {
 	bg := pal.Surface
-	dim := overlay.Style(bg).Foreground(pal.FgDim)
-	mute := overlay.Style(bg).Foreground(pal.FgMute)
-	label := overlay.Style(bg).Foreground(pal.FgMute)
-	value := overlay.Style(bg).Foreground(pal.Fg)
-	warn := overlay.Style(bg).Foreground(pal.Warn).Bold(true)
-	ok := overlay.Style(bg).Foreground(pal.Success)
+	dim := overlay.ColorStyle(bg, pal.FgDim)
+	mute := overlay.ColorStyle(bg, pal.FgMute)
+	label := overlay.ColorStyle(bg, pal.FgMute)
+	value := overlay.ColorStyle(bg, pal.Fg)
+	warn := overlay.BoldStyle(bg, pal.Warn, true)
+	ok := overlay.ColorStyle(bg, pal.Success)
 
 	var lines []string
 	add := func(s string) {
@@ -75,7 +75,7 @@ func crashBody(report *CrashReport, notice string, width, rows int, pal chromeki
 			add(dim.Render(w))
 		}
 	}
-	add(overlay.Style(bg).Render(" "))
+	add(overlay.PlainText(bg, " "))
 
 	if report == nil {
 		add(warn.Render("No report was captured."))
@@ -85,7 +85,7 @@ func crashBody(report *CrashReport, notice string, width, rows int, pal chromeki
 	for _, w := range wrapPlain(report.Panic, width) {
 		add(warn.Render(overlay.Truncate(w, width)))
 	}
-	add(overlay.Style(bg).Render(" "))
+	add(overlay.PlainText(bg, " "))
 
 	labelW := 0
 	for _, f := range report.Facts {
@@ -117,7 +117,7 @@ func crashBody(report *CrashReport, notice string, width, rows int, pal chromeki
 
 	remaining := rows - len(lines)
 	if remaining > 4 {
-		add(overlay.Style(bg).Render(" "))
+		add(overlay.PlainText(bg, " "))
 		add(overlay.Rule(width, bg, pal))
 		trace, dropped := clipStack(report.Stack, rows-len(lines)-1)
 		for t := range strings.SplitSeq(trace, "\n") {
@@ -135,7 +135,7 @@ func crashBody(report *CrashReport, notice string, width, rows int, pal chromeki
 }
 
 func padCrashBody(lines []string, rows int, bg color.Color) []string {
-	blank := overlay.Style(bg).Render(" ")
+	blank := overlay.PlainText(bg, " ")
 	for len(lines) < rows {
 		lines = append(lines, blank)
 	}

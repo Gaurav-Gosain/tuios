@@ -241,7 +241,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 	if m.daemonReconnect != nil && !m.inputHeld && m.Settings.DockbarPosition == "hidden" {
 		pal := theme.UI()
-		box := overlay.Style(pal.Surface).Foreground(pal.Fg).Render("  " + m.daemonWaitText() + "  ")
+		box := overlay.Text(pal.Surface, pal.Fg, "  "+m.daemonWaitText()+"  ")
 		layers = append(layers, m.centeredBoxLayer(box, config.ZIndexOverlayBase, "daemon-wait"))
 	}
 
@@ -360,8 +360,8 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 		pal := m.overlayUI()
 		bg := pal.Surface
-		labelStyle := overlay.Style(bg).Foreground(pal.FgDim).Render
-		valueStyle := overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render
+		labelStyle := overlay.ColorStyle(bg, pal.FgDim).Render
+		valueStyle := overlay.BoldStyle(bg, pal.Fg, true).Render
 
 		var statsLines []string
 		statsLines = append(statsLines, labelStyle("Hit Rate:      ")+valueStyle(fmt.Sprintf("%.2f%%", stats.HitRate)))
@@ -384,7 +384,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			perfText, perfColor = "Fair", pal.Warning
 		}
 		statsLines = append(statsLines,
-			labelStyle("Performance:   ")+overlay.Style(bg).Foreground(perfColor).Bold(true).Render(perfText))
+			labelStyle("Performance:   ")+overlay.BoldText(bg, perfColor, true, perfText))
 
 		width := m.panelWidth(60)
 		hints := []overlay.Hint{{Key: "r", Label: "reset"}, {Key: "esc", Label: "close"}}
@@ -463,9 +463,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		}
 
 		pal := theme.UI()
-		scriptStyle := lipgloss.NewStyle().
-			Foreground(theme.ContrastText(pal.Accent)).
-			Background(pal.Accent).
+		scriptStyle := foregroundStyle(theme.ContrastText(pal.Accent)).Background(pal.Accent).
 			Padding(0, 1)
 
 		scriptIndicator := scriptStyle.Render(scriptStatus)
@@ -542,17 +540,17 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		}
 		before, at, after := focusedWindow.CopyMode.Search.Parts()
 		room := min(lipgloss.Width(before+at+after)+1, max(focusedWindow.Width-24, 8))
-		body := overlay.Style(bg).Foreground(pal.Fg).Render(prompt) +
+		body := overlay.Text(bg, pal.Fg, prompt) +
 			overlay.FieldLine(before, at, after, room, bg, pal.Fg)
 		switch {
 		case matchCount > 0:
-			body += overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).
-				Render(fmt.Sprintf(" [%d/%s]", currentMatch+1, terminal.SearchMatchCount(matchCount, m.Settings.SearchMaxMatches)))
+			body += overlay.BoldText(bg, pal.AccentBright, true,
+				fmt.Sprintf(" [%d/%s]", currentMatch+1, terminal.SearchMatchCount(matchCount, m.Settings.SearchMaxMatches)))
 		case searchQuery != "":
-			body += overlay.Style(bg).Foreground(pal.FgMute).Render(" [0]")
+			body += overlay.Text(bg, pal.FgMute, " [0]")
 		}
 
-		pad := overlay.Style(bg).Render(" ")
+		pad := overlay.PlainText(bg, " ")
 		renderedSearch := pad + body + pad
 
 		searchOff := focusedWindow.BorderOffset()
@@ -715,17 +713,12 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 	if avail < artCols || availRows < artRows+belowArtRows {
 		titleText = "TUIOS"
 	}
-	title := lipgloss.NewStyle().
-		Foreground(ui.Accent).
-		Bold(true).
-		Render(titleText)
+	title := boldText(ui.Accent, true, titleText)
 
 	parts := []string{title}
 
 	if avail >= subtitleCols && availRows >= 8 {
-		parts = append(parts, "", lipgloss.NewStyle().
-			Foreground(ui.AccentBright).
-			Render("Terminal UI Operating System"))
+		parts = append(parts, "", coloredText(ui.AccentBright, "Terminal UI Operating System"))
 	}
 
 	hints := make([]string, 0, 4)
@@ -746,7 +739,7 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 			continue
 		}
 		hints = append(hints, overlay.KeyBadge(h.Key, ui)+
-			lipgloss.NewStyle().Foreground(ui.FgDim).Render(" "+h.Label))
+			coloredText(ui.FgDim, " "+h.Label))
 	}
 	if m.WelcomeQuestionShown() {
 		parts = append(parts, "", lipgloss.JoinVertical(lipgloss.Left, m.welcomeQuestionLines(avail)...))
@@ -766,9 +759,7 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 
 	box := boxStyle.Render(content)
 	if lipgloss.Width(box) > contentW || lipgloss.Height(box) > contentH {
-		box = lipgloss.NewStyle().
-			Foreground(ui.FgDim).
-			MaxWidth(contentW).
+		box = foregroundStyle(ui.FgDim).MaxWidth(contentW).
 			Render("n new window")
 	}
 

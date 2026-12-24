@@ -186,7 +186,7 @@ func settingsDescription(desc string, width, n int, pal chromekit.Palette) []str
 }
 
 func describeLines(desc, indent string, width, n int, pal chromekit.Palette) []string {
-	style := overlay.Style(pal.Surface).Foreground(pal.FgDim).Italic(true)
+	style := overlay.ColorStyle(pal.Surface, pal.FgDim).Italic(true)
 	avail := width - len(indent)
 	wrapped := wrapPlain(desc, avail)
 	out := make([]string, 0, n)
@@ -221,8 +221,8 @@ func (m *OS) settingsRow(item settingItem, selected bool, bg color.Color, pal ch
 		if item.ink != nil {
 			ink = item.ink(pal)
 		}
-		control = overlay.Style(bg).Foreground(theme.ReadableAt(ink, bg, theme.ContrastFloor)).Bold(selected).
-			Render(overlay.Truncate(item.value(m), max(width/2, 6)))
+		control = overlay.BoldText(bg, theme.ReadableAt(ink, bg, theme.ContrastFloor), selected,
+			overlay.Truncate(item.value(m), max(width/2, 6)))
 	case controlBool:
 		control = overlay.Toggle(item.boolVal(m), selected, bg, pal)
 	case controlString:
@@ -268,20 +268,20 @@ func (m *OS) settingsRow(item settingItem, selected bool, bg color.Color, pal ch
 		}
 	}
 	label := overlay.Truncate(item.Label, avail)
-	left := overlay.Style(bg).Foreground(theme.ReadableAt(pal.Accent, bg, theme.MarkFloor)).Bold(true).Render(marker) +
+	left := overlay.BoldText(bg, theme.ReadableAt(pal.Accent, bg, theme.MarkFloor), true, marker) +
 		launcherRowName(label, ex.match, bg, labelColor, selected, pal)
 	if changed != "" {
-		left += overlay.Style(bg).Foreground(theme.ReadableAt(pal.Accent, bg, theme.MarkFloor)).Render(changed)
+		left += overlay.Text(bg, theme.ReadableAt(pal.Accent, bg, theme.MarkFloor), changed)
 	}
 	if tag != "" {
-		left += overlay.Style(bg).Foreground(pal.FgMute).Render(tag)
+		left += overlay.Text(bg, pal.FgMute, tag)
 	}
 	if aside != "" {
-		left += overlay.Style(bg).Foreground(pal.FgDim).Render(aside)
+		left += overlay.Text(bg, pal.FgDim, aside)
 	}
 
 	gap := max(width-lipgloss.Width(left)-lipgloss.Width(control), kitColumnGap)
-	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + control, control, stepless
+	return left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + control, control, stepless
 }
 
 const settingsNumberEditorCells = 14
@@ -298,10 +298,10 @@ func (m *OS) settingsNumberEditor(item settingItem, bg color.Color, pal chromeki
 
 	field := settingsCaretText(&m.settingsEdit, width)
 
-	bracket := overlay.Style(bg).Foreground(pal.AccentBright)
-	ends := overlay.Style(bg).Foreground(pal.FgMute)
+	bracket := overlay.ColorStyle(bg, pal.AccentBright)
+	ends := overlay.ColorStyle(bg, pal.FgMute)
 	body := bracket.Render("[ ") +
-		overlay.Style(bg).Foreground(pal.Fg).Render(field) +
+		overlay.Text(bg, pal.Fg, field) +
 		bracket.Render(" ]")
 
 	slider := settingsNumberSlider(value, lo, hi, bg, pal)
@@ -331,11 +331,11 @@ func settingsNumberSlider(value, lo, hi int, bg color.Color, pal chromekit.Palet
 	for i := range settingsNumberEditorCells {
 		switch {
 		case i == at:
-			b.WriteString(overlay.Style(bg).Foreground(pal.AccentBright).Render(handle))
+			b.WriteString(overlay.Text(bg, pal.AccentBright, handle))
 		case i < at:
-			b.WriteString(overlay.Style(bg).Foreground(pal.Accent).Render(track))
+			b.WriteString(overlay.Text(bg, pal.Accent, track))
 		default:
-			b.WriteString(overlay.Style(bg).Foreground(pal.FgMute).Render(thumb))
+			b.WriteString(overlay.Text(bg, pal.FgMute, thumb))
 		}
 	}
 	return b.String()
@@ -355,13 +355,13 @@ func (m *OS) settingsColorControl(item settingItem, selected bool, bg color.Colo
 	if selected {
 		bracketColor = pal.AccentBright
 	}
-	bracket := overlay.Style(bg).Foreground(bracketColor)
+	bracket := overlay.ColorStyle(bg, bracketColor)
 
 	out := bracket.Render("[ ")
 	if item.swatch != nil {
-		out += colorSwatch(item.swatch(bg, &m.Settings), bg) + overlay.Style(bg).Render(" ")
+		out += colorSwatch(item.swatch(bg, &m.Settings), bg) + overlay.PlainText(bg, " ")
 	}
-	return out + overlay.Style(bg).Foreground(fg).Italic(unset).Render(text) + bracket.Render(" ]")
+	return out + overlay.ColorStyle(bg, fg).Italic(unset).Render(text) + bracket.Render(" ]")
 }
 
 func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
@@ -389,9 +389,9 @@ func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Col
 	if selected {
 		bracketColor = pal.AccentBright
 	}
-	bracket := overlay.Style(bg).Foreground(bracketColor)
+	bracket := overlay.ColorStyle(bg, bracketColor)
 	return bracket.Render("[ ") +
-		overlay.Style(bg).Foreground(fg).Italic(italic).Render(text) +
+		overlay.ColorStyle(bg, fg).Italic(italic).Render(text) +
 		bracket.Render(" ]")
 }
 
@@ -412,9 +412,9 @@ func settingsMeter(fraction float64, selected bool, bg color.Color, pal chromeki
 	if !selected {
 		inkOn = pal.FgDim
 	}
-	return overlay.Style(bg).Foreground(inkOn).Render(strings.Repeat(on, filled)) +
-		overlay.Style(bg).Foreground(inkOff).Render(strings.Repeat(off, settingsMeterCells-filled)) +
-		overlay.Style(bg).Render(" ")
+	return overlay.Text(bg, inkOn, strings.Repeat(on, filled)) +
+		overlay.Text(bg, inkOff, strings.Repeat(off, settingsMeterCells-filled)) +
+		overlay.PlainText(bg, " ")
 }
 
 func settingsMeterGlyphs() (on, off string) {

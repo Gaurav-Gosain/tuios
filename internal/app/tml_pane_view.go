@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/loom"
@@ -455,7 +454,7 @@ func (t *TMLPaneView) frame() string {
 		if tmlQuestionFits(len(lines), ch) {
 			confirmText = tmlConfirmText(lines, nil)
 		} else {
-			ask := lipgloss.NewStyle().Foreground(theme.UI().Warning).Bold(true)
+			ask := foregroundStyle(theme.UI().Warning).Bold(true)
 			var out []string
 			for _, l := range tmlWrapWords(tmlTooSmall, cw) {
 				out = append(out, ask.Render(l))
@@ -479,7 +478,7 @@ func (t *TMLPaneView) frame() string {
 func (t *TMLPaneView) View() tea.View {
 	text := t.frame()
 	if note := t.noteText(); note != "" && t.h > 1 {
-		dim := lipgloss.NewStyle().Foreground(theme.UI().FgDim)
+		dim := foregroundStyle(theme.UI().FgDim)
 		text += "\n" + dim.Render(ansi.Truncate(note, max(t.w, 1), "…"))
 	}
 	view := tea.NewView(text)

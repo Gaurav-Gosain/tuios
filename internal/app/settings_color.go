@@ -489,5 +489,5 @@ func colorSettingItem(path string) settingItem {
 }
 
 func colorSwatch(c, ground color.Color) string {
-	return overlay.Style(accentPaint(c)).Render("  ")
+	return overlay.PlainText(accentPaint(c), "  ")
 }

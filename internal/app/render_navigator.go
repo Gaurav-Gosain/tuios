@@ -127,7 +127,7 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 		list = append(list, empty.Lines(listW, lines, bg, pal)...)
 	}
 	for len(list) < lines {
-		list = append(list, overlay.Style(bg).Render(strings.Repeat(" ", listW)))
+		list = append(list, overlay.PlainText(bg, strings.Repeat(" ", listW)))
 	}
 	list = list[:lines]
 	footer := m.navigatorFooter()
@@ -153,7 +153,7 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 			preview = append(preview, "")
 		}
 		previewBox := overlay.Box{Title: "Preview", Width: previewW, Lines: preview[:lines]}.Render(bg, pal)
-		gap := overlay.Style(bg).Render(" ")
+		gap := overlay.PlainText(bg, " ")
 		for i := range listBox {
 			body = append(body, listBox[i]+gap+previewBox[i])
 		}
@@ -245,7 +245,7 @@ func navRowInks(ground color.Color, pal chromekit.Palette) navInks {
 		command: theme.Readable(pal.Info, ground),
 		current: theme.Readable(pal.Success, ground),
 		accent:  theme.Readable(pal.Accent, ground),
-		hit:     overlay.Style(ground).Foreground(theme.Readable(pal.AccentBright, ground)).Bold(true).Underline(pal.Depth == chromekit.Depth16),
+		hit:     overlay.BoldStyle(ground, theme.Readable(pal.AccentBright, ground), true).Underline(pal.Depth == chromekit.Depth16),
 	}
 }
 
@@ -270,7 +270,7 @@ func navGround(st chromekit.RowState, pal chromekit.Palette) color.Color {
 	return c
 }
 
-func (k navInks) ink(c color.Color) lipgloss.Style { return overlay.Style(k.ground).Foreground(c) }
+func (k navInks) ink(c color.Color) lipgloss.Style { return overlay.ColorStyle(k.ground, c) }
 
 func (k navInks) lit(text string, base lipgloss.Style, match []int) string {
 	if len(match) == 0 {

@@ -137,19 +137,19 @@ func (m *OS) renderPathPicker(p *pathPicker, width, rows int) (string, overlay.G
 			msg = "Only hidden files. Press alt+h to show them"
 		}
 		for range rows - 1 {
-			lines = append(lines, overlay.Style(bg).Render(" "))
+			lines = append(lines, overlay.PlainText(bg, " "))
 			p.rowIdx = append(p.rowIdx, -1)
 		}
 		ink := pal.FgDim
 		if p.err != "" {
 			ink = pal.Warning
 		}
-		lines = append(lines, overlay.Style(bg).Foreground(ink).Render("  "+overlay.Truncate(msg, width-2)))
+		lines = append(lines, overlay.Text(bg, ink, "  "+overlay.Truncate(msg, width-2)))
 		p.rowIdx = append(p.rowIdx, -1)
 	} else {
 		shown := min(rows, len(p.matches)-p.scroll)
 		for range rows - shown {
-			lines = append(lines, overlay.Style(bg).Render(" "))
+			lines = append(lines, overlay.PlainText(bg, " "))
 			p.rowIdx = append(p.rowIdx, -1)
 		}
 		for i := p.scroll + shown - 1; i >= p.scroll; i-- {
@@ -213,7 +213,7 @@ func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal chromekit.Palette) s
 			marker = string(barGlyph(&m.Settings)) + " "
 		}
 	}
-	out := overlay.Style(ground).Foreground(pal.Accent).Bold(true).Render(marker)
+	out := overlay.BoldText(ground, pal.Accent, true, marker)
 
 	s := &m.Settings
 	if fileIconsOn(s) {
@@ -225,7 +225,7 @@ func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal chromekit.Palette) s
 		if mark.Hex != "" {
 			ink = theme.FileIconInkOn(mark.Hex, ground)
 		}
-		out += overlay.Style(ground).Foreground(ink).Render(mark.Glyph) + overlay.Style(ground).Render(" ")
+		out += overlay.Text(ground, ink, mark.Glyph) + overlay.PlainText(ground, " ")
 	}
 
 	ink := pal.Fg
@@ -240,9 +240,9 @@ func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal chromekit.Palette) s
 	}
 	name := printableTitle(e.Name)
 	room := max(width-lipgloss.Width(out)-boolInt(e.Dir), 1)
-	out += overlay.Style(ground).Foreground(ink).Bold(st.Cursor).Render(overlay.Truncate(name, room))
+	out += overlay.BoldText(ground, ink, st.Cursor, overlay.Truncate(name, room))
 	if e.Dir {
-		out += overlay.Style(ground).Foreground(pal.FgMute).Render("/")
+		out += overlay.Text(ground, pal.FgMute, "/")
 	}
 	return pillRow(pal.Row(out, width, st, base), lk.Select == token.SelectPill && st.Cursor, ground, base)
 }
@@ -253,7 +253,7 @@ func (m *OS) pathPickerFilterLine(p *pathPicker, width int, pal chromekit.Palett
 	if !m.Settings.NerdFontsOff() && !chromekit.UseASCII() {
 		glyph = pathPickerSearchGlyph
 	}
-	lead := overlay.Style(base).Foreground(pal.AccentBright).Render(glyph) + overlay.Style(base).Render(" ")
+	lead := overlay.Text(base, pal.AccentBright, glyph) + overlay.PlainText(base, " ")
 	room := max(width-lipgloss.Width(lead)-1, 1)
 	prefix := printableTitle(p.prefix())
 	before, at, after := p.query.Parts()
@@ -265,6 +265,6 @@ func (m *OS) pathPickerFilterLine(p *pathPicker, width int, pal chromekit.Palett
 		}
 	}
 	return lead +
-		overlay.Style(base).Foreground(pal.Accent).Bold(true).Render(prefix) +
+		overlay.BoldText(base, pal.Accent, true, prefix) +
 		overlay.FieldLine(before, at, after, max(room-ansi.StringWidth(prefix), 1), base, pal.Fg)
 }

@@ -181,7 +181,7 @@ func renderDockCell(text string, st config.DockCellStyle, pal chromekit.Palette)
 	if chromekit.IsNoColor(bg) {
 		return strings.Repeat(" ", lipgloss.Width(st.CapLeft)) + body + strings.Repeat(" ", lipgloss.Width(st.CapRight))
 	}
-	caps := lipgloss.NewStyle().Foreground(bg)
+	caps := foregroundStyle(bg)
 	if st.CapLeft != "" {
 		body = caps.Render(st.CapLeft) + body
 	}

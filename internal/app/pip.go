@@ -515,12 +515,12 @@ func pipFrame(body string, cols, rows int, name, state string, seen bool, runnin
 	if chromekit.UseASCII() {
 		tl, tr, bl, br, hz, vl = "+", "+", "+", "+", "-", "|"
 	}
-	edge := lipgloss.NewStyle().Foreground(pal.Accent)
+	edge := foregroundStyle(pal.Accent)
 
 	glyph, glyphColor := agentMark(state, seen, running, pal)
 	mark := ""
 	if glyph != "" {
-		mark = lipgloss.NewStyle().Foreground(glyphColor).Bold(sidebarAttention(state)).Render(" " + glyph)
+		mark = boldText(glyphColor, sidebarAttention(state), " "+glyph)
 	}
 	tail := "…"
 	if chromekit.UseASCII() {
@@ -528,7 +528,7 @@ func pipFrame(body string, cols, rows int, name, state string, seen bool, runnin
 	}
 	title := ""
 	if room := cols - 1 - lipgloss.Width(mark) - 2; room >= 1 {
-		title = mark + lipgloss.NewStyle().Foreground(pal.Fg).Bold(true).Render(" "+ansi.Truncate(name, room, tail)+" ")
+		title = mark + boldText(pal.Fg, true, " "+ansi.Truncate(name, room, tail)+" ")
 	}
 	tw := lipgloss.Width(title)
 

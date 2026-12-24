@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
@@ -272,7 +271,7 @@ func (q *scrollbackCopy) rowText(i int, fg color.Color) string {
 	if q.styled != nil {
 		return ansi.Cut(q.styled[r.line], quickLookColOf(line, r.at), quickLookColOf(line, r.end))
 	}
-	return lipgloss.NewStyle().Foreground(fg).Render(line[r.at:r.end])
+	return coloredText(fg, line[r.at:r.end])
 }
 
 func (m *OS) drawScrollbackCopy(q *scrollbackCopy, fg color.Color, top int, marks bool) []string {

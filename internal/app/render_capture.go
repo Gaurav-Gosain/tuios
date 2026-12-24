@@ -129,7 +129,7 @@ func (m *OS) captureOutline(pal chromekit.Palette, x, y, w, h int, chip string) 
 		return nil
 	}
 	g := m.Settings.GetBorderForStyle()
-	ink := lipgloss.NewStyle().Foreground(pal.AccentBright).Bold(true)
+	ink := foregroundStyle(pal.AccentBright).Bold(true)
 	z := captureMarqueeZ
 
 	layer := func(body string, lx, ly int, id string) *lipgloss.Layer {

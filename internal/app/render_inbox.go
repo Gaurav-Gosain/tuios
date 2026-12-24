@@ -91,7 +91,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, ove
 	var body []string
 	add := func(ink color.Color, s string) {
 		for _, l := range wrapPlain(s, textW) {
-			body = append(body, overlay.Style(bg).Foreground(ink).Render("  "+l))
+			body = append(body, overlay.Text(bg, ink, "  "+l))
 		}
 	}
 
@@ -152,8 +152,8 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, ove
 			partial = true
 		}
 		for _, l := range lines {
-			body = append(body, overlay.Style(bg).Foreground(pal.FgMute).Render("  "+bar)+
-				overlay.Style(bg).Foreground(pal.FgDim).Render(overlay.Truncate(peekBodyLine(l), max(textW-2, 1))))
+			body = append(body, overlay.Text(bg, pal.FgMute, "  "+bar)+
+				overlay.Text(bg, pal.FgDim, overlay.Truncate(peekBodyLine(l), max(textW-2, 1))))
 		}
 		if partial && len(lines) > 0 {
 			add(pal.Warning, partialPromptWords)
@@ -162,8 +162,8 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, ove
 			body = append(body, "")
 			for _, o := range pk.Options {
 				key := strconv.Itoa(o.N)
-				body = append(body, overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render("  "+key)+
-					overlay.Style(bg).Foreground(pal.Fg).Render("  "+overlay.Truncate(printableTitle(o.Label), max(textW-len(key)-2, 1))))
+				body = append(body, overlay.BoldText(bg, pal.AccentBright, true, "  "+key)+
+					overlay.Text(bg, pal.Fg, "  "+overlay.Truncate(printableTitle(o.Label), max(textW-len(key)-2, 1))))
 			}
 		}
 		if len(pk.Actions) == 0 && p.Err == "" {
@@ -177,7 +177,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, ove
 		body = append(body, "")
 		add(pal.FgDim, "Answer:")
 		for _, l := range p.Answer.Render(max(textW-2, 8), composerStyles(pal), bg) {
-			body = append(body, overlay.Style(bg).Render("  ")+l)
+			body = append(body, overlay.PlainText(bg, "  ")+l)
 		}
 		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "cancel"}}
 	}

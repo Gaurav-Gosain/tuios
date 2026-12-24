@@ -188,11 +188,9 @@ func renderShowkeysFrom(recentKeys []KeyEvent, s *config.Settings) string {
 		Foreground(leaderKeyFgColor).
 		Bold(true)
 
-	pillStyle := lipgloss.NewStyle().
-		Foreground(pillColor)
+	pillStyle := foregroundStyle(pillColor)
 
-	leaderKeyPillStyle2 := lipgloss.NewStyle().
-		Foreground(leaderKeyPillColor)
+	leaderKeyPillStyle2 := foregroundStyle(leaderKeyPillColor)
 
 	var renderedKeys []string
 

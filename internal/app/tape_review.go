@@ -251,8 +251,8 @@ func (m *OS) RenderTapeReview() string {
 	width := m.panelWidth(tapeReviewWidth)
 	rows := m.tapeReviewRows()
 
-	label := func(s string) string { return overlay.Style(bg).Foreground(pal.FgDim).Render(s) }
-	value := func(s string) string { return overlay.Style(bg).Foreground(pal.Fg).Render(s) }
+	label := func(s string) string { return overlay.Text(bg, pal.FgDim, s) }
+	value := func(s string) string { return overlay.Text(bg, pal.Fg, s) }
 
 	note := ""
 	var lines []string
@@ -261,7 +261,7 @@ func (m *OS) RenderTapeReview() string {
 
 	lines = append(lines, label("runs  ")+value(overlay.Truncate(tapeRunSummary(r.Header, r.Dir), max(width-6, 1))))
 	if r.Status == trust.StatusIneligible && r.Reason != "" {
-		lines = append(lines, overlay.Style(bg).Foreground(pal.Warning).Render("ignored: "+r.Reason))
+		lines = append(lines, overlay.Text(bg, pal.Warning, "ignored: "+r.Reason))
 	}
 	lines = append(lines, "")
 
@@ -272,11 +272,11 @@ func (m *OS) RenderTapeReview() string {
 		code := pal.Card
 		if end <= start {
 			lines = append(lines, chromekit.Fill(
-				overlay.Style(code).Foreground(theme.Readable(pal.FgMute, code)).Italic(true).Render(" (empty)"), width, code))
+				overlay.ColorStyle(code, theme.Readable(pal.FgMute, code)).Italic(true).Render(" (empty)"), width, code))
 		}
 		for i := start; i < end; i++ {
 			lines = append(lines, chromekit.Fill(
-				overlay.Style(code).Foreground(pal.Fg).Render(" "+overlay.Truncate(content[i], width-2)), width, code))
+				overlay.Text(code, pal.Fg, " "+overlay.Truncate(content[i], width-2)), width, code))
 		}
 		if len(content) > rows {
 			note = fmt.Sprintf("%d-%d of %d", start+1, end, len(content))
@@ -333,7 +333,7 @@ func tapeStatusLabel(status trust.Status, changed bool, bg color.Color, pal chro
 	case changed:
 		word = "untrusted (changed since you trusted it)"
 	}
-	return overlay.Style(bg).Foreground(fg).Render(word)
+	return overlay.Text(bg, fg, word)
 }
 
 func tapeRunSummary(h tape.ProjectHeader, dir string) string {

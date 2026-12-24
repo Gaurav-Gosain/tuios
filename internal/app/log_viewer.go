@@ -51,11 +51,11 @@ func (m *OS) logViewerList() listOverlay {
 func (m *OS) logViewerRow(i int, _ bool, rowBg color.Color, pal chromekit.Palette, width int) string {
 	msg := m.LogMessages[i]
 	level := msg.Level
-	line := overlay.Style(rowBg).Foreground(pal.FgDim).Render(" "+msg.Time.Format("15:04:05")+" ") +
-		overlay.Style(rowBg).Foreground(messageLevelColor(level, pal)).Render("["+level+"] ")
+	line := overlay.Text(rowBg, pal.FgDim, " "+msg.Time.Format("15:04:05")+" ") +
+		overlay.Text(rowBg, messageLevelColor(level, pal), "["+level+"] ")
 	used := 1 + 9 + len(level) + 3
 	text := strings.Join(strings.Fields(msg.Message), " ")
-	return line + overlay.Style(rowBg).Foreground(pal.Fg).Render(overlay.Truncate(text, max(width-used, 1)))
+	return line + overlay.Text(rowBg, pal.Fg, overlay.Truncate(text, max(width-used, 1)))
 }
 
 func (m *OS) logDetail(text string, width int) []string {

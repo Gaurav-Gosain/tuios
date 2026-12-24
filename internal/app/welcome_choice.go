@@ -59,22 +59,22 @@ func (m *OS) WelcomeQuestionShown() bool {
 func (m *OS) welcomeQuestionLines(width int) []string {
 	ui := welcomeUI()
 	lines := []string{
-		lipgloss.NewStyle().Foreground(ui.Fg).Bold(true).Render("How do you want to use tuios?"),
-		lipgloss.NewStyle().Foreground(ui.FgDim).Render("Pick one. You can change it later in Settings."),
+		boldText(ui.Fg, true, "How do you want to use tuios?"),
+		coloredText(ui.FgDim, "Pick one. You can change it later in Settings."),
 		"",
 	}
 	keys := []string{"1", "2", "3"}
 	for i, c := range m.welcomeChoices() {
-		head := overlay.KeyBadge(keys[i], ui) + " " + lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Render(c.title)
-		body := lipgloss.NewStyle().Foreground(ui.FgDim).Render(c.text)
+		head := overlay.KeyBadge(keys[i], ui) + " " + boldText(ui.Accent, true, c.title)
+		body := coloredText(ui.FgDim, c.text)
 		line := head + "  " + body
 		if lipgloss.Width(line) > width {
 			line = head
 		}
 		lines = append(lines, line)
 	}
-	lines = append(lines, "", lipgloss.NewStyle().Foreground(ui.FgDim).Render("Press 1, 2 or 3, or click a choice. Esc keeps the keyboard."))
-	lines = append(lines, "", lipgloss.NewStyle().Foreground(ui.FgDim).Render(ansi.Truncate(tmuxGlossary, width, "…")))
+	lines = append(lines, "", coloredText(ui.FgDim, "Press 1, 2 or 3, or click a choice. Esc keeps the keyboard."))
+	lines = append(lines, "", coloredText(ui.FgDim, ansi.Truncate(tmuxGlossary, width, "…")))
 	return lines
 }
 

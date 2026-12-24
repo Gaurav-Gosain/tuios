@@ -48,7 +48,7 @@ func fitDialogText(text []string, room, width int, pal chromekit.Palette) []stri
 func (m *OS) renderAnswerDialog(d overlay.Dialog, text []string, rows []answerRow, pal chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
 	bg := pal.Canvas
 	text = fitDialogText(text, m.GetRenderHeight()-answerDialogFrame-len(rows), d.Width, pal)
-	body := append(slices.Clone(text), chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(d.Width-2, 0), bg, pal), d.Width, bg))
+	body := append(slices.Clone(text), chromekit.Fill(overlay.PlainText(bg, " ")+overlay.DashRule(max(d.Width-2, 0), bg, pal), d.Width, bg))
 	top := len(body)
 	for _, r := range rows {
 		body = append(body, r.line)
@@ -89,11 +89,11 @@ func dialogAnswerLine(label, key string, ink color.Color, cursor bool, width int
 	if cursor {
 		bar, sigil = answerBar(), chromekit.SigilMark()
 	}
-	mark := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true)
-	row := mark.Render(bar) + mark.Render(sigil) + overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(overlay.Truncate(label, max(width-4, 1)))
+	mark := overlay.BoldStyle(bg, pal.AccentBright, true)
+	row := mark.Render(bar) + mark.Render(sigil) + overlay.PlainText(bg, " ") +
+		overlay.BoldText(bg, ink, cursor, overlay.Truncate(label, max(width-4, 1)))
 	if gap := width - 1 - ansi.StringWidth(row) - ansi.StringWidth(key); key != "" && gap > 0 {
-		row += overlay.Style(bg).Render(strings.Repeat(" ", gap)) + overlay.Style(bg).Foreground(pal.FgMute).Render(key)
+		row += overlay.PlainText(bg, strings.Repeat(" ", gap)) + overlay.Text(bg, pal.FgMute, key)
 	}
 	return pal.Row(row, width, st, pal.Canvas)
 }

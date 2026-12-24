@@ -177,6 +177,6 @@ func renderModeLegend(legend []overlay.Hint, width int, pal chromekit.Palette) s
 	if w == 0 {
 		return ""
 	}
-	pad := overlay.Style(pal.Panel).Render(" ")
+	pad := overlay.PlainText(pal.Panel, " ")
 	return pad + strip + pad
 }

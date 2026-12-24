@@ -60,9 +60,7 @@ func (m *OS) renderScrollbackBrowser() string {
 				Padding(0, 1).
 				Render(name))
 		} else {
-			tabs = append(tabs, lipgloss.NewStyle().
-				Foreground(dimFg).
-				Padding(0, 1).
+			tabs = append(tabs, foregroundStyle(dimFg).Padding(0, 1).
 				Render(name))
 		}
 	}
@@ -276,7 +274,7 @@ func buildLeftPane(
 
 		if idx == browser.SelectedIdx {
 			out[i] = styled(selFg, true, "> ") +
-				lipgloss.NewStyle().Foreground(selFg).Bold(true).Background(selBg).
+				foregroundStyle(selFg).Bold(true).Background(selBg).
 					Width(textW).Render(text)
 		} else if browser.MultiSelect[idx] {
 			out[i] = styled(multiClr, false, "* ") +
@@ -327,8 +325,8 @@ func buildRightPane(
 				if cmd.ExitCode != 0 {
 					c = failClr
 				}
-				headerText += lipgloss.NewStyle().Foreground(c).
-					Render(fmt.Sprintf(" [%d]", cmd.ExitCode))
+				headerText += coloredText(c,
+					fmt.Sprintf(" [%d]", cmd.ExitCode))
 			}
 			styledPreview = cmd.StyledOutput
 			plainPreview = cmd.Output
@@ -480,10 +478,10 @@ func browserFooterHints(hints []browserHint, maxWidth int, s *config.Settings, p
 	pillRight := s.GetWindowPillRight()
 
 	renderHint := func(h browserHint) string {
-		left := lipgloss.NewStyle().Foreground(pillBg).Render(pillLeft)
+		left := coloredText(pillBg, pillLeft)
 		key := lipgloss.NewStyle().Background(pillBg).Foreground(pillFg).Render(" " + h.key + " ")
-		right := lipgloss.NewStyle().Foreground(pillBg).Render(pillRight)
-		desc := lipgloss.NewStyle().Foreground(descFg).Render(" " + h.desc)
+		right := coloredText(pillBg, pillRight)
+		desc := coloredText(descFg, " "+h.desc)
 		return left + key + right + desc
 	}
 
@@ -519,7 +517,7 @@ func browserFooterHints(hints []browserHint, maxWidth int, s *config.Settings, p
 }
 
 func styled(c color.Color, bold bool, text string) string {
-	s := lipgloss.NewStyle().Foreground(c)
+	s := foregroundStyle(c)
 	if bold {
 		s = s.Bold(true)
 	}
@@ -557,6 +555,6 @@ func searchFieldText(c color.Color, prefix string, l *textedit.Line) string {
 		at = " "
 	}
 	return styled(c, true, prefix+before) +
-		lipgloss.NewStyle().Foreground(c).Reverse(true).Render(at) +
+		foregroundStyle(c).Reverse(true).Render(at) +
 		styled(c, true, after)
 }

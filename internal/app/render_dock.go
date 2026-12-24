@@ -65,7 +65,7 @@ func capTab(tab string, ground color.Color, caps dockCaps) string {
 	if ground == nil || chromekit.IsNoColor(ground) {
 		return strings.Repeat(" ", lipgloss.Width(lc)) + tab + strings.Repeat(" ", lipgloss.Width(rc))
 	}
-	ink := lipgloss.NewStyle().Foreground(ground)
+	ink := foregroundStyle(ground)
 	return ink.Render(lc) + tab + ink.Render(rc)
 }
 
@@ -143,7 +143,7 @@ func dockTabGapText(t *config.DockTabsConfig, pal chromekit.Palette) string {
 		return strings.Repeat(" ", dockWorkspacePillGap)
 	}
 	if fg := tabColor(t.SeparatorFg, &pal); fg != nil {
-		return lipgloss.NewStyle().Foreground(fg).Render(t.Separator)
+		return coloredText(fg, t.Separator)
 	}
 	return t.Separator
 }
@@ -267,7 +267,7 @@ func (m *OS) renderDockWorkspaceStrip(s dockWorkspaceStrip, startX int) string {
 func drawDockWorkspaceStrip(k *dockStripKey) dockStripDrawn {
 	l, pal, style := &k.look, k.look.pal, &k.tabs
 	var d dockStripDrawn
-	arrow := lipgloss.NewStyle().Foreground(dockStripArrowFg(pal))
+	arrow := foregroundStyle(dockStripArrowFg(pal))
 
 	var b strings.Builder
 	b.WriteString(" ")
@@ -331,20 +331,18 @@ func (m *OS) renderDockString() (string, int) {
 	layout := m.CalculateDockLayout()
 	pal := m.groundUI()
 
-	sysInfoStyle := lipgloss.NewStyle().
-		Foreground(pal.FgMute).
-		MarginRight(2)
+	sysInfoStyle := foregroundStyle(pal.FgMute).MarginRight(2)
 
 	modeColor := layout.ModeInfo.Color
 	styledModeText := ""
 	if layout.ModeLabel != "" {
 		fill := lipgloss.NewStyle().Background(modeColor).Foreground(theme.ContrastText(modeColor)).Bold(true)
 		if theme.Depth() == chromekit.Depth16 {
-			fill = lipgloss.NewStyle().Foreground(modeColor).Reverse(true).Bold(true)
+			fill = foregroundStyle(modeColor).Reverse(true).Bold(true)
 		}
 		styledModeText = fill.Render(layout.ModeLabel)
 		if lc, rc := m.Settings.GetDockModeCapLeft(), m.Settings.GetDockModeCapRight(); lc != "" && rc != "" {
-			caps := lipgloss.NewStyle().Foreground(modeColor)
+			caps := foregroundStyle(modeColor)
 			styledModeText = caps.Render(lc) + fill.Render(layout.ModeLabel) + caps.Render(rc)
 		}
 	}
@@ -434,7 +432,7 @@ func (m *OS) renderDockString() (string, int) {
 
 		if layout.TruncatedCount > 0 {
 			marker := " ..."
-			dockItemsStr.WriteString(lipgloss.NewStyle().Foreground(dockStripArrowFg(pal)).Render(marker))
+			dockItemsStr.WriteString(coloredText(dockStripArrowFg(pal), marker))
 			overflowX0, overflowX1 = relX, relX+lipgloss.Width(marker)
 			relX = overflowX1
 		}
@@ -660,7 +658,7 @@ func (m *OS) renderDockString() (string, int) {
 		if room := renderWidth - notifX0; ruleWidth > room {
 			notifRule, ruleWidth = cellstr.Cut(notifRule, room, ""), room
 		}
-		hairline := lipgloss.NewStyle().Foreground(ruleColor)
+		hairline := foregroundStyle(ruleColor)
 		separator = hairline.Render(strings.Repeat(sepChar, notifX0)) + notifRule +
 			hairline.Render(strings.Repeat(sepChar, renderWidth-notifX0-ruleWidth))
 	}

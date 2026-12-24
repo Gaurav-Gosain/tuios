@@ -75,7 +75,7 @@ func (m *OS) askPanelBody(p *askPager, b askBody, width int, pal chromekit.Palet
 	bg := pal.Canvas
 	blank := dialogBodyLine("", width, pal.FgDim, bg)
 	note := func(s string) string { return dialogBodyLine(s, width, pal.FgMute, bg) }
-	rule := chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg)
+	rule := chromekit.Fill(overlay.PlainText(bg, " ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg)
 	keys := b.keys
 	if b.sent {
 		keys = "Sending your answer..."

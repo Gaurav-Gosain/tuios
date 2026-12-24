@@ -155,9 +155,9 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 		labelColor, iconColor = pal.Accent, pal.Accent
 	}
 
-	left := overlay.Style(rowBg).Foreground(markerFg).Bold(!styled).Render(marker)
+	left := overlay.BoldText(rowBg, markerFg, !styled, marker)
 	if it.Icon != "" && !m.Settings.NerdFontsOff() {
-		left += overlay.Style(rowBg).Foreground(iconColor).Render(it.Icon + " ")
+		left += overlay.Text(rowBg, iconColor, it.Icon+" ")
 	}
 
 	hintW := lipgloss.Width(it.Hint)
@@ -165,10 +165,10 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 		hintW += contextMenuGap
 	}
 	labelRoom := max(width-lipgloss.Width(left)-hintW, 1)
-	left += overlay.Style(rowBg).
-		Foreground(labelColor).
-		Bold(selected && !it.Dim && !styled).
-		Render(overlay.Truncate(it.Label, labelRoom))
+	left += overlay.BoldText(rowBg,
+		labelColor,
+		selected && !it.Dim && !styled,
+		overlay.Truncate(it.Label, labelRoom))
 
 	pad := ""
 	switch lk.Select {
@@ -180,9 +180,9 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 	if it.Hint == "" {
 		return pillRow(pal.Row(left, width, st, bg), lk.Select == token.SelectPill && st.Cursor, rowBg, bg)
 	}
-	hint := overlay.Style(rowBg).Foreground(hintColor).Render(it.Hint + pad)
+	hint := overlay.Text(rowBg, hintColor, it.Hint+pad)
 	gap := max(width-lipgloss.Width(left)-lipgloss.Width(hint), 1)
-	return pillRow(pal.Row(left+overlay.Style(rowBg).Render(strings.Repeat(" ", gap))+hint, width, st, bg), lk.Select == token.SelectPill && st.Cursor, rowBg, bg)
+	return pillRow(pal.Row(left+overlay.PlainText(rowBg, strings.Repeat(" ", gap))+hint, width, st, bg), lk.Select == token.SelectPill && st.Cursor, rowBg, bg)
 }
 
 func (m *OS) contextMenuOrigin(cm *ContextMenu, geo overlay.Geometry) (int, int) {
@@ -232,7 +232,7 @@ func pillRow(row string, on bool, rowBg, bg color.Color) string {
 	if w < 3 {
 		return row
 	}
-	c := overlay.Style(bg).Foreground(rowBg)
+	c := overlay.ColorStyle(bg, rowBg)
 	return c.Render(string(capLeft)) + ansi.Cut(row, 1, w-1) + c.Render(string(capRight))
 }
 

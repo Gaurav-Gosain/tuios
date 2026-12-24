@@ -65,9 +65,9 @@ func accentCursorGlyph() string {
 
 func accentFocusMark(on bool, bg color.Color, pal chromekit.Palette) string {
 	if !on {
-		return overlay.Style(bg).Render(" ")
+		return overlay.PlainText(bg, " ")
 	}
-	return overlay.Style(bg).Foreground(theme.Readable(pal.AccentBright, bg)).Bold(true).Render(chromekit.SigilMark())
+	return overlay.BoldText(bg, theme.Readable(pal.AccentBright, bg), true, chromekit.SigilMark())
 }
 
 func accentPaint(c color.Color) color.Color {
@@ -78,12 +78,12 @@ func accentPaint(c color.Color) color.Color {
 }
 
 func accentSwatch(c color.Color, n int) string {
-	return overlay.Style(accentPaint(c)).Render(strings.Repeat(" ", n))
+	return overlay.PlainText(accentPaint(c), strings.Repeat(" ", n))
 }
 
 func accentCursorSwatch(c color.Color, n int) string {
-	return overlay.Style(accentPaint(c)).Foreground(accentContrast(toRGBA(c))).Bold(true).
-		Render(accentCentred(accentCursorGlyph(), n))
+	return overlay.BoldText(accentPaint(c), accentContrast(toRGBA(c)), true,
+		accentCentred(accentCursorGlyph(), n))
 }
 
 func accentCentred(mark string, n int) string {
@@ -110,8 +110,8 @@ func accentChip(c color.RGBA, n int, cursor bool, pal chromekit.Palette) string 
 	if cursor {
 		mark = accentCursorGlyph()
 	}
-	return overlay.Style(pal.Canvas).Foreground(theme.Readable(c, pal.Canvas)).Bold(cursor).
-		Render(accentCentred(mark, n))
+	return overlay.BoldText(pal.Canvas, theme.Readable(c, pal.Canvas), cursor,
+		accentCentred(mark, n))
 }
 
 func (m *OS) renderAccentPicker() (string, overlay.Geometry, []overlayRowHit) {
@@ -184,7 +184,7 @@ func accentColumnRule() string {
 
 func accentJoinColumns(left, right []string, pal chromekit.Palette) []string {
 	bg := pal.Canvas
-	rule := overlay.Style(bg).Foreground(pal.FgMute).Render(accentColumnRule())
+	rule := overlay.Text(bg, pal.FgMute, accentColumnRule())
 	out := make([]string, 0, max(len(left), len(right)))
 	for i := range max(len(left), len(right)) {
 		l, r := "", ""
@@ -258,7 +258,7 @@ func (m *OS) accentStackedBody(p accentLayoutPlan, pal chromekit.Palette) []stri
 
 func (m *OS) accentRuleLine(width int, pal chromekit.Palette) string {
 	bg := pal.Canvas
-	return chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg)
+	return chromekit.Fill(overlay.PlainText(bg, " ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg)
 }
 
 func (m *OS) accentHueLine(p accentLayoutPlan, y int, pal chromekit.Palette) string {
@@ -329,12 +329,12 @@ func (m *OS) accentSlotLines(width, y int, pal chromekit.Palette) []string {
 
 	rowFor := func(first, count, indent, rowY int) string {
 		line := accentFocusMark(first == 0 && focused, bg, pal) +
-			overlay.Style(bg).Render(strings.Repeat(" ", indent*accentSlotWidth))
+			overlay.PlainText(bg, strings.Repeat(" ", indent*accentSlotWidth))
 		for i := first; i < first+count; i++ {
 			c := SlotAccent(i).Color()
 			x := lipgloss.Width(line)
 			if i == s.Slot {
-				line += overlay.Style(accentPaint(c)).Foreground(accentContrast(toRGBA(c))).Bold(true).Render(accentCursorGlyph()) +
+				line += overlay.BoldText(accentPaint(c), accentContrast(toRGBA(c)), true, accentCursorGlyph()) +
 					accentSwatch(c, accentSlotWidth-1)
 			} else {
 				line += accentSwatch(c, accentSlotWidth)
@@ -351,7 +351,7 @@ func (m *OS) accentSlotLines(width, y int, pal chromekit.Palette) []string {
 	if s.Slot >= 0 {
 		name := " " + accentSlotNames[s.Slot]
 		if lipgloss.Width(bright)+lipgloss.Width(name) <= width {
-			bright += overlay.Style(bg).Foreground(theme.Readable(SlotAccent(s.Slot).RGB(), bg)).Render(name)
+			bright += overlay.Text(bg, theme.Readable(SlotAccent(s.Slot).RGB(), bg), name)
 		}
 	}
 	normal := rowFor(accentBrightCount, accentSwatchCount-accentBrightCount, 1, y+1)
@@ -381,7 +381,7 @@ func (m *OS) accentNamedLines(width, y int, pal chromekit.Palette) []string {
 		if name == s.Named {
 			ink = theme.Readable(pal.AccentBright, bg)
 		}
-		label := overlay.Style(bg).Foreground(ink).Bold(name == s.Named).Render(" " + name)
+		label := overlay.BoldText(bg, ink, name == s.Named, " "+name)
 		next := line + chip + label
 		if lipgloss.Width(next) > width {
 			break
@@ -392,7 +392,7 @@ func (m *OS) accentNamedLines(width, y int, pal chromekit.Palette) []string {
 			Kind: accentHitNamed, Col: i,
 		})
 		if i < len(s.NamedOpts)-1 {
-			line += overlay.Style(bg).Render(" ")
+			line += overlay.PlainText(bg, " ")
 		}
 	}
 	return []string{chromekit.Fill(line, width, bg)}
@@ -406,7 +406,7 @@ func (m *OS) accentNowLine(width, y int, pal chromekit.Palette) string {
 	}
 	s := &m.AccentPicker
 
-	line := overlay.Style(bg).Foreground(pal.FgMute).Render(" now ")
+	line := overlay.Text(bg, pal.FgMute, " now ")
 	switch {
 	case s.Src.derived():
 		word := " session"
@@ -417,25 +417,25 @@ func (m *OS) accentNowLine(width, y int, pal chromekit.Palette) string {
 			word = " " + s.SrcWord
 		}
 		line += accentSwatch(s.Prev.Color(), 2) +
-			overlay.Style(bg).Foreground(pal.FgDim).Render(word)
+			overlay.Text(bg, pal.FgDim, word)
 	case s.HadPrev:
 		line += accentSwatch(s.Prev.Color(), 2) +
-			overlay.Style(bg).Foreground(pal.FgDim).Render(" "+s.Prev.Label())
+			overlay.Text(bg, pal.FgDim, " "+s.Prev.Label())
 	default:
-		line += overlay.Style(bg).Foreground(pal.FgMute).Render(accentClearGlyph() + " none")
+		line += overlay.Text(bg, pal.FgMute, accentClearGlyph()+" none")
 	}
 	now := chromekit.Hex(s.Cur)
 	if s.Named != "" {
 		now = s.Named
 	}
-	line += overlay.Style(bg).Foreground(pal.FgMute).Render(arrow) +
+	line += overlay.Text(bg, pal.FgMute, arrow) +
 		accentSwatch(s.Cur, 2) +
-		overlay.Style(bg).Foreground(pal.Fg).Render(" "+now)
+		overlay.Text(bg, pal.Fg, " "+now)
 
-	clear := overlay.Style(bg).Foreground(pal.Warn).Render(accentClearGlyph()) +
-		overlay.Style(bg).Render(" ")
+	clear := overlay.Text(bg, pal.Warn, accentClearGlyph()) +
+		overlay.PlainText(bg, " ")
 	if gap := width - lipgloss.Width(line) - lipgloss.Width(clear); gap >= 1 {
-		line += overlay.Style(bg).Render(strings.Repeat(" ", gap))
+		line += overlay.PlainText(bg, strings.Repeat(" ", gap))
 		x := lipgloss.Width(line)
 		line += clear
 		m.accentHits = append(m.accentHits, accentHit{
@@ -451,15 +451,15 @@ func (m *OS) accentHexLine(width, y int, pal chromekit.Palette) string {
 	s := &m.AccentPicker
 	focused := s.Focus == accentFocusHex
 
-	label := overlay.Style(bg).Foreground(pal.FgMute).Render(" hex ")
-	field := overlay.Style(bg).Foreground(pal.Fg).Render(s.Hex)
+	label := overlay.Text(bg, pal.FgMute, " hex ")
+	field := overlay.Text(bg, pal.Fg, s.Hex)
 	line := label + accentFocusMark(focused, bg, pal) + field
 	if focused {
 		line += overlay.Cursor(" ", bg, pal.Fg)
 	}
 
 	if fb := accentFallbackLabel(s.Cur); fb != "" {
-		note := overlay.Style(bg).Foreground(pal.Warning).Render("  ~" + fb)
+		note := overlay.Text(bg, pal.Warning, "  ~"+fb)
 		if lipgloss.Width(line)+lipgloss.Width(note) <= width {
 			line += note
 		}
@@ -494,27 +494,27 @@ func (m *OS) accentSliderLine(ch accentChannel, width, y int, pal chromekit.Pale
 	runColor := ch.runColor(pal)
 
 	line := accentFocusMark(focused, bg, pal) +
-		overlay.Style(bg).Foreground(pal.FgDim).Render(ch.label()+" ")
+		overlay.Text(bg, pal.FgDim, ch.label()+" ")
 	x := lipgloss.Width(line)
 
 	if pos > 0 {
-		line += overlay.Style(bg).Foreground(runColor).Render(strings.Repeat(run, pos))
+		line += overlay.Text(bg, runColor, strings.Repeat(run, pos))
 	}
-	thumbStyle := overlay.Style(bg).Foreground(theme.Readable(runColor, bg)).Bold(true)
+	thumbStyle := overlay.BoldStyle(bg, theme.Readable(runColor, bg), true)
 	if grabbed {
 		thumbStyle = thumbStyle.Reverse(true)
 	}
 	line += thumbStyle.Render(thumb)
 	if tail := barW - pos - 1; tail > 0 {
-		line += overlay.Style(bg).Foreground(pal.FgMute).Render(strings.Repeat(rest, tail))
+		line += overlay.Text(bg, pal.FgMute, strings.Repeat(rest, tail))
 	}
 	m.accentHits = append(m.accentHits, accentHit{
 		Rect: overlay.Rect{X0: x, Y0: y, X1: x + barW, Y1: y + 1},
 		Kind: accentHitSlider, Col: int(ch),
 	})
 
-	line += overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.Fg).Render(padLeft(ch.text(v), accentSliderValueWidth))
+	line += overlay.PlainText(bg, " ") +
+		overlay.Text(bg, pal.Fg, padLeft(ch.text(v), accentSliderValueWidth))
 	return chromekit.Fill(line, width, bg)
 }
 
@@ -534,7 +534,7 @@ func (m *OS) accentHarmonyLines(p accentLayoutPlan, width, y int, pal chromekit.
 	var out []string
 	if p.HarmonyLabel {
 		out = append(out, chromekit.Fill(
-			overlay.Style(bg).Render(" ")+overlay.Style(bg).Foreground(pal.FgDim).Render("harmony"), width, bg))
+			overlay.PlainText(bg, " ")+overlay.Text(bg, pal.FgDim, "harmony"), width, bg))
 	}
 
 	labels := [accentHarmonyCompactCount]string{"comp ", " ana ", " "}
@@ -546,9 +546,9 @@ func (m *OS) accentHarmonyLines(p accentLayoutPlan, width, y int, pal chromekit.
 		for col := range p.HarmonyCols {
 			i := row*p.HarmonyCols + col
 			if count == accentHarmonyCompactCount {
-				line += overlay.Style(bg).Foreground(pal.FgMute).Render(labels[i])
+				line += overlay.Text(bg, pal.FgMute, labels[i])
 			} else if col > 0 && p.ChipGap > 0 {
-				line += overlay.Style(bg).Render(strings.Repeat(" ", p.ChipGap))
+				line += overlay.PlainText(bg, strings.Repeat(" ", p.ChipGap))
 			}
 			c := s.harmonyColor(i, count)
 			x := lipgloss.Width(line)

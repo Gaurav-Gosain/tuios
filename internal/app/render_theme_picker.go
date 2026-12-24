@@ -68,21 +68,21 @@ func (m *OS) themePickerPanel() livePickerPanel {
 		Row:     m.themeRow,
 		Footer: func(pal chromekit.Palette, width int) []string {
 			bg := pal.Surface
-			count := overlay.Style(bg).Render(" ")
+			count := overlay.PlainText(bg, " ")
 			if len(items) > themePickerVisibleRows {
 				info := lipgloss.Sprintf("%d of %d themes", m.themeList.Cursor+1, len(items))
-				count = overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render(info)
+				count = overlay.ColorStyle(bg, pal.FgMute).Italic(true).Render(info)
 			}
 			if id := m.ThemePickerDelete; id != "" {
 				q := "Delete " + id + "? Press y to delete."
 				if _, edited := theme.ThemeFileOf(id); edited {
 					q = "Remove your edit of " + id + "? Press y to remove."
 				}
-				count = overlay.Style(bg).Foreground(pal.Warning).Render(overlay.Truncate(q, max(width, 1)))
+				count = overlay.Text(bg, pal.Warning, overlay.Truncate(q, max(width, 1)))
 			}
 			if id := m.ThemePickerPair; id != "" {
 				q := "Use " + id + " as: d dark, l light, b both"
-				count = overlay.Style(bg).Foreground(pal.Accent).Render(overlay.Truncate(q, max(width, 1)))
+				count = overlay.Text(bg, pal.Accent, overlay.Truncate(q, max(width, 1)))
 			}
 			commands := themePickerCommands
 			if !m.previewsLive() || m.ConfigReadOnly {
@@ -121,11 +121,11 @@ func (m *OS) themeRow(id string, selected bool, bg color.Color, pal chromekit.Pa
 		label += " (yours)"
 	}
 	name := overlay.Truncate(label, max(width-2-swatchW-kitColumnGap, 1))
-	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
-		overlay.Style(bg).Foreground(nameColor).Bold(selected).Render(name)
+	left := overlay.BoldText(bg, pal.Accent, true, marker) +
+		overlay.BoldText(bg, nameColor, selected, name)
 
 	gap := max(width-lipgloss.Width(left)-swatchW, kitColumnGap)
-	return pal.Mark(left+overlay.Style(bg).Render(strings.Repeat(" ", gap)), st) + swatch
+	return pal.Mark(left+overlay.PlainText(bg, strings.Repeat(" ", gap)), st) + swatch
 }
 
 func themeSwatchStrip(id string, bg color.Color) string {
@@ -134,7 +134,7 @@ func themeSwatchStrip(id string, bg color.Color) string {
 	for _, c := range colors {
 		b.WriteString(lipgloss.NewStyle().Background(c).Render("  "))
 	}
-	return b.String() + overlay.Style(bg).Render(" ")
+	return b.String() + overlay.PlainText(bg, " ")
 }
 
 var themeSpecimenText = [...]struct {
@@ -145,11 +145,11 @@ var themeSpecimenText = [...]struct {
 func themeSpecimen(id string, width int, pal chromekit.Palette) string {
 	slots, fg, bg, _, ok := theme.Colors(id)
 	if !ok {
-		return overlay.Style(pal.Surface).Foreground(pal.FgDim).
-			Render(overlay.Truncate("  Your terminal's own colours", width))
+		return overlay.Text(pal.Surface, pal.FgDim,
+			overlay.Truncate("  Your terminal's own colours", width))
 	}
 	var b strings.Builder
-	b.WriteString(overlay.Style(pal.Surface).Render("  "))
+	b.WriteString(overlay.PlainText(pal.Surface, "  "))
 	used := 2
 	for _, w := range themeSpecimenText {
 		ink := fg
@@ -160,7 +160,7 @@ func themeSpecimen(id string, width int, pal chromekit.Palette) string {
 		used += len(w.text)
 	}
 	if used > width {
-		return overlay.Style(pal.Surface).Render(strings.Repeat(" ", width))
+		return overlay.PlainText(pal.Surface, strings.Repeat(" ", width))
 	}
-	return b.String() + overlay.Style(pal.Surface).Render(strings.Repeat(" ", width-used))
+	return b.String() + overlay.PlainText(pal.Surface, strings.Repeat(" ", width-used))
 }

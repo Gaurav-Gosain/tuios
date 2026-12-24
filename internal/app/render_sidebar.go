@@ -489,7 +489,7 @@ func sidebarQuietDotTinted(tint, bg color.Color, pal chromekit.Palette, s *confi
 }
 
 func sidebarEdgeRule(s *config.Settings, rule color.Color) string {
-	return lipgloss.NewStyle().Foreground(rule).Render(s.GetWindowBorderLeft())
+	return coloredText(rule, s.GetWindowBorderLeft())
 }
 
 const sidebarHeaderGap = 2
@@ -958,7 +958,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	cw := w - 1
 	edge := sidebarEdgeRule(&m.Settings, m.railRule())
 	if m.sidebarRailFocused() || !m.sidebarDrawing && m.RailPaneFocused() {
-		edge = lipgloss.NewStyle().Foreground(pal.Accent).Render(m.Settings.GetWindowBorderLeft())
+		edge = coloredText(pal.Accent, m.Settings.GetWindowBorderLeft())
 	}
 	if m.railStandalone != nil {
 		edge = " "

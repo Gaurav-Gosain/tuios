@@ -2532,6 +2532,37 @@ Keep `sync/atomic` and `strings` inlined.
 In a trial build with inlining off for `sync` and `strings`, the crowded dock allocated 617 times per draw.
 The base allocated 182 times in the same test (`DockCrowded/min-4`).
 
+#### Shared unlocks and styles
+
+Go 1.27.5 emits a separate wrapper for each `defer mu.Unlock()`.
+The app and session packages bind the method before the defer to share the wrapper.
+
+```go
+mu.Lock()
+unlock := mu.Unlock
+defer unlock()
+```
+
+Both forms capture the receiver when the lock is held.
+The Linux build drops 1,023 wrappers.
+The style helpers share the code that sets the foreground, background and text weight.
+Keep Lip Gloss inlined. Disabling inlining for the whole package raised allocations per draw from 182 to 617 in `DockCrowded/min-4`.
+
+Each row uses the changes in the rows above it. Sizes are in bytes.
+
+| Change | Linux amd64 | Windows amd64 |
+|---|---:|---:|
+| Base at `055f967f9` | 59,801,760 | 59,865,088 |
+| Share deferred unlocks | 59,568,288 | 59,625,472 |
+| Share calls to `context` and `strconv` | 59,498,656 | 59,554,304 |
+| Share style helpers | 59,166,880 | 59,226,624 |
+
+On macOS arm64, the median time for `--version` went from 12.66 to 12.60 ms over 80 pairs.
+Across 40 pairs, the median time from daemon start to the first `list-sessions` reply went from 73.90 to 65.98 ms.
+Median peak resident memory for the daemon went from 38.48 to 38.25 MiB.
+Each daemon used a private home directory and `--no-restore`.
+The startup times varied. Neither time difference was statistically significant.
+
 #### Original list of cold packages
 
 The first list on 2026-11-12 excluded packages used during drawing, input,

@@ -105,7 +105,7 @@ func (m *OS) stylePreviewLayers(x, y, width, room, z int) []*lipgloss.Layer {
 		return nil
 	}
 	pal := m.overlayUI()
-	line := overlay.Style(pal.Canvas).Render(strings.Repeat(" ", width))
+	line := overlay.PlainText(pal.Canvas, strings.Repeat(" ", width))
 	well := strings.TrimSuffix(strings.Repeat(line+"\n", height(grid)), "\n")
 	layers := []*lipgloss.Layer{lipgloss.NewLayer(well).X(x).Y(y).Z(z).ID("style-preview")}
 	cy := y + 1
@@ -188,7 +188,7 @@ func (m *OS) stylePreviewPicker(inner int) string {
 
 func (m *OS) stylePreviewDialog(inner int) string {
 	pal := m.overlayUI()
-	lines := []string{overlay.Style(pal.Surface).Foreground(pal.FgDim).Render("The shell in this pane stops.")}
+	lines := []string{overlay.Text(pal.Surface, pal.FgDim, "The shell in this pane stops.")}
 	hints := []overlay.Hint{{Key: overlay.EnterGlyph, Label: "close"}, {Key: "esc", Label: "cancel"}}
 	content, _ := m.kitLinesPanel("style-dialog", "Close pane?", inner, lines, hints, "")
 	return content
