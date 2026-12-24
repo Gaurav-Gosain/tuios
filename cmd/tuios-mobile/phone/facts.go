@@ -346,6 +346,9 @@ type Settings struct {
 	// NotifyAsked is set once the app asked the system to let it show
 	// notifications. It asks only once.
 	NotifyAsked bool
+	// NotifyLater is set once the person said Not now to notifications. The app
+	// does not offer them again.
+	NotifyLater bool `json:",omitempty"`
 	// PushClosed registers the phone for pushes with each computer, through
 	// a UnifiedPush app, so that notifications come also while the app is
 	// closed.

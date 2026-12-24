@@ -630,7 +630,6 @@ func (a *App) saved(name string) {
 	if !a.onPair() {
 		a.say(name+" is saved.", nil)
 	}
-	a.askNotify()
 }
 
 func (a *App) pairFault(err error) {
@@ -686,14 +685,4 @@ func moved[V any](m map[string]V, to func(string) string) map[string]V {
 		out[to(k)] = v
 	}
 	return out
-}
-
-// askNotify asks the system to let the app show notifications, once, as part
-// of a change.
-func (a *App) askNotify() {
-	if set := a.Settings(); set.NotifyAsked || !set.Notifications || a.Hooks.AskNotify == nil {
-		return
-	}
-	a.setSettings(func(set *Settings) { set.NotifyAsked = true })
-	a.Hooks.AskNotify()
 }

@@ -74,6 +74,7 @@ func (a *App) askOver(at func() Route, low func() float32) func() bool {
 		})
 		mine := askHere(last, AskPlace{Here: ui.Untrack(here)})
 		q.queue, q.worker = queue, mine && ui.Untrack(at).N == fromLead
+		q.here = mine && floats
 		more := func() int { return now.Get().More }
 		place := func(show func()) {
 			row(s.Justify(s.Center), s.NoShrink(true), s.PaddingX(12)).PassThrough(true).Children(func() {

@@ -23,7 +23,7 @@ type asked struct {
 	a            *App
 	row          func() rowNow
 	armed, fresh *ui.Signal[bool]
-	worker       bool
+	worker, here bool
 	queue        *AskQueue
 }
 
@@ -214,6 +214,10 @@ func (q *asked) show(width func() float32) {
 		case answerAllow:
 			button(howToAllow, lookPlain, func() { a.may(r.Machine, a.answerRight(r, a.askOf(r))) })
 		case answerPane:
+			if q.here {
+				button("Answer in the terminal", lookMain, func() { a.change(func() { q.queue.Later(ui.Untrack(q.row).Row) }) })
+				return
+			}
 			button(openPaneToAnswer, lookMain, func() { a.Open(pageOf(routePane, r), a.isWide()) })
 		case answerButtons:
 			if p.stack {

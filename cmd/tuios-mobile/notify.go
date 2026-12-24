@@ -163,6 +163,13 @@ func (n *notifier) saveLocked() {
 
 func (n *notifier) setFront(front bool) {
 	n.mu.Lock()
+	if !front && n.inFront() {
+		for _, a := range n.kept.Alerts {
+			if on, _ := n.ui.OnScreen(a.Machine, a.Item.ID); on && a.Count == 0 {
+				a.Seen = true
+			}
+		}
+	}
 	n.front, n.seen = front, true
 	n.mu.Unlock()
 	go n.sync()

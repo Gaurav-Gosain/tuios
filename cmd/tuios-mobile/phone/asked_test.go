@@ -1065,6 +1065,25 @@ func (m marker) Dismiss(_, id string) error {
 	return nil
 }
 
+// TestTheTerminalTakesItsOwnAnswer: a form that only the terminal can answer
+// goes out of the way there, and leads there from every other page.
+func TestTheTerminalTakesItsOwnAnswer(t *testing.T) {
+	r := askApp(t, 393, 852)
+	r.b.prompt = dc.Prompt{Found: true, PromptID: "p1", Message: "Which name?"}
+	r.items(question("q1"))
+	r.a.Open(Route{Kind: routeTalk, Machine: "devbox", Session: "web", Window: "w1"}, false)
+	r.until("no way to the terminal", func() bool { return r.shows(openPaneToAnswer) })
+	r.tap(openPaneToAnswer)
+	if to := r.page(); to.Kind != routePane {
+		t.Fatalf("the person is on %+v", to)
+	}
+	r.until("the terminal sends the person away", func() bool { return r.shows("Answer in the terminal") })
+	r.tap("Answer in the terminal")
+	if r.shows("Which name?") || r.page().Kind != routePane {
+		t.Fatalf("the question stays over its terminal: %q", r.Texts())
+	}
+}
+
 // TestStuckAsksForTheTerminal: a prompt that stays after the answer sends the
 // person to the terminal.
 func TestStuckAsksForTheTerminal(t *testing.T) {

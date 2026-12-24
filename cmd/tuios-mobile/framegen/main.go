@@ -37,6 +37,8 @@ type shot struct {
 	act  func(tt *ui.Tester)
 	// hooks sets what the device can do.
 	hooks func(h *phone.Hooks)
+	// asked says that the system asked the person about notifications.
+	asked bool
 	// files changes the files before the first frame.
 	files func(f *phonetest.Files)
 	// kept is the form of New that the device kept.
@@ -606,7 +608,7 @@ func draw(path string, d device, sh shot, dark bool) error {
 	if sh.hooks != nil {
 		sh.hooks(&h)
 	}
-	a := phone.New(b, h, phone.Settings{Notifications: true, FitPanes: true})
+	a := phone.New(b, h, phone.Settings{Notifications: true, FitPanes: true, NotifyAsked: sh.asked})
 	a.Now = func() time.Time { return phonetest.Now }
 	store.Moved = a.FilesChanged
 	if sh.prep != nil {

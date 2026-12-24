@@ -89,6 +89,7 @@ func (a *App) homePage(title, sub func() string, foot, content func()) {
 			ui.Box().Style(s.Height(8), s.NoShrink(true))
 			a.lostMachines()
 		}, a.awayMachines)
+		a.notifyOffer()
 		content()
 	})
 }

@@ -47,6 +47,13 @@ func settingShots() []shot {
 		{name: "shortcuts", prep: more, act: open("Keyboard shortcuts"), hooks: device(false)},
 		{name: "notify", prep: more, act: open("Notifications", "Also while the app is closed, Each machine sends the notification through a UnifiedPush app, such as ntfy. Only this device can read it."), hooks: device(false)},
 		{name: "notify-lock", prep: more, act: open("Notifications", "Everything"), hooks: device(false)},
-		{name: "notify-blocked", prep: func(a *phone.App, b *phonetest.Backend) { more(a, b) }, act: open("Notifications", "Also while the app is closed, Each machine sends the notification through a UnifiedPush app, such as ntfy. Only this device can read it."), hooks: device(true)},
+		{name: "notify-blocked", prep: func(a *phone.App, b *phonetest.Backend) { more(a, b) }, act: open("Notifications", "Also while the app is closed, Each machine sends the notification through a UnifiedPush app, such as ntfy. Only this device can read it."), hooks: device(true), asked: true},
+		{name: "notify-offer", hooks: device(true)},
+		{name: "notify-offer-idle", hooks: device(true), prep: func(_ *phone.App, b *phonetest.Backend) {
+			b.Machines[0].State.Items = nil
+			for i := range b.Machines[0].State.Agents {
+				b.Machines[0].State.Agents[i].State = "working"
+			}
+		}},
 	}
 }

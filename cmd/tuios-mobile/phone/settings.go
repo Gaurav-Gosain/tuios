@@ -77,7 +77,7 @@ func (a *App) settings() {
 
 func (a *App) notifications() {
 	c := ui.Current()
-	on := setting(a, func(x Settings) bool { return x.Notifications }, func(x *Settings, v bool) { x.Notifications = v })
+	on := setting(a, func(x Settings) bool { return x.Notifications && !a.unasked(x) }, func(x *Settings, v bool) { x.Notifications = v })
 	closed := setting(a, func(x Settings) bool { return x.PushClosed }, func(x *Settings, v bool) { x.PushClosed = v })
 	ui.Watch(func() bool { return on.Get() || closed.Get() }, func(now, _ bool) {
 		if now {

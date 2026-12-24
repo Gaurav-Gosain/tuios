@@ -31,16 +31,10 @@ func (a *App) lockCards(on *ui.Signal[bool]) {
 	if !a.Hooks.LiveCard {
 		return
 	}
-	work := setting(a, func(x Settings) bool { return !x.NoLiveCard }, func(x *Settings, v bool) { x.NoLiveCard = !v })
+	work := setting(a, func(x Settings) bool { return !x.NoLiveCard && !a.unasked(x) }, func(x *Settings, v bool) { x.NoLiveCard = !v })
 	ui.Watch(work.Get, func(now, was bool) {
 		if now && !was {
-			c.Post(func() {
-				if a.Settings().NotifyAsked || a.Hooks.AskNotify == nil {
-					return
-				}
-				a.setSettings(func(set *Settings) { set.NotifyAsked = true })
-				a.Hooks.AskNotify()
-			})
+			c.Post(a.askNotify)
 		}
 	})
 	section("While you do something else", "")

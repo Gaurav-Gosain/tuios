@@ -49,6 +49,7 @@ type live struct {
 	machine string
 	near    *dc.Remote
 	silent  atomic.Bool
+	heard   atomic.Pointer[func()]
 	traffic traffic
 }
 
@@ -124,6 +125,9 @@ func startLive(t *testing.T, w, h float32) *live {
 	b, err := newBackend(t.TempDir(), func() {
 		if l.app != nil {
 			l.app.Redraw()
+		}
+		if fn := l.heard.Load(); fn != nil {
+			go (*fn)()
 		}
 	})
 	if err != nil {

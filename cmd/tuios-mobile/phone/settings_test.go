@@ -2,12 +2,14 @@ package phone_test
 
 import (
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
@@ -153,6 +155,55 @@ func TestNotificationsAskOnce(t *testing.T) {
 	r.flip("Agents that need you")
 	if asked != 1 {
 		t.Fatalf("asked %d times", asked)
+	}
+}
+
+// TestNotificationsWaitForAUse: the system asks nothing at the start and after a
+// machine is there. The first agent at work or in need brings a line, Turn on
+// opens the question of the system, and Not now is the last word.
+func TestNotificationsWaitForAUse(t *testing.T) {
+	const line = "Get a message when an agent needs you?"
+	for _, d := range devices {
+		for _, choice := range []string{"Turn on", "Not now"} {
+			asked, blocked, saved := 0, true, phone.Settings{}
+			h := phone.Hooks{AskNotify: func() { asked++ }, NotifyBlocked: func() bool { return blocked }, LiveCard: true, SaveSettings: func(s phone.Settings) { saved = s }}
+			all := phonetest.New().Machines
+			r := openWith(t, d, h, func(b *phonetest.Backend) { b.Machines = nil })
+			show := func(ms []phone.Machine) {
+				r.b.Change(func() { r.b.Machines = ms })
+				r.a.Redraw()
+				r.settle()
+			}
+			idle := slices.Clone(all)
+			for i := range idle {
+				idle[i].State.Agents, idle[i].State.Items = nil, nil
+			}
+			r.hides(line)
+			show(idle)
+			r.hides(line)
+			show(all)
+			r.sees(line)
+			if asked != 0 {
+				t.Fatalf("%s: the system asked before the person did", d.name)
+			}
+			r.tap(choice)
+			r.hides(line)
+			on := choice == "Turn on"
+			if on != (asked == 1) || saved.NotifyAsked != on || saved.NotifyLater == on || saved.Notifications != on || saved.NoLiveCard == on {
+				t.Fatalf("%s: %s asked %d times and saved %+v", d.name, choice, asked, saved)
+			}
+			if on {
+				blocked = false
+				continue
+			}
+			r = openSet(t, d, h, saved)
+			r.hides(line)
+			r.settings("Notifications")
+			r.flip("Agents that need you")
+			if asked != 1 || !saved.Notifications || !saved.NotifyAsked {
+				t.Fatalf("%s: the setting asked %d times and saved %+v", d.name, asked, saved)
+			}
+		}
 	}
 }
 
