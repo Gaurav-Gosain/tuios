@@ -71,12 +71,18 @@ func (p *stagePart) bar(root bool) {
 		})
 		ui.Show(func() bool { return !p.phone() && p.view.Get().many }, func() {
 			alone := func() bool { return p.view.Get().single }
-			button(func() string {
-				if alone() {
-					return "Show all panes"
+			enlarge := func() { a.enlargePane(st.route(p.view.Peek().pane)) }
+			ui.DynamicOn(func() [2]bool { return [2]bool{alone(), a.lay.Get().Short || a.scale() >= largeText} }, func(is [2]bool) {
+				icon, words := "maximize-2", "Enlarge pane"
+				if is[0] {
+					icon, words = "columns-2", "Show all panes"
 				}
-				return "Enlarge pane"
-			}, lookPlain, func() { a.enlargePane(st.route(p.view.Peek().pane)) }).KeepFocus()
+				if is[1] {
+					iconButton(icon, words, enlarge).KeepFocus()
+					return
+				}
+				button(words, lookPlain, enlarge).KeepFocus()
+			})
 		})
 		ui.Show(p.phone, func() {
 			iconButton("plus", "New pane", func() { a.newPane(st.at) }).Disabled(func() bool { a.on(); return !a.mayOpen(st.at.Machine) })

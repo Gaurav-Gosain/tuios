@@ -221,7 +221,7 @@ func (a *App) main(title, sub func() string, refresh bool, content func()) {
 // foot that stays over the tabs while the content scrolls.
 func (a *App) mainOver(title, sub func() string, refresh bool, buttons, foot, content func()) {
 	a.scrollOver(refresh, foot, func() {
-		row(s.Gap(12), s.Padding(16, 0, 8, 0)).Children(func() {
+		row(s.Padding(16, 0, 8, 0), s.MarginRight(-13)).Children(func() {
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 				txt(title, font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6))
 				if sub != nil {
