@@ -130,6 +130,7 @@ func (d *Daemon) verbRecordPane(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	defer fsys.Close()
+	file := fsys.confine(p.Out)
 
 	d.recordings.mu.Lock()
 	defer d.recordings.mu.Unlock()
@@ -145,13 +146,13 @@ func (d *Daemon) verbRecordPane(cs *connState, params json.RawMessage) (any, *ve
 		return nil, newVerbError(ErrVerbBusy, "record-pane: "+strconv.Itoa(maxRecordings)+" recordings run already. Stop one first")
 	}
 	if !p.Overwrite {
-		if _, err := fsys.Lstat(p.Out); err == nil {
+		if _, err := fsys.Lstat(file); err == nil {
 			return nil, hintedVerbError(ErrVerbFileExists, "record-pane: "+echoName(p.Out)+" already exists", &VerbHint{
 				Param: "overwrite", Detail: "Nothing was written. Name another file, or set overwrite to replace it.",
 			})
 		}
 	}
-	f, err := openPart(fsys, p.Out)
+	f, err := openPart(fsys, file)
 	if err != nil {
 		return nil, fileError("record-pane", p.Out, err)
 	}
@@ -170,7 +171,7 @@ func (d *Daemon) verbRecordPane(cs *connState, params json.RawMessage) (any, *ve
 	}
 	if verr := r.subscribe(); verr != nil {
 		_ = f.Close()
-		_ = os.Remove(p.Out)
+		_ = fsys.Remove(file)
 		return nil, verr
 	}
 	r.t0, r.started = time.Now(), time.Now()
