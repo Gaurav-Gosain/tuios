@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 	"github.com/google/uuid"
 )
@@ -42,6 +43,8 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		AddDirs      []string          `json:"add_dirs"`
 		AfterReady   []string          `json:"after_ready"`
 		LowMemory    bool              `json:"low_memory"`
+		News         string            `json:"news"`
+		LinkLead     *linkLeadParam    `json:"link_lead"`
 		launchChoice
 	}
 	params, verr := d.expandAgentPreset(params)
@@ -64,6 +67,17 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if verr != nil {
 		return nil, verr
 	}
+	if p.News != "" && !slices.Contains(config.AgentNewsModes, p.News) {
+		return nil, invalidParam("news", "news is parent, root or off", config.AgentNewsModes...)
+	}
+	if parent != nil {
+		parent.link.News = p.News
+	}
+	far, newsNote, verr := d.linkLeadOf(cs, p.LinkLead, p.News)
+	if verr != nil {
+		return nil, verr
+	}
+	led := parent != nil || far != nil
 	if verr := d.depthRefusal(cs, "start-agent", parent); verr != nil {
 		return nil, verr
 	}
@@ -133,7 +147,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if _, _, verr := d.childWindowBound(cs, "start-agent", cwd); verr != nil {
 		return nil, verr
 	}
-	started := d.launchOf(launch.harness, argv, parent != nil)
+	started := d.launchOf(launch.harness, argv, led)
 	if p.Protocol != "" && started != nil {
 		started.Left = optionNames(started.Left, []string{"--protocol"})
 	}
@@ -219,11 +233,13 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			argv = withMailCommands(launch.harness, argv, sess.Name(), windowID)
 			command = argv
 		}
-		direct = &directAgent{Program: command[0], Env: env, Led: parent != nil, launch: started}
+		direct = &directAgent{Program: command[0], Env: env, Led: led, launch: started}
 		if launch.harness != "" && d.agentMatcher.registry != nil {
 			direct.flags = &KeptFlags{Harness: launch.harness, Flags: d.agentMatcher.registry.KeptFlags(launch.harness, argv)}
 		}
 	}
+	opener := d.openerOf(cs).under(parent)
+	opener.far = far
 	win, bverr, err := d.addAgentWindow(cs, sess, NewWindowOptions{
 		Title:       p.Name,
 		Name:        p.Name,
@@ -234,7 +250,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		Command:     command,
 		direct:      direct,
 		launch:      started,
-		opener:      d.openerOf(cs).under(parent),
+		opener:      opener,
 		id:          windowID,
 		Env:         env,
 		Grants:      grants,
@@ -334,6 +350,9 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if parent != nil {
 		out["parent"] = parent.ref
 		out["root"] = parent.link.Root
+	}
+	if newsNote != "" {
+		out["news_note"] = newsNote
 	}
 	if p.Protocol != "" {
 		out["protocol"] = p.Protocol

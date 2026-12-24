@@ -480,6 +480,10 @@ type WindowState struct {
 	// pane. Daemon-owned like StartedBy, and saved, so a restored or handed
 	// over pane keeps it. See agent_parent.go.
 	AgentLink *AgentLink `json:"agent_link,omitempty"`
+	// LinkLead is set on an agent pane that an agent on another machine
+	// started over a link: the pane that gets its news. Daemon-owned like
+	// AgentLink, and saved. See agent_news.go.
+	LinkLead *LinkLead `json:"link_lead,omitempty"`
 	// ChainDepth is how many panes lead from a pane nobody started to this
 	// one, along StartedBy: 1 for a pane that such a pane started. Every
 	// pane a pane made counts, a shell too, so a shell in between does not
@@ -556,6 +560,9 @@ type AgentLink struct {
 	// Depth is how many links lead from the root to this pane: 1 for a child
 	// of the root. It is at most agentLinkMaxDepth.
 	Depth int `json:"depth"`
+	// News is the --news of the start: parent, root or off. Empty means
+	// [agents.mail] news.
+	News string `json:"news,omitempty"`
 }
 
 // PaneRef names a pane by its session and window id. See daemonclient.PaneRef.

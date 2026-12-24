@@ -1279,7 +1279,7 @@ is ready for a prompt.
 
 **Usage:**
 ```bash
-tuios start-agent [<agent>] [--preset <name>] [-s [<host>|any:]<session>] [--name <name>] [--cwd <dir> | --repo <dir> | --clone] [--workspace <n>] [--focus] [--prompt <prompt>] [--ready-timeout <ms>] [--no-wait] [--protocol acp|codex] [--env NAME[=VALUE]]... [--grants <grant>[,<grant>...]] [--task <id>] [--parent <window-id>] [--model <model>] [--effort <level>] [--permission-mode <mode>] [--low-memory | --force] [--print-id] [--json] [-- <args>...]
+tuios start-agent [<agent>] [--preset <name>] [-s [<host>|any:]<session>] [--name <name>] [--cwd <dir> | --repo <dir> | --clone] [--workspace <n>] [--focus] [--prompt <prompt>] [--ready-timeout <ms>] [--no-wait] [--protocol acp|codex] [--env NAME[=VALUE]]... [--grants <grant>[,<grant>...]] [--task <id>] [--parent <window-id>] [--model <model>] [--effort <level>] [--permission-mode <mode>] [--news parent|root|off] [--low-memory | --force] [--print-id] [--json] [-- <args>...]
 ```
 
 `--parent` names the agent pane the new agent reports to, by window id. It
@@ -1352,6 +1352,15 @@ focused pane's directory. With `-s HOST:SESSION` and neither, it starts in that
 machine's checkout of the repository you are in, found and cloned the way
 `worktree new --host` does it (`--clone` clones it there when it has none).
 Arguments after `--` are passed to the agent as an argv.
+
+When an agent starts the agent, tuios mails the starting agent when the new one
+finishes a turn, stops, sends no report for `[agents] silent_after`, or ends.
+`--news root` also tells the first agent of the chain, and `--news off` tells
+none. Without it, `[agents.mail] news` decides, and `off` there wins. See
+[News of an agent](AGENT_STATE.md#news-of-an-agent-for-the-agent-that-started-it).
+An agent on another machine mails its news over the link. For that, the other
+machine must have this one in its `[hosts]` table. If it does not, the command
+says so on stderr.
 
 While memory is low, tuios refuses an agent that starts another agent, with
 `not_ready`. The error shows the available memory and up to three panes that use the most memory.

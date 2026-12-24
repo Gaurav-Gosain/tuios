@@ -78,6 +78,7 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	cfg.MailCommandsOff = !uc.Agents.Mail.AllowCommandsOn()
 	cfg.MailArchiveOff = !uc.Agents.Mail.ArchiveOn()
 	cfg.ChildQuestionsToPerson = !uc.Agents.Mail.QuestionsToParentOn()
+	cfg.AgentNews = uc.Agents.Mail.NewsMode()
 	cfg.TaskAutoStageOff = !uc.Tasks.AutoStageOn()
 	cfg.TaskLifecycleOff = !uc.Tasks.LifecycleOn()
 	cfg.MachineCap = uc.Tasks.MachineCap

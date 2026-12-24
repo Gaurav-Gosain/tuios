@@ -330,7 +330,10 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 		if verr != nil {
 			return nil, verr
 		}
-		return d.waitAgentStateSelect(sel, p.Until, p.Every, strings.TrimSpace(p.Under), deadline)
+		under := strings.TrimSpace(p.Under)
+		return d.waitTellsNews(cs, p.Until, func(w string) bool { return d.selects(sel, under, w) }, func() (any, *verbError) {
+			return d.waitAgentStateSelect(sel, p.Until, p.Every, under, deadline)
+		})
 	}
 
 	if p.AnySession {
@@ -340,7 +343,9 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 		if p.Session != "" || p.Window != "" {
 			return nil, invalidParam("any_session", "any_session watches every session, so it takes no session or window. Drop one or the other")
 		}
-		return d.waitAgentStateAnySession(p.Until, deadline)
+		return d.waitTellsNews(cs, p.Until, func(string) bool { return true }, func() (any, *verbError) {
+			return d.waitAgentStateAnySession(p.Until, deadline)
+		})
 	}
 
 	if p.Window != "" && p.Condition != "window-exit" && p.Condition != "session-exists" {
@@ -359,7 +364,9 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 	case "window-idle":
 		return d.waitWindowIdle(cs, p.Session, p.Window, p.Idle, deadline)
 	case "agent-state":
-		return d.waitAgentState(cs, p.Session, p.Window, p.Until, deadline)
+		return d.waitTellsNews(cs, p.Until, func(w string) bool { return d.waitsIn(cs, p.Session, p.Window, w) }, func() (any, *verbError) {
+			return d.waitAgentState(cs, p.Session, p.Window, p.Until, deadline)
+		})
 	case "agent-message":
 		return d.waitAgentMessage(cs, p.Session, p.Window, p.Thread, deadline)
 	case waitCommandFinished:

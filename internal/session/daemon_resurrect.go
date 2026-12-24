@@ -216,6 +216,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	leads := make(map[string]leadKinds)
 	startedBy := make(map[string]*PaneRef)
 	agentLinks := make(map[string]*AgentLink)
+	linkLeads := make(map[string]*LinkLead)
 	chainDepths := make(map[string]int)
 	delegations := make(map[string]*Delegation)
 	var notes map[string]string
@@ -237,6 +238,9 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		}
 		if w.AgentLink != nil {
 			agentLinks[w.ID] = w.AgentLink
+		}
+		if w.LinkLead != nil {
+			linkLeads[w.ID] = w.LinkLead
 		}
 		if w.ChainDepth != 0 {
 			chainDepths[w.ID] = w.ChainDepth
@@ -322,7 +326,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			sess.saveLeadAnswers(id, k)
 		}
 	}
-	if len(startedBy) > 0 || len(agentLinks) > 0 || len(chainDepths) > 0 || len(delegations) > 0 {
+	if len(startedBy) > 0 || len(agentLinks) > 0 || len(linkLeads) > 0 || len(chainDepths) > 0 || len(delegations) > 0 {
 		_ = sess.mutateState(func(st *SessionState) error {
 			for i := range st.Windows {
 				if ref, ok := startedBy[st.Windows[i].ID]; ok {
@@ -330,6 +334,9 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 				}
 				if link, ok := agentLinks[st.Windows[i].ID]; ok {
 					st.Windows[i].AgentLink = link
+				}
+				if lead, ok := linkLeads[st.Windows[i].ID]; ok {
+					st.Windows[i].LinkLead = lead
 				}
 				if depth, ok := chainDepths[st.Windows[i].ID]; ok {
 					st.Windows[i].ChainDepth = depth

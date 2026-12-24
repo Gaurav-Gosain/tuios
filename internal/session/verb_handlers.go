@@ -738,6 +738,9 @@ func (d *Daemon) verbCloseWindow(cs *connState, params json.RawMessage) (any, *v
 	}
 
 	onExit := func(ptyID string) { d.notifyPTYClosed(sess.ID, ptyID) }
+	if id := closeTarget(sess, p.Window); id != "" {
+		defer d.closesFor(cs, id)()
+	}
 	by := d.askerOf(cs) + " (close-window)"
 	if _, err := d.executeDaemonCommandEnv(sess, "CloseWindow", args, NewWindowOptions{closeAskedBy: by}, onExit); err != nil {
 		return nil, mapResolveErr(err, sess)
@@ -784,6 +787,7 @@ func (d *Daemon) verbCloseWorkspace(cs *connState, params json.RawMessage) (any,
 	}
 	ids := WindowsToCloseOnWorkspace(state.Windows, ws)
 	closed := make([]string, 0, len(ids))
+	defer d.closesFor(cs, ids...)()
 	by := d.askerOf(cs) + " (close-workspace)"
 	for _, id := range ids {
 		if _, err := sess.CloseDaemonWindow(id, by); err != nil {
@@ -1255,7 +1259,7 @@ func (d *Daemon) verbResize(cs *connState, params json.RawMessage) (any, *verbEr
 	return map[string]any{"type": "resized", "width": p.Width, "height": p.Height}, nil
 }
 
-func (d *Daemon) verbKillSession(_ *connState, params json.RawMessage) (any, *verbError) {
+func (d *Daemon) verbKillSession(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
 	}
@@ -1267,7 +1271,7 @@ func (d *Daemon) verbKillSession(_ *connState, params json.RawMessage) (any, *ve
 			"session is required (kill-session never guesses which session to destroy)",
 			&VerbHint{Param: "session", Command: "tuios ls", Available: d.sessionNames()})
 	}
-	if err := d.manager.DeleteSession(p.Session); err != nil {
+	if err := d.deleteSessionFor(cs, p.Session); err != nil {
 		if renamed, ok := d.manager.ResolveSession(p.Session); ok && renamed != nil {
 			return nil, hintedVerbError(ErrVerbSessionNotFound, RenamedSessionMessage(p.Session, renamed.Name()), &VerbHint{
 				Param:   "session",

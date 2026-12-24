@@ -896,10 +896,13 @@ func (d *Daemon) verbAskAgent(cs *connState, params json.RawMessage) (any, *verb
 	target := state.Windows[idx]
 	gone, stop := askCancel(cs)
 	defer stop()
+	read := d.readsNews(cs, coversRest(target.ID))
 	res, verr := d.askAgent(cs, sess, state, target, p, true, gone)
 	if verr != nil {
+		read()
 		return nil, verr
 	}
+	read(target.ID)
 	return res, nil
 }
 
@@ -946,11 +949,14 @@ func (d *Daemon) askAgentSelect(cs *connState, p askAgentParams) (any, *verbErro
 				results[i] = row
 				return
 			}
+			read := d.readsNews(cs, coversRest(target.ID))
 			res, verr := d.askAgent(cs, pane.sess, state, target, p, true, gone)
 			if verr != nil {
+				read()
 				row["ok"] = false
 				row["error"] = verr
 			} else {
+				read(target.ID)
 				row["ok"] = true
 				maps.Copy(row, res)
 				delete(row, "type")

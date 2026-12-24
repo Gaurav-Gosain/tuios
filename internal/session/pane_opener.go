@@ -3,6 +3,7 @@ package session
 type paneOpener struct {
 	startedBy *PaneRef
 	link      *AgentLink
+	far       *LinkLead
 	depth     int
 	creator   string
 }
@@ -32,7 +33,7 @@ func (o *paneOpener) mark(w *WindowState) {
 	if o == nil || o.startedBy != nil && o.startedBy.Window == w.ID {
 		return
 	}
-	w.StartedBy, w.AgentLink, w.ChainDepth = o.startedBy, o.link, o.depth
+	w.StartedBy, w.AgentLink, w.ChainDepth, w.LinkLead = o.startedBy, o.link, o.depth, o.far
 }
 
 func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions, onExit func(ptyID string)) (WindowState, error) {

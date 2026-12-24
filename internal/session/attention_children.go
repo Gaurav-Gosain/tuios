@@ -23,12 +23,16 @@ type childLink struct {
 	linked       bool
 	asksParent   bool
 	delegated    bool
+	news         string
+	far          *LinkLead
 }
 
 func childLinkOf(w *WindowState) childLink {
 	var l childLink
 	if w.AgentLink != nil && w.StartedBy != nil {
-		l.parent, l.root, l.linked = *w.StartedBy, w.AgentLink.Root, true
+		l.parent, l.root, l.linked, l.news = *w.StartedBy, w.AgentLink.Root, true, w.AgentLink.News
+	} else if w.LinkLead != nil {
+		l.far, l.news = w.LinkLead, w.LinkLead.News
 	}
 	if r := w.Delegation; r != nil && r.Parent != nil && !delegateFinished(r.State) {
 		l.delegated = true

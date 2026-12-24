@@ -208,6 +208,7 @@ type Daemon struct {
 	trustedRepos trustedRepoStore
 	access       accessStore
 	ends         agentEndTable
+	newsRank     atomic.Int32
 	resumes      resumeQueue
 	oom          oomWatch
 
@@ -729,6 +730,8 @@ type DaemonConfig struct {
 	// a delegated child's question goes to the person's Inbox at once, and
 	// not to its parent agent first. See attention_children.go.
 	ChildQuestionsToPerson bool
+	// AgentNews is [agents.mail] news: parent, root or off. Empty is parent.
+	AgentNews string
 	// TaskAutoStageOff is [tasks] auto_stage = false: the daemon moves no
 	// card on its own. See task_auto.go.
 	TaskAutoStageOff bool
@@ -825,6 +828,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.attention.leadMayAnswer = func(window string) bool { return d.manager.grants.leadOf(window) != 0 }
 	d.awake = newAwakeKeeper(d.workingAgents, d.busyPanes, d.events.publish)
 	d.awake.push = d.broadcastKeepAwake
+	d.ends.tell = d.tellLead
 	d.portWatch.publish = d.broadcastPortSeen
 	d.awake.setMode(cfg.KeepAwake)
 	d.rex.on, d.rex.target = cfg.RexBridge, cfg.RexServer
@@ -840,6 +844,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.mailCommands.Store(!cfg.MailCommandsOff)
 	d.SetMailArchive(!cfg.MailArchiveOff)
 	d.SetChildQuestionsToParent(!cfg.ChildQuestionsToPerson)
+	d.SetAgentNews(cfg.AgentNews)
 	d.taskAutoOff.Store(cfg.TaskAutoStageOff)
 	d.lifecycleOff.Store(cfg.TaskLifecycleOff)
 	d.machineCap.Store(int64(max(cfg.MachineCap, 0)))
@@ -1115,6 +1120,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		d.noteMailWakeEvent(ev)
 		d.noteDelegateEvent(ev)
+		d.noteChildNews(s, name, ev)
 		d.noteChildWaitEvent(ev)
 		d.noteAccessEvent(ev)
 		d.events.publish(streamEvent{
@@ -1171,6 +1177,7 @@ func (d *Daemon) onSessionRenamed(s *Session, old string) {
 }
 
 func (d *Daemon) onSessionDeleted(s *Session) {
+	d.noteSessionNews(s)
 	d.wakes.sessionsChanged()
 	d.agentForgetSession(s.ID)
 	d.displayForgetSession(s.ID)

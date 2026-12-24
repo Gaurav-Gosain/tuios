@@ -134,6 +134,12 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 		logPrintf("[agents.mail] questions_to_parent = true in the file waits for tuios config apply from outside tuios, or a daemon restart. A child's question goes to the Inbox at once until then.")
 	}
 	d.SetChildQuestionsToParent(toParent)
+	news := cfg.Agents.Mail.NewsMode()
+	if !byPerson && newsRank(news) > d.newsRank.Load() {
+		logPrintf("[agents.mail] news = %q in the file waits for tuios config apply from outside tuios, or a daemon restart. The setting in force stays.", news)
+	} else {
+		d.SetAgentNews(news)
+	}
 	d.SetCheckpoints(cfg.Agents.Checkpoints)
 	d.SetAgentPresets(cfg.Agents.Presets)
 	d.setAgentMaxDepth(cfg.Agents.MaxDepth)

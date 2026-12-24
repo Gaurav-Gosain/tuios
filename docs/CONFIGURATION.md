@@ -4003,6 +4003,7 @@ wake = true
 allow_commands = true
 questions_to_parent = true
 archive = true
+news = "parent"                   # parent, root or off
 
 [agents.checkpoints]
 enabled = true
@@ -4103,6 +4104,13 @@ ready_timeout = 180000
   goes to the person, and its parent gets one line that says so. No pane can
   answer it, unless the person lets the lead with `tuios set-lead-answers`.
   Then the same times apply to it.
+- `[agents.mail]` `news` says which agent gets mail when an agent that it
+  started finishes a turn, stops, goes silent or ends. `parent` is the agent that
+  started it. `root` also tells the first agent of the chain. `off` tells none,
+  and then `tuios start-agent --news` changes nothing. `parent` is the default.
+  A file change that sends less applies at once. A change that sends more waits
+  for `tuios config apply` from outside tuios, or a restart. See
+  [News of an agent](AGENT_STATE.md#news-of-an-agent-for-the-agent-that-started-it).
 - `[agents.presets.NAME]` names a `tuios start-agent --preset NAME`: the
   agent, and any of `cwd`, `args`, `add_dirs`, `grants`, `model`, `effort`,
   `permission_mode`, `env` (each `NAME=VALUE`), `after_ready` and

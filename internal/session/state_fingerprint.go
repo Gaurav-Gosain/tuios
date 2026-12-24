@@ -230,6 +230,16 @@ func StateFingerprint(s *SessionState) uint64 {
 			str(l.Root.Session)
 			str(l.Root.Window)
 			num(l.Depth)
+			str(l.News)
+		}
+		flag(w.LinkLead != nil)
+		if l := w.LinkLead; l != nil {
+			str(l.Machine)
+			str(l.Session)
+			str(l.Window)
+			flag(l.Pinned)
+			str(l.As)
+			str(l.News)
 		}
 		num(w.ChainDepth)
 		flag(w.Delegation != nil)

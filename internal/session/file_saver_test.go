@@ -397,7 +397,7 @@ func TestUpgradeIncludesEndNoticesAndDetectsLateMail(t *testing.T) {
 	sess := makeSessionWithWindow(t, d, "crew")
 	lead := PaneRef{Window: sess.GetState().Windows[0].ID}
 	end := agentEnd{session: "crew", window: "worker", name: "worker", why: "exited"}
-	d.ends.add(lead, end, time.Now(), func() {})
+	d.ends.add(newsLead{ref: lead}, time.Now(), []agentEnd{end}, childNews{})
 	before := d.agents.highestID()
 	if d.mailUnchanged(before) {
 		t.Fatal("an upgrade missed a pending end notice")

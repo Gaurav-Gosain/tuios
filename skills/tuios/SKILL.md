@@ -51,7 +51,8 @@ command. It opens the window manager.
 | Start an agent in its own worktree and session, and give it work | `tuios worktree new feat/retry --base main --agent claude --detach --prompt 'Add a retry with backoff to the HTTP client.'`. `tuios --skill fleet` has `fan` and `delegate`. |
 | Press keys in a full-screen program | `tuios send-keys -s "$TUIOS_SESSION" -w menu Down --repeat 3` |
 | Wait for text in a pane | `tuios wait-for window-output -s "$TUIOS_SESSION" -w build --pattern 'BUILD OK' --timeout 600000` |
-| Wait for an agent to stop or to need input | `tuios wait-for agent-state -s "$TUIOS_SESSION" -w worker --until needs_input,idle,done --timeout 600000` |
+| Know when an agent that you started finishes, stops or ends | Do nothing. tuios mails you, and the mail wakes you. Do not run a watch script. `tuios --skill lead` has the rest. |
+| Wait in this turn for an agent to stop or to need input | `tuios wait-for agent-state -s "$TUIOS_SESSION" -w worker --until needs_input,idle,done --timeout 600000` |
 | Read the prompt an agent waits on | `tuios peek-prompt -s "$TUIOS_SESSION" -w deploy` |
 | Ask the person, and wait for the answer | `tuios ask-human 'Deploy to staging?' -o yes -o no --timeout 90000` |
 | Show the person a form, a table or a dashboard, and wait for the answer | `tuios tml show FILE --wait`. `tuios --skill tml` has the components. |

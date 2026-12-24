@@ -23622,6 +23622,27 @@ Run on 2026-12-23 on Linux, real backend:
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadHearsThat|^TestALiveUpgradeKeeps|^TestResumeKilled' .`.
 
+## News of an agent
+
+`agent_news_test.go` drives stand-in agents of a lead through each kind of news
+and reads the mail of the lead. All ten tests fail with the binary of the commit
+before the change.
+
+Run on 2026-12-24 on macOS, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The rights are not read | `leadMayRead` is always true | `TestNewsNeedsTheRightToRead`: "a lead that may not read gets no news" | **caught** |
+| The close of the lead does not count | `closesFor` notes nothing | `TestNewsOfAnAgentThatEnds`: "an agent that the lead closed is no news" | **caught** |
+| What the lead read does not count | `wasTold` is always false | `TestALeadThatWaitsGetsNoSecondNews`: "the lead has the news from its own wait" | **caught** |
+| A wait of the lead holds nothing | the call of `hold` is cut from `tellLead` | `TestALeadThatWaitsGetsNoSecondNews`: "the news waits while the lead does" | **caught** |
+| The upgrade sends nothing first | the call of `flushAgentEnds` is cut from the handoff | `TestALiveUpgradeKeepsTheNews`: the upgrade is refused, as news waits | **caught** |
+| The news does not wait | `newsGather` is 0 | `TestALeadGetsTheNewsOfItsAgents`: "work is no news", and `TestNewsOfTwentyAgentsIsOneMail`: "one mail for all of them" | **caught** |
+| `--news` does nothing | `newsLeads` does not read it | `TestNewsSettings`: the first agent of the chain has no mail | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadGetsTheNews|^TestALeadThatWaitsGets|^TestNews|^TestALiveUpgradeKeepsTheNews' .`.
+
 ## An agent that waits on its job
 
 `TestAnAgentAtRestWaitsOnItsJob` starts a job in a stand-in for Antigravity,

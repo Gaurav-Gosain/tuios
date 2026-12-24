@@ -144,6 +144,28 @@ type MailConfig struct {
 	// Archive keeps the direct mail a session's ring drops in a file in the
 	// state folder, until the session ends. Unset means true.
 	Archive *bool `toml:"archive,omitempty"`
+	// News says which agent gets mail when an agent that it started
+	// finishes, stops, goes silent or ends: parent, root (the parent and the
+	// first agent of the chain) or off. Empty means parent.
+	News string `toml:"news,omitempty"`
+}
+
+// The values of agents.mail.news and of start-agent --news.
+const (
+	AgentNewsParent = "parent"
+	AgentNewsRoot   = "root"
+	AgentNewsOff    = "off"
+)
+
+// AgentNewsModes lists the values of agents.mail.news.
+var AgentNewsModes = []string{AgentNewsParent, AgentNewsRoot, AgentNewsOff}
+
+// NewsMode is News with its default applied.
+func (c MailConfig) NewsMode() string {
+	if m := strings.ToLower(strings.TrimSpace(c.News)); slices.Contains(AgentNewsModes, m) {
+		return m
+	}
+	return AgentNewsParent
 }
 
 // WakeOn reports whether an idle agent is told about its mail. It is unless
@@ -240,6 +262,9 @@ func validateAgentWork(cfg *UserConfig, result *ValidationResult) {
 		if _, err := time.ParseDuration(v); err != nil {
 			warn("agents", "silent_after", fmt.Sprintf("'%s' is not a duration such as 10m. tuios reads it as %s", cfg.Agents.SilentAfter, DefaultSilentAfter))
 		}
+	}
+	if n := strings.ToLower(strings.TrimSpace(cfg.Agents.Mail.News)); n != "" && n != cfg.Agents.Mail.NewsMode() {
+		warn("agents.mail", "news", fmt.Sprintf("'%s' is not a valid value (allowed: %s); read as %s", cfg.Agents.Mail.News, strings.Join(AgentNewsModes, ", "), AgentNewsParent))
 	}
 	if k := cfg.Agents.Checkpoints.Keep; k < 0 || k > MaxCheckpointKeep {
 		warn("agents.checkpoints", "keep", fmt.Sprintf("%d is outside 1 to %d, so it reads as %d", k, MaxCheckpointKeep, cfg.Agents.Checkpoints.KeepCount()))

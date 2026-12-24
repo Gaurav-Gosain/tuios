@@ -329,6 +329,9 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		}
 	default:
 		out.finished(turns, 1, func(t ReadAgentTurn) bool { return t.End == transcriptview.EndAnswered })
+		if len(out.Turns) > 0 && out.Open == nil {
+			d.readsNews(cs, func(string, AgentState) bool { return false })(w.ID)
+		}
 	}
 	if len(out.Turns) == 0 {
 		out.Note = "The agent in this pane has not answered yet."

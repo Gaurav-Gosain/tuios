@@ -58,8 +58,10 @@ type agentEnd struct {
 	risky, left           []string
 }
 
-type agentEndBatchOf struct {
+type leadBatch struct {
+	lead  newsLead
 	ends  []agentEnd
+	news  []childNews
 	first time.Time
 	timer *time.Timer
 }
@@ -68,7 +70,11 @@ type agentEndTable struct {
 	sending  sync.Mutex
 	mu       sync.Mutex
 	starting map[string]bool
-	leads    map[PaneRef]*agentEndBatchOf
+	leads    map[string]*leadBatch
+	at       map[string]int64
+	reads    []*leadRead
+	closers  map[string]string
+	tell     func(lead newsLead, last bool)
 	batch    string
 	batchAt  time.Time
 	closed   bool
@@ -104,44 +110,193 @@ func (t *agentEndTable) batchOf(window string, now time.Time) string {
 	return t.batch
 }
 
-func (t *agentEndTable) add(lead PaneRef, e agentEnd, now time.Time, send func()) {
+func (t *agentEndTable) add(lead newsLead, now time.Time, ends []agentEnd, n childNews) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.closed {
 		return
 	}
-	if t.leads == nil {
-		t.leads = make(map[PaneRef]*agentEndBatchOf)
-	}
-	b := t.leads[lead]
-	if b == nil {
-		b = &agentEndBatchOf{first: now}
-		b.timer = time.AfterFunc(agentEndGather, send)
-		t.leads[lead] = b
+	b := t.batchLocked(lead, now)
+	wait, longest := newsGather, newsLongest
+	if len(ends) > 0 {
+		wait, longest = agentEndGather, agentEndLongest
+		b.ends = append(b.ends, ends...)
 	} else {
-		b.timer.Reset(max(min(agentEndGather, agentEndLongest-now.Sub(b.first)), 0))
+		b.addNews(n)
 	}
-	b.ends = append(b.ends, e)
+	if b.timer != nil {
+		wait = max(min(wait, longest-now.Sub(b.first)), 0)
+	} else {
+		b.first = now
+	}
+	if at := t.at[lead.key()]; at != 0 && len(b.ends) == 0 {
+		wait = max(wait, newsGap-time.Duration(now.UnixNano()-at))
+	}
+	t.armLocked(b, wait)
 }
 
-func (t *agentEndTable) take(lead PaneRef) []agentEnd {
+func (t *agentEndTable) armLocked(b *leadBatch, wait time.Duration) {
+	if b.timer == nil {
+		b.timer = time.AfterFunc(wait, func() { t.tell(b.lead, false) })
+		return
+	}
+	b.timer.Reset(wait)
+}
+
+func (t *agentEndTable) batchLocked(lead newsLead, now time.Time) *leadBatch {
+	if t.leads == nil {
+		t.leads = make(map[string]*leadBatch)
+	}
+	b := t.leads[lead.key()]
+	if b == nil {
+		b = &leadBatch{lead: lead, first: now}
+		t.leads[lead.key()] = b
+	}
+	return b
+}
+
+func (t *agentEndTable) take(lead string) (*leadBatch, []*leadRead) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	b := t.leads[lead]
 	if b == nil {
-		return nil
+		return nil, nil
 	}
-	b.timer.Stop()
+	b.stop()
 	delete(t.leads, lead)
-	return b.ends
+	var reads []*leadRead
+	for _, r := range t.reads {
+		if r.reader == b.lead.reader() {
+			reads = append(reads, r)
+		}
+	}
+	return b, reads
 }
 
-func (t *agentEndTable) waiting() []PaneRef {
+func (b *leadBatch) stop() {
+	if b.timer != nil {
+		b.timer.Stop()
+	}
+}
+
+func (t *agentEndTable) hold(lead newsLead, n childNews, r *leadRead) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	out := make([]PaneRef, 0, len(t.leads))
-	for lead := range t.leads {
-		out = append(out, lead)
+	b := t.batchLocked(lead, time.Now())
+	b.addNews(n)
+	if b.timer != nil {
+		return
+	}
+	for _, o := range t.reads {
+		if o == r {
+			return
+		}
+	}
+	t.armLocked(b, 0)
+}
+
+func (t *agentEndTable) openRead(r *leadRead) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.reads = append(t.reads, r)
+}
+
+func (t *agentEndTable) endRead(r *leadRead, now time.Time, told []string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	open := t.reads
+	t.reads = nil
+	for _, o := range open {
+		if o != r {
+			t.reads = append(t.reads, o)
+		}
+	}
+	for _, window := range told {
+		t.stampLocked(r.reader+" "+window, now)
+	}
+	for _, b := range t.leads {
+		if b.timer == nil && b.lead.reader() == r.reader {
+			t.armLocked(b, 0)
+		}
+	}
+}
+
+func (t *agentEndTable) stampLocked(key string, now time.Time) {
+	for k, at := range t.at {
+		if now.UnixNano()-at > int64(newsReadKept) {
+			delete(t.at, k)
+		}
+	}
+	if t.at == nil {
+		t.at = make(map[string]int64)
+	}
+	t.at[key] = now.UnixNano()
+}
+
+func (t *agentEndTable) wasTold(reader, window string, since int64) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	at, ok := t.at[reader+" "+window]
+	return ok && at >= since
+}
+
+func (t *agentEndTable) sent(lead string, now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.stampLocked(lead, now)
+}
+
+func (t *agentEndTable) forgetLead(window string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	k := newsLead{ref: PaneRef{Window: window}}.key()
+	if b := t.leads[k]; b != nil {
+		b.stop()
+		delete(t.leads, k)
+	}
+	delete(t.at, k)
+}
+
+func (t *agentEndTable) dropNews(window string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, b := range t.leads {
+		if i := b.newsAt(window); i >= 0 {
+			b.news[i].window = ""
+		}
+	}
+}
+
+func (t *agentEndTable) closing(by string, windows []string) func() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closers == nil {
+		t.closers = make(map[string]string)
+	}
+	for _, w := range windows {
+		t.closers[w] = by
+	}
+	return func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		for _, w := range windows {
+			delete(t.closers, w)
+		}
+	}
+}
+
+func (t *agentEndTable) closerOf(window string) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.closers[window]
+}
+
+func (t *agentEndTable) waiting() []newsLead {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]newsLead, 0, len(t.leads))
+	for _, b := range t.leads {
+		out = append(out, b.lead)
 	}
 	return out
 }
@@ -204,37 +359,21 @@ func (d *Daemon) agentEnded(sess *Session, w WindowState, why string, tellLead b
 		d.attention.openResume(it)
 	}
 	LogBasic("Agent %s ended without a request: %s", shortWindowID(w.ID), why)
-	if !tellLead || w.StartedBy == nil || d.ends.starts(w.ID) {
+	if !tellLead || d.ends.starts(w.ID) {
 		return
 	}
-	lead := *w.StartedBy
-	d.ends.add(lead, agentEnd{
+	e := agentEnd{
 		session: sess.Name(), window: w.ID, name: windowNameOrID(w), why: why,
 		resume: resumable, risky: o.risky, left: o.left,
-	}, time.Now(), func() { d.tellAgentsEnded(lead) })
+	}
+	for _, lead := range d.newsLeads(childLinkOf(&w)) {
+		d.ends.add(lead, time.Now(), []agentEnd{e}, childNews{})
+	}
 }
 
 func (d *Daemon) flushAgentEnds() {
 	for _, lead := range d.ends.waiting() {
-		d.tellAgentsEnded(lead)
-	}
-}
-
-func (d *Daemon) tellAgentsEnded(lead PaneRef) {
-	d.ends.sending.Lock()
-	defer d.ends.sending.Unlock()
-	ends := d.ends.take(lead)
-	if len(ends) == 0 || d.ctx.Err() != nil {
-		return
-	}
-	subject := "Your agent " + ends[0].name + " ended"
-	child := WindowState{ID: ends[0].window, CustomName: ends[0].name}
-	if len(ends) > 1 {
-		subject = strconv.Itoa(len(ends)) + " of your agents ended"
-	}
-	mem, _ := readMemory()
-	if d.mailParent(lead, "", d.sessionHoldingWindow(ends[0].window), child, subject, agentsEndedWords(ends, mem), "", "") != 0 {
-		d.hurryMailWake(lead.Window)
+		d.tellLead(lead, true)
 	}
 }
 

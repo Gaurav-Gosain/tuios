@@ -85,8 +85,16 @@ func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, tim
 			return nil, mapResolveErr(err, sess)
 		}
 	}
+	read := d.readsNews(cs, func(w string, state AgentState) bool { return wait == waitForAnswer && coversRest(p.Window)(w, state) })
+	told := func(out *ReadAgentResult) (any, *verbError) {
+		if out.Prompt.Final && len(out.Turns) > 0 {
+			read(p.Window)
+		}
+		return out, nil
+	}
+	defer read()
 	if wait == "" {
-		return d.promptAnswer(sess, id, waitForAnswer), nil
+		return told(d.promptAnswer(sess, id, waitForAnswer))
 	}
 	gone, stop := askCancel(cs)
 	defer stop()
@@ -96,7 +104,7 @@ func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, tim
 		out := d.promptAnswer(sess, id, wait)
 		left := time.Until(end)
 		if out.Prompt.Final || wait == waitForTaken && out.Prompt.Proof == PromptProofRecord || left <= 0 {
-			return out, nil
+			return told(out)
 		}
 		pause := time.NewTimer(min(max(answerPoll, 10*time.Since(start)), answerPollMax, left))
 		select {

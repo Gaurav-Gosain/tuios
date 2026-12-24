@@ -298,8 +298,9 @@ hold (`tuios --skill grants`). The helper also never gets a wider permission
 mode than yours.
 
 An agent you start is your child. `list-agents` shows its `parent` and the
-`root` of the chain, and the rail draws it under your row. Wait for all your
-children with your own window id:
+`root` of the chain, and the rail draws it under your row. tuios mails you when it
+finishes, stops or ends (`tuios --skill lead`), so you can end your turn. To wait
+for all your children in this turn, use your own window id:
 
 ```sh
 tuios wait-for agent-state --select "parent:$TUIOS_PANE_ID" --until idle,done --every

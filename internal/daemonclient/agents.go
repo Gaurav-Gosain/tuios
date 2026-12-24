@@ -12,11 +12,17 @@ type AgentParent struct {
 }
 
 // LinkLead names the pane that started a worker over a machine link.
-// An unpinned machine name is a claim. Neither field grants any rights.
+// An unpinned machine name is a claim. No field grants any rights.
 type LinkLead struct {
 	Machine string `json:"machine"`
 	Window  string `json:"window"`
 	Pinned  bool   `json:"pinned"`
+	// Session holds the pane on that machine, As is that machine's name for
+	// this one, and News is the --news of the start. list-agents leaves them
+	// out.
+	Session string `json:"session,omitempty"`
+	As      string `json:"as,omitempty"`
+	News    string `json:"news,omitempty"`
 }
 
 // Agent is one row of list-agents.

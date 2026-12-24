@@ -125,6 +125,8 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 				PTYID:         w.ptyID,
 				hookTitle:     w.displayTitle(),
 				hookWorkspace: w.workspace,
+				hookPrevState: w.agentState.Name(),
+				link:          w.link,
 			})
 		}
 	}
