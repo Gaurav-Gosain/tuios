@@ -4,13 +4,16 @@ package bench
 
 import (
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
 
-	"samouly.fun/twig/crayon"
+	"samouly.fun/crayon"
+	"tuios.dev/glint"
 )
 
 func TestCrayonCounts(t *testing.T) {
+	t.Logf("Glint lists %d languages. Crayon lists %d.", len(slices.Collect(glint.Langs())), len(crayon.Languages()))
 	spans := map[string]int{}
 	lines := map[string]int{}
 	for _, f := range loadFiles(t) {

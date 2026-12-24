@@ -5,7 +5,7 @@ package bench
 import (
 	"testing"
 
-	"samouly.fun/twig/crayon"
+	"samouly.fun/crayon"
 )
 
 func init() {
@@ -15,7 +15,7 @@ func init() {
 }
 
 func crayonStrictClass(c crayon.Class) byte {
-	switch c {
+	switch c.Fallback() {
 	case crayon.Keyword:
 		return sKw
 	case crayon.Type:
@@ -70,17 +70,23 @@ func crayonStrict(f file) [][]byte {
 
 func crayonCoarse(c crayon.Class) byte {
 	switch c {
+	case crayon.Directive, crayon.Attribute, crayon.Macro:
+		return cPre
+	case crayon.Builtin:
+		return cBuilt
+	case crayon.Heading:
+		return cHead
 	case crayon.Keyword:
 		return cKw
 	case crayon.Type:
 		return cType
 	case crayon.Function:
 		return cFunc
-	case crayon.String, crayon.Escape:
+	case crayon.String, crayon.Escape, crayon.Regex:
 		return cStr
 	case crayon.Number, crayon.Constant, crayon.Boolean:
 		return cNum
-	case crayon.Key:
+	case crayon.Key, crayon.Property:
 		return cAttr
 	case crayon.Tag:
 		return cTag
