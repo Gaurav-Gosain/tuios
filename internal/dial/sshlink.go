@@ -7,13 +7,11 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -24,8 +22,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
-
-const linkHostName = "computer"
 
 // SSHConfig is how a device reaches a computer over SSH.
 type SSHConfig struct {
@@ -61,48 +57,20 @@ type SSHConfig struct {
 // layer (internal/federation), run in the app, with an SSH client in Go in
 // place of the ssh binary that phones do not have. The computer runs
 // "tuios stdio-proxy", which a pairing forces for the device's key.
-type SSHLink struct {
-	addr string
-	mgr  *federation.Manager
-	way  *sshWay
-}
-
-type sshWay struct {
-	mu    sync.Mutex
-	addrs []string
-	used  string
-	err   error
-}
-
-func (w *sshWay) order() []string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return slices.Clone(w.addrs)
-}
-
-func (w *sshWay) note(addr string, err error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.used, w.err = addr, err
-	if err == nil {
-		w.addrs = First(addr, w.addrs)
-	}
-}
+type SSHLink struct{ hostLink }
 
 // Addr is the address of the last connection, or "" when the last attempt
 // failed.
 func (t *SSHLink) Addr() string {
-	t.way.mu.Lock()
-	defer t.way.mu.Unlock()
-	return t.way.used
+	addr, _ := t.way.last()
+	return addr
 }
 
 // Err is why the last attempt to connect failed, or nil. It joins one
 // AddrError for each address.
 func (t *SSHLink) Err() error {
-	t.way.mu.Lock()
-	defer t.way.mu.Unlock()
-	return t.way.err
+	_, err := t.way.last()
+	return err
 }
 
 // NewSSHLink starts the link. It connects in the background and dials
@@ -114,66 +82,37 @@ func NewSSHLink(cfg SSHConfig) (*SSHLink, error) {
 	if cfg.HostKey == "" && cfg.KnownHostFile == "" {
 		return nil, errors.New("no host key to check the computer against")
 	}
-	way := &sshWay{}
+	w := &way{}
 	for _, a := range First(cfg.Addr, cfg.Addrs) {
 		if _, _, err := net.SplitHostPort(a); err != nil {
 			a = net.JoinHostPort(a, "22")
 		}
-		way.addrs = append(way.addrs, a)
-	}
-	table, problems := federation.NewTable([]federation.Host{{Name: linkHostName, Addr: cfg.Addr, Command: cfg.Command}})
-	if len(problems) > 0 {
-		return nil, problems[0]
+		w.addrs = append(w.addrs, a)
 	}
 	logf := cfg.Log
 	if logf == nil {
 		logf = func(format string, args ...any) { log.Printf("link: "+format, args...) }
 	}
-	m := federation.New(table, federation.Options{
-		Dial:            sshDialer(cfg, way),
-		ClientName:      "tuios-app",
-		ClientVersion:   cfg.ClientVersion,
-		VerbProtocol:    daemonclient.VerbProtocolVersion,
-		MinVerbProtocol: daemonclient.MinVerbProtocolVersion,
-		Self:            cfg.Device,
-		Log:             logf,
+	l, err := startLink(federation.Host{Addr: cfg.Addr, Command: cfg.Command}, w, federation.Options{
+		Dial:          sshDialer(cfg, w),
+		ClientVersion: cfg.ClientVersion,
+		Self:          cfg.Device,
+		Log:           logf,
 	})
-	m.Start(context.Background())
-	return &SSHLink{addr: cfg.Addr, mgr: m, way: way}, nil
+	if err != nil {
+		return nil, err
+	}
+	return &SSHLink{l}, nil
 }
 
 // Open opens a stream of the link to the computer's daemon.
 func (t *SSHLink) Open(ctx context.Context, opts daemonclient.OpenOptions) (net.Conn, error) {
-	rw, err := t.mgr.OpenConnectionAs(ctx, linkHostName, federation.StreamOpen{Human: opts.Human, Window: true})
-	if err != nil {
-		return nil, err
-	}
-	return pipeConn(rw), nil
+	return t.open(ctx, opts)
 }
 
 // Status reports the link's state.
 func (t *SSHLink) Status() daemonclient.TransportStatus {
-	st := daemonclient.TransportStatus{Name: t.addr, State: daemonclient.TransportConnecting, Text: "Connecting"}
-	r, ok := t.mgr.Report(linkHostName)
-	if !ok {
-		st.State, st.Text = daemonclient.TransportClosed, "Closed"
-		return st
-	}
-	st.Detail = r.Detail
-	switch {
-	case r.Up():
-		st.State = daemonclient.TransportUp
-		st.DaemonVersion, st.RTTMillis = r.DaemonVersion, int(r.RTTMillis)
-		st.Text = fmt.Sprintf("Connected, tuios %s, %d ms", r.DaemonVersion, r.RTTMillis)
-	case r.Status == federation.StatusConnecting:
-	default:
-		st.State = daemonclient.TransportDown
-		st.Text = string(r.Status)
-		if r.Reason != "" {
-			st.Text = r.Reason
-		}
-	}
-	return st
+	return t.status()
 }
 
 // Caps of an SSH link: the person's connections, over a network.
@@ -189,8 +128,7 @@ func (t *SSHLink) Retry() { t.mgr.Retry(linkHostName) }
 
 // Close ends the link and its streams.
 func (t *SSHLink) Close() error {
-	t.mgr.Stop()
-	return nil
+	return t.stop()
 }
 
 func pipeConn(rw io.ReadWriteCloser) net.Conn {
@@ -242,12 +180,12 @@ func signIn(ctx context.Context, cfg *SSHConfig, addr string) (*ssh.Client, erro
 	return ssh.NewClient(cc, chans, reqs), nil
 }
 
-func sshDialer(cfg SSHConfig, way *sshWay) federation.Dialer {
+func sshDialer(cfg SSHConfig, w *way) federation.Dialer {
 	return func(ctx context.Context, h federation.Host) (federation.Transport, error) {
-		client, addr, err := Race(ctx, way.order(), Stagger,
+		client, addr, err := Race(ctx, w.order(), Stagger,
 			func(ctx context.Context, addr string) (*ssh.Client, error) { return signIn(ctx, &cfg, addr) },
 			func(c *ssh.Client) { _ = c.Close() })
-		way.note(addr, err)
+		w.note(addr, err)
 		if err != nil {
 			return nil, err
 		}

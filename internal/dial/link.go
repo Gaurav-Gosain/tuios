@@ -1,0 +1,102 @@
+package dial
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"slices"
+	"sync"
+
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
+)
+
+const linkHostName = "computer"
+
+type hostLink struct {
+	addr string
+	mgr  *federation.Manager
+	way  *way
+}
+
+func (t *hostLink) open(ctx context.Context, opts daemonclient.OpenOptions) (net.Conn, error) {
+	rw, err := t.mgr.OpenConnectionAs(ctx, linkHostName, federation.StreamOpen{Human: opts.Human, Window: true})
+	if err != nil {
+		return nil, err
+	}
+	if c, ok := rw.(net.Conn); ok {
+		return c, nil
+	}
+	return pipeConn(rw), nil
+}
+
+func (t *hostLink) status() daemonclient.TransportStatus {
+	st := daemonclient.TransportStatus{Name: t.addr, State: daemonclient.TransportConnecting, Text: "Connecting"}
+	r, ok := t.mgr.Report(linkHostName)
+	if !ok {
+		st.State, st.Text = daemonclient.TransportClosed, "Closed"
+		return st
+	}
+	st.Detail = r.Detail
+	switch {
+	case r.Up():
+		st.State = daemonclient.TransportUp
+		st.DaemonVersion, st.RTTMillis = r.DaemonVersion, int(r.RTTMillis)
+		st.Text = fmt.Sprintf("Connected, tuios %s, %d ms", r.DaemonVersion, r.RTTMillis)
+	case r.Status == federation.StatusConnecting:
+	default:
+		st.State = daemonclient.TransportDown
+		st.Text = string(r.Status)
+		if r.Reason != "" {
+			st.Text = r.Reason
+		}
+	}
+	return st
+}
+
+func (t *hostLink) stop() error {
+	t.mgr.Stop()
+	return nil
+}
+
+func startLink(h federation.Host, w *way, opts federation.Options) (hostLink, error) {
+	h.Name = linkHostName
+	table, problems := federation.NewTable([]federation.Host{h})
+	if len(problems) > 0 {
+		return hostLink{}, problems[0]
+	}
+	opts.ClientName = "tuios-app"
+	opts.VerbProtocol = daemonclient.VerbProtocolVersion
+	opts.MinVerbProtocol = daemonclient.MinVerbProtocolVersion
+	m := federation.New(table, opts)
+	m.Start(context.Background())
+	return hostLink{addr: h.Addr, mgr: m, way: w}, nil
+}
+
+type way struct {
+	mu    sync.Mutex
+	addrs []string
+	used  string
+	err   error
+}
+
+func (w *way) order() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.addrs)
+}
+
+func (w *way) note(addr string, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.used, w.err = addr, err
+	if err == nil {
+		w.addrs = First(addr, w.addrs)
+	}
+}
+
+func (w *way) last() (addr string, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.used, w.err
+}

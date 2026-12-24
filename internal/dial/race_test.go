@@ -173,7 +173,7 @@ func TestSignInChecksTheHostKeyOnEachAddress(t *testing.T) {
 // TestLinkTriesTheLastGoodAddressFirst: the address of a connection that
 // worked moves to the front, and a failure keeps the order.
 func TestLinkTriesTheLastGoodAddressFirst(t *testing.T) {
-	w := &sshWay{addrs: []string{"a:22", "b:22", "c:22"}}
+	w := &way{addrs: []string{"a:22", "b:22", "c:22"}}
 	w.note("b:22", nil)
 	if got := strings.Join(w.order(), " "); got != "b:22 a:22 c:22" {
 		t.Errorf("order %s", got)
