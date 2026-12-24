@@ -31,7 +31,7 @@ func TestCockpitAntigravityAnswers(t *testing.T) {
 		_, dialog, _ := strings.Cut(string(b), "\n---\n")
 		fmt.Fprintf(&body, "printf '\\033[2J\\033[H'\nsed 's/$/\\r/' <<'END'\n%sEND\n", dialog)
 		if name == "write-in" {
-			body.WriteString("IFS= read -rN6 k\n")
+			body.WriteString("IFS= read -r -d '' -n6 k\n")
 		} else {
 			body.WriteString("IFS= read -rn1 k\n")
 		}
