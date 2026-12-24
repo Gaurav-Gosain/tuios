@@ -184,8 +184,8 @@ These commands carry everything between agents and the person:
 What keeps it safe: every body an agent reads is fenced as untrusted data and
 `--from` is a claim; a pane cannot send as `human`, and your replies carry
 `verified_human`; a pane cannot address itself, a cycle of asks is refused, and
-a sender is rate limited. Mail lives in memory, 256 messages per session, and
-dies with the daemon. `tuios --skill mail` has the whole contract.
+a sender is rate limited. A session holds 256 messages, and they
+[survive a restart or a crash](SESSIONS.md#mail-queued-prompts-and-holds-after-a-crash). `tuios --skill mail` has the whole contract.
 
 ## Fleets
 
@@ -3013,8 +3013,8 @@ its first prompt is typed or given up on; `fan` types the prompt as soon as
 the agent is ready.
 
 On a daemon restart, finished and errored rows whose pane came back are kept.
-Approvals and questions are dropped, since the prompt died with its process,
-and so is mail, since the messages it points to do not survive a restart.
+Approvals and questions are dropped, since the prompt died with its process.
+Unread mail to you comes back.
 Resume rows are opened by the restore itself; see
 [Resuming after a restart](#resuming-after-a-restart).
 
@@ -5240,9 +5240,16 @@ can end the turn it was on, or ask something, with the message still in its
 box.
 The watch ends early once the message leaves the queue.
 
-**What ends a queue.** It lives in the daemon's memory only. A daemon restart
-drops every queue, since the conversation a message was for ended with the
-process. A live upgrade (`tuios daemon upgrade`) keeps every queue. A queue is also dropped when its pane closes, when the agent leaves
+**After a restart or a crash.** The queue is on disk, so the messages wait for
+the agent in the same pane. A message that tuios was typing when it stopped is
+never typed again by itself: `queue ls` shows it as `asks`, and the Inbox says
+"Maybe typed already" with the sender, the time and the text. `Type it again` or
+`Drop it` ends the question. tuios asks in the same way when the sender is gone
+or may no longer type there, and when the pane now runs another conversation.
+See [SESSIONS.md](SESSIONS.md#mail-queued-prompts-and-holds-after-a-crash).
+
+**What ends a queue.** A live upgrade (`tuios daemon upgrade`) keeps every
+queue, and so does a restart. A queue is dropped when its pane closes, when the agent leaves
 the pane (state `none`), and when its session ends, and a message a pane
 queued is dropped when that pane closes. A pane holds at most
 `[agents.queue] max` messages (8 by default), each at most 16 KiB of typed

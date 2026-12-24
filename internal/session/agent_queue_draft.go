@@ -348,6 +348,8 @@ func queueHeldSummary(why string) string {
 		next = "Answer or close it in the pane."
 	case mailHeldSmall:
 		next = "Make the pane larger."
+	case mailHeldDisk:
+		next = "Make sure that the disk has free space."
 	}
 	return queueHeldPrefix + why + ". " + next
 }

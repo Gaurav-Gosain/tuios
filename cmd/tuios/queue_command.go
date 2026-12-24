@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -35,8 +36,9 @@ harness), a rest after a typed message is also new output followed by 5
 seconds of silence.
 
 A pane holds at most [agents.queue] max messages (8 by default), of at most
-16 KiB each. The queue is kept in the daemon's memory: it is dropped when the
-daemon restarts, when the pane closes, and when the agent leaves the pane.
+16 KiB each. The queue survives a restart or a crash of the daemon. It is
+dropped when the pane closes, and when the agent leaves the pane. After a crash
+a message that may have been typed waits for your answer in the Inbox.
 
 From inside a pane, the message is checked like send-text: the target must
 hold no grant this pane does not, and is checked against this pane's grants
@@ -72,8 +74,9 @@ func newQueueListCommand() *cobra.Command {
 		Short: "List the messages waiting for agents",
 		Long: `List the messages waiting to be typed to agents: every pane of the session, or
 one pane with -w. Each line has the entry's id, its state (waiting,
-delivering, or stalled), who queued it (human, shell, a pane's id, or
-link:HOST), its age, the pane, and the first line of the message.`,
+delivering, stalled, or asks when it waits for your answer in the Inbox), who
+queued it (human, shell, a pane's id, or link:HOST), its age, the pane, and the
+first line of the message.`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runQueueList(os.Stdout, sessionName, window, jsonOutput)
@@ -133,6 +136,7 @@ func runQueuePrompt(sessionName, window, text string, jsonOutput bool) error {
 	if err != nil {
 		return reportVerbError(t.explain("queue-prompt", err), jsonOutput)
 	}
+	warnUnsaved(raw)
 	if jsonOutput {
 		return printVerbResultOn(t, raw, true)
 	}
@@ -148,6 +152,16 @@ func runQueuePrompt(sessionName, window, text string, jsonOutput bool) error {
 	fmt.Println(describeQueued(res.ID, window, res.Position, res.Delivering) + t.on())
 	fmt.Print(answerHint(sessionName, window, res.ID, true))
 	return nil
+}
+
+func warnUnsaved(raw json.RawMessage) {
+	var res struct {
+		Saved   *bool  `json:"saved"`
+		Warning string `json:"warning"`
+	}
+	if jsonx.Unmarshal(raw, &res) == nil && res.Saved != nil && !*res.Saved && res.Warning != "" {
+		fmt.Fprintln(os.Stderr, "Warning: "+plainLine(res.Warning))
+	}
 }
 
 func describeQueued(id, window string, position int, delivering bool) string {

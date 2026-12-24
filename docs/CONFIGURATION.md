@@ -4084,7 +4084,8 @@ ready_timeout = 180000
   disk while the session lives. It is cut at 4 MiB, and one older file is
   kept. Both files are deleted when the session ends. `tuios
   read-agent-messages --archive` reads them. It is true by default. Set it to
-  false to keep mail only in memory. A file change turns it off at once.
+  false to keep mail only in memory: tuios then writes no mail text to the disk,
+  so a restart or a crash loses all mail. A file change turns it off at once.
   Turning it on again waits for `tuios config apply` from outside tuios, or a
   restart.
 - `[agents.mail]` `questions_to_parent` sends a question from a child agent

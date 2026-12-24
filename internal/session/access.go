@@ -539,9 +539,9 @@ func (a *attentionStore) askQuestion(request string) (question string, options [
 	return h.question, slices.Clone(h.options), true
 }
 
-func (a *attentionStore) askIsLeadOfferLocked(h *askHold) bool {
+func (a *attentionStore) askIsOwnLocked(h *askHold) bool {
 	it := a.items[h.itemID]
-	return it != nil && it.Access != nil && it.Access.Kind == AccessLead && it.Access.Reason == ""
+	return it != nil && (it.Queued != "" || it.Access != nil && it.Access.Kind == AccessLead && it.Access.Reason == "")
 }
 
 func (s *accessStore) mayAnswerOnce(lead, child, promptID string) bool {

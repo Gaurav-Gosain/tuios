@@ -98,7 +98,9 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 		repeat bool
 	)
 	if p.ClientID != "" {
-		res, repeat, verr = d.queueDedup.once(newQueueDedupKey(e.origin, target.ID, p.ClientID), queueDedupNow(), func() (queuedResult, *verbError) {
+		key := newQueueDedupKey(e.origin, target.ID, p.ClientID)
+		e.client = key.client()
+		res, repeat, verr = d.queueDedup.once(key, queueDedupNow(), func() (queuedResult, *verbError) {
 			return d.queuePrompt(sess, target, e)
 		})
 	} else {
@@ -269,6 +271,9 @@ func (d *Daemon) verbListQueued(cs *connState, params json.RawMessage) (any, *ve
 			}
 			if e.waits != "" && e.state == queueWaiting {
 				row["waits"] = e.waits
+			}
+			if e.state == queueAsks {
+				row["waits"] = asksWords(e.asks) + ", so it asks you in the Inbox"
 			}
 			entries = append(entries, row)
 		}

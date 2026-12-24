@@ -555,6 +555,9 @@ func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) er
 
 	cs.verbCall.begin(req.ID, req.Verb)
 	result, verr := d.runVerb(cs, req.Verb, req.Params)
+	if verr == nil {
+		result = d.confirmReported(req.Verb, result)
+	}
 	if gated && !d.requests.mayAnswer(cs.done) {
 		return errVerbAnswered
 	}

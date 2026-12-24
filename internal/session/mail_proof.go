@@ -24,12 +24,13 @@ const (
 	mailHeldBox    = "tuios cannot see the prompt box"
 	mailHeldSmall  = "the pane is too small to show the prompt box"
 	mailHeldCut    = "the pane is too small to show all of the prompt box, and the person typed in the pane, so there can be text that tuios cannot see"
+	mailHeldDisk   = "tuios cannot save to the disk"
 	mailHeldKeys   = "the person typed in the pane, and tuios cannot read the prompt box of this agent"
 )
 
 func mailUnproven(why string) bool {
 	switch why {
-	case mailHeldGone, mailHeldDraft, mailHeldBox, mailHeldSmall, mailHeldCut, mailHeldKeys:
+	case mailHeldGone, mailHeldDraft, mailHeldBox, mailHeldSmall, mailHeldCut, mailHeldKeys, mailHeldDisk:
 		return true
 	}
 	return false

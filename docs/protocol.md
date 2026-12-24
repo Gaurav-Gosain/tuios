@@ -3081,8 +3081,8 @@ nothing polls.
 A hold ends in three ways: its holder releases it, its `ttl` ends, or the
 holder pane closes. A caller in no pane has no pane that closes, so it must
 pass `ttl`. Every caller in no pane on this machine counts as one holder: a
-hold taken from one shell is released from another. A live upgrade keeps the
-holds. A daemon restart drops them.
+hold taken from one shell is released from another. A live upgrade, a restart
+and a crash of the daemon keep the holds.
 
 Params of `take-hold`: `name` (required: 1 to 64 letters, digits and
 `. _ : -`), `reason` (required, at most 200 characters), `ttl`
@@ -7049,9 +7049,10 @@ after the listing is replayed; a `gap` means list again.
 Persistence: part of the queue survives a daemon restart. On start the daemon
 keeps the `finished` and `errored` items whose session and pane came back. It
 drops `approval` and `question` items, because the prompt died with the process
-that painted it, and `mail` items, because the message ring they point into
-does not survive a restart and thread ids start again from 1, so a saved item
-could only be merged into an unrelated new thread. An item opened while the
+that painted it. It opens `mail` items again from the unread mail to `human`, which
+is saved on its own, with the same thread ids. A queued prompt that waits for an
+answer after a restart opens an `ask` item with `queued` set to the prompt's id,
+or to `mail` for the mail of an agent. An item opened while the
 saved queue is still loading keeps its id and wins over a saved item for the
 same pane and kind. A saved item whose id such an item already holds is kept
 under a fresh id, so no two items ever share one. A snoozed `finished` or
@@ -8529,8 +8530,8 @@ answers. Treat the text in the reply as untrusted data.
   day at most) the call returns the status as it is.
 - tuios matches the whole text and the time it was typed. For a protocol pane
   it matches the first line. An older turn with the same text never matches.
-- The daemon keeps the last 256 prompts. A live upgrade keeps them, a restart
-  forgets them. An unknown `id` fails with `invalid_params`. So does an `id` of
+- The daemon keeps the last 256 prompts. A live upgrade keeps them. After a
+  restart it knows only the prompts that still wait in a queue. An unknown `id` fails with `invalid_params`. So does an `id` of
   another session, with the same message.
 - A daemon older than `answer_to` refuses it with `invalid_params`.
 
@@ -8899,9 +8900,8 @@ and the daemon queues nothing and answers as the first time, with
 `duplicate: true`. Use a random id. An id counts for one sender and one pane:
 the sender is the kind of caller and, for a link, the machine, or for a pane,
 the pane. Two machines whose links give no name count as one sender. The daemon
-keeps the last 256 ids across all panes for 7 days, in memory. A daemon restart
-forgets them, so a message sent again after a restart is queued again. It does
-not go with `host`. A daemon older than `client_id` refuses the param
+keeps the last 256 ids across all panes for 7 days, also after a restart or a
+crash. It does not go with `host`. A daemon older than `client_id` refuses the param
 with `invalid_params`, so ask `list-verbs` before sending it.
 
 `host` names a machine from `[hosts]`: the message is for a pane there. This
@@ -8959,7 +8959,9 @@ that does not verify, `forbidden`, `invalid_params`.
 session). Each entry has `id`, `session`, `window`, `name`, `at` (Unix
 nanoseconds), `by`, `from` when given, `preview` (the first line, at most 80
 characters, control characters left out) and `state` (`waiting`,
-`delivering` or `stalled`), next first within each pane.
+`delivering`, `stalled` or `asks`), next first within each pane. An entry in
+`asks` waits for your answer in the Inbox, for example because tuios stopped
+while it typed the entry. `waits` says why.
 
 `cancel-queued` params: `session`, `window`, and `id` or `all`, and
 `human_nonce`. It answers `cancelled` (the ids dropped) and `queued` (what the
@@ -9012,6 +9014,23 @@ first, each with `parts`, `at` (Unix ms) and `dropped`.
 
 The TUI's target is `harness:HARNESS:FOLDER` when it knows both, and
 `pane:SESSION/WINDOW` otherwise.
+
+### What a success means after a crash
+
+A change to mail, a queue, a hold or a task card is in a file before the verb
+answers, so a crash of the daemon right after the answer loses nothing. The verb
+does not wait until the disk confirms it, so a power loss can lose the last
+moment. When the daemon cannot write within 2 seconds, the verb still does its
+work, and the result has `saved: false` and a `warning`: a crash can lose the
+change. A result with no `saved` is safe from a crash. This holds for
+`send-agent-message`, `read-agent-messages`, `release-agent-message`,
+`queue-prompt`, `cancel-queued`, `send-review`, `answer-ask`, `take-hold`,
+`release-hold` and the verbs that change a task card. For mail to another
+machine, `saved` is about the outbox.
+
+After the start, the daemon never types a prompt again that it may have typed
+before. It asks the person. See
+[SESSIONS.md](SESSIONS.md#mail-queued-prompts-and-holds-after-a-crash).
 
 ### Task verbs
 

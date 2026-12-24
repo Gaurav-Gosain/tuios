@@ -584,7 +584,7 @@
       },
       {
         "name": "entries",
-        "description": "id, session, window, name, at (Unix nanoseconds), by (human, shell, the queueing pane's window id, or link:HOST), from when given, preview (the first line, at most 80 characters), state (waiting, delivering or stalled) and waits (why it was not typed yet, when tuios holds it) per entry, next first within each pane."
+        "description": "id, session, window, name, at (Unix nanoseconds), by (human, shell, the queueing pane's window id, or link:HOST), from when given, preview (the first line, at most 80 characters), state (waiting, delivering, stalled, or asks for one that waits for the person in the Inbox) and waits (why it was not typed yet, when tuios holds it) per entry, next first within each pane."
       }
     ],
     "examples": [
@@ -687,7 +687,7 @@
       },
       {
         "name": "client_id",
-        "description": "The client's own name for this message, at most 128 bytes. Use a random id. A second call from the same sender with the same client_id for the same pane queues nothing and answers as the first did, with duplicate true. The daemon keeps the last 256 for 7 days, in memory, and forgets them when it restarts. It does not go with host."
+        "description": "The client's own name for this message, at most 128 bytes. Use a random id. A second call from the same sender with the same client_id for the same pane queues nothing and answers as the first did, with duplicate true. The daemon keeps the last 256 for 7 days, also after a restart. It does not go with host."
       },
       {
         "name": "host",
@@ -722,6 +722,14 @@
       {
         "name": "duplicate",
         "description": "True when client_id was seen: nothing was queued, and the rest is the first answer."
+      },
+      {
+        "name": "saved",
+        "description": "Only sent as false: the daemon could not write the change to its file, so a crash can lose it."
+      },
+      {
+        "name": "warning",
+        "description": "Says so in words, with saved false."
       }
     ],
     "examples": [

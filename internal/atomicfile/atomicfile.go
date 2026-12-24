@@ -58,11 +58,13 @@ func Sync(path string) error {
 // SyncOpened is Sync for a file that is open under its own name.
 func SyncOpened(f *os.File) error {
 	err := SyncFile(f)
-	syncDir(filepath.Dir(f.Name()))
+	SyncDir(filepath.Dir(f.Name()))
 	return err
 }
 
-func syncDir(dir string) {
+// SyncDir flushes the folder dir, so a file that was renamed into it keeps its
+// name after a power loss. It is best effort: some file systems refuse it.
+func SyncDir(dir string) {
 	if df, err := os.Open(dir); err == nil {
 		_ = SyncFile(df)
 		_ = df.Close()
@@ -108,7 +110,7 @@ func Write(path string, data []byte, perm fs.FileMode, sync bool) error {
 		return err
 	}
 	if sync {
-		syncDir(dir)
+		SyncDir(dir)
 	}
 	return nil
 }

@@ -195,7 +195,9 @@ func (d *Daemon) mailWakeLook(window string) {
 	sess := d.sessionHolding(window)
 	if sess == nil {
 		w.mu.Lock()
-		w.dropLocked(window)
+		if !d.sessionAsleep(p.session) {
+			w.dropLocked(window)
+		}
 		w.mu.Unlock()
 		return
 	}

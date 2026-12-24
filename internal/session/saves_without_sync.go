@@ -26,6 +26,7 @@ func (d *Daemon) stopSyncing(sessions []*Session, deadline time.Time) (busy []st
 	for _, f := range files {
 		f.file.stopSyncing()
 	}
+	d.log.stopSyncing()
 	for _, sess := range sessions {
 		sess.noSync.Store(true)
 	}
@@ -35,6 +36,9 @@ func (d *Daemon) stopSyncing(sessions []*Session, deadline time.Time) (busy []st
 		}
 	}
 	slices.Sort(busy)
+	if !d.log.syncDoneBy(deadline) {
+		busy = append(busy, messageLogWhat)
+	}
 	for _, f := range files {
 		if !f.file.syncDoneBy(deadline) && !slices.Contains(busy, f.what) {
 			busy = append(busy, f.what)
@@ -44,6 +48,7 @@ func (d *Daemon) stopSyncing(sessions []*Session, deadline time.Time) (busy []st
 }
 
 func (d *Daemon) syncAgain() {
+	d.log.syncAgain()
 	for _, f := range d.storeFiles() {
 		f.file.syncAgain()
 	}

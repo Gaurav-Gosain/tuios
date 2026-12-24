@@ -23655,3 +23655,20 @@ Run on 2026-12-23 on macOS, real backend:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAPhoneOpensAPageAfterAYes$' .`.
+
+## What the daemon answered, after a kill
+
+`crash_messages_test.go` ends the daemon with SIGKILL right after it answered,
+and while it types a queued prompt. Run on 2026-12-24 on macOS, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Nothing is on disk | the build before the message log | "session e2e-stall not found", and no log | **caught** |
+| The mark before the typing is not written | the `typing` row is cut from `markLocked` | "typed-16-1fef0 is "waiting" in the queue, and the agent took it 1 times", and in each run "the prompt was on the screen at the kill" | **caught** |
+| The mark is not on the disk yet | `markTyping` waits for `writtenBy` in place of `syncedBy` | "the prompt was typed after 1.27s, before its mark was on the disk" | **caught** |
+| Damage is not a doubt | `Asks` is not set for a damaged log | "after the damage the queue is": two prompts wait | **caught** |
+| A new session is not saved with its first mail | `saveSoonWith` does nothing | the session is not found after the kill | **caught** |
+| The answer does not wait for the write | `confirmReported` does not ask `writtenBy` | "the answer does not say that the save is not sure" | **caught** |
+
+Repeat from `e2e/tui`, with `TUIOS_E2E_CRASH_ROUNDS=50` for a long run:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWhatTheDaemonAnswered|^TestAPromptIsNever|^TestADamagedMessage|^TestASlowDiskDoesNot|^TestAFolderThatCannot|^TestMailKeepsIts' .`.

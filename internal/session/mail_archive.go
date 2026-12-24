@@ -258,4 +258,5 @@ func (mb *agentMailbox) noteEvictedThreads(gone []*AgentMessage) {
 // SetMailArchive applies [agents.mail] archive.
 func (d *Daemon) SetMailArchive(on bool) {
 	d.agents.archive.setOn(on)
+	d.log.setMail(on)
 }

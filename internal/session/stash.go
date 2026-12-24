@@ -206,21 +206,7 @@ func (s *stashStore) putFrom(sessionID, src string, r io.Reader, referenced func
 	}
 	committed = true
 
-	media := mediaTypeFor(final)
-	kind := "file"
-	if strings.HasPrefix(media, "image/") {
-		kind = "image"
-	}
-	entry := &stashEntry{
-		Name:      name,
-		Path:      final,
-		Hash:      hash,
-		Bytes:     written,
-		MediaType: media,
-		Kind:      kind,
-		Source:    src,
-		StoredAt:  time.Now().UnixNano(),
-	}
+	entry := newStashEntry(final, hash, src, written, time.Now())
 	b.entries = append(b.entries, entry)
 	b.bytes += written
 
@@ -353,7 +339,7 @@ func (s *stashStore) forget(sessionID string) {
 	}
 }
 
-func (s *stashStore) sweep() {
+func (s *stashStore) sweep(keep map[string]bool) {
 	if s == nil {
 		return
 	}
@@ -364,8 +350,47 @@ func (s *stashStore) sweep() {
 	if err != nil {
 		return
 	}
-	if err := os.RemoveAll(root); err != nil {
+	sessions, err := os.ReadDir(root)
+	if err != nil {
 		LogError("Failed to clear the stash root %s: %v", root, err)
+		return
+	}
+	for _, sess := range sessions {
+		b := &stashBox{dir: filepath.Join(root, sess.Name())}
+		files, _ := os.ReadDir(b.dir)
+		for _, f := range files {
+			path := filepath.Join(b.dir, f.Name())
+			if info, err := f.Info(); err == nil && info.Mode().IsRegular() && keep[path] {
+				b.adopt(path, info)
+			} else if err := os.RemoveAll(path); err != nil {
+				LogError("Failed to remove stashed file %s: %v", path, err)
+			}
+		}
+		if len(b.entries) > 0 {
+			s.boxes[sess.Name()] = b
+		} else if err := os.RemoveAll(b.dir); err != nil {
+			LogError("Failed to clear the stash %s: %v", b.dir, err)
+		}
+	}
+	_ = os.Remove(root)
+}
+
+func (b *stashBox) adopt(path string, info os.FileInfo) {
+	name := filepath.Base(path)
+	e := newStashEntry(path, strings.TrimSuffix(name, filepath.Ext(name)), "", info.Size(), info.ModTime())
+	b.entries = append(b.entries, e)
+	b.bytes += e.Bytes
+}
+
+func newStashEntry(path, hash, src string, size int64, at time.Time) *stashEntry {
+	media := mediaTypeFor(path)
+	kind := "file"
+	if strings.HasPrefix(media, "image/") {
+		kind = "image"
+	}
+	return &stashEntry{
+		Name: filepath.Base(path), Path: path, Hash: hash, Bytes: size,
+		MediaType: media, Kind: kind, Source: src, StoredAt: at.UnixNano(),
 	}
 }
 

@@ -33,6 +33,11 @@ type handoffQueueEntry struct {
 	Parts   []handoffQueuePart `json:"parts,omitempty"`
 	Size    int                `json:"size,omitempty"`
 	Typed   [][]byte           `json:"typed,omitempty"`
+
+	Asks     string `json:"asks,omitempty"`
+	Restored bool   `json:"restored,omitempty"`
+	Conv     string `json:"conv,omitempty"`
+	Sender   string `json:"sender,omitempty"`
 }
 
 type handoffQueuePart struct {
@@ -147,7 +152,7 @@ func (e *queueEntry) handoffRecord() handoffQueueEntry {
 	o := e.origin
 	rec := handoffQueueEntry{
 		ID: e.id, Text: []byte(e.text), By: e.by, From: e.from, At: e.at, Size: e.size,
-		Stalled: e.state != queueWaiting,
+		Stalled: e.state != queueWaiting, Asks: e.asks, Restored: e.restored, Conv: e.conv, Sender: e.sender,
 		Origin: handoffQueueOrigin{
 			Kind: o.kind, Window: o.window, Session: o.session, Hosted: o.hosted,
 			Outside: o.outside, Peer: o.peer, Conn: o.conn,
@@ -172,39 +177,48 @@ func (q *agentQueues) restore(in handoffQueue) {
 	for _, st := range in.Typed {
 		q.stampLocked(st.Window, st.Session, st.At)
 	}
-	for _, rec := range in.Panes {
-		pq := &paneQueue{session: rec.Session}
-		for _, r := range rec.Entries {
-			o := r.Origin
-			e := &queueEntry{
-				id: r.ID, text: string(r.Text), by: r.By, from: r.From, at: r.At, size: r.Size, state: queueWaiting,
-				origin: queueOrigin{
-					kind: o.Kind, window: o.Window, session: o.Session, hosted: o.Hosted,
-					outside: o.Outside, peer: o.Peer, conn: o.Conn,
-				},
-			}
-			if r.Stalled {
-				e.state = queueStalled
-			}
-			for _, p := range r.Parts {
-				e.parts = append(e.parts, queuePart{Kind: p.Kind, Text: string(p.Text), N: p.N, Data: p.Data})
-			}
-			for _, s := range r.Typed {
-				e.typed = append(e.typed, string(s))
-			}
-			pq.entries = append(pq.entries, e)
-			pq.bytes += e.size
-			q.bytes += e.size
-			q.total.Add(1)
-		}
-		if len(pq.entries) == 0 {
-			continue
-		}
-		if q.panes == nil {
-			q.panes = make(map[string]*paneQueue)
-		}
-		q.panes[rec.Window] = pq
+	for i := range in.Panes {
+		q.restorePaneLocked(&in.Panes[i])
 	}
+}
+
+func (q *agentQueues) restorePaneLocked(rec *handoffQueuePane) {
+	pq := &paneQueue{session: rec.Session}
+	for i := range rec.Entries {
+		r := &rec.Entries[i]
+		o := &r.Origin
+		e := &queueEntry{
+			id: r.ID, text: string(r.Text), by: r.By, from: r.From, at: r.At, size: r.Size, state: queueWaiting,
+			origin: queueOrigin{
+				kind: o.Kind, window: o.Window, session: o.Session, hosted: o.Hosted,
+				outside: o.Outside, peer: o.Peer, conn: o.Conn,
+			},
+			asks: r.Asks, restored: r.Restored, conv: r.Conv, sender: r.Sender,
+		}
+		switch {
+		case r.Asks != "":
+			e.state = queueAsks
+		case r.Stalled:
+			e.state = queueStalled
+		}
+		for _, p := range r.Parts {
+			e.parts = append(e.parts, queuePart{Kind: p.Kind, Text: string(p.Text), N: p.N, Data: p.Data})
+		}
+		for _, s := range r.Typed {
+			e.typed = append(e.typed, string(s))
+		}
+		pq.entries = append(pq.entries, e)
+		pq.bytes += e.size
+		q.bytes += e.size
+		q.total.Add(1)
+	}
+	if len(pq.entries) == 0 {
+		return
+	}
+	if q.panes == nil {
+		q.panes = make(map[string]*paneQueue)
+	}
+	q.panes[rec.Window] = pq
 }
 
 func (d *Daemon) resumeQueues() {
@@ -218,12 +232,14 @@ func (d *Daemon) resumeQueues() {
 	var gone, windows []string
 	var stalled []stalledEntry
 	q.mu.Lock()
-	for window := range q.panes {
+	of := map[string]string{}
+	for window, pq := range q.panes {
 		windows = append(windows, window)
+		of[window] = pq.session
 	}
 	q.mu.Unlock()
 	for _, window := range windows {
-		if d.sessionHolding(window) == nil {
+		if d.sessionHolding(window) == nil && !d.sessionAsleep(of[window]) {
 			gone = append(gone, window)
 		}
 	}
@@ -254,6 +270,9 @@ func (d *Daemon) resumeQueues() {
 		gate.submittedAt = s.at
 		summary := d.attention.openQueueStalled(sess.Name(), target)
 		go d.watchStalledQueue(sess, s.window, s.e, s.unwatch, gate, summary)
+	}
+	for _, window := range windows {
+		d.askQueued(window)
 	}
 	d.publishQueued(windows...)
 }

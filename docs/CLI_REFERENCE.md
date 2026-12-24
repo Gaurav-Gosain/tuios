@@ -937,8 +937,8 @@ tuios hold ls [--json]
 
 A hold ends when its holder releases it, when its `--ttl` ends, or when the
 holder pane closes. Every caller outside a pane counts as one holder, so a hold
-taken in one shell is released in another. A live upgrade keeps the holds. A
-daemon restart drops them.
+taken in one shell is released in another. A live upgrade, a restart and a crash
+of the daemon keep the holds.
 
 `tuios hold check NAME` exits `0` when no one holds NAME. When it is held, it
 fails with the code `held` and says who holds it, why and for how long. A take
@@ -3284,8 +3284,8 @@ input box holds your draft. See
 A pane holds at most `[agents.queue] max` messages (8 by default) of at most
 16 KiB each. A reply from the Inbox with a long paste can carry more, as a
 file the daemon writes when it types the reply (see `queue-prompt` in
-[protocol.md](protocol.md#the-delivery-queue)). The queue lives in the daemon's memory, so a daemon restart drops
-it, and so do the pane closing and the agent leaving the pane. From inside a
+[protocol.md](protocol.md#the-delivery-queue)). The queue is on disk, so it survives a restart or a crash of the daemon. It is
+dropped when the pane closes and when the agent leaves the pane. From inside a
 pane the message is checked like `send-text` when it is queued, and against
 the pane's grants again when it is typed. See
 [Queued messages](AGENT_STATE.md#queued-messages).
@@ -3305,7 +3305,8 @@ tuios queue rm ID | --all -w <window> [flags]
 
 The words of `TEXT` are joined with spaces. To queue a message that reads
 `ls` or `rm`, put `--` before it. `ls` prints one line per message: its id,
-state (`waiting`, `delivering` or `stalled`), who queued it (`human` from the
+state (`waiting`, `delivering`, `stalled`, or `asks` for one that waits for
+your answer in the Inbox), who queued it (`human` from the
 Inbox, `shell` from outside every pane, a pane's id, or `link:HOST`), its age,
 the pane, and the message's first line. `rm` from inside a pane drops only
 what that pane queued, and from a shell every message but the ones you queued
@@ -4109,8 +4110,9 @@ the time it was typed. An older answer to the same text is never printed.
 | `gone` | The pane closed, the agent left, or the text left the queue before it was typed. | 4 |
 
 An error, such as an ID that the daemon does not know, exits with 1. The daemon
-keeps the last 256 prompts in memory. A live upgrade keeps them. A restart
-forgets them, and an old ID then never names a new prompt. The last part of the
+keeps the last 256 prompts in memory. A live upgrade keeps them. After a
+restart it knows only the prompts that still wait in a queue, and an old ID never
+names a new prompt. The last part of the
 ID changes with each start of the daemon.
 
 An agent can take two texts in one turn. Both IDs then give the same answer, and

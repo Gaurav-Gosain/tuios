@@ -158,6 +158,7 @@ type Daemon struct {
 	rexDir        rexDirectory
 
 	queueDedup queueDedup
+	log        messageLog
 
 	responds         respondSlots
 	fanReserved      fanReservations
@@ -809,6 +810,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 		handoffRefusalWhy:    cfg.HandoffRefusal,
 		toolBin:              cfg.ToolBinary,
 	}
+	d.agents.log, d.queue.log, d.holds.log = &d.log, &d.log, &d.log
 	d.singleClient.Store(cfg.SingleClient)
 	d.SetSSHAgent(cfg.SSHAgent)
 	displaySource := d.displayVars
@@ -1134,6 +1136,10 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		})
 	})
 	if !d.adopting.Load() {
+		if s.config == nil || s.config.restoreID == "" {
+			d.agents.forgetAsleep(name)
+			d.forgetQueuedSession(name)
+		}
 		d.events.publish(streamEvent{Type: EventSessionCreated, Session: name})
 	}
 }
@@ -1258,7 +1264,6 @@ func (d *Daemon) Start() (startErr error) {
 
 	CleanResurrectionDir()
 
-	d.stash.sweep()
 	d.startSSHAgent()
 	d.startDisplayFollow()
 	d.pastes.sweep()
@@ -1295,6 +1300,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 	d.noteHostProblems(d.configProblems())
 	d.agents.loadDeliveries()
 	d.outbox.load(outboxPath())
+	d.loadMessages(inherited)
 	d.dispatch.load(dispatchPath())
 	for _, s := range d.manager.AllSessions() {
 		d.resumeVerifies(s)
@@ -1563,6 +1569,7 @@ func (d *Daemon) shutdown() error {
 			log.Println("Warning: goroutine shutdown timed out after 5s, forcing shutdown")
 		}
 		sessions := d.manager.AllSessions()
+		d.log.freeze(time.Now().Add(saveReplyWait))
 		d.manager.Shutdown()
 		waitPaneGraces()
 		d.conversations.close()
@@ -1576,8 +1583,9 @@ func (d *Daemon) shutdown() error {
 			noteUnsaved(d.manager.SocketPath(), d.unsavedAtStop(sessions))
 		}
 
-		d.stash.sweep()
-		d.pastes.removeWritten()
+		files := d.mailFiles()
+		d.stash.sweep(files)
+		d.pastes.removeWritten(files)
 		d.turnMarks.close()
 
 		d.stopSSHAgent()

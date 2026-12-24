@@ -215,11 +215,13 @@ func (b *agentBus) takeHeld(session string, id uint64) (AgentMessage, bool) {
 	if m.ReadAt == 0 {
 		m.ReadAt = time.Now().UnixNano()
 	}
+	b.log.add(&logRow{Op: rowReleased, Session: session, IDs: []uint64{id}, At: m.ReadAt})
 	return *m, true
 }
 
 type agentBus struct {
 	deliveries deliveryStore
+	log        *messageLog
 	mu         sync.Mutex
 	boxes      map[string]*agentMailbox
 	nextID     uint64
@@ -269,6 +271,7 @@ func (b *agentBus) forget(session string) {
 	}
 	b.mu.Lock()
 	delete(b.boxes, session)
+	b.log.add(&logRow{Op: rowForget, Session: session})
 	b.mu.Unlock()
 	b.forgetNotices(session, "")
 	b.archive.forget(session)
@@ -409,8 +412,9 @@ func (b *agentBus) send(session string, m AgentMessage) AgentMessage {
 	m.SentAt = time.Now().UnixNano()
 	mb := b.box(session)
 	m.ThreadID, m.ReplyToMissing = mb.threadFor(m.ID, m.ReplyTo)
-	stored := &m
+	stored, saved := &m, m
 	b.archive.add(session, mb.append(stored))
+	b.log.add(&logRow{Op: rowMail, Session: session, Msg: &saved})
 	return *stored
 }
 
@@ -500,6 +504,7 @@ func (b *agentBus) collect(session string, q readQuery) readResult {
 		picked = picked[len(picked)-limit:]
 	}
 
+	var read, seen []uint64
 	res.Messages = make([]AgentMessage, 0, len(picked))
 	for _, m := range picked {
 		out := *m
@@ -519,14 +524,22 @@ func (b *agentBus) collect(session string, q readQuery) readResult {
 					m.ReadAt = now
 					out.ReadAt = now
 					res.MarkedRead++
+					read = append(read, m.ID)
 				case q.markSeen && m.SeenAt == 0:
 					m.SeenAt = now
 					out.SeenAt = now
 					res.MarkedSeen++
+					seen = append(seen, m.ID)
 				}
 			}
 		}
 		res.Messages = append(res.Messages, out)
+	}
+	if len(read) > 0 {
+		b.log.add(&logRow{Op: rowRead, Session: session, IDs: read, At: now})
+	}
+	if len(seen) > 0 {
+		b.log.add(&logRow{Op: rowSeen, Session: session, IDs: seen, At: now})
 	}
 	return res
 }
@@ -803,6 +816,11 @@ func (b *agentBus) rename(old, newName string) {
 	defer b.archive.rename(old, newName)
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.log.add(&logRow{Op: rowRename, Session: old, Name: newName})
+	b.renameLocked(old, newName)
+}
+
+func (b *agentBus) renameLocked(old, newName string) {
 	if mb := b.boxes[old]; mb != nil {
 		delete(b.boxes, old)
 		if b.boxes[newName] == nil {

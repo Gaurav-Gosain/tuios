@@ -220,6 +220,7 @@ func (d *Daemon) changeTask(sess *Session, id string, fn func(st *SessionState, 
 type taskEventSpec struct{ typ, action, window, reason string }
 
 func (d *Daemon) taskEvent(sess *Session, typ, action, window, reason string, row TaskRow) {
+	sess.mustSave.Add(1)
 	d.events.publish(streamEvent{Type: typ, Session: sess.Name(), Window: window, Action: action, Reason: reason, Task: &row})
 }
 

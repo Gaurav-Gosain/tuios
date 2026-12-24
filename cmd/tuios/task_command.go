@@ -146,6 +146,7 @@ func callTask(f taskFlags, window, verb string, params map[string]any, describe 
 	if err != nil {
 		return reportVerbError(t.explain(verb, err), f.json)
 	}
+	warnUnsaved(raw)
 	if f.json {
 		return printVerbResultOn(t, raw, true)
 	}

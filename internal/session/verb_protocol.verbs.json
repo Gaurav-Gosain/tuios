@@ -5136,7 +5136,7 @@
       },
       {
         "name": "saved",
-        "description": "For queued mail, true means TUIOS saved the outbox on disk. If false, a crash can lose the message."
+        "description": "For queued mail, true means TUIOS saved the outbox on disk. If false, for all mail, a crash can lose the message."
       },
       {
         "name": "warning",

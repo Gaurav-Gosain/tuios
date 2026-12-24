@@ -40,6 +40,9 @@ func (d *Daemon) unsavedAtStop(sessions []*Session) []string {
 			out = append(out, f.what)
 		}
 	}
+	if d.log.unsaved() {
+		out = append(out, messageLogWhat)
+	}
 	return out
 }
 

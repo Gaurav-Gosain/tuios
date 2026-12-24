@@ -19,6 +19,7 @@ what does and does not come back after each kind of interruption.
 - [Picture in Picture](#picture-in-picture)
 - [Return Notes](#return-notes)
 - [What Survives](#what-survives)
+- [Mail, Queued Prompts and Holds After a Crash](#mail-queued-prompts-and-holds-after-a-crash)
 - [Upgrading the Daemon Without Ending Programs](#upgrading-the-daemon-without-ending-programs)
 - [Running the Daemon as a Service](#running-the-daemon-as-a-service)
 - [Resurrection](#resurrection)
@@ -601,6 +602,7 @@ BSP tree and the layout mode.
 | Sidebar shown or hidden | Yes | Yes | Yes | Partial: as of the last save | Partial: as of the last save |
 | Space membership | Yes | Yes | Yes | Partial: as of the last save | Partial: as of the last save |
 | Return notes | Yes | Yes | Yes | Partial: as of the last save | Partial: as of the last save |
+| Mail, queued prompts, holds, task cards | Yes | Yes | Yes, see below | Yes: all that a command reported, see below | Partial after a power loss: the last moment can be lost |
 | Copy-mode position, selection | No, per-client | No, per-client: the client attaches again | No | No | No |
 | Input mode (window vs terminal) | No, per-client | No, per-client: the client attaches again | No | No | No |
 
@@ -617,6 +619,52 @@ a daemon exit except what was written to disk.
 The session id is saved in the state file, so a restored session keeps its id
 and a client that stored the id still finds the session. A state file from a
 build before ids were saved has none, and that session gets a new id once.
+
+## Mail, Queued Prompts and Holds After a Crash
+
+When a command says that it left a message, queued a prompt, took a hold or
+changed a task card, that is on file. If the daemon crashes or is killed one
+moment later, the next daemon has it.
+
+| What | After the next start |
+|---|---|
+| Mail between agents and to you | In the same inbox, read or unread as before. Unread mail to you is in the Inbox again. |
+| Queued prompts | They wait for the agent in the same pane. tuios types them when it is back and at rest. |
+| A prompt that tuios was typing | The Inbox says "Maybe typed already" and asks you. tuios does not type it again by itself. |
+| Files in mail | A stashed file stays as long as its message. Other stashed files go when the daemon ends. |
+| Holds | The same holder has them, with the same end time. A hold of a pane that did not come back ends. |
+| Task cards | As they were, with no holder. |
+
+The question about a prompt has two answers: `Type it again` and `Drop it`.
+Look at the pane first. Until you answer, the prompts behind it wait. If you
+dismiss the question, tuios drops the prompt. tuios asks one time for all such
+prompts of a pane. It asks in the same way about a prompt whose sender is gone
+or may no longer type into the pane, and about a prompt for an earlier
+conversation when the pane now runs another one.
+
+tuios checks the rights again before it types. A linked machine has the rights
+that `[hosts]` gives it now. A pane has the grants that it has now. A pane that
+is gone has none.
+
+**A power loss** can lose the last moment. A command does not wait for the disk
+to confirm: tuios writes the change at once and asks the disk to keep it right
+after. That takes some milliseconds, or some seconds on a very busy disk. What
+you did in that time can be gone. A prompt is still not typed two times, because
+tuios waits for the disk before it types.
+
+**When tuios cannot write**, for example on a full disk, a command waits at most
+2 seconds. It then does its work and says that a crash can lose it. In JSON the
+answer has `saved: false` and a `warning`. Queued prompts wait until the disk
+works again.
+
+The file is `messages/messages.log` in the state folder. Only you can read it
+(mode 0600). It holds the text of mail and of queued prompts. A prompt leaves
+the file about 10 minutes after it was typed, and mail about one day after it
+was read. The mail of a session leaves with the session. With
+`[agents.mail] archive = false` no mail is written, so mail does not survive a
+restart. If the file is damaged, tuios keeps what it can read, puts a copy in the
+`archive` folder for 14 days, says so in the Inbox, and asks you before it types
+a prompt.
 
 ## Upgrading the Daemon Without Ending Programs
 
@@ -1583,6 +1631,7 @@ a match in a pane are the same colour.
 | What | Path |
 |---|---|
 | Saved session state | `$XDG_STATE_HOME/tuios/sessions/<name>.json` (typically `~/.local/state/tuios/sessions/`) |
+| Mail, queued prompts and holds | `$XDG_STATE_HOME/tuios/sessions/messages/messages.log`, mode 0600 |
 | Archived bad state | `$XDG_STATE_HOME/tuios/sessions/archive/`, pruned after 14 days |
 | Daemon socket | `$XDG_RUNTIME_DIR/tuios/tuios.sock`. Without `XDG_RUNTIME_DIR`, `/run/user/<uid>/tuios/tuios.sock` on Linux, falling back to `/tmp/tuios-<uid>/tuios.sock` |
 | Daemon PID file | the socket path with `.pid` appended |

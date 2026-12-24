@@ -213,6 +213,7 @@ func (d *Daemon) waitForSaves(deadline time.Time, extra ...*fileSaver) bool {
 			ok = false
 		}
 	}
+	ok = d.log.savedBy(deadline) && ok
 	for ok && slices.ContainsFunc(files, (*fileSaver).pending) {
 		for _, f := range files {
 			ok = ok && f.savedBy(deadline)

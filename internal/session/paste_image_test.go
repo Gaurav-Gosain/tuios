@@ -139,7 +139,7 @@ func TestPastedImagesGoAfterTheirTTLAndWhenTheDaemonStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.removeWritten()
+	s.removeWritten(nil)
 	if _, err := os.Stat(last); !os.IsNotExist(err) {
 		t.Errorf("a stop left the image it wrote: %v", err)
 	}
@@ -260,7 +260,7 @@ func TestAPastedImageGoesOnTimeWithNoOtherPaste(t *testing.T) {
 	s, _, _ := newTestPasteStore(t)
 	s.now = time.Now
 	s.ttl = 150 * time.Millisecond
-	t.Cleanup(s.removeWritten)
+	t.Cleanup(func() { s.removeWritten(nil) })
 	path, err := s.save(testPNG("timed"))
 	if err != nil {
 		t.Fatal(err)

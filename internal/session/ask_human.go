@@ -73,7 +73,7 @@ func (a *attentionStore) openAskEnding(it AttentionItem, waiting bool, onEnd fun
 	outside, secrets := 0, 0
 	for _, id := range a.sortedIDsLocked() {
 		cur := a.items[id]
-		if cur.Kind != AttentionAsk || cur.Session != it.Session || cur.Access != nil || it.Access != nil {
+		if cur.Kind != AttentionAsk || cur.Session != it.Session || cur.Access != nil || it.Access != nil || cur.Queued != "" || it.Queued != "" {
 			continue
 		}
 		switch {
@@ -220,7 +220,7 @@ func (a *attentionStore) answerAsk(requestID, answer, by, shown string) (out ask
 		return askOutcome{Reason: approvalEndChanged}, *hold, false, false, nil
 	}
 	out = askOutcome{Answer: answer, Index: idx + 1, By: by, Reason: AskAnswered}
-	mail = !hold.waiting && hold.window != "" && !a.askIsLeadOfferLocked(hold)
+	mail = !hold.waiting && hold.window != "" && !a.askIsOwnLocked(hold)
 	h = *hold
 	a.endAskLocked(requestID, out)
 	a.closeWithLocked(hold.itemID, AttentionClosedAnswered, func(it *AttentionItem) {

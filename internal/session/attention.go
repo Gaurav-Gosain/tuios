@@ -281,6 +281,9 @@ type AttentionItem struct {
 	// counted and raises no alert until then. Zero for every other item.
 	// See attention_children.go.
 	WithParentUntil int64 `json:"with_parent_until,omitempty"`
+	// Queued is set on the question about a prompt that waited in the queue
+	// when tuios stopped: the prompt's id, or "mail" for the mail of an agent.
+	Queued string `json:"queued,omitempty"`
 	// Rex names the Rex block of a rex_run item.
 	Rex *RexRunRef `json:"rex,omitempty"`
 
@@ -908,6 +911,7 @@ func (a *attentionStore) noteMail(msg AgentMessage) {
 		Summary: attentionText(summary, attentionMaxSummary),
 		Thread:  msg.ThreadID,
 		Count:   1,
+		Since:   msg.SentAt,
 	}
 	if msg.Held {
 		it.HeldID = msg.ID

@@ -37,9 +37,8 @@ Your own address is `$TUIOS_PANE_ID`. There is no separate agent namespace.
 
 A message for a window that has since closed reads back `undeliverable`. It is
 not re-homed onto a pane that later takes the name, because that is a different
-agent. The ring does not survive a daemon restart: a restored session brings back
-its window ids and names, but no mail in the ring and no agent state. The mail
-archive does survive it (see below).
+agent. The ring survives a daemon restart and a crash: a restored session brings
+back its window ids, its names and its mail, but no agent state.
 
 ### Leaving a message
 
@@ -292,7 +291,10 @@ tell them. The same caution applies to `capture-pane` of an agent's pane and to
 
 - **It cannot verify who you are.** `--from` is a claim, except for `human`.
   The loop guards stop an accident, not an adversary.
-- **The ring is in memory.** It dies with the daemon. The direct mail the ring
+- **The ring is also on disk.** When `send-agent-message` says that a message
+  was delivered, a crash of the daemon does not lose it. A warning about the save
+  means that a crash can. With `[agents.mail] archive = false` the ring is only
+  in memory. The direct mail the ring
   drops goes to the mail archive, a file in the state folder that holds the
   mail text until the session ends. Read it with
   `tuios read-agent-messages --archive`, which takes `-w` and `--thread` and
@@ -343,6 +345,8 @@ tuios queue rm -s work q3-7f2a41  # changed your mind; only what you queued
 
 A message the agent did not take is marked `stalled`, opens a question in the
 person's Inbox, and is not typed again. Dropping it lets the next be typed at
-the agent's next rest, not at once. The queue dies with the daemon, the
-pane, or the agent leaving the pane. To message or ask many panes at once, use a selector
+the agent's next rest, not at once. The queue survives a restart or a crash of
+the daemon. A message in the state `asks` waits for the person: tuios stopped
+while it typed the message, or its sender is gone. Do not send it again. The queue
+ends with the pane, or when the agent leaves the pane. To message or ask many panes at once, use a selector
 (`tuios --skill fleet`).

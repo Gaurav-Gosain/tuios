@@ -68,9 +68,6 @@ func (b *agentBus) takeNotice(session, inbox string, reset, lease bool) (mailSum
 	if s.unread == 0 {
 		return s, false, 0
 	}
-	if b.noticed == nil {
-		b.noticed = map[string]noticeMark{}
-	}
 	now := time.Now()
 	m := b.noticed[inbox]
 	if !reset && s.newest <= m.effective(now) {
@@ -79,12 +76,12 @@ func (b *agentBus) takeNotice(session, inbox string, reset, lease bool) (mailSum
 	m.session = session
 	if !lease {
 		m.id = max(m.id, s.newest)
-		b.noticed[inbox] = m
+		b.noteLocked(inbox, m)
 		return s, true, 0
 	}
 	b.leaseSeq++
 	m.lease, m.leaseTo, m.leaseUntil = b.leaseSeq, s.newest, now.Add(noticeLease)
-	b.noticed[inbox] = m
+	b.noteLocked(inbox, m)
 	return s, true, m.lease
 }
 
@@ -97,7 +94,7 @@ func (b *agentBus) commitNotice(inbox string, token uint64) bool {
 	}
 	m.id = max(m.id, m.leaseTo)
 	m.lease, m.leaseTo, m.leaseUntil = 0, 0, time.Time{}
-	b.noticed[inbox] = m
+	b.noteLocked(inbox, m)
 	return true
 }
 
@@ -302,16 +299,13 @@ func (b *agentBus) unannounced(session, inbox string) (mailSummary, uint64) {
 func (b *agentBus) claimNotice(session, inbox string, id, was uint64) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.noticed == nil {
-		b.noticed = map[string]noticeMark{}
-	}
 	m := b.noticed[inbox]
 	if m.effective(time.Now()) != was {
 		return false
 	}
 	m.session = session
 	m.id = max(m.id, id)
-	b.noticed[inbox] = m
+	b.noteLocked(inbox, m)
 	return true
 }
 
@@ -320,6 +314,6 @@ func (b *agentBus) unclaimNotice(inbox string, id, was uint64) {
 	defer b.mu.Unlock()
 	if m, ok := b.noticed[inbox]; ok && m.id == id {
 		m.id = was
-		b.noticed[inbox] = m
+		b.noteLocked(inbox, m)
 	}
 }

@@ -68,6 +68,7 @@ func (d *Daemon) restoreSession(state *SessionState) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.wakeMessages(sess, true)
 	d.applyResumeOffers(offers)
 	return sess, nil
 }

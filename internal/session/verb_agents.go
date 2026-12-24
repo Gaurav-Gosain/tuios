@@ -588,6 +588,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		}
 	}
 
+	sess.saveSoonWith(msg.To)
 	stored := d.agents.send(sess.Name(), msg)
 
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")

@@ -1445,6 +1445,9 @@ type Session struct {
 	focusAskedBy      string
 	movingWindow      string
 
+	mustSave      atomic.Uint64
+	didSave       atomic.Uint64
+	savedWindows  atomic.Pointer[[]string]
 	stateDirty    wakeLatch
 	saveStale     wakeLatch
 	saverWakes    atomic.Int64
@@ -1990,6 +1993,11 @@ func (s *Session) writeStateLocked(state *SessionState, durable bool) error {
 		s.syncOwed.Store(true)
 	}
 	s.savedVersion = state.Version
+	windows := make([]string, len(state.Windows))
+	for i := range state.Windows {
+		windows[i] = state.Windows[i].ID
+	}
+	s.savedWindows.Store(&windows)
 	return nil
 }
 

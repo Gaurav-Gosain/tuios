@@ -3024,7 +3024,7 @@ List the messages waiting in a pane's delivery queue, or in every pane of the se
 | Result field | Type | Description |
 |---|---|---|
 | `session` | string | The session listed. |
-| `entries` | []object | id, session, window, name, at (Unix nanoseconds), by (human, shell, the queueing pane's window id, or link:HOST), from when given, preview (the first line, at most 80 characters), state (waiting, delivering or stalled) and waits (why it was not typed yet, when tuios holds it) per entry, next first within each pane. |
+| `entries` | []object | id, session, window, name, at (Unix nanoseconds), by (human, shell, the queueing pane's window id, or link:HOST), from when given, preview (the first line, at most 80 characters), state (waiting, delivering, stalled, or asks for one that waits for the person in the Inbox) and waits (why it was not typed yet, when tuios holds it) per entry, next first within each pane. |
 
 ```json
 {"id":1,"verb":"list-queued","params":{"session":"work","window":"build"}}
@@ -4151,7 +4151,7 @@ Queue a message for the agent in a pane, typed as a prompt once the agent has be
 | `check_images` | bool |  |  | Set true to check whether the link and agent accept pictures. Omit text, parts, client_id and host. This check queues nothing. |
 | `human_nonce` | string |  |  | The attached client's nonce, to queue as the person (by human). One that does not verify is refused with not_human. |
 | `from` | string |  |  | The window the message is from. From a pane, its own; omit it there. human needs human_nonce. |
-| `client_id` | string |  |  | The client's own name for this message, at most 128 bytes. Use a random id. A second call from the same sender with the same client_id for the same pane queues nothing and answers as the first did, with duplicate true. The daemon keeps the last 256 for 7 days, in memory, and forgets them when it restarts. It does not go with host. |
+| `client_id` | string |  |  | The client's own name for this message, at most 128 bytes. Use a random id. A second call from the same sender with the same client_id for the same pane queues nothing and answers as the first did, with duplicate true. The daemon keeps the last 256 for 7 days, also after a restart. It does not go with host. |
 | `host` | string |  |  | A machine from [hosts]: queue for a pane there. This daemon passes the message to that machine's daemon over the link, where it is queued by link:THIS-MACHINE and typed. Session and window name the pane there. Only a caller outside every pane may send one; the far machine's policy for this one must allow write, and files for a block or an image. |
 
 | Result field | Type | Description |
@@ -4163,6 +4163,8 @@ Queue a message for the agent in a pane, typed as a prompt once the agent has be
 | `delivering` | bool | True when it is next and the agent is at rest now, so it is typed within about a second rather than after the agent's turn. |
 | `parts` | int | With parts, how many were read. A daemon older than parts leaves it out. |
 | `duplicate` | bool | True when client_id was seen: nothing was queued, and the rest is the first answer. |
+| `saved` | bool | Only sent as false: the daemon could not write the change to its file, so a crash can lose it. |
+| `warning` | string | Says so in words, with saved false. |
 
 ```json
 {"id":1,"verb":"queue-prompt","params":{"session":"work","window":"build","text":"make the backoff jitter configurable"}}
@@ -5352,7 +5354,7 @@ Leave a message in a session's agent ring, addressed to one window's inbox or, w
 | `failed` | int | With select: how many panes refused it. |
 | `message_id` | int | The id of the stored message. |
 | `queued` | bool | With host: true when the message waits here: the link was down, the far machine did not answer, or earlier mail for it still waits. |
-| `saved` | bool | For queued mail, true means TUIOS saved the outbox on disk. If false, a crash can lose the message. |
+| `saved` | bool | For queued mail, true means TUIOS saved the outbox on disk. If false, for all mail, a crash can lose the message. |
 | `warning` | string | If TUIOS cannot confirm the save, check for delivery before you send the message again. |
 | `queue_id` | int | With queued: the message's place in this machine's outbox. |
 | `waiting` | int | With queued: how many messages now wait for that machine. |
@@ -6710,6 +6712,8 @@ Take a named hold that every session of this daemon sees, such as a quiet window
 |---|---|---|
 | `renewed` | bool | True when the caller already had the hold and this call renewed it. |
 | `hold` | object | The hold: name, reason, holder (the window id of the holder pane), holder_name, holder_session, holder_host (a linked machine), holder_plugin, holder_pid, label (the holder in words), taken_at and expires_at (Unix nanoseconds, expires_at omitted for no ttl). |
+| `saved` | bool | Only sent as false: the daemon could not write the change to its file, so a crash can lose it. |
+| `warning` | string | Says so in words, with saved false. |
 
 ```json
 {"id":1,"verb":"take-hold","params":{"name":"quiet-window","reason":"timing gates run","ttl":14400000}}

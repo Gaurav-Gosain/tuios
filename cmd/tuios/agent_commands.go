@@ -315,6 +315,7 @@ func runSendAgentMessage(sessionName, to, from, subject, text string, replyTo ui
 	if err != nil {
 		return reportVerbError(t.explain("send-agent-message", err), jsonOutput)
 	}
+	warnUnsaved(raw)
 	if jsonOutput {
 		return printVerbResultOn(t, raw, jsonOutput)
 	}
