@@ -41,16 +41,17 @@ var devices = []device{
 	{"tablet", 1376, 1032, ui.Insets{Top: 32, Bottom: 20}},
 }
 
+func click(name string) func(*ui.Tester) {
+	return func(tt *ui.Tester) {
+		if err := tt.Click(name); err != nil {
+			log.Print(err)
+		}
+	}
+}
+
 func shots() []shot {
 	tab := func(t phone.Tab) func(*phone.App, *phonetest.Backend) {
 		return func(a *phone.App, _ *phonetest.Backend) { a.SetTab(t) }
-	}
-	click := func(name string) func(*ui.Tester) {
-		return func(tt *ui.Tester) {
-			if err := tt.Click(name); err != nil {
-				log.Print(err)
-			}
-		}
 	}
 	return []shot{
 		{name: "home"},
@@ -113,12 +114,17 @@ func long(b *phonetest.Backend) {
 func main() {
 	out := flag.String("out", "frames", "folder for the PNG files")
 	only := flag.String("only", "", "draw only the frames whose name has this text")
+	hard := flag.Bool("hard", false, "draw also the sizes and the states of hard.go")
 	flag.Parse()
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)
 	}
-	for _, d := range devices {
-		for _, sh := range shots() {
+	sizes, all := devices, shots()
+	if *hard {
+		sizes, all = append(sizes, hardDevices...), append(all, hardShots()...)
+	}
+	for _, d := range sizes {
+		for _, sh := range all {
 			for _, dark := range []bool{true, false} {
 				name := d.name + "-" + sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]
 				if !strings.Contains(name, *only) {
