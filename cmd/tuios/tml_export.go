@@ -57,7 +57,7 @@ func newTMLBuildCommand() *cobra.Command {
 		Use:   "build FILE -o NAME",
 		Short: "Build a standalone terminal app from a TML file",
 		Long: `Build an app without Go. Use - for standard input. The app includes the design.
-This command downloads a runner from the tuios release and checks its checksum.
+The command looks for a compatible tml-runner beside tuios, then in the cache.
 Use --runner with a trusted local runner to build offline.
 
 An app from a file that you made with tml edit on this computer runs its commands.
@@ -83,7 +83,7 @@ to look at an app without its commands.`,
 			if runner != "" {
 				data, err = os.ReadFile(runner)
 			} else {
-				data, err = downloadRunner(cmd.Context(), goos, arch)
+				data, err = newAppBuilder().runner(goos, arch)
 			}
 			if err != nil {
 				return err

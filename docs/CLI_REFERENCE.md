@@ -7475,7 +7475,8 @@ tuios tml render FILE [--width N] [--height N] [--state JSON] [--tab ID] [--ansi
 FILE is a TML text or TML JSON file, or `-` for standard input.
 
 `tml build` creates a standalone terminal app. You do not need Go.
-The command downloads the runner for your platform and checks its SHA-256 checksum against the release.
+Like Toffee, the command looks for a compatible `tml-runner` beside `tuios`, then in the cache.
+If neither location has one, a release build downloads the runner and checks its SHA-256 checksum.
 Use `--runner PATH` with a trusted local runner to build offline.
 Choose `linux`, `darwin` (macOS) or `windows` with `amd64` or `arm64`.
 

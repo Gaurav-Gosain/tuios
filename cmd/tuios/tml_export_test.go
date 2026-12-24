@@ -73,7 +73,16 @@ func TestTMLBuildRunner(t *testing.T) {
 	app := filepath.Join(dir, "dashboard")
 	t.Setenv("PATH", dir)
 	args := []string{"build", "-", "-o", app, "--runner", runner}
-	if err := tmlCLI(t, exportExample, args...); err != nil {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	beside := filepath.Join(filepath.Dir(exe), "tml-runner")
+	if err := os.Link(runner, beside); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(beside) })
+	if err := tmlCLI(t, exportExample, args[:4]...); err != nil {
 		t.Fatal(err)
 	}
 	compareTMLFrame(t, app)
