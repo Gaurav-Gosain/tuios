@@ -80,14 +80,14 @@ func (a *App) sheetOver(open *ui.Signal[bool], label string, title func() string
 		}
 		return []float32{min(most, (height.Get()+grabber+in.Bottom)/room)}
 	}
-	mobile.Sheet(shown(false), mobile.SheetOptions{DetentsFunc: fits, Background: tone.Sheet, Label: label}, func() { body(s.Of(s.Grow(1), s.Basis(0))) })
+	mobile.Sheet(shown(false), mobile.SheetOptions{DetentsFunc: fits, Background: tone.Sheet, Label: label, Animation: &sheetSpring, Shown: a.behind}, func() { body(s.Of(s.Grow(1), s.Basis(0))) })
 	ui.Dialog(shown(true), func(panel ui.Element) {
 		panel.Label(label).Style(columnStyle, s.Width(560), s.PaddingX(4), s.PaddingTop(func() float32 {
 			if tight() {
 				return 0
 			}
 			return 12
-		}), s.Radius(28), s.Background(tone.Sheet), overKeyboard(0.86)).Children(func() { body(s.Shrink(1)) })
+		}), s.Radius(28), s.Background(tone.Sheet), overKeyboard(0.86), a.comesFrom(ui.Untrack(size.Get))).Children(func() { body(s.Shrink(1)) })
 	})
 }
 

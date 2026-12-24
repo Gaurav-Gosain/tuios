@@ -22,16 +22,49 @@ const (
 // shell is the frame of the app: the tabs or the rail, the four main screens,
 // the sheet of New, and the notices.
 func (a *App) shell() {
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(tone.Ground)).ObserveInput(a.seeInput).Children(func() {
-		ui.Show(a.wide, a.rail)
-		for t := range tabCount {
-			away := func() bool { return a.tab.Get() != t }
-			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Hidden(away).IgnoreInput(away).AccessHidden(away).Children(func() {
-				ui.Show(a.visited[t], func() { a.region(t) })
-			})
+	back := ui.NewMemo(func() bool { return a.behind.Get() > 0 })
+	safe, all := ui.Current().SafeArea(), s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0))
+	ui.Box().Style(all, s.Background(func() s.Color {
+		if back.Get() {
+			return s.RGB(0, 0, 0)
 		}
+		return tone.Ground
+	})).ObserveInput(func(ev ui.InputEvent) {
+		a.seeInput(ev)
+		if ev.Kind == ui.InputPointerDown {
+			a.touched = ui.Point{X: ev.X, Y: ev.Y}
+		}
+	}).Children(func() {
+		page := ui.Box().Style(all, s.Background(tone.Ground), s.PaddingTop(func() float32 { return safe.Get().Top }), s.PaddingRight(func() float32 { return safe.Get().Right }),
+			s.PaddingBottom(func() float32 { return safe.Get().Bottom }), s.PaddingLeft(func() float32 { return safe.Get().Left }), ui.LivePose(func() s.Transform {
+				return s.Transform{Scale: 1 - stepBack*a.behind.Get()}
+			}), s.Dynamic(func() s.Attr {
+				if back.Get() {
+					return s.Of(s.Radius(28), s.Overflow(s.Clip))
+				}
+				return s.Attr{}
+			}))
+		page.Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(tone.Ground)).Children(func() {
+				ui.Show(a.wide, a.rail)
+				for t := range tabCount {
+					away := func() bool { return a.tab.Get() != t }
+					light := ui.NewAnimated(1, quick)
+					ui.Watch(away, func(gone, was bool) {
+						if was && !gone {
+							light.Jump(0.3)
+							light.Set(1)
+						}
+					})
+					column(s.Grow(1), s.Basis(0), s.MinWidth(0), ui.LiveOpacity(light)).Hidden(away).IgnoreInput(away).AccessHidden(away).Children(func() {
+						ui.Show(a.visited[t], func() { a.region(t) })
+					})
+				}
+			})
+			ui.Show(a.showsTabs, a.tabBar)
+		})
 	})
-	ui.Show(a.showsTabs, a.tabBar)
+	a.liftOver()
 	ui.Show(func() bool { return a.tab.Get() != TabHome && !a.routers[a.tab.Get()].CanGoBack() }, func() {
 		ui.Shortcut(0, ui.KeyBack, func() { a.back() })
 	})
@@ -76,10 +109,10 @@ func (a *App) region(t Tab) {
 	first := []func(){TabHome: a.home, TabProjects: a.projects, TabTerminal: a.terminal, TabMore: a.more}[t]
 	split := func() bool { return t == TabHome && a.wide() && !a.alone() }
 	rt := a.routers[t]
-	rt.Transition = ui.PageSlideFade
+	rt.Transition, rt.Animation = ui.PageSlide, &pageSpring
 	if t == TabHome {
 		ui.Watch(split, func(on, _ bool) {
-			rt.Transition = ui.PageSlideFade
+			rt.Transition = ui.PageSlide
 			if on {
 				rt.Transition = ui.PageNone
 			}
@@ -137,17 +170,17 @@ func (a *App) tabBar() {
 	row(fade, s.Gap(10), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180, End: 0.3}),
 		s.PaddingBottom(func() float32 { return barEdge(safe.Get().Bottom) })).Children(func() {
 		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(60), s.Align(s.Stretch), s.Padding(4), s.Radius(24), raisedStyle).Role(ui.RoleTabList).Children(func() {
-			for t := range tabCount {
-				a.tabButton(t).Style(s.Grow(1), s.Basis(0), s.Radius(20), s.Background(func() s.Color {
-					if a.tab.Get() == t {
-						return tone.Fill2
-					}
-					return s.Transparent
-				}))
-			}
+			at := ui.AnimateTo(func() float32 { return float32(a.tab.Get()) }, rowSpring)
+			row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Stretch)).Children(func() {
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(s.Percent(100/float32(tabCount))), s.Radius(20), s.Background(tone.Fill2),
+					ui.LivePose(func() s.Transform { return s.Transform{XPercent: 100 * at.Get()} }))
+				for t := range tabCount {
+					a.tabButton(t).Style(s.Grow(1), s.Basis(0), s.Radius(20), s.Pressed(s.Background(s.Transparent)))
+				}
+			})
 		})
 		ui.Show(a.canStart, func() {
-			tap("New", func() { a.newOpen.Set(true) }).Style(s.Direction(s.Horizontal), s.MinHeight(60), s.PaddingX(20), s.Gap(8), s.Radius(24), s.Align(s.Center), raisedStyle, s.Pressed(s.Background(tone.Raised), s.Opacity(0.8))).Children(func() {
+			tap("New", func() { a.newOpen.Set(true) }).Style(s.Direction(s.Horizontal), s.MinHeight(60), s.PaddingX(20), s.Gap(8), s.Radius(24), s.Align(s.Center), raisedStyle, s.Pressed(s.Background(tone.Raised))).Children(func() {
 				Icon("plus", 20, tone.Text)
 				ui.Show(func() bool { return a.scale() < largeText }, func() { txt("New", font.Button, tone.Text) })
 			})
@@ -171,7 +204,12 @@ func (a *App) tabButton(t Tab) ui.Element {
 		}
 		return tone.Text2
 	}
-	return tap(tabs[t].label, func() { a.SetTab(t) }).Role(ui.RoleTab).AccessSelected(func() bool { return a.tab.Get() == t }).
+	return tap(tabs[t].label, func() {
+		if a.tab.Peek() != t {
+			a.feel(FeelStep)
+		}
+		a.SetTab(t)
+	}).Role(ui.RoleTab).AccessSelected(func() bool { return a.tab.Get() == t }).
 		Style(s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center), s.Gap(2), s.MinWidth(0), s.Shrink(1)).Children(func() {
 		ui.Icon(icon(tabs[t].icon)).Style(s.Size(s.Px(21)), s.TextColor(color))
 		ui.Text(tabs[t].label).Style(face(font.Tab), s.TextColor(color), s.NoWrap(true))

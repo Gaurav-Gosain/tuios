@@ -564,6 +564,7 @@ func (a *App) startFailed(machine string, n appui.NewAgent, err error) {
 		why = path.Base(n.Folder) + " is not a Git project, so there is no copy of it. Turn off Work on a copy."
 	}
 	a.form.note = why
+	a.feel(FeelWrong)
 	if !a.newOpen.Peek() {
 		a.say("Not started. "+why, nil)
 	}
@@ -607,6 +608,7 @@ func (a *App) started(log *startLog, n appui.NewAgent, images [][]byte) {
 		words += ". " + got.Note
 	}
 	a.say(words, func() error { return a.undoStart(r, log, n, id) })
+	a.feel(FeelDone)
 	a.B.Refresh()
 }
 

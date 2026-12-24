@@ -313,6 +313,7 @@ func (a *App) answer(r Row, v *askView, id, words string, draft *ui.Signal[strin
 				v.done = words
 				a.after(askDone, func() { a.change(func() { v.done = "" }) })
 				a.say(words, nil)
+				a.feel(FeelDone)
 				if draft != nil && draft.Peek() == text {
 					draft.Set("")
 				}
@@ -321,6 +322,7 @@ func (a *App) answer(r Row, v *askView, id, words string, draft *ui.Signal[strin
 			if failed != nil {
 				failed()
 			}
+			a.feel(FeelWrong)
 			why := answerWords(r.Machine, err)
 			if errors.Is(err, errStuck) {
 				v.stuck = errStuck.Error()

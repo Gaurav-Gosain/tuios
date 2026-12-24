@@ -171,9 +171,13 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	}
 	size := termSize * v.a.term.scale.Peek()
 	avail := rect.W - 2*termPad
-	ps.fitCols = int(avail / (w10 * size))
+	var w, h float32
+	if v.ahead != nil {
+		w, h = v.ahead()
+	}
+	ps.fitCols = int((avail + w) / (w10 * size))
 	lift := ui.Untrack(func() float32 { return v.a.lifted(v.r) }) + v.over.LayoutBounds().H
-	ps.fitRows = int((rect.H + lift - 2*termPad) / (termLine * size))
+	ps.fitRows = int((rect.H + h + lift - 2*termPad) / (termLine * size))
 	fill := avail / (w10 * termSize * float32(f.Cols))
 	if ps.grow {
 		ps.grown = min(max(fill, 1), maxGrow)

@@ -135,7 +135,7 @@ func TestPaneFitsThisDevice(t *testing.T) {
 	frames(tt)
 	tapAt(tt, 800, 300)
 	if p.cols != cols || p.rows != rows || p.uses <= uses {
-		t.Fatalf("a touch: %d by %d, used %d times", p.cols, p.rows, p.uses)
+		t.Fatalf("a touch: %d by %d, used %d times, opened %d by %d", p.cols, p.rows, p.uses, cols, rows)
 	}
 	a.back()
 	tt.Advance(time.Second)

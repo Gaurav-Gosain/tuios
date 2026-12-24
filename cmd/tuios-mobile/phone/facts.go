@@ -361,6 +361,8 @@ type Settings struct {
 	// NoLiveCard turns off the card about the agents that work while the app
 	// is not on the screen.
 	NoLiveCard bool `json:",omitempty"`
+	// NoHaptics turns off what the hand feels.
+	NoHaptics bool `json:",omitempty"`
 	// Lock is what a locked screen shows of a request and lets a person do.
 	Lock LockRule `json:",omitzero"`
 }

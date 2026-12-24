@@ -579,9 +579,16 @@ func main() {
 	only := flag.String("only", "", "draw only the frames whose name has this text")
 	hard := flag.Bool("hard", false, "draw also the sizes and the states of hard.go")
 	flag.Float64Var(&textScale, "text", 1, "how many times larger the device shows text")
+	moves := flag.Bool("film", false, "draw the moves of the app, each as pictures at fixed times beside each other")
 	flag.Parse()
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)
+	}
+	if *moves {
+		if err := shootFilms(*out, *only); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	sizes, all := devices, append(shots(), askShots()...)
 	if *hard {

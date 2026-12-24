@@ -47,6 +47,7 @@ func (a *App) fail(machine, what string, err error) {
 		return
 	}
 	a.Toast(what + ": " + refusedWords(machine, "write", err))
+	a.later(func() { a.feel(FeelWrong) })
 }
 
 func (a *App) offerAccess(machine string, g appui.Grant) {

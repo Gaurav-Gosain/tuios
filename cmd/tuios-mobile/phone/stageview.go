@@ -2,7 +2,6 @@ package phone
 
 import (
 	"slices"
-	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -32,10 +31,10 @@ func menuOf(name, label string, build func(m *ui.Menu)) ui.Element {
 }
 
 func opens(el ui.Element, build func(m *ui.Menu)) ui.Element {
-	return el.Menu(func(m *ui.Menu) {
+	return el.PopoverMenuButton(func(m *ui.Menu) {
 		menuLook(m)
 		build(m)
-	})
+	}, ui.PopoverMenuButtonOptions{Placement: ui.Placement{EdgeMargin: liftEdge}})
 }
 
 func (p *stagePart) bar(root bool) {
@@ -418,8 +417,6 @@ func spot(at func() arrange.Rect) s.Attr {
 		s.Width(func() s.Length { return s.Px(at().W) }), s.Height(func() s.Length { return s.Px(at().H) }))
 }
 
-var paneMoves = &ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond}, Position: true, Size: true, Opacity: true, Pose: true}
-
 // underStrips is where the content of the chosen pane starts: under its title and
 // under lines such as the one of unsent text.
 func (p *stagePart) underStrips() float32 {
@@ -436,7 +433,7 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 	chosen := func() bool { return p.view.Get().pane == id }
 	lit := func() bool { return chosen() && len(p.view.Get().tree.Leaves()) > 1 }
 	bare := func() bool { return p.phone() || a.tightTyping() }
-	column(spot(at), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
+	box := column(spot(at), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
 		switch {
 		case bare():
 			return s.Of(s.Radius(0), s.BorderWidth(0), s.Background(tone.Pane))
@@ -453,7 +450,7 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 		if st.pull != nil {
 			return ui.Animate(nil)
 		}
-		return ui.Animate(paneMoves)
+		return ui.Animate(placeMove)
 	}), s.Enter(s.Opacity(0), s.Scale(0.96)), s.Exit(s.Opacity(0), s.Scale(0.96)), s.Opacity(func() float32 {
 		p.drag.Get()
 		if d := st.drag; d != nil && d.Live && d.Pane.ID == id {
@@ -464,6 +461,12 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 		ui.Show(func() bool { return !bare() }, func() { p.title(id, at) })
 		a.paneView(st.route(id), chosen, func() bool { return p.phone() || !p.view.Get().many }).Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
 	})
+	if v := a.viewIn(st.route(id)); v != nil {
+		v.ahead = func() (float32, float32) {
+			to, now := ui.Untrack(at), box.LayoutBounds()
+			return to.W - now.W, to.H - now.H
+		}
+	}
 }
 
 func (p *stagePart) title(id string, at func() arrange.Rect) {
@@ -581,7 +584,7 @@ func (p *stagePart) preview() {
 	})
 	ui.Show(func() bool { return now.Get().drop }, func() {
 		ui.Box().IgnoreInput(true).Style(spot(func() arrange.Rect { return now.Get().to }), s.ZIndex(2), s.Radius(appui.PaneRadius), s.BorderWidth(2), s.BorderColor(tone.Accent), s.Background(tone.Accent.Alpha(0.18)),
-			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Position: true, Size: true}))
+			ui.Animate(placeMove))
 	})
 	ui.Show(func() bool { return now.Get().name != "" }, func() {
 		column(s.Position(s.Absolute), s.ZIndex(3), s.Left(func() float32 { return max(0, now.Get().x-110) }), s.Top(func() float32 { return now.Get().y - 84 }), s.Width(220), s.Padding(10, 14), s.Gap(1), s.Radius(16), s.Background(tone.PrimBg)).IgnoreInput(true).Role(ui.RoleStatus).Children(func() {

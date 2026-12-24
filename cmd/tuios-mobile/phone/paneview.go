@@ -59,6 +59,9 @@ type paneView struct {
 	tools            *ui.Signal[paneTools]
 	find             paneFind
 	over             ui.Element
+	// ahead is how much larger the pane gets in the move that it is in. The
+	// program gets the size at the end of a move, once.
+	ahead func() (w, h float32)
 }
 
 func (a *App) paneView(r Route, chosen, alone func() bool) ui.Element {

@@ -2,16 +2,14 @@ package phone
 
 import (
 	"math"
-	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
 func menuLook(m *ui.Menu) {
-	m.Style(s.Radius(18), s.Padding(6), s.MinWidth(248), raisedStyle,
-		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 130 * time.Millisecond}, Opacity: true, Pose: true, Flip: true}), s.Enter(s.Opacity(0), s.Y(-6)), s.Exit(s.Opacity(0)))
-	m.ItemStyle(s.MinHeight(46), s.Padding(5, 14), s.Radius(12), s.Font(UIFont), s.FontSize(ui.Untrack(textSize(font.Name))))
+	m.Style(s.Radius(18), s.Padding(6), s.MinWidth(248), raisedStyle, grows())
+	m.ItemStyle(s.MinHeight(46), s.Padding(5, 14), s.Radius(12), s.Font(UIFont), s.FontSize(ui.Untrack(textSize(font.Name)))).HighlightStyle(s.Background(tone.Fill2))
 }
 
 func percent(v float32) string { return itoa(int(math.Round(float64(v)*100))) + "%" }

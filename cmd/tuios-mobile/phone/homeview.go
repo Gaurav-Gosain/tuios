@@ -121,17 +121,14 @@ func (a *App) homeQuestions(label string) {
 func (a *App) homeAgents(label string, pick func(Inbox) []Row) {
 	rows := ui.NewMemoFunc(func() []entry { return a.entries(a.folds.Get().alone(pick(a.inbox.Get()))) }, equalEntries)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
-		if label != "" {
-			section(label, "")
-		} else {
-			ui.Box().Style(s.Height(12), s.NoShrink(true))
-		}
-		column(s.Gap(2), s.MarginX(-12)).Children(func() {
-			ui.For(rows, func(e entry) string { return e.key }, func(e entry) {
-				column().Children(func() {
-					a.homeRow(e)
-					a.teamLine(e)
-				})
+		column(flows()).Children(func() {
+			if label != "" {
+				section(label, "")
+			} else {
+				ui.Box().Style(s.Height(12), s.NoShrink(true))
+			}
+			column(s.Gap(2), s.MarginX(-12)).Children(func() {
+				a.homeRows(rows, a.teamLine)
 			})
 		})
 	})

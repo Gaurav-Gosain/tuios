@@ -21,6 +21,7 @@ func setting[T comparable](a *App, get func(Settings) T, set func(*Settings, T))
 	ui.Watch(v.Get, func(now, _ T) {
 		if get(a.Settings()) != now {
 			a.setSettings(func(all *Settings) { set(all, now) })
+			a.feel(FeelStep)
 		}
 	})
 	return v
@@ -60,6 +61,11 @@ func (a *App) settings() {
 			section("This device", "")
 			card(func() {
 				item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
+				if a.Hooks.Feel != nil {
+					hairline(18)
+					toggle("Haptics", "The device taps your hand when you change a tab or a switch, and when an action ends.",
+						setting(a, func(x Settings) bool { return !x.NoHaptics }, func(x *Settings, v bool) { x.NoHaptics = !v }))
+				}
 				hairline(18)
 				column(s.Padding(14, 18, 18, 18), s.Gap(4)).Children(func() {
 					txt("Key of this device", font.Name, tone.Text)
@@ -251,19 +257,19 @@ func toggle(label, note string, v *ui.Signal[bool]) ui.Element {
 			txt(label, font.Name, tone.Text)
 			txt(note, font.Line, tone.Text2)
 		})
-		at := ui.Spring(func() float32 {
+		at := ui.AnimateTo(func() float32 {
 			if v.Get() {
-				return 23
+				return 20
 			}
-			return 3
-		})
-		ui.Box().Style(s.Width(48), s.Height(28), s.NoShrink(true), s.Radius(14), s.Background(func() s.Color {
+			return 0
+		}, overSpring)
+		ui.Box().Style(s.Width(48), s.Height(28), s.NoShrink(true), s.Radius(14), ui.Animate(colorMove), s.Background(func() s.Color {
 			if v.Get() {
 				return tone.Ok
 			}
 			return tone.Fill2
 		})).Children(func() {
-			ui.Box().Style(s.Position(s.Absolute), s.Top(3), s.Left(at.Get), s.Size(s.Px(22)), s.Radius(11), s.Background(tone.White))
+			ui.Box().Style(s.Position(s.Absolute), s.Top(3), s.Left(3), ui.LivePose(ui.AnimatedPose{X: at}), s.Size(s.Px(22)), s.Radius(11), s.Background(tone.White))
 		})
 	})
 }

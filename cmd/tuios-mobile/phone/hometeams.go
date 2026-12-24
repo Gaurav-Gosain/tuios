@@ -115,7 +115,7 @@ func (a *App) teamLine(e entry) {
 		ui.Show(open, func() {
 			rows := ui.NewMemoFunc(func() []entry { a.on(); return a.entries(a.helpers(e.to)) }, equalEntries)
 			column(s.Gap(2), s.PaddingLeft(20)).Children(func() {
-				ui.For(rows, func(e entry) string { return e.key }, a.homeRow)
+				a.homeRows(rows, nil)
 			})
 		})
 	})

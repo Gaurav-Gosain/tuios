@@ -62,6 +62,7 @@ func start(shared *incoming) {
 	}
 	set := loadSettings(dir)
 	themeSource(set)
+	mygo.Haptics.SetEnabled(!set.NoHaptics)
 
 	var win *mygo.Window
 	var once sync.Once
@@ -155,8 +156,10 @@ func start(shared *incoming) {
 		LiveCard: livecard.Here(),
 		Version:  appVersion,
 		Copy:     func(s string) { mygo.Clipboard.WriteText(s) },
+		Feel:     playFeel,
 		SaveSettings: func(s phone.Settings) {
 			saveSettings(dir, s)
+			mygo.Haptics.SetEnabled(!s.NoHaptics)
 			themeSource(s)
 			go note.sync()
 			go follow.sync()
@@ -319,6 +322,17 @@ func saveSettings(dir string, s phone.Settings) {
 	data, _ := json.MarshalIndent(s, "", "  ")
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), data, 0o600); err != nil {
 		log.Printf("save settings: %v", err)
+	}
+}
+
+func playFeel(f phone.Feel) {
+	switch f {
+	case phone.FeelDone:
+		mygo.Haptics.Success()
+	case phone.FeelWrong:
+		mygo.Haptics.Error()
+	default:
+		mygo.Haptics.Selection()
 	}
 }
 

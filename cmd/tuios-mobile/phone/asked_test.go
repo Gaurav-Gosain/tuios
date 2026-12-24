@@ -1073,6 +1073,7 @@ func TestTheTerminalTakesItsOwnAnswer(t *testing.T) {
 	r.items(question("q1"))
 	r.a.Open(Route{Kind: routeTalk, Machine: "devbox", Session: "web", Window: "w1"}, false)
 	r.until("no way to the terminal", func() bool { return r.shows(openPaneToAnswer) })
+	r.settle()
 	r.tap(openPaneToAnswer)
 	if to := r.page(); to.Kind != routePane {
 		t.Fatalf("the person is on %+v", to)

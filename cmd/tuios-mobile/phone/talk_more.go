@@ -293,7 +293,7 @@ func (a *App) helpersPage(r Route) {
 			txt("No agent works for this one now.", font.Body, tone.Text2).Style(s.PaddingTop(24))
 		})
 		column(s.Gap(2), s.MarginX(-12), s.PaddingTop(8)).Children(func() {
-			ui.For(rows, func(e entry) string { return e.key }, a.homeRow)
+			a.homeRows(rows, nil)
 		})
 	})
 }

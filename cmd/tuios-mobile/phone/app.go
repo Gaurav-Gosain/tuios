@@ -38,6 +38,8 @@ type Hooks struct {
 	AskCamera func()
 	// CameraSettings opens the settings of the app on the device.
 	CameraSettings func()
+	// Feel plays what the hand feels. Nil on a device without haptics.
+	Feel func(Feel)
 	// SaveSettings keeps the settings.
 	SaveSettings func(Settings)
 	// Copy puts text on the clipboard.
@@ -122,10 +124,18 @@ type App struct {
 	width       func() float32
 	note        *ui.Signal[notice]
 	noteN       int
-	noteOff     func()
-	noteUndo    func() error
-	after       func(time.Duration, func()) func()
-	lay         *ui.Memo[appui.Layout]
+	// raised is what a long press holds up, swiped the row that is open, and
+	// behind how far a sheet is in, from 0 to 1. touched is the last touch,
+	// and felt the time of the last tick.
+	raised   *ui.Signal[*lift]
+	swiped   *ui.Signal[string]
+	behind   *ui.Signal[float32]
+	touched  ui.Point
+	felt     time.Time
+	noteOff  func()
+	noteUndo func() error
+	after    func(time.Duration, func()) func()
+	lay      *ui.Memo[appui.Layout]
 	// side is set for a phone on its side with large text. Pages have one
 	// column there, and sheets stay in the middle.
 	side  *ui.Memo[bool]
@@ -166,7 +176,7 @@ type App struct {
 func New(b Backend, h Hooks, set Settings) *App {
 	_ = RegisterFonts()
 	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), snap: b.Snapshot(), lit: map[string]int{}, term: newTerminals(),
-		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), homeOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{})}
+		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), homeOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{}), raised: ui.NewSignal[*lift](nil), swiped: ui.NewSignal(""), behind: ui.NewSignal(float32(0))}
 	a.set.Store(&set)
 	a.pair.typed, a.pair.name = ui.NewSignal(""), ui.NewSignal("")
 	a.add.addr, a.add.user = ui.NewSignal(""), ui.NewSignal("")

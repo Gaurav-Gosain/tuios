@@ -22,7 +22,7 @@ var (
 	// lighter color and a soft shadow, never a line around it.
 	raisedStyle = s.Of(s.Background(tone.Raised), s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: tone.Shadow}, s.BoxShadow{Y: 2, Blur: 6, Color: tone.Shadow.Alpha(0.5)}, s.BoxShadow{Y: 1, Color: tone.Edge, Inset: true}))
 	cardStyle   = s.Of(columnStyle, raisedStyle, s.Radius(appui.CardRadius), s.Overflow(s.Clip))
-	pressStyle  = s.Pressed(s.Background(tone.Fill2))
+	pressStyle  = s.Of(s.Pressed(s.Background(tone.Fill2)), ui.Animate(colorMove))
 	dimStyle    = s.Disabled(s.Opacity(0.45))
 )
 
@@ -35,7 +35,7 @@ func row(attrs ...s.Attr) ui.Element { return ui.Row().Style(s.Align(s.Center)).
 // tap is what every touchable part stands on: 44 pt or more each way, a name
 // for screen readers, and a face that shows the touch at once.
 func tap[V ui.StringValue](label V, fn func()) ui.Element {
-	return ui.ButtonBase().Style(s.MinWidth(touch), s.MinHeight(touch), s.NoShrink(true), pressStyle, dimStyle).Label(label).OnClick(fn)
+	return springy(ui.ButtonBase().Style(s.MinWidth(touch), s.MinHeight(touch), s.NoShrink(true), pressStyle, dimStyle).Label(label).OnClick(fn))
 }
 
 // iconButton is a button with an icon alone. It has no face until a touch, so
@@ -75,7 +75,7 @@ const controlRadius = 17
 // line.
 func button[V ui.StringValue](label V, k look, fn func()) ui.Element {
 	bg, fg := k.colors()
-	return tap(label, fn).Style(s.MinHeight(52), s.Radius(controlRadius), s.Padding(12, 20), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Pressed(s.Opacity(0.8), s.Background(bg))).Children(func() {
+	return tap(label, fn).Style(s.MinHeight(52), s.Radius(controlRadius), s.Padding(12, 20), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Pressed(s.Background(bg))).Children(func() {
 		txt(label, font.Button, fg).Style(s.TextAlign(s.Center))
 	})
 }
@@ -84,7 +84,7 @@ func button[V ui.StringValue](label V, k look, fn func()) ui.Element {
 func section[V ui.StringValue](label string, count V) ui.Element {
 	return row(s.Gap(6), s.Padding(24, 0, 8, 0)).Role(ui.RoleHeading).Children(func() {
 		txt(label, font.Section, tone.Text2)
-		txt(count, font.Section, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"))
+		txt(count, font.Section, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum")).ContentTransition(rolls)
 	})
 }
 
@@ -107,6 +107,7 @@ type item struct {
 	Tap       func()
 	First     bool
 	NoChevron bool
+	Danger    bool
 }
 
 func fixed(v string) func() string { return func() string { return v } }
@@ -126,9 +127,13 @@ func (it item) show() ui.Element {
 		return w
 	}
 	return tap(words, it.Tap).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.Padding(10, 14, 10, 18), s.MinHeight(56)).Children(func() {
-		Icon(it.Icon, 20, tone.Text2)
+		sign, name := tone.Text2, tone.Text
+		if it.Danger {
+			sign, name = tone.Err, tone.Err
+		}
+		Icon(it.Icon, 20, sign)
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
-			line(it.Name, font.Name, tone.Text)
+			line(it.Name, font.Name, name)
 			if it.Line != nil {
 				ui.Show(func() bool { return it.Line() != "" }, func() {
 					txt(it.Line, font.Line, tone.Text2).Style(s.MaxLines(2))
@@ -223,6 +228,10 @@ func tile(harness string, size float32, state lamp, under s.Color) ui.Element {
 		if state != lampOff {
 			d := appui.StateDot(size)
 			ui.Box().Style(s.Position(s.Absolute), s.Top(-3), s.Right(-3), s.Size(s.Px(d+4)), s.Radius((d+4)/2), s.Background(under), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				if state == lampWork {
+					breathes(d, state.color())
+					return
+				}
 				ui.Box().Style(s.Size(s.Px(d)), s.Radius(d/2), s.Background(state.color()))
 			})
 		}
