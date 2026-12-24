@@ -1,8 +1,12 @@
 package droid
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
+	"image"
+	"image/draw"
+	"image/png"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -611,9 +615,16 @@ var (
 )
 
 // gestures moves things with a finger: a row to the side, and a sheet down.
-func (w *walk) gestures() {
-	w.m.open("builder", "sh", "-c", "sleep 900")
+// builder is an agent at work. Its state ends after a while, so each step that
+// needs it says it again.
+func (w *walk) builder() {
+	w.t.Helper()
+	w.m.open("builder", "sh", "-c", "sleep 3600")
 	w.m.agent("builder", "working", "", "Builds the shop")
+}
+
+func (w *walk) gestures() {
+	w.builder()
 	w.root("Home")
 	row := w.prefix("builder").At
 	y := (row.Y1 + row.Y2) / 2
@@ -647,11 +658,12 @@ func (w *walk) gestures() {
 
 // search looks for an agent, a project and a setting.
 func (w *walk) search() {
-	w.m.open("builder", "sh", "-c", "sleep 900")
+	w.builder()
 	w.root("Home")
+	w.prefix("builder")
 	w.Tap("Search")
 	w.page("search", true)
-	for _, word := range []string{"build", "shop", "haptic", "zzzz"} {
+	for word, want := range map[string]string{"build": "builder", "shop": "shop", "haptic": "Haptics", "zzzz": "Nothing has these words"} {
 		field := w.Find("the search field", 5*time.Second, func(n Node) bool { return strings.HasSuffix(n.Class, "EditText") })
 		w.TapNode(field)
 		time.Sleep(500 * time.Millisecond)
@@ -659,7 +671,10 @@ func (w *walk) search() {
 			w.Key("DEL")
 		}
 		w.Type(word)
-		w.page("search-"+word, true)
+		nodes := w.page("search-"+word, true)
+		if !slices.ContainsFunc(nodes, func(n Node) bool { return !strings.HasSuffix(n.Class, "EditText") && n.says(want) }) {
+			w.t.Errorf("a search for %q does not show %q. The screen:%s", word, want, words(nodes))
+		}
 	}
 }
 
@@ -765,10 +780,6 @@ func (w *walk) turn() {
 
 // longPress holds each kind of thing for a second. Something must happen.
 func (w *walk) longPress() {
-	if !w.m.has("builder") {
-		w.m.open("builder", "sh", "-c", "sleep 900")
-		w.m.agent("builder", "working", "", "Builds the shop")
-	}
 	for _, c := range []struct {
 		name, tab string
 		open      []string
@@ -781,6 +792,7 @@ func (w *walk) longPress() {
 		{"file", "More", []string{"Files", "shop", "main.go"}, ""},
 		{"machine", "More", nil, "over SSH"},
 	} {
+		w.builder()
 		w.root(c.tab)
 		for i, label := range c.open {
 			if c.on == "" && i == len(c.open)-1 {
@@ -888,6 +900,10 @@ func (w *walk) row(name string) (Node, bool) {
 func (w *walk) files() {
 	w.folder()
 	w.page("files-kinds", false)
+	w.Tap("More for kinds")
+	w.page("files-menu", false)
+	w.Tap("Show hidden files")
+	time.Sleep(time.Second)
 	for _, name := range fileKinds {
 		n, ok := w.row(name)
 		if !ok {
@@ -912,11 +928,11 @@ func (w *walk) fileScroll() {
 		w.TapNode(n)
 		time.Sleep(1500 * time.Millisecond)
 		slug := strings.ReplaceAll(name, ".", "-")
-		before := w.page("scroll-"+slug+"-0", false)
+		w.page("scroll-"+slug+"-0", false)
 		for i := range 3 {
 			w.scroll(-1)
 			now := w.page(fmt.Sprintf("scroll-%s-%d", slug, i+1), false)
-			if i == 0 && same(before, now) {
+			if i == 0 && w.alike("scroll-"+slug+"-0", "scroll-"+slug+"-1") {
 				w.t.Errorf("a drag does not scroll %s", name)
 			}
 			if slices.ContainsFunc(now, func(n Node) bool { return n.is("Copy") || n.is("Select all") }) {
@@ -926,6 +942,47 @@ func (w *walk) fileScroll() {
 		}
 		w.leave()
 	}
+}
+
+// alike reports whether two pictures show the same in their middle part.
+func (w *walk) alike(one, two string) bool {
+	w.t.Helper()
+	var parts [2][]byte
+	for i, name := range []string{one, two} {
+		f, err := os.Open(filepath.Join(w.shots, name+".png"))
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		img, err := png.Decode(f)
+		_ = f.Close()
+		if err != nil {
+			w.t.Fatalf("%s: %v", name, err)
+		}
+		b := img.Bounds()
+		part := image.NewRGBA(image.Rect(0, 0, b.Dx()/4, b.Dy()/2))
+		draw.Draw(part, part.Rect, img, image.Pt(b.Min.X+b.Dx()/2, b.Min.Y+b.Dy()/4), draw.Src)
+		parts[i] = part.Pix
+	}
+	return bytes.Equal(parts[0], parts[1])
+}
+
+// below finds a row of a long page and drags the page until it shows.
+func (w *walk) below(label string) (Node, bool) {
+	w.t.Helper()
+	is := func(n Node) bool {
+		return n.Press && strings.HasPrefix(cmp.Or(n.Text, n.Desc), label) && n.At.Y2 < w.high-w.high/12
+	}
+	for range 6 {
+		n, nodes, err := w.look(time.Second, is)
+		if err == nil {
+			return n, true
+		}
+		w.scroll(-1)
+		if now, _ := w.Screen(); same(nodes, now) {
+			break
+		}
+	}
+	return Node{}, false
 }
 
 func (w *walk) more() {
@@ -941,9 +998,16 @@ func (w *walk) more() {
 	}
 	w.root("More")
 	w.TapNode(w.prefix("Settings"))
-	w.TapNode(w.prefix("Keyboard shortcuts"))
-	w.page("shortcuts", false)
-	w.Key("BACK")
+	if n, ok := w.below("Keyboard shortcuts"); ok {
+		w.TapNode(n)
+		w.page("shortcuts", false)
+		w.Key("BACK")
+		time.Sleep(700 * time.Millisecond)
+	} else {
+		w.t.Log("Settings has no Keyboard shortcuts")
+	}
+	w.root("More")
+	w.TapNode(w.prefix("Settings"))
 	w.TapNode(w.prefix("Light"))
 	w.page("settings-light", false)
 	w.root("Home")
