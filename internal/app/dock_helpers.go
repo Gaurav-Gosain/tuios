@@ -521,7 +521,12 @@ func (m *OS) CalculateDockLayout() DockLayout {
 
 	barWidth := max(m.GetRenderWidth()-m.dockSessionStripWidth(), 0)
 
-	layout.WorkspaceStrip = m.planDockWorkspaceStrip(max(barWidth-layout.LeftWidth, 0), barWidth)
+	stripRoom := barWidth - layout.LeftWidth
+	if s, ok := m.notifStatus(); ok && m.a11y == nil && m.dockPlan.Has(config.DockComponentNotifications) &&
+		notifSeverityRank(s.msg.Type) >= notifSeverityRank("warning") {
+		stripRoom -= min(notifBudget(barWidth), notifChromeWidth+lipgloss.Width(s.msg.Message)) + 1
+	}
+	layout.WorkspaceStrip = m.planDockWorkspaceStrip(max(stripRoom, 0), barWidth)
 	layout.LeftWidth += layout.WorkspaceStrip.Width
 
 	allItems := m.getDockItems()

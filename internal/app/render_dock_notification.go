@@ -177,7 +177,7 @@ func notifBudget(renderWidth int) int {
 	if budget < config.NotificationMinWidth {
 		budget = max(renderWidth-4, 8)
 	}
-	return budget
+	return max(budget, min(renderWidth-4, dockNotifMinWidth))
 }
 
 func (s notifStatus) notifMeta(pal chromekit.Palette) string {
@@ -311,7 +311,7 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 const (
 	notifMoreLabel   = "more"
 	notifMoreWidth   = 2 + len(notifMoreLabel)
-	notifMoreMinText = 12
+	notifMoreMinText = 10
 )
 
 func notifFit(message string, room int) string {

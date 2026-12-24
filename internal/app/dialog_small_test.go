@@ -100,3 +100,24 @@ func TestPluginApprovalNamesTheKeyThatShowsMore(t *testing.T) {
 		}
 	}
 }
+
+func TestNarrowDockWarning(t *testing.T) {
+	for _, message := range []string{"Folder is full", "The file already exists. Choose another name."} {
+		m := newNarrowOS(t, 40, 12)
+		m.ShowNotification(message, "warning", m.Settings.NotificationDuration)
+		screen := smallScreen(m)
+		if message == "Folder is full" {
+			if !strings.Contains(screen, message) {
+				t.Errorf("short warning was cut\n%s", screen)
+			}
+			continue
+		}
+		if !strings.Contains(screen, "more") {
+			t.Errorf("no hint for the rest of the warning\n%s", screen)
+		}
+		m.clickVisibleNotification()
+		if !strings.Contains(squashedDialog(smallScreen(m)), strings.ReplaceAll(message, " ", "")) {
+			t.Error("the full warning did not open")
+		}
+	}
+}
