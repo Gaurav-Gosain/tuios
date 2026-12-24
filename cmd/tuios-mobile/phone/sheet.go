@@ -19,7 +19,6 @@ const (
 	askWidth   = 440
 	sheetWidth = 560
 	cardMargin = 24
-	pullClose  = 100
 )
 
 func (a *App) sheetFrame(c *ui.Context, s *Style, o sheetSpec, body func(sw float32)) {
@@ -54,9 +53,7 @@ func (a *App) sheetFrame(c *ui.Context, s *Style, o sheetSpec, body func(sw floa
 			el.Height(min(o.height+bottom, h-top-12))
 		}
 		s.sheetLook(el, appui.SheetRadius, true)
-		if _, dy, ended := el.DragEnded(); ended && dy > pullClose {
-			o.close()
-		}
+		pullDown(el, o.close)
 		el.Children(func() {
 			s.grabber(c)
 			if o.gap == 0 && o.pad == 0 {
@@ -65,6 +62,22 @@ func (a *App) sheetFrame(c *ui.Context, s *Style, o sheetSpec, body func(sw floa
 			body(sw)
 		})
 	})
+}
+
+func pullDown(el ui.Element, closeIt func()) {
+	h := el.Bounds().H
+	if h <= 0 {
+		return
+	}
+	el.Draggable(nil, ui.DraggableOptions{Axis: ui.Vertical, Bounds: &ui.Rect{H: h}, Rigid: true, Snap: func(to ui.Point) ui.Point {
+		if to.Y > h/3 {
+			return ui.Point{Y: h}
+		}
+		return ui.Point{}
+	}})
+	if at := el.DragOffset().Y; at >= h-1 && !el.Dragging() {
+		closeIt()
+	}
 }
 
 func (s *Style) choices(c *ui.Context, key, ok string, risky bool, cancel func()) bool {

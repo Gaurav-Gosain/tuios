@@ -83,9 +83,7 @@ func (a *App) drawMenu(c *ui.Context, s *Style, m ui.MenuParts, key string, open
 				panel.AttachTo(shade, ui.AnchorBottom, ui.AnchorBottom).AttachEdgeMargin(0).Width(w).MaxHeight(h-top-12).
 					Padding(10, 12, 12+bottom, 12)
 				s.sheetLook(panel, appui.SheetRadius, true)
-				if _, dy, ended := panel.DragEnded(); ended && dy > pullClose {
-					*open = false
-				}
+				pullDown(panel, func() { *open = false })
 				s.grabber(c)
 			} else {
 				panel.AttachEdgeMargin(12).Margin(menuPad).MinWidth(menuMinWidth).MaxWidth(menuMaxWidth).Padding(menuPad)

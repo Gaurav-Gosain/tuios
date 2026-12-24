@@ -128,6 +128,7 @@ type previewState struct {
 	gone    bool
 	picking bool
 	finding bool
+	drift   ui.Point
 	el      *PageElement
 	to      string
 	text    string
@@ -628,7 +629,15 @@ func (a *App) pickLayer(c *ui.Context, s *Style, p *previewState) {
 	layer := ui.Box(c.Key("pick")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Label("Tap the part that you mean")
 	x, y, _ := layer.PointerPosition()
 	size := layer.Bounds()
-	if !layer.Clicked() || p.finding || size.W <= 0 || size.H <= 0 {
+	if dx, dy, held := layer.Dragged(); held {
+		p.drift.X += dx
+		p.drift.Y += dy
+	}
+	moved := abs(p.drift.X)+abs(p.drift.Y) >= fingerSlop
+	if !layer.Pressed() {
+		p.drift = ui.Point{}
+	}
+	if !layer.Clicked() || moved || p.finding || size.W <= 0 || size.H <= 0 {
 		return
 	}
 	p.finding = true

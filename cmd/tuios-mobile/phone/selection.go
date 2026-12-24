@@ -2,10 +2,13 @@ package phone
 
 import (
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
+
+const edgeSpeed = 360
 
 type quoteSelection struct {
 	text   *ui.TextBuffer
@@ -13,6 +16,12 @@ type quoteSelection struct {
 	layout *ui.TextLayout
 	width  float32
 	scroll ui.ScrollState
+}
+
+type handleGrab struct {
+	held bool
+	off  ui.Point
+	last time.Time
 }
 
 func (a *App) selectReply(c *ui.Context, r Route, view ui.Element) bool {
@@ -108,27 +117,38 @@ func (a *App) selectionBar(c *ui.Context, s *Style, e *commentEditor) {
 						p.Fill(ui.Rect{X: x - 1, Y: line, W: 2, H: caret.H}, s.Accent, 1)
 						p.Fill(ui.Rect{X: x - 5, Y: dot - 5, W: 10, H: 10}, s.Accent, 5)
 					})
-					_, _, moved := handle.Dragged()
-					_, _, ended := handle.DragEnded()
-					if moved || ended {
-						old := q.span
-						x, y, _ := canvas.PointerPosition()
-						dy := caret.H / 2
-						if !start {
-							dy = -dy
-						}
-						i := q.layout.IndexAt(ui.Point{X: x - 20, Y: y - 22 + dy})
-						if start {
-							q.span.Start = min(i, q.layout.PreviousBoundary(q.span.End))
-						} else {
-							q.span.End = max(i, q.layout.NextBoundary(q.span.Start))
-						}
-						if y < q.scroll.Y || y > q.scroll.Y+room {
-							q.scroll.Y = max(0, y-room/2)
-						}
-						if q.span != old {
-							c.Invalidate()
-						}
+					grab := ui.Local(handle, "grab", func() handleGrab { return handleGrab{} })
+					dx, dy, held := handle.Dragged()
+					if !held {
+						*grab = handleGrab{}
+						continue
+					}
+					x, y, _ := canvas.PointerPosition()
+					if !grab.held {
+						grab.held = true
+						grab.off = ui.Point{X: caret.X - (x - dx), Y: caret.Y + caret.H/2 - (y - dy)}
+					}
+					old := q.span
+					i := q.layout.IndexAt(ui.Point{X: x + grab.off.X, Y: y + grab.off.Y})
+					if start {
+						q.span.Start = min(i, q.layout.PreviousBoundary(q.span.End))
+					} else {
+						q.span.End = max(i, q.layout.NextBoundary(q.span.Start))
+					}
+					now, step, top := c.Now(), float32(0), q.scroll.Y
+					if !grab.last.IsZero() {
+						step = edgeSpeed * float32(min(now.Sub(grab.last), time.Second/30).Seconds())
+					}
+					grab.last = now
+					if y < top+edgeReach && top > 0 {
+						q.scroll.Y = max(0, top-step)
+						c.After(time.Second / 60)
+					} else if y > top+room-edgeReach && top < height+44-room {
+						q.scroll.Y = min(height+44-room, top+step)
+						c.After(time.Second / 60)
+					}
+					if q.span != old {
+						c.Invalidate()
 					}
 				}
 			})
