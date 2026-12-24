@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"slices"
 	"strconv"
@@ -542,7 +543,7 @@ func (ps *paneStream) writeSnap() error {
 			return err
 		}
 	}
-	body := SnapshotVT(st)
+	body := append(SnapshotVT(st), ps.pty.cursorColor()...)
 	payload := make([]byte, 12, 12+len(body))
 	binary.BigEndian.PutUint64(payload[0:8], uint64(st.Seq))
 	binary.BigEndian.PutUint16(payload[8:10], uint16(st.Width))
@@ -552,6 +553,17 @@ func (ps *paneStream) writeSnap() error {
 		return err
 	}
 	return ps.writeGraphics()
+}
+
+func (p *PTY) cursorColor() string {
+	p.terminalMu.RLock()
+	defer p.terminalMu.RUnlock()
+	t, ok := p.terminal.(interface{ GuestCursorColor() color.Color })
+	if !ok || t.GuestCursorColor() == nil {
+		return ""
+	}
+	r, g, b, _ := t.GuestCursorColor().RGBA()
+	return fmt.Sprintf("\x1b]12;#%02x%02x%02x\x1b\\", r>>8, g>>8, b>>8)
 }
 
 func (ps *paneStream) dropSnap() {

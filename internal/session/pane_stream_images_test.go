@@ -523,3 +523,17 @@ func TestSmallFilesThatInflateCostLittle(t *testing.T) {
 		}
 	}
 }
+
+// TestSnapshotKeepsTheCursorColor opens a stream after a program set the color
+// of the cursor. The snapshot sets the same color.
+func TestSnapshotKeepsTheCursorColor(t *testing.T) {
+	a := paneThatPrints(t, []byte("\x1b]12;#ff8800\x1b\\"))
+	first := a.stream(t, dialVerb(t, a.sp), "")
+	a.print(t)
+	untilEnd(t, first)
+	waitFor(t, "the screen to read the color", func() bool { return a.pty.cursorColor() != "" })
+	typ, body := streamFrameOf(t, a.stream(t, dialVerb(t, a.sp), ""))
+	if typ != 'S' || !bytes.Contains(body, []byte("\x1b]12;#ff8800")) {
+		t.Errorf("the first frame is %c, with no color of the cursor", typ)
+	}
+}
