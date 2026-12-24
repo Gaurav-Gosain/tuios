@@ -646,7 +646,7 @@ var barIcons = map[string]string{
 
 func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 	t := p.Term()
-	row := ui.Column(c.Key("keybar")).Height(appui.KeyBarHeight).Shrink(0).Justify(ui.Center)
+	row := ui.Column(c.Key("keybar")).Height(appui.KeyBarHeight).Shrink(0).Justify(ui.Center).KeepFocus()
 	width := row.LayoutBounds().W
 	if width == 0 {
 		c.Invalidate()
@@ -728,7 +728,11 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 				})
 			}
 			if keyboard && face(ui.ButtonBase(c.Key("kbd")), "keyboard", "Keyboard").Clicked() {
-				a.openKeyboard(c, r.key())
+				if a.kbShown && a.typing == r.key() {
+					a.typing = ""
+				} else {
+					a.openKeyboard(c, r.key())
+				}
 			}
 		})
 	}
