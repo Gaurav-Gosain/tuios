@@ -270,16 +270,20 @@ func start(shared *incoming) {
 		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
 		go push.sync()
 	}
-	mygo.App.OnDidResignActive(func() {
-		b.SetAway(true)
-		app.SetAway(true)
-		go follow.setAway(true)
-	})
-	mygo.App.OnDidBecomeActive(func() {
-		b.SetAway(false)
-		app.SetAway(false)
+	leave := func(away bool) func() {
+		return func() {
+			b.SetAway(away)
+			app.SetAway(away)
+			go follow.setAway(away)
+		}
+	}
+	mygo.App.OnDidResignActive(leave(true))
+	mygo.App.OnDidBecomeActive(leave(false))
+	if runtime.GOOS == "ios" {
+		mygo.Power.OnSuspend(leave(true))
+		mygo.Power.OnResume(leave(false))
 		go follow.setAway(false)
-	})
+	}
 	mygo.Network.OnChanged(func(mygo.NetworkStatus) { go b.networkChanged() })
 
 	win = mygo.NewWindow(mygo.WindowOptions{
