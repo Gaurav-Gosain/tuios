@@ -77,10 +77,26 @@ func (r *rig) until(what string, ok func() bool) {
 
 func (r *rig) tap(name string) {
 	r.t.Helper()
-	if err := r.Click(name); err != nil {
+	if err := r.touch(name); err != nil {
 		r.t.Fatal(err)
 	}
 	r.settle()
+}
+
+// touch taps name, and scrolls down to it as a person does.
+func (r *rig) touch(name string) error {
+	err := r.Click(name)
+	for i := 0; err != nil && i < 8 && (r.HasText(name) || r.named(name)); i++ {
+		r.Scroll(ui.Point{X: 180, Y: 300}, 0, 160)
+		r.settle()
+		err = r.Click(name)
+	}
+	return err
+}
+
+func (r *rig) named(name string) bool {
+	_, ok := r.AccessNamed(name)
+	return ok
 }
 
 func (r *rig) back() bool {
@@ -433,7 +449,7 @@ func TestSearchFindsActionsByOtherWords(t *testing.T) {
 	r := open(t, aPhone)
 	r.tap("More")
 	r.tap("Search all actions")
-	if err := r.Focus("Type what you want to do"); err != nil {
+	if err := r.Focus("Search"); err != nil {
 		t.Fatal(err)
 	}
 	r.Type("scan")

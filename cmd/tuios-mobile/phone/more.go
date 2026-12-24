@@ -8,6 +8,7 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -52,15 +53,18 @@ func (a *App) more() {
 			Icon("search", 19, tone.Text3)
 			txt("Search all actions", font.Body, tone.Text3)
 		})
-		a.columns(func() {
+		machines := func() {
 			section("Machines", "")
 			card(a.machineRows)
+		}
+		device := func() {
 			section("This device", "")
 			card(func() {
 				item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
 				item{Icon: "settings-2", Name: fixed("Settings"), Line: fixed("Look, keys and terminal"), Tap: a.goTo(routeSettings, "Settings")}.show()
 			})
-		}, func() {
+		}
+		work := func() {
 			section("Work", "")
 			card(func() {
 				item{Icon: "layout-grid", Name: fixed("Board"), Line: fixed("Tasks to do and at work"), First: true, Tap: a.goTo(routeBoard, "Board")}.show()
@@ -68,6 +72,13 @@ func (a *App) more() {
 				item{Icon: "arrow-down", Name: fixed("Transfers"), Line: fixed("Files on their way"), Tap: a.goTo(routeTransfers, "Transfers")}.show()
 				item{Icon: "columns-2", Name: fixed("Compare agents"), Line: fixed("Give one task to several agents"), Tap: a.goTo(routeCompare, "Compare agents")}.show()
 			})
+		}
+		ui.Show(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() {
+			a.columns(func() { machines(); device() }, work)
+		}, func() {
+			machines()
+			work()
+			device()
 		})
 	})
 }
@@ -77,7 +88,7 @@ func (a *App) notifyWord() string {
 	switch {
 	case !a.Settings().Notifications:
 		return "Off"
-	case a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked():
+	case a.Settings().NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked():
 		return "Blocked"
 	}
 	return "On"
@@ -135,7 +146,7 @@ func machineWords(m Machine) string {
 		}
 		return "Not connected"
 	}
-	parts := []string{agentCount(len(m.State.Agents))}
+	parts := []string{agentCount(agentsIn(m))}
 	if way := m.wayWords(); way != "" {
 		parts = append(parts, way)
 	}
@@ -145,10 +156,22 @@ func machineWords(m Machine) string {
 	return strings.Join(parts, ", ")
 }
 
+// agentsIn counts the agents of a machine. A shell that nothing is known of is
+// not one.
+func agentsIn(m Machine) int {
+	n := 0
+	for _, ag := range m.State.Agents {
+		if ag.Host == "" && (ag.Harness != "" || ag.State != "" && ag.State != dc.AgentIdle) {
+			n++
+		}
+	}
+	return n
+}
+
 func (a *App) actionsPage() {
 	query := ui.NewSignal("")
 	a.sub(fixed("All actions"), func() {
-		field(query, "Type what you want to do", "search")
+		field(query, "Search", "search").Focus()
 		all := a.actions()
 		found := ui.NewMemoFunc(func() []int {
 			var out []int

@@ -71,7 +71,7 @@ func hardShots() []shot {
 		{name: "hard-search", prep: func(a *phone.App, _ *phonetest.Backend) { a.SetTab(phone.TabMore) }, act: func(tt *ui.Tester) {
 			click("Search all actions")(tt)
 			tt.Advance(time.Second)
-			click("Type what you want to do")(tt)
+			click("Search")(tt)
 			tt.Type("terminal")
 		}},
 		{name: "hard-open", act: click("auth-refresh")},

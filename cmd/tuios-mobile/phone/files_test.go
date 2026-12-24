@@ -16,7 +16,7 @@ import (
 func (r *rig) walk(names ...string) {
 	r.t.Helper()
 	for _, n := range names {
-		r.until(n, func() bool { return r.Click(n) == nil })
+		r.until(n, func() bool { return r.touch(n) == nil })
 		r.settle()
 	}
 }

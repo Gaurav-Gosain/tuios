@@ -180,7 +180,7 @@ func (a *App) rail() {
 func (a *App) canStart() bool {
 	a.on()
 	for _, m := range a.snap.Machines {
-		if len(m.State.Sessions) > 0 {
+		if m.Up() || len(m.State.Sessions) > 0 {
 			return true
 		}
 	}
