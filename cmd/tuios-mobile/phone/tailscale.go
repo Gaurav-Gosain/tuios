@@ -81,11 +81,14 @@ const (
 	dayOfYear    = "2\xc2\xa0January"
 )
 
+// OpenTailscale shows the page of the Tailscale node.
+func (a *App) OpenTailscale() { a.Open(Route{Kind: routeTailscale, Title: "Tailscale"}, false) }
+
 func (a *App) tailscaleWay() (name, line string, open func(), ok bool) {
 	if a.Hooks.Tailnet == nil {
 		return "", "", nil, false
 	}
-	open = func() { a.Open(Route{Kind: routeTailscale, Title: "Tailscale"}, false) }
+	open = a.OpenTailscale
 	switch st := a.Hooks.Tailnet.State(); {
 	case st.Phase == TailnetOn:
 		return "Find it with Tailscale", "Signed in as " + st.Account, open, true

@@ -32,6 +32,10 @@ func tailShots() []shot {
 	}
 	more := func(a *phone.App, _ *phonetest.Backend) { a.SetTab(phone.TabMore) }
 	none := func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }
+	page := func(a *phone.App, b *phonetest.Backend) {
+		none(a, b)
+		a.OpenTailscale()
+	}
 	soon := phonetest.SignedIn()
 	soon.Expires = phonetest.Now.Add(3 * 24 * time.Hour)
 	asked := phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Since: phonetest.Now.Add(-12 * time.Second), Page: phonetest.SignInPage}
@@ -48,17 +52,17 @@ func tailShots() []shot {
 	return []shot{
 		{name: "tail-first", hooks: in(phone.TailnetState{}), prep: none},
 		{name: "tail-add", hooks: in(phone.TailnetState{}), prep: more, act: walk("Add a machine")},
-		{name: "tail-off", hooks: in(phone.TailnetState{}), prep: none, act: walk("Sign in with Tailscale")},
-		{name: "tail-page", hooks: in(asked), prep: none, act: walk("Sign in with Tailscale")},
-		{name: "tail-offline", hooks: in(offline), prep: none, act: walk("Sign in with Tailscale")},
-		{name: "tail-refused", hooks: in(refused), prep: none, act: walk("Sign in with Tailscale")},
-		{name: "tail-approval", hooks: in(phone.TailnetState{Phase: phone.TailnetApproval, Asked: true}), prep: none, act: walk("Sign in with Tailscale")},
-		{name: "tail-looking", hooks: list(func(n *phonetest.Tailnet) { n.Slow = true }), prep: none, act: walk("Find it with Tailscale")},
-		{name: "tail-nobody", hooks: list(func(n *phonetest.Tailnet) { n.Clear() }), prep: none, act: walk("Find it with Tailscale")},
-		{name: "tail-ended", hooks: in(ended), prep: none, act: walk("Sign in with Tailscale")},
-		{name: "tail-on", hooks: in(soon), prep: none, act: walk("Find it with Tailscale")},
-		{name: "tail-pick", hooks: in(phonetest.SignedIn()), prep: none, act: walk("Find it with Tailscale", "nas")},
-		{name: "tail-leave", hooks: in(phonetest.SignedIn()), prep: none, act: walk("Find it with Tailscale", "Sign out")},
+		{name: "tail-off", hooks: in(phone.TailnetState{}), prep: page},
+		{name: "tail-page", hooks: in(asked), prep: page},
+		{name: "tail-offline", hooks: in(offline), prep: page},
+		{name: "tail-refused", hooks: in(refused), prep: page},
+		{name: "tail-approval", hooks: in(phone.TailnetState{Phase: phone.TailnetApproval, Asked: true}), prep: page},
+		{name: "tail-looking", hooks: list(func(n *phonetest.Tailnet) { n.Slow = true }), prep: page},
+		{name: "tail-nobody", hooks: list(func(n *phonetest.Tailnet) { n.Clear() }), prep: page},
+		{name: "tail-ended", hooks: in(ended), prep: page},
+		{name: "tail-on", hooks: in(soon), prep: page},
+		{name: "tail-pick", hooks: in(phonetest.SignedIn()), prep: page, act: walk("nas")},
+		{name: "tail-leave", hooks: in(phonetest.SignedIn()), prep: page, act: walk("Sign out")},
 		{name: "tail-lost", hooks: in(ended), prep: func(a *phone.App, b *phonetest.Backend) {
 			b.Machines[2] = phonetest.Down(b.Machines[2])
 			b.Machines[2].NoRoute, b.Machines[2].SignIn = true, true
