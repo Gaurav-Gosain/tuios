@@ -507,13 +507,13 @@ func output(ctx context.Context, cmd *exec.Cmd, stdin io.Reader, verb string) (s
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := childproc.Run(cmd); err != nil {
 		if ctx.Err() != nil {
 			return "", errfmt.Errorf("git %s: %w", verb, ctx.Err())
 		}
 		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
+		if exit, ok := errors.AsType[*exec.ExitError](err); msg == "" || !ok || !exit.Exited() {
+			msg = strings.TrimSpace(msg + "\n" + err.Error())
 		}
 		return "", errfmt.Errorf("git %s: %s", verb, msg)
 	}
