@@ -7,7 +7,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -467,22 +466,18 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 	if pa := d.pluginAuthority(cs); pa != nil {
 		return pa
 	}
-	proven := provedPane(cs)
-	if !proven && d.approvalPeer.Load() == nil && !d.connFromPane(cs) {
-		return nil
-	}
-	if !proven && cs.panePlaced.Load() == nil && d.peerChanged(cs) {
-		return &paneAuth{window: unplacedWindow, via: "pid", grants: d.manager.grants.strictDefaults()}
-	}
-	window, via := d.placePaneWindow(cs)
+	_, window := d.peerPane(cs)
 	if window == "" {
-		if id := d.hostedPaneOfPeer(cs); id != "" {
+		if !d.connFromPane(cs) && d.hostedPeer == nil {
+			return nil
+		}
+		if id := d.hostedPaneOfPeer(cs); id != "" && !d.placeLapsed(cs) {
 			return &paneAuth{window: "hosted:" + id, via: "pid", grants: d.manager.grants.defaults(), hosted: true}
 		}
-		if d.connFromPane(cs) && cs.fromPaneWhy != paneOriginEnv {
-			return &paneAuth{window: unplacedWindow, via: "pid", grants: d.manager.grants.defaults()}
+		if !d.connFromPane(cs) {
+			return nil
 		}
-		return nil
+		return d.unplacedAuthority(cs)
 	}
 	table := d.manager.grants
 	g, explicit := table.effective(window)
@@ -496,34 +491,12 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 			session = e.session
 		}
 	}
-	return &paneAuth{window: window, session: session, sessionID: sessionID, via: via, grants: g, explicit: explicit, extra: g &^ base}
+	return &paneAuth{window: window, session: session, sessionID: sessionID, via: placedVia(cs), grants: g, explicit: explicit, extra: g &^ base}
 }
 
 func (pa *paneAuth) own() Grants { return pa.grants &^ pa.extra }
 
 const unplacedWindow = "unknown"
-
-func (d *Daemon) placePaneWindow(cs *connState) (window, via string) {
-	if window, via = provenPane(cs); window != "" {
-		return window, via
-	}
-	if w := cs.panePlaced.Load(); w != nil {
-		return *w, "pid"
-	}
-	fromPane, win := d.peerPane(cs)
-	via = "pid"
-	if win == "" && fromPane && d.approvalPeer.Load() == nil && cs.peerPID > 0 && !d.startedByDaemon(cs) {
-		if id, ok := procinfo.EnvVar(cs.peerPID, envvars.PaneID); ok && id != "" {
-			if _, known := d.manager.grants.lookup(id); known {
-				return id, "env"
-			}
-		}
-	}
-	if win != "" {
-		cs.panePlaced.Store(&win)
-	}
-	return win, via
-}
 
 func grantKind(verb string) scopeKind {
 	e := verbRegistry()[verb]
@@ -588,7 +561,7 @@ func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessag
 	if cs == nil || cs.viaLink || cs.paneOnly {
 		return params, nil
 	}
-	if !provedPane(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !verbHas(verb, ruleTypes) && grantKind(verb) != scopeSelf {
+	if !paneIsBound(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !verbHas(verb, ruleTypes) && grantKind(verb) != scopeSelf {
 		return params, nil
 	}
 	pa := d.paneAuthority(cs)
@@ -1181,7 +1154,7 @@ func (d *Daemon) checkGrantMessage(cs *connState, t MessageType) *verbError {
 	if t == MsgHello || t == MsgPing || cs == nil || cs.viaLink || cs.paneOnly {
 		return nil
 	}
-	if !provedPane(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() {
+	if !paneIsBound(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() {
 		return nil
 	}
 	pa := d.paneAuthority(cs)
@@ -1287,9 +1260,6 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 			return nil, verr
 		}
 		if via == "token" {
-			if prev := cs.paneBound.Load(); prev != nil && *prev != window {
-				return nil, verbErrParam(ErrVerbForbidden, "this connection already presented another pane's token", "pane_id", "A connection is placed in one pane for as long as it is open. Nothing was changed.")
-			}
 			cs.paneBound.Store(&window)
 		}
 	}
@@ -1329,6 +1299,7 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 
 func (d *Daemon) peerGrants(caller *connState, pid int, start uint64) map[string]any {
 	probe := &connState{clientID: "peer " + strconv.Itoa(pid), peerPID: pid}
+	probe.peerEnv, probe.peerEnvOK = procinfo.Environ(pid)
 	if start != 0 {
 		probe.peerStart, probe.peerStartOK = start, true
 	} else {

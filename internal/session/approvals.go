@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
@@ -784,53 +783,6 @@ func (d *Daemon) paneInFrontOfPerson(sess *Session, window string) bool {
 }
 
 type peerPlacer func(cs *connState) (fromPane bool, window string)
-
-func (d *Daemon) peerPane(cs *connState) (bool, string) {
-	if window, _ := provenPane(cs); window != "" {
-		return true, window
-	}
-	if place := d.approvalPeer.Load(); place != nil {
-		return (*place)(cs)
-	}
-	return d.peerPaneWindow(cs)
-}
-
-func (d *Daemon) peerPaneWindow(cs *connState) (bool, string) {
-	if !d.connFromPane(cs) {
-		return false, ""
-	}
-	if d.peerChanged(cs) {
-		return true, ""
-	}
-	pid := cs.peerPID
-	shells := d.localPaneShells()
-	chain := []int{pid}
-	for cur, depth := pid, 0; depth < paneOriginMaxDepth; depth++ {
-		ppid, _, ok := readProcLineage(cur)
-		if !ok || ppid <= 1 {
-			break
-		}
-		chain = append(chain, ppid)
-		cur = ppid
-	}
-	if m, ok := matchPaneByProcess(shells, 0, chain); ok {
-		return true, m.pane.windowID
-	}
-	if _, tty, ok := readProcLineage(pid); ok && tty != 0 {
-		for _, sh := range shells {
-			if _, shTTY, ok := readProcLineage(sh.shellPID); ok && shTTY == tty {
-				return true, sh.windowID
-			}
-		}
-	}
-	if d.startedByDaemon(cs) {
-		return true, ""
-	}
-	if id, ok := procinfo.EnvVar(pid, envvars.PaneID); ok && id != "" && d.holdsWindow(id) {
-		return true, id
-	}
-	return true, ""
-}
 
 func watchPeerGone(conn net.Conn) (<-chan struct{}, func()) {
 	gone := make(chan struct{})

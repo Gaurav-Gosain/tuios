@@ -38,7 +38,9 @@ func (d *Daemon) pinPeer(cs *connState) {
 			cs.pluginBound.Store(&id)
 		}
 	}
-	d.connFromPane(cs)
+	if d.connFromPane(cs) && !cs.viaLink {
+		d.peerPane(cs)
+	}
 }
 
 func (d *Daemon) peerChanged(cs *connState) bool {
@@ -136,7 +138,7 @@ func (d *Daemon) connFromPane(cs *connState) bool {
 	if cs == nil {
 		return false
 	}
-	if provedPane(cs) {
+	if paneIsBound(cs) {
 		return true
 	}
 	if j := d.paneJob; j != nil && !cs.viaLink && isLocalSocket(cs.conn) {
@@ -176,5 +178,5 @@ func (d *Daemon) mayActAsHuman(cs *connState) bool {
 	if cs.pluginBound.Load() != nil || cs.tokenBound.Load() != nil {
 		return false
 	}
-	return !d.connFromPane(cs)
+	return !d.connFromPane(cs) && !d.peerChanged(cs)
 }

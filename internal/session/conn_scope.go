@@ -120,24 +120,6 @@ func (d *Daemon) heldToSession(cs *connState) *connScope {
 	return nil
 }
 
-func provenPane(cs *connState) (window, via string) {
-	if cs == nil {
-		return "", ""
-	}
-	if w := cs.paneBound.Load(); w != nil {
-		return *w, "token"
-	}
-	if sc := cs.scope.Load(); sc != nil && sc.window != "" {
-		return sc.window, sc.via
-	}
-	return "", ""
-}
-
-func provedPane(cs *connState) bool {
-	window, _ := provenPane(cs)
-	return window != ""
-}
-
 func scopeName(s *connScope) string {
 	if s.own {
 		return ScopeOwn
@@ -150,16 +132,23 @@ func scopeWidenError(param, msg string) *verbError {
 }
 
 func (d *Daemon) placeCaller(cs *connState, paneID, token string) (window, via string, verr *verbError) {
-	if !cs.viaLink && !cs.paneOnly {
+	local := !cs.viaLink && !cs.paneOnly
+	if local {
 		if _, win := d.peerPane(cs); win != "" {
 			if paneID != "" && paneID != win {
 				return "", "", verbErrParam(ErrVerbForbidden, "pane_id names another pane than the one this process runs in", "pane_id", "The daemon reads the caller's pane from the kernel, and that answer wins. Omit pane_id, or pass the caller's own.")
 			}
-			return win, "pid", nil
+			return win, placedVia(cs), nil
 		}
 	}
 	if paneID == "" {
 		return "", "", nil
+	}
+	if local && !d.tokenMayPlace(cs) {
+		return "", "", hintedVerbError(ErrVerbForbidden, "pane_token cannot place this connection in a pane", &VerbHint{
+			Param:  "pane_token",
+			Detail: "The process that opened the connection has ended, or it belongs to another pane or to a plugin. Open a new connection from the pane itself.",
+		})
 	}
 	if cs.viaLink || !d.manager.VerifyPaneToken(paneID, token) {
 		return "", "", verbErrParam(ErrVerbForbidden, "pane_token does not prove pane_id", "pane_token", "Pass the TUIOS_PANE_TOKEN of the pane named by TUIOS_PANE_ID, from the same pane's environment. A token is good for one pane of one daemon start.")
@@ -200,6 +189,9 @@ func (d *Daemon) callerSession(cs *connState) *Session {
 	if cs == nil {
 		return nil
 	}
+	if d.placeLapsed(cs) {
+		return nil
+	}
 	if sc := cs.scope.Load(); sc != nil {
 		if sc.sessionID == "" {
 			return nil
@@ -212,10 +204,7 @@ func (d *Daemon) callerSession(cs *connState) *Session {
 		}
 		return d.manager.GetSessionByID(ta.sessionID)
 	}
-	if w := cs.paneBound.Load(); w != nil {
-		return d.sessionHoldingWindow(*w)
-	}
-	if cs.viaLink || cs.paneOnly || cs.peerPID <= 0 {
+	if !paneIsBound(cs) && (cs.viaLink || cs.paneOnly || cs.peerPID <= 0) {
 		return nil
 	}
 	if _, win := d.peerPane(cs); win != "" {
@@ -274,6 +263,9 @@ func (d *Daemon) scopeSessionNames(own string) []string {
 func (d *Daemon) eventInScope(cs *connState, ev streamEvent) bool {
 	if ev.Type == EventGap {
 		return true
+	}
+	if cs.paneView.Load() != nil && d.placeLapsed(cs) {
+		return false
 	}
 	if ev.PluginUI != nil {
 		return !cs.viaLink && d.mayActAsHuman(cs)

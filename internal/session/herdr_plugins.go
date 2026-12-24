@@ -810,7 +810,7 @@ func (d *Daemon) herdrPluginPaneClose(cs *connState, params json.RawMessage) (an
 func (d *Daemon) herdrPopupClose(cs *connState, _ json.RawMessage) (any, *herdrError) {
 	var sess *Session
 	var win WindowState
-	if window, _ := d.placePaneWindow(cs); window != "" {
+	if _, window := d.peerPane(cs); window != "" {
 		if s := d.sessionHoldingWindow(window); s != nil {
 			if w, ok := findWindowState(s.GetState(), window); ok && w.Popup && !w.Scratch {
 				sess, win = s, w

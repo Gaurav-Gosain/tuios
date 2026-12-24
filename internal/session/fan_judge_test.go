@@ -91,7 +91,7 @@ func TestFanJudgeReach(t *testing.T) {
 	}
 	wantForbidden(t, "set-fan-verdict from an outsider", callP(as(firstWindow(other.Name())), t, "set-fan-verdict", map[string]any{"session": mine[0], "pick": mine[0], "summary": "Keep A."}))
 
-	if r := callP(j, t, "set-fan-verdict", map[string]any{"session": mine[0], "pick": mine[1], "summary": "Keep B."}); r["error"] != nil {
+	if r := callP(as(judgeWin), t, "set-fan-verdict", map[string]any{"session": mine[0], "pick": mine[1], "summary": "Keep B."}); r["error"] != nil {
 		t.Fatalf("the judge cannot record its verdict: %v", r["error"])
 	}
 	if v := d.manager.GetSession(mine[0]).Worktree().Verdict; v == nil || v.Pick != mine[1] || v.By != "judge" {
