@@ -39,6 +39,7 @@ jobs:
       - name: Build the app for the simulator
         working-directory: cmd/tuios-mobile
         run: |
+          livecard/widget/build.sh iphonesimulator
           go tool mygo build -debug -platform ios/simulator .
           echo "TUIOS_APP=$(ls -d "$PWD"/dist/ios-simulator/*.app)" >> "$GITHUB_ENV"
       - name: Build tuios for the machine it connects to

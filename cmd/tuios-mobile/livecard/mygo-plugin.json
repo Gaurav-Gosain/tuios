@@ -1,6 +1,18 @@
 {
   "mobile": {
     "id": "tuioslive",
+    "ios": {
+      "sources": [
+        "ios/*.swift"
+      ],
+      "class": "LiveCardPlugin",
+      "frameworks": [
+        "ActivityKit"
+      ],
+      "infoPlist": {
+        "NSSupportsLiveActivities": true
+      }
+    },
     "android": {
       "sources": [
         "android/*.kt"

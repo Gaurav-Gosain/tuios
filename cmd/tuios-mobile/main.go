@@ -239,23 +239,32 @@ func start(shared *incoming) {
 		shared.ready(fileDevice{Store: store, private: dir}, app.Incoming, app.IncomingText)
 		mygo.App.OnDidBecomeActive(store.Wake)
 	}
-	mygo.App.OnOpenURL(func(url string) {
-		log.Printf("open %s", strings.SplitN(url, "?", 2)[0])
-		if pairclient.IsLink(url) {
-			app.OpenLink(url)
-		}
-	})
 	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
 	note.lock = func() phone.LockRule { return app.Settings().Lock }
-	follow = newFollower(b, app, systemCard{}, func() bool { return livecard.Here() && !app.Settings().NoLiveCard && allowed.Load() }, note.lock, b.Hold)
+	follow = newFollower(b, app, systemCard{}, func() bool {
+		return livecard.Here() && !app.Settings().NoLiveCard && (allowed.Load() || runtime.GOOS == "ios")
+	}, note.lock, b.Hold)
 	note.answered = follow.answered
 	note.live = func(hide bool) {
 		if hide {
 			go follow.hide()
 			return
 		}
-		app.OpenFollowed(follow.opens())
+		go func() { app.OpenFollowed(follow.opens()) }()
 	}
+	if runtime.GOOS == "ios" {
+		follow.hold = holdOnIOS(b.Hold)
+		livecard.OnHide(func() { note.live(true) })
+	}
+	mygo.App.OnOpenURL(func(url string) {
+		log.Printf("open %s", strings.SplitN(url, "?", 2)[0])
+		switch {
+		case pairclient.IsLink(url):
+			app.OpenLink(url)
+		case url == livecard.Link:
+			note.live(false)
+		}
+	})
 	note.watch()
 	if runtime.GOOS != "ios" {
 		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
@@ -299,6 +308,22 @@ func start(shared *incoming) {
 		})
 	})
 	once.Do(func() { log.Printf("first window after %d ms", time.Since(started).Milliseconds()) })
+}
+
+func holdOnIOS(link func(bool)) func(bool) {
+	var release func()
+	return func(on bool) {
+		link(on)
+		mygo.RunOnMain(func() {
+			if release != nil {
+				release()
+				release = nil
+			}
+			if on {
+				release = mygo.Power.KeepRunning("Agents at work")
+			}
+		})
+	}
 }
 
 func writeKept(dir, name string, data []byte) error {
