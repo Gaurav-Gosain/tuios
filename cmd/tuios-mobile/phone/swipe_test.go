@@ -202,3 +202,48 @@ func TestDragOnARequestScrollsTheInbox(t *testing.T) {
 		r.sent(t, "a scroll")
 	}
 }
+
+// TestQuickSwipeSaysWhatToDo: a swipe that is too short or too quick answers
+// nothing and says what to do. One that comes back, that the system takes or
+// that only touches the row says nothing.
+func TestQuickSwipeSaysWhatToDo(t *testing.T) {
+	const further, hold = ", pull further and hold.", ", hold a moment before you let go."
+	for _, way := range []float32{1, -1} {
+		do := "To allow"
+		if way < 0 {
+			do = "To reject"
+		}
+		for _, c := range []struct {
+			name  string
+			swipe func(r *swipeRig)
+			want  string
+		}{
+			{"a short flick", func(r *swipeRig) { r.drag(0, 0, way*60, 0, 3); r.lift(way*60, 0) }, further},
+			{"a slow short pull", func(r *swipeRig) { r.drag(0, 0, way*120, 0, 60); r.lift(way*120, 0) }, further},
+			{"a long flick", func(r *swipeRig) { r.drag(0, 0, way*260, 0, 8); r.lift(way*260, 0) }, hold},
+			{"a nudge", func(r *swipeRig) { r.drag(0, 0, way*30, 0, 30); r.lift(way*30, 0) }, ""},
+			{"there and back", func(r *swipeRig) {
+				r.drag(0, 0, way*200, 0, 30)
+				r.tick(time.Second)
+				r.tt.Frame()
+				r.drag(way*200, 0, way*100, 0, 30)
+				r.lift(way*100, 0)
+			}, ""},
+			{"taken", func(r *swipeRig) { r.drag(0, 0, way*100, 0, 5); r.tt.FingerCancel(); r.pass(time.Second) }, ""},
+		} {
+			r := swipeInbox(t)
+			if way < 0 {
+				r.x += 250
+			}
+			r.tt.FingerDown(r.x, r.y)
+			r.tt.Frame()
+			c.swipe(r)
+			for _, words := range []string{further, hold} {
+				if got := r.tt.HasText(do + words); got != (words == c.want) {
+					t.Errorf("%s to %v: %q shows %v", c.name, way, do+words, got)
+				}
+			}
+			r.sent(t, c.name)
+		}
+	}
+}

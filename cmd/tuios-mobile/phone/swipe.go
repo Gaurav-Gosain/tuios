@@ -20,6 +20,7 @@ type rowSwipe struct {
 	at            float32
 	past, ready   time.Time
 	touch, lifted bool
+	armed         bool
 	finger        uint64
 	frame         uint64
 }
@@ -46,15 +47,24 @@ func (a *App) swipeRow(c *ui.Context, el ui.Element, r Row) {
 	if w.key == key {
 		at.X = w.at
 	}
-	el.Draggable(&at, ui.DraggableOptions{Axis: ui.Horizontal, Snap: func(ui.Point) ui.Point { return ui.Point{} }})
+	var thrown float32
+	el.Draggable(&at, ui.DraggableOptions{Axis: ui.Horizontal, Snap: func(to ui.Point) ui.Point {
+		thrown = to.X
+		return ui.Point{}
+	}})
 	if w.key != key {
 		return
 	}
 	if !el.Pressed() {
 		done := *w
 		*w = rowSwipe{}
-		if done.sig == sig && done.lifted == done.touch && !done.ready.IsZero() && now.Sub(done.ready) >= swipeRead && !el.PressCanceled() {
+		if done.sig != sig || done.lifted != done.touch || el.PressCanceled() {
+			return
+		}
+		if !done.ready.IsZero() && now.Sub(done.ready) >= swipeRead {
 			a.swiped(r, done.at)
+		} else if !done.armed && abs(thrown) >= swipeMark/2 && thrown*done.at >= 0 {
+			a.swipeHint(thrown, !done.past.IsZero())
 		}
 		return
 	}
@@ -80,7 +90,7 @@ func (a *App) swipeRow(c *ui.Context, el ui.Element, r Row) {
 		return
 	}
 	if w.ready.IsZero() {
-		w.ready = now
+		w.ready, w.armed = now, true
 		c.Invalidate()
 	}
 }
@@ -91,6 +101,23 @@ func (a *App) swiped(r Row, at float32) {
 		a.allow(r)
 	case actionInboxDismiss:
 		a.deny(r)
+	}
+}
+
+func (a *App) swipeHint(at float32, far bool) {
+	do := ""
+	switch a.gesture(swipeSide(at)) {
+	case actionInboxAllow:
+		do = "allow"
+	case actionInboxDismiss:
+		do = "reject"
+	default:
+		return
+	}
+	if far {
+		a.Toast("To " + do + ", hold a moment before you let go.")
+	} else {
+		a.Toast("To " + do + ", pull further and hold.")
 	}
 }
 
