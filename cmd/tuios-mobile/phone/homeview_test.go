@@ -1,6 +1,7 @@
 package phone_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -60,6 +61,45 @@ func TestEveryViewShowsTheQuestions(t *testing.T) {
 				r.sees("flaky-tests")
 			})
 		}
+	}
+}
+
+// TestProjectsViewLeadsToTheQuestions: the count over the tabs lists the
+// questions, a touch opens one, and with one question the count opens it.
+func TestProjectsViewLeadsToTheQuestions(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := open(t, d)
+			r.a.SetHome("projects")
+			r.settle()
+			r.tap("2 questions")
+			r.settle()
+			r.sees("Questions")
+			r.back()
+			r.settle()
+			r.hides("Questions")
+			for i := range r.b.Machines {
+				st := &r.b.Machines[i].State
+				st.Items = slices.DeleteFunc(st.Items, func(it dc.AttentionItem) bool { return it.ID == "a2" })
+				for j := range st.Agents {
+					if st.Agents[j].Name == "flaky-tests" {
+						st.Agents[j].State = dc.AgentIdle
+					}
+				}
+				st.Inbox = appui.BuildInbox(st.Agents, st.Items)
+			}
+			r.a.Redraw()
+			r.settle()
+			r.tap("1 question")
+			r.settle()
+			if d.name == aPhone.name {
+				r.hides("New project")
+				if !r.back() {
+					t.Fatal("Back does not leave the question")
+				}
+			}
+			r.sees("1 question")
+		})
 	}
 }
 

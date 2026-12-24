@@ -58,6 +58,18 @@ func agentsOf(b Inbox, m *Machine, session string) []entry {
 }
 
 func (a *App) projects() {
+	known := func() bool {
+		a.on()
+		return len(a.snap.Machines) > 0
+	}
+	a.main(fixed("Projects"), nil, true, func() {
+		ui.Show(func() bool { return !known() }, func() { column(s.MaxWidth(440)).Children(a.connect) })
+		a.awayMachines()
+		a.projectList(func() bool { return a.lay.Get().Width >= appui.Expanded }, func(to Route) { a.Open(to, false) })
+	})
+}
+
+func (a *App) projectList(two func() bool, to func(Route)) {
 	only := ui.NewSignal("")
 	chosen, menu := ui.NewSignal(project{}), ui.NewSignal(false)
 	list := ui.NewMemoFunc(func() []project {
@@ -76,21 +88,35 @@ func (a *App) projects() {
 		chosen.Set(p)
 		menu.Set(true)
 	}
-	a.main(fixed("Projects"), nil, true, func() {
-		ui.Show(func() bool { return !known() }, func() { column(s.MaxWidth(440)).Children(a.connect) })
-		a.machineFilter(only)
-		a.awayMachines()
-		a.projectCards(list, open)
-		ui.Show(func() bool { return known() && len(list.Get()) == 0 }, func() {
-			column(s.Padding(40, 0, 0, 0), s.Gap(8)).Children(func() {
-				txt("No projects yet", font.Sheet, tone.Text)
-				txt("A project is a place on a machine where your agents and terminals work.", font.Body, tone.Text2)
+	a.machineFilter(only)
+	cards := func(keep func(i int) bool) func() {
+		return func() {
+			part := ui.NewMemoFunc(func() []project {
+				var out []project
+				for i, p := range list.Get() {
+					if keep(i) {
+						out = append(out, p)
+					}
+				}
+				return out
+			}, slices.Equal)
+			column(s.PaddingTop(12), s.Gap(12)).Children(func() {
+				ui.For(part, func(p project) string { return p.machine + "\x00" + p.name }, func(p project) { a.projectCard(p, open, to) })
 			})
+		}
+	}
+	ui.Show(two, func() {
+		a.columns(cards(func(i int) bool { return i%2 == 0 }), cards(func(i int) bool { return i%2 == 1 }))
+	}, cards(func(int) bool { return true }))
+	ui.Show(func() bool { return known() && len(list.Get()) == 0 }, func() {
+		column(s.Padding(40, 0, 0, 0), s.Gap(8)).Children(func() {
+			txt("No projects yet", font.Sheet, tone.Text)
+			txt("A project is a place on a machine where your agents and terminals work.", font.Body, tone.Text2)
 		})
-		ui.Show(func() bool { return known() && len(a.upMachines(only.Get())) > 0 }, func() {
-			row(s.PaddingTop(20)).Children(func() {
-				button("New project", lookPlain, func() { a.newProject(only.Peek()) })
-			})
+	})
+	ui.Show(func() bool { return known() && len(a.upMachines(only.Get())) > 0 }, func() {
+		row(s.PaddingTop(20)).Children(func() {
+			button("New project", lookPlain, func() { a.newProject(only.Peek()) })
 		})
 	})
 	ui.DynamicOn(chosen.Get, func(p project) {
@@ -145,29 +171,7 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 	})
 }
 
-func (a *App) projectCards(list *ui.Memo[[]project], menu func(project)) {
-	cards := func(keep func(i int) bool) func() {
-		return func() {
-			part := ui.NewMemoFunc(func() []project {
-				var out []project
-				for i, p := range list.Get() {
-					if keep(i) {
-						out = append(out, p)
-					}
-				}
-				return out
-			}, slices.Equal)
-			column(s.PaddingTop(12), s.Gap(12)).Children(func() {
-				ui.For(part, func(p project) string { return p.machine + "\x00" + p.name }, func(p project) { a.projectCard(p, menu) })
-			})
-		}
-	}
-	ui.Show(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() {
-		a.columns(cards(func(i int) bool { return i%2 == 0 }), cards(func(i int) bool { return i%2 == 1 }))
-	}, cards(func(int) bool { return true }))
-}
-
-func (a *App) projectCard(p project, menu func(project)) {
+func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 	all := ui.NewSignal(false)
 	agents := ui.NewMemoFunc(func() []entry {
 		a.on()
@@ -191,7 +195,10 @@ func (a *App) projectCard(p project, menu func(project)) {
 			iconButton("terminal", "Open the terminal of "+p.name, func() { a.Open(p.route(routeSession), false) })
 			iconButton("plus", "Start an agent in "+p.name, func() { a.startIn(p.route(routeSession)) }).Disabled(p.away)
 		})
-		ui.For(shown, func(e entry) string { return e.key }, a.projectAgent)
+		ui.For(shown, func(e entry) string { return e.key }, func(e entry) {
+			hairline(16)
+			a.projectAgent(e, to)
+		})
 		ui.Show(func() bool { return len(agents.Get()) > len(shown.Get()) }, func() {
 			hairline(16)
 			more := func() string { return "Show all " + strconv.Itoa(len(agents.Get())) + " agents" }
@@ -200,10 +207,18 @@ func (a *App) projectCard(p project, menu func(project)) {
 	})
 }
 
-func (a *App) projectAgent(e entry) {
-	hairline(16)
-	face := tap(strings.TrimSuffix(e.name+", "+e.words, ", "), func() { a.Open(e.to, false) }).
-		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(12), s.Padding(12, 16)).Children(func() {
+func (a *App) projectAgent(e entry, to func(Route)) {
+	open := func() bool {
+		r, ok := a.top()
+		return ok && a.wide() && a.path(r) == a.path(e.to)
+	}
+	face := tap(strings.TrimSuffix(e.name+", "+e.words, ", "), func() { to(e.to) }).AccessSelected(open).
+		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(12), s.Padding(12, 16), s.Background(func() s.Color {
+			if open() {
+				return tone.Sel
+			}
+			return s.Transparent
+		})).Children(func() {
 		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, appui.PhoneTile, e.lamp, tone.Raised) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			row(s.Gap(8)).Children(func() {

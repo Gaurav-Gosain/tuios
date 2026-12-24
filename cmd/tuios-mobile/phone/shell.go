@@ -250,7 +250,10 @@ func (a *App) scrollOver(refresh bool, foot, content func()) {
 				return barRoom
 			}
 			return safe.Get().Bottom + 12
-		})).Children(foot)
+		})).Children(func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(-24), s.Height(24), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180})).IgnoreInput(true)
+			foot()
+		})
 	}
 }
 

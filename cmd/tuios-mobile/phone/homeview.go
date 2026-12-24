@@ -15,7 +15,7 @@ import (
 //	homeQuestions the questions with their answers (questions says which, and in
 //	              what order, for every view)
 //	homeAgents    a group of agents with its label
-//	projectCards  the projects with their agents
+//	projectList   the projects with their agents, and the choice of a machine
 //	newComposer   the text box for new work
 //	homeNotices   what a machine says about itself
 //

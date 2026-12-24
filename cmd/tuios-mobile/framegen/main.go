@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"flag"
+	"fmt"
 	"image"
 	"image/color"
 	draw2 "image/draw"
@@ -55,6 +56,22 @@ var devices = []device{
 
 func homeAs(view string) func(*phone.App, *phonetest.Backend) {
 	return func(a *phone.App, _ *phonetest.Backend) { a.SetHome(view) }
+}
+
+func agentsOnly(b *phonetest.Backend, n int) {
+	b.Machines = b.Machines[:2]
+	for i := range b.Machines {
+		st := &b.Machines[i].State
+		st.Agents, st.Items = nil, nil
+		for j := range n {
+			if j%2 != i && n > 1 || n == 1 && i == 1 {
+				continue
+			}
+			ss := st.Sessions[j%len(st.Sessions)].Name
+			st.Agents = append(st.Agents, dc.Agent{Window: fmt.Sprintf("n%d", j), Session: ss, Name: fmt.Sprintf("worker-%d", j+1), Harness: []string{"claude-code", "codex"}[j%2], State: []string{dc.AgentWorking, dc.AgentIdle}[j/2%2], StateAt: phonetest.Ago(0)})
+		}
+		st.Inbox = appui.BuildInbox(st.Agents, st.Items)
+	}
 }
 
 func click(name string) func(*ui.Tester) {
@@ -155,6 +172,10 @@ func shots() []shot {
 		{name: "home"},
 		{name: "home-ask", prep: homeAs("ask")},
 		{name: "home-projects", prep: homeAs("projects")},
+		{name: "home-projects-questions", prep: homeAs("projects"), act: click("2 questions")},
+		{name: "home-projects-idle", prep: func(a *phone.App, b *phonetest.Backend) { agentsOnly(b, 0); a.SetHome("projects") }},
+		{name: "home-projects-one", prep: func(a *phone.App, b *phonetest.Backend) { agentsOnly(b, 1); a.SetHome("projects") }},
+		{name: "home-projects-thirty", prep: func(a *phone.App, b *phonetest.Backend) { agentsOnly(b, 30); a.SetHome("projects") }},
 		{name: "home-switch", act: steps("Change the look of Home")},
 		{name: "home-none", hooks: func(h *phone.Hooks) { h.Scan = lens }, prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }},
 		{name: "home-away", prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines[2] = phonetest.Down(b.Machines[2]) }},
