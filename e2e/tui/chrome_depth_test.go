@@ -189,9 +189,12 @@ func findPalette(t *testing.T, term *tuitest.Terminal) palettePanel {
 		if !ok {
 			t.Fatalf("no palette title on screen\n%s", term.Snapshot())
 		}
-		ground := s.Cell(col, p.titleRow).Bg
 		cols, _ := s.Size()
-		p.left, p.right = col, col
+		p.left, p.right = col-2, col+len(paletteTitle)+1
+		if p.left < 0 || p.right >= cols || s.Cell(p.left, p.titleRow).Bg != s.Cell(p.right, p.titleRow).Bg {
+			t.Fatalf("the palette does not have one ground beside its title\n%s", term.SnapshotStyled())
+		}
+		ground := s.Cell(p.left, p.titleRow).Bg
 		for p.left > 0 && s.Cell(p.left-1, p.titleRow).Bg == ground {
 			p.left--
 		}
