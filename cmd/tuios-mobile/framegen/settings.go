@@ -1,0 +1,34 @@
+package main
+
+import (
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+)
+
+func settingShots() []shot {
+	more := func(a *phone.App, _ *phonetest.Backend) { a.SetTab(phone.TabMore) }
+	open := func(rows ...string) func(*ui.Tester) {
+		return func(tt *ui.Tester) {
+			tt.Advance(time.Second)
+			clicks(append([]string{"Settings"}, rows...)...)(tt)
+		}
+	}
+	device := func(blocked bool) func(*phone.Hooks) {
+		return func(h *phone.Hooks) {
+			h.Version = "0.14.0"
+			h.PushStatus = func() string { return "Notifications come through ntfy from devbox, laptop." }
+			h.NotifySettings, h.NotifyBlocked = func() {}, func() bool { return blocked }
+			h.AskNotify = func() {}
+		}
+	}
+	return []shot{
+		{name: "settings", prep: more, act: open(), hooks: device(false)},
+		{name: "shortcuts", prep: more, act: open("Keyboard shortcuts"), hooks: device(false)},
+		{name: "notify", prep: more, act: open("Notifications", "Also while the app is closed, Each machine sends the notification through a UnifiedPush app, such as ntfy. Only this device can read it."), hooks: device(false)},
+		{name: "notify-blocked", prep: func(a *phone.App, b *phonetest.Backend) { more(a, b) }, act: open("Notifications", "Also while the app is closed, Each machine sends the notification through a UnifiedPush app, such as ntfy. Only this device can read it."), hooks: device(true)},
+	}
+}

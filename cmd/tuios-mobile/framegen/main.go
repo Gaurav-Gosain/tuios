@@ -15,6 +15,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -126,7 +127,7 @@ func shots() []shot {
 			}
 		}
 	}
-	return append(append(append(talkShots(), machineShots()...), tailShots()...), []shot{
+	return append(slices.Concat(talkShots(), machineShots(), tailShots(), settingShots()), []shot{
 		{name: "home"},
 		{name: "home-ask", prep: homeAs("ask")},
 		{name: "home-projects", prep: homeAs("projects")},

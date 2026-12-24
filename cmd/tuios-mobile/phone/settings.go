@@ -1,223 +1,254 @@
-//go:build mygo0
-
 package phone
 
 import (
+	"strconv"
 	"strings"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-func (a *App) settings(c *ui.Context, s *Style, compact bool) {
-	a.screenTitle(c, s, "Settings", nil)
-	ui.Scroll(c.Key("settings")).Grow(1).Basis(0).Children(func() {
-		body := ui.Column(c).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin)
-		w, _ := c.Size()
-		wide := !compact && a.lay.Second.Empty() && w >= 1000 && a.top() == nil
-		if wide {
-			body.Row().AlignItems(ui.Start).Gap(24)
+// setting is a signal that follows one of the settings and keeps what the
+// person chooses.
+func setting[T comparable](a *App, get func(Settings) T, set func(*Settings, T)) *ui.Signal[T] {
+	v := ui.NewSignal(get(a.Settings()))
+	ui.Watch(func() T {
+		a.on()
+		return get(a.Settings())
+	}, func(now, _ T) { v.Set(now) })
+	ui.Watch(v.Get, func(now, _ T) {
+		if get(a.Settings()) != now {
+			a.setSettings(func(all *Settings) { set(all, now) })
 		}
-		body.Children(func() {
-			column := func(content func()) {
-				if !wide {
-					content()
+	})
+	return v
+}
+
+func (a *App) settings() {
+	a.sub(fixed("Settings"), func() {
+		a.columns(func() {
+			section("Look", "")
+			card(func() {
+				choose("Appearance", "", setting(a, func(x Settings) int { return int(x.Appearance) }, func(x *Settings, v int) { x.Appearance = Appearance(v) }), "System", "Dark", "Light")
+			})
+			section("Terminal", "")
+			card(func() {
+				toggle("Fit terminals to this device", "A terminal takes the size of this device while you use it here. Another device gets its size back when you use it there.",
+					setting(a, func(x Settings) bool { return x.FitPanes }, func(x *Settings, v bool) { x.FitPanes = v }))
+				hairline(18)
+				choose("Key bar", "When needed: the key bar hides while a keyboard is connected.",
+					setting(a, func(x Settings) int { return int(x.KeyBar) }, func(x *Settings, v int) { x.KeyBar = KeyBarMode(v) }), "When needed", "Always")
+				item{Icon: "command", Name: fixed("Keyboard shortcuts"), Line: a.shortcutWord, Tap: a.goTo(routeShortcuts, "Keyboard shortcuts")}.show()
+			})
+		}, func() {
+			section("This device", "")
+			card(func() {
+				item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
+				hairline(18)
+				column(s.Padding(14, 18, 18, 18), s.Gap(4)).Children(func() {
+					txt("Key of this device", font.Name, tone.Text)
+					txt("A machine lets this device in by this key. The key is not a secret.", font.Line, tone.Text2)
+					column(s.PaddingTop(8)).Children(func() { a.codeBox(a.B.PublicKey(), a.B.PublicKey()) })
+				})
+			})
+			if a.Hooks.Version != "" {
+				section("About", "")
+				card(func() { fact("Version", fixed(a.Hooks.Version), nil) })
+			}
+		})
+	})
+}
+
+func (a *App) notifications() {
+	c := ui.Current()
+	on := setting(a, func(x Settings) bool { return x.Notifications }, func(x *Settings, v bool) { x.Notifications = v })
+	closed := setting(a, func(x Settings) bool { return x.PushClosed }, func(x *Settings, v bool) { x.PushClosed = v })
+	ui.Watch(func() bool { return on.Get() || closed.Get() }, func(now, _ bool) {
+		if now {
+			c.Post(a.askNotify)
+		}
+	})
+	blocked := func() bool {
+		a.on()
+		set := a.Settings()
+		return set.Notifications && set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked()
+	}
+	a.sub(fixed("Notifications"), func() {
+		column(s.MaxWidth(readWidth)).Children(func() {
+			ui.Show(blocked, func() {
+				column(cardStyle, s.MarginTop(16), s.Padding(18), s.Gap(14)).Role(ui.RoleStatus).Children(func() {
+					column(s.Gap(4)).Children(func() {
+						txt("This device blocks notifications from tuios", font.Name, tone.Text)
+						txt("Allow them in the settings of the device.", font.Line, tone.Text2)
+					})
+					if a.Hooks.NotifySettings != nil {
+						button("Open the device settings", lookMain, a.Hooks.NotifySettings)
+					}
+				})
+			})
+			column(cardStyle, s.MarginTop(16)).Children(func() {
+				toggle("Agents that need you", "A notification for each question that is not on the screen.", on)
+				if a.Hooks.PushStatus == nil {
 					return
 				}
-				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(content)
-			}
-			column(func() {
-				s.Section(c, "Look", 0)
-				a.group(c, s, func() {
-					a.choice(c, s, "Appearance", []string{"System", "Dark", "Light"}, int(a.Set.Appearance), func(i int) {
-						a.Set.Appearance = Appearance(i)
-					})
-				})
-				s.Section(c, "Keys", 0)
-				a.group(c, s, func() {
-					a.choice(c, s, "Key bar", []string{"When needed", "Always"}, int(a.Set.KeyBar), func(i int) {
-						a.Set.KeyBar = KeyBarMode(i)
-					})
-					a.note(c, s, "Select “When needed” to hide the key bar when you connect a keyboard.")
-					a.keyOrder(c, s)
-					a.hardwareShortcuts(c, s)
-				})
-				s.Section(c, "Panes", 0)
-				a.group(c, s, func() {
-					a.toggle(c, s, "Fit panes to this device", "The device that you use sets the size of a pane. Another device gets it back when you use that one.", &a.Set.FitPanes)
-				})
-			})
-			column(func() {
-				s.Section(c, "Notifications", 0)
-				a.group(c, s, func() {
-					was := a.Set.Notifications
-					a.toggle(c, s, "Agents that need you", "A notification for each request that is not on the screen.", &a.Set.Notifications)
-					if a.Set.Notifications && !was {
-						a.askNotify()
+				hairline(18)
+				toggle("Also while the app is closed", "Each machine sends the notification through a UnifiedPush app, such as ntfy. Only this device can read it.", closed).Disabled(func() bool { return !on.Get() })
+				status := func() string {
+					a.on()
+					if !on.Get() || !closed.Get() || blocked() {
+						return ""
 					}
-					if a.Set.Notifications && a.Set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked() {
-						a.note(c, s, "The device blocks notifications from tuios.")
-						if a.Hooks.NotifySettings != nil && s.WrapPill(c.Key("notify-settings"), "Open the device settings", btnSecondary).AlignSelf(ui.Start).Margin(0, 16, 14, 16).Clicked() {
-							a.Hooks.NotifySettings()
-						}
-					}
-					if a.Hooks.PushStatus != nil {
-						wasPush := a.Set.PushClosed
-						a.toggle(c, s, "Also while the app is closed", "Each machine sends the notification encrypted for this device, through a UnifiedPush app such as ntfy.", &a.Set.PushClosed)
-						if a.Set.PushClosed && !wasPush {
-							a.askNotify()
-						}
-						if st := a.Hooks.PushStatus(); st != "" {
-							a.note(c, s, st)
-						}
-					}
-				})
-				s.Section(c, "This device", 0)
-				a.group(c, s, func() {
-					ui.Column(c).Padding(14, 16).Gap(8).Children(func() {
-						s.Txt(c, "Public key", s.Type.RowName, s.Text)
-						s.Mono(c, a.B.PublicKey(), appui.Font{Size: 12, Line: 18, Weight: 400}, s.Text2).Wrap().Selectable()
-						if s.Pill(c.Key("copy"), "Copy the key", btnSecondary, 48).AlignSelf(ui.Start).Clicked() && a.Hooks.Copy != nil {
-							a.Hooks.Copy(a.B.PublicKey())
-							a.Toast("Copied the key.")
-						}
-					})
-				})
-				s.Section(c, "About", 0)
-				a.group(c, s, func() {
-					a.field(c, s, "Version", a.Hooks.Version)
+					return a.Hooks.PushStatus()
+				}
+				ui.Show(func() bool { return status() != "" }, func() {
+					txt(status, font.Line, tone.Text2).Role(ui.RoleStatus).Style(s.Padding(0, 18, 16, 18))
 				})
 			})
 		})
 	})
 }
 
-func (a *App) askNotify() {
-	if a.Set.NotifyAsked || !a.Set.Notifications || a.Hooks.AskNotify == nil {
-		return
-	}
-	a.Set.NotifyAsked = true
-	a.save()
-	a.Hooks.AskNotify()
+// shortcuts are the shortcuts of a keyboard in the order of the page, by the
+// ids of appui.DefaultChords.
+var shortcuts = []struct {
+	group string
+	items [][2]string
+}{
+	{"Go to", [][2]string{
+		{"next_window", "Next terminal"}, {"prev_window", "Previous terminal"},
+		{"next_session", "Next session"}, {"prev_session", "Previous session"},
+		{"prefix_next_attention", "Next question"}, {"gui_inbox", "Home"}, {"open_settings", "Settings"},
+	}},
+	{"In a terminal", [][2]string{
+		{"gui_copy", "Copy"}, {"gui_paste", "Paste"}, {"gui_toggle_keybar", "Show or hide the key bar"},
+		{"gui_font_bigger", "Larger text"}, {"gui_font_smaller", "Smaller text"}, {"gui_font_reset", "Normal text size"},
+	}},
 }
 
-func (a *App) save() {
-	if a.Hooks.SaveSettings != nil {
-		a.Hooks.SaveSettings(a.Set)
+func (a *App) shortcutWord() string {
+	a.on()
+	off := a.Settings().DisabledShortcuts
+	n := 0
+	for _, g := range shortcuts {
+		for _, it := range g.items {
+			for _, k := range appui.DefaultChords[it[0]] {
+				if off[k] {
+					n++
+				}
+			}
+		}
 	}
+	if n == 0 {
+		return "All on"
+	}
+	return strconv.Itoa(n) + " off"
 }
 
-const (
-	segTrack = 48
-	segInset = 4
-)
-
-func (a *App) choice(c *ui.Context, s *Style, label string, opts []string, cur int, set func(int)) {
-	ui.Column(c.Key("c-"+label)).Padding(14, 16).Gap(10).Children(func() {
-		s.Txt(c, label, s.Type.RowName, s.Text)
-		ui.Row(c.Key("track")).Height(segTrack).Radius(segTrack / 2).Background(s.Fill).Children(func() {
-			for i, o := range opts {
-				b := ui.ButtonBase(c.Key(o)).Grow(1).Basis(0).Height(segTrack).Padding(segInset).Label(o).Children(func() {
-					clr := s.Text2
-					pill := ui.Box(c.Key("pill")).Grow(1).Basis(0).Height(segTrack - 2*segInset).Radius(segTrack/2 - segInset).Center()
-					if i == cur {
-						clr = s.Text
-						if s.Dark {
-							pill.Background(s.Fill2)
-						} else {
-							pill.Background(s.Raised).Shadow(0, 1, 3, 0, ui.RGBA(20, 20, 30, 0.12))
+func (a *App) shortcutsPage() {
+	a.sub(fixed("Keyboard shortcuts"), func() {
+		txt("Turn a shortcut off to send its keys to the terminal.", font.Line, tone.Text2).Style(s.PaddingTop(8))
+		group := func(at int) func() {
+			return func() {
+				section(shortcuts[at].group, "")
+				card(func() {
+					first := true
+					for _, it := range shortcuts[at].items {
+						for _, k := range appui.DefaultChords[it[0]] {
+							if !first {
+								hairline(18)
+							}
+							first = false
+							toggle(it[1], chordWords(k), setting(a, func(x Settings) bool { return !x.DisabledShortcuts[k] }, func(x *Settings, v bool) { x.setShortcut(k, v) }))
 						}
 					}
-					pill.Children(func() {
-						s.Txt(c, o, appui.Font{Size: 14, Line: 18, Weight: 500}, clr).SingleLine()
+				})
+			}
+		}
+		a.columns(group(0), group(1))
+	})
+}
+
+// setShortcut turns a shortcut on or off. The map of the settings before stays
+// as it is, because another goroutine may read it.
+func (x *Settings) setShortcut(chord string, on bool) {
+	off := make(map[string]bool, len(x.DisabledShortcuts)+1)
+	for k, v := range x.DisabledShortcuts {
+		off[k] = v
+	}
+	if on {
+		delete(off, chord)
+	} else {
+		off[chord] = true
+	}
+	x.DisabledShortcuts = off
+}
+
+// chordWords writes a chord as a keyboard shows it: Ctrl + Shift + C.
+func chordWords(chord string) string {
+	parts := strings.Split(chord, "+")
+	for i, p := range parts {
+		if p != "" {
+			parts[i] = strings.ToUpper(p[:1]) + p[1:]
+		}
+	}
+	return strings.Join(parts, " + ")
+}
+
+// choose is a setting with a few choices beside each other.
+func choose(label, note string, v *ui.Signal[int], options ...string) {
+	column(s.Padding(14, 18, 18, 18), s.Gap(12)).Children(func() {
+		column(s.Gap(2)).Children(func() {
+			txt(label, font.Name, tone.Text)
+			if note != "" {
+				txt(note, font.Line, tone.Text2)
+			}
+		})
+		parts := ui.SegmentedBase(v)
+		parts.Group.Label(label).Style(s.Align(s.Stretch), s.MinHeight(48), s.Radius(24), s.Background(tone.Fill)).Children(func() {
+			for i, o := range options {
+				on := func() bool { return v.Get() == i }
+				parts.Segment().Label(o).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(48), s.Padding(4), s.Align(s.Stretch), s.Justify(s.Center), s.Pressed(s.Opacity(0.7))).Children(func() {
+					row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.Center), s.Radius(20), s.Padding(8, 6), s.Background(func() s.Color {
+						if on() {
+							return tone.Sel
+						}
+						return s.Transparent
+					})).Children(func() {
+						txt(o, font.Line, tone.Text2).Style(s.TextAlign(s.Center), s.FontWeight(500), s.TextColor(func() s.Color {
+							if on() {
+								return tone.Text
+							}
+							return tone.Text2
+						}))
 					})
 				})
-				s.press(b)
-				if b.Clicked() && i != cur {
-					set(i)
-					a.save()
-				}
 			}
 		})
 	})
 }
 
-func (a *App) toggle(c *ui.Context, s *Style, label, sub string, v *bool) {
-	if switchRow(c, s, label, sub, *v) {
-		*v = !*v
-		a.save()
-	}
-}
-
-func switchRow(c *ui.Context, s *Style, label, sub string, on bool) bool {
-	row := ui.Row(c.Key("t-"+label)).Padding(14, 16).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-			s.Txt(c, label, s.Type.RowName, s.Text)
-			if sub != "" {
-				s.Txt(c, sub, s.Type.Meta, s.Text2).Wrap()
-			}
+// toggle is a setting that is on or off. The whole row is the switch.
+func toggle(label, note string, v *ui.Signal[bool]) ui.Element {
+	return ui.SwitchBase(v).Label(label+", "+note).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(16), s.Padding(14, 18), s.MinHeight(56), s.NoShrink(true), pressStyle, dimStyle).Children(func() {
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+			txt(label, font.Name, tone.Text)
+			txt(note, font.Line, tone.Text2)
 		})
-		bg := s.Fill2
-		knob := float32(3)
-		if on {
-			bg, knob = s.Ok, 23
-		}
-		ui.Box(c).Size(48, 28).Radius(14).Background(bg).Children(func() {
-			ui.Box(c).Absolute().Top(3).Left(knob).Size(22, 22).Radius(11).Background(ui.RGB(255, 255, 255))
+		at := ui.Spring(func() float32 {
+			if v.Get() {
+				return 23
+			}
+			return 3
+		})
+		ui.Box().Style(s.Width(48), s.Height(28), s.NoShrink(true), s.Radius(14), s.Background(func() s.Color {
+			if v.Get() {
+				return tone.Ok
+			}
+			return tone.Fill2
+		})).Children(func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Top(3), s.Left(at.Get), s.Size(s.Px(22)), s.Radius(11), s.Background(tone.White))
 		})
 	})
-	s.press(row)
-	return row.Clicked()
-}
-
-func (a *App) note(c *ui.Context, s *Style, text string) {
-	s.Txt(c, text, s.Type.Meta, s.Text3).Wrap().Padding(0, 16, 14, 16)
-}
-
-func (a *App) hardwareShortcuts(c *ui.Context, s *Style) {
-	row := ui.Row(c.Key("hardware")).Padding(14, 16).AlignItems(ui.Center)
-	open := ui.Local(row, "expanded", func() bool { return false })
-	s.press(row)
-	if row.Clicked() {
-		*open = !*open
-	}
-	row.Children(func() {
-		s.Txt(c, "Hardware shortcuts", s.Type.RowName, s.Text).Grow(1)
-		icon := "chevron-down"
-		if *open {
-			icon = "chevron-up"
-		}
-		Icon(c, icon, 18, s.Text2)
-	})
-	if !*open {
-		return
-	}
-	a.note(c, s, "Turn off a shortcut to send its keys to the terminal.")
-	for _, item := range []struct{ id, label string }{
-		{actionNextWindow, "Next pane"}, {actionPrevWindow, "Previous pane"},
-		{actionNextSession, "Next session"}, {actionPrevSession, "Previous session"},
-		{actionCopy, "Copy"}, {actionPaste, "Paste"},
-		{actionKeyBar, "Show or hide the key bar"},
-		{actionFontBigger, "Larger text"}, {actionFontSmaller, "Smaller text"}, {actionFontReset, "Reset text size"},
-		{actionInbox, "Open Inbox"}, {actionAttention, "Next request"}, {actionSettings, "Open Settings"},
-	} {
-		for _, k := range appui.DefaultChords[item.id] {
-			parts := strings.Split(k, "+")
-			for i, p := range parts {
-				parts[i] = strings.ToUpper(p[:1]) + p[1:]
-			}
-			if switchRow(c, s, item.label, strings.Join(parts, "+"), !a.Set.DisabledShortcuts[k]) {
-				if a.Set.DisabledShortcuts == nil {
-					a.Set.DisabledShortcuts = make(map[string]bool)
-				}
-				if a.Set.DisabledShortcuts[k] {
-					delete(a.Set.DisabledShortcuts, k)
-				} else {
-					a.Set.DisabledShortcuts[k] = true
-				}
-				a.save()
-			}
-		}
-	}
 }

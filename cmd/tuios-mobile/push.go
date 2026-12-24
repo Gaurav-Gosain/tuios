@@ -405,7 +405,7 @@ func (p *pusher) Status() string {
 				name = d.Name
 			}
 		}
-		fmt.Fprintf(&b, "Pushes come through %s from %s.", cmp.Or(name, "the push app"), strings.Join(ok, ", "))
+		fmt.Fprintf(&b, "Notifications come through %s from %s.", cmp.Or(name, "the push app"), strings.Join(ok, ", "))
 	}
 	for _, e := range errs {
 		if b.Len() > 0 {

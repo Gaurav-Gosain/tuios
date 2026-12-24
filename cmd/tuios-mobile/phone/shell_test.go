@@ -40,13 +40,18 @@ func open(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
 
 func openWith(t *testing.T, d device, h phone.Hooks, prep ...func(*phonetest.Backend)) *rig {
 	t.Helper()
+	return openSet(t, d, h, phone.Settings{Notifications: true}, prep...)
+}
+
+func openSet(t *testing.T, d device, h phone.Hooks, set phone.Settings, prep ...func(*phonetest.Backend)) *rig {
+	t.Helper()
 	b := phonetest.New()
 	for _, fn := range prep {
 		fn(b)
 	}
 	f := phonetest.NewFiles()
 	h.Files = f
-	a := phone.New(b, h, phone.Settings{Notifications: true})
+	a := phone.New(b, h, set)
 	f.Moved = a.FilesChanged
 	a.Now = func() time.Time { return phonetest.Now }
 	tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: true})
@@ -166,6 +171,9 @@ var screens = []screen{
 	{"transfers", func(r *rig) { r.f.Set(phonetest.Copying()); r.walk("More", "Transfers") }},
 	{"tailscale", func(r *rig) { openTailnet(r, phonetest.SignedIn()) }},
 	{"tailscale-sign-in", func(r *rig) { openTailnet(r, phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Page: true}) }},
+	{"settings", func(r *rig) { r.settings() }},
+	{"notifications", func(r *rig) { r.settings("Notifications") }},
+	{"shortcuts", func(r *rig) { r.settings("Keyboard shortcuts") }},
 	{"actions", func(r *rig) { r.a.SetTab(phone.TabMore); r.settle(); r.tap("Search all actions") }},
 }
 
@@ -286,13 +294,13 @@ func TestBackLeavesOtherTabsAlone(t *testing.T) {
 	r := open(t, aPhone)
 	r.tap("More")
 	r.tap("Settings")
-	r.sees("This page is not")
+	r.sees("Appearance")
 	r.tap("Projects")
 	r.sees("New project")
 	r.back()
 	r.sees("2 questions")
 	r.tap("More")
-	r.sees("This page is not")
+	r.sees("Appearance")
 	r.tap("More")
 	r.sees("Add a machine")
 }

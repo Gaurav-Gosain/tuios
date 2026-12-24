@@ -1,0 +1,186 @@
+package phone_test
+
+import (
+	"maps"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+)
+
+func (r *rig) settings(rows ...string) {
+	r.t.Helper()
+	r.a.SetTab(phone.TabMore)
+	r.settle()
+	for _, name := range append([]string{"Settings"}, rows...) {
+		r.tap(name)
+	}
+	r.Advance(time.Second)
+	r.settle()
+}
+
+func keeps(saved *phone.Settings) phone.Hooks {
+	return phone.Hooks{SaveSettings: func(s phone.Settings) { *saved = s }}
+}
+
+// TestSegmentsFillTheTrack: each choice takes a tap over the full height of its
+// track, and the choices of a track are equally wide.
+func TestSegmentsFillTheTrack(t *testing.T) {
+	for _, d := range devices {
+		r := open(t, d)
+		r.settings()
+		for _, group := range [][]string{{"System", "Dark", "Light"}, {"When needed", "Always"}} {
+			var first ui.Rect
+			for i, name := range group {
+				at, ok := r.AccessByRole(ui.RoleRadio, name)
+				if !ok {
+					t.Fatalf("%s: no choice %q", d.name, name)
+				}
+				b := at.UnclippedBounds
+				if i == 0 {
+					first = b
+				}
+				if b.H < 44 || !level(b.W, first.W) || !level(b.X, first.X+float32(i)*first.W) {
+					t.Errorf("%s: %s is %v, and %s is %v", d.name, name, b, group[0], first)
+				}
+			}
+		}
+	}
+}
+
+func level(a, b float32) bool { return a-b < 1 && b-a < 1 }
+
+// TestSettingsAreKept: each choice is saved at once with the others as they
+// were, and shows as the person left it.
+func TestSettingsAreKept(t *testing.T) {
+	var saved phone.Settings
+	start := phone.Settings{Notifications: true, FitPanes: true, KeyOrder: []string{"esc"}}
+	r := openSet(t, aPhone, keeps(&saved), start)
+	r.settings()
+	r.tap("Dark")
+	r.tap("Always")
+	r.flip("Fit terminals to this device")
+	if saved.Appearance != phone.AppearanceDark || saved.KeyBar != phone.KeyBarAlways || saved.FitPanes || !saved.Notifications || len(saved.KeyOrder) != 1 {
+		t.Fatalf("saved %+v", saved)
+	}
+	r.flip("Fit terminals to this device")
+	if !saved.FitPanes {
+		t.Fatalf("saved %+v", saved)
+	}
+	r = openSet(t, aPhone, phone.Hooks{}, saved)
+	r.settings()
+	for name, on := range map[string]bool{"Dark": true, "System": false, "Always": true, "When needed": false} {
+		if at, ok := r.AccessByRole(ui.RoleRadio, name); !ok || at.Checked != on {
+			t.Errorf("%s is %+v, want %v", name, at.Checked, on)
+		}
+	}
+}
+
+func (r *rig) flip(label string) {
+	r.t.Helper()
+	at := r.toggle(label)
+	r.ClickAt(ui.Point{X: at.Bounds.X + at.Bounds.W/2, Y: at.Bounds.Y + at.Bounds.H/2})
+	r.Advance(time.Second)
+	r.settle()
+}
+
+func (r *rig) toggle(label string) ui.AccessInfo {
+	r.t.Helper()
+	for _, i := range r.AccessAll() {
+		if i.Role == ui.RoleSwitch && len(i.Name) >= len(label) && i.Name[:len(label)] == label {
+			return i
+		}
+	}
+	r.t.Fatalf("no switch %q", label)
+	return ui.AccessInfo{}
+}
+
+// TestShortcutSettings: a shortcut that is off is saved by its keys, and the
+// page has each shortcut of the app.
+func TestShortcutSettings(t *testing.T) {
+	var saved phone.Settings
+	was := map[string]bool{"ctrl+0": true}
+	r := openSet(t, aTablet, keeps(&saved), phone.Settings{DisabledShortcuts: was})
+	r.settings()
+	r.sees("1 off")
+	r.tap("Keyboard shortcuts")
+	n := 0
+	for _, i := range r.AccessAll() {
+		if i.Role == ui.RoleSwitch {
+			n++
+		}
+	}
+	want := 0
+	for _, keys := range appui.DefaultChords {
+		want += len(keys)
+	}
+	if n != want {
+		t.Errorf("the page has %d shortcuts, want %d", n, want)
+	}
+	r.sees("Ctrl + Tab")
+	r.flip("Next terminal")
+	if !maps.Equal(saved.DisabledShortcuts, map[string]bool{"ctrl+0": true, "ctrl+tab": true}) {
+		t.Fatalf("saved %v", saved.DisabledShortcuts)
+	}
+	if len(was) != 1 {
+		t.Errorf("the settings before changed: %v", was)
+	}
+	r.flip("Normal text size")
+	if !maps.Equal(saved.DisabledShortcuts, map[string]bool{"ctrl+tab": true}) {
+		t.Fatalf("saved %v", saved.DisabledShortcuts)
+	}
+}
+
+// TestNotificationsAskOnce: the system asks the person when notifications go on
+// for the first time, and never again.
+func TestNotificationsAskOnce(t *testing.T) {
+	asked := 0
+	h := phone.Hooks{AskNotify: func() { asked++ }, PushStatus: func() string { return "Notifications come through ntfy from devbox." }}
+	r := openSet(t, aPhone, h, phone.Settings{})
+	r.settings("Notifications")
+	r.hides("Notifications come through ntfy from devbox.")
+	r.flip("Agents that need you")
+	if asked != 1 {
+		t.Fatalf("asked %d times", asked)
+	}
+	r.flip("Also while the app is closed")
+	r.sees("Notifications come through ntfy from devbox.")
+	r.flip("Agents that need you")
+	r.hides("Notifications come through ntfy from devbox.")
+	r.flip("Agents that need you")
+	if asked != 1 {
+		t.Fatalf("asked %d times", asked)
+	}
+}
+
+// TestBlockedNotificationsHaveAWayOut: when the device blocks them, the page
+// says so and opens the settings of the device.
+func TestBlockedNotificationsHaveAWayOut(t *testing.T) {
+	opened := 0
+	h := phone.Hooks{NotifyBlocked: func() bool { return true }, NotifySettings: func() { opened++ }, PushStatus: func() string { return "They come from devbox." }}
+	r := openSet(t, aPhone, h, phone.Settings{Notifications: true, NotifyAsked: true, PushClosed: true})
+	r.settings("Notifications")
+	r.tap("Open the device settings")
+	if opened != 1 {
+		t.Fatalf("opened %d times", opened)
+	}
+	r.hides("They come from devbox.")
+	r.flip("Agents that need you")
+	r.hides("Open the device settings")
+}
+
+// TestTheKeyOfTheDeviceIsCopied: the page shows the whole key and copies it.
+func TestTheKeyOfTheDeviceIsCopied(t *testing.T) {
+	copied := ""
+	r := openSet(t, aTablet, phone.Hooks{Copy: func(s string) { copied = s }, Version: "1.2.3"}, phone.Settings{})
+	r.settings()
+	r.sees(r.b.PublicKey())
+	r.sees("1.2.3")
+	r.tap("Copy")
+	if copied == "" || copied != r.b.PublicKey() {
+		t.Fatalf("copied %q", copied)
+	}
+}
