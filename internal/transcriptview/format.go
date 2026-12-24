@@ -189,6 +189,9 @@ func resultEntry(toolID, text string, failed bool) Entry {
 	text, cutLines := headLines(body, ResultLines)
 	cutLines = cutLines || len(body) != original
 	text, cutBytes := cutString(text, rawTextMax)
+	if !failed && (cutLines || cutBytes || len(text) > TextMax) {
+		e.OutputLines = new(lineCount(body))
+	}
 	e.raw = &rawEntry{text: text, textCut: cutLines || cutBytes}
 	return e
 }

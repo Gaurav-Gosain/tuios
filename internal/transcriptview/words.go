@@ -188,15 +188,9 @@ func StepResult(e, result *Entry) string {
 				}
 			}
 		}
-		if !result.Truncated && action == ActionRead && e.Status != StatusError {
-			n := 0
-			for l := range strings.Lines(result.Text) {
-				if strings.TrimSpace(l) != "" {
-					n++
-				}
-			}
-			if n > 0 {
-				parts = append(parts, plural.CountAs(n, "line", "lines"))
+		if action == ActionRead && e.Status != StatusError {
+			if n := readLines(result); n >= 0 {
+				parts = append(parts, lineWords(n))
 			}
 		}
 	}

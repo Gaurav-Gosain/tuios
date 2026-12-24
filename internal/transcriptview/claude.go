@@ -142,6 +142,7 @@ type ccToolUseResult struct {
 	Type              string         `json:"type"`
 	StructuredPatch   []ccPatch      `json:"structuredPatch"`
 	File              struct {
+		NumLines   *int `json:"numLines"`
 		Dimensions struct {
 			OriginalWidth  int `json:"originalWidth"`
 			OriginalHeight int `json:"originalHeight"`
@@ -368,6 +369,9 @@ func (r *reader) toolResult(rec *ccRecord, b *ccBlock) Entry {
 	}
 	u := rec.ToolUseResult
 	e.Created = u.Type == "create"
+	if u.File.NumLines != nil {
+		e.OutputLines = u.File.NumLines
+	}
 	e.Questions = answers(u.Answers)
 	if u.NumMatches != nil || u.NumFiles != nil {
 		e.Matches = &Matches{Places: u.NumMatches, Files: u.NumFiles}

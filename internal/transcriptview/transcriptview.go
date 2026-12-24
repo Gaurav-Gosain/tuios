@@ -176,6 +176,7 @@ type Entry struct {
 	Questions   []Exchange  `json:"questions,omitempty"`
 	Helper      *Helper     `json:"helper,omitempty"`
 	Matches     *Matches    `json:"matches,omitempty"`
+	OutputLines *int        `json:"output_lines,omitzero"`
 	Report      *TestReport `json:"report,omitempty"`
 	Status      string      `json:"status,omitempty"`
 	ToolID      string      `json:"tool_id,omitempty"`

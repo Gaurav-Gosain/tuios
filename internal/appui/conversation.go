@@ -341,12 +341,7 @@ const (
 )
 
 // Step is one tool call or thought of a block, with the call's result.
-type Step struct {
-	Entry
-	// Result is what the tool returned, nil while it runs.
-	Result *Entry
-	Images []Entry
-}
+type Step = transcriptview.WorkStep
 
 // Block is one thing the conversation shows.
 type Block struct {
