@@ -259,6 +259,7 @@ type App struct {
 	judging  []string
 	judged   atomic.Pointer[[]string]
 	litRows  map[string]bool
+	swipe    rowSwipe
 	litPanes map[string]bool
 
 	pair pairState

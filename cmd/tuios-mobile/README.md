@@ -83,6 +83,11 @@ Edit the text in the message box. Tap **Send** when you are ready.
 
 The phone keeps the pane size and follows the cursor. Drag sideways to read other columns.
 Pinch to change the text size.
+Drag one or two fingers to scroll a pane or the program in it.
+Swipe left or right to go to the next pane, and with two fingers to go to the next session.
+Hold a word, then drag, to select text.
+Drag a request in the Inbox to the right to allow it, or to the left to reject it.
+Lift the finger when the row says "Release". Drag the row back to cancel.
 
 To resize the pane, open the pane menu and select **Resize pane to fit this device**.
 This can change the pane size on a desktop that uses `window_size latest`.

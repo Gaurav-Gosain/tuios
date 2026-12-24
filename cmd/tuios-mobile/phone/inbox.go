@@ -324,7 +324,29 @@ func (a *App) row(c *ui.Context, s *Style, r Row, last bool) {
 	if r.Item != nil && r.Item.SnoozedUntil != 0 {
 		dot = nil
 	}
-	el := s.listRow(c, ui.Row(c.Key("row-"+r.Key())), a.rowOpen(r), last, func(under ui.Color) { s.Tile(c, r.Harness(), appui.PhoneTile, dot, under) }, func() {
+	swipes := canSwipe(r) && a.connected(r.Machine)
+	var el ui.Element
+	ui.Box(c.Key("swipe-" + r.Key())).Children(func() {
+		if swipes {
+			a.swipeUnder(c, s, r)
+		}
+		el = a.rowFace(c, s, r, dot, age, last)
+		if swipes {
+			a.swipeRow(c, el, r)
+		}
+	})
+	a.litRow(c, el, r)
+	if el.Clicked() {
+		a.openRow(r)
+	}
+	if el.LongPressed() || el.RightClicked() {
+		a.rowMenu(r)
+	}
+}
+
+func (a *App) rowFace(c *ui.Context, s *Style, r Row, dot *ui.Color, age string, last bool) ui.Element {
+	sel := a.rowOpen(r)
+	el := s.listRow(c, ui.Row(c.Key("row-"+r.Key())), sel, last, func(under ui.Color) { s.Tile(c, r.Harness(), appui.PhoneTile, dot, under) }, func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			s.Txt(c, r.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Shrink(1)
 			s.Txt(c, meta(r.Session(), r.Machine), s.Type.RowLine, s.Text3).SingleLine().Ellipsis("...").Grow(1).Basis(0)
@@ -342,31 +364,14 @@ func (a *App) row(c *ui.Context, s *Style, r Row, last bool) {
 			s.Txt(c, snoozedWords(a.now(), r.Item.SnoozedUntil), s.Type.Meta, s.Text3).Wrap()
 		}
 	})
-	a.litRow(c, el, r)
-	if el.Clicked() {
-		a.openRow(r)
-	}
-	if el.LongPressed() || el.RightClicked() {
-		a.rowMenu(r)
-	}
-	if dx, _, ended := el.DragEnded(); ended && a.connected(r.Machine) && r.Item != nil && appui.Answerable(r.Item) && !reviewFirst(r.Item) {
-		switch a.gesture(gestureForSwipe(dx)) {
-		case actionInboxAllow:
-			a.allow(r)
-		case actionInboxDismiss:
-			a.deny(r)
+	if a.swipe.key == r.Key() && a.swipe.at != 0 {
+		top := s.Fill
+		if sel {
+			top = s.Sel
 		}
+		el.Background(over(top, s.Ground)).ZIndex(1)
 	}
-}
-
-func gestureForSwipe(dx float32) string {
-	switch {
-	case dx > 96:
-		return GestureSwipeRight
-	case dx < -96:
-		return GestureSwipeLeft
-	}
-	return ""
+	return el
 }
 
 func (a *App) rowMenu(r Row) {
