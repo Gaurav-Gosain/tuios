@@ -358,9 +358,14 @@ func (m *OS) FlushPendingBSPSync() {
 }
 
 // SyncBSPTreeFromGeometry updates the BSP tree's split ratios to match current window positions.
-// This should be called after mouse resize operations complete.
+// This should be called after mouse resize operations complete. In another
+// layout it does nothing: the tree a workspace keeps from BSP does not hold
+// the shape on screen, and can lack a pane.
 func (m *OS) SyncBSPTreeFromGeometry() {
 	m.pendingBSPSync = false
+	if !m.UseBSPLayout {
+		return
+	}
 
 	tree := m.WorkspaceTrees[m.CurrentWorkspace]
 	if tree == nil || tree.IsEmpty() {
