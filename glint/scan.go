@@ -62,15 +62,14 @@ const (
 )
 
 type kwTable struct {
-	slab  string
-	pents []kwEnt
-	disp  []uint16
-	pmul  uint64
-	lens  uint64
-	first [4]uint64
-	m     uint64
-	bsh   uint8
-	ci    bool
+	slab    string
+	pents   []kwEnt
+	disp    []uint16
+	pmul    uint64
+	lengths [64]uint16
+	m       uint64
+	bsh     uint8
+	ci      bool
 }
 
 const phi64 = 0x9E3779B97F4A7C15
@@ -94,7 +93,10 @@ func slotOf(h uint64, d uint16, m uint64) uint32 {
 	return uint32((uint64(uint32(h>>16)^uint32(d)<<16) * m) >> 32)
 }
 
-func (t *kwTable) hasFirst(b byte) bool { return t.first[b>>6]&(1<<(b&63)) != 0 }
+// The filter can admit collisions. The table still checks the exact word.
+func (t *kwTable) possible(b byte, n int) bool {
+	return t.lengths[b&63]&(1<<(n&15)) != 0
+}
 
 func (t *kwTable) perfect(words []kwEnt, keys []uint64) {
 	n := len(words)
@@ -241,11 +243,8 @@ func buildKw(groups []kwGroup, ci bool) *kwTable {
 			}
 			for _, b := range [...]byte{w[0], w[0] | 0x20, w[0] &^ 0x20} {
 				if b == w[0] || ci {
-					t.first[b>>6] |= 1 << (b & 63)
+					t.lengths[b&63] |= 1 << (len(w) & 15)
 				}
-			}
-			if len(w) < 64 {
-				t.lens |= 1 << len(w)
 			}
 		}
 	}
@@ -309,7 +308,7 @@ func wordKey(s string, i, j int, ci bool) uint64 {
 
 func (t *kwTable) findAt(s string, i, j int) (kwEnt, bool) {
 	n := j - i
-	if t == nil || n <= 0 || n >= 64 || t.lens&(1<<n) == 0 || !t.hasFirst(s[i]) {
+	if t == nil || n <= 0 || n >= 64 || !t.possible(s[i], n) {
 		return kwEnt{}, false
 	}
 	k8 := wordKey(s, i, j, t.ci)

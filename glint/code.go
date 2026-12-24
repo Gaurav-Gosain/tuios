@@ -416,7 +416,7 @@ func (c *cs) code(i int, stop byte) int {
 				if sp.cb[nb]&cbSlowAfter != 0 {
 					break fast
 				}
-				if kw := c.kw; j-i < 64 && kw.lens&(1<<(j-i)) != 0 && kw.hasFirst(b) && !(i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.') && sp.memberKw == "") {
+				if kw := c.kw; j-i < 64 && kw.possible(b, j-i) && !(i > 0 && s[i-1] == '.' && (i < 2 || s[i-2] != '.') && sp.memberKw == "") {
 					if kw.ci || len(s) < 8 || (i > 0 && s[i-1] == '.') {
 						break fast
 					}
@@ -557,7 +557,7 @@ func (c *cs) step(i int, stop byte) int {
 		}
 		r := c.role
 		c.role = 0
-		if j-i < 64 && c.kw.lens&(1<<(j-i)) != 0 && c.kw.hasFirst(b) {
+		if j-i < 64 && c.kw.possible(b, j-i) {
 			if e, ok := c.keyword(i, j); ok {
 				if e.c == KeywordNamespace {
 					c.noProp = true

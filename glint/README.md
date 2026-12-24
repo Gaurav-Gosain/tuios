@@ -65,6 +65,7 @@ The design takes ideas from crayon, the highlighter in
 [Standalone crayon](https://github.com/sam0uly/crayon) also inspired these changes.
 
 - Find quotes and backslashes eight bytes at a time. Classify each JSON key before emitting its token.
+- Filter keywords by the first byte and length together.
 
 ## License
 
