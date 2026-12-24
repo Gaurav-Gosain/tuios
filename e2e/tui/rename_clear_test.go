@@ -71,6 +71,7 @@ func TestRenameDialogClears(t *testing.T) {
 	openRenameOn(t, term, "second")
 	sendKeys(t, term, tuitest.Ctrl('c'))
 	waitRenameField(t, term, "the first ctrl+c emptied the field", "")
+	pause(t, "the same key again at once counts as a repeat", answerSettle)
 	sendKeys(t, term, tuitest.Ctrl('c'))
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !renameDialogUp(s) }, uiTimeout); err != nil {
 		t.Fatalf("ctrl+c on an empty field did not close the dialog: %v\n%s", err, term.Snapshot())

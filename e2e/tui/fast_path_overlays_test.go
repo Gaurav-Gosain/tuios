@@ -137,6 +137,7 @@ func TestDropDialogDrawsOverALoneFullscreenPane(t *testing.T) {
 	}
 	saveFrame(t, term, "fast-path-drop-dialog")
 
+	dialogReady(t)
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatal(err)
 	}
