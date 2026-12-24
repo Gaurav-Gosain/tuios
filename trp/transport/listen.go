@@ -120,7 +120,7 @@ func (l *Listener) bind(host, port string, opts ListenOptions) error {
 		waitForData(tl)
 	}
 	if udp != nil {
-		tr := &quic.Transport{Conn: udp, VerifySourceAddress: l.gate.wantsRetry, ConnContext: l.enterQUIC}
+		tr := &quic.Transport{Conn: udp, VerifySourceAddress: l.gate.wantsRetry, ConnContext: l.enterQUIC, MaxTokenAge: time.Nanosecond}
 		ql, err := tr.ListenEarly(l.id.serverTLS(), quicConfig())
 		if err != nil {
 			_ = tr.Close()

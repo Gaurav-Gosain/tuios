@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/quic-go/quic-go"
 )
 
 func newKnownRig(t *testing.T, room, clients int) *gateRig {
@@ -157,6 +159,91 @@ func (m mute) capture(t *testing.T, dial func(ctx context.Context, addr string))
 		t.Fatal("setup: the client sent no packet")
 	}
 	return packets
+}
+
+type keptTokens chan *quic.ClientToken
+
+func (k keptTokens) Put(_ string, token *quic.ClientToken) { k <- token }
+
+func (k keptTokens) Pop(string) *quic.ClientToken {
+	select {
+	case token := <-k:
+		return token
+	default:
+		return nil
+	}
+}
+
+// TestAnOldTokenProvesNoAddress: QUIC gives each client a token that proves its
+// address for a day. Someone who had the address once could write it on packets
+// from anywhere else with that token.
+func TestAnOldTokenProvesNoAddress(t *testing.T) {
+	id, err := GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := Listen("127.0.0.1:0", id, ListenOptions{NoTCP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Shutdown() }()
+	conf, tokens := quicConfig(), make(keptTokens, 8)
+	conf.TokenStore = tokens
+	first, err := quic.DialAddr(t.Context(), ln.Addr().String(), clientTLS(id.Pin(), "", nil), conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case token := <-tokens:
+		tokens <- token
+	case <-time.After(10 * time.Second):
+		t.Fatal("setup: the server gave no token")
+	}
+	_ = first.CloseWithError(0, "")
+	held := func() (places, unproved int) {
+		ln.gate.mu.Lock()
+		defer ln.gate.mu.Unlock()
+		return len(ln.gate.waiting) + len(ln.gate.known.waiting), len(ln.gate.unproved)
+	}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if places, unproved := held(); places+unproved == 0 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("setup: the first connection did not end")
+		}
+	}
+	in, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = in.Close() }()
+	packets := mute{in}.capture(t, func(ctx context.Context, addr string) {
+		_, _ = quic.DialAddr(ctx, addr, clientTLS(id.Pin(), "", nil), conf)
+	})
+	if len(tokens) != 0 {
+		t.Fatal("setup: the second connection sent no token")
+	}
+	out, err := net.Dial("udp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = out.Close() }()
+	for _, p := range packets {
+		_, _ = out.Write(p)
+	}
+	for end := time.Now().Add(2 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		places, unproved := held()
+		if places != 0 {
+			t.Fatalf("ASSERTION: packets with an old token hold %d places", places)
+		}
+		if unproved == 1 {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("setup: the packets reached no gate")
+		}
+	}
 }
 
 // TestPacketsWithAnAddressKeepNobodyOut sends the first packets of many
