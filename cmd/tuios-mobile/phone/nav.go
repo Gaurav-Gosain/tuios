@@ -29,6 +29,9 @@ var tabs = [tabCount]struct{ icon, label string }{
 // The pages of More that no older screen had.
 const (
 	routeActions routeKind = iota + 100
+	// routeItem shows a question, a message or an error itself. Label is the
+	// id of its item, empty for an agent that stopped.
+	routeItem
 	routeSettings
 	routeNotifications
 	routeBoard

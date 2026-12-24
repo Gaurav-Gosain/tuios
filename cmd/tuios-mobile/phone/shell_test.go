@@ -256,6 +256,24 @@ func TestNotificationOpensOverHome(t *testing.T) {
 	}
 }
 
+func TestApprovalOpensItself(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := open(t, d)
+			row := *phone.BuildInbox(r.b.Machines, "").Decision
+			r.a.OpenAlert(row)
+			r.settle()
+			r.sees("This page is not")
+			if on, _ := r.a.OnScreen(row.Machine, row.Item.ID); !on {
+				t.Error("the app does not say that the question shows")
+			}
+			if r.a.LooksAt(row.Machine, row.Session(), row.Window()) {
+				t.Error("the page of the question counts as the page of the agent")
+			}
+		})
+	}
+}
+
 func TestQuestionOnHomeNeedsNoNotification(t *testing.T) {
 	r := open(t, aPhone)
 	row := *phone.BuildInbox(r.b.Machines, "").Decision

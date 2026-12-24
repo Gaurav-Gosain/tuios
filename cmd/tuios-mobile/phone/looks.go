@@ -55,7 +55,8 @@ func (a *App) look() {
 			}
 			k := seenKey(m.Name, it.ID)
 			now.known[k] = true
-			if home && a.lit[k] > 0 || it.Window != "" && now.page == (Route{Machine: m.Name, Session: it.Session, Window: it.Window}).key() {
+			shown := over && !covered && r.Kind == routeItem && r.Machine == m.Name && r.Label == it.ID
+			if shown || home && a.lit[k] > 0 || it.Window != "" && now.page == (Route{Machine: m.Name, Session: it.Session, Window: it.Window}).key() {
 				now.lit[k] = true
 			}
 		}
@@ -87,16 +88,12 @@ func (a *App) LooksAt(machine, session, window string) bool {
 	return j != nil && window != "" && j.page == (Route{Machine: machine, Session: session, Window: window}).key()
 }
 
-// OpenAlert shows the agent that a notification is about, over Home. It is safe
+// OpenAlert shows the thing that a notification is about, over Home. It is safe
 // on any goroutine.
 func (a *App) OpenAlert(r Row) {
 	a.later(func() {
 		a.newOpen.Set(false)
-		if r.Window() == "" {
-			a.SetTab(TabHome)
-			return
-		}
-		a.start(TabHome, entryOf(r).to)
+		a.start(TabHome, routeOf(r))
 	})
 }
 

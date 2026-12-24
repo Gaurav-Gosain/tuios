@@ -26,12 +26,27 @@ type entry struct {
 
 func entryOf(r Row) entry {
 	e := entry{key: r.Key(), name: r.Name(), where: meta(r.Session(), r.Machine), words: cmp.Or(r.Line(), r.Task()), harness: r.Harness(), lamp: lampOf(r), since: r.Since,
-		timer: r.State == dc.AgentWorking && r.Item == nil,
-		to:    Route{Kind: routeTalk, Machine: r.Machine, Session: r.Session(), Window: r.Window(), Title: r.Name(), Harness: r.Harness()}}
+		timer: r.State == dc.AgentWorking && r.Item == nil, to: routeOf(r)}
 	if r.Item != nil {
 		e.seen = seenKey(r.Machine, r.Item.ID)
 	}
 	return e
+}
+
+// routeOf is where a touch on r leads: to the thing itself (appui.TouchOf).
+func routeOf(r Row) Route {
+	to := Route{Kind: routeItem, Machine: r.Machine, Session: r.Session(), Window: r.Window(), Title: r.Name(), Harness: r.Harness()}
+	switch appui.TouchOf(r.Agent, r.Item) {
+	case appui.TouchTalk:
+		to.Kind = routeTalk
+	case appui.TouchPane:
+		to.Kind = routePane
+	default:
+		if r.Item != nil {
+			to.Label = r.Item.ID
+		}
+	}
+	return to
 }
 
 func entries(rows []Row) []entry {
@@ -118,7 +133,7 @@ func homeLine(b Inbox) string {
 func (a *App) homeRow(e entry) {
 	open := func() bool {
 		r, ok := a.top()
-		return ok && a.wide() && r.key() == e.to.key()
+		return ok && a.wide() && a.path(r) == a.path(e.to)
 	}
 	face := tap(e.name+", "+e.where+", "+e.words, func() { a.Open(e.to, a.isWide()) }).
 		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(12), s.Padding(11, 12), s.Radius(16), s.Background(func() s.Color {
