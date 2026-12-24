@@ -258,6 +258,7 @@ type pairReplyT struct {
 	HostKey string `json:"host_key"`
 	MAC     string `json:"mac"`
 	Check   string `json:"check"`
+	Waits   bool   `json:"waits"`
 }
 
 func post(addr, method, path string, body []byte) (int, pairReplyT, error) {

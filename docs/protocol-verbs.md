@@ -21,6 +21,7 @@ It also has more about the verbs that need it.
 - [`answer-ask`](#answer-ask)
 - [`answer-prompt`](#answer-prompt)
 - [`apply-config`](#apply-config)
+- [`apply-pairing`](#apply-pairing)
 - [`arrange`](#arrange)
 - [`artifact-list`](#artifact-list)
 - [`ask-agent`](#ask-agent)
@@ -619,6 +620,26 @@ Apply config.toml now, including the changes that give panes or linked machines 
 
 ```json
 {"id":1,"verb":"apply-config","params":{"host":"build"}}
+```
+
+### `apply-pairing`
+
+Apply the [hosts] table that tuios pair wrote for one device, and nothing else in config.toml. tuios pair sends it after the person accepts the key in a terminal outside tuios. The table must hold this pairing id and this allow list, and no other key. Only the person may call it: it is refused from inside a pane and over every link.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `device` | string | yes |  | Name of the paired device, as in [hosts.DEVICE]. |
+| `pair` | string | yes |  | Pairing id in the table. |
+| `allow` | []string | yes |  | Capabilities the person accepted. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `device` | string | Name of the device. |
+| `allow` | []string | Capabilities of the device now in force. |
+| `still_waiting` | bool | True when config.toml still holds another change that waits. |
+
+```json
+{"id":1,"verb":"apply-pairing","params":{"device":"phone","pair":"4QX2M7KD9T","allow":["list","mail","respond"]}}
 ```
 
 ### `arrange`

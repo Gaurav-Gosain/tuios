@@ -56,6 +56,7 @@ var keepsResult = map[string]string{
 	"restrict-to-grants":  "it changes the rights, so it can take its own caller's, and it returns only the new rights",
 	"remove-access":       "it changes the rights, so it can take its own caller's, and it returns only the list of rights",
 	"apply-config":        "it changes the rights, so it can take its own caller's, and it returns only what the config changed",
+	"apply-pairing":       "it changes the rights of one paired device, and it returns only those rights",
 	"link-peer":           "it names the machine, and the policy of that machine starts after it",
 	"kill-session":        "it can end the caller's own session, and it returns only the name",
 	"rename-session":      "it can rename the caller's own session, and it returns only the names",

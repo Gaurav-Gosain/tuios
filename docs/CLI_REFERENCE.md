@@ -6611,6 +6611,12 @@ tuios then changes two files, in this order:
 command="/usr/bin/tuios stdio-proxy --as phone",restrict ecdsa-sha2-nistp256 AAAA... tuios-pair:phone
 ```
 
+When you accept the key in a terminal outside tuios, the running daemon
+applies the `[hosts.DEVICE]` table at once. It applies no other change that
+waits in `config.toml`. In a tuios pane, or with `--yes`, a table that gives
+the device more than the default waits. tuios and the phone then show the
+command to run, `tuios config apply`.
+
 The key can only run `tuios stdio-proxy --as phone`. `restrict` stops port
 forwards, agent forwards and a terminal. The `[hosts.phone]` table sets what
 the phone may do here. See
@@ -6646,7 +6652,7 @@ when you do not give `--allow`. With `--yes`, tuios refuses the name instead.
 | `--host-key PATH` | The ssh host public key in the code. The default is the first of `/etc/ssh/ssh_host_ed25519_key.pub`, `ssh_host_ecdsa_key.pub` and `ssh_host_rsa_key.pub` |
 | `--command PATH` | The tuios path in the forced command. See below for the default |
 | `--yes` | Accept the key without a question. Use it for tests only |
-| `--json` | Print the link as the first JSON line and the result as the last |
+| `--json` | Print the link as the first JSON line and the result as the last. `waits` in the result is `true` when a part of the table waits for `tuios config apply` |
 
 The forced command uses the `tuios` on `PATH`, as `PATH` names it, when that
 file is this tuios. For example, it uses `~/.nix-profile/bin/tuios` or
@@ -6757,7 +6763,10 @@ The reply `mac` is made the same way over `tuios-pair-v1-ok`, the device
 name and `host_key`. The phone checks this `mac` and checks that the
 fingerprint of `host_key` is `fp`. Then it keeps `host_key` as the host key
 for the addresses in `s`. `check` is the check code of the request. The phone
-compares it with the code it computed. A refused request gets
+compares it with the code it computed. `waits` is `true` when the daemon holds
+back a part of the `allow` list until `tuios config apply` runs on the machine.
+The `mac` does not cover it, so the phone uses it only for a hint. A refused
+request gets
 `{"ok": false, "error": "..."}` and an HTTP status of 400, 403, 404, 405,
 409, 410, 411, 413, 429 or 500.
 

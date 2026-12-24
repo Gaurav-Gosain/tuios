@@ -315,6 +315,40 @@
       "{\"id\":1,\"verb\":\"apply-config\",\"params\":{\"host\":\"build\"}}"
     ]
   },
+  "apply-pairing": {
+    "description": "Apply the [hosts] table that tuios pair wrote for one device, and nothing else in config.toml. tuios pair sends it after the person accepts the key in a terminal outside tuios. The table must hold this pairing id and this allow list, and no other key. Only the person may call it: it is refused from inside a pane and over every link.",
+    "params": [
+      {
+        "name": "device",
+        "description": "Name of the paired device, as in [hosts.DEVICE]."
+      },
+      {
+        "name": "pair",
+        "description": "Pairing id in the table."
+      },
+      {
+        "name": "allow",
+        "description": "Capabilities the person accepted."
+      }
+    ],
+    "returns": [
+      {
+        "name": "device",
+        "description": "Name of the device."
+      },
+      {
+        "name": "allow",
+        "description": "Capabilities of the device now in force."
+      },
+      {
+        "name": "still_waiting",
+        "description": "True when config.toml still holds another change that waits."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"apply-pairing\",\"params\":{\"device\":\"phone\",\"pair\":\"4QX2M7KD9T\",\"allow\":[\"list\",\"mail\",\"respond\"]}}"
+    ]
+  },
   "artifact-list": {
     "description": "List what one pane has shown the person, newest first: the TML surfaces it opened, open or closed, and the screenshots it took. The daemon keeps the last 20 of each pane until it restarts.",
     "params": [

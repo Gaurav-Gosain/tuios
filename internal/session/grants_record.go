@@ -105,22 +105,9 @@ func (d *Daemon) verbApplyConfig(cs *connState, params json.RawMessage) (any, *v
 	}
 	d.configMu.Lock()
 	defer d.configMu.Unlock()
-	var lc *config.LayeredConfig
-	var data []byte
-	lc, err := config.LoadLayered(d.configPath)
-	switch {
-	case err == nil:
-		if data, err = lc.Bytes(); err != nil {
-			return nil, newVerbError(ErrVerbCommandFailed, "config.toml could not be read: "+err.Error())
-		}
-	case errors.Is(err, fs.ErrNotExist):
-		lc = nil
-	default:
-		return nil, newVerbError(ErrVerbCommandFailed, "config.toml could not be read: "+err.Error())
-	}
-	cfg, err := config.ParseUserConfig(data)
-	if err != nil {
-		return nil, newVerbError(ErrVerbCommandFailed, "config.toml has an error, so nothing was applied: "+err.Error())
+	lc, cfg, verr := d.readConfigToApply()
+	if verr != nil {
+		return nil, verr
 	}
 	dropped := append(config.UnknownKeybindTables(lc), config.UnknownKeybindActions(lc)...)
 	dropped = append(dropped, config.DroppedWarnings(config.DropUnreadableKeys(cfg, lc))...)
@@ -149,6 +136,26 @@ func (d *Daemon) verbApplyConfig(cs *connState, params json.RawMessage) (any, *v
 		out["host"] = p.Host
 	}
 	return out, nil
+}
+
+func (d *Daemon) readConfigToApply() (*config.LayeredConfig, *config.UserConfig, *verbError) {
+	var data []byte
+	lc, err := config.LoadLayered(d.configPath)
+	switch {
+	case err == nil:
+		if data, err = lc.Bytes(); err != nil {
+			return nil, nil, newVerbError(ErrVerbCommandFailed, "config.toml could not be read: "+err.Error())
+		}
+	case errors.Is(err, fs.ErrNotExist):
+		lc = nil
+	default:
+		return nil, nil, newVerbError(ErrVerbCommandFailed, "config.toml could not be read: "+err.Error())
+	}
+	cfg, err := config.ParseUserConfig(data)
+	if err != nil {
+		return nil, nil, newVerbError(ErrVerbCommandFailed, "config.toml has an error, so nothing was applied: "+err.Error())
+	}
+	return lc, cfg, nil
 }
 
 func (d *Daemon) applyOneHost(cfg *config.UserConfig, name string) *verbError {

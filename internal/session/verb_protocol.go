@@ -275,6 +275,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		{name: "get-keep-awake", scope: scopeGlobal, link: needList, returns: "mode{off|busy|agents|on};held:bool;working:int;busy:int;method;error;power;since", handler: (*Daemon).verbGetKeepAwake},
 		{name: "set-keep-awake", scope: scopeDeny, link: needWrite, params: "*mode{off|busy|agents|on}", returns: "mode;held:bool;working:int;busy:int;method;error;power;since;saved:bool;save_error", handler: (*Daemon).verbSetKeepAwake},
 		{name: "apply-config", scope: scopeDeny, link: needRelay, params: "host", returns: "mode;default_grants:[]string;changes:[]string;still_waiting:bool", handler: (*Daemon).verbApplyConfig},
+		{name: "apply-pairing", scope: scopeDeny, link: needRelay, params: "*device;*pair;*allow:[]string", returns: "device;allow:[]string;still_waiting:bool", handler: (*Daemon).verbApplyPairing},
 		{name: "list-verbs", scope: scopeOpen, link: needNothing, params: "verb", handler: (*Daemon).verbListVerbs},
 		{name: "list-keys", scope: scopeOpen, link: needNothing, returns: "keys:[]object;modifiers:[]object;ctrl_characters:[]string;escape_prefixes:[]string;prefix_token;separators:[]string;max_repeat:int;leader;prefix_keys:object", handler: (*Daemon).verbListKeys},
 		{name: "list-hooks", scope: scopeGlobal, link: needList, params: "session;event", returns: "hooks:[]object;total:int;events:[]string;client_attached:bool", handler: (*Daemon).verbListHooks},

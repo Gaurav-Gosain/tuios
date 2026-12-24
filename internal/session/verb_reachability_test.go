@@ -54,6 +54,7 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"remove-access#0":        {errCode: ErrVerbInvalidParams, why: "the fixture's daemon holds no access"},
 	"apply-config#0":         {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},
 	"apply-config#1":         {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},
+	"apply-pairing#0":        {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},
 	"list-dock-components#1": {errCode: ErrVerbNeedsClient, why: "the dock is drawn by a client"},
 	"refresh-dock#0":         {errCode: ErrVerbNeedsClient, why: "the dock is drawn by a client"},
 	"switch-session#0":       {errCode: ErrVerbNeedsClient, why: "switch-session moves an attached client"},

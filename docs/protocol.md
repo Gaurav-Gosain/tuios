@@ -2020,7 +2020,7 @@ Over a link, these verbs need `list`.
 
 ### Options, themes and the dock
 
-[`list-options`](protocol-verbs.md#list-options), [`get-option`](protocol-verbs.md#get-option), [`apply-config`](protocol-verbs.md#apply-config), [`set-option`](protocol-verbs.md#set-option), [`list-themes`](protocol-verbs.md#list-themes), [`list-glyphs`](protocol-verbs.md#list-glyphs), [`list-hooks`](protocol-verbs.md#list-hooks), [`list-dock-components`](protocol-verbs.md#list-dock-components), [`refresh-dock`](protocol-verbs.md#refresh-dock).
+[`list-options`](protocol-verbs.md#list-options), [`get-option`](protocol-verbs.md#get-option), [`apply-config`](protocol-verbs.md#apply-config), [`apply-pairing`](protocol-verbs.md#apply-pairing), [`set-option`](protocol-verbs.md#set-option), [`list-themes`](protocol-verbs.md#list-themes), [`list-glyphs`](protocol-verbs.md#list-glyphs), [`list-hooks`](protocol-verbs.md#list-hooks), [`list-dock-components`](protocol-verbs.md#list-dock-components), [`refresh-dock`](protocol-verbs.md#refresh-dock).
 
 ### Agents and messages
 

@@ -122,6 +122,9 @@ type Result struct {
 	SSH []string
 	// Check is the six digit check code.
 	Check string
+	// Waits is true when the computer holds back a part of what this device
+	// may do, until tuios config apply runs there.
+	Waits bool
 }
 
 // Error is a refusal the computer sent, in words for the person.
@@ -204,6 +207,7 @@ func (l Link) post(ctx context.Context, addr string, body []byte) (Result, error
 		HostKey string `json:"host_key"`
 		MAC     string `json:"mac"`
 		Check   string `json:"check"`
+		Waits   bool   `json:"waits"`
 	}
 	if err := jsonx.Unmarshal(raw, &r); err != nil {
 		return Result{}, errfmt.Errorf("the answer is not JSON (HTTP %d)", resp.StatusCode)
@@ -226,5 +230,5 @@ func (l Link) post(ctx context.Context, addr string, body []byte) (Result, error
 	if fp := ssh.FingerprintSHA256(pub); fp != l.Fingerprint {
 		return Result{}, &Error{Status: resp.StatusCode, Text: "The host key does not match the code. Do not use this pairing."}
 	}
-	return Result{Device: r.Device, User: r.User, Command: r.Command, HostKey: strings.TrimSpace(r.HostKey), Check: r.Check}, nil
+	return Result{Device: r.Device, User: r.User, Command: r.Command, HostKey: strings.TrimSpace(r.HostKey), Check: r.Check, Waits: r.Waits}, nil
 }
