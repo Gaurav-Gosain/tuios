@@ -33,6 +33,7 @@ func (systemTray) close(id string) {
 
 type screen interface {
 	OnScreen(machine, id string) (on, known bool)
+	LooksAt(machine, session, window string) bool
 	OpenAlert(r phone.Row)
 	KeepUnsent(r phone.Row, text, why string) error
 }
@@ -61,6 +62,19 @@ func (a *alert) row() phone.Row {
 type keptAlerts struct {
 	Alerts map[string]*alert `json:"alerts"`
 	Quiet  map[string]bool   `json:"quiet,omitempty"`
+	Own    []ownRequest      `json:"own,omitempty"`
+}
+
+type ownRequest struct {
+	Machine string `json:"machine"`
+	Request string `json:"request"`
+	Item    string `json:"item,omitempty"`
+	At      int64  `json:"at"`
+}
+
+type heldPush struct {
+	machine string
+	p       pushPayload
 }
 
 type notifier struct {
@@ -77,13 +91,15 @@ type notifier struct {
 	saved []byte
 	due   map[string]*mygo.NotificationOptions
 	busy  map[string]bool
+	asks  map[string]int
+	held  []heldPush
 
 	retry time.Duration
 }
 
 func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool) *notifier {
 	n := &notifier{b: b, ui: ui, tray: tr, on: on, path: filepath.Join(dir, "alerts.json"), front: true, retry: time.Second,
-		due: map[string]*mygo.NotificationOptions{}, busy: map[string]bool{}}
+		due: map[string]*mygo.NotificationOptions{}, busy: map[string]bool{}, asks: map[string]int{}}
 	if data, err := os.ReadFile(n.path); err == nil {
 		_ = json.Unmarshal(data, &n.kept)
 	}
@@ -166,6 +182,57 @@ func (n *notifier) flush() {
 
 func (n *notifier) hideLocked(id string) { n.due[id] = nil }
 
+const (
+	ownKept       = time.Minute
+	accessMachine = "machine"
+)
+
+func (n *notifier) ask(machine string) (done func(request string)) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.asks[machine]++
+	return func(request string) {
+		n.mu.Lock()
+		n.asks[machine]--
+		if request != "" && !n.ownLocked(machine, request, "") {
+			n.kept.Own = append(n.kept.Own, ownRequest{Machine: machine, Request: request, At: time.Now().UnixNano()})
+		}
+		held := n.held
+		n.held = nil
+		n.saveLocked()
+		n.mu.Unlock()
+		for _, h := range held {
+			n.fromPush(h.machine, h.p)
+		}
+		n.sync()
+	}
+}
+
+func (n *notifier) ownLocked(machine, request, item string) bool {
+	i := slices.IndexFunc(n.kept.Own, func(o ownRequest) bool { return o.Machine == machine && o.Request == request })
+	if i < 0 || request == "" {
+		return false
+	}
+	if item != "" {
+		n.kept.Own[i].Item = item
+	}
+	return true
+}
+
+func (n *notifier) forgetOwnLocked(live map[string]liveItem, known, fresh map[string]bool) {
+	n.kept.Own = slices.DeleteFunc(n.kept.Own, func(o ownRequest) bool {
+		if !known[o.Machine] || !fresh[o.Machine] {
+			return !known[o.Machine]
+		}
+		for _, l := range live {
+			if l.machine == o.Machine && l.item.RequestID == o.Request {
+				return false
+			}
+		}
+		return o.Item != "" || time.Since(time.Unix(0, o.At)) > ownKept
+	})
+}
+
 func (n *notifier) inFront() bool { return n.front && n.seen }
 
 func noteID(machine, item string) string { return "tuios:" + machine + ":" + item }
@@ -222,6 +289,9 @@ func (n *notifier) sync() {
 		case !on || !known[a.Machine]:
 			n.dropLocked(id)
 		case !fresh[a.Machine]:
+			if on && !front && a.Seen && !a.Shown && !a.Answered && !n.kept.Quiet[a.Machine] {
+				n.showLocked(id, a, true)
+			}
 		case !open:
 			n.dropLocked(id)
 		case !sameRequest(a.Item, l.item, a.Cut):
@@ -242,12 +312,20 @@ func (n *notifier) sync() {
 			delete(n.kept.Quiet, machine)
 		}
 	}
+	n.forgetOwnLocked(live, known, fresh)
 	if !on {
 		return
 	}
 	waiting := map[string]int{}
 	for _, id := range slices.Sorted(maps.Keys(live)) {
 		l := live[id]
+		if n.ownLocked(l.machine, l.item.RequestID, l.item.ID) {
+			n.dropLocked(id)
+			continue
+		}
+		if n.asks[l.machine] > 0 && l.item.Access != nil && l.item.Access.Kind == accessMachine {
+			continue
+		}
 		a := n.kept.Alerts[id]
 		if a == nil {
 			if !n.seen {
@@ -374,6 +452,14 @@ func (n *notifier) fromPush(machine string, p pushPayload) {
 	}
 	if p.ContentFree {
 		n.kept.Quiet[machine] = true
+		if p.Type == "close" {
+			n.kept.Own = slices.DeleteFunc(n.kept.Own, func(o ownRequest) bool { return o.Machine == machine && o.Item == p.ID })
+		}
+		for _, o := range n.kept.Own {
+			if o.Machine == machine && o.Item != "" {
+				p.Count = max(0, p.Count-1)
+			}
+		}
 		for id, a := range n.kept.Alerts {
 			if a.Machine == machine && a.Count == 0 && a.Shown {
 				n.hideLocked(id)
@@ -403,6 +489,13 @@ func (n *notifier) fromPush(machine string, p pushPayload) {
 	if !phone.Alerts(&it) {
 		return
 	}
+	if n.asks[machine] > 0 && it.Kind == dc.AttentionAsk && it.Window == "" {
+		n.held = append(n.held, heldPush{machine, p})
+		return
+	}
+	if n.ownLocked(machine, it.RequestID, it.ID) {
+		return
+	}
 	it.Summary = cmp.Or(it.Summary, p.Question)
 	if p.PlanHead != "" {
 		it.Summary = p.PlanHead
@@ -420,6 +513,13 @@ func (n *notifier) fromPush(machine string, p pushPayload) {
 		next.Prompt = &pr
 	}
 	n.kept.Alerts[id] = next
+	if n.inFront() && n.ui.LooksAt(machine, it.Session, it.Window) {
+		next.Seen = true
+		if a != nil && a.Shown {
+			n.hideLocked(id)
+		}
+		return
+	}
 	n.showLocked(id, next, a != nil && a.Item.RequestID != "" && it.RequestID == "")
 }
 

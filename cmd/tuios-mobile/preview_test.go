@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -59,6 +60,10 @@ func (d *fakeDaemon) serve(c net.Conn) {
 				rows = append(rows, map[string]any{"port": p})
 			}
 			result["ports"] = rows
+		case "attach-presence":
+			result["human_nonce"] = "n"
+		case "request-access":
+			result["status"], result["request_id"] = "open", "r7"
 		case "port-connect":
 			d.asked = append(d.asked, req.Params.Port)
 			tcp, err = net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(req.Params.Port))
@@ -100,6 +105,22 @@ func TestThePhoneOpensOnlyListedPorts(t *testing.T) {
 	}
 	if len(d.asked) != 1 || d.asked[0] != port {
 		t.Errorf("the app asked the machine for %v", d.asked)
+	}
+}
+
+// TestTheAskNamesItsRequest: the notifier knows of the call before the machine
+// does, and gets the name of the request from the answer.
+func TestTheAskNamesItsRequest(t *testing.T) {
+	remote := dc.NewRemote(&fakeDaemon{}, "test")
+	defer remote.Close()
+	p := &previews{remote: func(string) (*dc.Remote, error) { return remote, nil }}
+	var got []string
+	p.asks = func(machine string) func(string) {
+		got = append(got, machine)
+		return func(request string) { got = append(got, request) }
+	}
+	if status, err := p.askAccess("devbox", "write"); err != nil || status != "open" || !slices.Equal(got, []string{"devbox", "r7"}) {
+		t.Fatalf("the call gave %q, %v and named %q", status, err, got)
 	}
 }
 

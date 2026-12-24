@@ -43,6 +43,34 @@ func TestWhatIsOnTheScreen(t *testing.T) {
 	}
 }
 
+// TestThePaneOnTheScreenIsQuiet: a held request of the pane that the person
+// looks at counts as seen, also under a dialog and under the sheet of another
+// request.
+func TestThePaneOnTheScreenIsQuiet(t *testing.T) {
+	held := func(id, window string) dc.AttentionItem {
+		it := askItem(id, window, dc.AttentionApproval)
+		it.RequestID, it.Summary = "r"+id, "approve Bash: ls"
+		return it
+	}
+	for _, kind := range []routeKind{routePane, routeTalk} {
+		r := safeApp(t, 390, 844, held("1", "w1"), held("2", "w2"))
+		r.a.Open(Route{Kind: kind, Machine: "devbox", Session: "web", Window: "w1", Harness: "claude-code"}, false)
+		r.screen(t, "the pane", map[string]bool{"1": true, "2": false})
+		r.a.offerAccess("devbox", appui.Grant{Missing: []string{"files"}})
+		r.screen(t, "a dialog over the pane", map[string]bool{"1": true, "2": false})
+		if !r.a.LooksAt("devbox", "web", "w1") || r.a.LooksAt("devbox", "web", "w2") || r.a.LooksAt("devbox", "", "") {
+			t.Fatal("the app does not know which pane is on the screen")
+		}
+		r.a.ask = nil
+		r.a.SetTab(TabSettings)
+		r.a.stack = nil
+		r.screen(t, "Settings", map[string]bool{"1": false, "2": false})
+		if r.a.LooksAt("devbox", "web", "w1") {
+			t.Fatal("a pane that is gone counts as on the screen")
+		}
+	}
+}
+
 // TestTheInboxBelowTheScreen: a request in a row below the screen is not seen.
 func TestTheInboxBelowTheScreen(t *testing.T) {
 	var items []dc.AttentionItem

@@ -35,6 +35,7 @@ type previews struct {
 	dir    string
 	win    func() *mygo.Window
 	redraw func()
+	asks   func(machine string) (done func(request string))
 
 	mu    sync.Mutex
 	key   []byte
@@ -63,7 +64,12 @@ func (p *previews) askAccess(machine, access string) (string, error) {
 		return "", err
 	}
 	var out struct {
-		Status string `json:"status"`
+		Status  string `json:"status"`
+		Request string `json:"request_id"`
+	}
+	if p.asks != nil {
+		done := p.asks(machine)
+		defer func() { done(out.Request) }()
 	}
 	err = r.CallHuman("request-access", map[string]any{"access": access}, &out)
 	return out.Status, err

@@ -292,6 +292,7 @@ type App struct {
 	litRows  map[string]bool
 	swipe    rowSwipe
 	litPanes map[string]bool
+	inView   map[string]bool
 
 	pair pairState
 	add  addState
@@ -326,7 +327,7 @@ func New(b Backend, h Hooks, s Settings) *App {
 	RegisterFonts()
 	a := &App{media: map[string]*promptMedia{}, B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
 		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
-		litRows: map[string]bool{}, litPanes: map[string]bool{}, prefixes: map[string]prefixSet{}, fitPane: map[string]bool{}, lookPanes: map[string]bool{},
+		litRows: map[string]bool{}, litPanes: map[string]bool{}, inView: map[string]bool{}, prefixes: map[string]prefixSet{}, fitPane: map[string]bool{}, lookPanes: map[string]bool{},
 		spaces: map[string]int{}, starts: map[string]*starts{}, sessionIDs: map[string]map[string]string{},
 		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, grown: 1, pending: make(chan func(), 64)}
@@ -559,6 +560,7 @@ func (a *App) View(c *ui.Context) {
 	a.noteHolds()
 	clear(a.litRows)
 	clear(a.litPanes)
+	clear(a.inView)
 	defer a.lookedAt()
 	if a.sheet != nil {
 		if r, ok := a.liveRow(*a.sheet); ok {

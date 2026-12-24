@@ -251,6 +251,7 @@ func (a *App) talkScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		r.Title = ag.Name
 	}
 	t.r = r
+	a.inView[r.key()] = true
 	a.followTalk(c, r, t, m, ag)
 	row := Row{Machine: r.Machine, Agent: ag, Item: it}
 	if ag != nil {

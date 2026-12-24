@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -279,6 +280,8 @@ func (a *App) openWanted(c *ui.Context) {
 	c.After(time.Second)
 }
 
+const viewMark = "\x01"
+
 func seenKey(machine, id string) string { return machine + "\x00" + id }
 
 func (a *App) lookedAt() {
@@ -297,14 +300,15 @@ func (a *App) lookedAt() {
 					on = true
 				}
 			}
-			if asksInPane(it) && a.sheet == nil && a.litPanes[Route{Machine: m.Name, Session: it.Session, Window: it.Window}.key()] {
-				on = true
-			}
-			if on && !covered {
+			on = on && !covered || it.Window != "" && a.inView[Route{Machine: m.Name, Session: it.Session, Window: it.Window}.key()]
+			if on {
 				k += "\x00on"
 			}
 			now = append(now, k)
 		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(a.inView)) {
+		now = append(now, viewMark+k)
 	}
 	a.judging = now
 	if old := a.judged.Load(); old != nil && slices.Equal(*old, now) {
@@ -330,6 +334,13 @@ func (a *App) OnScreen(machine, id string) (on, known bool) {
 		return true, true
 	}
 	return false, slices.Contains(*list, k)
+}
+
+// LooksAt reports whether a pane or the conversation of its agent is on the
+// screen, as the last frame drew it. It is safe on any goroutine.
+func (a *App) LooksAt(machine, session, window string) bool {
+	list := a.judged.Load()
+	return list != nil && window != "" && slices.Contains(*list, viewMark+Route{Machine: machine, Session: session, Window: window}.key())
 }
 
 func (a *App) litRow(c *ui.Context, el ui.Element, r Row) {

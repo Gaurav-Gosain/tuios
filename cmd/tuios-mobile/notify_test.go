@@ -29,6 +29,7 @@ type alertRig struct {
 	tray   map[string]mygo.NotificationOptions
 	loud   int
 	on     map[string]bool
+	looks  string
 	opened []phone.Row
 	kept   []string
 	dir    string
@@ -88,6 +89,12 @@ func (r *alertRig) OnScreen(_, id string) (on, known bool) {
 	defer r.mu.Unlock()
 	on, known = r.on[id]
 	return on, known
+}
+
+func (r *alertRig) LooksAt(_, _, window string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return window != "" && r.looks == window
 }
 
 func (r *alertRig) OpenAlert(row phone.Row) { r.opened = append(r.opened, row) }

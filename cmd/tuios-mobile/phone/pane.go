@@ -286,7 +286,7 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 		}
 		return ev.Kind == ui.InputScroll
 	})
-	a.litPanes[key] = true
+	a.litPanes[key], a.inView[key] = true, true
 	a.termGestures(c, box, r, p, ps)
 	clicked := box.Clicked()
 	_, _, dragged := box.DragEnded()
