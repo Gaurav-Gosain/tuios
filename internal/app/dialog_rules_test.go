@@ -163,7 +163,7 @@ func ruleCases() []ruleCase {
 		{name: "variables", kind: overlayKindEnvApproval, open: func(d *dialogKeysOS) {
 			d.handleDirEnv(session.DirEnvPayload{Ask: &session.DirEnvAsk{Path: "/work/.tuios-env", Hash: "h1", Content: "FOO=1\n", Approved: true}})
 		}, send: func(d *dialogKeysOS) { d.envApproval.busy = true }},
-		{name: "integration", kind: overlayKindIntegrationAsk, open: func(d *dialogKeysOS) {
+		{name: "integration", person: true, kind: overlayKindIntegrationAsk, open: func(d *dialogKeysOS) {
 			d.integrationAsk = integrationAsk{open: true, verb: agentInstall, st: integration.Status{Name: "Claude Code"}, paths: []string{"~/.claude/settings.json"}, selected: integrationRowLater}
 		}},
 		{name: "simple controls", person: true, kind: overlayKindSimpleAsk, open: func(d *dialogKeysOS) {
@@ -820,26 +820,35 @@ func TestAPasteIsNotTheKeyThatOpened(t *testing.T) {
 	}
 }
 
-// TestAMessageOnTheDockOpensNothingForThePerson: a key or a click on a message
-// opens what the newest message is about, and the person did not choose that
-// question. It waits.
-func TestAMessageOnTheDockOpensNothingForThePerson(t *testing.T) {
-	for _, by := range []string{"key", "click"} {
-		d := newDialogKeysOS(t)
-		d.Notifications = []Notification{{ID: "n", Message: "A new version is ready.", Target: &NotifTarget{DaemonUpgrade: true}}}
-		d.upgradeOffer.kind, d.upgradeOffer.to = offerUpgrade, "v2.0.0"
-		if by == "key" {
-			d.DialogTakesKey("j", false)
-			d.JumpToNotification()
-			d.DialogKeyDone("j")
-		} else {
-			d.notifHit.Drawn = d.Notifications[0]
-			d.DialogTakesClick(0, 0)
-			d.clickVisibleNotification()
-			d.DialogClickDone()
-		}
-		if !d.UpgradeOfferOpen() || !d.dialogWaits() {
-			t.Errorf("by %s: the offer is open: %v, and waits: %v", by, d.UpgradeOfferOpen(), d.dialogWaits())
+// TestTheKeyForTheNewestMessageOpensNoAnswer: Ctrl+B j opens what the newest
+// message is about, which can change before the key arrives, so the question
+// waits. A click opens the message that the person sees, so the question takes
+// a key at once.
+func TestTheKeyForTheNewestMessageOpensNoAnswer(t *testing.T) {
+	for _, target := range []NotifTarget{{DaemonUpgrade: true}, {AgentInstall: "claude-code"}} {
+		for _, by := range []string{"key", "click"} {
+			d := newDialogKeysOS(t)
+			d.Notifications = []Notification{{ID: "n", Message: "A new version is ready.", Target: &target}}
+			d.upgradeOffer.kind, d.upgradeOffer.to = offerUpgrade, "v2.0.0"
+			if target.AgentInstall != "" {
+				d.agentsPage.overview = &integration.Overview{Harnesses: []integration.Status{{Harness: "claude-code", Name: "Claude Code", ConfigDirExists: true}}}
+			}
+			if by == "key" {
+				d.DialogTakesKey("j", false)
+				d.JumpToNotification()
+				d.DialogKeyDone("j")
+			} else {
+				d.notifHit.Drawn = d.Notifications[0]
+				d.DialogTakesClick(0, 0)
+				d.clickVisibleNotification()
+				d.DialogClickDone()
+			}
+			if d.dialogNow().kind == "" {
+				t.Fatalf("%+v by %s: no question", target, by)
+			}
+			if d.dialogWaits() != (by == "key") {
+				t.Errorf("%+v by %s: the question waits: %v", target, by, d.dialogWaits())
+			}
 		}
 	}
 }

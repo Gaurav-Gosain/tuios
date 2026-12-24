@@ -37,13 +37,13 @@ func (m *OS) JumpToNotification() bool {
 		return false
 	}
 	m.Notifications = append(m.Notifications[:i], m.Notifications[i+1:]...)
+	m.noteDialog()
 	m.jumpToNotifTarget(target)
+	m.noteDialog()
 	return true
 }
 
 func (m *OS) jumpToNotifTarget(t NotifTarget) {
-	m.noteDialog()
-	defer m.noteDialog()
 	if t.ClipboardAsk != 0 {
 		m.allowClipboardAsk(t.ClipboardAsk, t.ClipboardVersion)
 		return

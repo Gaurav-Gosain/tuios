@@ -246,7 +246,7 @@ func (m *OS) noteOwnDialog() {
 
 func personOpens(id dialogID) bool {
 	switch id.kind {
-	case overlayKindWorktreeUnlock, dialogKindSessionClose, dialogKindQuit, dialogKindFile, dialogKindRename, dialogKindWorktree, overlayKindSimpleAsk:
+	case overlayKindWorktreeUnlock, dialogKindSessionClose, dialogKindQuit, dialogKindFile, dialogKindRename, dialogKindWorktree, overlayKindIntegrationAsk, overlayKindSimpleAsk:
 		return true
 	case overlayKindRestart:
 		return id.step == int(restartReading) || id.step == int(restartConfirm)
@@ -303,7 +303,7 @@ func (m *OS) DialogHolds() bool {
 //   - A dialog that the last key or click of the person opened takes each other
 //     key at once. Only that same key waits. A dialog that was open behind
 //     another one, that needed a reply first and got a key before it, or that a
-//     script or a message on the dock opened, waits.
+//     script or the key for the newest message opened, waits.
 //   - A key that repeats does not answer and does not close.
 //   - A dialog whose answer is on its way takes no key. When no reply comes for
 //     a long time, Escape closes it.
