@@ -112,6 +112,7 @@ type Client struct {
 	conn  transport.Conn
 	caps  uint64
 	ctl   *session.Control
+	rest  bool
 	up    chan struct{}
 	token []byte
 	sid   session.SessionID
@@ -299,6 +300,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	c.mu.Lock()
 	old := c.conn
 	c.conn, c.ctl, c.token, c.sid, c.caps, c.node = conn, ctl, cs.ResumeToken, cs.ID, cs.Caps, cs.Node
+	setRest(ctl, c.rest)
 	select {
 	case <-c.up:
 	default:
@@ -421,6 +423,23 @@ func (c *Client) Down() time.Duration {
 		return 0
 	}
 	return time.Since(c.lostAt)
+}
+
+// Rest makes the pings slow while nobody looks at the program. A lost server
+// shows after two beats of session.HeartbeatInterval then.
+func (c *Client) Rest(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rest = on
+	if c.ctl != nil {
+		setRest(c.ctl, on)
+	}
+}
+
+func setRest(ctl any, on bool) {
+	if r, ok := ctl.(interface{ Rest(on bool) }); ok {
+		r.Rest(on)
+	}
 }
 
 // Reconnect drops the connection now, so the client connects again and

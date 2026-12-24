@@ -236,6 +236,7 @@ type TRPLink struct {
 	hostLink
 	cur  atomic.Pointer[trpclient.Client]
 	kick chan struct{}
+	rest atomic.Bool
 }
 
 func newTRPLink(cfg TRPConfig, r *trpWays) (*TRPLink, error) {
@@ -252,6 +253,7 @@ func newTRPLink(cfg TRPConfig, r *trpWays) (*TRPLink, error) {
 			}
 			t.cur.Store(c)
 			go r.better(c, t.kick, logf)
+			c.Rest(t.rest.Load())
 			return c.Link(), nil
 		},
 		ClientVersion: cfg.ClientVersion,
@@ -302,6 +304,14 @@ func (t *TRPLink) Retry() {
 	default:
 	}
 	t.mgr.Retry(linkHostName)
+}
+
+// Rest makes the pings of the link slow while nobody looks at the app.
+func (t *TRPLink) Rest(on bool) {
+	t.rest.Store(on)
+	if c := t.cur.Load(); c != nil {
+		c.Rest(on)
+	}
 }
 
 // Close ends the link and its streams.

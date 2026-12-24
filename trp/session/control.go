@@ -48,6 +48,8 @@ type Control struct {
 	lastRecv time.Time
 	pingSeq  uint64
 	rtt      time.Duration
+	rest     bool
+	turned   chan struct{}
 }
 
 // NewControl takes over a session's control stream. interval 0 means
@@ -56,7 +58,7 @@ func NewControl(st transport.Stream, r *frame.Reader, w *frame.Writer, interval 
 	if interval <= 0 {
 		interval = HeartbeatInterval
 	}
-	c := &Control{st: st, r: r, w: w, interval: interval, in: make(chan Frame, 64), done: make(chan struct{}), lastRecv: time.Now()}
+	c := &Control{st: st, r: r, w: w, interval: interval, in: make(chan Frame, 64), done: make(chan struct{}), turned: make(chan struct{}, 1), lastRecv: time.Now()}
 	go c.readLoop()
 	go c.beat()
 	return c
@@ -116,6 +118,34 @@ func (c *Control) RTT() time.Duration {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.rtt
+}
+
+// Rest makes the pings slow for a program that nobody looks at. A session at
+// rest pings each HeartbeatInterval at most, and only when the peer sent
+// nothing in that time. When the rest ends, it pings at once and gives the peer
+// the usual time to answer.
+func (c *Control) Rest(on bool) {
+	c.mu.Lock()
+	turn := c.rest != on
+	if c.rest = on; turn && !on {
+		c.lastRecv = time.Now()
+	}
+	c.mu.Unlock()
+	if turn {
+		select {
+		case c.turned <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (c *Control) pace() (interval time.Duration, rest bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.rest {
+		return max(c.interval, HeartbeatInterval), true
+	}
+	return c.interval, false
 }
 
 // Close ends the control stream.
@@ -185,13 +215,21 @@ func (c *Control) beat() {
 		case <-c.done:
 			return
 		case <-t.C:
+		case <-c.turned:
+			every, _ := c.pace()
+			t.Reset(every)
 		}
+		every, rest := c.pace()
 		c.mu.Lock()
 		silent := time.Since(c.lastRecv)
+		if rest && silent < every {
+			c.mu.Unlock()
+			continue
+		}
 		c.pingSeq++
 		p := Ping{Seq: c.pingSeq, Time: uint64(time.Now().UnixNano())}
 		c.mu.Unlock()
-		if silent > time.Duration(HeartbeatMisses)*c.interval {
+		if silent > time.Duration(HeartbeatMisses)*every {
 			c.stop(ErrPeerSilent)
 			return
 		}

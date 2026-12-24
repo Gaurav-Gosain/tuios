@@ -1409,6 +1409,9 @@ func (c *conn) follow(ctx context.Context, o *opened) (next *opened) {
 		if q := c.b.isQuiet(); q != quiet {
 			quiet = q
 			o.model.Narrow(q)
+			if l, ok := t.(interface{ Rest(on bool) }); ok {
+				l.Rest(q)
+			}
 			check.Reset(pick(q, quietCheck, followCheck))
 		}
 		var ssh <-chan *opened
