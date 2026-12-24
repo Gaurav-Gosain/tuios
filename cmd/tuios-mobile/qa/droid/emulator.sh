@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # emulator.sh phone|tablet: makes a new Android emulator, starts it without a
 # window and waits until it is ready. For a Linux runner with KVM and the
-# Android SDK in ANDROID_HOME. The tablet lies on its long side, 1280 by 853 dp.
+# Android SDK in ANDROID_HOME. The tablet lies on its long side, 1280 by 853 dp, and is dark. The
+# phone is light.
 set -euo pipefail
 
 kind=${1:?give phone or tablet}
 api=${QA_API:-35}
 case $kind in
-phone) width=1080 height=2340 density=420 ;;
-tablet) width=1920 height=1280 density=240 ;;
+phone) width=1080 height=2340 density=420 profile=pixel_7 night=no ;;
+tablet) width=1920 height=1280 density=240 profile=pixel_tablet night=yes ;;
 *) echo "phone or tablet, not $kind" >&2; exit 2 ;;
 esac
 
@@ -34,7 +35,7 @@ for try in 1 2 3; do
 	sleep 10
 done
 
-echo no | "$tools/avdmanager" create avd --force -n walk -k "$image" -d pixel_7
+echo no | "$tools/avdmanager" create avd --force -n walk -k "$image" -d "$profile"
 config=$ANDROID_AVD_HOME/walk.avd/config.ini
 grep -vE '^(hw\.lcd\.|hw\.keyboard|hw\.ramSize|hw\.cpu\.ncore|hw\.initialOrientation|skin\.|showDeviceFrame|disk\.dataPartition)' "$config" >"$config.new"
 cat >>"$config.new" <<EOF
@@ -71,6 +72,7 @@ adb shell svc power stayon true
 adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 0
+adb shell cmd uimode night $night
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
 echo "$kind: Android $(adb shell getprop ro.build.version.release | tr -d '\r'), $(adb shell wm size | tr -d '\r'), $(adb shell wm density | tr -d '\r'), ready after $SECONDS s"

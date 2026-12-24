@@ -37,6 +37,7 @@ type Device struct {
 	log   string
 	width int
 	high  int
+	asked int
 }
 
 // Rect is a place on the screen, in pixels.
@@ -236,6 +237,10 @@ func (d *Device) look(within time.Duration, ok func(Node) bool) (Node, []Node, e
 	var err error
 	for end := time.Now().Add(within); ; time.Sleep(150 * time.Millisecond) {
 		if nodes, err = d.Screen(); err == nil {
+			if d.permit(nodes) {
+				end = end.Add(2 * time.Second)
+				continue
+			}
 			if i := slices.IndexFunc(nodes, ok); i >= 0 {
 				return nodes[i], nodes, nil
 			}
@@ -245,6 +250,24 @@ func (d *Device) look(within time.Duration, ok func(Node) bool) (Node, []Node, e
 			return Node{}, nodes, err
 		}
 	}
+}
+
+// permit answers a question of Android about a right with yes, after a picture
+// of it. It reports whether there was one.
+func (d *Device) permit(nodes []Node) bool {
+	i := slices.IndexFunc(nodes, func(n Node) bool {
+		return strings.Contains(n.Package, "permissioncontroller") && n.Press && (n.is("While using the app") || n.is("Allow"))
+	})
+	if i < 0 {
+		return false
+	}
+	d.asked++
+	if err := d.shot(fmt.Sprintf("android-asks-%d", d.asked)); err != nil {
+		d.t.Logf("picture: %v", err)
+	}
+	d.TapNode(nodes[i])
+	time.Sleep(700 * time.Millisecond)
+	return true
 }
 
 // Has reports whether text comes on the screen in time.
@@ -369,10 +392,14 @@ func (d *Device) shot(name string) error {
 }
 
 // Record films the screen until the returned function ends it and saves the
-// clip as name.mp4. The device ends a clip after three minutes itself.
-func (d *Device) Record(name string) func() {
+// clip as name.mp4, small with half the pixels. The device ends a clip after three minutes itself.
+func (d *Device) Record(name string, small bool) func() {
 	const file = "/sdcard/walk.mp4"
-	cmd := exec.Command("adb", "shell", "screenrecord", "--bit-rate", "12000000", file)
+	args := []string{"shell", "screenrecord", "--bit-rate", "16000000", file}
+	if small {
+		args = []string{"shell", "screenrecord", "--bit-rate", "4000000", "--size", fmt.Sprintf("%dx%d", d.width/2&^1, d.high/2&^1), file}
+	}
+	cmd := exec.Command("adb", args...)
 	if err := cmd.Start(); err != nil {
 		d.t.Logf("clip %s: %v", name, err)
 		return func() {}
@@ -386,6 +413,115 @@ func (d *Device) Record(name string) func() {
 		}
 		_, _ = d.try("shell", "rm", "-f", file)
 	}
+}
+
+// Turn rotates the device by quarters of a turn from how it lies by itself.
+func (d *Device) Turn(quarters int) {
+	d.t.Helper()
+	d.shell("settings", "put", "system", "accelerometer_rotation", "0")
+	d.shell("settings", "put", "system", "user_rotation", strconv.Itoa(quarters))
+	time.Sleep(1500 * time.Millisecond)
+	d.size()
+}
+
+var touchDevice = regexp.MustCompile(`(?s)add device \d+: (/dev/input/event\d+)\n\s+name:\s+"([^"]*)"(.*?)(?:$|\n\s+input props)`)
+
+// Pinch moves two fingers on a line through the point, from a distance of from
+// pixels to one of to pixels. It writes to the touch screen itself, as the
+// tools of Android have one finger only, and needs a device that lies as it
+// does by itself.
+func (d *Device) Pinch(x, y, from, to int) {
+	d.t.Helper()
+	_, _ = d.try("root")
+	d.adb("wait-for-device")
+	name, most := "", [2]int{}
+	for _, m := range touchDevice.FindAllStringSubmatch(d.shell("getevent", "-lp"), -1) {
+		ax, ay := axis.FindStringSubmatch(m[3]), axisY.FindStringSubmatch(m[3])
+		if ax == nil || ay == nil || name != "" && !strings.HasSuffix(m[2], "_1") {
+			continue
+		}
+		name = m[1]
+		most[0], _ = strconv.Atoi(ax[1])
+		most[1], _ = strconv.Atoi(ay[1])
+	}
+	if name == "" {
+		d.t.Fatal("the device has no touch screen for two fingers")
+	}
+	var script strings.Builder
+	send := func(kind, code, value int) { fmt.Fprintf(&script, "sendevent %s %d %d %d\n", name, kind, code, value) }
+	const moves = 14
+	for i := range moves + 1 {
+		half := (from + (to-from)*i/moves) / 2
+		for finger, side := range []int{-1, 1} {
+			send(3, 47, finger)
+			if i == 0 {
+				send(3, 57, 100+finger)
+				send(3, 58, 512)
+			}
+			send(3, 53, (x+side*half)*most[0]/d.width)
+			send(3, 54, y*most[1]/d.high)
+		}
+		if i == 0 {
+			send(1, 330, 1)
+		}
+		send(0, 0, 0)
+	}
+	for finger := range 2 {
+		send(3, 47, finger)
+		send(3, 57, -1)
+	}
+	send(1, 330, 0)
+	send(0, 0, 0)
+	cmd := exec.Command("adb", "shell", "sh")
+	cmd.Stdin = strings.NewReader(script.String())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		d.t.Fatalf("pinch: %v\n%s", err, out)
+	}
+}
+
+var (
+	axis  = regexp.MustCompile(`ABS_MT_POSITION_X.*?max (\d+)`)
+	axisY = regexp.MustCompile(`ABS_MT_POSITION_Y.*?max (\d+)`)
+)
+
+// The parts of inputType in EditorInfo that a terminal must not have, and the
+// one that it needs.
+const (
+	inputCapitals      = 0x7000
+	inputCorrects      = 0x8000
+	inputCompletes     = 0x10000
+	inputNoSuggestions = 0x80000
+)
+
+var inputKind = regexp.MustCompile(`inputType=0x([0-9a-f]+)`)
+
+// EditorKind returns the inputType that the keyboard got from the text box in
+// use.
+func (d *Device) EditorKind() (int64, bool) {
+	d.t.Helper()
+	found := inputKind.FindStringSubmatch(d.shell("dumpsys", "input_method"))
+	if found == nil {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(found[1], 16, 64)
+	return n, err == nil
+}
+
+// editorFaults says what the keyboard may do with text that a terminal gets.
+func editorFaults(kind int64) []string {
+	var out []string
+	for _, f := range []struct {
+		part  int64
+		words string
+	}{{inputCapitals, "starts words with a capital"}, {inputCorrects, "corrects words"}, {inputCompletes, "completes words"}} {
+		if kind&f.part != 0 {
+			out = append(out, f.words)
+		}
+	}
+	if kind != 0 && kind&inputNoSuggestions == 0 {
+		out = append(out, "suggests words")
+	}
+	return out
 }
 
 // Log returns what the device wrote to its log since the app was installed.

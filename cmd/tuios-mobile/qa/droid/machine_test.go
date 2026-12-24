@@ -2,12 +2,19 @@ package droid
 
 import (
 	"bufio"
+	"cmp"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 const pairID = "walktest1"
@@ -19,6 +26,9 @@ type machine struct {
 	bin string
 	dir string
 	env []string
+
+	port   string
+	unplug func()
 }
 
 func startMachine(t testing.TB) *machine {
@@ -37,19 +47,45 @@ func startMachine(t testing.TB) *machine {
 			m.env = append(m.env, kv)
 		}
 	}
-	m.env = append(m.env, "SHELL=/bin/sh", "XDG_RUNTIME_DIR="+run, "HOME="+m.dir)
+	agents := filepath.Join(m.dir, "agents")
+	m.write("agents/claude", standInAgent)
+	if err := os.Chmod(filepath.Join(agents, "claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m.env = append(m.env, "SHELL=/bin/sh", "PS1=$ ", "XDG_RUNTIME_DIR="+run, "HOME="+m.dir, "PATH="+agents+string(os.PathListSeparator)+os.Getenv("PATH"))
 	for _, name := range []string{"config", "state", "cache", "data"} {
 		m.env = append(m.env, "XDG_"+strings.ToUpper(name)+"_HOME="+filepath.Join(m.dir, name))
 	}
 	if err := os.MkdirAll(filepath.Join(m.dir, "config", "tuios"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	config := "[hosts.phone]\npair = \"" + pairID + "\"\nallow = [\"list\", \"mail\", \"open\", \"write\", \"respond\"]\n"
+	config := `[agents.approvals]
+enabled = ["claude-code"]
+hold_seconds = 600
+
+[hosts.phone]
+pair = "` + pairID + `"
+allow = ["list", "mail", "open", "preview", "write", "respond", "files", "transcripts"]
+files_roots = ["` + m.dir + `"]
+`
 	if err := os.WriteFile(filepath.Join(m.dir, "config", "tuios", "config.toml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = m.command("kill-server").Run() })
-	m.run("new", "-d", "web")
+	m.write("shop/main.go", "package main\n\nfunc main() {\n\tprintln(\"hello\")\n}\n")
+	kinds(m, "shop/kinds")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "main.go"}} {
+		git := exec.Command("git", args...)
+		git.Dir = filepath.Join(m.dir, "shop")
+		if out, err := git.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", args[0], err, out)
+		}
+	}
+	project := m.command("new", "-d", "shop")
+	project.Dir = filepath.Join(m.dir, "shop")
+	if out, err := project.CombinedOutput(); err != nil {
+		t.Fatalf("tuios new: %v\n%s", err, out)
+	}
 	return m
 }
 
@@ -88,14 +124,15 @@ func (m *machine) trust(key string) {
 	}
 }
 
-// listen starts the SSH server and returns its port.
+// listen starts the SSH server and returns its port. After unplug it starts
+// again on the same port.
 func (m *machine) listen() string {
 	m.t.Helper()
 	bin := os.Getenv("TUIOS_DEVHOST")
 	if bin == "" {
 		bin = m.build("../..", "./devhost")
 	}
-	host := exec.Command(bin, "-dir", m.dir, "-listen", "127.0.0.1:0", "-tuios", m.bin, "-device", "phone", "-pair", pairID)
+	host := exec.Command(bin, "-dir", m.dir, "-listen", "127.0.0.1:"+cmp.Or(m.port, "0"), "-tuios", m.bin, "-device", "phone", "-pair", pairID)
 	host.Env = m.env
 	out, err := host.StderrPipe()
 	if err != nil {
@@ -104,10 +141,11 @@ func (m *machine) listen() string {
 	if err := host.Start(); err != nil {
 		m.t.Fatal(err)
 	}
-	m.t.Cleanup(func() {
+	m.unplug = sync.OnceFunc(func() {
 		_ = host.Process.Kill()
 		_ = host.Wait()
 	})
+	m.t.Cleanup(m.unplug)
 	lines := bufio.NewScanner(out)
 	for lines.Scan() {
 		if found := regexp.MustCompile(`listening on \S+:(\d+),`).FindStringSubmatch(lines.Text()); found != nil {
@@ -115,9 +153,135 @@ func (m *machine) listen() string {
 				for lines.Scan() {
 				}
 			}()
-			return found[1]
+			m.port = found[1]
+			return m.port
 		}
 	}
 	m.t.Fatal("the SSH server does not start")
 	return ""
+}
+
+// standInAgent is a program that looks like an agent: it repeats what it reads.
+const standInAgent = `#!/bin/sh
+if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
+bar=$(printf '%40s' '' | sed 's/ /─/g')
+box() { printf '%s\n❯ \n%s\n' "$bar" "$bar"; }
+echo "agent in $(pwd)"
+box
+while read -r line; do echo "got $line"; box; done
+`
+
+const agentWords = "Answer %d. The **retry** stops after `3` tries.\n\n```go\nfor i := range 3 {\n\ttry(i)\n}\n```\n\n- one\n- two"
+
+func (m *machine) write(name, text string) {
+	m.t.Helper()
+	file := filepath.Join(m.dir, name)
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		m.t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+type pane struct {
+	ID   string `json:"window_id"`
+	Name string `json:"display_name"`
+}
+
+func (m *machine) panes() []pane {
+	m.t.Helper()
+	var got struct{ Windows []pane }
+	if err := json.Unmarshal([]byte(m.run("list-windows", "-s", "shop", "--json")), &got); err != nil {
+		m.t.Fatal(err)
+	}
+	return got.Windows
+}
+
+func (m *machine) has(name string) bool { return m.id(name) != "" }
+
+func (m *machine) id(name string) string {
+	m.t.Helper()
+	all := m.panes()
+	if i := slices.IndexFunc(all, func(p pane) bool { return p.Name == name }); i >= 0 {
+		return all[i].ID
+	}
+	return ""
+}
+
+// open adds a pane that runs a command, or a shell without one.
+func (m *machine) open(name string, command ...string) {
+	m.t.Helper()
+	args := []string{"new-window", "-s", "shop", "--no-focus", name}
+	if len(command) > 0 {
+		args = append(append(args, "--"), command...)
+	}
+	m.run(args...)
+}
+
+func (m *machine) screen(name string) string {
+	out, _ := m.command("capture-pane", "-s", "shop", "-w", name).CombinedOutput()
+	return string(out)
+}
+
+func (m *machine) agent(name, state, kind, words string) {
+	m.t.Helper()
+	args := []string{"set-agent-state", state, "-s", "shop", "-w", name, "--harness", "claude-code", "-m", words}
+	if kind != "" {
+		args = append(args, "--kind", kind)
+	}
+	m.run(args...)
+}
+
+// asks runs an agent whose hook asks to run a command. The answer goes to the
+// file answer-NAME.json.
+func (m *machine) asks(name, command string) {
+	m.t.Helper()
+	question, err := json.Marshal(map[string]any{"hook_event_name": "PermissionRequest", "session_id": name, "cwd": "/tmp", "tool_name": "Bash", "tool_input": map[string]any{"command": command}})
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	m.write("ask-"+name+".json", string(question))
+	m.write("ask.sh", "cd '"+m.dir+"' && TUIOS_AGENT=claude-code '"+m.bin+"' agent-hook claude-code <ask-$1.json >answer-$1.tmp 2>&1\nmv answer-$1.tmp answer-$1.json\nsleep 900\n")
+	m.open(name, "sh", filepath.Join(m.dir, "ask.sh"), name)
+}
+
+func (m *machine) answer(name string, within time.Duration) string {
+	for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if out, err := os.ReadFile(filepath.Join(m.dir, "answer-"+name+".json")); err == nil {
+			return string(out)
+		}
+	}
+	return ""
+}
+
+// talks gives a pane the conversation of an agent.
+func (m *machine) talks(name string, turns int) {
+	m.t.Helper()
+	var file strings.Builder
+	add := func(role string, content ...map[string]any) {
+		line, err := json.Marshal(map[string]any{"type": role, "message": map[string]any{"role": role, "content": content}, "uuid": rand.Text(), "timestamp": time.Now().UTC().Format(time.RFC3339)})
+		if err != nil {
+			m.t.Fatal(err)
+		}
+		file.Write(append(line, '\n'))
+	}
+	text := func(s string) map[string]any { return map[string]any{"type": "text", "text": s} }
+	for i := range turns {
+		id := fmt.Sprintf("tool%d", i)
+		add("user", text(fmt.Sprintf("Question %d: why does the retry fail?", i+1)))
+		add("assistant", text(fmt.Sprintf(agentWords, i+1)), map[string]any{"type": "tool_use", "id": id, "name": "Bash", "input": map[string]any{"command": "go test ./..."}})
+		add("user", map[string]any{"type": "tool_result", "tool_use_id": id, "content": "ok"})
+	}
+	const folder = ".claude/projects/shop/"
+	m.write(folder+name+".jsonl", file.String())
+	payload, err := json.Marshal(map[string]any{"hook_event_name": "SessionStart", "session_id": name, "transcript_path": filepath.Join(m.dir, folder+name+".jsonl"), "source": "startup"})
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	hook := m.command("agent-hook", "claude-code", "--session", "shop", "--window", m.id(name))
+	hook.Stdin = strings.NewReader(string(payload))
+	if out, err := hook.CombinedOutput(); err != nil {
+		m.t.Fatalf("agent-hook: %v\n%s", err, out)
+	}
 }

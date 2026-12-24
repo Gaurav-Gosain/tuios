@@ -26,3 +26,29 @@ func TestFindsCrashes(t *testing.T) {
 		t.Fatalf("found %q", got)
 	}
 }
+
+func TestJudgesTheKeyboard(t *testing.T) {
+	const text, multiLine, capSentences, corrects = 0x1, 0x20000, 0x4000, 0x8000
+	for kind, want := range map[int64]int{
+		0:                                        0,
+		text | multiLine | inputNoSuggestions:    0,
+		text:                                     1,
+		text | capSentences | corrects:           3,
+		text | capSentences | inputNoSuggestions: 1,
+	} {
+		if got := editorFaults(kind); len(got) != want {
+			t.Errorf("inputType 0x%x: %q", kind, got)
+		}
+	}
+}
+
+func TestFindsTheTouchScreen(t *testing.T) {
+	const list = "add device 1: /dev/input/event3\n  name:     \"virtio_input_multi_touch_1\"\n  events:\n    ABS (0003): ABS_MT_SLOT           : value 0, min 0, max 9, fuzz 0\n                ABS_MT_POSITION_X     : value 0, min 0, max 32767, fuzz 0\n                ABS_MT_POSITION_Y     : value 0, min 0, max 32766, fuzz 0\n  input props:\n    INPUT_PROP_DIRECT\n"
+	m := touchDevice.FindStringSubmatch(list)
+	if m == nil || m[1] != "/dev/input/event3" {
+		t.Fatalf("found %q", m)
+	}
+	if x, y := axis.FindStringSubmatch(m[3]), axisY.FindStringSubmatch(m[3]); x == nil || y == nil || x[1] != "32767" || y[1] != "32766" {
+		t.Fatalf("the axes are %q and %q", x, y)
+	}
+}
