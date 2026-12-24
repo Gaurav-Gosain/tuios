@@ -37,6 +37,8 @@ const (
 
 	maxHistoryDim   = hostedPaneMaxDim
 	maxHistoryCells = 1 << 20
+
+	scrollbackSaveSlack = time.Second
 )
 
 var historySessionBytes int64 = 16 << 20
@@ -196,7 +198,8 @@ func (s *Session) saveHistory(state *SessionState, force bool) {
 			if pty.consumedSeq() == mark.seq {
 				continue
 			}
-			if !force && now.Sub(mark.at) < scrollbackSaveInterval {
+			if !force && now.Sub(mark.at) < scrollbackSaveInterval-scrollbackSaveSlack {
+				s.saveStale.Set()
 				continue
 			}
 		}

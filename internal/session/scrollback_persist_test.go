@@ -339,6 +339,41 @@ func TestHistorySaveIsThrottledAndSkipsIdlePanes(t *testing.T) {
 	}
 }
 
+// TestHistoryHeldBackIsSavedLater prints in a pane that was saved a moment ago
+// and then leaves it idle. The save that comes too early for the pane must
+// leave a later one due. Without it the output reaches the disk only with the
+// pane's next output, and a crash before that loses it, however old it is.
+func TestHistoryHeldBackIsSavedLater(t *testing.T) {
+	defer useResurrectionDir(t.TempDir())()
+	s, state := historyTestSession(t, "idle", ResolveHistoryPolicy(nil, 0, 0), map[string]string{"win": "one\r\n"})
+	s.saveStale.init()
+	path := testHistoryPath("idle", "win")
+	s.saveHistory(state, false)
+	first, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+
+	writePane(s.ptys["pty-win"], "two\r\n")
+	s.saveStale.Take()
+	s.saveHistory(state, false)
+	if !s.saveStale.Take() {
+		t.Fatal("no later save is due for the output that was held back")
+	}
+
+	m, _ := s.history.mark("win")
+	m.at = time.Now().Add(-scrollbackSaveInterval + 100*time.Millisecond)
+	s.history.setMark("win", m)
+	s.saveHistory(state, false)
+	if now, _ := os.ReadFile(path); bytes.Equal(now, first) {
+		t.Fatal("a save a moment before the interval ended held the output back for one more interval")
+	}
+	s.saveHistory(state, false)
+	if s.saveStale.Up() {
+		t.Error("a later save is due for a pane with nothing new")
+	}
+}
+
 func TestHistoryPaneAndSessionByteBounds(t *testing.T) {
 	defer useResurrectionDir(t.TempDir())()
 	big := manyLines("row", 4000)
