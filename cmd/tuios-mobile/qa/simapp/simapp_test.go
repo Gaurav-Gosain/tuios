@@ -370,9 +370,9 @@ func TestTuiosReachesAMachine(t *testing.T) {
 	a.Shot(device + "-more")
 	a.Press("Search all actions")
 	a.See("Open files", 10*time.Second)
-	a.Fill("Search", "race")
+	a.Fill("Search", "kanban")
 	a.Gone("Open files", 10*time.Second)
-	a.See("Compare agents", 10*time.Second)
+	a.See("Open the board", 10*time.Second)
 	a.Shot(device + "-search")
 }
 
@@ -489,7 +489,7 @@ func TestTuiosAnswersARequest(t *testing.T) {
 
 // TestTuiosShowsWorkOutsideTheApp: when the person leaves the app while an agent
 // works, iOS shows a Live Activity. It says when the agent ends, and a touch on
-// it opens the agent.
+// it opens the agent, from the Dynamic Island and from the Lock Screen.
 func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	device := pictures()
 	a := Start(t)
@@ -499,24 +499,63 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	a.Look("dark", "large")
 	a.See("Connect a machine", time.Minute)
 	m := startMachine(t, paired)
-	m.run("new-window", "-s", "web", "--no-focus", "billing-split", "--", "cat")
+	m.run("new-window", "-s", "web", "--no-focus", "billing-split", "--", "sh", "-c", "while sleep 2; do echo at work; done")
 	m.prompt("billing-split", "Move the payments out of the billing package.")
+	robot := a.Robot()
 	connect(a, m)
-	row := a.Find("a row of billing-split", time.Minute, func(n Node) bool {
-		return strings.HasPrefix(n.Label, "billing-split, ") && slices.Contains(n.Actions, "press")
-	})
+	row := a.Find("a row of billing-split", time.Minute, func(n Node) bool { return strings.HasPrefix(n.Label, "billing-split, ") && pressable(n) })
 	a.Press(row.Label)
 	a.See("Move the payments out", 20*time.Second)
-	a.Leave()
-	m.until("the Live Activity starts", func() bool { return strings.Contains(a.Log(), "live card: on") })
-	a.Shot(device + "-live-works")
-	m.finish("billing-split", "All 42 tests pass.")
-	time.Sleep(5 * time.Second)
-	a.Shot(device + "-live-ended")
-	a.Open("tuios://live")
-	a.See("All 42 tests pass.", 30*time.Second)
-	if strings.Contains(a.Log(), "live card: NotAllowed") {
-		t.Fatal("the Live Activity did not start")
+	if !robot {
+		a.Leave()
+	} else {
+		a.System("home", "")
 	}
-	a.Shot(device + "-live-opens")
+	says := func(mood string) {
+		m.until("the Live Activity says "+mood, func() bool {
+			_, after, _ := strings.Cut(a.Log(), "live card: away true")
+			return strings.Contains(after, "live card: "+mood)
+		})
+	}
+	says("works")
+	time.Sleep(2 * time.Second)
+	a.Snap(device + "-live-works")
+	m.finish("billing-split", "All 42 tests pass.")
+	says("ended")
+	time.Sleep(2 * time.Second)
+	a.Snap(device + "-live-ended")
+	if !robot {
+		a.Back()
+		a.See("All 42 tests pass.", 30*time.Second)
+		return
+	}
+	a.System("lock", "")
+	a.System("lock", "")
+	time.Sleep(2 * time.Second)
+	a.Snap(device + "-live-lock-screen")
+	a.System("tap", "billing-split finished")
+	a.See("All 42 tests pass.", 30*time.Second)
+	if !strings.Contains(a.Log(), "open tuios://live") {
+		t.Fatal("the touch on the card did not open its agent")
+	}
+	if !strings.HasPrefix(device, "iphone") {
+		return
+	}
+
+	a.Launch()
+	m.prompt("billing-split", "Now write the changelog.")
+	a.Press(a.Find("a row of billing-split", time.Minute, func(n Node) bool { return strings.HasPrefix(n.Label, "billing-split, ") && pressable(n) }).Label)
+	a.See("Now write the changelog.", 20*time.Second)
+	a.System("home", "")
+	says("works")
+	a.System("island", "hold")
+	time.Sleep(time.Second)
+	a.Snap(device + "-live-expanded")
+	a.System("home", "")
+	time.Sleep(time.Second)
+	a.System("island", "tap")
+	a.See("Now write the changelog.", 30*time.Second)
+	if !strings.Contains(a.Log(), "open tuios://live") {
+		t.Fatal("the touch on the Dynamic Island did not open its agent")
+	}
 }
