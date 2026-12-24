@@ -8,7 +8,6 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
-	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -112,7 +111,7 @@ func (a *App) connect() {
 			pairStep("2", func() {
 				txt("Type this. It shows a code.", font.Body, tone.Text)
 				ui.Box().Style(s.Radius(12), s.Background(tone.Well), s.Padding(12, 16)).Children(func() {
-					mono("tuios pair", appui.Font{Size: 17, Line: 24, Weight: 400}, tone.Text)
+					mono("tuios pair", font.Body, tone.Text)
 				})
 			})
 			pairStep("3", func() { txt("Scan the code with this device.", font.Body, tone.Text) })
