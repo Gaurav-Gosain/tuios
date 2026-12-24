@@ -7,11 +7,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 	"golang.org/x/image/font/sfnt"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 )
 
@@ -183,4 +185,46 @@ func TestModeLines(t *testing.T) {
 		tt.Frame()
 	}
 	keep(t, tt.Image(), filepath.Join(dir, "modes.png"))
+}
+
+// TestEveryChatSymbolHasAGlyph holds the same characters to each font of a
+// conversation. Android looks in one family for a text, so another font of the
+// app does not count here.
+func TestEveryChatSymbolHasAGlyph(t *testing.T) {
+	for _, name := range []string{"Inter-400", "Inter-500", "Inter-600", "JetBrainsMono-400", "JetBrainsMono-700"} {
+		has := fontHas(t, name+".ttf")
+		var missing []rune
+		for _, line := range agentLines {
+			for _, r := range line {
+				legacy := r >= 0x1fb00 && r <= 0x1fbff
+				if r != 0x26a1 && !legacy && !unicode.Is(unicode.Co, r) && !has(r) && !slices.Contains(missing, r) {
+					missing = append(missing, r)
+				}
+			}
+		}
+		if len(missing) > 0 {
+			t.Errorf("%s has no glyph for %d characters: %s", name, len(missing), string(missing))
+		}
+	}
+}
+
+// TestChatSymbols draws a conversation with the lines of the agents, for a
+// look at them.
+func TestChatSymbols(t *testing.T) {
+	dir := os.Getenv("TUIOS_QA_FRAMES")
+	if dir == "" {
+		t.Skip("TUIOS_QA_FRAMES is not set")
+	}
+	lines := slices.DeleteFunc(slices.Clone(agentLines), func(l string) bool { return strings.ContainsFunc(l, func(r rune) bool { return unicode.Is(unicode.Co, r) }) })
+	b, a, tt := talkApp(t, 0, 560, 1500)
+	b.entries = append(b.entries,
+		appui.Entry{ID: "1", Role: "user", Kind: "text", Text: "Show ⏺ and ☐ and ⏵⏵"},
+		appui.Entry{ID: "2", Role: "assistant", Kind: "text", Text: strings.Join(lines, "\n\n") + "\n\n**⏺ bold ☐ ⎿** and `⏺ code ☐ ⎿`\n\n```\n" + strings.Join(lines[4:9], "\n") + "\n```"})
+	a.Open(Route{Kind: routeTalk, Machine: "devbox", Session: "web", Window: "w1", Title: "reader"}, false)
+	tt.SetScale(2)
+	for range 30 {
+		tt.Frame()
+		time.Sleep(5 * time.Millisecond)
+	}
+	keep(t, tt.Image(), filepath.Join(dir, "chat.png"))
 }

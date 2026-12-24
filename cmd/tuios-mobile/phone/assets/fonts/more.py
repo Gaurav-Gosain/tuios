@@ -4,7 +4,8 @@ from four Noto fonts, each scaled to one terminal cell.
 
     python3 more.py /usr/share/fonts/noto
 
-It needs fontTools. The Noto fonts and the result are under the SIL Open Font
+It needs fontTools, and JetBrainsMono-400.ttf as released: run it before
+chat.py. The Noto fonts and the result are under the SIL Open Font
 License 1.1 (Noto-OFL.txt).
 """
 import os
