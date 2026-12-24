@@ -177,6 +177,7 @@ func TestTheLeadAnswerSurvivesARestart(t *testing.T) {
 	key := strings.Repeat("ab", 32)
 	r.startWithKey(t, key)
 	r.say(t, "Yes")
+	r.far.waitSaves()
 	d := NewDaemon(&DaemonConfig{})
 	d.readAccess(false)
 	if !d.linkMayLead("laptop", linkKeyDigest(key)) || d.linkMayLead("laptop", linkKeyDigest(strings.Repeat("cd", 32))) || d.linkMayLead("phone", linkKeyDigest(key)) {

@@ -416,6 +416,9 @@ func TestUpgradeIncludesEndNoticesAndDetectsLateMail(t *testing.T) {
 	d, _ := startTestDaemon(t)
 	sess := makeSessionWithWindow(t, d, "crew")
 	lead := PaneRef{Window: sess.GetState().Windows[0].ID}
+	if _, _, err := sess.ApplyAgentReport(lead.Window, AgentReport{State: AgentStateIdle, Source: AgentSourceReport, Harness: "antigravity"}); err != nil {
+		t.Fatal(err)
+	}
 	end := agentEnd{session: "crew", window: "worker", name: "worker", why: "exited"}
 	d.ends.add(newsLead{ref: lead}, time.Now(), []agentEnd{end}, childNews{})
 	before := d.agents.highestID()
