@@ -104,7 +104,10 @@ func (a *App) may(machine string, rights ...string) bool {
 	return false
 }
 
-func (a *App) viewOnly(machine string) bool { return len(a.grantOf(machine, "write").Missing) > 0 }
+func (a *App) viewOnly(machine string) bool {
+	m := a.machineOf(machine)
+	return m != nil && len(m.Rights.Missing("write")) > 0
+}
 
 func (a *App) awaitRights(machine string, missing []string) {
 	for end := time.Now().Add(rightsWait); time.Now().Before(end); time.Sleep(rightsPoll) {
