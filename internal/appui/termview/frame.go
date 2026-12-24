@@ -44,15 +44,19 @@ type Run struct {
 	Text       string
 	// Fg is resolved through the palette. Bg is nil for the pane's default
 	// background, which needs no fill of its own.
-	Fg, Bg    color.Color
-	Bold      bool
-	Faint     bool
-	Italic    bool
-	Underline bool
-	Strike    bool
+	Fg, Bg color.Color
+	Bold   bool
+	Faint  bool
+	Italic bool
+	Strike bool
+	// Underline is the shape of the line under the text, and UnderlineColor
+	// its color, which is Fg when the program set none.
+	Underline      uv.UnderlineStyle
+	UnderlineColor color.Color
 }
 
-// Cursor is the cursor's cell and shape.
+// Cursor is the cursor's cell and shape. Color is nil when the program set
+// none.
 type Cursor struct {
 	X, Y  int
 	Shape vt.CursorStyle
@@ -93,7 +97,7 @@ func (t *Term) Frame() Frame {
 		cp := t.emu.CursorPosition()
 		if cp.X >= 0 && cp.X < cols && cp.Y >= 0 && cp.Y < rows {
 			shape, _ := t.emu.CursorStyle()
-			f.Cursor = &Cursor{X: cp.X, Y: cp.Y, Shape: shape, Color: t.pal.Cursor}
+			f.Cursor = &Cursor{X: cp.X, Y: cp.Y, Shape: shape, Color: t.emu.GuestCursorColor()}
 		}
 	}
 	return f
@@ -168,6 +172,12 @@ func (t *Term) styled(s uv.Style, r Run) Run {
 	r.Faint = s.Attrs&uv.AttrFaint != 0
 	r.Italic = s.Attrs&uv.AttrItalic != 0
 	r.Strike = s.Attrs&uv.AttrStrikethrough != 0
-	r.Underline = s.Underline != uv.UnderlineNone
+	r.Underline = s.Underline
+	if s.Underline != uv.UnderlineNone {
+		r.UnderlineColor = t.pal.resolve(s.UnderlineColor, fg)
+	}
+	if s.Attrs&uv.AttrConceal != 0 {
+		r.Text, r.Underline, r.Strike = strings.Repeat(" ", r.Cells), uv.UnderlineNone, false
+	}
 	return r
 }

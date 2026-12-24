@@ -572,17 +572,18 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 	for row, line := range f.Lines {
 		ly := y + float32(row)*cellH
 		for _, run := range line.Runs {
+			drawTextLines(pt, cellOf(row, run), run)
 			run.Text = plainSymbol(run.Text)
 			r, n := utf8.DecodeRuneInString(run.Text)
 			if n == len(run.Text) && drawn(r) {
-				drawBox(pt, r, cellOf(row, run), col(run.Fg))
+				drawBox(pt, r, cellOf(row, run), inkOf(run))
 				continue
 			}
 			if strings.TrimLeft(run.Text, " ") == "" {
 				continue
 			}
 			cell := cellOf(row, run)
-			sp := ui.Span{Text: run.Text, Font: MonoFont, Size: size, Color: col(run.Fg), Italic: run.Italic}
+			sp := ui.Span{Text: run.Text, Font: MonoFont, Size: size, Color: inkOf(run), Italic: run.Italic}
 			if run.Bold {
 				sp.Weight = 700
 			}
@@ -608,7 +609,7 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 		}
 	}
 	if cur := f.Cursor; cur != nil {
-		pt.Fill(ui.Rect{X: x + float32(cur.X)*cellW, Y: y + float32(cur.Y)*cellH, W: max(cellW, 2), H: cellH}, ui.RGBA(0x80, 0x80, 0x88, 0.45), 1)
+		drawCursor(pt, ui.Rect{X: x + float32(cur.X)*cellW, Y: y + float32(cur.Y)*cellH, W: max(cellW, 2), H: cellH}, cur)
 	}
 }
 
