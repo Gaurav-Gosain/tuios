@@ -637,10 +637,17 @@ moment later, the next daemon has it.
 
 The question about a prompt has two answers: `Type it again` and `Drop it`.
 Look at the pane first. Until you answer, the prompts behind it wait. If you
-dismiss the question, tuios drops the prompt. tuios asks one time for all such
-prompts of a pane. It asks in the same way about a prompt whose sender is gone
-or may no longer type into the pane, and about a prompt for an earlier
-conversation when the pane now runs another one.
+dismiss the question, tuios drops the prompt. tuios asks in the same way about a
+prompt whose sender is gone or may no longer type into the pane, and about a
+prompt for an earlier conversation when the pane now runs another one.
+
+Each question is about one sender. It names the sender, the times and the whole
+text, with a line break shown as `\n`. Your answer is only for the prompts in that
+question. A prompt that comes later is a new question. A long text is cut, and
+a text that looks like a password is hidden. The question then says so, and
+`tuios queue ls --json` in a shell outside tuios shows all of it. For a sender
+that is gone, such a question offers only `Drop it`, because your Yes would let
+the pane type what you did not see. To use the text, queue it yourself.
 
 tuios checks the rights again before it types. A linked machine has the rights
 that `[hosts]` gives it now. A pane has the grants that it has now. A pane that
@@ -667,9 +674,10 @@ works again.
 The file is `messages/messages.log` in the state folder. Only you can read it
 (mode 0600). It holds the text of mail and of queued prompts. A prompt leaves
 the file about 10 minutes after it was typed, and mail about one day after it
-was read. The mail of a session leaves with the session. With
-`[agents.mail] archive = false` no mail is written, so mail does not survive a
-restart. If the file is damaged, tuios keeps what it can read, puts a copy in the
+was read. The mail of a session leaves with the session, and a new session with
+the same name does not get it. With `[agents.mail] archive = false` no mail is
+written, so mail does not survive a restart, and tuios removes the copies that
+hold mail. If the file is damaged, tuios keeps what it can read, puts a copy in the
 `archive` folder for 14 days, says so in the Inbox, and asks you before it types
 a prompt.
 

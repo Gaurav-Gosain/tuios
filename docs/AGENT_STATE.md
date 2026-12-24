@@ -5243,8 +5243,8 @@ The watch ends early once the message leaves the queue.
 **After a restart or a crash.** The queue is on disk, so the messages wait for
 the agent in the same pane. A message that tuios was typing when it stopped is
 never typed again by itself: `queue ls` shows it as `asks`, and the Inbox says
-"Maybe typed already" with the sender, the time and the text. `Type it again` or
-`Drop it` ends the question. tuios asks in the same way when the sender is gone
+"Maybe typed already" with the sender, the time and the text, one question for
+each sender. `Type it again` or `Drop it` ends the question. tuios asks in the same way when the sender is gone
 or may no longer type there, and when the pane now runs another conversation.
 See [SESSIONS.md](SESSIONS.md#mail-queued-prompts-and-holds-after-a-crash).
 

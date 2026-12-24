@@ -8961,7 +8961,8 @@ nanoseconds), `by`, `from` when given, `preview` (the first line, at most 80
 characters, control characters left out) and `state` (`waiting`,
 `delivering`, `stalled` or `asks`), next first within each pane. An entry in
 `asks` waits for your answer in the Inbox, for example because tuios stopped
-while it typed the entry. `waits` says why.
+while it typed the entry. `waits` says why, and `text` is the whole message for a
+caller outside every pane on this machine.
 
 `cancel-queued` params: `session`, `window`, and `id` or `all`, and
 `human_nonce`. It answers `cancelled` (the ids dropped) and `queued` (what the

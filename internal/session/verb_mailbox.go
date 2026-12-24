@@ -215,7 +215,7 @@ func (b *agentBus) takeHeld(session string, id uint64) (AgentMessage, bool) {
 	if m.ReadAt == 0 {
 		m.ReadAt = time.Now().UnixNano()
 	}
-	b.log.add(&logRow{Op: rowReleased, Session: session, IDs: []uint64{id}, At: m.ReadAt})
+	b.log.add(&logRow{Op: rowReleased, Session: mb.sid, IDs: []uint64{id}, At: m.ReadAt})
 	return *m, true
 }
 
@@ -234,6 +234,7 @@ type agentBus struct {
 }
 
 type agentMailbox struct {
+	sid               string
 	msgs              []*AgentMessage
 	bytes             int
 	evicted           uint64
@@ -270,8 +271,7 @@ func (b *agentBus) forget(session string) {
 		return
 	}
 	b.mu.Lock()
-	delete(b.boxes, session)
-	b.log.add(&logRow{Op: rowForget, Session: session})
+	b.dropBoxLocked(session)
 	b.mu.Unlock()
 	b.forgetNotices(session, "")
 	b.archive.forget(session)
@@ -414,7 +414,7 @@ func (b *agentBus) send(session string, m AgentMessage) AgentMessage {
 	m.ThreadID, m.ReplyToMissing = mb.threadFor(m.ID, m.ReplyTo)
 	stored, saved := &m, m
 	b.archive.add(session, mb.append(stored))
-	b.log.add(&logRow{Op: rowMail, Session: session, Msg: &saved})
+	b.log.add(&logRow{Op: rowMail, Session: mb.sid, Msg: &saved})
 	return *stored
 }
 
@@ -536,10 +536,10 @@ func (b *agentBus) collect(session string, q readQuery) readResult {
 		res.Messages = append(res.Messages, out)
 	}
 	if len(read) > 0 {
-		b.log.add(&logRow{Op: rowRead, Session: session, IDs: read, At: now})
+		b.log.add(&logRow{Op: rowRead, Session: mb.sid, IDs: read, At: now})
 	}
 	if len(seen) > 0 {
-		b.log.add(&logRow{Op: rowSeen, Session: session, IDs: seen, At: now})
+		b.log.add(&logRow{Op: rowSeen, Session: mb.sid, IDs: seen, At: now})
 	}
 	return res
 }
@@ -816,11 +816,6 @@ func (b *agentBus) rename(old, newName string) {
 	defer b.archive.rename(old, newName)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.log.add(&logRow{Op: rowRename, Session: old, Name: newName})
-	b.renameLocked(old, newName)
-}
-
-func (b *agentBus) renameLocked(old, newName string) {
 	if mb := b.boxes[old]; mb != nil {
 		delete(b.boxes, old)
 		if b.boxes[newName] == nil {

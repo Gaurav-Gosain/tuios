@@ -66,6 +66,7 @@ type queueEntry struct {
 	asked    bool
 
 	asks     string
+	question *queueQuestion
 	marked   bool
 	restored bool
 	conv     string
@@ -78,6 +79,7 @@ type queueEntry struct {
 
 type paneQueue struct {
 	session    string
+	sid        string
 	entries    []*queueEntry
 	delivering bool
 	bytes      int
@@ -110,6 +112,7 @@ type agentQueues struct {
 	sent       sentPrompts
 	log        *messageLog
 	mailing    map[string]string
+	questions  map[string][]*queueQuestion
 }
 
 // SetQueueMax applies [agents.queue] max. A queue already longer keeps its
@@ -239,7 +242,7 @@ func (d *Daemon) queuePrompt(sess *Session, target WindowState, e *queueEntry) (
 		pq = &paneQueue{}
 		q.panes[target.ID] = pq
 	}
-	pq.session = sess.Name()
+	pq.session, pq.sid = sess.Name(), sess.ID
 	if e.size == 0 {
 		e.size = len(e.text)
 	}
@@ -273,7 +276,7 @@ func (d *Daemon) queuePrompt(sess *Session, target WindowState, e *queueEntry) (
 		if e.client != nil {
 			e.client.Prompt, e.client.Position, e.client.At = e.id, res.Position, e.at
 		}
-		q.log.add(&logRow{Op: rowQueue, Session: pq.session, Window: target.ID, Entry: &rec, Client: e.client})
+		q.log.add(&logRow{Op: rowQueue, Session: pq.sid, Window: target.ID, Entry: &rec, Client: e.client})
 	}
 	stamp := q.typed[target.ID].at
 	if res.Position == 1 && !pq.delivering && rest.ready && (stamp == 0 || rest.stateAt > stamp) {
@@ -371,6 +374,7 @@ func (d *Daemon) publishQueued(windows ...string) {
 		if !d.queue.askedAbout(window) {
 			d.attention.closeQueueHeld(sess.Name(), window)
 		}
+		d.askQueued(window)
 	}
 }
 

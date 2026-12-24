@@ -37,7 +37,7 @@ func (b *agentBus) markRead(session, inbox string, ids []uint64) (marked []uint6
 		}
 	}
 	if len(marked) > 0 {
-		b.log.add(&logRow{Op: rowRead, Session: session, IDs: marked, At: at})
+		b.log.add(&logRow{Op: rowRead, Session: b.box(session).sid, IDs: marked, At: at})
 	}
 	return marked, at
 }

@@ -22,6 +22,7 @@ type handoffQueue struct {
 type handoffQueuePane struct {
 	Window  string              `json:"window"`
 	Session string              `json:"session"`
+	SID     string              `json:"sid,omitempty"`
 	Entries []handoffQueueEntry `json:"entries"`
 }
 
@@ -128,7 +129,7 @@ func (q *agentQueues) handoffState() handoffQueue {
 		stamps[window] = st
 	}
 	for window, pq := range q.panes {
-		rec := handoffQueuePane{Window: window, Session: pq.session}
+		rec := handoffQueuePane{Window: window, Session: pq.session, SID: pq.sid}
 		for _, e := range pq.entries {
 			if e.submitted > 0 && e.state == queueDelivering {
 				stamps[window] = typedStamp{at: e.submitted, session: pq.session}
@@ -186,7 +187,7 @@ func (q *agentQueues) restore(in handoffQueue) {
 }
 
 func (q *agentQueues) restorePaneLocked(rec *handoffQueuePane) {
-	pq := &paneQueue{session: rec.Session}
+	pq := &paneQueue{session: rec.Session, sid: rec.SID}
 	for i := range rec.Entries {
 		r := &rec.Entries[i]
 		o := &r.Origin
@@ -273,9 +274,6 @@ func (d *Daemon) resumeQueues() {
 		gate.submittedAt = s.at
 		summary := d.attention.openQueueStalled(sess.Name(), target)
 		go d.watchStalledQueue(sess, s.window, s.e, s.unwatch, gate, summary)
-	}
-	for _, window := range windows {
-		d.askQueued(window)
 	}
 	d.publishQueued(windows...)
 }

@@ -16,7 +16,6 @@ const (
 	rowNotice   = "notice"
 	rowWake     = "wake"
 	rowForget   = "forget"
-	rowRename   = "rename"
 	rowQueue    = "queue"
 	rowTyping   = "typing"
 	rowUntyped  = "untyped"
@@ -29,7 +28,7 @@ const (
 
 type logRow struct {
 	Op      string             `json:"op"`
-	Session string             `json:"session,omitempty"`
+	Session string             `json:"sid,omitempty"`
 	Window  string             `json:"window,omitempty"`
 	Name    string             `json:"name,omitempty"`
 	N       uint64             `json:"n,omitempty"`
@@ -95,7 +94,6 @@ func (s *savedMessages) apply(r *logRow) {
 	switch r.Op {
 	case rowMail:
 		if mb := s.bus.box(r.Session); r.Msg != nil && mb.find(r.Msg.ID) == nil {
-			r.Msg.Session = r.Session
 			mb.append(r.Msg)
 			s.bus.nextID = max(s.bus.nextID, r.Msg.ID)
 		}
@@ -137,9 +135,7 @@ func (s *savedMessages) apply(r *logRow) {
 			w.Senders = w.Senders[max(0, len(w.Senders)-mailWakeMaxSenders):]
 		}
 	case rowForget:
-		s.forget(r.Session)
-	case rowRename:
-		s.rename(r.Session, r.Name)
+		delete(s.bus.boxes, r.Session)
 	case rowQueue:
 		s.queue(r)
 	case rowTyping, rowUntyped:
@@ -186,7 +182,7 @@ func (s *savedMessages) queue(r *logRow) {
 		p = &handoffQueuePane{Window: r.Window}
 		s.panes[r.Window] = p
 	}
-	p.Session = r.Session
+	p.SID = r.Session
 	p.Entries = append(p.Entries, *r.Entry)
 	if r.Client != nil {
 		s.clients = append(s.clients, r.Client)
@@ -202,26 +198,8 @@ func (s *savedMessages) entry(id string, f func(p *handoffQueuePane, i int)) {
 	}
 }
 
-func (s *savedMessages) forget(session string) {
-	delete(s.bus.boxes, session)
-	for window, p := range s.panes {
-		if p.Session == session {
-			delete(s.panes, window)
-		}
-	}
-}
-
-func (s *savedMessages) rename(old, name string) {
-	s.bus.renameLocked(old, name)
-	for _, p := range s.panes {
-		if p.Session == old {
-			p.Session = name
-		}
-	}
-}
-
 func mailRows(mail *handoffMail, wakes []handoffWake, now time.Time) (rows []*logRow, oldest int64) {
-	for name, box := range mail.Boxes {
+	for _, box := range mail.Boxes {
 		for _, m := range box.Msgs {
 			if !waitsToBeRead(m) {
 				at := cmp.Or(m.ReadAt, m.SentAt)
@@ -232,21 +210,22 @@ func mailRows(mail *handoffMail, wakes []handoffWake, now time.Time) (rows []*lo
 					oldest = at
 				}
 			}
-			rows = append(rows, &logRow{Op: rowMail, Session: name, Msg: m})
+			rows = append(rows, &logRow{Op: rowMail, Session: box.SID, Msg: m})
 		}
 		if box.Evicted > 0 {
 			box.Msgs = nil
-			rows = append(rows, &logRow{Op: rowBox, Session: name, Box: &box})
+			rows = append(rows, &logRow{Op: rowBox, Session: box.SID, Box: &box})
 		}
 	}
 	for window, n := range mail.Noticed {
-		if _, ok := mail.Boxes[n.Session]; ok {
-			rows = append(rows, &logRow{Op: rowNotice, Session: n.Session, Window: window, N: n.ID})
+		if box, ok := mail.Boxes[n.Session]; ok {
+			rows = append(rows, &logRow{Op: rowNotice, Session: box.SID, Window: window, N: n.ID})
 		}
 	}
 	for _, w := range wakes {
+		sid := mail.Boxes[w.Session].SID
 		for i := range w.Senders {
-			rows = append(rows, &logRow{Op: rowWake, Session: w.Session, Window: w.Window, Sender: &w.Senders[i]})
+			rows = append(rows, &logRow{Op: rowWake, Session: sid, Window: w.Window, Sender: &w.Senders[i]})
 		}
 	}
 	return rows, oldest

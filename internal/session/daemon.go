@@ -1136,9 +1136,10 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			CommandSeq: ev.CommandSeq,
 		})
 	})
+	d.agents.openBox(name, s.ID)
 	if !d.adopting.Load() {
 		if s.config == nil || s.config.restoreID == "" {
-			d.agents.forgetAsleep(name)
+			d.agents.archive.forget(name)
 			d.forgetQueuedSession(name)
 		}
 		d.events.publish(streamEvent{Type: EventSessionCreated, Session: name})

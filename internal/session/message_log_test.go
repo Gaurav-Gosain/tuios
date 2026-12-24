@@ -1,8 +1,10 @@
 package session
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"slices"
@@ -117,7 +119,7 @@ func TestMessageLogKeepsEachRowWhileItIsWrittenNew(t *testing.T) {
 func TestReadMailLeavesTheDisk(t *testing.T) {
 	now := time.Now()
 	ago := func(d time.Duration) int64 { return now.Add(-d).UnixNano() }
-	mail := handoffMail{Boxes: map[string]handoffMailbox{"work": {Msgs: []*AgentMessage{
+	mail := handoffMail{Boxes: map[string]handoffMailbox{"work": {SID: "id", Msgs: []*AgentMessage{
 		{ID: 1, Kind: agentMsgDirect, SentAt: ago(72 * time.Hour)},
 		{ID: 2, Kind: agentMsgDirect, SentAt: ago(72 * time.Hour), ReadAt: ago(time.Hour)},
 		{ID: 3, Kind: agentMsgDirect, SentAt: ago(72 * time.Hour), ReadAt: ago(48 * time.Hour)},
@@ -133,7 +135,7 @@ func TestReadMailLeavesTheDisk(t *testing.T) {
 	}
 }
 
-func startWithLog(t *testing.T, rows func(window, other string) []*logRow) (*Daemon, string) {
+func startWithLog(t *testing.T, rows func(window, sid string) []*logRow) (*Daemon, string) {
 	t.Helper()
 	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
 	t.Cleanup(useResurrectionDir(t.TempDir()))
@@ -141,10 +143,10 @@ func startWithLog(t *testing.T, rows func(window, other string) []*logRow) (*Dae
 	if err := d.Start(); err != nil {
 		t.Fatal(err)
 	}
-	_, a, b := twoWindowSession(t, d, "work")
+	sess, a, _ := twoWindowSession(t, d, "work")
 	d.Stop()
 	var data []byte
-	for _, r := range rows(a, b) {
+	for _, r := range rows(a, sess.ID) {
 		data = encodeLogRow(data, r)
 	}
 	if err := os.WriteFile(messageLogPath(), data, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -173,7 +175,7 @@ func queuedAsks(d *Daemon) (out []AttentionItem) {
 // the text. A Yes types them with the right of the person.
 func TestAPromptWhoseSenderIsGoneAsksThePerson(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
-	d, a := startWithLog(t, func(window, _ string) []*logRow {
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
 		entry := func(id, text string) *handoffQueueEntry {
 			return &handoffQueueEntry{
 				ID: id, Text: []byte(text), By: "gone-pane-id", At: at.UnixNano(), Size: len(text), Sender: "builder",
@@ -181,15 +183,15 @@ func TestAPromptWhoseSenderIsGoneAsksThePerson(t *testing.T) {
 			}
 		}
 		return []*logRow{
-			{Op: rowQueue, Session: "work", Window: window, Entry: entry("q1-aaaaaa", "run the tests")},
-			{Op: rowQueue, Session: "work", Window: window, Entry: entry("q2-aaaaaa", "then push")},
+			{Op: rowQueue, Session: sid, Window: window, Entry: entry("q1-aaaaaa", "run the tests")},
+			{Op: rowQueue, Session: sid, Window: window, Entry: entry("q2-aaaaaa", "then push")},
 		}
 	})
 	asks := queuedAsks(d)
 	if len(asks) != 1 {
 		t.Fatalf("the Inbox asks %v, want one question", asks)
 	}
-	for _, want := range []string{"2 messages", "gone", "builder", at.Format("15:04"), "run the tests"} {
+	for _, want := range []string{"2 messages", "gone", "builder (gone-pan)", "then push", at.Format("15:04"), "run the tests"} {
 		if !strings.Contains(asks[0].Summary, want) {
 			t.Errorf("the question %q does not say %q", asks[0].Summary, want)
 		}
@@ -220,10 +222,10 @@ func TestAPromptWhoseSenderIsGoneAsksThePerson(t *testing.T) {
 // typed the mail of an agent. The mail stays unread, its notice counts as
 // given, and the Inbox says that it is maybe typed.
 func TestMailThatMayBeTypedIsNotTypedAgain(t *testing.T) {
-	d, a := startWithLog(t, func(window, _ string) []*logRow {
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
 		return []*logRow{
-			{Op: rowMail, Session: "work", Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "look", ThreadID: 7, SentAt: time.Now().UnixNano()}},
-			{Op: rowWake, Session: "work", Window: window, Sender: &handoffWakeSender{ID: 7, Kind: queueByShell}},
+			{Op: rowMail, Session: sid, Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "look", ThreadID: 7, SentAt: time.Now().UnixNano()}},
+			{Op: rowWake, Session: sid, Window: window, Sender: &handoffWakeSender{ID: 7, Kind: queueByShell}},
 			{Op: rowTyping, Window: window, Name: "q1-aaaaaa", Mail: true},
 		}
 	})
@@ -245,12 +247,12 @@ func TestMailThatMayBeTypedIsNotTypedAgain(t *testing.T) {
 // again: an older tuios took over, and it may have typed what the log holds.
 // The prompt and the mail wait for the person, and the holds are gone.
 func TestALogThatWasHandedOverTypesNothingByItself(t *testing.T) {
-	d, a := startWithLog(t, func(window, _ string) []*logRow {
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
 		return []*logRow{
-			{Op: rowQueue, Session: "work", Window: window, Entry: &handoffQueueEntry{
+			{Op: rowQueue, Session: sid, Window: window, Entry: &handoffQueueEntry{
 				ID: "q1-aaaaaa", Text: []byte("run the tests"), By: queueByShell, At: time.Now().UnixNano(), Origin: handoffQueueOrigin{Kind: queueByShell},
 			}},
-			{Op: rowMail, Session: "work", Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "look", ThreadID: 7, SentAt: time.Now().UnixNano()}},
+			{Op: rowMail, Session: sid, Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "look", ThreadID: 7, SentAt: time.Now().UnixNano()}},
 			{Op: rowHold, Hold: &handoffHold{Name: "quiet", Reason: "test", Outside: true, TakenAt: time.Now().UnixNano()}},
 			{Op: rowHandOver},
 		}
@@ -275,8 +277,8 @@ func TestALogThatWasHandedOverTypesNothingByItself(t *testing.T) {
 // TestMailIsNotWrittenWithTheArchiveOff turns the archive off. The text of the
 // mail leaves the disk at once, and new mail is not written.
 func TestMailIsNotWrittenWithTheArchiveOff(t *testing.T) {
-	d, a := startWithLog(t, func(window, _ string) []*logRow {
-		return []*logRow{{Op: rowMail, Session: "work", Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "secret-old", ThreadID: 7, SentAt: time.Now().UnixNano()}}}
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
+		return []*logRow{{Op: rowMail, Session: sid, Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "secret-old", ThreadID: 7, SentAt: time.Now().UnixNano()}}}
 	})
 	d.SetMailArchive(false)
 	d.agents.send("work", AgentMessage{Kind: agentMsgDirect, To: a, Text: "secret-new"})
@@ -290,5 +292,361 @@ func TestMailIsNotWrittenWithTheArchiveOff(t *testing.T) {
 			t.Fatalf("the log still holds the mail: %v\n%s", err, data)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func queuedBy(id, by, text string) *handoffQueueEntry {
+	return &handoffQueueEntry{
+		ID: id, Text: []byte(text), By: by, At: time.Now().UnixNano(), Size: len(text), Sender: "agent-" + by,
+		Origin: handoffQueueOrigin{Kind: "pane", Window: by, Session: "work"},
+	}
+}
+
+func queuedStates(d *Daemon, window string) map[string]string {
+	d.queue.mu.Lock()
+	defer d.queue.mu.Unlock()
+	out := map[string]string{}
+	if pq := d.queue.panes[window]; pq != nil {
+		for _, e := range pq.entries {
+			out[e.text] = e.state + " " + e.origin.kind
+		}
+	}
+	return out
+}
+
+// TestAYesIsForTheSenderOfTheQuestion starts a daemon with prompts of two panes
+// that are gone. Each sender has a question of its own with the whole text, and
+// a Yes to one gives nothing to the other.
+func TestAYesIsForTheSenderOfTheQuestion(t *testing.T) {
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
+		return []*logRow{
+			{Op: rowQueue, Session: sid, Window: window, Entry: queuedBy("q1-aaaaaa", "gone-one", "run the tests")},
+			{Op: rowQueue, Session: sid, Window: window, Entry: queuedBy("q2-aaaaaa", "gone-two", "delete the repo\nand the backup")},
+			{Op: rowQueue, Session: sid, Window: window, Entry: queuedBy("q3-aaaaaa", "gone-one", "then push")},
+		}
+	})
+	asks := queuedAsks(d)
+	if len(asks) != 2 {
+		t.Fatalf("the Inbox asks %v, want one question for each sender", asks)
+	}
+	one, two := asks[0], asks[1]
+	if strings.Contains(one.Summary, "gone-two") {
+		one, two = two, one
+	}
+	if !strings.Contains(one.Summary, "agent-gone-one") || !strings.Contains(one.Summary, `"run the tests"`) || !strings.Contains(one.Summary, `"then push"`) || strings.Contains(one.Summary, "delete") {
+		t.Errorf("the question about the first sender is %q", one.Summary)
+	}
+	if !strings.Contains(two.Summary, "agent-gone-two") || !strings.Contains(two.Summary, `"delete the repo\nand the backup"`) {
+		t.Errorf("the question about the second sender is %q", two.Summary)
+	}
+	if _, _, applied, _, err := d.attention.answerAsk(one.RequestID, one.Options[0], "test", ""); err != nil || !applied {
+		t.Fatalf("answer: %v, %v", applied, err)
+	}
+	want := map[string]string{"run the tests": "waiting human", "then push": "waiting human", "delete the repo\nand the backup": "asks pane"}
+	eventually(t, "the prompts of the first sender wait and the other one asks", 5*time.Second, func() bool {
+		return fmt.Sprint(queuedStates(d, a)) == fmt.Sprint(want)
+	})
+	if asks = queuedAsks(d); len(asks) != 1 || asks[0].RequestID != two.RequestID {
+		t.Errorf("after the first answer the Inbox asks %v", asks)
+	}
+}
+
+// TestALaterPromptIsAQuestionOfItsOwn asks about one prompt, and then a second
+// one of the same sender comes to ask. The Yes to the first question does not
+// type the second one.
+func TestALaterPromptIsAQuestionOfItsOwn(t *testing.T) {
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
+		return []*logRow{
+			{Op: rowQueue, Session: sid, Window: window, Entry: queuedBy("q1-aaaaaa", "gone-one", "run the tests")},
+			{Op: rowQueue, Session: sid, Window: window, Entry: queuedBy("q2-aaaaaa", "gone-one", "came later")},
+		}
+	})
+	d.queue.mu.Lock()
+	late := d.queue.panes[a].entries[1]
+	late.state = queueWaiting
+	d.queue.mu.Unlock()
+	d.askQueued(a)
+	first := queuedAsks(d)
+	if len(first) != 1 || strings.Contains(first[0].Summary, "came later") {
+		t.Fatalf("the Inbox asks %v, want a question about the first prompt only", first)
+	}
+	d.queue.mu.Lock()
+	late.state = queueAsks
+	d.queue.mu.Unlock()
+	d.askQueued(a)
+	if n := len(queuedAsks(d)); n != 2 {
+		t.Fatalf("the Inbox asks %d questions, want a new one for the later prompt", n)
+	}
+	if _, _, applied, _, err := d.attention.answerAsk(first[0].RequestID, first[0].Options[0], "test", ""); err != nil || !applied {
+		t.Fatalf("answer: %v, %v", applied, err)
+	}
+	want := map[string]string{"run the tests": "waiting human", "came later": "asks pane"}
+	eventually(t, "only the first prompt is let go", 5*time.Second, func() bool {
+		return fmt.Sprint(queuedStates(d, a)) == fmt.Sprint(want)
+	})
+}
+
+// TestAPromptThatIsNotShownWholeIsNotTypedForTheSender gives a gone pane a
+// prompt that is too long for a question, and one that holds a secret. The
+// question says that it is cut, and it offers no Yes.
+func TestAPromptThatIsNotShownWholeIsNotTypedForTheSender(t *testing.T) {
+	d, _ := startWithLog(t, func(window, sid string) []*logRow {
+		return []*logRow{
+			{Op: rowQueue, Session: sid, Window: window, Entry: queuedBy("q1-aaaaaa", "gone-one", strings.Repeat("work ", 800)+"delete the repo")},
+			{Op: rowQueue, Session: sid, Window: window, Entry: queuedBy("q2-aaaaaa", "gone-two", "use password: hunter22 now")},
+		}
+	})
+	asks := queuedAsks(d)
+	if len(asks) != 2 {
+		t.Fatalf("the Inbox asks %v", asks)
+	}
+	for _, it := range asks {
+		if len(it.Options) != 1 || it.Options[0] != "Drop it" || !strings.Contains(it.Summary, "not the whole text") || strings.Contains(it.Summary, "hunter22") {
+			t.Errorf("the question is %q with %q", it.Summary, it.Options)
+		}
+	}
+}
+
+// TestAStartRemovesTheFilesOfAKilledWrite leaves a half-made log and the copy of
+// a damaged one, both with mail text. The start removes the first one, and the
+// second one too when the archive is off.
+func TestAStartRemovesTheFilesOfAKilledWrite(t *testing.T) {
+	d, _ := startWithLog(t, func(string, string) []*logRow { return nil })
+	d.Stop()
+	tmp := filepath.Join(filepath.Dir(messageLogPath()), ".messages.log.123.tmp")
+	other := filepath.Join(filepath.Dir(messageLogPath()), "notes.tmp")
+	copied := filepath.Join(ResurrectionArchiveDir(), "messages.log.123.bak")
+	if err := os.MkdirAll(ResurrectionArchiveDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{tmp, other, copied} {
+		if err := os.WriteFile(path, []byte("secret-old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d = NewDaemon(&DaemonConfig{Version: "test"})
+	if err := d.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Stop)
+	there := func(path string) bool {
+		_, err := os.Stat(path)
+		return err == nil
+	}
+	if there(tmp) || !there(other) || !there(copied) {
+		t.Errorf("after the start: half-made log %v, a file of somebody else %v, copy %v", there(tmp), there(other), there(copied))
+	}
+	d.SetMailArchive(false)
+	if there(copied) {
+		t.Error("the copy of a damaged log is there with the archive off")
+	}
+}
+
+// TestAHoldRightAfterAnOlderTuiosSurvivesAKill lets an older tuios save the
+// session, starts the newer one and takes a hold. The files of that moment are
+// what a kill leaves, and the next start has the hold.
+func TestAHoldRightAfterAnOlderTuiosSurvivesAKill(t *testing.T) {
+	d, _ := startWithLog(t, func(string, string) []*logRow { return nil })
+	d.Stop()
+	dir := getResurrectionDir()
+	saved := filepath.Join(dir, "work.json")
+	data, err := os.ReadFile(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := bytes.Replace(data, []byte(`"message_log": true`), []byte(`"message_log": false`), 1)
+	if bytes.Equal(older, data) {
+		t.Fatal("the saved session has no stamp")
+	}
+	if err := os.WriteFile(saved, older, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d = NewDaemon(&DaemonConfig{Version: "test"})
+	if err := d.Start(); err != nil {
+		t.Fatal(err)
+	}
+	result(t, dialVerb(t, d.manager.SocketPath()).call(t, `{"id":1,"verb":"take-hold","params":{"name":"quiet","reason":"test","ttl":3600000}}`))
+	crash := filepath.Join(t.TempDir(), "crash")
+	if err := os.CopyFS(crash, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	d.Stop()
+	t.Cleanup(useResurrectionDir(crash))
+	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
+	next := NewDaemon(&DaemonConfig{Version: "test"})
+	if err := next.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(next.Stop)
+	if rows := next.holdRows(); len(rows) != 1 {
+		t.Errorf("after the kill the holds are %v, want the one hold", rows)
+	}
+}
+
+// TestMailBelongsToASessionAndNotToItsName gives the log mail of a session that
+// is gone, whose name a new session has now, and whose forget row is damaged.
+// The new session gets none of it. The mail of a renamed session stays with it.
+func TestMailBelongsToASessionAndNotToItsName(t *testing.T) {
+	d, _ := startWithLog(t, func(string, string) []*logRow { return nil })
+	sess := d.manager.GetSession("work")
+	d.agents.send("work", AgentMessage{Kind: agentMsgDirect, To: AgentInboxHuman, Text: "mine"})
+	if _, err := d.manager.RenameSession("work", "play"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.manager.CreateSession("work", &SessionConfig{}, 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	d.Stop()
+	data, err := os.ReadFile(messageLogPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = encodeLogRow(data, &logRow{Op: rowMail, Session: "a-closed-session", Msg: &AgentMessage{ID: 90, Kind: agentMsgDirect, Session: "work", To: AgentInboxHuman, Text: "for the closed session", ThreadID: 90, SentAt: time.Now().UnixNano()}})
+	at := len(data)
+	data = encodeLogRow(data, &logRow{Op: rowForget, Session: "a-closed-session"})
+	data[at+12] ^= 1
+	if err := os.WriteFile(messageLogPath(), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d = NewDaemon(&DaemonConfig{Version: "test"})
+	if err := d.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Stop)
+	if mail := d.agents.unreadFor("work", AgentInboxHuman); len(mail) != 0 {
+		t.Errorf("the new session has the mail of another one: %v", mail)
+	}
+	mail := d.agents.unreadFor("play", AgentInboxHuman)
+	if len(mail) != 1 || mail[0].Text != "mine" || mail[0].Session != "play" || d.manager.GetSession("play").ID != sess.ID {
+		t.Errorf("the renamed session has %v, want its own mail", mail)
+	}
+}
+
+// TestDamageNeverMakesAnotherPrompt damages a log at random in 2000 ways. No
+// prompt and no mail that is still read has another text, pane, sender or
+// session.
+func TestDamageNeverMakesAnotherPrompt(t *testing.T) {
+	var data []byte
+	want := map[string]string{}
+	for i, w := range []string{"pane-a", "pane-b", "pane-c"} {
+		id := fmt.Sprintf("q%d-aaaaaa", i)
+		data = encodeLogRow(data, &logRow{Op: rowQueue, Session: "s-" + w, Window: w, Entry: queuedBy(id, "by-"+w, "prompt for "+w)})
+		data = encodeLogRow(data, &logRow{Op: rowMail, Session: "s-" + w, Msg: &AgentMessage{ID: uint64(i + 1), Kind: agentMsgDirect, To: w, Text: "mail for " + w}})
+		want[id] = w
+	}
+	path := filepath.Join(t.TempDir(), "messages.log")
+	r := rand.New(rand.NewSource(1))
+	for range 2000 {
+		bad := bytes.Clone(data)
+		a := r.Intn(len(bad))
+		switch r.Intn(4) {
+		case 0:
+			bad[a] ^= byte(1 << r.Intn(8))
+		case 1:
+			bad = append(bad[:a:a], bad[min(len(bad), a+1+r.Intn(200)):]...)
+		case 2:
+			clear(bad[a:min(len(bad), a+r.Intn(300))])
+		case 3:
+			b := r.Intn(len(bad))
+			copy(bad[a:], data[b:min(len(data), b+r.Intn(200))])
+		}
+		if err := os.WriteFile(path, bad, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s := newSavedMessages()
+		_, _, _ = readMessageLog(path, s.apply)
+		for w, p := range s.panes {
+			for _, e := range p.Entries {
+				if want[e.ID] != w || string(e.Text) != "prompt for "+w || p.SID != "s-"+w || e.Origin.Window != "by-"+w {
+					t.Fatalf("damage made %q for %s", e.Text, w)
+				}
+			}
+		}
+		for sid, mb := range s.bus.boxes {
+			for _, m := range mb.msgs {
+				if sid != "s-"+m.To || m.Text != "mail for "+m.To {
+					t.Fatalf("damage made mail %q for %s in %s", m.Text, m.To, sid)
+				}
+			}
+		}
+	}
+}
+
+// TestTheLogComesBackAfterAWriteFailed gives the log a file that takes no
+// writes in a folder that takes no new file. It does not say written. With the
+// folder good again it holds every row.
+func TestTheLogComesBackAfterAWriteFailed(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write each folder")
+	}
+	l := &messageLog{}
+	dir := filepath.Join(t.TempDir(), "messages")
+	path := filepath.Join(dir, "messages.log")
+	var mu sync.Mutex
+	var live []*logRow
+	add := func(name string) {
+		row := &logRow{Op: rowHold, Hold: &handoffHold{Name: name}}
+		mu.Lock()
+		defer mu.Unlock()
+		live = append(live, row)
+		l.add(row)
+	}
+	l.open(path, 0, func(bool) ([]*logRow, int64) {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(live), 0
+	})
+	in := func() time.Time { return time.Now().Add(3 * time.Second) }
+	add("one")
+	if !l.writtenBy(in()) || !l.syncDoneBy(in()) {
+		t.Fatal("the log does not write")
+	}
+	closed, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	l.mu.Lock()
+	l.f = closed
+	l.mu.Unlock()
+	add("two")
+	if l.writtenBy(in()) {
+		t.Error("the log says written, and it cannot write")
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	add("three")
+	if !l.writtenBy(in()) || !l.syncedBy(in()) {
+		t.Error("the log does not write after the folder is good again")
+	}
+	l.freeze(in())
+	s := newSavedMessages()
+	if _, damaged, err := readMessageLog(path, s.apply); damaged || err != nil || len(s.holds) != 3 {
+		t.Errorf("the log has %d of 3 rows, damaged %v, %v", len(s.holds), damaged, err)
+	}
+}
+
+// TestThePromptsOfAPaneKeepTheirOrder reads three prompts back in the order of
+// the log.
+func TestThePromptsOfAPaneKeepTheirOrder(t *testing.T) {
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
+		var rows []*logRow
+		for _, n := range []string{"3", "1", "2"} {
+			rows = append(rows, &logRow{Op: rowQueue, Session: sid, Window: window, Entry: &handoffQueueEntry{ID: "q" + n + "-aaaaaa", Text: []byte("p" + n), By: queueByShell, Origin: handoffQueueOrigin{Kind: queueByShell}}})
+		}
+		return rows
+	})
+	d.queue.mu.Lock()
+	defer d.queue.mu.Unlock()
+	var got []string
+	for _, e := range d.queue.panes[a].entries {
+		got = append(got, e.text)
+	}
+	if !slices.Equal(got, []string{"p3", "p1", "p2"}) {
+		t.Errorf("the order is %v", got)
 	}
 }

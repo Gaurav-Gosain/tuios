@@ -259,4 +259,7 @@ func (mb *agentMailbox) noteEvictedThreads(gone []*AgentMessage) {
 func (d *Daemon) SetMailArchive(on bool) {
 	d.agents.archive.setOn(on)
 	d.log.setMail(on)
+	if !on {
+		removeCopies(ResurrectionArchiveDir(), "messages.log.", ".bak")
+	}
 }

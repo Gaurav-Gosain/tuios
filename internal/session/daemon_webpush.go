@@ -388,6 +388,9 @@ func (w *webPusher) enqueueLocked(it AttentionItem, typ string, ex pushExtras) {
 		Risk: it.Risk, RequestID: it.RequestID, HeldEdit: it.HeldEdit, Options: it.Options, Machine: machine,
 		PromptID: ex.promptID, Question: ex.question, Choices: ex.choices, Actions: ex.actions, PlanHead: ex.planHead,
 	}
+	if it.Queued != "" && len(it.Summary) > pushQuestionMax {
+		p.Options = nil
+	}
 	if typ == pushClose {
 		p = pushPayload{V: 1, Type: typ, ID: it.ID, Kind: it.Kind, Session: it.Session, Window: it.Window, Host: it.Host, Machine: machine}
 	}

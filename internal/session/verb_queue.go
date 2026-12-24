@@ -248,6 +248,7 @@ func (d *Daemon) verbListQueued(cs *connState, params json.RawMessage) (any, *ve
 		windows = state.Windows
 	}
 	entries := []map[string]any{}
+	whole := d.paneAuthority(cs) == nil && (cs == nil || !cs.viaLink)
 	q := &d.queue
 	q.mu.Lock()
 	for _, w := range windows {
@@ -274,6 +275,9 @@ func (d *Daemon) verbListQueued(cs *connState, params json.RawMessage) (any, *ve
 			}
 			if e.state == queueAsks {
 				row["waits"] = asksWords(e.asks) + ", so it asks you in the Inbox"
+				if whole {
+					row["text"] = e.text
+				}
 			}
 			entries = append(entries, row)
 		}

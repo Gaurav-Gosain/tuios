@@ -3024,7 +3024,7 @@ List the messages waiting in a pane's delivery queue, or in every pane of the se
 | Result field | Type | Description |
 |---|---|---|
 | `session` | string | The session listed. |
-| `entries` | []object | id, session, window, name, at (Unix nanoseconds), by (human, shell, the queueing pane's window id, or link:HOST), from when given, preview (the first line, at most 80 characters), state (waiting, delivering, stalled, or asks for one that waits for the person in the Inbox) and waits (why it was not typed yet, when tuios holds it) per entry, next first within each pane. |
+| `entries` | []object | id, session, window, name, at (Unix nanoseconds), by (human, shell, the queueing pane's window id, or link:HOST), from when given, preview (the first line, at most 80 characters), state (waiting, delivering, stalled, or asks for one that waits for the person in the Inbox), text (the whole message of an entry in asks, only for a caller outside every pane on this machine) and waits (why it was not typed yet, when tuios holds it) per entry, next first within each pane. |
 
 ```json
 {"id":1,"verb":"list-queued","params":{"session":"work","window":"build"}}

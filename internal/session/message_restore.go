@@ -26,17 +26,21 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		LogError("TUIOS cannot read all of %s: %v", path, err)
 	}
 	if damaged {
-		keepDamagedLog(path)
+		d.keepDamagedLog(path)
 		LogError("The message log %s was damaged. Some mail or queued prompts can be missing.", path)
 	}
+	removeCopies(filepath.Dir(path), ".messages.log.", ".tmp")
 	if _, mail := d.log.state(); !mail {
 		s.bus = newAgentBus()
 		clear(s.wakes)
 		clear(s.mailing)
 	}
 	d.queueDedup.restore(s.clients)
+	older := false
 	if inherited == nil {
-		if older := s.handed || d.olderSavedLast(); damaged || older {
+		var names map[string]string
+		names, older = d.savedSessions()
+		if older = older || s.handed; damaged || older {
 			good = 0
 			s.doubt()
 			if older && len(s.bus.boxes)+len(s.panes)+len(s.holds) > 0 {
@@ -44,7 +48,7 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 				clear(s.holds)
 			}
 		}
-		d.takeSaved(s)
+		d.takeSaved(s, names)
 	} else {
 		good = 0
 	}
@@ -55,6 +59,12 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		d.stash.sweep(d.mailFiles())
 	}
 	d.log.open(path, good, d.messageRows)
+	if older && d.log.writtenBy(time.Now().Add(saveReplyWait)) {
+		for _, sess := range d.manager.AllSessions() {
+			sess.mustSave.Add(1)
+		}
+		d.saveReportedBy(time.Now().Add(saveReplyWait))
+	}
 	if damaged && inherited == nil {
 		d.attention.noteDamagedMessages()
 	}
@@ -75,35 +85,60 @@ func (s *savedMessages) doubt() {
 	}
 }
 
-func (d *Daemon) olderSavedLast() bool {
-	if !d.disableAutoRestore {
-		return d.olderRan
+func (d *Daemon) savedSessions() (names map[string]string, older bool) {
+	names, older = map[string]string{}, d.olderRan
+	for _, sess := range d.manager.AllSessions() {
+		names[sess.ID] = sess.Name()
 	}
-	names, _ := ListResurrectableSessions()
-	for _, name := range names {
-		if state, err := LoadResurrectionState(name); err == nil && !state.MessageLog {
-			return true
+	list, _ := ListResurrectableSessions()
+	for _, name := range list {
+		if d.manager.GetSession(name) != nil {
+			continue
+		}
+		if state, err := LoadResurrectionState(name); err == nil {
+			names[state.SessionID] = name
+			older = older || !state.MessageLog
 		}
 	}
-	return false
+	return names, older
 }
 
-func (d *Daemon) takeSaved(s *savedMessages) {
+func removeCopies(dir, prefix, suffix string) {
+	files, _ := os.ReadDir(dir)
+	for _, f := range files {
+		if n := f.Name(); f.Type().IsRegular() && strings.HasPrefix(n, prefix) && strings.HasSuffix(n, suffix) {
+			_ = os.Remove(filepath.Join(dir, n))
+		}
+	}
+}
+
+func (d *Daemon) takeSaved(s *savedMessages, names map[string]string) {
 	for _, h := range s.holds {
 		d.restoreHolds([]handoffHold{h})
 	}
 	d.checkRestoredHolds()
 	d.agents.mu.Lock()
 	d.agents.nextID = max(d.agents.nextID, s.bus.nextID)
-	for name, mb := range s.bus.boxes {
-		if d.manager.GetSession(name) != nil || d.sessionAsleep(name) {
-			d.agents.boxes[name] = mb
+	for sid, mb := range s.bus.boxes {
+		name := names[sid]
+		if name == "" {
+			continue
 		}
+		mb.sid = sid
+		for _, m := range mb.msgs {
+			m.Session = name
+		}
+		d.agents.boxes[name] = mb
 	}
-	d.agents.noticed = s.bus.noticed
+	d.agents.noticed = map[string]noticeMark{}
+	for window, n := range s.bus.noticed {
+		n.session = names[n.session]
+		d.agents.noticed[window] = n
+	}
 	d.agents.mu.Unlock()
 	for window, p := range s.panes {
-		if d.sessionHolding(window) == nil && !d.sessionAsleep(p.Session) {
+		p.Session = names[p.SID]
+		if d.sessionHolding(window) == nil && p.Session == "" {
 			LogBasic("Dropped %d queued for window %s: the pane did not come back", len(p.Entries), shortWindowID(window))
 			continue
 		}
@@ -123,6 +158,7 @@ func (d *Daemon) takeSaved(s *savedMessages) {
 	d.queue.mailing = s.mailing
 	d.queue.mu.Unlock()
 	for _, w := range s.wakes {
+		w.Session = names[w.Session]
 		d.restoreMailWakes([]handoffWake{*w})
 	}
 }
@@ -139,12 +175,19 @@ func (d *Daemon) sessionAsleep(name string) bool {
 	return err == nil
 }
 
-func (b *agentBus) forgetAsleep(session string) {
+func (b *agentBus) openBox(session, sid string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.boxes[session] != nil {
+	if mb := b.boxes[session]; mb != nil && mb.sid != "" && mb.sid != sid {
+		b.dropBoxLocked(session)
+	}
+	b.box(session).sid = sid
+}
+
+func (b *agentBus) dropBoxLocked(session string) {
+	if mb := b.boxes[session]; mb != nil {
 		delete(b.boxes, session)
-		b.log.add(&logRow{Op: rowForget, Session: session})
+		b.log.add(&logRow{Op: rowForget, Session: mb.sid})
 	}
 }
 
@@ -166,7 +209,10 @@ func (d *Daemon) mailFiles() map[string]bool {
 	return out
 }
 
-func keepDamagedLog(path string) {
+func (d *Daemon) keepDamagedLog(path string) {
+	if _, mail := d.log.state(); !mail {
+		return
+	}
 	dir := ResurrectionArchiveDir()
 	if os.MkdirAll(dir, 0o700) == nil {
 		_ = os.Link(path, filepath.Join(dir, "messages.log."+strconv.FormatInt(time.Now().UnixNano(), 10)+".bak"))
@@ -192,7 +238,6 @@ func (d *Daemon) wakeMessages(sess *Session, restored bool) {
 		}
 		if restored {
 			d.askForLostSenders(sess, w.ID)
-			d.askQueued(w.ID)
 			d.publishQueued(w.ID)
 		}
 	}
@@ -227,7 +272,7 @@ func (b *agentBus) noteLocked(window string, m noticeMark) {
 		b.noticed = map[string]noticeMark{}
 	}
 	if m.id != b.noticed[window].id {
-		b.log.add(&logRow{Op: rowNotice, Session: m.session, Window: window, N: m.id})
+		b.log.add(&logRow{Op: rowNotice, Session: b.box(m.session).sid, Window: window, N: m.id})
 	}
 	b.noticed[window] = m
 }
@@ -240,7 +285,7 @@ func (d *Daemon) askForLostSenders(sess *Session, window string) {
 		q.mu.Unlock()
 		return
 	}
-	pq.session = sess.Name()
+	pq.session, pq.sid = sess.Name(), sess.ID
 	entries := slices.Clone(pq.entries)
 	q.mu.Unlock()
 	for _, e := range entries {
@@ -281,7 +326,7 @@ func (q *agentQueues) savedRows(mail bool) (rows []*logRow) {
 			if r.Asks == "" && (e.marked || e.state != queueWaiting) {
 				r.Asks = asksTyped
 			}
-			rows = append(rows, &logRow{Op: rowQueue, Session: pq.session, Window: window, Entry: &r})
+			rows = append(rows, &logRow{Op: rowQueue, Session: pq.sid, Window: window, Entry: &r})
 		}
 	}
 	return rows
@@ -386,15 +431,12 @@ func (d *Daemon) lookAtHead(sess *Session, target WindowState) (e *queueEntry, a
 	return e, "", held
 }
 
-func (q *agentQueues) wokenLocked(pq *paneQueue, asks string) []*queueEntry {
-	var out []*queueEntry
-	for _, e := range pq.entries {
-		if e.state == queueAsks && e.asks == asks {
-			out = append(out, e)
-		}
-	}
-	return out
+type queueQuestion struct {
+	entries []*queueEntry
+	item    string
 }
+
+const queueQuestionMax = 2000
 
 func asksWords(asks string) string {
 	switch asks {
@@ -406,89 +448,179 @@ func asksWords(asks string) string {
 	return "it may be typed already"
 }
 
-func queuedAskText(asks, from, preview string, n int) (question string, options []string) {
-	what, first, it := "A message", "From ", "it"
-	if n > 1 {
-		what, first, it = strconv.Itoa(n)+" messages", "The first is from ", "them"
+func shownPrompt(e *queueEntry) (text string, whole bool) {
+	text, whole = e.text, true
+	if len(e.parts) > 0 {
+		var images bool
+		text, images = partsText(e.parts)
+		whole = !images
 	}
-	again := "Type " + it
-	switch asks {
-	case asksSender:
-		question = what + " from a pane that is gone or may not type here"
-	case asksChat:
-		question = what + " for an earlier conversation"
-	default:
-		question, again = "Maybe typed already: "+strings.ToLower(what)+". Look at the pane", again+" again"
+	if len(e.typed) > 0 {
+		text, whole = e.text, false
 	}
-	return attentionText(question+". "+first+from+": "+preview, attentionMaxSummary), []string{again, "Drop " + it}
+	quoted := strconv.Quote(text)
+	shown := quoted
+	if attentionMaySecret(quoted) {
+		shown = attentionSecret().ReplaceAllString(quoted, "${1}[redacted]")
+	}
+	if len(shown) > queueQuestionMax {
+		return cutUTF8(shown, queueQuestionMax/2) + "… (" + strconv.Itoa(len(text)) + " bytes in all)", false
+	}
+	return shown, whole && shown == quoted
 }
 
-func (d *Daemon) queuedFrom(e *queueEntry, now time.Time) string {
-	who := e.by
+func (g *queueQuestion) text(now time.Time) (question string, options []string) {
+	first, n := g.entries[0], len(g.entries)
+	what, it := "a message", "it"
+	if n > 1 {
+		what, it = strconv.Itoa(n)+" messages", "them"
+	}
+	again := "Type " + it
+	switch first.asks {
+	case asksSender:
+		question = "The pane that sent " + what + " is gone or may not type here"
+	case asksChat:
+		question = "An earlier conversation did not get " + what
+	default:
+		question, again = "Maybe typed already: "+what+". Look at the pane", again+" again"
+	}
+	question += ". From " + queuedFrom(first)
+	whole := true
+	for _, e := range g.entries {
+		at, layout := time.Unix(0, e.at), "15:04"
+		if now.Sub(at) > 12*time.Hour {
+			layout = "Jan 2 15:04"
+		}
+		text, all := shownPrompt(e)
+		whole = whole && all
+		question += ", " + at.Format(layout) + ": " + text
+	}
+	options = []string{again, "Drop " + it}
+	if !whole {
+		question += ". This is not the whole text. Read it with: tuios queue ls --json"
+		if first.asks == asksSender {
+			options = options[1:]
+		}
+	}
+	return question, options
+}
+
+func queuedFrom(e *queueEntry) string {
 	switch {
 	case e.by == queueByHuman:
-		who = "you"
+		return "you"
 	case e.by == queueByShell:
-		who = "a shell"
+		return "a shell"
 	case strings.HasPrefix(e.by, queueByLinkPrefix):
-		who = strings.TrimPrefix(e.by, queueByLinkPrefix)
-	case e.origin.window != "":
-		who = cmp.Or(attentionText(e.sender, 24), shortWindowID(e.origin.window))
+		return shownAccessName(strings.TrimPrefix(e.by, queueByLinkPrefix))
 	}
-	at := time.Unix(0, e.at)
-	layout := "15:04"
-	if now.Sub(at) > 12*time.Hour {
-		layout = "Jan 2 15:04"
+	return cmp.Or(shownAccessName(e.sender), "pane") + " (" + shownAccessName(shortWindowID(e.by)) + ")"
+}
+
+func (q *agentQueues) nextQuestion(window string) (g *queueQuestion, stale []string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	var entries []*queueEntry
+	if pq := q.panes[window]; pq != nil {
+		entries = pq.entries
 	}
-	return who + ", " + at.Format(layout)
+	var kept []*queueQuestion
+	for _, old := range q.questions[window] {
+		if len(old.entries) > 0 && !slices.ContainsFunc(old.entries, func(e *queueEntry) bool { return e.state != queueAsks || !slices.Contains(entries, e) }) {
+			kept = append(kept, old)
+			continue
+		}
+		stale = append(stale, old.item)
+		old.release()
+	}
+	size := 0
+	for _, e := range entries {
+		if e.state != queueAsks || e.question != nil {
+			continue
+		}
+		text, _ := shownPrompt(e)
+		if g == nil {
+			g = &queueQuestion{}
+			kept = append(kept, g)
+		} else if o := g.entries[0]; o.asks != e.asks || o.by != e.by || size+len(text) > queueQuestionMax {
+			continue
+		}
+		size += len(text)
+		e.question = g
+		g.entries = append(g.entries, e)
+	}
+	if q.questions == nil {
+		q.questions = map[string][]*queueQuestion{}
+	}
+	if q.questions[window] = kept; len(kept) == 0 {
+		delete(q.questions, window)
+	}
+	return g, stale
+}
+
+func (g *queueQuestion) release() {
+	for _, e := range g.entries {
+		if e.question == g {
+			e.question = nil
+		}
+	}
+	g.entries = nil
 }
 
 func (d *Daemon) askQueued(window string) {
-	sess := d.sessionHolding(window)
-	if sess == nil {
+	if d.sessionHolding(window) == nil {
 		return
 	}
-	target, ok := findWindowState(sess.GetState(), window)
-	if !ok {
-		return
+	for {
+		g, stale := d.queue.nextQuestion(window)
+		for _, item := range stale {
+			d.attention.closeItem(item)
+		}
+		if g == nil || !d.openQuestion(window, g) {
+			return
+		}
+	}
+}
+
+func (d *Daemon) openQuestion(window string, g *queueQuestion) bool {
+	it := AttentionItem{Window: window}
+	if sess := d.sessionHolding(window); sess != nil {
+		if w, ok := findWindowState(sess.GetState(), window); ok {
+			it.Session, it.Workspace, it.Harness = sess.Name(), w.Workspace, w.AgentHarness
+			it.Name = attentionText(windowLabelOf(w), attentionMaxSummary)
+		}
 	}
 	q := &d.queue
 	q.mu.Lock()
-	pq := q.panes[window]
-	if pq == nil || pq.delivering || len(pq.entries) == 0 || pq.entries[0].state != queueAsks || pq.entries[0].unwatch != nil {
+	if len(g.entries) == 0 {
 		q.mu.Unlock()
-		return
+		return true
 	}
-	head := pq.entries[0]
-	about := q.wokenLocked(pq, head.asks)
-	unwatch := make(chan struct{})
-	head.unwatch = unwatch
-	question, options := queuedAskText(head.asks, d.queuedFrom(head, time.Now()), queuePreview(head.text), len(about))
+	it.Summary, it.Options = g.text(time.Now())
+	it.Queued = g.entries[0].id
+	why := asksWords(g.entries[0].asks)
 	q.mu.Unlock()
-	hold, err := d.attention.openAskEnding(AttentionItem{
-		Session: sess.Name(), Window: window, Workspace: target.Workspace, Harness: target.AgentHarness,
-		Name: attentionText(windowLabelOf(target), attentionMaxSummary), Summary: question, Options: options, Queued: head.id,
-	}, false, func(_ string, out askOutcome) {
+	hold, err := d.attention.openAskEnding(it, false, func(_ string, out askOutcome) {
 		if out.Reason == AskAnswered || out.Reason == AttentionClosedDismissed {
-			d.queuedAnswered(window, about, out.Reason == AskAnswered && out.Answer == options[0])
+			d.queuedAnswered(window, g, strings.HasPrefix(out.Answer, "Type "))
 		}
 	})
 	if err != nil {
 		LogError("The Inbox is full, so it does not ask about the messages queued for window %s. Use tuios queue ls", shortWindowID(window))
-		return
+		return false
 	}
-	LogBasic("Queued %s in window %s waits for the person: %s", head.id, shortWindowID(window), asksWords(head.asks))
-	go func() {
-		select {
-		case <-unwatch:
-			d.attention.closeItem(hold.itemID)
-			d.askQueued(window)
-		case <-d.ctx.Done():
-		}
-	}()
+	LogBasic("Queued %s in window %s waits for the person: %s", it.Queued, shortWindowID(window), why)
+	q.mu.Lock()
+	g.item = hold.itemID
+	late := len(g.entries) == 0
+	q.mu.Unlock()
+	if late {
+		d.attention.closeItem(hold.itemID)
+	}
+	return true
 }
 
-func (d *Daemon) queuedAnswered(window string, about []*queueEntry, again bool) {
+func (d *Daemon) queuedAnswered(window string, g *queueQuestion, again bool) {
 	q := &d.queue
 	q.mu.Lock()
 	pq := q.panes[window]
@@ -496,7 +628,7 @@ func (d *Daemon) queuedAnswered(window string, about []*queueEntry, again bool) 
 		q.mu.Unlock()
 		return
 	}
-	asked := func(e *queueEntry) bool { return e.state == queueAsks && slices.Contains(about, e) }
+	asked := func(e *queueEntry) bool { return e.state == queueAsks && e.question == g }
 	var gone []*queueEntry
 	if again {
 		for _, e := range pq.entries {
@@ -509,10 +641,6 @@ func (d *Daemon) queuedAnswered(window string, about []*queueEntry, again bool) 
 			e.state, e.asks, e.restored, e.marked = queueWaiting, "", false, true
 			q.unmarkLocked(window, e)
 			q.sent.update(e.id, func(p *sentPrompt) { p.Stalled, p.At = false, 0 })
-			if e.unwatch != nil {
-				close(e.unwatch)
-				e.unwatch = nil
-			}
 		}
 	} else {
 		gone = q.removeLocked(window, pq, asked)
