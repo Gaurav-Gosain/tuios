@@ -91,15 +91,13 @@ type App struct {
 	due     atomic.Bool
 	judged  atomic.Pointer[seen]
 
-	ver     *ui.Signal[uint64]
-	clock   *ui.Signal[int64]
-	tab     *ui.Signal[Tab]
-	visited [tabCount]*ui.Signal[bool]
-	routers [tabCount]*ui.Router
-	places  []Route
-	newOpen *ui.Signal[bool]
-	// newFrom is where New starts: the place of a project, or empty.
-	newFrom     Route
+	ver         *ui.Signal[uint64]
+	clock       *ui.Signal[int64]
+	tab         *ui.Signal[Tab]
+	visited     [tabCount]*ui.Signal[bool]
+	routers     [tabCount]*ui.Router
+	places      []Route
+	newOpen     *ui.Signal[bool]
 	pickMachine *ui.Signal[bool]
 	dialog      *ui.Signal[*dialog]
 	note        *ui.Signal[notice]
@@ -127,6 +125,7 @@ type App struct {
 	drafts    map[string]*ui.Signal[string]
 	flying    map[string]string
 	draftsOff func()
+	form      *newForm
 }
 
 // New is the app over b.
@@ -143,6 +142,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a.talks = map[string]*talk{}
 	a.loadTalks()
 	a.loadDrafts()
+	a.form = newFormOf(h)
 	return a
 }
 
@@ -213,6 +213,7 @@ func (a *App) step() {
 		}
 	})
 	a.pump()
+	a.watchStarts()
 	a.look()
 }
 

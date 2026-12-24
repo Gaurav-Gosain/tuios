@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -52,6 +53,55 @@ func (q Quota) Left() string {
 		return fmt.Sprintf("%d%% left in %d h", left, w.Minutes/60)
 	}
 	return fmt.Sprintf("%d%% left in %d min", left, w.Minutes)
+}
+
+// Share is the part that is left of the limit that is used most, from 0 to 1.
+func (q Quota) Share() float32 {
+	w := q.top()
+	if w == nil {
+		return 1
+	}
+	return float32(min(100, max(0, 100-w.Used)) / 100)
+}
+
+// Full says when that limit starts again, as "full again at 18:00" or "full
+// again on Friday", or "".
+func (q Quota) Full(now time.Time) string {
+	w := q.top()
+	if w == nil {
+		return ""
+	}
+	t, err := time.Parse(time.RFC3339, w.Reset)
+	if err != nil || !t.After(now) {
+		return ""
+	}
+	t = t.In(now.Location())
+	day := func(t time.Time) time.Time {
+		y, m, d := t.Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	switch days := int(day(t).Sub(day(now)).Hours() / 24); {
+	case days == 0:
+		return "full again at " + t.Format("15:04")
+	case days == 1:
+		return "full again tomorrow at " + t.Format("15:04")
+	case days < 7:
+		return "full again on " + t.Format("Monday")
+	}
+	return "full again on " + t.Format("2 January")
+}
+
+// Words is what is left and when it is full again, as "62% left, full again at
+// 18:00", or "".
+func (q Quota) Words(now time.Time) string {
+	if q.top() == nil {
+		return ""
+	}
+	left := fmt.Sprintf("%d%% left", int(q.Share()*100+0.5))
+	if full := q.Full(now); full != "" {
+		return left + ", " + full
+	}
+	return left
 }
 
 // AgentProgram is an agent that a machine can start.
@@ -155,6 +205,10 @@ type pastTalk struct {
 	Cwd     string `json:"cwd"`
 	EndedAt int64  `json:"ended_at"`
 }
+
+// OpenFolders are the folders of the agents and the sessions of a machine, the
+// one used last first. They need no call to the machine.
+func OpenFolders(st State) []string { return lastFolders(st, nil) }
 
 func lastFolders(st State, past []pastTalk) []string {
 	type use struct {

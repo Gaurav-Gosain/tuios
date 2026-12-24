@@ -80,6 +80,8 @@ const (
 	faceAway
 	faceFailed
 	faceLoading
+	// faceStarts is an agent that starts: firstLines says how far it is.
+	faceStarts
 )
 
 type talkState struct {
@@ -91,6 +93,8 @@ func (a *App) talkBody(t *talk) {
 	ui.DynamicOn(func() talkState {
 		a.on()
 		switch {
+		case (t.why == nil || t.why.wait) && (!t.conv.Loaded() || len(t.conv.Blocks()) == 0) && len(a.firstSteps(t.r)) > 0:
+			return talkState{face: faceStarts}
 		case t.why != nil:
 			return talkState{faceWhy, t.why}
 		case t.conv.Loaded() && len(t.conv.Blocks()) == 0 && !a.works(t.r):
@@ -108,6 +112,8 @@ func (a *App) talkBody(t *talk) {
 		switch now.face {
 		case faceTalk:
 			a.talkList(t)
+		case faceStarts:
+			ui.Box().Style(s.Grow(1))
 		case faceWhy:
 			a.talkRefused(t, *now.why, true)
 		case faceEmpty:
@@ -126,6 +132,10 @@ func (a *App) talkBody(t *talk) {
 			})
 		}
 	})
+	ui.Show(func() bool {
+		a.on()
+		return !slices.ContainsFunc(t.conv.Blocks(), func(b appui.Block) bool { return b.Kind != appui.BlockPrompt && b.Kind != appui.BlockImage })
+	}, func() { a.inColumn(func() { a.firstLines(t.r) }) })
 }
 
 func middle(content func()) {
@@ -237,7 +247,7 @@ func (a *App) talkHead(t *talk) {
 				line(words, font.Line, tone.Text2).Style(s.FontFeatures("cv11, ss01, tnum"))
 			})
 		})
-		terminal := func() { a.openTerminal(r) }
+		terminal := func() { a.showTerminal(r) }
 		ui.Show(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() {
 			tap("Terminal", terminal).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Height(48), s.Radius(24), s.PaddingX(18), s.Gap(9), s.Background(tone.Fill)).Children(func() {
 				Icon("terminal", 19, tone.Text2)
@@ -275,7 +285,7 @@ func (a *App) over(r Route, kind routeKind) func() {
 	}
 }
 
-func (a *App) openTerminal(r Route) { a.over(r, routePane)() }
+func (a *App) showTerminal(r Route) { a.over(r, routePane)() }
 
 // goesBack reports whether a page has something under it. On a tablet the list
 // of Home stays beside its first page.
@@ -311,9 +321,9 @@ func (a *App) talkRefused(t *talk, w whyNot, up bool) {
 					}
 					if w.grant && len(w.missing) > 0 && a.Hooks.AskAccess != nil {
 						button("Ask "+r.Machine, lookMain, func() { go a.requestAccess(r.Machine, w.missing) })
-						button("Open terminal", lookPlain, func() { a.openTerminal(r) })
+						button("Open terminal", lookPlain, func() { a.showTerminal(r) })
 					} else {
-						button("Open terminal", lookMain, func() { a.openTerminal(r) })
+						button("Open terminal", lookMain, func() { a.showTerminal(r) })
 					}
 					button(func() string {
 						a.on()

@@ -102,13 +102,6 @@ func (a *App) sessionOpen(machine, session string) bool {
 	return r != nil && a.lay.Regions > 1 && r.Machine == machine && r.Session == session
 }
 
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return itoa(n) + " " + many
-}
-
 type windowsState struct {
 	gen     paneGen
 	ws      []dc.WindowRow

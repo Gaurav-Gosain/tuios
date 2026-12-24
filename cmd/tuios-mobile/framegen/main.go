@@ -5,8 +5,12 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
+	"image"
+	"image/color"
+	draw2 "image/draw"
 	"image/png"
 	"log"
 	"os"
@@ -53,12 +57,65 @@ func shots() []shot {
 	tab := func(t phone.Tab) func(*phone.App, *phonetest.Backend) {
 		return func(a *phone.App, _ *phonetest.Backend) { a.SetTab(t) }
 	}
+	settle := func(tt *ui.Tester) {
+		for range 20 {
+			time.Sleep(2 * time.Millisecond)
+			tt.Advance(50 * time.Millisecond)
+		}
+	}
+	steps := func(names ...string) func(*ui.Tester) {
+		return func(tt *ui.Tester) {
+			for _, n := range names {
+				click(n)(tt)
+				settle(tt)
+			}
+		}
+	}
+	write := func(open, in, text string, then ...string) func(*ui.Tester) {
+		return func(tt *ui.Tester) {
+			steps(open)(tt)
+			if err := tt.Focus(in); err != nil {
+				log.Print(err)
+			}
+			tt.Type(text)
+			settle(tt)
+			steps(then...)(tt)
+		}
+	}
+	starts := func(a *phone.App, b *phonetest.Backend) {
+		b.AnswerStarts()
+		a.Hooks.Pick = func(int) ([][]byte, error) { return [][]byte{sample()}, nil }
+		a.Hooks.Dictate = func() (string, error) { return "", nil }
+	}
 	return append(talkShots(), []shot{
 		{name: "home"},
 		{name: "home-none", prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }},
 		{name: "home-away", prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines[2] = phonetest.Down(b.Machines[2]) }},
 		{name: "home-notice", act: func(tt *ui.Tester) { notice() }},
-		{name: "new", act: click("New")},
+		{name: "new", prep: starts, act: steps("New")},
+		{name: "new-text", prep: starts, act: write("New", "What do you need done?", "Limit the login route to 5 tries a minute. Show the wait time on the page, as in the picture.", "Add pictures", "Work on a copy")},
+		{name: "new-keyboard", prep: starts, act: func(tt *ui.Tester) {
+			write("New", "What do you need done?", "Limit the login route to 5 tries a minute.")(tt)
+			tt.SetInsets(62, 0, 336, 0)
+			settle(tt)
+		}},
+		{name: "new-agents", prep: starts, act: steps("New", "Agent: Claude Code")},
+		{name: "new-folder", prep: starts, act: steps("New", "Another folder")},
+		{name: "new-browse", prep: starts, act: steps("New", "Another folder", "Look in all folders", "src")},
+		{name: "new-denied", prep: func(a *phone.App, b *phonetest.Backend) {
+			starts(a, b)
+			b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false}, Table: "[hosts.my-phone]"}
+		}, act: write("New", "What do you need done?", "Update the packages")},
+		{name: "new-allow", prep: func(a *phone.App, b *phonetest.Backend) {
+			starts(a, b)
+			b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false}, Table: "[hosts.my-phone]"}
+		}, act: write("New", "What do you need done?", "Update the packages", "How to allow")},
+		{name: "new-away", prep: func(a *phone.App, b *phonetest.Backend) {
+			for i := range b.Machines {
+				b.Machines[i] = phonetest.Down(b.Machines[i])
+			}
+		}, act: steps("New")},
+		{name: "new-started", prep: starts, act: write("New", "What do you need done?", "Limit the login route to 5 tries a minute.", "Work on a copy", "Start")},
 		{name: "projects", prep: tab(phone.TabProjects)},
 		{name: "projects-none", prep: func(a *phone.App, b *phonetest.Backend) { b.Machines = nil; a.SetTab(phone.TabProjects) }},
 		{name: "projects-empty", prep: func(a *phone.App, b *phonetest.Backend) {
@@ -109,6 +166,23 @@ func long(b *phonetest.Backend) {
 		more.Window = w
 		m.State.Agents = append(m.State.Agents, more)
 	}
+}
+
+// sample is a picture of a form with an error, to go with a message.
+func sample() []byte {
+	m := image.NewRGBA(image.Rect(0, 0, 240, 240))
+	fill := func(x0, y0, x1, y1 int, c color.Color) {
+		draw2.Draw(m, image.Rect(x0, y0, x1, y1), image.NewUniform(c), image.Point{}, draw2.Src)
+	}
+	fill(0, 0, 240, 240, color.RGBA{243, 244, 248, 255})
+	fill(48, 50, 192, 66, color.RGBA{38, 40, 52, 255})
+	fill(48, 86, 192, 112, color.White)
+	fill(48, 124, 192, 150, color.RGBA{214, 69, 69, 255})
+	fill(51, 127, 189, 147, color.White)
+	fill(48, 166, 192, 192, color.RGBA{37, 99, 235, 255})
+	var b bytes.Buffer
+	_ = png.Encode(&b, m)
+	return b.Bytes()
 }
 
 func main() {

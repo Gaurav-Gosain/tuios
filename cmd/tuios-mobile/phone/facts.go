@@ -915,3 +915,10 @@ func shortPath(p string) string {
 	}
 	return p
 }
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return itoa(n) + " " + many
+}

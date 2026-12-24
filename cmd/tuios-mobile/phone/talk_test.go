@@ -424,7 +424,7 @@ func TestTabletShowsListAndConversation(t *testing.T) {
 	r.until("the other conversation", func() bool { return r.HasText("The other agent.") })
 	r.a.Open(readerAt, true)
 	r.settle()
-	r.a.openTerminal(readerAt)
+	r.a.showTerminal(readerAt)
 	r.settle()
 	r.opened(routePane)
 	r.a.back()

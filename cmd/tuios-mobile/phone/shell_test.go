@@ -102,7 +102,25 @@ type screen struct {
 var screens = []screen{
 	{"home", func(*rig) {}},
 	{"conversation", func(r *rig) { r.a.OpenAlert(phone.BuildInbox(r.b.Machines, "").Working[0]) }},
-	{"new", func(r *rig) { r.tap("New") }},
+	{"new", func(r *rig) {
+		r.b.AnswerStarts()
+		r.tap("New")
+		r.shows("Claude Code has 62% left. It is full again at 18:00.")
+	}},
+	{"new agents", func(r *rig) {
+		r.b.AnswerStarts()
+		r.tap("New")
+		r.shows("Claude Code has 62% left. It is full again at 18:00.")
+		r.tap("Agent: Claude Code")
+	}},
+	{"new folder", func(r *rig) { r.b.AnswerStarts(); r.tap("New"); r.tap("Another folder") }},
+	{"new browse", func(r *rig) {
+		r.b.AnswerStarts()
+		r.tap("New")
+		r.tap("Another folder")
+		r.tap("Look in all folders")
+		r.shows("Documents")
+	}},
 	{"projects", func(r *rig) { r.a.SetTab(phone.TabProjects) }},
 	{"terminal", func(r *rig) { r.a.SetTab(phone.TabTerminal) }},
 	{"more", func(r *rig) { r.a.SetTab(phone.TabMore) }},

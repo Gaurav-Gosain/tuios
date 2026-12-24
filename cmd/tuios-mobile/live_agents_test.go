@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -258,4 +259,45 @@ func TestLiveBoard(t *testing.T) {
 	for _, to := range []appui.Column{appui.ColToDo, appui.ColWorking, appui.ColReview, appui.ColDone} {
 		move(to)
 	}
+}
+
+// TestLiveNewSheet starts an agent from the New sheet with a text and one
+// touch, sees the first steps, and takes the start back.
+func TestLiveNewSheet(t *testing.T) {
+	l := startLive(t, 402, 874)
+	if err := os.WriteFile(filepath.Join(l.base, "agents", "claude"), []byte(standInBox), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tap := func(name string) {
+		t.Helper()
+		if err := l.tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+		l.tt.Advance(time.Second)
+	}
+	shows := func(text string) { t.Helper(); l.until(text, func() bool { return l.tt.HasText(text) }) }
+	l.tt.Advance(time.Second)
+	tap("New")
+	shows("Claude")
+	l.until("Start can go", func() bool { i, ok := l.tt.AccessNamed("Start"); return ok && !i.Disabled })
+	if err := l.tt.Focus("What do you need done?"); err != nil {
+		t.Fatal(err)
+	}
+	l.tt.Type("Add a dark mode switch")
+	l.tt.Advance(time.Second)
+	tap("Start")
+	shows("Started Claude Code")
+	shows("Gave it your message")
+	var s appui.StartedAgent
+	for _, ag := range l.state().Agents {
+		if ag.Harness == "claude-code" {
+			s = appui.StartedAgent{Session: ag.Session, Window: ag.Window}
+		}
+	}
+	if err := l.call("set-agent-state", map[string]any{"session": s.Session, "window": s.Window, "state": "idle", "harness": "claude-code"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	l.until("the agent gets the message", func() bool { return l.shows(s, "Add a dark mode switch") })
+	tap("Undo")
+	l.until("the agent is gone", func() bool { return !s.Listed(l.state()) })
 }

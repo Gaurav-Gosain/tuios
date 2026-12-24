@@ -1,0 +1,253 @@
+package phone_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+const newField = "What do you need done?"
+
+// shows waits for text, as answers of a machine come on a goroutine.
+func (r *rig) shows(text string) {
+	r.t.Helper()
+	r.until(text+" shows", func() bool { return r.HasText(text) })
+	r.settle()
+}
+
+func (r *rig) write(field, text string) {
+	r.t.Helper()
+	if err := r.Focus(field); err != nil {
+		r.t.Fatal(err)
+	}
+	r.Type(text)
+	r.settle()
+}
+
+func openNew(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
+	r := open(t, d, append([]func(*phonetest.Backend){(*phonetest.Backend).AnswerStarts}, prep...)...)
+	r.tap("New")
+	return r
+}
+
+// last is the last call of verb with its params.
+type caught struct {
+	verb   string
+	params map[string]any
+}
+
+func catch(b *phonetest.Backend, verb string, into *[]caught) {
+	was := b.On[verb]
+	b.On[verb] = func(m string, p map[string]any) (any, error) {
+		*into = append(*into, caught{verb, p})
+		if was == nil {
+			return nil, nil
+		}
+		return was(m, p)
+	}
+}
+
+// TestNewNeedsOnlyText starts an agent with a text and one touch, and shows its
+// conversation with what happened so far.
+func TestNewNeedsOnlyText(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			var calls []caught
+			r := openNew(t, d, func(b *phonetest.Backend) { catch(b, "start-agent", &calls) })
+			r.shows("Claude Code has 62% left. It is full again at 18:00.")
+			r.write(newField, "Limit the login route")
+			r.tap("Start")
+			r.shows("Gave it your message")
+			r.sees("Started Claude Code")
+			r.sees("limit-the-login-route")
+			r.hides("New agent")
+			if len(calls) != 1 || calls[0].params["agent"] != "claude" || calls[0].params["cwd"] != "/home/me/src/web" || calls[0].params["session"] != "web" {
+				t.Errorf("started %+v", calls)
+			}
+			if !slices.Contains(r.b.Calls(), "queue devbox web w20 Limit the login route") {
+				t.Errorf("the message did not go out: %q", r.b.Calls())
+			}
+			if d.name == aPhone.name {
+				r.back()
+			}
+			r.tap("New")
+			r.shows(newField)
+		})
+	}
+}
+
+func TestNewInACopy(t *testing.T) {
+	var calls []caught
+	r := openNew(t, aPhone, func(b *phonetest.Backend) { catch(b, "new-worktree", &calls) })
+	r.shows("web")
+	r.write(newField, "Add a dark mode")
+	r.sees("The agent changes your files")
+	r.tap("Work on a copy")
+	r.sees("Your files in web stay as they are")
+	r.tap("Start")
+	r.shows("Made a copy of web. Merge it when the work is good.")
+	if len(calls) != 1 || calls[0].params["repo"] != "/home/me/src/web" || calls[0].params["branch"] != "add-a-dark-mode" {
+		t.Errorf("started %+v", calls)
+	}
+	r.back()
+	r.tap("New")
+	r.sees("Your files in web stay as they are")
+}
+
+func TestNewWithoutGitSaysWhatToDo(t *testing.T) {
+	r := openNew(t, aPhone, func(b *phonetest.Backend) {
+		b.On["new-worktree"] = func(string, map[string]any) (any, error) {
+			return nil, &dc.VerbCallError{Code: "invalid", Message: "/home/me/src/web is not in a git repository"}
+		}
+	})
+	r.shows("web")
+	r.write(newField, "Add a dark mode")
+	r.tap("Work on a copy")
+	r.tap("Start")
+	r.shows("web is not a Git project, so there is no copy of it. Turn off Work on a copy.")
+	r.sees("New agent")
+	r.sees("Add a dark mode")
+}
+
+func TestUndoOfANewAgentGivesTheTextBack(t *testing.T) {
+	r := openNew(t, aPhone)
+	r.shows("web")
+	r.write(newField, "Limit the login route")
+	r.tap("Start")
+	r.shows("Started limit-the-login-route")
+	r.tap("Undo")
+	r.shows("Undone.")
+	r.sees("2 questions")
+	if !slices.Contains(r.b.Calls(), "close-window devbox") {
+		t.Errorf("the agent still runs: %q", r.b.Calls())
+	}
+	r.tap("New")
+	r.sees("Limit the login route")
+}
+
+func TestNewKeepsTheTextWhenItCloses(t *testing.T) {
+	r := openNew(t, aPhone)
+	r.write(newField, "Limit the login route")
+	r.tap("Close")
+	r.tap("New")
+	r.sees("Limit the login route")
+}
+
+func TestNewSurvivesARestart(t *testing.T) {
+	kept := map[string][]byte{}
+	b := phonetest.New()
+	b.AnswerStarts()
+	hooks := phone.Hooks{Kept: func(n string) []byte { return kept[n] }}
+	kept["new"] = []byte(`{"Text":"Limit the login route","Machine":"laptop","By":{"laptop":{"Harness":"codex","Folder":"/home/me/dev/tuios","Copy":true}}}`)
+	a := phone.New(b, hooks, phone.Settings{})
+	a.Now = func() time.Time { return phonetest.Now }
+	tt := ui.NewTesterWith(a.View, aPhone.w, aPhone.h, ui.TesterOptions{})
+	defer tt.Close()
+	r := &rig{tt, t, a, b}
+	r.settle()
+	r.tap("New")
+	r.shows("Codex has 9% left. It is full again on Friday.")
+	r.sees("Limit the login route")
+	r.sees("Your files in tuios stay as they are")
+}
+
+func TestNewChoosesAgentAndFolder(t *testing.T) {
+	r := openNew(t, aPhone)
+	r.shows("web")
+	r.tap("Agent: Claude Code")
+	r.sees("Agent on devbox")
+	r.sees("9% left, full again on Friday")
+	r.sees("Not signed in on devbox")
+	r.hides("Amp")
+	r.tap("Codex, 9% left, full again on Friday")
+	r.hides("Agent on devbox")
+	r.sees("Codex has 9% left. It is full again on Friday.")
+	r.tap("Another folder")
+	r.write("Find a folder or type a path", "/srv/new")
+	r.tap("new, /srv/new")
+	r.hides("Find a folder or type a path")
+	r.sees("devbox · /srv/new")
+}
+
+func TestNewLooksIntoFolders(t *testing.T) {
+	r := openNew(t, aPhone)
+	r.shows("web")
+	r.tap("Another folder")
+	r.tap("Look in all folders")
+	r.shows("Documents")
+	r.hides("todo.txt")
+	r.tap("src")
+	r.shows("infra")
+	r.tap("Folder above")
+	r.shows("Downloads")
+	r.tap("src")
+	r.shows("Use src")
+	r.tap("Use src")
+	r.sees("devbox · ~/src")
+	r.back()
+	r.hides("New agent")
+}
+
+func TestNewSaysWhatIsNotAllowed(t *testing.T) {
+	r := openNew(t, aPhone, func(b *phonetest.Backend) {
+		b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false}, Table: "[hosts.my-phone]"}
+	})
+	r.shows("devbox does not let this device start programs.")
+	r.write(newField, "Limit the login route")
+	if err := r.Click("Start"); err == nil {
+		r.settle()
+	}
+	if slices.ContainsFunc(r.b.Calls(), func(c string) bool { return strings.HasPrefix(c, "start-agent") }) {
+		t.Error("started without the right")
+	}
+	r.tap("How to allow")
+	r.sees("allow = [..., \"open\"]")
+	r.back()
+	r.sees("New agent")
+	r.tap("tuios, laptop · ~/dev/tuios")
+	r.hides("devbox does not let this device start programs.")
+}
+
+func TestNewStaysAfterAFailedStart(t *testing.T) {
+	r := openNew(t, aPhone, func(b *phonetest.Backend) {
+		b.On["start-agent"] = func(string, map[string]any) (any, error) { return nil, errors.New("No room on the machine.") }
+	})
+	r.shows("web")
+	r.write(newField, "Limit the login route")
+	r.tap("Start")
+	r.shows("No room on the machine.")
+	r.sees("Limit the login route")
+	r.sees("Start")
+}
+
+func TestNewWithoutAMachine(t *testing.T) {
+	r := openNew(t, aPhone, func(b *phonetest.Backend) {
+		for i := range b.Machines {
+			b.Machines[i] = phonetest.Down(b.Machines[i])
+		}
+	})
+	r.sees("No machine answers now. Your text stays here.")
+	r.tap("Try again")
+	if !slices.Contains(r.b.Calls(), "retry devbox") {
+		t.Errorf("calls %q", r.b.Calls())
+	}
+}
+
+func TestNewTerminal(t *testing.T) {
+	var calls []caught
+	r := openNew(t, aPhone, func(b *phonetest.Backend) { catch(b, "new-window", &calls) })
+	r.shows("web")
+	r.tap("Open a terminal instead")
+	r.until("the sheet closes", func() bool { return !r.HasText("New agent") })
+	if len(calls) != 1 || calls[0].params["session"] != "web" || calls[0].params["cwd"] != "/home/me/src/web" {
+		t.Errorf("opened %+v", calls)
+	}
+}

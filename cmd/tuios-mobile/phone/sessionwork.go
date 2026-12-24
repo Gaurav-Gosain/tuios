@@ -25,8 +25,7 @@ func (a *App) startIn(r Route) {
 	if !a.may(r.Machine, "open") {
 		return
 	}
-	a.newFrom = r
-	a.newOpen.Set(true)
+	a.NewIn(r.Machine, a.folderOf(r.Machine, r.Session, r.Window))
 }
 
 // newProject makes a session on a machine: on the only one that answers, or on

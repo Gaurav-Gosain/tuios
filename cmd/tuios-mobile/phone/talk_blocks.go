@@ -277,13 +277,6 @@ func chevron(open func() bool) {
 	ui.Show(open, func() { Icon("chevron-up", 18, tone.Text3) }, func() { Icon("chevron-down", 18, tone.Text3) })
 }
 
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return itoa(n) + " " + many
-}
-
 func actionIcon(act transcriptview.Action) string {
 	switch act {
 	case transcriptview.ActionEdit:

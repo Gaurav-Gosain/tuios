@@ -36,7 +36,14 @@ func (a *App) shell() {
 		ui.Shortcut(0, ui.KeyBack, func() { a.back() })
 	})
 	a.sheet(a.newOpen, "New agent", 0.92, a.newBody)
-	ui.Watch(a.newOpen.Get, func(_, _ bool) { a.look() })
+	ui.Watch(a.newOpen.Get, func(on, _ bool) {
+		a.look()
+		if on {
+			a.beginNew()
+		} else {
+			a.endNew()
+		}
+	})
 	a.machinePicker()
 	a.dialogs()
 	a.notices()
@@ -172,9 +179,6 @@ func (a *App) canStart() bool {
 	return false
 }
 
-// newBody is the sheet of New: the work, the agent, the folder.
-func (a *App) newBody() { todo("The form to start an agent") }
-
 // main is a main screen: a title, a line under it, the search button, and a
 // list that scrolls under the tabs.
 func (a *App) main(title, sub func() string, refresh bool, content func()) {
@@ -252,7 +256,9 @@ func (a *App) pickOne() {
 func (a *App) terminal() { a.main(fixed("Terminal"), nil, false, func() { todo("The last terminal") }) }
 
 func (a *App) todoPage(r Route) {
-	a.sub(func() string { return r.Title }, func() { todo("This page") })
+	a.sub(func() string { return r.Title }, func() {
+		todo("This page")
+	})
 }
 
 // todo stands for a screen that is not on MyGo 1.0 yet. No release has one.

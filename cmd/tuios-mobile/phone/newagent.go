@@ -1,0 +1,673 @@
+package phone
+
+import (
+	"cmp"
+	"encoding/json"
+	"path"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+const (
+	keptNew = "new"
+	// offerFresh is how long the agents of a machine count as known.
+	offerFresh = time.Minute
+	keepAfter  = 500 * time.Millisecond
+	placesLong = 3
+)
+
+// place is a folder on a machine.
+type place struct{ Machine, Folder string }
+
+// lastStart is what the person chose for the last agent on a machine.
+type lastStart struct {
+	Harness, Folder string
+	Copy            bool
+}
+
+// keptForm is what the device keeps of the form of New.
+type keptForm struct {
+	Text    string
+	Machine string
+	By      map[string]lastStart
+	Voice   bool
+}
+
+// offer is what a machine offers for a new agent.
+type offer struct {
+	appui.StartChoices
+	at      time.Time
+	loading bool
+	why     string
+}
+
+// newForm is the form of New. It outlives its sheet, so a text that is not
+// sent is there the next time. The main thread alone uses it. A view reads the
+// signals, and the other fields after App.on.
+type newForm struct {
+	text   *ui.Signal[string]
+	copy   *ui.Signal[bool]
+	agents *ui.Signal[bool]
+	places *ui.Signal[bool]
+	query  *ui.Signal[string]
+
+	here   place
+	at     place
+	pick   string
+	card   *appui.Card
+	pics   []picture
+	offers map[string]*offer
+	kept   keptForm
+	due    func()
+
+	busy, note string
+	asksVoice  bool
+	starting   bool
+	browse     folderList
+	logs       map[string]*startLog
+}
+
+func newFormOf(h Hooks) *newForm {
+	f := &newForm{copy: ui.NewSignal(false), agents: ui.NewSignal(false), places: ui.NewSignal(false), query: ui.NewSignal(""),
+		offers: map[string]*offer{}, logs: map[string]*startLog{}}
+	if h.Kept != nil {
+		_ = json.Unmarshal(h.Kept(keptNew), &f.kept)
+	}
+	if f.kept.By == nil {
+		f.kept.By = map[string]lastStart{}
+	}
+	f.text = ui.NewSignal(f.kept.Text)
+	return f
+}
+
+// NewIn opens New for a folder on a machine, as the "+" of a project does.
+func (a *App) NewIn(machine, folder string) {
+	a.change(func() {
+		a.form.at, a.form.pick = place{machine, folder}, ""
+		a.form.copy.Set(a.form.kept.By[machine].Copy)
+	})
+	a.newOpen.Set(true)
+}
+
+// newFor opens New for a task card.
+func (a *App) newFor(c appui.Card) {
+	a.change(func() {
+		f := a.form
+		f.card, f.at, f.pick = &c, place{c.Machine, cmp.Or(c.Project, a.folderOf(c.Machine, c.Session, ""))}, ""
+		f.copy.Set(c.Project != "" && f.kept.By[c.Machine].Copy)
+		f.text.Set(c.Title)
+	})
+	a.newOpen.Set(true)
+	go func() {
+		var out struct {
+			Prompt string `json:"prompt"`
+		}
+		if a.B.Call(c.Machine, "get-task", map[string]any{"session": c.Session, "id": c.ID}, &out) != nil || strings.TrimSpace(out.Prompt) == "" {
+			return
+		}
+		a.later(func() {
+			if f := a.form; f.card != nil && f.card.Key() == c.Key() && f.text.Peek() == c.Title {
+				f.text.Set(strings.TrimSpace(out.Prompt))
+			}
+		})
+	}()
+}
+
+// beginNew runs when New opens: it starts in the folder that the person looks
+// at, and reads what each machine offers.
+func (a *App) beginNew() {
+	a.change(func() {
+		f := a.form
+		f.here = a.placeHere()
+		if f.at == (place{}) {
+			f.copy.Set(f.kept.By[a.placeOf().Machine].Copy)
+		}
+		for _, m := range a.snap.Machines {
+			if m.Up() {
+				a.loadOffer(m.Name)
+			}
+		}
+	})
+}
+
+// endNew runs when New closes. The text stays. The place of a card or of a
+// project goes with it.
+func (a *App) endNew() {
+	a.change(func() {
+		f := a.form
+		f.agents.Set(false)
+		f.places.Set(false)
+		f.at, f.pick, f.note, f.asksVoice = place{}, "", "", false
+		if f.card != nil {
+			f.card = nil
+			f.text.Set("")
+		}
+	})
+	a.keepForm()
+}
+
+func (a *App) loadOffer(machine string) {
+	f := a.form
+	o := f.offers[machine]
+	if o == nil {
+		o = &offer{}
+		f.offers[machine] = o
+	}
+	m := a.machineOf(machine)
+	if m == nil || o.loading || o.why == "" && !o.at.IsZero() && a.now().Sub(o.at) < offerFresh {
+		return
+	}
+	o.loading = true
+	st := m.State
+	go func() {
+		c, err := appui.ReadStartChoices(a.caller(machine), st)
+		a.later(func() {
+			o.loading, o.at = false, a.now()
+			if o.why = ""; err != nil {
+				o.why = refusedWords(machine, "list", err)
+				return
+			}
+			o.StartChoices = c
+		})
+	}()
+}
+
+func (a *App) caller(machine string) appui.Caller {
+	return func(verb string, params map[string]any, out any) error { return a.B.Call(machine, verb, params, out) }
+}
+
+// folderOf is the folder of an agent, or of its session.
+func (a *App) folderOf(machine, session, window string) string {
+	m := a.machineOf(machine)
+	if m == nil {
+		return ""
+	}
+	for _, ag := range m.State.Agents {
+		if window != "" && ag.Session == session && ag.Window == window && ag.Host == "" && ag.Cwd != "" {
+			return ag.Cwd
+		}
+	}
+	for _, ss := range m.State.Sessions {
+		if ss.Name == session {
+			return ss.Dir
+		}
+	}
+	return ""
+}
+
+// placeHere is the folder of the page that the person looks at.
+func (a *App) placeHere() place {
+	r, over := a.peekTop()
+	if !over || r.Session == "" {
+		return place{}
+	}
+	if dir := a.folderOf(r.Machine, r.Session, r.Window); path.IsAbs(dir) {
+		return place{r.Machine, dir}
+	}
+	return place{}
+}
+
+// placeOf is where the new agent starts: what the person chose, then the page
+// they came from, then the last start.
+func (a *App) placeOf() place {
+	f := a.form
+	up := func(p place) bool {
+		m := a.machineOf(p.Machine)
+		return m != nil && m.Up() && path.IsAbs(p.Folder)
+	}
+	last := place{f.kept.Machine, f.kept.By[f.kept.Machine].Folder}
+	for _, p := range []place{f.at, f.here, last} {
+		if up(p) {
+			return p
+		}
+	}
+	for _, m := range a.snap.Machines {
+		if !m.Up() {
+			continue
+		}
+		if dirs := a.foldersOn(m); len(dirs) > 0 {
+			return place{m.Name, dirs[0]}
+		}
+	}
+	for _, m := range a.snap.Machines {
+		if m.Up() {
+			return place{Machine: m.Name}
+		}
+	}
+	return place{}
+}
+
+func (a *App) foldersOn(m Machine) []string {
+	if o := a.form.offers[m.Name]; o != nil && !o.at.IsZero() && o.why == "" {
+		return o.Folders
+	}
+	return appui.OpenFolders(m.State)
+}
+
+// placesNow are the folders that the form offers at once: the page, the last
+// start, then the last folder of each machine in turn.
+func (a *App) placesNow(chosen place) []place {
+	f := a.form
+	var out []place
+	add := func(p place) {
+		m := a.machineOf(p.Machine)
+		if m != nil && m.Up() && path.IsAbs(p.Folder) && !slices.Contains(out, p) && len(out) < placesLong {
+			out = append(out, p)
+		}
+	}
+	add(f.here)
+	add(place{f.kept.Machine, f.kept.By[f.kept.Machine].Folder})
+	for i := range 8 {
+		for _, m := range a.snap.Machines {
+			if dirs := a.foldersOn(m); i < len(dirs) {
+				add(place{m.Name, dirs[i]})
+			}
+		}
+	}
+	if path.IsAbs(chosen.Folder) && !slices.Contains(out, chosen) {
+		out = append([]place{chosen}, out[:min(len(out), placesLong-1)]...)
+	}
+	return out
+}
+
+// chosen is the start as the form has it now.
+func (a *App) chosen() (machine string, c appui.StartChoices, n appui.NewAgent) {
+	f := a.form
+	p := a.placeOf()
+	last := f.kept.By[p.Machine]
+	if o := f.offers[p.Machine]; o != nil {
+		c = o.StartChoices
+	}
+	n = appui.NewAgent{Text: strings.TrimSpace(f.text.Get()), Pictures: len(f.pics), Folder: p.Folder, Worktree: f.copy.Get(), Card: f.card}
+	if _, ok := c.Agent(f.pick); ok {
+		n.Harness = f.pick
+	}
+	return p.Machine, c, c.Defaults(n, appui.NewAgent{Harness: last.Harness})
+}
+
+// newView is what the form shows, as plain values.
+type newView struct {
+	place
+	harness, agent string
+	note, problem  string
+	denied, table  string
+	missing        []string
+	places         []place
+	ready, loading bool
+	starting, away bool
+	busy, said     string
+	voice, canCopy bool
+}
+
+func (a *App) newViewNow() newView {
+	a.on()
+	a.clock.Get()
+	f := a.form
+	machine, c, n := a.chosen()
+	v := newView{place: place{machine, n.Folder}, harness: n.Harness, places: a.placesNow(place{machine, n.Folder}), starting: f.starting,
+		busy: f.busy, said: f.note, voice: f.asksVoice, away: machine == "", canCopy: f.card == nil || f.card.Project != ""}
+	if v.away {
+		return v
+	}
+	o := f.offers[machine]
+	if v.loading = o == nil || o.at.IsZero(); v.loading {
+		v.harness = cmp.Or(f.pick, f.kept.By[machine].Harness)
+		v.agent = programName(v.harness)
+		return v
+	}
+	if o.why != "" {
+		v.problem = o.why
+		return v
+	}
+	g, ok := c.Agent(n.Harness)
+	if ok {
+		v.agent = g.Label()
+		if g.Quota != nil && g.Ready() {
+			if v.note = g.Label() + " has " + strings.Replace(g.Quota.Words(a.now()), " left, ", " left. It is ", 1); v.note != "" {
+				v.note += "."
+			}
+		}
+	}
+	if v.problem = c.Problem(machine, n); v.problem == "" {
+		if w := c.Warning(n); w != "" {
+			v.note = w
+		}
+	}
+	m := a.machineOf(machine)
+	if missing := m.Rights.Missing(n.Rights()...); len(missing) > 0 {
+		v.denied = deniedTitle(machine, missing)
+		v.missing, v.table = missing, m.Rights.Table
+	}
+	v.ready = v.problem == "" && v.denied == "" && f.busy == "" && !f.starting && !f.asksVoice
+	return v
+}
+
+func (a *App) newViewMemo() *ui.Memo[newView] {
+	return ui.NewMemoFunc(a.newViewNow, func(x, y newView) bool { return reflect.DeepEqual(x, y) })
+}
+
+// programName is a name for a program that its machine did not name yet.
+func programName(h string) string {
+	switch h {
+	case "":
+		return "Agent"
+	case "claude-code":
+		return "Claude Code"
+	}
+	return strings.ToUpper(h[:1]) + h[1:]
+}
+
+func (a *App) choosePlace(p place) {
+	a.change(func() {
+		f := a.form
+		f.at, f.note = p, ""
+		a.loadOffer(p.Machine)
+	})
+	a.form.places.Set(false)
+}
+
+func (a *App) chooseAgent(harness string) {
+	a.change(func() { a.form.pick, a.form.note = harness, "" })
+	a.form.agents.Set(false)
+}
+
+// keepForm keeps the form on the device soon.
+func (a *App) keepForm() {
+	if a.Hooks.Keep == nil || a.after == nil {
+		return
+	}
+	f := a.form
+	if f.due != nil {
+		f.due()
+	}
+	f.due = a.after(keepAfter, a.keepFormNow)
+}
+
+func (a *App) keepFormNow() {
+	f := a.form
+	f.due = nil
+	f.kept.Text = f.text.Peek()
+	if f.card != nil {
+		f.kept.Text = ""
+	}
+	if a.Hooks.Keep == nil {
+		return
+	}
+	if data, err := json.Marshal(f.kept); err == nil {
+		go func() { _ = a.Hooks.Keep(keptNew, data) }()
+	}
+}
+
+// startLog is what happened to an agent that this app started, until its
+// conversation has a first step.
+type startLog struct {
+	place
+	started  appui.StartedAgent
+	agent    string
+	message  string
+	pictures int
+	begun    time.Time
+	// ran, listed and given are when the program ran, when the machine saw the
+	// agent, and when it took the message.
+	ran, listed, given time.Time
+}
+
+// startNew starts the agent of the form.
+func (a *App) startNew() {
+	v := ui.Untrack(a.newViewNow)
+	if !v.ready {
+		return
+	}
+	f := a.form
+	machine, c, n := "", appui.StartChoices{}, appui.NewAgent{}
+	ui.Untrack(func() bool { machine, c, n = a.chosen(); return true })
+	images := make([][]byte, len(f.pics))
+	for i, p := range f.pics {
+		images[i] = p.data
+	}
+	log := &startLog{place: v.place, agent: v.agent, message: n.Text, pictures: len(images), begun: a.now()}
+	st := a.machineOf(machine).State
+	a.change(func() { f.starting, f.note = true, "" })
+	go func() {
+		got, err := c.Start(a.caller(machine), st, n)
+		a.later(func() {
+			f.starting = false
+			if err != nil {
+				a.startFailed(machine, n, err)
+				return
+			}
+			log.started, log.ran = got, a.now()
+			a.started(log, n, images)
+		})
+	}()
+}
+
+func (a *App) startFailed(machine string, n appui.NewAgent, err error) {
+	why := refusedWords(machine, "open", err)
+	if n.Worktree && dc.VerbErrCode(err) != "forbidden" && strings.Contains(strings.ToLower(why), "git repo") {
+		why = path.Base(n.Folder) + " is not a Git project, so there is no copy of it. Turn off Work on a copy."
+	}
+	a.form.note = why
+	if !a.newOpen.Peek() {
+		a.say("Not started. "+why, nil)
+	}
+}
+
+// started shows the conversation of a new agent and gives it the message.
+func (a *App) started(log *startLog, n appui.NewAgent, images [][]byte) {
+	f, got := a.form, log.started
+	r := Route{Kind: routeTalk, Machine: log.Machine, Session: got.Session, Window: got.Window, Title: got.Name, Harness: got.Harness}
+	f.logs[r.key()] = log
+	f.kept.Machine = log.Machine
+	f.kept.By[log.Machine] = lastStart{Harness: n.Harness, Folder: n.Folder, Copy: n.Worktree}
+	id := ""
+	if n.Text != "" || len(images) > 0 {
+		var err error
+		if id, err = a.send(r, message{Text: n.Text, Images: images, Starts: true}); err != nil {
+			got.Note = err.Error()
+			log.message, log.pictures = "", 0
+		}
+	}
+	if id != "" || n.Text == "" && len(images) == 0 {
+		f.text.Set("")
+		f.pics = nil
+	}
+	f.card = nil
+	a.keepFormNow()
+	if a.newOpen.Peek() {
+		a.newOpen.Set(false)
+		a.Open(r, a.isWide() && a.tab.Peek() == TabHome)
+	}
+	words := "Started " + got.Name
+	if got.Note != "" {
+		words += ". " + got.Note
+	}
+	a.say(words, func() error { return a.undoStart(r, log, n, id) })
+	a.B.Refresh()
+}
+
+func (a *App) undoStart(r Route, log *startLog, n appui.NewAgent, id string) error {
+	if id != "" {
+		a.out.take(id)
+	}
+	kept, err := log.started.Undo(a.caller(log.Machine), n.Card)
+	if err != nil {
+		return err
+	}
+	a.later(func() {
+		delete(a.form.logs, r.key())
+		if now, over := a.peekTop(); over && now.key() == r.key() {
+			a.back()
+		}
+		if a.form.text.Peek() == "" && n.Card == nil {
+			a.form.text.Set(n.Text)
+			a.keepForm()
+		}
+	})
+	if kept != "" {
+		return undone(kept)
+	}
+	return nil
+}
+
+// watchStarts notes when each new agent showed and when it got its message.
+func (a *App) watchStarts() {
+	for key, log := range a.form.logs {
+		m := a.machineOf(log.Machine)
+		if m == nil {
+			delete(a.form.logs, key)
+			continue
+		}
+		if log.listed.IsZero() && log.started.Listed(m.State) {
+			log.listed = a.now()
+		}
+		if log.given.IsZero() && !log.listed.IsZero() && !slices.ContainsFunc(a.out.all(), func(u Unsent) bool { return u.key() == key && u.Starts }) {
+			log.given = a.now()
+		}
+	}
+}
+
+// step is one line of what happened before the first answer of a new agent.
+type step struct {
+	words, took string
+	done        bool
+}
+
+// firstSteps are the lines for a conversation that has no step of its agent
+// yet. It is empty for an agent that this app did not start. A binding that
+// reads it calls App.on first.
+func (a *App) firstSteps(r Route) []step {
+	log := a.form.logs[r.key()]
+	if log == nil {
+		return nil
+	}
+	var out []step
+	took := func(at time.Time) string {
+		return strconv.Itoa(max(1, int(at.Sub(log.begun).Seconds()+0.5))) + " s"
+	}
+	if log.started.Branch != "" {
+		out = append(out, step{"Made a copy of " + path.Base(log.Folder) + ". Merge it when the work is good.", took(log.ran), true})
+	}
+	if log.listed.IsZero() {
+		return append(out, step{words: "Starting " + log.agent})
+	}
+	out = append(out, step{"Started " + log.agent, took(log.listed), true})
+	if log.message == "" && log.pictures == 0 {
+		return out
+	}
+	what := "your message"
+	switch {
+	case log.message == "":
+		what = plural(log.pictures, "picture", "pictures")
+	case log.pictures > 0:
+		what += " and " + plural(log.pictures, "picture", "pictures")
+	}
+	if log.given.IsZero() {
+		return append(out, step{words: "Giving it " + what})
+	}
+	return append(out, step{"Gave it " + what, took(log.given), true})
+}
+
+// openTerminal opens a new terminal in a folder. command runs in it, and nil is
+// a shell.
+func (a *App) openTerminal(p place, command []string) {
+	m := a.machineOf(p.Machine)
+	if m == nil {
+		return
+	}
+	st := m.State
+	go func() {
+		r := Route{Kind: routePane, Machine: p.Machine, Title: path.Base(p.Folder)}
+		r.Session = appui.SessionFor(p.Folder, st)
+		var out struct {
+			Session string `json:"session"`
+			Window  string `json:"window_id"`
+		}
+		verb, params := "new-session", map[string]any{"name": r.Session, "cwd": p.Folder}
+		if slices.ContainsFunc(st.Sessions, func(s dc.SessionRow) bool { return s.Name == r.Session }) {
+			verb, params = "new-window", map[string]any{"session": r.Session, "cwd": p.Folder, "focus": false}
+		}
+		if len(command) > 0 {
+			params["command"] = command
+			r.Title = command[0]
+		}
+		if err := a.B.Call(p.Machine, verb, params, &out); err != nil {
+			a.later(func() { a.form.note = refusedWords(p.Machine, "open", err) })
+			return
+		}
+		r.Session, r.Window = cmp.Or(out.Session, r.Session), out.Window
+		a.later(func() {
+			a.newOpen.Set(false)
+			a.Open(r, false)
+			a.B.Refresh()
+		})
+	}()
+}
+
+// folderList is a folder that the person looks into to choose one.
+type folderList struct {
+	place
+	home, parent string
+	names        []string
+	loading      bool
+	why          string
+}
+
+// browseTo reads the folders in p. An empty folder is the home folder.
+func (a *App) browseTo(p place) {
+	f := a.form
+	a.change(func() { f.browse = folderList{place: p, home: f.browse.home, loading: true} })
+	go func() {
+		params := map[string]any{"hidden": false, "limit": 2000}
+		if p.Folder != "" {
+			params["dir"] = p.Folder
+		}
+		var out struct {
+			Dir     string `json:"dir"`
+			Home    string `json:"home"`
+			Parent  string `json:"parent"`
+			Entries []struct {
+				Name string `json:"name"`
+				Kind string `json:"kind"`
+				Link string `json:"link_kind"`
+			} `json:"entries"`
+		}
+		err := a.B.Call(p.Machine, "file-list", params, &out)
+		a.later(func() {
+			if f.browse.place != p {
+				return
+			}
+			b := folderList{place: place{p.Machine, cmp.Or(out.Dir, p.Folder)}, home: out.Home, parent: out.Parent}
+			if err != nil {
+				b.why = refusedWords(p.Machine, "files", err)
+			}
+			for _, e := range out.Entries {
+				if e.Kind == "dir" || e.Link == "dir" {
+					b.names = append(b.names, e.Name)
+				}
+			}
+			f.browse = b
+		})
+	}()
+}
+
+// tilde writes a folder below a home folder as people do: ~/src/web.
+func tilde(dir string) string {
+	for _, homes := range []string{"/home/", "/Users/"} {
+		if rest, ok := strings.CutPrefix(dir, homes); ok {
+			if _, below, ok := strings.Cut(rest, "/"); ok {
+				return "~/" + below
+			}
+			return "~"
+		}
+	}
+	return dir
+}

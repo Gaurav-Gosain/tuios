@@ -105,6 +105,8 @@ func (b *Backend) note(words ...string) error {
 
 // Snapshot implements phone.Backend, as the other methods do.
 func (b *Backend) Snapshot() phone.Snapshot {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	return phone.Snapshot{Machines: append([]phone.Machine(nil), b.Machines...), Fold: b.Fold, Keyboard: b.Keyboard}
 }
 
