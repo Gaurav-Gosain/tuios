@@ -39,6 +39,30 @@ func (a *App) actions() []action {
 	}
 }
 
+// settingActions are the single settings, which a search finds by their names.
+// Each opens the page that has it.
+func (a *App) settingActions() []action {
+	page := a.goTo(routeSettings, "Settings")
+	out := []action{
+		{"Settings", "settings-2", "Appearance", "System, dark or light", "theme mode night day", page},
+		{"Settings", "settings-2", "Colors", "tuios or grey", "theme gray", page},
+		{"Settings", "terminal", "Fit terminals to this device", "", "size resize", page},
+		{"Settings", "terminal", "Key bar", "When needed or always", "keyboard keys order esc ctrl", page},
+		{"Settings", "command", "Keyboard shortcuts", "", "hotkeys chords", a.goTo(routeShortcuts, "Keyboard shortcuts")},
+		{"Settings", "settings-2", "Key of this device", "", "public ssh copy", page},
+	}
+	if a.Hooks.Feel != nil {
+		out = append(out, action{"Settings", "settings-2", "Haptics", "", "vibration vibrate touch feedback", page})
+	}
+	if a.Hooks.PushStatus != nil {
+		out = append(out, action{"Settings", "bell", "Notifications while the app is closed", "", "push unifiedpush ntfy background", a.goTo(routeNotifications, "Notifications")})
+	}
+	if a.Hooks.Version != "" {
+		out = append(out, action{"Settings", "settings-2", "Version", a.Hooks.Version, "about build", page})
+	}
+	return out
+}
+
 // things are the machines, the projects and the agents, which a search finds by
 // their names.
 func (a *App) things() []action {
@@ -207,7 +231,7 @@ func (a *App) actionsPage() {
 			q := query.Get()
 			all := a.actions()
 			if strings.TrimSpace(q) != "" {
-				all = append(a.things(), all...)
+				all = slices.Concat(a.things(), all, a.settingActions())
 			}
 			return slices.DeleteFunc(all, func(x action) bool { return !x.match(q) })
 		}

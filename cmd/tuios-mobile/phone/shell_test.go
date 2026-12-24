@@ -488,6 +488,20 @@ func TestSearchFindsActionsByOtherWords(t *testing.T) {
 	r.sees("Nothing has these words.")
 }
 
+func TestSearchFindsSingleSettings(t *testing.T) {
+	r := openWith(t, aPhone, phone.Hooks{Feel: func(phone.Feel) {}}, sleeping)
+	r.tap("More")
+	r.tap("Search all actions")
+	if err := r.Focus("Search"); err != nil {
+		t.Fatal(err)
+	}
+	r.Type("haptic")
+	r.settle()
+	r.tap("Haptics")
+	r.sees("Settings")
+	r.sees("Fit terminals to this device")
+}
+
 // TestSmallTextIsReadable holds each grey to 4.5 to 1 on each ground.
 func TestSmallTextIsReadable(t *testing.T) {
 	for name, k := range map[string]appui.Tokens{"dark": appui.Dark, "light": appui.Light, "grey": appui.Grey, "grey light": appui.GreyLight} {
