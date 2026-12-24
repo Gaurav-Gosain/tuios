@@ -669,20 +669,20 @@ func TestAnAnswerClearsTheQuestionAtOnce(t *testing.T) {
 		return func() { runs <- "end" }
 	}}, heldBash("r1", "ls"), otherAgent(question("q")))
 	r.b.hold = make(chan struct{})
-	r.sees("2 questions")
+	r.sees("2 need you")
 	r.tap("Allow once")
 	r.sees("Sending")
 	if len(runs) != 1 {
 		t.Fatalf("%d calls before the answer arrived", len(runs))
 	}
 	close(r.b.hold)
-	r.until("the question stays", func() bool { return r.HasText("1 question") })
+	r.until("the question stays", func() bool { return r.HasText("1 needs you") })
 	r.sees("Allowed once for reader")
 	if r.shows("Run this command?") || len(runs) != 2 {
 		t.Fatalf("%d calls: %q", len(runs), r.Texts())
 	}
 	r.pass(askDone)
-	r.sees("2 questions")
+	r.sees("2 need you")
 }
 
 // TestAWorkerShowsItsWholeCommand: a question that the person reached from the

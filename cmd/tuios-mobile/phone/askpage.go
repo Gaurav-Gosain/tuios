@@ -242,7 +242,9 @@ func (a *App) askedAt(key string) *asked {
 	})
 }
 
-func (a *App) askCard(key string, still ui.Reader[bool]) {
+// askCard is a question with its answers. main says that its answer is the main
+// action of the screen, which one card at most has.
+func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 	q := a.askedAt(key)
 	open := func() {
 		if r := ui.Untrack(q.row); r.Item != nil {
@@ -263,11 +265,13 @@ func (a *App) askCard(key string, still ui.Reader[bool]) {
 		return r.Name() + ", " + placeOf(r.Row) + ", " + q.title() + " " + command() + plan()
 	}
 	el := card(func() {
-		tap(words, open).Style(columnStyle, s.Gap(12), s.Padding(18, 20, 14, 20)).Children(func() {
-			row(s.Gap(10)).Children(func() {
-				ui.DynamicOn(func() string { return q.row().Harness() }, func(h string) { tile(h, 24, lampOff, tone.Raised) })
-				line(func() string { return q.row().Name() }, font.Name, tone.Text).Style(s.Shrink(1))
-				line(func() string { return placeOf(q.row().Row) }, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0))
+		tap(words, open).Style(columnStyle, s.Gap(16), s.Padding(20, 20, 16, 20), s.Radius(appui.CardRadius)).Children(func() {
+			row(s.Gap(14)).Children(func() {
+				ui.DynamicOn(func() string { return q.row().Harness() }, func(h string) { tile(h, homeTile, lampOff, tone.Raised) })
+				column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+					line(func() string { return q.row().Name() }, font.Name, tone.Text)
+					line(func() string { return placeOf(q.row().Row) }, font.Line, tone.Text3)
+				})
 				a.age(func() int64 { return q.row().Since })
 			})
 			ui.Show(func() bool { asks, _, _ := askWords(q.row().Row, ""); return asks != "" }, func() {
@@ -276,15 +280,17 @@ func (a *App) askCard(key string, still ui.Reader[bool]) {
 				txt(q.title, font.Header, tone.Text).Style(s.MaxLines(6))
 			})
 			ui.Show(func() bool { return command() != "" }, func() {
-				mono(command, font.Command, tone.Text2).Style(s.MaxLines(cardLines))
+				column(s.Padding(14, 16), s.Radius(controlRadius), s.Background(tone.Well)).Children(func() {
+					mono(command, font.Command, tone.Text).Style(s.MaxLines(cardLines))
+				})
 			})
 			ui.Show(func() bool { return plan() != "" }, func() {
 				txt(plan, font.Line, tone.Text2).Style(s.MaxLines(cardLines))
 			})
 		})
-		column(s.Gap(12), s.Padding(0, 20, 18, 20)).Children(func() {
+		column(s.Gap(12), s.Padding(0, 20, 20, 20)).Children(func() {
 			q.says()
-			a.cardAnswers(q, still, open)
+			a.cardAnswers(q, main, still, open)
 		})
 	}).Style(s.NoShrink(true))
 	a.lights(el, ui.Untrack(func() string {
@@ -299,6 +305,7 @@ func (a *App) askCard(key string, still ui.Reader[bool]) {
 type cardPlan struct {
 	mark, first string
 	allow, both bool
+	main        bool
 	options     string
 }
 
@@ -319,14 +326,14 @@ func (a *App) shortOptions(r Row) []string {
 	return r.Item.Options
 }
 
-func (a *App) cardAnswers(q *asked, still ui.Reader[bool], open func()) {
+func (a *App) cardAnswers(q *asked, main func() bool, still ui.Reader[bool], open func()) {
 	plan := func() cardPlan {
 		a.on()
 		r := q.row()
 		if r.Item == nil {
 			return cardPlan{}
 		}
-		p := cardPlan{mark: a.askOf(r.Row).mark(), first: "Review"}
+		p := cardPlan{mark: a.askOf(r.Row).mark(), first: "Review", main: main()}
 		if r.Item.Kind == dc.AttentionQuestion || r.Item.Kind == dc.AttentionAsk {
 			p.first = "Answer"
 		}
@@ -373,14 +380,18 @@ func (a *App) cardAnswers(q *asked, still ui.Reader[bool], open func()) {
 			}
 			button(p.first, k, open).Style(wide(p.first))
 		}
-		row(s.Gap(12), s.Wrap(true)).Children(func() {
+		act := lookPlain
+		if p.main {
+			act = lookMain
+		}
+		row(s.Gap(10), s.Wrap(true)).Children(func() {
 			switch {
 			case p.allow:
 				button(howToAllow, lookPlain, func() { a.may(ui.Untrack(q.row).Machine, "respond") }).Style(wide(howToAllow))
-				first(lookMain)
+				first(act)
 			case p.both:
 				button(label("deny", "Reject"), lookPlain, answer("deny", p.mark)).Disabled(off).Style(wide("Reject"))
-				first(lookMain)
+				first(act)
 			case p.options != "":
 				for i, o := range strings.Split(p.options, "\n") {
 					id := "ask-" + itoa(i)
@@ -414,7 +425,9 @@ func (a *App) still(rows func() string) ui.Reader[bool] {
 
 func (a *App) askCards(keys *ui.Memo[[]string]) {
 	still := a.still(func() string { return strings.Join(keys.Get(), "\n") })
-	column(s.Gap(12), s.PaddingTop(8)).Children(func() {
-		ui.For(keys, func(k string) string { return k }, func(k string) { a.askCard(k, still) })
+	column(s.Gap(14), s.PaddingTop(12)).Children(func() {
+		ui.For(keys, func(k string) string { return k }, func(k string) {
+			a.askCard(k, func() bool { all := keys.Get(); return len(all) > 0 && all[0] == k }, still)
+		})
 	})
 }

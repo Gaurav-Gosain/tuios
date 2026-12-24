@@ -150,7 +150,7 @@ func TestTerminalOfAPhone(t *testing.T) {
 		}
 	}
 	r.back()
-	r.sees("2 questions")
+	r.sees("2 need you")
 }
 
 func TestTerminalGoesToAnotherSession(t *testing.T) {

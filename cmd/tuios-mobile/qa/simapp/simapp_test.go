@@ -150,7 +150,7 @@ func TestTuiosReachesAMachine(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Launch()
-	a.See("1 question", time.Minute)
+	a.See("1 needs you", time.Minute)
 	if again := keyOf(a); again != key {
 		t.Fatalf("the key is %q after a new start, and was %q", again, key)
 	}

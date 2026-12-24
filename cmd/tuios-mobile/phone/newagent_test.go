@@ -126,7 +126,7 @@ func TestUndoOfANewAgentGivesTheTextBack(t *testing.T) {
 	r.shows("Started limit-the-login-route")
 	r.tap("Undo")
 	r.shows("Undone.")
-	r.sees("2 questions")
+	r.sees("2 need you")
 	if !slices.Contains(r.b.Calls(), "close-window devbox") {
 		t.Errorf("the agent still runs: %q", r.b.Calls())
 	}

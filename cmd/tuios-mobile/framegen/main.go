@@ -246,7 +246,7 @@ func shots() []shot {
 			}
 		})},
 		{name: "home-projects", prep: homeAs("projects")},
-		{name: "home-projects-questions", prep: homeAs("projects"), act: click("2 questions")},
+		{name: "home-projects-questions", prep: homeAs("projects"), act: click("2 need you")},
 		{name: "home-projects-idle", prep: func(a *phone.App, b *phonetest.Backend) { agentsOnly(b, 0); a.SetHome("projects") }},
 		{name: "home-projects-one", prep: func(a *phone.App, b *phonetest.Backend) { agentsOnly(b, 1); a.SetHome("projects") }},
 		{name: "home-projects-thirty", prep: func(a *phone.App, b *phonetest.Backend) { agentsOnly(b, 30); a.SetHome("projects") }},

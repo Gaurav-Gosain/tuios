@@ -156,7 +156,7 @@ func TestNoMachineAnswers(t *testing.T) {
 			r.settle()
 			r.hides("No machine answers")
 			r.hides("Try again")
-			r.sees("2 questions")
+			r.sees("2 need you")
 		})
 	}
 }
@@ -165,7 +165,7 @@ func TestNoMachineAnswers(t *testing.T) {
 // machine is away and leads to the reason.
 func TestOneMachineAwayLeadsToItsPage(t *testing.T) {
 	r := open(t, aPhone, downAt(2))
-	r.sees("2 questions")
+	r.sees("2 need you")
 	r.tap("build-01 does not answer, Its agents show as they were.")
 	r.sees("Start build-01, then try again.")
 }

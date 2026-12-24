@@ -115,13 +115,14 @@ func (a *App) homeQuestions(label string) {
 	column(s.Gap(8), s.MarginTop(8)).Children(a.copyCard)
 }
 
-// homeAgents is a group of agents with its label and count. It does not show
-// while no agent is in it. The agents of a lead show under it, see foldTeams.
+// homeAgents is a group of agents with its label, or without one right under a
+// title that says the same. It does not show while no agent is in it. The agents of a lead show under it, see foldTeams.
 func (a *App) homeAgents(label string, pick func(Inbox) []Row) {
 	rows := ui.NewMemoFunc(func() []entry { return a.entries(a.folds.Get().alone(pick(a.inbox.Get()))) }, equalEntries)
-	all := ui.NewMemo(func() int { return len(pick(a.inbox.Get())) })
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
-		section(label, func() string { return strconv.Itoa(all.Get()) })
+		if label != "" {
+			section(label, "")
+		}
 		column(s.Gap(2), s.MarginX(-12)).Children(func() {
 			ui.For(rows, func(e entry) string { return e.key }, func(e entry) {
 				column().Children(func() {
@@ -151,22 +152,22 @@ func (a *App) homeNotices() {
 	})
 }
 
-// questionWords is how many questions wait, as the title of Home says it.
+// questionWords is how many agents wait, as the title of Home says it.
 func (a *App) questionWords() string {
 	switch n := len(questions(a.inbox.Get())); n {
 	case 0:
 		return "No questions"
 	case 1:
-		return "1 question"
+		return "1 needs you"
 	default:
-		return strconv.Itoa(n) + " questions"
+		return strconv.Itoa(n) + " need you"
 	}
 }
 
 // homeNeedsYou is the view with the questions first.
 func (a *App) homeNeedsYou() {
 	a.homePage(a.questionWords, func() string { return homeLine(a.inbox.Get()) }, nil, func() {
-		a.homeQuestions("Needs you")
+		a.homeQuestions("")
 		a.homeAgents("Stopped", func(b Inbox) []Row { return b.Failed })
 		a.homeAgents("At work", func(b Inbox) []Row { return b.Working })
 		a.homeAgents("Finished", func(b Inbox) []Row { return b.Done })

@@ -98,6 +98,16 @@ func (a *App) projectList(two, answers func() bool, to func(Route)) {
 		}
 		return strings.Join(keys, "\n")
 	})
+	first := ui.NewMemo(func() string {
+		for _, p := range list.Get() {
+			for _, e := range a.agentsOf(a.inbox.Get(), a.machineOf(p.machine), p.name) {
+				if e.waits {
+					return e.key
+				}
+			}
+		}
+		return ""
+	})
 	agent := func(e entry) {
 		hairline(16)
 		a.projectAgent(e, to)
@@ -108,7 +118,7 @@ func (a *App) projectList(two, answers func() bool, to func(Route)) {
 			q := a.askedAt(e.key)
 			column(s.Gap(12), s.Padding(0, 16, 14, 16)).Children(func() {
 				q.says()
-				a.cardAnswers(q, still, func() { to(e.to) })
+				a.cardAnswers(q, func() bool { return first.Get() == e.key }, still, func() { to(e.to) })
 			})
 		})
 	}

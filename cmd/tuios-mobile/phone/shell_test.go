@@ -310,7 +310,7 @@ func TestBackGoesHomeThenOut(t *testing.T) {
 	if !r.back() {
 		t.Fatal("Back did nothing on More")
 	}
-	r.sees("2 questions")
+	r.sees("2 need you")
 	if r.back() {
 		t.Fatal("Back on Home stays in the app")
 	}
@@ -344,7 +344,7 @@ func TestBackLeavesOtherTabsAlone(t *testing.T) {
 	r.tap("Projects")
 	r.sees("New project")
 	r.back()
-	r.sees("2 questions")
+	r.sees("2 need you")
 	r.tap("More")
 	r.sees("Appearance")
 	r.tap("More")
@@ -399,7 +399,7 @@ func TestNotificationOpensOverHome(t *testing.T) {
 		t.Errorf("OnScreen = %v, %v", on, known)
 	}
 	r.back()
-	r.sees("2 questions")
+	r.sees("2 need you")
 	if r.a.LooksAt(row.Machine, row.Session(), row.Window()) {
 		t.Error("the app still says that the person looks at the agent")
 	}
@@ -443,7 +443,7 @@ func TestQuestionOnHomeNeedsNoNotification(t *testing.T) {
 
 func TestHomeFollowsTheMachines(t *testing.T) {
 	r := open(t, aPhone)
-	r.sees("2 questions")
+	r.sees("2 need you")
 	r.b.Machines[0].State.Items = nil
 	r.b.Machines[0].State.Agents = r.b.Machines[0].State.Agents[2:3]
 	r.b.Machines[0].State.Inbox = appui.BuildInbox(r.b.Machines[0].State.Agents, nil)

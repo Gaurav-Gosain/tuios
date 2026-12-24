@@ -170,7 +170,7 @@ func TestAnotherCodeIsNotPaired(t *testing.T) {
 			close(p.hold)
 			r.waits("studio is connected.")
 			r.tap("Open Home")
-			r.sees("2 questions")
+			r.sees("2 need you")
 			r.tap("More")
 			r.sees("Search all actions")
 			r.hides("studio is connected.")
@@ -323,7 +323,7 @@ func TestAPairingEndsOnAnotherPage(t *testing.T) {
 	r.tap("Home")
 	close(p.hold)
 	r.waits("studio is saved.")
-	r.sees("2 questions")
+	r.sees("2 need you")
 }
 
 // TestARenamedMachineKeepsItsMessages: a machine that pairs again under
@@ -387,7 +387,7 @@ func TestAnAddressConnects(t *testing.T) {
 	r.tap("Connect")
 	r.waits("studio is connected.")
 	r.tap("Open Home")
-	r.sees("2 questions")
+	r.sees("2 need you")
 }
 
 // TestDeviceNameFitsTheMachine: tuios pair takes a name of letters, digits,

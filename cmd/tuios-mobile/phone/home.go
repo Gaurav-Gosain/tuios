@@ -2,6 +2,7 @@ package phone
 
 import (
 	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,6 +17,9 @@ import (
 // it is while nothing in it changed.
 type entry struct {
 	key, name, where, words, why string
+	// short is where without the machine, unless two machines have a project of
+	// that name.
+	short string
 	// asks is the question of an approval, and words then the thing that it is
 	// about.
 	asks    string
@@ -85,8 +89,22 @@ func (a *App) entries(rows []Row) []entry {
 	for i, r := range rows {
 		out[i] = entryOf(r)
 		out[i].why = a.noteAt(r)
+		out[i].short = a.shortPlace(r)
 	}
 	return out
+}
+
+func (a *App) shortPlace(r Row) string {
+	name, n := r.Session(), 0
+	for _, m := range a.snap.Machines {
+		if slices.ContainsFunc(m.State.Sessions, func(x dc.SessionRow) bool { return x.Name == name }) {
+			n++
+		}
+	}
+	if name == "" || n != 1 {
+		return meta(name, r.Machine)
+	}
+	return name
 }
 
 func questions(b Inbox) []Row {
@@ -110,14 +128,14 @@ func equalEntries(x, y []entry) bool {
 	return true
 }
 
-// homeLine is the line under the title: "2 at work, 1 finished, 1
-// stopped".
+// homeLine is the line under the title: "2 at work, 1 stopped, 1
+// finished".
 func homeLine(b Inbox) string {
 	var parts []string
 	for _, p := range []struct {
 		n    int
 		word string
-	}{{len(b.Working), "at work"}, {len(b.Done), "finished"}, {len(b.Failed), "stopped"}} {
+	}{{len(b.Working), "at work"}, {len(b.Failed), "stopped"}, {len(b.Done), "finished"}} {
 		if p.n > 0 {
 			parts = append(parts, strconv.Itoa(p.n)+" "+p.word)
 		}
@@ -145,14 +163,14 @@ func (a *App) homeRow(e entry) {
 			row(s.Gap(8)).Children(func() {
 				line(e.name, font.Name, tone.Text)
 				ui.Show(func() bool { return a.scale() < largeText }, func() {
-					line(e.where, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0))
+					line(e.short, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0))
 				}, func() { ui.Box().Style(s.Grow(1)) })
 				txt(func() string {
 					a.clock.Get()
 					return Age(a.now(), e.since, e.timer)
 				}, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
 			})
-			ui.Show(func() bool { return a.scale() >= largeText }, func() { line(e.where, font.Line, tone.Text3) })
+			ui.Show(func() bool { return a.scale() >= largeText }, func() { line(e.short, font.Line, tone.Text3) })
 			e.about()
 		})
 	})

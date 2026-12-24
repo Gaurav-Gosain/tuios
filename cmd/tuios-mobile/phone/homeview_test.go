@@ -31,7 +31,7 @@ func TestHomeViewChangesAtOnce(t *testing.T) {
 			r := open(t, d)
 			var saved phone.Settings
 			r.a.Hooks.SaveSettings = func(s phone.Settings) { saved = s }
-			r.sees("2 questions")
+			r.sees("2 need you")
 			r.tap("Change the look of Home")
 			r.tap("By project")
 			r.settle()
@@ -43,7 +43,7 @@ func TestHomeViewChangesAtOnce(t *testing.T) {
 			}
 			again := open(t, d)
 			again.a.Hooks.SaveSettings = nil
-			again.sees("2 questions")
+			again.sees("2 need you")
 		})
 	}
 }
@@ -54,7 +54,7 @@ func TestAViewThatIsNotWholeIsNotShown(t *testing.T) {
 	r := open(t, aPhone)
 	r.a.SetHome("gone")
 	r.settle()
-	r.sees("2 questions")
+	r.sees("2 need you")
 }
 
 // TestEveryViewShowsTheQuestions: no view hides a question, and one touch opens
@@ -80,7 +80,7 @@ func TestProjectsViewLeadsToTheQuestions(t *testing.T) {
 			r := open(t, d)
 			r.a.SetHome("projects")
 			r.settle()
-			r.tap("2 questions")
+			r.tap("2 need you")
 			r.settle()
 			r.sees("Questions")
 			r.back()
@@ -98,7 +98,7 @@ func TestProjectsViewLeadsToTheQuestions(t *testing.T) {
 			}
 			r.a.Redraw()
 			r.settle()
-			r.tap("1 question")
+			r.tap("1 needs you")
 			r.settle()
 			if d.name == aPhone.name {
 				r.hides("New project")
@@ -106,7 +106,7 @@ func TestProjectsViewLeadsToTheQuestions(t *testing.T) {
 					t.Fatal("Back does not leave the question")
 				}
 			}
-			r.sees("1 question")
+			r.sees("1 needs you")
 		})
 	}
 }
@@ -157,7 +157,7 @@ func TestANoticeIsNoAgent(t *testing.T) {
 			dc.AttentionItem{ID: "n2", Kind: dc.AttentionErrored, Session: "web", Window: "9ee74e35-77aa", Name: "web/9ee74e35", Summary: "exit status 1", Since: phonetest.Ago(0)})
 		m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
 	})
-	r.sees("2 at work, 1 finished, 1 stopped")
+	r.sees("2 at work, 1 stopped, 1 finished")
 	for _, view := range views {
 		r.view(view)
 		for _, text := range r.Texts() {
