@@ -724,6 +724,26 @@ func TestATokenFromBeforeARestartProvesItsPane(t *testing.T) {
 	}
 }
 
+// TestAnOldTokenRefusalSaysWhatToDo: a person in a tmux from before a restart
+// that kept no old token was told that the pane is closed, which is not true.
+func TestAnOldTokenRefusalSaysWhatToDo(t *testing.T) {
+	skipWithoutPeerPID(t)
+	d, _, a1, a2, _ := scopeFixture(t)
+	for name, env := range map[string][]string{
+		"an old token":         {envvars.PaneID + "=" + a1, envvars.WindowID + "=" + a1, envvars.PaneToken + "=" + strings.Repeat("0", 32)},
+		"no token":             {envvars.PaneID + "=" + a1},
+		"another pane's token": {envvars.PaneID + "=" + a1, envvars.PaneToken + "=" + d.manager.PaneToken(a2)},
+	} {
+		_, _, verr := d.admitVerb(connOfPID(d, detachedProcess(t, env...)), "list-windows", nil)
+		if verr == nil {
+			t.Fatalf("ASSERTION: %s: the call is not refused", name)
+		}
+		if !strings.Contains(verr.Message, "pane "+shortWindowID(a1)) || verr.Hint == nil || !strings.Contains(verr.Hint.Detail, refreshTmuxToken) {
+			t.Errorf("ASSERTION: %s: the refusal does not name the pane and the step that helps: %s %+v", name, verr.Message, verr.Hint)
+		}
+	}
+}
+
 // TestACallerWithoutAPidKeepsTheDefault: Windows says that a caller is in some
 // pane and not in which one. Such a caller keeps the default until it presents
 // its token, and it is never the person.

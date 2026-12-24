@@ -6861,9 +6861,14 @@ by a name or a variable.
 A program in tmux can live longer than the pane that tmux began in. Its token is
 then worth nothing. A new command in that tmux counts by its own process, so your
 commands there keep working. A daemon restart keeps the last eight tokens of a
-pane. After more restarts, or after the first restart from an older version, a
-command in that tmux can be nobody. Then start a new tmux, or remove the
-variables `TUIOS_PANE_ID`, `TUIOS_WINDOW_ID` and `TUIOS_PANE_TOKEN` there.
+pane. A live upgrade keeps the token itself, also from v0.12 and v0.13. After more
+restarts, or after a restart from a version that saved no tokens, a command in
+that tmux is nobody, and its refusal names the pane. Programs in the tmux keep
+running. To repair it:
+
+1. Detach from tmux in that pane.
+2. In the pane, run `tmux set-environment -g TUIOS_PANE_TOKEN "$TUIOS_PANE_TOKEN"`.
+3. Attach to tmux again and open a new tmux window.
 
 A pane on another machine is held by that machine, and a call over a link by
 the link's policy (see [CONFIGURATION.md](CONFIGURATION.md#what-another-machine-may-do-here)).

@@ -427,6 +427,7 @@ type paneAuth struct {
 	plugin    string
 	panes     []string
 	again     bool
+	unproved  string
 }
 
 func (d *Daemon) addressesHostedPane(verb string, params json.RawMessage) bool {
@@ -521,6 +522,7 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 	case by.kind == callerPerson:
 		return nil
 	case by.kind == callerNobody:
+		nobody.unproved = d.unprovedPane(cs)
 		return nobody
 	case by.kind == callerProgram:
 		return &paneAuth{window: unplacedWindow, via: by.via, grants: table.defaults()}
@@ -546,7 +548,10 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 
 func (pa *paneAuth) own() Grants { return pa.grants &^ pa.extra }
 
-const unplacedWindow = "unknown"
+const (
+	unplacedWindow   = "unknown"
+	refreshTmuxToken = `tmux set-environment -g TUIOS_PANE_TOKEN "$TUIOS_PANE_TOKEN"`
+)
 
 func grantKind(verb string) scopeKind {
 	e := verbRegistry()[verb]
@@ -571,6 +576,14 @@ func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 		return verbErrDetail(ErrVerbForbidden, verb+" is refused for this link: "+why, "Nothing was done. The call came over a link from a pane on the other machine, or from a machine that does not say. "+
 			"Pane grants do not travel over a link, so the link policy holds the call. "+
 			"To let such calls answer prompts, add \"respond\" to allow in "+pa.linkTable+" in the config on this machine.")
+	}
+	if pa.unproved != "" {
+		pane := shortWindowID(pa.unproved)
+		return hintedVerbError(ErrVerbForbidden, verb+" is refused: this shell has no valid token for pane "+pane, &VerbHint{
+			Detail: "The shell started in pane " + pane + ", in a tmux that is older than the last restart of tuios. Nothing was done. " +
+				"Programs in that tmux keep running. To repair it, detach from tmux in pane " + pane + ". Then run this command in the pane: " + refreshTmuxToken + ". " +
+				"Then attach to tmux again and open a new tmux window. If you do not use tmux, start the program again in pane " + pane + ".",
+		})
 	}
 	if pa.window == unplacedWindow && pa.grants == 0 {
 		return hintedVerbError(ErrVerbForbidden, verb+" is refused: tuios cannot tell which pane this process belongs to", &VerbHint{

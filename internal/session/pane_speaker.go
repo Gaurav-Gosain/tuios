@@ -110,6 +110,21 @@ func (d *Daemon) paneClaim(env procinfo.Env) (proved string, claims bool) {
 	return proved, proved != ""
 }
 
+func (d *Daemon) unprovedPane(cs *connState) string {
+	if !cs.peerEnvOK {
+		return ""
+	}
+	if proved, claims := d.paneClaim(cs.peerEnv); proved != "" || !claims {
+		return ""
+	}
+	for _, name := range []string{envvars.PaneID, envvars.WindowID} {
+		if id, _ := cs.peerEnv.Get(name); d.paneIsOpen(id) {
+			return id
+		}
+	}
+	return ""
+}
+
 func (d *Daemon) belowPersonsClient(cs *connState) bool {
 	clients := map[int]*connState{}
 	d.clientsMu.RLock()
