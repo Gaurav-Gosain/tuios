@@ -382,7 +382,7 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 	d.attention.moveWindow(srcName, dstName, windowID)
 	d.offerLostAccess(dst)
 	d.activity.moveWindow(src.ID, dst.ID, windowID)
-	d.moveQueuedWindow(windowID, dstName)
+	d.moveQueuedWindow(windowID, dstName, dst.ID)
 	d.noteMovedWindow(windowID, src.ID, srcName)
 	moveWindowHistory(src, dst, windowID)
 
@@ -626,7 +626,7 @@ func (a *activityStore) moveWindow(fromID, toID, windowID string) {
 	}
 }
 
-func (d *Daemon) moveQueuedWindow(window, session string) {
+func (d *Daemon) moveQueuedWindow(window, session, sid string) {
 	q := &d.queue
 	if q.total.Load() == 0 && q.stamped.Load() == 0 {
 		return
@@ -638,7 +638,8 @@ func (d *Daemon) moveQueuedWindow(window, session string) {
 		q.typed[window] = st
 	}
 	if pq := q.panes[window]; pq != nil {
-		pq.session = session
+		pq.session, pq.sid = session, sid
+		q.log.renew()
 	}
 }
 

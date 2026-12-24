@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 )
 
@@ -467,8 +468,18 @@ func TestAHoldRightAfterAnOlderTuiosSurvivesAKill(t *testing.T) {
 	}
 	result(t, dialVerb(t, d.manager.SocketPath()).call(t, `{"id":1,"verb":"take-hold","params":{"name":"quiet","reason":"test","ttl":3600000}}`))
 	crash := filepath.Join(t.TempDir(), "crash")
-	if err := os.CopyFS(crash, os.DirFS(dir)); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"work.json", filepath.Join("messages", "messages.log")} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		to := filepath.Join(crash, name)
+		if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(to, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	d.Stop()
 	t.Cleanup(useResurrectionDir(crash))
@@ -648,5 +659,201 @@ func TestThePromptsOfAPaneKeepTheirOrder(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"p3", "p1", "p2"}) {
 		t.Errorf("the order is %v", got)
+	}
+}
+
+func syncGate(t *testing.T) (waits chan struct{}, open func()) {
+	t.Helper()
+	waits, gate := make(chan struct{}, 64), make(chan struct{})
+	undo := atomicfile.BeforeSync(func() {
+		select {
+		case waits <- struct{}{}:
+		default:
+		}
+		<-gate
+	})
+	open = sync.OnceFunc(func() { close(gate) })
+	t.Cleanup(func() {
+		open()
+		undo()
+	})
+	return waits, open
+}
+
+// TestANewLogIsOnTheDiskBeforeItReplacesTheOldOne opens a log from memory
+// beside an old one, as after a live upgrade from an older tuios. While the sync
+// of the new file waits, the old file keeps its name.
+func TestANewLogIsOnTheDiskBeforeItReplacesTheOldOne(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "messages", "messages.log")
+	mail := func(text string) *logRow {
+		return &logRow{Op: rowMail, Session: "s", Msg: &AgentMessage{ID: 1, Text: text}}
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, encodeLogRow(nil, mail("old file")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waits, open := syncGate(t)
+	l := &messageLog{}
+	l.open(path, 0, func(bool) ([]*logRow, int64) { return []*logRow{mail("new file")}, 0 })
+	select {
+	case <-waits:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the new file is never synced")
+	}
+	time.Sleep(200 * time.Millisecond)
+	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), "old file") {
+		t.Fatalf("the new file has the name before its sync ended: %q, %v", data, err)
+	}
+	open()
+	if !l.savedBy(time.Now().Add(5 * time.Second)) {
+		t.Fatal("the new file is not saved")
+	}
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "new file") {
+		t.Errorf("the log is %q", data)
+	}
+	l.freeze(time.Now().Add(time.Second))
+}
+
+// TestASyncedRowIsSyncedInTheNewLogToo writes the log new while a row comes and
+// is synced in the old file. The new file does not take the name before that
+// row is synced in it.
+func TestASyncedRowIsSyncedInTheNewLogToo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "messages", "messages.log")
+	soon := func() time.Time { return time.Now().Add(5 * time.Second) }
+	hold := make(chan struct{})
+	close(hold)
+	var mu sync.Mutex
+	l := &messageLog{}
+	l.open(path, 0, func(bool) ([]*logRow, int64) {
+		mu.Lock()
+		h := hold
+		mu.Unlock()
+		<-h
+		return []*logRow{{Op: rowNext, N: 1}}, 0
+	})
+	if !l.savedBy(soon()) || !l.syncDoneBy(soon()) {
+		t.Fatal("the log is not saved")
+	}
+	old, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	hold = make(chan struct{})
+	mu.Unlock()
+	l.renew()
+	l.add(&logRow{Op: rowTyping, Window: "w", Name: "p1"})
+	if !l.syncedBy(soon()) {
+		t.Fatal("the mark is not synced")
+	}
+	var syncs []bool
+	undo := atomicfile.BeforeSync(func() {
+		now, err := os.Stat(path)
+		mu.Lock()
+		syncs = append(syncs, err == nil && os.SameFile(now, old))
+		mu.Unlock()
+	})
+	defer undo()
+	close(hold)
+	if !l.savedBy(soon()) || !l.syncDoneBy(soon()) {
+		t.Fatal("the new log is not saved")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	before := 0
+	for _, old := range syncs {
+		if old {
+			before++
+		}
+	}
+	if before < 2 {
+		t.Errorf("%d syncs ended before the new file took the name, want one for its rows and one for the mark that was synced", before)
+	}
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), rowTyping) {
+		t.Errorf("the new log lost the mark: %q", data)
+	}
+	l.freeze(soon())
+}
+
+// TestASaveWaitsForTheRowsOnTheirWay asks for the save of a row that is not
+// written yet. The answer waits for it and does not say no at once.
+func TestASaveWaitsForTheRowsOnTheirWay(t *testing.T) {
+	l := &messageLog{}
+	l.open(filepath.Join(t.TempDir(), "messages", "messages.log"), 0, func(bool) ([]*logRow, int64) { return nil, 0 })
+	soon := func() time.Time { return time.Now().Add(5 * time.Second) }
+	for _, noSync := range []bool{false, true} {
+		if noSync {
+			l.stopSyncing()
+		}
+		for i := range 200 {
+			l.add(&logRow{Op: rowUnhold, Name: fmt.Sprint(i)})
+			if !l.savedBy(soon()) {
+				t.Fatalf("row %d: not saved, with no sync %v", i, noSync)
+			}
+		}
+	}
+	l.freeze(soon())
+}
+
+// TestRowsAfterAHandoverAreSure reads a log where an older tuios ran after the
+// first prompt, and a newer one queued the second. Only the first one asks.
+func TestRowsAfterAHandoverAreSure(t *testing.T) {
+	var data []byte
+	for _, r := range []*logRow{
+		{Op: rowQueue, Session: "s", Window: "w", Entry: queuedBy("q1-aaaaaa", "one", "before")},
+		{Op: rowHold, Hold: &handoffHold{Name: "old"}},
+		{Op: rowHandOver},
+		{Op: rowQueue, Session: "s", Window: "w", Entry: queuedBy("q2-aaaaaa", "one", "after")},
+		{Op: rowHold, Hold: &handoffHold{Name: "new"}},
+	} {
+		data = encodeLogRow(data, r)
+	}
+	path := filepath.Join(t.TempDir(), "messages.log")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := newSavedMessages()
+	if _, damaged, err := readMessageLog(path, s.apply); damaged || err != nil {
+		t.Fatal(damaged, err)
+	}
+	entries := s.panes["w"].Entries
+	if len(entries) != 2 || entries[0].Asks != asksTyped || entries[1].Asks != "" {
+		t.Errorf("the prompts are %+v", entries)
+	}
+	if _, old := s.holds["old"]; old || len(s.holds) != 1 {
+		t.Errorf("the holds are %v, want the new one", s.holds)
+	}
+}
+
+// TestAFullInboxAsksLater has no room in the Inbox when a prompt must ask. The
+// next time that tuios looks at the queue, with room, the question is there.
+func TestAFullInboxAsksLater(t *testing.T) {
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
+		return []*logRow{{Op: rowQueue, Session: sid, Window: window, Entry: &handoffQueueEntry{
+			ID: "q1-aaaaaa", Text: []byte("run the tests"), By: queueByShell, At: time.Now().UnixNano(), Origin: handoffQueueOrigin{Kind: queueByShell},
+		}}}
+	})
+	var last *askHold
+	for i := range attentionMaxItems {
+		h, err := d.attention.openAsk(AttentionItem{Session: "work", Window: fmt.Sprint("w", i), Summary: "?", Options: []string{"Yes"}}, false)
+		if err != nil {
+			break
+		}
+		last = h
+	}
+	d.queue.mu.Lock()
+	e := d.queue.panes[a].entries[0]
+	e.state, e.asks = queueAsks, asksTyped
+	d.queue.mu.Unlock()
+	d.askQueued(a)
+	if asks := queuedAsks(d); len(asks) != 0 {
+		t.Fatalf("the Inbox had room, so this proves nothing: %v", asks)
+	}
+	d.attention.closeItem(last.itemID)
+	d.publishQueued(a)
+	if asks := queuedAsks(d); len(asks) != 1 {
+		t.Errorf("with room again the Inbox asks %v, want the question", asks)
 	}
 }

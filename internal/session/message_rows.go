@@ -77,7 +77,7 @@ type savedMessages struct {
 	mailing map[string]string
 	clients []*logClient
 	holds   map[string]handoffHold
-	handed  bool
+	last    string
 }
 
 func newSavedMessages() *savedMessages {
@@ -164,8 +164,10 @@ func (s *savedMessages) apply(r *logRow) {
 	case rowUnhold:
 		delete(s.holds, r.Name)
 	case rowHandOver:
-		s.handed = true
+		s.doubt()
+		clear(s.holds)
 	}
+	s.last = r.Op
 }
 
 func (s *savedMessages) queue(r *logRow) {

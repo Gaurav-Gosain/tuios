@@ -36,20 +36,31 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		clear(s.mailing)
 	}
 	d.queueDedup.restore(s.clients)
+	handOver := encodeLogRow(nil, &logRow{Op: rowHandOver})
 	older := false
-	if inherited == nil {
+	switch {
+	case inherited == nil:
 		var names map[string]string
 		names, older = d.savedSessions()
-		if older = older || s.handed; damaged || older {
+		if older && good > 0 {
+			LogBasic("An older tuios ran after the message log was written, so tuios types nothing from it by itself")
+			s.apply(&logRow{Op: rowHandOver})
+		}
+		if damaged {
 			good = 0
 			s.doubt()
-			if older && len(s.bus.boxes)+len(s.panes)+len(s.holds) > 0 {
-				LogBasic("An older tuios ran after the message log was written, so tuios types nothing from it by itself")
-				clear(s.holds)
+		} else if older && good > 0 {
+			if err := markHandedOver(path, good, handOver); err != nil {
+				LogError("TUIOS cannot write to %s: %v", path, err)
+				good = 0
+			} else {
+				good += int64(len(handOver))
 			}
 		}
 		d.takeSaved(s, names)
-	} else {
+	case inherited.MessageLog && s.last == rowHandOver && !damaged:
+		good -= int64(len(handOver))
+	default:
 		good = 0
 	}
 	for _, sess := range d.manager.AllSessions() {
@@ -68,6 +79,13 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 	if damaged && inherited == nil {
 		d.attention.noteDamagedMessages()
 	}
+}
+
+func markHandedOver(path string, good int64, row []byte) error {
+	if err := os.Truncate(path, good); err != nil {
+		return err
+	}
+	return appendToFile(path, row, false)
 }
 
 func (s *savedMessages) doubt() {
@@ -607,6 +625,9 @@ func (d *Daemon) openQuestion(window string, g *queueQuestion) bool {
 	})
 	if err != nil {
 		LogError("The Inbox is full, so it does not ask about the messages queued for window %s. Use tuios queue ls", shortWindowID(window))
+		q.mu.Lock()
+		g.release()
+		q.mu.Unlock()
 		return false
 	}
 	LogBasic("Queued %s in window %s waits for the person: %s", it.Queued, shortWindowID(window), why)

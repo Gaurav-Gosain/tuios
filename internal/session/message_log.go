@@ -40,7 +40,7 @@ type messageLog struct {
 	writing, syncing, renewing bool
 	again, dirSync             bool
 	frozen, noSync, failing    bool
-	noMail, handed             bool
+	noMail, handed, swapping   bool
 
 	timer *time.Timer
 	due   time.Time
@@ -211,7 +211,7 @@ func (l *messageLog) failLocked(err error) {
 }
 
 func (l *messageLog) syncLocked() {
-	if l.syncing || l.noSync || l.failing || l.f == nil || l.synced >= l.written {
+	if l.syncing || l.noSync || l.failing || l.swapping || l.f == nil || l.synced >= l.written {
 		return
 	}
 	l.syncing = true
@@ -221,7 +221,7 @@ func (l *messageLog) syncLocked() {
 func (l *messageLog) sync() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for l.synced < l.written && !l.noSync && !l.failing && l.f != nil {
+	for l.synced < l.written && !l.noSync && !l.failing && !l.swapping && l.f != nil {
 		f, upTo, dir := l.f, l.written, l.dirSync
 		l.mu.Unlock()
 		err := atomicfile.SyncFile(f)
@@ -229,7 +229,7 @@ func (l *messageLog) sync() {
 			atomicfile.SyncDir(filepath.Dir(l.path))
 		}
 		l.mu.Lock()
-		if f != l.f {
+		if f != l.f || l.swapping {
 			continue
 		}
 		if err != nil {
@@ -254,7 +254,7 @@ func (l *messageLog) renewLocked() {
 	if l.path == "" || l.frozen || l.handed {
 		return
 	}
-	if l.renewing {
+	if l.renewing || l.noSync {
 		l.again = true
 		return
 	}
@@ -266,29 +266,38 @@ func (l *messageLog) renewLocked() {
 		l.timer.Stop()
 		l.timer = nil
 	}
-	go l.runRenew(l.asked, !l.noMail, !l.noSync && !l.failing)
+	go l.runRenew(l.asked, !l.noMail)
 }
 
-func (l *messageLog) runRenew(upTo uint64, mail, sync bool) {
+func (l *messageLog) runRenew(upTo uint64, mail bool) {
 	rows, oldest := l.snapshot(mail)
 	var buf []byte
 	for _, row := range rows {
 		buf = encodeLogRow(buf, row)
 	}
-	tmp, err := newMessageLogFile(l.path, buf, sync)
+	_, gone := os.Lstat(l.path)
+	tmp, err := newMessageLogFile(l.path, buf, gone == nil)
 	if tmp != "" {
 		defer func() { _ = os.Remove(tmp) }()
 	}
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.swapping = true
+	if tail := l.tail; err == nil && l.synced > upTo {
+		l.tail = nil
+		l.mu.Unlock()
+		buf = append(buf, tail...)
+		err = appendToFile(tmp, tail, true)
+		l.mu.Lock()
+	}
 	for err == nil && l.writing && !l.frozen {
 		l.waitLocked(time.Now().Add(time.Second))
 	}
 	if err == nil && !l.frozen {
 		err = l.swapLocked(tmp, buf, upTo)
 	}
-	l.renewing, l.tail = false, nil
+	l.renewing, l.swapping, l.tail = false, false, nil
 	switch {
 	case l.frozen:
 	case err != nil && l.failing:
@@ -311,7 +320,7 @@ func (l *messageLog) swapLocked(tmp string, data []byte, upTo uint64) error {
 	old, tail := l.f, l.tail
 	l.writing, l.f = true, nil
 	l.mu.Unlock()
-	err := appendToFile(tmp, tail)
+	err := appendToFile(tmp, tail, false)
 	if old != nil {
 		_ = old.Close()
 	}
@@ -337,7 +346,7 @@ func (l *messageLog) swapLocked(tmp string, data []byte, upTo uint64) error {
 	return nil
 }
 
-func appendToFile(path string, data []byte) error {
+func appendToFile(path string, data []byte, sync bool) error {
 	if len(data) == 0 {
 		return nil
 	}
@@ -345,7 +354,9 @@ func appendToFile(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(data)
+	if _, err = f.Write(data); err == nil && sync {
+		err = atomicfile.SyncFile(f)
+	}
 	return errors.Join(err, f.Close())
 }
 
@@ -441,13 +452,13 @@ func (l *messageLog) setMail(on bool) {
 		l.pending = nil
 	}
 	l.renewLocked()
-	l.again = l.renewing
+	l.again = l.again || l.renewing
 }
 
 func (l *messageLog) freeze(deadline time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for (l.writing || len(l.pending) > 0) && !l.failing {
+	for l.writing || l.written < l.asked && l.path != "" && (!l.failing || l.renewing) {
 		if !l.waitLocked(deadline) {
 			break
 		}
@@ -472,7 +483,7 @@ func (l *messageLog) syncAgain() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.noSync = false
-	if l.handed {
+	if l.handed || l.again {
 		l.handed = false
 		l.renewLocked()
 	}
@@ -504,12 +515,13 @@ func (l *messageLog) syncDoneBy(deadline time.Time) bool {
 func (l *messageLog) savedBy(deadline time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for l.path != "" && !l.noSync && !l.failing && l.synced < l.written {
+	want := l.asked
+	for l.path != "" && (!l.failing || l.renewing) && (l.written < want && !l.frozen || l.synced < min(want, l.written) && !l.noSync) {
 		if !l.waitLocked(deadline) {
-			return false
+			break
 		}
 	}
-	return l.path == "" || l.written >= l.asked
+	return l.path == "" || l.written >= want && (l.noSync || l.failing || l.synced >= want)
 }
 
 func (l *messageLog) unsaved() bool {

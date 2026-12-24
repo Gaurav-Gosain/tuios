@@ -453,6 +453,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		Queue:        d.queue.handoffState(),
 		Buffers:      d.handoffBuffers(),
 	}
+	dr.MessageLog, _ = d.log.state()
 	d.capturePendingStores(&dr)
 	r.mailID = dr.Mail.NextID
 	if dr.FallbackFD >= 0 {

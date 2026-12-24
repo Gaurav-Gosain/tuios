@@ -105,6 +105,7 @@ type handoffDaemon struct {
 	FarHolds     []handoffFarHold    `json:"far_holds,omitempty"`
 	Holds        []handoffHold       `json:"holds,omitempty"`
 	Queue        handoffQueue        `json:"queue,omitzero"`
+	MessageLog   bool                `json:"message_log,omitempty"`
 	Buffers      handoffBuffers      `json:"buffers,omitzero"`
 
 	PluginPanes   map[string]handoffPluginPane `json:"plugin_panes,omitempty"`
