@@ -10,8 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 )
 
-const orderRow = 56
-
 func (a *App) moveKey(from, to int) {
 	keys := a.barOrder()
 	if from < 0 || from >= len(keys) || to < 0 || to > len(keys) || to == from || to == from+1 {
@@ -36,16 +34,19 @@ func (a *App) keyOrder() {
 		txt("Key order", font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
 		ui.Show(open, func() { Icon("chevron-up", 18, tone.Text2) }, func() { Icon("chevron-down", 18, tone.Text2) })
 	})
+	size := textSize(keyFont)
+	high := func() float32 { return max(56, size()*keyFont.Line/keyFont.Size+36) }
 	ui.Show(open, func() {
 		txt("Hold a key and drag it to its new place, or use the arrows. The first key is at the left of the key bar.", font.Line, tone.Text2).Style(s.Padding(0, 18, 10, 18))
 		keys := ui.NewMemoFunc(func() []termview.BarKey {
 			a.on()
 			return a.barOrder()
 		}, slices.Equal)
-		ui.List(keys, barEntry, func(k termview.BarKey, _ ui.ListRow) { a.orderKey(k, keys) }).
-			RowHeight(orderRow).RowLabel(barLabel).MoveAnimation(ui.Snappy).
+		l := ui.List(keys, barEntry, func(k termview.BarKey, _ ui.ListRow) { a.orderKey(k, keys) })
+		l.RowHeight(ui.Untrack(high)).RowLabel(barLabel).MoveAnimation(ui.Snappy).
 			Reorder(func(rows []int, to int) { a.moveKey(rows[0], to) }).
-			Style(s.Height(func() float32 { return orderRow * float32(len(keys.Get())) }), s.NoShrink(true))
+			Style(s.Height(func() float32 { return high() * float32(len(keys.Get())) }), s.NoShrink(true))
+		ui.Watch(high, func(now, _ float32) { l.RowHeight(now) })
 		ui.Show(func() bool {
 			a.on()
 			return a.Settings().KeyOrder != nil
@@ -67,8 +68,8 @@ func (a *App) orderKey(k termview.BarKey, keys *ui.Memo[[]termview.BarKey]) {
 			Icon(icon, 18, tone.Text2)
 		})
 	}
-	row(s.Width(s.Fill), s.Height(orderRow), s.PaddingX(18), s.Gap(4)).Children(func() {
-		ui.Box().Style(s.Height(36), s.MinWidth(58), s.PaddingX(12), s.Radius(appui.KeyRadius), s.Align(s.Center), s.Justify(s.Center), s.Background(tone.Fill)).Children(func() {
+	row(s.Width(s.Fill), s.Height(s.Fill), s.PaddingX(18), s.Gap(4)).Children(func() {
+		ui.Box().Style(s.MinHeight(36), s.MinWidth(58), s.PaddingX(12), s.Radius(appui.KeyRadius), s.Align(s.Center), s.Justify(s.Center), s.Background(tone.Fill)).Children(func() {
 			line(label, keyFont, tone.Text)
 		})
 		ui.Box().Style(s.Grow(1))

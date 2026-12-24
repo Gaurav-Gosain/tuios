@@ -183,13 +183,13 @@ func (v *paneView) findBar() {
 	})
 	words := func() string { return f.found.Get().words(f.query.Get()) }
 	round := func(icon, label string, fn func()) {
-		tap(label, fn).KeepFocus().Style(s.Size(s.Px(touch), s.Px(48)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(icon, 20, tone.Text) })
+		tap(label, fn).KeepFocus().Style(s.MinWidth(touch), s.MinHeight(48), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(icon, 20, tone.Text) })
 	}
-	row(s.Margin(4, 12, 8, 12), s.Height(48), s.NoShrink(true), s.Radius(24), s.Background(tone.Well), s.Padding(0, 4, 0, 16), s.Gap(2)).Children(func() {
+	row(s.Margin(4, 12, 8, 12), s.MinHeight(48), s.NoShrink(true), s.Radius(24), s.Background(tone.Well), s.Padding(0, 4, 0, 16), s.Gap(2)).Children(func() {
 		Icon("search", 18, tone.Text3)
 		f.field = pillText("Find in pane", "Find in pane", f.query).ReturnKey(ui.ReturnSearch).OnSubmit(func() { v.findStep(true) })
 		f.field.AutoFocus()
-		f.field.Style(s.Height(48), s.Padding(12, 0, 12, 10))
+		f.field.Style(s.Height(inputHeight(48)), s.Padding(10, 0, 10, 10))
 		ui.Show(func() bool { return words() != "" }, func() {
 			line(words, font.Small, tone.Text3).Role(ui.RoleStatus).Style(s.FontFeatures("cv11, ss01, tnum"), s.PaddingX(4), s.NoShrink(true))
 		})

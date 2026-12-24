@@ -92,7 +92,7 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 	})
 	column(s.NoShrink(true), s.Position(s.Relative)).KeepFocus().Children(func() {
 		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut }, b.openTray)
-		b.row = row(s.Height(appui.KeyBarHeight), s.NoShrink(true), s.PaddingLeft(barPad), s.Gap(keyGap), s.PaddingRight(b.end))
+		b.row = row(s.MinHeight(appui.KeyBarHeight), s.PaddingY(4), s.NoShrink(true), s.PaddingLeft(barPad), s.Gap(keyGap), s.PaddingRight(b.end))
 		b.size = b.row.Size()
 		b.row.Children(b.parts)
 	})
@@ -175,10 +175,10 @@ func barLabel(k termview.BarKey) string {
 	return k.Label
 }
 
-var keyFont = appui.Font{Size: 15, Line: 20, Weight: 500}
+var keyFont = appui.Font{Size: font.Line.Size, Line: font.Line.Line, Weight: font.Button.Weight}
 
 func (b *barView) face(label string, on func() bool, rest s.Color, fn func()) ui.Element {
-	return tap(label, fn).KeepFocus().Style(s.Direction(s.Horizontal), s.Height(touch), s.MinWidth(b.keyWidth), s.PaddingX(8), s.Gap(7), s.Radius(appui.KeyRadius), s.Align(s.Center), s.Justify(s.Center),
+	return tap(label, fn).KeepFocus().Style(s.Direction(s.Horizontal), s.MinHeight(touch), s.MinWidth(b.keyWidth), s.PaddingX(8), s.Gap(7), s.Radius(appui.KeyRadius), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(func() s.Color {
 			if on() {
 				return tone.PrimBg
@@ -197,7 +197,7 @@ func keyInk(on func() bool) func() s.Color {
 }
 
 func keyWord(label string, on func() bool) ui.Element {
-	return line(label, keyFont, tone.Text).Style(s.TextColor(keyInk(on)))
+	return txt(label, keyFont, tone.Text).Style(s.SingleLine(true), s.TextColor(keyInk(on)))
 }
 
 func never() bool { return false }
@@ -230,8 +230,8 @@ func (b *barView) slide(keys func() []termview.BarKey) {
 		}
 		return tone.Ground
 	}
-	ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(touch), s.Position(s.Relative)).Children(func() {
-		row(s.Overflow(s.Scroll), s.Size(s.Fill), s.Gap(keyGap)).Scrollbars(false).TrackScroll(st).Children(func() {
+	ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), columnStyle, s.Position(s.Relative)).Children(func() {
+		row(s.Overflow(s.Scroll), s.Width(s.Fill), s.Gap(keyGap)).Scrollbars(false).TrackScroll(st).Children(func() {
 			ui.For(keys, barEntry, b.key)
 		})
 		ui.Show(func() bool { return st.MaxX() > st.X()+1 }, func() {
@@ -253,10 +253,10 @@ func (b *barView) agentKeys() {
 }
 
 func (b *barView) arrowKeys() {
-	row(s.Height(touch), s.NoShrink(true), s.Radius(appui.KeyRadius), s.Background(tone.Fill2), s.PaddingX(4)).Children(func() {
+	row(s.MinHeight(touch), s.NoShrink(true), s.Radius(appui.KeyRadius), s.Background(tone.Fill2), s.PaddingX(4)).Children(func() {
 		for _, d := range []string{"left", "down", "up", "right"} {
 			repeats(tap(d, nil), arrowStep, func() { b.a.pressNamed(b.route(), "send:"+d) }).KeepFocus().
-				Style(s.Width(46), s.Height(touch), s.Align(s.Center), s.Justify(s.Center), s.Radius(appui.KeyRadius)).Children(func() {
+				Style(s.MinWidth(46), s.MinHeight(touch), s.Align(s.Center), s.Justify(s.Center), s.Radius(appui.KeyRadius)).Children(func() {
 				Icon("arrow-"+d, 18, tone.Text)
 			})
 		}

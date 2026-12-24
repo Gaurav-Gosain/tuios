@@ -19,6 +19,8 @@ const (
 	trayHead  = 44
 )
 
+var tileFont = font.Section
+
 type trayKind int
 
 const (
@@ -33,9 +35,14 @@ type trayLift struct {
 	h   float32
 }
 
+type trayForm struct {
+	rows int
+	list bool
+}
+
 type trayBox struct {
 	kind      trayKind
-	rows      int
+	form      trayForm
 	w, h      float32
 	top, left float32
 }
@@ -98,48 +105,65 @@ func (b *barView) openTray() {
 	a, c := b.a, ui.Current()
 	size, safe := c.Size(), c.SafeArea()
 	narrow := func() bool { return !b.wide() || a.term.bar.tray.Get() == trayArrows }
+	scale, label, key := textScale(), textSize(tileFont), textSize(keyFont)
 	box := ui.NewMemo(func() trayBox {
-		n := trayBox{kind: a.term.bar.tray.Get(), rows: 2}
+		n := trayBox{kind: a.term.bar.tray.Get(), form: trayForm{rows: 2}}
+		word := label() * tileFont.Line / tileFont.Size
 		h, head := float32(68), float32(0)
-		if n.kind == trayArrows {
-			h = 52
+		switch {
+		case n.kind == trayArrows:
+			h = max(52, key()*keyFont.Line/keyFont.Size+20)
+		case scale() >= hugeText && narrow():
+			n.form = trayForm{rows: 4, list: true}
+			h = max(52, word+20)
+		case scale() >= largeText:
+			h = 20*scale() + 6 + 2*word + 16
+		default:
+			h = max(h, 20*scale()+6+word+20)
 		}
 		if n.kind == trayPrefix {
-			head = trayHead + tileGap
+			head = max(trayHead, word+16) + tileGap
 		}
-		in, bar := safe.Get(), b.size.Get().Width
-		keys := size.Get().Height - in.Bottom - appui.KeyBarHeight
-		n.h = head + 2*h + tileGap + 2*trayPad
-		if keys-trayGap-n.h < in.Top+3*18 {
-			n.rows, n.h = 1, head+h+2*trayPad
+		in, bar := safe.Get(), b.size.Get()
+		keys := size.Get().Height - in.Bottom - bar.Height
+		tall := func() float32 {
+			r := float32(n.form.rows)
+			return head + r*h + (r-1)*tileGap + 2*trayPad
 		}
-		n.w = bar - barPad - b.end()
-		if !narrow() && n.rows > 1 {
-			n.w = min(n.w, trayWidth)
+		if n.h = tall(); keys-trayGap-n.h < in.Top+3*18 {
+			n.form = trayForm{rows: 1}
+			if n.kind != trayArrows && scale() >= largeText {
+				h = 20*scale() + 6 + 2*word + 16
+			}
+			n.h = tall()
 		}
-		n.top, n.left = keys-trayGap-n.h, bar-b.end()-n.w
+		n.w = bar.Width - barPad - b.end()
+		if !narrow() && n.form.rows > 1 {
+			n.w = min(n.w, trayWidth*max(1, min(scale(), 1.4)))
+		}
+		n.top, n.left = keys-trayGap-n.h, bar.Width-b.end()-n.w
 		return n
 	})
 	ui.Shortcut(0, ui.KeyBack, a.shutTray)
 	b.liftPane(box)
-	column(s.Position(s.Absolute), s.Right(b.end), s.Bottom(appui.KeyBarHeight+trayGap),
+	column(s.Position(s.Absolute), s.Right(b.end), s.Bottom(func() float32 { return b.size.Get().Height + trayGap }),
 		s.Width(func() s.Length { return s.Px(box.Get().w) }), s.Height(func() s.Length { return s.Px(box.Get().h) }),
 		s.Padding(trayPad), s.Gap(tileGap), s.Radius(appui.CardRadius), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2),
 		s.Shadow(s.BoxShadow{Y: 12, Blur: 36, Spread: -6, Color: tone.Shadow}),
 		ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: ui.Snappy}), s.Enter(s.Opacity(0), s.Y(6))).Children(func() {
 		type shape struct {
 			kind trayKind
-			rows int
+			form trayForm
 		}
-		ui.DynamicOn(func() shape { n := box.Get(); return shape{n.kind, n.rows} }, func(n shape) {
+		ui.DynamicOn(func() shape { n := box.Get(); return shape{n.kind, n.form} }, func(n shape) {
 			switch n.kind {
 			case trayActions:
-				b.actionTiles(a.trayActions(), n.rows, false)
+				b.actionTiles(a.trayActions(), n.form, false)
 			case trayPrefix:
 				b.prefixHead()
-				b.actionTiles(a.prefixActions(), n.rows, true)
+				b.actionTiles(a.prefixActions(), n.form, true)
 			case trayArrows:
-				b.arrowTiles(n.rows)
+				b.arrowTiles(n.form.rows)
 			}
 		})
 	})
@@ -207,9 +231,13 @@ func tileLook(least float32) s.Attr {
 	return s.Of(s.Direction(s.Vertical), s.Grow(1), s.Basis(0), s.MinWidth(least), s.Gap(6), s.Radius(appui.PopoverRadius), s.Align(s.Center), s.Justify(s.Center), s.Background(tone.Fill))
 }
 
-func (b *barView) actionTiles(acts []barAction, rows int, letters bool) {
+func (b *barView) actionTiles(acts []barAction, form trayForm, letters bool) {
 	a := b.a
-	tiles(rows, len(acts), func(i int) {
+	look := tileLook(78)
+	if form.list {
+		look = s.Of(look, s.Direction(s.Horizontal), s.Justify(s.Start), s.PaddingX(12), s.Gap(10))
+	}
+	tiles(form.rows, len(acts), func(i int) {
 		act := acts[i]
 		tap(act.label, func() {
 			r := b.route()
@@ -217,9 +245,9 @@ func (b *barView) actionTiles(acts []barAction, rows int, letters bool) {
 				a.shutTray()
 			}
 			act.run(r)
-		}).Style(tileLook(78)).Children(func() {
+		}).Style(look).Children(func() {
 			Icon(act.icon, 20, tone.Text)
-			line(act.label, appui.Font{Size: 12.5, Line: 16, Weight: 500}, tone.Text)
+			txt(act.label, tileFont, tone.Text).Style(s.MaxLines(2), s.PaddingX(4), s.TextAlign(s.Center))
 			if !letters {
 				return
 			}
@@ -228,8 +256,8 @@ func (b *barView) actionTiles(acts []barAction, rows int, letters bool) {
 				return a.term.bar.prefixes[b.at.Get().Machine].key(act.ids)
 			}
 			ui.Show(func() bool { return letter() != "" }, func() {
-				ui.Box().Style(s.Position(s.Absolute), s.Top(5), s.Right(5), s.MinWidth(20), s.Height(20), s.PaddingX(5), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Background(tone.Fill2)).Children(func() {
-					mono(letter, appui.Font{Size: 12, Line: 16, Weight: 400}, tone.Text2)
+				ui.Box().Style(s.Position(s.Absolute), s.Top(5), s.Right(5), s.MinWidth(20), s.MinHeight(20), s.PaddingX(5), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Background(tone.Fill2)).Children(func() {
+					mono(letter, font.Tab, tone.Text2)
 				})
 			})
 		})
@@ -242,7 +270,7 @@ func (b *barView) prefixHead() {
 		a.on()
 		return a.term.bar.prefixes[b.at.Get().Machine].Leader
 	}
-	row(s.Height(trayHead), s.NoShrink(true), s.Gap(2)).Children(func() {
+	row(s.MinHeight(trayHead), s.NoShrink(true), s.Gap(2)).Children(func() {
 		tap("Back to the actions", func() { a.showTray(trayActions, b.route()) }).Style(s.Size(s.Px(trayHead)), s.Radius(trayHead/2), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			Icon("chevron-left", 20, tone.Text)
 		})
@@ -253,8 +281,8 @@ func (b *barView) prefixHead() {
 				set := a.term.bar.prefixes[b.route().Machine]
 				a.shutTray()
 				a.pressNamed(b.route(), "send:"+set.Leader)
-			}).Style(s.Height(trayHead), s.PaddingX(16), s.Radius(trayHead/2), s.Background(tone.Fill2), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				line(words, font.Section, tone.Text)
+			}).Style(s.MinHeight(trayHead), s.PaddingX(16), s.Radius(trayHead/2), s.Background(tone.Fill2), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				line(words, tileFont, tone.Text)
 			})
 		})
 	})
@@ -270,7 +298,7 @@ func (b *barView) arrowTiles(rows int) {
 		}
 		repeats(tap(k, nil), arrowStep, func() { b.a.pressNamed(b.route(), "send:"+k) }).Style(tileLook(64)).Children(func() {
 			if strings.HasPrefix(k, "pg") || k == "home" || k == "end" {
-				line(name, keyFont, tone.Text)
+				txt(name, keyFont, tone.Text).Style(s.SingleLine(true))
 				return
 			}
 			Icon("arrow-"+k, 20, tone.Text)

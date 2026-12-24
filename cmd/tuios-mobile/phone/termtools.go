@@ -129,54 +129,66 @@ func (v *paneView) handle(name string, start bool) {
 	})
 }
 
-var bubbleStyle = s.Of(s.Height(toolHeight), s.Radius(toolHeight/2), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: tone.Shadow}))
+type toolSizes struct{ scale, high func() float32 }
+
+func toolSize() toolSizes {
+	size := textSize(font.Button)
+	return toolSizes{
+		scale: func() float32 { return max(1, size()/font.Button.Size) },
+		high:  func() float32 { return max(toolHeight, size()*font.Button.Line/font.Button.Size+22) },
+	}
+}
+
+var bubbleStyle = s.Of(s.MinHeight(toolHeight), s.Radius(toolHeight/2), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: tone.Shadow}))
 
 func (v *paneView) selectionBar() {
+	size := toolSize()
 	wide := func(n paneTools) float32 {
-		w := float32(2 * 84)
+		w := 2 * 84 * size.scale()
 		if n.look {
-			w = 84
+			w /= 2
 		}
 		return min(w, n.w-8)
 	}
 	place := v.at(func(n paneTools) (float32, float32) {
-		w := wide(n)
-		y := n.start.y - 84
+		w, high := wide(n), size.high()
+		y := n.start.y - high - 36
 		if y < 4 {
-			if y = n.end.y + 36; y+52 > n.h {
-				y = max(4, (n.h-toolHeight)/2)
+			if y = n.end.y + 36; y+high+4 > n.h {
+				y = max(4, (n.h-high)/2)
 			}
 		}
 		return min(max((n.start.x+n.end.x-w)/2, 4), n.w-w-4), y
 	})
 	part := func(label string, fn func()) {
-		tap(label, fn).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill), s.Radius(toolHeight/2), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Children(func() {
+		tap(label, fn).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Radius(toolHeight/2), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Children(func() {
 			line(label, font.Button, tone.Text)
 		})
 	}
-	row(place, bubbleStyle, s.Overflow(s.Clip), s.Width(func() float32 { return wide(v.tools.Get()) })).Children(func() {
+	row(place, bubbleStyle, s.Align(s.Stretch), s.Height(size.high), s.Overflow(s.Clip), s.Width(func() float32 { return wide(v.tools.Get()) })).Children(func() {
 		part("Copy", v.copy)
 		ui.Show(func() bool { return !v.tools.Get().look }, func() {
-			ui.Box().Style(s.Width(1), s.Height(20), s.NoShrink(true), s.Background(tone.Line2))
+			ui.Box().Style(s.Width(1), s.MarginY(14), s.NoShrink(true), s.Background(tone.Line2))
 			part("Paste", v.paste)
 		})
 	})
 }
 
 func (v *paneView) pasteBubble() {
+	size := toolSize()
 	place := v.at(func(n paneTools) (float32, float32) {
-		at := n.pasteAt
-		y := at.Y - 72
+		at, w, high := n.pasteAt, pasteWidth*size.scale(), size.high()
+		y := at.Y - high - 24
 		if y < 4 {
-			y = min(at.Y+24, n.h-toolHeight-4)
+			y = min(at.Y+24, n.h-high-4)
 		}
-		return min(max(at.X-pasteWidth/2, 4), n.w-pasteWidth-4), max(y, 4)
+		return min(max(at.X-w/2, 4), n.w-w-4), max(y, 4)
 	})
 	ui.Shortcut(0, ui.KeyBack, func() {
 		v.ps.paste = nil
 		v.box.Repaint()
 	})
-	tap("Paste", v.paste).Style(place, bubbleStyle, s.Width(pasteWidth), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Children(func() {
+	tap("Paste", v.paste).Style(place, bubbleStyle, s.Width(func() float32 { return pasteWidth * size.scale() }), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Children(func() {
 		line("Paste", font.Button, tone.Text)
 	})
 }
