@@ -169,7 +169,7 @@ func shots() []shot {
 	team := func(b *phonetest.Backend) {
 		m := &b.Machines[0]
 		lead := m.State.Agents[slices.IndexFunc(m.State.Agents, func(ag dc.Agent) bool { return ag.Name == "billing-split" })].Window
-		does := []string{"Editing internal/billing/tax.go", "Running go test ./internal/invoice", "Reading internal/billing/round.go", "Writing the table of currencies for the new price page", "Waiting for the database to start"}
+		does := []string{"Editing internal/billing/tax.go", "", "Reading internal/billing/round.go", "Writing the table of currencies for the new price page", "Waiting for the database to start"}
 		for i, name := range []string{"tax-rules", "invoice-pdf", "rounding", "currency-table", "migration-test", "docs"} {
 			words := ""
 			if i < len(does) {

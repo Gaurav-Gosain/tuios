@@ -103,7 +103,7 @@ func (a *App) teamLine(e entry) {
 		open := func() bool { a.on(); return a.teamsOpen[key] }
 		tap(func() string { return n().words() }, func() {
 			a.change(func() { a.teamsOpen[key] = !a.teamsOpen[key] })
-		}).Expanded(open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(touch), s.Margin(0, 12, 6, 56), s.Padding(0, 10, 0, 14), s.Radius(14), s.Background(tone.Fill)).Children(func() {
+		}).Expanded(open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(touch), s.Margin(0, 12, 6, 56), s.Padding(8, 10, 8, 14), s.Radius(14), s.Background(tone.Fill)).Children(func() {
 			line(func() string { return n().words() }, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start), s.TextColor(func() s.Color {
 				if n().asks+n().stopped > 0 {
 					return tone.Need
