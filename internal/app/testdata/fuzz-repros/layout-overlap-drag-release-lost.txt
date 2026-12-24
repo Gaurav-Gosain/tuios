@@ -1,0 +1,6 @@
+# seed 0 (from fuzz input 36c749ec8c5066b7). A tiled pane is dragged and the
+# release never arrives: the button came up outside the window, and the next
+# motion reports no button. The pane stayed at the pointer, over the tiles.
+press 30 0 1
+motion 60 3 1
+motion 0 0 0

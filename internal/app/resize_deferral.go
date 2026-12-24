@@ -107,7 +107,7 @@ func (m *OS) endResizeDeferralIfAny() {
 }
 
 func (m *OS) endLostGesture() {
-	wasResizing := m.Resizing
+	wasResizing, dragged := m.Resizing, m.LiveWindowDrag()
 	m.Dragging = false
 	m.Resizing = false
 	m.BorderResizing = false
@@ -119,6 +119,10 @@ func (m *OS) endLostGesture() {
 	m.ScrollbarDragging = false
 	m.ScrollbarDragWindowIndex = -1
 	m.ScrollbarGrabOffset = 0
+
+	if dragged != nil && m.AutoTiling && !dragged.IsFloating && !dragged.Zoomed {
+		m.ReturnToDragSlot(dragged)
+	}
 
 	m.EndPointerGesture()
 	m.endResizeDeferral()
