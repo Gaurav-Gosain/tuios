@@ -186,16 +186,16 @@ func overWords(m Machine) string {
 	return strings.ToUpper(way[:1]) + way[1:] + ", " + strings.TrimPrefix(m.Addr, "tuios://")
 }
 
-// fact is a row with a name and a value, which takes more lines when it is
-// long.
+// fact is a row with a name and a value. The value goes under the name when
+// both do not fit on one line.
 func fact[V ui.StringValue](name V, value func() string, clr *s.Color) {
 	ink := tone.Text2
 	if clr != nil {
 		ink = *clr
 	}
-	row(s.MinHeight(52), s.Padding(14, 18), s.Gap(16)).Children(func() {
-		txt(name, font.Name, tone.Text).Style(s.NoShrink(true))
-		txt(value, font.Line, ink).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.End))
+	row(s.MinHeight(52), s.Padding(14, 18), s.GapX(16), s.GapY(4), s.Wrap(true), s.Justify(s.SpaceBetween)).Children(func() {
+		txt(name, font.Name, tone.Text)
+		txt(value, font.Line, ink).Style(s.MinWidth(0))
 	})
 }
 
