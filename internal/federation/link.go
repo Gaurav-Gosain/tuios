@@ -419,7 +419,8 @@ func (l *link) retry() {
 	l.eagerUntil = now.Add(retryWindow)
 	l.asked = true
 	up := l.status == StatusUp
-	recent := !l.lastTry.IsZero() && now.Sub(l.lastTry) < retryMinGap
+	since := now.Sub(l.lastTry)
+	recent := !l.lastTry.IsZero() && since < retryMinGap
 	if up {
 		recent = !l.lastProbe.IsZero() && now.Sub(l.lastProbe) < retryMinGap
 		if !recent {
@@ -427,13 +428,18 @@ func (l *link) retry() {
 		}
 	}
 	l.mu.Unlock()
-	if recent {
-		return
+	switch {
+	case recent && !up:
+		time.AfterFunc(retryMinGap-since, func() { poke(l.wake) })
+	case recent:
+	case up:
+		poke(l.probe)
+	default:
+		poke(l.wake)
 	}
-	ch := l.wake
-	if up {
-		ch = l.probe
-	}
+}
+
+func poke(ch chan struct{}) {
 	select {
 	case ch <- struct{}{}:
 	default:
