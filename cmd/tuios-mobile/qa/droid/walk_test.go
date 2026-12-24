@@ -23,14 +23,18 @@ type walk struct {
 	whole testing.TB
 	m     *machine
 	saw   map[string]bool
+	code  string
+	first int
 }
 
 var steps = []step{
 	{"start", false, (*walk).start},
-	{"add-a-machine", false, (*walk).addMachine},
+	{"camera", false, (*walk).camera},
+	{"pair", false, (*walk).addMachine},
 	{"tabs", false, (*walk).tabs},
 	{"pane", false, (*walk).pane},
 	{"close-pane", false, (*walk).closePane},
+	{"address", true, (*walk).address},
 	{"home-views", true, (*walk).homeViews},
 	{"answer", true, (*walk).answerQuestion},
 	{"agent-states", true, (*walk).agentStates},
@@ -92,45 +96,94 @@ func TestWalk(t *testing.T) {
 		}
 		report = append(report, fmt.Sprintf("| %s | %s | %d s |", name, result, int(time.Since(began).Seconds())))
 	}
+	report = append(report, "", fmt.Sprintf("First frame after %d ms.", w.first))
 	if err := os.WriteFile(filepath.Join(d.shots, "report.md"), []byte(strings.Join(report, "\n")+"\n"), 0o644); err != nil {
 		t.Error(err)
 	}
 }
 
 func (w *walk) start() {
-	ms := w.Open()
+	w.first = w.Open()
 	w.See("Connect a machine", time.Minute)
-	w.t.Logf("first frame after %d ms", ms)
+	w.t.Logf("first frame after %d ms", w.first)
 	if w.KeyboardShows() {
 		w.t.Error("the keyboard shows on the first page")
 	}
 }
 
-var publicKey = regexp.MustCompile(`ssh-ed25519 [A-Za-z0-9+/=]+`)
-
 // emulatorHost is the address of the computer that runs the emulator, seen
 // from the emulator.
 const emulatorHost = "10.0.2.2"
 
+// camera says no and then yes when Android asks for the camera. The page must
+// help after both.
+func (w *walk) camera() {
+	w.refuse = true
+	w.Tap("Scan the code")
+	w.TapNode(w.Find("the question about the camera", 15*time.Second, func(n Node) bool {
+		return strings.Contains(n.Package, "permissioncontroller") && n.Press && strings.HasPrefix(n.Text, "Don")
+	}))
+	w.refuse = false
+	w.See("Open the device settings", 10*time.Second)
+	w.See("Paste", 5*time.Second)
+	w.page("camera-refused", false)
+
+	w.shell("pm", "clear-permission-flags", pkg, "android.permission.CAMERA", "user-set", "user-fixed")
+	w.Stop()
+	w.Open()
+	w.Tap("Scan the code")
+	w.Find("the camera", 25*time.Second, func(n Node) bool { return n.is("Aim here") })
+	w.page("camera-allowed", false)
+}
+
 func (w *walk) addMachine() {
 	w.m = startMachine(w.whole)
-	port := w.m.listen()
-	w.Tap("Scan the code")
-	w.See("Add a machine", 10*time.Second)
-	w.Shot("pair")
-	w.Key("BACK")
-	w.Tap("Type an address")
-	key := w.Find("the key of the device", 10*time.Second, func(n Node) bool { return publicKey.MatchString(n.Text + n.Desc) })
-	w.m.trust(publicKey.FindString(key.Text + key.Desc))
-	w.Fill("Address", emulatorHost+":"+port)
-	w.Shot("address-keyboard")
-	w.Fill("User", "qa")
-	w.Key("BACK")
-	w.Shot("address")
+	w.m.listen()
+	p := w.m.pair(emulatorHost)
+	w.root("More")
+	w.Tap("Add a machine")
+	w.page("pair", false)
+	w.Fill("Link from tuios pair", p.link)
+	w.Shot("pair-link")
 	w.Tap("Connect")
+	code := p.accept(w.t, func() {
+		w.See("Code on this device", 15*time.Second)
+		w.Shot("pair-code")
+		w.code = ""
+		if n, _, err := w.look(5*time.Second, func(n Node) bool { return sixDigits.MatchString(n.Text) }); err == nil {
+			w.code = strings.ReplaceAll(n.Text, " ", "")
+		}
+	})
+	if w.code != code {
+		w.t.Errorf("the device shows the code %q and the machine %q", w.code, code)
+	}
+	w.m.allow()
 	w.See("is connected", 40*time.Second)
-	w.Shot("connected")
+	w.page("connected", false)
 	w.Tap("Open Home")
+	w.page("home-first", false)
+}
+
+var sixDigits = regexp.MustCompile(`^\d{3} \d{3}$`)
+
+// address types an address where nothing answers. The page must say so.
+func (w *walk) address() {
+	w.root("More")
+	w.Tap("Add a machine")
+	w.Tap("Type an address")
+	w.Fill("Address", emulatorHost+":9")
+	w.Fill("User", "qa")
+	w.Shot("address-typed")
+	w.Key("BACK")
+	before := w.page("address", false)
+	w.Tap("Connect")
+	time.Sleep(2 * time.Second)
+	if _, _, err := w.look(35*time.Second, func(n Node) bool { return n.is("Connect") && n.Press }); err != nil {
+		w.t.Error("the page still tries after 35 seconds")
+	}
+	if same(before, w.page("address-refused", false)) {
+		w.t.Error("the page does not say that nothing answers")
+	}
 }
 
 // badWords are words of a fault that a person must never see.

@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,8 +18,6 @@ import (
 	"testing"
 	"time"
 )
-
-const pairID = "walktest1"
 
 // machine is a tuios daemon with folders of its own, and an SSH server that
 // lets the app in.
@@ -62,11 +62,6 @@ func startMachine(t testing.TB) *machine {
 	config := `[agents.approvals]
 enabled = ["claude-code"]
 hold_seconds = 600
-
-[hosts.phone]
-pair = "` + pairID + `"
-allow = ["list", "mail", "open", "preview", "write", "respond", "files", "transcripts"]
-files_roots = ["` + m.dir + `"]
 `
 	if err := os.WriteFile(filepath.Join(m.dir, "config", "tuios", "config.toml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
@@ -116,12 +111,104 @@ func (m *machine) run(args ...string) string {
 	return string(out)
 }
 
-// trust lets the device with the public key in.
-func (m *machine) trust(key string) {
+// pairing is a tuios pair that waits for a device.
+type pairing struct {
+	link   string
+	in     io.WriteCloser
+	asked  chan string
+	paired chan error
+}
+
+var checkCode = regexp.MustCompile(`Check: (\d{6})`)
+
+// pair runs tuios pair on the machine, for a device that reaches it at host.
+// The machine must listen.
+func (m *machine) pair(host string) *pairing {
 	m.t.Helper()
-	if err := os.WriteFile(filepath.Join(m.dir, "authorized_keys"), []byte(key+"\n"), 0o600); err != nil {
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
 		m.t.Fatal(err)
 	}
+	at := free.Addr().(*net.TCPAddr).String()
+	_, port, _ := net.SplitHostPort(at)
+	_ = free.Close()
+	cmd := m.command("pair", "--json", "--accept-local", "--listen", at, "--advertise-pair", net.JoinHostPort(host, port), "--advertise-ssh", net.JoinHostPort(host, m.port),
+		"--host-key", filepath.Join(m.dir, "host_key.pub"), "--authorized-keys", filepath.Join(m.dir, "authorized_keys"), "--command", m.bin,
+		"--name", "phone", "--machine", "studio", "--allow", "list,mail,open,write,respond,files")
+	p := &pairing{asked: make(chan string, 1), paired: make(chan error, 1)}
+	if p.in, err = cmd.StdinPipe(); err != nil {
+		m.t.Fatal(err)
+	}
+	said, err := cmd.StdoutPipe()
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	asks, err := cmd.StderrPipe()
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		m.t.Fatal(err)
+	}
+	m.t.Cleanup(func() { _ = cmd.Process.Kill() })
+	var first struct{ URL string }
+	if err := json.NewDecoder(said).Decode(&first); err != nil || first.URL == "" {
+		rest, _ := io.ReadAll(asks)
+		m.t.Fatalf("tuios pair shows no link: %v\n%s", err, rest)
+	}
+	p.link = first.URL
+	go func() {
+		lines := bufio.NewScanner(asks)
+		for lines.Scan() {
+			if found := checkCode.FindStringSubmatch(lines.Text()); found != nil {
+				p.asked <- found[1]
+			}
+		}
+		p.paired <- cmd.Wait()
+	}()
+	return p
+}
+
+// accept waits until the device asks, lets it in and returns the code that the
+// machine shows.
+func (p *pairing) accept(t testing.TB, look func()) string {
+	t.Helper()
+	select {
+	case code := <-p.asked:
+		look()
+		if _, err := io.WriteString(p.in, "y\n"); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-p.paired; err != nil {
+			t.Fatalf("tuios pair: %v", err)
+		}
+		return code
+	case err := <-p.paired:
+		t.Fatalf("tuios pair ends before the device asks: %v", err)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the device does not ask to pair in 30 seconds")
+	}
+	return ""
+}
+
+var allowLine = regexp.MustCompile(`(?m)^allow = .*$`)
+
+// allow gives the paired device every right.
+func (m *machine) allow() {
+	m.t.Helper()
+	file := filepath.Join(m.dir, "config", "tuios", "config.toml")
+	old, err := os.ReadFile(file)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	all := allowLine.ReplaceAllString(string(old), `allow = ["list", "mail", "open", "preview", "write", "respond", "files", "transcripts"]`+"\n"+`files_roots = ["`+m.dir+`"]`)
+	if all == string(old) {
+		m.t.Fatalf("no rights of a device in\n%s", old)
+	}
+	if err := os.WriteFile(file, []byte(all), 0o600); err != nil {
+		m.t.Fatal(err)
+	}
+	m.run("config", "apply")
 }
 
 // listen starts the SSH server and returns its port. After unplug it starts
@@ -132,7 +219,7 @@ func (m *machine) listen() string {
 	if bin == "" {
 		bin = m.build("../..", "./devhost")
 	}
-	host := exec.Command(bin, "-dir", m.dir, "-listen", "127.0.0.1:"+cmp.Or(m.port, "0"), "-tuios", m.bin, "-device", "phone", "-pair", pairID)
+	host := exec.Command(bin, "-dir", m.dir, "-listen", "127.0.0.1:"+cmp.Or(m.port, "0"), "-tuios", m.bin)
 	host.Env = m.env
 	out, err := host.StderrPipe()
 	if err != nil {

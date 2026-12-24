@@ -38,6 +38,8 @@ type Device struct {
 	width int
 	high  int
 	asked int
+	// refuse leaves a question of Android about a right to the test.
+	refuse bool
 }
 
 // Rect is a place on the screen, in pixels.
@@ -258,7 +260,7 @@ func (d *Device) permit(nodes []Node) bool {
 	i := slices.IndexFunc(nodes, func(n Node) bool {
 		return strings.Contains(n.Package, "permissioncontroller") && n.Press && (n.is("While using the app") || n.is("Allow"))
 	})
-	if i < 0 {
+	if i < 0 || d.refuse {
 		return false
 	}
 	d.asked++

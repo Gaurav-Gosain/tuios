@@ -2,12 +2,13 @@
 // scratch tuios daemon, without touching the computer's own sshd or its
 // authorized_keys. Each session it accepts runs "tuios stdio-proxy --as
 // DEVICE", the command that tuios pair forces for a phone's key, whatever
-// the client asks to run.
+// the client asks to run. A key with a command of its own in authorized_keys,
+// as tuios pair writes it, runs that command, as it does with sshd.
 //
 //	devhost -dir STATE -listen 127.0.0.1:2222 -tuios ./tuios -device phone
 //
 // It takes the keys in STATE/authorized_keys and keeps its host key in
-// STATE/host_key. An Android emulator reaches 127.0.0.1 of the computer at
+// STATE/host_key, with the public part in STATE/host_key.pub. An Android emulator reaches 127.0.0.1 of the computer at
 // 10.0.2.2.
 package main
 
@@ -47,11 +48,14 @@ func main() {
 	}
 	conf := &ssh.ServerConfig{
 		PublicKeyCallback: func(meta ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
-			if allowed(filepath.Join(*dir, "authorized_keys"), key) {
-				return &ssh.Permissions{}, nil
+			if command, ok := allowed(filepath.Join(*dir, "authorized_keys"), key); ok {
+				return &ssh.Permissions{CriticalOptions: map[string]string{"force-command": command}}, nil
 			}
 			return nil, fmt.Errorf("key of %s is not in authorized_keys", meta.User())
 		},
+	}
+	if err := os.WriteFile(filepath.Join(*dir, "host_key.pub"), ssh.MarshalAuthorizedKey(signer.PublicKey()), 0o644); err != nil {
+		log.Fatal(err)
 	}
 	conf.AddHostKey(signer)
 	ln, err := net.Listen("tcp", *listen)
@@ -89,23 +93,30 @@ func hostKey(path string) (ssh.Signer, error) {
 	return ssh.ParsePrivateKey(data)
 }
 
-func allowed(path string, key ssh.PublicKey) bool {
+// allowed reports whether the file at path holds key, and the command that it
+// forces for it.
+func allowed(path string, key ssh.PublicKey) (command string, ok bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return false
+		return "", false
 	}
 	want := key.Marshal()
 	for len(data) > 0 {
-		k, _, _, rest, err := ssh.ParseAuthorizedKey(data)
+		k, _, options, rest, err := ssh.ParseAuthorizedKey(data)
 		if err != nil {
-			return false
+			return "", false
 		}
 		if string(k.Marshal()) == string(want) {
-			return true
+			for _, o := range options {
+				if quoted, found := strings.CutPrefix(o, "command="); found {
+					command = strings.ReplaceAll(strings.Trim(quoted, "\""), "\\\"", "\"")
+				}
+			}
+			return command, true
 		}
 		data = rest
 	}
-	return false
+	return "", false
 }
 
 func serve(nc net.Conn, conf *ssh.ServerConfig, proxy []string) {
@@ -116,6 +127,9 @@ func serve(nc net.Conn, conf *ssh.ServerConfig, proxy []string) {
 	}
 	defer sc.Close()
 	log.Printf("%s signed in as %s", sc.RemoteAddr(), sc.User())
+	if command := sc.Permissions.CriticalOptions["force-command"]; command != "" {
+		proxy = []string{"/bin/sh", "-c", command}
+	}
 	go ssh.DiscardRequests(reqs)
 	for nch := range chans {
 		if nch.ChannelType() != "session" {
