@@ -407,8 +407,12 @@ func TestResumeEndedCommand(t *testing.T) {
 			d, sp := startTestDaemon(t)
 			sess := makeSessionWithWindow(t, d, "resume")
 			c := dialVerb(t, sp)
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
 			got := result(t, callP(c, t, "new-window", map[string]any{
-				"session": "resume", "name": "worker", "cwd": t.TempDir(), "grants": []string{"read"},
+				"session": "resume", "name": "worker", "cwd": dir, "grants": []string{"read"},
 				"command":   []string{"sh", "-c", "read line; " + tc.finish},
 				"keep_open": tc.keep, "close_on_exit": tc.close,
 			}))

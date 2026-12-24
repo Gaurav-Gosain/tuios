@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,6 +62,13 @@ func newEndedCrew(t *testing.T) *endedCrew {
 	return &endedCrew{t: t, d: d, c: dialVerb(t, sp), sock: sp, sess: sess, lead: lead, dir: dir}
 }
 
+func needsFreeMemory(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("tuios reads the free memory on Linux only")
+	}
+}
+
 func setMemory(t *testing.T, available, total int64) {
 	t.Helper()
 	path := os.Getenv("TUIOS_MEMINFO")
@@ -106,7 +114,11 @@ func (e *endedCrew) argv(name string) []string {
 
 func (e *endedCrew) end(name, how string) {
 	e.t.Helper()
-	if err := os.WriteFile(filepath.Join(e.dir, name, "end"), []byte(how), 0o600); err != nil {
+	file := filepath.Join(e.dir, name, "end")
+	if err := os.WriteFile(file+".new", []byte(how), 0o600); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.Rename(file+".new", file); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -348,6 +360,7 @@ func TestALeftOutOptionIsNamed(t *testing.T) {
 // TestAResumeWaitsForMemoryAndForItsTurn: nothing starts while memory is low,
 // then one agent starts after another, and a dismissed row does not start.
 func TestAResumeWaitsForMemoryAndForItsTurn(t *testing.T) {
+	needsFreeMemory(t)
 	e := newEndedCrew(t)
 	ids := map[string]string{}
 	names := []string{"a1", "a2", "a3"}
@@ -401,6 +414,7 @@ func TestAResumeWaitsForMemoryAndForItsTurn(t *testing.T) {
 // TestAResumeThatChangedWhileItWaitedDoesNotRun holds the command the caller
 // was checked for.
 func TestAResumeThatChangedWhileItWaitedDoesNotRun(t *testing.T) {
+	needsFreeMemory(t)
 	e := newEndedCrew(t)
 	id := e.start("ui", "claude", true)
 	setMemory(t, 1<<30, 64<<30)
