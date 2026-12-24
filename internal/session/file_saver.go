@@ -20,6 +20,7 @@ type fileSaver struct {
 	noSync       bool
 	syncing      bool
 	owed         bool
+	again        syncRetry
 }
 
 func (f *fileSaver) save(path string, data []byte) {
@@ -48,6 +49,14 @@ func (f *fileSaver) syncAgain() {
 	defer f.mu.Unlock()
 	f.noSync = false
 	if f.owed {
+		f.startLocked()
+	}
+}
+
+func (f *fileSaver) retrySync() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.owed && !f.noSync {
 		f.startLocked()
 	}
 }
@@ -109,9 +118,10 @@ func (f *fileSaver) run() {
 			}
 		}
 		if sync && owed {
-			owed = false
-			if err := syncSaved(path); err != nil {
-				LogError("Failed to write %s to the disk: %v", path, err)
+			serr := syncSaved(path)
+			owed = serr != nil
+			if owed {
+				LogError("Failed to write %s to the disk: %v", path, serr)
 			}
 		}
 		f.mu.Lock()
@@ -124,8 +134,14 @@ func (f *fileSaver) run() {
 		f.syncing = false
 		close(f.busy)
 		f.busy = nil
-		if f.asked != n || f.owed && !f.noSync {
+		failed := sync && owed
+		switch {
+		case f.asked != n || f.owed && !f.noSync && !failed:
 			f.busy = make(chan struct{})
+		case failed:
+			f.again.later(f.retrySync)
+		case !f.owed:
+			f.again.done()
 		}
 	}
 }

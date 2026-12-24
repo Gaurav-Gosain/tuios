@@ -1385,6 +1385,7 @@ type Session struct {
 	saveFailed   atomic.Bool
 	noSync       atomic.Bool
 	syncOwed     atomic.Bool
+	again        syncRetry
 	startDir     atomic.Pointer[string]
 
 	ptys                     map[string]*PTY
@@ -1913,6 +1914,9 @@ func (s *Session) persistTaken(onLocked func(bool)) (saved, locked bool) {
 	saved = s.persistNowLocked()
 	if err == nil && !saved && locked != sync {
 		s.syncOwed.Store(true)
+		if sync {
+			s.again.later(s.retrySync)
+		}
 	}
 	return saved, locked
 }
@@ -1945,13 +1949,27 @@ func (s *Session) syncDoneBy(deadline time.Time) bool {
 func (s *Session) syncState() {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
-	path, err := getResurrectionPath(s.Name())
-	if err == nil && !s.noSync.Load() {
-		s.syncOwed.Store(false)
-		err = syncSaved(path)
+	s.syncOwed.Store(true)
+	if s.noSync.Load() {
+		return
 	}
+	path, err := getResurrectionPath(s.Name())
 	if err != nil {
 		LogError("Failed to write the session %q to the disk: %v", s.Name(), err)
+		return
+	}
+	if err := syncSaved(path); err != nil {
+		LogError("Failed to write the session %q to the disk: %v", s.Name(), err)
+		s.again.later(s.retrySync)
+		return
+	}
+	s.syncOwed.Store(false)
+	s.again.done()
+}
+
+func (s *Session) retrySync() {
+	if s.syncOwed.Load() {
+		s.syncState()
 	}
 }
 
@@ -1963,7 +1981,11 @@ func (s *Session) writeStateLocked(state *SessionState, durable bool) error {
 	if err != nil {
 		return err
 	}
-	if durable && !sync {
+	switch {
+	case sync:
+		s.syncOwed.Store(false)
+		s.again.done()
+	case durable:
 		s.syncOwed.Store(true)
 	}
 	s.savedVersion = state.Version
