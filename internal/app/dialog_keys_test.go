@@ -93,7 +93,6 @@ func TestAnAnswerDoesNotReachTheDialogBelow(t *testing.T) {
 			{tea.KeyDown, tea.KeyEnter, tea.KeyEscape},
 			{tea.KeyDown, tea.KeyEnter, tea.KeyDown, tea.KeyEnter},
 			{tea.KeyEnter, tea.KeyEnter},
-			{tea.KeyEscape, tea.KeyEscape},
 			{tea.KeyEscape, tea.KeyEnter},
 		} {
 			d := newDialogKeysOS(t)
@@ -103,6 +102,40 @@ func TestAnAnswerDoesNotReachTheDialogBelow(t *testing.T) {
 			if !b.up(d.OS) {
 				t.Errorf("%s: %v closed the dialog below the question", name, keys)
 			}
+		}
+	}
+}
+
+// TestDoubleEscapeClosesTwoLevels: a fast second Escape closes the dialog or
+// the panel below the question. The next one is kept from the pane for half a
+// second.
+func TestDoubleEscapeClosesTwoLevels(t *testing.T) {
+	below := map[string]struct {
+		open func(m *OS)
+		up   func(m *OS) bool
+	}{
+		"quit":          {openHarmlessQuit, func(m *OS) bool { return m.ShowQuitMenu }},
+		"close session": {func(m *OS) { m.ShowSessionClose = true }, func(m *OS) bool { return m.ShowSessionClose }},
+		"copies":        {func(m *OS) { m.OpenTransfers() }, func(m *OS) bool { return m.transfers.open }},
+	}
+	for name, b := range below {
+		d := newDialogKeysOS(t)
+		b.open(d.OS)
+		d.openJump()
+		d.press(tea.KeyEscape)
+		if d.JumpAskOpen() || !b.up(d.OS) {
+			t.Fatalf("%s: one Escape did not close the question alone", name)
+		}
+		d.press(tea.KeyEscape)
+		if b.up(d.OS) {
+			t.Errorf("%s: a fast second Escape did not close it", name)
+		}
+		if d.DialogTakesKey("esc") {
+			t.Errorf("%s: a fast third Escape goes to the pane", name)
+		}
+		d.wait(time.Second)
+		if !d.DialogTakesKey("esc") {
+			t.Errorf("%s: Escape after a pause does not go to the pane", name)
 		}
 	}
 }

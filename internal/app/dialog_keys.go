@@ -129,11 +129,16 @@ func (m *OS) noteDialog() {
 	d.now, d.since, d.typed = id, at, false
 }
 
+func (m *OS) escapeStaysOffPane() bool {
+	return m.OverlayOwnsKeyboard() && !m.SidebarSessionFocused()
+}
+
 // DialogTakesKey reports whether key may go on to the dialog that is open, or
 // to the screen when none is. It holds the one rule for every dialog:
 //
 //   - A key that closed or answered a dialog is used up. The same key does
-//     nothing for half a second.
+//     nothing for half a second. Escape may close what is open below at once,
+//     and is kept only from the pane.
 //   - A dialog that sent its answer takes no key and passes none on. Only when
 //     no reply comes for a long time does Escape work again.
 //   - A dialog that opened, or that shows its next question, ignores Enter for
@@ -155,9 +160,12 @@ func (m *OS) DialogTakesKey(key string) bool {
 	}
 	if d.used != "" {
 		if d.used == key && pluginApprovalNow().Before(d.usedUntil) {
-			return false
+			if key != dialogKeyEscape || !m.escapeStaysOffPane() {
+				return false
+			}
+		} else {
+			d.used = ""
 		}
-		d.used = ""
 	}
 	if d.now.kind == "" {
 		return true
