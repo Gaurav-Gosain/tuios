@@ -2287,6 +2287,14 @@
       {
         "name": "max_repeat",
         "description": "The largest repeat send-keys takes."
+      },
+      {
+        "name": "leader",
+        "description": "The leader key of the person's config, such as ctrl+b. It is absent for a program on another machine."
+      },
+      {
+        "name": "prefix_keys",
+        "description": "The keys that run each action after the leader, by action name: {\"new_window\":[\"c\"]}. An action with no key is absent. The whole field is absent for a program on another machine."
       }
     ],
     "examples": [
