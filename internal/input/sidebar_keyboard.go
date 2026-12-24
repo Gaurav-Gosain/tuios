@@ -30,9 +30,11 @@ func handleToggleFocusSidebar(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 // the whole point of the scope is that pane bindings do not fire here.
 func HandleSidebarKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.SidebarFocusOnSecondary() {
-		var result *app.OS
+		result := o
 		var cmd tea.Cmd
-		o.WithSecondarySidebar(func() { result, cmd = handleSidebarKey(msg, o) })
+		if !o.WithSecondarySidebar(func() { result, cmd = handleSidebarKey(msg, o) }) {
+			o.ExitSidebarFocus()
+		}
 		return result, cmd
 	}
 	return handleSidebarKey(msg, o)

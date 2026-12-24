@@ -51,9 +51,10 @@ func (m *OS) SidebarFocusOnSecondary() bool {
 
 // WithSecondarySidebar scopes a keyboard action to the opposite edge's state.
 // The action runs synchronously on the UI goroutine; it must not retain a
-// pointer to the swapped presentation fields after it returns.
-func (m *OS) WithSecondarySidebar(action func()) {
-	m.withSecondaryRail(func() bool { action(); return true })
+// pointer to the swapped presentation fields after it returns. It reports
+// whether that edge is on screen. When it is not, the action does not run.
+func (m *OS) WithSecondarySidebar(action func()) bool {
+	return m.withSecondaryRail(func() bool { action(); return true })
 }
 
 func (m *OS) sidebarRailFocused() bool {
