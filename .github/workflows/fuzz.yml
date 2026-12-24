@@ -66,6 +66,9 @@ jobs:
             targets: >-
               FuzzResizeConservesText FuzzResizeConservesTextHeights
               FuzzKittyHeader FuzzStringPayloadRuns
+              FuzzScrollbackMatchesPlainRows FuzzHistoryCompressionIsInvisible
+          - pkg: vt/snapshot
+            targets: FuzzSavedHistoryComesBack
           - pkg: internal/app
             targets: >-
               FuzzModel FuzzClipWindowContent FuzzClipWindowContentNoPanicOnEscapes
