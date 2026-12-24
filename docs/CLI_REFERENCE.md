@@ -1347,6 +1347,11 @@ written to no settings file. Set
 [`[agents.mail] allow_commands`](config-options.md#agents.mail.allow_commands)
 to false to start it without it.
 
+Antigravity gets no such rule, because its `--settings` option replaces your own
+allow list. It asks you before it runs `tuios send-agent-message`, unless your
+settings allow it. To allow it, add `command(tuios send-agent-message)` to
+`permissions.allow` in `~/.gemini/antigravity-cli/settings.json`.
+
 ```bash
 tuios start-agent -s build:api claude --prompt 'Profile the build.' -- --model opus
 ```
