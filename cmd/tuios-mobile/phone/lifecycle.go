@@ -175,6 +175,9 @@ func (a *App) sheetActions(c *ui.Context, s *Style, r Row) {
 		return
 	}
 	picking := snooze && a.snoozePick == r.Key()
+	if picking {
+		a.overBack("snooze", func() { a.snoozePick = "" })
+	}
 	ui.Column(c.Key("actions")).Gap(10).Children(func() {
 		ui.Row(c).Gap(10).Wrap().Children(func() {
 			if snooze && s.Pill(c.Key("snooze"), "Snooze", btnSecondary, 48).Grow(1).Basis(0).Clicked() {

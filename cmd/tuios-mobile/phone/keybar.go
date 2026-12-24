@@ -141,7 +141,7 @@ func (a *App) barAnswers(r Row) bool {
 
 func (a *App) detachPane() {
 	a.tray = keyTray{}
-	a.Back()
+	a.leavePage()
 }
 
 func (a *App) goToNextPane(r Route) {
@@ -305,6 +305,7 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route, zoom func()) {
 			a.barKeys(c, s, p, r, row, b.W, asks, armed)
 		})
 		if a.tray.kind != trayShut {
+			a.onBack("tray", func() { a.tray = keyTray{} })
 			a.drawTray(c, s, p, r, zoom, b)
 		}
 	})

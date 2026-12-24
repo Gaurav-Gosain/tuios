@@ -148,7 +148,7 @@ func (a *App) machineScreen(c *ui.Context, s *Style, r Route, alone bool) {
 						}
 						a.pending <- func() {
 							if top := a.top(); top != nil && top.Kind == routeMachine && top.Machine == name {
-								a.Back()
+								a.leavePage()
 							}
 						}
 						a.redraw()

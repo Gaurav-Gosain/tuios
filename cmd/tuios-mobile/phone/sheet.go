@@ -23,6 +23,7 @@ const (
 )
 
 func (a *App) sheetFrame(c *ui.Context, s *Style, o sheetSpec, body func(sw float32)) {
+	a.overBack(o.key, o.close)
 	ui.Overlay(c, func() {
 		w, h := c.Size()
 		top, _, bottom, _ := c.SafeArea()

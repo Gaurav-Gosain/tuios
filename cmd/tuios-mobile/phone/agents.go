@@ -224,7 +224,7 @@ func (a *App) agentRow(c *ui.Context, s *Style, r Row, g appui.Group, sel, last,
 	}
 	if el.Clicked() {
 		if worker {
-			a.Back()
+			a.leavePage()
 			a.Open(talkRoute(r), false)
 			return
 		}

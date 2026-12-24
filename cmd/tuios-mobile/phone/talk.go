@@ -383,7 +383,7 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 	head.Children(func() {
 		if alone {
 			if button(c, ui.ButtonBase(c.Key("back")), "chevron-left", "Back", false).Clicked() {
-				a.Back()
+				a.leavePage()
 			}
 		} else {
 			ui.Box(c).Width(8)

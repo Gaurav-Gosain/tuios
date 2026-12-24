@@ -141,7 +141,7 @@ func (a *App) restoreCheckpoint(r Route) {
 			}
 			a.Toast("Restored checkpoint " + itoa(r.N) + ". Checkpoint " + itoa(out.Safety.N) + " holds the files from before.")
 			if t := a.top(); t != nil && t.Kind == routeCheckpoint {
-				a.Back()
+				a.leavePage()
 			}
 		}
 		a.redraw()

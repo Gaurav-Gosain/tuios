@@ -316,6 +316,7 @@ type App struct {
 	curPane                     *Route
 	lastPane                    *Route
 	link                        paneLink
+	steps, inPage, over         []backStep
 }
 
 type paneLink struct {
@@ -385,64 +386,6 @@ func (a *App) Open(r Route, replace bool) {
 		return
 	}
 	a.stack = append(a.stack, r)
-}
-
-// Back leaves the route on top. It reports whether there was one.
-func (a *App) Back() bool {
-	if a.menu != "" {
-		a.menu = ""
-		return true
-	}
-	if a.comment != nil {
-		a.comment = nil
-		return true
-	}
-	if a.tray.kind != trayShut && a.ask == nil && a.sheet == nil {
-		a.tray = keyTray{}
-		return true
-	}
-	if a.ask != nil {
-		a.ask = nil
-		return true
-	}
-	if a.sheet != nil {
-		a.sheet = nil
-		return true
-	}
-	if a.restore != nil {
-		a.restore = nil
-		return true
-	}
-	if a.jump != nil {
-		a.jump = nil
-		return true
-	}
-	if a.previewBack() {
-		return true
-	}
-	if a.sidebarHidden {
-		a.sidebarHidden = false
-		return true
-	}
-	if a.searching && len(a.stack) == 0 && (a.tab == TabInbox || a.tab == TabAgents) {
-		a.endSearch()
-		return true
-	}
-	if top := a.top(); top != nil {
-		if _, ok := a.focusedPane(*top); ok {
-			top.Window = ""
-			return true
-		}
-	}
-	if len(a.stack) == 0 {
-		if a.tab != TabInbox {
-			a.tab = TabInbox
-			return true
-		}
-		return false
-	}
-	a.stack = a.stack[:len(a.stack)-1]
-	return true
 }
 
 // SetTab shows a tab, with its stack emptied.
@@ -600,9 +543,7 @@ func (a *App) View(c *ui.Context) {
 	}
 	a.chords(c)
 	a.commentKey = ""
-	if a.tab != TabInbox || len(a.stack) > 0 || a.searching || a.sheet != nil || a.ask != nil || a.restore != nil || a.jump != nil || a.menu != "" {
-		c.OnWindowShortcut(0, ui.KeyBack, func() { a.Back() })
-	}
+	a.inPage, a.over = a.inPage[:0], a.over[:0]
 	ui.Column(c).Fill().Background(s.Ground).ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
 			a.used()
@@ -640,6 +581,7 @@ func (a *App) View(c *ui.Context) {
 		a.restoreSheet(c, s, *a.restore)
 	}
 	a.toastView(c, s)
+	a.takeBack(c)
 	if a.termFocus == "" && !a.covers() && a.typing != "" && (a.typing == a.focusTerm || !a.termDrawn && a.typing == a.lastTerm) {
 		takeText(ui.Box(c).Width(0).Height(0).TextCaret(ui.Rect{})).Focus()
 	}
@@ -1039,7 +981,7 @@ func (a *App) header(c *ui.Context, s *Style, title, sub string, alone bool, rig
 	ui.Row(c.Key("header")).Padding(12, 12, 12, 8).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if alone {
 			if s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
-				a.Back()
+				a.leavePage()
 			}
 		} else {
 			ui.Box(c).Width(4)

@@ -199,25 +199,7 @@ func (a *App) dropPreview() {
 	}
 }
 
-func (a *App) previewBack() bool {
-	p, top := a.preview, a.top()
-	if p == nil || p.page == nil || top == nil || top.Kind != routePreviewPage {
-		return false
-	}
-	switch {
-	case p.el != nil:
-		p.el = nil
-	case p.picking:
-		p.picking = false
-	case p.page.State().CanBack:
-		p.page.Back()
-	default:
-		return false
-	}
-	return true
-}
-
-func (a *App) leavePage() {
+func (a *App) closePreview() {
 	if top := a.top(); top != nil && top.Kind == routePreviewPage {
 		a.preview.closePage()
 		a.stack = a.stack[:len(a.stack)-1]
@@ -562,7 +544,7 @@ func (a *App) pageScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	}
 	ui.Row(c.Key("page-header")).Padding(8, 12, 8, 4).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if s.IconButton(c.Key("close"), "x", "Close the page", 48, false).Clicked() {
-			a.leavePage()
+			a.closePreview()
 		}
 		ui.Column(c).Grow(1).Basis(0).Children(func() {
 			s.Txt(c, cmp.Or(oneLine(st.Title, 80), r.Label), fontHeader, s.Text).SingleLine().Ellipsis("...")
@@ -686,6 +668,7 @@ func (q pageQuestion) next(now time.Time, frame uint64, sig string, pressed bool
 }
 
 func (a *App) pageAsk(c *ui.Context, s *Style, p *previewState, was pageQuestion, words, yes string, on func(), no string, off func()) {
+	a.onBack("page-question", off)
 	ui.Column(c.Key("asks")).Padding(12, 20, 0, 20).Gap(10).Shrink(0).Children(func() {
 		s.Txt(c, words, s.Type.RowLine, s.Text).Wrap()
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -761,9 +744,13 @@ func (a *App) pageAsks(c *ui.Context, s *Style, p *previewState, st PageState) {
 
 func (a *App) pageBar(c *ui.Context, s *Style, p *previewState, st PageState) {
 	s.Hairline(c, 0)
+	if st.CanBack {
+		a.onBack("page", p.page.Back)
+	}
 	a.pageAsks(c, s, p, st)
 	ui.Row(c.Key("bar")).Padding(8, 12, 12, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 		if p.picking {
+			a.onBack("pick", func() { p.picking = false })
 			ui.Box(c).Size(8, 8).Radius(4).Background(s.Accent).Margin(0, 0, 0, 8).Shrink(0)
 			s.Txt(c, "Tap the part that you mean.", s.Type.RowLine, s.Text).Wrap().Grow(1).Basis(0)
 			if s.Pill(c.Key("cancel"), "Cancel", btnSecondary, 48).Clicked() {

@@ -96,6 +96,7 @@ func (a *App) commentBounds(w, margin float32) (float32, float32) {
 
 func (a *App) commentSheet(c *ui.Context, s *Style, e *commentEditor) {
 	if e.selection != nil {
+		a.overBack("quote", func() { a.comment = nil })
 		ui.Overlay(c, func() {
 			w, h := c.Size()
 			if ui.Box(c.Key("shade")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim).Clicked() {

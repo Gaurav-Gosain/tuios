@@ -66,6 +66,7 @@ func (a *App) contextMenu(c *ui.Context, s *Style, key string, target ui.Element
 
 func (a *App) drawMenu(c *ui.Context, s *Style, m ui.MenuParts, key string, open *bool, build func() menuSpec) {
 	if m.Open() {
+		a.overBack("menu", func() { a.menu = "" })
 		a.menuDrawn = a.frame
 		spec := build()
 		w, h := c.Size()

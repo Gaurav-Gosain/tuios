@@ -55,7 +55,7 @@ func (a *App) paneMenu(c *ui.Context, r Route, p Pane, ag *dc.Agent, harness str
 		add(menuItem{icon: "bell", label: "Next agent that needs you", run: func() { a.openInPlace(next) }})
 	}
 	if !alone {
-		add(menuItem{icon: "chevron-left", label: a.backWords(), run: func() { a.menu = ""; a.Back() }})
+		add(menuItem{icon: "chevron-left", label: a.backWords(), run: func() { a.menu = ""; a.leavePage() }})
 	}
 	if from < len(spec.items) {
 		spec.items[from].gap = true

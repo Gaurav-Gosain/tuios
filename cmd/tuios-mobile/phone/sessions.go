@@ -99,7 +99,7 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		if st.loaded && st.err == "" && len(st.ws) == 0 {
 			a.noPanes(c, s, r, func() {
 				if alone && s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
-					a.Back()
+					a.leavePage()
 				}
 			})
 			return
@@ -438,6 +438,9 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		c.Invalidate()
 	}
 	multi, tight := len(tree.Leaves()) > 1, a.tightTyping()
+	if st.enlarged && multi {
+		a.onBack("enlarged", func() { st.enlarged = false })
+	}
 	if (st.enlarged || tight) && multi {
 		tree = &Tree{Pane: focus}
 	} else if tree != nil && b.W > 0 {

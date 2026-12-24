@@ -66,6 +66,7 @@ func (a *App) findStep(p Pane, older bool) {
 
 func (a *App) findBar(c *ui.Context, s *Style, p Pane) {
 	f := a.find
+	a.onBack("find", func() { a.closeFind(p) })
 	if f.query != f.last {
 		f.at, f.cur = nil, -1
 		f.total, f.last = len(p.Term().Find(f.query)), f.query
@@ -143,6 +144,7 @@ func (a *App) selectionTools(c *ui.Context, s *Style, box ui.Element, p Pane, ps
 	if b.W < 44 || b.H < 44 {
 		return
 	}
+	a.onBack("selection", t.ClearSelection)
 	left, right := frame.Lines[first].SelFrom, frame.Lines[last].SelTo
 	x1, x2 := ps.offX+float32(left)*ps.cellW, ps.offX+float32(right)*ps.cellW
 	y1, y2 := ps.offY+float32(first)*ps.cellH, ps.offY+float32(last+1)*ps.cellH

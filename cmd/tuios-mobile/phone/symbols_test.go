@@ -215,7 +215,9 @@ func TestChatSymbols(t *testing.T) {
 	if dir == "" {
 		t.Skip("TUIOS_QA_FRAMES is not set")
 	}
-	lines := slices.DeleteFunc(slices.Clone(agentLines), func(l string) bool { return strings.ContainsFunc(l, func(r rune) bool { return unicode.Is(unicode.Co, r) }) })
+	lines := slices.DeleteFunc(slices.Clone(agentLines), func(l string) bool {
+		return strings.ContainsFunc(l, func(r rune) bool { return unicode.Is(unicode.Co, r) })
+	})
 	b, a, tt := talkApp(t, 0, 560, 1500)
 	b.entries = append(b.entries,
 		appui.Entry{ID: "1", Role: "user", Kind: "text", Text: "Show ⏺ and ☐ and ⏵⏵"},

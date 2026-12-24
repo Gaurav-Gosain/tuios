@@ -119,7 +119,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	header := func() {
 		if alone {
 			if s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
-				a.Back()
+				a.leavePage()
 			}
 		} else {
 			ui.Box(c).Width(8)
@@ -162,7 +162,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 
 func (a *App) openTalkOf(r Route, harness string) {
 	if n := len(a.stack); n > 1 && a.stack[n-1].Kind == routePane && a.stack[n-2].Kind == routeTalk && a.stack[n-2].key() == r.key() {
-		a.Back()
+		a.leavePage()
 		return
 	}
 	a.Open(Route{Kind: routeTalk, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
