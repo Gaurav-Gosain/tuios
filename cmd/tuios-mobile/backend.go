@@ -449,7 +449,8 @@ func (b *backend) SetLayout(machine, session string, t *phone.Tree) error {
 
 func (b *backend) OpenPane(machine, session, window string, changed func()) phone.Pane {
 	p := &livePane{changed: changed, kick: make(chan struct{}, 1), b: b, fitted: make(chan struct{}), machine: machine, session: session, window: window}
-	p.term = termview.New(80, 24, termview.Palette{}, nil)
+	p.term = termview.New(80, 24, termview.Palette{}, changed)
+	p.term.OnPalette(p.sendReport)
 	p.remote = func() (*dc.Remote, error) {
 		r, _, err := b.remote(machine)
 		return r, err
@@ -1605,6 +1606,20 @@ func (p *livePane) sendFit(renew bool) {
 	}
 }
 
+func (p *livePane) sendReport() {
+	p.mu.Lock()
+	ps := p.ps
+	p.mu.Unlock()
+	if ps == nil {
+		return
+	}
+	go func() {
+		if err := ps.Viewer(p.term.Report()); err != nil {
+			log.Printf("pane viewer: %v", err)
+		}
+	}()
+}
+
 func (p *livePane) Term() *termview.Term { return p.term }
 
 func (p *livePane) Err() string {
@@ -1883,13 +1898,26 @@ func (p *livePane) run(ctx context.Context) {
 	}
 }
 
+var newerParams = []string{"yield", "images", "viewer", "cell_width", "cell_height"}
+
+const (
+	imageCellW = 16
+	imageCellH = 36
+)
+
 func openPaneStream(ctx context.Context, open func(context.Context, map[string]any) (*dc.PaneStream, dc.PaneStreamReply, error), params map[string]any) (*dc.PaneStream, dc.PaneStreamReply, error) {
 	ps, reply, err := open(ctx, params)
-	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok && ve.Code == "invalid_params" && ve.Hint != nil && ve.Hint.Param == "yield" {
-		delete(params, "yield")
-		delete(params, "lease_cols")
-		delete(params, "lease_rows")
-		return open(ctx, params)
+	for range newerParams {
+		ve, ok := errors.AsType[*dc.VerbCallError](err)
+		if !ok || ve.Code != "invalid_params" || ve.Hint == nil || !slices.Contains(newerParams, ve.Hint.Param) || params[ve.Hint.Param] == nil {
+			break
+		}
+		delete(params, ve.Hint.Param)
+		if ve.Hint.Param == "yield" {
+			delete(params, "lease_cols")
+			delete(params, "lease_rows")
+		}
+		ps, reply, err = open(ctx, params)
 	}
 	return ps, reply, err
 }
@@ -1904,7 +1932,11 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote) (closed bool, err e
 	if denied == nil {
 		p.awaitFit(ctx)
 	}
-	params := map[string]any{"session": p.session, "window": p.window, "yield": true}
+	report := p.term.Report()
+	params := map[string]any{
+		"session": p.session, "window": p.window, "yield": true, "images": true, "viewer": report,
+		"cell_width": imageCellW, "cell_height": imageCellH,
+	}
 	p.mu.Lock()
 	fit := p.fit
 	p.mu.Unlock()
@@ -1994,6 +2026,5 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote) (closed bool, err e
 			return false, nil
 		}
 		p.term.Apply(kind, payload)
-		p.changed()
 	}
 }

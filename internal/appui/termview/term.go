@@ -7,6 +7,7 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/progstatus"
 	"tuios.dev/vt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -33,7 +34,10 @@ type Term struct {
 	title string
 	ended string
 
-	changed func()
+	img images
+
+	changed   func()
+	repainted func()
 }
 
 // New returns a Term of cols by rows with the palette pal. changed, when
@@ -41,7 +45,17 @@ type Term struct {
 // goroutine that made it.
 func New(cols, rows int, pal Palette, changed func()) *Term {
 	t := &Term{emu: vt.NewEmulator(max(cols, 1), max(rows, 1)), pal: pal, changed: changed}
-	t.emu.SetCallbacks(vt.Callbacks{Title: func(s string) { t.title = s }})
+	t.emu.SetCallbacks(vt.Callbacks{
+		Title:     func(s string) { t.title = s },
+		AltScreen: func(bool) { t.dropPlaces(func(p *place) bool { return p.alt }) },
+		ProgramStatus: func(ev progstatus.Event) {
+			if ev.Reset {
+				t.clearPlaces(false)
+				t.clearPlaces(true)
+			}
+		},
+	})
+	t.hookImages()
 	return t
 }
 
@@ -55,8 +69,20 @@ func (t *Term) notify() {
 func (t *Term) SetPalette(p Palette) {
 	t.mu.Lock()
 	t.pal = p
+	report := t.repainted
 	t.mu.Unlock()
+	if report != nil {
+		report()
+	}
 	t.notify()
+}
+
+// OnPalette sets a function that runs after SetPalette, so that a client can
+// send the daemon a new Report.
+func (t *Term) OnPalette(fn func()) {
+	t.mu.Lock()
+	t.repainted = fn
+	t.mu.Unlock()
 }
 
 // Apply feeds one frame of the pane's stream (daemonclient.PaneStream) to
@@ -84,12 +110,15 @@ func (t *Term) applyLocked(kind byte, payload []byte) bool {
 		was, kept := t.offset, t.emu.ScrollbackLen()
 		t.emu.ClearScrollback()
 		_, _ = t.emu.Write([]byte("\x1bc"))
+		t.resetImages()
 		_, _ = t.emu.Write(payload[12:])
 		t.offset, t.selOn = 0, false
 		if was > 0 && !t.emu.IsAltScreen() {
 			t.offset = min(was+max(0, t.emu.ScrollbackLen()-kept), t.emu.ScrollbackLen())
 		}
 		t.seen = t.historyLocked()
+	case daemonclient.PaneFrameGraphics:
+		t.graphicsLocked(payload)
 	case daemonclient.PaneFrameOutput:
 		if len(payload) > 8 {
 			_, _ = t.emu.Write(payload[8:])

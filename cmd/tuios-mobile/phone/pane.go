@@ -23,12 +23,20 @@ type windowRow = dc.WindowRow
 
 func (a *App) pane(r Route) Pane {
 	k := r.key()
+	s := a.Style()
 	if p := a.panes[k]; p != nil {
+		if dark, ok := a.paneDark[k]; ok && dark != s.Dark {
+			a.paneDark[k] = s.Dark
+			p.Term().SetPalette(TermPalette(s))
+		}
 		return p
 	}
 	p := a.B.OpenPane(r.Machine, r.Session, r.Window, a.redraw)
-	p.Term().SetPalette(TermPalette(a.Style()))
-	a.panes[k] = p
+	p.Term().SetPalette(TermPalette(s))
+	if a.paneDark == nil {
+		a.paneDark = map[string]bool{}
+	}
+	a.panes[k], a.paneDark[k] = p, s.Dark
 	return p
 }
 
@@ -51,6 +59,7 @@ func (a *App) closeUnused() {
 			p.Close()
 			delete(a.panes, k)
 			delete(a.fitPane, k)
+			delete(a.paneDark, k)
 		}
 	}
 }
@@ -470,11 +479,70 @@ func usedRows(f termview.Frame) int {
 	for i := len(f.Lines) - 1; i >= n; i-- {
 		for _, run := range f.Lines[i].Runs {
 			if run.Bg != nil || strings.TrimSpace(run.Text) != "" {
-				return i + 1
+				n = i + 1
+				break
 			}
 		}
 	}
+	for _, im := range f.Images {
+		n = max(n, min(int(math.Ceil(im.Y+im.H-0.01)), len(f.Lines)))
+	}
 	return n
+}
+
+var refusedPicture = map[string]string{
+	dc.PictureNoRight: "No right to see this picture",
+	dc.PictureGone:    "This picture is gone",
+	dc.PictureNotOne:  "This is not a picture",
+	dc.PictureTooMuch: "Too many pictures at once",
+}
+
+func drawRefused(pt *ui.Painter, r ui.Rect, why string, s *Style) {
+	words := refusedPicture[why]
+	if words == "" {
+		words = "No picture"
+	}
+	pt.Fill(r, s.Raised, 6)
+	pt.Stroke(r, s.Line2, 6, 1)
+	sp := ui.Span{Text: words, Font: UIFont, Size: min(13, r.H*0.7), Color: s.Text2}
+	w, h := pt.MeasureText(0, sp)
+	icon := loadSVG("assets/icons/image-off.svg")
+	const side, gap = 18, 8
+	wide := w + side + gap
+	if wide+2*gap <= r.W && icon != nil && r.H >= side {
+		left := r.X + (r.W-wide)/2
+		pt.Icon(icon, ui.Rect{X: left, Y: r.Y + (r.H-side)/2, W: side, H: side}, s.Text2)
+		pt.RichText(left+side+gap, r.Y+(r.H-h)/2, 0, sp)
+		return
+	}
+	if w+2*gap <= r.W {
+		pt.RichText(r.X+(r.W-w)/2, r.Y+(r.H-h)/2, 0, sp)
+		return
+	}
+	if icon != nil {
+		size := min(side, r.W*0.7, r.H*0.7)
+		pt.Icon(icon, ui.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}, s.Text2)
+	}
+}
+
+func drawPicture(pt *ui.Painter, x, y float32, im termview.Image, cellW, cellH float32, s *Style) {
+	if why := im.Picture.Refused(); why != "" {
+		drawRefused(pt, ui.Rect{X: x + float32(im.X)*cellW, Y: y + float32(im.Y)*cellH, W: float32(im.W) * cellW, H: float32(im.H) * cellH}, why, s)
+		return
+	}
+	img := im.Picture.Image()
+	if img == nil {
+		return
+	}
+	bm, _ := im.Picture.Cache.(*ui.Bitmap)
+	if bm == nil {
+		bm = ui.NewBitmap(img)
+		im.Picture.Cache = bm
+	}
+	pt.ImageRegion(bm,
+		ui.Rect{X: float32(im.SrcX), Y: float32(im.SrcY), W: float32(im.SrcW), H: float32(im.SrcH)},
+		ui.Rect{X: x + float32(im.X)*cellW, Y: y + float32(im.Y)*cellH, W: float32(im.W) * cellW, H: float32(im.H) * cellH},
+		ui.ImageOptions{})
 }
 
 func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cellH, textY float32, s *Style) {
@@ -484,24 +552,36 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 	}
 	snap := func(v float32) float32 { return float32(math.Round(float64(v*scale))) / scale }
 	colX := func(c int) float32 { return snap(x + float32(c)*cellW) }
+	cellOf := func(row int, run termview.Run) ui.Rect {
+		ly := y + float32(row)*cellH
+		x0, x1, y0, y1 := colX(run.Col), colX(run.Col+run.Cells), snap(ly), snap(ly+cellH)
+		return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+	}
+	for row, line := range f.Lines {
+		for _, run := range line.Runs {
+			if run.Bg != nil {
+				pt.Fill(cellOf(row, run), col(run.Bg), 0)
+			}
+		}
+	}
+	for _, im := range f.Images {
+		if im.Behind {
+			drawPicture(pt, x, y, im, cellW, cellH, s)
+		}
+	}
 	for row, line := range f.Lines {
 		ly := y + float32(row)*cellH
-		y0, y1 := snap(ly), snap(ly+cellH)
 		for _, run := range line.Runs {
-			x0, x1 := colX(run.Col), colX(run.Col+run.Cells)
-			cell := ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
-			if run.Bg != nil {
-				pt.Fill(cell, col(run.Bg), 0)
-			}
 			run.Text = plainSymbol(run.Text)
 			r, n := utf8.DecodeRuneInString(run.Text)
 			if n == len(run.Text) && drawn(r) {
-				drawBox(pt, r, cell, col(run.Fg))
+				drawBox(pt, r, cellOf(row, run), col(run.Fg))
 				continue
 			}
 			if strings.TrimLeft(run.Text, " ") == "" {
 				continue
 			}
+			cell := cellOf(row, run)
 			sp := ui.Span{Text: run.Text, Font: MonoFont, Size: size, Color: col(run.Fg), Italic: run.Italic}
 			if run.Bold {
 				sp.Weight = 700
@@ -513,8 +593,16 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 			if moreRunes[r] && run.Cells == 1 {
 				sp.Font, sp.Weight = moreFont, 0
 			}
-			pt.RichText(x0, ly+textY, 0, sp)
+			pt.RichText(cell.X, ly+textY, 0, sp)
 		}
+	}
+	for _, im := range f.Images {
+		if !im.Behind {
+			drawPicture(pt, x, y, im, cellW, cellH, s)
+		}
+	}
+	for row, line := range f.Lines {
+		ly := y + float32(row)*cellH
 		if line.SelTo > line.SelFrom {
 			pt.Fill(ui.Rect{X: x + float32(line.SelFrom)*cellW, Y: ly, W: float32(line.SelTo-line.SelFrom) * cellW, H: cellH}, ui.Color{R: s.Accent.R, G: s.Accent.G, B: s.Accent.B, A: 80}, 2)
 		}

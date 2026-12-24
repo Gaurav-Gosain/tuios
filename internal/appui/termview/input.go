@@ -216,7 +216,7 @@ func lineCells(line uv.Line) []string {
 		c := &line[i]
 		switch {
 		case c.Width == 0 && c.Content == "":
-		case c.Content == "":
+		case c.Content == "", imageCell(c.Content):
 			out[i] = " "
 		default:
 			out[i] = c.Content

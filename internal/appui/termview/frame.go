@@ -22,6 +22,8 @@ type Frame struct {
 	Cursor *Cursor
 	// Offset is how many rows the view sits above the live screen.
 	Offset int
+	// Images are the pictures on the view, the lowest first.
+	Images []Image
 }
 
 // Line is one row of the frame.
@@ -65,8 +67,9 @@ func (t *Term) Frame() Frame {
 	f := Frame{Cols: cols, Rows: rows, Bg: t.pal.Bg, Offset: t.offset, Lines: make([]Line, rows)}
 	top := t.topLocked()
 	from, to := t.sel.ordered()
+	t.img.pieces = t.img.pieces[:0]
 	line := func(abs int64) Line {
-		l := Line{Runs: t.runsLocked(t.lineLocked(abs), cols)}
+		l := Line{Runs: t.runsLocked(t.lineLocked(abs), cols, int(abs-top))}
 		if t.selOn && abs >= from.Row && abs <= to.Row {
 			a, b := 0, cols
 			if abs == from.Row {
@@ -85,6 +88,7 @@ func (t *Term) Frame() Frame {
 	if t.offset > 0 {
 		f.Below = line(top + int64(rows))
 	}
+	f.Images = t.framePictures(rows)
 	if t.offset == 0 && !t.emu.IsCursorHidden() {
 		cp := t.emu.CursorPosition()
 		if cp.X >= 0 && cp.X < cols && cp.Y >= 0 && cp.Y < rows {
@@ -95,7 +99,7 @@ func (t *Term) Frame() Frame {
 	return f
 }
 
-func (t *Term) runsLocked(line uv.Line, cols int) []Run {
+func (t *Term) runsLocked(line uv.Line, cols, y int) []Run {
 	var runs []Run
 	var text strings.Builder
 	var cur uv.Style
@@ -126,6 +130,10 @@ func (t *Term) runsLocked(line uv.Line, cols int) []Run {
 			}
 			if c.Width > 1 {
 				width = c.Width
+			}
+			if imageCell(content) {
+				t.notePiece(c, x, y)
+				content, width, style = " ", 1, uv.Style{Bg: c.Style.Bg}
 			}
 		}
 		alone := len(content) != 1 || content[0] >= 0x80
