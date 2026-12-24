@@ -51,6 +51,10 @@ final class Robot: XCTestCase {
                 if !found.exists { break }
             }
             return "the app does not come after a touch on \(arg):\n\(found.debugDescription)\n\(system.debugDescription)"
+        case "find":
+            guard saying(arg, in: system).waitForExistence(timeout: 10) else { return "nothing says \(arg):\n\(system.debugDescription)" }
+        case "hides":
+            if saying(arg, in: system).exists { return "the screen says \(arg):\n\(system.debugDescription)" }
         case "see", "touch":
             let found = saying(arg, in: app)
             guard found.waitForExistence(timeout: 30) else { return "the app does not say \(arg):\n\(app.debugDescription)" }
