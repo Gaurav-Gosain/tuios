@@ -137,9 +137,32 @@ A path can change both the output and the work per byte.
 - **Use a Markdown delimiter table.** Crayon's specialized loop raised throughput from 60 to 456.
   It handles fewer inline constructs. Keep glint's links, tags and emphasis rules.
   A 256-byte table raised glint from 171 to 228 in the trial.
-- **Defer multiline JSX expressions.** Crayon's `jsx.go` and `state.go` track where an expression returns.
-  A glint prototype raised TSX agreement from 87.6% to 94.8% but slowed scanning by 9.1%.
-  Keep the current scanner until a faster implementation passes the speed check.
+- **Resume multiline JSX expressions.** Crayon's `jsx.go` and `state.go` track where an expression returns.
+  The first glint prototype reached 94.8% agreement and lost 9.1% of TSX throughput.
+
+### TSX follow-up
+
+The follow-up to `63cd48630` saves two JSX return points in the existing scanner state.
+The scanner resumes the surrounding tag or child text after a multiline expression.
+It also resumes after comments, template strings and nested elements.
+Each return point tracks up to 31 enclosing elements and 63 nested delimiters.
+Deeper nesting can lose context.
+
+Only three of the 49 golden files changed. All three improved against tree-sitter.
+
+| File | Before | After |
+|---|---:|---:|
+| image-component.tsx | 78.8% | 97.6% |
+| LayerUI.tsx | 84.0% | 95.2% |
+| Actions.tsx | 84.2% | 98.1% |
+| link.tsx | 97.5% | 97.5% |
+| All TSX | 87.6% | 97.0% |
+
+The scanner handles punctuation in the main loop and checks simple JavaScript strings and line comments before the general rules.
+Across 11 paired runs, TSX median throughput fell 4.0%, from 197.8 to 189.8 MB/s. Crayon reached 122.4 MB/s.
+Both glint versions allocated zero times per line.
+Python output stayed identical. Its median throughput fell 2.3% in that run and 0.9% in a repeat.
+Run `LANGS=tsx ./paired.sh 63cd48630` to repeat the comparison.
 
 ### TUIOS uses
 

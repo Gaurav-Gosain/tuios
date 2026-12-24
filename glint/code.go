@@ -45,6 +45,7 @@ const (
 	fKeyColon
 	fKeyBrace
 	fNameCls
+	fJS
 )
 
 const (
@@ -140,6 +141,7 @@ const (
 	mCppRaw   = 7 << 12
 	mRubyDoc  = 8 << 12
 	mJSX      = 9 << 12
+	mJSXExpr  = 10 << 12
 	mTypeMask = 0xF << 12
 )
 
@@ -318,6 +320,9 @@ func scanCodeSpec(sp *codeSpec, st State, s string, toks []Token, base int) (Sta
 	if m := st.mode(); m != mCode {
 		c.mode, c.aux = m, st.aux()
 		i = c.resume()
+		if sp.flags&fJSX != 0 && c.aux != 0 {
+			i = c.resumeJSX(i)
+		}
 	} else if len(s) > 1 && s[0] == '#' && s[1] == '!' && !hasAt(s, 0, "#![") {
 		c.emit(len(s), CommentHashbang)
 		i = len(s)
@@ -330,7 +335,7 @@ func scanCodeSpec(sp *codeSpec, st State, s string, toks []Token, base int) (Sta
 		}
 	}
 	if i < len(s) {
-		c.code(i, 0)
+		c.codeLoop(i, 0)
 	}
 	c.emit(len(s), Text)
 	if c.hdSet && c.mode == mCode {
@@ -371,6 +376,9 @@ func (c *cs) resume() int {
 		return c.luaLong(0, int(c.aux), true)
 	case mCppRaw:
 		return c.cppRaw(0, c.aux)
+	case mJSXExpr:
+		c.mode = mCode
+		return 0
 	case mJSX:
 		return c.jsxRun(0, int(c.mode&0x7FF), c.mode&0x800 != 0)
 	case mRubyDoc:
@@ -385,9 +393,15 @@ func (c *cs) resume() int {
 }
 
 func (c *cs) code(i int, stop byte) int {
-	s, sp := c.s, c.sp
 	saved := c.depth0
 	c.depth0 = 0
+	j := c.codeLoop(i, stop)
+	c.depth0 = saved
+	return j
+}
+
+func (c *cs) codeLoop(i int, stop byte) int {
+	s, sp := c.s, c.sp
 	val, role := c.val, c.role
 	toks, cur, curEnd, lastEnd := c.unpark()
 	for i < len(s) {
@@ -492,7 +506,12 @@ func (c *cs) code(i int, stop byte) int {
 					continue
 				}
 			case aPunct:
-				if stop != 0 || (b == '.' && j < len(s) && isDigit(s[j]) && !val) {
+				if stop != 0 && c.stopAt(b, stop) {
+					c.park(toks, cur, curEnd, lastEnd)
+					c.val, c.role = val, role
+					return i
+				}
+				if b == '.' && j < len(s) && isDigit(s[j]) && !val {
 					break fast
 				}
 				if b == ':' && j < len(s) && s[j] == '=' {
@@ -533,7 +552,6 @@ func (c *cs) code(i int, stop byte) int {
 		c.val, c.role = val, role
 		k := c.step(i, stop)
 		if k < 0 {
-			c.depth0 = saved
 			return i
 		}
 		toks, cur, curEnd, lastEnd = c.unpark()
@@ -541,7 +559,7 @@ func (c *cs) code(i int, stop byte) int {
 		i = k
 	}
 	c.park(toks, cur, curEnd, lastEnd)
-	c.val, c.role, c.depth0 = val, role, saved
+	c.val, c.role = val, role
 	return i
 }
 
@@ -582,9 +600,6 @@ func (c *cs) step(i int, stop byte) int {
 		c.emit(j, cls)
 		return j
 	case aPunct:
-		if stop != 0 && c.stopAt(b, stop) {
-			return -1
-		}
 		if b == '.' && j < len(s) && isDigit(s[j]) && !c.val {
 			return c.number(i)
 		}
@@ -605,6 +620,27 @@ func (c *cs) step(i int, stop byte) int {
 	case aDigit:
 		return c.number(i)
 	case aSpecial:
+		if sp.flags&fJS != 0 {
+			if b == '/' && j < len(s) && s[j] == '/' {
+				c.emit(len(s), CommentSingle)
+				return len(s)
+			}
+			if b == '"' || b == '\'' {
+				cls := StringDouble
+				if b == '\'' {
+					cls = StringSingle
+				}
+				k := j
+				for k < len(s) && s[k] != b && s[k] != '\\' {
+					k++
+				}
+				if k < len(s) && s[k] == b {
+					c.val = true
+					c.emit(k+1, cls)
+					return k + 1
+				}
+			}
+		}
 		if k := c.special(i); k > i {
 			return k
 		}

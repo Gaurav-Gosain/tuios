@@ -36,13 +36,14 @@ func (c *cs) tagName(i int) int {
 
 func (c *cs) jsxRun(i, depth int, inTag bool) int {
 	s := c.s
+	c.mode = mCode
 	for i < len(s) {
 		b := s[i]
 		if inTag {
 			switch {
 			case isSpace(b):
 				j := skipSpace(s, i)
-				c.emit(j, Text)
+				c.emitHot(j, Text)
 				i = j
 			case hasAt(s, i, "//"):
 				c.emit(len(s), CommentSingle)
@@ -77,13 +78,16 @@ func (c *cs) jsxRun(i, depth int, inTag bool) int {
 			case b == '"' || b == '\'':
 				i = c.strTo(i+1, b, String)
 			case b == '{':
-				i = c.jsxExpr(i)
+				i = c.jsxExpr(i, depth, inTag)
+				if c.mode != mCode {
+					return i
+				}
 			case isWord(b):
 				j := i
 				for j < len(s) && (isWord(s[j]) || s[j] == '-' || s[j] == ':') {
 					j++
 				}
-				c.emit(j, NameAttribute)
+				c.emitHot(j, NameAttribute)
 				i = j
 			default:
 				c.emit(i+1, Text)
@@ -93,13 +97,16 @@ func (c *cs) jsxRun(i, depth int, inTag bool) int {
 		}
 		switch b {
 		case '{':
-			i = c.jsxExpr(i)
+			i = c.jsxExpr(i, depth, inTag)
+			if c.mode != mCode {
+				return i
+			}
 		case '<':
 			if hasAt(s, i, "</") {
 				c.emit(i+2, Punctuation)
 				j := c.tagName(i + 2)
 				j = skipSpace(s, j)
-				c.emit(j, Text)
+				c.emitHot(j, Text)
 				if j < len(s) && s[j] == '>' {
 					j++
 					c.emit(j, Punctuation)
@@ -125,7 +132,7 @@ func (c *cs) jsxRun(i, depth int, inTag bool) int {
 			for j < len(s) && s[j] != '<' && s[j] != '{' {
 				j++
 			}
-			c.emit(j, Text)
+			c.emitHot(j, Text)
 			i = j
 		}
 	}
@@ -137,20 +144,56 @@ func (c *cs) jsxRun(i, depth int, inTag bool) int {
 	return i
 }
 
-func (c *cs) jsxExpr(i int) int {
+func (c *cs) jsxExpr(i, depth int, inTag bool) int {
 	c.emit(i+1, Punctuation)
 	if c.depth >= 8 {
 		return i + 1
 	}
-	c.depth++
 	val, role := c.val, c.role
-	c.val = false
-	j := c.code(i+1, '}')
+	c.val, c.role = false, 0
+	j := c.jsxBody(i+1, depth, inTag, 0)
 	c.val, c.role = val, role
+	return j
+}
+
+// Each 12-bit return frame holds five bits of element depth, a tag bit
+// and six bits of expression nesting. The low frame resumes first.
+func (c *cs) jsxBody(i, depth int, inTag bool, nesting int) int {
+	saved, outer := c.depth0, c.aux
+	c.depth0, c.aux = nesting, 0
+	c.depth++
+	j := c.codeLoop(i, '}')
 	c.depth--
+	nesting, c.depth0 = c.depth0, saved
 	if j < len(c.s) {
+		c.aux = outer
 		c.emit(j+1, Punctuation)
 		return j + 1
 	}
+	if c.mode == mCode {
+		c.mode = mJSXExpr
+	}
+	frame := uint32(min(depth, 31)) | uint32(min(max(nesting, 0), 63))<<6
+	if inTag {
+		frame |= 32
+	}
+	if c.aux == 0 {
+		c.aux = outer<<12 | frame
+	} else if c.aux < 4096 {
+		c.aux |= frame << 12
+	}
 	return j
+}
+
+func (c *cs) resumeJSX(i int) int {
+	for c.mode == mCode && c.aux != 0 {
+		frame := c.aux & 4095
+		c.aux >>= 12
+		depth, inTag := int(frame&31), frame&32 != 0
+		i = c.jsxBody(i, depth, inTag, int(frame>>6))
+		if c.mode == mCode {
+			i = c.jsxRun(i, depth, inTag)
+		}
+	}
+	return i
 }

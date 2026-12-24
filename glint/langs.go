@@ -381,7 +381,7 @@ var pythonSpec = codeSpec{
 	},
 }
 
-const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall | fProp | fKeyBrace
+const jsFlags = fJS | fCall | fRegex | fCapsConst | fCapsType | fCapsCall | fProp | fKeyBrace
 
 var jsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
 	{open: "\"", close: "\"", cls: StringDouble},
