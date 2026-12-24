@@ -12,6 +12,7 @@ final class Robot: XCTestCase {
         continueAfterFailure = true
         let dir = URL(fileURLWithPath: path)
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let app = XCUIApplication(bundleIdentifier: "dev.tuios.mobile")
         var last = 0
         try "0 ok".write(to: dir.appendingPathComponent("did"), atomically: true, encoding: .utf8)
         let end = Date().addingTimeInterval(1200)
@@ -22,12 +23,12 @@ final class Robot: XCTestCase {
             guard words.count >= 2, let n = Int(words[0]), n > last else { continue }
             last = n
             if words[1] == "stop" { return }
-            let answer = act(system, words[1], words.count > 2 ? words[2] : "")
+            let answer = act(system, app, words[1], words.count > 2 ? words[2] : "")
             try "\(n) \(answer)".write(to: dir.appendingPathComponent("did"), atomically: true, encoding: .utf8)
         }
     }
 
-    @MainActor private func act(_ system: XCUIApplication, _ verb: String, _ arg: String) -> String {
+    @MainActor private func act(_ system: XCUIApplication, _ app: XCUIApplication, _ verb: String, _ arg: String) -> String {
         switch verb {
         case "home":
             XCUIDevice.shared.press(.home)
@@ -37,15 +38,30 @@ final class Robot: XCTestCase {
             let island = system.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.037))
             if arg == "hold" { island.press(forDuration: 1) } else { island.tap() }
         case "tap":
-            var found = system.buttons[arg].firstMatch
-            if !found.waitForExistence(timeout: 3) {
-                found = system.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", arg)).firstMatch
-            }
+            let button = system.buttons[arg].firstMatch
+            let found = button.waitForExistence(timeout: 3) ? button : saying(arg, in: system)
             guard found.waitForExistence(timeout: 7) else { return "nothing says \(arg):\n\(system.debugDescription)" }
             found.tap()
+        case "open":
+            let found = saying(arg, in: system)
+            guard found.waitForExistence(timeout: 10) else { return "nothing says \(arg):\n\(system.debugDescription)" }
+            for n in 1 ... 3 {
+                found.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                if app.wait(for: .runningForeground, timeout: 8) { return n == 1 ? "ok" : "ok after \(n) touches" }
+                if !found.exists { break }
+            }
+            return "the app does not come after a touch on \(arg):\n\(found.debugDescription)\n\(system.debugDescription)"
+        case "see", "touch":
+            let found = saying(arg, in: app)
+            guard found.waitForExistence(timeout: 30) else { return "the app does not say \(arg):\n\(app.debugDescription)" }
+            if verb == "touch" { found.tap() }
         default:
             return "no action \(verb)"
         }
         return "ok"
+    }
+
+    @MainActor private func saying(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 }

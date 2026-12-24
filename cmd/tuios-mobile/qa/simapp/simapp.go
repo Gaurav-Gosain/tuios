@@ -203,6 +203,12 @@ func (a *App) Launch() {
 	}()
 }
 
+// Close ends the app, as a person who throws it away does.
+func (a *App) Close() {
+	a.t.Helper()
+	a.simctl("terminate", a.device, a.id)
+}
+
 // Snap saves a picture as Shot does, and does not wait until nothing moves.
 func (a *App) Snap(name string) {
 	a.t.Helper()
