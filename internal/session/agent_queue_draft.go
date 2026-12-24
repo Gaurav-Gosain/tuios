@@ -76,12 +76,27 @@ func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
 		return draftGate{}
 	}
 	g := draftGate{pty: pty, keyAt: pty.humanKeyAt.Load()}
+	if d.paneProtocol(target.ID) != "" {
+		return g
+	}
 	reg := d.agentMatcher.registry
 	hid := d.boxRuleHarness(sess, target, pty)
 	if reg.HasBoxRule(hid) {
 		g.draft = d.readMailBox(sess, target.ID, pty, hid).Draft
 	}
 	return g
+}
+
+func (p *PTY) noteBoxSeen(hid string) {
+	if hid == "" || p.hasSeenBox(hid) {
+		return
+	}
+	p.boxSeen.Store(&hid)
+}
+
+func (p *PTY) hasSeenBox(hid string) bool {
+	cur := p.boxSeen.Load()
+	return cur != nil && *cur == hid
 }
 
 func (p *PTY) tailShown(lines int) (tail, shown []string) {
@@ -195,7 +210,8 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 		pq.draftSince = now.UnixNano()
 		pq.surface = time.AfterFunc(draftSurfaceFor(), func() { d.surfaceDraft(window) })
 		changed = true
-		LogBasic("Queued %s waits in window %s: the prompt box holds text", pq.entries[0].id, shortWindowID(window))
+		pq.entries[0].waitsFor(mailHeldDraft)
+		LogBasic("Queued %s waits in window %s: %s", pq.entries[0].id, shortWindowID(window), mailHeldDraft)
 	} else if !g.draft && pq.draftSince != 0 {
 		q.endDraftLocked(pq)
 		changed = true
@@ -238,6 +254,33 @@ func (q *agentQueues) endDraftLocked(pq *paneQueue) {
 	}
 }
 
+func (e *queueEntry) waitsFor(why string) (changed bool) {
+	switch {
+	case why == mailHeldDraft || why != mailHeldScreen && !mailUnproven(why):
+		e.waitAt, e.asked = time.Time{}, false
+	case e.waitAt.IsZero():
+		e.waitAt = time.Now()
+	}
+	changed = e.waits != why
+	e.waits = why
+	return changed
+}
+
+func (e *queueEntry) askNow() bool {
+	if e.mailWake || e.asked || e.waitAt.IsZero() || time.Since(e.waitAt) < draftSurfaceFor() {
+		return false
+	}
+	e.asked = true
+	return true
+}
+
+func (q *agentQueues) askedAbout(window string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	pq := q.panes[window]
+	return pq != nil && len(pq.entries) > 0 && pq.entries[0].asked && pq.entries[0].state != queueStalled
+}
+
 func (q *agentQueues) draftHeld(window string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -274,10 +317,10 @@ func (d *Daemon) surfaceDraft(window string) {
 		return
 	}
 	LogBasic("A draft held the queue for window %s for %s", shortWindowID(window), draftSurfaceFor())
-	d.attention.openDraftHeld(sess.Name(), target)
+	d.attention.openQueueQuestion(sess.Name(), target, DraftHeldSummary)
 }
 
-func (a *attentionStore) openDraftHeld(sessionName string, w WindowState) {
+func (a *attentionStore) openQueueQuestion(sessionName string, w WindowState, summary string) {
 	if a == nil {
 		return
 	}
@@ -290,6 +333,29 @@ func (a *attentionStore) openDraftHeld(sessionName string, w WindowState) {
 		Workspace: w.Workspace,
 		Harness:   w.AgentHarness,
 		Name:      attentionText(windowLabelOf(w), attentionMaxSummary),
-		Summary:   DraftHeldSummary,
+		Summary:   attentionText(summary, attentionMaxSummary),
 	})
+}
+
+const queueHeldPrefix = "Your queued message waits: "
+
+func queueHeldSummary(why string) string {
+	next := "Look at the pane."
+	switch why {
+	case mailHeldBox:
+		next = "Close the menu in the pane."
+	case mailHeldScreen:
+		next = "Answer or close it in the pane."
+	case mailHeldSmall:
+		next = "Make the pane larger."
+	}
+	return queueHeldPrefix + why + ". " + next
+}
+
+func (a *attentionStore) openQueueHeld(sessionName string, w WindowState, why string) {
+	a.openQueueQuestion(sessionName, w, queueHeldSummary(why))
+}
+
+func (a *attentionStore) closeQueueHeld(sessionName, window string) {
+	a.closeQuestion(sessionName, window, func(s string) bool { return strings.HasPrefix(s, queueHeldPrefix) })
 }

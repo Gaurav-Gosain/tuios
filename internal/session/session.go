@@ -1252,6 +1252,7 @@ type PTY struct {
 	humanDraftAt atomic.Int64
 	ownText      atomic.Int64
 	draftWatch   atomic.Pointer[func()]
+	boxSeen      atomic.Pointer[string]
 
 	lastAgentProbe atomic.Int64
 

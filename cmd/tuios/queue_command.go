@@ -173,6 +173,7 @@ type queueRow struct {
 	From    string `json:"from"`
 	Preview string `json:"preview"`
 	State   string `json:"state"`
+	Waits   string `json:"waits"`
 }
 
 func runQueueList(w io.Writer, sessionName, window string, jsonOutput bool) error {
@@ -220,7 +221,17 @@ func printQueueRows(w io.Writer, where string, rows []queueRow) error {
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", plainLine(r.ID), plainLine(r.State), plainLine(by), agoOf(r.At), plainLine(pane), plainLine(r.Preview))
 	}
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if r.Waits != "" {
+			if _, err := fmt.Fprintf(w, "%s waits: %s.\n", plainLine(r.ID), strings.TrimSuffix(plainLine(r.Waits), ".")); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func runQueueRemove(sessionName, window, id string, all, jsonOutput bool) error {

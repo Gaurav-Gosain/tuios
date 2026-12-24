@@ -798,6 +798,10 @@ func (a *attentionStore) openHeldPrompt(sessionName string, w WindowState) strin
 }
 
 func (a *attentionStore) closeHeldPrompt(sessionName, window, summary string) {
+	a.closeQuestion(sessionName, window, func(s string) bool { return s == summary })
+}
+
+func (a *attentionStore) closeQuestion(sessionName, window string, mine func(summary string) bool) {
 	if a == nil {
 		return
 	}
@@ -805,7 +809,7 @@ func (a *attentionStore) closeHeldPrompt(sessionName, window, summary string) {
 	defer a.mu.Unlock()
 	key := attentionKey(AttentionQuestion, sessionName, window, 0)
 	if id, ok := a.snoozedKey[key]; ok {
-		if it := a.snoozed[id]; it.Kind == AttentionQuestion && it.Summary == summary {
+		if it := a.snoozed[id]; it.Kind == AttentionQuestion && mine(it.Summary) {
 			a.dropSnoozedLocked(id, AttentionClosedResolved)
 		}
 	}
@@ -813,7 +817,7 @@ func (a *attentionStore) closeHeldPrompt(sessionName, window, summary string) {
 	if !ok {
 		return
 	}
-	if it := a.items[id]; it.Kind == AttentionQuestion && it.Summary == summary {
+	if it := a.items[id]; it.Kind == AttentionQuestion && mine(it.Summary) {
 		a.closeLocked(id, AttentionClosedResolved)
 	}
 }

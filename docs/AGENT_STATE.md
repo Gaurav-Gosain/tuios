@@ -5154,10 +5154,14 @@ next prompt. A message is not typed while either is true:
 
 - you typed into the pane less than 3 seconds ago. Focus and mouse reports do
   not count;
-- the harness's input box holds text. The `[prompt_box]` block of its
-  manifest says what the empty box looks like (see below), and the daemon
-  reads the box with faint text left out, so a placeholder or a suggested
-  prompt does not count as a draft.
+- the harness's input box holds text, or is not on the screen, for example
+  while a menu such as `/model` is open. The `[prompt_box]` block
+  of its manifest says what the empty box looks like (see below), and the
+  daemon reads the box with faint text left out, so a placeholder or a
+  suggested prompt does not count as a draft.
+
+If you press a key or a menu opens while the message is typed, tuios does not
+press Enter, and the message is marked `stalled`.
 
 While your draft holds a message, the agents view shows "Waits: your draft is
 in the prompt box" on the agent's row, and `get-agent-state` reports
@@ -5166,8 +5170,16 @@ after your last key. A draft that holds a message for 10 minutes opens a
 question in the Inbox, and the row moves to Needs you. Nothing is dropped for
 waiting. The daemon log says when a message starts to wait, and why. Claude
 Code, Codex, omp and Antigravity have a `[prompt_box]` block. Every other
-harness gets the 3 second pause only. Nothing polls: while a message waits,
-output from the pane and your keys arm the next look.
+harness gets the 3 second pause, and a line that you wrote since the agent came
+to rest holds the message until you send it. While a draft holds a message, output from
+the pane and your keys arm the next look.
+
+**A menu or a small pane.** While tuios cannot see the prompt box, it looks at
+the pane again every 5 seconds. It types the message when the box is back.
+`tuios queue ls` says why a message waits. After 10 minutes the Inbox gets a
+question on the pane with the reason. When the agent ends, the wait ends too. An
+agent in tmux or in a container is held the same way, once the pane has
+shown its prompt box.
 
 ```toml
 [prompt_box]

@@ -267,6 +267,9 @@ func (d *Daemon) verbListQueued(cs *connState, params json.RawMessage) (any, *ve
 			if e.from != "" {
 				row["from"] = e.from
 			}
+			if e.waits != "" && e.state == queueWaiting {
+				row["waits"] = e.waits
+			}
 			entries = append(entries, row)
 		}
 	}

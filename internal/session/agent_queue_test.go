@@ -1,6 +1,8 @@
 package session
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -370,4 +372,211 @@ func TestQueueAgentLeavingMidTypeLeavesNoStamp(t *testing.T) {
 	if n := d.queue.count(b); n != 0 {
 		t.Fatalf("the queue holds %d after the agent left", n)
 	}
+}
+
+const queueClaudeModal = "printf '\\033[2J\\033[H Select model\\r\\n ❯ 1. Opus 5.5\\r\\n   2. Sonnet 5.5\\r\\n Enter to confirm · Esc to exit\\r\\n'\n"
+
+func queueHeldBy(d *Daemon, sess *Session, window string) string {
+	why, _ := d.agentInput(sess, window, inputQueued)
+	return why
+}
+
+func startQueueClaudeStandIn(t *testing.T, body string) (*Daemon, *Session, *verbConn, string, *PTY, string) {
+	t.Helper()
+	d, _, sess, c, _, b := queueFixture(t)
+	d.queue.quiet = 50 * time.Millisecond
+	d.promptStallOverride = 200 * time.Millisecond
+	got := filepath.Join(t.TempDir(), "got")
+	script := filepath.Join(t.TempDir(), "agent.sh")
+	if err := os.WriteFile(script, []byte("out=$1\n"+body), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := sess.ApplyAgentReport(b, AgentReport{State: AgentStateDone, Source: AgentSourceReport, Harness: "claude-code"}); err != nil {
+		t.Fatal(err)
+	}
+	runAgentInPane(t, d, sess, b, "claude", script, got)
+	pty, err := d.resolvePTYForTarget(sess, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, _ := findWindowState(sess.GetState(), b)
+	eventually(t, "the stand-in takes bracketed paste", 5*time.Second, func() bool {
+		info, running := d.foregroundResolver(sess)(target.PTYID)
+		return running && !info.atShell() && strings.Contains(strings.Join(info.argv, " "), script) && pty.BracketedPasteOn()
+	})
+	return d, sess, c, b, pty, got
+}
+
+// TestQueueWaitsWhilePromptBoxIsMissing: once Claude Code's prompt box has
+// appeared, a modal such as /model that replaces it makes readBox report
+// Known=false. A queued prompt must wait without being pasted or sent Enter,
+// must not mark draft_held, and must be typed once the empty prompt box
+// returns.
+//
+// Negative control: with the Form and !box.Known cases cut from agentInput, the
+// modal receives the pasted prompt.
+func TestQueueWaitsWhilePromptBoxIsMissing(t *testing.T) {
+	openModal := filepath.Join(t.TempDir(), "open-modal")
+	closeModal := filepath.Join(t.TempDir(), "close-modal")
+	body := "stty raw -echo\n" + proofClaudeBox +
+		"(while [ ! -e " + openModal + " ]; do sleep 0.02; done\n" + queueClaudeModal +
+		"while [ ! -e " + closeModal + " ]; do sleep 0.02; done\n" + proofClaudeBox + ") &\ncat > \"$out\"\n"
+	d, sess, c, b, pty, got := startQueueClaudeStandIn(t, body)
+
+	eventually(t, "the prompt box is seen first", 5*time.Second, func() bool {
+		return queueHeldBy(d, sess, b) == "" && pty.hasSeenBox("claude-code")
+	})
+
+	if err := os.WriteFile(openModal, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the modal hides the prompt box", 5*time.Second, func() bool {
+		return queueHeldBy(d, sess, b) != ""
+	})
+
+	result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "apply peek-prompt setting"}))
+	time.Sleep(400 * time.Millisecond)
+
+	if data, _ := os.ReadFile(got); len(data) != 0 {
+		t.Fatalf("the modal received queued input: %q", string(data))
+	}
+	if entries := queuedEntries(t, c, b); len(entries) != 1 || entries[0]["state"] != queueWaiting {
+		t.Fatalf("list-queued = %v, want 1 waiting entry", entries)
+	}
+	if st := result(t, callP(c, t, "get-agent-state", map[string]any{"session": "work", "window": b})); st["draft_held"] != false {
+		t.Fatalf("draft_held = %v, want false while a modal hides the prompt box", st["draft_held"])
+	}
+
+	if err := os.WriteFile(closeModal, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the queued prompt is typed once the prompt box returns", 5*time.Second, func() bool {
+		data, _ := os.ReadFile(got)
+		s := string(data)
+		return strings.Contains(s, "apply peek-prompt setting") && strings.HasSuffix(s, "\r")
+	})
+}
+
+// TestQueueRechecksMissingBoxRightBeforeTyping: if a modal replaces the prompt
+// box after the queue chose the entry and before typeQueued pastes, no
+// bytes are typed and the entry waits until the empty prompt box returns.
+//
+// Negative control: with the Form and !box.Known cases cut from agentInput, the
+// modal receives the pasted prompt.
+func TestQueueRechecksMissingBoxRightBeforeTyping(t *testing.T) {
+	openModal := filepath.Join(t.TempDir(), "open-modal")
+	closeModal := filepath.Join(t.TempDir(), "close-modal")
+	body := "stty raw -echo\n" + proofClaudeBox +
+		"(while [ ! -e " + openModal + " ]; do sleep 0.02; done\n" + queueClaudeModal +
+		"while [ ! -e " + closeModal + " ]; do sleep 0.02; done\n" + proofClaudeBox + ") &\ncat > \"$out\"\n"
+	d, sess, c, b, _, got := startQueueClaudeStandIn(t, body)
+
+	eventually(t, "the empty prompt box is visible", 5*time.Second, func() bool {
+		return queueHeldBy(d, sess, b) == ""
+	})
+
+	var once sync.Once
+	d.queue.beforeType = func(window string) {
+		once.Do(func() {
+			if err := os.WriteFile(openModal, nil, 0o600); err != nil {
+				t.Error(err)
+				return
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for time.Now().Before(deadline) {
+				if queueHeldBy(d, sess, window) != "" {
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			t.Error("the modal never hid the prompt box in beforeType")
+		})
+	}
+
+	result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "recheck-modal-entry"}))
+	eventually(t, "beforeType opened the modal", 5*time.Second, func() bool {
+		_, err := os.Stat(openModal)
+		return err == nil
+	})
+	time.Sleep(300 * time.Millisecond)
+	if data, _ := os.ReadFile(got); len(data) != 0 {
+		t.Fatalf("the modal received queued input: %q", string(data))
+	}
+	if entries := queuedEntries(t, c, b); len(entries) != 1 || entries[0]["state"] != queueWaiting {
+		t.Fatalf("list-queued = %v, want 1 waiting entry", entries)
+	}
+
+	if err := os.WriteFile(closeModal, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the queued prompt is typed after the modal closes", 5*time.Second, func() bool {
+		data, _ := os.ReadFile(got)
+		s := string(data)
+		return strings.Contains(s, "recheck-modal-entry") && strings.HasSuffix(s, "\r")
+	})
+}
+
+// TestQueueWithholdsEnterWhenInterruptedDuringPaste: if the person presses a
+// key or a modal hides the prompt box after the queued prompt is pasted and
+// before Enter, Enter is withheld and the entry stalls instead of submitting
+// into the modal or keystroke. Without interruption, an empty box takes the
+// prompt and Enter.
+//
+// Negative control: with mailProofLost returning "", both interrupted subtests
+// receive Enter.
+func TestQueueWithholdsEnterWhenInterruptedDuringPaste(t *testing.T) {
+	t.Run("human key during paste", func(t *testing.T) {
+		d, sess, c, b, pty, got := startQueueClaudeStandIn(t, proofClaudeBox+proofReadLine)
+		eventually(t, "the empty prompt box is visible", 5*time.Second, func() bool {
+			return queueHeldBy(d, sess, b) == ""
+		})
+		var once sync.Once
+		d.queue.beforeType = func(string) {
+			once.Do(func() {
+				go func() {
+					time.Sleep(40 * time.Millisecond)
+					pty.noteHumanKey([]byte("x"))
+				}()
+			})
+		}
+		result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "key-interrupted"}))
+		eventually(t, "the entry stalls without Enter", 5*time.Second, func() bool {
+			entries := queuedEntries(t, c, b)
+			return len(entries) == 1 && entries[0]["state"] == queueStalled
+		})
+		if data, _ := os.ReadFile(got); strings.Contains(string(data), "\r") {
+			t.Fatalf("Enter was sent after a human key during paste: %q", string(data))
+		}
+	})
+
+	t.Run("modal opens during paste", func(t *testing.T) {
+		body := "stty raw -echo\n" + proofClaudeBox +
+			"IFS= read -r -d '~' line; IFS= read -r -d '~' line\n" + queueClaudeModal +
+			"dd bs=1 count=1 of=\"$out\" 2>/dev/null; sleep 60\n"
+		d, sess, c, b, _, got := startQueueClaudeStandIn(t, body)
+		eventually(t, "the empty prompt box is visible", 5*time.Second, func() bool {
+			return queueHeldBy(d, sess, b) == ""
+		})
+		result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "modal-interrupted"}))
+		eventually(t, "the entry stalls without Enter", 5*time.Second, func() bool {
+			entries := queuedEntries(t, c, b)
+			return len(entries) == 1 && entries[0]["state"] == queueStalled
+		})
+		if data, _ := os.ReadFile(got); len(data) != 0 {
+			t.Fatalf("the modal received Enter after opening during paste: %q", string(data))
+		}
+	})
+
+	t.Run("empty box without interruption", func(t *testing.T) {
+		d, sess, c, b, _, got := startQueueClaudeStandIn(t, proofClaudeBox+proofReadLine)
+		eventually(t, "the empty prompt box is visible", 5*time.Second, func() bool {
+			return queueHeldBy(d, sess, b) == ""
+		})
+		result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "clean-queued"}))
+		eventually(t, "the empty box takes the prompt and Enter", 5*time.Second, func() bool {
+			data, _ := os.ReadFile(got)
+			s := string(data)
+			return strings.Contains(s, "clean-queued") && strings.HasSuffix(s, "\r")
+		})
+	})
 }
