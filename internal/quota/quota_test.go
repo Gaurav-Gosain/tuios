@@ -1,6 +1,7 @@
 package quota
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -99,5 +100,19 @@ func TestPlansWithoutPanes(t *testing.T) {
 	}
 	if parse("claude-code", "Current session: 20% used, resets secret-token")[0].Short.Reset != "" {
 		t.Fatal("unexpected reset text")
+	}
+}
+
+func TestHostPlans(t *testing.T) {
+	read := func() (json.RawMessage, error) {
+		return json.RawMessage(`{"quota":[{"host":"wrong","harness":"codex","read_at":"2026-12-24T00:00:00Z","week":{"used_percent":15},"token":"secret"}]}`), nil
+	}
+	results := Fetch([]Request{{Host: "local", Read: read}, {Host: "lab", Read: read}})
+	for i, host := range []string{"local", "lab"} {
+		r := results[i].Quota[0]
+		data, err := json.Marshal(r)
+		if err != nil || strings.Contains(string(data), "secret") || !strings.HasPrefix(r.Text(r.At), host+"  Codex") {
+			t.Fatal(r, err)
+		}
 	}
 }

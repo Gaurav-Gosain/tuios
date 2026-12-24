@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 )
 
 func newQuotaCommand() *cobra.Command {
-	var asJSON bool
+	var asJSON, all bool
 	var host string
 	cmd := &cobra.Command{
 		Use:   "quota",
@@ -22,20 +23,48 @@ func newQuotaCommand() *cobra.Command {
 			if !federation.IsHostName(host) {
 				return errfmt.Errorf("invalid host name. Use a name from tuios hosts")
 			}
-			t, err := dialSessionTarget(host + ":")
-			if err != nil {
-				return err
+			hosts := []string{host}
+			if all {
+				raw, err := localVerb("list-hosts", map[string]any{}, 0, asJSON)
+				if err != nil {
+					return err
+				}
+				var list struct {
+					Hosts []hostReport `json:"hosts"`
+				}
+				if err := jsonx.Unmarshal(raw, &list); err != nil {
+					return err
+				}
+				for _, h := range list.Hosts {
+					if h.Host != federation.LocalHostName && federation.IsHostName(h.Host) {
+						hosts = append(hosts, h.Host)
+					}
+				}
 			}
-			defer t.Close()
-			raw, err := t.client.CallWithTimeout("pane-usage", map[string]any{"plans": true}, quota.CallTimeout)
-			if err != nil {
-				return reportVerbError(err, asJSON)
+			var requests []quota.Request
+			for _, name := range hosts {
+				requests = append(requests, quota.Request{Host: name, Read: func() (json.RawMessage, error) {
+					t, err := dialSessionTarget(name + ":")
+					if err != nil {
+						return nil, err
+					}
+					defer t.Close()
+					return t.client.CallWithTimeout("pane-usage", map[string]any{"plans": true}, quota.CallTimeout)
+				}})
 			}
-			var res struct {
-				Quota []quota.Reading `json:"quota"`
-			}
-			if err := jsonx.Unmarshal(raw, &res); err != nil {
-				return err
+			res := struct {
+				Quota       []quota.Reading `json:"quota"`
+				Unavailable []string        `json:"unavailable,omitempty"`
+			}{Quota: []quota.Reading{}}
+			for i, r := range quota.Fetch(requests) {
+				if r.Err != nil {
+					if !all {
+						return reportVerbError(r.Err, asJSON)
+					}
+					res.Unavailable = append(res.Unavailable, hosts[i])
+					continue
+				}
+				res.Quota = append(res.Quota, r.Quota...)
 			}
 			if asJSON {
 				data, err := jsonx.Marshal(res)
@@ -45,7 +74,10 @@ func newQuotaCommand() *cobra.Command {
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), string(data))
 				return err
 			}
-			if len(res.Quota) == 0 {
+			for _, name := range res.Unavailable {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Cannot read plans on %s. Check the host connection.\n", name)
+			}
+			if len(res.Quota) == 0 && len(res.Unavailable) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No plan reported usage. Check that you are signed in.")
 			}
 			for _, r := range res.Quota {
@@ -55,6 +87,8 @@ func newQuotaCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&host, "host", "s", federation.LocalHostName, "Read plans on this host")
+	cmd.Flags().BoolVar(&all, "all", false, "Read plans on this machine and all linked hosts")
+	cmd.MarkFlagsMutuallyExclusive("all", "host")
 	addJSONFlag(cmd, &asJSON)
 	return cmd
 }

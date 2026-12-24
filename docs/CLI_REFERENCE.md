@@ -5663,6 +5663,9 @@ These agent commands have a section of their own elsewhere in this file:
 
 Show each plan with usage data, even when no pane runs the program.
 Use `tuios quota -s HOST` to read plans on a linked machine.
+Use `tuios quota --all` to include this machine and all linked hosts.
+Each row names its host. JSON lists hosts that did not respond in `unavailable`.
+The Agents view groups active plans by host.
 The estimate `lasts until` uses the average pace since the start of the limit.
 It stops at the reset time. JSON includes `lasts_until` when the times are known.
 Each row shows the percentage used, the reset time and the age of the reading.

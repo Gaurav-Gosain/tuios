@@ -145,3 +145,19 @@ func TestInboxQuotaRefreshAfterFailureAndCachedReading(t *testing.T) {
 		t.Fatal(frame)
 	}
 }
+
+func TestInboxQuotaByHost(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	a := &m.Inbox.agents
+	a.inFrame = true
+	a.listAt.built = true
+	a.list = []sidebarAgentEntry{{Harness: "codex"}, {Host: "lab", Harness: "codex"}, {Host: "lab", Harness: "codex"}}
+	m.Inbox.call = func(string, map[string]any, time.Duration) (json.RawMessage, error) {
+		return json.RawMessage(`{"quota":[{"host":"wrong","harness":"codex","week":{"used_percent":20},"read_at":"2026-12-24T00:00:00Z"}]}`), nil
+	}
+	a.quota = m.fetchQuota()().(quotaMsg)
+	items := m.quotaItems(time.Now())
+	if len(items) != 3 || items[0].label != "lab Codex" || items[1].label != "local Codex" {
+		t.Fatal(items)
+	}
+}

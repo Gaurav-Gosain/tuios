@@ -23,6 +23,7 @@ type Window struct {
 }
 
 type Reading struct {
+	Host    string    `json:"host,omitempty"`
 	Harness string    `json:"harness"`
 	Model   string    `json:"model,omitempty"`
 	Week    *Window   `json:"week,omitempty"`
@@ -65,6 +66,9 @@ func (w *Window) Resets() string {
 // Text returns one line with both limits, their resets and the age of the reading.
 func (r Reading) Text(now time.Time) string {
 	label := names[r.Harness]
+	if r.Host != "" {
+		label = r.Host + "  " + label
+	}
 	if r.Model != "" {
 		label += " " + r.Model
 	}

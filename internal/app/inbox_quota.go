@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"image/color"
 	"slices"
 	"strconv"
@@ -8,7 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/quota"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -26,18 +27,19 @@ func (m *OS) quotaClock() time.Time {
 	return time.Now()
 }
 
-func (m *OS) localQuotaHarnesses() string {
+func (m *OS) quotaTargets() (string, []string) {
+	var hosts []string
 	var hs []string
 	for _, e := range m.inboxAgentsList() {
-		if e.Host == "" && quota.Supported(e.Harness) {
-			hs = append(hs, e.Harness)
+		host := m.itemMachine(e.Host)
+		if federation.IsHostName(host) && quota.Supported(e.Harness) {
+			hosts = append(hosts, host)
+			hs = append(hs, host+":"+e.Harness)
 		}
 	}
-	if len(hs) == 0 {
-		return ""
-	}
+	slices.Sort(hosts)
 	slices.Sort(hs)
-	return strings.Join(slices.Compact(hs), ",")
+	return strings.Join(slices.Compact(hs), ","), slices.Compact(hosts)
 }
 
 func (m *OS) fetchQuota() tea.Cmd {
@@ -45,7 +47,7 @@ func (m *OS) fetchQuota() tea.Cmd {
 		return nil
 	}
 	a := &m.Inbox.agents
-	harnesses := m.localQuotaHarnesses()
+	harnesses, hosts := m.quotaTargets()
 	if harnesses == "" {
 		a.quota = quotaMsg{}
 		a.quotaHarnesses = ""
@@ -60,17 +62,29 @@ func (m *OS) fetchQuota() tea.Cmd {
 	a.quota.refreshAt = time.Time{}
 	a.quotaGen++
 	gen := a.quotaGen
-	call := m.inboxActCaller()
+	var requests []quota.Request
+	for _, host := range hosts {
+		call := m.machineCaller(host)
+		requests = append(requests, quota.Request{Host: host, Read: func() (json.RawMessage, error) {
+			return call("pane-usage", map[string]any{"quota": true}, quota.CallTimeout)
+		}})
+	}
 	return func() tea.Msg {
-		raw, err := call("pane-usage", map[string]any{"quota": true}, quota.CallTimeout)
-		var res struct {
-			Quota          []quota.Reading `json:"quota"`
-			RefreshSeconds int64           `json:"quota_refresh_seconds"`
+		msg := quotaMsg{gen: gen}
+		for _, r := range quota.Fetch(requests) {
+			if r.Err != nil {
+				continue
+			}
+			msg.rows = append(msg.rows, r.Quota...)
+			next := now.Add(time.Duration(r.RefreshSeconds) * time.Second)
+			if msg.refreshAt.IsZero() || next.Before(msg.refreshAt) {
+				msg.refreshAt = next
+			}
 		}
-		if err != nil || jsonx.Unmarshal(raw, &res) != nil {
+		if msg.refreshAt.IsZero() {
 			return nil
 		}
-		return quotaMsg{rows: res.Quota, refreshAt: now.Add(time.Duration(res.RefreshSeconds) * time.Second), gen: gen}
+		return msg
 	}
 }
 
@@ -84,7 +98,10 @@ const (
 func (m *OS) quotaShown() []quota.Reading {
 	var out []quota.Reading
 	for _, r := range m.Inbox.agents.quota.rows {
-		if !r.At.IsZero() && r.Top() != nil && slices.ContainsFunc(m.inboxAgentsList(), func(e sidebarAgentEntry) bool { return e.Host == "" && e.Harness == r.Harness }) {
+		if !r.At.IsZero() && r.Top() != nil && slices.ContainsFunc(m.inboxAgentsList(), func(e sidebarAgentEntry) bool {
+			return m.itemMachine(e.Host) == m.itemMachine(r.Host) && e.Harness == r.Harness
+		}) {
+			r.Host = m.itemMachine(r.Host)
 			out = append(out, r)
 		}
 	}
@@ -159,6 +176,21 @@ func (m *OS) drawQuota(c *ckCanvas, l ckLook, y, top int) int {
 		return 0
 	}
 	room := c.w - 4
+	height := 0
+	for len(rows) > 0 && height < c.h/4 {
+		i := 1
+		for i < len(rows) && rows[i].Host == rows[0].Host {
+			i++
+		}
+		height += m.drawQuotaHost(c, l, y+height, top, room, rows[:i])
+		rows = rows[i:]
+	}
+	return height
+}
+
+func (m *OS) drawQuotaHost(c *ckCanvas, l ckLook, y, top, room int, rows []quota.Reading) int {
+	host := printableTitle(rows[0].Host) + "  "
+	room -= ckWidth(ckSeg{t: host})
 	segs := l.quotaSegs(rows, true, false)
 	for _, try := range [][2]bool{{false, false}, {true, true}, {false, true}} {
 		if ckWidth(segs...) <= room {
@@ -166,7 +198,7 @@ func (m *OS) drawQuota(c *ckCanvas, l ckLook, y, top int) int {
 		}
 		segs = l.quotaSegs(rows, try[0], try[1])
 	}
-	x := c.text(2, y, 2+room, segs...)
+	x := c.text(2, y, c.w-2, append([]ckSeg{{t: host, fg: l.pal.FgDim}}, segs...)...)
 	ck := &m.Inbox.ck
 	ck.hits = append(ck.hits, ckHit{x0: 2, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: quotaAction})
 	ck.anchors[quotaAction] = ckAnchor{x: 2, y: y, w: min(x-2, 24)}
@@ -180,7 +212,7 @@ func (m *OS) quotaItems(now time.Time) []ddItem {
 		if r.At.Before(at) {
 			at = r.At
 		}
-		name := strings.TrimSpace(quota.Name(r.Harness) + " " + quotaModel(r))
+		name := strings.TrimSpace(printableTitle(r.Host) + " " + quota.Name(r.Harness) + " " + quotaModel(r))
 		for _, w := range []*quota.Window{r.Week, r.Short} {
 			if w == nil {
 				continue
