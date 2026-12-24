@@ -2,7 +2,9 @@
 # emulator.sh phone|tablet: makes a new Android emulator, starts it without a
 # window and waits until it is ready. For a Linux runner with KVM and the
 # Android SDK in ANDROID_HOME. The tablet lies on its long side, 1280 by 853 dp, and is dark. The
-# phone is light. The tablet has no camera: the emulator ended with it.
+# phone is light. The tablet has no camera: the emulator ended with it. The image is
+# the plain one: the Google programs work for minutes after the start, and the
+# emulator ended while they did.
 set -euo pipefail
 
 kind=${1:?give phone or tablet}
@@ -15,7 +17,7 @@ esac
 
 sdk=${ANDROID_HOME:?}
 tools=$sdk/cmdline-tools/latest/bin
-image="system-images;android-$api;google_apis;x86_64"
+image="system-images;android-$api;default;x86_64"
 export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
 mkdir -p "$ANDROID_AVD_HOME"
 PATH=$sdk/platform-tools:$PATH
@@ -53,9 +55,11 @@ EOF
 mv "$config.new" "$config"
 
 log=${RUNNER_TEMP:-/tmp}/emulator.log
-nohup "$sdk/emulator/emulator" -avd walk -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
+nohup sh -c '"$@"; echo "the emulator ended with status $?"; sudo -n dmesg | tail -20' sh \
+	"$sdk/emulator/emulator" -avd walk -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
 	-gpu swiftshader_indirect -camera-back "$camera" -camera-front none >"$log" 2>&1 &
 pid=$!
+nohup sh -c 'while kill -0 "$1" 2>/dev/null; do echo "$(date -u +%T) $(free -m | awk "/Mem/ { print \$7 }") MB free, load $(cut -d" " -f1 /proc/loadavg)"; sleep 10; done' sh $pid >>"${log%.log}-host.log" 2>&1 &
 
 end=$((SECONDS + 420))
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
@@ -75,4 +79,6 @@ adb shell settings put global hide_error_dialogs 0
 adb shell cmd uimode night $night
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard || true
+quiet=$((SECONDS + 90))
+until adb shell cat /proc/loadavg | awk '{ exit !($1 < 3) }' || [ $SECONDS -gt $quiet ]; do sleep 3; done
 echo "$kind: Android $(adb shell getprop ro.build.version.release | tr -d '\r'), $(adb shell wm size | tr -d '\r'), $(adb shell wm density | tr -d '\r'), ready after $SECONDS s"

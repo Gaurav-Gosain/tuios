@@ -91,7 +91,7 @@ jobs:
       - name: Show the report
         if: always()
         run: |
-          cp "$RUNNER_TEMP/emulator.log" "$TUIOS_SHOTS/" || true
+          cp "$RUNNER_TEMP"/emulator*.log "$TUIOS_SHOTS/" || true
           cat "$TUIOS_SHOTS/report.md" >> "$GITHUB_STEP_SUMMARY" || true
       - name: Keep the pictures and clips
         if: always()
