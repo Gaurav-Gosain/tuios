@@ -21,7 +21,7 @@ func projects(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
 	return r
 }
 
-func (r *rig) called(verb string) bool {
+func (r *rig) did(verb string) bool {
 	return slices.ContainsFunc(r.b.Calls(), func(c string) bool { return strings.HasPrefix(c, verb+" ") })
 }
 
@@ -87,12 +87,12 @@ func TestProjectChanges(t *testing.T) {
 			menu()
 			r.tap("End the project, Its terminals close, and the programs in them stop")
 			r.until("the question shows", func() bool { return r.HasText("End web?") })
-			if r.called("kill-session") {
+			if r.did("kill-session") {
 				t.Fatal("the project ended before the answer")
 			}
 			r.sees("Its 2 terminals close, and the programs in them stop.")
 			r.tap("End the project")
-			r.until("the project ends", func() bool { return r.called("kill-session") })
+			r.until("the project ends", func() bool { return r.did("kill-session") })
 		})
 	}
 }
@@ -108,7 +108,7 @@ func TestProjectsWithoutTheRight(t *testing.T) {
 	r.tap("OK")
 	r.tap("Menu of web, devbox · .../src/web")
 	r.tap("Rename the project")
-	if r.called("rename-session") || r.called("windows") {
+	if r.did("rename-session") || r.did("windows") {
 		t.Fatalf("the app asked %q", r.b.Calls())
 	}
 }

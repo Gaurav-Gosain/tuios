@@ -574,7 +574,7 @@ func (b *backend) Retry(machine string) {
 		return
 	}
 	c.mu.Lock()
-	c.advice = ""
+	c.advice, c.fault = "", ""
 	c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportConnecting, Text: "Connecting"}
 	c.mu.Unlock()
 	c.retry()
@@ -909,6 +909,8 @@ type conn struct {
 	via    string
 	status dc.TransportStatus
 	advice string
+	// fault is why the last try to connect failed.
+	fault dial.Fault
 
 	askMu    sync.Mutex
 	rights   phone.Rights
@@ -1080,9 +1082,9 @@ func poke(ch chan struct{}) {
 func (c *conn) machine() phone.Machine {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	m := phone.Machine{Name: c.m.Name, Addrs: c.m.sshAddrs(), Status: c.status, Advice: c.advice, Rights: c.rights}
+	m, fault := phone.Machine{Name: c.m.Name, Addrs: c.m.sshAddrs(), Status: c.status, Advice: c.advice, Rights: c.rights}, c.fault
 	if c.t != nil {
-		m.Status, m.Advice = c.t.Status(), ""
+		m.Status, m.Advice, fault = c.t.Status(), "", ""
 		if c.mute && m.Status.State == dc.TransportUp {
 			m.Status.State = dc.TransportConnecting
 		}
@@ -1090,7 +1092,8 @@ func (c *conn) machine() phone.Machine {
 			m.Status.Text = "Reconnecting"
 		}
 		if link, ok := c.t.(*dial.SSHLink); ok && m.Status.State == dc.TransportDown {
-			if m.Advice = c.m.advice(dial.FaultOf(link.Err())); m.Advice != "" {
+			fault = dial.FaultOf(link.Err())
+			if m.Advice = c.m.advice(fault); m.Advice != "" {
 				m.Status.Text = "Not connected"
 			}
 		}
@@ -1100,6 +1103,9 @@ func (c *conn) machine() phone.Machine {
 		if !m.State.Up && m.Status.State == dc.TransportUp {
 			m.Status.State, m.Status.Text = dc.TransportConnecting, "Reconnecting"
 		}
+	}
+	if m.Status.State == dc.TransportDown {
+		m.NoRoute, m.PairAgain = fault == dial.FaultUnreachable, fault == dial.FaultAuth || fault == dial.FaultHostKey
 	}
 	if len(m.Addrs) == 0 {
 		m.Addrs = []string{"tuios://" + c.m.TRPAddr}
@@ -1116,7 +1122,8 @@ func (c *conn) machine() phone.Machine {
 func (c *conn) failed(err error, detail string) {
 	c.mu.Lock()
 	text := "Not connected"
-	c.advice = c.m.advice(dial.FaultOf(err))
+	f := dial.FaultOf(err)
+	c.advice, c.fault = c.m.advice(f), f
 	if dc.VerbErrCode(err) == "forbidden" {
 		c.advice = phone.Refused(c.m.Name, "list", err)
 	}

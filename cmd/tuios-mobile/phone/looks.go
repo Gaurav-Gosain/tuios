@@ -102,6 +102,10 @@ func (a *App) OpenAlert(r Row) {
 func (a *App) OpenLink(link string) {
 	a.later(func() {
 		a.newOpen.Set(false)
-		a.start(TabMore, Route{Kind: routePair, Title: "Add a machine", Label: link})
+		if !a.pair.busy {
+			a.startPair(link, "")
+			a.pair.fresh = true
+		}
+		a.start(TabMore, Route{Kind: routePair, Title: "Add a machine"})
 	})
 }

@@ -32,6 +32,8 @@ type shot struct {
 	name string
 	prep func(a *phone.App, b *phonetest.Backend)
 	act  func(tt *ui.Tester)
+	// hooks sets what the device can do.
+	hooks func(h *phone.Hooks)
 }
 
 type device struct {
@@ -87,9 +89,9 @@ func shots() []shot {
 		a.Hooks.Pick = func(int) ([][]byte, error) { return [][]byte{sample()}, nil }
 		a.Hooks.Dictate = func() (string, error) { return "", nil }
 	}
-	return append(talkShots(), []shot{
+	return append(append(talkShots(), machineShots()...), []shot{
 		{name: "home"},
-		{name: "home-none", prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }},
+		{name: "home-none", hooks: func(h *phone.Hooks) { h.Scan = lens }, prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }},
 		{name: "home-away", prep: func(_ *phone.App, b *phonetest.Backend) { b.Machines[2] = phonetest.Down(b.Machines[2]) }},
 		{name: "home-notice", act: func(tt *ui.Tester) { notice() }},
 		{name: "new", prep: starts, act: steps("New")},
@@ -214,7 +216,11 @@ func main() {
 
 func draw(path string, d device, sh shot, dark bool) error {
 	b := phonetest.New()
-	a := phone.New(b, phone.Hooks{}, phone.Settings{Notifications: true, FitPanes: true})
+	h := phone.Hooks{}
+	if sh.hooks != nil {
+		sh.hooks(&h)
+	}
+	a := phone.New(b, h, phone.Settings{Notifications: true, FitPanes: true})
 	a.Now = func() time.Time { return phonetest.Now }
 	if sh.prep != nil {
 		sh.prep(a, b)

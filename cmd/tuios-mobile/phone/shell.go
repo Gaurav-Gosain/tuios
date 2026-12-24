@@ -58,7 +58,7 @@ func (a *App) showsTabs() bool {
 // beside the page.
 func (a *App) region(t Tab) {
 	first := []func(){TabHome: a.home, TabProjects: a.projects, TabTerminal: a.terminal, TabMore: a.more}[t]
-	split := func() bool { return t == TabHome && a.wide() }
+	split := func() bool { return t == TabHome && a.wide() && !a.alone() }
 	rt := a.routers[t]
 	rt.Transition = ui.PageSlideFade
 	if t == TabHome {

@@ -53,7 +53,7 @@ func TestViewOnlyPane(t *testing.T) {
 	r := Route{Kind: routePane, Machine: "devbox", Session: "web", Window: "w1", Title: "reader"}
 	a.Open(r, false)
 	frames(tt)
-	wants(t, tt, "View only. devbox does not let this device type in panes or change them.", howToAllow)
+	wants(t, tt, "View only. devbox does not let this device type in terminals or change them.", howToAllow)
 	if a.barFor(r) {
 		t.Fatal("the key bar shows on a pane that takes no typing")
 	}
@@ -111,7 +111,7 @@ func TestMachineShowsItsRights(t *testing.T) {
 	a, tt := lookApp(t, "list", "mail")
 	a.Open(Route{Kind: routeMachine, Machine: "devbox"}, false)
 	frames(tt)
-	wants(t, tt, "What this device may do", "Read panes and agents", "Type in panes or change them", "Yes", "No")
+	wants(t, tt, "What this device may do", "See terminals and agents", "Type in terminals or change them", "Yes", "No")
 	click(t, tt, "Start programs, No")
 	wants(t, tt, "devbox does not let this device start programs.")
 }

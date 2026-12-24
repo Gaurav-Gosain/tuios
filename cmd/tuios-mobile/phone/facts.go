@@ -18,10 +18,10 @@ import (
 )
 
 var grantWords = map[string]string{
-	"list":        "read panes and agents",
+	"list":        "see terminals and agents",
 	"mail":        "send messages to agents",
 	"open":        "start programs",
-	"write":       "type in panes or change them",
+	"write":       "type in terminals or change them",
 	"respond":     "answer agents",
 	"files":       "copy files",
 	"preview":     "open pages",

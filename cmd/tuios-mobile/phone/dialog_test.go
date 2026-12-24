@@ -73,7 +73,7 @@ func TestMissingRightSaysHow(t *testing.T) {
 		t.Fatal("the app may write")
 	}
 	r.settle()
-	r.sees("devbox does not let this device type in panes or change them.")
+	r.sees("devbox does not let this device type in terminals or change them.")
 	r.sees("tuios config edit on devbox")
 	r.sees("[hosts.tab-1]")
 	r.sees(`allow = [..., "write"]`)

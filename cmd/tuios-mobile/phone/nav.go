@@ -149,6 +149,12 @@ func (a *App) page(r Route) {
 		a.actionsPage()
 	case routeTalk:
 		a.talkPage(r)
+	case routePair:
+		a.pairPage()
+	case routeAdd:
+		a.addPage()
+	case routeMachine:
+		a.machinePage(r)
 	default:
 		a.todoPage(r)
 	}

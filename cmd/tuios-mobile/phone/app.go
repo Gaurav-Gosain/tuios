@@ -100,6 +100,10 @@ type App struct {
 	newOpen     *ui.Signal[bool]
 	pickMachine *ui.Signal[bool]
 	dialog      *ui.Signal[*dialog]
+	pair        pairState
+	add         addState
+	reach       *ui.Memo[reach]
+	wasLost     bool
 	note        *ui.Signal[notice]
 	noteN       int
 	noteOff     func()
@@ -134,6 +138,8 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), snap: b.Snapshot(), lit: map[string]int{},
 		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{})}
 	a.set.Store(&set)
+	a.pair.typed, a.pair.name = ui.NewSignal(""), ui.NewSignal("")
+	a.add.addr, a.add.user = ui.NewSignal(""), ui.NewSignal("")
 	for t := range a.routers {
 		a.visited[t] = ui.NewSignal(Tab(t) == TabHome)
 		a.routers[t] = ui.NewRouter("/")
@@ -164,6 +170,7 @@ func (a *App) View() {
 		a.on()
 		return BuildInbox(a.snap.Machines, "")
 	}, func(x, y Inbox) bool { return reflect.DeepEqual(x, y) })
+	a.reach = ui.NewMemo(a.reachNow)
 	a.shell()
 	a.beat(c)
 	c.Post(a.step)

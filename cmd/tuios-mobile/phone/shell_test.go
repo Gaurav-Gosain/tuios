@@ -124,6 +124,29 @@ var screens = []screen{
 	{"projects", func(r *rig) { r.a.SetTab(phone.TabProjects) }},
 	{"terminal", func(r *rig) { r.a.SetTab(phone.TabTerminal) }},
 	{"more", func(r *rig) { r.a.SetTab(phone.TabMore) }},
+	{"add a machine", func(r *rig) { r.tap("More"); r.tap("Add a machine") }},
+	{"address", func(r *rig) { r.tap("More"); r.tap("Add a machine"); r.tap("Type an address") }},
+	{"comparing", func(r *rig) {
+		(&pairing{hold: make(chan struct{})}).on(r.b)
+		r.a.OpenLink("tuios://pair?x")
+		r.waits("482 913")
+	}},
+	{"name in use", func(r *rig) {
+		(&pairing{fail: []error{phone.ErrNameInUse}}).on(r.b)
+		r.a.OpenLink("tuios://pair?x")
+		r.waits("Name of this device")
+	}},
+	{"machine", func(r *rig) { r.b.Machines[0].Rights = allows("list"); r.machine("devbox") }},
+	{"machine away", func(r *rig) { downAt(0)(r.b); r.machine("devbox") }},
+	{"no machine", func(r *rig) { r.b.Machines = nil; r.a.Redraw() }},
+	{"no agent", func(r *rig) {
+		for i := range r.b.Machines {
+			m := &r.b.Machines[i]
+			m.State.Agents, m.State.Items, m.State.Inbox = nil, nil, appui.Inbox{}
+		}
+		r.a.Redraw()
+	}},
+	{"no answer", func(r *rig) { allDown(r.b); r.a.Redraw() }},
 	{"actions", func(r *rig) { r.a.SetTab(phone.TabMore); r.settle(); r.tap("Search all actions") }},
 }
 
@@ -357,7 +380,7 @@ func TestHomeFollowsTheMachines(t *testing.T) {
 	r.sees("No questions")
 	r.hides("auth-refresh")
 	r.sees("billing-split")
-	r.sees("build-01 does not answer.")
+	r.sees("build-01 does not answer")
 }
 
 func TestUndo(t *testing.T) {

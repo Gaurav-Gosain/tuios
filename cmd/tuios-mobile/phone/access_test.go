@@ -66,7 +66,7 @@ func TestRefusedTypingNamesTheRight(t *testing.T) {
 	}
 	a.Open(Route{Kind: routePane, Machine: "devbox", Session: "web", Window: "w1", Title: "reader"}, false)
 	frames(tt)
-	wants(t, tt, "devbox does not let this device type in panes or change them.")
+	wants(t, tt, "devbox does not let this device type in terminals or change them.")
 	click(t, tt, "How to allow")
 	wants(t, tt, "tuios config edit on devbox", "[hosts.tab-1]", `allow = [..., "write"]`, "tuios config apply")
 	click(t, tt, "Ask devbox")

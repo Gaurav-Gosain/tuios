@@ -64,13 +64,15 @@ func questions(b Inbox) []Row {
 	return append([]Row{*b.Decision}, b.Waiting...)
 }
 
-func (a *App) home() {
+func (a *App) home() { ui.Show(a.alone, a.homeAlone, a.homeList) }
+
+func (a *App) homeList() {
+	lost := func() bool { return a.reach.Get() == reachLost }
 	title := func() string {
-		a.on()
 		n := len(questions(a.inbox.Get()))
 		switch {
-		case len(a.snap.Machines) == 0:
-			return "Connect a machine"
+		case lost():
+			return a.lostTitle()
 		case n == 1:
 			return "1 question"
 		case n > 1:
@@ -78,9 +80,17 @@ func (a *App) home() {
 		}
 		return "No questions"
 	}
-	a.main(title, func() string { return homeLine(a.inbox.Get()) }, true, func() {
-		a.awayMachines()
-		a.firstUse()
+	words := func() string {
+		if lost() {
+			return a.lostLine()
+		}
+		return homeLine(a.inbox.Get())
+	}
+	a.main(title, words, true, func() {
+		ui.Show(lost, func() {
+			ui.Box().Style(s.Height(8), s.NoShrink(true))
+			a.lostMachines()
+		}, a.awayMachines)
 		groups := []struct {
 			label string
 			rows  func(Inbox) []Row
@@ -160,42 +170,4 @@ func (a *App) homeRow(e entry) {
 	if e.seen != "" {
 		a.lights(face, e.seen)
 	}
-}
-
-// awayMachines says which machines do not answer, one line each.
-func (a *App) awayMachines() {
-	away := ui.NewMemo(func() string {
-		a.on()
-		var out []string
-		for _, m := range a.snap.Machines {
-			if m.Up() {
-				continue
-			}
-			words := m.Name + " does not answer."
-			if m.Status.State == dc.TransportConnecting {
-				words = "Connecting to " + m.Name + "."
-			}
-			if len(m.State.Agents) > 0 {
-				words += " Its agents show as they were."
-			}
-			out = append(out, words)
-		}
-		return strings.Join(out, "\n")
-	})
-	ui.Show(func() bool { return away.Get() != "" }, func() {
-		txt(away, font.Small, tone.Text2).Style(s.PaddingTop(8))
-	})
-}
-
-// firstUse is Home before the app knows a machine: one next step.
-func (a *App) firstUse() {
-	ui.Show(func() bool {
-		a.on()
-		return len(a.snap.Machines) == 0
-	}, func() {
-		column(s.PaddingTop(8), s.Gap(24)).Children(func() {
-			txt("Run tuios pair on the machine, then scan the code that it shows.", font.Body, tone.Text2)
-			button("Scan the code", lookMain, a.goTo(routePair, "Add a machine"))
-		})
-	})
 }

@@ -10,3 +10,12 @@ func (a *App) AskName(title, ok, value string, f func(string)) { a.askName(title
 func (a *App) Offer(machine, right string) {
 	a.offerAccess(machine, appui.Grant{Missing: []string{right}})
 }
+
+func (a *App) OpenMachine(name string) {
+	a.Open(Route{Kind: routeMachine, Machine: name, Title: name}, false)
+}
+
+func (a *App) OpenPair() { a.showPair() }
+
+func NextName(name string) string                    { return nextName(name) }
+func RenamedKey(was, now string) func(string) string { return renamedKey(was, now) }

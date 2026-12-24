@@ -1,0 +1,213 @@
+package phone
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+// readWidth is the most a page of text and rows takes of a wide window.
+const readWidth = 640
+
+// machineIn follows the machine of a page. It has only a name after the person
+// forgot it.
+func (a *App) machineIn(name string) func() Machine {
+	return func() Machine {
+		a.on()
+		if m := a.machineOf(name); m != nil {
+			return *m
+		}
+		return Machine{Name: name}
+	}
+}
+
+func (a *App) machinePage(r Route) {
+	of := a.machineIn(r.Machine)
+	a.sub(fixed(r.Machine), func() {
+		column(s.MaxWidth(readWidth), s.PaddingTop(8)).Children(func() {
+			ui.Show(func() bool { return !of().Up() }, func() {
+				a.lostLink(of)
+				ui.Box().Style(s.Height(16), s.NoShrink(true))
+			})
+			card(func() {
+				ui.Show(func() bool { return of().Up() }, func() {
+					fact("Status", func() string { return machineState(of()) }, nil)
+					hairline(18)
+				})
+				ui.Show(func() bool { return of().Over() != "" }, func() {
+					fact("Connected over", func() string { return overWords(of()) }, nil)
+					hairline(18)
+				})
+				fact(func() string {
+					if len(of().Addrs) > 1 {
+						return "Addresses"
+					}
+					return "Address"
+				}, func() string { return strings.Join(of().Addrs, "\n") }, nil)
+				ui.Show(func() bool { return of().Status.DaemonVersion != "" }, func() {
+					hairline(18)
+					fact("tuios", func() string { return of().Status.DaemonVersion }, nil)
+				})
+				hairline(18)
+				fact("Projects", func() string { return strconv.Itoa(len(of().State.Sessions)) }, nil)
+				hairline(18)
+				fact("Agents", func() string { return strconv.Itoa(len(of().State.Agents)) }, nil)
+			})
+			a.machineRights(of)
+			ui.Show(func() bool { return of().Status.Detail != "" }, func() {
+				txt(func() string { return of().Status.Detail }, font.Small, tone.Text3).Selectable().Style(s.Padding(16, 4, 0, 4))
+			})
+			row(s.PaddingTop(28)).Children(func() {
+				button("Forget this machine", lookDanger, func() { a.askForget(r.Machine) })
+			})
+		})
+	})
+}
+
+func (a *App) askForget(name string) {
+	a.askSure("Forget "+name+"?", "To connect again, you must add this machine again.", "Forget", func() {
+		if err := a.B.Forget(name); err != nil {
+			a.Toast("Could not forget " + name + ". Try again.")
+			return
+		}
+		a.later(func() {
+			if r, ok := a.peekTop(); ok && r.Kind == routeMachine && r.Machine == name {
+				a.back()
+			}
+		})
+	})
+}
+
+// lostLink says why a machine does not answer and what to do, in one card.
+func (a *App) lostLink(of func() Machine) {
+	card(func() {
+		column(s.Padding(16, 18, 18, 18), s.Gap(14)).Children(func() {
+			row(s.Gap(12), s.Align(s.Start)).Children(func() {
+				ui.Show(func() bool { return of().Status.State == dc.TransportDown }, func() {
+					Icon("circle-alert", 20, tone.Need).Style(s.MarginTop(1), s.AlignSelf(s.Start))
+				}, func() { ui.Spinner().Style(s.Size(s.Px(18)), s.MarginTop(2), s.AlignSelf(s.Start)) })
+				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
+					txt(func() string { return awayWords(of()) }, font.Name, tone.Text)
+					ui.Show(func() bool { return whyAway(of()) != "" }, func() {
+						txt(func() string { return whyAway(of()) }, font.Line, tone.Text2)
+					})
+				})
+			})
+			ui.Show(func() bool { return of().PairAgain }, func() {
+				button("Pair again", lookMain, a.goTo(routePair, "Add a machine"))
+				a.retryButton(lookPlain, func() []Machine { return []Machine{of()} })
+			}, func() {
+				a.retryButton(lookMain, func() []Machine { return []Machine{of()} })
+			})
+		})
+	})
+}
+
+// awayWords says what is wrong with a machine that is away. A machine that
+// refuses this device does answer.
+func awayWords(m Machine) string {
+	switch {
+	case m.Status.State != dc.TransportDown:
+		return "Connecting to " + m.Name
+	case m.NoRoute:
+		return m.Name + " does not answer"
+	}
+	return m.Name + " is not connected"
+}
+
+// whyAway is the reason that a machine is away with the next step, or empty
+// while the app connects.
+func whyAway(m Machine) string {
+	switch {
+	case m.Up() || m.Status.State != dc.TransportDown:
+		return ""
+	case m.Advice != "":
+		return m.Advice
+	}
+	return m.Status.Text
+}
+
+// retryButton connects to the machines that are away. It says so for a second
+// at least, so that a retry that fails at once still shows.
+func (a *App) retryButton(look look, away func() []Machine) ui.Element {
+	held := ui.NewSignal(false)
+	busy := func() bool {
+		if held.Get() {
+			return true
+		}
+		for _, m := range away() {
+			if m.Status.State == dc.TransportDown {
+				return false
+			}
+		}
+		return true
+	}
+	return button(func() string {
+		if busy() {
+			return "Connecting"
+		}
+		return "Try again"
+	}, look, func() {
+		held.Set(true)
+		a.after(time.Second, func() { held.Set(false) })
+		for _, m := range ui.Untrack(away) {
+			if !m.Up() {
+				a.B.Retry(m.Name)
+			}
+		}
+	}).Disabled(busy)
+}
+
+func machineState(m Machine) string {
+	if m.Status.RTTMillis > 0 {
+		return "Connected, " + strconv.Itoa(m.Status.RTTMillis) + " ms"
+	}
+	return "Connected"
+}
+
+func overWords(m Machine) string {
+	if m.Via == "tuios://" {
+		return "Direct, " + strings.TrimPrefix(m.Addr, "tuios://")
+	}
+	return m.Over()
+}
+
+// fact is a row with a name and a value, which takes more lines when it is
+// long.
+func fact[V ui.StringValue](name V, value func() string, clr *s.Color) {
+	ink := tone.Text2
+	if clr != nil {
+		ink = *clr
+	}
+	row(s.MinHeight(52), s.Padding(14, 18), s.Gap(16)).Children(func() {
+		txt(name, font.Name, tone.Text).Style(s.NoShrink(true))
+		txt(value, font.Line, ink).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.End))
+	})
+}
+
+// seenAgo says how long ago the app read the agents of a machine.
+func seenAgo(now, at time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	n, unit := 0, ""
+	switch d := now.Sub(at); {
+	case d < time.Minute:
+		return "seen just now"
+	case d < time.Hour:
+		n, unit = int(d/time.Minute), "minute"
+	case d < 24*time.Hour:
+		n, unit = int(d/time.Hour), "hour"
+	default:
+		n, unit = int(d/(24*time.Hour)), "day"
+	}
+	if n > 1 {
+		unit += "s"
+	}
+	return "seen " + strconv.Itoa(n) + " " + unit + " ago"
+}

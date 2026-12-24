@@ -44,6 +44,9 @@ type Backend struct {
 	On map[string]func(machine string, params map[string]any) (any, error)
 	// OnQueue takes the messages, and nil takes each one.
 	OnQueue func(machine string, q dc.QueuedPrompt) (string, error)
+	// OnPair and OnAdd stand in for Pair and Add.
+	OnPair func(ctx context.Context, link, name string, step func(phone.PairStep)) (phone.Paired, error)
+	OnAdd  func(addr, user string) (string, error)
 
 	mu    sync.Mutex
 	calls []string
@@ -85,7 +88,7 @@ func New() *Backend {
 func Down(m phone.Machine) phone.Machine {
 	m.Status = dc.TransportStatus{State: dc.TransportDown, Text: "No answer"}
 	m.Advice = "Start " + m.Name + ", then try again."
-	m.Via, m.Addr = "", ""
+	m.Via, m.Addr, m.NoRoute = "", "", true
 	return m
 }
 
@@ -188,7 +191,11 @@ func (b *Backend) OpenPane(m, session, window string, _ func()) phone.Pane {
 	return p
 }
 
-func (b *Backend) Pair(_ context.Context, link, name string, _ func(phone.PairStep)) (phone.Paired, error) {
+func (b *Backend) Pair(ctx context.Context, link, name string, step func(phone.PairStep)) (phone.Paired, error) {
+	if b.OnPair != nil {
+		_ = b.note("pair", link, name)
+		return b.OnPair(ctx, link, name, step)
+	}
 	return phone.Paired{Name: "devbox"}, b.note("pair", link, name)
 }
 
@@ -199,6 +206,10 @@ func (b *Backend) Refresh()              { _ = b.note("refresh") }
 func (b *Backend) PublicKey() string     { return "ssh-ed25519 AAAAexample-key-for-frames tuios-mobile" }
 
 func (b *Backend) Add(_ context.Context, addr, user string) (string, error) {
+	if b.OnAdd != nil {
+		_ = b.note("add", addr, user)
+		return b.OnAdd(addr, user)
+	}
 	return addr, b.note("add", addr, user)
 }
 

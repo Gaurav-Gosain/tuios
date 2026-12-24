@@ -81,7 +81,7 @@ func (a *App) projects() {
 		menu.Set(true)
 	}
 	a.main(fixed("Projects"), nil, true, func() {
-		column(s.MaxWidth(440)).Children(a.firstUse)
+		column(s.MaxWidth(440)).Children(a.connect)
 		a.machineFilter(only)
 		a.awayMachines()
 		a.projectCards(list, open)

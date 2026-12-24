@@ -28,6 +28,12 @@ type Machine struct {
 	Advice string
 	State  appui.State
 	Rights Rights
+	// NoRoute is set when no address of the machine answers: it is off,
+	// asleep or on another network. Advice says what to do.
+	NoRoute bool
+	// PairAgain is set when the machine refuses the key of this device, or
+	// is not the one it was.
+	PairAgain bool
 }
 
 // Rights are what the computer lets this device do: the names of the allow

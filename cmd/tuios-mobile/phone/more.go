@@ -84,6 +84,13 @@ func (a *App) notifyWord() string {
 }
 
 func (a *App) machineRows() {
+	names := a.machineItems(machineWords)
+	ui.Show(func() bool { return len(names.Get()) > 0 }, func() { hairline(52) })
+	item{Icon: "plus", Name: fixed("Add a machine"), First: true, Tap: a.goTo(routePair, "Add a machine")}.show()
+}
+
+// machineItems are the rows of the machines, each with a line of words.
+func (a *App) machineItems(words func(Machine) string) *ui.Memo[[]string] {
 	names := ui.NewMemoFunc(func() []string {
 		a.on()
 		var out []string
@@ -100,11 +107,10 @@ func (a *App) machineRows() {
 			}
 			return Machine{Name: n}
 		}
-		item{Icon: "laptop", Name: fixed(n), First: ui.Untrack(names.Get)[0] == n, Line: func() string { return machineWords(of()) }, Dot: func() s.Color { return machineLamp(of()).color() },
+		item{Icon: "laptop", Name: fixed(n), First: ui.Untrack(names.Get)[0] == n, Line: func() string { return words(of()) }, Dot: func() s.Color { return machineLamp(of()).color() },
 			Tap: func() { a.Open(Route{Kind: routeMachine, Machine: n, Title: n}, false) }}.show()
 	})
-	ui.Show(func() bool { return len(names.Get()) > 0 }, func() { hairline(52) })
-	item{Icon: "plus", Name: fixed("Add a machine"), First: true, Tap: a.goTo(routePair, "Add a machine")}.show()
+	return names
 }
 
 func machineLamp(m Machine) lamp {
@@ -127,15 +133,9 @@ func machineWords(m Machine) string {
 		if m.Advice != "" {
 			return m.Advice
 		}
-		return "Does not answer"
+		return "Not connected"
 	}
-	parts := []string{"No agents"}
-	switch n := len(m.State.Agents); {
-	case n == 1:
-		parts[0] = "1 agent"
-	case n > 1:
-		parts[0] = strconv.Itoa(n) + " agents"
-	}
+	parts := []string{agentCount(len(m.State.Agents))}
 	switch m.Via {
 	case "":
 	case "SSH":
