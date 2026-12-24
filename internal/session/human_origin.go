@@ -29,7 +29,7 @@ func (d *Daemon) pinPeer(cs *connState) {
 	if cs == nil || cs.peerPID <= 0 || cs.peerPID == os.Getpid() {
 		return
 	}
-	cs.peerStart, cs.peerStartOK = procinfo.StartTime(cs.peerPID)
+	cs.peerStart, cs.peerStartOK = procinfo.LiveStart(cs.peerPID)
 	cs.peerEnv, cs.peerEnvOK = procinfo.Environ(cs.peerPID)
 	d.bindPeerPluginToken(cs)
 	if cs.pluginBound.Load() == nil {
@@ -47,7 +47,7 @@ func (d *Daemon) peerChanged(cs *connState) bool {
 	if cs == nil || cs.peerPID <= 0 || cs.peerPID == os.Getpid() {
 		return false
 	}
-	now, ok := procinfo.StartTime(cs.peerPID)
+	now, ok := procinfo.LiveStart(cs.peerPID)
 	if !ok {
 		return true
 	}

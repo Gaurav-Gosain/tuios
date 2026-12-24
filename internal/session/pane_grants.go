@@ -1303,7 +1303,7 @@ func (d *Daemon) peerGrants(caller *connState, pid int, start uint64) map[string
 	if start != 0 {
 		probe.peerStart, probe.peerStartOK = start, true
 	} else {
-		probe.peerStart, probe.peerStartOK = procinfo.StartTime(pid)
+		probe.peerStart, probe.peerStartOK = procinfo.LiveStart(pid)
 	}
 	out := map[string]any{
 		"type":           "pane_grants",

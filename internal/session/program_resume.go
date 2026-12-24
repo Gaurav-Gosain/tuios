@@ -240,7 +240,7 @@ func ownerAlive(rec *resumeRecord) bool {
 	if rec.start == 0 {
 		return true
 	}
-	st, ok := procinfo.StartTime(rec.pid)
+	st, ok := procinfo.LiveStart(rec.pid)
 	return ok && st == rec.start
 }
 

@@ -3,11 +3,13 @@
 package procinfo
 
 import (
+	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 )
@@ -26,6 +28,29 @@ func TestStartTimePinsAProcess(t *testing.T) {
 	}
 	if _, ok := StartTime(cmd.Process.Pid); ok {
 		t.Error("a process that exited has a start time")
+	}
+}
+
+// TestAnEndedProcessHasNoLiveStart: a process that ended keeps its pid until its
+// parent reads its exit, and it still counted as alive.
+func TestAnEndedProcessHasNoLiveStart(t *testing.T) {
+	cmd := exec.Command("true")
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Wait() }()
+	_, _ = io.ReadAll(out)
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, ok := LiveStart(cmd.Process.Pid); !ok {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("ASSERTION: a process that ended still counts as alive")
+		}
 	}
 }
 

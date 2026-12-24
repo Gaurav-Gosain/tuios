@@ -813,7 +813,7 @@ func watchPeerProcess(pid int) (<-chan struct{}, func()) {
 	gone := make(chan struct{})
 	quit := make(chan struct{})
 	finished := make(chan struct{})
-	start, ok := procinfo.StartTime(pid)
+	start, ok := procinfo.LiveStart(pid)
 	go func() {
 		defer close(finished)
 		tick := time.NewTicker(peerProcessPoll)
@@ -824,7 +824,7 @@ func watchPeerProcess(pid int) (<-chan struct{}, func()) {
 				return
 			case <-tick.C:
 			}
-			if now, alive := procinfo.StartTime(pid); !ok || !alive || now != start {
+			if now, alive := procinfo.LiveStart(pid); !ok || !alive || now != start {
 				close(gone)
 				return
 			}
