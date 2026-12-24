@@ -320,32 +320,48 @@ func start(shared *incoming) {
 
 func stayAwake(held func() bool) func(on bool) {
 	var release func()
+	var since time.Time
 	var rest *time.Timer
 	sleep := func() {
 		if release != nil {
 			release()
 			release = nil
-			rest.Stop()
 			log.Printf("awake: off")
 		}
 	}
+	later := func(d time.Duration, may func() bool) {
+		if rest != nil {
+			rest.Stop()
+		}
+		var t *time.Timer
+		t = time.AfterFunc(d, func() {
+			mygo.RunOnMain(func() {
+				if rest == t && may() {
+					sleep()
+				}
+			})
+		})
+		rest = t
+	}
 	return func(on bool) {
 		if !on {
-			sleep()
+			later(awakeAfter, func() bool { return true })
 			return
 		}
-		if release != nil {
+		later(pauseAfter+2*time.Second, func() bool { return !held() })
+		if release != nil && time.Since(since) < awakeMost {
 			return
 		}
-		release = mygo.Power.KeepRunning("Agents at work")
+		sleep()
+		release, since = mygo.Power.KeepRunning("Agents at work"), time.Now()
 		log.Printf("awake: on")
-		rest = time.AfterFunc(pauseAfter+2*time.Second, func() {
-			if !held() {
-				mygo.RunOnMain(sleep)
-			}
-		})
 	}
 }
+
+const (
+	awakeAfter = 5 * time.Second
+	awakeMost  = 15 * time.Second
+)
 
 func writeKept(dir, name string, data []byte) error {
 	path := filepath.Join(dir, name+".json")
