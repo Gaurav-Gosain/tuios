@@ -631,7 +631,7 @@ func (d *Daemon) mailDispatched(sess *Session, window, label string, row TaskRow
 	if limit := agentMsgMaxText; len(text) > limit {
 		text = cutUTF8(text, limit)
 	}
-	stored, sent := d.agents.send(sess.Name(), AgentMessage{
+	stored, sent := d.sendMail(sess, AgentMessage{
 		Kind:      agentMsgDirect,
 		From:      taskByDaemon,
 		FromLabel: taskByDaemon,
@@ -645,5 +645,5 @@ func (d *Daemon) mailDispatched(sess *Session, window, label string, row TaskRow
 	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: sess.Name(), Window: stored.To})
-	d.noteMailSentAs(sess.Name(), window, stored.ID, queueOrigin{kind: queueByShell}, "")
+	d.noteMailSentAs(sess.ID, window, stored.ID, queueOrigin{kind: queueByShell}, "")
 }

@@ -81,16 +81,17 @@ func (a *mailArchive) add(session string, gone []*AgentMessage) {
 
 func (a *mailArchive) drain() {
 	for {
+		a.wmu.Lock()
 		a.mu.Lock()
 		batch := a.pending
 		a.pending = nil
 		if len(batch) == 0 {
 			a.writing = false
 			a.mu.Unlock()
+			a.wmu.Unlock()
 			return
 		}
 		a.mu.Unlock()
-		a.wmu.Lock()
 		for len(batch) > 0 {
 			session := batch[0].session
 			var lines [][]byte
@@ -179,7 +180,7 @@ func (a *mailArchive) forget(session string) {
 	}
 }
 
-func (a *mailArchive) rename(old, name string) {
+func (a *mailArchive) renameLocked(old, name string) {
 	a.mu.Lock()
 	for i := range a.pending {
 		if a.pending[i].session == old {
@@ -187,8 +188,6 @@ func (a *mailArchive) rename(old, name string) {
 		}
 	}
 	a.mu.Unlock()
-	a.wmu.Lock()
-	defer a.wmu.Unlock()
 	from, err1 := a.path(old)
 	to, err2 := a.path(name)
 	if err1 != nil || err2 != nil {

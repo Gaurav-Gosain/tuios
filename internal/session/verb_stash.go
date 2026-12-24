@@ -43,7 +43,7 @@ func (d *Daemon) verbStashPut(cs *connState, params json.RawMessage) (any, *verb
 	}
 
 	referenced := func() map[string]bool {
-		return d.agents.referencedPaths(sess.Name())
+		return d.agents.referencedPaths(sess.ID)
 	}
 	var res stashResult
 	var err error
@@ -105,7 +105,7 @@ func (d *Daemon) verbStashList(cs *connState, params json.RawMessage) (any, *ver
 	}
 
 	listing, err := d.stash.list(sess.ID, func() map[string]bool {
-		return d.agents.referencedPaths(sess.Name())
+		return d.agents.referencedPaths(sess.ID)
 	})
 	if err != nil {
 		return nil, newVerbError(ErrVerbInternal, "cannot read the stash directory: "+err.Error())

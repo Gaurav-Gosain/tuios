@@ -35,6 +35,7 @@ type handoffMailbox struct {
 type handoffNotice struct {
 	ID         uint64    `json:"id,omitempty"`
 	Session    string    `json:"session,omitempty"`
+	SID        string    `json:"sid,omitempty"`
 	Lease      uint64    `json:"lease,omitempty"`
 	LeaseTo    uint64    `json:"lease_to,omitempty"`
 	LeaseUntil time.Time `json:"lease_until,omitzero"`
@@ -94,19 +95,23 @@ func (b *agentBus) handoffState() handoffMail {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	m := handoffMail{NextID: b.nextID, LeaseSeq: b.leaseSeq, Boxes: make(map[string]handoffMailbox, len(b.boxes))}
-	for name, mb := range b.boxes {
-		box := handoffMailbox{SID: mb.sid, Bytes: mb.bytes, Evicted: mb.evicted, EvictedUnread: maps.Clone(mb.evictedUnread), EvictedUnreadGone: mb.evictedUnreadGone}
+	for sid, mb := range b.boxes {
+		box := handoffMailbox{SID: sid, Bytes: mb.bytes, Evicted: mb.evicted, EvictedUnread: maps.Clone(mb.evictedUnread), EvictedUnreadGone: mb.evictedUnreadGone}
 		for _, msg := range mb.msgs {
 			c := *msg
 			c.Attachments = slices.Clone(msg.Attachments)
 			box.Msgs = append(box.Msgs, &c)
+		}
+		name := mb.name
+		if _, taken := m.Boxes[name]; taken {
+			name = sid
 		}
 		m.Boxes[name] = box
 	}
 	if len(b.noticed) > 0 {
 		m.Noticed = make(map[string]handoffNotice, len(b.noticed))
 		for inbox, n := range b.noticed {
-			m.Noticed[inbox] = handoffNotice{ID: n.id, Session: n.session, Lease: n.lease, LeaseTo: n.leaseTo, LeaseUntil: n.leaseUntil}
+			m.Noticed[inbox] = handoffNotice{ID: n.id, Session: b.box(n.sid).name, SID: n.sid, Lease: n.lease, LeaseTo: n.leaseTo, LeaseUntil: n.leaseUntil}
 		}
 	}
 	return m
@@ -124,12 +129,12 @@ func (b *agentBus) restore(m handoffMail, ids map[string]string) {
 			}
 			continue
 		}
-		b.boxes[name] = &agentMailbox{sid: sid, msgs: box.Msgs, bytes: box.Bytes, evicted: box.Evicted, evictedUnread: box.EvictedUnread, evictedUnreadGone: box.EvictedUnreadGone, buckets: map[string]*sendBucket{}}
+		b.boxes[sid] = &agentMailbox{sid: sid, name: name, msgs: box.Msgs, bytes: box.Bytes, evicted: box.Evicted, evictedUnread: box.EvictedUnread, evictedUnreadGone: box.EvictedUnreadGone, buckets: map[string]*sendBucket{}}
 	}
 	for inbox, n := range m.Noticed {
 		if b.noticed == nil {
 			b.noticed = map[string]noticeMark{}
 		}
-		b.noticed[inbox] = noticeMark{id: n.ID, session: n.Session, lease: n.Lease, leaseTo: n.LeaseTo, leaseUntil: n.LeaseUntil}
+		b.noticed[inbox] = noticeMark{id: n.ID, sid: cmp.Or(n.SID, ids[n.Session]), lease: n.Lease, leaseTo: n.LeaseTo, leaseUntil: n.LeaseUntil}
 	}
 }

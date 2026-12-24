@@ -93,7 +93,7 @@ func newSavedMessages() *savedMessages {
 func (s *savedMessages) box(sid string) *agentMailbox {
 	mb := s.bus.boxes[sid]
 	if mb == nil {
-		mb = newMailbox(sid)
+		mb = newMailbox(sid, "")
 		s.bus.boxes[sid] = mb
 	}
 	return mb
@@ -134,14 +134,14 @@ func (s *savedMessages) apply(r *logRow) {
 		if s.bus.noticed == nil {
 			s.bus.noticed = map[string]noticeMark{}
 		}
-		s.bus.noticed[r.Window] = noticeMark{id: r.N, session: r.Session}
+		s.bus.noticed[r.Window] = noticeMark{id: r.N, sid: r.Session}
 	case rowWake:
 		w := s.wakes[r.Window]
 		if w == nil {
 			w = &handoffWake{Window: r.Window}
 			s.wakes[r.Window] = w
 		}
-		w.Session = r.Session
+		w.SID = r.Session
 		if r.Sender != nil && !slices.ContainsFunc(w.Senders, func(x handoffWakeSender) bool { return x.ID == r.Sender.ID }) {
 			w.Senders = append(w.Senders, *r.Sender)
 			w.Senders = w.Senders[max(0, len(w.Senders)-mailWakeMaxSenders):]
@@ -235,14 +235,13 @@ func mailRows(mail *handoffMail, wakes []handoffWake, now time.Time) (rows []*lo
 		}
 	}
 	for window, n := range mail.Noticed {
-		if box, ok := mail.Boxes[n.Session]; ok {
-			rows = append(rows, &logRow{Op: rowNotice, Session: box.SID, Window: window, N: n.ID})
+		if n.SID != "" {
+			rows = append(rows, &logRow{Op: rowNotice, Session: n.SID, Window: window, N: n.ID})
 		}
 	}
 	for _, w := range wakes {
-		sid := mail.Boxes[w.Session].SID
 		for i := range w.Senders {
-			rows = append(rows, &logRow{Op: rowWake, Session: sid, Window: w.Window, Sender: &w.Senders[i]})
+			rows = append(rows, &logRow{Op: rowWake, Session: w.SID, Window: w.Window, Sender: &w.Senders[i]})
 		}
 	}
 	return rows, oldest

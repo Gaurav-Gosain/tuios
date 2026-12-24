@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -203,7 +204,7 @@ func TestThePreviousImageAdoptsAfterTheNewOneTyped(t *testing.T) {
 	if got := queuedStates(d, a); !strings.HasPrefix(got["first"], "asks") {
 		t.Errorf("the prompt is typed again: %v", got)
 	}
-	if n := len(d.agents.unreadFor("work", AgentInboxHuman)); n != 1 {
+	if n := len(d.agents.unreadFor(sidOf(d, "work"), AgentInboxHuman)); n != 1 {
 		t.Errorf("%d messages, want the one that the new image took", n)
 	}
 }
@@ -221,7 +222,7 @@ func TestFirstMailAfterThePreviousImageTakesOver(t *testing.T) {
 	d.loadMessages(&handoffDaemon{MessageLog: true})
 	result(t, dialVerb(t, d.manager.SocketPath()).call(t, `{"id":1,"verb":"send-agent-message","params":{"session":"work","to":"human","text":"first-mail"}}`))
 	d = crashAndStart(t, d, nil, &DaemonConfig{Version: "test"})
-	if n := len(d.agents.unreadFor("work", AgentInboxHuman)); n != 1 {
+	if n := len(d.agents.unreadFor(sidOf(d, "work"), AgentInboxHuman)); n != 1 {
 		t.Errorf("%d messages after the crash, want 1", n)
 	}
 }
@@ -233,7 +234,7 @@ func TestNoMailboxWithoutASessionID(t *testing.T) {
 	d.agents.mu.Lock()
 	clear(d.agents.boxes)
 	d.agents.mu.Unlock()
-	d.agents.openBox("work", "")
+	d.agents.openBox("", "work", func(string) bool { return false })
 	c := dialVerb(t, d.manager.SocketPath())
 	result(t, c.call(t, `{"id":1,"verb":"read-agent-messages","params":{"session":"work"}}`))
 	resp := c.call(t, `{"id":2,"verb":"send-agent-message","params":{"session":"work","to":"human","text":"lost"}}`)
@@ -245,28 +246,111 @@ func TestNoMailboxWithoutASessionID(t *testing.T) {
 	}
 }
 
-// TestMailboxGoesWithTheSessionID renames a session onto a name that has an old
-// mailbox, ends a session whose name is in use again, and restores a manifest
-// from before mailboxes had ids. Each session keeps its own mail.
+// TestMailboxGoesWithTheSessionID renames a session, gives its old name to a
+// new one, and restores a manifest from before mailboxes had ids. Each session
+// keeps its own mail, and only a closed session loses its mailbox to a name.
 func TestMailboxGoesWithTheSessionID(t *testing.T) {
 	b := busWith("a", "b")
+	live := map[string]bool{"a": true, "c": true}
+	isLive := func(sid string) bool { return live[sid] }
 	mustMail(t, b, "a", AgentMessage{Kind: agentMsgDirect, To: "x", Text: "of a"})
-	b.rename("a", "b")
-	if got := b.unreadFor("b", "x"); len(got) != 1 || b.box("b").sid != "id-a" {
-		t.Errorf("after the rename the mailbox has id %q and mail %v, want id-a and one message", b.box("b").sid, got)
+	b.openBox("c", "a", isLive)
+	if len(b.unreadFor("a", "x")) != 1 {
+		t.Error("a new session took the mailbox of a live one with its name")
 	}
-	b.forget("b", "id-old")
-	if len(b.unreadFor("b", "x")) != 1 {
-		t.Error("the end of an old session took the mailbox of the new one with its name")
+	b.rename("a", "b")
+	if got := b.unreadFor("a", "x"); len(got) != 1 || b.nameOf("a") != "b" || b.nameOf("c") != "a" {
+		t.Errorf("after the rename the mailboxes are %q and %q with mail %v, want b and a", b.nameOf("a"), b.nameOf("c"), got)
+	}
+	b.openBox("a", "b", isLive)
+	if b.boxes["b"] != nil {
+		t.Error("the mailbox of a closed session is still there after its name was taken")
 	}
 
 	m := b.handoffState()
 	box := m.Boxes["b"]
 	box.SID = ""
 	m.Boxes = map[string]handoffMailbox{"b": box, "gone": box}
+	m.Noticed = map[string]handoffNotice{"x": {ID: 1, Session: "b"}}
 	next := newAgentBus()
-	next.restore(m, map[string]string{"b": "id-a"})
-	if len(next.boxes) != 1 || next.box("b").sid != "id-a" || len(next.unreadFor("b", "x")) != 1 {
-		t.Errorf("the old manifest gave the mailboxes %v, want one with id-a", next.boxes)
+	next.restore(m, map[string]string{"b": "a"})
+	if len(next.boxes) != 1 || next.nameOf("a") != "b" || len(next.unreadFor("a", "x")) != 1 || next.noticed["x"].sid != "a" {
+		t.Errorf("the old manifest gave the mailboxes %v and notices %v, want those of session a", next.boxes, next.noticed)
+	}
+}
+
+// TestNoMailIsLostInARename answers a question, sends mail and hands over a
+// task card where the session has its new name and nothing else knows it yet. A
+// new session has the old name. All of it is there, and also after a crash.
+func TestNoMailIsLostInARename(t *testing.T) {
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
+		return []*logRow{{Op: rowMail, Session: sid, Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "before", ThreadID: 7, SentAt: time.Now().UnixNano()}}}
+	})
+	sess := d.manager.GetSession("work")
+	hold, err := d.attention.openAsk(AttentionItem{Session: "work", Window: a, Summary: "Deploy?", Options: []string{"Yes", "No"}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := dialVerb(t, d.manager.SocketPath())
+	inGap := false
+	d.manager.SetRenameHook(func(s *Session, old string) {
+		inGap = true
+		if _, err := d.manager.CreateSession("work", &SessionConfig{}, 80, 24); err != nil {
+			t.Error(err)
+		}
+		out, h, applied, mail, err := d.attention.answerAsk(hold.id, "Yes", "person", "")
+		if err != nil || !applied || !mail {
+			t.Errorf("the answer was not taken: applied %v, mail %v, %v", applied, mail, err)
+		}
+		d.mailAskAnswer(h, out)
+		d.mailDispatched(s, a, "agent", TaskRow{ID: "t1", Title: "card"}, "", "")
+		sent := result(t, c.call(t, `{"id":1,"verb":"send-agent-message","params":{"session":"play","to":"`+a+`","text":"sent"}}`))
+		if sent["session"] != "play" {
+			t.Errorf("the message went to %v, want play", sent["session"])
+		}
+		d.onSessionRenamed(s, old)
+	})
+	if _, err := d.manager.RenameSession("work", "play"); err != nil {
+		t.Fatal(err)
+	}
+	if !inGap {
+		t.Fatal("the rename called no hook")
+	}
+	check := func(when string) {
+		t.Helper()
+		var got []string
+		for _, m := range d.agents.unreadFor(sess.ID, a) {
+			text, _, _ := strings.Cut(m.Text, ":")
+			got = append(got, text)
+		}
+		want := []string{"before", "Yes", "You now hold task card t1", "sent"}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s the pane has the mail %q, want %q", when, got, want)
+		}
+		if other := d.manager.GetSession("work"); other != nil && len(d.agents.unreadFor(other.ID, a)) != 0 {
+			t.Errorf("%s the new session with the old name has the messages of the other one", when)
+		}
+	}
+	check("after the rename")
+	d = crashAndStart(t, d, nil, &DaemonConfig{Version: "test"})
+	check("after the crash")
+}
+
+// TestAWakeKeepsItsSessionThroughARename renames a session while mail waits to
+// wake its agent. The wake is saved with the id of the session.
+func TestAWakeKeepsItsSessionThroughARename(t *testing.T) {
+	d, a := startWithLog(t, func(string, string) []*logRow { return nil })
+	d.mailWake.grace = time.Hour
+	d.SetMailWake(true)
+	sid := sidOf(d, "work")
+	m := mustMail(t, d.agents, sid, AgentMessage{Kind: agentMsgDirect, To: a, Text: "wake"})
+	d.noteMailSent(sid, a, m.ID, queueOrigin{kind: queueByShell})
+	if _, err := d.manager.RenameSession("work", "play"); err != nil {
+		t.Fatal(err)
+	}
+	mail := d.agents.handoffState()
+	wakes := d.handoffMailWakes(&mail)
+	if len(wakes) != 1 || wakes[0].SID != sid || wakes[0].Session != "play" {
+		t.Errorf("the saved wakes are %+v, want one of session play with its id", wakes)
 	}
 }

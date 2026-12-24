@@ -80,8 +80,8 @@ func newMailPane(t *testing.T, name, harnessID, body string) *mailPane {
 }
 
 func (p *mailPane) mail(text string) uint64 {
-	m, _ := p.d.agents.send("proof", AgentMessage{Kind: agentMsgDirect, From: p.lead, To: p.window, Text: text})
-	p.d.noteMailSent("proof", p.window, m.ID, queueOrigin{kind: queueByShell})
+	m, _ := p.d.agents.send(sidOf(p.d, "proof"), AgentMessage{Kind: agentMsgDirect, From: p.lead, To: p.window, Text: text})
+	p.d.noteMailSent(sidOf(p.d, "proof"), p.window, m.ID, queueOrigin{kind: queueByShell})
 	return m.ID
 }
 
@@ -92,7 +92,7 @@ func (p *mailPane) received() string {
 
 func (p *mailPane) toldLead(why string) func() bool {
 	return func() bool {
-		return slices.ContainsFunc(p.d.agents.unreadFor("proof", p.lead), func(m AgentMessage) bool {
+		return slices.ContainsFunc(p.d.agents.unreadFor(sidOf(p.d, "proof"), p.lead), func(m AgentMessage) bool {
 			return strings.Contains(m.Text, why) && strings.Contains(m.Text, p.window)
 		})
 	}
@@ -100,7 +100,7 @@ func (p *mailPane) toldLead(why string) func() bool {
 
 func (p *mailPane) waiting(t *testing.T) {
 	t.Helper()
-	if sum, _ := p.d.agents.unannounced("proof", p.window); sum.unread != 1 {
+	if sum, _ := p.d.agents.unannounced(sidOf(p.d, "proof"), p.window); sum.unread != 1 {
 		t.Errorf("%d messages are unread, want the one that was not taken", sum.unread)
 	}
 }
@@ -245,11 +245,11 @@ func TestMailThatWasNotTypedIsAnnouncedAgain(t *testing.T) {
 	p.d.queue.rest = time.Hour
 	id := p.mail("critical")
 	eventually(t, "the wake is queued", 5*time.Second, func() bool { return p.d.queue.count(p.window) == 1 })
-	if _, mark := p.d.agents.unannounced("proof", p.window); mark >= id {
+	if _, mark := p.d.agents.unannounced(sidOf(p.d, "proof"), p.window); mark >= id {
 		t.Fatalf("the notice mark is %d while the wake waits, want it under %d", mark, id)
 	}
 	p.d.noteQueueEvent("proof", SessionEvent{Type: EventAgentState, Window: p.window, State: AgentStateNone.Name()})
-	if _, mark := p.d.agents.unannounced("proof", p.window); mark >= id {
+	if _, mark := p.d.agents.unannounced(sidOf(p.d, "proof"), p.window); mark >= id {
 		t.Errorf("the mark stays at %d after the wake is dropped", mark)
 	}
 	p.d.queue.mu.Lock()
@@ -278,7 +278,7 @@ func TestAWakeDroppedWhileItIsQueuedIsNotLost(t *testing.T) {
 	id := p.mail("critical")
 	eventually(t, "the wake is queued", 5*time.Second, func() bool { return p.d.queue.count(p.window) == 1 })
 	p.d.noteQueueEvent("proof", SessionEvent{Type: EventAgentState, Window: p.window, State: AgentStateNone.Name()})
-	if _, mark := p.d.agents.unannounced("proof", p.window); mark >= id {
+	if _, mark := p.d.agents.unannounced(sidOf(p.d, "proof"), p.window); mark >= id {
 		t.Errorf("the mark stays at %d after the wake is dropped", mark)
 	}
 	p.d.queue.mu.Lock()
@@ -300,15 +300,15 @@ func TestARefusedWakeLeavesTheMailNew(t *testing.T) {
 	d, _, a1, _, b1 := mailFixture(t, "admin")
 	d.mailWake.grace, d.queue.rest = 10*time.Millisecond, time.Hour
 	d.SetMailWake(true)
-	m := mustMail(t, d.agents, "b", AgentMessage{Kind: agentMsgDirect, From: a1, To: b1, Text: "do not lose me"})
-	d.noteMailSent("b", b1, m.ID, queueOrigin{kind: "pane", window: a1, session: "a"})
+	m := mustMail(t, d.agents, sidOf(d, "b"), AgentMessage{Kind: agentMsgDirect, From: a1, To: b1, Text: "do not lose me"})
+	d.noteMailSent(sidOf(d, "b"), b1, m.ID, queueOrigin{kind: "pane", window: a1, session: "a"})
 	eventually(t, "the wake is queued", 5*time.Second, func() bool { return d.queue.count(b1) == 1 })
 	if _, err := d.manager.GetSession("a").CloseDaemonWindow(a1, "test"); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the wake leaves the queue", 5*time.Second, func() bool { return d.queue.count(b1) == 0 })
 	eventually(t, "the hook tells of the mail", 5*time.Second, func() bool {
-		_, fresh, _ := d.agents.takeNotice("b", b1, false, false)
+		_, fresh, _ := d.agents.takeNotice(sidOf(d, "b"), b1, false, false)
 		return fresh
 	})
 }
@@ -407,7 +407,7 @@ func TestMailAfterTheWakeIsComposed(t *testing.T) {
 	q.removeLocked(p.window, pq, func(x *queueEntry) bool { return x == e })
 	q.mu.Unlock()
 	e.done(PromptSent)
-	sum, mark := p.d.agents.unannounced("proof", p.window)
+	sum, mark := p.d.agents.unannounced(sidOf(p.d, "proof"), p.window)
 	if sum.unread != 1 || sum.newest != third || mark != second {
 		t.Errorf("unread %d, newest %d, announced through %d, want 1, %d, %d", sum.unread, sum.newest, mark, third, second)
 	}

@@ -919,7 +919,7 @@ func (d *Daemon) waitAgentMessage(cs *connState, sessionName, window string, thr
 
 	baseline := d.agents.highestID()
 
-	thread = d.agents.resolveThread(sess.Name(), thread)
+	thread = d.agents.resolveThread(sess.ID, thread)
 
 	types := map[string]bool{EventAgentMessage: true}
 	if inbox != "" {
@@ -930,9 +930,9 @@ func (d *Daemon) waitAgentMessage(cs *connState, sessionName, window string, thr
 
 	check := func() (AgentMessage, bool) {
 		if inbox != "" {
-			return d.agents.firstUnread(sess.Name(), inbox, thread)
+			return d.agents.firstUnread(sess.ID, inbox, thread)
 		}
-		return d.agents.newerThan(sess.Name(), baseline, thread)
+		return d.agents.newerThan(sess.ID, baseline, thread)
 	}
 
 	if m, ok := check(); ok {

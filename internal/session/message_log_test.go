@@ -230,7 +230,7 @@ func TestMailThatMayBeTypedIsNotTypedAgain(t *testing.T) {
 			{Op: rowTyping, Window: window, Name: "q1-aaaaaa", Mail: true},
 		}
 	})
-	sum, mark := d.agents.unannounced("work", a)
+	sum, mark := d.agents.unannounced(sidOf(d, "work"), a)
 	if sum.unread != 1 || mark != 7 {
 		t.Errorf("unread %d, announced up to %d, want 1 and 7", sum.unread, mark)
 	}
@@ -267,7 +267,7 @@ func TestALogThatWasHandedOverTypesNothingByItself(t *testing.T) {
 			t.Errorf("the question is %q", it.Summary)
 		}
 	}
-	if _, mark := d.agents.unannounced("work", a); mark != 7 {
+	if _, mark := d.agents.unannounced(sidOf(d, "work"), a); mark != 7 {
 		t.Errorf("the mail is announced up to %d, want 7", mark)
 	}
 	if rows := d.holdRows(); len(rows) != 0 {
@@ -282,7 +282,7 @@ func TestMailIsNotWrittenWithTheArchiveOff(t *testing.T) {
 		return []*logRow{{Op: rowMail, Session: sid, Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "secret-old", ThreadID: 7, SentAt: time.Now().UnixNano()}}}
 	})
 	d.SetMailArchive(false)
-	mustMail(t, d.agents, "work", AgentMessage{Kind: agentMsgDirect, To: a, Text: "secret-new"})
+	mustMail(t, d.agents, sidOf(d, "work"), AgentMessage{Kind: agentMsgDirect, To: a, Text: "secret-new"})
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		data, err := os.ReadFile(messageLogPath())
@@ -500,7 +500,7 @@ func TestAHoldRightAfterAnOlderTuiosSurvivesAKill(t *testing.T) {
 func TestMailBelongsToASessionAndNotToItsName(t *testing.T) {
 	d, _ := startWithLog(t, func(string, string) []*logRow { return nil })
 	sess := d.manager.GetSession("work")
-	mustMail(t, d.agents, "work", AgentMessage{Kind: agentMsgDirect, To: AgentInboxHuman, Text: "mine"})
+	mustMail(t, d.agents, sidOf(d, "work"), AgentMessage{Kind: agentMsgDirect, To: AgentInboxHuman, Text: "mine"})
 	if _, err := d.manager.RenameSession("work", "play"); err != nil {
 		t.Fatal(err)
 	}
@@ -524,10 +524,13 @@ func TestMailBelongsToASessionAndNotToItsName(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Stop)
-	if mail := d.agents.unreadFor("work", AgentInboxHuman); len(mail) != 0 {
-		t.Errorf("the new session has the mail of another one: %v", mail)
+	if other := d.manager.GetSession("work"); other != nil && len(d.agents.unreadFor(other.ID, AgentInboxHuman)) != 0 {
+		t.Error("the new session has the mail of another one")
 	}
-	mail := d.agents.unreadFor("play", AgentInboxHuman)
+	if n := len(d.agents.unreadFor("a-closed-session", AgentInboxHuman)); n != 0 {
+		t.Errorf("a mailbox of a closed session is back with %d messages", n)
+	}
+	mail := d.agents.unreadFor(sidOf(d, "play"), AgentInboxHuman)
 	if len(mail) != 1 || mail[0].Text != "mine" || mail[0].Session != "play" || d.manager.GetSession("play").ID != sess.ID {
 		t.Errorf("the renamed session has %v, want its own mail", mail)
 	}
@@ -895,9 +898,13 @@ func TestAQueuedPromptFollowsAPaneThatMoves(t *testing.T) {
 func busWith(sessions ...string) *agentBus {
 	b := newAgentBus()
 	for _, name := range sessions {
-		b.openBox(name, "id-"+name)
+		b.openBox(name, name, func(string) bool { return false })
 	}
 	return b
+}
+
+func sidOf(d *Daemon, name string) string {
+	return d.manager.GetSession(name).ID
 }
 
 func mustMail(t *testing.T, b *agentBus, session string, m AgentMessage) AgentMessage {

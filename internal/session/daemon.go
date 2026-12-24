@@ -1115,8 +1115,8 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		d.reviewNotes.noteSessionEvent(ev)
 		if ev.Type == EventWindowClosed {
-			d.agents.forgetNotices(name, ev.Window)
-			d.agents.forgetInbox(name, ev.Window)
+			d.agents.forgetNotices(sessionID, ev.Window)
+			d.agents.forgetInbox(sessionID, ev.Window)
 		}
 		d.noteMailWakeEvent(ev)
 		d.noteDelegateEvent(ev)
@@ -1142,7 +1142,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			CommandSeq: ev.CommandSeq,
 		})
 	})
-	d.agents.openBox(name, s.ID)
+	d.openMailbox(s)
 	if !d.adopting.Load() {
 		if s.config == nil || s.config.restoreID == "" {
 			d.agents.archive.forget(name)
@@ -1154,10 +1154,10 @@ func (d *Daemon) onSessionCreated(s *Session) {
 
 func (d *Daemon) onSessionRenamed(s *Session, old string) {
 	name := s.Name()
-	d.agents.rename(old, name)
 	d.attention.renameSession(old, name)
 	d.renameQueuedSession(old, name)
 	d.manager.grants.renameSession(old, name)
+	d.agents.rename(s.ID, name)
 	d.events.publish(streamEvent{Type: EventSessionClosed, Session: old})
 	d.events.publish(streamEvent{Type: EventSessionCreated, Session: name})
 	d.clientsMu.RLock()
@@ -1185,7 +1185,7 @@ func (d *Daemon) onSessionDeleted(s *Session) {
 	d.herdrWorkspaceMeta.forget(s.ID)
 	d.events.publish(streamEvent{Type: EventSessionClosed, Session: s.Name()})
 	d.awake.agentEvent()
-	d.agents.forget(s.Name(), s.ID)
+	d.agents.forget(s.ID, s.Name())
 	d.activity.forgetSession(s.ID)
 	d.attention.closeSession(s.Name())
 	d.forgetQueuedSession(s.Name())

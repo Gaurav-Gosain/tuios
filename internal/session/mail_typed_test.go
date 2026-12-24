@@ -170,8 +170,8 @@ func TestMailTextNeedsASenderThatMayType(t *testing.T) {
 	target, _ := findWindowState(sess.GetState(), b1)
 	d.mailWake.grace = time.Hour
 	d.SetMailWake(true)
-	d.noteMailSent("b", b1, 1, queueOrigin{kind: "pane", window: a1, session: "a"})
-	d.noteMailSent("b", b1, 2, queueOrigin{kind: queueByShell})
+	d.noteMailSent(sidOf(d, "b"), b1, 1, queueOrigin{kind: "pane", window: a1, session: "a"})
+	d.noteMailSent(sidOf(d, "b"), b1, 2, queueOrigin{kind: queueByShell})
 	for id, want := range map[uint64]bool{1: false, 2: true, 3: false} {
 		if got := d.mailSenderMayType(id, sess, target); got != want {
 			t.Errorf("mail %d may be typed = %v, want %v", id, got, want)
@@ -196,7 +196,7 @@ func TestMailTextNeedsALiveKnownAgent(t *testing.T) {
 	}
 	eventually(t, "the shell turns bracketed paste on", 5*time.Second, pty.BracketedPasteOn)
 	result(t, callP(dialVerb(t, sp), t, "send-agent-message", map[string]any{"session": "work", "to": a, "text": "touch pwned"}))
-	sum, _ := d.agents.unannounced("work", a)
+	sum, _ := d.agents.unannounced(sidOf(d, "work"), a)
 	if text, whole := d.typedMail(sess, a, sum, ""); strings.Contains(text, "pwned") || !strings.Contains(text, "Read it with:") || whole != nil {
 		t.Errorf("a shell gets %q and %v counts as read, want the fixed line", text, whole)
 	}

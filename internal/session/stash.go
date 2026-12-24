@@ -409,14 +409,14 @@ func stashExt(src string) string {
 	return strings.ToLower(ext)
 }
 
-func (b *agentBus) referencedPaths(session string) map[string]bool {
+func (b *agentBus) referencedPaths(sid string) map[string]bool {
 	out := map[string]bool{}
 	if b == nil {
 		return out
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for _, m := range b.box(session).msgs {
+	for _, m := range b.box(sid).msgs {
 		for _, a := range m.Attachments {
 			out[filepath.Clean(a.Path)] = true
 		}

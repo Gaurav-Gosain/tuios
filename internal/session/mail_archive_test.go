@@ -109,7 +109,7 @@ func TestMailArchiveGoesWithItsSession(t *testing.T) {
 		t.Errorf("the archive of old is still there after the rename: %v", err)
 	}
 
-	bus.forget("new", "id-old")
+	bus.forget("old", "new")
 	newPath, _ := bus.archive.path("new")
 	if _, err := os.Stat(newPath); !os.IsNotExist(err) {
 		t.Errorf("the archive of an ended session is still there: %v", err)
@@ -158,9 +158,9 @@ func TestReadAgentMessagesReadsTheArchive(t *testing.T) {
 	_, a, b := twoWindowSession(t, d, "arch")
 	d.agents.archive.dir = filepath.Join(t.TempDir(), "mail")
 	d.SetMailArchive(true)
-	first := mustMail(t, d.agents, "arch", AgentMessage{Kind: agentMsgDirect, To: a, From: b, Text: "the first report"})
+	first := mustMail(t, d.agents, sidOf(d, "arch"), AgentMessage{Kind: agentMsgDirect, To: a, From: b, Text: "the first report"})
 	for range agentMailboxMaxMessages {
-		mustMail(t, d.agents, "arch", AgentMessage{Kind: agentMsgDirect, To: b, From: a, Text: "filler"})
+		mustMail(t, d.agents, sidOf(d, "arch"), AgentMessage{Kind: agentMsgDirect, To: b, From: a, Text: "filler"})
 	}
 	settleArchive(t, &d.agents.archive)
 

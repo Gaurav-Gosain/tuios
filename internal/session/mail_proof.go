@@ -305,7 +305,7 @@ func (d *Daemon) tellMailHeld(sess *Session, w WindowState, why string) {
 	if w.StartedBy == nil || w.AgentLink == nil {
 		return
 	}
-	sum, _ := d.agents.unannounced(sess.Name(), w.ID)
+	sum, _ := d.agents.unannounced(sess.ID, w.ID)
 	if sum.unread == 0 {
 		return
 	}

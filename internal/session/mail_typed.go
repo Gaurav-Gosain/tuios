@@ -15,11 +15,11 @@ const (
 	mailTypedMinCut   = 200
 )
 
-func (b *agentBus) unreadFor(session, inbox string) []AgentMessage {
+func (b *agentBus) unreadFor(sid, inbox string) []AgentMessage {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	var out []AgentMessage
-	for _, m := range b.box(session).msgs {
+	for _, m := range b.box(sid).msgs {
 		if m.To == inbox && waitsToBeRead(m) {
 			out = append(out, *m)
 		}
@@ -27,18 +27,18 @@ func (b *agentBus) unreadFor(session, inbox string) []AgentMessage {
 	return out
 }
 
-func (b *agentBus) markRead(session, inbox string, ids []uint64) (marked []uint64, at int64) {
+func (b *agentBus) markRead(sid, inbox string, ids []uint64) (marked []uint64, at int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	at = time.Now().UnixNano()
-	for _, m := range b.box(session).msgs {
+	for _, m := range b.box(sid).msgs {
 		if m.To == inbox && waitsToBeRead(m) && slices.Contains(ids, m.ID) {
 			m.ReadAt = at
 			marked = append(marked, m.ID)
 		}
 	}
 	if len(marked) > 0 {
-		b.log.add(&logRow{Op: rowRead, Session: b.box(session).sid, IDs: marked, At: at})
+		b.log.add(&logRow{Op: rowRead, Session: b.box(sid).sid, IDs: marked, At: at})
 	}
 	return marked, at
 }
@@ -48,7 +48,7 @@ func (d *Daemon) markMailTyped(window string, ids []uint64) {
 	if sess == nil || len(ids) == 0 {
 		return
 	}
-	if marked, at := d.agents.markRead(sess.Name(), window, ids); len(marked) > 0 {
+	if marked, at := d.agents.markRead(sess.ID, window, ids); len(marked) > 0 {
 		d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{ReadIDs: marked, ReadAt: at}, "")
 	}
 }
@@ -99,7 +99,7 @@ func (d *Daemon) typedMail(sess *Session, window string, sum mailSummary, tally 
 		return line, nil
 	}
 	var msgs []AgentMessage
-	for _, m := range d.agents.unreadFor(session, window) {
+	for _, m := range d.agents.unreadFor(sess.ID, window) {
 		if m.ID <= sum.newest && d.mailSenderMayType(m.ID, sess, target) {
 			msgs = append(msgs, m)
 		}

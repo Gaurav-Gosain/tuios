@@ -409,7 +409,7 @@ func TestUpgradeIncludesEndNoticesAndDetectsLateMail(t *testing.T) {
 	}
 	adopted := newAgentBus()
 	adopted.restore(snapshot, nil)
-	if _, ok := adopted.firstUnread("crew", lead.Window, 0); !ok {
+	if _, ok := adopted.firstUnread(sess.ID, lead.Window, 0); !ok {
 		t.Fatal("the new daemon missed the end notice")
 	}
 }

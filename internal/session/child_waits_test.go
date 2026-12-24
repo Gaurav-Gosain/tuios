@@ -8,7 +8,7 @@ import (
 )
 
 func (f *leadFixture) leadMail() []AgentMessage {
-	return f.d.agents.unreadFor("crew", f.lead)
+	return f.d.agents.unreadFor(sidOf(f.d, "crew"), f.lead)
 }
 
 func (f *leadFixture) mailOf(n int) []AgentMessage {
@@ -349,7 +349,7 @@ func TestAMailAboutAPromptNamesAPrompt(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			mail := func() []AgentMessage { return f.d.agents.unreadFor("crew", f.lead) }
+			mail := func() []AgentMessage { return f.d.agents.unreadFor(sidOf(f.d, "crew"), f.lead) }
 			asks()
 			time.Sleep(childUnreadAfter - 500*time.Millisecond)
 			f.is(AgentStateWorking, AgentSourceReport)

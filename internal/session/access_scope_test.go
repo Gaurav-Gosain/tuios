@@ -260,7 +260,7 @@ func (f *accessFixture) mailTo(window, subject string) (n int) {
 	f.t.Helper()
 	f.d.agents.mu.Lock()
 	defer f.d.agents.mu.Unlock()
-	for _, m := range f.d.agents.box("crew").msgs {
+	for _, m := range f.d.agents.box(sidOf(f.d, "crew")).msgs {
 		if m.To == window && strings.Contains(m.Subject+" "+m.Text, subject) {
 			n++
 		}

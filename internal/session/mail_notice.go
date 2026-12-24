@@ -13,7 +13,7 @@ const mailNoticeMaxName = 24
 
 type noticeMark struct {
 	id         uint64
-	session    string
+	sid        string
 	lease      uint64
 	leaseTo    uint64
 	leaseUntil time.Time
@@ -35,11 +35,11 @@ type mailSummary struct {
 	newest  uint64
 }
 
-func (b *agentBus) unreadSummaryLocked(session, inbox string) mailSummary {
+func (b *agentBus) unreadSummaryLocked(sid, inbox string) mailSummary {
 	var s mailSummary
 	seen := map[string]bool{}
 	var names []string
-	msgs := b.box(session).msgs
+	msgs := b.box(sid).msgs
 	for i := len(msgs) - 1; i >= 0; i-- {
 		m := msgs[i]
 		if m.Kind != agentMsgDirect || m.To != inbox || m.ReadAt != 0 {
@@ -61,10 +61,10 @@ func (b *agentBus) unreadSummaryLocked(session, inbox string) mailSummary {
 	return s
 }
 
-func (b *agentBus) takeNotice(session, inbox string, reset, lease bool) (mailSummary, bool, uint64) {
+func (b *agentBus) takeNotice(sid, inbox string, reset, lease bool) (mailSummary, bool, uint64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	s := b.unreadSummaryLocked(session, inbox)
+	s := b.unreadSummaryLocked(sid, inbox)
 	if s.unread == 0 {
 		return s, false, 0
 	}
@@ -73,7 +73,7 @@ func (b *agentBus) takeNotice(session, inbox string, reset, lease bool) (mailSum
 	if !reset && s.newest <= m.effective(now) {
 		return s, false, 0
 	}
-	m.session = session
+	m.sid = sid
 	if !lease {
 		m.id = max(m.id, s.newest)
 		b.noteLocked(inbox, m)
@@ -98,7 +98,7 @@ func (b *agentBus) commitNotice(inbox string, token uint64) bool {
 	return true
 }
 
-func (b *agentBus) forgetNotices(session, window string) {
+func (b *agentBus) forgetNotices(sid, window string) {
 	if b == nil {
 		return
 	}
@@ -109,7 +109,7 @@ func (b *agentBus) forgetNotices(session, window string) {
 		return
 	}
 	for w, m := range b.noticed {
-		if m.session == session {
+		if m.sid == sid {
 			delete(b.noticed, w)
 		}
 	}
@@ -277,7 +277,7 @@ func (d *Daemon) verbAgentMailNotice(cs *connState, params json.RawMessage) (any
 			return out, nil
 		}
 	}
-	sum, fresh, token := d.agents.takeNotice(sess.Name(), windowID, p.Reset, p.Lease)
+	sum, fresh, token := d.agents.takeNotice(sess.ID, windowID, p.Reset, p.Lease)
 	notice := ""
 	if fresh {
 		notice = mailNoticeText(sum, sess.Name(), windowID)
@@ -290,20 +290,20 @@ func (d *Daemon) verbAgentMailNotice(cs *connState, params json.RawMessage) (any
 	return out, nil
 }
 
-func (b *agentBus) unannounced(session, inbox string) (mailSummary, uint64) {
+func (b *agentBus) unannounced(sid, inbox string) (mailSummary, uint64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.unreadSummaryLocked(session, inbox), b.noticed[inbox].effective(time.Now())
+	return b.unreadSummaryLocked(sid, inbox), b.noticed[inbox].effective(time.Now())
 }
 
-func (b *agentBus) claimNotice(session, inbox string, id, was uint64) bool {
+func (b *agentBus) claimNotice(sid, inbox string, id, was uint64) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	m := b.noticed[inbox]
 	if m.effective(time.Now()) != was {
 		return false
 	}
-	m.session = session
+	m.sid = sid
 	m.id = max(m.id, id)
 	b.noteLocked(inbox, m)
 	return true

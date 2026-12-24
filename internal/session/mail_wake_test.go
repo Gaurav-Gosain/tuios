@@ -90,7 +90,7 @@ func TestAHeldMailWakeOutlivesAHookThatFailed(t *testing.T) {
 // pane announced nothing, also when a hook's lease ran out on the mark before.
 func TestAnUntypedWakeGivesItsNoticeBack(t *testing.T) {
 	b := newAgentBus()
-	b.noticed = map[string]noticeMark{"w": {id: 3, session: "s", lease: 1, leaseTo: 7, leaseUntil: time.Now().Add(-time.Second)}}
+	b.noticed = map[string]noticeMark{"w": {id: 3, sid: "s", lease: 1, leaseTo: 7, leaseUntil: time.Now().Add(-time.Second)}}
 	if !b.claimNotice("s", "w", 7, 3) {
 		t.Fatal("the wake could not claim the mail")
 	}

@@ -200,7 +200,7 @@ func TestADelegatedTaskIsNotDoneBesideItsJob(t *testing.T) {
 	}
 	f.screen(false)
 	eventually(t, "the task is done", 6*time.Second*testDeadlineScale, func() bool { return f.now().Delegation.State == delegateDone })
-	if mail := f.d.agents.unreadFor("crew", f.lead); len(mail) != 1 {
+	if mail := f.d.agents.unreadFor(sidOf(f.d, "crew"), f.lead); len(mail) != 1 {
 		t.Errorf("the parent has %d messages, want 1: %+v", len(mail), mail)
 	}
 }

@@ -364,7 +364,7 @@ func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child Wind
 	if limit := agentMsgMaxText - 256; len(body) > limit {
 		msg.Text = cutUTF8(body, limit)
 		if stashName != "" {
-			referenced := func() map[string]bool { return d.agents.referencedPaths(parentSess.Name()) }
+			referenced := func() map[string]bool { return d.agents.referencedPaths(parentSess.ID) }
 			if res, err := d.stash.putFrom(parentSess.ID, stashName, strings.NewReader(body), referenced); err == nil {
 				if att, err := classifyAttachment(res.Entry.Path); err == nil {
 					att.Stashed = true
@@ -374,7 +374,7 @@ func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child Wind
 			}
 		}
 	}
-	stored, sent := d.agents.send(parentSess.Name(), msg)
+	stored, sent := d.sendMail(parentSess, msg)
 	if !sent {
 		return 0
 	}
@@ -384,7 +384,7 @@ func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child Wind
 	if by != "" {
 		origin = queueOrigin{kind: "pane", window: by, session: d.sessionOfWindow(by)}
 	}
-	d.noteMailSentAs(parentSess.Name(), pw.ID, stored.ID, origin, finished)
+	d.noteMailSentAs(parentSess.ID, pw.ID, stored.ID, origin, finished)
 	return stored.ID
 }
 
@@ -709,8 +709,10 @@ func (d *Daemon) addDelegation(row map[string]any, w WindowState) {
 		out["asked_at"] = rec.AskedAt
 	}
 	if rec.QuestionMail > 0 && rec.Parent != nil {
-		out["question_mail"] = rec.QuestionMail
-		out["question_read"] = d.agents.messageRead(d.sessionOfWindow(rec.Parent.Window), rec.QuestionMail)
+		out["question_mail"], out["question_read"] = rec.QuestionMail, true
+		if parent := d.sessionHoldingWindow(rec.Parent.Window); parent != nil {
+			out["question_read"] = d.agents.messageRead(parent.ID, rec.QuestionMail)
+		}
 	}
 	if rec.ResultMail > 0 {
 		out["result_mail"] = rec.ResultMail
@@ -719,10 +721,10 @@ func (d *Daemon) addDelegation(row map[string]any, w WindowState) {
 	row["delegation"] = out
 }
 
-func (b *agentBus) messageRead(session string, id uint64) bool {
+func (b *agentBus) messageRead(sid string, id uint64) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	mb := b.boxes[session]
+	mb := b.boxes[sid]
 	if mb == nil {
 		return true
 	}

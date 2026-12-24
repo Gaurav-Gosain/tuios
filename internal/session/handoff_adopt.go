@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -213,6 +214,9 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.plugins.refreshDock()
 	d.resumeDelegations()
 	d.resumeQueues()
+	for i, w := range m.Daemon.MailWakes {
+		m.Daemon.MailWakes[i].SID = cmp.Or(w.SID, ids[w.Session])
+	}
 	d.restoreMailWakes(m.Daemon.MailWakes)
 	state := "upgraded"
 	if stats.Fallback {

@@ -140,7 +140,7 @@ func (b *agentBus) receipts(match func(*AgentMessage) bool, live map[string]bool
 				continue
 			}
 			r := mailReceipt{
-				ID: m.ID, Session: m.Session, To: m.To, ToLabel: m.ToLabel, ThreadID: m.ThreadID,
+				ID: m.ID, Session: mb.name, To: m.To, ToLabel: m.ToLabel, ThreadID: m.ThreadID,
 				SentAt: m.SentAt, SeenAt: m.SeenAt, ReadAt: m.ReadAt, Undeliverable: !live[m.To],
 			}
 			if preview {

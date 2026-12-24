@@ -555,7 +555,7 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 }
 
 func (d *Daemon) mailAskAnswer(h askHold, out askOutcome) {
-	sess, _ := d.manager.ResolveSession(h.session)
+	sess := d.sessionHoldingWindow(h.window)
 	if sess == nil {
 		return
 	}
@@ -563,7 +563,7 @@ func (d *Daemon) mailAskAnswer(h askHold, out askOutcome) {
 	if err != nil {
 		return
 	}
-	stored, sent := d.agents.send(sess.Name(), AgentMessage{
+	stored, sent := d.sendMail(sess, AgentMessage{
 		Kind:          agentMsgDirect,
 		From:          AgentInboxHuman,
 		FromLabel:     AgentInboxHuman,

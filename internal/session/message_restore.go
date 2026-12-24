@@ -70,7 +70,7 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		good = 0
 	}
 	for _, sess := range d.manager.AllSessions() {
-		d.agents.openBox(sess.Name(), sess.ID)
+		d.openMailbox(sess)
 		d.wakeMessages(sess, inherited == nil)
 	}
 	if inherited == nil {
@@ -203,15 +203,17 @@ func (d *Daemon) takeSaved(s *savedMessages, names map[string]string) {
 		if name == "" {
 			continue
 		}
+		mb.name = name
 		for _, m := range mb.msgs {
 			m.Session = name
 		}
-		d.agents.boxes[name] = mb
+		d.agents.boxes[sid] = mb
 	}
 	d.agents.noticed = map[string]noticeMark{}
 	for window, n := range s.bus.noticed {
-		n.session = names[n.session]
-		d.agents.noticed[window] = n
+		if names[n.sid] != "" {
+			d.agents.noticed[window] = n
+		}
 	}
 	d.agents.mu.Unlock()
 	for window, p := range s.panes {
@@ -241,7 +243,6 @@ func (d *Daemon) takeSaved(s *savedMessages, names map[string]string) {
 	d.queue.mailing = s.mailing
 	d.queue.mu.Unlock()
 	for _, w := range s.wakes {
-		w.Session = names[w.Session]
 		d.restoreMailWakes([]handoffWake{*w})
 	}
 }
@@ -258,24 +259,33 @@ func (d *Daemon) sessionAsleep(name string) bool {
 	return err == nil
 }
 
-func (b *agentBus) openBox(session, sid string) {
+func (d *Daemon) openMailbox(sess *Session) {
+	d.agents.openBox(sess.ID, sess.Name(), func(sid string) bool { return d.manager.GetSessionByID(sid) != nil })
+}
+
+func (b *agentBus) openBox(sid, name string, live func(sid string) bool) {
 	if sid == "" {
-		LogError("Session %q has no id, so it gets no mailbox", session)
+		LogError("Session %q has no id, so it gets no mailbox", name)
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if mb := b.boxes[session]; mb != nil && mb.sid == sid {
+	for old, mb := range b.boxes {
+		if mb.name == name && old != sid && !live(old) {
+			b.dropBoxLocked(old)
+		}
+	}
+	if mb := b.boxes[sid]; mb != nil {
+		mb.name = name
 		return
 	}
-	b.dropBoxLocked(session)
-	b.boxes[session] = newMailbox(sid)
+	b.boxes[sid] = newMailbox(sid, name)
 }
 
-func (b *agentBus) dropBoxLocked(session string) {
-	if mb := b.boxes[session]; mb != nil {
-		delete(b.boxes, session)
-		b.log.add(&logRow{Op: rowForget, Session: mb.sid})
+func (b *agentBus) dropBoxLocked(sid string) {
+	if b.boxes[sid] != nil {
+		delete(b.boxes, sid)
+		b.log.add(&logRow{Op: rowForget, Session: sid})
 	}
 }
 
@@ -314,11 +324,10 @@ func (a *attentionStore) noteDamagedMessages() {
 }
 
 func (d *Daemon) wakeMessages(sess *Session, restored bool) {
-	name := sess.Name()
-	d.reopenMail(name)
+	d.reopenMail(sess)
 	for _, w := range sess.GetState().Windows {
 		if d.queue.mailMayBeTyped(w.ID) {
-			if d.agents.passNotice(name, w.ID) {
+			if d.agents.passNotice(sess.ID, w.ID) {
 				d.askAboutMail(sess, w)
 			} else {
 				d.queue.mailAnswered(w.ID)
@@ -331,27 +340,27 @@ func (d *Daemon) wakeMessages(sess *Session, restored bool) {
 	}
 }
 
-func (d *Daemon) reopenMail(session string) {
+func (d *Daemon) reopenMail(sess *Session) {
 	seen := map[uint64]int{}
-	for _, m := range d.agents.unreadFor(session, AgentInboxHuman) {
+	for _, m := range d.agents.unreadFor(sess.ID, AgentInboxHuman) {
 		d.attention.noteMail(m)
 		if m.SeenAt != 0 {
 			seen[m.ThreadID]++
 		}
 	}
 	for thread, n := range seen {
-		d.attention.noteMailSeen(session, thread, n)
+		d.attention.noteMailSeen(sess.Name(), thread, n)
 	}
 }
 
-func (b *agentBus) passNotice(session, window string) bool {
+func (b *agentBus) passNotice(sid, window string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	sum := b.unreadSummaryLocked(session, window)
+	sum := b.unreadSummaryLocked(sid, window)
 	if sum.unread == 0 {
 		return false
 	}
-	b.noteLocked(window, noticeMark{id: sum.newest, session: session})
+	b.noteLocked(window, noticeMark{id: sum.newest, sid: sid})
 	return true
 }
 
@@ -359,8 +368,8 @@ func (b *agentBus) noteLocked(window string, m noticeMark) {
 	if b.noticed == nil {
 		b.noticed = map[string]noticeMark{}
 	}
-	if sid := b.box(m.session).sid; sid != "" && m.id != b.noticed[window].id {
-		b.log.add(&logRow{Op: rowNotice, Session: sid, Window: window, N: m.id})
+	if b.boxes[m.sid] != nil && m.id != b.noticed[window].id {
+		b.log.add(&logRow{Op: rowNotice, Session: m.sid, Window: window, N: m.id})
 	}
 	b.noticed[window] = m
 }
@@ -768,9 +777,11 @@ func (d *Daemon) askAboutMail(sess *Session, w WindowState) {
 		if out.Reason != AskAnswered || out.Answer != again {
 			return
 		}
-		d.agents.mu.Lock()
-		d.agents.noteLocked(window, noticeMark{session: d.sessionOfWindow(window)})
-		d.agents.mu.Unlock()
+		if holder := d.sessionHoldingWindow(window); holder != nil {
+			d.agents.mu.Lock()
+			d.agents.noteLocked(window, noticeMark{sid: holder.ID})
+			d.agents.mu.Unlock()
+		}
 		d.mailWake.mu.Lock()
 		defer d.mailWake.mu.Unlock()
 		if p := d.mailWake.panes[window]; p != nil {

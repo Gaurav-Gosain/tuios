@@ -32,7 +32,7 @@ func TestHandoffGivesBackOnlyAnUntypedWake(t *testing.T) {
 				d.queue.panes = map[string]*paneQueue{"w": {entries: []*queueEntry{e}}}
 			}
 			d.mailWake.panes = map[string]*mailWakePane{"w": {
-				session: "s", entry: e, was: 3,
+				sid: "s", entry: e, was: 3,
 				covered: []mailWakeSender{{id: 7, origin: origin, finished: delegateDone}},
 			}}
 			mail := handoffMail{Noticed: map[string]handoffNotice{"w": {ID: tc.mark}}}

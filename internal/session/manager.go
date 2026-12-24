@@ -567,6 +567,9 @@ func (m *Manager) RenameSession(old, newName string) (*Session, error) {
 		st.DisplayName = ""
 		return nil
 	})
+	if onRename != nil {
+		onRename(sess, old)
+	}
 
 	for _, s := range others {
 		if wt := s.Worktree(); wt != nil && wt.LaunchedFrom == old {
@@ -586,10 +589,6 @@ func (m *Manager) RenameSession(old, newName string) (*Session, error) {
 	}
 	moveHistory(old, newName)
 	RemoveResurrectionState(old)
-
-	if onRename != nil {
-		onRename(sess, old)
-	}
 	m.rights.bump()
 	return sess, nil
 }
