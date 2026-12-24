@@ -474,7 +474,7 @@ func TestTuiosPairsAndTypesInAPane(t *testing.T) {
 	}
 	a.Press("Open Home")
 	a.Press("Terminal")
-	a.Press("Keyboard")
+	a.Focus("Terminal ")
 	a.Type("echo typed $((40 + 2))", "Enter")
 	a.See("typed 42", 20*time.Second)
 	a.Shot(device + "-pane")
