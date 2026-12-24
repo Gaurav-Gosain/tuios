@@ -60,7 +60,9 @@ type turn struct {
 }
 
 // apart reports whether the row is no message: nothing new came with it.
-func (x turn) apart() bool { return x.key == liveKey || x.key == helpersKey }
+func (x turn) apart() bool {
+	return x.kind == rowLive || x.kind == rowHelpers || x.kind == rowFoot || x.kind == rowChanged
+}
 
 // talkRow is the content of a row.
 type talkRow struct {
@@ -110,6 +112,9 @@ func (t *talk) turns(works, asks bool) []turn {
 		return t.rows
 	}
 	blocks := t.conv.Blocks()
+	if len(t.kept) > len(blocks) {
+		clear(t.kept)
+	}
 	t.shape, t.at = shape, make(map[string]*talkRow, len(blocks))
 	m := &rowMaker{t: t, works: works, asks: asks, rows: make([]turn, 0, len(blocks)+1)}
 	for i := 0; i < len(blocks); {
@@ -125,13 +130,53 @@ func (t *talk) turns(works, asks bool) []turn {
 		for i < len(blocks) && !ofPerson(&blocks[i]) {
 			i++
 		}
-		m.turn(blocks[from:i], i == len(blocks))
+		m.keep(blocks[from:i], i == len(blocks))
 	}
 	if works && !slices.ContainsFunc(m.rows, func(x turn) bool { return x.runs }) {
 		m.rows = append(m.rows, turn{key: liveKey, kind: rowLive, runs: true})
 	}
 	t.rows = m.rows
 	return t.rows
+}
+
+// keptTurn is a turn that ended. Its rows stay as they are until one of its
+// blocks or a fold changes.
+type keptTurn struct {
+	sig   uint64
+	folds int
+	rows  []turn
+	at    []*talkRow
+}
+
+// keep is turn, but it makes the rows of an earlier turn only once.
+func (m *rowMaker) keep(blocks []appui.Block, last bool) {
+	if last || len(blocks) == 0 {
+		m.turn(blocks, last)
+		return
+	}
+	var h maphash.Hash
+	h.SetSeed(sigSeed)
+	for i := range blocks {
+		maphash.WriteComparable(&h, blocks[i].Signature)
+	}
+	t, key, sig := m.t, blocks[0].Key, h.Sum64()
+	if k, ok := t.kept[key]; ok && k.sig == sig && k.folds == t.folds {
+		for i, x := range k.rows {
+			t.at[x.key] = k.at[i]
+		}
+		m.rows = append(m.rows, k.rows...)
+		return
+	}
+	from := len(m.rows)
+	m.turn(blocks, last)
+	k := keptTurn{sig: sig, folds: t.folds, rows: slices.Clone(m.rows[from:])}
+	for _, x := range k.rows {
+		k.at = append(k.at, t.at[x.key])
+	}
+	if t.kept == nil {
+		t.kept = map[string]keptTurn{}
+	}
+	t.kept[key] = k
 }
 
 func ofPerson(b *appui.Block) bool {

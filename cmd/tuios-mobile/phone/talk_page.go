@@ -458,14 +458,22 @@ func (a *App) goToAnswer(t *talk, turns *ui.Memo[[]turn]) {
 }
 
 // readingMode gives the room of the bars to the text while the person scrolls
-// back on a phone. A touch, or scrolling on, brings them back.
+// back on a phone. A touch, or scrolling on, brings them back. The list learns
+// the height of a row when it comes into view, which moves the place of all
+// others: that is no scroll of the person.
 func (a *App) readingMode(t *talk, sc *ui.ScrollState) {
-	far, round := float32(0), t.round
+	far, round, seen := float32(0), t.round, 0
 	ui.Watch(func() [2]float32 { return [2]float32{sc.Y(), sc.MaxY()} }, func(at, was [2]float32) {
-		d := at[0] - was[0]
-		if round != t.round || at[1] != was[1] || a.isWide() {
+		d, grew := at[0]-was[0], at[1]-was[1]
+		first, _ := t.list.Visible()
+		up, down := first < seen, first > seen
+		seen = first
+		if round != t.round || grew != 0 && !up && !down || a.isWide() {
 			round = t.round
 			return
+		}
+		if grew != 0 && up {
+			d -= grew
 		}
 		if far*d < 0 {
 			far = 0

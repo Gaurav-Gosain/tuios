@@ -56,6 +56,8 @@ type talk struct {
 	shape turnShape
 	rows  []turn
 	at    map[string]*talkRow
+	// kept are the rows of the turns that ended, by their first block.
+	kept map[string]keptTurn
 	// takes goes up each time the entries change.
 	takes int
 	used  uint64

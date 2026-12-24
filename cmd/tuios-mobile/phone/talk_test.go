@@ -155,7 +155,7 @@ func (b *talkBack) mark(n uint64) {
 
 type talkRig struct {
 	*ui.Tester
-	t *testing.T
+	t testing.TB
 	a *App
 	b *talkBack
 	x float32
@@ -166,7 +166,7 @@ var talkNow = time.Date(2026, 12, 6, 9, 41, 0, 0, time.UTC)
 
 var readerAt = Route{Kind: routeTalk, Machine: "devbox", Session: "web", Window: "w1", Title: "reader", Harness: "claude-code"}
 
-func newTalk(t *testing.T, entries int, w, h float32, h2 Hooks, prep ...func(*talkBack)) *talkRig {
+func newTalk(t testing.TB, entries int, w, h float32, h2 Hooks, prep ...func(*talkBack)) *talkRig {
 	t.Helper()
 	ago := func(d time.Duration) int64 { return talkNow.Add(-d).UnixNano() }
 	b := &talkBack{older: make(chan struct{}), m: Machine{Name: "devbox", Status: dc.TransportStatus{State: dc.TransportUp}, State: appui.State{
@@ -190,7 +190,7 @@ func newTalk(t *testing.T, entries int, w, h float32, h2 Hooks, prep ...func(*ta
 }
 
 // openTalk is an app that shows a conversation at its last line.
-func openTalk(t *testing.T, entries int, w, h float32, prep ...func(*talkBack)) *talkRig {
+func openTalk(t testing.TB, entries int, w, h float32, prep ...func(*talkBack)) *talkRig {
 	t.Helper()
 	r := newTalk(t, entries, w, h, Hooks{}, prep...)
 	r.a.start(TabHome, readerAt)
@@ -603,21 +603,21 @@ func TestWorkShowsAsSteps(t *testing.T) {
 		}
 	})
 	r.until("the conversation", func() bool { return r.HasText("Second ask") })
-	for _, want := range []string{"Read 2 files", "Read new.go", "2 lines", "Running a command", "go test ./...", "0:20"} {
+	for _, want := range []string{"Read 2 files", "Read new.go", "2 lines", "Running all tests", "$ go test ./...", "0:20"} {
 		if !r.HasText(want) {
 			t.Errorf("%q does not show: %q", want, r.Texts())
 		}
 	}
-	if r.HasText("Read old.go") {
-		t.Error("the steps of an earlier turn show")
+	if r.HasText("old.go") {
+		t.Error("the files of an earlier turn show")
 	}
 	r.tap("Read 2 files")
-	if !r.HasText("Read old.go") {
-		t.Errorf("a touch does not show the steps: %q", r.Texts())
+	if !r.HasText("old.go") || !r.HasText("older.go") {
+		t.Errorf("a touch does not show the files: %q", r.Texts())
 	}
 	r.b.set(func(m *Machine) { m.Status.State = dc.TransportDown })
 	r.until("the lost link", func() bool { return r.HasText("Not connected") })
-	if r.HasText("Running a command") {
+	if r.HasText("Running all tests") {
 		t.Error("the app says that a command runs, but it cannot know")
 	}
 }
