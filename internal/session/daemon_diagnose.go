@@ -87,7 +87,7 @@ func probeDaemonSocket() DaemonDiagnosis {
 		return d
 	}
 
-	dialErr := probeListener(socketPath)
+	dialErr := probeListener(socketPath, daemonsock.Timeout)
 	if dialErr == nil {
 		d.State = DaemonRunning
 		d.PID = GetDaemonPID()

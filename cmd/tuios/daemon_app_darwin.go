@@ -180,12 +180,11 @@ func startDaemonThroughApp(daemonArgs []string) (bool, error) {
 		fmt.Fprintf(os.Stderr, "Could not start the daemon through %s: %v %s\nStarting it directly.\n", app, err, strings.TrimSpace(string(out)))
 		return false, nil
 	}
-	deadline := time.Now().Add(daemonStartTimeout)
-	for time.Now().Before(deadline) {
-		if session.IsDaemonRunning() {
-			return true, nil
-		}
-		time.Sleep(50 * time.Millisecond)
+	if running, err := session.WaitForDaemon(daemonStartTimeout); running {
+		return true, nil
+	} else if err != nil {
+		_ = os.Remove(envFile)
+		return true, err
 	}
 	_ = os.Remove(envFile)
 	return true, errors.New("the daemon did not start through " + app + " within " + daemonStartTimeout.String() +

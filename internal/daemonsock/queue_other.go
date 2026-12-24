@@ -2,4 +2,4 @@
 
 package daemonsock
 
-func queueMayBeFull(string) bool { return false }
+func queueMayBeFull(string, bool) bool { return false }

@@ -5,11 +5,12 @@ import (
 	"errors"
 	"net"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 )
 
-const timeoutLimit = 5 * time.Second
+const Timeout = 5 * time.Second
 
 var ErrBusy = errors.New("tuios is busy and did not answer in 5 seconds. Try again.")
 
@@ -20,17 +21,17 @@ func Absent(err error) bool {
 
 // Dial retries a full listen queue for up to five seconds.
 func Dial(path string) (net.Conn, error) {
-	return dial(path, timeoutLimit, false)
+	return dial(path, Timeout, false)
 }
 
 // DialTimeout also respects a shorter caller deadline.
 func DialTimeout(path string, timeout time.Duration) (net.Conn, error) {
-	return dial(path, min(timeout, timeoutLimit), false)
+	return dial(path, min(timeout, Timeout), false)
 }
 
 // ProbeLocked checks for an existing listener while the caller holds the start lock.
 func ProbeLocked(path string) (net.Conn, error) {
-	return dial(path, timeoutLimit, true)
+	return dial(path, Timeout, true)
 }
 
 func dial(path string, timeout time.Duration, locked bool) (net.Conn, error) {
@@ -41,20 +42,31 @@ func dial(path string, timeout time.Duration, locked bool) (net.Conn, error) {
 		if err == nil {
 			return conn, nil
 		}
-		busy := errors.Is(err, syscall.EAGAIN) || os.IsTimeout(err)
-		if !busy && !locked && errors.Is(err, syscall.ECONNREFUSED) {
-			busy = queueMayBeFull(path)
-		}
-		if !busy {
+		if !retryDial(path, err, locked, queueMayBeFull) {
 			return nil, err
 		}
 		time.Sleep(min(pause, time.Until(deadline)))
 		if !time.Now().Before(deadline) {
-			if timeout < timeoutLimit {
+			if timeout < Timeout {
 				return nil, os.ErrDeadlineExceeded
 			}
 			return nil, ErrBusy
 		}
 		pause = min(2*pause, 100*time.Millisecond)
 	}
+}
+
+func retryDial(path string, err error, locked bool, full func(string, bool) bool) bool {
+	if errors.Is(err, syscall.EAGAIN) || os.IsTimeout(err) {
+		return true
+	}
+	if !errors.Is(err, syscall.ECONNREFUSED) {
+		return false
+	}
+	for _, suffix := range []string{".link", ".link-human", ".herdr"} {
+		if strings.HasSuffix(path, suffix) {
+			return false
+		}
+	}
+	return full(path, locked)
 }

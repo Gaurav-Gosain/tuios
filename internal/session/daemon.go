@@ -1183,7 +1183,7 @@ func (d *Daemon) onSessionDeleted(s *Session) {
 }
 
 // Start starts the daemon.
-func (d *Daemon) Start() error {
+func (d *Daemon) Start() (startErr error) {
 	d.catchSignals()
 	socketPath := d.manager.SocketPath()
 	d.startRig(socketPath)
@@ -1195,10 +1195,9 @@ func (d *Daemon) Start() error {
 	}
 	d.startLock = startLock
 	noteUnsaved(socketPath, nil)
-	d.writeStartOwner(socketPath)
 	d.manager.SetWarmShells(d.warmShells)
 	defer func() {
-		if d.listener == nil {
+		if startErr != nil {
 			d.releaseStartLock()
 		}
 	}()
@@ -1224,7 +1223,6 @@ func (d *Daemon) Start() error {
 	if ul, ok := listener.(*net.UnixListener); ok {
 		ul.SetUnlinkOnClose(false)
 	}
-	d.listener = listener
 
 	if err := os.Chmod(socketPath, 0700); err != nil { //nolint:gosec // a socket, owner only; the execute bit means nothing on it
 		_ = listener.Close()
@@ -1232,18 +1230,20 @@ func (d *Daemon) Start() error {
 		return errfmt.Errorf("failed to set socket permissions: %w", err)
 	}
 
+	if err := d.writePidFile(); err != nil {
+		_ = listener.Close()
+		_ = os.Remove(socketPath)
+		return errfmt.Errorf("failed to write PID file: %w", err)
+	}
+
+	d.listener = listener
+	d.writeStartOwner(socketPath)
 	d.linkListener = listenLinkSocket(LinkSocketPath(socketPath), "Mail from other machines is not marked.")
 	d.linkHumanListener = listenLinkSocket(LinkHumanSocketPath(socketPath), "A reply from human over a link is not verified.")
 	if l := listenHerdrSocket(HerdrSocketPath(socketPath)); l != nil {
 		d.serveHerdrOn(l, socketPath)
 	}
 	d.installAskpassLink(socketPath)
-
-	if err := d.writePidFile(); err != nil {
-		_ = listener.Close()
-		_ = os.Remove(socketPath)
-		return errfmt.Errorf("failed to write PID file: %w", err)
-	}
 
 	logPrintf("TUIOS daemon started on %s (PID %d)", socketPath, os.Getpid())
 
@@ -2291,29 +2291,30 @@ func (d *Daemon) stallScan(now time.Time) {
 	}
 }
 
-func isDaemonRunningAt(socketPath string) bool {
-	return !daemonsock.Absent(probeListener(socketPath))
-}
-
-func probeListener(path string) error {
-	conn, err := daemonsock.Dial(path)
-	if err == nil {
-		_ = conn.Close()
-	}
-	return err
-}
-
 // DaemonAvailable distinguishes an absent daemon from a failed probe.
 func DaemonAvailable() (bool, error) {
 	path, err := GetSocketPath()
 	if err != nil {
 		return false, err
 	}
-	err = probeListener(path)
+	return DaemonAvailableAt(path, daemonsock.Timeout)
+}
+
+// DaemonAvailableAt bounds the probe to one step of a caller's wait.
+func DaemonAvailableAt(path string, timeout time.Duration) (bool, error) {
+	err := probeListener(path, timeout)
 	if daemonsock.Absent(err) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+func probeListener(path string, timeout time.Duration) error {
+	conn, err := daemonsock.DialTimeout(path, timeout)
+	if err == nil {
+		_ = conn.Close()
+	}
+	return err
 }
 
 func (d *Daemon) writePidFile() error {
@@ -2324,12 +2325,8 @@ func (d *Daemon) writePidFile() error {
 	return os.WriteFile(pidPath, []byte(strconv.Itoa(os.Getpid())), 0600)
 }
 
-// IsDaemonRunning treats an inconclusive probe as occupied. Use DaemonAvailable
-// to report connection failures before starting a daemon.
+// IsDaemonRunning reports a confirmed listener for optional queries.
 func IsDaemonRunning() bool {
-	socketPath, err := GetSocketPath()
-	if err != nil {
-		return false
-	}
-	return isDaemonRunningAt(socketPath)
+	running, _ := DaemonAvailable()
+	return running
 }

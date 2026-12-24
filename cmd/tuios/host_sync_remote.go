@@ -76,7 +76,11 @@ func linkSettleBudget(h federation.Host) time.Duration {
 }
 
 func readLocalDaemon(ctx context.Context, t *syncTarget) {
-	if !session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		t.Res.Daemon.State = daemonUnknown
+		t.Note("The daemon could not be read: " + err.Error())
+		return
+	} else if !running {
 		t.Res.Daemon.State = daemonStopped
 		return
 	}

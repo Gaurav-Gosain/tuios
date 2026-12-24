@@ -281,7 +281,11 @@ func upgradeLive(say func(string, ...any), binary string) (upgradeOutcome, error
 		}
 	}
 	if runtime.GOOS == "windows" {
-		return o, &notLiveError{reason: "live upgrades are not supported on Windows", running: session.IsDaemonRunning(), err: session.ErrHandoffUnsupported}
+		running, err := session.DaemonAvailable()
+		if err != nil {
+			return o, err
+		}
+		return o, &notLiveError{reason: "live upgrades are not supported on Windows", running: running, err: session.ErrHandoffUnsupported}
 	}
 
 	client, err := dialVerb()
@@ -293,9 +297,11 @@ func upgradeLive(say func(string, ...any), binary string) (upgradeOutcome, error
 			}
 		}
 		if errors.Is(err, daemonsock.ErrBusy) {
-			return o, err
+			return o, &notLiveError{reason: "the daemon is busy", running: true, err: err}
 		}
-		if !session.IsDaemonRunning() {
+		if running, probeErr := session.DaemonAvailable(); probeErr != nil {
+			return o, probeErr
+		} else if !running {
 			return o, &notLiveError{reason: "no daemon is running", err: err}
 		}
 		return o, err
@@ -455,7 +461,9 @@ func restartDaemonWith(say func(string, ...any), binary string, why *notLiveErro
 		if err := pin.Unchanged(); err != nil {
 			return o, notRun(err)
 		}
-		old, _ = reachDaemon()
+		if !errors.Is(why.err, daemonsock.ErrBusy) {
+			old, _ = reachDaemon()
+		}
 		say("Restarting the daemon with %s (%s), which ends the programs in its panes...\n", binary, cmp.Or(o.To, "unknown version"))
 		if out, err := runBinary(binary, "kill-server"); err != nil {
 			return o, &diagnosticError{
@@ -555,10 +563,11 @@ func awaitUpgradedDaemon(old string, wait time.Duration) (upgradedDaemon, error)
 	deadline := time.Now().Add(wait)
 	var last error
 	for time.Now().Before(deadline) {
-		client, err := session.DialVerbClientAs(version)
+		step := time.Now().Add(min(50*time.Millisecond, time.Until(deadline)))
+		client, err := session.DialVerbClientUntil(version, step)
 		if err == nil {
 			var raw json.RawMessage
-			raw, err = client.CallWithTimeout("hello", map[string]any{"client": "tuios", "version": version, "protocol": session.VerbProtocolVersion}, time.Until(deadline))
+			raw, err = client.CallWithTimeout("hello", map[string]any{"client": "tuios", "version": version, "protocol": session.VerbProtocolVersion}, time.Until(step))
 			_ = client.Close()
 			if err == nil {
 				var h upgradedDaemon
@@ -575,7 +584,7 @@ func awaitUpgradedDaemon(old string, wait time.Duration) (upgradedDaemon, error)
 			}
 		}
 		last = err
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(time.Until(step))
 	}
 	return upgradedDaemon{}, &diagnosticError{
 		What:  fmt.Sprintf("The daemon did not answer within %s of the upgrade: %v.", wait, last),

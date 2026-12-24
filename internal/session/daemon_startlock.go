@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
@@ -33,15 +34,21 @@ func acquireStartLock(socketPath string) (*os.File, error) {
 	if err != nil {
 		return nil, errfmt.Errorf("failed to open daemon start lock: %w", err)
 	}
-	for end := time.Now().Add(startLockWait); ; time.Sleep(startLockRetry) {
+	for end := time.Now().Add(startLockWait); ; {
 		err = lockFileExclusive(f)
 		if err == nil {
 			return f, nil
 		}
-		if !errors.Is(err, ErrDaemonStarting) || time.Now().After(end) || isDaemonRunningAt(socketPath) {
+		if !errors.Is(err, ErrDaemonStarting) || !time.Now().Before(end) {
 			_ = f.Close()
 			return nil, err
 		}
+		step := time.Now().Add(min(startLockRetry, time.Until(end)))
+		if running, _ := DaemonAvailableAt(socketPath, time.Until(step)); running {
+			_ = f.Close()
+			return nil, err
+		}
+		time.Sleep(time.Until(step))
 	}
 }
 
@@ -59,20 +66,6 @@ func (d *Daemon) writeStartOwner(socketPath string) {
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		LogError("Failed to record which process is the daemon: %v", err)
 	}
-}
-
-func startOwner(socketPath string) (pid int, start uint64, ok bool) {
-	data, err := os.ReadFile(startOwnerPath(socketPath))
-	if err != nil {
-		return 0, 0, false
-	}
-	p, s, _ := strings.Cut(strings.TrimSpace(string(data)), " ")
-	pid, err = strconv.Atoi(p)
-	if err != nil || pid <= 1 {
-		return 0, 0, false
-	}
-	start, err = strconv.ParseUint(s, 10, 64)
-	return pid, start, err == nil
 }
 
 func pidFileOf(socketPath string) int {
@@ -96,7 +89,7 @@ func ProvedDaemon(socketPath string, pid int) bool {
 	if holdsFileLock(pid, startLockPath(socketPath)) {
 		return true
 	}
-	owner, start, ok := startOwner(socketPath)
+	owner, start, ok := daemonsock.StartOwner(socketPath)
 	if !ok || owner != pid {
 		return false
 	}
@@ -108,7 +101,7 @@ func ProvedDaemon(socketPath string, pid int) bool {
 // of socketPath, or 0. It finds a daemon that runs but does not answer on its
 // socket. It never takes the start lock.
 func LiveDaemonPID(socketPath string) int {
-	owner, _, _ := startOwner(socketPath)
+	owner, _, _ := daemonsock.StartOwner(socketPath)
 	for _, pid := range []int{owner, pidFileOf(socketPath)} {
 		if ProvedDaemon(socketPath, pid) {
 			return pid

@@ -1004,7 +1004,9 @@ func listResurrectableSessions(asJSON bool) error {
 	}
 
 	liveNames := make(map[string]bool)
-	if session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if running {
 		client := session.NewClient(&session.ClientConfig{Version: version})
 		if err := client.Connect(); err == nil {
 			if sessions, err := client.ListSessions(); err == nil {
@@ -1147,7 +1149,7 @@ func foregroundDaemonConfig() *session.DaemonConfig {
 
 func runKillDaemon(restart bool) error {
 	diag := session.DiagnoseDaemon()
-	if errors.Is(diag.Err, daemonsock.ErrBusy) {
+	if diag.State == session.DaemonPermissionDenied {
 		return diag.Err
 	}
 	if restart && diag.State == session.DaemonRunning {
@@ -1161,6 +1163,9 @@ func runKillDaemon(restart bool) error {
 		if pid := session.LiveDaemonPID(diag.SocketPath); pid > 0 {
 			fmt.Println("The daemon runs, but its socket does not answer.")
 			return stopDaemon(pid, diag.SocketPath, func() bool { return session.ProvedDaemon(diag.SocketPath, pid) })
+		}
+		if errors.Is(diag.Err, daemonsock.ErrBusy) {
+			return diag.Err
 		}
 		if session.DaemonLockHeld(diag.SocketPath) {
 			return &diagnosticError{

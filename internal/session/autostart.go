@@ -4,7 +4,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
@@ -60,29 +59,30 @@ func EnsureDaemonRunningWith(version string, cfg *DaemonConfig) error {
 		return inProcessDaemonErr
 	}
 
-	return waitForDaemon(5 * time.Second)
-}
-
-func waitForDaemon(timeout time.Duration) error {
-	socketPath, err := GetSocketPath()
-	if err != nil {
+	const timeout = 5 * time.Second
+	if running, err := WaitForDaemon(timeout); running || err != nil {
 		return err
 	}
+	return errfmt.Errorf("daemon did not start within %v", timeout)
+}
 
+// WaitForDaemon retries absent and inconclusive probes until the deadline.
+func WaitForDaemon(timeout time.Duration) (bool, error) {
+	path, err := GetSocketPath()
+	if err != nil {
+		return false, err
+	}
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		conn, err := daemonsock.DialTimeout(socketPath, time.Until(deadline))
-		if err == nil {
-			_ = conn.Close()
-			return nil
+		step := time.Now().Add(min(50*time.Millisecond, time.Until(deadline)))
+		var running bool
+		running, err = DaemonAvailableAt(path, time.Until(step))
+		if running {
+			return true, nil
 		}
-		if !daemonsock.Absent(err) {
-			return err
-		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(time.Until(step))
 	}
-
-	return errfmt.Errorf("daemon did not start within %v", timeout)
+	return false, err
 }
 
 // StopInProcessDaemon stops the in-process daemon if it was started.

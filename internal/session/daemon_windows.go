@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/stopevent"
 	"golang.org/x/sys/windows"
 )
@@ -57,7 +58,7 @@ func GetDaemonPID() int {
 	if proved := LiveDaemonPID(socketPath); proved > 0 {
 		return proved
 	}
-	if _, _, recorded := startOwner(socketPath); recorded {
+	if _, _, recorded := daemonsock.StartOwner(socketPath); recorded {
 		return 0
 	}
 

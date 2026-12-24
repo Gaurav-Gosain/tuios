@@ -39,6 +39,9 @@ func killDaemonProcess(pid int, proved func() bool) error {
 		return errfmt.Errorf("failed to stop daemon: %w", err)
 	}
 
+	if proved != nil && proved() {
+		_ = process.Signal(syscall.SIGCONT)
+	}
 	fmt.Printf("Sent SIGTERM to daemon (PID %d)\n", pid)
 	return nil
 }

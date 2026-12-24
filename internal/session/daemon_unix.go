@@ -69,7 +69,7 @@ func GetDaemonPID() int {
 	if peer, ok := daemonSocketPID(); ok {
 		return peer
 	}
-	if _, _, recorded := startOwner(socketPath); recorded {
+	if _, _, recorded := daemonsock.StartOwner(socketPath); recorded {
 		return 0
 	}
 

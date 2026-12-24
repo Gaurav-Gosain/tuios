@@ -63,7 +63,9 @@ func run(tuiosPath string) error {
 	if tuiosPath != "" && toolErr != nil {
 		return toolErr
 	}
-	if session.IsDaemonRunning() {
+	if running, err := session.DaemonAvailable(); err != nil {
+		return err
+	} else if running {
 		return errfmt.Errorf("a daemon is already running. Stop it with 'tuios kill-server' first")
 	}
 	var cfg *session.DaemonConfig
