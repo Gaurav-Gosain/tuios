@@ -64,7 +64,7 @@ func (a *App) paneLine(r Route, p *openPane) string {
 
 func named(name func() string, f appui.Font, c s.Color) ui.Element {
 	return ui.Spans(func() []ui.Span { return nameSpans(name()) }).
-		Style(s.Font(UIFont), s.FontSize(f.Size), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight), s.FontFeatures("cv11, ss01"), s.TextColor(c), s.SingleLine(true))
+		Style(face(f), s.TextColor(c), shortLine())
 }
 
 func nameSpans(name string) []ui.Span {

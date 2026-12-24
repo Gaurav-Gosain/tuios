@@ -104,6 +104,8 @@ type App struct {
 	add         addState
 	reach       *ui.Memo[reach]
 	wasLost     bool
+	scale       func() float32
+	width       func() float32
 	note        *ui.Signal[notice]
 	noteN       int
 	noteOff     func()
@@ -161,6 +163,7 @@ func (a *App) View() {
 	a.post.Store(&post)
 	a.after = c.After
 	size := c.Size()
+	a.scale, a.width = textScale(), func() float32 { return size.Get().Width }
 	a.lay = ui.NewMemo(func() appui.Layout {
 		a.on()
 		w := size.Get()

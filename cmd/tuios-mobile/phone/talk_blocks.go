@@ -197,11 +197,11 @@ func clockOf(now time.Time, ms int64) string {
 }
 
 func (a *App) prose(text string) *markdown.ViewElement {
-	if a.markdown == nil {
+	if size := ui.Untrack(textSize(font.Body)); a.markdown == nil || a.markdown.Theme.FontSize != size {
 		small := markdown.HeadingStyle{Size: 1, Weight: 600, Top: 0.9, Bottom: 0.4}
 		a.markdown = &markdown.Options{
 			Theme: &markdown.Theme{
-				FontSize: font.Body.Size, Font: UIFont, CodeFont: MonoFont, LineHeight: font.Body.Line / font.Body.Size, CodeLineHeight: 1.45,
+				FontSize: size, Font: UIFont, CodeFont: MonoFont, LineHeight: font.Body.Line / font.Body.Size, CodeLineHeight: 1.45,
 				Text: tone.Text, Muted: tone.Text2, Link: tone.Accent, Strong: tone.Text,
 				Code: tone.Text, CodeBackground: tone.Fill2, CodeSize: 0.78, InlineCodeSize: 0.875,
 				BlockSpacing: 0.75, ItemSpacing: 0.375, ListIndent: 1.5,
@@ -224,7 +224,7 @@ func (a *App) codeBlock(b *markdown.CodeBlockView) {
 		lang = "Code"
 	}
 	column(s.Radius(14), s.Background(tone.Well), s.Overflow(s.Clip)).Children(func() {
-		row(s.Height(48), s.Padding(0, 0, 0, 14)).Children(func() {
+		row(s.MinHeight(48), s.Padding(0, 0, 0, 14)).Children(func() {
 			txt(lang, font.Small, tone.Text3).Style(s.Grow(1), s.Basis(0)).Unselectable()
 			tap("Copy the code", func() { a.copy(strings.TrimSuffix(ui.Untrack(b.Code), "\n")) }).Style(s.Size(s.Px(48)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				Icon("copy", 18, tone.Text2)
@@ -646,7 +646,7 @@ func (a *App) planLine(t *talk) {
 					Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Start), s.Gap(9), s.Padding(10, 14, 12, 16)).Children(func() {
 					row(s.Gap(10)).Children(func() {
 						txt(func() string { return plan.Get().count() }, font.Line, tone.Text2).Style(s.NoShrink(true), s.FontFeatures("cv11, ss01, tnum"))
-						line(func() string { return plan.Get().words }, appui.Font{Size: 15, Line: 20, Weight: 500}, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start))
+						line(func() string { return plan.Get().words }, font.Line, tone.Text).Style(s.FontWeight(500), s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start))
 						chevron(open)
 					})
 					ui.DynamicOn(func() uint64 { return plan.Get().sig }, func(uint64) { planBar(t.todos()) })
@@ -685,7 +685,7 @@ func planSteps(todos []transcriptview.Todo) {
 		for _, td := range todos {
 			row(s.Gap(10), s.Align(s.Start)).Children(func() {
 				clr := tone.Text
-				ui.Box().Style(s.Width(18), s.Height(21), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Box().Style(s.Width(18), s.MinHeight(21), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					switch td.Status {
 					case "completed":
 						clr = tone.Text3

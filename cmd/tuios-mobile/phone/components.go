@@ -1,7 +1,10 @@
 package phone
 
 import (
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -140,12 +143,12 @@ func (it item) show() ui.Element {
 // field is a one line text field in a pill, with a button that clears it.
 func field(value *ui.Signal[string], hint, icon string) *ui.TextInputElement {
 	var in *ui.TextInputElement
-	row(s.Height(48), s.NoShrink(true), s.Radius(24), s.Background(tone.Fill), s.PaddingLeft(16), s.Gap(10)).Children(func() {
+	row(s.MinHeight(48), s.NoShrink(true), s.Radius(24), s.Background(tone.Fill), s.PaddingLeft(16), s.Gap(10)).Children(func() {
 		if icon != "" {
 			Icon(icon, 19, tone.Text3)
 		}
 		in = ui.TextInputBase(value).Placeholder(hint).ReturnKey(ui.ReturnSearch)
-		in.Label(hint).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(48), s.PaddingY(13), s.Font(UIFont), s.FontSize(font.Body.Size), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+		in.Label(hint).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(inputHeight(48)), s.PaddingY(10), s.Font(UIFont), s.FontSize(textSize(font.Body)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 		ui.Show(func() bool { return value.Get() != "" }, func() {
 			tap("Clear", func() { value.Set("") }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				Icon("x", 18, tone.Text2)
@@ -186,6 +189,15 @@ func markOf(harness string) mark {
 	return markOther
 }
 
+// initial is the letter on the tile of a program without a sign of its own.
+func initial(harness string) string {
+	if h := strings.ToLower(harness); h == "" || h == "shell" || slices.Contains(shells, h) {
+		return ""
+	}
+	r, _ := utf8.DecodeRuneInString(harness)
+	return string(unicode.ToUpper(r))
+}
+
 // tile is the sign of an agent, with the dot of its state at the top right.
 // under is the color of what the tile is on.
 func tile(harness string, size float32, state lamp, under s.Color) ui.Element {
@@ -195,8 +207,10 @@ func tile(harness string, size float32, state lamp, under s.Color) ui.Element {
 			g := size * m.scale
 			if svg := brand(m.brand); m.brand != "" && svg != nil {
 				ui.Icon(svg).Style(s.Size(s.Px(g)), s.TextColor(m.fg))
+			} else if letter := initial(harness); letter != "" {
+				ui.Text(letter).Style(s.Font(UIFont), s.FontSize(size*0.5), s.LineHeight(1), s.FontWeight(600), s.TextColor(m.fg)).AccessHidden(true)
 			} else {
-				Icon("terminal", g, m.fg)
+				ui.Icon(icon("terminal")).Style(s.Size(s.Px(g)), s.TextColor(m.fg))
 			}
 		})
 		if state != lampOff {
@@ -237,7 +251,7 @@ func lampOf(r Row) lamp {
 	switch {
 	case r.State == dc.AgentErrored || r.Item != nil && r.Item.Kind == dc.AttentionErrored:
 		return lampErr
-	case r.State == dc.AgentNeedsInput || r.Item != nil:
+	case r.State == dc.AgentNeedsInput || r.Item != nil && appui.NeedsItem(r.Item):
 		return lampNeed
 	case r.State == dc.AgentWorking:
 		return lampWork

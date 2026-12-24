@@ -71,17 +71,80 @@ var font = struct {
 // touch is the least size of what a finger touches.
 const touch = 44
 
-// txt is a text in a role of the type, on one line unless its style wraps it.
+const (
+	leastScale = 0.85
+	mostScale  = 2
+	// largeText is the text size from which a name takes two lines in place
+	// of dots.
+	largeText = 1.25
+	// hugeText is the text size from which what stands side by side goes
+	// under each other.
+	hugeText = 1.5
+)
+
+// textScale is how many times larger the person wants text, by the setting of
+// the device. Call it in a view: what it returns follows the setting.
+func textScale() func() float32 {
+	c := ui.Current()
+	return func() float32 { return min(max(c.Preferences().TextScale, leastScale), mostScale) }
+}
+
+// textSize is the size of f on this device. Titles are large already, so they
+// grow less, and the words of the tabs a little.
+func textSize(f appui.Font) func() float32 {
+	scale := textScale()
+	return func() float32 {
+		by := scale()
+		switch {
+		case f.Size <= font.Tab.Size:
+			by = min(by, 1.2)
+		case f.Size >= font.Empty.Size:
+			by = min(by, 1.3)
+		}
+		return f.Size + (by-1)*min(f.Size, 24)
+	}
+}
+
+// face is the look of a text in a role of the type. Every text takes its size
+// from here or from monoFace, never from a number.
+func face(f appui.Font) s.Attr {
+	return s.Of(s.Font(UIFont), s.FontSize(textSize(f)), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight), s.FontFeatures("cv11, ss01"))
+}
+
+// monoFace is face in the font of the terminal.
+func monoFace(f appui.Font) s.Attr {
+	return s.Of(s.Font(MonoFont), s.FontSize(textSize(f)), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight))
+}
+
+// shortLine keeps a text on one line that ends in dots. A large text takes two.
+func shortLine() s.Attr {
+	scale := textScale()
+	large := func() bool { return scale() >= largeText }
+	return s.Of(s.SingleLine(func() bool { return !large() }), s.MaxLines(func() int {
+		if large() {
+			return 2
+		}
+		return 1
+	}))
+}
+
+// inputHeight is the height of a text field of one line, and least or more.
+func inputHeight(least float32) func() s.Length {
+	size := textSize(font.Body)
+	return func() s.Length { return s.Px(max(least, size()*1.35+22)) }
+}
+
+// txt is a text in a role of the type. It wraps.
 func txt[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
-	return ui.Text(v).Style(s.Font(UIFont), s.FontSize(f.Size), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight), s.FontFeatures("cv11, ss01"), s.TextColor(c))
+	return ui.Text(v).Style(face(f), s.TextColor(c))
 }
 
 // line is a text that stays on one line and ends in dots.
 func line[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
-	return txt(v, f, c).Style(s.SingleLine(true))
+	return txt(v, f, c).Style(shortLine())
 }
 
 // mono is a text in the font of the terminal.
 func mono[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
-	return ui.Text(v).Style(s.Font(MonoFont), s.FontSize(f.Size), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight), s.TextColor(c))
+	return ui.Text(v).Style(monoFace(f), s.TextColor(c))
 }

@@ -27,8 +27,7 @@ func (a *App) askSure(title, note, ok string, run func()) {
 }
 
 func (a *App) dialogs() {
-	c := ui.Current()
-	size, safe := c.Size(), c.SafeArea()
+	size := ui.Current().Size()
 	ui.DialogFor(a.dialog, func(q *dialog, panel ui.Element) {
 		value := ui.NewSignal(q.value)
 		done := func() {
@@ -39,20 +38,16 @@ func (a *App) dialogs() {
 			a.dialog.Set(nil)
 			go q.run(v)
 		}
-		panel.Label(q.title).Style(columnStyle, s.MinWidth(0), s.Padding(0), s.Radius(28), s.Background(tone.Sheet), s.BorderColor(tone.Line2), s.Overflow(s.Clip),
-			s.Width(func() s.Length { return s.Px(min(size.Get().Width-2*margin, 460)) }),
-			s.MaxHeight(func() s.Length {
-				in := safe.Get()
-				return s.Px(size.Get().Height - in.Top - in.Bottom - 2*margin)
-			}),
-			s.MarginBottom(func() float32 {
-				if in := safe.Get().Bottom; in >= keyboardRoom {
-					return in
-				}
-				return 0
-			})).Children(func() {
+		tight := tightOver()
+		panel.Label(q.title).Style(columnStyle, s.MinWidth(0), s.Padding(0), s.Radius(28), s.Background(tone.Sheet), s.BorderColor(tone.Line2), s.Overflow(s.Clip), overKeyboard(1),
+			s.Width(func() s.Length { return s.Px(min(size.Get().Width-2*margin, 460)) })).Children(func() {
 			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
-				column(s.Padding(24, 24, 20, 24), s.Gap(14)).Children(func() {
+				column(s.Gap(14), s.PaddingX(24), s.PaddingBottom(4), s.PaddingTop(func() float32 {
+					if tight() {
+						return 8
+					}
+					return 24
+				})).Children(func() {
 					txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading)
 					if q.note != "" {
 						txt(q.note, font.Line, tone.Text2)
@@ -62,21 +57,33 @@ func (a *App) dialogs() {
 						a.settingBox(*w)
 						txt(w.after, font.Line, tone.Text2)
 					}
-					if q.input {
-						pill("Name", "Name", value).ReturnKey(ui.ReturnDone).OnSubmit(done).AutoFocus()
-					}
-					row(s.Gap(10), s.PaddingTop(6)).Children(func() {
-						half := s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
-						if q.why == nil || q.ok != "OK" {
-							button("Cancel", lookPlain, func() { a.dialog.Set(nil) }).Style(half)
-						}
-						look := lookMain
-						if q.risky {
-							look = lookDanger
-						}
-						button(q.ok, look, done).Style(half).Disabled(func() bool { return q.input && strings.TrimSpace(value.Get()) == "" })
-					})
 				})
+			})
+			if q.input {
+				column(s.NoShrink(true), s.Padding(8, 24, 0, 24)).Children(func() {
+					pill("Name", "Name", value).ReturnKey(ui.ReturnDone).OnSubmit(done).AutoFocus()
+				})
+			}
+			row(s.Gap(10), s.NoShrink(true), s.PaddingX(24), s.PaddingTop(func() float32 {
+				if tight() {
+					return 8
+				}
+				return 16
+			}), s.PaddingBottom(func() float32 {
+				if tight() {
+					return 10
+				}
+				return 20
+			})).Children(func() {
+				half := s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
+				if q.why == nil || q.ok != "OK" {
+					button("Cancel", lookPlain, func() { a.dialog.Set(nil) }).Style(half)
+				}
+				look := lookMain
+				if q.risky {
+					look = lookDanger
+				}
+				button(q.ok, look, done).Style(half).Disabled(func() bool { return q.input && strings.TrimSpace(value.Get()) == "" })
 			})
 		})
 	})
@@ -113,7 +120,7 @@ func (a *App) copy(text string) {
 // pill is a text field of one line for a name, an address or a link.
 func pill(label, hint string, value *ui.Signal[string]) *ui.TextInputElement {
 	var in *ui.TextInputElement
-	row(s.Height(52), s.NoShrink(true), s.Radius(26), s.Background(tone.Fill)).Children(func() {
+	row(s.MinHeight(52), s.NoShrink(true), s.Radius(26), s.Background(tone.Fill)).Children(func() {
 		in = pillText(label, hint, value)
 		in.Style(s.PaddingX(20))
 	})
@@ -122,6 +129,6 @@ func pill(label, hint string, value *ui.Signal[string]) *ui.TextInputElement {
 
 func pillText(label, hint string, value *ui.Signal[string]) *ui.TextInputElement {
 	in := ui.TextInputBase(value).Placeholder(hint).Autocorrect(false).Capitalize(ui.CapitalizeNone)
-	in.Label(label).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(52), s.PaddingY(14), s.Font(UIFont), s.FontSize(font.Body.Size), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+	in.Label(label).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(inputHeight(52)), s.PaddingY(10), s.Font(UIFont), s.FontSize(textSize(font.Body)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 	return in
 }

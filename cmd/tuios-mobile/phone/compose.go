@@ -75,9 +75,15 @@ func (a *App) messageBox(t *talk) {
 		}
 		return "Message " + a.nameAt(r)
 	}
-	row(s.Align(s.End), s.Gap(4), s.MarginTop(8), s.MinHeight(56), s.Padding(4, 4, 4, 20), s.Radius(28), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
+	stacked := func() bool { return a.scale() >= hugeText }
+	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.Gap(4), s.MarginTop(8), s.MinHeight(56), s.Padding(4, 4, 4, 20), s.Radius(28), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
 		field := ui.TextAreaBase(draft).Placeholder(hint).Autocorrect(true).Lines(1, 6).OnChange(a.keepDrafts)
-		field.Label(hint).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingY(11), s.Font(UIFont), s.FontSize(font.Body.Size), s.LineHeight(font.Body.Line/font.Body.Size), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+		field.Label(hint).Style(s.Grow(1), s.Basis(func() s.Length {
+			if stacked() {
+				return s.Percent(100)
+			}
+			return s.Px(0)
+		}), s.MinWidth(0), s.PaddingY(11), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 		field.OnFocus(func(on bool) {
 			if on {
 				t.reading.Set(false)
@@ -125,7 +131,7 @@ func (a *App) stopButton(t *talk, typed func() bool) {
 		}
 		return "Stop"
 	}
-	tap(word, func() { a.stopTalk(t) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Height(48), s.MinWidth(48), s.Radius(24), s.Gap(9), s.Background(tone.Fill2), s.PaddingX(func() float32 {
+	tap(word, func() { a.stopTalk(t) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.MinHeight(48), s.MinWidth(48), s.Radius(24), s.Gap(9), s.Background(tone.Fill2), s.PaddingX(func() float32 {
 		if typed() {
 			return 0
 		}

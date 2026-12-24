@@ -35,7 +35,7 @@ func (a *App) shell() {
 	ui.Show(func() bool { return a.tab.Get() != TabHome && !a.routers[a.tab.Get()].CanGoBack() }, func() {
 		ui.Shortcut(0, ui.KeyBack, func() { a.back() })
 	})
-	a.sheet(a.newOpen, "New agent", 0.92, a.newBody)
+	a.sheetOver(a.newOpen, "New agent", fixed("New agent"), 0.92, a.newParts)
 	ui.Watch(a.newOpen.Get, func(on, _ bool) {
 		a.look()
 		if on {
@@ -95,7 +95,7 @@ func (a *App) listWidth() float32 {
 	if !l.First.Empty() && l.First.H > l.First.W && l.First.W > railWidth+200 {
 		return l.First.W - railWidth
 	}
-	return l.List
+	return max(l.List, min(l.List*a.scale(), (a.width()-railWidth)/2))
 }
 
 func (a *App) tabBar() {
@@ -103,9 +103,9 @@ func (a *App) tabBar() {
 	fade := s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Padding(24, margin, 0, margin))
 	row(fade, s.Gap(10), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180, End: 0.3}),
 		s.PaddingBottom(func() float32 { return barEdge(safe.Get().Bottom) })).Children(func() {
-		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(60), s.Padding(4), s.Radius(30), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Role(ui.RoleTabList).Children(func() {
+		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(60), s.Align(s.Stretch), s.Padding(4), s.Radius(30), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Role(ui.RoleTabList).Children(func() {
 			for t := range tabCount {
-				a.tabButton(t).Style(s.Grow(1), s.Basis(0), s.Height(s.Fill), s.Radius(26), s.Background(func() s.Color {
+				a.tabButton(t).Style(s.Grow(1), s.Basis(0), s.Radius(26), s.Background(func() s.Color {
 					if a.tab.Get() == t {
 						return tone.Fill2
 					}
@@ -114,9 +114,9 @@ func (a *App) tabBar() {
 			}
 		})
 		ui.Show(a.canStart, func() {
-			tap("New", func() { a.newOpen.Set(true) }).Style(s.Direction(s.Horizontal), s.Height(60), s.PaddingX(20), s.Gap(8), s.Radius(30), s.Align(s.Center), s.Background(tone.PrimBg), s.Pressed(s.Background(tone.PrimBg), s.Opacity(0.8))).Children(func() {
+			tap("New", func() { a.newOpen.Set(true) }).Style(s.Direction(s.Horizontal), s.MinHeight(60), s.PaddingX(20), s.Gap(8), s.Radius(30), s.Align(s.Center), s.Background(tone.PrimBg), s.Pressed(s.Background(tone.PrimBg), s.Opacity(0.8))).Children(func() {
 				Icon("plus", 19, tone.PrimFg)
-				txt("New", font.Button, tone.PrimFg)
+				ui.Show(func() bool { return a.scale() < largeText }, func() { txt("New", font.Button, tone.PrimFg) })
 			})
 		})
 	})
@@ -141,7 +141,7 @@ func (a *App) tabButton(t Tab) ui.Element {
 	return tap(tabs[t].label, func() { a.SetTab(t) }).Role(ui.RoleTab).AccessSelected(func() bool { return a.tab.Get() == t }).
 		Style(s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center), s.Gap(2), s.MinWidth(0), s.Shrink(1)).Children(func() {
 		ui.Icon(icon(tabs[t].icon)).Style(s.Size(s.Px(21)), s.TextColor(color))
-		ui.Text(tabs[t].label).Style(s.Font(UIFont), s.FontSize(font.Tab.Size), s.FontWeight(font.Tab.Weight), s.TextColor(color), s.NoWrap(true))
+		ui.Text(tabs[t].label).Style(face(font.Tab), s.TextColor(color), s.NoWrap(true))
 	})
 }
 
@@ -157,7 +157,7 @@ func (a *App) rail() {
 			ui.Box().Style(s.Height(16), s.NoShrink(true))
 		})
 		for t := range tabCount {
-			a.tabButton(t).Style(s.Width(72), s.Height(60), s.Radius(18), s.Background(func() s.Color {
+			a.tabButton(t).Style(s.Width(72), s.MinHeight(60), s.Radius(18), s.Background(func() s.Color {
 				if a.tab.Get() == t {
 					return tone.Fill2
 				}
@@ -198,7 +198,7 @@ func (a *App) main(title, sub func() string, refresh bool, content func()) {
 
 // sub is a page over a main screen: Back, its name, and its content.
 func (a *App) sub(title func() string, content func()) {
-	row(s.Gap(4), s.Height(56), s.NoShrink(true), s.Padding(4, margin, 4, 8)).Children(func() {
+	row(s.Gap(4), s.MinHeight(56), s.NoShrink(true), s.Padding(4, margin, 4, 8)).Children(func() {
 		tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			Icon("chevron-left", 22, tone.Text)
 		})

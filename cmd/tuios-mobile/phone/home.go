@@ -156,12 +156,15 @@ func (a *App) homeRow(e entry) {
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			row(s.Gap(8)).Children(func() {
 				line(e.name, font.Name, tone.Text)
-				line(e.where, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0))
+				ui.Show(func() bool { return a.scale() < largeText }, func() {
+					line(e.where, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0))
+				}, func() { ui.Box().Style(s.Grow(1)) })
 				txt(func() string {
 					a.clock.Get()
 					return Age(a.now(), e.since, e.timer)
 				}, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
 			})
+			ui.Show(func() bool { return a.scale() >= largeText }, func() { line(e.where, font.Line, tone.Text3) })
 			if e.words != "" {
 				txt(e.words, font.Line, tone.Text2).Style(s.MaxLines(2))
 			}

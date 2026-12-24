@@ -81,7 +81,7 @@ func (a *App) projects() {
 		menu.Set(true)
 	}
 	a.main(fixed("Projects"), nil, true, func() {
-		column(s.MaxWidth(440)).Children(a.connect)
+		ui.Show(func() bool { return !known() }, func() { column(s.MaxWidth(440)).Children(a.connect) })
 		a.machineFilter(only)
 		a.awayMachines()
 		a.projectCards(list, open)
@@ -124,7 +124,7 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 					word = "All"
 				}
 				chip := tap(word, func() { only.Set(n) }).AccessSelected(on)
-				chip.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Height(touch), s.PaddingX(16), s.Radius(22), s.Background(func() s.Color {
+				chip.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.PaddingX(16), s.Radius(22), s.Background(func() s.Color {
 					if on() {
 						return tone.Fill2
 					}

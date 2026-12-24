@@ -103,5 +103,6 @@ func Icon(name string, size float32, clr s.Color) ui.Element {
 	if svg == nil {
 		return ui.Box().Style(s.Size(s.Px(size)))
 	}
-	return ui.Icon(svg).Style(s.Size(s.Px(size)), s.TextColor(clr), s.NoShrink(true))
+	scale := textScale()
+	return ui.Icon(svg).Style(s.Size(func() s.Length { return s.Px(size * min(max(scale(), 1), 1.5)) }), s.TextColor(clr), s.NoShrink(true))
 }

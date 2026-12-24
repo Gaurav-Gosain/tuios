@@ -87,7 +87,7 @@ func (a *App) notices() {
 				row(s.Gap(12), s.MaxWidth(520), s.MinHeight(52), s.Padding(4, 4, 4, 20), s.Radius(26), s.Background(tone.PrimBg)).Role(ui.RoleStatus).Children(func() {
 					txt(func() string { return a.note.Get().text }, font.Line, tone.PrimFg).Style(s.Shrink(1), s.PaddingRight(16))
 					ui.Show(func() bool { return a.note.Get().undo }, func() {
-						tap("Undo", a.runUndo).Style(s.Height(touch), s.PaddingX(18), s.Radius(22), s.Background(tone.PrimFg.Alpha(0.14)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						tap("Undo", a.runUndo).Style(s.PaddingX(18), s.Radius(22), s.Background(tone.PrimFg.Alpha(0.14)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 							txt("Undo", font.Header, tone.PrimFg)
 						})
 					})

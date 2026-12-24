@@ -213,10 +213,14 @@ func sample() []byte {
 	return b.Bytes()
 }
 
+// textScale is the text size of the device.
+var textScale float64
+
 func main() {
 	out := flag.String("out", "frames", "folder for the PNG files")
 	only := flag.String("only", "", "draw only the frames whose name has this text")
 	hard := flag.Bool("hard", false, "draw also the sizes and the states of hard.go")
+	flag.Float64Var(&textScale, "text", 1, "how many times larger the device shows text")
 	flag.Parse()
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)
@@ -255,6 +259,7 @@ func draw(path string, d device, sh shot, dark bool) error {
 	defer tt.Close()
 	tt.SetScale(2)
 	tt.SetInsets(d.insets.Top, d.insets.Right, d.insets.Bottom, d.insets.Left)
+	tt.SetPreferences(ui.Preferences{TextScale: float32(textScale)})
 	tt.Frame()
 	notice = func() { a.Toast("Allowed once for auth-refresh") }
 	if sh.act != nil {

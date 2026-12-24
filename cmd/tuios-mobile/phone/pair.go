@@ -213,7 +213,7 @@ func pairSteps(cam CameraState) {
 				ui.Text("Run ")
 				ui.Text("tuios pair").Style(s.Font(MonoFont))
 				ui.Text(" in a terminal on the machine.")
-			}).Style(s.Font(UIFont), s.FontSize(font.Body.Size), s.LineHeight(font.Body.Line/font.Body.Size), s.TextColor(tone.Text), s.FontFeatures("cv11, ss01"))
+			}).Style(face(font.Body), s.TextColor(tone.Text), s.FontFeatures("cv11, ss01"))
 		})
 		words := "Point the camera at the code that it shows."
 		if cam == CameraOff || cam == CameraNone {
@@ -311,9 +311,9 @@ func (a *App) pairOther(cam CameraState) {
 		if cam == CameraOn || cam == CameraAsk {
 			txt("Or paste the link that tuios pair shows.", font.Line, tone.Text2)
 		}
-		row(s.Height(56), s.NoShrink(true), s.Radius(28), s.Background(tone.Fill), s.PaddingRight(4), s.Gap(8)).Children(func() {
+		row(s.MinHeight(56), s.NoShrink(true), s.Radius(28), s.Background(tone.Fill), s.PaddingRight(4), s.Gap(8)).Children(func() {
 			in := pillText("Link from tuios pair", "tuios://pair", p.typed).Keyboard(ui.KeyboardURL).ReturnKey(ui.ReturnGo).OnSubmit(a.pairTyped)
-			in.Style(s.PaddingLeft(20), s.Font(MonoFont), s.FontSize(font.Line.Size))
+			in.Style(s.PaddingLeft(20), monoFace(font.Line))
 			ui.Show(func() bool { return strings.TrimSpace(p.typed.Get()) == "" }, func() {
 				button("Paste", lookPlain, func() { a.pastePair(clip.Text()) })
 			}, func() {

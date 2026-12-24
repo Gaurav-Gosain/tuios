@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -29,6 +30,10 @@ type talkBack struct {
 	asks    bool
 	calls   []string
 	queue   []Queued
+}
+
+func (b *talkBack) OpenPane(string, string, string, func()) Pane {
+	return artPane{termview.New(80, 24, termview.Palette{}, func() {})}
 }
 
 func (b *talkBack) Snapshot() Snapshot {
