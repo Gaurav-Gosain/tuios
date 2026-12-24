@@ -28,3 +28,33 @@ func TestYieldViewerLeavesAZoomedPane(t *testing.T) {
 		}
 	}
 }
+
+// TestViewerInUseSizesThePane: with no desktop, the device that a person used
+// last sizes the pane, also when another one shows it larger. When it leaves,
+// the other one has the pane. A viewer that follows does not say that it is in
+// use, so beside one the pane keeps the largest size.
+func TestViewerInUseSizesThePane(t *testing.T) {
+	phone := paneLease{width: 44, height: 20, fit: true, yield: true, owner: "phone"}
+	tablet := paneLease{width: 107, height: 37, fit: true, yield: true, owner: "tablet"}
+	follow := paneLease{width: 90, height: 50, fit: true}
+	both := map[string]paneLease{"a": phone, "b": tablet}
+	for _, c := range []struct {
+		name, used string
+		leases     map[string]paneLease
+		w, h       int
+	}{
+		{"nobody touched one", "", both, 107, 37},
+		{"the phone in use", "phone", both, 44, 20},
+		{"the tablet in use", "tablet", both, 107, 37},
+		{"the phone left", "phone", map[string]paneLease{"b": tablet}, 107, 37},
+		{"a follower beside the phone", "phone", map[string]paneLease{"a": phone, "c": follow}, 90, 50},
+	} {
+		for _, zoomed := range []bool{false, true} {
+			p := &PTY{zoomed: zoomed, leases: c.leases, leadOwner: c.used}
+			p.noClients.Store(true)
+			if w, h := p.leasedSizeLocked(147, 38); w != c.w || h != c.h {
+				t.Errorf("%s, zoomed %v: the pane is %dx%d, want %dx%d", c.name, zoomed, w, h, c.w, c.h)
+			}
+		}
+	}
+}

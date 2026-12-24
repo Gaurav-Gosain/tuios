@@ -20,7 +20,7 @@ func (p *PTY) leasedSizeLocked(width, height int) (int, int) {
 	if leads {
 		width, height = lead.width, lead.height
 	}
-	grows := detached || p.zoomed && !leads
+	grows := !leads && (detached || p.zoomed)
 	if grows {
 		fw, fh := 0, 0
 		for _, l := range p.leases {
