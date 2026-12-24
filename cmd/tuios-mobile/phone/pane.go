@@ -497,6 +497,8 @@ var refusedPicture = map[string]string{
 	dc.PictureTooMuch: "Too many pictures at once",
 }
 
+const refusedSize = 13
+
 func drawRefused(pt *ui.Painter, r ui.Rect, why string, s *Style) {
 	words := refusedPicture[why]
 	if words == "" {
@@ -504,19 +506,21 @@ func drawRefused(pt *ui.Painter, r ui.Rect, why string, s *Style) {
 	}
 	pt.Fill(r, s.Raised, 6)
 	pt.Stroke(r, s.Line2, 6, 1)
-	sp := ui.Span{Text: words, Font: UIFont, Size: min(13, r.H*0.7), Color: s.Text2}
+	sp := ui.Span{Text: words, Font: UIFont, Size: min(refusedSize, (r.H-2)*0.72), Color: s.Text2}
 	w, h := pt.MeasureText(0, sp)
+	top := r.Y + (r.H-h)/2 - (refusedSize-sp.Size)*0.35
 	icon := loadSVG("assets/icons/image-off.svg")
-	const side, gap = 18, 8
+	const gap = 8
+	side := min(18, r.H-4)
 	wide := w + side + gap
-	if wide+2*gap <= r.W && icon != nil && r.H >= side {
+	if wide+2*gap <= r.W && icon != nil && side >= 12 {
 		left := r.X + (r.W-wide)/2
 		pt.Icon(icon, ui.Rect{X: left, Y: r.Y + (r.H-side)/2, W: side, H: side}, s.Text2)
-		pt.RichText(left+side+gap, r.Y+(r.H-h)/2, 0, sp)
+		pt.RichText(left+side+gap, top, 0, sp)
 		return
 	}
 	if w+2*gap <= r.W {
-		pt.RichText(r.X+(r.W-w)/2, r.Y+(r.H-h)/2, 0, sp)
+		pt.RichText(r.X+(r.W-w)/2, top, 0, sp)
 		return
 	}
 	if icon != nil {
