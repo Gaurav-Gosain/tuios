@@ -43,7 +43,9 @@ the screen, presses buttons and takes pictures. It connects over SSH and over
 `tuios://`, pairs with a link of `tuios pair`, types in a terminal and answers
 requests. What belongs to iOS and not to the app, such as the lock button, the
 Dynamic Island and the questions of iOS, needs the UI test in `qa/simapp/robot`.
-The workflow builds it, and `TUIOS_XCTESTRUN` names it. Without Xcode it drives a build that shows no window:
+The workflow builds it, and `TUIOS_XCTESTRUN` names it.
+
+Without Xcode, `qa/simapp` drives a build that shows no window:
 
 ```sh
 cd cmd/tuios-mobile
