@@ -27,6 +27,7 @@ struct LiveCardState: Codable, Hashable {
     var at = Date()
 }
 
+/// Light and Dark of internal/appui/tokens.go.
 struct LiveCardColors {
     let ground, text, soft: Color
     private let need, work, fault, good: Color
@@ -37,13 +38,13 @@ struct LiveCardColors {
             let v = dark ? night : light
             return Color(red: Double(v >> 16 & 0xff) / 255, green: Double(v >> 8 & 0xff) / 255, blue: Double(v & 0xff) / 255)
         }
-        ground = pick(0xf7f7f8, 0x0c0c0e)
-        text = pick(0x111113, 0xededef)
-        soft = pick(0x505159, 0xb4b4bb)
-        need = pick(0xb45f06, 0xf0a33a)
-        work = pick(0x2563eb, 0x6aa6ff)
-        fault = pick(0xbf2e24, 0xff6b61)
-        good = pick(0x107442, 0x4cc38a)
+        ground = pick(0xffffff, 0x242433)
+        text = pick(0x191924, 0xeeeef2)
+        soft = pick(0x50505c, 0xb8b8c5)
+        need = pick(0xa04d12, 0xf5ab71)
+        work = pick(0x795bce, 0xb8a1f5)
+        fault = pick(0xb82a36, 0xf78a91)
+        good = pick(0x226a3d, 0x78d694)
     }
 
     func of(_ mood: LiveCardState.Mood) -> Color {
