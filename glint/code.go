@@ -448,7 +448,7 @@ func (c *cs) code(i int, stop byte) int {
 					}
 				}
 				flags := sp.nameFlags
-				if flags&fCapsConst != 0 && isUpper(b) || flags&(fCmdFirst|fLispCall|fLowerConst|fNameCls) != 0 {
+				if flags&(fCmdFirst|fLispCall|fLowerConst|fNameCls) != 0 {
 					break fast
 				}
 				r := role
@@ -470,6 +470,8 @@ func (c *cs) code(i int, stop byte) int {
 					cls = NameClass
 				case flags&fCall != 0 && nb == '(' && (flags&fCapsCall == 0 || !isUpper(b)) && (flags&fNoMemberCall == 0 || i == 0 || s[i-1] != '.'):
 					cls = NameFunction
+				case flags&fCapsConst != 0 && (isUpper(b) || b == '_' && sp == &pythonSpec) && sp.constant(s[i:j]):
+					cls = NameConstant
 				case flags&fCapsType != 0 && isUpper(b):
 					cls = NameClass
 				case flags&fProp != 0 && i >= 2 && s[i-1] == '.' && c.prop(i):
@@ -681,7 +683,7 @@ func (c *cs) name(i, j int, r uint8) (Class, int) {
 		return StringSymbol, j + 1
 	case flags&fCall != 0 && j < len(s) && s[j] == '(' && (flags&fCapsCall == 0 || !isUpper(s[i])) && (flags&fNoMemberCall == 0 || !member):
 		return NameFunction, j
-	case flags&fCapsConst != 0 && allCaps(s[i:j]):
+	case flags&fCapsConst != 0 && c.sp.constant(s[i:j]):
 		return NameConstant, j
 	case flags&fCapsType != 0 && isUpper(s[i]):
 		return NameClass, j
@@ -1332,22 +1334,24 @@ func (c *cs) inSig() bool {
 	return c.sig > 0
 }
 
+func (sp *codeSpec) constant(w string) bool {
+	if sp == &pythonSpec && len(w) > 1 && w[0] == '_' {
+		w = w[1:]
+	}
+	return allCaps(w)
+}
+
 func allCaps(w string) bool {
-	if len(w) < 2 {
+	if len(w) < 2 || !isUpper(w[0]) {
 		return false
 	}
-	letters := 0
-	for i := 0; i < len(w); i++ {
+	for i := 1; i < len(w); i++ {
 		b := w[i]
-		switch {
-		case isUpper(b):
-			letters++
-		case isDigit(b) || b == '_':
-		default:
+		if !isUpper(b) && b != '_' && !isDigit(b) {
 			return false
 		}
 	}
-	return letters > 0 && isUpper(w[0])
+	return true
 }
 
 func hasWord(list, w string) bool {

@@ -359,7 +359,7 @@ var rustSpec = codeSpec{
 const pyPrefixes = "r u f b t br rb fr rf R U F B T BR RB FR RF Rb bR rB Br fR Fr rF Rf"
 
 var pythonSpec = codeSpec{
-	flags:    fCall | fDecorator | fCapsConst | fProp,
+	flags:    fCall | fDecorator | fCapsConst | fCapsType | fProp,
 	line:     []string{"#"},
 	prefixes: pyPrefixes,
 	strs: []strKind{
