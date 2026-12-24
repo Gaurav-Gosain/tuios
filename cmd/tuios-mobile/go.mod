@@ -5,7 +5,7 @@ go 1.27.4
 toolchain go1.27.5
 
 require (
-	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.15-tuios.2
+	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.15-tuios.3
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.48.0
