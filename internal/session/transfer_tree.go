@@ -940,7 +940,7 @@ func (m *transferManager) relayTreeFile(ctx context.Context, j *transferJob, in 
 		w, fw = f, f
 		defer putFlateWriter(f)
 	}
-	pw := &progressWriter{w: w, j: j, m: m, ctx: ctx}
+	pw := &progressWriter{w: w, moved: func(n int) { j.moved(ctx, m, n) }}
 	n, err := io.CopyBuffer(pw, body, buf)
 	if err != nil {
 		return err

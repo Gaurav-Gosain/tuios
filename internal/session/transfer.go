@@ -14,7 +14,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1356,7 +1355,7 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 			fw, out = f, f
 			defer putFlateWriter(f)
 		}
-		pw := &progressWriter{w: out, j: j, m: m, ctx: ctx}
+		pw := &progressWriter{w: out, moved: func(n int) { j.moved(ctx, m, n) }}
 		n, cerr := io.CopyBuffer(pw, body, make([]byte, 256<<10))
 		if cerr == nil && fw != nil {
 			cerr = fw.Close()
@@ -1455,15 +1454,13 @@ type hashResult struct {
 }
 
 type progressWriter struct {
-	w   io.Writer
-	j   *transferJob
-	m   *transferManager
-	ctx context.Context
+	w     io.Writer
+	moved func(n int)
 }
 
 func (p *progressWriter) Write(b []byte) (int, error) {
 	n, err := p.w.Write(b)
-	p.j.moved(p.ctx, p.m, n)
+	p.moved(n)
 	return n, err
 }
 
@@ -1701,7 +1698,7 @@ func (m *transferManager) jobsNewestFirst() []*transferJob {
 		jobs = append(jobs, m.jobs[id])
 	}
 	m.mu.Unlock()
-	sort.SliceStable(jobs, func(a, b int) bool { return jobs[a].created.After(jobs[b].created) })
+	slices.SortStableFunc(jobs, func(a, b *transferJob) int { return b.created.Compare(a.created) })
 	return jobs
 }
 

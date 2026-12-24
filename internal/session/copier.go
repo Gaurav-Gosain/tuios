@@ -14,9 +14,17 @@ import (
 // a copy is a path in the app's own files (Host empty) or a machine that Dial
 // reaches, and so is the other. A copy pauses, goes on after a lost link and
 // after a restart of the app, and is checked with sha256, as in the daemon.
+//
+// Its fields are functions and never name Daemon. A type that an app keeps in
+// an interface makes the linker keep the exported methods of every type it
+// names, and those of Daemon are the whole daemon.
 type Copier struct {
-	d      *Daemon
-	cancel context.CancelFunc
+	cancel  context.CancelFunc
+	start   func(src, dst Endpoint, o CopyOptions) (TransferRow, error)
+	rows    func() []TransferRow
+	control func(op, id string) error
+	answer  func(id, choice string) error
+	clear   func(id string)
 }
 
 // CopierOptions say where a Copier keeps its journal and how it reaches a
@@ -68,7 +76,8 @@ func NewCopier(o CopierOptions) *Copier {
 	d.transfers.parts.path = filepath.Join(o.Dir, transferPartDirsFile)
 	d.transfers.changed = o.Changed
 	d.transfers.load()
-	return &Copier{d: d, cancel: cancel}
+	m := d.transfers
+	return &Copier{cancel: cancel, start: m.startCopy, rows: m.rows, control: m.controlCopy, answer: m.answerCopy, clear: m.clearCopies}
 }
 
 // Close stops every copy where it is. A new Copier with the same Dir goes on
@@ -88,7 +97,11 @@ func (c *Copier) Start(src, dst Endpoint, o CopyOptions) (TransferRow, error) {
 	if dst.Path == "" {
 		o.Place = "into"
 	}
-	j, err := c.d.transfers.start(src, dst, transferOptions{Move: o.Move, Conflict: o.Conflict, Place: o.Place, Label: o.Label, NoPerms: true})
+	return c.start(src, dst, o)
+}
+
+func (m *transferManager) startCopy(src, dst Endpoint, o CopyOptions) (TransferRow, error) {
+	j, err := m.start(src, dst, transferOptions{Move: o.Move, Conflict: o.Conflict, Place: o.Place, Label: o.Label, NoPerms: true})
 	if err != nil {
 		return TransferRow{}, callError(busyTransferError(err))
 	}
@@ -96,14 +109,14 @@ func (c *Copier) Start(src, dst Endpoint, o CopyOptions) (TransferRow, error) {
 }
 
 // Copies lists the copies, newest first.
-func (c *Copier) Copies() []TransferRow { return c.d.transfers.rows() }
+func (c *Copier) Copies() []TransferRow { return c.rows() }
 
-func (c *Copier) control(op, id string) error {
-	j := c.d.transfers.get(id)
+func (m *transferManager) controlCopy(op, id string) error {
+	j := m.get(id)
 	if j == nil {
 		return errNoCopy
 	}
-	c.d.transfers.control(j, op)
+	m.control(j, op)
 	return nil
 }
 
@@ -119,8 +132,10 @@ func (c *Copier) Cancel(id string) error { return c.control("cancel", id) }
 
 // Answer says what to do with every file of a copy in state conflict:
 // replace, keep-both or skip.
-func (c *Copier) Answer(id, choice string) error {
-	j := c.d.transfers.get(id)
+func (c *Copier) Answer(id, choice string) error { return c.answer(id, choice) }
+
+func (m *transferManager) answerCopy(id, choice string) error {
+	j := m.get(id)
 	if j == nil {
 		return errNoCopy
 	}
@@ -130,8 +145,9 @@ func (c *Copier) Answer(id, choice string) error {
 
 // Clear removes a copy that ended from the list, or with an empty id every
 // one that ended.
-func (c *Copier) Clear(id string) {
-	m := c.d.transfers
+func (c *Copier) Clear(id string) { c.clear(id) }
+
+func (m *transferManager) clearCopies(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.dropLocked(func(j *transferJob) bool { return transferEnded(j.state) && (id == "" || id == j.id) })

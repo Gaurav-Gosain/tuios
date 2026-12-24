@@ -267,7 +267,7 @@ func (m *transferManager) copyRange(ctx context.Context, j *transferJob, src, ds
 		fw, out = f, f
 		defer putFlateWriter(f)
 	}
-	pw := &progressWriter{w: out, j: j, m: m, ctx: ctx}
+	pw := &progressWriter{w: out, moved: func(n int) { j.moved(ctx, m, n) }}
 	k, cerr := io.CopyBuffer(pw, io.LimitReader(in, n), make([]byte, 256<<10))
 	if cerr == nil && fw != nil {
 		cerr = fw.Close()
