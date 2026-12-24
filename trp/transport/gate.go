@@ -23,8 +23,11 @@ const (
 )
 
 const (
-	knownPerID = 2
-	keepPlace  = 4 * time.Second
+	knownPerID  = 2
+	keepPlace   = 4 * time.Second
+	silentFor   = 30 * time.Second
+	silentShare = 4
+	maxSilent   = 4096
 )
 
 const (
@@ -94,13 +97,21 @@ type failState struct {
 	last, tried time.Time
 }
 
-type crowd struct{ n int }
+type crowd struct{ n, silent int }
+
+func (c *crowd) weight() int { return c.n + c.silent/silentShare }
+
+type silence struct {
+	host string
+	at   time.Time
+}
 
 type pool struct {
 	max      int
 	waiting  []*ticket
 	networks map[string]*crowd
 	hosts    map[string]*crowd
+	silent   []silence
 }
 
 func newPool(room int) pool {
@@ -210,6 +221,7 @@ func (g *gate) enter(a net.Addr, tcp bool) *ticket {
 }
 
 func (p *pool) give(t *ticket, network, host string, perHost int, now time.Time) bool {
+	p.forgetSilent(now)
 	netCrowd, hostCrowd := joinCrowd(p.networks, network), joinCrowd(p.hosts, host)
 	if (hostCrowd.n >= perHost || len(p.waiting) >= p.max) && !p.takePlace(netCrowd, hostCrowd, perHost, now) {
 		return false
@@ -248,11 +260,12 @@ func (p *pool) takePlace(netCrowd, hostCrowd *crowd, perHost int, now time.Time)
 }
 
 func (p *pool) payers(netCrowd, hostCrowd *crowd) (first, last *ticket, free bool) {
+	share := func(o *ticket) int { return o.netCrowd.n + o.hostCrowd.silent/silentShare }
 	most := 0
 	for _, o := range p.waiting {
-		most = max(most, o.netCrowd.n)
+		most = max(most, share(o))
 	}
-	from := func(o *ticket) bool { return o.netCrowd.n == most }
+	from := func(o *ticket) bool { return share(o) == most }
 	free = netCrowd.n+1 < most
 	near := !free && netCrowd.n > 0
 	if near {
@@ -261,11 +274,11 @@ func (p *pool) payers(netCrowd, hostCrowd *crowd) (first, last *ticket, free boo
 	largest := 0
 	for _, o := range p.waiting {
 		if from(o) {
-			largest = max(largest, o.hostCrowd.n)
+			largest = max(largest, o.hostCrowd.weight())
 		}
 	}
-	first, last = p.ends(func(o *ticket) bool { return from(o) && o.hostCrowd.n == largest })
-	return first, last, free || near && hostCrowd.n+1 < largest
+	first, last = p.ends(func(o *ticket) bool { return from(o) && o.hostCrowd.weight() == largest })
+	return first, last, free || near && hostCrowd.weight()+1 < largest
 }
 
 func (p *pool) ends(is func(*ticket) bool) (first, last *ticket) {
@@ -298,13 +311,28 @@ func (p *pool) evict(t *ticket) {
 
 func (p *pool) leave(t *ticket, network, host string) {
 	p.waiting = slices.DeleteFunc(p.waiting, func(o *ticket) bool { return o == t })
-	leaveCrowd(p.networks, network)
-	leaveCrowd(p.hosts, host)
+	addTo(p.networks, network, -1, 0)
+	addTo(p.hosts, host, -1, 0)
 }
 
-func leaveCrowd(m map[string]*crowd, key string) {
-	if m[key].n--; m[key].n <= 0 {
+func addTo(m map[string]*crowd, key string, places, silent int) {
+	c := m[key]
+	c.n += places
+	c.silent += silent
+	if c.n <= 0 && c.silent <= 0 {
 		delete(m, key)
+	}
+}
+
+func (p *pool) noteSilent(t *ticket, now time.Time) {
+	addTo(p.hosts, t.host, 0, 1)
+	p.silent = append(p.silent, silence{t.host, now})
+}
+
+func (p *pool) forgetSilent(now time.Time) {
+	for len(p.silent) > 0 && (len(p.silent) > maxSilent || now.Sub(p.silent[0].at) >= silentFor) {
+		addTo(p.hosts, p.silent[0].host, 0, -1)
+		p.silent = p.silent[1:]
 	}
 }
 
@@ -363,6 +391,7 @@ type ticket struct {
 
 	shut       func()
 	known      bool
+	spoofable  bool
 	restricted bool
 	evicted    bool
 	gone       bool
@@ -423,10 +452,14 @@ func (t *ticket) end(admitted bool) {
 		return
 	}
 	t.gone = true
+	now := g.now()
+	if !admitted && !t.known && !t.spoofable {
+		t.in.noteSilent(t, now)
+	}
 	t.in.leave(t, t.network, t.host)
 	if admitted {
 		delete(g.fails, t.failKey)
-		g.store.add(t.key, g.now())
+		g.store.add(t.key, now)
 	}
 }
 

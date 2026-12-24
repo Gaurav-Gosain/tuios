@@ -228,3 +228,29 @@ func TestAnOutdatedPlaceElsewhereIsFree(t *testing.T) {
 		}
 	}
 }
+
+// TestHostsThatRenewKeepNobodyOut: a crowd closed each connection just before
+// its four seconds and opened a new one, so it held every place for as long as
+// it liked.
+func TestHostsThatRenewKeepNobodyOut(t *testing.T) {
+	for name, tc := range map[string]struct {
+		crowd  crowdOfHosts
+		client func(int) string
+	}{
+		"256 hosts beside the client": {
+			crowdOfHosts{256, 256, 1, func(i int) string { return net.IPv4(198, 51, 1, byte(i)).String() }, 3400 * time.Millisecond},
+			func(i int) string { return net.IPv4(198, 51, 250, byte(i+1)).String() },
+		},
+		"128 hosts, each in its own network": {
+			crowdOfHosts{128, 128, 1, func(i int) string { return net.IPv4(byte(20+i), 1, 1, 1).String() }, 3400 * time.Millisecond},
+			func(i int) string { return net.IPv4(198, 51, 250, byte(i+1)).String() },
+		},
+	} {
+		r := newGateRig(tc.crowd.room, nil)
+		step := tc.crowd.attack(r)
+		step(10 * time.Second)
+		if in := clientsIn(r, step, tc.client); in < 45 {
+			t.Errorf("ASSERTION: %s: %d of 50 new clients signed in", name, in)
+		}
+	}
+}

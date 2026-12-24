@@ -167,6 +167,7 @@ func (l *Listener) enterQUIC(ctx context.Context, info *quic.ClientInfo) (contex
 	if t == nil {
 		return nil, errBusy
 	}
+	t.spoofable = !info.AddrVerified
 	t.releaseOnClose(ctx)
 	return context.WithValue(ctx, ticketKey{}, t), nil
 }

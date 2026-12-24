@@ -185,6 +185,8 @@ that prove no key. The server holds places for them:
   those 4 seconds. It gets the newest place of the crowd.
 - When the crowd has nothing to give, the client gets the oldest place that is
   past its 4 seconds.
+- An address that closes connections without a key counts as a larger crowd for
+  the next 30 seconds.
 - Else the server refuses the client before it does any work for it. A refused
   client loses nothing. The tuios client tries again for 20 seconds.
 - After 8 wrong keys, an address must wait before the next one. The wait grows
