@@ -100,6 +100,9 @@ func sigOf(b *appui.Block) uint64 {
 			entry(r)
 		}
 	}
+	for i := range b.Images {
+		entry(&b.Images[i])
+	}
 	return h.Sum64()
 }
 
@@ -138,12 +141,14 @@ func (a *App) block(t *talk, b *appui.Block, x turn) {
 	case appui.BlockPrompt:
 		a.promptBlock(b.Entry)
 	case appui.BlockProse:
+		a.helperUpdates(t, b.Key)
 		a.prose(b.Entry.Text)
 		if b.Entry.Truncated {
 			txt("The rest is in the terminal.", font.Small, tone.Text3).Style(s.PaddingTop(6))
 		}
 	case appui.BlockWork, appui.BlockEdit:
 		a.workBlock(t, b, x)
+		a.toolPictures(t, b.Images, false)
 	case appui.BlockPlan:
 		column(s.Radius(18), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Padding(16, 18), s.Gap(10)).Children(func() {
 			txt("Plan", font.Section, tone.Text2)
@@ -161,13 +166,7 @@ func (a *App) block(t *talk, b *appui.Block, x turn) {
 	case appui.BlockStop:
 		txt("You stopped the agent.", font.Small, tone.Text3).Style(s.TextAlign(s.Center))
 	case appui.BlockImage:
-		row(s.Justify(s.End)).Children(func() {
-			words := "Picture"
-			if im := b.Entry.Image; im != nil && im.Width > 0 {
-				words += ", " + itoa(im.Width) + " by " + itoa(im.Height)
-			}
-			txt(words, font.Line, tone.Text2).Style(s.Padding(10, 16), s.Radius(18), s.Background(tone.Fill2))
-		})
+		a.toolPictures(t, []appui.Entry{b.Entry}, true)
 	}
 }
 

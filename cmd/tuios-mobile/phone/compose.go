@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"slices"
 	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -19,7 +20,7 @@ func (a *App) compose(t *talk) {
 		}
 		return messageRight(r.Harness)
 	})
-	column(s.NoShrink(true), s.PaddingBottom(func() float32 {
+	column(s.Shrink(1), s.MinHeight(0), s.PaddingBottom(func() float32 {
 		if safe.Get().Bottom > 0 {
 			return 8
 		}
@@ -31,6 +32,8 @@ func (a *App) compose(t *talk) {
 		}, func() {
 			a.inColumn(func() {
 				ui.Show(func() bool { return !t.reading.Get() }, func() { a.waitingRows(t) })
+				x := a.attachedAt(r)
+				a.followPictures(r, x)
 				ui.DynamicOn(right.Get, func(right string) {
 					a.lacks(r.Machine, right)
 					ui.Show(func() bool {
@@ -50,7 +53,11 @@ func (a *App) messageBox(t *talk) {
 		a.on()
 		return a.works(r) && a.isUp(r.Machine) && steers(a.rowAt(r).Agent)
 	})
-	ready := func() bool { return strings.TrimSpace(draft.Get()) != "" }
+	x := a.attachedAt(r)
+	some := func() bool { a.on(); return strings.TrimSpace(draft.Get()) != "" || !x.empty() }
+	ready := func() bool {
+		return some() && x.busy == "" && !x.asksVoice && (len(x.pics) == 0 || !a.isUp(r.Machine) || x.checked && x.why == "")
+	}
 	send := func() {
 		if !ui.Untrack(ready) {
 			return
@@ -60,10 +67,15 @@ func (a *App) messageBox(t *talk) {
 		if ag := a.rowAt(r).Agent; ag != nil {
 			to.Harness = ag.Harness
 		}
-		if _, err := a.send(to, message{Text: draft.Peek()}); err != nil {
+		m := message{Text: draft.Peek(), Comments: x.comments, Draft: x.id}
+		for _, p := range x.pics {
+			m.Images = append(m.Images, p.data)
+		}
+		if _, err := a.send(to, m); err != nil {
 			a.say(err.Error(), nil)
 			return
 		}
+		a.change(func() { *x = attached{} })
 		draft.Set("")
 		a.keepDrafts()
 		a.toLatest(t)
@@ -76,7 +88,37 @@ func (a *App) messageBox(t *talk) {
 		return "Message " + a.nameAt(r)
 	}
 	stacked := func() bool { return a.scale() >= hugeText }
-	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.Gap(4), s.MarginTop(8), s.MinHeight(56), s.Padding(4, 4, 4, 20), s.Radius(28), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
+	add := func() {
+		if a.Hooks.Pick != nil {
+			roundIcon("image", "Add pictures", func() { a.addPicturesTo(r) }).Disabled(func() bool { a.on(); return x.busy != "" })
+		}
+	}
+	a.attachedRows(r, x)
+	column(s.NoShrink(true), s.MarginTop(8), s.Radius(28), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Children(func() {
+		ui.Show(func() bool { a.on(); return len(x.pics) > 0 }, func() {
+			column(s.Padding(14, 16, 0, 16)).Children(func() {
+				a.pictureStrip(func() []picture { return x.pics }, func(id int) {
+					a.setAttached(r, slices.DeleteFunc(slices.Clone(x.pics), func(p picture) bool { return p.id == id }), x.comments)
+				})
+			})
+		})
+		a.messageRow(t, x, draft, hint, stacked, add, works, some, ready, send)
+	})
+}
+
+func roundIcon(name, label string, fn func()) ui.Element {
+	return tap(label, fn).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(name, 21, tone.Text2) })
+}
+
+func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint func() string, stacked func() bool, add func(), works *ui.Memo[bool], some, ready func() bool, send func()) {
+	left := func() float32 {
+		if a.Hooks.Pick != nil && !stacked() {
+			return 4
+		}
+		return 20
+	}
+	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.Gap(4), s.MinHeight(56), s.Padding(4), s.PaddingLeft(left)).Children(func() {
+		ui.Show(func() bool { return !stacked() }, add)
 		field := ui.TextAreaBase(draft).Placeholder(hint).Autocorrect(true).Lines(1, 6).OnChange(a.keepDrafts)
 		field.Label(hint).Style(s.Grow(1), s.Basis(func() s.Length {
 			if stacked() {
@@ -103,8 +145,14 @@ func (a *App) messageBox(t *talk) {
 				field.Focus()
 			}
 		})
-		ui.Show(works.Get, func() { a.stopButton(t, ready) })
-		ui.Show(func() bool { return ready() || !works.Get() }, func() {
+		ui.Show(stacked, add)
+		if a.Hooks.Dictate != nil {
+			ui.Show(func() bool { return stacked() || a.wide() || !some() }, func() {
+				roundIcon("mic", "Speak", func() { a.speakTo(t.r) }).Disabled(func() bool { a.on(); return x.busy != "" })
+			})
+		}
+		ui.Show(works.Get, func() { a.stopButton(t, some) })
+		ui.Show(func() bool { return some() || !works.Get() }, func() {
 			on := func() bool { return ready() }
 			tap("Send", send).Disabled(func() bool { return !on() }).DimDisabled(false).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 				if on() {

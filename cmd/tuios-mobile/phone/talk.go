@@ -26,6 +26,7 @@ type talk struct {
 	list  *ui.ListElement[turn, string]
 	marks messageMarks
 	queue talkQueue
+	mail  helperMail
 	// open are the steps and lists that the person opened, by key.
 	open map[string]bool
 	// reading is set while the person reads what came before, and the bars

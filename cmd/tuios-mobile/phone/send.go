@@ -48,6 +48,8 @@ type message struct {
 	// Starts is set for the first message of a new agent. It waits until the
 	// machine lists the agent.
 	Starts bool
+	// Draft is the draft on this device that this message is, or empty.
+	Draft string
 }
 
 // send keeps m on the device and sends it to the agent at r as soon as its
@@ -63,7 +65,12 @@ func (a *App) send(r Route, m message) (id string, err error) {
 	}
 	u := Unsent{ID: "phone-" + rand.Text(), Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness,
 		Text: m.Text, Images: m.Images, Comments: m.Comments, Starts: m.Starts, At: a.now().UnixNano(), State: sendWaits, Mail: r.Harness == ""}
-	if a.out.add(u) != nil {
+	if m.Draft != "" {
+		err = a.out.change(m.Draft, func(old *Unsent) { *old = u })
+	} else {
+		err = a.out.add(u)
+	}
+	if err != nil {
 		return "", errNotSaved
 	}
 	a.redraw()
@@ -139,7 +146,12 @@ func (a *App) sendNow(u Unsent) {
 		tried = true
 		return a.out.change(u.ID, func(u *Unsent) { u.Daemon, u.SentAt = daemon, time.Now().UnixNano() })
 	}
+	release := func() {}
+	if a.Hooks.KeepRunning != nil {
+		release = a.Hooks.KeepRunning("Sending a message")
+	}
 	go func() {
+		defer release()
 		var id string
 		var err error
 		if len(u.Images) > 0 {

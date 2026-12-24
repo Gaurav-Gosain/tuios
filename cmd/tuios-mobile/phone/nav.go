@@ -172,6 +172,12 @@ func (a *App) page(r Route) {
 		a.filePage(r)
 	case routeTransfers:
 		a.transfersPage(r)
+	case routeThread:
+		a.messagesPage(r)
+	case routeCheckpoints:
+		a.checkpointsPage(r)
+	case routeWorkers:
+		a.helpersPage(r)
 	case routeTailscale:
 		a.tailscalePage()
 	case routeSettings:

@@ -35,11 +35,12 @@ func (a *App) sheetAs(open *ui.Signal[bool], label string, title func() string, 
 // button, which must stay over the keyboard. parts makes both each time the
 // sheet opens: the part that stays, and the rest, which scrolls below it.
 func (a *App) sheetOver(open *ui.Signal[bool], label string, title func() string, tall float32, parts func() (stays, rest func())) {
+	inMiddle := func() bool { return a.wide() || a.side.Get() }
 	shown := func(wide bool) *ui.Signal[bool] {
 		on := ui.NewSignal(false)
-		ui.Watch(func() bool { return open.Get() && a.wide() == wide }, func(v, _ bool) { on.Set(v) })
+		ui.Watch(func() bool { return open.Get() && inMiddle() == wide }, func(v, _ bool) { on.Set(v) })
 		ui.Watch(on.Get, func(v, was bool) {
-			if was && !v && a.isWide() == wide {
+			if was && !v && ui.Untrack(inMiddle) == wide {
 				open.Set(false)
 			}
 		})

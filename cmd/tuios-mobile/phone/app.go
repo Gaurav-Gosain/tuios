@@ -126,9 +126,12 @@ type App struct {
 	noteUndo    func() error
 	after       func(time.Duration, func()) func()
 	lay         *ui.Memo[appui.Layout]
-	inbox       *ui.Memo[Inbox]
-	lit         map[string]int
-	term        *terminals
+	// side is set for a phone on its side with large text. Pages have one
+	// column there, and sheets stay in the middle.
+	side  *ui.Memo[bool]
+	inbox *ui.Memo[Inbox]
+	lit   map[string]int
+	term  *terminals
 
 	snap  Snapshot
 	out   *outbox
@@ -137,6 +140,8 @@ type App struct {
 	// talks are the conversations that the app holds, talkUses counts their
 	// use, and savedTalks are those on the device.
 	talks      map[string]*talk
+	attach     map[string]*attached
+	pictures   talkPictures
 	talkUses   uint64
 	savedTalks []savedTalk
 	talksDirty bool
@@ -168,7 +173,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 	}
 	a.asking = newAsking()
 	a.loadUnsent()
-	a.talks = map[string]*talk{}
+	a.talks, a.attach = map[string]*talk{}, map[string]*attached{}
 	a.loadTalks()
 	a.loadDrafts()
 	a.form = newFormOf(h)
@@ -186,9 +191,16 @@ func (a *App) View() {
 	a.after = c.After
 	size := c.Size()
 	a.scale, a.width = textScale(), func() float32 { return size.Get().Width }
+	a.side = ui.NewMemo(func() bool {
+		w := size.Get()
+		return a.scale() >= hugeText && w.Height < sideHeight && w.Width > oneColumn
+	})
 	a.lay = ui.NewMemo(func() appui.Layout {
 		a.on()
 		w := size.Get()
+		if a.side.Get() {
+			w.Width = min(w.Width, oneColumn)
+		}
 		f := a.snap.Fold
 		return appui.LayoutFor(appui.Window{W: w.Width, H: w.Height, Hinge: f.Hinge, Separating: f.Separating, Posture: f.Posture, Keyboard: a.snap.Keyboard, Pointer: a.snap.Pointer})
 	})

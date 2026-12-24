@@ -16,6 +16,10 @@ import (
 const (
 	readingAfter = 48
 	readingUntil = 16
+	// sideHeight is less than the height of a tablet. With large text, such a
+	// window has one column, as wide as oneColumn for the choice of the layout.
+	sideHeight = 500
+	oneColumn  = 480
 )
 
 // inColumn keeps content as wide as the text of a conversation.
@@ -31,8 +35,12 @@ func (a *App) talkPage(r Route) {
 	t := a.talkOf(r)
 	a.followTalk(t)
 	a.followQueue(t)
+	a.followHelpers(t)
 	a.talkHead(t)
-	ui.Show(func() bool { return !t.reading.Get() }, func() { a.planLine(t) })
+	ui.Show(func() bool { return !t.reading.Get() }, func() {
+		a.planLine(t)
+		a.helperLine(t)
+	})
 	a.talkNotes(t)
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { a.talkBody(t) })
 	asks := a.askOver(func() Route { return r }, false)
