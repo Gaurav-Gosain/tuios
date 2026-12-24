@@ -134,8 +134,6 @@ func evilVerbs(ctx context.Context, c transport.Conn, ss *session.ServerSession)
 	}
 }
 
-// wantClean fails for an error with raw text of the server. A reset can arrive
-// before the text, and then the error has no text of the server.
 func wantClean(t *testing.T, what string, err error) {
 	t.Helper()
 	if err == nil {
@@ -174,7 +172,8 @@ func wantClean(t *testing.T, what string, err error) {
 
 // TestNoPathGivesRawTextOfTheServer: a server puts control characters in the
 // text of each frame and each close that has text, over QUIC and over TCP. No
-// error and no log entry of the client has one.
+// error and no log entry of the client has one. A reset can arrive before the
+// text, and then the error has no text of the server.
 func TestNoPathGivesRawTextOfTheServer(t *testing.T) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
