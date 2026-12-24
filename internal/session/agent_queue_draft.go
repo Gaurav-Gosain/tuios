@@ -84,6 +84,18 @@ func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
 	return g
 }
 
+func (p *PTY) noteBoxSeen(hid string) {
+	if hid == "" || p.hasSeenBox(hid) {
+		return
+	}
+	p.boxSeen.Store(&hid)
+}
+
+func (p *PTY) hasSeenBox(hid string) bool {
+	cur := p.boxSeen.Load()
+	return cur != nil && *cur == hid
+}
+
 func (p *PTY) tailShown(lines int) (tail, shown []string) {
 	tail, shown, _ = p.tailShownBelow(lines)
 	return tail, shown

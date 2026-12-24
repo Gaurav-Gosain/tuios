@@ -148,7 +148,11 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 		}
 		return "", p
 	}
-	switch box := d.readMailBox(sess, window, pty, hid); {
+	box := d.readMailBox(sess, window, pty, hid)
+	if use == inputQueued && pty.hasSeenBox(hid) {
+		p.unseen = false
+	}
+	switch {
 	case box.Form:
 		return mailHeldScreen, p
 	case box.Draft && use == inputKeys && pty.ownText.Load() == p.keyAt+1:
@@ -268,12 +272,20 @@ func keyBeforeStart(keyAt int64, pid int) bool {
 func (d *Daemon) readMailBox(sess *Session, window string, pty *PTY, hid string) harness.Box {
 	_, rows := pty.Size()
 	tail, shown, below := pty.tailShownBelow(rows)
-	return d.agentMatcher.registry.ReadMailBox(hid, tail, shown, below, d.activity.prompts(sess.ID, window)...)
+	box := d.agentMatcher.registry.ReadMailBox(hid, tail, shown, below, d.activity.prompts(sess.ID, window)...)
+	if box.Known {
+		pty.noteBoxSeen(hid)
+	}
+	return box
 }
 
 func readBox(pty *PTY, hid string, reg *harness.Registry) harness.Box {
 	tail, shown, below := pty.tailShownBelow(reg.ScreenLines(hid))
-	return reg.ReadBox(hid, tail, shown, below)
+	box := reg.ReadBox(hid, tail, shown, below)
+	if box.Known {
+		pty.noteBoxSeen(hid)
+	}
+	return box
 }
 
 func (d *Daemon) mailHeldLocked(e *queueEntry) bool {

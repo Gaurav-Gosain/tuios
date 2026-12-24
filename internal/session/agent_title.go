@@ -77,6 +77,9 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 	screenLooked := false
 	if look.screen {
 		s.noteAgentWaitsOn(winID, reg.WaitsOn(hid, pty.tailText(reg.ScreenLines(hid))))
+		if reg.HasBoxRule(hid) && !pty.hasSeenBox(hid) {
+			readBox(pty, hid, reg)
+		}
 		screen, screenLooked = screenVerdict(pty, hid, reg)
 		if screenLooked && !screen.ok {
 			s.releaseAgentBlockerOverride(winID)
