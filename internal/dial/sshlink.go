@@ -144,7 +144,7 @@ func NewSSHLink(cfg SSHConfig) (*SSHLink, error) {
 
 // Open opens a stream of the link to the computer's daemon.
 func (t *SSHLink) Open(ctx context.Context, opts daemonclient.OpenOptions) (net.Conn, error) {
-	rw, err := t.mgr.OpenConnectionAs(ctx, linkHostName, federation.StreamOpen{Human: opts.Human, Window: true})
+	rw, err := t.mgr.OpenConnectionAs(ctx, linkHostName, federation.StreamOpen{Human: opts.Human, Bulk: opts.Bulk, Window: !opts.Bulk})
 	if err != nil {
 		return nil, err
 	}

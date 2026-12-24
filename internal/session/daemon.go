@@ -186,6 +186,7 @@ type Daemon struct {
 
 	stash         *stashStore
 	transfers     *transferManager
+	dialFiles     func(ctx context.Context, host string, bulk bool) (*hostFiles, error)
 	linkFiles     linkFileUsage
 	pastes        *pasteStore
 	replyHistory  replyHistory
