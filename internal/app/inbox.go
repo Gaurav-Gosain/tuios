@@ -45,6 +45,8 @@ type InboxState struct {
 	// Gen counts changes, for the rail's render cache.
 	Gen       uint64
 	anySecret bool
+	down      bool
+	downGen   uint64
 	// Filter narrows the overlay to one kind, empty for every kind.
 	Filter string
 	// Select narrows the overlay to the items a selector matches, empty for
@@ -127,6 +129,10 @@ type InboxDownMsg struct {
 	Err         error
 	Unsupported bool
 }
+
+const inboxDownShown = time.Second
+
+type inboxDownDueMsg struct{ gen uint64 }
 
 // InboxAlertDueMsg is the settle window of a set of alerts running out.
 type InboxAlertDueMsg struct {
@@ -461,6 +467,8 @@ func (m *OS) handleInboxWatch(msg inboxWatchMsg) tea.Cmd {
 		if inner.Unsupported {
 			return nil
 		}
+		gen := m.Inbox.downGen
+		cmd = m.tickUntilStop(inboxDownShown, func(time.Time) tea.Msg { return inboxDownDueMsg{gen: gen} })
 	case nil:
 		return nil
 	}
@@ -504,6 +512,8 @@ func (m *OS) applyInboxSnapshot(msg InboxSnapshotMsg) {
 	st.life.Snoozed = append(st.life.Snoozed[:0], snoozed...)
 	session.SortAttention(st.Items)
 	st.Live = true
+	st.down = false
+	st.downGen++
 	st.Unsupported = false
 	m.applyBoardSnapshot(msg)
 	m.inboxChanged()
@@ -554,9 +564,20 @@ func (m *OS) announceResumes(items []session.AttentionItem) {
 
 func (m *OS) applyInboxDown(msg InboxDownMsg) {
 	st := &m.Inbox
+	if st.Live {
+		st.downGen++
+	}
 	st.Live = false
+	st.down = st.down || msg.Unsupported
 	st.Unsupported = msg.Unsupported
 	m.inboxChanged()
+}
+
+func (m *OS) applyInboxDownDue(msg inboxDownDueMsg) {
+	if st := &m.Inbox; !st.Live && st.downGen == msg.gen {
+		st.down = true
+		m.MarkAllDirty()
+	}
 }
 
 func (m *OS) applyInboxEvents(msg InboxEventsMsg) tea.Cmd {

@@ -626,7 +626,7 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		}
 		x += 3
 	}
-	if !st.Live {
+	if !st.Live && st.down && m.UpgradeExec == nil && (m.daemonReconnect == nil || !m.droppedByUpgrade()) {
 		x = c.text(min(x, sx-3-ckWidth(ckSeg{t: "not connected"})), y, sx-3, ckSeg{t: "not connected", fg: pal.Warning}) + 3
 	}
 	right := c.w - 2

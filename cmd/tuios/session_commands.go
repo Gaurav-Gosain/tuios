@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"slices"
@@ -12,12 +13,14 @@ import (
 	"sync"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/localclient"
@@ -291,12 +294,17 @@ func runDaemonSession(sessionName string, createNew bool) error {
 	return runDaemonSessionOn("", sessionName, createNew)
 }
 
-func runDaemonSessionOn(host, sessionName string, createNew bool) error {
+func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Time) error {
 	if err := checkTerminal(); err != nil {
 		return err
 	}
 
 	defer app.SweepKittyTempMedia()
+	var windowState json.RawMessage
+	if took := handover.Taken(); took != nil {
+		windowState = took.App
+	}
+	quiet := handover.Holding()
 
 	local := host == "" && connectedRemote == ""
 	var probe session.NestProbe
@@ -312,7 +320,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 
 	if debugMode {
 		debuglog.Enable()
-		fmt.Println("Debug mode enabled")
+		if !quiet {
+			fmt.Println("Debug mode enabled")
+		}
 	}
 
 	userConfig, settings := loadAndApplyConfig()
@@ -320,7 +330,12 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	keybindRegistry := config.NewKeybindRegistry(userConfig)
 
 	clientLogf("[CLIENT] Detecting terminal capabilities...")
-	hostCaps := app.GetHostCapabilities()
+	hostCaps := app.WindowStateCaps(windowState)
+	if hostCaps != nil && quiet {
+		app.SetClientCapabilities(hostCaps)
+	} else {
+		hostCaps = app.GetHostCapabilities()
+	}
 
 	clientCaps := app.ClientCapabilitiesOf(hostCaps, settings.ImageSymbols)
 	clientLogf("[CLIENT] Capabilities: cell=%dx%d, kitty=%v, sixel=%v, term=%s",
@@ -355,7 +370,14 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 			return explainDialError(err)
 		}
 	} else {
-		wait = startHostWait(host, hostAttachBudget, hostWaitOut, func() { _ = client.Close() })
+		budget, out := hostAttachBudget, hostWaitOut
+		if !hostDeadline.IsZero() {
+			budget, out = time.Until(hostDeadline), io.Discard
+			if budget <= 0 {
+				return os.ErrDeadlineExceeded
+			}
+		}
+		wait = startHostWait(host, budget, out, func() { _ = client.Close() })
 		client.OnHostLinked = func() {
 			wait.step(fmt.Sprintf("Connected to %s. Waiting for tuios on %s to answer...", host, host), "tuios on "+host+" to answer")
 		}
@@ -414,7 +436,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	}
 	clientLogf("[CLIENT] Attached to session, got state")
 	for _, notice := range attachNotices {
-		fmt.Println(notice)
+		if !quiet {
+			fmt.Println(notice)
+		}
 	}
 	attachNotices = nil
 
@@ -435,19 +459,33 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		SessionName:         client.SessionName(),
 		StartInTerminalMode: host == "" && attachTerminalMode,
 		AfterRestart:        local && attachAfterRestart,
-		AfterUpgrade:        afterUpgradeFor(host),
-		AfterCatchUp:        host == "" && attachAfterCatchUp,
-		FollowUpgrades:      local,
-		AttachedHost:        host,
-		HostResumeToken:     takeOuterResumeToken(),
+		AfterUpgrade:        attachAfterUpgrade,
+		AfterCatchUp:        attachAfterCatchUp,
+		FollowUpgrades:      connectedRemote == "",
+		WindowState:         windowState,
+		WindowCommand: func(e *app.UpgradeExec) (args, env []string) {
+			return upgradeAttachArgs(e), clientExecEnv()
+		},
+		AttachedHost:    host,
+		HostResumeToken: takeOuterResumeToken(),
 	}, state)
 
 	runReturned, finish := armSignalQuit(c.Program)
+	handover.OnQuit(func() { c.Program.Send(tea.QuitMsg{}) })
 
 	restoreTabs := withoutHardTabs()
 	finalModel, err := c.Run()
 	runReturned()
 	restoreTabs()
+	if swap := c.OS.EndSwap(); swap != nil {
+		c.OS.Cleanup()
+		_ = client.Close()
+		finish()
+		stopCPUProfile()
+		app.SweepKittyTempMedia()
+		swap.Finish(clientExecEnv())
+		return nil
+	}
 	c.Close()
 
 	reason := app.ExitNormal

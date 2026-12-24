@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
+	"github.com/Gaurav-Gosain/tuios/internal/ttymode"
 	"github.com/charmbracelet/colorprofile"
 )
 
@@ -24,6 +25,9 @@ func (m *OS) UseScreen(out io.Writer, environ []string, profile colorprofile.Pro
 type HostInput interface {
 	Pause()
 	Resume()
+	Pasting() bool
+	Rest() []byte
+	Drained(mode int) bool
 	Source() *os.File
 }
 
@@ -37,9 +41,36 @@ func (m *OS) releaseScreen() {
 	}
 }
 
+const clearKittyPlacements = "\x1b_Ga=d,d=A,q=2\x1b\\"
+
+func (m *OS) lendScreen() (mode ttymode.Mode, clear []byte, ok bool) {
+	if m.screen == nil || m.PostRenderWriter == nil {
+		return "", nil, false
+	}
+	if mode, ok = m.screen.Lend(); !ok {
+		return "", nil, false
+	}
+	m.PostRenderWriter.Mute(true)
+	if m.hostCaps().KittyGraphics {
+		clear = []byte(clearKittyPlacements)
+	}
+	return mode, clear, true
+}
+
+func (m *OS) takeLentScreen() {
+	if m.screen == nil || m.PostRenderWriter == nil {
+		return
+	}
+	m.PostRenderWriter.Mute(false)
+	m.screen.TakeBack()
+	m.MarkAllDirty()
+	m.renderSkipped = false
+}
+
 // CloseScreen puts the client's terminal back once its program has ended.
 func (m *OS) CloseScreen() {
 	if m.screen != nil {
+		m.takeLentScreen()
 		m.screen.Close()
 	}
 }
@@ -96,7 +127,7 @@ func (m *OS) execProcess(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
 
 func (m *OS) takeScreenBack() {
 	if m.hostInput != nil {
-		m.hostInput.Resume()
+		m.resumeInput()
 	}
 	if m.screen == nil {
 		return

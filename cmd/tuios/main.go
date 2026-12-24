@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/fang"
+	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 	"github.com/Gaurav-Gosain/tuios/internal/procsetup"
@@ -54,6 +55,7 @@ func main() {
 		os.Exit(runDaemonAppLauncher())
 	}
 	applyBuildIdentity()
+	handover.Take(session.HandoverVersion)
 	procsetup.Setup(procsetup.Options{Reaper: procsetup.Reaper(), Releases: updateReleases{}})
 
 	if err := serverscope.ApplyEnv(); err != nil {

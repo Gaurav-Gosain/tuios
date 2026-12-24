@@ -445,6 +445,10 @@ func (m *OS) Init() tea.Cmd {
 		cmds = append(cmds, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 	}
 
+	if cmd := m.takenTick(); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+
 	cmds = append(cmds, m.listenForTML())
 
 	if m.pluginCellsIn != nil {
@@ -874,6 +878,9 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if hc := m.hostProgramStatusAfter(); hc != nil {
 		cmd = tea.Batch(cmd, hc)
 	}
+	if dc := m.dropTick(); dc != nil {
+		cmd = tea.Batch(cmd, dc)
+	}
 	if hc := m.hostResumeAfter(); hc != nil {
 		cmd = tea.Batch(cmd, hc)
 	}
@@ -993,6 +1000,9 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if check := m.upgradeOfferCmd(); check != nil {
 		agents = tea.Batch(agents, check)
 	}
+	if taken := m.stepTaken(); taken != nil {
+		agents = tea.Batch(agents, taken)
+	}
 	tick := m.tickWakeCmd()
 	if sync == nil && replan == nil && gitSync == nil && secondFiles == nil && secondGit == nil && dockSync == nil && railSync == nil && loading == nil && motion == nil && agents == nil && tick == nil {
 		return model, cmd
@@ -1022,6 +1032,10 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				return m, c
 			}
 		}
+	}
+
+	if m.dropsInput(msg) {
+		return m, nil
 	}
 
 	if _, isTick := msg.(TickerMsg); !isTick {
@@ -2377,6 +2391,10 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case foreignListingRefreshedMsg:
 		return m, m.threadRetryOnState()
 
+	case inboxDownDueMsg:
+		m.applyInboxDownDue(msg)
+		return m, nil
+
 	case InboxAlertDueMsg:
 		m.applyInboxAlertDue(msg)
 		return m, nil
@@ -2670,6 +2688,22 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case upgradeProbeMsg, upgradeCheckMsg, upgradeRunMsg:
 		return m, m.handleUpgradeMsg(msg)
+
+	case followFoundMsg, followTickMsg, swapMsg, catchUpMsg, inputHoldMsg:
+		return m, m.handleFollowMsg(msg)
+
+	case tea.ModeReportMsg:
+		if msg.Mode != nil {
+			return m, m.noteInputDrained(msg.Mode.Mode())
+		}
+		return m, nil
+
+	case takenTickMsg:
+		return m, m.takenTick()
+
+	case dropTickMsg:
+		m.handleDropTick()
+		return m, nil
 
 	case hostReconnectTickMsg:
 		return m, m.handleHostReconnectTick(msg)

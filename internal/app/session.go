@@ -1355,10 +1355,7 @@ func (m *OS) wireDaemonPTY(window *terminal.Window, subscribe func()) {
 	ptyID := window.PTYID
 
 	window.DaemonWriteFunc = func(data []byte) error {
-		if m.daemonWaiting.Load() {
-			return nil
-		}
-		return m.DaemonClient.WritePTY(ptyID, data)
+		return m.writeToPane(ptyID, data)
 	}
 	window.FramePastes = m.DaemonClient.HasFeature(session.FeaturePasteFrames)
 	window.DaemonResizeFunc = func(width, height int) error {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/dockengine"
 	"github.com/Gaurav-Gosain/tuios/internal/fileops"
+	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
 
 	tea "charm.land/bubbletea/v2"
@@ -226,7 +227,6 @@ type OS struct {
 	DaemonExitChan     chan tea.Msg
 	daemonReconnect    *daemonReconnect
 	daemonReconnectGen int
-	daemonWaiting      atomic.Bool
 	restart            daemonRestart
 	upgradeOffer       upgradeOffer
 	// RestartExec is set with ExitRestarted: what the entry point runs to
@@ -243,6 +243,21 @@ type OS struct {
 	caughtUp         bool
 	upgradeAnnounced bool
 	followUpgrades   bool
+	follow           *pendingFollow
+	followGen        int
+	followTried      string
+	startedAt        time.Time
+	inputHeld        bool
+	inputDrained     bool
+	inputHoldGen     int
+	heldFor          *inputTarget
+	unsent           unsentInput
+	dropped          *droppedInput
+	swap             *handover.Swap
+	windowCommand    func(*UpgradeExec) (args, env []string)
+	notDrawn         bool
+	taken            *takenWindow
+	tookOver         bool
 	calm             calmState
 	restartLater     bool
 	afterRestart     bool

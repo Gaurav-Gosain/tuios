@@ -3,6 +3,8 @@ package main
 import (
 	"slices"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/app"
 )
 
 func TestFastPathCarriesFlagsAfterCommandRelease(t *testing.T) {
@@ -30,7 +32,7 @@ func TestFastPathCarriesFlagsAfterCommandRelease(t *testing.T) {
 			t.Errorf("%q carried %v, want %v", name, got, want)
 		}
 		_ = restartAttachArgs("work")
-		if got := upgradeAttachArgs("work", "next", false); !slices.Equal(got, append(want, "attach", "--after-upgrade=next", "--", "work")) {
+		if got := upgradeAttachArgs(&app.UpgradeExec{Session: "work", Version: "next"}); !slices.Equal(got, append(want, "attach", "--after-upgrade=next", "--", "work")) {
 			t.Errorf("%q upgrade arguments changed to %v", name, got)
 		}
 	}

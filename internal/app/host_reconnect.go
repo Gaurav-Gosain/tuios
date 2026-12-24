@@ -15,7 +15,9 @@ import (
 
 const (
 	hostReconnectFirstDelay = time.Second
+	hostUpgradeDelay        = 150 * time.Millisecond
 	hostReconnectMaxDelay   = 15 * time.Second
+	hostReconnectQuick      = 15 * time.Second
 	hostReconnectBudget     = 3 * time.Minute
 	hostDropNoticeGrace     = 5 * time.Second
 )
@@ -62,6 +64,7 @@ func (m *OS) beginHostReconnect(cause error) tea.Cmd {
 		m.hostReconnectDeferred = true
 		return nil
 	}
+	m.unsent.hold(m.DaemonClient, false)
 	m.hostReconnectGen++
 	m.hostReconnect = &hostReconnect{
 		gen:         m.hostReconnectGen,
@@ -73,9 +76,12 @@ func (m *OS) beginHostReconnect(cause error) tea.Cmd {
 	}
 	m.LogWarn("The link to %s dropped: %v. Connecting again.", m.hostReconnect.host, cause)
 	m.MarkAllDirty()
+	return tea.Batch(m.hostReconnectWait(), m.hostDropNoticeTick(), m.holdInputForHost())
+}
+
+func (m *OS) hostDropNoticeTick() tea.Cmd {
 	gen := m.hostReconnectGen
-	notice := m.tickUntilStop(hostDropNoticeGrace, func(time.Time) tea.Msg { return hostDropNoticeMsg{gen: gen} })
-	return tea.Batch(m.hostReconnectWait(), notice)
+	return m.tickUntilStop(hostDropNoticeGrace, func(time.Time) tea.Msg { return hostDropNoticeMsg{gen: gen} })
 }
 
 func (m *OS) handleHostDropNotice(msg hostDropNoticeMsg) tea.Cmd {
@@ -97,6 +103,12 @@ func (m *OS) hostReconnectWait() tea.Cmd {
 	}
 	gen := r.gen
 	delay := hostReconnectDelay(r.attempt)
+	if time.Since(r.since) < hostReconnectQuick {
+		delay = hostReconnectFirstDelay
+	}
+	if m.inputHeld && m.follow != nil {
+		delay = hostUpgradeDelay
+	}
 	return m.tickUntilStop(delay, func(time.Time) tea.Msg { return hostReconnectTickMsg{gen: gen} })
 }
 
@@ -115,6 +127,9 @@ func (m *OS) handleHostReconnectTick(msg hostReconnectTickMsg) tea.Cmd {
 	r := m.hostReconnect
 	if r == nil || r.gen != msg.gen {
 		return nil
+	}
+	if m.swap != nil {
+		return m.hostReconnectWait()
 	}
 	if time.Since(r.since) > reconnectBudget() {
 		return m.giveUpOnHost(r.reason)
@@ -177,7 +192,7 @@ func (m *OS) handleHostReconnectResult(msg hostReconnectResultMsg) tea.Cmd {
 	if time.Since(r.since) > reconnectBudget() {
 		return m.giveUpOnHost(r.reason)
 	}
-	return m.hostReconnectWait()
+	return tea.Batch(m.hostReconnectWait(), m.findLocalUpgradeCmd())
 }
 
 func (m *OS) resumeOnHost(client *session.TUIClient, state *session.SessionState) tea.Cmd {
@@ -212,13 +227,15 @@ func (m *OS) resumeOnHost(client *session.TUIClient, state *session.SessionState
 	} else {
 		m.rebuildForSessionOn(state, m.Width, m.Height)
 	}
+	m.sendUnsent()
+	m.releaseHeldInput()
 	m.SyncDockContext()
 	m.MarkAllDirty()
 	m.LogInfo("The link to %s is back after %s", host, took)
 	if noticed {
 		m.ShowNotification(fmt.Sprintf("The link to %s is back.", host), "success", m.Settings.NotificationDuration)
 	}
-	return m.CockpitSideFetch()
+	return tea.Batch(m.CockpitSideFetch(), m.findLocalUpgradeCmd())
 }
 
 func (m *OS) samePaneSet(state *session.SessionState) bool {
@@ -255,6 +272,7 @@ func (m *OS) samePaneSet(state *session.SessionState) bool {
 func (m *OS) giveUpOnHost(reason string) tea.Cmd {
 	r := m.hostReconnect
 	m.hostReconnect = nil
+	defer m.releaseHeldInput()
 	if r == nil {
 		return nil
 	}
@@ -270,8 +288,9 @@ func (m *OS) giveUpOnHost(reason string) tea.Cmd {
 		m.ExitReason = ExitHostLost
 		return m.QuitCmd()
 	}
+	m.dropInput()
 	m.ShowNotification(reason, "warning", m.Settings.NotificationWarningDuration*2)
-	return nil
+	return m.findLocalUpgradeCmd()
 }
 
 func hostReconnectFinal(err error) bool {
@@ -317,9 +336,12 @@ func hostReconnectReason(host string, err error) string {
 
 func (m *OS) hostLinkNote() string {
 	r := m.hostReconnect
+	if m.inputHeld && (r != nil || m.daemonReconnect != nil) {
+		return ""
+	}
 	if r == nil {
 		if m.daemonReconnect != nil {
-			return " " + daemonWaitNote + " "
+			return " " + m.daemonWaitText() + " "
 		}
 		return m.hostOpenNote()
 	}

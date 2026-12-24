@@ -237,9 +237,9 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 	layers = append(layers, m.renderCaptureMode()...)
 
-	if m.daemonReconnect != nil && m.Settings.DockbarPosition == "hidden" {
+	if m.daemonReconnect != nil && !m.inputHeld && m.Settings.DockbarPosition == "hidden" {
 		pal := theme.UI()
-		box := overlay.Style(pal.Surface).Foreground(pal.Fg).Render("  " + daemonWaitNote + "  ")
+		box := overlay.Style(pal.Surface).Foreground(pal.Fg).Render("  " + m.daemonWaitText() + "  ")
 		layers = append(layers, m.centeredBoxLayer(box, config.ZIndexOverlayBase, "daemon-wait"))
 	}
 

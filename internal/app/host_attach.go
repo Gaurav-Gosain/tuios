@@ -244,6 +244,7 @@ func (m *OS) adoptClient(client *session.TUIClient, state *session.SessionState,
 	m.refreshAttachedHosts()
 	m.SessionName = client.SessionName()
 	m.rebuildForSessionOn(state, savedWidth, savedHeight)
+	m.sendUnsent()
 	m.SyncDockContext()
 	m.resetAgentMail()
 	m.QueueClientEvent(ClientEvent{Type: "agent-mail-load"})

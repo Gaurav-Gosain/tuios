@@ -22,6 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
+	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/hostinput"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
@@ -47,6 +48,13 @@ func (*stdio) out() io.Writer { return os.Stdout }
 
 func (*stdio) attach(m *app.OS, prw *app.PostRenderWriter) ([]app.ProgramOption, []tea.ProgramOption, func(*tea.Program), func()) {
 	none := func(*tea.Program) {}
+	drawn := false
+	defer func() {
+		if !drawn {
+			handover.Ready()
+			m.WindowDrawn()
+		}
+	}()
 	if runtime.GOOS == "windows" || !m.Settings.CellFramesFor(false) ||
 		!term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		return nil, nil, none, func() {}
@@ -56,11 +64,21 @@ func (*stdio) attach(m *app.OS, prw *app.PostRenderWriter) ([]app.ProgramOption,
 		return nil, nil, none, func() {}
 	}
 	env := os.Environ()
-	m.UseScreen(prw, env, colorprofile.Detect(os.Stdout, env), termio.Output{Raw: true, Console: os.Stdin})
+	drawn = true
+	var given *termio.Handed
+	var typed []byte
+	if st := handover.Taken(); st != nil && handover.Holding() {
+		typed = st.Keys
+		given = &termio.Handed{Mode: st.Mode, Clear: st.Clear, Drawn: func() {
+			handover.Ready()
+			m.WindowDrawn()
+		}}
+	}
+	m.UseScreen(prw, env, colorprofile.Detect(os.Stdout, env), termio.Output{Raw: true, Console: os.Stdin, Handed: given})
 	var topts []tea.ProgramOption
-	in, err := hostinput.New(os.Stdin, hostinput.DefaultLimits)
+	in, err := hostinput.NewPaused(os.Stdin, typed, hostinput.DefaultLimits)
 	if err == nil {
-		m.UseHostInput(in)
+		m.StartWindowInput(in)
 		topts = append(topts, tea.WithInput(in.File()))
 	}
 	stop := func() {}
@@ -202,6 +220,7 @@ func New(t Terminal, opts app.OSOptions, state *session.SessionState) *Client {
 	if opts.DaemonClient != nil {
 		m.WireDaemonClient(opts.DaemonClient)
 		m.RestoreAttachedSession(state)
+		m.TakeWindowState(opts.WindowState)
 	}
 
 	popts, topts, started, ended := t.attach(m, prw)
