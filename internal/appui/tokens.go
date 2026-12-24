@@ -6,11 +6,10 @@ import (
 	colorful "github.com/lucasb-eyer/go-colorful"
 )
 
-// Tokens are the colours of the app chrome. Dark and Light are design v2's
-// neutral sets, which tuios-mobile draws. Dusk and DuskLight are design
-// v3's, which guios draws, turned to a theme's hue by DuskFor. The state
-// colours do not change with the theme, and the terminal palette is the
-// theme's.
+// Tokens are the colours of the app chrome. Dark and Light, or Grey and
+// GreyLight, are what tuios-mobile draws. Dusk and DuskLight are design v3's,
+// which guios draws, turned to a theme's hue by DuskFor. The state colours do
+// not change with the theme, and the terminal palette is the theme's.
 type Tokens struct {
 	Dark bool
 
@@ -30,25 +29,64 @@ func white(pct float64) color.NRGBA { return color.NRGBA{0xff, 0xff, 0xff, alpha
 func black(pct float64) color.NRGBA { return color.NRGBA{0, 0, 0, alpha(pct)} }
 func alpha(pct float64) uint8       { return uint8(pct*255/100 + 0.5) }
 
-// Dark is the dark set.
+// Dark is the dark set of the phone app. It has the hue of Dusk: the ground,
+// a page on it, and a card on the page are a step lighter each. A main button
+// has the accent.
 var Dark = Tokens{
 	Dark:   true,
-	Ground: rgb(0x0c0c0e), Pane: rgb(0x121214), Raised: rgb(0x1a1a1d), Sheet: rgb(0x161618), Well: white(4.5),
-	Text: rgb(0xededef), Text2: rgb(0xb4b4bb), Text3: rgb(0x909097),
-	Line: white(7), Line2: white(12), Fill: white(6), Fill2: white(10), Sel: white(7.5),
-	PrimBg: rgb(0xf2f2f3), PrimFg: rgb(0x0c0c0e), Accent: rgb(0x5b8cff),
-	Need: rgb(0xf0a33a), Work: rgb(0x6aa6ff), Err: rgb(0xff6b61), Ok: rgb(0x4cc38a),
+	Ground: rgb(0x11101a), Pane: rgb(0x191925), Raised: rgb(0x242433), Sheet: rgb(0x191925), Well: black(28),
+	Text: rgb(0xeeeef2), Text2: rgb(0xb8b8c5), Text3: rgb(0x9c9dab),
+	Line: white(7), Line2: white(12), Fill: white(7), Fill2: white(12), Sel: white(9),
+	PrimBg: rgb(0xb8a1f5), PrimFg: rgb(0x171227), Accent: rgb(0xb8a1f5), AccentInk: rgb(0x171227),
+	Need: rgb(0xf5ab71), Work: rgb(0xb8a1f5), Err: rgb(0xf78a91), Ok: rgb(0x78d694),
 	Scrim: black(55),
 }
 
-// Light is the light set. Its selected row is white with a small shadow.
+// Light is the light set of the phone app. Its selected row is white with a
+// small shadow.
 var Light = Tokens{
-	Ground: rgb(0xf7f7f8), Pane: rgb(0xffffff), Raised: rgb(0xffffff), Sheet: rgb(0xffffff), Well: black(3.5),
-	Text: rgb(0x111113), Text2: rgb(0x505159), Text3: rgb(0x68696f),
-	Line: black(7.5), Line2: black(12), Fill: black(5), Fill2: black(8), Sel: rgb(0xffffff),
-	PrimBg: rgb(0x111113), PrimFg: rgb(0xffffff), Accent: rgb(0x2f6bff),
-	Need: rgb(0xb45f06), Work: rgb(0x2563eb), Err: rgb(0xbf2e24), Ok: rgb(0x107442),
+	Ground: rgb(0xeeeef4), Pane: rgb(0xffffff), Raised: rgb(0xffffff), Sheet: rgb(0xffffff), Well: black(4),
+	Text: rgb(0x191924), Text2: rgb(0x50505c), Text3: rgb(0x5f5f6b),
+	Line: black(7.5), Line2: black(12), Fill: black(5.5), Fill2: black(9), Sel: rgb(0xffffff),
+	PrimBg: rgb(0x795bce), PrimFg: rgb(0xffffff), Accent: rgb(0x795bce), AccentInk: rgb(0xffffff),
+	Need: rgb(0xa04d12), Work: rgb(0x795bce), Err: rgb(0xb82a36), Ok: rgb(0x226a3d),
 	Scrim: color.NRGBA{20, 20, 24, alpha(28)},
+}
+
+// Grey and GreyLight are Dark and Light without a hue, with a blue accent. A
+// person picks them in the settings of the phone app.
+var (
+	Grey      = greyOf(Dark)
+	GreyLight = greyOf(Light)
+)
+
+func greyOf(t Tokens) Tokens {
+	if t.Dark {
+		t.Ground, t.Pane, t.Raised, t.Sheet = rgb(0x0b0b0d), rgb(0x151518), rgb(0x212125), rgb(0x151518)
+		t.Text, t.Text2, t.Text3 = rgb(0xededef), rgb(0xb4b4bb), rgb(0x98989f)
+		t.Accent, t.AccentInk = rgb(0x7aa5ff), rgb(0x0b1430)
+		t.Need, t.Err, t.Ok = rgb(0xf0a33a), rgb(0xff8178), rgb(0x4cc38a)
+	} else {
+		t.Ground = rgb(0xefeff1)
+		t.Text, t.Text2, t.Text3 = rgb(0x111113), rgb(0x505159), rgb(0x5f6067)
+		t.Accent, t.AccentInk = rgb(0x2f63e6), rgb(0xffffff)
+		t.Need, t.Err, t.Ok = rgb(0x985005), rgb(0xb42a20), rgb(0x0f6a3c)
+	}
+	t.PrimBg, t.PrimFg, t.Work = t.Accent, t.AccentInk, t.Accent
+	return t
+}
+
+// PhoneTokens is the set of the phone app that a person picked.
+func PhoneTokens(grey, dark bool) Tokens {
+	switch {
+	case grey && dark:
+		return Grey
+	case grey:
+		return GreyLight
+	case dark:
+		return Dark
+	}
+	return Light
 }
 
 // Dusk is design v3's dark set: four surfaces a step apart (base, pane,
@@ -133,8 +171,8 @@ type TypeScale struct {
 // key hints and the desktop no screen title.
 var (
 	PhoneType = TypeScale{
-		Title: Font{30, 36, 600}, Decision: Font{28, 34, 600}, RowName: Font{17, 22, 500}, RowLine: Font{15, 20, 400},
-		Meta: Font{13, 18, 400}, Section: Font{13, 18, 500}, Button: Font{17, 22, 500},
+		Title: Font{34, 40, 600}, Decision: Font{30, 37, 600}, RowName: Font{17, 22, 600}, RowLine: Font{15, 21, 400},
+		Meta: Font{14, 19, 400}, Section: Font{14, 20, 600}, Button: Font{17, 22, 600},
 		Command: Font{14, 21, 400}, Terminal: Font{13, 18, 400},
 	}
 	DesktopType = TypeScale{
@@ -155,7 +193,7 @@ const (
 	SidebarTile    = 20
 	StageGap       = 8
 	RailWidth      = 76
-	ListWidth      = 332
+	ListWidth      = 384
 	MediumList     = 320
 	PopoverWidth   = 360
 	PopoverRow     = 40

@@ -187,7 +187,11 @@ func New(b Backend, h Hooks, set Settings) *App {
 // View builds the window's content, once.
 func (a *App) View() {
 	c := ui.Current()
-	c.SetThemes(themeOf(false), themeOf(true))
+	c.SetThemes(themeOf(a.Settings().Grey, false), themeOf(a.Settings().Grey, true))
+	ui.Watch(func() bool {
+		a.on()
+		return a.Settings().Grey
+	}, func(grey, _ bool) { c.SetThemes(themeOf(grey, false), themeOf(grey, true)) })
 	c.SetMenuPresentation(ui.PopoverMenus)
 	post := c.Post
 	a.post.Store(&post)

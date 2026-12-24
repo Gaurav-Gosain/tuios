@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"image/color"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -49,6 +50,7 @@ type paneView struct {
 	ps               paneState
 	faces            faces
 	dark, dressed    bool
+	pane             s.Color
 	compose          string
 	touched          time.Time
 	wasChosen        bool
@@ -190,9 +192,11 @@ func (v *paneView) typing(on bool) {
 
 func (v *paneView) draw(pt *ui.Painter, rect ui.Rect) {
 	t, ps := v.p.Term(), &v.ps
-	if dark := pt.Theme().Dark; !v.dressed || dark != v.dark {
-		v.dark, v.dressed = dark, true
-		t.SetPalette(TermPalette(dark))
+	if dark, pane := pt.Theme().Dark, pt.Theme().Resolve(tone.Pane); !v.dressed || dark != v.dark || pane != v.pane {
+		v.dark, v.pane, v.dressed = dark, pane, true
+		p := TermPalette(dark)
+		p.Bg = color.NRGBA{R: pane.R, G: pane.G, B: pane.B, A: 255}
+		t.SetPalette(p)
 	}
 	ps.live(t)
 	v.tick(pt, rect)

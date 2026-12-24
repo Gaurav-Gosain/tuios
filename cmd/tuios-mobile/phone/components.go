@@ -18,7 +18,10 @@ const margin = appui.PhoneMargin
 
 var (
 	columnStyle = s.Of(s.Direction(s.Vertical), s.Align(s.Stretch))
-	cardStyle   = s.Of(columnStyle, s.Background(tone.Raised), s.Radius(20), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Overflow(s.Clip))
+	// raisedStyle lifts a card, a bar or a menu off what is under it. Depth is a
+	// lighter color and a soft shadow, never a line around it.
+	raisedStyle = s.Of(s.Background(tone.Raised), s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: tone.Shadow}, s.BoxShadow{Y: 2, Blur: 6, Color: tone.Shadow.Alpha(0.5)}, s.BoxShadow{Y: 1, Color: tone.Edge, Inset: true}))
+	cardStyle   = s.Of(columnStyle, raisedStyle, s.Radius(appui.CardRadius), s.Overflow(s.Clip))
 	pressStyle  = s.Pressed(s.Background(tone.Fill2))
 	dimStyle    = s.Disabled(s.Opacity(0.45))
 )
@@ -35,10 +38,11 @@ func tap[V ui.StringValue](label V, fn func()) ui.Element {
 	return ui.ButtonBase().Style(s.MinWidth(touch), s.MinHeight(touch), s.NoShrink(true), pressStyle, dimStyle).Label(label).OnClick(fn)
 }
 
-// iconButton is a round button with an icon alone.
+// iconButton is a button with an icon alone. It has no face until a touch, so
+// that it does not draw the eye.
 func iconButton(name, label string, fn func()) ui.Element {
-	return tap(label, fn).Style(s.Size(s.Px(48)), s.Radius(24), s.Background(tone.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		Icon(name, 21, tone.Text2)
+	return tap(label, fn).Style(s.Size(s.Px(48)), s.Radius(controlRadius), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		Icon(name, 22, tone.Text2)
 	})
 }
 
@@ -55,7 +59,7 @@ const (
 func (k look) colors() (bg, fg s.Color) {
 	switch k {
 	case lookPlain:
-		return tone.Fill2, tone.Text
+		return tone.Fill, tone.Text
 	case lookDanger:
 		return tone.Fill, tone.Err
 	case lookQuiet:
@@ -64,11 +68,14 @@ func (k look) colors() (bg, fg s.Color) {
 	return tone.PrimBg, tone.PrimFg
 }
 
-// button is a button with a label, 48 pt high. A long label takes a second
+// controlRadius is the corner of a button.
+const controlRadius = 17
+
+// button is a button with a label, 52 pt high. A long label takes a second
 // line.
 func button[V ui.StringValue](label V, k look, fn func()) ui.Element {
 	bg, fg := k.colors()
-	return tap(label, fn).Style(s.MinHeight(48), s.Radius(24), s.Padding(12, 20), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Pressed(s.Opacity(0.8), s.Background(bg))).Children(func() {
+	return tap(label, fn).Style(s.MinHeight(52), s.Radius(controlRadius), s.Padding(12, 20), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Pressed(s.Opacity(0.8), s.Background(bg))).Children(func() {
 		txt(label, font.Button, fg).Style(s.TextAlign(s.Center))
 	})
 }

@@ -125,19 +125,22 @@ func homeLine(b Inbox) string {
 	return strings.Join(parts, ", ")
 }
 
+// homeTile is the size of the sign of an agent in a list.
+const homeTile = 40
+
 func (a *App) homeRow(e entry) {
 	open := func() bool {
 		r, ok := a.top()
 		return a.wide() && (ok && a.path(r) == a.path(e.to) || !ok && a.first.Get() == e.key)
 	}
 	face := tap(strings.Join(strings.Fields(e.name+", "+e.where+", "+e.asks+" "+e.words), " "), func() { a.Open(e.to, a.isWide()) }).
-		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(12), s.Padding(11, 12), s.Radius(16), s.Background(func() s.Color {
+		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(14), s.Padding(12, 12), s.Radius(20), s.Dynamic(func() s.Attr {
 			if open() {
-				return tone.Sel
+				return raisedStyle
 			}
-			return s.Transparent
+			return s.Of(s.Background(s.Transparent))
 		})).AccessSelected(open).Children(func() {
-		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, appui.PhoneTile, e.lamp, tone.Ground) })
+		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, homeTile, e.lamp, tone.Ground) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			row(s.Gap(8)).Children(func() {
 				line(e.name, font.Name, tone.Text)

@@ -328,7 +328,7 @@ func noFace(why string) {
 }
 
 func codeTheme() *editor.Theme {
-	light, dark := editor.DefaultTheme(themeOf(false)), editor.DefaultTheme(themeOf(true))
+	light, dark := editor.DefaultTheme(themeOf(false, false)), editor.DefaultTheme(themeOf(false, true))
 	mix := func(l, d s.Color) s.Color { return s.LightDark(l, d) }
 	t := *light
 	t.Background, t.Text = tone.Ground, tone.Text

@@ -62,6 +62,14 @@ func (a *App) showsTabs() bool {
 	return !a.wide() && !(over && (r.full() || r.Kind == routeItem)) && ui.Current().SafeArea().Get().Bottom < keyboardRoom
 }
 
+// pageGap and pageRadius are the space around the page beside a list and its
+// corners. The page is a sheet of its own on the ground, so no line parts it
+// from the list.
+const (
+	pageGap    = 10
+	pageRadius = 30
+)
+
 // region is a main screen with its pages. On a tablet Home keeps its list
 // beside the page.
 func (a *App) region(t Tab) {
@@ -77,12 +85,21 @@ func (a *App) region(t Tab) {
 			}
 		})
 	}
+	low := lowWindow()
 	ui.Row().Style(s.Grow(1), s.Basis(0), s.Align(s.Stretch)).Children(func() {
 		ui.Show(split, func() {
 			column(s.NoShrink(true), s.Width(func() s.Length { return s.Px(a.listWidth()) })).Children(first)
-			ui.Box().Style(s.Width(1), s.NoShrink(true), s.Background(tone.Line))
 		})
-		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Dynamic(func() s.Attr {
+			if split() {
+				gap := float32(pageGap)
+				if low() {
+					gap = 3
+				}
+				return s.Of(s.Margin(gap, gap, gap, 0), s.Radius(pageRadius), s.Overflow(s.Clip), raisedStyle, s.Background(tone.Pane), s.PaddingTop(gap))
+			}
+			return s.Of()
+		})).Children(func() {
 			rt.View(func(p *ui.Route) {
 				if r, ok := a.routeAt(p.Path()); ok {
 					p.Title(r.Title)
@@ -94,6 +111,14 @@ func (a *App) region(t Tab) {
 			})
 		})
 	})
+}
+
+// pageTone is the color under a page: the ground, or the sheet beside a list.
+func (a *App) pageTone() s.Color {
+	if a.isWide() {
+		return tone.Pane
+	}
+	return tone.Ground
 }
 
 // listWidth is the width of the list beside a page: up to the fold when the
@@ -111,9 +136,9 @@ func (a *App) tabBar() {
 	fade := s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Padding(24, margin, 0, margin))
 	row(fade, s.Gap(10), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180, End: 0.3}),
 		s.PaddingBottom(func() float32 { return barEdge(safe.Get().Bottom) })).Children(func() {
-		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(60), s.Align(s.Stretch), s.Padding(4), s.Radius(30), s.Background(tone.Raised), s.BorderWidth(1), s.BorderColor(tone.Line2)).Role(ui.RoleTabList).Children(func() {
+		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(60), s.Align(s.Stretch), s.Padding(4), s.Radius(24), raisedStyle).Role(ui.RoleTabList).Children(func() {
 			for t := range tabCount {
-				a.tabButton(t).Style(s.Grow(1), s.Basis(0), s.Radius(26), s.Background(func() s.Color {
+				a.tabButton(t).Style(s.Grow(1), s.Basis(0), s.Radius(20), s.Background(func() s.Color {
 					if a.tab.Get() == t {
 						return tone.Fill2
 					}
@@ -122,9 +147,9 @@ func (a *App) tabBar() {
 			}
 		})
 		ui.Show(a.canStart, func() {
-			tap("New", func() { a.newOpen.Set(true) }).Style(s.Direction(s.Horizontal), s.MinHeight(60), s.PaddingX(20), s.Gap(8), s.Radius(30), s.Align(s.Center), s.Background(tone.PrimBg), s.Pressed(s.Background(tone.PrimBg), s.Opacity(0.8))).Children(func() {
-				Icon("plus", 19, tone.PrimFg)
-				ui.Show(func() bool { return a.scale() < largeText }, func() { txt("New", font.Button, tone.PrimFg) })
+			tap("New", func() { a.newOpen.Set(true) }).Style(s.Direction(s.Horizontal), s.MinHeight(60), s.PaddingX(20), s.Gap(8), s.Radius(24), s.Align(s.Center), raisedStyle, s.Pressed(s.Background(tone.Raised), s.Opacity(0.8))).Children(func() {
+				Icon("plus", 20, tone.Text)
+				ui.Show(func() bool { return a.scale() < largeText }, func() { txt("New", font.Button, tone.Text) })
 			})
 		})
 	})
@@ -157,8 +182,8 @@ func (a *App) rail() {
 	column(s.Width(railWidth), s.NoShrink(true), s.PaddingTop(20), s.Gap(4), s.Align(s.Center)).Children(func() {
 		ui.Show(a.canStart, func() {
 			tap("New", func() { a.newOpen.Set(true) }).Style(s.Direction(s.Vertical), s.Gap(6), s.Width(72), s.Align(s.Center), s.Radius(20), s.Padding(4, 0, 6, 0)).Children(func() {
-				ui.Box().Style(s.Size(s.Px(52)), s.Radius(26), s.Background(tone.PrimBg), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					Icon("plus", 22, tone.PrimFg)
+				ui.Box().Style(s.Size(s.Px(54)), s.Radius(19), raisedStyle, s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					Icon("plus", 24, tone.Text)
 				})
 				txt("New", font.Tab, tone.Text)
 			})

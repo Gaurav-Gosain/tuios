@@ -336,7 +336,9 @@ type Settings struct {
 	HomeAsked bool `json:",omitempty"`
 
 	Appearance Appearance
-	KeyBar     KeyBarMode
+	// Grey picks the set of colours without a hue.
+	Grey   bool `json:"grey,omitempty"`
+	KeyBar KeyBarMode
 	// FitPanes gives each pane on the screen the size of its room there,
 	// while the person uses this device.
 	FitPanes      bool

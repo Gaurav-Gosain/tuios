@@ -37,6 +37,13 @@ func (a *App) settings() {
 				})
 				hairline(18)
 				choose("Appearance", "", setting(a, func(x Settings) int { return int(x.Appearance) }, func(x *Settings, v int) { x.Appearance = Appearance(v) }), "System", "Dark", "Light")
+				hairline(18)
+				choose("Colors", "", setting(a, func(x Settings) int {
+					if x.Grey {
+						return 1
+					}
+					return 0
+				}, func(x *Settings, v int) { x.Grey = v == 1 }), "tuios", "Grey")
 			})
 			section("Terminal", "")
 			card(func() {

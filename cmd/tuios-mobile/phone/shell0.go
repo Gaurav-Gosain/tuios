@@ -289,8 +289,8 @@ func (a *App) Style() *Style {
 	case AppearanceLight:
 		dark = false
 	}
-	if a.st == nil || a.st.Dark != dark {
-		a.st = NewStyle(dark)
+	if a.st == nil || a.st.Dark != dark || a.st.Grey != a.Set.Grey {
+		a.st = NewStyle(a.Set.Grey, dark)
 	}
 	return a.st
 }

@@ -20,6 +20,7 @@ const (
 // colours, and the phone type scale.
 type Style struct {
 	Dark bool
+	Grey bool
 	T    appui.Tokens
 
 	Ground, Pane, Raised, Sheet, Well ui.Color
@@ -31,14 +32,11 @@ type Style struct {
 	Type appui.TypeScale
 }
 
-// NewStyle is the style of the dark or the light tokens.
-func NewStyle(dark bool) *Style {
-	t := appui.Light
-	if dark {
-		t = appui.Dark
-	}
+// NewStyle is the style of the set of colours that a person picked.
+func NewStyle(grey, dark bool) *Style {
+	t := appui.PhoneTokens(grey, dark)
 	return &Style{
-		Dark: dark, T: t,
+		Dark: dark, Grey: grey, T: t,
 		Ground: col(t.Ground), Pane: col(t.Pane), Raised: col(t.Raised), Sheet: col(t.Sheet), Well: col(t.Well),
 		Text: col(t.Text), Text2: col(t.Text2), Text3: col(t.Text3),
 		Line: col(t.Line), Line2: col(t.Line2), Fill: col(t.Fill), Fill2: col(t.Fill2), Sel: col(t.Sel),

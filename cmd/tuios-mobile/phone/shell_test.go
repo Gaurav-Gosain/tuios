@@ -483,7 +483,7 @@ func TestSearchFindsActionsByOtherWords(t *testing.T) {
 
 // TestSmallTextIsReadable holds each grey to 4.5 to 1 on each ground.
 func TestSmallTextIsReadable(t *testing.T) {
-	for name, k := range map[string]appui.Tokens{"dark": appui.Dark, "light": appui.Light} {
+	for name, k := range map[string]appui.Tokens{"dark": appui.Dark, "light": appui.Light, "grey": appui.Grey, "grey light": appui.GreyLight} {
 		for _, ground := range []color.Color{k.Ground, k.Raised, k.Sheet, k.Pane} {
 			for word, text := range map[string]color.Color{"Text2": k.Text2, "Text3": k.Text3, "Err": k.Err, "Ok": k.Ok} {
 				under := over(k.Fill, ground)
