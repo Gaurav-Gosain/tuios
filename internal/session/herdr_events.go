@@ -382,6 +382,7 @@ func herdrWanted(subs []herdrSubscription, e herdrEvent) bool {
 }
 
 func (d *Daemon) herdrSubscribe(cs *connState) (*eventSub, *herdrError) {
+	a := d.admission("subscribe")
 	if _, _, verr := d.admitVerb(cs, "subscribe", nil); verr != nil {
 		return nil, herdrFromVerb(verr, "forbidden")
 	}
@@ -389,6 +390,7 @@ func (d *Daemon) herdrSubscribe(cs *connState) (*eventSub, *herdrError) {
 	if err != nil {
 		return nil, herdrErr("internal_error", err.Error())
 	}
+	sub.access = d.streamAccess(cs, a)
 	return sub, nil
 }
 
@@ -414,6 +416,15 @@ func (d *Daemon) serveHerdrEvents(cs *connState, id string, params json.RawMessa
 		_, _ = io.Copy(io.Discard, cs.conn)
 		close(gone)
 	}()
+	ended := func() bool {
+		verr := sub.access.lost()
+		if verr == nil {
+			return false
+		}
+		herr := herdrFromVerb(verr, "forbidden")
+		writeHerdr(cs.conn, id, nil, herr.code, herr.msg)
+		return true
+	}
 	for {
 		select {
 		case <-gone:
@@ -422,7 +433,14 @@ func (d *Daemon) serveHerdrEvents(cs *connState, id string, params json.RawMessa
 			return
 		case <-sub.stop:
 			return
+		case <-sub.access.changes():
+			if ended() {
+				return
+			}
 		case ev := <-sub.ch:
+			if ended() {
+				return
+			}
 			if sub.dropped.Load() > 0 {
 				writeHerdr(cs.conn, id, nil, "events_lost", "the stream fell behind and events were lost. Read the state again and subscribe again")
 				return

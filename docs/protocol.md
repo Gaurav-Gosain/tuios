@@ -9335,6 +9335,20 @@ after an overflow can resume from the last `seq` it read and get the dropped
 events back from the ring, as long as they were not `output` events and have
 not been evicted.
 
+### When the access of a subscriber changes
+
+The daemon checks an open stream again when a grant, a link policy or the reach
+of a connection changes. Events that the caller may not see any more stop, and
+the other events go on. When the caller may not subscribe at all any more, the
+daemon writes one last line and closes the connection:
+
+```json
+{"type": "subscription-ended", "reason": "access_changed", "body": "The access changed, and this event stream ended. subscribe is refused: ...", "boot_id": "9f2c41d07a3e8b65"}
+```
+
+`body` says what is missing. The line has no `seq`, and `types` does not
+take its name. A program outside every pane on this machine is not affected.
+
 ### unsubscribe
 
 Close this connection's event stream. Params: none.

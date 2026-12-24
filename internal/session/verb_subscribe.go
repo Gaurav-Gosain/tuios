@@ -201,6 +201,9 @@ func (d *Daemon) streamEvents(cs *connState, sub *eventSub) {
 	}()
 
 	for _, ev := range sub.preface {
+		if d.endStream(cs, sub) {
+			return
+		}
 		if !d.eventInScope(cs, ev) {
 			continue
 		}
@@ -219,7 +222,14 @@ func (d *Daemon) streamEvents(cs *connState, sub *eventSub) {
 			return
 		case <-sub.stop:
 			return
+		case <-sub.access.changes():
+			if d.endStream(cs, sub) {
+				return
+			}
 		case ev := <-sub.ch:
+			if d.endStream(cs, sub) {
+				return
+			}
 			if !d.eventInScope(cs, ev) {
 				continue
 			}

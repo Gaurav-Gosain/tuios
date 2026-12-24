@@ -242,8 +242,12 @@ func runSubscribe(opts subscribeOptions, out io.Writer) error {
 			return errfmt.Errorf("failed to read the event stream: %w", err)
 		}
 		var ev subscribeEvent
-		if text || len(states) > 0 {
-			_ = jsonx.Unmarshal(line, &ev)
+		_ = jsonx.Unmarshal(line, &ev)
+		if ev.Type == session.EventSubscriptionEnded {
+			if !text {
+				_, _ = fmt.Fprintln(out, jsonSafe(string(line)))
+			}
+			return errors.New(plainLine(ev.Body))
 		}
 		keep := len(states) == 0 || ev.Type != session.EventAgentState || states[ev.State]
 		if text {

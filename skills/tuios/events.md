@@ -160,6 +160,10 @@ events are never replayed.
 
 A live upgrade (`tuios daemon upgrade`) drops every stream but keeps the `boot_id`, the numbering and the replay, so resume the same way and expect no gap.
 
+A line with `"type":"subscription-ended"` is the last one: your access changed
+and you may not subscribe any more. `body` says what is missing. Do not
+resubscribe in a loop. Ask the person for the access.
+
 To follow a list without missing a change, list first, then subscribe from the
 listing's `seq` and `boot_id` (`list-attention --json` carries both).
 

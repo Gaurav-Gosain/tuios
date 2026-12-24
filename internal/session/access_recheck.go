@@ -81,6 +81,7 @@ func (d *Daemon) answerVerb(cs *connState, a admission, entry verbEntry, params 
 		d.dropReply(cs)
 		return nil, taken
 	}
+	d.holdStream(cs, a)
 	return result, verr
 }
 
@@ -105,6 +106,9 @@ func (d *Daemon) heldTarget(cs *connState, entry verbEntry, params json.RawMessa
 	}
 	state := sess.GetState()
 	if p.Window == "" {
+		if entry.stream != nil {
+			return ""
+		}
 		id, _ := focusedWindowID(state)
 		return id
 	}
