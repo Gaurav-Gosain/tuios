@@ -422,7 +422,7 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 		case frame.FamilyLink, frame.FamilyLinkBulk:
 			go cs.serveLink(lc, open, st)
 		default:
-			refuse(st, session.CodeNotAllowed, "the server does not take a stream of family "+frame.Family(open.Family).String()+" from a client")
+			refuse(st, session.CodeNotAllowed, trplink.ReasonFamily+frame.Family(open.Family).String()+" from a client")
 		}
 	}
 }
@@ -569,7 +569,7 @@ func (cs *clientSession) end() {
 		rc.Fail(errLinkGone)
 	}
 	for _, a := range attaches {
-		a.close(errors.New("the server ended the session"))
+		a.close(errors.New(trplink.ReasonSessionEnd))
 	}
 	cs.verbs.close()
 	cs.q.removePool(cs.verbs)

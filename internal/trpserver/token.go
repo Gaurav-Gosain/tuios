@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 	"github.com/Gaurav-Gosain/tuios/internal/trptoken"
 )
 
@@ -79,10 +80,10 @@ func (ts *tokenScope) streamRefusal(fam frame.Family) string {
 	case frame.FamilyForward:
 		need = trptoken.StreamForward
 	default:
-		return "an agent token cannot open a stream of family " + fam.String()
+		return trplink.ReasonTokenFamily + fam.String()
 	}
 	if !slices.Contains(ts.streams, need) {
-		return "the agent token does not allow the stream " + need
+		return trplink.ReasonTokenStream + need
 	}
 	return ""
 }
@@ -98,10 +99,10 @@ func (ts *tokenScope) portRefusal(port uint16) string {
 	case slices.Contains(ts.grants, config.PaneGrantAdmin):
 		return ""
 	}
-	return "the agent token does not allow a forward to port " + strconv.Itoa(int(port))
+	return trplink.ReasonTokenPort + strconv.Itoa(int(port))
 }
 
-var errRestrict = errors.New("the daemon did not take the grants of the agent token, so the server refused the request")
+var errRestrict = errors.New(trplink.ReasonTokenGrants + ", so the server refused the request")
 
 func (ts *tokenScope) restrict(d *daemonConn) error {
 	if ts == nil {

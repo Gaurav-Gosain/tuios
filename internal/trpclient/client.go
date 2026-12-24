@@ -263,6 +263,9 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 		if errors.As(err, &tre) {
 			return errfmt.Errorf("the server at %s refused the agent token: %s. It may have expired or been revoked: ask for a new one (tuios server token create on the server)", c.opts.Addr, tre.Reason)
 		}
+		if pe := closeReason(err); pe != nil {
+			return pe
+		}
 		if errors.Is(err, session.ErrRefused) {
 			return errfmt.Errorf("the server at %s did not take any of your SSH keys. Add your public key to ~/.ssh/authorized_keys on the server: %w", c.opts.Addr, err)
 		}
@@ -340,6 +343,11 @@ func (c *Client) supervise() {
 		if moved {
 			continue
 		}
+		if pe := lostReason(conn, why); pe != nil {
+			_ = conn.CloseWithError(session.CodeOK, "")
+			c.fail(pe)
+			return
+		}
 		if c.opts.Once || c.opts.LinkResume && !c.linkResume() {
 			_ = conn.CloseWithError(session.CodeOK, "")
 			if why == nil {
@@ -364,7 +372,7 @@ func (c *Client) supervise() {
 			if err == nil {
 				break
 			}
-			if errors.Is(err, transport.ErrPinMismatch) || errors.Is(err, session.ErrRefused) || errors.Is(err, ErrSessionLost) {
+			if _, refused := errors.AsType[*trplink.PeerError](err); refused || errors.Is(err, transport.ErrPinMismatch) || errors.Is(err, session.ErrRefused) || errors.Is(err, ErrSessionLost) {
 				c.fail(err)
 				return
 			}
@@ -702,6 +710,9 @@ func (c *Client) lostOrClosed() error {
 	defer c.mu.Unlock()
 	if errors.Is(c.err, ErrClosed) {
 		return ErrClosed
+	}
+	if pe, ok := errors.AsType[*trplink.PeerError](c.err); ok {
+		return pe
 	}
 	return ErrLost
 }

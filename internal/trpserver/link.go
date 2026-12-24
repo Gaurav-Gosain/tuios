@@ -163,7 +163,7 @@ func (cs *clientSession) linkRefusal(fam frame.Family) string {
 	if !cs.linkOnly || fam == frame.FamilyLink || fam == frame.FamilyLinkBulk {
 		return ""
 	}
-	return "this key may open host link streams only"
+	return trplink.ReasonLinkOnly
 }
 
 func (cs *clientSession) serveLink(lc *linkConn, open session.StreamOpen, st transport.Stream) {

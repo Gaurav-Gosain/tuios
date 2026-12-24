@@ -120,7 +120,7 @@ func sendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 	r := frame.NewReader(st)
 	offer := msg.TransferOffer{Transfer: id, Name: filepath.Base(path), Size: uint64(res.Size), Mode: uint32(info.Mode().Perm()), MtimeUnixMS: info.ModTime().UnixMilli(), Key: key, Path: target}
 	if err := w.WriteFrame(frame.TypeTransferOffer, offer.AppendProto(nil)); err != nil {
-		return res, &LinkError{err}
+		return res, stopReason(st, r, err)
 	}
 	var accept msg.TransferAccept
 	if err := next(r, frame.TypeTransferAccept, &accept); err != nil {
@@ -193,8 +193,12 @@ const reasonWait = 5 * time.Second
 func stopReason(st transport.Stream, r *frame.Reader, werr error) error {
 	_ = st.SetReadDeadline(time.Now().Add(reasonWait))
 	var end msg.TransferEnd
-	if err := next(r, frame.TypeTransferEnd, &end); err == nil && !end.Ok && end.Error != "" {
+	err := next(r, frame.TypeTransferEnd, &end)
+	if err == nil && !end.Ok && end.Error != "" {
 		return &TransferError{Msg: end.Error}
+	}
+	if te, ok := errors.AsType[*TransferError](err); ok {
+		return te
 	}
 	return &LinkError{werr}
 }

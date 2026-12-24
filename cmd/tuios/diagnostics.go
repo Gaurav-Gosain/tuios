@@ -223,7 +223,7 @@ func explainDialError(err error) error {
 	if errors.Is(err, daemonsock.ErrBusy) {
 		return daemonsock.ErrBusy
 	}
-	if mismatch, ok := errors.AsType[*session.ProtocolMismatchError](err); ok {
+	if mismatch, ok := errors.AsType[*session.ProtocolMismatchError](err); ok && connectedRemote == "" {
 		return mismatch
 	}
 
@@ -234,6 +234,10 @@ func explainDialError(err error) error {
 			Fix:   "close some clients or commands, then run this command again.",
 			Err:   err,
 		}
+	}
+
+	if connectedRemote != "" {
+		return explainRemoteDialError(connectedRemote, err)
 	}
 
 	d := session.DiagnoseDaemon()

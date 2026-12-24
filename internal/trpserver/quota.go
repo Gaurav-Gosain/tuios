@@ -51,11 +51,11 @@ func (l Limits) withDefaults() Limits {
 }
 
 var (
-	errTooManySessions = errors.New("this key holds too many sessions on the server. Close a tuios connect of this key, then try again")
-	errTooManyVerbs    = errors.New("this key runs too many verbs at the same time. Wait for a reply, then send the verb again")
-	errTooManyConns    = errors.New("this key holds too many connections to the daemon. Close an attach or an events stream, then try again")
-	errTooManyAttaches = errors.New("this key holds too many attaches. Close one, then try again")
-	errSessionGone     = errors.New("the server ended the session while the client resumed it. Connect again for a new session")
+	errTooManySessions = errors.New(trplink.ReasonSessions + ". Close a tuios connect of this key, then try again")
+	errTooManyVerbs    = errors.New(trplink.ReasonVerbs + ". Wait for a reply, then send the verb again")
+	errTooManyConns    = errors.New(trplink.ReasonConns + ". Close an attach or an events stream, then try again")
+	errTooManyAttaches = errors.New(trplink.ReasonAttaches + ". Close one, then try again")
+	errSessionGone     = errors.New(trplink.ReasonSessionGone + ". Connect again for a new session")
 )
 
 type quota struct {

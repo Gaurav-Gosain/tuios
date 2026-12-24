@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
 // MaxResult is the largest verb result that fits in one VerbResult frame.
@@ -60,7 +61,7 @@ func (q *quota) dial(socketPath string) (*daemonConn, error) {
 func dialDaemon(socketPath string) (*daemonConn, error) {
 	conn, err := daemonsock.Dial(socketPath)
 	if err != nil {
-		return nil, errfmt.Errorf("cannot reach the tuios daemon: %w", err)
+		return nil, errfmt.Errorf(trplink.ReasonDaemonDown+": %w", err)
 	}
 	return &daemonConn{conn: conn, br: bufio.NewReaderSize(conn, 64<<10)}, nil
 }
@@ -204,7 +205,7 @@ func (cs *clientSession) verb(lc *linkConn, v *msg.Verb) {
 	var res *msg.VerbResult
 	switch {
 	case cs.linkOnly:
-		res = &msg.VerbResult{Error: "this key may open host link streams only, so the server does not run verbs for it"}
+		res = &msg.VerbResult{Error: trplink.ReasonLinkOnly + ", so the server does not run verbs for it"}
 	case v.Name == "subscribe":
 		res = cs.subscribe(lc, v)
 	case v.Name == GetVerb && cs.token.streamRefusal(frame.FamilyTransfer) != "":

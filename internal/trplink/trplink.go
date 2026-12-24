@@ -358,7 +358,12 @@ func SplitPaneKey(key string) (id uint64, pane string, ok bool) {
 // PeerError is the reason the peer gave when it ended the attach.
 type PeerError struct{ Message string }
 
-func (e *PeerError) Error() string { return e.Message }
+func (e *PeerError) Error() string {
+	if s := CleanReason(e.Message); s != "" {
+		return s
+	}
+	return ReasonAttachEnd
+}
 
 func readAttach(r *frame.Reader) (*msg.Attach, error) {
 	for {

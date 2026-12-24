@@ -80,7 +80,7 @@ func (c *Client) attach(link []byte) (net.Conn, error) {
 		return nil, err
 	}
 	b.join(conn, false)
-	return local, nil
+	return &attachConn{Conn: local, b: b}, nil
 }
 
 type jump struct{ at, to uint64 }
@@ -234,7 +234,7 @@ func (b *bridge) runAttach(conn transport.Conn) {
 func (b *bridge) lost(conn transport.Conn, err error) {
 	ended := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, transport.ErrStreamReset)
 	if ended && conn.Context().Err() == nil {
-		b.end(errors.New("the server ended the attach"))
+		b.end(&trplink.PeerError{Message: trplink.ReasonAttachEnd})
 	}
 }
 

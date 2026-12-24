@@ -81,7 +81,7 @@ func (cs *clientSession) attachFor(lc *linkConn, id uint64, link []byte) (*attac
 
 const minPaneRing = 64 << 10
 
-var errAttachMemory = errors.New("the attaches of this key use all the memory the server allows. Close an attach, then attach again")
+var errAttachMemory = errors.New(trplink.ReasonMemory + ". Close an attach, then attach again")
 
 func (cs *clientSession) serveAttach(lc *linkConn, open session.StreamOpen, st transport.Stream) {
 	a, err := cs.attachFor(lc, open.Transfer, open.Link)
@@ -231,7 +231,7 @@ func (a *attachment) readDaemon() {
 	for {
 		m, err := tuiosession.ReadMessage(a.daemon.br)
 		if err != nil {
-			a.close(errors.New("the daemon ended the attach"))
+			a.close(errors.New(trplink.ReasonDaemonEnd))
 			return
 		}
 		if m.Type == tuiosession.MsgPTYOutput {
