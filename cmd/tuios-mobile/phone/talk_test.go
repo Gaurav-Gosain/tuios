@@ -621,3 +621,15 @@ func TestWorkShowsAsSteps(t *testing.T) {
 		t.Error("the app says that a command runs, but it cannot know")
 	}
 }
+
+// TestNoticeLeavesTheNewestMessage: a notice in a conversation does not cover
+// the message that the person just sent, or the message box.
+func TestNoticeLeavesTheNewestMessage(t *testing.T) {
+	r := openTalk(t, 1, 393, 852)
+	r.a.Toast("Saved.")
+	r.settle()
+	at, ok := r.Find("Saved.")
+	if !ok || at.Y > 200 {
+		t.Fatalf("the notice is at %v", at)
+	}
+}

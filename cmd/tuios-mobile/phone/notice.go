@@ -86,11 +86,25 @@ func (a *App) runUndo(n int) {
 	}()
 }
 
+// notices shows the notice at the bottom, over the tabs, or in a conversation
+// under the title, because the newest message and the message box are below.
 func (a *App) notices() {
 	safe := ui.Current().SafeArea()
+	talks := func() bool {
+		top, ok := a.top()
+		return ok && top.Kind == routeTalk
+	}
 	ui.Show(func() bool { return a.note.Get().text != "" }, func() {
 		ui.Overlay(func() {
-			row(rises(), s.Position(s.Absolute), s.Left(0), s.Right(0), s.Justify(s.Center), s.PaddingX(margin), s.Bottom(func() s.Length {
+			row(rises(), s.Position(s.Absolute), s.Left(0), s.Right(0), s.Justify(s.Center), s.PaddingX(margin), s.Top(func() s.Length {
+				if talks() {
+					return s.Px(safe.Get().Top + 72)
+				}
+				return s.Auto
+			}), s.Bottom(func() s.Length {
+				if talks() {
+					return s.Auto
+				}
 				room := safe.Get().Bottom + 20 + a.foot.Get()
 				if a.showsTabs() {
 					room += barRoom - 12
