@@ -45,16 +45,23 @@ func CaptureHistory(t vt.Terminal, lines int) *History {
 		}
 	}
 	r.screen = make([]uv.Line, h)
+	rows, _ := t.(interface{ CopyMainRow(int, uv.Line) })
 	tails, _ := t.(interface{ MainRowTail(int) uv.Line })
 	for y := range h {
 		row := make(uv.Line, w)
-		for x := range w {
-			if c := at(x, y); c != nil {
-				row[x] = *c
-				vt.BlankSixelCell(&row[x])
-			} else {
-				row[x] = uv.Cell{Content: " ", Width: 1}
+		if rows != nil {
+			rows.CopyMainRow(y, row)
+		} else {
+			for x := range w {
+				if c := at(x, y); c != nil {
+					row[x] = *c
+				} else {
+					row[x] = uv.EmptyCell
+				}
 			}
+		}
+		for x := range row {
+			vt.BlankSixelCell(&row[x])
 		}
 		if tails != nil {
 			for _, c := range tails.MainRowTail(y) {

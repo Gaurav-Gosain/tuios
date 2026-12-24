@@ -449,6 +449,19 @@ func (e *Emulator) RowCells(y int) uv.Line {
 	return e.scr.buf.rowCells(y)
 }
 
+// CopyMainRow decodes a main screen row into a full-width destination.
+// A history save needs its own copy and must not populate the grid's read cache.
+func (e *Emulator) CopyMainRow(y int, dst uv.Line) {
+	g := e.scrs[0].buf
+	if g.rows[y].live {
+		g.decodeInto(dst, g.rows[y].cells)
+		return
+	}
+	for x := range dst {
+		dst[x] = uv.EmptyCell
+	}
+}
+
 // MainCellAt reads a cell from the normal screen whether or not the alternate
 // one is active. It is what the guest is not looking at while a full-screen
 // program is running, and what quitting that program reveals.
