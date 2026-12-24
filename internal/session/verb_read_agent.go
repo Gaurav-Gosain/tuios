@@ -38,6 +38,9 @@ type ReadAgentResult struct {
 	// Later is the newest turn after the answer when it ended without one.
 	Later *ReadAgentTurn `json:"later_turn,omitempty"`
 	Note  string         `json:"note,omitempty"`
+	// Prompt says what became of the prompt that answer_to names. Turns then
+	// has the turn that it went into, when that turn ended.
+	Prompt *ReadAgentPrompt `json:"prompt,omitempty"`
 	// Turns are finished turns, oldest first.
 	Turns     []ReadAgentTurn `json:"turns"`
 	Untrusted bool            `json:"untrusted"`
@@ -75,6 +78,8 @@ type ReadAgentTurn struct {
 	SaidAt int64  `json:"said_at,omitempty"`
 
 	keys []string
+	asks []transcriptview.Ask
+	path string
 }
 
 type conversationFile struct {
@@ -123,7 +128,7 @@ func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTu
 			}
 			out[i] = ReadAgentTurn{
 				Key: questionKey(id, q.Key), Harness: c.harness, Conversation: id, Question: q.Text, AskedAt: q.AskedAt, EndedAt: q.EndedAt,
-				End: q.End, Detail: printableLine(oneline.Clip(q.Detail)), Answer: q.Answer, CutChars: q.CutFront, keys: keys,
+				End: q.End, Detail: printableLine(oneline.Clip(q.Detail)), Answer: q.Answer, CutChars: q.CutFront, keys: keys, asks: q.Asks, path: c.path,
 				Started: q.Started, Unsure: q.Unsure, Continued: q.Continued,
 			}
 			if q.End != transcriptview.EndAnswered {
@@ -166,7 +171,7 @@ func (d *Daemon) noteProtocolTurn(window string, r *agentproto.TurnRecord) {
 		Key: printableClaim(r.Key, 64), Harness: d.protocolHarness(window), Conversation: printableClaim(r.Conversation, 128),
 		Question: attentionText(r.Question, 4*activityTextMax), AskedAt: now, Detail: printableLine(oneline.Clip(r.Detail)),
 	}
-	t.keys = []string{t.Key}
+	t.keys, t.asks = []string{t.Key}, []transcriptview.Ask{{Text: t.Question, At: now}}
 	if r.Stop != "" {
 		answer, cut := oneline.KeepEnd(strings.TrimSpace(transcriptText(r.Answer)), transcriptview.LongTextMax)
 		t.EndedAt, t.Answer, t.CutChars = now, strings.Clone(answer), max(r.CutFront, 0)+cut
@@ -200,7 +205,7 @@ func (p *protocolTurns) add(window string, t ReadAgentTurn) {
 		if turns[i].End != "" || t.End == "" {
 			return
 		}
-		t.AskedAt = turns[i].AskedAt
+		t.AskedAt, t.asks = turns[i].AskedAt, turns[i].asks
 		turns[i] = t
 	} else {
 		if t.End == "" {
@@ -248,6 +253,10 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		Window  string `json:"window"`
 		List    int    `json:"list"`
 		Turn    string `json:"turn"`
+
+		AnswerTo string `json:"answer_to"`
+		Wait     string `json:"wait"`
+		Timeout  int    `json:"timeout"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -257,6 +266,16 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		return nil, invalidParam("list", "list is 1 to "+strconv.Itoa(readAgentMaxList)+" finished turns")
 	case p.List > 0 && p.Turn != "":
 		return nil, invalidParam("turn", "give list or turn, not both")
+	case p.AnswerTo != "" && (p.List > 0 || p.Turn != ""):
+		return nil, invalidParam("answer_to", "give answer_to without list and turn")
+	case p.AnswerTo == "" && (p.Wait != "" || p.Timeout != 0):
+		return nil, invalidParam("wait", "wait and timeout go with answer_to")
+	case p.Wait != "" && p.Wait != waitForAnswer && p.Wait != waitForTaken:
+		return nil, invalidParam("wait", "wait is answer or taken", waitForAnswer, waitForTaken)
+	case p.Timeout < 0:
+		return nil, invalidParam("timeout", "timeout is milliseconds and cannot be negative")
+	case p.AnswerTo != "":
+		return d.readAnswer(cs, p.Session, p.Window, p.AnswerTo, p.Wait, p.Timeout)
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
 	if verr != nil {

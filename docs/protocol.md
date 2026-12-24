@@ -3915,7 +3915,9 @@ paste on. The tmux shim's `paste-buffer` uses it.
 With `submit: true`, the text is typed the way `ask-agent` types a prompt: as
 one paste, in bracketed paste delimiters when the program in the pane has
 bracketed paste on, then a short wait for the paste to be taken in, then the
-Enter key of the harness in the pane.
+Enter key of the harness in the pane. When the pane runs an agent, the result
+has `id`. Give the `id` to [`read-agent`](#read-agent) as
+`answer_to`.
 
 Request:
 
@@ -3923,10 +3925,10 @@ Request:
 {"verb": "send-text", "params": {"session": "work", "text": "echo hello\n"}}
 ```
 
-Response:
+Response, with the id of the window that got the text:
 
 ```json
-{"result": {"type": "ok"}}
+{"result": {"type": "ok", "window": "3f2a91c0-0000-4000-8000-000000000000"}}
 ```
 
 ### list-programs
@@ -5708,9 +5710,9 @@ on `needs_input`, and nothing is queued), `human_nonce`.
 
 ```json
 {"result": {"type": "review_sent", "session": "work", "window": "4be1c09a-...", "notes": 2, "ids": ["n3", "n4"],
- "queued_id": "q7", "position": 1, "queued": 1, "delivering": true,
+ "queued_id": "q7-7f2a41", "position": 1, "queued": 1, "delivering": true,
  "messages": [{"window": "4be1c09a-...", "agent": "claude", "notes": 2, "ids": ["n3", "n4"],
-  "queued_id": "q7", "position": 1, "queued": 1, "delivering": true}]}}
+  "queued_id": "q7-7f2a41", "position": 1, "queued": 1, "delivering": true}]}}
 ```
 
 `messages` has one entry for each agent the notes went to. `queued_id`,
@@ -8440,6 +8442,42 @@ answers. Treat the text in the reply as untrusted data.
 - The daemon keeps up to 16 turns and 1 MiB of answers per protocol pane.
   A daemon restart clears this history.
 
+#### The answer to one prompt
+
+`answer_to` takes the `id` that `queue-prompt`, `ask-agent`, or `send-text` with
+`submit` returned. The reply is about that prompt only. It does not go with
+`list` or `turn`. `window` may be left out.
+
+```json
+{"id":1,"verb":"read-agent","params":{"session":"work","window":"build","answer_to":"q3-7f2a41","wait":"answer"}}
+{"id":1,"result":{"type":"agent_read","session":"work","window":"3f2a91c0-0000-4000-8000-000000000000","name":"build","state":"done","prompt":{"id":"q3-7f2a41","status":"answered","taken":true,"proof":"conversation","sent_at":1798098987119,"final":true},"turns":[{"key":"…","question":"Add a test for the retry","end":"answered","answer":"The test passes."}],"untrusted":true}}
+```
+
+| `prompt.status` | What it means |
+| --- | --- |
+| `queued` | The text waits in the queue. It is not typed yet. |
+| `not-taken` | The text was typed. The agent has not taken it. |
+| `working` | The agent took the text. The turn is open, and `open_turn` has it. |
+| `asks` | The agent waits on a prompt. |
+| `answered` | `turns` has the turn with its answer. |
+| `stopped` | The turn ended without an answer. `end` of the turn says how. |
+| `gone` | No answer will come: the pane closed, the agent left or went to another conversation, or the text left the queue. |
+| `unclear` | The agent took a text at that time, but its conversation does not have this one. |
+
+- `taken` is true when the agent took the text. `proof` is `conversation`
+  when its record has the text. It is `state` when only the state of the pane
+  changed.
+- `final` is true when the status does not change by itself.
+- `wait: "answer"` holds the call until `final`. `wait: "taken"` also ends when
+  `proof` is `conversation`. After `timeout` milliseconds (300000 by default, one
+  day at most) the call returns the status as it is.
+- tuios matches the whole text and the time it was typed. For a protocol pane
+  it matches the first line. An older turn with the same text never matches.
+- The daemon keeps the last 256 prompts. A live upgrade keeps them, a restart
+  forgets them. An unknown `id` fails with `invalid_params`. So does an `id` of
+  another session, with the same message.
+- A daemon older than `answer_to` refuses it with `invalid_params`.
+
 ### agent-transcript
 
 Read the conversation of the agent in a pane, as data. A client uses it to
@@ -8792,8 +8830,12 @@ required without `parts`), `parts`, `human_nonce`, `from`.
 
 ```json
 {"id":1,"verb":"queue-prompt","params":{"session":"work","window":"build","text":"make the backoff jitter configurable"}}
-{"id":1,"result":{"type":"prompt_queued","id":"q3","position":1,"queued":1,"delivering":false}}
+{"id":1,"result":{"type":"prompt_queued","id":"q3-7f2a41","position":1,"queued":1,"delivering":false}}
 ```
+
+`id` names the message in `list-queued` and `cancel-queued`, and in `answer_to` of
+[`read-agent`](#read-agent). Its last part changes with each start of the daemon.
+Treat the ID as one opaque word.
 
 `client_id` is the client's own name for the message, at most 128 bytes. A
 phone that lost the answer sends the message again with the same `client_id`,
@@ -8825,7 +8867,7 @@ daemon answers without the `parts` count in the result.
 
 ```json
 {"id":1,"verb":"queue-prompt","params":{"window":"build","parts":[{"kind":"text","text":"this fails: "},{"kind":"paste","text":"--- FAIL: TestJitter\n…","n":1}]}}
-{"id":1,"result":{"type":"prompt_queued","id":"q4","position":1,"queued":1,"delivering":true,"parts":2}}
+{"id":1,"result":{"type":"prompt_queued","id":"q4-7f2a41","position":1,"queued":1,"delivering":true,"parts":2}}
 ```
 
 The daemon on the pane's machine chooses how each block travels when it types

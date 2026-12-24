@@ -76,6 +76,12 @@ func TestReadAgentHasTheRightsOfCapturePane(t *testing.T) {
 	for _, w := range []struct{ session, window string }{{"a", a2}, {"b", b1}} {
 		joinRecord(t, d.manager.GetSession(w.session), w.window, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "k", "Q", "the answer"))
 	}
+	asked := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	ids := map[string]string{}
+	for _, w := range []struct{ session, window string }{{"a", a2}, {"b", b1}} {
+		ids[w.window] = d.notePrompt(d.manager.GetSession(w.session), w.window, "Q")
+		d.queue.sent.typing(ids[w.window], "Q", asked)
+	}
 	same := func(what string, call func(verb string, p map[string]any) map[string]any) {
 		t.Helper()
 		for _, target := range []map[string]any{{"session": "a", "window": a2}, {"session": "b", "window": b1}} {
@@ -86,6 +92,17 @@ func TestReadAgentHasTheRightsOfCapturePane(t *testing.T) {
 			}
 			if read["error"] == nil && !strings.Contains(jsonParams(read), "the answer") {
 				t.Errorf("%s in session %s gives %v", what, target["session"], read)
+			}
+			id := ids[target["window"].(string)]
+			byID := call("read-agent", map[string]any{"session": target["session"], "window": target["window"], "answer_to": id})
+			if (captured["error"] == nil) != (byID["error"] == nil) {
+				t.Errorf("%s in session %s: capture-pane gives %v, read-agent with answer_to gives %v", what, target["session"], captured["error"], byID["error"])
+			}
+			if byID["error"] == nil && !strings.Contains(jsonParams(byID), "the answer") {
+				t.Errorf("%s in session %s gives %v for its prompt", what, target["session"], byID)
+			}
+			if bare := call("read-agent", map[string]any{"answer_to": id}); bare["error"] == nil && captured["error"] != nil {
+				t.Errorf("%s in session %s cannot capture the pane, and reads %v by the ID alone", what, target["session"], bare)
 			}
 		}
 	}

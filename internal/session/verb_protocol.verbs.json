@@ -407,6 +407,10 @@
         "description": "With select: how many did not."
       },
       {
+        "name": "id",
+        "description": "The ID of the prompt. Give it to read-agent as answer_to to get the answer from the conversation of the agent."
+      },
+      {
         "name": "window",
         "description": "The window that was asked."
       },
@@ -5284,6 +5288,16 @@
       {
         "name": "allow_blocked",
         "description": "From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held."
+      }
+    ],
+    "returns": [
+      {
+        "name": "id",
+        "description": "With submit, for a pane that runs an agent: the ID of the prompt. Give it to read-agent as answer_to to get the answer to this prompt."
+      },
+      {
+        "name": "window",
+        "description": "The window id of the pane that got the text."
       }
     ],
     "examples": [

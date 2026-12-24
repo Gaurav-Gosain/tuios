@@ -1001,10 +1001,22 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 			return d.typingLost(sess, window, proof)
 		})
 		d.typedAt(window, []byte(p.Text+"\r"))
-		if _, err := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, window)); err != nil {
+		out, id := map[string]any{"type": "ok", "window": window}, ""
+		if target, ok := findWindowState(sess.GetState(), window); ok && isAgentWindow(target) && strings.TrimSpace(p.Text) != "" {
+			id = d.notePrompt(sess, window, p.Text)
+			out["id"] = id
+		}
+		gate := d.newPromptGate(sess, window)
+		at, err := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, window))
+		if err != nil {
+			d.queue.sent.forget(id)
 			return nil, ptyWriteError(err)
 		}
-		return map[string]any{"type": "ok"}, nil
+		if id != "" {
+			gate.markSubmitted(at)
+			d.watchNotedPrompt(sess, pty, gate, id)
+		}
+		return out, nil
 	}
 	text := p.Text
 	if p.Paste {
@@ -1017,7 +1029,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 	if _, err := pty.Write([]byte(text)); err != nil {
 		return nil, ptyWriteError(err)
 	}
-	return map[string]any{"type": "ok"}, nil
+	return map[string]any{"type": "ok", "window": window}, nil
 }
 
 func paneBusyError(err error) *verbError {

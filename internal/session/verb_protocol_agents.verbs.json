@@ -773,6 +773,18 @@
       {
         "name": "turn",
         "description": "Read one turn with its key from the list. File keys include the conversation ID. A turn keeps its key after compaction."
+      },
+      {
+        "name": "answer_to",
+        "description": "Read the answer to one prompt. Give the ID that send-text with submit, queue-prompt or ask-agent returned. Not with list or turn."
+      },
+      {
+        "name": "wait",
+        "description": "With answer_to: wait for the answer (answer), or only until the agent took the prompt (taken). The wait also ends when the prompt needs a look or no answer will come."
+      },
+      {
+        "name": "timeout",
+        "description": "With wait: the longest wait in milliseconds, at most one day. At the end of it the call returns the status as it is then."
       }
     ],
     "returns": [
@@ -791,6 +803,10 @@
       {
         "name": "state",
         "description": "The state of the pane now."
+      },
+      {
+        "name": "prompt",
+        "description": "With answer_to: id, status, taken, proof, sent_at (Unix milliseconds) and final. The status is queued, not-taken, working, asks, answered, stopped, gone or unclear. The proof is conversation when the text is in the record of the agent, and state when only the agent state changed. final means that the status does not change by itself. turns has the answer only when the status is answered."
       },
       {
         "name": "open_turn",
@@ -815,7 +831,8 @@
     ],
     "examples": [
       "{\"id\":1,\"verb\":\"read-agent\",\"params\":{\"session\":\"work\",\"window\":\"build\"}}",
-      "{\"id\":1,\"verb\":\"read-agent\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"list\":5}}"
+      "{\"id\":1,\"verb\":\"read-agent\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"list\":5}}",
+      "{\"id\":1,\"verb\":\"read-agent\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"answer_to\":\"q3-7f2a41\",\"wait\":\"answer\"}}"
     ]
   },
   "review-diff": {

@@ -13,6 +13,7 @@ type handoffQueue struct {
 	Seq   uint64              `json:"seq,omitempty"`
 	Panes []handoffQueuePane  `json:"panes,omitempty"`
 	Typed []handoffQueueTyped `json:"typed,omitempty"`
+	Sent  []sentPrompt        `json:"sent,omitempty"`
 }
 
 type handoffQueuePane struct {
@@ -113,7 +114,7 @@ func (q *agentQueues) submitted(e *queueEntry) {
 func (q *agentQueues) handoffState() handoffQueue {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	out := handoffQueue{Seq: q.seq}
+	out := handoffQueue{Seq: q.seq, Sent: q.sent.snapshot()}
 	stamps := make(map[string]typedStamp, len(q.typed))
 	for window, st := range q.typed {
 		stamps[window] = st
@@ -165,6 +166,9 @@ func (q *agentQueues) restore(in handoffQueue) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.seq = in.Seq
+	for _, p := range in.Sent {
+		q.sent.add(p)
+	}
 	for _, st := range in.Typed {
 		q.stampLocked(st.Window, st.Session, st.At)
 	}

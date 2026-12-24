@@ -1092,14 +1092,23 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		}
 		return d.typingLost(sess, target.ID, proof)
 	})
+	id := d.notePrompt(sess, target.ID, p.Text)
 	submittedAt, werr := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, target.ID))
 	if werr != nil {
+		d.queue.sent.forget(id)
 		return nil, promptWriteError(werr)
 	}
 	gate.markSubmitted(submittedAt)
 
 	stall := durationOr(p.StallTimeout, d.promptStall())
 	settledBy, endState := d.waitAgentSettled(sess, target.ID, pty, gate, settle, timeout, stall, gone)
+
+	switch {
+	case settledBy == askSettledStalled:
+		d.queue.sent.stalled(id)
+	case gate.taken != "" && gate.proves():
+		d.queue.sent.took(id)
+	}
 
 	after := pty.CaptureContent(true, false)
 	reply, truncated := diffScreenLines(before, after, lines)
@@ -1118,12 +1127,13 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 			Param:   "stall_timeout",
 			Verb:    "capture-pane",
 			Command: "tuios capture-pane " + paneArgs(sess, target.ID),
-			Detail:  "The question was typed and Enter was sent, so do not send it again without looking. Read the pane with capture-pane. If the question sits in the agent's input box, press Enter there with send-keys. If the agent is still starting, wait for it with wait-for agent-state and ask again. An agent that is slow to show it is working can be given more time with stall_timeout.",
+			Detail:  "The question was typed and Enter was sent, so do not send it again without looking. Read the pane with capture-pane. If the question sits in the agent's input box, press Enter there with send-keys. If the agent is still starting, wait for it with wait-for agent-state and ask again. An agent that is slow to show it is working can be given more time with stall_timeout. To see what became of the question, run tuios read-agent " + paneArgs(sess, target.ID) + " --answer-to " + id + ".",
 		})
 	}
 
 	return map[string]any{
 		"type":              "agent_reply",
+		"id":                id,
 		"session":           sess.Name(),
 		"window":            target.ID,
 		"name":              windowLabelOf(target),

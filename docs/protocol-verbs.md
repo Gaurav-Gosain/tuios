@@ -692,6 +692,7 @@ Ask another agent a question, or with select and confirm every agent pane a sele
 | `replies` | []object | With select: one row per pane, in session order: session, window, name, ok, and the fields of a single ask's answer when it was answered, or error (code, message, hint) when it was not. A pane on needs_input is refused in its row with agent_blocked unless allow_blocked is set. |
 | `answered` | int | With select: how many panes answered. |
 | `failed` | int | With select: how many did not. |
+| `id` | string | The ID of the prompt. Give it to read-agent as answer_to to get the answer from the conversation of the agent. |
 | `window` | string | The window that was asked. |
 | `waited_for` | string | The state the target was in when the question was sent. |
 | `queued_behind` | int | How many asks of the same target were ahead of this one when it came. 0 when it did not wait for a turn. |
@@ -4182,6 +4183,9 @@ Read the newest finished answer and its question. Check that the question is you
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
 | `list` | int |  | `0` | List 1 to 50 finished turns without answers. The list can include earlier conversations in the same pane. |
 | `turn` | string |  |  | Read one turn with its key from the list. File keys include the conversation ID. A turn keeps its key after compaction. |
+| `answer_to` | string |  |  | Read the answer to one prompt. Give the ID that send-text with submit, queue-prompt or ask-agent returned. Not with list or turn. |
+| `wait` | string |  |  | With answer_to: wait for the answer (answer), or only until the agent took the prompt (taken). The wait also ends when the prompt needs a look or no answer will come. One of `answer` or `taken`. |
+| `timeout` | int |  | `300000` | With wait: the longest wait in milliseconds, at most one day. At the end of it the call returns the status as it is then. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4189,6 +4193,7 @@ Read the newest finished answer and its question. Check that the question is you
 | `window` | string | The pane's window id. |
 | `name` | string | The pane's name. |
 | `state` | string | The state of the pane now. |
+| `prompt` | object | With answer_to: id, status, taken, proof, sent_at (Unix milliseconds) and final. The status is queued, not-taken, working, asks, answered, stopped, gone or unclear. The proof is conversation when the text is in the record of the agent, and state when only the agent state changed. final means that the status does not change by itself. turns has the answer only when the status is answered. |
 | `open_turn` | object | The latest open turn. For files, said and said_at give the latest message and its time. Do not use it as an answer. |
 | `later_turn` | object | The latest turn that ended without an answer after the selected answer. It has the same fields as a finished turn. |
 | `note` | string | The search limits or the reason why tuios found no answer. |
@@ -4201,6 +4206,10 @@ Read the newest finished answer and its question. Check that the question is you
 
 ```json
 {"id":1,"verb":"read-agent","params":{"session":"work","window":"build","list":5}}
+```
+
+```json
+{"id":1,"verb":"read-agent","params":{"session":"work","window":"build","answer_to":"q3-7f2a41","wait":"answer"}}
 ```
 
 ### `read-agent-messages`
@@ -5426,6 +5435,11 @@ Send literal text to a window's PTY. From a pane, window is required.
 | `paste` | bool |  | `false` | Send the text as a paste. Control characters other than tab, line feed and carriage return are removed. The text is wrapped in the bracketed paste delimiters when the program in the pane turned bracketed paste on. |
 | `submit` | bool |  | `false` | Paste the text and submit it with the Enter key of the harness in the pane, after a short wait for the paste to be taken in, as ask-agent does. |
 | `allow_blocked` | bool |  | `false` | From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `id` | string | With submit, for a pane that runs an agent: the ID of the prompt. Give it to read-agent as answer_to to get the answer to this prompt. |
+| `window` | string | The window id of the pane that got the text. |
 
 ```json
 {"id":1,"verb":"send-text","params":{"session":"work","text":"echo hi\n"}}
