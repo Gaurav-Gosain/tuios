@@ -116,7 +116,7 @@ func DialLink(ctx context.Context, h federation.Host) (federation.StreamLink, er
 	if err != nil {
 		return nil, err
 	}
-	return hostLink{c}, nil
+	return c.Link(), nil
 }
 
 func (c *Client) linkResume() bool {
@@ -237,6 +237,9 @@ type resumableConn struct {
 func (r *resumableConn) LocalAddr() net.Addr  { return r.conn.LocalAddr() }
 func (r *resumableConn) RemoteAddr() net.Addr { return r.conn.RemoteAddr() }
 
+// Link is c as the link of a host, for the link layer (internal/federation).
+func (c *Client) Link() federation.StreamLink { return hostLink{c} }
+
 func (l hostLink) Reconnect() { l.c.Reconnect() }
 
 func (l hostLink) Down() time.Duration { return l.c.Down() }
@@ -290,7 +293,7 @@ func (l hostLink) PathStats() federation.PathStats {
 }
 
 // ErrLinkRefused reports a link stream the server did not take.
-var ErrLinkRefused = errors.New("the TRP server refused the link stream")
+var ErrLinkRefused = federation.ErrStreamRefused
 
 type linkConn struct {
 	streamConn
@@ -309,30 +312,35 @@ func (l *linkConn) Read(p []byte) (int, error) {
 func (l *linkConn) CloseWrite() error { return l.Stream.CloseWrite() }
 
 func readLinkAnswer(r io.Reader) error {
-	br := byteReader{r: r}
-	t, err := binary.ReadUvarint(&br)
+	e, err := readAnswer(r)
 	if err != nil {
-		return err
-	}
-	n, err := binary.ReadUvarint(&br)
-	if err != nil {
-		return err
-	}
-	if frame.Type(t) != frame.TypeError || n > maxLinkAnswer {
-		return errfmt.Errorf("%w: the first frame is not an answer", ErrLinkRefused)
-	}
-	body := make([]byte, n)
-	if _, err := io.ReadFull(r, body); err != nil {
-		return err
-	}
-	var e session.ErrorMsg
-	if err := e.Decode(body); err != nil {
 		return err
 	}
 	if e.Code != session.CodeOK {
 		return errfmt.Errorf("%w: %s", ErrLinkRefused, e.Message)
 	}
 	return nil
+}
+
+func readAnswer(r io.Reader) (session.ErrorMsg, error) {
+	var e session.ErrorMsg
+	br := byteReader{r: r}
+	t, err := binary.ReadUvarint(&br)
+	if err != nil {
+		return e, err
+	}
+	n, err := binary.ReadUvarint(&br)
+	if err != nil {
+		return e, err
+	}
+	if frame.Type(t) != frame.TypeError || n > maxLinkAnswer {
+		return e, errfmt.Errorf("%w: the first frame is not an answer", ErrLinkRefused)
+	}
+	body := make([]byte, n)
+	if _, err := io.ReadFull(r, body); err != nil {
+		return e, err
+	}
+	return e, e.Decode(body)
 }
 
 type byteReader struct{ r io.Reader }

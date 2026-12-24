@@ -2,6 +2,7 @@ package federation
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 	"time"
@@ -18,6 +19,10 @@ type StreamLink interface {
 	Err() error
 	Close() error
 }
+
+// ErrStreamRefused is wrapped by the first read of a stream that the host did
+// not take, with the words of the host.
+var ErrStreamRefused = errors.New("the TRP server refused the link stream")
 
 // StreamDialer opens the StreamLink of one host.
 type StreamDialer func(ctx context.Context, h Host) (StreamLink, error)

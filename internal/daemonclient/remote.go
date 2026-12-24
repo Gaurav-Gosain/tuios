@@ -43,8 +43,16 @@ func (r *Remote) dial(ctx context.Context, human bool) (*VerbClient, error) {
 	if err != nil {
 		return nil, &verbNotSentError{err}
 	}
-	return NewConn(conn, r.version)
+	vc, err := NewConn(conn, r.version)
+	if m, ok := errors.AsType[*ProtocolMismatchError](err); ok && m.DaemonProtocol == 0 && IsConnectionGone(m.Cause) {
+		return nil, &verbNotSentError{errfmt.Errorf("%w: %w", ErrNoHello, m.Cause)}
+	}
+	return vc, err
 }
+
+// ErrNoHello says the connection to the daemon ended before the daemon
+// answered the hello.
+var ErrNoHello = errors.New("the connection closed before tuios answered")
 
 // Call runs one verb on the shared connection and decodes its result into
 // out, when out is not nil. A connection that broke is dropped, and the

@@ -848,6 +848,12 @@ func handshake(ctx context.Context, c *caller, opts Options) (Handshake, *handsh
 				reason: "The remote daemon refused this control protocol.",
 				detail: rerr.Message,
 			}
+		case errors.Is(err, ErrStreamRefused):
+			return Handshake{}, &handshakeError{
+				status: StatusUnreachable,
+				reason: "The host refused the link.",
+				detail: err.Error(),
+			}
 		case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, ErrStreamClosed):
 			return Handshake{}, &handshakeError{
 				status: StatusNoDaemon,

@@ -1,10 +1,13 @@
 package trpclient
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"sync"
 	"time"
 
 	"tuios.dev/trp/frame"
@@ -31,7 +34,83 @@ func (c *Client) Open(ctx context.Context, _ daemonclient.OpenOptions) (net.Conn
 	if err != nil {
 		return nil, err
 	}
-	return &streamConn{Stream: st, conn: conn}, nil
+	return &daemonConn{streamConn: streamConn{Stream: st, conn: conn}}, nil
+}
+
+// StreamRefusedError reports a daemon stream the server did not take.
+type StreamRefusedError struct {
+	// Code is the code of the refusal, session.CodeNotAuthorized when the
+	// key may not open such a stream.
+	Code uint64
+	// Message is what the server said.
+	Message string
+}
+
+func (e *StreamRefusedError) Error() string {
+	return "the TRP server refused the stream: " + e.Message
+}
+
+// Key reports that the server refused the stream for the key of the client.
+// The key of a paired device may open host link streams only (OpenLink).
+func (e *StreamRefusedError) Key() bool { return e.Code == session.CodeNotAuthorized }
+
+type daemonConn struct {
+	streamConn
+	mu      sync.Mutex
+	begun   bool
+	head    []byte
+	refused error
+}
+
+func (d *daemonConn) begin() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.begun {
+		return d.refused
+	}
+	one := make([]byte, 1)
+	if _, err := io.ReadFull(d.Stream, one); err != nil {
+		return err
+	}
+	d.begun = true
+	if frame.Type(one[0]) != frame.TypeError {
+		d.head = one
+		return nil
+	}
+	e, err := readAnswer(io.MultiReader(bytes.NewReader(one), d.Stream))
+	if err != nil {
+		e.Message = "it gave no reason"
+	}
+	d.refused = &StreamRefusedError{Code: e.Code, Message: e.Message}
+	return d.refused
+}
+
+func (d *daemonConn) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if err := d.begin(); err != nil {
+		return 0, err
+	}
+	d.mu.Lock()
+	n := copy(p, d.head)
+	d.head = nil
+	d.mu.Unlock()
+	if n > 0 {
+		return n, nil
+	}
+	return d.Stream.Read(p)
+}
+
+func (d *daemonConn) Write(p []byte) (int, error) {
+	n, err := d.Stream.Write(p)
+	if err != nil {
+		_ = d.SetReadDeadline(time.Now().Add(time.Second))
+		if refused, ok := errors.AsType[*StreamRefusedError](d.begin()); ok {
+			return n, refused
+		}
+	}
+	return n, err
 }
 
 // Status says how the TRP connection is, for the screen.
