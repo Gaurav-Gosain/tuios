@@ -92,6 +92,8 @@ type Conversation struct {
 	dirty         map[string]bool
 	revision      uint64
 	blocks        []Block
+	turns         []transcriptview.Turn
+	resting       bool
 	built         bool
 }
 
@@ -116,10 +118,13 @@ func (c *Conversation) Take(p Page) int {
 		return 0
 	}
 	n := 0
+	resultsOnly := c.built
 	reindex := false
 	for _, e := range p.Entries {
+		resultsOnly = resultsOnly && e.Kind == transcriptview.KindToolResult && e.Diff == nil
 		if i, ok := c.at[e.ID]; ok {
 			old := c.Entries[i]
+			resultsOnly = resultsOnly && old.Diff == nil
 			c.invalidate(&old)
 			if old.ToolID != e.ToolID || old.Kind != e.Kind || old.Image != nil || old.Helper != nil {
 				reindex = true
@@ -141,9 +146,43 @@ func (c *Conversation) Take(p Page) int {
 		c.cursor = p.Cursor
 	}
 	if len(p.Entries) > 0 {
-		c.built = false
+		c.turns = nil
+		c.built = resultsOnly && !reindex
+		if c.built {
+			c.refreshResults()
+		}
 	}
 	return n
+}
+
+// refreshResults updates only the affected steps when no block can change
+// kind or position. Recheck failures in other blocks for a successful retry.
+func (c *Conversation) refreshResults() {
+	out := slices.Clone(c.blocks)
+	for i := range out {
+		b := &out[i]
+		dirty := c.dirty[b.Key]
+		if dirty {
+			b.Steps = slices.Clone(b.Steps)
+			for j := range b.Steps {
+				s := &b.Steps[j]
+				if r, ok := c.results[s.ToolID]; ok && c.dirty[c.Entries[r].ID] {
+					*s = c.step(c.Entries[c.at[s.ID]])
+				}
+			}
+		}
+		if !dirty && b.Failure == "" {
+			continue
+		}
+		failure := c.FailureWords(b)
+		if dirty || b.Failure != failure {
+			b.Failure = failure
+			c.revision++
+			b.Signature = b.signature(c.revision)
+		}
+	}
+	clear(c.dirty)
+	c.blocks = out
 }
 
 // TakeOlder adds a page read before Older.
@@ -186,6 +225,7 @@ func (c *Conversation) index() {
 		c.register(i)
 	}
 	c.built = false
+	c.turns = nil
 }
 
 func (c *Conversation) register(i int) {
@@ -221,6 +261,52 @@ func (c *Conversation) invalidate(e *Entry) {
 	for _, id := range c.calls[e.ToolID] {
 		c.dirty[c.keys[id]] = true
 	}
+}
+
+// Turns includes retries across blocks, such as a failed build followed by
+// a file change and a successful build. Indices refer to Entries.
+func (c *Conversation) Turns(resting bool) []transcriptview.Turn {
+	if c.turns == nil || c.resting != resting {
+		steps := make([]transcriptview.Step, len(c.Entries))
+		for i := range c.Entries {
+			e := &c.Entries[i]
+			var result *Entry
+			if j, ok := c.results[e.ToolID]; ok && e.Kind == transcriptview.KindToolCall {
+				result = &c.Entries[j]
+			}
+			steps[i] = transcriptview.FoldStep(e, result)
+		}
+		c.turns = transcriptview.Turns(steps, resting)
+		c.resting = resting
+	}
+	return c.turns
+}
+
+// FailureWords counts the failures in a block and the retries that fixed them
+// anywhere in the same turn.
+func (c *Conversation) FailureWords(b *Block) string {
+	failures := transcriptview.Turn{Failed: b.Failed()}
+	if failures.Failed == 0 {
+		return ""
+	}
+	turns := c.Turns(c.resting)
+	start := c.at[b.Steps[0].ID]
+	for _, turn := range turns {
+		if start < turn.Start || start >= turn.End {
+			continue
+		}
+		for i := range b.Steps {
+			at := c.at[b.Steps[i].ID]
+			if fixed, ok := turn.FixedBy[at]; ok {
+				if failures.FixedBy == nil {
+					failures.FixedBy = map[int]int{}
+				}
+				failures.FixedBy[at] = fixed
+			}
+		}
+		break
+	}
+	return failures.FailureWords()
 }
 
 // BlockKind says how a block of a conversation shows.
@@ -266,6 +352,7 @@ type Block struct {
 	Key       string
 	Kind      BlockKind
 	Signature uint64
+	Failure   string
 	// Entry is the entry of a block with one.
 	Entry Entry
 	// Steps are the calls of a BlockWork or a BlockEdit.
@@ -422,6 +509,12 @@ func (c *Conversation) Blocks() []Block {
 	}
 	for i := range out {
 		b := &out[i]
+		if b.Signature == 0 || b.Failure != "" {
+			if failure := c.FailureWords(b); failure != b.Failure {
+				b.Failure = failure
+				b.Signature = 0
+			}
+		}
 		if b.Signature != 0 {
 			continue
 		}

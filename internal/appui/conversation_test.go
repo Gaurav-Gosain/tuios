@@ -140,3 +140,24 @@ func TestBlocksBeforeTheFirstPage(t *testing.T) {
 		t.Fatal("lost the cursor for older entries")
 	}
 }
+
+func TestTurnRetryAcrossChanges(t *testing.T) {
+	var c Conversation
+	c.Take(Page{Entries: []Entry{
+		{ID: "cmd", Kind: "tool_call", ToolID: "a", Tool: "Bash", Target: "make", Status: "error"},
+		{ID: "check", Kind: "tool_call", Tool: "Read", Target: "a.go"},
+		{ID: "edit", Kind: "tool_call", Tool: "Edit", Diff: &transcriptview.Diff{File: "a.go"}},
+	}})
+	if c.Blocks()[0].Failure != "1 failed" {
+		t.Fatal("failure missing")
+	}
+	c.Take(Page{Entries: []Entry{
+		{ID: "retry", Kind: "tool_call", ToolID: "b", Tool: "Bash", Target: "make", Status: "running"},
+		{ID: "ok", Kind: "tool_result", ToolID: "b", Status: "ok"},
+		{ID: "done", Kind: "text", Role: "assistant", Text: "Done"},
+	}})
+	turn := c.Turns(true)[0]
+	if !turn.Folds() || turn.FixedBy[0] != 3 || c.Blocks()[0].Failure != "1 failed, then fixed" {
+		t.Fatal(turn)
+	}
+}
