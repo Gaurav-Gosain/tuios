@@ -109,6 +109,7 @@ type App struct {
 
 	snap Snapshot
 	out  *outbox
+	sends sends
 }
 
 // New is the app over b.
@@ -190,6 +191,7 @@ func (a *App) step() {
 			}
 		}
 	})
+	a.pump()
 	a.look()
 }
 

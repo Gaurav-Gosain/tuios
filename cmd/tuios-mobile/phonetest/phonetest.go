@@ -4,6 +4,7 @@ package phonetest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -34,6 +35,11 @@ type Backend struct {
 	Conversation appui.Page
 	Tree         *phone.Tree
 	Screen       string
+	// On answers a verb of Call and Do by its name. Its result fills what the
+	// app reads. A verb that is not in it changes nothing.
+	On map[string]func(machine string, params map[string]any) (any, error)
+	// OnQueue takes the messages, and nil takes each one.
+	OnQueue func(machine string, q dc.QueuedPrompt) (string, error)
 
 	mu    sync.Mutex
 	calls []string
@@ -130,7 +136,20 @@ func (b *Backend) Thread(m, session string) ([]dc.Message, error) {
 	return nil, b.note("thread", m, session)
 }
 
-func (b *Backend) Call(m, verb string, _ map[string]any, _ any) error { return b.note(verb, m) }
+func (b *Backend) Call(m, verb string, params map[string]any, out any) error {
+	if err := b.note(verb, m); err != nil || b.On[verb] == nil {
+		return err
+	}
+	got, err := b.On[verb](m, params)
+	if err != nil || out == nil {
+		return err
+	}
+	data, err := json.Marshal(got)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, out)
+}
 
 func (b *Backend) Windows(m, session string) ([]dc.WindowRow, error) {
 	return []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh"}, {ID: "w2", DisplayName: "shell"}}, b.note("windows", m, session)
@@ -185,11 +204,20 @@ func (b *Backend) AskRights(m string) phone.Rights {
 	return phone.Rights{}
 }
 
-func (b *Backend) Do(m, verb string, _ map[string]any) (map[string]any, error) {
-	return nil, b.note(verb, m)
+func (b *Backend) Do(m, verb string, params map[string]any) (map[string]any, error) {
+	var out map[string]any
+	return out, b.Call(m, verb, params, &out)
 }
 
-func (b *Backend) Queue(m string, _ dc.QueuedPrompt) (string, error) { return "q1", b.note("queue", m) }
+func (b *Backend) Queue(m string, q dc.QueuedPrompt) (string, error) {
+	if err := b.note("queue", m, q.Session, q.Window, q.Text); err != nil {
+		return "", err
+	}
+	if b.OnQueue != nil {
+		return b.OnQueue(m, q)
+	}
+	return "q1", nil
+}
 
 func (b *Backend) Queued(m, session, window string) ([]phone.Queued, error) {
 	return nil, b.note("queued", m, session, window)

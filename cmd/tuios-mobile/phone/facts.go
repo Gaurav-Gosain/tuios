@@ -563,6 +563,8 @@ type Unsent struct {
 	SentAt   int64          `json:"sent_at,omitempty"`
 	Why      string         `json:"why,omitempty"`
 	Mail     bool           `json:"mail,omitempty"`
+	// Starts is set for the first message of an agent that just started.
+	Starts bool `json:"starts,omitempty"`
 }
 
 func (u Unsent) message() string { return commentMessage(u.Comments, u.Text) }

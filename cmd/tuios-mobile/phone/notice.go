@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"errors"
 	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -25,6 +26,12 @@ func (a *App) Toast(text string) { a.later(func() { a.say(text, nil) }) }
 // offer shows what the app did, with a button that runs undo. It is safe on any
 // goroutine.
 func (a *App) offer(text string, undo func() error) { a.later(func() { a.say(text, undo) }) }
+
+// undone is what an undo returns when it worked and the person must know more
+// than that.
+type undone string
+
+func (u undone) Error() string { return string(u) }
 
 func (a *App) say(text string, undo func() error) {
 	a.noteN++
@@ -53,11 +60,15 @@ func (a *App) runUndo() {
 		return
 	}
 	go func() {
-		if err := run(); err != nil {
+		err := run()
+		if words, ok := errors.AsType[undone](err); ok {
+			a.Toast(string(words))
+		} else if err != nil {
 			a.Toast("Not undone: " + err.Error())
 			return
+		} else {
+			a.Toast("Undone.")
 		}
-		a.Toast("Undone.")
 		a.B.Refresh()
 	}()
 }
