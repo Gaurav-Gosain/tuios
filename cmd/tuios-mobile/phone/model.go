@@ -26,6 +26,37 @@ type Machine struct {
 	// Advice says what to do about a failed connection, in plain words.
 	Advice string
 	State  appui.State
+	Rights Rights
+}
+
+// Rights are what the computer lets this device do: the names of the allow
+// list of the device.
+type Rights struct {
+	// May holds true for a right the device has and false for one it lacks.
+	// A right that is not in it is not known.
+	May map[string]bool
+	// Table is the config table that holds the allow list, as [hosts.tab].
+	Table string
+}
+
+func (s Snapshot) machine(name string) *Machine {
+	for i := range s.Machines {
+		if s.Machines[i].Name == name {
+			return &s.Machines[i]
+		}
+	}
+	return nil
+}
+
+// Missing returns the rights of want that the device lacks.
+func (r Rights) Missing(want ...string) []string {
+	var out []string
+	for _, w := range want {
+		if may, known := r.May[w]; known && !may {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // Up reports whether the phone is connected to the machine.
@@ -137,6 +168,9 @@ type Backend interface {
 	Dismiss(machine, id string) error
 	// Forget removes a computer.
 	Forget(machine string) error
+	// AskRights asks the computer for the rights of this device again and
+	// waits for the answer.
+	AskRights(machine string) Rights
 	// Refresh reads every list again.
 	Refresh()
 	// PublicKey is this phone's public key line.

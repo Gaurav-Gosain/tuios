@@ -136,7 +136,7 @@ func (p prefixSet) key(ids []string) string {
 }
 
 func (a *App) barAnswers(r Row) bool {
-	return a.kbShown && a.keyBarShown() && !a.tabletopOn() && appui.Answerable(r.Item) && !reviewFirst(r.Item) && !a.reviewingWorker(r)
+	return a.kbShown && a.barFor(Route{Machine: r.Machine}) && len(a.grantOf(r.Machine, "respond").Missing) == 0 && !a.tabletopOn() && appui.Answerable(r.Item) && !reviewFirst(r.Item) && !a.reviewingWorker(r)
 }
 
 func (a *App) detachPane() {
@@ -152,6 +152,9 @@ func (a *App) goToNextPane(r Route) {
 }
 
 func (a *App) zoomPane(r Route) {
+	if !a.may(r.Machine, "write") {
+		return
+	}
 	go func() {
 		out, ok := a.do(r.Machine, "zoom-window", map[string]any{"session": r.Session, "window": r.Window}, "The zoom did not change")
 		if !ok {

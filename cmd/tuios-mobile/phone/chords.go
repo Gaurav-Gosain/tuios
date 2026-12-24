@@ -91,3 +91,5 @@ func (a *App) keyBarShown() bool {
 	on := a.lay.KeyBar || a.Set.KeyBar == KeyBarAlways
 	return on != a.barFlip
 }
+
+func (a *App) barFor(r Route) bool { return a.keyBarShown() && !a.viewOnly(r.Machine) }

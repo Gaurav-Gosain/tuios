@@ -76,6 +76,9 @@ func (a *App) do(machine, verb string, params map[string]any, fail string) (map[
 }
 
 func (a *App) renamePane(r Route, name string) {
+	if !a.may(r.Machine, "write") {
+		return
+	}
 	a.askName("Rename the pane", "Rename", name, func(v string) {
 		if _, ok := a.do(r.Machine, "set-window", map[string]any{"session": r.Session, "window": r.Window, "name": v}, "The pane name did not change"); ok {
 			a.pending <- func() {
@@ -90,6 +93,9 @@ func (a *App) renamePane(r Route, name string) {
 }
 
 func (a *App) closePane(r Route, name string) {
+	if !a.may(r.Machine, "write") {
+		return
+	}
 	a.askSure("Close the pane "+name+"?", "The program in the pane stops.", "Close the pane", func() {
 		if _, ok := a.do(r.Machine, "close-window", map[string]any{"session": r.Session, "window": r.Window}, "The pane did not close"); ok {
 			ws, _ := a.B.Windows(r.Machine, r.Session)
@@ -100,6 +106,9 @@ func (a *App) closePane(r Route, name string) {
 }
 
 func (a *App) newPane(machine, session string) {
+	if !a.may(machine, "open") {
+		return
+	}
 	go func() {
 		out, ok := a.do(machine, "new-window", map[string]any{"session": session, "focus": false}, "The pane did not open")
 		if !ok {
@@ -114,6 +123,9 @@ func (a *App) newPane(machine, session string) {
 }
 
 func (a *App) newSession(machine string) {
+	if !a.may(machine, "open") {
+		return
+	}
 	go func() {
 		out, ok := a.do(machine, "new-session", map[string]any{}, "The session did not start")
 		if !ok {
@@ -129,6 +141,9 @@ func (a *App) newSession(machine string) {
 }
 
 func (a *App) renameSession(r Route) {
+	if !a.may(r.Machine, "write") {
+		return
+	}
 	a.askName("Rename the session", "Rename", r.Session, func(v string) {
 		if v == r.Session {
 			return
@@ -156,6 +171,9 @@ func endNote(panes int) string {
 }
 
 func (a *App) endSession(r Route) {
+	if !a.may(r.Machine, "write") {
+		return
+	}
 	go func() {
 		ws, _ := a.B.Windows(r.Machine, r.Session)
 		a.pending <- func() { a.askEnd(r, len(ws)) }
@@ -250,7 +268,11 @@ func (a *App) splitButton(c *ui.Context, s *Style, r Route, h float32) {
 	}
 	a.menuButton(c, s, "split-"+r.Window, look, func() menuSpec {
 		side := func(label, side string) menuItem {
-			return menuItem{label: label, short: label, tile: true, run: func() { go a.splitPane(r, side) },
+			return menuItem{label: label, short: label, tile: true, run: func() {
+				if a.may(r.Machine, "open") {
+					go a.splitPane(r, side)
+				}
+			},
 				draw: func() { splitDiagram(c, s, side == "down", 52, 36) }}
 		}
 		return menuSpec{title: "Split " + r.Title, titled: true, items: []menuItem{side("Right", "right"), side("Below", "down")}}

@@ -85,6 +85,7 @@ func (f *fixture) OpenPane(m, s, w string, changed func()) phone.Pane {
 func (f *fixture) DeviceName() string                          { return "SM-X910" }
 func (f *fixture) Retry(string)                                {}
 func (f *fixture) Forget(string) error                         { return nil }
+func (f *fixture) AskRights(string) phone.Rights               { return f.machines[0].Rights }
 func (f *fixture) Mark(string, map[string]any) (string, error) { return "", nil }
 func (f *fixture) Dismiss(string, string) error                { return nil }
 func (f *fixture) Refresh()                                    {}
@@ -196,6 +197,16 @@ func fixtures() *fixture {
 	return &fixture{machines: []phone.Machine{devbox, laptop, build}, web: webServers()}
 }
 
+func lookOnly(f *fixture) {
+	may := map[string]bool{"list": true, "mail": true}
+	for _, name := range []string{"write", "open", "respond", "files", "preview", "transcripts"} {
+		may[name] = false
+	}
+	for i := range f.machines {
+		f.machines[i].Rights = phone.Rights{May: may, Table: "[hosts.phone]"}
+	}
+}
+
 func noWrite() error {
 	return &dc.VerbCallError{Code: "forbidden", Message: "this device may not type in panes", Hint: &dc.VerbHint{Missing: []string{"write"}, Table: "[hosts.phone]"}}
 }
@@ -228,6 +239,12 @@ func main() {
 	}
 	pane := func(a *phone.App, f *fixture) {
 		a.Open(phone.Route{Kind: 0, Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh", Harness: "claude-code"}, false)
+	}
+	look := func(then func(*phone.App, *fixture)) func(*phone.App, *fixture) {
+		return func(a *phone.App, f *fixture) {
+			lookOnly(f)
+			then(a, f)
+		}
 	}
 	denied := func(a *phone.App, f *fixture) {
 		f.denied = noWrite()
@@ -269,6 +286,15 @@ func main() {
 			f.shared = true
 			pane(a, f)
 		}},
+		{name: "phone-look-inbox", w: 393, h: 852, prep: look(func(*phone.App, *fixture) {})},
+		{name: "phone-look-pane", w: 393, h: 852, prep: look(pane)},
+		{name: "phone-look-talk", w: 393, h: 852, prep: look(talk("w1"))},
+		{name: "phone-look-question", w: 393, h: 852, prep: look(func(a *phone.App, f *fixture) { a.OpenAgent("devbox", "api", "w3") })},
+		{name: "phone-look-approve", w: 393, h: 852, prep: look(func(a *phone.App, f *fixture) { a.OpenItem(*phone.BuildInbox(f.machines, "").Decision) })},
+		{name: "phone-look-sessions", w: 393, h: 852, prep: look(func(a *phone.App, f *fixture) { a.SetTab(phone.TabSessions) })},
+		{name: "phone-look-machine", w: 393, h: 852, prep: look(machine)},
+		{name: "tablet-look-pane", w: 1280, h: 800, prep: look(pane)},
+		{name: "tablet-look-machine", w: 1280, h: 800, prep: look(machine)},
 		{name: "phone-pane-denied", w: 393, h: 852, prep: denied},
 		{name: "phone-pane-allow", w: 393, h: 852, prep: denied, act: func(tt *ui.Tester) { click(tt, "How to allow") }},
 		{name: "tablet-pane-denied", w: 1280, h: 800, prep: denied},

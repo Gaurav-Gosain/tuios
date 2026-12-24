@@ -572,6 +572,8 @@ func (a *App) askState(c *ui.Context, s *Style, r Row, v *askView, swapped bool)
 		words, clr = v.readErr, s.Need
 	case swapped:
 		words, clr = "This is a new request.", s.Need
+	case !a.mayAnswer(r, v):
+		words = deniedTitle(r.Machine, []string{a.answerRight(r, v)})
 	}
 	if words != "" {
 		s.Txt(c.Key("ask-state"), words, s.Type.Meta, clr).Wrap()
@@ -610,9 +612,26 @@ func (a *App) needsPane(r Row, v *askView) bool {
 	return false
 }
 
+func (a *App) answerRight(r Row, v *askView) string {
+	if a.needsPane(r, v) {
+		return "write"
+	}
+	return "respond"
+}
+
+func (a *App) mayAnswer(r Row, v *askView) bool {
+	return len(a.grantOf(r.Machine, a.answerRight(r, v)).Missing) == 0
+}
+
 func (a *App) askRow(c *ui.Context, s *Style, r Row, v *askView, armed bool, width float32) {
 	m := a.machineOf(r.Machine)
 	if m == nil || !m.Up() {
+		return
+	}
+	if !a.mayAnswer(r, v) {
+		if (a.needsPane(r, v) || len(a.askButtons(r, v)) > 0) && s.WrapPill(c.Key("allow"), howToAllow, btnSecondary).Clicked() {
+			a.may(r.Machine, a.answerRight(r, v))
+		}
 		return
 	}
 	if a.needsPane(r, v) {

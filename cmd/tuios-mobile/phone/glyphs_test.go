@@ -49,6 +49,7 @@ func (b *artBackend) DeviceName() string                                  { retu
 func (b *artBackend) Retry(string)                                        {}
 func (b *artBackend) Add(context.Context, string, string) (string, error) { return "", nil }
 func (b *artBackend) Forget(string) error                                 { return nil }
+func (b *artBackend) AskRights(string) Rights                             { return Rights{} }
 func (b *artBackend) Mark(string, map[string]any) (string, error)         { return "", nil }
 func (b *artBackend) Dismiss(string, string) error                        { return nil }
 func (b *artBackend) Refresh()                                            {}

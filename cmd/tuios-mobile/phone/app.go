@@ -209,6 +209,7 @@ type App struct {
 	media         map[string]*promptMedia
 	panes         map[string]Pane
 	fitPane       map[string]bool
+	lookPanes     map[string]bool
 	usedAt        time.Time
 	bar           []termview.BarKey
 	tray          keyTray
@@ -312,7 +313,7 @@ func New(b Backend, h Hooks, s Settings) *App {
 	RegisterFonts()
 	a := &App{media: map[string]*promptMedia{}, B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
 		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
-		litRows: map[string]bool{}, litPanes: map[string]bool{}, prefixes: map[string]prefixSet{}, fitPane: map[string]bool{},
+		litRows: map[string]bool{}, litPanes: map[string]bool{}, prefixes: map[string]prefixSet{}, fitPane: map[string]bool{}, lookPanes: map[string]bool{},
 		spaces: map[string]int{}, starts: map[string]*starts{}, sessionIDs: map[string]map[string]string{},
 		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, grown: 1, pending: make(chan func(), 64)}
@@ -782,7 +783,7 @@ func (a *App) tabletop(c *ui.Context, s *Style) {
 					a.floatingBar(c, s, Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)})
 				}
 			}
-			if p := a.panes[r.key()]; p != nil && a.keyBarShown() && (!short || a.termFocus != "") {
+			if p := a.panes[r.key()]; p != nil && a.barFor(*r) && (!short || a.termFocus != "") {
 				a.keyBar(c, s, p, *r, nil)
 			}
 			if !short || a.termFocus == "" {

@@ -122,6 +122,9 @@ func (a *App) restoreSheet(c *ui.Context, s *Style, ask restoreAsk) {
 }
 
 func (a *App) restoreCheckpoint(r Route) {
+	if !a.may(r.Machine, "write") {
+		return
+	}
 	go func() {
 		var out struct {
 			Safety struct {

@@ -28,6 +28,9 @@ func (a *App) sessions(c *ui.Context, s *Style, compact bool) {
 					s.Txt(c, m.Status.Text, s.Type.Meta, s.Text3).Wrap()
 					continue
 				}
+				if a.viewOnly(m.Name) {
+					s.Txt(c, "View only. "+deniedTitle(m.Name, []string{"write"}), s.Type.Meta, s.Text3).Wrap()
+				}
 				for i, ss := range m.State.Sessions {
 					last := i == len(m.State.Sessions)-1 || a.sessionOpen(m.Name, m.State.Sessions[i+1].Name)
 					a.sessionRow(c, s, m, ss, last)
@@ -383,7 +386,7 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		tree = &Tree{Pane: focus}
 	} else if tree != nil && b.W > 0 {
 		h := b.H - 48 - 3*appui.StageGap
-		if a.keyBarShown() && !a.tabletopOn() {
+		if a.barFor(r) && !a.tabletopOn() {
 			h -= appui.KeyBarHeight
 		}
 		width := b.W - 2*appui.StageGap
@@ -446,7 +449,7 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		})
 		pr := Route{Kind: routePane, Machine: r.Machine, Session: r.Session, Window: focus, Title: st.titles[focus]}
 		a.stageFocus = &pr
-		if p := a.panes[pr.key()]; p != nil && a.keyBarShown() && !a.tabletopOn() {
+		if p := a.panes[pr.key()]; p != nil && a.barFor(pr) && !a.tabletopOn() {
 			var zoom func()
 			if multi {
 				zoom = func() { st.enlarged = !st.enlarged }

@@ -347,6 +347,11 @@ func (n *notifier) waitingLocked(machine string, count int, loud bool) {
 func (n *notifier) showLocked(id string, a *alert, silent bool) {
 	r := a.row()
 	al := phone.AlertFor(r, a.Prompt, a.Cut)
+	for _, m := range n.b.Snapshot().Machines {
+		if m.Name == r.Machine {
+			al = al.HeldTo(m.Name, m.Rights)
+		}
+	}
 	o := mygo.NotificationOptions{ID: id, Title: al.Title, Body: al.Body, Subtitle: r.Session() + " on " + r.Machine, Silent: silent, Level: mygo.NotificationTimeSensitive}
 	for _, x := range al.Actions {
 		act := mygo.NotificationAction{ID: x.ID, Title: x.Label, Destructive: x.Refuses, Authenticate: true}

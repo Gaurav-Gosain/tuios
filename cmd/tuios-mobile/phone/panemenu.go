@@ -32,7 +32,9 @@ func (a *App) paneMenu(c *ui.Context, r Route, p Pane, ag *dc.Agent, harness str
 		bar = "Hide the key bar"
 	}
 	add(a.fitItem(r))
-	add(menuItem{icon: "keyboard", label: bar, run: func() { a.runAction(r, actionKeyBar) }})
+	if !a.viewOnly(r.Machine) {
+		add(menuItem{icon: "keyboard", label: bar, run: func() { a.runAction(r, actionKeyBar) }})
+	}
 	from := len(spec.items)
 	if ag != nil {
 		add(menuItem{icon: "file-pen", label: "Changes", run: over(routeReview)},
@@ -88,6 +90,9 @@ func (a *App) fitItem(r Route) menuItem {
 	key := r.key()
 	on := a.fits(key)
 	it := menuItem{icon: "scaling", label: "Resize pane to fit this device", run: func() {
+		if !a.may(r.Machine, "write") {
+			return
+		}
 		a.used()
 		a.fitPane[key] = !on
 		a.redraw()

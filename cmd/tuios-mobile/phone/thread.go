@@ -79,6 +79,16 @@ func (a *App) answerable(r Row) *answerTo {
 }
 
 func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, ans *answerTo, sent func()) {
+	right := messageRight("")
+	if ag != nil {
+		right = messageRight(ag.Harness)
+	}
+	if ans != nil {
+		right = "respond"
+	}
+	if a.lacks(c, s, r.Machine, right) {
+		return
+	}
 	key := "thread-" + r.key()
 	d := a.draft(key)
 	m := a.mediaFor(r)

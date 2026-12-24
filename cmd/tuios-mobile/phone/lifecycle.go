@@ -66,6 +66,9 @@ func (a *App) snooze(r Row, ch snoozeChoice) {
 	if r.Item == nil {
 		return
 	}
+	if !a.may(r.Machine, "write") {
+		return
+	}
 	id := r.Item.ID
 	a.sheet, a.snoozePick = nil, ""
 	go func() {
@@ -87,6 +90,9 @@ func (a *App) wake(r Row) {
 	if r.Item == nil {
 		return
 	}
+	if !a.may(r.Machine, "write") {
+		return
+	}
 	id := r.Item.ID
 	a.sheet = nil
 	go func() {
@@ -101,6 +107,9 @@ func (a *App) wake(r Row) {
 
 func (a *App) dismiss(r Row) {
 	if r.Item == nil {
+		return
+	}
+	if !a.may(r.Machine, "write") {
 		return
 	}
 	it := *r.Item

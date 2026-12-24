@@ -25,6 +25,7 @@ type talk struct {
 	rail    messageRail
 
 	busy, tried, again bool
+	gated              bool
 	saved              bool
 	mark               uint64
 	stateAt            int64
@@ -83,6 +84,20 @@ func (a *App) followTalk(c *ui.Context, r Route, t *talk, m *Machine, ag *dc.Age
 	if m == nil || !m.Up() || t.busy {
 		return
 	}
+	if g := a.grantOf(r.Machine, "transcripts"); len(g.Missing) > 0 {
+		if !t.gated {
+			t.gated = true
+			a.refuseTalk(t, missingGrant(r.Machine, r.Machine+" does not let this device read conversations.", g))
+		}
+		if t.again {
+			t.again = false
+			go a.B.AskRights(r.Machine)
+		}
+		return
+	}
+	if t.gated {
+		t.gated, t.why, t.again = false, nil, true
+	}
 	mark := m.State.Mark(r.Window)
 	at := int64(0)
 	if ag != nil {
@@ -108,6 +123,15 @@ func (a *App) followTalk(c *ui.Context, r Route, t *talk, m *Machine, ag *dc.Age
 	}
 }
 
+func (a *App) refuseTalk(t *talk, why *whyNot) {
+	t.conv.Clear()
+	t.saved = false
+	a.saveTalk(t)
+	t.rail = messageRail{}
+	t.reading = readingState{}
+	t.why, t.failed = why, ""
+}
+
 func (a *App) readTalk(r Route, t *talk, after, before string) {
 	t.busy = true
 	go func() {
@@ -119,12 +143,7 @@ func (a *App) readTalk(r Route, t *talk, after, before string) {
 			t.busy = false
 			if err != nil {
 				if why := whyNoTalk(r, err); why != nil {
-					t.conv.Clear()
-					t.saved = false
-					a.saveTalk(t)
-					t.rail = messageRail{}
-					t.reading = readingState{}
-					t.why, t.failed = why, ""
+					a.refuseTalk(t, why)
 					return
 				}
 				t.failed, t.retryAt = err.Error(), a.now().Add(talkRetry)
@@ -447,6 +466,9 @@ func (a *App) talkRefusedAs(c *ui.Context, s *Style, r Route, t *talk, w whyNot,
 					}
 					if s.Pill(c.Key("again"), label, btnSecondary, 48).Clicked() && !t.busy {
 						t.again, t.retryAt = true, time.Time{}
+					}
+					if w.grant && len(w.missing) > 0 && a.Hooks.AskAccess != nil && s.Pill(c.Key("ask"), "Ask "+r.Machine, btnSecondary, 48).Clicked() {
+						go a.requestAccess(r.Machine, w.missing)
 					}
 				})
 			})

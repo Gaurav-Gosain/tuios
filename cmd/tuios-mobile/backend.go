@@ -451,6 +451,7 @@ func (b *backend) OpenPane(machine, session, window string, changed func()) phon
 		r, _, err := b.remote(machine)
 		return r, err
 	}
+	p.may = func() error { return b.mayNotWrite(machine) }
 	p.up = func() bool {
 		c, err := b.conn(machine)
 		return err == nil && c.linkUp()
@@ -898,6 +899,10 @@ type conn struct {
 	via    string
 	status dc.TransportStatus
 	advice string
+
+	askMu    sync.Mutex
+	rights   phone.Rights
+	rightsAt time.Time
 }
 
 func (b *backend) start(m saved) *conn {
@@ -970,7 +975,7 @@ func poke(ch chan struct{}) {
 func (c *conn) machine() phone.Machine {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	m := phone.Machine{Name: c.m.Name, Addrs: c.m.sshAddrs(), Status: c.status, Advice: c.advice}
+	m := phone.Machine{Name: c.m.Name, Addrs: c.m.sshAddrs(), Status: c.status, Advice: c.advice, Rights: c.rights}
 	if c.t != nil {
 		m.Status, m.Advice = c.t.Status(), ""
 		if m.Status.State == dc.TransportConnecting {
@@ -1042,6 +1047,9 @@ type opened struct {
 	model *appui.Model
 	via   string
 	addr  string
+
+	rights phone.Rights
+	rest   bool
 }
 
 func (c *conn) open(t dc.Transport, via, addr string) (o *opened, detail string, err error) {
@@ -1056,6 +1064,7 @@ func (c *conn) open(t dc.Transport, via, addr string) (o *opened, detail string,
 		if overSSH {
 			o.addr = link.Addr()
 		}
+		o.rest = c.firstRights(o)
 		return o, "", nil
 	}
 	detail = t.Status().Detail
@@ -1075,6 +1084,7 @@ func (c *conn) adopt(ctx context.Context, o *opened) bool {
 	}
 	old := c.t
 	c.t, c.r, c.model, c.via, c.advice = o.t, o.r, o.model, o.via, ""
+	c.rights, c.rightsAt = o.rights, time.Now()
 	c.mu.Unlock()
 	if old != nil {
 		_ = old.Close()
@@ -1082,6 +1092,9 @@ func (c *conn) adopt(ctx context.Context, o *opened) bool {
 	c.use(o.addr)
 	c.b.changed()
 	c.b.kickPanes()
+	if o.rest {
+		go c.otherRights(o.r)
+	}
 	if o.via == "SSH" {
 		go c.learnTRP(o.r)
 	}
@@ -1365,12 +1378,11 @@ type livePane struct {
 
 	machine, session, window string
 
-	up       func() bool
-	noLease  bool
-	denied   error
-	refusal  error
-	refusals int
-	typedAt  time.Time
+	up      func() bool
+	may     func() error
+	denied  error
+	refusal error
+	typedAt time.Time
 }
 
 const (
@@ -1385,8 +1397,6 @@ const leaseRenew = 10 * time.Second
 const firstFit = 150 * time.Millisecond
 
 const goneWait = 10 * time.Second
-
-const refusalWait = 1500 * time.Millisecond
 
 func (p *livePane) Fit(cols, rows int) {
 	p.mu.Lock()
@@ -1412,9 +1422,9 @@ func (p *livePane) Fit(cols, rows int) {
 func (p *livePane) Used() {
 	p.mu.Lock()
 	p.usedAt = time.Now()
-	ps := p.ps
+	ps, denied := p.ps, p.denied
 	p.mu.Unlock()
-	if ps != nil {
+	if ps != nil && denied == nil {
 		go p.sayUsed(ps)
 	}
 }
@@ -1454,7 +1464,7 @@ func (p *livePane) awaitFit(ctx context.Context) {
 func (p *livePane) sendFit(renew bool) {
 	p.mu.Lock()
 	ps, fit := p.ps, p.fit
-	if ps == nil || p.noLease || (!renew && fit == p.sent) || (renew && fit == [2]int{}) {
+	if ps == nil || p.denied != nil || (!renew && fit == p.sent) || (renew && fit == [2]int{}) {
 		p.mu.Unlock()
 		return
 	}
@@ -1502,14 +1512,15 @@ func (p *livePane) Send(b []byte) {
 }
 
 func (p *livePane) typeLocked(b []byte) {
+	if p.denied != nil {
+		p.refusal = p.denied
+		go p.askAgain()
+		return
+	}
 	p.input = append(p.input, b)
 	if !p.sending {
 		p.sending = true
 		go p.sendInput(p.ps)
-	}
-	if p.refusal != nil {
-		n := p.refusals
-		time.AfterFunc(refusalWait, func() { p.allowed(n) })
 	}
 }
 
@@ -1517,39 +1528,6 @@ func (p *livePane) Refusal() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.refusal
-}
-
-func (p *livePane) allowed(refusals int) {
-	p.mu.Lock()
-	if p.refusals != refusals || p.refusal == nil || p.ps == nil {
-		p.mu.Unlock()
-		return
-	}
-	p.refusal, p.denied, p.noLease, p.sent = nil, nil, false, [2]int{}
-	p.mu.Unlock()
-	p.sendFit(false)
-	p.changed()
-}
-
-func (p *livePane) refuse(r *dc.Remote, msg string) {
-	p.mu.Lock()
-	p.refusals++
-	p.noLease = true
-	typed, denied := time.Since(p.typedAt) < 2*refusalWait, p.denied
-	p.mu.Unlock()
-	if denied == nil {
-		denied = r.Call("send-text", map[string]any{"session": p.session, "window": p.window, "text": ""}, nil)
-		if dc.VerbErrCode(denied) != "forbidden" {
-			denied = &dc.VerbCallError{Code: "forbidden", Message: msg}
-		}
-	}
-	p.mu.Lock()
-	p.denied = denied
-	if typed {
-		p.refusal = denied
-	}
-	p.mu.Unlock()
-	p.changed()
 }
 
 func forbiddenFrame(payload []byte) (msg string, ok bool) {
@@ -1751,16 +1729,21 @@ func leaseRefused(err error, params map[string]any) bool {
 }
 
 func (p *livePane) stream(ctx context.Context, r *dc.Remote) (closed bool, err error) {
-	p.awaitFit(ctx)
+	denied := p.deniedNow()
+	if denied == nil {
+		p.awaitFit(ctx)
+	}
 	params := map[string]any{"session": p.session, "window": p.window, "yield": true}
 	p.mu.Lock()
 	fit := p.fit
 	p.mu.Unlock()
+	if denied != nil {
+		fit = [2]int{}
+	}
 	if fit[0] > 0 && fit[1] > 0 {
 		params["lease_cols"], params["lease_rows"] = fit[0], fit[1]
 	}
 	ps, reply, err := openPaneStream(ctx, r.OpenPane, params)
-	var denied error
 	if leaseRefused(err, params) {
 		denied = err
 		delete(params, "lease_cols")
@@ -1772,14 +1755,14 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote) (closed bool, err e
 	}
 	p.mu.Lock()
 	p.ps, p.err, p.sent, p.closed = ps, "", fit, false
-	p.noLease, p.denied = denied != nil, denied
+	p.denied = denied
 	if denied == nil {
 		p.refusal = nil
 	}
 	used := time.Since(p.usedAt) < holdInput
 	p.mu.Unlock()
 	p.sendFit(false)
-	if used {
+	if used && denied == nil {
 		p.sayUsed(ps)
 	}
 	p.sendHeld(ps)
@@ -1821,7 +1804,7 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote) (closed bool, err e
 		switch kind {
 		case dc.PaneFrameError:
 			if msg, ok := forbiddenFrame(payload); ok {
-				go p.refuse(r, msg)
+				go p.refused(msg)
 				continue
 			}
 			log.Printf("pane %s: %s", p.window, payload)

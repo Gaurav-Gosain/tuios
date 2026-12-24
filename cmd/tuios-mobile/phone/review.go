@@ -112,6 +112,7 @@ type reviewState struct {
 	retryAt      time.Time
 	failed       string
 	why          *whyNot
+	gated        bool
 
 	shown   []review.File
 	noteRev int
@@ -183,6 +184,14 @@ func (a *App) readReview(r Route, paths []string) (reviewReply, error) {
 
 func (a *App) loadReview(c *ui.Context, st *reviewState) {
 	m := a.machineOf(st.r.Machine)
+	if g := a.grantOf(st.r.Machine, "write"); len(g.Missing) > 0 {
+		st.gated, st.loaded = true, true
+		st.why = missingGrant(st.r.Machine, st.r.Machine+" does not let this device read changes.", g)
+		return
+	}
+	if st.gated {
+		st.gated, st.loaded, st.why = false, false, nil
+	}
 	if st.busy || st.loaded || m == nil || !m.Up() {
 		return
 	}

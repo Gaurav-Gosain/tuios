@@ -145,7 +145,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		row.Since = it.Since
 		a.floatingCard(c, s, row, false)
 	}
-	if a.keyBarShown() && !a.tabletopOn() {
+	if a.barFor(r) && !a.tabletopOn() {
 		a.keyBar(c, s, p, r, nil)
 	}
 }
@@ -192,7 +192,7 @@ func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
 
 type paneState struct {
 	drawn                uint64
-	flush, grow          bool
+	flush, grow, look    bool
 	keyText              string
 	hwKeys               bool
 	panX                 float32
@@ -238,7 +238,8 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	box.Label(frameText(frame, ps.shownFrom, ps.shownTo))
 	a.selectionTools(c, s, layer, p, ps, frame)
 	a.toEnd(c, s, layer, p, ps)
-	ps.flush, ps.grow = a.flush, a.growable(c, r)
+	ps.flush, ps.grow, ps.look = a.flush, a.growable(c, r), a.viewOnly(r.Machine)
+	a.lookPanes[r.key()] = ps.look
 	if !ps.grow {
 		a.grown = 1
 	}
@@ -247,7 +248,7 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	a.tray.coverOf(key, box.Bounds(), ps.caret)
 	box.Draw(func(pt *ui.Painter, rect ui.Rect) {
 		a.drawTerm(pt, rect, s, t, ps)
-		if a.fits(key) {
+		if a.fits(key) && !ps.look {
 			fitTo(p, ps)
 		} else {
 			p.Fit(0, 0)
@@ -303,6 +304,9 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 
 func (a *App) openKeyboard(c *ui.Context, pane string) {
 	a.focusTerm = pane
+	if a.lookPanes[pane] {
+		return
+	}
 	if a.kbShown {
 		a.typing = pane
 		return
@@ -326,11 +330,14 @@ func (ps *paneState) followCursor(f termview.Frame, avail float32) {
 	ps.panX = min(max(ps.panX, 0), limit)
 }
 
-const maxGrow = 1.45
+const (
+	maxGrow = 1.45
+	minLook = 0.35
+)
 
 func (a *App) growable(c *ui.Context, r Route) bool {
 	top := a.top()
-	return a.wide(c) && !a.fits(r.key()) && top != nil && top.Kind == routePane
+	return a.wide(c) && (!a.fits(r.key()) || a.viewOnly(r.Machine)) && top != nil && top.Kind == routePane
 }
 
 func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term, ps *paneState) {
@@ -356,6 +363,9 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	if ps.grow {
 		a.grown = min(max(avail/(w10/100*13*float32(f.Cols)), 1), maxGrow)
 		size *= a.grown
+	}
+	if ps.look {
+		size *= max(min(avail/(w10/100*13*float32(f.Cols)), 1), minLook)
 	}
 	cellW := w10 / 100 * size
 	if w, _ := pt.MeasureText(0, ui.Span{Text: probe, Font: MonoFont, Size: size}); w > 0 {
@@ -638,7 +648,7 @@ func keyEvent(ev ui.InputEvent) (vt.KeyPressEvent, bool) {
 
 func (a *App) paneReply(c *ui.Context, s *Style, r Route) {
 	ag, _ := a.agentOf(r.Machine, r.Session, r.Window)
-	if ag == nil {
+	if ag == nil || ag.Harness != "" && a.viewOnly(r.Machine) {
 		return
 	}
 	a.composer(c, s, r, ag, nil, func() {})

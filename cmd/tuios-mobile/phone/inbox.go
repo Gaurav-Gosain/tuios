@@ -244,6 +244,14 @@ func (a *App) quickAnswers(c *ui.Context, s *Style, r Row, v *askView, armed, wi
 			run()
 		}
 	}
+	if m != nil && len(a.grantOf(r.Machine, "respond").Missing) > 0 {
+		off = false
+		ui.Row(c.Key("answers")).Gap(12).Shrink(0).Children(func() {
+			pill("allow", howToAllow, btnSecondary, func() { a.may(r.Machine, "respond") })
+			pill("review", "Review", btnPrimary, func() { a.review(r) })
+		})
+		return
+	}
 	reject := func() { pill("deny", "Reject", btnSecondary, func() { a.deny(r) }) }
 	first := func() {
 		if !appui.Answerable(r.Item) || reviewFirst(r.Item) || a.reviewingWorker(r) {
@@ -519,6 +527,13 @@ func (a *App) sheetReply(c *ui.Context, s *Style, r Row, v *askView) {
 	key := "sheet-" + r.Key()
 	d := a.draft(key)
 	ans := a.answerable(r)
+	if reason || ans != nil {
+		if len(a.grantOf(r.Machine, "respond").Missing) > 0 {
+			return
+		}
+	} else if right := messageRight(r.Harness()); a.lacks(c, s, r.Machine, right) {
+		return
+	}
 	hint := "Message " + r.Name()
 	w, _ := c.Size()
 	switch {

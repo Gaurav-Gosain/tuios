@@ -134,6 +134,7 @@ func (a *App) machineScreen(c *ui.Context, s *Style, r Route, alone bool) {
 					a.B.Retry(m.Name)
 				}
 			}
+			a.machineRights(c, s, m)
 			if m.Status.Detail != "" {
 				s.Txt(c, m.Status.Detail, s.Type.Meta, s.Text3).Wrap().Padding(8, 4)
 			}

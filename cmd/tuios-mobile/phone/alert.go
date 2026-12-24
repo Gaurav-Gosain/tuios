@@ -101,6 +101,16 @@ func AlertFor(r Row, p *dc.Prompt, cut bool) Alert {
 	return al
 }
 
+// HeldTo is al on a machine that gives this device rights. It has no buttons
+// when the device may not answer there, and says so.
+func (al Alert) HeldTo(machine string, rights Rights) Alert {
+	if missing := rights.Missing("respond"); len(al.Actions) > 0 && len(missing) > 0 {
+		al.Actions = nil
+		al.Body = strings.TrimSpace(al.Body + "\n" + deniedTitle(machine, missing))
+	}
+	return al
+}
+
 func (al *Alert) paneAlert(r Row, p *dc.Prompt, look bool, title, cmd string, say func(string), add func(id, label, hint string, refuses bool)) {
 	it := r.Item
 	question := it.Kind == dc.AttentionQuestion
