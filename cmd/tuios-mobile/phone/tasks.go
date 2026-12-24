@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,6 +40,9 @@ type tasks struct {
 	addTo  place
 	// words are the whole texts of cards, by their key.
 	words map[string]string
+	// saving are new cards that their machine did not take yet.
+	saving []appui.Card
+	saved  int
 }
 
 // machineTasks are the cards of a machine, as it gave them at mark.
@@ -53,6 +57,9 @@ type machineTasks struct {
 
 // taskFilter keeps the cards of a project, or of the agents of a lead.
 type taskFilter struct{ Project, Lead string }
+
+// savingID begins the id of a card that its machine did not take yet.
+const savingID = "saving-"
 
 func newTasks() tasks {
 	return tasks{by: map[string]*machineTasks{}, moved: map[string]appui.Column{}, words: map[string]string{},
@@ -116,7 +123,7 @@ func (a *App) taskCards() []appui.Card {
 			out = append(out, c)
 		}
 	}
-	return out
+	return append(out, a.tasks.saving...)
 }
 
 func agentIn(st appui.State, session, window string) *dc.Agent {
@@ -173,10 +180,15 @@ type cardView struct {
 	work              cardWork
 	to                Route
 	moving            bool
+	// saving is set while its machine did not take the new card yet.
+	saving bool
+	// locked is set when this device may not change the card.
+	locked bool
 }
 
 func (a *App) cardViewOf(c appui.Card, many bool) cardView {
-	v := cardView{key: c.Key(), title: c.Title, where: projectOf(c), col: c.Column(), words: c.Status()}
+	v := cardView{key: c.Key(), title: c.Title, where: projectOf(c), col: c.Column(), words: c.Status(), locked: a.cardsLocked(c.Machine),
+		saving: strings.HasPrefix(c.ID, savingID)}
 	if many {
 		v.where = meta(v.where, c.Machine)
 	}
@@ -203,6 +215,12 @@ func (a *App) cardViewOf(c appui.Card, many bool) cardView {
 			}
 		}
 	}
+	if c.Holder != nil && v.to == (Route{}) {
+		v.words = "No news from this agent"
+		if c.Holder.Host != "" {
+			v.words = "Works on " + c.Holder.Host
+		}
+	}
 	switch v.col {
 	case appui.ColDone:
 		v.words, v.since, v.timer, v.work = "Finished "+dayWords(a.now(), c.StageAt), 0, false, workNone
@@ -220,6 +238,9 @@ func (a *App) cardViewOf(c appui.Card, many bool) cardView {
 	}
 	if c.Blocked != nil && strings.TrimSpace(c.Blocked.Reason) != "" {
 		v.words = strings.TrimSpace(c.Blocked.Reason)
+	}
+	if v.saving {
+		v.words = "Saving"
 	}
 	if v.moving {
 		v.work = workNone
@@ -310,7 +331,7 @@ func (a *App) moveCard(key string, to appui.Column) {
 	case m.Start:
 		a.startCard(c)
 		return
-	case len(m.Do) == 0:
+	case len(m.Do) == 0 || !a.may(c.Machine, "write"):
 		return
 	}
 	a.change(func() { a.tasks.moved[key] = to })
@@ -343,7 +364,7 @@ func (a *App) runCards(machine, key string, steps []appui.VerbCall, done func())
 func (a *App) reread(machine, key string) {
 	cards, err := appui.ReadCards(machine, a.caller(machine))
 	a.later(func() {
-		delete(a.tasks.moved, key)
+		a.settled(key)
 		if a.tasks.by[machine] == nil {
 			a.tasks.by[machine] = &machineTasks{read: true}
 		}
@@ -351,6 +372,18 @@ func (a *App) reread(machine, key string) {
 			a.tasks.by[machine].cards = cards
 		}
 	})
+}
+
+// settled ends the wait for a card.
+func (a *App) settled(key string) {
+	delete(a.tasks.moved, key)
+	a.tasks.saving = slices.DeleteFunc(a.tasks.saving, func(c appui.Card) bool { return c.Key() == key })
+}
+
+// cardsLocked reports whether this device may not change the cards of a
+// machine.
+func (a *App) cardsLocked(machine string) bool {
+	return len(a.lastGrantOf(machine, "write").Missing) > 0
 }
 
 // startCard starts an agent on a card with the choices of the last start on its
@@ -439,6 +472,9 @@ func (a *App) openCard(key string) {
 
 func (a *App) deleteCard(c appui.Card) {
 	a.tasks.sheet.Set(false)
+	if !a.may(c.Machine, "write") {
+		return
+	}
 	go func() {
 		text := a.cardText(c)
 		if err := appui.Run(a.caller(c.Machine), []appui.VerbCall{{Verb: "remove-task", Params: map[string]any{"session": c.Session, "id": c.ID}}}); err != nil {
@@ -462,7 +498,7 @@ func (a *App) deleteCard(c appui.Card) {
 }
 
 // sessionPlaces are the sessions that can get a new card. The one of the filter
-// is first.
+// is first, and the ones that this device may not change are last.
 func (a *App) sessionPlaces() []place {
 	want := a.tasks.filter.Get().Project
 	var out []place
@@ -476,7 +512,10 @@ func (a *App) sessionPlaces() []place {
 	}
 	slices.SortStableFunc(out, func(x, y place) int {
 		first := func(p place) int {
-			if p.Folder == want {
+			switch {
+			case a.cardsLocked(p.Machine):
+				return 2
+			case p.Folder == want:
 				return 0
 			}
 			return 1
@@ -489,16 +528,30 @@ func (a *App) sessionPlaces() []place {
 func (a *App) addCard() {
 	t := &a.tasks
 	text, to := t.text.Peek(), t.addTo
-	if strings.TrimSpace(text) == "" || to == (place{}) {
+	if strings.TrimSpace(text) == "" || to == (place{}) || !a.may(to.Machine, "write") {
 		return
 	}
+	step := appui.AddCard(to.Folder, text)
+	title, _ := step.Params["title"].(string)
+	t.saved++
+	c := appui.Card{Machine: to.Machine, Task: dc.Task{ID: savingID + strconv.Itoa(t.saved), Session: to.Folder, Title: title, Stage: dc.StageTodo, StageAt: a.now().UnixNano()}}
+	a.change(func() {
+		t.saving = append(t.saving, c)
+		t.moved[c.Key()] = appui.ColToDo
+	})
 	t.adding.Set(false)
+	t.text.Set("")
 	go func() {
-		if err := appui.Run(a.caller(to.Machine), []appui.VerbCall{appui.AddCard(to.Folder, text)}); err != nil {
+		if err := appui.Run(a.caller(to.Machine), []appui.VerbCall{step}); err != nil {
 			a.fail(to.Machine, "Not added", err)
+			a.later(func() {
+				a.settled(c.Key())
+				if t.text.Peek() == "" {
+					t.text.Set(text)
+				}
+			})
 			return
 		}
-		a.reread(to.Machine, "")
-		a.later(func() { t.text.Set("") })
+		a.reread(to.Machine, c.Key())
 	}()
 }

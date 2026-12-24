@@ -127,9 +127,14 @@ func messageRight(harness string) string {
 
 func (a *App) lookOnly(machine string, words func() string, grant func() appui.Grant) {
 	ui.Show(func() bool { return words() != "" }, func() {
-		row(s.Padding(8, 8, 8, 16), s.Gap(10), s.MinHeight(touch), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well), s.NoShrink(true)).Children(func() {
+		row(s.Padding(8, 8, 8, 16), s.Gap(10), s.MinHeight(touch), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well), s.NoShrink(true), s.Wrap(func() bool { return a.scale() >= largeText })).Children(func() {
 			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.Background(tone.Need), s.NoShrink(true))
-			txt(words, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0))
+			txt(words, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(func() s.Length {
+				if a.scale() >= largeText {
+					return s.Percent(80)
+				}
+				return s.Px(0)
+			}))
 			ui.Show(func() bool { return len(grant().Missing) > 0 }, func() {
 				button(howToAllow, lookPlain, func() { a.offerAccess(machine, ui.Untrack(grant)) })
 			})

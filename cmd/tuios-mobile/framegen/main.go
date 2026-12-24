@@ -185,7 +185,7 @@ func shots() []shot {
 		return func(tt *ui.Tester) {
 			const row = "Board, Tasks to do and at work"
 			if tt.Click(row) != nil {
-				tt.Scroll(ui.Point{X: 180, Y: 300}, 0, 500)
+				tt.Scroll(ui.Point{X: 180, Y: 300}, 0, 760)
 				settle(tt)
 				click(row)(tt)
 			}
@@ -283,6 +283,15 @@ func shots() []shot {
 		{name: "board-done", prep: tasks, act: board("Finished, 2")},
 		{name: "board-card", prep: tasks, act: board("More for Refresh the login before it ends")},
 		{name: "board-start", prep: tasks, kept: `{"Machine":"devbox","By":{"devbox":{"Harness":"claude-code","Folder":"/home/me/src/web","Copy":true}}}`, act: board("To do, 2", "More for Add a dark mode to the settings page")},
+		{name: "board-locked", prep: func(a *phone.App, b *phonetest.Backend) {
+			tasks(a, b)
+			b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false, "write": false}, Table: "[hosts.my-phone]"}
+		}, act: board()},
+		{name: "board-locked-card", prep: func(a *phone.App, b *phonetest.Backend) {
+			tasks(a, b)
+			b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false, "write": false}, Table: "[hosts.my-phone]"}
+		}, act: board("More for Refresh the login before it ends")},
+		{name: "board-team", prep: tasks, act: board("auth-refresh and its agents")},
 		{name: "board-add", prep: tasks, act: board("To do, 2", "Add a card")},
 		{name: "board-show", prep: tasks, act: board("Show: All")},
 		{name: "board-none", prep: func(a *phone.App, b *phonetest.Backend) { tasks(a, b); b.Tasks = nil }, act: board()},

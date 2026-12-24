@@ -260,7 +260,7 @@ func TestNewLooksIntoFolders(t *testing.T) {
 	r.tap("Folder above")
 	r.shows("Downloads")
 	r.tap("src")
-	r.shows("Use src")
+	r.shows("infra")
 	r.tap("Use src")
 	r.sees("devbox · ~/src")
 	r.back()

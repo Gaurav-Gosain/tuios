@@ -94,11 +94,38 @@ func (a *App) boardNotes() {
 		}
 		return out
 	}, slices.Equal)
+	locked := ui.NewMemoFunc(func() []string {
+		a.on()
+		var out []string
+		for _, m := range a.snap.Machines {
+			if m.Up() && a.cardsLocked(m.Name) {
+				out = append(out, m.Name)
+			}
+		}
+		return out
+	}, slices.Equal)
+	ui.Show(func() bool { return len(locked.Get()) > 0 }, func() {
+		column(s.Gap(8), s.NoShrink(true), s.Padding(0, margin, 12, margin)).Children(func() {
+			ui.For(locked, func(m string) string { return m }, a.cardsLookOnly)
+		})
+	})
 	ui.Show(func() bool { return len(notes.Get()) > 0 }, func() {
 		column(s.Gap(4), s.NoShrink(true), s.Padding(0, margin, 8, margin)).Children(func() {
 			ui.For(notes, func(n string) string { return n }, func(n string) { txt(n, font.Small, tone.Text2) })
 		})
 	})
+}
+
+// cardsLookOnly says that this device may not change the cards of a machine,
+// with the way to allow it. It shows nothing when the device may.
+func (a *App) cardsLookOnly(machine string) {
+	a.lookOnly(machine, func() string {
+		a.on()
+		if !a.cardsLocked(machine) {
+			return ""
+		}
+		return machine + " does not let this device change its cards."
+	}, func() appui.Grant { a.on(); return a.grantOf(machine, "write") })
 }
 
 func (a *App) noTasks() {
@@ -111,30 +138,28 @@ func (a *App) noTasks() {
 	})
 }
 
-// chip is a small round choice.
-func boardChip(label string, count func() string, on func() bool, fn func()) ui.Element {
+// boardChip is a small round choice: a project, or the agent harness with its
+// agents.
+func boardChip(label, harness string, on func() bool, fn func()) ui.Element {
 	fg := func() s.Color {
 		if on() {
 			return tone.Text
 		}
 		return tone.Text2
 	}
-	name := func() string {
-		if c := count(); c != "" {
-			return label + ", " + c
-		}
-		return label
+	if harness != "" {
+		label += " and its agents"
 	}
-	return tap(name, fn).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(44), s.PaddingX(16), s.Radius(22), s.Background(func() s.Color {
+	return tap(label, fn).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(44), s.PaddingX(16), s.Radius(22), s.Background(func() s.Color {
 		if on() {
 			return tone.Fill2
 		}
 		return tone.Fill
 	})).Children(func() {
+		if harness != "" {
+			ui.Box().Style(s.MarginLeft(-6)).Children(func() { tile(harness, 24, lampOff, tone.Fill) })
+		}
 		txt(label, font.Line, tone.Text2).Style(s.FontWeight(500), s.TextColor(fg), s.NoWrap(true))
-		ui.Show(func() bool { return count() != "" }, func() {
-			txt(count, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"))
-		})
 	})
 }
 
@@ -183,9 +208,9 @@ func (a *App) boardFilters() {
 	choices := ui.NewMemoFunc(a.filterChoices, slices.Equal)
 	ui.Show(func() bool { return len(choices.Get()) > 0 }, func() {
 		ui.Row().Style(s.Overflow(s.ScrollX), s.Shrink(1), s.MinWidth(0), s.Gap(8), s.PaddingX(8), s.Align(s.Center)).Children(func() {
-			boardChip("All", fixed(""), func() bool { return f.Get() == (taskFilter{}) }, func() { f.Set(taskFilter{}) })
+			boardChip("All", "", func() bool { return f.Get() == (taskFilter{}) }, func() { f.Set(taskFilter{}) })
 			ui.For(choices, func(c filterChoice) taskFilter { return c.taskFilter }, func(c filterChoice) {
-				boardChip(c.name, fixed(""), func() bool { return f.Get() == c.taskFilter }, func() { f.Set(c.taskFilter) })
+				boardChip(c.name, c.harness, func() bool { return f.Get() == c.taskFilter }, func() { f.Set(c.taskFilter) })
 			})
 		})
 	})
@@ -281,6 +306,7 @@ func (a *App) wideBoard(view *ui.Memo[boardView]) {
 		room := size.Get().Width - in.Left - in.Right - railWidth - 2*margin - columnGap*float32(appui.Columns-1)
 		return s.Px(max(columnMin*max(1, scale()), float32(int(room/float32(appui.Columns)))))
 	}
+	needs := func() bool { a.on(); return len(view.Get()[appui.ColNeedsYou]) > 0 }
 	columns := func() {
 		for col := range appui.Columns {
 			el := column(s.Width(width), s.NoShrink(true), s.Radius(22), s.BorderWidth(1), s.BorderColor(func() s.Color {
@@ -296,25 +322,65 @@ func (a *App) wideBoard(view *ui.Memo[boardView]) {
 			})).Label(col.String()).Role(ui.RoleGroup)
 			a.takesCards(el, col).Children(func() {
 				row(s.Gap(8), s.Padding(16, 14, 10, 14), s.NoShrink(true)).Role(ui.RoleHeading).Children(func() {
+					if col == appui.ColNeedsYou {
+						ui.Show(needs, waitDot)
+					}
 					txt(col.String(), font.Header, tone.Text)
 					txt(func() string { return strconv.Itoa(len(view.Get()[col])) }, font.Line, tone.Text3)
 				})
 				a.columnCards(view, col, 10, 14)
 			})
+			if col == appui.ColNeedsYou {
+				reveal := func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) }
+				came := ui.Untrack(needs)
+				if came {
+					reveal()
+				}
+				ui.Watch(needs, func(on, _ bool) {
+					if on && !came {
+						came = true
+						reveal()
+					}
+				})
+			}
 		}
 	}
 	ui.Row().Style(s.Overflow(s.ScrollX), s.Grow(1), s.Basis(0), s.Align(s.Stretch), s.Gap(columnGap), s.Padding(8, margin, 28, margin)).Children(columns)
+}
+
+// waitDot marks the column of what waits for the person.
+func waitDot() {
+	ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
 }
 
 // narrowBoard is one column with the names of all above it. A swipe goes to the
 // next.
 func (a *App) narrowBoard(view *ui.Memo[boardView]) {
 	t := &a.tasks
-	row(s.NoShrink(true), s.Align(s.Stretch), s.Gap(4), s.Padding(4, 12, 12, 12)).Role(ui.RoleTabList).Children(func() {
+	large := func() bool { return a.scale() >= hugeText }
+	tabs := func() {
+		wide := ui.Untrack(large)
 		for col := range appui.Columns {
-			a.columnTab(view, col)
+			el := a.columnTab(view, col, wide)
+			if !wide {
+				continue
+			}
+			on := func() bool { return t.col.Get() == int(col) }
+			reveal := func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center, NearestContainer: true}) }
+			if ui.Untrack(on) {
+				reveal()
+			}
+			ui.Watch(on, func(is, _ bool) {
+				if is {
+					reveal()
+				}
+			})
 		}
-	})
+	}
+	bar := s.Of(s.NoShrink(true), s.Align(s.Stretch), s.Gap(4), s.Padding(4, 12, 12, 12))
+	ui.Show(large, func() {
+		ui.Row().Style(bar, s.Overflow(s.ScrollX)).Role(ui.RoleTabList).Children(tabs)
+	}, func() { row(bar).Role(ui.RoleTabList).Children(tabs) })
 	ui.Watch(t.col.Get, func(v, _ int) { t.picked = t.picked || v != t.auto })
 	ui.Watch(t.filter.Get, func(_, _ taskFilter) {
 		b := view.Peek()
@@ -351,8 +417,9 @@ func (a *App) dropWords() string {
 }
 
 // columnTab is the name of a column with its count. All five fit beside each
-// other, so a card can go to any of them at once.
-func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column) {
+// other, so a card can go to any of them at once. With large text they are as
+// wide as their names, and the row moves sideways.
+func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column, large bool) ui.Element {
 	t := &a.tasks
 	on := func() bool { return t.col.Get() == int(col) }
 	count := func() string { return strconv.Itoa(len(view.Get()[col])) }
@@ -382,14 +449,17 @@ func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column) {
 			}
 			return tone.Fill
 		}))
-	a.takesCards(el, col).Children(func() {
+	name := font.Tab
+	if large {
+		name = font.Line
+		el.Style(s.Grow(0), s.Basis(s.Auto), s.NoShrink(true), s.PaddingX(16))
+	}
+	return a.takesCards(el, col).Children(func() {
 		row(s.Gap(6)).Children(func() {
-			ui.Show(waits, func() {
-				ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
-			})
+			ui.Show(waits, waitDot)
 			txt(count, font.Name, tone.Text2).Style(s.FontWeight(600), s.TextColor(fg(tone.Text2, tone.Text)), s.FontFeatures("cv11, ss01, tnum"))
 		})
-		txt(col.String(), font.Tab, tone.Text2).Style(s.TextAlign(s.Center), s.FontWeight(500), s.TextColor(fg(tone.Text2, tone.Text)))
+		txt(col.String(), name, tone.Text2).Style(s.TextAlign(s.Center), s.FontWeight(500), s.TextColor(fg(tone.Text2, tone.Text)))
 	})
 }
 
@@ -437,6 +507,9 @@ func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end 
 func (a *App) taskCard(v cardView) {
 	t := &a.tasks
 	open := func() {
+		if v.saving {
+			return
+		}
 		if v.to != (Route{}) {
 			a.Open(v.to, false)
 			return
@@ -450,7 +523,7 @@ func (a *App) taskCard(v cardView) {
 		}
 		return 1
 	}))
-	if !v.moving {
+	if !v.moving && !v.locked {
 		box.Drag(cardKey(v.key)).DragStartDistance(8).
 			DragLook(a.carried()...).
 			OnDragging(func(on bool) {
@@ -491,9 +564,11 @@ func (a *App) taskCard(v cardView) {
 				txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(2), s.PaddingTop(6))
 			}
 		})
-		tap("More for "+v.title, func() { a.openCard(v.key) }).Style(s.Position(s.Absolute), s.Top(2), s.Right(4), s.Size(s.Px(touch)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			Icon("ellipsis", 20, tone.Text2)
-		})
+		if !v.saving {
+			tap("More for "+v.title, func() { a.openCard(v.key) }).Style(s.Position(s.Absolute), s.Top(2), s.Right(4), s.Size(s.Px(touch)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				Icon("ellipsis", 20, tone.Text2)
+			})
+		}
 		if v.work != workNone {
 			column(s.Padding(0, 12, 12, 12)).Children(func() {
 				look := lookPlain
@@ -580,12 +655,21 @@ func (a *App) cardSheet() {
 		})
 	})
 	column().Children(func() {
-		section("Move to", "").Style(s.PaddingTop(0))
+		ui.DynamicOn(func() string { return card().Machine }, a.cardsLookOnly)
+		section("Move to", "").Style(s.PaddingTop(func() float32 {
+			if v.Get().locked {
+				return 20
+			}
+			return 0
+		}))
 		for _, col := range []appui.Column{appui.ColToDo, appui.ColWorking, appui.ColReview, appui.ColDone} {
 			why := func() string {
 				m := card().MoveTo(col)
-				if m.Start {
+				switch {
+				case m.Start:
 					return "Starts an agent"
+				case m.Why == "" && col == appui.ColDone && card().Holder != nil && card().Column() != col:
+					return "Its agent stays open"
 				}
 				return m.Why
 			}
@@ -593,7 +677,7 @@ func (a *App) cardSheet() {
 			choiceRow([]string{"clipboard-paste", "bot", "", "file-pen", "check"}[col], fixed(col.String()), why, on, func() {
 				t.sheet.Set(false)
 				a.moveCard(t.card.Peek(), col)
-			}).Disabled(func() bool { return card().MoveTo(col).Why != "" })
+			}).Disabled(func() bool { return v.Get().locked || card().MoveTo(col).Why != "" })
 		}
 		hairline(0)
 		ui.Show(func() bool { return v.Get().to != (Route{}) }, func() {
@@ -609,7 +693,7 @@ func (a *App) cardSheet() {
 				if c, ok := a.cardOf(t.card.Peek()); ok {
 					a.deleteCard(c)
 				}
-			})
+			}).Disabled(func() bool { return v.Get().locked })
 		})
 	})
 }
@@ -622,14 +706,18 @@ func (a *App) addParts() (stays, rest func()) {
 		column(s.Background(tone.Raised), s.Radius(24), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Padding(6)).Children(func() {
 			in := ui.TextAreaBase(t.text).Placeholder("What do you want done?").Lines(3, 9)
 			in.OnSubmit(a.addCard)
-			in.Label("What do you want done?").Style(s.Padding(12, 12, 8, 12), face(font.Body), s.MaxHeight(a.composerHeight(a.ownLine)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3)).AutoFocus()
+			in.Label("What do you want done?").Style(s.Padding(12, 12, 8, 12), face(font.Body), s.MaxHeight(a.composerHeight(a.ownLine)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 			row(s.Justify(s.End)).Children(func() {
-				button("Add", lookMain, a.addCard).Disabled(func() bool { a.on(); return t.text.Get() == "" || t.addTo == (place{}) })
+				button("Add", lookMain, a.addCard).Disabled(func() bool {
+					a.on()
+					return t.text.Get() == "" || t.addTo == (place{}) || a.cardsLocked(t.addTo.Machine)
+				})
 			})
 		})
 	}
 	return stays, func() {
 		column().Children(func() {
+			ui.DynamicOn(func() string { a.on(); return t.addTo.Machine }, a.cardsLookOnly)
 			section("Project", "").Style(s.PaddingTop(4))
 			places := ui.NewMemoFunc(func() []place { a.on(); return a.sessionPlaces() }, slices.Equal)
 			ui.For(places, func(p place) place { return p }, func(p place) {

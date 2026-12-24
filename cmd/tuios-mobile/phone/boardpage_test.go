@@ -273,3 +273,72 @@ func TestBoardFollowsTheMachine(t *testing.T) {
 	r.until("the card moves", func() bool { r.a.Redraw(); return r.tabOf("At work") == "At work, 1" })
 	r.in("Review", "Split the billing service")
 }
+
+// TestBoardOfADeviceThatOnlyLooks: the board says before a touch that this
+// device may not change the cards, and nothing changes them.
+func TestBoardOfADeviceThatOnlyLooks(t *testing.T) {
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) {
+		b.Machines[0].Rights = phone.Rights{May: map[string]bool{"write": false, "open": false}, Table: "[hosts.my-phone]"}
+	})
+	r.shows("devbox does not let this device change its cards.")
+	r.in("To do", "Add a dark mode to the settings page")
+	r.carry(r.spot("Add a dark mode to the settings page"), "Finished, ")
+	r.tap("More for Add a dark mode to the settings page")
+	for _, n := range []string{"Finished", "Delete the card"} {
+		_ = r.Click(n)
+		r.settle()
+	}
+	for _, verb := range []string{"set-task-stage", "remove-task", "add-task"} {
+		if r.did(verb) {
+			t.Errorf("%s ran without the right", verb)
+		}
+	}
+}
+
+// TestNewCardShowsAtOnce: the card is there before its machine has it, and a
+// card that the machine refuses gives its text back.
+func TestNewCardShowsAtOnce(t *testing.T) {
+	gate, refuse := make(chan struct{}), false
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) {
+		was := b.On["add-task"]
+		b.On["add-task"] = func(m string, p map[string]any) (any, error) {
+			<-gate
+			if refuse {
+				return nil, errors.New("the disk is full")
+			}
+			return was(m, p)
+		}
+	})
+	add := func(text string) {
+		t.Helper()
+		r.in("To do", "Add a card")
+		r.tap("Add a card")
+		r.write("What do you want done?", text)
+		r.tap("Add")
+		r.sees(text)
+		r.sees("Saving")
+		if r.named("More for " + text) {
+			t.Error("a card that is not saved has a menu")
+		}
+	}
+	add("Check the links")
+	gate <- struct{}{}
+	r.until("the card is saved", func() bool { return !r.HasText("Saving") && r.named("More for Check the links") })
+	refuse = true
+	add("Check the pictures")
+	gate <- struct{}{}
+	r.until("the card is gone", func() bool { return !r.HasText("Saving") })
+	r.settle()
+	r.tap("Add a card")
+	r.sees("Check the pictures")
+}
+
+// TestCardWithoutItsAgent says that nothing is known of the agent, in place of
+// an empty line.
+func TestCardWithoutItsAgent(t *testing.T) {
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) {
+		b.ChangeTask("devbox", "t3", func(c *dc.Task) { c.Holder.Window = "gone" })
+	})
+	r.in("At work", "Split the billing service")
+	r.sees("No news from this agent")
+}
