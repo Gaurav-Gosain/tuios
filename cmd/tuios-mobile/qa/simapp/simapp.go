@@ -368,14 +368,25 @@ func (a *App) Press(label string) {
 // label that changes with the time or the work.
 func (a *App) PressLike(prefix string) {
 	a.t.Helper()
+	a.actLike("press", prefix)
+}
+
+// Focus gives the keyboard to the element with a label that starts with prefix.
+func (a *App) Focus(prefix string) {
+	a.t.Helper()
+	a.actLike("focus", prefix)
+}
+
+func (a *App) actLike(action, prefix string) {
+	a.t.Helper()
 	var err error
 	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
-		n := a.Find("a button "+strconv.Quote(prefix), 30*time.Second, func(n Node) bool { return strings.HasPrefix(n.Label, prefix) && slices.Contains(n.Actions, "press") })
-		if err = a.call("act", map[string]any{"id": n.ID, "action": "press"}, nil); err == nil {
+		n := a.Find(strconv.Quote(prefix)+" to "+action, 30*time.Second, func(n Node) bool { return strings.HasPrefix(n.Label, prefix) && slices.Contains(n.Actions, action) })
+		if err = a.call("act", map[string]any{"id": n.ID, "action": action}, nil); err == nil {
 			return
 		}
 	}
-	a.t.Fatalf("press %q: %v", prefix, err)
+	a.t.Fatalf("%s %q: %v", action, prefix, err)
 }
 
 // Fill replaces the text of the field with the label.
