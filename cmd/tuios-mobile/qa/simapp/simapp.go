@@ -156,15 +156,26 @@ func (a *App) Launch() {
 		a.program()
 		return
 	}
+	_ = exec.Command("xcrun", "simctl", "terminate", a.device, a.id).Run()
+	_ = os.Remove(a.sock)
 	log := filepath.Join(a.dir, "log")
-	cmd := exec.Command("xcrun", "simctl", "launch", "--terminate-running-process", "--stdout="+log, "--stderr="+log, a.device, a.id)
+	out, err := os.Create(log)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	cmd := exec.Command("xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process", a.device, a.id)
+	cmd.Stdout, cmd.Stderr = out, out
 	cmd.Env = os.Environ()
 	for _, kv := range a.env {
 		cmd.Env = append(cmd.Env, "SIMCTL_CHILD_"+kv)
 	}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		a.t.Fatalf("start %s: %v\n%s", a.id, err, out)
+	if err := cmd.Start(); err != nil {
+		a.t.Fatalf("start %s: %v", a.id, err)
 	}
+	go func() {
+		_ = cmd.Wait()
+		_ = out.Close()
+	}()
 }
 
 // Files returns the folder where the app keeps its files. The app makes it when
@@ -176,16 +187,26 @@ func (a *App) Files() string {
 		home = strings.TrimSpace(string(a.simctl("get_app_container", a.device, a.id, "data")))
 	}
 	found, _ := filepath.Glob(filepath.Join(home, "Library", "Application Support", "*"))
+	name := strings.TrimSuffix(filepath.Base(a.path), ".app")
+	if i := slices.IndexFunc(found, func(f string) bool { return filepath.Base(f) == name }); i >= 0 {
+		return found[i]
+	}
 	if len(found) != 1 {
 		a.t.Fatalf("the app keeps its files in %q", found)
 	}
 	return found[0]
 }
 
-// Log returns what the app wrote since its last start.
+// Log returns what the app wrote since its last start. When the simulator gives
+// nothing, it is what the log of the simulator has of the app.
 func (a *App) Log() string {
 	log, _ := os.ReadFile(filepath.Join(a.dir, "log"))
-	return string(log)
+	if a.device == "" || len(bytes.TrimSpace(log)) > 0 {
+		return string(log)
+	}
+	name := strings.TrimSuffix(filepath.Base(a.path), ".app")
+	system, err := exec.Command("xcrun", "simctl", "spawn", a.device, "log", "show", "--style", "compact", "--last", "10m", "--predicate", "process == \""+name+"\"").CombinedOutput()
+	return fmt.Sprintf("no output, the log of the simulator (%v):\n%s", err, system)
 }
 
 // Look sets the appearance of the simulator, "dark" or "light", and its text

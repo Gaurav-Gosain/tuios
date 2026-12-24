@@ -115,11 +115,13 @@ var publicKey = regexp.MustCompile(`public key: (ssh-ed25519 \S+)`)
 
 func keyOf(a *App) string {
 	a.t.Helper()
-	found := publicKey.FindStringSubmatch(a.Log())
-	if found == nil {
-		a.t.Fatalf("the app does not name its key:\n%s", a.Log())
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+		if found := publicKey.FindAllStringSubmatch(a.Log(), -1); found != nil {
+			return found[len(found)-1][1]
+		}
 	}
-	return found[1]
+	a.t.Fatal("the app does not name its key in 10 seconds")
+	return ""
 }
 
 // TestTuiosReachesAMachine: the app says what to do first when it knows no
