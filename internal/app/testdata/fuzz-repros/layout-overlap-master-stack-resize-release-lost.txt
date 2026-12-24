@@ -1,0 +1,8 @@
+# seed 0 (from fuzz input 8034c97466071e24). Master-stack with shared borders,
+# after BSP. A right press on a pane whose release never arrives laid the panes
+# out from the tree BSP left behind, which does not know the newest pane.
+shared-borders
+layout 1
+new-pane
+press 30 1 2
+motion 0 0 0
