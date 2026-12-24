@@ -226,12 +226,28 @@ func (a *App) filesPage(r Route) {
 		a.placesPage()
 		return
 	}
+	if r.Label == "" && r.Session != "" {
+		r.Label = a.projectDir(r)
+	}
 	first := listAsk{}
 	if r.N == findIn {
 		first.What = files.ByName
 	}
 	p := &folderPage{a: a, r: r, find: r.N == findIn, ask: ui.NewSignal(first), sel: ui.NewSignal(fileRow{}), asked: ui.NewSignal(""), place: ui.NewSignal(filePlace{})}
 	p.view()
+}
+
+func (a *App) projectDir(r Route) string {
+	m := a.machineOf(r.Machine)
+	if m == nil {
+		return ""
+	}
+	for _, ss := range m.State.Sessions {
+		if ss.Name == r.Session {
+			return ss.Dir
+		}
+	}
+	return ""
 }
 
 const findIn = 1

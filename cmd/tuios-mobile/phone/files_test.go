@@ -332,3 +332,14 @@ func TestCopiesComeAfterTheQuestions(t *testing.T) {
 		t.Errorf("the copies are above a question: %q", texts)
 	}
 }
+
+// TestProjectLeadsToItsFolder: Files in the menu of a project opens the folder
+// of the project, and not the home folder.
+func TestProjectLeadsToItsFolder(t *testing.T) {
+	for _, d := range devices {
+		r := projects(t, d)
+		r.tap("Menu of web, devbox · .../src/web")
+		r.tap("Files")
+		r.shows("go.mod")
+	}
+}

@@ -399,6 +399,8 @@ func shots() []shot {
 		{name: "transfers", prep: tab(phone.TabMore), act: func(tt *ui.Tester) { more(tt); click("Transfers")(tt) }, files: func(f *phonetest.Files) { f.Set(phonetest.Copying()) }},
 		{name: "transfers-none", prep: tab(phone.TabMore), act: func(tt *ui.Tester) { more(tt); click("Transfers")(tt) }},
 		{name: "home-moving", files: func(f *phonetest.Files) { f.Set(phonetest.Copying()) }},
+		{name: "home-moving-ask", prep: homeAs("ask"), files: func(f *phonetest.Files) { f.Set(phonetest.Copying()) }},
+		{name: "home-moving-projects", prep: homeAs("projects"), files: func(f *phonetest.Files) { f.Set(phonetest.Copying()) }},
 	}...)
 }
 
