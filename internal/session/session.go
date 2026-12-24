@@ -3519,15 +3519,19 @@ func (s *Session) Info() SessionInfo {
 	note := s.state.Note
 	currentWorkspace := s.state.CurrentWorkspace
 	restored := s.state.Restored
-	focusedPTY := ""
+	focusedPTY, focusedCwd := "", ""
 	if w, ok := findWindowState(s.state, s.state.FocusedWindowID); ok {
 		focusedPTY = w.PTYID
+		if w.Host == "" && w.CwdHost == "" {
+			focusedCwd = w.Cwd
+		}
 	}
 	s.stateMu.RUnlock()
 
-	var dir, branch string
+	var dir, branch, cwd string
 	if p := s.GetPTY(focusedPTY); p != nil {
 		dir, branch = p.place.place()
+		cwd = p.place.Cwd()
 	}
 
 	return SessionInfo{
@@ -3550,6 +3554,7 @@ func (s *Session) Info() SessionInfo {
 		Rank:             rank,
 		Dir:              dir,
 		Branch:           branch,
+		Cwd:              firstNonEmpty(s.liveCwds()[focusedPTY], cwd, focusedCwd, s.StartDir()),
 		Worktree:         s.worktreeListing(),
 	}
 }

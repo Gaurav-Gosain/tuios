@@ -2,6 +2,7 @@ package phone_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -333,13 +334,34 @@ func TestCopiesComeAfterTheQuestions(t *testing.T) {
 	}
 }
 
-// TestProjectLeadsToItsFolder: Files in the menu of a project opens the folder
-// of the project, and not the home folder.
+// TestProjectLeadsToItsFolder: Files in the menu of a project and its row in
+// Files open the folder of the project, also from a daemon that sends only the
+// name of the folder. No name goes out as a path.
 func TestProjectLeadsToItsFolder(t *testing.T) {
 	for _, d := range devices {
-		r := projects(t, d)
-		r.tap("Menu of web, devbox · .../src/web")
-		r.tap("Files")
-		r.shows("go.mod")
+		for _, old := range []bool{false, true} {
+			t.Run(d.name+", an older daemon: "+strconv.FormatBool(old), func(t *testing.T) {
+				age := func(b *phonetest.Backend) {
+					for i := range b.Machines {
+						for j := range b.Machines[i].State.Sessions {
+							if old {
+								b.Machines[i].State.Sessions[j].Cwd = ""
+							}
+						}
+					}
+				}
+				r := projects(t, d, age)
+				where := ".../src/web"
+				if old {
+					where = "web"
+				}
+				r.tap("Menu of web, devbox · " + where)
+				r.tap("Files")
+				r.shows("go.mod")
+				r = open(t, d, age)
+				r.walk("More", "Files", "tuios, ~/dev/tuios")
+				r.asked("open laptop /home/me/dev/tuios")
+			})
+		}
 	}
 }

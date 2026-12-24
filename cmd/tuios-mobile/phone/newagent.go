@@ -240,7 +240,7 @@ func (a *App) folderOf(machine, session, window string) string {
 	}
 	for _, ss := range m.State.Sessions {
 		if ss.Name == session {
-			return ss.Dir
+			return ss.Folder()
 		}
 	}
 	return ""

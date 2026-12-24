@@ -83,17 +83,17 @@ func New() *Backend {
 			Summary: "Quarantine TestUploadRetry, or fix the race in the upload queue?", Since: Ago(2 * time.Minute)},
 	}
 	devbox := phone.Machine{Name: "devbox", Addrs: []string{"devbox:22"}, Addr: "devbox:7420", Via: "tuios://", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected, tuios v0.14.0, 12 ms", RTTMillis: 12}}
-	devbox.State = appui.State{Agents: agents, Items: items, Sessions: []dc.SessionRow{{Name: "web", Dir: "/home/me/src/web"}, {Name: "api", Dir: "/home/me/src/api"}}, Up: true}
+	devbox.State = appui.State{Agents: agents, Items: items, Sessions: []dc.SessionRow{{Name: "web", Dir: "web", Cwd: "/home/me/src/web"}, {Name: "api", Dir: "api", Cwd: "/home/me/src/api"}}, Up: true}
 	devbox.State.Inbox = appui.BuildInbox(devbox.State.Agents, devbox.State.Items)
 
 	laptop := phone.Machine{Name: "laptop", Addrs: []string{"192.168.1.20:22", "laptop.example.ts.net:22"}, Addr: "192.168.1.20:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 31 ms", RTTMillis: 31}}
 	lagents := []dc.Agent{{Window: "w9", Session: "tuios", Name: "docs-sync", Harness: "gemini", State: dc.AgentWorking, StateAt: Ago(65 * time.Second), Message: "Reading cmd/tuios/flags.go"}}
-	laptop.State = appui.State{Agents: lagents, Sessions: []dc.SessionRow{{Name: "tuios", Dir: "/home/me/dev/tuios"}}, Up: true}
+	laptop.State = appui.State{Agents: lagents, Sessions: []dc.SessionRow{{Name: "tuios", Dir: "tuios", Cwd: "/home/me/dev/tuios"}}, Up: true}
 	laptop.State.Inbox = appui.BuildInbox(lagents, nil)
 
 	build := phone.Machine{Name: "build-01", Addrs: []string{"build-01:22"}, Addr: "build-01:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 48 ms", RTTMillis: 48}}
 	bagents := []dc.Agent{{Window: "w7", Session: "infra", Name: "migrations", Harness: "claude-code", State: dc.AgentErrored, StateAt: Ago(6 * time.Minute), Reason: "relation users_v2 already exists"}}
-	build.State = appui.State{Agents: bagents, Sessions: []dc.SessionRow{{Name: "infra", Dir: "/srv/infra"}}, Up: true}
+	build.State = appui.State{Agents: bagents, Sessions: []dc.SessionRow{{Name: "infra", Dir: "infra", Cwd: "/srv/infra"}}, Up: true}
 	build.State.Inbox = appui.BuildInbox(bagents, nil)
 	return &Backend{Talks: Talks(), Machines: []phone.Machine{devbox, laptop, build}}
 }
@@ -195,6 +195,8 @@ func (b *Backend) Call(m, verb string, params map[string]any, out any) error {
 	return json.Unmarshal(data, out)
 }
 
+var folders = map[string]string{"web": "/home/me/src/web", "api": "/home/me/src/api", "tuios": "/home/me/dev/tuios", "infra": "/srv/infra"}
+
 func (b *Backend) Windows(m, session string) ([]dc.WindowRow, error) {
 	b.mu.Lock()
 	panes := b.Panes
@@ -202,7 +204,7 @@ func (b *Backend) Windows(m, session string) ([]dc.WindowRow, error) {
 	if panes != nil {
 		return panes, b.note("windows", m, session)
 	}
-	return []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh"}, {ID: "w2", DisplayName: "shell"}}, b.note("windows", m, session)
+	return []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh", Cwd: folders[session]}, {ID: "w2", DisplayName: "shell", Cwd: folders[session]}}, b.note("windows", m, session)
 }
 
 func (b *Backend) Layout(m, session string) (*phone.Tree, error) {

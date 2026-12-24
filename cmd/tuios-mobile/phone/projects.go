@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,7 +30,7 @@ func projectsOf(ms []Machine, only string) []project {
 			continue
 		}
 		for _, ss := range m.State.Sessions {
-			out = append(out, project{machine: m.Name, name: ss.Name, where: meta(m.Name, shortPath(ss.Dir)), away: !m.Up()})
+			out = append(out, project{machine: m.Name, name: ss.Name, where: meta(m.Name, shortPath(cmp.Or(ss.Folder(), ss.Dir))), away: !m.Up()})
 		}
 	}
 	return out

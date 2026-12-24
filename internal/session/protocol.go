@@ -851,6 +851,9 @@ type SessionInfo struct {
 	// Both are omitted when unknown, which an older daemon always is.
 	Dir    string `json:"dir,omitempty"`
 	Branch string `json:"branch,omitempty"`
+	// Cwd is the full path that Dir is the name of, for a client that opens the
+	// folder. Omitted when unknown, which an older daemon always is.
+	Cwd string `json:"cwd,omitempty"`
 	// Restored marks a session rebuilt from saved state that nobody has attached
 	// to yet, so a listing can say why it is here without the client having to
 	// attach to find out. Omitted when false, which is what an older daemon

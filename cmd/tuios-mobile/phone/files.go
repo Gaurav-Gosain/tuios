@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 // Files is the files of the machines and of this device, as the screens use
@@ -65,6 +66,9 @@ const (
 )
 
 func (a *App) openFiles(machine, dir string) {
+	if !dc.WholePath(dir) {
+		dir = ""
+	}
 	a.Open(Route{Kind: routeFiles, Machine: machine, Label: dir, Title: folderName(dir)}, false)
 }
 
@@ -234,8 +238,13 @@ func (a *App) filesPage(r Route) {
 		return
 	}
 	if r.Label == "" && r.Session != "" {
-		r.Label = a.projectDir(r)
+		a.projectFiles(r)
+		return
 	}
+	a.folderAt(r)
+}
+
+func (a *App) folderAt(r Route) {
 	first := listAsk{}
 	if r.N == findIn {
 		first.What = files.ByName
@@ -244,17 +253,86 @@ func (a *App) filesPage(r Route) {
 	p.view()
 }
 
-func (a *App) projectDir(r Route) string {
-	m := a.machineOf(r.Machine)
-	if m == nil {
-		return ""
+// ProjectFolder is the folder that a session works in now: of the pane window,
+// or of the pane in use. It asks the machine, because the shell may have gone
+// to another folder since the last list.
+func (a *App) ProjectFolder(machine, session, window string) (string, error) {
+	ws, err := a.B.Windows(machine, session)
+	if err != nil {
+		return "", err
 	}
-	for _, ss := range m.State.Sessions {
-		if ss.Name == r.Session {
-			return ss.Dir
+	best, at := "", 0
+	for _, w := range ws {
+		rank := 1
+		switch {
+		case w.Host != "" || !dc.WholePath(w.Cwd):
+			continue
+		case window != "" && w.ID == window:
+			rank = 4
+		case w.Focused:
+			rank = 3
+		case !w.Scratch && !w.Popup && w.Rail == "":
+			rank = 2
+		}
+		if rank > at {
+			best, at = w.Cwd, rank
 		}
 	}
-	return ""
+	if best != "" {
+		return best, nil
+	}
+	if m := a.B.Snapshot().machine(machine); m != nil {
+		for _, ss := range m.State.Sessions {
+			if dir := ss.Folder(); dir != "" && ss.Name == session {
+				return dir, nil
+			}
+		}
+	}
+	var info struct {
+		Dir string `json:"start_dir"`
+	}
+	if err := a.B.Call(machine, "session-info", map[string]any{"session": session}, &info); err != nil {
+		return "", err
+	}
+	if !dc.WholePath(info.Dir) {
+		return "", nil
+	}
+	return info.Dir, nil
+}
+
+func (a *App) projectFiles(r Route) {
+	type found struct {
+		dir     string
+		problem files.Problem
+	}
+	again := ui.NewSignal(0)
+	got := ui.NewAsync(again.Get, func(context.Context, int) (found, error) {
+		dir, err := a.ProjectFolder(r.Machine, r.Session, r.Window)
+		if err != nil {
+			return found{problem: a.explain(r.Machine, err)}, nil
+		}
+		return found{dir: dir}, nil
+	})
+	ui.Loading(func() { a.sub(fixed(r.Title), func() {}) }, func() {
+		ui.DynamicOn(got.Get, func(f found) {
+			to := r
+			switch {
+			case f.problem.Text != "":
+				a.sub(fixed(r.Title), func() {
+					txt(f.problem.Text, font.Body, tone.Text2).Style(s.PaddingY(16))
+					row(s.Gap(8)).Children(func() {
+						button("Try again", lookMain, func() { again.Update(func(n int) int { return n + 1 }) })
+						button("Open the home folder", lookPlain, func() { a.openFiles(r.Machine, "") })
+					})
+				})
+				return
+			case f.dir == "":
+				to.Title = "Home folder"
+			}
+			to.Label = f.dir
+			a.folderAt(to)
+		})
+	})
 }
 
 const findIn = 1
@@ -642,7 +720,7 @@ func (a *App) awayNote(machine string, side float32, full func() bool, again fun
 }
 
 func (a *App) placesPage() {
-	type start struct{ Machine, Name, Dir, Line string }
+	type start struct{ Machine, Session, Dir string }
 	names := ui.NewMemoFunc(func() []string {
 		a.on()
 		var out []string
@@ -671,20 +749,32 @@ func (a *App) placesPage() {
 				var out []start
 				if m := a.machineOf(name); m != nil {
 					for _, ss := range m.State.Sessions {
-						if ss.Dir != "" && !slices.ContainsFunc(out, func(p start) bool { return p.Dir == ss.Dir }) {
-							out = append(out, start{name, cmp.Or(path.Base(ss.Dir), ss.Name), ss.Dir, a.fs.short(name, ss.Dir)})
-						}
+						out = append(out, start{name, ss.Name, ss.Folder()})
 					}
 				}
-				return append(out, start{name, "Home folder", "", ""})
+				return append(out, start{name, "", ""})
 			}, slices.Equal)
 			card(func() {
-				ui.For(places, func(p start) string { return p.Dir }, func(p start) {
-					it := item{Icon: "folder", Name: fixed(p.Name), First: ui.Untrack(places.Get)[0] == p, Tap: func() { a.openFiles(p.Machine, p.Dir) }}
-					if p.Line != "" {
-						it.Line = fixed(p.Line)
+				ui.For(places, func(p start) string { return p.Session + "\x00" + p.Dir }, func(p start) {
+					first := ui.Untrack(places.Get)[0] == p
+					if p.Session == "" {
+						item{Icon: "folder", Name: fixed("Home folder"), First: first, Tap: func() { a.openFiles(p.Machine, "") }}.show()
+						return
 					}
-					it.show()
+					where := ui.NewSignal("")
+					if p.Dir != "" {
+						where = ui.NewSignal(a.fs.short(p.Machine, p.Dir))
+					} else {
+						c := ui.Current()
+						go func() {
+							if dir, err := a.ProjectFolder(p.Machine, p.Session, ""); err == nil && dir != "" {
+								c.Post(func() { where.Set(a.fs.short(p.Machine, dir)) })
+							}
+						}()
+					}
+					item{Icon: "folder", Name: fixed(p.Session), Line: where.Get, First: first, Tap: func() {
+						a.Open(Route{Kind: routeFiles, Machine: p.Machine, Session: p.Session, Title: p.Session}, false)
+					}}.show()
 				})
 			})
 		}

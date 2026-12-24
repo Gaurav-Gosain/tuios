@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -438,10 +439,30 @@ func (r *Remote) Close() error {
 
 // SessionRow is one session as list-sessions gives it.
 type SessionRow struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Dir        string `json:"dir"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Dir is the name of the folder, for a label. It is no path.
+	Dir string `json:"dir"`
+	// Cwd is the folder. An older daemon does not send it.
+	Cwd        string `json:"cwd"`
 	LastActive int64  `json:"last_active"`
+}
+
+// Folder is the path of the folder of the session, or nothing when the daemon
+// did not send a path.
+func (s SessionRow) Folder() string {
+	for _, p := range []string{s.Cwd, s.Dir} {
+		if WholePath(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+// WholePath says if p names a place from the root of a machine. The machine can
+// have another system than this one.
+func WholePath(p string) bool {
+	return strings.HasPrefix(p, "/") || len(p) > 2 && p[1] == ':' && (p[2] == '\\' || p[2] == '/')
 }
 
 // Sessions lists the daemon's sessions.

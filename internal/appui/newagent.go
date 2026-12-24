@@ -229,7 +229,7 @@ func lastFolders(st State, past []pastTalk) []string {
 	}
 	slices.SortStableFunc(all, func(x, y use) int { return cmp.Compare(y.at, x.at) })
 	for _, s := range st.Sessions {
-		all = append(all, use{dir: s.Dir})
+		all = append(all, use{dir: s.Folder()})
 	}
 	var out []string
 	for _, u := range all {
@@ -513,7 +513,7 @@ func SessionFor(folder string, st State) string {
 		taken[s.Name] = true
 	}
 	for _, s := range st.Sessions {
-		if s.Dir != "" && path.Clean(s.Dir) == folder {
+		if d := s.Folder(); d != "" && path.Clean(d) == folder {
 			return s.Name
 		}
 	}
