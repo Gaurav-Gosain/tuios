@@ -513,7 +513,9 @@ func (p *Palette) field(f *ui.Frame, r cell.Rect) {
 	c := caretFor(f, true, p.Cursor, p.CursorStyle, &p.blink, p.ed.Ver())
 	if p.query == "" {
 		if c.drawn {
+			prev := f.On(f.Well(f.G), 0)
 			c.past(f, x, r.Y)
+			f.Restore(prev)
 		}
 		f.TextCut(x+1, r.Y, p.Placeholder, f.Style(paletteHolder, 0), room-1)
 		if c.terminal {

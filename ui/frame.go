@@ -379,7 +379,15 @@ func (f *Frame) Well(g token.Ground) token.Ground {
 	if g == token.Canvas || g == token.Sunken {
 		return token.Surface
 	}
-	return min(g+1, token.Overlay)
+	if g < token.Overlay {
+		return g + 1
+	}
+	for d > token.Canvas {
+		if d = down(d); f.Theme.Distinct(f.Theme.Fill(d, 0).Bg, f.Theme.Fill(g, 0).Bg) {
+			break
+		}
+	}
+	return d
 }
 
 func down(g token.Ground) token.Ground {

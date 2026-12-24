@@ -6,6 +6,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"tuios.dev/cell"
+	"tuios.dev/ui"
 	"tuios.dev/ui/token"
 )
 
@@ -75,5 +76,21 @@ func TestBlitConvertsCells(t *testing.T) {
 	}
 	if n := testing.AllocsPerRun(100, func() { b.Blit(dst, 1, 0, buf) }); n != 0 {
 		t.Fatalf("warm Blit allocates %v times", n)
+	}
+}
+
+func TestAFieldShowsOnAPanelOfItsOwnTone(t *testing.T) {
+	p := chromekit.Palette{
+		Canvas: rgb(26, 27, 38), Panel: rgb(37, 38, 53), Surface: rgb(37, 38, 53),
+		RowSel: rgb(53, 60, 88), RowSelQuiet: rgb(48, 52, 76), Hover: rgb(44, 46, 62),
+		Fg: rgb(192, 202, 245), FgDim: rgb(170, 170, 170), FgMute: rgb(110, 110, 110),
+		Accent: rgb(122, 162, 247), Success: rgb(158, 206, 106), Warning: rgb(224, 175, 104),
+		Warn: rgb(247, 118, 142), Info: rgb(125, 207, 255),
+	}
+	th := Theme(p)
+	f := ui.NewFrame(4, 1, th)
+	field, panel := th.Fill(f.Well(token.Overlay), 0).Bg, th.Fill(token.Overlay, 0).Bg
+	if !th.Distinct(field, panel) {
+		t.Fatalf("the field %v has the tone of its panel %v", field, panel)
 	}
 }
