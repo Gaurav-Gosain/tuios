@@ -99,7 +99,7 @@ func (a *App) pairPage() {
 				a.pairScan()
 				return
 			}
-			column(s.MaxWidth(readWidth), s.PaddingTop(8), s.Gap(20)).Children(func() {
+			column(s.Width(s.Fill), s.MaxWidth(600), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(8)), s.Gap(20)).Children(func() {
 				switch now {
 				case pairCompares:
 					a.pairCompare()
@@ -173,7 +173,7 @@ func (a *App) pairScan() {
 		switch {
 		case is.wide:
 			side := func() float32 { return high((room() - 28) * 0.5) }
-			ui.Row().Style(s.Gap(28), s.Align(s.Start), s.PaddingTop(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MaxWidth(960), s.AlignSelf(s.Center), s.Gap(28), s.Align(s.Start), s.PaddingTop(a.stepTop(8))).Children(func() {
 				column(s.NoShrink(true), s.Width(func() s.Length { return s.Px(side()) }), s.Gap(16)).Children(func() {
 					a.scanner(is.camera, side)
 					a.scanNote()

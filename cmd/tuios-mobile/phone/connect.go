@@ -70,15 +70,21 @@ func (a *App) alone() bool {
 	return false
 }
 
-func (a *App) homeAlone() {
+// stepTop is the room over a page that is one step: least on a phone, and more
+// on a tablet, where the page stands in the middle.
+func (a *App) stepTop(least float32) func() float32 {
 	size := ui.Current().Size()
+	return func() float32 {
+		if a.wide() {
+			return size.Get().Height * 0.14
+		}
+		return least
+	}
+}
+
+func (a *App) homeAlone() {
 	a.scroll(false, func() {
-		column(s.Width(s.Fill), s.MaxWidth(600), s.AlignSelf(s.Center), s.PaddingTop(func() float32 {
-			if a.wide() {
-				return size.Get().Height * 0.14
-			}
-			return 16
-		})).Children(func() {
+		column(s.Width(s.Fill), s.MaxWidth(600), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(16))).Children(func() {
 			ui.DynamicOn(a.reach.Get, func(now reach) {
 				switch now {
 				case reachNone:
