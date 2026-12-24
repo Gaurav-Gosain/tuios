@@ -269,6 +269,9 @@ func (v *paneView) InsertText(txt string, _ bool, _, _ int) {
 	}
 }
 
+// Keyboard asks for a keyboard that changes nothing that the person types.
+func (v *paneView) Keyboard() (autocorrect, capitalize bool) { return false, false }
+
 // Compose shows text that the input method did not commit yet at the cursor.
 func (v *paneView) Compose(txt string, _ int, _ bool, _, _ int) {
 	v.compose = txt

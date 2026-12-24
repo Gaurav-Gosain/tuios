@@ -201,6 +201,7 @@ var screens = []screen{
 		openTailnet(r, phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Page: phonetest.SignInPage})
 	}},
 	{"settings", func(r *rig) { r.settings() }},
+	{"key order", func(r *rig) { r.settings("Key order") }},
 	{"notifications", func(r *rig) { r.settings("Notifications") }},
 	{"shortcuts", func(r *rig) { r.settings("Keyboard shortcuts") }},
 	{"pane", func(r *rig) { showPane(r) }},

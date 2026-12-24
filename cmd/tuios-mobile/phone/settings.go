@@ -40,6 +40,8 @@ func (a *App) settings() {
 				hairline(18)
 				choose("Key bar", "When needed: the key bar hides while a keyboard is connected.",
 					setting(a, func(x Settings) int { return int(x.KeyBar) }, func(x *Settings, v int) { x.KeyBar = KeyBarMode(v) }), "When needed", "Always")
+				hairline(18)
+				a.keyOrder()
 				item{Icon: "command", Name: fixed("Keyboard shortcuts"), Line: a.shortcutWord, Tap: a.goTo(routeShortcuts, "Keyboard shortcuts")}.show()
 			})
 		}, func() {
