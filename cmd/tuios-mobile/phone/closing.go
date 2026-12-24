@@ -121,28 +121,6 @@ func (a *App) withoutGone(r Route, ws []dc.WindowRow) []dc.WindowRow {
 	})
 }
 
-func (t *Tree) without(pane string) *Tree {
-	switch {
-	case t == nil:
-		return nil
-	case t.A == nil && t.B == nil:
-		if t.Pane == pane {
-			return nil
-		}
-		return t
-	}
-	left, right := t.A.without(pane), t.B.without(pane)
-	switch {
-	case left == nil:
-		return right
-	case right == nil:
-		return left
-	case left == t.A && right == t.B:
-		return t
-	}
-	return &Tree{Row: t.Row, Ratio: t.Ratio, A: left, B: right}
-}
-
 func (a *App) closeButton(c *ui.Context, s *Style, r Route, name string, width float32) {
 	if a.viewOnly(r.Machine) {
 		return

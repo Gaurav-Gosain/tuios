@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/arrange"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
@@ -225,25 +226,8 @@ type Pane interface {
 	Close()
 }
 
-// Tree is a session's tiled layout: a leaf names a pane, a split two
-// children.
-type Tree struct {
-	Pane  string
-	Row   bool
-	Ratio float64
-	A, B  *Tree
-}
-
-// Leaves are the panes of t in order.
-func (t *Tree) Leaves() []string {
-	if t == nil {
-		return nil
-	}
-	if t.A == nil && t.B == nil {
-		return []string{t.Pane}
-	}
-	return append(t.A.Leaves(), t.B.Leaves()...)
-}
+// Tree is a session's tiled layout.
+type Tree = arrange.Tree
 
 // Row is one line of a list: an agent, an Inbox item, or both.
 type Row struct {

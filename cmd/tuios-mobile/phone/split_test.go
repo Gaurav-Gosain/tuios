@@ -61,7 +61,7 @@ func (b *splitBackend) Layout(string, string) (*Tree, error) {
 		tree.B.Ratio = b.ratio
 	}
 	for _, id := range b.shut {
-		tree = tree.without(id)
+		tree = tree.Without(id)
 	}
 	return tree, nil
 }

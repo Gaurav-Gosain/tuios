@@ -261,7 +261,7 @@ func (a *App) loadStage(r Route, st *stageState) {
 		}
 		for _, id := range tree.Leaves() {
 			if gone[(Route{Machine: r.Machine, Session: r.Session, Window: id}).key()] {
-				tree, save = tree.without(id), nil
+				tree, save = tree.Without(id), nil
 			}
 		}
 		if whole := withAll(tree, rows, r.Window); whole != tree {
