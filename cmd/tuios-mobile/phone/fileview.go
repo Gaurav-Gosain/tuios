@@ -161,11 +161,9 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		return v.Kind != "" && v.Kind != "text" && v.picture == nil && v.problem.Text == ""
 	}
 	if beside {
-		row(s.Gap(8), s.MinHeight(64), s.Padding(12, 20, 4, 20), s.NoShrink(true)).Children(func() {
-			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-				line(r.Name, font.Sheet, tone.Text).Role(ui.RoleHeading)
-				line(func() string { _ = got.Err(); ui.IsPending(func() { got.Get() }); return facts() }, font.Line, tone.Text2)
-			})
+		size := ui.Current().Size()
+		stacked := func() bool { return a.scale() >= largeText || size.Get().Width < 1000 }
+		deeds := func() {
 			ui.DynamicOn(blind, func(blind bool) {
 				one, two := lookPlain, lookMain
 				if blind {
@@ -175,7 +173,17 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 				button("Share", lookPlain, share)
 				a.arrowButton("Send to an agent", two, send)
 			})
+		}
+		row(s.Gap(8), s.MinHeight(64), s.Padding(12, 20, 4, 20), s.NoShrink(true)).Children(func() {
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				line(r.Name, font.Sheet, tone.Text).Role(ui.RoleHeading)
+				line(func() string { _ = got.Err(); ui.IsPending(func() { got.Get() }); return facts() }, font.Line, tone.Text2)
+			})
+			ui.Show(func() bool { return !stacked() }, deeds)
 			iconButton("ellipsis", "More for "+r.Name, menu)
+		})
+		ui.Show(stacked, func() {
+			row(s.Gap(8), s.Wrap(true), s.Padding(4, 20, 8, 20), s.NoShrink(true)).Children(deeds)
 		})
 	} else {
 		a.fileHead(fixed(r.Name), facts, func() { iconButton("ellipsis", "More for "+r.Name, menu) })
@@ -188,7 +196,7 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 	changed := func() bool { return change.Peek().patch != "" && change.Err() == nil }
 	ui.Loading(func() {}, func() {
 		ui.Show(func() bool { change.Get(); return changed() || isDoc }, func() {
-			row(s.Gap(8), s.Padding(4, side, 8, side), s.NoShrink(true)).Role(ui.RoleTabList).Children(func() {
+			row(s.Gap(8), s.Wrap(true), s.Padding(4, side, 8, side), s.NoShrink(true)).Role(ui.RoleTabList).Children(func() {
 				one := func(name string, f int, more func()) {
 					a.chip(name, more, func() bool { return face.Get() == f }, func() { face.Set(f) })
 				}
@@ -223,7 +231,9 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 						txt(v.problem.Text, font.Body, tone.Text2).Style(s.PaddingTop(20))
 					case v.Kind == "text" && isDoc && f == faceFile:
 						ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
-							markdown.View(v.Text, a.docOptions(machine, r.Path)).Style(s.PaddingY(8))
+							ui.DynamicOn(textSize(font.Body), func(size float32) {
+								markdown.View(v.Text, a.docOptions(machine, r.Path, size)).Style(s.PaddingY(8))
+							})
 						})
 					case v.Kind == "text":
 						a.textFace(machine, r, v, wrap)
@@ -263,7 +273,7 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 	})
 }
 
-func (a *App) docOptions(machine, file string) *markdown.Options {
+func (a *App) docOptions(machine, file string, size float32) *markdown.Options {
 	beside := func(to string) (string, bool) {
 		to, _, _ = strings.Cut(to, "#")
 		if u, err := url.Parse(to); err != nil || to == "" || u.Scheme != "" || u.Host != "" {
@@ -278,7 +288,7 @@ func (a *App) docOptions(machine, file string) *markdown.Options {
 		return to, true
 	}
 	return &markdown.Options{
-		Theme: &markdown.Theme{CodeFont: MonoFont},
+		Theme: &markdown.Theme{CodeFont: MonoFont, FontSize: size},
 		OnLink: func(to string) bool {
 			p, ok := beside(to)
 			if ok {

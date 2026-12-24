@@ -375,7 +375,7 @@ func (p *folderPage) waits() {
 }
 
 func (p *folderPage) modes() {
-	row(s.Gap(8), s.Padding(4, margin, 8, margin), s.NoShrink(true)).Role(ui.RoleTabList).Children(func() {
+	row(s.Gap(8), s.Wrap(true), s.Padding(4, margin, 8, margin), s.NoShrink(true)).Role(ui.RoleTabList).Children(func() {
 		for _, m := range []struct{ what, name string }{{"", "Folder"}, {files.Recent, "Recent"}, {files.Changed, "Changed"}} {
 			p.a.chip(m.name, nil, func() bool { return p.ask.Get().What == m.what }, func() {
 				p.ask.Update(func(q listAsk) listAsk { q.What = m.what; return q })
