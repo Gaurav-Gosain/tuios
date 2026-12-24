@@ -167,3 +167,17 @@ echo "Current session: 42% used"
 		t.Fatalf("refreshed plans: %+v", rows)
 	}
 }
+
+func TestClaudeLineWithElapsedTimeHasAReset(t *testing.T) {
+	rows := parse("claude-code", "Current session: 71% used · 4h 35m of 5h · resets Dec 24, 12:10pm (Asia/Dubai)\nCurrent week (all models): 36% used · day 1 of 7 · resets Dec 30, 12pm (Asia/Dubai)\nCurrent week (Fable): 0% used · resets Dec 30, 12pm (Asia/Dubai)")
+	if len(rows) != 1 || rows[0].Short.Used != 71 || rows[0].Week.Used != 36 {
+		t.Fatalf("rows: %+v", rows)
+	}
+	at := time.Date(2026, 12, 24, 11, 45, 0, 0, time.Local)
+	if got := resetTime(rows[0].Short.Reset, at); !got.Equal(at.Add(25 * time.Minute)) {
+		t.Errorf("session reset %q reads as %v", rows[0].Short.Reset, got)
+	}
+	if got := resetTime(rows[0].Week.Reset, at); got.Day() != 30 || got.Hour() != 12 {
+		t.Errorf("week reset %q reads as %v", rows[0].Week.Reset, got)
+	}
+}

@@ -95,12 +95,13 @@ func (r Reading) Text(now time.Time) string {
 var harnesses = [...]string{"claude-code", "codex", "antigravity"}
 
 const (
-	keep    = 10 * time.Minute
-	readFor = 5 * time.Second
+	keep     = 10 * time.Minute
+	readFor  = 2 * time.Minute
+	firstFor = 20 * time.Second
 )
 
 // CallTimeout is how long a client waits for the readings.
-const CallTimeout = readFor + 2*time.Second
+const CallTimeout = firstFor + 5*time.Second
 
 type Cache struct {
 	entries [len(harnesses)]entry
@@ -149,7 +150,7 @@ func (c *Cache) collect(ctx context.Context, active map[string]bool, plans bool)
 		e.mu.Unlock()
 	}
 	if cold && len(pending) > 0 {
-		wait, cancel := context.WithTimeout(ctx, readFor)
+		wait, cancel := context.WithTimeout(ctx, firstFor)
 		defer cancel()
 		for _, done := range pending {
 			select {
@@ -185,7 +186,7 @@ func (e *entry) snapshot(h string, plans bool) ([]Reading, time.Time) {
 	defer e.mu.Unlock()
 	next := e.last.Add(keep)
 	if e.refreshing != nil {
-		next = time.Now().Add(readFor)
+		next = time.Now().Add(5 * time.Second)
 	}
 	if plans && e.signedOut {
 		return nil, next
