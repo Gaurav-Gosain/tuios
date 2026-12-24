@@ -18,8 +18,8 @@ const closeWait = 50 * time.Millisecond
 
 // Refusal finds the reason the server gave in err. refused is false when the
 // text can also be another failure of a verb or a transfer, such as a file
-// that is not there. The reason is text of another machine: compare it with
-// the reasons of trplink, or clean it with trplink.CleanReason.
+// that is not there. The reason is clean text, but another machine wrote it:
+// compare it with the reasons of trplink.
 func Refusal(err error) (reason string, refused bool) {
 	if pe, ok := errors.AsType[*trplink.PeerError](err); ok {
 		return pe.Message, true
@@ -47,7 +47,7 @@ func lostReason(conn transport.Conn, why error) *trplink.PeerError {
 	case <-conn.Context().Done():
 	case <-time.After(closeWait):
 	}
-	return closeReason(transport.Cause(conn))
+	return closeReason(causeOf(conn))
 }
 
 func closeReason(why error) *trplink.PeerError {

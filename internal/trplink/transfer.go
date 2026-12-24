@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/msg"
 	"tuios.dev/trp/transport"
@@ -61,6 +62,10 @@ type TransferError struct {
 }
 
 func (e *TransferError) Error() string { return e.Msg }
+
+func peerFailed(what, text string) *TransferError {
+	return &TransferError{Msg: what + invisible.OneLine(text)}
+}
 
 // Retry reports whether a transfer that failed with err can start again on
 // a new stream.
@@ -127,7 +132,7 @@ func sendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 		return res, err
 	}
 	if accept.Refuse {
-		return res, &TransferError{Msg: accept.Reason}
+		return res, peerFailed("", accept.Reason)
 	}
 	if accept.Offset > uint64(res.Size) {
 		return res, &TransferError{Msg: errfmt.Errorf("the receiver asked for byte %d of a file of %d bytes", accept.Offset, res.Size).Error()}
@@ -179,7 +184,7 @@ func sendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 		return res, err
 	}
 	if !done.Ok {
-		e := &TransferError{Msg: done.Error}
+		e := peerFailed("", done.Error)
 		if res.Offset > 0 && strings.HasSuffix(done.Error, restartedMark) {
 			e.Restarted = true
 		}
@@ -195,7 +200,7 @@ func stopReason(st transport.Stream, r *frame.Reader, werr error) error {
 	var end msg.TransferEnd
 	err := next(r, frame.TypeTransferEnd, &end)
 	if err == nil && !end.Ok && end.Error != "" {
-		return &TransferError{Msg: end.Error}
+		return peerFailed("", end.Error)
 	}
 	if te, ok := errors.AsType[*TransferError](err); ok {
 		return te
@@ -386,7 +391,7 @@ func receiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 			keep = part.kept
 			var e msg.Error
 			if e.Unmarshal(f.Body) == nil {
-				return res, &TransferError{Msg: e.Message}
+				return res, peerFailed("", e.Message)
 			}
 			return res, &LinkError{errors.New("the peer ended the stream")}
 		}
@@ -415,7 +420,7 @@ func receiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 	sum := h.Sum(nil)
 	switch {
 	case !end.Ok:
-		return res, &TransferError{Msg: "the sender stopped the transfer: " + end.Error}
+		return res, peerFailed("the sender stopped the transfer: ", end.Error)
 	case at != offer.Size:
 		return res, fail(w, offer.Transfer, errfmt.Errorf("got %d bytes of %d", at, offer.Size))
 	case !bytes.Equal(sum, end.Hash) || (len(offer.Hash) != 0 && !bytes.Equal(sum, offer.Hash)):
@@ -474,7 +479,7 @@ func receiveHeld(w *frame.Writer, r *frame.Reader, st transport.Stream, offer *m
 		return res, err
 	}
 	if !end.Ok {
-		return res, &TransferError{Msg: "the sender stopped the transfer: " + end.Error}
+		return res, peerFailed("the sender stopped the transfer: ", end.Error)
 	}
 	if !bytes.Equal(end.Hash, offer.Hash) {
 		return res, fail(w, offer.Transfer, errors.New("the hash at the end of the transfer differs from the hash of the offer"))
@@ -491,7 +496,7 @@ func receiveHeld(w *frame.Writer, r *frame.Reader, st transport.Stream, offer *m
 func heldEnd(w *frame.Writer, r *frame.Reader, st transport.Stream, offer *msg.TransferOffer, end *msg.TransferEnd, sum []byte, res Result) (Result, error) {
 	res.Offset = res.Size
 	if !end.Ok {
-		return res, &TransferError{Msg: "the sender stopped the transfer: " + end.Error}
+		return res, peerFailed("the sender stopped the transfer: ", end.Error)
 	}
 	if !bytes.Equal(end.Hash, sum) {
 		return res, fail(w, offer.Transfer, errors.New("the hash at the end of the transfer differs from the hash of the target"))
@@ -738,7 +743,7 @@ func next(r *frame.Reader, t frame.Type, m unmarshaler) error {
 		case frame.TypeError:
 			var e msg.Error
 			if e.Unmarshal(f.Body) == nil {
-				return &TransferError{Msg: e.Message}
+				return peerFailed("", e.Message)
 			}
 			return &LinkError{errors.New("the peer ended the stream")}
 		}

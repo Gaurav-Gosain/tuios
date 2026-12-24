@@ -49,7 +49,7 @@ func (c *Client) Put(ctx context.Context, src, dst string, progress trplink.Prog
 		}
 		id := c.nextID.Add(1)
 		pacer := session.PacerFor(conn)
-		st, err := session.OpenStream(ctx, conn, session.StreamOpen{Family: uint32(frame.FamilyTransfer), Transfer: id}, pacer)
+		st, err := openStream(ctx, conn, session.StreamOpen{Family: uint32(frame.FamilyTransfer), Transfer: id}, pacer)
 		if err != nil {
 			return trplink.Result{}, &trplink.LinkError{Err: err}
 		}

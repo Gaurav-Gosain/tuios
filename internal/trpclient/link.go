@@ -19,6 +19,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
@@ -66,7 +67,7 @@ func (c *Client) OpenLink(ctx context.Context, open federation.StreamOpen) (net.
 	if open.Bulk {
 		pacer = session.PacerFor(conn)
 	}
-	st, err := session.OpenStream(ctx, conn, session.StreamOpen{Family: uint32(fam), Link: body}, pacer)
+	st, err := openStream(ctx, conn, session.StreamOpen{Family: uint32(fam), Link: body}, pacer)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +174,7 @@ func (c *Client) openLinkStream(ctx context.Context, conn transport.Conn, lo lin
 	if len(body) > session.MaxLinkOpen {
 		return nil, errfmt.Errorf("the link stream header is %d bytes, more than %d", len(body), session.MaxLinkOpen)
 	}
-	return session.OpenStream(ctx, conn, session.StreamOpen{Family: uint32(frame.FamilyLink), Link: body}, nil)
+	return openStream(ctx, conn, session.StreamOpen{Family: uint32(frame.FamilyLink), Link: body}, nil)
 }
 
 func answerAndAck(st transport.Stream) (uint64, error) {
@@ -330,7 +331,7 @@ func readLinkAnswer(r io.Reader) error {
 		return err
 	}
 	if e.Code != session.CodeOK {
-		return errfmt.Errorf("%w: %s", ErrLinkRefused, e.Message)
+		return errfmt.Errorf("%w: %s", ErrLinkRefused, invisible.OneLine(e.Message))
 	}
 	return nil
 }

@@ -17,6 +17,8 @@ import (
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/msg"
 	"tuios.dev/trp/transport"
+
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
 
 // MaxPart is the most bytes of a message that one Attach frame carries.
@@ -374,7 +376,7 @@ func readAttach(r *frame.Reader) (*msg.Attach, error) {
 		if f.Type == frame.TypeError {
 			var e msg.Error
 			_ = e.Unmarshal(f.Body)
-			return nil, &PeerError{Message: e.Message}
+			return nil, &PeerError{Message: invisible.OneLine(e.Message)}
 		}
 		if f.Type != frame.TypeAttach {
 			continue

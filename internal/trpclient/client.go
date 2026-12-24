@@ -24,6 +24,7 @@ import (
 	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
@@ -102,7 +103,7 @@ type Client struct {
 	mu    sync.Mutex
 	conn  transport.Conn
 	caps  uint64
-	ctl   *session.Control
+	ctl   *control
 	up    chan struct{}
 	token []byte
 	sid   session.SessionID
@@ -131,6 +132,8 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 	}
 	if opts.Logf == nil {
 		opts.Logf = func(string, ...any) {}
+	} else {
+		opts.Logf = invisible.Logf(opts.Logf)
 	}
 	c := &Client{
 		opts:     opts,
@@ -230,7 +233,7 @@ func (c *Client) panes() []session.PaneSeq {
 func (c *Client) connect(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	conn, err := c.dialer.Dial(ctx, c.opts.Addr)
+	conn, err := dial(ctx, c.dialer, c.opts.Addr)
 	if err != nil {
 		if errors.Is(err, transport.ErrPinMismatch) {
 			return errfmt.Errorf("the key of the server at %s does not match the pin %s. Someone may be in the path, or the server has a new key. Check the server with 'tuios server pin' and run 'tuios connect --forget %s' if you trust the new key: %w", c.opts.Addr, c.opts.Pin, c.opts.Addr, err)
@@ -256,7 +259,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	if c.opts.HostAttach {
 		caps |= trplink.CapHostAttach
 	}
-	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, Token: c.opts.Token, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Caps: caps, Pin: c.opts.Pin})
+	cs, err := handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, Token: c.opts.Token, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Caps: caps, Pin: c.opts.Pin})
 	if err != nil {
 		_ = conn.CloseWithError(session.CodeOK, "")
 		var tre *session.TokenRefusedError
@@ -276,7 +279,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 		_ = conn.CloseWithError(session.CodeOK, "")
 		return ErrSessionLost
 	}
-	ctl := session.ClientControl(cs, c.interval)
+	ctl := newControl(cs, c.interval)
 	c.mu.Lock()
 	old := c.conn
 	c.conn, c.ctl, c.token, c.sid, c.caps, c.node = conn, ctl, cs.ResumeToken, cs.ID, cs.Caps, cs.Node
@@ -457,7 +460,7 @@ func (c *Client) moveToQUIC(tcp transport.Conn) bool {
 	d := &transport.Dialer{Pin: c.opts.Pin, NoTCP: true}
 	ctx, cancel := context.WithTimeout(c.ctx, upgradeDial)
 	defer cancel()
-	qc, err := d.Dial(ctx, c.opts.Addr)
+	qc, err := dial(ctx, d, c.opts.Addr)
 	if err != nil {
 		return false
 	}
@@ -510,7 +513,7 @@ func (c *Client) holdOff() {
 	}
 }
 
-func (c *Client) waitLost(conn transport.Conn, ctl *session.Control, cut string) error {
+func (c *Client) waitLost(conn transport.Conn, ctl *control, cut string) error {
 	var tick <-chan time.Time
 	if cut != "" {
 		t := time.NewTicker(50 * time.Millisecond)
@@ -524,7 +527,7 @@ func (c *Client) waitLost(conn transport.Conn, ctl *session.Control, cut string)
 		case <-ctl.Done():
 			return ctl.Err()
 		case <-conn.Context().Done():
-			return transport.Cause(conn)
+			return causeOf(conn)
 		case <-tick:
 			if _, err := os.Stat(cut); err == nil {
 				_ = os.Remove(cut)
@@ -563,7 +566,7 @@ func (c *Client) failPending() {
 	}
 }
 
-func (c *Client) readControl(ctl *session.Control) {
+func (c *Client) readControl(ctl *control) {
 	for {
 		f, err := ctl.Recv(c.ctx)
 		if err != nil {
@@ -588,7 +591,7 @@ func (c *Client) readControl(ctl *session.Control) {
 
 func (c *Client) acceptStreams(conn transport.Conn) {
 	for {
-		open, st, err := session.AcceptStream(c.ctx, conn)
+		open, st, err := acceptStream(c.ctx, conn)
 		if err != nil {
 			return
 		}
@@ -622,7 +625,7 @@ func (c *Client) acceptStreams(conn transport.Conn) {
 	}
 }
 
-func (c *Client) waitUp(ctx context.Context) (transport.Conn, *session.Control, error) {
+func (c *Client) waitUp(ctx context.Context) (transport.Conn, *control, error) {
 	for {
 		c.mu.Lock()
 		up, conn, ctl, err := c.up, c.conn, c.ctl, c.err
@@ -735,6 +738,8 @@ func verbAnswer(r *msg.VerbResult) (json.RawMessage, error) {
 			}
 		}
 	}
+	e.Code, e.Message = invisible.OneLine(e.Code), invisible.OneLine(e.Message)
+	cleanHint(e.Hint)
 	return nil, e
 }
 

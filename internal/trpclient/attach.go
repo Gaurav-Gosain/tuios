@@ -212,7 +212,7 @@ func (b *bridge) join(conn transport.Conn, move bool) {
 }
 
 func (b *bridge) runAttach(conn transport.Conn) {
-	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyAttach), Transfer: b.id, Link: b.link}, nil)
+	st, err := openStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyAttach), Transfer: b.id, Link: b.link}, nil)
 	if err != nil {
 		b.lost(conn, err)
 		return
@@ -689,7 +689,7 @@ func (b *bridge) input(pane string, data []byte) {
 }
 
 func (b *bridge) openInput(conn transport.Conn, pane string, lane *inputLane) {
-	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyInput), Pane: pane, Transfer: b.id, Link: b.link}, nil)
+	st, err := openStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyInput), Pane: pane, Transfer: b.id, Link: b.link}, nil)
 	lane.mu.Lock()
 	defer lane.mu.Unlock()
 	lane.opening = false

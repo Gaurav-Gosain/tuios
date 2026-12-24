@@ -2,7 +2,6 @@ package trplink
 
 import (
 	"strings"
-	"unicode"
 
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
@@ -33,19 +32,10 @@ const (
 
 const maxReason = 200
 
-// CleanReason makes text of another machine safe to show: one line, with no
-// control or invisible characters, cut at 200 characters.
+// CleanReason is invisible.OneLine for a reason in a message: single spaces,
+// and cut at 200 characters.
 func CleanReason(s string) string {
-	s = strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsControl(r), unicode.IsSpace(r):
-			return ' '
-		case invisible.Rune(r):
-			return -1
-		}
-		return r
-	}, s)
-	rs := []rune(strings.Join(strings.Fields(s), " "))
+	rs := []rune(strings.Join(strings.Fields(invisible.OneLine(s)), " "))
 	if len(rs) > maxReason {
 		return string(rs[:maxReason]) + "..."
 	}

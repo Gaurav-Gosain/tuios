@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
 
 // MessageType identifies the type of protocol message.
@@ -1465,7 +1466,11 @@ var wireTap atomic.Pointer[func(MessageType, any)]
 // ParsePayload decodes the message's gob payload into v. An empty payload
 // leaves v untouched.
 func (m *Message) ParsePayload(v any) error {
-	return decodePayload(m.Payload, v)
+	err := decodePayload(m.Payload, v)
+	if e, ok := v.(*ErrorPayload); ok {
+		e.Message, e.Session = invisible.OneLine(e.Message), invisible.OneLine(e.Session)
+	}
+	return err
 }
 
 const ptyFrameHeaderLen = 4 + 2 + 36

@@ -21,6 +21,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
@@ -308,7 +309,7 @@ func runConnect(arg string, o connectOptions) error {
 		if err != nil {
 			return explainRefusal(target.Addr(), err)
 		}
-		fmt.Println(string(raw))
+		fmt.Println(invisible.JSON(raw))
 		return nil
 	}
 	name := "tuios://" + target.Addr()
@@ -414,13 +415,13 @@ func streamTRPEvents(client *trpclient.Client, params json.RawMessage, count int
 		return err
 	}
 	defer func() { _ = ev.Close() }()
-	fmt.Println(string(ev.Result))
+	fmt.Println(invisible.JSON(ev.Result))
 	for n := 0; count <= 0 || n < count; n++ {
 		line, err := ev.Next()
 		if err != nil {
 			return err
 		}
-		fmt.Println(string(line))
+		fmt.Println(invisible.JSON(line))
 	}
 	return nil
 }

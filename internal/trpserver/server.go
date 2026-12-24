@@ -29,6 +29,7 @@ import (
 	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
@@ -87,6 +88,8 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
+	} else {
+		cfg.Logf = invisible.Logf(cfg.Logf)
 	}
 	cfg.Limits = cfg.Limits.withDefaults()
 	seed, err := trpinfo.Secret(keyFile, ed25519.SeedSize)
