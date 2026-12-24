@@ -27,6 +27,7 @@ var (
 	paletteOn      = ui.DefineSlot("palette.row.on", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Tone: ui.Accent})
 	paletteFooter  = ui.DefineSlot("palette.footer", ui.Spec{Bg: ui.Rest, Fg: ui.Muted})
 	paletteEmpty   = ui.DefineSlot("palette.empty", ui.Spec{Bg: ui.Fill, Fg: ui.Muted})
+	paletteTab     = ui.DefineSlot("palette.title.tab", ui.Spec{Bg: ui.Step, Fg: ui.Muted})
 	paletteTitle   = ui.DefineSlot("palette.title", ui.Spec{Bg: ui.Fill, Fg: ui.Ink, Attrs: cell.Bold})
 	paletteTint    = ui.DefineSlot("palette.row.tint", ui.Spec{Bg: ui.Fill, Fg: ui.Text, Attrs: cell.Bold})
 )
@@ -444,7 +445,13 @@ func (p *Palette) Draw(f *ui.Frame, screen cell.Rect) {
 		prev = surface(f, r)
 	}
 	if top > 0 {
-		f.TextCut(r.X+3, r.Y+1, p.Title, f.Style(paletteTitle, 0), r.W-6)
+		st, room := f.Style(paletteTitle, 0), r.W-6
+		if f.Look.Title == token.TitleTab {
+			st = f.Style(paletteTab, 0)
+			room = min(ui.Width(p.Title), max(room-2, 0))
+			f.Fill(cell.Rect{X: r.X + 2, Y: r.Y + 1, W: room + 2, H: 1}, st)
+		}
+		f.TextCut(r.X+3, r.Y+1, p.Title, st, room)
 	}
 	p.field(f, cell.Rect{X: r.X + 2, Y: r.Y + 2 + top - lift, W: r.W - 4, H: 1})
 	lr := cell.Rect{X: r.X + 1, Y: r.Y + 5 + top - 2*lift, W: r.W - 2, H: r.H - 7 - top + 2*lift}
@@ -621,8 +628,14 @@ func (p *Palette) drawRow(f *ui.Frame, i int, r cell.Rect) {
 	}
 	inner := f.On(f.G, st)
 	for k := len(it.Keys) - 1; k >= 0; k-- {
-		end -= KbdWidth(it.Keys[k])
-		Kbd(f, end, r.Y, it.Keys[k])
+		key := it.Keys[k]
+		if HintLookOf(f) == TextKeys {
+			end -= ui.Width(key)
+			f.Text(end, r.Y, key, f.Style(slotHintKey, 0), 32)
+		} else {
+			end -= KbdWidth(key)
+			Kbd(f, end, r.Y, key)
+		}
 		end--
 	}
 	f.Restore(inner)

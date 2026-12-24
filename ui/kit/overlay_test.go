@@ -673,3 +673,26 @@ func TestPaletteHidesThePage(t *testing.T) {
 		}
 	}
 }
+
+func TestPaletteCard(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	f.Look = token.LookCard
+	p := newPalette()
+	p.Title = "Commands"
+	p.At = cell.Rect{W: 60, H: 16}
+	p.Draw(f, f.Rect())
+	r := p.rect
+	want := f.StyleOn(paletteTab, token.Overlay, 0)
+	if f.Buf.Tab.StyleOf(want).Bg == f.Buf.Tab.StyleOf(f.Buf.At(r.X+1, r.Y+1).Style).Bg {
+		t.Fatal("title tab blends into the panel")
+	}
+	for x := r.X + 2; x <= r.X+3+len(p.Title); x++ {
+		if f.Buf.At(x, r.Y+1).Style != want {
+			t.Error("missing title tab")
+			break
+		}
+	}
+	if !strings.Contains(screen(f), "prefix t") {
+		t.Errorf("expected text shortcuts:\n%s", screen(f))
+	}
+}

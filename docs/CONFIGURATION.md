@@ -5928,7 +5928,7 @@ keys = ""             # text or chips
 title = ""            # tab, edge, accent or plain
 ```
 
-- `card` draws one tone a step off the ground, with no border. The title is a small tab. Dashed lines split the groups.
+- `card` draws one tone a step off the ground, with no border. The title is a small tab. The command palette shows shortcuts as text. Dashed lines split the groups.
 - `hairline` draws the ground in a thin round frame. The title sits in the top edge. An accent bar marks the selected row.
 - `slab` draws a raised panel two steps off the ground. A pill marks the selected row. Blank rows split the groups.
 - `classic` draws the panels as tuios drew them before styles. A `›` marks the selected row.
