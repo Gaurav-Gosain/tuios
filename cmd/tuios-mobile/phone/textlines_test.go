@@ -1,12 +1,8 @@
-//go:build mygo0
-
 package phone
 
 import (
 	"image"
 	"testing"
-
-	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 )
@@ -16,16 +12,9 @@ import (
 // amount: a curly line is taller than a single one, and dots cover less.
 func TestPaneDrawsLinesAndCursor(t *testing.T) {
 	area := func(text string) (r image.Rectangle, n int) {
-		term := termview.New(30, 6, TermPalette(NewStyle(true)), nil)
+		term := termview.New(30, 6, TermPalette(true), nil)
 		_, _ = term.Write([]byte(text))
-		a := New(&artBackend{t: term}, Hooks{}, Settings{})
-		a.SystemDark = true
-		a.Open(Route{Kind: routePane, Machine: "m", Session: "s", Window: "w", Title: "art"}, false)
-		tt := ui.NewTesterWith(a.View, 390, 700, ui.TesterOptions{Dark: true})
-		tt.SetScale(2)
-		for range 4 {
-			tt.Frame()
-		}
+		_, tt := openWith(t, &artBackend{}, onePane("art"), artPane{term}, 390, 700, 2)
 		img := tt.Image()
 		for y := range img.Bounds().Dy() {
 			for x := range img.Bounds().Dx() {

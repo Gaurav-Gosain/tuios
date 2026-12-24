@@ -42,7 +42,7 @@ func (v *paneView) toolsOf(rect ui.Rect, f termview.Frame) paneTools {
 			last = i
 		}
 	}
-	if first >= 0 && ps.cellW > 0 && !ps.pressOnly && rect.W >= touch && rect.H >= touch {
+	if first >= 0 && ps.cellW > 0 && !ps.pressOnly && v.find.at == nil && rect.W >= touch && rect.H >= touch {
 		left, right := f.Lines[first].SelFrom, f.Lines[last].SelTo
 		n.selected = true
 		n.start = selEnd{left, first, ps.offX + float32(left)*ps.cellW, ps.offY + float32(first)*ps.cellH}

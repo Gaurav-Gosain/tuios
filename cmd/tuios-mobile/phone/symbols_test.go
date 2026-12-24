@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package phone
 
 import (
@@ -9,13 +7,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 	"unicode"
 
-	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"golang.org/x/image/font/sfnt"
 
-	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 )
 
@@ -115,14 +110,7 @@ func TestSymbolsKeepToTheirCell(t *testing.T) {
 		b.WriteString("\x1b[" + itoa(y+1) + ";" + itoa(x+2) + "H" + string(r))
 	}
 	_, _ = term.Write([]byte(b.String()))
-	a := New(&artBackend{t: term}, Hooks{}, Settings{})
-	a.SystemDark = true
-	a.Open(Route{Kind: routePane, Machine: "m", Session: "s", Window: "w", Title: "art"}, false)
-	tt := ui.NewTesterWith(a.View, 420, 852, ui.TesterOptions{Dark: true})
-	tt.SetScale(2)
-	for range 4 {
-		tt.Frame()
-	}
+	_, tt := openWith(t, &artBackend{}, onePane("art"), artPane{term}, 420, 852, 2)
 	img := tt.Image()
 	if dir := os.Getenv("TUIOS_QA_FRAMES"); dir != "" {
 		keep(t, img, filepath.Join(dir, "symbols.png"))
@@ -132,11 +120,7 @@ func TestSymbolsKeepToTheirCell(t *testing.T) {
 	}
 	probe := termview.New(cols, rows, termview.Palette{}, nil)
 	_, _ = probe.Write([]byte("\x1b[H\x1b[2J\x1b[?25l\x1b[48;2;0;255;0m \x1b[" + itoa(rows) + ";" + itoa(cols) + "H "))
-	a.panes = map[string]Pane{}
-	a.B = &artBackend{t: probe}
-	for range 4 {
-		tt.Frame()
-	}
+	_, tt = openWith(t, &artBackend{}, onePane("art"), artPane{probe}, 420, 852, 2)
 	area := bounds(tt.Image(), rgb{0, 255, 0})
 	cellW, cellH := float64(area.Dx())/cols, float64(area.Dy())/rows
 	for i, r := range all {
@@ -176,16 +160,9 @@ func TestModeLines(t *testing.T) {
 	if dir == "" {
 		t.Skip("TUIOS_QA_FRAMES is not set")
 	}
-	term := termview.New(58, 24, TermPalette(NewStyle(true)), nil)
+	term := termview.New(58, 24, TermPalette(true), nil)
 	_, _ = term.Write([]byte("\x1b[H\x1b[2J" + strings.Join(agentLines, "\r\n") + "\r\n\x1b[1;35m⏵⏵ auto mode\x1b[0m \x1b[1;36m⏸ plan mode\x1b[0m"))
-	a := New(&artBackend{t: term}, Hooks{}, Settings{})
-	a.SystemDark = true
-	a.Open(Route{Kind: routePane, Machine: "m", Session: "s", Window: "w", Title: "claude"}, false)
-	tt := ui.NewTesterWith(a.View, 560, 720, ui.TesterOptions{Dark: true})
-	tt.SetScale(2)
-	for range 4 {
-		tt.Frame()
-	}
+	_, tt := openWith(t, &artBackend{}, onePane("claude"), artPane{term}, 560, 720, 2)
 	keep(t, tt.Image(), filepath.Join(dir, "modes.png"))
 }
 
@@ -208,27 +185,4 @@ func TestEveryChatSymbolHasAGlyph(t *testing.T) {
 			t.Errorf("%s has no glyph for %d characters: %s", name, len(missing), string(missing))
 		}
 	}
-}
-
-// TestChatSymbols draws a conversation with the lines of the agents, for a
-// look at them.
-func TestChatSymbols(t *testing.T) {
-	dir := os.Getenv("TUIOS_QA_FRAMES")
-	if dir == "" {
-		t.Skip("TUIOS_QA_FRAMES is not set")
-	}
-	lines := slices.DeleteFunc(slices.Clone(agentLines), func(l string) bool {
-		return strings.ContainsFunc(l, func(r rune) bool { return unicode.Is(unicode.Co, r) })
-	})
-	b, a, tt := talkApp(t, 0, 560, 1500)
-	b.entries = append(b.entries,
-		appui.Entry{ID: "1", Role: "user", Kind: "text", Text: "Show ⏺ and ☐ and ⏵⏵"},
-		appui.Entry{ID: "2", Role: "assistant", Kind: "text", Text: strings.Join(lines, "\n\n") + "\n\n**⏺ bold ☐ ⎿** and `⏺ code ☐ ⎿`\n\n```\n" + strings.Join(lines[4:9], "\n") + "\n```"})
-	a.Open(Route{Kind: routeTalk, Machine: "devbox", Session: "web", Window: "w1", Title: "reader"}, false)
-	tt.SetScale(2)
-	for range 30 {
-		tt.Frame()
-		time.Sleep(5 * time.Millisecond)
-	}
-	keep(t, tt.Image(), filepath.Join(dir, "chat.png"))
 }

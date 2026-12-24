@@ -203,7 +203,21 @@ var screens = []screen{
 	{"settings", func(r *rig) { r.settings() }},
 	{"notifications", func(r *rig) { r.settings("Notifications") }},
 	{"shortcuts", func(r *rig) { r.settings("Keyboard shortcuts") }},
+	{"pane", func(r *rig) { showPane(r) }},
+	{"pane tray", func(r *rig) { showPane(r); r.tap("Actions") }},
+	{"pane search", func(r *rig) {
+		showPane(r)
+		r.tap("Project menu")
+		if err := r.ChooseMenuItem("Find in pane"); err != nil {
+			r.t.Fatal(err)
+		}
+	}},
 	{"actions", func(r *rig) { r.a.SetTab(phone.TabMore); r.settle(); r.tap("Search all actions") }},
+}
+
+func showPane(r *rig) {
+	r.a.Open(phone.Route{Kind: phone.RoutePane, Machine: "devbox", Session: "web", Window: "w1", Title: "reader", Harness: "claude-code"}, false)
+	r.settle()
 }
 
 // onEach runs fn on each screen of the app at each size. A new screen goes in

@@ -30,7 +30,6 @@ type paneState struct {
 	shownFrom, shownTo   int
 	offX, offY           float32
 	caret                ui.Rect
-	lift                 float32
 	pressCell            [2]int
 	pressOnly            bool
 	fitCols, fitRows     int
@@ -56,6 +55,8 @@ type paneView struct {
 	link             string
 	shown            paneTools
 	tools            *ui.Signal[paneTools]
+	find             paneFind
+	over             ui.Element
 }
 
 func (a *App) paneView(r Route, chosen, alone func() bool) ui.Element {
@@ -63,7 +64,7 @@ func (a *App) paneView(r Route, chosen, alone func() bool) ui.Element {
 }
 
 func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
-	v := &paneView{a: a, r: r, p: a.pane(r), c: ui.Current(), chosen: chosen, alone: alone, tools: ui.NewSignal(paneTools{})}
+	v := &paneView{a: a, r: r, p: a.pane(r), c: ui.Current(), chosen: chosen, alone: alone, tools: ui.NewSignal(paneTools{}), find: newPaneFind()}
 	v.ps.grown = 1
 	v.p.show(v)
 	ui.OnCleanup(func() {
@@ -72,7 +73,8 @@ func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
 		}
 		v.p.hide(v)
 	})
-	v.layer = ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), s.Position(s.Relative), s.Align(s.Stretch), columnStyle)
+	v.over = v.bars()
+	v.layer = ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), s.Position(s.Relative), columnStyle, s.PaddingBottom(func() float32 { return a.lifted(r) }))
 	v.layer.Children(func() {
 		v.box = ui.Box().Style(s.Grow(1), s.Basis(0), s.Overflow(s.Clip)).Focusable().FocusRing(false).KeepFocus().
 			Label(func() string { return v.name() }).Role(ui.RoleTextField).Multiline(true).ReadOnly(true).AccessText(v.read).
@@ -81,6 +83,9 @@ func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
 		v.keys = ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).PassThrough(true).FocusRing(false).AccessHidden(true).TabStop(false).
 			TextClient(v).OnKey(func(ev ui.KeyEvent) bool { return v.key(ev, true) }).OnFocus(v.typing)
 		v.overlays()
+	}).ContextMenu(func(m *ui.Menu) {
+		menuLook(m)
+		a.terminalItems(m, r)
 	})
 	v.follow()
 	return v
@@ -205,7 +210,7 @@ func (v *paneView) draw(pt *ui.Painter, rect ui.Rect) {
 }
 
 func (v *paneView) send(b []byte) {
-	if len(b) > 0 {
+	if len(b) > 0 && !v.ps.look {
 		v.ps.follow(v.p.Term())
 		v.p.Send(b)
 		v.p.check()
@@ -245,7 +250,11 @@ func (v *paneView) observe(ev ui.InputEvent) {
 	}
 }
 
-func (v *paneView) say(txt string) { v.send(v.p.Term().Text(txt)) }
+func (v *paneView) say(txt string) {
+	if !v.a.prefixKey(v.r, txt) {
+		v.send(v.p.Term().Text(txt))
+	}
+}
 
 // InsertText types what the input method gives.
 func (v *paneView) InsertText(txt string, _ bool, _, _ int) {
@@ -290,7 +299,7 @@ func (v *paneView) pointer(ev ui.PointerEvent) {
 			return
 		}
 		v.p.Used()
-		ps.paste, v.wasChosen = nil, v.isChosen()
+		ps.paste, v.find.at, v.wasChosen = nil, nil, v.isChosen()
 		switch {
 		case t.WantsMouse():
 			v.p.Send(t.Mouse(vt.MouseClick{X: x, Y: y, Button: vt.MouseLeft}))

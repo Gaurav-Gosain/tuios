@@ -63,6 +63,7 @@ type Backend struct {
 	// the requests that wait, by their id.
 	Prompts   map[string]dc.Prompt
 	Approvals map[string]dc.Approval
+	panes     map[string]*Pane
 }
 
 // New is three machines with agents in each state.
@@ -222,8 +223,21 @@ func (b *Backend) OpenPane(m, session, window string, changed func()) phone.Pane
 		screen = Shell
 	}
 	p := &Pane{b: b, t: termview.New(80, 24, termview.Palette{}, nil), screen: screen, changed: changed}
-	p.Fit(80, 24)
+	_, _ = p.t.Write([]byte(screen))
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.panes == nil {
+		b.panes = map[string]*Pane{}
+	}
+	b.panes[window] = p
 	return p
+}
+
+// Pane is the pane of a window that the app opened last, or nil.
+func (b *Backend) Pane(window string) *Pane {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.panes[window]
 }
 
 func (b *Backend) Pair(ctx context.Context, link, name string, step func(phone.PairStep)) (phone.Paired, error) {
@@ -353,8 +367,12 @@ func (p *Pane) Fit(cols, rows int) {
 	if cols <= 0 || rows <= 0 {
 		return
 	}
+	if f := p.t.Frame(); f.Cols == cols && f.Rows == rows {
+		return
+	}
 	p.t.Resize(cols, rows)
 	_, _ = p.t.Write([]byte("\x1b[H\x1b[2J" + p.screen))
+	p.changed()
 }
 
 func (b *Backend) TranscriptImage(m, session, window, id string) ([]byte, error) {

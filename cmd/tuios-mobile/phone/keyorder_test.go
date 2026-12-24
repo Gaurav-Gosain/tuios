@@ -1,107 +1,72 @@
-//go:build mygo0
-
 package phone
 
 import (
-	"encoding/json"
 	"slices"
 	"testing"
 	"time"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-func orderRig(t *testing.T) (*emptyRig, *[]string) {
-	t.Helper()
-	r := emptySession(t, 393, 1400, nil)
-	saved := new([]string)
-	r.a.Hooks.SaveSettings = func(s Settings) { *saved = s.KeyOrder }
-	r.a.SetTab(TabSettings)
-	r.pass(time.Second)
-	if err := r.tt.Click("Key order"); err != nil {
-		t.Fatal(err)
-	}
-	r.pass(time.Second)
-	return r, saved
-}
-
-func (r *emptyRig) order() []string {
-	var names []string
-	for _, k := range r.a.barOrder() {
-		names = append(names, barLabel(k))
-	}
-	return names
-}
-
-// TestKeyOrder: the person moves a key with the arrows or by a held finger.
-// The bar follows, the order is saved, and Reset gives the first order back.
+// TestKeyOrder: the person moves a key with the arrows or with a held finger.
+// The order is saved, and Reset gives the first order back.
 func TestKeyOrder(t *testing.T) {
-	r, saved := orderRig(t)
-	first := []string{"esc", "tab", "ctrl", "alt", "^C", "home", "end", "pgup", "pgdn", "Inbox"}
-	if got := r.order(); !slices.Equal(got, first) {
-		t.Fatalf("the first order is %q", got)
+	var saved []string
+	a := New(&artBackend{}, Hooks{SaveSettings: func(s Settings) { saved = s.KeyOrder }}, Settings{})
+	tt := ui.NewTesterWith(func() { column(s.Grow(1)).Children(a.keyOrder) }, 393, 900, ui.TesterOptions{Dark: true})
+	t.Cleanup(tt.Close)
+	click := func(name string) {
+		t.Helper()
+		press(t, tt, name)
+		tt.Advance(time.Second)
 	}
-	if r.shows("Reset the order") {
+	order := func() []string {
+		var names []string
+		for _, k := range a.barOrder() {
+			names = append(names, barLabel(k))
+		}
+		return names
+	}
+	want := func(when string, names ...string) {
+		t.Helper()
+		if got := order()[:len(names)]; !slices.Equal(got, names) {
+			t.Fatalf("after %s the order is %q", when, got)
+		}
+	}
+	first := []string{"esc", "tab", "ctrl", "alt", "^C", "home", "end", "pgup", "pgdn", "Inbox"}
+	click("Key order")
+	want("nothing", first...)
+	if tt.HasText("Reset the order") {
 		t.Error("Reset shows before a change")
 	}
-	if err := r.tt.Click("Move ctrl up"); err != nil {
-		t.Fatal(err)
+	click("Move ctrl up")
+	want("the arrow", "esc", "ctrl", "tab", "alt")
+	click("Move esc down")
+	want("the second arrow", "ctrl", "esc", "tab", "alt")
+	from, ok := tt.AccessNamed("Move tab up")
+	to, ok2 := tt.AccessNamed("Move ctrl up")
+	if !ok || !ok2 {
+		t.Fatal(tt.Texts())
 	}
-	r.pass(time.Second)
-	if got := r.order()[:4]; !slices.Equal(got, []string{"esc", "ctrl", "tab", "alt"}) {
-		t.Fatalf("after the arrow the order is %q", got)
-	}
-	if err := r.tt.Click("Move esc down"); err != nil {
-		t.Fatal(err)
-	}
-	r.pass(time.Second)
-	if got := r.order()[:4]; !slices.Equal(got, []string{"ctrl", "esc", "tab", "alt"}) {
-		t.Fatalf("after the second arrow the order is %q", got)
-	}
-	from, _ := r.tt.Find("tab")
-	to, _ := r.tt.Find("ctrl")
-	x, y := from.X+from.W/2, from.Y+from.H/2
-	r.tt.FingerDown(x, y)
-	for range 8 {
-		r.pass(100 * time.Millisecond)
-	}
+	x, y := float32(60), from.Bounds.Y+from.Bounds.H/2
+	f := finger{tt, 1}
+	f.down(x, y)
+	tt.Advance(800 * time.Millisecond)
+	end := to.Bounds.Y + 4
 	for i := range 11 {
-		r.tt.FingerMove(x, y+(to.Y+10-y)*float32(i)/10)
-		r.pass(20 * time.Millisecond)
+		f.move(x, y+(end-y)*float32(i)/10)
+		tt.Advance(20 * time.Millisecond)
 	}
-	r.tt.FingerUp(x, to.Y+10)
-	r.pass(time.Second)
-	if got := r.order()[:4]; !slices.Equal(got, []string{"tab", "ctrl", "esc", "alt"}) {
-		t.Fatalf("after the drag the order is %q", got)
+	f.up(x, end)
+	tt.Advance(time.Second)
+	want("the drag", "tab", "ctrl", "esc", "alt")
+	if len(saved) != len(first) || !slices.Equal(saved, a.Settings().KeyOrder) {
+		t.Errorf("saved %q", saved)
 	}
-	if !slices.Equal(*saved, r.a.Set.KeyOrder) || len(*saved) != len(first) {
-		t.Errorf("saved %q", *saved)
-	}
-	if err := r.tt.Click("Reset the order"); err != nil {
-		t.Fatal(err)
-	}
-	r.pass(time.Second)
-	if got := r.order(); !slices.Equal(got, first) || *saved != nil {
-		t.Errorf("after the reset the order is %q, saved %q", got, *saved)
-	}
-}
-
-// TestKeyOrderInTheBar: the bar draws the keys in the saved order. A key that
-// the saved order does not name goes last, and an unknown name does nothing.
-func TestKeyOrderInTheBar(t *testing.T) {
-	r := emptySession(t, 1280, 800, []string{"open", "write"})
-	var set Settings
-	if err := json.Unmarshal([]byte(`{"KeyOrder":["send:ctrl+c","gone","send:tab"]}`), &set); err != nil {
-		t.Fatal(err)
-	}
-	r.a.Set.KeyOrder = set.KeyOrder
-	r.a.openPane("devbox", "web", "w1", "shell", "")
-	r.a.Set.KeyBar = KeyBarAlways
-	r.pass(time.Second)
-	last := float32(0)
-	for _, k := range []string{"^C", "tab", "esc", "ctrl", "alt"} {
-		at, ok := r.tt.Find(k)
-		if !ok || at.X <= last {
-			t.Fatalf("%s is at %v after %v, shown %v", k, at.X, last, ok)
-		}
-		last = at.X
+	click("Reset the order")
+	want("the reset", first...)
+	if saved != nil {
+		t.Errorf("saved %q after the reset", saved)
 	}
 }

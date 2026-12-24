@@ -146,6 +146,7 @@ func (v *paneView) longPress() {
 	}
 	f := h.fingers[0]
 	at := t.PointAt(ps.cellAt(f.x, f.y))
+	v.find.at = nil
 	t.SelectWord(at)
 	if strings.TrimSpace(t.SelectedText()) == "" {
 		t.ClearSelection()

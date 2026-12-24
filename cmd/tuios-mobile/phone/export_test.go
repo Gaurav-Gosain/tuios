@@ -25,3 +25,8 @@ func (a *App) OpenPair() { a.showPair() }
 
 func NextName(name string) string                    { return nextName(name) }
 func RenamedKey(was, now string) func(string) string { return renamedKey(was, now) }
+
+// RoutePane is the kind of the page of a pane.
+const RoutePane = routePane
+
+func (a *App) Set(fn func(*Settings)) { a.setSettings(fn) }

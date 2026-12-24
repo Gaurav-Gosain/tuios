@@ -1,10 +1,9 @@
-//go:build mygo0
-
 package phone
 
 import (
 	"slices"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -12,18 +11,6 @@ import (
 )
 
 const orderRow = 56
-
-func (a *App) barOrder() []termview.BarKey {
-	keys := slices.DeleteFunc(slices.Clone(a.bar), arrowEntry)
-	place := func(k termview.BarKey) int {
-		if i := slices.Index(a.Set.KeyOrder, k.Entry); i >= 0 {
-			return i
-		}
-		return len(a.Set.KeyOrder)
-	}
-	slices.SortStableFunc(keys, func(x, y termview.BarKey) int { return place(x) - place(y) })
-	return keys
-}
 
 func (a *App) moveKey(from, to int) {
 	keys := a.barOrder()
@@ -40,61 +27,52 @@ func (a *App) moveKey(from, to int) {
 	for i, k := range keys {
 		order[i] = k.Entry
 	}
-	a.Set.KeyOrder = order
-	a.save()
+	a.setSettings(func(set *Settings) { set.KeyOrder = order })
 }
 
-func (a *App) keyOrder(c *ui.Context, s *Style) {
-	head := ui.Row(c.Key("order")).Padding(14, 16).AlignItems(ui.Center).Label("Key order")
-	open := ui.Local(head, "expanded", func() bool { return false })
-	s.press(head)
-	if head.Clicked() {
-		*open = !*open
-	}
-	head.Children(func() {
-		s.Txt(c, "Key order", s.Type.RowName, s.Text).Grow(1)
-		icon := "chevron-down"
-		if *open {
-			icon = "chevron-up"
-		}
-		Icon(c, icon, 18, s.Text2)
+func (a *App) keyOrder() {
+	open := ui.NewSignal(false)
+	tap("Key order", func() { open.Set(!open.Peek()) }).Expanded(open).Style(s.Direction(s.Horizontal), s.MinHeight(56), s.Padding(10, 18), s.Align(s.Center), s.Gap(12)).Children(func() {
+		txt("Key order", font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
+		ui.Show(open, func() { Icon("chevron-up", 18, tone.Text2) }, func() { Icon("chevron-down", 18, tone.Text2) })
 	})
-	if !*open {
-		return
-	}
-	a.note(c, s, "Hold a key and drag it to its new place, or use the arrows. The first key is at the left of the key bar.")
-	keys := a.barOrder()
-	a.orderList.Reorder = func(rows []int, to int) { a.moveKey(rows[0], to) }
-	a.orderList.Key = func(i int) any { return keys[i].Entry }
-	a.orderList.Label = func(i int) string { return barLabel(keys[i]) }
-	ui.List(c.Key("order-keys"), &a.orderList, len(keys), func(i int) {
-		a.orderKey(c, s, keys[i], i, len(keys))
-	}).Height(orderRow * float32(len(keys))).Shrink(0)
-	if a.Set.KeyOrder != nil && s.Pill(c.Key("order-reset"), "Reset the order", btnSecondary, 48).AlignSelf(ui.Start).Margin(8, 16, 14, 16).Clicked() {
-		a.Set.KeyOrder = nil
-		a.save()
-	}
+	ui.Show(open, func() {
+		txt("Hold a key and drag it to its new place, or use the arrows. The first key is at the left of the key bar.", font.Line, tone.Text2).Style(s.Padding(0, 18, 10, 18))
+		keys := ui.NewMemoFunc(func() []termview.BarKey {
+			a.on()
+			return a.barOrder()
+		}, slices.Equal)
+		ui.List(keys, barEntry, func(k termview.BarKey, _ ui.ListRow) { a.orderKey(k, keys) }).
+			RowHeight(orderRow).RowLabel(barLabel).MoveAnimation(ui.Snappy).
+			Reorder(func(rows []int, to int) { a.moveKey(rows[0], to) }).
+			Style(s.Height(func() float32 { return orderRow * float32(len(keys.Get())) }), s.NoShrink(true))
+		ui.Show(func() bool {
+			a.on()
+			return a.Settings().KeyOrder != nil
+		}, func() {
+			row(s.Padding(8, 18, 14, 18)).Children(func() {
+				button("Reset the order", lookPlain, func() { a.setSettings(func(set *Settings) { set.KeyOrder = nil }) })
+			})
+		})
+	})
 }
 
-func (a *App) orderKey(c *ui.Context, s *Style, k termview.BarKey, i, n int) {
+func (a *App) orderKey(k termview.BarKey, keys *ui.Memo[[]termview.BarKey]) {
 	label := barLabel(k)
-	ui.Row(c).Height(orderRow).Background(s.Raised).PaddingX(16).Gap(4).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Height(36).MinWidth(58).PaddingX(12).Radius(appui.KeyRadius).Center().Background(s.Fill).Children(func() {
-			s.Txt(c, label, fontKey, s.Text).SingleLine()
+	at := func() int {
+		return slices.IndexFunc(keys.Get(), func(o termview.BarKey) bool { return o.Entry == k.Entry })
+	}
+	step := func(icon, name string, off func() bool, by int) {
+		tap(name, func() { i := ui.Untrack(at); a.moveKey(i, i+by) }).Disabled(off).Style(s.Size(s.Px(touch)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Icon(icon, 18, tone.Text2)
 		})
-		ui.Box(c).Grow(1)
-		step := func(icon, name string, off bool, to int) {
-			ink := s.Text2
-			if off {
-				ink = s.Text3
-			}
-			b := ui.ButtonBase(c.Key(icon)).Size(44, 44).Center().Radius(22).Label(name).Disabled(off).DimDisabled(off).Children(func() { Icon(c, icon, 18, ink) })
-			s.press(b)
-			if b.Clicked() && !off {
-				a.moveKey(i, to)
-			}
-		}
-		step("arrow-up", "Move "+label+" up", i == 0, i-1)
-		step("arrow-down", "Move "+label+" down", i == n-1, i+2)
+	}
+	row(s.Width(s.Fill), s.Height(orderRow), s.PaddingX(18), s.Gap(4)).Children(func() {
+		ui.Box().Style(s.Height(36), s.MinWidth(58), s.PaddingX(12), s.Radius(appui.KeyRadius), s.Align(s.Center), s.Justify(s.Center), s.Background(tone.Fill)).Children(func() {
+			line(label, keyFont, tone.Text)
+		})
+		ui.Box().Style(s.Grow(1))
+		step("arrow-up", "Move "+label+" up", func() bool { return at() == 0 }, -1)
+		step("arrow-down", "Move "+label+" down", func() bool { return at() == len(keys.Get())-1 }, 2)
 	})
 }

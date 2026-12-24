@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package phone
 
 import (
@@ -17,7 +15,7 @@ import (
 func TestTouchOpensALink(t *testing.T) {
 	const url = "https://example.com/docs"
 	fill := func(line string) *fingerRig {
-		p := &typedPane{artPane: artPane{termview.New(40, 20, TermPalette(NewStyle(true)), nil)}}
+		p := &typedPane{artPane: artPane{termview.New(40, 20, TermPalette(true), nil)}}
 		_, _ = p.t.Write([]byte(strings.TrimSuffix(strings.Repeat(line+"\r\n", 20), "\r\n")))
 		return fingerApp(t, p)
 	}

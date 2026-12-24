@@ -137,6 +137,13 @@ func shots() []shot {
 			tt.FingerUp(p)
 		}
 	}
+	agent := func(a *phone.App, b *phonetest.Backend) {
+		b.On = map[string]func(string, map[string]any) (any, error){"list-keys": func(string, map[string]any) (any, error) {
+			return map[string]any{"leader": "ctrl+b", "prefix_keys": map[string][]string{"split_vertical": {"|"}, "split_horizontal": {"-"}, "new_window": {"c"}, "prefix_next_window": {"n"}, "prefix_fullscreen": {"z"}, "last_pane": {";"}, "prefix_detach": {"d"}, "close_window": {"x"}}}, nil
+		}}
+		a.SetTab(phone.TabTerminal)
+		a.Open(phone.Route{Machine: "devbox", Session: "api", Window: "w4", Title: "billing-split", Harness: "claude-code"}, false)
+	}
 	lost := func(b *phonetest.Backend) { b.PaneErr, b.PaneWaiting = phone.Offline, 12 }
 	files := func(names ...string) func(*ui.Tester) {
 		return func(tt *ui.Tester) {
@@ -317,6 +324,35 @@ func shots() []shot {
 			}
 		}},
 		{name: "terminal-closed", prep: tab(phone.TabTerminal), act: click("Close auth-refresh")},
+		{name: "pane-tray", prep: agent, act: click("Actions")},
+		{name: "pane-prefix", prep: agent, act: func(tt *ui.Tester) {
+			click("Actions")(tt)
+			tt.Advance(300 * time.Millisecond)
+			click("Prefix")(tt)
+			time.Sleep(50 * time.Millisecond)
+		}},
+		{name: "pane-arrows", prep: agent, act: click("Arrows")},
+		{name: "pane-typing", prep: agent, act: func(tt *ui.Tester) {
+			tt.SetInsets(62, 0, 330, 0)
+			tt.Advance(300 * time.Millisecond)
+			click("ctrl")(tt)
+			click("ctrl")(tt)
+			click("alt")(tt)
+		}},
+		{name: "pane-menu", prep: agent, act: click("Project menu")},
+		{name: "pane-find", prep: agent, act: func(tt *ui.Tester) {
+			click("Project menu")(tt)
+			tt.Advance(300 * time.Millisecond)
+			click("Find in pane")(tt)
+			tt.Advance(300 * time.Millisecond)
+			tt.Type("the")
+			tt.Advance(300 * time.Millisecond)
+			click("Previous match")(tt)
+		}},
+		{name: "pane-unsent", prep: pane("web", func(b *phonetest.Backend) { b.PaneLate = 3 })},
+		{name: "pane-look", prep: pane("web", func(b *phonetest.Backend) {
+			b.Machines[0].Rights = phone.Rights{May: map[string]bool{"list": true, "write": false, "answer": false}}
+		})},
 		{name: "more", prep: tab(phone.TabMore)},
 		{name: "more-away", prep: func(a *phone.App, b *phonetest.Backend) {
 			b.Machines[2] = phonetest.Down(b.Machines[2])
@@ -487,6 +523,7 @@ func draw(path string, d device, sh shot, dark bool) error {
 	tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: dark})
 	defer tt.Close()
 	tt.SetScale(2)
+	tt.SetSystemMenus(false)
 	tt.SetInsets(d.insets.Top, d.insets.Right, d.insets.Bottom, d.insets.Left)
 	tt.SetPreferences(ui.Preferences{TextScale: float32(textScale)})
 	settle(tt)

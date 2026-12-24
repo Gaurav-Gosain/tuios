@@ -16,8 +16,6 @@ var shownRights = []string{"list", "write", "open", "respond", "mail", "transcri
 
 const accessRefused = "refused"
 
-// whyNot is why the app cannot do something, and what the person changes so
-// that it can: a setting to copy, or a right to ask for.
 type whyNot struct {
 	title, body string
 	setting     []string
@@ -43,8 +41,6 @@ func (a *App) reconnects(machine string) bool {
 	return m != nil && m.Status.Text == reconnecting
 }
 
-// fail says that what did not work, or offers to ask for the right that is
-// missing. It is safe on any goroutine.
 func (a *App) fail(machine, what string, err error) {
 	if g := appui.MissingGrant(err); len(g.Missing) > 0 {
 		a.later(func() { a.offerAccess(machine, g) })
@@ -53,8 +49,6 @@ func (a *App) fail(machine, what string, err error) {
 	a.Toast(what + ": " + refusedWords(machine, "write", err))
 }
 
-// offerAccess shows which right is missing and how to give it. The dialog goes
-// when the machine gives the right.
 func (a *App) offerAccess(machine string, g appui.Grant) {
 	w := missingGrant(machine, deniedTitle(machine, g.Missing), g)
 	q := &dialog{title: w.title, ok: "OK", run: func(string) {}, why: w}
@@ -83,8 +77,6 @@ func (a *App) offerAccess(machine string, g appui.Grant) {
 
 func allowedNow(machine string) string { return machine + " allows it now. Try again." }
 
-// grantOf is what this device misses of rights on machine. It is empty while
-// the machine is not connected. In a view, call a.on first.
 func (a *App) grantOf(machine string, rights ...string) appui.Grant {
 	if m := a.machineOf(machine); m == nil || !m.Up() {
 		return appui.Grant{}
@@ -92,8 +84,6 @@ func (a *App) grantOf(machine string, rights ...string) appui.Grant {
 	return a.lastGrantOf(machine, rights...)
 }
 
-// lastGrantOf is like grantOf, and while the machine is not connected it says
-// what the machine allowed last.
 func (a *App) lastGrantOf(machine string, rights ...string) appui.Grant {
 	m := a.machineOf(machine)
 	if m == nil {
@@ -102,8 +92,6 @@ func (a *App) lastGrantOf(machine string, rights ...string) appui.Grant {
 	return appui.Grant{Missing: m.Rights.Missing(rights...), Table: m.Rights.Table}
 }
 
-// may reports whether this device has rights on machine, and shows how to give
-// them when it does not. It is for a handler.
 func (a *App) may(machine string, rights ...string) bool {
 	g := a.grantOf(machine, rights...)
 	if len(g.Missing) == 0 {
@@ -137,8 +125,6 @@ func messageRight(harness string) string {
 	return "write"
 }
 
-// lookOnly is the line that says what this device may not do here, with the
-// way to allow it. It shows nothing while words is empty.
 func (a *App) lookOnly(machine string, words func() string, grant func() appui.Grant) {
 	ui.Show(func() bool { return words() != "" }, func() {
 		row(s.Padding(8, 8, 8, 16), s.Gap(10), s.MinHeight(touch), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well), s.NoShrink(true)).Children(func() {
@@ -151,7 +137,6 @@ func (a *App) lookOnly(machine string, words func() string, grant func() appui.G
 	})
 }
 
-// lacks says in place of a control that this device has no right on machine.
 func (a *App) lacks(machine, right string) {
 	grant := func() appui.Grant {
 		a.on()
@@ -166,8 +151,6 @@ func (a *App) lacks(machine, right string) {
 	}, grant)
 }
 
-// typingRefused says why a pane takes no typing. refusal is what the pane
-// answered last.
 func (a *App) typingRefused(machine string, refusal func() error) {
 	grant := func() appui.Grant {
 		a.on()
@@ -194,8 +177,6 @@ func (a *App) typingRefused(machine string, refusal func() error) {
 
 func sentence(words string) string { return strings.ToUpper(words[:1]) + words[1:] }
 
-// requestAccess asks the person at machine for the rights, and waits for the
-// answer. It is not for the main thread.
 func (a *App) requestAccess(machine string, missing []string) {
 	said := "allowed"
 	for _, access := range missing {
@@ -223,8 +204,6 @@ func (a *App) requestAccess(machine string, missing []string) {
 	}
 }
 
-// machineRights lists what this device may do on a machine. A right that is
-// missing leads to how to give it.
 func (a *App) machineRights(of func() Machine) {
 	ui.Show(func() bool {
 		m := of()

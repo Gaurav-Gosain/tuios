@@ -1,15 +1,16 @@
-//go:build mygo0
-
 package phone
 
 import (
 	"encoding/json"
+	"image/color"
 	"os"
 	"path/filepath"
 	"testing"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
@@ -17,8 +18,7 @@ import (
 // TestRefusedPicturesSayWhy draws a box with a reason where each refused
 // picture would be, in wide, narrow and one-row places.
 func TestRefusedPicturesSayWhy(t *testing.T) {
-	st := NewStyle(true)
-	term := termview.New(58, 26, TermPalette(st), nil)
+	term := termview.New(58, 26, TermPalette(true), nil)
 	send := func(g dc.PaneGraphics) {
 		b, err := json.Marshal(g)
 		if err != nil {
@@ -34,20 +34,13 @@ func TestRefusedPicturesSayWhy(t *testing.T) {
 		send(dc.PaneGraphics{Kitty: []byte("Ga=T,f=100," + c.keys + ";"), Refused: c.why, AtCursor: true})
 		_, _ = term.Write([]byte("\r\n"))
 	}
-	a := New(&artBackend{t: term}, Hooks{}, Settings{})
-	a.SystemDark = true
-	a.Open(Route{Kind: routePane, Machine: "m", Session: "s", Window: "w", Title: "art"}, false)
-	tt := ui.NewTesterWith(a.View, 560, 720, ui.TesterOptions{Dark: true})
-	tt.SetScale(2)
-	for range 4 {
-		tt.Frame()
-	}
+	_, tt := openWith(t, &artBackend{}, onePane("art"), artPane{term}, 560, 720, 2)
 	img := tt.Image()
 	if dir := os.Getenv("TUIOS_QA_FRAMES"); dir != "" {
 		keep(t, img, filepath.Join(dir, "refused.png"))
 	}
 	n := 0
-	want := st.Raised
+	want := color.NRGBAModel.Convert(appui.Dark.Raised).(color.NRGBA)
 	for y := range img.Bounds().Dy() {
 		for x := range img.Bounds().Dx() {
 			if c := img.RGBAAt(x, y); c.R == want.R && c.G == want.G && c.B == want.B {
@@ -63,13 +56,13 @@ func TestRefusedPicturesSayWhy(t *testing.T) {
 // TestRefusedWordsFitARow: the reason stays between the lines of a box that is
 // one short row high.
 func TestRefusedWordsFitARow(t *testing.T) {
-	st := NewStyle(true)
 	for _, h := range []float32{10, 11.5, 14, 18} {
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Grow(1).Draw(func(pt *ui.Painter, _ ui.Rect) {
-				drawRefused(pt, ui.Rect{X: 10, Y: 10, W: 160, H: h}, dc.PictureNoRight, st)
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Style(s.Grow(1)).Draw(func(pt *ui.Painter, _ ui.Rect) {
+				drawRefused(pt, ui.Rect{X: 10, Y: 10, W: 160, H: h}, dc.PictureNoRight)
 			})
 		}, 180, 40, ui.TesterOptions{Dark: true})
+		t.Cleanup(tt.Close)
 		tt.SetScale(2)
 		tt.Frame()
 		tt.Frame()

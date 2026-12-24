@@ -8,6 +8,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -31,10 +32,11 @@ type terminals struct {
 	now, last *Route
 
 	stage func(id string) bool
+	bar   keyBar
 }
 
 func newTerminals() *terminals {
-	return &terminals{open: map[string]*openPane{}, scale: ui.NewSignal(float32(1)), resize: map[string]bool{}}
+	return &terminals{open: map[string]*openPane{}, scale: ui.NewSignal(float32(1)), resize: map[string]bool{}, bar: newKeyBar()}
 }
 
 type openPane struct {
@@ -50,6 +52,7 @@ type paneHealth struct {
 	err, refusal  string
 	closed        bool
 	waiting, late int
+	held, locked  termview.Mods
 }
 
 func (a *App) pane(r Route) *openPane {
@@ -61,6 +64,9 @@ func (a *App) pane(r Route) *openPane {
 	p.Pane = a.B.OpenPane(r.Machine, r.Session, r.Window, p.changed)
 	p.state = ui.NewSignal(p.health())
 	a.term.open[k] = p
+	if post := a.post.Load(); post != nil {
+		(*post)(func() { a.change(func() {}) })
+	}
 	return p
 }
 
@@ -93,6 +99,7 @@ func (p *openPane) health() paneHealth {
 		h.refusal = err.Error()
 	}
 	h.waiting, h.late = p.Unsent()
+	h.held, h.locked = p.Term().Latched(), p.Term().Locked()
 	return h
 }
 
@@ -140,8 +147,21 @@ func (a *App) fits(key string) bool {
 
 func (a *App) used() { a.term.usedAt = a.now() }
 
+func (a *App) seeInput(ev ui.InputEvent) {
+	if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
+		a.used()
+	}
+}
+
 func (a *App) inUse() bool {
 	return !a.term.usedAt.IsZero() && a.now().Sub(a.term.usedAt) < usedFor
+}
+
+func (a *App) lifted(r Route) float32 {
+	if l := a.term.bar.lift.Get(); l.key == r.key() {
+		return l.h
+	}
+	return 0
 }
 
 func fitTo(p Pane, ps *paneState) {
