@@ -584,7 +584,7 @@ func (d *Daemon) runVerb(cs *connState, verb string, params json.RawMessage) (an
 	if result, verr, handled := d.forwardHostedCall(cs, verb, params); handled {
 		return result, verr
 	}
-	return entry.handler(d, cs, params)
+	return d.answerVerb(cs, verb, entry, params)
 }
 
 func (d *Daemon) admitVerb(cs *connState, verb string, params json.RawMessage) (verbEntry, json.RawMessage, *verbError) {
@@ -641,7 +641,7 @@ func (d *Daemon) callVerb(cs *connState, verb string, params any) (any, *verbErr
 	if result, verr, handled := d.forwardHostedCall(cs, verb, admitted); handled {
 		return result, verr
 	}
-	result, verr := entry.handler(d, cs, admitted)
+	result, verr := d.answerVerb(cs, verb, entry, admitted)
 	cs.replyFailed = nil
 	return result, verr
 }

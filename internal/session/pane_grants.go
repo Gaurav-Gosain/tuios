@@ -378,6 +378,7 @@ type paneAuth struct {
 	linkTable string
 	plugin    string
 	panes     []string
+	waited    bool
 }
 
 func (d *Daemon) addressesHostedPane(verb string, params json.RawMessage) bool {
@@ -581,6 +582,10 @@ func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 }
 
 func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage) (json.RawMessage, *verbError) {
+	return d.checkGrantsAt(cs, verb, params, false)
+}
+
+func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessage, waited bool) (json.RawMessage, *verbError) {
 	if cs != nil && cs.viaLink && typingVerbs[verb] {
 		return d.holdLinkTyping(cs, verb, params)
 	}
@@ -602,6 +607,7 @@ func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage)
 		cs.paneView.Store(nil)
 		return params, nil
 	}
+	pa.waited = waited
 	cs.paneView.Store(pa)
 	if pa.via == viaToken {
 		return d.checkTokenGrants(cs, verb, pa, params)
@@ -803,6 +809,9 @@ var typingVerbs = map[string]bool{
 }
 
 func (d *Daemon) holdTypingTarget(cs *connState, verb string, pa *paneAuth, params json.RawMessage, deny func(string) *verbError) (json.RawMessage, *verbError) {
+	if pa.waited {
+		return params, nil
+	}
 	var m map[string]json.RawMessage
 	if err := jsonx.Unmarshal(params, &m); err != nil || m == nil {
 		return params, nil
