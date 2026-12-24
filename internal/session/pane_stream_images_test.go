@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -324,9 +326,9 @@ func TestManyNamesOfOneFileCostLittle(t *testing.T) {
 	}
 }
 
-// TestIsPicture holds the check of the bytes to the pictures that real programs
+// TestPictureIn holds the check of the bytes to the pictures that real programs
 // send, and to data that is not one.
-func TestIsPicture(t *testing.T) {
+func TestPictureIn(t *testing.T) {
 	encode := func(m image.Image) []byte {
 		var b bytes.Buffer
 		if err := png.Encode(&b, m); err != nil {
@@ -339,28 +341,185 @@ func TestIsPicture(t *testing.T) {
 	few := encode(image.NewPaletted(square, color.Palette{color.Black, color.White}))
 	broken := bytes.Clone(rgba)
 	broken[len(broken)/2] ^= 0xff
+	packed := func(b []byte) []byte {
+		var out bytes.Buffer
+		z := zlib.NewWriter(&out)
+		_, _ = z.Write(b)
+		_ = z.Close()
+		return out.Bytes()
+	}
+	more := func(b []byte) []byte { return append(bytes.Clone(b), make([]byte, 100)...) }
+	raw := bytes.Repeat([]byte{7}, 18)
 	for _, tc := range []struct {
 		name, keys string
-		data       []byte
-		want       bool
+		data, want []byte
 	}{
-		{"png", "f=100", rgba, true},
-		{"png of 16 bit gray", "f=100", gray, true},
-		{"png of two colors", "f=100", few, true},
-		{"png with a wrong byte", "f=100", broken, false},
-		{"png that ends early", "f=100", rgba[:len(rgba)-12], false},
-		{"text", "f=100", []byte("PRIVATE KEY"), false},
-		{"raw", "f=24,s=3,v=2", make([]byte, 18), true},
-		{"raw with no format", "s=3,v=2", make([]byte, 24), true},
-		{"raw that is too long", "f=24,s=3,v=2", make([]byte, 19), false},
-		{"raw with no size", "f=32", make([]byte, 24), false},
+		{"png", "t=f,f=100", rgba, rgba},
+		{"png of 16 bit gray", "t=f,f=100", gray, gray},
+		{"png of two colors", "t=f,f=100", few, few},
+		{"png with bytes after it", "t=s,f=100", more(rgba), rgba},
+		{"packed png", "t=f,f=100,o=z", packed(rgba), packed(rgba)},
+		{"png with a wrong byte", "t=f,f=100", broken, nil},
+		{"png that ends early", "t=f,f=100", rgba[:len(rgba)-12], nil},
+		{"text", "t=f,f=100", []byte("PRIVATE KEY"), nil},
+		{"raw", "t=f,f=24,s=3,v=2", raw, raw},
+		{"raw with no format", "t=f,s=3,v=2", make([]byte, 24), make([]byte, 24)},
+		{"packed raw with bytes after it", "t=s,f=24,s=3,v=2,o=z", more(packed(raw)), packed(raw)},
+		{"a file that is too long", "t=f,f=24,s=3,v=2", more(raw), nil},
+		{"shared memory in whole pages", "t=s,f=24,s=3,v=2", more(raw), raw},
+		{"a temporary file that is too long", "t=t,f=24,s=3,v=2", more(raw), raw},
+		{"shared memory that is too short", "t=s,f=24,s=3,v=2", raw[:17], nil},
+		{"raw with no size", "t=s,f=32", make([]byte, 24), nil},
 	} {
 		cmd, err := vt.ParseKittyCommand([]byte("a=t," + tc.keys + ";"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := isPicture(cmd, tc.data); got != tc.want {
-			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		if got := pictureIn(cmd, tc.data); !bytes.Equal(got, tc.want) {
+			t.Errorf("%s: %d bytes, want %d", tc.name, len(got), len(tc.want))
+		}
+	}
+}
+
+// TestSharedMemoryInWholePages prints a picture from an object that is larger
+// than the picture. The open stream and a later one get the picture, without
+// the bytes after it.
+func TestSharedMemoryInWholePages(t *testing.T) {
+	name := fmt.Sprintf("tuios-unit-pages-%d", os.Getpid())
+	data := bytes.Repeat([]byte{1, 2, 3, 255}, 20*20)
+	path := fanoutShm(t, name, append(bytes.Clone(data), make([]byte, 4096-len(data))...))
+	pixels := []byte(",t=d;" + base64.StdEncoding.EncodeToString(data))
+	a := paneThatPrints(t, shmCommand(name, 20, 20))
+	live := a.stream(t, dialVerb(t, a.sp), `,"images":true`)
+	a.print(t)
+	if out, refused := untilEnd(t, live); !bytes.Contains(out, append(bytes.Clone(pixels), 0x1b)) {
+		t.Errorf("the open stream has no picture: %.200q, marks %q", out, refused)
+	}
+	waitFor(t, "the screen to read the command", func() bool {
+		a.pty.terminalMu.RLock()
+		defer a.pty.terminalMu.RUnlock()
+		return len(a.pty.kittyReplayLocked()) > 0
+	})
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	late := a.stream(t, dialVerb(t, a.sp), `,"images":true`)
+	for {
+		typ, body := streamFrameOf(t, late)
+		var g daemonclient.PaneGraphics
+		if typ != 'G' || json.Unmarshal(body, &g) != nil || len(g.Kitty) == 0 {
+			continue
+		}
+		if !bytes.HasSuffix(g.Kitty, pixels) {
+			t.Errorf("the later stream got %.200q", g.Kitty)
+		}
+		return
+	}
+}
+
+// TestRefusalDoesNotTellIfAFileExists names a file, a picture, a folder and a
+// path that does not exist. A link without the files right gets one and the
+// same mark for all of them.
+func TestRefusalDoesNotTellIfAFileExists(t *testing.T) {
+	dir := t.TempDir()
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewNRGBA(image.Rect(0, 0, 123, 45))); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{"text": []byte("x"), "empty": nil, "picture": pic.Bytes()}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := []string{"missing", "text", "empty", "picture", "."}
+	var out []byte
+	for _, name := range names {
+		out = append(out, fileCommand("f=100", filepath.Join(dir, name))...)
+	}
+	a := paneThatPrints(t, out)
+	a.d.SetLinkPolicies(map[string]config.HostConfig{"list": {Allow: []string{config.LinkAllowList}}})
+	link := dialLink(t, a.sp)
+	result(t, linkPeer(t, link, "list"))
+	alone, person := a.stream(t, link, `,"images":true`), a.stream(t, dialVerb(t, a.sp), `,"images":true`)
+	a.print(t)
+	untilEnd(t, person)
+	var marks []string
+	for typ, body := streamFrameOf(t, alone); !bytes.HasSuffix(body, []byte("END")); typ, body = streamFrameOf(t, alone) {
+		if typ == 'G' && bytes.Contains(body, []byte("refused")) {
+			marks = append(marks, string(body))
+		}
+	}
+	if len(marks) != len(names) {
+		t.Fatalf("%d marks, want %d: %q", len(marks), len(names), marks)
+	}
+	for i, mark := range marks {
+		if mark != marks[0] || !strings.Contains(mark, daemonclient.PictureNoRight) {
+			t.Errorf("%s: %s, want the mark of a missing file with no_right", names[i], mark)
+		}
+	}
+}
+
+// TestPicturesOfAllPanesShareOneLimit holds the pictures of six panes. The
+// oldest one that no viewer is reading goes when the daemon's limit is full.
+func TestPicturesOfAllPanesShareOneLimit(t *testing.T) {
+	var s pictureShelf
+	var pics []*viewerPicture
+	for range 6 {
+		v := &viewerPicture{home: &viewerPictures{}, n: 24 << 20, done: make(chan struct{})}
+		if len(s.hold(v.home, []*viewerPicture{v})) != 1 {
+			t.Fatal("a new picture was refused while an older one could go")
+		}
+		if s.bytes > maxDaemonPictures {
+			t.Fatalf("%d MiB held", s.bytes>>20)
+		}
+		if len(pics) == 0 {
+			v.busy = 1
+		}
+		pics = append(pics, v)
+	}
+	for i, v := range pics {
+		if want := i == 1 || i == 2; v.dropped != want {
+			t.Errorf("picture %d: dropped %v, want %v", i, v.dropped, want)
+		}
+	}
+	for _, v := range pics {
+		v.busy = 1
+	}
+	last := &viewerPicture{home: &viewerPictures{}, n: 24 << 20, done: make(chan struct{})}
+	if len(s.hold(last.home, []*viewerPicture{last})) != 0 || last.why != daemonclient.PictureTooMuch || last.home.bytes != 0 {
+		t.Errorf("a picture over the limit is held, %q", last.why)
+	}
+}
+
+// TestSmallFilesThatInflateCostLittle names a small file that becomes 100 MiB
+// ten times, and one that becomes 256 MiB. The daemon opens only what fits in
+// its limit for a second, and reads the size before it inflates.
+func TestSmallFilesThatInflateCostLittle(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, size int) string {
+		var b bytes.Buffer
+		z, _ := zlib.NewWriterLevel(&b, zlib.BestSpeed)
+		_, _ = z.Write(make([]byte, size))
+		_ = z.Close()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, b.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	out := bytes.Repeat(fileCommand("f=32,o=z,s=5120,v=5120", write("many", 100<<20)), 10)
+	out = append(out, fileCommand("f=32,o=z,s=8192,v=8192", write("huge", 256<<20))...)
+	a := paneThatPrints(t, out)
+	c := a.stream(t, dialVerb(t, a.sp), `,"images":true`)
+	a.print(t)
+	got, refused := untilEnd(t, c)
+	if n := bytes.Count(got, []byte(",t=d;")); n < 1 || n > 4 || n+len(refused) != 11 {
+		t.Errorf("%d pictures and %d marks, want at most 4 pictures and a mark for each other one", n, len(refused))
+	}
+	for _, why := range refused {
+		if why != daemonclient.PictureTooMuch {
+			t.Errorf("refused as %s", why)
 		}
 	}
 }

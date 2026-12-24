@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
@@ -77,8 +76,8 @@ type kittyReplayLog struct {
 	marked            bool
 	elsewhere         bool
 	pics              []*viewerPicture
-	readBudget        float64
-	readAt            time.Time
+	reads             rateBudget
+	inflate           rateBudget
 }
 
 var kittyReplayLogs struct {
@@ -252,7 +251,13 @@ func (l *kittyReplayLog) directUpload(cmd *vt.KittyCommand, body, spare []byte) 
 		*buf = make([]byte, m.n)
 	}
 	data := (*buf)[:m.n]
-	if _, err := io.ReadFull(m.f, data); err != nil || !isPicture(cmd, data) {
+	if _, err := io.ReadFull(m.f, data); err != nil {
+		return nil
+	}
+	if n := insideOf(cmd, data); n > maxPictureInside || !l.inflate.spend(n, pictureInflateRate, pictureInflateBurst) {
+		return nil
+	}
+	if data = pictureIn(cmd, data); data == nil {
 		return nil
 	}
 	size := len(body) + 8 + base64.StdEncoding.EncodedLen(len(data))
@@ -300,18 +305,7 @@ func byNumber(cmd *vt.KittyCommand, body []byte) []byte {
 }
 
 func (l *kittyReplayLog) spend(n int64) bool {
-	now := time.Now()
-	if l.readAt.IsZero() {
-		l.readBudget = kittyReplayReadBurst
-	} else {
-		l.readBudget = min(l.readBudget+now.Sub(l.readAt).Seconds()*kittyReplayReadRate, kittyReplayReadBurst)
-	}
-	l.readAt = now
-	if float64(n) > l.readBudget {
-		return false
-	}
-	l.readBudget -= float64(n)
-	return true
+	return l.reads.spend(n, kittyReplayReadRate, kittyReplayReadBurst)
 }
 
 func (l *kittyReplayLog) uploadBuffer(id uint32, alt bool) []byte {

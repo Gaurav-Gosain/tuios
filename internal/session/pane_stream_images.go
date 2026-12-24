@@ -83,26 +83,31 @@ func (ps *paneStream) writeGraphics() error {
 	}
 	pics := ps.namedPictures()
 	for i, k := range ps.gfx.kitty {
-		data := k.Body
-		if pic := pics[i]; pic != nil {
-			out, why := pic.answer(ps.sub)
-			if why != "" {
-				mark := pic.mark(why)
-				mark.Row, mark.Col = k.Row, k.Col
-				if err := ps.writeGraphicsPart(mark); err != nil {
-					return err
-				}
-				continue
-			}
-			data = out[len("\x1b_") : len(out)-len("\x1b\\")]
+		if err := ps.writeKitty(k, pics[i]); err != nil {
+			return err
 		}
-		for len(data) > 0 {
-			n := min(len(data), paneImagePart)
-			if err := ps.writeGraphicsPart(daemonclient.PaneGraphics{Kitty: data[:n], Row: k.Row, Col: k.Col, More: n < len(data)}); err != nil {
-				return err
-			}
-			data = data[n:]
+	}
+	return nil
+}
+
+func (ps *paneStream) writeKitty(k KittyReplay, pic *viewerPicture) error {
+	data := k.Body
+	if pic != nil {
+		out, why := pic.give(ps.sub)
+		defer pic.gave()
+		if why != "" {
+			mark := pic.mark(why)
+			mark.Row, mark.Col = k.Row, k.Col
+			return ps.writeGraphicsPart(mark)
 		}
+		data = out[len("\x1b_") : len(out)-len("\x1b\\")]
+	}
+	for len(data) > 0 {
+		n := min(len(data), paneImagePart)
+		if err := ps.writeGraphicsPart(daemonclient.PaneGraphics{Kitty: data[:n], Row: k.Row, Col: k.Col, More: n < len(data)}); err != nil {
+			return err
+		}
+		data = data[n:]
 	}
 	return nil
 }
@@ -138,7 +143,8 @@ func (ps *paneStream) writePicture(c ptyChunk, pic *viewerPicture, end int64) er
 	case !c.frame.take():
 		return nil
 	}
-	data, why := pic.answer(ps.sub)
+	data, why := pic.give(ps.sub)
+	defer pic.gave()
 	ps.pty.wakePacer()
 	if end-c.size() < ps.pos {
 		ps.pos = max(ps.pos, end)
