@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -110,7 +111,7 @@ func DetectEither(dir string) (info Info, main, ok bool) {
 }
 
 func readHead(gitdir, commonDir, root string) string {
-	data, err := os.ReadFile(filepath.Join(gitdir, "HEAD"))
+	data, err := gitstate.ReadSmall(filepath.Join(gitdir, "HEAD"))
 	if err != nil {
 		return ""
 	}
@@ -131,27 +132,99 @@ func readHead(gitdir, commonDir, root string) string {
 	return ""
 }
 
+// DetectWithin is DetectEither with a time limit. A folder that does not answer
+// in that time, such as one on a lost network share, is no answer.
+func DetectWithin(dir string, limit time.Duration) (info Info, main, ok bool) {
+	type answer struct {
+		info     Info
+		main, ok bool
+	}
+	a, _ := within(limit, func() (a answer) {
+		a.info, a.main, a.ok = DetectEither(dir)
+		return a
+	})
+	return a.info, a.main, a.ok
+}
+
+func within[T any](limit time.Duration, f func() T) (v T, ok bool) {
+	done := make(chan T, 1)
+	go func() { done <- f() }()
+	t := time.NewTimer(limit)
+	defer t.Stop()
+	select {
+	case v = <-done:
+		return v, true
+	case <-t.C:
+		return v, false
+	}
+}
+
+const locateLimit = 10 * time.Second
+
 // Root finds the main checkout of the repository dir belongs to, through git.
 // dir may be the main checkout, a linked worktree, or any directory under
 // either. It is the one detection that runs git, because the caller is about
 // to run git anyway to add a worktree.
 func Root(dir string) (string, error) {
-	if r := gitstate.Find(dir); r.JJ {
-		return r.Main, nil
+	root, _, err := RootAndStore(dir)
+	return root, err
+}
+
+// RootAndStore is Root and the real path of the git directory that holds the
+// commits. A ".git" that is a link to the repository of another folder answers
+// that folder. A repository that does not answer in ten seconds is an error.
+func RootAndStore(dir string) (root, store string, err error) {
+	type answer struct {
+		root, store string
+		err         error
 	}
-	out, err := run(dir, "rev-parse", "--git-common-dir")
+	a, ok := within(locateLimit, func() (a answer) {
+		a.root, a.store, a.err = rootAndStore(dir)
+		return a
+	})
+	if !ok {
+		return "", "", errfmt.Errorf("%s did not answer in %s", dir, locateLimit)
+	}
+	return a.root, a.store, a.err
+}
+
+func rootAndStore(dir string) (root, store string, err error) {
+	if r := gitstate.Find(dir); r.JJ {
+		store, err = filepath.EvalSymlinks(r.GitDir)
+		return ownerOf(r.Main, filepath.Join(".jj", "repo")), store, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), locateLimit)
+	defer cancel()
+	out, err := runGit(ctx, dir, nil, nil, "rev-parse", "--git-common-dir")
 	if err != nil {
-		return "", errfmt.Errorf("%s is not inside a git repository: %w", dir, err)
+		return "", "", errfmt.Errorf("%s is not inside a git repository: %w", dir, err)
 	}
 	common := strings.TrimSpace(out)
 	if !filepath.IsAbs(common) {
 		common = filepath.Join(dir, common)
 	}
 	common = filepath.Clean(common)
-	if filepath.Base(common) == ".git" {
-		return filepath.Dir(common), nil
+	if store, err = filepath.EvalSymlinks(common); err != nil {
+		return "", "", err
 	}
-	return common, nil
+	if filepath.Base(common) == ".git" {
+		return ownerOf(filepath.Dir(common), ".git"), store, nil
+	}
+	return common, store, nil
+}
+
+func ownerOf(root, entry string) string {
+	real, err := filepath.EvalSymlinks(filepath.Join(root, entry))
+	if err != nil {
+		return root
+	}
+	if at, err := filepath.EvalSymlinks(root); err == nil && real == filepath.Join(at, entry) {
+		return root
+	}
+	if at, ok := strings.CutSuffix(real, string(filepath.Separator)+entry); ok {
+		return at
+	}
+	return real
 }
 
 var slugStrip = lazyre.New(`[^A-Za-z0-9._]+`)

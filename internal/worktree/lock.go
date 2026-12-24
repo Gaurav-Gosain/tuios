@@ -1,7 +1,6 @@
 package worktree
 
 import (
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -31,7 +30,7 @@ func LockOf(path string) Lock {
 	if !found || gitdir == commonDir {
 		return Lock{}
 	}
-	data, err := os.ReadFile(filepath.Join(gitdir, "locked"))
+	data, err := gitstate.ReadSmall(filepath.Join(gitdir, "locked"))
 	if err != nil {
 		return Lock{}
 	}

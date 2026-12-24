@@ -63,7 +63,7 @@ func OwnerRepo(dir string) (Home, bool) {
 	if filepath.Dir(gitdir) != filepath.Join(common, "worktrees") {
 		return Home{}, false
 	}
-	data, err := os.ReadFile(filepath.Join(gitdir, "gitdir"))
+	data, err := gitstate.ReadSmall(filepath.Join(gitdir, "gitdir"))
 	if err != nil {
 		return Home{}, false
 	}
