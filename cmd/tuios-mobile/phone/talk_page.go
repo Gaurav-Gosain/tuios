@@ -273,10 +273,10 @@ func (a *App) talkHead(t *talk) {
 		ui.Show(short, func() {
 			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(func() s.Color { return state.Get().color() }))
 		}, func() {
-			ui.DynamicOn(func() lamp { return state.Get() }, func(l lamp) { tile(r.Harness, 36, l, a.pageTone()) })
+			ui.DynamicOn(func() lamp { return state.Get() }, func(l lamp) { tile(r.Harness, 36, l, a.pageTone()).Style(a.arrives(r, headIcon)) })
 		})
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingLeft(4)).Children(func() {
-			line(name, font.Header, tone.Text).Role(ui.RoleHeading)
+			line(name, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(r, headName))
 			ui.Show(func() bool { return !short() }, func() {
 				line(words, font.Line, tone.Text2).Style(tabular, s.TextColor(func() s.Color {
 					a.on()

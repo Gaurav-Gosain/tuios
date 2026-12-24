@@ -116,11 +116,11 @@ func (a *App) liftOver() {
 				column(s.Width(wide), s.MaxHeight(s.Percent(40)), s.NoShrink(true), s.Overflow(s.Clip), raisedStyle, s.Radius(appui.CardRadius),
 					ui.Animate(overMove), s.Enter(s.Scale(0.96)), s.Exit(s.Opacity(0), s.Scale(0.98))).IgnoreInput(true).AccessHidden(true).Children(l.face)
 				ui.Box().Style(s.Height(liftGap), s.NoShrink(true))
-				ox, side := float32(0), s.Start
+				ox, side, room := float32(0), s.Start, win.Width-left-liftEdge
 				if end {
-					ox, side = 1, s.End
+					ox, side, room = 1, s.End, win.Width-2*liftEdge
 				}
-				menu := column(cardStyle, s.Width(min(menuWide*a.scale(), win.Width-2*liftEdge)), s.AlignSelf(side), s.MinHeight(0), s.Shrink(1), s.Overflow(s.Scroll), s.Origin(ox, 0), grows()).
+				menu := column(cardStyle, s.Width(min(menuWide*a.scale(), room)), s.AlignSelf(side), s.MinHeight(0), s.Shrink(1), s.Overflow(s.Scroll), s.Origin(ox, 0), grows()).
 					Role(ui.RoleMenu).Label("Menu of " + l.name).OnClick(func() {})
 				menu.Children(func() {
 					for i, x := range l.acts {

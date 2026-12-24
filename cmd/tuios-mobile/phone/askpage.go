@@ -94,7 +94,7 @@ func (a *App) itemPage(to Route) {
 		})
 	}
 
-	a.itemHead(q)
+	a.itemHead(to, q)
 	veiled(a.pageTone(), func(at *ui.ScrollState) {
 		ui.ScrollView().TrackScroll(at).Style(s.Grow(1), s.Basis(0), columnStyle).KeyboardDismiss().Children(func() {
 			column(s.Padding(func() s.Edges {
@@ -142,7 +142,7 @@ func (a *App) itemTail(q *asked, leave func()) {
 	})
 }
 
-func (a *App) itemHead(q *asked) {
+func (a *App) itemHead(to Route, q *asked) {
 	who := func() string { return q.row().Name() }
 	where := func() string {
 		r := q.row()
@@ -160,9 +160,9 @@ func (a *App) itemHead(q *asked) {
 			})
 		}, func() { ui.Box().Style(s.Width(margin - 8)) })
 		row(s.Gap(12), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-			ui.DynamicOn(func() headTile { r := q.row(); return headTile{r.Harness(), lampOf(r.Row)} }, func(h headTile) { tile(h.harness, 40, h.state, a.pageTone()) })
+			ui.DynamicOn(func() headTile { r := q.row(); return headTile{r.Harness(), lampOf(r.Row)} }, func(h headTile) { tile(h.harness, 40, h.state, a.pageTone()).Style(a.arrives(to, headIcon)) })
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-				name, place := line(who, font.Header, tone.Text).Role(ui.RoleHeading), line(where, font.Small, tone.Text2)
+				name, place := line(who, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(to, headName)), line(where, font.Small, tone.Text2)
 				if q.worker {
 					name.Style(s.SingleLine(false))
 					place.Style(s.SingleLine(false))

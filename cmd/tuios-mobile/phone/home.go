@@ -210,17 +210,17 @@ func (a *App) homeRow(e entry) {
 		}
 		return s.Start
 	}
-	face := tap(strings.Join(strings.Fields(e.name+", "+e.where+", "+e.asks+" "+e.words), " "), func() { a.Open(e.to, a.isWide()) }).
+	face := tap(strings.Join(strings.Fields(e.name+", "+e.where+", "+e.asks+" "+e.words), " "), func() { a.opensHead(e.to) }).
 		Style(s.Direction(s.Horizontal), s.Align(across), s.Gap(14), s.Padding(12, 12), s.Radius(20), s.Dynamic(func() s.Attr {
 			if open() {
 				return raisedStyle
 			}
 			return s.Of(s.Background(s.Transparent))
 		})).AccessSelected(open).Children(func() {
-		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, homeTile, e.lamp, tone.Ground) })
+		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, homeTile, e.lamp, tone.Ground).Style(a.goes(e.to, headIcon)) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			row(s.Gap(8)).Children(func() {
-				line(e.name, font.Name, tone.Text).Style(s.Shrink(1))
+				line(e.name, font.Name, tone.Text).Style(s.Shrink(1), a.goes(e.to, headName))
 				ui.Show(func() bool { return a.scale() < largeText }, func() {
 					line(e.short, font.Line, tone.Text3).Style(s.Shrink(1), s.MinWidth(min(36, 9*float32(len(e.short)))))
 				})

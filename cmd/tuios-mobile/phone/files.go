@@ -695,7 +695,7 @@ func (p *folderPage) foot() {
 
 func (a *App) arrowButton(label string, k look, fn func()) ui.Element {
 	bg, fg := k.colors()
-	return tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(48), s.Radius(24), s.PaddingX(20), s.Gap(10), s.Background(bg), s.Align(s.Center), s.Justify(s.Center), s.Pressed(s.Opacity(0.8), s.Background(bg))).Children(func() {
+	return tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(48), s.Radius(24), s.PaddingX(20), s.Gap(10), s.Background(bg), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		Icon("arrow-up", 19, fg)
 		txt(label, font.Button, fg)
 	})

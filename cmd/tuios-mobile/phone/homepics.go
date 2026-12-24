@@ -37,7 +37,7 @@ func homeViewRows(now func() string, choose func(id string)) {
 		for _, v := range homeViews {
 			on := func() bool { return now() == v.id }
 			tap(v.name+", "+v.words, func() { choose(v.id) }).AccessSelected(on).
-				Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(16), s.Radius(20), s.Pressed(s.Opacity(0.8), s.Background(s.Transparent))).Children(func() {
+				Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(16), s.Radius(20), s.Background(s.Transparent)).Children(func() {
 				column(s.Width(100), s.NoShrink(true)).Children(func() { homePicture(v.id, on) })
 				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 					txt(v.name, font.Name, tone.Text)
@@ -60,7 +60,7 @@ func homeViewColumns(now func() string, choose func(id string)) {
 			for _, v := range homeViews {
 				on := func() bool { return now() == v.id }
 				tap(v.name, func() { choose(v.id) }).AccessSelected(on).
-					Style(columnStyle, s.Grow(1), s.Basis(0), s.MinWidth(0), s.NoShrink(false), s.Gap(10), s.Radius(20), s.Pressed(s.Opacity(0.8), s.Background(s.Transparent))).Children(func() {
+					Style(columnStyle, s.Grow(1), s.Basis(0), s.MinWidth(0), s.NoShrink(false), s.Gap(10), s.Radius(20), s.Background(s.Transparent)).Children(func() {
 					homePicture(v.id, on)
 					txt(v.name, font.Line, tone.Text).Style(s.TextAlign(s.Center))
 				})

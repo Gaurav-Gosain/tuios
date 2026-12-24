@@ -76,6 +76,63 @@ func flowsBy(move *ui.Transition) s.Attr {
 	return s.Of(ui.Animate(move), s.Enter(s.Opacity(0), s.Collapse(true)), s.Exit(s.Opacity(0), s.Collapse(true)))
 }
 
+// head is an agent whose icon and name go from its row to the head of its page.
+type head struct{ machine, session, window string }
+
+func headOf(r Route) head { return head{r.Machine, r.Session, r.Window} }
+
+// headPart is one of the things that go. ui.Transition.Match compares it.
+type headPart struct {
+	head
+	part string
+}
+
+const (
+	headIcon = "icon"
+	headName = "name"
+)
+
+// goes is for the icon and the name of a row that opens the page of an agent.
+// While they are on their way, the row does not show them.
+func (a *App) goes(r Route, part string) s.Attr {
+	at := headOf(r)
+	return s.Of(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: time.Millisecond}, Match: headPart{at, part}}),
+		s.Opacity(func() float32 {
+			if a.flight.Get() == at {
+				return 0
+			}
+			return 1
+		}))
+}
+
+// arrives is for the icon and the name in the head of that page. They come from
+// the row while the page slides in, and stand on their own after it.
+func (a *App) arrives(r Route, part string) s.Attr {
+	at := headOf(r)
+	fly := ui.Animate(&ui.Transition{Animation: pageSpring, Match: headPart{at, part}, Fly: true, ScaleContent: part == headIcon})
+	return s.Dynamic(func() s.Attr {
+		if a.flight.Get() == at {
+			return fly
+		}
+		return s.Of()
+	})
+}
+
+// opensHead opens the page of r. On a phone the row becomes the head of it.
+func (a *App) opensHead(r Route) {
+	if !a.isWide() {
+		a.flight.Set(headOf(r))
+		if a.landed != nil {
+			a.landed()
+		}
+		a.landed = a.after(headTime, func() { a.flight.Set(head{}) })
+	}
+	a.Open(r, a.isWide())
+}
+
+// headTime is longer than pageSpring takes to rest.
+const headTime = 600 * time.Millisecond
+
 const (
 	// stepBack is how much smaller a page is under a sheet.
 	stepBack = 0.045

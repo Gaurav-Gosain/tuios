@@ -139,9 +139,12 @@ type App struct {
 	noteN       int
 	// raised is what a long press holds up, swiped the row that is open, and
 	// behind how far a sheet is in, from 0 to 1. touched is the last touch,
-	// and felt the time of the last tick.
+	// felt the time of the last tick, and flight the row that becomes the head
+	// of a page now.
 	raised   *ui.Signal[*lift]
 	swiped   *ui.Signal[string]
+	flight   *ui.Signal[head]
+	landed   func()
 	behind   *ui.Signal[float32]
 	touched  ui.Point
 	felt     time.Time
@@ -189,7 +192,7 @@ type App struct {
 func New(b Backend, h Hooks, set Settings) *App {
 	_ = RegisterFonts()
 	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), snap: b.Snapshot(), lit: map[string]int{}, term: newTerminals(),
-		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), homeOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{}), raised: ui.NewSignal[*lift](nil), swiped: ui.NewSignal(""), behind: ui.NewSignal(float32(0))}
+		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), homeOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{}), raised: ui.NewSignal[*lift](nil), swiped: ui.NewSignal(""), flight: ui.NewSignal(head{}), behind: ui.NewSignal(float32(0))}
 	a.set.Store(&set)
 	a.pair.typed, a.pair.name = ui.NewSignal(""), ui.NewSignal("")
 	a.add.addr, a.add.user = ui.NewSignal(""), ui.NewSignal("")

@@ -137,6 +137,7 @@ func (a *App) start(t Tab, r Route) {
 // back goes to the page before, or to Home. It reports whether there was
 // somewhere to go.
 func (a *App) back() bool {
+	a.flight.Set(head{})
 	t := a.tab.Peek()
 	switch rt := a.routers[t]; {
 	case ui.Untrack(rt.CanGoBack):

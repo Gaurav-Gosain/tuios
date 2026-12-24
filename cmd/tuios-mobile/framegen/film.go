@@ -154,6 +154,8 @@ func films() []film {
 			run(tt, shoot, 400)
 		}},
 		{name: "page", play: after(finger("Search"), times...)},
+		{name: "head", prep: quiet, play: after(finger("docs-sync"), 16, 48, 80, 112, 160, 240, 640)},
+		{name: "head-back", prep: quiet, ready: click("docs-sync"), play: after(finger("Back"), 32, 96, 160, 400)},
 		{name: "agent", prep: quiet, ready: click("billing-split"), play: after(finger("docs-sync"), 16, 48, 96, 160, 240)},
 		{name: "back", ready: click("Search"), play: after(finger("Back"), times...)},
 		{name: "menu", prep: at(phone.TabTerminal), play: after(finger("Project menu"), times...)},
@@ -178,12 +180,14 @@ func films() []film {
 	}
 }
 
-// shootFilms writes each film as one picture: its moments beside each other.
+// shootFilms writes each film as one picture: its moments beside each other. The
+// look "still" is a device that asks for less motion.
 func shootFilms(out, only string) error {
-	for i := range 2 * len(devices[:2]) {
-		d, dark := devices[i/2], i%2 == 0
+	looks := []string{"dark", "light", "still"}
+	for i := range len(looks) * len(devices[:2]) {
+		d, look := devices[i/len(looks)], looks[i%len(looks)]
 		for _, f := range films() {
-			name := d.name + "-film-" + f.name + map[bool]string{true: "-dark", false: "-light"}[dark]
+			name := d.name + "-film-" + f.name + "-" + look
 			if !strings.Contains(name, only) {
 				continue
 			}
@@ -193,7 +197,7 @@ func shootFilms(out, only string) error {
 			if f.prep != nil {
 				f.prep(a, b)
 			}
-			tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: dark})
+			tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: look == "dark", ReduceMotion: look == "still"})
 			tt.SetInsets(d.insets.Top, d.insets.Right, d.insets.Bottom, d.insets.Left)
 			settle(tt)
 			if f.ready != nil {

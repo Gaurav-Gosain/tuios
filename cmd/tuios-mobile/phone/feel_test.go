@@ -239,3 +239,40 @@ func TestMovesCostLittle(t *testing.T) {
 		}
 	})
 }
+
+// TestARowBecomesTheHead: the icon and the name of a row go to the head of the
+// page, stand there after the move, and the row has them again on the way back.
+func TestARowBecomesTheHead(t *testing.T) {
+	r := open(t, aPhone, func(b *phonetest.Backend) {
+		for i := range b.Machines {
+			m := &b.Machines[i].State
+			m.Items, m.Inbox = nil, appui.Inbox{Working: m.Inbox.Working}
+		}
+	})
+	row := r.starts("docs-sync, ").Bounds
+	heading := func() ui.Rect {
+		for _, i := range r.AccessAll() {
+			if i.Role == ui.RoleHeading && i.Name == "docs-sync" {
+				return i.Bounds
+			}
+		}
+		return ui.Rect{}
+	}
+	r.FingerDown(mid(row))
+	r.FingerUp(mid(row))
+	r.Advance(frame)
+	if h := heading(); h.Y < row.Y-row.H || h.X > row.X+row.W/2 {
+		t.Errorf("the name starts at %v, away from its row at %v", h, row)
+	}
+	r.settle()
+	if h := heading(); h.Y > row.Y-row.H || h.W == 0 {
+		t.Errorf("the name rests at %v, not in the head", h)
+	}
+	if err := r.Click("Back"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if b := r.starts("docs-sync, ").Bounds; b != row {
+		t.Errorf("the row came back at %v, not %v", b, row)
+	}
+}
