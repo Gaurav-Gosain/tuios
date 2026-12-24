@@ -1,8 +1,10 @@
 package session
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -253,6 +255,130 @@ func TestAShortVerbChecksOnce(t *testing.T) {
 	}
 }
 
+// TestAWaitChecksACallerThatHeldEveryRight: the caller may do everything at the
+// start. The person moves the watched pane and leaves the caller only read.
+func TestAWaitChecksACallerThatHeldEveryRight(t *testing.T) {
+	for _, byDefault := range []bool{false, true} {
+		t.Run(map[bool]string{false: "admin", true: "default rights"}[byDefault], func(t *testing.T) {
+			d, sp, a1, a2, _ := scopeFixture(t)
+			d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
+			if !byDefault {
+				d.manager.grants.set(a1, new(GrantAdmin))
+			}
+			sess := d.manager.GetSession("a")
+			w, _ := findWindowState(sess.GetState(), a2)
+			pty := sess.GetPTY(w.PTYID)
+			params := map[string]any{"condition": "window-output", "session": "a", "window": a2, "pattern": afterCut, "timeout": 6000}
+			wantNothingShown(t, "wait-for", waitThrough(t, dialVerb(t, sp), "wait-for", params, func() {
+				d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
+				result(t, callP(dialVerb(t, sp), t, "move-window", map[string]any{"session": "a", "window": a2, "to_session": "b"}))
+				d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
+				d.manager.grants.set(a1, new(GrantRead))
+				_, _ = pty.Write([]byte("echo " + afterCut + "\r"))
+			}))
+		})
+	}
+}
+
+// TestAnAnswerThatWasGivenIsReported: a lead answers a prompt that the person
+// handed to it. The answer uses the handover up, and other rights change at the
+// same time. The lead still reads that the child has the answer.
+func TestAnAnswerThatWasGivenIsReported(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "tool")
+	id := f.promptID()
+	result(t, f.hand(id))
+	f.d.manager.grants.set(f.lead, new(GrantRead|GrantWrite))
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(5 * time.Millisecond):
+				f.d.manager.grants.set("some-other-pane", new(GrantRead))
+			}
+		}
+	}()
+	resp := f.answer(f.lead, "approve", id)
+	close(stop)
+	<-done
+	if resp["error"] != nil {
+		t.Errorf("the child has the answer, and respond says: %v", resp["error"])
+	}
+}
+
+func refusedAtTheEnd(t *testing.T, d *Daemon, verb, root string, params map[string]any) {
+	t.Helper()
+	policy := func(allow ...string) {
+		d.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: allow, FilesRoots: []string{root}}})
+	}
+	policy(config.LinkAllowOpen, config.LinkAllowFiles)
+	cs := &connState{viaLink: true, linkPeer: "laptop", linkPeerSet: true, done: make(chan struct{})}
+	a := d.admission(verb)
+	entry := verbRegistry()[verb]
+	handler := entry.handler
+	entry.handler = func(d *Daemon, cs *connState, params json.RawMessage) (any, *verbError) {
+		out, verr := handler(d, cs, params)
+		if verr != nil {
+			t.Fatalf("setup: %s: %v", verb, verr)
+		}
+		policy(config.LinkAllowList)
+		return out, verr
+	}
+	if _, verr := d.answerVerb(cs, a, entry, mustJSON(params)); verr == nil || verr.Code != ErrVerbForbidden {
+		t.Fatalf("setup: %s was not refused: %v", verb, verr)
+	}
+}
+
+// TestARefusedOpenPaneLeavesNoProgram: the caller gets no ID, so nobody could
+// end the program.
+func TestARefusedOpenPaneLeavesNoProgram(t *testing.T) {
+	d, _, _, _, _ := scopeFixture(t)
+	refusedAtTheEnd(t, d, "open-pane", t.TempDir(), map[string]any{"command": []string{"sleep", "600"}, "width": 80, "height": 24})
+	left := func() int {
+		d.hostedPanesMu.Lock()
+		defer d.hostedPanesMu.Unlock()
+		return len(d.hostedPanes)
+	}
+	for until := time.Now().Add(5 * time.Second); left() != 0 && time.Now().Before(until); {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := left(); n != 0 {
+		t.Errorf("%d programs run with no connection", n)
+	}
+}
+
+// TestARefusedFileStreamClosesItsFile: the same for a file that is read or
+// written.
+func TestARefusedFileStreamClosesItsFile(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the open files are read from /proc")
+	}
+	d, _, _, _, _ := scopeFixture(t)
+	dir := realPath(t.TempDir())
+	path := filepath.Join(dir, "f")
+	if err := os.WriteFile(path, []byte("text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"read", "write"} {
+		params := map[string]any{"path": path, "mode": mode}
+		if mode == "write" {
+			params["length"], params["part_id"] = 4, "a1"
+		}
+		refusedAtTheEnd(t, d, "open-file-stream", dir, params)
+		fds, err := os.ReadDir("/proc/self/fd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, fd := range fds {
+			if to, _ := os.Readlink("/proc/self/fd/" + fd.Name()); strings.HasPrefix(to, dir) {
+				t.Errorf("%s: %s is still open", mode, to)
+			}
+		}
+	}
+}
+
 const verbsCheckedAgain = `
 	add-reply-history add-task agent-activity agent-hook-event agent-mail-notice agent-message-receipts
 	agent-preset agent-readiness agent-statusline-event agent-transcript answer-ask answer-prompt arrange
@@ -275,7 +401,7 @@ const verbsCheckedAgain = `
 	plugin-confirm plugin-notify popup port-connect prompt queue-prompt rail-pane read-agent-messages read-agent
 	read-dir record-pane refresh-dock register-push release-agent-message release-hold release-task remove-push
 	remove-task reply-approval reply-history report-agent-activity report-program-status report-viewer
-	request-access request-approval resize-pane resize-window resize resolve-pane respond restore-checkpoint
+	request-access request-approval resize-pane resize-window resize resolve-pane restore-checkpoint
 	resume-agent retry-host review-diff review-note review-revert review-stage rex-close rex-pane rex-show
 	run-command run-task-verify run screenshot search-panes select-workspace send-keys send-review send-text
 	session-info set-agent-meta set-agent-quiet set-agent-session set-agent-state set-buffer set-keep-awake

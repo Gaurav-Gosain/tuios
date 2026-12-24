@@ -90,7 +90,7 @@ func (d *Daemon) verbRestrictConnection(cs *connState, params json.RawMessage) (
 		}
 	}
 	cs.scope.Store(next)
-	d.manager.rights.bump()
+	d.rightsChanged()
 	cs.mu.Lock()
 	cs.presenceNonce, cs.presenceSession, cs.drawsPopups = "", "", false
 	cs.mu.Unlock()

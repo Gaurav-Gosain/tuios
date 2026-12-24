@@ -467,7 +467,7 @@ func (d *Daemon) noteMovedWindow(windowID, fromID, fromName string) {
 		m.names = append(m.names, fromName)
 	}
 	m.mu.Unlock()
-	d.manager.rights.bump()
+	d.rightsChanged()
 }
 
 func forgetMovedWindow(windowID string) { movedWindows.Delete(windowID) }

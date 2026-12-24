@@ -59,6 +59,7 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 	}
 
 	LogBasic("Client %s connected through to host %s", cs.clientID, p.Host)
+	cs.abandon = func() { _ = conn.Close() }
 	if p.HalfClose {
 		cs.takeover = func(br *bufio.Reader) {
 			d.relayHalfClose(cs, br, conn)

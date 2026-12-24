@@ -301,7 +301,7 @@ func (d *Daemon) makeWorktreeSession(cs *connState, root, path, branch, base, se
 		record(info)
 	}
 	_ = sess.SetWorktree(info)
-	d.manager.rights.bump()
+	d.rightsChanged()
 
 	hookErr = d.runWorktreeHook(sess.Name(), info, created)
 	return sess, info, created, hookErr, nil

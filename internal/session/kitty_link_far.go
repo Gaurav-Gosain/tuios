@@ -866,5 +866,9 @@ func (d *Daemon) verbPaneKittyMedium(cs *connState, params json.RawMessage) (any
 		_ = cs.conn.Close()
 		t.done <- err
 	}
+	cs.abandon = func() {
+		m.release(false)
+		t.done <- io.ErrClosedPipe
+	}
 	return map[string]any{"pane": p.Pane, "size": m.n, "compressed": t.compress}, nil
 }

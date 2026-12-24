@@ -425,7 +425,7 @@ func (d *Daemon) confirmMachine(request, answer, shown, by string, yes bool, pol
 	if yes && !a.applied {
 		d.linkPolicies.Store(table)
 		d.linkTableNames.Store(names)
-		d.manager.rights.bump()
+		d.rightsChanged()
 	}
 	return a
 }

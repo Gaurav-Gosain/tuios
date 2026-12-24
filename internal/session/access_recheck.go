@@ -33,6 +33,12 @@ func (c *rightsClock) bump() {
 	}
 }
 
+func (d *Daemon) rightsChanged() {
+	if d.manager != nil {
+		d.manager.rights.bump()
+	}
+}
+
 func (c *rightsClock) watch() (n uint64, changed <-chan struct{}) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -57,6 +63,7 @@ var keepsResult = map[string]string{
 	"close-workspace":     "it ends its targets, and it returns only their IDs",
 	"move-window":         "it can move the pane out of the caller's reach, and it returns only where the pane is",
 	"close-window":        "it ends its target, and it returns only the ID",
+	"respond":             "the answer uses up the right to answer that prompt, and it returns only what became of the answer",
 	"set-fan-verdict":     "it ends the reach of the judge that calls it, and it returns only the verdict of the caller",
 	"send-agent-message":  "the message is sent, and it returns only IDs and counts",
 	"daemon-upgrade":      "the reply starts the handoff, and it returns only what the upgrade does",
@@ -86,11 +93,7 @@ func (d *Daemon) answerVerb(cs *connState, a admission, entry verbEntry, params 
 }
 
 func (d *Daemon) heldTarget(cs *connState, entry verbEntry, params json.RawMessage) string {
-	if cs == nil || cs.viaLink || !slices.ContainsFunc(entry.params, func(p verbParam) bool { return p.Name == "window" }) {
-		return ""
-	}
-	sc, pa := cs.scope.Load(), cs.paneView.Load()
-	if (sc == nil || !sc.own) && (pa == nil || pa.grants.Has(GrantAdmin)) {
+	if cs == nil || !slices.ContainsFunc(entry.params, func(p verbParam) bool { return p.Name == "window" }) {
 		return ""
 	}
 	var p struct {
@@ -104,19 +107,27 @@ func (d *Daemon) heldTarget(cs *connState, entry verbEntry, params json.RawMessa
 	if sess == nil {
 		return ""
 	}
-	state := sess.GetState()
-	if p.Window == "" {
-		if entry.stream != nil {
-			return ""
-		}
-		id, _ := focusedWindowID(state)
+	if p.Window == "" && entry.stream != nil {
+		return ""
+	}
+	return sess.windowIDOf(p.Window)
+}
+
+func (s *Session) windowIDOf(target string) string {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	if s.state == nil {
+		return ""
+	}
+	if target == "" {
+		id, _ := focusedWindowID(s.state)
 		return id
 	}
-	i, err := findWindowStateIndex(state.Windows, p.Window)
+	i, err := findWindowStateIndex(s.state.Windows, target)
 	if err != nil {
 		return ""
 	}
-	return state.Windows[i].ID
+	return s.state.Windows[i].ID
 }
 
 func (d *Daemon) accessTaken(cs *connState, a admission) *verbError {
@@ -180,6 +191,10 @@ func (d *Daemon) dropReply(cs *connState) {
 	if cs.replyFailed != nil {
 		cs.replyFailed()
 		cs.replyFailed = nil
+	}
+	if cs.abandon != nil {
+		cs.abandon()
+		cs.abandon = nil
 	}
 	cs.mu.Lock()
 	sub := cs.pendingStream

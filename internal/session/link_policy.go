@@ -140,7 +140,7 @@ func (d *Daemon) storeLinkPolicies(policies, file map[string]config.HostConfig) 
 	}
 	d.linkTableNames.Store(&names)
 	d.linkPolicies.Store(&t)
-	d.manager.rights.bump()
+	d.rightsChanged()
 }
 
 type pinRefusal int
@@ -402,6 +402,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		out["x11_number"] = number
 		cs.mu.Lock()
 		cs.takeover = func(br *bufio.Reader) { d.serveX11Hold(cs, br, key, gen, grace) }
+		cs.abandon = func() { d.releaseX11Hold(key, gen, grace) }
 		cs.mu.Unlock()
 	}
 	return out, nil

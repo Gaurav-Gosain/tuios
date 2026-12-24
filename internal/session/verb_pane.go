@@ -43,6 +43,7 @@ func (d *Daemon) verbOpenPane(cs *connState, params json.RawMessage) (any, *verb
 		d.relayHostedPane(cs, br, hp, 0)
 		LogBasic("Pane %s left its connection", shortID(hp.id))
 	}
+	cs.abandon = hp.end
 	out := map[string]any{
 		"type": "pane",
 		"pane": hp.id,

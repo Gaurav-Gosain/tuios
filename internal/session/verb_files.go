@@ -788,6 +788,7 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			_ = f.Close()
 			return nil, fileError("read", path, err)
 		}
+		cs.abandon = func() { _ = f.Close() }
 		cs.takeover = func(_ *bufio.Reader) {
 			defer func() { _ = f.Close() }()
 			_ = cs.conn.SetWriteDeadline(time.Time{})
@@ -883,6 +884,10 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			release()
 			_ = f.Close()
 			return nil, fileError("write", part, err)
+		}
+		cs.abandon = func() {
+			release()
+			_ = f.Close()
 		}
 		cs.takeover = func(br *bufio.Reader) {
 			defer release()
