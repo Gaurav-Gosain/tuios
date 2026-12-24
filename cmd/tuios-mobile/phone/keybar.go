@@ -371,7 +371,7 @@ func (a *App) barKeys(c *ui.Context, s *Style, p Pane, r Route, row Row, width f
 		}
 		return b
 	}
-	keys := slices.DeleteFunc(slices.Clone(a.bar), arrowEntry)
+	keys := a.barOrder()
 	agent := func() bool { return a.agentKeys(c, s, p, r, row, kw, wide || middle, asks, armed) }
 	if wide {
 		first := min(4, len(keys))
@@ -381,7 +381,7 @@ func (a *App) barKeys(c *ui.Context, s *Style, p Pane, r Route, row Row, width f
 		ui.Box(c.Key("line")).Size(1, 22).Shrink(0).Margin(0, 4).Background(s.Line2)
 		agent()
 		keys = keys[first:]
-	} else if agent() {
+	} else if agent() && a.Set.KeyOrder == nil {
 		if i := slices.IndexFunc(keys, func(k termview.BarKey) bool { return k.Entry == "send:esc" }); i == 0 && len(keys) > 3 {
 			keys = slices.Insert(keys[1:], 3, keys[0])
 		}

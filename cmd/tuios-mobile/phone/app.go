@@ -128,6 +128,9 @@ type Settings struct {
 	PushClosed bool
 
 	DisabledShortcuts map[string]bool
+	// KeyOrder is the order of the keys of the key bar, as BarKey.Entry
+	// names them. Nil is the order of the app.
+	KeyOrder []string `json:",omitempty"`
 }
 
 // Hooks are what the screens need from the device.
@@ -245,6 +248,7 @@ type App struct {
 	proseDark     bool
 	listGen       int
 	left          leftPane
+	orderList     ui.ListState
 	starts        map[string]*starts
 	bare          bool
 	leaving, gone string

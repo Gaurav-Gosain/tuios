@@ -38,6 +38,7 @@ func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 						a.Set.KeyBar = KeyBarMode(i)
 					})
 					a.note(c, s, "Select “When needed” to hide the key bar when you connect a keyboard.")
+					a.keyOrder(c, s)
 					a.hardwareShortcuts(c, s)
 				})
 				s.Section(c, "Panes", 0)
