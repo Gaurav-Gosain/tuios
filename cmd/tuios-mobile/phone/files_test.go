@@ -1,6 +1,7 @@
 package phone_test
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -290,6 +292,49 @@ func TestIncomingText(t *testing.T) {
 	r.hides("Another folder")
 	r.walk("Send to auth-refresh")
 	r.until("the message", func() bool { return r.queued() == 1 })
+}
+
+// TestSharedTextGoesOnce: the reply to a shared text is lost. The app keeps the
+// agent and the instructions, and asks again under the same name, so that the
+// machine takes the text one time.
+func TestSharedTextGoesOnce(t *testing.T) {
+	got := make(chan dc.QueuedPrompt, 9)
+	r := open(t, aPhone, func(b *phonetest.Backend) {
+		b.OnQueue = func(_ string, q dc.QueuedPrompt) (string, error) {
+			got <- q
+			if err := q.Sending("run1"); err != nil || len(got) > 1 {
+				return "q1", err
+			}
+			return "", errors.New("connection reset")
+		}
+	})
+	r.a.IncomingText("shared words")
+	r.shows("shared words")
+	r.walk("flaky-tests")
+	r.write("Say what to do with it", "Fix this")
+	r.walk("Send to flaky-tests")
+	r.until("the first try", func() bool { return len(got) == 1 })
+	r.settle()
+	r.a.Now = func() time.Time { return phonetest.Now.Add(time.Minute) }
+	r.until("the second try", func() bool { r.a.Redraw(); return len(got) == 2 })
+	r.hides("Say what to do with it")
+	x, y := <-got, <-got
+	if x.ID == "" || x.ID != y.ID || x.Window != y.Window || y.Instance != "run1" || y.Text != "Fix this\nshared words" {
+		t.Errorf("sent %+v and then %+v", x, y)
+	}
+}
+
+// TestTooLongTextStays: a text that no queue takes leaves the sheet open.
+func TestTooLongTextStays(t *testing.T) {
+	r := open(t, aPhone)
+	r.a.IncomingText(strings.Repeat("words ", 4000))
+	r.until("the sheet", func() bool { return r.named("Send to auth-refresh") })
+	r.settle()
+	r.walk("Send to auth-refresh")
+	r.shows("The message is too long. Shorten it and try again.")
+	if r.queued() != 0 || !r.named("Send to auth-refresh") {
+		t.Errorf("the text is gone: %q", r.Texts())
+	}
 }
 
 // TestCopyToAMachineCanBeUndone: Undo stops a copy that still moves, and puts a

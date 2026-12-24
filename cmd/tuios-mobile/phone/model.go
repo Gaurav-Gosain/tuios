@@ -227,6 +227,9 @@ type Queued struct {
 	Preview string `json:"preview"`
 	By      string `json:"by"`
 	State   string `json:"state"`
+	// Daemon names the run of the daemon that gave ID, or is empty when it is
+	// not known. Each run counts its messages from one.
+	Daemon string `json:"-"`
 }
 
 // Pane is a pane the phone shows.

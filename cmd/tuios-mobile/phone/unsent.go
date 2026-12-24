@@ -9,7 +9,7 @@ const keptUnsent = "unsent"
 
 func (a *App) loadUnsent() {
 	a.out = &outbox{}
-	a.sends = sends{after: map[string]time.Time{}, texts: map[string]string{}}
+	a.sends = sends{after: map[string]time.Time{}, texts: map[queuedKey]queuedText{}}
 	if a.Hooks.Keep != nil {
 		a.out.keep = func(data []byte) error { return a.Hooks.Keep(keptUnsent, data) }
 	}

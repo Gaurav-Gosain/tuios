@@ -574,11 +574,11 @@ func TestQueueShowsAndGivesBack(t *testing.T) {
 		b.queue = []Queued{{ID: "q7", Preview: "then the docs", State: "waiting"}, {ID: "q8", Preview: "and the ch", State: "waiting"}}
 	})
 	r.until("the queue", func() bool { return r.HasText("2 messages wait") && r.HasText("then the docs") })
-	r.a.change(func() { r.a.sends.texts["q8"] = "and the changelog" })
+	r.a.change(func() { r.a.keepText(readerAt, "", "q8", "and the changelog") })
 	r.settle()
 	r.tap("Send now: and the changelog")
 	r.until("the message goes at once", func() bool { return r.b.called("send-now and the changelog") && r.HasText("1 message waits") })
-	r.a.change(func() { r.a.sends.texts["q7"] = "then the docs, please" })
+	r.a.change(func() { r.a.keepText(readerAt, "", "q7", "then the docs, please") })
 	r.settle()
 	r.tap("Take back: then the docs, please")
 	d := r.a.draft(talkDraft + readerAt.key())

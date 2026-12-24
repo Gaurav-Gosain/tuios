@@ -152,6 +152,7 @@ func (f *filing) tell(c files.Copy) {
 	}()
 }
 
+// pathWords is a message about files at paths of the machine of an agent.
 func pathWords(say string, paths []string) string {
 	say = strings.TrimSpace(say)
 	if say == "" && len(paths) > 0 {

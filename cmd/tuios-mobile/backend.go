@@ -331,6 +331,10 @@ func (b *backend) Queued(machine, session, window string) ([]phone.Queued, error
 		Entries []phone.Queued `json:"entries"`
 	}
 	err = r.Call("list-queued", map[string]any{"session": session, "window": window}, &out)
+	run := r.Instance()
+	for i := range out.Entries {
+		out.Entries[i].Daemon = run
+	}
 	return out.Entries, err
 }
 

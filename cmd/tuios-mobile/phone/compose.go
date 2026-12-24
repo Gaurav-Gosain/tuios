@@ -38,10 +38,45 @@ func (a *App) compose(t *talk) {
 					a.lacks(r.Machine, right)
 					ui.Show(func() bool {
 						a.on()
-						return len(a.grantOf(r.Machine, right).Missing) == 0
+						return len(a.lastGrantOf(r.Machine, right).Missing) == 0 && !a.closed(r)
 					}, func() { a.messageBox(t) })
+					ui.Show(func() bool { a.on(); return a.closed(r) }, func() { a.closedNote(r) })
 				})
 			})
+		})
+	})
+}
+
+// gone reports whether the pane at r is not on its machine any more. A list
+// from before the link broke says nothing.
+func (a *App) gone(r Route) bool {
+	m := a.machineOf(r.Machine)
+	return r.Window != "" && m != nil && m.Up() && m.State.Fresh() && a.rowAt(r).Agent == nil && m.State.Gone[r.Window]
+}
+
+// closed reports whether no agent can get a message at r: its pane is gone, or
+// its program ended.
+func (a *App) closed(r Route) bool {
+	if a.gone(r) {
+		return true
+	}
+	m := a.machineOf(r.Machine)
+	return r.Window != "" && m != nil && m.Up() && m.State.Fresh() && a.rowAt(r).Agent == nil && m.State.Ended[r.Window]
+}
+
+// closedNote stands in place of the message box when the agent is closed. The
+// words that were in the box stay on the screen.
+func (a *App) closedNote(r Route) {
+	draft := a.draft(talkDraft + r.key())
+	column(s.Gap(10), s.Padding(16, 18), s.Margin(8, 0, 0, 0), s.Radius(24), raisedStyle).Children(func() {
+		txt("This agent is closed.", font.Name, tone.Text)
+		ui.Show(func() bool { return strings.TrimSpace(draft.Get()) != "" }, func() {
+			txt("Your message is not sent:", font.Line, tone.Text2)
+			txt(draft.Get, font.Body, tone.Text).Style(s.MaxLines(6)).Selectable()
+			button("Copy the message", lookPlain, func() { a.copy(draft.Peek()) })
+		})
+		button("Open the project", lookPlain, func() {
+			a.Open(Route{Kind: routeSession, Machine: r.Machine, Session: r.Session, Title: r.Session}, false)
 		})
 	})
 }
@@ -59,7 +94,7 @@ func (a *App) messageBox(t *talk) {
 		return some() && x.busy == "" && !x.asksVoice && (len(x.pics) == 0 || !a.isUp(r.Machine) || x.checked && x.why == "")
 	}
 	send := func() {
-		if !ui.Untrack(ready) {
+		if !ui.Untrack(ready) || a.closed(r) {
 			return
 		}
 		to := r

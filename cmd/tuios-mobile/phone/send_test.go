@@ -124,7 +124,7 @@ func TestSendInOrder(t *testing.T) {
 	if !slices.Equal(got, []string{"one", "two"}) {
 		t.Errorf("sent %q", got)
 	}
-	r.until("the words of the queue", func() bool { return r.a.sends.texts["qtwo"] == "two" })
+	r.until("the words of the queue", func() bool { return r.a.textOf(sendTo, Queued{ID: "qtwo", Preview: "two", Daemon: "run1"}) == "two" })
 }
 
 func TestSendAfterLostReplyAsksTheSameDaemon(t *testing.T) {

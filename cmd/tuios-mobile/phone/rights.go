@@ -146,7 +146,7 @@ func (a *App) lookOnly(machine string, words func() string, grant func() appui.G
 func (a *App) lacks(machine, right string) {
 	grant := func() appui.Grant {
 		a.on()
-		return a.grantOf(machine, right)
+		return a.lastGrantOf(machine, right)
 	}
 	a.lookOnly(machine, func() string {
 		g := grant()

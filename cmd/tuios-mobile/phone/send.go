@@ -27,9 +27,10 @@ type sends struct {
 	// after is when to try a message again, by its id.
 	after map[string]time.Time
 	wake  func()
-	// texts are the words of the messages that wait in the queue of a
-	// machine, by the id that the machine gave.
-	texts map[string]string
+	// texts are the whole messages that wait in the queue of a machine, and
+	// kept counts them.
+	texts map[queuedKey]queuedText
+	kept  int
 	// gen goes up each time a machine took a message.
 	gen int
 }
@@ -143,7 +144,7 @@ func (a *App) sendNow(u Unsent) {
 	a.redraw()
 	tried := false
 	going := func(daemon string) error {
-		tried = true
+		tried, u.Daemon = true, daemon
 		return a.out.change(u.ID, func(u *Unsent) { u.Daemon, u.SentAt = daemon, time.Now().UnixNano() })
 	}
 	release := func() {}
@@ -165,9 +166,10 @@ func (a *App) sendNow(u Unsent) {
 				err = a.B.Mail(u.Machine, u.Session, u.Window, u.message())
 			}
 		} else {
+			was := u.Daemon
 			q := dc.QueuedPrompt{Session: u.Session, Window: u.Window, Text: u.message(), Images: u.Images, ID: u.ID, Sending: going}
 			if unsure {
-				q.Instance = u.Daemon
+				q.Instance = was
 			}
 			id, err = a.B.Queue(u.Machine, q)
 		}
@@ -191,7 +193,7 @@ func (a *App) sendDone(u Unsent, unsure, tried bool, id string, err error) {
 			log.given = a.now()
 		}
 		if id != "" && len(u.Images) == 0 {
-			a.sends.texts[id] = u.message()
+			a.keepText(u.route(), u.Daemon, id, u.message())
 		}
 		if r, over := a.peekTop(); !u.Starts && (!over || r.key() != u.key()) {
 			words := "Queued for " + u.Title

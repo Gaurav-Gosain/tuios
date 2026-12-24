@@ -459,7 +459,7 @@ func (a *App) give(o outgoing, ag files.Agent) bool {
 		words = pathWords(o.say, []string{o.row.Path})
 	}
 	if words != "" {
-		to := Route{Machine: ag.Machine, Session: ag.Session, Window: ag.Window, Title: ag.Name, Harness: ag.Harness}
+		to := Route{Kind: routeTalk, Machine: ag.Machine, Session: ag.Session, Window: ag.Window, Title: ag.Name, Harness: ag.Harness}
 		if _, err := a.send(to, message{Text: words}); err != nil {
 			a.Toast(err.Error())
 			return false

@@ -40,6 +40,20 @@ func NewRemote(t Transport, clientVersion string) *Remote {
 // Transport returns the transport the Remote opens its connections on.
 func (r *Remote) Transport() Transport { return r.t }
 
+// Instance names the run of the daemon that answered the last Call, or is
+// empty when it is not known.
+func (r *Remote) Instance() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.vc == nil {
+		return ""
+	}
+	if d := r.vc.Daemon(); d != nil {
+		return d.Instance
+	}
+	return ""
+}
+
 const remoteDialTimeout = 20 * time.Second
 
 func (r *Remote) dial(ctx context.Context, human bool) (*VerbClient, error) {

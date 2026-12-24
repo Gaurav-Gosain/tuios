@@ -95,16 +95,22 @@ func (a *App) entries(rows []Row) []entry {
 }
 
 func (a *App) shortPlace(r Row) string {
-	name, n := r.Session(), 0
+	name := r.Session()
+	if name == "" || a.sessionsNamed(name) != 1 {
+		return meta(name, r.Machine)
+	}
+	return name
+}
+
+// sessionsNamed is how many machines have a session with this name.
+func (a *App) sessionsNamed(name string) int {
+	n := 0
 	for _, m := range a.snap.Machines {
 		if slices.ContainsFunc(m.State.Sessions, func(x dc.SessionRow) bool { return x.Name == name }) {
 			n++
 		}
 	}
-	if name == "" || n != 1 {
-		return meta(name, r.Machine)
-	}
-	return name
+	return n
 }
 
 func questions(b Inbox) []Row {

@@ -179,6 +179,8 @@ func (a *App) talkWords(t *talk) (string, lamp) {
 		place = r.Machine
 	case a.lay.Get().Width >= appui.Expanded:
 		place += " on " + r.Machine
+	case a.sessionsNamed(r.Session) > 1:
+		place = meta(r.Session, r.Machine)
 	case a.scale() >= largeText:
 		place = ""
 	}
@@ -286,13 +288,14 @@ func (a *App) talkHead(t *talk) {
 			})
 		})
 		terminal := func() { a.showTerminal(r) }
-		ui.Show(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() {
+		there := func() bool { a.on(); return !a.gone(r) }
+		ui.Show(func() bool { return there() && a.lay.Get().Width >= appui.Expanded }, func() {
 			tap("Terminal", terminal).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.MinHeight(48), s.Radius(24), s.PaddingX(14), s.Gap(9)).Children(func() {
 				Icon("terminal", 19, tone.Text2)
 				txt("Terminal", font.Header, tone.Text)
 			})
 		}, func() {
-			ui.Show(func() bool { return a.scale() < hugeText }, func() {
+			ui.Show(func() bool { return there() && a.scale() < hugeText }, func() {
 				tap("Terminal", terminal).Style(round).Children(func() { Icon("terminal", 21, tone.Text2) })
 			})
 		})
@@ -301,7 +304,7 @@ func (a *App) talkHead(t *talk) {
 				{icon: "history", label: "Checkpoints", run: a.over(r, routeCheckpoints)},
 				{icon: "mail", label: "Messages", run: a.over(r, routeThread)},
 			}
-			if a.lay.Peek().Width < appui.Expanded && ui.Untrack(a.scale) >= hugeText {
+			if a.lay.Peek().Width < appui.Expanded && ui.Untrack(a.scale) >= hugeText && !a.gone(r) {
 				out = append([]choice{{icon: "terminal", label: "Terminal", run: terminal}}, out...)
 			}
 			return append(out, a.agentChoices(r)...)

@@ -263,8 +263,12 @@ type helperUpdate struct {
 }
 
 type helperMail struct {
-	busy    bool
-	round   int
+	busy  bool
+	round int
+	// on is set while the conversation shows and its machine answers, and
+	// again stops a read that waits after a failed one.
+	on      bool
+	again   func()
 	byReply map[string][]helperUpdate
 }
 
@@ -276,22 +280,30 @@ func (a *App) followHelpers(t *talk) {
 		mark  uint64
 		takes int
 	}
-	c := ui.Current()
+	stop := func() {
+		t.mail.on = false
+		if t.mail.again != nil {
+			t.mail.again()
+			t.mail.again = nil
+		}
+	}
+	ui.OnCleanup(stop)
 	ui.Watch(func() need {
 		a.on()
-		n := need{on: a.onTop(t.r) && a.isUp(t.r.Machine) && t.why == nil && t.conv.Loaded() && len(a.helpers(t.r)) > 0, takes: t.takes}
+		n := need{on: a.onTop(t.r) && !a.away.Get() && a.isUp(t.r.Machine) && t.why == nil && t.conv.Loaded() && len(a.helpers(t.r)) > 0, takes: t.takes}
 		if m := a.machineOf(t.r.Machine); m != nil {
 			n.mark = m.State.Mark(t.r.Window)
 		}
 		return n
 	}, func(n, _ need) {
-		if n.on {
-			a.readHelpers(c, t)
+		stop()
+		if t.mail.on = n.on; n.on {
+			a.readHelpers(t)
 		}
 	})
 }
 
-func (a *App) readHelpers(c *ui.Context, t *talk) {
+func (a *App) readHelpers(t *talk) {
 	if t.mail.busy {
 		t.mail.round++
 		return
@@ -303,10 +315,11 @@ func (a *App) readHelpers(c *ui.Context, t *talk) {
 		a.later(func() {
 			t.mail.busy = false
 			switch {
+			case !t.mail.on && (err != nil || round != t.mail.round):
 			case err != nil:
-				c.After(talkRetry, func() { a.readHelpers(c, t) })
+				t.mail.again = a.after(talkRetry, func() { a.readHelpers(t) })
 			case round != t.mail.round:
-				a.readHelpers(c, t)
+				a.readHelpers(t)
 			default:
 				t.mail.byReply = updatesByReply(r, a.helpers(r), msgs, t.conv.Blocks())
 			}

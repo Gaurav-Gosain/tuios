@@ -7,6 +7,7 @@ import (
 	draw2 "image/draw"
 	"image/png"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -104,6 +105,19 @@ func talkShots() []shot {
 		{name: "talk-done-open", prep: talkOf(3), act: loaded(top, startsWith("Worked"), startsWith("Changed "))},
 		{name: "talk-long", prep: talkOf(2, many), act: loaded(func(tt *ui.Tester) { tt.Scroll(ui.Point{X: 220, Y: 400}, 0, -900) })},
 		{name: "talk-none", prep: talkOf(4), act: loaded()},
+		{name: "talk-closed", prep: func(a *phone.App, b *phonetest.Backend) {
+			talkOf(2)(a, b)
+			shut = func() {
+				b.Change(func() {
+					st := &b.Machines[0].State
+					w := st.Agents[2].Window
+					st.Agents = slices.Delete(slices.Clone(st.Agents), 2, 3)
+					st.Up, st.Read = true, st.Opened
+					st.Gone, st.Ended = map[string]bool{w: true}, map[string]bool{w: true}
+				})
+				a.Redraw()
+			}
+		}, act: loaded(typed("Add a message", "Then look at the refund path too."), func(tt *ui.Tester) { shut() })},
 		{name: "talk-no-file", prep: talkOf(4, func(b *phonetest.Backend) { b.Unread = phonetest.NoTranscript() }), act: loaded()},
 		{name: "talk-no-right", prep: talkOf(4, func(b *phonetest.Backend) { b.Unread = phonetest.NoGrant() }), act: loaded()},
 		{name: "talk-away", prep: talkOf(2, func(b *phonetest.Backend) { b.Machines[0] = phonetest.Down(b.Machines[0]) }), act: loaded()},
@@ -165,4 +179,4 @@ func startsWith(name string) func(*ui.Tester) {
 	}
 }
 
-var lose func()
+var lose, shut func()
