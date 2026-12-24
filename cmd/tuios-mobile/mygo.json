@@ -12,6 +12,13 @@
       "*.preview.localhost"
     ]
   },
+  "ios": {
+    "darkIcon": "icon.png",
+    "infoPlist": {
+      "NSCameraUsageDescription": "tuios scans the code that tuios pair shows on your machine.",
+      "NSLocalNetworkUsageDescription": "tuios connects to your machines on this network."
+    }
+  },
   "urlSchemes": [
     "tuios"
   ],

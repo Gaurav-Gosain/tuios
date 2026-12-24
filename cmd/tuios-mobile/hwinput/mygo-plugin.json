@@ -1,6 +1,15 @@
 {
   "mobile": {
     "id": "tuioshwinput",
+    "ios": {
+      "sources": [
+        "ios/*.swift"
+      ],
+      "class": "HwInputPlugin",
+      "frameworks": [
+        "GameController"
+      ]
+    },
     "android": {
       "sources": [
         "android/*.kt"

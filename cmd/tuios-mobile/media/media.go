@@ -55,7 +55,7 @@ func Pick(limit int) ([][]byte, error) {
 }
 
 func prepare(path string) ([]byte, error) {
-	if runtime.GOOS == "android" {
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
 		tmp, err := os.CreateTemp("", "picture-*.png")
 		if err != nil {
 			return nil, err
