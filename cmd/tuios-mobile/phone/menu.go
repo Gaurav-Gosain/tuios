@@ -33,6 +33,7 @@ type menuSpec struct {
 	title  string
 	titled bool
 	choice bool
+	note   string
 	items  []menuItem
 }
 
@@ -104,6 +105,9 @@ func (a *App) drawMenu(c *ui.Context, s *Style, m ui.MenuParts, key string, open
 				s.paneTitle(c, spec.title, s.Type.Section).TextColor(s.Text2).SingleLine().Ellipsis("...").Padding(10, 14, 6, 14).Shrink(0)
 			}
 			a.menuItems(c, s, m, spec)
+			if spec.note != "" {
+				s.Txt(c, spec.note, s.Type.Meta, s.Text2).Wrap().Padding(4, 14, 10, 14).Shrink(0)
+			}
 		})
 	}
 	switch {

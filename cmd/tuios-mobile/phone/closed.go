@@ -55,7 +55,7 @@ func (a *App) leaveClosed() {
 			}
 			a.redraw()
 		}
-		ws, err := a.B.Windows(r.Machine, r.Session)
+		ws, err := a.windowsOf(r.Machine, r.Session)
 		if err != nil {
 			stay()
 			return

@@ -212,7 +212,7 @@ func (a *App) startIn(r Route, v *noPanesState, what, verb string, params map[st
 				return
 			}
 			v.done = a.now()
-			a.showStarted(r, id, cmp.Or(name, what))
+			a.showStarted(r, id, a.newName(Route{Machine: r.Machine, Session: r.Session, Window: id}, name, what))
 		}
 		a.redraw()
 	}()

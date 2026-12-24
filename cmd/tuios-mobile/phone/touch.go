@@ -4,6 +4,8 @@ package phone
 
 import (
 	"math"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -135,6 +137,11 @@ func (a *App) termGestures(c *ui.Context, box ui.Element, r Route, p Pane, ps *p
 		f := h.fingers[0]
 		at := t.PointAt(ps.cellAt(f.x, f.y))
 		t.SelectWord(at)
+		if strings.TrimSpace(t.SelectedText()) == "" {
+			t.ClearSelection()
+			b := box.Bounds()
+			ps.paste = &ui.Point{X: min(max(f.x, 0), b.W), Y: min(max(f.y, 0), b.H)}
+		}
 		a.link = paneLink{key: r.key(), url: t.LinkAt(at)}
 		h.kind, h.did = handSelect, true
 		h.fingers[0].fx, h.fingers[0].fy = f.x, f.y
@@ -158,6 +165,7 @@ func (a *App) termGestures(c *ui.Context, box ui.Element, r Route, p Pane, ps *p
 
 func (h *hand) land(tc ui.Touch, now time.Time, ps *paneState, mode termview.WheelMode, scale float32) {
 	f := fingerAt{id: tc.ID, x: tc.X, y: tc.Y, fx: tc.StartX, fy: tc.StartY}
+	ps.paste = nil
 	if len(h.fingers) == 0 {
 		caught := ps.scroll.velocity != 0
 		ps.scroll = paneScroll{active: true, mode: mode}
@@ -516,9 +524,10 @@ func (a *App) fingerTap(c *ui.Context, p Pane, ps *paneState, key string) {
 	a.openKeyboard(c, key)
 }
 
-func (a *App) toEnd(c *ui.Context, s *Style, layer ui.Element, p Pane, ps *paneState) {
+func (a *App) toEnd(c *ui.Context, s *Style, layer ui.Element, p Pane, ps *paneState, frame termview.Frame) {
 	t := p.Term()
-	if t.Offset() == 0 && (!ps.view.held || ps.view.auto-ps.view.now() < 2) || t.HasSelection() || layer.Bounds().H < 120 {
+	selected := slices.ContainsFunc(frame.Lines, func(l termview.Line) bool { return l.SelFrom < l.SelTo })
+	if t.Offset() == 0 && (!ps.view.held || ps.view.auto-ps.view.now() < 2) || selected || layer.Bounds().H < 120 {
 		return
 	}
 	b := ui.ButtonBase(c.Key("to-end")).Absolute().Right(12).Bottom(12).Row().Height(48).Radius(24).Padding(0, 18, 0, 14).Gap(6).AlignItems(ui.Center).

@@ -120,7 +120,7 @@ func (a *App) stepWindow(r Route, next bool) {
 		window = a.stageFocus.Window
 	}
 	go func() {
-		ws, err := a.B.Windows(r.Machine, r.Session)
+		ws, err := a.windowsOf(r.Machine, r.Session)
 		if err != nil || len(ws) < 2 {
 			return
 		}
@@ -156,7 +156,7 @@ func (a *App) stepSession(r Route, next bool) {
 	}
 	sess := names[i]
 	go func() {
-		ws, err := a.B.Windows(r.Machine, sess)
+		ws, err := a.windowsOf(r.Machine, sess)
 		if err != nil || len(ws) == 0 {
 			return
 		}

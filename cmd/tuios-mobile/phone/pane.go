@@ -3,7 +3,10 @@
 package phone
 
 import (
+	"cmp"
 	"math"
+	"path"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -118,7 +121,11 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		}
 		s.Tile(c, harness, appui.PhoneTile, nil, s.Ground)
 		ui.Column(c).Grow(1).Basis(0).Children(func() {
-			s.paneTitle(c, r.Title, fontHeader).SingleLine().Ellipsis("...")
+			title := r.Title
+			if t := a.titles[r.key()]; t != "" && (ag == nil || ag.Name == "") {
+				title = t
+			}
+			s.paneTitle(c, title, fontHeader).SingleLine().Ellipsis("...")
 			if !a.offlineLine(c, s, p) {
 				s.Txt(c, strings.Join(sub, " · "), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
 			}
@@ -219,6 +226,7 @@ type paneState struct {
 	pressCell            [2]int
 	pressOnly            bool
 	fitCols, fitRows     int
+	paste                *ui.Point
 }
 
 func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane, chosen bool) bool {
@@ -240,7 +248,8 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	frame := t.Frame()
 	box.Label(frameText(frame, ps.shownFrom, ps.shownTo))
 	a.selectionTools(c, s, layer, p, ps, frame)
-	a.toEnd(c, s, layer, p, ps)
+	a.pasteHere(c, s, layer, p, ps)
+	a.toEnd(c, s, layer, p, ps, frame)
 	ps.flush, ps.grow, ps.look = a.flush, a.growable(c, r), a.viewOnly(r.Machine)
 	a.lookPanes[r.key()] = ps.look
 	if !ps.grow {

@@ -299,11 +299,15 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route, zoom func()) {
 		a.barSig = sig
 	}
 	swapped = swapped && a.barAgain
+	end := float32(barPad)
+	if a.lay.Regions > 1 {
+		end = appui.PhoneMargin
+	}
 	bar.Children(func() {
 		if asks {
 			a.barQuestion(c, s, row, swapped)
 		}
-		ui.Row(c.Key("keys")).Height(appui.KeyBarHeight).PaddingX(barPad).Gap(keyGap).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Row(c.Key("keys")).Height(appui.KeyBarHeight).Padding(0, end, 0, barPad).Gap(keyGap).AlignItems(ui.Center).Shrink(0).Children(func() {
 			a.barKeys(c, s, p, r, row, b.W, asks, armed)
 		})
 		if a.tray.kind != trayShut {

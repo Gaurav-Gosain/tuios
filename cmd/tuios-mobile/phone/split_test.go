@@ -29,12 +29,12 @@ type splitBackend struct {
 func (b *splitBackend) Windows(string, string) ([]dc.WindowRow, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	ws := []dc.WindowRow{{ID: "api", Workspace: 1, Focused: true}, {ID: "logs", Workspace: 1}, {ID: "docs", Workspace: 2}}
+	ws := []dc.WindowRow{{ID: "api", Title: "api", Workspace: 1, Focused: true}, {ID: "logs", Title: "logs", Workspace: 1}, {ID: "docs", Title: "docs", Workspace: 2}}
 	if !b.wide {
 		ws = ws[:1]
 	}
 	if b.split != nil {
-		ws = append(ws, dc.WindowRow{ID: "shell", Workspace: 1})
+		ws = append(ws, dc.WindowRow{ID: "shell", Title: "shell", Workspace: 1})
 	}
 	return slices.DeleteFunc(ws, func(w dc.WindowRow) bool { return slices.Contains(b.shut, w.ID) }), nil
 }
@@ -290,18 +290,18 @@ func TestTabFadeOnlyWhenMorePanesFollow(t *testing.T) {
 	b := &tilesBackend{panes: map[string]*typedPane{}}
 	a := New(b, Hooks{}, Settings{})
 	a.Open(Route{Kind: routePane, Machine: "dev", Session: "web", Window: "one", Title: "console"}, false)
-	tt := ui.NewTesterWith(a.View, 242, 820, ui.TesterOptions{Dark: true})
+	tt := ui.NewTesterWith(a.View, 190+closeWidth, 820, ui.TesterOptions{Dark: true})
 	r := splitWait(t, tt, "two")
 	frames(tt)
 	y := int(r.Y) + 8
 	sample := func(x int) uint32 { v, _, _, _ := tt.Image().At(x, y).RGBA(); return v }
-	if sample(240) >= sample(218) {
-		t.Fatalf("unseen tabs have no fade at %v: %d %d", r, sample(218), sample(240))
+	if sample(188) >= sample(174) {
+		t.Fatalf("unseen tabs have no fade at %v: %d %d", r, sample(174), sample(188))
 	}
 	tt.Scroll(140, float32(y), 500, 0)
 	frames(tt)
 	last := splitWait(t, tt, "three")
-	if last.X+last.W > 242 || sample(205) != sample(220) {
-		t.Fatalf("last tab: %v %d %d", last, sample(205), sample(220))
+	if last.X+last.W > 190 || sample(150) != sample(165) {
+		t.Fatalf("last tab: %v %d %d", last, sample(150), sample(165))
 	}
 }

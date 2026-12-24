@@ -60,12 +60,40 @@ func (a *App) sessionRow(c *ui.Context, s *Style, m Machine, ss dc.SessionRow, l
 				s.Txt(c, plural(agents, "agent", "agents"), s.Type.Meta, s.Text3).SingleLine().Shrink(0).FontFeatures("tnum")
 			}
 		})
-		if line := shortPath(ss.Dir); line != "" {
+		line := shortPath(ss.Dir)
+		if a.sharedName(m.Name, ss.Name) {
+			line = meta(m.Name, line)
+		}
+		if line != "" {
 			s.Txt(c, line, s.Type.RowLine, s.Text2).SingleLine().Ellipsis("...")
 		}
 	})
 	if el.Clicked() {
-		a.Open(Route{Kind: routeSession, Machine: m.Name, Session: ss.Name, Title: ss.Name}, a.lay.Regions > 1)
+		r := Route{Kind: routeSession, Machine: m.Name, Session: ss.Name, Title: ss.Name}
+		a.direct = r.key()
+		a.Open(r, a.lay.Regions > 1)
+	}
+}
+
+func (a *App) sharedName(machine, session string) bool {
+	return slices.ContainsFunc(a.snap.Machines, func(m Machine) bool {
+		return m.Name != machine && slices.ContainsFunc(m.State.Sessions, func(ss dc.SessionRow) bool { return ss.Name == session })
+	})
+}
+
+func (a *App) openOnly(r Route, st *windowsState) {
+	if a.direct != r.key() || !st.loaded || st.err != "" {
+		return
+	}
+	a.direct = ""
+	if len(st.ws) == 1 {
+		w := st.ws[0]
+		a.pending <- func() {
+			if t := a.top(); t != nil && t.Kind == routeSession && t.key() == r.key() {
+				a.openPane(r.Machine, r.Session, w.ID, windowTitle(w), w.Harness)
+			}
+		}
+		a.redraw()
 	}
 }
 
@@ -98,6 +126,9 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	page := ui.Column(c.Key("session-" + r.key())).Grow(1).Basis(0)
 	st := ui.Local(page, "windows", func() windowsState { return windowsState{} })
 	a.loadWindows(r, st)
+	if alone {
+		a.openOnly(r, st)
+	}
 	page.Children(func() {
 		if st.loaded && st.err == "" && len(st.ws) == 0 {
 			a.noPanes(c, s, r, func() {
@@ -185,7 +216,7 @@ func (a *App) loadWindows(r Route, st *windowsState) {
 	}
 	st.loading, st.at, st.gen = true, a.now(), gen
 	go func() {
-		ws, err := a.B.Windows(r.Machine, r.Session)
+		ws, err := a.windowsOf(r.Machine, r.Session)
 		a.pending <- func() {
 			st.loading, st.loaded = false, true
 			st.err = ""
@@ -229,7 +260,7 @@ func (a *App) loadStage(r Route, st *stageState) {
 	r = a.stageRoute(r)
 	workspace, gone := st.workspace, maps.Clone(a.gone)
 	go func() {
-		ws, err := a.B.Windows(r.Machine, r.Session)
+		ws, err := a.windowsOf(r.Machine, r.Session)
 		ws = slices.DeleteFunc(ws, func(w dc.WindowRow) bool {
 			return gone[Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key()]
 		})
@@ -811,6 +842,14 @@ func stateOf(ag *dc.Agent) string {
 }
 
 func (a *App) paneSwitcher(c *ui.Context, s *Style, r Route) {
+	ui.Row(c.Key("panes")).AlignItems(ui.Center).Shrink(0).Children(func() {
+		a.paneTabs(c, s, r)
+	})
+}
+
+const closeWidth = 80
+
+func (a *App) paneTabs(c *ui.Context, s *Style, r Route) {
 	strip := ui.ScrollHorizontal(c.Key("switch-" + r.Machine + "-" + r.Session)).Scrollbars(false).Shrink(0)
 	st := ui.Local(strip, "panes", func() windowsState { return windowsState{} })
 	a.loadWindows(r, st)
@@ -828,29 +867,31 @@ func (a *App) paneSwitcher(c *ui.Context, s *Style, r Route) {
 		return
 	}
 	fadeStrip(strip)
-	strip.Height(50).Gap(8).PaddingX(14).Children(func() {
+	strip.Height(50).Gap(8).PaddingX(14).Grow(1).Basis(0).Children(func() {
 		for n, w := range panes {
 			name := windowTitle(w)
-			words := func() {
+			b := paneTab(c.Key(w.ID), s, name, r.Window == w.ID).Shrink(0)
+			b.Children(func() {
 				s.Txt(c, itoa(n+1), fontNav, s.Text2)
 				s.paneTitle(c, name, fontNav).SingleLine().Ellipsis("...").MaxWidth(150)
-			}
-			if r.Window == w.ID && !a.viewOnly(r.Machine) {
-				tab := ui.Row(c.Key(w.ID)).Height(48).Radius(16).Border(1.5, s.Accent).Background(s.Sel).Shrink(0).AlignItems(ui.Center)
-				tab.Children(func() {
-					ui.ButtonBase(c.Key("tab")).Row().Height(48).Padding(0, 0, 0, 12.5).Gap(8).AlignItems(ui.Center).Label(name).AccessSelected(true).Children(words)
-					a.closeButton(c, s, r, name, 44)
-				})
-				showOnce(tab, true)
-				continue
-			}
-			b := paneTab(c.Key(w.ID), s, name, r.Window == w.ID).Shrink(0)
-			b.Children(words)
+			})
 			if b.Clicked() && r.Window != w.ID {
 				a.selectPane(r, w.ID, name)
 			}
 		}
 	})
+	if a.viewOnly(r.Machine) {
+		return
+	}
+	name := windowTitle(st.ws[i])
+	end := ui.ButtonBase(c.Key("close-pane")).Row().Size(closeWidth, 48).Gap(5).Shrink(0).Center().Label("Close " + name).KeepFocus().Children(func() {
+		Icon(c, "x", 15, s.Text2)
+		s.Txt(c, "Close", fontNav, s.Text2)
+	})
+	s.press(end)
+	if end.Clicked() {
+		a.closePane(r, name)
+	}
 }
 
 func paneTab(c *ui.Context, s *Style, label string, active bool) ui.Element {

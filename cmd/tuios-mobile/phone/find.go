@@ -128,6 +128,27 @@ func pasteText(p Pane, txt string) {
 	p.Send(t.Paste(txt))
 }
 
+func (a *App) pasteHere(c *ui.Context, s *Style, box ui.Element, p Pane, ps *paneState) {
+	at := ps.paste
+	if at == nil {
+		return
+	}
+	b := box.Bounds()
+	const w = 96
+	y := at.Y - 72
+	if y < 4 {
+		y = min(at.Y+24, b.H-52)
+	}
+	bubble := ui.ButtonBase(c.Key("paste-here")).Absolute().Left(min(max(at.X-w/2, 4), b.W-w-4)).Top(max(y, 4)).Width(w).Height(48).Radius(24).
+		Center().Background(s.Raised).Border(1, s.Line2).Label("Paste").KeepFocus().Children(func() {
+		s.Txt(c, "Paste", s.Type.Button, s.Text)
+	})
+	if bubble.Clicked() {
+		ps.paste = nil
+		a.pasteInto(c, p)
+	}
+}
+
 func (a *App) selectionTools(c *ui.Context, s *Style, box ui.Element, p Pane, ps *paneState, frame termview.Frame) {
 	t := p.Term()
 	first, last := -1, -1
@@ -201,7 +222,7 @@ func (a *App) selectionTools(c *ui.Context, s *Style, box ui.Element, p Pane, ps
 	}
 	ui.Row(c.Key("selection-actions")).Absolute().Left(x).Top(y).Width(w).Height(48).Radius(24).Background(s.Raised).Border(1, s.Line2).AlignItems(ui.Center).Children(func() {
 		button := func(label string) bool {
-			return ui.ButtonBase(c.Key(label)).Grow(1).Basis(0).Height(48).Radius(24).Center().Label(label).Children(func() {
+			return ui.ButtonBase(c.Key(label)).Grow(1).Basis(0).Height(48).Radius(24).Center().Label(label).KeepFocus().Children(func() {
 				s.Txt(c, label, s.Type.Button, s.Text)
 			}).Clicked()
 		}

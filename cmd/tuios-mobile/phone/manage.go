@@ -3,9 +3,12 @@
 package phone
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 type askState struct {
@@ -104,9 +107,10 @@ func (a *App) newPane(machine, session string) {
 			return
 		}
 		id, _ := out["window_id"].(string)
-		name, _ := out["name"].(string)
+		given, _ := out["name"].(string)
 		if id != "" {
 			a.pending <- func() {
+				name := a.newName(Route{Machine: machine, Session: session, Window: id}, given, "Shell")
 				if !a.goTo(Route{Machine: machine, Session: session}, id, name) {
 					a.openPane(machine, session, id, name, "")
 				}
@@ -114,6 +118,14 @@ func (a *App) newPane(machine, session string) {
 			a.redraw()
 		}
 	}()
+}
+
+func (a *App) newName(r Route, given, plain string) string {
+	a.listGen++
+	if defaultTitle(given, r.Window) {
+		given = ""
+	}
+	return cmp.Or(a.titles[r.key()], given, plain)
 }
 
 func (a *App) newSession(machine string) {
@@ -169,7 +181,7 @@ func (a *App) endSession(r Route) {
 		return
 	}
 	go func() {
-		ws, _ := a.B.Windows(r.Machine, r.Session)
+		ws, _ := a.windowsOf(r.Machine, r.Session)
 		a.pending <- func() { a.askEnd(r, len(ws)) }
 		a.redraw()
 	}()
@@ -269,7 +281,11 @@ func (a *App) splitButton(c *ui.Context, s *Style, r Route, h float32) {
 			},
 				draw: func() { splitDiagram(c, s, side == "down", 52, 36) }}
 		}
-		return menuSpec{title: "Split " + r.Title, titled: true, items: []menuItem{side("Right", "right"), side("Below", "down")}}
+		spec := menuSpec{title: "Split " + r.Title, titled: true, items: []menuItem{side("Right", "right"), side("Below", "down")}}
+		if a.lay.Panes == 1 {
+			spec.note = "This screen shows one pane at a time. Change panes with the tabs."
+		}
+		return spec
 	})
 }
 
@@ -283,10 +299,7 @@ func (a *App) splitPane(r Route, side string) {
 		a.Toast("The pane ID is missing. Open the session again.")
 		return
 	}
-	name, _ := out["name"].(string)
-	if name == "" {
-		name = id
-	}
+	given, _ := out["name"].(string)
 	a.pending <- func() {
 		top := a.top()
 		if top == nil || top.Machine != r.Machine || top.Session != r.Session {
@@ -295,11 +308,25 @@ func (a *App) splitPane(r Route, side string) {
 		if top.Kind == routePane && top.Window != r.Window {
 			return
 		}
+		name := a.newName(Route{Machine: r.Machine, Session: r.Session, Window: id}, given, "Shell")
+		a.roomForSplit(side)
 		if !a.goTo(r, id, name) {
 			a.selectPane(r, id, name)
 		}
 	}
 	a.redraw()
+}
+
+const splitCols = 60
+
+func (a *App) roomForSplit(side string) {
+	if side != "right" || a.lay.Panes == 1 || !a.canHideSidebar() {
+		return
+	}
+	each := (a.roomW-appui.RailWidth-a.lay.List)/2 - 36
+	if each < splitCols*8*a.fontScale {
+		a.sidebarHidden = true
+	}
 }
 
 func (a *App) selectPane(r Route, id, title string) {

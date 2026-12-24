@@ -744,16 +744,6 @@ func (e *PairError) Error() string {
 // CameraState says whether the app can scan a code.
 type CameraState int
 
-func windowTitle(w dc.WindowRow) string {
-	switch {
-	case w.DisplayName != "":
-		return w.DisplayName
-	case w.Title != "":
-		return w.Title
-	}
-	return w.ID
-}
-
 // Offline is what Pane.Err returns while the link of an open pane is down.
 const Offline = "Offline."
 

@@ -1,0 +1,74 @@
+package phone
+
+import (
+	"cmp"
+	"path"
+	"slices"
+	"strings"
+
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+func windowTitle(w dc.WindowRow) string {
+	return cmp.Or(ownName(w), plainName(w))
+}
+
+func ownName(w dc.WindowRow) string {
+	for _, name := range []string{w.DisplayName, w.Title} {
+		if name != "" && !defaultTitle(name, w.ID) {
+			return name
+		}
+	}
+	return ""
+}
+
+func (a *App) windowsOf(machine, session string) ([]dc.WindowRow, error) {
+	ws, err := a.B.Windows(machine, session)
+	ws = slices.Clone(ws)
+	used := map[string]int{}
+	for i := range ws {
+		w := &ws[i]
+		if defaultTitle(w.Title, w.ID) {
+			w.Title = ""
+		}
+		if w.DisplayName = ownName(*w); w.DisplayName != "" {
+			used[w.DisplayName]++
+		}
+	}
+	for i := range ws {
+		w := &ws[i]
+		if w.DisplayName != "" {
+			continue
+		}
+		name := plainName(*w)
+		if used[name]++; used[name] > 1 {
+			name += " " + itoa(used[name])
+		}
+		w.DisplayName = name
+	}
+	return ws, err
+}
+
+func defaultTitle(title, id string) bool {
+	return len(id) >= 8 && title == "Terminal "+id[:8]
+}
+
+var shells = []string{"sh", "bash", "zsh", "fish", "dash", "ksh", "nu", "tcsh", "pwsh"}
+
+func plainName(w dc.WindowRow) string {
+	if words := strings.Fields(w.Foreground); len(words) > 0 {
+		if f := strings.TrimPrefix(path.Base(words[0]), "-"); f != "" && !slices.Contains(shells, f) {
+			return f
+		}
+	}
+	dir := strings.TrimRight(w.Cwd, "/")
+	switch parent := path.Dir(dir); {
+	case w.Cwd == "":
+		return "Shell"
+	case dir == "":
+		return "/"
+	case dir == "/root", parent == "/home", parent == "/Users":
+		return "~"
+	}
+	return path.Base(dir)
+}

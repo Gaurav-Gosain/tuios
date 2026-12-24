@@ -117,7 +117,10 @@ func (y *typist) typed(window, word string) {
 	y.t.Helper()
 	y.tt.Type("echo " + word)
 	y.tt.Key(0, ui.KeyEnter)
-	y.wait(window+" gets the text", func() bool { return strings.Contains(y.text(window), "\n"+word) })
+	y.wait(window+" gets the text", func() bool {
+		s := y.text(window)
+		return strings.Contains(s, "\n"+word) || strings.Contains(s, "\n$ "+word)
+	})
 }
 
 func startTypist(t *testing.T, w, h int, panes ...string) *typist {

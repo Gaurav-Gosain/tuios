@@ -193,6 +193,10 @@ func (a *App) allClear(c *ui.Context, s *Style) {
 		}
 		s.Txt(c, title, fontEmpty, s.Text).LetterSpacing(-0.75).Wrap()
 		s.Txt(c, hint, s.Type.RowLine, s.Text2).Wrap()
+		sessions := slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return len(m.State.Sessions) > 0 })
+		if sessions && s.Pill(c.Key("sessions"), "Show sessions", btnSecondary, 48).Margin(12, 0, 0, 0).AlignSelf(ui.Start).Clicked() {
+			a.SetTab(TabSessions)
+		}
 	})
 }
 
