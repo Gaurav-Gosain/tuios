@@ -119,6 +119,47 @@ func TestTheLateRestOfAStalledPasteIsAPaste(t *testing.T) {
 	}
 }
 
+// TestALaterReadOfAStalledPasteIsNoTyping: the rest of a paste that stalled
+// comes in several reads with no end marker yet. None of it may reach the
+// decoder as keys, where a newline runs a command. Keys typed one at a time
+// end the wait.
+func TestALaterReadOfAStalledPasteIsNoTyping(t *testing.T) {
+	l := testLimits()
+	l.Late = 10 * time.Second
+	stalled := func() (*Scanner, time.Time) {
+		s := NewScanner(l)
+		s.Feed(t0, []byte(pasteStart+"one"), nil)
+		at, _ := s.Deadline()
+		s.Expire(at, nil)
+		return s, at
+	}
+	s, at := stalled()
+	out := s.Feed(at.Add(time.Second), []byte("two\r"), nil)
+	out = s.Feed(at.Add(2*time.Second), []byte("\x1b[31mthree\r"), out)
+	out = s.Feed(at.Add(2500*time.Millisecond), []byte("four"+pasteEnd+"K"), out)
+	if want := pasteStart + "two\r[31mthree\rfour" + pasteEnd + "K"; string(out) != want {
+		t.Fatalf("got %q, want %q", out, want)
+	}
+	s, at = stalled()
+	if _, held := s.Deadline(); !held {
+		t.Fatal("a window can close while the rest of a paste may still come")
+	}
+	out = s.Feed(at.Add(time.Second), []byte("\x1b[A\x1b[<0;3;4M"), nil)
+	out = s.Feed(at.Add(2*time.Second), []byte("l"), out)
+	out = s.Feed(at.Add(2*time.Second), []byte("s\r"), out)
+	if want := "\x1b[A\x1b[<0;3;4Mls\r"; string(out) != want {
+		t.Fatalf("typed keys: got %q, want %q", out, want)
+	}
+	s, at = stalled()
+	s.Expire(at.Add(l.Late), nil)
+	if got := string(s.Feed(at.Add(l.Late), []byte("ls\r"), nil)); got != "ls\r" {
+		t.Fatalf("after the wait: got %q", got)
+	}
+	if _, held := s.Deadline(); held {
+		t.Fatal("the wait for the rest of the paste never ends")
+	}
+}
+
 func TestASlowPasteStaysOnePaste(t *testing.T) {
 	got := run(NewScanner(testLimits()), []string{pasteStart + "one", " two", " three" + pasteEnd}, time.Second)
 	if want := pasteStart + "one two three" + pasteEnd; got != want {
@@ -246,7 +287,7 @@ func TestReaderOverAPipe(t *testing.T) {
 	}
 	r.Resume()
 	_, _ = w.Write([]byte("back"))
-	readWant("back")
+	readWant("\x1b[?70000000;0$yback")
 }
 
 // TestCloseLetsTheCallerCloseTheTerminal closes the terminal right after

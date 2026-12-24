@@ -2,9 +2,11 @@ package hostinput
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/muesli/cancelreader"
@@ -26,35 +28,57 @@ type Reader struct {
 	mu      sync.Mutex
 	src     io.Reader
 	srcDone chan struct{}
+	first   chan struct{}
+	source  int
 	paused  bool
 	closed  bool
+	pasting atomic.Bool
+	rest    atomic.Pointer[[]byte]
 }
 
 type chunk struct {
-	b   []byte
-	err error
+	b      []byte
+	err    error
+	paused bool
+	source int
 }
+
+const (
+	drainMark  = 70_000_000
+	drainMarks = 1_000_000
+)
 
 // New starts a Reader on the terminal f. It reads f through a cancelable
 // reader, so Pause can stop it while another program has the terminal.
 func New(f *os.File, l Limits) (*Reader, error) {
-	return start(func() (io.Reader, error) { return cancelreader.NewReader(f) }, f, l)
+	return start(func() (io.Reader, error) { return cancelreader.NewReader(f) }, f, l, false, nil)
+}
+
+// NewPaused opens the terminal without consuming any queued input. Resume
+// starts the first read. rest is what the Reader before this one held, and
+// comes ahead of what the terminal has.
+func NewPaused(f *os.File, rest []byte, l Limits) (*Reader, error) {
+	return start(func() (io.Reader, error) { return cancelreader.NewReader(f) }, f, l, true, rest)
 }
 
 // NewPipe starts a Reader on r, the input of a terminal that is not this
 // process's, such as an SSH channel. Pause does nothing on it.
 func NewPipe(r io.Reader, l Limits) (*Reader, error) {
-	return start(func() (io.Reader, error) { return r, nil }, nil, l)
+	return start(func() (io.Reader, error) { return r, nil }, nil, l, false, nil)
 }
 
-func start(open func() (io.Reader, error), f *os.File, l Limits) (*Reader, error) {
+func start(open func() (io.Reader, error), f *os.File, l Limits, paused bool, rest []byte) (*Reader, error) {
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
 	r := &Reader{scan: NewScanner(l), open: open, file: f, pr: pr, pw: pw,
 		data: make(chan chunk), quit: make(chan struct{}), done: make(chan struct{})}
-	if err := r.startSource(); err != nil {
+	if paused {
+		r.paused = true
+		r.first = make(chan struct{})
+	}
+	if err := r.startSource(rest); err != nil {
 		_ = pr.Close()
 		_ = pw.Close()
 		return nil, err
@@ -71,7 +95,9 @@ func (r *Reader) File() *os.File { return r.pr }
 func (r *Reader) Source() *os.File { return r.file }
 
 // Pause stops reading the terminal, so a program that takes it over gets
-// every key. What was read before goes on to Bubble Tea.
+// every key. What was read before goes on to Bubble Tea, and a mode report that
+// Drained knows goes after it. The start of a key sequence, a character or a
+// paste stays here: see Rest.
 func (r *Reader) Pause() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -84,6 +110,27 @@ func (r *Reader) Pause() {
 	}
 }
 
+// Pasting reports whether the Reader waits for the rest of a paste.
+func (r *Reader) Pasting() bool { return r.pasting.Load() }
+
+// Rest is what the Reader took from the terminal and did not pass on. Read it
+// once Drained was true. A Resume goes on with it.
+func (r *Reader) Rest() []byte {
+	if rest := r.rest.Load(); rest != nil {
+		return *rest
+	}
+	return nil
+}
+
+// Drained reports whether mode is the mode of the report that ends the input
+// read before the last Pause. The program that gets it from its decoder has
+// every key that this Reader took from the terminal.
+func (r *Reader) Drained(mode int) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.paused && !r.closed && mode == drainMark+r.source%drainMarks
+}
+
 // Resume reads the terminal again after Pause.
 func (r *Reader) Resume() {
 	r.mu.Lock()
@@ -92,17 +139,27 @@ func (r *Reader) Resume() {
 		return
 	}
 	r.paused = false
+	if r.first != nil {
+		close(r.first)
+		r.first = nil
+		return
+	}
 	prev := r.srcDone
 	src, err := r.open()
 	if err != nil {
 		return
 	}
 	r.src = src
+	r.source++
 	r.srcDone = make(chan struct{})
-	go func(done chan struct{}) {
+	go func(done chan struct{}, source int) {
 		<-prev
-		r.read(src, done)
-	}(r.srcDone)
+		select {
+		case r.data <- chunk{}:
+		case <-r.quit:
+		}
+		r.read(src, done, nil, nil, source)
+	}(r.srcDone, r.source)
 }
 
 // Close stops the Reader and closes both ends of its pipe. Call it once the
@@ -129,21 +186,35 @@ func (r *Reader) Close() {
 	_ = r.pw.Close()
 }
 
-func (r *Reader) startSource() error {
+func (r *Reader) startSource(rest []byte) error {
 	src, err := r.open()
 	if err != nil {
 		return err
 	}
 	r.src = src
 	r.srcDone = make(chan struct{})
-	go r.read(src, r.srcDone)
+	go r.read(src, r.srcDone, r.first, rest, r.source)
 	return nil
 }
 
-func (r *Reader) read(src io.Reader, done chan struct{}) {
+func (r *Reader) read(src io.Reader, done chan struct{}, first <-chan struct{}, rest []byte, source int) {
 	defer close(done)
 	if c, ok := src.(io.Closer); ok && r.file != nil {
 		defer c.Close()
+	}
+	if first != nil {
+		select {
+		case <-first:
+		case <-r.quit:
+			return
+		}
+	}
+	if len(rest) > 0 {
+		select {
+		case r.data <- chunk{b: rest}:
+		case <-r.quit:
+			return
+		}
 	}
 	var bufs [2][4096]byte
 	for i := 0; ; i ^= 1 {
@@ -157,6 +228,10 @@ func (r *Reader) read(src io.Reader, done chan struct{}) {
 		}
 		if err != nil {
 			if errors.Is(err, cancelreader.ErrCanceled) {
+				select {
+				case r.data <- chunk{paused: true, source: source}:
+				case <-r.quit:
+				}
 				return
 			}
 			select {
@@ -173,9 +248,12 @@ func (r *Reader) pump() {
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 	var out []byte
+	var pausedAt time.Time
 	for {
 		var tick <-chan time.Time
-		if at, ok := r.scan.Deadline(); ok {
+		at, held := r.scan.Deadline()
+		r.pasting.Store(r.scan.Pasting())
+		if held && pausedAt.IsZero() {
 			timer.Reset(time.Until(at))
 			tick = timer.C
 		}
@@ -191,6 +269,24 @@ func (r *Reader) pump() {
 				_ = r.pw.Close()
 				timer.Stop()
 				return
+			}
+			if len(c.b) == 0 {
+				timer.Stop()
+				if c.paused {
+					pausedAt = time.Now()
+					rest := r.scan.Rest()
+					r.rest.Store(&rest)
+					_, _ = fmt.Fprintf(r.pw, "\x1b[?%d;0$y", drainMark+c.source%drainMarks)
+				} else if !pausedAt.IsZero() {
+					pause := time.Since(pausedAt)
+					r.scan.stallAt = r.scan.stallAt.Add(pause)
+					r.scan.heldTill = r.scan.heldTill.Add(pause)
+					if !r.scan.lateTill.IsZero() {
+						r.scan.lateTill = r.scan.lateTill.Add(pause)
+					}
+					pausedAt = time.Time{}
+				}
+				continue
 			}
 			out = r.scan.Feed(time.Now(), c.b, out)
 		case now := <-tick:
