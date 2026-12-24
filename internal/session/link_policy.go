@@ -271,6 +271,26 @@ func expandRelay(caps []string) []string {
 	return out
 }
 
+func linkTable(policy config.LinkPolicy) string {
+	switch {
+	case policy.AllowSource != "":
+		return policy.AllowSource
+	case policy.Peer != "":
+		return "[hosts." + policy.Peer + "]"
+	}
+	return `[hosts."*"]`
+}
+
+func allowedOnLink(policy config.LinkPolicy) []string {
+	out := []string{}
+	for _, b := range linkNeedNames {
+		if b.name != capRelay && policy.Allows(b.name) {
+			out = append(out, b.name)
+		}
+	}
+	return out
+}
+
 func linkForbidden(d *Daemon, cs *connState, what string, missing []string, reason string) *verbError {
 	policy := d.linkPolicy(cs)
 	here := d.hostedPaneHostName()
@@ -278,14 +298,10 @@ func linkForbidden(d *Daemon, cs *connState, what string, missing []string, reas
 		here = "this machine"
 	}
 	peer := policy.Peer
-	table := `[hosts."*"]`
+	table := linkTable(policy)
 	from := "a machine that gave no name"
 	if peer != "" {
-		table = "[hosts." + peer + "]"
 		from = peer
-	}
-	if policy.AllowSource != "" {
-		table = policy.AllowSource
 	}
 	switch p, refused := d.pinnedRefusal(cs); refused {
 	case pinOtherPairing:

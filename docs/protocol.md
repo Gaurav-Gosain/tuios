@@ -200,6 +200,12 @@ platform where the daemon cannot read the peer's pid, the `tuios` CLI reads it
 and then presents `$TUIOS_PANE_ID` and `$TUIOS_PANE_TOKEN` on every
 connection it opens from a pane. It is absent from an older daemon.
 
+`link_allow` lists the kinds of call that this connection may make, such as
+`["list", "mail"]`, and `link_table` names the config table that sets the list,
+such as `[hosts.laptop]`. They are present only on a connection from another
+machine. A client reads them to say what it may do before the person tries it.
+They are absent from an older daemon.
+
 `load` is the machine's load: `cores`, `load1` (the one-minute load
 average), `mem_pct` (memory in use, Linux only), `agents_working` and
 `load_ok`. `load_ok` is false when the daemon could not read the load, as on
