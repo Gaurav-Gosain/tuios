@@ -40,9 +40,6 @@ type live struct {
 	near    *dc.Remote
 }
 
-// startLive runs a tuios daemon and a TRP server in folders of their own, and
-// the app over a link with a round trip of 20 ms. TUIOS_BIN names the tuios
-// binary to run. Without it the test is skipped.
 func startLive(t *testing.T, w, h int) *live {
 	t.Helper()
 	bin := os.Getenv("TUIOS_BIN")
@@ -249,8 +246,6 @@ func (l *live) shot(name string) {
 	l.tt.Frame()
 }
 
-// do runs a verb as another client of the daemon, and says how long the app
-// took to show ok after the verb was sent.
 func (l *live) do(what, verb string, params map[string]any, ok func(out map[string]any) bool) {
 	l.t.Helper()
 	if _, set := params["session"]; !set && verb != "new-session" {
