@@ -150,7 +150,9 @@ var screens = []screen{
 	{"board", openBoard},
 	{"board card", func(r *rig) {
 		openBoard(r)
-		r.tap("More for Refresh the login before it ends")
+		const more = "More for Refresh the login before it ends"
+		r.until("the board has no cards", func() bool { _, ok := r.AccessNamed(more); return ok })
+		r.tap(more)
 	}},
 	{"board add", func(r *rig) {
 		openBoard(r)
