@@ -41,10 +41,12 @@ func scanJSON(x *lx, st State) State {
 			x.emitHot(j, Text)
 			i = j
 		case b == '"' || b == '\'':
-			j := quoted(x, i, b, StringDouble)
+			j := jsonQuoteEnd(s, i+1, b)
+			cls := StringDouble
 			if k := skipSpace(s, j); k < len(s) && s[k] == ':' {
-				retag(x, i, NameAttribute)
+				cls = NameAttribute
 			}
+			x.emitHot(j, cls)
 			i = j
 		case hasAt(s, i, "//"):
 			x.emitHot(len(s), CommentSingle)
@@ -86,24 +88,6 @@ func scanJSON(x *lx, st State) State {
 	return State{}
 }
 
-func retag(x *lx, i int, c Class) {
-	n := len(x.toks)
-	if n == 0 {
-		return
-	}
-	start := x.base
-	if n > 1 {
-		start = x.toks[n-2].End()
-	}
-	if start != i+x.base {
-		end := x.toks[n-1].End()
-		x.toks[n-1] = tok(i+x.base, x.toks[n-1].Class())
-		x.toks = append(x.toks, tok(end, c))
-		return
-	}
-	x.toks[n-1] = tok(x.toks[n-1].End(), c)
-}
-
 func quoted(x *lx, i int, q byte, c Class) int {
 	s := x.s
 	for j := i + 1; j < len(s); j++ {
@@ -117,6 +101,30 @@ func quoted(x *lx, i int, q byte, c Class) int {
 		}
 	}
 	x.emit(len(s), c)
+	return len(s)
+}
+
+func jsonQuoteEnd(s string, j int, q byte) int {
+	for j+8 <= len(s) {
+		v := load8(s, j)
+		stop := eqBytes(v, q) | eqBytes(v, '\\')
+		if stop == 0 {
+			j += 8
+			continue
+		}
+		j += tz8(stop)
+		if s[j] == q {
+			return j + 1
+		}
+		j += 2
+	}
+	for ; j < len(s); j++ {
+		if s[j] == '\\' {
+			j++
+		} else if s[j] == q {
+			return j + 1
+		}
+	}
 	return len(s)
 }
 

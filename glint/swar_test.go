@@ -6,11 +6,22 @@ import (
 )
 
 func FuzzSWAR(f *testing.F) {
+	f.Add(`1234567\\"tail`)
+	f.Add(`12345678\"tail"`)
 	f.Add("  \t abc_9é+ x")
 	f.Add("aaaaaaaaaaaaaaaaaaaa(")
 	f.Add("\x7f\x80\xff@[`{/:")
 	f.Fuzz(func(t *testing.T, s string) {
 		for i := 0; i <= len(s); i++ {
+			for _, q := range []byte{'"', '\''} {
+				x := lx{s: s}
+				if i < len(s) {
+					want := quoted(&x, i, q, String)
+					if got := jsonQuoteEnd(s, i+1, q); got != want {
+						t.Fatalf("jsonQuoteEnd(%q, %d, %q) = %d, want %d", s, i+1, q, got, want)
+					}
+				}
+			}
 			want := i
 			for want < len(s) && (s[want] == ' ' || s[want] == '\t') {
 				want++
