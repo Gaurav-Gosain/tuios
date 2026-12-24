@@ -20,7 +20,13 @@ func TestLineLimits(t *testing.T) {
 		c := crayon.NewScanner(crayon.Lookup("go"))
 		spans := c.ScanLine(nil, line)
 		follow := c.ScanLine(nil, "return")
-		t.Logf("%d bytes. Glint ends at %d. Crayon ends at %d. Next keyword %t/%t.", n, toks[len(toks)-1].End(), spans[len(spans)-1].End, len(next) > 0 && next[0].Class() == glint.Keyword, len(follow) > 0 && follow[0].Class == crayon.Keyword)
+		gEnd, cEnd := toks[len(toks)-1].End(), int(spans[len(spans)-1].End)
+		gKeyword := len(next) > 0 && next[0].Class() == glint.Keyword
+		cKeyword := len(follow) > 0 && follow[0].Class == crayon.Keyword
+		t.Logf("%d bytes. Glint ends at %d. Crayon ends at %d. Next keyword %t/%t.", n, gEnd, cEnd, gKeyword, cKeyword)
+		if gEnd != min(n, glint.MaxLine) || cEnd != n || !cKeyword || (n <= glint.MaxLine && !gKeyword) {
+			t.Errorf("Check the comment boundary at %d bytes.", n)
+		}
 	}
 }
 
