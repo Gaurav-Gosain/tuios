@@ -57,6 +57,7 @@ var steps = []step{
 	{"more", true, (*walk).more},
 	{"back", true, (*walk).backs},
 	{"motion", true, (*walk).motion},
+	{"notify", true, (*walk).notify},
 	{"background", true, (*walk).background},
 	{"link-lost", true, (*walk).linkLost},
 }
@@ -1069,6 +1070,118 @@ func (w *walk) motion() {
 		w.Key("BACK")
 		time.Sleep(1300 * time.Millisecond)
 		end()
+	}
+}
+
+var noteFacts = regexp.MustCompile(`key=(\S+?):? .*?channel=(\S+).*?flags=(\S+)`)
+
+// notes reads the notifications of the app that Android shows now. The live
+// card has a channel of its own, and the header of a group is not one of them.
+func notes(dump string) (questions, live []string) {
+	seen := map[string]bool{}
+	for line := range strings.Lines(dump) {
+		if !strings.Contains(line, "NotificationRecord(") || !strings.Contains(line, "pkg="+pkg+" ") {
+			continue
+		}
+		found := noteFacts.FindStringSubmatch(line)
+		if found == nil || seen[found[1]] || strings.Contains(found[3], "GROUP_SUMMARY") {
+			continue
+		}
+		seen[found[1]] = true
+		if found[2] == "tuios.live" {
+			live = append(live, strings.TrimSpace(line))
+		} else {
+			questions = append(questions, strings.TrimSpace(line))
+		}
+	}
+	return questions, live
+}
+
+func (w *walk) notes() (questions, live []string) {
+	w.t.Helper()
+	return notes(w.shell("dumpsys", "notification", "--noredact"))
+}
+
+// notify turns the notifications on, leaves the app and lets an agent ask. It
+// looks at the shade and at the lock screen, so it is not for a lent device.
+func (w *walk) notify() {
+	w.builder()
+	w.root("Home")
+	w.TapNode(w.prefix("builder"))
+	time.Sleep(time.Second)
+	w.root("Home")
+	before := w.asked
+	if n, _, err := w.look(5*time.Second, func(n Node) bool { return n.is("Turn on") && n.Press }); err == nil {
+		w.TapNode(n)
+		time.Sleep(time.Second)
+		w.prefix("builder")
+		if got := w.asked - before; got != 1 {
+			w.t.Errorf("Turn on opens %d questions of Android, not 1", got)
+		}
+	} else {
+		w.t.Error("Home does not offer a message when an agent needs you")
+	}
+	w.page("notify-on", false)
+	w.Key("HOME")
+	w.eventually("the live card shows while an agent works", 15*time.Second, func() bool { _, live := w.notes(); return len(live) == 1 })
+	if _, live := w.notes(); len(live) > 0 && !strings.Contains(live[0], "PROMOTED") {
+		w.t.Logf("Android does not promote the live card: %s", live[0])
+	}
+
+	w.m.asks("asker", "go vet ./...")
+	w.eventually("one notification for a question", 20*time.Second, func() bool { asks, _ := w.notes(); return len(asks) == 1 })
+	w.shell("cmd", "statusbar", "expand-notifications")
+	time.Sleep(1500 * time.Millisecond)
+	w.Shot("notify-shade")
+	w.shell("cmd", "statusbar", "collapse")
+
+	w.shell("locksettings", "set-disabled", "false")
+	defer func() {
+		w.shell("input", "keyevent", "KEYCODE_WAKEUP")
+		w.shell("wm", "dismiss-keyguard")
+		w.shell("locksettings", "set-disabled", "true")
+		w.Open()
+	}()
+	w.shell("input", "keyevent", "KEYCODE_SLEEP")
+	time.Sleep(2 * time.Second)
+	w.shell("input", "keyevent", "KEYCODE_WAKEUP")
+	time.Sleep(2 * time.Second)
+	w.Shot("notify-lock-screen")
+	if nodes, err := w.Screen(); err == nil {
+		w.t.Logf("the lock screen:%s", words(nodes))
+	}
+
+	w.m.run("close-window", "-s", "shop", w.m.id("asker"))
+	w.eventually("the notification goes when the question ends on the computer", 15*time.Second, func() bool { asks, _ := w.notes(); return len(asks) == 0 })
+
+	w.shell("wm", "dismiss-keyguard")
+	w.Open()
+	w.shop("beta")
+	w.m.agent("beta", "needs_input", "question", "Which lamp is next?")
+	for range 8 {
+		time.Sleep(500 * time.Millisecond)
+		if asks, _ := w.notes(); len(asks) > 0 {
+			w.t.Errorf("a pane on the screen asks, and a notification comes: %s", asks[0])
+			break
+		}
+	}
+	w.page("notify-in-the-pane", false)
+	w.m.agent("beta", "done", "", "")
+
+	w.m.agent("builder", "done", "", "The shop is ready")
+	w.Key("HOME")
+	w.eventually("the live card goes when the work ends", 30*time.Second, func() bool { _, live := w.notes(); return len(live) == 0 })
+}
+
+// eventually is until, and the step goes on when it fails.
+func (w *walk) eventually(what string, within time.Duration, ok func() bool) {
+	w.t.Helper()
+	for end := time.Now().Add(within); !ok(); time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(end) {
+			questions, live := w.notes()
+			w.t.Errorf("not after %s: %s. Notifications: %q, live card: %q", within, what, questions, live)
+			return
+		}
 	}
 }
 
