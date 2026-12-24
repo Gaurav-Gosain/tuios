@@ -203,10 +203,6 @@ func holes(after groundCells, r overlayRect, ground tuitest.Color, titleRow int)
 	return out
 }
 
-// searchField returns the columns of a search field on row y. With the theme's
-// background, a field on a card has the color of the ground on purpose. It
-// counts only as one unbroken run, with the panel at both ends and on the rows
-// above and below it.
 func searchField(after groundCells, r overlayRect, ground tuitest.Color, y int) (from, to int) {
 	if y <= r.y0 || y >= r.y1 {
 		return 0, 0
