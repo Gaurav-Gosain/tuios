@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"cmp"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 )
 
 const (
@@ -37,11 +40,10 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 	}
 	d.queueDedup.restore(s.clients)
 	handOver := encodeLogRow(nil, &logRow{Op: rowHandOver})
-	older := false
+	names, unstamped := d.savedSessions()
+	older := inherited == nil && (d.olderRan || len(unstamped) > 0)
 	switch {
 	case inherited == nil:
-		var names map[string]string
-		names, older = d.savedSessions()
 		if older && good > 0 {
 			LogBasic("An older tuios ran after the message log was written, so tuios types nothing from it by itself")
 			s.apply(&logRow{Op: rowHandOver})
@@ -60,6 +62,10 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		d.takeSaved(s, names)
 	case inherited.MessageLog && s.last == rowHandOver && !damaged:
 		good -= int64(len(handOver))
+	case inherited.MessageLog && good > 0 && !damaged:
+		LogBasic("The image that took over wrote to the message log before it ended, so the log counts and not the manifest")
+		d.dropInherited()
+		d.takeSaved(s, names)
 	default:
 		good = 0
 	}
@@ -75,6 +81,9 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 			sess.mustSave.Add(1)
 		}
 		d.saveReportedBy(time.Now().Add(saveReplyWait))
+		for _, name := range unstamped {
+			stampSleeping(name)
+		}
 	}
 	if damaged && inherited == nil {
 		d.attention.noteDamagedMessages()
@@ -103,8 +112,8 @@ func (s *savedMessages) doubt() {
 	}
 }
 
-func (d *Daemon) savedSessions() (names map[string]string, older bool) {
-	names, older = map[string]string{}, d.olderRan
+func (d *Daemon) savedSessions() (names map[string]string, unstamped []string) {
+	names = map[string]string{}
 	for _, sess := range d.manager.AllSessions() {
 		names[sess.ID] = sess.Name()
 	}
@@ -115,10 +124,59 @@ func (d *Daemon) savedSessions() (names map[string]string, older bool) {
 		}
 		if state, err := LoadResurrectionState(name); err == nil {
 			names[state.SessionID] = name
-			older = older || !state.MessageLog
+			if !state.MessageLog {
+				unstamped = append(unstamped, name)
+			}
 		}
 	}
-	return names, older
+	return names, unstamped
+}
+
+func stampSleeping(name string) {
+	path, err := getResurrectionPath(name)
+	if err != nil {
+		return
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	const stamp = `"message_log": true`
+	stamped := bytes.Replace(data, []byte(`"message_log": false`), []byte(stamp), 1)
+	if bytes.Equal(stamped, data) {
+		stamped = bytes.Replace(data, []byte("{"), []byte("{\n  "+stamp+","), 1)
+	}
+	if err := atomicfile.WritePrivate(path, stamped, false); err != nil {
+		LogError("Failed to save %s: %v", path, err)
+		return
+	}
+	_ = os.Chtimes(path, info.ModTime(), info.ModTime())
+}
+
+func (d *Daemon) dropInherited() {
+	if _, mail := d.log.state(); mail {
+		d.agents.mu.Lock()
+		clear(d.agents.boxes)
+		d.agents.mu.Unlock()
+	}
+	d.holds.mu.Lock()
+	for name, e := range d.holds.holds {
+		if e.timer != nil {
+			e.timer.Stop()
+		}
+		delete(d.holds.holds, name)
+	}
+	d.holds.mu.Unlock()
+	q := &d.queue
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for window, pq := range q.panes {
+		q.removeLocked(window, pq, func(*queueEntry) bool { return true })
+	}
 }
 
 func removeCopies(dir, prefix, suffix string) {
@@ -164,6 +222,11 @@ func (d *Daemon) takeSaved(s *savedMessages, names map[string]string) {
 			p.Entries[i].Restored = true
 		}
 		d.queue.mu.Lock()
+		for i := range p.Entries {
+			n, _, _ := strings.Cut(strings.TrimPrefix(p.Entries[i].ID, "q"), "-")
+			seq, _ := strconv.ParseUint(n, 10, 64)
+			d.queue.seq = max(d.queue.seq, seq)
+		}
 		d.queue.restorePaneLocked(p)
 		d.queue.mu.Unlock()
 	}
