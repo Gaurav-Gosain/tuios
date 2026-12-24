@@ -1,6 +1,8 @@
 package phone
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +56,7 @@ func (b *shellsBackend) OpenPane(_, _, window string, changed func()) Pane {
 func openShells(t *testing.T, b *shellsBackend) (*App, *ui.Tester) {
 	t.Helper()
 	r := onePane(b.ws[0].ID)
-	r.Title = b.ws[0].DisplayName
+	r.Window, r.Title = b.ws[0].ID, b.ws[0].DisplayName
 	a, tt := openWith(t, b, r, nil, 1376, 1032, 1)
 	for range 200 {
 		if frames(tt); len(b.panes) == len(b.ws) {
@@ -62,7 +64,7 @@ func openShells(t *testing.T, b *shellsBackend) (*App, *ui.Tester) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	t.Fatalf("%d of %d panes show", len(b.panes), len(b.ws))
+	t.Fatalf("%d of %d panes show: %q", len(b.panes), len(b.ws), slices.Collect(maps.Keys(b.panes)))
 	return nil, nil
 }
 
@@ -159,5 +161,17 @@ func TestNoIDOnTheScreen(t *testing.T) {
 	_, tt := openShells(t, b)
 	if all := strings.Join(tt.Texts(), "\n"); strings.Contains(all, "acbd6aa") || !strings.Contains(all, "web 2") {
 		t.Errorf("the screen shows %q", all)
+	}
+}
+
+// TestPaneNameIsNoID: a pane that is not read yet, or that has an agent without
+// a name of its own, is not called by its id.
+func TestPaneNameIsNoID(t *testing.T) {
+	b := inShells()
+	b.ws = []dc.WindowRow{{ID: "9acbd6aa-1", Title: "Terminal 9acbd6aa"}}
+	a, _ := openShells(t, b)
+	r := Route{Kind: routePane, Machine: "m", Session: "other", Window: "8acbd6aa-1", Title: "Terminal 8acbd6aa"}
+	if got := a.paneName(r); got != "Shell" {
+		t.Errorf("the pane is called %q", got)
 	}
 }

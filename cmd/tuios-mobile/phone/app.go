@@ -268,10 +268,15 @@ func (a *App) step() {
 }
 
 // beat moves the clock of the ages on: each second while the age of an agent
-// at work counts seconds, and else each quarter of a minute.
+// at work counts seconds, and else each quarter of a minute. It stops while the
+// app is out of sight.
 func (a *App) beat(c *ui.Context) {
 	var next func()
+	still := false
 	next = func() {
+		if still = a.away.Peek(); still {
+			return
+		}
 		now := a.now()
 		a.clock.Set(now.Unix())
 		wait := 15 * time.Second
@@ -281,6 +286,11 @@ func (a *App) beat(c *ui.Context) {
 		c.After(wait, next)
 	}
 	c.After(time.Second, next)
+	ui.Watch(a.away.Get, func(away, _ bool) {
+		if still && !away {
+			next()
+		}
+	})
 }
 
 func (a *App) now() time.Time {

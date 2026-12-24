@@ -171,10 +171,14 @@ func (a *App) paneRow(r Route) Row {
 }
 
 func (a *App) paneName(r Route) string {
-	if ag := a.paneRow(r).Agent; ag != nil && ag.Name != "" {
+	if ag := a.paneRow(r).Agent; ag != nil && ag.Name != "" && !defaultTitle(ag.Name, r.Window) {
 		return ag.Name
 	}
-	return cmp.Or(a.stageOf(r).titles[r.Window], r.Title, "Shell")
+	title := r.Title
+	if defaultTitle(title, r.Window) {
+		title = ""
+	}
+	return cmp.Or(a.stageOf(r).titles[r.Window], title, "Shell")
 }
 
 func (a *App) choosePane(r Route) {

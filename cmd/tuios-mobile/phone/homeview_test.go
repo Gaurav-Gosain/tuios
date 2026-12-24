@@ -12,7 +12,7 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-var views = []string{"Needs you first", "Start something", "By project"}
+var views = []string{"Needs you first", "By project"}
 
 func (r *rig) view(name string) {
 	r.t.Helper()
@@ -33,13 +33,12 @@ func TestHomeViewChangesAtOnce(t *testing.T) {
 			r.a.Hooks.SaveSettings = func(s phone.Settings) { saved = s }
 			r.sees("2 questions")
 			r.tap("Change the look of Home")
-			r.tap("Start something")
+			r.tap("By project")
 			r.settle()
-			r.sees("Start something")
-			if !r.HasText("Your agents") {
+			if !r.HasText("Projects") {
 				t.Error("Home did not change behind the sheet")
 			}
-			if saved.HomeView != "ask" {
+			if saved.HomeView != "projects" {
 				t.Errorf("the device keeps %q", saved.HomeView)
 			}
 			again := open(t, d)
@@ -47,6 +46,17 @@ func TestHomeViewChangesAtOnce(t *testing.T) {
 			again.sees("2 questions")
 		})
 	}
+}
+
+// TestAViewThatIsNotWholeIsNotShown: a device that kept a view that no list
+// has shows the first one.
+func TestAViewThatIsNotWholeIsNotShown(t *testing.T) {
+	r := open(t, aPhone)
+	r.a.SetHome("ask")
+	r.settle()
+	r.sees("2 questions")
+	r.tap("Change the look of Home")
+	r.hides("Start something")
 }
 
 // TestEveryViewShowsTheQuestions: no view hides a question, and one touch opens

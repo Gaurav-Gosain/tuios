@@ -381,7 +381,7 @@ func (f *filing) line() string {
 
 func (a *App) transfersPage(r Route) {
 	if a.Hooks.Files == nil {
-		a.todoPage(r)
+		a.noFiles(r)
 		return
 	}
 	a.fileHead(fixed("Transfers"), a.fs.line, func() {})

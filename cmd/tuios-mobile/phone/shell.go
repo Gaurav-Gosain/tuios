@@ -22,7 +22,7 @@ const (
 // shell is the frame of the app: the tabs or the rail, the four main screens,
 // the sheet of New, and the notices.
 func (a *App) shell() {
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(tone.Ground)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(tone.Ground)).ObserveInput(a.seeInput).Children(func() {
 		ui.Show(a.wide, a.rail)
 		for t := range tabCount {
 			away := func() bool { return a.tab.Get() != t }
@@ -293,18 +293,5 @@ func (a *App) pickOne() {
 func (a *App) pickHint() {
 	column(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
 		txt("Open an agent to read its conversation.", font.Body, tone.Text2).Style(s.TextAlign(s.Center))
-	})
-}
-
-func (a *App) todoPage(r Route) {
-	a.sub(func() string { return r.Title }, func() {
-		todo("This page")
-	})
-}
-
-// todo stands for a screen that is not on MyGo 1.0 yet. No release has one.
-func todo(what string) {
-	column(s.Padding(40, 0), s.Gap(8)).Children(func() {
-		txt(what+" is not in this build yet.", font.Body, tone.Text2)
 	})
 }

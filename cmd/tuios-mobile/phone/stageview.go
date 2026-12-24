@@ -79,7 +79,7 @@ func (p *stagePart) bar(root bool) {
 			}, lookPlain, func() { a.enlargePane(st.route(p.view.Peek().pane)) }).KeepFocus()
 		})
 		ui.Show(p.phone, func() {
-			iconButton("plus", "New pane", func() { a.newPane(st.at) })
+			iconButton("plus", "New pane", func() { a.newPane(st.at) }).Disabled(func() bool { a.on(); return !a.mayOpen(st.at.Machine) })
 		})
 		menuOf("ellipsis", "Project menu", func(m *ui.Menu) {
 			v := p.view.Peek()
@@ -169,7 +169,6 @@ func (p *stagePart) projectItems(m *ui.Menu) {
 	m.Item("New pane").Disabled(!start).OnClick(func() { a.newPane(r) })
 	m.Item("Start an agent").Disabled(!start).OnClick(func() { a.startIn(r) })
 	m.Item("Files").OnClick(open(routeFiles))
-	m.Item("Preview").OnClick(open(routePreview))
 	m.Separator()
 	m.Item("Rename the project").Disabled(look).OnClick(func() { a.renameSession(r) })
 	m.Item("End the project").Danger().Disabled(look).OnClick(func() { a.endSession(r) })
@@ -404,6 +403,21 @@ func spot(at func() arrange.Rect) s.Attr {
 }
 
 var paneMoves = &ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond}, Position: true, Size: true}
+
+// underStrips is where the content of the chosen pane starts when lines such as
+// the one of unsent text show over it, and 0 without them.
+func (p *stagePart) underStrips() float32 {
+	v := p.view.Get()
+	h := p.a.stripsOver(p.st.route(v.pane))
+	if h == 0 {
+		return 0
+	}
+	h += v.tree.Frames(v.box)[v.pane].Y
+	if head, ok := p.heads[v.pane]; ok && !p.phone() && !p.a.tightTyping() {
+		h += head.Size().Get().Height
+	}
+	return h
+}
 
 func (p *stagePart) pane(id string, at func() arrange.Rect) {
 	a, st := p.a, p.st

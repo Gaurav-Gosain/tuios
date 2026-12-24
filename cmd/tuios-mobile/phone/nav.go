@@ -40,7 +40,6 @@ const (
 	// routeFile is a file of a machine. Label is its path, as it is the path
 	// of a folder for routeFiles.
 	routeFile
-	routeCompare
 	routeShortcuts
 )
 
@@ -48,7 +47,7 @@ const (
 // tabs.
 func (r Route) full() bool {
 	switch r.Kind {
-	case routePane, routeSession, routeTalk, routePreviewPage, routeFile:
+	case routePane, routeSession, routeTalk, routeFile:
 		return true
 	case routeFiles:
 		return r.Machine != ""
@@ -149,7 +148,8 @@ func (a *App) back() bool {
 	return true
 }
 
-// page builds a page. A new kind of page goes here.
+// page builds a page. A new kind of page goes here, before anything leads to
+// it: TestEveryRouteHasAPage fails for a way to a page that is not here.
 func (a *App) page(r Route) {
 	switch r.Kind {
 	case routeActions:
@@ -188,7 +188,5 @@ func (a *App) page(r Route) {
 		a.shortcutsPage()
 	case routeBoard:
 		a.boardPage()
-	default:
-		a.todoPage(r)
 	}
 }

@@ -264,7 +264,7 @@ func TestNewLooksIntoFolders(t *testing.T) {
 	r.tap("Use src")
 	r.sees("devbox · ~/src")
 	r.back()
-	r.hides("New agent")
+	r.until("the sheet closes", func() bool { return !r.HasText("New agent") })
 }
 
 func TestNewSaysWhatIsNotAllowed(t *testing.T) {

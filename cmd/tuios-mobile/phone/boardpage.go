@@ -524,10 +524,6 @@ func (a *App) cardWork(v cardView) {
 		}
 	case workAnswer:
 		a.Open(v.to, false)
-	case workChanges:
-		to := v.to
-		to.Kind, to.Label = routeReview, ""
-		a.Open(to, false)
 	}
 }
 

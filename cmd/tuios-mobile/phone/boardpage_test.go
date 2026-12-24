@@ -162,10 +162,6 @@ func TestCardButtonsLeadToTheAgent(t *testing.T) {
 	r.hides("Finished")
 	r.back()
 	r.in("Review", "Keep the theme after a reload")
-	r.tap("Look at the changes: Keep the theme after a reload")
-	r.hides("Finished")
-	r.back()
-	r.sees("Keep the theme after a reload")
 }
 
 func TestMoveACardAndUndo(t *testing.T) {

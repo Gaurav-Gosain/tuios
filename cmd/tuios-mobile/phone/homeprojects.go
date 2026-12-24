@@ -15,7 +15,7 @@ func (a *App) homeProjects() {
 		a.homeNotices()
 	})
 	a.sheet(open, "Questions", 0.62, func() {
-		rows := ui.NewMemoFunc(func() []entry { return entries(questions(a.inbox.Get())) }, equalEntries)
+		rows := ui.NewMemoFunc(func() []entry { return a.entries(questions(a.inbox.Get())) }, equalEntries)
 		card(func() {
 			ui.For(rows, func(e entry) string { return e.key }, func(e entry) {
 				ui.Show(func() bool { es := rows.Get(); return len(es) > 0 && es[0].key != e.key }, func() { hairline(16) })

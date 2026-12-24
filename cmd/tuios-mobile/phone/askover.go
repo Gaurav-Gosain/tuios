@@ -17,7 +17,10 @@ type overAsk struct {
 	full        bool
 }
 
-func (a *App) askOver(at func() Route, floats bool) func() bool {
+// askOver shows the question for the page at. With low it lies over the page,
+// and its short form low under the top of it.
+func (a *App) askOver(at func() Route, low func() float32) func() bool {
+	floats := low != nil
 	keys := a.keyboardUp
 	typing := func() bool {
 		a.on()
@@ -81,7 +84,7 @@ func (a *App) askOver(at func() Route, floats bool) func() bool {
 			in := place
 			edge := s.Bottom(0)
 			if !k.full {
-				edge = s.Top(0)
+				edge = s.Top(func() s.Length { return s.Px(low()) })
 			}
 			place = func(show func()) {
 				column(s.Position(s.Absolute), s.Left(0), s.Right(0), edge).PassThrough(true).Children(func() { in(show) })

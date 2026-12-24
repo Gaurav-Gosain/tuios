@@ -468,17 +468,6 @@ func (a *App) editDetail(t *talk, st *appui.Step) {
 	if st.Status == transcriptview.StatusError || st.Status == transcriptview.StatusDeclined {
 		return
 	}
-	hairline(14)
-	tap("Review in Changes", func() { a.openChange(t.r, d, name) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.MinHeight(48), s.Padding(10, 12, 10, 14)).Children(func() {
-		txt("Review in Changes", font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.TextAlign(s.Start))
-		Icon("chevron-right", 18, tone.Text3)
-	})
-}
-
-// openChange opens the changes of an agent at one file.
-func (a *App) openChange(r Route, _ *transcriptview.Diff, name string) {
-	r.Kind, r.N, r.Label = routeReview, 0, name
-	a.Open(r, false)
 }
 
 // diffLines shows the lines of a change, the first most of them, or all when

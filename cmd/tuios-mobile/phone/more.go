@@ -28,7 +28,6 @@ func (a *App) actions() []action {
 	return []action{
 		{"Agents", "plus", "Start an agent", "", "new run task", func() { a.newOpen.Set(true) }},
 		{"Agents", "layout-grid", "Open the board", "", "tasks to do kanban", a.goTo(routeBoard, "Board")},
-		{"Agents", "columns-2", "Compare agents", "Give one task to several agents", "race versus", a.goTo(routeCompare, "Compare agents")},
 		{"Files", "folder", "Open files", "", "browse send upload download", a.goTo(routeFiles, "Files")},
 		{"Files", "arrow-down", "Show transfers", "", "upload download", a.goTo(routeTransfers, "Transfers")},
 		{"This device", "plus", "Add a machine", "", "pair connect scan code host computer", a.goTo(routePair, "Add a machine")},
@@ -70,7 +69,6 @@ func (a *App) more() {
 				item{Icon: "layout-grid", Name: fixed("Board"), Line: fixed("Tasks to do and at work"), First: true, Tap: a.goTo(routeBoard, "Board")}.show()
 				item{Icon: "folder", Name: fixed("Files"), Line: fixed("Browse, open and send files"), Tap: a.goTo(routeFiles, "Files")}.show()
 				item{Icon: "arrow-down", Name: fixed("Transfers"), Line: fixed("Files on their way"), Tap: a.goTo(routeTransfers, "Transfers")}.show()
-				item{Icon: "columns-2", Name: fixed("Compare agents"), Line: fixed("Give one task to several agents"), Tap: a.goTo(routeCompare, "Compare agents")}.show()
 			})
 		}
 		ui.Show(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() {
@@ -161,7 +159,7 @@ func machineWords(m Machine) string {
 func agentsIn(m Machine) int {
 	n := 0
 	for _, ag := range m.State.Agents {
-		if ag.Host == "" && (ag.Harness != "" || ag.State != "" && ag.State != dc.AgentIdle) {
+		if ag.Host == "" && (ag.Harness != "" || ag.State != "" && ag.State != "none" && ag.State != dc.AgentIdle) {
 			n++
 		}
 	}
@@ -171,7 +169,7 @@ func agentsIn(m Machine) int {
 func (a *App) actionsPage() {
 	query := ui.NewSignal("")
 	a.sub(fixed("All actions"), func() {
-		field(query, "Search", "search").Focus()
+		field(query, "Search", "search")
 		all := a.actions()
 		found := ui.NewMemoFunc(func() []int {
 			var out []int

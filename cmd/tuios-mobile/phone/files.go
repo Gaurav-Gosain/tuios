@@ -217,9 +217,16 @@ func (a *App) readFolder(ctx context.Context, machine, dir string, hidden bool) 
 	return l
 }
 
+// noFiles is a page of files when the store of the device did not open.
+func (a *App) noFiles(r Route) {
+	a.sub(fixed(cmp.Or(r.Title, "Files")), func() {
+		txt("Files did not start on this device. Close the app and open it again.", font.Body, tone.Text2).Style(s.PaddingTop(24))
+	})
+}
+
 func (a *App) filesPage(r Route) {
 	if a.Hooks.Files == nil {
-		a.todoPage(r)
+		a.noFiles(r)
 		return
 	}
 	if r.Machine == "" {

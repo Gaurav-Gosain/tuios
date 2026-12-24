@@ -23,7 +23,7 @@ const mostPixels = 2048
 
 func (a *App) filePage(r Route) {
 	if a.Hooks.Files == nil {
-		a.todoPage(r)
+		a.noFiles(r)
 		return
 	}
 	row := fileRow{Path: r.Label, Name: path.Base(r.Label)}

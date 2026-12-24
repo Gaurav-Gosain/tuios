@@ -518,3 +518,22 @@ func contrast(x, y color.Color) float64 {
 	a, b := light(x), light(y)
 	return (max(a, b) + 0.05) / (min(a, b) + 0.05)
 }
+
+// TestTheClockStopsOutOfSight: the ages stand still while the app is out of
+// sight, and are right at once when it is back.
+func TestTheClockStopsOutOfSight(t *testing.T) {
+	r := open(t, aTablet)
+	now := phonetest.Now
+	r.a.Now = func() time.Time { return now }
+	r.Advance(2 * time.Second)
+	r.sees("4:12")
+	r.a.SetAway(true)
+	r.settle()
+	r.Advance(2 * time.Second)
+	now = now.Add(10 * time.Second)
+	r.Advance(5 * time.Second)
+	r.sees("4:12")
+	r.a.SetAway(false)
+	r.settle()
+	r.sees("4:22")
+}

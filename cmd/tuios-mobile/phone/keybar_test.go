@@ -255,6 +255,9 @@ func TestKeyBarKeepsTheKeyboard(t *testing.T) {
 	for _, d := range devices {
 		t.Run(d.name, func(t *testing.T) {
 			r := openPane(t, d, "w1")
+			if r.HasText("Allow once") {
+				r.tap("Later: auth-refresh")
+			}
 			typing := func(when, key string, want bool) {
 				t.Helper()
 				if on, _ := r.TextInputActive(); on != want {

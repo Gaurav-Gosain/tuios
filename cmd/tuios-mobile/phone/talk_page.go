@@ -43,7 +43,7 @@ func (a *App) talkPage(r Route) {
 	})
 	a.talkNotes(t)
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { a.talkBody(t) })
-	asks := a.askOver(func() Route { return r }, false)
+	asks := a.askOver(func() Route { return r }, nil)
 	ui.Show(func() bool { return !asks() }, func() { a.compose(t) }, func() { a.underAsk() })
 }
 
@@ -236,12 +236,8 @@ func (a *App) talkHead(t *talk) {
 		})
 		a.menu("Conversation menu", s.Of(round, s.Background(tone.Fill)), func() []choice {
 			out := []choice{
-				{icon: "file-pen", label: "Changes", run: a.over(r, routeReview)},
 				{icon: "history", label: "Checkpoints", run: a.over(r, routeCheckpoints)},
 				{icon: "mail", label: "Messages", run: a.over(r, routeThread)},
-			}
-			if a.canPreview() {
-				out = append(out, choice{icon: "monitor", label: "Preview", run: a.over(r, routePreview)})
 			}
 			if a.lay.Peek().Width < appui.Expanded && ui.Untrack(a.scale) >= hugeText {
 				out = append([]choice{{icon: "terminal", label: "Terminal", run: terminal}}, out...)

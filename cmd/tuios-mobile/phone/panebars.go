@@ -54,6 +54,16 @@ func (v *paneView) ground() s.Color {
 func (v *paneView) bars() ui.Element {
 	bars, scale := column(s.NoShrink(true), s.Background(v.ground)), textScale()
 	size := bars.Size()
+	ui.Watch(func() trayLift {
+		if !v.chosen() {
+			return trayLift{}
+		}
+		return trayLift{key: v.r.key(), h: size.Get().Height}
+	}, func(now, _ trayLift) {
+		if now.key != "" {
+			v.a.term.strips.Set(now)
+		}
+	})
 	bars.Children(func() {
 		ui.Show(func() bool {
 			err := v.p.state.Get().err

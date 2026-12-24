@@ -31,12 +31,16 @@ type terminals struct {
 	typing    *paneView
 	now, last *Route
 
+	// strips is how high the lines over the chosen pane are, such as the one of
+	// unsent text.
+	strips *ui.Signal[trayLift]
+
 	stage func(id string) bool
 	bar   keyBar
 }
 
 func newTerminals() *terminals {
-	return &terminals{open: map[string]*openPane{}, scale: ui.NewSignal(float32(1)), resize: map[string]bool{}, bar: newKeyBar()}
+	return &terminals{open: map[string]*openPane{}, scale: ui.NewSignal(float32(1)), resize: map[string]bool{}, strips: ui.NewSignal(trayLift{}), bar: newKeyBar()}
 }
 
 type openPane struct {
@@ -155,6 +159,13 @@ func (a *App) seeInput(ev ui.InputEvent) {
 
 func (a *App) inUse() bool {
 	return !a.term.usedAt.IsZero() && a.now().Sub(a.term.usedAt) < usedFor
+}
+
+func (a *App) stripsOver(r Route) float32 {
+	if l := a.term.strips.Get(); l.key == r.key() {
+		return l.h
+	}
+	return 0
 }
 
 func (a *App) lifted(r Route) float32 {
