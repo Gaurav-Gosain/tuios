@@ -116,3 +116,54 @@ func TestHostPlans(t *testing.T) {
 		}
 	}
 }
+
+func TestExpiredPlansReturnDuringRefresh(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("PATH", home)
+	for _, name := range []string{"codex", "claude", "agy"} {
+		if err := os.WriteFile(filepath.Join(home, name), []byte(`#!/bin/sh
+while [ ! -f "$HOME/release" ]; do /bin/sleep 0.02; done
+echo "Current session: 42% used"
+`), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var c Cache
+	old := time.Now().Add(-2 * keep)
+	for i, h := range harnesses {
+		c.entries[i].last = old
+		c.entries[i].rows = []Reading{{Harness: h, At: old, Short: &Window{Used: 10}}}
+	}
+	done := make(chan []Reading, 1)
+	go func() { rows, _ := c.Plans(t.Context()); done <- rows }()
+	select {
+	case rows := <-done:
+		if len(rows) != 3 || rows[0].Age < 1200 || rows[0].Short.Used != 10 {
+			t.Errorf("cached plans: %+v", rows)
+		}
+	case <-time.After(time.Second):
+		t.Error("plans waited for refresh")
+	}
+	if err := os.WriteFile(filepath.Join(home, "release"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for i := range c.entries {
+		e := &c.entries[i]
+		e.mu.Lock()
+		pending := e.refreshing
+		e.mu.Unlock()
+		if pending != nil {
+			select {
+			case <-pending:
+			case <-time.After(3 * time.Second):
+				t.Fatal("refresh did not finish")
+			}
+		}
+	}
+	rows, _ := c.Plans(t.Context())
+	if len(rows) != 3 || rows[0].Short.Used != 42 || rows[0].Age >= 1200 || rows[2].Short.Used != 10 {
+		t.Fatalf("refreshed plans: %+v", rows)
+	}
+}

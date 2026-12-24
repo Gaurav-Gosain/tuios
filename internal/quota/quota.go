@@ -96,21 +96,22 @@ var harnesses = [...]string{"claude-code", "codex", "antigravity"}
 
 const (
 	keep    = 10 * time.Minute
-	readFor = 45 * time.Second
+	readFor = 5 * time.Second
 )
 
-// CallTimeout is how long a client waits for the readings. Claude Code alone
-// takes 12 to 16 seconds to answer.
-const CallTimeout = readFor + 10*time.Second
+// CallTimeout is how long a client waits for the readings.
+const CallTimeout = readFor + 2*time.Second
 
 type Cache struct {
 	entries [len(harnesses)]entry
 }
 
 type entry struct {
-	mu   sync.Mutex
-	last time.Time
-	rows []Reading
+	mu         sync.Mutex
+	last       time.Time
+	rows       []Reading
+	refreshing chan struct{}
+	signedOut  bool
 }
 
 // Plans includes programs with usage data even when no pane runs them.
@@ -119,25 +120,51 @@ func (c *Cache) Plans(ctx context.Context) ([]Reading, time.Time) {
 	for _, h := range harnesses {
 		active[h] = true
 	}
-	statusCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	status := childproc.CommandContext(statusCtx, "codex", "login", "status")
-	active["codex"] = status.Run() == nil
-	rows, next := c.Read(ctx, active)
+	rows, next := c.collect(ctx, active, true)
 	return slices.DeleteFunc(rows, func(r Reading) bool { return r.Harness != "codex" && r.Top() == nil }), next
 }
 
 // Read returns the active readings and the first time any entry can refresh.
 func (c *Cache) Read(ctx context.Context, active map[string]bool) ([]Reading, time.Time) {
-	var wg sync.WaitGroup
+	return c.collect(ctx, active, false)
+}
+
+func (c *Cache) collect(ctx context.Context, active map[string]bool, plans bool) ([]Reading, time.Time) {
+	var pending []chan struct{}
+	cold := true
+	for i, h := range harnesses {
+		if !active[h] {
+			continue
+		}
+		e := &c.entries[i]
+		e.mu.Lock()
+		cold = cold && e.last.IsZero()
+		if time.Since(e.last) >= keep {
+			if e.refreshing == nil {
+				e.refreshing = make(chan struct{})
+				go e.refresh(ctx, h)
+			}
+			pending = append(pending, e.refreshing)
+		}
+		e.mu.Unlock()
+	}
+	if cold && len(pending) > 0 {
+		wait, cancel := context.WithTimeout(ctx, readFor)
+		defer cancel()
+		for _, done := range pending {
+			select {
+			case <-done:
+			case <-wait.Done():
+			}
+		}
+	}
 	var groups [len(harnesses)][]Reading
 	var expires [len(harnesses)]time.Time
 	for i, h := range harnesses {
 		if active[h] {
-			wg.Go(func() { groups[i], expires[i] = c.entries[i].get(ctx, h) })
+			groups[i], expires[i] = c.entries[i].snapshot(h, plans)
 		}
 	}
-	wg.Wait()
 	rows := slices.Concat(groups[:]...)
 	for i, r := range rows {
 		if !r.At.IsZero() {
@@ -153,26 +180,54 @@ func (c *Cache) Read(ctx context.Context, active map[string]bool) ([]Reading, ti
 	return rows, next
 }
 
-func (e *entry) get(ctx context.Context, h string) ([]Reading, time.Time) {
+func (e *entry) snapshot(h string, plans bool) ([]Reading, time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if time.Since(e.last) >= keep {
-		e.last = time.Now()
-		if rows := read(ctx, h); len(rows) > 0 {
-			for _, r := range rows {
-				for _, w := range []*Window{r.Week, r.Short} {
-					if w != nil {
-						w.forecast(r.At)
-					}
-				}
-			}
-			e.rows = rows
-		}
+	next := e.last.Add(keep)
+	if e.refreshing != nil {
+		next = time.Now().Add(readFor)
+	}
+	if plans && e.signedOut {
+		return nil, next
 	}
 	if len(e.rows) == 0 {
-		return []Reading{{Harness: h}}, e.last.Add(keep)
+		return []Reading{{Harness: h}}, next
 	}
-	return e.rows, e.last.Add(keep)
+	return e.rows, next
+}
+
+func (e *entry) refresh(ctx context.Context, h string) {
+	ctx, cancel := context.WithTimeout(ctx, readFor)
+	defer cancel()
+	signedOut := false
+	if h == "codex" {
+		status := childproc.CommandContext(ctx, "codex", "login", "status")
+		childproc.OwnGroup(status)
+		status.WaitDelay = time.Second
+		signedOut = status.Run() != nil && ctx.Err() == nil
+	}
+	var rows []Reading
+	if ctx.Err() == nil {
+		rows = read(ctx, h)
+	}
+	for _, r := range rows {
+		for _, w := range []*Window{r.Week, r.Short} {
+			if w != nil {
+				w.forecast(r.At)
+			}
+		}
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(rows) > 0 {
+		e.rows = rows
+	}
+	if ctx.Err() == nil {
+		e.signedOut = signedOut
+	}
+	e.last = time.Now()
+	close(e.refreshing)
+	e.refreshing = nil
 }
 
 func read(ctx context.Context, h string) []Reading {
@@ -183,8 +238,6 @@ func read(ctx context.Context, h string) []Reading {
 	if h == "codex" {
 		return codex(home)
 	}
-	ctx, cancel := context.WithTimeout(ctx, readFor)
-	defer cancel()
 	args := []string{"agy", "usage"}
 	if h == "claude-code" {
 		args = []string{"claude", "-p", "/usage", "--strict-mcp-config"}
