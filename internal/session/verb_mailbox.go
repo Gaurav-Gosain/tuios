@@ -97,7 +97,7 @@ type AgentMessage struct {
 	To      string `json:"to,omitempty"`
 	ToLabel string `json:"to_label,omitempty"`
 	Subject string `json:"subject,omitempty"`
-	Text    string `json:"text"`
+	Text    string `json:"text" wire:"lines"`
 
 	// ReplyTo is the id of the message this one answers, zero when it answers
 	// nothing. It is what "acked" means between two agents: no transport

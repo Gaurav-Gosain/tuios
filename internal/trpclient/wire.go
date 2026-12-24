@@ -96,6 +96,25 @@ func (s cleanStream) Write(p []byte) (int, error) {
 	return n, cleanErr(err)
 }
 
+func (s cleanStream) CloseWrite() error { return cleanErr(s.Stream.CloseWrite()) }
+
+func (s cleanStream) Close() error { return cleanErr(s.Stream.Close()) }
+
+func (s cleanStream) SetReadDeadline(t time.Time) error {
+	return cleanErr(s.Stream.SetReadDeadline(t))
+}
+
+func (s cleanStream) SetWriteDeadline(t time.Time) error {
+	return cleanErr(s.Stream.SetWriteDeadline(t))
+}
+
+func receiveDatagram(conn transport.Conn) ([]byte, error) {
+	b, err := conn.ReceiveDatagram(conn.Context())
+	return b, cleanErr(err)
+}
+
+func sendDatagram(conn transport.Conn, b []byte) error { return cleanErr(conn.SendDatagram(b)) }
+
 type control struct{ *session.Control }
 
 func newControl(cs *session.ClientSession, interval time.Duration) *control {

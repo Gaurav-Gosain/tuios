@@ -273,6 +273,7 @@ func (w *vtWriter) resetPen() {
 }
 
 func (w *vtWriter) pen(s StyleState) {
+	s.LinkURL, s.LinkParams = safeLink(s.LinkURL, s.LinkParams)
 	if s.LinkURL != w.cur.LinkURL || s.LinkParams != w.cur.LinkParams {
 		w.b.WriteString("\x1b]8;")
 		w.b.WriteString(s.LinkParams)

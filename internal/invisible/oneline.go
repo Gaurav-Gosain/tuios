@@ -24,6 +24,22 @@ func OneLine(s string) string {
 	}, s)
 }
 
+// NoControl makes text of another machine safe to print and keeps it usable as
+// a name: each control character and each character that reorders the text
+// becomes a space, and joiners and variation selectors stay. With lines, tabs
+// and line feeds stay too. It returns s itself when nothing has to change.
+func NoControl(s string, lines bool) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case lines && (r == '\n' || r == '\t'):
+			return r
+		case unicode.IsControl(r), r == 0x2028, r == 0x2029, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+			return ' '
+		}
+		return r
+	}, s)
+}
+
 // Logf returns a logf that writes each entry with OneLine, for a log that can
 // hold text of another machine.
 func Logf(logf func(string, ...any)) func(string, ...any) {

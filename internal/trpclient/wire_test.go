@@ -1,16 +1,23 @@
 package trpclient_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/importer"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -296,26 +303,100 @@ func TestNoPathGivesRawTextOfTheServer(t *testing.T) {
 	}
 }
 
-// TestOnlyWireGoCallsTheLibrary: the calls of the TRP library whose errors can
-// hold text of the server are in wire.go, which cleans them.
+// TestOnlyWireGoCallsTheLibrary finds each function and method of the TRP
+// library that this package uses and that returns an error. The error can hold
+// text of the server, so the use belongs in wire.go, which cleans it. The list
+// has the ones that are safe elsewhere, and why.
 func TestOnlyWireGoCallsTheLibrary(t *testing.T) {
-	raw := regexp.MustCompile(`session\.(OpenStream|AcceptStream|Handshake|OpenForward|ClientControl)\(|transport\.Cause\(|\.Dial\(ctx`)
-	files, err := filepath.Glob("*.go")
+	const (
+		stream = "it reads or writes a stream from wire.go, which cleans the errors"
+		parse  = "its error names a rule of the format and no text"
+		here   = "its error comes from this side"
+	)
+	safe := map[string]string{
+		"(transport.Stream).Close":            stream,
+		"(transport.Stream).CloseWrite":       stream,
+		"(transport.Stream).SetReadDeadline":  stream,
+		"(transport.Stream).SetWriteDeadline": stream,
+		"(*frame.Reader).Next":                stream,
+		"session.ReadPaneOutput":              stream,
+		"(*session.PaneOutput).Read":          stream,
+		"session.NewInputSender":              stream,
+		"(*session.InputSender).Send":         stream,
+		"session.ReadImageReserved":           stream,
+		"session.WriteImageHave":              stream,
+		"(*msg.VerbResult).Unmarshal":         parse,
+		"(*msg.Event).Unmarshal":              parse,
+		"(*msg.PaneState).Unmarshal":          parse,
+		"(*session.ErrorMsg).Decode":          parse,
+		"frame.Parse":                         parse,
+		"state.Apply":                         parse,
+		"(transport.Conn).CloseWithError":     here,
+		"(*session.InputLog).Add":             here,
+		"session.LoadSigners":                 here,
+		"transport.ParsePin":                  here,
+		"transport.ParseNodeID":               here,
+		"frame.Append":                        here,
+	}
+	out, err := exec.CommandContext(t.Context(), "go", "list", "-export", "-deps", "-json=ImportPath,Export,GoFiles,Dir", ".").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range files {
-		if name == "wire.go" || strings.HasSuffix(name, "_test.go") {
-			continue
+	type pkg struct {
+		ImportPath, Export, Dir string
+		GoFiles                 []string
+	}
+	exports, self := map[string]string{}, pkg{}
+	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
+		var p pkg
+		if err := dec.Decode(&p); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			t.Fatal(err)
 		}
-		b, err := os.ReadFile(name)
+		exports[p.ImportPath], self = p.Export, p
+	}
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, name := range self.GoFiles {
+		f, err := parser.ParseFile(fset, filepath.Join(self.Dir, name), nil, parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i, line := range strings.Split(string(b), "\n") {
-			if raw.MatchString(strings.ReplaceAll(line, "tuiosession.", "")) {
-				t.Errorf("%s:%d calls the library directly. Use the function in wire.go: %s", name, i+1, strings.TrimSpace(line))
-			}
+		files = append(files, f)
+	}
+	info := &types.Info{Uses: map[*ast.Ident]types.Object{}}
+	conf := types.Config{Importer: importer.ForCompiler(fset, "gc", func(path string) (io.ReadCloser, error) { return os.Open(exports[path]) })}
+	if _, err := conf.Check(self.ImportPath, fset, files, info); err != nil {
+		t.Fatal(err)
+	}
+	inWire, used := 0, map[string]bool{}
+	for id, obj := range info.Uses {
+		fn, ok := obj.(*types.Func)
+		if !ok || fn.Pkg() == nil || !strings.HasPrefix(fn.Pkg().Path(), "tuios.dev/trp/") {
+			continue
+		}
+		res := fn.Signature().Results()
+		if res.Len() == 0 || res.At(res.Len()-1).Type().String() != "error" {
+			continue
+		}
+		at := fset.Position(id.Pos())
+		if filepath.Base(at.Filename) == "wire.go" {
+			inWire++
+			continue
+		}
+		name := strings.ReplaceAll(fn.FullName(), "tuios.dev/trp/", "")
+		used[name] = true
+		if safe[name] == "" {
+			t.Errorf("%s:%d uses %s. Its error can hold text of the server: use the function in wire.go", filepath.Base(at.Filename), at.Line, name)
+		}
+	}
+	if inWire == 0 {
+		t.Error("no use of the library is in wire.go")
+	}
+	for name := range safe {
+		if !used[name] {
+			t.Errorf("%s is in the list and not in use", name)
 		}
 	}
 }

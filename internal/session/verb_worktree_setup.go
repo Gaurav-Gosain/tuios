@@ -61,7 +61,7 @@ type WorktreeSetup struct {
 	StartedAt  int64 `json:"started_at,omitempty"`
 	FinishedAt int64 `json:"finished_at,omitempty"`
 	// Tail is the last lines of the setup's screen, at most four.
-	Tail []string `json:"tail,omitempty"`
+	Tail []string `json:"tail,omitempty" wire:"lines"`
 	// Agent is the agent stage: waiting, started or not_started.
 	Agent string `json:"agent,omitempty"`
 	// Shell says what starts after the setup is a shell, not an agent.

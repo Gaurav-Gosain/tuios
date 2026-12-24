@@ -30,7 +30,7 @@ type ProgramStatusRecord struct {
 	App string `json:"app,omitempty"`
 	// Title and Msg are the decoded texts, with invisible formatting removed.
 	Title string `json:"title,omitempty"`
-	Msg   string `json:"msg,omitempty"`
+	Msg   string `json:"msg,omitempty" wire:"lines"`
 	// At is when the record was last replaced, in Unix nanoseconds.
 	At int64 `json:"at,omitempty"`
 }

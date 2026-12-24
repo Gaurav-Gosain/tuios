@@ -77,7 +77,7 @@ func ParseDebugLevel(s string) DebugLevel {
 type LogEntry struct {
 	Timestamp int64  `json:"timestamp"`
 	Level     string `json:"level"`
-	Message   string `json:"message"`
+	Message   string `json:"message" wire:"lines"`
 }
 
 // LogBuffer is a ring buffer for storing recent log entries.

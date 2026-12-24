@@ -3,6 +3,7 @@ package snapshot
 import (
 	"encoding/binary"
 	"fmt"
+	"unicode/utf8"
 )
 
 // PackedFormatVersion names the packed layout below. Bump it with any change
@@ -167,6 +168,31 @@ type packedCell struct {
 
 var packedBlank = packedCell{content: " ", width: 1}
 
+func holdsControl(s string) bool {
+	for i := 0; i < len(s); {
+		if b := s[i]; b < utf8.RuneSelf {
+			if b < 0x20 || b == 0x7f {
+				return true
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r < 0xa0 || (r == utf8.RuneError && size == 1) {
+			return true
+		}
+		i += size
+	}
+	return false
+}
+
+func safeLink(url, params string) (string, string) {
+	if holdsControl(url) || holdsControl(params) {
+		return "", ""
+	}
+	return url, params
+}
+
 func walkPacked(blob []byte, nStyles int, fn func(y int, cells []packedCell) error) error {
 	if blob == nil {
 		return nil
@@ -231,6 +257,9 @@ func walkPacked(blob []byte, nStyles int, fn func(y int, cells []packedCell) err
 				content, err := r.take(n)
 				if err != nil {
 					return err
+				}
+				if holdsControl(content) {
+					content, cw = " ", 1
 				}
 				row[i] = packedCell{content: content, width: cw, style: uint32(idx)}
 				i++

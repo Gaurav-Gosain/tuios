@@ -82,7 +82,7 @@ func Apply(t vt.Terminal, state *State) error {
 		t.RestoreCursorStyle(decscusrStyle(state.CursorShape))
 	}
 	t.RestoreCursorProtected(state.PenProtected)
-	if state.LastPrintedKnown {
+	if state.LastPrintedKnown && !holdsControl(state.LastPrinted) {
 		t.RestoreLastPrinted(state.LastPrinted)
 	}
 	if sc := state.SavedCursor; sc != nil {
@@ -157,7 +157,7 @@ func Apply(t vt.Terminal, state *State) error {
 		pending = nil
 	}
 	t.RestorePendingInput(pending)
-	if c := state.OpenCluster; c != nil {
+	if c := state.OpenCluster; c != nil && !holdsControl(c.Text) {
 		if oc, ok := t.(openClusters); ok {
 			oc.RestoreOpenCluster(vt.OpenCluster{Text: c.Text, X: c.X, Y: c.Y, Width: c.Width, Left: c.Left, Right: c.Right})
 		}

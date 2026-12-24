@@ -489,11 +489,8 @@ func styleFromWire(t vt.Terminal, ss StyleState) (uv.Style, uv.Link) {
 		Underline:      ansi.Underline(ss.Underline),
 		Attrs:          ss.Attrs,
 	}
-	link := uv.Link{
-		URL:    ss.LinkURL,
-		Params: ss.LinkParams,
-	}
-	return style, link
+	url, params := safeLink(ss.LinkURL, ss.LinkParams)
+	return style, uv.Link{URL: url, Params: params}
 }
 
 func colorToWire(c color.Color) string {

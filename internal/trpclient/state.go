@@ -22,7 +22,7 @@ const maxStates = 32
 
 func (c *Client) readDatagrams(conn transport.Conn) {
 	for {
-		b, err := conn.ReceiveDatagram(conn.Context())
+		b, err := receiveDatagram(conn)
 		if err != nil {
 			return
 		}
@@ -161,6 +161,6 @@ func (b *bridge) sendAckLocked(name string, p *paneState) {
 	ack := msg.PaneStateAck{Pane: trplink.PaneKey(b.id, name), Seq: p.ackSeq, Output: p.recv}
 	fr, err := frame.Append(nil, frame.TypePaneStateAck, ack.AppendProto(nil))
 	if err == nil {
-		_ = conn.SendDatagram(fr)
+		_ = sendDatagram(conn, fr)
 	}
 }

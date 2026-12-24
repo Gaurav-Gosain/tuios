@@ -15,7 +15,7 @@ import (
 type DirEnvAsk struct {
 	Path     string   `json:"path"`
 	Hash     string   `json:"hash,omitempty"`
-	Content  string   `json:"content,omitempty"`
+	Content  string   `json:"content,omitempty" wire:"raw"`
 	Problems []string `json:"problems,omitempty"`
 	Approved bool     `json:"approved"`
 	// Reason says why the file cannot be used at all. Content is then
