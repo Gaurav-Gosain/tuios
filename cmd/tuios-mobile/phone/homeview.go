@@ -82,7 +82,7 @@ func (a *App) homePage(title, sub func() string, foot, content func()) {
 		}
 	}
 	a.mainOver(either(a.lostTitle, title), either(a.lostLine, sub), true, func() {
-		iconButton("rows-2", "Change the look of Home", func() { a.homeOpen.Set(true) })
+		iconButton("layout-template", "Change the look of Home", func() { a.homeOpen.Set(true) })
 	}, foot, func() {
 		ui.Show(lost, func() {
 			ui.Box().Style(s.Height(8), s.NoShrink(true))

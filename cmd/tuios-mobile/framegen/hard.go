@@ -45,14 +45,24 @@ func hardShots() []shot {
 		m.State.Agents = m.State.Agents[2:]
 		m.State.Inbox = appui.BuildInbox(m.State.Agents, nil)
 	}
+	none := func(_ *phone.App, b *phonetest.Backend) {
+		b.Machines = b.Machines[:1]
+		b.Machines[0].State = appui.State{Up: true, Sessions: []dc.SessionRow{}}
+	}
+	view := func(id string, prep func(*phone.App, *phonetest.Backend)) func(*phone.App, *phonetest.Backend) {
+		return func(a *phone.App, b *phonetest.Backend) { prep(a, b); a.SetHome(id) }
+	}
 	return []shot{
+		{name: "hard-home-ask-long", prep: view("ask", long)},
+		{name: "hard-home-ask-calm", prep: view("ask", calm)},
+		{name: "hard-home-ask-none", prep: view("ask", none)},
+		{name: "hard-home-projects-long", prep: view("projects", long)},
+		{name: "hard-home-projects-calm", prep: view("projects", calm)},
+		{name: "hard-home-projects-none", prep: view("projects", none)},
 		{name: "hard-long", prep: long},
 		{name: "hard-long-more", prep: func(a *phone.App, b *phonetest.Backend) { long(a, b); a.SetTab(phone.TabMore) }},
 		{name: "hard-no-question", prep: calm},
-		{name: "hard-no-agent", prep: func(_ *phone.App, b *phonetest.Backend) {
-			b.Machines = b.Machines[:1]
-			b.Machines[0].State = appui.State{Up: true, Sessions: []dc.SessionRow{}}
-		}},
+		{name: "hard-no-agent", prep: none},
 		{name: "hard-all-down", prep: func(_ *phone.App, b *phonetest.Backend) {
 			for i := range b.Machines {
 				b.Machines[i] = phonetest.Down(b.Machines[i])

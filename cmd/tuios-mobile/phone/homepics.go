@@ -24,7 +24,36 @@ var homeViews = []homeView{
 // homeViewChoice is the three views side by side, each with a small picture of
 // its layout. A touch chooses a view at once.
 func homeViewChoice(now func() string, choose func(id string)) {
-	column(s.Gap(16)).Children(func() {
+	scale := textScale()
+	ui.Show(func() bool { return scale() >= hugeText }, func() { homeViewRows(now, choose) }, func() { homeViewColumns(now, choose) })
+}
+
+// homeViewRows is the choice for large text: each view on its own row, with its
+// name and its words beside the picture.
+func homeViewRows(now func() string, choose func(id string)) {
+	column(s.Gap(12)).Children(func() {
+		for _, v := range homeViews {
+			on := func() bool { return now() == v.id }
+			tap(v.name+", "+v.words, func() { choose(v.id) }).AccessSelected(on).
+				Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(16), s.Radius(20), s.Pressed(s.Opacity(0.8), s.Background(s.Transparent))).Children(func() {
+				column(s.Width(100), s.NoShrink(true)).Children(func() { homePicture(v.id, on) })
+				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+					txt(v.name, font.Name, tone.Text)
+					txt(v.words, font.Small, tone.Text2)
+				})
+			})
+		}
+	})
+}
+
+func homeViewColumns(now func() string, choose func(id string)) {
+	short := lowWindow()
+	column(s.Gap(func() float32 {
+		if short() {
+			return 8
+		}
+		return 16
+	})).Children(func() {
 		row(s.Gap(12), s.Align(s.Start)).Children(func() {
 			for _, v := range homeViews {
 				on := func() bool { return now() == v.id }
@@ -46,8 +75,18 @@ func homeViewChoice(now func() string, choose func(id string)) {
 	})
 }
 
+// lowWindow tells whether the window is as low as a phone on its side.
+func lowWindow() func() bool {
+	size := ui.Current().Size()
+	return func() bool {
+		h := size.Get().Height
+		return h > 0 && h < shortWindow
+	}
+}
+
 // homePicture is a view of Home as simple shapes, in the colours of the app.
 func homePicture(id string, on func() bool) {
+	short := lowWindow()
 	ring := func() s.Color {
 		if on() {
 			return tone.Text
@@ -55,7 +94,12 @@ func homePicture(id string, on func() bool) {
 		return tone.Line2
 	}
 	ui.Box().Style(s.Padding(3), s.Radius(20), s.BorderWidth(2), s.BorderColor(ring), s.MarginBottom(4)).Children(func() {
-		column(s.Height(152), s.Radius(15), s.Overflow(s.Clip), s.Background(tone.Ground), s.Padding(12, 9, 8, 9), s.Gap(7)).Children(func() {
+		column(s.Radius(15), s.Overflow(s.Clip), s.Background(tone.Ground), s.Dynamic(func() s.Attr {
+			if short() {
+				return s.Of(s.Height(136), s.Padding(8, 9, 6, 9), s.Gap(5))
+			}
+			return s.Of(s.Height(152), s.Padding(12, 9, 8, 9), s.Gap(7))
+		})).Children(func() {
 			switch id {
 			case viewNeedsYou:
 				picBar(46, 6, tone.Text)
