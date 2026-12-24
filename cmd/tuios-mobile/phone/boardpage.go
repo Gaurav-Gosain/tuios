@@ -622,7 +622,7 @@ func (a *App) addParts() (stays, rest func()) {
 		column(s.Background(tone.Raised), s.Radius(24), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Padding(6)).Children(func() {
 			in := ui.TextAreaBase(t.text).Placeholder("What do you want done?").Lines(3, 9)
 			in.OnSubmit(a.addCard)
-			in.Label("What do you want done?").Style(s.Padding(12, 12, 8, 12), face(font.Body), s.MaxHeight(a.composerHeight()), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3)).AutoFocus()
+			in.Label("What do you want done?").Style(s.Padding(12, 12, 8, 12), face(font.Body), s.MaxHeight(a.composerHeight(a.ownLine)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3)).AutoFocus()
 			row(s.Justify(s.End)).Children(func() {
 				button("Add", lookMain, a.addCard).Disabled(func() bool { a.on(); return t.text.Get() == "" || t.addTo == (place{}) })
 			})

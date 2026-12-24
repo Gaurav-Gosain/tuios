@@ -166,6 +166,15 @@ func shots() []shot {
 			}
 		}
 	}
+	ask := func(then ...func(*phonetest.Backend)) func(*phone.App, *phonetest.Backend) {
+		return func(a *phone.App, b *phonetest.Backend) {
+			starts(a, b)
+			for _, fn := range then {
+				fn(b)
+			}
+			a.SetHome("ask")
+		}
+	}
 	tasks := func(a *phone.App, b *phonetest.Backend) {
 		starts(a, b)
 		b.AnswerTasks()
@@ -190,7 +199,36 @@ func shots() []shot {
 	}
 	return append(slices.Concat(talkShots(), machineShots(), tailShots(), settingShots()), []shot{
 		{name: "home"},
-		{name: "home-ask", prep: homeAs("ask")},
+		{name: "home-ask", prep: ask()},
+		{name: "home-ask-text", prep: ask(), act: write("Home", "Describe the work", "Limit the login route to 5 tries a minute. Show the wait time on the page.")},
+		{name: "home-ask-keyboard", prep: ask(), act: func(tt *ui.Tester) {
+			write("Home", "Describe the work", "Limit the login route to 5 tries a minute.")(tt)
+			tt.SetInsets(62, 0, 336, 0)
+		}},
+		{name: "home-ask-folder", prep: ask(), act: steps("Folder: web on devbox")},
+		{name: "home-ask-agent", prep: ask(), act: steps("Agent: Claude")},
+		{name: "home-ask-copy", prep: ask(), kept: `{"Machine":"build-01","By":{"build-01":{"Harness":"codex","Folder":"/srv/infra-with-a-long-name","Copy":true}}}`},
+		{name: "home-ask-denied", prep: ask(func(b *phonetest.Backend) {
+			b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false}, Table: "[hosts.my-phone]"}
+		})},
+		{name: "home-ask-thirty", prep: ask(func(b *phonetest.Backend) {
+			m := &b.Machines[0]
+			for i := range 25 {
+				m.State.Agents = append(m.State.Agents, dc.Agent{Window: "x" + strconv.Itoa(i), Session: "batch", Name: "worker-" + strconv.Itoa(i+1), Harness: "claude-code", State: dc.AgentWorking, StateAt: phonetest.Ago(time.Duration(i) * time.Minute)})
+			}
+			m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
+		})},
+		{name: "home-ask-one", prep: ask(func(b *phonetest.Backend) {
+			b.Machines = b.Machines[:1]
+			m := &b.Machines[0]
+			m.State.Agents, m.State.Items = m.State.Agents[2:3], nil
+			m.State.Inbox = appui.BuildInbox(m.State.Agents, nil)
+		})},
+		{name: "home-ask-lost", prep: ask(func(b *phonetest.Backend) {
+			for i := range b.Machines {
+				b.Machines[i] = phonetest.Down(b.Machines[i])
+			}
+		})},
 		{name: "home-projects", prep: homeAs("projects")},
 		{name: "home-projects-questions", prep: homeAs("projects"), act: click("2 questions")},
 		{name: "home-projects-idle", prep: func(a *phone.App, b *phonetest.Backend) { agentsOnly(b, 0); a.SetHome("projects") }},

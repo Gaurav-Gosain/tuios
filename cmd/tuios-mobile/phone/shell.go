@@ -244,12 +244,11 @@ func (a *App) scrollOver(refresh bool, foot, content func()) {
 		})).Children(content)
 	})
 	if foot != nil {
-		safe := ui.Current().SafeArea()
 		column(s.NoShrink(true), s.PaddingX(margin), s.PaddingBottom(func() float32 {
 			if a.showsTabs() {
 				return barRoom
 			}
-			return safe.Get().Bottom + 12
+			return 12
 		})).Children(func() {
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(-24), s.Height(24), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180})).IgnoreInput(true)
 			foot()

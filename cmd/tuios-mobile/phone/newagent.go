@@ -59,10 +59,13 @@ type newForm struct {
 	places *ui.Signal[bool]
 	query  *ui.Signal[string]
 
-	here   place
-	at     place
-	pick   string
-	card   *appui.Card
+	here place
+	at   place
+	pick string
+	card *appui.Card
+	// back is what the box on Home had before New opened for a project or a
+	// card.
+	back   *pickOf
 	draft  string
 	pics   []picture
 	offers map[string]*offer
@@ -76,6 +79,15 @@ type newForm struct {
 	logs       map[string]*startLog
 }
 
+// pickOf is what the person picked for the next start.
+type pickOf struct {
+	at   place
+	pick string
+	copy bool
+}
+
+func (f *newForm) picked() pickOf { return pickOf{f.at, f.pick, f.copy.Peek()} }
+
 func newFormOf(h Hooks) *newForm {
 	f := &newForm{copy: ui.NewSignal(false), agents: ui.NewSignal(false), places: ui.NewSignal(false), query: ui.NewSignal(""),
 		offers: map[string]*offer{}, logs: map[string]*startLog{}}
@@ -86,12 +98,14 @@ func newFormOf(h Hooks) *newForm {
 		f.kept.By = map[string]lastStart{}
 	}
 	f.text = ui.NewSignal(f.kept.Text)
+	f.copy.Set(f.kept.By[f.kept.Machine].Copy)
 	return f
 }
 
 // NewIn opens New for a folder on a machine, as the "+" of a project does.
 func (a *App) NewIn(machine, folder string) {
 	a.change(func() {
+		a.form.aside()
 		a.form.at, a.form.pick = place{machine, folder}, ""
 		a.form.copy.Set(a.form.kept.By[machine].Copy)
 	})
@@ -105,6 +119,7 @@ func (a *App) newFor(c appui.Card) {
 		if f.card == nil {
 			f.draft = f.text.Peek()
 		}
+		f.aside()
 		f.card, f.at, f.pick = &c, place{c.Machine, a.folderOf(c.Machine, c.Session, "")}, c.Harness
 		f.copy.Set(c.Project != "" && f.kept.By[c.Machine].Copy)
 		f.text.Set(c.Title)
@@ -125,6 +140,25 @@ func (a *App) newFor(c appui.Card) {
 	}()
 }
 
+// aside keeps what the person picked on Home, while New is for something else.
+func (f *newForm) aside() {
+	if f.back == nil {
+		was := f.picked()
+		f.back = &was
+	}
+}
+
+// readOffers reads what each machine offers, when that is not known or old.
+func (a *App) readOffers() {
+	a.change(func() {
+		for _, m := range a.snap.Machines {
+			if m.Up() {
+				a.loadOffer(m.Name)
+			}
+		}
+	})
+}
+
 // beginNew runs when New opens: it starts in the folder that the person looks
 // at, and reads what each machine offers.
 func (a *App) beginNew() {
@@ -134,22 +168,27 @@ func (a *App) beginNew() {
 		if f.at == (place{}) {
 			f.copy.Set(f.kept.By[a.placeOf().Machine].Copy)
 		}
-		for _, m := range a.snap.Machines {
-			if m.Up() {
-				a.loadOffer(m.Name)
-			}
-		}
 	})
+	a.readOffers()
 }
 
 // endNew runs when New closes. The text stays. The place of a card or of a
-// project goes with it.
+// project goes with it. The box on Home has what it had before.
 func (a *App) endNew() {
 	a.change(func() {
 		f := a.form
 		f.agents.Set(false)
 		f.places.Set(false)
-		f.at, f.pick, f.note, f.asksVoice = place{}, "", "", false
+		now := f.picked()
+		if f.back != nil {
+			now = *f.back
+		}
+		if ui.Untrack(a.homeNow) != viewAsk {
+			now.at, now.pick = place{}, ""
+		}
+		f.at, f.pick = now.at, now.pick
+		f.copy.Set(now.copy)
+		f.here, f.back, f.note, f.asksVoice = place{}, nil, "", false
 		if f.card != nil {
 			f.card = nil
 			f.text.Set(f.draft)
@@ -304,11 +343,14 @@ type newView struct {
 	note, problem  string
 	denied, table  string
 	missing        []string
+	pictures       int
 	places         []place
 	ready, loading bool
 	starting, away bool
 	busy, said     string
 	voice, canCopy bool
+	// warns is set while note is a warning.
+	warns bool
 	// unplaced is set while the agent has no folder to start in.
 	unplaced bool
 	// others are places on machines that have an agent program, when this one
@@ -322,7 +364,7 @@ func (a *App) newViewNow() newView {
 	f := a.form
 	machine, c, n := a.chosen()
 	v := newView{place: place{machine, n.Folder}, harness: n.Harness, places: a.placesNow(place{machine, n.Folder}), starting: f.starting,
-		busy: f.busy, said: f.note, voice: f.asksVoice, away: machine == "", canCopy: f.card == nil || f.card.Project != ""}
+		busy: f.busy, said: f.note, voice: f.asksVoice, pictures: len(f.pics), away: machine == "", canCopy: f.card == nil || f.card.Project != ""}
 	if v.away {
 		v.agent, v.harness = programName(f.kept.By[f.kept.Machine].Harness), f.kept.By[f.kept.Machine].Harness
 		return v
@@ -354,7 +396,7 @@ func (a *App) newViewNow() newView {
 	}
 	if v.problem == "" && !v.unplaced {
 		if w := c.Warning(n); w != "" {
-			v.note = w
+			v.note, v.warns = w, true
 		}
 	}
 	m := a.machineOf(machine)
@@ -475,6 +517,9 @@ type startLog struct {
 	// aside is set for a start from the board, which leaves the form and the
 	// page as they are.
 	aside bool
+	// from is the page that a start from Home left, so that a person who went on
+	// stays where they are.
+	from string
 	// ran, listed and given are when the program ran, when the machine saw the
 	// agent, and when it took the message.
 	ran, listed, given time.Time
@@ -494,6 +539,9 @@ func (a *App) startNew() {
 		images[i] = p.data
 	}
 	log := &startLog{place: v.place, agent: v.agent, message: n.Text, pictures: len(images), pics: f.pics, begun: a.now()}
+	if !a.newOpen.Peek() {
+		log.from = a.standing()
+	}
 	st := a.machineOf(machine).State
 	a.change(func() { f.starting, f.note = true, "" })
 	go func() {
@@ -543,11 +591,14 @@ func (a *App) started(log *startLog, n appui.NewAgent, images [][]byte) {
 		if n.Card != nil {
 			text = f.draft
 		}
-		f.text.Set(text)
+		if n.Card != nil || strings.TrimSpace(f.text.Peek()) == n.Text {
+			f.text.Set(text)
+		}
 		f.pics, f.card = nil, nil
 	}
 	a.keepFormNow()
-	if !log.aside && a.newOpen.Peek() {
+	if !log.aside && (a.newOpen.Peek() || log.from == a.standing()) {
+		f.at, f.pick, f.back = place{}, "", nil
 		a.newOpen.Set(false)
 		a.Open(r, a.isWide() && a.tab.Peek() == TabHome)
 	}
@@ -557,6 +608,11 @@ func (a *App) started(log *startLog, n appui.NewAgent, images [][]byte) {
 	}
 	a.say(words, func() error { return a.undoStart(r, log, n, id) })
 	a.B.Refresh()
+}
+
+// standing is the page that the person looks at on Home.
+func (a *App) standing() string {
+	return tabs[a.tab.Peek()].label + ui.Untrack(a.routers[a.tab.Peek()].Path)
 }
 
 func (a *App) undoStart(r Route, log *startLog, n appui.NewAgent, id string) error {

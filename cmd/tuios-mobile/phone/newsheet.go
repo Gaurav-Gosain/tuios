@@ -19,14 +19,14 @@ func (a *App) newParts() (stays, rest func()) {
 	a.sheetAs(a.form.agents, "Agent", func() string { return "Agent on " + v.Get().Machine }, 0.62, func() { a.agentList(v) })
 	a.sheetAs(a.form.places, "Folder", fixed("Folder"), 0.92, a.folderPage)
 	away := func() bool { return v.Get().away }
-	return func() { a.newComposer(v) },
+	return func() { a.newComposer(v, false) },
 		func() { ui.Show(away, a.nothingAnswers, func() { a.newWhere(v) }) }
 }
 
 // newWhere is the part of New below the text: why it cannot start, and where
 // the agent works.
 func (a *App) newWhere(v *ui.Memo[newView]) {
-	column(s.MarginTop(-8), s.Gap(4)).Children(func() { a.newNotes(v) })
+	column(s.MarginTop(-8), s.Gap(4)).Children(func() { a.newNotes(v, false) })
 	column().Children(func() {
 		ui.Show(func() bool { return v.Get().canCopy }, func() { a.copyRow(v) })
 		section("Start in", "").Style(s.PaddingTop(12))
@@ -76,59 +76,162 @@ func (a *App) nothingAnswers() {
 }
 
 // newComposer is the text field of New with the agent, pictures, voice and
-// Start below the text.
-func (a *App) newComposer(v *ui.Memo[newView]) {
+// Start below the text. On Home it is lower, and has the folder in place of the
+// pictures, as New has the places below it. The text is the same.
+func (a *App) newComposer(v *ui.Memo[newView], home bool) {
 	f := a.form
+	label, least, most := "What do you need done?", 3, 9
+	large, chevrons, start := a.ownLine, func() bool { return true }, a.startNew
+	if home {
+		room := a.homeRoom()
+		label, least, most = "Describe the work", 1, 4
+		large = func() bool { return room() < 340*a.scale() }
+		chevrons = func() bool { return room() >= 250*a.scale() && large() || room() >= 380*a.scale() }
+		start = func() {
+			if ui.Untrack(func() bool { return a.somethingToDo(v) }) {
+				a.startNew()
+			}
+		}
+	}
 	column(s.Background(tone.Raised), s.Radius(24), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Padding(6)).Children(func() {
-		in := ui.TextAreaBase(f.text).Placeholder("What do you need done?").Lines(3, 9)
-		in.Label("What do you need done?").Style(s.Padding(12, 12, 8, 12), face(font.Body), s.MaxHeight(a.composerHeight()), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
-		if ui.Untrack(f.text.Get) == "" {
+		in := ui.TextAreaBase(f.text).Placeholder(label).Lines(least, most)
+		in.Label(label).Style(s.Padding(12, 12, 8, 12), face(font.Body), s.MaxHeight(a.composerHeight(large)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+		if home {
+			in.OnFocus(func(on bool) {
+				if on {
+					a.readOffers()
+				}
+			})
+		} else if ui.Untrack(f.text.Get) == "" {
 			in.AutoFocus()
 		}
-		in.OnSubmit(a.startNew)
+		in.OnSubmit(start)
 		column(s.PaddingX(12)).Children(func() {
 			a.pictureStrip(func() []picture { return f.pics }, func(id int) {
 				a.change(func() { f.pics = slices.DeleteFunc(slices.Clone(f.pics), func(p picture) bool { return p.id == id }) })
 			})
 		})
 		ui.Show(func() bool { return v.Get().voice }, a.voiceQuestion)
-		agent := func() {
+		who := func() {
 			tap(func() string { return "Agent: " + v.Get().agent }, func() { f.agents.Set(true) }).Disabled(func() bool { return v.Get().away }).
-				Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinHeight(48), s.Padding(0, 10, 0, 8), s.Radius(24), s.Background(tone.Fill), s.Shrink(1), s.NoShrink(false), s.MinWidth(0)).Children(func() {
+				Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinHeight(48), s.Padding(0, 10, 0, 8), s.Radius(24), s.Background(tone.Fill), s.Shrink(1), s.NoShrink(home), s.MinWidth(0)).Children(func() {
 				ui.DynamicOn(func() string { return v.Get().harness }, func(h string) { tile(h, 26, lampOff, tone.Raised) })
 				line(func() string { return v.Get().agent }, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
-				Icon("chevron-down", 16, tone.Text2)
+				ui.Show(chevrons, func() { Icon("chevron-down", 16, tone.Text2) })
 			})
 		}
-		large := a.ownLine
-		ui.Show(large, func() { row(s.PaddingTop(4)).Children(agent) })
+		pills := who
+		if home {
+			pills = func() {
+				a.folderPill(v, chevrons)
+				who()
+			}
+		}
+		ui.Show(large, func() { row(s.Gap(4), s.PaddingTop(4)).Children(pills) })
 		row(s.PaddingTop(4)).Children(func() {
-			ui.Show(func() bool { return !large() }, agent)
+			ui.Show(func() bool { return !large() }, func() { row(s.Gap(4), s.Shrink(1), s.MinWidth(0)).Children(pills) })
 			ui.Box().Style(s.Grow(1))
-			if a.Hooks.Pick != nil {
+			if a.Hooks.Pick != nil && !home {
 				plainIcon("image", "Add pictures", a.addPictures).Disabled(func() bool { return v.Get().busy != "" })
 			}
 			if a.Hooks.Dictate != nil {
 				plainIcon("mic", "Speak", a.askVoice).Disabled(func() bool { return v.Get().busy != "" })
 			}
-			start := func() string {
+			if home {
+				a.startArrow(v, start)
+				return
+			}
+			word := func() string {
 				if v.Get().starting {
 					return "Starting"
 				}
 				return "Start"
 			}
-			button(start, lookMain, a.startNew).Disabled(func() bool { return !v.Get().ready })
+			button(word, lookMain, start).Disabled(func() bool { return !v.Get().ready })
 		})
+	})
+}
+
+// homeRoom is the width of Home, which is a list on a tablet.
+func (a *App) homeRoom() func() float32 {
+	size := ui.Current().Size()
+	return func() float32 {
+		if a.wide() {
+			return a.listWidth()
+		}
+		return size.Get().Width
+	}
+}
+
+// somethingToDo reports whether the box on Home has work that can start. An
+// empty box is always there, so it starts nothing.
+func (a *App) somethingToDo(v *ui.Memo[newView]) bool {
+	n := v.Get()
+	return n.ready && (n.pictures > 0 || strings.TrimSpace(a.form.text.Get()) != "")
+}
+
+// folderPill is the folder that the agent starts in. A touch leads to the
+// others.
+func (a *App) folderPill(v *ui.Memo[newView], chevrons func() bool) {
+	f := a.form
+	name := func() string {
+		if p := v.Get().Folder; p != "" {
+			return path.Base(p)
+		}
+		return "Folder"
+	}
+	tap(func() string {
+		p := v.Get()
+		switch {
+		case p.Folder == "":
+			return "Choose a folder"
+		case f.copy.Get():
+			return "Folder: a copy of " + name() + " on " + p.Machine
+		}
+		return "Folder: " + name() + " on " + p.Machine
+	}, a.openPlaces).Disabled(func() bool { return v.Get().away }).
+		Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinHeight(48), s.Padding(0, 10, 0, 12), s.Radius(24), s.Background(tone.Fill), s.Shrink(1), s.NoShrink(false), s.MinWidth(0)).Children(func() {
+		ui.DynamicOn(func() string {
+			if f.copy.Get() {
+				return "copy"
+			}
+			return "folder"
+		}, func(i string) { Icon(i, 18, tone.Text2) })
+		line(name, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0), s.MaxLines(1))
+		ui.Show(chevrons, func() { Icon("chevron-down", 16, tone.Text2) })
+	})
+}
+
+// startArrow is Start on Home.
+func (a *App) startArrow(v *ui.Memo[newView], start func()) {
+	on := func() bool { return a.somethingToDo(v) }
+	tap(func() string {
+		if v.Get().starting {
+			return "Starting"
+		}
+		return "Start"
+	}, start).Disabled(func() bool { return !on() }).DimDisabled(false).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+		if on() {
+			return tone.PrimBg
+		}
+		return tone.Fill
+	}), s.Disabled(s.Opacity(1))).Children(func() {
+		ui.Icon(icon("arrow-up")).Style(s.Size(s.Px(20)), s.TextColor(func() s.Color {
+			if on() {
+				return tone.PrimFg
+			}
+			return tone.Text3
+		}))
 	})
 }
 
 // composerHeight is the most that the text takes, so that Start stays in sight
 // over the keyboard.
-func (a *App) composerHeight() func() s.Length {
+func (a *App) composerHeight(large func() bool) func() s.Length {
 	room, body := sheetRoom(), textSize(font.Body)
 	return func() s.Length {
 		below := float32(84)
-		if a.ownLine() {
+		if large() {
 			below += 54
 		}
 		return s.Px(max(room()-below, body()*1.5+20))
@@ -197,8 +300,9 @@ func (a *App) voiceQuestion() {
 }
 
 // newNotes says below the text what is left of the limits of the agent, or why
-// it cannot start.
-func (a *App) newNotes(v *ui.Memo[newView]) {
+// it cannot start. On Home, where they are always there, they say only what the
+// person must know.
+func (a *App) newNotes(v *ui.Memo[newView], home bool) {
 	words := func() string {
 		n := v.Get()
 		switch {
@@ -210,19 +314,39 @@ func (a *App) newNotes(v *ui.Memo[newView]) {
 			return n.denied
 		case n.problem != "":
 			return n.problem
+		case home && !n.warns && !n.unplaced:
+			return ""
 		case n.loading:
 			return "Reading the agents on " + n.Machine
 		}
 		return n.note
 	}
 	color := func() s.Color {
-		if n := v.Get(); n.busy == "" && (n.said != "" || n.denied != "" || n.problem != "") {
+		if n := v.Get(); n.busy == "" && (n.said != "" || n.denied != "" && !home || n.problem != "") {
 			return tone.Err
 		}
 		return tone.Text3
 	}
+	says := func() { ui.Text(words).Style(face(font.Small), s.TextColor(color), s.PaddingX(8), s.Grow(1), s.MinWidth(0), s.Basis(func() s.Length {
+		if a.scale() >= largeText {
+			return s.Percent(100)
+		}
+		return s.Px(0)
+	})).Role(ui.RoleStatus) }
+	denied := func() bool { n := v.Get(); return n.denied != "" && n.busy == "" && n.said == "" }
+	allow := func() {
+		button(howToAllow, lookPlain, func() {
+			n := v.Peek()
+			a.offerAccess(n.Machine, appui.Grant{Missing: n.missing, Table: n.table})
+		})
+	}
 	ui.Show(func() bool { return words() != "" }, func() {
-		ui.Text(words).Style(face(font.Small), s.TextColor(color), s.PaddingX(8)).Role(ui.RoleStatus)
+		row(s.Gap(8), s.Wrap(func() bool { return a.scale() >= largeText })).Children(func() {
+			says()
+			if home {
+				ui.Show(denied, allow)
+			}
+		})
 	})
 	others := ui.NewMemoFunc(func() []place { return v.Get().others }, slices.Equal)
 	ui.Show(func() bool { return len(others.Get()) > 0 }, func() {
@@ -232,14 +356,9 @@ func (a *App) newNotes(v *ui.Memo[newView]) {
 			})
 		})
 	})
-	ui.Show(func() bool { n := v.Get(); return n.denied != "" && n.busy == "" && n.said == "" }, func() {
-		row(s.PaddingTop(4)).Children(func() {
-			button(howToAllow, lookPlain, func() {
-				n := v.Peek()
-				a.offerAccess(n.Machine, appui.Grant{Missing: n.missing, Table: n.table})
-			})
-		})
-	})
+	if !home {
+		ui.Show(denied, func() { row(s.PaddingTop(4)).Children(allow) })
+	}
 }
 
 // choiceRow is a row of a sheet: an icon, a name, small words after it and a
