@@ -501,12 +501,12 @@ func TestCopyExitCodes(t *testing.T) {
 // different names, so both must land. The third has the name of the first, so
 // it is refused while the first runs.
 //
-// Negative control: with transferJob.clashes comparing the folder only, the
-// second copy is refused.
+// Negative control: with transferJob.clashes true for each copy with the same
+// destination, the second copy is refused.
 func TestTwoCopiesIntoOneFolderRunSideBySide(t *testing.T) {
 	base := t.TempDir()
 	remote := remoteMachine(t)
-	hubWithFileHost(t, base, remote, writeSlowFakeSSH(t, base, remote, 4<<20, 1<<20))
+	hubWithFileHost(t, base, remote, writeThrottledFakeSSH(t, base, remote, 4<<20, 1<<20, 0, true))
 	into := filepath.Join(farHome(remote), "into")
 	other := filepath.Join(base, "other")
 	for _, dir := range []string{into, other} {
@@ -518,8 +518,8 @@ func TestTwoCopiesIntoOneFolderRunSideBySide(t *testing.T) {
 	wantOne, wantTwo := randomFile(t, one, 16<<20), randomFile(t, two, 16<<20)
 	randomFile(t, again, 1<<20)
 	first := runTuios(t, base, "cp", "--detach", one, "build:~/into/")
-	second := runTuios(t, base, "cp", "--detach", two, "build:~/into")
-	third := runTuios(t, base, "cp", "--detach", again, "build:~/into/")
+	second := runTuios(t, base, "cp", "--detach", two, "build:~/into/")
+	third := runTuios(t, base, "cp", "--detach", again, "build:~/into")
 	artifact := map[string]any{"first": first, "second": second, "third": third}
 	defer func() { saveTransferArtifact(t, "cp-two-into-one-folder", artifact) }()
 	if first.Code != 0 || second.Code != 0 {
