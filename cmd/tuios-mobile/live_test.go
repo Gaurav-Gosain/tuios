@@ -234,9 +234,10 @@ func (l *live) shot(name string) {
 	if dir == "" {
 		return
 	}
+	l.tt.Advance(time.Second)
 	l.tt.SetScale(2)
 	l.tt.Frame()
-	f, err := os.Create(filepath.Join(dir, l.t.Name()+"-"+name+".png"))
+	f, err := os.Create(filepath.Join(dir, strings.ReplaceAll(l.t.Name(), "/", "-")+"-"+name+".png"))
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -411,4 +412,52 @@ func TestLivePane(t *testing.T) {
 	l.rest()
 	l.do("end the session", "kill-session", map[string]any{"session": "play"}, l.has("The session play ended."))
 	l.shot("ended")
+}
+
+func shown(dir string) string {
+	if parts := strings.Split(dir, "/"); len(parts) > 3 {
+		return ".../" + strings.Join(parts[len(parts)-2:], "/")
+	}
+	return dir
+}
+
+// TestLiveNoPanes closes every pane of a session and opens a new one from the
+// screen that shows then, on a phone and on a tablet.
+func TestLiveNoPanes(t *testing.T) {
+	for name, size := range map[string][2]int{"phone": {393, 852}, "tablet": {1280, 800}} {
+		t.Run(name, func(t *testing.T) {
+			l := startLive(t, size[0], size[1])
+			click := func(s string) {
+				t.Helper()
+				l.until(s+" is on the screen", func() bool { return l.tt.HasText(s) })
+				if err := l.tt.Click(s); err != nil {
+					t.Fatal(err)
+				}
+			}
+			click(liveSession)
+			ws, err := l.b.Windows(l.machine, liveSession)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range ws {
+				if _, err := l.b.Do(l.machine, "close-window", map[string]any{"session": liveSession, "window": w.ID}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			l.until("the session without panes shows", func() bool { return l.tt.HasText("New pane") })
+			l.rest()
+			l.shot("empty")
+			if where := l.machine + " · " + shown(l.base); !l.tt.HasText(where) {
+				t.Errorf("the screen does not say %q: %q", where, l.tt.Texts())
+			}
+			click("New pane")
+			l.until("the new pane shows", func() bool { return !l.tt.HasText("New pane") })
+			ws, err = l.b.Windows(l.machine, liveSession)
+			if err != nil || len(ws) != 1 || ws[0].Cwd != l.base {
+				t.Fatalf("the session has the panes %v, want one in %s: %v", ws, l.base, err)
+			}
+			l.rest()
+			l.shot("opened")
+		})
+	}
 }

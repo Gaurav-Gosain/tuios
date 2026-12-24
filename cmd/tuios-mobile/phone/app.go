@@ -243,6 +243,8 @@ type App struct {
 	proseDark     bool
 	listGen       int
 	left          leftPane
+	starts        map[string]*starts
+	bare          bool
 	spaces        map[string]int
 	sessionIDs    map[string]map[string]string
 	queuedText    map[string]string
@@ -311,7 +313,7 @@ func New(b Backend, h Hooks, s Settings) *App {
 	a := &App{media: map[string]*promptMedia{}, B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{}, queuedText: map[string]string{},
 		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
 		litRows: map[string]bool{}, litPanes: map[string]bool{}, prefixes: map[string]prefixSet{}, fitPane: map[string]bool{},
-		spaces: map[string]int{}, sessionIDs: map[string]map[string]string{},
+		spaces: map[string]int{}, starts: map[string]*starts{}, sessionIDs: map[string]map[string]string{},
 		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, grown: 1, pending: make(chan func(), 64)}
 	a.loadKept()
@@ -521,7 +523,7 @@ func (a *App) View(c *ui.Context) {
 		}
 	}
 	a.snap = a.B.Snapshot()
-	a.reports = nil
+	a.reports, a.bare = nil, false
 	a.followSessions()
 	a.leaveClosed()
 	a.rememberWorkers()
@@ -973,7 +975,7 @@ func (a *App) toastView(c *ui.Context, s *Style) {
 	ui.Overlay(c, func() {
 		w, h := c.Size()
 		y := h - 140
-		if t := a.top(); t != nil && t.Kind != routeMachine {
+		if t := a.top(); t != nil && t.Kind != routeMachine && !a.bare {
 			top, _, _, _ := c.SafeArea()
 			y = top + 76
 			if t.Kind == routePane {

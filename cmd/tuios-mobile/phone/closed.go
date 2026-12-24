@@ -79,6 +79,9 @@ func (a *App) leavePane(r Route, ws []dc.WindowRow) {
 		a.focusTerm = top.key()
 	case top.Kind == routePane:
 		a.stack = a.stack[:len(a.stack)-1]
+		if under := a.top(); len(ws) == 0 && (under == nil || under.Kind != routeSession || under.Machine != r.Machine || under.Session != r.Session) {
+			a.stack = append(a.stack, Route{Kind: routeSession, Machine: r.Machine, Session: r.Session, Title: r.Session})
+		}
 	default:
 		top.Window = ""
 	}

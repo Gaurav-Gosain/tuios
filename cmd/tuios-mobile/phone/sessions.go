@@ -91,11 +91,25 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		a.stage(c, s, r)
 		return
 	}
-	a.header(c, s, r.Session, r.Machine, alone, func() { a.sessionMenu(c, s, r) })
-	body := ui.Scroll(c.Key("windows-" + r.key())).Grow(1).Basis(0)
-	st := ui.Local(body, "windows", func() windowsState { return windowsState{} })
+	page := ui.Column(c.Key("session-" + r.key())).Grow(1).Basis(0)
+	st := ui.Local(page, "windows", func() windowsState { return windowsState{} })
 	a.loadWindows(r, st)
-	body.Children(func() {
+	page.Children(func() {
+		if st.loaded && st.err == "" && len(st.ws) == 0 {
+			a.noPanes(c, s, r, func() {
+				if alone && s.IconButton(c.Key("back"), "chevron-left", "Back", 48, false).Clicked() {
+					a.Back()
+				}
+			})
+			return
+		}
+		a.header(c, s, r.Session, r.Machine, alone, func() { a.sessionMenu(c, s, r, true) })
+		a.windowList(c, s, r, st)
+	})
+}
+
+func (a *App) windowList(c *ui.Context, s *Style, r Route, st *windowsState) {
+	ui.Scroll(c.Key("windows-" + r.key())).Grow(1).Basis(0).Children(func() {
 		ui.Column(c).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
 			if !st.loaded {
 				s.Txt(c, "Loading panes", s.Type.RowLine, s.Text2)
@@ -177,7 +191,7 @@ type stageState struct {
 	tabs                      []int
 	selected                  map[int]string
 	loading, saving, dragging bool
-	enlarged                  bool
+	enlarged, empty           bool
 	save                      func() error
 }
 
@@ -223,9 +237,11 @@ func (a *App) loadStage(r Route, st *stageState) {
 			}
 			st.tree, st.save = tree, save
 			st.workspace, st.tabs = workspace, tabs
-			st.err = ""
+			st.err, st.empty = "", err == nil && len(ws) == 0
 			if err != nil {
 				st.err = refusedWords(r.Machine, "list", err)
+			} else if st.empty {
+				st.tree, st.save = nil, nil
 			} else if tree == nil && layoutErr != nil {
 				st.err = layoutErr.Error()
 			}
@@ -383,6 +399,10 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		if st.err != "" {
 			s.Txt(c, st.err, s.Type.Meta, s.Need).Wrap()
 		}
+		if st.empty {
+			a.noPanes(c, s, r, func() { a.showSidebarButton(c, s) })
+			return
+		}
 		if tree == nil {
 			a.showSidebarButton(c, s)
 			if st.loading {
@@ -413,7 +433,7 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 					c.Invalidate()
 				}
 			}
-			a.sessionMenu(c, s, r)
+			a.sessionMenu(c, s, r, true)
 		})
 		if !st.enlarged && (tree != st.tree || st.save == nil && len(tree.Leaves()) > 1) {
 			s.Txt(c, "Fitted view", s.Type.Meta, s.Text2).Padding(0, 6, 6, 6)

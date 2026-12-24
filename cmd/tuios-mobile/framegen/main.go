@@ -46,6 +46,8 @@ type fixture struct {
 	light    bool
 	wide     bool
 	later    time.Duration
+	bare     bool
+	looks    bool
 	lens     phone.CameraState
 	code     string
 	web      *webFixture
@@ -56,6 +58,9 @@ func (f *fixture) Snapshot() phone.Snapshot {
 }
 func (f *fixture) Thread(string, string) ([]dc.Message, error) { return nil, nil }
 func (f *fixture) Windows(m, s string) ([]dc.WindowRow, error) {
+	if f.bare {
+		return nil, nil
+	}
 	return []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh"}, {ID: "w2", DisplayName: "shell"}}, nil
 }
 func (f *fixture) Layout(string, string) (*phone.Tree, error) {

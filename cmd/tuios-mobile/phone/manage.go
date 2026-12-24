@@ -204,15 +204,19 @@ func (a *App) newSessionButton(c *ui.Context, s *Style) {
 	})
 }
 
-func (a *App) sessionMenu(c *ui.Context, s *Style, r Route) {
+func (a *App) sessionMenu(c *ui.Context, s *Style, r Route, changes bool) {
 	a.menuButton(c, s, "session-menu", s.iconLook(c, "ellipsis", "Session menu"), func() menuSpec {
-		spec := menuSpec{title: r.Session, items: []menuItem{
-			{icon: "plus", label: "New pane", run: func() { a.newPane(r.Machine, r.Session) }},
-		}}
+		spec := menuSpec{title: r.Session}
+		if st := a.starts[r.Machine]; st == nil || !st.lookOnly {
+			spec.items = append(spec.items, menuItem{icon: "plus", label: "New pane", run: func() { a.newPane(r.Machine, r.Session) }})
+		}
 		if a.canPreview() {
 			spec.items = append(spec.items, menuItem{icon: "monitor", label: "Preview", run: func() {
 				a.Open(Route{Kind: routePreview, Machine: r.Machine, Session: r.Session, Title: r.Session}, false)
 			}})
+		}
+		if !changes {
+			return spec
 		}
 		spec.items = append(spec.items,
 			menuItem{icon: "pencil", label: "Rename the session", run: func() { a.renameSession(r) }},

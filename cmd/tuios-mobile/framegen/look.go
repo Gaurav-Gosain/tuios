@@ -133,6 +133,24 @@ func lookShots(click func(tt *ui.Tester, name string)) []shot {
 	each("sessions-busy", busy(tab(phone.TabSessions)), nil)
 	each("sessions-new", tab(phone.TabSessions), tap("New session"))
 	each("session", session, nil)
+	settle := func(tt *ui.Tester) {
+		for range 6 {
+			time.Sleep(20 * time.Millisecond)
+			tt.Frame()
+			tt.Advance(300 * time.Millisecond)
+		}
+		tt.Frame()
+	}
+	each("bare", bare(session), settle)
+	each("bare-folder", bare(session), func(tt *ui.Tester) {
+		settle(tt)
+		tap("Open in /home/me/work/billing")(tt)
+	})
+	each("bare-looks", onlyLooks(bare(session)), settle)
+	each("bare-offline", bare(func(a *phone.App, f *fixture) {
+		f.machines[0] = offline(f.machines[0])
+		session(a, f)
+	}), settle)
 	each("session-menu", session, tap("Session menu"))
 	each("session-rename", session, func(tt *ui.Tester) {
 		tap("Session menu", "Rename the session")(tt)
