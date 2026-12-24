@@ -90,11 +90,11 @@ func (a *App) messageBox(t *talk) {
 	stacked := func() bool { return a.scale() >= hugeText }
 	add := func() {
 		if a.Hooks.Pick != nil {
-			roundIcon("image", "Add pictures", func() { a.addPicturesTo(r) }).Disabled(func() bool { a.on(); return x.busy != "" })
+			roundIcon("plus", "Add pictures", func() { a.addPicturesTo(r) }).Disabled(func() bool { a.on(); return x.busy != "" })
 		}
 	}
 	a.attachedRows(r, x)
-	column(s.NoShrink(true), s.MarginTop(8), s.Radius(28), raisedStyle).Children(func() {
+	column(s.NoShrink(true), s.Margin(8, -6, 0, -6), s.Radius(28), raisedStyle).Children(func() {
 		ui.Show(func() bool { a.on(); return len(x.pics) > 0 }, func() {
 			column(s.Padding(14, 16, 0, 16)).Children(func() {
 				a.pictureStrip(func() []picture { return x.pics }, func(id int) {
@@ -105,6 +105,9 @@ func (a *App) messageBox(t *talk) {
 		a.messageRow(t, x, draft, hint, stacked, add, works, some, ready, send)
 	})
 }
+
+// sendRadius is the corner of Send and Stop, in step with the corner of the box.
+const sendRadius = 21
 
 func roundIcon(name, label string, fn func()) ui.Element {
 	return tap(label, fn).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(name, 21, tone.Text2) })
@@ -117,7 +120,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 		}
 		return 20
 	}
-	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.Gap(4), s.MinHeight(56), s.Padding(4), s.PaddingLeft(left)).Children(func() {
+	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.Gap(4), s.MinHeight(62), s.Padding(7), s.PaddingLeft(left)).Children(func() {
 		ui.Show(func() bool { return !stacked() }, add)
 		field := ui.TextAreaBase(draft).Placeholder(hint).Autocorrect(true).Lines(1, 6).OnChange(a.keepDrafts)
 		field.Label(hint).Style(s.Grow(1), s.Basis(func() s.Length {
@@ -125,7 +128,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 				return s.Percent(100)
 			}
 			return s.Px(0)
-		}), s.MinWidth(0), s.PaddingY(11), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+		}), s.MinWidth(0), s.PaddingY(11.5), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 		field.OnFocus(func(on bool) {
 			a.writing.Set(on)
 			if on {
@@ -154,7 +157,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 		ui.Show(works.Get, func() { a.stopButton(t, some) })
 		ui.Show(func() bool { return some() || !works.Get() }, func() {
 			on := func() bool { return ready() }
-			tap("Send", send).Disabled(func() bool { return !on() }).DimDisabled(false).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+			tap("Send", send).Disabled(func() bool { return !on() }).DimDisabled(false).Style(s.Size(s.Px(48)), s.Radius(sendRadius), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 				if on() {
 					return tone.PrimBg
 				}
@@ -181,7 +184,7 @@ func (a *App) stopButton(t *talk, typed func() bool) {
 		}
 		return "Stop"
 	}
-	tap(word, func() { a.stopTalk(t) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.MinHeight(48), s.MinWidth(48), s.Radius(24), s.Gap(9), s.Background(tone.Fill2), s.PaddingX(func() float32 {
+	tap(word, func() { a.stopTalk(t) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.MinHeight(48), s.MinWidth(48), s.Radius(sendRadius), s.Gap(9), s.Background(tone.Fill2), s.PaddingX(func() float32 {
 		if typed() {
 			return 0
 		}

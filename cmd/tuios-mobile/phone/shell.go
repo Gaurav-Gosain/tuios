@@ -107,7 +107,7 @@ const (
 // beside the page.
 func (a *App) region(t Tab) {
 	first := []func(){TabHome: a.home, TabProjects: a.projects, TabTerminal: a.terminal, TabMore: a.more}[t]
-	split := func() bool { return t == TabHome && a.wide() && !a.alone() }
+	split := func() bool { return t == TabHome && a.wide() && !a.alone() && !a.besideTalk() }
 	rt := a.routers[t]
 	rt.Transition, rt.Animation = ui.PageSlide, &pageSpring
 	if t == TabHome {

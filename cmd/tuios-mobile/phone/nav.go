@@ -41,13 +41,15 @@ const (
 	// of a folder for routeFiles.
 	routeFile
 	routeShortcuts
+	// routeStep is a step of a conversation in full. Label is its key.
+	routeStep
 )
 
 // full reports whether the page takes the whole screen of a phone, without the
 // tabs.
 func (r Route) full() bool {
 	switch r.Kind {
-	case routePane, routeSession, routeTalk, routeFile:
+	case routePane, routeSession, routeTalk, routeFile, routeStep:
 		return true
 	case routeFiles:
 		return r.Machine != ""
@@ -158,6 +160,8 @@ func (a *App) page(r Route) {
 		a.itemPage(r)
 	case routeTalk:
 		ui.DynamicOn(textScale(), func(float32) { a.talkPage(r) })
+	case routeStep:
+		a.stepPage(r)
 	case routePair:
 		a.pairPage()
 	case routeAdd:

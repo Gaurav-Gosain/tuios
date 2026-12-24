@@ -27,8 +27,15 @@ type talk struct {
 	marks messageMarks
 	queue talkQueue
 	mail  helperMail
-	// open are the steps and lists that the person opened, by key.
-	open map[string]bool
+	// open are the folds that the person touched, by key, and opens the ones
+	// that the app opens by itself.
+	open, opens map[string]bool
+	// folds goes up each time a fold that holds rows changes.
+	folds int
+	// beside is the step that shows in full beside the conversation.
+	beside string
+	// live is the step that ran when its row was last drawn.
+	live string
 	// reading is set while the person reads what came before, and the bars
 	// give their room to the text.
 	reading *ui.Signal[bool]
@@ -48,7 +55,7 @@ type talk struct {
 
 	shape turnShape
 	rows  []turn
-	at    map[string]*appui.Block
+	at    map[string]*talkRow
 	// takes goes up each time the entries change.
 	takes int
 	used  uint64
@@ -60,7 +67,7 @@ func (a *App) talkOf(r Route) *talk {
 	k := r.key()
 	t := a.talks[k]
 	if t == nil {
-		t = &talk{r: r, open: map[string]bool{}, reading: ui.NewSignal(false), focus: ui.NewSignal(0)}
+		t = &talk{r: r, open: map[string]bool{}, opens: map[string]bool{}, reading: ui.NewSignal(false), focus: ui.NewSignal(0)}
 		a.restoreTalk(t)
 		a.talks[k] = t
 	}

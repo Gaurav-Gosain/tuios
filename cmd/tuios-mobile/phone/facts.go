@@ -476,8 +476,10 @@ func commentMessage(comments []replyComment, text string) string {
 		b.WriteString("> ")
 		b.WriteString(strings.ReplaceAll(quote, "\n", "\n> "))
 		b.WriteString("\n\n")
-		b.WriteString(n.Text)
-		b.WriteString("\n\n")
+		if n.Text != "" {
+			b.WriteString(n.Text)
+			b.WriteString("\n\n")
+		}
 	}
 	b.WriteString(text)
 	return strings.TrimSpace(b.String())

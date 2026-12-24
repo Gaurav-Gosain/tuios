@@ -7,8 +7,6 @@ import (
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
-
-	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 const (
@@ -39,7 +37,7 @@ type markDrag struct {
 func (t *talk) indexMarks(list []turn) {
 	t.marks.keys, t.marks.rows = nil, nil
 	for i, x := range list {
-		if x.key != liveKey && (x.kind == appui.BlockPrompt || x.kind == appui.BlockImage) {
+		if x.key != liveKey && (x.kind == rowPrompt || x.kind == rowPicture) {
 			t.marks.keys = append(t.marks.keys, x.key)
 			t.marks.rows = append(t.marks.rows, i)
 		}
@@ -69,14 +67,14 @@ func (t *talk) goMessage(i int) {
 }
 
 func (t *talk) messageWords(key string) string {
-	b := t.at[key]
-	if b == nil {
+	at := t.at[key]
+	if at == nil {
 		return ""
 	}
-	if b.Kind == appui.BlockImage {
+	if at.entry.Image != nil {
 		return "Picture"
 	}
-	return oneLine(strings.TrimSpace(b.Entry.Text), 160)
+	return oneLine(strings.TrimSpace(at.entry.Text), 160)
 }
 
 func backInset() float32 {

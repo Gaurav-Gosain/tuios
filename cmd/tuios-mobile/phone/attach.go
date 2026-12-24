@@ -238,9 +238,9 @@ func (a *App) commentRow(r Route, x *attached, i int, list *ui.Memo[[]replyComme
 		return replyComment{}
 	}
 	row(s.NoShrink(true), s.Gap(10), s.PaddingLeft(14), s.MarginBottom(6), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well)).Children(func() {
-		Icon("message-square", 18, tone.Accent)
+		Icon("quote", 18, tone.Text2)
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingY(8)).Children(func() {
-			line(func() string { return oneLine(at().Text, 120) }, font.Line, tone.Text)
+			ui.Show(func() bool { return at().Text != "" }, func() { line(func() string { return oneLine(at().Text, 120) }, font.Line, tone.Text) })
 			line(func() string { return oneLine(at().Quote, 120) }, font.Small, tone.Text2)
 		})
 		tap("Remove comment "+itoa(i+1), func() {

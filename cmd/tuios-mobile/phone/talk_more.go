@@ -242,54 +242,6 @@ func (a *App) helpers(r Route) []Row {
 	return nil
 }
 
-// helperLine says under the name of an agent how many agents work for it.
-func (a *App) helperLine(t *talk) {
-	type counts struct{ all, need, work, quiet int }
-	now := ui.NewMemo(func() counts {
-		a.on()
-		var n counts
-		for _, h := range a.helpers(t.r) {
-			n.all++
-			switch lampOf(h) {
-			case lampNeed, lampErr:
-				n.need++
-			case lampWork:
-				n.work++
-			case lampOff:
-				n.quiet++
-			}
-		}
-		return n
-	})
-	ui.Show(func() bool { return now.Get().all > 0 }, func() {
-		words := func() string { return plural(now.Get().all, "agent works for it", "agents work for it") }
-		state := func() string {
-			switch n := now.Get(); {
-			case n.need > 0:
-				return plural(n.need, "needs you", "need you")
-			case n.work > 0:
-				return itoa(n.work) + " at work"
-			case n.quiet > 0:
-				return itoa(n.quiet) + " quiet"
-			}
-			return "Finished"
-		}
-		a.inColumn(func() {
-			tap(func() string { return words() + ", " + state() }, a.over(t.r, routeWorkers)).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.MinHeight(48), s.Padding(6, 12, 6, 16), s.MarginBottom(8), s.Radius(18), s.Background(tone.Fill)).Children(func() {
-				Icon("bot", 18, tone.Text2)
-				line(words, font.Line, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start))
-				txt(state, font.Small, tone.Text2).Style(s.NoShrink(true), s.TextColor(func() s.Color {
-					if now.Get().need > 0 {
-						return tone.Need
-					}
-					return tone.Text2
-				}))
-				Icon("chevron-right", 18, tone.Text3)
-			})
-		})
-	})
-}
-
 func (a *App) helpersPage(r Route) {
 	rows := ui.NewMemoFunc(func() []entry { a.on(); return a.entries(a.helpers(r)) }, equalEntries)
 	a.sub(func() string { a.on(); return "Agents of " + a.nameAt(r) }, func() {
@@ -304,8 +256,10 @@ func (a *App) helpersPage(r Route) {
 
 // helperUpdate is a message between an agent and one that works for it.
 type helperUpdate struct {
-	pane, label, text string
-	at                int64
+	pane, name, text string
+	// sent is set for a message that the agent itself wrote.
+	sent bool
+	at   int64
 }
 
 type helperMail struct {
@@ -371,10 +325,10 @@ func updatesByReply(r Route, helpers []Row, msgs []dc.Message, blocks []appui.Bl
 		if m.Held || m.SentAt <= 0 || m.Session != "" && m.Session != r.Session {
 			continue
 		}
-		at, peer, to := m.SentAt, "", ""
+		at, peer, sent := m.SentAt, "", false
 		switch {
 		case m.From == r.Window && m.OriginPane == "":
-			peer, to = pane(r.Machine, m.To), "To "
+			peer, sent = pane(r.Machine, m.To), true
 		case m.To == r.Window && !m.Unread:
 			peer, at = pane(r.Machine, m.From), max(at, m.ReadAt)
 			if m.OriginPane != "" {
@@ -391,7 +345,7 @@ func updatesByReply(r Route, helpers []Row, msgs []dc.Message, blocks []appui.Bl
 		if m.Subject != "" {
 			text = strings.TrimSpace(m.Subject + "\n" + text)
 		}
-		updates = append(updates, helperUpdate{peer, to + h.Name(), text, time.Unix(0, at).UnixMilli()})
+		updates = append(updates, helperUpdate{peer, h.Name(), text, sent, time.Unix(0, at).UnixMilli()})
 	}
 	slices.SortStableFunc(updates, func(x, y helperUpdate) int { return cmp.Compare(x.at, y.at) })
 	out := map[string][]helperUpdate{}
@@ -413,35 +367,4 @@ func updatesByReply(r Route, helpers []Row, msgs []dc.Message, blocks []appui.Bl
 		start = end
 	}
 	return out
-}
-
-func (a *App) helperUpdates(t *talk, key string) {
-	ui.DynamicOn(func() int { a.on(); return len(t.mail.byReply[key]) }, func(n int) {
-		if n == 0 {
-			return
-		}
-		list := t.mail.byReply[key]
-		from := map[string]bool{}
-		for _, u := range list {
-			from[u.pane] = true
-		}
-		label := plural(n, "message", "messages") + " with " + plural(len(from), "agent", "agents")
-		id := "mail-" + key
-		open := a.isOpen(t, id)
-		tap(label, func() { a.unfold(t, id) }).Expanded(open).Style(stepStyle).Children(func() {
-			Icon("mail", 19, tone.Text2)
-			txt(label, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start))
-			chevron(open)
-		})
-		ui.Show(open, func() {
-			column(s.Padding(12, 16), s.Gap(12), s.MarginBottom(12), s.Radius(14), s.Background(tone.Well)).Children(func() {
-				for _, u := range list {
-					column(s.Gap(3)).Children(func() {
-						txt(u.label, font.Section, tone.Text2)
-						txt(u.text, font.Line, tone.Text).Selectable()
-					})
-				}
-			})
-		})
-	})
 }

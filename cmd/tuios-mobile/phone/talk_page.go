@@ -36,10 +36,34 @@ func (a *App) talkPage(r Route) {
 	a.followTalk(t)
 	a.followQueue(t)
 	a.followHelpers(t)
+	row(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { a.talkColumn(t) })
+		ui.DynamicOn(func() string {
+			a.on()
+			if a.wide() {
+				return t.beside
+			}
+			return ""
+		}, func(key string) {
+			if key == "" {
+				return
+			}
+			leave := func() { a.change(func() { t.beside = "" }) }
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Margin(pageGap, pageGap, pageGap, 0), s.Radius(pageRadius-pageGap), s.Overflow(s.Clip), raisedStyle).Children(func() {
+				ui.Shortcut(0, ui.KeyBack, leave)
+				a.stepFull(t, key, leave)
+			})
+		})
+	})
+}
+
+// talkColumn is the conversation itself, beside a step that shows in full or
+// alone.
+func (a *App) talkColumn(t *talk) {
+	r := t.r
 	a.talkHead(t)
 	ui.Show(func() bool { return !t.reading.Get() }, func() {
 		a.planLine(t)
-		a.helperLine(t)
 	})
 	a.talkNotes(t)
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { a.talkBody(t) })
@@ -124,8 +148,10 @@ func (a *App) talkNotes(t *talk) {
 		switch {
 		case !t.conv.Loaded() || t.why != nil:
 			return ""
+		case t.saved && a.isUp(t.r.Machine) && t.failed == "":
+			return a.savedAge(t) + "The newest messages load now."
 		case !a.isUp(t.r.Machine):
-			return t.r.Machine + " is not connected. Messages that you send wait here."
+			return a.savedAge(t) + t.r.Machine + " is not connected. Messages that you send wait here."
 		case t.failed != "":
 			return "New messages did not load. The app tries again."
 		}
@@ -147,8 +173,11 @@ func (a *App) talkWords(t *talk) (string, lamp) {
 	row := a.rowAt(r)
 	m := a.machineOf(r.Machine)
 	place := r.Session
-	if a.lay.Get().Width >= appui.Expanded || place == "" {
-		place = meta(r.Session, r.Machine)
+	switch {
+	case place == "":
+		place = r.Machine
+	case a.lay.Get().Width >= appui.Expanded:
+		place += " on " + r.Machine
 	}
 	say := func(word string) string {
 		if place == "" {
@@ -170,17 +199,34 @@ func (a *App) talkWords(t *talk) (string, lamp) {
 	case l == lampErr:
 		return say("Stopped"), l
 	case l == lampNeed:
-		return say("Needs you"), l
+		return say("Waiting for you"), l
 	case row.Agent.QuietSince != 0:
 		return say(a.quietNote(row)), l
 	case l == lampOff:
 		return say("No news"), l
 	case l == lampWork:
-		return say("At work " + Age(a.now(), row.Since, true)), l
+		return say("Working " + Age(a.now(), row.Since, true)), l
 	case appui.GroupOf(*row.Agent, row.Item) == appui.GroupDone:
 		return say("Finished"), l
 	}
 	return say("Ready"), l
+}
+
+// contextLeast is the percent of the context that is left when the head begins
+// to say it.
+const contextLeast = 25
+
+// contextLeft says how much of its context the agent at r has left, when it is
+// little.
+func (a *App) contextLeft(r Route) string {
+	ag := a.rowAt(r).Agent
+	if ag == nil || ag.State == dc.AgentNeedsInput || ag.Context == nil || ag.Context.Percent == nil || !a.isUp(r.Machine) {
+		return ""
+	}
+	if left := 100 - *ag.Context.Percent; left < contextLeast {
+		return itoa(max(left, 0)) + "% of the context left"
+	}
+	return ""
 }
 
 func (a *App) talkHead(t *talk) {
@@ -191,6 +237,9 @@ func (a *App) talkHead(t *talk) {
 	}
 	words := ui.NewMemo(func() string {
 		a.on()
+		if left := a.contextLeft(r); left != "" {
+			return left
+		}
 		w, _ := a.talkWords(t)
 		return w
 	})
@@ -224,21 +273,27 @@ func (a *App) talkHead(t *talk) {
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingLeft(4)).Children(func() {
 			line(name, font.Header, tone.Text).Role(ui.RoleHeading)
 			ui.Show(func() bool { return !short() }, func() {
-				line(words, font.Line, tone.Text2).Style(s.FontFeatures("cv11, ss01, tnum"))
+				line(words, font.Line, tone.Text2).Style(tabular, s.TextColor(func() s.Color {
+					a.on()
+					if a.contextLeft(r) != "" {
+						return tone.Need
+					}
+					return tone.Text2
+				}))
 			})
 		})
 		terminal := func() { a.showTerminal(r) }
 		ui.Show(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() {
-			tap("Terminal", terminal).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.MinHeight(48), s.Radius(24), s.PaddingX(18), s.Gap(9), s.Background(tone.Fill)).Children(func() {
+			tap("Terminal", terminal).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.MinHeight(48), s.Radius(24), s.PaddingX(14), s.Gap(9)).Children(func() {
 				Icon("terminal", 19, tone.Text2)
 				txt("Terminal", font.Header, tone.Text)
 			})
 		}, func() {
 			ui.Show(func() bool { return a.scale() < hugeText }, func() {
-				tap("Terminal", terminal).Style(round, s.Background(tone.Fill)).Children(func() { Icon("terminal", 21, tone.Text2) })
+				tap("Terminal", terminal).Style(round).Children(func() { Icon("terminal", 21, tone.Text2) })
 			})
 		})
-		a.menu("Conversation menu", s.Of(round, s.Background(tone.Fill)), func() []choice {
+		a.menu("Conversation menu", round, func() []choice {
 			out := []choice{
 				{icon: "history", label: "Checkpoints", run: a.over(r, routeCheckpoints)},
 				{icon: "mail", label: "Messages", run: a.over(r, routeThread)},
@@ -330,17 +385,75 @@ func (a *App) talkList(t *talk) {
 	turns := ui.NewMemoFunc(func() []turn {
 		a.on()
 		row := a.rowAt(t.r)
-		return t.turns(row.State == dc.AgentWorking && a.isUp(t.r.Machine), row.State == dc.AgentNeedsInput || row.Item != nil && appui.NeedsItem(row.Item))
+		list := t.turns(row.State == dc.AgentWorking && a.isUp(t.r.Machine), row.State == dc.AgentNeedsInput || row.Item != nil && appui.NeedsItem(row.Item))
+		if len(a.helpersOf(t.r)) > 0 {
+			list = append(slices.Clip(list), turn{key: helpersKey, kind: rowHelpers})
+		}
+		return list
 	}, slices.Equal)
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() {
 		sc := ui.NewScrollState()
 		t.list = ui.List(turns, func(x turn) string { return x.key }, func(x turn, r ui.ListRow) { a.turnRow(t, x, r) }).FollowEnd().EstimatedRowHeight(96)
 		t.list.Style(s.Grow(1), s.Basis(0), s.Padding(8, 0, 12, 0)).TrackScroll(sc).KeyboardDismiss()
 		a.readOlder(t)
+		a.goToAnswer(t, turns)
 		a.readingMode(t, sc)
 		a.messageMarks(t)
 		a.latestButton(t, turns)
 		a.olderNote(t)
+	})
+}
+
+// savedAge says how old a conversation is that comes from the device.
+func (a *App) savedAge(t *talk) string {
+	if !t.saved || len(t.conv.Entries) == 0 {
+		return ""
+	}
+	at := t.conv.Entries[len(t.conv.Entries)-1].At
+	if at <= 0 {
+		return ""
+	}
+	a.clock.Get()
+	return "Saved " + clockOf(a.now(), at) + ". "
+}
+
+// goToAnswer shows the start of the answer when a turn ends while the person
+// reads at the end.
+func (a *App) goToAnswer(t *talk, turns *ui.Memo[[]turn]) {
+	follows, ends := false, false
+	ui.Watch(func() [2]bool { a.on(); return [2]bool{a.works(t.r), t.list.AtEnd()} }, func(now, was [2]bool) {
+		if now[0] {
+			follows, ends = now[1], false
+		} else if was[0] {
+			ends = follows
+		}
+	})
+	ui.Watch(func() uint64 {
+		a.on()
+		list := turns.Get()
+		if a.works(t.r) || len(list) == 0 {
+			return 0
+		}
+		for i := len(list) - 1; i >= 0 && list[i].kind != rowPrompt; i-- {
+			if list[i].kind == rowFoot {
+				return list[i].sig
+			}
+		}
+		return 0
+	}, func(sig, _ uint64) {
+		if sig == 0 || !ends {
+			return
+		}
+		ends = false
+		list := turns.Peek()
+		at := len(list) - 1
+		for at >= 0 && list[at].kind != rowFoot {
+			at--
+		}
+		for at > 0 && list[at-1].kind != rowStep && list[at-1].kind != rowWork && list[at-1].kind != rowPrompt && list[at-1].kind != rowPicture {
+			at--
+		}
+		t.list.ScrollTo(at, s.Start)
 	})
 }
 
@@ -411,7 +524,12 @@ func (a *App) latestButton(t *talk, turns *ui.Memo[[]turn]) {
 		if len(list) == 0 || !t.list.AtEnd() {
 			return ""
 		}
-		return list[len(list)-1].key
+		for i := len(list) - 1; i > 0; i-- {
+			if !list[i].apart() {
+				return list[i].key
+			}
+		}
+		return list[0].key
 	}, func(k, _ string) {
 		if k != "" {
 			seen.Set(k)
@@ -421,7 +539,7 @@ func (a *App) latestButton(t *talk, turns *ui.Memo[[]turn]) {
 		list, k := turns.Get(), seen.Get()
 		n := 0
 		for i := len(list) - 1; i >= 0 && list[i].key != k; i-- {
-			if list[i].key != liveKey {
+			if !list[i].apart() {
 				n++
 			}
 		}
