@@ -387,7 +387,7 @@ const verbsCheckedAgain = `
 	compare-fan connect-host daemon-upgrade-check delegate delete-buffer detach-client detach-task
 	disconnect-host dismiss-attention display-env drop-files env-approve env-list env-revoke env-show exec
 	explain-agent-detect explain-agent-screen fan file-abort file-check file-commit file-drop-dir file-hash
-	file-list file-mkdir file-preview-run file-preview file-read file-remove file-rename file-stat file-trash
+	file-find file-list file-mkdir file-preview-run file-preview file-read file-remove file-rename file-stat file-trash
 	file-untrash file-walk finish-task focus-window forget-conversation get-agent-state get-approval
 	get-keep-awake get-note get-option get-task-attachment get-task-dispatch get-task get-window hello
 	host-speed-test judge-fan keep-fan layout-template layout-tree list-access list-agents list-attention
