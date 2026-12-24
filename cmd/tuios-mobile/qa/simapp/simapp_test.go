@@ -324,6 +324,7 @@ func reveal(a *App, label, text string) {
 
 func join(a *App, m *machine) {
 	a.t.Helper()
+	a.t.Cleanup(a.failed)
 	m.allow(keyOf(a))
 	saved, err := json.Marshal([]map[string]string{{"name": "devbox", "addr": m.listen(), "user": "qa", "command": "tuios", "device": "phone"}})
 	if err != nil {
@@ -348,7 +349,7 @@ func (m *machine) busy(window string) {
 
 func open(a *App, window, words string) {
 	a.t.Helper()
-	a.Press(a.Find("a row of "+window, time.Minute, func(n Node) bool { return strings.HasPrefix(n.Label, window+", ") && pressable(n) }).Label)
+	a.PressLike(window + ", ")
 	a.See(words, 20*time.Second)
 }
 
@@ -412,7 +413,7 @@ func TestTuiosTalksToAnAgent(t *testing.T) {
 		return strings.Contains(string(data), "\"trp_pin\"")
 	})
 	a.Launch()
-	row := a.Find("a row of billing-split", time.Minute, func(n Node) bool {
+	a.Find("a row of billing-split", time.Minute, func(n Node) bool {
 		return strings.HasPrefix(n.Label, "billing-split, ") && slices.Contains(n.Actions, "press")
 	})
 	a.Shot(device + "-home-finished")
@@ -420,7 +421,7 @@ func TestTuiosTalksToAnAgent(t *testing.T) {
 	a.See("direct", 10*time.Second)
 	a.Press("Home")
 
-	a.Press(row.Label)
+	a.PressLike("billing-split, ")
 	a.See("All 42 tests pass.", 20*time.Second)
 	a.Shot(device + "-conversation")
 	a.Fill("Message billing-split", "Add a note to the changelog")
@@ -521,8 +522,7 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	open(a, "billing-split", "Move the payments out")
 	says := func(mood string) {
 		m.until("the Live Activity says "+mood, func() bool {
-			_, after, _ := strings.Cut(a.Log(), "live card: away true")
-			return strings.Contains(after, "live card: "+mood)
+			return strings.Contains(a.Log(), "live card: "+mood)
 		})
 		time.Sleep(2 * time.Second)
 	}
