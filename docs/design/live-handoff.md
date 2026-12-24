@@ -88,7 +88,7 @@ Where tuios can do better than herdr:
 | `persist_scrollback` | Disk persistence of history across a daemon death. Off means saved files are deleted at start (`internal/session/scrollback_persist.go:104-`, `:186-216`) | Orthogonal. Handoff is memory to memory while the processes live. A separate `handoff_scrollback` knob is in section 3.3 |
 | `resume_agents` | `ask`/`auto`/`off` re-launch agents after a restore (`internal/session/agent_resume.go:28-60`, `:142-155`) | Must **not** run for adopted panes, because the agent is still alive. The adopt path is separate from `restoreAllSessions` (`internal/session/daemon_resurrect.go:43-86`) |
 | Start lock | Non-blocking `LOCK_EX` flock on `<socket>.lock`, held for the daemon's life (`internal/session/daemon_startlock.go:22-48`, `internal/session/daemon_startlock_unix.go:14-21`, `internal/session/daemon.go:1268-1272`) | Inherited across exec: the flock belongs to the open file description, which survives `execve` when the fd is not CLOEXEC (close-on-exec). No window exists in which a second `start-server` can win the lock |
-| `kill-server` is synchronous | SIGTERM, then poll until the socket is unlinked, 10 s limit (`cmd/tuios/session_commands.go:1204-1283`, `cmd/tuios/session_commands_unix.go:19-41`) | `daemon upgrade` is synchronous the same way: it returns when the new image answers hello with the new build id, or with an error after rollback |
+| `kill-server` is synchronous | SIGTERM, then poll until the socket is unlinked, 60 s limit (`cmd/tuios/session_commands.go:1204-1283`, `cmd/tuios/session_commands_unix.go:19-41`) | `daemon upgrade` is synchronous the same way: it returns when the new image answers hello with the new build id, or with an error after rollback |
 | Federation | Links redial with backoff, 1 s to 60 s (`internal/federation/link.go:232-251`, `internal/federation/manager.go:88-93`). Transport is ssh child processes (`internal/federation/dial.go:84`, `:215`) | Stop the links before exec (`internal/session/daemon.go:1563-1575`) and start them after. Peers see a short drop and redial, the same as for a restart |
 | Hooks | Daemon events map to hooks (`internal/session/daemon_hooks.go:45-52`). Drained at shutdown (`internal/session/daemon.go:1580-1587`) | Adopted windows must not fire `after-new-window`/`after-close-window`. Refuse while a hook runs, and make every hook fired from the shut of the pipe holds wait on them (section 7, "Hooks across the handoff") |
 | tmux shim | Control mode re-reads with `refresh()` when the stream ends, exits if that fails, then polls every 2 s (`internal/tmuxcompat/control.go:389-398`, `:455-466`, `:59`) | With the listener inherited, `refresh()` blocks in the backlog instead of failing. The clients-follow step makes it resubscribe |
@@ -328,7 +328,7 @@ sequenceDiagram
     D->>D: stop accepting (deadline, not close), stop forkers: plugins, federation, hooks, probes
     D->>D: start the keeper (tuios.prev) holding copies of the masters, sockets, lock and manifest fd (section 7.1)
     D->>D: close reap gates, quiesce every PTY, drain vtWriter and responses
-    D->>D: capture snapshots, stream manifest to fd K, fsync
+    D->>D: capture snapshots, stream manifest to fd K
     alt any failure so far
         D->>D: resume readers, gates, accepting, restart plugins and links
         D-->>U: refused (clients still attached)
@@ -359,7 +359,7 @@ sequenceDiagram
 - **Versioning.** `HandoffVersion` is an integer. The reader accepts `[MinHandoffVersion, HandoffVersion]`. `TerminalState` itself has no version field; its fields are only ever added (`vt/snapshot/doc.go:13-15`). Gob tolerates added fields, so a minor build difference reads fine and the integer only moves for breaking changes. PR 3 to PR 5 require an exact match. Version 3 (section 7.3) is the first to read an older one: it reads version 2 with its own fields empty.
 - **Where the manifest lives.** A file created 0600 under `<state>/handoff/` and unlinked immediately after open, so only the inherited fd names it. On Linux, `memfd_create` keeps it off disk: a sealed (`WRITE|GROW|SHRINK|SEAL`) 2 MiB memfd with CLOEXEC cleared survives exec intact (sha256), seals kept (measured). The file offset is inherited with the shared open file description, so the new image reads with `pread` or seeks to 0 first, on both OSes. A pipe is not enough: the writer and reader are the same process across an exec, so the pipe buffer would deadlock.
 - **Commit point.** The `execve` itself.
-  - Every fallible step (preflight, quiesce, manifest write and fsync) comes **before** clients are told and closed. A failure there resumes the readers, reopens the gates and accepting, restarts plugins and links, and returns an error with clients still attached.
+  - Every fallible step (preflight, quiesce, manifest write) comes **before** clients are told and closed. A failure there resumes the readers, reopens the gates and accepting, restarts plugins and links, and returns an error with clients still attached.
   - Between closing clients and `execve`, only infallible steps remain, apart from `execve` itself. `ETXTBSY` (text file busy) and `ENOEXEC` (exec format error) are ruled out by the preflight having executed the same inode, checked again just before `execve`. A failing `execve` returns, and the daemon re-sets CLOEXEC and resumes. Clients are dropped and must reattach.
   - `--force` closes hosted panes before the commit point. That change is not undone by a refusal, which the command says.
   - After `execve`, the fallback is the re-exec of section 2.1.
@@ -739,6 +739,24 @@ It reads the file for a store that has no snapshot in the manifest.
 Version 5 reads manifests from versions 2 through 5.
 An older daemon cannot read the new snapshots.
 Preflight therefore refuses a live downgrade to version 4 or earlier.
+
+### 7.5 Saves on a slow disk
+
+A save normally ends with an fsync, and a busy disk can take many seconds for one.
+The new image reads the files through the same kernel, so the handoff needs each file to be written and renamed.
+It does not need the fsync.
+
+1. Before anything pauses, the daemon stops the fsync of its saves. It waits up to 30 seconds for an fsync that already runs, because an exec cannot end a thread in one. Panes, clients and keys work as normal during this wait.
+2. From then until the exec, each save writes and renames its file, and leaves out the fsync. The manifest has no fsync either: its file has no name, and only the new image reads it.
+3. The new image runs the missing fsyncs after it adopts the panes. When the handoff is put back, the old image runs them.
+
+A power loss between steps 2 and 3 can lose the changes of that time.
+A crash of the daemon cannot.
+
+If the disk does not finish within 30 seconds, the upgrade is refused and the message names what is still being saved.
+If a write fails, such as on a full disk, the upgrade is refused at once and the message names what is not saved.
+
+A stop has the same problem. The daemon gives a normal save 2 seconds. Then it waits up to 30 seconds for the fsync that runs, and writes the rest without one. `kill-server` waits up to 60 seconds for the daemon, and says after 5 seconds that it still waits.
 
 ## Appendix A: measurements made for this spec
 

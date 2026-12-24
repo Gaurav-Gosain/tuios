@@ -15,8 +15,11 @@ type fileSaver struct {
 	asked, saved uint64
 	busy         chan struct{}
 	write        func(path string, data []byte) error
-	lock         func(path string, data []byte) bool
+	lock         func(path string, data []byte, sync bool) bool
 	locked       bool
+	noSync       bool
+	syncing      bool
+	owed         bool
 }
 
 func (f *fileSaver) save(path string, data []byte) {
@@ -24,9 +27,58 @@ func (f *fileSaver) save(path string, data []byte) {
 	defer f.mu.Unlock()
 	f.path, f.data, f.locked = path, data, false
 	f.asked++
+	f.startLocked()
+}
+
+func (f *fileSaver) startLocked() {
 	if f.busy == nil {
 		f.busy = make(chan struct{})
 		go f.run()
+	}
+}
+
+func (f *fileSaver) stopSyncing() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.noSync = true
+}
+
+func (f *fileSaver) syncAgain() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.noSync = false
+	if f.owed {
+		f.startLocked()
+	}
+}
+
+func (f *fileSaver) syncLater(path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.path == "" {
+		f.path = path
+	}
+	f.owed = true
+	if !f.noSync {
+		f.startLocked()
+	}
+}
+
+func (f *fileSaver) syncDoneBy(deadline time.Time) bool {
+	late := time.NewTimer(time.Until(deadline))
+	defer late.Stop()
+	for {
+		f.mu.Lock()
+		busy, syncing := f.busy, f.syncing
+		f.mu.Unlock()
+		if busy == nil || !syncing {
+			return true
+		}
+		select {
+		case <-busy:
+		case <-late.C:
+			return false
+		}
 	}
 }
 
@@ -34,19 +86,26 @@ func (f *fileSaver) run() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for f.busy != nil {
-		path, data, write, lock, n := f.path, f.data, f.write, f.lock, f.asked
-		f.data = nil
+		path, data, write, lock, n, sync := f.path, f.data, f.write, f.lock, f.asked, !f.noSync
+		fresh := f.saved != n
+		f.data, f.syncing = nil, sync
 		f.mu.Unlock()
-		if lock != nil {
-			locked := lock(path, data)
+		if fresh && lock != nil {
+			locked := lock(path, data, sync)
 			f.mu.Lock()
 			f.locked = locked && f.asked == n
 			f.mu.Unlock()
 		}
 		if write == nil {
-			write = func(path string, data []byte) error { return atomicfile.WritePrivate(path, data, true) }
+			write = func(path string, data []byte) error { return atomicfile.WritePrivate(path, data, sync) }
 		}
-		err := write(path, data)
+		var err error
+		switch {
+		case fresh:
+			err = write(path, data)
+		case sync:
+			err = atomicfile.Sync(path)
+		}
 		if err != nil {
 			LogError("Failed to save %s: %v", path, err)
 		}
@@ -56,9 +115,11 @@ func (f *fileSaver) run() {
 		} else if f.asked == n {
 			f.data = data
 		}
+		f.owed = !sync && (f.owed || err == nil)
+		f.syncing = false
 		close(f.busy)
 		f.busy = nil
-		if f.asked != n {
+		if f.asked != n || f.owed && !f.noSync {
 			f.busy = make(chan struct{})
 		}
 	}
@@ -104,9 +165,8 @@ func (f *fileSaver) wait() {
 func (f *fileSaver) retry() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.busy == nil && f.saved < f.asked {
-		f.busy = make(chan struct{})
-		go f.run()
+	if f.saved < f.asked {
+		f.startLocked()
 	}
 }
 

@@ -8,6 +8,25 @@ import (
 
 func unsavedNotePath(socketPath string) string { return socketPath + ".unsaved" }
 
+type storeFile struct {
+	file *fileSaver
+	path string
+	what string
+}
+
+func (d *Daemon) storeFiles() []storeFile {
+	return []storeFile{
+		{&d.access.file, accessPath(), "the saved access"},
+		{&d.access.allowed, accessPath() + ".allowed", "the saved access"},
+		{&d.attention.file, attentionPath(), "the Inbox"},
+		{&d.outbox.file, outboxPath(), "the mail for other machines"},
+		{&d.agents.deliveries.file, deliveriesPath(), "the mail receipts"},
+		{&d.dispatch.file, dispatchPath(), "the task queue"},
+		{&d.conversations.file, conversationsPath(), "the ended conversations"},
+		{&d.reviewNotes.file, reviewNotesPath(), "the review notes"},
+	}
+}
+
 func (d *Daemon) unsavedAtStop(sessions []*Session) []string {
 	var out []string
 	for _, sess := range sessions {
@@ -16,14 +35,7 @@ func (d *Daemon) unsavedAtStop(sessions []*Session) []string {
 		}
 	}
 	slices.Sort(out)
-	for _, f := range []struct {
-		file *fileSaver
-		what string
-	}{
-		{&d.access.file, "the saved access"}, {&d.access.allowed, "the saved access"}, {&d.attention.file, "the Inbox"},
-		{&d.outbox.file, "the mail for other machines"}, {&d.agents.deliveries.file, "the mail receipts"},
-		{&d.dispatch.file, "the task queue"}, {&d.conversations.file, "the ended conversations"}, {&d.reviewNotes.file, "the review notes"},
-	} {
+	for _, f := range d.storeFiles() {
 		if f.file.pending() && !slices.Contains(out, f.what) {
 			out = append(out, f.what)
 		}

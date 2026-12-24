@@ -1217,12 +1217,19 @@ func runKillDaemon(restart bool) error {
 	}
 }
 
-const killServerTimeout = 10 * time.Second
+const (
+	killServerTimeout = 60 * time.Second
+	killServerQuiet   = 5 * time.Second
+)
 
 const lateDaemonLook = 250 * time.Millisecond
 
 func awaitDaemonShutdown(pid int, socketPath string, ended func() bool) error {
 	deadline := time.Now().Add(killServerTimeout)
+	slow := time.AfterFunc(killServerQuiet, func() {
+		fmt.Printf("The daemon has not finished yet. A slow disk can cause this. tuios waits up to %d seconds.\n", int(killServerTimeout.Seconds()))
+	})
+	defer slow.Stop()
 	err := session.WaitForDaemonShutdown(socketPath, lateDaemonLook)
 	for errors.Is(err, session.ErrShutdownTimeout) && time.Now().Before(deadline) {
 		if late := session.LiveDaemonPID(socketPath); late > 0 && late != pid && ended() {
@@ -1262,7 +1269,7 @@ func awaitDaemonShutdown(pid int, socketPath string, ended func() bool) error {
 	return &diagnosticError{
 		What: fmt.Sprintf("The TUIOS daemon (PID %d) was asked to stop but had not finished after %s.",
 			pid, killServerTimeout),
-		Cause: "the daemon is wedged, or a session is taking an unusually long time to write its saved state.",
+		Cause: "the disk is very slow, or the daemon does not respond.",
 		Fix: fmt.Sprintf("wait and run 'tuios kill-server' again to re-check. If it stays stuck, force it with '%s' and remove %s. Force killing loses any session state that was not yet written.",
 			forceKillCommand(pid), socketPath),
 		Err: err,

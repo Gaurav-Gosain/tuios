@@ -197,6 +197,11 @@ func (d *Daemon) prepareHandoff(req handoffRequest) (*handoffRun, error) {
 
 func (r *handoffRun) prepare() error {
 	d := r.d
+	savesBy := time.Now().Add(slowDiskWait)
+	r.undo = append(r.undo, d.syncAgain)
+	if err := d.savesReadyForUpgrade(savesBy); err != nil {
+		return err
+	}
 
 	if !d.outbox.pause() {
 		return errors.New("mail delivery is in progress. Try the live upgrade again after delivery")
@@ -333,6 +338,10 @@ func (r *handoffRun) prepare() error {
 	d.setKeeper(k)
 	r.undo = append(r.undo, d.releaseKeeper)
 
+	if err := d.savesReadyForUpgrade(savesBy); err != nil {
+		return err
+	}
+
 	ctx, cancel := context.WithTimeout(d.ctx, handoffQuiesceTimeout)
 	defer cancel()
 	quiesced := make([]*PTY, len(refs))
@@ -366,7 +375,7 @@ func (r *handoffRun) prepare() error {
 
 	d.flushAgentEnds()
 	if !d.prepareSavedState() {
-		return errHandoffSave
+		return d.saveRefusal()
 	}
 	if err := r.writeManifest(sessions, refs); err != nil {
 		return errfmt.Errorf("writing the handoff manifest: %w", err)
@@ -474,9 +483,6 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		return err
 	}
 	r.manifestBytes = n
-	if err := r.file.Sync(); err != nil {
-		return err
-	}
 	if _, err := r.file.Seek(0, 0); err != nil {
 		return err
 	}
@@ -560,11 +566,17 @@ func (r *handoffRun) commit() error {
 		}
 		r.bin = bin
 	}
-	if !d.requiredSavesReady(time.Now().Add(saveReplyWait)) || !d.mailUnchanged(r.mailID) {
+	var late error
+	if !d.requiredSavesReady(time.Now().Add(saveReplyWait)) {
+		late = d.saveRefusal()
+	} else if !d.mailUnchanged(r.mailID) {
+		late = errHandoffMail
+	}
+	if late != nil {
 		r.bin.close()
 		r.putBack()
 		d.handoffMu.Unlock()
-		return errHandoffSave
+		return late
 	}
 	d.closeClientsForHandoff(r.bin.accepts.Version, r.bin.path)
 
@@ -714,16 +726,15 @@ func forEachBounded(n, workers int, fn func(i int) error) error {
 	return first
 }
 
-var errHandoffSave = errors.New("the daemon could not confirm all saves. Check the log and retry the live upgrade")
+var (
+	errHandoffSave = errors.New("the daemon could not confirm all saves. Check the log and retry the live upgrade")
+	errHandoffMail = errors.New("mail for an agent arrived during the live upgrade. Run the upgrade again")
+)
 
 func (d *Daemon) requiredSavesReady(deadline time.Time) bool {
-	for !d.configMu.TryLock() {
-		if !time.Now().Before(deadline) {
-			return false
-		}
-		time.Sleep(5 * time.Millisecond)
+	if !lockBy(&d.configMu, deadline) {
+		return false
 	}
-	d.configMu.Unlock()
 	for _, sess := range d.manager.AllSessions() {
 		if sess.saveFailed.Load() && !sess.persistNow() {
 			return false

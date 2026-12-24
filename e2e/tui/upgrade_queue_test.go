@@ -50,9 +50,20 @@ func (s *stallStage) waitTaken(text, step string) {
 // moments around the typing of a message, and the agent must get each message
 // one time.
 func TestDaemonUpgradeKeepsQueuedMessages(t *testing.T) {
+	upgradeKeepsQueuedMessages(t)
+}
+
+// TestDaemonUpgradeKeepsQueuedMessagesOnASlowDisk is the same on a disk that
+// takes 1.5 seconds for each fsync, so a save takes 3 seconds.
+func TestDaemonUpgradeKeepsQueuedMessagesOnASlowDisk(t *testing.T) {
+	upgradeKeepsQueuedMessages(t, knob("fsync_ms=1500"))
+}
+
+func upgradeKeepsQueuedMessages(t *testing.T, env ...string) {
+	t.Helper()
 	requireReal(t, "live upgrade execs a new binary")
 	base := t.TempDir()
-	startHandoffDaemon(t, base)
+	startHandoffDaemon(t, base, env...)
 	second := copyTuios(t)
 	s := newStallStageAt(t, base, "queue-upgrade")
 	s.hook("UserPromptSubmit", "working")

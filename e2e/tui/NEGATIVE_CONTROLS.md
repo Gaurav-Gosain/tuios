@@ -10746,6 +10746,20 @@ Run on 2026-12-22 on Linux amd64.
 | The buffers are not restored | `d.restoreBuffers` cut from `adopt` | `TestDaemonUpgradeKeepsPasteBuffers`: "the new daemon lists" no buffer | **caught** |
 | A message sent just before the handoff is carried as waiting | `agentQueues.handoffState` does not look at `submitted` | `TestDaemonUpgradeKeepsQueuedMessages`: "the queue is empty" times out | **caught** |
 
+### A slow disk
+
+The knob `fsync_ms` holds each fsync of a save for that time. A save has two, one for the file and one for its folder.
+
+- `TestDaemonUpgradeKeepsQueuedMessagesOnASlowDisk`: `TestDaemonUpgradeKeepsQueuedMessages` with 1.5 s for each fsync.
+- `TestDaemonUpgradeWaitsForASlowDiskAndTakesKeys`: an upgrade starts while a save of 8 s runs. Keys typed during the wait reach the pane and the screen, and the new image has the saved change.
+- `TestKillServerOnASlowDiskLosesNothing`: the daemon stops while a save of 16 s runs and a newer one waits for it. `kill-server` says that it waits, and the next daemon has both changes.
+
+Run on 2026-12-24 on Linux amd64. The control is the code from before the change, with only the knob added.
+
+| Control | Test that fails | Verdict |
+| --- | --- | --- |
+| Saves keep their fsync during the upgrade and the stop | both upgrade tests: "the daemon could not confirm all saves"; `TestKillServerOnASlowDiskLosesNothing`: "the next daemon lost a change" | **caught** |
+
 ### An upgrade runs the binary it checked
 
 - `TestDaemonUpgradeRunsTheFileItChecked` (Linux): a folder `race/` holds a tuios copy at `race/next/tuios` and, at `race/alt/tuios`, a script anyone can write that appends to a marker outside `race/` and then runs another tuios copy. `test-handoff`'s test-only `swap_in_window` and `swap_after_check` swap `race/next` and `race/alt` inside the exec window and right after the preflight's check. Each case first checks the swap happened. "exec": the new image answers with the same pid, the probe pane keeps its process, `/proc/<pid>/comm` reads `tuios`, the marker does not exist, and the new daemon holds no O_PATH descriptor of the checked file (its read-only fallback descriptor of the same file is expected). "preflight": once the commit has settled, the marker does not exist, the daemon keeps its pid and image, and it holds neither file.

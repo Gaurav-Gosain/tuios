@@ -38,10 +38,14 @@ type deliveryStore struct {
 	loading    bool
 }
 
+func deliveriesPath() string {
+	return filepath.Join(getResurrectionDir(), "outbox", "received.json")
+}
+
 func (b *agentBus) loadDeliveries() {
 	s := &b.deliveries
 	s.mu.Lock()
-	s.path = filepath.Join(getResurrectionDir(), "outbox", "received.json")
+	s.path = deliveriesPath()
 	s.unreadable = true
 	s.mu.Unlock()
 	b.recoverDeliveries()

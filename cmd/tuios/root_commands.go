@@ -146,7 +146,7 @@ func newKillDaemonCommand() *cobra.Command {
 The command stops every session and detaches every client.
 
 The command returns only after the daemon saves the state of every session
-and removes its socket. You can start a new daemon as soon as it returns. It fails if the daemon has not finished within 10 seconds.`,
+and removes its socket. You can start a new daemon as soon as it returns. It fails if the daemon has not finished within 60 seconds.`,
 		Example: `  tuios kill-server`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runKillDaemon(killRestart)

@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"io"
 
+	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/ring"
 
@@ -1383,6 +1384,8 @@ type Session struct {
 	persistMu    sync.Mutex
 	savedVersion int
 	saveFailed   atomic.Bool
+	noSync       atomic.Bool
+	syncOwed     atomic.Bool
 	startDir     atomic.Pointer[string]
 
 	ptys                     map[string]*PTY
@@ -1902,7 +1905,7 @@ func (s *Session) persistTaken(onLocked func(bool)) (saved, locked bool) {
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
 	path, err := getResurrectionPath(s.Name())
-	locked = err == nil && lockSaved(path)
+	locked = err == nil && lockSavedFile(path, !s.noSync.Load())
 	onLocked(locked)
 	s.stateMu.RLock()
 	s.savedVersion = max(s.savedVersion, s.state.Version)
@@ -1931,12 +1934,33 @@ func (s *Session) persistNowLocked() bool {
 	return true
 }
 
+func (s *Session) syncDoneBy(deadline time.Time) bool {
+	return lockBy(&s.persistMu, deadline)
+}
+
+func (s *Session) syncState() {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	path, err := getResurrectionPath(s.Name())
+	if err == nil && !s.noSync.Load() {
+		s.syncOwed.Store(false)
+		err = atomicfile.Sync(path)
+	}
+	if err != nil {
+		LogError("Failed to save the session %q to the disk: %v", s.Name(), err)
+	}
+}
+
 func (s *Session) writeStateLocked(state *SessionState, durable bool) error {
 	state.SessionID = s.ID
-	err := saveSessionState(state, durable)
+	sync := durable && !s.noSync.Load()
+	err := saveSessionState(state, sync)
 	s.saveFailed.Store(err != nil)
 	if err != nil {
 		return err
+	}
+	if durable && !sync {
+		s.syncOwed.Store(true)
 	}
 	s.savedVersion = state.Version
 	return nil

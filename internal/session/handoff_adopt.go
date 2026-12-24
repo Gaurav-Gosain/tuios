@@ -202,6 +202,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	}
 	d.checkRestoredHolds()
 	d.loadStores(&m.Daemon)
+	d.syncInheritedSaves()
 	d.prevMu.Lock()
 	defer d.prevMu.Unlock()
 	d.serve()

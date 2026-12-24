@@ -14,10 +14,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-func lockSaved(path string) bool {
+func lockSaved(path string) bool { return lockSavedFile(path, true) }
+
+func lockSavedFile(path string, sync bool) bool {
 	if runtime.GOOS == "windows" {
 		return false
 	}
@@ -33,7 +36,7 @@ func lockSaved(path string) bool {
 		return os.Chmod(path, 0) == nil
 	}
 	defer func() { _ = f.Close() }()
-	return f.Chmod(0) == nil && f.Sync() == nil
+	return f.Chmod(0) == nil && (!sync || atomicfile.SyncFile(f) == nil)
 }
 
 var (
@@ -120,17 +123,17 @@ func holdSavedDir(dir string) (release func(), err error) {
 	}
 }
 
-func lockTakenAccess(path string, data []byte) bool {
+func lockTakenAccess(path string, data []byte, sync bool) bool {
 	if info, err := os.Stat(path); err == nil && info.Mode().Perm() == 0 {
 		return true
 	}
 	previous, doubt, err := readSaved(path, true)
 	if doubt || errors.Is(err, fs.ErrNotExist) {
-		return lockSaved(path)
+		return lockSavedFile(path, sync)
 	}
 	var current, old []*accessRecord
 	if err != nil || jsonx.Unmarshal(data, &current) != nil {
-		return lockSaved(path)
+		return lockSavedFile(path, sync)
 	}
 	if jsonx.Unmarshal(previous, &old) != nil {
 		return true
@@ -143,7 +146,7 @@ func lockTakenAccess(path string, data []byte) bool {
 	}
 	for _, r := range old {
 		if r != nil && r.State == AccessAllowed && !live[r.ID] {
-			return lockSaved(path)
+			return lockSavedFile(path, sync)
 		}
 	}
 	return true

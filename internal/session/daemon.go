@@ -1565,7 +1565,10 @@ func (d *Daemon) shutdown() error {
 		d.manager.Shutdown()
 		waitPaneGraces()
 		d.conversations.close()
-		if !d.waitSaves() {
+		if !d.waitSaves() && len(d.stopSyncing(sessions, time.Now().Add(slowDiskWait))) == 0 {
+			d.waitSaves()
+		}
+		if len(d.unsavedAtStop(sessions)) > 0 {
 			LogError("Some changes are not on disk. Check the daemon log before you restart.")
 		}
 		if d.listener != nil {
