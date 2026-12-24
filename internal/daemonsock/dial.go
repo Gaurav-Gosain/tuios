@@ -12,7 +12,7 @@ import (
 
 const Timeout = 5 * time.Second
 
-var ErrBusy = errors.New("tuios is busy and did not answer in 5 seconds. Try again.")
+var ErrBusy = errors.New("tuios is busy and did not answer in 5 seconds. Try again")
 
 // Absent reports errors that allow a caller to start a daemon.
 func Absent(err error) bool {

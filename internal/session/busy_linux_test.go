@@ -77,7 +77,7 @@ func TestFullQueueDoesNotStartAnotherDaemon(t *testing.T) {
 		StopInProcessDaemon()
 		t.Fatal("started another daemon")
 	}
-	if err.Error() != "tuios is busy and did not answer in 5 seconds. Try again." {
+	if err.Error() != "tuios is busy and did not answer in 5 seconds. Try again" {
 		t.Fatal(err)
 	}
 }
