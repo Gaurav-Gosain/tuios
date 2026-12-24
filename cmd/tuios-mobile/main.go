@@ -16,6 +16,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -102,7 +103,7 @@ func start() {
 
 	var cam *camera.Camera
 	hooks := phone.Hooks{
-		Pick: media.Pick, Dictate: media.Dictate,
+		Pick: media.Pick,
 		AskNotify: func() {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -192,6 +193,11 @@ func start() {
 	})
 	pages.asks = func(machine string) func(string) { return note.ask(machine) }
 	pages.hooks(&hooks)
+	if runtime.GOOS == "ios" {
+		hooks.PushStatus, hooks.AskWeb, hooks.OpenPage = nil, nil, nil
+	} else {
+		hooks.Dictate = media.Dictate
+	}
 	app = phone.New(b, hooks, set)
 	mygo.App.OnOpenURL(func(url string) {
 		log.Printf("open %s", strings.SplitN(url, "?", 2)[0])
@@ -201,8 +207,10 @@ func start() {
 	})
 	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
 	note.watch()
-	push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
-	go push.sync()
+	if runtime.GOOS != "ios" {
+		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
+		go push.sync()
+	}
 	mygo.App.OnDidResignActive(func() { b.SetAway(true) })
 	mygo.App.OnDidBecomeActive(func() { b.SetAway(false) })
 	mygo.Network.OnChanged(func(mygo.NetworkStatus) { go b.networkChanged() })
