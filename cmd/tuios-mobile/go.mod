@@ -5,7 +5,7 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.11
+	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.15-tuios.1
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.48.0
@@ -101,4 +101,4 @@ replace tuios.dev/vt v0.3.4-0.20261204161025-6bdbb16cdbef => ../../vt
 
 replace tuios.dev/trp => ../../trp
 
-tool github.com/Gaurav-Gosain/mygo/cmd/mygo
+tool github.com/Gaurav-Gosain/mygo/v2/cmd/mygo
