@@ -3758,6 +3758,7 @@ Say what the caller may do through tuios: the pane it runs in and the grants tha
 | `plugin_id` | string |  |  | The native plugin the caller belongs to, normally $TUIOS_PLUGIN_ID. Only with plugin_token, and only alone. It places this connection in that plugin for as long as it is open, held to the plugin's grants. A caller the kernel places in another plugin is refused. |
 | `plugin_token` | string |  |  | The plugin's $TUIOS_PLUGIN_TOKEN, which proves plugin_id. It is good for one plugin of one daemon start. |
 | `prove_pane` | string |  |  | Ask for proof that this daemon gave the token of the pane with this id, before the caller sends that token. The answer holds only proof. Nothing else about the caller changes. |
+| `proof_start` | string |  |  | With prove_pane: the first 16 or more characters of the proof that the caller expects. The daemon then answers with that proof when it belongs to a token of the pane, also one from before a daemon restart. It answers with no proof otherwise. Without it, the proof is that of the token the pane has now. |
 
 | Result field | Type | Description |
 |---|---|---|

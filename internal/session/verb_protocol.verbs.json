@@ -3302,6 +3302,10 @@
       {
         "name": "prove_pane",
         "description": "Ask for proof that this daemon gave the token of the pane with this id, before the caller sends that token. The answer holds only proof. Nothing else about the caller changes."
+      },
+      {
+        "name": "proof_start",
+        "description": "With prove_pane: the first 16 or more characters of the proof that the caller expects. The daemon then answers with that proof when it belongs to a token of the pane, also one from before a daemon restart. It answers with no proof otherwise. Without it, the proof is that of the token the pane has now."
       }
     ],
     "returns": [

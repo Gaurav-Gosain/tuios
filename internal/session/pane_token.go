@@ -5,11 +5,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 )
 
 const (
 	paneTokenBytes = 16
 	maxPaneProofs  = 8
+	proofStartLen  = 16
 )
 
 func newPaneTokenKey() []byte {
@@ -70,6 +72,25 @@ func (m *Manager) keepProofs(windowID string, proofs []string) {
 		m.paneProofs = make(map[string][]string)
 	}
 	m.paneProofs[windowID] = proofs[:min(len(proofs), maxPaneProofs)]
+}
+
+func (m *Manager) proofOf(windowID, start string) string {
+	proofs := m.savedProofs(windowID)
+	if len(proofs) == 0 {
+		return ""
+	}
+	if start == "" {
+		return proofs[0]
+	}
+	if len(start) < proofStartLen {
+		return ""
+	}
+	for _, proof := range proofs {
+		if strings.HasPrefix(proof, start) {
+			return proof
+		}
+	}
+	return ""
 }
 
 func (m *Manager) savedProofs(windowID string) []string {

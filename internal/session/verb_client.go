@@ -115,14 +115,15 @@ func presentPaneToken(c *VerbClient, kernelPlaces bool, getenv func(string) stri
 }
 
 func daemonKnowsToken(c *VerbClient, id, token string) bool {
-	raw, err := c.Call("pane-grants", map[string]any{"prove_pane": id})
+	want := paneTokenProof(token)
+	raw, err := c.Call("pane-grants", map[string]any{"prove_pane": id, "proof_start": want[:proofStartLen]})
 	if err != nil {
 		return false
 	}
 	var out struct {
 		Proof string `json:"proof"`
 	}
-	return jsonx.Unmarshal(raw, &out) == nil && hmac.Equal([]byte(out.Proof), []byte(paneTokenProof(token)))
+	return jsonx.Unmarshal(raw, &out) == nil && hmac.Equal([]byte(out.Proof), []byte(want))
 }
 
 func sameSocket(a, b string) bool {

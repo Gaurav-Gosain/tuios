@@ -1287,6 +1287,7 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 		PeerPID     *int   `json:"peer_pid"`
 		PeerStart   uint64 `json:"peer_start"`
 		ProvePane   string `json:"prove_pane"`
+		ProofStart  string `json:"proof_start"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -1294,7 +1295,9 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 	if p.ProvePane != "" {
 		out := map[string]any{"type": "pane_grants"}
 		if d.paneIsOpen(p.ProvePane) {
-			out["proof"] = paneTokenProof(d.manager.PaneToken(p.ProvePane))
+			if proof := d.manager.proofOf(p.ProvePane, p.ProofStart); proof != "" {
+				out["proof"] = proof
+			}
 		}
 		return out, nil
 	}

@@ -691,7 +691,7 @@
   },
   {
     "n": "pane-grants",
-    "p": "pane_id;pane_token;peer_pid:int;peer_start:int;plugin_id;plugin_token;prove_pane",
+    "p": "pane_id;pane_token;peer_pid:int;peer_start:int;plugin_id;plugin_token;prove_pane;proof_start",
     "r": "pane:bool;proof;restart_needed:bool;window;session;via{pid|token};grants:[]string@pane_grants;explicit:bool;mode@pane_modes;default_grants:[]string;lead_answers:[]string@lead_answers"
   },
   {

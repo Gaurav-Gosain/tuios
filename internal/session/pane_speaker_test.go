@@ -683,7 +683,7 @@ func TestATokenFromBeforeARestartProvesItsPane(t *testing.T) {
 		t.Fatal("ASSERTION: the saved state holds the token of a pane")
 	}
 	for restart := range 2 {
-		d, _ := startTestDaemon(t)
+		d, sp := startTestDaemon(t)
 		sess, err := d.restoreSession(state)
 		if err != nil {
 			t.Fatal(err)
@@ -695,6 +695,26 @@ func TestATokenFromBeforeARestartProvesItsPane(t *testing.T) {
 		if by := d.peerPane(cs); by.kind != callerPane || by.window != window {
 			t.Errorf("ASSERTION: after restart %d the old token gives %+v, want its pane", restart+1, by)
 		}
+		c, err := DialVerbClientAt(sp, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !daemonKnowsToken(c, window, token) {
+			t.Errorf("ASSERTION: after restart %d the daemon does not prove that it gave the old token", restart+1)
+		}
+		if daemonKnowsToken(c, window, strings.Repeat("0", len(token))) {
+			t.Error("ASSERTION: the daemon proves a token that it did not give")
+		}
+		for _, start := range []string{"", paneTokenProof(token)[:proofStartLen-1], strings.Repeat("0", proofStartLen)} {
+			raw, err := c.Call("pane-grants", map[string]any{"prove_pane": window, "proof_start": start})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(raw), paneTokenProof(token)) {
+				t.Errorf("ASSERTION: the daemon names an old token to a caller that shows %q of it", start)
+			}
+		}
+		_ = c.Close()
 		for _, w := range sess.GetState().Windows {
 			if w.PaneProofs != nil {
 				t.Error("ASSERTION: a client can read the hashes of the old tokens")

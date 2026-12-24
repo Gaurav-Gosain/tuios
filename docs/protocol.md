@@ -2681,7 +2681,8 @@ How a connection is placed in a pane, strongest first:
    matches it. On Linux and macOS the daemon also reads the id and the token from
    the environment of the process that connects. The token is the
    `restrict-connection` token: an HMAC of the window id under a key picked at
-   daemon start, so it names one pane and cannot be made for another.
+   daemon start, so it names one pane and cannot be made for another. The saved
+   session holds hashes of the last eight tokens of each pane, and no token.
 
 The daemon places a connection when it accepts it, and pins the process with
 its start time. A connection holds nothing, also not `read`, when its process
@@ -2692,10 +2693,11 @@ nothing too. A hook, a herdr plugin and a line of `exec` hold the default in no
 session.
 
 `TUIOS_PANE_ID` in the environment is a hint, because any process can set it.
-It places a process in no pane. A process that names an open pane and has no
-token of it holds nothing. When the token is of a closed pane or of another
-daemon, the variables say nothing, and the process counts as one outside every
-pane that is not the person.
+It places a process in no pane. `TUIOS_WINDOW_ID` is the same. A process that
+names an open pane and has no valid token of it holds nothing. A token from
+before a daemon restart stays valid when the restart brings the pane back. When
+the variables point to no open pane, they say nothing, and the process counts as
+one outside every pane.
 
 A connection speaks for one pane for as long as it is open. A token of
 another pane on it is `forbidden`.
@@ -2716,6 +2718,11 @@ Params:
 - `prove_pane`: ask for `proof` that this daemon gave the token of the pane
   with this id. It is the SHA-256, in hex, of `tuios-pane-proof`, a zero byte
   and the token. It is absent when no such pane is open.
+- `proof_start`: with `prove_pane`, the first 16 or more characters of the
+  proof that the caller expects. The daemon answers with that proof when it
+  belongs to a token of the pane, also one from before a daemon restart. Else
+  the answer has no proof. Without `proof_start`, the proof is that of the
+  token the pane has now.
 - `pane_id`, `pane_token`: the caller's `$TUIOS_PANE_ID` and
   `$TUIOS_PANE_TOKEN`. Used only where the kernel places the caller in no
   pane; a `pane_id` that disagrees with the kernel is `forbidden`, and so is a
