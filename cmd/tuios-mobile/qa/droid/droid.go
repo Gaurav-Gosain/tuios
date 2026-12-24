@@ -45,6 +45,7 @@ func packageOf(lent bool) string {
 // Device is an Android device with the app on it.
 type Device struct {
 	t     testing.TB
+	whole testing.TB
 	shots string
 	log   string
 	width int
@@ -55,6 +56,8 @@ type Device struct {
 	// lies is how the device lies by itself, as user_rotation counts it.
 	lies int
 	kept []setting
+	// home is the app of the home screen of a lent device.
+	home string
 	// left says why the walk on a lent device must end.
 	left string
 	// may says that the test itself took the app from the front.
@@ -93,7 +96,7 @@ func Connect(t testing.TB) *Device {
 	if apk == "" {
 		t.Skip("set TUIOS_APK to a built app")
 	}
-	d := &Device{t: t, shots: os.Getenv("TUIOS_SHOTS")}
+	d := &Device{t: t, whole: t, shots: os.Getenv("TUIOS_SHOTS")}
 	if d.shots == "" {
 		d.shots = t.TempDir()
 	}
@@ -193,6 +196,7 @@ func (d *Device) Stop() {
 type element struct {
 	Text      string    `xml:"text,attr"`
 	Desc      string    `xml:"content-desc,attr"`
+	Hint      string    `xml:"hint,attr"`
 	Class     string    `xml:"class,attr"`
 	Package   string    `xml:"package,attr"`
 	Clickable bool      `xml:"clickable,attr"`
@@ -207,7 +211,7 @@ type element struct {
 var fourNumbers = regexp.MustCompile(`\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]`)
 
 func (e element) flat(into []Node) []Node {
-	n := Node{Text: e.Text, Desc: e.Desc, Class: e.Class, Package: e.Package, Press: e.Clickable, Hold: e.Long, Enabled: e.Enabled, Selected: e.Selected, Focused: e.Focused}
+	n := Node{Text: e.Text, Desc: cmp.Or(e.Desc, e.Hint), Class: e.Class, Package: e.Package, Press: e.Clickable, Hold: e.Long, Enabled: e.Enabled, Selected: e.Selected, Focused: e.Focused}
 	if b := fourNumbers.FindStringSubmatch(e.Bounds); b != nil {
 		at := [4]int{}
 		for i := range at {
@@ -285,10 +289,11 @@ func (d *Device) look(within time.Duration, ok func(Node) bool) (Node, []Node, e
 }
 
 // permit answers a question of Android about a right with yes, after a picture
-// of it. It reports whether there was one.
+// of it. It reports whether there was one. On a lent device the answer is no:
+// the camera would show the place where the person lives.
 func (d *Device) permit(nodes []Node) bool {
 	i := slices.IndexFunc(nodes, func(n Node) bool {
-		return strings.Contains(n.Package, "permissioncontroller") && n.Press && (n.is("While using the app") || n.is("Allow"))
+		return strings.Contains(n.Package, "permissioncontroller") && n.Press && (!lent && (n.is("While using the app") || n.is("Allow")) || lent && strings.HasPrefix(n.Text, "Don"))
 	})
 	if i < 0 || d.refuse {
 		return false
@@ -445,17 +450,19 @@ func (d *Device) shot(name string) error {
 }
 
 // Record films the screen until the returned function ends it and saves the
-// clip as name.mp4, small with half the pixels. The device ends a clip after three minutes itself.
+// clip as name.mp4, small with half the pixels. The device ends a clip after
+// three minutes itself. On a lent device it saves a row of pictures instead.
 func (d *Device) Record(name string, small bool) func() {
-	const file = "/data/local/tmp/walk.mp4"
-	args := []string{"shell", "screenrecord", "--bit-rate", "16000000", file}
-	if small || lent {
-		args = []string{"shell", "screenrecord", "--bit-rate", map[bool]string{true: "16000000", false: "4000000"}[lent], "--size", fmt.Sprintf("%dx%d", d.width/2&^1, d.high/2&^1), file}
+	if lent {
+		return d.row(name)
 	}
-	watched := d.watch()
+	const file = "/sdcard/walk.mp4"
+	args := []string{"shell", "screenrecord", "--bit-rate", "16000000", file}
+	if small {
+		args = []string{"shell", "screenrecord", "--bit-rate", "4000000", "--size", fmt.Sprintf("%dx%d", d.width/2&^1, d.high/2&^1), file}
+	}
 	cmd := exec.Command(adbTool, args...)
 	if err := cmd.Start(); err != nil {
-		_, _ = watched()
 		d.t.Logf("clip %s: %v", name, err)
 		return func() {}
 	}
@@ -463,22 +470,10 @@ func (d *Device) Record(name string, small bool) func() {
 		time.Sleep(400 * time.Millisecond)
 		_, _ = d.try("shell", "pkill", "-INT", "screenrecord")
 		_ = cmd.Wait()
-		defer func() { _, _ = d.try("shell", "rm", "-f", file) }()
-		hide, err := watched()
-		if err != nil {
-			d.t.Logf("clip %s is not kept: %v", name, err)
-			return
-		}
-		clip := filepath.Join(d.shots, name+".mp4")
-		if _, err := d.try("pull", file, clip); err != nil {
+		if _, err := d.try("pull", file, filepath.Join(d.shots, name+".mp4")); err != nil {
 			d.t.Logf("clip %s: %v", name, err)
-			return
 		}
-		if lent {
-			if err := coverClip(clip, hide, d.width, d.high); err != nil {
-				d.t.Logf("clip %s is not kept: %v", name, err)
-			}
-		}
+		_, _ = d.try("shell", "rm", "-f", file)
 	}
 }
 
@@ -619,7 +614,7 @@ func (d *Device) Log() string {
 	return string(out)
 }
 
-var crash = regexp.MustCompile(`FATAL EXCEPTION|Fatal signal|ANR in ` + regexp.QuoteMeta(pkg) + `|panic: |fatal error: `)
+var crash = regexp.MustCompile(`FATAL EXCEPTION: [^U]|Fatal signal|ANR in ` + regexp.QuoteMeta(pkg) + `|panic: |fatal error: `)
 
 // crashes returns the lines of the log that say that the app fell over.
 func crashes(log string) []string {

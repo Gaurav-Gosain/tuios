@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"encoding/base64"
 	"encoding/binary"
@@ -17,6 +18,7 @@ import (
 	"math"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -32,7 +34,7 @@ var fileKinds = []string{
 func kinds(m *machine, dir string) {
 	m.t.Helper()
 	repo := func(name string) string {
-		data, err := os.ReadFile("../../../../" + name)
+		data, err := os.ReadFile(filepath.Join(cmp.Or(os.Getenv("TUIOS_REPO"), "../../../.."), name))
 		if err != nil {
 			m.t.Fatal(err)
 		}

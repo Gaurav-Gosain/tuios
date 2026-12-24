@@ -21,7 +21,7 @@ func TestReadsTheScreen(t *testing.T) {
 }
 
 func TestFindsCrashes(t *testing.T) {
-	log := "I MyGo: ready\nE AndroidRuntime: FATAL EXCEPTION: main\nE ActivityManager: ANR in dev.tuios.mobile\nE ActivityManager: ANR in com.other\n"
+	log := "I MyGo: ready\nE AndroidRuntime: FATAL EXCEPTION: main\nE ActivityManager: ANR in dev.tuios.mobile\nE ActivityManager: ANR in com.other\nE AndroidRuntime: FATAL EXCEPTION: UiAutomation\n"
 	if got := crashes(log); len(got) != 2 {
 		t.Fatalf("found %q", got)
 	}

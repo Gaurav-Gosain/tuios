@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -27,14 +28,16 @@ func TestSeesOtherApps(t *testing.T) {
 		fails   bool
 	}{
 		"alone":        {windowOfBar + windowOfApp, 0, false},
-		"beside":       {windowOfBar + windowOfApp + windowOfApp2, 1, false},
+		"beside":       {windowOfBar + windowOfApp2 + windowOfApp, 1, false},
+		"home behind":  {windowOfBar + windowOfApp + windowOfApp2, 0, false},
+		"other behind": {windowOfBar + windowOfApp + strings.ReplaceAll(windowOfApp2, "com.other", "com.third"), 1, false},
 		"notices":      {windowOfShade + windowOfApp, 1, false},
 		"other app":    {windowOfBar + windowOfApp2, 1, false},
 		"home screen":  {windowOfBar, 0, true},
 		"nothing said": {"", 0, true},
 		"no owner":     {"  Window #0 Window{1a u0 X}:\n", 0, true},
 	} {
-		others, err := strangers(c.windows)
+		others, err := strangers(c.windows, "com.other")
 		if len(others) != c.others || (err != nil) != c.fails {
 			t.Errorf("%s: %q, %v", name, others, err)
 		}
@@ -153,5 +156,13 @@ func TestPlansOnlyKnownSteps(t *testing.T) {
 	}
 	if len(plan(false, true)) != len(steps) {
 		t.Error("the full walk leaves out a step")
+	}
+}
+
+func TestLaysTheScreenOnItsSide(t *testing.T) {
+	for _, c := range [][4]int{{1, 2400, 3392, 1}, {3, 2400, 3392, 3}, {0, 2400, 3392, 1}, {0, 1920, 1280, 0}, {1, 1920, 1280, 2}} {
+		if got := onItsSide(c[0], c[1], c[2]); got != c[3] {
+			t.Errorf("turn %d of %dx%d: %d", c[0], c[1], c[2], got)
+		}
 	}
 }

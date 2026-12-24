@@ -20,7 +20,6 @@ type step struct {
 
 type walk struct {
 	*Device
-	whole testing.TB
 	m     *machine
 	saw   map[string]bool
 	code  string
@@ -91,7 +90,7 @@ func TestWalk(t *testing.T) {
 	d := Connect(t)
 	device := cmp.Or(os.Getenv("TUIOS_DEVICE"), "device")
 	full := os.Getenv("TUIOS_WALK") == "full"
-	w := &walk{Device: d, whole: t, saw: map[string]bool{}}
+	w := &walk{Device: d, saw: map[string]bool{}}
 	report := []string{"## " + device + " " + cmp.Or(os.Getenv("TUIOS_WALK"), "quick"), "", "| Step | Result | Time |", "|---|---|---|"}
 	for i, s := range plan(lent, full) {
 		name, began := fmt.Sprintf("%02d-%s", i+1, s.name), time.Now()
@@ -141,14 +140,33 @@ func (w *walk) start() {
 	if w.KeyboardShows() {
 		w.t.Error("the keyboard shows on the first page")
 	}
+	if !lent {
+		w.dumps()
+	}
+}
+
+// dumps saves what Android says about the windows and layers while the app
+// rests. It names other apps, so a lent device never does this.
+func (w *walk) dumps() {
+	w.t.Helper()
+	time.Sleep(10 * time.Second)
+	for name, args := range map[string][]string{"activities": {"activity", "activities"}, "windows": {"window", "windows"}, "layers": {"SurfaceFlinger"}} {
+		out, err := w.try(append([]string{"shell", "dumpsys"}, args...)...)
+		if err == nil {
+			err = os.WriteFile(filepath.Join(w.shots, "android-"+name+".txt"), []byte(out), 0o644)
+		}
+		if err != nil {
+			w.t.Logf("%s: %v", name, err)
+		}
+	}
 }
 
 // emulatorHost is the address of the computer that runs the emulator, seen
 // from the emulator.
 const emulatorHost = "10.0.2.2"
 
-// camera says no and then yes when Android asks for the camera. The page must
-// help after both.
+// camera says no when Android asks for the camera, and then allows it in the
+// settings of the device. The page must help after both.
 func (w *walk) camera() {
 	w.refuse = true
 	w.Tap("Scan the code")
@@ -160,8 +178,8 @@ func (w *walk) camera() {
 	w.See("Paste", 5*time.Second)
 	w.page("camera-refused", false)
 
-	w.shell("pm", "clear-permission-flags", pkg, "android.permission.CAMERA", "user-set", "user-fixed")
 	w.Stop()
+	w.shell("pm", "grant", pkg, "android.permission.CAMERA")
 	w.Open()
 	w.Tap("Scan the code")
 	w.Find("the camera", 25*time.Second, func(n Node) bool { return n.is("Aim here") })
@@ -302,7 +320,12 @@ func (w *walk) pane() {
 	w.TapAt(x, y)
 	time.Sleep(1500 * time.Millisecond)
 	if !w.KeyboardShows() {
-		w.t.Error("a tap on the terminal does not bring the keyboard")
+		w.t.Error("the first tap on a terminal that is not active does not bring the keyboard")
+		w.TapAt(x, y)
+		time.Sleep(1500 * time.Millisecond)
+		if !w.KeyboardShows() {
+			w.t.Error("a second tap on the terminal does not bring the keyboard")
+		}
 	}
 	if kind, ok := w.EditorKind(); !ok {
 		w.t.Error("Android does not say what the keyboard got from the terminal")

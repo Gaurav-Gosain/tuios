@@ -2,7 +2,8 @@
 # device.sh FOLDER SERIAL quick|full|undo: runs the walk on a real device that a
 # person lends. lent.go says what the walk may do there. FOLDER holds tuios.apk
 # with the package dev.tuios.mobile.qa, and tuios, devhost and walk for this
-# computer. Pictures, clips and the report go to FOLDER/shots.
+# computer, and repo with the files of the repository that the walk shows.
+# Pictures and the report go to FOLDER/shots.
 #
 # "undo" puts a device back that was unplugged in the middle of a walk.
 set -uo pipefail
@@ -40,8 +41,7 @@ esac
 shots=$folder/shots/$(date +%m%d-%H%M%S)-$part
 mkdir -p "$shots"
 export ANDROID_SERIAL=$serial TUIOS_ADB=$adb TUIOS_LENT=1 TUIOS_LENT_UNDO=$undo TUIOS_WALK=$part TUIOS_DEVICE=tablet TUIOS_SHOTS=$shots
-export TUIOS_APK=$folder/tuios.apk TUIOS_BIN=$folder/tuios TUIOS_DEVHOST=$folder/devhost
-export PATH="$PATH:/opt/homebrew/bin"
+export TUIOS_APK=$folder/tuios.apk TUIOS_BIN=$folder/tuios TUIOS_DEVHOST=$folder/devhost TUIOS_REPO=$folder/repo
 trap : INT TERM HUP
 "$folder/walk" -test.v -test.run '^TestWalk$' -test.timeout 45m >"$shots/walk.log" 2>&1 &
 walk=$!

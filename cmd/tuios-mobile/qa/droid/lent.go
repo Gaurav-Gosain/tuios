@@ -12,7 +12,6 @@ import (
 	"image/png"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
@@ -86,7 +85,6 @@ func (d *Device) borrow(apk string) []string {
 	}
 	d.t.Cleanup(func() {
 		_, _ = d.try("uninstall", lentPackage)
-		_, _ = d.try("shell", "rm", "-f", "/data/local/tmp/walk.mp4")
 		for _, s := range d.kept {
 			if _, err := d.try(s.undo()...); err != nil {
 				d.t.Errorf("the setting %s is not back at %s: %v", s.name, s.value, err)
@@ -97,7 +95,14 @@ func (d *Device) borrow(apk string) []string {
 	})
 	d.adb("install", apk)
 	d.shell("settings", "put", "global", "heads_up_notifications_enabled", "0")
-	d.lies = d.turned()
+	turn, _ := strconv.Atoi(d.kept[2].value)
+	lies := twoNumbers.FindStringSubmatch(d.shell("wm", "size"))
+	if lies == nil {
+		d.t.Fatal("the device does not say its size")
+	}
+	width, _ := strconv.Atoi(lies[1])
+	high, _ := strconv.Atoi(lies[2])
+	d.lies = onItsSide(turn, width, high)
 	d.Turn(0)
 	found := regexp.MustCompile(`(?:userId|appId)=(\d+)`).FindStringSubmatch(d.shell("dumpsys", "package", lentPackage))
 	if found == nil {
@@ -147,7 +152,7 @@ func (d *Device) reach(port string) string {
 		return emulatorHost
 	}
 	d.adb("reverse", "tcp:"+port, "tcp:"+port)
-	d.t.Cleanup(func() { _, _ = d.try("reverse", "--remove", "tcp:"+port) })
+	d.whole.Cleanup(func() { _, _ = d.try("reverse", "--remove", "tcp:"+port) })
 	return "127.0.0.1"
 }
 
@@ -159,9 +164,10 @@ var (
 	inFront     = regexp.MustCompile(`mCurrentFocus=(.*)`)
 )
 
-// strangers reads the windows that show and returns those that a picture must
-// not have.
-func strangers(windows string) ([]string, error) {
+// strangers reads the windows that show, from front to back, and returns those
+// that a picture must not have. home is the app of the home screen: it may be
+// behind the app, which covers it.
+func strangers(windows, home string) ([]string, error) {
 	starts := windowStart.FindAllStringIndex(windows, -1)
 	var out []string
 	mine := false
@@ -177,7 +183,7 @@ func strangers(windows string) ([]string, error) {
 		}
 		if ours(owner[1]) {
 			mine = true
-		} else if appWindow.MatchString(kind[1]) {
+		} else if appWindow.MatchString(kind[1]) && (!mine || owner[1] != home) {
 			out = append(out, kind[1])
 		}
 	}
@@ -216,7 +222,7 @@ func (d *Device) stranger() error {
 	if err != nil {
 		return err
 	}
-	others, err := strangers(out)
+	others, err := strangers(out, d.home)
 	if err != nil {
 		return err
 	}
@@ -226,26 +232,13 @@ func (d *Device) stranger() error {
 	return nil
 }
 
-// turned returns how the device is turned now, and one quarter more when it
-// stands: the walk goes over a tablet that lies on its side.
-func (d *Device) turned() int {
-	d.t.Helper()
-	now := 0
-	if m := regexp.MustCompile(`mCurrentRotation=(?:ROTATION_)?(\d+)`).FindStringSubmatch(d.shell("dumpsys window displays | grep mCurrentRotation || true")); m != nil {
-		if now, _ = strconv.Atoi(m[1]); now > 3 {
-			now /= 90
-		}
+// onItsSide returns the turn that lays a screen of width by high on its side:
+// the one that the device had, or one quarter more.
+func onItsSide(turn, width, high int) int {
+	if (width > high) == (turn%2 == 0) {
+		return turn
 	}
-	size := twoNumbers.FindStringSubmatch(d.shell("wm", "size"))
-	if size == nil {
-		d.t.Fatal("the device does not say its size")
-	}
-	width, _ := strconv.Atoi(size[1])
-	high, _ := strconv.Atoi(size[2])
-	if (width > high) != (now%2 == 0) {
-		now = (now + 1) % 4
-	}
-	return now
+	return (turn + 1) % 4
 }
 
 // mine ends the walk when a touch or a key would not go to the app.
@@ -289,6 +282,7 @@ func (d *Device) free() bool {
 		return false
 	}
 	owner, _, _ := strings.Cut(lines[len(lines)-1], "/")
+	d.home = owner
 	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		out, err := d.try("shell", "dumpsys window | grep mCurrentFocus")
 		if err == nil && owner != "" && strings.Contains(out, " "+owner+"/") {
@@ -421,21 +415,50 @@ func (d *Device) watch() func() ([]Rect, error) {
 	}
 }
 
-// coverClip makes the places black in the clip. It removes a clip that it
-// cannot cover.
-func coverClip(clip string, hide []Rect, width, high int) error {
-	var boxes []string
-	for _, r := range hide {
-		boxes = append(boxes, fmt.Sprintf("drawbox=iw*%d/%d-2:ih*%d/%d-2:iw*%d/%d+4:ih*%d/%d+4:black:fill", r.X1, width, r.Y1, high, r.X2-r.X1, width, r.Y2-r.Y1, high))
+// row takes pictures one after the other until the returned function ends it.
+// It keeps them, with the milliseconds since the start in their names, only
+// when nothing else came on the screen in that time.
+func (d *Device) row(name string) func() {
+	type picture struct {
+		at  time.Duration
+		png []byte
 	}
-	covered := strings.TrimSuffix(clip, ".mp4") + "-covered.mp4"
-	out, err := exec.Command("ffmpeg", "-v", "error", "-y", "-i", clip, "-vf", strings.Join(boxes, ","), "-fps_mode", "passthrough", "-crf", "18", covered).CombinedOutput()
-	_ = os.Remove(clip)
-	if err != nil {
-		_ = os.Remove(covered)
-		return fmt.Errorf("ffmpeg: %w: %s", err, out)
+	var all []picture
+	watched, began := d.watch(), time.Now()
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			at := time.Since(began)
+			out, err := d.try("exec-out", "screencap", "-p")
+			if i := strings.Index(out, "\x89PNG"); err == nil && i >= 0 {
+				all = append(all, picture{at, []byte(out[i:])})
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		<-done
+		hide, err := watched()
+		if err != nil {
+			d.t.Logf("the pictures of %s are not kept: %v", name, err)
+			return
+		}
+		for _, p := range all {
+			covered, err := cover(p.png, hide)
+			if err == nil {
+				err = os.WriteFile(filepath.Join(d.shots, fmt.Sprintf("%s-%05d.png", name, p.at.Milliseconds())), covered, 0o644)
+			}
+			if err != nil {
+				d.t.Logf("picture of %s: %v", name, err)
+			}
+		}
 	}
-	return os.Rename(covered, clip)
 }
 
 // again starts the app from new after a step that failed. The failure of a
