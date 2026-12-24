@@ -1,9 +1,8 @@
-//go:build mygo0
-
 package main
 
 import (
 	"fmt"
+	"image/png"
 	"io"
 	"os"
 	"os/exec"
@@ -71,7 +70,7 @@ func (r *fitRig) is(what, size string) {
 	r.want(what+", want "+size, func(s string) bool { return s == size })
 }
 
-func (r *fitRig) show(w, h int) {
+func (r *fitRig) show(w, h float32) {
 	r.t.Helper()
 	b, err := newBackend(r.dir, func() {})
 	if err != nil {
@@ -92,14 +91,16 @@ func (r *fitRig) show(w, h int) {
 }
 
 func (r *fitRig) enter() {
+	r.app.SetTab(phone.TabTerminal)
+	r.frames(100 * time.Millisecond)
 	r.app.Open(phone.Route{Machine: "devbox", Session: "qa", Window: r.window, Title: "sizes"}, false)
 	r.frames(100 * time.Millisecond)
 }
 
 func (r *fitRig) touch() {
-	r.tab.tt.FingerDown(500, 200)
+	press(r.tab.tt, ui.TouchBegan, 500, 200)
 	r.tab.tt.Frame()
-	r.tab.tt.FingerUp(500, 200)
+	press(r.tab.tt, ui.TouchEnded, 500, 200)
 	r.tab.tt.Frame()
 }
 
@@ -135,8 +136,19 @@ func TestTabletFitsThePane(t *testing.T) {
 	home := r.size()
 	r.show(1280, 800)
 	r.enter()
-	full := r.want("the pane opens", func(s string) bool { return s != home })
+	halves := r.want("the pane opens", func(s string) bool { return s != home })
+	before := len(r.sizes())
+	r.tab.enlarge()
+	full := r.want("the pane grows", func(s string) bool { return s != halves })
+	if n := len(r.sizes()) - before; n != 1 {
+		t.Fatalf("the pane grew in %d sizes: %q", n, r.sizes())
+	}
 	rows, cols := rowsOf(full)
+	if dir := os.Getenv("LIVE_FRAMES"); dir != "" {
+		out, _ := os.Create(filepath.Join(dir, "fit.png"))
+		_ = png.Encode(out, r.tab.tt.Image())
+		_ = out.Close()
+	}
 	if cols < 80 || rows < 30 {
 		t.Fatalf("the room of the tablet is %d by %d", cols, rows)
 	}
@@ -154,14 +166,16 @@ func TestTabletFitsThePane(t *testing.T) {
 	if n := len(r.sizes()) - steps; n != 2 {
 		t.Fatalf("the keyboard opened and closed in %d sizes: %q", n, r.sizes())
 	}
-	r.tab.tt.SetSize(800, 1280)
+	r.tab.tt.Resize(800, 1280)
 	turned := r.want("the tablet turns", func(s string) bool { return s != full })
 	if high, wide := rowsOf(turned); high <= rows || wide >= cols {
 		t.Fatalf("the turn took the pane from %s to %s", full, turned)
 	}
-	r.tab.tt.SetSize(1280, 800)
+	r.tab.tt.Resize(1280, 800)
 	r.is("the tablet turns back", full)
-	r.app.Back()
+	r.tab.tt.Back()
+	r.is("Back shows all panes again", halves)
+	r.app.SetTab(phone.TabMore)
 	r.is("the person leaves", home)
 }
 

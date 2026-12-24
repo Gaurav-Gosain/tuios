@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package main
 
 import (
@@ -18,6 +16,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi/kitty"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 )
 
 var (
@@ -154,32 +154,38 @@ func (l *live) typed(window, text string) {
 	}
 }
 
-func (l *live) openPane(name string) {
+func (l *live) show(id, name string) {
 	l.t.Helper()
-	l.newPane(name, 0)
-	l.newPane("other", 0)
-	l.until("the session is listed", func() bool { return l.tt.HasText(liveSession) })
-	for _, s := range []string{liveSession, name} {
-		l.until(s+" is on the screen", func() bool { return l.tt.HasText(s) })
-		if err := l.tt.Click(s); err != nil {
-			l.t.Fatal(err)
-		}
+	l.app.Open(phone.Route{Machine: l.machine, Session: liveSession, Window: id, Title: name}, false)
+	l.until(name+" is on the screen", func() bool { _, ok := l.tt.AccessNamed("Terminal " + name); return ok })
+	l.rest()
+}
+
+func (l *live) openPane(name string) (id, other string) {
+	l.t.Helper()
+	id, other = l.newPane(name, 0), l.newPane("other", 0)
+	l.show(id, name)
+	l.enlarge()
+	return id, other
+}
+
+func (l *live) enlarge() {
+	l.t.Helper()
+	if _, ok := l.tt.AccessNamed("Enlarge pane"); !ok {
+		return
+	}
+	if err := l.tt.Click("Enlarge pane"); err != nil {
+		l.t.Fatal(err)
 	}
 	l.rest()
 }
 
-func (l *live) reopenPane(name string) {
+func (l *live) reopenPane(id, other, name string) {
 	l.t.Helper()
-	if err := l.tt.Click("other"); err != nil {
-		l.t.Fatal(err)
-	}
+	l.show(other, "other")
 	l.until("the pane is off the screen", func() bool { return l.picture().pixels == 0 })
 	l.rest()
-	l.until(name+" is on the screen", func() bool { return l.tt.HasText(name) })
-	if err := l.tt.Click(name); err != nil {
-		l.t.Fatal(err)
-	}
-	l.rest()
+	l.show(id, name)
 }
 
 // TestLiveImages shows one picture in a pane by each way a program can send
@@ -225,7 +231,7 @@ func TestLiveImages(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			l := startLive(t, 820, 1180)
-			l.openPane("art")
+			id, other := l.openPane("art")
 			p := filepath.Join(l.base, "out.bin")
 			if err := os.WriteFile(p, []byte("\x1b[H\x1b[2J"+c.out(l.base)), 0o600); err != nil {
 				t.Fatal(err)
@@ -235,7 +241,7 @@ func TestLiveImages(t *testing.T) {
 			l.rest()
 			l.shot("live")
 			t.Logf("RESULT %-18s live %v %+v", c.name, live, l.picture())
-			l.reopenPane("art")
+			l.reopenPane(id, other, "art")
 			again := l.within(3*time.Second, func() bool { return l.picture().whole() })
 			l.shot("again")
 			t.Logf("RESULT %-18s after opening again %v %+v", c.name, again, l.picture())

@@ -50,6 +50,7 @@ type live struct {
 	near    *dc.Remote
 	silent  atomic.Bool
 	heard   atomic.Pointer[func()]
+	copied  string
 	traffic traffic
 }
 
@@ -77,7 +78,7 @@ func (f *traffic) take() (packets, bytes, wakes int) {
 	return packets, bytes, wakes
 }
 
-func startLive(t *testing.T, w, h float32) *live {
+func startLive(t *testing.T, w, h float32, allow ...string) *live {
 	t.Helper()
 	bin := os.Getenv("TUIOS_BIN")
 	if bin == "" {
@@ -113,11 +114,15 @@ func startLive(t *testing.T, w, h float32) *live {
 		l.cli("kill-server")
 		_ = os.RemoveAll(base)
 	})
-	config := filepath.Join(base, "xdg_config_home", "tuios")
-	if err := os.MkdirAll(config, 0o700); err != nil {
+	config := "[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 60\n"
+	if len(allow) > 0 {
+		config += "[hosts.phone]\npair = \"" + rigPair + "\"\nallow = [\"" + strings.Join(allow, "\", \"") + "\"]\n"
+	}
+	dir := filepath.Join(base, "xdg_config_home", "tuios")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(config, "config.toml"), []byte("[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 60\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	l.must("new", liveSession, "--detach")
@@ -138,7 +143,11 @@ func startLive(t *testing.T, w, h float32) *live {
 	if err := os.MkdirAll(ssh, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(ssh, "authorized_keys"), []byte(b.pub+"\n"), 0o600); err != nil {
+	line := b.pub
+	if len(allow) > 0 {
+		line = `command="tuios stdio-proxy --as phone --pair ` + rigPair + `",restrict ` + line
+	}
+	if err := os.WriteFile(filepath.Join(ssh, "authorized_keys"), []byte(line+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	server := exec.Command(bin, "server", "--listen", "127.0.0.1:0")
@@ -169,7 +178,7 @@ func startLive(t *testing.T, w, h float32) *live {
 			c.stop()
 		}
 	})
-	l.app = phone.New(b, phone.Hooks{}, phone.Settings{})
+	l.app = phone.New(b, phone.Hooks{Copy: func(s string) { l.copied = s }}, phone.Settings{})
 	l.tt = ui.NewTesterWith(l.app.View, w, h, ui.TesterOptions{Dark: true})
 	l.until("the machine connects", func() bool {
 		ms := b.Snapshot().Machines

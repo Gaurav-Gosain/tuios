@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package main
 
 import (
@@ -41,7 +39,7 @@ func differs(a, b *image.RGBA) (n int, at image.Rectangle) {
 // and a cursor shape in a pane. The pane looks the same after it opens again.
 func TestLiveTextStaysAsItWas(t *testing.T) {
 	l := startLive(t, 820, 1180)
-	l.openPane("art")
+	id, other := l.openPane("art")
 	p := filepath.Join(l.base, "out.bin")
 	if err := os.WriteFile(p, []byte(liveText), 0o600); err != nil {
 		t.Fatal(err)
@@ -66,7 +64,7 @@ func TestLiveTextStaysAsItWas(t *testing.T) {
 	l.rest()
 	l.shot("text-live")
 	before := l.termPixels()
-	l.reopenPane("art")
+	l.reopenPane(id, other, "art")
 	l.within(4*time.Second, orange)
 	l.rest()
 	l.shot("text-again")

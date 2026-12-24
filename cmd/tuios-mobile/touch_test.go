@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package main
 
 import (
@@ -39,12 +37,15 @@ func (r *touchRig) open(window, want string) *tablet {
 	if !waitFor(20*time.Second, func() bool { m := b.Snapshot().Machines; return len(m) == 1 && m[0].Up() }) {
 		r.t.Fatalf("the app does not connect: %+v", b.Snapshot().Machines)
 	}
-	app.Open(phone.Route{Machine: "devbox", Session: "qa", Window: window, Title: "pane"}, false)
 	tab := &tablet{t: r.t, b: b, tt: ui.NewTesterWith(app.View, 1280, 800, ui.TesterOptions{Dark: true})}
-	tab.tt.Frame()
+	app.SetTab(phone.TabTerminal)
+	app.Open(phone.Route{Machine: "devbox", Session: "qa", Window: window, Title: "pane"}, false)
+	tab.enlarge()
 	b.mu.Lock()
 	for p := range b.panes {
-		tab.pane = p
+		if p.window == window {
+			tab.pane = p
+		}
 	}
 	b.mu.Unlock()
 	if tab.pane == nil {
@@ -63,6 +64,22 @@ func (tab *tablet) until(ok func() bool) bool {
 	})
 }
 
+func (tab *tablet) enlarge() {
+	tab.t.Helper()
+	tab.tt.Frame()
+	if _, ok := tab.tt.AccessNamed("Show all panes"); ok {
+		return
+	}
+	if !tab.until(func() bool { _, ok := tab.tt.AccessNamed("Enlarge pane"); return ok }) {
+		tab.t.Fatalf("the pane has no room to grow: %q", tab.tt.Texts())
+	}
+	if err := tab.tt.Click("Enlarge pane"); err != nil {
+		tab.t.Fatal(err)
+	}
+	tab.tt.Advance(time.Second)
+	tab.tt.Frame()
+}
+
 func (tab *tablet) text() string {
 	var b strings.Builder
 	for _, l := range tab.pane.Term().Frame().Lines {
@@ -74,6 +91,19 @@ func (tab *tablet) text() string {
 	return b.String()
 }
 
+func press(tt *ui.Tester, phase ui.TouchPhase, x, y float32) {
+	at := ui.Point{X: x, Y: y}
+	tt.Touch(1, phase, at)
+	switch phase {
+	case ui.TouchBegan:
+		tt.FingerDown(at)
+	case ui.TouchMoved:
+		tt.FingerMove(at)
+	default:
+		tt.FingerUp(at)
+	}
+}
+
 func (tab *tablet) drag(dy float32) {
 	const steps = 30
 	x, y := float32(500), float32(400)-dy/2
@@ -81,21 +111,21 @@ func (tab *tablet) drag(dy float32) {
 		tab.tt.Advance(16 * time.Millisecond)
 		time.Sleep(16 * time.Millisecond)
 	}
-	tab.tt.FingerDown(x, y)
+	press(tab.tt, ui.TouchBegan, x, y)
 	for i := 1; i <= steps; i++ {
 		step()
-		tab.tt.FingerMove(x, y+dy*float32(i)/steps)
+		press(tab.tt, ui.TouchMoved, x, y+dy*float32(i)/steps)
 		tab.tt.Frame()
 	}
 	for range steps {
 		step()
 		tab.tt.Frame()
 	}
-	tab.tt.FingerUp(x, y+dy)
+	press(tab.tt, ui.TouchEnded, x, y+dy)
 	tab.tt.Frame()
 }
 
-const rowOnTablet = 18 * 1.45
+const rowOnTablet = 18
 
 var lineNumber = regexp.MustCompile(`line (\d{4})`)
 

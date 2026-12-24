@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package main
 
 import (
@@ -8,8 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 )
@@ -38,13 +39,13 @@ func (l *live) middle(c color.RGBA) (x, y float32) {
 func (l *live) touch(c color.RGBA, long bool) {
 	l.t.Helper()
 	x, y := l.middle(c)
-	l.tt.FingerDown(x, y)
+	press(l.tt, ui.TouchBegan, x, y)
 	l.tt.Frame()
 	if long {
 		l.tt.Advance(700 * time.Millisecond)
 		l.tt.Frame()
 	}
-	l.tt.FingerUp(x, y)
+	press(l.tt, ui.TouchEnded, x, y)
 	l.tt.Frame()
 	l.rest()
 }
@@ -72,8 +73,6 @@ func TestLivePicturesLinksAndSelection(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			const url = "https://example.com/docs"
 			l := startLive(t, togetherWide, 1180, allow...)
-			copied := ""
-			l.app.Hooks.Copy = func(s string) { copied = s }
 			link, word := color.RGBA{1, 90, 160, 255}, color.RGBA{120, 60, 1, 255}
 			file, out := filepath.Join(l.base, "picture.png"), filepath.Join(l.base, "out.bin")
 			if err := os.WriteFile(file, livePNG(t), 0o600); err != nil {
@@ -85,15 +84,9 @@ func TestLivePicturesLinksAndSelection(t *testing.T) {
 			if err := os.WriteFile(out, []byte(text), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			l.must("new-window", "-s", liveSession, "--no-focus", "art", "--", "sh", "-c", "cat "+out+"; exec sleep 600")
-			l.until("the session is listed", func() bool { return l.tt.HasText(liveSession) })
-			for _, s := range []string{liveSession, "art"} {
-				l.until(s+" is on the screen", func() bool { return l.tt.HasText(s) })
-				if err := l.tt.Click(s); err != nil {
-					t.Fatal(err)
-				}
-				l.rest()
-			}
+			id := strings.TrimSpace(l.must("new-window", "-s", liveSession, "--no-focus", "--print-id", "art", "--", "sh", "-c", "cat "+out+"; exec sleep 600"))
+			l.show(id, "art")
+			l.enlarge()
 			check := func(when string) {
 				t.Helper()
 				want := 2
@@ -110,24 +103,24 @@ func TestLivePicturesLinksAndSelection(t *testing.T) {
 				if got := l.tt.OpenedURLs(); !slices.Equal(got[min(opened, len(got)):], []string{url}) {
 					t.Errorf("%s: a touch on the link opened %q", when, got)
 				}
-				copied = ""
+				l.copied = ""
 				l.touch(link, true)
 				l.shot(when + "-link-held")
-				if copied != url {
-					t.Errorf("%s: a long press on the link copied %q", when, copied)
+				if l.copied != url {
+					t.Errorf("%s: a long press on the link copied %q", when, l.copied)
 				}
 				l.touch(word, true)
 				l.shot(when + "-word-held")
 				if got := l.tt.HasText("Paste"); got == (allow != nil) {
 					t.Errorf("%s: Paste shows: %v", when, got)
 				}
-				copied = ""
+				l.copied = ""
 				if err := l.tt.Click("Copy"); err != nil {
 					t.Errorf("%s: %v", when, err)
 				}
 				l.rest()
-				if copied != "word" {
-					t.Errorf("%s: the selection copied %q", when, copied)
+				if l.copied != "word" {
+					t.Errorf("%s: the selection copied %q", when, l.copied)
 				}
 			}
 			check("first")
