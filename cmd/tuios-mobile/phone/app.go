@@ -964,11 +964,12 @@ func (a *App) toastView(c *ui.Context, s *Style) {
 		}
 		return
 	}
-	if a.now().Sub(a.toastAt) > 4*time.Second {
+	shown := max(4*time.Second, time.Duration(len(a.toast))*70*time.Millisecond)
+	if a.now().Sub(a.toastAt) > shown {
 		a.toast = ""
 		return
 	}
-	c.After(4 * time.Second)
+	c.After(shown)
 	ui.Overlay(c, func() {
 		w, h := c.Size()
 		y := h - 140

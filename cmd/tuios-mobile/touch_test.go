@@ -28,7 +28,7 @@ type touchRig struct {
 
 const rigPair = "pairtest1"
 
-func newTouchRig(t *testing.T) *touchRig {
+func newTouchRig(t *testing.T, allow ...string) *touchRig {
 	t.Helper()
 	if os.Getenv("TUIOS_E2E") != "1" {
 		t.Skip("set TUIOS_E2E=1 to run the app against a real daemon")
@@ -62,10 +62,10 @@ func newTouchRig(t *testing.T) *touchRig {
 		}
 		r.env = append(r.env, "XDG_"+name+"="+d)
 	}
-	config := "[hosts.phone]\npair = \"" + rigPair + "\"\nallow = [\"list\", \"mail\", \"open\", \"write\", \"respond\"]\n"
-	if err := os.WriteFile(filepath.Join(dir, "con", "tuios", "config.toml"), []byte(config), 0o600); err != nil {
-		t.Fatal(err)
+	if len(allow) == 0 {
+		allow = []string{"list", "mail", "open", "write", "respond"}
 	}
+	r.allow(allow...)
 	r.run("new", "-d", "qa")
 	t.Cleanup(func() { _ = r.command("kill-server").Run() })
 
@@ -105,6 +105,14 @@ func newTouchRig(t *testing.T) *touchRig {
 		t.Fatal(err)
 	}
 	return r
+}
+
+func (r *touchRig) allow(rights ...string) {
+	r.t.Helper()
+	config := "[hosts.phone]\npair = \"" + rigPair + "\"\nallow = [\"" + strings.Join(rights, "\", \"") + "\"]\n"
+	if err := os.WriteFile(filepath.Join(r.dir, "con", "tuios", "config.toml"), []byte(config), 0o600); err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 func build(t *testing.T, dir, out, pkg string) {

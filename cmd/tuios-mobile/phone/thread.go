@@ -29,7 +29,7 @@ func (a *App) threadScreen(c *ui.Context, s *Style, r Route, alone bool) {
 				ts.msgs = filterThread(msgs, r.Window)
 				ts.err = ""
 				if err != nil {
-					ts.err = err.Error()
+					ts.err = refusedWords(r.Machine, "mail", err)
 				}
 			}
 			a.redraw()

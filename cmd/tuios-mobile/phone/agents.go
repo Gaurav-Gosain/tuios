@@ -166,6 +166,9 @@ func (a *App) downMachines(c *ui.Context, s *Style) {
 		words, dot := m.Name+" is not connected.", s.Err
 		if m.Status.State == dc.TransportConnecting {
 			words, dot = "Connecting to "+m.Name+".", s.Text3
+			if m.Status.Text == reconnecting {
+				words = reconnecting + " to " + m.Name + "."
+			}
 		}
 		if len(m.State.Agents) > 0 {
 			words += " Its agents show as they were."

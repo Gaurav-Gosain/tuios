@@ -69,6 +69,7 @@ type artPane struct{ t *termview.Term }
 func (p artPane) Term() *termview.Term { return p.t }
 func (p artPane) Send([]byte)          {}
 func (p artPane) Err() string          { return "" }
+func (p artPane) Refusal() error       { return nil }
 func (p artPane) Fit(int, int)         {}
 func (p artPane) Used()                {}
 func (p artPane) Unsent() (int, int)   { return 0, 0 }

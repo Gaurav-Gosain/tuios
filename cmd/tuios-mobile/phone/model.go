@@ -172,6 +172,9 @@ type Pane interface {
 	// Closed says that the pane is gone from the computer, or that its
 	// program ended.
 	Closed() bool
+	// Refusal is why the machine did not take the last typing, or nil. The
+	// pane still shows its program.
+	Refusal() error
 	// Fit asks the computer to show the pane at cols by rows, the grid
 	// that fits its room on the screen. The device that a person used last
 	// decides the size (Used). Zero gives the size back.

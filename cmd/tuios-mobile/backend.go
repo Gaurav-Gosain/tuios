@@ -96,6 +96,10 @@ func (m saved) advice(f dial.Fault) string {
 		return "Another machine answers at this address, or " + m.Name + " has a new host key. Join its network, or pair it again."
 	case dial.FaultAuth:
 		return m.Name + " does not accept the key of this device. Pair the machine again."
+	case dial.FaultVersion:
+		return m.Name + " runs a version of tuios that this app cannot use. Update tuios on " + m.Name + ", then update this app."
+	case dial.FaultNoTuios:
+		return m.Name + " answers, but its tuios does not take this device. Start tuios on " + m.Name + ". If this does not help, update tuios there."
 	}
 	return ""
 }
@@ -441,11 +445,15 @@ func (b *backend) SetLayout(machine, session string, t *phone.Tree) error {
 }
 
 func (b *backend) OpenPane(machine, session, window string, changed func()) phone.Pane {
-	p := &livePane{changed: changed, kick: make(chan struct{}, 1), b: b, fitted: make(chan struct{})}
+	p := &livePane{changed: changed, kick: make(chan struct{}, 1), b: b, fitted: make(chan struct{}), machine: machine, session: session, window: window}
 	p.term = termview.New(80, 24, termview.Palette{}, nil)
 	p.remote = func() (*dc.Remote, error) {
 		r, _, err := b.remote(machine)
 		return r, err
+	}
+	p.up = func() bool {
+		c, err := b.conn(machine)
+		return err == nil && c.linkUp()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
@@ -455,7 +463,7 @@ func (b *backend) OpenPane(machine, session, window string, changed func()) phon
 	}
 	b.panes[p] = struct{}{}
 	b.mu.Unlock()
-	go p.run(ctx, session, window)
+	go p.run(ctx)
 	return p
 }
 
@@ -921,6 +929,13 @@ func (c *conn) live() (*dc.Remote, *appui.Model) {
 	return c.r, c.model
 }
 
+func (c *conn) linkUp() bool {
+	c.mu.Lock()
+	t := c.t
+	c.mu.Unlock()
+	return t != nil && t.Status().State == dc.TransportUp
+}
+
 func (c *conn) stop() {
 	c.cancel()
 	c.mu.Lock()
@@ -958,6 +973,9 @@ func (c *conn) machine() phone.Machine {
 	m := phone.Machine{Name: c.m.Name, Addrs: c.m.sshAddrs(), Status: c.status, Advice: c.advice}
 	if c.t != nil {
 		m.Status, m.Advice = c.t.Status(), ""
+		if m.Status.State == dc.TransportConnecting {
+			m.Status.Text = "Reconnecting"
+		}
 		if link, ok := c.t.(*dial.SSHLink); ok && m.Status.State == dc.TransportDown {
 			if m.Advice = c.m.advice(dial.FaultOf(link.Err())); m.Advice != "" {
 				m.Status.Text = "Not connected"
@@ -967,7 +985,7 @@ func (c *conn) machine() phone.Machine {
 	if c.model != nil {
 		m.State = c.model.State()
 		if !m.State.Up && m.Status.State == dc.TransportUp {
-			m.Status.State = dc.TransportConnecting
+			m.Status.State, m.Status.Text = dc.TransportConnecting, "Reconnecting"
 		}
 	}
 	if len(m.Addrs) == 0 {
@@ -986,6 +1004,9 @@ func (c *conn) failed(err error, detail string) {
 	c.mu.Lock()
 	text := "Not connected"
 	c.advice = c.m.advice(dial.FaultOf(err))
+	if dc.VerbErrCode(err) == "forbidden" {
+		c.advice = phone.Refused(c.m.Name, "list", err)
+	}
 	if c.advice == "" {
 		text += ": " + err.Error()
 	} else if detail == "" {
@@ -1015,38 +1036,72 @@ func (c *conn) use(addr string) {
 	}
 }
 
+type opened struct {
+	t     dc.Transport
+	r     *dc.Remote
+	model *appui.Model
+	via   string
+	addr  string
+}
+
+func (c *conn) open(t dc.Transport, via, addr string) (o *opened, detail string, err error) {
+	o = &opened{t: t, r: dc.NewRemote(t, appVersion), via: via, addr: addr}
+	o.model = appui.NewModel(o.r, func() {
+		poke(c.moved)
+		c.b.changed()
+	})
+	err = o.model.Refresh()
+	link, overSSH := t.(*dial.SSHLink)
+	if err == nil {
+		if overSSH {
+			o.addr = link.Addr()
+		}
+		return o, "", nil
+	}
+	detail = t.Status().Detail
+	if overSSH && link.Err() != nil {
+		err = link.Err()
+	}
+	_ = t.Close()
+	return nil, detail, err
+}
+
+func (c *conn) adopt(ctx context.Context, o *opened) bool {
+	c.mu.Lock()
+	if ctx.Err() != nil {
+		c.mu.Unlock()
+		_ = o.t.Close()
+		return false
+	}
+	old := c.t
+	c.t, c.r, c.model, c.via, c.advice = o.t, o.r, o.model, o.via, ""
+	c.mu.Unlock()
+	if old != nil {
+		_ = old.Close()
+	}
+	c.use(o.addr)
+	c.b.changed()
+	c.b.kickPanes()
+	if o.via == "SSH" {
+		go c.learnTRP(o.r)
+	}
+	return true
+}
+
 func (c *conn) run(ctx context.Context) {
 	wait := time.Second
 	for ctx.Err() == nil {
 		t, via, addr, err := c.dial(ctx)
 		if err == nil {
-			r := dc.NewRemote(t, appVersion)
-			model := appui.NewModel(r, func() {
-				poke(c.moved)
-				c.b.changed()
-			})
-			if err = model.Refresh(); err == nil {
-				if link, ok := t.(*dial.SSHLink); ok {
-					addr = link.Addr()
+			var o *opened
+			var detail string
+			if o, detail, err = c.open(t, via, addr); err == nil {
+				for o != nil && c.adopt(ctx, o) {
+					o = c.follow(ctx, o)
 				}
-				c.mu.Lock()
-				c.t, c.r, c.model, c.via, c.advice = t, r, model, via, ""
-				c.mu.Unlock()
-				c.use(addr)
-				c.b.changed()
-				c.b.kickPanes()
-				if via == "SSH" {
-					go c.learnTRP(r)
-				}
-				c.follow(ctx, t, model)
 				wait = time.Second
 				continue
 			}
-			detail := t.Status().Detail
-			if link, ok := t.(*dial.SSHLink); ok && link.Err() != nil {
-				err = link.Err()
-			}
-			_ = t.Close()
 			if m := c.saved(); via != "SSH" && len(m.sshAddrs()) > 0 && ctx.Err() == nil {
 				log.Printf("%s: tuios:// did not answer, so ssh: %v", m.Name, err)
 				c.b.restTRP(m)
@@ -1066,8 +1121,11 @@ func (c *conn) run(ctx context.Context) {
 }
 
 const (
-	routeCheck = 3 * time.Second
-	moveAfter  = 9 * time.Second
+	routeCheck  = 3 * time.Second
+	followCheck = time.Second
+	besideAfter = 3 * time.Second
+	besideWait  = 20 * time.Second
+	moveAfter   = 9 * time.Second
 )
 
 func (c *conn) rest(ctx context.Context, wait time.Duration) (changed bool) {
@@ -1092,64 +1150,139 @@ func (c *conn) rest(ctx context.Context, wait time.Duration) (changed bool) {
 	}
 }
 
-func (c *conn) follow(ctx context.Context, t dc.Transport, model *appui.Model) {
+func (c *conn) follow(ctx context.Context, o *opened) (next *opened) {
+	t := o.t
 	wctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		model.Watch(wctx)
+		o.model.Watch(wctx)
 	}()
 	defer func() {
 		cancel()
 		<-done
 	}()
 	link, _ := t.(interface{ Addr() string })
-	_, overSSH := t.(*dial.SSHLink)
 	addrs := c.saved().sshAddrs()
-	check := time.NewTicker(routeCheck)
+	check := time.NewTicker(followCheck)
 	defer check.Stop()
-	var tick <-chan time.Time
 	var route string
-	var down time.Time
+	var down, routed time.Time
+	var beside *besideSSH
+	defer func() {
+		if beside != nil {
+			beside.drop()
+		}
+	}()
 	for {
+		var ssh <-chan *opened
+		if beside != nil {
+			ssh = beside.up
+		}
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-check.C:
-			if t.Status().State != dc.TransportUp {
-				poke(c.moved)
-			}
 		case <-c.moved:
-			switch up := t.Status().State == dc.TransportUp; {
-			case up:
-				tick = nil
-				if link != nil {
-					c.use(link.Addr())
-				}
-			case tick == nil:
-				route, down = dial.Route(addrs), time.Now()
-				tick = time.After(routeCheck)
+		case got := <-ssh:
+			beside = nil
+			if got != nil && t.Status().State != dc.TransportUp {
+				log.Printf("%s: tuios:// is still away, so ssh", c.name())
+				return got
 			}
-		case <-tick:
-			if t.Status().State == dc.TransportUp {
-				tick = nil
-				continue
+			if got != nil {
+				_ = got.t.Close()
 			}
-			tick = time.After(routeCheck)
-			if now := dial.Route(addrs); now != route {
-				route = now
+			routed = time.Now()
+		}
+		if t.Status().State == dc.TransportUp {
+			if beside != nil {
+				beside.drop()
+				beside = nil
+			}
+			if !down.IsZero() {
+				down = time.Time{}
+				c.b.changed()
+				c.b.kickPanes()
+			}
+			if link != nil {
+				c.use(link.Addr())
+			}
+			continue
+		}
+		now := time.Now()
+		if down.IsZero() {
+			down, routed, route = now, now, dial.Route(addrs)
+			c.b.changed()
+		}
+		if now.Sub(routed) >= routeCheck {
+			routed = now
+			if r := dial.Route(addrs); r != route {
+				route = r
 				c.retry()
 			}
-			if !overSSH && time.Since(down) >= moveAfter {
-				c.mu.Lock()
-				c.t, c.r = nil, nil
-				c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportConnecting, Text: "Connecting"}
-				c.mu.Unlock()
-				_ = t.Close()
-				return
-			}
+		}
+		if o.via == "SSH" || beside != nil {
+			continue
+		}
+		switch away := now.Sub(down); {
+		case away >= moveAfter:
+			c.mu.Lock()
+			c.t, c.r = nil, nil
+			c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportConnecting, Text: "Reconnecting"}
+			c.mu.Unlock()
+			_ = t.Close()
+			return nil
+		case away >= besideAfter && len(addrs) > 0:
+			beside = c.sshBeside(ctx)
 		}
 	}
+}
+
+type besideSSH struct {
+	cancel context.CancelFunc
+	up     chan *opened
+}
+
+func (s *besideSSH) drop() {
+	s.cancel()
+	go func() {
+		if o := <-s.up; o != nil {
+			_ = o.t.Close()
+		}
+	}()
+}
+
+func (c *conn) sshBeside(ctx context.Context) *besideSSH {
+	ctx, cancel := context.WithTimeout(ctx, besideWait)
+	s := &besideSSH{cancel: cancel, up: make(chan *opened, 1)}
+	go func() {
+		defer cancel()
+		link, err := c.dialSSH(c.saved())
+		if err != nil {
+			s.up <- nil
+			return
+		}
+		stop := context.AfterFunc(ctx, func() { _ = link.Close() })
+		o, _, err := c.open(link, "SSH", "")
+		if !stop() && o != nil {
+			_ = link.Close()
+			o = nil
+		}
+		if err != nil {
+			log.Printf("%s: ssh beside tuios://: %v", c.name(), err)
+		}
+		s.up <- o
+	}()
+	return s
+}
+
+func (c *conn) dialSSH(m saved) (*dial.SSHLink, error) {
+	return dial.NewSSHLink(dial.SSHConfig{
+		Addr: m.Addr, Addrs: m.Addrs, User: m.User, Command: m.Command, Device: m.Device,
+		Key: c.b.signer, HostKey: m.HostKey, KnownHostFile: c.pins,
+		ClientVersion: appVersion,
+	})
 }
 
 func (c *conn) dial(ctx context.Context) (t dc.Transport, via, addr string, err error) {
@@ -1176,11 +1309,7 @@ func (c *conn) dial(ctx context.Context) (t dc.Transport, via, addr string, err 
 		}
 		return nil, "", "", trpErr
 	}
-	link, err := dial.NewSSHLink(dial.SSHConfig{
-		Addr: m.Addr, Addrs: m.Addrs, User: m.User, Command: m.Command, Device: m.Device,
-		Key: c.b.signer, HostKey: m.HostKey, KnownHostFile: c.pins,
-		ClientVersion: appVersion,
-	})
+	link, err := c.dialSSH(m)
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -1233,6 +1362,15 @@ type livePane struct {
 	late      []byte
 	input     [][]byte
 	sending   bool
+
+	machine, session, window string
+
+	up       func() bool
+	noLease  bool
+	denied   error
+	refusal  error
+	refusals int
+	typedAt  time.Time
 }
 
 const (
@@ -1247,6 +1385,8 @@ const leaseRenew = 10 * time.Second
 const firstFit = 150 * time.Millisecond
 
 const goneWait = 10 * time.Second
+
+const refusalWait = 1500 * time.Millisecond
 
 func (p *livePane) Fit(cols, rows int) {
 	p.mu.Lock()
@@ -1314,7 +1454,7 @@ func (p *livePane) awaitFit(ctx context.Context) {
 func (p *livePane) sendFit(renew bool) {
 	p.mu.Lock()
 	ps, fit := p.ps, p.fit
-	if ps == nil || (!renew && fit == p.sent) || (renew && fit == [2]int{}) {
+	if ps == nil || p.noLease || (!renew && fit == p.sent) || (renew && fit == [2]int{}) {
 		p.mu.Unlock()
 		return
 	}
@@ -1329,8 +1469,12 @@ func (p *livePane) Term() *termview.Term { return p.term }
 
 func (p *livePane) Err() string {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.err
+	err, open := p.err, p.ps != nil
+	p.mu.Unlock()
+	if err == "" && open && p.up != nil && !p.up() {
+		return "Reconnecting."
+	}
+	return err
 }
 
 func (p *livePane) Closed() bool {
@@ -1343,17 +1487,80 @@ func (p *livePane) Send(b []byte) {
 	if len(b) == 0 {
 		return
 	}
+	up := p.up == nil || p.up()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.ps == nil {
+	p.typedAt = time.Now()
+	if p.ps == nil || !up || len(p.held) > 0 {
 		p.holdLocked(b)
+		if up && p.kick != nil {
+			poke(p.kick)
+		}
 		return
 	}
+	p.typeLocked(b)
+}
+
+func (p *livePane) typeLocked(b []byte) {
 	p.input = append(p.input, b)
 	if !p.sending {
 		p.sending = true
 		go p.sendInput(p.ps)
 	}
+	if p.refusal != nil {
+		n := p.refusals
+		time.AfterFunc(refusalWait, func() { p.allowed(n) })
+	}
+}
+
+func (p *livePane) Refusal() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.refusal
+}
+
+func (p *livePane) allowed(refusals int) {
+	p.mu.Lock()
+	if p.refusals != refusals || p.refusal == nil || p.ps == nil {
+		p.mu.Unlock()
+		return
+	}
+	p.refusal, p.denied, p.noLease, p.sent = nil, nil, false, [2]int{}
+	p.mu.Unlock()
+	p.sendFit(false)
+	p.changed()
+}
+
+func (p *livePane) refuse(r *dc.Remote, msg string) {
+	p.mu.Lock()
+	p.refusals++
+	p.noLease = true
+	typed, denied := time.Since(p.typedAt) < 2*refusalWait, p.denied
+	p.mu.Unlock()
+	if denied == nil {
+		denied = r.Call("send-text", map[string]any{"session": p.session, "window": p.window, "text": ""}, nil)
+		if dc.VerbErrCode(denied) != "forbidden" {
+			denied = &dc.VerbCallError{Code: "forbidden", Message: msg}
+		}
+	}
+	p.mu.Lock()
+	p.denied = denied
+	if typed {
+		p.refusal = denied
+	}
+	p.mu.Unlock()
+	p.changed()
+}
+
+func forbiddenFrame(payload []byte) (msg string, ok bool) {
+	var out struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(payload, &out) != nil {
+		return "", false
+	}
+	return out.Message, out.Code == "forbidden"
 }
 
 func (p *livePane) holdLocked(b []byte) {
@@ -1423,15 +1630,17 @@ func (p *livePane) inputOrKeep(ps *dc.PaneStream, b []byte) {
 
 func (p *livePane) sendHeld(ps *dc.PaneStream) {
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	held, at := p.held, p.heldAt
 	p.held = nil
-	if time.Since(at) > holdInput {
+	switch {
+	case len(held) == 0:
+	case time.Since(at) > holdInput:
 		p.late = append(held, p.late...)
-		held = nil
-	}
-	p.mu.Unlock()
-	if len(held) > 0 {
-		p.inputOrKeep(ps, held)
+	case ps != nil && p.ps == ps:
+		p.typeLocked(held)
+	default:
+		p.held = held
 	}
 }
 
@@ -1490,25 +1699,27 @@ func paneGone(err error) bool {
 	return ok && (ve.Code == "window_not_found" || ve.Code == "session_not_found")
 }
 
-func (p *livePane) run(ctx context.Context, session, window string) {
+func (p *livePane) run(ctx context.Context) {
 	wait := time.Second
 	note := "Connecting."
 	for ctx.Err() == nil {
 		r, err := p.remote()
 		if err == nil {
 			var closed bool
-			closed, err = p.stream(ctx, r, session, window)
+			closed, err = p.stream(ctx, r)
 			if closed || ctx.Err() != nil {
 				return
 			}
 			if err == nil {
 				wait = time.Second
-				note = "Connecting again."
+				note = "Reconnecting."
 			}
 		}
 		if paneGone(err) {
 			wait = goneWait
 			p.end("The pane closed.")
+		} else if dc.VerbErrCode(err) == "forbidden" {
+			p.fail(phone.Refused(p.machine, "list", err))
 		} else {
 			p.fail(note)
 		}
@@ -1534,9 +1745,14 @@ func openPaneStream(ctx context.Context, open func(context.Context, map[string]a
 	return ps, reply, err
 }
 
-func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window string) (closed bool, err error) {
+func leaseRefused(err error, params map[string]any) bool {
+	_, leases := params["lease_cols"]
+	return leases && dc.VerbErrCode(err) == "forbidden" && slices.Contains(appui.MissingGrant(err).Missing, "write")
+}
+
+func (p *livePane) stream(ctx context.Context, r *dc.Remote) (closed bool, err error) {
 	p.awaitFit(ctx)
-	params := map[string]any{"session": session, "window": window, "yield": true}
+	params := map[string]any{"session": p.session, "window": p.window, "yield": true}
 	p.mu.Lock()
 	fit := p.fit
 	p.mu.Unlock()
@@ -1544,11 +1760,22 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window str
 		params["lease_cols"], params["lease_rows"] = fit[0], fit[1]
 	}
 	ps, reply, err := openPaneStream(ctx, r.OpenPane, params)
+	var denied error
+	if leaseRefused(err, params) {
+		denied = err
+		delete(params, "lease_cols")
+		delete(params, "lease_rows")
+		ps, reply, err = openPaneStream(ctx, r.OpenPane, params)
+	}
 	if err != nil {
 		return false, err
 	}
 	p.mu.Lock()
 	p.ps, p.err, p.sent, p.closed = ps, "", fit, false
+	p.noLease, p.denied = denied != nil, denied
+	if denied == nil {
+		p.refusal = nil
+	}
 	used := time.Since(p.usedAt) < holdInput
 	p.mu.Unlock()
 	p.sendFit(false)
@@ -1567,6 +1794,10 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window str
 				return
 			case <-renew.C:
 				p.sendFit(true)
+			case <-p.kick:
+				if p.up == nil || p.up() {
+					p.sendHeld(ps)
+				}
 			}
 		}
 	}()
@@ -1589,14 +1820,18 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window str
 		}
 		switch kind {
 		case dc.PaneFrameError:
-			log.Printf("pane %s: %s", window, payload)
+			if msg, ok := forbiddenFrame(payload); ok {
+				go p.refuse(r, msg)
+				continue
+			}
+			log.Printf("pane %s: %s", p.window, payload)
 			continue
 		case dc.PaneFrameEnd:
 			if words, ended := paneEnd(string(payload)); ended {
 				p.end(words)
 				return true, nil
 			}
-			log.Printf("pane %s: the stream ended: %s", window, payload)
+			log.Printf("pane %s: the stream ended: %s", p.window, payload)
 			return false, nil
 		}
 		p.term.Apply(kind, payload)

@@ -158,7 +158,7 @@ func (a *App) loadWindows(r Route, st *windowsState) {
 			st.ws, st.err = ws, ""
 			a.noteWindows(r, ws)
 			if err != nil {
-				st.err = err.Error()
+				st.err = refusedWords(r.Machine, "list", err)
 			}
 		}
 		a.redraw()
@@ -225,7 +225,7 @@ func (a *App) loadStage(r Route, st *stageState) {
 			st.workspace, st.tabs = workspace, tabs
 			st.err = ""
 			if err != nil {
-				st.err = err.Error()
+				st.err = refusedWords(r.Machine, "list", err)
 			} else if tree == nil && layoutErr != nil {
 				st.err = layoutErr.Error()
 			}
@@ -666,6 +666,7 @@ func (a *App) stagePane(c *ui.Context, s *Style, r Route, window, focus string, 
 			s.paneTitle(c, name, appui.Font{Size: 14, Line: 18, Weight: 500}).SingleLine().Ellipsis("...").Grow(1).Basis(0)
 			a.splitButton(c, s, pr, 36)
 		})
+		a.typingRefused(c, s, pr, p)
 		if a.terminal(c.Key("t-"+window), s, pr, p, window == focus) && window != focus {
 			a.focusStage(window)
 		}

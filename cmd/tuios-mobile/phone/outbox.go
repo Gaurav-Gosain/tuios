@@ -414,11 +414,7 @@ func refusedWords(machine, grant string, err error) string {
 	case "queue_full":
 		return "Too many messages wait for this agent."
 	case "forbidden":
-		missing := appui.MissingGrant(err).Missing
-		if len(missing) > 0 {
-			grant = strings.Join(missing, "\" and \"")
-		}
-		return machine + " does not let this device do this. Add \"" + grant + "\" to the allow list of the device on " + machine + "."
+		return forbiddenWords(machine, grant, err)
 	}
 	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok {
 		return ve.Message

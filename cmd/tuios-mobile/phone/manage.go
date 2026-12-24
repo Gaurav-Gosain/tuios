@@ -15,6 +15,7 @@ type askState struct {
 	risky bool
 	focus bool
 	run   func(value string)
+	why   *whyNot
 }
 
 func (a *App) askName(title, ok, value string, run func(string)) {
@@ -32,6 +33,11 @@ func (a *App) askSheet(c *ui.Context, s *Style) {
 		s.Txt(c, q.title, fontAskT, s.Text).LetterSpacing(-0.3).Wrap()
 		if q.note != "" {
 			s.Txt(c, q.note, s.Type.RowLine, s.Text2).Wrap()
+		}
+		if w := q.why; w != nil {
+			s.Txt(c, w.body, s.Type.RowLine, s.Text2).Wrap()
+			a.settingBox(c, s, *w)
+			s.Txt(c, w.after, s.Type.RowLine, s.Text2).Wrap()
 		}
 		done := false
 		if q.input {
@@ -60,7 +66,7 @@ func (a *App) askSheet(c *ui.Context, s *Style) {
 func (a *App) do(machine, verb string, params map[string]any, fail string) (map[string]any, bool) {
 	out, err := a.B.Do(machine, verb, params)
 	if err != nil {
-		a.Toast(fail + ": " + err.Error())
+		a.fail(machine, fail, err)
 		return nil, false
 	}
 	a.pending <- func() { a.listGen++ }

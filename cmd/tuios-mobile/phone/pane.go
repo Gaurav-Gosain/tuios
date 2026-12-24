@@ -133,6 +133,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	if e := p.Err(); e != "" {
 		s.Txt(c, e, s.Type.Meta, s.Need).PaddingX(20).Wrap()
 	}
+	a.typingRefused(c, s, r, p)
 	a.unsentKeys(c, s, p)
 	if a.find != nil && a.find.pane == r.key() {
 		a.findBar(c, s, p)

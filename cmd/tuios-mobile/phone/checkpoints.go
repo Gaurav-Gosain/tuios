@@ -58,7 +58,7 @@ func (a *App) checkpointsScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			a.pending <- func() {
 				st.err = ""
 				if err != nil {
-					st.err = err.Error()
+					st.err = refusedWords(r.Machine, "list", err)
 					return
 				}
 				st.list = out.Checkpoints
@@ -133,7 +133,7 @@ func (a *App) restoreCheckpoint(r Route) {
 		err := a.B.Call(r.Machine, "restore-checkpoint", p, &out)
 		a.pending <- func() {
 			if err != nil {
-				a.Toast("Not restored: " + err.Error())
+				go a.fail(r.Machine, "Not restored", err)
 				return
 			}
 			a.Toast("Restored checkpoint " + itoa(r.N) + ". Checkpoint " + itoa(out.Safety.N) + " holds the files from before.")

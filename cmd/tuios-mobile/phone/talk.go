@@ -169,21 +169,7 @@ type whyNot struct {
 
 func whyNoTalk(r Route, err error) *whyNot {
 	if g := appui.MissingGrant(err); len(g.Missing) > 0 {
-		quoted := make([]string, 0, len(g.Missing))
-		for _, m := range g.Missing {
-			quoted = append(quoted, `"`+m+`"`)
-		}
-		table := g.Table
-		if table == "" {
-			table = `[hosts."*"]`
-		}
-		return &whyNot{
-			title:   r.Machine + " does not let this device read conversations.",
-			body:    "To allow it, run tuios config edit on " + r.Machine + ". Add " + strings.Join(quoted, " and ") + " to this list:",
-			setting: []string{table, "allow = [..., " + strings.Join(quoted, ", ") + "]"},
-			after:   "Save the file. Then run tuios config apply.",
-			grant:   true,
-		}
+		return missingGrant(r.Machine, r.Machine+" does not let this device read conversations.", g)
 	}
 	if errors.Is(err, dc.ErrNotPerson) {
 		return notPerson(r.Machine)
@@ -345,6 +331,9 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 	location := meta(r.Session, r.Machine)
 	if t := a.talks[r.key()]; t != nil && t.saved {
 		words, dot = "Connecting", nil
+		if a.reconnects(r.Machine) {
+			words = reconnecting
+		}
 		if a.lay.Regions == 1 {
 			location = r.Machine
 		}

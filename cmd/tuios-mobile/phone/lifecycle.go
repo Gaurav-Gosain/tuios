@@ -72,7 +72,7 @@ func (a *App) snooze(r Row, ch snoozeChoice) {
 		p := ch.params(a.now())
 		p["id"], p["action"] = id, "snooze"
 		if _, err := a.B.Mark(r.Machine, p); err != nil {
-			a.Toast("Not snoozed: " + err.Error())
+			a.fail(r.Machine, "Not snoozed", err)
 			return
 		}
 		a.offer("Snoozed "+r.Name()+" "+ch.words+".", func() error {
@@ -91,7 +91,7 @@ func (a *App) wake(r Row) {
 	a.sheet = nil
 	go func() {
 		if _, err := a.B.Mark(r.Machine, map[string]any{"id": id, "action": "wake"}); err != nil {
-			a.Toast("Not woken: " + err.Error())
+			a.fail(r.Machine, "Not woken", err)
 			return
 		}
 		a.Toast("Woke " + r.Name() + ".")
@@ -111,7 +111,7 @@ func (a *App) dismiss(r Row) {
 	}
 	go func() {
 		if err := a.B.Dismiss(r.Machine, it.ID); err != nil {
-			a.Toast("Not dismissed: " + err.Error())
+			a.fail(r.Machine, "Not dismissed", err)
 			return
 		}
 		a.pending <- func() {

@@ -41,6 +41,7 @@ type fixture struct {
 	queued   []phone.Queued
 	answer   error
 	unsent   [2]int
+	denied   error
 	changes  string
 	light    bool
 	wide     bool
@@ -72,7 +73,7 @@ func (f *fixture) OpenPane(m, s, w string, changed func()) phone.Pane {
 	if w == "w2" {
 		screen = shellScreen
 	}
-	p := &fakePane{screen: screen, shared: f.shared, unsent: f.unsent}
+	p := &fakePane{screen: screen, shared: f.shared, unsent: f.unsent, refusal: f.denied}
 	p.size(80, 24)
 	return p
 }
@@ -95,6 +96,8 @@ type fakePane struct {
 	screen string
 	shared bool
 	unsent [2]int
+
+	refusal error
 }
 
 func (p *fakePane) size(cols, rows int) {
@@ -110,6 +113,7 @@ func (p *fakePane) Term() *termview.Term { return p.t }
 func (p *fakePane) Send([]byte)          {}
 func (p *fakePane) Used()                {}
 func (p *fakePane) Err() string          { return "" }
+func (p *fakePane) Refusal() error       { return p.refusal }
 func (p *fakePane) Unsent() (int, int)   { return p.unsent[0], p.unsent[1] }
 func (p *fakePane) SendUnsent()          {}
 func (p *fakePane) DropUnsent()          {}
@@ -188,6 +192,10 @@ func fixtures() *fixture {
 	return &fixture{machines: []phone.Machine{devbox, laptop, build}, web: webServers()}
 }
 
+func noWrite() error {
+	return &dc.VerbCallError{Code: "forbidden", Message: "this device may not type in panes", Hint: &dc.VerbHint{Missing: []string{"write"}, Table: "[hosts.phone]"}}
+}
+
 func offline(m phone.Machine) phone.Machine {
 	m.Via, m.Addr, m.State.Up = "", "", false
 	m.Status = dc.TransportStatus{State: dc.TransportDown, Text: "Not connected"}
@@ -216,6 +224,10 @@ func main() {
 	}
 	pane := func(a *phone.App, f *fixture) {
 		a.Open(phone.Route{Kind: 0, Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh", Harness: "claude-code"}, false)
+	}
+	denied := func(a *phone.App, f *fixture) {
+		f.denied = noWrite()
+		pane(a, f)
 	}
 	talk := func(window string) func(a *phone.App, f *fixture) {
 		return func(a *phone.App, f *fixture) { a.OpenAgent("devbox", "web", window) }
@@ -253,6 +265,10 @@ func main() {
 			f.shared = true
 			pane(a, f)
 		}},
+		{name: "phone-pane-denied", w: 393, h: 852, prep: denied},
+		{name: "phone-pane-allow", w: 393, h: 852, prep: denied, act: func(tt *ui.Tester) { click(tt, "How to allow") }},
+		{name: "tablet-pane-denied", w: 1280, h: 800, prep: denied},
+		{name: "tablet-pane-allow", w: 1280, h: 800, prep: denied, act: func(tt *ui.Tester) { click(tt, "How to allow") }},
 		{name: "phone-sessions", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSessions) }},
 		{name: "phone-agents", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabAgents) }},
 		{name: "phone-agents-none", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {

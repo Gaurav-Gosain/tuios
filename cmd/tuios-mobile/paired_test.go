@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/dial"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
@@ -163,9 +165,74 @@ func TestPairedDeviceOverTRP(t *testing.T) {
 			r.up(b, "tuios://", 20*time.Second)
 
 			stop()
-			r.up(b, "SSH", 90*time.Second)
+			lost := time.Now()
+			if !waitFor(8*time.Second, func() bool { return b.Snapshot().Machines[0].Status.Text == "Reconnecting" }) {
+				t.Fatalf("the app shows %+v after the server stopped", b.Snapshot().Machines[0].Status)
+			}
+			t.Logf("Reconnecting after %s", time.Since(lost))
+			if p.Err() != "Reconnecting." {
+				t.Fatalf("the pane says %q", p.Err())
+			}
+			p.Send([]byte("typed while away\r"))
+			r.up(b, "SSH", 15*time.Second)
+			t.Logf("up over ssh after %s", time.Since(lost))
+			if !waitFor(10*time.Second, func() bool { return shows(p, "typed while away") }) {
+				t.Fatal("the keys typed while the link was away did not go to the pane")
+			}
 			say("over ssh again")
 		})
+	}
+}
+
+// TestPaneWithoutWrite: a device that may only list and mail sees the pane.
+// Its typing is refused with the missing right and the table that grants it,
+// the pane stays open, and typing works after the right is given.
+func TestPaneWithoutWrite(t *testing.T) {
+	r := newTouchRig(t, "list", "mail")
+	r.serveTRP()
+	r.learn()
+	b := r.app()
+	r.up(b, "tuios://", 20*time.Second)
+	id := r.pane("ready", "ready", "sh", "-c", "echo ready; cat")
+	p := b.OpenPane("devbox", "qa", id, func() {})
+	t.Cleanup(p.Close)
+	p.Fit(50, 20)
+	if !waitFor(20*time.Second, func() bool { return shows(p, "ready") && p.Err() == "" }) {
+		t.Fatalf("the pane does not show: %q", p.Err())
+	}
+	if err := p.Refusal(); err != nil {
+		t.Fatalf("a refusal before typing: %v", err)
+	}
+	p.Send([]byte("not allowed\r"))
+	if !waitFor(10*time.Second, func() bool { return p.Refusal() != nil }) {
+		t.Fatal("the pane does not say that the typing was refused")
+	}
+	g := appui.MissingGrant(p.Refusal())
+	if !slices.Equal(g.Missing, []string{"write"}) || g.Table != "[hosts.phone]" {
+		t.Fatalf("the refusal names %+v: %v", g, p.Refusal())
+	}
+	_, err := b.Do("devbox", "new-window", map[string]any{"session": "qa"})
+	if g := appui.MissingGrant(err); !slices.Equal(g.Missing, []string{"open"}) {
+		t.Fatalf("a new pane is refused with %+v: %v", g, err)
+	}
+	if p.Err() != "" || shows(p, "not allowed") {
+		t.Fatalf("the pane says %q, or it took the keys", p.Err())
+	}
+
+	r.allow("list", "mail", "write")
+	r.run("config", "apply")
+	if !waitFor(20*time.Second, func() bool {
+		p.Send([]byte("allowed\r"))
+		return shows(p, "allowed")
+	}) {
+		t.Fatal("the pane takes no typing after the right was given")
+	}
+	if !waitFor(10*time.Second, func() bool { return p.Refusal() == nil }) {
+		t.Fatalf("the refusal stays: %v", p.Refusal())
+	}
+	if !waitFor(10*time.Second, func() bool { cols, _ := p.Term().Size(); return cols == 50 }) {
+		cols, rows := p.Term().Size()
+		t.Fatalf("the pane did not take the size of the device: %dx%d", cols, rows)
 	}
 }
 
