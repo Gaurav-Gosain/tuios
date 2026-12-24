@@ -51,9 +51,9 @@ func (a *App) runAction(r Route, id string) {
 	case actionRefresh:
 		go a.B.Refresh()
 	case actionFontBigger:
-		a.fontScale = min(a.fontScale*1.12, 2.5)
+		a.scaleText(1.12)
 	case actionFontSmaller:
-		a.fontScale = max(a.fontScale/1.12, 0.5)
+		a.scaleText(1 / 1.12)
 	case actionFontReset:
 		a.fontScale = 1
 	case actionCopyMode, actionCopy:
@@ -83,6 +83,13 @@ func (a *App) runAction(r Route, id string) {
 		a.stepSession(r, id == actionNextSession)
 	}
 	a.redraw()
+}
+
+func (a *App) scaleText(by float32) {
+	a.fontScale = min(max(a.fontScale*by, 0.5), 2.5)
+	if abs(a.fontScale-1) < 0.01 {
+		a.fontScale = 1
+	}
 }
 
 func (a *App) copySelection(p Pane) {

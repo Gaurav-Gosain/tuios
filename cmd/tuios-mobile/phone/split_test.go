@@ -124,7 +124,11 @@ func TestPhoneSplit(t *testing.T) {
 	}
 	splitTap(t, tt, "api")
 	splitTap(t, tt, "Split")
-	splitTap(t, tt, "Cancel")
+	if _, ok := tt.Access("Close the menu"); !ok || !tt.HasText("Below") {
+		t.Fatal(tt.Texts())
+	}
+	tt.Key(0, ui.KeyBack)
+	frames(tt)
 	shotSplit(t, tt, "phone-return")
 	tt.SetSize(852, 393)
 	frames(tt)

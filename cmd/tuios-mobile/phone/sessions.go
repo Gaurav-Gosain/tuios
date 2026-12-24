@@ -378,7 +378,14 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		}
 		ui.Row(c.Key("workspace-bar")).Gap(8).AlignItems(ui.Center).Shrink(0).Margin(0, 0, appui.StageGap, 0).Children(func() {
 			a.showSidebarButton(c, s)
-			a.workspaceTabs(c, s, st)
+			if len(st.tabs) > 1 {
+				a.workspaceTabs(c, s, st)
+			} else {
+				ui.Column(c.Key("session-title")).Grow(1).Basis(0).PaddingLeft(6).Children(func() {
+					s.paneTitle(c, r.Session, fontHeader).SingleLine().Ellipsis("...")
+					s.Txt(c, meta(st.names[st.workspace], r.Machine), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
+				})
+			}
 			if multi {
 				label := "Enlarge pane"
 				if st.enlarged {
@@ -636,7 +643,7 @@ func (a *App) stagePane(c *ui.Context, s *Style, r Route, window, focus string, 
 		ui.Row(c).Height(48).Padding(0, 8, 0, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			s.Tile(c, harness, 20, s.StateColor(stateOf(ag), it), s.Pane)
 			s.paneTitle(c, name, appui.Font{Size: 14, Line: 18, Weight: 500}).SingleLine().Ellipsis("...").Grow(1).Basis(0)
-			a.splitButton(c, s, pr)
+			a.splitButton(c, s, pr, 36)
 		})
 		if a.terminal(c.Key("t-"+window), s, pr, p, window == focus) && window != focus {
 			a.focusStage(window)

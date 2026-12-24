@@ -129,71 +129,8 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			s.paneTitle(c, r.Title, fontHeader).SingleLine().Ellipsis("...")
 			s.Txt(c, strings.Join(sub, " · "), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
 		})
-		a.splitButton(c, s, r)
-		s.IconButton(c.Key("menu"), "ellipsis", "Pane menu", 48, true).PopoverMenuButton(func(m *ui.Menu) {
-			if harness != "" && m.Item("Conversation").Chosen() {
-				a.openTalkOf(r, harness)
-			}
-			if m.Item("Messages").Chosen() {
-				a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
-			}
-			if l := a.lastPane; l != nil && l.key() != r.key() {
-				if m.Item("Last pane: " + l.Title).Chosen() {
-					a.openLastPane(*l)
-				}
-			}
-			if n := a.nextNeed(r); n != nil {
-				if m.Item("Next agent that needs you").Chosen() {
-					a.openInPlace(Route{Kind: routePane, Machine: n.Machine, Session: n.Session(), Window: n.Window(), Title: n.Name(), Harness: n.Harness()})
-				}
-			}
-			if ag != nil && m.Item("Changes").Chosen() {
-				a.Open(Route{Kind: routeReview, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
-			}
-			if ag != nil && m.Item("Checkpoints").Chosen() {
-				a.Open(Route{Kind: routeCheckpoints, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
-			}
-			if a.canPreview() && m.Item("Preview").Chosen() {
-				a.Open(Route{Kind: routePreview, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
-			}
-			label := "Show the key bar"
-			if a.keyBarShown() {
-				label = "Hide the key bar"
-			}
-			if m.Item(label).Chosen() {
-				a.runAction(r, actionKeyBar)
-			}
-			if m.Item("Find in pane").Chosen() {
-				a.openFind(r)
-			}
-			if l := a.link; l.url != "" && l.key == r.key() && p.Term().HasSelection() {
-				if m.Item("Open the link").Chosen() {
-					c.OpenURL(l.url)
-				}
-			}
-			if m.Item("Copy the selection").Chosen() {
-				a.copySelection(p)
-			}
-			if m.Item("Paste").Chosen() {
-				a.pasteInto(c, p)
-			}
-			a.fitChoice(m, r)
-			if m.Item("Larger text").Chosen() {
-				a.runAction(r, actionFontBigger)
-			}
-			if m.Item("Smaller text").Chosen() {
-				a.runAction(r, actionFontSmaller)
-			}
-			if m.Item("Rename the pane").Chosen() {
-				a.renamePane(r, r.Title)
-			}
-			if m.Item("Close the pane").Chosen() {
-				a.closePane(r, r.Title)
-			}
-			if !alone && m.Item("Close").Chosen() {
-				a.Back()
-			}
-		}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+		a.splitButton(c, s, r, 48)
+		a.menuButton(c, s, "pane-menu", s.iconLook(c, "ellipsis", "Pane menu"), func() menuSpec { return a.paneMenu(c, r, p, ag, harness, alone) })
 	})
 	a.paneSwitcher(c, s, r)
 	if e := p.Err(); e != "" {
@@ -260,7 +197,7 @@ func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
 
 type paneState struct {
 	drawn                uint64
-	flush                bool
+	flush, grow          bool
 	keyText              string
 	hwKeys               bool
 	panX                 float32
@@ -299,7 +236,10 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 	frame := t.Frame()
 	box.Label(frameText(frame, ps.shownFrom, ps.shownTo))
 	a.selectionTools(c, s, layer, p, ps, frame)
-	ps.flush = a.flush
+	ps.flush, ps.grow = a.flush, a.growable(c, r)
+	if !ps.grow {
+		a.grown = 1
+	}
 	least := minFitCols
 	if a.lay.Width == appui.Expanded {
 		least = wideMinCols
@@ -346,24 +286,7 @@ func (a *App) terminalInput(c *ui.Context, s *Style, layer ui.Element, r Route, 
 		a.lastTerm = ""
 	}
 	a.termGestures(c, box, r, p, ps)
-	box.ContextMenu(func(m *ui.Menu) {
-		a.fitChoice(m, r)
-		if m.Item("Copy").Chosen() {
-			a.copySelection(p)
-		}
-		if m.Item("Paste").Chosen() {
-			a.pasteInto(c, p)
-		}
-		if m.Item("Find in pane").Chosen() {
-			a.openFind(r)
-		}
-		if ag, _ := a.agentOf(r.Machine, r.Session, r.Window); ag != nil && ag.Harness != "" && m.Item("Conversation").Chosen() {
-			a.openTalkOf(r, ag.Harness)
-		}
-		if m.Item("Messages").Chosen() {
-			a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness}, false)
-		}
-	})
+	a.contextMenu(c, s, "terminal-"+key, box, func() menuSpec { return a.terminalMenu(c, r, p) })
 	return clicked
 }
 
@@ -375,21 +298,6 @@ func (a *App) openKeyboard(c *ui.Context, pane string) {
 	}
 	a.typing, a.typeNext, a.typeAt = "", pane, a.frame+1
 	c.Invalidate()
-}
-
-func (a *App) fitChoice(m *ui.Menu, r Route) {
-	label := "Resize pane to fit this device"
-	if a.fitKey == r.key() {
-		label = "Stop resizing the pane"
-	}
-	if m.Item(label).Chosen() {
-		if a.fitKey == r.key() {
-			a.fitKey = ""
-		} else {
-			a.fitKey = r.key()
-		}
-		a.redraw()
-	}
 }
 
 func (ps *paneState) followCursor(f termview.Frame, avail float32) {
@@ -405,6 +313,17 @@ func (ps *paneState) followCursor(f termview.Frame, avail float32) {
 	ps.visibleCols = avail / ps.cellW
 	ps.following = f.Cursor != nil
 	ps.panX = min(max(ps.panX, 0), limit)
+}
+
+// maxGrow is how much larger the text of a pane gets to fill a wide screen,
+// while the pane keeps its size.
+const maxGrow = 1.45
+
+// growable reports whether the text of the pane grows to fill the screen: on a
+// tablet, for the one pane of a pane page, which keeps its size.
+func (a *App) growable(c *ui.Context, r Route) bool {
+	top := a.top()
+	return a.wide(c) && a.fitKey != r.key() && top != nil && top.Kind == routePane
 }
 
 func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term, ps *paneState) {
@@ -427,6 +346,10 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	avail := rect.W - 2*pad
 	ps.fitCols = int(avail / (w10 / 100 * size))
 	ps.fitRows = int((rect.H - 2*pad) / (18.0 / 13.0 * size))
+	if ps.grow {
+		a.grown = min(max(avail/(w10/100*13*float32(f.Cols)), 1), maxGrow)
+		size *= a.grown
+	}
 	cellW := w10 / 100 * size
 	if w, _ := pt.MeasureText(0, ui.Span{Text: probe, Font: MonoFont, Size: size}); w > 0 {
 		cellW = w / float32(len(probe))
@@ -943,23 +866,30 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 					}
 					s.Txt(c, barLabel(k), font, fg).SingleLine()
 				})
+				if b.Pressed() && !latched {
+					b.Background(s.Fill2)
+				}
 				if b.Clicked() {
 					press(k)
 				}
 			}
-			button := func(id, icon, label string) ui.Element {
-				return ui.ButtonBase(c.Key(id)).Grow(1).Basis(0).Height(keyHeight).Radius(appui.KeyRadius).Background(s.Fill2).Center().Label(label).Children(func() { Icon(c, icon, 19, s.Text) })
+			face := func(b ui.Element, icon, label string) ui.Element {
+				b.Grow(1).Basis(0).Height(keyHeight).Radius(appui.KeyRadius).Background(s.Fill2).Center().Label(label).Children(func() { Icon(c, icon, 19, s.Text) })
+				if b.Pressed() {
+					b.Opacity(0.7)
+				}
+				return b
 			}
 			if more && len(keys) < len(a.bar) {
-				button("more", "ellipsis", "More keys").PopoverMenuButton(func(m *ui.Menu) {
+				a.menuButton(c, s, "more-keys", func(b ui.Element) { face(b, "ellipsis", "More keys") }, func() menuSpec {
+					spec := menuSpec{title: "More keys"}
 					for _, k := range a.bar[len(keys):] {
-						if m.Item(barLabel(k)).Chosen() {
-							press(k)
-						}
+						spec.items = append(spec.items, menuItem{icon: barIcons[k.Entry], label: barLabel(k), short: barLabel(k), tile: true, run: func() { press(k) }})
 					}
-				}, ui.PopoverMenuButtonOptions{At: ui.AnchorTopEnd, Self: ui.AnchorBottomEnd})
+					return spec
+				})
 			}
-			if keyboard && button("kbd", "keyboard", "Keyboard").Clicked() {
+			if keyboard && face(ui.ButtonBase(c.Key("kbd")), "keyboard", "Keyboard").Clicked() {
 				a.openKeyboard(c, r.key())
 			}
 		})

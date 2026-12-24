@@ -816,35 +816,11 @@ func (a *App) commentAgents(r Route, p *previewState) []*dc.Agent {
 func (a *App) pageCommentSheet(c *ui.Context, s *Style, r Route, p *previewState) {
 	agents := a.commentAgents(r, p)
 	el := p.el
-	ui.Overlay(c, func() {
-		w, h := c.Size()
-		if ui.Box(c.Key("scrim")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim).Label("Close the comment").Clicked() {
-			p.el = nil
-		}
-		sw := min(w, 560)
-		_, _, bottom, _ := c.SafeArea()
-		sheet := ui.Column(c.Key("comment-sheet")).Absolute().Left((w-sw)/2).Bottom(0).Width(sw).MaxHeight(h-48).
-			Padding(10, 12, 12+bottom, 12).Gap(12).Background(s.Sheet).Radius(appui.SheetRadius, appui.SheetRadius, 0, 0)
-		if s.Dark {
-			sheet.Border(1, s.Line)
-		} else {
-			sheet.Shadow(0, -8, 40, -8, ui.RGBA(20, 20, 30, 0.18))
-		}
-		sheet.Children(func() {
-			ui.Row(c).Justify(ui.Center).Children(func() {
-				ui.Box(c).Size(36, 5).Radius(2.5).Background(s.Line2)
-			})
-			ui.Row(c).Padding(4, 0, 0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-					s.Txt(c, el.label(), s.Type.RowName, s.Text).Wrap().MaxLines(2)
-					s.Mono(c, oneLine(el.Selector, 200), s.Type.Meta, s.Text3).SingleLine().Ellipsis("...")
-				})
-				if s.IconButton(c.Key("close"), "x", "Close the comment", 48, false).Clicked() {
-					p.el = nil
-				}
-			})
+	a.sheetFrame(c, s, sheetSpec{key: "page-comment", width: sheetWidth, close: func() { p.el = nil }}, func(float32) {
+		s.sheetTitle(c, el.label(), oneLine(el.Selector, 200), func() { p.el = nil })
+		ui.Column(c).Gap(12).Padding(0, 20).Shrink(0).Children(func() {
 			if len(agents) == 0 {
-				s.Txt(c, "No agent runs in this session. Start one, then comment again.", s.Type.RowLine, s.Text2).Wrap().Padding(0, 12, 12, 12)
+				s.Txt(c, "No agent runs in this session. Start one, then comment again.", s.Type.RowLine, s.Text2).Wrap().Padding(0, 4, 8, 4)
 				return
 			}
 			if len(agents) > 1 {

@@ -4,12 +4,9 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
-
-	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 type askState struct {
-	split bool
 	title string
 	note  string
 	ok    string
@@ -30,69 +27,33 @@ func (a *App) askSure(title, note, ok string, run func()) {
 
 func (a *App) askSheet(c *ui.Context, s *Style) {
 	q := a.ask
-	ui.Overlay(c, func() {
-		w, h := c.Size()
-		scrim := ui.Box(c.Key("ask-scrim")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim)
-		if scrim.Clicked() {
+	cancel := func() { a.ask = nil }
+	a.sheetFrame(c, s, sheetSpec{key: "ask", width: askWidth, pad: 24, gap: 14, close: cancel}, func(float32) {
+		s.Txt(c, q.title, fontAskT, s.Text).LetterSpacing(-0.3).Wrap()
+		if q.note != "" {
+			s.Txt(c, q.note, s.Type.RowLine, s.Text2).Wrap()
+		}
+		done := false
+		if q.input {
+			ui.Row(c).Height(52).Radius(26).Background(s.Well).Padding(0, 20).AlignItems(ui.Center).Shrink(0).Children(func() {
+				in := ui.TextInput(c.Key("ask-name"), &q.value).Placeholder("Name").PlaceholderColor(s.Text3).Padding(0).
+					Font(UIFont).FontSize(16).TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).
+					Autocorrect(false).Capitalize(ui.CapitalizeNone).ReturnKey(ui.ReturnDone).Grow(1).Basis(0)
+				if q.focus {
+					q.focus = false
+					in.Focus()
+				}
+				done = in.Submitted()
+			})
+		}
+		if s.choices(c, "ask", q.ok, q.risky, cancel) {
+			done = true
+		}
+		if done && (!q.input || strings.TrimSpace(q.value) != "") {
 			a.ask = nil
+			v := strings.TrimSpace(q.value)
+			go q.run(v)
 		}
-		sw := min(w, 560)
-		_, _, bottom, _ := c.SafeArea()
-		sheet := ui.Column(c.Key("ask")).Absolute().Left((w-sw)/2).Bottom(0).Width(sw).
-			Padding(10, 24, 24+bottom, 24).Gap(16).Background(s.Sheet).Radius(appui.SheetRadius, appui.SheetRadius, 0, 0)
-		if !s.Dark {
-			sheet.Shadow(0, -8, 40, -8, ui.RGBA(20, 20, 30, 0.18))
-		} else {
-			sheet.Border(1, s.Line)
-		}
-		sheet.Children(func() {
-			ui.Row(c).Justify(ui.Center).Children(func() {
-				ui.Box(c).Size(36, 5).Radius(2.5).Background(s.Line2)
-			})
-			if q.split {
-				s.paneTitle(c, q.title, s.Type.RowName).SingleLine().Ellipsis("...")
-				a.splitChoices(c, s, q)
-				return
-			}
-			s.Txt(c, q.title, s.Type.RowName, s.Text).Wrap()
-			if q.note != "" {
-				s.Txt(c, q.note, s.Type.RowLine, s.Text2).Wrap()
-			}
-			done := false
-			if q.input {
-				ui.Row(c).Height(52).Radius(26).Background(s.Well).Padding(0, 20).AlignItems(ui.Center).Children(func() {
-					in := ui.TextInput(c.Key("ask-name"), &q.value).Placeholder("Name").PlaceholderColor(s.Text3).Padding(0).
-						Font(UIFont).FontSize(16).TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).
-						Autocorrect(false).Capitalize(ui.CapitalizeNone).ReturnKey(ui.ReturnDone).Grow(1).Basis(0)
-					if q.focus {
-						q.focus = false
-						in.Focus()
-					}
-					done = in.Submitted()
-				})
-			}
-			ui.Row(c).Gap(12).Children(func() {
-				if s.Pill(c.Key("ask-cancel"), "Cancel", btnSecondary, 50).Grow(1).Basis(0).Clicked() {
-					a.ask = nil
-				}
-				kind := btnPrimary
-				if q.risky {
-					kind = btnDanger
-				}
-				ok := s.Pill(c.Key("ask-ok"), q.ok, kind, 50).Grow(1).Basis(0)
-				if q.risky {
-					ok.Background(s.Fill2)
-				}
-				if ok.Clicked() {
-					done = true
-				}
-			})
-			if done && (!q.input || strings.TrimSpace(q.value) != "") {
-				a.ask = nil
-				v := strings.TrimSpace(q.value)
-				go q.run(v)
-			}
-		})
 	})
 }
 
@@ -224,37 +185,36 @@ func (a *App) newSessionButton(c *ui.Context, s *Style) {
 	if len(up) == 0 {
 		return
 	}
-	b := s.IconButton(c.Key("new-session"), "plus", "New session", 48, true)
 	if len(up) == 1 {
-		if b.Clicked() {
+		if s.IconButton(c.Key("new-session"), "plus", "New session", 48, true).Clicked() {
 			a.newSession(up[0])
 		}
 		return
 	}
-	b.PopoverMenuButton(func(m *ui.Menu) {
+	a.menuButton(c, s, "new-session", s.iconLook(c, "plus", "New session"), func() menuSpec {
+		spec := menuSpec{title: "New session on", titled: true}
 		for _, name := range up {
-			if m.Item("New session on " + name).Chosen() {
-				a.newSession(name)
-			}
+			spec.items = append(spec.items, menuItem{icon: "laptop", label: name, run: func() { a.newSession(name) }})
 		}
-	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+		return spec
+	})
 }
 
 func (a *App) sessionMenu(c *ui.Context, s *Style, r Route) {
-	s.IconButton(c.Key("session-menu"), "ellipsis", "Session menu", 48, true).PopoverMenuButton(func(m *ui.Menu) {
-		if m.Item("New pane").Chosen() {
-			a.newPane(r.Machine, r.Session)
+	a.menuButton(c, s, "session-menu", s.iconLook(c, "ellipsis", "Session menu"), func() menuSpec {
+		spec := menuSpec{title: r.Session, items: []menuItem{
+			{icon: "plus", label: "New pane", run: func() { a.newPane(r.Machine, r.Session) }},
+		}}
+		if a.canPreview() {
+			spec.items = append(spec.items, menuItem{icon: "monitor", label: "Preview", run: func() {
+				a.Open(Route{Kind: routePreview, Machine: r.Machine, Session: r.Session, Title: r.Session}, false)
+			}})
 		}
-		if a.canPreview() && m.Item("Preview").Chosen() {
-			a.Open(Route{Kind: routePreview, Machine: r.Machine, Session: r.Session, Title: r.Session}, false)
-		}
-		if m.Item("Rename the session").Chosen() {
-			a.renameSession(r)
-		}
-		if m.Item("End the session").Chosen() {
-			a.endSession(r)
-		}
-	}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+		spec.items = append(spec.items,
+			menuItem{icon: "pencil", label: "Rename the session", run: func() { a.renameSession(r) }},
+			menuItem{icon: "trash-2", label: "End the session", danger: true, gap: true, run: func() { a.endSession(r) }})
+		return spec
+	})
 }
 
 func splitDiagram(c *ui.Context, s *Style, below bool, w, h float32) {
@@ -268,42 +228,52 @@ func splitDiagram(c *ui.Context, s *Style, below bool, w, h float32) {
 	})
 }
 
-func (a *App) splitButton(c *ui.Context, s *Style, r Route) {
-	button := ui.ButtonBase(c.Key("split-" + r.Window)).Label("Split").Height(48).Shrink(0).Center()
-	button.Children(func() {
-		ui.Row(c).Height(32).Radius(16).PaddingX(10).Gap(6).AlignItems(ui.Center).Background(s.Fill2).Children(func() {
-			splitDiagram(c, s, false, 18, 15)
-			s.Txt(c, "Split", fontNav, s.Text)
+func (a *App) splitButton(c *ui.Context, s *Style, r Route, h float32) {
+	look := func(b ui.Element) {
+		b.Label("Split").Height(48).Shrink(0).Center().Children(func() {
+			face := ui.Row(c).Height(h).Radius(h / 2).PaddingX(h * 0.31).Gap(8).AlignItems(ui.Center).Background(s.Fill).Children(func() {
+				splitDiagram(c, s, false, 18, 15)
+				s.Txt(c, "Split", fontNav, s.Text)
+			})
+			if b.Pressed() {
+				face.Background(s.Fill2)
+			}
 		})
-	})
-	if button.Clicked() {
-		a.ask = &askState{split: true, title: "Split " + r.Title, run: func(side string) {
-			out, ok := a.do(r.Machine, "split-window", map[string]any{"session": r.Session, "window": r.Window, "focus": false, "side": side}, "The pane did not split")
-			if !ok {
-				return
-			}
-			id, _ := out["window_id"].(string)
-			if id == "" {
-				a.Toast("The pane ID is missing. Open the session again.")
-				return
-			}
-			name, _ := out["name"].(string)
-			if name == "" {
-				name = id
-			}
-			a.pending <- func() {
-				top := a.top()
-				if top == nil || top.Machine != r.Machine || top.Session != r.Session {
-					return
-				}
-				if top.Kind == routePane && top.Window != r.Window {
-					return
-				}
-				a.selectPane(r, id, name)
-			}
-			a.redraw()
-		}}
 	}
+	a.menuButton(c, s, "split-"+r.Window, look, func() menuSpec {
+		side := func(label, side string) menuItem {
+			return menuItem{label: label, short: label, tile: true, run: func() { go a.splitPane(r, side) },
+				draw: func() { splitDiagram(c, s, side == "down", 52, 36) }}
+		}
+		return menuSpec{title: "Split " + r.Title, titled: true, items: []menuItem{side("Right", "right"), side("Below", "down")}}
+	})
+}
+
+func (a *App) splitPane(r Route, side string) {
+	out, ok := a.do(r.Machine, "split-window", map[string]any{"session": r.Session, "window": r.Window, "focus": false, "side": side}, "The pane did not split")
+	if !ok {
+		return
+	}
+	id, _ := out["window_id"].(string)
+	if id == "" {
+		a.Toast("The pane ID is missing. Open the session again.")
+		return
+	}
+	name, _ := out["name"].(string)
+	if name == "" {
+		name = id
+	}
+	a.pending <- func() {
+		top := a.top()
+		if top == nil || top.Machine != r.Machine || top.Session != r.Session {
+			return
+		}
+		if top.Kind == routePane && top.Window != r.Window {
+			return
+		}
+		a.selectPane(r, id, name)
+	}
+	a.redraw()
 }
 
 func (a *App) selectPane(r Route, id, title string) {
@@ -327,23 +297,4 @@ func (a *App) selectPane(r Route, id, title string) {
 	}
 	a.titles[next.key()] = title
 	a.focusTerm = next.key()
-}
-
-func (a *App) splitChoices(c *ui.Context, s *Style, q *askState) {
-	ui.Row(c).Gap(12).Children(func() {
-		for _, choice := range []struct{ label, side string }{{"Right", "right"}, {"Below", "down"}} {
-			b := ui.ButtonBase(c.Key(choice.side)).Label(choice.label).Grow(1).Basis(0).Height(108).Column().Center().Gap(10).Radius(18).Background(s.Fill)
-			b.Children(func() {
-				splitDiagram(c, s, choice.side == "down", 58, 40)
-				s.Txt(c, choice.label, s.Type.RowName, s.Text)
-			})
-			if b.Clicked() {
-				a.ask = nil
-				go q.run(choice.side)
-			}
-		}
-	})
-	if s.Pill(c.Key("ask-cancel"), "Cancel", btnSecondary, 50).Clicked() {
-		a.ask = nil
-	}
 }

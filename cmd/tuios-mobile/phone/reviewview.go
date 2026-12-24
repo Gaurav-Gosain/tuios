@@ -284,40 +284,12 @@ func (a *App) reviewFiles(c *ui.Context, s *Style, st *reviewState, list *ui.Lis
 }
 
 func (a *App) jumpSheet(c *ui.Context, s *Style, st *reviewState) {
-	ui.Overlay(c, func() {
-		w, h := c.Size()
-		if ui.Box(c.Key("scrim")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim).Clicked() {
-			a.jump = nil
-		}
-		sw := min(w, 560)
-		top, _, bottom, _ := c.SafeArea()
-		tall := min(h-top-12, 112+float32(len(st.shown))*56*a.zoomed(w)+20+bottom)
-		sheet := ui.Column(c.Key("jump-sheet")).Absolute().Left((w-sw)/2).Bottom(0).Width(sw).Height(tall).
-			Padding(10, 0, 12+bottom, 0).Background(s.Sheet).Radius(appui.SheetRadius, appui.SheetRadius, 0, 0)
-		if !s.Dark {
-			sheet.Shadow(0, -8, 40, -8, ui.RGBA(20, 20, 30, 0.18))
-		} else {
-			sheet.Border(1, s.Line)
-		}
-		if _, dy, ended := sheet.DragEnded(); ended && dy > 120 {
-			a.jump = nil
-		}
-		sheet.Children(func() {
-			ui.Row(c).Justify(ui.Center).Shrink(0).Children(func() {
-				ui.Box(c).Size(36, 5).Radius(2.5).Background(s.Line2)
-			})
-			ui.Row(c).Padding(8, 8, 8, 20).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Column(c).Grow(1).Basis(0).Children(func() {
-					s.Txt(c, "Jump to file", fontHeader, s.Text)
-					s.Txt(c, st.total(), s.Type.Meta, s.Text2).FontFeatures("tnum").SingleLine().Ellipsis("...")
-				})
-				if s.IconButton(c.Key("close"), "x", "Close", 48, false).Clicked() {
-					a.jump = nil
-				}
-			})
-			ui.Column(c.Key("files")).Grow(1).Basis(0).Children(func() {
-				a.reviewFiles(c, s, st, &st.jump, func() { a.jump = nil })
-			})
+	w, _ := c.Size()
+	tall := 112 + float32(len(st.shown))*56*a.zoomed(w) + 20
+	a.sheetFrame(c, s, sheetSpec{key: "jump", width: sheetWidth, height: tall, close: func() { a.jump = nil }}, func(float32) {
+		s.sheetTitle(c, "Jump to file", st.total(), func() { a.jump = nil })
+		ui.Column(c.Key("files")).Grow(1).Basis(0).Children(func() {
+			a.reviewFiles(c, s, st, &st.jump, func() { a.jump = nil })
 		})
 	})
 }

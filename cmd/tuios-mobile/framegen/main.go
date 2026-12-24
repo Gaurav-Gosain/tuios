@@ -43,6 +43,7 @@ type fixture struct {
 	unsent   [2]int
 	changes  string
 	light    bool
+	wide     bool
 	lens     phone.CameraState
 	code     string
 	web      *webFixture
@@ -63,6 +64,9 @@ func (f *fixture) OpenPane(m, s, w string, changed func()) phone.Pane {
 	screen := claudeScreen
 	if f.light {
 		screen = strings.NewReplacer("48;2;48;24;32m", "48;2;255;228;230m", "48;2;24;40;24m", "48;2;220;244;224m").Replace(screen)
+	}
+	if f.wide {
+		screen = wideScreen
 	}
 	if w == "w2" {
 		screen = shellScreen
@@ -201,6 +205,7 @@ type shot struct {
 func main() {
 	out := flag.String("out", "frames", "folder for the PNG files")
 	only := flag.String("only", "", "draw only the frames whose name has this text")
+	keepOn := flag.Bool("keep-going", false, "draw the frame also when a button that it taps does not show")
 	flag.Parse()
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)
@@ -214,6 +219,10 @@ func main() {
 	cut := func() {}
 	click := func(tt *ui.Tester, name string) {
 		if err := tt.Click(name); err != nil {
+			if *keepOn {
+				log.Print(err)
+				return
+			}
 			log.Fatal(err)
 		}
 		tt.Frame()
@@ -320,6 +329,7 @@ func main() {
 	shots = append(shots, alertShots()...)
 	shots = append(shots, mediaShots(click)...)
 	shots = append(shots, previewShots(click)...)
+	shots = append(shots, lookShots(click)...)
 	for _, sh := range shots {
 		for _, dark := range []bool{true, false} {
 			name := sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]

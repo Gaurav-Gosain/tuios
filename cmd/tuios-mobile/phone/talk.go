@@ -354,11 +354,11 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 		ring = s.Pane
 	}
 	head := ui.Row(c.Key("talk-header")).ObserveInput(reading.tap).AlignItems(ui.Center).Shrink(0)
-	button := func(c *ui.Context, icon, label string, filled bool) ui.Element {
+	button := func(c *ui.Context, b ui.Element, icon, label string, filled bool) ui.Element {
 		if !reading.compact {
-			return s.IconButton(c, icon, label, 48, filled)
+			return s.iconFace(c, b, icon, label, 48, filled)
 		}
-		return ui.ButtonBase(c).Size(44, 44).Center().PaddingBottom(4).Label(label).Children(func() {
+		return b.Size(44, 44).Center().PaddingBottom(4).Label(label).Children(func() {
 			disc := ui.Box(c).Size(32, 32).Radius(16).Center()
 			if filled {
 				disc.Background(s.Fill)
@@ -373,7 +373,7 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 	}
 	head.Children(func() {
 		if alone {
-			if button(c.Key("back"), "chevron-left", "Back", false).Clicked() {
+			if button(c, ui.ButtonBase(c.Key("back")), "chevron-left", "Back", false).Clicked() {
 				a.Back()
 			}
 		} else {
@@ -402,26 +402,21 @@ func (a *App) talkHeader(c *ui.Context, s *Style, r Route, row Row, alone bool, 
 			if term.Clicked() {
 				a.openTerminal(r)
 			}
-		} else if button(c.Key("terminal"), "terminal", "Terminal", true).Clicked() {
+		} else if button(c, ui.ButtonBase(c.Key("terminal")), "terminal", "Terminal", true).Clicked() {
 			a.openTerminal(r)
 		}
-		button(c.Key("menu"), "ellipsis", "Conversation menu", true).PopoverMenuButton(func(m *ui.Menu) {
-			if m.Item("Messages").Chosen() {
-				a.openOver(r, routeThread)
+		a.menuButton(c, s, "talk-menu", func(b ui.Element) { button(c, b, "ellipsis", "Conversation menu", true) }, func() menuSpec {
+			spec := menuSpec{title: r.Title, items: []menuItem{
+				{icon: "terminal", label: "Open terminal", run: func() { a.openTerminal(r) }},
+				{icon: "file-pen", label: "Changes", gap: true, run: func() { a.openOver(r, routeReview) }},
+				{icon: "history", label: "Checkpoints", run: func() { a.openOver(r, routeCheckpoints) }},
+				{icon: "mail", label: "Messages", run: func() { a.openOver(r, routeThread) }},
+			}}
+			if a.canPreview() {
+				spec.items = append(spec.items, menuItem{icon: "monitor", label: "Preview", run: func() { a.openOver(r, routePreview) }})
 			}
-			if m.Item("Changes").Chosen() {
-				a.openOver(r, routeReview)
-			}
-			if a.canPreview() && m.Item("Preview").Chosen() {
-				a.openOver(r, routePreview)
-			}
-			if m.Item("Checkpoints").Chosen() {
-				a.openOver(r, routeCheckpoints)
-			}
-			if m.Item("Open terminal").Chosen() {
-				a.openTerminal(r)
-			}
-		}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
+			return spec
+		})
 	})
 	s.Hairline(c, 0)
 }

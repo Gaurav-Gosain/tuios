@@ -94,31 +94,24 @@ func (a *App) commentBounds(w, margin float32) (float32, float32) {
 }
 
 func (a *App) commentSheet(c *ui.Context, s *Style, e *commentEditor) {
-	ui.Overlay(c, func() {
-		w, h := c.Size()
-		top, _, bottom, _ := c.SafeArea()
-		if ui.Box(c.Key("shade")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim).Clicked() {
-			a.comment = nil
-		}
-		if e.selection != nil {
+	if e.selection != nil {
+		ui.Overlay(c, func() {
+			w, h := c.Size()
+			if ui.Box(c.Key("shade")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim).Clicked() {
+				a.comment = nil
+			}
 			a.selectionBar(c, s, e)
-			return
-		}
-		x, sw := a.commentBounds(w, 0)
-		m := a.mediaFor(e.route)
-		ui.Column(c.Key("comment-sheet")).Absolute().Left(x).Bottom(bottom).Width(sw).MaxHeight(h-top-bottom).
-			Padding(8, 16, 16, 16).Gap(10).Background(s.Sheet).Radius(appui.CardRadius, appui.CardRadius, 0, 0).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).PaddingLeft(4).Gap(10).Children(func() {
-				Icon(c, "message-square", 18, s.Accent)
-				title := "Comment"
-				if e.index >= 0 {
-					title = "Edit comment"
-				}
-				s.Txt(c, title, fontHeader, s.Text).Grow(1)
-				if s.IconButton(c.Key("cancel"), "x", "Cancel", 44, false).Clicked() {
-					a.comment = nil
-				}
-			})
+		})
+		return
+	}
+	m := a.mediaFor(e.route)
+	title := "Comment"
+	if e.index >= 0 {
+		title = "Edit comment"
+	}
+	a.sheetFrame(c, s, sheetSpec{key: "comment", width: sheetWidth, close: func() { a.comment = nil }}, func(float32) {
+		s.sheetTitle(c, title, "", func() { a.comment = nil })
+		ui.Column(c).Gap(12).Padding(0, 20).Children(func() {
 			ui.Row(c).AlignItems(ui.Stretch).Padding(0, 4, 2, 4).Gap(12).Children(func() {
 				ui.Box(c).Width(3).Radius(2).Background(s.Accent)
 				s.Txt(c, e.note.Quote, s.Type.RowLine, s.Text2).Wrap().MaxLines(3).Ellipsis("…").Grow(1).Basis(0)

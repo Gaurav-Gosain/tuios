@@ -80,34 +80,46 @@ func (a *App) machineFilter(c *ui.Context, s *Style) {
 	if one {
 		label = ms[0].Name
 	}
-	ui.ButtonBase(c.Key("filter")).MinHeight(48).Row().Gap(6).AlignItems(ui.Center).Padding(8, 4).Label("Machine: " + label).Shrink(1).Children(func() {
-		if one && !ms[0].Up() {
-			ui.Box(c).Size(8, 8).Radius(4).Background(s.Err)
+	shown := label
+	if !one && a.filter == "" && a.lay.Regions > 1 && a.lay.List < narrowList {
+		shown = "All"
+	}
+	look := func(b ui.Element) {
+		b.MinHeight(48).Row().Gap(6).AlignItems(ui.Center).Padding(8, 8).Radius(24).Label("Machine: " + label).Shrink(1).Children(func() {
+			if one && !ms[0].Up() {
+				ui.Box(c).Size(8, 8).Radius(4).Background(s.Err)
+			}
+			s.Txt(c, shown, fontNav, s.Text2).SingleLine().Ellipsis("...").Shrink(1)
+			Icon(c, "chevron-down", 16, s.Text2)
+		})
+		if b.Pressed() {
+			b.Background(s.Fill)
 		}
-		s.Txt(c, label, fontNav, s.Text2).SingleLine().Ellipsis("...").Shrink(1)
-		Icon(c, "chevron-down", 16, s.Text2)
-	}).PopoverMenuButton(func(m *ui.Menu) {
+	}
+	a.menuButton(c, s, "filter", look, func() menuSpec {
 		if one {
-			if m.Item("Open " + ms[0].Name).Chosen() {
-				a.tab = TabMachines
-				a.Open(Route{Kind: routeMachine, Machine: ms[0].Name, Title: ms[0].Name}, true)
-			}
-			if m.Item("Pair another machine").Chosen() {
-				a.tab = TabMachines
-				a.Open(Route{Kind: routePair}, true)
-			}
-			return
+			return menuSpec{title: ms[0].Name, items: []menuItem{
+				{icon: "laptop", label: "Open " + ms[0].Name, run: func() {
+					a.tab = TabMachines
+					a.Open(Route{Kind: routeMachine, Machine: ms[0].Name, Title: ms[0].Name}, true)
+				}},
+				{icon: "plus", label: "Pair another machine", run: func() {
+					a.tab = TabMachines
+					a.Open(Route{Kind: routePair}, true)
+				}},
+			}}
 		}
-		if m.Item("All machines").Chosen() {
-			a.filter = ""
-		}
+		spec := menuSpec{title: "Show agents on", choice: true, items: []menuItem{
+			{icon: "server", label: "All machines", checked: a.filter == "", run: func() { a.filter = "" }},
+		}}
 		for _, mc := range ms {
-			if m.Item(mc.Name).Chosen() {
-				a.filter = mc.Name
-			}
+			spec.items = append(spec.items, menuItem{icon: "laptop", label: mc.Name, checked: a.filter == mc.Name, run: func() { a.filter = mc.Name }})
 		}
+		return spec
 	})
 }
+
+const narrowList = 340
 
 func (a *App) searchBar(c *ui.Context, s *Style, hint string) {
 	ui.Row(c.Key("searchbar")).Padding(16, appui.PhoneMargin, 8, appui.PhoneMargin).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -420,88 +432,69 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 		m := a.machineOf(r.Machine)
 		armed = armed && m != nil && m.State.Fresh() && m.State.Err == "" && (!wantCommand || commandReady)
 	}
-	ui.Overlay(c, func() {
-		w, h := c.Size()
-		scrim := ui.Box(c.Key("scrim")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim)
-		if scrim.Clicked() {
-			a.sheet = nil
-		}
-		sw := min(w, 560)
-		top, _, bottom, _ := c.SafeArea()
-		short := h-bottom < sheetShort
-		if short {
-			sw = min(w, 720)
-		}
-		sheet := ui.Column(c.Key("sheet")).Absolute().Left((w-sw)/2).Bottom(0).Width(sw).MaxHeight(h-top-12).
-			Padding(10, 0, 20+bottom, 0).Background(s.Sheet).Radius(appui.SheetRadius, appui.SheetRadius, 0, 0)
-		if !s.Dark {
-			sheet.Shadow(0, -8, 40, -8, ui.RGBA(20, 20, 30, 0.18))
-		} else {
-			sheet.Border(1, s.Line)
-		}
-		if _, dy, ended := sheet.DragEnded(); ended && dy > 120 {
-			a.sheet = nil
-		}
-		sheet.Children(func() {
-			ui.Row(c).Justify(ui.Center).Shrink(0).Children(func() {
-				ui.Box(c).Size(36, 5).Radius(2.5).Background(s.Line2)
-			})
-			ui.Row(c).Gap(12).Padding(16, 24, 12, 24).AlignItems(ui.Center).Shrink(0).Children(func() {
-				s.Tile(c, r.Harness(), 28, nil, s.Sheet)
-				ui.Column(c).Grow(1).Basis(0).Children(func() {
-					if worker {
-						s.Txt(c, r.Name(), s.Type.RowName, s.Text).Wrap()
-						s.Txt(c, r.Machine, s.Type.Meta, s.Text2).Wrap()
-						return
-					}
-					s.Txt(c, r.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
-					parts := []string{onWord(r.Session(), r.Machine)}
-					if hn := harnessName(r.Harness()); hn != "" {
-						parts = append(parts, hn)
-					}
-					if age := Age(a.now(), r.Since, false); age != "" {
-						parts = append(parts, age)
-					}
-					s.Txt(c, strings.Join(parts, " · "), s.Type.Meta, s.Text2).SingleLine().Ellipsis("...")
-				})
-			})
-			tail := func() {
-				a.sheetReply(c, s, r, v)
-				a.sheetActions(c, s, r)
-			}
-			ui.Scroll(c.Key("body-" + v.sig)).Shrink(1).Children(func() {
-				ui.Column(c).Gap(14).Padding(4, 24, 16, 24).Children(func() {
-					s.Txt(c, askTitle(r, v), fontSheetT, s.Text).LetterSpacing(-0.5).Wrap()
-					if it := r.Item; it != nil && it.SnoozedUntil != 0 {
-						s.Txt(c, snoozedWords(a.now(), it.SnoozedUntil)+".", s.Type.RowLine, s.Text2).Wrap()
-					}
-					a.askDetail(c, s, r, v)
-					if why := a.Ended(r); why != "" {
-						s.Txt(c, why, s.Type.RowLine, s.Text2).Wrap()
-					}
-					if short {
-						tail()
-					}
-				})
-			})
-			s.Hairline(c, 0)
-			ui.Column(c.Key("foot")).Gap(12).Padding(14, 24, 0, 24).Shrink(0).Children(func() {
-				if asks {
-					a.askState(c, s, r, v, swapped)
-					if wantCommand && v.held != nil && !commandReady {
-						s.Txt(c, "The command is unavailable. Check the pane.", s.Type.Meta, s.Need).Wrap()
-					}
-					a.askRow(c, s, r, v, armed, sw-48)
-				} else if r.Window() != "" && r.Item != nil && r.Item.Host == "" {
-					if s.Pill(c.Key("open"), "Open the pane", btnSecondary, 48).Clicked() {
-						a.sheet = nil
-						a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
-					}
+	w, h := c.Size()
+	_, _, bottom, _ := c.SafeArea()
+	short := h-bottom < sheetShort
+	width := float32(sheetWidth)
+	if short {
+		width = min(w, 720)
+	}
+	a.sheetFrame(c, s, sheetSpec{key: "sheet", width: width, close: func() { a.sheet = nil }}, func(sw float32) {
+		ui.Row(c).Gap(12).Padding(a.sheetGap(c), 24, 12, 24).AlignItems(ui.Center).Shrink(0).Children(func() {
+			s.Tile(c, r.Harness(), 28, nil, s.Sheet)
+			ui.Column(c).Grow(1).Basis(0).Children(func() {
+				if worker {
+					s.Txt(c, r.Name(), s.Type.RowName, s.Text).Wrap()
+					s.Txt(c, r.Machine, s.Type.Meta, s.Text2).Wrap()
+					return
 				}
-				if !short {
+				s.Txt(c, r.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
+				parts := []string{onWord(r.Session(), r.Machine)}
+				if hn := harnessName(r.Harness()); hn != "" {
+					parts = append(parts, hn)
+				}
+				if age := Age(a.now(), r.Since, false); age != "" {
+					parts = append(parts, age)
+				}
+				s.Txt(c, strings.Join(parts, " · "), s.Type.Meta, s.Text2).SingleLine().Ellipsis("...")
+			})
+		})
+		tail := func() {
+			a.sheetReply(c, s, r, v)
+			a.sheetActions(c, s, r)
+		}
+		ui.Scroll(c.Key("body-" + v.sig)).Shrink(1).Children(func() {
+			ui.Column(c).Gap(14).Padding(4, 24, 16, 24).Children(func() {
+				s.Txt(c, askTitle(r, v), fontSheetT, s.Text).LetterSpacing(-0.5).Wrap()
+				if it := r.Item; it != nil && it.SnoozedUntil != 0 {
+					s.Txt(c, snoozedWords(a.now(), it.SnoozedUntil)+".", s.Type.RowLine, s.Text2).Wrap()
+				}
+				a.askDetail(c, s, r, v)
+				if why := a.Ended(r); why != "" {
+					s.Txt(c, why, s.Type.RowLine, s.Text2).Wrap()
+				}
+				if short {
 					tail()
 				}
 			})
+		})
+		s.Hairline(c, 0)
+		ui.Column(c.Key("foot")).Gap(12).Padding(14, 24, 0, 24).Shrink(0).Children(func() {
+			if asks {
+				a.askState(c, s, r, v, swapped)
+				if wantCommand && v.held != nil && !commandReady {
+					s.Txt(c, "The command is unavailable. Check the pane.", s.Type.Meta, s.Need).Wrap()
+				}
+				a.askRow(c, s, r, v, armed, sw-48)
+			} else if r.Window() != "" && r.Item != nil && r.Item.Host == "" {
+				if s.Pill(c.Key("open"), "Open the pane", btnSecondary, 48).Clicked() {
+					a.sheet = nil
+					a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
+				}
+			}
+			if !short {
+				tail()
+			}
 		})
 	})
 }

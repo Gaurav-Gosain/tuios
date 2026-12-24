@@ -320,9 +320,15 @@ func TestALongCommandLeavesTheButtonsInReach(t *testing.T) {
 		seen("Allow once")
 		seen("Reject")
 		r.tt.Scroll(float32(size[0])/2, float32(size[1])*0.45, 0, 4000)
+		r.tt.Advance(time.Second)
 		frames(r.tt)
 		box, ok := r.tt.Find(cmd)
-		allow, _ := r.tt.Access("Allow once")
+		var allow ui.AccessInfo
+		for _, n := range r.tt.AccessAll() {
+			if n.Name == "Allow once" && n.Bounds.Y > allow.Bounds.Y {
+				allow = n
+			}
+		}
 		if !ok || box.Y+box.H > allow.Bounds.Y {
 			t.Errorf("%v: the command ends at %v, under the buttons at %v", size, box.Y+box.H, allow.Bounds.Y)
 		}

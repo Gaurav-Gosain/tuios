@@ -79,8 +79,10 @@ func (s *Style) Mono(c *ui.Context, str string, f appui.Font, clr ui.Color) ui.E
 var (
 	fontNav     = appui.Font{Size: 15, Line: 20, Weight: 500}
 	fontSmall   = appui.Font{Size: 13, Line: 18, Weight: 400}
+	fontMenu    = appui.Font{Size: 16, Line: 21, Weight: 400}
 	fontKey     = appui.Font{Size: 16, Line: 20, Weight: 400}
-	fontSheetT  = appui.Font{Size: 28, Line: 34, Weight: 600}
+	fontSheetT  = appui.Font{Size: 24, Line: 30, Weight: 600}
+	fontAskT    = appui.Font{Size: 20, Line: 26, Weight: 600}
 	fontCardT   = appui.Font{Size: 22, Line: 28, Weight: 600}
 	fontEmpty   = appui.Font{Size: 30, Line: 36, Weight: 400}
 	fontHint    = appui.Font{Size: 17, Line: 24, Weight: 400}

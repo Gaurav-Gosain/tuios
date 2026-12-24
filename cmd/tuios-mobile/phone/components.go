@@ -115,13 +115,24 @@ func (s *Style) WrapPill(c *ui.Context, label string, kind int) ui.Element {
 
 // IconButton is a bare round icon button.
 func (s *Style) IconButton(c *ui.Context, name, label string, size float32, filled bool) ui.Element {
-	b := ui.ButtonBase(c).Size(size, size).Radius(size / 2).Center().Label(label).Children(func() {
+	return s.iconFace(c, ui.ButtonBase(c), name, label, size, filled)
+}
+
+func (s *Style) iconFace(c *ui.Context, b ui.Element, name, label string, size float32, filled bool) ui.Element {
+	b.Size(size, size).Radius(size / 2).Center().Label(label).Children(func() {
 		Icon(c, name, size*0.45, s.Text2)
 	})
-	if filled {
+	switch {
+	case b.Pressed():
+		b.Background(s.Fill2)
+	case filled:
 		b.Background(s.Fill)
 	}
 	return b
+}
+
+func (s *Style) iconLook(c *ui.Context, name, label string) func(ui.Element) {
+	return func(b ui.Element) { s.iconFace(c, b, name, label, 48, true) }
 }
 
 // Section is a section label with its count in text3: "Working 2".

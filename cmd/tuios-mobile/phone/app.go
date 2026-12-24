@@ -216,6 +216,12 @@ type App struct {
 	riskyArm      string
 	find          *findState
 	ask           *askState
+	menu          string
+	menuDrawn     uint64
+	holdKey       string
+	holdAt        time.Time
+	held          bool
+	grown         float32
 	talks         map[string]*talk
 	reports       map[paneID]AgentList
 	roster        workerCache
@@ -289,7 +295,7 @@ func New(b Backend, h Hooks, s Settings) *App {
 		draftAsk: map[string]string{}, flying: map[string]string{}, sendAfter: map[string]time.Time{}, asks: map[string]*askView{}, surfaces: map[string]*askSurface{},
 		litRows: map[string]bool{}, litPanes: map[string]bool{},
 		notes: map[string]reviewNotes{}, reviews: map[string]*reviewState{},
-		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, pending: make(chan func(), 64)}
+		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, grown: 1, pending: make(chan func(), 64)}
 	a.loadKept()
 	return a
 }
@@ -347,6 +353,10 @@ func (a *App) Open(r Route, replace bool) {
 
 // Back leaves the route on top. It reports whether there was one.
 func (a *App) Back() bool {
+	if a.menu != "" {
+		a.menu = ""
+		return true
+	}
 	if a.comment != nil {
 		a.comment = nil
 		return true
@@ -546,7 +556,7 @@ func (a *App) View(c *ui.Context) {
 	}
 	a.chords(c)
 	a.commentKey = ""
-	if a.tab != TabInbox || len(a.stack) > 0 || a.searching || a.sheet != nil || a.ask != nil || a.restore != nil || a.jump != nil {
+	if a.tab != TabInbox || len(a.stack) > 0 || a.searching || a.sheet != nil || a.ask != nil || a.restore != nil || a.jump != nil || a.menu != "" {
 		c.OnWindowShortcut(0, ui.KeyBack, func() { a.Back() })
 	}
 	ui.Column(c).Fill().Background(s.Ground).Children(func() {
@@ -559,6 +569,9 @@ func (a *App) View(c *ui.Context) {
 			a.regions(c, s)
 		}
 	})
+	if a.menu != "" && a.menuDrawn != a.frame {
+		a.menu = ""
+	}
 	if e := a.comment; e != nil {
 		if a.commentKey != e.route.key() {
 			a.comment = nil

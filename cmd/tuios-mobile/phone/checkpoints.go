@@ -107,36 +107,14 @@ func (a *App) checkpointsScreen(c *ui.Context, s *Style, r Route, alone bool) {
 
 func (a *App) restoreSheet(c *ui.Context, s *Style, ask restoreAsk) {
 	r := ask.r
-	ui.Overlay(c, func() {
-		w, h := c.Size()
-		if ui.Box(c.Key("scrim")).Absolute().Left(0).Top(0).Size(w, h).Background(s.Scrim).Clicked() {
+	cancel := func() { a.restore = nil }
+	a.sheetFrame(c, s, sheetSpec{key: "restore", width: askWidth, pad: 24, gap: 14, close: cancel}, func(float32) {
+		s.Txt(c, "Restore checkpoint "+itoa(r.N)+"?", fontAskT, s.Text).LetterSpacing(-0.3).Wrap()
+		s.Txt(c, "The files of "+r.Title+" go back to this checkpoint. tuios saves the files as they are now in a new checkpoint first, so you can undo the restore.", s.Type.RowLine, s.Text2).Wrap()
+		if s.choices(c, "restore", "Restore", false, cancel) {
 			a.restore = nil
+			a.restoreCheckpoint(r)
 		}
-		sw := min(w, 560)
-		_, _, bottom, _ := c.SafeArea()
-		sheet := ui.Column(c.Key("restore-sheet")).Absolute().Left((w-sw)/2).Bottom(0).Width(sw).MaxHeight(h-48).
-			Padding(10, 24, 24+bottom, 24).Gap(16).Background(s.Sheet).Radius(appui.SheetRadius, appui.SheetRadius, 0, 0)
-		if !s.Dark {
-			sheet.Shadow(0, -8, 40, -8, ui.RGBA(20, 20, 30, 0.18))
-		} else {
-			sheet.Border(1, s.Line)
-		}
-		sheet.Children(func() {
-			ui.Row(c).Justify(ui.Center).Children(func() {
-				ui.Box(c).Size(36, 5).Radius(2.5).Background(s.Line2)
-			})
-			s.Txt(c, "Restore checkpoint "+itoa(r.N)+"?", fontSheetT, s.Text).LetterSpacing(-0.5).Wrap()
-			s.Txt(c, "The files of "+r.Title+" go back to this checkpoint. tuios saves the files as they are now in a new checkpoint first, so you can undo the restore.", appui.Font{Size: 16, Line: 22, Weight: 400}, s.Text2).Wrap()
-			ui.Column(c).Gap(12).Children(func() {
-				if s.Pill(c.Key("restore-yes"), "Restore", btnPrimary, 52).Clicked() {
-					a.restore = nil
-					a.restoreCheckpoint(r)
-				}
-				if s.Pill(c.Key("restore-no"), "Cancel", btnSecondary, 48).Clicked() {
-					a.restore = nil
-				}
-			})
-		})
 	})
 }
 
