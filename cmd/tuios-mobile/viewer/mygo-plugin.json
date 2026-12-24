@@ -1,0 +1,22 @@
+{
+  "mobile": {
+    "id": "tuiosviewer",
+    "ios": {
+      "sources": [
+        "ios/*.swift"
+      ],
+      "class": "ViewerPlugin",
+      "frameworks": [
+        "ImageIO",
+        "PDFKit",
+        "QuickLook"
+      ]
+    },
+    "android": {
+      "sources": [
+        "android/*.kt"
+      ],
+      "class": "ViewerPlugin"
+    }
+  }
+}

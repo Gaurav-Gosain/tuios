@@ -32,6 +32,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/media"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/viewer"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/pairclient"
 )
@@ -226,6 +227,9 @@ func start(shared *incoming) {
 		log.Printf("files: %v", err)
 	} else {
 		hooks.Files = fileDevice{Store: store, private: dir}
+		if viewer.Here() {
+			hooks.CanOpen, hooks.DrawPicture, hooks.DrawPDF = true, viewer.Picture, viewer.PDF
+		}
 	}
 	hooks.Working = func(words string) func() { return mygo.Power.KeepRunning(words) }
 	app = phone.New(b, hooks, set)

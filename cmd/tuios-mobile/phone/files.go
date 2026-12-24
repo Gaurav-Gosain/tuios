@@ -24,6 +24,9 @@ type Files interface {
 	View(machine, file string, page, maxPx int) (files.View, error)
 	Text(machine, file string, offset int64) (text string, next int64, err error)
 	Diff(machine, file string) (git, diff string, err error)
+	Bytes(ctx context.Context, machine, file string, most int64) ([]byte, error)
+	Part(ctx context.Context, machine, file string, offset int64, length int) (part []byte, size int64, err error)
+	Has(machine, file string) bool
 	MakeFolder(machine, dir, name string) (string, error)
 	Rename(machine, file, name string) error
 	Trash(machine string, paths ...string) ([]files.Trashed, error)
@@ -55,6 +58,8 @@ type Files interface {
 	Save(c files.Copy) (bool, error)
 	// Share gives the copy to another app.
 	Share(c files.Copy) error
+	// OpenWith shows the copy in the viewer of the system or in another app.
+	OpenWith(c files.Copy) error
 }
 
 const (

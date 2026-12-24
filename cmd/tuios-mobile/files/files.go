@@ -152,7 +152,7 @@ func (s *Store) findHere(machine, dir, what, query string, hidden bool) (Found, 
 
 // View is what a file looks like.
 type View struct {
-	// Kind is image, svg, pdf, video, text, dir or binary.
+	// Kind is image, svg, pdf, video, text, archive, dir or binary.
 	Kind   string `json:"kind"`
 	Image  []byte `json:"image"`
 	Mime   string `json:"mime"`
@@ -166,8 +166,66 @@ type View struct {
 	PDF []byte `json:"pdf"`
 	// NoTool names the program that the machine misses to draw the file.
 	NoTool string `json:"no_tool"`
-	Size   int64  `json:"size"`
-	MTime  int64  `json:"mtime"`
+	// Entries are the names in an archive, and Capped says that it has more.
+	Entries []Inside `json:"entries"`
+	Capped  bool     `json:"capped"`
+	// Head is the first bytes of a file that has no preview.
+	Head []byte `json:"head"`
+	// Note says why the machine sends no preview.
+	Note       string `json:"note"`
+	DurationMs int64  `json:"duration_ms"`
+	Size       int64  `json:"size"`
+	MTime      int64  `json:"mtime"`
+}
+
+// Inside is a file or a folder in an archive.
+type Inside struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+	Dir  bool   `json:"dir"`
+}
+
+// ErrTooLarge says that a file is larger than what the caller takes.
+var ErrTooLarge = errors.New("the file is too large")
+
+const readAtOnce = 1 << 20
+
+// Bytes reads a whole file of a machine into memory, most bytes at most.
+func (s *Store) Bytes(ctx context.Context, machine, file string, most int64) ([]byte, error) {
+	var data []byte
+	for {
+		part, size, err := s.Part(ctx, machine, file, int64(len(data)), readAtOnce)
+		if err != nil {
+			return nil, err
+		}
+		if size > most {
+			return nil, ErrTooLarge
+		}
+		if data = append(data, part...); int64(len(data)) >= size || len(part) == 0 {
+			return data, nil
+		}
+	}
+}
+
+// Part reads a part of a file, and says how large the file is.
+func (s *Store) Part(ctx context.Context, machine, file string, offset int64, length int) (part []byte, size int64, err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
+	var out struct {
+		Content []byte `json:"content"`
+		Size    int64  `json:"size"`
+	}
+	err = s.o.Call(machine, "file-read", map[string]any{"path": file, "offset": offset, "length": length}, &out)
+	return out.Content, out.Size, err
+}
+
+// Has reports whether a machine has a file or a folder at a path.
+func (s *Store) Has(machine, file string) bool {
+	var out struct {
+		Exists bool `json:"exists"`
+	}
+	return s.o.Call(machine, "file-stat", map[string]any{"path": file}, &out) == nil && out.Exists
 }
 
 // View reads the preview of a file. page is the page of a PDF, from 1, and

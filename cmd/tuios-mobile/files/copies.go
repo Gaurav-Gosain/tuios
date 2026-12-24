@@ -27,6 +27,8 @@ const (
 	ToSave Purpose = "save"
 	// ToShare opens the share sheet of the system.
 	ToShare Purpose = "share"
+	// ToOpen shows the file in another app of the device.
+	ToOpen Purpose = "open"
 	// ToFolder leaves the copy in the folder of a machine.
 	ToFolder Purpose = "folder"
 	// ToAgent names the copy in the message to an agent.
@@ -78,7 +80,7 @@ func (c Copy) Complete() bool { return c.State == "done" }
 
 // Ready reports whether the copy waits for the person to save or share it.
 func (c Copy) Ready() bool {
-	return c.Complete() && !c.Taken && (c.For == ToSave || c.For == ToShare)
+	return c.Complete() && !c.Taken && (c.For == ToSave || c.For == ToShare || c.For == ToOpen)
 }
 
 // Machine is the machine at the other end, seen from this device. It is the

@@ -2,8 +2,6 @@ package phone
 
 import (
 	"context"
-	"errors"
-	"net/url"
 	"path"
 	"regexp"
 	"strconv"
@@ -13,10 +11,10 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/mygo/v2/ui/editor"
-	"github.com/Gaurav-Gosain/mygo/v2/ui/markdown"
 	"github.com/Gaurav-Gosain/mygo/v2/ui/mobile"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/page"
 )
 
 const mostPixels = 2048
@@ -35,27 +33,60 @@ func (a *App) filePage(r Route) {
 
 type fileShown struct {
 	files.View
-	picture ui.ImageSource
+	picture page.Picture
 	next    int64
 	problem files.Problem
+	doc     *page.Doc
+	cells   [][]string
+	tree    *treeNode
+	pdf     []byte
+	font    []byte
 }
 
-func (a *App) readFile(machine, file string, page int) fileShown {
-	v, err := a.Hooks.Files.View(machine, file, page, mostPixels)
+func (v fileShown) faceless() bool {
+	switch v.Kind {
+	case "", "text", "dir":
+		return false
+	case "video":
+		return true
+	}
+	return v.problem.Text == "" && !v.picture.Has() && len(v.font) == 0 && len(v.Entries) == 0
+}
+
+func (a *App) readFile(machine, file string, at int) fileShown {
+	v, err := a.Hooks.Files.View(machine, file, at, mostPixels)
 	if err != nil {
 		return fileShown{problem: a.explain(machine, err)}
 	}
-	out := fileShown{View: v}
-	if len(v.Image) > 0 {
-		out.picture, _ = ui.DecodeImage(v.Image)
+	out := a.readMore(machine, file, v)
+	if v.Kind != "pdf" || out.picture.Has() || a.Hooks.DrawPDF == nil {
+		return out
 	}
-	if v.Kind == "text" && v.Truncated {
-		out.next = int64(len(v.Text))
-		if text, next, err := a.Hooks.Files.Text(machine, file, 0); err == nil {
-			out.Text, out.next = text, next
-		}
+	if len(out.pdf) == 0 {
+		out.pdf, _ = a.whole(machine, file, v, mostPicture)
+	}
+	if m, pages, err := a.Hooks.DrawPDF(out.pdf, at, mostPixels); err == nil {
+		out.picture, out.Pages = stillOf(m), pages
 	}
 	return out
+}
+
+func looks(name string) (first, second string) {
+	switch {
+	case ends(name, docEnds):
+		return "File", "Text"
+	case ends(name, pageEnds):
+		return "Page", "Code"
+	case ends(name, tableEnds):
+		return "Table", "Text"
+	case ends(name, treeEnds):
+		return "Tree", "Text"
+	case ends(name, []string{".ipynb"}):
+		return "Notebook", "Text"
+	case ends(name, []string{".svg"}):
+		return "Picture", "Code"
+	}
+	return "File", ""
 }
 
 type fileChange struct {
@@ -120,11 +151,12 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		return
 	}
 	again := ui.NewSignal(0)
-	page := ui.NewSignal(1)
-	type ask struct{ page, again int }
-	got := ui.NewAsync(func() ask { return ask{page.Get(), again.Get()} }, func(_ context.Context, k ask) (fileShown, error) {
-		return a.readFile(machine, r.Path, k.page), nil
+	at := ui.NewSignal(1)
+	type ask struct{ at, again int }
+	got := ui.NewAsync(func() ask { return ask{at.Get(), again.Get()} }, func(_ context.Context, k ask) (fileShown, error) {
+		return a.readFile(machine, r.Path, k.at), nil
 	})
+	ui.OnCleanup(func() { got.Peek().picture.Close() })
 	change := ui.NewAsync(again.Get, func(context.Context, int) (fileChange, error) { return a.readChange(machine, r.Path), nil })
 	face := ui.NewSignal(faceFile)
 	wrap := ui.NewSignal(!strings.Contains(" .go .rs .c .h .cc .cpp .py .js .ts .tsx .java .kt .swift .zig .csv .diff .patch ", " "+strings.ToLower(path.Ext(r.Name))+" "))
@@ -158,7 +190,7 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 	blind := func() bool {
 		ui.IsPending(func() { got.Get() })
 		v := got.Peek()
-		return v.Kind != "" && v.Kind != "text" && v.picture == nil && v.problem.Text == ""
+		return v.faceless()
 	}
 	if beside {
 		size := ui.Current().Size()
@@ -192,17 +224,17 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 	if beside {
 		side, under = 20, 28
 	}
-	isDoc := strings.EqualFold(path.Ext(r.Name), ".md") || strings.EqualFold(path.Ext(r.Name), ".markdown")
+	first, second := looks(r.Name)
 	changed := func() bool { return change.Peek().patch != "" && change.Err() == nil }
 	ui.Loading(func() {}, func() {
-		ui.Show(func() bool { change.Get(); return changed() || isDoc }, func() {
+		ui.Show(func() bool { change.Get(); return changed() || second != "" }, func() {
 			row(s.Gap(8), s.Wrap(true), s.Padding(4, side, 8, side), s.NoShrink(true)).Role(ui.RoleTabList).Children(func() {
 				one := func(name string, f int, more func()) {
 					a.chip(name, more, func() bool { return face.Get() == f }, func() { face.Set(f) })
 				}
-				one("File", faceFile, nil)
-				if isDoc {
-					one("Text", faceText, nil)
+				one(first, faceFile, nil)
+				if second != "" {
+					one(second, faceText, nil)
 				}
 				ui.Show(func() bool { change.Get(); return changed() }, func() {
 					one("Changes", faceChanges, func() {
@@ -223,28 +255,33 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 			ui.Loading(func() { txt("Reading "+r.Name, font.Body, tone.Text2).Style(s.PaddingTop(20)) }, func() {
 				ui.DynamicOn(func() [2]any {
 					v := got.Get()
-					return [2]any{v.Kind, v.problem.Text + v.Text + strconv.FormatInt(v.MTime, 10) + strconv.Itoa(page.Peek())}
+					return [2]any{v.Kind, v.problem.Text + v.Text + strconv.FormatInt(v.MTime, 10) + strconv.Itoa(at.Peek())}
 				}, func([2]any) {
 					v := got.Peek()
 					switch {
 					case v.problem.Text != "":
 						txt(v.problem.Text, font.Body, tone.Text2).Style(s.PaddingTop(20))
-					case v.Kind == "text" && isDoc && f == faceFile:
-						ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
-							ui.DynamicOn(textSize(font.Body), func(size float32) {
-								markdown.View(v.Text, a.docOptions(machine, r.Path, size)).Style(s.PaddingY(8))
-							})
-						})
+					case f == faceText && v.Text != "":
+						a.textFace(machine, r, v, wrap)
+					case v.doc != nil && !v.doc.Empty():
+						a.docFace(machine, r.Path, v.doc)
+					case len(v.cells) > 1 && len(v.cells[0]) > 1:
+						a.tableFace(v.cells)
+					case v.tree != nil:
+						a.treeFace(v.tree)
 					case v.Kind == "text":
 						a.textFace(machine, r, v, wrap)
-					case v.picture != nil:
-						a.pictureFace(r, v, page)
-					case v.Kind == "pdf":
-						noFace(machine + " cannot draw the pages of a PDF. Save the file to this device to read it.")
-					case v.Kind == "video":
-						noFace("Save the video to this device to play it.")
+					case v.Kind == "dir":
+						noFace("This is a folder.")
+						button("Open the folder", lookPlain, func() { a.openFiles(machine, r.Path) })
+					case len(v.Entries) > 0:
+						a.insideFace(v)
+					case len(v.font) > 0:
+						a.fontFace(v, r.Name)
+					case v.picture.Has() && v.Kind != "video":
+						a.pictureFace(r, v, at)
 					default:
-						noFace("tuios cannot show this kind of file. Save it to this device to open it in another app.")
+						a.cardFace(machine, r, v)
 					}
 				})
 			})
@@ -272,56 +309,6 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		})
 	})
 }
-
-func (a *App) docOptions(machine, file string, size float32) *markdown.Options {
-	beside := func(to string) (string, bool) {
-		to, _, _ = strings.Cut(to, "#")
-		if u, err := url.Parse(to); err != nil || to == "" || u.Scheme != "" || u.Host != "" {
-			return "", false
-		}
-		if p, err := url.PathUnescape(to); err == nil {
-			to = p
-		}
-		if !path.IsAbs(to) {
-			to = path.Join(path.Dir(file), to)
-		}
-		return to, true
-	}
-	return &markdown.Options{
-		Theme: &markdown.Theme{CodeFont: MonoFont, FontSize: size},
-		OnLink: func(to string) bool {
-			p, ok := beside(to)
-			if ok {
-				a.Open(Route{Kind: routeFile, Machine: machine, Label: p, Title: path.Base(p)}, false)
-			}
-			return ok
-		},
-		LoadImage: func(from string) (ui.ImageSource, error) {
-			p, ok := beside(from)
-			if !ok {
-				return nil, errOutside
-			}
-			v, err := a.Hooks.Files.View(machine, p, 1, mostPixels)
-			if err != nil {
-				return nil, err
-			}
-			return ui.DecodeImage(v.Image)
-		},
-		CodeBlock: func(b *markdown.CodeBlockView) {
-			row(s.Align(s.Start), s.Radius(14), s.Background(tone.Fill), s.Overflow(s.Clip)).Children(func() {
-				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(48), s.PaddingTop(8), s.Justify(s.Center)).Children(func() { b.Body() })
-				tap("Copy the code", func() {
-					if a.Hooks.Copy != nil {
-						a.Hooks.Copy(ui.Untrack(b.Code))
-					}
-					a.say("Copied the code.", nil)
-				}).Style(s.Size(s.Px(48)), s.Align(s.Center), s.Justify(s.Center), s.Radius(14)).Children(func() { Icon("copy", 18, tone.Text2) })
-			})
-		},
-	}
-}
-
-var errOutside = errors.New("the picture is not on the machine")
 
 func noFace(why string) {
 	column(s.Padding(20, 0)).Children(func() { txt(why, font.Body, tone.Text2) })
@@ -358,7 +345,7 @@ func (a *App) textFace(machine string, r fileRow, v fileShown, wrap *ui.Signal[b
 		text = strings.TrimSuffix(text, "\n")
 	}
 	buf := editor.NewBuffer(text)
-	buf.SetLanguage(editor.LanguageFor(r.Name))
+	buf.SetLanguage(editor.LanguageForText(r.Name, text))
 	letters := codeFont()
 	st := &editor.State{Buffer: buf, ReadOnly: true, SoftWrap: wrap.Peek(), Font: ui.Untrack(letters), LineHeight: 1.5, Theme: codeTheme(), Label: r.Name,
 		NoActiveLine: true, NoFolding: true, NoStickyScroll: true, NoScrollPastEnd: true, NoIndentGuides: true, GutterDigits: 2, CursorShape: editor.CursorNone}
@@ -400,10 +387,10 @@ func (a *App) textFace(machine string, r fileRow, v fileShown, wrap *ui.Signal[b
 	})
 }
 
-func (a *App) pictureFace(r fileRow, v fileShown, page *ui.Signal[int]) {
+func (a *App) pictureFace(r fileRow, v fileShown, at *ui.Signal[int]) {
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Radius(16), s.Overflow(s.Clip), s.Background(tone.Well)).Children(func() {
 		mobile.Zoomable(ui.NewSignal(mobile.Zoom{}), mobile.ZoomOptions{Max: 8}, func() {
-			ui.Image(func() ui.ImageSource { return v.picture }).Fit(ui.Contain).Label(r.Name).Style(s.Width(s.Fill), s.Height(s.Fill))
+			pictureView(v.picture, r.Name)
 		}).Style(s.Grow(1), s.Basis(0))
 	})
 	if v.Kind != "pdf" || v.Pages < 2 {
@@ -411,11 +398,11 @@ func (a *App) pictureFace(r fileRow, v fileShown, page *ui.Signal[int]) {
 	}
 	row(s.Gap(8), s.PaddingY(8), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 		step := func(d int) func() {
-			return func() { page.Update(func(n int) int { return min(v.Pages, max(1, n+d)) }) }
+			return func() { at.Update(func(n int) int { return min(v.Pages, max(1, n+d)) }) }
 		}
-		iconButton("chevron-left", "The page before", step(-1)).Disabled(func() bool { return page.Get() <= 1 })
-		txt(func() string { return "Page " + strconv.Itoa(page.Get()) + " of " + strconv.Itoa(v.Pages) }, font.Line, tone.Text2).Style(s.MinWidth(120), s.TextAlign(s.Center))
-		iconButton("chevron-right", "The next page", step(1)).Disabled(func() bool { return page.Get() >= v.Pages })
+		iconButton("chevron-left", "The page before", step(-1)).Disabled(func() bool { return at.Get() <= 1 })
+		txt(func() string { return "Page " + strconv.Itoa(at.Get()) + " of " + strconv.Itoa(v.Pages) }, font.Line, tone.Text2).Style(s.MinWidth(120), s.TextAlign(s.Center))
+		iconButton("chevron-right", "The next page", step(1)).Disabled(func() bool { return at.Get() >= v.Pages })
 	})
 }
 

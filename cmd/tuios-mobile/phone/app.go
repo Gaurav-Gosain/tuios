@@ -10,6 +10,7 @@
 package phone
 
 import (
+	"image"
 	"reflect"
 	"slices"
 	"sync/atomic"
@@ -88,6 +89,13 @@ type Hooks struct {
 	// Files is the files of the machines and of this device. Without it the
 	// app has no pages of files.
 	Files Files
+	// DrawPicture reads a picture with the decoders of the system, for the
+	// kinds that the app does not know. Nil leaves them without a picture.
+	DrawPicture func(data []byte, maxPx int) (image.Image, error)
+	// DrawPDF draws a page of a PDF, from 1, and says how many it has.
+	DrawPDF func(data []byte, page, maxPx int) (image.Image, int, error)
+	// CanOpen says that Files.OpenWith works on this device.
+	CanOpen bool
 	// KeepRunning keeps the app running until release while an answer is on
 	// its way, on a system that stops an app out of sight at once.
 	KeepRunning func(why string) (release func())

@@ -12,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/imagepicker"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/viewer"
 )
 
 const sharedTogether = 300 * time.Millisecond
@@ -65,6 +66,18 @@ func (d fileDevice) Share(c files.Copy) error {
 		return err
 	}
 	if err := mygo.Share(mygo.ShareOptions{Files: []string{p}}); err != nil {
+		return err
+	}
+	d.MarkTaken(c.ID)
+	return nil
+}
+
+func (d fileDevice) OpenWith(c files.Copy) error {
+	p, err := d.Pack(c)
+	if err != nil {
+		return err
+	}
+	if err := viewer.Open(p); err != nil {
 		return err
 	}
 	d.MarkTaken(c.ID)

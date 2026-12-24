@@ -2,6 +2,7 @@ package phonetest
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	"image/color"
@@ -26,6 +27,8 @@ type Files struct {
 	Patch   map[string]string
 	// Views is what each file holds.
 	Views map[string]files.View
+	// Raw is the content of files that the app reads whole.
+	Raw map[string][]byte
 	// Access is what the device may do on a machine.
 	Access map[string]files.Access
 	// Fail is what each call to a machine returns.
@@ -397,6 +400,43 @@ func (f *Files) PickFiles() ([]files.Taken, error) { return f.Picked, f.note("pi
 func (f *Files) TakePhoto() ([]files.Taken, error) { return f.Picked, f.note("photo") }
 func (f *Files) Save(c files.Copy) (bool, error)   { return true, f.note("save", c.Name) }
 func (f *Files) Share(c files.Copy) error          { return f.note("share", c.Name) }
+func (f *Files) OpenWith(c files.Copy) error       { return f.note("open with", c.Name) }
+
+// Bytes implements phone.Files with Raw, or with the preview of the file.
+func (f *Files) Bytes(_ context.Context, machine, file string, most int64) ([]byte, error) {
+	if err := f.note("bytes", machine, file); err != nil {
+		return nil, err
+	}
+	data, ok := f.Raw[file]
+	if v := f.Views[file]; !ok {
+		if data = v.Image; v.Text != "" {
+			data = []byte(v.Text)
+		}
+	}
+	switch {
+	case data == nil:
+		return nil, errors.New("no such file")
+	case int64(len(data)) > most:
+		return nil, files.ErrTooLarge
+	}
+	return data, nil
+}
+
+func (f *Files) Part(ctx context.Context, machine, file string, offset int64, length int) ([]byte, int64, error) {
+	data, err := f.Bytes(ctx, machine, file, 1<<40)
+	if err != nil {
+		return nil, 0, err
+	}
+	size := int64(len(data))
+	offset = min(offset, size)
+	return data[offset:min(size, offset+int64(length))], size, nil
+}
+
+func (f *Files) Has(_, file string) bool {
+	_, raw := f.Raw[file]
+	_, view := f.Views[file]
+	return raw || view || f.Tree[file] != nil
+}
 
 // ErrAway is the error of a machine that does not answer.
 var ErrAway = errors.New("devbox does not answer")

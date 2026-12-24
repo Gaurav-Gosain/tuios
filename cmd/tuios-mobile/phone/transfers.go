@@ -108,6 +108,13 @@ func (a *App) hand(c files.Copy) {
 			a.FilesChanged()
 			return
 		}
+		if c.For == files.ToOpen {
+			if err := a.Hooks.Files.OpenWith(c); err != nil {
+				a.Toast("No app opens this file. " + err.Error())
+			}
+			a.FilesChanged()
+			return
+		}
 		saved, err := a.Hooks.Files.Save(c)
 		switch {
 		case err != nil:
@@ -296,6 +303,8 @@ func (f *filing) row(part copyPart, group []files.Copy) copyRow {
 		switch {
 		case c.Ready() && c.For == files.ToShare:
 			r.Ask = "share"
+		case c.Ready() && c.For == files.ToOpen:
+			r.Ask = "open"
 		case c.Ready():
 			r.Ask = "save"
 		case c.For == files.ToAgent && !c.Taken:
@@ -589,7 +598,7 @@ func (a *App) doneRow(r copyRow) {
 				return
 			}
 			face()
-			label := map[string]string{"save": "Save to this device", "share": "Share"}[r.Ask]
+			label := map[string]string{"save": "Save to this device", "share": "Share", "open": "Open"}[r.Ask]
 			if label == "" {
 				return
 			}
