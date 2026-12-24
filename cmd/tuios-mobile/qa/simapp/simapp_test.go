@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"cmp"
 	"encoding/json"
+	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +16,13 @@ import (
 	"time"
 )
 
-const pairID = "simtest1"
+const readFirst = time.Second
+
+const (
+	pairID = "simtest1"
+	paired = "[hosts.phone]\npair = \"" + pairID + "\"\nallow = [\"list\", \"mail\", \"open\", \"write\", \"respond\"]\n"
+	holds  = "[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 600\n"
+)
 
 type machine struct {
 	t   *testing.T
@@ -23,9 +31,9 @@ type machine struct {
 	env []string
 }
 
-func startMachine(t *testing.T) *machine {
+func startMachine(t *testing.T, config string) *machine {
 	t.Helper()
-	m := &machine{t: t, dir: t.TempDir(), bin: os.Getenv("TUIOS_BIN")}
+	m := &machine{t: t, dir: filepath.Join(t.TempDir(), "shop"), bin: os.Getenv("TUIOS_BIN")}
 	if m.bin == "" {
 		m.bin = m.build("../../../..", "./cmd/tuios")
 	}
@@ -46,7 +54,6 @@ func startMachine(t *testing.T) *machine {
 	if err := os.MkdirAll(filepath.Join(m.dir, "config", "tuios"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	config := "[hosts.phone]\npair = \"" + pairID + "\"\nallow = [\"list\", \"mail\", \"open\", \"write\", \"respond\"]\n"
 	if err := os.WriteFile(filepath.Join(m.dir, "config", "tuios", "config.toml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -80,11 +87,15 @@ func (m *machine) run(args ...string) {
 	}
 }
 
-func (m *machine) listen(key string) string {
+func (m *machine) allow(key string) {
 	m.t.Helper()
 	if err := os.WriteFile(filepath.Join(m.dir, "authorized_keys"), []byte(key+"\n"), 0o600); err != nil {
 		m.t.Fatal(err)
 	}
+}
+
+func (m *machine) listen() string {
+	m.t.Helper()
 	host := exec.Command(m.build("../..", "./devhost"), "-dir", m.dir, "-listen", "127.0.0.1:0", "-tuios", m.bin, "-device", "phone", "-pair", pairID)
 	host.Env = m.env
 	out, err := host.StderrPipe()
@@ -143,43 +154,136 @@ func (m *machine) serve(key string) {
 	})
 }
 
-func (m *machine) converse(window, prompt, answer string) {
+func (m *machine) hook(window string, event map[string]any) *exec.Cmd {
 	m.t.Helper()
-	path := filepath.Join(m.dir, ".claude", "projects", "web", "sim.jsonl")
+	data, err := json.Marshal(event)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	cmd := m.command("agent-hook", "claude-code", "--session", "web", "--window", window)
+	cmd.Stdin = strings.NewReader(string(data))
+	return cmd
+}
+
+func (m *machine) say(window, event string, more, record map[string]any) {
+	m.t.Helper()
+	path := filepath.Join(m.dir, ".claude", "projects", "web", window+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		m.t.Fatal(err)
 	}
-	at := time.Now().UTC().Format(time.RFC3339)
-	var lines []byte
-	for _, record := range []map[string]any{
-		{"type": "user", "uuid": "u1", "timestamp": at, "message": map[string]any{"role": "user", "content": prompt}},
-		{"type": "assistant", "uuid": "a1", "timestamp": at, "message": map[string]any{"role": "assistant", "stop_reason": "end_turn", "content": []any{map[string]any{"type": "text", "text": answer}}}},
-	} {
-		line, err := json.Marshal(record)
-		if err != nil {
-			m.t.Fatal(err)
-		}
-		lines = append(append(lines, line...), '\n')
-	}
-	if err := os.WriteFile(path, lines, 0o600); err != nil {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
 		m.t.Fatal(err)
 	}
-	for _, event := range []map[string]any{
-		{"hook_event_name": "SessionStart", "source": "startup"},
-		{"hook_event_name": "UserPromptSubmit", "prompt": prompt},
-		{"hook_event_name": "Stop"},
-	} {
-		event["session_id"], event["transcript_path"] = "sim", path
-		data, err := json.Marshal(event)
-		if err != nil {
-			m.t.Fatal(err)
-		}
-		hook := m.command("agent-hook", "claude-code", "--session", "web", "--window", window)
-		hook.Stdin = strings.NewReader(string(data))
-		if out, err := hook.CombinedOutput(); err != nil {
-			m.t.Fatalf("agent-hook %s: %v\n%s", event["hook_event_name"], err, out)
-		}
+	if record != nil {
+		record["uuid"], record["timestamp"] = event, time.Now().UTC().Format(time.RFC3339)
+		err = json.NewEncoder(f).Encode(record)
 	}
+	if err := errors.Join(err, f.Close()); err != nil {
+		m.t.Fatal(err)
+	}
+	all := map[string]any{"hook_event_name": event, "session_id": window, "transcript_path": path}
+	maps.Copy(all, more)
+	if out, err := m.hook(window, all).CombinedOutput(); err != nil {
+		m.t.Fatalf("agent-hook %s: %v\n%s", event, err, out)
+	}
+}
+
+func (m *machine) prompt(window, words string) {
+	m.t.Helper()
+	m.say(window, "SessionStart", map[string]any{"source": "startup"}, nil)
+	m.say(window, "UserPromptSubmit", map[string]any{"prompt": words}, map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": words}})
+}
+
+func (m *machine) finish(window, words string) {
+	m.t.Helper()
+	m.say(window, "Stop", nil, map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "stop_reason": "end_turn", "content": []any{map[string]any{"type": "text", "text": words}}}})
+}
+
+func (m *machine) ask(window, command string) chan string {
+	m.t.Helper()
+	hook := m.hook(window, map[string]any{"hook_event_name": "PermissionRequest", "session_id": window, "cwd": m.dir, "tool_name": "Bash", "tool_input": map[string]any{"command": command}})
+	answer := make(chan string, 1)
+	go func() {
+		out, _ := hook.Output()
+		answer <- string(out)
+	}()
+	return answer
+}
+
+func gets(t *testing.T, answer chan string, want string) {
+	t.Helper()
+	select {
+	case got := <-answer:
+		if !strings.Contains(got, want) {
+			t.Fatalf("the agent gets %s, want %s", got, want)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the agent gets no answer")
+	}
+}
+
+type pairing struct {
+	link   string
+	asks   chan string
+	accept func()
+	done   chan error
+}
+
+func (m *machine) pair(ssh string) *pairing {
+	m.t.Helper()
+	public, err := exec.Command("ssh-keygen", "-y", "-f", filepath.Join(m.dir, "host_key")).Output()
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	host := filepath.Join(m.dir, "host_key.pub")
+	if err := os.WriteFile(host, public, 0o600); err != nil {
+		m.t.Fatal(err)
+	}
+	cmd := m.command("pair", "--json", "--accept-local", "--listen", "127.0.0.1:0", "--machine", "devbox", "--allow", "list,mail,open,write,respond",
+		"--advertise-ssh", ssh, "--host-key", host, "--authorized-keys", filepath.Join(m.dir, "authorized_keys"), "--command", m.bin)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	said, err := cmd.StderrPipe()
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		m.t.Fatal(err)
+	}
+	m.t.Cleanup(func() { _ = cmd.Process.Kill() })
+	p := &pairing{asks: make(chan string, 1), done: make(chan error, 1), accept: func() { _, _ = in.Write([]byte("y\n")) }}
+	var first struct{ URL string }
+	lines := json.NewDecoder(out)
+	if err := lines.Decode(&first); err != nil {
+		m.t.Fatalf("tuios pair gives no link: %v", err)
+	}
+	p.link = first.URL
+	go func() {
+		var words []byte
+		buf := make([]byte, 4096)
+		for {
+			n, err := said.Read(buf)
+			words = append(words, buf[:n]...)
+			if code := regexp.MustCompile(`\b(\d{3}) ?(\d{3})\b`).FindSubmatch(words); code != nil {
+				select {
+				case p.asks <- string(code[1]) + " " + string(code[2]):
+				default:
+				}
+			}
+			if err != nil {
+				break
+			}
+		}
+		p.done <- cmd.Wait()
+	}()
+	return p
 }
 
 var publicKey = regexp.MustCompile(`public key: (ssh-ed25519 \S+)`)
@@ -199,7 +303,8 @@ func pictures() string { return strings.ToLower(cmp.Or(os.Getenv("TUIOS_SIM"), "
 
 func connect(a *App, m *machine) {
 	a.t.Helper()
-	saved, err := json.Marshal([]map[string]string{{"name": "devbox", "addr": m.listen(keyOf(a)), "user": "qa", "command": "tuios", "device": "phone"}})
+	m.allow(keyOf(a))
+	saved, err := json.Marshal([]map[string]string{{"name": "devbox", "addr": m.listen(), "user": "qa", "command": "tuios", "device": "phone"}})
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -223,7 +328,7 @@ func TestTuiosReachesAMachine(t *testing.T) {
 		t.Fatalf("the key is in a file: %v", err == nil)
 	}
 
-	m := startMachine(t)
+	m := startMachine(t, paired)
 	m.run("new-window", "-s", "web", "--no-focus", "retry-policy", "--", "cat")
 	m.run("set-agent-state", "needs_input", "-s", "web", "-w", "retry-policy", "--harness", "claude-code", "--kind", "question", "-m", "Which retry policy?")
 	connect(a, m)
@@ -243,7 +348,7 @@ func TestTuiosReachesAMachine(t *testing.T) {
 	a.Shot(device + "-more")
 	a.Press("Search all actions")
 	a.See("Open files", 10*time.Second)
-	a.Fill("Type what you want to do", "race")
+	a.Fill("Search", "race")
 	a.Gone("Open files", 10*time.Second)
 	a.See("Compare agents", 10*time.Second)
 	a.Shot(device + "-search")
@@ -257,9 +362,10 @@ func TestTuiosTalksToAnAgent(t *testing.T) {
 	a := Start(t)
 	a.Look("dark", "large")
 	a.See("Connect a machine", time.Minute)
-	m := startMachine(t)
+	m := startMachine(t, paired)
 	m.run("new-window", "-s", "web", "--no-focus", "billing-split", "--", "cat")
-	m.converse("billing-split", "Move the payments out of the billing package.", "The payments are in a package of their own. All 42 tests pass.")
+	m.prompt("billing-split", "Move the payments out of the billing package.")
+	m.finish("billing-split", "The payments are in a package of their own. All 42 tests pass.")
 	m.serve(keyOf(a))
 	connect(a, m)
 	a.See("billing-split", time.Minute)
@@ -286,4 +392,106 @@ func TestTuiosTalksToAnAgent(t *testing.T) {
 		out, _ := m.command("capture-pane", "-s", "web", "-w", "billing-split").Output()
 		return strings.Contains(string(out), "Add a note to the changelog")
 	})
+}
+
+// TestTuiosPairsAndTypesInAPane: the person pastes the link of tuios pair. Both
+// sides show one code, and the machine accepts. The app then opens a terminal
+// there, and what the person types comes to its shell.
+func TestTuiosPairsAndTypesInAPane(t *testing.T) {
+	device := pictures()
+	a := Start(t)
+	a.Look("dark", "large")
+	m := startMachine(t, holds)
+	p := m.pair(m.listen())
+	a.Press(a.Find("the button to add a machine", time.Minute, func(n Node) bool { return n.Label == "Paste the link" || n.Label == "Scan the code" }).Label)
+	a.Fill("Link from tuios pair", p.link)
+	a.Shot(device + "-pair-link")
+	a.Press("Connect")
+	select {
+	case code := <-p.asks:
+		a.See(code, 20*time.Second)
+	case <-time.After(30 * time.Second):
+		t.Fatal("tuios pair does not ask")
+	}
+	a.Shot(device + "-pair-code")
+	p.accept()
+	a.See("devbox is connected.", 30*time.Second)
+	a.Shot(device + "-paired")
+	if err := <-p.done; err != nil {
+		t.Fatalf("tuios pair: %v", err)
+	}
+	a.Press("Open Home")
+	a.Press("Terminal")
+	a.Press("Keyboard")
+	a.Type("echo typed $((40 + 2))", "Enter")
+	a.See("typed 42", 20*time.Second)
+	a.Shot(device + "-pane")
+}
+
+// TestTuiosAnswersARequest: an agent asks to run a command. The person reads the
+// whole command, allows it once, and the agent gets this answer.
+func TestTuiosAnswersARequest(t *testing.T) {
+	device := pictures()
+	a := Start(t)
+	a.Look("dark", "large")
+	a.See("Connect a machine", time.Minute)
+	m := startMachine(t, paired+holds)
+	m.run("new-window", "-s", "web", "--no-focus", "auth-tests", "--", "cat")
+	answer := m.ask("auth-tests", "go test ./internal/auth/... -count=1")
+	connect(a, m)
+	a.See("go test ./internal/auth/... -count=1", time.Minute)
+	a.Shot(device + "-request-home")
+	a.Press("auth-tests, web on devbox, Run this command? go test ./internal/auth/... -count=1")
+	a.See("Reject and say why", 20*time.Second)
+	a.Shot(device + "-request")
+	time.Sleep(readFirst)
+	a.Press("Allow once")
+	gets(t, answer, "\"behavior\":\"allow\"")
+
+	a.Press("Terminal")
+	a.See("Terminal ", 20*time.Second)
+	answer = m.ask("auth-tests", "rm -rf ./cache")
+	a.Press("auth-tests asks to run a command")
+	a.See("rm -rf ./cache", 20*time.Second)
+	a.Shot(device + "-request-over-pane")
+	a.Press("Reject and say why")
+	time.Sleep(readFirst)
+	a.Fill("Reject and say why", "Keep the cache. It took an hour to fill.")
+	a.Shot(device + "-reject")
+	a.Press("Send")
+	gets(t, answer, "Keep the cache. It took an hour to fill.")
+}
+
+// TestTuiosShowsWorkOutsideTheApp: when the person leaves the app while an agent
+// works, iOS shows a Live Activity. It says when the agent ends, and a touch on
+// it opens the agent.
+func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
+	device := pictures()
+	a := Start(t)
+	if a.device == "" {
+		t.Skip("only the simulator has Live Activities")
+	}
+	a.Look("dark", "large")
+	a.See("Connect a machine", time.Minute)
+	m := startMachine(t, paired)
+	m.run("new-window", "-s", "web", "--no-focus", "billing-split", "--", "cat")
+	m.prompt("billing-split", "Move the payments out of the billing package.")
+	connect(a, m)
+	row := a.Find("a row of billing-split", time.Minute, func(n Node) bool {
+		return strings.HasPrefix(n.Label, "billing-split, ") && slices.Contains(n.Actions, "press")
+	})
+	a.Press(row.Label)
+	a.See("Move the payments out", 20*time.Second)
+	a.Leave()
+	m.until("the Live Activity starts", func() bool { return strings.Contains(a.Log(), "live card: on") })
+	a.Shot(device + "-live-works")
+	m.finish("billing-split", "All 42 tests pass.")
+	time.Sleep(5 * time.Second)
+	a.Shot(device + "-live-ended")
+	a.Open("tuios://live")
+	a.See("All 42 tests pass.", 30*time.Second)
+	if strings.Contains(a.Log(), "live card: NotAllowed") {
+		t.Fatal("the Live Activity did not start")
+	}
+	a.Shot(device + "-live-opens")
 }
