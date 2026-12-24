@@ -90,10 +90,22 @@ func newSavedMessages() *savedMessages {
 	}
 }
 
+func (s *savedMessages) box(sid string) *agentMailbox {
+	mb := s.bus.boxes[sid]
+	if mb == nil {
+		mb = newMailbox(sid)
+		s.bus.boxes[sid] = mb
+	}
+	return mb
+}
+
 func (s *savedMessages) apply(r *logRow) {
 	switch r.Op {
 	case rowMail:
-		if mb := s.bus.box(r.Session); r.Msg != nil && mb.find(r.Msg.ID) == nil {
+		if r.Msg == nil || r.Session == "" {
+			break
+		}
+		if mb := s.box(r.Session); mb.find(r.Msg.ID) == nil {
 			mb.append(r.Msg)
 			s.bus.nextID = max(s.bus.nextID, r.Msg.ID)
 		}
@@ -112,8 +124,8 @@ func (s *savedMessages) apply(r *logRow) {
 			}
 		}
 	case rowBox:
-		if r.Box != nil {
-			mb := s.bus.box(r.Session)
+		if r.Box != nil && r.Session != "" {
+			mb := s.box(r.Session)
 			mb.evicted, mb.evictedUnread, mb.evictedUnreadGone = r.Box.Evicted, r.Box.EvictedUnread, r.Box.EvictedUnreadGone
 		}
 	case rowNext:

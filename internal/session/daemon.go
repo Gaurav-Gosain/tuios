@@ -1185,7 +1185,7 @@ func (d *Daemon) onSessionDeleted(s *Session) {
 	d.herdrWorkspaceMeta.forget(s.ID)
 	d.events.publish(streamEvent{Type: EventSessionClosed, Session: s.Name()})
 	d.awake.agentEvent()
-	d.agents.forget(s.Name())
+	d.agents.forget(s.Name(), s.ID)
 	d.activity.forgetSession(s.ID)
 	d.attention.closeSession(s.Name())
 	d.forgetQueuedSession(s.Name())

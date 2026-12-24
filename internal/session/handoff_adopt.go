@@ -94,7 +94,11 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 		d.manager.paneTokenKey = m.Daemon.PaneTokenKey
 	}
 	d.events.restore(m.Daemon.Events)
-	d.agents.restore(m.Daemon.Mail)
+	ids := make(map[string]string, len(m.Sessions))
+	for _, s := range m.Sessions {
+		ids[s.State.Name] = s.ID
+	}
+	d.agents.restore(m.Daemon.Mail, ids)
 	d.restoreHolds(m.Daemon.Holds)
 	d.queue.restore(m.Daemon.Queue)
 	d.restoreBuffers(m.Daemon.Buffers)

@@ -184,16 +184,16 @@ func TestReplyToAMessageThatNeverExistedIsRefused(t *testing.T) {
 // reader wanted. So the thread is rooted on the id the reply named, every reply
 // to that same parent lands together, and the message says the parent is gone.
 func TestReplyToAnEvictedParentStillThreads(t *testing.T) {
-	bus := newAgentBus()
+	bus := busWith("s")
 
-	root := bus.send("s", AgentMessage{Kind: agentMsgNotice, Text: "the question"})
-	live := bus.send("s", AgentMessage{Kind: agentMsgNotice, Text: "an answer", ReplyTo: root.ID})
+	root := mustMail(t, bus, "s", AgentMessage{Kind: agentMsgNotice, Text: "the question"})
+	live := mustMail(t, bus, "s", AgentMessage{Kind: agentMsgNotice, Text: "an answer", ReplyTo: root.ID})
 	if live.ThreadID != root.ID || live.ReplyToMissing {
 		t.Fatalf("a reply to a live parent: thread %d missing %v, want thread %d and not missing", live.ThreadID, live.ReplyToMissing, root.ID)
 	}
 
 	for range agentMailboxMaxMessages + 8 {
-		bus.send("s", AgentMessage{Kind: agentMsgNotice, Text: "filler"})
+		mustMail(t, bus, "s", AgentMessage{Kind: agentMsgNotice, Text: "filler"})
 	}
 	bus.mu.Lock()
 	gone := bus.box("s").find(root.ID) == nil
@@ -202,7 +202,7 @@ func TestReplyToAnEvictedParentStillThreads(t *testing.T) {
 		t.Fatal("the ring still holds the root, so this test proves nothing")
 	}
 
-	late := bus.send("s", AgentMessage{Kind: agentMsgNotice, Text: "a late answer", ReplyTo: root.ID})
+	late := mustMail(t, bus, "s", AgentMessage{Kind: agentMsgNotice, Text: "a late answer", ReplyTo: root.ID})
 	if late.ThreadID != root.ID {
 		t.Errorf("a reply to an evicted parent is in thread %d, want the parent's id %d", late.ThreadID, root.ID)
 	}
@@ -210,7 +210,7 @@ func TestReplyToAnEvictedParentStillThreads(t *testing.T) {
 		t.Error("a reply to an evicted parent did not report that the parent is gone")
 	}
 
-	later := bus.send("s", AgentMessage{Kind: agentMsgNotice, Text: "and another", ReplyTo: root.ID})
+	later := mustMail(t, bus, "s", AgentMessage{Kind: agentMsgNotice, Text: "and another", ReplyTo: root.ID})
 	if later.ThreadID != late.ThreadID {
 		t.Errorf("two replies to the same evicted parent are in threads %d and %d, want one thread", late.ThreadID, later.ThreadID)
 	}

@@ -282,7 +282,7 @@ func TestMailIsNotWrittenWithTheArchiveOff(t *testing.T) {
 		return []*logRow{{Op: rowMail, Session: sid, Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "secret-old", ThreadID: 7, SentAt: time.Now().UnixNano()}}}
 	})
 	d.SetMailArchive(false)
-	d.agents.send("work", AgentMessage{Kind: agentMsgDirect, To: a, Text: "secret-new"})
+	mustMail(t, d.agents, "work", AgentMessage{Kind: agentMsgDirect, To: a, Text: "secret-new"})
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		data, err := os.ReadFile(messageLogPath())
@@ -500,7 +500,7 @@ func TestAHoldRightAfterAnOlderTuiosSurvivesAKill(t *testing.T) {
 func TestMailBelongsToASessionAndNotToItsName(t *testing.T) {
 	d, _ := startWithLog(t, func(string, string) []*logRow { return nil })
 	sess := d.manager.GetSession("work")
-	d.agents.send("work", AgentMessage{Kind: agentMsgDirect, To: AgentInboxHuman, Text: "mine"})
+	mustMail(t, d.agents, "work", AgentMessage{Kind: agentMsgDirect, To: AgentInboxHuman, Text: "mine"})
 	if _, err := d.manager.RenameSession("work", "play"); err != nil {
 		t.Fatal(err)
 	}
@@ -890,4 +890,21 @@ func TestAQueuedPromptFollowsAPaneThatMoves(t *testing.T) {
 	if got := queuedStates(d, a); got["run the tests"] != "waiting shell" {
 		t.Errorf("the queue of the moved pane is %v, want the prompt", got)
 	}
+}
+
+func busWith(sessions ...string) *agentBus {
+	b := newAgentBus()
+	for _, name := range sessions {
+		b.openBox(name, "id-"+name)
+	}
+	return b
+}
+
+func mustMail(t *testing.T, b *agentBus, session string, m AgentMessage) AgentMessage {
+	t.Helper()
+	stored, sent := b.send(session, m)
+	if !sent {
+		t.Fatalf("the message for session %q was not sent", session)
+	}
+	return stored
 }

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -257,20 +258,26 @@ func newAgentBus() *agentBus {
 	}
 }
 
-func (b *agentBus) box(session string) *agentMailbox {
-	mb := b.boxes[session]
-	if mb == nil {
-		mb = &agentMailbox{buckets: map[string]*sendBucket{}}
-		b.boxes[session] = mb
-	}
-	return mb
+func newMailbox(sid string) *agentMailbox {
+	return &agentMailbox{sid: sid, buckets: map[string]*sendBucket{}}
 }
 
-func (b *agentBus) forget(session string) {
+func (b *agentBus) box(session string) *agentMailbox {
+	if mb := b.boxes[session]; mb != nil {
+		return mb
+	}
+	return newMailbox("")
+}
+
+func (b *agentBus) forget(session, sid string) {
 	if b == nil {
 		return
 	}
 	b.mu.Lock()
+	if mb := b.boxes[session]; mb != nil && mb.sid != sid {
+		b.mu.Unlock()
+		return
+	}
 	b.dropBoxLocked(session)
 	b.mu.Unlock()
 	b.forgetNotices(session, "")
@@ -403,19 +410,29 @@ func waitsToBeRead(m *AgentMessage) bool {
 	return m.Kind == agentMsgDirect && m.ReadAt == 0
 }
 
-func (b *agentBus) send(session string, m AgentMessage) AgentMessage {
+func (b *agentBus) send(session string, m AgentMessage) (AgentMessage, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	mb := b.boxes[session]
+	if mb == nil || mb.sid == "" {
+		LogError("A message for session %q was not sent: the session has no mailbox", session)
+		return AgentMessage{}, false
+	}
 	b.nextID++
 	m.ID = b.nextID
 	m.Session = session
 	m.SentAt = time.Now().UnixNano()
-	mb := b.box(session)
 	m.ThreadID, m.ReplyToMissing = mb.threadFor(m.ID, m.ReplyTo)
 	stored, saved := &m, m
 	b.archive.add(session, mb.append(stored))
 	b.log.add(&logRow{Op: rowMail, Session: mb.sid, Msg: &saved})
-	return *stored
+	return *stored, true
+}
+
+func noMailboxError(sess *Session) *verbError {
+	return hintedVerbError(ErrVerbInternal, "session "+strconv.Quote(sess.Name())+" has no mailbox, so the message was not sent", &VerbHint{
+		Detail: "This can happen while a session starts, ends or gets a new name. Send the message again.",
+	})
 }
 
 func (b *agentBus) checkRate(session, sender string) bool {
@@ -818,9 +835,8 @@ func (b *agentBus) rename(old, newName string) {
 	defer b.mu.Unlock()
 	if mb := b.boxes[old]; mb != nil {
 		delete(b.boxes, old)
-		if b.boxes[newName] == nil {
-			b.boxes[newName] = mb
-		}
+		b.dropBoxLocked(newName)
+		b.boxes[newName] = mb
 	}
 	for w, m := range b.noticed {
 		if m.session == old {

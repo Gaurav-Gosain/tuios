@@ -80,7 +80,7 @@ func newMailPane(t *testing.T, name, harnessID, body string) *mailPane {
 }
 
 func (p *mailPane) mail(text string) uint64 {
-	m := p.d.agents.send("proof", AgentMessage{Kind: agentMsgDirect, From: p.lead, To: p.window, Text: text})
+	m, _ := p.d.agents.send("proof", AgentMessage{Kind: agentMsgDirect, From: p.lead, To: p.window, Text: text})
 	p.d.noteMailSent("proof", p.window, m.ID, queueOrigin{kind: queueByShell})
 	return m.ID
 }
@@ -300,7 +300,7 @@ func TestARefusedWakeLeavesTheMailNew(t *testing.T) {
 	d, _, a1, _, b1 := mailFixture(t, "admin")
 	d.mailWake.grace, d.queue.rest = 10*time.Millisecond, time.Hour
 	d.SetMailWake(true)
-	m := d.agents.send("b", AgentMessage{Kind: agentMsgDirect, From: a1, To: b1, Text: "do not lose me"})
+	m := mustMail(t, d.agents, "b", AgentMessage{Kind: agentMsgDirect, From: a1, To: b1, Text: "do not lose me"})
 	d.noteMailSent("b", b1, m.ID, queueOrigin{kind: "pane", window: a1, session: "a"})
 	eventually(t, "the wake is queued", 5*time.Second, func() bool { return d.queue.count(b1) == 1 })
 	if _, err := d.manager.GetSession("a").CloseDaemonWindow(a1, "test"); err != nil {

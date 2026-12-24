@@ -563,7 +563,7 @@ func (d *Daemon) mailAskAnswer(h askHold, out askOutcome) {
 	if err != nil {
 		return
 	}
-	stored := d.agents.send(sess.Name(), AgentMessage{
+	stored, sent := d.agents.send(sess.Name(), AgentMessage{
 		Kind:          agentMsgDirect,
 		From:          AgentInboxHuman,
 		FromLabel:     AgentInboxHuman,
@@ -573,6 +573,9 @@ func (d *Daemon) mailAskAnswer(h askHold, out askOutcome) {
 		Text:          out.Answer,
 		VerifiedHuman: true,
 	})
+	if !sent {
+		return
+	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: sess.Name(), Window: stored.To})
 }

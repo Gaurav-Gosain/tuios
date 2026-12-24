@@ -207,3 +207,66 @@ func TestThePreviousImageAdoptsAfterTheNewOneTyped(t *testing.T) {
 		t.Errorf("%d messages, want the one that the new image took", n)
 	}
 }
+
+// TestFirstMailAfterThePreviousImageTakesOver lets the previous image take over
+// from the log. A session with no mail in the log gets its first mail then, and
+// a crash follows. The mail is there after it.
+func TestFirstMailAfterThePreviousImageTakesOver(t *testing.T) {
+	d, _ := startWithLog(t, func(window, sid string) []*logRow {
+		return []*logRow{{Op: rowQueue, Session: sid, Window: window, Entry: promptOfAShell("q1-aaaaaa", "one")}}
+	})
+	if !d.log.writtenBy(time.Now().Add(5 * time.Second)) {
+		t.Fatal("the log was not written")
+	}
+	d.loadMessages(&handoffDaemon{MessageLog: true})
+	result(t, dialVerb(t, d.manager.SocketPath()).call(t, `{"id":1,"verb":"send-agent-message","params":{"session":"work","to":"human","text":"first-mail"}}`))
+	d = crashAndStart(t, d, nil, &DaemonConfig{Version: "test"})
+	if n := len(d.agents.unreadFor("work", AgentInboxHuman)); n != 1 {
+		t.Errorf("%d messages after the crash, want 1", n)
+	}
+}
+
+// TestNoMailboxWithoutASessionID takes the mailbox away from a live session.
+// Reads do not make a new one, and a message is refused, not answered as sent.
+func TestNoMailboxWithoutASessionID(t *testing.T) {
+	d, _ := startWithLog(t, func(string, string) []*logRow { return nil })
+	d.agents.mu.Lock()
+	clear(d.agents.boxes)
+	d.agents.mu.Unlock()
+	d.agents.openBox("work", "")
+	c := dialVerb(t, d.manager.SocketPath())
+	result(t, c.call(t, `{"id":1,"verb":"read-agent-messages","params":{"session":"work"}}`))
+	resp := c.call(t, `{"id":2,"verb":"send-agent-message","params":{"session":"work","to":"human","text":"lost"}}`)
+	if resp["error"] == nil {
+		t.Errorf("a message with no mailbox to keep it was answered as sent: %v", resp)
+	}
+	if n := len(d.agents.boxes); n != 0 {
+		t.Errorf("%d mailboxes were made without a session id", n)
+	}
+}
+
+// TestMailboxGoesWithTheSessionID renames a session onto a name that has an old
+// mailbox, ends a session whose name is in use again, and restores a manifest
+// from before mailboxes had ids. Each session keeps its own mail.
+func TestMailboxGoesWithTheSessionID(t *testing.T) {
+	b := busWith("a", "b")
+	mustMail(t, b, "a", AgentMessage{Kind: agentMsgDirect, To: "x", Text: "of a"})
+	b.rename("a", "b")
+	if got := b.unreadFor("b", "x"); len(got) != 1 || b.box("b").sid != "id-a" {
+		t.Errorf("after the rename the mailbox has id %q and mail %v, want id-a and one message", b.box("b").sid, got)
+	}
+	b.forget("b", "id-old")
+	if len(b.unreadFor("b", "x")) != 1 {
+		t.Error("the end of an old session took the mailbox of the new one with its name")
+	}
+
+	m := b.handoffState()
+	box := m.Boxes["b"]
+	box.SID = ""
+	m.Boxes = map[string]handoffMailbox{"b": box, "gone": box}
+	next := newAgentBus()
+	next.restore(m, map[string]string{"b": "id-a"})
+	if len(next.boxes) != 1 || next.box("b").sid != "id-a" || len(next.unreadFor("b", "x")) != 1 {
+		t.Errorf("the old manifest gave the mailboxes %v, want one with id-a", next.boxes)
+	}
+}

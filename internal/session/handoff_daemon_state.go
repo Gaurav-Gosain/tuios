@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"time"
@@ -111,12 +112,19 @@ func (b *agentBus) handoffState() handoffMail {
 	return m
 }
 
-func (b *agentBus) restore(m handoffMail) {
+func (b *agentBus) restore(m handoffMail, ids map[string]string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.nextID, b.leaseSeq = m.NextID, m.LeaseSeq
 	for name, box := range m.Boxes {
-		b.boxes[name] = &agentMailbox{sid: box.SID, msgs: box.Msgs, bytes: box.Bytes, evicted: box.Evicted, evictedUnread: box.EvictedUnread, evictedUnreadGone: box.EvictedUnreadGone, buckets: map[string]*sendBucket{}}
+		sid := cmp.Or(box.SID, ids[name])
+		if sid == "" {
+			if len(box.Msgs) > 0 {
+				LogError("Dropped %d messages of %q: no session has this name", len(box.Msgs), name)
+			}
+			continue
+		}
+		b.boxes[name] = &agentMailbox{sid: sid, msgs: box.Msgs, bytes: box.Bytes, evicted: box.Evicted, evictedUnread: box.EvictedUnread, evictedUnreadGone: box.EvictedUnreadGone, buckets: map[string]*sendBucket{}}
 	}
 	for inbox, n := range m.Noticed {
 		if b.noticed == nil {

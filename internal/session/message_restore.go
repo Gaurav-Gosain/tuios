@@ -70,6 +70,7 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		good = 0
 	}
 	for _, sess := range d.manager.AllSessions() {
+		d.agents.openBox(sess.Name(), sess.ID)
 		d.wakeMessages(sess, inherited == nil)
 	}
 	if inherited == nil {
@@ -123,7 +124,9 @@ func (d *Daemon) savedSessions() (names map[string]string, unstamped []string) {
 			continue
 		}
 		if state, err := LoadResurrectionState(name); err == nil {
-			names[state.SessionID] = name
+			if state.SessionID != "" {
+				names[state.SessionID] = name
+			}
 			if !state.MessageLog {
 				unstamped = append(unstamped, name)
 			}
@@ -200,7 +203,6 @@ func (d *Daemon) takeSaved(s *savedMessages, names map[string]string) {
 		if name == "" {
 			continue
 		}
-		mb.sid = sid
 		for _, m := range mb.msgs {
 			m.Session = name
 		}
@@ -257,12 +259,17 @@ func (d *Daemon) sessionAsleep(name string) bool {
 }
 
 func (b *agentBus) openBox(session, sid string) {
+	if sid == "" {
+		LogError("Session %q has no id, so it gets no mailbox", session)
+		return
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if mb := b.boxes[session]; mb != nil && mb.sid != "" && mb.sid != sid {
-		b.dropBoxLocked(session)
+	if mb := b.boxes[session]; mb != nil && mb.sid == sid {
+		return
 	}
-	b.box(session).sid = sid
+	b.dropBoxLocked(session)
+	b.boxes[session] = newMailbox(sid)
 }
 
 func (b *agentBus) dropBoxLocked(session string) {
@@ -352,8 +359,8 @@ func (b *agentBus) noteLocked(window string, m noticeMark) {
 	if b.noticed == nil {
 		b.noticed = map[string]noticeMark{}
 	}
-	if m.id != b.noticed[window].id {
-		b.log.add(&logRow{Op: rowNotice, Session: b.box(m.session).sid, Window: window, N: m.id})
+	if sid := b.box(m.session).sid; sid != "" && m.id != b.noticed[window].id {
+		b.log.add(&logRow{Op: rowNotice, Session: sid, Window: window, N: m.id})
 	}
 	b.noticed[window] = m
 }

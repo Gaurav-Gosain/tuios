@@ -408,7 +408,7 @@ func TestUpgradeIncludesEndNoticesAndDetectsLateMail(t *testing.T) {
 		t.Fatal("the upgrade did not detect mail after capture")
 	}
 	adopted := newAgentBus()
-	adopted.restore(snapshot)
+	adopted.restore(snapshot, nil)
 	if _, ok := adopted.firstUnread("crew", lead.Window, 0); !ok {
 		t.Fatal("the new daemon missed the end notice")
 	}

@@ -374,7 +374,10 @@ func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child Wind
 			}
 		}
 	}
-	stored := d.agents.send(parentSess.Name(), msg)
+	stored, sent := d.agents.send(parentSess.Name(), msg)
+	if !sent {
+		return 0
+	}
 	d.broadcastToSession(parentSess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: parentSess.Name(), Window: stored.To})
 	origin := queueOrigin{kind: queueByShell}

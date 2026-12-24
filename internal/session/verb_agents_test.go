@@ -93,9 +93,9 @@ func TestRateCapRefusesAFlood(t *testing.T) {
 // TestRingEvictsAndSaysSo pins the other bound: a full ring drops its oldest and
 // reports the count, rather than growing or losing messages quietly.
 func TestRingEvictsAndSaysSo(t *testing.T) {
-	bus := newAgentBus()
+	bus := busWith("s")
 	for range agentMailboxMaxMessages + 5 {
-		bus.send("s", AgentMessage{Kind: agentMsgNotice, Text: "x"})
+		mustMail(t, bus, "s", AgentMessage{Kind: agentMsgNotice, Text: "x"})
 	}
 	res := bus.read("s", readQuery{limit: 1000})
 	if res.Total != agentMailboxMaxMessages {
@@ -109,10 +109,10 @@ func TestRingEvictsAndSaysSo(t *testing.T) {
 // TestRingIsBoundedByBytesToo covers the second cap, which is the one that
 // matters when every message is at the size limit.
 func TestRingIsBoundedByBytesToo(t *testing.T) {
-	bus := newAgentBus()
+	bus := busWith("s")
 	big := strings.Repeat("x", agentMsgMaxText)
 	for range 200 {
-		bus.send("s", AgentMessage{Kind: agentMsgNotice, Text: big})
+		mustMail(t, bus, "s", AgentMessage{Kind: agentMsgNotice, Text: big})
 	}
 	bus.mu.Lock()
 	held := bus.box("s").bytes
@@ -171,7 +171,7 @@ func TestWaitForAgentMessageMatchesMailAlreadyWaiting(t *testing.T) {
 // The graph is checked before the edge is added, so B asking A back while A is
 // still blocked on B fails instead of deadlocking both.
 func TestAskCycleIsRefusedBeforeItSpins(t *testing.T) {
-	bus := newAgentBus()
+	bus := busWith("s")
 	if !bus.openAsk("a", "b") {
 		t.Fatal("the first edge was refused")
 	}

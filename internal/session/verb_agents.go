@@ -589,7 +589,10 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	}
 
 	sess.saveSoonWith(msg.To)
-	stored := d.agents.send(sess.Name(), msg)
+	stored, sent := d.agents.send(sess.Name(), msg)
+	if !sent {
+		return nil, noMailboxError(sess)
+	}
 
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 
@@ -681,7 +684,10 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 	if out.ReplyTo > d.agents.highestID() {
 		out.ReplyTo = 0
 	}
-	stored := d.agents.send(sess.Name(), out)
+	stored, sent := d.agents.send(sess.Name(), out)
+	if !sent {
+		return nil, noMailboxError(sess)
+	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: sess.Name(), Window: stored.To})
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{ReadIDs: []uint64{held.ID}, ReadAt: held.ReadAt}, "")
@@ -1165,7 +1171,7 @@ func (d *Daemon) recordAsk(sess *Session, from, fromLabel string, origin askOrig
 	if len(reply) > agentMsgMaxText {
 		reply = reply[:agentMsgMaxText]
 	}
-	stored := d.agents.send(sess.Name(), AgentMessage{
+	stored, sent := d.agents.send(sess.Name(), AgentMessage{
 		Kind:       agentMsgAsk,
 		From:       from,
 		FromLabel:  fromLabel,
@@ -1177,6 +1183,9 @@ func (d *Daemon) recordAsk(sess *Session, from, fromLabel string, origin askOrig
 		Text:       reply,
 		SettledBy:  settledBy,
 	})
+	if !sent {
+		return
+	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 }
 

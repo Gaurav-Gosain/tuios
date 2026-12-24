@@ -314,7 +314,7 @@ func (d *Daemon) recordLeadAnswer(sess *Session, child WindowState, lead string,
 	d.leadMailMu.Lock()
 	thread := d.leadMail[lead]
 	d.leadMailMu.Unlock()
-	stored := d.agents.send(leadSess.Name(), AgentMessage{
+	stored, sent := d.agents.send(leadSess.Name(), AgentMessage{
 		Kind:      agentMsgDirect,
 		From:      lead,
 		FromLabel: windowLabelOf(lw),
@@ -324,6 +324,9 @@ func (d *Daemon) recordLeadAnswer(sess *Session, child WindowState, lead string,
 		Text:      cutUTF8(b.String(), agentMsgMaxText),
 		ReplyTo:   thread,
 	})
+	if !sent {
+		return
+	}
 	d.leadMailMu.Lock()
 	if d.leadMail == nil {
 		d.leadMail = make(map[string]uint64)

@@ -64,7 +64,7 @@ func TestHandoffKeepsRelayedEventsAndNotices(t *testing.T) {
 	var mail handoffMail
 	roundTripJSON(t, bus.handoffState(), &mail)
 	next := newAgentBus()
-	next.restore(mail)
+	next.restore(mail, nil)
 	if !reflect.DeepEqual(next.noticed, bus.noticed) || next.leaseSeq != 3 {
 		t.Errorf("notices after the handoff = %+v (lease seq %d), want %+v (3)", next.noticed, next.leaseSeq, bus.noticed)
 	}
