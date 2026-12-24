@@ -52,7 +52,7 @@ require (
 	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e
 	tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9
-	tuios.dev/harness v0.0.0-20261223234513-9afc0e19eb94
+	tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a
 	tuios.dev/loom v0.2.3-0.20261223234626-23565e11433d
 	tuios.dev/plot v0.2.3-0.20261223234558-aa63f2ae7ed3
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8
@@ -63,7 +63,7 @@ require (
 	tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40
 	tuios.dev/trp v0.0.0-20261223001110-fec000638166
 	tuios.dev/ui v0.0.0-20261223234558-aa63f2ae7ed3
-	tuios.dev/ui/cli v0.0.0-20261223234637-625d09678301
+	tuios.dev/ui/cli v0.0.0-20261224012231-fca141ac6e9a
 	tuios.dev/vt v0.3.4-0.20261223234558-aa63f2ae7ed3
 )
 
