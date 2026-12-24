@@ -144,7 +144,7 @@ func (f *follower) sync() {
 			f.refused = true
 			return
 		}
-		log.Printf("live card: on")
+		log.Printf("live card: %s", next.Mood)
 		f.running = true
 		f.hold(true)
 		f.shown, f.shownAt, f.heard, f.open = next, time.Now(), time.Now(), c.Open
@@ -173,6 +173,8 @@ func (f *follower) sync() {
 	}
 	if err := f.card.Update(next); err != nil {
 		log.Printf("live card: %v", err)
+	} else if next.Mood != f.shown.Mood {
+		log.Printf("live card: %s", next.Mood)
 	}
 	f.shown, f.shownAt = next, time.Now()
 }
