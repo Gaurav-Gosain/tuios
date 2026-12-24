@@ -44,6 +44,8 @@ type DisconnectHandler func(err error)
 // TUIClient is used by the TUIOS TUI to communicate with the daemon.
 // It handles PTY I/O and state synchronization.
 type TUIClient struct {
+	pasteHoldTimeout time.Duration
+
 	// HandshakeTimeout, when set, bounds the dial and each read of the
 	// handshake, instead of the 30 seconds an attach is given. A client that
 	// dials a daemon that may still be starting sets it. See handshaking.
@@ -254,6 +256,7 @@ func NewTUIClient() *TUIClient {
 		pendingResponses:  make(map[MessageType]*pendingReply),
 		pendingByID:       make(map[uint64]*pendingReply),
 		done:              make(chan struct{}),
+		pasteHoldTimeout:  pasteHoldTimeout,
 	}
 }
 

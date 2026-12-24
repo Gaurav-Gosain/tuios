@@ -685,13 +685,10 @@ func TestLargeWriteWaitIsTimedFromTheHolder(t *testing.T) {
 // pasteHoldTimeout. Once the connection is gone, input to the held pane
 // must return the connection's error.
 func TestPasteHoldIsASafetyNet(t *testing.T) {
-	old := pasteHoldTimeout
-	pasteHoldTimeout = 300 * time.Millisecond
-	defer func() { pasteHoldTimeout = old }()
-
 	clientEnd, daemonEnd := net.Pipe()
 	defer func() { _ = clientEnd.Close(); _ = daemonEnd.Close() }()
 	c := NewTUIClient()
+	c.pasteHoldTimeout = 300 * time.Millisecond
 	c.conn = clientEnd
 	c.StartReadLoop()
 	defer func() { _ = c.Close() }()
@@ -728,7 +725,9 @@ func TestPasteHoldIsASafetyNet(t *testing.T) {
 		t.Fatal("the input held behind a paste with no pong was never sent")
 	}
 
-	pasteHoldTimeout = time.Minute
+	c.mu.Lock()
+	c.pasteHoldTimeout = time.Minute
+	c.mu.Unlock()
 	if err := c.WritePTY(pane, bytes.Repeat([]byte("q"), 200<<10)); err != nil {
 		t.Fatal(err)
 	}
