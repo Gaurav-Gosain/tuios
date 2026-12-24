@@ -72,7 +72,31 @@ func placedVia(cs *connState) string {
 }
 
 func (d *Daemon) placeLapsed(cs *connState) bool {
-	return d.peerChanged(cs)
+	if d.peerChanged(cs) {
+		return true
+	}
+	window, via := boundPane(cs)
+	return via == "token" && !d.paneIsOpen(window)
+}
+
+func (d *Daemon) paneIsOpen(window string) bool {
+	for _, sess := range d.manager.AllSessions() {
+		if sess.holdsWindowID(window) || sess.startsWindow(window) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Session) startsWindow(window string) bool {
+	s.ptysMu.RLock()
+	defer s.ptysMu.RUnlock()
+	for _, p := range s.ptys {
+		if p.windowID == window && !p.IsExited() {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Daemon) paneAbove(pid int) string {

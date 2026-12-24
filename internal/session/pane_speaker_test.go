@@ -124,6 +124,10 @@ func TestAPaneThatIsStillStartingIsPlaced(t *testing.T) {
 	if _, window := d.peerPane(cs); window != "starting" {
 		t.Errorf("ASSERTION: the shell of a new pane speaks for %q", window)
 	}
+	detached := connOfPID(d, detachedProcess(t))
+	if verr := presentToken(d, detached, "restrict-connection", "starting"); verr != nil {
+		t.Errorf("ASSERTION: the token of a pane that starts was refused: %v", verr)
+	}
 }
 
 // TestAPersonsConnectionIsNotThePersonAfterItsProcess: a connection that the
@@ -226,6 +230,38 @@ func TestOnlyThePanesOwnTerminalNeedsNoToken(t *testing.T) {
 	}
 	if got := run(false); got != "false" {
 		t.Errorf("on a terminal of its own = %s, want false", got)
+	}
+}
+
+// TestTheTokenOfAClosedPaneGivesNothing: a token is good while its pane is
+// open. After that, it places no connection, and a connection that it placed
+// speaks for no pane.
+func TestTheTokenOfAClosedPaneGivesNothing(t *testing.T) {
+	d, sp, _, a2, _ := scopeFixture(t)
+	setStrict(d, "read")
+	before, cs := dialPlaced(t, d, sp)
+	result(t, callP(before, t, "pane-grants", map[string]any{"pane_id": a2, "pane_token": d.manager.PaneToken(a2)}))
+	result(t, callP(dialVerb(t, sp), t, "close-window", map[string]any{"session": "a", "window": a2}))
+	if fromPane, window := d.peerPane(cs); !fromPane || window != "" {
+		t.Errorf("ASSERTION: a connection speaks for %q after its pane closed", window)
+	}
+	if d.mayActAsHuman(cs) {
+		t.Error("ASSERTION: a connection of a closed pane acts as the person")
+	}
+	for _, call := range []struct {
+		verb   string
+		params map[string]any
+	}{
+		{"restrict-connection", map[string]any{"scope": "own"}},
+		{"restrict-connection", map[string]any{"scope": "all"}},
+		{"pane-grants", map[string]any{}},
+	} {
+		c, cs := dialPlaced(t, d, sp)
+		call.params["pane_id"], call.params["pane_token"] = a2, d.manager.PaneToken(a2)
+		wantForbidden(t, call.verb+" with the token of a closed pane", callP(c, t, call.verb, call.params))
+		if d.mayActAsHuman(cs) {
+			t.Errorf("ASSERTION: after %s with the token of a closed pane, the connection acts as the person", call.verb)
+		}
 	}
 }
 

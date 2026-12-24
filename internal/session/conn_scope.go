@@ -85,8 +85,6 @@ func (d *Daemon) verbRestrictConnection(cs *connState, params json.RawMessage) (
 		next.window, next.via = window, via
 		if sess := d.sessionHoldingWindow(window); sess != nil {
 			next.sessionID = sess.ID
-		} else {
-			next.window, next.via = "", ""
 		}
 	}
 	cs.scope.Store(next)
@@ -152,6 +150,13 @@ func (d *Daemon) placeCaller(cs *connState, paneID, token string) (window, via s
 	}
 	if cs.viaLink || !d.manager.VerifyPaneToken(paneID, token) {
 		return "", "", verbErrParam(ErrVerbForbidden, "pane_token does not prove pane_id", "pane_token", "Pass the TUIOS_PANE_TOKEN of the pane named by TUIOS_PANE_ID, from the same pane's environment. A token is good for one pane of one daemon start.")
+	}
+	if !d.paneIsOpen(paneID) {
+		cs.paneBound.Store(&paneID)
+		return "", "", hintedVerbError(ErrVerbForbidden, "the pane of this pane_token is closed", &VerbHint{
+			Param:  "pane_token",
+			Detail: "A token is good while its pane is open. This connection now counts as one from a closed pane.",
+		})
 	}
 	return paneID, "token", nil
 }
