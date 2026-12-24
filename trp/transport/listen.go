@@ -37,21 +37,23 @@ type Listener struct {
 type ListenOptions struct {
 	NoQUIC bool
 	NoTCP  bool
-	// MaxPending caps the first-time connections not admitted yet. Zero means
-	// DefaultMaxPending. A client keeps its place for four seconds to prove
-	// its key. When all places are taken, a new client gets the oldest place
-	// that is past its four seconds. The network and then the address with
-	// the most places pays, and it pays before the four seconds when the
-	// network or the address of the new client has fewer. Else the listener
-	// refuses the new client, which costs that client no more than a retry.
+	// MaxPending caps the connections not admitted yet. Zero means
+	// DefaultMaxPending. Half of them are only for addresses that signed in
+	// before, and the other half is for the rest. A client keeps its place
+	// for four seconds to prove its key. When all places of a half are taken,
+	// the network and then the address with the most places pays with its
+	// oldest place that is past its four seconds. It pays before that when
+	// the network or the address of the new client has fewer. Else the
+	// listener refuses the new client, which costs that client no more than a
+	// retry. A network is a /16, or a /48 for IPv6.
 	MaxPending int
 	// MaxPendingPerHost caps them per IP address, or per /56 for IPv6. A new
 	// one over the cap closes the oldest one of the same address if that one
 	// is past its four seconds. Zero means DefaultMaxPendingPerHost.
 	MaxPendingPerHost int
 	// KnownPath is a file that keeps the addresses that signed in during the
-	// last week, so their connections keep places of their own after a
-	// restart. Empty keeps the list in memory.
+	// last 30 days, so they keep the places of their own after a restart.
+	// Empty keeps the list in memory.
 	KnownPath string
 }
 
@@ -65,7 +67,7 @@ func Listen(addr string, id *Identity, opts ListenOptions) (*Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &Listener{id: id, gate: newGate(opts.MaxPending, opts.MaxPendingPerHost, newKnownStore(opts.KnownPath)), conns: make(chan Conn, muxAcceptQueue), done: make(chan struct{})}
+	l := &Listener{id: id, gate: newGate((opts.MaxPending+1)/2, opts.MaxPendingPerHost, newKnownStore(opts.KnownPath)), conns: make(chan Conn, muxAcceptQueue), done: make(chan struct{})}
 	tries := 1
 	if port == "0" {
 		tries = 20
@@ -114,7 +116,7 @@ func (l *Listener) bind(host, port string, opts ListenOptions) error {
 		waitForData(tl)
 	}
 	if udp != nil {
-		tr := &quic.Transport{Conn: udp, VerifySourceAddress: func(net.Addr) bool { return l.gate.busy() }, ConnContext: l.enterQUIC}
+		tr := &quic.Transport{Conn: udp, VerifySourceAddress: l.gate.wantsRetry, ConnContext: l.enterQUIC}
 		ql, err := tr.ListenEarly(l.id.serverTLS(), quicConfig())
 		if err != nil {
 			_ = tr.Close()

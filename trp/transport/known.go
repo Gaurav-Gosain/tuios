@@ -12,9 +12,11 @@ import (
 )
 
 const (
-	knownFor     = 7 * 24 * time.Hour
+	knownFor     = 30 * 24 * time.Hour
 	knownRefresh = time.Hour
-	maxKnown     = 1024
+	maxKnown     = 256
+
+	maxKnownLines = 4096
 )
 
 type knownStore struct {
@@ -39,14 +41,15 @@ func newKnownStore(path string) *knownStore {
 	defer func() { _ = f.Close() }()
 	now := time.Now()
 	sc := bufio.NewScanner(f)
-	for lines := 0; sc.Scan() && lines < maxKnown; lines++ {
+	for lines := 0; sc.Scan() && lines < maxKnownLines; lines++ {
 		host, at, _ := strings.Cut(sc.Text(), " ")
 		sec, err := strconv.ParseInt(at, 10, 64)
-		if err != nil || net.ParseIP(host) == nil {
+		ip := net.ParseIP(host)
+		if err != nil || ip == nil {
 			continue
 		}
 		if seen := time.Unix(sec, 0); fresh(seen, now) {
-			s.seen[host] = seen
+			s.keepLocked(knownKey(&net.UDPAddr{IP: ip}), seen)
 		}
 	}
 	return s
@@ -70,16 +73,7 @@ func (s *knownStore) add(host string, now time.Time) {
 	if seen, ok := s.seen[host]; ok && fresh(seen, now) && now.Sub(seen) < knownRefresh {
 		return
 	}
-	if _, ok := s.seen[host]; !ok && len(s.seen) >= maxKnown {
-		oldest := ""
-		for h, seen := range s.seen {
-			if oldest == "" || seen.Before(s.seen[oldest]) {
-				oldest = h
-			}
-		}
-		delete(s.seen, oldest)
-	}
-	s.seen[host] = now
+	s.keepLocked(host, now)
 	if s.path == "" {
 		return
 	}
@@ -120,4 +114,18 @@ func writePrivate(path, text string) {
 	if cerr := f.Close(); err != nil || cerr != nil || os.Rename(f.Name(), path) != nil {
 		_ = os.Remove(f.Name())
 	}
+}
+
+func (s *knownStore) keepLocked(host string, at time.Time) {
+	s.seen[host] = at
+	if len(s.seen) <= maxKnown {
+		return
+	}
+	oldest := host
+	for h, seen := range s.seen {
+		if seen.Before(s.seen[oldest]) {
+			oldest = h
+		}
+	}
+	delete(s.seen, oldest)
 }

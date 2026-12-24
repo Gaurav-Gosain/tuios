@@ -168,33 +168,40 @@ key. The client then connects again with what the new line allows.
 **A flood of connections.** Anyone who can reach the port can open connections
 that prove no key. The server holds places for them:
 
-- A first-time client has 4 seconds in its place to prove its key. With no
-  flood, it has 30 seconds.
-- One address holds at most 8 places.
-- When all places are taken, the network with the most places gives one up, and
-  in it the address with the most. It gives up the oldest one that is past its
-  4 seconds.
+- Half of the places are only for known addresses. An address is known for 30
+  days after a client there proved a key. It is one IPv4 address, or one IPv6
+  /64. The server knows at most 256 of them and forgets the oldest one first.
+  The list is in the file `known_addresses` beside the server key, with mode
+  0600. It does not sign anyone in.
+- The other half is for all other clients. A client that shows the resume token
+  of its session moves to the first half.
+- A client has 4 seconds in its place to prove its key. With no flood, it has 30
+  seconds.
+- One address holds at most 8 places in each half.
+- When all places of a half are taken, the network with the most places gives one
+  up, and in it the address with the most. It gives up the oldest one that is
+  past its 4 seconds. A network is a /16, or a /48 for IPv6.
 - A client from a network or an address that has fewer places does not wait for
   those 4 seconds. It gets the newest place of the crowd.
 - Else the server refuses the client before it does any work for it. A refused
   client loses nothing. The tuios client tries again for 20 seconds.
-- A client that signed in during the last week has a place of its own. tuios
-  knows it by its address, or by the resume token that it got from the server.
-  Neither one signs the client in. The addresses are in the file
-  `known_addresses` beside the server key, with mode 0600.
 - After 8 wrong keys, an address must wait before the next one. The wait grows
-  to 30 seconds.
+  to 30 seconds. A known address waits only for its own wrong keys.
 
 The places can cost 100 MB of memory while a flood goes on. A machine with less
-than 4 GB has fewer places, and at least 256.
+than 4 GB has fewer places, and at least 512.
 
-This has limits. A client gets in at once while the flood comes from fewer
-networks than there are places. A flood from the network of the client itself,
-with a new address for each connection, is harder. At 5000 connections a second
-about 4 of 5 clients get in within the 20 seconds.
-A client on a new network counts as new until the server reads its resume token.
-When you need more than 4 seconds for a passphrase or a hardware key during a
-flood, the server can close the connection. Then connect again.
+A flood from other addresses does not keep out a client at a known address. This
+has limits:
+
+- A client at a new address can have to wait while a flood goes on. It gets in at
+  once while the flood comes from fewer networks than half of the places.
+- An attacker in the same /16 or the same /48 as a client at a new address can
+  keep that client out for longer than 20 seconds. Try again, or sign in from a
+  place that you used before.
+- Someone behind the same address as you shares its places and its wrong keys.
+- When you need more than 4 seconds for a passphrase or a hardware key during a
+  flood, the server can close the connection. Then connect again.
 
 A client from before this change does not try again when you connect. It shows
 `CONNECTION_REFUSED` or says that the server may be busy. A client that lost its

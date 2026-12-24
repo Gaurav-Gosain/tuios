@@ -1,0 +1,134 @@
+package transport
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"net"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+type crowdOfHosts struct {
+	room, hosts, places int
+	addr                func(i int) string
+	keep                time.Duration
+}
+
+func (h crowdOfHosts) attack(r *gateRig) (step func(time.Duration)) {
+	held := make([]*ticket, h.hosts*h.places)
+	tick := func() {
+		for i, t := range held {
+			if t != nil && !t.evicted && r.at.Sub(t.at) < h.keep {
+				continue
+			}
+			if t != nil {
+				t.end(false)
+			}
+			held[i] = r.enter(tcpFrom(h.addr(i%h.hosts)), true)
+		}
+	}
+	return func(d time.Duration) {
+		for end := r.at.Add(d); r.at.Before(end); r.at = r.at.Add(100 * time.Millisecond) {
+			tick()
+		}
+	}
+}
+
+func clientsIn(r *gateRig, step func(time.Duration), addr func(i int) string) int {
+	in := 0
+	for i := range 50 {
+		step(rand.N(time.Second))
+		for start := r.at; r.at.Sub(start) < BusyFor; step(250*time.Millisecond + rand.N(750*time.Millisecond)) {
+			t := r.enter(tcpFrom(addr(i)), true)
+			if t == nil || t.isRestricted() {
+				t.end(false)
+				continue
+			}
+			if step(2 * time.Second); !t.evicted {
+				in++
+			}
+			t.end(false)
+			break
+		}
+	}
+	return in
+}
+
+// TestAKnownAddressSignsInUnderEveryCrowd: a crowd that holds or renews every
+// place, from anywhere and beside the client too, keeps out no address that
+// signed in before, also after a restart of the server.
+func TestAKnownAddressSignsInUnderEveryCrowd(t *testing.T) {
+	ownNet := func(i int) string { return net.IPv4(198, 51, byte(1+i>>8), byte(i)).String() }
+	manyNets := func(i int) string { return net.IPv4(byte(20+i%200), byte(i>>8), 1, byte(i)).String() }
+	ownSite := func(i int) string { return fmt.Sprintf("2001:db8:42:%x::1", 0x100+i) }
+	oneHost := func(int) string { return "2001:db8:42:1::1" }
+	v4 := func(i int) string { return net.IPv4(198, 51, 250, byte(i+1)).String() }
+	v6 := func(i int) string { return fmt.Sprintf("2001:db8:42:%x::7", 2+i) }
+	for name, tc := range map[string]struct {
+		crowd  crowdOfHosts
+		client func(int) string
+	}{
+		"16 hosts":                       {crowdOfHosts{256, 16, 8, manyNets, 5 * time.Second}, v4},
+		"64 hosts":                       {crowdOfHosts{256, 64, 8, manyNets, 5 * time.Second}, v4},
+		"128 hosts":                      {crowdOfHosts{256, 128, 8, manyNets, 5 * time.Second}, v4},
+		"1000 hosts that renew":          {crowdOfHosts{128, 1000, 1, manyNets, 3400 * time.Millisecond}, v4},
+		"1000 hosts beside the client":   {crowdOfHosts{256, 1000, 1, ownNet, 3400 * time.Millisecond}, v4},
+		"1000 IPv6 hosts beside it":      {crowdOfHosts{256, 1000, 1, ownSite, 3400 * time.Millisecond}, v6},
+		"one IPv6 host in the same site": {crowdOfHosts{256, 1, 8, oneHost, 3400 * time.Millisecond}, v6},
+	} {
+		path := filepath.Join(t.TempDir(), "known")
+		before := newGateRig(tc.crowd.room, newKnownStore(path))
+		for i := range 50 {
+			before.enter(tcpFrom(tc.client(i)), true).end(true)
+		}
+		before.store.saved.Wait()
+		r := newGateRig(tc.crowd.room, newKnownStore(path))
+		step := tc.crowd.attack(r)
+		step(10 * time.Second)
+		if in := clientsIn(r, step, tc.client); in != 50 {
+			t.Errorf("ASSERTION: %s: %d of 50 known clients signed in", name, in)
+		}
+	}
+}
+
+// TestWrongKeysBesideAKnownAddressDoNotHoldIt: a machine in the same IPv6 site
+// with keys that have no rights put the whole site in back-off.
+func TestWrongKeysBesideAKnownAddressDoNotHoldIt(t *testing.T) {
+	r := newGateRig(0, nil)
+	r.enter(tcpFrom("2001:db8:42:2::7"), true).end(true)
+	for range 20 {
+		if c := r.enter(tcpFrom("2001:db8:42:1::1"), true); c != nil {
+			c.fail()
+			c.end(false)
+		}
+		r.at = r.at.Add(time.Second)
+	}
+	for range 5 {
+		c := r.enter(tcpFrom("2001:db8:42:2::7"), true)
+		if c == nil || c.isRestricted() {
+			t.Fatal("ASSERTION: a known address is in the back-off of another address")
+		}
+		c.end(true)
+	}
+}
+
+// TestAKnownAddressThatWaitsMustShowItIsThere: anyone can write the address of
+// a known client on a QUIC packet, and eight such packets took all its places.
+func TestAKnownAddressThatWaitsMustShowItIsThere(t *testing.T) {
+	r := newGateRig(0, nil)
+	r.enter(tcpFrom("192.0.2.1"), false).end(true)
+	if r.wantsRetry(tcpFrom("192.0.2.1")) {
+		t.Error("ASSERTION: the first connection of a known address takes one more round trip")
+	}
+	c := r.enter(tcpFrom("192.0.2.1"), false)
+	if !r.wantsRetry(tcpFrom("192.0.2.1")) {
+		t.Error("ASSERTION: a second connection of a known address does not have to show its address")
+	}
+	if r.wantsRetry(tcpFrom("192.0.2.2")) {
+		t.Error("ASSERTION: another address must show itself too")
+	}
+	if c.end(false); r.wantsRetry(tcpFrom("192.0.2.1")) {
+		t.Error("ASSERTION: the address must show itself with nothing waiting")
+	}
+}

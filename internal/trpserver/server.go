@@ -86,7 +86,7 @@ const (
 )
 
 const (
-	pendingFloor = 256
+	pendingFloor = 512
 	pendingUnit  = 4 << 20
 )
 

@@ -152,7 +152,7 @@ func TestTheBusyCodeGoesOutBeforeTheEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	ln.gate.mu.Lock()
-	ln.gate.evictLocked(ln.gate.waiting, func(*ticket) bool { return true })
+	ln.gate.evict(ln.gate.waiting[0])
 	ln.gate.mu.Unlock()
 	time.Sleep(50 * time.Millisecond)
 	for range 3 {

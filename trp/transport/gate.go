@@ -12,16 +12,17 @@ import (
 // Default limits on connections that have not proved a key. sshd has the
 // same kind of limit in MaxStartups.
 const (
-	// DefaultMaxPending is the most first-time connections a listener holds
-	// before Admit, from all addresses. One costs up to 100 KB.
+	// DefaultMaxPending is the most connections a listener holds before Admit,
+	// from all addresses. Half of them are only for addresses that signed in
+	// before. One costs up to 100 KB.
 	DefaultMaxPending = 1024
 	// DefaultMaxPendingPerHost is the most connections a listener holds
-	// before Admit from one IP address, or from one /56 for IPv6.
+	// before Admit from one IP address, or from one /56 for IPv6. An address
+	// that signed in before is an exact IPv4 address or an IPv6 /64.
 	DefaultMaxPendingPerHost = 8
 )
 
 const (
-	knownRoom  = 64
 	knownPerID = 2
 	keepPlace  = 4 * time.Second
 )
@@ -95,22 +96,31 @@ type failState struct {
 
 type crowd struct{ n int }
 
-type gate struct {
-	max, perHost int
-	now          func() time.Time
-	store        *knownStore
-
-	mu       sync.Mutex
+type pool struct {
+	max      int
 	waiting  []*ticket
-	known    []*ticket
 	networks map[string]*crowd
 	hosts    map[string]*crowd
-	fails    map[string]*failState
+}
+
+func newPool(room int) pool {
+	return pool{max: room, networks: map[string]*crowd{}, hosts: map[string]*crowd{}}
+}
+
+type gate struct {
+	perHost int
+	now     func() time.Time
+	store   *knownStore
+
+	mu sync.Mutex
+	pool
+	known pool
+	fails map[string]*failState
 }
 
 func newGate(room, perHost int, store *knownStore) *gate {
 	if room <= 0 {
-		room = DefaultMaxPending
+		room = DefaultMaxPending / 2
 	}
 	if perHost <= 0 {
 		perHost = DefaultMaxPendingPerHost
@@ -119,8 +129,8 @@ func newGate(room, perHost int, store *knownStore) *gate {
 		store = newKnownStore("")
 	}
 	return &gate{
-		max: room, perHost: perHost, now: time.Now, store: store,
-		networks: map[string]*crowd{}, hosts: map[string]*crowd{}, fails: map[string]*failState{},
+		perHost: perHost, now: time.Now, store: store,
+		pool: newPool(room), known: newPool(room), fails: map[string]*failState{},
 	}
 }
 
@@ -135,12 +145,23 @@ func hostKey(a net.Addr) string {
 	return ip.Mask(net.CIDRMask(56, 128)).String()
 }
 
+func knownKey(a net.Addr) string {
+	ip := addrIP(a)
+	if ip == nil {
+		return a.String()
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String()
+}
+
 func networkKey(a net.Addr) string {
 	ip := addrIP(a)
 	if v4 := ip.To4(); v4 != nil {
 		return v4.Mask(net.CIDRMask(16, 32)).String()
 	}
-	return ip.Mask(net.CIDRMask(32, 128)).String()
+	return ip.Mask(net.CIDRMask(48, 128)).String()
 }
 
 func addrIP(a net.Addr) net.IP {
@@ -162,90 +183,90 @@ func backoff(fails int) time.Duration {
 }
 
 func (g *gate) enter(a net.Addr, tcp bool) *ticket {
-	t := &ticket{g: g, host: hostKey(a), network: networkKey(a), tcp: tcp, at: g.now()}
-	now := t.at
+	now := g.now()
+	t := &ticket{g: g, key: knownKey(a), host: hostKey(a), network: networkKey(a), tcp: tcp, at: now}
+	t.failKey = t.host
+	known := g.store.has(t.key, now)
+	if known {
+		t.failKey = "known " + t.key
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if f := g.fails[t.host]; f != nil && now.Sub(f.last) < backoff(f.fails) {
+	if f := g.fails[t.failKey]; f != nil && now.Sub(f.last) < backoff(f.fails) {
 		if now.Sub(f.tried) < provePause {
 			return nil
 		}
 		f.tried = now
 		t.restricted = true
 	}
-	mine := func(o *ticket) bool { return o.host == t.host }
-	if g.store.has(t.host, now) && (len(g.known) < knownRoom || slices.ContainsFunc(g.known, mine)) {
-		if g.count(g.known, mine) >= g.perHost {
-			g.evictLocked(g.known, mine)
-		}
-		if len(g.known) < knownRoom {
-			t.known = true
-			g.known = append(g.known, t)
-			return t
-		}
+	if known && g.known.give(t, t.key, t.key, g.perHost, now) {
+		t.known = true
+		return t
 	}
-	t.netCrowd, t.hostCrowd = joinCrowd(g.networks, t.network), joinCrowd(g.hosts, t.host)
-	if (t.hostCrowd.n >= g.perHost || len(g.waiting) >= g.max) && !g.takePlaceLocked(t, now) {
+	if !g.give(t, t.network, t.host, g.perHost, now) {
 		return nil
 	}
-	g.waiting = append(g.waiting, t)
-	g.networks[t.network], g.hosts[t.host] = t.netCrowd, t.hostCrowd
-	t.netCrowd.n++
-	t.hostCrowd.n++
 	return t
 }
 
-func (g *gate) count(room []*ticket, is func(*ticket) bool) int {
-	n := 0
-	for _, t := range room {
-		if is(t) {
-			n++
-		}
-	}
-	return n
-}
-
-func (g *gate) takePlaceLocked(t *ticket, now time.Time) bool {
-	first, last, free := g.payersLocked(t)
-	switch {
-	case first == nil:
-		return false
-	case now.Sub(first.at) >= keepPlace:
-		last = first
-	case !free:
+func (p *pool) give(t *ticket, network, host string, perHost int, now time.Time) bool {
+	netCrowd, hostCrowd := joinCrowd(p.networks, network), joinCrowd(p.hosts, host)
+	if (hostCrowd.n >= perHost || len(p.waiting) >= p.max) && !p.takePlace(netCrowd, hostCrowd, perHost, now) {
 		return false
 	}
-	g.evictLocked(g.waiting, func(o *ticket) bool { return o == last })
+	p.waiting = append(p.waiting, t)
+	p.networks[network], p.hosts[host] = netCrowd, hostCrowd
+	netCrowd.n++
+	hostCrowd.n++
+	t.in, t.network, t.host, t.netCrowd, t.hostCrowd = p, network, host, netCrowd, hostCrowd
 	return true
 }
 
-func (g *gate) payersLocked(t *ticket) (first, last *ticket, free bool) {
-	if t.hostCrowd.n >= g.perHost {
-		first, last = g.endsLocked(func(o *ticket) bool { return o.hostCrowd == t.hostCrowd })
-		return first, last, false
+func (p *pool) takePlace(netCrowd, hostCrowd *crowd, perHost int, now time.Time) bool {
+	outdated := func(o *ticket) bool { return now.Sub(o.at) >= keepPlace }
+	if hostCrowd.n >= perHost {
+		first, _ := p.ends(func(o *ticket) bool { return o.hostCrowd == hostCrowd })
+		if first == nil || !outdated(first) {
+			return false
+		}
+		p.evict(first)
+		return true
 	}
+	first, last, free := p.payers(netCrowd, hostCrowd)
+	switch {
+	case first != nil && outdated(first):
+		p.evict(first)
+	case first != nil && free:
+		p.evict(last)
+	default:
+		return false
+	}
+	return true
+}
+
+func (p *pool) payers(netCrowd, hostCrowd *crowd) (first, last *ticket, free bool) {
 	most := 0
-	for _, o := range g.waiting {
+	for _, o := range p.waiting {
 		most = max(most, o.netCrowd.n)
 	}
 	from := func(o *ticket) bool { return o.netCrowd.n == most }
-	free = t.netCrowd.n+1 < most
-	near := !free && t.netCrowd.n > 0
+	free = netCrowd.n+1 < most
+	near := !free && netCrowd.n > 0
 	if near {
-		from = func(o *ticket) bool { return o.netCrowd == t.netCrowd }
+		from = func(o *ticket) bool { return o.netCrowd == netCrowd }
 	}
 	largest := 0
-	for _, o := range g.waiting {
+	for _, o := range p.waiting {
 		if from(o) {
 			largest = max(largest, o.hostCrowd.n)
 		}
 	}
-	first, last = g.endsLocked(func(o *ticket) bool { return from(o) && o.hostCrowd.n == largest })
-	return first, last, free || near && t.hostCrowd.n+1 < largest
+	first, last = p.ends(func(o *ticket) bool { return from(o) && o.hostCrowd.n == largest })
+	return first, last, free || near && hostCrowd.n+1 < largest
 }
 
-func (g *gate) endsLocked(is func(*ticket) bool) (first, last *ticket) {
-	for _, t := range g.waiting {
+func (p *pool) ends(is func(*ticket) bool) (first, last *ticket) {
+	for _, t := range p.waiting {
 		if is(t) {
 			if first == nil {
 				first = t
@@ -264,38 +285,23 @@ func joinCrowd(m map[string]*crowd, key string) *crowd {
 	return c
 }
 
-func (g *gate) evictLocked(room []*ticket, is func(*ticket) bool) {
-	i := slices.IndexFunc(room, is)
-	if i < 0 {
-		return
-	}
-	t := room[i]
-	g.removeLocked(t)
-	t.evicted = true
+func (p *pool) evict(t *ticket) {
+	p.leave(t, t.network, t.host)
+	t.gone, t.evicted = true, true
 	if t.shut != nil {
 		go t.shut()
 	}
 }
 
-func (g *gate) removeLocked(t *ticket) {
-	if t.gone {
-		return
-	}
-	t.gone = true
-	if t.known {
-		g.known = slices.DeleteFunc(g.known, func(o *ticket) bool { return o == t })
-		return
-	}
-	g.leaveLocked(t)
+func (p *pool) leave(t *ticket, network, host string) {
+	p.waiting = slices.DeleteFunc(p.waiting, func(o *ticket) bool { return o == t })
+	leaveCrowd(p.networks, network)
+	leaveCrowd(p.hosts, host)
 }
 
-func (g *gate) leaveLocked(t *ticket) {
-	g.waiting = slices.DeleteFunc(g.waiting, func(o *ticket) bool { return o == t })
-	if t.netCrowd.n--; t.netCrowd.n <= 0 {
-		delete(g.networks, t.network)
-	}
-	if t.hostCrowd.n--; t.hostCrowd.n <= 0 {
-		delete(g.hosts, t.host)
+func leaveCrowd(m map[string]*crowd, key string) {
+	if m[key].n--; m[key].n <= 0 {
+		delete(m, key)
 	}
 }
 
@@ -303,6 +309,15 @@ func (g *gate) busy() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return len(g.waiting) >= max(g.max/4, 1)
+}
+
+func (g *gate) wantsRetry(a net.Addr) bool {
+	if g.busy() {
+		return true
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.known.hosts[knownKey(a)] != nil
 }
 
 func (g *gate) failLocked(host string) {
@@ -335,13 +350,14 @@ func (g *gate) dropFailLocked(now time.Time) bool {
 
 type ticket struct {
 	g             *gate
+	in            *pool
+	key, failKey  string
 	host, network string
 	tcp           bool
 	at            time.Time
 	netCrowd      *crowd
 	hostCrowd     *crowd
 
-	id         string
 	shut       func()
 	known      bool
 	restricted bool
@@ -374,12 +390,14 @@ func (t *ticket) recognize(id string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	t.restricted = false
-	if t.gone || t.known || len(g.known) >= knownRoom || g.count(g.known, func(o *ticket) bool { return o.id == id }) >= knownPerID {
+	if t.gone || t.known {
 		return
 	}
-	g.leaveLocked(t)
-	t.known, t.id = true, id
-	g.known = append(g.known, t)
+	from, network, host := t.in, t.network, t.host
+	if id = "session " + id; g.known.give(t, id, id, knownPerID, g.now()) {
+		from.leave(t, network, host)
+		t.known = true
+	}
 }
 
 func (t *ticket) isRestricted() bool {
@@ -401,10 +419,11 @@ func (t *ticket) end(admitted bool) {
 	if t.gone {
 		return
 	}
-	g.removeLocked(t)
+	t.gone = true
+	t.in.leave(t, t.network, t.host)
 	if admitted {
-		delete(g.fails, t.host)
-		g.store.add(t.host, g.now())
+		delete(g.fails, t.failKey)
+		g.store.add(t.key, g.now())
 	}
 }
 
@@ -414,7 +433,7 @@ func (t *ticket) fail() {
 	}
 	t.g.mu.Lock()
 	defer t.g.mu.Unlock()
-	t.g.failLocked(t.host)
+	t.g.failLocked(t.failKey)
 }
 
 func (t *ticket) releaseOnClose(ctx context.Context) {

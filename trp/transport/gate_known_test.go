@@ -93,7 +93,7 @@ func TestAFirstTimeClientSignsInDuringAFlood(t *testing.T) {
 		in := 0
 		for i := range 50 {
 			r.flood(rand.N(time.Second), tc.perSecond, next)
-			if r.signIn(net.IPv4(127, 0, 80, byte(i+1)).String(), tc.delay, tc.perSecond, next) {
+			if r.signIn(net.IPv4(127, 0, 250, byte(i+1)).String(), tc.delay, tc.perSecond, next) {
 				in++
 			}
 		}
@@ -122,7 +122,7 @@ func TestAFirstTimeClientKeepsItsPlaceForFourSeconds(t *testing.T) {
 		"TCP from many networks":             {0, true, manyNetworks, manyNetworks, 250},
 		"TCP from the network of the client": {0, true, manyNetworks, ownNetwork, 5000},
 		"UDP from the network of the client": {0, false, manyNetworks, ownNetwork, 5000},
-		"TCP to a small machine":             {256, true, manyNetworks, ownNetwork, 5000},
+		"TCP to a small machine":             {256, true, manyNetworks, ownNetwork, 1000},
 	} {
 		r := newGateRig(tc.room, nil)
 		from, tcp := changing(tc.before), tc.tcp
@@ -134,8 +134,8 @@ func TestAFirstTimeClientKeepsItsPlaceForFourSeconds(t *testing.T) {
 		}
 		flood(10 * time.Second)
 		in := 0
-		for range 200 {
-			if c := r.enter(tcpFrom("198.51.100.7"), tcp); c != nil {
+		for i := range 200 {
+			if c := r.enter(tcpFrom(net.IPv4(198, 51, 250, byte(i)).String()), tcp); c != nil {
 				in++
 				from = changing(tc.after)
 				start := r.at
@@ -223,7 +223,7 @@ func TestARefusedConnectionTakesNothing(t *testing.T) {
 // before held 48 connections, and those counted against the places for
 // first-time clients.
 func TestASlowKnownClientTakesNoPlaceOfANewOne(t *testing.T) {
-	r := newGateRig(16, nil)
+	r := newGateRig(64, nil)
 	for i := range 6 {
 		addr := net.IPv4(192, 0, 2, byte(i+1)).String()
 		r.enter(tcpFrom(addr), false).end(true)
@@ -233,8 +233,8 @@ func TestASlowKnownClientTakesNoPlaceOfANewOne(t *testing.T) {
 			}
 		}
 	}
-	if len(r.known) != 48 || len(r.waiting) != 0 {
-		t.Errorf("ASSERTION: %d connections wait as known ones and %d as new ones, want 48 and 0", len(r.known), len(r.waiting))
+	if len(r.known.waiting) != 48 || len(r.waiting) != 0 {
+		t.Errorf("ASSERTION: %d connections wait as known ones and %d as new ones, want 48 and 0", len(r.known.waiting), len(r.waiting))
 	}
 }
 
@@ -316,17 +316,17 @@ func TestTheListOfKnownAddressesTakesAnyFile(t *testing.T) {
 	}
 }
 
-func TestAKnownClientIsForgottenAfterAWeek(t *testing.T) {
+func TestAKnownClientIsForgottenAfterAMonth(t *testing.T) {
 	r := newGateRig(0, nil)
 	r.enter(tcpFrom("192.0.2.1"), false).end(true)
 	r.at = r.at.Add(knownFor + time.Minute)
 	if ticket := r.enter(tcpFrom("192.0.2.1"), false); ticket.known {
-		t.Error("ASSERTION: a client last seen more than a week ago took a place of a known one")
+		t.Error("ASSERTION: a client last seen more than 30 days ago took a place of a known one")
 	}
 }
 
 // TestWrongKeysFromAKnownAddressMeetTheBackOff: an address that signed in once
-// could try wrong keys for a week with no pause.
+// could try wrong keys for 30 days with no pause.
 func TestWrongKeysFromAKnownAddressMeetTheBackOff(t *testing.T) {
 	r := newGateRig(0, nil)
 	r.enter(tcpFrom("192.0.2.1"), false).end(true)
@@ -407,8 +407,8 @@ func TestAResumeTokenGivesAFewPlaces(t *testing.T) {
 	for i := range 40 {
 		r.enter(tcpFrom(net.IPv4(198, 51, 100, byte(i+1)).String()), false).recognize("one session")
 	}
-	if len(r.known) != knownPerID || len(r.waiting) != 40-knownPerID {
-		t.Errorf("ASSERTION: one token has %d places, want %d", len(r.known), knownPerID)
+	if len(r.known.waiting) != knownPerID || len(r.waiting) != 40-knownPerID {
+		t.Errorf("ASSERTION: one token has %d places, want %d", len(r.known.waiting), knownPerID)
 	}
 }
 
