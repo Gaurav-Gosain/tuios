@@ -68,6 +68,8 @@ func AlertFor(r Row, p *dc.Prompt, cut bool) Alert {
 	}
 	look := cut || reviewFirst(it)
 	switch {
+	case appui.AnsweredThere(it):
+		say("Answer this on " + r.Machine + ".")
 	case isPlan(it):
 		al.Title = r.Name() + ": approve this plan?"
 		say("Open tuios to approve it.")

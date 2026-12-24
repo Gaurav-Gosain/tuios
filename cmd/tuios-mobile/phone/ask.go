@@ -52,6 +52,7 @@ type askView struct {
 	doneAt  time.Time
 	stuck   string
 	touched uint64
+	mail    itemMail
 }
 
 type askSurface struct {
@@ -78,11 +79,11 @@ func asksInPane(it *dc.AttentionItem) bool {
 func isHeldEdit(it *dc.AttentionItem) bool { return heldItem(it) && it.HeldEdit }
 func isPlan(it *dc.AttentionItem) bool     { return heldItem(it) && it.Kind == dc.AttentionPlan }
 func isAsk(it *dc.AttentionItem) bool {
-	return heldItem(it) && it.Kind == dc.AttentionAsk && it.Secret == nil && it.Upgrade == nil && len(it.Plugin) == 0
+	return heldItem(it) && it.Kind == dc.AttentionAsk && !appui.AnsweredThere(it)
 }
 
 func waitsForAnswer(it *dc.AttentionItem) bool {
-	return it != nil && it.SnoozedUntil == 0 && (heldItem(it) || asksInPane(it))
+	return it != nil && it.SnoozedUntil == 0 && !appui.AnsweredThere(it) && (heldItem(it) || asksInPane(it))
 }
 
 func (a *App) askOf(r Row) *askView {
@@ -472,10 +473,8 @@ func (a *App) askDetail(c *ui.Context, s *Style, r Row, v *askView) {
 			s.Mono(c, strings.ReplaceAll(text, "\t", "    "), s.Type.Command, s.Text).Wrap().Selectable()
 		})
 	}
+	a.itemBody(c, s, r, v)
 	if it == nil {
-		if r.State == dc.AgentErrored {
-			mono(r.Line())
-		}
 		return
 	}
 	_, cmd := Decision(it)

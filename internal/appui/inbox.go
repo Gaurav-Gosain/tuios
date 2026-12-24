@@ -149,7 +149,7 @@ func Snoozable(it *dc.AttentionItem) bool {
 		return false
 	}
 	switch it.Kind {
-	case dc.AttentionPlan, dc.AttentionAsk, dc.AttentionOutbox:
+	case dc.AttentionPlan, dc.AttentionAsk, dc.AttentionOutbox, dc.AttentionHeldMail:
 		return false
 	case dc.AttentionApproval:
 		return it.RequestID == ""

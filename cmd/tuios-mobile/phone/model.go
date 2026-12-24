@@ -309,6 +309,9 @@ func (r Row) Line() string {
 		if r.Item.Kind == dc.AttentionApproval {
 			return "Allow " + summary(r.Item)
 		}
+		if r.Item.Kind == dc.AttentionResume {
+			return appui.TextOf(r.Machine, r.Name(), r.Item).Body
+		}
 		return r.Item.Summary
 	}
 	if r.Agent != nil {
@@ -385,6 +388,7 @@ func (b Inbox) Search(q string) Inbox {
 	out.Waiting = need
 	out.Working = keep(b.Working)
 	out.Failed = keep(b.Failed)
+	out.Done = keep(b.Done)
 	out.Snoozed = keep(b.Snoozed)
 	return out
 }
@@ -395,7 +399,7 @@ func (b Inbox) Without(hide func(Row) bool) Inbox {
 		return slices.DeleteFunc(slices.Clone(rows), hide)
 	}
 	out := b
-	out.Waiting, out.Working, out.Failed = drop(b.Waiting), drop(b.Working), drop(b.Failed)
+	out.Waiting, out.Working, out.Failed, out.Done = drop(b.Waiting), drop(b.Working), drop(b.Failed), drop(b.Done)
 	if b.Decision != nil && hide(*b.Decision) {
 		out.Decision = nil
 		out.Approvals--
@@ -416,6 +420,9 @@ type Inbox struct {
 	Waiting   []Row
 	Working   []Row
 	Failed    []Row
+	// Done are the agents that finished a turn the person has not seen, the
+	// last one first. They are not in Count.
+	Done []Row
 	// Snoozed are the items the person snoozed, the soonest to wake first.
 	// They are not in Count.
 	Snoozed []Row
@@ -489,6 +496,7 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 			ag := st.Agents[i]
 			b.Working = append(b.Working, Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt})
 		}
+		b.Done = append(b.Done, doneRows(m)...)
 		for i := range st.Items {
 			it := st.Items[i]
 			if it.SnoozedUntil == 0 || it.Kind == dc.AttentionFinished || it.Kind == dc.AttentionOutbox {
@@ -512,7 +520,24 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 		b.Waiting = append(decisions[1:], b.Waiting...)
 	}
 	slices.SortStableFunc(b.Working, func(x, y Row) int { return cmp64(x.Since, y.Since) })
+	slices.SortStableFunc(b.Done, func(x, y Row) int { return cmp64(y.Since, x.Since) })
 	return b
+}
+
+func doneRows(m Machine) []Row {
+	open := map[string]bool{}
+	for _, it := range m.State.Items {
+		if it.Kind != dc.AttentionFinished && it.Window != "" && it.Host == "" {
+			open[it.Session+"\x00"+it.Window] = true
+		}
+	}
+	var out []Row
+	for _, ag := range m.State.Agents {
+		if ag.Host == "" && !open[ag.Session+"\x00"+ag.Window] && appui.GroupOf(ag, nil) == appui.GroupDone {
+			out = append(out, Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt})
+		}
+	}
+	return out
 }
 
 func wakeAt(it *dc.AttentionItem) int64 {

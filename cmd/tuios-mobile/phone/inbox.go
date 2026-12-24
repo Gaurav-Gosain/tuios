@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -58,6 +59,7 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 			a.unsentSection(c, s)
 			a.rows(c, s, "Working", b.Working)
 			a.rows(c, s, "Failed", b.Failed)
+			a.rows(c, s, "Done", b.Done)
 			a.rows(c, s, "Snoozed", b.Snoozed)
 			a.downMachines(c, s)
 		})
@@ -362,7 +364,7 @@ func (a *App) rowFace(c *ui.Context, s *Style, r Row, dot *ui.Color, age string,
 				s.Txt(c, age, appui.Font{Size: 14, Line: 21, Weight: 400}, s.Text3).FontFeatures("tnum")
 			}
 		})
-		if line := r.Line(); line != "" {
+		if line := cmp.Or(r.Line(), r.Task()); line != "" {
 			s.Txt(c, line, s.Type.RowLine, s.Text2).Wrap().MaxLines(2)
 		}
 		if why := a.Ended(r); why != "" {
@@ -384,30 +386,6 @@ func (a *App) rowFace(c *ui.Context, s *Style, r Row, dot *ui.Color, age string,
 
 func (a *App) rowMenu(r Row) {
 	a.OpenItem(r)
-}
-
-func (a *App) openRow(r Row) {
-	if it := r.Item; it != nil && (it.SnoozedUntil != 0 || heldItem(it) && !appui.Answerable(it)) {
-		a.OpenItem(r)
-		return
-	}
-	if asksInPane(r.Item) && r.Harness() != "" {
-		a.openTalk(talkRoute(r))
-		return
-	}
-	if a.lay.Regions > 1 && r.Window() != "" {
-		a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
-		return
-	}
-	if r.Item != nil && appui.Answerable(r.Item) {
-		a.OpenItem(r)
-		return
-	}
-	if r.Window() == "" {
-		a.OpenItem(r)
-		return
-	}
-	a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
 }
 
 func (a *App) openPane(machine, session, window, title, harness string) {
@@ -489,11 +467,8 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 					s.Txt(c, "The command is unavailable. Check the pane.", s.Type.Meta, s.Need).Wrap()
 				}
 				a.askRow(c, s, r, v, armed, sw-48)
-			} else if r.Window() != "" && r.Item != nil && r.Item.Host == "" {
-				if s.Pill(c.Key("open"), "Open the pane", btnSecondary, 48).Clicked() {
-					a.sheet = nil
-					a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
-				}
+			} else {
+				a.itemFoot(c, s, r)
 			}
 			if !short {
 				tail()
@@ -521,7 +496,7 @@ func alwaysWords(rule string) string {
 func (a *App) sheetReply(c *ui.Context, s *Style, r Row, v *askView) {
 	it := r.Item
 	reason := heldItem(it) && !isAsk(it) && (it.Kind == dc.AttentionApproval || it.Kind == dc.AttentionPlan)
-	if r.Window() == "" && !reason {
+	if r.Window() == "" && !reason || appui.AnsweredThere(it) || it != nil && (it.Host != "" || it.Kind == dc.AttentionResume) {
 		return
 	}
 	key := "sheet-" + r.Key()
@@ -567,16 +542,10 @@ func (a *App) sheetReply(c *ui.Context, s *Style, r Row, v *askView) {
 }
 
 func questionTitle(r Row) string {
-	if r.Item == nil {
-		if r.State == dc.AgentErrored {
-			return r.Name() + " stopped with an error"
-		}
-		return r.Name() + " needs you"
+	if t := itemText(r).Title; t != "" {
+		return t
 	}
-	switch r.Item.Kind {
-	case dc.AttentionErrored:
-		return r.Name() + " stopped with an error"
-	case dc.AttentionMail:
+	if r.Item.Kind == dc.AttentionMail {
 		return "Mail from " + r.Name()
 	}
 	if s := strings.TrimSpace(r.Item.Summary); s != "" {

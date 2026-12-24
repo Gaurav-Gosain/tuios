@@ -176,6 +176,8 @@ func (f *fixture) Call(_, verb string, params map[string]any, out any) error {
 			return f.answer
 		}
 		v = map[string]bool{"images": true}
+	case "read-agent-messages":
+		v = f.mailReply(params)
 	case "review-diff", "checkpoint-diff":
 		reply, err := f.reviewReply(verb, params)
 		if err != nil {

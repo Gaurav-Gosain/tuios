@@ -379,6 +379,7 @@ func main() {
 	shots = append(shots, mediaShots(click)...)
 	shots = append(shots, previewShots(click)...)
 	shots = append(shots, lookShots(click)...)
+	shots = append(shots, itemShots()...)
 	for _, sh := range shots {
 		for _, dark := range []bool{true, false} {
 			name := sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]
