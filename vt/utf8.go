@@ -361,18 +361,8 @@ func (e *Emulator) printASCIIRun(run []byte) {
 		}
 
 		x, y := e.scr.CursorPosition()
-		left, right := 0, e.scr.Width()
-		limit := right
-		if r := e.scr.ScrollRegion(); r.Min.X != 0 || r.Max.X != right {
-			switch {
-			case x >= r.Min.X && x < r.Max.X:
-				left, right = r.Min.X, r.Max.X
-				limit = right
-			case x < r.Min.X:
-				limit = r.Min.X
-			}
-		}
-		n := min(len(run), limit-x)
+		left, right := e.wrapMargins(x)
+		n := min(len(run), right-x)
 		if n <= 0 {
 			e.handlePrint(rune(run[0]))
 			run = run[1:]
@@ -419,14 +409,19 @@ func (e *Emulator) handleGrapheme(content string, width int) printOutcome {
 	}
 
 	x, _ := e.scr.CursorPosition()
-	left, right := 0, e.scr.Width()
+	left, right := e.wrapMargins(x)
+	return e.handleGraphemeWithin(content, width, left, right)
+}
+
+func (e *Emulator) wrapMargins(x int) (left, right int) {
+	right = e.scr.Width()
 	if r := e.scr.ScrollRegion(); r.Min.X != 0 || r.Max.X != right {
 		left = r.Min.X
 		if x < r.Max.X {
 			right = r.Max.X
 		}
 	}
-	return e.handleGraphemeWithin(content, width, left, right)
+	return left, right
 }
 
 func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) printOutcome {

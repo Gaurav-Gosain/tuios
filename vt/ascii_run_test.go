@@ -17,7 +17,8 @@ import (
 // what the per-character path does, wide characters it lands on included.
 func TestASCIIRunMatchesPerCharacterPath(t *testing.T) {
 	pieces := []string{"abc", "hello world", "x", "漢字", "漢", "🇬🇧", "e\u0301",
-		"\x1b[31m", "\x1b[42m", "\x1b[0m", "\r\n", "\n", "\b\b", "\x1b[4h", "\x1b[4l"}
+		"\x1b[31m", "\x1b[42m", "\x1b[0m", "\r\n", "\n", "\b\b", "\x1b[4h", "\x1b[4l",
+		"1\ufe0f\u20e3", "\x1b[?69h\x1b[4;9s", "\x1b[?69l"}
 	rng := rand.New(rand.NewPCG(7, 11))
 	for round := range 300 {
 		const w, h = 13, 5

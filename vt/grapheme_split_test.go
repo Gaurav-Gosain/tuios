@@ -27,6 +27,7 @@ func TestEmulator_GraphemeSplitKeepsWidth(t *testing.T) {
 		{"keycap", "1️⃣x"},
 		{"selector at the right margin", "0123456789a❤️z"},
 		{"selector at the last two columns", "0123456789❤️z"},
+		{"selector right of the side margins", "\x1b[?69h\x1b[3;6s\x1b[1;12H\u200b1️⃣1️⃣x"},
 		{"selector then styled text", "❤️\x1b[1mb\x1b[0m"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
