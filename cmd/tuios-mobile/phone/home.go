@@ -48,6 +48,9 @@ func itemRoute(r Row) Route {
 
 // routeOf is where a touch on r leads: to the thing itself (appui.TouchOf).
 func routeOf(r Row) Route {
+	if r.Session() == "" && r.Window() == "" {
+		return itemRoute(r)
+	}
 	switch appui.TouchOf(r.Agent, r.Item) {
 	case appui.TouchTalk:
 		return pageOf(routeTalk, r)

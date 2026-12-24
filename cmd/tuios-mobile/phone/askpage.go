@@ -19,7 +19,7 @@ const (
 
 func (a *App) itemRow(to Route) (Row, bool) {
 	b := BuildInbox(a.snap.Machines, "")
-	for _, list := range [][]Row{questions(b), b.Failed, b.Snoozed, b.Done, b.Working} {
+	for _, list := range [][]Row{questions(b), b.Failed, b.Snoozed, b.Done, b.Working, b.Notices} {
 		for _, r := range list {
 			if r.Machine != to.Machine {
 				continue
@@ -48,7 +48,9 @@ func (a *App) itemPage(to Route) {
 	leave := func() { a.leaveItem(to) }
 	a.closes(to, q)
 	c := ui.Current()
-	c.Post(func() { a.note.Set(notice{}) })
+	if at, over := a.peekTop(); over && at.Kind == routeItem {
+		c.Post(func() { a.note.Set(notice{}) })
+	}
 	size, safe := c.Size(), c.SafeArea()
 	under := func(h float32) bool { return size.Get().Height-safe.Get().Bottom < h*a.scale() }
 	short := func() bool { return under(askShort) }

@@ -148,7 +148,7 @@ func (a *App) filterChoices() []filterChoice {
 	a.on()
 	var out []filterChoice
 	seen := map[string]bool{}
-	cards, held := a.cards(), map[string]bool{}
+	cards, held := a.taskCards(), map[string]bool{}
 	for _, c := range cards {
 		if session, window, ok := c.Pane(); ok {
 			held[paneKey(c.Machine, session, window)] = true

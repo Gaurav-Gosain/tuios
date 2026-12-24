@@ -98,7 +98,7 @@ func (a *App) tookTasks(machine string, cards []appui.Card, err error) {
 }
 
 // cards are the cards of every machine, with what their agents do now.
-func (a *App) cards() []appui.Card {
+func (a *App) taskCards() []appui.Card {
 	var out []appui.Card
 	for _, m := range a.snap.Machines {
 		t := a.tasks.by[m.Name]
@@ -128,10 +128,10 @@ func agentIn(st appui.State, session, window string) *dc.Agent {
 	return nil
 }
 
-func (a *App) board() appui.Board { return appui.BoardOf(a.cards()) }
+func (a *App) board() appui.Board { return appui.BoardOf(a.taskCards()) }
 
 func (a *App) cardOf(key string) (appui.Card, bool) {
-	for _, c := range a.cards() {
+	for _, c := range a.taskCards() {
 		if c.Key() == key {
 			return c, true
 		}

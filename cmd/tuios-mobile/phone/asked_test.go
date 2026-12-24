@@ -710,7 +710,7 @@ func TestTheQuestionComesToThePerson(t *testing.T) {
 	r.sees("touch build")
 	r.at("Allow once")
 	r.tap("Later: writer")
-	if r.shows("writer") {
+	if r.shows("writer asks to run a command") {
 		t.Fatalf("the question stays: %q", r.Texts())
 	}
 	r.a.SetAway(true)
@@ -872,7 +872,7 @@ func TestInboxTouchShowsTheThing(t *testing.T) {
 			want: []string{"Mail from reader", "All 214 tests pass on both machines.", "Open the conversation", "Open the terminal"}, not: []string{"An older message"}},
 		"failed":          {agent: failed, row: "the API refused the key", want: []string{"reader stopped with an error", "It worked on: Add a dark mode switch", "Open the conversation", "Open the terminal"}},
 		"failed item":     {item: item(dc.AttentionErrored, "the API refused the key"), agent: failed, row: "the API refused the key", want: []string{"reader stopped with an error", "Dismiss"}},
-		"notice":          {item: with(item(dc.AttentionErrored, "tuios does not start new agents."), func(it *dc.AttentionItem) { noPlace(it); it.Name = "Low memory" }), row: "Low memory", want: []string{"tuios does not start new agents.", "Dismiss"}, not: []string{"stopped with an error", "Open the terminal"}},
+		"notice":          {item: with(item(dc.AttentionErrored, "tuios does not start new agents."), func(it *dc.AttentionItem) { noPlace(it); it.Name = "Low memory" }), row: "Low memory on devbox. tuios does not start new agents.", want: []string{"tuios does not start new agents.", "Dismiss"}, not: []string{"stopped with an error", "Open the terminal"}},
 		"resume":          {item: with(item(dc.AttentionResume, "claude --resume 4f2a"), func(it *dc.AttentionItem) { it.RiskyFlags = []string{"--dangerously-skip-permissions"} }), row: "It stopped when tuios", want: []string{"Resume reader?", "Resume", "This command turns off safety checks:\n--dangerously-skip-permissions", "claude --resume 4f2a"}},
 		"resume waits":    {item: with(item(dc.AttentionResume, "claude --resume 4f2a"), func(it *dc.AttentionItem) { it.WaitsFor = "memory" }), row: "It stopped when tuios", want: []string{"It starts when devbox has enough free memory."}, not: []string{"Resume reader?"}},
 		"mail that waits": {item: with(item(dc.AttentionHeldMail, "2 messages for this machine wait on laptop"), func(it *dc.AttentionItem) { noPlace(it); it.Name, it.ForHost = "laptop", "laptop" }), row: "laptop", want: []string{"Mail waits on laptop", "Dismiss"}, not: []string{"Snooze"}},

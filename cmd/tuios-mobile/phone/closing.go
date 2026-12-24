@@ -7,6 +7,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -101,5 +102,6 @@ func (a *App) hideClosed() {
 		}
 		m.State.Agents = slices.DeleteFunc(slices.Clone(m.State.Agents), func(ag dc.Agent) bool { return ag.Host == "" && gone(ag.Session, ag.Window) })
 		m.State.Items = slices.DeleteFunc(slices.Clone(m.State.Items), func(it dc.AttentionItem) bool { return it.Host == "" && gone(it.Session, it.Window) })
+		m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
 	}
 }
