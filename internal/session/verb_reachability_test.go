@@ -356,8 +356,8 @@ var verbsWithNoDocumentedResult = map[string]bool{
 	"explain-agent-screen": true, "hello": true,
 	"kill-session": true, "list-sessions": true, "list-verbs": true,
 	"list-windows": true, "resize": true, "send-text": true,
-	"session-info": true, "set-session-accent": true,
-	"set-session-name": true, "set-workspace-name": true,
+	"set-session-accent": true,
+	"set-session-name":   true, "set-workspace-name": true,
 	"set-workspace-order": true, "unsubscribe": true,
 }
 

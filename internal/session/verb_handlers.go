@@ -162,6 +162,11 @@ func (d *Daemon) verbSessionInfo(cs *connState, params json.RawMessage) (any, *v
 	hasClient := d.findTUIClient(sess.ID) != nil
 	data := buildSessionInfoData(sess, sess.GetState(), hasClient, d.sessionHostFocus(sess.ID))
 	data["type"] = "session_info"
+	dir := sess.StartDir()
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	data["start_dir"] = dir
 	if data["window_size"] == "" {
 		data["window_size"] = d.sessionWindowSize(sess)
 	}

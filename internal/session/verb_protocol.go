@@ -320,7 +320,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		{name: "wait-dir", scope: scopeDeny, link: needList, params: "dir;timeout:int;after", returns: "dir;changed:bool;names", handler: (*Daemon).verbWaitDir},
 		{name: "list-host-sessions", scope: scopeGlobal, link: needList, params: "host", returns: "hosts:[]string", handler: (*Daemon).verbListHostSessions},
 		{name: "list-host-agents", scope: scopeGlobal, link: needList, params: "host;all:bool;select", returns: "hosts:[]string;select", handler: (*Daemon).verbListHostAgents},
-		{name: "session-info", scope: scopeRead, link: needList, params: "session", handler: (*Daemon).verbSessionInfo},
+		{name: "session-info", scope: scopeRead, link: needList, params: "session", returns: "start_dir", handler: (*Daemon).verbSessionInfo},
 		{name: "list-windows", scope: scopeRead, link: needList, params: "session;rail:bool=false;foreground:bool=false", handler: (*Daemon).verbListWindows},
 		{name: "rail-pane", scope: scopeDeny, link: needOpen, params: "session;key;command:string[];cwd;width:int;height:int;off:bool=false", returns: "window_id;created:bool", handler: (*Daemon).verbRailPane},
 		{name: "get-window", scope: scopeRead, link: needList, params: "session;window", returns: "window_id;display_name;agent_state", handler: (*Daemon).verbGetWindow},

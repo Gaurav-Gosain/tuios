@@ -5448,6 +5448,10 @@ Report details about one session.
 |---|---|---|---|---|
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 
+| Result field | Type | Description |
+|---|---|---|
+| `start_dir` | string | The folder that a new pane opens in when the session has no panes. |
+
 ```json
 {"id":1,"verb":"session-info","params":{"session":"work"}}
 ```
