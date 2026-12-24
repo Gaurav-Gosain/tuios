@@ -17790,8 +17790,7 @@ Repeat from `e2e/tui` with
 `--no-animations` to a session with a shell and upgrades the daemon to this
 tree built as v99.1.0. With the default option, the client's pid then runs
 that binary as `--no-animations=true attach --after-upgrade=v99.1.0 --
-SESSION`, says "The daemon was upgraded to v99.1.0. This window runs it
-too.", the shell keeps its pid, and a line typed reaches it. With
+SESSION`, the shell keeps its pid, and a line typed reaches it. With
 `daemon.client_follows_upgrade = false` the client keeps its command line and
 reattaches as before.
 
@@ -23534,6 +23533,40 @@ Run on 2026-12-23 on Linux, real backend:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestThePersonHands' .`.
+
+## A window follows an update of its own machine
+
+`seamless_window_test.go` upgrades real daemons live, with builds stamped
+v99.1.0 and v99.2.0, and reads the binary of the window through each swap. The
+first process of the window waits for the new one after a swap. The far machine
+is a second daemon behind the `ssh` stand-in. The raw output of the client is
+recorded, so a frame that shows for a moment counts too.
+
+Run on 2026-12-23 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Main (39dbf7d30), a remote session | `TestRemoteWindowFollowsTheLocalUpgrade` | "the window never ran the new build" | **caught** |
+| Main, the agents view with a draft | `TestWindowKeepsItsPlaceAcrossTheSwap` | "waiting for the draft after the swap" | **caught** |
+| Main, a palette, a selection and a drag | `TestSwapWaitsForAGoodMoment` | "the window runs [the new build] in the middle of a palette", and the same for the other two | **caught** |
+| Main, keys typed all the time | `TestKeysTypedAcrossTheSwapArrive` | "keys typed across the upgrade were lost" | **caught** |
+| Keys go to the focused pane after the swap (the build before `inputTarget`) | `TestKeysOfTheSwapStayWithTheirPane` | "41 of 41 keys are lost": they went to the other pane | **caught** |
+| Keys go to the local session after a fallback (the same build) | `TestSwapThatCannotWorkLeavesTheWindow`, "cannot reach the host" | the keys work on the local window, and the client ends | **caught** |
+| Main, a build that does not start or does not reach the host | `TestSwapThatCannotWorkLeavesTheWindow` | "waiting for what happened", "the window never ran the new build" | **caught** |
+| The window runs the path the far daemon names | `findLocalUpgrade` takes `UpgradeBinary` of the far connection | "the window runs [the new build] after an upgrade of the far machine only" | **caught** |
+| The waiting process does not put the terminal mode back | `finish` skips `SetAndDrop` | `TestTheShellComesBackCleanWhenTheWindowIsKilled`, "window killed": "the shell has -icanon" | **caught** |
+| The window does not put the terminal back without its waiting process | `watchParent` only ends | the same test, "parent killed": "the shell has -icanon", "the terminal never got ..." | **caught** |
+| The old window does not read again after a failed swap | `handleSwap` keeps `m.swap` | `TestSwapThatCannotWorkLeavesTheWindow`, "ends before it opens": "keys typed across the upgrade are lost or doubled" | **caught** |
+| The new build refuses a small terminal | `checkTerminal` runs in a window that takes over | `TestSwapInAWindowThatIsTooSmall`: "the window never ran the new build" | **caught** |
+| The window swaps while a paste is open | `Pasting` is true only for a stalled paste | `TestPasteOpenAcrossTheUpgradeStaysWhole`: "the paste is not whole", with answers of the terminal in it | **caught** |
+| The setting is not read | `followsHere` skips `FollowsUpgrade` | "the window runs [the new build] with client_follows_upgrade off" | **caught** |
+
+`TestRemoteUpgradeKeepsTheWindowBuild` and
+`TestRemoteWindowKeepsItsBuildWhenToldTo` pass on main, which never swaps the
+program of such a window. The controls of the far path and of the setting show that they can fail.
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 go test -count=1 -v -run '^TestRemoteWindowFollowsTheLocalUpgrade$|^TestRemoteUpgradeKeepsTheWindowBuild$|^TestWindowKeepsItsPlaceAcrossTheSwap$|^TestSwapWaitsForAGoodMoment$|^TestKeysTypedAcrossTheSwapArrive$|^TestKeysOfTheSwapStayWithTheirPane$|^TestSwapThatCannotWorkLeavesTheWindow$|^TestTheShellComesBackCleanWhenTheWindowIsKilled$|^TestSwapInAWindowThatIsTooSmall$|^TestPasteOpenAcrossTheUpgradeStaysWhole$|^TestRemoteWindowKeepsItsBuildWhenToldTo$' .`.
 
 ## An agent that died
 

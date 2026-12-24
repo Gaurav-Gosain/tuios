@@ -506,7 +506,9 @@ func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
 		r := railRowUnder(s, "spare", "far-other")
 		return r >= 0 && strings.HasPrefix(s.Line(r), "▎")
 	}, 45*time.Second); err != nil {
-		t.Fatalf("ASSERTION: the click never landed once spare was back: %v\n%s", err, term.Snapshot())
+		hosts, _ := tuiosCLI(t, base, "hosts")
+		log, _ := os.ReadFile(filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log"))
+		t.Fatalf("ASSERTION: the click never landed once spare was back: %v\n%s\n%s\n%s", err, term.Snapshot(), hosts, log)
 	}
 	save("click-landed-after-drop.txt")
 	runInShell(t, term, "echo AFTER-SP\"\"ARE-9", "AFTER-SPARE-9", shellTimeout)

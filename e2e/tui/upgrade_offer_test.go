@@ -264,7 +264,7 @@ func TestUpgradeOfferLeavesKeysToTheApp(t *testing.T) {
 // TestUpgradeOfferRestartsThisWindow is the other way round: the daemon runs
 // the newer build, and the newer build is installed on PATH, while this
 // client runs the older one. The toast offers to restart this window on the
-// newer build, and the dialog does it in the same process and terminal. The
+// newer build, and the dialog does it on the same terminal. The
 // new client says it runs the daemon's version, and the pane kept its pid.
 func TestUpgradeOfferRestartsThisWindow(t *testing.T) {
 	requireReal(t, "the client execs a new binary")
@@ -282,7 +282,6 @@ func TestUpgradeOfferRestartsThisWindow(t *testing.T) {
 		t.Fatalf("ASSERTION: no toast said the daemon runs a newer version: %v\n%s", err, term.Snapshot())
 	}
 	savePNG(t, term.Screen(), shot.XTermPalette(), art, "toast")
-	pid := term.Pid()
 	clickText(t, term, "a newer version")
 	if err := term.WaitForText("Restart this window?", uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the click did not open the dialog: %v\n%s", err, term.Snapshot())
@@ -296,8 +295,8 @@ func TestUpgradeOfferRestartsThisWindow(t *testing.T) {
 		t.Fatalf("ASSERTION: the restarted window never said %q: %v\n%s", want, err, term.Snapshot())
 	}
 	savePNG(t, term.Screen(), shot.XTermPalette(), art, "result")
-	if exe := processExe(pid); exe != newer {
-		t.Errorf("ASSERTION: client pid %d runs %q after the restart, want %s", pid, exe, newer)
+	if exe := processExe(windowPID(t, term)); exe != newer {
+		t.Errorf("ASSERTION: the window runs %q after the restart, want %s", exe, newer)
 	}
 	if got := panePIDs(t, base, sess); got[win] == 0 || got[win] != pids[win] {
 		t.Errorf("ASSERTION: the shell had pid %d and %d after the restart", pids[win], got[win])

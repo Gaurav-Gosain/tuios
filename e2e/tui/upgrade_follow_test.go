@@ -18,8 +18,7 @@ const newerVersion = "v99.1.0"
 
 // TestAttachedClientRunsTheUpgradedBuild attaches a real client, with an
 // interface flag, to a session with a shell, and upgrades the daemon to a
-// build stamped newerVersion. The client process, by its pid, then runs that
-// build: tuios attach on the same session, on the same terminal, with the
+// build stamped newerVersion. The window then runs that build: tuios attach on the same session, on the same terminal, with the
 // flag it was started with. The shell keeps its pid, and a line typed at the
 // new client reaches it. With daemon.client_follows_upgrade off, the client
 // keeps its build and reattaches as before.
@@ -27,8 +26,7 @@ const newerVersion = "v99.1.0"
 // The ways it can go wrong, each an assertion here:
 //   - the client keeps running the old build after the upgrade (the
 //     person's report: they had to quit and start tuios again);
-//   - it runs the new build in a new process or a new terminal, so the pid
-//     changes or the terminal ends;
+//   - it runs the new build on a new terminal, so the first process ends;
 //   - it attaches to another session, or loses the panes;
 //   - it drops the flags it was started with;
 //   - it follows with the option off.
@@ -67,14 +65,17 @@ func TestAttachedClientRunsTheUpgradedBuild(t *testing.T) {
 			if err != nil {
 				t.Fatalf("tuios daemon upgrade failed: %v\n%s", err, text)
 			}
-			want := "The daemon was upgraded to " + newerVersion + ". This window runs it too."
-			if !follow {
-				want = "tuios reattached."
+			want := "tuios reattached."
+			var said error
+			if follow {
+				awaitBuild(t, term, newer)
+				waitText(t, term, "the session on the new build", "before-21")
+			} else {
+				said = term.WaitForText(want, 2*bootTimeout)
 			}
-			said := term.WaitForText(want, 2*bootTimeout)
 			code, exited := term.ExitCode()
-			cmdAfter := processCommand(t, pid)
-			exeAfter := processExe(pid)
+			cmdAfter := processCommand(t, windowPID(t, term))
+			exeAfter := processExe(windowPID(t, term))
 			var typed string
 			var typedErr error
 			if said == nil && !exited {
@@ -134,14 +135,6 @@ func processCommand(t *testing.T, pid int) string {
 		t.Fatalf("ps %d: %v", pid, err)
 	}
 	return strings.TrimSpace(string(out))
-}
-
-func processExe(pid int) string {
-	exe, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/exe")
-	if err != nil {
-		return ""
-	}
-	return exe
 }
 
 var (
