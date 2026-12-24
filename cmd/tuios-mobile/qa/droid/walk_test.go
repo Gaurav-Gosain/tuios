@@ -171,8 +171,13 @@ func (w *walk) dumps() {
 const emulatorHost = "10.0.2.2"
 
 // camera says no when Android asks for the camera, and then allows it in the
-// settings of the device. The page must help after both.
+// settings of the device. The page must help after both. While the camera
+// shows, the screen never rests and Android gives no elements, so a picture is
+// all that there is of it. The camera is off again for the steps after this.
 func (w *walk) camera() {
+	if strings.TrimSpace(w.shell("pm has-feature android.hardware.camera.any || true")) != "true" {
+		w.t.Skip("this device has no camera")
+	}
 	w.refuse = true
 	w.Tap("Scan the code")
 	w.TapNode(w.Find("the question about the camera", 15*time.Second, func(n Node) bool {
@@ -187,8 +192,10 @@ func (w *walk) camera() {
 	w.shell("pm", "grant", pkg, "android.permission.CAMERA")
 	w.Open()
 	w.Tap("Scan the code")
-	w.Find("the camera", 25*time.Second, func(n Node) bool { return n.is("Aim here") })
-	w.page("camera-allowed", false)
+	time.Sleep(6 * time.Second)
+	w.Shot("camera-allowed")
+	w.shell("pm", "revoke", pkg, "android.permission.CAMERA")
+	w.Open()
 }
 
 func (w *walk) addMachine() {

@@ -2,14 +2,14 @@
 # emulator.sh phone|tablet: makes a new Android emulator, starts it without a
 # window and waits until it is ready. For a Linux runner with KVM and the
 # Android SDK in ANDROID_HOME. The tablet lies on its long side, 1280 by 853 dp, and is dark. The
-# phone is light.
+# phone is light. The tablet has no camera: the emulator ended with it.
 set -euo pipefail
 
 kind=${1:?give phone or tablet}
 api=${QA_API:-35}
 case $kind in
-phone) width=1080 height=2340 density=420 profile=pixel_7 night=no ;;
-tablet) width=1920 height=1280 density=240 profile=pixel_tablet night=yes ;;
+phone) camera=emulated width=1080 height=2340 density=420 profile=pixel_7 night=no ;;
+tablet) camera=none width=1920 height=1280 density=240 profile=pixel_tablet night=yes ;;
 *) echo "phone or tablet, not $kind" >&2; exit 2 ;;
 esac
 
@@ -54,7 +54,7 @@ mv "$config.new" "$config"
 
 log=${RUNNER_TEMP:-/tmp}/emulator.log
 nohup "$sdk/emulator/emulator" -avd walk -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-	-gpu swiftshader_indirect -camera-back emulated -camera-front none >"$log" 2>&1 &
+	-gpu swiftshader_indirect -camera-back "$camera" -camera-front none >"$log" 2>&1 &
 pid=$!
 
 end=$((SECONDS + 420))
