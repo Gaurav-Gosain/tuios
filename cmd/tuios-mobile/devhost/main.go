@@ -34,7 +34,12 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:2222", "address to listen on")
 	tuios := flag.String("tuios", "tuios", "the tuios binary to run")
 	device := flag.String("device", "phone", "the name the link gives the phone (--as)")
+	pair := flag.String("pair", "", "the pair id of the phone's key (--pair)")
 	flag.Parse()
+	proxy := []string{*tuios, "stdio-proxy", "--as", *device}
+	if *pair != "" {
+		proxy = append(proxy, "--pair", *pair)
+	}
 
 	signer, err := hostKey(filepath.Join(*dir, "host_key"))
 	if err != nil {
@@ -59,7 +64,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		go serve(nc, conf, *tuios, *device)
+		go serve(nc, conf, proxy)
 	}
 }
 
@@ -103,7 +108,7 @@ func allowed(path string, key ssh.PublicKey) bool {
 	return false
 }
 
-func serve(nc net.Conn, conf *ssh.ServerConfig, tuios, device string) {
+func serve(nc net.Conn, conf *ssh.ServerConfig, proxy []string) {
 	sc, chans, reqs, err := ssh.NewServerConn(nc, conf)
 	if err != nil {
 		log.Printf("%s: %v", nc.RemoteAddr(), err)
@@ -121,11 +126,11 @@ func serve(nc net.Conn, conf *ssh.ServerConfig, tuios, device string) {
 		if err != nil {
 			continue
 		}
-		go session(ch, creqs, tuios, device)
+		go session(ch, creqs, proxy)
 	}
 }
 
-func session(ch ssh.Channel, reqs <-chan *ssh.Request, tuios, device string) {
+func session(ch ssh.Channel, reqs <-chan *ssh.Request, proxy []string) {
 	defer ch.Close()
 	for req := range reqs {
 		if req.Type != "exec" {
@@ -134,9 +139,9 @@ func session(ch ssh.Channel, reqs <-chan *ssh.Request, tuios, device string) {
 		}
 		var p struct{ Command string }
 		_ = ssh.Unmarshal(req.Payload, &p)
-		log.Printf("asked to run %q, running %s stdio-proxy --as %s", strings.TrimSpace(p.Command), tuios, device)
+		log.Printf("asked to run %q, running %s", strings.TrimSpace(p.Command), strings.Join(proxy, " "))
 		_ = req.Reply(true, nil)
-		cmd := exec.Command(tuios, "stdio-proxy", "--as", device)
+		cmd := exec.Command(proxy[0], proxy[1:]...)
 		cmd.Stdin = ch
 		cmd.Stdout = ch
 		cmd.Stderr = ch.Stderr()

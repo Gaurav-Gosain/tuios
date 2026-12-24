@@ -117,6 +117,31 @@ type backend struct {
 	panes  map[*livePane]struct{}
 
 	layouts sync.Map
+
+	trpOff map[string]time.Time
+}
+
+const trpAgain = 10 * time.Minute
+
+func (b *backend) restTRP(m saved) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.trpOff == nil {
+		b.trpOff = map[string]time.Time{}
+	}
+	b.trpOff[m.TRPPin] = time.Now().Add(trpAgain)
+}
+
+func (b *backend) tryTRP(m saved) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.trpOff, m.TRPPin)
+}
+
+func (b *backend) trpRests(m saved) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return time.Now().Before(b.trpOff[m.TRPPin])
 }
 
 func newBackend(dir string, changed func()) (*backend, error) {
@@ -1022,6 +1047,12 @@ func (c *conn) run(ctx context.Context) {
 				err = link.Err()
 			}
 			_ = t.Close()
+			if m := c.saved(); via != "SSH" && len(m.sshAddrs()) > 0 && ctx.Err() == nil {
+				log.Printf("%s: tuios:// did not answer, so ssh: %v", m.Name, err)
+				c.b.restTRP(m)
+				continue
+			}
+			c.b.tryTRP(c.saved())
 			c.failed(err, detail)
 		} else {
 			c.failed(err, "")
@@ -1072,8 +1103,11 @@ func (c *conn) follow(ctx context.Context, t dc.Transport, model *appui.Model) {
 		cancel()
 		<-done
 	}()
-	link, overSSH := t.(*dial.SSHLink)
+	link, _ := t.(interface{ Addr() string })
+	_, overSSH := t.(*dial.SSHLink)
 	addrs := c.saved().sshAddrs()
+	check := time.NewTicker(routeCheck)
+	defer check.Stop()
 	var tick <-chan time.Time
 	var route string
 	var down time.Time
@@ -1081,11 +1115,15 @@ func (c *conn) follow(ctx context.Context, t dc.Transport, model *appui.Model) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-check.C:
+			if t.Status().State != dc.TransportUp {
+				poke(c.moved)
+			}
 		case <-c.moved:
 			switch up := t.Status().State == dc.TransportUp; {
 			case up:
 				tick = nil
-				if overSSH {
+				if link != nil {
 					c.use(link.Addr())
 				}
 			case tick == nil:
@@ -1117,22 +1155,22 @@ func (c *conn) follow(ctx context.Context, t dc.Transport, model *appui.Model) {
 func (c *conn) dial(ctx context.Context) (t dc.Transport, via, addr string, err error) {
 	m := c.saved()
 	var trpErr error
-	if m.TRPAddr != "" && m.TRPPin != "" {
+	overSSH := m.Addr != "" && !trpclient.IsURI(m.Addr)
+	if m.TRPAddr != "" && m.TRPPin != "" && !(overSSH && c.b.trpRests(m)) {
 		pin, err := transport.ParsePin(m.TRPPin)
 		if err == nil {
-			dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			cl, at, derr := dial.Race(dctx, m.trpAddrs(), dial.Stagger, func(ctx context.Context, addr string) (*trpclient.Client, error) {
-				return trpclient.Dial(ctx, trpclient.Options{Addr: addr, Pin: pin, Signers: []ssh.Signer{c.b.signer}, Build: appVersion})
-			}, func(cl *trpclient.Client) { _ = cl.Close() })
-			cancel()
+			t, at, derr := dial.DialTRP(ctx, dial.TRPConfig{Addrs: m.trpAddrs(), Pin: pin, Key: c.b.signer, Device: m.Device, ClientVersion: appVersion})
 			if derr == nil {
-				return cl, "tuios://", at, nil
+				return t, "tuios://", at, nil
 			}
 			trpErr = derr
 			log.Printf("%s: tuios:// did not connect, so ssh: %v", m.Name, derr)
+			if _, ok := errors.AsType[*dial.HelloError](derr); ok && overSSH {
+				c.b.restTRP(m)
+			}
 		}
 	}
-	if m.Addr == "" || trpclient.IsURI(m.Addr) {
+	if !overSSH {
 		if trpErr == nil {
 			trpErr = errors.New("the pin of the TRP server is not known. Remove this machine and add it again with ?pin= in the address")
 		}

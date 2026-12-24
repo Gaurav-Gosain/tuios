@@ -26,6 +26,8 @@ type touchRig struct {
 	b     *backend
 }
 
+const rigPair = "pairtest1"
+
 func newTouchRig(t *testing.T) *touchRig {
 	t.Helper()
 	if os.Getenv("TUIOS_E2E") != "1" {
@@ -60,7 +62,7 @@ func newTouchRig(t *testing.T) *touchRig {
 		}
 		r.env = append(r.env, "XDG_"+name+"="+d)
 	}
-	config := "[hosts.phone]\nallow = [\"list\", \"mail\", \"open\", \"write\", \"respond\"]\n"
+	config := "[hosts.phone]\npair = \"" + rigPair + "\"\nallow = [\"list\", \"mail\", \"open\", \"write\", \"respond\"]\n"
 	if err := os.WriteFile(filepath.Join(dir, "con", "tuios", "config.toml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +76,7 @@ func newTouchRig(t *testing.T) *touchRig {
 	if err := os.WriteFile(filepath.Join(dir, "authorized_keys"), []byte(pub), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	host := exec.Command(devhost, "-dir", dir, "-listen", "127.0.0.1:0", "-tuios", r.tuios, "-device", "phone")
+	host := exec.Command(devhost, "-dir", dir, "-listen", "127.0.0.1:0", "-tuios", r.tuios, "-device", "phone", "-pair", rigPair)
 	host.Env = r.env
 	out, err := host.StderrPipe()
 	if err != nil {
