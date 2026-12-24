@@ -87,7 +87,12 @@ func TestTypingGoesOnAfterAPaneCloses(t *testing.T) {
 			a, tt := openShells(t, b)
 			tt.Type("a")
 			end(a, b)
-			frames(tt)
+			for range 200 {
+				if frames(tt); a.paneNow() == "two" {
+					break
+				}
+				time.Sleep(time.Millisecond)
+			}
 			if now := a.paneNow(); now != "two" {
 				t.Fatalf("the pane in use is %q", now)
 			}

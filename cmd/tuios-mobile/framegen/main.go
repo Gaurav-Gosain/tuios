@@ -399,7 +399,14 @@ func shots() []shot {
 				tt.FingerMove(ui.Point{X: at.X + (end.X-at.X)*k, Y: at.Y + (end.Y-at.Y)*k})
 			}
 		}},
-		{name: "terminal-closed", prep: tab(phone.TabTerminal), act: click("Close auth-refresh")},
+		{name: "terminal-closed", prep: tab(phone.TabTerminal), act: func(tt *ui.Tester) {
+			if _, ok := tt.AccessNamed("Close shell"); !ok {
+				click("shell")(tt)
+				tt.Advance(300 * time.Millisecond)
+			}
+			click("Close shell")(tt)
+		}},
+		{name: "terminal-close-ask", prep: tab(phone.TabTerminal), act: click("Close auth-refresh")},
 		{name: "pane-tray", prep: agent, act: click("Actions")},
 		{name: "pane-prefix", prep: agent, act: func(tt *ui.Tester) {
 			click("Actions")(tt)

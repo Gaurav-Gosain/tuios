@@ -60,11 +60,18 @@ func defaultTitle(title, id string) bool {
 
 var shells = []string{"sh", "bash", "zsh", "fish", "dash", "ksh", "nu", "tcsh", "pwsh"}
 
-func plainName(w dc.WindowRow) string {
+func programOf(w dc.WindowRow) string {
 	if words := strings.Fields(w.Foreground); len(words) > 0 {
-		if f := strings.TrimPrefix(path.Base(words[0]), "-"); f != "" && !slices.Contains(shells, f) {
+		if f := strings.TrimPrefix(path.Base(words[0]), "-"); !slices.Contains(shells, f) {
 			return f
 		}
+	}
+	return ""
+}
+
+func plainName(w dc.WindowRow) string {
+	if f := programOf(w); f != "" {
+		return f
 	}
 	dir := strings.TrimRight(w.Cwd, "/")
 	switch parent := path.Dir(dir); {

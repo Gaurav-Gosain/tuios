@@ -16,7 +16,6 @@ const keptTerminal = "terminal"
 type stages struct {
 	all     map[string]*stage
 	last    Route
-	closing *closingPane
 	gone    map[string]bool
 	rev     int
 	stepper int
@@ -151,6 +150,10 @@ func (st *stage) treeOf(ws []dc.WindowRow, pane string, space int) (tree *Tree, 
 	return tree, tree != nil && tree == st.tree && st.save != nil
 }
 
+func bare(ag dc.Agent) bool {
+	return (ag.State == "" || ag.State == "none") && ag.Harness == "" && ag.Source == ""
+}
+
 func (a *App) paneRow(r Route) Row {
 	row := Row{Machine: r.Machine}
 	m := a.machineOf(r.Machine)
@@ -158,7 +161,7 @@ func (a *App) paneRow(r Route) Row {
 		return row
 	}
 	for i := range m.State.Agents {
-		if ag := &m.State.Agents[i]; ag.Host == "" && ag.Session == r.Session && ag.Window == r.Window {
+		if ag := &m.State.Agents[i]; ag.Host == "" && ag.Session == r.Session && ag.Window == r.Window && !bare(*ag) {
 			row.Agent, row.State, row.Since = ag, ag.State, ag.StateAt
 		}
 	}

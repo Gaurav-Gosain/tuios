@@ -50,7 +50,7 @@ func (a *App) agentsOf(b Inbox, m *Machine, session string) []entry {
 		}
 	}
 	for _, ag := range m.State.Agents {
-		if ag.Session == session && ag.Host == "" && !listed[ag.Window] {
+		if ag.Session == session && ag.Host == "" && !listed[ag.Window] && !bare(ag) {
 			out = append(out, entryOf(Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt}))
 		}
 	}

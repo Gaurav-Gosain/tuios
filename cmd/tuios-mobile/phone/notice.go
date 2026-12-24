@@ -16,7 +16,7 @@ const undoWindow = 10 * time.Second
 type notice struct {
 	n    int
 	text string
-	undo bool
+	act  string
 }
 
 // Toast shows a short line at the bottom for a few seconds. It is safe on any
@@ -34,10 +34,18 @@ type undone string
 func (u undone) Error() string { return string(u) }
 
 func (a *App) say(text string, undo func() error) {
+	act := ""
+	if undo != nil {
+		act = "Undo"
+	}
+	a.sayWith(text, act, undo)
+}
+
+func (a *App) sayWith(text, act string, undo func() error) {
 	a.noteN++
 	n := a.noteN
 	a.noteUndo = undo
-	a.note.Set(notice{n: n, text: text, undo: undo != nil})
+	a.note.Set(notice{n: n, text: text, act: act})
 	wait := noticeFor
 	if undo != nil {
 		wait = undoWindow
@@ -87,9 +95,12 @@ func (a *App) notices() {
 			})).Children(func() {
 				row(s.Gap(12), s.MaxWidth(520), s.MinHeight(52), s.Padding(4, 4, 4, 20), s.Radius(20), s.Background(tone.Text)).Role(ui.RoleStatus).Children(func() {
 					txt(func() string { return a.note.Get().text }, font.Line, tone.Ground).Style(s.Shrink(1), s.PaddingRight(16))
-					ui.Show(func() bool { return a.note.Get().undo }, func() {
-						tap("Undo", a.runUndo).Style(s.PaddingX(18), s.Radius(16), s.Background(tone.Ground.Alpha(0.14)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							txt("Undo", font.Header, tone.Ground)
+					ui.DynamicOn(func() string { return a.note.Get().act }, func(act string) {
+						if act == "" {
+							return
+						}
+						tap(act, a.runUndo).Style(s.PaddingX(18), s.Radius(16), s.Background(tone.Ground.Alpha(0.14)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							txt(act, font.Header, tone.Ground)
 						})
 					})
 				})

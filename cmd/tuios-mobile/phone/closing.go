@@ -2,21 +2,10 @@ package phone
 
 import (
 	"slices"
-	"sync"
-	"time"
-
-	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
-
-type closingPane struct {
-	r    Route
-	note int
-	end  func()
-	stop func() bool
-}
 
 func (a *App) closePane(r Route) {
 	if !a.may(r.Machine, "write") {
@@ -26,68 +15,93 @@ func (a *App) closePane(r Route) {
 		a.say(r.Machine+" does not answer. The pane did not close.", nil)
 		return
 	}
-	a.endClosing()
-	st, name := a.stageOf(r), a.paneName(r)
-	var once sync.Once
-	cl := &closingPane{r: r, end: func() { once.Do(func() { a.endPane(r) }) }}
-	late := time.AfterFunc(undoWindow+time.Second, cl.end)
-	cl.stop = func() bool {
-		undone := false
-		once.Do(func() { undone = true })
-		late.Stop()
-		return undone
+	if words := stillWorks(a.paneRow(r), dc.WindowRow{}); words != "" {
+		a.askClose(r, words)
+		return
 	}
-	a.change(func() {
-		if st.pane == "" {
-			st.pane = a.paneIn(st, a.panes(st))
+	row, name, dir := a.paneRow(r), a.paneName(r), a.dirOf(r)
+	go func() {
+		ws, err := a.B.Windows(r.Machine, r.Session)
+		if err != nil {
+			a.fail(r.Machine, "The pane did not close", err)
+			return
 		}
-		a.known.closing, a.known.gone[r.key()] = cl, true
-		st.enlarged = false
-		a.hideClosed()
-	})
-	a.say("Closed "+name+".", func() error {
-		if !cl.stop() {
-			return undone(name + " is closed already.")
+		var w dc.WindowRow
+		if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == r.Window }); i >= 0 {
+			w = ws[i]
 		}
-		a.later(func() {
-			a.known.closing = nil
-			delete(a.known.gone, r.key())
-			a.choose(st, r.Window)
-		})
-		return undone("")
-	})
-	cl.note = a.noteN
-	a.after(undoWindow, func() {
-		if a.known.closing == cl {
-			a.endClosing()
+		if words := stillWorks(row, w); words != "" {
+			a.later(func() { a.askClose(r, words) })
+			return
 		}
+		a.later(func() { a.hidePane(r) })
+		a.shutPane(r, name, dir)
+	}()
+}
+
+func stillWorks(row Row, w dc.WindowRow) string {
+	name := row.Name()
+	switch {
+	case row.Item != nil || row.Agent != nil && row.Agent.State == dc.AgentNeedsInput:
+		return name + " waits for your answer"
+	case row.Agent != nil && row.Agent.State == dc.AgentWorking:
+		return name + " still works here"
+	case row.Agent == nil && programOf(w) != "" && !w.Exited:
+		return programOf(w) + " still runs here"
+	}
+	return ""
+}
+
+func (a *App) askClose(r Route, words string) {
+	name, dir := a.paneName(r), a.dirOf(r)
+	a.askSure(words+". Close it?", "The program in the pane stops.", "Close pane", func() {
+		a.later(func() { a.hidePane(r) })
+		a.shutPane(r, name, dir)
 	})
+}
+
+func (a *App) dirOf(r Route) string {
+	ws := a.stageOf(r).ws
+	if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == r.Window }); i >= 0 {
+		return ws[i].Cwd
+	}
+	return ""
+}
+
+func (a *App) hidePane(r Route) {
+	st := a.stageOf(r)
+	if st.pane == "" {
+		st.pane = a.paneIn(st, a.panes(st))
+	}
+	a.known.gone[r.key()] = true
+	st.enlarged = false
+	a.hideClosed()
 	a.look()
 }
 
-func (a *App) endPane(r Route) {
+func (a *App) shutPane(r Route, name, dir string) {
 	_, err := a.B.Do(r.Machine, "close-window", map[string]any{"session": r.Session, "window": r.Window})
 	if err != nil && dc.VerbErrCode(err) != "window_not_found" {
 		a.later(func() { delete(a.known.gone, r.key()) })
 		a.fail(r.Machine, "The pane did not close", err)
+		return
 	}
-	a.later(func() { a.known.rev++ })
+	a.later(func() {
+		a.known.rev++
+		a.sayWith("Closed "+name+".", "Open again", func() error {
+			a.later(func() { a.openAgain(r, dir) })
+			return undone("")
+		})
+	})
 	a.B.Refresh()
 }
 
-func (a *App) endClosing() {
-	if cl := a.known.closing; cl != nil {
-		a.known.closing = nil
-		go cl.end()
+func (a *App) openAgain(r Route, dir string) {
+	params := map[string]any{"session": r.Session, "focus": false}
+	if dir != "" {
+		params["cwd"] = dir
 	}
-}
-
-func (a *App) watchClosing() {
-	ui.Watch(a.note.Get, func(n, _ notice) {
-		if cl := a.known.closing; cl != nil && n.n != 0 && n.n != cl.note && cl.note != 0 {
-			a.endClosing()
-		}
-	})
+	a.addPane(r, "new-window", params, "The pane did not open", func(t *Tree, id string) *Tree { return t.With(id) })
 }
 
 func (a *App) hideClosed() {

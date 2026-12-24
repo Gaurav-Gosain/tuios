@@ -118,7 +118,9 @@ func (a *App) field(st *stage, v stageView, sessions bool) arrange.Field {
 		f.Box = arrange.Rect{W: 4 * arrange.MinW, H: 4 * arrange.MinH}
 	}
 	for _, n := range v.spaces {
-		f.Zones = append(f.Zones, arrange.Zone{Workspace: n})
+		if !st.scratch(n) {
+			f.Zones = append(f.Zones, arrange.Zone{Workspace: n})
+		}
 	}
 	if m := a.machineOf(st.at.Machine); sessions && m != nil {
 		for _, ss := range m.State.Sessions {

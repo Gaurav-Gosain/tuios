@@ -180,52 +180,65 @@ func TestTerminalGoesToAnotherSession(t *testing.T) {
 	}
 }
 
-// TestClosedPaneComesBack: a pane goes at once, the next one takes its place,
-// and Undo brings it back while the machine knows nothing.
-func TestClosedPaneComesBack(t *testing.T) {
+// TestPaneClosesAtOnce: the machine closes the pane at once, the next one takes
+// its place, and a new pane can open in the same folder.
+func TestPaneClosesAtOnce(t *testing.T) {
 	for _, d := range devices {
 		t.Run(d.name, func(t *testing.T) {
-			var closed asked
-			r := terminal(t, d, func(b *phonetest.Backend) { closed = ask(b, "close-window", nil) })
-			r.tap("Close auth-refresh")
+			var closed, opened asked
+			r := terminal(t, d, func(b *phonetest.Backend) {
+				b.Panes = []dc.WindowRow{{ID: "p1", DisplayName: "job 1", Cwd: "/srv/job"}, {ID: "p2", DisplayName: "job 2"}}
+				closed = ask(b, "close-window", nil)
+				opened = ask(b, "new-window", map[string]any{"window_id": "p9"})
+			})
+			r.tap("Close job 1")
+			if p := closed.next(t); p["window"] != "p1" || p["session"] != "web" {
+				t.Errorf("the app closed %v", p)
+			}
+			r.until("no word on the closed pane", func() bool { return r.HasText("Closed job 1.") })
 			r.settle()
-			r.sees("Closed auth-refresh.")
-			if r.onScreen("Terminal auth-refresh") || !r.onScreen("Terminal shell") {
+			if r.onScreen("Terminal job 1") || !r.onScreen("Terminal job 2") {
 				t.Fatal("the next pane does not take the place of the closed one")
 			}
-			if r.HasText("Allow once") {
-				t.Fatal("the question of the closed pane stays")
-			}
-			r.tap("Undo")
-			r.until("the pane does not come back", func() bool { return r.onScreen("Terminal auth-refresh") })
-			r.Advance(time.Minute)
-			closed.none(t)
-			if !r.onScreen("Terminal auth-refresh") {
-				t.Error("the pane went again")
+			r.tap("Open again")
+			r.until("the app opens no pane", func() bool { return len(opened.got) > 0 })
+			if p := opened.next(t); p["cwd"] != "/srv/job" {
+				t.Errorf("the app opened %v", p)
 			}
 		})
 	}
 }
 
-// TestClosedPaneCloses: the machine closes the pane when the offer of Undo ends,
-// and when another close takes its place.
-func TestClosedPaneCloses(t *testing.T) {
-	var closed asked
-	r := terminal(t, aPhone, five, func(b *phonetest.Backend) { closed = ask(b, "close-window", nil) })
-	r.tap("Close job 1")
-	closed.none(t)
-	r.tap("Close job 2")
-	if p := closed.next(t); p["window"] != "p1" || p["session"] != "web" {
-		t.Errorf("the app closed %v", p)
-	}
-	closed.none(t)
-	r.Advance(11 * time.Second)
-	if p := closed.next(t); p["window"] != "p2" {
-		t.Errorf("the app closed %v", p)
-	}
-	r.settle()
-	if !r.onScreen("Terminal job 3") {
-		t.Errorf("job 3 is not next: %q", r.Texts())
+// TestCloseAsksWhenWorkStops: a pane with an agent or a program at work closes
+// only after an answer.
+func TestCloseAsksWhenWorkStops(t *testing.T) {
+	for _, c := range []struct{ pane, words string }{
+		{"auth-refresh", "auth-refresh waits for your answer. Close it?"},
+		{"notes", "vim still runs here. Close it?"},
+	} {
+		t.Run(c.pane, func(t *testing.T) {
+			var closed asked
+			r := terminal(t, aTablet, func(b *phonetest.Backend) {
+				b.Panes = []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh"}, {ID: "p2", DisplayName: "notes", Foreground: "/usr/bin/vim a.md"}, {ID: "p3", DisplayName: "shell", Foreground: "-zsh"}}
+				closed = ask(b, "close-window", nil)
+			})
+			r.tap("Close " + c.pane)
+			r.until("no question", func() bool { return r.HasText(c.words) })
+			r.tap("Cancel")
+			r.settle()
+			closed.none(t)
+			if !r.onScreen("Terminal " + c.pane) {
+				t.Fatal("the pane went before the answer")
+			}
+			r.tap("Close " + c.pane)
+			r.until("no question", func() bool { return r.HasText(c.words) })
+			r.tap("Close pane")
+			closed.next(t)
+			r.settle()
+			if r.onScreen("Terminal "+c.pane) || c.pane == "auth-refresh" && r.HasText("Allow once") {
+				t.Fatalf("the pane or its question stays: %q", r.Texts())
+			}
+		})
 	}
 }
 
@@ -317,6 +330,20 @@ func TestPaneEndsOnTheMachine(t *testing.T) {
 	}
 }
 
+// TestScratchHasAName: the workspace of the scratch panes shows as "Scratch"
+// and not with its number, and no pane can move there.
+func TestScratchHasAName(t *testing.T) {
+	r := terminal(t, aTablet, func(b *phonetest.Backend) {
+		b.Panes = []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh", Workspace: 1}, {ID: "w2", DisplayName: "shell", Workspace: 1000, Scratch: true}}
+	})
+	r.sees("Workspace 1")
+	r.sees("Scratch")
+	r.hides("Workspace 1000")
+	r.tap("Menu of auth-refresh")
+	r.tap("Move the pane")
+	r.hides("Move to Scratch")
+}
+
 func TestLastPaneCloses(t *testing.T) {
 	r := terminal(t, aPhone, func(b *phonetest.Backend) {
 		b.Panes = []dc.WindowRow{{ID: "w2", DisplayName: "shell"}}
@@ -324,7 +351,7 @@ func TestLastPaneCloses(t *testing.T) {
 	})
 	r.tap("Project menu")
 	r.tap("Close the pane")
-	r.sees("No terminal is open here")
+	r.until("the empty page does not show", func() bool { return r.HasText("No terminal is open here") })
 	r.tap("Open a terminal")
 	r.until("the new pane does not show", func() bool { return r.onScreen("Terminal Shell") })
 }
@@ -341,7 +368,7 @@ func TestSplitShowsThePaneAtOnce(t *testing.T) {
 	})
 	was := r.box("Terminal shell")
 	r.tap("Split shell")
-	r.tap("Split below")
+	r.tap("Split down")
 	if p := split.next(t); p["window"] != "w2" || p["side"] != "down" || p["focus"] != false {
 		t.Errorf("the app asked for %v", p)
 	}
@@ -453,9 +480,8 @@ func TestBorderMoves(t *testing.T) {
 		r.FingerUp(at)
 		r.settle()
 	}
-	r.tap("Close auth-refresh")
-	r.settle()
-	r.sees("Closed auth-refresh.")
+	r.tap("Close shell")
+	r.until("the pane does not close", func() bool { return r.HasText("Closed shell.") })
 }
 
 func TestWorkspaces(t *testing.T) {

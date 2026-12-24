@@ -1,7 +1,6 @@
 package phone
 
 import (
-	"cmp"
 	"slices"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/arrange"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 type stagePart struct {
@@ -108,7 +108,17 @@ func (p *stagePart) lost() string {
 }
 
 func (p *stagePart) spaceName(n int) string {
-	return cmp.Or(p.st.names[n], "Workspace "+itoa(n))
+	switch {
+	case p.st.names[n] != "":
+		return p.st.names[n]
+	case p.st.scratch(n):
+		return "Scratch"
+	}
+	return "Workspace " + itoa(n)
+}
+
+func (st *stage) scratch(n int) bool {
+	return slices.ContainsFunc(st.ws, func(w dc.WindowRow) bool { return w.Workspace == n && w.Scratch })
 }
 
 func (p *stagePart) sessionsMenu(m *ui.Menu) {
@@ -179,7 +189,7 @@ func (p *stagePart) splitItems(m *ui.Menu, id string) {
 	for _, side := range []struct {
 		words string
 		to    arrange.Side
-	}{{"Split to the right", arrange.Right}, {"Split below", arrange.Down}} {
+	}{{"Split right", arrange.Right}, {"Split down", arrange.Down}} {
 		it := m.Item(side.words).Disabled(!start).OnClick(func() { p.a.splitPane(r, side.to) })
 		if narrow {
 			it.Subtitle("You see it on a wide screen")
@@ -355,7 +365,7 @@ func (p *stagePart) strip() {
 			tap(func() string {
 				a.on()
 				return "Close " + a.paneName(st.route(p.view.Get().pane))
-			}, func() { a.closePane(st.route(p.view.Peek().pane)) }).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(5), s.MinWidth(48), s.MinHeight(48), s.PaddingX(6), s.Radius(16)).Children(func() {
+			}, func() { a.closePane(st.route(p.view.Peek().pane)) }).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(5), s.NoShrink(true), s.MinWidth(48), s.MinHeight(48), s.PaddingX(8), s.MarginRight(6), s.Radius(16)).Children(func() {
 				Icon("x", 15, tone.Text2)
 				ui.Show(func() bool { return scale() < largeText }, func() { line("Close", font.Line, tone.Text2) })
 			})
@@ -402,7 +412,7 @@ func spot(at func() arrange.Rect) s.Attr {
 		s.Width(func() s.Length { return s.Px(at().W) }), s.Height(func() s.Length { return s.Px(at().H) }))
 }
 
-var paneMoves = &ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond}, Position: true, Size: true}
+var paneMoves = &ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond}, Position: true, Size: true, Opacity: true, Pose: true}
 
 // underStrips is where the content of the chosen pane starts: under its title and
 // under lines such as the one of unsent text.
@@ -418,23 +428,27 @@ func (p *stagePart) underStrips() float32 {
 func (p *stagePart) pane(id string, at func() arrange.Rect) {
 	a, st := p.a, p.st
 	chosen := func() bool { return p.view.Get().pane == id }
+	lit := func() bool { return chosen() && len(p.view.Get().tree.Leaves()) > 1 }
 	bare := func() bool { return p.phone() || a.tightTyping() }
-	column(spot(at), s.Overflow(s.Clip), s.Background(tone.Pane), s.Dynamic(func() s.Attr {
-		if bare() {
-			return s.Of(s.Radius(0), s.BorderWidth(0))
+	column(spot(at), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
+		switch {
+		case bare():
+			return s.Of(s.Radius(0), s.BorderWidth(0), s.Background(tone.Pane))
+		case !p.view.Get().many:
+			return s.Of(s.Radius(appui.PaneRadius), s.BorderWidth(2), s.BorderColor(s.Transparent), s.Background(tone.Ground))
 		}
 		edge := tone.Line
-		if chosen() {
+		if lit() {
 			edge = tone.Accent
 		}
-		return s.Of(s.Radius(appui.PaneRadius), s.BorderWidth(2), s.BorderColor(edge))
+		return s.Of(s.Radius(appui.PaneRadius), s.BorderWidth(2), s.BorderColor(edge), s.Background(tone.Pane))
 	}), s.Dynamic(func() s.Attr {
 		p.live.Get()
 		if st.pull != nil {
 			return ui.Animate(nil)
 		}
 		return ui.Animate(paneMoves)
-	}), s.Opacity(func() float32 {
+	}), s.Enter(s.Opacity(0), s.Scale(0.96)), s.Exit(s.Opacity(0), s.Scale(0.96)), s.Opacity(func() float32 {
 		p.drag.Get()
 		if d := st.drag; d != nil && d.Live && d.Pane.ID == id {
 			return 0.45

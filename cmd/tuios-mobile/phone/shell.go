@@ -46,7 +46,6 @@ func (a *App) shell() {
 	})
 	a.homeSheet()
 	a.machinePicker()
-	a.watchClosing()
 	a.dialogs()
 	a.fs.sheets()
 	a.notices()
