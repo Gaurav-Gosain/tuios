@@ -24,7 +24,7 @@ func TestReflowScratchReleasedBySweep(t *testing.T) {
 		height  = 60
 		cellLen = 112
 	)
-	const fill = `awk 'BEGIN{for(i=1;i<=20000;i++) printf "%d,", i; print ""}'; echo FILL$((1+1))DONE` + "\n"
+	const fill = `PS1="$ "; awk 'BEGIN{for(i=1;i<=20000;i++) printf "%d,", i; print ""}'; echo FILL$((1+1))DONE` + "\n"
 	var line strings.Builder
 	for i := 1; i <= 20000; i++ {
 		fmt.Fprintf(&line, "%d,", i)
@@ -134,7 +134,7 @@ func TestReflowScratchReleasedBySweep(t *testing.T) {
 	for i := range swept.ids {
 		got, want := capture(swept, swept.ids[i]), capture(held, held.ids[i])
 		if got != want {
-			t.Fatalf("ASSERTION: after the sweep, a resize to 150 columns laid pane %d out differently from a daemon that kept its buffers:\n--- swept ---\n%s\n--- kept ---\n%s", i, got, want)
+			t.Fatalf("ASSERTION: after the sweep, a resize to 150 columns laid pane %d out differently from the daemon without a sweep:\n--- swept ---\n%s\n--- kept ---\n%s", i, got, want)
 		}
 		rows := strings.Split(got, "\n")
 		end := -1

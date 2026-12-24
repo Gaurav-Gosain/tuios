@@ -4458,24 +4458,42 @@ least one of them:
 
 ## Reflow scratch released by the cleanup sweep
 
-`TestReflowScratchReleasedBySweep` starts two daemons with `--pprof`, one with `TUIOS_CLEANUP_SECONDS=1` and one with 3600. Each gets four panes at 200x60 holding one 108 KB line, and each pane is resized 190, 200, 190 columns wide. A reflow borrows its buffers from a pool and gives them back, so neither daemon may hold half a 190x60 screen of cells per pane more than before the resizes (2493 KiB in all). The test reads the heap 11 times in a second, after three collections each time, and takes the least, because a save that runs at that moment holds up to 11 MB. One more resize must then lay the text out in the same way in both daemons.
+Both daemons resize four panes from 200 to 190, 200 and 190 columns.
+Each pane holds a 108 KB line. One daemon sweeps every second. The other waits an hour.
+The test compares the lowest heap use before and after the resizes.
+Each daemon can keep at most 2493 KiB more. Both must wrap the same text at 150 columns.
 
-The control was run on 2026-12-24.
+A history save used to call `CellAt` for every cell.
+The grid cached one decoded row for every temporary row that the save allocated.
+At 190 columns, three 21760-byte rows fit in a 64 KiB span on Linux amd64.
+The cached rows kept the spans in use after the temporary rows died.
+Saving four 190×60 panes without resizing increased `HeapAlloc` by 5105 KiB and `HeapInuse` by 10240 KiB.
+Decoding directly into the saved rows reduced both increases to 0 KiB.
 
-| Control | How | Tests that fail | Verdict |
-| --- | --- | --- | --- |
-| Buffers that are kept | `putReflowScratch`: the buffers go into a package variable, not into the pool | `TestReflowScratchReleasedBySweep`: "three resizes left 155912 KiB more heap in the daemon, want at most 2493 KiB" | **caught** |
+| Control on Linux, 2026-12-24 | Result |
+| --- | --- |
+| Clear the copied row before saving it. | `TestCaptureHistoryMatchesCellReads` detected a difference from the main screen. |
+| Read the cells through `CellAt` in `CaptureHistory`. | `TestCaptureHistoryLeavesGridCold` counted 65 extra allocations for 60 rows. |
+| Make `putReflowScratch` keep each buffer in a package variable. | `TestReflowScratchReleasedBySweep` failed. The daemons kept 155928 and 161744 KiB above the baseline. |
 
 ## Client emulator buffers released by the maintenance tick
 
-`TestClientReleasesEmulatorScratch` starts two daemons with `--pprof` and `TUIOS_CLEANUP_SECONDS=3600`, and attaches one client to each with `--pprof`: one client with `TUIOS_CLEANUP_SECONDS=1`, the other with 3600. Each client opens four tiled panes in a 240x72 terminal, every pane prints one 108 KB line, and the terminal is resized 220, 240, 220 columns wide. After three seconds the client that releases must hold less heap than the other by at least half a 120x36 pane of cells per pane (945 KiB in all). It released 15568 KiB, 3892 KiB a pane. Every pane then runs a full-screen program and exits, and after three more seconds the client that releases must hold fewer bytes in vt grid slabs, by half a 120x36 pane of 8-byte cells per pane (67 KiB). The test reads those bytes from the heap profile by allocating function, with the clients under `GODEBUG=memprofilerate=4096`. It released 120 KiB in each of three runs on Linux. A resize back to 240 columns must then draw byte for byte, styles included, as the client that kept its buffers. So must a program that draws CORNER at the bottom right, waits two seconds on the alternate screen while a release runs, and draws AGAIN at the top left, and the shell's screen once it exits.
+`TestClientReleasesEmulatorScratch` gives each client four tiled panes at 240×72.
+Each pane prints a 108 KB line. Both clients resize to 220, 240 and 220 columns.
+Each client must retain at most 945 KiB of reflow buffers.
+The test sets `GODEBUG=memprofilerate=4096`. Two collections clear the pool.
+Two more allow for the delay in the heap profile.
+The test counts live bytes from `decodeRows`, `appendReflowRows` and `newPlan`.
+Only one client runs maintenance during the test.
+It must release at least 67 KiB more grid memory after all four programs leave the alternate screen.
+The test compares styled output after a resize, during another full-screen program and after the shell returns.
 
-The controls were run on 2026-10-16 on macOS on the branch perf/client-release-scratch. Each control is a text replacement on the branch, built to its own binary, with the file restored after the build.
+The first two controls ran on Linux on 2026-12-24. The others ran on macOS on 2026-10-16.
 
 | Control | How | Tests that fail | Verdict |
 | --- | --- | --- | --- |
-| No release on the tick | `handleMsg`: the `m.releaseEmulatorScratch(time.Time(msg))` call cut from the `TickerMsg` case | `TestClientReleasesEmulatorScratch`: "the client released -416 KiB of reflow scratch across 4 panes, want at least 945 KiB". The build before the change (`upstream/main` at `ce82a422`) fails the same way, with 208 KiB | **caught** |
-| No alternate screen release | `TryReleaseEmulatorScratch`: the `ReleaseAltScreen` call cut | `TestClientReleasesEmulatorScratch`: "the client released 16 KiB of alternate screen across 4 panes, want at least 945 KiB". Run again on Linux with the bar halved: "the client released -248 KiB of alternate screen across 4 panes, want at least 472 KiB". With the slab measure, three runs on Linux: "the client released 0 KiB of alternate screen across 4 panes, want at least 67 KiB", then 0 KiB and 14 KiB | **caught** |
+| Retain reflow buffers | Make `putReflowScratch` keep each buffer in a package variable. | `TestClientReleasesEmulatorScratch` measured 50253 and 50238 KiB. The limit is 945 KiB per client. | **caught** |
+| Keep the alternate screen | Remove `ReleaseAltScreen` from `TryReleaseEmulatorScratch`. | `TestClientReleasesEmulatorScratch` measured 0 KiB released. The minimum is 67 KiB. | **caught** |
 | A release while the alternate screen is shown | `ReleaseAltScreen` (`vt/emulator.go`): the check for the alternate screen being shown cut | `TestClientReleasesEmulatorScratch`: "with a full-screen program on the alternate screen, the client that released drew row 14 differently from a client that kept its buffers": the release blanked CORNER, and AGAIN drew over a blank screen | **caught** |
 | A release that drops the screen too | `ReleaseReflowScratch` (`vt/reflow.go`): also clears the main screen's rows | `TestClientReleasesEmulatorScratch`: "the releasing client never showed ALT2DONE in every pane". The client's output writer panics on the next line ("slice bounds out of range [:53] with capacity 0" in `rotateWholeScreenUp`) | **caught** |
 | A release outside the I/O lock | `TryReleaseEmulatorScratch`: the `ioMu.TryLock` and `Unlock` cut, binary built with `-race`, `GORACE=log_path=...` | the test passes, and the race detector reports a data race between `ReleaseAltScreen` on the UI goroutine and `setAltScreenMode` in the window's output writer. With the lock, the same run on a `-race` binary reports none | **caught** (by the race detector, not by the test) |
@@ -20800,14 +20818,16 @@ Repeat from `e2e/tui` with
 
 An idle client and its daemon run with GOGC=off, so a trim is their only
 collection. Each must trim what the start of three shells left, and then trim
-again after a burst of 30,000 lines. The second trim comes inside memtrim's
-30 s minimum interval, so it must wait for the interval to end. After the
-burst each process must fall 1 MiB below its peak and count a new trim.
+again after a burst of 200,000 lines. The burst exceeds the 2 MiB trim floor.
+The second request must wait for the 30 s interval to end.
+The test reads the heap after the idle check to avoid allocations during the check.
+After the burst each process must fall 1 MiB below its peak and count a new trim.
 
 Run on 2026-11-24 and 2026-11-25 on Linux (amd64), on 2 cores and on 1.
 
 | Control | The test fails with | Result |
 |---------|---------------------|--------|
+| Skip the call to `rearm` during the interval (Linux, 2026-12-24). | Both processes counted one trim before the burst and one in total. | **caught** |
 | minExcess back at 32 MB (a build of main before the change) | "the idle client never gave 2 MiB of its heap back after the burst" | **caught** |
 | minExcess back at 32 MB (a build of main before the change) | "the idle client and daemon did not both give 2 MiB of their heap back after the burst" | **caught** |
 | The test before the 2026-11-25 change, on main, with the burst sent 6 s after the setup (a scratch copy) | "did not both give 2 MiB of their heap back after the burst", with "daemon: private dirty peak 21980 KiB, lowest after it 21980 KiB", as on the CI runner | **reproduced** |

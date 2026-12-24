@@ -9,31 +9,33 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// TestClientReleasesEmulatorScratch: an attached client holds an emulator per
-// pane, and like the daemon's it keeps the reflow scratch of a pane resized
-// more than once and the alternate screen's cells of a pane that has run a
-// full-screen program. The client's maintenance tick drops both at the
-// daemon's cleanup interval. Two clients, each on a daemon of its own, get
-// the same panes, the same text, the same resizes and the same program; one
-// releases every second, the other not within the test. The one that
-// releases must hold less heap by at least half a pane of cells per pane for
-// the reflow scratch. For the alternate screen it must hold fewer bytes in vt
-// grid slabs, by half a pane of cells per pane: the heap profile
-// gives those bytes by the function that allocated them. After
-// the releases, a resize, a full-screen program and the shell it returns to
-// must draw exactly as on the client that kept its buffers.
+// Two collections clear the pool and its victim cache. The heap profile
+// can lag by two more collections. Count the buffers for the decoded history,
+// the visible grid and the reflow plan separately from the rest of the heap.
+func checkReflowScratch(t *testing.T, addr, name string, most int64) {
+	t.Helper()
+	sites := []string{"/vt.(*Scrollback).decodeRows+", "/vt.(*grid).appendReflowRows+", "/vt.newPlan+"}
+	var held uint64
+	for range 4 {
+		var err error
+		held, err = pprofHeldIn(addr, sites)
+		if err != nil {
+			t.Fatalf("read the heap of the %s: %v", name, err)
+		}
+	}
+	t.Logf("The %s kept %d KiB of reflow scratch after three resizes.", name, held/1024)
+	if int64(held) > most {
+		t.Errorf("ASSERTION: the %s kept %d KiB of reflow scratch after three resizes. The limit is %d KiB.", name, held/1024, most/1024)
+	}
+}
+
+// TestClientReleasesEmulatorScratch checks two clients with different cleanup
+// intervals. Both must return reflow buffers after each resize. Only the client
+// that runs maintenance must release the alternate grid after a program exits.
+// Both must draw the same screen and preserve a running program's grid.
 //
-// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Client emulator buffers
-// released by the maintenance tick"):
-//   - with the releaseEmulatorScratch call cut from the TickerMsg case, the
-//     test fails at "the client released ... of reflow scratch".
-//   - with the ReleaseAltScreen call cut, it fails at "the client released
-//     ... of alternate screen".
-//   - with ReleaseAltScreen's check for the alternate screen being shown
-//     cut, it fails at "drew row ... differently": the release blanked the
-//     program's screen.
-//   - with the release outside ioMu, a -race binary reports the release
-//     against the window's output writer.
+// See NEGATIVE_CONTROLS.md under "Client emulator buffers released by the
+// maintenance tick".
 func TestClientReleasesEmulatorScratch(t *testing.T) {
 	const (
 		panes      = 4
@@ -94,17 +96,11 @@ func TestClientReleasesEmulatorScratch(t *testing.T) {
 		if err := c.term.Resize(w, rows); err != nil {
 			t.Fatalf("resize the %s client to %dx%d: %v", c.name, w, rows, err)
 		}
+		waitWSSizeIn(t, c.base, "mem", w, rows, "after a resize")
+		waitSpanRight(t, c.term, w, "after a resize")
 		if err := c.term.WaitStable(10 * time.Second); err != nil {
 			t.Fatalf("the %s client never settled after a resize to %dx%d: %v", c.name, w, rows, err)
 		}
-	}
-	heap := func(c *client) int64 {
-		t.Helper()
-		n, err := pprofHeapHeld(c.addr)
-		if err != nil {
-			t.Fatalf("heap of the %s client: %v", c.name, err)
-		}
-		return int64(n)
 	}
 	grid := func(c *client) int64 {
 		t.Helper()
@@ -114,7 +110,7 @@ func TestClientReleasesEmulatorScratch(t *testing.T) {
 		}
 		return int64(n)
 	}
-	want := int64(panes * (cols / 2) * (rows / 2) * cellLen / 2)
+	most := int64(panes * (cols / 2) * (rows / 2) * cellLen / 2)
 	same := func(what string, a, b *client) {
 		t.Helper()
 		for _, c := range []*client{a, b} {
@@ -151,14 +147,10 @@ func TestClientReleasesEmulatorScratch(t *testing.T) {
 		resize(c, narrow)
 	}
 	time.Sleep(3 * time.Second)
-	scratch := heap(kept) - heap(released)
-	gridBefore := grid(kept) - grid(released)
-	t.Logf("client heap after %d panes resized three times: %d KiB more on the client that kept its buffers (%d KiB/pane)",
-		panes, scratch/1024, scratch/1024/panes)
-	if scratch < want {
-		t.Fatalf("ASSERTION: the client released %d KiB of reflow scratch across %d panes, want at least %d KiB (half a %dx%d pane of cells per pane)",
-			scratch/1024, panes, want/1024, cols/2, rows/2)
+	for _, c := range both {
+		checkReflowScratch(t, c.addr, c.name+" client", most)
 	}
+	gridBefore := grid(kept) - grid(released)
 
 	for _, c := range both {
 		run(c, fullScreen, "ALT2DONE")
