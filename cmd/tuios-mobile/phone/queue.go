@@ -45,12 +45,12 @@ func (a *App) readQueue(t *talk, round int) {
 	r := t.r
 	go func() {
 		list, err := a.B.Queued(r.Machine, r.Session, r.Window)
-		a.later(func() {
+		a.soon(func() {
 			if t.queue.round != round {
 				return
 			}
 			if err == nil && !slices.Equal(list, t.queue.list) {
-				t.queue.list = list
+				a.change(func() { t.queue.list = list })
 			}
 			a.after(queueEvery, func() {
 				if t.queue.round == round {

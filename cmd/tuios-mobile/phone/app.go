@@ -112,7 +112,9 @@ type App struct {
 	pending chan func()
 	post    atomic.Pointer[func(func())]
 	due     atomic.Bool
-	judged  atomic.Pointer[seen]
+	// reads counts the reads of the backend.
+	reads  int
+	judged atomic.Pointer[seen]
 
 	ver         *ui.Signal[uint64]
 	clock       *ui.Signal[int64]
@@ -232,9 +234,13 @@ func (a *App) View() {
 		f := a.snap.Fold
 		return appui.LayoutFor(appui.Window{W: w.Width, H: w.Height, Hinge: f.Hinge, Separating: f.Separating, Posture: f.Posture, Keyboard: a.snap.Keyboard, Pointer: a.snap.Pointer})
 	})
+	whole, at := Inbox{}, -1
 	a.inbox = ui.NewMemoFunc(func() Inbox {
 		a.on()
-		return BuildInbox(a.snap.Machines, "").Without(a.hidden)
+		if at != a.reads {
+			whole, at = BuildInbox(a.snap.Machines, ""), a.reads
+		}
+		return whole.Without(a.hidden)
 	}, func(x, y Inbox) bool { return reflect.DeepEqual(x, y) })
 	a.folds = ui.NewMemoFunc(func() folds { a.on(); return foldTeams(a.inbox.Get(), a.teams()) }, folds.equal)
 	a.reach = ui.NewMemo(a.reachNow)
@@ -262,6 +268,14 @@ func (a *App) later(fn func()) {
 	a.redraw()
 }
 
+// soon runs fn on the main thread. It reads nothing again and shows no change,
+// so fn calls change when it has one. It is safe on any goroutine.
+func (a *App) soon(fn func()) {
+	if post := a.post.Load(); post != nil {
+		(*post)(fn)
+	}
+}
+
 // Redraw reads the backend again soon. It is safe on any goroutine, and many
 // calls before the next frame are one.
 func (a *App) Redraw() { a.redraw() }
@@ -278,6 +292,7 @@ func (a *App) step() {
 	a.due.Store(false)
 	a.change(func() {
 		a.snap = a.B.Snapshot()
+		a.reads++
 		a.noteSeen()
 		a.syncTalks()
 		a.hideClosed()

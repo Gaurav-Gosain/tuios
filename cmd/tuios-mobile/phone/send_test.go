@@ -294,7 +294,7 @@ func TestUndoSaysWhatStays(t *testing.T) {
 	r := newSendRig(t, nil)
 	for say, err := range map[string]error{"Undone.": nil, "The copy stays.": undone("The copy stays."), "Not undone: no": errors.New("no")} {
 		r.a.say("Started", func() error { return err })
-		r.a.runUndo()
+		r.a.runUndo(r.a.noteN)
 		r.until(say, func() bool { return r.a.note.Peek().text == say })
 	}
 }

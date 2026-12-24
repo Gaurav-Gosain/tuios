@@ -60,7 +60,12 @@ func (a *App) sayWith(text, act string, undo func() error) {
 	})
 }
 
-func (a *App) runUndo() {
+// runUndo runs the undo of the notice n. A notice that came after it keeps its
+// own.
+func (a *App) runUndo(n int) {
+	if a.noteN != n {
+		return
+	}
 	run := a.noteUndo
 	a.noteUndo = nil
 	a.note.Set(notice{})
@@ -95,11 +100,12 @@ func (a *App) notices() {
 			})).Children(func() {
 				row(s.Gap(12), s.MaxWidth(520), s.MinHeight(52), s.Padding(4, 4, 4, 20), s.Radius(20), s.Background(tone.Text)).Role(ui.RoleStatus).Children(func() {
 					txt(func() string { return a.note.Get().text }, font.Line, tone.Ground).Style(s.Shrink(1), s.PaddingRight(16))
-					ui.DynamicOn(func() string { return a.note.Get().act }, func(act string) {
+					ui.DynamicOn(func() notice { now := a.note.Get(); return notice{n: now.n, act: now.act} }, func(now notice) {
+						act := now.act
 						if act == "" {
 							return
 						}
-						tap(act, a.runUndo).Style(s.PaddingX(18), s.Radius(16), s.Background(tone.Ground.Alpha(0.14)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						tap(act, func() { a.runUndo(now.n) }).Style(s.PaddingX(18), s.Radius(16), s.Background(tone.Ground.Alpha(0.14)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 							txt(act, font.Header, tone.Ground)
 						})
 					})
