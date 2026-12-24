@@ -66,6 +66,7 @@ func newFollower(b phone.Backend, ui interface {
 func (f *follower) setAway(away bool) {
 	f.mu.Lock()
 	f.away, f.refused = away, false
+	log.Printf("live card: away %v, %d agents to follow", away, len(f.keys))
 	f.mu.Unlock()
 	f.sync()
 }
