@@ -150,6 +150,36 @@ func (st *stage) treeOf(ws []dc.WindowRow, pane string, space int) (tree *Tree, 
 	return tree, tree != nil && tree == st.tree && st.save != nil
 }
 
+func ago(age string) string {
+	if age == "" || age == "now" {
+		return age
+	}
+	return age + " ago"
+}
+
+func (a *App) paneNote(st *stage, id string) string {
+	r := a.paneRow(st.route(id))
+	age := func() string { return ago(Age(a.now(), r.Since, false)) }
+	switch {
+	case r.Item != nil && lampOf(r) == lampNeed:
+		return "needs you"
+	case r.Agent != nil && r.State == dc.AgentWorking:
+		return "at work"
+	case r.Agent != nil && lampOf(r) == lampErr:
+		return "stopped " + age()
+	case r.Agent != nil && r.Since > 0:
+		return "finished " + age()
+	}
+	i := slices.IndexFunc(st.ws, func(w dc.WindowRow) bool { return w.ID == id })
+	if i < 0 {
+		return ""
+	}
+	if dir := shortPath(st.ws[i].Cwd); !strings.Contains(a.paneName(st.route(id)), dir) {
+		return dir
+	}
+	return ""
+}
+
 func bare(ag dc.Agent) bool {
 	return (ag.State == "" || ag.State == "none") && ag.Harness == "" && ag.Source == ""
 }

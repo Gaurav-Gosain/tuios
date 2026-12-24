@@ -307,13 +307,15 @@ type away struct {
 
 // awayMachines are the machines that do not answer, one row each. A row leads
 // to the reason and Try again.
-func (a *App) awayMachines() {
+func (a *App) awayMachines() { a.awayBut(func(Machine) bool { return false }) }
+
+func (a *App) awayBut(shown func(Machine) bool) {
 	rows := ui.NewMemoFunc(func() []away {
 		a.on()
 		a.clock.Get()
 		var out []away
 		for _, m := range a.snap.Machines {
-			if m.Up() {
+			if m.Up() || shown(m) {
 				continue
 			}
 			w := away{name: m.Name, words: awayWords(m), down: m.Status.State == dc.TransportDown}

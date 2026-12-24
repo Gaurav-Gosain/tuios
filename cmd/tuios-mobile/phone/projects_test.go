@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -53,7 +52,7 @@ func TestProjectsOfOneMachine(t *testing.T) {
 	r.tap("laptop")
 	r.sees("docs-sync")
 	r.hides("dark-mode")
-	r.tap("All")
+	r.tap("All machines")
 	r.sees("dark-mode")
 }
 
@@ -79,7 +78,7 @@ func TestProjectChanges(t *testing.T) {
 	for _, d := range devices {
 		t.Run(d.name, func(t *testing.T) {
 			r := projects(t, d)
-			menu := func() { r.tap("Menu of web, devbox · .../src/web") }
+			menu := func() { r.tap("Menu of web, devbox · ~/src/web") }
 			menu()
 			r.tap("Rename the project")
 			r.sees("Rename")
@@ -106,7 +105,7 @@ func TestProjectsWithoutTheRight(t *testing.T) {
 	r.tap("Start an agent in web")
 	r.hides("New agent")
 	r.tap("OK")
-	r.tap("Menu of web, devbox · .../src/web")
+	r.tap("Menu of web, devbox · ~/src/web")
 	r.tap("Rename the project")
 	if r.did("rename-session") || r.did("windows") {
 		t.Fatalf("the app asked %q", r.b.Calls())
@@ -122,8 +121,6 @@ func TestNoProjects(t *testing.T) {
 	r.tap("New project")
 	r.sees("New project on devbox")
 	r = projects(t, aPhone)
-	r.Scroll(ui.Point{X: 200, Y: 500}, 0, 4000)
-	r.settle()
 	r.tap("New project")
 	r.tap("laptop, 1 project")
 	r.sees("New project on laptop")

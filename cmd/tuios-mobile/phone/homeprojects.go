@@ -1,6 +1,8 @@
 package phone
 
 import (
+	"strings"
+
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
@@ -11,17 +13,48 @@ func (a *App) homeProjects() {
 	open := ui.NewSignal(false)
 	to := func(r Route) { a.Open(r, a.isWide()) }
 	a.homePage(fixed("Projects"), nil, func() { a.questionsPill(open) }, func() {
-		a.projectList(func() bool { return false }, func() bool { return !a.wide() }, to)
+		a.projectList(func() bool { return false }, nil, to)
 		a.homeNotices()
 	})
 	a.sheet(open, "Questions", 0.62, func() {
 		rows := ui.NewMemoFunc(func() []entry { return a.entries(questions(a.inbox.Get())) }, equalEntries)
-		card(func() {
-			ui.For(rows, func(e entry) string { return e.key }, func(e entry) {
-				ui.Show(func() bool { es := rows.Get(); return len(es) > 0 && es[0].key != e.key }, func() { hairline(16) })
-				a.projectAgent(e, func(r Route) {
-					open.Set(false)
-					to(r)
+		first := ui.NewMemo(func() string {
+			if es := rows.Get(); len(es) > 0 {
+				return es[0].key
+			}
+			return ""
+		})
+		still := a.still(func() string {
+			var keys []string
+			for _, e := range rows.Get() {
+				keys = append(keys, e.key)
+			}
+			return strings.Join(keys, "\n")
+		})
+		leave := func(r Route) {
+			open.Set(false)
+			to(r)
+		}
+		ui.For(rows, func(e entry) string { return e.key }, func(e entry) {
+			card(func() {
+				ui.Box().Style(s.Height(8), s.NoShrink(true))
+				a.projectAgent(e, cardLines, leave)
+				if !e.waits {
+					return
+				}
+				q := a.askedAt(e.key)
+				column(s.Gap(12), s.Padding(0, 20, 18, 20)).Children(func() {
+					ui.Show(func() bool { return e.asks != "" && e.words != "" }, func() {
+						if e.code {
+							column(s.Padding(12, 16), s.Radius(controlRadius), s.Background(tone.Well)).Children(func() {
+								mono(e.words, font.Command, tone.Text).Style(s.MaxLines(cardLines))
+							})
+							return
+						}
+						txt(e.words, font.Line, tone.Text2).Style(s.MaxLines(cardLines))
+					})
+					q.says()
+					a.cardAnswers(q, func() bool { return first.Get() == e.key }, still, func() { leave(e.to) })
 				})
 			})
 		})

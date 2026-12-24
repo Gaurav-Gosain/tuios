@@ -942,6 +942,9 @@ const (
 )
 
 func shortPath(p string) string {
+	if parts := strings.SplitN(p, "/", 4); len(parts) > 2 && parts[0] == "" && (parts[1] == "home" || parts[1] == "Users") {
+		p = strings.Join(append([]string{"~"}, parts[3:]...), "/")
+	}
 	parts := strings.Split(strings.TrimRight(p, "/"), "/")
 	if len(parts) > 3 {
 		return ".../" + strings.Join(parts[len(parts)-2:], "/")

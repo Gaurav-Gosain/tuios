@@ -17,7 +17,7 @@ import (
 const (
 	readEvery   = 4 * time.Second
 	titleHeight = 48
-	titleRoom   = 340
+	titleRoom   = 460
 	onlyLook    = "This device may only look"
 )
 

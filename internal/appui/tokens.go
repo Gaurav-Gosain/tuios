@@ -203,7 +203,7 @@ const (
 	CardRadius     = 24
 	FloatRadius    = 22
 	SheetRadius    = 34
-	PaneRadius     = 12
+	PaneRadius     = 20
 	PopoverRadius  = 14
 	PhoneSelRadius = 16
 	SelRadius      = 8

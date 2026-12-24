@@ -44,12 +44,7 @@ func (n findCount) words(query string) string {
 	return itoa(n.total) + " matches"
 }
 
-func (v *paneView) ground() s.Color {
-	if v.alone() {
-		return tone.Ground
-	}
-	return tone.Pane
-}
+func (v *paneView) ground() s.Color { return tone.Pane }
 
 func (v *paneView) bars() ui.Element {
 	bars, scale := column(s.NoShrink(true), s.Background(v.ground)), textScale()

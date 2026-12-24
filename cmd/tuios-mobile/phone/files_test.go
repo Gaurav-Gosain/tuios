@@ -351,7 +351,7 @@ func TestProjectLeadsToItsFolder(t *testing.T) {
 					}
 				}
 				r := projects(t, d, age)
-				where := ".../src/web"
+				where := "~/src/web"
 				if old {
 					where = "web"
 				}

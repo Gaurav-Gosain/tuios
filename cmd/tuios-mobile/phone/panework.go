@@ -28,6 +28,14 @@ func (a *App) newPane(r Route) {
 	a.addPane(r, "new-window", map[string]any{"session": r.Session, "focus": false}, "The pane did not open", func(t *Tree, id string) *Tree { return t.With(id) })
 }
 
+func (a *App) newSpace(st *stage) {
+	n := 1
+	for slices.ContainsFunc(st.ws, func(w dc.WindowRow) bool { return w.Workspace == n }) {
+		n++
+	}
+	a.addPane(st.at, "new-window", map[string]any{"session": st.at.Session, "focus": false, "workspace": n}, "The workspace did not open", func(t *Tree, id string) *Tree { return t.With(id) })
+}
+
 func (a *App) splitPane(r Route, side arrange.Side) {
 	a.addPane(r, "split-window", map[string]any{"session": r.Session, "window": r.Window, "focus": false, "side": string(side)}, "The pane did not split",
 		func(t *Tree, id string) *Tree { return t.Beside(id, r.Window, side) })
@@ -55,9 +63,13 @@ func (a *App) addPane(r Route, verb string, params map[string]any, fail string, 
 				return
 			}
 			if !has(st.ws, id) {
-				st.ws = append(slices.Clone(st.ws), dc.WindowRow{ID: id, DisplayName: cmp.Or(given, "Shell"), Workspace: st.space})
+				space := st.space
+				if n, ok := params["workspace"].(int); ok {
+					space, st.tree = n, nil
+				}
+				st.ws = append(slices.Clone(st.ws), dc.WindowRow{ID: id, DisplayName: cmp.Or(given, "Shell"), Workspace: space})
 				st.titles[id] = cmp.Or(st.titles[id], given, "Shell")
-				st.tree, st.save, st.treeSpace = put(st.tree, id), nil, st.space
+				st.tree, st.save, st.treeSpace = put(st.tree, id), nil, space
 			}
 			st.enlarged = false
 			a.choose(st, id)

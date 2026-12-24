@@ -111,11 +111,15 @@ func TestProjectsViewLeadsToTheQuestions(t *testing.T) {
 	}
 }
 
-// TestProjectAnswersInItsCard: a project card allows a command with one touch.
-func TestProjectAnswersInItsCard(t *testing.T) {
+// TestProjectsAnswerFromTheCount: the count of the questions opens them with
+// their answers, and one touch there allows a command.
+func TestProjectsAnswerFromTheCount(t *testing.T) {
 	r := open(t, aPhone)
 	r.a.SetHome("projects")
 	r.settle()
+	r.hides("Allow once")
+	r.tap("2 need you")
+	r.sees("Allow once")
 	r.tap("Allow once")
 	r.until("the answer goes to the machine", func() bool { return r.did("decide") || r.did("answer") })
 }

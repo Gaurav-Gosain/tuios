@@ -10,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 const cardRows = 4
@@ -63,15 +64,30 @@ func (a *App) projects() {
 		a.on()
 		return len(a.snap.Machines) > 0
 	}
-	a.main(fixed("Projects"), nil, true, func() {
+	only := ui.NewSignal("")
+	roomy := func() bool { return a.lay.Get().Width >= appui.Medium && a.scale() < hugeText }
+	a.mainWith(mainHead{title: fixed("Projects"), refresh: true, buttons: func() {
+		ui.Show(func() bool { return len(a.upMachines("")) > 0 }, func() {
+			fresh := func() { a.newProject(only.Peek()) }
+			ui.Show(roomy, func() {
+				tap("New project", fresh).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.MinHeight(48), s.Padding(8, 18, 8, 16), s.Radius(controlRadius), raisedStyle).Children(func() {
+					Icon("folder-plus", 20, tone.Text2)
+					txt("New project", font.Button, tone.Text)
+				})
+			}, func() { iconButton("folder-plus", "New project", fresh) })
+		})
+	}}, func() {
 		ui.Show(func() bool { return !known() }, func() { column(s.MaxWidth(440)).Children(a.connect) })
-		a.awayMachines()
-		a.projectList(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() bool { return true }, func(to Route) { a.Open(to, false) })
+		a.awayBut(func(m Machine) bool { return len(m.State.Sessions) > 0 })
+		a.projectList(func() bool { return a.lay.Get().Width >= appui.Expanded }, only, func(to Route) { a.Open(to, false) })
 	})
 }
 
-func (a *App) projectList(two, answers func() bool, to func(Route)) {
-	only := ui.NewSignal("")
+func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Route)) {
+	foot := only == nil
+	if foot {
+		only = ui.NewSignal("")
+	}
 	chosen, menu := ui.NewSignal(project{}), ui.NewSignal(false)
 	list := ui.NewMemoFunc(func() []project {
 		a.on()
@@ -79,7 +95,15 @@ func (a *App) projectList(two, answers func() bool, to func(Route)) {
 		if a.machineOf(one) == nil {
 			one = ""
 		}
-		return projectsOf(a.snap.Machines, one)
+		out := projectsOf(a.snap.Machines, one)
+		waits := map[string]bool{}
+		for _, r := range questions(a.inbox.Get()) {
+			waits[r.Machine+"\x00"+r.Session()] = true
+		}
+		slices.SortStableFunc(out, func(x, y project) int {
+			return after(waits[x.machine+"\x00"+x.name]) - after(waits[y.machine+"\x00"+y.name])
+		})
+		return out
 	}, slices.Equal)
 	known := func() bool {
 		a.on()
@@ -88,40 +112,6 @@ func (a *App) projectList(two, answers func() bool, to func(Route)) {
 	open := func(p project) {
 		chosen.Set(p)
 		menu.Set(true)
-	}
-	still := a.still(func() string {
-		var keys []string
-		for _, p := range list.Get() {
-			keys = append(keys, p.machine+"/"+p.name)
-			for _, e := range a.agentsOf(a.inbox.Get(), a.machineOf(p.machine), p.name) {
-				keys = append(keys, e.key)
-			}
-		}
-		return strings.Join(keys, "\n")
-	})
-	first := ui.NewMemo(func() string {
-		for _, p := range list.Get() {
-			for _, e := range a.agentsOf(a.inbox.Get(), a.machineOf(p.machine), p.name) {
-				if e.waits {
-					return e.key
-				}
-			}
-		}
-		return ""
-	})
-	agent := func(e entry) {
-		hairline(16)
-		a.projectAgent(e, to)
-		if !e.waits {
-			return
-		}
-		ui.Show(answers, func() {
-			q := a.askedAt(e.key)
-			column(s.Gap(12), s.Padding(0, 16, 14, 16)).Children(func() {
-				q.says()
-				a.cardAnswers(q, func() bool { return first.Get() == e.key }, still, func() { to(e.to) })
-			})
-		})
 	}
 	a.machineFilter(only)
 	cards := func(keep func(i int) bool) func() {
@@ -135,8 +125,8 @@ func (a *App) projectList(two, answers func() bool, to func(Route)) {
 				}
 				return out
 			}, slices.Equal)
-			column(s.PaddingTop(12), s.Gap(12)).Children(func() {
-				ui.For(part, func(p project) string { return p.machine + "\x00" + p.name }, func(p project) { a.projectCard(p, open, agent) })
+			column(s.PaddingTop(14), s.Gap(14)).Children(func() {
+				ui.For(part, func(p project) string { return p.machine + "\x00" + p.name }, func(p project) { a.projectCard(p, open, func(e entry) { a.projectAgent(e, 1, to) }) })
 			})
 		}
 	}
@@ -149,11 +139,13 @@ func (a *App) projectList(two, answers func() bool, to func(Route)) {
 			txt("A project is a place on a machine where your agents and terminals work.", font.Body, tone.Text2)
 		})
 	})
-	ui.Show(func() bool { return known() && len(a.upMachines(only.Get())) > 0 }, func() {
-		row(s.PaddingTop(20)).Children(func() {
-			button("New project", lookPlain, func() { a.newProject(only.Peek()) })
+	if foot {
+		ui.Show(func() bool { return known() && len(a.upMachines(only.Get())) > 0 }, func() {
+			row(s.PaddingTop(20)).Children(func() {
+				button("New project", lookPlain, func() { a.newProject(only.Peek()) })
+			})
 		})
-	})
+	}
 	ui.DynamicOn(chosen.Get, func(p project) {
 		if p.name != "" {
 			a.sheet(menu, p.name, 0.62, func() { a.projectMenu(p, menu) })
@@ -176,24 +168,21 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 				on := func() bool { return only.Get() == n }
 				word := n
 				if n == "" {
-					word = "All"
+					word = "All machines"
 				}
 				chip := tap(word, func() { only.Set(n) }).AccessSelected(on)
-				chip.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.PaddingX(16), s.Radius(22), s.Background(func() s.Color {
+				chip.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.PaddingX(16), s.Radius(controlRadius), s.Background(func() s.Color {
 					if on() {
 						return tone.Fill2
 					}
 					return tone.Fill
 				})).Children(func() {
-					if n != "" {
-						ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(func() s.Color {
-							a.on()
-							if m := a.machineOf(n); m != nil {
-								return machineLamp(*m).color()
-							}
-							return tone.Text3
-						}))
+					away := func() bool {
+						a.on()
+						m := a.machineOf(n)
+						return m != nil && !m.Up()
 					}
+					ui.Show(away, func() { Icon("wifi-off", 18, tone.Err) })
 					txt(word, font.Line, tone.Text2).Style(s.NoWrap(true), s.TextColor(func() s.Color {
 						if on() {
 							return tone.Text
@@ -219,39 +208,94 @@ func (a *App) projectCard(p project, menu func(project), agent func(entry)) {
 		return agents.Get()
 	}, equalEntries)
 	card(func() {
-		row(s.Gap(8), s.Padding(8, 12, 8, 6)).Children(func() {
+		row(s.Gap(2), s.Padding(12, 10, 8, 10)).Children(func() {
 			tap("Menu of "+p.name+", "+p.where, func() { menu(p) }).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(4, 10), s.Radius(14), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(1)).Children(func() {
 				row(s.Gap(5)).Children(func() {
-					line(p.name, font.Header, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
-					Icon("chevron-down", 16, tone.Text3)
+					line(p.name, font.Sheet, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+					Icon("chevron-down", 18, tone.Text3)
 				})
 				line(p.where, font.Small, tone.Text3)
 			})
-			iconButton("terminal", "Open the terminal of "+p.name, func() { a.Open(p.route(routeSession), false) })
-			iconButton("plus", "Start an agent in "+p.name, func() { a.startIn(p.route(routeSession)) }).Disabled(p.away)
+			act := func(icon, label string, fn func()) {
+				iconButton(icon, label, func() {
+					if p.away {
+						if m := a.machineOf(p.machine); m != nil {
+							a.say(awayWords(*m)+".", nil)
+						}
+						return
+					}
+					fn()
+				}).Style(s.When(p.away, s.Opacity(0.4)))
+			}
+			act("terminal", "Open the terminal of "+p.name, func() { a.Open(p.route(routeSession), false) })
+			act("plus", "Start an agent in "+p.name, func() { a.startIn(p.route(routeSession)) })
 		})
-		ui.For(shown, func(e entry) string { return e.key }, agent)
+		if p.away {
+			a.awayLine(p.machine)
+		}
+		column(s.When(p.away, s.Opacity(0.55))).Children(func() {
+			ui.For(shown, func(e entry) string { return e.key }, func(e entry) {
+				if p.away {
+					e = e.past()
+				}
+				agent(e)
+			})
+		})
+		ui.Show(func() bool { return len(shown.Get()) > 0 }, func() { ui.Box().Style(s.Height(8), s.NoShrink(true)) })
 		ui.Show(func() bool { return len(agents.Get()) > len(shown.Get()) }, func() {
-			hairline(16)
 			more := func() string { return "Show all " + strconv.Itoa(len(agents.Get())) + " agents" }
-			tap(more, func() { all.Set(true) }).Style(s.Padding(12, 16)).Children(func() { txt(more, font.Line, tone.Text2) })
+			tap(more, func() { all.Set(true) }).Style(s.Padding(12, 20), s.Justify(s.Center)).Children(func() { txt(more, font.Line, tone.Text2) })
 		})
 	})
 }
 
-func (a *App) projectAgent(e entry, to func(Route)) {
+func (e entry) past() entry {
+	if e.timer {
+		e.timer = false
+		if first, rest, _ := strings.Cut(e.words, " "); strings.HasSuffix(first, "ing") {
+			e.words = strings.TrimSpace("Was " + strings.ToLower(first) + " " + rest)
+		}
+	}
+	e.lamp, e.waits = lampOff, false
+	return e
+}
+
+func (a *App) awayLine(machine string) {
+	now := func() Machine {
+		a.on()
+		if m := a.machineOf(machine); m != nil {
+			return *m
+		}
+		return Machine{Name: machine}
+	}
+	down := func() bool { return now().Status.State == dc.TransportDown }
+	row(s.Gap(14), s.Padding(4, 20, 10, 20)).Role(ui.RoleStatus).Children(func() {
+		ui.Show(down, func() { Icon("wifi-off", 20, tone.Err) }, func() { ui.Spinner().Style(s.Size(s.Px(18))) })
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+			txt(func() string { return awayWords(now()) }, font.Line, tone.Text).Style(s.FontWeight(600))
+			ui.Show(func() bool { return a.lastSeen(now()) != "" }, func() {
+				txt(func() string { return a.lastSeen(now()) }, font.Small, tone.Text2)
+			})
+		})
+		ui.Show(down, func() {
+			button("Try again", lookPlain, func() { a.B.Retry(machine) }).Label("Connect to "+machine+" again").Style(s.MinHeight(touch), s.Padding(8, 16))
+		})
+	})
+}
+
+func (a *App) projectAgent(e entry, lines int, to func(Route)) {
 	open := func() bool {
 		r, ok := a.top()
 		return ok && a.wide() && a.path(r) == a.path(e.to)
 	}
 	face := tap(strings.TrimSuffix(e.name+", "+strings.TrimSpace(e.asks+" "+e.words), ", "), func() { to(e.to) }).AccessSelected(open).
-		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(12), s.Padding(12, 16), s.Background(func() s.Color {
+		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(14), s.Padding(10, 20), s.MinHeight(64), s.Background(func() s.Color {
 			if open() {
 				return tone.Sel
 			}
 			return s.Transparent
 		})).Children(func() {
-		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, appui.PhoneTile, e.lamp, tone.Raised) })
+		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, homeTile, e.lamp, tone.Raised) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			row(s.Gap(8)).Children(func() {
 				line(e.name, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
@@ -260,12 +304,35 @@ func (a *App) projectAgent(e entry, to func(Route)) {
 					return Age(a.now(), e.since, e.timer)
 				}, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
 			})
-			e.about()
+			a.doing(e, lines)
 		})
 	})
 	if e.seen != "" {
 		a.lights(face, e.seen)
 	}
+}
+
+func (a *App) doing(e entry, lines int) {
+	color := tone.Text2
+	switch e.lamp {
+	case lampNeed:
+		color = tone.Need
+	case lampErr:
+		color = tone.Err
+	}
+	txt(cmp.Or(e.asks, e.words), font.Line, color).Style(s.MaxLines(func() int {
+		if a.scale() >= largeText {
+			return max(lines, 2)
+		}
+		return lines
+	}))
+}
+
+func after(first bool) int {
+	if first {
+		return 0
+	}
+	return 1
 }
 
 func (a *App) projectMenu(p project, open *ui.Signal[bool]) {

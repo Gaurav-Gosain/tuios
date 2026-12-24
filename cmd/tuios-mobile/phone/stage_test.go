@@ -113,14 +113,14 @@ func five(b *phonetest.Backend) {
 
 func TestTerminalShowsThePanes(t *testing.T) {
 	r := terminal(t, aTablet)
-	for _, want := range []string{"web", "devbox", "auth-refresh", "shell", "Enlarge pane"} {
+	for _, want := range []string{"web", "devbox", "auth-refresh", "shell"} {
 		r.sees(want)
 	}
 	left, right := r.box("Terminal auth-refresh"), r.box("Terminal shell")
 	if left.X+left.W > right.X || left.H < 700 {
 		t.Errorf("the panes are at %v and %v", left, right)
 	}
-	r.tap("Enlarge pane")
+	r.tap("Enlarge auth-refresh")
 	if r.onScreen("Terminal shell") || r.box("Terminal auth-refresh").W < 1200 {
 		t.Error("Enlarge does not give the pane the whole page")
 	}
@@ -129,7 +129,7 @@ func TestTerminalShowsThePanes(t *testing.T) {
 		t.Error("Back does not bring the other pane again")
 	}
 	r.tap("Terminal shell")
-	r.tap("Enlarge pane")
+	r.tap("Enlarge shell")
 	if !r.onScreen("Terminal shell") || r.onScreen("Terminal auth-refresh") {
 		t.Error("Enlarge does not take the pane in use")
 	}

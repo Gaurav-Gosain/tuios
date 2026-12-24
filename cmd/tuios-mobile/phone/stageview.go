@@ -68,21 +68,6 @@ func (p *stagePart) bar(root bool) {
 			})
 			ui.Show(func() bool { return !p.phone() && len(p.view.Get().spaces) > 1 }, p.workspaces)
 		})
-		ui.Show(func() bool { return !p.phone() && p.view.Get().many }, func() {
-			alone := func() bool { return p.view.Get().single }
-			enlarge := func() { a.enlargePane(st.route(p.view.Peek().pane)) }
-			ui.DynamicOn(func() [2]bool { return [2]bool{alone(), a.lay.Get().Short || a.scale() >= largeText} }, func(is [2]bool) {
-				icon, words := "maximize-2", "Enlarge pane"
-				if is[0] {
-					icon, words = "columns-2", "Show all panes"
-				}
-				if is[1] {
-					iconButton(icon, words, enlarge).KeepFocus()
-					return
-				}
-				button(words, lookPlain, enlarge).KeepFocus()
-			})
-		})
 		ui.Show(p.phone, func() {
 			iconButton("plus", "New pane", func() { a.newPane(st.at) }).Disabled(func() bool { a.on(); return !a.mayOpen(st.at.Machine) })
 		})
@@ -182,6 +167,7 @@ func (p *stagePart) projectItems(m *ui.Menu) {
 		return func() { a.Open(Route{Kind: kind, Machine: r.Machine, Session: r.Session, Title: r.Session}, false) }
 	}
 	m.Item("New pane").Disabled(!start).OnClick(func() { a.newPane(r) })
+	m.Item("New workspace").Disabled(!start).OnClick(func() { a.newSpace(p.st) })
 	m.Item("Start an agent").Disabled(!start).OnClick(func() { a.startIn(r) })
 	m.Item("Files").OnClick(open(routeFiles))
 	m.Separator()
@@ -267,38 +253,80 @@ func (p *stagePart) words(t arrange.Target) string {
 }
 
 func chip(label func() string, on func() bool, fn func()) ui.Element {
-	el := tap(label, fn).AccessSelected(on).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingX(14), s.Radius(16), s.BorderWidth(1.5), s.Dynamic(func() s.Attr {
+	el := tap(label, fn).AccessSelected(on).KeepFocus().Style(tabFace(on), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingX(16))
+	inSight(el, on)
+	return el
+}
+
+var tabStyle = s.Of(s.Background(tone.Raised), s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: tone.Shadow}, s.BoxShadow{Y: 1, Color: tone.Edge, Inset: true}))
+
+func tabFace(on func() bool) s.Attr {
+	return s.Of(s.NoShrink(true), s.Radius(15), s.Dynamic(func() s.Attr {
 		if on() {
-			return s.Of(s.Background(tone.Sel), s.BorderColor(tone.Accent))
+			return tabStyle
 		}
-		return s.Of(s.Background(tone.Fill), s.BorderColor(s.Transparent))
+		return s.Background(s.Transparent)
 	}))
+}
+
+func tabInk(on func() bool) func() s.Color {
+	return func() s.Color {
+		if on() {
+			return tone.Text
+		}
+		return tone.Text2
+	}
+}
+
+func inSight(el ui.Element, on func() bool) {
 	ui.Watch(on, func(now, _ bool) {
 		if now {
 			ui.AfterFrame(func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) })
 		}
 	})
-	return el
 }
 
-func tabRow(attrs ...s.Attr) ui.Element {
-	return ui.Row().Style(s.Overflow(s.ScrollX), s.Align(s.Center), s.Gap(8)).Style(attrs...).Scrollbars(false)
+func tabRow(ground s.Color, tabs func(), attrs ...s.Attr) ui.Element {
+	at := ui.NewScrollState()
+	return ui.Box().Style(columnStyle, s.MinWidth(0), s.Position(s.Relative), s.Overflow(s.Clip)).Style(attrs...).Children(func() {
+		ui.Row().Style(s.Overflow(s.ScrollX), s.Align(s.Center), s.Gap(4), s.Padding(4)).Scrollbars(false).TrackScroll(at).Children(tabs)
+		fade := func(side s.Attr, from, to s.Color) {
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), side, s.Top(0), s.Bottom(0), s.Width(20), ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: 90}))
+		}
+		ui.Show(func() bool { return at.X() > 1 }, func() { fade(s.Left(0), ground, ground.Alpha(0)) })
+		ui.Show(func() bool { return at.MaxX() > at.X()+1 }, func() { fade(s.Right(0), ground.Alpha(0), ground) })
+	})
 }
 
 func (p *stagePart) workspaces() {
 	spaces := ui.NewMemoFunc(func() []int { return p.view.Get().spaces }, slices.Equal)
-	tabRow(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+	tabRow(tone.Ground, func() {
 		ui.For(spaces, func(n int) int { return n }, func(n int) {
 			name := func() string {
 				p.a.on()
 				return p.spaceName(n)
 			}
-			p.tabs[n] = chip(name, func() bool { return p.view.Get().space == n }, func() { p.showSpace(n) }).Children(func() {
-				line(name, font.Line, tone.Text)
+			on := func() bool { return p.view.Get().space == n }
+			waits := func() bool {
+				p.a.on()
+				return !on() && slices.ContainsFunc(p.st.ws, func(w dc.WindowRow) bool { return w.Workspace == n && p.a.paneRow(p.st.route(w.ID)).Item != nil })
+			}
+			p.tabs[n] = chip(func() string { return needsWords(name(), waits()) }, on, func() { p.showSpace(n) }).Children(func() {
+				ui.Show(waits, needDot)
+				line(name, font.Name, tone.Text).Style(s.TextColor(tabInk(on)))
 			})
 			ui.OnCleanup(func() { delete(p.tabs, n) })
 		})
-	})
+		tap("New workspace", func() { p.a.newSpace(p.st) }).KeepFocus().Style(s.Radius(15), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("plus", 20, tone.Text2) }).
+			Disabled(func() bool { return !p.a.mayOpen(p.st.at.Machine) })
+	}, s.Shrink(1), s.Radius(19), s.Background(tone.Fill))
+}
+
+func needsWords(name string, waits bool) string {
+	if waits {
+		return name + ", needs you"
+	}
+	return name
 }
 
 func (p *stagePart) showSpace(n int) {
@@ -326,7 +354,7 @@ func (a *App) workspaceOf(st *stage, id string) int {
 	return 0
 }
 
-func (p *stagePart) paneChip(id string) {
+func (p *stagePart) paneChip(id string, close bool) {
 	a, st := p.a, p.st
 	name := func() string {
 		a.on()
@@ -336,19 +364,29 @@ func (p *stagePart) paneChip(id string) {
 		a.on()
 		return a.paneRow(st.route(id)).Item != nil
 	}
-	label := func() string {
-		if waits() {
-			return name() + ", needs you"
-		}
-		return name()
+	label, scale := func() string { return needsWords(name(), waits()) }, textScale()
+	on := func() bool { return p.view.Get().pane == id }
+	face := func() {
+		ui.Show(waits, needDot)
+		named(name, font.Name, tone.Text).Style(s.TextColor(tabInk(on)), s.MaxWidth(func() s.Length { return s.Px(150 * scale()) }))
 	}
-	scale := textScale()
-	chip(label, func() bool { return p.view.Get().pane == id }, func() { a.choosePane(st.route(id)) }).Children(func() {
-		ui.Show(waits, func() {
-			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
+	if !close {
+		chip(label, on, func() { a.choosePane(st.route(id)) }).Children(face)
+		return
+	}
+	el := row(tabFace(on), s.MinHeight(touch))
+	el.Children(func() {
+		tap(label, func() { a.choosePane(st.route(id)) }).AccessSelected(on).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Radius(15), s.PaddingLeft(16), s.PaddingRight(func() float32 {
+			if on() {
+				return 4
+			}
+			return 16
+		})).Children(face)
+		ui.Show(on, func() {
+			tap(func() string { return "Close " + name() }, func() { a.closePane(st.route(id)) }).KeepFocus().Style(s.Radius(15), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("x", 17, tone.Text2) })
 		})
-		named(name, font.Line, tone.Text).Style(s.MaxWidth(func() s.Length { return s.Px(150 * scale()) }))
 	})
+	inSight(el, on)
 }
 
 func (p *stagePart) strip() {
@@ -361,29 +399,19 @@ func (p *stagePart) strip() {
 		}
 		return out
 	}, slices.Equal)
-	scale := textScale()
 	ui.Show(func() bool { return len(ids.Get()) > 1 }, func() {
-		row(s.NoShrink(true), s.MinHeight(52)).Children(func() {
-			tabRow(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingX(12)).Children(func() {
-				ui.For(ids, func(id string) string { return id }, p.paneChip)
-			})
-			tap(func() string {
-				a.on()
-				return "Close " + a.paneName(st.route(p.view.Get().pane))
-			}, func() { a.closePane(st.route(p.view.Peek().pane)) }).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(5), s.NoShrink(true), s.MinWidth(48), s.MinHeight(48), s.PaddingX(8), s.MarginRight(6), s.Radius(16)).Children(func() {
-				Icon("x", 15, tone.Text2)
-				ui.Show(func() bool { return scale() < largeText }, func() { line("Close", font.Line, tone.Text2) })
-			})
-		})
+		tabRow(tone.Ground, func() {
+			ui.For(ids, func(id string) string { return id }, func(id string) { p.paneChip(id, true) })
+		}, s.NoShrink(true), s.MinHeight(56), s.PaddingX(8))
 	})
 }
 
 func (p *stagePart) hiddenPanes() {
 	ids := ui.NewMemoFunc(func() []string { return p.view.Get().hidden }, slices.Equal)
 	ui.Show(func() bool { return len(ids.Get()) > 0 }, func() {
-		tabRow(s.NoShrink(true), s.MinHeight(52), s.Padding(0, 14, 8, 14)).Children(func() {
-			ui.For(ids, func(id string) string { return id }, p.paneChip)
-		})
+		tabRow(tone.Ground, func() {
+			ui.For(ids, func(id string) string { return id }, func(id string) { p.paneChip(id, false) })
+		}, s.NoShrink(true), s.MinHeight(52), s.Padding(0, 10, 6, 10))
 	})
 }
 
@@ -417,6 +445,17 @@ func spot(at func() arrange.Rect) s.Attr {
 		s.Width(func() s.Length { return s.Px(at().W) }), s.Height(func() s.Length { return s.Px(at().H) }))
 }
 
+const (
+	stepsBack = 0.7
+	splitRoom = 320
+)
+
+func (p *stagePart) frameOf(id string) (arrange.Rect, bool) {
+	v := p.view.Get()
+	r, ok := v.tree.Frames(v.box)[id]
+	return r, ok
+}
+
 // underStrips is where the content of the chosen pane starts: under its title and
 // under lines such as the one of unsent text.
 func (p *stagePart) underStrips() float32 {
@@ -431,20 +470,18 @@ func (p *stagePart) underStrips() float32 {
 func (p *stagePart) pane(id string, at func() arrange.Rect) {
 	a, st := p.a, p.st
 	chosen := func() bool { return p.view.Get().pane == id }
-	lit := func() bool { return chosen() && len(p.view.Get().tree.Leaves()) > 1 }
 	bare := func() bool { return p.phone() || a.tightTyping() }
-	box := column(spot(at), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
-		switch {
-		case bare():
-			return s.Of(s.Radius(0), s.BorderWidth(0), s.Background(tone.Pane))
-		case !p.view.Get().many:
-			return s.Of(s.Radius(appui.PaneRadius), s.BorderWidth(2), s.BorderColor(s.Transparent), s.Background(tone.Ground))
+	paneTop := func() float32 {
+		if a.tightTyping() {
+			return 0
 		}
-		edge := tone.Line
-		if lit() {
-			edge = tone.Accent
+		return appui.PaneRadius
+	}
+	box := column(spot(at), s.Overflow(s.Clip), s.Background(tone.Pane), s.Dynamic(func() s.Attr {
+		if bare() {
+			return s.Radius(paneTop(), paneTop(), 0, 0)
 		}
-		return s.Of(s.Radius(appui.PaneRadius), s.BorderWidth(2), s.BorderColor(edge), s.Background(tone.Pane))
+		return s.Radius(appui.PaneRadius)
 	}), s.Dynamic(func() s.Attr {
 		p.live.Get()
 		if st.pull != nil {
@@ -455,6 +492,9 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 		p.drag.Get()
 		if d := st.drag; d != nil && d.Live && d.Pane.ID == id {
 			return 0.45
+		}
+		if !chosen() && !bare() {
+			return stepsBack
 		}
 		return 1
 	})).Children(func() {
@@ -475,16 +515,23 @@ func (p *stagePart) title(id string, at func() arrange.Rect) {
 		a.on()
 		return a.paneName(st.route(id))
 	}
+	roomy := func(w float32) bool { return at().W >= w*max(1, scale()) }
+	act := func(icon, label func() string, fn func()) ui.Element {
+		return tap(label, fn).KeepFocus().Style(s.Size(s.Px(touch)), s.Radius(controlRadius), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.DynamicOn(icon, func(n string) { Icon(n, 19, tone.Text2) })
+		})
+	}
+	alone := func() bool { return p.view.Get().single }
 	type face struct {
 		harness string
 		lamp    lamp
 	}
-	p.heads[id] = row(s.MinHeight(titleHeight), s.NoShrink(true), s.Gap(4), s.Padding(0, 2, 0, 4)).Children(func() {
+	p.heads[id] = row(s.MinHeight(titleHeight), s.NoShrink(true), s.Gap(2), s.Padding(2, 6, 0, 6)).Children(func() {
 		p.handle(opens(tap(func() string { return "Menu of " + name() }, nil), func(m *ui.Menu) {
 			a.limits(m, st.at.Machine)
 			p.paneItems(m, id)
 		}), id).
-			Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(9), s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingX(8), s.Radius(10), s.Cursor(s.CursorGrab)).Children(func() {
+			Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(9), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(4, 8), s.Radius(14), s.Cursor(s.CursorGrab)).Children(func() {
 			ui.DynamicOn(func() face {
 				a.on()
 				r := a.paneRow(st.route(id))
@@ -494,22 +541,36 @@ func (p *stagePart) title(id string, at func() arrange.Rect) {
 				}
 				return f
 			}, func(f face) { tile(f.harness, 20, f.lamp, tone.Pane) })
-			named(name, font.Line, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
-			Icon("chevron-down", 14, tone.Text3)
-		})
-		opens(tap(func() string { return "Split " + name() }, nil).KeepFocus(), func(m *ui.Menu) {
-			a.limits(m, st.at.Machine)
-			p.splitItems(m, id)
-		}).
-			Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingX(12), s.Radius(22)).Children(func() {
-			row(s.Gap(3), s.Size(s.Px(18), s.Px(15)), s.Align(s.Stretch)).Children(func() {
-				ui.Box().Style(s.Grow(1), s.Radius(3), s.BorderWidth(1.5), s.BorderColor(tone.Text2))
-				ui.Box().Style(s.Grow(1), s.Radius(3), s.Background(tone.Accent))
+			named(name, font.Name, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+			Icon("chevron-down", 16, tone.Text3)
+			ui.Show(func() bool { return roomy(titleRoom) }, func() {
+				line(func() string {
+					a.on()
+					a.clock.Get()
+					return a.paneNote(st, id)
+				}, font.Small, tone.Text3).Style(s.Shrink(1), s.MinWidth(0), s.PaddingLeft(4))
 			})
-			ui.Show(func() bool { return scale() < largeText && at().W >= titleRoom }, func() { line("Split", font.Line, tone.Text) })
 		})
-		tap(func() string { return "Close " + name() }, func() { a.closePane(st.route(id)) }).KeepFocus().
-			Style(s.Size(s.Px(touch)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("x", 17, tone.Text2) })
+		ui.Show(func() bool { return roomy(splitRoom) }, func() {
+			opens(act(fixed("columns-2"), func() string { return "Split " + name() }, nil), func(m *ui.Menu) {
+				a.limits(m, st.at.Machine)
+				p.splitItems(m, id)
+			})
+		})
+		ui.Show(func() bool { return p.view.Get().many }, func() {
+			act(func() string {
+				if alone() {
+					return "minimize-2"
+				}
+				return "maximize-2"
+			}, func() string {
+				if alone() {
+					return "Show all panes"
+				}
+				return "Enlarge " + name()
+			}, func() { a.enlargePane(st.route(id)) })
+		})
+		act(fixed("x"), func() string { return "Close " + name() }, func() { a.closePane(st.route(id)) })
 	})
 	ui.OnCleanup(func() { delete(p.heads, id) })
 }

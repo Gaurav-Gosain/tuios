@@ -158,9 +158,6 @@ func (ps *paneState) followCursor(f termview.Frame, avail float32) {
 func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	ps, t := &v.ps, v.p.Term()
 	bg := tone.Pane
-	if ps.flush {
-		bg = tone.Ground
-	}
 	pt.Fill(rect, bg, 0)
 	if f.Cols <= 0 || f.Rows <= 0 {
 		return

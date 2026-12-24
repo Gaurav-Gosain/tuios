@@ -14,7 +14,7 @@ import (
 )
 
 type paneState struct {
-	flush, grow, look    bool
+	grow, look           bool
 	keyText              string
 	panX                 float32
 	cursorX, cursorY     int
@@ -117,7 +117,6 @@ func (v *paneView) follow() {
 		return looks{a.viewOnly(v.r.Machine), a.fits(v.r.key()), a.wide(), v.alone(), a.term.scale.Get()}
 	}, func(now, _ looks) {
 		v.ps.look = now.look
-		v.ps.flush = now.alone
 		v.ps.grow = now.wide && now.alone && (!now.fits || now.look)
 		if !v.ps.grow {
 			v.ps.grown = 1

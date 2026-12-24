@@ -357,11 +357,9 @@ func shots() []shot {
 			a.SetTab(phone.TabProjects)
 		}},
 		{name: "projects-new", prep: tab(phone.TabProjects), act: func(tt *ui.Tester) {
-			tt.Scroll(ui.Point{X: 200, Y: 250}, 0, 4000)
-			tt.Advance(time.Second)
 			click("New project")(tt)
 		}},
-		{name: "projects-menu", prep: tab(phone.TabProjects), act: click("Menu of web, devbox · .../src/web")},
+		{name: "projects-menu", prep: tab(phone.TabProjects), act: click("Menu of web, devbox · ~/src/web")},
 		{name: "terminal", prep: tab(phone.TabTerminal)},
 		{name: "pane", prep: pane("web")},
 		{name: "pane-select", prep: pane("web"), act: hold(120, 302)},
@@ -385,7 +383,7 @@ func shots() []shot {
 		}},
 		{name: "terminal-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabTerminal) }, act: click("Project menu")},
 		{name: "terminal-look-pane", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabTerminal) }, act: click("Menu of auth-refresh")},
-		{name: "projects-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabProjects) }, act: click("Menu of web, devbox · .../src/web")},
+		{name: "projects-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabProjects) }, act: click("Menu of web, devbox · ~/src/web")},
 		{name: "terminal-many", prep: func(a *phone.App, b *phonetest.Backend) { many(b); a.SetTab(phone.TabTerminal) }},
 		{name: "terminal-menu", prep: tab(phone.TabTerminal), act: click("Project menu")},
 		{name: "terminal-sessions", prep: func(a *phone.App, b *phonetest.Backend) {
