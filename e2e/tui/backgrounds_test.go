@@ -22,12 +22,17 @@ func openBackgrounds(t *testing.T, term *tuitest.Terminal) {
 	}
 }
 
+func waitColourPicker(t *testing.T, term *tuitest.Terminal, title string) {
+	t.Helper()
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return screenHas(s, title, "hex") }, uiTimeout); err != nil {
+		t.Fatalf("the colour picker did not open on %q: %v\n%s", title, err, term.Snapshot())
+	}
+}
+
 func pickHex(t *testing.T, term *tuitest.Terminal, row, hex string) {
 	t.Helper()
 	clickSettingsRow(t, term, row)
-	if err := term.WaitForText(strings.ToLower(row), uiTimeout); err != nil {
-		t.Fatalf("the colour picker did not open on %q: %v\n%s", row, err, term.Snapshot())
-	}
+	waitColourPicker(t, term, row)
 	if err := term.SendKeys(tuitest.Tab); err != nil {
 		t.Fatalf("tab to the hex field: %v", err)
 	}

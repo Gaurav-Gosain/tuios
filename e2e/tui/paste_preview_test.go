@@ -29,7 +29,7 @@ func previewPNG(t *testing.T) []byte {
 	return b.Bytes()
 }
 
-const previewTitle = "pasted image"
+const previewTitle = "Pasted image"
 
 func showsPreviewCard(s string) bool {
 	return strings.Contains(s, previewTitle) && strings.Contains(s, "97×61 png")

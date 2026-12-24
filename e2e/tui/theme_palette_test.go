@@ -143,12 +143,7 @@ func TestPickerShowsTheUsersOwnSixteen(t *testing.T) {
 	if err := term.SendKeys("c"); err != nil {
 		t.Fatalf("open the accent picker: %v", err)
 	}
-	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		text := s.Text()
-		return strings.Contains(text, "accent") && strings.Contains(text, "hex")
-	}, uiTimeout); err != nil {
-		t.Fatalf("the accent picker did not open: %v\n%s", err, term.Snapshot())
-	}
+	waitColourPicker(t, term, "Accent")
 
 	s := term.Screen()
 	cols, rows := s.Size()

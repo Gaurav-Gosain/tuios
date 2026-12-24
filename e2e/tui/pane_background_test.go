@@ -53,9 +53,7 @@ func TestPaneBackgroundFromTheSettingsPanel(t *testing.T) {
 
 	openBackgrounds(t, term)
 	clickSettingsRow(t, term, "Pane background")
-	if err := term.WaitForText("pane background", uiTimeout); err != nil {
-		t.Fatalf("the colour picker did not open on the pane background row: %v\n%s", err, term.Snapshot())
-	}
+	waitColourPicker(t, term, "Pane background")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return screenHas(s, "off", "theme")
 	}, uiTimeout); err != nil {
@@ -98,9 +96,7 @@ func TestPaneBackgroundFromTheSettingsPanel(t *testing.T) {
 
 	openBackgrounds(t, term)
 	clickSettingsRow(t, term, "Pane background")
-	if err := term.WaitForText("pane background", uiTimeout); err != nil {
-		t.Fatalf("the picker did not reopen: %v\n%s", err, term.Snapshot())
-	}
+	waitColourPicker(t, term, "Pane background")
 	if err := term.SendKeys("x"); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
