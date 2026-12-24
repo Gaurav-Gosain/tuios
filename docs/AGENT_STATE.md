@@ -5170,7 +5170,8 @@ after your last key. A draft that holds a message for 10 minutes opens a
 question in the Inbox, and the row moves to Needs you. Nothing is dropped for
 waiting. The daemon log says when a message starts to wait, and why. Claude
 Code, Codex, omp and Antigravity have a `[prompt_box]` block. Every other
-harness gets the 3 second pause only. While a draft holds a message, output from
+harness gets the 3 second pause, and a line that you wrote since the agent came
+to rest holds the message until you send it. While a draft holds a message, output from
 the pane and your keys arm the next look.
 
 **A menu or a small pane.** While tuios cannot see the prompt box, it looks at

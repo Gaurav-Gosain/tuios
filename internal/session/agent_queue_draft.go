@@ -76,6 +76,9 @@ func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
 		return draftGate{}
 	}
 	g := draftGate{pty: pty, keyAt: pty.humanKeyAt.Load()}
+	if d.paneProtocol(target.ID) != "" {
+		return g
+	}
 	reg := d.agentMatcher.registry
 	hid := d.boxRuleHarness(sess, target, pty)
 	if reg.HasBoxRule(hid) {

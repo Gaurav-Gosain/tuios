@@ -124,3 +124,48 @@ func TestQueueWaitsAtAMenuOfAnAgentInTmux(t *testing.T) {
 		t.Errorf("at the menu: %q, want %q", why, mailHeldBox)
 	}
 }
+
+// TestQueueWaitsForAnUnsentLineOfAnUnreadBox: tuios cannot read the prompt box
+// of Aider. A line that the person wrote and did not send holds the queue. A
+// sent line and an answer to a question of the last turn do not.
+//
+// Negative control: with unsent always false in agentInput, half a line does not
+// hold the queue. With the check of the use cut, a sent line holds it for good.
+func TestQueueWaitsForAnUnsentLineOfAnUnreadBox(t *testing.T) {
+	p := newMailPane(t, "aider", "aider", "printf '\\033[?2004hAsk anything\\n'\n"+proofReadLine)
+	oldEnough(t, p)
+	state := func(s AgentState) {
+		t.Helper()
+		if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: s, Source: AgentSourceReport, Harness: "aider"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := func(k string) {
+		p.typed(k)
+		time.Sleep(time.Millisecond)
+	}
+	check := func(when, want string) {
+		t.Helper()
+		if why := queueHeldBy(p.d, p.sess, p.window); why != want {
+			t.Errorf("%s: held because %q, want %q", when, why, want)
+		}
+	}
+	if err := p.sess.mutateState(func(st *SessionState) error {
+		i, err := findWindowStateIndex(st.Windows, p.window)
+		if err == nil {
+			st.Windows[i].AgentStateAt = time.Now().Add(-time.Hour).UnixNano()
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	key("delete the")
+	check("half a line", mailHeldKeys)
+	key("\r")
+	check("a sent line", "")
+	state(AgentStateNeedsInput)
+	key("y")
+	state(AgentStateWorking)
+	state(AgentStateDone)
+	check("an answered question", "")
+}

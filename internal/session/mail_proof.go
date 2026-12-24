@@ -143,7 +143,8 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	direct := use != inputMail && use != inputQueued
 	p.unseen = !front || !typed && (use == inputLaunch || reported && direct)
 	if d.paneProtocol(window) != "" || !reg.HasBoxRule(hid) {
-		if typed {
+		unsent := pty.humanDraftAt.Load() >= p.keyAt && p.keyAt > target.AgentStateAt
+		if typed && (use != inputQueued || unsent) {
 			return mailHeldKeys, p
 		}
 		return "", p
