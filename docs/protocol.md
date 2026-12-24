@@ -2642,6 +2642,12 @@ opened this way. The new pane holds the caller's own grants and folder limit,
 never access that the person gave on request. `[agents] max_depth` counts it.
 This does not apply under `mode = "strict"`, or to grants that the person set.
 
+tuios reads what the caller holds when the new pane starts, not when the call
+arrives. A caller that lost a grant in between gives only what is left. From a
+pane without `admin`, `start-agent`, `new-worktree` and `fan` take only a
+repository in the folder of that pane, or the repository of its session's
+tuios worktree.
+
 A pane cannot gain grants by typing either. What is typed into a pane runs
 with that pane's grants, so a pane without `admin` that calls `send-text`,
 `send-keys`, `run` or `ask-agent` on any pane but its own is also held to the
@@ -2753,7 +2759,7 @@ A refusal:
 {"error": {"code": "forbidden",
  "message": "send-text is refused for this pane: writing into the pane's own session needs the write grant",
  "hint": {"verb": "request-access", "command": "tuios request-access write --reason '<why you need it>'",
-  "detail": "Pane 7f3c1a2b holds read, the grants it was given. Nothing was done. To ask the person for it, run tuios request-access write --reason '<why you need it>'. They see your reason and answer in tuios. Do not try another verb or another process to do the same thing. The person can also run tuios set-pane-grants -w 7f3c1a2b --grants <names> in a terminal outside tuios."}}}
+  "detail": "Pane 7f3c1a2b holds read, the grants it got at its start. Nothing was done. To ask the person for it, run tuios request-access write --reason '<why you need it>'. They see your reason and answer in tuios. Do not try another verb or another process to do the same thing. The person can also run tuios set-pane-grants -w 7f3c1a2b --grants <names> in a terminal outside tuios."}}}
 ```
 
 The daemon log records every refusal. For a pane without `admin`, a verb that

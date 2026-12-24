@@ -47,6 +47,9 @@ func (d *Daemon) resolveRepoSource(cs *connState, verb string, src repoSource, b
 		return "", false, invalidParam("repo_url", "repos_root and clone only mean something with repo_url")
 	case url == "":
 		root, verr := repoRootParam(repo)
+		if verr == nil {
+			verr = d.repoBound(cs, verb, root)
+		}
 		return root, false, verr
 	}
 
@@ -63,7 +66,7 @@ func (d *Daemon) resolveRepoSource(cs *connState, verb string, src repoSource, b
 	found := worktree.FindByOrigin(roots, url)
 	switch {
 	case len(found) == 1:
-		return found[0], false, nil
+		return found[0], false, d.repoBound(cs, verb, found[0])
 	case len(found) > 1:
 		return "", false, hintedVerbError(ErrVerbInvalidParams, "more than one checkout on this machine has the origin "+echoName(url), &VerbHint{
 			Param:     "repo",
@@ -84,6 +87,9 @@ func (d *Daemon) resolveRepoSource(cs *connState, verb string, src repoSource, b
 	if err := worktree.ValidCloneURL(url); err != nil {
 		return "", false, invalidParam("repo_url", err.Error()+". Only https, ssh and git URLs are cloned.")
 	}
+	if verr := d.childWindowBound(cs, verb, cloneInto); verr != nil {
+		return "", false, verr
+	}
 	if beforeClone != nil {
 		if verr := beforeClone(); verr != nil {
 			return "", false, verr
@@ -95,6 +101,15 @@ func (d *Daemon) resolveRepoSource(cs *connState, verb string, src repoSource, b
 	}
 	root, verr = repoRootParam(dest)
 	return root, true, verr
+}
+
+func (d *Daemon) repoBound(cs *connState, verb, root string) *verbError {
+	if s := d.callerSession(cs); s != nil {
+		if wt := s.Worktree(); wt != nil && wt.Managed && canonRoot(wt.RepoRoot) == canonRoot(root) {
+			return nil
+		}
+	}
+	return d.childWindowBound(cs, verb, root)
 }
 
 func reposRootParam(dir string) (string, *verbError) {

@@ -250,6 +250,9 @@ func (d *Daemon) serveHerdr(conn net.Conn) {
 			logPrintf("PANIC in the herdr protocol socket: %v\n%s", r, debug.Stack())
 		}
 	}()
+	if !d.births.wait() {
+		return
+	}
 	_ = conn.SetDeadline(time.Now().Add(herdrIOTimeout))
 	cs := &connState{conn: conn, clientID: "herdr-" + newClientID(), done: make(chan struct{}), peerPID: procinfo.PeerPID(conn)}
 	if !d.herdrConns.take(cs.peerPID, herdrConnsPerCaller) {

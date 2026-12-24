@@ -259,6 +259,7 @@ func (d *Daemon) startWorktreeSetup(l setupLaunch) (WindowState, error) {
 		Grants:     &none,
 		Focus:      !l.spec.Async,
 		extraFiles: extras,
+		madeFolder: true,
 	}, onExit)
 	for _, f := range toClose {
 		_ = f.Close()

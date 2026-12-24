@@ -220,6 +220,10 @@ type NewWindowOptions struct {
 	agentStart            *AgentStart
 	opener                *paneOpener
 	verb                  string
+	startsAgent           bool
+	limitAgent            bool
+	madeFolder            bool
+	bear                  func(opts *NewWindowOptions, ptyID, dir string) error
 	closeOnExit           bool
 	// Env is KEY=VALUE pairs the process gets on top of the daemon's own
 	// environment, from a caller that passed its own (fan, start-agent). The
@@ -363,12 +367,16 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		}
 	}
 
-	pty, err := s.createPTY(ptyWidth, ptyHeight, ptySpawn{
+	spawn := ptySpawn{
 		windowID: windowID, cwd: cwd, command: opts.Command, env: opts.Env, host: opts.Host,
 		onExit: onExit, stdout: opts.stdout, extraFiles: opts.extraFiles, grants: opts.Grants, keepOpen: opts.keepOpen, direct: opts.direct,
 		workspace: opts.Workspace, noStartDir: noStartDir, closeOnExit: opts.closeOnExit,
 		shellIntegration: opts.ShellIntegration,
-	})
+	}
+	if opts.bear != nil {
+		spawn.bear = func(ptyID, dir string) error { return opts.bear(&opts, ptyID, dir) }
+	}
+	pty, err := s.createPTY(ptyWidth, ptyHeight, spawn)
 	if err != nil {
 		return WindowState{}, err
 	}

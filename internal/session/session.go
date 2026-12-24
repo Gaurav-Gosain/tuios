@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -520,6 +521,9 @@ type WindowState struct {
 	// saved: grant names, or "default". The pane has no access. The Inbox offers
 	// to give it back while this is set. Daemon-owned like Grants, and saved.
 	LostGrants []string `json:"lost_grants,omitempty"`
+	// GrantsBy says who set Grants after the pane started: person, or the id of
+	// a pane. Empty is nobody. Daemon-owned like Grants, and saved.
+	GrantsBy string `json:"grants_by,omitempty"`
 }
 
 // Delegation is the record of a task one agent handed to a child agent with
@@ -2256,6 +2260,7 @@ type ptySpawn struct {
 	shellIntegration      string
 	cellWidth, cellHeight int
 	warm                  *warmShell
+	bear                  func(ptyID, dir string) error
 }
 
 func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
@@ -2269,12 +2274,10 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 			startDir = sp.cwd
 		}
 	}
+	noted := ""
 	if sp.restored == nil && sp.host == "" && sp.windowID != "" && !sp.noStartDir {
-		dir := s.StartDir()
-		if startDir != "" {
-			dir = startDir
-		}
-		s.noteStartDir(sp.windowID, dir)
+		noted = cmp.Or(startDir, s.StartDir())
+		s.noteStartDir(sp.windowID, noted)
 	}
 
 	shell, missingShell := s.resolveShell()
@@ -2329,9 +2332,17 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	id := uuid.New().String()
 	ctx, cancel := context.WithCancel(context.Background())
 
+	if sp.bear != nil {
+		if err := sp.bear(id, noted); err != nil {
+			cancel()
+			return nil, err
+		}
+	}
 	if sp.host == "" && sp.windowID != "" && s.config != nil && s.config.grants != nil {
 		table := s.config.grants
-		table.add(sp.windowID, id, s.Name(), sp.grants)
+		if sp.bear == nil {
+			table.add(sp.windowID, id, s.Name(), sp.grants)
+		}
 		exit := sp.onExit
 		sp.onExit = func(ptyID string) {
 			table.remove(sp.windowID, ptyID)

@@ -3736,10 +3736,12 @@ max_depth = 2
   `new-worktree` with a command when the new pane would be deeper than the
   cap. The grants of the caller do not change this. Nothing is started, and
   the error names the depth and the cap.
+- A pane without `admin` cannot open any other pane past the cap either.
 - `0`, the default, sets no cap. A chain still stops at 8 agents.
-- The daemon reads the value when it starts and when the file changes.
-- Each machine holds its own cap. A start over a link to another machine
-  starts at depth 0 there.
+- The daemon reads the value when it starts and when the file changes. A
+  higher cap, or no cap, waits for `tuios config apply`.
+- Each machine holds its own cap. An agent that an agent on another machine
+  starts here is at depth 1.
 
 ## Show a hooked agent that stops reporting
 

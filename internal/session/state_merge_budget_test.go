@@ -160,7 +160,7 @@ func TestAClientPushCannotMoveWhatTheDaemonWrites(t *testing.T) {
 		AgentState: AgentStateWorking, AgentMessage: "m", AgentHarness: "h", AgentStateAt: 5, AgentReason: "r", AgentWaitsOn: "1 job",
 		AgentMeta: []AgentMetaToken{{}}, AgentQueued: 2, AgentDraftHeld: true, AgentSettled: true, AgentQuiet: true,
 		AgentSubagents: 1, AgentSubagentList: []SubagentInfo{{}}, ProgramStatus: []ProgramStatusRecord{{}},
-		Grants: []string{"admin"}, StartedBy: started, AgentLink: link, Delegation: deleg,
+		Grants: []string{"admin"}, GrantsBy: "person", LostGrants: []string{"read"}, StartedBy: started, AgentLink: link, Delegation: deleg,
 		Cwd: "/now", ShellPID: 42, Host: "far", CompletionSeq: 4,
 	}
 	for _, tc := range []struct {
@@ -267,7 +267,7 @@ func TestAClientPushCannotMoveWhatTheDaemonWrites(t *testing.T) {
 				AgentState: AgentStateWorking, AgentMessage: "m", AgentHarness: "h", AgentStateAt: 5, AgentReason: "r", AgentWaitsOn: "1 job",
 				AgentMeta: []AgentMetaToken{{}}, AgentQueued: 2, AgentDraftHeld: true, AgentSettled: true, AgentQuiet: true,
 				AgentSubagents: 1, AgentSubagentList: []SubagentInfo{{}}, ProgramStatus: []ProgramStatusRecord{{}},
-				Grants: []string{"admin"}, StartedBy: started, AgentLink: link, Delegation: deleg,
+				Grants: []string{"admin"}, GrantsBy: "person", LostGrants: []string{"read"}, StartedBy: started, AgentLink: link, Delegation: deleg,
 			}},
 			want: []WindowState{{ID: "w1"}},
 		},

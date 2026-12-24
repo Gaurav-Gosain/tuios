@@ -285,6 +285,7 @@ type Daemon struct {
 	verifies      taskVerifies
 	verifyPeers   sync.Map
 	agentMaxDepth atomic.Int32
+	depthWaiting  atomic.Bool
 	machineCap    atomic.Int64
 	pool          poolState
 	attachLimit   atomic.Pointer[attachLimits]
@@ -295,6 +296,8 @@ type Daemon struct {
 	wakes          idleWakes
 	agentsSwitchMu sync.Mutex
 	paneCreators   sync.Map
+	birthMu        sync.Mutex
+	births         paneBirths
 	ports          portsCache
 	portWatch      portWatch
 	usage          usageCache
@@ -1387,6 +1390,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 	if inherited != nil {
 		notes = inherited.ReviewNotes
 		d.attention.loadKeeping(attentionPath(), d.attentionLive, d.attentionWaiting, inherited.Attention)
+		d.checkGrantsSinceLastRun()
 	} else {
 		d.attention.load(attentionPath(), d.attentionLive)
 		d.checkGrantsSinceLastRun()
@@ -1864,6 +1868,10 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 		}
 	}()
 
+	if !d.births.wait() {
+		_ = conn.Close()
+		return
+	}
 	clientID := newClientID()
 
 	cs := &connState{

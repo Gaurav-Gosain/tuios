@@ -785,18 +785,26 @@ func (d *Daemon) noteGrantsSet(window string, want *Grants, byPerson bool) {
 }
 
 func (d *Daemon) resetGrants(window string) {
-	sess := d.sessionHoldingWindow(window)
-	if sess == nil || !d.manager.grants.set(window, nil) {
-		return
+	if sess := d.sessionHoldingWindow(window); sess != nil {
+		d.birthMu.Lock()
+		defer d.birthMu.Unlock()
+		d.setGrantsLocked(sess, window, nil, "")
 	}
-	sess.saveGrants(window, nil)
 }
 
-func (s *Session) saveGrants(window string, g *Grants) {
+func (d *Daemon) setGrantsLocked(sess *Session, window string, g *Grants, by string) bool {
+	if !d.manager.grants.set(window, g) {
+		return false
+	}
+	sess.saveGrants(window, g, by)
+	return true
+}
+
+func (s *Session) saveGrants(window string, g *Grants, by string) {
 	_ = s.mutateState(func(st *SessionState) error {
 		for i := range st.Windows {
 			if st.Windows[i].ID == window {
-				st.Windows[i].Grants, st.Windows[i].LostGrants = grantNamesPtr(g), nil
+				st.Windows[i].Grants, st.Windows[i].LostGrants, st.Windows[i].GrantsBy = grantNamesPtr(g), nil, by
 			}
 		}
 		return nil

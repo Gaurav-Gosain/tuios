@@ -135,6 +135,7 @@ type paneGrantEntry struct {
 	session string
 	grants  *Grants
 	lead    leadKinds
+	held    *atomic.Pointer[Grants]
 }
 
 type paneExtra struct {
@@ -253,7 +254,16 @@ func (t *paneGrantTable) add(windowID, ptyID, session string, g *Grants) {
 		g = &c
 		t.explicit++
 	}
-	t.panes[windowID] = paneGrantEntry{ptyID: ptyID, session: session, grants: g, lead: old.lead}
+	if old.held == nil {
+		old.held = new(atomic.Pointer[Grants])
+	}
+	old.held.Store(g)
+	t.panes[windowID] = paneGrantEntry{ptyID: ptyID, session: session, grants: g, lead: old.lead, held: old.held}
+}
+
+func (t *paneGrantTable) held(windowID string) *atomic.Pointer[Grants] {
+	e, _ := t.lookup(windowID)
+	return e.held
 }
 
 func (t *paneGrantTable) remove(windowID, ptyID string) {
@@ -355,6 +365,7 @@ func (t *paneGrantTable) set(windowID string, g *Grants) bool {
 		t.explicit++
 	}
 	e.grants = g
+	e.held.Store(g)
 	t.panes[windowID] = e
 	return true
 }
@@ -397,6 +408,8 @@ func policyDefaults(r config.ResolvedPermissions) Grants {
 }
 
 func (d *Daemon) reloadPanePermissions(r config.ResolvedPermissions) {
+	d.birthMu.Lock()
+	defer d.birthMu.Unlock()
 	t := d.manager.grants
 	cur, want := t.defaults(), policyDefaults(r)
 	if cur.Covers(want) {
@@ -405,13 +418,13 @@ func (d *Daemon) reloadPanePermissions(r config.ResolvedPermissions) {
 		r.Open = r.Open && !waits
 		t.setPolicy(r)
 		t.restartNeeded.Store(waits)
-		d.recordAppliedGrants(t.inForce())
+		d.recordAppliedGrants()
 		return
 	}
 	kept := cur.expand() & want.expand()
 	t.setPolicy(config.ResolvedPermissions{Strict: true, Grants: kept.Names()})
 	t.restartNeeded.Store(true)
-	d.recordAppliedGrants(t.inForce())
+	d.recordAppliedGrants()
 	logPrintf("The new [agents.permissions] gives panes more than before. Panes on the default now hold %s. The rest applies after tuios config apply from outside tuios, or a daemon restart.", kept.String())
 }
 
@@ -604,15 +617,15 @@ func (d *Daemon) grantForbidden(verb string, pa *paneAuth, why string) *verbErro
 	}
 	source := d.grantSource(pa)
 	if access := neededAccess(why); access != "" && pa.inPane() && !pa.hosted && pa.via != "env" {
-		return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, requestAccessCommand(access), "request-access", "Pane "+shortWindowID(pa.window)+" holds "+pa.grants.String()+", "+source+". Nothing was done. "+
+		return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, requestAccessCommand(access), "request-access", "Pane "+shortWindowID(pa.window)+" holds "+source+" Nothing was done. "+
 			"To ask the person for it, run "+requestAccessCommand(access)+". They see your reason and answer in tuios. "+
 			"Do not try another verb or another process to do the same thing. "+
 			"The person can also run tuios set-pane-grants "+target+" --grants <names> in a terminal outside tuios.")
 	}
-	return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, "tuios pane-grants", "pane-grants", "Pane "+shortWindowID(pa.window)+" holds "+pa.grants.String()+", "+source+". Nothing was done. "+
+	return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, "tuios pane-grants", "pane-grants", "Pane "+shortWindowID(pa.window)+" holds "+source+" Nothing was done. "+
 		"What a pane may do is the person's decision. Do not try another verb or another process to do the same thing. "+
 		"Tell the person what you needed and why. "+
-		"The person runs tuios set-pane-grants "+target+" --grants <names> in a terminal outside tuios, because no pane holds respond. "+
+		"The person runs tuios set-pane-grants "+target+" --grants <names> in a terminal outside tuios. A pane cannot give itself more. "+
 		"Or they set [agents.permissions] in config.toml.")
 }
 
@@ -1305,7 +1318,7 @@ func (d *Daemon) launchGrants(cs *connState, requested []string) (*Grants, *verb
 		return &g, nil
 	}
 	if !pa.own().Covers(*want) {
-		return nil, hintedVerbError(ErrVerbForbidden, "grants: a pane cannot give more than it holds, and this one holds "+pa.own().String(), &VerbHint{
+		return nil, hintedVerbError(ErrVerbForbidden, "grants: a pane cannot give more than it holds, and this one holds "+pa.own().String()+"."+onRequestNote(pa), &VerbHint{
 			Param:   "grants",
 			Verb:    "pane-grants",
 			Command: "tuios pane-grants",
@@ -1504,19 +1517,30 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	if want != nil {
 		next = *want
 	}
+	d.birthMu.Lock()
 	if caller != nil {
-		if w.ID != caller.window && !caller.grants.Has(GrantAdmin) {
-			return nil, d.grantForbidden("set-pane-grants", caller, "a pane without the admin grant may change only its own grants")
-		}
-		if !caller.own().Covers(next) {
-			return nil, d.grantForbidden("set-pane-grants", caller, "a pane cannot give more than it holds")
-		}
+		caller = d.paneAuthority(cs)
 	}
 	prev, prevExplicit := d.manager.grants.effective(w.ID)
-	if !d.manager.grants.set(w.ID, want) {
+	switch {
+	case caller == nil:
+	case w.ID != caller.window && !caller.grants.Has(GrantAdmin):
+		verr = d.grantForbidden("set-pane-grants", caller, "a pane without the admin grant may change only its own grants")
+	case !caller.own().Covers(next):
+		verr = d.grantForbidden("set-pane-grants", caller, "a pane cannot give more than it holds")
+	}
+	setBy := grantsByPerson
+	if caller != nil {
+		setBy = caller.window
+	}
+	given := verr == nil && d.setGrantsLocked(sess, w.ID, want, setBy)
+	d.birthMu.Unlock()
+	if verr != nil {
+		return nil, verr
+	}
+	if !given {
 		return nil, verbErrParamOnly(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon to hold grants", "window")
 	}
-	sess.saveGrants(w.ID, want)
 	d.offerLostAccess(sess)
 	d.noteGrantsSet(w.ID, want, caller == nil)
 	by := "the person"

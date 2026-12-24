@@ -12,18 +12,11 @@ import (
 
 func (d *Daemon) clampDefaultGrants(pa *paneAuth) *Grants {
 	def := d.manager.grants.defaults()
-	if pa == nil || pa.grants.Covers(def) {
+	if pa == nil || pa.own().Covers(def) {
 		return nil
 	}
-	g := def.expand() & pa.grants.expand() &^ GrantUI
+	g := def.expand() & pa.own().expand() &^ GrantUI
 	return &g
-}
-
-func (d *Daemon) childDefaultGrants(cs *connState) *Grants {
-	if cs == nil || cs.viaLink || cs.paneOnly {
-		return nil
-	}
-	return d.clampDefaultGrants(d.paneAuthority(cs))
 }
 
 type callerAgentProc struct {

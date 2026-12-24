@@ -12,15 +12,6 @@ const agentChildGrants = GrantRead | GrantWrite | GrantFan | GrantTask
 
 const minLeadPrefix = 8
 
-func (d *Daemon) agentLaunchGrants(cs *connState, requested []string) (*Grants, *verbError) {
-	g, verr := d.launchGrants(cs, requested)
-	if verr != nil || g != nil || requested != nil || !d.manager.grants.limitsAgentChildren() || !d.callerActsAsAgent(cs) {
-		return g, verr
-	}
-	child := agentChildGrants
-	return &child, nil
-}
-
 func (d *Daemon) isLimitedWorker(pa *paneAuth) bool {
 	if !d.manager.grants.limitsAgentChildren() || !pa.explicit || pa.own() != agentChildGrants {
 		return false
@@ -72,13 +63,33 @@ func (d *Daemon) callerActsAsAgent(cs *connState) bool {
 }
 
 func (d *Daemon) grantSource(pa *paneAuth) string {
-	if !pa.explicit {
-		return "the default of [agents.permissions]"
+	from := "the grants it got at its start"
+	w, ok := d.windowOf(pa.window)
+	if !ok {
+		w = &WindowState{}
 	}
-	if w, ok := d.windowOf(pa.window); ok && pa.own() == agentChildGrants && (w.AgentLink != nil || w.LinkLead != nil) {
-		return "which tuios gives to an agent that another agent started"
+	switch {
+	case !pa.explicit:
+		from = "the default of [agents.permissions]"
+	case w.LostGrants != nil:
+		from = "because the last access change was not saved"
+	case w.GrantsBy == grantsByPerson:
+		from = "which the person set"
+	case w.GrantsBy != "":
+		from = "which pane " + shortWindowID(w.GrantsBy) + " set"
+	case w.StartedBy != nil:
+		from = "which it got when pane " + shortWindowID(w.StartedBy.Window) + " started it"
+	case w.LinkLead != nil:
+		from = "which it got when an agent on " + w.LinkLead.Machine + " started it"
 	}
-	return "the grants it was given"
+	return pa.own().String() + ", " + from + "." + onRequestNote(pa)
+}
+
+func onRequestNote(pa *paneAuth) string {
+	if pa.extra == 0 {
+		return ""
+	}
+	return " The person also allowed " + pa.extra.String() + " on request, for this pane only."
 }
 
 func (d *Daemon) holdMailToLead(pa *paneAuth, params json.RawMessage) (json.RawMessage, *verbError, bool) {
@@ -98,7 +109,7 @@ func (d *Daemon) holdMailToLead(pa *paneAuth, params json.RawMessage) (json.RawM
 		return strings.TrimSpace(s)
 	}
 	to, session, host := str("to"), str("session"), str("host")
-	if to == "" || str("select") != "" || str("from") != "" && str("from") != pa.window {
+	if to == "" || str("select") != "" || str("from") != "" && !isLeadID(pa.window, str("from")) {
 		return nil, nil, false
 	}
 	lead := ""

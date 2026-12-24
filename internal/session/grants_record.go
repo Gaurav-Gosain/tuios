@@ -17,45 +17,54 @@ import (
 )
 
 type appliedGrants struct {
-	Strict bool     `json:"strict"`
-	Grants []string `json:"grants"`
+	Strict   bool     `json:"strict"`
+	Grants   []string `json:"grants"`
+	Open     *bool    `json:"open,omitempty"`
+	MaxDepth *int     `json:"max_depth,omitempty"`
 }
 
 func appliedGrantsPath() string {
 	return filepath.Join(getResurrectionDir(), "grants", "applied.json")
 }
 
-func (d *Daemon) recordAppliedGrants(r config.ResolvedPermissions) {
-	data, err := jsonx.Marshal(appliedGrants{Strict: r.Strict, Grants: r.Grants})
+func (d *Daemon) recordAppliedGrants() {
+	r := d.manager.grants.inForce()
+	data, err := jsonx.Marshal(appliedGrants{Strict: r.Strict, Grants: r.Grants, Open: &r.Open, MaxDepth: new(int(d.agentMaxDepth.Load()))})
 	if err != nil {
 		return
 	}
 	_ = atomicfile.WritePrivate(appliedGrantsPath(), data, false)
 }
 
+func readAppliedGrants() (prev appliedGrants, ok bool) {
+	data, err := os.ReadFile(appliedGrantsPath())
+	return prev, err == nil && jsonx.Unmarshal(data, &prev) == nil
+}
+
 func (t *paneGrantTable) inForce() config.ResolvedPermissions {
 	if !t.strict() {
-		return config.ResolvedPermissions{Grants: t.strictDefaults().Names()}
+		p := t.policy.Load()
+		return config.ResolvedPermissions{Grants: t.strictDefaults().Names(), Open: p != nil && p.open}
 	}
 	return config.ResolvedPermissions{Strict: true, Grants: t.defaults().Names()}
 }
 
-const grantsWidenedNote = "Panes on the default hold more than when tuios last ran, because config.toml changed. Check [agents.permissions] if you did not change it."
+func deeper(want, cur int) bool { return cur > 0 && (want <= 0 || want > cur) }
+
+const grantsWidenedNote = "Panes or agents hold more than when tuios last ran, because config.toml changed. Check [agents.permissions] and agents.max_depth if you did not do this."
 
 func (d *Daemon) checkGrantsSinceLastRun() {
 	now := d.manager.grants.inForce()
-	if data, err := os.ReadFile(appliedGrantsPath()); err == nil {
-		var prev appliedGrants
-		if jsonx.Unmarshal(data, &prev) == nil {
-			was := policyDefaults(config.ResolvedPermissions{Strict: prev.Strict, Grants: prev.Grants})
-			if !was.Covers(policyDefaults(now)) {
-				d.grantsWidenedAtStart.Store(true)
-				logPrintf("%s Before: %s. Now: %s.", grantsWidenedNote, was.String(), policyDefaults(now).String())
-				d.attention.noteConfigNotice(configWidenedNotice, grantsWidenedNote)
-			}
+	if prev, ok := readAppliedGrants(); ok {
+		was := policyDefaults(config.ResolvedPermissions{Strict: prev.Strict, Grants: prev.Grants})
+		if !was.Covers(policyDefaults(now)) || now.Open && prev.Open != nil && !*prev.Open ||
+			prev.MaxDepth != nil && deeper(int(d.agentMaxDepth.Load()), *prev.MaxDepth) {
+			d.grantsWidenedAtStart.Store(true)
+			logPrintf("%s Before: %s. Now: %s.", grantsWidenedNote, was.String(), policyDefaults(now).String())
+			d.attention.noteConfigNotice(configWidenedNotice, grantsWidenedNote)
 		}
 	}
-	d.recordAppliedGrants(now)
+	d.recordAppliedGrants()
 }
 
 const (

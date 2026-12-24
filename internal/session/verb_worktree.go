@@ -138,7 +138,7 @@ func worktreeAgentName(branch string, command []string) string {
 	return branch[strings.LastIndex(branch, "/")+1:]
 }
 
-func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessionName string, command, env []string, grants *Grants, setup setupSpec, record func(*WorktreeInfo), onAgent func(*Session, WindowState)) (map[string]any, *verbError) {
+func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessionName string, command, env []string, grants *Grants, limitAgent bool, setup setupSpec, record func(*WorktreeInfo), onAgent func(*Session, WindowState)) (map[string]any, *verbError) {
 	template := d.worktreeTemplate()
 	path, verr := worktreePathFor(template, root, branch)
 	if verr != nil {
@@ -160,7 +160,10 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 
 	sessionID := sess.ID
 	onExit := func(ptyID string) { d.notifyPTYClosed(sessionID, ptyID) }
-	opener := d.openerOf(cs)
+	opener, verb := d.agentOpenerOf(cs), "new-worktree"
+	if limitAgent {
+		verb = "fan"
+	}
 	startAgent := func() (WindowState, error) {
 		argv, trust := d.withFolderTrust("", command, path)
 		win, err := d.startWindow(opener, sess, NewWindowOptions{
@@ -171,6 +174,8 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 			Grants:  grants,
 			Name:    worktreeAgentName(branch, command),
 			launch:  d.launchOf("", command, false),
+
+			verb: verb, startsAgent: len(command) > 0, limitAgent: limitAgent, madeFolder: true,
 		}, onExit)
 		if err == nil {
 			d.noteTrustUse(sess, win.ID, trust)
@@ -178,7 +183,11 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 		return win, err
 	}
 	agentFailed := func(err error) *verbError {
-		return verbErrDetail(ErrVerbInternal, "the worktree and session were created but the first window could not start: "+err.Error(), "Both are kept. Open a window in the session with: tuios new-window -s "+sessionName+" --cwd "+path)
+		why := err.Error()
+		if verr, ok := errors.AsType[*verbError](err); ok {
+			why = verr.Message
+		}
+		return verbErrDetail(ErrVerbInternal, "the worktree and session were created but the first window could not start: "+why, "Both are kept. Open a window in the session with: tuios new-window -s "+sessionName+" --cwd "+path)
 	}
 	out := map[string]any{
 		"session":        sess.Name(),
@@ -396,7 +405,7 @@ func (d *Daemon) verbNewWorktree(cs *connState, params json.RawMessage) (any, *v
 		agentSess *Session
 		agentWin  string
 	)
-	out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), strings.TrimSpace(p.Name), command, nil, d.childDefaultGrants(cs), setup, record, func(sess *Session, win WindowState) {
+	out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), strings.TrimSpace(p.Name), command, nil, nil, false, setup, record, func(sess *Session, win WindowState) {
 		if prompt == "" {
 			return
 		}
@@ -828,7 +837,7 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 	if verr != nil {
 		return nil, verr
 	}
-	grants, verr := d.agentLaunchGrants(cs, p.Grants)
+	grants, verr := d.launchGrants(cs, p.Grants)
 	if verr != nil {
 		return nil, verr
 	}
@@ -971,7 +980,7 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 		onAgent := func(sess *Session, win WindowState) {
 			go d.deliverFanPrompt(sess, win.ID, launch.harness, prompt, readyTimeout)
 		}
-		out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), "", launch.argv, launch.withPath(env), grants, setup, func(info *WorktreeInfo) {
+		out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), "", launch.argv, launch.withPath(env), grants, true, setup, func(info *WorktreeInfo) {
 			info.Group = stem
 			info.FanID = fanID
 			info.LaunchedFrom = launchedFrom

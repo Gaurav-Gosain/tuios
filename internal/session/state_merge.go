@@ -199,7 +199,7 @@ func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
 	w.ProgramResume = cw.ProgramResume
 	w.StartedBy, w.AgentLink, w.Delegation = cw.StartedBy, cw.AgentLink, cw.Delegation
 	w.ChainDepth, w.LinkLead = cw.ChainDepth, cw.LinkLead
-	w.LostGrants = cw.LostGrants
+	w.LostGrants, w.GrantsBy = cw.LostGrants, cw.GrantsBy
 }
 
 func keepDaemonZoom(incoming, canonical *SessionState) {

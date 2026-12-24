@@ -256,7 +256,7 @@ func TestAPaneRefusedMoreGrantsIsToldWhatWorks(t *testing.T) {
 	}
 	text := strings.Join(strings.Fields(string(raw)), " ")
 	t.Logf("the refusal the pane read:\n%s", raw)
-	for _, want := range []string{"in a terminal outside tuios", "no pane holds respond", "[agents.permissions] in config.toml"} {
+	for _, want := range []string{"in a terminal outside tuios", "A pane cannot give itself more", "[agents.permissions] in config.toml"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ASSERTION: the refusal does not say %q:\n%s", want, raw)
 		}

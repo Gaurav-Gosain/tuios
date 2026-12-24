@@ -1,9 +1,18 @@
 package session
 
-import "strconv"
-
 func (d *Daemon) setAgentMaxDepth(n int) {
 	d.agentMaxDepth.Store(int32(min(max(n, 0), agentLinkMaxDepth)))
+}
+
+func (d *Daemon) reloadAgentMaxDepth(n int, byPerson bool) {
+	cur := int(d.agentMaxDepth.Load())
+	waits := !byPerson && deeper(n, cur)
+	d.depthWaiting.Store(waits)
+	if waits {
+		logPrintf("agents.max_depth = %d in the file lets agents go deeper than before. The limit stays %d. The change waits for tuios config apply from outside tuios, or a daemon restart.", n, cur)
+		return
+	}
+	d.setAgentMaxDepth(n)
 }
 
 func windowChainDepth(w WindowState) int {
@@ -15,15 +24,11 @@ func windowChainDepth(w WindowState) int {
 }
 
 func (d *Daemon) paneChainDepth(window string) int {
-	sess := d.sessionHoldingWindow(window)
-	if sess == nil {
-		return 0
-	}
-	w, ok := findWindowState(sess.GetState(), window)
+	w, ok := d.windowOf(window)
 	if !ok {
 		return 0
 	}
-	return windowChainDepth(w)
+	return windowChainDepth(*w)
 }
 
 func (d *Daemon) callerChainDepth(cs *connState) int {
@@ -43,16 +48,5 @@ func (d *Daemon) startDepth(cs *connState, parent *agentParent) int {
 }
 
 func (d *Daemon) depthRefusal(cs *connState, verb string, parent *agentParent) *verbError {
-	limit := int(d.agentMaxDepth.Load())
-	if limit <= 0 {
-		return nil
-	}
-	depth := d.startDepth(cs, parent)
-	if depth <= limit {
-		return nil
-	}
-	LogBasic("Refused %s: the new pane would be at depth %d, and agents.max_depth is %d", verb, depth, limit)
-	return verbErrDetail(ErrVerbForbidden, verb+" is refused: the new agent would be at depth "+strconv.Itoa(depth)+
-		", and agents.max_depth is "+strconv.Itoa(limit), "The person set agents.max_depth in config.toml, and this start would go deeper. Nothing was started. "+
-		"Do the work in this pane, or tell the agent that started you what you need.")
+	return d.depthLimit(d.startDepth(cs, parent), verb)
 }

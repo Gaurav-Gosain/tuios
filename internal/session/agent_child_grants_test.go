@@ -69,15 +69,24 @@ func TestAnAgentThatAnAgentStartsHoldsLess(t *testing.T) {
 	if held := start("start-agent", agent()); held != GrantAdmin {
 		t.Errorf("ASSERTION: an agent that the person starts outside tuios holds %v", held)
 	}
+	linked := func(agent bool) Grants {
+		t.Helper()
+		cs := &connState{viaLink: true, linkPeer: "hub", linkPane: "lead", linkPaneAgent: agent, done: make(chan struct{})}
+		out, verr := d.verbStartAgent(cs, []byte(`{"session":"a","agent":"sleep 600","no_wait":true}`))
+		if verr != nil {
+			t.Fatal(verr.Message)
+		}
+		held, _ := d.manager.grants.effective(out.(map[string]any)["window_id"].(string))
+		return held
+	}
 	for agent, want := range map[bool]Grants{true: agentChildGrants, false: GrantAdmin} {
-		g, verr := d.agentLaunchGrants(&connState{viaLink: true, linkPeer: "hub", linkPane: "lead", linkPaneAgent: agent}, nil)
-		if verr != nil || grantsOrDefault(d, g) != want {
-			t.Errorf("ASSERTION: started over a link by an agent %v, it holds %v, want %v", agent, g, want)
+		if held := linked(agent); held != want {
+			t.Errorf("ASSERTION: started over a link by an agent %v, it holds %v, want %v", agent, held, want)
 		}
 	}
 	setStrict(d, "read")
-	if g, verr := d.agentLaunchGrants(&connState{viaLink: true, linkPeer: "hub", linkPane: "lead", linkPaneAgent: true}, nil); verr != nil || g != nil {
-		t.Errorf("ASSERTION: the strict list of the person does not win: %v", g)
+	if held := linked(true); held != GrantRead {
+		t.Errorf("ASSERTION: the strict list of the person does not win: %v", held)
 	}
 }
 
@@ -136,7 +145,7 @@ func TestALimitedAgentMailsItsLead(t *testing.T) {
 		e, _ := resp["error"].(map[string]any)
 		hint, _ := e["hint"].(map[string]any)
 		detail, _ := hint["detail"].(string)
-		if msg, _ := e["message"].(string); !strings.Contains(msg, "needs the mail grant") || !strings.Contains(detail, "an agent that another agent started") ||
+		if msg, _ := e["message"].(string); !strings.Contains(msg, "needs the mail grant") || !strings.Contains(detail, "when pane "+shortWindowID(lead)+" started it") ||
 			!strings.Contains(detail, "tuios request-access mail") || !strings.Contains(detail, "tuios set-pane-grants -s b -w "+shortWindowID(worker)) {
 			t.Errorf("ASSERTION: %s: the refusal does not say what is blocked and how the person allows it: %v", what, e)
 		}
@@ -176,7 +185,7 @@ func TestAWorkerOpensAPaneThatIsHeldLikeItself(t *testing.T) {
 	ref := PaneRef{Session: "a", Window: lead}
 	sess.setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}, chainDepth: 1})
 	d.manager.grants.set(worker, &limits)
-	sess.saveGrants(worker, &limits)
+	sess.saveGrants(worker, &limits, "")
 	d.access.mu.Lock()
 	d.access.records = append(d.access.records, &accessRecord{ID: "extra", State: AccessAllowed, Kind: AccessPane, Access: "files", Scope: AccessAlways, Window: worker})
 	d.setExtraLocked(worker)
@@ -253,8 +262,63 @@ func TestEveryRefusalNamesTheSourceOfTheGrants(t *testing.T) {
 	} {
 		resp := callP(c, t, verb, p)
 		wantForbidden(t, verb, resp)
-		if !strings.Contains(jsonParams(resp), "which tuios gives to an agent that another agent started") {
+		if !strings.Contains(jsonParams(resp), "read,write,fan,task, which it got when pane "+shortWindowID(lead)+" started it.") {
 			t.Errorf("ASSERTION: %s: the refusal names another source: %v", verb, resp)
 		}
 	}
+}
+
+// TestARefusalSaysWhereEachGrantCameFrom: the text names who gave the pane
+// what it holds, and what the person allowed on request apart from that.
+func TestARefusalSaysWhereEachGrantCameFrom(t *testing.T) {
+	d, sp, lead, _, worker := scopeFixture(t)
+	sess := d.manager.GetSession("b")
+	limits := agentChildGrants
+	d.setApprovalPeer(func(*connState) (bool, string) { return true, worker })
+	says := func(what, want, not string) {
+		t.Helper()
+		resp := jsonParams(callP(dialVerb(t, sp), t, "list-sessions", nil))
+		if !strings.Contains(resp, "Pane "+shortWindowID(worker)+" holds "+want) || not != "" && strings.Contains(resp, not) {
+			t.Errorf("%s: %s", what, resp)
+		}
+	}
+	mark := func(f func(*WindowState)) {
+		_ = sess.mutateState(func(st *SessionState) error {
+			for i := range st.Windows {
+				if st.Windows[i].ID == worker {
+					f(&st.Windows[i])
+				}
+			}
+			return nil
+		})
+	}
+	set := func(by string) {
+		if !d.setGrantsLocked(sess, worker, &limits, by) {
+			t.Fatal("not set")
+		}
+	}
+	held := limits.String()
+	set("")
+	says("a start with grants", held+", the grants it got at its start.", "on request")
+	mark(func(w *WindowState) { w.StartedBy = &PaneRef{Session: "a", Window: lead} })
+	says("a pane that a pane opened", held+", which it got when pane "+shortWindowID(lead)+" started it.", "")
+	d.manager.grants.setExtra(worker, []paneExtra{{grants: GrantFiles}})
+	says("access on request", held+", which it got when pane "+shortWindowID(lead)+" started it. The person also allowed files on request, for this pane only.", "")
+	resp := jsonParams(callP(dialVerb(t, sp), t, "new-window", map[string]any{"grants": []string{"files"}}))
+	if !strings.Contains(resp, "this one holds "+held+". The person also allowed files on request") {
+		t.Errorf("a child with access on request: %s", resp)
+	}
+	d.manager.grants.setExtra(worker, nil)
+	set(grantsByPerson)
+	says("the same grants, set by the person", held+", which the person set.", "started it")
+	set(lead)
+	says("set by a pane", held+", which pane "+shortWindowID(lead)+" set.", "")
+	mark(func(w *WindowState) {
+		w.GrantsBy, w.StartedBy, w.LinkLead = "", nil, &LinkLead{Machine: "box", Window: "c0ffee00-lead"}
+	})
+	says("a lead on another machine", held+", which it got when an agent on box started it.", "")
+	d.manager.SetPanePermissions(config.ResolvedPermissions{Strict: true, Grants: []string{"read"}})
+	d.manager.grants.set(worker, nil)
+	d.manager.grants.setExtra(worker, []paneExtra{{grants: GrantFiles}})
+	says("the strict default", "read, the default of [agents.permissions]. The person also allowed files on request", "read,files")
 }

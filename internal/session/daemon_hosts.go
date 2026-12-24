@@ -145,7 +145,7 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	}
 	d.SetCheckpoints(cfg.Agents.Checkpoints)
 	d.SetAgentPresets(cfg.Agents.Presets)
-	d.setAgentMaxDepth(cfg.Agents.MaxDepth)
+	d.reloadAgentMaxDepth(cfg.Agents.MaxDepth, byPerson)
 	d.replyMarkers.Store(cfg.Agents.ReplyMarkersOn())
 	d.taskAutoOff.Store(!cfg.Tasks.AutoStageOn())
 	d.lifecycleOff.Store(!cfg.Tasks.LifecycleOn())
@@ -160,7 +160,7 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 		d.SetLinkPolicies(cfg.Hosts)
 		d.ApplyHosts(HostsFromConfig(cfg))
 		d.hostsWaiting.Store(false)
-		d.recordAppliedGrants(perms)
+		d.recordAppliedGrants()
 		d.noteConfigWaiting()
 		return
 	}
@@ -180,7 +180,7 @@ func (d *Daemon) noteConfigWaiting() {
 }
 
 func (d *Daemon) configWaiting() bool {
-	return d.manager.grants.restartNeeded.Load() || d.hostsWaiting.Load() || d.notify.waitingApply() || d.pluginsWaiting.Load() || d.approvalsWaiting.Load() || d.setups.waiting.Load() || d.hooksWaiting.Load()
+	return d.manager.grants.restartNeeded.Load() || d.depthWaiting.Load() || d.hostsWaiting.Load() || d.notify.waitingApply() || d.pluginsWaiting.Load() || d.approvalsWaiting.Load() || d.setups.waiting.Load() || d.hooksWaiting.Load()
 }
 
 func (d *Daemon) reloadHosts(hosts []federation.Host) (waits bool) {

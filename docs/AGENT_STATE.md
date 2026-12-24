@@ -6847,7 +6847,7 @@ unknown grant is dropped, so a typo never turns the protection off. A change
 to the table that gives less reaches every pane on the default at its next
 call. A change that gives more waits for `tuios config apply` from a terminal
 outside tuios, or a daemon restart, since a process in a pane can write
-config.toml. `tuios pane-grants` says when one waits, and a start that finds
+config.toml. `tuios pane-grants` says when one waits. A start that finds
 wider grants than the last run says so in the Inbox.
 
 A pane can never give more than it holds. A pane without `admin` that starts

@@ -59,7 +59,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			return nil, verr
 		}
 	}
-	grants, verr := d.agentLaunchGrants(cs, p.Grants)
+	grants, verr := d.launchGrants(cs, p.Grants)
 	if verr != nil {
 		return nil, verr
 	}
@@ -144,7 +144,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if argv, verr = d.clampChildMode(cs, "start-agent", launch.harness, argv, env, p.Protocol != ""); verr != nil {
 		return nil, verr
 	}
-	if _, _, verr := d.childWindowBound(cs, "start-agent", cwd); verr != nil {
+	if verr := d.childWindowBound(cs, "start-agent", cwd); verr != nil {
 		return nil, verr
 	}
 	started := d.launchOf(launch.harness, argv, led)
@@ -238,22 +238,24 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			direct.flags = &KeptFlags{Harness: launch.harness, Flags: d.agentMatcher.registry.KeptFlags(launch.harness, argv)}
 		}
 	}
-	opener := d.openerOf(cs).under(parent)
+	opener := d.agentOpenerOf(cs).under(parent)
 	opener.toldBy(far, cs != nil && cs.linkHuman)
 	win, bverr, err := d.addAgentWindow(cs, sess, NewWindowOptions{
-		Title:     p.Name,
-		Name:      p.Name,
-		Cwd:       cwd,
-		CallerCwd: d.callerCwd(cs),
-		Workspace: p.Workspace,
-		Focus:     p.Focus,
-		Command:   command,
-		direct:    direct,
-		launch:    started,
-		opener:    opener,
-		id:        windowID,
-		Env:       env,
-		Grants:    grants,
+		Title:       p.Name,
+		Name:        p.Name,
+		Cwd:         cwd,
+		CallerCwd:   d.callerCwd(cs),
+		Workspace:   p.Workspace,
+		Focus:       p.Focus,
+		Command:     command,
+		direct:      direct,
+		launch:      started,
+		opener:      opener,
+		startsAgent: true,
+		limitAgent:  true,
+		id:          windowID,
+		Env:         env,
+		Grants:      grants,
 	}, onExit)
 	if bverr != nil {
 		return nil, bverr

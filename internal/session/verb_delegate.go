@@ -665,7 +665,7 @@ func (d *Daemon) delegateMakeWorktree(cs *connState, cwd, role string) (*delegat
 	if verr != nil {
 		return nil, verr
 	}
-	if _, _, verr := d.childWindowBound(cs, "delegate", path); verr != nil {
+	if verr := d.childWindowBound(cs, "delegate", path); verr != nil {
 		return nil, verr
 	}
 	sess, _, _, _, verr := d.makeWorktreeSession(cs, root, path, branch, base, "", nil)

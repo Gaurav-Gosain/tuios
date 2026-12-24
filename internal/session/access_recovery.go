@@ -184,6 +184,7 @@ const (
 	sessionAccessDropped = "The last access change was not saved, so every pane of this session starts without access."
 	savedAccessDropped   = "The last access change was not saved, so tuios removed the saved access of every pane. Answer Always again when a pane asks."
 	grantsLostDefault    = "default"
+	grantsByPerson       = "person"
 	giveAccessYes        = "Yes"
 )
 
@@ -284,8 +285,10 @@ func (d *Daemon) lostAccessEnded(sess *Session, window string, out askOutcome) {
 		if out.Reason == AskAnswered && out.Answer == giveAccessYes {
 			g = lostGrants(w)
 		}
-		if d.manager.grants.set(window, g) {
-			sess.saveGrants(window, g)
+		d.birthMu.Lock()
+		given := d.setGrantsLocked(sess, window, g, grantsByPerson)
+		d.birthMu.Unlock()
+		if given {
 			LogBasic("Pane %s lost its access in a failed save. %s answered %q", shortWindowID(window), out.By, out.Answer)
 		}
 	case AttentionClosedWindow:

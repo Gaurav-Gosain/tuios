@@ -16,6 +16,7 @@ func TestFanLeadIsHeldByID(t *testing.T) {
 	admin := dialVerb(t, sp)
 	lead := makeSessionWithWindow(t, d, "lead")
 	firstWindow := func(name string) string { return d.manager.GetSession(name).GetState().Windows[0].ID }
+	lead.noteStartDir(firstWindow("lead"), repo)
 	cur := ""
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, cur })
 	as := func(window string) *verbConn {

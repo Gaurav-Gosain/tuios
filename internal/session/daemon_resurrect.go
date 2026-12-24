@@ -338,7 +338,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			for i := range st.Windows {
 				if g, ok := grants[st.Windows[i].ID]; ok {
 					st.Windows[i].Grants = grantNamesPtr(savedGrants(g))
-					st.Windows[i].LostGrants = saved[st.Windows[i].ID].LostGrants
+					st.Windows[i].LostGrants, st.Windows[i].GrantsBy = saved[st.Windows[i].ID].LostGrants, saved[st.Windows[i].ID].GrantsBy
 				}
 			}
 			return nil

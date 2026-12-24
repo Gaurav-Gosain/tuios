@@ -15,7 +15,7 @@ import (
 )
 
 // TestAFanPaneClosesAndWaitsForItsOwnTree gives a shell pane, lead, the grants
-// read, write and fan, and lets it start a tree: gen1 in its own session,
+// read, write and fan, and lets it start a tree in its own folder: gen1 in its own session,
 // which starts gen0 from its own pane, and far, the one attempt of a fan, in
 // a session of its own. The stranger panes, opened from outside every pane,
 // are outside the tree, one in lead's session and one in the fan's.
@@ -39,7 +39,7 @@ func TestAFanPaneClosesAndWaitsForItsOwnTree(t *testing.T) {
 	agent := writeChainAgent(t, base)
 	repo := testutil.GitRepo(t)
 	outDir := t.TempDir()
-	lead := newCommandWindow(t, base, sess, "lead", false, "sh")
+	lead, _ := mustCall(t, base, "new-session", map[string]any{"name": sess, "command": []string{"sh"}, "window_name": "lead", "cwd": repo, "width": 100, "height": 30})["window_id"].(string)
 	stranger := newCommandWindow(t, base, sess, "stranger", false, "sh", agent, "0")
 	if out, err := handoffCLI(t, base, 30*time.Second, "set-pane-grants", "-s", sess, "-w", lead, "--grants", "read,write,fan"); err != nil {
 		t.Fatalf("set-pane-grants: %v\n%s", err, out)
@@ -67,7 +67,7 @@ func TestAFanPaneClosesAndWaitsForItsOwnTree(t *testing.T) {
 	if out := run(T + " start-agent -s " + sess + " '" + agent + " 1' --name gen1 --no-wait"); !served(out) {
 		t.Fatalf("lead could not start gen1:\n%s", out)
 	}
-	if out := run("cd '" + repo + "' && " + T + " fan 1 --agent '" + agent + " 0' --name far hello"); !served(out) {
+	if out := run(T + " fan 1 --agent '" + agent + " 0' --name far hello"); !served(out) {
 		t.Fatalf("lead could not start the fan:\n%s", out)
 	}
 	other := ""
