@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -267,31 +266,13 @@ func waitForSessionInfo(t *testing.T, base, name string) sessionInfo {
 
 const restartMidVersion = "e2e-mid"
 
-var (
-	restartMidOnce sync.Once
-	restartMidBin  string
-	restartMidErr  error
-)
-
 func restartMidBinary(t *testing.T) string {
 	t.Helper()
-	restartMidOnce.Do(func() {
-		dir, err := runScratchDir("tuios-e2e-restart-mid")
-		if err != nil {
-			restartMidErr = err
-			return
-		}
-		restartMidBin = filepath.Join(dir, "tuios")
-		build := goBuild("-ldflags", "-X main.version="+restartMidVersion, "-o", restartMidBin, "./cmd/tuios")
-		build.Dir = "../.."
-		if out, err := build.CombinedOutput(); err != nil {
-			restartMidErr = fmt.Errorf("%v: %s", err, out)
-		}
-	})
-	if restartMidErr != nil {
-		t.Fatalf("build the client's version: %v", restartMidErr)
+	bin, err := stampedVariant(restartMidVersion)
+	if err != nil {
+		t.Fatalf("build the client's version: %v", err)
 	}
-	return restartMidBin
+	return bin
 }
 
 func copyExecutable(t *testing.T, src, dst string) {

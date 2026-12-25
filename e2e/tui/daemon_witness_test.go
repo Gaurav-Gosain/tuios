@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -154,12 +155,42 @@ func daemonJSON[T any](base string, args ...string) (T, error) {
 	return v, nil
 }
 
-func daemonWindows(base, session string) (daemonWindowList, error) {
-	return daemonJSON[daemonWindowList](base, "list-windows", "-s", session)
+// daemonVerb asks the daemon under base over its socket, from the test
+// process. It gets what the command of the same name prints with --json, and
+// starts no program for it, so a poll can ask often.
+func daemonVerb[T any](base, verb string, params map[string]any) (T, error) {
+	var v T
+	client, err := session.DialVerbClientAt(frameSocket(base), "e2e")
+	if err != nil {
+		return v, err
+	}
+	defer func() { _ = client.Close() }()
+	raw, err := client.Call(verb, params)
+	if err != nil {
+		return v, fmt.Errorf("%s: %w", verb, err)
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return v, fmt.Errorf("%s: decode %q: %w", verb, raw, err)
+	}
+	return v, nil
 }
 
-func daemonInfo(base, session string) (daemonSessionInfo, error) {
-	return daemonJSON[daemonSessionInfo](base, "session-info", "-s", session)
+func daemonWindows(base, name string) (daemonWindowList, error) {
+	if strings.Contains(name, ":") {
+		return daemonJSON[daemonWindowList](base, "list-windows", "-s", name)
+	}
+	v, err := daemonVerb[daemonWindowList](base, "list-windows", map[string]any{"session": name})
+	v.Success = err == nil
+	return v, err
+}
+
+func daemonInfo(base, name string) (daemonSessionInfo, error) {
+	if strings.Contains(name, ":") {
+		return daemonJSON[daemonSessionInfo](base, "session-info", "-s", name)
+	}
+	v, err := daemonVerb[daemonSessionInfo](base, "session-info", map[string]any{"session": name})
+	v.Success = err == nil
+	return v, err
 }
 
 func daemonPane(base, session, window string) ([]string, error) {

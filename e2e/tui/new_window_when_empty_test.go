@@ -68,14 +68,11 @@ func clientMode(t *testing.T, base string) string {
 }
 
 func daemonClientMode(base string) string {
-	out, err := tuiosOut(base, "run-command", "--json", "GetSessionInfo")
-	if err != nil {
+	info, err := daemonVerb[struct{ Mode string }](base, "run-command", map[string]any{"command": "GetSessionInfo"})
+	if err != nil || info.Mode == "unknown" {
 		return ""
 	}
-	if mode, _ := sessionInfoMode(out); mode != "unknown" {
-		return mode
-	}
-	return ""
+	return info.Mode
 }
 
 func sessionInfoMode(out string) (string, error) {

@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -277,22 +276,13 @@ func TestAttachedClientIsToldToReattach(t *testing.T) {
 	}
 }
 
-var (
-	otherProtocolOnce sync.Once
-	otherProtocolBin  string
-	otherProtocolErr  error
-	otherProtocolDir  string
-)
-
 func otherProtocolTuios(t *testing.T) string {
 	t.Helper()
-	otherProtocolOnce.Do(func() {
-		otherProtocolBin, otherProtocolErr = buildOtherProtocol()
-	})
-	if otherProtocolErr != nil {
-		t.Fatalf("build tuios with another wire protocol: %v", otherProtocolErr)
+	bin, err := buildOtherProtocol()
+	if err != nil {
+		t.Fatalf("build tuios with another wire protocol: %v", err)
 	}
-	return otherProtocolBin
+	return bin
 }
 
 func buildOtherProtocol() (string, error) {
@@ -317,7 +307,7 @@ func buildOtherProtocol() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	otherProtocolDir = dir
+	defer func() { _ = os.RemoveAll(dir) }()
 	patched := filepath.Join(dir, "protocol_version.go")
 	if err := os.WriteFile(patched, []byte(text), 0o600); err != nil {
 		return "", err
@@ -330,16 +320,7 @@ func buildOtherProtocol() (string, error) {
 	if err := os.WriteFile(overlayPath, overlay, 0o600); err != nil {
 		return "", err
 	}
-	bin := filepath.Join(dir, "tuios")
-	build := goBuild("-overlay", overlayPath, "-o", bin, "./cmd/tuios")
-	build.Dir = "../.."
-	if out, err := build.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("%v: %s", err, out)
-	}
-	if resolved, err := filepath.EvalSymlinks(bin); err == nil {
-		bin = resolved
-	}
-	return bin, nil
+	return buildVariant("other wire protocol", "-overlay", overlayPath)
 }
 
 // TestFederationLinkRedialsAfterUpgrade upgrades a daemon that holds a link

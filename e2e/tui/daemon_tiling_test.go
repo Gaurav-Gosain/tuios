@@ -101,7 +101,7 @@ func waitForSettledGeometryIn(t *testing.T, base, session string, n int) []winRe
 			stableSince = 0
 		}
 		prev = rects
-		time.Sleep(200 * time.Millisecond)
+		settleGap(base, 200*time.Millisecond)
 	}
 	if prev != nil {
 		return prev

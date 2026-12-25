@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -18,33 +17,13 @@ import (
 
 const syncNextVersion = "e2e-sync-next"
 
-var (
-	syncNextOnce sync.Once
-	syncNextBin  string
-	syncNextErr  error
-)
-
 func syncNextBinary(t *testing.T) string {
 	t.Helper()
-	syncNextOnce.Do(func() {
-		dir, err := runScratchDir("tuios-e2e-sync-next")
-		if err != nil {
-			syncNextErr = err
-			return
-		}
-		syncNextBin = filepath.Join(dir, "tuios")
-		build := goBuild("-ldflags", "-X main.version="+syncNextVersion, "-o", syncNextBin, "./cmd/tuios")
-		build.Dir = "../.."
-		out, err := build.CombinedOutput()
-		if err != nil {
-			syncNextErr = err
-			t.Logf("build: %s", out)
-		}
-	})
-	if syncNextErr != nil {
-		t.Fatalf("build the new version: %v", syncNextErr)
+	bin, err := stampedVariant(syncNextVersion)
+	if err != nil {
+		t.Fatalf("build the new version: %v", err)
 	}
-	return syncNextBin
+	return bin
 }
 
 type syncHost struct {

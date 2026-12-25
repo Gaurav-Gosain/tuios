@@ -3,11 +3,9 @@ package tuie2e
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -137,46 +135,13 @@ func processCommand(t *testing.T, pid int) string {
 	return strings.TrimSpace(string(out))
 }
 
-var (
-	newerOnce sync.Once
-	newerBin  string
-	newerErr  error
-	newerDir  string
-)
+var ()
 
 func newerTuios(t *testing.T) string {
 	t.Helper()
-	newerOnce.Do(func() {
-		dir, err := runScratchDir("tuios-e2e-newer")
-		if err != nil {
-			newerErr = err
-			return
-		}
-		newerDir = dir
-		bin := filepath.Join(dir, "tuios")
-		build := goBuild("-ldflags", "-X main.version="+newerVersion, "-o", bin, "./cmd/tuios")
-		build.Dir = "../.."
-		if out, err := build.CombinedOutput(); err != nil {
-			newerErr = &buildError{err: err, out: string(out)}
-			return
-		}
-		if newerErr = os.Chmod(bin, 0o755); newerErr != nil {
-			return
-		}
-		if resolved, err := filepath.EvalSymlinks(bin); err == nil {
-			bin = resolved
-		}
-		newerBin = bin
-	})
-	if newerErr != nil {
-		t.Fatalf("build tuios stamped %s: %v", newerVersion, newerErr)
+	bin, err := stampedVariant(newerVersion)
+	if err != nil {
+		t.Fatalf("build tuios stamped %s: %v", newerVersion, err)
 	}
-	return newerBin
+	return bin
 }
-
-type buildError struct {
-	err error
-	out string
-}
-
-func (e *buildError) Error() string { return e.err.Error() + ": " + e.out }

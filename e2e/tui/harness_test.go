@@ -92,6 +92,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -184,14 +185,6 @@ func runE2E(m *testing.M) (code int) {
 	}
 	defer unstub()
 	defer func() { _ = os.RemoveAll(shortRuntimeRoot) }()
-	defer func() {
-		if otherProtocolDir != "" {
-			_ = os.RemoveAll(otherProtocolDir)
-		}
-		if newerDir != "" {
-			_ = os.RemoveAll(newerDir)
-		}
-	}()
 
 	if bin := os.Getenv("TUIOS_E2E_BIN"); bin != "" {
 		abs, err := filepath.Abs(bin)
@@ -427,19 +420,16 @@ func soleClientMode(term *tuitest.Terminal) string {
 		return ""
 	}
 	base := v.(string)
-	out, err := tuiosOut(base, "list-clients", "--json")
-	if err != nil {
-		return ""
-	}
-	var clients []struct {
+	type client struct {
 		PID     int    `json:"pid"`
 		Session string `json:"session"`
 	}
-	if json.Unmarshal([]byte(out), &clients) != nil {
+	list, err := daemonVerb[struct{ Clients []client }](base, "list-clients", nil)
+	if err != nil {
 		return ""
 	}
 	attached, mine := 0, false
-	for _, c := range clients {
+	for _, c := range list.Clients {
 		if c.Session != "" {
 			attached++
 			mine = mine || c.PID == term.Pid()
@@ -940,11 +930,18 @@ func killDaemon(t *testing.T, base string) {
 				}
 			}
 		}
+		if !daemonAnswers(base) {
+			return
+		}
 		if out, err := tuiosCLIRun(t, base, "kill-server"); err != nil {
 			t.Logf("kill-server (best effort): %v: %s", err, strings.TrimSpace(out))
 		}
 		deadline := time.Now().Add(5 * time.Second)
+		pace := newPollPace(pollMax)
 		for {
+			if !daemonAnswers(base) {
+				return
+			}
 			out, err := tuiosCLIRun(t, base, "ls", "--json")
 			var sessions []struct {
 				Name string `json:"name"`
@@ -961,9 +958,25 @@ func killDaemon(t *testing.T, base string) {
 					"a leaked daemon can serve the next test", base, names)
 				return
 			}
-			time.Sleep(100 * time.Millisecond)
+			pace.waitUntil(deadline)
 		}
 	})
+}
+
+// daemonAnswers reports whether a program takes a connection on a daemon
+// socket under base, of any server name.
+func daemonAnswers(base string) bool {
+	socks, _ := filepath.Glob(filepath.Join(filepath.Dir(frameSocket(base)), "*.sock"))
+	for _, s := range socks {
+		if name := filepath.Base(s); strings.Contains(name, "-agent-") || strings.Contains(name, "-wayland-") {
+			continue
+		}
+		if c, err := net.DialTimeout("unix", s, time.Second); err == nil {
+			_ = c.Close()
+			return true
+		}
+	}
+	return false
 }
 
 const (

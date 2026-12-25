@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -15,39 +14,13 @@ import (
 
 const olderVersion = "v99.0.0"
 
-var (
-	olderOnce sync.Once
-	olderBin  string
-	olderErr  error
-)
-
 func olderTuios(t *testing.T) string {
 	t.Helper()
-	olderOnce.Do(func() {
-		dir, err := runScratchDir("tuios-e2e-older")
-		if err != nil {
-			olderErr = err
-			return
-		}
-		bin := filepath.Join(dir, "tuios")
-		build := goBuild("-ldflags", "-X main.version="+olderVersion, "-o", bin, "./cmd/tuios")
-		build.Dir = "../.."
-		if out, err := build.CombinedOutput(); err != nil {
-			olderErr = &buildError{err: err, out: string(out)}
-			return
-		}
-		if olderErr = os.Chmod(bin, 0o755); olderErr != nil {
-			return
-		}
-		if resolved, err := filepath.EvalSymlinks(bin); err == nil {
-			bin = resolved
-		}
-		olderBin = bin
-	})
-	if olderErr != nil {
-		t.Fatalf("build tuios stamped %s: %v", olderVersion, olderErr)
+	bin, err := stampedVariant(olderVersion)
+	if err != nil {
+		t.Fatalf("build tuios stamped %s: %v", olderVersion, err)
 	}
-	return olderBin
+	return bin
 }
 
 func runAs(bin string) []string { return []string{"sh", "-c", "exec " + posixQuote(bin) + ` "$@"`} }
@@ -62,13 +35,9 @@ func daemonOn(t *testing.T, base, bin string) {
 }
 
 func versionOf(bin string) string {
-	switch bin {
-	case olderBin:
-		return olderVersion
-	case newerBin:
-		return newerVersion
-	}
-	return ""
+	v, _ := variantVersions.Load(bin)
+	s, _ := v.(string)
+	return s
 }
 
 func daemonVersion(t *testing.T, base string) string {

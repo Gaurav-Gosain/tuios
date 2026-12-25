@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -105,6 +106,14 @@ func writeConfigAtomically(t *testing.T, path string, data []byte) {
 
 func firstRunConfig(t *testing.T, base, configHome, path string) ([]byte, error) {
 	t.Helper()
+	if prev, ok := firstRunConfigs.Load(tuiosBin); ok {
+		c := prev.(firstRun)
+		out := bytes.ReplaceAll(c.data, []byte(c.path), []byte(path))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return nil, err
+		}
+		return out, nil
+	}
 	cmd := exec.Command(tuiosBin, "keybinds", "list")
 	cmd.Dir = workDirIn(t, base)
 	cmd.Env = append(os.Environ(), "SHELL=/bin/sh")
@@ -115,8 +124,22 @@ func firstRunConfig(t *testing.T, base, configHome, path string) ([]byte, error)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("pin looks: first-run config: %v\n%s", err, out)
 	}
-	return os.ReadFile(path)
+	data, err := os.ReadFile(path)
+	if err == nil {
+		firstRunConfigs.Store(tuiosBin, firstRun{path: path, data: data})
+	}
+	return data, err
 }
+
+type firstRun struct {
+	path string
+	data []byte
+}
+
+// firstRunConfigs holds the config file the tuios under test writes on its
+// first run, by binary. The file names its own path, and nothing else in it
+// depends on the machine.
+var firstRunConfigs sync.Map
 
 func withPreV080Pins(src string, replace bool) string {
 	lines := strings.Split(src, "\n")

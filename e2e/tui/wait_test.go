@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,8 +21,8 @@ type failer interface {
 }
 
 const (
-	pollFirst = 20 * time.Millisecond
-	pollMax   = 250 * time.Millisecond
+	pollFirst = 5 * time.Millisecond
+	pollMax   = 100 * time.Millisecond
 )
 
 var (
@@ -157,6 +158,56 @@ func sendSettledBeat(t *testing.T, term *tuitest.Terminal, beat time.Duration, k
 		}
 		settled(t, term, "the client draws the key", beat)
 	}
+}
+
+// settleGap stands between two reads that must agree, in place of a fixed
+// pause. It returns once every client started under base has taken all the
+// input it was sent, pushed its state to the daemon and drawn its frame, so
+// the next read sees what follows from that. With no client that answers a
+// settle probe there is nothing to ask, and it waits d.
+func settleGap(base string, d time.Duration) {
+	if !clientsSettle(base) {
+		time.Sleep(scaled(d))
+	}
+}
+
+func clientsSettle(base string) bool {
+	asked, all := 0, true
+	clientBases.Range(func(k, v any) bool {
+		term := k.(*tuitest.Terminal)
+		if v.(string) != base {
+			return true
+		}
+		if _, exited := term.ExitCode(); exited {
+			return true
+		}
+		marks := settleMarksOf(term)
+		if marks == "" || procStopped(term.Pid()) {
+			all = false
+			return false
+		}
+		asked++
+		var a settleAnswer
+		if failureOf(func(f failer) {
+			waitUntil(f, "the client settles", uiTimeout, func() (bool, string) {
+				a = settleProbe(f, term, marks)
+				return !a.busy, "an animation runs"
+			})
+		}) != "" {
+			all = false
+		}
+		return all
+	})
+	return all && asked > 0
+}
+
+func procStopped(pid int) bool {
+	b, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return false
+	}
+	_, rest, _ := strings.Cut(string(b), ") ")
+	return strings.HasPrefix(rest, "T")
 }
 
 func settleMarksOf(term *tuitest.Terminal) string {

@@ -6,19 +6,13 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuitest"
 	"tuios.dev/shot"
 )
 
-var (
-	stampedOnce sync.Once
-	stampedBin  string
-	stampedVer  string
-	stampedErr  error
-)
+var ()
 
 var notesFileRe = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)\.md$`)
 
@@ -52,25 +46,11 @@ func newestNotesVersion(t *testing.T) string {
 func releaseStampedTuios(t *testing.T) (bin, version string) {
 	t.Helper()
 	version = newestNotesVersion(t)
-	stampedOnce.Do(func() {
-		dir, err := runScratchDir("tuios-e2e-release-notes")
-		if err != nil {
-			stampedErr = err
-			return
-		}
-		bin := filepath.Join(dir, "tuios")
-		build := goBuild("-ldflags", "-X main.version="+strings.TrimPrefix(version, "v"), "-o", bin, "./cmd/tuios")
-		build.Dir = "../.."
-		if out, err := build.CombinedOutput(); err != nil {
-			stampedErr = &buildError{err: err, out: string(out)}
-			return
-		}
-		stampedBin, stampedVer = bin, version
-	})
-	if stampedErr != nil {
-		t.Fatalf("build tuios stamped %s: %v", version, stampedErr)
+	bin, err := stampedVariant(strings.TrimPrefix(version, "v"))
+	if err != nil {
+		t.Fatalf("build tuios stamped %s: %v", version, err)
 	}
-	return stampedBin, stampedVer
+	return bin, version
 }
 
 func releaseNotesTitle(version string) string { return "What is new in tuios " + version }

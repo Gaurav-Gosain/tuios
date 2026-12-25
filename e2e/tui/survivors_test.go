@@ -31,8 +31,9 @@ func failSurvivors(t *testing.T, base string) {
 		bases := roots.all()
 		deadline := time.Now().Add(survivorGrace)
 		left := testProcs(bases)
+		pace := newPollPace(pollMax)
 		for len(left) > 0 && time.Now().Before(deadline) {
-			pause(t, "the test's processes end after its teardown", 100*time.Millisecond)
+			pace.waitUntil(deadline)
 			left = testProcs(bases)
 		}
 		for _, pid := range left {

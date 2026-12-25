@@ -129,11 +129,9 @@ func TestMermaidLiveGivesTheTerminalBack(t *testing.T) {
 
 func buildTuiosWithTags(t *testing.T, tags string) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "tuios-"+tags)
-	build := goBuild("-tags", tags, "-o", bin, "./cmd/tuios")
-	build.Dir = "../.."
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build tuios with -tags %s: %v\n%s", tags, err, out)
+	bin, err := buildVariant("tags "+tags, "-tags", tags)
+	if err != nil {
+		t.Fatalf("build tuios with -tags %s: %v", tags, err)
 	}
 	return bin
 }
