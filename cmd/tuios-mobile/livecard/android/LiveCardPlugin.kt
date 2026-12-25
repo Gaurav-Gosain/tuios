@@ -20,6 +20,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.util.TypedValue
 import android.util.Base64
 import androidx.annotation.RequiresApi
 import org.json.JSONObject
@@ -73,6 +76,8 @@ object LiveCard {
 
     /** Android draws a plan of more segments as one bar in a color of its own. */
     private const val SEGMENTS = 10
+    private const val ROOM = 4
+    private const val READ = "Open tuios to read all of the command."
 
     private var card: JSONObject? = null
     private var tilly: Icon? = null
@@ -178,13 +183,16 @@ object LiveCard {
             nm.createNotificationChannel(ch)
             nm.createNotificationChannel(NotificationChannel(ASKS, "Questions on the live card", NotificationManager.IMPORTANCE_HIGH))
         }
-        val body = c.optString(if (locked) "short" else "body")
+        val given = c.optString(if (locked) "short" else "body")
         val shows = !locked || c.optBoolean("full")
         val first = c.optJSONArray("agents")?.optJSONObject(0)
         val ask = first?.optJSONObject("ask")
         val one = c.optString("look") != "list"
-        val single = one || c.optJSONArray("agents")?.optJSONObject(1)?.optString("state") != "needs"
         val asks = first?.optString("state") == "needs"
+        val command = ask?.optString("command").orEmpty()
+        val long = shows && asks && command.isNotEmpty() && !fits(ctx, given, command)
+        val body = if (long) (listOf(READ) + given.lines().drop(if (one) 1 else 0)).joinToString("\n") else given
+        val single = one || c.optJSONArray("agents")?.optJSONObject(1)?.optString("state") != "needs"
         val b = Notification.Builder(ctx, if (asks && live) ASKS else CHANNEL)
             .setSmallIcon(NotificationActions.smallIcon(ctx))
             .setContentTitle(c.optString("title"))
@@ -203,15 +211,19 @@ object LiveCard {
         if (shows && c.optString("look") == "tilly") tilly?.let { b.setLargeIcon(it) }
         val since = if (one && asks) first!!.optLong("since") else c.optLong("since")
         b.setShowWhen(since > 0)
-        if (since > 0) b.setWhen(since).setUsesChronometer(live)
+        if (since > 0) b.setWhen(since)
+        val alone = one || c.optJSONArray("agents")?.length() == 1
+        val sub = listOf(if (alone) first?.optString("where").orEmpty() else "", c.optString("side")).filter { it.isNotEmpty() }
+        if (sub.isNotEmpty()) b.setSubText(sub.joinToString(", "))
         if (!live) return b.build()
         b.setDeleteIntent(hide(ctx))
-        if (shows && single && ask != null && ask.optString("note").isEmpty()) answers(ctx, ask, locked, body).forEach { b.addAction(it) }
+        if (shows && single && ask != null && ask.optString("note").isEmpty()) answers(ctx, ask, locked, command.isNotEmpty() && !long).forEach { b.addAction(it) }
         b.addAction(Notification.Action.Builder(Icon.createWithResource(ctx, ctx.applicationInfo.icon), "Hide", hide(ctx)).build())
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         if (Build.VERSION.SDK_INT >= 36) {
             if (shows && one && !asks) progress(ctx, c, first)?.let {
-                b.setContentText(body.lineSequence().take(2).joinToString("\n")).setSubText(first?.optString("where")).setStyle(it)
+                val over = first?.optString("state") in setOf("ended", "stopped")
+                b.setContentText(body.lineSequence().take(if (over) 1 else 2).joinToString("\n")).setStyle(it)
             }
             if (shows) b.setShortCriticalText(c.optString("chip"))
             b.extras.putBoolean(PROMOTE, true)
@@ -224,6 +236,19 @@ object LiveCard {
         val command = ask?.optString("command").orEmpty()
         val lines = body.lines()
         return if (command.isNotEmpty() && lines.size > 1 && lines[1].contains(command.lines()[0])) lines.drop(1).joinToString("\n") else body
+    }
+
+    /**
+     * Whether the card shows all of the command. An open card has room for four lines and cuts the rest
+     * without a sign. The width is that of the narrowest side of the screen, which is less than the card has.
+     */
+    private fun fits(ctx: Context, body: String, command: String): Boolean {
+        if (!body.contains(command)) return false
+        val m = ctx.resources.displayMetrics
+        val paint = TextPaint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, m) }
+        val width = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, ctx.resources.configuration.smallestScreenWidthDp - 140f, m)
+        val text = body.substring(0, body.indexOf(command) + command.length)
+        return StaticLayout.Builder.obtain(text, 0, text.length, paint, width.toInt()).build().lineCount <= ROOM
     }
 
     /** The plan as one segment for each step, or as one bar when it has more steps than Android draws. */
@@ -247,10 +272,8 @@ object LiveCard {
      * Before Android 12 no button can ask for an unlock, so a locked screen does not get one that needs it.
      * Allow is there only while the text shows all of the command.
      */
-    private fun answers(ctx: Context, ask: JSONObject, locked: Boolean, body: String): List<Notification.Action> {
+    private fun answers(ctx: Context, ask: JSONObject, locked: Boolean, whole: Boolean): List<Notification.Action> {
         val may = ask.optJSONArray("may") ?: return emptyList()
-        val command = ask.optString("command")
-        val whole = command.isNotEmpty() && body.contains(command)
         val given = (0 until may.length()).map { may.getString(it) }.filter { it != "allow" || whole }
         val unlock = !ask.optBoolean("unlocked")
         if (locked && unlock && Build.VERSION.SDK_INT < 31) return emptyList()

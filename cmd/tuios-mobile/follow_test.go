@@ -133,7 +133,7 @@ func TestTheCardFollowsWhatThePersonSaw(t *testing.T) {
 	r.quiet("the app is on the screen")
 	r.f.setAway(true)
 	r.want("the app goes away", "start")
-	if !r.holds() || r.card.Title != "api is at work" || r.card.Body != "Runs go test\nweb on studio" || r.card.Short != "web on studio" {
+	if !r.holds() || r.card.Title != "api is at work" || r.card.Body != "Runs go test" || r.card.Short != "" {
 		t.Fatalf("held %v, card %+v", r.holds(), r.card)
 	}
 	if k := r.f.opens(); k.Window != "api" {
@@ -163,7 +163,7 @@ func TestTheCardIsNotBusy(t *testing.T) {
 	r.f.mu.Unlock()
 	r.f.sync()
 	r.want("after the gap", "update")
-	if !strings.HasPrefix(r.card.Body, "four\n") {
+	if r.card.Body != "four" {
 		t.Fatalf("the card has an old step: %+v", r.card)
 	}
 	r.f.mu.Lock()
@@ -240,7 +240,7 @@ func TestALostMachineEndsTheCard(t *testing.T) {
 	r.f.mu.Unlock()
 	r.set(func() { r.m.State.Up = false })
 	r.want("the link is lost", "update")
-	if want := "web on studio\nstudio is not connected. This is what it said last."; r.card.Body != want {
+	if want := "studio is not connected. This is what it said last."; r.card.Body != want {
 		t.Fatalf("body %q, want %q", r.card.Body, want)
 	}
 	r.f.mu.Lock()

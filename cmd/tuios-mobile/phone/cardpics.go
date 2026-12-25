@@ -10,7 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 )
 
-// cardLook is a look of the live card as the person chooses it.
 type cardLook struct {
 	look        livecard.Look
 	name, words string
@@ -113,7 +112,6 @@ func cardChoice(l cardLook, inWords bool, on func() bool, choose func()) {
 	})
 }
 
-// cardSample is the card of the picture of a look. Automatic shows a question.
 func cardSample(l livecard.Look) livecard.Card {
 	const minute = 60 * 1000
 	billing := livecard.Agent{Name: "billing-split", Where: "web on devbox", State: livecard.Works, Since: 12 * minute,
@@ -261,18 +259,22 @@ func planRing(p *livecard.Plan, sign string, c s.Color) {
 	})
 }
 
-// cardNotice is the card as Android draws it: a notification in the style of the
-// system.
 func cardNotice(c livecard.Card) {
 	a := c.Agents[0]
-	body, more := LiveCard{tail: a.Where}.words(c.Look, a), ""
-	if a.Ask != nil {
-		more = "\n" + c.Side
+	body, over := LiveCard{}.words(c.Look, a), []string{"tuios"}
+	if len(c.Agents) == 1 {
+		over = append(over, a.Where)
+	}
+	if c.Side != "" {
+		over = append(over, c.Side)
+	}
+	if c.Look != livecard.List {
+		over = append(over, "12m")
 	}
 	if c.Look == livecard.List {
 		var lines []string
-		for _, x := range c.Agents {
-			lines = append(lines, x.Name+": "+x.Step.Word+" "+x.Step.Text)
+		for i, x := range c.Agents {
+			lines = append(lines, x.Name+": "+x.Step.Word+" "+x.Step.Text+", since "+[]string{"09:31", "09:39", "09:42"}[i])
 		}
 		body = strings.Join(lines, "\n")
 	}
@@ -283,16 +285,9 @@ func cardNotice(c livecard.Card) {
 	row(s.Gap(12), s.Align(s.Start)).Children(func() {
 		row(s.Size(s.Px(28)), s.Radius(14), s.NoShrink(true), s.Justify(s.Center), s.Background(tone.Work)).Children(func() { pictureIcon("terminal", 16, tone.PrimFg) })
 		column(fillRow(), s.Gap(4)).Children(func() {
-			if bar {
-				pictureText("tuios, "+a.Where, 12, 400, tone.Text2)
-			}
-			row(s.Gap(8)).Children(func() {
-				pictureText(c.Title, 15, 600, tone.Text).Style(fillRow())
-				if a.Ask == nil && c.Look != livecard.List {
-					pictureText("12:41", 13, 400, tone.Text2).Style(tabular, s.NoShrink(true))
-				}
-			})
-			pictureText(body+more, 14, 400, tone.Text2).Style(s.SingleLine(false))
+			pictureText(strings.Join(over, " • "), 12, 400, tone.Text2)
+			pictureText(c.Title, 15, 600, tone.Text)
+			pictureText(body, 14, 400, tone.Text2).Style(s.SingleLine(false))
 			if bar {
 				column(s.PaddingTop(6)).Children(func() { planBar(a.Plan) })
 			}

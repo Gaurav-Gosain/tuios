@@ -102,8 +102,6 @@ func changesOf(in []appui.Entry) *livecard.Changes {
 
 var marks = strings.NewReplacer("**", "", "__", "", "`", "")
 
-// spoken is the first sentence of a text of an agent, without its Markdown. A
-// very short one, such as "Done.", comes with the next.
 func spoken(md string) string {
 	var said []string
 	code := false

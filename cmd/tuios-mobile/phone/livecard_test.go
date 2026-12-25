@@ -37,21 +37,21 @@ func TestLiveCardWords(t *testing.T) {
 		title, body, short, chip string
 		open                     string
 	}{
-		"one at work":         {card(true, api), "api is at work", "Runs go test\nweb on studio", "web on studio", "At work", "api"},
-		"one of another host": {card(true, api, remote), "api is at work", "Runs go test\nweb on studio", "web on studio", "At work", "api"},
-		"one that asks":       {card(true, docs), "docs needs you", "web on studio", "web on studio", "Asks", "docs"},
-		"one that ended":      {card(true, ui), "ui finished", "web on studio", "web on studio", "Done", "ui"},
-		"one that is quiet":   {card(true, quiet), "api is at work", "Runs go test\nweb on studio\nQuiet since 10:44", "web on studio\nQuiet since 10:44", "Quiet", "api"},
-		"one without news":    {card(true, gone), "No news from api", "web on studio\nQuiet since 10:44", "web on studio\nQuiet since 10:44", "Quiet", "api"},
+		"one at work":         {card(true, api), "api is at work", "Runs go test", "", "At work", "api"},
+		"one of another host": {card(true, api, remote), "api is at work", "Runs go test", "", "At work", "api"},
+		"one that asks":       {card(true, docs), "docs needs you", "", "", "Asks", "docs"},
+		"one that ended":      {card(true, ui), "ui finished", "", "", "Done", "ui"},
+		"one that is quiet":   {card(true, quiet), "api is at work", "Runs go test\nQuiet since 10:44", "Quiet since 10:44", "Quiet", "api"},
+		"one without news":    {card(true, gone), "No news from api", "Quiet since 10:44", "Quiet since 10:44", "Quiet", "api"},
 		"one quiet, one at work": {card(true, quiet, agent("e1", dc.AgentWorking, "", at(9, 0))), "2 agents at work",
 			"e1: At work since 09:00\napi: Runs go test, quiet since 10:44", "e1: At work since 09:00\napi: Quiet since 10:44", "At work", ""},
 		"four": {card(true, api, ui, db, docs), "1 needs you",
-			"docs: Needs you\napi: Runs go test, at work since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01",
+			"docs: Needs you\napi: Runs go test, since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01",
 			"docs: Needs you\napi: At work since 10:42\ndb: Stopped with an error at 11:02\nui: Finished at 11:01", "Asks", "docs"},
-		"one at work, lost": {card(false, api), "api was at work", "Runs go test\nweb on studio\nstudio is not connected. This is what it said last.",
-			"web on studio\nstudio is not connected. This is what it said last.", "Offline", "api"},
+		"one at work, lost": {card(false, api), "api was at work", "Runs go test\nstudio is not connected. This is what it said last.",
+			"studio is not connected. This is what it said last.", "Offline", "api"},
 		"two at work": {card(true, api, agent("e1", dc.AgentWorking, "", at(9, 0))), "2 agents at work",
-			"e1: At work since 09:00\napi: Runs go test, at work since 10:42", "e1: At work since 09:00\napi: At work since 10:42", "At work", ""},
+			"e1: At work since 09:00\napi: Runs go test, since 10:42", "e1: At work since 09:00\napi: At work since 10:42", "At work", ""},
 		"two at work, lost": {card(false, api, agent("e1", dc.AgentWorking, "", at(9, 0))), "2 agents without news",
 			"e1: Not connected\napi: Runs go test, not connected", "e1: Not connected\napi: Not connected", "Offline", ""},
 		"an agent that nobody follows": {card(true, agent("other", dc.AgentWorking, "", 0)), "", "", "", "Done", ""},
@@ -70,7 +70,7 @@ func TestLiveCardWords(t *testing.T) {
 		t.Errorf("a card with room for 3 agents says %q", few.Body)
 	}
 	api.Meta = map[string]any{appui.MetaNow: "Bash: go test ./..."}
-	if c := card(true, api); c.Body != "Running go test ./...\nweb on studio" {
+	if c := card(true, api); c.Body != "Running go test ./..." {
 		t.Errorf("the tool that runs now does not show: %+v", c)
 	}
 	if c := card(true, api); c.Since != at(10, 42) {
@@ -102,12 +102,12 @@ func TestTheCardInWords(t *testing.T) {
 		look        livecard.Look
 		body, short string
 	}{
-		"one task": {[]dc.Agent{ag}, facts, livecard.Task, "Step 5 of 7, write the tests\n1 file, +12 −3\nweb on studio", "web on studio"},
-		"Tilly":    {[]dc.Agent{ag}, facts, livecard.Tilly, "I move it to one place.\n1 file, +12 −3\nweb on studio", "web on studio"},
-		"asks":     {[]dc.Agent{needs}, asks, livecard.Task, "Run this command?\n$ make deploy\nweb on studio", "Asks to run a command\nweb on studio"},
-		"asks, one more": {[]dc.Agent{needs, more}, asks, livecard.Task, "Run this command?\n$ make deploy\nweb on studio\n1 more at work",
-			"Asks to run a command\nweb on studio\n1 more at work"},
-		"done": {[]dc.Agent{done}, facts, livecard.Task, "I move it to one place.\n4 of 7 steps done\n1 file, +12 −3\nweb on studio", "web on studio"},
+		"one task": {[]dc.Agent{ag}, facts, livecard.Task, "Step 5 of 7, write the tests\n1 file, +12 −3", ""},
+		"Tilly":    {[]dc.Agent{ag}, facts, livecard.Tilly, "I move it to one place.\n1 file, +12 −3", ""},
+		"asks":     {[]dc.Agent{needs}, asks, livecard.Task, "Run this command?\n$ make deploy", "Asks to run a command"},
+		"asks, one more": {[]dc.Agent{needs, more}, asks, livecard.Task, "Run this command?\n$ make deploy",
+			"Asks to run a command"},
+		"done": {[]dc.Agent{done}, facts, livecard.Task, "I move it to one place.\n4 of 7 steps done\n1 file, +12 −3", ""},
 	} {
 		c := LiveCardOf([]Machine{{Name: "studio", State: appui.State{Up: true, Agents: tc.agents}}}, keys, 5, time.UTC, tc.facts).Card(tc.look, LockRule{}, false)
 		if c.Body != tc.body || c.Short != tc.short {

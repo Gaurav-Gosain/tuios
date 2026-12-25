@@ -80,12 +80,7 @@ type Alert struct {
 func Here() bool { return runtime.GOOS == "android" || runtime.GOOS == "ios" }
 
 // Lines is how many agents the card has room for.
-func Lines() int {
-	if runtime.GOOS == "ios" {
-		return 3
-	}
-	return 5
-}
+func Lines() int { return 3 }
 
 // Adopt takes over the Live Activity that an earlier run of the app started, and
 // reports whether there is one. Only iOS has it.
