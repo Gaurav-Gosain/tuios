@@ -29,6 +29,15 @@ const railGitMaxOut = 4 << 20
 
 const railGitMaxMarks = 20000
 
+type railGitWatchSnap struct {
+	ok      bool
+	root    string
+	dir     string
+	treeOn  bool
+	treeGen uint64
+	treeLen int
+}
+
 type railGitState struct {
 	dir, root             string
 	marks                 map[string]string
@@ -42,6 +51,7 @@ type railGitState struct {
 	on                    bool
 	lgen                  uint64
 	fg                    string
+	watchSnap             railGitWatchSnap
 }
 
 type railGitMsg struct {
@@ -157,6 +167,7 @@ func (m *OS) applyRailGit(msg railGitMsg) tea.Cmd {
 	g.root = msg.root
 	g.marks, g.untracked = msg.marks, msg.unt
 	g.dirs = railGitDirs(msg.marks, msg.unt)
+	g.watchSnap = railGitWatchSnap{}
 	g.gen++
 	var next tea.Cmd
 	if g.again {
@@ -388,6 +399,18 @@ func (m *OS) railGitWatch() tea.Cmd {
 	if m.Client == ClientUnknown {
 		return nil
 	}
+	snap := railGitWatchSnap{
+		ok:      true,
+		root:    g.root,
+		dir:     g.dir,
+		treeOn:  m.filesTreeOn(),
+		treeGen: m.filesTree.gen,
+		treeLen: len(m.filesTree.dirs),
+	}
+	if g.watchSnap == snap {
+		return nil
+	}
+	g.watchSnap = snap
 	dirs, key := m.railGitWatchTargets()
 	if key == g.key {
 		return nil
