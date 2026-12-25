@@ -137,7 +137,7 @@ func (d *Daemon) verbMuteHost(_ *connState, params json.RawMessage) (any, *verbE
 }
 
 func hostMutedKind(kind string) bool {
-	return slices.Contains([]string{AttentionFinished, AttentionErrored, AttentionResume, AttentionMail, AttentionCommand}, kind)
+	return slices.Contains([]string{AttentionFinished, AttentionErrored, AttentionResume, AttentionMail, AttentionCommand, AttentionNotice}, kind)
 }
 
 func (a *attentionStore) hostMuted(host string) bool {

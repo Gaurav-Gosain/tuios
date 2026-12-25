@@ -929,6 +929,8 @@ func inboxKindWords(it session.AttentionItem) string {
 		return "runs minimized in Rex"
 	case session.AttentionCommand:
 		return "ran a slow command"
+	case session.AttentionNotice:
+		return "has a notice"
 	}
 	return it.Kind
 }
@@ -1069,6 +1071,8 @@ func inboxGroupTitle(kind string) string {
 		return "Minimized in Rex"
 	case session.AttentionCommand:
 		return "Slow commands"
+	case session.AttentionNotice:
+		return "Notices"
 	}
 	return kind
 }
@@ -2121,6 +2125,8 @@ func inboxKindGlyph(kind string) string {
 		return rexMinimizedGlyph()
 	case session.AttentionCommand:
 		return "$"
+	case session.AttentionNotice:
+		return "i"
 	}
 	return agentStateIndicator(inboxAlertState(kind))
 }

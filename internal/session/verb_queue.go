@@ -447,7 +447,7 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 		LogBasic("Cancelled queued %s in session %s", strings.Join(cancelled, ","), sess.Name())
 		for _, window := range stalledIn {
 			if w, ok := findWindowState(state, window); ok {
-				d.attention.closeHeldPrompt(sess.Name(), window, attentionText(queueStalledSummary(w), attentionMaxSummary))
+				d.attention.closeNotice(sess.Name(), window, attentionText(queueStalledSummary(w), attentionMaxSummary))
 			}
 		}
 		d.publishQueued(holder)

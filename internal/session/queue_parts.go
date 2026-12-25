@@ -236,20 +236,7 @@ func queueFailedSummary(w WindowState, why string) string {
 }
 
 func (a *attentionStore) openQueueFailed(sessionName string, w WindowState, why string) {
-	if a == nil {
-		return
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.upsertLocked(AttentionItem{
-		Kind:      AttentionQuestion,
-		Session:   sessionName,
-		Window:    w.ID,
-		Workspace: w.Workspace,
-		Harness:   w.AgentHarness,
-		Name:      attentionText(windowLabelOf(w), attentionMaxSummary),
-		Summary:   attentionText(queueFailedSummary(w, why), attentionMaxSummary),
-	})
+	a.openNotice(sessionName, w, queueFailedSummary(w, why))
 }
 
 func groupDigits(n int) string {

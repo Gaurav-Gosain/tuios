@@ -141,6 +141,9 @@ const (
 	// why, and nothing of the mail. That machine says so in the hello this
 	// machine's link to it sends. See held_mail.go.
 	AttentionHeldMail = "held_mail"
+	// AttentionNotice is something about a pane that the person can look at and
+	// that no agent waits for. It raises no alert and counts nowhere.
+	AttentionNotice = "notice"
 )
 
 // AttentionKindNames lists the kinds in the order the Inbox groups them: what
@@ -149,7 +152,7 @@ const (
 // waiting to leave. list-attention sorts by it. A plan follows the approvals
 // it is a larger kind of, and an ask sits with them: something is waiting on
 // the answer.
-var AttentionKindNames = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion, AttentionMail, AttentionErrored, AttentionResume, AttentionFinished, AttentionOutbox, AttentionHeldMail}
+var AttentionKindNames = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion, AttentionMail, AttentionErrored, AttentionResume, AttentionFinished, AttentionNotice, AttentionOutbox, AttentionHeldMail}
 
 // Close reasons an attention event carries on its closing action.
 const (

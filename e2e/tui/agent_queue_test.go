@@ -23,7 +23,8 @@ import (
 // Then the same pane runs a stand-in for Claude Code's input box, and the
 // person types half a prompt into it while the agent rests. A message queued
 // then waits: the agents view says "Waits: your draft is in the prompt box",
-// and once the draft has held it long enough the row moves to Needs you. The
+// and once the draft has held it long enough the row moves to Review as a
+// quiet notice, and nothing needs the person. The
 // person clears the box, and the message is typed only after three seconds
 // with no key from the person. Frames of each step are saved under
 // artifactDir.
@@ -159,12 +160,15 @@ func queueWaitsForTheDraft(t *testing.T, term *tuitest.Terminal, base string) {
 	}
 
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return showsWait(s) && strings.Contains(s.Text(), "1 needs you")
+		return showsWait(s) && strings.Contains(s.Text(), "1 to review")
 	}, 20*time.Second); err != nil {
-		t.Fatalf("the held draft never moved to Needs you: %v\n%s", err, term.Snapshot())
+		t.Fatalf("the held draft never moved to Review: %v\n%s", err, term.Snapshot())
 	}
-	saveArtifact(t, term, dir, "agent-queue-draft-needs-you")
-	savePNG(t, term.Screen(), shot.XTermPalette(), dir, "agent-queue-draft-needs-you")
+	saveArtifact(t, term, dir, "agent-queue-draft-notice")
+	savePNG(t, term.Screen(), shot.XTermPalette(), dir, "agent-queue-draft-notice")
+	if strings.Contains(term.Screen().Text(), "1 needs you") {
+		t.Fatalf("ASSERTION: a held draft counts as waiting for the person\n%s", term.Snapshot())
+	}
 	if strings.Contains(term.Screen().Text(), marker) {
 		t.Fatalf("ASSERTION: the queued message was typed into the person's draft\n%s", term.Snapshot())
 	}

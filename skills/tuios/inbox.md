@@ -28,6 +28,8 @@ the prompts only the person may answer.
   program that reported its own resume command with OSC 7577. A program row
   has no `agent_session_id`. `tuios resume-agent` types either one
 - a finished turn nobody has looked at
+- a notice (kind `notice`): a queued message that waits, or that an agent did
+  not take. It raises no alert and does not need the person
 - mail waiting for another machine's link (kind `outbox`), with why the link
   is down
 - mail another machine keeps for this one while its link here is down (kind

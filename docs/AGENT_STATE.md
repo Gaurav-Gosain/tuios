@@ -5180,8 +5180,11 @@ While your draft holds a message, the agents view shows "Waits: your draft is
 in the prompt box" on the agent's row, and `get-agent-state` reports
 `draft_held`. Send or clear the draft, and the message is typed 3 seconds
 after your last key. A draft that holds a message for 10 minutes opens a
-question in the Inbox, and the row moves to Needs you. Nothing is dropped for
-waiting. The daemon log says when a message starts to wait, and why. Claude
+notice in the Inbox. A notice raises no alert, sends no push and is not in the
+count of what needs you. Nothing is dropped for waiting. The daemon log says
+when a message starts to wait, and why.
+
+Claude
 Code, Codex, omp and Antigravity have a `[prompt_box]` block. Every other
 harness gets the 3 second pause, and a line that you wrote since the agent came
 to rest holds the message until you send it. While a draft holds a message, output from
@@ -5190,7 +5193,7 @@ the pane and your keys arm the next look.
 **A menu or a small pane.** While tuios cannot see the prompt box, it looks at
 the pane again every 5 seconds. It types the message when the box is back.
 `tuios queue ls` says why a message waits. After 10 minutes the Inbox gets a
-question on the pane with the reason. When the agent ends, the wait ends too. An
+notice on the pane with the reason. When the agent ends, the wait ends too. An
 agent in tmux or in a container is held the same way, once the pane has
 shown its prompt box.
 
@@ -5235,13 +5238,13 @@ running with its input box empty (Claude Code), or, for a harness whose rules
 cannot show working, new output. Taken, the message leaves the queue.
 Not taken within the stall window (5 seconds), it is marked `stalled` and is
 never typed again, so text is never typed twice, and the Inbox gets a
-question on the pane: "Your queued message was typed, but api did not take
+notice on the pane: "Your queued message was typed, but api did not take
 it. Look at the pane." A stalled message holds the ones behind it until the
 pane next shows `working` (the agent took it late, or you dealt with the
 pane), which drops it, or until you drop it with `tuios queue rm`. The daemon
 watches the pane for ten minutes more, and once it turns `working` or its
 screen shows a turn running with its input box empty, the message is dropped
-and the question closed: a hook that reports the agent's state can come late
+and the notice closed: a hook that reports the agent's state can come late
 or never, as when Claude Code kills one at its timeout on a loaded machine.
 A finished turn or a `needs_input` does not drop the message, since the agent
 can end the turn it was on, or ask something, with the message still in its
@@ -5299,7 +5302,7 @@ message can never answer an approval or a question.
 `cancel-queued` drops messages before they are typed. You, with the nonce, may
 drop any. A pane may drop only what it queued, a linked machine only what it
 queued, and a shell every message but yours. A message being typed cannot be
-dropped. Dropping a stalled message closes its Inbox question and lets the
+dropped. Dropping a stalled message closes its Inbox notice and lets the
 ones behind it be typed at the pane's next rest, one reached after the stalled
 message was typed, since its text may still sit in the input box. Linked
 machines are told apart by the name their link gave; two that gave none each

@@ -369,7 +369,7 @@ func (d *Daemon) publishQueued(windows ...string) {
 			return nil
 		})
 		if !d.queue.draftHeld(window) {
-			d.attention.closeHeldPrompt(sess.Name(), window, DraftHeldSummary)
+			d.attention.closeNotice(sess.Name(), window, DraftHeldSummary)
 		}
 		if !d.queue.askedAbout(window) {
 			d.attention.closeQueueHeld(sess.Name(), window)
@@ -789,17 +789,7 @@ func (a *attentionStore) openQueueStalled(sessionName string, w WindowState) str
 		return ""
 	}
 	summary := attentionText(queueStalledSummary(w), attentionMaxSummary)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.upsertLocked(AttentionItem{
-		Kind:      AttentionQuestion,
-		Session:   sessionName,
-		Window:    w.ID,
-		Workspace: w.Workspace,
-		Harness:   w.AgentHarness,
-		Name:      attentionText(windowLabelOf(w), attentionMaxSummary),
-		Summary:   summary,
-	})
+	a.openNotice(sessionName, w, summary)
 	return summary
 }
 
@@ -850,7 +840,7 @@ func (d *Daemon) watchStalledQueue(sess *Session, window string, e *queueEntry, 
 	} else if e.done != nil {
 		e.done(queueRefused)
 	}
-	d.attention.closeHeldPrompt(sess.Name(), window, summary)
+	d.attention.closeNotice(sess.Name(), window, summary)
 	d.publishQueued(window)
 }
 

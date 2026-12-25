@@ -44,6 +44,8 @@ func attentionGroupTitle(kind string) string {
 		return "Minimized in Rex"
 	case session.AttentionCommand:
 		return "Slow commands"
+	case session.AttentionNotice:
+		return "Notices"
 	}
 	return kind
 }

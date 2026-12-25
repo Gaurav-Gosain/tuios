@@ -30,9 +30,11 @@ type Need struct {
 }
 
 // NeedsItem reports whether an Inbox item waits for the person: it is not
-// snoozed, a finished turn or mail waiting for its machine.
+// snoozed, a finished turn, a notice, mail waiting for its machine, or a
+// question that the agent which started this one may still answer.
 func NeedsItem(it *dc.AttentionItem) bool {
-	return it.SnoozedUntil == 0 && it.Kind != dc.AttentionFinished && it.Kind != dc.AttentionOutbox
+	return it.SnoozedUntil == 0 && it.WithParentUntil == 0 &&
+		it.Kind != dc.AttentionFinished && it.Kind != dc.AttentionNotice && it.Kind != dc.AttentionOutbox
 }
 
 // Needs merges the agents that wait or failed with the open Inbox items. An

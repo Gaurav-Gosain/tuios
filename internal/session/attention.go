@@ -58,6 +58,11 @@ const (
 	// slow_command_seconds and ended. It closes when the person focuses the
 	// pane, or the pane closes. See slow_commands.go.
 	AttentionCommand = "command"
+	// AttentionNotice is something about a pane that the person can look at and
+	// that no agent waits for, such as a queued message that a text in the
+	// prompt box holds. It raises no alert and counts nowhere. A client that
+	// predates the kind lists it and raises no alert either.
+	AttentionNotice = "notice"
 )
 
 // AttentionKindNames lists the kinds in the order the Inbox groups them: what
@@ -66,7 +71,7 @@ const (
 // waiting to leave. list-attention sorts by it. A plan follows the approvals
 // it is a larger kind of, and an ask sits with them: something is waiting on
 // the answer.
-var AttentionKindNames = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion, AttentionMail, AttentionErrored, AttentionResume, AttentionFinished, AttentionCommand, AttentionRexRun, AttentionOutbox, AttentionHeldMail}
+var AttentionKindNames = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion, AttentionMail, AttentionErrored, AttentionResume, AttentionFinished, AttentionCommand, AttentionNotice, AttentionRexRun, AttentionOutbox, AttentionHeldMail}
 
 // Close reasons an attention event carries on its closing action.
 const (
@@ -633,6 +638,7 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 		a.closeKeyLocked(attentionKey(AttentionApproval, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
 	if state != AgentStateErrored.Name() {
+	a.closeKeyLocked(attentionKey(AttentionNotice, sessionName, ev.Window, 0), AttentionClosedResolved)
 		a.closeKeyLocked(attentionKey(AttentionErrored, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
 	switch state {
@@ -724,7 +730,7 @@ func (a *attentionStore) closeWindow(sessionName, window string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, kind := range []string{AttentionApproval, AttentionErrored, AttentionFinished, AttentionResume, AttentionCommand} {
+	for _, kind := range []string{AttentionApproval, AttentionErrored, AttentionFinished, AttentionResume, AttentionCommand, AttentionNotice} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
 	a.releaseChildrenOfLocked(window)
@@ -741,7 +747,7 @@ func (a *attentionStore) closeExited(sessionName, window string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, kind := range []string{AttentionApproval, AttentionPlan, AttentionQuestion} {
+	for _, kind := range []string{AttentionApproval, AttentionPlan, AttentionQuestion, AttentionNotice} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
 	a.releaseChildrenOfLocked(window)
@@ -801,18 +807,22 @@ func (a *attentionStore) openHeldPrompt(sessionName string, w WindowState) strin
 }
 
 func (a *attentionStore) closeHeldPrompt(sessionName, window, summary string) {
-	a.closeQuestion(sessionName, window, func(s string) bool { return s == summary })
+	a.closeSummary(AttentionQuestion, sessionName, window, func(s string) bool { return s == summary })
 }
 
-func (a *attentionStore) closeQuestion(sessionName, window string, mine func(summary string) bool) {
+func (a *attentionStore) closeNotice(sessionName, window, summary string) {
+	a.closeSummary(AttentionNotice, sessionName, window, func(s string) bool { return s == summary })
+}
+
+func (a *attentionStore) closeSummary(kind, sessionName, window string, mine func(summary string) bool) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	key := attentionKey(AttentionQuestion, sessionName, window, 0)
+	key := attentionKey(kind, sessionName, window, 0)
 	if id, ok := a.snoozedKey[key]; ok {
-		if it := a.snoozed[id]; it.Kind == AttentionQuestion && mine(it.Summary) {
+		if it := a.snoozed[id]; it.Kind == kind && mine(it.Summary) {
 			a.dropSnoozedLocked(id, AttentionClosedResolved)
 		}
 	}
@@ -820,7 +830,7 @@ func (a *attentionStore) closeQuestion(sessionName, window string, mine func(sum
 	if !ok {
 		return
 	}
-	if it := a.items[id]; it.Kind == AttentionQuestion && mine(it.Summary) {
+	if it := a.items[id]; it.Kind == kind && mine(it.Summary) {
 		a.closeLocked(id, AttentionClosedResolved)
 	}
 }
@@ -1348,7 +1358,7 @@ func (it AttentionItem) NeedsYou() bool {
 		return false
 	}
 	switch it.Kind {
-	case AttentionFinished, AttentionOutbox, AttentionHeldMail, AttentionRexRun, AttentionCommand:
+	case AttentionFinished, AttentionOutbox, AttentionHeldMail, AttentionRexRun, AttentionCommand, AttentionNotice:
 		return false
 	}
 	return true

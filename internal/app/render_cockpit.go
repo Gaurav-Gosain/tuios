@@ -226,7 +226,7 @@ func (l ckLook) ckItemMark(it session.AttentionItem) (string, color.Color) {
 		return inboxKindGlyph(it.Kind), l.pal.AccentBright
 	case session.AttentionRexRun:
 		return inboxKindGlyph(it.Kind), l.pal.FgMute
-	case session.AttentionCommand:
+	case session.AttentionCommand, session.AttentionNotice:
 		return inboxKindGlyph(it.Kind), l.pal.FgDim
 	}
 	return l.ckStateMark("needs_input", ckGlyphNeeds), l.pal.Attention
@@ -1475,7 +1475,7 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 			defer func() { right = append([]ckSeg{{t: "shared folder", fg: pal.Warn}}, right...) }()
 		}
 	}
-	if r.hasItem && r.group != ckReview {
+	if r.hasItem && (r.group != ckReview || r.item.Kind == session.AttentionNotice) {
 		verb, rest = ckItemVerb(r.item)
 		if r.item.Kind == session.AttentionErrored {
 			ink = pal.Warn
@@ -1486,7 +1486,7 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 		if r.item.Kind == session.AttentionResume && len(r.item.RiskyFlags) > 0 {
 			ink = pal.Warn
 		}
-		if r.item.Kind == session.AttentionRexRun {
+		if r.item.Kind == session.AttentionRexRun || r.item.Kind == session.AttentionNotice {
 			ink = pal.FgDim
 		}
 		if w := m.resumeRowWords(r.item); r.item.Kind == session.AttentionResume && w != "" {
@@ -1600,10 +1600,12 @@ func ckItemVerb(it session.AttentionItem) (verb, rest string) {
 	case session.AttentionPlan:
 		return "Plan", inboxPlanRowText(it)
 	case session.AttentionQuestion, session.AttentionAsk:
+		return "Asks", sum
+	case session.AttentionNotice:
 		if it.Summary == session.DraftHeldSummary {
 			return ckDraftVerb, sum
 		}
-		return "Asks", sum
+		return "Notice", sum
 	case session.AttentionMail:
 		if it.HeldID != 0 {
 			return "Held mail", sum

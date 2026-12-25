@@ -129,7 +129,7 @@ func (s *stallStage) waitScreen(step string, ok func(string) bool) string {
 	}
 }
 
-func (s *stallStage) stalledQuestions() []string {
+func (s *stallStage) stalledNotices() []string {
 	s.t.Helper()
 	out := s.cli("list-attention", "list-attention", "--json")
 	var res struct {
@@ -145,7 +145,7 @@ func (s *stallStage) stalledQuestions() []string {
 	}
 	var ids []string
 	for _, it := range res.Items {
-		if it.Window == s.win && it.Kind == "question" && strings.Contains(it.Summary, "did not take it") {
+		if it.Window == s.win && it.Kind == "notice" && strings.Contains(it.Summary, "did not take it") {
 			ids = append(ids, it.ID)
 		}
 	}
@@ -164,19 +164,19 @@ func (s *stallStage) queueState() string {
 	return s.cli("queue ls", "queue", "ls", "-s", s.sess, "-w", s.win)
 }
 
-func (s *stallStage) waitQuestion(step string, want bool, within time.Duration) {
+func (s *stallStage) waitNotice(step string, want bool, within time.Duration) {
 	s.t.Helper()
 	deadline := time.Now().Add(within)
 	pace := newPollPace(200 * time.Millisecond)
 	for {
-		open := len(s.stalledQuestions()) > 0
+		open := len(s.stalledNotices()) > 0
 		if open == want {
-			s.log.add("%-44s question open=%v queue=%q", step, open, strings.TrimSpace(s.queueState()))
+			s.log.add("%-44s notice open=%v queue=%q", step, open, strings.TrimSpace(s.queueState()))
 			return
 		}
 		if time.Now().After(deadline) {
-			s.log.add("%-44s question open=%v queue=%q", step, open, strings.TrimSpace(s.queueState()))
-			s.t.Fatalf("ASSERTION: %s: the stalled question is open=%v after %s, want %v\nqueue: %s\nscreen:\n%s", step, open, within, want, s.queueState(), s.screen())
+			s.log.add("%-44s notice open=%v queue=%q", step, open, strings.TrimSpace(s.queueState()))
+			s.t.Fatalf("ASSERTION: %s: the stalled notice is open=%v after %s, want %v\nqueue: %s\nscreen:\n%s", step, open, within, want, s.queueState(), s.screen())
 		}
 		pace.wait()
 	}
@@ -189,16 +189,16 @@ func (s *stallStage) rest() {
 	s.hook("Stop", "done")
 }
 
-// TestQueuedMessageTakenWhileItsHookIsLostRaisesNoQuestion: the pane takes the
+// TestQueuedMessageTakenWhileItsHookIsLostRaisesNoNotice: the pane takes the
 // queued message, clears its box and shows a turn running, and the hook that
 // would say working does not come within the five seconds, as when Claude
-// Code killed it on a loaded machine. No question opens, and the message
+// Code killed it on a loaded machine. No notice opens, and the message
 // leaves the queue. The hook coming late, after the gate, changes nothing.
 //
 // Negative control: with the screen evidence taken out of promptGate.check,
-// the question opens five seconds after the message is typed and the test
+// the notice opens five seconds after the message is typed and the test
 // fails on it.
-func TestQueuedMessageTakenWhileItsHookIsLostRaisesNoQuestion(t *testing.T) {
+func TestQueuedMessageTakenWhileItsHookIsLostRaisesNoNotice(t *testing.T) {
 	s := newStallStage(t, "queue-taken-hook-lost")
 	s.hook("UserPromptSubmit", "working")
 	s.hook("Stop", "done")
@@ -208,13 +208,13 @@ func TestQueuedMessageTakenWhileItsHookIsLostRaisesNoQuestion(t *testing.T) {
 	s.waitScreen("the stand-in took it", func(text string) bool { return strings.Contains(text, "> "+marker) })
 	deadline := time.Now().Add(7 * time.Second)
 	for time.Now().Before(deadline) {
-		if ids := s.stalledQuestions(); len(ids) > 0 {
-			s.log.add("%-44s question open=%v", "no hook for 7s", true)
-			t.Fatalf("ASSERTION: the message the pane took opened a not-taken question %v\nqueue: %s\nscreen:\n%s", ids, s.queueState(), s.screen())
+		if ids := s.stalledNotices(); len(ids) > 0 {
+			s.log.add("%-44s notice open=%v", "no hook for 7s", true)
+			t.Fatalf("ASSERTION: the message the pane took opened a not-taken notice %v\nqueue: %s\nscreen:\n%s", ids, s.queueState(), s.screen())
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	s.log.add("%-44s question open=false queue=%q", "no hook for 7s", strings.TrimSpace(s.queueState()))
+	s.log.add("%-44s notice open=false queue=%q", "no hook for 7s", strings.TrimSpace(s.queueState()))
 	if out := s.queueState(); !strings.Contains(out, "Nothing is queued") {
 		t.Errorf("ASSERTION: the taken message is still queued: %q", out)
 	}
@@ -223,27 +223,27 @@ func TestQueuedMessageTakenWhileItsHookIsLostRaisesNoQuestion(t *testing.T) {
 	}
 
 	s.hook("UserPromptSubmit", "working")
-	s.waitQuestion("the late hook", false, time.Second)
+	s.waitNotice("the late hook", false, time.Second)
 	s.rest()
 }
 
-// TestQueuedMessageLeftInTheBoxRaisesAQuestionThatClosesOnceTaken: a message
-// the agent leaves in its input box still opens the question, and the
+// TestQueuedMessageLeftInTheBoxRaisesANoticeThatClosesOnceTaken: a message
+// the agent leaves in its input box still opens the notice, and the
 // question closes once the pane is past it, with or without a report.
 //
 // First the pane's next state change closes it: the Enter is not read as
 // submit, the message sits in the box past the gate while the screen shows
-// the agent at work on something else, and the question opens,
-// and a hook report of working closes it and drops the message. Then the
-// message sits in the box again, the person presses Enter in the pane, the
-// agent takes it, and no hook reports it. The question closes and the message
+// the agent at work on something else, and the notice opens,
+// and a hook report of working closes it and drops the message. Then a second
+// message sits in the box, the person presses Enter in the pane, the
+// agent takes it, and no hook reports it. The notice closes and the message
 // leaves the queue.
 //
-// Negative control: with watchStalledQueue returning at once, the question
+// Negative control: with watchStalledQueue returning at once, the notice
 // opened for the second message stays open and the test fails on that. With
-// screenShowsTaken not reading the input box, the question never opens for
+// screenShowsTaken not reading the input box, the notice never opens for
 // the first message.
-func TestQueuedMessageLeftInTheBoxRaisesAQuestionThatClosesOnceTaken(t *testing.T) {
+func TestQueuedMessageLeftInTheBoxRaisesANoticeThatClosesOnceTaken(t *testing.T) {
 	s := newStallStage(t, "queue-left-in-box")
 	s.hook("UserPromptSubmit", "working")
 	s.hook("Stop", "done")
@@ -251,7 +251,7 @@ func TestQueuedMessageLeftInTheBoxRaisesAQuestionThatClosesOnceTaken(t *testing.
 	s.setMode("busy")
 	const first = "queued-left-in-box-8a1c"
 	s.queue(first)
-	s.waitQuestion("Enter not read as submit", true, 3*promptStallE2E)
+	s.waitNotice("Enter not read as submit", true, 3*promptStallE2E)
 	if out := s.queueState(); !strings.Contains(out, "stalled") {
 		t.Errorf("ASSERTION: the message left in the box is not marked stalled: %q", out)
 	}
@@ -259,7 +259,7 @@ func TestQueuedMessageLeftInTheBoxRaisesAQuestionThatClosesOnceTaken(t *testing.
 		t.Fatalf("the stand-in took a message it was meant to leave in the box\n%s", s.screen())
 	}
 	s.hook("UserPromptSubmit", "working")
-	s.waitQuestion("a hook report of working", false, uiTimeout)
+	s.waitNotice("a hook report of working", false, uiTimeout)
 	if out := s.queueState(); !strings.Contains(out, "Nothing is queued") {
 		t.Errorf("ASSERTION: the stalled message stayed queued after the pane worked: %q", out)
 	}
@@ -269,11 +269,11 @@ func TestQueuedMessageLeftInTheBoxRaisesAQuestionThatClosesOnceTaken(t *testing.
 
 	const second = "queued-taken-late-3e9f"
 	s.queue(second)
-	s.waitQuestion("left in the box again", true, 3*promptStallE2E)
+	s.waitNotice("left in the box again", true, 3*promptStallE2E)
 	s.setMode("take")
 	s.cli("the person presses Enter", "send-keys", "-s", s.sess, "-w", s.win, "Enter")
 	s.waitScreen("the stand-in took it", func(text string) bool { return strings.Contains(text, "> "+second) })
-	s.waitQuestion("taken late with no report", false, uiTimeout)
+	s.waitNotice("taken late with no report", false, uiTimeout)
 	if out := s.queueState(); !strings.Contains(out, "Nothing is queued") {
 		t.Errorf("ASSERTION: the message taken late stayed queued: %q", out)
 	}
@@ -301,13 +301,13 @@ func TestQueuedMessageLeftInTheBoxStaysStalledThroughALateStop(t *testing.T) {
 	s.setMode("busy")
 	const marker = "queued-left-then-stop-5c7e"
 	s.queue(marker)
-	s.waitQuestion("Enter not read as submit", true, 3*promptStallE2E)
+	s.waitNotice("Enter not read as submit", true, 3*promptStallE2E)
 
 	stillStalled := func(step string) {
 		t.Helper()
 		time.Sleep(3 * time.Second)
 		out := s.queueState()
-		s.log.add("%-44s question open=%v queue=%q", step, len(s.stalledQuestions()) > 0, strings.TrimSpace(out))
+		s.log.add("%-44s notice open=%v queue=%q", step, len(s.stalledNotices()) > 0, strings.TrimSpace(out))
 		if !strings.Contains(out, "stalled") {
 			t.Fatalf("ASSERTION: %s dropped the message still in the box: %q\nscreen:\n%s", step, out, s.screen())
 		}
@@ -350,9 +350,9 @@ func TestDroppingAStalledQueuedMessageEndsItsWatch(t *testing.T) {
 
 	s.setMode("busy")
 	s.queue("queued-then-dropped-2f6a")
-	s.waitQuestion("Enter not read as submit", true, 3*promptStallE2E)
+	s.waitNotice("Enter not read as submit", true, 3*promptStallE2E)
 	s.cli("queue rm", "queue", "rm", "--all", "-s", s.sess, "-w", s.win)
-	s.waitQuestion("dropped with queue rm", false, uiTimeout)
+	s.waitNotice("dropped with queue rm", false, uiTimeout)
 
 	const ended = "Stopped watching window "
 	deadline := time.Now().Add(uiTimeout)

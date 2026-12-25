@@ -337,17 +337,17 @@ func (d *Daemon) surfaceDraft(window string) {
 		return
 	}
 	LogBasic("A draft held the queue for window %s for %s", shortWindowID(window), draftSurfaceFor())
-	d.attention.openQueueQuestion(sess.Name(), target, DraftHeldSummary)
+	d.attention.openNotice(sess.Name(), target, DraftHeldSummary)
 }
 
-func (a *attentionStore) openQueueQuestion(sessionName string, w WindowState, summary string) {
+func (a *attentionStore) openNotice(sessionName string, w WindowState, summary string) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.upsertLocked(AttentionItem{
-		Kind:      AttentionQuestion,
+		Kind:      AttentionNotice,
 		Session:   sessionName,
 		Window:    w.ID,
 		Workspace: w.Workspace,
@@ -375,9 +375,9 @@ func queueHeldSummary(why string) string {
 }
 
 func (a *attentionStore) openQueueHeld(sessionName string, w WindowState, why string) {
-	a.openQueueQuestion(sessionName, w, queueHeldSummary(why))
+	a.openNotice(sessionName, w, queueHeldSummary(why))
 }
 
 func (a *attentionStore) closeQueueHeld(sessionName, window string) {
-	a.closeQuestion(sessionName, window, func(s string) bool { return strings.HasPrefix(s, queueHeldPrefix) })
+	a.closeSummary(AttentionNotice, sessionName, window, func(s string) bool { return strings.HasPrefix(s, queueHeldPrefix) })
 }

@@ -138,17 +138,17 @@ func TestDaemonUpgradeKeepsAStalledMessage(t *testing.T) {
 	s.setMode("busy")
 	const marker = "stalled-over-upgrade-2f6d"
 	s.queue(marker)
-	s.waitQuestion("Enter not read as submit", true, 3*promptStallE2E)
+	s.waitNotice("Enter not read as submit", true, 3*promptStallE2E)
 
 	s.upgrade(second)
 	if out := s.queueState(); !strings.Contains(out, "stalled") {
 		t.Fatalf("ASSERTION: the new daemon does not list the stalled message: %q", out)
 	}
-	s.waitQuestion("after the upgrade", true, uiTimeout)
+	s.waitNotice("after the upgrade", true, uiTimeout)
 	s.setMode("take")
 	s.cli("the person presses Enter", "send-keys", "-s", s.sess, "-w", s.win, "Enter")
 	s.waitTaken(marker, "the agent takes the message")
-	s.waitQuestion("taken after the upgrade", false, uiTimeout)
+	s.waitNotice("taken after the upgrade", false, uiTimeout)
 	if out := s.queueState(); !strings.Contains(out, "Nothing is queued") {
 		t.Errorf("ASSERTION: the message stayed queued after the agent took it: %q", out)
 	}
