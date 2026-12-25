@@ -26,10 +26,13 @@ type webView struct {
 
 	picking, finding bool
 	el               *PageElement
-	comments         *ui.Signal[bool]
-	to               string
-	offer            string
-	hidden           map[string]bool
+	// tall is the height of the view when the person showed el. The view is
+	// smaller over the keyboard, and the page stays where it is.
+	tall     float32
+	comments *ui.Signal[bool]
+	to       string
+	offer    string
+	hidden   map[string]bool
 }
 
 func (p *webView) port() string { return "port " + itoa(p.r.N) }
@@ -226,6 +229,7 @@ func (a *App) pickLayer(p *webView) {
 				moved = moved || math.Hypot(float64(ev.Window.X-down.X), float64(ev.Window.Y-down.Y)) >= fingerSlop
 			case ui.PointerRelease:
 				if box := layer.Bounds(); !moved && box.W > 0 && box.H > 0 {
+					p.tall = box.H
 					a.pick(p, float64(ev.X/box.W), float64(ev.Y/box.H))
 				}
 			}
@@ -235,9 +239,9 @@ func (a *App) pickLayer(p *webView) {
 		if el == nil {
 			return
 		}
-		at := func(i int) float32 { return float32(min(max(el.Box[i], 0), 1)) * 100 }
-		if x0, y0, x1, y1 := at(0), at(1), at(2), at(3); x1 > x0 && y1 > y0 {
-			ui.Box().Style(s.Position(s.Absolute), s.Left(s.Percent(x0)), s.Top(s.Percent(y0)), s.Width(s.Percent(x1-x0)), s.Height(s.Percent(y1-y0)), s.BorderWidth(2), s.BorderColor(tone.Accent), s.Radius(4))
+		at := func(i int, whole float32) float32 { return float32(min(max(el.Box[i], 0), 1)) * whole }
+		if x0, y0, x1, y1 := at(0, 100), at(1, p.tall), at(2, 100), at(3, p.tall); x1 > x0 && y1 > y0 {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(s.Percent(x0)), s.Top(y0), s.Width(s.Percent(x1-x0)), s.Height(y1-y0), s.BorderWidth(2), s.BorderColor(tone.Accent), s.Radius(4))
 		}
 	})
 }
@@ -474,12 +478,13 @@ func (a *App) pageComment(p *webView) {
 			}
 			ui.For(byName, func(t commentTo) string { return t.window }, func(t commentTo) {
 				on := func() bool { l := agents.Get(); return len(l) > 0 && l[0].window == t.window }
-				tap("Send to "+t.name, func() { a.change(func() { p.to = t.window }) }).KeepFocus().AccessSelected(on).Style(s.PaddingX(16), s.Radius(22), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+				chip := tap("Send to "+t.name, func() { a.change(func() { p.to = t.window }) }).KeepFocus().AccessSelected(on).Style(s.PaddingX(16), s.Radius(22), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 					if on() {
 						return tone.Fill2
 					}
 					return tone.Fill
 				})).Children(func() { txt(t.name, font.Section, tone.Text).Style(s.NoWrap(true)) })
+				inSight(chip, on)
 			})
 		})
 	})

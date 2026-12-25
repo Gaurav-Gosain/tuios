@@ -93,7 +93,7 @@ func (a *App) changesPage(r Route) {
 					}
 					ui.Row().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 						column(s.Width(reviewFilesWide), s.NoShrink(true)).Children(func() {
-							txt(func() string { a.on(); return st.total() }, font.Small, tone.Text2).Style(tabular, s.Padding(4, 16, 8, 24))
+							txt(func() string { a.on(); return st.total() }, font.Small, tone.Text2).Style(tabular, s.Padding(4, 16, 8, 22))
 							a.changedFiles(st, nil).Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.PaddingBottom(16))
 						})
 						column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { a.changedFile(st, true) })
@@ -281,7 +281,7 @@ func (a *App) changedFiles(st *reviewState, picked func()) *ui.ListElement[fileF
 			}
 		}).AccessSelected(here).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.MinHeight(56), s.Margin(0, 8), s.Padding(8, 14), s.Radius(appui.PhoneSelRadius), s.Background(func() s.Color {
 			if here() {
-				return tone.Sel
+				return tone.Fill
 			}
 			return s.Transparent
 		})).Children(face)
@@ -294,7 +294,7 @@ func (a *App) changedFiles(st *reviewState, picked func()) *ui.ListElement[fileF
 func (a *App) jumpSheet(st *reviewState) {
 	a.sheetAs(st.jump, "Jump to file", fixed("Jump to file"), 0.86, func() {
 		txt(func() string { a.on(); return st.total() }, font.Line, tone.Text2).Style(tabular, s.MarginTop(-12))
-		a.changedFiles(st, func() { st.jump.Set(false) }).MadeWhileShown(func(fileFace) bool { return true }).Style(s.MarginX(-14))
+		a.changedFiles(st, func() { st.jump.Set(false) }).MadeWhileShown(func(fileFace) bool { return true }).Style(s.MarginX(-22))
 	})
 }
 

@@ -37,7 +37,7 @@ func reviewShots() []shot {
 	}
 	line := func(tt *ui.Tester) {
 		for _, i := range tt.AccessAll() {
-			if strings.HasPrefix(i.Name, "Added line 41") {
+			if strings.HasPrefix(i.Name, "Added line 40") {
 				tt.ClickAt(ui.Point{X: i.Bounds.X + i.Bounds.W/2, Y: i.Bounds.Y + 4})
 				break
 			}
@@ -64,7 +64,7 @@ func reviewShots() []shot {
 		{name: "changes-hold", prep: agent(nil), act: func(tt *ui.Tester) {
 			steps("Changes")(tt)
 			for _, i := range tt.AccessAll() {
-				if strings.HasPrefix(i.Name, "Added line 42") {
+				if strings.HasPrefix(i.Name, "Added line 40") {
 					tt.FingerDown(ui.Point{X: i.Bounds.X + 90, Y: i.Bounds.Y + 6})
 					tt.Advance(900 * time.Millisecond)
 					return
