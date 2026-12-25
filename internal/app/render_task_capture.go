@@ -71,6 +71,9 @@ func (m *OS) renderTaskCapture() (string, overlay.Geometry) {
 		stage = "Plan first"
 	}
 	agent := "none installed"
+	if !s.agentsIn {
+		agent = "looking"
+	}
 	if s.agentsErr != "" {
 		agent = "not known"
 	}

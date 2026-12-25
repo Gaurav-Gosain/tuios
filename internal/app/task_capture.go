@@ -53,6 +53,9 @@ type taskCapture struct {
 	agents    []spawnAgent
 	agent     int
 	agentsErr string
+	agentsIn  bool
+	startWait bool
+	waitNonce string
 	machines  []string
 	machine   int
 	notice    string
@@ -128,6 +131,7 @@ func (m *OS) tcLoad(s *taskCapture) tea.Cmd {
 		s.noProject = false
 	}
 	s.gen, s.host, s.session, s.agentsErr = m.tcOpenGen, m.AttachedHost, m.SessionName, ""
+	s.agentsIn, s.startWait = false, false
 	s.ed.SetPreviewer(m.replyPreviewer())
 	c := m.newReplyMentions("", "")
 	if !m.BrowserClient && (!m.RemoteClient || m.SSHIsLoopback) && m.AttachedHost == "" {
@@ -253,12 +257,12 @@ func (m *OS) tcAgentsCmd(gen uint64) tea.Cmd {
 	}
 }
 
-func (m *OS) applyTCAgents(msg tcAgentsMsg) {
+func (m *OS) applyTCAgents(msg tcAgentsMsg) tea.Cmd {
 	s := m.tcOpening(msg.gen)
 	if s == nil || msg.host != m.AttachedHost {
-		return
+		return nil
 	}
-	s.agentsErr = ""
+	s.agentsErr, s.agentsIn = "", true
 	if msg.err != nil {
 		s.agentsErr = tcVerbMessage(msg.err)
 	}
@@ -276,6 +280,14 @@ func (m *OS) applyTCAgents(msg tcAgentsMsg) {
 			break
 		}
 	}
+	if !s.startWait {
+		return nil
+	}
+	s.startWait, s.notice = false, ""
+	if !m.TaskCaptureOpen() {
+		return nil
+	}
+	return m.tcFile(true, s.waitNonce)
 }
 
 func (m *OS) closeTaskCapture(keep bool) {
@@ -293,7 +305,7 @@ func (m *OS) TaskCapturePaste(text string) tea.Cmd {
 	if !m.TaskCaptureOpen() || s.field != tcTask {
 		return nil
 	}
-	s.notice = ""
+	s.notice, s.startWait = "", false
 	return m.composerPasteCmd(s.ed, "", text)
 }
 
@@ -303,7 +315,7 @@ func (m *OS) TaskCaptureKey(msg tea.KeyPressMsg) tea.Cmd {
 	if !m.TaskCaptureOpen() {
 		return nil
 	}
-	s.notice = ""
+	s.notice, s.startWait = "", false
 	key := msg.String()
 	switch key {
 	case "tab":
@@ -396,7 +408,9 @@ type tcStartedMsg struct {
 	warn bool
 }
 
-func (m *OS) taskCaptureFile(start bool) tea.Cmd {
+func (m *OS) taskCaptureFile(start bool) tea.Cmd { return m.tcFile(start, m.inboxNonce()) }
+
+func (m *OS) tcFile(start bool, nonce string) tea.Cmd {
 	s := m.taskCapture
 	if s.host != m.AttachedHost || s.session != m.SessionName {
 		load := m.tcLoad(s)
@@ -418,6 +432,10 @@ func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 		return nil
 	case start && len(s.agents) == 0 && s.agentsErr != "":
 		s.notice, s.field = "The agents on "+cmp.Or(printableTitle(m.AttachedHost), "this machine")+" could not be read: "+s.agentsErr, tcAgent
+		return nil
+	case start && len(s.agents) == 0 && !s.agentsIn:
+		s.notice, s.startWait = "tuios looks for the agents on "+cmp.Or(printableTitle(m.AttachedHost), "this machine")+". The card starts when it finds one.", true
+		s.waitNonce = nonce
 		return nil
 	case start && len(s.agents) == 0:
 		s.notice, s.field = "No agent is installed on "+cmp.Or(printableTitle(m.AttachedHost), "this machine")+" to start.", tcAgent
@@ -446,7 +464,7 @@ func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 		agent = s.agents[s.agent]
 		m.Inbox.ck.spawnLast = agent.id
 	}
-	call, nonce := m.inboxActCaller(), m.inboxNonce()
+	call := m.inboxActCaller()
 	local := m.AttachedHost == ""
 	build := ""
 	if m.DaemonClient != nil {

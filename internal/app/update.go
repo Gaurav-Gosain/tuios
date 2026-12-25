@@ -1953,8 +1953,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, batchCmds(refreshFederationCmd(false), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 
 	case tcAgentsMsg:
-		m.applyTCAgents(msg)
-		return m, nil
+		return m, m.applyTCAgents(msg)
 
 	case tcProjectMsg:
 		m.applyTCProject(msg)
