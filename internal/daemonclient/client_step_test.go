@@ -37,7 +37,7 @@ func TestVerbClientRefusesAReplyOutOfStep(t *testing.T) {
 				<-release
 			}
 			for _, id := range ids {
-				out, _ := json.Marshal(response{ID: id, Result: map[string]any{"for": string(id)}})
+				out, _ := json.Marshal(response{ID: id, Result: json.RawMessage(`{"for":` + string(id) + `}`)})
 				if _, err := serverEnd.Write(append(out, '\n')); err != nil {
 					return
 				}
@@ -70,7 +70,7 @@ func TestVerbClientRefusesAReplyForAnotherRequest(t *testing.T) {
 			if _, err := r.ReadBytes('\n'); err != nil {
 				return
 			}
-			out, _ := json.Marshal(response{ID: json.RawMessage("99"), Result: "stale"})
+			out, _ := json.Marshal(response{ID: json.RawMessage("99"), Result: json.RawMessage(`"stale"`)})
 			if _, err := serverEnd.Write(append(out, '\n')); err != nil {
 				return
 			}

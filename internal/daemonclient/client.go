@@ -255,7 +255,7 @@ type responseError struct {
 
 type response struct {
 	ID     json.RawMessage `json:"id,omitempty"`
-	Result any             `json:"result,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
 	Error  *responseError  `json:"error,omitempty"`
 }
 
@@ -339,9 +339,8 @@ func (c *VerbClient) exchange(verb string, params any, timeout time.Duration) (j
 			Hint:    resp.Error.Hint,
 		}
 	}
-	rawResult, err := jsonx.Marshal(resp.Result)
-	if err != nil {
-		return nil, errfmt.Errorf("failed to re-encode result: %w", err)
+	if len(resp.Result) == 0 {
+		return json.RawMessage("null"), nil
 	}
-	return rawResult, nil
+	return resp.Result, nil
 }
