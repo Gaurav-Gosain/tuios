@@ -23,16 +23,22 @@ func (a *App) homeAsk() {
 			a.folderPage()
 		})
 	})
-	tight := tightOver()
+	tight, size, safe := tightOver(), ui.Current().Size(), ui.Current().SafeArea()
+	alone := func() bool {
+		in := safe.Get()
+		return in.Bottom >= keyboardRoom && size.Get().Height-in.Top-in.Bottom < 400*a.scale()
+	}
 	a.homePage(fixed("What do you need done?"), nil, func() {
 		column(s.Gap(8), s.PaddingTop(8)).Children(func() {
-			ui.Show(func() bool { return !tight() }, func() { column(s.Gap(4)).Children(func() { a.newNotes(v, true) }) })
+			ui.Show(func() bool { return !tight() }, func() { column(s.Gap(4)).Children(func() { a.newNotes(v, notesHome) }) })
 			a.homeBox(v)
 		})
 	}, func() {
-		a.homeQuestions("Needs you")
-		a.homeAgents("Your agents", func(b Inbox) []Row { return slices.Concat(b.Failed, b.Working, b.Done, b.Ready, b.Snoozed) })
-		a.homeNotices()
+		ui.Show(func() bool { return !alone() }, func() {
+			a.homeQuestions("Needs you")
+			a.homeAgents("Your agents", func(b Inbox) []Row { return slices.Concat(b.Failed, b.Working, b.Done, b.Ready, b.Snoozed) })
+			a.homeNotices()
+		})
 	})
 }
 

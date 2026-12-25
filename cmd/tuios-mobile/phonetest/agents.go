@@ -40,8 +40,9 @@ func (b *Backend) AnswerStarts() {
 			}}, nil
 		},
 		"start-agent": func(m string, p map[string]any) (any, error) {
-			b.addAgent(m, p["session"].(string), "w20", p["name"].(string))
-			return fields{"session": p["session"], "window_id": "w20", "name": p["name"]}, nil
+			name, _ := p["name"].(string)
+			b.addAgent(m, p["session"].(string), "w20", name)
+			return fields{"session": p["session"], "window_id": "w20", "name": name}, nil
 		},
 		"new-worktree": func(m string, p map[string]any) (any, error) {
 			name := p["branch"].(string)

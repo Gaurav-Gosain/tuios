@@ -64,9 +64,10 @@ func TestNewWithTheKeyboardUp(t *testing.T) {
 				r.SetPreferences(ui.Preferences{TextScale: scale})
 				r.shows("web")
 				r.typing(d.keyboard)
+				start := "Open Claude"
 				whole := func(when string) {
 					t.Helper()
-					if r.over(d.h-d.keyboard, newField, "Start"); !r.Focused(newField) {
+					if r.over(d.h-d.keyboard, newField, start); !r.Focused(newField) {
 						t.Fatalf("%s: the text lost the keyboard", when)
 					}
 					if i, _ := r.AccessNamed(newField); i.Bounds.H < 2*20*scale {
@@ -74,9 +75,10 @@ func TestNewWithTheKeyboardUp(t *testing.T) {
 					}
 				}
 				whole("open")
-				if i, _ := r.AccessNamed("Start"); !i.Disabled {
-					t.Error("Start is on without work")
+				if !r.named("Close") {
+					t.Error("New has no Close")
 				}
+				start = "Start"
 				r.Type("Limit the login route")
 				r.settle()
 				whole("typed")
@@ -99,12 +101,16 @@ func TestNewWithTheKeyboardUp(t *testing.T) {
 				r.write("Find a folder or type a path", "/srv/new")
 				r.pick("Use /srv/new")
 				whole("another folder")
-				r.tap("More")
-				r.pick("Work on a copy")
-				r.sees("Your files in new stay as they are")
-				r.pick("Work on a copy")
-				r.back()
-				whole("more")
+				if r.named("More") {
+					r.tap("More")
+					r.pick("Work on a copy")
+					r.sees("Your files in new stay as they are")
+					r.pick("Work on a copy")
+					r.back()
+					whole("more")
+				} else if d.name != "small" || scale < 1.8 {
+					t.Error("New has no More")
+				}
 				r.tap("Agent: Codex")
 				r.typing(d.bottom)
 				r.hides("Agent on devbox")
@@ -117,6 +123,50 @@ func TestNewWithTheKeyboardUp(t *testing.T) {
 				r.until("the agent starts", func() bool { return len(calls) == 1 })
 				if calls[0].params["agent"] != "codex" || calls[0].params["cwd"] != "/srv/new" {
 					t.Errorf("started %+v", calls)
+				}
+			})
+		}
+	}
+}
+
+// TestNewOpensAnAgentWithoutWork: with an empty box New opens the agent alone,
+// and gives it no message.
+func TestNewOpensAnAgentWithoutWork(t *testing.T) {
+	for _, keyboard := range []float32{0, 336} {
+		var calls []caught
+		r := openNew(t, aPhone, func(b *phonetest.Backend) { catch(b, "start-agent", &calls) })
+		r.shows("62% left. Full again at 18:00.")
+		if keyboard > 0 {
+			r.typing(keyboard)
+		}
+		r.tap("Open Claude")
+		r.until("the agent opens", func() bool { return len(calls) == 1 })
+		r.settle()
+		if calls[0].params["cwd"] != "/home/me/src/web" || r.queued() > 0 || r.HasText("Giving it your message") || r.HasText("Gave it your message") {
+			t.Errorf("opened %+v with %d messages: %q", calls, r.queued(), r.Texts())
+		}
+	}
+}
+
+// TestNewShowsWholeLines: over the keyboard the text box is as high as its whole
+// lines, and the line with the caret shows.
+func TestNewShowsWholeLines(t *testing.T) {
+	for _, d := range []struct {
+		device
+		keyboard float32
+	}{{aPhone, 336}, {device{name: "small", w: 360, h: 640}, 320}, {device{name: "land", w: 874, h: 402}, 200}} {
+		for _, scale := range []float32{1, 1.3, 1.8} {
+			t.Run(d.name, func(t *testing.T) {
+				r := openNew(t, d.device)
+				r.SetPreferences(ui.Preferences{TextScale: scale})
+				r.shows("web")
+				r.Type("Find out why the uploads run twice. Add a test for a lost reply, then fix it. Then look at the other callers of the queue, and write down what each of them does when the reply is late. End here")
+				r.settle()
+				r.typing(d.keyboard)
+				in, _ := r.AccessNamed(newField)
+				c, ok := r.TextCaret()
+				if !ok || c.Y < in.Bounds.Y-1 || c.Y+c.H > in.Bounds.Y+in.Bounds.H+1 {
+					t.Errorf("text %v: the caret is at %v (%v) in %v", scale, c, ok, in.Bounds)
 				}
 			})
 		}
