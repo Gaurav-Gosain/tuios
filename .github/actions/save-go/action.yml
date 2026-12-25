@@ -37,6 +37,18 @@ runs:
             tar --null -T - -cf - | zstd -1 -T2 -o "$archive"
         fi
         bytes=$(stat -c %s "$archive")
+        # If a build exceeds its budget, retain the index files and as many
+        # small objects as fit. Estimate from this archive, then check the
+        # actual compressed size again. Never truncate a module download.
+        if [[ $KIND != modules ]] && ((bytes > limit * 1000000)); then
+          echo "::notice title=Go cache::The full $KIND snapshot uses $bytes bytes. Packing a smaller snapshot."
+          find "${paths[@]}" -type f -newer start -printf '%s %p\0' | sort -zn > "$RUNNER_TEMP/objects"
+          total=$(awk -v RS='\0' '{n+=$1} END {printf "%.0f",n}' "$RUNNER_TEMP/objects")
+          budget=$((total * limit * 850000 / bytes))
+          awk -v RS='\0' -v max="$budget" '{n+=$1; if (n<=max) printf "%s%c", substr($0,index($0," ")+1),0}' "$RUNNER_TEMP/objects" |
+            tar --null -T - -cf - | zstd -f -1 -T2 -o "$archive"
+          bytes=$(stat -c %s "$archive")
+        fi
         echo "Go snapshot $KIND uses $bytes bytes. Limit $limit MB." | tee -a "$GITHUB_STEP_SUMMARY"
         if ((bytes > limit * 1000000)); then
           echo "::warning title=Go cache::The $KIND snapshot exceeds $limit MB. Review its contents before increasing its budget."
