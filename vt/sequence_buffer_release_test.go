@@ -73,8 +73,8 @@ func TestAnIdleReleaseGivesBackTheSequenceBuffer(t *testing.T) {
 	t.Run("after a payload one byte past the initial buffer", func(t *testing.T) {
 		e, got := recording()
 		write(t, e, apc(payload(seqParserInitialData+1)))
-		if n := len(e.parser.data); n != 8<<10 {
-			t.Fatalf("before the release the buffer is %d bytes, want %d", n, 8<<10)
+		if n := len(e.parser.data); n != 2*seqParserInitialData {
+			t.Fatalf("before the release the buffer is %d bytes, want %d", n, 2*seqParserInitialData)
 		}
 		e.ReleaseReflowScratch()
 		given(t, e)

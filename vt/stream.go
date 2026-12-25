@@ -14,9 +14,6 @@ func (e *Emulator) canStreamLines() bool {
 	if e.parser.state != parser.GroundState || len(e.grapheme) != 0 || e.csiCustom&(1<<('m'-0x40)) != 0 {
 		return false
 	}
-	if len(e.ccHandlers[ansi.LF]) != 1 || len(e.ccHandlers[ansi.CR]) != 1 || len(e.ccHandlers[ansi.HT]) != 1 {
-		return false
-	}
 	s := e.scr
 	if s != &e.scrs[0] || s.scrollback == nil || s.scrollback.discard {
 		return false

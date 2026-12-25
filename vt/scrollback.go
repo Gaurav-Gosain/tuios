@@ -80,7 +80,7 @@ const (
 	sbChunkShift = 8
 	sbChunkLines = 1 << sbChunkShift
 	sbChunkMask  = sbChunkLines - 1
-	sbHotChunks  = 4
+	sbHotChunks  = 1
 )
 
 const internCap = 1 << 20

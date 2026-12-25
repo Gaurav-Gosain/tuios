@@ -1399,7 +1399,7 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 						}
 					}
 				} else if b == ansi.LF || b == ansi.CR || b == ansi.HT {
-					if len(e.grapheme) == 0 && len(e.ccHandlers[b]) == 1 {
+					if len(e.grapheme) == 0 {
 						e.parser.cmd = int(b)
 						e.flushGrapheme()
 						switch b {

@@ -8,7 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi/parser"
 )
 
-const seqParserInitialData = 4 * 1024
+const seqParserInitialData = 256
 
 const csiIgnoreState parser.State = parser.Utf8State + 1
 

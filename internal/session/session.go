@@ -2451,7 +2451,7 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		spawnH:      height,
 		subscribers: make(map[string]*ptySubscriber),
 		paceWake:    make(chan struct{}, 1),
-		vtWriteChan: make(chan vtChunk, 256),
+		vtWriteChan: make(chan vtChunk, 64),
 		vtDone:      make(chan struct{}),
 		respWake:    make(chan struct{}, 1),
 		onExit:      sp.onExit,

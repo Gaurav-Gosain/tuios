@@ -75,7 +75,6 @@ func NewSemanticMarkerList(maxItems int) *SemanticMarkerList {
 		maxItems = 10000
 	}
 	return &SemanticMarkerList{
-		markers:  make([]SemanticMarker, 0, 256),
 		maxItems: maxItems,
 	}
 }
