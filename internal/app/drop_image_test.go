@@ -117,6 +117,7 @@ func TestPicturePasteSendsTheCheckedBytes(t *testing.T) {
 		if m.CopyDialogOpen() || send == nil {
 			t.Fatal("a fresh picture asked for confirmation")
 		}
+		m.ShowNotification("Terminal mode", "info", 2*time.Second)
 		batch := send().(tea.BatchMsg)
 		runMsg(t, m, batch[0])
 		if len(*calls) != 1 || (*calls)[0]["verb"] != "paste-image" || (*calls)[0]["content"] != base64.StdEncoding.EncodeToString(fakePNG) {

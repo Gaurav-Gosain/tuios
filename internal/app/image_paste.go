@@ -317,7 +317,7 @@ func (m *OS) applyImagePasted(msg ImagePastedMsg) tea.Cmd {
 		return nil
 	}
 	if msg.send != nil {
-		m.showAmbientNotification("Picture sent to "+transferPlace(msg.send.ask.host), "success", m.Settings.NotificationDuration)
+		m.ShowNotification("Picture sent to "+transferPlace(msg.send.ask.host), "success", m.Settings.NotificationDuration)
 		return nil
 	}
 	where := thisMachineLabel()
