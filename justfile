@@ -267,10 +267,7 @@ test-guios2 *args:
 # Run all unit tests. Use --debug --list to list focused local tests.
 [group('test')]
 test *args:
-    if [ "${1:-}" = --debug ]; then \
-        shift; exec {{ NICE }} {{ TASKSET }} scripts/debug-test.sh "$@"; \
-    fi; \
-    {{ NICE }} {{ TASKSET }} go test ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/... ./ui/chart/... ./ui/cli/... ./ui/new/... ./plugins/ci/... -timeout 20m "$@"
+    if [ "${1:-}" = --debug ]; then shift; exec {{ NICE }} {{ TASKSET }} scripts/debug-test.sh "$@"; fi; {{ NICE }} {{ TASKSET }} go test ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/... ./ui/chart/... ./ui/cli/... ./ui/new/... ./plugins/ci/... -timeout 20m "$@"
 
 # Example: just test-pkg ./vt/ -run TestX
 # Run the unit tests of one package
