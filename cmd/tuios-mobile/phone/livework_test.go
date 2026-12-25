@@ -116,8 +116,9 @@ func TestTheCardInEachLook(t *testing.T) {
 			t.Errorf("%s: %q, %q, %q, %s, %d more", name, tc.c.Title, tc.c.Side, tc.c.Chip, tc.c.Agents[0].Name, tc.c.More)
 		}
 	}
-	a := of(livecard.Task, true, billing).Agents[0]
-	if a.Step == nil || *a.Step != (livecard.Step{Kind: livecard.Edit, Word: "Edit", Text: "split.go"}) || a.Where != "web on devbox" || a.Since != at(2)/1e6 || a.Took != 0 {
+	whole := of(livecard.Task, true, billing)
+	a := whole.Agents[0]
+	if a.Step == nil || *a.Step != (livecard.Step{Kind: livecard.Edit, Word: "Edit", Text: "split.go"}) || a.Where != "web on devbox" || a.Since != at(1)/1e6 || whole.Since != a.Since || a.Took != 0 {
 		t.Errorf("at work: %+v", a)
 	}
 	if a = of(livecard.Task, true, done).Agents[0]; a.State != livecard.Ended || a.Step != nil || a.Took != (8*time.Minute).Milliseconds() {

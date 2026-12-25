@@ -17,6 +17,8 @@ type fakeActivity struct {
 	front, running bool
 	card           livecard.Card
 	ends           int
+	// slow is how many changes the system does not take in time.
+	slow int
 }
 
 func (a *fakeActivity) Adopt() (bool, error) { return a.running, nil }
@@ -32,6 +34,10 @@ func (a *fakeActivity) Start(c livecard.Card) error {
 func (a *fakeActivity) Update(c livecard.Card) error {
 	if !a.running {
 		return errors.New("no activity")
+	}
+	if a.slow > 0 {
+		a.slow--
+		return errors.New("context deadline exceeded")
 	}
 	a.card = c
 	return nil
@@ -226,5 +232,27 @@ func TestTheActivityWaitsBetweenTurns(t *testing.T) {
 	r.say(dc.AgentIdle)
 	if r.act.running || r.act.card.Title != "api finished" {
 		t.Fatalf("after the grace: %+v", r.act)
+	}
+}
+
+// TestAMissedChangeGoesAgain: the system did not take a change in time, and no
+// other change follows it.
+func TestAMissedChangeGoesAgain(t *testing.T) {
+	for slow, want := range map[int]string{2: "api needs you", 100: "api is at work"} {
+		r := working(t)
+		r.do("background")
+		r.k.mu.Lock()
+		r.act.slow = slow
+		r.k.mu.Unlock()
+		r.say(dc.AgentNeedsInput)
+		got, missed := "", -1
+		for end := time.Now().Add(5 * time.Second); missed != 0 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+			r.k.mu.Lock()
+			got, missed = r.act.card.Title, r.k.missed
+			r.k.mu.Unlock()
+		}
+		if got != want || missed != 0 {
+			t.Errorf("%d changes in a row were too slow: the card says %q, %d missed", slow, got, missed)
+		}
 	}
 }
