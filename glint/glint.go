@@ -79,6 +79,7 @@ func (l Lang) Name() string {
 	if int(l) >= len(langs) {
 		return ""
 	}
+	ensureLangs()
 	return langs[l].name
 }
 
@@ -98,6 +99,7 @@ func (l Lang) Line(st State, line string, toks []Token) (State, []Token) {
 	if line == "" && st == (State{}) {
 		return st, toks
 	}
+	ensureLangs()
 	d := &langs[l]
 	n := len(toks)
 	if n == 0 {

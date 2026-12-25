@@ -121,7 +121,8 @@ func BenchmarkFloorDFA2(b *testing.B) {
 	fs, n, size := loadBench(b)
 	b.SetBytes(int64(size))
 	toks := make([]Token, 1<<16)
-	kw := goSpec.table()
+	ensureLangs()
+	kw := langs[langGo].code.table()
 	acc := 0
 	b.ResetTimer()
 	for b.Loop() {

@@ -9,6 +9,7 @@ func ByName(name string) Lang {
 	if name == "" || len(name) > 32 {
 		return 0
 	}
+	ensureLangs()
 	var buf [32]byte
 	n := copy(buf[:], name)
 	for i := 0; i < n; i++ {
@@ -32,6 +33,7 @@ func ByName(name string) Lang {
 // It reads the file name, then the extension, then a shebang, then marks in
 // the first line. It returns the zero Lang when it finds none.
 func Detect(name, firstLine string) Lang {
+	ensureLangs()
 	if i := strings.LastIndexAny(name, "/\\"); i >= 0 {
 		name = name[i+1:]
 	}

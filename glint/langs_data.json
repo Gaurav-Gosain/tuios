@@ -1,0 +1,6302 @@
+{
+  "langs": [
+    {
+      "id": 0,
+      "n": "text"
+    },
+    {
+      "id": 1,
+      "n": "go",
+      "a": "golang",
+      "s": 1,
+      "c": 1,
+      "e": "go"
+    },
+    {
+      "id": 2,
+      "n": "rust",
+      "a": "rs",
+      "s": 1,
+      "c": 2,
+      "e": "rs"
+    },
+    {
+      "id": 3,
+      "n": "python",
+      "a": "py py3 python3 python2 py2 sage gyp",
+      "s": 1,
+      "c": 3,
+      "e": "py pyw pyi py3 gyp sconscript tac",
+      "f": "SConstruct SConscript"
+    },
+    {
+      "id": 4,
+      "n": "javascript",
+      "a": "js mjs cjs node",
+      "s": 1,
+      "c": 4,
+      "e": "js mjs cjs"
+    },
+    {
+      "id": 5,
+      "n": "typescript",
+      "a": "ts mts cts",
+      "s": 1,
+      "c": 5,
+      "e": "ts mts cts"
+    },
+    {
+      "id": 6,
+      "n": "jsx",
+      "a": "react",
+      "s": 1,
+      "c": 6,
+      "e": "jsx"
+    },
+    {
+      "id": 7,
+      "n": "tsx",
+      "s": 1,
+      "c": 7,
+      "e": "tsx"
+    },
+    {
+      "id": 8,
+      "n": "bash",
+      "a": "sh shell ksh shellscript",
+      "s": 2,
+      "sh": 1,
+      "e": "sh bash ksh ebuild eclass exheres-0 exlib bats command",
+      "f": ".bashrc .bash_profile .bash_login .bash_logout .profile bashrc PKGBUILD APKBUILD .envrc"
+    },
+    {
+      "id": 9,
+      "n": "zsh",
+      "s": 2,
+      "sh": 1,
+      "e": "zsh zsh-theme",
+      "f": ".zshrc .zshenv .zprofile .zlogin .zlogout zshrc"
+    },
+    {
+      "id": 10,
+      "n": "fish",
+      "s": 2,
+      "sh": 2,
+      "e": "fish"
+    },
+    {
+      "id": 11,
+      "n": "json",
+      "a": "jsonc json5 jsonl ndjson",
+      "s": 3,
+      "cf": 1,
+      "e": "json jsonc json5 jsonl ndjson geojson avsc webmanifest har ipynb",
+      "f": ".babelrc .eslintrc .prettierrc composer.lock .jshintrc flake.lock"
+    },
+    {
+      "id": 12,
+      "n": "yaml",
+      "a": "yml",
+      "s": 3,
+      "cf": 2,
+      "e": "yaml yml",
+      "f": ".clang-format .clang-tidy .gemrc"
+    },
+    {
+      "id": 13,
+      "n": "toml",
+      "s": 3,
+      "cf": 3,
+      "e": "toml",
+      "f": "Cargo.lock Pipfile poetry.lock uv.lock"
+    },
+    {
+      "id": 14,
+      "n": "markdown",
+      "a": "md mkd mdx",
+      "s": 4,
+      "ns": 1,
+      "e": "md mkd mkdn markdown mdx mdown"
+    },
+    {
+      "id": 15,
+      "n": "c",
+      "a": "h",
+      "s": 1,
+      "c": 8,
+      "e": "c h"
+    },
+    {
+      "id": 16,
+      "n": "cpp",
+      "a": "c++ cxx cc hpp hxx hh h++ ino",
+      "s": 1,
+      "c": 9,
+      "e": "cpp cc cxx c++ hpp hh hxx h++ ino ipp tpp inl"
+    },
+    {
+      "id": 17,
+      "n": "objective-c",
+      "a": "objc objectivec m mm",
+      "s": 1,
+      "c": 10,
+      "e": "m mm"
+    },
+    {
+      "id": 18,
+      "n": "csharp",
+      "a": "c# cs",
+      "s": 1,
+      "c": 11,
+      "e": "cs csx"
+    },
+    {
+      "id": 19,
+      "n": "java",
+      "s": 1,
+      "c": 12,
+      "e": "java"
+    },
+    {
+      "id": 20,
+      "n": "kotlin",
+      "a": "kt kts",
+      "s": 1,
+      "c": 13,
+      "e": "kt kts"
+    },
+    {
+      "id": 21,
+      "n": "scala",
+      "a": "sc sbt",
+      "s": 1,
+      "c": 14,
+      "e": "scala sc sbt"
+    },
+    {
+      "id": 22,
+      "n": "swift",
+      "s": 1,
+      "c": 15,
+      "e": "swift"
+    },
+    {
+      "id": 23,
+      "n": "dart",
+      "s": 1,
+      "c": 16,
+      "e": "dart"
+    },
+    {
+      "id": 24,
+      "n": "groovy",
+      "a": "gradle gvy",
+      "s": 1,
+      "c": 17,
+      "e": "groovy gradle gvy jenkinsfile",
+      "f": "Jenkinsfile"
+    },
+    {
+      "id": 25,
+      "n": "d",
+      "s": 1,
+      "c": 18,
+      "e": "d di"
+    },
+    {
+      "id": 26,
+      "n": "glsl",
+      "a": "vert frag geom comp tesc tese",
+      "s": 1,
+      "c": 19,
+      "e": "glsl vert frag geom comp tesc tese"
+    },
+    {
+      "id": 27,
+      "n": "hlsl",
+      "a": "fx fxh hlsli",
+      "s": 1,
+      "c": 20,
+      "e": "hlsl hlsli fx fxh"
+    },
+    {
+      "id": 28,
+      "n": "solidity",
+      "a": "sol",
+      "s": 1,
+      "c": 21,
+      "e": "sol"
+    },
+    {
+      "id": 29,
+      "n": "protobuf",
+      "a": "proto protocol_buffer protocol-buffer",
+      "s": 1,
+      "c": 22,
+      "e": "proto"
+    },
+    {
+      "id": 30,
+      "n": "zig",
+      "s": 1,
+      "c": 23,
+      "e": "zig zon"
+    },
+    {
+      "id": 31,
+      "n": "php",
+      "a": "php3 php4 php5 php8 phtml",
+      "s": 1,
+      "c": 24,
+      "e": "php php3 php4 php5 php8 phtml"
+    },
+    {
+      "id": 32,
+      "n": "ruby",
+      "a": "rb duby gemspec rake",
+      "s": 1,
+      "c": 25,
+      "e": "rb rake gemspec ru rbw podspec thor jbuilder",
+      "f": "Gemfile Rakefile Guardfile Podfile Brewfile Vagrantfile Fastfile Appfile Dangerfile .pryrc .irbrc"
+    },
+    {
+      "id": 33,
+      "n": "lua",
+      "a": "luau",
+      "s": 1,
+      "c": 26,
+      "e": "lua luau rockspec"
+    },
+    {
+      "id": 34,
+      "n": "perl",
+      "a": "pl pm perl5",
+      "s": 1,
+      "c": 27,
+      "e": "pl pm t perl"
+    },
+    {
+      "id": 35,
+      "n": "crystal",
+      "a": "cr",
+      "s": 1,
+      "c": 28,
+      "e": "cr"
+    },
+    {
+      "id": 36,
+      "n": "elixir",
+      "a": "ex exs",
+      "s": 1,
+      "c": 29,
+      "e": "ex exs",
+      "f": "mix.lock"
+    },
+    {
+      "id": 37,
+      "n": "erlang",
+      "a": "erl hrl",
+      "s": 1,
+      "c": 30,
+      "e": "erl hrl es escript",
+      "f": "rebar.config sys.config"
+    },
+    {
+      "id": 38,
+      "n": "haskell",
+      "a": "hs",
+      "s": 1,
+      "c": 31,
+      "e": "hs lhs"
+    },
+    {
+      "id": 39,
+      "n": "elm",
+      "s": 1,
+      "c": 32,
+      "e": "elm"
+    },
+    {
+      "id": 40,
+      "n": "ocaml",
+      "a": "ml mli",
+      "s": 1,
+      "c": 33,
+      "e": "ml mli mll mly"
+    },
+    {
+      "id": 41,
+      "n": "fsharp",
+      "a": "f# fs",
+      "s": 1,
+      "c": 34,
+      "e": "fs fsi fsx"
+    },
+    {
+      "id": 42,
+      "n": "gleam",
+      "s": 1,
+      "c": 35,
+      "e": "gleam"
+    },
+    {
+      "id": 43,
+      "n": "odin",
+      "s": 1,
+      "c": 36,
+      "e": "odin"
+    },
+    {
+      "id": 44,
+      "n": "v",
+      "a": "vlang",
+      "s": 1,
+      "c": 37,
+      "e": "v vsh"
+    },
+    {
+      "id": 45,
+      "n": "cue",
+      "s": 1,
+      "c": 38,
+      "e": "cue"
+    },
+    {
+      "id": 46,
+      "n": "jsonnet",
+      "a": "libsonnet",
+      "s": 1,
+      "c": 39,
+      "e": "jsonnet libsonnet"
+    },
+    {
+      "id": 47,
+      "n": "kdl",
+      "s": 1,
+      "c": 40,
+      "e": "kdl"
+    },
+    {
+      "id": 48,
+      "n": "graphql",
+      "a": "gql",
+      "s": 1,
+      "c": 41,
+      "e": "graphql graphqls gql"
+    },
+    {
+      "id": 49,
+      "n": "thrift",
+      "s": 1,
+      "c": 42,
+      "e": "thrift"
+    },
+    {
+      "id": 50,
+      "n": "julia",
+      "a": "jl",
+      "s": 1,
+      "c": 43,
+      "e": "jl"
+    },
+    {
+      "id": 51,
+      "n": "nim",
+      "a": "nimrod",
+      "s": 1,
+      "c": 44,
+      "e": "nim nims nimble"
+    },
+    {
+      "id": 52,
+      "n": "r",
+      "a": "splus s",
+      "s": 1,
+      "c": 45,
+      "e": "r rprofile"
+    },
+    {
+      "id": 53,
+      "n": "matlab",
+      "a": "octave",
+      "s": 1,
+      "c": 46
+    },
+    {
+      "id": 54,
+      "n": "nix",
+      "a": "nixos",
+      "s": 1,
+      "c": 47,
+      "e": "nix"
+    },
+    {
+      "id": 55,
+      "n": "hcl",
+      "s": 1,
+      "c": 48,
+      "e": "hcl nomad"
+    },
+    {
+      "id": 56,
+      "n": "terraform",
+      "a": "tf tofu opentofu",
+      "s": 1,
+      "c": 48,
+      "e": "tf tfvars tofu"
+    },
+    {
+      "id": 57,
+      "n": "rego",
+      "s": 1,
+      "c": 49,
+      "e": "rego"
+    },
+    {
+      "id": 58,
+      "n": "sql",
+      "a": "mysql postgresql psql sqlite plsql tsql",
+      "s": 1,
+      "c": 50,
+      "e": "sql psql ddl"
+    },
+    {
+      "id": 59,
+      "n": "verilog",
+      "s": 1,
+      "c": 51,
+      "e": "vh"
+    },
+    {
+      "id": 60,
+      "n": "systemverilog",
+      "a": "sv",
+      "s": 1,
+      "c": 52,
+      "e": "sv svh"
+    },
+    {
+      "id": 61,
+      "n": "vhdl",
+      "s": 1,
+      "c": 53,
+      "e": "vhd vhdl"
+    },
+    {
+      "id": 62,
+      "n": "fortran",
+      "a": "f90",
+      "s": 1,
+      "c": 54,
+      "e": "f90 f95 f03 f08 f for ftn"
+    },
+    {
+      "id": 63,
+      "n": "nasm",
+      "a": "asm",
+      "s": 1,
+      "c": 55,
+      "e": "asm nasm"
+    },
+    {
+      "id": 64,
+      "n": "tcl",
+      "s": 1,
+      "c": 56,
+      "e": "tcl tk"
+    },
+    {
+      "id": 65,
+      "n": "powershell",
+      "a": "posh ps1 pwsh",
+      "s": 1,
+      "c": 57,
+      "e": "ps1 psm1 psd1"
+    },
+    {
+      "id": 66,
+      "n": "awk",
+      "a": "gawk mawk nawk",
+      "s": 1,
+      "c": 58,
+      "e": "awk"
+    },
+    {
+      "id": 67,
+      "n": "vhs",
+      "a": "tape",
+      "s": 1,
+      "c": 59,
+      "e": "tape"
+    },
+    {
+      "id": 68,
+      "n": "viml",
+      "a": "vim vimscript",
+      "s": 1,
+      "c": 60,
+      "e": "vim vimrc",
+      "f": ".vimrc _vimrc .gvimrc .exrc"
+    },
+    {
+      "id": 69,
+      "n": "meson",
+      "s": 1,
+      "c": 61,
+      "f": "meson.build meson_options.txt meson.options"
+    },
+    {
+      "id": 70,
+      "n": "cmake",
+      "s": 1,
+      "c": 62,
+      "e": "cmake",
+      "f": "CMakeLists.txt"
+    },
+    {
+      "id": 71,
+      "n": "docker",
+      "a": "dockerfile containerfile",
+      "s": 1,
+      "c": 63,
+      "e": "dockerfile containerfile",
+      "f": "Dockerfile Containerfile dockerfile"
+    },
+    {
+      "id": 72,
+      "n": "makefile",
+      "a": "make mf bsdmake gnumake",
+      "s": 1,
+      "c": 64,
+      "e": "mk mak make",
+      "f": "Makefile makefile GNUmakefile BSDmakefile"
+    },
+    {
+      "id": 73,
+      "n": "batchfile",
+      "a": "bat cmd batch dosbatch winbatch",
+      "s": 1,
+      "c": 65,
+      "e": "bat cmd"
+    },
+    {
+      "id": 74,
+      "n": "sed",
+      "a": "gsed ssed",
+      "s": 1,
+      "c": 66,
+      "e": "sed"
+    },
+    {
+      "id": 75,
+      "n": "clojure",
+      "a": "clj cljs cljc edn",
+      "s": 1,
+      "c": 67,
+      "e": "clj cljs cljc edn"
+    },
+    {
+      "id": 76,
+      "n": "css",
+      "s": 1,
+      "c": 68,
+      "e": "css"
+    },
+    {
+      "id": 77,
+      "n": "scss",
+      "s": 1,
+      "c": 69,
+      "e": "scss"
+    },
+    {
+      "id": 78,
+      "n": "sass",
+      "s": 1,
+      "c": 69,
+      "e": "sass"
+    },
+    {
+      "id": 79,
+      "n": "nginx",
+      "a": "nginx_configuration_file nginxconf",
+      "s": 1,
+      "c": 70,
+      "f": "nginx.conf"
+    },
+    {
+      "id": 80,
+      "n": "tex",
+      "a": "latex",
+      "s": 1,
+      "c": 71,
+      "e": "tex aux toc sty cls ltx"
+    },
+    {
+      "id": 81,
+      "n": "typst",
+      "a": "typ",
+      "s": 1,
+      "c": 72,
+      "e": "typ"
+    },
+    {
+      "id": 82,
+      "n": "ini",
+      "a": "cfg dosini",
+      "s": 3,
+      "cf": 4,
+      "e": "ini cfg inf gitconfig editorconfig desktop pylintrc",
+      "f": ".gitconfig .editorconfig setup.cfg tox.ini .npmrc .pypirc .coveragerc .flake8"
+    },
+    {
+      "id": 83,
+      "n": "properties",
+      "a": "java-properties",
+      "s": 3,
+      "cf": 5,
+      "e": "properties"
+    },
+    {
+      "id": 84,
+      "n": "systemd",
+      "a": "unit",
+      "s": 3,
+      "cf": 4,
+      "e": "service socket device mount automount swap target path timer slice scope network netdev link container volume pod kube"
+    },
+    {
+      "id": 85,
+      "n": "diff",
+      "a": "udiff patch",
+      "s": 5,
+      "e": "diff patch rej"
+    },
+    {
+      "id": 86,
+      "n": "console",
+      "a": "bash-session shell-session sh-session",
+      "s": 6,
+      "e": "sh-session shell-session"
+    },
+    {
+      "id": 87,
+      "n": "html",
+      "a": "htm xhtml",
+      "s": 7,
+      "cf": 1,
+      "em": 4,
+      "e": "html htm xhtml shtml xht"
+    },
+    {
+      "id": 88,
+      "n": "xml",
+      "a": "svg plist xsd xsl xslt rss atom",
+      "s": 7,
+      "e": "xml svg plist xsd xsl xslt rss atom csproj fsproj vbproj props targets resx xaml wsdl storyboard xib kml gpx opml nuspec iml xliff xlf dtd"
+    },
+    {
+      "id": 89,
+      "n": "vue",
+      "s": 7,
+      "cf": 3,
+      "em": 5,
+      "e": "vue"
+    },
+    {
+      "id": 90,
+      "n": "templ",
+      "s": 1,
+      "c": 73,
+      "e": "templ"
+    },
+    {
+      "id": 91,
+      "n": "go-text-template",
+      "a": "gotmpl go-template gotemplate tmpl",
+      "s": 8,
+      "e": "tmpl gotmpl gohtml tpl"
+    },
+    {
+      "id": 92,
+      "n": "cuda",
+      "a": "cu",
+      "s": 1,
+      "c": 74,
+      "e": "cu cuh"
+    },
+    {
+      "id": 93,
+      "n": "common-lisp",
+      "a": "lisp cl elisp emacs-lisp",
+      "s": 1,
+      "c": 75,
+      "e": "lisp lsp cl asd el",
+      "f": ".emacs"
+    },
+    {
+      "id": 94,
+      "n": "purescript",
+      "a": "purs",
+      "s": 1,
+      "c": 76,
+      "e": "purs"
+    },
+    {
+      "id": 95,
+      "n": "raku",
+      "a": "perl6 pl6",
+      "s": 1,
+      "c": 77,
+      "e": "raku rakumod rakutest rakudoc p6 pm6 pl6"
+    },
+    {
+      "id": 96,
+      "n": "mojo",
+      "s": 1,
+      "c": 78,
+      "e": "mojo 🔥"
+    },
+    {
+      "id": 97,
+      "n": "gdscript",
+      "a": "gd godot",
+      "s": 1,
+      "c": 79,
+      "e": "gd"
+    },
+    {
+      "id": 98,
+      "n": "wgsl",
+      "s": 1,
+      "c": 80,
+      "e": "wgsl"
+    },
+    {
+      "id": 99,
+      "n": "prisma",
+      "s": 1,
+      "c": 81,
+      "e": "prisma"
+    },
+    {
+      "id": 100,
+      "n": "nushell",
+      "a": "nu",
+      "s": 1,
+      "c": 82,
+      "e": "nu"
+    },
+    {
+      "id": 101,
+      "n": "wat",
+      "a": "wast webassembly wasm",
+      "s": 1,
+      "c": 83,
+      "e": "wat wast"
+    },
+    {
+      "id": 102,
+      "n": "llvm",
+      "a": "ll llvm-ir",
+      "s": 1,
+      "c": 84,
+      "e": "ll"
+    },
+    {
+      "id": 103,
+      "n": "pascal",
+      "a": "delphi objectpascal freepascal",
+      "s": 1,
+      "c": 85,
+      "e": "pas dpr lpr dfm lfm"
+    },
+    {
+      "id": 104,
+      "n": "vb",
+      "a": "vbnet vb.net visualbasic vba vbscript",
+      "s": 1,
+      "c": 86,
+      "e": "vb vbs bas frm"
+    },
+    {
+      "id": 105,
+      "n": "mermaid",
+      "a": "mmd",
+      "s": 1,
+      "c": 87,
+      "e": "mmd mermaid"
+    },
+    {
+      "id": 106,
+      "n": "rst",
+      "a": "restructuredtext rest",
+      "s": 9,
+      "e": "rst rest"
+    },
+    {
+      "id": 107,
+      "n": "asciidoc",
+      "a": "adoc",
+      "s": 10,
+      "e": "adoc asciidoc"
+    },
+    {
+      "id": 108,
+      "n": "svelte",
+      "s": 7,
+      "cf": 1,
+      "em": 5,
+      "tm": 1,
+      "e": "svelte"
+    },
+    {
+      "id": 109,
+      "n": "astro",
+      "s": 7,
+      "cf": 1,
+      "em": 5,
+      "tm": 2,
+      "e": "astro"
+    },
+    {
+      "id": 110,
+      "n": "heex",
+      "a": "leex surface",
+      "s": 7,
+      "cf": 1,
+      "em": 4,
+      "tm": 3,
+      "e": "heex leex sface"
+    },
+    {
+      "id": 111,
+      "n": "erb",
+      "a": "rhtml html+erb",
+      "s": 7,
+      "cf": 1,
+      "em": 4,
+      "tm": 4,
+      "e": "erb rhtml"
+    },
+    {
+      "id": 112,
+      "n": "ejs",
+      "s": 7,
+      "cf": 1,
+      "em": 4,
+      "tm": 5,
+      "e": "ejs"
+    },
+    {
+      "id": 113,
+      "n": "jinja",
+      "a": "jinja2 j2 django nunjucks njk twig",
+      "s": 7,
+      "cf": 4,
+      "tm": 6,
+      "e": "j2 jinja jinja2 njk twig"
+    },
+    {
+      "id": 114,
+      "n": "liquid",
+      "s": 7,
+      "cf": 1,
+      "em": 4,
+      "tm": 7,
+      "e": "liquid"
+    },
+    {
+      "id": 115,
+      "n": "handlebars",
+      "a": "hbs mustache",
+      "s": 7,
+      "cf": 1,
+      "em": 4,
+      "tm": 8,
+      "e": "hbs handlebars mustache"
+    },
+    {
+      "id": 116,
+      "n": "ada",
+      "a": "ada95 ada2005",
+      "s": 1,
+      "c": 88,
+      "e": "adb ads ada"
+    },
+    {
+      "id": 117,
+      "n": "bibtex",
+      "a": "bib",
+      "s": 1,
+      "c": 89,
+      "e": "bib"
+    },
+    {
+      "id": 118,
+      "n": "bicep",
+      "s": 1,
+      "c": 90,
+      "e": "bicep bicepparam"
+    },
+    {
+      "id": 119,
+      "n": "capnp",
+      "a": "capnproto",
+      "s": 1,
+      "c": 91,
+      "e": "capnp"
+    },
+    {
+      "id": 120,
+      "n": "dot",
+      "a": "graphviz gv",
+      "s": 1,
+      "c": 92,
+      "e": "dot gv"
+    },
+    {
+      "id": 121,
+      "n": "gitignore",
+      "a": "ignore",
+      "s": 1,
+      "c": 93,
+      "e": "gitignore dockerignore npmignore",
+      "f": ".gitignore .dockerignore .npmignore .prettierignore .eslintignore .ignore .rgignore"
+    },
+    {
+      "id": 122,
+      "n": "gn",
+      "s": 1,
+      "c": 94,
+      "e": "gn gni"
+    },
+    {
+      "id": 123,
+      "n": "gomod",
+      "a": "go.mod go-mod gowork",
+      "s": 1,
+      "c": 95,
+      "f": "go.mod go.work"
+    },
+    {
+      "id": 124,
+      "n": "haxe",
+      "a": "hx hxsl",
+      "s": 1,
+      "c": 96,
+      "e": "hx hxsl"
+    },
+    {
+      "id": 125,
+      "n": "http",
+      "a": "rest",
+      "s": 1,
+      "c": 97,
+      "e": "http"
+    },
+    {
+      "id": 126,
+      "n": "just",
+      "a": "justfile",
+      "s": 1,
+      "c": 98,
+      "e": "just",
+      "f": "justfile Justfile .justfile"
+    },
+    {
+      "id": 127,
+      "n": "kconfig",
+      "s": 1,
+      "c": 99,
+      "f": "Kconfig Kconfig.debug Config.in"
+    },
+    {
+      "id": 128,
+      "n": "linkerscript",
+      "a": "ld lds",
+      "s": 1,
+      "c": 100,
+      "e": "ld lds"
+    },
+    {
+      "id": 129,
+      "n": "ninja",
+      "s": 1,
+      "c": 101,
+      "e": "ninja"
+    },
+    {
+      "id": 130,
+      "n": "pkl",
+      "a": "pcf",
+      "s": 1,
+      "c": 102,
+      "e": "pkl pcf",
+      "f": "PklProject"
+    },
+    {
+      "id": 131,
+      "n": "requirements",
+      "a": "pip-requirements",
+      "s": 1,
+      "c": 103,
+      "f": "requirements.txt requirements-dev.txt requirements-test.txt constraints.txt"
+    },
+    {
+      "id": 132,
+      "n": "rescript",
+      "a": "res",
+      "s": 1,
+      "c": 104,
+      "e": "res resi"
+    },
+    {
+      "id": 133,
+      "n": "ron",
+      "s": 1,
+      "c": 105,
+      "e": "ron"
+    },
+    {
+      "id": 134,
+      "n": "scheme",
+      "a": "scm guile racket rkt chicken",
+      "s": 1,
+      "c": 106,
+      "e": "scm ss sld rkt"
+    },
+    {
+      "id": 135,
+      "n": "ssh_config",
+      "a": "ssh-config sshconfig sshd_config",
+      "s": 1,
+      "c": 107,
+      "f": "ssh_config sshd_config"
+    },
+    {
+      "id": 136,
+      "n": "tablegen",
+      "a": "td",
+      "s": 1,
+      "c": 108,
+      "e": "td"
+    },
+    {
+      "id": 137,
+      "n": "textproto",
+      "a": "pbtxt txtpb prototext",
+      "s": 1,
+      "c": 109,
+      "e": "textproto txtpb pbtxt textpb"
+    },
+    {
+      "id": 138,
+      "n": "tmux",
+      "s": 1,
+      "c": 110,
+      "f": ".tmux.conf tmux.conf"
+    },
+    {
+      "id": 139,
+      "n": "turtle",
+      "a": "ttl",
+      "s": 1,
+      "c": 111,
+      "e": "ttl"
+    },
+    {
+      "id": 140,
+      "n": "starlark",
+      "a": "bazel bzl star",
+      "s": 1,
+      "c": 112,
+      "e": "bzl star bazel",
+      "f": "BUILD BUILD.bazel WORKSPACE WORKSPACE.bazel MODULE.bazel Tiltfile"
+    }
+  ],
+  "specs": [
+    {
+      "fl": 34628190209,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 33,
+          "f": 3
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case continue default defer else fallthrough for go goto if range return select switch"
+        },
+        {
+          "c": 5,
+          "w": "chan const interface struct var"
+        },
+        {
+          "c": 9,
+          "w": "map"
+        },
+        {
+          "c": 5,
+          "w": "func",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "type",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import package"
+        },
+        {
+          "c": 4,
+          "w": "true false iota nil",
+          "r": 3
+        },
+        {
+          "c": 9,
+          "w": "uint uint8 uint16 uint32 uint64 int int8 int16 int32 int64 float32 float64 complex64 complex128 byte rune string bool error uintptr any comparable"
+        },
+        {
+          "c": 12,
+          "w": "append cap clear close complex copy delete imag len make max min new panic print println real recover"
+        }
+      ]
+    },
+    {
+      "fl": 171800938247,
+      "ln": [
+        "//"
+      ],
+      "dc": [
+        "///",
+        "//!"
+      ],
+      "bl": [
+        {
+          "o": "/**",
+          "c": "*/",
+          "n": true,
+          "k": 63
+        },
+        {
+          "o": "/*!",
+          "c": "*/",
+          "n": true,
+          "k": 63
+        },
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 2
+        }
+      ],
+      "px": "r b br c cr",
+      "kw": [
+        {
+          "c": 3,
+          "w": "as async await break continue else for if in loop match move return unsafe where while yield dyn ref box try"
+        },
+        {
+          "c": 5,
+          "w": "const let mut pub static extern macro_rules"
+        },
+        {
+          "c": 5,
+          "w": "fn",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "struct enum trait type union impl mod",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "use crate super"
+        },
+        {
+          "c": 13,
+          "w": "self",
+          "r": 3
+        },
+        {
+          "c": 3,
+          "w": "Self",
+          "r": 3
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        },
+        {
+          "c": 9,
+          "w": "i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 bool char str"
+        },
+        {
+          "c": 14,
+          "w": "Box Vec String Option Result"
+        },
+        {
+          "c": 12,
+          "w": "drop"
+        },
+        {
+          "c": 15,
+          "w": "Some None Ok Err",
+          "r": 3
+        }
+      ],
+      "mk": "await"
+    },
+    {
+      "fl": 34359738391,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 39,
+          "f": 2
+        },
+        {
+          "o": "'''",
+          "c": "'''",
+          "k": 45,
+          "f": 2
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "px": "r u f b t br rb fr rf R U F B T BR RB FR RF Rb bR rB Br fR Fr rF Rf",
+      "kw": [
+        {
+          "c": 3,
+          "w": "assert async await break continue del elif else except finally for global if lambda nonlocal pass raise return try while with yield match case as"
+        },
+        {
+          "c": 3,
+          "w": "def",
+          "r": 1
+        },
+        {
+          "c": 3,
+          "w": "class",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import from"
+        },
+        {
+          "c": 55,
+          "w": "and or not in is"
+        },
+        {
+          "c": 4,
+          "w": "True False None",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "self cls",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "exec print abs all any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod enumerate eval filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min next object oct open ord pow property range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip __import__ NotImplemented Ellipsis __name__ __file__"
+        },
+        {
+          "c": 18,
+          "w": "ArithmeticError AssertionError AttributeError BaseException BlockingIOError BrokenPipeError BufferError ConnectionError EOFError Exception FileExistsError FileNotFoundError FloatingPointError GeneratorExit ImportError IndentationError IndexError InterruptedError KeyError KeyboardInterrupt LookupError MemoryError ModuleNotFoundError NameError NotImplementedError OSError OverflowError PermissionError RecursionError ReferenceError RuntimeError StopAsyncIteration StopIteration SyntaxError SystemError SystemExit TabError TimeoutError TypeError UnboundLocalError UnicodeError ValueError Warning DeprecationWarning UserWarning ZeroDivisionError"
+        }
+      ]
+    },
+    {
+      "fl": 721556603015,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 130
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case catch continue debugger default delete do else finally for if in instanceof new of return switch throw try typeof void while with yield async await static get set as"
+        },
+        {
+          "c": 5,
+          "w": "var let const"
+        },
+        {
+          "c": 5,
+          "w": "function",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "class extends",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import export from"
+        },
+        {
+          "c": 4,
+          "w": "true false null undefined NaN Infinity",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "this super arguments",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"
+        }
+      ],
+      "ex": "$",
+      "sx": "$"
+    },
+    {
+      "fl": 721556603015,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 130
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case catch continue debugger default delete do else finally for if in instanceof new of return switch throw try typeof void while with yield async await static get set as"
+        },
+        {
+          "c": 5,
+          "w": "var let const"
+        },
+        {
+          "c": 5,
+          "w": "function",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "class extends",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import export from"
+        },
+        {
+          "c": 4,
+          "w": "true false null undefined NaN Infinity",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "this super arguments",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"
+        },
+        {
+          "c": 3,
+          "w": "declare abstract implements private protected public readonly keyof infer is asserts satisfies override unique accessor"
+        },
+        {
+          "c": 5,
+          "w": "interface type enum namespace module",
+          "r": 2
+        },
+        {
+          "c": 9,
+          "w": "any string number boolean void never unknown object bigint symbol"
+        }
+      ],
+      "ex": "$",
+      "sx": "$"
+    },
+    {
+      "fl": 721564991623,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 130
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case catch continue debugger default delete do else finally for if in instanceof new of return switch throw try typeof void while with yield async await static get set as"
+        },
+        {
+          "c": 5,
+          "w": "var let const"
+        },
+        {
+          "c": 5,
+          "w": "function",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "class extends",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import export from"
+        },
+        {
+          "c": 4,
+          "w": "true false null undefined NaN Infinity",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "this super arguments",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"
+        }
+      ],
+      "ex": "$",
+      "sx": "$"
+    },
+    {
+      "fl": 721564991623,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 130
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case catch continue debugger default delete do else finally for if in instanceof new of return switch throw try typeof void while with yield async await static get set as"
+        },
+        {
+          "c": 5,
+          "w": "var let const"
+        },
+        {
+          "c": 5,
+          "w": "function",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "class extends",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import export from"
+        },
+        {
+          "c": 4,
+          "w": "true false null undefined NaN Infinity",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "this super arguments",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "Array Object String Number Boolean Map Set WeakMap WeakSet Promise JSON Math console window document globalThis require module exports Symbol Date RegExp Error TypeError RangeError BigInt Reflect Proxy parseInt parseFloat isNaN process"
+        },
+        {
+          "c": 3,
+          "w": "declare abstract implements private protected public readonly keyof infer is asserts satisfies override unique accessor"
+        },
+        {
+          "c": 5,
+          "w": "interface type enum namespace module",
+          "r": 2
+        },
+        {
+          "c": 9,
+          "w": "any string number boolean void never unknown object bigint symbol"
+        }
+      ],
+      "ex": "$",
+      "sx": "$"
+    },
+    {
+      "fl": 34359754765,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case continue default do else for goto if return switch while sizeof _Alignas _Alignof _Generic _Static_assert _Noreturn _Atomic"
+        },
+        {
+          "c": 8,
+          "w": "auto const extern inline register restrict static typedef volatile"
+        },
+        {
+          "c": 5,
+          "w": "struct union enum",
+          "r": 2
+        },
+        {
+          "c": 9,
+          "w": "char double float int long short signed unsigned void _Bool _Complex bool size_t ssize_t ptrdiff_t intptr_t uintptr_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t wchar_t FILE"
+        },
+        {
+          "c": 4,
+          "w": "NULL true false",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 34359820301,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "px": "L u U u8 R LR uR UR u8R",
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case continue default do else for goto if return switch while sizeof catch try throw new delete co_await co_return co_yield alignas alignof asm static_assert static_cast dynamic_cast const_cast reinterpret_cast typeid requires noexcept decltype operator"
+        },
+        {
+          "c": 8,
+          "w": "auto const constexpr consteval constinit extern inline mutable register static thread_local typedef volatile virtual explicit friend override final public private protected template typename export concept"
+        },
+        {
+          "c": 5,
+          "w": "struct union enum class",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "namespace using import module"
+        },
+        {
+          "c": 9,
+          "w": "char char8_t char16_t char32_t double float int long short signed unsigned void bool wchar_t size_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t"
+        },
+        {
+          "c": 4,
+          "w": "nullptr NULL true false",
+          "r": 3
+        },
+        {
+          "c": 7,
+          "w": "this",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 34359754763,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "px": "@",
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case continue default do else for goto if return switch while sizeof @try @catch @finally @throw @synchronized @autoreleasepool @selector @encode @protocol in"
+        },
+        {
+          "c": 8,
+          "w": "const extern inline static typedef volatile @interface @implementation @end @property @synthesize @dynamic @class @public @private @protected @package @optional @required nonatomic atomic strong weak copy assign readonly readwrite"
+        },
+        {
+          "c": 5,
+          "w": "struct union enum",
+          "r": 2
+        },
+        {
+          "c": 9,
+          "w": "char double float int long short signed unsigned void BOOL id instancetype SEL IMP Class NSInteger NSUInteger CGFloat"
+        },
+        {
+          "c": 4,
+          "w": "nil Nil NULL YES NO true false",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "self super",
+          "r": 3
+        }
+      ],
+      "sx": "@"
+    },
+    {
+      "fl": 16395,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 3
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        }
+      ],
+      "px": "@ $ $@ @$",
+      "kw": [
+        {
+          "c": 3,
+          "w": "as base break case catch checked continue default do else finally fixed for foreach goto if in is lock new return sizeof stackalloc switch throw try typeof unchecked unsafe using when while yield await async get set init add remove value where select from orderby group by into join let on equals ascending descending nameof"
+        },
+        {
+          "c": 8,
+          "w": "abstract const event explicit extern implicit internal operator override params private protected public readonly ref out sealed static virtual volatile partial required file scoped"
+        },
+        {
+          "c": 5,
+          "w": "class struct interface enum delegate record",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "namespace"
+        },
+        {
+          "c": 9,
+          "w": "bool byte char decimal double dynamic float int long object sbyte short string uint ulong ushort var void nint nuint"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 7,
+          "w": "this",
+          "r": 3
+        }
+      ],
+      "sx": "@"
+    },
+    {
+      "fl": 2113559,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 2
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "assert break case catch continue default do else finally for if instanceof new return switch throw try while yield"
+        },
+        {
+          "c": 5,
+          "w": "abstract const final native private protected public static strictfp synchronized transient volatile throws extends implements sealed permits var"
+        },
+        {
+          "c": 5,
+          "w": "class interface enum record",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "package import"
+        },
+        {
+          "c": 9,
+          "w": "boolean byte char double float int long short void"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "this super",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 34361851927,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 11
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33,
+          "f": 8
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "as break continue do else for if in is return throw try catch finally when while by get set where"
+        },
+        {
+          "c": 5,
+          "w": "abstract actual annotation companion const crossinline data enum expect external final infix inline inner internal lateinit noinline open operator out override private protected public reified sealed suspend tailrec vararg val var constructor init"
+        },
+        {
+          "c": 5,
+          "w": "fun",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "class interface object typealias",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "package import"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 3,
+          "w": "this super it",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 51541721107,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 3
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        }
+      ],
+      "px": "s f raw",
+      "kw": [
+        {
+          "c": 3,
+          "w": "case catch do else finally for forSome if match new return throw try while yield then end derives using given with extends"
+        },
+        {
+          "c": 5,
+          "w": "abstract final implicit lazy override private protected sealed val var inline opaque transparent open export"
+        },
+        {
+          "c": 5,
+          "w": "def",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "class object trait type enum",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "package import"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 3,
+          "w": "this super",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 34362097683,
+      "ln": [
+        "//"
+      ],
+      "dc": [
+        "///"
+      ],
+      "bl": [
+        {
+          "o": "/**",
+          "c": "*/",
+          "n": true,
+          "k": 63
+        },
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 34
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33,
+          "f": 32
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "as break case catch continue default defer do else fallthrough for guard if in is repeat return rethrows switch throw throws try where while async await some any"
+        },
+        {
+          "c": 5,
+          "w": "associatedtype convenience deinit dynamic fileprivate final indirect init inout internal lazy let mutating nonisolated nonmutating open optional override private public required static subscript unowned var weak willSet didSet get set"
+        },
+        {
+          "c": 5,
+          "w": "func",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "class struct enum protocol extension typealias actor",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import"
+        },
+        {
+          "c": 4,
+          "w": "true false nil",
+          "r": 3
+        },
+        {
+          "c": 3,
+          "w": "self Self super",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 2097171,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 39,
+          "f": 10
+        },
+        {
+          "o": "'''",
+          "c": "'''",
+          "k": 45,
+          "f": 10
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 8
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 8
+        }
+      ],
+      "px": "r",
+      "kw": [
+        {
+          "c": 3,
+          "w": "assert async await break case catch continue default do else finally for if in is new on rethrow return switch throw try while yield sync when"
+        },
+        {
+          "c": 5,
+          "w": "abstract base const covariant dynamic external factory final get interface late operator required sealed set static var extends implements with mixin"
+        },
+        {
+          "c": 5,
+          "w": "class enum extension typedef",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import export library part of show hide as deferred"
+        },
+        {
+          "c": 9,
+          "w": "bool double int num void Object String List Map Set Future Stream Never Null Function"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 3,
+          "w": "this super",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 2097299,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/**",
+          "c": "*/",
+          "k": 63
+        },
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 39,
+          "f": 10
+        },
+        {
+          "o": "'''",
+          "c": "'''",
+          "k": 45,
+          "f": 3
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 8
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "assert break case catch continue default do else finally for if instanceof new return switch throw try while yield as in def trait"
+        },
+        {
+          "c": 5,
+          "w": "abstract final private protected public static synchronized transient volatile throws extends implements"
+        },
+        {
+          "c": 5,
+          "w": "class interface enum",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "package import"
+        },
+        {
+          "c": 9,
+          "w": "boolean byte char double float int long short void"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "this super it",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 16403,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        },
+        {
+          "o": "/+",
+          "c": "+/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33,
+          "f": 2
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 3
+        }
+      ],
+      "px": "r q x",
+      "kw": [
+        {
+          "c": 3,
+          "w": "assert break case cast catch continue default delete do else finally for foreach foreach_reverse goto if in is new return switch throw try typeid typeof while with asm mixin scope"
+        },
+        {
+          "c": 5,
+          "w": "abstract alias align auto const debug deprecated export extern final immutable inout lazy nothrow out override package pragma private protected public pure ref shared static synchronized version __gshared"
+        },
+        {
+          "c": 5,
+          "w": "class struct interface enum union template",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "module import"
+        },
+        {
+          "c": 9,
+          "w": "bool byte cdouble cent cfloat char creal dchar double float idouble ifloat int ireal long real short ubyte ucent uint ulong ushort void wchar string size_t"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 3,
+          "w": "this super",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 34359754761,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case continue default discard do else for if return switch while"
+        },
+        {
+          "c": 8,
+          "w": "attribute const uniform varying buffer shared coherent volatile restrict readonly writeonly centroid flat smooth noperspective patch sample in out inout layout invariant precise lowp mediump highp precision subroutine"
+        },
+        {
+          "c": 5,
+          "w": "struct",
+          "r": 2
+        },
+        {
+          "c": 9,
+          "w": "void bool int uint float double vec2 vec3 vec4 dvec2 dvec3 dvec4 bvec2 bvec3 bvec4 ivec2 ivec3 ivec4 uvec2 uvec3 uvec4 mat2 mat3 mat4 mat2x2 mat2x3 mat2x4 mat3x2 mat3x3 mat3x4 mat4x2 mat4x3 mat4x4 sampler1D sampler2D sampler3D samplerCube sampler2DShadow sampler2DArray image2D atomic_uint"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "gl_Position gl_FragCoord gl_FragColor gl_VertexID gl_InstanceID gl_FragDepth gl_PointSize gl_GlobalInvocationID gl_LocalInvocationID gl_WorkGroupID"
+        }
+      ]
+    },
+    {
+      "fl": 34359754761,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case continue default discard do else for if return switch while"
+        },
+        {
+          "c": 8,
+          "w": "const extern static uniform volatile inline shared groupshared nointerpolation precise in out inout row_major column_major register packoffset linear centroid noperspective sample globallycoherent"
+        },
+        {
+          "c": 5,
+          "w": "struct class interface cbuffer tbuffer typedef namespace",
+          "r": 2
+        },
+        {
+          "c": 9,
+          "w": "void bool int uint half float double min16float min10float min16int min12int min16uint float2 float3 float4 float2x2 float3x3 float4x4 int2 int3 int4 uint2 uint3 uint4 half2 half3 half4 bool2 bool3 bool4 matrix vector Texture2D Texture3D TextureCube SamplerState SamplerComparisonState RWTexture2D Buffer RWBuffer StructuredBuffer RWStructuredBuffer ByteAddressBuffer"
+        },
+        {
+          "c": 4,
+          "w": "true false NULL",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 34359738371,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "px": "hex unicode",
+      "kw": [
+        {
+          "c": 3,
+          "w": "break continue delete do else emit for if new return revert try catch while assembly unchecked using is"
+        },
+        {
+          "c": 5,
+          "w": "abstract anonymous constant external immutable indexed internal override payable private public pure view virtual memory storage calldata returns modifier event error constructor receive fallback"
+        },
+        {
+          "c": 5,
+          "w": "function",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "contract interface library struct enum type",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import pragma as from"
+        },
+        {
+          "c": 9,
+          "w": "address bool string bytes byte int uint int8 int16 int32 int64 int128 int256 uint8 uint16 uint32 uint64 uint128 uint256 bytes1 bytes2 bytes4 bytes8 bytes16 bytes32 mapping fixed ufixed"
+        },
+        {
+          "c": 4,
+          "w": "true false wei gwei ether seconds minutes hours days weeks",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "msg block tx abi this super require assert keccak256 sha256 ecrecover addmod mulmod selfdestruct gasleft blockhash"
+        }
+      ]
+    },
+    {
+      "fl": 2,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "returns stream to max reserved optional repeated required oneof extensions extend option weak public default json_name"
+        },
+        {
+          "c": 5,
+          "w": "message enum service rpc group",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "syntax edition package import"
+        },
+        {
+          "c": 9,
+          "w": "double float int32 int64 uint32 uint64 sint32 sint64 fixed32 fixed64 sfixed32 sfixed64 bool string bytes map"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 34359754755,
+      "ln": [
+        "//"
+      ],
+      "dc": [
+        "//!"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break catch continue defer else errdefer for if orelse resume return suspend switch try unreachable while async await nosuspend and or asm"
+        },
+        {
+          "c": 8,
+          "w": "align allowzero anyframe callconv comptime const export extern inline linksection noalias noinline packed pub threadlocal usingnamespace var volatile"
+        },
+        {
+          "c": 5,
+          "w": "fn",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "struct enum union error opaque test"
+        },
+        {
+          "c": 9,
+          "w": "i8 i16 i32 i64 i128 isize u1 u8 u16 u32 u64 u128 usize f16 f32 f64 f80 f128 bool void noreturn type anyerror anytype anyopaque comptime_int comptime_float c_int c_uint c_long c_ulong c_char"
+        },
+        {
+          "c": 4,
+          "w": "true false null undefined",
+          "r": 3
+        }
+      ],
+      "sx": "@",
+      "ls": "\\\\"
+    },
+    {
+      "fl": 2105411,
+      "ln": [
+        "//",
+        "#"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 10
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 2
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 2
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "and as break case catch clone continue declare default die do echo else elseif empty enddeclare endfor endforeach endif endswitch endwhile eval exit finally fn for foreach global goto if include include_once instanceof insteadof isset list match new or print require require_once return switch throw try unset while xor yield"
+        },
+        {
+          "c": 5,
+          "w": "abstract const final private protected public readonly static var extends implements"
+        },
+        {
+          "c": 5,
+          "w": "function",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "class interface trait enum",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "namespace use"
+        },
+        {
+          "c": 9,
+          "w": "array bool callable float int iterable mixed never object string void"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 7,
+          "w": "self parent static",
+          "r": 3
+        }
+      ],
+      "ci": true
+    },
+    {
+      "fl": 152574179,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 18
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 2
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 18
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "alias and begin break case defined? do else elsif end ensure for if in loop next not or redo rescue retry return then undef unless until when while yield raise require require_relative include extend prepend attr_reader attr_writer attr_accessor private protected public"
+        },
+        {
+          "c": 3,
+          "w": "def",
+          "r": 1
+        },
+        {
+          "c": 3,
+          "w": "class module",
+          "r": 2
+        },
+        {
+          "c": 4,
+          "w": "true false nil",
+          "r": 3
+        },
+        {
+          "c": 7,
+          "w": "self super __FILE__ __LINE__ __method__",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "puts print p pp lambda proc"
+        }
+      ],
+      "ex": "?!"
+    },
+    {
+      "fl": 34359771137,
+      "ln": [
+        "--"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 64
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break do else elseif end for goto if in repeat return then until while"
+        },
+        {
+          "c": 5,
+          "w": "local"
+        },
+        {
+          "c": 5,
+          "w": "function",
+          "r": 1
+        },
+        {
+          "c": 55,
+          "w": "and or not"
+        },
+        {
+          "c": 4,
+          "w": "true false nil",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "assert collectgarbage dofile error getmetatable ipairs load loadfile next pairs pcall print rawequal rawget rawlen rawset require select setmetatable tonumber tostring type xpcall self string table math io os coroutine debug utf8 package _G _ENV"
+        }
+      ],
+      "op": "+-*/%^#\u0026~|\u003c\u003e=",
+      "pu": "()[]{},;.:"
+    },
+    {
+      "fl": 33558721,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 10
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 2
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 2
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "continue do else elsif for foreach goto if last next redo return unless until while given when default and or not xor eq ne lt gt le ge cmp die eval exit wantarray"
+        },
+        {
+          "c": 5,
+          "w": "my our local state use no require package BEGIN END"
+        },
+        {
+          "c": 5,
+          "w": "sub",
+          "r": 1
+        },
+        {
+          "c": 12,
+          "w": "print printf say open close chomp chop push pop shift unshift splice split join keys values each exists delete defined length substr index sprintf sort reverse map grep ref bless scalar warn local lc uc"
+        }
+      ]
+    },
+    {
+      "fl": 135289059,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 18
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 18
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "abstract alias annotation as asm begin break case do else elsif end ensure enum extend for if in include lib macro next of out private protected require rescue return select sizeof struct super then typeof uninitialized union unless until verbatim when while with yield"
+        },
+        {
+          "c": 3,
+          "w": "def fun",
+          "r": 1
+        },
+        {
+          "c": 3,
+          "w": "class module",
+          "r": 2
+        },
+        {
+          "c": 4,
+          "w": "true false nil",
+          "r": 3
+        },
+        {
+          "c": 7,
+          "w": "self",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "puts print p pp raise property getter setter"
+        }
+      ],
+      "ex": "?!"
+    },
+    {
+      "fl": 135268387,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 38,
+          "f": 18
+        },
+        {
+          "o": "'''",
+          "c": "'''",
+          "k": 38,
+          "f": 18
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 18
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 16
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "after case catch cond do else end fn for if import quote raise receive require rescue super throw try unless unquote use when with alias"
+        },
+        {
+          "c": 5,
+          "w": "def defp defmacro defmacrop defguard defdelegate defstruct defexception defimpl defprotocol defoverridable",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "defmodule",
+          "r": 2
+        },
+        {
+          "c": 55,
+          "w": "and or not in"
+        },
+        {
+          "c": 4,
+          "w": "true false nil",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "__MODULE__ __DIR__ __ENV__ __CALLER__",
+          "r": 3
+        }
+      ],
+      "ex": "?!"
+    },
+    {
+      "fl": 8589934593,
+      "ln": [
+        "%"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "after begin case catch cond end fun if let maybe of query receive try when else"
+        },
+        {
+          "c": 55,
+          "w": "and andalso band bnot bor bsl bsr bxor div not or orelse rem xor"
+        },
+        {
+          "c": 12,
+          "w": "abs apply atom_to_list binary_to_list element erlang hd length list_to_atom list_to_binary is_atom is_binary is_integer is_list is_pid is_tuple self spawn spawn_link tl tuple_size throw exit error"
+        },
+        {
+          "c": 4,
+          "w": "true false undefined ok",
+          "r": 3
+        }
+      ],
+      "sg": [
+        {
+          "b": 63,
+          "c": 60
+        },
+        {
+          "b": 35,
+          "c": 14
+        },
+        {
+          "b": 45,
+          "c": 60,
+          "f": true
+        }
+      ]
+    },
+    {
+      "fl": 2147500034,
+      "ln": [
+        "--"
+      ],
+      "dc": [
+        "-- |",
+        "-- ^",
+        "-- $",
+        "-- *",
+        "--|",
+        "--^"
+      ],
+      "bl": [
+        {
+          "o": "{- |",
+          "c": "-}",
+          "n": true,
+          "k": 63
+        },
+        {
+          "o": "{-",
+          "c": "-}",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 8,
+          "w": "case class data default deriving do else family forall foreign if import in infix infixl infixr instance let mdo module newtype of proc qualified rec then type where hiding as"
+        },
+        {
+          "c": 4,
+          "w": "True False Nothing Just Left Right LT EQ GT otherwise",
+          "r": 3
+        }
+      ],
+      "ex": "'"
+    },
+    {
+      "fl": 16386,
+      "ln": [
+        "--"
+      ],
+      "bl": [
+        {
+          "o": "{-",
+          "c": "-}",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 2
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        }
+      ],
+      "kw": [
+        {
+          "c": 8,
+          "w": "alias as case else exposing if import in infix let module of port then type where effect command subscription"
+        },
+        {
+          "c": 4,
+          "w": "True False Nothing Just",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 2214608898,
+      "bl": [
+        {
+          "o": "(*",
+          "c": "*)",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "and as assert begin class constraint do done downto else end exception external for fun function functor if in include inherit initializer lazy match method module mutable new nonrec object of open private rec sig struct then to try val virtual when while with"
+        },
+        {
+          "c": 3,
+          "w": "let",
+          "r": 1
+        },
+        {
+          "c": 3,
+          "w": "type",
+          "r": 2
+        },
+        {
+          "c": 55,
+          "w": "asr land lor lsl lsr lxor mod or not"
+        },
+        {
+          "c": 9,
+          "w": "int float bool char string unit list array option ref exn bytes"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ],
+      "ex": "'"
+    },
+    {
+      "fl": 16395,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "(*",
+          "c": "*)",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 3
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33,
+          "f": 2
+        }
+      ],
+      "px": "@ $ $@ @$",
+      "kw": [
+        {
+          "c": 3,
+          "w": "abstract and as assert base begin class default delegate do done downcast downto elif else end exception extern for fun function global if in inherit inline interface internal lazy let match member module mutable namespace new not of open or override private public rec return select sig static struct then to try type upcast use val void when while with yield"
+        },
+        {
+          "c": 9,
+          "w": "bool byte sbyte int16 uint16 int uint32 int64 uint64 nativeint unativeint char string decimal unit void float32 single float double bigint obj list seq option array"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        }
+      ],
+      "ex": "'"
+    },
+    {
+      "fl": 34359738387,
+      "ln": [
+        "//"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 2
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "as assert case const echo if let panic todo use opaque pub"
+        },
+        {
+          "c": 5,
+          "w": "fn",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "type",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import"
+        },
+        {
+          "c": 4,
+          "w": "True False Nil",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 34359754755,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 3
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "asm auto_cast bit_set break case cast context continue defer distinct do dynamic else enum fallthrough for foreign if import in map not_in or_else or_return package proc return struct switch transmute typeid union using when where"
+        },
+        {
+          "c": 9,
+          "w": "bool b8 b16 b32 b64 int i8 i16 i32 i64 i128 uint u8 u16 u32 u64 u128 uintptr f16 f32 f64 complex64 complex128 quaternion128 quaternion256 rune string cstring rawptr any byte"
+        },
+        {
+          "c": 4,
+          "w": "true false nil",
+          "r": 3
+        }
+      ],
+      "sx": "#@"
+    },
+    {
+      "fl": 34359754755,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 128
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 128
+        }
+      ],
+      "px": "r c",
+      "kw": [
+        {
+          "c": 3,
+          "w": "as asm assert atomic break const continue defer else enum for go goto if import in interface is isreftype lock match module mut none or pub return rlock select shared sizeof spawn static struct type typeof union unsafe volatile"
+        },
+        {
+          "c": 5,
+          "w": "fn",
+          "r": 1
+        },
+        {
+          "c": 9,
+          "w": "bool string i8 i16 int i64 i128 u8 u16 u32 u64 u128 rune f32 f64 isize usize voidptr any"
+        },
+        {
+          "c": 4,
+          "w": "true false nil",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 2,
+      "ln": [
+        "//"
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 2
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "for if in let package import"
+        },
+        {
+          "c": 9,
+          "w": "bool string bytes int float number null uint int8 int16 int32 int64 uint8 uint16 uint32 uint64"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "//",
+        "#"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "|||",
+          "c": "|||",
+          "k": 33,
+          "f": 3
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "assert else error for function if import importstr importbin in local tailstrict then"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 7,
+          "w": "self super std",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        }
+      ],
+      "ex": "-."
+    },
+    {
+      "fl": 82,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 38,
+          "f": 2
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "query mutation subscription fragment on extend schema implements repeatable directive"
+        },
+        {
+          "c": 5,
+          "w": "type interface union enum scalar input",
+          "r": 2
+        },
+        {
+          "c": 9,
+          "w": "Int Float String Boolean ID"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 2,
+      "ln": [
+        "//",
+        "#"
+      ],
+      "dc": [
+        "///"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "namespace include cpp_include required optional oneway throws extends void"
+        },
+        {
+          "c": 5,
+          "w": "struct union exception enum service typedef const senum",
+          "r": 2
+        },
+        {
+          "c": 9,
+          "w": "bool byte i8 i16 i32 i64 double string binary slist map list set"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 34493974547,
+      "ln": [
+        "#"
+      ],
+      "bl": [
+        {
+          "o": "#=",
+          "c": "=#",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 10
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33,
+          "f": 8
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 8
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "baremodule begin break catch const continue do else elseif end export finally for global if import in isa let local macro module quote return try using where while"
+        },
+        {
+          "c": 5,
+          "w": "function",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "struct mutable abstract primitive type",
+          "r": 2
+        },
+        {
+          "c": 9,
+          "w": "Any Bool Char Int Int8 Int16 Int32 Int64 Int128 UInt UInt8 UInt16 UInt32 UInt64 Float16 Float32 Float64 String Symbol Nothing Vector Matrix Array Dict Tuple"
+        },
+        {
+          "c": 4,
+          "w": "true false nothing missing NaN Inf",
+          "r": 3
+        }
+      ],
+      "ex": "!"
+    },
+    {
+      "fl": 16387,
+      "ln": [
+        "#"
+      ],
+      "dc": [
+        "##"
+      ],
+      "bl": [
+        {
+          "o": "##[",
+          "c": "]##",
+          "n": true,
+          "k": 63
+        },
+        {
+          "o": "#[",
+          "c": "]#",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 3
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        }
+      ],
+      "px": "r R",
+      "kw": [
+        {
+          "c": 3,
+          "w": "addr asm bind block break case cast concept const continue converter defer discard distinct do elif else end enum except export finally for from func if import include interface iterator let macro method mixin nil object of out ptr raise ref return static template try tuple type using var when while yield"
+        },
+        {
+          "c": 5,
+          "w": "proc",
+          "r": 1
+        },
+        {
+          "c": 55,
+          "w": "and or not xor shl shr div mod in notin is isnot"
+        },
+        {
+          "c": 9,
+          "w": "int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 float float32 float64 bool char string cstring pointer seq array set void auto untyped typed"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 2
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 2
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if else repeat while function for in next break return switch"
+        },
+        {
+          "c": 4,
+          "w": "TRUE FALSE NULL NA NA_integer_ NA_real_ NA_character_ Inf NaN T F",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "library require c list vector matrix data.frame print paste paste0 cat length names seq rep apply lapply sapply"
+        }
+      ],
+      "ex": "."
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "%"
+      ],
+      "bl": [
+        {
+          "o": "%{",
+          "c": "%}"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33,
+          "f": 4
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case catch classdef continue else elseif end for function global if otherwise parfor persistent return spmd switch try while arguments properties methods events enumeration"
+        },
+        {
+          "c": 4,
+          "w": "true false pi Inf NaN eps",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "disp fprintf sprintf zeros ones size length numel error warning plot figure"
+        }
+      ]
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "#"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "''",
+          "c": "''",
+          "k": 39,
+          "f": 130
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 130
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "assert else if in inherit let or rec then with"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "import builtins derivation abort throw baseNameOf dirOf fetchTarball map removeAttrs toString"
+        }
+      ],
+      "ex": "-'"
+    },
+    {
+      "fl": 4096,
+      "ln": [
+        "#",
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 128
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "for in if else endif endfor"
+        },
+        {
+          "c": 5,
+          "w": "resource data variable output locals module provider terraform backend required_providers moved import check removed"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 9,
+          "w": "string number bool list map set object tuple any"
+        }
+      ],
+      "ex": "-"
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 1
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "as default else every if in not some with contains"
+        },
+        {
+          "c": 6,
+          "w": "package import"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "input data",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "ln": [
+        "--"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 6
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "add all alter and any as asc begin between by case cascade check column commit constraint create cross database default delete desc distinct drop else end exists explain foreign from full function grant group having if in index inner insert intersect into is join key left like limit not null offset on or order outer primary procedure references replace returning revoke right rollback schema select set table then to transaction trigger truncate union unique update using values view when where with recursive over partition window"
+        },
+        {
+          "c": 9,
+          "w": "bigint binary bit blob bool boolean char date datetime decimal double float int integer interval json jsonb money numeric real serial smallint text time timestamp timestamptz uuid varchar"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ],
+      "ci": true
+    },
+    {
+      "fl": 9,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "always always_comb always_ff always_latch and assign automatic begin case casex casez default defparam disable else end endcase endfunction endgenerate endmodule endprimitive endspecify endtable endtask for forever fork function generate genvar if initial inout input join localparam module negedge nor not or output parameter posedge primitive reg repeat specify supply0 supply1 table task tri wait wand while wire wor xor"
+        },
+        {
+          "c": 9,
+          "w": "integer real time realtime logic bit byte shortint int longint signed unsigned"
+        }
+      ],
+      "sx": "$`"
+    },
+    {
+      "fl": 9,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "always always_comb always_ff always_latch and assign automatic begin case casex casez default defparam disable else end endcase endfunction endgenerate endmodule endprimitive endspecify endtable endtask for forever fork function generate genvar if initial inout input join localparam module negedge nor not or output parameter posedge primitive reg repeat specify supply0 supply1 table task tri wait wand while wire wor xor assert assume class constraint cover covergroup endclass endgroup endinterface endpackage endprogram enum extends import interface modport package program property rand randc return sequence static struct typedef union unique virtual void"
+        },
+        {
+          "c": 9,
+          "w": "integer real time realtime logic bit byte shortint int longint signed unsigned string chandle event"
+        }
+      ],
+      "sx": "$`"
+    },
+    {
+      "ln": [
+        "--"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "abs access after alias all and architecture array assert attribute begin block body buffer bus case component configuration constant disconnect downto else elsif end entity exit file for function generate generic group guarded if impure in inertial inout is label library linkage literal loop map mod nand new next nor not null of on open or others out package port postponed procedure process pure range record register reject rem report return rol ror select severity signal shared sla sll sra srl subtype then to transport type unaffected units until use variable wait when while with xnor xor"
+        },
+        {
+          "c": 9,
+          "w": "bit bit_vector boolean character integer natural positive real std_logic std_logic_vector std_ulogic signed unsigned string time"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ],
+      "ci": true
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "!"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 4
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 4
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "allocate allocatable call case close contains continue cycle deallocate default dimension do else elseif end enddo endif exit forall format function go goto if implicit in inout intent interface module none only open out parameter pointer print private procedure program public read recursive result return save select stop subroutine target then to type use where while write"
+        },
+        {
+          "c": 9,
+          "w": "integer real double precision complex character logical"
+        },
+        {
+          "c": 4,
+          "w": ".true. .false.",
+          "r": 3
+        }
+      ],
+      "ci": true
+    },
+    {
+      "ln": [
+        ";"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 33
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 33
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "section segment global extern bits org align times equ db dw dd dq dt resb resw resd resq incbin default rel abs"
+        },
+        {
+          "c": 12,
+          "w": "rax rbx rcx rdx rsi rdi rbp rsp r8 r9 r10 r11 r12 r13 r14 r15 eax ebx ecx edx esi edi ebp esp ax bx cx dx si di bp sp al bl cl dl ah bh ch dh"
+        },
+        {
+          "c": 9,
+          "w": "byte word dword qword tword oword yword zword ptr"
+        }
+      ],
+      "ci": true,
+      "sx": ".%$"
+    },
+    {
+      "fl": 64,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 2
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "after append array break catch cd close concat continue else elseif error eval exec exit expr for foreach format gets glob global if incr info join lappend lindex linsert list llength lrange lreplace lsearch lsort namespace open package puts pwd regexp regsub rename return scan set source split string switch then trace unset update uplevel upvar variable vwait while"
+        },
+        {
+          "c": 5,
+          "w": "proc",
+          "r": 1
+        }
+      ]
+    },
+    {
+      "fl": 2147483713,
+      "ln": [
+        "#"
+      ],
+      "bl": [
+        {
+          "o": "\u003c#",
+          "c": "#\u003e"
+        }
+      ],
+      "st": [
+        {
+          "o": "@\"",
+          "c": "\"@",
+          "k": 41,
+          "f": 10
+        },
+        {
+          "o": "@'",
+          "c": "'@",
+          "k": 41,
+          "f": 3
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 10
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 7
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "begin break catch class continue data define do dynamicparam else elseif end enum exit filter finally for foreach from if in param process return switch throw trap try until using var while workflow"
+        },
+        {
+          "c": 5,
+          "w": "function",
+          "r": 1
+        },
+        {
+          "c": 55,
+          "w": "-and -or -not -xor -eq -ne -gt -ge -lt -le -like -notlike -match -notmatch -contains -notcontains -in -notin -replace -is -isnot -as -band -bor -f"
+        },
+        {
+          "c": 4,
+          "w": "$true $false $null",
+          "r": 3
+        }
+      ],
+      "ci": true,
+      "ex": "-"
+    },
+    {
+      "fl": 193,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "BEGIN END BEGINFILE ENDFILE if else while for do break continue next nextfile exit return delete in getline print printf"
+        },
+        {
+          "c": 5,
+          "w": "function func",
+          "r": 1
+        },
+        {
+          "c": 12,
+          "w": "NR NF FS OFS RS ORS FILENAME FNR SUBSEP RSTART RLENGTH ENVIRON ARGC ARGV length substr index split sub gsub match sprintf tolower toupper system close int sqrt exp log sin cos atan2 rand srand"
+        }
+      ]
+    },
+    {
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "Output Set Type Sleep Hide Show Require Source Screenshot Copy Paste Env Wait Backspace Down Enter Escape Left Right Space Tab Up PageUp PageDown Ctrl Alt Shift"
+        },
+        {
+          "c": 12,
+          "w": "Shell FontFamily FontSize Framerate PlaybackSpeed Height LetterSpacing TypingSpeed LineHeight Padding Theme LoopOffset Width BorderRadius Margin MarginFill WindowBar WindowBarSize CursorBlink"
+        }
+      ]
+    },
+    {
+      "fl": 536870913,
+      "ln": [
+        "\""
+      ],
+      "st": [
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 5
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if else elseif endif for endfor while endwhile try catch finally endtry return call let unlet set setlocal augroup autocmd au command execute exe echo echom echomsg normal silent map nmap vmap imap nnoremap vnoremap inoremap noremap source runtime syntax highlight hi filetype break continue"
+        },
+        {
+          "c": 5,
+          "w": "function function! endfunction def enddef",
+          "r": 1
+        }
+      ],
+      "ex": "#:"
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "'''",
+          "c": "'''",
+          "k": 33,
+          "f": 2
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 33
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if elif else endif foreach endforeach break continue"
+        },
+        {
+          "c": 55,
+          "w": "and or not in"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "project executable library shared_library static_library dependency declare_dependency subdir configure_file custom_target find_program files include_directories install_headers message error test meson"
+        }
+      ]
+    },
+    {
+      "fl": 32769,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 130
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if elseif else endif foreach endforeach while endwhile function endfunction macro endmacro return break continue"
+        },
+        {
+          "c": 55,
+          "w": "AND OR NOT STREQUAL EQUAL LESS GREATER MATCHES DEFINED EXISTS VERSION_LESS VERSION_GREATER"
+        }
+      ],
+      "ci": true
+    },
+    {
+      "fl": 64,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "from as run cmd label maintainer expose env add copy entrypoint volume user workdir arg onbuild stopsignal healthcheck shell"
+        }
+      ],
+      "ci": true
+    },
+    {
+      "fl": 64,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "ifeq ifneq ifdef ifndef else endif include -include sinclude define endef export unexport override vpath private"
+        },
+        {
+          "c": 12,
+          "w": ".PHONY .SUFFIXES .DEFAULT .PRECIOUS .INTERMEDIATE .SECONDARY .DELETE_ON_ERROR .SILENT .ONESHELL .NOTPARALLEL"
+        }
+      ],
+      "ex": "-."
+    },
+    {
+      "ln": [
+        "::"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 62,
+          "w": "rem"
+        },
+        {
+          "c": 3,
+          "w": "call cd chdir cls copy del dir echo endlocal erase exit for goto if in md mkdir move not path pause popd pushd rd ren rename rmdir set setlocal shift start title type do else exist defined errorlevel equ neq lss leq gtr geq"
+        },
+        {
+          "c": 4,
+          "w": "on off nul con",
+          "r": 3
+        }
+      ],
+      "ci": true,
+      "ex": "-"
+    },
+    {
+      "fl": 128,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ]
+    },
+    {
+      "fl": 4294985728,
+      "ln": [
+        ";"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33,
+          "f": 2
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "defn defn- defmacro defmulti",
+          "r": 1
+        },
+        {
+          "c": 3,
+          "w": "def defmethod defprotocol defrecord deftype defonce fn fn* let letfn loop recur if if-not when when-not when-let if-let cond condp case do doseq dotimes for try catch finally throw quote var ns require import use binding and or not -\u003e -\u003e\u003e some-\u003e as-\u003e doto new set!"
+        },
+        {
+          "c": 4,
+          "w": "true false nil",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "map filter reduce first rest cons conj assoc dissoc get get-in update update-in str println print count seq vec vector list hash-map keys vals apply partial comp identity atom swap! reset! deref"
+        }
+      ],
+      "ex": "-?!*+\u003c\u003e=/.'",
+      "sx": "*+!-?\u003c\u003e=/\u0026.",
+      "op": "@^~#'`",
+      "pu": "()[]{},"
+    },
+    {
+      "fl": 17,
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "!important"
+        },
+        {
+          "c": 4,
+          "w": "auto none inherit initial unset revert transparent currentColor solid dashed dotted block inline flex grid absolute relative fixed sticky hidden visible bold normal center left right top bottom",
+          "r": 3
+        }
+      ],
+      "ex": "-",
+      "sx": "-"
+    },
+    {
+      "fl": 81,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 16
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 16
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "!important"
+        },
+        {
+          "c": 4,
+          "w": "auto none inherit initial unset revert transparent currentColor solid dashed dotted block inline flex grid absolute relative fixed sticky hidden visible bold normal center left right top bottom",
+          "r": 3
+        }
+      ],
+      "ex": "-",
+      "sx": "-"
+    },
+    {
+      "fl": 2147483712,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "http server location upstream events stream map types if return rewrite include listen server_name root index alias try_files proxy_pass proxy_set_header fastcgi_pass add_header set error_page access_log error_log worker_processes worker_connections ssl_certificate ssl_certificate_key gzip keepalive_timeout client_max_body_size user pid"
+        },
+        {
+          "c": 4,
+          "w": "on off",
+          "r": 3
+        }
+      ],
+      "ex": "-.",
+      "fc": 3
+    },
+    {
+      "fl": 1073741824,
+      "ln": [
+        "%"
+      ],
+      "st": [
+        {
+          "o": "$$",
+          "c": "$$",
+          "k": 43,
+          "f": 3
+        },
+        {
+          "o": "$",
+          "c": "$",
+          "k": 43,
+          "f": 1
+        }
+      ],
+      "op": "\u0026^_~=",
+      "pu": "()[]{},;.:"
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "#let #set #show #import #include #if #else #for #while #return #context let set show import include if else for while return in not and or none auto"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ],
+      "ex": "-",
+      "sx": "#"
+    },
+    {
+      "fl": 276840449,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 33,
+          "f": 3
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case continue default defer else fallthrough for go goto if range return select switch"
+        },
+        {
+          "c": 5,
+          "w": "chan const interface struct var"
+        },
+        {
+          "c": 9,
+          "w": "map"
+        },
+        {
+          "c": 5,
+          "w": "func",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "type",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import package"
+        },
+        {
+          "c": 4,
+          "w": "true false iota nil",
+          "r": 3
+        },
+        {
+          "c": 9,
+          "w": "uint uint8 uint16 uint32 uint64 int int8 int16 int32 int64 float32 float64 complex64 complex128 byte rune string bool error uintptr any comparable"
+        },
+        {
+          "c": 12,
+          "w": "append cap clear close complex copy delete imag len make max min new panic print println real recover"
+        },
+        {
+          "c": 5,
+          "w": "templ css script",
+          "r": 1
+        }
+      ]
+    },
+    {
+      "fl": 34359820301,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "px": "L u U u8 R LR uR UR u8R",
+      "kw": [
+        {
+          "c": 3,
+          "w": "break case continue default do else for goto if return switch while sizeof catch try throw new delete alignas alignof static_assert static_cast dynamic_cast const_cast reinterpret_cast typeid noexcept decltype operator"
+        },
+        {
+          "c": 8,
+          "w": "auto const constexpr extern inline mutable register static thread_local typedef volatile virtual explicit friend override final public private protected template typename __global__ __device__ __host__ __shared__ __constant__ __managed__ __restrict__ __forceinline__ __noinline__ __launch_bounds__ __grid_constant__"
+        },
+        {
+          "c": 5,
+          "w": "struct union enum class",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "namespace using"
+        },
+        {
+          "c": 9,
+          "w": "char double float int long short signed unsigned void bool size_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t dim3 half half2 float2 float3 float4 int2 int3 int4 uint2 uint3 uint4 double2 cudaError_t cudaStream_t cudaEvent_t"
+        },
+        {
+          "c": 4,
+          "w": "nullptr NULL true false",
+          "r": 3
+        },
+        {
+          "c": 7,
+          "w": "this",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "threadIdx blockIdx blockDim gridDim warpSize __syncthreads __syncwarp __shfl_sync __shfl_down_sync __shfl_xor_sync atomicAdd atomicSub atomicMax atomicMin atomicCAS atomicExch __ldg"
+        }
+      ]
+    },
+    {
+      "fl": 4294969344,
+      "ln": [
+        ";"
+      ],
+      "bl": [
+        {
+          "o": "#|",
+          "c": "|#",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33,
+          "f": 2
+        }
+      ],
+      "kw": [
+        {
+          "c": 12,
+          "w": "defun defmacro defgeneric defmethod",
+          "r": 1
+        },
+        {
+          "c": 12,
+          "w": "defclass defstruct deftype define-condition",
+          "r": 2
+        },
+        {
+          "c": 12,
+          "w": "defvar defparameter defconstant defpackage in-package lambda let let* flet labels macrolet symbol-macrolet if when unless cond case ecase typecase etypecase loop do do* dolist dotimes progn prog1 prog2 return return-from block tagbody go setf setq psetf incf decf push pop handler-case handler-bind restart-case ignore-errors unwind-protect declare declaim proclaim the function quote eval-when multiple-value-bind multiple-value-list destructuring-bind with-slots with-accessors with-open-file and or not catch throw error signal assert check-type"
+        },
+        {
+          "c": 4,
+          "w": "t nil",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "car cdr cons list append mapcar mapc reduce remove member length reverse nth first rest second third last format print princ prin1 terpri funcall apply make-instance make-hash-table gethash eq eql equal equalp null listp consp numberp stringp symbolp concatenate subseq intern"
+        }
+      ],
+      "ex": "-?!*+\u003c\u003e=/.%\u0026",
+      "sx": "*+!-?\u003c\u003e=/\u0026%",
+      "op": "'`,@#",
+      "pu": "()",
+      "sg": [
+        {
+          "b": 42,
+          "c": 13
+        }
+      ]
+    },
+    {
+      "fl": 2147500034,
+      "ln": [
+        "--"
+      ],
+      "bl": [
+        {
+          "o": "{-",
+          "c": "-}",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 39,
+          "f": 3
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 8,
+          "w": "ado as case class data derive do else forall foreign hiding if import in infix infixl infixr instance let module newtype of then type where"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ],
+      "ex": "'"
+    },
+    {
+      "fl": 4225,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 74
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 2
+        },
+        {
+          "o": "｢",
+          "c": "｣",
+          "k": 33,
+          "f": 3
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if elsif else unless with orwith without while until loop repeat for given when default return last next redo die fail try CATCH CONTROL LEAVE ENTER KEEP UNDO FIRST NEXT LAST BEGIN END INIT start gather take do once lazy react supply whenever emit done so not and or xor andthen orelse eq ne lt gt le ge cmp leg x xx but does is handles of where as"
+        },
+        {
+          "c": 5,
+          "w": "my our has state constant let temp anon augment supersede unit use need import require export proto multi only"
+        },
+        {
+          "c": 5,
+          "w": "sub method submethod macro token rule regex",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "class role grammar module package enum subset",
+          "r": 2
+        },
+        {
+          "c": 4,
+          "w": "True False Nil Any Mu Inf NaN Empty",
+          "r": 3
+        },
+        {
+          "c": 7,
+          "w": "self callframe",
+          "r": 3
+        },
+        {
+          "c": 9,
+          "w": "Int Str Num Rat Bool Array Hash List Map Set Bag Seq Range Pair Callable Code Block Routine Sub Method Regex Match IO Buf Blob Promise Channel Supply Cool Numeric Real Stringy Positional Associative"
+        },
+        {
+          "c": 12,
+          "w": "say print put note printf sprintf dd elems keys values kv pairs map grep sort reverse join split push pop shift unshift splice slurp spurt lines words chars comb trim uc lc tc defined exit sleep"
+        }
+      ],
+      "ex": "-'",
+      "sg": [
+        {
+          "b": 36,
+          "c": 26
+        },
+        {
+          "b": 64,
+          "c": 26
+        },
+        {
+          "b": 37,
+          "c": 26
+        },
+        {
+          "b": 38,
+          "c": 26
+        }
+      ]
+    },
+    {
+      "fl": 34359738389,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 39,
+          "f": 2
+        },
+        {
+          "o": "'''",
+          "c": "'''",
+          "k": 45,
+          "f": 2
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "px": "r u f b t br rb fr rf R U F B T BR RB FR RF Rb bR rB Br fR Fr rF Rf",
+      "kw": [
+        {
+          "c": 3,
+          "w": "assert async await break continue del elif else except finally for global if lambda nonlocal pass raise raises return try while with yield match case as capturing"
+        },
+        {
+          "c": 5,
+          "w": "var let alias comptime inout owned borrowed mut out ref read deinit"
+        },
+        {
+          "c": 3,
+          "w": "def fn",
+          "r": 1
+        },
+        {
+          "c": 3,
+          "w": "class struct trait",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import from"
+        },
+        {
+          "c": 55,
+          "w": "and or not in is"
+        },
+        {
+          "c": 4,
+          "w": "True False None",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "self Self",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "print len range abs min max str int float bool list dict set tuple type isinstance"
+        },
+        {
+          "c": 9,
+          "w": "Int Int8 Int16 Int32 Int64 UInt UInt8 UInt16 UInt32 UInt64 Float16 Float32 Float64 BFloat16 Bool String StringLiteral StringRef SIMD DType Scalar List Dict Optional Pointer UnsafePointer Tensor"
+        }
+      ]
+    },
+    {
+      "fl": 34359738391,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 39,
+          "f": 2
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if elif else for while match when break continue pass return in is as await yield breakpoint assert setget tool onready export remote master puppet remotesync mastersync puppetsync static"
+        },
+        {
+          "c": 5,
+          "w": "var const enum signal extends class_name"
+        },
+        {
+          "c": 5,
+          "w": "func",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "class",
+          "r": 2
+        },
+        {
+          "c": 55,
+          "w": "and or not"
+        },
+        {
+          "c": 4,
+          "w": "true false null PI TAU INF NAN",
+          "r": 3
+        },
+        {
+          "c": 7,
+          "w": "self super",
+          "r": 3
+        },
+        {
+          "c": 9,
+          "w": "void bool int float"
+        },
+        {
+          "c": 12,
+          "w": "preload load print push_error push_warning len range str abs clamp lerp min max randi randf sqrt sin cos is_instance_valid typeof get_node"
+        }
+      ],
+      "sg": [
+        {
+          "b": 36,
+          "c": 43
+        },
+        {
+          "b": 37,
+          "c": 43
+        }
+      ]
+    },
+    {
+      "fl": 34359738385,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if else loop for while break continue continuing return switch case default discard fallthrough"
+        },
+        {
+          "c": 5,
+          "w": "var let const override alias enable requires diagnostic"
+        },
+        {
+          "c": 5,
+          "w": "fn",
+          "r": 1
+        },
+        {
+          "c": 5,
+          "w": "struct",
+          "r": 2
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        },
+        {
+          "c": 9,
+          "w": "bool f16 f32 i32 u32 vec2 vec3 vec4 vec2f vec3f vec4f vec2i vec3i vec4i vec2u vec3u vec4u vec2h vec3h vec4h mat2x2 mat2x3 mat2x4 mat3x2 mat3x3 mat3x4 mat4x2 mat4x3 mat4x4 mat2x2f mat3x3f mat4x4f mat4x4h array atomic ptr sampler sampler_comparison texture_1d texture_2d texture_2d_array texture_3d texture_cube texture_cube_array texture_multisampled_2d texture_storage_1d texture_storage_2d texture_storage_2d_array texture_storage_3d texture_depth_2d texture_depth_2d_array texture_depth_cube texture_depth_multisampled_2d texture_external"
+        },
+        {
+          "c": 8,
+          "w": "function private workgroup uniform storage read write read_write"
+        }
+      ]
+    },
+    {
+      "fl": 19,
+      "ln": [
+        "//"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 5,
+          "w": "model enum type view",
+          "r": 2
+        },
+        {
+          "c": 5,
+          "w": "datasource generator"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        },
+        {
+          "c": 9,
+          "w": "String Int Float Boolean DateTime Json Bytes Decimal BigInt Unsupported"
+        }
+      ]
+    },
+    {
+      "fl": 2147483712,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 1
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 1
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if else for in loop while match break continue return try catch do where each par-each error make"
+        },
+        {
+          "c": 5,
+          "w": "let mut const alias extern source source-env overlay hide"
+        },
+        {
+          "c": 5,
+          "w": "def def-env",
+          "r": 1
+        },
+        {
+          "c": 6,
+          "w": "use export module export-env"
+        },
+        {
+          "c": 55,
+          "w": "and or not xor mod bit-and bit-or bit-xor bit-shl bit-shr starts-with ends-with like not-like in not-in"
+        },
+        {
+          "c": 4,
+          "w": "true false null",
+          "r": 3
+        }
+      ],
+      "ex": "-",
+      "fc": 19
+    },
+    {
+      "fl": 4294967296,
+      "ln": [
+        ";;"
+      ],
+      "bl": [
+        {
+          "o": "(;",
+          "c": ";)",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "module func param result local global memory table elem data type import export start mut offset declare item block loop if then else end br br_if br_table return call call_indirect return_call return_call_indirect drop select unreachable nop rec sub final struct field array"
+        },
+        {
+          "c": 9,
+          "w": "i32 i64 f32 f64 v128 funcref externref anyref eqref i31ref structref arrayref nullref"
+        },
+        {
+          "c": 12,
+          "w": "local.get local.set local.tee global.get global.set memory.size memory.grow memory.copy memory.fill i32.const i64.const f32.const f64.const i32.add i32.sub i32.mul i32.div_s i32.div_u i32.and i32.or i32.xor i32.shl i32.shr_s i32.shr_u i32.eq i32.ne i32.eqz i32.lt_s i32.lt_u i32.gt_s i32.gt_u i32.le_s i32.le_u i32.ge_s i32.ge_u i32.load i32.store i32.load8_u i32.load8_s i32.store8 i64.add i64.sub i64.mul i64.load i64.store i64.eq i64.eqz f32.add f64.add f64.mul f64.sub f64.div ref.null ref.func ref.is_null ref.cast ref.test struct.new struct.get struct.set array.new array.get array.set array.len"
+        }
+      ],
+      "ex": "._",
+      "pu": "()",
+      "sg": [
+        {
+          "b": 36,
+          "c": 26
+        }
+      ]
+    },
+    {
+      "fl": 1,
+      "ln": [
+        ";"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "define declare global constant private internal external linkonce linkonce_odr weak weak_odr common appending extern_weak available_externally hidden protected default dso_local dso_preemptable unnamed_addr local_unnamed_addr align section type opaque target datalayout triple attributes source_filename personality comdat any thread_local alias ifunc gc prefix prologue to label nuw nsw exact inbounds volatile atomic unordered monotonic acquire release acq_rel seq_cst syncscope nnan ninf nsz arcp contract afn reassoc fast tail musttail notail cleanup catch filter within unwind"
+        },
+        {
+          "c": 55,
+          "w": "ret br switch indirectbr invoke resume unreachable callbr fneg add fadd sub fsub mul fmul udiv sdiv fdiv urem srem frem shl lshr ashr and or xor extractelement insertelement shufflevector extractvalue insertvalue alloca load store fence cmpxchg atomicrmw getelementptr trunc zext sext fptrunc fpext fptoui fptosi uitofp sitofp ptrtoint inttoptr bitcast addrspacecast icmp fcmp phi select call va_arg landingpad catchpad cleanuppad catchswitch catchret cleanupret freeze eq ne ugt uge ult ule sgt sge slt sle oeq ogt oge olt ole one ord ueq une uno"
+        },
+        {
+          "c": 9,
+          "w": "void i1 i8 i16 i32 i64 i128 half bfloat float double fp128 x86_fp80 ppc_fp128 ptr label metadata token x86_amx"
+        },
+        {
+          "c": 4,
+          "w": "null undef poison zeroinitializer true false none",
+          "r": 3
+        }
+      ],
+      "ex": "._-$",
+      "sg": [
+        {
+          "b": 37,
+          "c": 26,
+          "l": true
+        },
+        {
+          "b": 64,
+          "c": 26,
+          "l": true
+        },
+        {
+          "b": 33,
+          "c": 11,
+          "l": true
+        },
+        {
+          "b": 35,
+          "c": 11,
+          "l": true
+        }
+      ]
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "{",
+          "c": "}"
+        },
+        {
+          "o": "(*",
+          "c": "*)"
+        }
+      ],
+      "st": [
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 4
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "and array as asm begin case class const constructor destructor div do downto else end except exports file finalization finally for goto if implementation in inherited initialization inline interface is label library mod not object of on or out packed program property raise record repeat resourcestring set shl shr then threadvar to try type unit until uses var while with xor override virtual abstract private protected public published strict overload reintroduce dynamic message forward external cdecl stdcall register safecall default read write index specialize generic absolute"
+        },
+        {
+          "c": 3,
+          "w": "function procedure",
+          "r": 1
+        },
+        {
+          "c": 9,
+          "w": "integer cardinal shortint smallint longint int64 byte word longword qword boolean bytebool wordbool longbool char ansichar widechar string ansistring widestring unicodestring shortstring real single double extended currency comp pointer pchar variant tobject"
+        },
+        {
+          "c": 4,
+          "w": "true false nil self result",
+          "r": 3
+        }
+      ],
+      "ci": true
+    },
+    {
+      "fl": 9,
+      "ln": [
+        "'"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 4
+        }
+      ],
+      "kw": [
+        {
+          "c": 62,
+          "w": "rem"
+        },
+        {
+          "c": 3,
+          "w": "addhandler addressof alias and andalso as byref byval call case catch class const continue declare default delegate dim directcast do each else elseif end endif enum erase error event exit finally for friend function get gettype global goto handles if implements imports in inherits interface is isnot let lib like loop me mod module mustinherit mustoverride mybase myclass namespace narrowing new next not of on operator option optional or orelse overloads overridable overrides paramarray partial private property protected public raiseevent readonly redim removehandler resume return select set shadows shared static step stop structure sub synclock then throw to try trycast typeof until using wend when while widening with withevents writeonly xor async await iterator yield key from where"
+        },
+        {
+          "c": 9,
+          "w": "boolean byte char date decimal double integer long object sbyte short single string uinteger ulong ushort variant"
+        },
+        {
+          "c": 4,
+          "w": "true false nothing",
+          "r": 3
+        }
+      ],
+      "ci": true
+    },
+    {
+      "ln": [
+        "%%"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "graph flowchart sequenceDiagram classDiagram stateDiagram stateDiagram-v2 erDiagram gantt pie journey gitGraph mindmap timeline quadrantChart requirementDiagram C4Context sankey-beta xychart-beta block-beta architecture-beta packet-beta kanban"
+        },
+        {
+          "c": 3,
+          "w": "participant actor loop alt else opt par and critical break rect note over left right of end subgraph direction class classDef style linkStyle click callback call href title section dateFormat axisFormat excludes includes todayMarker autonumber activate deactivate state as commit branch checkout merge cherry-pick showData accTitle accDescr"
+        },
+        {
+          "c": 4,
+          "w": "TB TD BT RL LR",
+          "r": 3
+        }
+      ],
+      "op": "-=\u003e.|\u003cxo~*+\u0026",
+      "pu": "()[]{},;:"
+    },
+    {
+      "ln": [
+        "--"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 4
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "abort abstract accept access aliased all array at begin body case constant declare delay delta digits do else elsif end entry exception exit for generic goto if interface is limited loop new null of others out overriding package pragma private protected raise range record renames requeue return reverse select separate some subtype synchronized tagged task terminate then type until use when while with"
+        },
+        {
+          "c": 3,
+          "w": "procedure function",
+          "r": 1
+        },
+        {
+          "c": 55,
+          "w": "in and or not xor mod rem abs"
+        }
+      ],
+      "ci": true,
+      "ex": "_"
+    },
+    {
+      "ln": [
+        "%"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33,
+          "f": 2
+        }
+      ],
+      "ex": "-",
+      "op": "=#",
+      "sg": [
+        {
+          "b": 64,
+          "c": 3
+        }
+      ]
+    },
+    {
+      "fl": 206158430209,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "'''",
+          "c": "'''",
+          "k": 45,
+          "f": 3
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 128
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "resource module param var output targetScope import existing for in if metadata type func with using extension assert"
+        },
+        {
+          "c": 9,
+          "w": "string int bool object array"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        },
+        {
+          "c": 15,
+          "w": "null",
+          "r": 3
+        }
+      ],
+      "sg": [
+        {
+          "b": 64,
+          "c": 11
+        }
+      ]
+    },
+    {
+      "fl": 2,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "struct enum interface union group using import annotation extends"
+        },
+        {
+          "c": 9,
+          "w": "const Void Bool Int8 Int16 Int32 Int64 UInt8 UInt16 UInt32 UInt64 Float32 Float64 Text Data List AnyPointer AnyStruct Capability"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        },
+        {
+          "c": 15,
+          "w": "void inf nan",
+          "r": 3
+        }
+      ],
+      "sg": [
+        {
+          "b": 64,
+          "c": 0,
+          "l": true
+        }
+      ]
+    },
+    {
+      "ln": [
+        "//",
+        "#"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 2
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "graph digraph subgraph node edge strict"
+        }
+      ],
+      "ci": true
+    },
+    {
+      "fl": 274877906944,
+      "ln": [
+        "#"
+      ],
+      "ex": "-.",
+      "op": "!",
+      "pu": "/",
+      "nc": 33
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if else foreach"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "ln": [
+        "//"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "module go require replace exclude retract toolchain godebug tool ignore"
+        }
+      ],
+      "ex": "-./"
+    },
+    {
+      "fl": 11,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 2
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 130
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "abstract break case cast catch class continue default do dynamic else enum extends extern final for if implements import in inline interface macro new operator overload override package private public return static switch throw try typedef untyped using var while"
+        },
+        {
+          "c": 3,
+          "w": "function",
+          "r": 1
+        },
+        {
+          "c": 9,
+          "w": "Int Float Bool String Void Dynamic Array Map"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        },
+        {
+          "c": 15,
+          "w": "null",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "this super",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "ln": [
+        "#",
+        "//"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 19,
+          "w": "GET POST PUT DELETE PATCH HEAD OPTIONS CONNECT TRACE"
+        }
+      ],
+      "ex": "-"
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "'''",
+          "c": "'''",
+          "k": 45,
+          "f": 3
+        },
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 39,
+          "f": 2
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45,
+          "f": 1
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "set export import mod alias if else"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ],
+      "ex": "-"
+    },
+    {
+      "fl": 4,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "config menuconfig choice endchoice comment menu endmenu if endif source mainmenu depends on select imply default range help prompt visible option modules optional transitional"
+        },
+        {
+          "c": 9,
+          "w": "bool tristate string hex int def_bool def_tristate"
+        }
+      ]
+    },
+    {
+      "fl": 4,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "SECTIONS MEMORY ENTRY OUTPUT_FORMAT OUTPUT_ARCH INCLUDE PROVIDE PROVIDE_HIDDEN ASSERT INPUT GROUP OUTPUT SEARCH_DIR STARTUP PHDRS VERSION INSERT AFTER BEFORE"
+        },
+        {
+          "c": 9,
+          "w": "NOLOAD DSECT COPY INFO OVERLAY"
+        },
+        {
+          "c": 12,
+          "w": "KEEP SORT SORT_BY_NAME SORT_BY_ALIGNMENT FILL"
+        }
+      ]
+    },
+    {
+      "fl": 277025390592,
+      "ln": [
+        "#"
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "build default pool include subninja"
+        },
+        {
+          "c": 3,
+          "w": "rule",
+          "r": 1
+        },
+        {
+          "c": 12,
+          "w": "phony"
+        }
+      ],
+      "ex": "-./+",
+      "sg": [
+        {
+          "b": 36,
+          "c": 15
+        }
+      ],
+      "fc": 15,
+      "nc": 33
+    },
+    {
+      "fl": 1,
+      "ln": [
+        "//"
+      ],
+      "dc": [
+        "///"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "#\"\"\"",
+          "c": "\"\"\"#",
+          "k": 33,
+          "f": 3
+        },
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 2
+        },
+        {
+          "o": "#\"",
+          "c": "\"#",
+          "k": 33,
+          "f": 1
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "amends import as extends module class typealias function local hidden fixed const abstract open external new let if else for when in is out throws read trace"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        },
+        {
+          "c": 15,
+          "w": "null",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "this outer super",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "ln": [
+        "#"
+      ],
+      "ex": "-."
+    },
+    {
+      "fl": 34359738369,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/"
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "`",
+          "c": "`",
+          "k": 35,
+          "f": 130
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "let rec type and module open include external if else switch when try catch exception for while in to downto mutable private constraint as assert lazy async await"
+        },
+        {
+          "c": 9,
+          "w": "int float string bool unit array list option char"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 2,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39,
+          "f": 2
+        }
+      ],
+      "kw": [
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "fl": 4294967296,
+      "ln": [
+        ";"
+      ],
+      "bl": [
+        {
+          "o": "#|",
+          "c": "|#",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33,
+          "f": 2
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "define define-syntax define-record-type define-values define-module lambda let let* letrec letrec* let-values let*-values if cond case else when unless begin do set! quote quasiquote unquote and or delay syntax-rules import export library use-modules"
+        },
+        {
+          "c": 15,
+          "w": "#t #f #true #false",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "car cdr cons list append map for-each null? pair? eq? eqv? equal? length reverse display newline not apply vector vector-ref string-append error"
+        }
+      ],
+      "ex": "-?!*+\u003c\u003e=/.%\u0026:",
+      "sx": "*+!-?\u003c\u003e=/\u0026%",
+      "op": "'`,@",
+      "pu": "()[]"
+    },
+    {
+      "fl": 2147483648,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "fc": 3
+    },
+    {
+      "fl": 67108872,
+      "ln": [
+        "//"
+      ],
+      "bl": [
+        {
+          "o": "/*",
+          "c": "*/",
+          "n": true
+        }
+      ],
+      "st": [
+        {
+          "o": "[{",
+          "c": "}]",
+          "k": 43,
+          "f": 3
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "def defm defset defvar class multiclass let in include foreach if then else field assert dump"
+        },
+        {
+          "c": 9,
+          "w": "bit bits int string list dag code"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ],
+      "sg": [
+        {
+          "b": 36,
+          "c": 25
+        }
+      ]
+    },
+    {
+      "fl": 274877906944,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 4,
+          "w": "true false True False",
+          "r": 3
+        }
+      ],
+      "nc": 11
+    },
+    {
+      "fl": 277025390592,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "ex": "-",
+      "sg": [
+        {
+          "b": 64,
+          "c": 21
+        },
+        {
+          "b": 45,
+          "c": 11
+        }
+      ],
+      "fc": 3,
+      "nc": 21
+    },
+    {
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 33,
+          "f": 2
+        },
+        {
+          "o": "'''",
+          "c": "'''",
+          "k": 33,
+          "f": 2
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 33
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 33
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "PREFIX BASE"
+        },
+        {
+          "c": 4,
+          "w": "true false",
+          "r": 3
+        }
+      ],
+      "sg": [
+        {
+          "b": 64,
+          "c": 3
+        }
+      ]
+    },
+    {
+      "fl": 23,
+      "ln": [
+        "#"
+      ],
+      "st": [
+        {
+          "o": "\"\"\"",
+          "c": "\"\"\"",
+          "k": 39,
+          "f": 2
+        },
+        {
+          "o": "'''",
+          "c": "'''",
+          "k": 45,
+          "f": 2
+        },
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "px": "r u f b t br rb fr rf R U F B T BR RB FR RF Rb bR rB Br fR Fr rF Rf",
+      "kw": [
+        {
+          "c": 3,
+          "w": "assert async await break continue del elif else except finally for global if lambda nonlocal pass raise return try while with yield match case as"
+        },
+        {
+          "c": 3,
+          "w": "def",
+          "r": 1
+        },
+        {
+          "c": 3,
+          "w": "class",
+          "r": 2
+        },
+        {
+          "c": 6,
+          "w": "import from"
+        },
+        {
+          "c": 55,
+          "w": "and or not in is"
+        },
+        {
+          "c": 4,
+          "w": "True False None",
+          "r": 3
+        },
+        {
+          "c": 13,
+          "w": "self cls",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "exec print abs all any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod enumerate eval filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min next object oct open ord pow property range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip __import__ NotImplemented Ellipsis __name__ __file__"
+        },
+        {
+          "c": 18,
+          "w": "ArithmeticError AssertionError AttributeError BaseException BlockingIOError BrokenPipeError BufferError ConnectionError EOFError Exception FileExistsError FileNotFoundError FloatingPointError GeneratorExit ImportError IndentationError IndexError InterruptedError KeyError KeyboardInterrupt LookupError MemoryError ModuleNotFoundError NameError NotImplementedError OSError OverflowError PermissionError RecursionError ReferenceError RuntimeError StopAsyncIteration StopIteration SyntaxError SystemError SystemExit TabError TimeoutError TypeError UnboundLocalError UnicodeError ValueError Warning DeprecationWarning UserWarning ZeroDivisionError"
+        }
+      ]
+    },
+    {
+      "fl": 1,
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if elif else endif for endfor in block endblock extends include import from macro endmacro call endcall set endset with endwith filter endfilter raw endraw autoescape endautoescape trans endtrans pluralize as recursive ignore missing without context scoped required break continue do"
+        },
+        {
+          "c": 55,
+          "w": "and or not is"
+        },
+        {
+          "c": 4,
+          "w": "true false none True False None",
+          "r": 3
+        },
+        {
+          "c": 12,
+          "w": "loop super self varargs kwargs caller range lipsum dict cycler joiner namespace"
+        }
+      ]
+    },
+    {
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if elsif else endif unless endunless case when endcase for endfor in break continue cycle tablerow endtablerow assign capture endcapture increment decrement include render layout section sections schema endschema style endstyle javascript endjavascript form endform paginate endpaginate raw endraw comment endcomment liquid echo with as by limit offset reversed"
+        },
+        {
+          "c": 55,
+          "w": "and or contains"
+        },
+        {
+          "c": 4,
+          "w": "true false nil null empty blank",
+          "r": 3
+        }
+      ]
+    },
+    {
+      "st": [
+        {
+          "o": "\"",
+          "c": "\"",
+          "k": 39
+        },
+        {
+          "o": "'",
+          "c": "'",
+          "k": 45
+        }
+      ],
+      "kw": [
+        {
+          "c": 3,
+          "w": "if unless each with else lookup log let in as yield outlet component"
+        },
+        {
+          "c": 4,
+          "w": "true false null undefined",
+          "r": 3
+        },
+        {
+          "c": 7,
+          "w": "this",
+          "r": 3
+        }
+      ],
+      "ex": "-",
+      "sg": [
+        {
+          "b": 35,
+          "c": 3
+        },
+        {
+          "b": 47,
+          "c": 3
+        },
+        {
+          "b": 64,
+          "c": 26
+        },
+        {
+          "b": 62,
+          "c": 3
+        }
+      ]
+    }
+  ],
+  "extra": [
+    113,
+    114,
+    115
+  ]
+}

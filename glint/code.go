@@ -484,7 +484,7 @@ func (c *cs) codeLoop(i int, stop byte) int {
 					cls = NameClass
 				case flags&fCall != 0 && nb == '(' && (flags&fCapsCall == 0 || !isUpper(b)) && (flags&fNoMemberCall == 0 || i == 0 || s[i-1] != '.'):
 					cls = NameFunction
-				case flags&fCapsConst != 0 && (isUpper(b) || b == '_' && sp == &pythonSpec) && sp.constant(s[i:j]):
+				case flags&fCapsConst != 0 && (isUpper(b) || b == '_' && sp == pythonSpec) && sp.constant(s[i:j]):
 					cls = NameConstant
 				case flags&fCapsType != 0 && isUpper(b):
 					cls = NameClass
@@ -1371,7 +1371,7 @@ func (c *cs) inSig() bool {
 }
 
 func (sp *codeSpec) constant(w string) bool {
-	if sp == &pythonSpec && len(w) > 1 && w[0] == '_' {
+	if sp == pythonSpec && len(w) > 1 && w[0] == '_' {
 		w = w[1:]
 	}
 	return allCaps(w)

@@ -49,6 +49,7 @@ func TestKwTables(t *testing.T) {
 	}
 	ciGroups := []kwGroup{{c: Keyword, words: "select from where insert_into a Zz longkeyword_ab"}, {c: KeywordType, words: "INT varchar"}}
 	check("ci", ciGroups, true, buildKw(ciGroups, true))
+	ensureLangs()
 	for _, l := range langs {
 		if l.code != nil {
 			check(l.name, l.code.kw, l.code.ci, l.code.table())

@@ -85,3 +85,27 @@ func TestCSSNames(t *testing.T) {
 		t.Error("Category")
 	}
 }
+
+func TestLangTableIntegrity(t *testing.T) {
+	ensureLangs()
+	if pythonSpec == nil || pythonSpec != langs[langPython].code {
+		t.Fatal("pythonSpec mismatch")
+	}
+	if langs[langHCL].code != langs[langTerraform].code {
+		t.Fatal("hcl and terraform should share codeSpec")
+	}
+	if langs[langSCSS].code != langs[langSass].code {
+		t.Fatal("scss and sass should share codeSpec")
+	}
+	if langJinjaCode.code == nil || langLiquidCode.code == nil || langHbsCode.code == nil {
+		t.Fatal("template codeSpec missing")
+	}
+	for i := Lang(1); i < langCount; i++ {
+		if langs[i].name == "" {
+			t.Fatalf("lang %d has empty name", i)
+		}
+		if langs[i].scan == nil {
+			t.Fatalf("lang %d (%s) has nil scan", i, langs[i].name)
+		}
+	}
+}
