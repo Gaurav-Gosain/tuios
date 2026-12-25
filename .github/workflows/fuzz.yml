@@ -198,7 +198,6 @@ jobs:
           path: ${{ matrix.pkg }}/testdata/fuzz/
           if-no-files-found: ignore
 
-
       - uses: actions/cache/save@v6
         if: github.ref == 'refs/heads/main' && steps.corpus.outputs.cache-hit != 'true'
         with:
@@ -228,7 +227,7 @@ jobs:
         id: libghostty
         uses: actions/cache/restore@v6
         with:
-          path: .ghostty-vt
+          path: .ghostty-vt/native
           key: ghostty-vt-${{ hashFiles('scripts/ghostty-lib.sh') }}-native
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
@@ -250,7 +249,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && steps.libghostty.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: .ghostty-vt
+          path: .ghostty-vt/native
           key: ${{ steps.libghostty.outputs.cache-primary-key }}
 
       - name: Locate the fuzz cache

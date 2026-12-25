@@ -17,7 +17,7 @@ for path in Path("e2e/tui").glob("*_test.go"):
         path.read_text(), re.M | re.S,
     ):
         calls.setdefault(name, set()).update(re.findall(r"\b(\w+)\(", body))
-        if re.search(r'"go"\s*,\s*"(?:build|test|run|list|install|generate)"|\bgoBuild\(', body):
+        if re.search(r'"go"\s*,\s*"(?:build|test|run|list|install|generate|env)"|\bgoBuild\(', body):
             uses_go.add(name)
 while True:
     more = {name for name, deps in calls.items() if deps & uses_go}
