@@ -480,6 +480,19 @@ func (r *Registry) ReadBox(id string, tail, shown []string, below int) Box {
 	return r.readBox(id, tail, shown, below, false, nil)
 }
 
+// ReadBoxNoForm reads the harness's input box like ReadBox when the caller has
+// already verified that no needs_input screen rule matches tail.
+func (r *Registry) ReadBoxNoForm(id string, tail, shown []string, below int) Box {
+	if r == nil {
+		return Box{}
+	}
+	m := r.Lookup(id)
+	if m == nil || len(m.Box.empty) == 0 {
+		return Box{}
+	}
+	return m.Box.read(tail, shown, below, nil)
+}
+
 // ReadMailBox checks the whole visible screen for a form before reading the
 // input region. A tail rule can have old prompts outside its input region. sent
 // holds the first lines of prompts that the agent already took: such a row
