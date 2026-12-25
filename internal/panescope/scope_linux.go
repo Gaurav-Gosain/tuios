@@ -4,6 +4,7 @@ package panescope
 
 import (
 	"bufio"
+	"context"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -16,6 +17,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
@@ -59,32 +62,243 @@ func sliceOf(cgroup string, force bool) (string, bool) {
 	return "", false
 }
 
-var mu sync.Mutex
+const (
+	retryFirst = time.Second
+	retryMost  = 30 * time.Second
+	retryFor   = 10 * time.Minute
 
-var told atomic.Bool
+	refusalsMost = 3
+)
+
+type job struct {
+	pid  int
+	logf func(string, ...any)
+}
+
+type placer struct {
+	mu      sync.Mutex
+	jobs    []job
+	running bool
+}
+
+var (
+	queue     placer
+	toldOK    atomic.Bool
+	toldQuiet atomic.Bool
+	toldStray atomic.Bool
+)
 
 func place(pid int, slice string, logf func(string, ...any)) {
-	mu.Lock()
-	defer mu.Unlock()
+	queue.mu.Lock()
+	defer queue.mu.Unlock()
+	queue.jobs = append(queue.jobs, job{pid: pid, logf: logf})
+	if !queue.running {
+		queue.running = true
+		go queue.run(slice)
+	}
+}
+
+func (q *placer) next() (job, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	if off.Load() {
-		return
+		q.jobs = nil
 	}
-	name := "tuios-pane-" + strconv.Itoa(pid) + ".scope"
-	if err := startScope(name, pid, slice); err != nil {
-		off.Store(true)
-		if logf != nil {
-			logf("Panes stay in the daemon's unit: could not start the scope %s: %v", name, err)
+	if len(q.jobs) == 0 {
+		q.jobs, q.running = nil, false
+		return job{}, false
+	}
+	return q.jobs[0], true
+}
+
+func (q *placer) pop() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.jobs = q.jobs[1:]
+}
+
+func (q *placer) giveUp() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.jobs, q.running = nil, false
+}
+
+func (q *placer) run(slice string) {
+	wait, until, refusals := retryFirst, time.Now().Add(retryFor), 0
+	for {
+		j, ok := q.next()
+		if !ok {
+			return
 		}
-		return
+		name := scopeName(j.pid)
+		err := settle(j, slice)
+		switch {
+		case err == nil:
+			silent.Store(false)
+			wait, until, refusals = retryFirst, time.Now().Add(retryFor), 0
+			if j.logf != nil && toldOK.CompareAndSwap(false, true) {
+				j.logf("Each pane runs in a systemd scope of its own, such as %s", name)
+			}
+			q.pop()
+		case cgroupOf(j.pid) == "":
+			q.pop()
+		case noAnswer(err):
+			silent.Store(true)
+			if j.logf != nil && toldQuiet.CompareAndSwap(false, true) {
+				j.logf("The systemd user manager does not answer. New panes stay in the daemon's unit until it does. tuios tries again: %v", err)
+			}
+			if time.Now().After(until) {
+				q.giveUp()
+				return
+			}
+			time.Sleep(wait)
+			wait = min(2*wait, retryMost)
+		default:
+			q.pop()
+			refusals++
+			var said refusal
+			if refusals == 1 && j.logf != nil {
+				j.logf("Panes stay in the daemon's unit: could not start the scope %s: %v", name, err)
+			}
+			if refusals == refusalsMost || !errors.As(err, &said) {
+				off.Store(true)
+			}
+		}
 	}
-	if logf != nil && told.CompareAndSwap(false, true) {
-		logf("Each pane runs in a systemd scope of its own, such as %s", name)
+}
+
+type refusal string
+
+func (r refusal) Error() string { return string(r) }
+
+func noAnswer(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout() || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, unix.ECONNREFUSED) || errors.Is(err, unix.ECONNRESET) || errors.Is(err, unix.EPIPE)
+}
+
+const (
+	moveLimit  = time.Second
+	strayTries = 5
+)
+
+func settle(j job, slice string) error {
+	pid, name := j.pid, scopeName(j.pid)
+	if cgroupOf(pid) == "" {
+		return nil
 	}
+	if filepath.Base(cgroupOf(pid)) != name {
+		if err := startScope(name, pid, slice); err != nil {
+			return err
+		}
+		for end := time.Now().Add(moveLimit); filepath.Base(cgroupOf(pid)) != name && time.Now().Before(end); {
+			time.Sleep(awaitStep)
+		}
+	}
+	for range strayTries {
+		strays := straysOf(pid)
+		if len(strays) == 0 {
+			return nil
+		}
+		for _, stray := range strays {
+			err := managerCall("AttachProcessesToUnit", "ssau", attachBody(name, stray))
+			if err != nil && noAnswer(err) {
+				return err
+			}
+			if err != nil && cgroupOf(stray) != "" && j.logf != nil && toldStray.CompareAndSwap(false, true) {
+				j.logf("Process %d stays outside the scope %s of its pane. Later refusals are not logged: %v", stray, name, err)
+			}
+		}
+	}
+	return nil
+}
+
+func straysOf(pid int) []int {
+	here := cgroupOf(os.Getpid())
+	var out []int
+	for next := childrenOf(pid); len(next) > 0; {
+		child := next[len(next)-1]
+		next = append(next[:len(next)-1], childrenOf(child)...)
+		if cgroupOf(child) == here {
+			out = append(out, child)
+		}
+	}
+	return out
+}
+
+func childrenOf(pid int) []int {
+	dir := "/proc/" + strconv.Itoa(pid) + "/task/"
+	tasks, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []int
+	for _, task := range tasks {
+		raw, _ := os.ReadFile(dir + task.Name() + "/children")
+		for _, f := range strings.Fields(string(raw)) {
+			if n, err := strconv.Atoi(f); err == nil {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+func cgroupOf(pid int) string {
+	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cgroup")
+	if err != nil {
+		return ""
+	}
+	for line := range strings.Lines(string(raw)) {
+		if path, ok := strings.CutPrefix(line, "0::"); ok {
+			return strings.TrimSpace(path)
+		}
+	}
+	return ""
+}
+
+func scopeName(pid int) string { return "tuios-pane-" + strconv.Itoa(pid) + ".scope" }
+
+func managerThere() bool {
+	for _, path := range []string{privateSocket(), busSocket()} {
+		if path == "" {
+			continue
+		}
+		if _, err := os.Stat(path); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+const awaitStep = 2 * time.Millisecond
+
+func await(ctx context.Context, limit time.Duration) bool {
+	pid := os.Getpid()
+	if sid, err := unix.Getsid(0); err != nil || sid != pid {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	tick := time.NewTicker(awaitStep)
+	defer tick.Stop()
+	for want := scopeName(pid); filepath.Base(cgroupOf(pid)) != want; {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-tick.C:
+		}
+	}
+	return true
 }
 
 const callTimeout = 2 * time.Second
 
 func startScope(name string, pid int, slice string) error {
+	return managerCall("StartTransientUnit", "ssa(sv)a(sa(sv))", transientScopeBody(name, pid, slice))
+}
+
+func managerCall(member, signature string, body []byte) error {
 	conn, bus, err := dialManager()
 	if err != nil {
 		return err
@@ -105,38 +319,44 @@ func startScope(name string, pid int, slice string) error {
 		}
 		serial++
 	}
-	body := transientScopeBody(name, pid, slice)
-	if _, err := conn.Write(methodCall(serial, "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit", "org.freedesktop.systemd1", "ssa(sv)a(sa(sv))", body)); err != nil {
+	if _, err := conn.Write(methodCall(serial, "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", member, "org.freedesktop.systemd1", signature, body)); err != nil {
 		return err
 	}
 	return awaitReply(r, serial)
 }
 
-func dialManager() (net.Conn, bool, error) {
+func privateSocket() string {
 	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
-		if c, err := net.DialTimeout("unix", filepath.Join(dir, "systemd", "private"), callTimeout); err == nil {
+		return filepath.Join(dir, "systemd", "private")
+	}
+	return ""
+}
+
+func busSocket() string {
+	for part := range strings.SplitSeq(os.Getenv("DBUS_SESSION_BUS_ADDRESS"), ";") {
+		rest, ok := strings.CutPrefix(part, "unix:")
+		if !ok {
+			continue
+		}
+		for kv := range strings.SplitSeq(rest, ",") {
+			if p, ok := strings.CutPrefix(kv, "path="); ok && p != "" {
+				return p
+			}
+		}
+	}
+	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
+		return filepath.Join(dir, "bus")
+	}
+	return ""
+}
+
+func dialManager() (net.Conn, bool, error) {
+	if path := privateSocket(); path != "" {
+		if c, err := net.DialTimeout("unix", path, callTimeout); err == nil {
 			return c, false, nil
 		}
 	}
-	addr := os.Getenv("DBUS_SESSION_BUS_ADDRESS")
-	path := ""
-	for _, part := range strings.Split(addr, ";") {
-		if rest, ok := strings.CutPrefix(part, "unix:"); ok {
-			for _, kv := range strings.Split(rest, ",") {
-				if p, ok := strings.CutPrefix(kv, "path="); ok {
-					path = p
-				}
-			}
-		}
-		if path != "" {
-			break
-		}
-	}
-	if path == "" {
-		if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
-			path = filepath.Join(dir, "bus")
-		}
-	}
+	path := busSocket()
 	if path == "" {
 		return nil, false, errors.New("no user manager: XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS are not set")
 	}
@@ -259,8 +479,20 @@ func transientScopeBody(name string, pid int, slice string) []byte {
 	e.str("inactive-or-failed")
 	e.prop("OOMPolicy", "s")
 	e.str("continue")
+	e.prop("Delegate", "b")
+	e.u32(1)
 	e.endArray(at, start)
 	at, start = e.beginArray(8)
+	e.endArray(at, start)
+	return e.b
+}
+
+func attachBody(name string, pid int) []byte {
+	e := &enc{}
+	e.str(name)
+	e.str("")
+	at, start := e.beginArray(4)
+	e.u32(uint32(pid))
 	e.endArray(at, start)
 	return e.b
 }
@@ -283,7 +515,7 @@ func awaitReply(r *bufio.Reader, serial uint32) error {
 				msg += ": " + string(body[4:4+n])
 			}
 		}
-		return errors.New(msg)
+		return refusal(msg)
 	}
 }
 

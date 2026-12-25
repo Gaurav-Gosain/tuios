@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/panescope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -132,6 +133,10 @@ func runAgentProto(o agentProtoOptions, argv []string) int {
 		fmt.Fprintln(os.Stderr, "--resume is for --protocol acp")
 		return 2
 	}
+	placed := panescope.Await(ctx)
+	if ctx.Err() != nil {
+		return 1
+	}
 	agentCmd := &agentproto.Command{Argv: argv, Dir: cwd}
 	defer agentCmd.Stop()
 
@@ -156,6 +161,9 @@ func runAgentProto(o agentProtoOptions, argv []string) int {
 		return 1
 	}
 	s.Agent = agent
+	if !placed {
+		s.Emit(agentproto.Notice{Text: "This agent starts without its memory group. tuios tries again later."})
+	}
 	if window := os.Getenv(envvars.PaneID); window != "" {
 		r := &paneReporter{
 			session: os.Getenv(envvars.Session),

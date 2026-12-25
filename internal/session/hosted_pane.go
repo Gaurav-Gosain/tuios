@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"sync"
 	"time"
 
@@ -125,6 +126,11 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration, ex
 			cmd = exec.Command(shell)
 		}
 		cmd.Env = env
+		if len(spec.Command) > 0 {
+			if marker := panescope.Marker(); marker != "" {
+				cmd.Env = append(slices.Clone(env), panescope.Env+"="+marker)
+			}
+		}
 		if spec.Cwd != "" {
 			if info, statErr := os.Stat(spec.Cwd); statErr == nil && info.IsDir() {
 				cmd.Dir = spec.Cwd

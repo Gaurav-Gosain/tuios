@@ -66,6 +66,7 @@ const (
 	PaneGrants    = "TUIOS_PANE_GRANTS"
 	PaneHosted    = "TUIOS_PANE_HOSTED"
 	PaneTTY       = "TUIOS_PANE_TTY"
+	PaneScope     = "TUIOS_PANE_SCOPE"
 	Restored      = "TUIOS_RESTORED"
 	Host          = "TUIOS_HOST"
 	UISocket      = "TUIOS_UI_SOCKET"
@@ -123,6 +124,7 @@ var All = []Var{
 	{"TUIOS_PANE_HOSTED", Pane, "Set when the pane's process runs on another machine.", "internal/guestenv sets it"},
 	{"TUIOS_PANE_ID", Pane, "The id of the pane. tuios commands run in the pane use it as their target.", "internal/guestenv sets it; cmd/tuios and internal/session read it"},
 	{"TUIOS_PANE_TOKEN", Pane, "The pane's token, which proves to the daemon which pane a request comes from.", "internal/guestenv sets it; cmd/tuios/mcp_command.go and internal/session read it"},
+	{"TUIOS_PANE_SCOPE", Internal, "Set to 1 in a pane that gets a systemd scope of its own, and to later when systemd does not answer at that time. For 1, agent-proto waits for the scope for a short time before it starts its agent. It removes the variable.", "internal/session sets it; cmd/tuios/agent_proto_command.go reads it"},
 	{"TUIOS_PANE_TTY", Pane, "The pane's terminal device, for a program that has lost its own.", "internal/guestenv sets it; internal/session/nested_attach.go reads it"},
 	{"TUIOS_PLUGIN_CELL", Plugin, "The id of the dock cell whose click opened the plugin pane.", "internal/app/plugin_ui.go sets it"},
 	{"TUIOS_PLUGIN_CONFIG_DIR", Plugin, "The folder of a plugin's configuration.", "internal/session/herdr_plugins.go sets it"},

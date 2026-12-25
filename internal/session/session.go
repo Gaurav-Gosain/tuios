@@ -2353,6 +2353,11 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 			if tty != "" {
 				cmd.Env = append(cmd.Env, PaneTTYEnv+"="+tty)
 			}
+			if len(sp.command) > 0 {
+				if marker := panescope.Marker(); marker != "" {
+					cmd.Env = append(cmd.Env, panescope.Env+"="+marker)
+				}
+			}
 			if sp.stdout != nil {
 				cmd.Stdout = sp.stdout
 			}

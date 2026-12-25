@@ -18,6 +18,7 @@ var internalEnvVars = map[string]string{
 	"TUIOS_HANDOFF_FALLBACK":     "the live upgrade sets it on the image it starts",
 	"TUIOS_HANDOFF_KEPT":         "the live upgrade sets it on the image it starts",
 	"TUIOS_HANDOFF_OLD_COPY":     "the live upgrade sets it on the image it starts",
+	"TUIOS_PANE_SCOPE":           "the daemon sets it for tuios agent-proto",
 	"TUIOS_PLUGIN_GODEBUG":       "the herdr plugin reaper sets it for the command it runs",
 	"TUIOS_SOUND_PATH":           "the Windows sound player sets it for PowerShell",
 	"TUIOS_TEST_ISOLATED":        "tests set it",

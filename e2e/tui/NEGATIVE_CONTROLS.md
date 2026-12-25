@@ -6073,10 +6073,45 @@ makes the scope, through the bus and through its private socket. It changes
 that manager, so it runs only with `TUIOS_E2E_OWN_USER_MANAGER=1`. The control
 below was run before that gate. `TestPaneWithoutAUserManagerStartsAsBefore`
 has no manager to ask and runs everywhere: the pane must start as before.
+`TestProtocolAgentRunsInThePaneScope` starts 50 protocol agents, and each
+agent and its first child must be in the scope of the agent's pane. It has the
+same gate. `TestAnAgentStartsWhenTheManagerIsSilent` holds the calls to the
+manager, starts two agents, and then lets the calls through. Its part "the real
+one" has the same gate. `TestAClosedPaneStartsNoAgent` hangs up a pane while its
+agent waits.
+
+The gated tests run in a container with a systemd user manager of its own. To
+make one:
+
+```sh
+cat >Containerfile <<'EOF'
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus dbus-user-session libpam-systemd git procps
+RUN useradd -m -u 1000 tester && mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/tester
+CMD ["/sbin/init"]
+EOF
+podman build -t scope-test .
+CGO_ENABLED=0 go build -o out/tuios ./cmd/tuios
+(cd e2e/tui && CGO_ENABLED=0 go test -c -o ../../out/e2e.test .)
+podman run -d --rm --name scope-test --systemd=always --userns=keep-id:uid=1000,gid=1000 --user root \
+  --network none -v "$PWD:/src:ro" scope-test
+podman exec -u tester -e XDG_RUNTIME_DIR=/run/user/1000 scope-test \
+  systemd-run --user --pipe --wait --collect -p WorkingDirectory=/src/e2e/tui \
+  -E TUIOS_E2E=1 -E TUIOS_E2E_OWN_USER_MANAGER=1 -E TUIOS_E2E_BIN=/src/out/tuios \
+  -E XDG_RUNTIME_DIR=/run/user/1000 -E TMPDIR=/home/tester \
+  /src/out/e2e.test -test.v -test.run 'Scope$|ManagerIsSilent$'
+podman stop scope-test
+```
 
 | Control | How | Tests that fail | Verdict |
 | --- | --- | --- | --- |
 | A pane gets no scope | `createPTY`: the `panescope.Place` call cut | `TestPaneRunsInItsOwnScope/bus` ("the pane's shell is not in a scope of its own: \"0::/user.slice/.../tuios-daemon.service\"") | **caught** |
+| The agent does not wait for the scope | `runAgentProto`: the `panescope.Await` call cut | `TestProtocolAgentRunsInThePaneScope` ("54 of 100 processes are not in the scope of their pane") | **caught** |
+| The agent waits as long as the manager needs to time out | `AwaitLimit` set to 3 s | `TestAnAgentStartsWhenTheManagerIsSilent` ("agent 0 started only after 3.110148416s") | **caught** |
+| A manager that does not answer is not asked again | `placer.run`: the case for `noAnswer` cut | `TestAnAgentStartsWhenTheManagerIsSilent` ("agent 0 is in its scope", after 45 s) | **caught** |
+| The agent stays where it started | `settle`: the loop over the strays cut | the same, with the stand-in and with the real manager | **caught** |
+| The scope is not delegated | `transientScopeBody`: the `Delegate` property cut | the same, with the stand-in. With the real manager systemd refused each move: "Process migration not available on non-delegated units" | **caught** |
+| A closed pane does not end the wait | `runAgentProto`: the wait does not end with the context | `TestAClosedPaneStartsNoAgent` ("the closed pane still opened a conversation") | **caught** |
 
 ## The docs rig
 

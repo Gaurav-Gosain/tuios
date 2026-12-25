@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,12 +32,7 @@ func TestPaneRunsInItsOwnScope(t *testing.T) {
 		t.Skip("systemd scopes are on Linux")
 	}
 	requireReal(t, "the scope holds the daemon's own pane processes")
-	if os.Getenv("TUIOS_E2E_OWN_USER_MANAGER") != "1" {
-		t.Skip("changes the real systemd user manager; set TUIOS_E2E_OWN_USER_MANAGER=1 on a machine kept for tests")
-	}
-	if err := exec.Command("systemctl", "--user", "show", "-p", "Version").Run(); err != nil {
-		t.Skipf("no systemd user manager: %v", err)
-	}
+	ownUserManager(t)
 	private := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "systemd", "private")
 	for _, c := range []string{"bus", "private socket"} {
 		t.Run(c, func(t *testing.T) {
@@ -61,12 +57,85 @@ func TestPaneRunsInItsOwnScope(t *testing.T) {
 	}
 }
 
+func ownUserManager(t *testing.T) {
+	t.Helper()
+	if os.Getenv("TUIOS_E2E_OWN_USER_MANAGER") != "1" {
+		t.Skip("changes the real systemd user manager; set TUIOS_E2E_OWN_USER_MANAGER=1 on a machine kept for tests")
+	}
+	if err := exec.Command("systemctl", "--user", "show", "-p", "Version").Run(); err != nil {
+		t.Skipf("no systemd user manager: %v", err)
+	}
+}
+
+const protoStarts = 50
+
+// TestProtocolAgentRunsInThePaneScope starts protocol agents one after the
+// other. Each agent is a script that writes its own cgroup and the cgroup of a
+// child it starts at once. Both must be the scope of the agent's pane: tuios
+// agent-proto waits for that scope before it starts the agent. Before that, the
+// agent started first and stayed in the daemon's unit with all its children. On
+// about half of the starts the scope lost that race, so the test starts many.
+//
+// It needs a user manager kept for tests, as TestPaneRunsInItsOwnScope does.
+//
+// Negative control: see NEGATIVE_CONTROLS.md, "A pane's own scope".
+func TestProtocolAgentRunsInThePaneScope(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd scopes are on Linux")
+	}
+	requireReal(t, "the scope holds the daemon's own pane processes")
+	ownUserManager(t)
+	base := t.TempDir()
+	killDaemon(t, base)
+	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "pane_scope=1"))
+	const sess = "e2e-proto-scope"
+	mustCLI(t, base, "new", sess, "--detach")
+	var outside []string
+	for i := range protoStarts {
+		window, got := protocolAgentCgroups(t, base, sess, i)
+		pid := panePIDs(t, base, sess)[window]
+		want := fmt.Sprintf("tuios-pane-%d.scope", pid)
+		for who, cgroup := range got {
+			if filepath.Base(cgroup) != want {
+				outside = append(outside, fmt.Sprintf("start %d: %s is in %s, want %s", i, []string{"the agent", "its child"}[who], cgroup, want))
+			}
+		}
+		mustCLI(t, base, "close-window", "-s", sess, window)
+	}
+	if len(outside) > 0 {
+		t.Fatalf("ASSERTION: %d of %d processes are not in the scope of their pane:\n%s", len(outside), 2*protoStarts, strings.Join(outside, "\n"))
+	}
+}
+
+func protocolAgentCgroups(t *testing.T, base, sess string, n int) (string, []string) {
+	t.Helper()
+	out := filepath.Join(base, fmt.Sprintf("proto-%d", n))
+	script := "{ cat /proc/$$/cgroup; sh -c 'cat /proc/$$/cgroup; :'; } > " + out + ".tmp; mv " + out + ".tmp " + out + "; exec sleep 600"
+	window := newCommandWindow(t, base, sess, fmt.Sprintf("agent-%d", n), false,
+		tuiosBin, "agent-proto", "--protocol", "acp", "--", "sh", "-c", script)
+	deadline := time.Now().Add(uiTimeout)
+	for {
+		if raw, err := os.ReadFile(out); err == nil {
+			lines := strings.Fields(string(raw))
+			if len(lines) != 2 {
+				t.Fatalf("the agent wrote %q, want two cgroups", raw)
+			}
+			return window, lines
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("ASSERTION: the protocol agent %d never started", n)
+		}
+		pause(t, "poll again until the state it waits for shows", 20*time.Millisecond)
+	}
+}
+
 // TestPaneWithoutAUserManagerStartsAsBefore is the fallback of
 // TestPaneRunsInItsOwnScope, and it runs everywhere: with no user manager to
 // ask, the pane starts as before, in the daemon's cgroup, and the daemon says
 // once why. The daemon's runtime dir is the test's, with no systemd/private
 // and no bus in it, and the bus address is cleared, so nothing reaches the
-// real user manager.
+// real user manager. A protocol agent, which waits for its pane's scope when
+// one is on its way, starts there too.
 func TestPaneWithoutAUserManagerStartsAsBefore(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("systemd scopes are on Linux")
@@ -78,14 +147,19 @@ func TestPaneWithoutAUserManagerStartsAsBefore(t *testing.T) {
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "")
 	const sess = "e2e-noscope"
 	mustCLI(t, base, "new", sess, "--detach")
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", helloImage(t, base).PID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := strings.TrimSpace(string(raw))
 	out := filepath.Join(base, "cgroup.txt")
 	deadline := time.Now().Add(uiTimeout)
 	for {
 		mustCLI(t, base, "send-text", "-s", sess, "cat /proc/$$/cgroup > "+out+".tmp && mv "+out+".tmp "+out+"\n")
 		pause(t, "poll again until the state it waits for shows", 100*time.Millisecond)
 		if raw, err := os.ReadFile(out); err == nil {
-			if strings.Contains(string(raw), "tuios-pane-") {
-				t.Fatalf("ASSERTION: a pane got a scope with no user manager: %s", raw)
+			if got := strings.TrimSpace(string(raw)); got != own {
+				t.Fatalf("ASSERTION: the pane is in %s and its daemon in %s, with no user manager", got, own)
 			}
 			break
 		}
@@ -102,6 +176,9 @@ func TestPaneWithoutAUserManagerStartsAsBefore(t *testing.T) {
 			t.Fatalf("ASSERTION: the daemon did not say why the panes have no scope:\n%s", raw)
 		}
 		pause(t, "poll again until the state it waits for shows", 50*time.Millisecond)
+	}
+	if _, cgroups := protocolAgentCgroups(t, base, sess, 0); cgroups[0] != own || cgroups[1] != own {
+		t.Fatalf("ASSERTION: a protocol agent is in %v and its daemon in %s, with no user manager", cgroups, own)
 	}
 }
 

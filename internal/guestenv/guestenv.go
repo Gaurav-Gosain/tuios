@@ -142,7 +142,7 @@ var hostMultiplexerVars = []string{
 	"TMUX", "TMUX_PANE", "HERDR_ENV", "HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID", "HERDR_BIN_PATH",
 	envvars.Session, envvars.SessionRemote, envvars.Socket, envvars.PaneID, envvars.WindowID,
 	envvars.WindowName, envvars.PaneToken, envvars.PaneGrants, envvars.PaneHosted,
-	envvars.PaneTTY, envvars.Restored, envvars.UISocket,
+	envvars.PaneTTY, envvars.PaneScope, envvars.Restored, envvars.UISocket,
 	"TERN_PANE", "TERN_PANE_SOCKET", "TERN_WINDOW_KEY", "TERN_WINDOW_SOCKET", "TERN_WINDOW_PANE",
 	"TERN_IDENTITY", "TERN_LENSES", "TERN_COMPLETE", "TERN_ACP",
 	"KITTY_WINDOW_ID", "KITTY_PID",

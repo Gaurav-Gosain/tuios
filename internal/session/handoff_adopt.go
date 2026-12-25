@@ -17,6 +17,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
+	"github.com/Gaurav-Gosain/tuios/internal/panescope"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"tuios.dev/vt"
@@ -189,6 +190,9 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.readAccess(true)
 	for _, p := range started {
 		p.startPTY()
+		if pid := p.ShellPID(); pid > 0 && !p.IsExited() {
+			panescope.Place(pid, LogBasic)
+		}
 	}
 	for _, closeWindow := range closes {
 		closeWindow()

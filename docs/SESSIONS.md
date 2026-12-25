@@ -759,8 +759,11 @@ How the service and the daemon work together:
 - **A pane that runs out of memory does not stop the daemon.** The unit has
   `OOMPolicy=continue`. With systemd, each pane also runs in a scope of its
   own, `tuios-pane-<pid>.scope`, so `systemctl --user status` shows the
-  memory of each pane. When there is no user manager, the panes stay in the
-  daemon's unit. Run `install-service` again to add `OOMPolicy=continue` to
+  memory of each pane. A protocol agent (`start-agent --protocol`) waits up
+  to half a second for the scope of its pane. When systemd does not answer in
+  that time, the agent starts, and its pane says so. tuios asks again, and moves
+  the pane and its programs when systemd answers. When there is no user manager,
+  the panes stay in the daemon's unit. Run `install-service` again to add `OOMPolicy=continue` to
   a unit that an older tuios wrote.
 - **A crash starts the daemon again. A stop does not.** The unit has
   `Restart=on-failure`. `kill-server` and `restart-server` stop the daemon

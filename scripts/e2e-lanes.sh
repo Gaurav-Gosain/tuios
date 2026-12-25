@@ -65,7 +65,7 @@ mkdir -p "$out"
 
 # The pane this runs in must not leak into the daemons the suite starts.
 for v in TUIOS_SESSION TUIOS_HOST TUIOS_WINDOW_ID TUIOS_PANE_ID TUIOS_PANE_TOKEN \
-	TUIOS_PANE_GRANTS TUIOS_ENV TUIOS_SOCKET TUIOS_PANE_TTY; do
+	TUIOS_PANE_GRANTS TUIOS_ENV TUIOS_SOCKET TUIOS_PANE_TTY TUIOS_PANE_SCOPE; do
 	unset "$v"
 done
 export TUIOS_E2E=1 TUIOS_E2E_BIN="$bin/tuios"
