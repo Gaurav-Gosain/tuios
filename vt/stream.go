@@ -11,7 +11,7 @@ import (
 )
 
 func (e *Emulator) canStreamLines() bool {
-	if e.parser.state != parser.GroundState || len(e.grapheme) != 0 || !e.csiFastOK {
+	if e.parser.state != parser.GroundState || len(e.grapheme) != 0 || e.csiCustom&(1<<('m'-0x40)) != 0 {
 		return false
 	}
 	if len(e.ccHandlers[ansi.LF]) != 1 || len(e.ccHandlers[ansi.CR]) != 1 || len(e.ccHandlers[ansi.HT]) != 1 {
@@ -153,20 +153,23 @@ func validSimpleLine(line []byte, width int) bool {
 	return col <= width
 }
 
-func scanSimpleLines(p []byte, width, height int) (int, int) {
+func scanSimpleLines(p []byte, width, height int) (int, int, int) {
 	var ring [256]int
 	count := 0
 	pos := 0
 	for pos < len(p) {
 		nl := bytes.IndexByte(p[pos:], '\n')
 		if nl < 0 {
+			if count < height {
+				return 0, 0, len(p)
+			}
 			break
 		}
 		lineEnd := pos + nl
-		if lineEnd == pos || p[lineEnd-1] != '\r' {
-			break
-		}
-		if !validSimpleLine(p[pos:lineEnd-1], width) {
+		if lineEnd == pos || p[lineEnd-1] != '\r' || !validSimpleLine(p[pos:lineEnd-1], width) {
+			if count < height {
+				return 0, 0, lineEnd + 1
+			}
 			break
 		}
 		ring[count%height] = pos
@@ -174,10 +177,10 @@ func scanSimpleLines(p []byte, width, height int) (int, int) {
 		pos = lineEnd + 1
 	}
 	if count < height {
-		return 0, 0
+		return 0, 0, len(p)
 	}
 	splitIdx := (count - (height - 1)) % height
-	return count, ring[splitIdx]
+	return count, ring[splitIdx], 0
 }
 
 func appendWidth(buf []byte, width int) []byte {
@@ -204,9 +207,9 @@ func appendSpaces(buf []byte, n int) []byte {
 	return buf
 }
 
-func (e *Emulator) streamSimpleLines(p []byte) int {
+func (e *Emulator) streamSimpleLines(p []byte) (int, int) {
 	if len(p) < 512 || !e.canStreamLines() {
-		return 0
+		return 0, 0
 	}
 	s := e.scr
 	g := s.buf
@@ -214,9 +217,9 @@ func (e *Emulator) streamSimpleLines(p []byte) int {
 	h := len(g.rows)
 	w := g.width
 
-	count, split := scanSimpleLines(p, w, h)
+	count, split, failEnd := scanSimpleLines(p, w, h)
 	if count < h || split == 0 {
-		return 0
+		return 0, failEnd
 	}
 
 	batchTrim := !sb.customTrim
@@ -278,7 +281,7 @@ func (e *Emulator) streamSimpleLines(p []byte) int {
 	e.atPhantom = false
 	e.parkedX = -1
 	e.openGrapheme.disarm()
-	return split
+	return split, 0
 }
 
 func (e *Emulator) streamStyledLine(sb *Scrollback, line []byte, width int, curStyle packedStyle) (packedStyle, byte) {

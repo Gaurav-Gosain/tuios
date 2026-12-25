@@ -42,7 +42,7 @@ type handlers struct {
 	apcHandlers []ApcHandler
 	sosHandlers []SosHandler
 	pmHandlers  []PmHandler
-	csiFastOK   bool
+	csiCustom   uint64
 }
 
 //go:noinline
@@ -52,7 +52,9 @@ func (h *handlers) RegisterDcsHandler(cmd int, handler DcsHandler) {
 
 //go:noinline
 func (h *handlers) RegisterCsiHandler(cmd int, handler CsiHandler) {
-	h.csiFastOK = false
+	if cmd >= 0x40 && cmd <= 0x7e {
+		h.csiCustom |= 1 << (cmd - 0x40)
+	}
 	h.csiHandlers[cmd] = append(h.csiHandlers[cmd], handler)
 }
 

@@ -188,7 +188,7 @@ func NewEmulator(w, h int) *Emulator {
 	t.kittyKbd = newKittyKeyboardState()
 	t.registerKittyKeyboardHandlers()
 	t.registerModifyOtherKeysHandlers()
-	t.csiFastOK = true
+	t.csiCustom = 0
 
 	t.semanticMarkers = NewSemanticMarkerList(10000)
 	t.scrs[0].lineShift = func(y, n int, area uv.Rectangle) {
@@ -1360,13 +1360,16 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 		need = e.parser.runeNeed()
 	}
 
+	streamSkip := 0
 	for i := 0; i < len(p); i++ {
 		if !e.refMode {
-			if len(p)-i >= 512 && e.parser.state == parser.GroundState && len(e.grapheme) == 0 && e.scr.cur.X == 0 && e.scr.cur.Y == len(e.scr.buf.rows)-1 {
-				if k := e.streamSimpleLines(p[i:]); k > 0 {
+			if i >= streamSkip && len(p)-i >= 512 && e.parser.state == parser.GroundState && len(e.grapheme) == 0 && e.scr.cur.X == 0 && e.scr.cur.Y == len(e.scr.buf.rows)-1 {
+				if k, skip := e.streamSimpleLines(p[i:]); k > 0 {
 					e.lastState = parser.GroundState
 					i += k - 1
 					continue
+				} else if skip > 0 {
+					streamSkip = i + skip
 				}
 			}
 			if b := p[i]; b >= ansi.SP && b < ansi.DEL && e.parser.state == parser.GroundState {
@@ -1380,7 +1383,7 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 				continue
 			}
 			if b := p[i]; b == ansi.ESC && i+2 < len(p) && p[i+1] == '[' &&
-				e.parser.state == parser.GroundState && len(e.grapheme) == 0 && e.csiFastOK {
+				e.parser.state == parser.GroundState && len(e.grapheme) == 0 {
 				if k := e.fastCSI(p[i:]); k > 0 {
 					e.lastState = parser.GroundState
 					i += k - 1

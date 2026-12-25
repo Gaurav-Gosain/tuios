@@ -44,6 +44,9 @@ func (e *Emulator) fastCSI(p []byte) int {
 		if b < 0x40 || b > 0x7e {
 			return 0
 		}
+		if e.csiCustom&(1<<(b-0x40)) != 0 {
+			return 0
+		}
 		if has {
 			if n >= len(raw) {
 				return 0
