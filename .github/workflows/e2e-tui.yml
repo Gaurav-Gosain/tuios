@@ -616,6 +616,8 @@ jobs:
           # renderer, and empty leaves the default, cells.
           TUIOS_CELL_FRAME: ${{ matrix.frame == 'string' && '0' || '' }}
           TUIOS_E2E_BACKEND: ${{ matrix.backend }}
+          # The nightly run holds the tests of an idle link for minutes.
+          TUIOS_E2E_LONG_WAITS: ${{ github.event_name == 'schedule' && '1' || '' }}
           # The harness records each client as asciicast v3 with steep
           # annotations, and writes the recording of a failed test here. The
           # step below uploads them.

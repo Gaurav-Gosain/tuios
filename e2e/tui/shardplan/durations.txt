@@ -2445,7 +2445,7 @@ TestTRPHostAttachKeepsTheHostPolicy 0.3
 TestTRPHostConnectKeepsOnlyAProvenPin 0.2
 TestTRPHostLinkRefusesAWrongPin 0.2
 TestTRPHostLinkResumesAfterADrop 0.3
-TestTRPHostLinkStaysUpWhenIdleOverTCP 195.6
+TestTRPHostLinkStaysUpWhenIdleOverTCP 76.0
 TestTRPHostPersonThread 0.9
 TestTRPHostPersonVerbs 27.0
 TestTRPHostRunSurvivesCuts 13.0
