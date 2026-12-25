@@ -557,9 +557,9 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 			t.Fatal("the touch on the card did not open its agent")
 		}
 	}
-	a.System("lock", "")
-	a.System("lock", "")
 	says("works")
+	a.System("lock", "")
+	a.System("lock", "")
 	a.System("find", "billing-split is at work")
 	time.Sleep(2 * time.Second)
 	a.Snap(device + "-live-works")
@@ -576,8 +576,9 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	a.Launch()
 	m.prompt("billing-split", "Now write the changelog.")
 	open(a, "billing-split", "Now write the changelog.")
-	a.System("home", "")
 	says("works")
+	a.System("home", "")
+	time.Sleep(2 * time.Second)
 	a.Snap(device + "-island-works")
 	a.System("island", "hold")
 	time.Sleep(time.Second)
