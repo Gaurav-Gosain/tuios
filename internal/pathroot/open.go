@@ -13,6 +13,14 @@ import (
 // changed while the path was opened.
 var ErrLink = errors.New("a part of the path is a link")
 
+var testMoment func(moment, name string)
+
+func reached(moment, name string) {
+	if testMoment != nil {
+		testMoment(moment, name)
+	}
+}
+
 func openStep(cur *os.Root, name string) (*os.Root, error) {
 	li, err := cur.Lstat(name)
 	if err != nil {
@@ -24,6 +32,7 @@ func openStep(cur *os.Root, name string) (*os.Root, error) {
 	if !li.IsDir() {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: syscall.ENOTDIR}
 	}
+	reached("checked", name)
 	next, err := cur.OpenRoot(name)
 	if err != nil {
 		return nil, err
@@ -36,6 +45,7 @@ func openStep(cur *os.Root, name string) (*os.Root, error) {
 		_ = next.Close()
 		return nil, err
 	}
+	reached("opened", name)
 	return next, nil
 }
 
@@ -143,5 +153,5 @@ func Rename(root *os.Root, from, to string) error {
 		return err
 	}
 	defer func() { _ = dst.Close() }()
-	return renameBetween(root, from, to, src, a, dst, b)
+	return RenameAcross(src, a, dst, b)
 }

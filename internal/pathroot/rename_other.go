@@ -1,16 +1,16 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package pathroot
 
 import (
 	"errors"
 	"os"
-)
 
-func renameBetween(root *os.Root, from, to string, _ *os.Root, _ string, _ *os.Root, _ string) error {
-	return root.Rename(from, to)
-}
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+)
 
 // RenameAcross moves a name between two open folders. This system cannot do
 // that, so it always answers errors.ErrUnsupported.
-func RenameAcross(_ *os.Root, _ string, _ *os.Root, _ string) error { return errors.ErrUnsupported }
+func RenameAcross(_ *os.Root, _ string, _ *os.Root, _ string) error {
+	return errfmt.Errorf("this system cannot move a file between two folders safely: %w", errors.ErrUnsupported)
+}
