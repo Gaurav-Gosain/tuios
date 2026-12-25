@@ -12,11 +12,16 @@ import re
 calls = {}
 uses_go = set()
 for path in Path("e2e/tui").glob("*_test.go"):
-    for name, body in re.findall(
-        r"^func (?:\([^\n]+?\) )?(\w+)\(.*?\{(.*?)(?=^\})",
+    # A one-line method has no closing brace at column zero. Stop at the
+    # next declaration too, or pacingClient.resume absorbs startPacedGuest.
+    for receiver, name, body in re.findall(
+        r"^func (?:\(([^\n]+?)\) )?(\w+)\(.*?\{(.*?)(?=^\}|^(?:func|type|var|const) |\Z)",
         path.read_text(), re.M | re.S,
     ):
-        calls.setdefault(name, set()).update(re.findall(r"\b(\w+)\(", body))
+        # pause(t, ...) is unrelated to link.pause(). Keep selectors separate.
+        if receiver:
+            name = "." + name
+        calls.setdefault(name, set()).update(re.findall(r"\.?\b\w+(?=\()", body))
         if re.search(r'"go"\s*,\s*"(?:build|test|run|list|install|generate|env)"|\bgoBuild\(', body):
             uses_go.add(name)
 while True:
@@ -25,5 +30,5 @@ while True:
         break
     uses_go.update(more)
 for name in sorted(uses_go):
-    if name.startswith("Test"):
+    if name.startswith("Test") and name != "TestMain":
         print(name)

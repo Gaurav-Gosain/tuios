@@ -25,6 +25,7 @@ runs:
           modules) limit=900; paths=(modules/cache/download) ;;
           native) limit=1000 ;;
           lint) limit=950; paths+=(lint) ;;
+          vet-e2e) limit=250 ;;
           vet-*) limit=375 ;;
           ghostty) limit=1050 ;;
           e2e) limit=850 ;;
