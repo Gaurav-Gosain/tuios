@@ -64,8 +64,11 @@ func (systemTray) show(o note) error {
 		mygo.NewNotification(mygo.NotificationOptions{ID: o.ID}).Close()
 		return nil
 	}
+	if one.Silent {
+		one.Level = mygo.NotificationPassive
+	}
 	err := mygo.NewNotification(one).Show()
-	log.Printf("notify: a message to the system: %v", err)
+	log.Printf("notify: a message to the system, silent %v: %v", one.Silent, err)
 	return err
 }
 
@@ -133,6 +136,7 @@ type notifier struct {
 	on    func() bool
 	known func() bool
 	lock  func() phone.LockRule
+	off   bool
 	path  string
 
 	mu     sync.Mutex
@@ -345,6 +349,8 @@ func (n *notifier) sync() {
 	defer n.mu.Unlock()
 	defer n.saveLocked()
 	on, tracks := n.on(), n.tracks()
+	old := on && n.off
+	n.off = !on
 	live := map[string]liveItem{}
 	known, fresh := map[string]bool{}, map[string]bool{}
 	for _, m := range n.b.Snapshot().Machines {
@@ -403,7 +409,7 @@ func (n *notifier) sync() {
 	if !tracks {
 		return
 	}
-	waiting := map[string]int{}
+	waiting, news := map[string]int{}, map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(live)) {
 		l := live[id]
 		if n.ownLocked(l.machine, l.item.RequestID, l.item.ID) {
@@ -422,6 +428,9 @@ func (n *notifier) sync() {
 			n.kept.Alerts[id] = a
 		}
 		a.agent = l.agent
+		if a.Answered {
+			continue
+		}
 		if n.opened[id] {
 			if a.Shown {
 				n.hideLocked(id)
@@ -432,20 +441,12 @@ func (n *notifier) sync() {
 			}
 			continue
 		}
+		a.Seen = a.Seen || front || old
 		if front {
-			looked, judged := n.ui.OnScreen(l.machine, l.item.ID)
-			if !judged {
-				continue
+			if a.Shown {
+				n.hideLocked(id)
+				a.Shown = false
 			}
-			if looked {
-				if a.Shown {
-					n.hideLocked(id)
-				}
-				a.Seen, a.Shown = true, false
-				continue
-			}
-		}
-		if a.Answered || front && a.Seen {
 			continue
 		}
 		if n.kept.Quiet[l.machine] {
@@ -454,6 +455,7 @@ func (n *notifier) sync() {
 				a.Shown = false
 			}
 			waiting[l.machine]++
+			news[l.machine] = news[l.machine] || !a.Seen
 			continue
 		}
 		held := n.onCard(a)
@@ -482,7 +484,7 @@ func (n *notifier) sync() {
 	}
 	for machine := range n.kept.Quiet {
 		if on && fresh[machine] && (front || n.seen) {
-			n.waitingLocked(machine, waiting[machine], false)
+			n.waitingLocked(machine, waiting[machine], news[machine])
 		}
 	}
 }
