@@ -16,8 +16,8 @@ import (
 // the step.
 const wellLines = 12
 
-func panel(content func()) {
-	column(s.Margin(0, 0, 10, stepIndent), s.Radius(14), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
+func panel(content func()) ui.Element {
+	return column(s.Margin(0, 0, 10, stepIndent), s.Radius(14), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
 }
 
 // wideText keeps wide lines whole: they move sideways, and the page does not.
@@ -27,11 +27,16 @@ func wideText(content func()) {
 	})
 }
 
-func wellFoot(left string, right func()) {
+func block(words string, content func()) {
+	readsAs(column(columnStyle), words).Children(func() { wideText(content) })
+}
+
+func wellFoot(left string, right func()) (words ui.Element) {
 	row(s.MinHeight(touch), s.PaddingLeft(16), s.PaddingRight(4), s.Background(tone.Fill)).Children(func() {
-		line(left, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), tabular)
+		words = line(left, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), tabular)
 		right()
 	})
+	return words
 }
 
 func wellButton(label string, fn func()) {
@@ -47,14 +52,14 @@ func (a *App) wellCopy(text string) {
 // liveWell shows the command that runs, unless the words say it already.
 func (a *App) liveWell(st *appui.Step, w said) {
 	if st.Diff != nil && len(st.Diff.Hunks) > 0 {
-		panel(func() { wideText(func() { diffLines(st.Diff, wellLines) }) })
+		panel(func() { wideText(func() { diffLines(st.Diff, wellLines) }) }).AccessHidden(true)
 		return
 	}
 	cmd := st.ExactCommand()
 	if stepAction(st) != transcriptview.ActionCommand || cmd == w.object {
 		return
 	}
-	panel(func() { wideText(func() { commandLines(cmd, wellLines) }) })
+	panel(func() { block("", func() { commandLines(cmd, wellLines) }) })
 }
 
 func commandLines(cmd string, most int) {
@@ -111,8 +116,9 @@ func (a *App) stepWell(t *talk, key string, at *talkRow) {
 	case len(st.Questions) > 0:
 		panel(func() { askedWell(st) })
 	case act == transcriptview.ActionEdit && st.Diff != nil:
+		_, added, removed := changedFiles(at.steps)
 		panel(func() {
-			wideText(func() {
+			block(inWords("Change in "+path.Base(stepFile(st)), lineChange(&transcriptview.Diff{Added: added, Removed: removed})), func() {
 				left := 2 * wellLines
 				for i := range at.steps {
 					if d := at.steps[i].Diff; d != nil && left > 0 {
@@ -120,7 +126,7 @@ func (a *App) stepWell(t *talk, key string, at *talkRow) {
 					}
 				}
 			})
-			wellFoot(stepFile(st), func() { wellButton("Review", full) })
+			wellFoot(stepFile(st), func() { wellButton("Review", full) }).AccessHidden(true)
 		})
 	case act == transcriptview.ActionRead && len(at.steps) > 1:
 		panel(func() {
@@ -135,7 +141,7 @@ func (a *App) stepWell(t *talk, key string, at *talkRow) {
 		found := places(st.Result.Text)
 		panel(func() {
 			shown := 0
-			wideText(func() { shown = foundLines(found, st.Target, wellLines) })
+			block("", func() { shown = foundLines(found, st.Target, wellLines) })
 			words := plural(len(found), "file", "files")
 			if shown < len(found) {
 				words = itoa(shown) + " of " + words
@@ -175,7 +181,7 @@ func (a *App) outputWell(t *talk, st *appui.Step, full func()) {
 	if all != "" {
 		n = len(textLines(all))
 	}
-	wideText(func() {
+	block("", func() {
 		switch {
 		case command:
 			commandLines(st.ExactCommand(), wellLines)
@@ -229,7 +235,7 @@ func (a *App) fileRow(t *talk, st *appui.Step) {
 	}
 	style := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.PaddingX(16), s.MinHeight(touch))
 	if at == "" {
-		ui.Row().Style(style).Children(content)
+		readsAs(ui.Row().Style(style), inWords(name, transcriptview.StepResult(&st.Entry, st.Result))).Children(content)
 		return
 	}
 	tap("Open "+name, func() { a.openTalkFile(t, at) }).Style(style).Children(content)

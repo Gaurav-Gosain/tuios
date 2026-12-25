@@ -240,6 +240,13 @@ func (a *App) helperRow(t *talk, h helper) {
 		})
 		txt(func() string { a.clock.Get(); return Age(a.now(), h.since, h.lamp == lampWork) }, fontResult, tone.Text3).Style(s.NoShrink(true), tabular)
 	}
+	words := func() string {
+		a.clock.Get()
+		if h.lamp != lampWork {
+			return inWords(h.name, h.words)
+		}
+		return inWords(h.name, cmp.Or(h.words, "at work"), forHowLong(a.now(), h.since))
+	}
 	large := func() bool { return a.scale() >= hugeText }
 	// With large text the button goes below the words, so a card shows whose
 	// button it is.
@@ -265,9 +272,9 @@ func (a *App) helperRow(t *talk, h helper) {
 			return s.Px(0)
 		}), s.MinWidth(0), s.MinHeight(48))
 		if h.pane {
-			tap(strings.TrimSpace(h.name+", "+h.words), open).Style(look).Children(face)
+			tap(words, open).Style(look).Children(face)
 		} else {
-			ui.Row().Style(look).Children(face)
+			readsAs(ui.Row().Style(look), words).Children(face)
 		}
 		act := func(label string, fn func()) {
 			tap(label+" "+h.name, fn).Style(s.PaddingX(14), s.Radius(14), s.Background(tone.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { txt(label, font.Section, tone.Text) })
@@ -343,7 +350,7 @@ func (a *App) mailStep(t *talk, id string, w said, verbFirst bool, u helperUpdat
 	}
 	style := s.Of(foldStyle, s.Align(s.Start), s.PaddingY(11))
 	if !more {
-		ui.Row().Style(style).Children(content)
+		readsAs(ui.Row().Style(style), inWords(w.String(), head)).Children(content)
 		return
 	}
 	tap(w.String()+", "+head, func() { a.unfold(t, id) }).Expanded(open).Style(style).Children(content)

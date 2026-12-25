@@ -26,7 +26,8 @@ var (
 	foldStyle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(12), s.MinHeight(touch), s.PaddingX(8), s.MarginX(-8), s.Radius(12))
 )
 
-func (a *App) turnRow(t *talk, x turn, _ ui.ListRow) {
+func (a *App) turnRow(t *talk, x turn, r ui.ListRow) {
+	r.Element().Role(ui.RoleGroup)
 	top, bottom := float32(0), float32(0)
 	switch x.kind {
 	case rowPrompt:
@@ -282,7 +283,14 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow) {
 	if can {
 		tap(label, func() { a.unfold(t, key) }).Expanded(open).Style(style).Children(content)
 	} else {
-		ui.Row().Style(style).Children(content)
+		st := &at.steps[len(at.steps)-1]
+		readsAs(ui.Row().Style(style), func() string {
+			if !x.runs {
+				return label
+			}
+			a.clock.Get()
+			return inWords(label, lineChange(st.Diff), forHowLong(a.now(), st.At*int64(time.Millisecond)))
+		}).Children(content)
 	}
 	if len(at.images) > 0 {
 		column(s.PaddingLeft(stepIndent), s.PaddingBottom(8)).Children(func() { a.toolPictures(t, at.images, false) })
@@ -409,7 +417,7 @@ func (a *App) changedRow(t *talk, key string, w *turnWork) {
 	words, result := plural(len(files), "file changed", "files changed"), changedResult(w.steps)
 	row(raisedStyle, s.Radius(20), s.Padding(6, 6, 6, 18), s.Gap(12), s.MinHeight(58)).Children(func() {
 		Icon("file-pen", 20, tone.Text2)
-		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Wrap(true), s.GapX(10)).Children(func() {
+		readsAs(row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Wrap(true), s.GapX(10)), inWords(words, result)).Children(func() {
 			txt(words, font.Header, tone.Text).Style(tabular)
 			if result != "" {
 				resultText(result, tone.Text3)

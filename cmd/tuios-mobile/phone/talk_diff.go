@@ -123,8 +123,29 @@ func diffLines(d *transcriptview.Diff, most int) int {
 	return shown
 }
 
+func lineChange(d *transcriptview.Diff) string {
+	if d == nil || d.Added+d.Removed == 0 {
+		return ""
+	}
+	added, removed := "", ""
+	if d.Added > 0 {
+		added = plural(d.Added, "line", "lines") + " added"
+	}
+	if d.Removed > 0 {
+		removed = plural(d.Removed, "line", "lines") + " removed"
+	}
+	return inWords(added, removed)
+}
+
 func diffLine(n int, l *transcriptview.DiffLine, bg, mark, sign s.Color) {
-	ui.Row().Style(s.Padding(0, 16, 0, 8), s.Gap(8), s.Align(s.Start), s.Background(bg)).Children(func() {
+	words := l.Text
+	switch l.Op {
+	case "+":
+		words = "Added: " + words
+	case "-":
+		words = "Removed: " + words
+	}
+	readsAs(ui.Row().Style(s.Padding(0, 16, 0, 8), s.Gap(8), s.Align(s.Start), s.Background(bg)), words).Children(func() {
 		mono(itoa(n), fontCode, tone.Text3).Style(s.NoShrink(true), s.TextAlign(s.End), s.MinWidth(32)).Unselectable()
 		mono(l.Op, fontCode, sign).Style(s.NoShrink(true), s.MinWidth(8)).Unselectable()
 		ui.Spans(lineSpans(l, mark)).Style(monoFace(fontCode), s.TextColor(tone.Text), s.NoWrap(true))

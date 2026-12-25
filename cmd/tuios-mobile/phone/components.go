@@ -83,10 +83,44 @@ func button[V ui.StringValue](label V, k look, fn func()) ui.Element {
 
 // section is the label over a group of rows, with its count when it has one.
 func section[V ui.StringValue](label string, count V) ui.Element {
-	return row(s.Gap(6), s.Padding(24, 0, 8, 0)).Role(ui.RoleHeading).Children(func() {
-		txt(label, font.Section, tone.Text2)
-		txt(count, font.Section, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum")).ContentTransition(rolls)
+	words := func() string { return strings.TrimSpace(wordsOf(label) + " " + wordsOf(count)) }
+	return row(s.Gap(6), s.Padding(24, 0, 8, 0)).Role(ui.RoleHeading).Label(words).Children(func() {
+		txt(label, font.Section, tone.Text2).AccessHidden(true)
+		txt(count, font.Section, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum")).ContentTransition(rolls).AccessHidden(true)
 	})
+}
+
+func wordsOf[V ui.StringValue](v V) string {
+	switch v := any(v).(type) {
+	case string:
+		return v
+	case func() string:
+		return v()
+	case interface{ Get() string }:
+		return v.Get()
+	}
+	return ""
+}
+
+func readsAs[V ui.StringValue](el ui.Element, words V) ui.Element {
+	return el.Role(ui.RoleText).Label(words)
+}
+
+func forHowLong(now time.Time, since int64) string {
+	switch d := now.Sub(time.Unix(0, since)); {
+	case since <= 0:
+		return ""
+	case d < time.Minute:
+		return "for less than a minute"
+	case d < time.Hour:
+		return "for " + plural(int(d.Minutes()), "minute", "minutes")
+	default:
+		return "for " + plural(int(d.Hours()), "hour", "hours")
+	}
+}
+
+func inWords(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), ", ")
 }
 
 // card is a raised group.
