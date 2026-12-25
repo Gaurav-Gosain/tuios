@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -68,6 +69,7 @@ func TestWaitAnyReconnectsWithOriginalDeadline(t *testing.T) {
 			if len(req.Params.Conditions) != 2 || req.Params.Conditions[0].After != "missing" || req.Params.Conditions[1].After != session.WaitPIDStamp(os.Getpid()) {
 				t.Errorf("lost wait identities: %+v", req.Params.Conditions)
 			}
+			go func() { _, _ = io.Copy(io.Discard, s) }()
 			requests <- req.Params.Timeout
 			switch attempt {
 			case 1:
