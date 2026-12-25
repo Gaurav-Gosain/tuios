@@ -44,7 +44,7 @@ func (a *App) whileMore() {
 func (a *App) boardWords() string {
 	a.on()
 	if !a.tasksRead() {
-		return "Tasks to do and at work"
+		return "Cards to do and at work"
 	}
 	b, parts := a.board(), []string(nil)
 	for _, p := range []struct {
@@ -58,7 +58,7 @@ func (a *App) boardWords() string {
 	if n := len(b[appui.ColNeedsYou]); n > 0 {
 		parts = append([]string{countOf(n, "needs you", "need you")}, parts...)
 	}
-	return cmp.Or(strings.Join(parts, ", "), "No tasks to do")
+	return cmp.Or(strings.Join(parts, ", "), "No cards to do")
 }
 
 // limitRow is what is left of the limits of an agent program.

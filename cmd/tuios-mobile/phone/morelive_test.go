@@ -31,7 +31,7 @@ func TestMoreSaysHowThingsAre(t *testing.T) {
 			r.tap("More")
 			r.settle()
 			r.until("the limits show", func() bool { return r.HasText("Limits") && r.HasText("62% left") })
-			r.hides("Tasks to do and at work")
+			r.hides("Cards to do and at work")
 			r.sees("to do")
 			r.sees("Nothing moves now")
 		})

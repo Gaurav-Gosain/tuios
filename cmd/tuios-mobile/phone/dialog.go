@@ -39,7 +39,7 @@ func (a *App) dialogs() {
 			go q.run(v)
 		}
 		tight := tightOver()
-		panel.Label(q.title).Style(columnStyle, s.MinWidth(0), s.Padding(0), s.Radius(28), s.Background(tone.Sheet), s.BorderColor(tone.Line2), s.Overflow(s.Clip), overKeyboard(1), a.comesFrom(ui.Untrack(size.Get)),
+		panel.Label(q.title).Style(columnStyle, s.MinWidth(0), s.Padding(0), s.Radius(28), s.Background(tone.Sheet), s.BorderWidth(0), s.Overflow(s.Clip), overKeyboard(1), a.comesFrom(ui.Untrack(size.Get)),
 			s.Width(func() s.Length { return s.Px(min(size.Get().Width-2*margin, 460)) })).Children(func() {
 			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
 				column(s.Gap(14), s.PaddingX(24), s.PaddingBottom(4), s.PaddingTop(func() float32 {
@@ -59,7 +59,9 @@ func (a *App) dialogs() {
 					}
 				})
 			})
-			if q.input {
+			if !q.input {
+				panel.Focusable().TabStop(false).FocusRing(false)
+			} else {
 				column(s.NoShrink(true), s.Padding(8, 24, 0, 24)).Children(func() {
 					pill("Name", "Name", value).ReturnKey(ui.ReturnDone).OnSubmit(done)
 				})

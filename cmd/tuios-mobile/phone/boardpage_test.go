@@ -241,7 +241,7 @@ func TestAddAndDeleteACard(t *testing.T) {
 
 func TestEmptyBoard(t *testing.T) {
 	r := theBoard(t, aPhone, func(b *phonetest.Backend) { b.Tasks = map[string][]dc.Task{} })
-	r.shows("No tasks yet")
+	r.shows("No cards yet")
 	r.tap("Add a card")
 	r.sees("Project")
 	r.sees("api")

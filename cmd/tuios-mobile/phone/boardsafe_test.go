@@ -64,7 +64,7 @@ func TestAddACardWhileNoMachineAnswers(t *testing.T) {
 		b.Machines = b.Machines[:1]
 		b.Machines[0] = phonetest.Down(b.Machines[0])
 	})
-	r.hides("No tasks yet")
+	r.hides("No cards yet")
 	r.sees("No machine answers now")
 	r.tap("Try again")
 	if !slices.Contains(r.b.Calls(), "retry devbox") {
@@ -75,7 +75,7 @@ func TestAddACardWhileNoMachineAnswers(t *testing.T) {
 // TestBoardWithoutAMachine: with no machine the board leads to the first one.
 func TestBoardWithoutAMachine(t *testing.T) {
 	r := theBoard(t, aPhone, func(b *phonetest.Backend) { b.Machines = nil })
-	r.hides("No tasks yet")
+	r.hides("No cards yet")
 	r.tap("Add a machine")
 	r.sees("Add a machine")
 }

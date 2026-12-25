@@ -135,3 +135,33 @@ func TestHomeSaysWhatIsNotAllowed(t *testing.T) {
 		t.Error("an agent started without the right")
 	}
 }
+
+// TestHomeKeepsALongFolder: a folder with a long name gets a line of its own with
+// the agent, in place of a few letters beside the arrow.
+func TestHomeKeepsALongFolder(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := openAsk(t, d)
+			r.tap("Folder: web on devbox")
+			r.write("Find a folder or type a path", "/srv/infra-with-a-long-name")
+			r.pick("Use /srv/infra-with-a-long-name")
+			folder, start := r.box("Folder: infra-with-a-long-name on devbox"), r.box("Start")
+			if folder.W < 130 || folder.Y+folder.H > start.Y+1 && d.w < 500 {
+				t.Errorf("the folder is at %v and Start at %v", folder, start)
+			}
+		})
+	}
+}
+
+// TestHomeSaysOnceThatNothingAnswers: the title says it, so the box does not.
+func TestHomeSaysOnceThatNothingAnswers(t *testing.T) {
+	r := openAsk(t, aPhone)
+	r.b.Change(func() {
+		for i := range r.b.Machines {
+			r.b.Machines[i] = phonetest.Down(r.b.Machines[i])
+		}
+	})
+	r.a.Redraw()
+	r.shows("No machine answers")
+	r.hides("No machine answers now. Start one, then try again.")
+}

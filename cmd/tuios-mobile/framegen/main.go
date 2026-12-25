@@ -282,7 +282,15 @@ func shots() []shot {
 		}},
 		{name: "home-notice", act: func(tt *ui.Tester) { notice() }},
 		{name: "new", prep: starts, act: steps("New")},
-		{name: "new-text", prep: starts, act: write("New", "What do you need done?", "Limit the login route to 5 tries a minute. Show the wait time on the page, as in the picture.", "Add pictures", "Work on a copy")},
+		{name: "new-text", prep: starts, act: func(tt *ui.Tester) {
+			write("New", "What do you need done?", "Limit the login route to 5 tries a minute. Show the wait time on the page, as in the picture.", "Add pictures")(tt)
+			middle := ui.Point{X: 375, Y: 450}
+			tt.Scroll(middle, 0, 2000)
+			settle(tt)
+			steps("Work on a copy")(tt)
+			tt.Scroll(middle, 0, -2000)
+			settle(tt)
+		}},
 		{name: "new-keyboard", prep: starts, act: func(tt *ui.Tester) {
 			write("New", "What do you need done?", "Find out why uploads run twice. Add a test for a lost reply, then fix it.")(tt)
 			keyboard()

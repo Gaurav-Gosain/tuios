@@ -56,6 +56,7 @@ func themeOf(grey, dark bool) *ui.Theme {
 	t.Text, t.BorderStrong, t.TextMuted = col(k.Text), col(k.Text2), col(k.Text3)
 	t.Border, t.Accent, t.AccentText = col(k.Line2), col(k.Accent), col(k.PrimFg)
 	t.Danger, t.Warning, t.Success = col(k.Err), col(k.Need), col(k.Ok)
+	t.Focus = col(k.Accent)
 	t.Font, t.FontSize = UIFont, font.Body.Size
 	return t
 }

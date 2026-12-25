@@ -548,12 +548,31 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool) {
 }
 
 // homeBox is the text box on Home, with the folder, the agent and Start in it.
-// The text is the one of New.
+// The text is the one of New. The folder and the agent keep their whole names:
+// without room beside the arrow they get a line of their own.
 func (a *App) homeBox(v *ui.Memo[newView]) {
-	f, room := a.form, a.homeRoom()
+	f, full, big := a.form, a.homeRoom(), textSize(font.Button)
 	a.holdPlace()
-	large := func() bool { return room() < 340*a.scale() }
-	chevrons := func() bool { return room() >= 250*a.scale() && large() || room() >= 380*a.scale() }
+	words := func(t string) float32 { return float32(len([]rune(t))) * big() * 0.56 }
+	room := func() float32 { return full() - 2*margin - 12 - 6 }
+	pillsNeed := func() float32 {
+		need := 24 + words(a.folderName(v)) + 57 + words(v.Get().agent)
+		if f.copy.Get() {
+			need += 25
+		}
+		return need
+	}
+	beside := float32(48 + 8)
+	if a.Hooks.Dictate != nil {
+		beside += 48
+	}
+	large := func() bool { return room()-beside < pillsNeed() }
+	chevrons := func() bool {
+		if large() {
+			return room() >= pillsNeed()+46
+		}
+		return room()-beside >= pillsNeed()+46
+	}
 	always := func() bool { return true }
 	column(raisedStyle, s.Radius(boxRadius), s.Padding(6)).Children(func() {
 		in := ui.TextAreaBase(f.text).Placeholder("Describe the work").Lines(1, 4)
@@ -792,7 +811,7 @@ func (a *App) newNotes(v *ui.Memo[newView], at notesAt) {
 			return n.denied
 		case n.problem != "":
 			return n.problem
-		case n.away && at != notesFoot:
+		case n.away && at == notesLine:
 			return "No machine answers now. Start one, then try again."
 		case n.warns || n.unplaced:
 			return n.note

@@ -157,7 +157,7 @@ func (a *App) noTasks() {
 		return func() {
 			column(s.Gap(24), s.Padding(24, margin)).Children(func() {
 				column(s.Gap(8)).Children(func() {
-					txt(title, font.Empty, tone.Text).Style(s.LetterSpacing(-0.75))
+					txt(title, font.Sheet, tone.Text)
 					txt(words, font.Body, tone.Text2)
 				})
 				row().Children(do)
@@ -165,12 +165,12 @@ func (a *App) noTasks() {
 		}
 	}
 	ui.Show(func() bool { a.on(); return len(a.snap.Machines) == 0 },
-		part("No machine yet", "The board shows the tasks of your machines. Add a machine first.", func() {
+		part("No machine yet", "The board shows the cards of your machines. Add a machine first.", func() {
 			button("Add a machine", lookMain, a.goTo(routePair, "Add a machine"))
 		}), func() {
 			ui.Show(func() bool { a.on(); return len(a.upMachines("")) == 0 },
-				part("No machine answers now", "The board shows the tasks when a machine answers.", func() { a.tryAgain(lookMain) }),
-				part("No tasks yet", "Write down what you want done. Start an agent on it now or later.", func() { button("Add a card", lookMain, a.writeCard) }))
+				part("No machine answers now", "The board shows the cards when a machine answers.", func() { a.tryAgain(lookMain) }),
+				part("No cards yet", "Write down what you want done. Start an agent on it now or later.", func() { button("Add a card", lookMain, a.writeCard) }))
 		})
 }
 
