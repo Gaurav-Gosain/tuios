@@ -138,25 +138,14 @@ jobs:
       sketch_fma: ${{ needs.changes.outputs.sketch_fma }}
 
   suite:
-    name: Build the CLI and the end-to-end test binary
+    name: SDKs and mixed versions
     needs: changes
     if: needs.changes.outputs.mixed_versions == 'true' || needs.changes.outputs.trp_python == 'true' || needs.changes.outputs.trp_typescript == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-go
-        with:
-          go-version-file: e2e/tui/go.mod
-          cache-id: mixed-versions
-      - uses: ./.github/actions/ci-suite
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ci-suite
-          path: ${{ runner.temp }}/ci-suite
-          compression-level: 1
-          if-no-files-found: error
-          retention-days: 1
+    uses: ./.github/workflows/mixed-versions.yml
+    with:
+      mixed: ${{ needs.changes.outputs.mixed_versions }}
+      python: ${{ needs.changes.outputs.trp_python == 'true' }}
+      typescript: ${{ needs.changes.outputs.trp_typescript == 'true' }}
 
   learn-web:
     name: learn-web
@@ -188,30 +177,6 @@ jobs:
     if: needs.changes.outputs.clienttests == 'true'
     uses: ./.github/workflows/clienttests.yml
 
-  mixed-versions:
-    name: mixed-versions
-    needs: [changes, suite]
-    if: needs.changes.outputs.mixed_versions == 'true'
-    uses: ./.github/workflows/mixed-versions.yml
-    with:
-      shared: true
-
-  trp-python:
-    name: trp-python
-    needs: [changes, suite]
-    if: needs.changes.outputs.trp_python == 'true'
-    uses: ./.github/workflows/trp-python.yml
-    with:
-      shared: true
-
-  trp-typescript:
-    name: trp-typescript
-    needs: [changes, suite]
-    if: needs.changes.outputs.trp_typescript == 'true'
-    uses: ./.github/workflows/trp-typescript.yml
-    with:
-      shared: true
-
   libraries:
     name: libraries
     needs: [changes, suite]
@@ -241,7 +206,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ !cancelled() && (github.event.action != 'labeled' || github.event.label.name == 'full-suite') }}
-    needs: [changes, suite, go-test, lint, libraries, binary-size, ghostty-vt, learn-web, clienttests, docker-build, mixed-versions, nix-vendor-hash, spec, trp-python, trp-typescript]
+    needs: [changes, suite, go-test, lint, libraries, binary-size, ghostty-vt, learn-web, clienttests, docker-build, nix-vendor-hash, spec]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

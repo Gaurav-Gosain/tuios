@@ -1,74 +1,16 @@
-# Tests the TypeScript SDK of TRP in trp/sdk/typescript. The messages must
-# match trp/proto/tuios.proto, the code must pass the type checker, the codec
-# must pass the conformance suite (trp/cmd/trpconform), and the e2e tests
-# drive the SDK against the Go session layer and against tuios server
-# --listen with a real daemon.
+# Preserve the standalone SDK check. CI shares the build across all three checks.
 name: trp-typescript
 
-# ci.yml calls this workflow for a change to trp/ or to the TRP server of
-# tuios (scripts/ci-changes.sh).
 on:
   workflow_call:
-    inputs:
-      shared:
-        type: boolean
-        default: false
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# No concurrency group here: ci.yml holds the one for pull requests, and a
-# called workflow's github.workflow is the caller's name.
-
 jobs:
   trp-typescript:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup-go
-        with:
-          go-version-file: go.mod
-          cache-id: trp-typescript
-
-      # The Node of the runner image runs the .ts files directly. npm ci
-      # installs only the type checker, at the versions of package-lock.json.
-      - name: Install the type checker
-        working-directory: trp/sdk/typescript
-        run: |
-          node --version
-          npm ci --no-audit --no-fund
-
-      - name: The generated messages match the schema
-        working-directory: trp/sdk/typescript
-        run: npm run gen:check
-
-      - name: The type checker passes
-        working-directory: trp/sdk/typescript
-        run: npm run check
-
-      - name: The vectors and the key proofs pass in Node
-        working-directory: trp/sdk/typescript
-        run: npm test
-
-      - uses: ./.github/actions/ci-suite
-        with:
-          shared: ${{ inputs.shared }}
-
-      - name: Drive the SDK against the Go session layer and tuios
-        working-directory: e2e/tui
-        env:
-          TUIOS_E2E: "1"
-          TUIOS_E2E_FRAMES: ${{ runner.temp }}/frames
-        run: |
-          "$TUIOS_E2E_TEST" -test.count=1 -test.timeout=15m -test.v -test.run '^TestTRPTypeScriptSDK'
-
-      - name: Keep the transcripts
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: trp-typescript-transcripts
-          path: ${{ runner.temp }}/frames
-          if-no-files-found: ignore
+    uses: ./.github/workflows/mixed-versions.yml
+    with:
+      mixed: "false"
+      typescript: true
