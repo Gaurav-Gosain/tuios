@@ -1,27 +1,68 @@
 package theme
 
-import tint "github.com/lrstanley/bubbletint/v2"
+import (
+	"bytes"
+	"compress/gzip"
+	_ "embed"
+	"encoding/binary"
+	"io"
+
+	tint "github.com/lrstanley/bubbletint/v2"
+)
 
 const builtinTintSlots = 20
 
-type builtinCredit struct{ name, link string }
+//go:generate go run ./gen_tints.go
 
-type builtinTintInfo struct {
-	display, id string
-	dark        bool
-	credits     []builtinCredit
+//go:embed tints.bin.gz
+var builtinTintsArchive []byte
+
+func readZStr(b []byte) (string, []byte) {
+	i := bytes.IndexByte(b, 0)
+	if i < 0 {
+		return string(b), nil
+	}
+	return string(b[:i]), b[i+1:]
 }
 
 func builtinTints() (def *tint.Tint, all []*tint.Tint) {
-	all = make([]*tint.Tint, len(builtinTintTable))
-	for i, info := range builtinTintTable {
-		t := &tint.Tint{DisplayName: info.display, ID: info.id, Dark: info.dark}
-		if info.credits != nil {
-			t.CreditSources = make([]*tint.CreditSource, 0, len(info.credits))
+	zr, err := gzip.NewReader(bytes.NewReader(builtinTintsArchive))
+	if err != nil {
+		panic("theme: open tints archive: " + err.Error())
+	}
+	defer zr.Close()
+	raw, err := io.ReadAll(zr)
+	if err != nil {
+		panic("theme: read tints archive: " + err.Error())
+	}
+	defID, rest := readZStr(raw)
+	n := int(binary.BigEndian.Uint16(rest[:2]))
+	rest = rest[2:]
+	all = make([]*tint.Tint, n)
+	for i := range n {
+		flags := rest[0]
+		rest = rest[1:]
+		var display, id string
+		display, rest = readZStr(rest)
+		id, rest = readZStr(rest)
+		t := &tint.Tint{DisplayName: display, ID: id, Dark: flags&1 != 0}
+		nc := int(rest[0])
+		rest = rest[1:]
+		if flags&2 != 0 {
+			t.CreditSources = make([]*tint.CreditSource, nc)
 		}
-		for _, c := range info.credits {
-			t.CreditSources = append(t.CreditSources, &tint.CreditSource{Name: c.name, Link: c.link})
+		for k := range nc {
+			var name, link string
+			name, rest = readZStr(rest)
+			link, rest = readZStr(rest)
+			t.CreditSources[k] = &tint.CreditSource{Name: name, Link: link}
 		}
+		all[i] = t
+		if t.ID == defID {
+			def = t
+		}
+	}
+	for i, t := range all {
 		slots := [builtinTintSlots]**tint.Color{
 			&t.Fg, &t.Bg, &t.SelectionBg, &t.Cursor,
 			&t.BrightBlack, &t.BrightBlue, &t.BrightCyan, &t.BrightGreen,
@@ -29,17 +70,13 @@ func builtinTints() (def *tint.Tint, all []*tint.Tint) {
 			&t.Black, &t.Blue, &t.Cyan, &t.Green,
 			&t.Purple, &t.Red, &t.White, &t.Yellow,
 		}
-		data := builtinTintColors[i*builtinTintSlots*4:]
+		data := rest[i*builtinTintSlots*4:]
 		for j, slot := range slots {
 			c := data[j*4 : j*4+4]
 			if c[0] == 0 {
 				continue
 			}
 			*slot = &tint.Color{R: c[1], G: c[2], B: c[3], A: 255}
-		}
-		all[i] = t
-		if t.ID == builtinDefaultTint {
-			def = t
 		}
 	}
 	return def, all
