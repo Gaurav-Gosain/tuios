@@ -46,3 +46,29 @@ func errStrings(errs []error) []string {
 	}
 	return out
 }
+
+// TestAHostInTheTableIsStillTheHostInTheConfig: the table fills in the
+// transport, so an entry with none is the same host when the config is read
+// again.
+//
+// Negative control: with SameHost comparing the transports as written, the
+// host with no transport reads as changed.
+func TestAHostInTheTableIsStillTheHostInTheConfig(t *testing.T) {
+	plain := Host{Name: "build", Addr: " me@build "}
+	table, problems := NewTable([]Host{plain})
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	kept, err := table.Lookup("build")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !SameHost(kept, plain) {
+		t.Errorf("%+v reads as changed from %+v", plain, kept)
+	}
+	moved := plain
+	moved.Transport = TransportTRP
+	if SameHost(kept, moved) {
+		t.Error("a host that moved to trp reads as the same")
+	}
+}

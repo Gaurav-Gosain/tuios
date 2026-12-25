@@ -397,11 +397,19 @@ func (m *Manager) SetTable(t *Table) TableChange {
 	return change
 }
 
-// SameHost reports whether two host entries would dial the same way, names
-// and addresses compared as the table keeps them.
+// SameHost reports whether two host entries would dial the same way, names,
+// addresses and transports compared as the table keeps them.
 func SameHost(a, b Host) bool {
 	a.Addr, b.Addr = strings.TrimSpace(a.Addr), strings.TrimSpace(b.Addr)
+	a.Transport, b.Transport = keptTransport(a.Transport), keptTransport(b.Transport)
 	return sameHost(a, b)
+}
+
+func keptTransport(t string) string {
+	if t = strings.ToLower(strings.TrimSpace(t)); t == "" {
+		return TransportSSH
+	}
+	return t
 }
 
 func sameHost(a, b Host) bool {
