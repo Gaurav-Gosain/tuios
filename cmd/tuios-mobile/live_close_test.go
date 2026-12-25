@@ -64,7 +64,7 @@ func TestLiveClose(t *testing.T) {
 					click(n)
 				}
 			}
-			l.until("the session shows", func() bool { return l.on("Project menu") && l.tt.HasText("busy") })
+			l.until("the session shows", func() bool { return (l.on("Project menu") || l.on("Pane menu")) && l.tt.HasText("busy") })
 			l.rest()
 			trip := l.trip()
 

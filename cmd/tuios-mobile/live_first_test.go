@@ -136,6 +136,7 @@ func (f *firstUse) pair() (link string, asks <-chan string, answer func(string))
 
 func (f *firstUse) types(name, text string) {
 	f.t.Helper()
+	f.rest()
 	f.until("the field "+name, func() bool {
 		at, ok := f.tt.AccessByRole(ui.RoleTextField, name)
 		if ok {
@@ -145,7 +146,7 @@ func (f *firstUse) types(name, text string) {
 	})
 	f.tt.Key(ui.Cmd, ui.KeyA)
 	f.tt.Type(text)
-	f.draw()
+	f.rest()
 }
 
 func (f *firstUse) says(text string) {
