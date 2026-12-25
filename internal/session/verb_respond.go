@@ -167,16 +167,28 @@ func promptID(w WindowState, hid string, p harness.Prompt) string {
 }
 
 func printableLine(s string) string {
+	return promptLine(s, nil)
+}
+
+// Count printable runes only. A full row is intact until the next visible
+// rune arrives. Reserve the last column for the ellipsis on a cut row.
+func promptLine(s string, partial *bool) string {
 	var b strings.Builder
-	n := 0
+	n, last := 0, 0
 	for _, r := range s {
 		if r < 0x20 || (r >= 0x7f && r < 0xa0) || invisible.Rune(r) {
 			continue
 		}
-		b.WriteRune(r)
-		if n++; n >= maxPromptLineRunes {
+		if n == maxPromptLineRunes {
+			if partial != nil {
+				*partial = true
+				return b.String()[:last] + "…"
+			}
 			break
 		}
+		last = b.Len()
+		b.WriteRune(r)
+		n++
 	}
 	return strings.TrimRight(b.String(), " ")
 }
@@ -252,6 +264,9 @@ type PromptPeek struct {
 }
 
 // Offers reports whether the peek lists action among the answers.
+// Share the action search across prompt buttons and their key handlers.
+//
+//go:noinline
 func (p *PromptPeek) Offers(action string) bool {
 	return slices.Contains(p.Actions, action)
 }
@@ -279,21 +294,22 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 	actions := []string{}
 	source, kind, message := "", "", ""
 	rule := -1
+	partial := look.found && !look.prompt.Whole
 	if look.found {
 		pr := look.prompt
 		for _, l := range pr.Detail {
-			detail = append(detail, printableLine(l))
+			detail = append(detail, promptLine(l, &partial))
 		}
 		for _, l := range pr.Lines {
-			lines = append(lines, printableLine(l))
+			lines = append(lines, promptLine(l, &partial))
 		}
 		for _, o := range pr.Options {
-			options = append(options, harness.Option{N: o.N, Label: printableLine(o.Label)})
+			options = append(options, harness.Option{N: o.N, Label: promptLine(o.Label, &partial)})
 		}
 		if a := pr.Actions(); a != nil {
 			actions = a
 		}
-		source, kind, message, rule = pr.Source, pr.Kind, printableLine(pr.Message), pr.Rule
+		source, kind, message, rule = pr.Source, pr.Kind, promptLine(pr.Message, &partial), pr.Rule
 	}
 	if kind == "" {
 		kind = w.AgentKind
@@ -310,7 +326,7 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 		"blocked":    w.AgentState == AgentStateNeedsInput,
 		"found":      look.found,
 		"answerable": len(actions) > 0,
-		"partial":    look.found && !look.prompt.Whole,
+		"partial":    partial,
 		"reason":     look.reason,
 		"source":     source,
 		"rule":       rule,

@@ -361,3 +361,20 @@ func TestRespondAcrossDialogs(t *testing.T) {
 		})
 	}
 }
+
+func TestPromptLineCutIsPartial(t *testing.T) {
+	for _, n := range []int{399, 400, 401} {
+		line := strings.Repeat("界", n)
+		var look promptLook
+		look.found, look.prompt.Whole = true, true
+		look.prompt.Lines = []string{line}
+		out := peekResult(&Session{}, look, time.Now())
+		got := out["lines"].([]string)[0]
+		if n <= 400 && (got != line || out["partial"] != false) {
+			t.Errorf("changed an intact row of %d runes", n)
+		}
+		if n > 400 && (!strings.HasSuffix(got, "…") || out["partial"] != true) {
+			t.Errorf("cut row lacks ellipsis or partial flag: %q, %v", got[len(got)-6:], out["partial"])
+		}
+	}
+}

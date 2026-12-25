@@ -4,7 +4,25 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/glint"
 )
+
+// HasHeredoc reports whether the shell scanner found a heredoc opener in
+// the one-line summary. Quoted text, shifts and here-strings are ordinary
+// arguments or operators, even when the display has no syntax colors.
+func HasHeredoc(summary string) bool {
+	if strings.IndexByte(summary, '<') < 0 {
+		return false
+	}
+	var buf [32]glint.Token
+	_, toks := glint.ByName("bash").Line(glint.State{}, summary, buf[:0])
+	for _, tok := range toks {
+		if tok.Class() == glint.StringHeredoc {
+			return true
+		}
+	}
+	return false
+}
 
 // CommandSpans covers the exact bytes on screen, including plain text and
 // line separators. The thread shows newlines as control pictures.

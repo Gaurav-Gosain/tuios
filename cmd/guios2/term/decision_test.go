@@ -133,3 +133,20 @@ func TestDecisionBarLeavesHeredocInPane(t *testing.T) {
 		t.Fatalf("the bar shows %q %q", q, target)
 	}
 }
+
+func TestPromptDecisionTarget(t *testing.T) {
+	it := held()
+	it.RequestID = ""
+	for _, cmd := range []string{"echo $((1 << 3))", "cat <<< text", "echo '<<EOF'"} {
+		it.Summary = "approve Bash: " + cmd
+		if _, target, shell := inbox.Ask(it, nil); target != cmd || !shell {
+			t.Errorf("lost %q before the pane arrived", cmd)
+		}
+	}
+	it.Summary = "approve Bash: cat <<EOF hello EOF"
+	for _, lines := range [][]string{{"Bash command", "  cat <<EOF", "    hello", "EOF", "Do you want to proceed?"}, {"cat <<EOF", "    hello", "EOF"}} {
+		if _, target, shell := inbox.Ask(it, &inbox.Prompt{Lines: lines}); target != "cat <<EOF" || !shell {
+			t.Errorf("got %q for %q", target, lines)
+		}
+	}
+}

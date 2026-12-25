@@ -15,6 +15,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -2591,6 +2592,19 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 	return x
 }
 
+// cardPreview limits the rows made for this frame, leaving the source
+// prompt intact for the full view.
+func cardPreview(rows []string, room int, indent string) []string {
+	if len(rows) <= room {
+		return rows
+	}
+	if room == 0 {
+		return nil
+	}
+	rows[room-1] = indent + chromekit.Ellipsis()
+	return rows[:room]
+}
+
 func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int, now time.Time, fold bool) int {
 	st := &m.Inbox
 	pal := l.pal
@@ -2626,7 +2640,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		detail = m.ckApprovalDetail(it, where, inner, now)
 		// The hook flattens commands it cannot hold. Use the pane's
 		// lines instead of guessing which spaces used to be newlines.
-		asked = !held && transcriptview.ShellTool(tool) && (strings.Contains(text, "<<") || pk != nil && len(pk.Lines) > 1)
+		asked = !held && transcriptview.ShellTool(tool) && (diffview.HasHeredoc(text) || pk != nil && len(pk.Lines) > 1)
 		if asked {
 			if pk != nil && pk.Found && !pk.Partial && len(pk.Lines) > 0 {
 				text = strings.Join(pk.Lines, "\n")
@@ -2681,7 +2695,8 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		return btn{key, prefix + session.AgentName(name, min(room, 24)) + suffix, action}
 	}
 	qopts := m.inboxQuestionOptions(it)
-	if directMenu(pk) {
+	menu := directMenu(pk)
+	if menu {
 		inset, detail, plain, cut = nil, nil, false, false
 		for _, line := range pk.Detail {
 			for _, s := range cellstr.Wrap(peekBodyLine(line), inner, cellstr.WrapOptions{Hard: true}) {
@@ -2696,11 +2711,13 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	if st.approvals.answer.reason == nil {
 		one = m.inboxHandsLead(it)
 	}
-	if lines := inboxPromptLines(pk, inner); !asked && one != "" && !directMenu(pk) && len(lines) > 0 {
-		if !plain {
-			detail = nil
+	if !asked && one != "" && !menu {
+		if lines := inboxPromptLines(pk, inner); len(lines) > 0 {
+			if !plain {
+				detail = nil
+			}
+			inset, plain, cut, asked = lines, false, false, true
 		}
-		inset, plain, cut, asked = lines, false, false, true
 	}
 	switch {
 	case st.approvals.answer.reason != nil:
@@ -2762,7 +2779,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxDenyReason, "R"), labels[3], "R"})
 		}
 	}
-	if directMenu(pk) && st.approvals.answer.reason == nil {
+	if menu && st.approvals.answer.reason == nil {
 		add := func(action, binding, key, label string) {
 			if pk.Offers(action) {
 				btns = append(btns, btn{m.inboxKeyOr(binding, key), label, key})
@@ -2811,32 +2828,31 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			used += width + 2
 		}
 	}
-	if planDetail != nil && !directMenu(pk) && !asked {
+	if planDetail != nil && !menu && !asked {
 		st.ck.cardRoom = max(y1-y0-base-buttonHeight, 0)
 		detail = planDetail(inner + 2)
 	}
-	size := func() int {
-		h := base + len(detail)
-		if len(inset) > 0 {
-			h += len(inset)
-		}
-		if len(btns) > 0 {
-			h += buttonHeight
-		}
-		return h
+	// A menu's choices and the handoff act on the live prompt. Reserve
+	// their rows first. A held approval still requires the whole card.
+	if len(btns) == 0 {
+		buttonHeight = 0
 	}
-	h := size()
-	if over := h - (y1 - y0); over > 0 && len(detail) > 0 {
-		if len(btns) > 0 && over > len(detail)-1 {
-			btns, h, over = nil, h-buttonHeight, over-buttonHeight
+	room := max(y1-y0-base-buttonHeight, 0)
+	if !held && (len(qopts) > 0 || one != "" || asked) {
+		detail = cardPreview(detail, room, "  ")
+		inset = cardPreview(inset, room-len(detail), "")
+		cut = false
+	} else if over := len(inset) + len(detail) - room; over > 0 && len(detail) > 0 {
+		if over >= len(detail) {
+			btns, over, buttonHeight = nil, over-buttonHeight, 0
 		}
 		keep := max(len(detail)-max(over, 0), 1)
 		cut = cut || keep < len(detail)
-		h -= len(detail) - keep
 		detail = detail[len(detail)-keep:]
 	}
+	h := base + len(detail) + len(inset) + buttonHeight
 	cut = cut || h > y1-y0
-	answerable := held || directMenu(pk)
+	answerable := held || menu
 	if cut && (answerable || asked) {
 		inset, btns = nil, nil
 		key := m.inboxKeyOr(config.ActionInboxGo, "enter")
@@ -2851,7 +2867,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		for i := range detail {
 			detail[i] = "  " + detail[i]
 		}
-		h = size()
+		h = base + len(detail)
 	}
 	if h < y1-y0 && (base == 3 || len(btns) > 0) {
 		h++

@@ -74,7 +74,7 @@ func scanShell(l *langDef, st State, s string, toks []Token) (State, []Token) {
 		}
 		return State{}, append(toks, tok(len(s), c))
 	}
-	x.code(i, 0)
+	x.code(i, 0, false)
 	x.emit(len(s), Text)
 	if x.mode == shCode {
 		if x.hd != (State{}) {
@@ -92,7 +92,7 @@ var shellMeta = [256]bool{
 	'$': true, '`': true, '"': true, '\'': true, '\\': true, '{': true, '}': true,
 }
 
-func (x *shx) code(i int, stop byte) int {
+func (x *shx) code(i int, stop byte, arithmetic bool) int {
 	s := x.s
 	depth := 0
 	for i < len(s) {
@@ -133,20 +133,16 @@ func (x *shx) code(i int, stop byte) int {
 			e := escEnd(s, i)
 			x.emitHot(e, StringEscape)
 			i = e
-		case b == '<' && hasAt(s, i, "<<") && !hasAt(s, i, "<<<") && !x.sp.fish:
+		case b == '<' && !arithmetic && hasAt(s, i, "<<") && !hasAt(s, i, "<<<") && !x.sp.fish:
 			if j := x.heredocOpen(i); j > i {
 				i = j
 				continue
 			}
 			x.emitHot(i+2, Operator)
 			i += 2
-		case b == '(' && x.sp.fish:
-			x.emitHot(i+1, Punctuation)
-			x.cmd = true
-			i++
-			if stop != 0 {
-				depth++
-			}
+		case b == '(' && x.cmd && !arithmetic && x.sp == &bashSpec && hasAt(s, i, "(("):
+			x.emitHot(i+2, Punctuation)
+			i = x.sub(i+2, false, true)
 		case b == ')' || b == '}':
 			if stop != 0 && depth == 0 && b == stop {
 				return i
@@ -320,10 +316,10 @@ func (x *shx) dollar(i int, inStr bool) int {
 	case b == '(':
 		if hasAt(s, j, "((") {
 			x.emit(j+2, Punctuation)
-			return x.sub(j+2, inStr)
+			return x.sub(j+2, inStr, true)
 		}
 		x.emit(j+1, Punctuation)
-		return x.sub(j+1, inStr)
+		return x.sub(j+1, inStr, false)
 	case b == '\'' && !inStr:
 		x.emit(j+1, StringSingle)
 		return x.ansi(j + 1)
@@ -395,7 +391,7 @@ func (x *shx) braceVar(i int) int {
 	return k
 }
 
-func (x *shx) sub(i int, inStr bool) int {
+func (x *shx) sub(i int, inStr, arithmetic bool) int {
 	if x.depth >= 8 {
 		return i
 	}
@@ -403,7 +399,7 @@ func (x *shx) sub(i int, inStr bool) int {
 	cmd, role, mode, start := x.cmd, x.role, x.mode, x.start
 	x.start = i
 	x.cmd, x.mode = true, shCode
-	j := x.code(i, ')')
+	j := x.code(i, ')', arithmetic)
 	if x.mode != shCode && inStr {
 		x.mode = mode
 	}

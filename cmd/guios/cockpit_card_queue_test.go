@@ -118,3 +118,16 @@ func TestCommandRunsPreserveText(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestPromptShiftConfirmation(t *testing.T) {
+	for _, cmd := range []string{"echo $((1 << 3))", "cat <<< text", "echo '<<EOF'"} {
+		a := &App{}
+		it := daemonclient.AttentionItem{Kind: daemonclient.AttentionApproval, Summary: "approve Bash: " + cmd}
+		a.ck.rows = []ckRow{{key: "approval", item: &it, agent: -1}}
+		a.ck.sel = "approval"
+		a.ckAskFor(askOnce)
+		if q := a.ck.question; q == nil || q.target != cmd {
+			t.Errorf("confirmation for %q: %+v", cmd, q)
+		}
+	}
+}

@@ -122,3 +122,17 @@ func TestShellBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestShellShiftIsNotHeredoc(t *testing.T) {
+	for _, s := range []string{"echo $((1 << 3))", "((bits << n))", "echo $(( (n+1) << 3 ))", "cat <<< word", "echo '<<EOF'"} {
+		st, toks := langBash.Line(State{}, s, nil)
+		if st != (State{}) {
+			t.Errorf("%q left a pending shell state", s)
+		}
+		for _, tk := range toks {
+			if tk.Class() == StringHeredoc {
+				t.Errorf("%q starts a heredoc", s)
+			}
+		}
+	}
+}

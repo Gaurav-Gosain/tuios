@@ -7,6 +7,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 
@@ -49,7 +50,7 @@ func (a *App) ckAskFor(what askWhat) {
 			command = t
 			// The approval card shows the actual pane lines. The one-line
 			// confirmation cannot represent an unheld heredoc faithfully.
-			if q.shell && !ckHeld(*r.item) && strings.Contains(t, "<<") {
+			if q.shell && !ckHeld(*r.item) && diffview.HasHeredoc(t) {
 				command, q.shell = tool, false
 			}
 		}

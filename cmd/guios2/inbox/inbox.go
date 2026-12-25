@@ -17,6 +17,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -412,9 +413,16 @@ func Key(it daemonclient.AttentionItem) string {
 func Ask(it daemonclient.AttentionItem, pk *Prompt) (question, target string, shell bool) {
 	if tool, t, ok := toolAsk(it.Summary); ok && !strings.EqualFold(tool, it.Kind) {
 		shell := transcriptview.ShellTool(tool)
-		if shell && !Held(it) && strings.Contains(t, "<<") {
-			// The pane above the bar has the original lines. The summary
-			// collapses newlines and indentation into single spaces.
+		if shell && !Held(it) && diffview.HasHeredoc(t) {
+			// The bar has one row. Show the opener from the pane and
+			// leave the body on its original lines in the terminal.
+			if pk != nil {
+				for _, line := range pk.Lines {
+					if diffview.HasHeredoc(line) {
+						return locales.CockpitAllowTool(tool) + "?", strings.TrimSpace(line), true
+					}
+				}
+			}
 			return locales.CockpitAllowTool(tool) + "?", "", false
 		}
 		return locales.CockpitAllowTool(tool) + "?", t, shell

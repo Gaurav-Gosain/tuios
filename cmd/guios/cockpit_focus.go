@@ -364,12 +364,12 @@ func ckShownKey(it daemonclient.AttentionItem) string {
 }
 
 type ckPeek struct {
-	window, promptID string
-	lines            []string
-	actions          []string
-	risk             []string
-	loading          bool
-	at               time.Time
+	window, promptID, item string
+	lines                  []string
+	actions                []string
+	risk                   []string
+	loading, partial       bool
+	at                     time.Time
 }
 
 func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daemonclient.AttentionItem, compact bool) {
@@ -448,6 +448,8 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 		if ckIsEdit(it) {
 			a.ckEditBlock(c, pal, it)
 		} else if a.ckEndedEdit(c, pal, it) {
+		} else if !held && pk != nil && pk.partial && shell {
+			ui.Text(c, locales.CockpitAnswerInPane()).FontSize(fsBody).TextColor(pal.text)
 		} else if !held && pk != nil && len(pk.lines) > 0 && (!question || len(pk.actions) > 0) {
 			ui.ScrollHorizontal(c).Radius(rControl).Background(ckCodeBg(pal)).Padding(12, 16).Children(func() {
 				text := strings.Join(pk.lines, "\n")
@@ -459,7 +461,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 				}
 				prompt.Font(mono).FontSize(fsCode).TextColor(pal.text).NoWrap()
 			})
-		} else if !held && shell && strings.Contains(target, "<<") {
+		} else if !held && shell && diffview.HasHeredoc(target) {
 			ui.Text(c, locales.CockpitAnswerInPane()).FontSize(fsBody).TextColor(pal.text)
 		} else if target != "" && question {
 			ui.Text(c, target).FontSize(fsProse).LineHeight(22.0 / fsProse).TextColor(pal.text).MaxLines(6).Selectable()
@@ -651,14 +653,16 @@ func (a *App) ckDecisionKey(d string) string {
 func (a *App) ckFetchPeek(ag client.Agent, it daemonclient.AttentionItem) {
 	ck := &a.ck
 	cl := a.cockpitClient()
-	if cl == nil || ck.peek != nil && ck.peek.window == ag.Window && (ck.peek.loading || ck.peek.at.After(time.Unix(0, it.Since))) {
+	key := ckShownKey(it)
+	if cl == nil || ck.peek != nil && ck.peek.window == ag.Window && ck.peek.item == key && (ck.peek.loading || ck.peek.at.After(time.Unix(0, it.Since))) {
 		return
 	}
-	pk := &ckPeek{window: ag.Window, loading: true, at: time.Now()}
+	pk := &ckPeek{window: ag.Window, item: key, loading: true, at: time.Now()}
 	ck.peek = pk
 	go func() {
 		var out struct {
 			PromptID string   `json:"prompt_id"`
+			Partial  bool     `json:"partial"`
 			Lines    []string `json:"lines"`
 			Options  []any    `json:"options"`
 			Actions  []any    `json:"actions"`
@@ -670,7 +674,7 @@ func (a *App) ckFetchPeek(ag client.Agent, it daemonclient.AttentionItem) {
 			if err != nil {
 				return
 			}
-			pk.promptID, pk.lines, pk.risk = out.PromptID, out.Lines, out.Risk
+			pk.promptID, pk.lines, pk.risk, pk.partial = out.PromptID, out.Lines, out.Risk, out.Partial
 			for _, x := range out.Actions {
 				switch v := x.(type) {
 				case string:

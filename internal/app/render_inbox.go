@@ -46,6 +46,9 @@ func (m *OS) inboxKey(action string) string {
 	return ""
 }
 
+// Keep one copy of the fallback logic for all the Inbox buttons.
+//
+//go:noinline
 func (m *OS) inboxKeyOr(action, fallback string) string {
 	if k := m.inboxKey(action); k != "" {
 		return k
