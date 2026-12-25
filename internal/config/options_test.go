@@ -7,6 +7,19 @@ import (
 	"testing"
 )
 
+func TestOptionSpecsDecodedLazily(t *testing.T) {
+	if optionSpecsDecoded.Load() {
+		t.Skip("option specs already decoded by an earlier test")
+	}
+	if len(OptionFlags()) == 0 {
+		t.Fatal("OptionFlags returned empty")
+	}
+	_ = EnvSets()
+	if optionSpecsDecoded.Load() {
+		t.Fatal("OptionFlags or EnvSets decoded options_specs.json.gz")
+	}
+}
+
 var optionWalkSkips = map[string]string{
 	"workspaces.base_index":            "file configuration resolved together with default keybindings at load time",
 	"keybindings":                      "maps of action to keys, not scalar paths",
@@ -90,8 +103,30 @@ func TestOptionRegistryCoversEveryScalarField(t *testing.T) {
 	if len(slices.Compact(slices.Clone(paths))) != len(paths) {
 		t.Error("OptionPaths has a duplicate")
 	}
-	if len(paths) != len(optionSpecs) {
-		t.Errorf("OptionPaths has %d paths for %d specs", len(paths), len(optionSpecs))
+	if len(paths) != len(optionSpecsLoaded()) {
+		t.Errorf("OptionPaths has %d paths for %d specs", len(paths), len(optionSpecsLoaded()))
+	}
+	var wantFlags []Option
+	var wantEnvs []struct{ path, env string }
+	for _, opt := range optionSpecsLoaded() {
+		if opt.Flag != "" {
+			wantFlags = append(wantFlags, Option{Path: opt.Path, Type: opt.Type, Flag: opt.Flag})
+		}
+		if opt.Env != "" {
+			wantEnvs = append(wantEnvs, struct{ path, env string }{opt.Path, opt.Env})
+		}
+	}
+	gotFlags := OptionFlags()
+	if len(gotFlags) != len(wantFlags) {
+		t.Errorf("OptionFlags returned %d entries, want %d", len(gotFlags), len(wantFlags))
+	}
+	if len(optionEnvList) != len(wantEnvs) {
+		t.Errorf("optionEnvList has %d entries, want %d", len(optionEnvList), len(wantEnvs))
+	}
+	for i := range min(len(optionEnvList), len(wantEnvs)) {
+		if optionEnvList[i] != wantEnvs[i] {
+			t.Errorf("optionEnvList[%d] = %v, want %v", i, optionEnvList[i], wantEnvs[i])
+		}
 	}
 }
 

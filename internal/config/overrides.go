@@ -65,12 +65,9 @@ func (ov Overrides) Config(cfg *UserConfig) *UserConfig {
 // Env whose variable is set and not empty, in registry order.
 func EnvSets() []OptionSet {
 	var sets []OptionSet
-	for _, opt := range optionSpecs {
-		if opt.Env == "" {
-			continue
-		}
-		if v := os.Getenv(opt.Env); v != "" {
-			sets = append(sets, OptionSet{Path: opt.Path, Value: v})
+	for _, entry := range optionEnvList {
+		if v := os.Getenv(entry.env); v != "" {
+			sets = append(sets, OptionSet{Path: entry.path, Value: v})
 		}
 	}
 	return sets

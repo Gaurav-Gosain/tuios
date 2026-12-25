@@ -1,0 +1,3748 @@
+[
+  {
+    "path": "appearance.border_style",
+    "type": "string",
+    "section": "appearance",
+    "description": "Border style drawn around every pane",
+    "accepted": [
+      "rounded",
+      "normal",
+      "thick",
+      "double",
+      "block",
+      "outer-half-block",
+      "inner-half-block",
+      "ascii",
+      "hidden",
+      "glyphs"
+    ],
+    "default": "",
+    "flag": "border-style"
+  },
+  {
+    "path": "appearance.frame_panels",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Frame the larger overlay panels, such as the command palette, in the border style",
+    "default": ""
+  },
+  {
+    "path": "appearance.pane_overlays",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Draw dialogs and panels like pane windows: framed in the focused pane's border colour, on the pane's background",
+    "default": ""
+  },
+  {
+    "path": "appearance.overlay_border_color",
+    "type": "string",
+    "section": "appearance",
+    "description": "Colour of every overlay's frame: #89b4fa, a slot name such as bright_cyan, or a role such as accent. Empty keeps the overlay's own, or the focused pane's border under pane_overlays",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.zen_mode",
+    "type": "string",
+    "section": "appearance",
+    "description": "When window borders are hidden: never, always, or while the mouse is idle",
+    "accepted": [
+      "disabled",
+      "always",
+      "mouse"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.links",
+    "type": "string",
+    "section": "appearance",
+    "description": "Links the pointer picks up: off, only marked links (OSC 8), or plain URLs too",
+    "accepted": [
+      "off",
+      "marked",
+      "all"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.link_click",
+    "type": "string",
+    "section": "appearance",
+    "description": "The click that opens a link: ctrl or shift, ctrl only, shift only, or none. Ctrl+click also works on macOS in Ghostty, kitty, WezTerm and Terminal.app. Cmd+click does not open a link there",
+    "accepted": [
+      "both",
+      "ctrl",
+      "shift",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.link_hover",
+    "type": "string",
+    "section": "appearance",
+    "description": "The hover highlight: safe skips a pane whose guest tracks the mouse, always draws it everywhere",
+    "accepted": [
+      "safe",
+      "always"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.link_label",
+    "type": "string",
+    "section": "appearance",
+    "description": "The label under a hovered link that shows the address and the click. Off hides the label. The underline and the click still work",
+    "accepted": [
+      "on",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.drop_preview",
+    "type": "string",
+    "section": "appearance",
+    "description": "What a BSP drag shows where the pane would land: a frame with a tint inside, the frame only, or nothing",
+    "accepted": [
+      "fill",
+      "outline",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.drop_preview_delay",
+    "type": "string",
+    "section": "appearance",
+    "description": "How long the pointer rests on a drop zone before it shows: a duration such as 120ms, or 0 for at once. A zone you leave before the delay is never drawn",
+    "default": ""
+  },
+  {
+    "path": "appearance.link_opener",
+    "type": "string",
+    "section": "appearance",
+    "description": "The command that opens a web link. tuios puts the URL where %s is, or at the end. If this is empty, tuios uses $BROWSER, then the system opener.",
+    "default": ""
+  },
+  {
+    "path": "appearance.link_forward",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Open a localhost link from a pane on another machine through a forward to that machine. tuios forwards only loopback addresses and listens only on the loopback of this machine. Off opens the link on this machine",
+    "default": "true"
+  },
+  {
+    "path": "appearance.link_forward_ask",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Ask before tuios starts a forward for a localhost link. The message names the machine and the port. Click it to start the forward",
+    "default": ""
+  },
+  {
+    "path": "appearance.port_detect",
+    "type": "string",
+    "section": "appearance",
+    "description": "What tuios does when a program in a pane starts to listen on a port. Offer shows a message with Forward, Open in browser and Ignore. Forward forwards a port of another machine at once. Off does nothing",
+    "accepted": [
+      "off",
+      "offer",
+      "forward"
+    ],
+    "default": "offer"
+  },
+  {
+    "path": "appearance.hide_window_buttons",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Hide the minimize, maximize and close buttons",
+    "default": "",
+    "flag": "hide-window-buttons"
+  },
+  {
+    "path": "appearance.window_button_style",
+    "type": "string",
+    "section": "appearance",
+    "description": "Window controls as a filled pill or as macOS traffic lights",
+    "accepted": [
+      "pill",
+      "dots"
+    ],
+    "default": "",
+    "flag": "window-button-style"
+  },
+  {
+    "path": "appearance.window_button_position",
+    "type": "string",
+    "section": "appearance",
+    "description": "Which end of the title bar the window controls sit on",
+    "accepted": [
+      "right",
+      "left"
+    ],
+    "default": "",
+    "flag": "window-button-position"
+  },
+  {
+    "path": "appearance.hide_scrollbar",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Hide the scrollbar thumb on the pane border",
+    "default": "",
+    "flag": "hide-scrollbar"
+  },
+  {
+    "path": "appearance.time_marks",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Show when each command ran and each agent turn started and finished, at the right edge of each pane",
+    "default": ""
+  },
+  {
+    "path": "appearance.scrollback_lines",
+    "type": "int",
+    "section": "appearance",
+    "description": "Lines each pane keeps in its scrollback. A pane takes the value when it is made. The daemon reads it when it starts",
+    "default": "",
+    "min": 100,
+    "max": 1000000,
+    "flag": "scrollback-lines"
+  },
+  {
+    "path": "appearance.scrollback_keep_on_clear",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Keep the scrollback when a program sends ED 3, as clear does. Set false to let clear drop the scrollback. The daemon reads it when it starts",
+    "default": "true"
+  },
+  {
+    "path": "appearance.scroll_lines",
+    "type": "int",
+    "section": "appearance",
+    "description": "Lines scrolled per mouse wheel notch",
+    "default": "",
+    "min": 1,
+    "max": 50
+  },
+  {
+    "path": "appearance.copy_on_select",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Copy a mouse selection to the clipboard on release",
+    "default": "true"
+  },
+  {
+    "path": "appearance.nvim_navigation",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Let the Neovim navigator plugin hand terminal focus keys back to TUIOS",
+    "default": ""
+  },
+  {
+    "path": "appearance.focus_wrap",
+    "type": "bool",
+    "section": "appearance",
+    "description": "A focus key at the edge of a tiled layout moves to the pane on the far side",
+    "default": ""
+  },
+  {
+    "path": "appearance.focus_follows_mouse",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Focus the pane under the cursor as the mouse moves",
+    "default": "false"
+  },
+  {
+    "path": "appearance.focus_follows_mouse_pause",
+    "type": "string",
+    "section": "appearance",
+    "description": "Hold this key to keep the focus on the current pane as the mouse moves: off, ctrl, alt",
+    "accepted": [
+      "off",
+      "ctrl",
+      "alt"
+    ],
+    "default": "",
+    "fallback": "off"
+  },
+  {
+    "path": "appearance.paste_preview",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Show a pasted image in a card at the cursor for a few seconds",
+    "default": "true"
+  },
+  {
+    "path": "appearance.alt_drag",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Alt plus left-drag moves a pane",
+    "default": "true"
+  },
+  {
+    "path": "appearance.right_click_opens_menu",
+    "type": "bool",
+    "section": "appearance",
+    "description": "A plain right-click on a pane in terminal mode opens the pane menu, for pasting without selecting first",
+    "default": "false"
+  },
+  {
+    "path": "appearance.kitty_placeholders",
+    "type": "string",
+    "section": "appearance",
+    "description": "Draw images an app positions with kitty Unicode placeholders: auto, on, off",
+    "accepted": [
+      "auto",
+      "on",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.image_symbols",
+    "type": "string",
+    "section": "appearance",
+    "description": "Draw pane images as block glyphs when the terminal has no graphics: auto, octant, sextant, quadrant, half, off",
+    "accepted": [
+      "auto",
+      "octant",
+      "sextant",
+      "quadrant",
+      "half",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.new_window_inherit_cwd",
+    "type": "bool",
+    "section": "appearance",
+    "description": "A new window starts in the focused pane's working directory",
+    "default": "true"
+  },
+  {
+    "path": "appearance.new_window_follow_ssh",
+    "type": "bool",
+    "section": "appearance",
+    "description": "A split or new window of a pane that runs ssh runs the same ssh",
+    "default": "false"
+  },
+  {
+    "path": "appearance.click_to_type",
+    "type": "string",
+    "section": "appearance",
+    "description": "What a click on a pane's content does in window-management mode",
+    "accepted": [
+      "single",
+      "double",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.auto_enter_terminal_on_focus",
+    "type": "string",
+    "section": "appearance",
+    "description": "Type in a pane when a focus key moves to it: off, targeted (select and arrows), or all (with Tab)",
+    "accepted": [
+      "off",
+      "targeted",
+      "all"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.word_characters",
+    "type": "string",
+    "section": "appearance",
+    "description": "Punctuation that counts as part of a word for double-click selection",
+    "default": "@-./_~?\u0026=%+#"
+  },
+  {
+    "path": "appearance.preferred_shell",
+    "type": "string",
+    "section": "appearance",
+    "description": "Shell that new panes run. Empty picks one for your platform.",
+    "default": ""
+  },
+  {
+    "path": "appearance.motion",
+    "type": "string",
+    "section": "appearance",
+    "description": "How much moves: none, basic (window slides, workspace slides and the copy sweep), or full (also overlay fades and the working-agent shimmer)",
+    "accepted": [
+      "none",
+      "basic",
+      "full"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.calm",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Calm mode: nothing moves or blinks, and only messages that need you show in the dock",
+    "default": "false"
+  },
+  {
+    "path": "appearance.screen_reader",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Show the cursor on the selected row of a panel and on the focused pane's title, so a screen reader can read it",
+    "default": "false"
+  },
+  {
+    "path": "appearance.modal_dim",
+    "type": "int",
+    "section": "appearance",
+    "description": "How much the screen behind a modal panel is darkened, as a percent. 0 is off.",
+    "default": "",
+    "max": 90,
+    "percent": true
+  },
+  {
+    "path": "appearance.popup_dim",
+    "type": "int",
+    "section": "appearance",
+    "description": "How much to darken the screen behind a focused plain popup, as a percent. 0 is off. popup --dim overrides it.",
+    "default": "",
+    "max": 90,
+    "percent": true
+  },
+  {
+    "path": "appearance.animations_enabled",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Animate UI transitions instead of applying them instantly",
+    "default": "true",
+    "deprecated": "folded into appearance.motion on load (false is none); set appearance.motion"
+  },
+  {
+    "path": "appearance.confirm_close",
+    "type": "string",
+    "section": "appearance",
+    "description": "When tuios asks before you close a pane with a key, its menu or its close control: never, busy (the pane runs more than its shell) or always",
+    "accepted": [
+      "never",
+      "busy",
+      "always"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.confirm_quit",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Always confirm on quit, not only when processes are running",
+    "default": "false",
+    "flag": "confirm-quit"
+  },
+  {
+    "path": "appearance.whichkey_enabled",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Show the which-key popup after the leader key",
+    "default": "true"
+  },
+  {
+    "path": "appearance.wrap_lists",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Up on a list's first row goes to its last, and down on the last goes to the first",
+    "default": "true"
+  },
+  {
+    "path": "appearance.whichkey_position",
+    "type": "string",
+    "section": "appearance",
+    "description": "Corner the which-key popup opens in (empty: bottom-right)",
+    "accepted": [
+      "bottom-right",
+      "bottom-left",
+      "top-right",
+      "top-left",
+      "center"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.window_title_position",
+    "type": "string",
+    "section": "appearance",
+    "description": "Edge of the pane the title is drawn on",
+    "accepted": [
+      "bottom",
+      "top",
+      "hidden"
+    ],
+    "default": "",
+    "flag": "window-title-position"
+  },
+  {
+    "path": "appearance.window_title_style",
+    "type": "string",
+    "section": "appearance",
+    "description": "Shape of a pane's title. pill: the name on a fill in the border's colour, with round caps. tab: the fill with no caps. plain: the name in the border's colour, with no fill",
+    "accepted": [
+      "pill",
+      "tab",
+      "plain"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.window_title_align",
+    "type": "string",
+    "section": "appearance",
+    "description": "Where a pane's title sits on its row. auto is the end away from the window buttons on the top row, and the middle on the bottom row. left, center and right are that place in the room the buttons leave",
+    "accepted": [
+      "auto",
+      "left",
+      "center",
+      "right"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.theme",
+    "type": "string",
+    "section": "appearance",
+    "description": "Colour theme name. Empty follows Omarchy when it is installed, else keeps your terminal's colours. none always keeps them.",
+    "default": "",
+    "theme": true
+  },
+  {
+    "path": "appearance.theme_light",
+    "type": "string",
+    "section": "appearance",
+    "description": "Theme to use while the terminal is light. Empty uses theme for both. theme is then the dark theme",
+    "default": "",
+    "theme": true
+  },
+  {
+    "path": "appearance.shared_borders",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Draw one border between neighbouring tiled panes, in every layout",
+    "default": "false",
+    "flag": "shared-borders"
+  },
+  {
+    "path": "appearance.border_focused_color",
+    "type": "string",
+    "section": "appearance",
+    "description": "Colour overriding the focused pane's border in both modes: #89b4fa, a slot name such as bright_cyan, or a role such as accent",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.border_focused_color_window",
+    "type": "string",
+    "section": "appearance",
+    "description": "Colour of the focused pane's border in window mode. It wins over border_focused_color",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.border_focused_color_terminal",
+    "type": "string",
+    "section": "appearance",
+    "description": "Colour of the focused pane's border in terminal mode. It wins over border_focused_color",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.border_focused_gradient",
+    "type": "string",
+    "section": "appearance",
+    "description": "Two or more colours, separated by spaces or commas, that the focused pane's border steps through. Empty draws one colour",
+    "default": ""
+  },
+  {
+    "path": "appearance.border_gradient_angle",
+    "type": "int",
+    "section": "appearance",
+    "description": "Direction of the focused border's gradient, in degrees. 0 runs left to right, 90 top to bottom, 45 top left to bottom right",
+    "default": "45",
+    "max": 359,
+    "unit": "degrees"
+  },
+  {
+    "path": "appearance.border_unfocused_color",
+    "type": "string",
+    "section": "appearance",
+    "description": "Colour overriding an unfocused pane's border: #585b70, a slot name such as bright_black, or a role such as muted",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.chrome.accent",
+    "type": "string",
+    "section": "appearance",
+    "description": "The main chrome colour: the logo, the selected row and the window mode button. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.chrome.accent_bright",
+    "type": "string",
+    "section": "appearance",
+    "description": "The second accent: the focused border in window mode. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.chrome.success",
+    "type": "string",
+    "section": "appearance",
+    "description": "The terminal mode button, the focused border in terminal mode and success notifications. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.chrome.warning",
+    "type": "string",
+    "section": "appearance",
+    "description": "The copy mode button and warning notifications. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.chrome.error",
+    "type": "string",
+    "section": "appearance",
+    "description": "Error notifications and alert text. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.chrome.info",
+    "type": "string",
+    "section": "appearance",
+    "description": "Info notifications. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.chrome.surface",
+    "type": "string",
+    "section": "appearance",
+    "description": "The fill of every dialog. The other ground steps follow it. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.chrome.canvas",
+    "type": "string",
+    "section": "appearance",
+    "description": "The darkest ground step. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.chrome.panel",
+    "type": "string",
+    "section": "appearance",
+    "description": "The outer band of a dialog and the selected row. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.chrome.card",
+    "type": "string",
+    "section": "appearance",
+    "description": "Inset chips and input fields. A colour such as #7aa2f7, a slot name such as bright_magenta, or another role. Empty keeps the theme's colour, or the default with no theme",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.window_title_format",
+    "type": "string",
+    "section": "appearance",
+    "description": "Title template accepting {title}, {index} and {cwd}",
+    "default": ""
+  },
+  {
+    "path": "appearance.host_title",
+    "type": "string",
+    "section": "appearance",
+    "description": "Title of the terminal tuios runs in, from the focused pane: accepts {title}, {index}, {cwd}, {session} and {workspace}, and environment variables as $NAME or ${NAME}. Empty sets no title",
+    "default": ""
+  },
+  {
+    "path": "appearance.zoom_max_width",
+    "type": "int",
+    "section": "appearance",
+    "description": "Width in cells of a zoomed pane. 0 fills the screen.",
+    "default": "",
+    "unit": "cells",
+    "flag": "zoom-max-width"
+  },
+  {
+    "path": "appearance.niri_reverse_scroll",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Reverse the wheel direction in niri scrolling mode",
+    "default": ""
+  },
+  {
+    "path": "appearance.niri_scroll_snap",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Snap the strip to the nearest column when a scroll stops",
+    "default": ""
+  },
+  {
+    "path": "appearance.max_fps",
+    "type": "int",
+    "section": "appearance",
+    "description": "Highest frame rate tuios draws at. Your terminal and monitor can show fewer frames. A value above what they can show does not make tuios smoother. 0 uses 60. auto uses the refresh rate of your display. The range is 10 to 240.",
+    "default": "0",
+    "max": 240,
+    "auto": true
+  },
+  {
+    "path": "appearance.cell_frames",
+    "type": "string",
+    "section": "appearance",
+    "description": "Which clients write their frames as diffed cells instead of through Bubble Tea's renderer, which turns each frame into text and back. served: clients over SSH and the web. all: this terminal as well. off: none. TUIOS_CELL_FRAME=1 means all and 0 means off",
+    "accepted": [
+      "served",
+      "all",
+      "off"
+    ],
+    "default": "all"
+  },
+  {
+    "path": "appearance.session_colors",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Give each session its own colour on the rail and in the switcher",
+    "default": "true"
+  },
+  {
+    "path": "appearance.session_agent_title",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Show an unnamed session by the title of its first agent pane. When off, the session shows its directory or its name",
+    "default": "true"
+  },
+  {
+    "path": "appearance.session_border",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Carry the session's colour on every pane border, not only on the rail",
+    "default": "false"
+  },
+  {
+    "path": "appearance.global_session",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Offer a session in the rail that holds panes from several machines, once a second one is reachable",
+    "default": "true"
+  },
+  {
+    "path": "appearance.niri_click_reveals",
+    "type": "bool",
+    "section": "appearance",
+    "description": "In the scrolling layout, clicking a column that is partly off the edge brings all of it on screen",
+    "default": "true"
+  },
+  {
+    "path": "appearance.niri_hover_reveals",
+    "type": "bool",
+    "section": "appearance",
+    "description": "In the scrolling layout with focus-follows-mouse on, hovering a column that is partly off the edge brings all of it on screen",
+    "default": "true"
+  },
+  {
+    "path": "appearance.git_dirty",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Count staged, changed and untracked paths in the rail's git section. The only part of it that costs a walk of the working tree.",
+    "default": "true"
+  },
+  {
+    "path": "appearance.glyphs",
+    "type": "string",
+    "section": "appearance",
+    "description": "Chrome glyph set: the characters the border, controls, rules and rail marks are drawn with",
+    "default": "",
+    "glyph_set": true
+  },
+  {
+    "path": "appearance.gap",
+    "type": "int",
+    "section": "appearance",
+    "description": "Cells of empty ground kept between two neighbouring tiled panes",
+    "default": "",
+    "max": 8,
+    "unit": "cells"
+  },
+  {
+    "path": "appearance.tiling_scheme",
+    "type": "string",
+    "section": "appearance",
+    "description": "BSP scheme a workspace inserts new windows with the first time it is tiled. A workspace already tiled keeps its own scheme.",
+    "accepted": [
+      "spiral",
+      "longest_side",
+      "alternate",
+      "smart_split",
+      "columns"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.master_ratio",
+    "type": "int",
+    "section": "appearance",
+    "description": "Width of the master pane in the master-stack layout, as a percent of the screen",
+    "default": "",
+    "min": 10,
+    "max": 90,
+    "percent": true,
+    "zero": 1
+  },
+  {
+    "path": "appearance.master_position",
+    "type": "string",
+    "section": "appearance",
+    "description": "Side the master panes take in the master-stack layout. With center, the stack panes go to the right and the left in turn.",
+    "accepted": [
+      "left",
+      "right",
+      "top",
+      "bottom",
+      "center"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.master_count",
+    "type": "int",
+    "section": "appearance",
+    "description": "How many panes are master panes in the master-stack layout",
+    "default": "",
+    "min": 1,
+    "max": 9
+  },
+  {
+    "path": "appearance.master_grid",
+    "type": "bool",
+    "section": "appearance",
+    "description": "With one master on the left, show four or more panes as a grid",
+    "default": "true"
+  },
+  {
+    "path": "appearance.scroll_column_width",
+    "type": "int",
+    "section": "appearance",
+    "description": "Width of a column in the scrolling layout, as a percent of the screen",
+    "default": "",
+    "min": 20,
+    "max": 100,
+    "percent": true
+  },
+  {
+    "path": "appearance.zoom_size",
+    "type": "int",
+    "section": "appearance",
+    "description": "How much of the screen a zoomed pane takes, as a percent. Below 100 the layout around it stays visible at the edges.",
+    "default": "",
+    "min": 50,
+    "max": 100,
+    "percent": true,
+    "zero": 1
+  },
+  {
+    "path": "appearance.zoom_peek_columns",
+    "type": "int",
+    "section": "appearance",
+    "description": "Cells of a neighbouring pane kept visible on the left and right of a zoomed pane when zoom_size is below 100. It wins over zoom_size, up to a quarter of the screen on each side. 0 keeps no peek.",
+    "default": "",
+    "max": 50,
+    "unit": "cells"
+  },
+  {
+    "path": "appearance.window_button_zoom",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Carry the third title bar control on a tiled pane, where it toggles the zoom",
+    "default": "true"
+  },
+  {
+    "path": "appearance.zoom_follows_focus",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Hand the zoom to the pane the focus lands on, so moving focus while zoomed shows the pane you moved to",
+    "default": "true"
+  },
+  {
+    "path": "appearance.zoom_borderless",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Show a zoomed pane on the whole pane region with no border or title bar. Zoom size and zoom max width do not apply.",
+    "default": ""
+  },
+  {
+    "path": "appearance.zoom_animation",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Old name of motion.zoom",
+    "default": "",
+    "deprecated": "tuios moves it into motion.zoom on load. Set motion.zoom"
+  },
+  {
+    "path": "appearance.animation_speed",
+    "type": "int",
+    "section": "appearance",
+    "description": "Percent window animations run at: 100 as shipped, 200 twice as fast, 50 half as fast",
+    "default": "",
+    "min": 25,
+    "max": 400,
+    "percent": true,
+    "zero": 1
+  },
+  {
+    "path": "appearance.theme_transition",
+    "type": "string",
+    "section": "appearance",
+    "description": "How tuios shows a theme change: none, circle (the new theme grows from the middle of the screen) or fade",
+    "accepted": [
+      "none",
+      "circle",
+      "fade"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.theme_transition_duration",
+    "type": "int",
+    "section": "appearance",
+    "description": "Milliseconds a theme transition takes at animation speed 100",
+    "default": "",
+    "min": 100,
+    "max": 2000,
+    "unit": "ms",
+    "zero": 1
+  },
+  {
+    "path": "appearance.workspace_transition",
+    "type": "string",
+    "section": "appearance",
+    "description": "Old name of motion.workspace",
+    "default": "",
+    "deprecated": "tuios moves it into motion.workspace on load. Set motion.workspace"
+  },
+  {
+    "path": "appearance.workspace_transition_ms",
+    "type": "int",
+    "section": "appearance",
+    "description": "Old name of motion.workspace_ms",
+    "default": "",
+    "max": 1000,
+    "deprecated": "tuios moves it into motion.workspace_ms on load. Set motion.workspace_ms"
+  },
+  {
+    "path": "motion.workspace",
+    "type": "string",
+    "section": "motion",
+    "description": "How tuios shows a workspace switch: slide, fade or none. With 16 colours, fade is a cut",
+    "accepted": [
+      "slide",
+      "fade",
+      "none"
+    ],
+    "default": ""
+  },
+  {
+    "path": "motion.workspace_ms",
+    "type": "int",
+    "section": "motion",
+    "description": "Milliseconds the workspace motion takes at animation speed 100. 0 is a cut.",
+    "default": "",
+    "max": 1000
+  },
+  {
+    "path": "motion.layout",
+    "type": "string",
+    "section": "motion",
+    "description": "Panes slide when they open, close, split, swap, snap, minimize or restore: on or off",
+    "accepted": [
+      "on",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "motion.layout_ms",
+    "type": "int",
+    "section": "motion",
+    "description": "Milliseconds the layout motion takes at animation speed 100. 0 is a cut.",
+    "default": "",
+    "max": 1000
+  },
+  {
+    "path": "motion.zoom",
+    "type": "string",
+    "section": "motion",
+    "description": "A pane slides between its tile and the zoom box: on or off",
+    "accepted": [
+      "on",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "motion.zoom_ms",
+    "type": "int",
+    "section": "motion",
+    "description": "Milliseconds the zoom motion takes at animation speed 100. 0 is a cut.",
+    "default": "",
+    "max": 1000
+  },
+  {
+    "path": "motion.overlays",
+    "type": "string",
+    "section": "motion",
+    "description": "A palette or dialog fades in as it opens: on or off. It needs appearance.motion = \"full\" and truecolor",
+    "accepted": [
+      "on",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "motion.overlays_ms",
+    "type": "int",
+    "section": "motion",
+    "description": "Milliseconds the overlays motion takes at animation speed 100. 0 is a cut.",
+    "default": "",
+    "max": 1000
+  },
+  {
+    "path": "motion.sidebar",
+    "type": "string",
+    "section": "motion",
+    "description": "The shimmer on a working agent row of the sidebar: on or off. It needs appearance.motion = \"full\"",
+    "accepted": [
+      "on",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "motion.scroll",
+    "type": "string",
+    "section": "motion",
+    "description": "The scrolling layout slides when the view moves: on or off",
+    "accepted": [
+      "on",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "motion.scroll_ms",
+    "type": "int",
+    "section": "motion",
+    "description": "Milliseconds the scroll motion takes at animation speed 100. 0 is a cut.",
+    "default": "",
+    "max": 1000
+  },
+  {
+    "path": "motion.copy",
+    "type": "string",
+    "section": "motion",
+    "description": "A sweep crosses the cells a copy took: on or off",
+    "accepted": [
+      "on",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "motion.confetti",
+    "type": "string",
+    "section": "motion",
+    "description": "The confetti burst: on or off. It needs appearance.motion = \"full\"",
+    "accepted": [
+      "on",
+      "off"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.scroll_column_max",
+    "type": "int",
+    "section": "appearance",
+    "description": "Highest a column's width may be set to in the scrolling layout, as a percent. 100 lets a column fill the screen, at the cost of the next one peeking in at the edge.",
+    "default": "",
+    "min": 20,
+    "max": 100,
+    "percent": true,
+    "zero": 1
+  },
+  {
+    "path": "appearance.niri_scroll_cells",
+    "type": "int",
+    "section": "appearance",
+    "description": "Cells the scrolling layout's strip moves per mouse wheel event",
+    "default": "",
+    "min": 1,
+    "max": 200,
+    "zero": 1
+  },
+  {
+    "path": "appearance.prefix_repeat_time",
+    "type": "int",
+    "section": "appearance",
+    "description": "Milliseconds the prefix stays armed after a repeatable command. 0 turns it off.",
+    "default": "",
+    "max": 5000,
+    "unit": "ms"
+  },
+  {
+    "path": "appearance.panel_padding",
+    "type": "int",
+    "section": "appearance",
+    "description": "Columns of padding each side of an overlay panel's content",
+    "default": "",
+    "min": 1,
+    "max": 6,
+    "unit": "columns"
+  },
+  {
+    "path": "appearance.dim_unfocused",
+    "type": "int",
+    "section": "appearance",
+    "description": "How much tuios fades a pane you are not in, as a percent. 0 is off.",
+    "default": "",
+    "max": 90,
+    "percent": true
+  },
+  {
+    "path": "appearance.dim_foreground",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Let dim_unfocused dim a pane's text too, not only its background",
+    "default": "true"
+  },
+  {
+    "path": "appearance.dim_multifocus",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Dim the panes in the multifocus set like other panes you are not in",
+    "default": ""
+  },
+  {
+    "path": "appearance.background",
+    "type": "string",
+    "section": "appearance",
+    "description": "Background of every surface that has no background of its own: panes, desktop, pane chrome, dock and rail. Use off (your terminal shows through), theme, or a colour (#rrggbb, 0-255, a slot name or a role name)",
+    "accepted": [
+      "off",
+      "theme"
+    ],
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.pane_background",
+    "type": "string",
+    "section": "appearance",
+    "description": "Background of pane content, its thin scrollbar and the scrollback browser. Use off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name). Empty follows appearance.background",
+    "accepted": [
+      "off",
+      "theme"
+    ],
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.desktop_background",
+    "type": "string",
+    "section": "appearance",
+    "description": "Background behind and between panes: the gaps between tiled panes, the space around floating ones, and an empty workspace with its welcome splash. off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background",
+    "accepted": [
+      "off",
+      "theme"
+    ],
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.window_chrome_background",
+    "type": "string",
+    "section": "appearance",
+    "description": "Background of pane borders, title bars, the lines between panes with shared borders and the capture marquee. Use off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name). Empty follows appearance.background",
+    "accepted": [
+      "off",
+      "theme"
+    ],
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.welcome_logo",
+    "type": "string",
+    "section": "appearance",
+    "description": "ASCII art the empty-workspace splash shows instead of the TUIOS art. Empty keeps the built-in art",
+    "default": ""
+  },
+  {
+    "path": "appearance.dock_background",
+    "type": "string",
+    "section": "dock",
+    "description": "Background under the dock: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background",
+    "accepted": [
+      "off",
+      "theme"
+    ],
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.clock_format",
+    "type": "string",
+    "section": "dock",
+    "description": "Go time layout the clock is drawn with, e.g. 15:04 or Mon 3:04PM",
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar_enabled",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Show the session rail",
+    "default": "false",
+    "deprecated": "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.enabled"
+  },
+  {
+    "path": "appearance.sidebar_position",
+    "type": "string",
+    "section": "appearance",
+    "description": "Edge the session rail sits on",
+    "accepted": [
+      "left",
+      "right",
+      "hidden"
+    ],
+    "default": "",
+    "deprecated": "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.position"
+  },
+  {
+    "path": "appearance.sidebar_width",
+    "type": "int",
+    "section": "appearance",
+    "description": "Preferred rail width in columns",
+    "default": "",
+    "deprecated": "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.width",
+    "unit": "columns"
+  },
+  {
+    "path": "appearance.sidebar_show_windows",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Show the terminals section on the rail",
+    "default": "true",
+    "deprecated": "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.show_windows"
+  },
+  {
+    "path": "appearance.sidebar_show_glyphs",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Show the agent-state glyph on each rail row",
+    "default": "true",
+    "deprecated": "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.show_glyphs"
+  },
+  {
+    "path": "appearance.sidebar_show_counts",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Show the window count on each session row",
+    "default": "true",
+    "deprecated": "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.show_counts"
+  },
+  {
+    "path": "appearance.dockbar_position",
+    "type": "string",
+    "section": "dock",
+    "description": "Edge the dock sits on, or hidden",
+    "accepted": [
+      "bottom",
+      "top",
+      "hidden"
+    ],
+    "default": "",
+    "flag": "dockbar-position"
+  },
+  {
+    "path": "appearance.dock_workspace_tabs",
+    "type": "bool",
+    "section": "dock",
+    "description": "Show the clickable workspace strip in the dock",
+    "default": "true"
+  },
+  {
+    "path": "appearance.dock_workspace_tab_format",
+    "type": "string",
+    "section": "dock",
+    "description": "Workspace tab template accepting {index}, {name}, {title}, {label}, {icon} and {zoom} (empty: {name}). {title} is the title of the workspace's active pane. {label} is the workspace's name, else the pane's OSC 1 name, else its {title}; a name you gave the pane beats OSC 1. With {index} in it, an unnamed workspace's {name} is empty",
+    "default": ""
+  },
+  {
+    "path": "appearance.dock_workspace_tooltip",
+    "type": "bool",
+    "section": "dock",
+    "description": "Show the workspace name on hover when the pill cuts the name or does not show it",
+    "default": "true"
+  },
+  {
+    "path": "appearance.dock_workspace_label_max",
+    "type": "int",
+    "section": "dock",
+    "description": "Cells a workspace pill's label may span before the pill cuts it (0 draws the whole name and scrolls the strip instead)",
+    "default": "12",
+    "max": 200,
+    "unit": "cells"
+  },
+  {
+    "path": "appearance.dock_pill_caps",
+    "type": "bool",
+    "section": "dock",
+    "description": "Draw rounded caps on every dock pill: the mode chip, the workspace tabs and the minimized windows. Off draws flat pills",
+    "default": "true"
+  },
+  {
+    "path": "appearance.dock_prefix_indicator",
+    "type": "string",
+    "section": "dock",
+    "description": "Where the dock shows an armed leader key: pill colours the mode pill, badge draws a separate badge",
+    "accepted": [
+      "pill",
+      "badge"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.dock_mode_icon_window",
+    "type": "string",
+    "section": "dock",
+    "description": "Icon in the mode pill in window mode. An empty value shows no icon. default uses the icon of the glyph set",
+    "default": "default",
+    "default_clears": true,
+    "icon": true
+  },
+  {
+    "path": "appearance.dock_mode_icon_terminal",
+    "type": "string",
+    "section": "dock",
+    "description": "Icon in the mode pill in terminal mode. An empty value shows no icon. default uses the icon of the glyph set",
+    "default": "default",
+    "default_clears": true,
+    "icon": true
+  },
+  {
+    "path": "appearance.dock_mode_icon_tiling",
+    "type": "string",
+    "section": "dock",
+    "description": "Icon in the mode pill while tiling is on. An empty value shows no icon. default uses the icon of the glyph set",
+    "default": "default",
+    "default_clears": true,
+    "icon": true
+  },
+  {
+    "path": "appearance.dock_mode_pill",
+    "type": "string",
+    "section": "dock",
+    "description": "What the mode pill shows while tiling is on: tiling shows the tiling icon, input shows the terminal or window icon",
+    "accepted": [
+      "tiling",
+      "input"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.window_mode_indicator",
+    "type": "string",
+    "section": "appearance",
+    "description": "How tuios shows window mode. bar: the dock's mode pill only. border: the pill, and the focused border in the pill's colour. tint: the pill, and dim text in every pane",
+    "accepted": [
+      "bar",
+      "border",
+      "tint"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.dock_mode_split_letter",
+    "type": "bool",
+    "section": "dock",
+    "description": "Show V or H after the tiling icon in the mode pill. The letter is the direction of the next split",
+    "default": "true"
+  },
+  {
+    "path": "appearance.dock_compact",
+    "type": "bool",
+    "section": "dock",
+    "description": "Draw the dock as one row with no rule. The panes get one more row",
+    "default": ""
+  },
+  {
+    "path": "appearance.show_clock",
+    "type": "bool",
+    "section": "dock",
+    "description": "Show the clock overlay",
+    "default": "",
+    "flag": "show-clock"
+  },
+  {
+    "path": "appearance.hide_clock",
+    "type": "bool",
+    "section": "dock",
+    "description": "Hide the clock overlay",
+    "default": "",
+    "deprecated": "superseded by appearance.show_clock, which says the same thing the right way round",
+    "flag": "hide-clock"
+  },
+  {
+    "path": "appearance.show_cpu",
+    "type": "bool",
+    "section": "dock",
+    "description": "Show the CPU graph in the dock",
+    "default": "",
+    "flag": "show-cpu"
+  },
+  {
+    "path": "appearance.show_ram",
+    "type": "bool",
+    "section": "dock",
+    "description": "Show RAM usage in the dock",
+    "default": "",
+    "flag": "show-ram"
+  },
+  {
+    "path": "appearance.scrollbar.style",
+    "type": "string",
+    "section": "scrollbar",
+    "description": "Hairline thumb over the content column, or a full-height track",
+    "accepted": [
+      "thin",
+      "track"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.scrollbar.thumb",
+    "type": "string",
+    "section": "scrollbar",
+    "description": "One-cell glyph for the thumb. Empty uses the style's own.",
+    "default": ""
+  },
+  {
+    "path": "appearance.scrollbar.track",
+    "type": "string",
+    "section": "scrollbar",
+    "description": "One-cell glyph for the track, or none. Empty uses the style's own.",
+    "default": ""
+  },
+  {
+    "path": "appearance.scrollbar.tint",
+    "type": "string",
+    "section": "scrollbar",
+    "description": "Bar colour: quiet, border, muted, or a colour (#rrggbb, 0-255, a slot name or a role name)",
+    "accepted": [
+      "quiet",
+      "border",
+      "muted"
+    ],
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.selection.bg",
+    "type": "string",
+    "section": "selection",
+    "description": "Background behind selected text",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.selection.fg",
+    "type": "string",
+    "section": "selection",
+    "description": "Selected text colour. Empty keeps the colour it already has.",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.selection.bold",
+    "type": "bool",
+    "section": "selection",
+    "description": "Draw selected text bold as well as tinted",
+    "default": "false"
+  },
+  {
+    "path": "appearance.selection.search_bg",
+    "type": "string",
+    "section": "selection",
+    "description": "Background behind every search match",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.selection.search_fg",
+    "type": "string",
+    "section": "selection",
+    "description": "Text colour of a search match. Empty keeps the colour it has.",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.selection.match_bg",
+    "type": "string",
+    "section": "selection",
+    "description": "Background behind the match the cursor is on",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.selection.match_fg",
+    "type": "string",
+    "section": "selection",
+    "description": "Text colour of the match the cursor is on. Empty keeps it.",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.selection.cursor_bg",
+    "type": "string",
+    "section": "selection",
+    "description": "Background of the copy mode cursor block",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.selection.cursor_fg",
+    "type": "string",
+    "section": "selection",
+    "description": "Text colour under the copy mode cursor. Empty keeps it.",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.selection.flash",
+    "type": "bool",
+    "section": "selection",
+    "description": "Sweep a band of light over text that was just copied. Set motion to none to turn it off.",
+    "default": ""
+  },
+  {
+    "path": "appearance.selection.flash_ms",
+    "type": "int",
+    "section": "selection",
+    "description": "Milliseconds one copy sweep takes",
+    "default": "",
+    "min": 80,
+    "max": 3000
+  },
+  {
+    "path": "appearance.selection.flash_style",
+    "type": "string",
+    "section": "selection",
+    "description": "The shape the copy sweep takes",
+    "accepted": [
+      "diagonal",
+      "diagonal-reverse",
+      "horizontal",
+      "vertical"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.selection.flash_color",
+    "type": "string",
+    "section": "selection",
+    "description": "The light the copy sweep is made of",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.selection.multi_format",
+    "type": "string",
+    "section": "selection",
+    "description": "The format multi copy mode yanks in: plain, markdown or json",
+    "accepted": [
+      "plain",
+      "markdown",
+      "json"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.selection.copy_entry",
+    "type": "string",
+    "section": "selection",
+    "description": "Where copy mode puts its cursor: on the terminal cursor or in the center",
+    "accepted": [
+      "cursor",
+      "center"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.selection.osc52_write",
+    "type": "string",
+    "section": "selection",
+    "description": "What happens when a program in a pane sets the clipboard: off, ask, focused (the focused pane only, others ask) or on",
+    "accepted": [
+      "off",
+      "ask",
+      "focused",
+      "on"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.selection.copy_command",
+    "type": "string",
+    "section": "selection",
+    "description": "A command that gets each copy mode yank on stdin. Its output goes to the clipboard. If this is empty, tuios copies the selection as it is.",
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.enabled",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Show the session rail",
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.per_session",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Each session keeps its own shown or hidden rail. Off, showing or hiding the rail applies to every session",
+    "default": "false"
+  },
+  {
+    "path": "appearance.sidebar.position",
+    "type": "string",
+    "section": "sidebar",
+    "description": "Edge the rail sits on, or hidden",
+    "accepted": [
+      "left",
+      "right",
+      "hidden"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.width",
+    "type": "int",
+    "section": "sidebar",
+    "description": "Preferred rail width in columns on a wide screen",
+    "default": "",
+    "unit": "columns"
+  },
+  {
+    "path": "appearance.sidebar.marquee_pause_ms",
+    "type": "int",
+    "section": "sidebar",
+    "description": "Milliseconds a hovered row holds still before its overflowing title starts to move. 0 starts at once",
+    "default": "",
+    "max": 10000
+  },
+  {
+    "path": "appearance.sidebar.marquee_step_ms",
+    "type": "int",
+    "section": "sidebar",
+    "description": "Milliseconds each one-cell step of the rail's marquee is held. Larger is slower.",
+    "default": "",
+    "min": 20,
+    "max": 2000,
+    "zero": 1
+  },
+  {
+    "path": "appearance.sidebar.git_refresh_ms",
+    "type": "int",
+    "section": "sidebar",
+    "description": "Least milliseconds between two looks of the git section at a directory it is showing. It looks when the repository's git folder changes, and with git_dirty on, after output in a pane. git runs only when the commits have moved. Raise it for a very large repository.",
+    "default": "",
+    "min": 500,
+    "max": 60000,
+    "zero": 1
+  },
+  {
+    "path": "appearance.sidebar.show_windows",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Show the terminals section",
+    "default": "true",
+    "deprecated": "tuios moves it into appearance.sidebar.sections on load. Leave terminals out of the layout"
+  },
+  {
+    "path": "appearance.sidebar.show_glyphs",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Show the agent-state glyph on each row",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.show_counts",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Show the window count on each session row",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.files_button",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Show the files button at the foot of the rail. Off hides it. File search and folder links still open the files section",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.show_numbers",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Show the switch number ahead of each session name",
+    "default": "false"
+  },
+  {
+    "path": "appearance.sidebar.show_agents",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Show the agents section at the rail's bottom",
+    "default": "true",
+    "deprecated": "tuios moves it into appearance.sidebar.sections on load. Leave agents out of the layout"
+  },
+  {
+    "path": "appearance.sidebar.marquee",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Scroll a hovered row's overflowing title",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.peek",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Show a session's panes in the terminals section while the pointer or the rail cursor is on its row",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.tooltips",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Show hover labels: the collapsed strip, rail controls, and the whole name of a rail row or dock entry that is cut short",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.background",
+    "type": "string",
+    "section": "sidebar",
+    "description": "Background under the rail: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background",
+    "accepted": [
+      "off",
+      "theme"
+    ],
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.sidebar.cursor_background",
+    "type": "string",
+    "section": "sidebar",
+    "description": "Background of the row under the cursor while the rail has the keyboard. Use a colour (#rrggbb, 0-255, a slot name or a role name). Empty keeps the theme's",
+    "default": "",
+    "color": true
+  },
+  {
+    "path": "appearance.sidebar.sections",
+    "type": "string",
+    "section": "sidebar",
+    "description": "Section names in the order the rail stacks them, each with an optional percent share. A name left out is a section the rail does not draw, and \"spacer\" is an empty block you may repeat. The files control at the foot of the rail adds files to this list or takes it out.",
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.file_icons",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Draw a nerd font icon per file type in the files section",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.file_icon_colors",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Draw each file icon in its file type's own colour",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.files_git_status",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Mark the files that git sees as changed in the files section. A letter shows at the right of the row: M modified, A added, U untracked, D deleted, R renamed, C conflict. A folder that holds a changed file shows a dot.",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.folder_click",
+    "type": "string",
+    "section": "sidebar",
+    "description": "What a click on a folder row does",
+    "accepted": [
+      "navigate",
+      "cd",
+      "both"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.file_drag",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Drag a row of the files section into a pane to paste its path",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.files_style",
+    "type": "string",
+    "section": "sidebar",
+    "description": "How the files section draws: list shows one folder at a time, tree opens folders in place under one root",
+    "accepted": [
+      "list",
+      "tree"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.group_main",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Give each repository a row of its own, with the main checkout under it. When off, the main checkout's row is the repository's row",
+    "default": "false"
+  },
+  {
+    "path": "appearance.sidebar.header_case",
+    "type": "string",
+    "section": "sidebar",
+    "description": "How the rail's section headers read: lowercase keeps the quiet furniture look, uppercase draws them as headings",
+    "accepted": [
+      "lowercase",
+      "uppercase"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.row_style",
+    "type": "string",
+    "section": "sidebar",
+    "description": "How the rail marks the row you are on: bar in the gutter, marker glyph, underline, or pill",
+    "accepted": [
+      "bar",
+      "marker",
+      "underline",
+      "pill"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.header_style",
+    "type": "string",
+    "section": "sidebar",
+    "description": "How a rail section header is drawn: auto, plain, rule, pill, or icon with the section's icon",
+    "accepted": [
+      "auto",
+      "plain",
+      "rule",
+      "pill",
+      "icon"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.density",
+    "type": "string",
+    "section": "sidebar",
+    "description": "Space between the rail's sections: normal, or roomy for a blank row in front of each section after the first",
+    "accepted": [
+      "normal",
+      "roomy"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.editor",
+    "type": "string",
+    "section": "sidebar",
+    "description": "The terminal editor that opens a text file. If this is empty, tuios uses $EDITOR, then $VISUAL, then vi. {file} and {line} in the command take the file and the line, for example code -g {file}:{line}.",
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.file_actions",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Let the files section create, rename, delete, copy and paste",
+    "default": "true"
+  },
+  {
+    "path": "appearance.sidebar.file_delete",
+    "type": "string",
+    "section": "sidebar",
+    "description": "Where a delete sends the file: the trash, or nowhere",
+    "accepted": [
+      "trash",
+      "permanent"
+    ],
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.agent_rest_fold",
+    "type": "string",
+    "section": "sidebar",
+    "description": "How long an agent row rests before the rail folds it into one line: a duration such as 1h, or off. A row rests when it is idle, unknown, or done and seen",
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.done_hold",
+    "type": "string",
+    "section": "sidebar",
+    "description": "How long the agent row shows the done mark after a turn ends. Use a duration such as 1h, off or 0",
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.subagent_rows",
+    "type": "string",
+    "section": "sidebar",
+    "description": "How an agent row shows its subagents: a row for each under it, the rows on tree lines, or the count alone",
+    "accepted": [
+      "rows",
+      "tree",
+      "count"
+    ],
+    "default": "",
+    "fallback": "rows"
+  },
+  {
+    "path": "appearance.sidebar.subagent_collapse",
+    "type": "string",
+    "section": "sidebar",
+    "description": "A heading line over each agent's subagents that opens and shuts their rows: off, or on and expanded or collapsed at the start",
+    "accepted": [
+      "off",
+      "expanded",
+      "collapsed"
+    ],
+    "default": "",
+    "fallback": "off"
+  },
+  {
+    "path": "appearance.sidebar.subagent_fields",
+    "type": "string",
+    "section": "sidebar",
+    "description": "What each subagent row shows, a comma list of mark, name, type, time and note. type is the agent type, such as Explore. note is the second line",
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.subagent_max_rows",
+    "type": "int",
+    "section": "sidebar",
+    "description": "The most lines one agent's subagents take, the +N more line included. 0 is no limit.",
+    "default": "",
+    "max": 16,
+    "unit": "lines"
+  },
+  {
+    "path": "appearance.sidebar.subagent_hide_finished",
+    "type": "string",
+    "section": "sidebar",
+    "description": "How long a finished subagent's row stays after it ends: a duration such as 30s, or off to keep it until the daemon drops it",
+    "default": ""
+  },
+  {
+    "path": "appearance.sidebar.workspaces",
+    "type": "string",
+    "section": "sidebar",
+    "description": "Workspace chip band the rail used to draw",
+    "default": "",
+    "deprecated": "no longer used: panes name their own workspace, and switching lives on the dock and alt+1..9"
+  },
+  {
+    "path": "startup.open_default_window",
+    "type": "bool",
+    "section": "startup",
+    "description": "Open one terminal automatically when a session starts empty",
+    "default": ""
+  },
+  {
+    "path": "startup.tiled",
+    "type": "bool",
+    "section": "startup",
+    "description": "Start a new session tiled instead of floating. False when the config file has no [startup] table.",
+    "default": ""
+  },
+  {
+    "path": "startup.start_in_terminal_mode",
+    "type": "bool",
+    "section": "startup",
+    "description": "Start focused in terminal mode, when a window is present",
+    "default": ""
+  },
+  {
+    "path": "startup.layout",
+    "type": "string",
+    "section": "startup",
+    "description": "Tiling scheme a new session starts in. An existing session keeps its own.",
+    "accepted": [
+      "bsp",
+      "master-stack",
+      "scrolling"
+    ],
+    "default": ""
+  },
+  {
+    "path": "startup.release_notes",
+    "type": "bool",
+    "section": "startup",
+    "description": "Show the release notes once after tuios updates to a new version",
+    "default": "true"
+  },
+  {
+    "path": "startup.daemon",
+    "type": "bool",
+    "section": "startup",
+    "description": "Make a bare \"tuios\" attach to a daemon-backed session instead of running standalone. TUIOS_NO_DAEMON=1 or --standalone overrides it. False when the config file has no [startup] table.",
+    "default": ""
+  },
+  {
+    "path": "startup.session",
+    "type": "string",
+    "section": "startup",
+    "description": "Session a bare \"tuios\" attaches to. tuios makes it when it is gone, as tuios attach NAME -c does. Empty attaches to the most recent session.",
+    "default": ""
+  },
+  {
+    "path": "startup.window",
+    "type": "string",
+    "section": "startup",
+    "description": "Pane, by name or id, that a bare \"tuios\" focuses in startup.session before it attaches. It needs startup.session. When no pane has that name, the focus does not change.",
+    "default": ""
+  },
+  {
+    "path": "agents.enabled",
+    "type": "bool",
+    "section": "agents",
+    "description": "Agents, the Inbox, mail and approvals. Turn off to keep only the multiplexer.",
+    "default": "true"
+  },
+  {
+    "path": "agents.acp_version",
+    "type": "int",
+    "section": "agents",
+    "description": "The ACP version a pane start-agent --protocol acp opens asks the agent for: 1, or 2, a draft of the spec. An agent that speaks only version 1 still works when 2 is asked for. The daemon reads it when it starts a protocol pane",
+    "default": "",
+    "min": 1,
+    "max": 2
+  },
+  {
+    "path": "agents.max_depth",
+    "type": "int",
+    "section": "agents",
+    "description": "The deepest pane that a chain of agents may start. A pane that you open is at depth 0, and an agent that it starts is at depth 1. The daemon refuses a start past this depth, whatever grants the caller holds. 0 sets no cap. The daemon reads it when it starts and when the file changes.",
+    "default": "",
+    "max": 8,
+    "zero": 1
+  },
+  {
+    "path": "agents.fold_working",
+    "type": "bool",
+    "section": "agents",
+    "description": "Fold the Working group of the agents view. F folds or opens a group, and the view keeps that choice.",
+    "default": "false"
+  },
+  {
+    "path": "agents.reply_markers",
+    "type": "bool",
+    "section": "agents",
+    "description": "Ask the agents that start-agent starts to write reply markers, such as [[Done]] and [[Failed: 3 tests]]. The agents view shows each marker as a coloured label. It applies to Claude Code, which takes an added system prompt.",
+    "default": "false"
+  },
+  {
+    "path": "agents.answer_advance",
+    "type": "bool",
+    "section": "agents",
+    "description": "After an answer in the agents view, move the cursor to the next agent that needs you. Off keeps the cursor on the agent you answered.",
+    "default": "true"
+  },
+  {
+    "path": "agents.view_list",
+    "type": "string",
+    "section": "agents",
+    "description": "How the agents view shows its list on a wide screen. Choose a column beside the focus, a strip of chips above it, or a strip for two agents or fewer. The \\ key switches it, and the view keeps that choice.",
+    "accepted": [
+      "column",
+      "strip",
+      "auto"
+    ],
+    "default": "",
+    "fallback": "column"
+  },
+  {
+    "path": "agents.mermaid",
+    "type": "string",
+    "section": "agents",
+    "description": "How the agents view and quick look draw a Mermaid block. picture: kitty graphics. text: box-drawing text. auto: a picture where the terminal has kitty graphics. The header of a block switches that block.",
+    "accepted": [
+      "auto",
+      "picture",
+      "text"
+    ],
+    "default": "",
+    "fallback": "auto"
+  },
+  {
+    "path": "agents.askpass",
+    "type": "string",
+    "section": "agents",
+    "description": "Whether ssh and git in a pane ask you for a passphrase in the Inbox when they have no terminal, as in an agent's command. A pane whose environment already names an SSH_ASKPASS program keeps it. The daemon reads it when it starts a pane",
+    "accepted": [
+      "on",
+      "off"
+    ],
+    "default": "",
+    "fallback": "on"
+  },
+  {
+    "path": "agents.name_hint",
+    "type": "string",
+    "section": "agents",
+    "description": "Whether the start hint tells an agent to name its pane after its task. Off leaves that line out. Then the hint tells the agent not to rename its pane or its session. A running agent keeps the hint it got at its start.",
+    "accepted": [
+      "on",
+      "off"
+    ],
+    "default": "",
+    "fallback": "on"
+  },
+  {
+    "path": "agents.card_preview",
+    "type": "string",
+    "section": "agents",
+    "description": "Where the task board shows the preview of the focused card. Choose beside the columns, over them, beside them on a wide screen only, or never. Space on a card opens and closes it.",
+    "accepted": [
+      "auto",
+      "side",
+      "sheet",
+      "off"
+    ],
+    "default": "",
+    "fallback": "auto"
+  },
+  {
+    "path": "agents.card_preview_width",
+    "type": "string",
+    "section": "agents",
+    "description": "The width of the task board's preview panel: a number of cells, such as 70, or a share of the view, such as 40%. Empty is 40%, at least 44 and at most 96 cells. A drag on the edge of the panel changes it, and the view keeps that choice.",
+    "default": ""
+  },
+  {
+    "path": "agents.list_width",
+    "type": "string",
+    "section": "agents",
+    "description": "The width of the agents view's list: a number of cells, such as 52, or a share of the view, such as 30%. Empty follows the screen. The \u003c and \u003e keys and a drag on the edge of the list change it, and the view keeps that choice.",
+    "default": ""
+  },
+  {
+    "path": "agents.ask_wait_seconds",
+    "type": "int",
+    "section": "agents",
+    "description": "Seconds ask-human waits for your answer when the agent names no timeout. The question stays after the wait. 0 uses 120",
+    "default": "",
+    "max": 3600,
+    "zero": 1
+  },
+  {
+    "path": "agents.undo_window_seconds",
+    "type": "int",
+    "section": "agents",
+    "description": "Seconds after a dismiss, a snooze or a queued reply that u takes it back. 0 uses 10",
+    "default": "",
+    "max": 300,
+    "zero": 1
+  },
+  {
+    "path": "agents.reply_rows",
+    "type": "int",
+    "section": "agents",
+    "description": "The most rows a multi-line editor grows to before it scrolls. This is for a reply to agents, a mail draft and the task of a new agent. 0 keeps the default of each editor: 8 for a reply, 6 for mail, 3 for a task. An editor never takes more rows than its view has, and alt+m in it takes all of them.",
+    "default": "",
+    "max": 200,
+    "unit": "rows"
+  },
+  {
+    "path": "tasks.auto_stage",
+    "type": "bool",
+    "section": "agents",
+    "description": "Move task cards when tuios sees their work move: a plan held and then approved, a fan check, a pull request. Off leaves every stage to you.",
+    "default": "true"
+  },
+  {
+    "path": "tasks.machine_cap",
+    "type": "int",
+    "section": "agents",
+    "description": "How many agents may work on this machine before Any machine starts a new one on another machine. Agents that work, agents that start, and picks not yet started count. 0 is no cap.",
+    "default": "",
+    "max": 1024
+  },
+  {
+    "path": "tasks.attachment_max_mib",
+    "type": "int",
+    "section": "agents",
+    "description": "The largest file that tuios task attach puts on a card. A larger file is refused with an error that names this option. 0 uses 8",
+    "default": "",
+    "max": 8,
+    "unit": "MiB",
+    "zero": 1
+  },
+  {
+    "path": "tasks.attachments_per_card",
+    "type": "int",
+    "section": "agents",
+    "description": "The most attachments one task card holds. 0 uses 20",
+    "default": "",
+    "max": 200,
+    "zero": 1
+  },
+  {
+    "path": "tasks.attachment_session_mib",
+    "type": "int",
+    "section": "agents",
+    "description": "The most that the files on one session's task cards take together. 0 uses 256",
+    "default": "",
+    "max": 65536,
+    "unit": "MiB",
+    "zero": 1
+  },
+  {
+    "path": "daemon.log_level",
+    "type": "string",
+    "section": "daemon",
+    "description": "How much the daemon logs",
+    "accepted": [
+      "off",
+      "errors",
+      "basic",
+      "messages",
+      "verbose",
+      "trace"
+    ],
+    "default": ""
+  },
+  {
+    "path": "daemon.window_size",
+    "type": "string",
+    "section": "daemon",
+    "description": "The size of a session with more than one client: the client that last had input, the smallest client, or the largest client",
+    "accepted": [
+      "smallest",
+      "largest",
+      "latest"
+    ],
+    "default": "",
+    "fallback": "latest"
+  },
+  {
+    "path": "daemon.agent_autodetect",
+    "type": "bool",
+    "section": "daemon",
+    "description": "Detect a pane's foreground agent CLI and set its state glyph",
+    "default": "true",
+    "env": "TUIOS_AGENT_AUTODETECT"
+  },
+  {
+    "path": "daemon.agent_detect_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds between checks. 0 uses 2. A negative number turns checks off.",
+    "default": "",
+    "env": "TUIOS_AGENT_DETECT_SECONDS",
+    "zero": 1
+  },
+  {
+    "path": "daemon.agent_stall_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds of silence after which a working agent shows as unknown. 0 uses 30. A negative number turns it off.",
+    "default": "",
+    "env": "TUIOS_AGENT_STALL_SECONDS",
+    "zero": 1
+  },
+  {
+    "path": "daemon.subagent_fade_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds a finished subagent stays in the list. A failed one stays five times as long. 0 uses 60.",
+    "default": "",
+    "env": "TUIOS_SUBAGENT_FADE_SECONDS",
+    "zero": 1
+  },
+  {
+    "path": "daemon.cleanup_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds between releases of the memory that pane output leaves behind. 0 uses 30.",
+    "default": "",
+    "env": "TUIOS_CLEANUP_SECONDS",
+    "zero": 1
+  },
+  {
+    "path": "daemon.pr_poll_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds between checks of the pull requests the sidebar shows. 0 uses 60.",
+    "default": "",
+    "env": "TUIOS_PR_POLL_SECONDS",
+    "zero": 1
+  },
+  {
+    "path": "daemon.transfer_keep_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds a finished file transfer stays in the list. 0 uses 1800.",
+    "default": "",
+    "env": "TUIOS_TRANSFER_KEEP_SECONDS",
+    "zero": 1
+  },
+  {
+    "path": "daemon.save_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Most seconds a session whose panes printed waits to be saved, which keeps each pane's folder current for a restore",
+    "default": "",
+    "min": 10,
+    "max": 600,
+    "zero": 1
+  },
+  {
+    "path": "daemon.exec_timeout_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds a command run with tuios exec may take when the caller names no timeout. 0 uses 30",
+    "default": "",
+    "max": 3600,
+    "zero": 1
+  },
+  {
+    "path": "daemon.host_heartbeat_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds a link to another machine may carry nothing before the daemon pings it. 0 uses 15",
+    "default": "",
+    "max": 300,
+    "zero": 1
+  },
+  {
+    "path": "daemon.host_heartbeat_timeout_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds one ping to another machine waits for its reply. Two misses end the link. 0 uses 5",
+    "default": "",
+    "max": 60,
+    "zero": 1
+  },
+  {
+    "path": "daemon.host_call_timeout_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds one listing over a live link may take before the link is dialed again. 0 uses 8",
+    "default": "",
+    "max": 120,
+    "zero": 1
+  },
+  {
+    "path": "daemon.trp_max_sessions",
+    "type": "int",
+    "section": "daemon",
+    "description": "Most TRP sessions one SSH key can hold. A new session ends the oldest session that waits for a resume. The TRP server reads this value when it starts",
+    "default": "",
+    "min": 1,
+    "max": 256,
+    "zero": 1
+  },
+  {
+    "path": "daemon.trp_max_verbs",
+    "type": "int",
+    "section": "daemon",
+    "description": "Most verbs one SSH key can run at the same time over TRP. The server refuses more. The TRP server reads this value when it starts",
+    "default": "",
+    "min": 1,
+    "max": 4096,
+    "zero": 1
+  },
+  {
+    "path": "daemon.trp_max_daemon_conns",
+    "type": "int",
+    "section": "daemon",
+    "description": "Most daemon connections one SSH key can hold over TRP, for verbs, events and attaches. The TRP server reads this value when it starts",
+    "default": "",
+    "min": 4,
+    "max": 4096,
+    "zero": 1
+  },
+  {
+    "path": "daemon.trp_max_attaches",
+    "type": "int",
+    "section": "daemon",
+    "description": "Most attaches one SSH key can hold over TRP. The TRP server reads this value when it starts",
+    "default": "",
+    "min": 1,
+    "max": 256,
+    "zero": 1
+  },
+  {
+    "path": "daemon.trp_attach_memory_mb",
+    "type": "int",
+    "section": "daemon",
+    "description": "Most MiB of pane output that the TRP attaches of one SSH key can keep for the client. The TRP server reads this value when it starts",
+    "default": "",
+    "min": 16,
+    "max": 65536,
+    "zero": 1
+  },
+  {
+    "path": "daemon.trp_hold_minutes",
+    "type": "int",
+    "section": "daemon",
+    "description": "Minutes the TRP server keeps a session with no connection, so that its client can resume it. 0 keeps the session until the server stops. The TRP server reads this value when it starts",
+    "default": "",
+    "max": 525600
+  },
+  {
+    "path": "daemon.reconnect_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds a client waits for a restarted daemon before it gives up. 0 uses 15",
+    "default": "",
+    "max": 300,
+    "zero": 1
+  },
+  {
+    "path": "daemon.dispatch_ready_seconds",
+    "type": "int",
+    "section": "daemon",
+    "description": "Seconds a dispatched task waits for its agent to be ready, at most 600. 0 uses the start-agent wait.",
+    "default": "",
+    "env": "TUIOS_DISPATCH_READY_SECONDS",
+    "zero": 1
+  },
+  {
+    "path": "daemon.keep_awake",
+    "type": "string",
+    "section": "daemon",
+    "description": "Keep the machine from sleeping: while a pane is busy, while an agent works, while the daemon runs, or never. The display can still lock.",
+    "accepted": [
+      "off",
+      "busy",
+      "agents",
+      "on"
+    ],
+    "default": "",
+    "fallback": "off"
+  },
+  {
+    "path": "awake.animation",
+    "type": "bool",
+    "section": "daemon",
+    "description": "Play a short coffee animation when you turn on keep awake. Calm mode and motion none skip it.",
+    "default": "true"
+  },
+  {
+    "path": "daemon.resume_agents",
+    "type": "string",
+    "section": "daemon",
+    "description": "After a daemon restart, ask to resume each pane's agent conversation, resume it, or do neither",
+    "accepted": [
+      "ask",
+      "auto",
+      "off"
+    ],
+    "default": "",
+    "fallback": "ask"
+  },
+  {
+    "path": "daemon.resume_programs",
+    "type": "bool",
+    "section": "daemon",
+    "description": "Let the programs in a pane say how to bring them back after a daemon restart (OSC 7577). A restore offers them as resume_agents says.",
+    "default": "true"
+  },
+  {
+    "path": "daemon.persist_scrollback",
+    "type": "bool",
+    "section": "daemon",
+    "description": "Save each pane's history and show it again after a daemon restart. Off, a client also saves no session screens. A change applies to the history when the daemon next starts.",
+    "default": "true"
+  },
+  {
+    "path": "daemon.client_follows_upgrade",
+    "type": "bool",
+    "section": "daemon",
+    "description": "After a live upgrade of the daemon, a client on this machine also runs the new build. It keeps the same terminal and session.",
+    "default": "true"
+  },
+  {
+    "path": "daemon.persist_scrollback_lines",
+    "type": "int",
+    "section": "daemon",
+    "description": "Most history lines one pane saves. 0 uses 1000. A change applies when the daemon next starts.",
+    "default": "",
+    "max": 1000000
+  },
+  {
+    "path": "daemon.persist_scrollback_kb",
+    "type": "int",
+    "section": "daemon",
+    "description": "Most KiB one pane's saved history takes on disk. 0 uses 2048. A change applies when the daemon next starts.",
+    "default": "",
+    "max": 1048576
+  },
+  {
+    "path": "daemon.pane_log_dir",
+    "type": "string",
+    "section": "daemon",
+    "description": "The folder for pane logs that the pane log key and tuios pipe-pane --log start. An absolute path, or one that starts with ~. Empty uses pane-logs beside the daemon log",
+    "default": ""
+  },
+  {
+    "path": "daemon.pane_log_max_mb",
+    "type": "int",
+    "section": "daemon",
+    "description": "Most MiB one pane log file holds. A full file moves to NAME.1. 0 uses 16",
+    "default": "",
+    "max": 1024,
+    "unit": "MiB",
+    "zero": 1
+  },
+  {
+    "path": "daemon.pane_log_keep",
+    "type": "int",
+    "section": "daemon",
+    "description": "How many full files a pane log keeps beside the file it writes. The oldest goes first. 0 uses 3",
+    "default": "",
+    "max": 20,
+    "zero": 1
+  },
+  {
+    "path": "notifications.rate_limit_ms",
+    "type": "int",
+    "section": "notifications",
+    "description": "Milliseconds in which a second desktop notification from a pane is dropped. 0 keeps every one.",
+    "default": "",
+    "max": 10000
+  },
+  {
+    "path": "notifications.bell_rate_limit_ms",
+    "type": "int",
+    "section": "notifications",
+    "description": "Milliseconds in which a second bell from a pane is dropped. 0 keeps every one.",
+    "default": "",
+    "max": 10000
+  },
+  {
+    "path": "notifications.duration",
+    "type": "int",
+    "section": "notifications",
+    "description": "Seconds an info message stays up. 0 uses the default, 2.",
+    "default": "",
+    "max": 3600,
+    "unit": "s"
+  },
+  {
+    "path": "notifications.warning_duration",
+    "type": "int",
+    "section": "notifications",
+    "description": "Seconds a warning stays up. 0 uses the default, 8.",
+    "default": "",
+    "max": 3600,
+    "unit": "s"
+  },
+  {
+    "path": "notifications.error_duration",
+    "type": "int",
+    "section": "notifications",
+    "description": "Seconds an error stays up when error_sticky is false. 0 uses the default, 15.",
+    "default": "",
+    "max": 3600,
+    "unit": "s"
+  },
+  {
+    "path": "notifications.error_sticky",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Make errors wait for esc instead of expiring",
+    "default": "true"
+  },
+  {
+    "path": "notifications.bell",
+    "type": "string",
+    "section": "notifications",
+    "description": "What a pane's bell does: a dock message, a bell in your terminal, both, or nothing",
+    "accepted": [
+      "toast",
+      "forward",
+      "both",
+      "off"
+    ],
+    "default": "",
+    "fallback": "toast"
+  },
+  {
+    "path": "notifications.style",
+    "type": "string",
+    "section": "notifications",
+    "description": "How a dock message looks: full shows a side bar and a countdown line, plain shows the icon and the text only",
+    "accepted": [
+      "full",
+      "plain"
+    ],
+    "default": "",
+    "fallback": "full"
+  },
+  {
+    "path": "notifications.level",
+    "type": "string",
+    "section": "notifications",
+    "description": "The least severe tuios message the dock shows: info shows every message, warning only warnings and errors, error only errors. Agent and pane alerts do not use this level",
+    "accepted": [
+      "info",
+      "warning",
+      "error"
+    ],
+    "default": "",
+    "fallback": "info"
+  },
+  {
+    "path": "notifications.log_hidden",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Put messages below notifications.level in the log viewer. When off, they go nowhere. Warnings and errors always go to the log",
+    "default": "true"
+  },
+  {
+    "path": "notifications.machine_offer",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Offer to add a machine when a pane logs in to it with ssh or mosh and no [hosts] entry reaches it",
+    "default": "true"
+  },
+  {
+    "path": "notifications.agent.enabled",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Turn every agent alert on or off",
+    "default": "true"
+  },
+  {
+    "path": "notifications.agent.notify",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Send a desktop notification to the attached terminal",
+    "default": "true"
+  },
+  {
+    "path": "notifications.agent.sound",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Make an alert audible",
+    "default": "false"
+  },
+  {
+    "path": "notifications.agent.sound_mode",
+    "type": "string",
+    "section": "notifications",
+    "description": "How an alert sounds: a cue, a BEL, or both",
+    "accepted": [
+      "audio",
+      "bell",
+      "both"
+    ],
+    "default": "",
+    "fallback": "audio"
+  },
+  {
+    "path": "notifications.agent.sound_cooldown_seconds",
+    "type": "int",
+    "section": "notifications",
+    "description": "Shortest gap between two sounds, in seconds. 0 uses 3.",
+    "default": "3",
+    "max": 3600
+  },
+  {
+    "path": "notifications.agent.dock",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Show the alert in the dock. Click it to go to the pane.",
+    "default": "true"
+  },
+  {
+    "path": "notifications.agent.command",
+    "type": "string",
+    "section": "notifications",
+    "description": "Shell command to run on an alert. Empty runs nothing.",
+    "default": ""
+  },
+  {
+    "path": "notifications.agent.settle_seconds",
+    "type": "int",
+    "section": "notifications",
+    "description": "Seconds to wait. tuios drops the alert if the pane changes state.",
+    "default": "2",
+    "max": 3600
+  },
+  {
+    "path": "notifications.agent.suppress_focused",
+    "type": "bool",
+    "section": "notifications",
+    "description": "No alert for the focused pane while the terminal has focus",
+    "default": "true"
+  },
+  {
+    "path": "notifications.agent.quiet_hours",
+    "type": "string",
+    "section": "notifications",
+    "description": "Hours when nothing alerts. Write it as HH:MM-HH:MM.",
+    "default": ""
+  },
+  {
+    "path": "notifications.agent.states.needs_input",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Alert when an agent waits for you",
+    "default": "true"
+  },
+  {
+    "path": "notifications.agent.states.errored",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Alert when an agent stops on an error. While you do not set this, only for an agent whose last prompt you typed.",
+    "default": "true"
+  },
+  {
+    "path": "notifications.agent.states.done",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Alert when an agent reports it finished. While you do not set this, only for an agent whose last prompt you typed.",
+    "default": "true"
+  },
+  {
+    "path": "notifications.agent.states.idle",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Alert when an agent goes quiet",
+    "default": "false"
+  },
+  {
+    "path": "notifications.agent.states.working",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Alert when an agent starts work",
+    "default": "false"
+  },
+  {
+    "path": "notifications.mail.enabled",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Turn mail alerts on or off. Unset follows notifications.agent.enabled.",
+    "default": "",
+    "follows": "notifications.agent.enabled"
+  },
+  {
+    "path": "notifications.mail.notify",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Send a desktop notification for mail. Unset follows notifications.agent.notify.",
+    "default": "",
+    "follows": "notifications.agent.notify"
+  },
+  {
+    "path": "notifications.mail.sound",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Make a mail alert audible. Unset follows notifications.agent.sound.",
+    "default": "",
+    "follows": "notifications.agent.sound"
+  },
+  {
+    "path": "notifications.mail.dock",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Show a mail alert in the dock. Unset follows notifications.agent.dock.",
+    "default": "",
+    "follows": "notifications.agent.dock"
+  },
+  {
+    "path": "notifications.mail.between_agents",
+    "type": "bool",
+    "section": "notifications",
+    "description": "Alert on a message from one agent to another agent too.",
+    "default": "false"
+  },
+  {
+    "path": "appearance.copy_search_max_matches",
+    "type": "int",
+    "section": "appearance",
+    "description": "Matches one copy mode search keeps. The renderer walks every match on every frame, so a very high value slows a one-letter query over a long scrollback. A search that stops at the limit shows 1000+.",
+    "default": "",
+    "min": 100,
+    "max": 100000,
+    "zero": 1
+  },
+  {
+    "path": "appearance.multi_copy_dim",
+    "type": "int",
+    "section": "appearance",
+    "description": "Percent a pane is dimmed when multi copy mode's search found nothing in it. 0 leaves it undimmed.",
+    "default": "",
+    "max": 90
+  },
+  {
+    "path": "appearance.idle_fps",
+    "type": "int",
+    "section": "appearance",
+    "description": "Polls per second while nothing moves. A lower rate saves power. A higher rate sees background work sooner. appearance.max_fps sets the rate while something moves.",
+    "default": "",
+    "min": 1,
+    "max": 60,
+    "zero": 1
+  },
+  {
+    "path": "appearance.whichkey_delay_ms",
+    "type": "int",
+    "section": "appearance",
+    "description": "Milliseconds after the leader key before the which-key panel opens. 0 opens it at once.",
+    "default": "",
+    "max": 5000
+  },
+  {
+    "path": "appearance.tooltip_delay_ms",
+    "type": "int",
+    "section": "appearance",
+    "description": "Milliseconds the pointer rests on a control before its tooltip shows. 0 shows it at once.",
+    "default": "",
+    "max": 5000
+  },
+  {
+    "path": "appearance.zen_reveal_ms",
+    "type": "int",
+    "section": "appearance",
+    "description": "Milliseconds the pointer sits still before zen mode (mouse) hides the borders again",
+    "default": "",
+    "min": 200,
+    "max": 30000,
+    "zero": 1
+  },
+  {
+    "path": "appearance.paste_preview_ms",
+    "type": "int",
+    "section": "appearance",
+    "description": "Milliseconds the paste card stays up with nothing pressed",
+    "default": "",
+    "min": 500,
+    "max": 60000,
+    "zero": 1
+  },
+  {
+    "path": "appearance.chord_timeout_ms",
+    "type": "int",
+    "section": "appearance",
+    "description": "Milliseconds the first key of a two-key chord (gg in copy mode and the scrollback browser) waits for the second",
+    "default": "",
+    "min": 100,
+    "max": 3000,
+    "zero": 1
+  },
+  {
+    "path": "mouse.double_click_ms",
+    "type": "int",
+    "section": "mouse",
+    "description": "Milliseconds after a click in which a second click is a double click. This applies in a pane, on the rail divider, in the Agents list and in the draft editor",
+    "default": "",
+    "min": 100,
+    "max": 1000,
+    "zero": 1
+  },
+  {
+    "path": "mouse.drag_threshold",
+    "type": "int",
+    "section": "mouse",
+    "description": "Cells the pointer moves before a press becomes a drag. This applies to the right button, click-to-type, Ctrl drag, a pane's drop and a file drag",
+    "default": "",
+    "min": 1,
+    "max": 50,
+    "zero": 1
+  },
+  {
+    "path": "tape.banner_ms",
+    "type": "int",
+    "section": "tape",
+    "description": "Milliseconds the \"project tape found\" banner stays on screen",
+    "default": "",
+    "min": 1000,
+    "max": 60000,
+    "zero": 1
+  },
+  {
+    "path": "tape.done_linger_ms",
+    "type": "int",
+    "section": "tape",
+    "description": "Milliseconds the DONE indicator stays on screen after a tape finishes",
+    "default": "",
+    "min": 500,
+    "max": 30000,
+    "zero": 1
+  },
+  {
+    "path": "tape.autorun",
+    "type": "string",
+    "section": "tape",
+    "description": "What happens on entering a directory with a project tape",
+    "accepted": [
+      "off",
+      "ask",
+      "auto"
+    ],
+    "default": ""
+  },
+  {
+    "path": "tape.auto_review",
+    "type": "bool",
+    "section": "tape",
+    "description": "Open the review dialog on detection instead of only badging it",
+    "default": ""
+  },
+  {
+    "path": "tape.show_status",
+    "type": "bool",
+    "section": "tape",
+    "description": "Show the RUNNING pill and a message while a tape plays",
+    "default": "true"
+  },
+  {
+    "path": "dock.meter_interval_ms",
+    "type": "int",
+    "section": "dock",
+    "description": "Milliseconds between measurements of the dock's CPU and RAM readouts",
+    "default": "",
+    "min": 500,
+    "max": 60000,
+    "zero": 1
+  },
+  {
+    "path": "dock.clock.format",
+    "type": "string",
+    "section": "dock",
+    "description": "Go time layout the clock renders in (empty means 15:04); a layout without seconds refreshes once a minute",
+    "default": ""
+  },
+  {
+    "path": "keybindings.window_mode",
+    "type": "bool",
+    "section": "keybindings",
+    "description": "Off: you always type into a pane, and the leader runs every action",
+    "default": "true"
+  },
+  {
+    "path": "debug.show_key_count",
+    "type": "int",
+    "section": "debug",
+    "description": "How many recent keypresses the showkeys overlay keeps, for a screencast",
+    "default": "",
+    "min": 1,
+    "max": 20,
+    "zero": 1
+  },
+  {
+    "path": "debug.show_key_events",
+    "type": "bool",
+    "section": "debug",
+    "description": "Show the on-screen keycast of recent keypresses",
+    "default": ""
+  },
+  {
+    "path": "screenshot.format",
+    "type": "string",
+    "section": "screenshot",
+    "description": "Default output format for captures",
+    "accepted": [
+      "png",
+      "svg",
+      "ansi",
+      "html",
+      "txt"
+    ],
+    "default": ""
+  },
+  {
+    "path": "screenshot.copy",
+    "type": "bool",
+    "section": "screenshot",
+    "description": "Try to copy the capture to the clipboard",
+    "default": "true"
+  },
+  {
+    "path": "screenshot.preview",
+    "type": "bool",
+    "section": "screenshot",
+    "description": "Open the preview panel after a capture",
+    "default": "true"
+  },
+  {
+    "path": "screenshot.directory",
+    "type": "string",
+    "section": "screenshot",
+    "description": "Folder where capture files are saved",
+    "default": ""
+  },
+  {
+    "path": "screenshot.frame",
+    "type": "string",
+    "section": "screenshot",
+    "description": "Dressing around the capture: a window card, a plain card, or nothing",
+    "accepted": [
+      "window",
+      "plain",
+      "none"
+    ],
+    "default": ""
+  },
+  {
+    "path": "screenshot.background",
+    "type": "string",
+    "section": "screenshot",
+    "description": "Wash behind the card. auto takes it from the theme. You can also use none, a hex colour, or hex..hex",
+    "default": ""
+  },
+  {
+    "path": "screenshot.padding",
+    "type": "int",
+    "section": "screenshot",
+    "description": "Space around the card in pixels",
+    "default": "48",
+    "max": 128,
+    "unit": "px"
+  },
+  {
+    "path": "screenshot.radius",
+    "type": "int",
+    "section": "screenshot",
+    "description": "Card corner radius in pixels",
+    "default": "10",
+    "max": 32,
+    "unit": "px"
+  },
+  {
+    "path": "screenshot.shadow",
+    "type": "bool",
+    "section": "screenshot",
+    "description": "Draw a soft shadow under the card",
+    "default": "true"
+  },
+  {
+    "path": "screenshot.controls",
+    "type": "string",
+    "section": "screenshot",
+    "description": "Window control marks: the macOS lights, your glyph set, or none",
+    "accepted": [
+      "auto",
+      "macos",
+      "glyphs",
+      "none"
+    ],
+    "default": ""
+  },
+  {
+    "path": "screenshot.title_format",
+    "type": "string",
+    "section": "screenshot",
+    "description": "Title bar text of a screenshot: {title} (the window title as its title bar shows it), {index} and {cwd}",
+    "default": ""
+  },
+  {
+    "path": "screenshot.font_family",
+    "type": "string",
+    "section": "screenshot",
+    "description": "Font to draw the capture in when your terminal does not say which it uses",
+    "default": ""
+  },
+  {
+    "path": "screenshot.font_file",
+    "type": "string",
+    "section": "screenshot",
+    "description": "Font file to draw PNG with, also embedded in SVG and HTML. It wins over every other font choice.",
+    "default": ""
+  },
+  {
+    "path": "screenshot.scale",
+    "type": "int",
+    "section": "screenshot",
+    "description": "PNG size multiplier",
+    "default": "2",
+    "min": 1,
+    "max": 4
+  },
+  {
+    "path": "screenshot.cursor",
+    "type": "bool",
+    "section": "screenshot",
+    "description": "Draw the cursor cell in the capture",
+    "default": ""
+  },
+  {
+    "path": "recording.fps",
+    "type": "int",
+    "section": "recording",
+    "description": "The most frames a second a screen recording writes. Paints that come closer together merge",
+    "default": "30",
+    "min": 1,
+    "max": 60,
+    "zero": 1
+  },
+  {
+    "path": "recording.directory",
+    "type": "string",
+    "section": "recording",
+    "description": "Folder where each screen recording gets a new folder of its own",
+    "default": ""
+  },
+  {
+    "path": "recording.frames",
+    "type": "bool",
+    "section": "recording",
+    "description": "After the stop, write a PNG of each frame beside the cast",
+    "default": "true"
+  },
+  {
+    "path": "recording.badge",
+    "type": "bool",
+    "section": "recording",
+    "description": "Show the [REC] badge while the screen is recorded. The frames show it too",
+    "default": "true"
+  },
+  {
+    "path": "screensaver.enabled",
+    "type": "bool",
+    "section": "screensaver",
+    "description": "Animate the screen after a spell with no input",
+    "default": "false"
+  },
+  {
+    "path": "screensaver.idle_minutes",
+    "type": "int",
+    "section": "screensaver",
+    "description": "Minutes of quiet before the screen saver starts",
+    "default": "",
+    "min": 1,
+    "max": 240
+  },
+  {
+    "path": "screensaver.effect",
+    "type": "string",
+    "section": "screensaver",
+    "description": "Which effect runs, or random for a different one each time",
+    "accepted": [
+      "random",
+      "binarypath",
+      "blackhole",
+      "bouncyballs",
+      "bubbles",
+      "burn",
+      "crumble",
+      "decrypt",
+      "errorcorrect",
+      "expand",
+      "fireworks",
+      "highlight",
+      "laseretch",
+      "matrix",
+      "middleout",
+      "orbittingvolley",
+      "overflow",
+      "pour",
+      "print",
+      "rain",
+      "randomsequence",
+      "rings",
+      "scattered",
+      "slice",
+      "slide",
+      "smoke",
+      "spotlights",
+      "spray",
+      "swarm",
+      "sweep",
+      "synthgrid",
+      "thunderstorm",
+      "tuffbaby",
+      "unstable",
+      "vhstape",
+      "waves",
+      "wipe"
+    ],
+    "default": ""
+  },
+  {
+    "path": "screensaver.while_busy",
+    "type": "bool",
+    "section": "screensaver",
+    "description": "Start even when a pane is running a command or an agent",
+    "default": "false"
+  },
+  {
+    "path": "spotlight.enabled",
+    "type": "bool",
+    "section": "spotlight",
+    "description": "Light one part of the screen and dim the rest",
+    "default": "false"
+  },
+  {
+    "path": "spotlight.follow",
+    "type": "string",
+    "section": "spotlight",
+    "description": "What the beam follows: the mouse, or the focused pane's cursor. The cursor sends fewer bytes to a remote client",
+    "accepted": [
+      "cursor",
+      "mouse"
+    ],
+    "default": ""
+  },
+  {
+    "path": "spotlight.radius",
+    "type": "int",
+    "section": "spotlight",
+    "description": "Half the beam's height, in rows",
+    "default": "",
+    "min": 2,
+    "max": 200,
+    "unit": "rows"
+  },
+  {
+    "path": "spotlight.dim",
+    "type": "int",
+    "section": "spotlight",
+    "description": "Percent of its light an unlit cell loses",
+    "default": "",
+    "min": 10,
+    "max": 95,
+    "percent": true
+  },
+  {
+    "path": "spotlight.edge",
+    "type": "string",
+    "section": "spotlight",
+    "description": "Cut the beam at its edge, or fade it out. A fade sends about three times the bytes each time the beam moves",
+    "accepted": [
+      "hard",
+      "soft"
+    ],
+    "default": ""
+  },
+  {
+    "path": "spotlight.shake",
+    "type": "bool",
+    "section": "spotlight",
+    "description": "Move the mouse left and right fast to turn the beam on and off. A shake does not move the beam. The follow setting decides where it goes",
+    "default": ""
+  },
+  {
+    "path": "pip.width",
+    "type": "string",
+    "section": "pip",
+    "description": "Width of the picture-in-picture view, border included: cells (12 to 200) or percent of the pane area (30%)",
+    "default": "40",
+    "box_size": true
+  },
+  {
+    "path": "pip.height",
+    "type": "string",
+    "section": "pip",
+    "description": "Height of the picture-in-picture view, border included: cells (3 to 100) or percent of the pane area (30%)",
+    "default": "12",
+    "box_size": true
+  },
+  {
+    "path": "pip.corner",
+    "type": "string",
+    "section": "pip",
+    "description": "Place the picture-in-picture view goes to first: a corner, or the centre of the top or bottom edge. It moves to another place when the cursor enters it",
+    "accepted": [
+      "bottom-right",
+      "bottom-left",
+      "top-right",
+      "top-left",
+      "top-center",
+      "bottom-center"
+    ],
+    "default": ""
+  },
+  {
+    "path": "style.preset",
+    "type": "string",
+    "section": "style",
+    "description": "Style of menus, popups, dialogs, pickers and toasts: card, hairline, slab or classic. Frame panels and the screen reader option keep the classic panels",
+    "accepted": [
+      "card",
+      "hairline",
+      "slab",
+      "classic"
+    ],
+    "default": ""
+  },
+  {
+    "path": "style.border",
+    "type": "string",
+    "section": "style",
+    "description": "Edge of a panel. Empty uses the preset",
+    "accepted": [
+      "",
+      "none",
+      "hairline",
+      "rounded",
+      "spine"
+    ],
+    "default": ""
+  },
+  {
+    "path": "style.selection",
+    "type": "string",
+    "section": "style",
+    "description": "Look of the selected row: fill, bar, text or pill. Empty uses the preset",
+    "accepted": [
+      "",
+      "fill",
+      "bar",
+      "text",
+      "pill"
+    ],
+    "default": ""
+  },
+  {
+    "path": "style.separators",
+    "type": "string",
+    "section": "style",
+    "description": "Line between groups of rows: dashed, solid or blank. Empty uses the preset",
+    "accepted": [
+      "",
+      "dashed",
+      "solid",
+      "blank"
+    ],
+    "default": ""
+  },
+  {
+    "path": "style.padding",
+    "type": "string",
+    "section": "style",
+    "description": "Space inside a panel: compact, normal or roomy. Empty uses the preset",
+    "accepted": [
+      "",
+      "compact",
+      "normal",
+      "roomy"
+    ],
+    "default": ""
+  },
+  {
+    "path": "style.keys",
+    "type": "string",
+    "section": "style",
+    "description": "Look of a key in a hint: text or chips. Empty uses the preset",
+    "accepted": [
+      "",
+      "text",
+      "chips"
+    ],
+    "default": ""
+  },
+  {
+    "path": "style.title",
+    "type": "string",
+    "section": "style",
+    "description": "Look of a panel title: tab, edge, accent or plain. Empty uses the preset",
+    "accepted": [
+      "",
+      "tab",
+      "edge",
+      "accent",
+      "plain"
+    ],
+    "default": ""
+  },
+  {
+    "path": "mermaid.theme",
+    "type": "string",
+    "section": "mermaid",
+    "description": "Colours of tuios mermaid: tuios for the colours of your theme, or a named theme such as flexoki, nord or rose-pine",
+    "default": ""
+  },
+  {
+    "path": "mermaid.background",
+    "type": "string",
+    "section": "mermaid",
+    "description": "Background of a tuios mermaid picture: theme for the theme's colour, or none for the terminal's own background",
+    "accepted": [
+      "theme",
+      "none"
+    ],
+    "default": ""
+  },
+  {
+    "path": "hints.builtins",
+    "type": "string",
+    "section": "hints",
+    "description": "Built-in patterns hints mode looks for: all, none, or names such as url,path,sha",
+    "default": ""
+  },
+  {
+    "path": "hints.alphabet",
+    "type": "string",
+    "section": "hints",
+    "description": "Letters the hint labels are made of, easiest first",
+    "default": ""
+  },
+  {
+    "path": "hints.open",
+    "type": "bool",
+    "section": "hints",
+    "description": "Ctrl and a label opens the URL or path. It does not open on a remote client",
+    "default": "true"
+  },
+  {
+    "path": "hints.dim",
+    "type": "int",
+    "section": "hints",
+    "description": "Percent of its light the text around the hints loses",
+    "default": "",
+    "min": 10,
+    "max": 90,
+    "percent": true
+  },
+  {
+    "path": "hints.all_panes",
+    "type": "bool",
+    "section": "hints",
+    "description": "The hints key labels every pane on the workspace, not only the focused pane",
+    "default": ""
+  },
+  {
+    "path": "path_picker.show_hidden",
+    "type": "bool",
+    "section": "panes",
+    "description": "The path picker lists hidden files. Alt+h in the picker shows or hides them",
+    "default": ""
+  },
+  {
+    "path": "panes.label_keys",
+    "type": "string",
+    "section": "panes",
+    "description": "Keys the pane labels are made of, first pane first. Letters a to z and digits",
+    "default": ""
+  },
+  {
+    "path": "panes.navigator_layout",
+    "type": "string",
+    "section": "panes",
+    "description": "How the pane navigator lists the panes when it opens",
+    "accepted": [
+      "tree",
+      "flat",
+      "cards"
+    ],
+    "default": "",
+    "fallback": "tree"
+  },
+  {
+    "path": "panes.navigator_search",
+    "type": "bool",
+    "section": "panes",
+    "description": "Open the pane navigator ready to type a search",
+    "default": ""
+  },
+  {
+    "path": "panes.drag_and_drop",
+    "type": "bool",
+    "section": "panes",
+    "description": "Drag and drop between panes over the kitty drag and drop protocol (OSC 72)",
+    "default": ""
+  },
+  {
+    "path": "panes.drag_and_drop_desktop",
+    "type": "bool",
+    "section": "panes",
+    "description": "Bridge drags to and from the desktop through a terminal that speaks the protocol (kitty)",
+    "default": ""
+  },
+  {
+    "path": "scratch.width",
+    "type": "string",
+    "section": "scratch",
+    "description": "Width of the scratch terminal, in cells (60) or percent (80%)",
+    "default": "",
+    "box_size": true
+  },
+  {
+    "path": "scratch.height",
+    "type": "string",
+    "section": "scratch",
+    "description": "Height of the scratch terminal, in cells (20) or percent (80%)",
+    "default": "",
+    "box_size": true
+  },
+  {
+    "path": "launcher.gui_command",
+    "type": "string",
+    "section": "launcher",
+    "description": "Command that starts a graphical desktop entry instead of a pane. The entry's argv is added to it. Use a command that takes an argv, such as \"tuios-wayland launch --\" or \"niri msg action spawn --\". Do not use one that joins its arguments into a shell line, such as \"swaymsg exec --\" or \"hyprctl dispatch exec\".",
+    "default": ""
+  },
+  {
+    "path": "launcher.keep_open",
+    "type": "bool",
+    "section": "launcher",
+    "description": "Keep the pane of a program the launcher started after the program exits. A line under the output shows the exit status. Needs a daemon session.",
+    "default": ""
+  },
+  {
+    "path": "workspaces.return_when_empty",
+    "type": "bool",
+    "section": "workspaces",
+    "description": "When the last pane on the workspace on screen closes, show the workspace you came from. Off shows the splash screen",
+    "default": "true"
+  },
+  {
+    "path": "shell.integration",
+    "type": "string",
+    "section": "appearance",
+    "description": "Turn on prompt marks in the bash and zsh shells that new panes start. Your files do not change. off starts each shell as it is",
+    "accepted": [
+      "auto",
+      "off"
+    ],
+    "default": "",
+    "fallback": "auto"
+  },
+  {
+    "path": "shell.login",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Start the shell of each new pane as a login shell, as a macOS terminal does. Then it reads .zprofile, .bash_profile or .profile",
+    "default": ""
+  },
+  {
+    "path": "shell.warm_shells",
+    "type": "int",
+    "section": "appearance",
+    "description": "How many shells the daemon starts before you ask for them, so a new pane opens at once. 0 turns this off.",
+    "default": "1",
+    "max": 8
+  },
+  {
+    "path": "shell.slow_command_seconds",
+    "type": "int",
+    "section": "appearance",
+    "description": "Seconds a shell command runs before tuios tells you that it ended, with a toast and an Inbox item. 0 turns this off.",
+    "default": "15",
+    "max": 86400
+  },
+  {
+    "path": "paste_buffers.limit",
+    "type": "int",
+    "section": "selection",
+    "description": "How many yanks to keep to paste again. When it is full, the oldest goes. 0 keeps none.",
+    "default": "",
+    "max": 1000
+  },
+  {
+    "path": "paste_buffers.max_kb",
+    "type": "int",
+    "section": "selection",
+    "description": "Most KiB all paste buffers hold together, at most 262144 (256 MiB). When it is full, the oldest go. 0 uses 16384.",
+    "default": "",
+    "max": 262144
+  },
+  {
+    "path": "worktree.path",
+    "type": "string",
+    "section": "worktree",
+    "description": "Where new worktrees go, as a template of {{ repo_path }}, {{ repo }} and {{ branch }}, with | slug to make one folder name. A relative path starts at repo_path. Empty puts them under $XDG_DATA_HOME/tuios/worktrees",
+    "default": ""
+  },
+  {
+    "path": "worktree.setup",
+    "type": "string",
+    "section": "worktree",
+    "description": "A shell command to run in every new worktree before the agent starts, such as pnpm i. It runs with sh -c in the worktree, in a window named setup, with no grants. Empty runs nothing",
+    "default": ""
+  },
+  {
+    "path": "worktree.setup_async",
+    "type": "bool",
+    "section": "worktree",
+    "description": "Start the agent at once while the setup runs. A failed setup then keeps the worktree and the branch",
+    "default": ""
+  },
+  {
+    "path": "review.focus",
+    "type": "string",
+    "section": "review",
+    "description": "Which side of the review overlay has the keys when a review opens: the diff or the file list",
+    "accepted": [
+      "diff",
+      "files"
+    ],
+    "default": "",
+    "fallback": "diff"
+  },
+  {
+    "path": "review.scope",
+    "type": "string",
+    "section": "review",
+    "description": "What a review shows when it opens: the changes since the base, or only the uncommitted changes. u switches between them",
+    "accepted": [
+      "base",
+      "uncommitted"
+    ],
+    "default": "",
+    "fallback": "base"
+  },
+  {
+    "path": "files.open_copy_ask_mb",
+    "type": "int",
+    "section": "files",
+    "description": "Above this size in MiB, o on a file of another machine shows the size and asks again before it copies the file here. 0 uses 200",
+    "default": "",
+    "max": 1048576
+  },
+  {
+    "path": "files.open_copy_max_mb",
+    "type": "int",
+    "section": "files",
+    "description": "Above this size in MiB, o on a file of another machine does not copy it here. 0 uses 4096",
+    "default": "",
+    "max": 1048576
+  },
+  {
+    "path": "files.drop_keep_hours",
+    "type": "int",
+    "section": "files",
+    "description": "Hours a file dropped into a pane of another machine stays in that machine's drop folder. 0 uses 24",
+    "default": "",
+    "max": 8760,
+    "zero": 1
+  },
+  {
+    "path": "files.drop_keep_mb",
+    "type": "int",
+    "section": "files",
+    "description": "Most MiB the drop folder holds. A drop that does not fit is refused. 0 uses 256",
+    "default": "",
+    "max": 65536,
+    "zero": 1
+  },
+  {
+    "path": "files.remote.enabled",
+    "type": "bool",
+    "section": "files",
+    "description": "Let a click on a path read the file from the machine where the pane runs. Off turns every option below off",
+    "default": "true"
+  },
+  {
+    "path": "files.remote.preview",
+    "type": "bool",
+    "section": "files",
+    "description": "Ctrl+click on a path of another machine opens the preview",
+    "default": "true"
+  },
+  {
+    "path": "files.remote.menu",
+    "type": "bool",
+    "section": "files",
+    "description": "Show the rows for another machine on the path menu",
+    "default": "true"
+  },
+  {
+    "path": "files.remote.open_system",
+    "type": "bool",
+    "section": "files",
+    "description": "Open with the system app copies a file of another machine to the cache here, then opens it",
+    "default": "true"
+  },
+  {
+    "path": "files.remote.read_only",
+    "type": "bool",
+    "section": "files",
+    "description": "A copy of a far file that tuios opens here is read-only. A change to the copy never goes back to the far file",
+    "default": "true"
+  },
+  {
+    "path": "files.remote.copy_here",
+    "type": "bool",
+    "section": "files",
+    "description": "Copy to this machine copies a file of another machine to a folder here",
+    "default": "true"
+  },
+  {
+    "path": "files.remote.preview_ask_mb",
+    "type": "int",
+    "section": "files",
+    "description": "Above this size in MiB, the preview of a file of another machine asks first. 0 uses 10",
+    "default": "",
+    "max": 1048576
+  },
+  {
+    "path": "files.remote.cache_mb",
+    "type": "int",
+    "section": "files",
+    "description": "Most MiB the cache of copies of far files holds. The oldest copies go first. 0 uses 4096",
+    "default": "",
+    "max": 1048576
+  },
+  {
+    "path": "files.open_copy_keep_days",
+    "type": "int",
+    "section": "files",
+    "description": "Days a copy of a far file stays when nobody opens it again. 0 uses 7, and -1 keeps every copy",
+    "default": "",
+    "min": -1,
+    "max": 3650
+  },
+  {
+    "path": "rex.bridge",
+    "type": "bool",
+    "section": "daemon",
+    "description": "Keep the Rex blocks that show tuios panes in step with the panes: focus, zoom, and labels with the agent state",
+    "default": ""
+  },
+  {
+    "path": "rex.server",
+    "type": "string",
+    "section": "daemon",
+    "description": "The Rex server for rex.bridge: local, unix:///path, http://host:port or host:port. Empty uses local",
+    "default": ""
+  },
+  {
+    "path": "rex.list",
+    "type": "bool",
+    "section": "daemon",
+    "description": "List the sessions and blocks of the Rex servers that tuios can reach",
+    "default": "true"
+  },
+  {
+    "path": "workspaces.new_window_when_empty",
+    "type": "bool",
+    "section": "workspaces",
+    "description": "When you switch to a workspace with no panes, open a new pane there. It starts in the folder of the pane you came from",
+    "default": ""
+  }
+]
