@@ -23784,3 +23784,18 @@ that the tool refused. Run on 2026-12-25 on Linux, real backend:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestCockpitThreadShowsAChart$' .`.
+## The waits of the harness
+
+The harness asks the client and the daemon over their socket where it once
+waited a fixed time. Each control breaks what a wait asks for. Run on
+2026-12-25 on Linux, real backend, on the commits that made the change:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The daemon ignores `kill-server` | `TUIOS_E2E_BIN` is a script that does nothing for `kill-server` | `TestMasterPositionFromConfig`: "survived kill-server with sessions [mp] still listed", and "a process this test started still runs" | **caught** |
+| The client never sends its state | `SyncStateToDaemon` returns at once | `TestSharedBorderKeyResizeKeepsTheDivider` does not end in 100 s | **caught** |
+| The client names the wrong mode | `GetSessionInfoData` starts from "terminal" | `TestPiPWatchesAPaneFromTheCorner`: "the client reaches window_management mode" | **caught** |
+| The late kitty answer is ignored | `enableLateKitty` is never called | `TestKittyLateProbeAnswerKeepsGraphics`: "a picture to reach the host after a late probe answer" | **caught** |
+| `n` reopens the sheet of a running start | the `CockpitNewAgent` before the change, and a start that answers 6 s late | `TestCockpitSpawnSheet` fails. With the change and the same late answer it passes | **caught** |
+| A test runs over its limit | `TUIOS_E2E_TEST_LIMIT=3s` | "the test ran over its own limit of 3s", its screen and the goroutines | **caught** |
+| A test waits for a lock it holds | `TestTapeSnapFullscreenFillsTheScreen` reads the layout inside `WaitFor`, `TUIOS_E2E_TEST_LIMIT=8s` | "a client's screen is locked", then "still hangs 20s after its programs stopped", exit code 3 | **caught** |
