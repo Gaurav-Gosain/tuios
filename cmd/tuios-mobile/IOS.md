@@ -148,6 +148,18 @@ person looks at the agent. `presence.go` says when the app is on the screen: iOS
 makes the app active for less than a second while the device locks or its Lock
 Screen wakes, and that is no return.
 
+Go decides what the card says and how it looks (`livecard.Card`): one task, all
+agents, or Tilly. The widget only draws. iOS gives a card 160 points, so each look
+has versions from roomy to short, and the first that fits is drawn. The card has
+Allow only in a version that shows the whole command. The largest text sizes have a
+layout of their own.
+
+Allow and Reject are an App Intent (`LiveCardAnswer`). iOS runs it in the app, asks
+a locked device for the unlock, and starts the app when it is closed.
+`livecard/widget/build.sh` writes the list of intents for the widget and for the
+app, in `resources`. Without the one for the app, iOS runs a press inside the
+widget, and nothing hears it.
+
 So without push, the card of a closed app shows old data. tuios keeps its link
 for about 30 seconds after it leaves the screen, and updates the card in this
 time. One minute after the last update, the card shows its time, as "As of 9:41".
