@@ -104,50 +104,42 @@ func byShebang(s string) Lang {
 		}
 		prog, _, _ = strings.Cut(rest, " ")
 	}
+	return byProgram(prog)
+}
+
+// Shebangs and shell redirections share the same interpreter names.
+var interpreters = [...]struct {
+	names string
+	lang  Lang
+}{
+	{"make gmake", langMake},
+	{"sed gsed", langSed},
+	{"sh bash dash ksh mksh ash", langBash},
+	{"python pypy", langPython},
+	{"node nodejs", langJavaScript},
+	{"deno bun ts-node tsx", langTypeScript},
+	{"ruby jruby rbx", langRuby},
+	{"escript", langErlang},
+	{"Rscript", langR},
+	{"awk gawk mawk nawk", langAwk},
+	{"tclsh wish", langTcl},
+	{"pwsh", langPowerShell},
+	{"lua luajit", langLua},
+}
+
+func byProgram(prog string) Lang {
 	for len(prog) > 0 && (isDigit(prog[len(prog)-1]) || prog[len(prog)-1] == '.') {
 		prog = prog[:len(prog)-1]
 	}
-	switch prog {
-	case "make", "gmake":
-		return langMake
-	case "sed", "gsed":
-		return langSed
-	case "sh", "bash", "dash", "ksh", "mksh", "ash":
-		return langBash
-	case "zsh":
-		return langZsh
-	case "fish":
-		return langFish
-	case "python", "pypy":
-		return langPython
-	case "node", "nodejs":
-		return langJavaScript
-	case "deno", "bun", "ts-node", "tsx":
-		return langTypeScript
-	case "ruby", "jruby", "rbx":
-		return langRuby
-	case "perl":
-		return langPerl
-	case "elixir":
-		return langElixir
-	case "escript":
-		return langErlang
-	case "julia":
-		return langJulia
-	case "Rscript":
-		return langR
-	case "awk", "gawk", "mawk", "nawk":
-		return langAwk
-	case "tclsh", "wish":
-		return langTcl
-	case "pwsh":
-		return langPowerShell
-	case "php":
-		return langPHP
-	case "lua", "luajit":
-		return langLua
-	case "groovy":
-		return langGroovy
+	for _, l := range [...]Lang{langZsh, langFish, langPerl, langElixir, langJulia, langPHP, langGroovy} {
+		if langs[l].name == prog {
+			return l
+		}
+	}
+	for _, p := range interpreters {
+		if hasWord(p.names, prog) {
+			return p.lang
+		}
 	}
 	return 0
 }

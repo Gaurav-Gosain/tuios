@@ -1,5 +1,7 @@
 package glint
 
+import "strings"
+
 type shellSpec struct {
 	fish bool
 	ps   bool
@@ -27,6 +29,10 @@ const (
 	shHeredoc
 	shANSI
 	shBack
+	shLast
+	shPair
+	shTriple
+	shNested
 	shCont = 1 << 8
 )
 
@@ -37,19 +43,14 @@ type shx struct {
 	cmd   bool
 	role  uint8
 	mode  uint16
-	aux   uint32
-	hd    uint32
-	hdf   uint16
-	hdSet bool
+	hd    State
+	start int
 	depth int
 }
 
 func scanShell(l *langDef, st State, s string, toks []Token) (State, []Token) {
-	return scanShellSpec(l.shell, st, s, toks, 0)
-}
-
-func scanShellSpec(sp *shellSpec, st State, s string, toks []Token, base int) (State, []Token) {
-	x := shx{lx: lx{s: s, toks: toks, base: base}, sp: sp, kw: sp.lazy.get(sp.kw, false), cmd: st.mode()&shCont == 0, mode: st.mode() &^ shCont, aux: st.aux()}
+	sp := l.shell
+	x := shx{lx: lx{s: s, toks: toks}, sp: sp, kw: sp.lazy.get(sp.kw, false), cmd: st.mode()&shCont == 0, mode: st.mode() &^ shCont}
 	i := 0
 	switch x.mode & 0xF {
 	case shDQ:
@@ -60,36 +61,35 @@ func scanShellSpec(sp *shellSpec, st State, s string, toks []Token, base int) (S
 		i = x.ansi(0)
 	case shBack:
 		i = x.back(0)
-	case shHeredoc:
-		i = x.heredocLine()
+	case shHeredoc, shLast, shPair, shTriple, shNested:
+		out := x.heredocLine(st)
+		return out, x.toks
 	default:
 		x.mode = shCode
 	}
-	if i == 0 && st.mode() == 0 && hasAt(s, 0, "#!") {
-		x.emit(len(s), CommentHashbang)
-		i = len(s)
+	if st == (State{}) && len(s) > 0 && s[0] == '#' && !sp.ps {
+		c := CommentSingle
+		if len(s) > 1 && s[1] == '!' {
+			c = CommentHashbang
+		}
+		return State{}, append(toks, tok(len(s), c))
 	}
 	x.code(i, 0)
 	x.emit(len(s), Text)
 	if x.mode == shCode {
-		if x.hdSet {
-			x.mode, x.aux = shHeredoc|x.hdf, x.hd
-		} else {
-			x.aux = 0
-			if len(s) > 0 && s[len(s)-1] == '\\' {
-				x.mode = shCont
-			}
+		if x.hd != (State{}) {
+			return x.hd, x.toks
+		}
+		if len(s) > 0 && s[len(s)-1] == '\\' {
+			x.mode = shCont
 		}
 	}
-	return mkState(x.mode, 0, 0, x.aux), x.toks
+	return mkState(x.mode, 0, 0, 0), x.toks
 }
 
-func isShellMeta(b byte) bool {
-	switch b {
-	case ' ', '\t', '\r', '|', '&', ';', '<', '>', '(', ')', '$', '`', '"', '\'', '\\', '{', '}':
-		return true
-	}
-	return false
+var shellMeta = [256]bool{
+	' ': true, '\t': true, '\r': true, '|': true, '&': true, ';': true, '<': true, '>': true, '(': true, ')': true,
+	'$': true, '`': true, '"': true, '\'': true, '\\': true, '{': true, '}': true,
 }
 
 func (x *shx) code(i int, stop byte) int {
@@ -172,6 +172,7 @@ func (x *shx) code(i int, stop byte) int {
 			x.emitHot(j, Operator)
 			x.cmd = true
 			x.role = 0
+			x.start = j
 			i = j
 		case b == '<' || b == '>':
 			j := i + 1
@@ -190,7 +191,7 @@ func (x *shx) code(i int, stop byte) int {
 func (x *shx) word(i int) int {
 	s := x.s
 	j := i
-	for j < len(s) && !isShellMeta(s[j]) {
+	for j < len(s) && !shellMeta[s[j]] {
 		if s[j] == '=' && x.cmd && j > i {
 			break
 		}
@@ -207,7 +208,7 @@ func (x *shx) word(i int) int {
 		x.emitHot(j, varClass(w))
 		x.emitHot(j+1, Operator)
 		k := j + 1
-		for k < len(s) && !isShellMeta(s[k]) {
+		for k < len(s) && !shellMeta[s[k]] {
 			k++
 		}
 		x.emitHot(k, String)
@@ -256,6 +257,11 @@ func (x *shx) word(i int) int {
 		}
 		x.emitHot(j, NameFunction)
 		return j
+	}
+	if (w == "-c" || w == "-e") && x.sp == &bashSpec {
+		if end := x.script(i, j); end > j {
+			return end
+		}
 	}
 	if allDigits(w) {
 		x.emitHot(j, NumberInteger)
@@ -394,7 +400,8 @@ func (x *shx) sub(i int, inStr bool) int {
 		return i
 	}
 	x.depth++
-	cmd, role, mode := x.cmd, x.role, x.mode
+	cmd, role, mode, start := x.cmd, x.role, x.mode, x.start
+	x.start = i
 	x.cmd, x.mode = true, shCode
 	j := x.code(i, ')')
 	if x.mode != shCode && inStr {
@@ -403,7 +410,7 @@ func (x *shx) sub(i int, inStr bool) int {
 	if x.mode == shCode {
 		x.mode = mode
 	}
-	x.cmd, x.role = cmd, role
+	x.cmd, x.role, x.start = cmd, role, start
 	x.depth--
 	if j < len(x.s) && x.s[j] == ')' {
 		k := j + 1
@@ -514,7 +521,7 @@ func (x *shx) heredocOpen(i int) int {
 	j := i + 2
 	f := uint16(0)
 	if j < len(s) && s[j] == '-' {
-		f |= 1 << 4
+		f |= shTabs
 		j++
 	}
 	j = skipSpace(s, j)
@@ -522,58 +529,303 @@ func (x *shx) heredocOpen(i int) int {
 	if j < len(s) && (s[j] == '\'' || s[j] == '"') {
 		q = s[j]
 		j++
-		f |= 1 << 5
+		f |= shLiteral
 	}
-	if j < len(s) && s[j] == '\\' {
+	if q == 0 && j < len(s) && s[j] == '\\' {
 		j++
-		f |= 1 << 5
+		f |= shLiteral
 	}
 	k := j
-	for k < len(s) && (isWord(s[k]) || s[k] == '-' || s[k] == '.') {
-		k++
-	}
-	if k == j {
-		return i
+	if q != 0 {
+		for k < len(s) && s[k] != q {
+			k++
+		}
+		if k == len(s) {
+			return i
+		}
+	} else {
+		for k < len(s) && (isWord(s[k]) || s[k] == '-' || s[k] == '.') {
+			k++
+		}
+		if k == j {
+			return i
+		}
 	}
 	e := k
 	if q != 0 {
-		if e >= len(s) || s[e] != q {
-			return i
-		}
 		e++
 	}
 	x.emit(e, StringHeredoc)
-	x.hd, x.hdf, x.hdSet = hashWord(s[j:k], false), shHeredoc|f, true
+	if x.hd.v&15 == shTriple {
+		return e
+	}
+	lang := shellLanguage(s[x.start:], 0)
+	if lang == 0 {
+		lang = ByName(s[j:k])
+	}
+	if lang == 0 {
+		lang = shUnknown
+	}
+	doc := mkState(shHeredoc|f|uint16(lang)<<6, 0, 0, markerHash(s[j:k]))
+	switch x.hd.v & 15 {
+	case 0:
+		x.hd = doc
+	case shHeredoc:
+		x.hd = State{shPair | compactDoc(x.hd)<<4 | compactDoc(doc)<<24}
+	case shPair:
+		x.hd = State{x.hd.v&^15 | shTriple | compactDoc(doc)<<44}
+	}
 	return e
 }
 
-func (x *shx) heredocLine() int {
-	s := x.s
-	i := 0
-	if x.mode&(1<<4) != 0 {
-		for i < len(s) && s[i] == '\t' {
+// Only inspect the command when a heredoc or a quoted script needs it.
+// A redirect can occur on either side of <<, up to the next pipe.
+func shellLanguage(s string, flag byte) Lang {
+	var prog, wrapper string
+	var lang Lang
+	skip, file, dockerBuild, dockerFile := false, false, false, false
+	for i := 0; i < len(s); {
+		i = skipSpace(s, i)
+		if i >= len(s) || strings.IndexByte("|;&()#", s[i]) >= 0 {
+			break
+		}
+		if s[i] == '<' || s[i] == '>' {
+			file = s[i] == '>'
+			skip = !file
+			i++
+			for i < len(s) && (s[i] == '<' || s[i] == '>' || s[i] == '-') {
+				i++
+			}
+			continue
+		}
+		start := i
+		for i < len(s) && !isSpace(s[i]) && strings.IndexByte("|;&()<>", s[i]) < 0 {
+			switch s[i] {
+			case '\'', '"':
+				if end := strings.IndexByte(s[i+1:], s[i]); end >= 0 {
+					i += end + 1
+				}
+			case '\\':
+				if i+1 < len(s) {
+					i++
+				}
+			}
 			i++
 		}
-	}
-	e := len(s)
-	for e > i && (s[e-1] == '\r' || s[e-1] == ' ') {
-		e--
-	}
-	if e > i && hashWord(s[i:e], false) == x.aux {
-		x.emit(len(s), StringHeredoc)
-		x.mode, x.aux = shCode, 0
-		return len(s)
-	}
-	if x.mode&(1<<5) == 0 {
-		for j := 0; j < len(s); j++ {
-			if s[j] == '$' && j+1 < len(s) && (isWord(s[j+1]) || s[j+1] == '{' || s[j+1] == '(') {
-				x.emit(j, StringHeredoc)
-				mode := x.mode
-				j = x.dollar(j, true) - 1
-				x.mode = mode
+		w := strings.Trim(s[start:i], "'\"")
+		if skip {
+			skip = false
+			continue
+		}
+		if file || prog == "tee" && !strings.HasPrefix(w, "-") {
+			file = false
+			if l := Detect(w, ""); l != 0 {
+				return l
 			}
+			continue
+		}
+		if prog != "" {
+			if prog == "docker" {
+				if dockerFile && w == "-" && dockerBuild {
+					lang = langDocker
+				}
+				dockerFile = hasWord("-f --file", w)
+				dockerBuild = dockerBuild || w == "build"
+			}
+			continue
+		}
+		if strings.HasPrefix(w, "-") {
+			skip = hasWord("-u -g -h -C -p --user --group -o -F -J --adjustment --signal --kill-after", w) ||
+				wrapper == "timeout" && (w == "-s" || w == "-k") ||
+				wrapper == "nice" && w == "-n" || wrapper == "ssh" && (w == "-i" || w == "-l")
+			continue
+		}
+		if strings.Contains(w, "=") {
+			continue
+		}
+		if hasWord("timeout ssh", wrapper) {
+			wrapper = ""
+			continue
+		}
+		w, _, _ = strings.Cut(w, " ")
+		w = w[strings.LastIndexByte(w, '/')+1:]
+		switch {
+		case hasWord("env sudo timeout nice ssh", w):
+			wrapper = w
+			continue
+		case hasWord("psql sqlite3 mysql", w):
+			lang = langSQL
+		case w == "jq":
+			lang = langJSON
+		default:
+			lang = byProgram(w)
+		}
+		prog = w
+		if flag != 0 {
+			break
 		}
 	}
-	x.emit(len(s), StringHeredoc)
-	return len(s)
+	switch flag {
+	case 'c':
+		if lang != langBash && lang != langZsh && lang != langPython {
+			return 0
+		}
+	case 'e':
+		if lang != langJavaScript && lang != langRuby && lang != langPerl {
+			return 0
+		}
+	}
+	return lang
+}
+
+func (x *shx) script(flag, end int) int {
+	s := x.s
+	i := skipSpace(s, end)
+	if i >= len(s) || (s[i] != '\'' && s[i] != '"') {
+		return end
+	}
+	lang := shellLanguage(s[x.start:flag], s[flag+1])
+	if lang == 0 {
+		return end
+	}
+	j := strings.IndexByte(s[i+1:], s[i])
+	if j < 0 {
+		return end
+	}
+	j += i + 1
+	cls := StringSingle
+	if s[i] == '"' {
+		if strings.ContainsAny(s[i+1:j], "\\$`") {
+			return end
+		}
+		cls = StringDouble
+	}
+	x.emit(i, Text)
+	x.emit(i+1, cls)
+	_, x.toks = scanNested(&langs[lang], State{}, s[i+1:j], x.toks, i+1)
+	x.end = j
+	x.emit(j+1, cls)
+	x.cmd = false
+	return j + 1
+}
+
+const (
+	shDocBits       = (1<<20 - 1) << 4
+	shBodyBits      = (1<<20 - 1) << 44
+	shTabs          = 1 << 4
+	shLiteral       = 1 << 5
+	shUnknown  Lang = 255 // Only the first body line can supply a shebang.
+)
+
+// One document uses the regular mode and 24-bit marker hash. For a queue,
+// the four low bits count down from shTriple to shLast. Each document takes
+// 20 bits: two flags, a language byte and ten bits of the hash. With two
+// documents the last slot holds the active scanner mode instead.
+func compactDoc(st State) uint64 {
+	return st.v>>4&1023 | uint64(st.aux()&1023)<<10
+}
+
+func markerHash(s string) uint32 {
+	h := uint32(2166136261)
+	for i := 0; i < len(s); i++ {
+		h = (h ^ uint32(s[i])) * 16777619
+	}
+	return h & auxMask
+}
+
+func (x *shx) heredocLine(st State) State {
+	kind := st.v & 15
+	mode := st.mode()
+	mask, hash := uint32(auxMask), st.aux()
+	inner := mkState(st.outer(), 0, 0, uint32(st.sub()))
+	if kind != shHeredoc {
+		mask, hash = 1023, uint32(st.v>>14)&1023
+		inner = State{st.v >> 44}
+		if kind == shTriple {
+			inner = State{}
+		}
+		if kind == shNested {
+			inner = State{shLast | st.v>>20&shDocBits | st.v&shBodyBits}
+		}
+	}
+	line := strings.TrimSuffix(x.s, "\r")
+	if mode&shTabs != 0 {
+		line = strings.TrimLeft(line, "\t")
+	}
+	if markerHash(line)&mask == hash {
+		x.emit(len(x.s), StringHeredoc)
+		switch kind {
+		case shPair:
+			return State{shLast | st.v>>20&shDocBits}
+		case shTriple:
+			return State{shPair | st.v>>24<<4}
+		}
+		return State{}
+	}
+	l := Lang(mode >> 6)
+	if l == shUnknown {
+		l = 0
+		if strings.HasPrefix(line, "#!") {
+			l = byShebang(line[2:])
+		}
+		st.v = st.v&^(255<<6) | uint64(l)<<6
+	}
+	if l != 0 {
+		inner, x.toks = l.Line(inner, x.s, x.toks)
+	} else {
+		x.emit(len(x.s), StringHeredoc)
+	}
+	if mode&shLiteral == 0 && strings.IndexByte(x.s, '$') >= 0 {
+		x.expand()
+	}
+	if kind == shTriple {
+		return st
+	}
+	if kind == shHeredoc && inner.v&15 == shHeredoc && langs[l].shell != nil {
+		return State{shNested | compactDoc(st)<<4 | compactDoc(inner)<<24}
+	}
+	if kind == shHeredoc {
+		return mkState(st.mode(), inner.mode(), Lang(inner.aux()), hash)
+	}
+	if kind == shNested {
+		if inner == (State{}) {
+			return State{shLast | st.v&shDocBits}
+		}
+		return State{shNested | st.v&shDocBits | inner.v&shDocBits<<20 | inner.v&shBodyBits}
+	}
+	return State{st.v&^shBodyBits | uint64(inner.mode())<<44}
+}
+
+// Scan the full body line first so a substitution inside a string doesn't
+// change its closing quote. Merge the shell tokens in the caller's buffer.
+func (x *shx) expand() {
+	body := x.toks
+	x.toks = append(x.toks, tok(0, 255))
+	n := len(x.toks)
+	x.end = 0
+	for j := 0; j+1 < len(x.s); j++ {
+		if x.s[j] == '\\' {
+			j++
+			continue
+		}
+		if x.s[j] != '$' {
+			continue
+		}
+		b := x.s[j+1]
+		if !isWord(b) && b != '{' && b != '(' {
+			continue
+		}
+		for len(body) > 0 && body[0].End() <= j {
+			x.emit(body[0].End(), body[0].Class())
+			body = body[1:]
+		}
+		if len(body) > 0 {
+			x.emit(j, body[0].Class())
+		}
+		j = x.dollar(j, true) - 1
+	}
+	for _, t := range body {
+		x.emit(t.End(), t.Class())
+	}
+	x.toks = x.toks[:copy(x.toks, x.toks[n:])]
 }

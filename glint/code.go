@@ -1391,10 +1391,15 @@ func allCaps(w string) bool {
 }
 
 func hasWord(list, w string) bool {
-	for f := range fields(list) {
-		if f == w {
+	for start := 0; start < len(list); {
+		end := start
+		for end < len(list) && list[end] != ' ' {
+			end++
+		}
+		if end > start && list[start:end] == w {
 			return true
 		}
+		start = end + 1
 	}
 	return false
 }
