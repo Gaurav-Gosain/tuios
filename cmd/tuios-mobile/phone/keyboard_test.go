@@ -8,6 +8,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 )
 
 // TestKeyboardOnlyWhenAsked: a screen opens without the keyboard. The new agent
@@ -192,6 +193,20 @@ func TestKeyboardStaysWhenThePaneGoes(t *testing.T) {
 		}
 		r.Type("ls")
 		r.want("ls", "")
+	}
+}
+
+// TestAPhoneOnItsSideShowsTheTerminal: with the keyboard open, a phone on its
+// side keeps rows of the terminal and its whole width.
+func TestAPhoneOnItsSideShowsTheTerminal(t *testing.T) {
+	d := device{name: "side", w: 852, h: 393, right: 44, bottom: 21, left: 44}
+	r := openPane(t, d, "w2", func(b *phonetest.Backend) { b.Screen = "$ " })
+	r.a.Set(func(s *phone.Settings) { s.FitPanes = true })
+	r.press(rightPane)
+	r.SetInsets(d.top, d.right, 210, d.left)
+	r.pass(time.Second)
+	if f := r.b.Pane("w2").Term().Frame(); !r.typing() || f.Rows < 4 || f.Cols < 70 {
+		t.Fatalf("typing %v in %d columns and %d rows: %q", r.typing(), f.Cols, f.Rows, r.Texts())
 	}
 }
 

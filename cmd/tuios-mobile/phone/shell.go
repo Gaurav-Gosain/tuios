@@ -189,7 +189,9 @@ func (a *App) region(t Tab) {
 }
 
 // homeSplit reports whether Home keeps its list beside the page.
-func (a *App) homeSplit() bool { return a.wide() && !a.alone() && !a.besideTalk() }
+func (a *App) homeSplit() bool {
+	return a.wide() && !a.alone() && !a.besideTalk() && !a.paneAlone()
+}
 
 // pageLeft is where the page starts that a notice belongs to: after the rail,
 // and after the list of Home.

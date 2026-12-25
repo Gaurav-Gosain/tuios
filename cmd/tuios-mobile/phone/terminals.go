@@ -200,6 +200,14 @@ func fitTo(p Pane, ps *paneState) {
 	}
 }
 
+// paneAlone says that a terminal has the whole width: a phone on its side has
+// no room for a list beside it.
+func (a *App) paneAlone() bool {
+	a.on()
+	top, over := a.top()
+	return over && (top.Kind == routePane || top.Kind == routeSession) && a.lay.Get().Short
+}
+
 func (a *App) setScale(v float32) {
 	v = min(max(v, leastText), mostText)
 	if abs(v-1) < 0.01 {
