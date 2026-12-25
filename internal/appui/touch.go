@@ -66,6 +66,16 @@ type ItemText struct {
 	Next string
 }
 
+// askedBy says who asks with the name of the pane. The daemon sends the program
+// and the id of the pane, and no person knows a pane by its id.
+func askedBy(who, name string) string {
+	program, _, ok := strings.Cut(who, "pane ")
+	if name = strings.TrimSpace(name); !ok || name == "" {
+		return who
+	}
+	return program + "the pane " + name
+}
+
 // TextOf is the words for an item of machine about name. Its Title is empty
 // for an item that its own question describes best.
 func TextOf(machine, name string, it *dc.AttentionItem) ItemText {
@@ -74,7 +84,7 @@ func TextOf(machine, name string, it *dc.AttentionItem) ItemText {
 		t := ItemText{Title: sum, Next: "Answer this on " + machine + ". tuios shows the question on its screen."}
 		if ac := it.Access; ac != nil {
 			if ac.Who != "" {
-				t.Body = "Asked by " + ac.Who + "."
+				t.Body = "Asked by " + askedBy(ac.Who, it.Name) + "."
 			}
 			t.Quote, t.Points = strings.TrimSpace(ac.Reason), ac.Meaning
 			if ac.Warning != "" {

@@ -30,6 +30,21 @@ type asked struct {
 	all          *ui.Signal[bool]
 	holds        int
 	queue        *AskQueue
+	// pane is set for a question over the terminals. Its pane can lose its
+	// connection before the machine does.
+	pane bool
+}
+
+// up reports whether an answer to r can arrive now.
+func (q *asked) up(r Row) bool {
+	if !q.a.connected(r.Machine) {
+		return false
+	}
+	if !q.pane {
+		return true
+	}
+	open := q.a.openOf(pageOf(routePane, r))
+	return open == nil || open.state.Get().err != Offline
 }
 
 func (q *asked) hold() int {
@@ -138,7 +153,7 @@ func (q *asked) answers(width func() float32) answers {
 	a := q.a
 	a.on()
 	r := q.row()
-	if !r.ok || !a.connected(r.Machine) || !waitsForAnswer(r.Item) {
+	if !r.ok || !q.up(r.Row) || !waitsForAnswer(r.Item) {
 		return answers{}
 	}
 	v := a.askOf(r.Row)
@@ -198,7 +213,7 @@ func (a *App) pill(label string) float32 { return 44 + 8.6*a.scale()*float32(len
 func (q *asked) press(id, mark string) {
 	a := q.a
 	r := ui.Untrack(q.row)
-	if !r.ok || !q.armed.Peek() || !a.connected(r.Machine) {
+	if !r.ok || !q.armed.Peek() || !ui.Untrack(func() bool { return q.up(r.Row) }) {
 		return
 	}
 	v := a.askOf(r.Row)
@@ -329,8 +344,7 @@ func (q *asked) says() {
 	state := func() (string, s.Color) {
 		a.on()
 		r := q.row()
-		m := a.machineOf(r.Machine)
-		if m == nil || !m.Up() {
+		if !q.up(r.Row) {
 			return r.Machine + " is not connected. You can answer when it connects again.", tone.Text2
 		}
 		if !r.ok {
@@ -415,19 +429,8 @@ func (q *asked) text(d *askSeen) {
 	if place := placeLine(r); place != "" && !isHeldEdit(it) && place != "In "+placeOf(r)+"." {
 		txt(place, font.Line, tone.Text2)
 	}
-	if risky(it) {
-		column(s.Padding(12, 16), s.Gap(6), s.Radius(controlRadius), s.Background(tone.Err.Alpha(0.12))).Children(func() {
-			for i, words := range riskWords(it, d.held) {
-				row(s.Gap(10), s.Align(s.Start)).Children(func() {
-					ui.Box().Style(s.Size(s.Px(20)), s.NoShrink(true), s.MarginTop(1)).Children(func() {
-						if i == 0 {
-							Icon("circle-alert", 20, tone.Err)
-						}
-					})
-					txt(words, font.Line, tone.Err).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
-				})
-			}
-		})
+	if risky(it) && !q.small {
+		riskBox(riskWords(it, d.held))
 	}
 	if d.reading {
 		slow := ui.NewSignal(false)
@@ -439,6 +442,39 @@ func (q *asked) text(d *askSeen) {
 			})
 		})
 	}
+}
+
+func riskBox(lines []string) {
+	column(s.Padding(12, 16), s.Gap(6), s.Radius(controlRadius), s.Background(tone.Err.Alpha(0.12))).Children(func() {
+		for i, words := range lines {
+			row(s.Gap(10), s.Align(s.Start)).Children(func() {
+				ui.Box().Style(s.Size(s.Px(20)), s.NoShrink(true), s.MarginTop(1)).Children(func() {
+					if i == 0 {
+						Icon("circle-alert", 20, tone.Err)
+					}
+				})
+				txt(words, font.Line, tone.Err).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+			})
+		}
+	})
+}
+
+// risks says why a request can do harm. It stands with the buttons, so that no
+// long command takes it off the screen while an answer is in reach.
+func (q *asked) risks() {
+	lines := func() string {
+		q.a.on()
+		r := q.row()
+		if !risky(r.Item) {
+			return ""
+		}
+		return strings.Join(riskWords(r.Item, q.a.askOf(r.Row).held), "\n")
+	}
+	ui.DynamicOn(lines, func(text string) {
+		if text != "" {
+			riskBox(strings.Split(text, "\n"))
+		}
+	})
 }
 
 func well(content func()) {
@@ -588,7 +624,7 @@ func (q *asked) reply(leave func()) {
 			a.on()
 			now := q.row()
 			v := a.askOf(now.Row)
-			return v.flying == "" && v.done == "" && (kind == replyMessage || a.connected(now.Machine))
+			return v.flying == "" && v.done == "" && (kind == replyMessage || q.up(now.Row))
 		}
 		var speak func()
 		if a.Hooks.Dictate != nil {

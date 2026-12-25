@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -446,6 +448,18 @@ func (p *Pane) Send(b []byte) {
 	defer p.mu.Unlock()
 	p.b.act("type", p.machine, p.window, strconv.Quote(string(b)))
 	p.got += string(b)
+}
+
+// LosePanes ends the link of every open pane for the reason why. Without a
+// reason it brings the links back.
+func (b *Backend) LosePanes(why string) {
+	b.mu.Lock()
+	b.PaneErr = why
+	panes := slices.Collect(maps.Values(b.panes))
+	b.mu.Unlock()
+	for _, p := range panes {
+		p.changed()
+	}
 }
 
 func (p *Pane) Term() *termview.Term { return p.t }

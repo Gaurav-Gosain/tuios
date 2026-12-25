@@ -560,7 +560,7 @@ func TestARiskSaysWhyOnce(t *testing.T) {
 	r.items(it)
 	r.openItem("a1")
 	r.until("the page does not say why", func() bool { return r.shows("This deletes a tree of files without asking.") })
-	r.sees("Risk: outside the worktree.")
+	r.sees("This writes outside the pane's worktree.")
 	if r.shows("recursive delete") {
 		t.Errorf("the page says a rule twice: %q", r.Texts())
 	}
@@ -674,7 +674,7 @@ func TestBeforeThis(t *testing.T) {
 // not allow it at all.
 func TestARiskyRequestTakesTwoPresses(t *testing.T) {
 	it := heldBash("r1", "rm -rf build")
-	it.Risk = []string{"rm-recursive"}
+	it.Risk = []string{"recursive delete"}
 	it.Options, it.AlwaysScope = []string{"once", "always", "deny"}, []string{"Bash(rm:*)"}
 	r := askApp(t, 390, 844, it)
 	if _, ok := r.AccessNamed("Allow once"); ok {
@@ -780,7 +780,7 @@ func TestHomeAllowsForGood(t *testing.T) {
 	r.until("no answer went out", func() bool { return len(r.b.sent()) > 0 })
 	r.answers(answered{Kind: "decide", Request: "r1", Decision: dc.DecideAlways})
 	risky := heldBash("r2", "rm -rf build")
-	risky.Risk, risky.Options, risky.AlwaysScope = []string{"rm-recursive"}, it.Options, []string{"Bash(rm:*)"}
+	risky.Risk, risky.Options, risky.AlwaysScope = []string{"recursive delete"}, it.Options, []string{"Bash(rm:*)"}
 	r = askApp(t, 393, 852, risky)
 	r.at("Review")
 	if _, ok := r.AccessNamed("More answers"); ok {
@@ -993,6 +993,44 @@ func TestAQuestionTakesNoText(t *testing.T) {
 	r.answers()
 }
 
+// TestTheReasonStaysOpen: the field for a reason stays with its text while the
+// keyboard leaves little room, and when the card of the question is built again.
+func TestTheReasonStaysOpen(t *testing.T) {
+	for _, scale := range []float32{1, 1.3, 1.8} {
+		it := heldBash("r1", "rm -rf build")
+		it.Risk = []string{"recursive delete", "outside the worktree"}
+		r := askApp(t, 393, 852, it)
+		r.SetPreferences(ui.Preferences{TextScale: scale})
+		r.a.Open(Route{Kind: routePane, Machine: "devbox", Session: "web", Window: "w1"}, false)
+		r.settle()
+		r.tap("Reject and say why")
+		if err := r.Focus("Reject and say why"); err != nil {
+			t.Fatal(err)
+		}
+		r.Type("use a copy")
+		r.settle()
+		r.SetInsets(59, 0, 380, 0)
+		r.pass(time.Second)
+		r.sees("use a copy")
+		if on, _ := r.TextInputActive(); !on {
+			t.Fatalf("scale %v: the keyboard closed: %q", scale, r.Texts())
+		}
+		if risk, allow := r.at("This writes outside the pane's worktree."), r.at("Allow once"); risk.Offscreen && !allow.Offscreen {
+			t.Errorf("scale %v: the risk is hidden at %v while Allow once is in reach at %v", scale, risk.Bounds, allow.Bounds)
+		}
+		if b := r.at("Send").Bounds; b.Y < 59 || b.Y+b.H > 852-380 {
+			t.Fatalf("scale %v: Send is at %v", scale, b)
+		}
+		r.SetInsets(59, 0, 34, 0)
+		r.items()
+		r.settle()
+		r.items(it)
+		r.pass(time.Second)
+		r.sees("use a copy")
+		r.at("Send")
+	}
+}
+
 // TestATapOpensTheRequest: a notification opens its live request. It waits for
 // the link, and says so when the request is closed.
 func TestATapOpensTheRequest(t *testing.T) {
@@ -1103,7 +1141,7 @@ func TestInboxTouchShowsTheThing(t *testing.T) {
 		"access": {item: with(item(dc.AttentionAsk, "reader asks to answer its workers"), func(it *dc.AttentionItem) {
 			it.RequestID, it.Options = "r1", []string{"Yes", "No"}
 			it.Access = &dc.AccessAsk{Who: "claude in pane w1", Reason: "Three workers wait.", Meaning: []string{"It can answer their questions."}, Warning: "It can allow commands."}
-		}), row: "reader asks to answer its workers", want: []string{"Asked by claude in pane w1.", "Three workers wait.", "It can answer their questions.", "It can allow commands.", "Answer this on devbox. tuios shows the question on its screen."}, not: []string{"Yes", "No", "Send"}},
+		}), row: "reader asks to answer its workers", want: []string{"Asked by claude in the pane reader.", "Three workers wait.", "It can answer their questions.", "It can allow commands.", "Answer this on devbox. tuios shows the question on its screen."}, not: []string{"Yes", "No", "Send"}},
 		"upgrade": {item: with(item(dc.AttentionAsk, "Upgrade tuios to v0.15.0?"), func(it *dc.AttentionItem) {
 			it.RequestID, it.Options, it.Upgrade = "r1", []string{"Yes", "No"}, &dc.UpgradeAsk{}
 		}), row: "Upgrade tuios to v0.15.0?", want: []string{"Answer this on devbox. tuios shows the question on its screen."}, not: []string{"Yes", "No"}},

@@ -141,6 +141,9 @@ type notifier struct {
 	busy  map[string]bool
 	asks  map[string]int
 	held  []heldPush
+	// opened are the notifications that the person touched. Their requests get
+	// no other one while the app opens the page.
+	opened map[string]bool
 
 	retry    time.Duration
 	answered func(phone.Row)
@@ -149,7 +152,7 @@ type notifier struct {
 
 func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool) *notifier {
 	n := &notifier{b: b, ui: ui, tray: tr, on: on, path: filepath.Join(dir, "alerts.json"), front: true, retry: time.Second,
-		lock: func() phone.LockRule { return phone.LockRule{} }, due: map[string]*note{}, busy: map[string]bool{}, asks: map[string]int{}}
+		lock: func() phone.LockRule { return phone.LockRule{} }, due: map[string]*note{}, busy: map[string]bool{}, asks: map[string]int{}, opened: map[string]bool{}}
 	if data, err := os.ReadFile(n.path); err == nil {
 		_ = json.Unmarshal(data, &n.kept)
 	}
@@ -196,6 +199,9 @@ func (n *notifier) setFront(front bool) {
 				a.Seen = true
 			}
 		}
+	}
+	if !front {
+		clear(n.opened)
 	}
 	n.front, n.seen = front, true
 	n.mu.Unlock()
@@ -344,7 +350,7 @@ func (n *notifier) sync() {
 		case !on || !known[a.Machine]:
 			n.dropLocked(id)
 		case !fresh[a.Machine]:
-			if on && !front && a.Seen && !a.Shown && !a.Answered && !n.kept.Quiet[a.Machine] {
+			if on && !front && a.Seen && !a.Shown && !a.Answered && !n.kept.Quiet[a.Machine] && !n.opened[id] {
 				n.showLocked(id, a, true)
 			}
 		case !open:
@@ -390,6 +396,16 @@ func (n *notifier) sync() {
 			n.kept.Alerts[id] = a
 		}
 		a.agent = l.agent
+		if n.opened[id] {
+			if a.Shown {
+				n.hideLocked(id)
+			}
+			a.Seen, a.Shown = true, false
+			if looked, _ := n.ui.OnScreen(l.machine, l.item.ID); looked {
+				delete(n.opened, id)
+			}
+			continue
+		}
 		if front {
 			looked, judged := n.ui.OnScreen(l.machine, l.item.ID)
 			if !judged {
@@ -590,7 +606,7 @@ func (n *notifier) fromPush(machine string, p pushPayload) {
 		next.Prompt = &pr
 	}
 	n.kept.Alerts[id] = next
-	if n.inFront() && n.ui.LooksAt(machine, it.Session, it.Window) {
+	if n.opened[id] || n.inFront() && n.ui.LooksAt(machine, it.Session, it.Window) {
 		next.Seen = true
 		if a != nil && a.Shown {
 			n.hideLocked(id)
@@ -623,6 +639,7 @@ func (n *notifier) tapped(id string) {
 	}
 	n.mu.Lock()
 	a := n.kept.Alerts[id]
+	n.opened[id] = true
 	var r phone.Row
 	if a != nil {
 		a.Seen = true

@@ -233,6 +233,54 @@ func TestTheAppGoesAway(t *testing.T) {
 	r.want("on the screen again")
 }
 
+// TestATouchBringsNoOther: a touch on a notification opens the app. The same
+// request gets no other notification while its page opens, and a silent one
+// after the person leaves without an answer.
+func TestATouchBringsNoOther(t *testing.T) {
+	for name, kept := range map[string]bool{"kept": true, "from the system": false} {
+		t.Run(name, func(t *testing.T) {
+			r := alerts(t)
+			if kept {
+				r.n.front = false
+				r.items(approvalItem("1", "ls"))
+				r.want("closed", "1|a1: Run this command?|ls|Allow once"+reject)
+				r.m.State.Items = nil
+			}
+			r.m.State.Opened, r.m.State.Read = 2, 1
+			r.start()
+			r.n.tapped("tuios:studio:1")
+			delete(r.tray, "tuios:studio:1")
+			r.loud = 0
+			quiet := func(when string) {
+				t.Helper()
+				r.n.sync()
+				time.Sleep(5 * time.Millisecond)
+				if got := r.shown(); len(got) > 0 {
+					t.Fatalf("%s: %q", when, got)
+				}
+			}
+			quiet("before the app is active")
+			r.n.setFront(true)
+			quiet("before the link")
+			r.n.fromPush("studio", push("1", ""))
+			quiet("a push")
+			r.m.State.Read = 2
+			r.on = map[string]bool{"1": false}
+			r.items(approvalItem("1", "ls"))
+			quiet("before the page")
+			r.on = map[string]bool{"1": true}
+			quiet("on the page")
+			r.on = map[string]bool{"1": false}
+			quiet("on another page")
+			r.n.setFront(false)
+			r.want("after the app", "1|a1: Run this command?|ls|Allow once"+reject)
+			if r.loud != 0 {
+				t.Fatal("it makes a sound again")
+			}
+		})
+	}
+}
+
 func push(id, risk string) pushPayload {
 	p := pushPayload{V: 1, Type: "open", ID: id, Kind: dc.AttentionApproval, Session: "web", Window: "w" + id, Name: "a" + id, Summary: "approve Bash: rm -rf build",
 		RequestID: "r" + id, Options: []string{"once", "deny"}}

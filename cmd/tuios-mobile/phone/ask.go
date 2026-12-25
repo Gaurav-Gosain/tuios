@@ -34,7 +34,11 @@ type asking struct {
 	askLift   *ui.Signal[trayLift]
 	writing   *ui.Signal[bool]
 	replying  *ui.Signal[bool]
-	first     *ui.Memo[string]
+	// saysWhy is the request for which the person opened the field for a
+	// reason. The field is open again when the card is built again.
+	saysWhy string
+	rescued map[string]rescue
+	first   *ui.Memo[string]
 }
 
 func newAsking() asking {
@@ -490,7 +494,33 @@ func (a *App) leftWords(r Row, now string) []*ui.Signal[string] {
 	return out
 }
 
+// rescue is a reason that went to the message box because its request closed.
+type rescue struct{ words, was, now string }
+
+// giveBack returns the words of a request that is open again, when nobody
+// changed the message box since.
+func (a *App) giveBack() {
+	for k, moved := range a.rescued {
+		p := strings.Split(strings.TrimPrefix(k, replyMark), "\x00")
+		m := a.machineOf(p[0])
+		if m == nil || !m.Up() || !m.State.Fresh() {
+			continue
+		}
+		if _, open := a.liveRow(Row{Machine: p[0], Item: &dc.AttentionItem{ID: p[3]}}); !open {
+			continue
+		}
+		delete(a.rescued, k)
+		box := a.draft(talkDraft + Route{Machine: p[0], Session: p[1], Window: p[2]}.key())
+		if d := a.draft(k); box.Peek() == moved.now && d.Peek() == "" {
+			d.Set(moved.words)
+			box.Set(moved.was)
+			a.keepDrafts()
+		}
+	}
+}
+
 func (a *App) rescueDrafts() {
+	a.giveBack()
 	for k, d := range a.drafts {
 		rest, ok := strings.CutPrefix(k, replyMark)
 		if !ok || strings.TrimSpace(d.Peek()) == "" {
@@ -508,7 +538,12 @@ func (a *App) rescueDrafts() {
 			continue
 		}
 		to := a.draft(talkDraft + Route{Machine: p[0], Session: p[1], Window: p[2]}.key())
-		to.Set(joinWords(d.Peek(), to.Peek()))
+		moved := rescue{d.Peek(), to.Peek(), joinWords(d.Peek(), to.Peek())}
+		if a.rescued == nil {
+			a.rescued = map[string]rescue{}
+		}
+		a.rescued[k] = moved
+		to.Set(moved.now)
 		d.Set("")
 		a.keepDrafts()
 	}

@@ -44,6 +44,7 @@ func (a *App) lights(el ui.Element, key string) {
 func (a *App) look() {
 	now := &seen{lit: map[string]bool{}, known: map[string]bool{}}
 	covered := a.newOpen.Peek()
+	var shows func(AgentKey) bool
 	r, over := a.peekTop()
 	wide := a.lay != nil && a.isWide()
 	if !over && a.tab.Peek() == TabTerminal {
@@ -53,7 +54,7 @@ func (a *App) look() {
 	if over && !covered && r.full() {
 		if r.Kind == routeSession || r.Kind == routePane {
 			st := a.stageOf(r)
-			r = st.route(a.paneIn(st, a.panes(st)))
+			r, shows = st.route(a.paneIn(st, a.panes(st))), st.shows
 		}
 		now.page = r.key()
 	}
@@ -67,7 +68,7 @@ func (a *App) look() {
 			k := seenKey(m.Name, it.ID)
 			now.known[k] = true
 			shown := over && !covered && r.Kind == routeItem && r.Machine == m.Name && r.Label == it.ID
-			if shown || home && a.lit[k] > 0 || it.Window != "" && now.page == (Route{Machine: m.Name, Session: it.Session, Window: it.Window}).key() {
+			if shown || home && a.lit[k] > 0 || shows != nil && it.Window != "" && shows(AgentKey{m.Name, it.Session, it.Window}) || it.Window != "" && now.page == (Route{Machine: m.Name, Session: it.Session, Window: it.Window}).key() {
 				now.lit[k] = true
 			}
 		}

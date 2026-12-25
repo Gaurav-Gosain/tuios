@@ -76,9 +76,9 @@ func safeShots(click func(tt *ui.Tester, name string)) []shot {
 	}
 	risk := func(a *phone.App, f *fixture) {
 		f.item(0, func(it *dc.AttentionItem) {
-			it.Summary, it.Risk = "approve Bash: rm -rf build/ && make release", []string{"rm-recursive"}
+			it.Summary, it.Risk = "approve Bash: rm -rf build/ && make release", []string{"recursive delete"}
 		})
-		f.approval = dc.Approval{Risk: []dc.RiskReason{{Rule: "rm-recursive", Why: "The command deletes a folder and all files in it."}}}
+		f.approval = dc.Approval{Risk: []dc.RiskReason{{Rule: "recursive delete", Why: "deletes a tree of files without asking"}}}
 		sheet(a, f, 0)
 	}
 	held := func(f *fixture) {

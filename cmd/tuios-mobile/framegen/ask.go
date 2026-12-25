@@ -61,7 +61,7 @@ func askShots() []shot {
 		{name: "ask-long", prep: open(held("approve Bash: echo step 01…"), func(b *phonetest.Backend) {
 			b.Approvals = map[string]dc.Approval{"r1": {Target: strings.Join(steps, "\n")}}
 		})},
-		{name: "ask-risky", prep: open(with(held("approve Bash: rm -rf build dist"), func(it *dc.AttentionItem) { it.Risk = []string{"rm-recursive"} }), nil), act: func(tt *ui.Tester) {
+		{name: "ask-risky", prep: open(with(held("approve Bash: rm -rf build dist"), func(it *dc.AttentionItem) { it.Risk = []string{"recursive delete"} }), nil), act: func(tt *ui.Tester) {
 			tt.Advance(time.Second)
 			click("Allow once")(tt)
 		}},
@@ -116,7 +116,7 @@ func ask(b *phonetest.Backend, it dc.AttentionItem) {
 func askMany(b *phonetest.Backend) {
 	st := &b.Machines[0].State
 	st.Items = append(st.Items,
-		dc.AttentionItem{ID: "a3", Kind: dc.AttentionApproval, Session: "web", Window: "w5", Harness: "codex", Name: "dark-mode", Summary: "approve Bash: rm -rf node_modules", Risk: []string{"rm-recursive"}, RequestID: "r3", Options: []string{"once", "deny"}, Since: phonetest.Ago(3 * time.Minute)},
+		dc.AttentionItem{ID: "a3", Kind: dc.AttentionApproval, Session: "web", Window: "w5", Harness: "codex", Name: "dark-mode", Summary: "approve Bash: rm -rf node_modules", Risk: []string{"recursive delete"}, RequestID: "r3", Options: []string{"once", "deny"}, Since: phonetest.Ago(3 * time.Minute)},
 		dc.AttentionItem{ID: "a4", Kind: dc.AttentionPlan, Session: "api", Window: "w6", Harness: "claude-code", Name: "rate-limits", Summary: "Count retries once", RequestID: "r4", PlanSHA: "p", Since: phonetest.Ago(4 * time.Minute)},
 		dc.AttentionItem{ID: "a5", Kind: dc.AttentionMail, Session: "web", Window: "w5", Harness: "codex", Name: "dark-mode", Summary: "The build is green.", Since: phonetest.Ago(5 * time.Minute)})
 	st.Inbox = appui.BuildInbox(st.Agents, st.Items)

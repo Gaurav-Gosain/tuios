@@ -126,12 +126,17 @@ func messageRight(harness string) string {
 	return "write"
 }
 
+// shortNotice is the longest notice that stays beside its button at a large
+// text size.
+const shortNotice = 12
+
 func (a *App) lookOnly(machine string, words func() string, grant func() appui.Grant) {
+	long := func() bool { return a.scale() >= largeText && len(words()) > shortNotice }
 	ui.Show(func() bool { return words() != "" }, func() {
-		row(s.Padding(8, 8, 8, 16), s.Gap(10), s.MinHeight(touch), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well), s.NoShrink(true), s.Wrap(func() bool { return a.scale() >= largeText })).Children(func() {
-			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.Background(tone.Need), s.NoShrink(true))
+		row(s.Padding(8, 8, 8, 16), s.Gap(10), s.MinHeight(touch), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well), s.NoShrink(true), s.Wrap(long)).Children(func() {
+			ui.Show(func() bool { return a.scale() < largeText || long() }, needDot)
 			txt(words, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(func() s.Length {
-				if a.scale() >= largeText {
+				if long() {
 					return s.Percent(80)
 				}
 				return s.Px(0)
@@ -165,17 +170,23 @@ func (a *App) typingRefused(machine string, refusal func() error) {
 		}
 		return appui.MissingGrant(refusal())
 	}
+	brief := func(short, title string) string {
+		if a.scale() >= largeText {
+			return short
+		}
+		return short + " " + title
+	}
 	a.lookOnly(machine, func() string {
 		a.on()
 		if g := a.lastGrantOf(machine, "write"); len(g.Missing) > 0 {
-			return "View only. " + deniedTitle(machine, g.Missing)
+			return brief("View only.", deniedTitle(machine, g.Missing))
 		}
 		err := refusal()
 		if err == nil {
 			return ""
 		}
 		if g := appui.MissingGrant(err); len(g.Missing) > 0 {
-			return "Not typed. " + deniedTitle(machine, g.Missing)
+			return brief("Not typed.", deniedTitle(machine, g.Missing))
 		}
 		return refusedWords(machine, "write", err)
 	}, grant)

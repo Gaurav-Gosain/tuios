@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -217,6 +218,9 @@ func (a *App) stagePage(st *stage, root bool) {
 	}, func(x, y stageView) bool { return x.whole == y.whole && reflect.DeepEqual(x, y) })
 	a.chords(func() Route { return st.route(view.Peek().pane) })
 	p := &stagePart{a: a, st: st, view: view, live: live, drag: ui.NewSignal(uint64(0)), moving: ui.NewSignal(false), slide: move, tabs: map[int]ui.Element{}, heads: map[string]ui.Element{}}
+	st.shows = func(k AgentKey) bool {
+		return k.Machine == st.at.Machine && k.Session == st.at.Session && slices.Contains(view.Peek().panes(), k.Window)
+	}
 	a.sheet(p.moving, "Move the pane", 0.62, p.places)
 	loud := func() bool { return !a.tightTyping() }
 	empty := func() bool {
@@ -267,7 +271,10 @@ func (a *App) stagePage(st *stage, root bool) {
 				p.body = body
 				body.Children(p.stage)
 				ui.Watch(body.Size().Get, func(v, _ ui.Size) { size.Set(v) })
-				a.askOver(func() Route { return st.route(view.Get().pane) }, &askStage{low: p.underStrips, at: func(k AgentKey) (askSpot, bool) {
+				a.askOver(func() Route { return st.route(view.Get().pane) }, &askStage{low: p.underStrips, bare: func() bool {
+					a.on()
+					return !st.loaded && view.Get().pane == "" && (st.err != "" || !a.isUp(st.at.Machine))
+				}, at: func(k AgentKey) (askSpot, bool) {
 					v := view.Get()
 					gap := float32(0)
 					if a.lay.Get().Panes != 1 && !a.tightTyping() {
@@ -289,6 +296,7 @@ func (a *App) stagePage(st *stage, root bool) {
 	}, func() {
 		ui.Shortcut(0, ui.KeyBack, func() { a.change(func() { st.enlarged = false }) })
 	})
+	ui.Watch(func() string { return strings.Join(view.Get().panes(), " ") }, func(string, string) { a.look() })
 	ui.Watch(func() string { return view.Get().pane }, func(now, was string) {
 		if was != "" && now != was && !has(a.panes(st), was) && !a.known.gone[st.route(was).key()] {
 			a.say("The pane "+st.titles[was]+" closed.", nil)

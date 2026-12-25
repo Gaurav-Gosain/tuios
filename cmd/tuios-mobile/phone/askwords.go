@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/risk"
 )
 
 type toolKind int
@@ -196,6 +197,9 @@ func kindWords(it *dc.AttentionItem) string {
 
 func riskWords(it *dc.AttentionItem, held *dc.Approval) []string {
 	why := map[string]string{}
+	for _, r := range risk.Builtin() {
+		why[r.Name] = r.Why
+	}
 	if held != nil {
 		for _, h := range held.Risk {
 			why[h.Rule] = h.Why
@@ -206,7 +210,7 @@ func riskWords(it *dc.AttentionItem, held *dc.Approval) []string {
 		words := why[name]
 		switch {
 		case words == "":
-			words = "Risk: " + name
+			words = "This matches the risk rule " + name
 		case strings.HasPrefix(words, "the "):
 			words = "T" + words[1:]
 		default:

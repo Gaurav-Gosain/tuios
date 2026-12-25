@@ -12,15 +12,21 @@ import (
 )
 
 const (
-	overRoom  = 480
-	askRest   = 45
-	askGrows  = 235
-	askText   = 56
-	askLeast  = 64
+	overRoom = 480
+	askRest  = 45
+	askGrows = 235
+	askText  = 56
+	askLeast = 64
+	// askWhole is more height than a question has: its text does not scroll by
+	// itself, and the text and the answers scroll as one.
+	askWhole  = 1 << 20
 	askEdges  = 24
 	paneLeast = 340
 	veilHigh  = 28
 )
+
+// noBreak is a space at which a line does not break.
+const noBreak = "\xc2\xa0"
 
 type overAsk struct {
 	machine, id string
@@ -30,6 +36,8 @@ type overAsk struct {
 type askStage struct {
 	low func() float32
 	at  func(AgentKey) (askSpot, bool)
+	// bare says that no pane shows because the machine does not answer.
+	bare func() bool
 }
 
 type askSpot struct {
@@ -74,7 +82,7 @@ func (a *App) askOver(at func() Route, on *askStage) func() bool {
 			return askNow{}
 		}
 		ask, ok := queue.Next(questions(a.inbox.Get()), AskPlace{Here: here(), Shown: shown, Typing: typing()})
-		ask.Full = ask.Full && !tight()
+		ask.Full = ask.Full && (a.replying.Get() || !tight())
 		return askNow{ask, ok}
 	}, func(x, y askNow) bool { return reflect.DeepEqual(x, y) })
 	ui.Watch(a.away.Get, func(away, was bool) {
@@ -103,7 +111,7 @@ func (a *App) askOver(at func() Route, on *askStage) func() bool {
 		mine := askHere(last, AskPlace{Here: ui.Untrack(here)})
 		q.queue, q.worker = queue, mine && ui.Untrack(at).N == fromLead
 		key := agentKey(last)
-		q.near = mine
+		q.near, q.pane = mine, floats
 		q.here = floats && ui.Untrack(func() bool { return askShown(last, AskPlace{Here: here(), Shown: shown}) })
 		spot := func() askSpot {
 			p, ok := on.at(key)
@@ -133,7 +141,17 @@ func (a *App) askOver(at func() Route, on *askStage) func() bool {
 		}
 		if floats {
 			in := place
-			at := s.Of(s.Left(0), s.Right(0), s.Top(func() s.Length { return s.Px(on.low()) }))
+			at := s.Of(s.Left(0), s.Right(0), s.Top(func() s.Length {
+				if on.bare() {
+					return s.Auto
+				}
+				return s.Px(on.low())
+			}), s.Bottom(func() s.Length {
+				if on.bare() {
+					return s.Px(0)
+				}
+				return s.Auto
+			}))
 			if k.full {
 				at = s.Of(s.Left(0), s.Right(0), s.PaddingLeft(func() float32 { return spot().X }), s.PaddingRight(func() float32 {
 					if p := spot(); p.W > 0 {
@@ -190,9 +208,15 @@ func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool) 
 		r := q.row()
 		w := r.Name() + " " + kindWords(r.Item)
 		if n := more(); n > 0 {
-			w += ". " + strconv.Itoa(n) + " more"
+			w += ". " + strconv.Itoa(n) + noBreak + "more"
 		}
 		return w
+	}
+	brief := func() string {
+		if r := q.row(); a.scale() >= largeText {
+			return r.Name() + " " + kindWords(r.Item)
+		}
+		return words()
 	}
 	el := tap(words, func() {
 		r := ui.Untrack(q.row).Row
@@ -207,7 +231,7 @@ func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool) 
 		a.change(func() { q.queue.Open(r) })
 	}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Padding(10, 12, 10, 16), s.Margin(6, 0), side, s.MinHeight(touch), s.Radius(22), raisedStyle).Children(func() {
 		needDot()
-		line(words, font.Line, tone.Text).Style(grow)
+		line(brief, font.Line, tone.Text).Style(grow)
 		Icon("chevron-up", 18, tone.Text3)
 	})
 	a.lightsAsk(el, q)
@@ -224,17 +248,19 @@ func (a *App) lightsAsk(el ui.Element, q *asked) {
 
 func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element {
 	size := ui.Current().Size()
-	why := ui.NewSignal(false)
+	asks := ui.Untrack(q.row).Row
+	why := ui.NewSignal(a.saysWhy == askID(asks))
 	var head, in ui.Element
-	below, flows := ui.NewSignal(float32(0)), ui.NewSignal(false)
-	answers := func(edges s.Edges) {
-		in = column(s.Padding(edges), s.Gap(10), s.NoShrink(true))
+	below := ui.NewSignal(float32(0))
+	answers := func() {
+		in = column(s.Padding(0, 18, 16, 18), s.Gap(10), s.NoShrink(true))
 		foot := in.Size()
 		ui.Watch(func() float32 { return foot.Get().Height }, func(h, _ float32) { below.Set(h) })
 		in.Children(func() {
+			q.risks()
 			q.says()
-			q.show(func() float32 { return in.Size().Get().Width - edges.Left - edges.Right })
-			a.askWords(q, why)
+			q.show(func() float32 { return in.Size().Get().Width - 36 })
+			a.askWords(q, why, func() { a.saysWhy = askID(asks) })
 		})
 	}
 	q.small = true
@@ -243,12 +269,8 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		head = row(s.Gap(10), s.Padding(14, 8, 0, 18), s.MinHeight(touch), s.NoShrink(true))
 		above := head.Size()
 		left := func() float32 { return room() - above.Get().Height - askEdges }
-		if room != nil {
-			ui.Watch(func() bool { return q.all.Get() && left()-below.Get() < askLeast*a.scale() }, func(short, _ bool) {
-				if short {
-					flows.Set(true)
-				}
-			})
+		flows := func() bool {
+			return room != nil && (q.all.Get() || risky(q.row().Item)) && left()-below.Get() < askLeast*a.scale()
 		}
 		head.Children(func() {
 			needDot()
@@ -292,25 +314,41 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 				a.change(func() { q.queue.Later(r) })
 			}).Label("Later: "+ui.Untrack(q.row).Name()).Style(s.Padding(10, 14), s.MinHeight(touch))
 		})
-		veiled(tone.Raised, func(at *ui.ScrollState) {
-			ui.ScrollView().TrackScroll(at).Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length {
-				most := size.Get().Height * 0.38
-				switch {
-				case flows.Get():
-					return s.Px(max(askText, left()))
-				case room != nil:
-					return s.Px(max(askText, min(most, left()-below.Get())))
-				}
-				return s.Px(max(100, most))
-			})).Children(func() {
-				column(s.Padding(2, 18, 14, 18), s.Gap(12)).Children(func() {
-					txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading)
-					q.detail()
-					ui.Show(flows.Get, func() { answers(s.Edges{}) })
+		text := func() {
+			veiled(tone.Raised, func(at *ui.ScrollState) {
+				ui.ScrollView().TrackScroll(at).Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length {
+					most := size.Get().Height * 0.38
+					switch {
+					case flows():
+						return s.Px(askWhole)
+					case room != nil:
+						return s.Px(max(askText, min(most, left()-below.Get())))
+					}
+					return s.Px(max(100, most))
+				})).Children(func() {
+					column(s.Padding(2, 18, 14, 18), s.Gap(12)).Children(func() {
+						txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading)
+						q.detail()
+					})
 				})
+			}).Style(s.Shrink(1))
+		}
+		if room == nil {
+			text()
+			answers()
+			return
+		}
+		veiled(tone.Raised, func(at *ui.ScrollState) {
+			ui.ScrollView().TrackScroll(at).Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length { return s.Px(max(askText, left())) })).Children(func() {
+				text()
+				answers()
 			})
 		}).Style(s.Shrink(1))
-		ui.Show(func() bool { return !flows.Get() }, func() { answers(s.Edges{Right: 18, Bottom: 16, Left: 18}) })
+		ui.Watch(func() [2]float32 { return [2]float32{left(), below.Get()} }, func(_, _ [2]float32) {
+			if a.saysWhy == askID(asks) {
+				ui.AfterFrame(func() { in.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.End, NearestContainer: true}) })
+			}
+		})
 	})
 	a.footed(el)
 	a.lightsAsk(el, q)
@@ -327,7 +365,7 @@ func veiled(under s.Color, list func(at *ui.ScrollState)) ui.Element {
 	})
 }
 
-func (a *App) askWords(q *asked, open *ui.Signal[bool]) {
+func (a *App) askWords(q *asked, open *ui.Signal[bool], opened func()) {
 	ui.DynamicOn(func() replyKind {
 		k := q.replyKind()
 		if k != replyReason && k != replyAnswer {
@@ -343,7 +381,10 @@ func (a *App) askWords(q *asked, open *ui.Signal[bool]) {
 			if r := ui.Untrack(q.row); r.Item.Kind == dc.AttentionPlan {
 				label = "Keep planning and say why"
 			}
-			button(label, lookQuiet, func() { open.Set(true) }).Style(s.MinHeight(touch), s.Padding(8, 16))
+			button(label, lookQuiet, func() {
+				opened()
+				open.Set(true)
+			}).Style(s.MinHeight(touch), s.Padding(8, 16))
 		})
 	})
 }
