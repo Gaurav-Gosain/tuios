@@ -29,6 +29,7 @@ var optionWalkSkips = map[string]string{
 	"daemon.agent_binaries":            "a list, which a value arriving as one string cannot spell",
 	"rex.servers":                      "a list, which a value arriving as one string cannot spell",
 	"appearance.scroll_column_presets": "a list of percents, which a value arriving as one string cannot spell",
+	"daemon.unset_env":                 "a list, which a value arriving as one string cannot spell",
 	"daemon.respond_from_shell":        "a grant to act as the person, which set-option, a verb any pane can call, must not be able to switch",
 	"daemon.single_client":             "detaches the person's other clients on every attach, which set-option, a verb any pane can call, must not be able to switch; detach-client needs admin for the same reason",
 	"daemon.display":                   "gives every new pane the display of the person's client, which set-option, a verb any pane can call, must not be able to switch",

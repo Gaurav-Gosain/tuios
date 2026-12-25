@@ -132,6 +132,7 @@ func ValidateConfigWithRegistry(cfg *UserConfig, registry *KeybindRegistry) *Val
 	validateSSHAgent(cfg, result)
 	validateSSH(cfg, result)
 	validateDisplay(cfg, result)
+	validateUnsetEnv(cfg, result)
 	validateLinkPolicies(cfg, result)
 	validatePanePermissions(cfg, result)
 	validateAgentWork(cfg, result)

@@ -431,6 +431,9 @@ type DaemonConfig struct {
 	// AgentBinaries lists extra binary names to treat as agents, merged with the
 	// built-in defaults (not replacing them).
 	AgentBinaries []string `toml:"agent_binaries"`
+	// UnsetEnv lists the names of environment variables that tuios removes
+	// from its own environment, so no program it starts gets them.
+	UnsetEnv []string `toml:"unset_env"`
 	// RespondFromShell lets a caller outside every pane act for the person
 	// without an attached client: respond to an agent's prompt, answer-ask and
 	// dismiss-attention. Off by default: those are then for the person at the

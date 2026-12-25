@@ -92,3 +92,30 @@ func TestCaptureKillsAHungShell(t *testing.T) {
 		t.Fatalf("the child %s of the hung shell is still alive", pid)
 	}
 }
+
+// TestDropTakesAwayWhatTheShellAdds: a dropped name is in neither the
+// environment of the process nor in what the captured login shell adds, and a
+// name that is off the list again comes back from the capture.
+//
+// Negative control: without the filter in Environ, the captured value shows.
+func TestDropTakesAwayWhatTheShellAdds(t *testing.T) {
+	t.Setenv("DROP_OWN", "a")
+	state.mu.Lock()
+	was := state.env
+	state.env = []string{"DROP_OWN=b", "DROP_SHELL=c"}
+	state.mu.Unlock()
+	t.Cleanup(func() {
+		Drop(nil)
+		state.env = was
+	})
+	if had := Drop([]string{"DROP_OWN", "DROP_SHELL"}); !slices.Equal(had, []string{"DROP_OWN"}) {
+		t.Errorf("Drop took away %q", had)
+	}
+	if env := Environ(); slices.ContainsFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "DROP_") }) {
+		t.Errorf("a dropped name is still there: %q", env)
+	}
+	Drop([]string{"DROP_OWN"})
+	if env := Environ(); !slices.Contains(env, "DROP_SHELL=c") {
+		t.Error("a name that is off the list did not come back from the login shell")
+	}
+}

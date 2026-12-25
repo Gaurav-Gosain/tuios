@@ -624,6 +624,9 @@ type DaemonConfig struct {
 	// built-in defaults. It also picks up the TUIOS_AGENT_BINARIES environment
 	// override (comma-separated).
 	AgentBinaries []string
+	// UnsetEnv is [daemon] unset_env: the variables the daemon removes from its
+	// environment before it starts any program.
+	UnsetEnv []string
 	// ResumeAgents is daemon.resume_agents: what a restore does with the agent
 	// conversations its panes were running. "ask" and anything unrecognised,
 	// including empty, opens a resume item in the Inbox for each; "auto" types
@@ -781,6 +784,7 @@ type DaemonConfig struct {
 // NewDaemon creates a new daemon instance.
 func NewDaemon(cfg *DaemonConfig) *Daemon {
 	stripInheritedResumeToken()
+	unsetEnv(cfg.UnsetEnv)
 	registerHandoffTestVerbs()
 	ctx, cancel := context.WithCancel(context.Background())
 

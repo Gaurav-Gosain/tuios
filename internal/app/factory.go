@@ -10,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/handover"
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/pkg/applist"
@@ -314,6 +315,7 @@ func NewOS(opts OSOptions) *OS {
 	}
 	if cfg != nil {
 		os.UserConfig = cfg
+		loginenv.Drop(config.UnsetEnvNames(cfg.Daemon.UnsetEnv))
 		os.welcomeAsk = cfg.FirstRun && opts.Client == ClientLocal
 		if !os.tookOver {
 			os.releaseNotesOnStart(cfg, opts.Client == ClientLocal)

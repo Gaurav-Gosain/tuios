@@ -727,6 +727,21 @@ display = "follow"
 - `XAUTHORITY` must be a file that you own, in folders that pass the same checks.
 - The daemon removes its links when it stops and when you set the option to `"off"`. At start, it removes the links that a stopped daemon left.
 
+`unset_env` in `[daemon]` (default `[]`) lists the names of environment variables that tuios removes from its own environment. The daemon keeps the environment of its first start, also through a live upgrade. When you remove an API key from your shell, the daemon still has it and gives it to each new pane. Put the name of the key in the list, then run `tuios config apply`.
+
+```toml
+[daemon]
+unset_env = ["OPENAI_API_KEY", "GEMINI_API_KEY"]
+```
+
+- No new pane, agent, hook, plugin or `tuios exec` command gets a variable in the list from tuios. The daemon that starts at the next live upgrade does not have it.
+- A pane that is open keeps the variable. Close the pane and open a new one.
+- Your shell can set the variable again from its startup files. `tuios start-agent --env NAME`, the `env` of an agent preset and a `.tuios-env` file can set it too.
+- The list applies to this machine. A pane on another machine gets the environment of the daemon there, so put the name in the config file of that machine too.
+- The daemon does not keep the value. When you take a name off the list, the variable comes back only after `tuios restart-server`.
+- Write the full name. tuios keeps `PATH`, `HOME`, `SHELL`, `TERM` and the other variables that it needs, and shows a warning.
+- A push notification that reads its token from a variable, with `token_env` or `user_env`, cannot read a variable in the list.
+
 `keep_awake` in `[daemon]` (default `"off"`) keeps the machine from sleeping while panes are busy.
 
 | Value | The machine stays awake |
@@ -5542,11 +5557,11 @@ On macOS, the workspace and preselect defaults use `opt+`, and `terminal_mode` a
 
 ## The `[daemon]` table
 
-These options are in the [option reference](config-options.md): [`daemon.agent_binaries`](config-options.md#daemon.agent_binaries), [`daemon.single_client`](config-options.md#daemon.single_client), [`daemon.ssh_agent`](config-options.md#daemon.ssh_agent), [`daemon.display`](config-options.md#daemon.display), [`daemon.respond_from_shell`](config-options.md#daemon.respond_from_shell).
+These options are in the [option reference](config-options.md): [`daemon.agent_binaries`](config-options.md#daemon.agent_binaries), [`daemon.unset_env`](config-options.md#daemon.unset_env), [`daemon.single_client`](config-options.md#daemon.single_client), [`daemon.ssh_agent`](config-options.md#daemon.ssh_agent), [`daemon.display`](config-options.md#daemon.display), [`daemon.respond_from_shell`](config-options.md#daemon.respond_from_shell).
 
 These options are in the [option reference](config-options.md): [`daemon.log_level`](config-options.md#daemon.log_level), [`daemon.agent_autodetect`](config-options.md#daemon.agent_autodetect), [`daemon.agent_detect_seconds`](config-options.md#daemon.agent_detect_seconds), [`daemon.agent_stall_seconds`](config-options.md#daemon.agent_stall_seconds), [`daemon.subagent_fade_seconds`](config-options.md#daemon.subagent_fade_seconds), [`daemon.resume_agents`](config-options.md#daemon.resume_agents), [`daemon.resume_programs`](config-options.md#daemon.resume_programs), [`daemon.persist_scrollback`](config-options.md#daemon.persist_scrollback), [`daemon.persist_scrollback_lines`](config-options.md#daemon.persist_scrollback_lines), [`daemon.persist_scrollback_kb`](config-options.md#daemon.persist_scrollback_kb), [`daemon.keep_awake`](config-options.md#daemon.keep_awake), [`daemon.window_size`](config-options.md#daemon.window_size), [`daemon.client_follows_upgrade`](config-options.md#daemon.client_follows_upgrade).
 
-A change to `single_client`, `ssh_agent` or `display` in the file applies to the next attach.
+A change to `single_client`, `ssh_agent` or `display` in the file applies to the next attach. A change to `unset_env` applies to the next pane.
 
 ### Daemon timings
 

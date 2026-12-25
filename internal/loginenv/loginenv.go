@@ -36,6 +36,7 @@ var state struct {
 	running chan struct{}
 	env     []string
 	tries   int
+	dropped map[string]bool
 }
 
 // Start begins the capture in the background with shell. A second call
@@ -90,7 +91,28 @@ func Environ() []string {
 		}
 		return os.Environ()
 	}
-	return Merge(os.Environ(), state.env)
+	return slices.DeleteFunc(Merge(os.Environ(), state.env), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return state.dropped[name]
+	})
+}
+
+// Drop removes the variables names from the environment of this process, and
+// from what Environ adds to it. Every program this process starts later, and
+// the binary it runs next, is without them. It returns the names that were set.
+// The value of a dropped name is gone until the process starts again.
+func Drop(names []string) []string {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	state.dropped = make(map[string]bool, len(names))
+	var had []string
+	for _, name := range names {
+		state.dropped[name] = true
+		if _, ok := os.LookupEnv(name); ok && os.Unsetenv(name) == nil {
+			had = append(had, name)
+		}
+	}
+	return had
 }
 
 // Active reports whether a capture was started for this process.

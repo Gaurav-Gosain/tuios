@@ -92,6 +92,13 @@
     "df": "[]"
   },
   {
+    "p": "daemon.unset_env",
+    "t": "list",
+    "s": "daemon",
+    "d": "Names of environment variables that tuios removes from its own environment. No new pane, agent, hook or plugin gets them from tuios.",
+    "df": "[]"
+  },
+  {
     "p": "rex.servers",
     "t": "list",
     "s": "daemon",

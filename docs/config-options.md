@@ -599,6 +599,7 @@ The description of a table names its keys.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | <a id="daemon.agent_binaries"></a>`daemon.agent_binaries` | list | `[]` | More program names to treat as agents, added to the built-in list. |
+| <a id="daemon.unset_env"></a>`daemon.unset_env` | list | `[]` | Names of environment variables that tuios removes from its own environment. No new pane, agent, hook or plugin gets them from tuios. |
 | <a id="rex.servers"></a>`rex.servers` | list | `[]` | More Rex servers to list: a tailnet host, host:port, http://host:port or unix:///path. This machine's Rex server and its hosts are listed without it. |
 | <a id="daemon.single_client"></a>`daemon.single_client` | bool | `false` | Keep one client for each session. Each attach detaches the other clients of the session, as tuios attach -d does. |
 | <a id="daemon.ssh_agent"></a>`daemon.ssh_agent` | string | `off` | follow gives each session a link to the ssh agent of the client used last. New panes get SSH_AUTH_SOCK set to the link. Values: `off`, `follow`. |

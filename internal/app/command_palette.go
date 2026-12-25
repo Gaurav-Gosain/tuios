@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
@@ -58,6 +59,7 @@ func (m *OS) applyReloadedConfig(cfg *config.UserConfig, byPerson bool) tea.Cmd 
 		cfg = m.ReloadFilter(cfg)
 	}
 	cfg.KeepHolds(m.UserConfig)
+	loginenv.Drop(config.UnsetEnvNames(cfg.Daemon.UnsetEnv))
 	m.reloadHooks(cfg, byPerson)
 	config.ApplyAppearanceConfig(m.overrides.Config(cfg), &m.Settings)
 	m.ListKeys = config.ListKeymap(cfg)

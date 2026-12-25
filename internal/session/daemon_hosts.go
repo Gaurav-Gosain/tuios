@@ -66,6 +66,9 @@ func (d *Daemon) onConfigReload(cfg *config.UserConfig, err error) {
 }
 
 func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
+	if unsetEnv(cfg.Daemon.UnsetEnv) {
+		d.manager.SetWarmShells(0)
+	}
 	d.SetAgentsEnabled(cfg.Agents.On())
 	d.SetMachineOffer(cfg.Notifications.MachineOfferOn())
 	d.singleClient.Store(cfg.Daemon.SingleClient)
