@@ -107,6 +107,9 @@ func Connect(t testing.TB) *Device {
 	if lent {
 		logcat = append(logcat, d.borrow(apk)...)
 	} else {
+		if serial := strings.TrimSpace(d.adb("get-serialno")); !strings.HasPrefix(serial, "emulator-") {
+			t.Fatalf("%s is no emulator. This walk removes the app and its data. For the device of a person, use device.sh", serial)
+		}
 		_, _ = d.try("uninstall", pkg)
 		d.adb("install", "-r", apk)
 		d.adb("logcat", "-G", "16M")
