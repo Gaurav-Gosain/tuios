@@ -239,13 +239,14 @@ struct LiveCardChanges: View {
 struct LiveCardCommand: View {
     let place: LiveCardPlace
     let ask: LiveCardState.Ask
+    var tight = false
 
     var body: some View {
         let first = ask.command.prefix { !$0.isWhitespace }
         (ask.shell ? Text("$ ").foregroundStyle(place.colors.faint) + Text(first).foregroundStyle(place.colors.code) + Text(ask.command.dropFirst(first.count)) : Text(ask.command))
             .font(.footnote.monospaced()).foregroundStyle(place.colors.text)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 10).padding(.vertical, place.island ? 4 : 6).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10).padding(.vertical, place.island || tight ? 4 : 6).frame(maxWidth: .infinity, alignment: .leading)
             .background(place.colors.fill, in: .rect(cornerRadius: 9))
     }
 }
@@ -349,7 +350,8 @@ struct LiveCardBody: View {
         ViewThatFits(in: .vertical) {
             if a.state == .needs {
                 version(a, spacing: 10) { command(a); buttons(a, true) }
-                version(a, spacing: place.island ? 4 : 6, small: true) { command(a); buttons(a, true) }
+                version(a, spacing: place.island ? 4 : 6, small: true) { command(a, tight: true); buttons(a, true) }
+                if head { stack(4) { brief(a); command(a, tight: true); buttons(a, true) } }
                 version(a, spacing: 6, small: true) { buttons(a, false) }
             } else {
                 version(a, spacing: 10) { middle(a, 3); bar(a); foot(a) }
@@ -484,8 +486,15 @@ struct LiveCardBody: View {
         return "Step \(p.at) of \(p.total)" + (place.full && !p.now.isEmpty ? ", " + p.now : "")
     }
 
-    @ViewBuilder private func command(_ a: LiveCardState.Agent) -> some View {
-        if place.full, let ask = a.ask, !ask.command.isEmpty { LiveCardCommand(place: place, ask: ask) }
+    @ViewBuilder private func command(_ a: LiveCardState.Agent, tight: Bool = false) -> some View {
+        if place.full, let ask = a.ask, !ask.command.isEmpty { LiveCardCommand(place: place, ask: ask, tight: tight) }
+    }
+
+    private func brief(_ a: LiveCardState.Agent) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(name(a)).font(.subheadline.weight(.semibold)).foregroundStyle(place.colors.text).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
+            LiveCardTime(place: place, agent: a).font(.footnote)
+        }
     }
 
     @ViewBuilder private func buttons(_ a: LiveCardState.Agent, _ shown: Bool) -> some View {
@@ -500,6 +509,7 @@ struct LiveCardBody: View {
                 stack(9) { title; asked(a); buttons(a, true); mini(agents.filter { $0 != a }) }
                 stack(5) { title.padding(.bottom, 4); asked(a); buttons(a, true) }
                 stack(place.island ? 4 : 6) { asked(a); buttons(a, true) }
+                if !place.island { stack(4) { brief(a); command(a, tight: true); buttons(a, true) } }
                 stack(6) { title; row(a); buttons(a, false) }
                 stack(6) { row(a); buttons(a, false) }
             }
