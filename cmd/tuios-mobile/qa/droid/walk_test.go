@@ -204,7 +204,9 @@ func (w *walk) camera() {
 	w.Tap("Scan the code")
 	time.Sleep(6 * time.Second)
 	w.Shot("camera-allowed")
+	w.Stop()
 	w.shell("pm", "revoke", pkg, "android.permission.CAMERA")
+	time.Sleep(2 * time.Second)
 	w.Open()
 	w.See("Connect a machine", 30*time.Second)
 }
