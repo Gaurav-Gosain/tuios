@@ -168,7 +168,7 @@ func TestTheActivityEndsWithTheWorkOnly(t *testing.T) {
 				t.Fatalf("after %s, the link of the app in the background sleeps", strings.Join(order, ", "))
 			}
 			r.say(dc.AgentIdle)
-			if !r.act.running || r.act.card.Title != "api finished" || r.held {
+			if !r.act.running || r.act.card.Title != "api finished" || !r.held {
 				t.Fatalf("after %s, the turn ended: held %v, %+v", strings.Join(order, ", "), r.held, r.act)
 			}
 			r.do("active")
