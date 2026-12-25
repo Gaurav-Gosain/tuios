@@ -156,6 +156,97 @@ func breathes(size float32, color s.Color) ui.Element {
 	})
 }
 
+const (
+	checkGrow  = 180 * time.Millisecond
+	checkDraw  = 260 * time.Millisecond
+	checkRests = 900 * time.Millisecond
+	checkEnds  = 1100 * time.Millisecond
+)
+
+// checks draws the dot of an agent that finished at done: it gets larger, draws
+// its check, and is a dot again. After that it paints nothing more.
+func checks(size float32, under s.Color, done time.Time) ui.Element {
+	box := 2*size + 8
+	return ui.Box().Style(s.Position(s.Absolute), s.Left((size+4-box)/2), s.Top((size+4-box)/2), s.Size(s.Px(box))).Draw(func(p *ui.Painter, r ui.Rect) {
+		at, x, y := max(0, p.Now().Sub(done)), r.X+r.W/2, r.Y+r.H/2
+		dot := func(d float32, c s.Color) { p.Fill(ui.Rect{X: x - d/2, Y: y - d/2, W: d, H: d}, c, d/2) }
+		if at >= checkEnds || p.ReduceMotion() {
+			dot(size, tone.Ok)
+			return
+		}
+		k := ui.EaseOut(min(1, float32(at)/float32(checkGrow)))
+		if at > checkRests {
+			k = 1 - ui.EaseInOut(float32(at-checkRests)/float32(checkEnds-checkRests))
+		}
+		d := size * (1 + 0.8*k)
+		dot(d+4, under)
+		dot(d, tone.Ok)
+		if drawn := min(1, float32(at-checkGrow/2)/float32(checkDraw)); drawn > 0 {
+			var path ui.Path
+			path.MoveTo(x-0.23*d, y+0.02*d).LineTo(x-0.06*d, y+0.18*d).LineTo(x+0.24*d, y-0.16*d).Cap(ui.RoundCap).Join(ui.RoundJoin).Trim(0, drawn)
+			p.StrokePath(&path, 0.13*d, under.Alpha(k))
+		}
+		p.AnimationFrame()
+	})
+}
+
+// seenLamp is the state that the app showed last for an agent, and when the
+// agent finished its work.
+type seenLamp struct {
+	last lamp
+	done time.Time
+}
+
+// finished keeps the state of the agent at r, and returns when its work ended.
+func (a *App) finished(r Route, now lamp) time.Time {
+	x := a.lamps[r.key()]
+	if x.last == lampWork && now == lampOk {
+		x.done = ui.Current().Now()
+	}
+	x.last = now
+	a.lamps[r.key()] = x
+	return x.done
+}
+
+// waitsAfter is how long a machine may take before the screen shows a skeleton.
+const waitsAfter = 200 * time.Millisecond
+
+// waits stands in for what a machine still reads. An answer that comes at once
+// shows nothing of it. name tells a screen reader what the app waits for, and
+// tiles gives each row the place of an icon.
+func waits(name string, tiles bool) {
+	slow := ui.NewSignal(false)
+	ui.OnCleanup(ui.Current().After(waitsAfter, func() { slow.Set(true) }))
+	ui.Show(slow.Get, func() {
+		ui.Box().Label(name).Role(ui.RoleStatus).Style(s.Width(s.Fill), s.Height(skeletonRow*float32(len(skeletonBars))), s.Shrink(1), s.MinHeight(0), s.Overflow(s.Clip),
+			ui.Animate(colorMove), s.Enter(s.Opacity(0))).Draw(func(p *ui.Painter, r ui.Rect) { skeleton(p, r, tiles) })
+	})
+}
+
+const skeletonRow = 64
+
+var skeletonBars = [...][2]float32{{0.42, 0.78}, {0.55, 0.64}, {0.34, 0.86}, {0.48, 0.58}, {0.38, 0.72}}
+
+func skeleton(p *ui.Painter, r ui.Rect, tiles bool) {
+	k := float32(1)
+	if !p.ReduceMotion() {
+		at := float32(p.Now().UnixMilli()%breath.Milliseconds()) / float32(breath.Milliseconds())
+		k = 1 - 0.4*ui.Bounce(ui.EaseInOut)(at)
+		p.AnimationFrameRate(breathRate)
+	}
+	ink := tone.Fill2.Alpha(k)
+	for i, wide := range skeletonBars {
+		x, y := r.X, r.Y+float32(i)*skeletonRow+12
+		if tiles {
+			p.Fill(ui.Rect{X: x, Y: y, W: 40, H: 40}, ink, 12)
+			x += 54
+		}
+		room := r.X + r.W - x
+		p.Fill(ui.Rect{X: x, Y: y + 4, W: room * wide[0], H: 12}, ink, 6)
+		p.Fill(ui.Rect{X: x, Y: y + 24, W: room * wide[1], H: 12}, ink, 6)
+	}
+}
+
 // rolls is how a number changes: only the digits that change roll.
 var rolls = ui.ContentTransition{Numeric: true, Animation: overSpring}
 

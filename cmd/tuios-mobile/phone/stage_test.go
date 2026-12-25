@@ -59,7 +59,7 @@ func terminal(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
 	r := open(t, d, prep...)
 	r.a.SetTab(phone.TabTerminal)
 	r.settle()
-	r.until("the session does not load", func() bool { return !r.HasText("Loading the panes") })
+	r.until("the session does not load", func() bool { _, on := r.AccessNamed("Loading the panes"); return !on })
 	return r
 }
 

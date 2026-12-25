@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -147,6 +148,19 @@ func films() []film {
 			tt.Key(0, ui.KeyEscape)
 			run(tt, shoot, 48, 240)
 		}},
+		{name: "done", prep: quiet, play: func(tt *ui.Tester, b *phonetest.Backend, a *phone.App, shoot func()) {
+			shoot()
+			m := &b.Machines[0].State
+			m.Agents = slices.Clone(m.Agents)
+			for i := range m.Agents {
+				if m.Agents[i].State == "working" {
+					m.Agents[i].State = "idle"
+				}
+			}
+			a.Redraw()
+			run(tt, shoot, 96, 192, 288, 400, 640, 960, 1040, 1200)
+		}},
+		{name: "waits", prep: func(a *phone.App, b *phonetest.Backend) { quiet(a, b); b.Hold = make(chan struct{}) }, play: after(finger("billing-split"), 96, 240, 400, 900)},
 		{name: "hold-new", play: holding("New")},
 		{name: "hold-project", prep: at(phone.TabProjects), play: holding("Menu of web")},
 		{name: "hold-pane", prep: at(phone.TabTerminal), play: holding("shell")},

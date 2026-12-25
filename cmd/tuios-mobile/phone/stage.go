@@ -243,7 +243,7 @@ func (a *App) stagePage(st *stage, root bool) {
 					return [2]string{}
 				}, func(words [2]string) {
 					if words[0] == "" {
-						txt("Loading the panes", font.Line, tone.Text2).Style(s.Padding(12, margin))
+						column(s.Width(s.Fill), s.Padding(12, margin)).Children(func() { waits("Loading the panes", true) })
 						return
 					}
 					column(s.Padding(0, margin), s.MaxWidth(440+2*margin)).Children(func() {

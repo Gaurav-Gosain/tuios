@@ -47,7 +47,8 @@ func TestSavedTalkShowsAtOnce(t *testing.T) {
 	r.a.B = &slowTalks{r.b, gate}
 	r.a.start(TabHome, readerAt)
 	r.settle()
-	if !r.HasText(lineOf(3)) || r.HasText(lineOf(5)) || r.HasText("Loading the conversation") {
+	_, waits := r.AccessNamed("Loading the conversation")
+	if !r.HasText(lineOf(3)) || r.HasText(lineOf(5)) || waits {
 		t.Fatalf("the kept conversation does not show: %q", r.Texts())
 	}
 	close(gate)

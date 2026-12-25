@@ -371,3 +371,49 @@ func TestATabChangeIsNeverEmpty(t *testing.T) {
 		}
 	}
 }
+
+// TestTheCheckDrawsOnce: the dot of an agent that finishes moves for a moment,
+// and the app is still after it.
+func TestTheCheckDrawsOnce(t *testing.T) {
+	r := open(t, aPhone, func(b *phonetest.Backend) {
+		sleeping(b)
+		b.Machines[0].State.Agents[2].State = dc.AgentWorking
+	})
+	r.b.Machines[0].State.Agents = slices.Clone(r.b.Machines[0].State.Agents)
+	r.b.Machines[0].State.Agents[2].State = dc.AgentIdle
+	r.a.Redraw()
+	r.Advance(800 * time.Millisecond)
+	if !r.FrameRequested() && !r.Animating() {
+		t.Error("the check does not draw")
+	}
+	r.Advance(700 * time.Millisecond)
+	r.settle()
+	if r.FrameRequested() || r.Animating() {
+		t.Error("the check does not end")
+	}
+	r.a.Redraw()
+	r.Advance(300 * time.Millisecond)
+	if r.FrameRequested() || r.Animating() {
+		t.Error("the check draws again")
+	}
+}
+
+// TestASkeletonWaitsAMoment: a conversation that comes at once shows no sign of
+// waiting, and a slow one shows its skeleton until it is there.
+func TestASkeletonWaitsAMoment(t *testing.T) {
+	r := open(t, aPhone, func(b *phonetest.Backend) { b.Hold = make(chan struct{}) })
+	waits := func() bool { _, on := r.AccessNamed("Loading the conversation"); return on }
+	b := mid(r.starts("billing-split, ").Bounds)
+	r.FingerDown(b)
+	r.FingerUp(b)
+	r.Advance(100 * time.Millisecond)
+	if waits() {
+		t.Error("the skeleton shows at once")
+	}
+	r.Advance(300 * time.Millisecond)
+	if !waits() {
+		t.Error("a slow conversation shows no skeleton")
+	}
+	close(r.b.Hold)
+	r.until("the skeleton goes", func() bool { return !waits() })
+}

@@ -38,10 +38,7 @@ func (a *App) repeat(machine string, fn func(next func())) {
 }
 
 func (a *App) loadingLine() {
-	row(s.Gap(10), s.PaddingTop(24)).Children(func() {
-		ui.Spinner().Style(s.TextColor(tone.Text3))
-		txt("Loading", font.Line, tone.Text2)
-	})
+	column(s.Width(s.Fill), s.PaddingTop(16)).Children(func() { waits("Loading", true) })
 }
 
 // messagesPage are the messages between the agent at r and the others: agents,

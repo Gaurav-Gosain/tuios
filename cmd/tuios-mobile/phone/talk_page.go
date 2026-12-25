@@ -127,10 +127,7 @@ func (a *App) talkBody(t *talk) {
 		case faceFailed:
 			a.talkRefused(t, whyNot{title: "The conversation did not load.", body: "The app tries again."}, true)
 		case faceLoading:
-			middle(func() {
-				ui.Spinner().Style(s.TextColor(tone.Text3))
-				txt("Loading the conversation", font.Line, tone.Text2)
-			})
+			column(s.Width(s.Fill), s.MaxWidth(talkWidth), s.AlignSelf(s.Center), s.Padding(24, margin)).Children(func() { waits("Loading the conversation", false) })
 		}
 	})
 	ui.Show(func() bool {
@@ -273,7 +270,7 @@ func (a *App) talkHead(t *talk) {
 		ui.Show(short, func() {
 			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(func() s.Color { return state.Get().color() }))
 		}, func() {
-			ui.DynamicOn(func() lamp { return state.Get() }, func(l lamp) { tile(r.Harness, 36, l, a.pageTone()).Style(a.arrives(r, headIcon)) })
+			ui.DynamicOn(func() lamp { return state.Get() }, func(l lamp) { a.tileOf(r, r.Harness, 36, l, a.pageTone()).Style(a.arrives(r, headIcon)) })
 		})
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingLeft(4)).Children(func() {
 			line(name, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(r, headName))

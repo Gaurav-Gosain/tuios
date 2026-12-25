@@ -354,7 +354,7 @@ func (a *App) projectAgent(e entry, lines int, to func(Route)) {
 			}
 			return s.Transparent
 		})).Children(func() {
-		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, homeTile, e.lamp, tone.Raised).Style(s.When(e.past, s.Opacity(0.6))) })
+		ui.Box().Style(s.PaddingTop(2)).Children(func() { a.tileOf(e.to, e.harness, homeTile, e.lamp, tone.Raised).Style(s.When(e.past, s.Opacity(0.6))) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			row(s.Align(s.Start), s.Gap(8)).Children(func() {
 				line(e.name, font.Name, ink).Style(s.Grow(1), s.Basis(0))

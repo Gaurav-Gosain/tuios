@@ -222,7 +222,7 @@ func (a *App) homeRow(e entry) {
 			}
 			return s.Of(s.Background(s.Transparent))
 		})).AccessSelected(open).Children(func() {
-		ui.Box().Style(s.PaddingTop(2)).Children(func() { tile(e.harness, homeTile, e.lamp, tone.Ground).Style(a.goes(e.to, headIcon)) })
+		ui.Box().Style(s.PaddingTop(2)).Children(func() { a.tileOf(e.to, e.harness, homeTile, e.lamp, tone.Ground).Style(a.goes(e.to, headIcon)) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			row(s.Gap(8)).Children(func() {
 				line(e.name, font.Name, tone.Text).Style(s.Shrink(1), a.goes(e.to, headName))

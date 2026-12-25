@@ -3,6 +3,7 @@ package phone
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -213,6 +214,16 @@ func initial(harness string) string {
 // tile is the sign of an agent, with the dot of its state at the top right.
 // under is the color of what the tile is on.
 func tile(harness string, size float32, state lamp, under s.Color) ui.Element {
+	return tileDone(harness, size, state, under, time.Time{})
+}
+
+// tileOf is the tile of the agent at r. It draws a check when the agent
+// finishes its work.
+func (a *App) tileOf(r Route, harness string, size float32, state lamp, under s.Color) ui.Element {
+	return tileDone(harness, size, state, under, a.finished(r, state))
+}
+
+func tileDone(harness string, size float32, state lamp, under s.Color, done time.Time) ui.Element {
 	m := markOf(harness)
 	return ui.Box().Style(s.Size(s.Px(size)), s.NoShrink(true)).Children(func() {
 		ui.Box().Style(s.Size(s.Px(size)), s.Radius(appui.TileRadius(size)), s.Background(m.bg), s.Align(s.Center), s.Justify(s.Center), s.When(m.ring, s.BorderWidth(1), s.BorderColor(markRing))).Children(func() {
@@ -230,6 +241,10 @@ func tile(harness string, size float32, state lamp, under s.Color) ui.Element {
 			ui.Box().Style(s.Position(s.Absolute), s.Top(-3), s.Right(-3), s.Size(s.Px(d+4)), s.Radius((d+4)/2), s.Background(under), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				if state == lampWork {
 					breathes(d, state.color())
+					return
+				}
+				if state == lampOk && !done.IsZero() {
+					checks(d, under, done)
 					return
 				}
 				ui.Box().Style(s.Size(s.Px(d)), s.Radius(d/2), s.Background(state.color()))

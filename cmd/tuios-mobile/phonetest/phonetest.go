@@ -41,6 +41,8 @@ type Backend struct {
 	Unread  error
 	Waiting []phone.Queued
 	Asks    dc.Prompt
+	// Hold keeps Transcript waiting until it closes.
+	Hold chan struct{}
 	// Messages are the messages between agents.
 	Messages []dc.Message
 	// Picture is each picture of a conversation.
@@ -203,6 +205,9 @@ func (b *Backend) Mail(m, session, window, text string) error {
 func (b *Backend) Transcript(m, session, window, after, before string) (appui.Page, error) {
 	if err := b.note("transcript", m, session, window); err != nil {
 		return appui.Page{}, err
+	}
+	if b.Hold != nil {
+		<-b.Hold
 	}
 	if b.Unread != nil {
 		return appui.Page{}, b.Unread

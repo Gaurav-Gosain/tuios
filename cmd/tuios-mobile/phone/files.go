@@ -473,17 +473,14 @@ func (p *folderPage) where() string {
 }
 
 func (p *folderPage) waits() {
-	column(s.Grow(1), s.Padding(24, margin)).Children(func() {
-		txt(func() string {
-			switch p.ask.Get().What {
-			case files.ByName:
-				return "Looking for files"
-			case files.Changed:
-				return "Asking git what changed"
-			}
-			return "Reading the folder"
-		}, font.Body, tone.Text2)
-	})
+	name := "Reading the folder"
+	switch p.ask.Peek().What {
+	case files.ByName:
+		name = "Looking for files"
+	case files.Changed:
+		name = "Asking git what changed"
+	}
+	column(s.Grow(1), s.Padding(12, margin)).Children(func() { waits(name, true) })
 }
 
 func (p *folderPage) modes() {
