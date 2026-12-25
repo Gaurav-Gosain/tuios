@@ -23,6 +23,9 @@ const (
 	edgeReach  = 28
 	afterTouch = 1500 * time.Millisecond
 	oneFrame   = time.Second / 60
+	dragFrames = 100 * time.Millisecond
+	pullSpeed  = 15
+	easeSpeed  = 26
 )
 
 type handKind uint8
@@ -172,26 +175,36 @@ func (v *paneView) tick(pt *ui.Painter, rect ui.Rect) {
 	if ps.step.before != nil {
 		pt.RepaintAfter(stepWait)
 	}
-	rolls := v.pullEdge(rect, now)
+	dt := now.Sub(ps.ticked)
+	if dt <= 0 || dt > 4*oneFrame {
+		dt = oneFrame
+	}
+	ps.ticked = now
+	rolls := v.pullEdge(rect, now, dt)
 	rolls = ps.coast(v.p, now, pt.ReduceMotion()) || rolls
-	rolls = ps.settle(t) || rolls
-	if rolls {
-		pt.RepaintAfter(oneFrame)
+	rolls = ps.settle(t, dt) || rolls
+	if rolls || v.dragged(now) {
+		pt.AnimationFrame()
 	}
 }
 
-func (v *paneView) pullEdge(rect ui.Rect, now time.Time) bool {
+// dragged says that a finger moved a moment ago. A phone gives a frame that a
+// touch asks for one refresh late, so a drag asks for the next one in each.
+func (v *paneView) dragged(now time.Time) bool {
+	return len(v.ps.hand.fingers) > 0 && now.Sub(v.touched) < dragFrames
+}
+
+func (v *paneView) pullEdge(rect ui.Rect, now time.Time, dt time.Duration) bool {
 	t, ps := v.p.Term(), &v.ps
 	h, m := &ps.hand, t.WheelMode()
 	if h.kind != handSelect || !h.extends || len(h.fingers) == 0 || m.Mouse || m.Alternate {
 		return false
 	}
-	f, by := h.fingers[0], float32(0)
+	f, by := h.fingers[0], pullSpeed*float32(dt.Seconds())
 	switch {
 	case f.y < edgeReach:
-		by = 0.25
 	case f.y > rect.H-edgeReach:
-		by = -0.25
+		by = -by
 	default:
 		return false
 	}
@@ -504,19 +517,19 @@ func (ps *paneState) coast(p Pane, now time.Time, still bool) bool {
 	return true
 }
 
-func (ps *paneState) settle(t *termview.Term) bool {
+func (ps *paneState) settle(t *termview.Term, dt time.Duration) bool {
 	v := &ps.view
 	if len(ps.hand.fingers) > 0 || ps.scroll.velocity != 0 {
 		return false
 	}
-	moves := false
+	moves, part := false, float32(1-math.Exp(-easeSpeed*dt.Seconds()))
 	ease := func(at float32) float32 {
 		to := float32(math.Round(float64(at)))
 		if abs(to-at) < 0.05 {
 			return to
 		}
 		moves = true
-		return at + (to-at)*0.35
+		return at + (to-at)*part
 	}
 	if t.Offset() == 0 {
 		v.part = 0

@@ -221,6 +221,25 @@ func TestLongPressAndDragChoosesText(t *testing.T) {
 	}
 }
 
+// TestADragAsksForEachFrame: while a finger moves, each frame of the pane asks
+// for the next one. A finger that rests asks for none.
+func TestADragAsksForEachFrame(t *testing.T) {
+	f := shell(t, 20, 500)
+	f.down()
+	for i := range 8 {
+		f.drag(0, 12, 1)
+		f.tt.Frame()
+		if !f.tt.FrameRequested() {
+			t.Fatalf("after move %d no frame is asked for", i)
+		}
+	}
+	f.rest()
+	if f.tt.FrameRequested() {
+		t.Fatal("a finger that rests still asks for frames")
+	}
+	f.up()
+}
+
 // TestLatestShowsWithAHiddenSelection: chosen text that scrolled away does not
 // hide the way back to the end.
 func TestLatestShowsWithAHiddenSelection(t *testing.T) {

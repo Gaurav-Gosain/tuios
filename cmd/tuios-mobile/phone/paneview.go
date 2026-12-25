@@ -26,6 +26,7 @@ type paneState struct {
 	step                 wheelStep
 	turn                 float32
 	ends                 int
+	ticked               time.Time
 	cellW, cellH         float32
 	cols, rows           int
 	shownFrom, shownTo   int
