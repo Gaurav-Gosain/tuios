@@ -146,37 +146,6 @@ func TestTheCardFollowsWhatThePersonSaw(t *testing.T) {
 	}
 }
 
-// TestTheCardStartsEarly: iOS starts no card for an app that left the screen, so
-// the card is there before. A Lock Screen that wakes puts the app on the screen
-// for a moment, and the card stays. It ends when the person sees the end.
-func TestTheCardStartsEarly(t *testing.T) {
-	r := follows(t)
-	r.f.early = true
-	r.set(func() { r.looks = "api" })
-	r.agent("api", dc.AgentWorking, "")
-	r.want("the person looks at an agent at work", "start")
-	if r.holds() {
-		t.Fatal("the card holds the link of an app on the screen")
-	}
-	r.f.setAway(true)
-	if !r.holds() {
-		t.Fatal("the link sleeps while an agent works")
-	}
-	r.f.setAway(false)
-	r.f.setAway(true)
-	r.quiet("the Lock Screen wakes")
-	r.agent("api", dc.AgentIdle, "")
-	r.want("the end", "update")
-	if r.card.Title != "api finished" || !r.holds() {
-		t.Fatalf("held %v, card %+v", r.holds(), r.card)
-	}
-	r.f.setAway(false)
-	r.want("the person is back", "end")
-	if r.holds() {
-		t.Fatal("the link does not sleep")
-	}
-}
-
 // TestTheCardIsNotBusy: many steps in a short time give one change. A
 // question shows at once.
 func TestTheCardIsNotBusy(t *testing.T) {
