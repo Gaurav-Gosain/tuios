@@ -172,8 +172,6 @@ func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool
 }
 
 func (n *notifier) watch() {
-	mygo.App.OnNotificationAction(n.action)
-	mygo.App.OnNotificationClick(n.tapped)
 	mygo.App.OnDidBecomeActive(func() { n.setFront(true) })
 	mygo.App.OnDidResignActive(func() { n.setFront(false) })
 }
@@ -618,6 +616,7 @@ func (n *notifier) keep(a *alert, text, why string) bool {
 }
 
 func (n *notifier) tapped(id string) {
+	log.Printf("notify: a touch on a message")
 	if id == livecard.ID {
 		n.live(false)
 		return
