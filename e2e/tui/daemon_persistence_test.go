@@ -431,6 +431,15 @@ func TestRestartTheDaemonFromThePalette(t *testing.T) {
 	if err := other.Resize(130, 40); err != nil {
 		t.Fatalf("resize the second client: %v", err)
 	}
+	back := make(chan error, 1)
+	go func() {
+		back <- other.WaitFor(func(s tuitest.Screen) bool {
+			text := s.Text()
+			return strings.Contains(text, "The daemon restarted on "+syncNextVersion+". tuios reattached.") &&
+				countWindows(s) == 2 && strings.Contains(text, fmt.Sprintf("RHIST-%d-END", last)) &&
+				strings.Contains(text, "restored from")
+		}, 2*bootTimeout)
+	}()
 	if err := term.SendKeys("r"); err != nil {
 		t.Fatalf("answer the dialog: %v", err)
 	}
@@ -479,13 +488,14 @@ func TestRestartTheDaemonFromThePalette(t *testing.T) {
 		t.Errorf("ASSERTION: the client started again without its flags: %v %q", err, argv)
 	}
 
+	if err := <-back; err != nil {
+		t.Errorf("ASSERTION: the second client did not reattach with the panes: %v\n%s", err, other.Snapshot())
+	}
 	if err := other.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
-		return strings.Contains(text, "The daemon restarted on "+syncNextVersion+". tuios reattached.") &&
-			countWindows(s) == 2 && strings.Contains(text, fmt.Sprintf("RHIST-%d-END", last)) &&
-			strings.Contains(text, "restored from")
-	}, bootTimeout); err != nil {
-		t.Errorf("ASSERTION: the second client did not reattach with the panes: %v\n%s", err, other.Snapshot())
+		return countWindows(s) == 2 && strings.Contains(text, fmt.Sprintf("RHIST-%d-END", last)) && strings.Contains(text, "restored from")
+	}, uiTimeout); err != nil {
+		t.Errorf("ASSERTION: the second client did not keep the panes after it reattached: %v\n%s", err, other.Snapshot())
 	}
 	if frames != "" {
 		savePNG(t, other.Screen(), shot.XTermPalette(), frames, "restart-other-client")
