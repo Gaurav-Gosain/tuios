@@ -359,7 +359,11 @@ func (a *App) changedFile(st *reviewState, wide bool) {
 			}
 			v.want = nil
 			if i := slices.IndexFunc(ui.Untrack(rows.Get), func(x reviewRow) bool { return x.reviewRowKey == k }); i >= 0 {
-				list.ScrollTo(i, s.Center)
+				var align s.Alignment
+				if k.kind != rowNote {
+					align = s.Center
+				}
+				list.ScrollTo(i, align)
 			}
 		})
 	})
@@ -673,9 +677,9 @@ func noteRoom(buttons func() float32) noteSpace {
 	quote := ui.NewMemo(func() quoteForm {
 		k := scale()
 		switch h := rest(); {
-		case tight() || h < 48+80:
+		case tight() || h < max(48, font.Body.Line*k+24)+80:
 			return quoteNone
-		case h < 84+16+max(108, 3*fontCode.Line*k+40):
+		case h < max(84, 2*font.Body.Line*k+24)+16+max(108, 5*fontCode.Line*k+24):
 			return quoteLine
 		}
 		return quoteAll

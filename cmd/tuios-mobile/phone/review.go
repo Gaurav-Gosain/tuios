@@ -749,6 +749,9 @@ func (a *App) saveNote(st *reviewState, id string) {
 		}
 	}) {
 		a.dropDraft(id)
+		if n, ok := a.reviewNoteAt(st, id); ok {
+			a.change(func() { st.view(n.Path).want = &reviewRowKey{kind: rowNote, note: id} })
+		}
 		st.writes.Set(false)
 		a.feel(FeelDone)
 	}
