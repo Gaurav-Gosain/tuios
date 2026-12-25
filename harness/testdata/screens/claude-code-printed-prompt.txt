@@ -1,0 +1,38 @@
+# harness: claude-code
+# want: working
+# box: held
+# how: derived. The bottom of a Claude Code pane at work on 2026-12-25, with the
+# words of a test file that it printed. They hold the words of an approval, and
+# the spinner line and the prompt box below show that nothing waits. tuios still
+# types nothing there while the words are on the screen: box held.
+---
+⏺ Bash(sed -n 170,195p harness/classify_test.go)
+  ⎿              "Bash(go test ./...)",
+                 "Do you want to proceed?",
+                 "❯ 1. Yes",
+                 "  2. Yes, and don't ask again for similar commands",
+                 "  3. No, and tell Claude what to do differently (esc)",
+
+✽ Waddling… (3m 40s · ↓ 24.0k tokens)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+=====
+# harness: claude-code
+# want: idle
+# box: held
+# how: derived. The same screen after the turn, with the empty prompt box only.
+---
+⏺ Bash(sed -n 170,195p harness/classify_test.go)
+  ⎿              "Bash(go test ./...)",
+                 "Do you want to proceed?",
+                 "❯ 1. Yes",
+                 "  2. Yes, and don't ask again for similar commands",
+                 "  3. No, and tell Claude what to do differently (esc)",
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

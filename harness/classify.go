@@ -1,6 +1,10 @@
 package harness
 
-import "strings"
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
 
 // Classify matches a harness's screen rules against the bottom of a pane and
 // returns the state the best matching rule names, with the index of that rule so
@@ -19,10 +23,11 @@ func (r *Registry) Classify(id string, tail []string) (state string, rule int, o
 	if m == nil {
 		return "", -1, false
 	}
-	return m.Screen.match(tail, "")
+	return m.matchScreen(tail, "")
 }
 
-func (s *Screen) match(tail []string, only string) (state string, rule int, ok bool) {
+func (m *Manifest) matchScreen(tail []string, only string) (state string, rule int, ok bool) {
+	s := &m.Screen
 	if !s.Enabled || len(s.Rule) == 0 || len(tail) == 0 {
 		return "", -1, false
 	}
@@ -36,8 +41,52 @@ func (s *Screen) match(tail []string, only string) (state string, rule int, ok b
 		if !ok || !checkRule(rl, hay, folded, nil, strings.Contains) {
 			return false
 		}
-		return rl.Show != ShowDialog || len(dialogsHolding(regionLines(tail, rl.Region), rl.All, s.FoldCase)) > 0
+		return (rl.Show != ShowDialog || len(dialogsHolding(regionLines(tail, rl.Region), rl.All, s.FoldCase)) > 0) && (only != "" || !m.wentOn(rl, tail))
 	})
+}
+
+var runningLine = regexp.MustCompile(`^\s*(?:[*·✢\x{2733}✶✻✽•]|[\x{2801}-\x{28FF}]+)\s+\S.*\((?:[^()]*[\s,])?\d+[hms]\b`)
+
+func (b *BoxRule) emptyLast(tail []string) bool {
+	i := b.markerRow(tail)
+	if i >= 0 {
+		tail, i = tail[i:], 0
+	} else {
+		for j, line := range slices.Backward(tail) {
+			if isBoxBorder(line) || strings.Contains(line, "▀▀▀") {
+				i = j
+				break
+			}
+		}
+	}
+	below := tail[i+1:]
+	return b.matchesEmpty(tail) && b.isPresent(tail) && !b.isBlocked(tail) && !formBelow(below) && !dialogFooterBelow(below)
+}
+
+func (m *Manifest) wentOn(rl *ScreenRule, tail []string) bool {
+	if rl.State != "needs_input" {
+		return false
+	}
+	if m.Box.Region != RegionPromptBox && m.Box.emptyLast(tail) {
+		return true
+	}
+	from := 0
+	for i, line := range slices.Backward(tail) {
+		if runningLine.MatchString(line) && !strings.Contains(line, "aiting for") {
+			from = i + 1
+			break
+		}
+	}
+	if rl.Region == "" && m.Box.Region == RegionPromptBox {
+		if top, bottom, ok := promptBox(tail); ok && top+1 < bottom && m.Box.matchesEmpty(tail[top+1:bottom]) {
+			from = max(from, bottom+1)
+		}
+	}
+	if from == 0 {
+		return false
+	}
+	hay, folded, ok := newRegionText(tail[from:], m.Screen.FoldCase).get(rl.Region, true)
+	return !ok || !checkRule(rl, hay, folded, nil, strings.Contains)
 }
 
 // RuleReport says what one rule made of a pane's screen, and when it refused,
@@ -75,6 +124,10 @@ type RuleReport struct {
 	// NoDialog marks a show = "dialog" rule whose strings are on the screen
 	// with no box around them that holds them all.
 	NoDialog bool `json:"no_dialog,omitempty"`
+	// WentOn marks a needs_input rule whose prompt has a running line or an
+	// empty prompt box under it. The agent went on, so the text is old or only
+	// printed.
+	WentOn bool `json:"went_on,omitempty"`
 	// Text is what the rule read: its region's lines joined with newlines, cut
 	// to maxReportText bytes. Omitted for a rule reading the whole tail, which
 	// the caller already has.
@@ -117,6 +170,9 @@ func (r *Registry) Explain(id string, tail []string) (state string, rule int, re
 			rep.Matched = checkRule(rl, hay, folded, &rep, strings.Contains)
 			if rep.Matched && rl.Show == ShowDialog && len(dialogsHolding(regionLines(tail, rl.Region), rl.All, m.Screen.FoldCase)) == 0 {
 				rep.Matched, rep.NoDialog = false, true
+			}
+			if rep.Matched && m.wentOn(rl, tail) {
+				rep.Matched, rep.WentOn = false, true
 			}
 			if rl.Region != "" {
 				rep.Text = reportText(hay)

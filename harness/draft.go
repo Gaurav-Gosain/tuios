@@ -513,7 +513,7 @@ func (r *Registry) readBox(id string, tail, shown []string, below int, mail bool
 	if mail {
 		start = max(0, len(tail)-m.Screen.Lines)
 	}
-	if _, _, form := m.Screen.match(tail[start:], "needs_input"); form {
+	if _, _, form := m.matchScreen(tail[start:], "needs_input"); form {
 		return Box{Form: true}
 	}
 	if len(m.Box.empty) == 0 {

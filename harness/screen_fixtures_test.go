@@ -40,6 +40,9 @@ func loadScreenFixtures(t *testing.T) []screenFixture {
 		}
 		for n, chunk := range strings.Split(string(data), fixtureSeparator) {
 			name := filepath.Base(p)
+			if filepath.Base(filepath.Dir(p)) == "rules" {
+				name = "rules/" + name
+			}
 			if strings.Contains(string(data), fixtureSeparator) {
 				name = fmt.Sprintf("%s#%d", name, n+1)
 			}
@@ -65,8 +68,8 @@ func parseScreenFixture(t *testing.T, name, chunk string) screenFixture {
 			fx.want = strings.TrimSpace(val)
 		case "box":
 			fx.box = strings.TrimSpace(val)
-			if fx.box != "empty" && fx.box != "draft" {
-				t.Errorf("%s: box must be empty or draft, not %q", name, fx.box)
+			if fx.box != "empty" && fx.box != "draft" && fx.box != "held" {
+				t.Errorf("%s: box must be empty, draft or held, not %q", name, fx.box)
 			}
 		case "waits":
 			fx.waits = strings.TrimSpace(val)
@@ -141,7 +144,7 @@ func TestBoxFixtures(t *testing.T) {
 	seen := map[string]map[string]bool{}
 	for _, fx := range loadScreenFixtures(t) {
 		t.Run(fx.file, func(t *testing.T) {
-			want := Box{Known: fx.box != "", Draft: fx.box == "draft", Form: fx.want == "needs_input"}
+			want := Box{Known: fx.box == "empty" || fx.box == "draft", Draft: fx.box == "draft", Form: fx.want == "needs_input" || fx.box == "held"}
 			if want.Form && want.Known {
 				t.Fatal("a dialog cannot have a prompt box")
 			}

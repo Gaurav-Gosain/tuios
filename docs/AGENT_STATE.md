@@ -4238,6 +4238,10 @@ askpass = "off"
 
 ## Harness integrations
 
+A prompt on the screen counts only while it is the last thing there. When a
+running spinner line or an empty prompt box stands under the words of a prompt,
+the agent went on or only printed them, and no `needs_input` comes from them.
+
 A harness with a hooks system reports its own state, which outranks everything
 tuios can work out by looking. tuios wires nineteen of them itself:
 
