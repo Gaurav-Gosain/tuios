@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/adrg/xdg"
@@ -334,7 +335,10 @@ func (m *OS) pruneWindowKeyedState() {
 }
 
 func (m *OS) knownWindowIDs() (map[string]bool, bool) {
-	if m.DaemonClient == nil || !m.ownsSidebarState() {
+	if m.DaemonClient == nil || m.AttachedHost != "" || !m.ownsSidebarState() {
+		return nil, false
+	}
+	if m.federationPolling && m.federationGen == 0 {
 		return nil, false
 	}
 	known := make(map[string]bool, len(m.Windows))
@@ -357,6 +361,24 @@ func (m *OS) knownWindowIDs() (map[string]bool, bool) {
 	}
 	if !attached {
 		return nil, false
+	}
+	for _, h := range m.FederationHosts {
+		if h.Name == federation.LocalHostName {
+			continue
+		}
+		if !h.Listed {
+			return nil, false
+		}
+		for _, s := range h.Sessions {
+			if s.AgentState != "" && len(s.Agents) == 0 {
+				return nil, false
+			}
+			for _, a := range s.Agents {
+				if a.ID != "" {
+					known[a.ID] = true
+				}
+			}
+		}
 	}
 	return known, true
 }

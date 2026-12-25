@@ -90,3 +90,50 @@ func TestHostSessionRanksTheLatestSeenTurn(t *testing.T) {
 	s.state.Windows[0].CompletionSeq++
 	check("done")
 }
+
+// TestLocalSessionRowsCarryAgentPanes verifies that both remote and local
+// session rows carry their agent panes, and that localSessionRows honors the
+// per-host pane cap.
+//
+// Negative control: dropping Agents from localSessionRows leaves local rows
+// empty.
+func TestLocalSessionRowsCarryAgentPanes(t *testing.T) {
+	windows := []WindowSummary{
+		{ID: "w1", Title: "dev", AgentState: "done"},
+		{ID: "w2", Title: "shell"},
+	}
+	remoteRows := sessionRowsOut([]remoteSessionListRow{{
+		remoteSessionRow: remoteSessionRow{Name: "api"},
+		Windows:          windows,
+	}})
+	if len(remoteRows) != 1 || len(remoteRows[0].Agents) != 1 {
+		t.Fatalf("remote rows = %+v, want 1 row with 1 agent", remoteRows)
+	}
+	if got := remoteRows[0].Agents[0]; got.ID != "w1" || got.State != "done" {
+		t.Fatalf("remote agent pane = %+v, want id=w1 state=done", got)
+	}
+
+	localRows := localSessionRows([]SessionInfo{{Name: "home", WindowCount: 2, Windows: windows}})
+	if len(localRows) != 1 || len(localRows[0].Agents) != 1 {
+		t.Fatalf("local rows = %+v, want 1 row with 1 agent", localRows)
+	}
+	if got := localRows[0].Agents[0]; got.ID != "w1" || got.State != "done" {
+		t.Fatalf("local agent pane = %+v, want id=w1 state=done", got)
+	}
+
+	var many []WindowSummary
+	for i := range 40 {
+		many = append(many, WindowSummary{ID: "w" + strconv.Itoa(i), AgentState: "working"})
+	}
+	var sessions []SessionInfo
+	for i := range 40 {
+		sessions = append(sessions, SessionInfo{Name: "s" + strconv.Itoa(i), Windows: many})
+	}
+	total := 0
+	for _, r := range localSessionRows(sessions) {
+		total += len(r.Agents)
+	}
+	if total != remoteAgentHostMax {
+		t.Fatalf("localSessionRows passed %d agent panes, want %d", total, remoteAgentHostMax)
+	}
+}

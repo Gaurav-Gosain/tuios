@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
@@ -204,4 +205,191 @@ func TestForeignSessionStateSurvivesThePrune(t *testing.T) {
 	if m.agentSeen("gone", 0) {
 		t.Error("a window no session knows about kept its unread bit")
 	}
+}
+
+// TestRemoteAgentSeenStateSurvivesPruneAndDetachReattach verifies that seen
+// bits for panes on other machines survive pruning across host switches,
+// transient host outages, and detach/re-attach startup before the first
+// federation snapshot arrives, while genuinely closed panes are still pruned
+// once every host has answered.
+//
+// Negative controls: dropping any of the four guards in knownWindowIDs
+// (AttachedHost, federationPolling && federationGen == 0, !h.Listed, or adding
+// remote agent IDs to known) fails its matching subtest below.
+func TestRemoteAgentSeenStateSurvivesPruneAndDetachReattach(t *testing.T) {
+	withSidebar(t, true, "left", config.SidebarDefaultWidth)
+
+	baseModel := func() *OS {
+		m := &OS{
+			Settings:      config.Global,
+			Windows:       []*terminal.Window{{ID: "w1", CustomName: "one", AgentState: "done"}},
+			FocusedWindow: 0,
+			Width:         120,
+			Height:        40,
+			SessionName:   "s",
+			DaemonClient:  listingOf("s", "w1"),
+		}
+		m.markAgentSeen("w1")
+		m.markAgentSeenSeq("w1", 2)
+		m.markAgentSeen("r1")
+		m.markAgentSeenSeq("r1", 14)
+		m.markAgentSeen("gone")
+		m.markAgentSeenSeq("gone", 1)
+		return m
+	}
+
+	t.Run("holds off on startup before first federation snapshot", func(t *testing.T) {
+		m := baseModel()
+		m.federationPolling = true
+
+		m.pruneWindowKeyedState()
+
+		if !m.agentSeen("r1", 0) || m.SidebarAgentSeenSeq["r1"] != 14 {
+			t.Fatalf("startup prune wiped remote seen state before FederationHostsMsg: seen=%v seq=%d",
+				m.agentSeen("r1", 0), m.SidebarAgentSeenSeq["r1"])
+		}
+	})
+
+	t.Run("holds off while attached to another machine", func(t *testing.T) {
+		m := baseModel()
+		m.AttachedHost = "build"
+
+		m.pruneWindowKeyedState()
+
+		if !m.agentSeen("w1", 0) || !m.agentSeen("r1", 0) {
+			t.Fatalf("prune while attached to another machine dropped seen state: w1=%v r1=%v",
+				m.agentSeen("w1", 0), m.agentSeen("r1", 0))
+		}
+	})
+
+	t.Run("holds off when a configured host is not listed", func(t *testing.T) {
+		m := baseModel()
+		m.applyFederationSnapshot(FederationHostsMsg{
+			Configured: 1,
+			Snapshot: FederationSnapshot{Hosts: []FederationHost{
+				{Name: federation.LocalHostName, Status: string(federation.StatusUp), Listed: true},
+				{Name: "build", Status: string(federation.StatusUnreachable), Listed: false},
+			}},
+		})
+
+		m.pruneWindowKeyedState()
+
+		if !m.agentSeen("r1", 0) || m.SidebarAgentSeenSeq["r1"] != 14 {
+			t.Fatalf("prune during host outage wiped remote seen state: seen=%v seq=%d",
+				m.agentSeen("r1", 0), m.SidebarAgentSeenSeq["r1"])
+		}
+	})
+
+	t.Run("holds off when a host omits pane agents", func(t *testing.T) {
+		m := baseModel()
+		m.applyFederationSnapshot(FederationHostsMsg{
+			Configured: 1,
+			Snapshot: FederationSnapshot{Hosts: []FederationHost{
+				{Name: federation.LocalHostName, Status: string(federation.StatusUp), Listed: true},
+				{
+					Name:   "build",
+					Status: string(federation.StatusUp),
+					Listed: true,
+					Sessions: []FederationSession{
+						{Name: "dev", WindowCount: 1, AgentState: "done"},
+					},
+				},
+			}},
+		})
+
+		m.pruneWindowKeyedState()
+
+		if !m.agentSeen("r1", 0) || m.SidebarAgentSeenSeq["r1"] != 14 {
+			t.Fatalf("prune against old remote daemon without Agents wiped remote seen state: seen=%v seq=%d",
+				m.agentSeen("r1", 0), m.SidebarAgentSeenSeq["r1"])
+		}
+	})
+
+	t.Run("keeps live remote agent and prunes closed pane once all hosts list", func(t *testing.T) {
+		m := baseModel()
+		m.applyFederationSnapshot(FederationHostsMsg{
+			Configured: 1,
+			Snapshot: FederationSnapshot{Hosts: []FederationHost{
+				{Name: federation.LocalHostName, Status: string(federation.StatusUp), Listed: true},
+				{
+					Name:   "build",
+					Status: string(federation.StatusUp),
+					Listed: true,
+					Sessions: []FederationSession{
+						{
+							Name:        "dev",
+							WindowCount: 1,
+							AgentState:  "done",
+							Agents: []FederationAgent{
+								{ID: "r1", Title: "dev", State: "done", DoneSeen: true},
+							},
+						},
+					},
+				},
+			}},
+		})
+
+		m.pruneWindowKeyedState()
+
+		if !m.agentSeen("r1", 0) || m.SidebarAgentSeenSeq["r1"] != 14 {
+			t.Fatalf("live remote agent lost seen state: seen=%v seq=%d",
+				m.agentSeen("r1", 0), m.SidebarAgentSeenSeq["r1"])
+		}
+		if !m.agentSeen("w1", 0) {
+			t.Error("live local window lost seen state")
+		}
+		if m.agentSeen("gone", 0) || m.SidebarAgentSeenSeq["gone"] != 0 {
+			t.Errorf("closed window kept seen state: seen=%v seq=%d",
+				m.agentSeen("gone", 0), m.SidebarAgentSeenSeq["gone"])
+		}
+	})
+
+	t.Run("persists remote seen state across detach and re-attach", func(t *testing.T) {
+		before := baseModel()
+		_ = before.ownsSidebarState()
+		before.saveSidebarState()
+
+		reattached := &OS{
+			Settings:          config.Global,
+			Windows:           []*terminal.Window{{ID: "w1", CustomName: "one", AgentState: "done"}},
+			FocusedWindow:     0,
+			Width:             120,
+			Height:            40,
+			SessionName:       "s",
+			DaemonClient:      listingOf("s", "w1"),
+			federationPolling: true,
+		}
+		reattached.loadSidebarState()
+
+		reattached.Update(foreignSessionsChangedMsg{})
+
+		reattached.applyFederationSnapshot(FederationHostsMsg{
+			Configured: 1,
+			Snapshot: FederationSnapshot{Hosts: []FederationHost{
+				{Name: federation.LocalHostName, Status: string(federation.StatusUp), Listed: true},
+				{
+					Name:   "build",
+					Status: string(federation.StatusUp),
+					Listed: true,
+					Sessions: []FederationSession{
+						{
+							DoneSeen:    true,
+							Name:        "dev",
+							WindowCount: 1,
+							AgentState:  "done",
+							Agents: []FederationAgent{
+								{ID: "r1", Title: "dev", State: "done", DoneSeen: true},
+							},
+						},
+					},
+				},
+			}},
+		})
+
+		node := remoteNode(t, reattached, "dev")
+		if node.AgentState != "done" || !node.DoneSeen {
+			t.Fatalf("after detach and re-attach, remote session = (%q, seen=%v), want (done, true)",
+				node.AgentState, node.DoneSeen)
+		}
+	})
 }

@@ -610,8 +610,14 @@ func federationErrorText(err error) (string, string) {
 
 func localSessionRows(infos []SessionInfo) []remoteSessionRow {
 	out := make([]remoteSessionRow, 0, len(infos))
+	left := remoteAgentHostMax
 	for _, s := range infos {
 		state, seen := rollUpAgentState(s.Windows)
+		agents := agentPanes(s.Windows)
+		if len(agents) > left {
+			agents = agents[:left]
+		}
+		left -= len(agents)
 		out = append(out, remoteSessionRow{
 			Name:         s.Name,
 			DisplayName:  s.DisplayName,
@@ -626,6 +632,7 @@ func localSessionRows(infos []SessionInfo) []remoteSessionRow {
 			Created:      s.Created,
 			AgentState:   state,
 			DoneSeen:     seen,
+			Agents:       agents,
 			Dir:          s.Dir,
 			Branch:       s.Branch,
 			AgentTitle:   SessionAgentTitle(s.Windows),
