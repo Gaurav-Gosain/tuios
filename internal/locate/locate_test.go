@@ -128,3 +128,15 @@ func TestParseSkipsLongLines(t *testing.T) {
 		t.Fatal("a line past MaxLine gave a location")
 	}
 }
+
+func TestParseNumericMatch(t *testing.T) {
+	for line, want := range map[string]Hit{
+		"app.log:7:2026-12-25 started":   {Path: "app.log", Line: 7, Text: "2026-12-25 started"},
+		"app.log:7:3:2026-12-25 started": {Path: "app.log", Line: 7, Col: 3, Text: "2026-12-25 started"},
+	} {
+		var p Parser
+		if h, ok := p.Feed(line); !ok || h != want {
+			t.Errorf("Feed(%q) = %+v %v, want %+v", line, h, ok, want)
+		}
+	}
+}
