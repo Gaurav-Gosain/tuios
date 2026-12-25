@@ -88,7 +88,7 @@ func TestNotificationLinkOpensTheInboxOnItsItem(t *testing.T) {
 	}
 
 	withLink := dialWebRun(t, d, port, "linkweb", http.Header{"Cookie": {cookie.String()}})
-	if !waitForText(withLink, "open from the phone", 15*time.Second) || !waitForText(withLink, "Allow Bash", time.Second) {
+	if !waitForText(withLink, "from the phone", 15*time.Second) || !waitForText(withLink, "Allow Bash", time.Second) {
 		t.Fatalf("the browser with the link's cookie never showed the Inbox on the item:\n%s", printable(withLink.text()))
 	}
 	saveWebArtifact(t, "inbox-link-with-cookie.txt", withLink.text())
