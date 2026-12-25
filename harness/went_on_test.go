@@ -36,3 +36,33 @@ func TestAPromptWithTheAgentAtWorkUnderItIsOld(t *testing.T) {
 	}
 	t.Log(tried)
 }
+
+// TestAWrappedArrowIsNoMenu: a line break can cut "65 -> 37." so that a row
+// starts with "> 37.", which looks like a numbered choice. Only the stem of an
+// arrow at the end of the row above says so. A divider, another cursor sign and
+// a row with no stem above it still hold the input.
+//
+// Negative control: with cutArrow always false, the first two cases are forms.
+func TestAWrappedArrowIsNoMenu(t *testing.T) {
+	r := testRegistry(t)
+	rule := strings.Repeat("─", 62)
+	for _, c := range []struct {
+		above, row string
+		form       bool
+	}{
+		{"  nodes 288 -> 168 and shaped texts 65 -", "  > 37.", false},
+		{"  the old map a =", "  > 2. the new map", false},
+		{"  nodes 288 -> 168 and shaped texts 65", "  > 37.", true},
+		{"  Do you want to make this edit? -", "  ❯ 1. Yes", true},
+		{"  ------------------------------", "  > 1. Yes", true},
+		{"  -", "  > 1. Yes", true},
+		{"  " + rule, "  > 1. Yes", true},
+		{"", "  > 1. Yes", true},
+	} {
+		tail := []string{c.above, c.row, "", rule, "> Read the newest mail", "  and do it.", rule, "        auto · Gemini Neon · high"}
+		b := r.ReadMailBox("antigravity", tail, tail, 0)
+		if b.Form != c.form || b.Draft == c.form {
+			t.Errorf("%q above %q: form %v, draft %v, want form %v", c.above, c.row, b.Form, b.Draft, c.form)
+		}
+	}
+}

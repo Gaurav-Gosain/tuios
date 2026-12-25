@@ -318,12 +318,18 @@ func startsWithSpinner(line string) bool {
 }
 
 func formAbove(tail []string, top int, sent []string) bool {
-	for _, line := range tail[:top] {
-		if formChoice.MatchString(line) && !sentPrompt(line, sent) {
+	for i, line := range tail[:top] {
+		if formChoice.MatchString(line) && !sentPrompt(line, sent) && !(i > 0 && cutArrow(tail[i-1], line)) {
 			return true
 		}
 	}
 	return menuFooterAbove(tail[:top])
+}
+
+var arrowStem = regexp.MustCompile(`[^\s─-][^\n]*[^=-][=-]\s*$`)
+
+func cutArrow(above, line string) bool {
+	return strings.HasPrefix(strings.TrimSpace(line), ">") && arrowStem.MatchString(above)
 }
 
 const sentPromptMin = 12
