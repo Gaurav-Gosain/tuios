@@ -10,13 +10,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 )
 
-// cardCalls keeps which agents the live card shows and for which questions it
-// called the person. Only holds is for another goroutine: the notifier asks it
-// while it holds its own lock.
 type cardCalls struct {
 	told  map[string]bool
 	shows atomic.Pointer[[]phone.AgentKey]
-	// moved runs after a change of what holds says.
 	moved func()
 }
 
@@ -39,9 +35,6 @@ func (k *cardCalls) publish(running bool, followed map[phone.AgentKey]bool, show
 	}
 }
 
-// call is the alert for the questions of next that nobody heard of yet. saw
-// tells them apart from those that the person has on the screen. It is nil while
-// the app is away.
 func (k *cardCalls) call(c phone.LiveCard, next livecard.Card, saw func(machine, session, window string) bool) (call *livecard.Alert, items []string) {
 	open := map[string]bool{}
 	for i, a := range next.Agents {

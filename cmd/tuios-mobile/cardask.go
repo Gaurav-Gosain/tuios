@@ -12,17 +12,12 @@ import (
 
 const replyFor = 8 * time.Second
 
-// cardReply is what came of an answer from the live card.
 type cardReply struct {
 	ask, words string
 	kind       string
-	// until is when the card stops showing it, or zero while the answer is on
-	// its way.
-	until time.Time
+	until      time.Time
 }
 
-// askOf is the question of an agent for the live card, with the buttons that
-// the notification of the same question has.
 func (n *notifier) askOf(r phone.Row) *livecard.Ask {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -60,7 +55,6 @@ func (n *notifier) askOf(r phone.Row) *livecard.Ask {
 	return ask
 }
 
-// askItem names a question on this device, for the calls of the live card.
 func askItem(machine string, it *dc.AttentionItem) string {
 	return noteID(machine, it.ID) + " " + it.RequestID
 }
@@ -74,8 +68,6 @@ func (n *notifier) rights(machine string) phone.Rights {
 	return phone.Rights{}
 }
 
-// cardAnswer sends the answer of a button on the live card. id is the question
-// that the card showed: another question of the same agent gets no answer.
 func (n *notifier) cardAnswer(id, action string) {
 	handled := func() {
 		if n.handled != nil {
