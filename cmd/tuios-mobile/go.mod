@@ -5,11 +5,12 @@ go 1.27.4
 toolchain go1.27.5
 
 require (
-	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.15-tuios.5
+	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.15-tuios.7
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	github.com/charmbracelet/ultraviolet v0.0.0-20261119151026-8ecbcf0e188c
 	github.com/charmbracelet/x/ansi v0.11.10
 	github.com/charmbracelet/x/xpty v0.1.4
+	github.com/clipperhouse/uax29/v2 v2.7.0
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.65.0
@@ -55,7 +56,6 @@ require (
 	github.com/charmbracelet/x/termios v0.1.1 // indirect
 	github.com/charmbracelet/x/windows v0.2.2 // indirect
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
-	github.com/clipperhouse/uax29/v2 v2.7.0
 	github.com/cloudflare/circl v1.6.3 // indirect
 	github.com/coder/websocket v1.8.15 // indirect
 	github.com/coreos/go-iptables v0.8.0 // indirect
