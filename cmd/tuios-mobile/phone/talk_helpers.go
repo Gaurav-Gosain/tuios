@@ -111,7 +111,7 @@ func (a *App) helpersRow(t *talk) {
 
 func (a *App) helperRow(h helper) {
 	face := func() {
-		tile(h.harness, 34, h.lamp, a.pageTone())
+		ui.DynamicOn(a.pageTone, func(under s.Color) { tile(h.harness, 34, h.lamp, under) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 			line(h.name, font.Header, tone.Text).Style(s.TextAlign(s.Start))
 			if h.words != "" {

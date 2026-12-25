@@ -160,7 +160,7 @@ func (a *App) itemHead(to Route, q *asked) {
 			})
 		}, func() { ui.Box().Style(s.Width(margin - 8)) })
 		row(s.Gap(12), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-			ui.DynamicOn(func() headTile { r := q.row(); return headTile{r.Harness(), lampOf(r.Row)} }, func(h headTile) { tile(h.harness, 40, h.state, a.pageTone()).Style(a.arrives(to, headIcon)) })
+			ui.DynamicOn(func() headTile { r := q.row(); return headTile{r.Harness(), lampOf(r.Row), a.pageTone()} }, func(h headTile) { tile(h.harness, 40, h.state, h.under).Style(a.arrives(to, headIcon)) })
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 				name, place := line(who, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(to, headName)), line(where, font.Small, tone.Text2)
 				if q.worker {
@@ -185,6 +185,7 @@ func (a *App) itemHead(to Route, q *asked) {
 type headTile struct {
 	harness string
 	state   lamp
+	under   s.Color
 }
 
 func (a *App) beforeThis(q *asked) {
