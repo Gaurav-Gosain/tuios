@@ -8,6 +8,10 @@ name: mixed-versions
 
 on:
   workflow_call:
+    inputs:
+      shared:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -28,6 +32,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-go
+        if: ${{ !inputs.shared }}
         with:
           # The suite runs from e2e/tui, whose go directive is the higher one.
           go-version-file: e2e/tui/go.mod
@@ -55,18 +60,19 @@ jobs:
           echo "$OLD_SHA256  $archive" | sha256sum -c -
           tar -xzf "$archive" tuios
 
-      - name: Build the binary under test
-        run: GOFLAGS="$(scripts/goflags.sh)" go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios
+      - uses: ./.github/actions/ci-suite
+        with:
+          shared: ${{ inputs.shared }}
 
       - name: An old client beside new ones
         env:
           MIXED_LOGS: ${{ runner.temp }}/mixed-logs
-        run: scripts/e2e-mixed-versions.sh "$RUNNER_TEMP/tuios" "$RUNNER_TEMP/old/tuios" old-client
+        run: scripts/e2e-mixed-versions.sh "$TUIOS_E2E_BIN" "$RUNNER_TEMP/old/tuios" old-client
 
       - name: Two builds reshape one tree
         env:
           MIXED_LOGS: ${{ runner.temp }}/mixed-logs
-        run: scripts/e2e-mixed-versions.sh "$RUNNER_TEMP/tuios" "$RUNNER_TEMP/old/tuios" tree
+        run: scripts/e2e-mixed-versions.sh "$TUIOS_E2E_BIN" "$RUNNER_TEMP/old/tuios" tree
 
       - name: Upload the logs
         if: always()

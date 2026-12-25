@@ -1,0 +1,29 @@
+name: Prepare the CLI and the end-to-end test binary
+description: Use the binaries from this run or build them for a standalone workflow.
+inputs:
+  shared:
+    description: Download the binaries from the producer in ci.yml.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - if: inputs.shared == 'true'
+      uses: actions/download-artifact@v8
+      with:
+        name: ci-suite
+        path: ${{ runner.temp }}/ci-suite
+
+    - if: inputs.shared != 'true'
+      shell: bash
+      run: |
+        out=$RUNNER_TEMP/ci-suite
+        mkdir -p "$out"
+        GOFLAGS="$(scripts/goflags.sh)" go build -o "$out/tuios" ./cmd/tuios
+        (cd e2e/tui && go test -c -o "$out/tui.test" .)
+
+    - shell: bash
+      run: |
+        out=$RUNNER_TEMP/ci-suite
+        chmod +x "$out/tuios" "$out/tui.test"
+        echo "TUIOS_E2E_BIN=$out/tuios" >> "$GITHUB_ENV"
+        echo "TUIOS_E2E_TEST=$out/tui.test" >> "$GITHUB_ENV"

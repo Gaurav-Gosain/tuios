@@ -8,6 +8,10 @@ name: trp-python
 # tuios (scripts/ci-changes.sh).
 on:
   workflow_call:
+    inputs:
+      shared:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -48,13 +52,17 @@ jobs:
         working-directory: trp/sdk/python
         run: '"$TUIOS_TRP_PYTHON" -m unittest -v tests.test_session'
 
-      # The suite builds tuios itself, with the flags of every other build.
+      - uses: ./.github/actions/ci-suite
+        with:
+          shared: ${{ inputs.shared }}
+
       - name: Drive the SDK against the Go session layer and tuios
         working-directory: e2e/tui
         env:
           TUIOS_E2E: "1"
           TUIOS_E2E_FRAMES: ${{ runner.temp }}/frames
-        run: go test -count=1 -timeout 15m -v -run '^TestTRPPythonSDK' .
+        run: |
+          "$TUIOS_E2E_TEST" -test.count=1 -test.timeout=15m -test.v -test.run '^TestTRPPythonSDK'
 
       - name: Keep the transcripts
         if: always()

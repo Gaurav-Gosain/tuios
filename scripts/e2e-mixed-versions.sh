@@ -34,7 +34,11 @@ status=0
 run() { # NAME PATTERN ENV...
 	local name=$1 pattern=$2
 	shift 2
-	if env "$@" go test -count=1 -timeout 15m -v -run "$pattern" . >"$logs/$name.log" 2>&1; then
+	local -a command=(go test -count=1 -timeout 15m -v -run "$pattern" .)
+	if [[ -n ${TUIOS_E2E_TEST:-} ]]; then
+		command=("$TUIOS_E2E_TEST" -test.count=1 -test.timeout=15m -test.v -test.run "$pattern")
+	fi
+	if env "$@" "${command[@]}" >"$logs/$name.log" 2>&1; then
 		echo "pass: $name"
 	else
 		echo "FAIL: $name (log: $logs/$name.log)"
