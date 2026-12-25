@@ -1,6 +1,7 @@
 package appui
 
 import (
+	"slices"
 	"sort"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -37,6 +38,14 @@ func NeedsItem(it *dc.AttentionItem) bool {
 		it.Kind != dc.AttentionFinished && it.Kind != dc.AttentionNotice && it.Kind != dc.AttentionOutbox
 }
 
+// WithParent reports whether the agent that started ag may still answer its
+// question. The person hears of the question only when that time ends.
+func WithParent(ag dc.Agent, items []dc.AttentionItem) bool {
+	return slices.ContainsFunc(items, func(it dc.AttentionItem) bool {
+		return it.WithParentUntil != 0 && it.Host == ag.Host && it.Session == ag.Session && it.Window == ag.Window
+	})
+}
+
 // Needs merges the agents that wait or failed with the open Inbox items. An
 // item about an agent of this machine joins that agent's need. The list is
 // in tier order, the longest wait first within a tier.
@@ -50,7 +59,7 @@ func Needs(agents []dc.Agent, items []dc.AttentionItem) []Need {
 	at := map[int]int{}
 	var out []Need
 	for i, ag := range agents {
-		if ag.State == dc.AgentNeedsInput || ag.State == dc.AgentErrored {
+		if ag.State == dc.AgentNeedsInput && !WithParent(ag, items) || ag.State == dc.AgentErrored {
 			at[i] = len(out)
 			out = append(out, Need{Agent: i, Tier: TierState, Since: ag.StateAt})
 		}
@@ -213,7 +222,7 @@ func BuildInbox(agents []dc.Agent, items []dc.AttentionItem) Inbox {
 		}
 	}
 	for i, ag := range agents {
-		if ag.State == dc.AgentWorking && !in[i] {
+		if (ag.State == dc.AgentWorking || ag.State == dc.AgentNeedsInput && WithParent(ag, items)) && !in[i] {
 			b.Working = append(b.Working, i)
 		}
 	}
