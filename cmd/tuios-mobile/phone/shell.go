@@ -15,7 +15,9 @@ const (
 	// railWidth is the width of the navigation of a tablet.
 	railWidth = 88
 	// barRoom is the room a page leaves at its end for the tabs over it.
-	barRoom = 96
+	barRoom    = 96
+	backRadius = 28
+	backEdge   = 12
 	// keyboardRoom is the least inset at the bottom that is a keyboard.
 	keyboardRoom = 120
 )
@@ -39,11 +41,6 @@ func (a *App) shell() {
 		page := ui.Box().Style(all, s.Background(tone.Ground), s.PaddingTop(func() float32 { return safe.Get().Top }), s.PaddingRight(func() float32 { return safe.Get().Right }),
 			s.PaddingBottom(func() float32 { return safe.Get().Bottom }), s.PaddingLeft(func() float32 { return safe.Get().Left }), ui.LivePose(func() s.Transform {
 				return s.Transform{Scale: 1 - stepBack*a.behind.Get()}
-			}), s.Dynamic(func() s.Attr {
-				if back.Get() {
-					return s.Of(s.Radius(28), s.Overflow(s.Clip))
-				}
-				return s.Attr{}
 			}))
 		page.Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(tone.Ground)).Children(func() {
@@ -51,6 +48,9 @@ func (a *App) shell() {
 				ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(a.pages)
 			})
 			ui.Show(a.showsTabs, a.tabBar)
+			ui.Show(back.Get, func() {
+				ui.Box().Style(s.Position(s.Absolute), s.Insets(-backEdge), s.BorderWidth(backEdge), s.BorderColor(s.RGB(0, 0, 0)), s.Radius(backRadius+backEdge))
+			})
 		})
 	})
 	a.liftOver()
