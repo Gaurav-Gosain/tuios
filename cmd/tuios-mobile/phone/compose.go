@@ -30,17 +30,19 @@ func (a *App) compose(t *talk) {
 			a.on()
 			return t.why == nil || !t.why.grant
 		}, func() {
-			a.inColumn(func() {
-				ui.Show(func() bool { return !t.reading.Get() }, func() { a.waitingRows(t) })
-				x := a.attachedAt(r)
-				a.followPictures(r, x)
-				ui.DynamicOn(right.Get, func(right string) {
-					a.lacks(r.Machine, right)
-					ui.Show(func() bool {
-						a.on()
-						return len(a.lastGrantOf(r.Machine, right).Missing) == 0 && !a.closed(r)
-					}, func() { a.messageBox(t) })
-					ui.Show(func() bool { a.on(); return a.closed(r) }, func() { a.closedNote(r) })
+			row(s.Justify(s.Center), s.Shrink(1), s.MinHeight(0), s.PaddingX(margin)).Children(func() {
+				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.MaxWidth(talkWidth)).Children(func() {
+					ui.Show(func() bool { return !t.reading.Get() }, func() { a.waitingRows(t) })
+					x := a.attachedAt(r)
+					a.followPictures(r, x)
+					ui.DynamicOn(right.Get, func(right string) {
+						a.lacks(r.Machine, right)
+						ui.Show(func() bool {
+							a.on()
+							return len(a.lastGrantOf(r.Machine, right).Missing) == 0 && !a.closed(r)
+						}, func() { a.messageBox(t) })
+						ui.Show(func() bool { a.on(); return a.closed(r) }, func() { a.closedNote(r) })
+					})
 				})
 			})
 		})
@@ -149,7 +151,7 @@ func (a *App) messageBox(t *talk) {
 		}
 		return "Message " + a.nameAt(r)
 	}
-	stacked := func() bool { return a.scale() >= hugeText }
+	stacked := func() bool { return a.scale() >= hugeText && t.page().Width < oneColumn }
 	add := func() {
 		if a.Hooks.Pick != nil {
 			roundIcon("plus", "Add pictures", func() { a.addPicturesTo(r) }).Disabled(func() bool { a.on(); return x.busy != "" })
@@ -195,7 +197,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 				return s.Percent(100)
 			}
 			return s.Px(0)
-		}), s.MinWidth(0), s.PaddingY(11.5), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+		}), s.MinWidth(0), s.MaxHeight(func() s.Length { return s.Px(a.fieldHeight(t)) }), s.PaddingY(fieldPad), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 		field.OnFocus(func(on bool) {
 			a.writing.Set(on)
 			if on {
@@ -239,6 +241,22 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 			})
 		})
 	})
+}
+
+const fieldPad = 11.5
+
+// fieldHeight is the most height of the text field: fewer lines on a short page.
+func (a *App) fieldHeight(t *talk) float32 {
+	lines := float32(3)
+	switch a.roomOf(t) {
+	case roomFull:
+		return noLimit
+	case roomLeast:
+		if lines = 2; a.keyboardUp() {
+			lines = 1
+		}
+	}
+	return 2*fieldPad + lines*font.Body.Line*a.scale()
 }
 
 // stopButton stops the work. It loses its word when the person types, to make

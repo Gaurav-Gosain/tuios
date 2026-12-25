@@ -207,7 +207,7 @@ func (a *App) attachedRows(r Route, x *attached) {
 		return x.comments
 	}, slices.Equal)
 	ui.Show(func() bool { return len(comments.Get()) > 0 }, func() {
-		ui.ScrollView().Style(columnStyle, s.NoShrink(true), s.MarginTop(8), s.MaxHeight(func() s.Length { return s.Px(max(112, size.Get().Height*0.24)) })).Children(func() {
+		ui.ScrollView().Style(columnStyle, s.Shrink(1), s.MinHeight(0), s.MarginTop(8), s.MaxHeight(func() s.Length { return s.Px(max(112, size.Get().Height*0.24)) })).Children(func() {
 			ui.DynamicOn(func() int { return len(comments.Get()) }, func(n int) {
 				for i := range n {
 					a.commentRow(r, x, i, comments)

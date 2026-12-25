@@ -287,12 +287,42 @@ func (a *App) waitingRows(t *talk) {
 		return a.waitingFor(t)
 	}, slices.Equal)
 	size := ui.Current().Size()
-	ui.Show(func() bool { return len(list.Get()) > 0 }, func() {
+	short := func() bool { return a.roomOf(t) != roomFull }
+	ui.Show(func() bool {
+		return len(list.Get()) > 0 && short() && (a.roomOf(t) != roomLeast || !a.keyboardUp())
+	}, func() {
+		count := func() string { return plural(len(list.Get()), "message waits", "messages wait") }
+		tap(count, func() { t.waits.Set(true) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.NoShrink(true), s.MinHeight(touch), s.PaddingX(8)).Children(func() {
+			ui.Show(func() bool { return slices.ContainsFunc(list.Get(), func(w waiting) bool { return w.asks }) }, needDot)
+			line(count, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start))
+			Icon("chevron-up", 18, tone.Text3)
+		})
+	})
+	ui.Show(func() bool { return len(list.Get()) > 0 && !short() }, func() {
 		column(s.Gap(8), s.PaddingTop(8)).Children(func() {
 			txt(func() string { return plural(len(list.Get()), "message waits", "messages wait") }, font.Small, tone.Text2).Style(s.PaddingX(8))
 			ui.ScrollView().Style(columnStyle, s.Gap(8), s.MaxHeight(func() s.Length { return s.Px(max(132, size.Get().Height*0.3)) })).Children(func() {
 				ui.For(list, func(w waiting) string { return w.id }, func(w waiting) { a.waitingRow(t, w) })
 			})
+		})
+	})
+}
+
+// waitsSheet shows the messages that wait, when the page is too short for them.
+// It goes when one of them does.
+func (a *App) waitsSheet(t *talk) {
+	list := ui.NewMemoFunc(func() []waiting {
+		a.on()
+		return a.waitingFor(t)
+	}, slices.Equal)
+	ui.Watch(func() int { return len(list.Get()) }, func(n, was int) {
+		if n < was {
+			t.waits.Set(false)
+		}
+	})
+	a.sheet(t.waits, "Messages that wait", 0.86, func() {
+		column(s.Gap(8)).Children(func() {
+			ui.For(list, func(w waiting) string { return w.id }, func(w waiting) { a.waitingRow(t, w) })
 		})
 	})
 }

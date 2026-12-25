@@ -37,7 +37,9 @@ func (a *App) talkPage(r Route) {
 	a.followQueue(t)
 	a.followHelpers(t)
 	row(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { a.talkColumn(t) })
+		page := column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0))
+		t.page = page.Size().Get
+		page.Children(func() { a.talkColumn(t) })
 		ui.DynamicOn(func() string {
 			a.on()
 			if a.wide() {
@@ -62,14 +64,60 @@ func (a *App) talkPage(r Route) {
 func (a *App) talkColumn(t *talk) {
 	r := t.r
 	a.talkHead(t)
-	ui.Show(func() bool { return !t.reading.Get() }, func() {
+	ui.Show(func() bool {
+		room := a.roomOf(t)
+		return !t.reading.Get() && room != roomLeast && (room != roomShort || !a.keyboardUp())
+	}, func() {
 		a.planLine(t)
 	})
 	a.talkNotes(t)
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { a.talkBody(t) })
-	asks := a.askOver(func() Route { return r }, nil)
+	var asks func() bool
+	aside := func() bool {
+		a.on()
+		return a.roomOf(t) == roomLeast && a.keyboardUp() && !asksAt(a.machineOf(r.Machine), r)
+	}
+	column(s.NoShrink(true), s.MaxHeight(func() s.Length {
+		if aside() {
+			return s.Px(0)
+		}
+		return s.Px(noLimit)
+	}), s.Overflow(func() s.OverflowMode {
+		if aside() {
+			return s.Clip
+		}
+		return s.Visible
+	})).AccessHidden(aside).IgnoreInput(aside).Children(func() { asks = a.askOver(func() Route { return r }, nil) })
 	ui.Show(func() bool { return !asks() }, func() { a.compose(t) }, func() { a.underAsk() })
 	a.pickSheet(t)
+	a.waitsSheet(t)
+}
+
+// talkRoom is how much height the page of a conversation has for its text size.
+type talkRoom int
+
+const (
+	roomFull talkRoom = iota
+	// roomShort has room for the message box and little else.
+	roomShort
+	// roomLeast has room for the head and the message box.
+	roomLeast
+)
+
+const (
+	shortPage = 470
+	leastPage = 300
+	noLimit   = 1 << 16
+)
+
+func (a *App) roomOf(t *talk) talkRoom {
+	switch h := t.page().Height / a.scale(); {
+	case h <= 0, h >= shortPage:
+		return roomFull
+	case h >= leastPage:
+		return roomShort
+	}
+	return roomLeast
 }
 
 type talkFace int
@@ -155,7 +203,10 @@ func (a *App) talkNotes(t *talk) {
 		}
 		return ""
 	})
-	ui.Show(func() bool { return note.Get() != "" }, func() {
+	ui.Show(func() bool {
+		a.on()
+		return note.Get() != "" && (a.roomOf(t) == roomFull || a.isUp(t.r.Machine) && !a.keyboardUp())
+	}, func() {
 		a.inColumn(func() {
 			row(s.Gap(10), s.Padding(10, 14), s.MarginBottom(8), s.Radius(14), s.Background(tone.Well)).Children(func() {
 				ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.Background(tone.Need), s.NoShrink(true))

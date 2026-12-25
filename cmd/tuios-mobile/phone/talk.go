@@ -44,6 +44,11 @@ type talk struct {
 	// pick is the text that shows in the sheet of picks.
 	pick  *ui.Signal[picked]
 	picks *ui.Signal[bool]
+	// waits is set while the sheet of the messages that wait shows, on a page
+	// too short for them.
+	waits *ui.Signal[bool]
+	// page is the size of the page.
+	page func() ui.Size
 
 	busy, tried, again bool
 	gated, saved       bool
@@ -77,7 +82,7 @@ func (a *App) talkOf(r Route) *talk {
 	k := r.key()
 	t := a.talks[k]
 	if t == nil {
-		t = &talk{r: r, open: map[string]bool{}, opens: map[string]bool{}, reading: ui.NewSignal(false), focus: ui.NewSignal(0), pick: ui.NewSignal(picked{}), picks: ui.NewSignal(false)}
+		t = &talk{r: r, open: map[string]bool{}, opens: map[string]bool{}, reading: ui.NewSignal(false), focus: ui.NewSignal(0), pick: ui.NewSignal(picked{}), picks: ui.NewSignal(false), waits: ui.NewSignal(false), page: func() ui.Size { return ui.Size{} }}
 		a.restoreTalk(t)
 		a.talks[k] = t
 	}
