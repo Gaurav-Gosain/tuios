@@ -1,6 +1,7 @@
 package vt
 
 import (
+	"encoding/binary"
 	"sync"
 	"unicode/utf8"
 
@@ -47,65 +48,111 @@ func (sb *Scrollback) eachText(from, end int, fn func(index, width int, cells []
 	var cells []TextCell
 	var decBuf []byte
 	decChunk := -1
-	for i := from; i < end; i++ {
+	for i := from; i < end; {
 		ci, li := sb.locate(i)
+		c := &sb.chunks[ci]
 		var raw []byte
 		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
-		start, stop := sb.chunks[ci].lineRange(li)
-		data := raw[start:stop]
-		w, n := lineWidth(data)
-		if n <= 0 {
-			continue
+		limit := min(len(c.ends), li+(end-i))
+		var start uint32
+		if li > 0 {
+			start = c.ends[li-1]
 		}
-		cells = appendTextCells(cells[:0], data[n:], w)
-		if !fn(i, w, cells) {
-			return
+		for ; li < limit; li++ {
+			stop := c.ends[li]
+			data := raw[start:stop]
+			start = stop
+			w, n := lineWidth(data)
+			if n <= 0 {
+				i++
+				continue
+			}
+			cells = appendTextCells(cells[:0], data[n:], w)
+			if !fn(i, w, cells) {
+				return
+			}
+			i++
 		}
 	}
 }
 
+func skipStyle(data []byte, i int) (int, bool) {
+	for range 3 {
+		if i >= len(data) {
+			return i, false
+		}
+		if data[i] < 0x80 {
+			i++
+			continue
+		}
+		_, m := binary.Uvarint(data[i:])
+		if m <= 0 {
+			return i, false
+		}
+		i += m
+	}
+	if i+2 > len(data) {
+		return i, false
+	}
+	return i + 2, true
+}
+
 func appendTextCells(cells []TextCell, data []byte, width int) []TextCell {
+	if cap(cells) < width {
+		cells = make([]TextCell, width)
+	}
+	dst := cells[:width]
+	k := 0
 	i := 0
-	for i < len(data) && len(cells) < width {
-		switch c := data[i]; c {
+	for i < len(data) && k < width {
+		c := data[i]
+		if c < utf8.RuneSelf {
+			rem := min(len(data)-i, width-k)
+			j := 0
+			for j < rem && data[i+j] < utf8.RuneSelf {
+				dst[k+j] = TextCell{Content: data[i+j : i+j+1 : i+j+1], Width: 1}
+				j++
+			}
+			i += j
+			k += j
+			continue
+		}
+		switch c {
 		case sbStyle:
-			_, j, ok := readStyle(data, i+1)
+			j, ok := skipStyle(data, i+1)
 			if !ok {
-				return cells
+				return dst[:k]
 			}
 			i = j
 		case sbLink:
 			j, ok := skipLink(data, i+1)
 			if !ok {
-				return cells
+				return dst[:k]
 			}
 			i = j
 		case sbCell:
 			if i+1 >= len(data) {
-				return cells
+				return dst[:k]
 			}
 			w := int(data[i+1])
 			content, j, ok := readContentBytes(data, i+2)
 			if !ok {
-				return cells
+				return dst[:k]
 			}
 			i = j
-			cells = append(cells, TextCell{Content: content, Width: w})
+			dst[k] = TextCell{Content: content, Width: w}
+			k++
 		default:
-			if c < utf8.RuneSelf {
-				cells = append(cells, TextCell{Content: data[i : i+1 : i+1], Width: 1})
-				i++
-				continue
-			}
 			content, j, ok := readContentBytes(data, i)
 			if !ok {
-				return cells
+				return dst[:k]
 			}
 			i = j
-			cells = append(cells, TextCell{Content: content, Width: 1})
+			dst[k] = TextCell{Content: content, Width: 1}
+			k++
 		}
 	}
-	return cells
+	return dst[:k]
 }
 
 func readContentBytes(data []byte, i int) ([]byte, int, bool) {

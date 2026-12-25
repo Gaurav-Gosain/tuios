@@ -28,21 +28,19 @@ func lz4Compress(src []byte) []byte {
 	}
 	maxOut := srcLen - srcLen/8
 	sp := lz4ScratchPool.Get().(*[]byte)
-	dst := (*sp)[:0]
-	if cap(dst) < maxOut+16 {
-		dst = make([]byte, 0, maxOut+16)
+	need := maxOut + 64
+	dst := *sp
+	if cap(dst) < need {
+		dst = make([]byte, need)
+	} else {
+		dst = dst[:need]
 	}
-	defer func() {
-		if cap(dst) <= 1<<20 {
-			*sp = dst[:0]
-			lz4ScratchPool.Put(sp)
-		}
-	}()
 	var table [lz4HashSize]uint32
 	mfLimit := srcLen - lz4MFLimit
 	matchLimit := srcLen - lz4LastLit
 	anchor := 0
 	ip := 1
+	dp := 0
 	for ip < mfLimit {
 		var match int
 		step := 1
@@ -85,6 +83,13 @@ func lz4Compress(src []byte) []byte {
 			match++
 		}
 		matchLen := ip - mStart - lz4MinMatch
+		if dp+1+litLen+litLen/255+3+matchLen/255+1 >= maxOut {
+			if cap(dst) <= 1<<20 {
+				*sp = dst[:0]
+				lz4ScratchPool.Put(sp)
+			}
+			return nil
+		}
 		var tok byte
 		if litLen >= 15 {
 			tok = 0xF0
@@ -96,30 +101,41 @@ func lz4Compress(src []byte) []byte {
 		} else {
 			tok |= byte(matchLen)
 		}
-		dst = append(dst, tok)
+		dst[dp] = tok
+		dp++
 		if litLen >= 15 {
 			for rem := litLen - 15; ; rem -= 255 {
 				if rem >= 255 {
-					dst = append(dst, 255)
+					dst[dp] = 255
+					dp++
 				} else {
-					dst = append(dst, byte(rem))
+					dst[dp] = byte(rem)
+					dp++
 					break
 				}
 			}
 		}
-		dst = append(dst, src[anchor:anchor+litLen]...)
-		dst = append(dst, byte(off), byte(off>>8))
+		dp += copy(dst[dp:], src[anchor:anchor+litLen])
+		dst[dp] = byte(off)
+		dst[dp+1] = byte(off >> 8)
+		dp += 2
 		if matchLen >= 15 {
 			for rem := matchLen - 15; ; rem -= 255 {
 				if rem >= 255 {
-					dst = append(dst, 255)
+					dst[dp] = 255
+					dp++
 				} else {
-					dst = append(dst, byte(rem))
+					dst[dp] = byte(rem)
+					dp++
 					break
 				}
 			}
 		}
-		if len(dst) >= maxOut {
+		if dp >= maxOut {
+			if cap(dst) <= 1<<20 {
+				*sp = dst[:0]
+				lz4ScratchPool.Put(sp)
+			}
 			return nil
 		}
 		anchor = ip
@@ -129,39 +145,58 @@ func lz4Compress(src []byte) []byte {
 		}
 	}
 	lastLit := srcLen - anchor
+	if dp+1+lastLit+lastLit/255+1 >= maxOut {
+		if cap(dst) <= 1<<20 {
+			*sp = dst[:0]
+			lz4ScratchPool.Put(sp)
+		}
+		return nil
+	}
 	var tok byte
 	if lastLit >= 15 {
 		tok = 0xF0
 	} else {
 		tok = byte(lastLit << 4)
 	}
-	dst = append(dst, tok)
+	dst[dp] = tok
+	dp++
 	if lastLit >= 15 {
 		for rem := lastLit - 15; ; rem -= 255 {
 			if rem >= 255 {
-				dst = append(dst, 255)
+				dst[dp] = 255
+				dp++
 			} else {
-				dst = append(dst, byte(rem))
+				dst[dp] = byte(rem)
+				dp++
 				break
 			}
 		}
 	}
-	dst = append(dst, src[anchor:]...)
-	if len(dst) >= maxOut {
+	dp += copy(dst[dp:], src[anchor:])
+	if dp >= maxOut {
+		if cap(dst) <= 1<<20 {
+			*sp = dst[:0]
+			lz4ScratchPool.Put(sp)
+		}
 		return nil
 	}
-	out := make([]byte, len(dst))
-	copy(out, dst)
+	out := make([]byte, dp)
+	copy(out, dst[:dp])
+	if cap(dst) <= 1<<20 {
+		*sp = dst[:0]
+		lz4ScratchPool.Put(sp)
+	}
 	return out
 }
 
 func lz4Decompress(dst, src []byte, rawLen int) []byte {
 	if cap(dst) < rawLen {
-		dst = make([]byte, 0, rawLen)
+		dst = make([]byte, rawLen)
 	} else {
-		dst = dst[:0]
+		dst = dst[:rawLen]
 	}
 	sp := 0
+	dp := 0
 	for sp < len(src) {
 		tok := src[sp]
 		sp++
@@ -179,7 +214,13 @@ func lz4Decompress(dst, src []byte, rawLen int) []byte {
 		if sp+litLen > len(src) {
 			break
 		}
-		dst = append(dst, src[sp:sp+litLen]...)
+		if dp+litLen > len(dst) {
+			dst = append(dst[:dp], src[sp:sp+litLen]...)
+			dp += litLen
+		} else {
+			copy(dst[dp:dp+litLen], src[sp:sp+litLen])
+			dp += litLen
+		}
 		sp += litLen
 		if sp >= len(src) {
 			break
@@ -189,7 +230,7 @@ func lz4Decompress(dst, src []byte, rawLen int) []byte {
 		}
 		off := int(src[sp]) | int(src[sp+1])<<8
 		sp += 2
-		if off <= 0 || off > len(dst) {
+		if off <= 0 || off > dp {
 			break
 		}
 		matchLen := int(tok&0x0F) + lz4MinMatch
@@ -203,14 +244,22 @@ func lz4Decompress(dst, src []byte, rawLen int) []byte {
 				}
 			}
 		}
-		start := len(dst) - off
+		start := dp - off
+		if dp+matchLen > len(dst) {
+			grow := make([]byte, dp+matchLen)
+			copy(grow, dst[:dp])
+			dst = grow
+		}
 		if off >= matchLen {
-			dst = append(dst, dst[start:start+matchLen]...)
+			copy(dst[dp:dp+matchLen], dst[start:start+matchLen])
+			dp += matchLen
 		} else {
-			for i := range matchLen {
-				dst = append(dst, dst[start+i])
+			end := dp + matchLen
+			for dp < end {
+				n := copy(dst[dp:end], dst[start:dp])
+				dp += n
 			}
 		}
 	}
-	return dst
+	return dst[:dp]
 }

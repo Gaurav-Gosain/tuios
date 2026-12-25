@@ -843,6 +843,17 @@ func (sb *Scrollback) decodeInto(line uv.Line, data []byte) uv.Line {
 	var links []uv.Link
 	i := n
 	for i < len(data) && x < len(line) {
+		if b := data[i]; b < utf8.RuneSelf {
+			rem := min(len(data)-i, len(line)-x)
+			j := 0
+			for j < rem && data[i+j] < utf8.RuneSelf {
+				line[x+j] = uv.Cell{Content: asciiStr[data[i+j]], Style: style, Link: link, Width: 1}
+				j++
+			}
+			i += j
+			x += j
+			continue
+		}
 		switch data[i] {
 		case sbStyle:
 			var st packedStyle
@@ -926,6 +937,9 @@ func (sb *Scrollback) readContent(data []byte, i int) (string, int, bool) {
 	case sbStyle, sbLink, sbCell:
 		return "", i, false
 	}
+	if b := data[i]; b < utf8.RuneSelf {
+		return asciiStr[b], i + 1, true
+	}
 	r, size := utf8.DecodeRune(data[i:])
 	if r == utf8.RuneError && size <= 1 {
 		return "", i, false
@@ -948,6 +962,9 @@ func skipContent(data []byte, i int) (int, bool) {
 		return next, true
 	case sbStyle, sbLink, sbCell:
 		return i, false
+	}
+	if data[i] < utf8.RuneSelf {
+		return i + 1, true
 	}
 	r, size := utf8.DecodeRune(data[i:])
 	if r == utf8.RuneError && size <= 1 {
