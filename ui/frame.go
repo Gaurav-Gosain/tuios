@@ -113,12 +113,13 @@ type Frame struct {
 	theme   *token.Fitted
 	gen     uint32
 	slotGen uint32
-	cache   []*[nGround][nState]uint32
+	cache   [][nGround][nState]uint32
 	scrim   []uint16
 	shade   []uint16
 	fade    [8][]uint16
 	fadeK   int
 	lips    map[lipKey]uint16
+	lipFast [nGround][nGround]uint32
 	blends  map[blendKey]uint16
 	under   []cell.Cell
 	inkRGB  token.RGB
@@ -311,17 +312,14 @@ func (f *Frame) sync() {
 		return
 	}
 	f.theme, f.gen, f.slotGen = f.Theme, g, sg
-	for _, c := range f.cache {
-		if c != nil {
-			*c = [nGround][nState]uint32{}
-		}
-	}
+	clear(f.cache)
 	clear(f.scrim)
 	clear(f.shade)
 	for i := range f.fade {
 		clear(f.fade[i])
 	}
 	clear(f.lips)
+	f.lipFast = [nGround][nGround]uint32{}
 	clear(f.blends)
 	f.inkRGB = f.Theme.Shown(f.Theme.Ink(token.Canvas, 0).Fg.Color)
 	f.ground = f.Theme.Shown(token.Default)
@@ -335,24 +333,31 @@ func (f *Frame) Style(s Slot, st token.State) uint16 {
 
 // StyleOn is Style on ground g in state st, ignoring the context.
 func (f *Frame) StyleOn(s Slot, g token.Ground, st token.State) uint16 {
+	if f.theme == f.Theme && f.gen == f.Buf.Tab.Gen() {
+		i := int(s)
+		if uint(i) < uint(len(f.cache)) && uint(g) < nGround {
+			if v := f.cache[i][g][uint(st)&(nState-1)]; v != 0 {
+				return uint16(v - 1) // #nosec G115 -- a style id plus one.
+			}
+		}
+	}
+	return f.styleSlow(s, g, st)
+}
+
+func (f *Frame) styleSlow(s Slot, g token.Ground, st token.State) uint16 {
 	if f.theme != f.Theme || f.gen != f.Buf.Tab.Gen() {
 		f.sync()
 	}
 	i := int(s)
 	if i >= len(f.cache) {
-		f.cache = append(f.cache, make([]*[nGround][nState]uint32, i+1-len(f.cache))...)
-	}
-	c := f.cache[i]
-	if c == nil {
-		c = new([nGround][nState]uint32)
-		f.cache[i] = c
+		f.cache = append(f.cache, make([][nGround][nState]uint32, i+1-len(f.cache))...)
 	}
 	gi, si := int(g)%nGround, int(st)%nState
-	if v := c[gi][si]; v != 0 {
+	if v := f.cache[i][gi][si]; v != 0 {
 		return uint16(v - 1) // #nosec G115 -- a style id plus one.
 	}
 	id := f.Buf.Tab.Style(f.resolve(s, token.Ground(gi), token.State(si))) // #nosec G115 -- gi and si are in range.
-	c[gi][si] = uint32(id) + 1
+	f.cache[i][gi][si] = uint32(id) + 1
 	return id
 }
 
@@ -676,7 +681,7 @@ func (f *Frame) TextCut(x, y int, s string, st uint16, max int) int {
 	if max <= 0 {
 		return 0
 	}
-	if cellstr.Width(s) <= max {
+	if len(s) <= max || cellstr.Width(s) <= max {
 		return f.Text(x, y, s, st, max)
 	}
 	n := f.Text(x, y, s, st, max-1)

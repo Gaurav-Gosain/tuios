@@ -94,6 +94,7 @@ type Image struct {
 	clip    *clip
 	src     *source
 	timing  *clip
+	mosaic  mosaicCache
 	cells   cellsCache
 	played  time.Duration
 	since   time.Time
@@ -111,7 +112,8 @@ func (im *Image) Set(data []byte, path string, img image.Image) {
 func (im *Image) reset() {
 	im.ver++
 	im.cfgDone, im.w, im.h, im.format, im.err = false, 0, 0, "", nil
-	im.name, im.clip, im.src, im.timing, im.cells = "", nil, nil, nil, cellsCache{}
+	im.name, im.clip, im.src, im.timing = "", nil, nil, nil
+	im.mosaic, im.cells = mosaicCache{}, cellsCache{}
 	im.played, im.playing = 0, false
 }
 
@@ -119,7 +121,7 @@ func (im *Image) reset() {
 // off screen.
 func (im *Image) Release() {
 	im.clip, im.src = nil, nil
-	im.cells = cellsCache{}
+	im.mosaic, im.cells = mosaicCache{}, cellsCache{}
 	if im.playing {
 		im.played += im.now.Sub(im.since)
 		im.playing = false
@@ -313,7 +315,6 @@ func (im *Image) Draw(f *ui.Frame, r cell.Rect) {
 		f.FillSlot(cell.Rect{X: r.X, Y: r.Y + body.H, W: r.W, H: 1}, cs, 0)
 		f.TextCut(r.X, r.Y+body.H, im.Caption, f.Style(cs, 0), r.W)
 	}
-	f.FillSlot(body, slotImage, 0)
 	im.box = body
 	if im.ID != 0 {
 		f.Region(hit.Region{ID: im.ID, Rect: body, Kind: hit.Button, Cursor: hit.CursorPointer, Focusable: true})
@@ -325,9 +326,11 @@ func (im *Image) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	dst, src := im.place(f, body)
 	if dst.Empty() {
+		f.FillSlot(body, slotImage, 0)
 		return
 	}
 	if f.Graphics == ui.GraphicsPixels {
+		f.FillSlot(body, slotImage, 0)
 		frame := im.frameAt(f, im.timing)
 		pic := im.pixels(frame)
 		if pic == nil {
@@ -335,15 +338,19 @@ func (im *Image) Draw(f *ui.Frame, r cell.Rect) {
 			return
 		}
 		f.Keep(im)
-		f.FillSlot(dst, slotImage, 0)
 		f.Picture(im.picture(pic, frame, src, dst, body))
 	} else {
-		if !im.encode(f, dst, src) {
+		frame := im.peekFrame(f, im.timing)
+		if !im.encode(f, frame, dst, src) {
 			im.drawAlt(f, body)
 			return
 		}
+		if dst != body {
+			f.FillSlot(body, slotImage, 0)
+		}
 		f.Keep(im)
-		im.drawCells(f, im.frameAt(f, im.timing), dst, body)
+		frame = im.frameAt(f, im.timing)
+		im.drawCells(f, frame, dst, body)
 	}
 	if im.Focused && im.Caption == "" {
 		im.drawFocus(f, body)
@@ -459,25 +466,77 @@ func (im *Image) frameAt(f *ui.Frame, c *clip) int {
 	return i
 }
 
-func (im *Image) encode(f *ui.Frame, dst cell.Rect, src image.Rectangle) bool {
-	st := f.Buf.Tab.StyleOf(f.Style(slotImage, 0))
+func (im *Image) peekFrame(f *ui.Frame, c *clip) int {
+	if !c.animated() {
+		return 0
+	}
+	play := !im.Paused && f.Motion == motion.Full
+	at := im.played
+	if play && im.playing {
+		at += f.Now.Sub(im.since)
+	} else if !play && im.playing {
+		at += f.Now.Sub(im.since)
+	}
+	if c.loops > 0 && at >= c.total*time.Duration(c.loops+1) {
+		return len(c.delays) - 1
+	}
+	i, _ := c.at(at)
+	return i
+}
+
+func (im *Image) encode(f *ui.Frame, frame int, dst cell.Rect, src image.Rectangle) bool {
+	groundID := f.Style(slotImage, 0)
+	tab := f.Buf.Tab
+	st := tab.StyleOf(groundID)
 	ground := f.Theme.Shown(token.Color(st.Bg))
-	key := cellsKey{cols: dst.W, rows: dst.H, src: src, blocks: im.Blocks, depth: f.Depth(),
-		ground: ground, tab: f.Buf.Tab, gen: f.Buf.Tab.Gen()}
-	if im.cells.key == key && im.cells.frames != nil {
+	mkey := mosaicKey{cols: dst.W, rows: dst.H, src: src, blocks: im.Blocks, depth: f.Depth(),
+		ground: ground, groundBg: st.Bg}
+	ckey := cellsKey{tab: tab, gen: tab.Gen(), groundID: groundID}
+	if im.mosaic.key == mkey && im.cells.key == ckey && frame < len(im.cells.valid) && im.cells.valid[frame] {
 		return true
 	}
-	c := im.decode()
-	if c == nil {
-		return false
+	if im.mosaic.key != mkey || im.mosaic.frames == nil {
+		c := im.decode()
+		if c == nil {
+			return false
+		}
+		n := len(c.frames)
+		im.mosaic = mosaicCache{
+			key:    mkey,
+			frames: make([]mosaicFrame, n),
+			built:  make([]bool, n),
+		}
+		im.cells = cellsCache{key: ckey, frames: make([][]cell.Cell, n), valid: make([]bool, n)}
+		im.timing = c.timing()
 	}
-	frames := make([][]cell.Cell, len(c.frames))
-	for i, fr := range c.frames {
-		frames[i] = encodeCells(f, fr, src, dst.W, dst.H, im.Blocks, ground)
+	if frame >= len(im.mosaic.frames) {
+		return true
 	}
-	im.cells = cellsCache{key: key, frames: frames}
-	im.timing = c.timing()
-	im.clip = nil
+	if !im.mosaic.built[frame] {
+		c := im.decode()
+		if c == nil {
+			return false
+		}
+		im.mosaic.frames[frame] = encodeMosaic(c.frames[frame], src, dst.W, dst.H, im.Blocks, f.Depth(), ground, st.Bg)
+		im.mosaic.built[frame] = true
+		im.mosaic.encoded++
+		if im.mosaic.encoded == len(im.mosaic.frames) {
+			im.clip = nil
+		}
+	}
+	if im.cells.key != ckey || len(im.cells.frames) != len(im.mosaic.frames) {
+		im.cells.key = ckey
+		if len(im.cells.frames) != len(im.mosaic.frames) {
+			im.cells.frames = make([][]cell.Cell, len(im.mosaic.frames))
+			im.cells.valid = make([]bool, len(im.mosaic.frames))
+		} else {
+			clear(im.cells.valid)
+		}
+	}
+	if !im.cells.valid[frame] {
+		im.cells.frames[frame], im.cells.idMap = internMosaic(im.cells.frames[frame], im.cells.idMap, &im.mosaic.frames[frame], tab, groundID)
+		im.cells.valid[frame] = true
+	}
 	return true
 }
 
@@ -486,19 +545,31 @@ func (im *Image) drawCells(f *ui.Frame, frame int, dst, body cell.Rect) {
 		return
 	}
 	cells := im.cells.frames[frame]
+	if cells == nil {
+		return
+	}
 	clip := body.Intersect(f.ClipRect())
-	for y := range dst.H {
-		yy := dst.Y + y
-		if yy < clip.Y || yy >= clip.Y+clip.H {
-			continue
+	y0 := max(dst.Y, clip.Y)
+	y1 := min(dst.Y+dst.H, clip.Y+clip.H)
+	x0 := max(dst.X, clip.X)
+	x1 := min(dst.X+dst.W, clip.X+clip.W)
+	if x0 >= x1 || y0 >= y1 {
+		return
+	}
+	b := f.Buf
+	sx0 := x0 - dst.X
+	w := x1 - x0
+	for yy := y0; yy < y1; yy++ {
+		drow := b.Row(yy)
+		if x0 > 0 && drow[x0].Width == 0 {
+			drow[x0-1] = cell.BlankStyle(drow[x0-1].Style)
 		}
-		for x := range dst.W {
-			xx := dst.X + x
-			if xx < clip.X || xx >= clip.X+clip.W {
-				continue
-			}
-			f.Buf.Set(xx, yy, cells[y*dst.W+x])
+		srcOff := (yy-dst.Y)*dst.W + sx0
+		copy(drow[x0:x1], cells[srcOff:srcOff+w])
+		if x1 < b.W && drow[x1].Width == 0 {
+			drow[x1] = cell.BlankStyle(drow[x1].Style)
 		}
+		b.Dirty[yy>>6] |= 1 << (uint(yy) & 63)
 	}
 }
 

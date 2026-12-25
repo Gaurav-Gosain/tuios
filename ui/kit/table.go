@@ -216,10 +216,7 @@ func (t *Table[T]) Draw(f *ui.Frame, r cell.Rect) {
 	t.body = cell.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: r.H - 1}
 	if t.Rule && r.H > 2 {
 		t.body.Y, t.body.H = r.Y+2, r.H-2
-		rs, rr := f.Style(tableRule, 0), glyph(f).rule
-		for x := r.X + pad; x < r.X+r.W-pad; x++ {
-			f.Set(x, r.Y+1, rr, rs)
-		}
+		fillRuneRow(f, r.X+pad, r.X+r.W-pad, r.Y+1, glyph(f).rule, f.Style(tableRule, 0))
 	}
 	t.Scroll.SetSize(n, t.body.H)
 	if resorted {

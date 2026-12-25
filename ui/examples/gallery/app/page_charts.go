@@ -33,10 +33,51 @@ var (
 	commits  = [][]float64{{0, 1, 4, 6, 3, 1}, {0, 0, 5, 8, 6, 2}, {1, 0, 3, 7, 9, 4}, {0, 2, 6, 5, 4, 1}, {0, 0, 2, 3, 1, 0}}
 )
 
+type cachedPlot struct {
+	grid   *plot.Grid
+	ver    uint64
+	buf    *cell.Buffer
+	bufVer uint64
+	theme  *token.Fitted
+	tab    *cell.Table
+	gen    uint32
+	g      token.Ground
+	s      token.State
+	base   uint16
+}
+
+func (c *cachedPlot) draw(f *ui.Frame, x, y int) {
+	if c.grid == nil || c.grid.W <= 0 || c.grid.H <= 0 {
+		return
+	}
+	dst := cell.Rect{X: x, Y: y, W: c.grid.W, H: c.grid.H}
+	full := dst.Intersect(f.ClipRect()) == dst
+	base := f.Style(ui.Surface, 0)
+	gen := f.Buf.Tab.Gen()
+	if full && c.buf != nil && c.bufVer == c.ver && c.theme == f.Theme &&
+		c.tab == f.Buf.Tab && c.gen == gen && c.g == f.G && c.s == f.S &&
+		c.base == base && c.buf.W == c.grid.W && c.buf.H == c.grid.H {
+		c.buf.Blit(f.Buf, x, y, cell.Rect{W: c.buf.W, H: c.buf.H})
+		return
+	}
+	chart.Draw(f, x, y, c.grid)
+	if full {
+		if c.buf == nil || c.tab != f.Buf.Tab {
+			c.buf = cell.NewBuffer(c.grid.W, c.grid.H, f.Buf.Tab)
+			c.tab = f.Buf.Tab
+		} else if c.buf.W != c.grid.W || c.buf.H != c.grid.H {
+			c.buf.Resize(c.grid.W, c.grid.H)
+		}
+		f.Buf.Blit(c.buf, 0, 0, dst)
+		c.bufVer, c.theme, c.gen = c.ver, f.Theme, gen
+		c.g, c.s, c.base = f.G, f.S, base
+	}
+}
+
 type chartsDemo struct {
 	cols, rows, cards        []cell.Rect
 	drawn                    chartKey
-	line, bars, mirror, heat *plot.Grid
+	line, bars, mirror, heat cachedPlot
 	heatLegend               *plot.Grid
 	shares                   [5]*plot.Grid
 	shareSwatch              [5]*plot.Grid
@@ -104,26 +145,29 @@ func (d *chartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	}
 
 	in, prev := chartCard(f, cards[0], "Frame time", "ms")
-	if fresh || d.line == nil {
-		d.line = plot.Line{Axis: in.W >= 24, Thick: true, Series: []plot.Series{{Name: "mean", Values: frameMs}, {Name: "p95", Values: frameP95}}}.DrawTo(d.line, in.W, in.H, m)
+	if fresh || d.line.grid == nil {
+		d.line.grid = plot.Line{Axis: in.W >= 24, Thick: true, Series: []plot.Series{{Name: "mean", Values: frameMs}, {Name: "p95", Values: frameP95}}}.DrawTo(d.line.grid, in.W, in.H, m)
+		d.line.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.line)
+	d.line.draw(f, in.X, in.Y)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[1], "Slowest packages", "over 5s in red")
-	if fresh || d.bars == nil {
-		d.bars = plot.Bar{Values: pkgTime, Labels: pkgName, Horizontal: true, Thin: true, Guide: true,
+	if fresh || d.bars.grid == nil {
+		d.bars.grid = plot.Bar{Values: pkgTime, Labels: pkgName, Horizontal: true, Thin: true, Guide: true,
 			Role: plot.Accent, Roles: []plot.Role{plot.Error, plot.Accent, plot.Accent, plot.Accent, plot.Accent},
-			Format: func(v float64) string { return plot.Compact(v) + "s" }}.DrawTo(d.bars, in.W, min(in.H, len(pkgTime)), m)
+			Format: func(v float64) string { return plot.Compact(v) + "s" }}.DrawTo(d.bars.grid, in.W, min(in.H, len(pkgTime)), m)
+		d.bars.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.bars)
+	d.bars.draw(f, in.X, in.Y)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[2], "Traffic", "rx and tx")
-	if fresh || d.mirror == nil {
-		d.mirror = plot.Mirror{Up: plot.Series{Name: "rx", Values: d.rx}, Down: plot.Series{Name: "tx", Values: d.tx}, Peaks: true}.DrawTo(d.mirror, in.W, in.H, m)
+	if fresh || d.mirror.grid == nil {
+		d.mirror.grid = plot.Mirror{Up: plot.Series{Name: "rx", Values: d.rx}, Down: plot.Series{Name: "tx", Values: d.tx}, Peaks: true}.DrawTo(d.mirror.grid, in.W, in.H, m)
+		d.mirror.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.mirror)
+	d.mirror.draw(f, in.X, in.Y)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[3], "Languages", "share of lines")
@@ -134,10 +178,11 @@ func (d *chartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	if !in.Empty() {
 		d.heatKey(f, cards[4], m, fresh)
 	}
-	if fresh || d.heat == nil {
-		d.heat = plot.Heatmap{Values: commits, RowLabels: days, ColLabels: hours, Wide: true, NoScale: true}.DrawTo(d.heat, in.W, in.H, m)
+	if fresh || d.heat.grid == nil {
+		d.heat.grid = plot.Heatmap{Values: commits, RowLabels: days, ColLabels: hours, Wide: true, NoScale: true}.DrawTo(d.heat.grid, in.W, in.H, m)
+		d.heat.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.heat)
+	d.heat.draw(f, in.X, in.Y)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[5], "Live", "last 24")
@@ -172,7 +217,7 @@ func (d *chartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 type moreChartsDemo struct {
 	cols, rows, cards                   []cell.Rect
 	drawn                               chartKey
-	area, bar, hist, radar, tree, world *plot.Grid
+	area, bar, hist, radar, tree, world cachedPlot
 	treemap                             plot.Treemap
 	hvals                               []float64
 }
@@ -205,45 +250,51 @@ func (d *moreChartsDemo) Draw(f *ui.Frame, r cell.Rect) {
 
 	in, prev := chartCard(f, cards[0], "Memory", "MB")
 	if fresh {
-		d.area = plot.Line{Fill: true, Axis: in.H >= 4 && in.W >= 16, Series: []plot.Series{{Values: frameP95, Role: plot.Series3}}}.DrawTo(d.area, in.W, in.H, m)
+		d.area.grid = plot.Line{Fill: true, Axis: in.H >= 4 && in.W >= 16, Series: []plot.Series{{Values: frameP95, Role: plot.Series3}}}.DrawTo(d.area.grid, in.W, in.H, m)
+		d.area.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.area)
+	d.area.draw(f, in.X, in.Y)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[1], "Builds", "per day")
 	if fresh {
-		d.bar = plot.Bar{Values: []float64{12, 18, 9, 22, 15, 6, 4}, Labels: []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}, Axis: in.H >= 4 && in.W >= 16}.DrawTo(d.bar, in.W, in.H, m)
+		d.bar.grid = plot.Bar{Values: []float64{12, 18, 9, 22, 15, 6, 4}, Labels: []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}, Axis: in.H >= 4 && in.W >= 16}.DrawTo(d.bar.grid, in.W, in.H, m)
+		d.bar.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.bar)
+	d.bar.draw(f, in.X, in.Y)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[2], "Latency", "ms")
 	if fresh {
-		d.hist = plot.Histogram{Values: d.hvals, Bins: 12, Role: plot.Series2}.DrawTo(d.hist, in.W, in.H, m)
+		d.hist.grid = plot.Histogram{Values: d.hvals, Bins: 12, Role: plot.Series2}.DrawTo(d.hist.grid, in.W, in.H, m)
+		d.hist.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.hist)
+	d.hist.draw(f, in.X, in.Y)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[4], "Code size", "lines")
 	if fresh {
-		d.tree = d.treemap.DrawTo(d.tree, in.W, in.H, m)
+		d.tree.grid = d.treemap.DrawTo(d.tree.grid, in.W, in.H, m)
+		d.tree.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.tree)
+	d.tree.draw(f, in.X, in.Y)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[3], "Visitors", "by country")
 	if fresh {
-		d.world = plot.Map{Values: map[string]float64{"US": 410, "DE": 120, "IN": 90, "BR": 30, "JP": 60, "AE": 25, "AU": 12, "GB": 80}, Log: true}.DrawTo(d.world, in.W, in.H, m)
+		d.world.grid = plot.Map{Values: map[string]float64{"US": 410, "DE": 120, "IN": 90, "BR": 30, "JP": 60, "AE": 25, "AU": 12, "GB": 80}, Log: true}.DrawTo(d.world.grid, in.W, in.H, m)
+		d.world.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.world)
+	d.world.draw(f, in.X, in.Y)
 	f.Restore(prev)
 
 	in, prev = chartCard(f, cards[5], "Agents", "five axes")
 	if fresh {
-		d.radar = plot.Radar{Axes: []string{"speed", "cost", "tools", "context", "recall"},
-			Series: []plot.Series{{Name: "a", Values: []float64{4, 2, 3, 5, 3}}, {Name: "b", Values: []float64{2, 4, 5, 2, 4}}}, Max: 5, Rings: 4, Polygon: true}.DrawTo(d.radar, in.W, in.H, m)
+		d.radar.grid = plot.Radar{Axes: []string{"speed", "cost", "tools", "context", "recall"},
+			Series: []plot.Series{{Name: "a", Values: []float64{4, 2, 3, 5, 3}}, {Name: "b", Values: []float64{2, 4, 5, 2, 4}}}, Max: 5, Rings: 4, Polygon: true}.DrawTo(d.radar.grid, in.W, in.H, m)
+		d.radar.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.radar)
+	d.radar.draw(f, in.X, in.Y)
 	f.Restore(prev)
 }
 

@@ -98,6 +98,25 @@ func SeriesRole(i int) Role {
 // MaxFade is the deepest step Fade takes a role toward the ground.
 const MaxFade = 4
 
+var fadeTable = func() map[Role][MaxFade + 1]Role {
+	all := []Role{
+		Fg, Dim, Mute, Edge, Track, Accent, AccentBright,
+		Success, Warning, Error, Info,
+		Series1, Series2, Series3, Series4, Series5, Series6,
+		Heat1, Heat2, Heat3, Heat4, Heat5,
+	}
+	m := make(map[Role][MaxFade + 1]Role, len(all))
+	for _, r := range all {
+		var row [MaxFade + 1]Role
+		row[0] = r
+		for k := 1; k <= MaxFade; k++ {
+			row[k] = Role(string(r) + "/" + strconv.Itoa(k))
+		}
+		m[r] = row
+	}
+	return m
+}()
+
 // Fade returns role r faded k steps toward the ground, k from 0 to MaxFade.
 // The name is the base role, a slash and the step, such as "series1/2".
 // Fade 0 is r itself. A chart grades a mark by height with fades, so the
@@ -113,6 +132,9 @@ func Fade(r Role, k int) Role {
 	k = max(0, min(MaxFade, k))
 	if k == 0 || base == None {
 		return base
+	}
+	if row, ok := fadeTable[base]; ok {
+		return row[k]
 	}
 	return Role(string(base) + "/" + strconv.Itoa(k))
 }

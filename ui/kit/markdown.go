@@ -569,8 +569,11 @@ func (m *Markdown) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	f.FillSlot(r, slotMd, 0)
 	m.fit(f, r)
-	if m.styles == nil || m.tab != f.Buf.Tab || m.tabGen != f.Buf.Tab.Gen() {
+	if m.styles == nil {
 		m.styles = make(map[mdStyleKey]uint16)
+		m.tab, m.tabGen = f.Buf.Tab, f.Buf.Tab.Gen()
+	} else if m.tab != f.Buf.Tab || m.tabGen != f.Buf.Tab.Gen() {
+		clear(m.styles)
 		m.tab, m.tabGen = f.Buf.Tab, f.Buf.Tab.Gen()
 	}
 	if len(m.linkAt) < len(m.links) {
@@ -632,10 +635,7 @@ func (m *Markdown) drawItem(f *ui.Frame, it *mdItem, ox, y int) {
 			x += n
 		}
 	case mdRuleLine:
-		st := f.Style(slotMdRule, 0)
-		for k := range it.w {
-			f.Set(x+k, y, '─', st)
-		}
+		fillRuneRow(f, x, x+it.w, y, '─', f.Style(slotMdRule, 0))
 	case mdCodeBlock:
 		m.codes[it.widget].Draw(f, cell.Rect{X: x, Y: y, W: it.w, H: it.h})
 	case mdTableBlock:

@@ -135,11 +135,16 @@ const sampleNotes = `**Pictures** use kitty graphics or sixel when the terminal 
 
 func newMediaDemo() Demo {
 	d := &formsDemo{}
+	photoCaptions := [3]string{
+		kit.FitContain: "Dunes at dusk · JPEG · contain",
+		kit.FitCover:   "Dunes at dusk · JPEG · cover",
+		kit.FitActual:  "Dunes at dusk · JPEG · actual size",
+	}
 	photo := &kit.Image{ID: hit.Key("gallery.photo"), Name: "photo", Data: dunes(), Alt: "Sand dunes at dusk",
-		Caption: "Dunes at dusk · JPEG"}
+		Caption: photoCaptions[kit.FitContain]}
 	d.add(panel{title: "Image", note: "f fit", rows: func(int) int { return 11 },
 		draw: func(f *ui.Frame, r cell.Rect) {
-			photo.Caption = "Dunes at dusk · JPEG · " + photo.Fit.String()
+			photo.Caption = photoCaptions[photo.Fit]
 			photo.Draw(f, r)
 		}},
 		photo.Update, func(on bool) { photo.Focused = on })

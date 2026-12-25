@@ -76,7 +76,7 @@ type monitorDemo struct {
 	rowItems       [2]layout.Item
 	cpuSeries      [2]plot.Series
 	ml             markedLine
-	net            *plot.Grid
+	net            cachedPlot
 	memSpan        [3]*plot.Grid
 	swatch         [3]*plot.Grid
 	hover          int
@@ -293,11 +293,12 @@ func (d *monitorDemo) drawNet(f *ui.Frame, r cell.Rect) {
 	if in.H < 2 {
 		return
 	}
-	if key := (monKey{chartKey{in.W, in.H, chart.Mode(f)}, 0, d.ver}); key != d.netKey || d.net == nil {
+	if key := (monKey{chartKey{in.W, in.H, chart.Mode(f)}, 0, d.ver}); key != d.netKey || d.net.grid == nil {
 		d.netKey = key
-		d.net = plot.Mirror{Up: plot.Series{Name: "down", Values: d.rx, Role: plot.Series3}, Down: plot.Series{Name: "up", Values: d.tx, Role: plot.Series4}}.DrawTo(d.net, in.W, in.H, chart.Mode(f))
+		d.net.grid = plot.Mirror{Up: plot.Series{Name: "down", Values: d.rx, Role: plot.Series3}, Down: plot.Series{Name: "up", Values: d.tx, Role: plot.Series4}}.DrawTo(d.net.grid, in.W, in.H, chart.Mode(f))
+		d.net.ver++
 	}
-	chart.Draw(f, in.X, in.Y, d.net)
+	d.net.draw(f, in.X, in.Y)
 }
 
 var monStatNames = [4]string{"CPU", "Memory", "Download", "Upload"}

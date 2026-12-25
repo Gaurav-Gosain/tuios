@@ -92,6 +92,16 @@ func Fit[P Plane](s Spec, p P) (cell.Rect, Place) {
 	}
 	best, bestCost := cell.Rect{}, -1
 	var bestPlace Place
+	if cp, ok := any(p).(Cells); ok {
+		for i, pl := range pref {
+			r := s.rect(pl)
+			c := i*CostStep + cellsCost(s, r, cp, bestCost-i*CostStep)
+			if bestCost < 0 || c < bestCost {
+				best, bestCost, bestPlace = r, c, pl
+			}
+		}
+		return clampInto(best, s.Bounds), bestPlace
+	}
 	for i, pl := range pref {
 		r := s.rect(pl)
 		c := i*CostStep + cost(s, r, p)
@@ -131,6 +141,65 @@ func align(at, span, size int, al Align) int {
 		return at + span - size
 	}
 	return at
+}
+
+func cellsCost(s Spec, r cell.Rect, p Cells, limit int) int {
+	in := r.Intersect(s.Bounds)
+	c := (r.W*r.H - max(in.W, 0)*max(in.H, 0)) * CostOff
+	if !s.Avoid.Empty() && !r.Intersect(s.Avoid).Empty() {
+		c += 1 << 20
+	}
+	r = clampInto(r, s.Bounds)
+	if !s.Anchor.Empty() && !r.Intersect(s.Anchor).Empty() {
+		c += 1 << 16
+	}
+	if p.Buf == nil || (limit >= 0 && c >= limit) {
+		return c
+	}
+	r = r.Intersect(cell.Rect{W: p.Buf.W, H: p.Buf.H})
+	if r.Empty() {
+		return c
+	}
+	if p.Clickable == nil {
+		for y := r.Y; y < r.Y+r.H; y++ {
+			row := p.Buf.Row(y)[r.X : r.X+r.W]
+			for i := range row {
+				ce := row[i]
+				if (ce.Rune != ' ' || ce.Flags != 0) && ce.Rune != 0 {
+					c += CostGlyph
+				} else if ce.Style != 0 {
+					c += CostPainted
+				}
+			}
+			if limit >= 0 && c >= limit {
+				return c
+			}
+		}
+		return c
+	}
+	click := p.Clickable
+	for y := r.Y; y < r.Y+r.H; y++ {
+		row := p.Buf.Row(y)[r.X : r.X+r.W]
+		for i := range row {
+			ce := row[i]
+			n := 0
+			if (ce.Rune != ' ' || ce.Flags != 0) && ce.Rune != 0 {
+				n = CostGlyph
+			} else if ce.Style != 0 {
+				n = CostPainted
+			}
+			if n > 0 {
+				if click(r.X+i, y) {
+					n *= 2
+				}
+				c += n
+			}
+		}
+		if limit >= 0 && c >= limit {
+			return c
+		}
+	}
+	return c
 }
 
 func cost[P Plane](s Spec, r cell.Rect, p P) int {

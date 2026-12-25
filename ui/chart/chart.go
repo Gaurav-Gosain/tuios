@@ -15,7 +15,9 @@ package chart
 import (
 	"math"
 	"sync"
+	"sync/atomic"
 	"unicode/utf8"
+	"unsafe"
 
 	"tuios.dev/cell"
 	"tuios.dev/plot"
@@ -43,46 +45,122 @@ func Draw(f *ui.Frame, x, y int, g *plot.Grid) {
 	paintGrid(f.Buf, x, y, g, s)
 }
 
+func sameRole(a, b plot.Role) bool {
+	return len(a) == len(b) && (unsafe.StringData(string(a)) == unsafe.StringData(string(b)) || a == b)
+}
+
 func paintGrid(b *cell.Buffer, x, y int, g *plot.Grid, s *styler) {
 	if g == nil || b == nil || g.W <= 0 || g.H <= 0 {
 		return
 	}
 	tab := b.Tab
 	bw, bh := b.W, b.H
-	for gy := range g.H {
+	gy0, gy1 := max(0, -y), min(g.H, bh-y)
+	gx0, gx1 := max(0, -x), min(g.W, bw-x)
+	if gy0 >= gy1 || gx0 >= gx1 {
+		return
+	}
+	fast := &s.fast
+	var lastFg, lastBg plot.Role
+	var lastBold bool
+	var lastSt uint16
+	hasLast := false
+	for gy := gy0; gy < gy1; gy++ {
 		by := y + gy
-		if by < 0 || by >= bh {
-			continue
-		}
+		drow := b.Row(by)
 		src := g.Cells[gy*g.W : (gy+1)*g.W]
-		for gx, c := range src {
+		touched := false
+		inRun := false
+		for gx := gx0; gx < gx1; gx++ {
+			c := &src[gx]
 			if c.Width == 0 || (c.Text == "" && c.Bg == plot.None) {
+				if inRun {
+					if bx := x + gx; bx < bw && drow[bx].Width == 0 {
+						drow[bx] = cell.BlankStyle(drow[bx].Style)
+					}
+					inRun = false
+				}
 				continue
 			}
 			bx := x + gx
-			if bx < 0 || bx+int(c.Width) > bw {
+			if bx+int(c.Width) > bw {
+				if inRun {
+					if bx < bw && drow[bx].Width == 0 {
+						drow[bx] = cell.BlankStyle(drow[bx].Style)
+					}
+					inRun = false
+				}
 				continue
 			}
 			fg := c.Role
 			if fg == plot.None {
 				fg = plot.Fg
 			}
-			st := s.Style(fg, c.Bg, c.Bold)
-			out := cell.Cell{Rune: ' ', Style: st, Width: c.Width}
-			if c.Text == "" {
+			if !hasLast || c.Bold != lastBold || !sameRole(fg, lastFg) || !sameRole(c.Bg, lastBg) {
+				e := &fast[fastSlot(fg, c.Bg, c.Bold)]
+				if e.used && e.bold == c.Bold && sameRole(e.fg, fg) && sameRole(e.bg, c.Bg) {
+					lastSt = e.id
+				} else {
+					lastSt = s.styleSlow(fg, c.Bg, c.Bold)
+				}
+				lastFg, lastBg, lastBold, hasLast = fg, c.Bg, c.Bold, true
+			}
+			out := cell.Cell{Rune: ' ', Style: lastSt, Width: c.Width}
+			txt := c.Text
+			switch len(txt) {
+			case 0:
 				out.Width = 1
-			} else if len(c.Text) == 1 && c.Text[0] < utf8.RuneSelf {
-				out.Rune = uint32(c.Text[0])
-			} else {
-				r, n := utf8.DecodeRuneInString(c.Text)
-				if n == len(c.Text) && r != utf8.RuneError {
+			case 1:
+				if txt[0] < utf8.RuneSelf {
+					out.Rune = uint32(txt[0])
+				} else {
+					out.Rune = tab.Cluster(txt)
+					out.Flags = cell.FlagCluster
+				}
+			case 3:
+				b0, b1, b2 := txt[0], txt[1], txt[2]
+				if b0 >= 0xe0 && b0 < 0xf0 && b1&0xc0 == 0x80 && b2&0xc0 == 0x80 {
+					r := uint32(b0&0x0f)<<12 | uint32(b1&0x3f)<<6 | uint32(b2&0x3f)
+					if r >= 0x0800 && (r < 0xd800 || r > 0xdfff) {
+						out.Rune = r
+						break
+					}
+				}
+				r, n := utf8.DecodeRuneInString(txt)
+				if n == len(txt) && r != utf8.RuneError {
 					out.Rune = uint32(r)
 				} else {
-					out.Rune = tab.Cluster(c.Text)
+					out.Rune = tab.Cluster(txt)
+					out.Flags = cell.FlagCluster
+				}
+			default:
+				r, n := utf8.DecodeRuneInString(txt)
+				if n == len(txt) && r != utf8.RuneError {
+					out.Rune = uint32(r)
+				} else {
+					out.Rune = tab.Cluster(txt)
 					out.Flags = cell.FlagCluster
 				}
 			}
-			b.Set(bx, by, out)
+			if out.Width == 1 {
+				if !inRun && bx > 0 && drow[bx].Width == 0 {
+					drow[bx-1] = cell.BlankStyle(drow[bx-1].Style)
+				}
+				drow[bx] = out
+				inRun = true
+				touched = true
+			} else {
+				inRun = false
+				b.Set(bx, by, out)
+			}
+		}
+		if inRun {
+			if end := x + gx1; end < bw && drow[end].Width == 0 {
+				drow[end] = cell.BlankStyle(drow[end].Style)
+			}
+		}
+		if touched {
+			b.Dirty[by>>6] |= 1 << (uint(by) & 63)
 		}
 	}
 }
@@ -137,15 +215,24 @@ func Sparkline(f *ui.Frame, x, y, w int, values []float64, tone ui.Tone) {
 	}
 	b := f.Buf
 	bw := b.W
+	drow := b.Row(y)
 	inv := 7.0 / top
-	for i, v := range values {
+	i0 := max(0, -x)
+	i1 := min(len(values), bw-x)
+	touched := false
+	inRun := false
+	for i := i0; i < i1; i++ {
+		v := values[i]
 		if math.IsNaN(v) || math.IsInf(v, 0) {
+			if inRun {
+				if bx := x + i; bx < bw && drow[bx].Width == 0 {
+					drow[bx] = cell.BlankStyle(drow[bx].Style)
+				}
+				inRun = false
+			}
 			continue
 		}
 		bx := x + i
-		if bx < 0 || bx >= bw {
-			continue
-		}
 		u := v * inv
 		if u < 0 {
 			u = 0
@@ -153,7 +240,20 @@ func Sparkline(f *ui.Frame, x, y, w int, values []float64, tone ui.Tone) {
 			u = 7
 		}
 		k := int(math.Round(u))
-		b.Set(bx, y, cell.Cell{Rune: uint32(glyphs[k]), Style: st, Width: 1})
+		if !inRun && bx > 0 && drow[bx].Width == 0 {
+			drow[bx-1] = cell.BlankStyle(drow[bx-1].Style)
+		}
+		drow[bx] = cell.Cell{Rune: uint32(glyphs[k]), Style: st, Width: 1}
+		inRun = true
+		touched = true
+	}
+	if inRun {
+		if end := x + i1; end < bw && drow[end].Width == 0 {
+			drow[end] = cell.BlankStyle(drow[end].Style)
+		}
+	}
+	if touched {
+		b.Dirty[y>>6] |= 1 << (uint(y) & 63)
 	}
 }
 
@@ -183,29 +283,35 @@ type styler struct {
 	lastBold bool
 	lastID   uint16
 	lastOK   bool
-	fast     [64]fastEntry
+	fast     [128]fastEntry
 	ids      map[key]uint16
 	grid     *plot.Grid
 }
 
 var (
-	mu      sync.Mutex
-	stylers [8]*styler
+	lastStyler atomic.Pointer[styler]
+	mu         sync.Mutex
+	stylers    [8]*styler
 )
 
 func stylerOf(f *ui.Frame) *styler {
+	if s := lastStyler.Load(); s != nil && s.f == f {
+		return s
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	for i, s := range stylers {
 		if s != nil && s.f == f {
 			copy(stylers[1:i+1], stylers[:i])
 			stylers[0] = s
+			lastStyler.Store(s)
 			return s
 		}
 	}
 	s := &styler{f: f}
 	copy(stylers[1:], stylers[:len(stylers)-1])
 	stylers[0] = s
+	lastStyler.Store(s)
 	return s
 }
 
@@ -238,7 +344,7 @@ func fastSlot(fg, bg plot.Role, bold bool) uint32 {
 		}
 	}
 	if n := len(bg); n > 0 {
-		h ^= uint32(n)*37 ^ uint32(bg[0])*11 ^ uint32(bg[n-1])*19
+		h = h*33 ^ uint32(n)*37 ^ uint32(bg[0])*11 ^ uint32(bg[n-1])*19
 		if n > 2 {
 			h ^= uint32(bg[n-2]) * 41
 		}
@@ -246,23 +352,25 @@ func fastSlot(fg, bg plot.Role, bold bool) uint32 {
 	if bold {
 		h ^= 0x55
 	}
-	return h & 63
+	return h & 127
 }
 
 func (s *styler) Style(fg, bg plot.Role, bold bool) uint16 {
-	if s.lastOK && s.lastFg == fg && s.lastBg == bg && s.lastBold == bold {
+	if s.lastOK && s.lastBold == bold && sameRole(s.lastFg, fg) && sameRole(s.lastBg, bg) {
 		return s.lastID
 	}
-	slot := fastSlot(fg, bg, bold)
-	e := &s.fast[slot]
-	if e.used && e.fg == fg && e.bg == bg && e.bold == bold {
+	e := &s.fast[fastSlot(fg, bg, bold)]
+	if e.used && e.bold == bold && sameRole(e.fg, fg) && sameRole(e.bg, bg) {
 		s.lastFg, s.lastBg, s.lastBold, s.lastID, s.lastOK = fg, bg, bold, e.id, true
 		return e.id
 	}
+	return s.styleSlow(fg, bg, bold)
+}
+
+func (s *styler) styleSlow(fg, bg plot.Role, bold bool) uint16 {
 	f := s.f
 	if !s.fastOK || s.theme != f.Theme || s.gen != f.Buf.Tab.Gen() || s.g != f.G || s.st != f.S {
 		s.prepare()
-		e = &s.fast[slot]
 	}
 	k := key{fg, bg, bold, s.g, s.st}
 	id, ok := s.ids[k]
@@ -279,7 +387,7 @@ func (s *styler) Style(fg, bg plot.Role, bold bool) uint16 {
 		id = f.Buf.Tab.Style(st)
 		s.ids[k] = id
 	}
-	*e = fastEntry{fg: fg, bg: bg, bold: bold, used: true, id: id}
+	s.fast[fastSlot(fg, bg, bold)] = fastEntry{fg: fg, bg: bg, bold: bold, used: true, id: id}
 	s.lastFg, s.lastBg, s.lastBold, s.lastID, s.lastOK = fg, bg, bold, id, true
 	return id
 }

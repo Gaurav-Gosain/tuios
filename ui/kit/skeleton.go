@@ -35,50 +35,60 @@ func Skeleton(f *ui.Frame, r cell.Rect) {
 		return
 	}
 	if f.Flat() {
-		st := f.Style(skeletonCap, 0)
-		for y := r.Y; y < r.Y+r.H; y++ {
-			for x := r.X; x < r.X+r.W; x++ {
-				f.Set(x, y, '░', st)
-			}
-		}
+		f.Buf.Fill(r, cell.Cell{Rune: '░', Style: f.Style(skeletonCap, 0), Width: 1})
 		return
 	}
 	tab := f.Buf.Tab
-	base := tab.StyleOf(f.Style(skeletonFill, 0))
-	capSt := tab.StyleOf(f.Style(skeletonCap, 0))
+	baseID := f.Style(skeletonFill, 0)
+	base := tab.StyleOf(baseID)
+	capID := f.Style(skeletonCap, 0)
+	capSt := tab.StyleOf(capID)
 	caps := r.H == 1 && r.W >= 4 && f.Glyph.CapL != ' '
 	still := f.Motion != motion.Full
-	shine := tab.StyleOf(f.Style(skeletonShine, 0)).Bg
-	def := f.Theme.Shown(f.Theme.Fill(token.Canvas, 0).Bg)
 	span := float64(f.Buf.W + 2*shimmerBand)
 	in := time.Duration(f.Now.UnixMilli()) * time.Millisecond % shimmerPeriod
 	center := -2.0 * shimmerBand
 	if !still && in < shimmerSweep {
 		center = float64(in)/float64(shimmerSweep)*span - shimmerBand
 	}
-	for x := r.X; x < r.X+r.W; x++ {
-		c := base.Bg
-		if !still {
-			if t := 1 - math.Abs(float64(x)-center)/shimmerBand; t > 0 {
-				c = blend(f, base.Bg, shine, 0.5-0.5*math.Cos(math.Pi*t), def)
+	f.Buf.Fill(r, cell.BlankStyle(baseID))
+	if caps {
+		f.Set(r.X, r.Y, f.Glyph.CapL, capID)
+		f.Set(r.X+r.W-1, r.Y, f.Glyph.CapR, capID)
+	}
+	if !still {
+		x0 := max(r.X, int(math.Floor(center-shimmerBand))+1)
+		x1 := min(r.X+r.W, int(math.Ceil(center+shimmerBand)))
+		if x0 < x1 {
+			shine := tab.StyleOf(f.Style(skeletonShine, 0)).Bg
+			def := f.Theme.Shown(f.Theme.Fill(token.Canvas, 0).Bg)
+			for x := x0; x < x1; x++ {
+				t := 1 - math.Abs(float64(x)-center)/shimmerBand
+				if t <= 0 {
+					continue
+				}
+				c := blend(f, base.Bg, shine, 0.5-0.5*math.Cos(math.Pi*t), def)
+				if caps && (x == r.X || x == r.X+r.W-1) {
+					s := capSt
+					s.Fg = c
+					g := f.Glyph.CapL
+					if x != r.X {
+						g = f.Glyph.CapR
+					}
+					f.Set(x, r.Y, g, tab.Style(s))
+					continue
+				}
+				s := base
+				s.Bg = c
+				id := tab.Style(s)
+				if r.H == 1 {
+					f.Buf.Set(x, r.Y, cell.BlankStyle(id))
+				} else {
+					for y := r.Y; y < r.Y+r.H; y++ {
+						f.Buf.Set(x, y, cell.BlankStyle(id))
+					}
+				}
 			}
-		}
-		edge := caps && (x == r.X || x == r.X+r.W-1)
-		if edge {
-			s := capSt
-			s.Fg = c
-			g := f.Glyph.CapL
-			if x != r.X {
-				g = f.Glyph.CapR
-			}
-			f.Set(x, r.Y, g, tab.Style(s))
-			continue
-		}
-		s := base
-		s.Bg = c
-		id := tab.Style(s)
-		for y := r.Y; y < r.Y+r.H; y++ {
-			f.Set(x, y, ' ', id)
 		}
 	}
 	if still {

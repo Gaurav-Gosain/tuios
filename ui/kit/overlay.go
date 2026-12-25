@@ -171,34 +171,76 @@ func lipBelow(f *ui.Frame, r cell.Rect, fill cell.Color) {
 	if y < 0 || y >= f.Buf.H {
 		return
 	}
-	tab := f.Buf.Tab
-	for x := max(r.X, 0); x < r.X+r.W && x < f.Buf.W; x++ {
-		under := tab.StyleOf(f.Buf.At(x, y).Style).Bg
-		f.Buf.Set(x, y, cell.Cell{Rune: uint32(f.Glyph.LipBottom), Width: 1, Style: tab.Style(cell.Style{Fg: fill, Bg: under})})
+	x0, x1 := max(r.X, 0), min(r.X+r.W, f.Buf.W)
+	if x0 >= x1 {
+		return
 	}
+	b := f.Buf
+	tab := b.Tab
+	drow := b.Row(y)
+	if x0 > 0 && drow[x0].Width == 0 {
+		drow[x0-1] = cell.BlankStyle(drow[x0-1].Style)
+	}
+	g := uint32(f.Glyph.LipBottom)
+	var lastUnder cell.Color
+	var lastID uint16
+	hasLast := false
+	for x := x0; x < x1; x++ {
+		under := tab.StyleOf(drow[x].Style).Bg
+		if !hasLast || under != lastUnder {
+			lastUnder = under
+			lastID = tab.Style(cell.Style{Fg: fill, Bg: under})
+			hasLast = true
+		}
+		drow[x] = cell.Cell{Rune: g, Width: 1, Style: lastID}
+	}
+	if x1 < b.W && drow[x1].Width == 0 {
+		drow[x1] = cell.BlankStyle(drow[x1].Style)
+	}
+	b.Dirty[y>>6] |= 1 << (uint(y) & 63)
 }
 
 func floatLips(f *ui.Frame, r cell.Rect, fill cell.Color, solid bool) {
-	tab := f.Buf.Tab
+	b := f.Buf
+	tab := b.Tab
+	x0, x1 := max(r.X, 0), min(r.X+r.W, b.W)
+	if x0 >= x1 {
+		return
+	}
 	top, bot := f.Glyph.LipTop, f.Glyph.LipBottom
+	var lastUnder cell.Color
+	var lastID uint16
+	hasLast := false
 	for _, e := range [2]struct {
 		y int
 		g rune
 	}{{r.Y - 1, top}, {r.Y + r.H, bot}} {
-		if e.y < 0 || e.y >= f.Buf.H {
+		if e.y < 0 || e.y >= b.H {
 			continue
 		}
-		if solid && glyphsIn(f.Buf, e.y, max(r.X, 0), min(r.X+r.W, f.Buf.W)) {
+		if solid && glyphsIn(b, e.y, x0, x1) {
 			st := tab.Style(cell.Style{Bg: fill})
-			for x := max(r.X, 0); x < r.X+r.W && x < f.Buf.W; x++ {
-				f.Buf.Set(x, e.y, cell.Cell{Rune: ' ', Width: 1, Style: st})
-			}
+			b.Fill(cell.Rect{X: x0, Y: e.y, W: x1 - x0, H: 1}, cell.Cell{Rune: ' ', Width: 1, Style: st})
 			continue
 		}
-		for x := max(r.X, 0); x < r.X+r.W && x < f.Buf.W; x++ {
-			under := tab.StyleOf(f.Buf.At(x, e.y).Style).Bg
-			f.Buf.Set(x, e.y, cell.Cell{Rune: uint32(e.g), Width: 1, Style: tab.Style(cell.Style{Fg: fill, Bg: under})})
+		drow := b.Row(e.y)
+		if x0 > 0 && drow[x0].Width == 0 {
+			drow[x0-1] = cell.BlankStyle(drow[x0-1].Style)
 		}
+		g := uint32(e.g)
+		for x := x0; x < x1; x++ {
+			under := tab.StyleOf(drow[x].Style).Bg
+			if !hasLast || under != lastUnder {
+				lastUnder = under
+				lastID = tab.Style(cell.Style{Fg: fill, Bg: under})
+				hasLast = true
+			}
+			drow[x] = cell.Cell{Rune: g, Width: 1, Style: lastID}
+		}
+		if x1 < b.W && drow[x1].Width == 0 {
+			drow[x1] = cell.BlankStyle(drow[x1].Style)
+		}
+		b.Dirty[e.y>>6] |= 1 << (uint(e.y) & 63)
 	}
 }
 

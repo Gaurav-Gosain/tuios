@@ -192,7 +192,7 @@ func (t *Tabs) Draw(f *ui.Frame, r cell.Rect) {
 		if i == t.Active {
 			on = active
 		}
-		lx = span(f, lx, r.Y, it.Label, on, off, pl, pr)
+		lx = spanW(f, lx, r.Y, it.Label, labelW(t.ws[i], it.Badge), on, off, pl, pr)
 		if it.Badge != "" {
 			off, on = f.Style(tabsBadge, 0), f.Style(tabsBadgeP, 0)
 			if flat {
@@ -234,8 +234,18 @@ func (t *Tabs) Draw(f *ui.Frame, r cell.Rect) {
 	}
 }
 
+func labelW(tabW int, badge string) int {
+	if badge == "" {
+		return tabW - 2
+	}
+	return tabW - 3 - cellstr.Width(badge)
+}
+
 func span(f *ui.Frame, x, y int, s string, on, off uint16, pl, pr int) int {
-	w := cellstr.Width(s)
+	return spanW(f, x, y, s, cellstr.Width(s), on, off, pl, pr)
+}
+
+func spanW(f *ui.Frame, x, y int, s string, w int, on, off uint16, pl, pr int) int {
 	switch {
 	case x > pl && x+w < pr:
 		return x + f.Text(x, y, s, on, w)

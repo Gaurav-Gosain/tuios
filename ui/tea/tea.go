@@ -10,6 +10,7 @@ package tea
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -51,12 +52,14 @@ type Host struct {
 	marks    uint64
 	line     []cell.Cell
 	pictured uint64
-	out      []byte
 	drawn    bool
 	rows     [][]byte
 	prev     []cell.Cell
 	tab      *cell.Table
 	gen      uint32
+	sgrBuf   []byte
+	sgrOff   []uint32
+	sgrLen   []uint16
 	w, hh    int
 	clicks   behavior.Clicks
 	pressed  bool
@@ -255,8 +258,15 @@ func (h *Host) Draw(now time.Time, draw func(f *ui.Frame)) bt.Cmd {
 }
 
 func (h *Host) encode(b *cell.Buffer) {
-	full := !h.drawn || b.W != h.w || b.H != h.hh || b.Tab != h.tab || b.Tab.Gen() != h.gen
+	tabChanged := b.Tab != h.tab || b.Tab.Gen() != h.gen
+	full := !h.drawn || b.W != h.w || b.H != h.hh || tabChanged
 	if full {
+		if tabChanged {
+			h.sgrBuf = h.sgrBuf[:0]
+			clear(h.sgrLen)
+			h.sgrOff = h.sgrOff[:0]
+			h.sgrLen = h.sgrLen[:0]
+		}
 		h.drawn, h.w, h.hh, h.tab, h.gen = true, b.W, b.H, b.Tab, b.Tab.Gen()
 		h.prev = slices.Grow(h.prev[:0], len(b.Cells))[:len(b.Cells)]
 		h.rows = slices.Grow(h.rows[:0], b.H)[:b.H]
@@ -292,14 +302,23 @@ func (h *Host) encode(b *cell.Buffer) {
 const plainEnd = "\x1b[m"
 
 func (h *Host) join() {
-	h.out = h.out[:0]
+	n := len(plainEnd)
+	if len(h.rows) > 1 {
+		n += len(h.rows) - 1
+	}
+	for _, r := range h.rows {
+		n += len(r)
+	}
+	var sb strings.Builder
+	sb.Grow(n)
 	for y, r := range h.rows {
 		if y > 0 {
-			h.out = append(h.out, '\n')
+			sb.WriteByte('\n')
 		}
-		h.out = append(h.out, r...)
+		sb.Write(r)
 	}
-	h.content = string(append(h.out, plainEnd...))
+	sb.WriteString(plainEnd)
+	h.content = sb.String()
 }
 
 const (
@@ -332,7 +351,7 @@ func (h *Host) encodeRows() {
 func (h *Host) encodeRow(dst []byte, y int) []byte {
 	row := h.prev[y*h.w : (y+1)*h.w]
 	if !h.marked {
-		return encodeCells(dst, row, h.tab)
+		return h.encodeRowCells(dst, row)
 	}
 	h.line = append(h.line[:0], row...)
 	bit := 0
@@ -348,7 +367,73 @@ func (h *Host) encodeRow(dst []byte, y int) []byte {
 			break
 		}
 	}
-	return encodeCells(dst, h.line, h.tab)
+	return h.encodeRowCells(dst, h.line)
+}
+
+func (h *Host) appendCachedSGR(dst []byte, id uint16) []byte {
+	idx := int(id)
+	if idx >= h.tab.Styles() {
+		return appendSGR(dst, cell.Style{})
+	}
+	if idx < len(h.sgrLen) && h.sgrLen[idx] != 0 {
+		off := h.sgrOff[idx]
+		return append(dst, h.sgrBuf[off:off+uint32(h.sgrLen[idx])]...)
+	}
+	need := h.tab.Styles()
+	if old := len(h.sgrLen); old < need {
+		h.sgrOff = slices.Grow(h.sgrOff, need-old)[:need]
+		h.sgrLen = slices.Grow(h.sgrLen, need-old)[:need]
+		clear(h.sgrLen[old:need])
+	}
+	start := len(h.sgrBuf)
+	h.sgrBuf = appendSGR(h.sgrBuf, h.tab.StyleOf(id))
+	n := len(h.sgrBuf) - start
+	h.sgrOff[idx] = uint32(start)
+	h.sgrLen[idx] = uint16(n)
+	return append(dst, h.sgrBuf[start:]...)
+}
+
+func (h *Host) encodeRowCells(dst []byte, row []cell.Cell) []byte {
+	tab := h.tab
+	cur := -1
+	for i := 0; i < len(row); {
+		c := row[i]
+		if c.Width == 0 {
+			i++
+			continue
+		}
+		if int(c.Style) != cur {
+			cur = int(c.Style)
+			dst = h.appendCachedSGR(dst, c.Style)
+		}
+		if c.Flags == 0 && c.Rune < 0x80 {
+			start := i
+			i++
+			for i < len(row) {
+				c2 := row[i]
+				if int(c2.Style) != cur || c2.Width == 0 || c2.Flags != 0 || c2.Rune >= 0x80 {
+					break
+				}
+				i++
+			}
+			n := i - start
+			pos := len(dst)
+			dst = slices.Grow(dst, n)[:pos+n]
+			out := dst[pos:]
+			run := row[start:i]
+			for k := range out {
+				out[k] = byte(run[k].Rune)
+			}
+			continue
+		}
+		if c.Flags&cell.FlagCluster != 0 {
+			dst = append(dst, tab.ClusterOf(c.Rune)...)
+		} else {
+			dst = appendRune(dst, rune(c.Rune))
+		}
+		i++
+	}
+	return append(dst, "\x1b[0m"...)
 }
 
 func sameCells(a, b []cell.Cell) bool {
@@ -441,33 +526,43 @@ func encodeCells(dst []byte, row []cell.Cell, tab *cell.Table) []byte {
 }
 
 func appendSGR(dst []byte, s cell.Style) []byte {
-	dst = append(dst, "\x1b[0"...)
+	var buf [64]byte
+	buf[0], buf[1], buf[2] = '\x1b', '[', '0'
+	n := 3
 	if s.Attrs&cell.Bold != 0 {
-		dst = append(dst, ";1"...)
+		buf[n], buf[n+1] = ';', '1'
+		n += 2
 	}
 	if s.Attrs&cell.Faint != 0 {
-		dst = append(dst, ";2"...)
+		buf[n], buf[n+1] = ';', '2'
+		n += 2
 	}
 	if s.Attrs&cell.Italic != 0 {
-		dst = append(dst, ";3"...)
+		buf[n], buf[n+1] = ';', '3'
+		n += 2
 	}
 	switch s.Underline {
 	case cell.NoUnderline:
 	case cell.SingleUnderline:
-		dst = append(dst, ";4"...)
+		buf[n], buf[n+1] = ';', '4'
+		n += 2
 	default:
-		dst = append(dst, ";4:"...)
-		dst = strconv.AppendInt(dst, int64(s.Underline), 10)
+		buf[n], buf[n+1], buf[n+2] = ';', '4', ':'
+		n += 3
+		n += copy(buf[n:], byteDec[uint8(s.Underline)])
 	}
 	if s.Attrs&cell.Reverse != 0 {
-		dst = append(dst, ";7"...)
+		buf[n], buf[n+1] = ';', '7'
+		n += 2
 	}
 	if s.Attrs&cell.Strikethrough != 0 {
-		dst = append(dst, ";9"...)
+		buf[n], buf[n+1] = ';', '9'
+		n += 2
 	}
-	dst = appendColor(dst, s.Fg, 30)
-	dst = appendColor(dst, s.Bg, 40)
-	return append(dst, 'm')
+	n = writeColor(buf[:], n, s.Fg, 30)
+	n = writeColor(buf[:], n, s.Bg, 40)
+	buf[n] = 'm'
+	return append(dst, buf[:n+1]...)
 }
 
 var byteDec = func() [256]string {
@@ -478,32 +573,39 @@ var byteDec = func() [256]string {
 	return a
 }()
 
-func appendColor(dst []byte, c cell.Color, base int) []byte {
+func writeColor(buf []byte, n int, c cell.Color, base int) int {
 	v := uint32(c)
 	switch v >> 24 {
 	case 1:
-		n := int(v & 15)
-		dst = append(dst, ';')
-		if n < 8 {
-			return append(dst, byteDec[base+n]...)
+		idx := int(v & 15)
+		buf[n] = ';'
+		n++
+		if idx < 8 {
+			return n + copy(buf[n:], byteDec[base+idx])
 		}
-		return append(dst, byteDec[base+60+n-8]...)
+		return n + copy(buf[n:], byteDec[base+60+idx-8])
 	case 2:
-		dst = append(dst, ';')
-		dst = append(dst, byteDec[base+8]...)
-		dst = append(dst, ";5;"...)
-		return append(dst, byteDec[v&0xff]...)
+		buf[n] = ';'
+		n++
+		n += copy(buf[n:], byteDec[base+8])
+		buf[n], buf[n+1], buf[n+2] = ';', '5', ';'
+		n += 3
+		return n + copy(buf[n:], byteDec[v&0xff])
 	case 3:
-		dst = append(dst, ';')
-		dst = append(dst, byteDec[base+8]...)
-		dst = append(dst, ";2;"...)
-		dst = append(dst, byteDec[v>>16&0xff]...)
-		dst = append(dst, ';')
-		dst = append(dst, byteDec[v>>8&0xff]...)
-		dst = append(dst, ';')
-		return append(dst, byteDec[v&0xff]...)
+		buf[n] = ';'
+		n++
+		n += copy(buf[n:], byteDec[base+8])
+		buf[n], buf[n+1], buf[n+2] = ';', '2', ';'
+		n += 3
+		n += copy(buf[n:], byteDec[v>>16&0xff])
+		buf[n] = ';'
+		n++
+		n += copy(buf[n:], byteDec[v>>8&0xff])
+		buf[n] = ';'
+		n++
+		return n + copy(buf[n:], byteDec[v&0xff])
 	}
-	return dst
+	return n
 }
 
 func appendRune(b []byte, r rune) []byte {

@@ -380,12 +380,23 @@ func Switch(f *ui.Frame, x, y int, label string, on bool, st token.State) int {
 	return 2 + f.Text(x+2, y, label, f.Style(ui.TextInk, st), 64)
 }
 
+func fillRuneRow(f *ui.Frame, x0, x1, y int, r rune, st uint16) {
+	if x0 >= x1 {
+		return
+	}
+	c := f.ClipRect()
+	if (r < 0x1100 || (r >= 0x2000 && r < 0x2600)) && y >= c.Y && y < c.Y+c.H && x0 >= c.X && x1 <= c.X+c.W {
+		f.Buf.Fill(cell.Rect{X: x0, Y: y, W: x1 - x0, H: 1}, cell.Cell{Rune: uint32(r), Style: st, Width: 1})
+		return
+	}
+	for x := x0; x < x1; x++ {
+		f.Set(x, y, r, st)
+	}
+}
+
 // Separator draws a hairline across r's first row.
 func Separator(f *ui.Frame, r cell.Rect) {
-	st := f.Style(slotSep, 0)
-	for x := r.X; x < r.X+r.W; x++ {
-		f.Set(x, r.Y, f.Glyph.Rule, st)
-	}
+	fillRuneRow(f, r.X, r.X+r.W, r.Y, f.Glyph.Rule, f.Style(slotSep, 0))
 }
 
 // Empty is an empty state: an icon, a title, a line of help and the key that
@@ -429,20 +440,21 @@ func (e Empty) Draw(f *ui.Frame, r cell.Rect) {
 // Progress draws a thin bar across w cells at frac, 0 to 1, in tone, with a
 // half cell at the edge of the fill.
 func Progress(f *ui.Frame, x, y, w int, frac float64, tone ui.Tone) {
+	if w <= 0 {
+		return
+	}
 	fill := f.Style(slotBar.Tone(tone), 0)
 	track := f.Style(slotTrack, 0)
 	frac = max(0, min(frac, 1))
 	half := int(frac*float64(w)*2 + 0.5)
-	for i := range w {
-		switch {
-		case i*2+2 <= half:
-			f.Set(x+i, y, f.Glyph.Thin, fill)
-		case i*2+1 == half:
-			f.Set(x+i, y, f.Glyph.Half, fill)
-		default:
-			f.Set(x+i, y, f.Glyph.Thin, track)
-		}
+	full := min(half/2, w)
+	fillRuneRow(f, x, x+full, y, f.Glyph.Thin, fill)
+	rest := full
+	if half%2 == 1 && full < w {
+		f.Set(x+full, y, f.Glyph.Half, fill)
+		rest = full + 1
 	}
+	fillRuneRow(f, x+rest, x+w, y, f.Glyph.Thin, track)
 }
 
 const sweep = 1400 * time.Millisecond
@@ -451,6 +463,9 @@ const sweep = 1400 * time.Millisecond
 // of unknown length started at start. It asks the clock for its next frame.
 // With motion off the segment stays in the middle.
 func Indeterminate(f *ui.Frame, x, y, w int, start time.Time, tone ui.Tone) {
+	if w <= 0 {
+		return
+	}
 	fill := f.Style(slotBar.Tone(tone), 0)
 	track := f.Style(slotTrack, 0)
 	seg := max(w/4, 2)
@@ -461,13 +476,11 @@ func Indeterminate(f *ui.Frame, x, y, w int, start time.Time, tone ui.Tone) {
 		f.Wake(f.Now.Add(sweepNext(el, w+seg) - el))
 	}
 	pos := int(t*float64(w+seg)) - seg
-	for i := range w {
-		st := track
-		if i >= pos && i < pos+seg {
-			st = fill
-		}
-		f.Set(x+i, y, f.Glyph.Thin, st)
-	}
+	lo := min(max(pos, 0), w)
+	hi := min(max(pos+seg, 0), w)
+	fillRuneRow(f, x, x+lo, y, f.Glyph.Thin, track)
+	fillRuneRow(f, x+lo, x+hi, y, f.Glyph.Thin, fill)
+	fillRuneRow(f, x+hi, x+w, y, f.Glyph.Thin, track)
 }
 
 func sweepNext(el time.Duration, n int) time.Duration {

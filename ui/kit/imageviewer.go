@@ -53,21 +53,26 @@ type ImageViewer struct {
 	// NoReadout hides the zoom readout.
 	NoReadout bool
 
-	im       Image
-	synced   bool
-	box      cell.Rect
-	area     cell.Rect
-	hole     cell.Rect
-	chipText string
-	geom     ZoomBox
-	shown    Zoom
-	pos      zoomPos
-	anim     viewerAnim
-	whole    []viewerCopy
-	detail   viewerCopy
-	rested   viewerCopy
-	now      time.Time
-	smooth   bool
+	im           Image
+	synced       bool
+	box          cell.Rect
+	area         cell.Rect
+	hole         cell.Rect
+	chipText     string
+	readoutSet   bool
+	readoutS     float64
+	readoutFit   float64
+	readoutFill  float64
+	readoutCache string
+	geom         ZoomBox
+	shown        Zoom
+	pos          zoomPos
+	anim         viewerAnim
+	whole        []viewerCopy
+	detail       viewerCopy
+	rested       viewerCopy
+	now          time.Time
+	smooth       bool
 }
 
 type viewerAnim struct {
@@ -137,15 +142,23 @@ func (v *ImageViewer) readoutOf(z *Zoom) string {
 		return ""
 	}
 	s := z.Scale
+	fitS, fillS := v.geom.FitScale(), v.geom.FillScale()
+	if v.readoutSet && v.readoutS == s && v.readoutFit == fitS && v.readoutFill == fillS {
+		return v.readoutCache
+	}
+	var out string
 	switch {
 	case s <= 0:
-		return "Fit " + ZoomPercent(v.geom.FitScale())
+		out = "Fit " + ZoomPercent(fitS)
 	case math.Abs(s-1) < 1e-3:
-		return "1:1"
-	case math.Abs(s-v.geom.FillScale()) < 1e-3:
-		return "Fill " + ZoomPercent(s)
+		out = "1:1"
+	case math.Abs(s-fillS) < 1e-3:
+		out = "Fill " + ZoomPercent(s)
+	default:
+		out = ZoomPercent(s)
 	}
-	return ZoomPercent(s)
+	v.readoutSet, v.readoutS, v.readoutFit, v.readoutFill, v.readoutCache = true, s, fitS, fillS, out
+	return out
 }
 
 func (v *ImageViewer) current(f *ui.Frame) Zoom {
@@ -351,7 +364,8 @@ func (v *ImageViewer) Draw(f *ui.Frame, r cell.Rect) {
 	if src.Empty() {
 		return
 	}
-	if !im.encode(f, dst, src) {
+	frame := im.peekFrame(f, im.timing)
+	if !im.encode(f, frame, dst, src) {
 		im.drawAlt(f, r)
 		return
 	}

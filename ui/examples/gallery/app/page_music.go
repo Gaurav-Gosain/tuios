@@ -425,6 +425,11 @@ func (d *musicDemo) drawLevels(f *ui.Frame, r cell.Rect, seed float64) {
 	n := min(musicBands, (r.W+1)/gap)
 	x0 := r.X + (r.W-(n*gap-1))/2
 	t := float64(d.position(f.Now)) / float64(time.Second)
+	barSt := f.Style(musicBar, 0)
+	peakSt := f.Style(musicPeak, 0)
+	hotSt := f.Style(musicHot, 0)
+	hotCut := r.H / 6
+	peakCut := r.H / 2
 	for i := range n {
 		target := 0.0
 		if d.playing {
@@ -448,15 +453,16 @@ func (d *musicDemo) drawLevels(f *ui.Frame, r cell.Rect, seed float64) {
 			if k <= 0 {
 				continue
 			}
-			slot := musicBar
+			st := barSt
 			switch {
-			case row < r.H/6:
-				slot = musicHot
-			case row < r.H/2:
-				slot = musicPeak
+			case row < hotCut:
+				st = hotSt
+			case row < peakCut:
+				st = peakSt
 			}
+			ch := musicLevel[min(k, 8)]
 			for w := range gap - 1 {
-				f.Set(x0+i*gap+w, r.Y+row, musicLevel[min(k, 8)], f.Style(slot, 0))
+				f.Set(x0+i*gap+w, r.Y+row, ch, st)
 			}
 		}
 	}

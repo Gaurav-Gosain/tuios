@@ -3,12 +3,13 @@ package kit
 import (
 	"image"
 	"image/color"
+	"sync"
+	"unicode/utf8"
 
 	xdraw "golang.org/x/image/draw"
 
 	"tuios.dev/cell"
 	"tuios.dev/shot/mosaic"
-	"tuios.dev/ui"
 	"tuios.dev/ui/token"
 )
 
@@ -42,70 +43,144 @@ const (
 	samplesY = 8
 )
 
-type cellsKey struct {
+type mosaicKey struct {
 	cols, rows int
 	src        image.Rectangle
 	blocks     Blocks
 	depth      token.Depth
 	ground     token.RGB
-	tab        *cell.Table
-	gen        uint32
+	groundBg   cell.Color
+}
+
+type mosaicFrame struct {
+	styles []cell.Style
+	runes  []uint32
+	idx    []uint16
+}
+
+type mosaicCache struct {
+	key     mosaicKey
+	frames  []mosaicFrame
+	built   []bool
+	encoded int
+}
+
+type cellsKey struct {
+	tab      *cell.Table
+	gen      uint32
+	groundID uint16
 }
 
 type cellsCache struct {
 	key    cellsKey
 	frames [][]cell.Cell
+	valid  []bool
+	idMap  []uint16
 }
 
-func encodeCells(f *ui.Frame, img image.Image, src image.Rectangle, cols, rows int, blocks Blocks, ground token.RGB) []cell.Cell {
+type shrinkScratch struct {
+	sums   []uint32
+	counts []uint32
+	xs     []int
+	scaled *image.RGBA
+	pix    []uint16
+}
+
+var shrinkPool = sync.Pool{New: func() any { return &shrinkScratch{} }}
+
+func encodeMosaic(img image.Image, src image.Rectangle, cols, rows int, blocks Blocks, depth token.Depth, ground token.RGB, groundBg cell.Color) mosaicFrame {
 	pw, ph := cols*samplesX, rows*samplesY
-	scaled := image.NewRGBA(image.Rect(0, 0, pw, ph))
+	sc := shrinkPool.Get().(*shrinkScratch)
+	defer shrinkPool.Put(sc)
+	if sc.scaled == nil || sc.scaled.Rect.Dx() != pw || sc.scaled.Rect.Dy() != ph {
+		sc.scaled = image.NewRGBA(image.Rect(0, 0, pw, ph))
+	}
+	scaled := sc.scaled
 	if src.Dx() >= 2*pw && src.Dy() >= 2*ph {
-		boxShrink(scaled, img, src)
+		boxShrink(scaled, img, src, sc)
 	} else {
 		xdraw.BiLinear.Scale(scaled, scaled.Bounds(), img, src, xdraw.Src, nil)
 	}
 	g := color.RGBA{ground.R, ground.G, ground.B, 255}
 	colors := mosaic.TrueColor
-	switch f.Depth() {
+	switch depth {
 	case token.Color256:
 		colors = mosaic.XTerm256
 	case token.Color16, token.NoColor:
 		colors = mosaic.ANSI16
 	}
-	mc := mosaic.Encode(indexRGBA(scaled, g), samplesX, samplesY, rows, cols, blocks.kind(), colors)
-	out := make([]cell.Cell, len(mc))
-	tab := f.Buf.Tab
-	groundID := f.Style(slotImage, 0)
-	gst := tab.StyleOf(groundID)
-	ids := make(map[cell.Style]uint16)
+	mc := mosaic.Encode(indexRGBA(scaled, g, sc), samplesX, samplesY, rows, cols, blocks.kind(), colors)
+	n := len(mc)
+	runes := make([]uint32, n)
+	idx := make([]uint16, n)
+	styles := make([]cell.Style, 1, min(n+1, 256))
+	ids := make(map[cell.Style]uint16, min(n, 256))
+	var lastSt cell.Style
+	var lastID uint16
+	hasLast := false
 	for i, c := range mc {
 		if c.Clear {
-			out[i] = cell.BlankStyle(groundID)
+			runes[i] = ' '
+			idx[i] = 0
 			continue
 		}
 		st := cell.Style{Fg: cellColor(c.Fg, c.FgIndex, colors), Bg: cellColor(c.Bg, c.BgIndex, colors)}
 		if c.Bg.A == 0 {
-			st.Bg = gst.Bg
+			st.Bg = groundBg
 		}
 		if c.Fg.A == 0 {
-			st.Fg = gst.Bg
+			st.Fg = groundBg
 		}
-		id, ok := ids[st]
-		if !ok {
-			id = tab.Style(st)
-			ids[st] = id
+		var sid uint16
+		if hasLast && st == lastSt {
+			sid = lastID
+		} else if existing, ok := ids[st]; ok {
+			sid = existing
+			lastSt, lastID, hasLast = st, sid, true
+		} else {
+			sid = uint16(len(styles))
+			styles = append(styles, st)
+			ids[st] = sid
+			lastSt, lastID, hasLast = st, sid, true
 		}
-		out[i] = glyphCell(tab, c.Glyph, id)
+		idx[i] = sid
+		runes[i] = glyphRune(c.Glyph)
 	}
-	return out
+	return mosaicFrame{styles: styles, runes: runes, idx: idx}
 }
 
-func glyphCell(tab *cell.Table, g string, st uint16) cell.Cell {
-	if g == "" {
-		return cell.BlankStyle(st)
+func internMosaic(dst []cell.Cell, idMap []uint16, mf *mosaicFrame, tab *cell.Table, groundID uint16) ([]cell.Cell, []uint16) {
+	if cap(idMap) < len(mf.styles) {
+		idMap = make([]uint16, len(mf.styles))
+	} else {
+		idMap = idMap[:len(mf.styles)]
 	}
-	return tab.TextCell(g, 1, st)
+	idMap[0] = groundID
+	for i := 1; i < len(mf.styles); i++ {
+		idMap[i] = tab.Style(mf.styles[i])
+	}
+	n := len(mf.runes)
+	if cap(dst) < n {
+		dst = make([]cell.Cell, n)
+	} else {
+		dst = dst[:n]
+	}
+	runes, idx := mf.runes, mf.idx
+	for i := range dst {
+		dst[i] = cell.Cell{Rune: runes[i], Style: idMap[idx[i]], Width: 1}
+	}
+	return dst, idMap
+}
+
+func glyphRune(g string) uint32 {
+	if g == "" {
+		return ' '
+	}
+	if len(g) == 1 && g[0] < utf8.RuneSelf {
+		return uint32(g[0])
+	}
+	r, _ := utf8.DecodeRuneInString(g)
+	return uint32(r)
 }
 
 func cellColor(c color.RGBA, idx uint8, colors mosaic.Colors) cell.Color {
@@ -132,28 +207,54 @@ func xtermIndex(c color.RGBA) uint8 {
 	g, okG := cube(c.G)
 	b, okB := cube(c.B)
 	if okR && okG && okB {
-		return uint8(16 + 36*r + 6*g + b) // #nosec G115 -- at most 231.
+		return uint8(16 + 36*r + 6*g + b)
 	}
 	if c.R == c.G && c.G == c.B && c.R >= 8 {
-		return uint8(232 + min(23, (int(c.R)-8)/10)) // #nosec G115 -- at most 255.
+		return uint8(232 + min(23, (int(c.R)-8)/10))
 	}
 	return 16
 }
 
-func indexRGBA(img *image.RGBA, ground color.RGBA) mosaic.Indexed {
+func indexRGBA(img *image.RGBA, ground color.RGBA, sc *shrinkScratch) mosaic.Indexed {
 	b := img.Bounds()
-	out := mosaic.Indexed{Width: b.Dx(), Height: b.Dy(), Pix: make([]uint16, b.Dx()*b.Dy())}
+	w, h := b.Dx(), b.Dy()
+	npix := w * h
+	if cap(sc.pix) < npix {
+		sc.pix = make([]uint16, npix)
+	}
+	out := mosaic.Indexed{Width: w, Height: h, Pix: sc.pix[:npix]}
+	pix := img.Pix
+	gr, gg, gb := uint16(ground.R), uint16(ground.G), uint16(ground.B)
 	for mask := uint8(0xff); ; mask <<= 1 {
-		seen := make(map[color.RGBA]uint16)
+		seen := make(map[color.RGBA]uint16, min(npix, 1024))
 		out.Palette = out.Palette[:0]
 		full := false
+		var lastC color.RGBA
+		var lastN uint16
+		hasLast := false
 		for i := range out.Pix {
-			p := img.Pix[i*4 : i*4+4 : i*4+4]
-			if p[3] < 128 {
+			o := i * 4
+			a := pix[o+3]
+			if a < 128 {
 				out.Pix[i] = 0
 				continue
 			}
-			c := color.RGBA{overChannel(p[0], ground.R, p[3]) & mask, overChannel(p[1], ground.G, p[3]) & mask, overChannel(p[2], ground.B, p[3]) & mask, 255}
+			var c color.RGBA
+			if a == 255 {
+				c = color.RGBA{pix[o] & mask, pix[o+1] & mask, pix[o+2] & mask, 255}
+			} else {
+				inv := uint16(255 - a)
+				c = color.RGBA{
+					uint8(uint16(pix[o])+gr*inv/255) & mask,
+					uint8(uint16(pix[o+1])+gg*inv/255) & mask,
+					uint8(uint16(pix[o+2])+gb*inv/255) & mask,
+					255,
+				}
+			}
+			if hasLast && c == lastC {
+				out.Pix[i] = lastN
+				continue
+			}
 			n, ok := seen[c]
 			if !ok {
 				if len(out.Palette) == 0xffff {
@@ -161,9 +262,10 @@ func indexRGBA(img *image.RGBA, ground color.RGBA) mosaic.Indexed {
 					break
 				}
 				out.Palette = append(out.Palette, c)
-				n = uint16(len(out.Palette)) // #nosec G115 -- below 65536.
+				n = uint16(len(out.Palette))
 				seen[c] = n
 			}
+			lastC, lastN, hasLast = c, n, true
 			out.Pix[i] = n
 		}
 		if !full {
@@ -172,23 +274,158 @@ func indexRGBA(img *image.RGBA, ground color.RGBA) mosaic.Indexed {
 	}
 }
 
-func overChannel(v, g, a uint8) uint8 {
-	return uint8(uint16(v) + uint16(g)*uint16(255-a)/255) // #nosec G115 -- premultiplied, so at most 255.
-}
-
-func boxShrink(dst *image.RGBA, img image.Image, src image.Rectangle) {
+func boxShrink(dst *image.RGBA, img image.Image, src image.Rectangle, sc *shrinkScratch) {
 	src = src.Add(img.Bounds().Min)
 	dw, dh := dst.Rect.Dx(), dst.Rect.Dy()
 	sw, sh := src.Dx(), src.Dy()
-	sums := make([]uint32, dw*4)
-	counts := make([]uint32, dw)
-	xs := make([]int, sw)
+	if cap(sc.sums) < dw*4 {
+		sc.sums = make([]uint32, dw*4)
+	}
+	if cap(sc.counts) < dw {
+		sc.counts = make([]uint32, dw)
+	}
+	if cap(sc.xs) < sw {
+		sc.xs = make([]int, sw)
+	}
+	sums := sc.sums[:dw*4]
+	counts := sc.counts[:dw]
+	xs := sc.xs[:sw]
 	for x := range sw {
 		xs[x] = x * dw / sw
 	}
-	ycc, _ := img.(*image.YCbCr)
-	rgba, _ := img.(*image.RGBA)
-	nrgba, _ := img.(*image.NRGBA)
+	switch m := img.(type) {
+	case *image.YCbCr:
+		boxShrinkYCbCr(dst, m, src, dw, dh, sw, sh, sums, counts, xs)
+	case *image.RGBA:
+		boxShrinkRGBA(dst, m, src, dw, dh, sw, sh, sums, counts, xs)
+	case *image.NRGBA:
+		boxShrinkNRGBA(dst, m, src, dw, dh, sw, sh, sums, counts, xs)
+	default:
+		boxShrinkGeneric(dst, img, src, dw, dh, sw, sh, sums, counts, xs)
+	}
+}
+
+func writeShrinkRow(dst *image.RGBA, dy, dw int, sums, counts []uint32) {
+	row := dst.Pix[dy*dst.Stride : dy*dst.Stride+dw*4]
+	for x := range dw {
+		n := max(counts[x], 1)
+		o := x * 4
+		row[o] = uint8(sums[o] / n)
+		row[o+1] = uint8(sums[o+1] / n)
+		row[o+2] = uint8(sums[o+2] / n)
+		row[o+3] = uint8(sums[o+3] / n)
+	}
+}
+
+func boxShrinkYCbCr(dst *image.RGBA, ycc *image.YCbCr, src image.Rectangle, dw, dh, sw, sh int, sums, counts []uint32, xs []int) {
+	var hShift, vShift uint
+	fastSub := true
+	switch ycc.SubsampleRatio {
+	case image.YCbCrSubsampleRatio444:
+		hShift, vShift = 0, 0
+	case image.YCbCrSubsampleRatio422:
+		hShift, vShift = 1, 0
+	case image.YCbCrSubsampleRatio420:
+		hShift, vShift = 1, 1
+	case image.YCbCrSubsampleRatio440:
+		hShift, vShift = 0, 1
+	default:
+		fastSub = false
+	}
+	y0 := 0
+	for dy := range dh {
+		y1 := (dy + 1) * sh / dh
+		clear(sums)
+		clear(counts)
+		for y := y0; y < y1; y++ {
+			sy := src.Min.Y + y
+			yBase := ycc.YOffset(src.Min.X, sy)
+			yRow := ycc.Y[yBase : yBase+sw]
+			if fastSub && src.Min.X >= 0 && ycc.Rect.Min.X >= 0 && sy >= 0 && ycc.Rect.Min.Y >= 0 {
+				cRowBase := (sy>>vShift-ycc.Rect.Min.Y>>vShift)*ycc.CStride - ycc.Rect.Min.X>>hShift
+				for x := range sw {
+					ci := cRowBase + (src.Min.X+x)>>hShift
+					rr, gg, bb := color.YCbCrToRGB(yRow[x], ycc.Cb[ci], ycc.Cr[ci])
+					i := xs[x]
+					o := i * 4
+					sums[o] += uint32(rr)
+					sums[o+1] += uint32(gg)
+					sums[o+2] += uint32(bb)
+					sums[o+3] += 255
+					counts[i]++
+				}
+			} else {
+				for x := range sw {
+					sx := src.Min.X + x
+					ci := ycc.COffset(sx, sy)
+					rr, gg, bb := color.YCbCrToRGB(yRow[x], ycc.Cb[ci], ycc.Cr[ci])
+					i := xs[x]
+					o := i * 4
+					sums[o] += uint32(rr)
+					sums[o+1] += uint32(gg)
+					sums[o+2] += uint32(bb)
+					sums[o+3] += 255
+					counts[i]++
+				}
+			}
+		}
+		y0 = y1
+		writeShrinkRow(dst, dy, dw, sums, counts)
+	}
+}
+
+func boxShrinkRGBA(dst *image.RGBA, rgba *image.RGBA, src image.Rectangle, dw, dh, sw, sh int, sums, counts []uint32, xs []int) {
+	y0 := 0
+	for dy := range dh {
+		y1 := (dy + 1) * sh / dh
+		clear(sums)
+		clear(counts)
+		for y := y0; y < y1; y++ {
+			off := rgba.PixOffset(src.Min.X, src.Min.Y+y)
+			p := rgba.Pix[off : off+sw*4]
+			for x := range sw {
+				q := x * 4
+				i := xs[x]
+				o := i * 4
+				sums[o] += uint32(p[q])
+				sums[o+1] += uint32(p[q+1])
+				sums[o+2] += uint32(p[q+2])
+				sums[o+3] += uint32(p[q+3])
+				counts[i]++
+			}
+		}
+		y0 = y1
+		writeShrinkRow(dst, dy, dw, sums, counts)
+	}
+}
+
+func boxShrinkNRGBA(dst *image.RGBA, nrgba *image.NRGBA, src image.Rectangle, dw, dh, sw, sh int, sums, counts []uint32, xs []int) {
+	y0 := 0
+	for dy := range dh {
+		y1 := (dy + 1) * sh / dh
+		clear(sums)
+		clear(counts)
+		for y := y0; y < y1; y++ {
+			off := nrgba.PixOffset(src.Min.X, src.Min.Y+y)
+			p := nrgba.Pix[off : off+sw*4]
+			for x := range sw {
+				q := x * 4
+				a := uint32(p[q+3])
+				i := xs[x]
+				o := i * 4
+				sums[o] += uint32(p[q]) * a / 255
+				sums[o+1] += uint32(p[q+1]) * a / 255
+				sums[o+2] += uint32(p[q+2]) * a / 255
+				sums[o+3] += a
+				counts[i]++
+			}
+		}
+		y0 = y1
+		writeShrinkRow(dst, dy, dw, sums, counts)
+	}
+}
+
+func boxShrinkGeneric(dst *image.RGBA, img image.Image, src image.Rectangle, dw, dh, sw, sh int, sums, counts []uint32, xs []int) {
 	y0 := 0
 	for dy := range dh {
 		y1 := (dy + 1) * sh / dh
@@ -197,39 +434,17 @@ func boxShrink(dst *image.RGBA, img image.Image, src image.Rectangle) {
 		for y := y0; y < y1; y++ {
 			sy := src.Min.Y + y
 			for x := range sw {
-				sx := src.Min.X + x
-				var r, g, b, a uint32
-				switch {
-				case ycc != nil:
-					yi, ci := ycc.YOffset(sx, sy), ycc.COffset(sx, sy)
-					rr, gg, bb := color.YCbCrToRGB(ycc.Y[yi], ycc.Cb[ci], ycc.Cr[ci])
-					r, g, b, a = uint32(rr), uint32(gg), uint32(bb), 255
-				case rgba != nil:
-					p := rgba.Pix[rgba.PixOffset(sx, sy):]
-					r, g, b, a = uint32(p[0]), uint32(p[1]), uint32(p[2]), uint32(p[3])
-				case nrgba != nil:
-					p := nrgba.Pix[nrgba.PixOffset(sx, sy):]
-					a = uint32(p[3])
-					r, g, b = uint32(p[0])*a/255, uint32(p[1])*a/255, uint32(p[2])*a/255
-				default:
-					cr, cg, cb, ca := img.At(sx, sy).RGBA()
-					r, g, b, a = cr>>8, cg>>8, cb>>8, ca>>8
-				}
+				cr, cg, cb, ca := img.At(src.Min.X+x, sy).RGBA()
 				i := xs[x]
-				sums[i*4] += r
-				sums[i*4+1] += g
-				sums[i*4+2] += b
-				sums[i*4+3] += a
+				o := i * 4
+				sums[o] += cr >> 8
+				sums[o+1] += cg >> 8
+				sums[o+2] += cb >> 8
+				sums[o+3] += ca >> 8
 				counts[i]++
 			}
 		}
 		y0 = y1
-		row := dst.Pix[dy*dst.Stride:]
-		for x := range dw {
-			n := max(counts[x], 1)
-			for k := range 4 {
-				row[x*4+k] = uint8(sums[x*4+k] / n) // #nosec G115 -- a mean of bytes.
-			}
-		}
+		writeShrinkRow(dst, dy, dw, sums, counts)
 	}
 }

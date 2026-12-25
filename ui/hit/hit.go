@@ -109,6 +109,8 @@ type Map struct {
 	w, h    int
 	regions []Region
 	plane   []uint16
+	planeOK bool
+	queries int
 	scope   int
 }
 
@@ -118,12 +120,8 @@ func (m *Map) Begin(w, h int) {
 	m.w, m.h = max(w, 0), max(h, 0)
 	m.regions = m.regions[:0]
 	m.scope = -1
-	n := m.w * m.h
-	if cap(m.plane) < n {
-		m.plane = make([]uint16, n)
-	}
-	m.plane = m.plane[:n]
-	clear(m.plane)
+	m.planeOK = false
+	m.queries = 0
 }
 
 // Add records r on top of everything added before it. A Scope region
@@ -133,19 +131,33 @@ func (m *Map) Add(r Region) {
 	if len(m.regions) >= 1<<16-1 {
 		return
 	}
-	m.regions = append(m.regions, r)
-	idx := uint16(len(m.regions)) // #nosec G115 -- capped above.
 	if r.Kind == Scope {
-		m.scope = len(m.regions) - 1
-		clear(m.plane)
+		m.scope = len(m.regions)
 	}
-	c := r.Rect.Intersect(cell.Rect{W: m.w, H: m.h})
-	for y := c.Y; y < c.Y+c.H; y++ {
-		row := m.plane[y*m.w+c.X : y*m.w+c.X+c.W]
-		for i := range row {
-			row[i] = idx
+	m.regions = append(m.regions, r)
+	m.planeOK = false
+}
+
+func (m *Map) buildPlane() {
+	n := m.w * m.h
+	if cap(m.plane) < n {
+		m.plane = make([]uint16, n)
+	}
+	m.plane = m.plane[:n]
+	clear(m.plane)
+	lo := max(m.scope, 0)
+	bounds := cell.Rect{W: m.w, H: m.h}
+	for i := lo; i < len(m.regions); i++ {
+		idx := uint16(i + 1)
+		c := m.regions[i].Rect.Intersect(bounds)
+		for y := c.Y; y < c.Y+c.H; y++ {
+			row := m.plane[y*m.w+c.X : y*m.w+c.X+c.W]
+			for j := range row {
+				row[j] = idx
+			}
 		}
 	}
+	m.planeOK = true
 }
 
 // At is the top region at x, y.
@@ -153,11 +165,30 @@ func (m *Map) At(x, y int) (Region, bool) {
 	if x < 0 || y < 0 || x >= m.w || y >= m.h {
 		return Region{}, false
 	}
-	i := m.plane[y*m.w+x]
-	if i == 0 {
-		return Region{}, false
+	if m.planeOK {
+		i := m.plane[y*m.w+x]
+		if i == 0 {
+			return Region{}, false
+		}
+		return m.regions[i-1], true
 	}
-	return m.regions[i-1], true
+	m.queries++
+	if m.queries > 16 && len(m.regions) > 16 {
+		m.buildPlane()
+		i := m.plane[y*m.w+x]
+		if i == 0 {
+			return Region{}, false
+		}
+		return m.regions[i-1], true
+	}
+	lo := max(m.scope, 0)
+	for i := len(m.regions) - 1; i >= lo; i-- {
+		rc := m.regions[i].Rect
+		if x >= rc.X && y >= rc.Y && x < rc.X+rc.W && y < rc.Y+rc.H {
+			return m.regions[i], true
+		}
+	}
+	return Region{}, false
 }
 
 // Covered reports whether the cell at x, y has any region on it. Placement
@@ -165,6 +196,21 @@ func (m *Map) At(x, y int) (Region, bool) {
 func (m *Map) Covered(x, y int) bool {
 	if x < 0 || y < 0 || x >= m.w || y >= m.h {
 		return false
+	}
+	if !m.planeOK {
+		m.queries++
+		if m.queries > 16 && len(m.regions) > 16 {
+			m.buildPlane()
+		} else {
+			lo := max(m.scope, 0)
+			for i := len(m.regions) - 1; i >= lo; i-- {
+				rc := m.regions[i].Rect
+				if x >= rc.X && y >= rc.Y && x < rc.X+rc.W && y < rc.Y+rc.H {
+					return true
+				}
+			}
+			return false
+		}
 	}
 	return m.plane[y*m.w+x] != 0
 }

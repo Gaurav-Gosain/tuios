@@ -77,9 +77,7 @@ func drawEdge(f *ui.Frame, x0, x1, y int, more bool) {
 		}
 	}
 	st := f.Style(scrollEdge, 0)
-	for x := x0; x < x1; x++ {
-		f.Set(x, y, g, st)
-	}
+	fillRuneRow(f, x0, x1, y, g, st)
 }
 
 func drawBar(f *ui.Frame, r cell.Rect, sc *behavior.Scroll, at float64, drag bool, id hit.ID) {

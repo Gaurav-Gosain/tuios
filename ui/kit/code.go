@@ -107,6 +107,7 @@ type Code struct {
 	langIn  string
 	fileIn  string
 	lines   []string
+	lineW   []int
 	toks    [][]glint.Token
 	rows    []codeRow
 	rowsW   int
@@ -145,12 +146,19 @@ func (c *Code) prepare() {
 	text := strings.TrimRight(strings.ReplaceAll(c.Source, "\r\n", "\n"), "\n")
 	c.lines = strings.Split(text, "\n")
 	c.maxW = 0
+	if cap(c.lineW) < len(c.lines) {
+		c.lineW = make([]int, len(c.lines))
+	} else {
+		c.lineW = c.lineW[:len(c.lines)]
+	}
 	for i, l := range c.lines {
 		if strings.IndexByte(l, '\t') >= 0 {
 			l = expandTab(l)
 			c.lines[i] = l
 		}
-		c.maxW = max(c.maxW, ui.Width(l))
+		lw := ui.Width(l)
+		c.lineW[i] = lw
+		c.maxW = max(c.maxW, lw)
 	}
 	first := ""
 	if len(c.lines) > 0 {
@@ -254,11 +262,11 @@ func (c *Code) Size(f *ui.Frame, w, h int) (cw, ch int) {
 
 // Draw draws the block in r.
 func (c *Code) Draw(f *ui.Frame, r cell.Rect) {
-	c.prepare()
-	c.now = f.Now
-	if r.Empty() {
+	if r.Empty() || r.Intersect(f.ClipRect()).Empty() {
 		return
 	}
+	c.prepare()
+	c.now = f.Now
 	f.FillSlot(r, slotCode, 0)
 	if c.ID != 0 {
 		f.Region(hit.Region{ID: c.ID, Rect: r, Kind: hit.Area, Focusable: true})
@@ -335,28 +343,36 @@ func (c *Code) drawRows(f *ui.Frame, v cell.Rect, first, gw int) {
 	} else {
 		c.left = 0
 	}
+	clip := f.ClipRect()
 	for i := range v.H {
 		ri := first + i
 		if ri >= len(c.rows) {
 			break
 		}
-		row := c.rows[ri]
 		y := v.Y + i
+		if y < clip.Y || y >= clip.Y+clip.H {
+			continue
+		}
+		row := c.rows[ri]
 		if gw > 0 && (row.start == 0) {
 			n := itoa(row.line + 1)
 			f.TextR(v.X+gw-1, y, n, gst)
 		}
 		c.drawLine(f, tx, y, tw, row, lo, hi, sel)
-		if !c.Wrap && ui.Width(c.lines[row.line])-c.left > tw && tw > 0 {
+		lw := c.lineW[row.line]
+		if !c.Wrap && lw-c.left > tw && tw > 0 {
 			f.Set(tx+tw, y, '›', mst)
 		}
-		if !c.Wrap && c.left > 0 && ui.Width(c.lines[row.line]) > 0 {
+		if !c.Wrap && c.left > 0 && lw > 0 {
 			f.Set(tx-1, y, '‹', mst)
 		}
 	}
 }
 
 func (c *Code) drawLine(f *ui.Frame, x, y, w int, row codeRow, lo, hi int, sel uint16) {
+	if w <= 0 {
+		return
+	}
 	line := c.lines[row.line]
 	toks := c.toks[row.line]
 	base := c.starts[row.line]
@@ -369,7 +385,22 @@ func (c *Code) drawLine(f *ui.Frame, x, y, w int, row codeRow, lo, hi int, sel u
 		s, e := max(start, row.start), min(end, row.end)
 		st := f.Style(codeSlot(t.Class()), 0)
 		at := base + s
-		for g, gw := range cellstr.Graphemes(line[s:e]) {
+		seg := line[s:e]
+		if col >= 0 && (lo == hi || base+e <= lo || at >= hi) {
+			rem := w - col
+			if len(seg) <= rem {
+				col += f.Text(x+col, y, seg, st, rem)
+				if col >= w {
+					return
+				}
+				continue
+			}
+			if cellstr.PrintableASCII(seg) == len(seg) {
+				f.Text(x+col, y, seg[:rem], st, rem)
+				return
+			}
+		}
+		for g, gw := range cellstr.Graphemes(seg) {
 			if col >= w {
 				return
 			}
@@ -519,7 +550,29 @@ func (c *Code) selectMouse(m ui.Mouse) (ui.Action, bool) {
 	return ui.Action{}, false
 }
 
+var smallLineNums = func() [1024]string {
+	var a [1024]string
+	for i := range a {
+		var b [20]byte
+		j := len(b)
+		n := i
+		for {
+			j--
+			b[j] = byte('0' + n%10)
+			n /= 10
+			if n == 0 {
+				break
+			}
+		}
+		a[i] = string(b[j:])
+	}
+	return a
+}()
+
 func itoa(n int) string {
+	if uint(n) < uint(len(smallLineNums)) {
+		return smallLineNums[n]
+	}
 	var b [20]byte
 	i := len(b)
 	for {

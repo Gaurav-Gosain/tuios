@@ -73,23 +73,43 @@ func (f *Frame) LipsIn(r cell.Rect, g token.Ground, st token.State) {
 	if f.Flat() {
 		return
 	}
-	top := f.lip(lipKey{g: g, under: f.G, st: st, us: f.S})
-	bot := f.lip(lipKey{g: g, under: f.G, st: st, us: f.S, bottom: true})
-	f.lipRow(r.X, r.Y-1, r.W, f.Glyph.LipTop, top)
-	f.lipRow(r.X, r.Y+r.H, r.W, f.Glyph.LipBottom, bot)
+	if f.theme != f.Theme || f.gen != f.Buf.Tab.Gen() {
+		f.sync()
+	}
+	var id uint16
+	if st == 0 && f.S == 0 {
+		gi, ui := int(g)%nGround, int(f.G)%nGround
+		if v := f.lipFast[gi][ui]; v != 0 {
+			id = uint16(v - 1)
+		} else {
+			id = f.pair(cell.Color(f.Theme.Fill(g, 0).Bg), cell.Color(f.Theme.Fill(f.G, 0).Bg))
+			f.lipFast[gi][ui] = uint32(id) + 1
+		}
+	} else {
+		id = f.lip(lipKey{g: g, under: f.G, st: st, us: f.S})
+	}
+	f.lipRow(r.X, r.Y-1, r.W, f.Glyph.LipTop, id)
+	f.lipRow(r.X, r.Y+r.H, r.W, f.Glyph.LipBottom, id)
 }
 
 func (f *Frame) lipRow(x0, y, w int, g rune, st uint16) {
-	spilt := false
-	for x := x0; x < x0+w; x++ {
-		if !f.inClip(x, y) {
-			if !spilt {
-				f.spill(x, y)
-				spilt = true
-			}
-			continue
-		}
-		f.Buf.Set(x, y, cell.Cell{Rune: uint32(g), Style: st, Width: 1})
+	if w <= 0 {
+		return
+	}
+	c := f.clip
+	if y < c.Y || y >= c.Y+c.H {
+		f.spill(x0, y)
+		return
+	}
+	lo := max(x0, c.X)
+	hi := min(x0+w, c.X+c.W)
+	if x0 < c.X {
+		f.spill(x0, y)
+	} else if x0+w > c.X+c.W {
+		f.spill(max(x0, c.X+c.W), y)
+	}
+	if lo < hi {
+		f.Buf.Fill(cell.Rect{X: lo, Y: y, W: hi - lo, H: 1}, cell.Cell{Rune: uint32(g), Style: st, Width: 1})
 	}
 }
 
@@ -113,23 +133,59 @@ func (f *Frame) grow(cache *[]uint16, id uint16) {
 
 func (f *Frame) remap(r cell.Rect, cache *[]uint16, fn func(cell.Style) cell.Style) {
 	r = r.Intersect(f.Rect())
+	if r.Empty() {
+		return
+	}
 	tab := f.Buf.Tab
+	if n := tab.Styles(); n > len(*cache) {
+		*cache = append(*cache, make([]uint16, n-len(*cache))...)
+	}
+	c := *cache
+	lookup := func(id uint16) uint16 {
+		if int(id) >= len(c) {
+			f.grow(cache, id)
+			c = *cache
+		}
+		to := c[id]
+		if to == 0 {
+			to = tab.Style(fn(tab.StyleOf(id))) + 1
+			f.grow(cache, to-1)
+			c = *cache
+			c[id] = to
+		}
+		return to - 1
+	}
+	if r.W == f.Buf.W {
+		seg := f.Buf.Cells[r.Y*f.Buf.W : (r.Y+r.H)*f.Buf.W]
+		lastID := seg[0].Style
+		lastTo := lookup(lastID)
+		for i := range seg {
+			id := seg[i].Style
+			if id != lastID {
+				lastID = id
+				lastTo = lookup(id)
+			}
+			seg[i].Style = lastTo
+		}
+		for y := r.Y; y < r.Y+r.H; y++ {
+			f.Buf.Dirty[y>>6] |= 1 << (uint(y) & 63)
+		}
+		return
+	}
+	row0 := f.Buf.Row(r.Y)[r.X : r.X+r.W]
+	lastID := row0[0].Style
+	lastTo := lookup(lastID)
 	for y := r.Y; y < r.Y+r.H; y++ {
 		row := f.Buf.Row(y)[r.X : r.X+r.W]
 		for i := range row {
 			id := row[i].Style
-			if int(id) >= len(*cache) {
-				f.grow(cache, id)
+			if id != lastID {
+				lastID = id
+				lastTo = lookup(id)
 			}
-			to := (*cache)[id]
-			if to == 0 {
-				to = tab.Style(fn(tab.StyleOf(id))) + 1
-				f.grow(cache, to-1)
-				(*cache)[id] = to
-			}
-			row[i].Style = to - 1
+			row[i].Style = lastTo
 		}
-		f.Buf.Touch(y)
+		f.Buf.Dirty[y>>6] |= 1 << (uint(y) & 63)
 	}
 }
 

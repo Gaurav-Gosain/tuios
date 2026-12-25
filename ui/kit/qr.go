@@ -32,6 +32,11 @@ type QR struct {
 	code  *qr.Code
 	err   error
 	shown cell.Rect
+	grid  []uint8
+	gridW int
+	gridH int
+	gridK int
+	gridQ int
 }
 
 func (q *QR) encode() {
@@ -40,6 +45,8 @@ func (q *QR) encode() {
 	}
 	q.text, q.level = q.Text, q.Level
 	q.code, q.err = qr.Encode(q.Text, q.Level)
+	q.grid = q.grid[:0]
+	q.gridW, q.gridH, q.gridK, q.gridQ = 0, 0, 0, 0
 }
 
 // Modules is the size of the code in modules, without the quiet zone, or 0
@@ -79,11 +86,11 @@ func (q *QR) Size(f *ui.Frame, w, h int) (cw, ch int) {
 
 // Draw draws the code in r, centred.
 func (q *QR) Draw(f *ui.Frame, r cell.Rect) {
-	q.encode()
 	q.shown = cell.Rect{}
-	if r.Empty() {
+	if r.Empty() || r.Intersect(f.ClipRect()).Empty() {
 		return
 	}
+	q.encode()
 	defer q.report(f, r)
 	k, quiet := 0, 0
 	if q.code != nil {
@@ -104,50 +111,79 @@ func (q *QR) Draw(f *ui.Frame, r cell.Rect) {
 	if q.ID != 0 {
 		f.Region(hit.Region{ID: q.ID, Rect: at, Kind: hit.Area})
 	}
-	dark, light := qrColors(f.Depth())
-	tab := f.Buf.Tab
-	var ids [4]uint16
-	for i := range ids {
-		top, bot := light, light
-		if i&1 != 0 {
-			top = dark
-		}
-		if i&2 != 0 {
-			bot = dark
-		}
-		ids[i] = tab.Style(cell.Style{Fg: top, Bg: bot})
-	}
-	black := func(mx, my int) bool {
-		x, y := mx/k-quiet, my/k-quiet
-		return x >= 0 && y >= 0 && x < q.code.Size && y < q.code.Size && q.code.Black(x, y)
-	}
-	noColor := f.Depth() == token.NoColor
 	clip := at.Intersect(f.ClipRect())
-	for cy := range h {
-		if y := at.Y + cy; y < clip.Y || y >= clip.Y+clip.H {
-			continue
+	if clip.Empty() {
+		return
+	}
+	if q.gridW != w || q.gridH != h || q.gridK != k || q.gridQ != quiet || len(q.grid) != w*h {
+		if cap(q.grid) < w*h {
+			q.grid = make([]uint8, w*h)
+		} else {
+			q.grid = q.grid[:w*h]
 		}
-		for cx := range w {
-			if x := at.X + cx; x < clip.X || x >= clip.X+clip.W {
-				continue
+		size := q.code.Size
+		for cy := range h {
+			my0, my1 := (cy*2)/k-quiet, (cy*2+1)/k-quiet
+			has0 := my0 >= 0 && my0 < size
+			has1 := cy*2+1 < n && my1 >= 0 && my1 < size
+			row := q.grid[cy*w : (cy+1)*w]
+			for cx := range w {
+				mx := cx/k - quiet
+				var v uint8
+				if mx >= 0 && mx < size {
+					if has0 && q.code.Black(mx, my0) {
+						v |= 1
+					}
+					if has1 && q.code.Black(mx, my1) {
+						v |= 2
+					}
+				}
+				row[cx] = v
 			}
-			i := 0
-			if black(cx, cy*2) {
-				i |= 1
-			}
-			if cy*2+1 < n && black(cx, cy*2+1) {
-				i |= 2
-			}
-			if noColor {
-				f.Buf.Set(at.X+cx, at.Y+cy, tab.TextCell(qrBlocks[i], 1, 0))
-				continue
-			}
-			f.Buf.Set(at.X+cx, at.Y+cy, tab.TextCell("▀", 1, ids[i]))
 		}
+		q.gridW, q.gridH, q.gridK, q.gridQ = w, h, k, quiet
+	}
+	var palette [4]cell.Cell
+	if f.Depth() == token.NoColor {
+		for i, r := range qrBlockRunes {
+			palette[i] = cell.Cell{Rune: uint32(r), Width: 1}
+		}
+	} else {
+		dark, light := qrColors(f.Depth())
+		tab := f.Buf.Tab
+		for i := range palette {
+			top, bot := light, light
+			if i&1 != 0 {
+				top = dark
+			}
+			if i&2 != 0 {
+				bot = dark
+			}
+			palette[i] = cell.Cell{Rune: '▀', Style: tab.Style(cell.Style{Fg: top, Bg: bot}), Width: 1}
+		}
+	}
+	y0, y1 := clip.Y, clip.Y+clip.H
+	x0, x1 := clip.X, clip.X+clip.W
+	b := f.Buf
+	sx0 := x0 - at.X
+	for yy := y0; yy < y1; yy++ {
+		drow := b.Row(yy)
+		if x0 > 0 && drow[x0].Width == 0 {
+			drow[x0-1] = cell.BlankStyle(drow[x0-1].Style)
+		}
+		src := q.grid[(yy-at.Y)*w+sx0:]
+		seg := drow[x0:x1]
+		for i := range seg {
+			seg[i] = palette[src[i]]
+		}
+		if x1 < b.W && drow[x1].Width == 0 {
+			drow[x1] = cell.BlankStyle(drow[x1].Style)
+		}
+		b.Dirty[yy>>6] |= 1 << (uint(yy) & 63)
 	}
 }
 
-var qrBlocks = [4]string{"█", "▄", "▀", " "}
+var qrBlockRunes = [4]rune{'█', '▄', '▀', ' '}
 
 func qrColors(d token.Depth) (dark, light cell.Color) {
 	switch d {

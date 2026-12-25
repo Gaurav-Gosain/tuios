@@ -110,24 +110,31 @@ func repairRight(row []Cell, x int) {
 // when it does not fit. Half of a wide character it overwrites becomes a
 // blank.
 func (b *Buffer) Set(x, y int, c Cell) {
-	if x < 0 || y < 0 || x >= b.W || y >= b.H || c.Width == 0 {
+	if uint(x) >= uint(b.W) || uint(y) >= uint(b.H) || c.Width == 0 {
 		return
 	}
-	row := b.Row(y)
-	b.Dirty[y>>6] |= 1 << (y & 63)
-	repairLeft(row, x)
-	if c.Width == 2 {
-		if x+1 >= b.W {
-			row[x] = BlankStyle(c.Style)
-			return
-		}
+	base := y * b.W
+	row := b.Cells[base : base+b.W]
+	b.Dirty[y>>6] |= 1 << (uint(y) & 63)
+	if x > 0 && row[x].Width == 0 {
+		row[x-1] = BlankStyle(row[x-1].Style)
+	}
+	if c.Width != 2 {
 		row[x] = c
-		row[x+1] = Cell{Style: c.Style}
-		repairRight(row, x+2)
+		if x+1 < b.W && row[x+1].Width == 0 {
+			row[x+1] = BlankStyle(row[x+1].Style)
+		}
+		return
+	}
+	if x+1 >= b.W {
+		row[x] = BlankStyle(c.Style)
 		return
 	}
 	row[x] = c
-	repairRight(row, x+1)
+	row[x+1] = Cell{Style: c.Style}
+	if x+2 < b.W && row[x+2].Width == 0 {
+		row[x+2] = BlankStyle(row[x+2].Style)
+	}
 }
 
 // Fill writes c in every cell of r. c must be one cell wide.
@@ -136,16 +143,38 @@ func (b *Buffer) Fill(r Rect, c Cell) {
 	if r.Empty() || c.Width != 1 {
 		return
 	}
-	for y := r.Y; y < r.Y+r.H; y++ {
-		row := b.Row(y)
-		repairLeft(row, r.X)
-		seg := row[r.X : r.X+r.W]
-		seg[0] = c
-		for k := 1; k < len(seg); k *= 2 {
+	if r.W == b.W {
+		seg := b.Cells[r.Y*b.W : (r.Y+r.H)*b.W]
+		seed := min(len(seg), 16)
+		for i := range seed {
+			seg[i] = c
+		}
+		for k := seed; k < len(seg); k *= 2 {
 			copy(seg[k:], seg[:k])
 		}
+		for y := r.Y; y < r.Y+r.H; y++ {
+			b.Dirty[y>>6] |= 1 << (uint(y) & 63)
+		}
+		return
+	}
+	row0 := b.Row(r.Y)
+	repairLeft(row0, r.X)
+	first := row0[r.X : r.X+r.W]
+	seed := min(len(first), 16)
+	for i := range seed {
+		first[i] = c
+	}
+	for k := seed; k < len(first); k *= 2 {
+		copy(first[k:], first[:k])
+	}
+	repairRight(row0, r.X+r.W)
+	b.Dirty[r.Y>>6] |= 1 << (uint(r.Y) & 63)
+	for y := r.Y + 1; y < r.Y+r.H; y++ {
+		row := b.Row(y)
+		repairLeft(row, r.X)
+		copy(row[r.X:r.X+r.W], first)
 		repairRight(row, r.X+r.W)
-		b.Dirty[y>>6] |= 1 << (y & 63)
+		b.Dirty[y>>6] |= 1 << (uint(y) & 63)
 	}
 }
 

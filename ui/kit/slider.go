@@ -168,13 +168,8 @@ func (s *Slider) Draw(f *ui.Frame, r cell.Rect) {
 	if s.Disabled {
 		fill = track
 	}
-	for x := r.X; x < r.X+tw; x++ {
-		c := track
-		if x < thumb {
-			c = fill
-		}
-		f.Set(x, r.Y, f.Glyph.Thin, c)
-	}
+	fillRuneRow(f, r.X, thumb, r.Y, f.Glyph.Thin, fill)
+	fillRuneRow(f, thumb, r.X+tw, r.Y, f.Glyph.Thin, track)
 	ts := sliderThumb
 	if s.Focused && !s.Disabled {
 		ts = sliderFocus
