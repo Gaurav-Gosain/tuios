@@ -95,12 +95,14 @@ agents, use Collie (https://github.com/AltanS/collie). Collie has its own
 pairing. It does not use tuios pair.
 
 Scan the code with the tuios app on the phone. The phone sends its public
-key. tuios shows the device name and the key fingerprint and asks you to
-accept the key. Then it adds the key to your authorized_keys file.
+key. tuios shows the device name and the key fingerprint and asks what the
+device may do: everything you can do, see and answer agents, or only look. Then
+it adds the key to your authorized_keys file.
 
 The key can only run "tuios stdio-proxy --as DEVICE". tuios writes a new
-[hosts.DEVICE] table to config.toml first, with allow set to --allow. The
-default is list and mail. Then it adds the key. A device name that is in use
+[hosts.DEVICE] table to config.toml first, with allow set to your answer or to
+--allow. With --yes, or without a terminal, the default is list and mail. Then
+it adds the key. A device name that is in use
 here is refused: the name of a [hosts] table, of a key that opens a link
 already, or of this machine.
 
@@ -127,7 +129,7 @@ tailnet address and the private LAN addresses, or the address you give with
 
 Anyone who sees the code can pair until the phone does. Compare the check
 code and the fingerprint on the phone with the ones here before you accept.`,
-		Example: `  # Pair a phone. It can read listings and send and read mail
+		Example: `  # Pair a phone. tuios asks what the phone may do
   tuios pair --name phone
 
   # Pair a phone that can also start programs and type into panes
@@ -152,7 +154,7 @@ code and the fingerprint on the phone with the ones here before you accept.`,
 	f.StringVar(&o.machine, "machine", "", "Name of this machine in the code, which the phone shows (default the tailnet name, or the host name)")
 	f.StringVar(&o.listen, "listen", "", "Address for the pairing listener, as HOST:PORT. Port 0 picks a free port")
 	f.StringVar(&o.authorizedKeys, "authorized-keys", "", "File to add the key to (default ~/.ssh/authorized_keys)")
-	f.StringSliceVar(&o.allow, "allow", nil, "Capabilities for the new [hosts.DEVICE] table: list, mail, open, write, respond, files (default list,mail)")
+	f.StringSliceVar(&o.allow, "allow", nil, "Capabilities for the new [hosts.DEVICE] table: list, mail, open, write, respond, files (default your answer, or list,mail without a question)")
 	f.BoolVar(&o.yes, "yes", false, "Accept the key without a question. Use it for tests only")
 	f.BoolVar(&o.listenAll, "listen-all", false, "Let the listener use every interface (0.0.0.0 or [::]) or a public address")
 	f.BoolVar(&o.acceptLocal, "accept-local", false, "Accept a request from this machine, for an emulator or a userspace tailscaled. Programs here that can read the code can then pair")
@@ -1088,7 +1090,8 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 	check := pairCheckCode(s.token, req.Key)
 	byPerson := false
 	if !s.yes {
-		ok, why := s.confirm(device, keyType, fp, check, r.remote, old)
+		choose := s.keepAllow && s.atTerminal() && !slices.ContainsFunc(old, func(name string) bool { return hosts[name].Allow != nil })
+		ok, why := s.confirm(device, keyType, fp, check, r.remote, old, choose)
 		if !ok {
 			s.finish(nil, errors.New(why))
 			return http.StatusForbidden, pairReply{Error: "The person at the computer did not accept the key."}, nil
@@ -1204,18 +1207,52 @@ func pairOwnAddr(a netip.Addr) bool {
 	return false
 }
 
-func (s *pairServer) confirm(device, keyType, fp, check, from string, old []string) (bool, string) {
+var pairChoices = [][]string{
+	{config.LinkAllowList, config.LinkAllowMail, config.LinkAllowOpen, config.LinkAllowWrite, config.LinkAllowRespond, config.LinkAllowFiles, config.LinkAllowTranscripts},
+	{config.LinkAllowList, config.LinkAllowMail, config.LinkAllowRespond, config.LinkAllowTranscripts},
+	{config.LinkAllowList},
+}
+
+const pairChoiceText = `Compare the check code and the key with the phone.
+
+What may %[1]s do on this machine?
+  1  Everything you can do
+     It types in terminals, starts programs, and reads and saves files.
+     What it starts runs with your rights.
+  2  See and answer agents
+     It sees terminals and conversations, sends mail, answers questions
+     and approves commands.
+  3  Only look
+     It sees terminals and agents. It sends nothing.
+
+To change this later, edit allow in [hosts.%[2]s] in config.toml.
+Then run tuios config apply in a terminal outside tuios.
+Type 1, 2 or 3 to add %[1]s. Press Enter to refuse it: `
+
+func (s *pairServer) confirm(device, keyType, fp, check, from string, old []string, choose bool) (bool, string) {
 	was, ask := "", "Add this key?"
 	if len(old) > 0 {
 		was = "  Replaces: the pairing of " + strings.Join(old, " and ") + "\n"
 		ask = "Add this key and remove the old pairing?"
 	}
-	fmt.Fprintf(s.prompt, "\nA device asks to pair.\n  Name:  %s\n  Check: %s\n  Key:   %s %s\n  From:  %s\n  Allow: %s\n%sCompare the check code and the key with the phone. %s [y/N] ",
-		device, check, keyType, fp, from, strings.Join(s.allow, ", "), was, ask)
+	fmt.Fprintf(s.prompt, "\nA device asks to pair.\n  Name:  %s\n  Check: %s\n  Key:   %s %s\n  From:  %s\n", device, check, keyType, fp, from)
+	if choose {
+		fmt.Fprintf(s.prompt, "%[3]s"+pairChoiceText, device, tomlHostKey(device), was)
+	} else {
+		fmt.Fprintf(s.prompt, "  Allow: %s\n%sCompare the check code and the key with the phone. %s [y/N] ", strings.Join(s.allow, ", "), was, ask)
+	}
 	answer := make(chan string, 1)
 	go func() {
-		line, _ := bufio.NewReader(s.stdin).ReadString('\n')
-		answer <- strings.ToLower(strings.TrimSpace(line))
+		in := bufio.NewReader(s.stdin)
+		for {
+			line, err := in.ReadString('\n')
+			line = strings.ToLower(strings.TrimSpace(line))
+			if !choose || line == "" || err != nil || line == "1" || line == "2" || line == "3" {
+				answer <- line
+				return
+			}
+			fmt.Fprint(s.prompt, "Type 1, 2 or 3, or press Enter to refuse: ")
+		}
 	}()
 	timer := time.NewTimer(time.Until(s.deadline))
 	defer timer.Stop()
@@ -1224,7 +1261,11 @@ func (s *pairServer) confirm(device, keyType, fp, check, from string, old []stri
 		if !s.atTerminal() {
 			fmt.Fprintln(s.prompt, a)
 		}
-		if a == "y" || a == "yes" {
+		if n, err := strconv.Atoi(a); choose && err == nil && n >= 1 && n <= len(pairChoices) {
+			s.allow = pairChoices[n-1]
+			return true, ""
+		}
+		if !choose && (a == "y" || a == "yes") {
 			return true, ""
 		}
 		return false, "the key was not accepted. Nothing is changed"

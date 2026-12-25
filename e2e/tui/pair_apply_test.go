@@ -51,6 +51,67 @@ func TestPairAppliesTheTableOfTheDevice(t *testing.T) {
 	}
 }
 
+// TestPairAsksWhatTheDeviceMayDo: a new phone pairs in a terminal with no
+// --allow. The person chooses one of three answers, and the phone gets that
+// list at once. Enter and the end of the input add nothing. A y is no answer
+// here, and the question stays. A phone that pairs again keeps its list and
+// gets the short question.
+//
+// Negative control: with the first answer taken for Enter, the phone pairs.
+func TestPairAsksWhatTheDeviceMayDo(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
+	for _, tc := range []struct{ name, typed, allow string }{
+		{"everything", "1\n", "[list mail open write respond files transcripts]"},
+		{"answer agents", "y\n4\n2\n", "[list mail respond transcripts]"},
+		{"only look", " 3 \n", "[list]"},
+		{"enter", "\n", ""},
+		{"end", "\x04", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, hostPub, phoneLine, cfg := pairDaemon(t, "")
+			keysPath := filepath.Join(base, "authorized_keys")
+			args := []string{"--authorized-keys", keysPath, "--listen", "127.0.0.1:0", "--host-key", hostPub, "--advertise-ssh", "127.0.0.1:2222", "--timeout", "1m"}
+			pair := func(typed string) (pairReplyT, map[string]any, string) {
+				run := startPairStdin(t, base, typedInTerminal(t, typed), nil, args...)
+				ph := run.phone(t)
+				_, reply, err := post(ph.addr, http.MethodPost, "/v1/pair", pairBody(ph.token, "phone", phoneLine))
+				last, _ := run.wait(t, 15*time.Second)
+				if err != nil {
+					t.Fatalf("no reply: %v\n%s", err, run.stderr)
+				}
+				return reply, last, run.stderr.String()
+			}
+			reply, last, asked := pair(tc.typed)
+			body, _ := os.ReadFile(cfg)
+			keys, _ := os.ReadFile(keysPath)
+			_ = os.WriteFile(filepath.Join(artifactDir(t), "pair-choice.txt"), fmt.Appendf(nil, "reply %+v\nresult %v\nstderr:\n%s\nconfig.toml:\n%s", reply, last, asked, body), 0o644)
+			for _, want := range []string{"What may phone do on this machine?", "Everything you can do", "See and answer agents", "Only look", "edit allow in [hosts.phone] in config.toml"} {
+				if !strings.Contains(asked, want) {
+					t.Errorf("ASSERTION: the question does not say %q:\n%s", want, asked)
+				}
+			}
+			for line := range strings.Lines(asked) {
+				if len(strings.TrimRight(line, "\n")) > 80 && !strings.Contains(line, "tuios://") && strings.Contains(asked[strings.Index(asked, "A device asks"):strings.Index(asked, "Type 1, 2")], line) {
+					t.Errorf("ASSERTION: a line of the question is wider than 80 columns: %q", line)
+				}
+			}
+			if tc.allow == "" {
+				if reply.OK || last["ok"] != false || len(keys) != 0 || strings.Contains(string(body), "phone") {
+					t.Errorf("ASSERTION: no answer paired the phone: %+v %v\n%s\n%s", reply, last, keys, body)
+				}
+				return
+			}
+			if !reply.OK || reply.Waits || last["waits"] != false || fmt.Sprint(last["allow"]) != tc.allow {
+				t.Fatalf("ASSERTION: the phone got %v and waits %v, want %s:\n%s", last["allow"], last["waits"], tc.allow, asked)
+			}
+			_, last, asked = pair("y\n")
+			if fmt.Sprint(last["allow"]) != tc.allow || strings.Contains(asked, "What may") {
+				t.Errorf("ASSERTION: the phone that pairs again got %v, want %s with the short question:\n%s", last["allow"], tc.allow, asked)
+			}
+		})
+	}
+}
+
 // TestPairAgainKeepsTheLimits: the person gave the phone one folder and holds
 // its mail. The phone pairs again under its name. The limits stay in
 // config.toml and in force, and nothing waits, by a yes in a terminal and by a
@@ -290,6 +351,19 @@ func appendFile(t *testing.T, path, text string) {
 	}
 }
 
+func typedInTerminal(t *testing.T, text string) io.Reader {
+	t.Helper()
+	screen, tty, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tty.Close(); _ = screen.Close() })
+	if _, err := io.WriteString(screen, text); err != nil {
+		t.Fatal(err)
+	}
+	return tty
+}
+
 func pairAnswered(t *testing.T, base, hostPub, phoneLine, allow, way string) (pairReplyT, map[string]any, string) {
 	t.Helper()
 	args := []string{"--authorized-keys", filepath.Join(base, "authorized_keys"), "--listen", "127.0.0.1:0", "--host-key", hostPub,
@@ -300,15 +374,7 @@ func pairAnswered(t *testing.T, base, hostPub, phoneLine, allow, way string) (pa
 	var stdin io.Reader = strings.NewReader("y\n")
 	switch way {
 	case "terminal":
-		screen, tty, err := pty.Open()
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = tty.Close(); _ = screen.Close() })
-		if _, err := io.WriteString(screen, "y\n"); err != nil {
-			t.Fatal(err)
-		}
-		stdin = tty
+		stdin = typedInTerminal(t, "y\n")
 	case "flag":
 		args = append(args, "--yes")
 	}

@@ -18,8 +18,10 @@ tuios pair --name phone --json
 The person runs it. Do not run it for them, and do not accept a key for them:
 
 - The person must compare the check code and the key fingerprint on the
-  phone with the ones in the question, and type `y`. `--yes` skips that
-  question. It is for tests only. Never pass it.
+  phone with the ones in the question. Then the person types `1` (everything
+  they can do), `2` (see and answer agents) or `3` (only look). With
+  `--allow`, the question asks for `y`. `--yes` skips the question. It is for
+  tests only. Never pass it.
 - A pairing request from this machine, or from a machine in `[hosts]`, stops
   the pairing. A program that read the code from a pane is not the phone.
   `--accept-local` lets this machine through, for an emulator or a userspace
@@ -30,10 +32,9 @@ The person runs it. Do not run it for them, and do not accept a key for them:
 What it changes, in this order:
 
 1. A new `[hosts.DEVICE]` table in `config.toml`. Its `allow` list is
-   `--allow`, or `list` and `mail` when `--allow` is not given. With `list`
-   the phone reads listings, pane captures, the Inbox and events. With
-   `mail` it sends and reads agent mail. It cannot start programs or type
-   into panes unless the person adds `open` or `write`.
+   `--allow`, or the answer of the person when `--allow` is not given:
+   `list`, `mail`, `open`, `write`, `respond`, `files` and `transcripts` for
+   `1`, `list`, `mail`, `respond` and `transcripts` for `2`, `list` for `3`.
 2. One line in `~/.ssh/authorized_keys`, which ends in `tuios-pair:DEVICE`.
    Its forced command runs `tuios stdio-proxy --as DEVICE`.
 

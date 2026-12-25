@@ -1397,7 +1397,7 @@ tuios pair --name phone
 1. Scan the QR code with the tuios app on the phone.
 2. Compare the check code and the key fingerprint on the screen with the ones
    on the phone.
-3. Type `y` to accept the key.
+3. Type `1`, `2` or `3` to choose what the phone may do.
 
 The phone must reach this machine, for example on the same Wi-Fi network or
 on your tailnet. The code works one time, for 5 minutes. Anyone who sees the
@@ -1406,15 +1406,17 @@ screen.
 
 The key can only open a tuios link under the name `phone`. tuios writes a new
 `[hosts.phone]` table first, and then adds the key. The table sets what the
-phone may do. By default it allows `list` and `mail`:
+phone may do. It holds the answer that you chose:
 
-- `list` lets the phone read: listings, pane captures, screenshots, agent
-  state, the Inbox and the event stream.
-- `mail` lets the phone send and read agent mail.
+1. Everything you can do. The phone types in terminals, starts programs, and
+   reads and saves files. What it starts runs with your rights.
+2. See and answer agents. The phone sees terminals and conversations, sends
+   mail, answers questions and approves commands.
+3. Only look. The phone sees terminals and agents. It sends nothing.
 
-The phone cannot start programs, type into panes or answer prompts. To allow
-more, give `--allow`, for example `--allow list,mail,open,write`. The running
-daemon applies the list when you accept the key in a terminal outside tuios.
+To give another list, use `--allow`, for example `--allow list,mail,open,write`.
+To change the list later, edit `allow` in `[hosts.phone]` in `config.toml`. Then
+run `tuios config apply` in a terminal outside tuios. The running daemon applies the list when you accept the key in a terminal outside tuios.
 When you pair the phone again, the other keys of its table stay as they are.
 In a tuios pane, run `tuios config apply` outside tuios after you pair. See
 [`tuios pair`](CLI_REFERENCE.md#tuios-pair) for each flag and the protocol.

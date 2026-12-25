@@ -6584,10 +6584,20 @@ tuios pair [--name DEVICE] [--machine NAME] [--allow list,mail,open,write,respon
 2. Scan the code with the tuios app on the phone.
 3. Compare the check code and the key fingerprint on the screen with the ones
    on the phone.
-4. Type `y` to accept the key.
+4. Type `1`, `2` or `3` to choose what the phone may do. Press `Enter` to refuse
+   it.
 
-The question shows the device name, the check code, the key, the address the
-request came from and the allow list:
+The question shows the device name, the check code, the key and the address the
+request came from. Then it asks what the device may do:
+
+| Answer | `allow` of the device |
+|--------|-----------------------|
+| 1. Everything you can do | `list`, `mail`, `open`, `write`, `respond`, `files`, `transcripts` |
+| 2. See and answer agents | `list`, `mail`, `respond`, `transcripts` |
+| 3. Only look | `list` |
+
+With `--allow`, without a terminal, and for a device that has an `allow` list here
+already, tuios shows the list and asks for `y`:
 
 ```
 A device asks to pair.
@@ -6602,7 +6612,8 @@ Compare the check code and the key with the phone. Add this key? [y/N]
 tuios then changes two files, in this order:
 
 1. It adds a new `[hosts.DEVICE]` table to `config.toml`, with `allow` set to
-   `--allow`. Without `--allow`, the list is `list` and `mail`. tuios reads
+   your answer or to `--allow`. With `--yes`, or without a terminal, the list is
+   `list` and `mail`. tuios reads
    the file back. When the table is not there as the policy of the device,
    tuios stops and does not add the key.
 2. It adds one line to `~/.ssh/authorized_keys`:
@@ -6650,7 +6661,7 @@ pairing takes the place of what is left.
 |------|--------------|
 | `--name DEVICE` | The device name. It replaces the name the phone sends. Use letters, digits, dot, dash and underscore |
 | `--machine NAME` | The machine name in the code. The phone shows it. The default is the tailnet name of this machine. Without a tailnet, it is the host name, up to the first dot |
-| `--allow LIST` | The `allow` list of the new `[hosts.DEVICE]` table. The default is `list,mail`. `files` lets the device read and write files here; a write from it lands only under the device's `files_roots` (the receive folder `~/Downloads/tuios` unless you add more in `config.toml`) and never in keys, credentials or shell start files |
+| `--allow LIST` | The `allow` list of the new `[hosts.DEVICE]` table. Without it, tuios asks you. With `--yes`, or without a terminal, the default is `list,mail`. `files` lets the device read and write files here; a write from it lands only under the device's `files_roots` (the receive folder `~/Downloads/tuios` unless you add more in `config.toml`) and never in keys, credentials or shell start files |
 | `--timeout D` | The time the code works. The default is 5 minutes. The maximum is 1 hour |
 | `--listen HOST:PORT` | Listen on this address. Port 0 picks a free port. Without it, tuios listens on each address in the code |
 | `--listen-all` | Let the listener use every interface, as `0.0.0.0` or `[::]` do, or a public address. tuios prints a warning for every interface |
