@@ -95,6 +95,52 @@ func TestReadsAtOnceKeepTheLockAndTheLayout(t *testing.T) {
 	}
 }
 
+// TestAListFindsTheFileClosedAtEachTry: the daemon opens the locked file for
+// itself, and closes it again between the look at the mode and the read of the
+// list, at each try. The list names the session as locked. When the file stays
+// open at a later try, the list reads it. A file that is closed for another
+// reason is not called locked.
+func TestAListFindsTheFileClosedAtEachTry(t *testing.T) {
+	path, mode := lockedCrew(t)
+	t.Cleanup(func() { readSavedFile = os.ReadFile })
+	for _, tc := range []struct {
+		name          string
+		open          os.FileMode
+		closed        int
+		tries, listed int
+		locked        bool
+	}{
+		{"at each try", 0o400, 5, 5, 1, true},
+		{"at four tries", 0o400, 4, 5, 1, false},
+		{"for another reason", 0o600, 5, 5, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.Chmod(path, tc.open); err != nil {
+				t.Fatal(err)
+			}
+			tries := 0
+			readSavedFile = func(name string) ([]byte, error) {
+				if tries++; tries > tc.closed {
+					return os.ReadFile(name)
+				}
+				_ = os.Chmod(name, 0)
+				defer func() { _ = os.Chmod(name, tc.open) }()
+				return os.ReadFile(name)
+			}
+			infos, err := ListResurrectableInfos()
+			if err != nil || len(infos) != tc.listed || tries != tc.tries {
+				t.Fatalf("the list after %d tries: %+v, %v", tries, infos, err)
+			}
+			if tc.listed == 1 && (infos[0].Name != "crew" || infos[0].Locked != tc.locked) {
+				t.Errorf("the list: %+v, want locked %v", infos, tc.locked)
+			}
+			if mode() != tc.open {
+				t.Errorf("the list changed the file: mode %o", mode())
+			}
+		})
+	}
+}
+
 // TestTwoProcessesReadALockedSession: two processes that restore the same
 // locked session at once wait for each other, and both get the layout. When one
 // stays in the read, the other says that the file is locked and changes nothing.

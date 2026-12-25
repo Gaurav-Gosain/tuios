@@ -48,6 +48,7 @@ func lockSavedFile(path string, sync bool) bool {
 var (
 	errSavedLocked = errors.New("tuios locked this file because it could not save a change of access. The next start of tuios restores the session without access")
 	unlockSavedMu  sync.Mutex
+	readSavedFile  = os.ReadFile
 )
 
 const (
@@ -56,6 +57,7 @@ const (
 )
 
 func readSaved(path string, unlock bool) (data []byte, doubt bool, err error) {
+	held := false
 	for range 5 {
 		var info os.FileInfo
 		if info, err = os.Stat(path); err != nil {
@@ -69,7 +71,8 @@ func readSaved(path string, unlock bool) (data []byte, doubt bool, err error) {
 		if perm&0o400 == 0 {
 			return nil, true, errSavedLocked
 		}
-		if data, err = os.ReadFile(path); errors.Is(err, fs.ErrPermission) {
+		if data, err = readSavedFile(path); errors.Is(err, fs.ErrPermission) {
+			held = perm&0o200 == 0
 			continue
 		}
 		doubt = perm&0o200 == 0
@@ -79,6 +82,9 @@ func readSaved(path string, unlock bool) (data []byte, doubt bool, err error) {
 			doubt = true
 		}
 		return data, doubt, err
+	}
+	if held {
+		return nil, true, errSavedLocked
 	}
 	return nil, true, err
 }
