@@ -189,7 +189,7 @@ func (t *tailscale) State() phone.TailnetState {
 	case tailnet.Approval:
 		out.Phase = phone.TailnetApproval
 	case tailnet.On:
-		out.Phase = phone.TailnetOn
+		out.Phase, out.Asked, out.Since = phone.TailnetOn, false, time.Time{}
 	}
 	return out
 }
