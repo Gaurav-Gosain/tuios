@@ -616,12 +616,26 @@ jobs:
           # Each lane runs the test binaries the shard plan job built, each in
           # its package's folder as go test would, and prints go test's
           # summary line after each.
+          # Each test has a limit of its own (e2e/tui/testlimit_test.go). A
+          # test that still hangs after it ends the program with the exit
+          # code 3, so the tests that had not started run in a new one. A
+          # test that started never runs again.
           suite() { # NAMES: run the tests named by the pattern in every package.
-            local bin rel pkg t s status=0
+            local bin rel pkg t s left next log status=0
+            log=$(mktemp)
             while read -r bin rel pkg; do
               t=$SECONDS
-              s=0
-              (cd "$rel" && "$RUNNER_TEMP/suite/$bin" -test.count=1 -test.timeout 12m -test.v -test.run "^($1)$") || s=$?
+              left=$1
+              while :; do
+                s=0
+                (cd "$rel" && "$RUNNER_TEMP/suite/$bin" -test.count=1 -test.timeout 12m -test.v -test.run "^($left)$" < /dev/null) > "$log" 2>&1 || s=$?
+                cat "$log"
+                [ "$s" -eq 3 ] || break
+                status=1
+                next=$(tr '|' '\n' <<< "$left" | grep -vxFf <(sed -nE 's/^=== RUN   (Test[^/]*)$/\1/p' "$log") | paste -sd'|' || true)
+                if [ -z "$next" ] || [ "$next" = "$left" ]; then break; fi
+                left=$next
+              done
               if [ "$s" -eq 0 ]; then
                 printf 'ok  \t%s\t%ds\n' "$pkg" "$((SECONDS - t))"
               else

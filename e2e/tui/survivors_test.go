@@ -26,6 +26,7 @@ func failSurvivors(t *testing.T, base string) {
 	if loaded {
 		return
 	}
+	limitTest(t, roots.all)
 	t.Cleanup(func() {
 		defer survivorRoots.Delete(t)
 		bases := roots.all()
