@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"net"
 	"os"
@@ -23,14 +24,16 @@ const readFirst = time.Second
 const (
 	pairID = "simtest1"
 	paired = "[hosts.phone]\npair = \"" + pairID + "\"\nallow = [\"list\", \"mail\", \"open\", \"write\", \"respond\"]\n"
+	looks  = "[hosts.phone]\npair = \"" + pairID + "\"\nallow = [\"list\"]\n"
 	holds  = "[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 600\n"
 )
 
 type machine struct {
-	t   *testing.T
-	bin string
-	dir string
-	env []string
+	t     *testing.T
+	bin   string
+	dir   string
+	env   []string
+	leash io.Closer
 }
 
 func startMachine(t *testing.T, config string) *machine {
@@ -100,8 +103,13 @@ func (m *machine) listen() string { return m.listenOn("127.0.0.1") }
 
 func (m *machine) listenOn(ip string) string {
 	m.t.Helper()
-	host := exec.Command(m.build("../..", "./devhost"), "-dir", m.dir, "-listen", net.JoinHostPort(ip, "0"), "-tuios", m.bin, "-device", "phone", "-pair", pairID)
+	host := exec.Command(m.build("../..", "./devhost"), "-dir", m.dir, "-listen", net.JoinHostPort(ip, "0"), "-tuios", m.bin, "-device", "phone", "-pair", pairID, "-leash", "-most", "30m")
 	host.Env = m.env
+	leash, err := host.StdinPipe()
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	m.leash = leash
 	out, err := host.StderrPipe()
 	if err != nil {
 		m.t.Fatal(err)

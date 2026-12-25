@@ -12,8 +12,10 @@
 #   TUIOS_PHONE_HOST  the address of this Mac that the phone reaches
 #
 # Xcode makes the profiles, and a free account can have them: the test app asks for
-# no capability. The SSH server of the test listens on TUIOS_PHONE_HOST while the
-# test runs, and takes the key of this app only.
+# no capability. The SSH server of the test listens on TUIOS_PHONE_HOST only and
+# takes the key of this app only. It gives no shell: it leads to the daemon of the
+# test, where the app may only list. Both end with the test, also when the test is
+# killed, and after 30 minutes at the latest.
 set -euo pipefail
 test=${1:-TestPhone}
 for name in DEVELOPER_DIR TUIOS_TEAM TUIOS_PHONE TUIOS_PHONE_HOST; do
