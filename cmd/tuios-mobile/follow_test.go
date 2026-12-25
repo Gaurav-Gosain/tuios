@@ -317,6 +317,7 @@ func TestTheCardHoldsTheQuestion(t *testing.T) {
 	r.looks = "api docs"
 	r.agent("api", dc.AgentWorking, "one")
 	r.agent("docs", dc.AgentWorking, "one")
+	r.looks = "docs"
 	asks("1")
 	r.looks = ""
 	if r.f.cardCalls.holds(key) {
@@ -325,7 +326,7 @@ func TestTheCardHoldsTheQuestion(t *testing.T) {
 	r.f.setAway(true)
 	r.want("the app goes away", "start")
 	if calls() || !r.f.cardCalls.holds(key) {
-		t.Fatalf("a question that the person saw calls: %+v", r.card.Alert)
+		t.Fatalf("a question from the time in the app calls: %+v", r.card.Alert)
 	}
 	<-moved
 	asks("2")

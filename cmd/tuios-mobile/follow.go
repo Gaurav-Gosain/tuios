@@ -205,7 +205,7 @@ func (f *follower) lookLocked(ms []phone.Machine) {
 			continue
 		}
 		for i := range m.State.Items {
-			if it := &m.State.Items[i]; phone.Alerts(it) && f.ui.LooksAt(m.Name, it.Session, it.Window) {
+			if it := &m.State.Items[i]; phone.Alerts(it) {
 				f.told[askItem(m.Name, it)] = true
 			}
 		}
