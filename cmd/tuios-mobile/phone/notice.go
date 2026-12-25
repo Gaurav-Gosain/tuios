@@ -94,11 +94,18 @@ func (a *App) notices() {
 		top, ok := a.top()
 		return ok && top.Kind == routeTalk
 	}
+	head := func() float32 {
+		h := 72 * min(max(a.scale(), 1), 1.6)
+		if a.isWide() {
+			h += 2 * pageGap
+		}
+		return h
+	}
 	ui.Show(func() bool { return a.note.Get().text != "" }, func() {
 		ui.Overlay(func() {
 			row(rises(), s.Position(s.Absolute), s.Left(func() s.Length { return s.Px(safe.Get().Left + a.pageLeft()) }), s.Right(0), s.Justify(s.Center), s.PaddingX(margin), s.Top(func() s.Length {
 				if talks() {
-					return s.Px(safe.Get().Top + 72)
+					return s.Px(safe.Get().Top + head())
 				}
 				return s.Auto
 			}), s.Bottom(func() s.Length {

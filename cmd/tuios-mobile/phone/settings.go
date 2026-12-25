@@ -217,8 +217,11 @@ func chordWords(chord string) string {
 	return strings.Join(parts, " + ")
 }
 
-// choose is a setting with a few choices beside each other.
+// choose is a setting with a few choices beside each other, or under each other
+// when the text is large and the screen narrow.
 func choose(label, note string, v *ui.Signal[int], options ...string) {
+	size, scale := ui.Current().Size(), textScale()
+	under := func() bool { return len(options) > 2 && scale() >= largeText && size.Get().Width < 600 }
 	column(s.Padding(14, 18, 18, 18), s.Gap(12)).Children(func() {
 		column(s.Gap(2)).Children(func() {
 			txt(label, font.Name, tone.Text)
@@ -227,10 +230,20 @@ func choose(label, note string, v *ui.Signal[int], options ...string) {
 			}
 		})
 		parts := ui.SegmentedBase(v)
-		parts.Group.Label(label).Style(s.Align(s.Stretch), s.MinHeight(48), s.Radius(24), s.Background(tone.Fill)).Children(func() {
+		parts.Group.Label(label).Style(s.Align(s.Stretch), s.MinHeight(48), s.Radius(24), s.Background(tone.Fill), s.Direction(func() s.Axis {
+			if under() {
+				return s.Vertical
+			}
+			return s.Horizontal
+		})).Children(func() {
 			for i, o := range options {
 				on := func() bool { return v.Get() == i }
-				parts.Segment().Label(o).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(48), s.Padding(4), s.Align(s.Stretch), s.Justify(s.Center), s.Pressed(s.Opacity(0.7))).Children(func() {
+				parts.Segment().Label(o).Style(s.Dynamic(func() s.Attr {
+					if under() {
+						return s.Of(s.NoShrink(true))
+					}
+					return s.Of(s.Grow(1), s.Basis(0))
+				}), s.MinWidth(0), s.MinHeight(48), s.Padding(4), s.Align(s.Stretch), s.Justify(s.Center), s.Pressed(s.Opacity(0.7))).Children(func() {
 					row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.Center), s.Radius(20), s.Padding(8, 6), s.Background(func() s.Color {
 						if on() {
 							return tone.Sel

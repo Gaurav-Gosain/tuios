@@ -3,6 +3,7 @@ package phone
 import (
 	"slices"
 	"strconv"
+	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -203,6 +204,9 @@ func (a *App) homeNeedsYou() {
 		b := a.inbox.Get()
 		if a.scale() >= hugeText && len(questions(b)) > 0 {
 			return ""
+		}
+		if a.scale() >= largeText {
+			return strings.NewReplacer(", ", ", ", " ", "\u00a0").Replace(homeLine(b))
 		}
 		return homeLine(b)
 	}, nil, func() {
