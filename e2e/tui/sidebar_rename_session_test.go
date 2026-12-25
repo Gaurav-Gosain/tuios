@@ -62,13 +62,13 @@ func TestRailRightClickRenamesTheSessionUnderThePointer(t *testing.T) {
 	if err := term.WaitForText("payments", uiTimeout); err != nil {
 		t.Fatalf("the editor did not take the typed name: %v\n%s", err, term.Snapshot())
 	}
-	if err := term.SendKeys(tuitest.Enter); err != nil {
+	if err := term.SendKeys("\x1b[13;1;13u"); err != nil {
 		t.Fatalf("commit the rename: %v", err)
 	}
 
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
-		return strings.Contains(text, "payments") && strings.Contains(text, "alpha")
+		return !strings.Contains(text, "Rename session bravo") && strings.Contains(text, "payments") && strings.Contains(text, "alpha")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the rail did not show the renamed session beside the attached one: %v\n%s", err, term.Snapshot())
 	}

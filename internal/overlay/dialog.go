@@ -225,7 +225,6 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 	top += frame.Render(tr)
 
 	fitted := fitHints(d.Hints, w-3, dialogSep)
-	hints := fitted.Hints
 	var strip string
 	var stripW int
 	if len(d.Hints) > 0 {
@@ -249,19 +248,6 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 	}
 	lines = append(lines, bottom)
 
-	var hintRects []Rect
-	if stripW > 0 {
-		hintRects = make([]Rect, len(d.Hints))
-		x, y := w-stripW-1, len(lines)-1
-		for i, h := range hints {
-			if i > 0 {
-				x += dialogSep
-			}
-			hintRects[fitted.Index[i]] = Rect{X0: x, Y0: y, X1: x + hintWidth(h), Y1: y + 1}
-			x += hintWidth(h)
-		}
-	}
-
 	return strings.Join(lines, "\n"), Geometry{
 		Width:      w + 2,
 		Height:     len(lines),
@@ -269,8 +255,22 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 		BodyX:      1,
 		BodyY:      1 + above,
 		TitleBar:   Rect{X0: 0, Y0: 0, X1: w + 2, Y1: 1},
-		Hints:      hintRects,
+		Hints:      d.hintHits(fitted, w-stripW-1, len(lines)-1),
 	}
+}
+
+func (d Dialog) hintHits(fitted fittedHints, x, y int) []HintHit {
+	if len(fitted.Hints) == 0 {
+		return nil
+	}
+	hits := make([]HintHit, len(d.Hints))
+	for i, h := range fitted.Hints {
+		idx := fitted.Index[i]
+		w := hintWidth(h)
+		hits[idx] = HintHit{Key: d.Hints[idx].Key, Rect: Rect{X0: x, Y0: y, X1: x + w, Y1: y + 1}, Chip: chipKeys()}
+		x += w + dialogSep
+	}
+	return hits
 }
 
 func dialogTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
@@ -337,18 +337,6 @@ func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
 	bottom := Style(band).Render(strings.Repeat(" ", max(w-stripW, 0))) + strip
 	lines = append(lines, chromekit.Fill(bottom, totalW, band))
 
-	var hintRects []Rect
-	if stripW > 0 {
-		hintRects = make([]Rect, len(d.Hints))
-		x, y := w-stripW, len(lines)-1
-		for i, h := range fitted.Hints {
-			if i > 0 {
-				x += dialogSep
-			}
-			hintRects[fitted.Index[i]] = Rect{X0: x, Y0: y, X1: x + hintWidth(h), Y1: y + 1}
-			x += hintWidth(h)
-		}
-	}
 	return strings.Join(lines, "\n"), Geometry{
 		Width:      totalW,
 		Height:     len(lines),
@@ -356,7 +344,7 @@ func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
 		BodyX:      1,
 		BodyY:      air + 1 + above,
 		TitleBar:   Rect{X0: 0, Y0: air, X1: totalW, Y1: air + 1},
-		Hints:      hintRects,
+		Hints:      d.hintHits(fitted, w-stripW, len(lines)-1),
 	}
 }
 

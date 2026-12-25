@@ -29,7 +29,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/pastebuf"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/tape"
@@ -344,8 +343,6 @@ type OS struct {
 	renameMachine, renameSeed string
 	renameSession             string
 	renameSessionLabel        string
-	renameHit                 overlay.Rect
-	renameClearHit            overlay.Rect
 	PrefixActive              bool // True when prefix key was pressed (tmux-style)
 	// SubMenu is the leader sub-menu open now (leader, then w, m, t, D, T, L
 	// or the tuios menu key), SubMenuNone when none is.

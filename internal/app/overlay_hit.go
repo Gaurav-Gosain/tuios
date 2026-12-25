@@ -24,6 +24,7 @@ type overlayPanelHit struct {
 	Z       int
 	Geo     overlay.Geometry
 	Rows    []overlayRowHit
+	dialog  dialogID
 }
 
 var overlayKindOrder = []string{"help", "palette", "launcher", "goto", "navigator", "agentmail", "inbox", overlayKindFiles, overlayKindBuffers, overlayKindTransfers, "layout", "hostpicker", overlayKindPorts, overlayKindSlowCmds, overlayKindLocate, "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker", "effectpicker", "dockeditor", "sectioneditor", "accent", "screenshot", "quit", "sessionclose", overlayKindRestart, overlayKindUpgradeOffer, "filedialog", overlayKindCopyDialog, "worktreeprompt", overlayKindPluginApproval, overlayKindEnvApproval, overlayKindIntegrationAsk, overlayKindSimpleAsk, overlayKindJumpAsk, overlayKindLogs, overlayKindMessage, overlayKindReleaseNotes, overlayKindHelpAnswer, overlayKindMachineSheet, overlayKindTaskCapture, overlayKindAccess, overlayKindUpgradeConfirm, overlayKindWorktreeUnlock, overlayKindAskpass}
@@ -305,6 +306,7 @@ func (m *OS) clearOverlayHits() {
 
 func (m *OS) addOverlayPanel(h overlayPanelHit) {
 	i := len(m.OverlayHits)
+	h.dialog = m.dialogOnPanel(h.Kind)
 	m.OverlayHits = append(m.OverlayHits, h)
 	s := m.hits.open(hitOverlay)
 	at := func(r overlay.Rect) overlay.Rect {

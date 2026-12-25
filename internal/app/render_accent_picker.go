@@ -157,7 +157,7 @@ func (m *OS) renderAccentPicker() (string, overlay.Geometry, []overlayRowHit) {
 
 	for i, r := range geo.Hints {
 		if !r.Empty() {
-			m.accentHits = append(m.accentHits, accentHit{Rect: r, Kind: accentHitHint, Col: i})
+			m.accentHits = append(m.accentHits, accentHit{Rect: r.Rect, Kind: accentHitHint, Col: i})
 		}
 	}
 

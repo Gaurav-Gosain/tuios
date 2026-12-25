@@ -7,7 +7,6 @@ import (
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
@@ -328,23 +327,14 @@ func (m *OS) EndRename() {
 	m.renameMachine, m.renameSeed = "", ""
 	m.renameSession, m.renameSessionLabel = "", ""
 	m.rename.Set("")
-	m.renameHit = overlay.Rect{}
-	m.renameClearHit = overlay.Rect{}
 }
 
-// RenameMouseClick routes a click while the rename dialog is up: the clear
-// hint empties the field, the rest of the dialog is a no-op, and outside
-// cancels. The dialog is modal to the mouse either way, so a stray click can
-// never leave an editor open over a pane the user has moved on to. The mouse
-// is never required: the same keys that opened it commit or cancel it.
+// RenameMouseClick keeps the editor modal and cancels it on an outside click.
 func (m *OS) RenameMouseClick(x, y int) bool {
 	if !m.Renaming() {
 		return false
 	}
-	switch {
-	case m.renameClearHit.Contains(x, y):
-		m.RenameClear()
-	case !m.renameHit.Contains(x, y):
+	if h, ok := m.overlayHitAt(x, y); !ok || h.Kind != dialogKindRename {
 		m.EndRename()
 	}
 	return true

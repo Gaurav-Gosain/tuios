@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
@@ -38,6 +39,7 @@ type pathPicker struct {
 	nameWidth int
 
 	boundsX, boundsY, boundsW, boundsH int
+	hints                              []overlay.HintHit
 	rowTop                             int
 	rowIdx                             []int
 	visible                            bool

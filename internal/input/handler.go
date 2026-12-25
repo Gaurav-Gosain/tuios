@@ -49,8 +49,13 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		return o, nil
 	case tea.MouseClickMsg:
 		defer o.DialogClickDone()
-		if !o.CaptureActive() && !o.DialogTakesClick(msg.X, msg.Y) {
-			return o, nil
+		if !o.CaptureActive() {
+			if key := o.DialogHintKeyAt(msg.X, msg.Y); key != "" && msg.Button == tea.MouseLeft {
+				return clickDialogHint(key, msg, o)
+			}
+			if !o.DialogTakesClick(msg.X, msg.Y) {
+				return o, nil
+			}
 		}
 		if _, inside := o.SidebarSessionAt(msg.X, msg.Y); !inside {
 			o.BlurSidebarSession()

@@ -197,7 +197,11 @@ func (p Panel) Draw(f *ui.Frame, pal chromekit.Palette, body func(f *ui.Frame, r
 			f.Text(w-2-nw, foot.Y, p.Note, fs, nw)
 			room -= nw + 2
 		}
-		kit.Hints(f, kcell.Rect{X: 2, Y: foot.Y, W: max(room, 0), H: 1}, hintRow(p.Hints, room, 3, kit.HintLookOf(f)), 3)
+		look := kit.HintLookOf(f)
+		geo.Hints = make([]overlay.HintHit, len(p.Hints))
+		kit.HintsWithHits(f, kcell.Rect{X: 2, Y: foot.Y, W: max(room, 0), H: 1}, hintRow(p.Hints, room, 3, look), 3, look, func(i int, r kcell.Rect) {
+			geo.Hints[i] = overlay.HintHit{Key: p.Hints[i].Key, Chip: look == kit.ChipKeys, Rect: overlay.Rect{X0: r.X, Y0: r.Y, X1: r.X + r.W, Y1: r.Y + r.H}}
+		})
 		f.Restore(inner)
 	}
 	drawSpine(f, pal, h)

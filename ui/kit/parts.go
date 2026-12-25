@@ -171,6 +171,12 @@ func Hints(f *ui.Frame, r cell.Rect, hints []Hint, gap int) int {
 
 // HintsAs is Hints with the keys drawn in look.
 func HintsAs(f *ui.Frame, r cell.Rect, hints []Hint, gap int, look HintLook) int {
+	return HintsWithHits(f, r, hints, gap, look, nil)
+}
+
+// HintsWithHits draws the same row as HintsAs and reports each visible
+// hint's original index and bounds to hit.
+func HintsWithHits(f *ui.Frame, r cell.Rect, hints []Hint, gap int, look HintLook, hit func(int, cell.Rect)) int {
 	const maxHints = 32
 	var keep [maxHints]bool
 	n := min(len(hints), maxHints)
@@ -203,7 +209,11 @@ func HintsAs(f *ui.Frame, r cell.Rect, hints []Hint, gap int, look HintLook) int
 		if drawn > 0 {
 			x += gap
 		}
-		x += DrawHintAs(f, x, r.Y, hints[i], look)
+		w := DrawHintAs(f, x, r.Y, hints[i], look)
+		if hit != nil {
+			hit(i, cell.Rect{X: x, Y: r.Y, W: w, H: 1})
+		}
+		x += w
 		drawn++
 	}
 	return drawn

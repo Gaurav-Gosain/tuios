@@ -35,6 +35,10 @@ func vtKeyFromBubbletea(msg tea.KeyPressMsg) vt.KeyPressEvent {
 }
 
 func paneMsg(msg tea.KeyPressMsg, o *app.OS) tea.KeyPressMsg {
+	switch msg.Code {
+	case tea.KeyEnter, tea.KeyTab, tea.KeyBackspace, tea.KeyEscape:
+		msg.Text = o.HostKeyText(msg)
+	}
 	if msg.BaseCode == 0 {
 		msg.BaseCode = o.HostBaseCode(msg)
 	}

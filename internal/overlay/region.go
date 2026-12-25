@@ -37,5 +37,12 @@ type Geometry struct {
 	// and a dropped hint's entry is the empty Rect, so a host reads entry i as
 	// hint i whatever was dropped. Empty for surfaces whose hints are not worth
 	// pressing.
-	Hints []Rect
+	Hints []HintHit
+}
+
+// HintHit keeps the original key even when the footer shortens its name.
+type HintHit struct {
+	Rect
+	Key  string
+	Chip bool
 }

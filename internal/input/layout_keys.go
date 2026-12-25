@@ -50,6 +50,10 @@ func withoutChordText(msg tea.KeyPressMsg) tea.KeyPressMsg {
 }
 
 func readKey(msg tea.KeyPressMsg) tea.KeyPressMsg {
+	switch msg.Code {
+	case tea.KeyEnter, tea.KeyTab, tea.KeyBackspace, tea.KeyEscape:
+		msg.Text = ""
+	}
 	if msg.BaseCode == 0 || msg.BaseCode == msg.Code || usesBaseLayout(msg) {
 		return msg
 	}

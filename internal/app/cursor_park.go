@@ -133,7 +133,7 @@ func (m *OS) viewCursor() (cur *tea.Cursor, visible bool) {
 	if c := m.menuCaret; m.ContextMenu != nil && c != nil && (m.cursorPark != nil || m.Settings.ScreenReader) {
 		return tea.NewCursor(c.X, c.Y), m.Settings.ScreenReader
 	}
-	if m.Renaming() && len(m.OverlayHits) == 0 && (m.cursorPark != nil || m.Settings.ScreenReader) {
+	if m.Renaming() && m.overlayOnTop(dialogKindRename) && (m.cursorPark != nil || m.Settings.ScreenReader) {
 		return tea.NewCursor(m.renameCaret.X, m.renameCaret.Y), m.Settings.ScreenReader
 	}
 	cur, hidden := m.paneCursor()

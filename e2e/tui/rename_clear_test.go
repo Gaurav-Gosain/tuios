@@ -88,7 +88,8 @@ func TestRenameDialogClears(t *testing.T) {
 	waitRenameField(t, term, "a click on the clear hint left the dialog open with an empty field", "")
 	saveArtifact(t, term, art, "rename-after-clear-click")
 	sendKeys(t, term, "third")
-	sendKeys(t, term, tuitest.Enter)
+	row, col = renameHint(t, term, "save")
+	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
 	waitWindowName(t, base, term, "third")
 
 	sendKeys(t, term, tuitest.Ctrl('b'), "?")

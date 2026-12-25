@@ -104,6 +104,7 @@ func (m *OS) placePathPicker(layers []*lipgloss.Layer) []*lipgloss.Layer {
 	x, y, _ := overlay.Place(overlay.PointRect(ax-3, ay), geo.Width, geo.Height, overlayRect(room), overlay.Placement{Side: overlay.SideAbove})
 
 	p.visible = true
+	p.hints = geo.Hints
 	p.boundsX, p.boundsY, p.boundsW, p.boundsH = x, y, geo.Width, geo.Height
 	p.rowTop = y + 1
 	return append(layers, lipgloss.NewLayer(content).

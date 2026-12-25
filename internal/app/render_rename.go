@@ -12,8 +12,6 @@ const renameDialogWidth = 35
 
 const noteDialogWidth = 60
 
-const renameHintClear = 1
-
 func renameHints() []overlay.Hint {
 	return []overlay.Hint{
 		{Key: overlay.EnterKey(), Label: "save"},

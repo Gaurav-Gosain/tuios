@@ -643,9 +643,14 @@ func TestPathPickerTypesAPath(t *testing.T) {
 			savePNG(t, term.Screen(), shot.XTermPalette(), artifactDir(t), "path-picker")
 			saveArtifact(t, term, artifactDir(t), "path-picker")
 
-			sendKeys(t, term, tuitest.Enter)
+			if daemon {
+				col, row := screenCell(t, term, "type")
+				mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
+			} else {
+				sendKeys(t, term, "\x1b[13;1;13u")
+			}
 			if err := term.WaitForText("cat 'zulu/release notes.md'", uiTimeout); err != nil {
-				t.Fatalf("Enter did not type the quoted path at the prompt: %v\n%s", err, term.Snapshot())
+				t.Fatalf("The picker did not type the quoted path at the prompt: %v\n%s", err, term.Snapshot())
 			}
 			sendKeys(t, term, tuitest.Enter)
 			if err := term.WaitForText("PICKED-FILE-OK", uiTimeout); err != nil {

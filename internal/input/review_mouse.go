@@ -13,7 +13,7 @@ func handleReviewMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd)
 		return o, nil
 	}
 	if key := o.ReviewHintKeyAt(msg.X, msg.Y); key != "" {
-		if press, ok := reviewKeyPress(key); ok {
+		if press, ok := hintKeyPress(key); ok {
 			return handleReviewInput(press, o)
 		}
 		return o, nil
@@ -22,14 +22,14 @@ func handleReviewMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd)
 	return o, nil
 }
 
-var reviewKeyNames = map[string]rune{
+var hintKeyNames = map[string]rune{
 	"enter": tea.KeyEnter, "esc": tea.KeyEscape, "tab": tea.KeyTab,
 	"space": tea.KeySpace, "backspace": tea.KeyBackspace,
 	"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
 	"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "home": tea.KeyHome, "end": tea.KeyEnd,
 }
 
-func reviewKeyPress(key string) (tea.KeyPressMsg, bool) {
+func hintKeyPress(key string) (tea.KeyPressMsg, bool) {
 	var mod tea.KeyMod
 	for {
 		switch {
@@ -48,7 +48,7 @@ func reviewKeyPress(key string) (tea.KeyPressMsg, bool) {
 		}
 		break
 	}
-	if code, ok := reviewKeyNames[key]; ok {
+	if code, ok := hintKeyNames[key]; ok {
 		press := tea.KeyPressMsg{Code: code, Mod: mod}
 		if code == tea.KeySpace && mod == 0 {
 			press.Text = " "

@@ -60,11 +60,13 @@ type dialogKeys struct {
 	sentAt    time.Time
 	last      string
 	lastAt    time.Time
+	clicked   bool
 	used      string
 	usedUntil time.Time
 	ticking   bool
 	own       bool
 	opener    string
+	byClick   bool
 	presses   int
 	openedAt  int
 	asked     int
@@ -150,6 +152,18 @@ func (m *OS) dialogs(yield func(dialogID) bool) {
 	}
 }
 
+func (m *OS) dialogOnPanel(kind string) dialogID {
+	if kind == "palette" {
+		kind = dialogKindPrompt
+	}
+	for id := range m.dialogs {
+		if id.kind == kind {
+			return id
+		}
+	}
+	return dialogID{}
+}
+
 func (m *OS) accessDialogID() dialogID {
 	if m.access.item.ID == "" {
 		return dialogID{kind: overlayKindAccess}
@@ -228,7 +242,7 @@ func (m *OS) noteDialog() {
 	if loaded || personOpens(id) && asked == d.presses && asked > 0 {
 		d.own = true
 		if !loaded {
-			d.opener, d.openedAt = d.last, d.presses
+			d.opener, d.byClick, d.openedAt = d.last, d.clicked, d.presses
 		}
 	}
 }
@@ -241,7 +255,7 @@ func (m *OS) noteOwnDialog() {
 	if before == d.now || !personOpens(d.now) || !d.fresh && !nextPage {
 		return
 	}
-	d.own, d.opener, d.openedAt = true, d.last, d.presses
+	d.own, d.opener, d.byClick, d.openedAt = true, d.last, d.clicked, d.presses
 }
 
 func personOpens(id dialogID) bool {
@@ -315,13 +329,17 @@ func (m *OS) DialogHolds() bool {
 // answer is on its way.
 func (m *OS) DialogTakesKey(key string, held bool) bool {
 	m.noteDialog()
+	return m.dialogTakesPress(key, held, false)
+}
+
+func (m *OS) dialogTakesPress(key string, held, opened bool) bool {
 	d := &m.dialogKeys
 	at := dialogClock()
 	script := m.ProcessingRemoteKeys || m.pressingTapeKeys
 	repeat := false
 	if !script {
 		repeat = held || key == d.last && at.Sub(d.lastAt) < dialogRepeat
-		d.last, d.lastAt = key, at
+		d.last, d.lastAt, d.clicked = key, at, false
 		d.presses++
 		d.pressing = true
 	}
@@ -340,8 +358,8 @@ func (m *OS) DialogTakesKey(key string, held bool) bool {
 		return true
 	case m.dialogWaits():
 		return m.waitingDialogTakes(key, held, repeat, at)
-	case d.own && !d.ready && key == d.opener && at.Sub(d.quietFrom) < dialogQuiet:
-		return m.waitingDialogTakes(key, held, repeat, at)
+	case d.own && !d.ready && (opened || key == d.opener) && at.Sub(d.quietFrom) < dialogQuiet:
+		return m.waitingDialogTakes(key, held || opened, repeat, at)
 	}
 	d.ready = true
 	return !repeat || m.dialogKeyMayRepeat(key)
@@ -416,18 +434,22 @@ func (m *OS) DialogKeyDone(key string) {
 
 // DialogTakesClick reports whether a click at (x, y) may go on to the dialog on
 // top, or to what is behind it. A dialog that DialogTakesKey keeps the keys from
-// takes no click, and nothing behind it does. When no reply comes for a long
-// time, a click outside a dialog closes it.
+// takes no click, and nothing behind it does. A click on a panel that was drawn
+// for another question than the one open now does nothing. When no reply comes
+// for a long time, a click outside a dialog closes it.
 func (m *OS) DialogTakesClick(x, y int) bool {
 	m.noteDialog()
 	d := &m.dialogKeys
 	hit, over := m.overlayHitAt(x, y)
-	twice := d.last == dialogClick && y == d.clickY && max(x-d.clickX, d.clickX-x) <= 1
-	d.last, d.clickX, d.clickY = dialogClick, x, y
+	opened := d.openedByClickAt(x, y)
+	d.last, d.clicked, d.clickX, d.clickY = dialogClick, true, x, y
 	d.presses++
 	d.pressing = true
 	if d.now.kind == "" {
 		d.used = ""
+	}
+	if over && hit.dialog.question() != m.dialogOnPanel(hit.Kind).question() {
+		return false
 	}
 	if d.now.kind == "" || over && hit.Kind == overlayKindShot {
 		return true
@@ -440,11 +462,84 @@ func (m *OS) DialogTakesClick(x, y int) bool {
 		}
 		return false
 	}
-	if m.dialogWaits() || d.own && !d.ready && twice && d.opener == dialogClick && dialogClock().Sub(d.quietFrom) < dialogQuiet {
+	if m.dialogWaits() || d.own && !d.ready && opened && dialogClock().Sub(d.quietFrom) < dialogQuiet {
 		return false
 	}
 	d.ready, d.used = true, ""
 	return true
+}
+
+func (d *dialogKeys) openedByClickAt(x, y int) bool {
+	return d.byClick && d.clicked && y == d.clickY && max(x-d.clickX, d.clickX-x) <= 1
+}
+
+// DialogHintKeyAt returns the key of the hint at (x, y) of the dialog on top.
+// It is empty when the panel there was drawn for another dialog or question.
+func (m *OS) DialogHintKeyAt(x, y int) string {
+	now := m.dialogNow()
+	h, ok := m.overlayHitAt(x, y)
+	if !ok || now.kind == "" || h.dialog.question() != now.question() {
+		return ""
+	}
+	return hintKeyAt(h.Geo.Hints, x-h.OriginX, y-h.OriginY)
+}
+
+// DialogTakesHint reports whether a click on the hint for key may press key. It
+// holds the click to the rules of DialogTakesKey. The second click of a double
+// click that opened the dialog is held as a key that repeats is.
+func (m *OS) DialogTakesHint(key string, x, y int) bool {
+	m.noteDialog()
+	d := &m.dialogKeys
+	takes := m.dialogTakesPress(key, false, d.openedByClickAt(x, y))
+	d.clicked, d.clickX, d.clickY = true, x, y
+	return takes
+}
+
+// PathPickerHintKeyAt returns the key of the path picker's hint at (x, y).
+func (m *OS) PathPickerHintKeyAt(x, y int) string {
+	p := m.pathPicker
+	if p == nil || !p.visible || m.dialogKeys.now.kind != "" {
+		return ""
+	}
+	return hintKeyAt(p.hints, x-p.boundsX, y-p.boundsY)
+}
+
+func hintKeyAt(hints []overlay.HintHit, x, y int) string {
+	for _, hint := range hints {
+		if !hint.Contains(x, y) {
+			continue
+		}
+		col := x - hint.X0
+		if hint.Chip {
+			col--
+		}
+		switch hint.Key {
+		case overlay.EnterGlyph:
+			return dialogKeyEnter
+		case "⇧tab":
+			return "shift+tab"
+		case "pgdn":
+			return "pgdown"
+		case "pgup pgdn":
+			if col < len("pgup") {
+				return "pgup"
+			}
+			return "pgdown"
+		case "↑↓":
+			if col <= 0 {
+				return "up"
+			}
+			return "down"
+		}
+		if up, down, pair := strings.Cut(hint.Key, "/"); pair {
+			if col < utf8.RuneCountInString(up) {
+				return up
+			}
+			return down
+		}
+		return hint.Key
+	}
+	return ""
 }
 
 // DialogTakesRelease tells the gate that the person released a mouse button.
@@ -459,7 +554,7 @@ func (m *OS) DialogTakesRelease() {
 func (m *OS) DialogPaste(text string) (cmd tea.Cmd, onTop bool) {
 	m.noteDialog()
 	d := &m.dialogKeys
-	d.last = dialogPaste
+	d.last, d.clicked = dialogPaste, false
 	d.presses++
 	paste, onTop := m.DialogField()
 	if !onTop {

@@ -9,6 +9,14 @@ func (m *OS) NoteHostKey(msg tea.KeyPressMsg) {
 	m.hostKey = msg
 }
 
+// HostKeyText returns the text that came with the key before UI matching.
+func (m *OS) HostKeyText(msg tea.KeyPressMsg) string {
+	if m.hostKey.Code == msg.Code && m.hostKey.Mod == msg.Mod {
+		return m.hostKey.Text
+	}
+	return msg.Text
+}
+
 // HostBaseCode returns the base-layout key the host sent with the press
 // NoteHostKey last saw, when msg has its code, and zero otherwise. The code
 // alone identifies the press: the hold trigger may have taken a modifier off

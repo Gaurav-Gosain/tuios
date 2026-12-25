@@ -8,6 +8,18 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
+func clickDialogHint(key string, msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	o.CancelCopyFlash()
+	if o.CancelPointerGesture() {
+		return o, nil
+	}
+	press, ok := hintKeyPress(key)
+	if !ok || !o.DialogTakesHint(press.String(), msg.X, msg.Y) {
+		return o, nil
+	}
+	return routeKeyToOwner(press, o)
+}
+
 func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	mouse := msg.Mouse()
 	X := mouse.X
@@ -26,6 +38,12 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 
 	if msg.Button == tea.MouseLeft {
+		if key := o.PathPickerHintKeyAt(X, Y); key != "" {
+			if press, ok := hintKeyPress(key); ok {
+				return routeKeyToOwner(press, o)
+			}
+			return o, nil
+		}
 		if i := o.WelcomeChoiceAt(X, Y); i >= 0 {
 			return o, o.ChooseWelcome(i)
 		}

@@ -163,3 +163,20 @@ func TestReadKeyLeavesAKeyThatIsItsOwnBase(t *testing.T) {
 		})
 	}
 }
+
+func TestControlKeyTextStaysWithThePane(t *testing.T) {
+	o := &app.OS{}
+	for _, code := range []rune{tea.KeyEnter, tea.KeyTab, tea.KeyEscape, tea.KeyBackspace, tea.KeySpace} {
+		for _, mod := range []tea.KeyMod{0, tea.ModShift, tea.ModCtrl} {
+			host := tea.KeyPressMsg{Code: code, Mod: mod, Text: string(code)}
+			o.NoteHostKey(host)
+			key := readKey(host)
+			if key.String() != host.Keystroke() {
+				t.Errorf("%q: got %q, want %q", code, key.String(), host.Keystroke())
+			}
+			if got := paneMsg(key, o); got != host {
+				t.Errorf("pane got %+v, want %+v", got, host)
+			}
+		}
+	}
+}
