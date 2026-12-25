@@ -3,9 +3,11 @@ package harness
 import (
 	"cmp"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -484,22 +486,164 @@ func (r *ScreenRule) check(block string, states map[string]struct{}, foldCase bo
 	return nil
 }
 
-func compilePatterns(patterns []string) ([]*regexp.Regexp, error) {
+type compiledRegex struct {
+	re   *regexp.Regexp
+	lit  string
+	fold bool
+}
+
+func (c compiledRegex) mayMatch(s string) bool {
+	if c.lit == "" {
+		return true
+	}
+	if c.fold {
+		return containsASCIIFold(s, c.lit)
+	}
+	return strings.Contains(s, c.lit)
+}
+
+func (c compiledRegex) matchString(s string) bool {
+	return c.mayMatch(s) && c.re.MatchString(s)
+}
+
+func compileOnePattern(full string) (compiledRegex, error) {
+	re, err := regexp.Compile(full)
+	if err != nil {
+		return compiledRegex{}, err
+	}
+	var lit string
+	var fold bool
+	if ast, perr := syntax.Parse(full, syntax.Perl); perr == nil {
+		lit, fold = requiredLiteral(ast.Simplify())
+	}
+	return compiledRegex{re: re, lit: lit, fold: fold}, nil
+}
+
+func compilePatterns(patterns []string) ([]compiledRegex, error) {
 	if len(patterns) == 0 {
 		return nil, nil
 	}
-	out := make([]*regexp.Regexp, len(patterns))
+	out := make([]compiledRegex, len(patterns))
 	for i, p := range patterns {
 		if len(p) > maxScreenPattern {
 			return nil, errorf("pattern %d is %d bytes, limit %d", i, len(p), maxScreenPattern)
 		}
-		re, err := regexp.Compile("(?m)" + p)
+		cr, err := compileOnePattern("(?m)" + p)
 		if err != nil {
 			return nil, errorf("pattern %q: %w", p, err)
 		}
-		out[i] = re
+		out[i] = cr
 	}
 	return out, nil
+}
+
+func requiredLiteral(r *syntax.Regexp) (string, bool) {
+	if r == nil {
+		return "", false
+	}
+	switch r.Op {
+	case syntax.OpLiteral:
+		if len(r.Rune) == 0 {
+			return "", false
+		}
+		if r.Flags&syntax.FoldCase == 0 {
+			var best, cur []rune
+			for _, ch := range r.Rune {
+				if ch != unicode.ReplacementChar {
+					cur = append(cur, ch)
+					if len(cur) > len(best) {
+						best = append(best[:0], cur...)
+					}
+				} else {
+					cur = cur[:0]
+				}
+			}
+			return string(best), false
+		}
+		var best, cur []byte
+		for _, ch := range r.Rune {
+			safe := ch < utf8.RuneSelf
+			for f := unicode.SimpleFold(ch); safe && f != ch; f = unicode.SimpleFold(f) {
+				safe = f < utf8.RuneSelf
+			}
+			if safe {
+				if 'A' <= ch && ch <= 'Z' {
+					ch += 'a' - 'A'
+				}
+				cur = append(cur, byte(ch))
+				if len(cur) > len(best) {
+					best = append(best[:0], cur...)
+				}
+			} else {
+				cur = cur[:0]
+			}
+		}
+		return string(best), len(best) > 0
+	case syntax.OpCapture, syntax.OpPlus:
+		if len(r.Sub) == 1 {
+			return requiredLiteral(r.Sub[0])
+		}
+	case syntax.OpRepeat:
+		if r.Min >= 1 && len(r.Sub) == 1 {
+			return requiredLiteral(r.Sub[0])
+		}
+	case syntax.OpConcat:
+		var best string
+		var bestFold bool
+		bestScore := 0
+		for _, sub := range r.Sub {
+			lit, fold := requiredLiteral(sub)
+			if lit == "" {
+				continue
+			}
+			score := len(lit) * 2
+			if !fold {
+				score++
+			}
+			if score > bestScore {
+				best, bestFold, bestScore = lit, fold, score
+			}
+		}
+		return best, bestFold
+	}
+	return "", false
+}
+
+func containsASCIIFold(hay, lower string) bool {
+	n := len(lower)
+	if n == 0 {
+		return true
+	}
+	if len(hay) < n {
+		return false
+	}
+	b0 := lower[0]
+	b0u := b0
+	if 'a' <= b0 && b0 <= 'z' {
+		b0u = b0 - 32
+	}
+	limit := len(hay) - n
+	for i := 0; i <= limit; i++ {
+		c := hay[i]
+		if c != b0 && c != b0u {
+			continue
+		}
+		j := 1
+		for ; j < n; j++ {
+			hc, lc := hay[i+j], lower[j]
+			if hc == lc {
+				continue
+			}
+			if 'a' <= lc && lc <= 'z' && hc == lc-32 {
+				continue
+			}
+			break
+		}
+		if j == n {
+			return true
+		}
+	}
+	return false
 }
 
 var screenStates = map[string]struct{}{

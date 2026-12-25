@@ -22,7 +22,8 @@ type WaitsOn struct {
 	Rows   string `toml:"rows"`
 	What   string `toml:"what"`
 
-	re, rows *regexp.Regexp
+	re   compiledRegex
+	rows *regexp.Regexp
 }
 
 const maxWaitsOn = 8
@@ -38,11 +39,11 @@ func checkWaitsOn(list []WaitsOn) error {
 			return errorf("waits_on %d: %w", i, err)
 		}
 		w.Region = region
-		re, err := regexp.Compile(w.Regex)
+		re, err := compileOnePattern(w.Regex)
 		if err != nil {
 			return errorf("waits_on %d: pattern %q: %w", i, w.Regex, err)
 		}
-		if re.NumSubexp() < 1 || w.What == "" {
+		if re.re.NumSubexp() < 1 || w.What == "" {
 			return errorf("waits_on %d: the pattern needs a group for the count, and what names the thing counted", i)
 		}
 		w.re = re
@@ -62,7 +63,10 @@ func checkWaitsOn(list []WaitsOn) error {
 func (w *WaitsOn) count(lines []string) int {
 	if w.rows == nil {
 		for _, line := range lines {
-			if sub := w.re.FindStringSubmatch(line); len(sub) > 1 {
+			if !w.re.mayMatch(line) {
+				continue
+			}
+			if sub := w.re.re.FindStringSubmatch(line); len(sub) > 1 {
 				if n, err := strconv.Atoi(sub[1]); err == nil && n > 0 {
 					return n
 				}
@@ -70,7 +74,11 @@ func (w *WaitsOn) count(lines []string) int {
 		}
 		return 0
 	}
-	sub := w.re.FindStringSubmatch(strings.Join(lines, "\n"))
+	joined := strings.Join(lines, "\n")
+	if !w.re.mayMatch(joined) {
+		return 0
+	}
+	sub := w.re.re.FindStringSubmatch(joined)
 	if len(sub) < 2 {
 		return 0
 	}
@@ -102,7 +110,7 @@ func (r *Registry) WaitsOn(id string, tail []string) string {
 	var counted []string
 	for i := range m.Screen.WaitsOn {
 		w := &m.Screen.WaitsOn[i]
-		if w.re == nil || slices.Contains(counted, w.What) {
+		if w.re.re == nil || slices.Contains(counted, w.What) {
 			continue
 		}
 		n := w.count(regionLines(tail, w.Region))

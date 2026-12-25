@@ -364,3 +364,32 @@ any    = ["waiting for permission"]
 		t.Error("a substring holding a NUL loaded")
 	}
 }
+
+func TestRegexPrefilterMatchesRegexpExactly(t *testing.T) {
+	cases := []struct {
+		pattern string
+		inputs  []string
+	}{
+		{`(?i)esc to cancel`, []string{"Esc to cancel", "e\u017fc to cancel", "ESC TO CANCEL", "other"}},
+		{`(?i)keep going`, []string{"Keep going", "\u212aeep going", "KEEP GOING", "other"}},
+		{`^\s*[⏸⏵].*esc to interrupt`, []string{"  ⏵⏵ auto mode · esc to interrupt", "  esc to interrupt", "plain"}},
+		{`(?i)^\s*enter to confirm\s*·\s*esc to cancel\s*$`, []string{"  Enter to confirm · Esc to cancel", "  Enter to confirm · e\u017fc to cancel", "no"}},
+		{`^\s*[*·✢✳✶✻✽]\s+\S.*…(?:\s+\(\d+[smh]|\s*$)`, []string{"✻ Thinking… (12s)", "✻ Thinking...", "plain"}},
+		{`^\s*❯`, []string{"  ❯ ", "❯", "none"}},
+		{`(?i)a+b{2,}c`, []string{"AABBC", "abbc", "abc"}},
+		{"^a\ufffdb", []string{"a\xffb", "a\ufffdb", "ab"}},
+	}
+	for _, tc := range cases {
+		cr, err := compileOnePattern("(?m)" + tc.pattern)
+		if err != nil {
+			t.Fatalf("compile %q: %v", tc.pattern, err)
+		}
+		for _, in := range tc.inputs {
+			want := cr.re.MatchString(in)
+			got := cr.matchString(in)
+			if got != want {
+				t.Errorf("pattern %q on %q: prefilter=%v (lit=%q fold=%v), regexp=%v", tc.pattern, in, got, cr.lit, cr.fold, want)
+			}
+		}
+	}
+}

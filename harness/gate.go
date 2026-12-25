@@ -2,7 +2,6 @@ package harness
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 )
 
@@ -34,8 +33,8 @@ type Gate struct {
 	AnyOf    []Gate   `toml:"any_of"`
 	NoneOf   []Gate   `toml:"none_of"`
 
-	regex      []*regexp.Regexp
-	notRegex   []*regexp.Regexp
+	regex      []compiledRegex
+	notRegex   []compiledRegex
 	substrings bool
 }
 
@@ -194,7 +193,7 @@ func (g *Gate) match(hay, folded string, rep *RuleReport, contains func(hay, nee
 		rep.Blocked = append(rep.Blocked, s)
 	}
 	for i, re := range g.regex {
-		if re.MatchString(hay) {
+		if re.matchString(hay) {
 			continue
 		}
 		if fail() {
@@ -203,7 +202,7 @@ func (g *Gate) match(hay, folded string, rep *RuleReport, contains func(hay, nee
 		rep.MissingRegex = append(rep.MissingRegex, g.Regex[i])
 	}
 	for i, re := range g.notRegex {
-		if !re.MatchString(hay) {
+		if !re.matchString(hay) {
 			continue
 		}
 		if fail() {

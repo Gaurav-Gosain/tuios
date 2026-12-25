@@ -52,9 +52,9 @@ type BoxRule struct {
 	// measured on a release, or derived from a description.
 	Source string `toml:"source"`
 
-	empty   []*regexp.Regexp
-	present []*regexp.Regexp
-	blocked []*regexp.Regexp
+	empty   []compiledRegex
+	present []compiledRegex
+	blocked []compiledRegex
 	marker  *regexp.Regexp
 	noise   *regexp.Regexp
 }
@@ -101,7 +101,7 @@ func (b *BoxRule) check(lines int, screenOn bool) error {
 		if err != nil {
 			return err
 		}
-		b.marker = marker[0]
+		b.marker = marker[0].re
 	}
 	if b.Noise != "" {
 		if b.marker == nil {
@@ -111,7 +111,7 @@ func (b *BoxRule) check(lines int, screenOn bool) error {
 		if err != nil {
 			return err
 		}
-		b.noise = noise[0]
+		b.noise = noise[0].re
 	}
 	return nil
 }
@@ -447,10 +447,10 @@ func joinNonBlank(rows []string) string {
 	return strings.Join(kept, "\n")
 }
 
-func matchesAny(patterns []*regexp.Regexp, rows []string) bool {
+func matchesAny(patterns []compiledRegex, rows []string) bool {
 	text := joinNonBlank(rows)
 	for _, re := range patterns {
-		if re.MatchString(text) {
+		if re.matchString(text) {
 			return true
 		}
 	}
