@@ -101,6 +101,7 @@ func start(shared *incoming, first *touches) {
 	log.Printf("public key: %s", b.PublicKey())
 
 	var allowed atomic.Bool
+	allowed.Store(true)
 	checkNotify := func() {
 		st, err := permissionflow.Check(permissionflow.Notifications)
 		allowed.Store(st == permissionflow.Granted || errors.Is(err, errors.ErrUnsupported))
