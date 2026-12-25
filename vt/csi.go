@@ -5,8 +5,183 @@ import (
 	"io"
 	"strings"
 
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/parser"
 )
+
+func (e *Emulator) fastCSI(p []byte) int {
+	var raw [16]ansi.Param
+	n := 0
+	val := parser.MissingParam
+	has := false
+	j := 2
+	for j < len(p) {
+		b := p[j]
+		if b >= '0' && b <= '9' {
+			if val == parser.MissingParam {
+				val = 0
+			}
+			val = val*10 + int(b-'0')
+			if val > 1<<20 {
+				return 0
+			}
+			has = true
+			j++
+			continue
+		}
+		if b == ';' {
+			if n >= len(raw) {
+				return 0
+			}
+			raw[n] = ansi.Param(val)
+			n++
+			val = parser.MissingParam
+			has = true
+			j++
+			continue
+		}
+		if b < 0x40 || b > 0x7e {
+			return 0
+		}
+		if has {
+			if n >= len(raw) {
+				return 0
+			}
+			raw[n] = ansi.Param(val)
+			n++
+		}
+		params := ansi.Params(raw[:n])
+		switch b {
+		case 'm':
+			e.fastSGR(params)
+			return j + 1
+		case 'H', 'f':
+			e.flushGrapheme()
+			e.cursorAddress(params)
+			return j + 1
+		case 'K':
+			v, _, _ := params.Param(0, 0)
+			if v < 0 || v > 2 {
+				return 0
+			}
+			e.flushGrapheme()
+			e.eraseLine(params, false, e.scr.FillArea)
+			return j + 1
+		case 'J':
+			v, _, _ := params.Param(0, 0)
+			if v < 0 || v > 3 {
+				return 0
+			}
+			e.flushGrapheme()
+			e.eraseDisplay(params, false, e.scr.FillArea)
+			return j + 1
+		case 'A':
+			e.flushGrapheme()
+			e.moveCursor(0, -csiCount(params, 0))
+			return j + 1
+		case 'B':
+			e.flushGrapheme()
+			e.moveCursor(0, csiCount(params, 0))
+			return j + 1
+		case 'C':
+			e.flushGrapheme()
+			e.moveCursor(csiCount(params, 0), 0)
+			return j + 1
+		case 'D':
+			e.flushGrapheme()
+			e.moveCursor(-csiCount(params, 0), 0)
+			return j + 1
+		case 'G', '`':
+			e.flushGrapheme()
+			e.setCursorColumn(csiCount(params, 0) - 1)
+			return j + 1
+		case 'd':
+			e.flushGrapheme()
+			e.setCursorRow(csiCount(params, 0) - 1)
+			return j + 1
+		default:
+			return 0
+		}
+	}
+	return 0
+}
+
+func (e *Emulator) fastSGR(params ansi.Params) {
+	s := e.scr
+	cur := &s.cur
+	switch len(params) {
+	case 0:
+		cur.Pen = uv.Style{}
+		cur.fgIndex, cur.ulIndex = 0, 0
+		s.setResetPen()
+		return
+	case 1:
+		p := params[0].Param(0)
+		switch {
+		case p == 0:
+			cur.Pen = uv.Style{}
+			cur.fgIndex, cur.ulIndex = 0, 0
+			s.setResetPen()
+			return
+		case p >= 30 && p <= 37:
+			cur.fgIndex = basicPenFlag | uint8(p-30)
+			cur.Pen.Fg = e.PaletteColor(p - 30)
+			s.invalidatePen()
+			return
+		case p == 39:
+			cur.fgIndex = 0
+			cur.Pen.Fg = nil
+			s.invalidatePen()
+			return
+		case p == 49:
+			cur.Pen.Bg = nil
+			s.invalidatePen()
+			return
+		case p >= 40 && p <= 47:
+			cur.Pen.Bg = e.PaletteColor(p - 40)
+			s.invalidatePen()
+			return
+		case p == 1:
+			cur.Pen.Attrs |= uv.AttrBold
+			s.invalidatePen()
+			return
+		case p == 7:
+			cur.Pen.Attrs |= uv.AttrReverse
+			s.invalidatePen()
+			return
+		case p == 22:
+			cur.Pen.Attrs &^= uv.AttrBold | uv.AttrFaint
+			s.invalidatePen()
+			return
+		case p == 27:
+			cur.Pen.Attrs &^= uv.AttrReverse
+			s.invalidatePen()
+			return
+		}
+	case 5:
+		if params[1].Param(0) == 2 {
+			r, g, b := uint8(params[2].Param(0)), uint8(params[3].Param(0)), uint8(params[4].Param(0))
+			switch params[0].Param(0) {
+			case 38:
+				cur.fgIndex = 0
+				cur.Pen.Fg = e.rgbColor(r, g, b)
+				s.invalidatePen()
+				return
+			case 48:
+				cur.Pen.Bg = e.rgbColor(r, g, b)
+				s.invalidatePen()
+				return
+			case 58:
+				cur.ulIndex = 0
+				cur.Pen.UnderlineColor = e.rgbColor(r, g, b)
+				s.invalidatePen()
+				return
+			}
+		}
+	}
+	e.handleSgr(params)
+}
 
 func (e *Emulator) handleCsi(cmd ansi.Cmd, params ansi.Params) {
 	switch cmd.Final() {

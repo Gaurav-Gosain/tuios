@@ -27,6 +27,7 @@ func (e *Emulator) TabStops() []int {
 // is dropped.
 func (e *Emulator) RestoreTabStops(cols []int) {
 	e.tabstops = tabStopsAt(e.Width(), cols)
+	e.defaultTabs = false
 }
 
 func tabStopsAt(width int, cols []int) *uv.TabStops {

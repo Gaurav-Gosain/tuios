@@ -89,7 +89,8 @@ type Emulator struct {
 	titleStack      []savedTitle
 	cwd             string
 
-	tabstops *uv.TabStops
+	tabstops    *uv.TabStops
+	defaultTabs bool
 
 	pipe *bufPipe
 
@@ -162,6 +163,7 @@ func NewEmulator(w, h int) *Emulator {
 	t.resetModes()
 	t.charsetIDs = defaultCharsetIDs
 	t.tabstops = uv.DefaultTabStops(w)
+	t.defaultTabs = true
 	t.cursorStyle, t.cursorSteady = defaultCursorStyle, defaultCursorSteady
 
 	t.dcsHandlers = make(map[int][]DcsHandler)
@@ -184,6 +186,7 @@ func NewEmulator(w, h int) *Emulator {
 	t.kittyKbd = newKittyKeyboardState()
 	t.registerKittyKeyboardHandlers()
 	t.registerModifyOtherKeysHandlers()
+	t.csiFastOK = true
 
 	t.semanticMarkers = NewSemanticMarkerList(10000)
 	t.scrs[0].lineShift = func(y, n int, area uv.Rectangle) {
@@ -965,6 +968,7 @@ func (e *Emulator) restorePenColor(c color.Color) (color.Color, uint8) {
 func (e *Emulator) RestoreCursorPen(pen uv.Style, link uv.Link) {
 	e.restorePen(&e.scr.cur, pen)
 	e.scr.cur.Link = link
+	e.scr.invalidatePen()
 }
 
 // CursorStyle returns the shape DECSCUSR last asked for, and whether it is
@@ -1220,6 +1224,7 @@ func (e *Emulator) Resize(width int, height int) {
 	}
 	y := e.scr.cur.Y
 	e.tabstops = uv.DefaultTabStops(width)
+	e.defaultTabs = true
 
 	phantom := e.atPhantom && (reflowMain && e.scr == main || x == width-1)
 	e.setCursor(x, y)
@@ -1358,23 +1363,31 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 			if len(e.grapheme) > 0 {
 				e.flushGrapheme()
 			}
-			j := i + 1
-			for j < len(p) && p[j] >= ansi.SP && p[j] < ansi.DEL {
-				j++
-			}
+			j := i + 1 + asciiRunLen(p[i+1:])
 			e.printASCIIRun(p[i:j])
 			e.lastState = parser.GroundState
 			i = j - 1
 			continue
 		}
-		if b := p[i]; (b == ansi.LF || b == ansi.CR) && e.parser.state == parser.GroundState &&
+		if b := p[i]; b == ansi.ESC && i+2 < len(p) && p[i+1] == '[' &&
+			e.parser.state == parser.GroundState && len(e.grapheme) == 0 && e.csiFastOK {
+			if k := e.fastCSI(p[i:]); k > 0 {
+				e.lastState = parser.GroundState
+				i += k - 1
+				continue
+			}
+		}
+		if b := p[i]; (b == ansi.LF || b == ansi.CR || b == ansi.HT) && e.parser.state == parser.GroundState &&
 			len(e.grapheme) == 0 && len(e.ccHandlers[b]) == 1 {
 			e.parser.cmd = int(b)
 			e.flushGrapheme()
-			if b == ansi.LF {
+			switch b {
+			case ansi.LF:
 				e.linefeed()
-			} else {
+			case ansi.CR:
 				e.carriageReturn()
+			default:
+				e.nextTab(1)
 			}
 			e.lastState = parser.GroundState
 			continue
@@ -1424,6 +1437,26 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 	}
 	e.notePending(p, from, need)
 	return len(p), nil
+}
+
+func asciiRunLen(p []byte) int {
+	const (
+		lo01 = 0x0101010101010101
+		lo20 = 0x2020202020202020
+		hi80 = 0x8080808080808080
+	)
+	n := 0
+	for len(p)-n >= 8 {
+		x := binary.LittleEndian.Uint64(p[n:])
+		if ((x-lo20)|(x+lo01)|x)&hi80 != 0 {
+			break
+		}
+		n += 8
+	}
+	for n < len(p) && p[n] >= ansi.SP && p[n] < ansi.DEL {
+		n++
+	}
+	return n
 }
 
 func isStringPayload(b byte) bool {
@@ -1686,6 +1719,7 @@ func (e *Emulator) hasThemeColors() bool {
 
 func (e *Emulator) resetTabStops() {
 	e.tabstops = uv.DefaultTabStops(e.Width())
+	e.defaultTabs = true
 }
 
 // WriteResponse writes data to the emulator's response pipe.

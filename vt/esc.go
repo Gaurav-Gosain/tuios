@@ -75,6 +75,7 @@ func (e *Emulator) softReset() {
 	e.scr.cur.Pen = uv.Style{}
 	e.scr.cur.Link = uv.Link{}
 	e.scr.cur.Protected = false
+	e.scr.invalidatePen()
 
 	e.scr.saved = Cursor{}
 	e.saveCharsets()

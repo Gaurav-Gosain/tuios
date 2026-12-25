@@ -164,7 +164,7 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 	if g.width < 2 {
 		return 0
 	}
-	styleID, ok := g.penStyleID(&e.scr.cur.Pen, &e.scr.cur.Link)
+	styleID, ok := e.scr.curPenID()
 	if !ok {
 		return 0
 	}
@@ -577,14 +577,15 @@ func (e *Emulator) printASCIIRun(run []byte) {
 			continue
 		}
 
-		cell := uv.Cell{
-			Width: 1,
-			Style: e.scr.cursorPen(),
-			Link:  e.scr.cursorLink(),
-		}
-		if e.scr.buf.printASCII(x, y, run[:n], &cell) {
+		id, ok := e.scr.curPenID()
+		if ok && e.scr.buf.printASCIIID(x, y, run[:n], id) {
 			e.scr.wideCol = false
 		} else {
+			cell := uv.Cell{
+				Width: 1,
+				Style: e.scr.cursorPen(),
+				Link:  e.scr.cursorLink(),
+			}
 			for k := range n {
 				cell.Content = asciiStr[run[k]]
 				e.scr.SetCell(x+k, y, &cell)
@@ -606,7 +607,7 @@ func (e *Emulator) printASCIIRun(run []byte) {
 			e.parkedX = -1
 			e.atPhantom = false
 		}
-		e.scr.setCursor(nx, y, false)
+		e.scr.cur.X = nx
 		e.openGrapheme.arm(x+n-1, y, 1, left, right, last, "")
 		run = run[n:]
 	}

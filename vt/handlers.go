@@ -42,6 +42,7 @@ type handlers struct {
 	apcHandlers []ApcHandler
 	sosHandlers []SosHandler
 	pmHandlers  []PmHandler
+	csiFastOK   bool
 }
 
 //go:noinline
@@ -51,6 +52,7 @@ func (h *handlers) RegisterDcsHandler(cmd int, handler DcsHandler) {
 
 //go:noinline
 func (h *handlers) RegisterCsiHandler(cmd int, handler CsiHandler) {
+	h.csiFastOK = false
 	h.csiHandlers[cmd] = append(h.csiHandlers[cmd], handler)
 }
 
@@ -690,8 +692,10 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		case 0:
 			x, _ := e.scr.CursorPosition()
 			e.tabstops.Reset(x)
+			e.defaultTabs = false
 		case 3:
 			e.tabstops.Clear()
+			e.defaultTabs = false
 		default:
 			return false
 		}

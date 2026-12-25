@@ -14,7 +14,17 @@ func (e *Emulator) reportedCursorPosition() (line, col int) {
 func (e *Emulator) nextTab(n int) {
 	x, y := e.scr.CursorPosition()
 	scroll := e.scr.ScrollRegion()
-	n = min(n, e.Width())
+	w := e.Width()
+	if e.defaultTabs && x >= 0 && n > 0 && w > 0 {
+		limit := min(scroll.Max.X-1, w-1)
+		nx := min(((x>>3)+min(n, w))<<3, limit)
+		if nx < x {
+			nx = limit
+		}
+		e.scr.setCursor(nx, y, false)
+		return
+	}
+	n = min(n, w)
 	for range n {
 		ts := e.tabstops.Next(x)
 		if ts < x {
@@ -24,7 +34,7 @@ func (e *Emulator) nextTab(n int) {
 	}
 
 	if x >= scroll.Max.X {
-		x = min(scroll.Max.X-1, e.Width()-1)
+		x = min(scroll.Max.X-1, w-1)
 	}
 
 	e.scr.setCursor(x, y, false)

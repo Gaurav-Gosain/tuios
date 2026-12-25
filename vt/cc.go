@@ -122,6 +122,7 @@ func (e *Emulator) RestoreSoftWraps(screen, history []bool) {
 func (e *Emulator) horizontalTabSet() {
 	x, _ := e.scr.CursorPosition()
 	e.tabstops.Set(x)
+	e.defaultTabs = false
 }
 
 func (e *Emulator) reverseIndex() {

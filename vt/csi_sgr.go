@@ -79,6 +79,7 @@ func (e *Emulator) parseThemedColor(params ansi.Params, i int) (color.Color, int
 }
 
 func (e *Emulator) handleSgr(params ansi.Params) {
+	e.scr.invalidatePen()
 	if len(params) == 5 {
 		if r, g, b, ok := rgbParams(params); ok {
 			switch params[0].Param(0) {

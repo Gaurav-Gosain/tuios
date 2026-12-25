@@ -346,6 +346,7 @@ func (e *Emulator) handleHyperlink(cmd int, data []byte) {
 	}
 
 	e.scr.cur.Link = CellLink(string(parts[2]), string(parts[1]))
+	e.scr.invalidatePen()
 }
 
 // StripControls returns s without C0 controls, DEL, C1 controls (as raw bytes

@@ -1087,9 +1087,18 @@ func repairWide(line []cell) (lo, hi int) {
 }
 
 func (g *grid) printASCII(x, y int, run []byte, pen *uv.Cell) bool {
+	id := uint16(0)
+	if pen != nil && !plainStyle(&pen.Style, &pen.Link) {
+		id = g.enc(pen).style
+	}
+	return g.printASCIIID(x, y, run, id)
+}
+
+func (g *grid) printASCIIID(x, y int, run []byte, id uint16) bool {
 	r := &g.rows[y]
 	if !r.live {
-		return false
+		g.makeLive(y)
+		r.plain = true
 	}
 	row := r.cells
 	n := len(run)
@@ -1098,10 +1107,6 @@ func (g *grid) printASCII(x, y int, run []byte, pen *uv.Cell) bool {
 		if c.w != 0 {
 			return false
 		}
-	}
-	id := uint16(0)
-	if !plainStyle(&pen.Style, &pen.Link) {
-		id = g.enc(pen).style
 	}
 	dst := row[x : x+n]
 	for k, b := range run {

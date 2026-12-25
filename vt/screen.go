@@ -15,6 +15,36 @@ type screen struct {
 	wideCol    bool
 	wideColX   int
 	wideColAt  uv.Position
+	penID      uint16
+	penTabGen  uint32
+	penValid   bool
+}
+
+func (s *screen) invalidatePen() {
+	s.penValid = false
+}
+
+func (s *screen) setResetPen() {
+	if s.cur.Link.URL == "" && s.cur.Link.Params == "" {
+		s.penID = 0
+		s.penTabGen = s.buf.tabGen
+		s.penValid = true
+		return
+	}
+	s.penValid = false
+}
+
+func (s *screen) curPenID() (uint16, bool) {
+	if s.penValid && s.penTabGen == s.buf.tabGen {
+		return s.penID, true
+	}
+	id, ok := s.buf.penStyleID(&s.cur.Pen, &s.cur.Link)
+	if ok {
+		s.penID = id
+		s.penTabGen = s.buf.tabGen
+		s.penValid = true
+	}
+	return id, ok
 }
 
 func (s *screen) cursorCol() int {
@@ -45,6 +75,7 @@ func (s *screen) Reset() {
 	s.saved = Cursor{}
 	s.savedExtra = savedExtras{}
 	s.scroll = s.buf.Bounds()
+	s.penValid = false
 }
 
 func (s *screen) Bounds() uv.Rectangle {
@@ -286,6 +317,7 @@ func (s *screen) RestoreCursor() {
 	hidden := s.cur.Hidden
 	s.cur = s.saved
 	s.cur.Hidden = hidden
+	s.penValid = false
 	s.cur.X = clamp(s.cur.X, 0, max(s.buf.Width()-1, 0))
 	s.cur.Y = clamp(s.cur.Y, 0, max(s.buf.Height()-1, 0))
 
@@ -492,7 +524,11 @@ func (s *screen) blankWideRunesCutByMargins() {
 func (s *screen) withBlankPen(fn func()) {
 	bg := s.cur.Pen.Bg
 	s.cur.Pen.Bg = nil
-	defer func() { s.cur.Pen.Bg = bg }()
+	s.penValid = false
+	defer func() {
+		s.cur.Pen.Bg = bg
+		s.penValid = false
+	}()
 	fn()
 }
 
