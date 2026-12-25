@@ -17,7 +17,10 @@ const (
 	askShort = 560
 	askTiny  = 330
 	askWidth = 720
-	fromLead = 1
+	// leastLines is how many lines of a command show at least. With less room the
+	// risk scrolls with the command, and only the buttons stay at the bottom.
+	leastLines = 3
+	fromLead   = 1
 
 	longRunes, longLines = 600, 12
 	stepsBefore          = 3
@@ -73,10 +76,30 @@ func (a *App) itemPage(to Route) {
 	near := a.steady(q.writes.Get, func() bool { return tiny() || !q.long() && (a.wide() || isChoice(q.row().Item)) })
 	nearTail := a.steady(q.writes.Get, func() bool { return short() || a.wide() && near() })
 	roomy := func() bool { return near() || !a.keyboardUp() || !short() }
+	list, title, risk := ui.NewSignal(float32(0)), ui.NewSignal(float32(0)), ui.NewSignal(float32(0))
+	words, crowded := textSize(font.Command), ui.NewSignal(false)
+	least := func() float32 { return title.Get() + 40 + leastLines*words()*font.Command.Line/font.Command.Size }
+	harms := func() bool {
+		a.on()
+		r := q.row()
+		return r.Item != nil && len(riskWords(r.Item, a.askOf(r.Row))) > 0
+	}
+	ui.Watch(func() bool {
+		switch {
+		case q.writes.Get() || a.keyboardUp() || list.Get() == 0:
+			return crowded.Get()
+		case near() || !harms() || risk.Get() == 0:
+			return false
+		case crowded.Get():
+			return list.Get()-risk.Get()-12 < least()
+		}
+		return list.Get() < least()
+	}, func(v, _ bool) { crowded.Set(v) })
+	risks := func() { tallOf(column().Children(q.risks), risk) }
 	ui.Watch(func() string {
 		a.on()
 		if !near() {
-			return "foot"
+			return fmt.Sprint("foot", crowded.Get())
 		}
 		return fmt.Sprint(a.askOf(q.row().Row).loaded)
 	}, func(string, string) { q.hold() })
@@ -86,7 +109,7 @@ func (a *App) itemPage(to Route) {
 		in.Children(func() {
 			ui.DynamicOn(func() bool { return waitsForAnswer(q.row().Item) }, func(waits bool) {
 				if waits {
-					ui.Show(roomy, q.risks)
+					ui.Show(func() bool { return harms() && roomy() && (near() || !crowded.Get()) }, risks)
 					q.says()
 					ui.Show(roomy, func() { q.show(func() float32 { return in.Size().Get().Width }) })
 					return
@@ -97,7 +120,7 @@ func (a *App) itemPage(to Route) {
 	}
 
 	a.itemHead(to, q)
-	veiled(a.pageTone, func(at *ui.ScrollState) {
+	page := veiled(a.pageTone, func(at *ui.ScrollState) {
 		ui.ScrollView().TrackScroll(at).Style(s.Grow(1), s.Basis(0), columnStyle).KeyboardDismiss().Children(func() {
 			column(s.Padding(func() s.Edges {
 				top := float32(8)
@@ -106,17 +129,27 @@ func (a *App) itemPage(to Route) {
 				}
 				return s.Edges{Top: top, Right: margin, Bottom: 24, Left: margin}
 			}), s.Gap(16), s.Width(s.Fill), s.MaxWidth(askWidth), s.AlignSelf(s.Center)).Children(func() {
-				txt(q.title, askType, tone.Text).Role(ui.RoleHeading)
+				tallOf(column().Children(func() {
+					ui.DynamicOn(func() bool { return a.scale() >= hugeText }, func(huge bool) {
+						as := askType
+						if huge {
+							as = font.Name
+						}
+						txt(q.title, as, tone.Text).Role(ui.RoleHeading)
+					})
+				}), title)
 				ui.Show(func() bool { a.on(); return a.noteAt(q.row().Row) != "" }, func() {
 					txt(func() string { a.on(); return a.noteAt(q.row().Row) }, font.Line, tone.Text2)
 				})
 				q.detail(16)
+				ui.Show(func() bool { return harms() && !near() && crowded.Get() }, risks)
 				ui.Show(near, answers)
 				ui.Show(nearTail, func() { a.itemTail(q, func() bool { return true }, leave) })
 				a.beforeThis(q)
 			})
 		})
 	}).Style(s.Grow(1), s.Basis(0))
+	tallOf(page, list)
 	foot := column(s.NoShrink(true), s.Align(s.Center))
 	foot.Children(func() {
 		ui.Show(func() bool { return !near() || !nearTail() }, func() {
@@ -127,6 +160,16 @@ func (a *App) itemPage(to Route) {
 		})
 	})
 	a.footed(foot)
+}
+
+// tallOf keeps the height of el in to.
+func tallOf(el ui.Element, to *ui.Signal[float32]) {
+	size := el.Size()
+	ui.Watch(func() float32 { return size.Get().Height }, func(h, _ float32) {
+		if h > 0 {
+			to.Set(h)
+		}
+	})
 }
 
 // itemTail is the box for an answer and what else the person can do. The box stays

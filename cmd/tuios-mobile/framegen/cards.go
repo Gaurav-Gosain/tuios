@@ -17,7 +17,7 @@ import (
 // pictures it draws each step of the cards whose name has the text only.
 func checkCards(out, only string, pictures bool) int {
 	bad, all := 0, 0
-	for _, c := range phonetest.Cards(1, 1.3, 1.8) {
+	for _, c := range phonetest.Cards(1, 1.3, 1.8, 2, 2.76, 3.12) {
 		if !strings.Contains(c.String(), only) {
 			continue
 		}

@@ -11,8 +11,8 @@ import (
 // has one line that opens the question over the tiles. The frames tool goes over
 // the other sizes of tile and of text.
 func TestNoCardAllowsWhatIsNotSeen(t *testing.T) {
-	for _, c := range phonetest.Cards(1, 1.8) {
-		if c.Name != "risky" && c.Name != "long" || c.Panes != 1 && c.Panes != 6 && c.W > 1000 || c.Panes == 3 || c.Panes == 8 {
+	for _, c := range phonetest.Cards(1, 1.8, 3.12) {
+		if c.Name != "risky" && c.Name != "long" && c.Name != "four-risks" || c.Panes != 1 && c.Panes != 6 && c.W > 1000 || c.Panes == 3 || c.Panes == 8 {
 			continue
 		}
 		t.Run(c.String(), func(t *testing.T) {

@@ -158,8 +158,8 @@ func AlertFor(r Row, p *dc.Prompt, cut bool) Alert {
 	case heldItem(it) && it.Kind == dc.AttentionApproval:
 		al.Title, al.Body = r.Name()+": "+title, cmd
 		switch {
-		case risky(it):
-			say("This matches a risk rule: " + strings.Join(it.Risk, ", ") + ". Open tuios to allow it.")
+		case len(ruleNames(it)) > 0:
+			say("This matches a risk rule: " + strings.Join(ruleNames(it), ", ") + ". Open tuios to allow it.")
 		case isHeldEdit(it):
 			say("Open tuios to see the change and allow it.")
 		case look:
@@ -201,8 +201,8 @@ func (al *Alert) paneAlert(r Row, p *dc.Prompt, look bool, title, cmd string, sa
 	}
 	if !question {
 		switch {
-		case risky(it):
-			say("This matches a risk rule: " + strings.Join(it.Risk, ", ") + ". Open tuios to allow it.")
+		case len(ruleNames(it)) > 0:
+			say("This matches a risk rule: " + strings.Join(ruleNames(it), ", ") + ". Open tuios to allow it.")
 		case look:
 			say("Open tuios to see all of it and allow it.")
 		case p.Offers(answerApprove):
@@ -233,8 +233,11 @@ func (al *Alert) paneAlert(r Row, p *dc.Prompt, look bool, title, cmd string, sa
 		room--
 	}
 	switch {
+	case len(ruleNames(it)) > 0:
+		say("This matches a risk rule: " + strings.Join(ruleNames(it), ", ") + ". Open tuios to answer.")
+		return
 	case risky(it):
-		say("This matches a risk rule: " + strings.Join(it.Risk, ", ") + ". Open tuios to answer.")
+		say("Open tuios to see all of it and answer.")
 		return
 	case len(opts) > room:
 		say("Open tuios to see the " + itoa(len(opts)) + " answers.")

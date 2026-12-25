@@ -16,6 +16,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/oneline"
+	"github.com/Gaurav-Gosain/tuios/internal/risk"
 )
 
 type answered struct {
@@ -316,6 +318,37 @@ func TestALongCommandLeavesTheButtonsInReach(t *testing.T) {
 				t.Errorf("the command ends at %v, under the buttons at %v", box.Y+box.H, r.at("Allow once").Bounds)
 			}
 		})
+	}
+}
+
+// TestACutLineIsNoRiskRule: a daemon marks a long line that it cut. The app names
+// that only when it does not have the rest, and never as a risk rule.
+func TestACutLineIsNoRiskRule(t *testing.T) {
+	whole := "go test " + strings.Repeat("./internal/session ", 9) + "-count=1"
+	cut := heldBash("r1", whole)
+	cut.Summary, cut.Risk = oneline.Clip(cut.Summary), []string{risk.RuleCutShort}
+	inPane := cut
+	inPane.RequestID, inPane.Options = "", nil
+	for name, tc := range map[string]struct {
+		item dc.AttentionItem
+		want bool
+	}{"the app has all of it": {cut, false}, "the pane shows no more": {inPane, true}} {
+		t.Run(name, func(t *testing.T) {
+			r := askApp(t, 393, 852)
+			r.b.approval = dc.Approval{Target: whole}
+			r.items(tc.item)
+			r.openItem("a1")
+			r.pass(time.Second)
+			if r.shows("risk rule") || r.shows("cut short") {
+				t.Errorf("the page shows the name of the mark: %q", r.Texts())
+			}
+			if r.shows(onlyStart) != tc.want || r.HasText(whole) == tc.want {
+				t.Errorf("the page shows %q", r.Texts())
+			}
+		})
+	}
+	if al := AlertFor(Row{Machine: "devbox", Item: &cut}, nil, false); strings.Contains(al.Body, "risk rule") || !strings.Contains(al.Body, "Open tuios to see all of it") {
+		t.Errorf("the notification says %q", al.Body)
 	}
 }
 

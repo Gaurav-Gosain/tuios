@@ -65,7 +65,7 @@ func (a *App) Ended(r Row) string {
 		return ""
 	}
 	h, ok := a.holds[holdKey(r.Machine, r.Item.ID)]
-	if !ok {
+	if !ok || h.Since != r.Item.Since {
 		return ""
 	}
 	if a.now().UnixNano() >= h.Expires-int64(2*time.Second) {

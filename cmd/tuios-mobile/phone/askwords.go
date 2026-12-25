@@ -2,9 +2,11 @@ package phone
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/oneline"
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
 )
 
@@ -204,7 +206,42 @@ func kindWords(it *dc.AttentionItem) string {
 	return "asks for permission"
 }
 
-func riskWords(it *dc.AttentionItem, held *dc.Approval) []string {
+const onlyStart = "Only the start of the command is here."
+
+// notAllShown ends a line about a dialog that did not show the whole request.
+const notAllShown = " (not all shown)"
+
+// ruleNames are the risk rules that the request matched. The mark that a line was
+// cut short is not a rule.
+func ruleNames(it *dc.AttentionItem) []string {
+	return slices.DeleteFunc(slices.Clone(it.Risk), func(name string) bool { return name == risk.RuleCutShort })
+}
+
+// startOnly reports whether the app holds only the start of what an approval is
+// about. It is false while the app still reads the request.
+func startOnly(it *dc.AttentionItem, v *askView) bool {
+	switch {
+	case it.Kind != dc.AttentionApproval || !v.loaded && v.readErr == "":
+		return false
+	case v.held != nil && (v.held.Edit != nil || strings.TrimSpace(v.held.Target) != ""):
+		return false
+	case strings.HasSuffix(it.Summary, notAllShown):
+		return true
+	case v.prompt != nil && v.prompt.Found && promptText(v.prompt, false) != "":
+		return false
+	}
+	return cutLine(it.Summary)
+}
+
+// cutLine reports whether a daemon left out the end of a line. It cuts a long one
+// at a word.
+func cutLine(line string) bool {
+	return strings.HasSuffix(line, "…") || strings.HasSuffix(line, "...") && len([]rune(line)) > oneline.MaxMessage*2/3
+}
+
+// riskWords says why a request can do harm, one line for each reason.
+func riskWords(it *dc.AttentionItem, v *askView) []string {
+	held := v.held
 	why := map[string]string{}
 	for _, r := range risk.Builtin() {
 		why[r.Name] = r.Why
@@ -215,7 +252,10 @@ func riskWords(it *dc.AttentionItem, held *dc.Approval) []string {
 		}
 	}
 	var out []string
-	for _, name := range it.Risk {
+	if startOnly(it, v) {
+		out = append(out, onlyStart)
+	}
+	for _, name := range ruleNames(it) {
 		words := why[name]
 		switch {
 		case words == "":

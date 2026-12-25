@@ -132,8 +132,8 @@ func (q *asked) whole(r Row, v *askView) bool {
 	if !appui.Answerable(r.Item) {
 		return true
 	}
-	if _, cmd := Decision(r.Item); !q.worker {
-		return v.held != nil || !strings.HasSuffix(cmd, "…")
+	if !q.worker {
+		return v.held != nil || !cutLine(r.Item.Summary)
 	}
 	return v.held != nil && v.held.RequestID == r.Item.RequestID && strings.TrimSpace(v.held.Target) != ""
 }
@@ -499,10 +499,10 @@ func (q *asked) risks() {
 	lines := func() string {
 		q.a.on()
 		r := q.row()
-		if !risky(r.Item) {
+		if r.Item == nil {
 			return ""
 		}
-		return strings.Join(riskWords(r.Item, q.a.askOf(r.Row).held), "\n")
+		return strings.Join(riskWords(r.Item, q.a.askOf(r.Row)), "\n")
 	}
 	ui.DynamicOn(lines, func(text string) {
 		if text != "" {
