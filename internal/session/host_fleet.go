@@ -24,7 +24,7 @@ const (
 )
 
 var fleetEventTypes = []string{
-	EventAttention, EventAgentState, EventAgentMessage,
+	EventAttention, EventAgentState, EventAgentSeen, EventAgentMessage,
 	EventSessionCreated, EventSessionClosed, EventWindowCreated, EventWindowClosed,
 }
 
@@ -80,6 +80,7 @@ type fleetHost struct {
 	agentsAt   time.Time
 
 	refreshTimer *time.Timer
+	refreshAt    time.Time
 }
 
 func newHostFleet(d *Daemon) *hostFleet {
@@ -384,7 +385,7 @@ func (f *hostFleet) note(h *fleetHost, ev fleetEvent) {
 			f.d.attention.hostApply(h.name, ev.Action, *ev.Attention)
 		}
 		return
-	case EventAgentState, EventAgentMessage, EventSessionCreated, EventSessionClosed, EventWindowCreated, EventWindowClosed:
+	case EventAgentState, EventAgentSeen, EventAgentMessage, EventSessionCreated, EventSessionClosed, EventWindowCreated, EventWindowClosed:
 	default:
 		return
 	}
@@ -403,15 +404,30 @@ func (f *hostFleet) note(h *fleetHost, ev fleetEvent) {
 		}
 		f.d.events.publish(relay)
 	}
-	f.scheduleRefresh(h, fleetRefreshDelay)
+	f.scheduleRefresh(h, f.refreshDelay(h, ev.Type))
+}
+
+func (f *hostFleet) refreshDelay(h *fleetHost, event string) time.Duration {
+	if event != EventAgentSeen {
+		return fleetRefreshDelay
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return max(fleetRefreshDelay, time.Until(h.sessionsAt.Add(listingPushGap)))
 }
 
 func (f *hostFleet) scheduleRefresh(h *fleetHost, delay time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	at := time.Now().Add(delay)
 	if h.refreshTimer != nil {
+		if at.Before(h.refreshAt) && h.refreshTimer.Stop() {
+			h.refreshTimer.Reset(delay)
+			h.refreshAt = at
+		}
 		return
 	}
+	h.refreshAt = at
 	h.refreshTimer = time.AfterFunc(delay, func() {
 		f.mu.Lock()
 		h.refreshTimer = nil

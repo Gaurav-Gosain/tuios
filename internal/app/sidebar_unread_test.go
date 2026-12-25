@@ -119,3 +119,28 @@ func TestATurnBetweenTwoSyncsInFrontOfTheUserStaysSeen(t *testing.T) {
 		t.Fatalf("seen seq = %d, want 1", got)
 	}
 }
+
+// TestALocalMarkNamesItsTurn: this client saw the first turn of a pane in
+// another session. The mark does not cover the second one.
+func TestALocalMarkNamesItsTurn(t *testing.T) {
+	m := sidebarTestOS(t, 120, 40, "left")
+	m.SessionName = "here"
+	c := session.NewTUIClient()
+	m.DaemonClient = c
+	m.SidebarAgentSeen = map[string]bool{"agent": true}
+	m.SidebarAgentSeenSeq = map[string]uint64{"agent": 1}
+	for _, tc := range []struct {
+		seq          uint64
+		daemon, want bool
+	}{{1, false, true}, {2, false, false}, {2, true, true}} {
+		c.UpdateSessionCache([]session.SessionInfo{{Name: "there", Windows: []session.WindowSummary{
+			{ID: "agent", Workspace: 1, AgentState: "done", CompletionSeq: tc.seq, DoneSeen: tc.daemon},
+		}}})
+		if got := m.foreignSessionInput(c, "there").Windows[0].DoneSeen; got != tc.want {
+			t.Errorf("turn %d, marked by the daemon %v: seen = %v, want %v", tc.seq, tc.daemon, got, tc.want)
+		}
+		if got := len(m.AgentSeenWindows()) == 1; got != tc.want {
+			t.Errorf("turn %d, marked by the daemon %v: listed as seen = %v, want %v", tc.seq, tc.daemon, got, tc.want)
+		}
+	}
+}

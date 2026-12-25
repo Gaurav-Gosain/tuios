@@ -2866,7 +2866,7 @@ List sessions on this machine and on every configured host. Hosts that do not an
 
 | Result field | Type | Description |
 |---|---|---|
-| `hosts` | []string | One entry per host, local first, carrying that host's status and its sessions. An entry that failed carries an error and a code; when the host answered before, it also carries the sessions it last gave, with stale true and fetched_at in unix seconds. Each session carries agent_state, the most urgent agent state among its panes, so a listing can say which sessions want a person without a second call, and space when it is filed under one on its host. events says how this daemon follows the host. |
+| `hosts` | []string | Each entry gives the host status and sessions. The local host comes first. A failed request returns an error and a code. Cached sessions include stale true and fetched_at in Unix seconds. Each session lists its space, if any, and agent_state from its most urgent pane. Session and agent rows carry done_seen when a viewer saw the latest finished turn. A missing mark means unread. The events field says how this daemon follows the host. |
 
 ```json
 {"id":1,"verb":"list-host-sessions"}
@@ -3076,7 +3076,7 @@ No params.
 
 ### `list-sessions`
 
-List all sessions the daemon holds.
+List all sessions the daemon holds. A window with agent_state done has done_seen true if a viewer saw its latest finished turn. Older daemons omit done_seen. Treat a missing mark as unread.
 
 No params.
 

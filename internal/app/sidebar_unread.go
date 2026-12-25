@@ -9,8 +9,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
-func (m *OS) agentSeen(windowID string) bool {
-	return m.SidebarAgentSeen[windowID]
+func (m *OS) agentSeen(windowID string, seq uint64) bool {
+	return m.SidebarAgentSeen[windowID] && m.SidebarAgentSeenSeq[windowID] >= seq
 }
 
 // RailAgentState is the state the rail and the agents view show for a pane, and
@@ -24,9 +24,21 @@ func (m *OS) RailAgentState(windowID, state string, seq uint64) (string, bool) {
 // session: the same bits the agents view groups other sessions' panes by.
 func (m *OS) AgentSeenWindows() []string {
 	out := make([]string, 0, len(m.SidebarAgentSeen))
-	for id, seen := range m.SidebarAgentSeen {
-		if seen {
-			out = append(out, id)
+	for _, w := range m.Windows {
+		if w != nil && m.agentSeen(w.ID, w.AgentCompletionSeq) {
+			out = append(out, w.ID)
+		}
+	}
+	if m.DaemonClient != nil {
+		for _, s := range m.DaemonClient.CachedSessions() {
+			if s.Name == m.SessionName {
+				continue
+			}
+			for i := range s.Windows {
+				if w := &s.Windows[i]; w.DoneSeen || m.agentSeen(w.ID, w.CompletionSeq) {
+					out = append(out, w.ID)
+				}
+			}
 		}
 	}
 	slices.Sort(out)
@@ -171,7 +183,7 @@ func (m *OS) railAgentState(windowID, state string, seq uint64) (string, bool) {
 	if m.agentFinishedUnread(windowID, state, seq) {
 		return "done", false
 	}
-	return state, m.agentSeen(windowID)
+	return state, m.agentSeen(windowID, seq)
 }
 
 func (m *OS) paneAsk(windowID string) (session.AttentionItem, bool) {

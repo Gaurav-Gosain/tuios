@@ -87,6 +87,7 @@ type FederationSession struct {
 	// machine that is not there is not evidence about what its agents are
 	// doing now.
 	AgentState string
+	DoneSeen   bool
 	// Agents are the session's agent panes, which the agents view draws as
 	// rows of their own. Empty from a daemon that does not send them.
 	Agents []FederationAgent
@@ -106,6 +107,7 @@ type FederationAgent struct {
 	Title     string                  `json:"title"`
 	State     string                  `json:"state"`
 	StateAt   int64                   `json:"state_at"`
+	DoneSeen  bool                    `json:"done_seen"`
 	Harness   string                  `json:"harness"`
 	Message   string                  `json:"message"`
 	Kind      string                  `json:"kind"`
@@ -197,6 +199,7 @@ func refreshFederationCmd(routes bool) tea.Cmd {
 					Attached     bool              `json:"attached"`
 					Global       bool              `json:"global"`
 					AgentState   string            `json:"agent_state"`
+					DoneSeen     bool              `json:"done_seen"`
 					Agents       []FederationAgent `json:"agents"`
 					Dir          string            `json:"dir"`
 					Branch       string            `json:"branch"`
@@ -246,6 +249,7 @@ func refreshFederationCmd(routes bool) tea.Cmd {
 					Attached:     s.Attached,
 					Global:       s.Global,
 					AgentState:   s.AgentState,
+					DoneSeen:     s.DoneSeen,
 					Agents:       s.Agents,
 					Dir:          s.Dir,
 					Branch:       s.Branch,
@@ -335,6 +339,7 @@ func (m *OS) hostGroupNodes() []sessiontree.Node {
 				WindowCount: s.WindowCount,
 				Attached:    s.Attached,
 				AgentState:  s.AgentState,
+				DoneSeen:    s.DoneSeen,
 			})
 		}
 	}
@@ -373,7 +378,7 @@ func (m *OS) hostAttention(host string) (blocked int, worst string) {
 				continue
 			}
 			blocked++
-			if r := sessiontree.AgentRank(s.AgentState, false); r > rank {
+			if r := sessiontree.AgentRank(s.AgentState, s.DoneSeen); r > rank {
 				worst, rank = s.AgentState, r
 			}
 		}
@@ -384,7 +389,7 @@ func (m *OS) hostAttention(host string) (blocked int, worst string) {
 func hostWorstAgentState(sessions []FederationSession) string {
 	best, state := 0, ""
 	for _, s := range sessions {
-		if r := sessiontree.AgentRank(s.AgentState, false); r > best {
+		if r := sessiontree.AgentRank(s.AgentState, s.DoneSeen); r > best {
 			best, state = r, s.AgentState
 		}
 	}

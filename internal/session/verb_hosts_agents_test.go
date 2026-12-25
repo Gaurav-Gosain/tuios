@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 // A host is untrusted: the agent panes a listing passes on from it are held
@@ -58,4 +60,33 @@ func TestHostAgentPanesAreBounded(t *testing.T) {
 	if total != remoteAgentHostMax {
 		t.Fatalf("a host passed %d agent panes, want %d", total, remoteAgentHostMax)
 	}
+}
+
+func TestHostSessionRanksTheLatestSeenTurn(t *testing.T) {
+	s := &Session{state: &SessionState{Windows: []WindowState{
+		{ID: "agent", AgentState: AgentStateDone, CompletionSeq: 1},
+		{ID: "other", AgentState: AgentStateWorking},
+	}}}
+	check := func(want string) {
+		t.Helper()
+		raw, err := jsonx.Marshal(map[string]any{"sessions": []SessionInfo{{Name: "build", Windows: s.windowSummaries()}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		listing, err := decodeHostSessions(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sessionRowsOut(listing)[0].AgentState; got != want {
+			t.Errorf("host shows %q, want %q", got, want)
+		}
+	}
+	check("done")
+	s.MarkCompletionSeen("agent")
+	check("working")
+	s.MarkCompletionUnseen("agent")
+	check("done")
+	s.MarkCompletionSeen("agent")
+	s.state.Windows[0].CompletionSeq++
+	check("done")
 }

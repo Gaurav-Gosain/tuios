@@ -313,3 +313,43 @@ func TestRailAttachesARemoteSessionInThisClient(t *testing.T) {
 	noNestedClient(t, "far-shell")
 	alive(t, term, "after stepping between machines")
 }
+
+func TestRailKeepsAViewedTurnSeenAcrossHosts(t *testing.T) {
+	base, remote := t.TempDir(), remoteMachine(t)
+	ssh := writeFakeSSHTo(t, base, remote)
+	writeOneHostConfig(t, base, tuiosBin)
+	if out, err := tuiosCLI(t, remote, "new", "far-shell", "--detach"); err != nil {
+		t.Fatalf("create far-shell: %v\n%s", err, out)
+	}
+	finish := func() {
+		t.Helper()
+		for _, state := range []string{"working", "done"} {
+			if out, err := tuiosCLI(t, remote, "set-agent-state", "-s", "far-shell", state, "--harness", "claude-code"); err != nil {
+				t.Fatalf("set %s: %v\n%s", state, err, out)
+			}
+		}
+	}
+	finish()
+	term := startIn(t, base, startOpts{args: []string{"new", "home"}, env: []string{"TUIOS_SSH=" + ssh}})
+	waitBoot(t, term)
+	toggleSidebarViaPalette(t, term)
+	waitRailCurrent(t, term, "home")
+	mark := func(glyph string) {
+		t.Helper()
+		if err := term.WaitFor(func(s tuitest.Screen) bool {
+			r := railRowOf(s, "far-shell")
+			return r >= 0 && strings.Contains(railLine(s, r), glyph)
+		}, uiTimeout); err != nil {
+			t.Fatalf("want %s beside far-shell: %v\n%s", glyph, err, term.Snapshot())
+		}
+	}
+	mark("■")
+	for _, name := range []string{"far-shell", "home"} {
+		mouseClick(t, term, 3, railRowOf(term.Screen(), name), tuitest.MouseLeft, 0)
+		waitRailCurrent(t, term, name)
+	}
+	mark("○")
+	saveFrame(t, term, "remote-turn-seen")
+	finish()
+	mark("■")
+}

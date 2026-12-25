@@ -740,6 +740,9 @@ type WindowSummary struct {
 	// session it is not attached to. Additive and omitted when zero, which is
 	// what an older peer sends and what reads as no turn counted.
 	CompletionSeq uint64 `json:"completion_seq,omitempty"`
+	// DoneSeen is true only when the owning daemon saw a viewer acknowledge
+	// this finished turn. Missing from older listings means unread.
+	DoneSeen bool `json:"done_seen,omitempty"`
 	// AgentMeta is what the pane reported about its agent through
 	// set-agent-meta, so a rail watching another session can draw it too.
 	// Additive and omitted when empty, which is what an older peer sends.

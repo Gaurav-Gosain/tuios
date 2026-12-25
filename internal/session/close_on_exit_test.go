@@ -107,6 +107,7 @@ func TestClosingAWindowLeavesNothingOfItsAgentStores(t *testing.T) {
 	sess.agentTurns = map[string]agentTurn{a: {since: 1}}
 	sess.agentSubagents = map[string]*paneSubagents{a: {}}
 	sess.completionSeen = map[string]uint64{a: 3}
+	sess.completionAt = map[string]int{a: 7}
 	sess.agentClaims = map[string]agentClaim{a: {}}
 	sess.stateMu.Unlock()
 	sess.startDirs.Store(a, "/work")
@@ -122,6 +123,7 @@ func TestClosingAWindowLeavesNothingOfItsAgentStores(t *testing.T) {
 		"agentTurns":     len(sess.agentTurns),
 		"agentSubagents": len(sess.agentSubagents),
 		"completionSeen": len(sess.completionSeen),
+		"completionAt":   len(sess.completionAt),
 		"askShows":       len(sess.askShows),
 	}
 	sess.agentDirsMu.Lock()

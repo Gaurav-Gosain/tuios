@@ -139,6 +139,7 @@ func (m *OS) foreignSessionInput(client *session.TUIClient, name string) session
 			continue
 		}
 		state, seen := m.railAgentState(w.ID, w.AgentState, w.CompletionSeq)
+		seen = seen || w.DoneSeen
 		message, kind := m.paneAskNote(w.ID, w.AgentMessage, w.AgentKind)
 		title := railWindowLabel("", w.AgentHarness, w.ForegroundCmd, w.Title)
 		windows = append(windows, sessiontree.WindowInput{

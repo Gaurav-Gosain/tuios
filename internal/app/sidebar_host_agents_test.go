@@ -108,10 +108,8 @@ func TestAMachineHeaderCountsTheSessionsThatWantAPerson(t *testing.T) {
 	}
 }
 
-// TestADoneAgentOnAnotherMachineIsUnread. Whether a finished pane has been
-// looked at is a fact about a viewer, and this client cannot look at a pane on
-// another machine, so it rolls up as unseen rather than as already handled.
-func TestADoneAgentOnAnotherMachineIsUnread(t *testing.T) {
+// A daemon that predates done_seen cannot tell us that anyone saw the turn.
+func TestAnOlderHostLeavesFinishedTurnsUnread(t *testing.T) {
 	m := hostAgentOS(t, federation.StatusUp, "done")
 
 	node := remoteNode(t, m, "a-session")
@@ -120,5 +118,29 @@ func TestADoneAgentOnAnotherMachineIsUnread(t *testing.T) {
 	}
 	if sessiontree.AgentRank(node.AgentState, node.DoneSeen) != sessiontree.AgentRank("done", false) {
 		t.Error("a finished agent on another machine does not rank as unread")
+	}
+}
+
+func TestHostRowsFollowTheOwningDaemon(t *testing.T) {
+	m := hostAgentOS(t, federation.StatusUp, "done")
+	for i := range m.FederationHosts {
+		s := &m.FederationHosts[i].Sessions[0]
+		s.AgentState = "done"
+		s.DoneSeen = true
+		s.Agents = []FederationAgent{{ID: "w1", State: "done", DoneSeen: true}}
+	}
+	for _, attached := range []string{"", "build"} {
+		m.AttachedHost = attached
+		name := "a-session"
+		if attached != "" {
+			name = "home"
+		}
+		node := remoteNode(t, m, name)
+		if !node.DoneSeen || sidebarGlyphState(node.AgentState, node.DoneSeen) != "idle" {
+			t.Errorf("the session %q is unread", name)
+		}
+		if rows := m.remoteAgentEntries(); len(rows) != 1 || !rows[0].DoneSeen {
+			t.Errorf("the agent in %q is unread", name)
+		}
 	}
 }

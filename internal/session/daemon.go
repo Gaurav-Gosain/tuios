@@ -1066,6 +1066,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 				d.noteChildWaitEvent(ev)
 			}
 			if ev.Type == eventCompletionSeen {
+				d.wakes.listing.Set()
 				d.events.publish(streamEvent{Type: EventAgentSeen, Session: name, Window: ev.Window, Action: "seen"})
 			}
 			return
@@ -1075,6 +1076,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			return
 		}
 		if ev.Type == eventCompletionUnseen {
+			d.wakes.listing.Set()
 			d.events.publish(streamEvent{Type: EventAgentSeen, Session: name, Window: ev.Window, Action: "unread"})
 			return
 		}

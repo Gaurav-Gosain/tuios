@@ -1527,6 +1527,7 @@ type Session struct {
 
 	agentTurns     map[string]agentTurn
 	completionSeen map[string]uint64
+	completionAt   map[string]int
 
 	agentMetaPrune pruneTimer
 
@@ -3182,6 +3183,7 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 	state.PushOrigin, state.PushSeq, state.PushSeen, state.PushTable, state.SnapshotSeq = "", 0, nil, false, 0
 
 	accepted = true
+	look := lookOf(state)
 	unmoved := state.FocusUnmoved
 	state.FocusUnmoved = false
 	byCommand := state.FocusByCommand
@@ -3256,7 +3258,7 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 	}
 	s.forgetSubagentsLocked(state)
 	if seen {
-		s.markCompletionSeenLocked(state.FocusedWindowID)
+		s.noteLookLocked(look)
 		if !byCommand && state.FocusedWindowID != "" && (prev == nil || prev.FocusedWindowID != state.FocusedWindowID) {
 			s.emit(SessionEvent{Type: eventPaneFocused, Window: state.FocusedWindowID})
 		}
@@ -3668,6 +3670,7 @@ func (s *Session) windowSummaries() []WindowSummary {
 			AgentMessage:  w.AgentMessage,
 			AgentKind:     agentBlockedBy(*w),
 			CompletionSeq: w.CompletionSeq,
+			DoneSeen:      w.AgentState == AgentStateDone && w.CompletionSeq > 0 && s.completionSeen[w.ID] >= w.CompletionSeq,
 			AgentMeta:     w.AgentMeta,
 			AgentQueued:   w.AgentQueued,
 			DraftHeld:     w.AgentDraftHeld,

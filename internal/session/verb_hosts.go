@@ -60,6 +60,7 @@ type remoteSessionRow struct {
 	LastActive   int64             `json:"last_active,omitempty"`
 	Created      int64             `json:"created,omitempty"`
 	AgentState   string            `json:"agent_state,omitempty"`
+	DoneSeen     bool              `json:"done_seen,omitempty"`
 	Agents       []remoteAgentPane `json:"agents,omitempty"`
 	Dir          string            `json:"dir,omitempty"`
 	Branch       string            `json:"branch,omitempty"`
@@ -71,6 +72,7 @@ type remoteAgentPane struct {
 	Title     string           `json:"title,omitempty"`
 	State     string           `json:"state"`
 	StateAt   int64            `json:"state_at,omitempty"`
+	DoneSeen  bool             `json:"done_seen,omitempty"`
 	Harness   string           `json:"harness,omitempty"`
 	Message   string           `json:"message,omitempty"`
 	Kind      string           `json:"kind,omitempty"`
@@ -117,7 +119,7 @@ func agentPanes(windows []WindowSummary) []remoteAgentPane {
 		if len(out) == remoteAgentPanesMax {
 			break
 		}
-		p := remoteAgentPane{ID: w.ID, Title: clip(w.Title), State: clip(w.AgentState), StateAt: w.AgentStateAt,
+		p := remoteAgentPane{ID: w.ID, Title: clip(w.Title), State: clip(w.AgentState), StateAt: w.AgentStateAt, DoneSeen: w.DoneSeen,
 			Harness: clip(w.AgentHarness), Message: clip(w.AgentMessage), Kind: clip(w.AgentKind), Subagents: max(w.Subagents, 0),
 			Settled: w.AgentSettled, WaitsOn: clip(w.AgentWaitsOn)}
 		for _, t := range w.AgentMeta {
@@ -136,14 +138,14 @@ type remoteSessionListRow struct {
 	Windows []WindowSummary `json:"windows"`
 }
 
-func rollUpAgentState(windows []WindowSummary) string {
-	best, state := 0, ""
+func rollUpAgentState(windows []WindowSummary) (state string, seen bool) {
+	best := 0
 	for _, w := range windows {
-		if r := sessiontree.AgentRank(w.AgentState, false); r > best {
-			best, state = r, w.AgentState
+		if r := sessiontree.AgentRank(w.AgentState, w.DoneSeen); r > best {
+			best, state, seen = r, w.AgentState, w.DoneSeen
 		}
 	}
-	return state
+	return state, seen
 }
 
 type hostAgentsEntry struct {
@@ -362,7 +364,7 @@ func sessionRowsOut(in []remoteSessionListRow) []remoteSessionRow {
 	rows := make([]remoteSessionRow, 0, len(in))
 	left := remoteAgentHostMax
 	for _, r := range in {
-		r.remoteSessionRow.AgentState = rollUpAgentState(r.Windows)
+		r.AgentState, r.DoneSeen = rollUpAgentState(r.Windows)
 		r.remoteSessionRow.ScratchCount = ScratchPanes(r.Windows)
 		r.remoteSessionRow.RailCount = RailPanes(r.Windows)
 		agents := agentPanes(r.Windows)
@@ -609,6 +611,7 @@ func federationErrorText(err error) (string, string) {
 func localSessionRows(infos []SessionInfo) []remoteSessionRow {
 	out := make([]remoteSessionRow, 0, len(infos))
 	for _, s := range infos {
+		state, seen := rollUpAgentState(s.Windows)
 		out = append(out, remoteSessionRow{
 			Name:         s.Name,
 			DisplayName:  s.DisplayName,
@@ -621,7 +624,8 @@ func localSessionRows(infos []SessionInfo) []remoteSessionRow {
 			Space:        s.Space,
 			LastActive:   s.LastActive,
 			Created:      s.Created,
-			AgentState:   rollUpAgentState(s.Windows),
+			AgentState:   state,
+			DoneSeen:     seen,
 			Dir:          s.Dir,
 			Branch:       s.Branch,
 			AgentTitle:   SessionAgentTitle(s.Windows),

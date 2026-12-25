@@ -582,6 +582,7 @@ func (s *Session) dropPaneStatesLocked(id string) {
 	delete(s.agentTurns, id)
 	delete(s.agentSubagents, id)
 	delete(s.completionSeen, id)
+	delete(s.completionAt, id)
 }
 
 func (s *Session) dropPaneStores(id string) {

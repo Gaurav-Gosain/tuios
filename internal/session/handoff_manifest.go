@@ -47,6 +47,7 @@ type handoffAgent struct {
 
 type handoffSession struct {
 	Agents          map[string]handoffAgent `json:"agents,omitempty"`
+	CompletionSeen  map[string]uint64       `json:"completion_seen,omitempty"`
 	State           *SessionState           `json:"state"`
 	ID              string                  `json:"id"`
 	StartDir        string                  `json:"start_dir,omitempty"`

@@ -60,7 +60,7 @@ func TestPruneHoldsOffWhileTheListingIsIncomplete(t *testing.T) {
 			if _, ok := m.WindowAccent("elsewhere"); !ok {
 				t.Error("accent dropped against a listing that cannot say what exists")
 			}
-			if !m.agentSeen("elsewhere") {
+			if !m.agentSeen("elsewhere", 0) {
 				t.Error("unread bit dropped against a listing that cannot say what exists")
 			}
 		})
@@ -152,14 +152,14 @@ func TestClientWindowStateDoesNotOutliveTheWindows(t *testing.T) {
 		if _, ok := m.WindowAccent(id); ok {
 			t.Errorf("accent for closed window %s survived", id)
 		}
-		if m.agentSeen(id) {
+		if m.agentSeen(id, 0) {
 			t.Errorf("unread bit for closed window %s survived", id)
 		}
 	}
 	if _, ok := m.WindowAccent("w1"); !ok {
 		t.Error("the live window lost its accent")
 	}
-	if !m.agentSeen("w1") {
+	if !m.agentSeen("w1", 0) {
 		t.Error("the live window lost its unread bit")
 	}
 }
@@ -195,13 +195,13 @@ func TestForeignSessionStateSurvivesThePrune(t *testing.T) {
 	if _, ok := m.WindowAccent("f1"); !ok {
 		t.Error("a foreign session's pane lost its accent")
 	}
-	if !m.agentSeen("f1") {
+	if !m.agentSeen("f1", 0) {
 		t.Error("a foreign session's pane lost its unread bit")
 	}
 	if _, ok := m.WindowAccent("gone"); ok {
 		t.Error("a window no session knows about kept its accent")
 	}
-	if m.agentSeen("gone") {
+	if m.agentSeen("gone", 0) {
 		t.Error("a window no session knows about kept its unread bit")
 	}
 }

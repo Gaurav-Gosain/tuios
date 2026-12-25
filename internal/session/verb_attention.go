@@ -215,7 +215,7 @@ func (d *Daemon) verbDismissAttention(cs *connState, params json.RawMessage) (an
 	if sess := d.manager.GetSession(it.Session); sess != nil {
 		switch it.Kind {
 		case AttentionFinished:
-			sess.MarkCompletionSeen(it.Window)
+			sess.MarkTurnSeen(it.Window, it.CompletionSeq)
 		case AttentionMail:
 			d.markHumanThreadRead(sess, it.Thread)
 		}

@@ -2851,6 +2851,16 @@ Response:
 
 A session filed under a space also carries `space`. See [set-session-space](#set-session-space).
 
+A window with `agent_state` set to `done` carries `done_seen: true` when a
+viewer has seen the turn that `completion_seq` identifies. A new turn or
+an explicit mark as unread clears `done_seen`. Older daemons omit the field.
+Treat a missing mark as unread.
+
+`list-host-sessions` includes the same mark on each agent and on the
+session for its most urgent pane. A working pane takes priority over a
+finished turn that a viewer has seen. An unread turn takes priority over
+a working pane.
+
 ### list-clients
 
 List every connection to the daemon. No params. Each row carries the daemon's

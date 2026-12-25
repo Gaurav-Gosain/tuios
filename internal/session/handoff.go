@@ -658,6 +658,7 @@ func (s *Session) handoffRecord() handoffSession {
 			SharedHarness: g.harness, SharedOwner: g.owner, History: slices.Clone(g.history),
 		}
 	}
+	rec.CompletionSeen = maps.Clone(s.completionSeen)
 	rec.ReturnTo = maps.Clone(s.returnTo)
 	rec.WorkspaceTrail = slices.Clone(s.workspaceTrail)
 	s.stateMu.RUnlock()

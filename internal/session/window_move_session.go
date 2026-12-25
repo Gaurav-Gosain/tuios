@@ -150,6 +150,7 @@ func (s *Session) releaseWindow(windowID, to string) (*paneTransfer, error) {
 			t.seen = &seen
 			delete(s.completionSeen, id)
 		}
+		delete(s.completionAt, id)
 		if a, ok := s.askShows[id]; ok {
 			t.askShow = &a
 			delete(s.askShows, id)

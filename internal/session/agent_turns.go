@@ -50,7 +50,7 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 		turn, running := s.agentTurns[w.ID]
 		if jobEnded(prev.waitsOn, w.ShownWaitsOn(), w.AgentState) {
 			if !turn.counted {
-				w.CompletionSeq++
+				s.countTurnLocked(w)
 				s.setTurnLocked(w.ID, agentTurn{counted: true, byJob: true})
 			}
 			continue
@@ -83,7 +83,7 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 			case overJob:
 				s.setTurnLocked(w.ID, agentTurn{since: since, overJob: true})
 			case w.AgentState == AgentStateDone || end-since >= int64(agentMinTurn):
-				w.CompletionSeq++
+				s.countTurnLocked(w)
 				s.setTurnLocked(w.ID, agentTurn{counted: true})
 			default:
 				delete(s.agentTurns, w.ID)
@@ -91,7 +91,7 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 			s.timeMarkSoon(w.PTYID, vt.MarkerAgentDone, now)
 		case w.AgentState == AgentStateDone && s.agentClaims[w.ID].source == AgentSourceProgram:
 			if !overJob && !turn.byJob {
-				w.CompletionSeq++
+				s.countTurnLocked(w)
 				s.setTurnLocked(w.ID, agentTurn{counted: true})
 			}
 		case overJob && running:
@@ -111,6 +111,42 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 				delete(s.agentTurns, id)
 			}
 		}
+	}
+}
+
+func (s *Session) countTurnLocked(w *WindowState) {
+	w.CompletionSeq++
+	if s.completionAt == nil {
+		s.completionAt = make(map[string]int)
+	}
+	s.completionAt[w.ID] = s.state.Version + 1
+}
+
+type clientLook struct {
+	window string
+	base   int
+	turn   uint64
+}
+
+func lookOf(push *SessionState) clientLook {
+	l := clientLook{window: push.FocusedWindowID, base: push.BaseVersion}
+	if w, ok := findWindowState(push, l.window); ok {
+		l.turn = w.CompletionSeq
+	}
+	return l
+}
+
+func (s *Session) noteLookLocked(l clientLook) {
+	w, ok := findWindowState(s.state, l.window)
+	if !ok {
+		return
+	}
+	heard := l.turn >= w.CompletionSeq
+	if l.base != 0 {
+		heard = l.base >= s.completionAt[l.window]
+	}
+	if heard {
+		s.markCompletionSeenLocked(l.window)
 	}
 }
 
@@ -145,11 +181,21 @@ func (s *Session) markCompletionSeenLocked(windowID string) {
 }
 
 // MarkCompletionSeen records that the person has seen every turn a window has
-// finished so far, which is what dismissing a finished item in the Inbox says.
+// finished so far, which is what showing the pane to the person says.
 func (s *Session) MarkCompletionSeen(windowID string) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	s.markCompletionSeenLocked(windowID)
+}
+
+// MarkTurnSeen records that the person has seen turn of a window. It does
+// nothing when the window has finished a later turn since.
+func (s *Session) MarkTurnSeen(windowID string, turn uint64) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	if w, ok := findWindowState(s.state, windowID); ok && turn >= w.CompletionSeq {
+		s.markCompletionSeenLocked(windowID)
+	}
 }
 
 // MarkCompletionUnseen forgets that the person saw a window's last finished

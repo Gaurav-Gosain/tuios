@@ -321,3 +321,33 @@ func TestAnOldHostIsPolledWithANote(t *testing.T) {
 		t.Errorf("a host that cannot resume gave %v, want errFleetOld", err)
 	}
 }
+
+func TestHostRefreshesWhenAnotherClientReadsATurn(t *testing.T) {
+	hub, far := startHubAndFar(t)
+	sess := makeSessionWithWindow(t, far.daemon, "remote-work")
+	win := sess.GetState().Windows[0].ID
+	waitForHostUp(t, hub, "build")
+	waitFleetLive(t, hub, "build")
+	client := dialVerb(t, far.socket)
+	setAgentState(t, client, "remote-work", win, "working", "", "")
+	setAgentState(t, client, "remote-work", win, "done", "", "")
+	waitSeen := func(want bool) {
+		t.Helper()
+		deadline := time.Now().Add(fleetBudget * testDeadlineScale)
+		for time.Now().Before(deadline) {
+			rows, _ := hub.fleet.cachedSessions("build")
+			for _, row := range sessionRowsOut(rows) {
+				if row.Name == "remote-work" && row.AgentState == "done" && row.DoneSeen == want && len(row.Agents) == 1 && row.Agents[0].DoneSeen == want {
+					return
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("the link did not report done_seen=%v", want)
+	}
+	waitSeen(false)
+	sess.MarkCompletionSeen(win)
+	waitSeen(true)
+	sess.MarkCompletionUnseen(win)
+	waitSeen(false)
+}

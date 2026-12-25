@@ -163,7 +163,7 @@ func (d *Daemon) markAttentionSettle(cs *connState, p markAttentionParams) (any,
 	}
 	for _, it := range items {
 		if closed, ok := d.attention.dismiss(it.ID); ok {
-			sess.MarkCompletionSeen(closed.Window)
+			sess.MarkTurnSeen(closed.Window, closed.CompletionSeq)
 			out["id"] = closed.ID
 		}
 	}

@@ -169,15 +169,15 @@ func (m *OS) sidebarDoneDeadlines(now time.Time, at func(time.Time)) {
 	if hold <= 0 || !m.agentsOn() || len(m.SidebarAgentSeen) == 0 && len(m.SidebarAgentSeenSeq) == 0 {
 		return
 	}
-	check := func(id, state string, stateAt int64, running int) {
-		e := sidebarAgentEntry{WindowID: id, State: state, DoneSeen: m.agentSeen(id), StateAt: stateAt, Subagents: running}
+	check := func(id, state string, seq uint64, stateAt int64, running int) {
+		e := sidebarAgentEntry{WindowID: id, State: state, DoneSeen: m.agentSeen(id, seq), StateAt: stateAt, Subagents: running}
 		if _, _, until := m.donePresentation(&e, now); !until.IsZero() {
 			at(until)
 		}
 	}
 	for _, w := range m.Windows {
 		if w != nil && !hiddenFromLists(w) {
-			check(w.ID, w.AgentState, w.AgentStateAt, w.AgentSubagents)
+			check(w.ID, w.AgentState, w.AgentCompletionSeq, w.AgentStateAt, w.AgentSubagents)
 		}
 	}
 	if m.DaemonClient != nil {
@@ -188,7 +188,7 @@ func (m *OS) sidebarDoneDeadlines(now time.Time, at func(time.Time)) {
 			for i := range session.Windows {
 				w := &session.Windows[i]
 				if !w.Scratch {
-					check(w.ID, w.AgentState, w.AgentStateAt, w.Subagents)
+					check(w.ID, w.AgentState, w.CompletionSeq, w.AgentStateAt, w.Subagents)
 				}
 			}
 		}
