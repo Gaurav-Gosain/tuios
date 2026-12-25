@@ -2,8 +2,8 @@ package kit
 
 import (
 	"strconv"
-	"sync"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
