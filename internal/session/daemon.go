@@ -1344,16 +1344,32 @@ func (d *Daemon) serveHerdrOn(l net.Listener, socketPath string) {
 	}
 }
 
+const startupSweepDelay = 5 * time.Second
+
+func (d *Daemon) afterStart(delay time.Duration, fn func()) {
+	d.goTracked(func() {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-d.ctx.Done():
+			return
+		case <-timer.C:
+			fn()
+		}
+	})
+}
+
 func (d *Daemon) serve() {
 	if d.federation != nil {
 		d.loadHostSwitches()
 		d.federation.Start(d.ctx)
 	}
 	d.transfers.load()
-	d.goTracked(func() {
+	d.afterStart(startupSweepDelay, func() {
 		if n := worktree.SweepTemp(); n > 0 {
 			LogBasic("Removed %d temporary git folders an earlier daemon left", n)
 		}
+		sweepOpenedCopies(d.openedKeep)
 	})
 	d.fleet.start(d.ctx)
 	d.startHostsWatch()
@@ -1371,7 +1387,6 @@ func (d *Daemon) serve() {
 	d.goTracked(d.agentMonitor)
 	d.goTracked(d.memoryMonitor)
 	d.goTracked(d.listingNotifier)
-	d.goTracked(func() { sweepOpenedCopies(d.openedKeep) })
 }
 
 func sweepOpenedCopies(keep time.Duration) {

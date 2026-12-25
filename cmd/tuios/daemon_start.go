@@ -93,8 +93,9 @@ func startDaemonBackground(daemonArgs ...string) error {
 	childGone := false
 	var childErr error
 	var probeErr error
+	wait := time.Millisecond
 	for time.Now().Before(deadline) {
-		step := time.Now().Add(min(50*time.Millisecond, time.Until(deadline)))
+		step := time.Now().Add(min(wait, time.Until(deadline)))
 		var running bool
 		running, probeErr = session.DaemonAvailableAt(path, time.Until(step))
 		if running {
@@ -113,6 +114,7 @@ func startDaemonBackground(daemonArgs ...string) error {
 			}
 		case <-time.After(time.Until(step)):
 		}
+		wait = min(wait*2, 50*time.Millisecond)
 	}
 
 	if probeErr != nil {

@@ -73,14 +73,16 @@ func WaitForDaemon(timeout time.Duration) (bool, error) {
 		return false, err
 	}
 	deadline := time.Now().Add(timeout)
+	wait := time.Millisecond
 	for time.Now().Before(deadline) {
-		step := time.Now().Add(min(50*time.Millisecond, time.Until(deadline)))
+		step := time.Now().Add(min(wait, time.Until(deadline)))
 		var running bool
 		running, err = DaemonAvailableAt(path, time.Until(step))
 		if running {
 			return true, nil
 		}
 		time.Sleep(time.Until(step))
+		wait = min(wait*2, 50*time.Millisecond)
 	}
 	return false, err
 }
