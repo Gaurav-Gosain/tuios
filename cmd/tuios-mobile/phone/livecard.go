@@ -38,9 +38,10 @@ type LiveCard struct {
 	Mood livecard.State
 
 	// Agents are the first of them, as the looks of the card draw them, and
-	// More is how many are left out. Side is the text beside Title when there
+	// More is how many are left out. Keys names the same agents. Side is the text beside Title when there
 	// are several agents.
 	Agents []livecard.Agent
+	Keys   []AgentKey
 	More   int
 	Side   string
 	// Known is false while the app has not read yet what an agent did.
@@ -146,7 +147,7 @@ func LiveCardOf(ms []Machine, keys []AgentKey, lines int, loc *time.Location, fa
 		}
 		if i < livecard.MostAgents {
 			a, known := f.agent(facts, loc)
-			c.Agents, c.Known = append(c.Agents, a), c.Known && known
+			c.Agents, c.Keys, c.Known = append(c.Agents, a), append(c.Keys, f.key()), c.Known && known
 		} else {
 			c.More++
 		}

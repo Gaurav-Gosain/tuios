@@ -92,6 +92,8 @@ func (f *follower) hide() {
 	f.endLocked(nil)
 }
 
+func (f *follower) holds(phone.AgentKey) bool { return false }
+
 func (f *follower) opens() phone.AgentKey {
 	f.mu.Lock()
 	defer f.mu.Unlock()

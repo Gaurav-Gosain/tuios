@@ -42,8 +42,10 @@ func (n *notifier) askOf(r phone.Row) *livecard.Ask {
 		} else {
 			ask = phone.AskOf(r, nil, false, n.lock(), phone.Rights{})
 		}
-		if a == nil || a.Answered || !n.on() {
+		if a == nil || a.Answered || !n.tracks() {
 			ask.May = nil
+		} else {
+			ask.Item = noteID(r.Machine, r.Item.ID) + " " + r.Item.RequestID
 		}
 		n.asked[ask.ID] = key
 	}
@@ -100,7 +102,7 @@ func (n *notifier) cardAnswer(id, action string) {
 	r := a.row()
 	key = phone.AgentKey{Machine: r.Machine, Session: r.Session(), Window: r.Window()}
 	may := phone.AskOf(r, a.Prompt, a.Cut, n.lock(), n.rights(r.Machine)).May
-	if !n.on() || !slices.Contains(may, action) {
+	if !n.tracks() || !slices.Contains(may, action) {
 		n.mu.Unlock()
 		defer handled()
 		log.Printf("live card: %s is not allowed on the card", action)

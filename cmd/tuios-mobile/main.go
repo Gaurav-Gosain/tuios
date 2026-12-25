@@ -253,6 +253,7 @@ func start(shared *incoming, first *touches) {
 	wants := func() bool { return livecard.Here() && !app.Settings().NoLiveCard }
 	face := cardFace{ask: note.askOf, look: func() (livecard.Look, bool) { s := app.Settings(); return s.LiveCardLook, s.Grey }}
 	face.work = newCardWork(b, func() { follow.sync() })
+	cards, begin := wants, func() {}
 	if runtime.GOOS == "ios" {
 		note.awake = func() func() { return mygo.Power.KeepRunning("Sending your answer") }
 		note.handled = func(ask string) {
@@ -267,16 +268,19 @@ func start(shared *incoming, first *touches) {
 				log.Printf("live card: %v", err)
 			}
 		})
-		k.face = face
+		k.face, k.moved = face, note.sync
 		kept, _ := os.ReadFile(filepath.Join(dir, "livecard.json"))
 		follow = k
-		go k.begin(kept)
+		begin = func() { k.begin(kept) }
 	} else {
-		f := newFollower(b, app, systemCard{}, func() bool { return wants() && allowed.Load() }, note.lock, b.Hold)
+		cards = func() bool { return wants() && allowed.Load() }
+		f := newFollower(b, app, systemCard{}, cards, note.lock, b.Hold)
 		f.face = face
 		follow = f
 	}
 	note.answered, note.moved = follow.answered, follow.sync
+	note.cards, note.holds = cards, follow.holds
+	go begin()
 	note.live = func(hide bool) {
 		if hide {
 			go follow.hide()

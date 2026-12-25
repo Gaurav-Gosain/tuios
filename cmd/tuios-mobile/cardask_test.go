@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -10,13 +11,13 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-func cardAsks(t *testing.T, rule phone.LockRule, it dc.AttentionItem) *alertRig {
+func cardAsks(t *testing.T, rule phone.LockRule, it ...dc.AttentionItem) *alertRig {
 	t.Helper()
 	r := alerts(t)
 	r.n.lock = func() phone.LockRule { return rule }
 	r.m.State.Daemon = "run1"
 	r.n.setFront(false)
-	r.items(it)
+	r.items(it...)
 	return r
 }
 
@@ -135,5 +136,54 @@ func TestTheButtonsOfTheCard(t *testing.T) {
 		if got := r.ask().May; !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
+	}
+}
+
+// TestAQuestionHasOnePlace: while the card shows the agent, its question gets no
+// notification. When the card goes, the notification takes over without a sound.
+// Another agent and a person in the app have the notification as before.
+func TestAQuestionHasOnePlace(t *testing.T) {
+	r := cardAsks(t, everything)
+	var card atomic.Bool
+	card.Store(true)
+	r.n.holds = func(key phone.AgentKey) bool { return card.Load() && key.Window == "w1" }
+	r.items(approvalItem("1", "git push"))
+	time.Sleep(20 * time.Millisecond)
+	r.want("the card has it")
+	if a := r.ask(); !slices.Equal(a.May, []string{livecard.Allow, livecard.Deny}) || a.Item == "" {
+		t.Fatalf("the card has no buttons: %+v", a)
+	}
+	loud := r.loud
+	card.Store(false)
+	r.n.sync()
+	r.want("the card is gone", "1|a1: Run this command?|git push|Allow once"+reject)
+	if r.loud != loud {
+		t.Fatal("the person hears of one question two times")
+	}
+	card.Store(true)
+	r.n.sync()
+	r.want("the card is back")
+}
+
+// TestTheCardAnswersWithoutNotifications: the person has notifications off and the
+// card on. The card has its buttons, no notification comes, and the answer goes.
+func TestTheCardAnswersWithoutNotifications(t *testing.T) {
+	r := cardAsks(t, everything)
+	r.n.on, r.n.cards = func() bool { return false }, func() bool { return true }
+	r.items(approvalItem("1", "git push"))
+	a := r.ask()
+	if !slices.Equal(a.May, []string{livecard.Allow, livecard.Deny}) {
+		t.Fatalf("the question: %+v", a)
+	}
+	r.n.cardAnswer(a.ID, livecard.Deny)
+	r.notes("after the machine took it", "Rejected")
+	r.want("no notification")
+	if !slices.Equal(r.sent, []string{"r1 deny "}) {
+		t.Fatalf("sent %q", r.sent)
+	}
+	r.n.cards = func() bool { return false }
+	r.items(approvalItem("2", "ls"))
+	if a := r.ask(); a.May != nil {
+		t.Fatalf("both are off, and the card answers: %+v", a)
 	}
 }

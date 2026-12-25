@@ -143,6 +143,9 @@ type Ask struct {
 	// Note takes the place of the buttons after a press: "Sending", then what
 	// the machine reported.
 	Note string `json:"note,omitempty"`
+	// Item names the question on this device, or is empty while the person needs
+	// no call for it. The card does not get it.
+	Item string `json:"-"`
 }
 
 // Chooser picks the look of the card. It keeps a look until the number of

@@ -18,7 +18,8 @@ type fakeActivity struct {
 	card           livecard.Card
 	ends           int
 	// slow is how many changes the system does not take in time.
-	slow int
+	slow  int
+	calls []string
 }
 
 func (a *fakeActivity) Adopt() (bool, error) { return a.running, nil }
@@ -31,6 +32,12 @@ func (a *fakeActivity) Start(c livecard.Card) error {
 	return nil
 }
 
+func (r *cardRig) asks(item string) {
+	r.ask = &livecard.Ask{ID: item, Item: item, Short: "asks to run a command", Words: "Run this command?"}
+	r.m.State.Items = []dc.AttentionItem{{ID: item, Kind: dc.AttentionApproval, Session: "web", Window: "api", Summary: "approve Bash: ls"}}
+	r.say(dc.AgentNeedsInput)
+}
+
 func (a *fakeActivity) Update(c livecard.Card) error {
 	if !a.running {
 		return errors.New("no activity")
@@ -40,6 +47,9 @@ func (a *fakeActivity) Update(c livecard.Card) error {
 		return errors.New("context deadline exceeded")
 	}
 	a.card = c
+	if c.Alert != nil {
+		a.calls = append(a.calls, c.Alert.Title+": "+c.Alert.Body)
+	}
 	return nil
 }
 
@@ -66,6 +76,8 @@ type cardRig struct {
 	p     *presence
 	clock time.Time
 	later []*timer
+	ask   *livecard.Ask
+	moved chan struct{}
 }
 
 type timer struct {
@@ -85,6 +97,8 @@ func (r *cardRig) LooksAt(_, _, window string) bool { return window == r.looks }
 func (r *cardRig) launch() {
 	r.k = newKeeper(r, r, &r.act, func() bool { return !r.off }, func() phone.LockRule { return phone.LockRule{} }, func(on bool) { r.held = on }, func(b []byte) { r.kept = b })
 	r.k.gap = 0
+	r.k.face.ask = func(phone.Row) *livecard.Ask { return r.ask }
+	r.k.moved = func() { r.moved <- struct{}{} }
 	after := func(d time.Duration, fn func()) func() {
 		x := &timer{at: r.clock.Add(d), fn: fn}
 		r.later = append(r.later, x)
@@ -143,7 +157,7 @@ func (r *cardRig) do(event string) {
 
 func working(t *testing.T) *cardRig {
 	t.Helper()
-	r := &cardRig{t: t, clock: time.Unix(1e9, 0), m: phone.Machine{Name: "studio"}, looks: "api"}
+	r := &cardRig{t: t, moved: make(chan struct{}, 10000), clock: time.Unix(1e9, 0), m: phone.Machine{Name: "studio"}, looks: "api"}
 	r.launch()
 	r.say(dc.AgentWorking)
 	r.looks = ""
@@ -254,5 +268,43 @@ func TestAMissedChangeGoesAgain(t *testing.T) {
 		if got != want || missed != 0 {
 			t.Errorf("%d changes in a row were too slow: the card says %q, %d missed", slow, got, missed)
 		}
+	}
+}
+
+// TestTheCardCallsOncePerQuestion: a question on the card calls the person one
+// time, also after more news of the agent. The next question calls again. A
+// question that the person looks at does not call.
+func TestTheCardCallsOncePerQuestion(t *testing.T) {
+	key := phone.AgentKey{Machine: "studio", Session: "web", Window: "api"}
+	r := working(t)
+	if !r.k.holds(key) || r.k.holds(phone.AgentKey{Machine: "studio", Session: "web", Window: "docs"}) {
+		t.Fatal("the card does not say which agents it shows")
+	}
+	r.do("background")
+	r.asks("1")
+	r.asks("1")
+	r.m.State.Agents[0].Message = "news"
+	r.k.sync()
+	if want := []string{"api: asks to run a command"}; !slices.Equal(r.act.calls, want) {
+		t.Fatalf("the first question calls %q", r.act.calls)
+	}
+	r.asks("2")
+	if len(r.act.calls) != 2 {
+		t.Fatalf("the second question: %q", r.act.calls)
+	}
+	r.do("active")
+	r.wait(2 * time.Second)
+	r.looks = "api"
+	r.asks("3")
+	r.looks = ""
+	r.do("background")
+	r.k.sync()
+	if len(r.act.calls) != 2 {
+		t.Fatalf("a question that the person saw calls: %q", r.act.calls)
+	}
+	r.act.running = false
+	r.k.hide()
+	if r.k.holds(key) {
+		t.Fatal("a card that is gone still holds the question")
 	}
 }
