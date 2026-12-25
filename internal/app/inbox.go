@@ -765,7 +765,7 @@ func (m *OS) inboxAlertable(it session.AttentionItem, policy config.AgentAlertPo
 	if it.Kind == session.AttentionMail {
 		return policy.Enabled
 	}
-	return policy.Loud(inboxAlertState(it.Kind), it.Talked)
+	return policy.Loud(inboxAlertState(it.Kind), it.Talked || inboxDaemonNotice(it))
 }
 
 func (m *OS) scheduleInboxAlerts(ids []string) tea.Cmd {

@@ -88,6 +88,29 @@ func TestAnApprovalAlertsOnceAndANoticeNever(t *testing.T) {
 	}
 }
 
+// TestANoticeOfTuiosThatWaitsForThePersonAlerts: an errored item with no pane
+// is tuios asking the person, such as a config change that waits, and it alerts
+// though nobody talked to an agent. An errored agent that nobody talked to and
+// a notice about low memory raise nothing.
+//
+// Negative control: without inboxDaemonNotice in inboxAlertable, the waiting
+// change raises nothing.
+func TestANoticeOfTuiosThatWaitsForThePersonAlerts(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	captureHost(t, m)
+	m.applyInboxEvents(opened(
+		item("1", session.AttentionErrored, "other", "w", "tests failed", 1),
+		item("2", session.AttentionNotice, "", "", "memory is low", 2),
+	))
+	if len(m.Notifications) != 0 {
+		t.Fatalf("an agent nobody talked to or a memory notice alerts: %+v", m.Notifications)
+	}
+	m.applyInboxEvents(opened(item("3", session.AttentionErrored, "", "", "Run tuios config apply", 3)))
+	if len(m.Notifications) != 1 || !strings.Contains(m.Notifications[0].Message, "agent-3") {
+		t.Fatalf("a change that waits for the person: %+v, want one alert", m.Notifications)
+	}
+}
+
 // TestInboxAlertWaitsOutTheSettleWindow: an item that closes inside the window
 // raises nothing, one that stays raises its alert when the window ends.
 func TestInboxAlertWaitsOutTheSettleWindow(t *testing.T) {
