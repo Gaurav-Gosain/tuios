@@ -439,7 +439,7 @@ struct LiveCardBody: View {
     @ViewBuilder private func middle(_ a: LiveCardState.Agent, _ lines: Int) -> some View {
         if place.card.look != .tilly, let note = place.note(a) {
             Text(note).font(.callout.weight(.semibold)).foregroundStyle(place.colors.text).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.opacity)
-        } else if place.card.look != .tilly, !place.full, a.state == .works, a.plan == nil {
+        } else if place.card.look != .tilly, a.state == .works, !place.full && a.plan == nil || place.full && a.step == nil {
             Text(place.does(a)).font(.callout).foregroundStyle(place.colors.text)
         } else if place.card.look != .tilly, place.full {
             if a.state == .works || a.state == .lost {
