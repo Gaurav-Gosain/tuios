@@ -243,7 +243,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 	}
 
 	if o.ShowInbox {
-		cmd = tea.Batch(cmd, o.InboxApprovalFetch(), o.InboxQuestionFetch(), o.InboxRecapFetch(), o.InboxAgentsTick(), o.InboxThreadFetch(), o.ReplyHistoryFetch(), o.CockpitImagePicture(), o.CockpitSideFetch())
+		cmd = tea.Batch(cmd, o.InboxRightsFetch(), o.InboxApprovalFetch(), o.InboxQuestionFetch(), o.InboxRecapFetch(), o.InboxAgentsTick(), o.InboxThreadFetch(), o.ReplyHistoryFetch(), o.CockpitImagePicture(), o.CockpitSideFetch())
 	} else if o.ShowAgentMail {
 		cmd = tea.Batch(cmd, o.ReplyHistoryFetch())
 	}

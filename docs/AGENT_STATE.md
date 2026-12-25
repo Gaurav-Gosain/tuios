@@ -6518,8 +6518,10 @@ There are three kinds of question:
   agent runs it with a reason. You answer `No`, `For this task, until the agent
   ends`, or `Always for this pane`.
 - **Another machine.** You press a key on one machine, and the other machine
-  does not allow it. The first machine says so. The other machine shows the
-  question. `Yes` adds one word to the `allow` list of that machine in
+  does not allow it. For an answer to an agent, see
+  [The first answer to an agent on another machine](#the-first-answer-to-an-agent-on-another-machine).
+  For all other access, the first machine says so, and the other machine shows
+  the question. `Yes` adds one word to the `allow` list of that machine in
   `config.toml` and applies only that change.
 
 How the questions behave:
@@ -6527,9 +6529,10 @@ How the questions behave:
 - The dialog starts on No. Keys and clicks do nothing until you stop typing for
   half a second. The answers are dim during that time. A key other than Down, Up
   and Enter goes back to No. Esc closes the dialog, and the question stays.
-- Only a key or a click in a client on this machine answers. A pane, a tape,
-  `send-keys`, a script and another machine cannot, and they cannot open the
-  dialog.
+- Only a key or a click in a client on this machine answers. There is one
+  exception, for the first answer to an agent on another machine. A pane, a
+  tape, `send-keys`, a script and another machine cannot, and they cannot open
+  the dialog.
 - tuios says which program asks and the id of its pane. The name of the pane and
   the reason are the agent's own words. They stand in rows of their own, in
   quotes and cut to one line. <kbd>Tab</kbd> closes the dialog and goes to the
@@ -6550,6 +6553,43 @@ How the questions behave:
   for `admin`.
 - Access from a question belongs to that pane. The agent cannot give it to
   another pane, and an agent that it starts does not get it.
+
+#### The first answer to an agent on another machine
+
+You work on `laptop` and press an answer for an agent on `alpha`. The first
+time, `alpha` asks you if `laptop` may answer its agents.
+
+1. Press the answer. tuios keeps it and says what comes next.
+2. Press <kbd>Enter</kbd>. The question of `alpha` opens in the same place.
+3. Press <kbd>y</kbd>. Your answer goes to the agent.
+
+The question of `alpha`:
+
+- It comes over the ssh connection that you have. `y` is Yes and `n` is No.
+  <kbd>Esc</kbd> closes the question and changes nothing.
+- Yes lets `laptop` answer agents on `alpha`, and gives nothing else. You and
+  the agents on `laptop` can then approve commands on `alpha`.
+- The access belongs to the name `laptop`. When the ssh key was not checked, that
+  name is only what the machine says. The question then tells you to say Yes only
+  if you just pressed an answer.
+- When `alpha` has the machine under another name in `config.toml`, the question
+  gives that name too. Check it before you say Yes.
+- It works one time, for two minutes. It shows only the request that your press
+  made.
+- tuios does not open it in a pane, on `laptop` or on `alpha`.
+
+An agent that can use ssh to `alpha` with a real terminal can still press y.
+
+When `laptop` cannot reach `alpha` with ssh, the card says where to say Yes.
+tuios keeps your answer for ten minutes and sends it after the Yes. If the agent
+asks something else before that, tuios does not send your answer.
+
+The Inbox on `alpha` then has a line such as "laptop may answer agents here since
+15:04." Press <kbd>1</kbd> on it for **Undo**, which takes the access back.
+
+A question that you cannot answer from this machine shows no answer buttons. The
+agents view puts it in a group of its own, apart from the questions that you can
+answer.
 
 **The access list.** The settings page lists all of it under **Daemon**,
 **Access**: who, what, and since when. <kbd>Enter</kbd> removes an entry, after

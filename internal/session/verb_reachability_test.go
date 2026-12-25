@@ -51,6 +51,7 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"read-agent#0":           {errCode: ErrVerbNoTranscript, why: "the fixture's pane runs no agent"},
 	"read-agent#1":           {errCode: ErrVerbNoTranscript, why: "the fixture's pane runs no agent"},
 	"read-agent#2":           {errCode: ErrVerbInvalidParams, why: "the fixture sent no prompt q3-7f2a41"},
+	"access-question#0":      {errCode: ErrVerbInvalidParams, why: "no answer was pressed on another machine, so no id is open"},
 	"remove-access#0":        {errCode: ErrVerbInvalidParams, why: "the fixture's daemon holds no access"},
 	"apply-config#0":         {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},
 	"apply-config#1":         {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},

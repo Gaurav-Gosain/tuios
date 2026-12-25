@@ -114,13 +114,13 @@ func TestInboxActsOnTheAttachedHost(t *testing.T) {
 // with alpha's default link policy, which leaves respond out. A dismiss only
 // hides a card for the person, so d on a Done card goes through. Answering a
 // held approval still needs respond, and so does a dismiss of it, because the
-// dismiss ends the hold. Both are refused, the client says what
-// alpha must allow, and the hook on alpha stays held.
+// dismiss ends the hold. For both, the client says that alpha asks first,
+// sends nothing before the Yes, and the hook on alpha stays held.
 //
 // Negative control: with dismiss-attention back on needRespond in the verb
 // registry, the first d is refused with "it needs \"respond\"" and the Done
-// card stays on alpha. With the held check cut from verbDismissAttention, the
-// last d goes through and no refusal shows.
+// card stays on alpha. With inboxNeedsYes
+// always false, no card says that alpha asks first.
 func TestInboxDismissOverALinkNeedsNoRespond(t *testing.T) {
 	f := startGlobalFleetWith(t, map[string]string{"beta": "someone@betabox"},
 		"[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 120\n")
@@ -162,17 +162,18 @@ func TestInboxDismissOverALinkNeedsNoRespond(t *testing.T) {
 	waitText(t, term, "alpha's held approval in the agents view", "Allow Bash?", "$ go test")
 	_ = term.WaitStable(uiTimeout)
 	pause(t, "the view takes no answer key in the moment after a card is shown", answerSettle)
-	if err := term.SendKeys("a", tuitest.Enter); err != nil {
-		t.Fatalf("answer the approval: %v", err)
+	for key, words := range map[string]string{"a": "Your answer: Allow once", "d": "Your answer: Dismiss"} {
+		if err := term.SendKeys(key); err != nil {
+			t.Fatalf("press %s on the approval: %v", key, err)
+		}
+		waitText(t, term, "the answer that waits for the Yes on alpha", words, "First, alpha asks you one time")
+		saveCockpitFrames(t, term, "link-dismiss-held-"+key)
+		if err := term.SendKeys(tuitest.Esc); err != nil {
+			t.Fatalf("cancel it: %v", err)
+		}
+		waitText(t, term, "the card with its answers again", "The first time, alpha asks you")
+		pause(t, "the view takes no answer key in the moment after a card is shown", answerSettle)
 	}
-	waitText(t, term, "the refused answer says what alpha must allow", "alpha does not let this machine answer agents yet. tuios asked there.")
-	saveCockpitFrames(t, term, "link-dismiss-answer-refused")
-
-	if err := term.SendKeys("d"); err != nil {
-		t.Fatalf("press d on the approval: %v", err)
-	}
-	waitText(t, term, "the refused dismiss of the held approval says what alpha must allow", "The dismiss did not go through: alpha does not")
-	saveCockpitFrames(t, term, "link-dismiss-held-refused")
 	stayTrue(t, "the hook on alpha stays held", 1500*time.Millisecond, func() (bool, string) {
 		select {
 		case err := <-hook.exited:

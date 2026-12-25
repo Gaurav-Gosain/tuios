@@ -39,6 +39,9 @@ func (m *OS) answerReason(r *inboxReasonLine) {
 //go:noinline
 func (m *OS) answerEnd(s answerStep, cause string) {
 	if m.Inbox.approvals.answer.step == s {
+		if c := m.Inbox.approvals.answer.confirm; c != nil && c.decision == inboxAskYes {
+			m.Inbox.approvals.kept = nil
+		}
 		m.setAnswer(inboxAnswer{}, cause)
 	}
 }

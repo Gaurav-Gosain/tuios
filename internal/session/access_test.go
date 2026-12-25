@@ -510,7 +510,7 @@ func TestAMachineIsHeldToItsKey(t *testing.T) {
 	table := map[string]string{"laptop": "this pairing"}
 	f.d.linkTableNames.Store(&table)
 	ask := func(peer string, pinned bool, pair string) (string, *verbError) {
-		res, verr := f.d.requestMachineAccess(&connState{viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: peer, linkPinned: pinned, linkPair: pair}, config.LinkAllowRespond, nonce)
+		res, verr := f.d.requestMachineAccess(&connState{viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: peer, linkPinned: pinned, linkPair: pair}, config.LinkAllowRespond, nonce, "")
 		if verr != nil {
 			return "", verr
 		}
@@ -561,7 +561,7 @@ func TestYesAppliesOnlyTheOneWord(t *testing.T) {
 		}
 	}
 	nonce := attachTUI(t, LinkHumanSocketPath(f.sp), "crew").HumanNonce()
-	res, verr := f.d.requestMachineAccess(&connState{viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: "laptop"}, config.LinkAllowRespond, nonce)
+	res, verr := f.d.requestMachineAccess(&connState{viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: "laptop"}, config.LinkAllowRespond, nonce, "")
 	if verr != nil {
 		t.Fatal(verr)
 	}
@@ -586,5 +586,72 @@ func TestYesAppliesOnlyTheOneWord(t *testing.T) {
 	data, _ := os.ReadFile(f.d.configPath)
 	if !strings.Contains(string(data), "respond") || !strings.Contains(string(data), "files") || !strings.Contains(string(data), "[hosts.other]") {
 		t.Errorf("the config after Yes is:\n%s", data)
+	}
+}
+
+// TestAMachineWithAnotherNameInTheConfigSaysSo: the config lists a machine as
+// build, and the machine calls itself laptop. The request says so when exactly
+// one linked machine has the id that the asker gives. The id is a claim: it
+// gives nothing, and Yes adds the one word to the name laptop only.
+//
+// Negative control: with listedAs always empty, the dialog does not name build.
+func TestAMachineWithAnotherNameInTheConfigSaysSo(t *testing.T) {
+	skipWithoutPeerPID(t)
+	hub, far := startHubAndFar(t)
+	twoWindowSession(t, hub, "work")
+	waitForHostUp(t, hub, "build")
+	hub.configPath = filepath.Join(t.TempDir(), "config.toml")
+	hosts := map[string]config.HostConfig{"build": {Addr: "unused", Allow: []string{"list", "files"}}}
+	hub.SetLinkPolicies(hosts)
+	if err := os.WriteFile(hub.configPath, []byte("[hosts.build]\naddr = \"unused\"\nallow = [\"list\", \"files\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nonce := attachTUI(t, LinkHumanSocketPath(hub.manager.SocketPath()), "work").HumanNonce()
+	may := func(machine, word string) bool {
+		return config.LinkPolicyFor(*hub.linkPolicies.Load(), machine).Allows(word)
+	}
+	before := config.LinkPolicyFor(*hub.linkPolicies.Load(), "laptop").Allow
+	ask := func(peer, instance string) (string, string) {
+		t.Helper()
+		res, verr := hub.requestMachineAccess(&connState{viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: peer}, config.LinkAllowRespond, nonce, instance)
+		if verr != nil {
+			t.Fatal(verr)
+		}
+		id, _ := res.(map[string]any)["request_id"].(string)
+		items, _, _ := hub.attention.list(attentionQuery{})
+		for _, it := range items {
+			if it.RequestID == id && id != "" {
+				return id, strings.Join(it.Access.Meaning, " ") + " " + it.Access.Warning
+			}
+		}
+		t.Fatalf("the request of %s is not open", peer)
+		return "", ""
+	}
+	id, words := ask("laptop", far.daemon.instance)
+	for _, want := range []string{"It says that it is your machine build. Check that before you say Yes.", "gives its own name"} {
+		if !strings.Contains(words, want) {
+			t.Errorf("the dialog does not say %q: %s", want, words)
+		}
+	}
+	for peer, instance := range map[string]string{"desk": "another id", "tablet": "", "build": far.daemon.instance} {
+		if _, words := ask(peer, instance); strings.Contains(words, "your machine") {
+			t.Errorf("the request of %s with the id %q says %s", peer, instance, words)
+		}
+	}
+	if again, words := ask("laptop", ""); again != id || strings.Contains(words, "your machine") {
+		t.Errorf("the next press with no id shows the request %s with %s", again, words)
+	}
+	if may("laptop", config.LinkAllowRespond) || may("build", config.LinkAllowRespond) {
+		t.Fatal("a machine got respond with no Yes")
+	}
+	if a, verr := hub.answerAccess(id, "Yes", "", "a test", nil); verr != nil || a == nil || !a.applied {
+		t.Fatalf("Yes gave %+v (%v)", a, verr)
+	}
+	got := config.LinkPolicyFor(*hub.linkPolicies.Load(), "laptop").Allow
+	if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(append(slices.Clone(before), config.LinkAllowRespond)))) {
+		t.Errorf("laptop may do %v, want what it had (%v) and respond", got, before)
+	}
+	if may("build", config.LinkAllowRespond) || slices.Contains(got, config.LinkAllowFiles) != slices.Contains(before, config.LinkAllowFiles) {
+		t.Error("the Yes changed build, or gave laptop what build has")
 	}
 }

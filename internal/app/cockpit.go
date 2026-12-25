@@ -27,10 +27,13 @@ const (
 	ckIdle
 	ckSettled
 	ckSnoozed
+	ckThere
 	ckGroups
 )
 
-var ckGroupTitles = [ckGroups]string{"Needs you", "Ready for review", "Working", "Idle", "Settled", "Snoozed"}
+var ckGroupTitles = [ckGroups]string{"Needs you", "Ready for review", "Working", "Idle", "Settled", "Snoozed", "Answer on"}
+
+var ckGroupOrder = [ckGroups]int{ckNeeds, ckThere, ckReview, ckWorking, ckIdle, ckSettled, ckSnoozed}
 
 const ckSettleAfter = session.AgentSettleAfter
 
@@ -378,6 +381,8 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			g = ckReview
 		case it.Kind == session.AttentionRexRun, inboxWithParent(it):
 			g = ckWorking
+		case m.inboxThere(it):
+			g = ckThere
 		}
 		idx := -1
 		if it.Window != "" {
@@ -474,9 +479,9 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 	by := m.ckGroupBy()
 	var bands []ckBand
 	ck.groupN = [ckGroups]int{}
-	for g := range ckGroups {
+	for _, g := range ckGroupOrder {
 		items := ck.ckPinFirst(m.ckGatherFans(groups[g], list), list)
-		if len(items) == 0 || itemsOnly && g != ckNeeds && g != ckSnoozed && g != ckReview {
+		if len(items) == 0 || itemsOnly && g != ckNeeds && g != ckThere && g != ckSnoozed && g != ckReview {
 			continue
 		}
 		n := 0
@@ -489,7 +494,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		if n == 0 || !ck.chipKeeps(g) {
 			continue
 		}
-		if by != "" && g != ckNeeds {
+		if by != "" && g != ckNeeds && g != ckThere {
 			bands = m.ckBandAdd(bands, by, g, items, itemsOnly, list)
 			continue
 		}
@@ -923,7 +928,15 @@ func (m *OS) ckGroupFolded(g int) bool {
 	return g == ckWorking && m.ckFoldWorking()
 }
 
-var ckGroupIDs = [ckGroups]string{"needs", "review", "working", "idle", "earlier", "snoozed"}
+func (m *OS) ckGroupTitle(g int) string {
+	if g == ckThere {
+		_, where := m.thereItems()
+		return ckGroupTitles[g] + " " + where
+	}
+	return ckGroupTitles[g]
+}
+
+var ckGroupIDs = [ckGroups]string{"needs", "review", "working", "idle", "earlier", "snoozed", "there"}
 
 func (ck *cockpitState) ckFoldsToFile() map[string]bool {
 	var out map[string]bool
@@ -1161,6 +1174,9 @@ func (m *OS) cockpitUnheldApproval() bool {
 // trust its folder, a trusts that folder. handled is false when no approval
 // waits, and the key then does what it does on any row.
 func (m *OS) CockpitAnswerLetter(key string) (tea.Cmd, bool) {
+	if r, ok := m.cockpitSelected(); ok && r.hasItem && m.refuseThere(r.item) {
+		return nil, true
+	}
 	if _, ok := m.cockpitHeldItem(); !ok {
 		if r, sel := m.cockpitSelected(); key == "a" && sel && r.hasItem && m.inboxOffersTrust(r.item) {
 			m.cockpitSync()
@@ -1317,11 +1333,13 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 		m.CockpitCycleFilter()
 	case "show-all":
 		m.cockpitShowAll()
-	case "chip:0", "chip:1", "chip:2", "chip:3":
+	case "chip:0", "chip:1", "chip:2", "chip:3", "chip:6":
 		g, _ := strconv.Atoi(strings.TrimPrefix(action, "chip:"))
 		m.cockpitChip(g)
 	case "dismiss":
 		return m.InboxDismiss()
+	case "ask-go", "ask-no":
+		return m.InboxConfirmKey(map[string]string{"ask-go": "enter", "ask-no": "esc"}[action])
 	case "follow":
 		m.CockpitThreadBottom()
 	case "go":

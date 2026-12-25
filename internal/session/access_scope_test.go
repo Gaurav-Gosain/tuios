@@ -188,7 +188,7 @@ func (f *accessFixture) machines(connections, each int, pinned bool, nonce strin
 			if pinned {
 				cs.linkPeer, cs.linkPinned, cs.linkPair = "box"+name, true, "this pairing"
 			}
-			if _, verr := f.d.requestMachineAccess(cs, config.LinkAllowRespond, nonce); verr == nil {
+			if _, verr := f.d.requestMachineAccess(cs, config.LinkAllowRespond, nonce, ""); verr == nil {
 				opened++
 			} else if verr.Code != ErrVerbRateLimited {
 				f.t.Fatal(verr)

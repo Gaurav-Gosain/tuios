@@ -91,7 +91,7 @@ func (m *OS) dockAgents() (present bool, waiting int) {
 			continue
 		}
 		present = true
-		if sidebarAttention(m.windowMarkState(w)) {
+		if sidebarAttention(m.windowMarkState(w)) && !m.windowThere(w) {
 			waiting++
 		}
 	}

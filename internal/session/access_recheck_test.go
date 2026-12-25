@@ -380,7 +380,7 @@ func TestARefusedFileStreamClosesItsFile(t *testing.T) {
 }
 
 const verbsCheckedAgain = `
-	add-reply-history add-task agent-activity agent-hook-event agent-mail-notice agent-message-receipts
+	access-question add-reply-history add-task agent-activity agent-hook-event agent-mail-notice agent-message-receipts
 	agent-preset agent-readiness agent-statusline-event agent-transcript answer-ask answer-prompt arrange
 	artifact-list ask-agent ask-human askpass attach-presence attach-task block-task bundle-worktree
 	cancel-queued capture-pane check-hold checkpoint-diff claim-task clear-history close-pane command-history

@@ -39,7 +39,7 @@ func newHeldConfig(t *testing.T) *heldConfig {
 
 func (h *heldConfig) asks(machine string) string {
 	h.t.Helper()
-	res, verr := h.d.requestMachineAccess(&connState{clientID: machine, viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: machine}, config.LinkAllowRespond, h.link)
+	res, verr := h.d.requestMachineAccess(&connState{clientID: machine, viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: machine}, config.LinkAllowRespond, h.link, "")
 	if verr != nil {
 		h.t.Fatal(verr)
 	}

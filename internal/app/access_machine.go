@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -35,14 +34,11 @@ func asksForAccess(call inboxVerbCall) inboxVerbCall {
 		}
 		refused := false
 		for _, access := range ce.Hint.Missing {
-			got, askErr := call("request-access", map[string]any{"access": access, "human_nonce": nonce}, accessAskTimeout)
-			var res struct {
-				Status string `json:"status"`
-			}
-			if askErr != nil || jsonx.Unmarshal(got, &res) != nil {
+			status, _, askErr := requestAccess(call, access, nonce)
+			if askErr != nil {
 				return raw, err
 			}
-			refused = refused || res.Status == session.AccessRefused
+			refused = refused || status == session.AccessRefused
 		}
 		return raw, &machineAccessErr{VerbCallError: ce, refused: refused}
 	}

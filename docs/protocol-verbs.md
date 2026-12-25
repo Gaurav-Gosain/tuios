@@ -8,6 +8,7 @@ It also has more about the verbs that need it.
 
 ## Verbs
 
+- [`access-question`](#access-question)
 - [`add-reply-history`](#add-reply-history)
 - [`add-task`](#add-task)
 - [`agent-activity`](#agent-activity)
@@ -286,6 +287,26 @@ It also has more about the verbs that need it.
 - [`wait-dir`](#wait-dir)
 - [`wait-for`](#wait-for)
 - [`zoom-window`](#zoom-window)
+
+### `access-question`
+
+Show the request for access that a pressed answer on another machine just made. tuios access answer calls it over ssh. The id works one time, for two minutes, and names one request: there is no way to list them. Refused in a pane and over a link. It gives nothing: the person answers with answer-ask.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | The question_id that request-access gave. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `request_id` | string | The request, for answer-ask. |
+| `question` | string | The title of the question, for answer-ask. |
+| `machine` | string | The name that the machine gives itself. |
+| `listed` | string | The name in this machine's config of the machine that it says it is, when that is another name. |
+| `pinned` | bool | Whether the machine's ssh key was checked. |
+
+```json
+{"id":1,"verb":"access-question","params":{"id":"5d0c0f6a41c2b7e9"}}
+```
 
 ### `add-reply-history`
 
@@ -4721,12 +4742,14 @@ Ask the person for access. From a pane, an agent asks for a grant that a call wa
 | `wait` | bool |  | `true` | Wait for the answer. A request over a link never waits. |
 | `timeout` | int |  | `120000` | How long to wait, in milliseconds, at most one hour. The request stays open after it. |
 | `human_nonce` | string |  |  | Over a link: the nonce of the person's client. Without it, a machine cannot ask. |
+| `instance` | string |  |  | Over a link: the id of the daemon that asks, from its own hello. When one of this machine's links reaches a daemon with that id, the question names that machine. It is a claim, and it gives nothing. |
 
 | Result field | Type | Description |
 |---|---|---|
 | `access` | string | The access asked for. |
 | `status` | string | open while the person has not answered, allowed, or refused. One of `open`, `allowed` or `refused`. |
 | `request_id` | string | The Inbox item's request, when one was made. |
+| `question_id` | string | Over a link, for respond: a one-time id for access-question. It lasts two minutes, and a new request replaces it. |
 | `note` | string | What to do next, in one or two sentences. |
 
 ```json

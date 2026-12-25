@@ -127,7 +127,7 @@ func (m *OS) cockpitCloseOneKey(l CockpitLayer) {
 func (l CockpitLayer) ownsAction(action string) bool {
 	switch l {
 	case CockpitLayerConfirm:
-		return action == "a" || action == "A" || action == "X"
+		return action == "a" || action == "A" || action == "X" || action == "ask-go" || action == "ask-no"
 	case CockpitLayerMenu:
 		return ckMenuControls[action]
 	case CockpitLayerSelect:

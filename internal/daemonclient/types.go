@@ -365,6 +365,17 @@ type AttentionItem struct {
 	Talked bool `json:"talked,omitempty"`
 	// Rex names the Rex block of a rex_run item.
 	Rex *RexRunRef `json:"rex,omitempty"`
+	// Given is set on the line that says what the person let another machine
+	// do. A client offers to undo it, with remove-access.
+	Given *AccessGiven `json:"given,omitempty"`
+}
+
+// AccessGiven is an access that the person gave to another machine. ID is
+// what remove-access takes.
+type AccessGiven struct {
+	ID      string `json:"id"`
+	Machine string `json:"machine"`
+	Access  string `json:"access"`
 }
 
 // RexRunRef names the Rex block of a rex_run item: the server by the name

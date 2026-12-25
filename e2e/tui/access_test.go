@@ -156,12 +156,16 @@ func TestAnAgentAsksForAccessItWasRefused(t *testing.T) {
 }
 
 // TestAMachineAsksForAccess: the person, attached here to a session on alpha,
-// answers an approval there, and alpha does not let this machine. This client
-// says so in plain words. Alpha's own client shows the request, Yes adds
-// respond to alpha's config.toml beside what was there, and the same key then
-// works.
+// answers an approval there, and alpha does not let this machine yet. The
+// client keeps the answer, and the question of alpha opens in the same place,
+// over ssh. Esc changes nothing. Yes adds respond to alpha's config.toml
+// beside what was there, and the answer that was kept goes by itself. Alpha's
+// Inbox then has one line, with no notice that the config waits, and Undo on
+// it takes the access back.
 //
-// NEGATIVE CONTROL: with asksForAccess returning call, alpha shows nothing.
+// NEGATIVE CONTROL: with keepAnswer always false, the first key sends the
+// answer and alpha refuses it. With SameHost comparing the transports as
+// written, the line stands under a notice that the config waits.
 func TestAMachineAsksForAccess(t *testing.T) {
 	f := startGlobalFleetWith(t, map[string]string{"beta": "someone@betabox"},
 		"# my own note\n[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 120\n")
@@ -176,39 +180,60 @@ func TestAMachineAsksForAccess(t *testing.T) {
 	}
 	hook := startHeldHookIn(t, f.alpha, "agents", `{"hook_event_name":"PermissionRequest","session_id":"e2e-access","tool_name":"Bash","tool_input":{"command":"go test ./..."}}`)
 	term := attachAgentsViewOnAlpha(t, f)
-	waitText(t, term, "alpha's held approval", "Allow Bash?", "$ go test")
+	waitText(t, term, "alpha's held approval, and what its first answer does", "Allow Bash?", "$ go test", "The first time, alpha asks you if this machine may answer.")
 	_ = term.WaitStable(uiTimeout)
-	pause(t, "the view takes no answer key in the moment after a card is shown", answerSettle)
-	sendKeys(t, term, "a", tuitest.Enter)
-	waitText(t, term, "the refusal in plain words", "alpha does not let this machine", "answer agents yet")
-	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "refused")
-
-	there := startIn(t, f.alpha, startOpts{args: []string{"attach", "agents"}, cols: 160, rows: 45, env: f.env})
-	if err := there.WaitFor(func(s tuitest.Screen) bool {
-		return containsAny(s.Text(), "answer agents here?", "asks for access. ctrl+b j opens it.")
-	}, uiTimeout); err != nil {
-		t.Fatalf("no message on alpha, long or short: %v\n%s", err, there.Snapshot())
-	}
-	savePNG(t, there.Screen(), hostPalette(t, ""), artifactDir(t), "notice")
-	pause(t, "no sign on screen says a client that just booted is ready for keys", insertGuard)
-	openAccess(t, there, "answer agents here?")
-	savePNG(t, there.Screen(), hostPalette(t, ""), artifactDir(t), "dialog")
-	sendKeys(t, there, keyDown, keyEnter)
 	path := filepath.Join(f.alpha, "XDG_CONFIG_HOME", "tuios", "config.toml")
+	ask := func() {
+		t.Helper()
+		pause(t, "the view takes no answer key in the moment after a card is shown", answerSettle)
+		sendKeys(t, term, "a")
+		waitText(t, term, "the answer that waits", "Your answer: Allow once", "See the question")
+		savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "kept")
+		sendKeys(t, term, tuitest.Enter)
+		waitText(t, term, "the question of alpha", "This question is from alpha.", "answer agents on alpha?", "Say Yes only if you just pressed an answer")
+		savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "question")
+		pause(t, "the question takes no Yes in its first moment", time.Second)
+	}
+	ask()
+	sendKeys(t, term, tuitest.Esc)
+	waitText(t, term, "the answer that still waits", "Your answer waits: Allow once.")
+	if data, err := os.ReadFile(path); err != nil || strings.Contains(string(data), "\"respond\"") {
+		t.Fatalf("ASSERTION: esc on the question changed alpha's config.toml (%v):\n%s", err, data)
+	}
+	ask()
+	sendKeys(t, term, "y")
 	config := waitForFileText(t, path, func(s string) bool { return strings.Contains(s, "\"respond\"") }, "alpha's config.toml never named respond")
 	for _, keep := range []string{"# my own note", "hold_seconds = 120", "\"mail\""} {
 		if !strings.Contains(config, keep) {
 			t.Errorf("ASSERTION: the edit lost %s:\n%s", keep, config)
 		}
 	}
-
-	pause(t, "a refused answer settles before the next one", answerSettle)
-	sendKeys(t, term, "a", tuitest.Enter)
 	select {
 	case <-hook.exited:
 	case <-time.After(20 * time.Second):
-		t.Fatalf("ASSERTION: after the Yes on alpha, the approval is still held:\n%s", term.Snapshot())
+		t.Fatalf("ASSERTION: after the Yes, the approval is still held:\n%s", term.Snapshot())
 	}
+
+	there := startIn(t, f.alpha, startOpts{args: []string{"attach", "agents"}, cols: 160, rows: 45, env: f.env})
+	if err := there.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
+		t.Fatalf("no client on alpha: %v\n%s", err, there.Snapshot())
+	}
+	windowManagementMode(t, there)
+	sendKeys(t, there, tuitest.Ctrl('b'), "i")
+	waitText(t, there, "the line that says who may answer", "may answer agents here since")
+	stayTrue(t, "no notice that the config waits", 5*time.Second, func() (bool, string) {
+		has, out := alphaInboxHas(t, f, "config apply")
+		return !has, out
+	})
+	sendKeys(t, there, keyUp, keyUp, keyUp)
+	waitText(t, there, "the button that takes it back", "1  Undo")
+	savePNG(t, there.Screen(), hostPalette(t, ""), artifactDir(t), "line")
+	sendKeys(t, there, "1")
+	waitForFileText(t, path, func(s string) bool { return !strings.Contains(s, "\"respond\"") && strings.Contains(s, "\"mail\"") }, "Undo never took respond away")
+	waitUntil(t, "the line goes with the access", uiTimeout, func() (bool, string) {
+		has, out := alphaInboxHas(t, f, "may answer agents here since")
+		return !has, out
+	})
 }
 
 // TestNothingButTheDialogAnswersARequest: a request waits. The pane that made

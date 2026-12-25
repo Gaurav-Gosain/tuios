@@ -234,6 +234,9 @@ func (d *Daemon) checkLinkDismissHeld(cs *connState, id string) *verbError {
 		return nil
 	}
 	it, ok := d.attentionItemAnywhere(id)
+	if ok && it.Host == "" && it.Given != nil {
+		return givenLineForbidden("dismisses")
+	}
 	if !ok || it.Host != "" || it.RequestID == "" || d.linkPolicy(cs).Allows(config.LinkAllowRespond) {
 		return nil
 	}

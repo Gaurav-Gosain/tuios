@@ -22,6 +22,10 @@ import (
 // AccessAsk is what the access dialog shows. See daemonclient.AccessAsk.
 type AccessAsk = daemonclient.AccessAsk
 
+// AccessGiven is an access that the person gave to another machine. See
+// daemonclient.AccessGiven.
+type AccessGiven = daemonclient.AccessGiven
+
 // AccessPrompt is one agent that a request for access covers. See
 // daemonclient.AccessPrompt.
 type AccessPrompt = daemonclient.AccessPrompt
@@ -98,6 +102,7 @@ type accessRecord struct {
 	Scope   string            `json:"scope,omitempty"`
 	Window  string            `json:"window,omitempty"`
 	Machine string            `json:"machine,omitempty"`
+	Listed  string            `json:"listed,omitempty"`
 	Reason  string            `json:"reason,omitempty"`
 	Name    string            `json:"name,omitempty"`
 	Harness string            `json:"harness,omitempty"`
@@ -116,6 +121,7 @@ type accessRecord struct {
 	request string
 	link    string
 	twin    bool
+	show    accessShow
 }
 
 type accessStore struct {
@@ -338,6 +344,10 @@ func (d *Daemon) accessItem(r *accessRecord) AttentionItem {
 			Kind: r.Kind, Access: r.Access, Wants: w.wants, Machine: r.Machine,
 			Reason: r.Reason, Meaning: slices.Clone(w.meaning), Warning: w.warning,
 		},
+	}
+	if r.Listed != "" {
+		item.Access.Meaning = append(item.Access.Meaning,
+			"It says that it is your machine "+r.Listed+". Check that before you say Yes.")
 	}
 	if r.Unsure {
 		item.Access.Warning = "A machine gives its own name here. Say Yes only if you just used " + r.Machine + "."
@@ -876,6 +886,7 @@ func (d *Daemon) removeAccess(id string) (AccessEntry, *verbError) {
 			s.dropLocked(func(r *accessRecord) bool {
 				return r.Kind == AccessMachine && r.Access == e.Access && strings.EqualFold(r.Machine, machine)
 			})
+			d.dropMachineAnswers(machine, e.Access)
 		case AccessLead:
 			if verr := d.keepLeadKind(e.Window, e.Access, false); verr != nil {
 				return e, verr

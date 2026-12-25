@@ -43,7 +43,7 @@ func (m *OS) settleRefusal(e sidebarAgentEntry, r ckRow) string {
 		return ""
 	case r.group == ckSettled:
 		return "This agent is at rest, so it is on the Settled shelf already."
-	case r.group == ckNeeds:
+	case r.group == ckNeeds, r.group == ckThere:
 		return "This agent needs you. Answer it or dismiss it, then settle it."
 	}
 	return ""

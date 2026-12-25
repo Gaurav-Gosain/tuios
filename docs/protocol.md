@@ -202,8 +202,8 @@ connection it opens from a pane. It is absent from an older daemon.
 
 `link_allow` lists the kinds of call that the link policy allows, such as
 `["list", "mail"]`, and `link_table` names the config table that sets the list,
-such as `[hosts.laptop]`. They are present only on a connection from another
-machine. A client reads them to say what it may do before the person tries it.
+such as `[hosts.laptop]`. `link_name` is the name that the other machine gave
+itself. They are present only on a connection from another machine. A client reads them to say what it may do before the person tries it.
 They are absent from an older daemon.
 
 `load` is the machine's load: `cores`, `load1` (the one-minute load
@@ -1193,6 +1193,10 @@ What changes for an existing caller:
   answer whose `prompts` are not the agents that wait gives `applied` false with
   reason `changed`.
 - A `forbidden` refusal for a missing grant names `request-access` in its hint.
+- A `finished` item gains `given`: the `id`, `machine` and `access` that the
+  person gave to another machine. Such an item has no pane. Pass `id` to
+  [remove-access](#remove-access) to take the access back. No other machine can
+  dismiss or snooze the item.
 
 **Trust per repository.** The new verb [trusted-repos](#trusted-repos) lists,
 adds and removes the repositories whose work folders start trusted. The list is
@@ -2031,7 +2035,7 @@ Over a link, these verbs need `list`.
 
 ### Agents and messages
 
-[`list-agents`](protocol-verbs.md#list-agents), [`read-agent`](protocol-verbs.md#read-agent), [`get-agent-state`](protocol-verbs.md#get-agent-state), [`set-agent-state`](protocol-verbs.md#set-agent-state), [`explain-agent-detect`](protocol-verbs.md#explain-agent-detect), [`agent-hook-event`](protocol-verbs.md#agent-hook-event), [`agent-statusline-event`](protocol-verbs.md#agent-statusline-event), [`explain-agent-screen`](protocol-verbs.md#explain-agent-screen), [`send-agent-message`](protocol-verbs.md#send-agent-message), [`read-agent-messages`](protocol-verbs.md#read-agent-messages), [`ask-agent`](protocol-verbs.md#ask-agent), [`ask-human`](protocol-verbs.md#ask-human), [`set-agent-meta`](protocol-verbs.md#set-agent-meta), [`set-agent-session`](protocol-verbs.md#set-agent-session), [`report-agent-activity`](protocol-verbs.md#report-agent-activity), [`agent-mail-notice`](protocol-verbs.md#agent-mail-notice), [`artifact-list`](protocol-verbs.md#artifact-list), [`agent-transcript`](protocol-verbs.md#agent-transcript), [`start-agent`](protocol-verbs.md#start-agent), [`resume-agent`](protocol-verbs.md#resume-agent), [`agent-activity`](protocol-verbs.md#agent-activity), [`resolve-pane`](protocol-verbs.md#resolve-pane), [`pane-grants`](protocol-verbs.md#pane-grants), [`set-pane-grants`](protocol-verbs.md#set-pane-grants), [`set-lead-answers`](protocol-verbs.md#set-lead-answers), [`let-lead-answer`](protocol-verbs.md#let-lead-answer), [`request-access`](protocol-verbs.md#request-access), [`list-access`](protocol-verbs.md#list-access), [`remove-access`](protocol-verbs.md#remove-access), [`trusted-repos`](protocol-verbs.md#trusted-repos), [`restrict-connection`](protocol-verbs.md#restrict-connection), [`list-conversations`](protocol-verbs.md#list-conversations), [`forget-conversation`](protocol-verbs.md#forget-conversation).
+[`list-agents`](protocol-verbs.md#list-agents), [`read-agent`](protocol-verbs.md#read-agent), [`get-agent-state`](protocol-verbs.md#get-agent-state), [`set-agent-state`](protocol-verbs.md#set-agent-state), [`explain-agent-detect`](protocol-verbs.md#explain-agent-detect), [`agent-hook-event`](protocol-verbs.md#agent-hook-event), [`agent-statusline-event`](protocol-verbs.md#agent-statusline-event), [`explain-agent-screen`](protocol-verbs.md#explain-agent-screen), [`send-agent-message`](protocol-verbs.md#send-agent-message), [`read-agent-messages`](protocol-verbs.md#read-agent-messages), [`ask-agent`](protocol-verbs.md#ask-agent), [`ask-human`](protocol-verbs.md#ask-human), [`set-agent-meta`](protocol-verbs.md#set-agent-meta), [`set-agent-session`](protocol-verbs.md#set-agent-session), [`report-agent-activity`](protocol-verbs.md#report-agent-activity), [`agent-mail-notice`](protocol-verbs.md#agent-mail-notice), [`artifact-list`](protocol-verbs.md#artifact-list), [`agent-transcript`](protocol-verbs.md#agent-transcript), [`start-agent`](protocol-verbs.md#start-agent), [`resume-agent`](protocol-verbs.md#resume-agent), [`agent-activity`](protocol-verbs.md#agent-activity), [`resolve-pane`](protocol-verbs.md#resolve-pane), [`pane-grants`](protocol-verbs.md#pane-grants), [`set-pane-grants`](protocol-verbs.md#set-pane-grants), [`set-lead-answers`](protocol-verbs.md#set-lead-answers), [`let-lead-answer`](protocol-verbs.md#let-lead-answer), [`request-access`](protocol-verbs.md#request-access), [`access-question`](protocol-verbs.md#access-question), [`list-access`](protocol-verbs.md#list-access), [`remove-access`](protocol-verbs.md#remove-access), [`trusted-repos`](protocol-verbs.md#trusted-repos), [`restrict-connection`](protocol-verbs.md#restrict-connection), [`list-conversations`](protocol-verbs.md#list-conversations), [`forget-conversation`](protocol-verbs.md#forget-conversation).
 
 ### The Inbox, the queue and review
 
@@ -2756,7 +2760,7 @@ Ask the person for access that the caller lacks. See
 
 Params: `access`, `reason` (one line of printable text, at most 160 bytes),
 `wait` (default true), `timeout` (milliseconds, default 2 minutes),
-`human_nonce`.
+`human_nonce`, `instance`.
 
 From a pane, `access` is a grant other than `admin`, or `startup` or `tools` of
 [set-lead-answers](#set-lead-answers), and `reason` is required. A pane that an
@@ -2764,6 +2768,14 @@ agent started asks for no more than that agent holds. Over a link, `access` is a
 link capability, and the call needs the nonce of the person's client on the
 machine that asks. That call does not wait. A process outside every pane is
 refused.
+
+Over a link, `instance` is the id that the asking daemon gives in its own
+`hello`. When exactly one link of this machine reaches a daemon with that id, and
+the config has another name for it, the question says so. The id is a claim. It
+changes the words of the question and gives no access.
+
+Over a link, a request for `respond` also returns `question_id`. See
+[access-question](#access-question).
 
 A pane has one open request for each access, and at most three in all. A fourth
 is `rate_limited`. One link connection has at most three, machines without a
@@ -2775,6 +2787,28 @@ Result, where `status` is `open`, `allowed` or `refused`:
 ```json
 {"result": {"type": "access_request", "access": "write", "status": "open",
  "request_id": "8cb1056fa8d7955f", "note": "The request waits for the person, and stays open. Go on with other work. The answer also comes as a message."}}
+```
+
+### access-question
+
+Show the request for access that a pressed answer on another machine just made.
+Params: `id`, the `question_id` of [request-access](#request-access).
+
+The other machine runs `tuios access answer` on this machine over ssh, and that
+command calls this verb. The id works one time, for two minutes. A new request
+replaces it. A wrong, used or old id is `invalid_params`, and no call lists the
+ids. A pane and a link are refused with `forbidden`. The verb gives no access:
+the person answers with `answer-ask` and the nonce of
+[attach-presence](protocol-verbs.md#attach-presence).
+
+An agent that can use ssh to this machine with a real terminal can still press
+y.
+
+Result:
+
+```json
+{"result": {"type": "access_question", "request_id": "8cb1056fa8d7955f",
+ "question": "Let laptop answer agents here?", "machine": "laptop", "listed": "macbook", "pinned": false}}
 ```
 
 ### list-access
@@ -8281,7 +8315,7 @@ the one before. The configuration is in
 | `respond` | `respond`, `reply-approval`, `release-agent-message`, `answer-ask`, `answer-prompt`, `register-push`, `list-push`, `remove-push`, `reply-history`, `add-reply-history` |
 | `transcripts` (or `respond`, which includes it) | `agent-transcript`. The call also needs the nonce of a person's attach. |
 | `files` | `file-read`, `file-preview`, `file-hash`, `file-walk`, `file-find`, `open-file-stream`, `file-mkdir`, `file-rename`, `file-remove`, `file-commit`, `file-abort`, `file-drop-dir`, `file-check`, `open-tree-stream`, `speed-test`. Writes are also held to `files_roots` and the deny list in [Files and transfers](#files-and-transfers), and reads to the read deny list. |
-| every one | `open-host-connection`, `retry-host`, `disconnect-host`, `connect-host`, `mute-host`, `set-pane-grants`, `set-lead-answers`, `let-lead-answer`, `request-access`, `list-access`, `remove-access` and `trusted-repos` (whose handlers refuse a link caller that is not the person), `transfer-start`, `transfer-list`, `transfer-pause`, `transfer-resume`, `transfer-cancel`, `transfer-answer`, `transfer-clear`, `host-speed-test`, `drop-files` (they make this daemon use its own links) |
+| every one | `open-host-connection`, `retry-host`, `disconnect-host`, `connect-host`, `mute-host`, `set-pane-grants`, `set-lead-answers`, `let-lead-answer`, `request-access`, `access-question`, `list-access`, `remove-access` and `trusted-repos` (whose handlers refuse a link caller that is not the person), `transfer-start`, `transfer-list`, `transfer-pause`, `transfer-resume`, `transfer-cancel`, `transfer-answer`, `transfer-clear`, `host-speed-test`, `drop-files` (they make this daemon use its own links) |
 
 Binary messages: `MsgList`, the PTY subscribe messages, `MsgGetTerminalState`,
 `MsgReadDir` and `MsgGetLogs` need `list`; `MsgAttach` needs `list` and

@@ -60,6 +60,9 @@ func (m *OS) InboxLetLead() tea.Cmd {
 	if !ok {
 		return nil
 	}
+	if m.refuseThere(it) {
+		return nil
+	}
 	one := m.inboxHandsLead(it)
 	if one == "" && !m.inboxOffersLead(it) {
 		m.ShowNotification(m.inboxKeyOr(config.ActionInboxLetLead, "Y")+" lets a lead agent answer a prompt of an agent that it started. No lead can answer this item.", "info", m.Settings.NotificationDuration)

@@ -523,8 +523,10 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		words string
 		group int
 	}
+	_, where := m.thereItems()
 	cnts := []cnt{
 		{l.ckStateMark("needs_input", ckGlyphNeeds), pal.Attention, counts[ckNeeds], "needs you", ckNeeds},
+		{l.ckStateMark("needs_input", ckGlyphNeeds), pal.FgDim, counts[ckThere], "on " + where, ckThere},
 		{l.ckStateMark("working", ckGlyphWorking), pal.Busy, counts[ckWorking], "working", ckWorking},
 		{l.ckStateMark("done", ckGlyphReview), pal.Success, counts[ckReview], "to review", ckReview},
 		{l.ckStateMark("idle", ckGlyphIdle), pal.FgMute, counts[ckIdle] + counts[ckSettled], "idle", ckIdle},
@@ -947,6 +949,10 @@ func (m *OS) ckRowMark(l ckLook, r ckRow, e sidebarAgentEntry) (string, color.Co
 	if m.ckArtFormRow(r, e) != "" {
 		return l.g(ckGlyphNeeds), l.pal.Attention
 	}
+	if r.hasItem && r.group == ckThere {
+		g, _ := l.ckItemMark(r.item)
+		return g, l.pal.FgDim
+	}
 	if r.hasItem && (r.agent < 0 || r.group == ckNeeds || r.group == ckSnoozed) {
 		return l.ckItemMark(r.item)
 	}
@@ -999,7 +1005,7 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		if ck.board {
 			title = ckStageTitle(r.group)
 		} else {
-			title = ckGroupTitles[r.group]
+			title = m.ckGroupTitle(r.group)
 		}
 		if f := m.Inbox.Filter; !ck.board && f != "" && r.group == ckNeeds {
 			title = inboxGroupTitle(f)
@@ -1021,7 +1027,7 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 			if ck.board {
 				words += " in " + strings.ToLower(ckStageTitle(r.group))
 			} else {
-				words += " " + strings.ToLower(ckGroupTitles[r.group])
+				words += " " + strings.ToLower(m.ckGroupTitle(r.group))
 			}
 			ck.hits = append(ck.hits, ckHit{x0: x, y0: top + y, x1: x + w, y1: top + y + 1, kind: ckHitMore, group: r.group})
 		}
@@ -1486,7 +1492,7 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 		if r.item.Kind == session.AttentionResume && len(r.item.RiskyFlags) > 0 {
 			ink = pal.Warn
 		}
-		if r.item.Kind == session.AttentionRexRun || r.item.Kind == session.AttentionNotice {
+		if r.item.Kind == session.AttentionRexRun || r.item.Kind == session.AttentionNotice || r.group == ckThere {
 			ink = pal.FgDim
 		}
 		if w := m.resumeRowWords(r.item); r.item.Kind == session.AttentionResume && w != "" {
@@ -1585,6 +1591,9 @@ func ckPRSegs(l ckLook, badge string, failed int) []ckSeg {
 
 func ckItemVerb(it session.AttentionItem) (verb, rest string) {
 	sum := printableTitle(it.Summary)
+	if it.Given != nil {
+		return "Access", sum
+	}
 	switch it.Kind {
 	case session.AttentionApproval:
 		if tool, text := risk.ParseSummary(it.Summary); tool != "" {
@@ -2038,10 +2047,11 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		}
 		return hints
 	case CockpitLayerConfirm:
-		if it, ok := m.cockpitHeldItem(); !ok || !m.inboxOnScreen(&it) {
+		decision := st.approvals.answer.confirm.decision
+		if it, ok := m.cockpitHeldItem(); decision != inboxAskYes && (!ok || !m.inboxOnScreen(&it)) {
 			return nil
 		}
-		return inboxConfirmHints(st.approvals.answer.confirm.decision)
+		return inboxConfirmHints(decision)
 	case CockpitLayerPeek:
 		if m.inboxOnScreen(&st.Peek.Item) {
 			return st.Peek.footerHints
@@ -2088,7 +2098,8 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 	} else if ok && r.kind == ckRowCard {
 		hints = m.ckCardHints(st.ck.cards[r.card])
 	} else if ok {
-		if it, held := m.cockpitHeldItem(); held && m.inboxOnScreen(&it) {
+		there := r.hasItem && m.inboxThere(r.item)
+		if it, held := m.cockpitHeldItem(); held && !there && m.inboxOnScreen(&it) {
 			words := [4]string{"allow", "always", "reject", "say why"}
 			if it.Kind == session.AttentionPlan {
 				words = [4]string{"approve", "accept edits", "keep planning", "say why"}
@@ -2106,14 +2117,17 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 				hints = append(hints, m.keyHints(config.ActionInboxDenyReason, words[3])...)
 			}
 		}
-		if r.hasItem {
+		if r.hasItem && r.item.Given != nil {
+			hints = append(hints, overlay.Hint{Key: "1", Label: "undo"})
+		}
+		if r.hasItem && m.inboxMayDismiss(r.item) {
 			hints = append(hints, m.keyHints(config.ActionInboxDismiss, "dismiss")...)
 		}
-		if r.hasItem && r.item.Kind == session.AttentionAsk && r.item.RequestID != "" && r.item.Access == nil {
+		if r.hasItem && !there && r.item.Kind == session.AttentionAsk && r.item.RequestID != "" && r.item.Access == nil {
 			hints = append(hints, overlay.Hint{Key: inboxAskKeys(r.item), Label: "answer"})
 		}
 		if r.hasItem {
-			if key := optionKeys(m.inboxQuestionOptions(r.item)); key != "" {
+			if key := optionKeys(m.inboxQuestionOptions(r.item)); key != "" && !there {
 				hints = append(hints, overlay.Hint{Key: key, Label: "choose"})
 			}
 		}
@@ -2127,7 +2141,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		if t := m.cockpitThread(); t != nil && t.pill != "" {
 			goLabel = "open agent"
 		}
-		if len(r.batch) == 0 {
+		if len(r.batch) == 0 && !(there && r.item.Window == "") {
 			hints = append(hints, m.keyHints(config.ActionInboxGo, goLabel)...)
 		}
 		if label := m.settleLabel(r); label != "" {
@@ -2137,7 +2151,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 			hints = append(hints, m.keyHints(config.ActionInboxPeek, "peek")...)
 		}
 		blocked := r.agent >= 0 && m.Inbox.ck.agents[r.agent].State == "needs_input"
-		if _, held := m.cockpitHeldItem(); !held && len(r.batch) == 0 && (!blocked || r.item.Kind == session.AttentionMail) {
+		if _, held := m.cockpitHeldItem(); !held && !there && len(r.batch) == 0 && (!blocked || r.item.Kind == session.AttentionMail) {
 			hints = append(hints, m.keyHints(config.ActionInboxReply, "reply")...)
 		}
 		if r.hasItem && m.inboxOffersTrust(r.item) {
@@ -2229,7 +2243,7 @@ func (m *OS) drawFoldFocus(c *ckCanvas, l ckLook, r ckRow, x, y, w, y1 int) {
 	if ck.board {
 		title = ckStageTitle(r.group)
 	} else {
-		title = ckGroupTitles[r.group]
+		title = m.ckGroupTitle(r.group)
 	}
 	c.text(x, y, right, ckSeg{t: title, fg: pal.Fg, attrs: ckBold}, ckSeg{t: "  " + strconv.Itoa(r.count), fg: pal.FgMute})
 	words := "The group is folded."
@@ -2614,6 +2628,9 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 		if r.item.Kind == session.AttentionMail {
 			words, bg = "mail", l.panel
 		}
+	case r.hasItem && r.group == ckThere:
+		g, ink = m.ckRowMark(l, r, e)
+		words = "answer on " + ckHostLabel(m.itemMachine(r.item.Host))
 	case r.hasItem && r.item.Kind == session.AttentionRexRun:
 		g, ink = l.ckMark("working", false)
 		words, bg = sidebarStateWords("working"), l.busyTint
@@ -2633,7 +2650,7 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 			words = "limit reached, resets " + at
 		}
 	}
-	if r.agent < 0 && !r.hasItem {
+	if r.agent < 0 && (!r.hasItem || r.item.Given != nil) {
 		return right
 	}
 	if e.Settled && r.group == ckSettled {
@@ -2665,6 +2682,8 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	if c.h < 30 {
 		base = 1
 	}
+	there, asks := m.inboxThere(it), m.inboxAsksYes(it)
+	far := there || asks
 	st.ck.cardRoom = max(y1-y0-base-2, 0)
 	var detail, inset []string
 	var planDetail func(int) []string
@@ -2735,6 +2754,14 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			}
 		}
 	}
+	var note []string
+	if planDetail == nil {
+		if m.inboxNeedsYes(it) {
+			note = m.inboxThereDetail(it, inner+2)
+		} else if !plain && !inboxRefusalInDetail(it) {
+			detail = append(detail, m.inboxRefusalLines(it, inner)...)
+		}
+	}
 	type btn struct{ key, label, action string }
 	var btns []btn
 	buttonRoom := w - 5
@@ -2779,6 +2806,8 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	switch {
 	case st.approvals.answer.reason != nil:
+	case it.Given != nil:
+		btns = append(btns, btn{"1", "Undo", "1"})
 	case len(r.batch) > 0:
 		if n := len(m.resumable(r.batch)); n > 0 {
 			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxResume, "y"), "Resume all", "resume"})
@@ -2869,6 +2898,17 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		}
 		btns = append(btns, namedButton(m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let “", one, "” answer this one", "let-lead"))
 	}
+	if far {
+		detail, inset, planDetail, note, btns = m.farDetail(it, there, inner), nil, nil, nil, nil
+		plain, cut, asked, trusts, menu, qopts, one = false, false, false, false, false, nil, ""
+		if asks && st.approvals.answer.reason == nil {
+			words := "Ask " + printableTitle(m.itemMachine(it.Host))
+			if m.opensThere(it) {
+				words = "See the question"
+			}
+			btns = []btn{{overlay.EnterKey(), words, "ask-go"}, {"esc", "Cancel", "ask-no"}}
+		}
+	}
 	wraps := len(btns) > 1
 	if fold && !held && len(btns) == 0 && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
 		detail, inset, btns, base = nil, nil, nil, 1
@@ -2904,6 +2944,9 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			}
 		}
 	}
+	if len(note) > 0 && (len(inset)+len(detail)+len(note) < room || m.inboxKeptFor(it) != nil) {
+		detail = append(append(detail, ""), note...)
+	}
 	if !held && !(menu && it.Kind == session.AttentionApproval) && (len(qopts) > 0 || one != "" || asked) {
 		detail = cardPreview(detail, room, "  ")
 		inset = cardPreview(inset, room-len(detail), "")
@@ -2918,7 +2961,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	h := base + len(detail) + len(inset) + buttonHeight
 	cut = cut || h > y1-y0
-	answerable := held || menu
+	answerable := !far && (held || menu)
 	if cut && (answerable || asked) {
 		inset, btns = nil, nil
 		key := m.inboxKeyOr(config.ActionInboxGo, "enter")
@@ -2943,10 +2986,10 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	typing, _ := m.inboxTypingHeld(it, now)
 	typing = typing && answerable && !cut
-	if !cut && !typing && ((held || trusts) && inboxPrintable(&it) || menu && !pk.Partial) {
+	if !far && !cut && !typing && ((held || trusts) && inboxPrintable(&it) || menu && !pk.Partial) {
 		m.noteInboxShown(&it, "card", pk, now)
 	}
-	if (held || menu && it.Kind == session.AttentionApproval) && !typing && !m.inboxOnScreen(&it) {
+	if !far && (held || menu && it.Kind == session.AttentionApproval) && !typing && !m.inboxOnScreen(&it) {
 		btns = nil
 	}
 	cy := max(y1-h, y0)
@@ -2954,6 +2997,9 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	barInk := pal.Attention
 	if !held {
 		_, barInk = l.ckItemMark(it)
+	}
+	if there {
+		barInk = pal.FgDim
 	}
 	for i := cy; i < y1; i++ {
 		c.text(x, i, 0, ckSeg{t: "▌", fg: barInk})
@@ -2977,6 +3023,9 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		title += "?"
 	}
 	g, gInk := l.ckItemMark(it)
+	if there {
+		gInk = pal.FgDim
+	}
 	ty, by := cy+1, cy+3
 	if base == 1 || y1-cy < h {
 		ty, by = cy, cy+1
@@ -2998,7 +3047,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	headerEnd := x + w - 2
 	if inboxRisky(it) || len(it.RiskyFlags) > 0 && len(r.batch) == 0 {
 		headerEnd = c.textR(x+w-2, ty, ckSeg{t: " risky ", fg: chromekit.Readable(pal.Warn, l.warnTint), bg: l.warnTint, attrs: ckBold})
-	} else if !answerable && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
+	} else if !answerable && !there && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
 		cross := "×"
 		if chromekit.UseASCII() {
 			cross = "x"
@@ -3081,7 +3130,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		for _, b := range btns {
 			x0 := bx
 			keyBg, keyInk, labelBg := pal.Card, pal.AccentBright, l.cursor
-			if b.action == "a" || b.action == "resume" || b.action == "1" && len(r.batch) == 0 {
+			if b.action == "a" || b.action == "resume" || b.action == "ask-go" || b.action == "1" && len(r.batch) == 0 {
 				keyBg, keyInk, labelBg = pal.Accent, pal.PillFg, pal.Accent
 			}
 			labelInk := pal.Fg

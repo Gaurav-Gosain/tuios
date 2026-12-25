@@ -297,6 +297,9 @@ type AttentionItem struct {
 	Talked bool `json:"talked,omitempty"`
 	// Rex names the Rex block of a rex_run item.
 	Rex *RexRunRef `json:"rex,omitempty"`
+	// Given is set on the line that says what the person let another machine
+	// do. A client offers to undo it, with remove-access.
+	Given *AccessGiven `json:"given,omitempty"`
 
 	remoteSeq uint64
 }
@@ -394,6 +397,10 @@ func attentionItemKey(it *AttentionItem) string {
 		}
 	case AttentionAsk:
 		return "ask\x00" + it.Session + "\x00" + it.RequestID
+	case AttentionFinished:
+		if it.Given != nil {
+			return machineAllowedKey(it.Given.Machine)
+		}
 	case AttentionErrored, AttentionNotice:
 		if it.Session == "" && it.Window == "" {
 			return "notice\x00" + it.Name

@@ -532,6 +532,9 @@ func (d *Daemon) verbMarkAttention(cs *connState, params json.RawMessage) (any, 
 		}
 		return nil, invalidParam("kind", "the pane has no "+echoName(p.Kind)+" item in the Inbox")
 	}
+	if it := a.items[id]; it != nil && it.Given != nil && cs != nil && cs.viaLink {
+		return nil, givenLineForbidden("snoozes")
+	}
 	switch p.Action {
 	case "snooze":
 		until, verr := p.snoozeUntil(a.clock())

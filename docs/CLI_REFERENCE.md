@@ -6219,6 +6219,11 @@ waits for your answer. The settings page shows the same list under **Daemon**,
   entry, and the name of the pane in quotes.
 - `tuios access remove ID`: take the access back. To remove a No lets the agent
   ask again.
+- `tuios access answer ID --here NAME`: show the question that another machine
+  asks you. tuios runs it over ssh when you answer an agent on another machine
+  for the first time. You do not type it. The id works one time, for two
+  minutes. See
+  [The first answer to an agent on another machine](AGENT_STATE.md#the-first-answer-to-an-agent-on-another-machine).
 - `--json`: print the result as JSON.
 
 Run it in a terminal outside tuios. It is refused in every pane.

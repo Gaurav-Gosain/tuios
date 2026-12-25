@@ -245,6 +245,7 @@ func (m *OS) applyPersonItems(msg personItemsMsg) tea.Cmd {
 	}
 	switch inner := msg.msg.(type) {
 	case InboxSnapshotMsg:
+		m.staleRights()
 		l.items = make(map[string]session.AttentionItem, len(inner.Items))
 		for _, it := range inner.Items {
 			l.items[it.ID] = it
@@ -258,6 +259,9 @@ func (m *OS) applyPersonItems(msg personItemsMsg) tea.Cmd {
 				continue
 			}
 			if ev.Action == session.AttentionClosed {
+				if ev.Item.Access != nil {
+					m.staleRights()
+				}
 				delete(l.items, ev.Item.ID)
 			} else {
 				l.items[ev.Item.ID] = *ev.Item
@@ -267,7 +271,7 @@ func (m *OS) applyPersonItems(msg personItemsMsg) tea.Cmd {
 		l.items = nil
 	}
 	m.mergePersonItems()
-	return batchCmds(l.listen(), m.InboxApprovalFetch(), m.InboxQuestionFetch())
+	return batchCmds(l.listen(), m.InboxApprovalFetch(), m.InboxQuestionFetch(), m.InboxRightsFetch())
 }
 
 func (m *OS) mergePersonItems() {

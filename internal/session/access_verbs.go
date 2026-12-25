@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 )
 
@@ -27,6 +28,7 @@ func (d *Daemon) verbRequestAccess(cs *connState, params json.RawMessage) (any, 
 		Wait       *bool  `json:"wait"`
 		Timeout    int    `json:"timeout"`
 		HumanNonce string `json:"human_nonce"`
+		Instance   string `json:"instance"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -36,7 +38,7 @@ func (d *Daemon) verbRequestAccess(cs *connState, params json.RawMessage) (any, 
 		return nil, invalidParam("timeout", "timeout is milliseconds and cannot be negative")
 	}
 	if cs != nil && cs.viaLink {
-		return d.requestMachineAccess(cs, p.Access, p.HumanNonce)
+		return d.requestMachineAccess(cs, p.Access, p.HumanNonce, p.Instance)
 	}
 	pa := d.paneAuthority(cs)
 	if pa.provenPane() == "" {
@@ -156,7 +158,25 @@ func (d *Daemon) askAccess(want accessRecord) (accessRecord, *verbError) {
 	return want, nil
 }
 
-func (d *Daemon) requestMachineAccess(cs *connState, access, nonce string) (any, *verbError) {
+func (d *Daemon) listedAs(peer, instance string) string {
+	if instance == "" || d.federation == nil {
+		return ""
+	}
+	listed := ""
+	for _, name := range d.federation.Table().Names() {
+		r, ok := d.federation.Report(name)
+		if !ok || r.Status != federation.StatusUp || r.Instance != instance {
+			continue
+		}
+		if listed != "" || strings.EqualFold(name, peer) {
+			return ""
+		}
+		listed = name
+	}
+	return listed
+}
+
+func (d *Daemon) requestMachineAccess(cs *connState, access, nonce, instance string) (any, *verbError) {
 	refuse := func(why string) (any, *verbError) {
 		LogBasic("Link %s refused request-access: %s", cs.clientID, why)
 		return nil, hintedVerbError(ErrVerbForbidden, why, &VerbHint{Detail: "Nothing was asked."})
@@ -179,11 +199,17 @@ func (d *Daemon) requestMachineAccess(cs *connState, access, nonce string) (any,
 	if d.linkPolicy(cs).Allows(access) {
 		return accessResult(access, AccessAllowed, "", "This machine has the access already."), nil
 	}
-	r, verr := d.askAccess(accessRecord{Kind: AccessMachine, Access: access, Machine: peer, Unsure: !pinned, link: cs.clientID})
+	listed := d.listedAs(peer, instance)
+	r, verr := d.askAccess(accessRecord{Kind: AccessMachine, Access: access, Machine: peer, Listed: listed, Unsure: !pinned, link: cs.clientID})
 	if verr != nil {
 		return nil, verr
 	}
-	return accessResult(access, r.State, r.request, ""), nil
+	d.noteListedAs(r.request, listed)
+	res := accessResult(access, r.State, r.request, "")
+	if id := d.showMachineAccess(r.request, access); id != "" {
+		res["question_id"] = id
+	}
+	return res, nil
 }
 
 func (d *Daemon) accessPerson(cs *connState, verb, nonce, sessionName string) *verbError {

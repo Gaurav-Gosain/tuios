@@ -32,6 +32,7 @@ var heldVerbs = map[string]bool{
 var personOnlyVerbs = map[string]bool{
 	"daemon-upgrade":       true,
 	"daemon-upgrade-check": true,
+	"access-question":      true,
 	"list-access":          true,
 	"remove-access":        true,
 	"request-access":       true,

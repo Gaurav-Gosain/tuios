@@ -30,15 +30,18 @@ type inboxApprovalState struct {
 	plan     inboxPlanView
 	question inboxQuestionView
 	refusal  inboxRefusal
+	kept     *inboxKept
+	sent     *inboxKept
 }
 
 type inboxRefusal struct {
+	itemID    string
 	requestID string
 	text      string
 }
 
 func (m *OS) refuseAnswer(it session.AttentionItem, text, level string) {
-	m.Inbox.approvals.refusal = inboxRefusal{requestID: it.RequestID, text: text}
+	m.Inbox.approvals.refusal = inboxRefusal{itemID: it.ID, requestID: it.RequestID, text: text}
 	m.cockpitTouch()
 	m.ShowNotification(text, level, m.Settings.NotificationDuration)
 }
@@ -50,14 +53,24 @@ func (m *OS) clearAnswerRefusal() {
 	}
 }
 
+func (m *OS) inboxRefusalText(it session.AttentionItem) string {
+	r := m.Inbox.approvals.refusal
+	if it.ID != "" && r.itemID == it.ID || it.RequestID != "" && r.requestID == it.RequestID {
+		return r.text
+	}
+	return ""
+}
+
+func inboxRefusalInDetail(it session.AttentionItem) bool {
+	return inboxHeld(it) && (it.Kind == session.AttentionPlan || inboxRisky(it) || it.DenyMessage)
+}
+
 func (m *OS) inboxRefusalLines(it session.AttentionItem, width int) []string {
 	words := partialPromptWords
 	if !m.inboxPartialPrompt(it) {
-		r := m.Inbox.approvals.refusal
-		if r.text == "" || it.RequestID == "" || r.requestID != it.RequestID {
+		if words = m.inboxRefusalText(it); words == "" || m.inboxThere(it) {
 			return nil
 		}
-		words = r.text
 	}
 	var lines []string
 	for _, l := range wrapPlain(words, max(width, 8)) {
@@ -153,8 +166,20 @@ func (m *OS) InboxConfirmOpen() bool {
 // InboxConfirmKey takes the key after an answer key: enter sends the
 // answer, and any other key drops it and does nothing else.
 func (m *OS) InboxConfirmKey(key string) tea.Cmd {
-	c := m.Inbox.approvals.answer.confirm
+	c, kept := m.Inbox.approvals.answer.confirm, m.Inbox.approvals.kept
 	m.answerEnd(answerConfirm, "key after the ask")
+	if c != nil && c.decision == inboxAskYes {
+		it, ok := m.inboxSelected()
+		if key != "enter" || !ok {
+			return nil
+		}
+		if m.Inbox.approvals.kept = kept; m.inboxKeptFor(it) == nil {
+			m.Inbox.approvals.kept = nil
+			m.refuseAnswer(it, "Not answered: this question changed. Read it, then answer", "warning")
+			return nil
+		}
+		return m.requestYes(it, false)
+	}
 	if c == nil || key != "enter" {
 		return nil
 	}
@@ -175,7 +200,7 @@ func (m *OS) InboxConfirmKey(key string) tea.Cmd {
 
 func (m *OS) inboxConfirmLine(it session.AttentionItem) (string, bool) {
 	c := m.Inbox.approvals.answer.confirm
-	if c == nil || c.itemID != it.ID {
+	if c == nil || c.itemID != it.ID || c.decision == inboxAskYes {
 		return "", false
 	}
 	target := inboxRiskTarget(it)
@@ -202,6 +227,8 @@ func inboxConfirmHints(decision string) []overlay.Hint {
 		word = "always allow"
 	case session.ApprovalAsk:
 		word = "hand back"
+	case inboxAskYes:
+		word = "go on"
 	}
 	return []overlay.Hint{{Key: overlay.EnterKey(), Label: word}, {Key: "esc", Label: "cancel"}}
 }
@@ -336,6 +363,9 @@ func inboxReplyExtras(it session.AttentionItem, decision string) map[string]any 
 // or plan (n).
 func (m *OS) InboxDenyReason() (tea.Cmd, bool) {
 	it, ok := m.inboxSelected()
+	if ok && m.refuseThere(it) {
+		return nil, true
+	}
 	if ok {
 		if cmd, handled := m.inboxMenuKey(it, "R"); handled {
 			return cmd, true

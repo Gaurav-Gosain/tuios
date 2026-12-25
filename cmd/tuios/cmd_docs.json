@@ -5,7 +5,7 @@
   },
   "tuios access": {
     "example": "  # List it\n  tuios access\n\n  # Remove one entry\n  tuios access remove 9f86d081884c7d65",
-    "long": "List the access that you gave to agents and to other machines, what you\nrefused, and the requests that wait for your answer.\n\nYou answer a request in tuios, in the dialog that it opens. No command answers\none. Settings, Daemon, Access shows the same list.\n\nRun this command in a terminal outside tuios. It is refused in every pane."
+    "long": "List the access that you gave to agents and to other machines, what you\nrefused, and the requests that wait for your answer.\n\nYou answer a request in tuios, in the dialog that it opens. When you answer an\nagent on another machine for the first time, tuios shows the question of that\nmachine in the same place. Settings, Daemon, Access shows the same list.\n\nRun this command in a terminal outside tuios. It is refused in every pane."
   },
   "tuios access remove": {
     "example": "  tuios access remove 9f86d081884c7d65",

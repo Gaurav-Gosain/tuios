@@ -2436,7 +2436,20 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case InboxDismissedMsg:
 		m.applyInboxDismissed(msg)
+		return m, m.InboxRightsFetch()
+
+	case InboxRightsMsg:
+		return m, m.applyInboxRights(msg)
+
+	case InboxAccessAskedMsg:
+		return m, m.applyInboxAccessAsked(msg)
+
+	case InboxUndoneMsg:
+		m.applyInboxUndone(msg)
 		return m, nil
+
+	case inboxThereDoneMsg:
+		return m, m.applyInboxThereDone(msg)
 
 	case InboxMarkedMsg:
 		m.applyInboxMarked(msg)
@@ -2475,7 +2488,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case InboxApprovalRepliedMsg:
 		m.applyInboxApprovalReplied(msg)
-		return m, nil
+		return m, m.InboxRightsFetch()
 
 	case inboxJumpMsg:
 		m.inboxJump(msg.item)
@@ -2599,7 +2612,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case InboxAskAnsweredMsg:
 		m.applyInboxAskAnswered(msg)
-		return m, nil
+		return m, m.InboxRightsFetch()
 
 	case InboxResumedMsg:
 		m.applyInboxResumed(msg)

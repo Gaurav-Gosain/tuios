@@ -397,6 +397,9 @@ func (d *Daemon) answerMachine(request, answer, shown, by, machine, access strin
 		}
 	}
 	a := d.confirmMachine(request, answer, shown, by, yes, policies)
+	if yes && a != nil && a.applied {
+		d.noteMachineAnswers(machine, access)
+	}
 	if !added || (a != nil && a.applied) {
 		return a, nil
 	}

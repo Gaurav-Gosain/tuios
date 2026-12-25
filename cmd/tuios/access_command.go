@@ -92,6 +92,7 @@ func newAccessCommand() *cobra.Command {
 		},
 	}
 	cmd.PersistentFlags().BoolVar(&jsonOutput, "json", false, "Output result as JSON")
+	cmd.AddCommand(newAccessAnswerCommand())
 	cmd.AddCommand(&cobra.Command{
 		Use:   "remove <id>",
 		Short: "Remove one entry of the access list",

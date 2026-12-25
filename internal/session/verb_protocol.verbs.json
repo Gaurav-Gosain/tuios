@@ -5949,6 +5949,10 @@
       {
         "name": "human_nonce",
         "description": "Over a link: the nonce of the person's client. Without it, a machine cannot ask."
+      },
+      {
+        "name": "instance",
+        "description": "Over a link: the id of the daemon that asks, from its own hello. When one of this machine's links reaches a daemon with that id, the question names that machine. It is a claim, and it gives nothing."
       }
     ],
     "returns": [
@@ -5965,12 +5969,50 @@
         "description": "The Inbox item's request, when one was made."
       },
       {
+        "name": "question_id",
+        "description": "Over a link, for respond: a one-time id for access-question. It lasts two minutes, and a new request replaces it."
+      },
+      {
         "name": "note",
         "description": "What to do next, in one or two sentences."
       }
     ],
     "examples": [
       "{\"id\":1,\"verb\":\"request-access\",\"params\":{\"access\":\"write\",\"reason\":\"Restart the dev server in pane web\",\"wait\":false}}"
+    ]
+  },
+  "access-question": {
+    "description": "Show the request for access that a pressed answer on another machine just made. tuios access answer calls it over ssh. The id works one time, for two minutes, and names one request: there is no way to list them. Refused in a pane and over a link. It gives nothing: the person answers with answer-ask.",
+    "params": [
+      {
+        "name": "id",
+        "description": "The question_id that request-access gave."
+      }
+    ],
+    "returns": [
+      {
+        "name": "request_id",
+        "description": "The request, for answer-ask."
+      },
+      {
+        "name": "question",
+        "description": "The title of the question, for answer-ask."
+      },
+      {
+        "name": "machine",
+        "description": "The name that the machine gives itself."
+      },
+      {
+        "name": "listed",
+        "description": "The name in this machine's config of the machine that it says it is, when that is another name."
+      },
+      {
+        "name": "pinned",
+        "description": "Whether the machine's ssh key was checked."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"access-question\",\"params\":{\"id\":\"5d0c0f6a41c2b7e9\"}}"
     ]
   },
   "list-access": {
