@@ -294,31 +294,59 @@ func TestLinuxGateRunLoopReusesWatch(t *testing.T) {
 	}
 }
 
-func TestLinuxGateRunLoopBatchesBulkReadsAndKeepsExitBytes(t *testing.T) {
-	const wantLines = 256
-	pty, cmd, err := ptyspawn.Spawn(80, 24, func() *exec.Cmd {
-		//tuios:allow-exec a test pane that emits a 16 KiB burst and exits
-		return exec.Command("/bin/sh", "-c", "i=0; while [ $i -lt 256 ]; do printf '0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab%03d\\n' $i; i=$((i+1)); done")
-	}, func(string, ...any) {})
+type fdPaneIO struct {
+	*os.File
+}
+
+func (f fdPaneIO) Resize(_, _ int) error { return nil }
+
+func (f fdPaneIO) Control(fn func(uintptr)) error {
+	rc, err := f.SyscallConn()
 	if err != nil {
-		t.Fatalf("spawn: %v", err)
+		return err
 	}
+	return rc.Control(fn)
+}
+
+func TestLinuxGateRunLoopBatchesBulkReadsAndKeepsExitBytes(t *testing.T) {
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, 0)
+	if err != nil {
+		t.Fatalf("socketpair: %v", err)
+	}
+	reader := fdPaneIO{os.NewFile(uintptr(fds[0]), "seqpacket-reader")}
+	writer := os.NewFile(uintptr(fds[1]), "seqpacket-writer")
 	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_ = pty.Close()
-		_ = cmd.Wait()
+		_ = reader.Close()
+		_ = writer.Close()
 	})
-	g := newReadGate(pty)
+
+	g := newReadGate(reader)
 	if g == nil {
 		t.Fatal("newReadGate returned nil")
 	}
 	t.Cleanup(g.close)
 
-	gotCh := make(chan []byte, 64)
+	const (
+		msgSize  = 3000
+		msgCount = 5
+		want     = msgSize * msgCount
+	)
+	payload := make([]byte, msgSize)
+	for i := range payload {
+		payload[i] = byte('a' + (i % 26))
+	}
+	for range msgCount {
+		if _, err := writer.Write(payload); err != nil {
+			t.Fatalf("write batch: %v", err)
+		}
+	}
+	tail := []byte("final-exit-bytes\n")
+
+	gotCh := make(chan []byte, 16)
 	done := make(chan bool, 1)
 	stop := make(chan struct{})
 	go func() {
-		ran := g.runLoop(pty, func(wait func(<-chan struct{}) (bool, error), read func([]byte) (int, error)) {
+		ran := g.runLoop(reader, func(wait func(<-chan struct{}) (bool, error), read func([]byte) (int, error)) {
 			var buf [16 * 1024]byte
 			for {
 				ready, werr := wait(stop)
@@ -339,42 +367,133 @@ func TestLinuxGateRunLoopBatchesBulkReadsAndKeepsExitBytes(t *testing.T) {
 		done <- ran
 	}()
 
-	var got []byte
-	lines := 0
-	maxChunk := 0
-	deadline := time.After(5 * time.Second)
-	for lines < wantLines {
+	var first []byte
+	select {
+	case first = <-gotCh:
+	case ran := <-done:
+		t.Fatalf("runLoop exited early (ran=%v)", ran)
+	case <-time.After(2 * time.Second):
+		close(stop)
+		t.Fatal("timed out waiting for batched read")
+	}
+	if len(first) <= 4095 {
+		close(stop)
+		t.Fatalf("batched read returned %d bytes, want > 4095 (expected %d)", len(first), want)
+	}
+	if len(first) != want {
+		close(stop)
+		t.Fatalf("batched read returned %d bytes, want %d", len(first), want)
+	}
+
+	if _, err := writer.Write(tail); err != nil {
+		close(stop)
+		t.Fatalf("write tail: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		close(stop)
+		t.Fatalf("close writer: %v", err)
+	}
+
+	var gotTail []byte
+	deadline := time.After(2 * time.Second)
+	for len(gotTail) < len(tail) {
 		select {
 		case chunk := <-gotCh:
+			gotTail = append(gotTail, chunk...)
+		case <-deadline:
+			close(stop)
+			t.Fatalf("timed out waiting for exit bytes, got %q", gotTail)
+		}
+	}
+	if string(gotTail) != string(tail) {
+		close(stop)
+		t.Fatalf("exit bytes = %q, want %q", gotTail, tail)
+	}
+	select {
+	case ran := <-done:
+		if !ran {
+			t.Fatal("runLoop returned false")
+		}
+	case <-time.After(2 * time.Second):
+		close(stop)
+		t.Fatal("runLoop did not exit on EOF")
+	}
+
+	pty, cmd, err := ptyspawn.Spawn(80, 24, func() *exec.Cmd {
+		//tuios:allow-exec a test pane that streams 512 KiB and exits
+		return exec.Command("/bin/sh", "-c", "yes '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde' | head -n 8192")
+	}, func(string, ...any) {})
+	if err != nil {
+		t.Fatalf("spawn: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = pty.Close()
+		_ = cmd.Wait()
+	})
+	pg := newReadGate(pty)
+	if pg == nil {
+		t.Fatal("newReadGate returned nil")
+	}
+	t.Cleanup(pg.close)
+
+	ptyCh := make(chan []byte, 512)
+	ptyDone := make(chan bool, 1)
+	ptyStop := make(chan struct{})
+	go func() {
+		ran := pg.runLoop(pty, func(wait func(<-chan struct{}) (bool, error), read func([]byte) (int, error)) {
+			var buf [16 * 1024]byte
+			for {
+				ready, werr := wait(ptyStop)
+				if werr != nil || !ready {
+					return
+				}
+				n, rerr := read(buf[:])
+				if n > 0 {
+					cp := make([]byte, n)
+					copy(cp, buf[:n])
+					ptyCh <- cp
+				}
+				if rerr != nil {
+					return
+				}
+			}
+		})
+		ptyDone <- ran
+	}()
+
+	const wantLines = 8192
+	lines := 0
+	maxChunk := 0
+	ptyDeadline := time.After(5 * time.Second)
+	for lines < wantLines {
+		select {
+		case chunk := <-ptyCh:
 			if len(chunk) > maxChunk {
 				maxChunk = len(chunk)
 			}
-			got = append(got, chunk...)
 			for _, b := range chunk {
 				if b == '\n' {
 					lines++
 				}
 			}
-		case ran := <-done:
-			t.Fatalf("runLoop exited early (ran=%v) after %d/%d lines", ran, lines, wantLines)
-		case <-deadline:
-			close(stop)
-			t.Fatalf("timed out after %d/%d lines (%d bytes)", lines, wantLines, len(got))
+		case ran := <-ptyDone:
+			t.Fatalf("pty runLoop exited early (ran=%v) after %d/%d lines", ran, lines, wantLines)
+		case <-ptyDeadline:
+			close(ptyStop)
+			t.Fatalf("timed out after %d/%d pty lines", lines, wantLines)
 		}
 	}
-	close(stop)
+	close(ptyStop)
 	select {
-	case ran := <-done:
+	case ran := <-ptyDone:
 		if !ran {
-			t.Fatal("runLoop returned false on Linux PTY")
+			t.Fatal("pty runLoop returned false on Linux PTY")
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("runLoop did not exit after stop")
+		t.Fatal("pty runLoop did not exit after stop")
 	}
-	if lines != wantLines {
-		t.Fatalf("read %d lines (%d bytes), want %d lines", lines, len(got), wantLines)
-	}
-	if maxChunk == 0 {
-		t.Fatal("read zero bytes")
+	if maxChunk <= 4095 {
+		t.Fatalf("pty max read chunk = %d bytes, want > 4095", maxChunk)
 	}
 }
