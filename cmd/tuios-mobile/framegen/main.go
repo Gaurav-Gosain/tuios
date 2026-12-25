@@ -90,9 +90,19 @@ func click(name string) func(*ui.Tester) {
 func paneMenu(tt *ui.Tester) {
 	name := "Menu of auth-refresh"
 	if _, ok := tt.AccessNamed(name); !ok {
-		name = "Project menu"
+		name = "Pane menu"
 	}
 	click(name)(tt)
+}
+
+// projectMenu opens the menu of the project: the title of a phone, and the three
+// dots of a tablet.
+func projectMenu(tt *ui.Tester) {
+	if _, ok := tt.AccessNamed("Project menu"); ok {
+		click("Project menu")(tt)
+		return
+	}
+	click("Other terminals, web")(tt)
 }
 
 func shots() []shot {
@@ -191,7 +201,7 @@ func shots() []shot {
 		a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh", Harness: "claude-code"}, false)
 	}
 	paneMenu := func(tt *ui.Tester) {
-		name := "Project menu"
+		name := "Pane menu"
 		if _, ok := tt.AccessNamed("Menu of auth-refresh"); ok {
 			name = "Menu of auth-refresh"
 		}
@@ -499,11 +509,11 @@ func shots() []shot {
 			b.Fail = phonetest.ErrOffline
 			a.SetTab(phone.TabTerminal)
 		}},
-		{name: "terminal-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabTerminal) }, act: click("Project menu")},
+		{name: "terminal-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabTerminal) }, act: projectMenu},
 		{name: "terminal-look-pane", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabTerminal) }, act: paneMenu},
 		{name: "projects-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabProjects) }, act: click("Menu of web, devbox · ~/src/web")},
 		{name: "terminal-many", prep: func(a *phone.App, b *phonetest.Backend) { many(b); a.SetTab(phone.TabTerminal) }},
-		{name: "terminal-menu", prep: tab(phone.TabTerminal), act: click("Project menu")},
+		{name: "terminal-menu", prep: tab(phone.TabTerminal), act: projectMenu},
 		{name: "terminal-pane-menu", prep: func(a *phone.App, b *phonetest.Backend) {
 			b.Tree = &phone.Tree{Ratio: 0.5, A: &phone.Tree{Pane: "w2"}, B: &phone.Tree{Pane: "w1"}}
 			a.SetTab(phone.TabTerminal)
@@ -515,7 +525,7 @@ func shots() []shot {
 		{name: "terminal-move", prep: tab(phone.TabTerminal), act: func(tt *ui.Tester) {
 			name := "Menu of auth-refresh"
 			if _, ok := tt.AccessNamed(name); !ok {
-				name = "Project menu"
+				name = "Pane menu"
 			}
 			click(name)(tt)
 			tt.Advance(time.Second)
@@ -558,10 +568,42 @@ func shots() []shot {
 			click("Ctrl")(tt)
 		}},
 		{name: "pane-menu", prep: agent, act: paneMenu},
+		{name: "pane-tray-typing", prep: agent, act: func(tt *ui.Tester) {
+			keyboard()
+			tt.Advance(300 * time.Millisecond)
+			click("Actions")(tt)
+		}},
+		{name: "pane-keys-more", prep: agent, act: func(tt *ui.Tester) {
+			keyboard()
+			tt.Advance(300 * time.Millisecond)
+			phonetest.Reach(tt, "Home", func(d time.Duration) { tt.Advance(d) })
+		}},
+		{name: "pane-keys-ctrl", prep: agent, act: func(tt *ui.Tester) {
+			keyboard()
+			tt.Advance(300 * time.Millisecond)
+			if k, ok := tt.AccessNamed("Ctrl"); ok {
+				hold(k.Bounds.X+k.Bounds.W/2, k.Bounds.Y+k.Bounds.H/2)(tt)
+			}
+		}},
+		{name: "pane-menu-view", prep: agent, act: func(tt *ui.Tester) {
+			paneMenu(tt)
+			tt.Advance(300 * time.Millisecond)
+			click("View")(tt)
+		}},
+		{name: "pane-press", prep: agent, act: func(tt *ui.Tester) {
+			tt.Advance(300 * time.Millisecond)
+			if k, ok := tt.AccessNamed("Terminal auth-refresh"); ok {
+				tt.RightClickAt(ui.Point{X: k.Bounds.X + 120, Y: k.Bounds.Y + 80})
+			}
+		}},
 		{name: "pane-find", prep: agent, act: func(tt *ui.Tester) {
 			paneMenu(tt)
 			tt.Advance(300 * time.Millisecond)
-			click("Find in pane")(tt)
+			if _, ok := tt.AccessNamed("Find in pane"); ok {
+				click("Find in pane")(tt)
+			} else {
+				click("Find")(tt)
+			}
 			tt.Advance(300 * time.Millisecond)
 			tt.Type("the")
 			tt.Advance(300 * time.Millisecond)
@@ -716,6 +758,8 @@ func main() {
 	flag.Float64Var(&textScale, "text", 1, "how many times larger the device shows text")
 	moves := flag.Bool("film", false, "draw the moves of the app, each as pictures at fixed times beside each other")
 	cards := flag.String("cards", "", "check the question about a command in each size of tile: check, or draw to make pictures too")
+	at := flag.String("size", "", "draw only phones of these sizes, such as 320x568,393x852")
+	check := flag.Bool("check", false, "draw no pictures, and say what is wrong with the buttons and the menus")
 	flag.Parse()
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)
@@ -732,22 +776,48 @@ func main() {
 		}
 		return
 	}
-	sizes, all := devices, append(shots(), askShots()...)
+	sizes, all := devices, slices.Concat(shots(), askShots(), menuShots())
 	if *hard {
 		sizes, all = append(sizes, hardDevices...), append(all, hardShots()...)
 	}
+	if *at != "" {
+		sizes = nil
+		for _, name := range strings.Split(*at, ",") {
+			d := device{name: name, insets: ui.Insets{Top: 59, Bottom: 34}}
+			if _, err := fmt.Sscanf(name, "%fx%f", &d.w, &d.h); err != nil {
+				log.Fatalf("%s is not a size: %v", name, err)
+			}
+			if d.h < 700 {
+				d.insets = ui.Insets{Top: 20}
+			}
+			sizes = append(sizes, d)
+		}
+	}
+	bad := 0
 	for _, d := range sizes {
 		for _, sh := range all {
 			for _, dark := range []bool{true, false} {
 				name := d.name + "-" + sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]
-				if !strings.Contains(name, *only) {
+				if !slices.ContainsFunc(strings.Split(*only, "|"), func(part string) bool { return strings.Contains(name, part) }) || *check && !dark {
 					continue
 				}
-				if err := draw(filepath.Join(*out, name+".png"), d, sh, dark); err != nil {
+				path := filepath.Join(*out, name+".png")
+				if *check {
+					path = ""
+				}
+				faults, err := draw(path, d, sh, dark)
+				if err != nil {
 					log.Fatal(err)
+				}
+				for _, f := range faults {
+					bad++
+					fmt.Printf("%s at %v: %s\n", name, textScale, f)
 				}
 			}
 		}
+	}
+	if *check && bad > 0 {
+		log.Fatalf("%d faults", bad)
 	}
 }
 
@@ -755,7 +825,9 @@ func hosts(n int, up bool) func(*phone.App, *phonetest.Backend) {
 	return func(_ *phone.App, b *phonetest.Backend) { b.AddMachines(n, up) }
 }
 
-func draw(path string, d device, sh shot, dark bool) error {
+// draw writes the frame to path, unless path is empty, and returns what is wrong
+// with its buttons.
+func draw(path string, d device, sh shot, dark bool) ([]string, error) {
 	b := phonetest.New()
 	store := phonetest.NewFiles()
 	h := phone.Hooks{Files: store, AskAccess: func(string, string) (string, error) { return "asked", nil }, Kept: func(name string) []byte {
@@ -779,23 +851,38 @@ func draw(path string, d device, sh shot, dark bool) error {
 	if sh.files != nil {
 		sh.files(store)
 	}
+	seen, stop := phonetest.WatchLabels()
+	defer stop()
 	tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: dark})
 	defer tt.Close()
+	low := d.insets.Bottom
 	tt.SetScale(2)
 	tt.SetSystemMenus(false)
 	tt.SetInsets(d.insets.Top, d.insets.Right, d.insets.Bottom, d.insets.Left)
 	tt.SetPreferences(ui.Preferences{TextScale: float32(textScale)})
 	settle(tt)
-	keyboard = func() { tt.SetInsets(d.insets.Top, d.insets.Right, min(336, d.h/2), d.insets.Left) }
+	keyboard = func() {
+		low = min(336, d.h/2)
+		if d.h < 700 {
+			low = 253
+		}
+		tt.SetInsets(d.insets.Top, d.insets.Right, low, d.insets.Left)
+	}
 	notice = func() { a.Toast("Allowed once for auth-refresh") }
 	away = func() { b.Machines[0] = phonetest.Down(b.Machines[0]); a.Redraw() }
 	if sh.act != nil {
 		sh.act(tt)
 	}
 	settle(tt)
+	in := d.insets
+	in.Bottom = low
+	faults := seen.Faults(tt, ui.Size{Width: d.w, Height: d.h}, in, float32(textScale))
+	if path == "" {
+		return faults, nil
+	}
 	f, err := os.Create(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return errors.Join(png.Encode(f, tt.Image()), f.Close())
+	return faults, errors.Join(png.Encode(f, tt.Image()), f.Close())
 }

@@ -193,8 +193,8 @@ func films() []film {
 		{name: "head-back", prep: quiet, ready: click("docs-sync"), play: after(finger("Back"), 32, 96, 160, 400)},
 		{name: "agent", prep: quiet, ready: click("billing-split"), play: after(finger("docs-sync"), 16, 48, 96, 160, 240)},
 		{name: "back", ready: click("Search"), play: after(finger("Back"), times...)},
-		{name: "menu", prep: at(phone.TabTerminal), play: after(finger("Project menu"), times...)},
-		{name: "dialog", prep: at(phone.TabTerminal), ready: click("Project menu"), play: after(finger("Rename the p"), times...)},
+		{name: "menu", prep: at(phone.TabTerminal), play: after(finger("Pane menu"), times...)},
+		{name: "dialog", prep: at(phone.TabTerminal), ready: click("Pane menu"), play: after(finger("Rename the p"), times...)},
 		{name: "notice", play: func(tt *ui.Tester, _ *phonetest.Backend, a *phone.App, shoot func()) {
 			shoot()
 			a.Toast("Allowed once for auth-refresh")
