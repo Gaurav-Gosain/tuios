@@ -47,12 +47,26 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The pure build needs no Zig or native library. Let the compiler use a
+  # runner of its own instead of racing two other cold compilations.
+  pure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version-file: go.mod
+          cache-id: unit
+      - name: Pure build unaffected
+        run: CGO_ENABLED=0 go build ./... ./vt/...
+
   differential:
     needs: library
     strategy:
       fail-fast: false
       matrix:
-        group: [session, app, rest]
+        group: [session, rest, app, tagged]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -71,23 +85,20 @@ jobs:
           tar -xf "$RUNNER_TEMP/native.tar" -C .ghostty-vt/native
           sed -i "s|^prefix=.*|prefix=$PWD/.ghostty-vt/native|" .ghostty-vt/native/pkgconfig/*.pc
 
-      - parallel:
-          - name: Tagged build compiles everywhere
-            if: matrix.group == 'rest'
-            run: PKG_CONFIG_PATH="$PWD/.ghostty-vt/native/pkgconfig" go build -tags ghostty ./... ./vt/...
+      - name: Tagged build compiles everywhere
+        if: matrix.group == 'tagged'
+        run: PKG_CONFIG_PATH="$PWD/.ghostty-vt/native/pkgconfig" go build -tags ghostty ./... ./vt/...
 
-          - name: Tests on the ghostty backend
-            env:
-              PKGS: ${{ inputs.pkgs }}
-              GROUP: ${{ matrix.group }}
-            run: scripts/ghostty-tests.sh "$GROUP"
+      - name: Tests on the ghostty backend
+        if: matrix.group != 'tagged'
+        env:
+          PKGS: ${{ inputs.pkgs }}
+          GROUP: ${{ matrix.group }}
+        run: scripts/ghostty-tests.sh "$GROUP"
 
-          # Only this job builds the complete root and vt with cgo disabled.
-          - name: Pure build unaffected
-            if: matrix.group == 'rest'
-            run: CGO_ENABLED=0 go build ./... ./vt/...
-
+      # A failed test in a sibling must not prevent the next run from
+      # restoring the compiler output of the successful tagged build.
       - uses: ./.github/actions/save-go
-        if: github.ref == 'refs/heads/main' && matrix.group == 'rest'
+        if: github.ref == 'refs/heads/main' && matrix.group == 'tagged'
         with:
           kind: ghostty
