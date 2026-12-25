@@ -42,6 +42,7 @@ runs:
       with:
         path: ${{ runner.temp }}/modules.tar.zst
         key: ci-v1-modules-${{ steps.kind.outputs.epoch }}
+        restore-keys: ci-v1-modules-${{ steps.kind.outputs.version }}-
 
     - id: build
       if: steps.kind.outputs.name != ''
@@ -55,7 +56,8 @@ runs:
       shell: bash
       env:
         KIND: ${{ steps.kind.outputs.name }}
-        CURRENT: ${{ steps.build.outputs.cache-hit }}
+        MODULE_HIT: ${{ steps.modules.outputs.cache-hit }}
+        BUILD_HIT: ${{ steps.build.outputs.cache-hit }}
       run: |
         root=$RUNNER_TEMP/ci-go
         mkdir -p "$root"/{modules,build,lint}
@@ -63,13 +65,15 @@ runs:
           archive=$RUNNER_TEMP/$name.tar.zst
           if [ -f "$archive" ]; then
             tar --zstd -xf "$archive" -C "$root"
-            # Repack only this run's hits after a previous-week fallback.
-            if [[ $name == "$KIND" && $CURRENT != true ]]; then rm "$archive"; fi
           else
             echo "::notice title=Go cache::No snapshot for $name."
           fi
         done
         {
+          # The module writer also restores a native build. Each archive
+          # needs its own exact-hit flag, independent of file presence.
+          echo "CI_GO_MODULE_HIT=$MODULE_HIT"
+          echo "CI_GO_BUILD_HIT=$BUILD_HIT"
           echo "GOMODCACHE=$root/modules"
           echo "GOCACHE=$root/build"
           echo "GOLANGCI_LINT_CACHE=$root/lint"

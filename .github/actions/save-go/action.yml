@@ -17,7 +17,9 @@ runs:
       run: |
         cd "$RUNNER_TEMP/ci-go"
         archive=$RUNNER_TEMP/$KIND.tar.zst
-        if [ -f "$archive" ]; then exit 0; fi
+        hit=$CI_GO_BUILD_HIT
+        if [[ $KIND == modules ]]; then hit=$CI_GO_MODULE_HIT; fi
+        if [[ $hit == true ]]; then exit 0; fi
         paths=(build)
         case "$KIND" in
           modules) limit=900; paths=(modules/cache/download) ;;
@@ -32,10 +34,24 @@ runs:
         # Do not mutate the working cache. Exclude unused restored objects
         # when creating the snapshot. Go can recreate any missing object.
         if [ "$KIND" = modules ]; then
-          tar -cf - "${paths[@]}" | zstd -1 -T2 -o "$archive"
+          # Module downloads do not refresh mtimes on a hit. On rollover,
+          # use Go's list of the current inputs to leave obsolete versions
+          # behind. Only the module writer on main needs the list.
+          if [[ -f $archive ]]; then
+            (cd "$GITHUB_WORKSPACE" && go mod download -json) |
+              jq -r --arg root "$PWD/" '(.Info, .GoMod, .Zip, (.Zip | strings | . + "hash")) |
+                strings | select(startswith($root)) | ltrimstr($root)' |
+              sort -u > "$RUNNER_TEMP/downloads"
+            while IFS= read -r file; do
+              if [[ -f $file ]]; then printf '%s\0' "$file"; fi
+            done < "$RUNNER_TEMP/downloads" |
+              tar --null -T - -cf - | zstd -f -1 -T2 -o "$archive"
+          else
+            tar -cf - "${paths[@]}" | zstd -1 -T2 -o "$archive"
+          fi
         else
           find "${paths[@]}" -type f -newer start -print0 |
-            tar --null -T - -cf - | zstd -1 -T2 -o "$archive"
+            tar --null -T - -cf - | zstd -f -1 -T2 -o "$archive"
         fi
         bytes=$(stat -c %s "$archive")
         # If a build exceeds its budget, retain the index files and as many
