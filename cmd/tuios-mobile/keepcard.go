@@ -175,7 +175,7 @@ func (k *keeper) sync() {
 			k.endLocked("the work ended", &next)
 		}
 	}
-	k.hold(k.running && k.away && atWork)
+	k.hold(k.running && k.away)
 }
 
 func (k *keeper) readLocked(ms []phone.Machine) {

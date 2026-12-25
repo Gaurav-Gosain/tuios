@@ -9,6 +9,9 @@ final class LiveCardPlugin: MyGoPlugin {
 
     private var activity: Activity<LiveCardAttributes>?
     private var watch: Task<Void, Never>?
+    /// The last change on its way to iOS. In the background iOS can take seconds
+    /// for one, so Go does not wait, and each change waits for the one before.
+    private var sent: Task<Void, Never>?
 
     func call(_ method: String, _ args: [String: Any], _ reply: @escaping PluginReply) {
         switch method {
@@ -68,11 +71,12 @@ final class LiveCardPlugin: MyGoPlugin {
             reply(.success(nil))
             return
         }
-        let content = Self.content(args)
-        Task {
+        let content = Self.content(args), before = sent
+        sent = Task {
+            await before?.value
             await activity.update(content)
-            reply(.success(nil))
         }
+        reply(.success(nil))
     }
 
     private func end(_ last: [String: Any]?) {
@@ -81,7 +85,11 @@ final class LiveCardPlugin: MyGoPlugin {
         guard let a = activity else { return }
         activity = nil
         let content = last.flatMap { $0["hidden"] as? Bool == true ? nil : Self.content($0, stays: true) }
-        Task { await a.end(content, dismissalPolicy: content == nil ? .immediate : .default) }
+        let before = sent
+        sent = Task {
+            await before?.value
+            await a.end(content, dismissalPolicy: content == nil ? .immediate : .default)
+        }
     }
 
     /// The person took the card away.
