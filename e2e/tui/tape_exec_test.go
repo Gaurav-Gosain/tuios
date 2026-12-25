@@ -2,6 +2,7 @@ package tuie2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -274,13 +275,11 @@ func TestTapeSnapFullscreenFillsTheScreen(t *testing.T) {
 		t.Fatalf("tape exec: %v\n%s%s\n%s", err, out, errOut, term.Snapshot())
 	}
 	var rects []winRect
-	if err := term.WaitFor(func(tuitest.Screen) bool {
+	waitUntil(t, "the window fills the 120x40 screen after SnapFullscreen", uiTimeout, func() (bool, string) {
 		rects = waitForSettledGeometryIn(t, base, "snap", 1)
-		return rects[0].Width > 100 && rects[0].Height > 30
-	}, uiTimeout); err != nil {
-		t.Errorf("after SnapFullscreen the window is %dx%d of a 120x40 screen, want it to fill the screen\n%s",
-			rects[0].Width, rects[0].Height, term.Snapshot())
-	}
+		return rects[0].Width > 100 && rects[0].Height > 30,
+			fmt.Sprintf("the window is %dx%d\n%s", rects[0].Width, rects[0].Height, term.Snapshot())
+	})
 	saveArtifact(t, term, artifactDir(t), "snap-fullscreen")
 }
 
