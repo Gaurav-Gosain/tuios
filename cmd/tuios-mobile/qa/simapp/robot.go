@@ -75,11 +75,20 @@ func (a *App) System(verb, arg string) {
 	}
 	answer, err := a.did(a.asked, time.Minute, nil)
 	if err != nil || !strings.HasPrefix(answer, "ok") {
-		a.t.Fatalf("%s %s: %v %s", verb, arg, err, answer)
+		a.t.Fatalf("%s UTC, %s %s: %v %s", time.Now().UTC().Format("15:04:05.000"), verb, arg, err, answer)
 	}
 	if answer != "ok" {
 		a.t.Logf("%s %s: %s", verb, arg, answer)
 	}
+}
+
+// Lock locks the device and wakes its screen again. iOS takes a second press only
+// when the first is done: with one second between them the screen stays off.
+func (a *App) Lock() {
+	a.t.Helper()
+	a.System("lock", "")
+	time.Sleep(4 * time.Second)
+	a.System("lock", "")
 }
 
 func (a *App) tell(verb, arg string) error {
