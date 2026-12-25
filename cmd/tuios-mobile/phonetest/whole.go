@@ -50,8 +50,10 @@ func inside(b, r ui.Rect) float32 {
 
 // Faults says what is wrong with the buttons and the menus that show in a window
 // of size win: one that the window or a menu cuts, and a label that is broken,
-// cut, or at the edge of its button. A row as wide as the page may break its
-// words, and a button may when the device shows large text. A text can be there
+// cut, or at the edge of its button. What starts left of the screen is a part
+// of a row that scrolls. Only a label that is the whole name of its button
+// counts, because a row has more than one text and may cut them. A row as wide as
+// the page may break its words, and a button may when the device shows large text. A text can be there
 // two times, as on the page under a sheet: the one that fits its button counts.
 func (l *Labels) Faults(tt *ui.Tester, win ui.Size, in ui.Insets, scale float32) []string {
 	var out []string
@@ -73,7 +75,10 @@ func (l *Labels) Faults(tt *ui.Tester, win ui.Size, in ui.Insets, scale float32)
 		if n.Role == ui.RoleTab {
 			continue
 		}
-		if all.X < -slack || all.X+all.W > win.Width+slack {
+		if all.X < -slack && all.X+all.W > 0 {
+			continue
+		}
+		if all.X+all.W > win.Width+slack {
 			say("%q goes over the side of the screen: %.0f to %.0f", n.Name, all.X, all.X+all.W)
 		} else if n.Bounds.W < all.W-slack {
 			say("%q is cut at its side", n.Name)
@@ -118,6 +123,9 @@ func (l *Labels) Faults(tt *ui.Tester, win ui.Size, in ui.Insets, scale float32)
 	for _, key := range order {
 		at, t, b := seats[key].at, seats[key].label, seats[key].box
 		r, lines := at.UnclippedBounds, b.H/max(1, ui.Untrack(t.line))
+		if ui.Untrack(t.text) != at.Name {
+			continue
+		}
 		row := r.W >= win.Width*0.6 || r.H > rowHigh*max(1, scale)
 		edge := l.Edge
 		if edge == 0 {

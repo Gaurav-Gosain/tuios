@@ -395,14 +395,22 @@ func (b *barView) openTray() {
 		}
 	})
 	ui.Watch(func() float32 { return b.box.Get().h }, func(h, _ float32) { b.takes(func(n *barSize) { n.tray = h }) })
-	column(s.Position(s.Absolute), s.Left(panelEdge), s.Right(panelEdge), s.Bottom(func() float32 { return panelUnder + b.size.Get().Height }),
-		s.Height(func() s.Length { return s.Px(b.box.Get().h) }), s.Padding(tilePad),
-		s.Origin(0.85, 1), grows()).Children(func() {
+}
+
+// trayFace is what the tray shows. It stands still while the panel rises over it
+// and goes down again, so that no action shows outside of the panel.
+func (b *barView) trayFace() {
+	ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(panelEdge), s.Right(panelEdge), s.Bottom(func() float32 { return panelUnder + b.size.Get().Height }),
+		s.Height(func() s.Length { return s.Px(b.grow()) }), s.Overflow(s.Clip)).Children(b.trayBody)
+}
+
+func (b *barView) trayBody() {
+	column(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(func() s.Length { return s.Px(b.shows.Get().h) }), s.Padding(tilePad)).Children(func() {
 		type shape struct {
 			tray
 			form trayForm
 		}
-		ui.DynamicOn(func() shape { n := b.box.Get(); return shape{n.tray, n.form} }, func(n shape) {
+		ui.DynamicOn(func() shape { n := b.shows.Get(); return shape{n.tray, n.form} }, func(n shape) {
 			switch n.kind {
 			case kindPrefix:
 				b.trayTop("Prefix", b.sendPrefix)
@@ -435,6 +443,9 @@ func (b *barView) trayTiles(t tray, form trayForm) {
 	tileGrid(form, len(acts), func(i int) {
 		act := acts[i]
 		a.tile(act, form, t.kind == kindPrefix, b.route().Machine, func() {
+			if a.term.bar.tray.Peek() == trayShut {
+				return
+			}
 			if act.step != nil {
 				b.open(trayPrefix)
 				return

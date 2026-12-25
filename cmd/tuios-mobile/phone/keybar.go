@@ -114,12 +114,15 @@ type barAt struct {
 }
 
 type barView struct {
-	a     *App
-	at    *ui.Memo[barAt]
-	win   ui.Reader[ui.Size]
-	safe  ui.Reader[ui.Insets]
-	size  ui.Reader[ui.Size]
-	box   *ui.Memo[trayBox]
+	a    *App
+	at   *ui.Memo[barAt]
+	win  ui.Reader[ui.Size]
+	safe ui.Reader[ui.Insets]
+	size ui.Reader[ui.Size]
+	box  *ui.Memo[trayBox]
+	grow func() float32
+	// shows is the open tray, and while the panel goes down the one that was open.
+	shows *ui.Signal[trayBox]
 	scale func() float32
 	page  *ui.Signal[int]
 	pages *ui.Memo[keyPages]
@@ -170,9 +173,16 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 		b.pages = ui.NewMemo(b.paged)
 		keys.Style(s.MinHeight(func() float32 { return appui.KeyBarHeight + b.dotRoom() }), s.PaddingBottom(b.dotRoom))
 		b.box = ui.NewMemo(func() trayBox { return b.plan(a.term.bar.tray.Get()) })
-		grow := ui.AnimateTo(func() float32 { return b.box.Get().h }, overSpring)
-		panel.Style(s.Position(s.Absolute), s.Left(panelEdge), s.Right(panelEdge), s.Bottom(panelUnder), s.Top(func() float32 { return panelTop - grow.Get() }), s.Radius(panelCorner), raisedStyle)
+		b.grow = ui.AnimateTo(func() float32 { return b.box.Get().h }, overSpring).Get
+		panel.Style(s.Position(s.Absolute), s.Left(panelEdge), s.Right(panelEdge), s.Bottom(panelUnder), s.Top(func() float32 { return panelTop - b.grow() }), s.Radius(panelCorner), raisedStyle)
+		b.shows = ui.NewSignal(ui.Untrack(b.box.Get))
+		ui.Watch(b.box.Get, func(n, _ trayBox) {
+			if n.kind != kindShut {
+				b.shows.Set(n)
+			}
+		})
 		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut }, b.openTray)
+		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut || b.grow() > 1 }, b.trayFace)
 		ui.Watch(func() float32 { return b.size.Get().Height + panelTop + panelUnder }, func(h, _ float32) { b.takes(func(n *barSize) { n.keys = h }) })
 		ui.OnCleanup(func() { b.takes(func(n *barSize) { n.keys = 0 }) })
 		keys.Children(b.parts)
@@ -470,7 +480,7 @@ func (b *barView) signSize() float32 {
 }
 
 func (b *barView) word(label string, on func() bool, size func() float32) ui.Element {
-	return txt(label, keyFont, tone.Text).Style(s.SingleLine(true), s.NoWrap(true), s.TextColor(keyInk(on)), s.FontSize(size))
+	return txt(label, keyFont, tone.Text).Style(s.NoWrap(true), s.TextColor(keyInk(on)), s.FontSize(size))
 }
 
 func (b *barView) sign(name string, on func() bool) {

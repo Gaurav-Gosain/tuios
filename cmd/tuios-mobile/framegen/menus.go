@@ -64,8 +64,7 @@ func menuShots() []shot {
 	wait := func(tt *ui.Tester) { tt.Advance(time.Second) }
 	last := `{"Last":[{"Machine":"devbox","Folder":"/home/me/src/web","Harness":"claude-code"},{"Machine":"devbox","Folder":"/home/me/src/api","Harness":"codex","Copy":true},{"Machine":"laptop","Folder":"/home/me/src/tuios","Harness":"claude-code"}]}`
 	return []shot{
-		{name: "hold-home", act: loaded(wait, held("billing-split"))},
-		{name: "hold-home-asks", act: loaded(wait, held("auth-refresh"))},
+		{name: "hold-home", act: loaded(wait, func(tt *ui.Tester) { tt.Scroll(ui.Point{X: 160, Y: 300}, 0, 420) }, wait, held("dark-mode"))},
 		{name: "hold-project", prep: on(phone.TabProjects), act: loaded(wait, held("web"))},
 		{name: "hold-new", kept: last, act: loaded(wait, held("New"))},
 		{name: "hold-tab", prep: pane(), act: loaded(wait, held("shell"))},
