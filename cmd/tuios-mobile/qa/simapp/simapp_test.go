@@ -647,8 +647,8 @@ func prefers(a *App, more map[string]any) {
 	a.Close()
 	path := filepath.Join(a.Files(), "settings.json")
 	set := map[string]any{}
-	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &set) != nil {
-		a.t.Fatalf("the settings of the app: %v", err)
+	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &set) != nil {
+		a.t.Fatal("the settings of the app are no JSON")
 	}
 	maps.Copy(set, more)
 	data, _ := json.Marshal(set)
@@ -709,6 +709,7 @@ func TestTuiosDrawsEachLook(t *testing.T) {
 		a.System("find", x.asks)
 		a.System("find", "git push origin billing-split")
 		time.Sleep(time.Second)
+		a.System("hides", "billing-split: Run this command?")
 		a.Snap(device + "-look-" + x.look + "-asks")
 		a.System("tap", "Reject")
 		gets(t, got, "\"behavior\":\"deny\"")
@@ -720,8 +721,9 @@ func TestTuiosDrawsEachLook(t *testing.T) {
 }
 
 // TestTuiosAnswersOnTheCard: the card on the Lock Screen shows the plan of a real
-// agent and its question. Reject on the card comes to the agent, and so does Allow,
-// also when the app is closed: iOS starts it for the press.
+// agent and its question, and calls the person. Notifications are off. Reject on the
+// card comes to the agent, and so does Allow, also when the app is closed: iOS starts
+// it for the press.
 func TestTuiosAnswersOnTheCard(t *testing.T) {
 	device := pictures()
 	a := Start(t)
@@ -733,8 +735,9 @@ func TestTuiosAnswersOnTheCard(t *testing.T) {
 	m := startMachine(t, reads+holds)
 	m.busy("billing-split")
 	m.splits("billing-split")
-	join(a, m)
-	allows(a, "")
+	connect(a, m)
+	a.See("billing-split", time.Minute)
+	prefers(a, map[string]any{"Notifications": false, "Lock": map[string]any{"show": 1}})
 	open(a, "billing-split", "Rounding happens twice")
 	works := func() {
 		m.until("the Live Activity starts", func() bool { return strings.Contains(a.Log(), "live card: works") })
@@ -750,7 +753,11 @@ func TestTuiosAnswersOnTheCard(t *testing.T) {
 	got := m.ask("billing-split", "git push origin billing-split")
 	m.holds(got)
 	a.System("find", "git push origin billing-split")
+	if n := strings.Count(a.Log(), "live card: calls the person"); n != 1 {
+		t.Fatalf("the card calls the person %d times for one question", n)
+	}
 	time.Sleep(time.Second)
+	a.System("hides", "billing-split: Run this command?")
 	a.Snap(device + "-card-asks")
 	a.System("tap", "Reject")
 	gets(t, got, "\"behavior\":\"deny\"")
