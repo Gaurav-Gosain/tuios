@@ -233,6 +233,7 @@ func (g *readGate) runLoop(pty paneIO, fn func(wait func(<-chan struct{}) (bool,
 				return false, nil
 			}
 		}
+		var pollFD [1]unix.PollFd
 		read := func(buf []byte) (int, error) {
 			for {
 				n, rerr := unix.Read(master, buf)
@@ -244,6 +245,18 @@ func (g *readGate) runLoop(pty paneIO, fn func(wait func(<-chan struct{}) (bool,
 				}
 				if rerr == nil && n == 0 && len(buf) > 0 {
 					return 0, io.EOF
+				}
+				for rerr == nil && n >= 2048 && n < len(buf) && !slot.woken.Load() {
+					pollFD[0] = unix.PollFd{Fd: int32(master), Events: unix.POLLIN} //nolint:gosec
+					k, perr := unix.Poll(pollFD[:], 0)
+					if perr != nil || k == 0 || pollFD[0].Revents&unix.POLLIN == 0 {
+						break
+					}
+					m, err := unix.Read(master, buf[n:])
+					if err != nil || m <= 0 {
+						break
+					}
+					n += m
 				}
 				return n, rerr
 			}

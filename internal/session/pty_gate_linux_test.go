@@ -293,3 +293,88 @@ func TestLinuxGateRunLoopReusesWatch(t *testing.T) {
 		t.Fatalf("watched count did not drop after exit: before=%d after=%d", watchedBefore, mux.watched.Load())
 	}
 }
+
+func TestLinuxGateRunLoopBatchesBulkReadsAndKeepsExitBytes(t *testing.T) {
+	const wantLines = 256
+	pty, cmd, err := ptyspawn.Spawn(80, 24, func() *exec.Cmd {
+		//tuios:allow-exec a test pane that emits a 16 KiB burst and exits
+		return exec.Command("/bin/sh", "-c", "i=0; while [ $i -lt 256 ]; do printf '0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab%03d\\n' $i; i=$((i+1)); done")
+	}, func(string, ...any) {})
+	if err != nil {
+		t.Fatalf("spawn: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = pty.Close()
+		_ = cmd.Wait()
+	})
+	g := newReadGate(pty)
+	if g == nil {
+		t.Fatal("newReadGate returned nil")
+	}
+	t.Cleanup(g.close)
+
+	gotCh := make(chan []byte, 64)
+	done := make(chan bool, 1)
+	stop := make(chan struct{})
+	go func() {
+		ran := g.runLoop(pty, func(wait func(<-chan struct{}) (bool, error), read func([]byte) (int, error)) {
+			var buf [16 * 1024]byte
+			for {
+				ready, werr := wait(stop)
+				if werr != nil || !ready {
+					return
+				}
+				n, rerr := read(buf[:])
+				if n > 0 {
+					cp := make([]byte, n)
+					copy(cp, buf[:n])
+					gotCh <- cp
+				}
+				if rerr != nil {
+					return
+				}
+			}
+		})
+		done <- ran
+	}()
+
+	var got []byte
+	lines := 0
+	maxChunk := 0
+	deadline := time.After(5 * time.Second)
+	for lines < wantLines {
+		select {
+		case chunk := <-gotCh:
+			if len(chunk) > maxChunk {
+				maxChunk = len(chunk)
+			}
+			got = append(got, chunk...)
+			for _, b := range chunk {
+				if b == '\n' {
+					lines++
+				}
+			}
+		case ran := <-done:
+			t.Fatalf("runLoop exited early (ran=%v) after %d/%d lines", ran, lines, wantLines)
+		case <-deadline:
+			close(stop)
+			t.Fatalf("timed out after %d/%d lines (%d bytes)", lines, wantLines, len(got))
+		}
+	}
+	close(stop)
+	select {
+	case ran := <-done:
+		if !ran {
+			t.Fatal("runLoop returned false on Linux PTY")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("runLoop did not exit after stop")
+	}
+	if lines != wantLines {
+		t.Fatalf("read %d lines (%d bytes), want %d lines", lines, len(got), wantLines)
+	}
+	if maxChunk == 0 {
+		t.Fatal("read zero bytes")
+	}
+}
