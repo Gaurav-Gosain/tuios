@@ -1,10 +1,9 @@
 //go:build ignore
 
-// gen_tints writes internal/theme/tints.bin.gz: bubbletint's built-in themes
-// as a compressed binary table. Run it from the repository root after changing
-// the bubbletint version in go.mod:
+// gen_tints writes tints.bin.gz: bubbletint's built-in themes as a compressed
+// binary table. Run it after changing the bubbletint version in go.mod:
 //
-//	go run ./internal/theme/gen_tints.go
+//	go generate ./internal/theme
 package main
 
 import (
@@ -74,7 +73,7 @@ func main() {
 	if err := zw.Close(); err != nil {
 		panic(err)
 	}
-	if err := os.WriteFile("internal/theme/tints.bin.gz", gz.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile("tints.bin.gz", gz.Bytes(), 0o644); err != nil {
 		panic(err)
 	}
 	fmt.Printf("wrote %d tints: raw=%d B, gz=%d B\n", len(all), raw.Len(), gz.Len())
