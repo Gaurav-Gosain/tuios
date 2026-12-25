@@ -142,6 +142,9 @@ func (m *OS) endedDetail(batch []session.AttentionItem, width int) []string {
 			if len(it.RiskyFlags) > 0 {
 				words += ". Approvals off"
 			}
+			if it.NewPane {
+				words += ". New pane"
+			}
 		}
 		reasons[i] = words
 		reasonWidth = max(reasonWidth, ckWidth(ckSeg{t: words}))
@@ -165,15 +168,29 @@ func (m *OS) endedDetail(batch []session.AttentionItem, width int) []string {
 	return out
 }
 
+const resumeNewPaneWords = "The prompt of this pane can hold text. The resume opens a new pane beside it."
+
 func (m *OS) endedOneDetail(it session.AttentionItem, width int) []string {
 	var out []string
-	for _, l := range wrapPlain("The agent ended: "+printableTitle(it.Ended)+".", width) {
-		out = append(out, "  "+l)
-	}
-	if it.WaitsFor == "memory" {
-		for _, l := range wrapPlain("Memory is low. tuios resumes it when memory is free.", width) {
+	add := func(text string) {
+		for _, l := range wrapPlain(text, width) {
 			out = append(out, "  "+l)
 		}
+	}
+	switch rest, failed := strings.CutPrefix(it.Ended, "it did not start"); {
+	case failed:
+		add(printableTitle("The agent did not start"+rest) + ". Its pane shows why.")
+	case it.Ended != "":
+		add("The agent ended: " + printableTitle(it.Ended) + ".")
+	}
+	if len(it.LeftOut) > 0 {
+		add("tuios omits an option of its first start. Resume all does not start this agent.")
+	}
+	if it.NewPane {
+		add(resumeNewPaneWords)
+	}
+	if it.WaitsFor == "memory" {
+		add("Memory is low. tuios resumes it when memory is free.")
 	}
 	return out
 }

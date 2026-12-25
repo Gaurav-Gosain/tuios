@@ -23,6 +23,7 @@ type resumedAgent struct {
 	LeftOut        []string `json:"left_out,omitempty"`
 	Typed          bool     `json:"typed"`
 	WaitsFor       string   `json:"waits_for,omitempty"`
+	NewPane        bool     `json:"new_pane,omitempty"`
 	Error          string   `json:"error,omitempty"`
 }
 
@@ -102,13 +103,14 @@ func (d *Daemon) resumeOne(cs *connState, o offeredAgent, dryRun bool) resumedAg
 	var plan resumePlan
 	var waits string
 	var err error
-	if dryRun {
-		plan, err = d.checkResume(cs, o)
-	} else {
+	if plan, err = d.checkResume(cs, o); err == nil && len(plan.left) > 0 {
+		err = newVerbError(ErrVerbNotResumable, "tuios omits "+strings.Join(plan.left, ", ")+". To resume it without that, run tuios resume-agent "+paneArgs(o.sess, o.window.ID))
+	}
+	if err == nil && !dryRun {
 		plan, waits, err = d.resumeNow(cs, o.sess, o.window.ID)
 	}
 	a := resumedAgent{
-		Session: o.sess.Name(), WindowID: o.window.ID, Name: o.name(),
+		Session: o.sess.Name(), WindowID: firstNonEmpty(plan.window.ID, o.window.ID), NewPane: plan.newPane, Name: o.name(),
 		Harness: resumeHarnessOf(o.window), AgentSessionID: o.window.AgentSessionID,
 		LeftOut: plan.left, Warning: ResumeWarning(plan.risky),
 		WaitsFor: waits, Typed: err == nil && !dryRun && waits == "",

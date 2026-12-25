@@ -223,6 +223,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.plugins.refreshDock()
 	d.resumeDelegations()
 	d.resumeQueues()
+	d.continueResumes()
 	for i, w := range m.Daemon.MailWakes {
 		m.Daemon.MailWakes[i].SID = cmp.Or(w.SID, ids[w.Session])
 	}
@@ -415,6 +416,9 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		}
 		fb.keep(pty.pty)
 		out = append(out, pty)
+		if sp := pty.offered.Load(); sp != nil {
+			d.programOffers.put(p.Window, sp)
+		}
 		if p.Exited && (p.ExitSignal > 0 && w.AgentSessionID != "" || pty.staysOpen() && p.Agent != nil) {
 			closes = append(closes, func() { d.keepEndedAgent(sess, pty, false) })
 		} else if p.Exited && closeWindow != nil {

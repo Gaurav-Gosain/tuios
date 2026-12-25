@@ -27,7 +27,7 @@ func newExitNote() *exitNote {
 const exitNoteShowWait = 2 * time.Second
 
 func (p *PTY) staysOpen() bool {
-	return p.keepOpen != nil && (p.keepOpen.direct == nil || p.ExitSignal() != 0 || p.keepOpen.direct.Led && endedBadly(p))
+	return p.keepOpen != nil && (p.keepOpen.direct == nil || p.ExitSignal() != 0 || p.keepOpen.direct.Led && endedBadly(p) || p.neverStarted())
 }
 
 func (p *PTY) awaitExitNote() {

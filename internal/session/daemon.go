@@ -1293,6 +1293,7 @@ func (d *Daemon) Start() (startErr error) {
 
 	d.applyResumeOffers(d.pendingResumes)
 	d.pendingResumes = nil
+	d.continueResumes()
 
 	d.serve()
 	return nil
@@ -1300,6 +1301,7 @@ func (d *Daemon) Start() (startErr error) {
 
 func (d *Daemon) loadStores(inherited *handoffDaemon) {
 	var notes []byte
+	d.attention.keepsResume = d.resumeKept
 	if inherited != nil {
 		notes = inherited.ReviewNotes
 		d.attention.loadKeeping(attentionPath(), d.attentionLive, d.attentionWaiting, inherited.Attention)

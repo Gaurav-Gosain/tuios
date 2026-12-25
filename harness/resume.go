@@ -78,6 +78,7 @@ const (
 	maxLaunchTokens = 256
 	maxLaunchBytes  = 64 << 10
 	maxLeftName     = 40
+	maxLeftNames    = 12
 )
 
 // MaxResumeSessionID bounds an id a resume command takes. It matches the limit
@@ -204,7 +205,8 @@ func (r *Resume) ShellOptions(argv []string) (kept, left []string) {
 }
 
 // LaunchOptions returns the options to pass on a resume and the names of
-// omitted options. Reading stops at the first unknown option.
+// omitted options. After the first unknown option nothing is kept, since its
+// values can look like options, and each option that follows is named.
 func (m *Manifest) LaunchOptions(argv []string) (kept, left []string) {
 	r, l := &m.Resume, &m.Launch
 	options := slices.Concat(r.KeepOptions, []string{l.ModelFlag, l.EffortFlag, l.PermissionFlag, l.AddDirFlag})
@@ -279,10 +281,7 @@ func (r *Resume) readOptions(argv, options []string, shell bool) (kept, left []s
 				continue
 			}
 		default:
-			if label := OptionName(name); label != "" {
-				left = append(left, label)
-			}
-			return kept, left
+			return kept, r.nameRest(argv[start:], left)
 		}
 		part := argv[start:i]
 		if shell && inline {
@@ -299,6 +298,22 @@ func (r *Resume) readOptions(argv, options []string, shell bool) (kept, left []s
 		kept = append(kept, part...)
 	}
 	return kept, left
+}
+
+func (r *Resume) nameRest(argv, left []string) []string {
+	for i, tok := range argv {
+		if tok == "--" {
+			break
+		}
+		name, _, _ := strings.Cut(tok, "=")
+		if i > 0 && (slices.Contains(r.Leave, tok) || slices.Contains(r.Continue, tok) || slices.Contains(r.LeaveOptions, name) || r.resumeOption(name)) {
+			continue
+		}
+		if label := OptionName(name); label != "" && !slices.Contains(left, label) && len(left) < maxLeftNames {
+			left = append(left, label)
+		}
+	}
+	return left
 }
 
 // RiskyOptions returns the options of kept, the output of LaunchOptions, that

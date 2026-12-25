@@ -317,8 +317,7 @@ func TestAutoResumeLeavesApprovalsOffToThePerson(t *testing.T) {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	fakeClaude := "#!/bin/sh\nprintf 'claude-argv:'; printf ' %s' \"$@\"; printf '\\n'\n" +
-		"if [ \"$1\" = --resume ]; then exit 0; fi\nsleep 600\n"
+	fakeClaude := "#!/bin/sh\nprintf 'claude-argv:'; printf ' %s' \"$@\"; printf '\\n'\nsleep 600\n"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(fakeClaude), 0o755); err != nil {
 		t.Fatal(err)
 	}

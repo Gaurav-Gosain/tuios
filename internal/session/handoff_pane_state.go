@@ -20,6 +20,8 @@ type handoffLive struct {
 	Shell      handoffShell
 	ProgStatus []progstatus.Record
 	Resume     *handoffResume
+	Line       handoffLine
+	Offered    *SavedProgram
 
 	OutputSeq   int64
 	Ring        []byte
@@ -48,6 +50,8 @@ type handoffResizeMark struct {
 type handoffShell struct {
 	Seen          bool
 	Phase         uint8
+	PromptReady   bool
+	ShownAt       time.Time
 	Cmdline       string
 	Started       time.Time
 	StartedLine   int
@@ -79,7 +83,7 @@ type handoffCommand struct {
 
 func (p *PTY) handoffCapture() (*TerminalState, handoffLive) {
 	state := p.GetTerminalStatePacked(handoffHistoryRows, 0)
-	live := handoffLive{Title: p.Title(), IconName: p.IconName(), Place: p.place.handoffState(), ProgStatus: p.progStatus.Records(), Resume: p.resume.handoffState()}
+	live := handoffLive{Title: p.Title(), IconName: p.IconName(), Place: p.place.handoffState(), ProgStatus: p.progStatus.Records(), Resume: p.resume.handoffState(), Line: p.line.handoffState(), Offered: p.offered.Load()}
 	sortx.SortFunc(live.ProgStatus, func(a, b progstatus.Record) int { return cmp.Compare(a.Seq, b.Seq) })
 
 	dropped, origin := 0, 0
@@ -131,6 +135,8 @@ func (p *PTY) restoreLive(live handoffLive) {
 	}
 	p.shell.restore(live.Shell)
 	p.resume = restoreResume(live.Resume)
+	p.line.restore(live.Line, time.Now())
+	p.offered.Store(live.Offered)
 	p.statusSeen = true
 	for _, r := range live.ProgStatus {
 		p.progStatus.ApplyFrom(progstatus.Report{
@@ -176,7 +182,7 @@ func (t *shellTrack) handoffState(plain, origin func(int) int) handoffShell {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	h := handoffShell{
-		Seen: t.seen, Phase: uint8(t.phase), Cmdline: t.cmdline, Started: t.started,
+		Seen: t.seen, Phase: uint8(t.phase), PromptReady: t.promptReady, ShownAt: t.shownAt, Cmdline: t.cmdline, Started: t.started,
 		StartedLine: plain(t.startedLine), Seq: t.seq, LastCmdline: t.lastCmdline,
 		LastExit: t.lastExit, LastDuration: t.lastDuration, LastAt: t.lastAt,
 		Commands: t.commands, PromptLine: plain(t.promptLine), Expecting: t.expecting,
@@ -196,6 +202,7 @@ func (t *shellTrack) restore(h handoffShell) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.seen, t.phase, t.cmdline, t.started = h.Seen, shellPhase(h.Phase), h.Cmdline, h.Started
+	t.promptReady, t.shownAt = h.PromptReady, h.ShownAt
 	t.startedLine, t.seq, t.lastCmdline = h.StartedLine, h.Seq, h.LastCmdline
 	t.lastExit, t.lastDuration, t.lastAt = h.LastExit, h.LastDuration, h.LastAt
 	t.commands, t.promptLine, t.expecting = h.Commands, h.PromptLine, h.Expecting

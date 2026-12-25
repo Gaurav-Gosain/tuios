@@ -255,6 +255,9 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			offers = append(offers, o)
 		} else if o, ok := d.programOfferFor(state.Name, saved[w.ID]); ok {
 			offers = append(offers, o)
+			if pty := sess.GetPTY(w.PTYID); pty != nil {
+				pty.offered.Store(o.program)
+			}
 		}
 	}
 

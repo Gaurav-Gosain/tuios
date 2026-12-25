@@ -367,14 +367,19 @@ func (d *Daemon) keepEndedAgent(sess *Session, p *PTY, tell bool) bool {
 		return false
 	}
 	led := p.keepOpen != nil && p.keepOpen.direct != nil && p.keepOpen.direct.Led
-	if p.ExitSignal() == 0 && !led {
+	failed := p.neverStarted()
+	if p.ExitSignal() == 0 && !led && !failed {
 		return false
 	}
 	if !led && w.AgentSessionID == "" {
 		return false
 	}
 	code, _ := p.ExitStatus()
-	d.agentEnded(sess, w, d.whyAgentEnded(code, p.ExitSignal()), led && tell)
+	why := d.whyAgentEnded(code, p.ExitSignal())
+	if failed && p.ExitSignal() == 0 {
+		why = noStartWords(code)
+	}
+	d.agentEnded(sess, w, why, led && tell)
 	return led || w.AgentSessionID != ""
 }
 
@@ -385,8 +390,10 @@ func (d *Daemon) agentEnded(sess *Session, w WindowState, why string, tellLead b
 	o, resumable := d.recordedOffer(sess.Name(), w)
 	if resumable && d.resumeAgents != resumeModeOff {
 		it := d.resumeItem(o)
-		it.Ended, it.Batch = why, d.ends.batchOf(w.ID, time.Now())
-		d.attention.openResume(it)
+		if it.Ended = why; len(o.left) == 0 {
+			it.Batch = d.ends.batchOf(w.ID, time.Now())
+		}
+		d.openResumeRow(it)
 	}
 	LogBasic("Agent %s ended without a request: %s", shortWindowID(w.ID), why)
 	if !tellLead || d.ends.starts(w.ID) {
@@ -519,7 +526,9 @@ const (
 	resumeMemoryPoll = 2 * time.Second
 )
 
-func (d *Daemon) queueResume(job resumeJob) string {
+func (d *Daemon) queueResume(job resumeJob) string { return d.queueResumeAs(job, false) }
+
+func (d *Daemon) queueResumeAs(job resumeJob, always bool) string {
 	q := &d.resumes
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -527,7 +536,7 @@ func (d *Daemon) queueResume(job resumeJob) string {
 	if mem, ok := readMemory(); ok {
 		low = mem.low()
 	}
-	if !q.running && !low {
+	if !q.running && !low && !always {
 		return ""
 	}
 	waits := resumeWaitsTurn
@@ -638,24 +647,11 @@ func (d *Daemon) waitResumed(session, window string) {
 }
 
 func (a *attentionStore) setResumeWait(sessionName, window, waits string) bool {
-	if a == nil {
-		return false
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	id, ok := a.byKey[attentionKey(AttentionResume, sessionName, window, 0)]
-	if !ok {
-		return false
-	}
-	it := a.items[id]
-	if it.WaitsFor == waits {
-		return true
-	}
-	a.rev++
-	it.WaitsFor, it.Seq = waits, a.rev
-	a.publish(attentionEvent(AttentionUpdated, *it))
-	a.changedLocked()
-	return true
+	return a.setResumeItem(sessionName, window, func(it *AttentionItem) bool {
+		was := it.WaitsFor
+		it.WaitsFor = waits
+		return was != waits
+	})
 }
 
 func (a *attentionStore) resumeOpen(sessionName, window string) bool {

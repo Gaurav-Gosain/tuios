@@ -1268,6 +1268,9 @@ type PTY struct {
 
 	textClock textClock
 
+	line         paneLine
+	expectsMarks bool
+	offered      atomic.Pointer[SavedProgram]
 	humanKeyAt   atomic.Int64
 	humanDraftAt atomic.Int64
 	ownText      atomic.Int64
@@ -2308,6 +2311,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 		ptyInstance paneIO
 		cmd         *exec.Cmd
 		warm        *warmShell
+		marked      bool
 		err         error
 	)
 	if sp.waitHost {
@@ -2354,6 +2358,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 				if args, env, ok := shellinteg.Setup(shell, cmd.Env); ok {
 					cmd.Args = append(cmd.Args, args...)
 					cmd.Env = env
+					marked = true
 				}
 			}
 			if len(sp.command) == 0 {
@@ -2413,6 +2418,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	defer s.ptysMu.Unlock()
 	pty := s.installPTY(ctx, cancel, id, ptyInstance, cmd, width, height, sp, terminal)
 	pty.rawLog = rawLog
+	pty.expectsMarks = marked
 	installed = true
 	if cmd != nil {
 		pty.proc = cmd.Process
@@ -3149,7 +3155,9 @@ func (s *Session) ResurrectionState() *SessionState {
 			if cwd, ok := pty.ProcessCwd(); ok {
 				state.Windows[i].Cwd = cwd
 			}
-			state.Windows[i].ProgramResume = pty.resume.saved(pty, now)
+			if state.Windows[i].ProgramResume = pty.resume.saved(pty, now); state.Windows[i].ProgramResume == nil {
+				state.Windows[i].ProgramResume = pty.offered.Load()
+			}
 		}
 	}
 	live := make(map[string]bool, len(state.Windows))
@@ -4211,6 +4219,7 @@ func (p *PTY) writeNow(data []byte) (int, error) {
 	}
 	p.inputMu.Lock()
 	defer p.inputMu.Unlock()
+	p.noteLine(data)
 	if len(data) <= largeFrame {
 		return p.pty.Write(data)
 	}
@@ -5134,6 +5143,9 @@ func (p *PTY) noteExit(code int) {
 	}
 	p.exited = true
 	p.exitCode = code
+	if p.keepOpen != nil {
+		p.keepOpen.direct.noteEnd(time.Now())
+	}
 	if p.exitedCh != nil {
 		close(p.exitedCh)
 	}

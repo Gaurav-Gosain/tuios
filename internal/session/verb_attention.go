@@ -212,6 +212,9 @@ func (d *Daemon) verbDismissAttention(cs *connState, params json.RawMessage) (an
 	if it.Kind == AttentionHeldMail {
 		d.attention.noteHeldDismissed(it.ForHost, it.Count)
 	}
+	if it.Kind == AttentionResume {
+		d.dropOfferedProgram(it)
+	}
 	if sess := d.manager.GetSession(it.Session); sess != nil {
 		switch it.Kind {
 		case AttentionFinished:

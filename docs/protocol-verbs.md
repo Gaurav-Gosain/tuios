@@ -4972,7 +4972,7 @@ Hold this connection to pane grants for the rest of its life, as the daemon hold
 
 ### `resume-agent`
 
-Resume the agent conversation recorded for a window's pane: type the harness's resume command, built from its manifest's [resume] template and the window's agent_session_id, into the pane's shell. It is how a pane restored after a daemon restart gets its conversation back; the old process does not survive a restart, so this starts a new one on the same conversation. It types only when the pane's own shell holds the terminal's foreground, so the command never lands in a running program, and it closes the pane's resume item in the Inbox. The command is fixed by the manifest and the id is one plain shell token, so the call can type nothing a caller chose.
+Resume the agent conversation recorded for a window's pane: start the harness's resume command, built from its manifest's [resume] template and the window's agent_session_id. It is how a pane restored after a daemon restart gets its conversation back; the old process does not survive a restart, so this starts a new one on the same conversation. An agent that tuios started runs in its pane again with no shell, when nobody typed there. In any other shell the command is typed only at an empty prompt. When the prompt can hold text, the agent starts in a new pane beside it (new_pane), and the text stays. A running program is refused with not_ready. The call closes the pane's resume item in the Inbox. When the agent does not start, the item comes back and its ended says why.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -4982,21 +4982,22 @@ Resume the agent conversation recorded for a window's pane: type the harness's r
 | `conversation` | string |  |  | An id from list-conversations, in place of window: resume it in a new window. The caller needs what new-window needs. |
 | `harness` | string |  |  | The harness of conversation. |
 | `workspace` | int |  |  | The new window's workspace. |
-| `all` | bool |  |  | Resume each agent that has a Resume item in the Inbox, one after another, in place of window. With session, only the agents there. An agent that calls gets only the agents it started. A caller over a link or with a token must give session. |
+| `all` | bool |  |  | Resume each agent that has a Resume item in the Inbox, one after another, in place of window. With session, only the agents there. An agent that calls gets only the agents it started. An agent with an option that tuios omits is not started. A caller over a link or with a token must give session. |
 
 | Result field | Type | Description |
 |---|---|---|
-| `window_id` | string | The window resumed. |
+| `window_id` | string | The window that runs the agent. |
 | `harness` | string | The harness the conversation belongs to. |
 | `agent_session_id` | string | The conversation resumed. |
 | `argv` | []string | The command, one token per element. |
 | `command` | string | The command as typed. |
-| `typed` | bool | Whether it was typed: false for dry_run. |
+| `typed` | bool | Whether the command ran: false for dry_run, and while waits_for is set. |
 | `left_out` | []string | Options of the first start that the resume does not pass, because tuios does not know if they can go to a resume. |
+| `new_pane` | bool | True when the agent started in a new pane, because the prompt of the old one could hold text. window_id is then the new pane. |
 | `waits_for` | string | Why the resume runs later: memory (memory is low) or turn (another agent resumes first). Absent when it ran. One of `memory` or `turn`. |
 | `memory` | string | How much memory is free, when waits_for is memory. |
 | `scope` | string | With all, which agents the call looked at: all, those of one session, or the children of the calling agent. One of `all`, `session` or `children`. |
-| `agents` | []object | With all, one object for each agent: session, window_id, name, harness, agent_session_id, command, typed, and, when they apply, warning, left_out, waits_for and error. An error says why that agent did not resume. The other agents still resume. |
+| `agents` | []object | With all, one object for each agent: session, window_id, name, harness, agent_session_id, command, typed, and, when they apply, warning, left_out, new_pane, waits_for and error. An error says why that agent did not resume, such as an option that tuios omits. The other agents still resume. |
 
 ```json
 {"id":1,"verb":"resume-agent","params":{"all":true}}

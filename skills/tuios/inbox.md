@@ -26,7 +26,8 @@ the prompts only the person may answer.
   was killed or crashed (`ended` says why, `batch` groups those that ended
   together), or a
   program that reported its own resume command with OSC 7577. A program row
-  has no `agent_session_id`. `tuios resume-agent` types either one
+  has no `agent_session_id`. `left_out` names the options a resume omits, and
+  `new_pane` says that it opens a new pane. `tuios resume-agent` starts either one
 - a finished turn nobody has looked at
 - a notice (kind `notice`): a queued message that waits, or that an agent did
   not take. It raises no alert and does not need the person

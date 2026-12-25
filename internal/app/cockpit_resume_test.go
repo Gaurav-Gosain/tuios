@@ -100,3 +100,29 @@ func TestAgentCardWidths(t *testing.T) {
 		}
 	}
 }
+
+// TestAResumeRowSaysWhatItDoes: the row of one agent says before the key that
+// a new pane opens, that an option is left out and that the last start failed,
+// and a resume of several rows does not hold the agent with the left out option.
+func TestAResumeRowSaysWhatItDoes(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {160, 45}} {
+		m := inboxOS(t, zeroSettle())
+		m.Width, m.Height = size[0], size[1]
+		it := item("1", session.AttentionResume, "work", "w-1", "Omitted --deny-net. claude --resume c1", time.Now().UnixNano())
+		it.Ended, it.LeftOut, it.NewPane = "it did not start (exit status 3)", []string{"--deny-net"}, true
+		m.applyInboxSnapshot(InboxSnapshotMsg{Items: []session.AttentionItem{it}})
+		m.OpenInbox("")
+		frame, _, _ := m.renderInbox()
+		plain := strings.Join(strings.Fields(strings.NewReplacer("│", " ", "▌", " ").Replace(ansi.Strip(frame))), " ")
+		for _, want := range []string{"The agent did not start (exit status 3).", "Resume all does not start this agent.", "opens a new pane", "Omitted --deny-net."} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("the row at %d does not say %q:\n%s", m.Width, want, ansi.Strip(frame))
+			}
+		}
+		other := it
+		other.ID, other.Window = "2", "w-2"
+		if cmd := m.resumeOffers([]session.AttentionItem{it, other}); cmd != nil || len(m.Inbox.agents.resuming) > 0 {
+			t.Error("a resume of several rows starts an agent whose option tuios omits")
+		}
+	}
+}

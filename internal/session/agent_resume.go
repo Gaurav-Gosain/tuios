@@ -283,9 +283,12 @@ func plainResume(argv []string) bool {
 func (d *Daemon) applyResumeOffers(offers []resumeOffer) {
 	batch := "restart-" + strconv.FormatInt(time.Now().UnixMilli(), 36)
 	for i := range offers {
-		if offers[i].program == nil {
+		if offers[i].program == nil && len(offers[i].left) == 0 {
 			offers[i].batch = batch
 		}
+	}
+	if len(offers) > 0 {
+		d.attention.joinResumes(batch)
 	}
 	switch d.resumeAgents {
 	case resumeModeOff:
@@ -293,7 +296,7 @@ func (d *Daemon) applyResumeOffers(offers []resumeOffer) {
 	case resumeModeAuto:
 		for i, o := range offers {
 			if len(o.risky) > 0 || len(o.left) > 0 {
-				d.attention.openResume(d.resumeItem(o))
+				d.openResumeRow(d.resumeItem(o))
 				continue
 			}
 			go d.autoResume(o, time.Duration(i)*resumeAutoStagger)
@@ -301,7 +304,7 @@ func (d *Daemon) applyResumeOffers(offers []resumeOffer) {
 		return
 	}
 	for _, o := range offers {
-		d.attention.openResume(d.resumeItem(o))
+		d.openResumeRow(d.resumeItem(o))
 	}
 }
 
@@ -330,6 +333,7 @@ func (d *Daemon) resumeItem(o resumeOffer) AttentionItem {
 		Name:       attentionText(o.name, attentionMaxSummary),
 		Summary:    attentionText(summary, attentionMaxSummary),
 		RiskyFlags: o.risky,
+		LeftOut:    o.left,
 
 		AgentSessionID: o.sessionID,
 	}
@@ -349,7 +353,7 @@ func (d *Daemon) autoResume(o resumeOffer, delay time.Duration) {
 	}
 	if mem, ok := readMemory(); ok && mem.low() {
 		LogBasic("Not resuming %s in %s now: %s", o.what(), shortID(o.window), mem.words())
-		d.attention.openResume(d.resumeItem(o))
+		d.openResumeRow(d.resumeItem(o))
 		return
 	}
 	pty, err := d.resolvePTYForTarget(sess, o.window)
@@ -363,13 +367,17 @@ func (d *Daemon) autoResume(o resumeOffer, delay time.Duration) {
 		if !errors.Is(err, errResumeGone) {
 			LogError("Automatic resume of %s in %s failed, asking instead: %v", o.what(), shortID(o.window), err)
 		}
-		d.attention.openResume(d.resumeItem(o))
+		d.openResumeRow(d.resumeItem(o))
 	}
 }
 
 var errResumeGone = errors.New("the pane closed")
 
 func (d *Daemon) typeResumeWhenReady(sess *Session, pty *PTY, window string) error {
+	if plan, err := d.planResume(sess, window); err == nil && d.startsInPlace(pty, plan) {
+		_, err = d.typeResume(sess, window, true)
+		return err
+	}
 	err := errResumeBusy
 	deadline := time.Now().Add(resumeShellWait)
 	for waitShellPrompt(d.ctx, pty, deadline, resumeShellQuiet) {
@@ -404,11 +412,7 @@ func waitShellPrompt(ctx context.Context, pty *PTY, deadline time.Time, quiet ti
 		if !time.Now().Before(deadline) {
 			return false
 		}
-		facts := pty.ShellFacts()
-		if facts.PromptReady {
-			return true
-		}
-		if last := pty.LastOutput(); !facts.Seen && last > 0 && time.Since(time.Unix(0, last)) >= quiet {
+		if facts := pty.ShellFacts(); facts.PromptReady || !facts.Seen && !pty.expectsMarks && pty.quietFor(quiet) {
 			return true
 		}
 		select {
@@ -437,6 +441,7 @@ type resumePlan struct {
 	program   *SavedProgram
 	protocol  string
 	agent     []string
+	newPane   bool
 }
 
 func (p resumePlan) command() string {
@@ -535,8 +540,19 @@ func (d *Daemon) typeResumeAs(sess *Session, target string, want []string, newSh
 		}
 		return plan, d.restartAgent(sess, pty, plan)
 	}
+	if d.startsInPlace(pty, plan) {
+		if err := d.restartAgent(sess, pty, plan); newShell || !errors.Is(err, errResumeTouched) {
+			return plan, err
+		}
+	}
 	if !shellHoldsForeground(pty, plan.window) {
 		return plan, errResumeBusy
+	}
+	if !d.takesResumeLine(pty, plan) {
+		if newShell {
+			return plan, errResumeTouched
+		}
+		return d.resumeInNewPane(sess, plan)
 	}
 	use := inputResume
 	if newShell || d.attention.resumeOpen(sess.Name(), plan.window.ID) {
@@ -545,12 +561,13 @@ func (d *Daemon) typeResumeAs(sess *Session, target string, want []string, newSh
 	if why, _ := d.agentInput(sess, plan.window.ID, use); why != "" {
 		return plan, inputHeld(why)
 	}
-	if plan.protocol != "" {
-		return plan, d.restartAgent(sess, pty, plan)
-	}
 	if plan.program != nil {
-		if err := d.typeProgramResume(sess, pty, plan); err != nil {
+		typed, err := d.typeProgramResume(sess, pty, plan)
+		if err != nil {
 			return plan, err
+		}
+		if !typed {
+			return d.resumeInNewPane(sess, plan)
 		}
 		d.attention.closeResume(sess.Name(), plan.window.ID, AttentionClosedResolved)
 		return plan, nil
@@ -561,12 +578,18 @@ func (d *Daemon) typeResumeAs(sess *Session, target string, want []string, newSh
 			return plan, err
 		}
 	}
-	if _, err := pty.Write([]byte(line + "\r")); err != nil {
+	ran := pty.ShellFacts().CommandSeq
+	typed, err := pty.writeAtPrompt(line)
+	if err != nil || !typed {
 		remove()
+		if err == nil {
+			return d.resumeInNewPane(sess, plan)
+		}
 		return plan, err
 	}
 	sess.noteLaunchTyped(plan.window)
 	d.attention.closeResume(sess.Name(), plan.window.ID, AttentionClosedResolved)
+	d.goTracked(func() { d.watchTypedResume(sess, pty, plan.window, ran) })
 	return plan, nil
 }
 
@@ -651,6 +674,9 @@ func (d *Daemon) verbResumeAgent(cs *connState, params json.RawMessage) (any, *v
 	if len(plan.left) > 0 {
 		out["left_out"] = plan.left
 	}
+	if plan.newPane {
+		out["new_pane"] = true
+	}
 	if waits != "" {
 		out["waits_for"] = waits
 		if mem, ok := readMemory(); ok && waits == resumeWaitsMemory {
@@ -683,7 +709,7 @@ func (d *Daemon) resumeNow(cs *connState, sess *Session, target string) (resumeP
 		if plan.protocol == "" || !protocolAgentGone(plan.window) {
 			return plan, "", errResumeBusy
 		}
-	case direct || !shellHoldsForeground(pty, plan.window):
+	case direct || !d.startsInPlace(pty, plan) && !shellHoldsForeground(pty, plan.window):
 		return plan, "", errResumeBusy
 	}
 	job := resumeJob{session: sess.Name(), window: plan.window.ID, argv: plan.argv}
@@ -770,6 +796,11 @@ func (d *Daemon) resumeError(sess *Session, plan resumePlan, err error) *verbErr
 		return hintedVerbError(ErrVerbNotReady, "the pane changed while the resume waited, so nothing was typed", &VerbHint{
 			Command: "tuios resume-agent " + paneArgs(sess, plan.window.ID),
 		})
+	case errors.Is(err, errResumeTouched):
+		return hintedVerbError(ErrVerbNotReady, "the prompt of the pane can hold text, so nothing was typed", &VerbHint{
+			Command: "tuios resume-agent " + paneArgs(sess, plan.window.ID),
+			Detail:  "The agent then starts in a new pane.",
+		})
 	case errors.Is(err, errResumeEnded):
 		return hintedVerbError(ErrVerbNotReady, "The program ended. Run the resume command in a new pane.", &VerbHint{
 			Command: plan.command(),
@@ -829,6 +860,8 @@ type directAgent struct {
 	Program string
 	Env     []string
 	Led     bool
+	Resumed time.Time
+	NoStart bool
 	flags   *KeptFlags
 	launch  *AgentLaunch
 }
@@ -846,11 +879,14 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {
 		return errResumeGone
 	}
 	argv := append([]string(nil), plan.argv...)
-	direct := &directAgent{Program: argv[0]}
+	shell := !old.IsExited() && d.paneProtocol(w.ID) == ""
+	direct := resumedDirect(argv[0], w)
 	if plan.protocol != "" {
 		direct = nil
 	} else if note := old.keepOpen; note != nil && note.direct != nil {
-		direct = note.direct
+		again := *note.direct
+		direct = &again
+		direct.Resumed, direct.NoStart = time.Now(), false
 		if filepath.Base(direct.Program) == argv[0] {
 			argv[0] = direct.Program
 		}
@@ -882,6 +918,9 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {
 		return err
 	}
 	err = sess.mutateState(func(st *SessionState) error {
+		if touched, _, _ := old.line.read(); shell && touched {
+			return errResumeTouched
+		}
 		for i := range st.Windows {
 			pane := &st.Windows[i]
 			if pane.ID != w.ID || pane.PTYID != old.ID {
@@ -897,6 +936,9 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {
 		return errResumeGone
 	})
 	if err != nil {
+		if direct == nil {
+			d.unmarkProtocolPane(w.ID)
+		}
 		_ = sess.ClosePTY(fresh.ID)
 		return err
 	}

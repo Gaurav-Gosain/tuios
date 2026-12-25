@@ -2976,8 +2976,8 @@ hides, is left out. Closing the view clears the marks. With marks:
 - `d` dismisses what the marked agents have in Needs you, and `z` snoozes it for the
   length you pick next. An item that cannot be snoozed, such as a held
   approval, is left out.
-- `y` resumes every marked Resume row: it types each conversation's resume
-  command into its pane. The view stays open, the marks clear, and the dock
+- `y` resumes every marked Resume row. With more than one, a row that omits an
+  option is left out, and the dock names it. The view stays open, the marks clear, and the dock
   says how many resumed. A Resume row on another machine is left out.
 
 A key that `send-keys` typed does none of these.
@@ -3982,8 +3982,8 @@ command that reopens the conversation: `claude --resume <id>`, `codex resume
 
 | Value | What a restore does |
 | --- | --- |
-| `ask` (default) | A Resume row in the Inbox, its summary the exact command. The agents that one restart ended are one row, such as `12 agents ended`. Your client says once, in the dock, that there are conversations to resume. `y` on the row types the command into its pane, and the agents view stays open; `d` dismisses it. `*` then `y` resumes every row, and `x` marks the rows to resume. |
-| `auto` | Waits for each new shell's prompt signal before typing. Per-pane waits are staggered by 100 ms. A pane whose shell is not at its prompt after 10 seconds gets the Resume row instead. An agent that resumes with approvals off also gets the Resume row (see [Kept flags](#kept-flags)). |
+| `ask` (default) | A Resume row in the Inbox, its summary the exact command. The agents that one restart ended are one row, such as `12 agents ended`. Your client says once, in the dock, that there are conversations to resume. `y` on the row starts the command, and the agents view stays open; `d` dismisses it. `*` then `y` resumes every row, and `x` marks the rows to resume. |
+| `auto` | Starts an agent that tuios started in its pane, with no shell. For other agents it waits for each new shell's prompt signal before typing. Per-pane waits are staggered by 100 ms. A pane whose shell is not at its prompt after 10 seconds gets the Resume row instead. An agent that resumes with approvals off also gets the Resume row (see [Kept flags](#kept-flags)). |
 | `off` | Nothing. The id stays on the pane. |
 
 Automatic resume uses the new shell's OSC 133 A or B mark, not saved scrollback.
@@ -4008,11 +4008,24 @@ dismiss it or leave it.
 `tuios resume-agent --all` resumes every agent that has a Resume row, one after
 another. See [`tuios resume-agent`](CLI_REFERENCE.md#tuios-resume-agent).
 
-`tuios resume-agent -w <pane>` types the same command at any time, on any
-pane with a recorded id, and
-`--dry-run` prints it. The command is typed only when the pane's shell holds
-the terminal's foreground, so it never lands in an editor or another agent. A
-Resume row closes when the command is typed, when the pane goes to `working` or
+`tuios resume-agent -w <pane>` starts the same command at any time, on any
+pane with a recorded id, and `--dry-run` prints it.
+
+tuios never adds the command to text that you typed:
+
+- An agent that tuios started runs in its pane again, with no shell. The pane
+  then closes when the agent ends, as it did before.
+- In any other pane, tuios types the command only at an empty prompt. The prompt
+  marks of the shell tell it that. A new shell with no marks counts as empty
+  until you type in it.
+- When the prompt can hold text, the agent starts in a new pane beside it. Your
+  text stays, and the row says so before you press `y`.
+- A pane that runs a program, such as an editor, is refused with `not_ready`.
+
+When the agent does not start, its row comes back and says why. An agent did not
+start when it ends with an error in the first 15 seconds.
+
+A Resume row closes when the command starts, when the pane goes to `working` or
 `needs_input` (you ran the agent yourself), or when the pane closes.
 
 The bundled manifests carry `[resume]` for Claude Code, Codex, opencode, pi,
@@ -4060,7 +4073,8 @@ or whose pane you close gives no such message. Its lead gets one line in the
 tuios never starts such an agent again by itself. When you or the lead resumes
 several, tuios starts one after another. While memory is low, a resume waits,
 and its row says `Waits for memory`. Dismiss the row to stop a resume that
-waits. Memory is low when less than 10 percent of it is free, or less than 2 GiB
+waits. Resume rows, and resumes that wait, stay through a crash of the daemon, a
+restart and a live upgrade. Memory is low when less than 10 percent of it is free, or less than 2 GiB
 on a large machine. tuios reads this on Linux only.
 
 The Inbox also gets a notice then. It names up to three panes that use 256 MiB
@@ -4073,6 +4087,10 @@ refused.
 
 While a Resume row is open, tuios does not read the old screen of the agent. So a
 half-written prompt or an open question there does not stop the resume.
+
+An agent that had an option that tuios omits, such as a permission mode it does
+not know, keeps a row of its own. The row names the option. `y` on that row
+resumes the agent. The row for several agents and `--all` do not.
 
 A lead cannot resume an agent whose options tuios left out, or one in a wider
 permission mode than its own. You can, from the Inbox. `tuios resume-agent --all`
@@ -4087,7 +4105,7 @@ tuios omits the prompt and options for one run, such as `-p`.
 The table lists the values that tuios can save.
 For other options, tuios saves only the name.
 The Inbox, `tuios resume-agent` and the message to the lead show the omitted names.
-At an unknown option, tuios stops reading the command.
+At an unknown option, tuios stops reading the command. It names that option and each option after it.
 It omits a list if it cannot separate the values from the prompt.
 For `--settings`, use a file path. tuios omits inline settings.
 Folder trust and mail rules use your current settings.

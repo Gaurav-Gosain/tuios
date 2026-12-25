@@ -101,7 +101,7 @@ func (c *endedCrew) waitMail(t *testing.T, names ...string) string {
 
 // TestALiveUpgradeKeepsTheOptionsOfAnAgent: the new daemon does not take the
 // swap for the end of a worker, and it still knows the options the old daemon
-// gave the worker.
+// gave the worker. A resume that waits for memory goes on after a second upgrade.
 func TestALiveUpgradeKeepsTheOptionsOfAnAgent(t *testing.T) {
 	requireReal(t, "live upgrade execs a new binary")
 	c := newEndedCrew(t, "", "docs")
@@ -114,7 +114,17 @@ func TestALiveUpgradeKeepsTheOptionsOfAnAgent(t *testing.T) {
 	}
 	c.crash(t)
 	c.waitMail(t, "docs", "resume-agent")
-	mustCLI(t, c.base, "resume-agent", "-s", c.sess, "-w", "docs")
+	c.memory(t, 1)
+	if out := mustCLI(t, c.base, "resume-agent", "-s", c.sess, "-w", "docs"); !strings.Contains(out, "emory") {
+		t.Fatalf("ASSERTION: the resume does not wait for memory:\n%s", out)
+	}
+	if _, out, err := daemonUpgrade(t, c.base, copyTuios(t)); err != nil {
+		t.Fatalf("second upgrade: %v\n%s", err, out)
+	}
+	if strings.Contains(c.started(), "--resume conv-docs") {
+		t.Fatalf("ASSERTION: docs started while memory was low:\n%s", c.started())
+	}
+	c.memory(t, 32)
 	c.starts(t, "docs starts again", "--resume conv-docs "+c.options("docs"))
 }
 
@@ -186,8 +196,8 @@ func TestALeadHearsThatItsAgentsDied(t *testing.T) {
 // TestACrashedDaemonBringsTheCrewBack: SIGKILL ends the daemon with three
 // agents in it, one of them Codex over its app-server. The next daemon starts
 // none by itself. The Inbox has one row for the three. One command says that
-// all wait while memory is low, and then they start one after another, each with
-// its own conversation and options.
+// all wait while memory is low. A second SIGKILL keeps the rows and the wait. Then they start one after another with no second command, each
+// once, with its own conversation and options.
 //
 // How this could pass wrongly, written down first:
 //   - The agents could have lived through the crash. The record of starts is
@@ -251,6 +261,27 @@ func TestACrashedDaemonBringsTheCrewBack(t *testing.T) {
 	if got := c.started(); got != "" {
 		t.Fatalf("ASSERTION: an agent started by itself or while memory was low:\n%s", got)
 	}
+	if err := term.Close(); err != nil {
+		t.Fatal(err)
+	}
+	threeWait := func(what string) {
+		t.Helper()
+		waitUntil(t, what, 15*time.Second, func() (bool, string) {
+			out := mustCLI(t, c.base, "list-attention", "--json")
+			return strings.Count(strings.ReplaceAll(out, " ", ""), `"waits_for":"memory"`) == len(want), out
+		})
+	}
+	threeWait("three agents wait")
+	waitUntil(t, "the rows that wait are saved", 15*time.Second, func() (bool, string) {
+		b, _ := os.ReadFile(filepath.Join(xdgDir(c.base, "XDG_STATE_HOME"), "tuios", "sessions", "attention", "items.json"))
+		return strings.Count(strings.ReplaceAll(string(b), " ", ""), `"waits_for":"memory"`) == len(want), string(b)
+	})
+	killNine(t, c.base, helloImage(t, c.base).PID)
+	startHandoffDaemon(t, c.base)
+	threeWait("the three still wait after a second crash")
+	if got := c.started(); got != "" {
+		t.Fatalf("ASSERTION: an agent started while memory was low:\n%s", got)
+	}
 	c.memory(t, 32)
 	at := -1
 	for _, name := range []string{"cx", "docs", "parser"} {
@@ -266,4 +297,9 @@ func TestACrashedDaemonBringsTheCrewBack(t *testing.T) {
 		out := mustCLI(t, c.base, "resume-agent", "--all")
 		return strings.Contains(out, "No agent waits for a resume."), out
 	})
+	for name, line := range want {
+		if n := strings.Count(c.started(), line); n != 1 {
+			t.Fatalf("ASSERTION: %s started %d times:\n%s", name, n, c.started())
+		}
+	}
 }

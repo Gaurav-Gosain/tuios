@@ -158,6 +158,13 @@ type AttentionItem struct {
 	// AgentSessionID is, on a resume item, the conversation the command
 	// resumes. A pane that reports this conversation closes the item.
 	AgentSessionID string `json:"agent_session_id,omitempty"`
+	// LeftOut are, on a resume item, the options that the agent had and that
+	// the command omits. Such an item has no Batch, and a resume of every agent
+	// does not start it.
+	LeftOut []string `json:"left_out,omitempty"`
+	// NewPane says, on a resume item, that the prompt of the pane can hold
+	// text, so the resume opens a new pane beside it.
+	NewPane bool `json:"new_pane,omitempty"`
 	// Ended is, on a resume item, why the agent ended with no request, in
 	// words. An item that an older daemon made after a restart has none.
 	Ended string `json:"ended,omitempty"`
@@ -313,8 +320,9 @@ type attentionStore struct {
 	nextID        uint64
 	rev           uint64
 
-	publish    func(streamEvent)
-	currentSeq func() uint64
+	publish     func(streamEvent)
+	currentSeq  func() uint64
+	keepsResume func(AttentionItem) bool
 
 	path      string
 	saveTimer *time.Timer
@@ -520,7 +528,7 @@ func attentionSame(a, b AttentionItem) bool {
 		a.HeldEdit == b.HeldEdit && a.EditLines == b.EditLines &&
 		samePaneRef(a.Parent, b.Parent) && samePaneRef(a.Root, b.Root) &&
 		a.WithParentUntil == b.WithParentUntil && a.AgentSessionID == b.AgentSessionID &&
-		a.Talked == b.Talked && a.Ended == b.Ended && a.Batch == b.Batch && a.WaitsFor == b.WaitsFor &&
+		a.Talked == b.Talked && a.Ended == b.Ended && a.NewPane == b.NewPane && slices.Equal(a.LeftOut, b.LeftOut) && a.Batch == b.Batch && a.WaitsFor == b.WaitsFor &&
 		(a.Rex == nil) == (b.Rex == nil) && (a.Rex == nil || *a.Rex == *b.Rex)
 }
 
@@ -1213,6 +1221,10 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 				continue
 			}
 			it.RequestID, it.Options, it.AlwaysScope, it.Expires = "", nil, nil, 0
+		case AttentionResume:
+			if it.ID == "" || a.keepsResume == nil || !a.keepsResume(it) {
+				continue
+			}
 		default:
 			continue
 		}
@@ -1231,8 +1243,12 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 			break
 		}
 		key := attentionItemKey(&it)
-		if _, dup := a.byKey[key]; dup {
-			continue
+		if id, dup := a.byKey[key]; dup {
+			if it.Kind != AttentionResume || a.items[id].AgentSessionID != it.AgentSessionID {
+				continue
+			}
+			delete(a.items, id)
+			delete(a.byKey, key)
 		}
 		if _, dup := a.snoozedKey[key]; dup {
 			continue

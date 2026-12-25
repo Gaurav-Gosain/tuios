@@ -23722,6 +23722,28 @@ backend:
 | A restart gives one row for each agent | `applyResumeOffers` sets no batch | `TestARestartIsOneBatch`: "the agents have batch \"\" and \"\"", and `TestACrashedDaemonBringsTheCrewBack` waits in vain for the one row ("3 agents ended") | **caught** |
 | The old screen stops a resume | `typeResumeAs` always reads the screen | `TestAResumeReadsNoOldScreen`: "Input held because the input box contains a draft", and `TestACrashedDaemonBringsTheCrewBack` ("cx starts", after 30 s) | **caught** |
 
+The tests in `internal/session/resume_start_test.go` hold what a resume may do
+to a pane. `TestACrashedDaemonBringsTheCrewBack` kills the daemon again while
+three agents wait for memory, and `TestALiveUpgradeKeepsTheOptionsOfAnAgent`
+upgrades it while one waits. Run on
+2026-12-25 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The command is added to the text at the prompt | `takesLine` returns true | `TestAResumeNeverRunsTheTextOfThePerson`: "the resume ran the text at the prompt" | **caught** |
+| A pane with text loses its shell | `startsInPlace` and the second look in `restartAgent` do not ask if the pane was touched | the same test: "want a new pane" | **caught** |
+| An agent of tuios is typed into a shell | `startsInPlace` returns false | `TestAnAgentOfTuiosStartsWithNoShell` ("the agent runs") | **caught** |
+| Text typed while a command ran is forgotten | `readPrompt` does not ask if the last input ended a line | `TestWhatThePromptHolds`: "want empty=false" | **caught** |
+| A row stays after the resume | `closeResume` does nothing | `TestAResumeNeverRunsTheTextOfThePerson`: "the row is still open" | **caught** |
+| An agent that ends at once is shown as resumed | `noteEnd` does nothing, and in a second build `watchTypedResume` is not called | `TestAnAgentThatDoesNotStartKeepsItsRow`: "the row is back", in its pane and typed | **caught** |
+| The next resume forgets the options | `reopenResume` does not put the launch back | the same test: "the next resume runs [claude --resume conv-ui]" | **caught** |
+| The row of several holds a left out option | `agentEnded` always sets the batch | `TestAnOptionThatIsLeftOutKeepsItsOwnRow`: "want the last one empty" | **caught** |
+| `--all` starts it | `resumeOne` does not ask for left out options | the same test: the line of the agent has no error | **caught** |
+| The rows are not read back | `loadKeeping` drops each Resume item | `TestAResumeRowSurvivesTheDaemon`: "the next daemon has the rows map[]" | **caught** |
+| A wait is lost in a crash | `start` does not call `continueResumes` | `TestACrashedDaemonBringsTheCrewBack`: "cx starts", after 30 s | **caught** |
+| The row that the adoption opens hides the saved one | `loadKeeping` keeps the open Resume item | `TestAResumeRowSurvivesTheDaemon`: "the next daemon has the rows", with no wait, and `TestALiveUpgradeKeepsTheOptionsOfAnAgent`: "docs starts again", after 30 s | **caught** |
+| A wait is lost in a live upgrade | `adopt` does not call `continueResumes` | `TestALiveUpgradeKeepsTheOptionsOfAnAgent`: "docs starts again", after 30 s | **caught** |
+
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadHearsThat|^TestALiveUpgradeKeeps|^TestResumeKilled' .`.
 

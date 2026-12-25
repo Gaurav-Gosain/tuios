@@ -2742,7 +2742,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	} else if len(r.batch) > 0 {
 		detail = m.endedDetail(r.batch, inner)
 	} else {
-		if it.Ended != "" {
+		if it.Kind == session.AttentionResume {
 			detail = m.endedOneDetail(it, inner)
 		}
 		for _, l := range wrapPlain(printableTitle(it.Summary), inner) {
@@ -2817,7 +2817,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 				btns = append(btns, btn{strconv.Itoa(i + 1), ckTrunc(inboxWho(one), 16), strconv.Itoa(i + 1)})
 			}
 		}
-	case it.Kind == session.AttentionResume && it.Ended != "" && it.Host == "":
+	case it.Kind == session.AttentionResume && it.Host == "":
 		if m.resumeRowWords(it) == "" {
 			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxResume, "y"), "Resume", "resume"})
 		}

@@ -44,6 +44,7 @@ type shellTrack struct {
 	seen         bool
 	phase        shellPhase
 	promptReady  bool
+	shownAt      time.Time
 	cmdline      string
 	started      time.Time
 	startedLine  int
@@ -125,6 +126,12 @@ func (t *shellTrack) facts() ShellFacts {
 	return f
 }
 
+func (t *shellTrack) promptTimes() (ready bool, ran, shown time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return !t.promptOnly && t.phase == shellPrompt && t.promptReady, t.started, t.shownAt
+}
+
 func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []SessionEvent {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -151,6 +158,7 @@ func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []
 			}
 		}
 		if newPrompt {
+			t.shownAt = now
 			out = append(out, SessionEvent{Type: EventPrompt})
 		}
 		t.phase = shellPrompt
@@ -299,6 +307,7 @@ func (p *PTY) noteShellMark(m vt.SemanticMarker) {
 			p.emit(ev)
 		}
 	}
+	p.line.changed()
 }
 
 const shellCommandOutputMax = 256 * 1024

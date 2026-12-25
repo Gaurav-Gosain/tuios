@@ -20,6 +20,7 @@ type resumeAgentResult struct {
 	Warning        string   `json:"warning"`
 	Typed          bool     `json:"typed"`
 	LeftOut        []string `json:"left_out"`
+	NewPane        bool     `json:"new_pane"`
 	WaitsFor       string   `json:"waits_for"`
 	Memory         string   `json:"memory"`
 }
@@ -56,6 +57,10 @@ func printResumeAgent(w io.Writer, raw json.RawMessage) error {
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
+	in := "in "
+	if res.NewPane {
+		in = "in a new pane, "
+	}
 	switch {
 	case res.WaitsFor == "memory":
 		fmt.Fprintf(w, "%s The resume of %s waits until memory is free. You do not need to run this again.\n", plainLine(res.Memory), shortWindowID(res.WindowID))
@@ -64,13 +69,13 @@ func printResumeAgent(w io.Writer, raw json.RawMessage) error {
 	case !res.Typed:
 		fmt.Fprintln(w, res.Command)
 	case res.AgentSessionID == "":
-		fmt.Fprintf(w, "Resumed the program in %s: %s\n", shortWindowID(res.WindowID), res.Command)
+		fmt.Fprintf(w, "Resumed the program %s%s: %s\n", in, shortWindowID(res.WindowID), res.Command)
 	default:
 		what := "conversation " + plainLine(res.AgentSessionID)
 		if h := plainLine(res.Harness); h != "" {
 			what = h + " " + what
 		}
-		fmt.Fprintf(w, "Resumed the %s in %s: %s\n", what, shortWindowID(res.WindowID), res.Command)
+		fmt.Fprintf(w, "Resumed the %s %s%s: %s\n", what, in, shortWindowID(res.WindowID), res.Command)
 	}
 	if res.Warning != "" {
 		fmt.Fprintln(w, plainLine(res.Warning))
@@ -166,6 +171,8 @@ func printResumedAgents(w io.Writer, res resumedAgents, dryRun bool) {
 			line += "waits for memory"
 		case a.WaitsFor != "":
 			line += "waits for its turn"
+		case a.NewPane:
+			line += "is resumed in a new pane"
 		default:
 			line += "is resumed"
 		}

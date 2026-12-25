@@ -1192,6 +1192,13 @@ a `resume` item. What changes for an existing caller:
   later, with `memory` when memory is low. It names the options it leaves out in
   `left_out`. It refuses an agent with `forbidden` when options are left out or
   when the resumed agent has a wider permission mode than the caller.
+- `resume-agent` types only at an empty prompt. When the prompt can hold text, it
+  opens a new pane, answers `new_pane: true`, and `window_id` is the new pane. It
+  used to add the command to that text. An agent that tuios started runs in its
+  pane with no shell.
+- A `resume` item gains `left_out` (an agent with such options has no `batch`)
+  and `new_pane`. When a resumed agent does not start, its item comes back and
+  `ended` says why. Resume items stay through a crash of the daemon.
 - `start-agent`, `delegate` and `fan` take `low_memory`. Without it, a call from
   an agent is refused with `not_ready` while memory is low.
 - `list-agents` gains `memory` while memory is low.

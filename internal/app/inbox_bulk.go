@@ -581,6 +581,9 @@ func (m *OS) resumeOffers(offers []session.AttentionItem) tea.Cmd {
 		case it.Host != "":
 			skipped = append(skipped, who+" (on "+printableTitle(it.Host)+")")
 			continue
+		case len(offers) > 1 && len(it.LeftOut) > 0:
+			skipped = append(skipped, who+" (tuios omits "+printableTitle(strings.Join(it.LeftOut, ", "))+")")
+			continue
 		case len(targets) == bulkMax:
 			skipped = append(skipped, who+" (past "+strconv.Itoa(bulkMax)+")")
 			continue

@@ -950,7 +950,8 @@ program sends a clear, when the program exits, or when you close the pane.
 
 After a restart, the pane gets the same Resume row as an agent, as
 `daemon.resume_agents` says. The row shows the command. When you press `y`,
-tuios types one fixed line into the new shell at its first prompt. That line
+tuios types one fixed line into the new shell at its first prompt. When you typed
+text there, the program starts in a new pane beside it. The line
 starts the program with the exact arguments and in its folder, after your
 shell's startup files ran. tuios does not resume a program whose folder is
 gone. It does not try again after a resume fails.

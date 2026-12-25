@@ -234,6 +234,12 @@ type AttentionItem struct {
 	// Batch is the same on the resume items of agents that ended together. A
 	// client can show them as one.
 	Batch string `json:"batch,omitempty"`
+	// LeftOut names the options of the first start that the resume omits. Such
+	// an agent has no Batch, and resume-agent with all does not start it.
+	LeftOut []string `json:"left_out,omitempty"`
+	// NewPane says that the resume opens a new pane, since the prompt of this
+	// one can hold text.
+	NewPane bool `json:"new_pane,omitempty"`
 	// WaitsFor says why a resume that was asked for has not run yet: "memory"
 	// or "turn", since tuios resumes one agent after another.
 	WaitsFor string `json:"waits_for,omitempty"`

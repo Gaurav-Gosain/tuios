@@ -4286,7 +4286,7 @@ tuios set-agent-session --harness qwen -w "$TUIOS_PANE_ID" "$SESSION_ID"
 ### `tuios resume-agent`
 
 Resume the agent conversation or the program a pane ran before a daemon
-restart, or an agent that was killed or crashed: type the harness's resume command, from its manifest's `[resume]` block, with the id a
+restart, or an agent that was killed or crashed: start the harness's resume command, from its manifest's `[resume]` block, with the id a
 hook recorded for the pane (`claude --resume <id>`, `codex resume <id>`). The
 options the agent was started with that its manifest keeps come after the id,
 such as `claude --resume <id> --permission-mode plan --model opus`. When a kept
@@ -4302,8 +4302,10 @@ says `Resumed the program in <pane>: <command>`.
 tuios resume-agent [flags]
 ```
 
-It types only when the pane's shell is at its prompt, and fails with
-`not_ready` otherwise. It fails with `not_resumable` when the pane has no
+An agent that tuios started runs in its pane again with no shell. In a shell that
+you use, the command is typed only at an empty prompt. When the prompt can hold
+text, the agent starts in a new pane beside it, and the command says `in a new
+pane`. A pane that runs a program is refused with `not_ready`. It fails with `not_resumable` when the pane has no
 recorded conversation, its harness has no resume command, the recorded id is
 not one plain shell token, or the pane runs on another machine. Nothing is
 typed on a failure. A pane's Resume row in the Inbox closes when it succeeds.
@@ -4320,7 +4322,8 @@ request](AGENT_STATE.md#an-agent-that-ended-with-no-request).
 `--all` resumes every agent that has a Resume row in the Inbox, and prints one
 line for each. Without `-s` it takes every session. tuios starts one agent after
 another. An agent that runs the command resumes only the agents it started, with
-the same limits. An agent that cannot resume does not stop the others. Its line
+the same limits. An agent with an option that tuios omits is not started. Its line
+names the option. Resume it with `-w`. An agent that cannot resume does not stop the others. Its line
 says why, and the command ends with exit status 1. `--all` does not resume
 programs. With `daemon.resume_agents = "off"` a daemon restart makes no Resume
 rows, so `--all` has nothing to resume after one.

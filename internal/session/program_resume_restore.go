@@ -75,22 +75,24 @@ func (d *Daemon) programOfferFor(sessionName string, w WindowState) (resumeOffer
 	}, true
 }
 
-func (d *Daemon) typeProgramResume(sess *Session, pty *PTY, plan resumePlan) error {
-	if !d.programOffers.take(plan.window.ID, plan.program) {
-		return errResumeNothing
+func (d *Daemon) typeProgramResume(sess *Session, pty *PTY, plan resumePlan) (bool, error) {
+	if !d.takeProgram(sess, plan) {
+		return false, errResumeNothing
 	}
 	if err := sess.persist(sess.ResurrectionState()); err != nil {
 		LogError("Saving session %q before a program resume failed: %v", sess.Name(), err)
 	}
 	line, remove, err := d.programResumeLine(sess, plan.program)
 	if err != nil {
-		return err
+		d.offerProgram(sess, plan.window.ID, plan.program)
+		return false, err
 	}
-	if _, err := pty.Write([]byte(line + "\r")); err != nil {
+	typed, err := pty.writeAtPrompt(line)
+	if err != nil || !typed {
 		remove()
-		return err
+		d.offerProgram(sess, plan.window.ID, plan.program)
 	}
-	return nil
+	return typed, err
 }
 
 func clearProgramResumeFiles() {
@@ -117,32 +119,9 @@ type programResumeFile struct {
 }
 
 func (d *Daemon) programResumeLine(sess *Session, sp *SavedProgram) (string, func(), error) {
-	bin, err := d.toolBinary()
+	bin, path, remove, err := d.programResumeFile(sp)
 	if err != nil {
 		return "", nil, err
-	}
-	dir := programResumeDir()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", nil, err
-	}
-	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // a folder needs the x bit, and 0700 is owner only
-		return "", nil, err
-	}
-	data, err := jsonx.Marshal(programResumeFile{Argv: sp.Argv, Cwd: sp.Cwd, Dir: sp.Dir})
-	if err != nil {
-		return "", nil, err
-	}
-	f, err := os.CreateTemp(dir, "program-*.json")
-	if err != nil {
-		return "", nil, err
-	}
-	path := f.Name()
-	remove := func() { _ = os.Remove(path) }
-	_, werr := f.Write(data)
-	cerr := f.Close()
-	if werr != nil || cerr != nil {
-		remove()
-		return "", nil, errors.Join(werr, cerr)
 	}
 	if !plainPath(bin) || !plainPath(path) {
 		remove()
@@ -150,6 +129,37 @@ func (d *Daemon) programResumeLine(sess *Session, sp *SavedProgram) (string, fun
 	}
 	shell, _ := sess.resolveShell()
 	return " " + shellCommandPrefix(shell) + bin + " " + resumeProgramCommand + " " + path, remove, nil
+}
+
+func (d *Daemon) programResumeFile(sp *SavedProgram) (bin, path string, remove func(), err error) {
+	bin, err = d.toolBinary()
+	if err != nil {
+		return "", "", nil, err
+	}
+	dir := programResumeDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", "", nil, err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // a folder needs the x bit, and 0700 is owner only
+		return "", "", nil, err
+	}
+	data, err := jsonx.Marshal(programResumeFile{Argv: sp.Argv, Cwd: sp.Cwd, Dir: sp.Dir})
+	if err != nil {
+		return "", "", nil, err
+	}
+	f, err := os.CreateTemp(dir, "program-*.json")
+	if err != nil {
+		return "", "", nil, err
+	}
+	path = f.Name()
+	remove = func() { _ = os.Remove(path) }
+	_, werr := f.Write(data)
+	cerr := f.Close()
+	if werr != nil || cerr != nil {
+		remove()
+		return "", "", nil, errors.Join(werr, cerr)
+	}
+	return bin, path, remove, nil
 }
 
 func shellCommandPrefix(shell string) string {

@@ -278,23 +278,26 @@ A restart ends every program in every pane. For a pane where an agent was
 running at save, whose harness has a `[resume]` command in its manifest (Claude
 Code, Codex, opencode, Copilot, Cursor Agent, Qwen and more), the restore offers
 to run it with the stored conversation id. `daemon.resume_agents` decides how:
-`ask` (the default) puts a Resume row in the Inbox, `auto` types the command,
+`ask` (the default) puts a Resume row in the Inbox, `auto` starts the command,
 `off` does neither. A Resume row closes when any pane reports the same
 conversation id. So report your id early, from the session start hook.
 
 ```sh
 tuios resume-agent -s work -w build --dry-run   # print the command
-tuios resume-agent -s work -w build             # type it into that pane's shell
+tuios resume-agent -s work -w build             # start it
 tuios resume-agent --all                        # every agent you started that ended, one after another
 ```
 
-`resume-agent` types only into a shell at its prompt (`not_ready` otherwise) and
-answers `not_resumable` for a pane with no id, a harness with no `[resume]`
+`resume-agent` starts an agent that tuios started in its pane, with no shell. In
+another shell it types only at an empty prompt. When the prompt can hold text, it
+opens a new pane, and `new_pane` is true: use the `window_id` of the answer. It
+answers `not_ready` for a pane that runs a program, and `not_resumable` for a pane with no id, a harness with no `[resume]`
 block, or a pane on another machine. The command comes from the manifest, the
 stored id, and the options the agent was started with that the manifest keeps
 (`--model`, `--add-dir`, `--permission-mode` and the tool lists for Claude Code,
 for example). An option it leaves out is named in `left_out`, and then only the
-person can resume. A Codex agent over its app-server resumes the same thread
+person can resume, one agent at a time. When the agent does not start, its Resume
+row comes back with the reason. A Codex agent over its app-server resumes the same thread
 after its first prompt.
 While memory is low the resume waits (`waits_for`), and several run one after
 another. A kept flag

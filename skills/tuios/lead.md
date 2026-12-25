@@ -162,7 +162,8 @@ One message holds 8 KiB.
 When a worker is killed or crashes, the news says why and has the exact
 `tuios resume-agent` command. Workers that died together are one
 message. Run the commands to go on, or `tuios resume-agent --all` for all the
-workers you started. It prints one line for each. The conversation comes back with the options
+workers you started. It prints one line for each. A worker that says `in a new
+pane` has a new id: read it from `list-agents`. The conversation comes back with the options
 of the first start. tuios resumes one worker after another, and waits while
 memory is low. When the message says that only the person can resume a worker,
 ask them.

@@ -598,7 +598,8 @@ func TestAnAgentResumesNothingWiderThanItself(t *testing.T) {
 
 // TestResumeAllKeepsTheRightsOfTheCaller: a lead resumes the agents it started
 // and no other, and none with an unknown option or in a wider mode. The refusal
-// names the reason, and the rest still resumes. The person resumes what is left.
+// names the reason, and the rest still resumes. The person resumes what is left,
+// but for the agent with the unknown option.
 func TestResumeAllKeepsTheRightsOfTheCaller(t *testing.T) {
 	if _, err := os.Stat("/proc/self/stat"); err != nil {
 		t.Skip("no procfs: the caller agent is read from the process table")
@@ -657,16 +658,22 @@ func TestResumeAllKeepsTheRightsOfTheCaller(t *testing.T) {
 	setMemory(t, 1<<30, 64<<30)
 	res := callP(e.c, t, "resume-agent", map[string]any{"all": true})
 	for n, a := range rows(res, resumeScopeAll) {
+		if n == "unknown" {
+			if msg, _ := a["error"].(string); !strings.Contains(msg, "--deny-net") {
+				t.Errorf("unknown got %v, want a line that names its option", a)
+			}
+			continue
+		}
 		if a["waits_for"] != resumeWaitsMemory || n == "plan" {
 			t.Errorf("%s got %v while memory is low", n, a)
 		}
 	}
 	setMemory(t, 60<<30, 64<<30)
-	for _, n := range []string{"bypass", "other", "unknown"} {
+	for _, n := range []string{"bypass", "other"} {
 		eventually(t, n+" runs for the person", 40*time.Second, func() bool { return e.starts(n) == 2 })
 	}
-	eventually(t, "no offer is left", 10*time.Second, func() bool { return len(e.d.resumeCandidates("", "")) == 0 })
-	if got := rows(callP(e.c, t, "resume-agent", map[string]any{"all": true, "session": "crew"}), resumeScopeSession); len(got) != 0 {
+	eventually(t, "one offer is left", 10*time.Second, func() bool { return len(e.d.resumeCandidates("", "")) == 1 })
+	if got := rows(callP(e.c, t, "resume-agent", map[string]any{"all": true, "session": "crew"}), resumeScopeSession); len(got) != 1 || got["unknown"] == nil || e.starts("unknown") != 1 {
 		t.Errorf("after the resume the offers are %v", got)
 	}
 }
@@ -687,7 +694,7 @@ func TestAResumeReadsNoOldScreen(t *testing.T) {
 	if err := e.sess.mutateState(func(st *SessionState) error {
 		i, err := findWindowStateIndex(st.Windows, id)
 		if err == nil {
-			st.Windows[i].AgentLaunch = &AgentLaunch{Harness: "claude-code", SessionID: "conv-old"}
+			st.Windows[i].AgentLaunch = &AgentLaunch{Harness: "claude-code", SessionID: "conv-old", Typed: true}
 		}
 		return err
 	}); err != nil {
