@@ -84,7 +84,7 @@ func (a *App) stepTop(least float32) func() float32 {
 
 func (a *App) homeAlone() {
 	a.scroll(false, func() {
-		column(s.Width(s.Fill), s.MaxWidth(600), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(16))).Children(func() {
+		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(16))).Children(func() {
 			ui.DynamicOn(a.reach.Get, func(now reach) {
 				switch now {
 				case reachNone:

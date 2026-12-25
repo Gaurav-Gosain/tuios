@@ -96,7 +96,7 @@ func (a *App) notifications() {
 		return set.Notifications && set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked()
 	}
 	a.sub(fixed("Notifications"), func() {
-		column(s.MaxWidth(readWidth)).Children(func() {
+		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center)).Children(func() {
 			ui.Show(blocked, func() {
 				column(cardStyle, s.MarginTop(16), s.Padding(18), s.Gap(14)).Role(ui.RoleStatus).Children(func() {
 					column(s.Gap(4)).Children(func() {

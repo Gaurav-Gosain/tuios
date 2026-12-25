@@ -29,6 +29,46 @@ func (r *rig) machine(name string) {
 	r.settle()
 }
 
+// TestTheMachinePageCountsAgentsAsMoreDoes: a terminal is no agent, on the
+// page of the machine as in its row, and a tablet shows the whole page at once.
+func TestTheMachinePageCountsAgentsAsMoreDoes(t *testing.T) {
+	r := open(t, aTablet)
+	m := &r.b.Machines[0]
+	m.State.Agents = []dc.Agent{{Window: "w1", Session: "web", Name: "reader", Harness: "claude-code", State: dc.AgentIdle}, {Window: "w2", Session: "web", Name: "zsh"}, {Window: "w3", Session: "web", Name: "zsh"}}
+	m.Status.DaemonVersion = "dev"
+	m.Rights.May = map[string]bool{"list": true, "write": true, "open": true, "respond": true, "mail": true, "transcripts": true, "preview": true}
+	r.a.Redraw()
+	r.tap("More")
+	r.starts("devbox, 1 agent, ")
+	r.a.OpenMachine("devbox")
+	r.settle()
+	r.sees("Test build")
+	r.hides("3")
+	if b, size := r.starts("Forget this machine").Bounds, aTablet.h; b.Y+b.H > size {
+		t.Errorf("Forget this machine ends at %v on a screen of %v", b.Y+b.H, size)
+	}
+}
+
+// TestPagesOfOneColumnShareAPlace: on a tablet, a page with one column stands
+// in the middle, as the pages to pair and to sign in do. No part of it is as
+// wide as the window.
+func TestPagesOfOneColumnShareAPlace(t *testing.T) {
+	r := open(t, aTablet)
+	r.a.OpenMachine("laptop")
+	r.settle()
+	forget := r.starts("Forget this machine").Bounds
+	r.back()
+	r.a.OpenPair()
+	r.settle()
+	address := r.starts("Type an address").Bounds
+	if address.W > 600 || address.X != forget.X {
+		t.Errorf("Type an address is at %v and %v wide. Forget this machine is at %v", address.X, address.W, forget.X)
+	}
+	if right := aTablet.w - address.X - address.W; right > address.X {
+		t.Errorf("the column has %v at its left and %v at its right", address.X, right)
+	}
+}
+
 // TestLongPressOnAMachine: the menu offers what the person does with a
 // machine. Try again is there only while the machine is away, and Forget asks
 // before it forgets.

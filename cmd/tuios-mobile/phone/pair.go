@@ -100,7 +100,7 @@ func (a *App) pairPage() {
 				a.pairScan()
 				return
 			}
-			column(s.Width(s.Fill), s.MaxWidth(600), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(8)), s.Gap(20)).Children(func() {
+			column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(8)), s.Gap(20)).Children(func() {
 				switch now {
 				case pairCompares:
 					a.pairCompare()
@@ -195,7 +195,7 @@ func (a *App) pairScan() {
 				a.pairOther(is.camera)
 			})
 		default:
-			column(s.Gap(20), s.PaddingTop(8)).Children(func() {
+			column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.Gap(20), s.PaddingTop(a.stepTop(8))).Children(func() {
 				pairSteps(is.camera)
 				if is.camera != CameraNone {
 					a.scanner(is.camera, func() float32 { return min(high(room()), size.Get().Height*0.26) })

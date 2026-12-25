@@ -67,7 +67,7 @@ func TestTailscaleSignIn(t *testing.T) {
 			r.tap("nas, tuios does not answer there yet")
 			r.sees("No tuios there yet? Get it from tuios.dev.")
 			r.back()
-			r.tap("mini, Touch to connect")
+			r.tap("mini, Tap to connect")
 			r.sees("Open a terminal on mini.")
 			r.tap("Scan the code")
 			r.hides("Open a terminal on mini.")

@@ -8,11 +8,12 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 // readWidth is the most a page of text and rows takes of a wide window.
-const readWidth = 640
+const readWidth = 600
 
 // machineIn follows the machine of a page. It has only a name after the person
 // forgot it.
@@ -28,47 +29,66 @@ func (a *App) machineIn(name string) func() Machine {
 
 func (a *App) machinePage(r Route) {
 	of := a.machineIn(r.Machine)
+	forget := func() {
+		row(s.PaddingTop(28)).Children(func() {
+			button("Forget this machine", lookDanger, func() { a.askForget(r.Machine) })
+		})
+	}
 	a.sub(fixed(r.Machine), func() {
-		column(s.MaxWidth(readWidth), s.PaddingTop(8)).Children(func() {
-			ui.Show(func() bool { return !of().Up() }, func() {
-				a.lostLink(of)
-				ui.Box().Style(s.Height(16), s.NoShrink(true))
-			})
-			card(func() {
-				ui.Show(func() bool { return of().Up() }, func() {
-					fact("Status", func() string { return machineState(of()) }, nil)
-					hairline(18)
-				})
-				ui.Show(func() bool { return of().Over() != "" }, func() {
-					fact("Connected over", func() string { return overWords(of()) }, nil)
-					hairline(18)
-				})
-				fact(func() string {
-					if len(of().Addrs) > 1 {
-						return "Addresses"
-					}
-					return "Address"
-				}, func() string { return strings.Join(of().Addrs, "\n") }, nil)
-				ui.Show(func() bool { return of().Status.DaemonVersion != "" }, func() {
-					hairline(18)
-					fact("tuios", func() string { return of().Status.DaemonVersion }, nil)
-				})
-				hairline(18)
-				fact("Projects", func() string { return strconv.Itoa(len(of().State.Sessions)) }, nil)
-				hairline(18)
-				fact("Agents", func() string { return strconv.Itoa(agentsIn(of())) }, nil)
-			})
-			ui.Show(func() bool { return a.tailnetWarning(of()) != "" }, func() {
-				txt(func() string { return a.tailnetWarning(of()) }, font.Line, tone.Text2).Style(s.Padding(12, 4, 0, 4))
-			})
-			a.machineRights(of)
-			ui.Show(func() bool { return of().Status.Detail != "" }, func() {
-				txt(func() string { return of().Status.Detail }, font.Small, tone.Text3).Selectable().Style(s.Padding(16, 4, 0, 4))
-			})
-			row(s.PaddingTop(28)).Children(func() {
-				button("Forget this machine", lookDanger, func() { a.askForget(r.Machine) })
+		ui.Show(func() bool {
+			m := of()
+			return a.lay.Get().Width >= appui.Expanded && m.Up() && m.Rights.May != nil
+		}, func() {
+			a.columns(func() { section("Connection", ""); a.machineFacts(of); forget() }, func() { a.machineRights(of) })
+		}, func() {
+			column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(8)).Children(func() {
+				a.machineFacts(of)
+				a.machineRights(of)
+				forget()
 			})
 		})
+	})
+}
+
+func (a *App) machineFacts(of func() Machine) {
+	ui.Show(func() bool { return !of().Up() }, func() {
+		a.lostLink(of)
+		ui.Box().Style(s.Height(16), s.NoShrink(true))
+	})
+	card(func() {
+		ui.Show(func() bool { return of().Up() }, func() {
+			fact("Status", func() string { return machineState(of()) }, nil)
+			hairline(18)
+		})
+		ui.Show(func() bool { return of().Over() != "" }, func() {
+			fact("Connected over", func() string { return overWords(of()) }, nil)
+			hairline(18)
+		})
+		fact(func() string {
+			if len(of().Addrs) > 1 {
+				return "Addresses"
+			}
+			return "Address"
+		}, func() string { return strings.Join(of().Addrs, "\n") }, nil)
+		ui.Show(func() bool { return of().Status.DaemonVersion != "" }, func() {
+			hairline(18)
+			fact("tuios", func() string {
+				if v := of().Status.DaemonVersion; v != "dev" {
+					return v
+				}
+				return "Test build"
+			}, nil)
+		})
+		hairline(18)
+		fact("Projects", func() string { return strconv.Itoa(len(of().State.Sessions)) }, nil)
+		hairline(18)
+		fact("Agents", func() string { return strconv.Itoa(agentsIn(of())) }, nil)
+	})
+	ui.Show(func() bool { return a.tailnetWarning(of()) != "" }, func() {
+		txt(func() string { return a.tailnetWarning(of()) }, font.Line, tone.Text2).Style(s.Padding(12, 4, 0, 4))
+	})
+	ui.Show(func() bool { return of().Status.Detail != "" }, func() {
+		txt(func() string { return of().Status.Detail }, font.Small, tone.Text3).Selectable().Style(s.Padding(16, 4, 0, 4))
 	})
 }
 

@@ -169,11 +169,11 @@ func (a *App) tailscalePage() {
 	a.sub(fixed("Tailscale"), func() {
 		ui.DynamicOn(func() tailnetFace { return faceOf(state()) }, func(now tailnetFace) {
 			if now == faceOn {
-				column(s.Width(s.Fill), s.MaxWidth(600), s.PaddingTop(8), s.Gap(16)).Children(func() { a.tailnetMachines(node, state) })
+				column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(8), s.Gap(16)).Children(func() { a.tailnetMachines(node, state) })
 				return
 			}
 			size := ui.Current().Size()
-			column(s.Width(s.Fill), s.MaxWidth(600), s.AlignSelf(s.Center), s.Gap(16), s.PaddingTop(func() float32 {
+			column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.Gap(16), s.PaddingTop(func() float32 {
 				if a.wide() {
 					return size.Get().Height * 0.14
 				}
@@ -289,7 +289,7 @@ func (a *App) tailnetLine(m TailnetMachine) string {
 	case m.Known != "":
 		return "In this app"
 	case m.ready():
-		return "Touch to connect"
+		return "Tap to connect"
 	case m.Online:
 		return "tuios does not answer there yet"
 	}
