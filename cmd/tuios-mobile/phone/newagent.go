@@ -743,7 +743,18 @@ func (a *App) standing() string {
 func (a *App) undoStart(r Route, log *startLog, n appui.NewAgent, id string) error {
 	held := id != "" && a.out.hold(id)
 	t := Target{Machine: log.Machine, Daemon: log.daemon}
-	kept, err := log.started.Undo(func(verb string, params map[string]any, out any) error { return a.B.CallAs(t, verb, params, out) }, n.Card)
+	card, stays := n.Card, ""
+	if card != nil {
+		switch knows, err := a.B.Conditions(t); {
+		case err != nil:
+			a.out.letGo(id)
+			return err
+		case !knows:
+			card, stays = nil, "The agent stopped. Its card does not go back. Update tuios on "+log.Machine+" to move it from here."
+		}
+	}
+	kept, err := log.started.Undo(func(verb string, params map[string]any, out any) error { return a.B.CallAs(t, verb, params, out) }, card)
+	kept = cmp.Or(stays, kept)
 	if err == nil && held {
 		a.out.take(id)
 	}

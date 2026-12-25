@@ -27,10 +27,29 @@ type Target struct {
 }
 
 var (
-	errEnded  = errors.New("The project ended before.")
-	errClosed = errors.New("The pane closed before.")
-	errCard   = errors.New("The card changed before.")
+	errEnded  = errors.New("This project ended. Look at the list of projects.")
+	errClosed = errors.New("This pane is closed. Look at the other panes of the project.")
+	errCard   = errors.New("The card changed. Open it again and check who holds it.")
 )
+
+const updateCommand = "tuios update"
+
+type oldDaemon string
+
+func (o oldDaemon) Error() string { return "Update tuios on " + string(o) + " to do this from here." }
+
+func (a *App) tellOld(err error) bool {
+	o, ok := errors.AsType[oldDaemon](err)
+	if ok {
+		a.sayWith(o.Error(), "Copy the command", func() error {
+			if a.Hooks.Copy != nil {
+				a.later(func() { a.Hooks.Copy(updateCommand) })
+			}
+			return undone("Copied. Run it on " + string(o) + ".")
+		})
+	}
+	return ok
+}
 
 func (t Target) is(ss dc.SessionRow) bool {
 	if t.SessionID == "" {
@@ -123,19 +142,46 @@ func nameMoved(err error) bool {
 
 const ifSession = "if_session_id"
 
+var hasNoWayBack = []string{"kill-session", "release-task", "finish-task", "block-task", "remove-task", "cancel-queued"}
+
+// conditions says whether the machine of t compares when it runs verbs. An older
+// one does not, and gets no verb whose effect stays.
+func (a *App) conditions(t Target, verbs ...string) (bool, error) {
+	knows, err := a.B.Conditions(t)
+	stays := slices.ContainsFunc(verbs, func(v string) bool { return slices.Contains(hasNoWayBack, v) })
+	switch {
+	case err != nil || !stays:
+		return knows, err
+	case !knows:
+		return false, oldDaemon(t.Machine)
+	case t.SessionID == "" && !slices.Contains(verbs, "cancel-queued"):
+		return false, errEnded
+	}
+	return true, nil
+}
+
 var namesTheProject = []string{"kill-session", "rename-session", "add-task", "remove-task", "release-task", "finish-task", "set-task-stage", "block-task"}
 
-func (a *App) callOn(now Target, verb string, params map[string]any, out any) error {
+func (a *App) callOn(now Target, knows bool, verb string, params map[string]any, out any) error {
 	params = maps.Clone(params)
 	params["session"] = now.Session
-	if now.SessionID != "" && slices.Contains(namesTheProject, verb) {
+	if knows && now.SessionID != "" && slices.Contains(namesTheProject, verb) {
 		params[ifSession] = now.SessionID
 	}
 	return a.B.CallAs(now, verb, params, out)
 }
 
 func (a *App) actOn(t Target, verb string, params map[string]any) (Target, error) {
-	now, err := a.onProject(t, func(now Target) error { return a.callOn(now, verb, params, nil) })
+	now, err := a.onProject(t, func(now Target) error {
+		knows := false
+		if slices.Contains(namesTheProject, verb) {
+			var err error
+			if knows, err = a.conditions(now, verb); err != nil {
+				return err
+			}
+		}
+		return a.callOn(now, knows, verb, params, nil)
+	})
 	if err == nil {
 		a.B.Refresh()
 		a.redraw()
@@ -149,7 +195,17 @@ func (a *App) onCard(t Target, c *appui.Card, steps []appui.VerbCall) error {
 		card = c.Task
 	}
 	_, err := a.onProject(t, func(now Target) error {
-		call := func(verb string, params map[string]any, out any) error { return a.callOn(now, verb, params, out) }
+		verbs := make([]string, len(steps))
+		for i, s := range steps {
+			verbs[i] = s.Verb
+		}
+		knows, err := a.conditions(now, verbs...)
+		if err != nil {
+			return err
+		}
+		call := func(verb string, params map[string]any, out any) error {
+			return a.callOn(now, knows, verb, params, out)
+		}
 		if c == nil {
 			return appui.Run(call, steps)
 		}
@@ -159,6 +215,9 @@ func (a *App) onCard(t Target, c *appui.Card, steps []appui.VerbCall) error {
 		}
 		if is.Title != card.Title || is.StageAt != card.StageAt || holderOf(is) != holderOf(card) {
 			return errCard
+		}
+		if !knows {
+			return appui.Run(call, steps)
 		}
 		return appui.RunOn(call, &card, &steps)
 	})

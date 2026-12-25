@@ -401,6 +401,14 @@ func (b *backend) CallAs(t phone.Target, verb string, params map[string]any, out
 	return r.CallAs(t.Daemon, verb, params, out)
 }
 
+func (b *backend) Conditions(t phone.Target) (bool, error) {
+	r, _, err := b.remoteSoon(t.Machine)
+	if err != nil {
+		return false, err
+	}
+	return r.KnowsConditions(t.Daemon)
+}
+
 func (b *backend) Windows(machine, session string) ([]dc.WindowRow, error) {
 	r, _, err := b.remote(machine)
 	if err != nil {

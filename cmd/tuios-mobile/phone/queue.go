@@ -157,6 +157,9 @@ func (a *App) unqueue(t *talk, q Queued, now bool) {
 				draft.Set(joinWords(text, draft.Peek()))
 			}
 			a.keepDrafts()
+			if a.tellOld(err) {
+				return
+			}
 			a.say(words, nil)
 		})
 	}()
@@ -181,6 +184,9 @@ func (a *App) deleteQueued(t *talk, q Queued) {
 			default:
 				if errors.Is(err, errMoved) {
 					a.say(queueMoved, nil)
+					return
+				}
+				if a.tellOld(err) {
 					return
 				}
 				a.say("The queue did not change: "+refusedWords(t.r.Machine, "write", err), nil)
@@ -214,6 +220,9 @@ const (
 // again. With quiet the message stays when the agent asks a question. Call it on
 // a goroutine.
 func (a *App) cancelQueued(t Target, q Queued, quiet bool) (queueOut, error) {
+	if _, err := a.conditions(t, "cancel-queued"); err != nil {
+		return queueStays, err
+	}
 	list, err := a.B.Queued(t)
 	if err != nil {
 		return queueStays, err

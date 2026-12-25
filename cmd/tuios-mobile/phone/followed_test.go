@@ -146,7 +146,7 @@ func TestEndTheRightProject(t *testing.T) {
 			r.tap("End the project")
 			if name == "" {
 				r.until("the app says so", func() bool {
-					return r.HasText("The project ended before.") || slices.ContainsFunc(r.Texts(), func(s string) bool { return strings.Contains(s, "ended before") })
+					return r.HasText("This project ended. Look at the list of projects.") || slices.ContainsFunc(r.Texts(), func(s string) bool { return strings.Contains(s, "This project ended") })
 				})
 				ended.none(t)
 				return
@@ -182,6 +182,20 @@ func TestEndWhileTheNameMoves(t *testing.T) {
 	r.until("the project ends", func() bool { return len(r.called("kill-session")) > 1 })
 	if want := []string{"web s1", "site s1"}; !slices.Equal(asked, want) {
 		t.Errorf("the app asked for %q, want %q", asked, want)
+	}
+}
+
+// TestAnOlderDaemonKeepsItsProject: a daemon that cannot compare does not get the
+// end of a project, because another one can have the name now.
+func TestAnOlderDaemonKeepsItsProject(t *testing.T) {
+	r := projects(t, aPhone, withIDs, func(b *phonetest.Backend) { b.OldDaemon = true })
+	r.tap(r.starts("Menu of web").Name)
+	r.tap(r.starts("End the project").Name)
+	r.until("the question shows", func() bool { return r.HasText("End web?") })
+	r.tap("End the project")
+	r.until("the app says so", func() bool { return r.HasText("Update tuios on devbox to do this from here.") })
+	if got := r.called("kill-session"); len(got) > 0 {
+		t.Errorf("the app sent %q", got)
 	}
 }
 

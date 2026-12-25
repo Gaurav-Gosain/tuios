@@ -24,6 +24,9 @@ type Remote struct {
 	mu sync.Mutex
 	vc *VerbClient
 
+	conditionsRun string
+	conditions    bool
+
 	hmu   sync.Mutex
 	human *VerbClient
 	nonce string
@@ -81,8 +84,8 @@ func (r *Remote) Call(verb string, params, out any) error {
 
 // CallAs is Call for one run of the daemon. When instance is not empty and
 // another run answers, it gives ErrOtherDaemon and sends nothing. The daemon
-// compares the if_ parameters when it makes the change. An older daemon that
-// refuses one gets the call without them, so look before the call too.
+// compares the if_ parameters when it makes the change, and an older daemon
+// refuses the call for them. KnowsConditions tells the two apart.
 func (r *Remote) CallAs(instance, verb string, params, out any) error {
 	_, err := r.CallRun(instance, verb, params, out)
 	return err
@@ -98,15 +101,37 @@ func (r *Remote) CallRun(instance, verb string, params, out any) (string, error)
 	return run, jsonx.Unmarshal(raw, out)
 }
 
-func withoutConditions(params any, err error) (map[string]any, bool) {
-	p, ok := params.(map[string]any)
-	ce, refused := errors.AsType[*VerbCallError](err)
-	if !ok || !refused || ce.Code != "invalid_params" || ce.Hint == nil || !strings.HasPrefix(ce.Hint.Param, "if_") || slices.Contains(ce.Hint.Accepted, ce.Hint.Param) || len(ce.Hint.Accepted) == 0 {
-		return nil, false
+// KnowsConditions says whether the run instance of the daemon compares the if_
+// parameters: if_session_id, if_holder, if_stage_at and if_no_question. The
+// daemon tells it once for each run, and one that gives no name for its run is
+// older than they are.
+func (r *Remote) KnowsConditions(instance string) (bool, error) {
+	r.mu.Lock()
+	run, knows := r.conditionsRun, r.conditions
+	if r.vc == nil || run == "" || r.vc.Daemon() == nil || r.vc.Daemon().Instance != run {
+		run = ""
 	}
-	p = maps.Clone(p)
-	maps.DeleteFunc(p, func(name string, _ any) bool { return strings.HasPrefix(name, "if_") })
-	return p, true
+	r.mu.Unlock()
+	if run != "" && (instance == "" || instance == run) {
+		return knows, nil
+	}
+	var out struct {
+		Codes []struct {
+			Code string `json:"code"`
+		} `json:"error_codes"`
+	}
+	run, err := r.CallRun(instance, "list-verbs", map[string]any{"verb": "cancel-queued"}, &out)
+	if err != nil {
+		return false, err
+	}
+	knows = false
+	for _, c := range out.Codes {
+		knows = knows || run != "" && c.Code == ErrVerbConditionFailed
+	}
+	r.mu.Lock()
+	r.conditionsRun, r.conditions = run, knows
+	r.mu.Unlock()
+	return knows, nil
 }
 
 func otherRun(instance string, d *DaemonHandshake) error {
@@ -133,9 +158,6 @@ func (r *Remote) callRaw(instance, verb string, params any) (json.RawMessage, st
 			return nil, "", err
 		}
 		raw, err := r.vc.Call(verb, params)
-		if old, ok := withoutConditions(params, err); ok {
-			raw, err = r.vc.Call(verb, old)
-		}
 		if err == nil {
 			run := ""
 			if d := r.vc.Daemon(); d != nil {
@@ -188,9 +210,6 @@ func (r *Remote) callHuman(verb string, params map[string]any, out any, before f
 			}
 		}
 		raw, err := r.human.Call(verb, p)
-		if old, ok := withoutConditions(p, err); ok {
-			raw, err = r.human.Call(verb, old)
-		}
 		if err == nil {
 			if out == nil {
 				return nil

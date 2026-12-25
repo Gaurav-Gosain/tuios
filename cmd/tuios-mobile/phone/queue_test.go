@@ -424,6 +424,28 @@ func TestSendNowLeavesTheQueueToAQuestion(t *testing.T) {
 	}
 }
 
+// TestAnOlderDaemonKeepsTheQueue: a daemon that cannot compare does not get a
+// cancel, and the message stays in its queue.
+func TestAnOlderDaemonKeepsTheQueue(t *testing.T) {
+	q := Queued{Daemon: "one", ID: "q1", Preview: "plan"}
+	for _, now := range []bool{true, false} {
+		r := openTalk(t, 2, 393, 852, func(b *talkBack) {
+			b.queue, b.oldDaemon = []Queued{q}, true
+			b.m.State.Read = b.m.State.Opened
+		})
+		r.a.change(func() { r.a.keepText(readerAt, "one", "q1", "plan") })
+		r.until("ready", func() bool { _, ok := r.AccessNamed("Send now: plan"); return ok })
+		r.a.unqueue(r.talk(), q, now)
+		r.until("the words", func() bool { return r.HasText("Update tuios on devbox to do this from here.") })
+		if r.b.called("unqueue q1") || r.b.called("send-now plan") || len(r.talk().queue.list) != 1 {
+			t.Errorf("now %v: the app sent %q", now, r.b.calls)
+		}
+		if got := r.a.draft(talkDraft + readerAt.key()).Peek(); got != "" {
+			t.Errorf("the box has %q, and the message is in the queue too", got)
+		}
+	}
+}
+
 type askingQueue struct {
 	*talkBack
 	older bool

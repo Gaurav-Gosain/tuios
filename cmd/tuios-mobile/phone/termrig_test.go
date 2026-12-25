@@ -27,6 +27,7 @@ func (b *artBackend) Mail(string, string, string, string) error        { return 
 func (b *artBackend) Thread(string, string) ([]dc.Message, error)      { return nil, nil }
 func (b *artBackend) Call(string, string, map[string]any, any) error   { return nil }
 func (b *artBackend) CallAs(Target, string, map[string]any, any) error { return nil }
+func (b *artBackend) Conditions(Target) (bool, error)                  { return true, nil }
 func (b *artBackend) Windows(string, string) ([]dc.WindowRow, error)   { return nil, errors.New("none") }
 func (b *artBackend) Layout(string, string) (*Tree, error)             { return nil, errors.New("none") }
 func (b *artBackend) SetLayout(string, string, *Tree) error            { return nil }

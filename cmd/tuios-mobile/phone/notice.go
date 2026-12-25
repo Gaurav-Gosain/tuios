@@ -76,6 +76,9 @@ func (a *App) runUndo(n int) {
 		err := run()
 		if words, ok := errors.AsType[undone](err); ok {
 			a.Toast(string(words))
+		} else if _, old := errors.AsType[oldDaemon](err); old {
+			a.later(func() { a.tellOld(err) })
+			return
 		} else if err != nil {
 			a.Toast("Not undone: " + err.Error())
 			return

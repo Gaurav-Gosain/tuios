@@ -30,6 +30,8 @@ type talkBack struct {
 	asks    bool
 	calls   []string
 	queue   []Queued
+
+	oldDaemon bool
 }
 
 func (b *talkBack) OpenPane(string, string, string, func()) Pane {
@@ -85,6 +87,8 @@ func (b *talkBack) Queued(t Target) ([]Queued, error) {
 	}
 	return slices.Clone(b.queue), nil
 }
+
+func (b *talkBack) Conditions(Target) (bool, error) { return !b.oldDaemon, nil }
 
 func (b *talkBack) Unqueue(_ Target, id string, _ bool) error {
 	b.note("unqueue", id)

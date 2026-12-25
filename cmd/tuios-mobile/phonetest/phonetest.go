@@ -55,6 +55,8 @@ type Backend struct {
 	// On answers a verb of Call and Do by its name. Its result fills what the
 	// app reads. A verb that is not in it changes nothing.
 	On map[string]func(machine string, params map[string]any) (any, error)
+	// OldDaemon says that the daemons compare no if_ parameters.
+	OldDaemon bool
 	// Tasks are the task cards of each machine. See AnswerTasks.
 	Tasks map[string][]dc.Task
 	// OnQueue takes the messages, and nil takes each one.
@@ -98,17 +100,17 @@ func New() *Backend {
 			Summary: "Quarantine TestUploadRetry, or fix the race in the upload queue?", Since: Ago(2 * time.Minute)},
 	}
 	devbox := phone.Machine{Name: "devbox", Addrs: []string{"devbox:22"}, Addr: "devbox:7420", Via: "tuios://", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected, tuios v0.14.0, 12 ms", RTTMillis: 12}}
-	devbox.State = appui.State{Agents: agents, Items: items, Sessions: []dc.SessionRow{{Name: "web", Dir: "web", Cwd: "/home/me/src/web"}, {Name: "api", Dir: "api", Cwd: "/home/me/src/api"}}, Up: true}
+	devbox.State = appui.State{Agents: agents, Items: items, Sessions: []dc.SessionRow{{Name: "web", ID: "id-web", Dir: "web", Cwd: "/home/me/src/web"}, {Name: "api", ID: "id-api", Dir: "api", Cwd: "/home/me/src/api"}}, Up: true}
 	devbox.State.Inbox = appui.BuildInbox(devbox.State.Agents, devbox.State.Items)
 
 	laptop := phone.Machine{Name: "laptop", Addrs: []string{"192.168.1.20:22", "laptop.example.ts.net:22"}, Addr: "192.168.1.20:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 31 ms", RTTMillis: 31}}
 	lagents := []dc.Agent{{Window: "w9", Session: "tuios", Name: "docs-sync", Harness: "gemini", State: dc.AgentWorking, StateAt: Ago(65 * time.Second), Message: "Reading cmd/tuios/flags.go"}}
-	laptop.State = appui.State{Agents: lagents, Sessions: []dc.SessionRow{{Name: "tuios", Dir: "tuios", Cwd: "/home/me/dev/tuios"}}, Up: true}
+	laptop.State = appui.State{Agents: lagents, Sessions: []dc.SessionRow{{Name: "tuios", ID: "id-tuios", Dir: "tuios", Cwd: "/home/me/dev/tuios"}}, Up: true}
 	laptop.State.Inbox = appui.BuildInbox(lagents, nil)
 
 	build := phone.Machine{Name: "build-01", Addrs: []string{"build-01:22"}, Addr: "build-01:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 48 ms", RTTMillis: 48}}
 	bagents := []dc.Agent{{Window: "w7", Session: "infra", Name: "migrations", Harness: "claude-code", State: dc.AgentErrored, StateAt: Ago(6 * time.Minute), Reason: "relation users_v2 already exists"}}
-	build.State = appui.State{Agents: bagents, Sessions: []dc.SessionRow{{Name: "infra", Dir: "infra", Cwd: "/srv/infra"}}, Up: true}
+	build.State = appui.State{Agents: bagents, Sessions: []dc.SessionRow{{Name: "infra", ID: "id-infra", Dir: "infra", Cwd: "/srv/infra"}}, Up: true}
 	build.State.Inbox = appui.BuildInbox(bagents, nil)
 	return &Backend{Talks: Talks(), Machines: []phone.Machine{devbox, laptop, build}}
 }
@@ -275,6 +277,8 @@ func (b *Backend) CallAs(t phone.Target, verb string, params map[string]any, out
 	b.mu.Unlock()
 	return b.Call(t.Machine, verb, params, out)
 }
+
+func (b *Backend) Conditions(phone.Target) (bool, error) { return !b.OldDaemon, nil }
 
 func (b *Backend) Windows(m, session string) ([]dc.WindowRow, error) {
 	if b.OnRead != nil {

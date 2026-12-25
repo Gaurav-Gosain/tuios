@@ -374,7 +374,7 @@ func TestAddStaysWithItsProject(t *testing.T) {
 			r.tap("Add a card")
 			r.write("What do you want done?", "Work for the first project")
 			r.sessions(dc.SessionRow{Name: "web", ID: "s2"})
-			r.sees("web: The project ended before.")
+			r.sees("web: This project ended. Look at the list of projects.")
 			r.tap("Add")
 			added.none(t)
 			r.sees("Work for the first project")
@@ -438,9 +438,43 @@ func TestAnotherPaneTakesTheCard(t *testing.T) {
 	r.tap("More for Keep the theme after a reload")
 	taken.Store(true)
 	r.tap("Finished")
-	r.until("the app says so", func() bool { return r.HasText("Not done: The card changed before.") })
+	r.until("the app says so", func() bool { return r.HasText("Not done: The card changed. Open it again and check who holds it.") })
 	if c := r.b.Tasks["devbox"][5]; c.Stage != dc.StageReview || c.Holder.Window != "w9" {
 		t.Errorf("the card is %+v", c)
+	}
+}
+
+// TestAnOlderDaemonKeepsItsCards: a daemon that cannot compare gets no change
+// that stays. The app gives the command that helps. A change of the stage goes,
+// without the conditions.
+func TestAnOlderDaemonKeepsItsCards(t *testing.T) {
+	var gone, done, staged asked
+	copied := ""
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) {
+		b.OldDaemon = true
+		gone, done, staged = ask(b, "remove-task", nil), ask(b, "finish-task", nil), ask(b, "set-task-stage", nil)
+	})
+	r.a.Hooks.Copy = func(s string) { copied = s }
+	const words = "Update tuios on devbox to do this from here."
+	r.in("Review", "Keep the theme after a reload")
+	r.tap("More for Keep the theme after a reload")
+	r.tap("Finished")
+	r.until("the app says so", func() bool { return r.HasText(words) })
+	r.tap("Copy the command")
+	r.until("the command is copied", func() bool { return r.HasText("Copied. Run it on devbox.") })
+	if copied != "tuios update" {
+		t.Errorf("the app copied %q", copied)
+	}
+	r.in("To do", "Add a dark mode to the settings page")
+	r.tap("More for Add a dark mode to the settings page")
+	r.tap("Delete the card")
+	r.until("the app says so again", func() bool { return r.HasText(words) })
+	done.none(t)
+	gone.none(t)
+	r.tap("More for Add a dark mode to the settings page")
+	r.tap("Review")
+	if p := staged.next(t); p["stage"] != dc.StageReview || p["if_stage_at"] != nil || p["if_session_id"] != nil {
+		t.Errorf("the stage went as %v", p)
 	}
 }
 
@@ -453,6 +487,6 @@ func TestDeleteLeavesAnotherCard(t *testing.T) {
 	r.in("To do", "Add a dark mode to the settings page")
 	r.tap("More for Add a dark mode to the settings page")
 	r.tap("Delete the card")
-	r.until("the app says so", func() bool { return r.HasText("Not deleted: The card changed before.") })
+	r.until("the app says so", func() bool { return r.HasText("Not deleted: The card changed. Open it again and check who holds it.") })
 	gone.none(t)
 }

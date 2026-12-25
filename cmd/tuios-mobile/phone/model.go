@@ -173,6 +173,9 @@ type Backend interface {
 	// CallAs is Call for the run of the daemon that t names. Another run gives
 	// dc.ErrOtherDaemon, and nothing is sent.
 	CallAs(t Target, verb string, params map[string]any, out any) error
+	// Conditions says whether the run of the daemon that t names compares the
+	// if_ parameters when it makes a change. One look serves a whole run.
+	Conditions(t Target) (bool, error)
 	// Windows lists the panes of a session.
 	Windows(machine, session string) ([]dc.WindowRow, error)
 	// Layout reads the tiled layout of a session's workspace.

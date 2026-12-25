@@ -2,6 +2,7 @@ package phone
 
 import (
 	"cmp"
+	"errors"
 	"strings"
 	"time"
 
@@ -44,6 +45,13 @@ func (a *App) reconnects(machine string) bool {
 func (a *App) fail(machine, what string, err error) {
 	if g := appui.MissingGrant(err); len(g.Missing) > 0 {
 		a.later(func() { a.offerAccess(machine, g) })
+		return
+	}
+	if _, old := errors.AsType[oldDaemon](err); old {
+		a.later(func() {
+			a.tellOld(err)
+			a.feel(FeelWrong)
+		})
 		return
 	}
 	a.Toast(what + ": " + refusedWords(machine, "write", err))

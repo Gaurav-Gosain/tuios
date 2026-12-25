@@ -133,32 +133,62 @@ func TestAnotherDaemonRunGetsNoUnsureMessage(t *testing.T) {
 	}
 }
 
-// TestConditionsGoToADaemonThatKnowsThem: a daemon that compares gets the
-// conditions and its refusal stands. An older one gets the call without them.
-func TestConditionsGoToADaemonThatKnowsThem(t *testing.T) {
+// TestAConditionIsNeverDropped: an older daemon refuses the call for its
+// condition, and it does not get the call without it.
+func TestAConditionIsNeverDropped(t *testing.T) {
 	params := map[string]any{"session": "s", "if_session_id": "s1", "if_no_question": true}
-	older := func(_ *fakeDaemon, _ string, p map[string]any) (any, *VerbCallError, bool) {
-		if p["if_session_id"] != nil {
-			return nil, &VerbCallError{Code: "invalid_params", Message: "no", Hint: &VerbHint{Param: "if_session_id", Accepted: []string{"session"}}}, false
-		}
-		return map[string]any{}, nil, false
-	}
-	newer := func(*fakeDaemon, string, map[string]any) (any, *VerbCallError, bool) {
-		return nil, &VerbCallError{Code: ErrVerbConditionFailed, Message: "no", Hint: &VerbHint{Param: "if_session_id"}}, false
-	}
-	for _, call := range []func(*Remote) error{
-		func(r *Remote) error { return r.CallAs("", "kill-session", params, nil) },
-		func(r *Remote) error { return r.CallHumanAs("", "cancel-queued", params, nil) },
+	for code, hint := range map[string]*VerbHint{
+		"invalid_params":       {Param: "if_session_id", Accepted: []string{"session"}},
+		ErrVerbConditionFailed: {Param: "if_session_id"},
 	} {
-		d := &fakeDaemon{t: t, reply: older}
-		if err := call(NewRemote(d, "test")); err != nil || d.sent() != 2 || d.calls[1]["session"] != "s" || d.calls[1]["if_no_question"] != nil {
-			t.Errorf("an older daemon got %v and gave %v", d.calls, err)
-		}
-		d = &fakeDaemon{t: t, reply: newer}
-		if err := call(NewRemote(d, "test")); VerbErrCode(err) != ErrVerbConditionFailed || d.sent() != 1 {
-			t.Errorf("a refusal gave %d sends and %v", d.sent(), err)
+		for _, call := range []func(*Remote) error{
+			func(r *Remote) error { return r.CallAs("", "kill-session", params, nil) },
+			func(r *Remote) error { return r.CallHumanAs("", "cancel-queued", params, nil) },
+		} {
+			d := &fakeDaemon{t: t, reply: func(*fakeDaemon, string, map[string]any) (any, *VerbCallError, bool) {
+				return nil, &VerbCallError{Code: code, Message: "no", Hint: hint}, false
+			}}
+			if err := call(NewRemote(d, "test")); VerbErrCode(err) != code || d.sent() != 1 || d.calls[0]["if_session_id"] != "s1" {
+				t.Errorf("%s: the daemon got %v and gave %v", code, d.calls, err)
+			}
 		}
 	}
+}
+
+// TestOneLookForEachRun: the app asks each run of the daemon once if it compares
+// conditions. A run without the error code, or without a name, does not.
+func TestOneLookForEachRun(t *testing.T) {
+	codes := []map[string]any{{"code": "invalid_params"}, {"code": ErrVerbConditionFailed}, {"code": "timeout"}}
+	d := &fakeDaemon{t: t, instance: "one", reply: func(d *fakeDaemon, verb string, _ map[string]any) (any, *VerbCallError, bool) {
+		if verb == "leave" {
+			return nil, nil, true
+		}
+		return map[string]any{"error_codes": codes}, nil, false
+	}}
+	r := NewRemote(d, "test")
+	look := func(run string, want bool, sent int) {
+		t.Helper()
+		if got, err := r.KnowsConditions(run); got != want || err != nil || d.sent() != sent {
+			t.Errorf("run %q: %v, %v after %d calls, want %v after %d", run, got, err, d.sent(), want, sent)
+		}
+	}
+	next := func(run string, now ...map[string]any) {
+		d.mu.Lock()
+		d.instance, codes = run, now
+		d.mu.Unlock()
+		_ = r.Call("leave", nil, nil)
+	}
+	look("one", true, 1)
+	look("one", true, 1)
+	look("", true, 1)
+	if _, err := r.KnowsConditions("two"); !errors.Is(err, ErrOtherDaemon) || d.sent() != 1 {
+		t.Errorf("another run: %v after %d calls", err, d.sent())
+	}
+	next("older", map[string]any{"code": "invalid_params"})
+	look("older", false, 3)
+	look("older", false, 3)
+	next("", map[string]any{"code": ErrVerbConditionFailed})
+	look("", false, 5)
 }
 
 // TestAListNamesItsRun: a list says which run of the daemon gave it.
