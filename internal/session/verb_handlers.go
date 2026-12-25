@@ -1024,7 +1024,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 			}
 			return d.typingLost(sess, window, proof)
 		})
-		d.typedAt(window, []byte(p.Text+"\r"))
+		d.noteTyped(pty, []byte(p.Text+"\r"))
 		out, id := map[string]any{"type": "ok", "window": window}, ""
 		if target, ok := findWindowState(sess.GetState(), window); ok && isAgentWindow(target) && strings.TrimSpace(p.Text) != "" {
 			id = d.notePrompt(sess, window, p.Text)
@@ -1049,7 +1049,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 			text = bracketedPasteStart + text + bracketedPasteEnd
 		}
 	}
-	d.typedAt(pty.windowID, []byte(text))
+	d.noteTyped(pty, []byte(text))
 	if _, err := pty.Write([]byte(text)); err != nil {
 		return nil, ptyWriteError(err)
 	}

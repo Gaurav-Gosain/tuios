@@ -255,7 +255,7 @@ func (d *Daemon) writeKeysToWindow(sess *Session, target, keys string, literal, 
 			return win, err
 		}
 	}
-	d.typedAt(win.ID, data)
+	d.noteTyped(pty, data)
 	_, err = pty.Write(data)
 	return win, err
 }

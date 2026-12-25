@@ -75,6 +75,7 @@ while IFS= read -r -n1 -d '' c; do
 		fi
 		;;
 	$'\x01')
+		[ ! -e "$D/slow" ] || sleep 1
 		answered "$(cat "$D/answer")"
 		view=rest
 		[ "$H" = antigravity ] || hook Stop ',"last_assistant_message":"done"'
@@ -231,7 +232,10 @@ func (s *answerStage) expect(id, status string, exit int, question, answer strin
 //   - the old answer could stand in for the new one: the second text is the same
 //     as the first and is read while it is open;
 //   - the state of the pane could count as proof: tell-agent must say that the
-//     conversation has the text.
+//     conversation has the text;
+//   - the agent could go on before the lead reads: after the question is
+//     answered it works for a second first, and the pane still says that it
+//     asks.
 //
 // Negative control: with the time left out of sentPrompt.asked, the open second
 // prompt gets the first answer.
@@ -263,6 +267,7 @@ func TestALeadGetsTheAnswerToItsOwnPrompt(t *testing.T) {
 			s.press("C-b")
 			s.waitState("needs_input")
 			s.expect(queued.ID, "asks", 3, "", "", true)
+			s.write("slow", "")
 			s.finish("They are sorted.")
 			s.expect(queued.ID, "answered", 0, "now sort them", "They are sorted.", true)
 			s.waitState("idle", "done")

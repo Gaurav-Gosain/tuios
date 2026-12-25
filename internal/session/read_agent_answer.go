@@ -42,7 +42,8 @@ const (
 // took it. Proof is conversation when its record holds the prompt, and state
 // when only the state of the pane says so. SentAt is when it was typed, in
 // unix milliseconds, 0 while it waits. Final is a status that does not change
-// without someone doing something.
+// without someone doing something. asks is not final for a moment after someone
+// typed into the pane: the agent has not said yet if that was its answer.
 type ReadAgentPrompt struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
@@ -160,6 +161,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	}
 	out.Name, out.State = firstNonEmpty(windowLabelOf(w), out.Name), w.ShownAgentState().Name()
 	here, asks := isAgentWindow(w), w.AgentState == AgentStateNeedsInput
+	stillAsks := asks && !sess.answeredJustNow(w)
 	peek := "The agent waits on a prompt. To see it, run tuios peek-prompt " + paneArgs(sess, w.ID)
 	if p.At == 0 {
 		switch {
@@ -168,7 +170,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 		case entry == "":
 			return is(PromptAnswerGone, true, "The text was not typed, and it left the queue. Someone dropped it, or the agent left the pane.")
 		case asks:
-			return is(PromptAnswerAsks, true, peek+". Your text stays in the queue until someone answers the prompt.")
+			return is(PromptAnswerAsks, stillAsks, peek+". Your text stays in the queue until someone answers the prompt.")
 		case waits != "":
 			return is(PromptAnswerQueued, false, "The text waits in the queue: "+waits)
 		}
@@ -183,7 +185,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 		case !here:
 			return is(PromptAnswerGone, true, "The agent left the pane, and its conversation does not have the text.")
 		case asks:
-			return is(PromptAnswerAsks, true, peek)
+			return is(PromptAnswerAsks, stillAsks, peek)
 		case p.Stalled:
 			return is(PromptAnswerNotTaken, true, "tuios typed the text, but the agent shows no sign that it took it. The text can still be in the input box."+look)
 		case p.Took && verr == nil && d.readDraftGate(sess, w).draft:
@@ -228,11 +230,20 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	case !d.inConversation(sess, w.ID, turn):
 		return is(PromptAnswerGone, true, "The agent went to another conversation before it answered.")
 	case asks:
-		return is(PromptAnswerAsks, true, peek)
+		return is(PromptAnswerAsks, stillAsks, peek)
 	case rested:
 		return is(PromptAnswerStopped, true, "The agent came to rest, and its conversation has no final message for this text.")
 	}
 	return is(PromptAnswerWorking, false, "")
+}
+
+func (s *Session) answeredJustNow(w WindowState) bool {
+	pty := s.GetPTY(w.PTYID)
+	if pty == nil {
+		return false
+	}
+	at := pty.typedAt.Load()
+	return at > w.AgentStateAt && time.Since(time.Unix(0, at)) < answerRecordLag
 }
 
 func (d *Daemon) inConversation(sess *Session, window string, t ReadAgentTurn) bool {

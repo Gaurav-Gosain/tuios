@@ -156,12 +156,13 @@ func (d *Daemon) personAnswers(child string) bool {
 	return hit
 }
 
-func (d *Daemon) typedAt(window string, data []byte) {
-	if d.access.held.Load() == 0 || len(data) == 0 || isFocusReport(data) || isMouseReport(data) {
+func (d *Daemon) noteTyped(pty *PTY, data []byte) {
+	if len(data) == 0 || isFocusReport(data) || isMouseReport(data) {
 		return
 	}
-	if d.personAnswers(window) {
-		go d.childWaitAgain(window)
+	pty.typedAt.Store(time.Now().UnixNano())
+	if d.access.held.Load() != 0 && d.personAnswers(pty.windowID) {
+		go d.childWaitAgain(pty.windowID)
 	}
 }
 

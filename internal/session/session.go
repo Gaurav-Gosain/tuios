@@ -1141,6 +1141,7 @@ type PTY struct {
 	largeSlot                chan struct{}
 	largeSlotOnce            sync.Once
 	largeSince               atomic.Int64
+	typedAt                  atomic.Int64
 	inputMu                  sync.Mutex
 	deliveryHold             deliveryHold
 	sessionID                string
