@@ -157,7 +157,7 @@ func (a *App) messageBox(t *talk) {
 			roundIcon("plus", "Add pictures", func() { a.addPicturesTo(r) }).Disabled(func() bool { a.on(); return x.busy != "" })
 		}
 	}
-	a.attachedRows(r, x)
+	a.attachedRows(t, x)
 	column(s.NoShrink(true), s.Margin(8, -6, 0, -6), s.Radius(28), raisedStyle).Children(func() {
 		ui.Show(func() bool { a.on(); return len(x.pics) > 0 }, func() {
 			column(s.Padding(14, 16, 0, 16)).Children(func() {

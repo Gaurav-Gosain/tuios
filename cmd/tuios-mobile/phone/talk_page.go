@@ -91,6 +91,9 @@ func (a *App) talkColumn(t *talk) {
 	ui.Show(func() bool { return !asks() }, func() { a.compose(t) }, func() { a.underAsk() })
 	a.pickSheet(t)
 	a.waitsSheet(t)
+	a.helpersSheet(t)
+	a.planSheet(t)
+	a.commentsSheet(t)
 }
 
 // talkRoom is how much height the page of a conversation has for its text size.

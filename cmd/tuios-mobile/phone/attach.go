@@ -200,19 +200,20 @@ func (a *App) followPictures(r Route, x *attached) {
 
 // attachedRows are the comments, the questions and the notes over the text of
 // the message box.
-func (a *App) attachedRows(r Route, x *attached) {
-	size := ui.Current().Size()
+func (a *App) attachedRows(t *talk, x *attached) {
+	r := t.r
 	comments := ui.NewMemoFunc(func() []replyComment {
 		a.on()
 		return x.comments
 	}, slices.Equal)
-	ui.Show(func() bool { return len(comments.Get()) > 0 }, func() {
-		ui.ScrollView().Style(columnStyle, s.Shrink(1), s.MinHeight(0), s.MarginTop(8), s.MaxHeight(func() s.Length { return s.Px(max(112, size.Get().Height*0.24)) })).Children(func() {
-			ui.DynamicOn(func() int { return len(comments.Get()) }, func(n int) {
-				for i := range n {
-					a.commentRow(r, x, i, comments)
-				}
-			})
+	count := func() string { return plural(len(comments.Get()), "comment", "comments") + " on the next message" }
+	ui.Show(func() bool { return len(comments.Get()) == 1 }, func() {
+		column(s.NoShrink(true), s.PaddingTop(8)).Children(func() { a.commentRow(r, x, 0, comments) })
+	})
+	ui.Show(func() bool { return len(comments.Get()) > 1 }, func() {
+		opensLine(count, t.comments, func() {
+			Icon("quote", 18, tone.Text2)
+			txt(count, font.Line, tone.Text).Style(s.SingleLine(true), s.MinWidth(0))
 		})
 	})
 	ui.Show(func() bool { a.on(); return x.asksVoice }, func() {
@@ -244,6 +245,26 @@ func (a *App) attachedRows(r Route, x *attached) {
 			txt(note, font.Small, tone.Text2).Role(ui.RoleStatus).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 			ui.Show(func() bool { a.on(); return x.busy == "" && x.note == "" && x.why != "" && len(x.pics) > 0 }, func() {
 				button("Try again", lookQuiet, func() { a.change(func() { x.checked, x.why = false, "" }) }).Style(s.MinHeight(touch), s.Padding(8, 14))
+			})
+		})
+	})
+}
+
+// commentsSheet shows the comments that go with the next message.
+func (a *App) commentsSheet(t *talk) {
+	x := a.attachedAt(t.r)
+	comments := ui.NewMemoFunc(func() []replyComment { a.on(); return x.comments }, slices.Equal)
+	ui.Watch(func() bool { return len(comments.Get()) == 0 }, func(none, _ bool) {
+		if none {
+			t.comments.Set(false)
+		}
+	})
+	a.sheet(t.comments, "Comments", 0.86, func() {
+		column(s.Gap(2)).Children(func() {
+			ui.DynamicOn(func() int { return len(comments.Get()) }, func(n int) {
+				for i := range n {
+					a.commentRow(t.r, x, i, comments)
+				}
 			})
 		})
 	})

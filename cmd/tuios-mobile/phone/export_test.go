@@ -58,7 +58,10 @@ func Pages() map[string]func(*App) {
 		"new": func(a *App) { a.newOpen.Set(true) }, "actions": at(routeActions, ""), "item": at(routeItem, "a1"), "talk": at(routeTalk, ""),
 		"step": at(routeStep, ""), "pair": at(routePair, ""), "add": at(routeAdd, ""), "machine": at(routeMachine, ""), "session": at(routeSession, ""),
 		"pane": at(routePane, ""), "files": at(routeFiles, "/home/me/src/web"), "transfers": at(routeTransfers, ""), "messages": at(routeThread, ""),
-		"checkpoints": at(routeCheckpoints, ""), "changes": at(routeReview, ""), "helpers": at(routeWorkers, ""), "tailscale": at(routeTailscale, ""), "settings": at(routeSettings, ""),
+		"checkpoints": at(routeCheckpoints, ""), "changes": at(routeReview, ""), "tailscale": at(routeTailscale, ""), "settings": at(routeSettings, ""),
 		"notifications": at(routeNotifications, ""), "live-card": at(routeLiveCard, ""), "shortcuts": at(routeShortcuts, ""), "board": at(routeBoard, ""),
 	}
 }
+
+// ChatHeight is the height that the conversation which shows has.
+func (a *App) ChatHeight() float32 { return a.talkHere().list.Size().Peek().Height }

@@ -291,43 +291,45 @@ func (a *App) waitingFor(t *talk) []waiting {
 	return out
 }
 
-// waitingRows are the messages that wait, over the message box.
+// waitingRows is one line for the messages that wait, over the message box.
 func (a *App) waitingRows(t *talk) {
 	list := ui.NewMemoFunc(func() []waiting {
 		a.on()
 		return a.waitingFor(t)
 	}, slices.Equal)
-	size := ui.Current().Size()
-	short := func() bool { return a.roomOf(t) != roomFull }
+	count := func() string { return plural(len(list.Get()), "message waits", "messages wait") }
+	about := func() string {
+		all := list.Get()
+		if i := slices.IndexFunc(all, func(w waiting) bool { return w.asks }); i >= 0 {
+			return oneLine(all[i].why, 120)
+		}
+		if len(all) == 1 && all[0].here {
+			return oneLine(all[0].why, 120)
+		}
+		if len(all) == 1 {
+			return oneLine(all[0].text, 120)
+		}
+		return ""
+	}
 	ui.Show(func() bool {
-		return len(list.Get()) > 0 && short() && (a.roomOf(t) != roomLeast || !a.keyboardUp())
+		return len(list.Get()) > 0 && (a.roomOf(t) != roomLeast || !a.keyboardUp())
 	}, func() {
-		count := func() string { return plural(len(list.Get()), "message waits", "messages wait") }
-		tap(count, func() { t.waits.Set(true) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.NoShrink(true), s.MinHeight(touch), s.PaddingX(8)).Children(func() {
+		opensLine(count, t.waits, func() {
 			ui.Show(func() bool { return slices.ContainsFunc(list.Get(), func(w waiting) bool { return w.asks }) }, needDot)
-			line(count, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start))
-			Icon("chevron-up", 18, tone.Text3)
-		})
-	})
-	ui.Show(func() bool { return len(list.Get()) > 0 && !short() }, func() {
-		column(s.Gap(8), s.PaddingTop(8)).Children(func() {
-			txt(func() string { return plural(len(list.Get()), "message waits", "messages wait") }, font.Small, tone.Text2).Style(s.PaddingX(8))
-			ui.ScrollView().Style(columnStyle, s.Gap(8), s.MaxHeight(func() s.Length { return s.Px(max(132, size.Get().Height*0.3)) })).Children(func() {
-				ui.For(list, func(w waiting) string { return w.id }, func(w waiting) { a.waitingRow(t, w) })
-			})
+			txt(count, font.Line, tone.Text).Style(s.SingleLine(true), s.NoShrink(true))
+			txt(about, font.Line, tone.Text2).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 		})
 	})
 }
 
-// waitsSheet shows the messages that wait, when the page is too short for them.
-// It goes when one of them does.
+// waitsSheet shows the messages that wait. It goes with the last of them.
 func (a *App) waitsSheet(t *talk) {
 	list := ui.NewMemoFunc(func() []waiting {
 		a.on()
 		return a.waitingFor(t)
 	}, slices.Equal)
-	ui.Watch(func() int { return len(list.Get()) }, func(n, was int) {
-		if n < was {
+	ui.Watch(func() bool { return len(list.Get()) == 0 }, func(none, _ bool) {
+		if none {
 			t.waits.Set(false)
 		}
 	})
@@ -373,15 +375,15 @@ func (a *App) waitingRow(t *talk, w waiting) {
 						do("Delete from queue", lookQuiet, func() { a.deleteQueued(t, w.q) })
 						return
 					}
-					do("Take back", lookQuiet, func() { a.unqueue(t, w.q, false) })
+					do("Take back", lookQuiet, func() { t.waits.Set(false); a.unqueue(t, w.q, false) })
 					if w.now {
-						do("Send now", lookPlain, func() { a.unqueue(t, w.q, true) })
+						do("Send now", lookPlain, func() { t.waits.Set(false); a.unqueue(t, w.q, true) })
 					}
 					return
 				}
 				do("Delete", lookQuiet, func() { a.dropUnsent(w.id) })
 				if w.pictures == 0 {
-					do("Edit", lookQuiet, func() { a.editUnsent(t, w.id) })
+					do("Edit", lookQuiet, func() { t.waits.Set(false); a.editUnsent(t, w.id) })
 				}
 				if w.asks {
 					do("Send again", lookPlain, func() { a.sendOnce(w.id) })

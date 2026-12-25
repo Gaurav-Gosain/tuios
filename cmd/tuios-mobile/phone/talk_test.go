@@ -483,6 +483,7 @@ func TestFailedSendKeepsTheWords(t *testing.T) {
 	r.settle()
 	r.tap("Send")
 	r.until("the message waits", func() bool { return r.HasText("Not sent yet. The app tries again.") })
+	r.openQueue()
 	r.tap("Edit: keep me")
 	if d.Peek() != "keep me" || len(r.a.out.all()) != 0 {
 		t.Fatalf("the draft is %q and %d messages wait", d.Peek(), len(r.a.out.all()))
@@ -589,13 +590,15 @@ func TestQueueShowsAndGivesBack(t *testing.T) {
 	r := openTalk(t, 5, 393, 852, atWork, func(b *talkBack) {
 		b.queue = []Queued{{ID: "q7", Preview: "then the docs", State: "waiting"}, {ID: "q8", Preview: "and the ch", State: "waiting"}}
 	})
-	r.until("the queue", func() bool { return r.HasText("2 messages wait") && r.HasText("then the docs") })
+	r.until("the queue", func() bool { return r.HasText("2 messages wait") })
+	r.openQueue()
 	r.a.change(func() { r.a.keepText(readerAt, "", "q8", "and the changelog") })
 	r.settle()
 	r.tap("Send now: and the changelog")
 	r.until("the message goes at once", func() bool { return r.b.called("send-now and the changelog") && r.HasText("1 message waits") })
 	r.a.change(func() { r.a.keepText(readerAt, "", "q7", "then the docs, please") })
 	r.settle()
+	r.openQueue()
 	r.tap("Take back: then the docs, please")
 	d := r.a.draft(talkDraft + readerAt.key())
 	r.until("the words come back", func() bool { return d.Peek() == "then the docs, please" })

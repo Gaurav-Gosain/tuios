@@ -32,6 +32,7 @@ func TestQueuedTextsStayWithTheirAgent(t *testing.T) {
 	})
 	r.until("the queue", func() bool { return len(r.talk().queue.list) > 0 })
 	r.settle()
+	r.openQueue()
 	r.tap("Send now: dev only")
 	r.until("the message", func() bool { return r.b.called("send-now dev only") })
 
@@ -57,6 +58,7 @@ func TestDeleteWithoutTheWholeText(t *testing.T) {
 	r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{ID: "q1", Preview: "only the start"}} })
 	r.until("the queue", func() bool { return len(r.talk().queue.list) > 0 })
 	r.settle()
+	r.openQueue()
 	if _, ok := r.AccessNamed("Take back: only the start"); ok {
 		t.Fatal("Take back shows")
 	}
@@ -92,6 +94,7 @@ func TestLostCancelKeepsTheText(t *testing.T) {
 				r.a.change(func() { r.a.keepText(readerAt, "", "q1", "the plan") })
 				r.until("the queue", func() bool { return len(r.talk().queue.list) > 0 })
 				r.settle()
+				r.openQueue()
 				r.tap(press + ": the plan")
 				r.until("the end", func() bool { return r.talk().queue.busy == "" })
 				want := ""
@@ -276,6 +279,18 @@ func (r *talkRig) queueIs(list ...Queued) {
 	r.b.queue = list
 }
 
+// openQueue presses the line of the messages that wait.
+func (r *talkRig) openQueue() {
+	r.t.Helper()
+	for _, name := range []string{"1 message waits", "2 messages wait"} {
+		if _, ok := r.AccessNamed(name); ok {
+			r.tap(name)
+			return
+		}
+	}
+	r.t.Fatalf("no message waits: %q", r.Texts())
+}
+
 func (r *talkRig) lacks(names ...string) {
 	r.t.Helper()
 	for _, name := range names {
@@ -290,7 +305,9 @@ func (r *talkRig) lacks(names ...string) {
 func TestOldQueueTakesNoAction(t *testing.T) {
 	r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{Daemon: "old", ID: "q1", Preview: "old words"}} })
 	r.a.change(func() { r.a.keepText(readerAt, "old", "q1", "old words") })
-	r.until("the queue", func() bool { _, ok := r.AccessNamed("Send now: old words"); return ok })
+	r.until("the queue", func() bool { return r.HasText("old words") })
+	r.openQueue()
+	r.until("Send now", func() bool { _, ok := r.AccessNamed("Send now: old words"); return ok })
 	r.link(false, 0)
 	b := &heldReads{r.b, make(chan bool, 10), make(chan bool)}
 	r.a.B = b
@@ -298,6 +315,7 @@ func TestOldQueueTakesNoAction(t *testing.T) {
 	r.link(true, 2)
 	r.until("the read", func() bool { return len(b.begin) > 0 })
 	r.settle()
+	r.openQueue()
 	if !r.HasText("old words") || !r.HasText("Checking the queue") {
 		t.Errorf("the old row is gone: %q", r.Texts())
 	}
@@ -322,6 +340,7 @@ func TestDeleteOfAnotherMessage(t *testing.T) {
 			r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{Daemon: "old", ID: "q1", Preview: "old words"}} })
 			r.until("the queue", func() bool { return len(r.talk().queue.list) > 0 })
 			r.settle()
+			r.openQueue()
 			r.tap("Delete from queue: old words")
 			r.queueIs(next)
 			r.Advance(4 * time.Second)
@@ -350,6 +369,7 @@ func TestSendNowWaitsForTheAnswer(t *testing.T) {
 	r.a.change(func() { r.a.keepText(readerAt, "", "q1", "plan") })
 	r.until("the queue", func() bool { return len(r.talk().queue.list) > 0 })
 	r.settle()
+	r.openQueue()
 	r.lacks("Send now: plan")
 	r.a.change(func() { r.a.unqueue(r.talk(), Queued{ID: "q1", Preview: "plan"}, true) })
 	r.settle()
@@ -359,6 +379,8 @@ func TestSendNowWaitsForTheAnswer(t *testing.T) {
 
 	r = openTalk(t, 2, 393, 852, plan)
 	r.a.change(func() { r.a.keepText(readerAt, "", "q1", "plan") })
+	r.until("the queue", func() bool { return r.HasText("1 message waits") })
+	r.openQueue()
 	r.until("Send now", func() bool { _, ok := r.AccessNamed("Send now: plan"); return ok })
 	r.settle()
 	r.a.B = &askingCancel{r.b, func() { r.b.set(func(*Machine) { asks(r.b, ask) }) }}
@@ -465,6 +487,8 @@ func TestTakeBackFromAnotherRun(t *testing.T) {
 		t.Run(press, func(t *testing.T) {
 			r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{Daemon: "old", ID: "q1", Preview: "old words"}} })
 			r.a.change(func() { r.a.keepText(readerAt, "old", "q1", "old words") })
+			r.until("the queue", func() bool { return r.HasText("1 message waits") })
+			r.openQueue()
 			r.until("the button", func() bool { _, ok := r.AccessNamed(press + ": old words"); return ok })
 			r.settle()
 			r.queueIs(Queued{Daemon: "new", ID: "q1", Preview: "new words"})
@@ -478,4 +502,24 @@ func TestTakeBackFromAnotherRun(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCommentsAreOneLine: more than one comment on the next message takes one
+// line, and a press shows them with their buttons.
+func TestCommentsAreOneLine(t *testing.T) {
+	r := openTalk(t, 2, 393, 852)
+	for _, quote := range []string{"the first line", "the second line"} {
+		r.a.change(func() { r.a.addComment(readerAt, replyComment{Quote: quote}) })
+	}
+	r.until("both comments", func() bool { return r.HasText("2 comments on the next message") })
+	if r.HasText("the first line") {
+		t.Error("the comments show before a press")
+	}
+	r.tap("2 comments on the next message")
+	r.tap("Remove comment 2")
+	r.until("one comment", func() bool { return len(r.a.attachedAt(readerAt).comments) == 1 })
+	r.tap("Remove comment 1")
+	r.until("no comment", func() bool { return r.a.attachedAt(readerAt).empty() })
+	r.settle()
+	r.lacks("Close")
 }

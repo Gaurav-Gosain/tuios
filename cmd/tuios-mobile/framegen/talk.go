@@ -60,6 +60,7 @@ func talkShots() []shot {
 			{ID: "q2", Preview: "Then look at the refund path. It has the same bug, and the test for it does not run on CI because of the build tag.", State: "waiting"},
 		}
 	}
+	crew := func(n int) func(b *phonetest.Backend) { return func(b *phonetest.Backend) { b.AddCrew(n) } }
 	kinds := func(entries func() []appui.Entry, state string, more ...func(b *phonetest.Backend)) func(*phone.App, *phonetest.Backend) {
 		return talkOf(2, append(more, func(b *phonetest.Backend) {
 			b.Talks["w4"] = appui.Page{Entries: entries(), Cursor: "c1"}
@@ -96,6 +97,13 @@ func talkShots() []shot {
 		{name: "talk-select", hooks: device, prep: kinds(phonetest.PictureTalk, "done", drawn), act: loaded(held("Make the header look like this."), click("Select"))},
 		{name: "talk-limit", hooks: device, prep: kinds(phonetest.LimitTalk, dc.AgentErrored), act: loaded(click("Open the conversation"))},
 		{name: "talk-work", prep: talkOf(2), act: loaded()},
+		{name: "talk-crew-1", prep: talkOf(2, crew(1)), act: loaded()},
+		{name: "talk-crew-15", prep: talkOf(2, crew(15)), act: loaded()},
+		{name: "talk-crew-60", prep: talkOf(2, crew(60)), act: loaded()},
+		{name: "talk-crew-sheet-1", prep: talkOf(2, crew(1)), act: loaded(startsWith("Helper parser-tests"))},
+		{name: "talk-crew-sheet-15", prep: talkOf(2, crew(15)), act: loaded(startsWith("2 need you, "))},
+		{name: "talk-crew-sheet-60", prep: talkOf(2, crew(60)), act: loaded(startsWith("9 need you, "))},
+		{name: "talk-queue-sheet", prep: talkOf(2, queue), act: loaded(click("2 messages wait"))},
 		{name: "talk-work-plan", prep: talkOf(2), act: loaded(click("Plan, 3 of 4, Move payments to their own package"))},
 		{name: "talk-work-typed", prep: talkOf(2), act: loaded(typed("Add a message", "Keep the old name as an alias, and say so in the changelog. Do not touch the API of the payments package before I looked at it."))},
 		{name: "talk-work-queue", prep: talkOf(2, queue), act: loaded()},

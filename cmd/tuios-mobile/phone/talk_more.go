@@ -240,18 +240,6 @@ func (a *App) helpers(r Route) []Row {
 	return nil
 }
 
-func (a *App) helpersPage(r Route) {
-	rows := ui.NewMemoFunc(func() []entry { a.on(); return a.entries(a.helpers(r)) }, equalEntries)
-	a.sub(func() string { a.on(); return "Agents of " + a.nameAt(r) }, func() {
-		ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
-			txt("No agent works for this one now.", font.Body, tone.Text2).Style(s.PaddingTop(24))
-		})
-		column(s.Gap(2), s.MarginX(-12), s.PaddingTop(8)).Children(func() {
-			a.homeRows(rows, nil)
-		})
-	})
-}
-
 // helperUpdate is a message between an agent and one that works for it.
 type helperUpdate struct {
 	pane, name, text string

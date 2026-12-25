@@ -192,8 +192,6 @@ func (a *App) page(r Route) {
 		a.previewPage(r)
 	case routePreviewPage:
 		a.webPage(r)
-	case routeWorkers:
-		a.helpersPage(r)
 	case routeTailscale:
 		a.tailscalePage()
 	case routeSettings:

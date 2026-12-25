@@ -234,6 +234,36 @@ func (b *Backend) AddHelpers() {
 	}
 }
 
+// AddCrew gives the third agent n helpers. With more than one, one in seven
+// needs the person and one in seven is done. One in three works inside the
+// agent, without a pane.
+func (b *Backend) AddCrew(n int) {
+	st := &b.Machines[0].State
+	lead := &st.Agents[2]
+	jobs := [][2]string{{"parser-tests", "Running go test ./internal/parse"}, {"invoice-schema", "Editing schema/invoice.sql"}, {"refund-path", "Reading payments/refund.go"}, {"docs-flags", "Changing docs/flags.md"}, {"checkout-callers", "Searching for billing.Invoice"}, {"changelog", "Writing CHANGELOG.md"}, {"alias-review", "Reading billing/alias.go"}}
+	for i := range n {
+		job, id := jobs[i%len(jobs)], "c"+strconv.Itoa(i)
+		name, since := job[0], Ago(time.Duration(20+37*i)*time.Second)
+		if i >= len(jobs) {
+			name += "-" + strconv.Itoa(i/len(jobs)+1)
+		}
+		h := dc.Agent{Window: id, Session: "api", Name: name, Harness: "claude-code", State: dc.AgentWorking, StateAt: since, Message: job[1], Parent: &dc.AgentParent{PaneRef: dc.PaneRef{Window: lead.Window}}}
+		switch {
+		case n > 1 && i%7 == 1:
+			h.State, h.Message = dc.AgentNeedsInput, ""
+			st.Items = append(st.Items, dc.AttentionItem{ID: "crew" + id, Kind: dc.AttentionQuestion, Session: "api", Window: id, Harness: h.Harness, Name: name, Summary: "Keep the old column?", Since: since})
+		case n > 1 && i%7 == 4:
+			h.State, h.Message = "done", "The callers use the new package"
+		case n > 1 && i%3 == 2:
+			lead.SubagentList = append(lead.SubagentList, dc.SubagentInfo{ID: id, Type: "Explore", Description: name, State: "running", StartedAt: since, Now: job[1]})
+			continue
+		}
+		st.Agents = append(st.Agents, h)
+		lead = &st.Agents[2]
+	}
+	st.Inbox = appui.BuildInbox(st.Agents, st.Items)
+}
+
 // OpenTalk is a turn of three steps that ended with an answer that failed first.
 func OpenTalk() []appui.Entry {
 	m := &talkMaker{id: "p", ago: 20 * time.Minute}

@@ -129,6 +129,7 @@ func TestLiveConversation(t *testing.T) {
 			l.tt.Type(later)
 			l.tapped("Send")
 			l.reads("1 message waits")
+			l.tapped("1 message waits")
 			var take string
 			l.until("the app has the whole message", func() bool {
 				for _, s := range l.tt.Texts() {

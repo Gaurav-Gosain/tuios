@@ -165,16 +165,14 @@ func (a *App) planLine(t *talk) {
 		a.on()
 		return t.plan()
 	})
-	const key = "plan"
-	open := a.isOpen(t, key)
 	ui.Show(func() bool { return plan.Get().all > 0 }, func() {
 		a.inColumn(func() {
-			tap(func() string { p := plan.Get(); return "Plan, " + p.count() + ", " + p.words }, func() { a.change(func() { t.open[key] = !t.open[key] }) }).Expanded(open).
-				Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Start), s.Gap(9), s.PaddingTop(8), s.PaddingBottom(8)).Children(func() {
+			tap(func() string { p := plan.Get(); return "Plan, " + p.count() + ", " + p.words }, func() { t.plans.Set(true) }).
+				Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Start), s.Gap(9), s.PaddingTop(8), s.PaddingBottom(4)).Children(func() {
 				row(s.Gap(10)).Children(func() {
 					line(func() string { return plan.Get().words }, fontStep, tone.Text).Style(s.FontWeight(600), s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start))
 					txt(func() string { return plan.Get().count() }, fontResult, tone.Text2).Style(s.NoShrink(true), tabular)
-					ui.Show(open, func() { Icon("chevron-up", 18, tone.Text3) }, func() { Icon("chevron-down", 18, tone.Text3) })
+					Icon("chevron-down", 18, tone.Text3)
 				})
 				row(s.Height(2), s.Radius(1), s.Background(tone.Fill2), s.Overflow(s.Clip)).Children(func() {
 					ui.Box().Style(s.Height(2), s.Radius(1), s.Background(tone.Text3), s.Width(func() s.Length {
@@ -183,17 +181,18 @@ func (a *App) planLine(t *talk) {
 					}))
 				})
 			})
-			ui.Show(open, func() {
-				ui.ScrollView().Style(s.MaxHeight(260), columnStyle, s.MarginBottom(8), s.Radius(14), s.Background(tone.Well)).Children(func() {
-					ui.DynamicOn(func() uint64 { return plan.Get().sig }, func(uint64) { planSteps(t.todos()) })
-				})
-			})
 		})
 	})
 }
 
+func (a *App) planSheet(t *talk) {
+	a.sheet(t.plans, "Plan", 0.86, func() {
+		ui.DynamicOn(func() uint64 { a.on(); return t.plan().sig }, func(uint64) { planSteps(t.todos()) })
+	})
+}
+
 func planSteps(todos []transcriptview.Todo) {
-	column(s.Padding(14, 16), s.Gap(10)).Children(func() {
+	column(s.Gap(12)).Children(func() {
 		for _, td := range todos {
 			row(s.Gap(10), s.Align(s.Start)).Children(func() {
 				clr := tone.Text
