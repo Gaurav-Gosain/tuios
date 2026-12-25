@@ -355,13 +355,27 @@ func (d *ActionDispatcher) HasAction(action string) bool {
 
 func handleUserAction(action string) ActionHandler {
 	return func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-		extra := map[string]string{}
-		if w := o.GetFocusedWindow(); w != nil {
-			if text := selectionText(o, w); text != "" {
+		run := func(text string) tea.Cmd {
+			extra := map[string]string{}
+			if text != "" {
 				extra["selection"] = text
 			}
+			return o.RunUserAction(action, extra, nil)
 		}
-		return o, o.RunUserAction(action, extra, nil)
+		w := o.GetFocusedWindow()
+		if w == nil {
+			return o, run("")
+		}
+		text, read := windowSelection(w)
+		if read == nil {
+			return o, run(text)
+		}
+		return o, o.ReadCopy(app.CopyRead{
+			Sources:   []app.CopySource{read},
+			Then:      func(texts []string) tea.Cmd { return run(texts[0]) },
+			Unchanged: "The action did not run.",
+			Keys:      w.CopyModeVisible(),
+		})
 	}
 }
 
@@ -1024,8 +1038,7 @@ func handleCopySelection(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if focusedWindow == nil {
 		return o, nil
 	}
-	text := selectionText(o, focusedWindow)
-	return o, tea.Batch(o.CopyToClipboard(text), o.SaveToPasteBuffers(text))
+	return o, copyWindowSelection(o, focusedWindow)
 }
 
 func handlePasteClipboard(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {

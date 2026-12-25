@@ -1,12 +1,8 @@
 package input
 
 import (
-	"fmt"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	uv "github.com/charmbracelet/ultraviolet"
 )
@@ -58,90 +54,68 @@ func updateVisualEnd(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 	}
 }
 
-func keepsSelection(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode) bool {
-	if !cm.State.InVisual() || waitingForChar(cm) {
-		return false
-	}
-	if action == config.ActionCopyModeExit || action == config.ActionCopyModeAppend {
-		return true
-	}
-	key, ok := copyCommands[action]
-	if !ok && action != copyModeUnbound {
-		key = commandKey(msg)
-	}
-	return key == "y" || key == "c"
+type selectionShape struct {
+	block      bool
+	start, end terminal.Position
 }
 
-func loadSelection(window *terminal.Window) (unread int) {
-	cm := window.CopyMode
-	if cm == nil || !cm.State.InVisual() {
-		return 0
-	}
-	from, end := cm.VisualStart.Y, cm.VisualEnd.Y
-	unread, moved := window.LoadHistory(min(from, end), max(from, end)+1)
-	cm.VisualStart.Y = max(from+moved, 0)
-	cm.VisualEnd.Y = max(end+moved, 0)
-	return unread
-}
-
-func unreadSelection(n int) string {
-	return fmt.Sprintf("tuios could not read %d %s of the selection from the daemon. The copy has blank lines there.", n, plural.Word(n, "line", "lines"))
-}
-
-func extractVisualText(cm *terminal.CopyMode, grid terminal.CopyGrid) string {
+func shapeOfSelection(cm *terminal.CopyMode) selectionShape {
 	if cm.State == terminal.CopyModeVisualBlock {
-		return extractBlockText(cm, grid)
+		topLeft, bottomRight := terminal.BlockCorners(cm.VisualStart, cm.VisualEnd)
+		return selectionShape{block: true, start: topLeft, end: bottomRight}
 	}
 	start, end := cm.VisualStart, cm.VisualEnd
-
 	if start.Y > end.Y || (start.Y == end.Y && start.X > end.X) {
 		start, end = end, start
 	}
-
-	var text strings.Builder
-	for y := start.Y; y <= end.Y; y++ {
-		cells := selectionRowCells(grid, y)
-		wraps := y < end.Y && selectionRowWraps(grid, y)
-		if wraps && selectionRowPadded(grid, y) && len(cells) > 0 {
-			cells = cells[:len(cells)-1]
-		}
-
-		lo, hi := 0, len(cells)-1
-		if y == start.Y {
-			lo = start.X
-		}
-		if y == end.Y {
-			hi = min(hi, end.X)
-		}
-		if !wraps {
-			hi = min(hi, lastPrintedCell(cells))
-		}
-		writeSelectionCells(&text, cells, lo, hi)
-
-		if y < end.Y && !wraps {
-			text.WriteByte('\n')
-		}
-	}
-
-	return strings.TrimRight(text.String(), "\n")
+	return selectionShape{start: start, end: end}
 }
 
-func extractBlockText(cm *terminal.CopyMode, grid terminal.CopyGrid) string {
-	topLeft, bottomRight := terminal.BlockCorners(cm.VisualStart, cm.VisualEnd)
-	var text strings.Builder
-	for y := topLeft.Y; y <= bottomRight.Y; y++ {
-		cells := selectionRowCells(grid, y)
-		lo, hi := terminal.BlockRowSpan(topLeft.X, bottomRight.X, func(x int) *uv.Cell {
+func (s selectionShape) writeRows(text *strings.Builder, grid terminal.CopyGrid, from int) {
+	for y := from; y <= s.end.Y; y++ {
+		wraps := !s.block && y < s.end.Y && selectionRowWraps(grid, y)
+		s.writeRow(text, y, selectionRowCells(grid, y), wraps, wraps && selectionRowPadded(grid, y))
+	}
+}
+
+func (s selectionShape) writeRow(text *strings.Builder, y int, cells []uv.Cell, wraps, padded bool) {
+	if s.block {
+		lo, hi := terminal.BlockRowSpan(s.start.X, s.end.X, func(x int) *uv.Cell {
 			if x < 0 || x >= len(cells) {
 				return nil
 			}
 			return &cells[x]
 		})
-		writeSelectionCells(&text, cells, lo, min(hi, lastPrintedCell(cells)))
-		if y < bottomRight.Y {
+		writeSelectionCells(text, cells, lo, min(hi, lastPrintedCell(cells)))
+		if y < s.end.Y {
 			text.WriteByte('\n')
 		}
+		return
 	}
+	wraps = wraps && y < s.end.Y
+	if wraps && padded && len(cells) > 0 {
+		cells = cells[:len(cells)-1]
+	}
+	lo, hi := 0, len(cells)-1
+	if y == s.start.Y {
+		lo = s.start.X
+	}
+	if y == s.end.Y {
+		hi = min(hi, s.end.X)
+	}
+	if !wraps {
+		hi = min(hi, lastPrintedCell(cells))
+	}
+	writeSelectionCells(text, cells, lo, hi)
+	if y < s.end.Y && !wraps {
+		text.WriteByte('\n')
+	}
+}
+
+func extractVisualText(cm *terminal.CopyMode, grid terminal.CopyGrid) string {
+	s := shapeOfSelection(cm)
+	var text strings.Builder
+	s.writeRows(&text, grid, s.start.Y)
 	return strings.TrimRight(text.String(), "\n")
 }
 

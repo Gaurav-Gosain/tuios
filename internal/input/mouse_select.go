@@ -10,7 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	uv "github.com/charmbracelet/ultraviolet"
-	"tuios.dev/vt"
 )
 
 const multiClickSlop = 1
@@ -115,30 +114,17 @@ func finishMouseSelection(o *app.OS, window *terminal.Window) tea.Cmd {
 		return nil
 	}
 
-	text := selectionText(o, window)
-	if text == "" {
-		return nil
-	}
-
 	if o.SelectionDragged || window.Clicks.N < 2 {
-		return tea.Batch(o.CopyToClipboard(text), o.SaveToPasteBuffers(text))
+		return copyWindowSelection(o, window)
 	}
-	return o.DeferCopyToClipboard(text, remainingClickWindow(window, o.DoubleClickWindow()))
-}
-
-func selectionText(o *app.OS, window *terminal.Window) string {
-	if !window.HasSelection() {
-		return ""
+	wait := func(text string) tea.Cmd {
+		return o.DeferCopyToClipboard(text, remainingClickWindow(window, o.DoubleClickWindow()))
 	}
-	if n := loadSelection(window); n > 0 {
-		o.ShowNotification(unreadSelection(n), "warning", o.Settings.NotificationDuration)
+	text, read := windowSelection(window)
+	if read != nil {
+		return readSelection(o, window, read, wait)
 	}
-	window.RLockIO()
-	defer window.RUnlockIO()
-	if window.Terminal == nil {
-		return ""
-	}
-	return vt.StripSixelMarkers(extractVisualText(window.CopyMode, window))
+	return wait(text)
 }
 
 func remainingClickWindow(window *terminal.Window, interval time.Duration) time.Duration {

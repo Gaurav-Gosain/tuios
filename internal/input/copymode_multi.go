@@ -55,12 +55,12 @@ func handleMultiCopyKey(msg tea.KeyPressMsg, o *app.OS, focused *terminal.Window
 		}
 		switch {
 		case isPipe:
-			panes, skipped, selected := collectMultiCopy(o, windows)
+			panes, reads, skipped, selected := collectMultiCopy(o, windows)
 			if len(panes) == 0 {
 				o.ShowNotification(fmt.Sprintf("No pane has a selection. Press v or V to select, then press %s.", pipe.Key), "warning", o.Settings.NotificationDuration)
 				return o, nil
 			}
-			cmd := o.PipeMultiCopy(panes, skipped, pipe)
+			cmd := yankMultiCopy(o, panes, reads, skipped, &pipe)
 			for _, w := range selected {
 				w.CopyMode.State = terminal.CopyModeNormal
 				w.InvalidateCache()
@@ -73,20 +73,23 @@ func handleMultiCopyKey(msg tea.KeyPressMsg, o *app.OS, focused *terminal.Window
 			o.CycleMultiCopyFormat()
 			return o, nil
 		case exitYank:
-			panes, skipped, _ := collectMultiCopy(o, windows)
-			cmd := o.YankMultiCopy(panes, skipped)
+			panes, reads, skipped, _ := collectMultiCopy(o, windows)
+			cmd := yankMultiCopy(o, panes, reads, skipped, nil)
 			o.ExitMultiCopyMode()
 			return o, cmd
 		case k == "y" || (k == "c" && inVisual):
-			panes, skipped, selected := collectMultiCopy(o, windows)
-			cmd := o.YankMultiCopy(panes, skipped)
+			panes, reads, skipped, selected := collectMultiCopy(o, windows)
+			cmd := yankMultiCopy(o, panes, reads, skipped, nil)
 			for _, w := range selected {
 				w.CopyMode.State = terminal.CopyModeNormal
 				w.InvalidateCache()
 			}
 			return o, cmd
 		case k == "Y":
-			panes, _, _ := collectMultiCopy(o, windows)
+			panes, reads, _, _ := collectMultiCopy(o, windows)
+			if len(reads) > 0 {
+				return o, o.ReadMultiCopySave(panes, reads)
+			}
 			o.OpenMultiCopySave(panes)
 			return o, nil
 		}
@@ -150,25 +153,34 @@ func multiCopySearchMisses(windows []*terminal.Window) map[string]bool {
 	return miss
 }
 
-func collectMultiCopy(o *app.OS, windows []*terminal.Window) (panes []app.MultiCopyPane, skipped int, selected []*terminal.Window) {
+func collectMultiCopy(o *app.OS, windows []*terminal.Window) (panes []app.MultiCopyPane, reads map[int]app.CopySource, skipped int, selected []*terminal.Window) {
 	for _, w := range windows {
 		if !w.HasSelection() || o.MultiCopyParked(w.ID) {
 			skipped++
 			continue
 		}
-		if n := loadSelection(w); n > 0 {
-			o.ShowNotification(unreadSelection(n), "warning", o.Settings.NotificationDuration)
+		text, read := windowSelection(w)
+		if read != nil {
+			if reads == nil {
+				reads = make(map[int]app.CopySource)
+			}
+			reads[len(panes)] = read
 		}
-		var text string
-		func() {
-			w.RLockIO()
-			defer w.RUnlockIO()
-			text = extractVisualText(w.CopyMode, w)
-		}()
 		panes = append(panes, o.MultiCopyPaneFor(w, text))
 		selected = append(selected, w)
 	}
-	return panes, skipped, selected
+	return panes, reads, skipped, selected
+}
+
+func yankMultiCopy(o *app.OS, panes []app.MultiCopyPane, reads map[int]app.CopySource, skipped int, pipe *config.CopyPipeBinding) tea.Cmd {
+	switch {
+	case len(reads) > 0:
+		return o.ReadMultiCopy(panes, reads, skipped, pipe)
+	case pipe != nil:
+		return o.PipeMultiCopy(panes, skipped, *pipe)
+	default:
+		return o.YankMultiCopy(panes, skipped)
+	}
 }
 
 func handleMultiCopySaveKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {

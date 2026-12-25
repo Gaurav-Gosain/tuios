@@ -38,6 +38,7 @@ func (m *OS) DeferCopyToClipboard(text string, delay time.Duration) tea.Cmd {
 	if text == "" {
 		return nil
 	}
+	m.stopCopyRead()
 	m.selectionSeq++
 	m.pendingCopy = text
 	m.NoteCopyFlash(m.GetFocusedWindow())
@@ -48,11 +49,13 @@ func (m *OS) DeferCopyToClipboard(text string, delay time.Duration) tea.Cmd {
 }
 
 // CancelPendingCopy discards a deferred write and makes its timer a no-op when
-// it fires. Every press calls this, so the clipboard only ever ends up holding
-// what the last completed gesture selected.
+// it fires. It also stops a copy that waits for lines from the daemon. Every
+// press calls this, so the clipboard only ever ends up holding what the last
+// completed gesture selected.
 func (m *OS) CancelPendingCopy() {
 	m.selectionSeq++
 	m.pendingCopy = ""
+	m.stopCopyRead()
 }
 
 // HandlePendingCopy performs a deferred write if seq is still the current

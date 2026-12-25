@@ -166,8 +166,9 @@ func (r *remoteHistory) held(first int64, n int) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	held := 0
-	for _, p := range r.pages {
-		lo, hi := max(p.first, first), min(p.first+int64(len(p.lines)), first+int64(n))
+	for idx, p := range r.pages {
+		lo := max(p.first, first, idx*historyPageLines)
+		hi := min(p.first+int64(len(p.lines)), first+int64(n), (idx+1)*historyPageLines)
 		held += int(max(hi-lo, 0))
 	}
 	return held
@@ -213,57 +214,7 @@ func (w *Window) readHistoryPages(r *remoteHistory) {
 	}
 }
 
-// LoadHistory reads the lines from to end-1 of the history that only the
-// daemon holds, and waits for them. A line that is not read yet is blank, so a
-// reader that keeps what it reads, such as a copy, calls this first. It
-// returns how many of the lines are still not read. It also returns how far
-// the indexes moved: the daemon can drop its oldest lines meanwhile, and each
-// line then has a lower index. The caller does not hold the I/O lock.
-func (w *Window) LoadHistory(from, end int) (unread, moved int) {
-	r := w.remote.Load()
-	if r == nil {
-		return 0, 0
-	}
-	span := w.remoteLinesSync()
-	from, end = max(from, 0), min(end, span.n)
-	if from >= end {
-		return 0, 0
-	}
-	first, last := span.first+int64(from), span.first+int64(end)
-	r.mu.Lock()
-	fetch := r.fetch
-	r.mu.Unlock()
-	newest := pageIndex(last - 1)
-	oldest := max(pageIndex(first), newest-maxHistoryPages+1)
-	for idx := newest; idx >= oldest; idx-- {
-		lo, hi := max(idx*historyPageLines, first), min((idx+1)*historyPageLines, last)
-		if r.keepHeld(idx, lo, int(hi-lo)) {
-			continue
-		}
-		if fetch == nil || !w.readHistoryPage(r, fetch, wantedPage{idx: idx, local: span.local}) {
-			break
-		}
-	}
-	return int(last-first) - r.held(first, int(last-first)), int(span.first - w.remoteLinesSync().first)
-}
-
-func (w *Window) remoteLinesSync() remoteSpan {
-	w.RLockIO()
-	defer w.RUnlockIO()
-	return w.remoteLines()
-}
-
-func (r *remoteHistory) keepHeld(idx, first int64, n int) bool {
-	if r.held(first, n) < n {
-		return false
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.touchLocked(idx)
-	return true
-}
-
-func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want wantedPage) (stored bool) {
+func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want wantedPage) {
 	page, err := fetch((want.idx+1)*historyPageLines, historyPageLines)
 	var p *historyPage
 	var local uint64
@@ -306,7 +257,6 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 		r.daemonBase, r.known, r.lost, r.localEpoch = page.Base, true, false, local
 		if len(p.lines) > 0 {
 			r.keepLocked(want.idx, p)
-			stored = true
 		}
 	}
 	r.gen++
@@ -317,7 +267,6 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 	if err != nil {
 		time.AfterFunc(historyRetry+100*time.Millisecond, w.wakeRenderer)
 	}
-	return stored
 }
 
 func (w *Window) wakeRenderer() {

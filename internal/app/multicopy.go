@@ -47,7 +47,8 @@ type MultiCopySave struct {
 	Panes []MultiCopyPane
 	// Err is the last save's failure, shown under the prompt so the person can
 	// fix the path and try again.
-	Err string
+	Err     string
+	reading bool
 }
 
 // Has reports whether the pane with this id is in the mode.
@@ -360,9 +361,11 @@ func (m *OS) MultiCopyPaneFor(w *terminal.Window, text string) MultiCopyPane {
 		Index:    m.WindowIndex(w),
 		WindowID: w.ID,
 		Title:    m.getWindowDisplayName(w),
-		Lines:    strings.Split(text, "\n"),
+		Lines:    multiCopyLines(text),
 	}
 }
+
+func multiCopyLines(text string) []string { return strings.Split(text, "\n") }
 
 // YankMultiCopy puts the panes' selections on the clipboard in the current
 // format, sweeps the copy light over each selection, and says what went. The
@@ -390,8 +393,12 @@ func (m *OS) yankMultiCopy(panes []MultiCopyPane, skipped int, pipe *config.Copy
 		m.ShowNotification("No pane has a selection. Press v or V to select, then press y.", "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	text := vt.StripSixelMarkers(FormatMultiCopy(mc.Format, panes))
 	m.CancelPendingCopy()
+	m.flashMultiCopy(panes)
+	return m.writeMultiCopy(mc.Format, panes, skipped, pipe)
+}
+
+func (m *OS) flashMultiCopy(panes []MultiCopyPane) {
 	var flash []*terminal.Window
 	for _, p := range panes {
 		if w := m.windowByID(p.WindowID); w != nil {
@@ -399,7 +406,11 @@ func (m *OS) yankMultiCopy(panes []MultiCopyPane, skipped int, pipe *config.Copy
 		}
 	}
 	m.NoteCopyFlashMany(flash)
-	msg := fmt.Sprintf("Copied %s as %s (%d characters).", paneCount(len(panes)), mc.Format, len(text))
+}
+
+func (m *OS) writeMultiCopy(format string, panes []MultiCopyPane, skipped int, pipe *config.CopyPipeBinding) tea.Cmd {
+	text := vt.StripSixelMarkers(FormatMultiCopy(format, panes))
+	msg := fmt.Sprintf("Copied %s as %s (%d characters).", paneCount(len(panes)), format, len(text))
 	if skipped > 0 {
 		msg += fmt.Sprintf(" %s had no selection.", paneCount(skipped))
 	}
@@ -444,6 +455,7 @@ func (m *OS) CancelMultiCopySave() {
 		return
 	}
 	m.MultiCopy.Save = nil
+	m.stopCopyRead()
 	m.ShowNotification("Save cancelled. Nothing was written.", "info", m.Settings.NotificationDuration)
 }
 
@@ -538,6 +550,10 @@ func (m *OS) CommitMultiCopySave() bool {
 		return false
 	}
 	s := mc.Save
+	if s.reading {
+		s.Err = "tuios is still reading the lines from the daemon. Press Enter again."
+		return false
+	}
 	if strings.TrimSpace(s.Path.String()) == "" {
 		s.Err = "Type a path."
 		return false
