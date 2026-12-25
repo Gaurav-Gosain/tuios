@@ -3,6 +3,7 @@ package livecard
 import (
 	"bytes"
 	"encoding/json"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode"
@@ -138,6 +139,10 @@ type Ask struct {
 	// Unlocked says that a touch on a locked device may answer. iOS always
 	// asks for the unlock.
 	Unlocked bool `json:"unlocked,omitempty"`
+	// Part is the start of a command that does not fit, and Long says that
+	// there is one. The words of the card show it. The buttons never allow it.
+	Part string `json:"-"`
+	Long bool   `json:"long,omitempty"`
 	// Note takes the place of the buttons after a press: "Sending", then what
 	// the machine reported.
 	Note string `json:"note,omitempty"`
@@ -273,16 +278,27 @@ func shortened(s string) bool {
 }
 
 // WholeCommand is cmd when the card can show all of it as it is. A card never
-// has a button that allows a command that it does not show.
+// has a button that allows a command that it does not show. Android measures the
+// command again for its card, so there it may be longer.
 func WholeCommand(cmd string) (string, bool) {
 	cmd = strings.TrimSpace(cmd)
 	odd := func(r rune) bool {
 		return r == zeroWidthJoiner || r != ' ' && unicode.IsSpace(r) || unsafe(r)
 	}
-	if cmd == "" || !utf8.ValidString(cmd) || strings.ContainsFunc(cmd, odd) || Cut(cmd, commandMost) != cmd {
+	if cmd == "" || !utf8.ValidString(cmd) || strings.ContainsFunc(cmd, odd) || Cut(cmd, commandRoom()) != cmd {
 		return "", false
 	}
 	return cmd, true
+}
+
+// PartOf is the start of a command that the card cannot show whole.
+func PartOf(cmd string) string { return Cut(Clean(cmd), commandRoom()) }
+
+func commandRoom() int {
+	if runtime.GOOS == "android" {
+		return 2 * commandMost
+	}
+	return commandMost
 }
 
 // Fit is c with its texts clean and short enough for the state of a Live
@@ -362,7 +378,7 @@ func (a Agent) fit() Agent {
 		if x.Risky || !whole {
 			x.May = slices.DeleteFunc(slices.Clone(x.May), func(b string) bool { return b == Allow })
 		}
-		x.Command = cmd
+		x.Command, x.Long = cmd, !whole && (x.Command != "" || x.Part != "")
 		a.Ask = &x
 	}
 	return a
@@ -373,7 +389,7 @@ func short(s string, most int) string { return Cut(Clean(s), most) }
 func lines(s string) string {
 	var out []string
 	for l := range strings.SplitSeq(s, "\n") {
-		out = append(out, short(l, stepMost+nameMost+2))
+		out = append(out, short(l, nameMost+2+2*commandMost))
 	}
 	return Cut(strings.Join(out, "\n"), linesMost)
 }
