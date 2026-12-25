@@ -58,7 +58,7 @@ func ownTuiosGuard(t failer, path string) {
 		if err != nil {
 			real = cand
 		}
-		if own, err := filepath.EvalSymlinks(tuiosBin); (err == nil && real == own) || strings.HasPrefix(real, tmp+string(filepath.Separator)) {
+		if own, err := filepath.EvalSymlinks(tuiosBin); (err == nil && real == own) || strings.HasPrefix(real, tmp+string(filepath.Separator)) || sharedVariant(real) {
 			return
 		}
 		t.Fatalf("e2e guard: a test runs with PATH where %s comes before the build under test, so a bare tuios typed into a pane runs that one. Build the PATH from os.Getenv(\"PATH\"), which starts with the suite's own tuios, or leave %s out", cand, dir)

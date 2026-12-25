@@ -57,6 +57,17 @@ func buildVariant(key string, flags ...string) (string, error) {
 	return once.(func() (string, error))()
 }
 
+func sharedVariant(bin string) bool {
+	dir := os.Getenv(variantsEnv)
+	if dir == "" {
+		return false
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	return strings.HasPrefix(bin, dir+string(filepath.Separator))
+}
+
 func buildOnce(dir string, flags ...string) (string, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
