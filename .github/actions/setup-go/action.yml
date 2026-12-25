@@ -24,7 +24,7 @@ runs:
         JOB_KIND: ${{ inputs.cache-id }}
       run: |
         case "$JOB_KIND" in
-          lint|vet-cross|ghostty|e2e) kind=$JOB_KIND ;;
+          lint|vet-*|ghostty|e2e) kind=$JOB_KIND ;;
           unit|changes|pins|size|mixed-versions|trp-*|web|sanity|spec|e2e-plan) kind=native ;;
           *) kind= ;;
         esac
