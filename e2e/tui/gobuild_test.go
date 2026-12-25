@@ -48,6 +48,8 @@ func stampedVariant(v string) (string, error) {
 // buildVariant is the path of a tuios built with the flags, resolved through
 // symlinks. The key says what makes the build differ, and two builds that
 // differ have two keys. A test must not write to the file: other tests run it.
+// Its mode is 0755 whatever the umask, because a daemon refuses to run a file
+// that its group can write.
 func buildVariant(key string, flags ...string) (string, error) {
 	once, _ := variantBuilds.LoadOrStore(key, sync.OnceValues(func() (string, error) {
 		sum := sha256.Sum256([]byte(key))
@@ -93,6 +95,9 @@ func buildOnce(dir string, flags ...string) (string, error) {
 	build.Dir = "../.."
 	if out, err := build.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("go build %s: %w\n%s", strings.Join(flags, " "), err, out)
+	}
+	if err := os.Chmod(bin+".new", 0o755); err != nil {
+		return "", err
 	}
 	if err := os.Rename(bin+".new", bin); err != nil {
 		return "", err
