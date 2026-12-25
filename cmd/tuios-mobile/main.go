@@ -104,7 +104,7 @@ func start(shared *incoming, first *touches) {
 	b.watchRoute()
 	log.Printf("public key: %s", b.PublicKey())
 
-	var allowed, known, lowered atomic.Bool
+	var allowed, known, lowered, asking atomic.Bool
 	allowed.Store(true)
 	checkNotify := func() {
 		lowered.Store(livecard.Lowered())
@@ -131,16 +131,19 @@ func start(shared *incoming, first *touches) {
 		Tailnet: b.tailscale(),
 		Pick:    media.Pick,
 		AskNotify: func() {
+			asking.Store(true)
+			redraw()
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 				defer cancel()
 				if _, err := permissionflow.Request(ctx, permissionflow.Notifications); err != nil {
 					log.Printf("notify: ask: %v", err)
 				}
+				asking.Store(false)
 				checkNotify()
 			}()
 		},
-		NotifyBlocked: func() bool { return !allowed.Load() },
+		NotifyBlocked: func() bool { return !allowed.Load() && !asking.Load() },
 		NotifySettings: func() {
 			if err := permissionflow.OpenSettings(permissionflow.Notifications); err != nil {
 				log.Printf("notify: settings: %v", err)

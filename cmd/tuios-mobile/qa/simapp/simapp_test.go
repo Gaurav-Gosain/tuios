@@ -874,8 +874,10 @@ func TestTuiosAsksForNotifications(t *testing.T) {
 			a.System("hides", "Would Like to Send")
 			a.Shot(device + "-notify-offer")
 			a.Press("Turn on")
-			a.System("tap", answer)
+			a.System("find", "Would Like to Send")
 			a.Press("More")
+			a.See("Notifications, On", 20*time.Second)
+			a.System("tap", answer)
 			if answer != "Allow" {
 				a.See("Notifications, Blocked", 20*time.Second)
 				return
