@@ -89,7 +89,7 @@ func TestPhoneAfterTheLock(t *testing.T) {
 	if p.udid == "" || p.app == "" || net.ParseIP(host) == nil {
 		t.Skip("run-phone.sh runs this")
 	}
-	m := startMachine(t, paired)
+	m := startMachine(t, looks)
 	m.busy("billing-split")
 	m.prompt("billing-split", "Move the payments out of the billing package.")
 	p.launch()

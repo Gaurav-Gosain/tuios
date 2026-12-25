@@ -26,6 +26,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -36,10 +37,30 @@ func main() {
 	tuios := flag.String("tuios", "tuios", "the tuios binary to run")
 	device := flag.String("device", "phone", "the name the link gives the phone (--as)")
 	pair := flag.String("pair", "", "the pair id of the phone's key (--pair)")
+	leash := flag.Bool("leash", false, "end when stdin ends, with the daemon of the environment, so that nothing of a test outlives it")
+	most := flag.Duration("most", 0, "end after this long, also with -leash (0 is no limit)")
 	flag.Parse()
+	if (*leash || *most > 0) && os.Getenv("HOME") != *dir {
+		log.Fatal("-leash and -most end the daemon, so HOME must be the folder of -dir")
+	}
 	proxy := []string{*tuios, "stdio-proxy", "--as", *device}
 	if *pair != "" {
 		proxy = append(proxy, "--pair", *pair)
+	}
+
+	end := func(why string) {
+		log.Printf("%s, so the server and its daemon end", why)
+		_ = exec.Command(*tuios, "kill-server").Run()
+		os.Exit(0)
+	}
+	if *leash {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			end("the test is gone")
+		}()
+	}
+	if *most > 0 {
+		time.AfterFunc(*most, func() { end("the time is over") })
 	}
 
 	signer, err := hostKey(filepath.Join(*dir, "host_key"))
