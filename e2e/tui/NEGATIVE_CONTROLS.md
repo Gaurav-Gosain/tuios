@@ -20109,6 +20109,13 @@ Run on Linux on 2026-11-19. The branch passes both.
 | `ToggleBlock` does not make the thread's cards again | "ASSERTION: a click on the header shows the source" | **caught** |
 | `quickLookBlockClick` finds no header | "ASSERTION: a click on the header shows the source" (quick look) | **caught** |
 
+The test reads the header row and the picture in one look, and waits for two equal looks. Before, it read the header row once and then waited for a picture under that row. Run on Linux on 2026-12-25, with the terminal made two rows lower between the two reads:
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The header row read once, before the view moves | "ASSERTION: no picture where the card is", 2 of 2 runs | **caught** |
+| The same change of size inside the first look of `pictureUnder` | passes, 2 of 2 runs | the race is gone |
+
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestCockpitThreadDrawsRichBlocks|TestQuickLookReadsRichMarkdown)$' -v .`.
 ## base_index = 0 shifts the workspace numbers and keys together (#2151)

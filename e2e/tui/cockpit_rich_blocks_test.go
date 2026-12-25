@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -39,14 +40,13 @@ func TestCockpitThreadDrawsRichBlocks(t *testing.T) {
 	railLists(t, term, "the blocks are drawn", []string{"Ready", "60 percent", "Not drawn", "picture / text"},
 		[]string{"<badge", "<row", "flowchart LR"})
 
-	head := lastRowWith(term.Screen(), "picture / text")
-	pic := waitPlaced(t, term, host, func(p hostPlace) bool { return p.row == head+1 && p.rows > 0 })
+	look, head, pic := pictureUnder(t, term, host, "picture / text")
 	saveCockpitFrames(t, term, "rich-blocks-picture", hostPictures(t, []byte(host.String()))...)
-	if next := lastRowWith(term.Screen(), "Then it ships."); next < 0 || next > pic.row+pic.rows+1 {
+	if next := lastRowWith(look, "Then it ships."); next < 0 || next > pic.row+pic.rows+1 {
 		t.Fatalf("ASSERTION: the picture takes rows %d to %d, and the next line is on row %d, more than one row under it\n%s",
 			pic.row, pic.row+pic.rows-1, next, term.Snapshot())
 	}
-	if strings.Contains(term.Screen().Text(), "Plan") || strings.Contains(term.Screen().Text(), "Ship") {
+	if strings.Contains(look.Text(), "Plan") || strings.Contains(look.Text(), "Ship") {
 		t.Fatalf("ASSERTION: the diagram is a picture, and its node names are drawn as text too\n%s", term.Snapshot())
 	}
 
@@ -57,8 +57,7 @@ func TestCockpitThreadDrawsRichBlocks(t *testing.T) {
 
 	sendKeys(t, term, "T")
 	railLists(t, term, "T draws the diagram as a picture", []string{"picture / text"}, []string{"Plan", "Ship"})
-	head = lastRowWith(term.Screen(), "picture / text")
-	waitPlaced(t, term, host, func(p hostPlace) bool { return p.row == head+1 && p.rows > 0 })
+	pictureUnder(t, term, host, "picture / text")
 	saveCockpitFrames(t, term, "rich-blocks-picture-again", hostPictures(t, []byte(host.String()))...)
 	sendKeys(t, term, "T")
 	railLists(t, term, "T again draws the diagram as text", []string{"Plan", "Ship"}, nil)
@@ -111,6 +110,27 @@ func TestCockpitThreadMermaidTextSetting(t *testing.T) {
 	head = lastRowWith(term.Screen(), "picture / text")
 	waitPlaced(t, term, host, func(p hostPlace) bool { return p.row == head+1 && p.rows > 0 })
 	alive(t, term, "after the setting")
+}
+
+func pictureUnder(t *testing.T, term *tuitest.Terminal, host *lockedBuffer, header string) (look tuitest.Screen, head int, pic hostPlace) {
+	t.Helper()
+	before := ""
+	waitUntil(t, "no picture under its header in two equal looks", 3*uiTimeout/2, func() (bool, string) {
+		look = term.Screen()
+		head = lastRowWith(look, header)
+		places := livePlaces([]byte(host.String()))
+		state := fmt.Sprintf("the header is on row %d, placed %+v\n%s", head, places, look.Text())
+		settled := state == before
+		before = state
+		for _, p := range places {
+			if head >= 0 && p.row == head+1 && p.rows > 0 {
+				pic = p
+				return settled, state
+			}
+		}
+		return false, state
+	})
+	return look, head, pic
 }
 
 func clickWord(t *testing.T, term *tuitest.Terminal, row int, word string) {
