@@ -55,6 +55,16 @@ ZIG_SERIES=0.17
 CPU=baseline
 
 TARGET="${1:-native}"
+# The native cache and the actual build share these arguments. Do not key
+# the library on a checkout path, a Go version, a week or this script's text.
+zig_version=${2:-}
+set -- -Doptimize=ReleaseFast -Dcpu="$CPU" -Dversion-string="$GHOSTTY_VT_VERSION"
+if [ "$TARGET" = --native-cache-key ]; then
+    : "${zig_version:?Pass the pinned Zig version.}"
+    printf 'ghostty-vt-native-%s-zig-%s-' "$GHOSTTY_VT_VERSION" "$zig_version"
+    printf '%s\n' "$GHOSTTY_VT_SHA256" "$GHOSTTY_VT_DEPS_SHA256" --system "$@" | sha256sum | cut -d' ' -f1
+    exit 0
+fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CACHE="${GHOSTTY_VT_CACHE:-$ROOT/.ghostty-vt}"
 SRC="$CACHE/libghostty-vt-$GHOSTTY_VT_VERSION"
@@ -145,7 +155,7 @@ TFLAG=""
 # version. Other commits have no exact tag, so only a release hit it.
 ZIG_CACHE="$CACHE/zig-cache-$TARGET"
 rm -rf "$ZIG_CACHE"
-(cd "$SRC" && ZIG_GLOBAL_CACHE_DIR="$ZIG_CACHE" "$ZIG" build --system "$DEPS" -Doptimize=ReleaseFast -Dcpu="$CPU" -Dversion-string="$GHOSTTY_VT_VERSION" $TFLAG --prefix "$OUT/dist")
+(cd "$SRC" && ZIG_GLOBAL_CACHE_DIR="$ZIG_CACHE" "$ZIG" build --system "$DEPS" "$@" $TFLAG --prefix "$OUT/dist")
 rm -rf "$ZIG_CACHE"
 
 mkdir -p "$OUT/lib" "$OUT/pkgconfig"

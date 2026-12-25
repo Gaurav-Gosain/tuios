@@ -1,0 +1,58 @@
+name: Prepare native libghostty-vt
+description: Restore the Linux library or build it once from the signed source archives.
+inputs:
+  zig:
+    description: The Zig version used to build the cached library.
+    default: "0.17.1"
+  go-ready:
+    description: The caller has already installed Go for the signature check.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        ZIG_VERSION: ${{ inputs.zig }}
+      run: |
+        key=$(scripts/ghostty-lib.sh --native-cache-key "$ZIG_VERSION")
+        echo "name=$key" >> "$GITHUB_OUTPUT"
+
+    - name: Restore libghostty-vt
+      id: libghostty
+      uses: actions/cache/restore@v6
+      with:
+        path: .ghostty-vt/native
+        key: ${{ steps.key.outputs.name }}
+
+    # The signature verifier needs Go only on a miss.
+    - uses: ./.github/actions/setup-go
+      if: steps.libghostty.outputs.cache-hit != 'true' && inputs.go-ready != 'true'
+      with:
+        go-version-file: go.mod
+        cache-id: changes
+
+    # setup-zig has no release on the Node 24 runtime yet, so the runner
+    # warns that it forces it onto Node 24. It works there.
+    - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      if: steps.libghostty.outputs.cache-hit != 'true'
+      with:
+        version: ${{ inputs.zig }}
+        # Its cache of zig build output helps only the library build, and
+        # the library has a cache of its own. Each run saved a new entry of
+        # 80 to 135 MB, and those pushed other caches out of the repo's
+        # 10 GB.
+        use-cache: false
+
+    - name: Build libghostty-vt
+      shell: bash
+      run: ./scripts/ghostty-lib.sh
+
+    # Saved now, not at the end of the job, so a failed test later in the
+    # job still keeps the library for the next run.
+    - name: Save libghostty-vt
+      if: github.ref == 'refs/heads/main' && steps.libghostty.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: .ghostty-vt/native
+        key: ${{ steps.libghostty.outputs.cache-primary-key }}
