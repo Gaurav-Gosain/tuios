@@ -279,7 +279,7 @@ func start(shared *incoming, first *touches) {
 	} else {
 		cards = func() bool { return wants() && allowed.Load() }
 		f := newFollower(b, app, systemCard{}, cards, note.lock, b.Hold)
-		f.face = face
+		f.face, f.moved = face, note.sync
 		follow = f
 	}
 	note.answered, note.moved = follow.answered, follow.sync

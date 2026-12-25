@@ -291,3 +291,57 @@ func TestTheCardOnALockedScreen(t *testing.T) {
 		}
 	}
 }
+
+// TestTheCardHoldsTheQuestion: while the card shows an agent, it calls the person
+// one time for each question, and says that it has the question. A question that
+// the person had on the screen does not call.
+func TestTheCardHoldsTheQuestion(t *testing.T) {
+	r := follows(t)
+	r.f.gap = 0
+	r.f.face.ask = func(row phone.Row) *livecard.Ask {
+		if row.Item == nil {
+			return nil
+		}
+		return &livecard.Ask{ID: row.Item.ID, Item: askItem(row.Machine, row.Item), Short: "asks to run a command", Words: "Run this command?"}
+	}
+	moved := make(chan struct{}, 100)
+	r.f.moved = func() { moved <- struct{}{} }
+	asks := func(id string) {
+		r.set(func() {
+			r.m.State.Agents[0].State = dc.AgentNeedsInput
+			r.m.State.Items = []dc.AttentionItem{{ID: id, Kind: dc.AttentionApproval, Session: "web", Window: "api", Summary: "approve Bash: ls"}}
+		})
+	}
+	calls := func() bool { return r.card.Alert != nil }
+	key := phone.AgentKey{Machine: "studio", Session: "web", Window: "api"}
+	r.looks = "api docs"
+	r.agent("api", dc.AgentWorking, "one")
+	r.agent("docs", dc.AgentWorking, "one")
+	asks("1")
+	r.looks = ""
+	if r.f.cardCalls.holds(key) {
+		t.Fatal("there is no card, and it holds a question")
+	}
+	r.f.setAway(true)
+	r.want("the app goes away", "start")
+	if calls() || !r.f.cardCalls.holds(key) {
+		t.Fatalf("a question that the person saw calls: %+v", r.card.Alert)
+	}
+	<-moved
+	asks("2")
+	r.want("a new question", "update")
+	if !calls() || r.card.Alert.Title != "api" || r.card.Alert.Body != "asks to run a command" {
+		t.Fatalf("a new question: %+v", r.card.Alert)
+	}
+	r.agent("docs", dc.AgentWorking, "two")
+	r.want("news of another agent", "update")
+	if calls() {
+		t.Fatal("one question calls two times")
+	}
+	r.f.hide()
+	r.want("the person takes the card away", "end")
+	if r.f.cardCalls.holds(key) {
+		t.Fatal("a card that is gone still holds the question")
+	}
+	<-moved
+}

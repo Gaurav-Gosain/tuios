@@ -7,7 +7,6 @@ import (
 	"maps"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
@@ -64,60 +63,13 @@ type keeper struct {
 	doneAt  time.Time
 	timer   *time.Timer
 	face    cardFace
-	told    map[string]bool
-
-	shows atomic.Pointer[[]phone.AgentKey]
-	moved func()
+	cardCalls
 }
 
 func newKeeper(b phone.Backend, ui interface {
 	LooksAt(machine, session, window string) bool
 }, act liveActivity, on func() bool, rule func() phone.LockRule, hold func(bool), save func([]byte)) *keeper {
-	return &keeper{b: b, ui: ui, act: act, on: on, rule: rule, hold: hold, save: save, grace: followGrace, gap: cardGap, ended: map[phone.AgentKey]bool{}, dropped: map[phone.AgentKey]bool{}, told: map[string]bool{}}
-}
-
-func (k *keeper) holds(key phone.AgentKey) bool {
-	now := k.shows.Load()
-	return now != nil && slices.Contains(*now, key)
-}
-
-func (k *keeper) publishLocked(keys []phone.AgentKey) {
-	if !k.running {
-		keys = nil
-	} else if len(k.ended) <= livecard.MostAgents {
-		keys = slices.Collect(maps.Keys(k.ended))
-	}
-	was := k.shows.Swap(&keys)
-	same := was == nil && len(keys) == 0 || was != nil && len(*was) == len(keys) && !slices.ContainsFunc(keys, func(key phone.AgentKey) bool { return !slices.Contains(*was, key) })
-	if !same && k.moved != nil {
-		go k.moved()
-	}
-}
-
-func (k *keeper) callLocked(c phone.LiveCard, next livecard.Card) (call *livecard.Alert, items []string) {
-	open := map[string]bool{}
-	for i, a := range next.Agents {
-		if a.State != livecard.Needs || a.Ask == nil || a.Ask.Item == "" || a.Ask.Note != "" {
-			continue
-		}
-		item := a.Ask.Item
-		open[item] = true
-		switch key := c.Keys[i]; {
-		case k.told[item]:
-		case !k.away:
-			k.told[item] = k.ui.LooksAt(key.Machine, key.Session, key.Window)
-		default:
-			items = append(items, item)
-			if call == nil {
-				call = &livecard.Alert{Title: a.Name, Body: a.Ask.Short}
-				if next.Full {
-					call.Body = a.Ask.Words
-				}
-			}
-		}
-	}
-	maps.DeleteFunc(k.told, func(item string, _ bool) bool { return !open[item] })
-	return call, items
+	return &keeper{b: b, ui: ui, act: act, on: on, rule: rule, hold: hold, save: save, grace: followGrace, gap: cardGap, ended: map[phone.AgentKey]bool{}, dropped: map[phone.AgentKey]bool{}, cardCalls: cardCalls{told: map[string]bool{}}}
 }
 
 func (k *keeper) begin(kept []byte) {
@@ -138,7 +90,7 @@ func (k *keeper) begin(kept []byte) {
 		}
 	}
 	k.begun, k.running, k.lone = true, running, running && len(keys) == 0
-	k.publishLocked(nil)
+	k.publish(false, nil, nil)
 	log.Printf("live card: after the start, running %v with %d agents", running, len(keys))
 	k.mu.Unlock()
 	k.sync()
@@ -173,7 +125,7 @@ func (k *keeper) hide() {
 	}
 	k.running = false
 	k.forgetLocked()
-	k.publishLocked(nil)
+	k.publish(false, nil, nil)
 }
 
 func (k *keeper) opens() phone.AgentKey {
@@ -195,14 +147,14 @@ func (k *keeper) sync() {
 	}
 	if !k.on() || k.rule().Show == phone.LockNothing {
 		k.endLocked("the person turned it off", nil)
-		k.publishLocked(nil)
+		k.publish(false, nil, nil)
 		return
 	}
 	if len(ms) == 0 {
 		return
 	}
 	c, next := k.face.card(ms, slices.Collect(maps.Keys(k.ended)), k.rule())
-	defer func() { k.publishLocked(c.Keys) }()
+	defer func() { k.publish(k.running, k.ended, c.Keys) }()
 	atWork := slices.Contains(slices.Collect(maps.Values(k.ended)), false)
 	switch {
 	case !k.running:
@@ -282,7 +234,11 @@ func (k *keeper) startLocked(c phone.LiveCard, next livecard.Card) {
 
 func (k *keeper) showLocked(c phone.LiveCard, next livecard.Card) {
 	next.Urgent = next.Title != k.shown.Title
-	call, items := k.callLocked(c, next)
+	saw := k.ui.LooksAt
+	if k.away {
+		saw = nil
+	}
+	call, items := k.call(c, next, saw)
 	if call == nil && sameCard(next, k.shown) {
 		return
 	}
@@ -291,12 +247,7 @@ func (k *keeper) showLocked(c phone.LiveCard, next livecard.Card) {
 		return
 	}
 	next.Alert = call
-	for _, item := range items {
-		k.told[item] = true
-	}
-	if call != nil {
-		log.Printf("live card: calls the person")
-	}
+	k.called(items)
 	err := k.act.Update(next)
 	k.shownAt, next.Alert = time.Now(), nil
 	if err != nil {

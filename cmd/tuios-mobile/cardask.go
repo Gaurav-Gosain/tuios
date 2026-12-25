@@ -7,6 +7,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 const replyFor = 8 * time.Second
@@ -45,7 +46,7 @@ func (n *notifier) askOf(r phone.Row) *livecard.Ask {
 		if a == nil || a.Answered || !n.tracks() {
 			ask.May = nil
 		} else {
-			ask.Item = noteID(r.Machine, r.Item.ID) + " " + r.Item.RequestID
+			ask.Item = askItem(r.Machine, r.Item)
 		}
 		n.asked[ask.ID] = key
 	}
@@ -57,6 +58,11 @@ func (n *notifier) askOf(r phone.Row) *livecard.Ask {
 		ask.Note, ask.May = reply.words, nil
 	}
 	return ask
+}
+
+// askItem names a question on this device, for the calls of the live card.
+func askItem(machine string, it *dc.AttentionItem) string {
+	return noteID(machine, it.ID) + " " + it.RequestID
 }
 
 func (n *notifier) rights(machine string) phone.Rights {
