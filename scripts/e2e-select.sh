@@ -20,7 +20,11 @@ set -euo pipefail
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 all="$work/all"
-go test -list '^Test' ./... | grep '^Test' >"$all"
+# The names come from the source, as go list picks the files, so nothing is
+# compiled here. e2e-tui.yml compares them with the ones the built suite has.
+go list -f '{{$d := .Dir}}{{range .TestGoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .XTestGoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}' ./... |
+	grep . | xargs -d '\n' sed -nE 's/^func (Test([^a-z(][A-Za-z0-9_]*)?)\([A-Za-z_][A-Za-z0-9_]* \*testing\.T\).*/\1/p' >"$all"
+[ -s "$all" ]
 [ -z "${E2E_SELECT_ALL:-}" ] || cp "$all" "$E2E_SELECT_ALL"
 
 # map_for_run downloads the e2e-test-map artifact of the newest successful

@@ -139,8 +139,8 @@ jobs:
           set -euo pipefail
           GITHUB_OUTPUT="$RUNNER_TEMP/select.out" ../../scripts/e2e-select.sh > "$RUNNER_TEMP/selected.txt"
 
-      # The full test list from the step above, so the suite is compiled and
-      # listed once. The listing is most of the time of this job.
+      # The full test list from the step above. It comes from the source: the
+      # build step below compares it with what the built suite has.
       - name: Check that every shard fits its time
         working-directory: e2e/tui
         run: |
@@ -265,9 +265,8 @@ jobs:
 
       # The binary under test and a test binary for each package of the
       # suite, built once here. Each shard used to list and compile the
-      # suite itself, about 50 seconds of its runner. The test listing above
-      # built the packages, so this step mostly links. A draft starts no
-      # shard, so it builds nothing.
+      # suite itself, about 50 seconds of its runner. It is most of the time of
+      # this job. A draft starts no shard, so it builds nothing.
       - name: Build the binary under test and the suite
         if: steps.shards.outputs.shards != '[]' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
         run: |
@@ -287,6 +286,15 @@ jobs:
           done
           cat "$out/packages.txt"
           du -sh "$out"
+          # The plan above is from the source. A test that only the built
+          # suite has would run in no shard, so the two lists must agree.
+          while read -r bin rel pkg; do
+            (cd "$rel" && TUIOS_E2E=1 TUIOS_E2E_BIN="$out/tuios" "$out/$bin" -test.list '^Test' < /dev/null | grep '^Test')
+          done < "$out/packages.txt" | sort > "$RUNNER_TEMP/built.txt"
+          if ! diff <(sort "$RUNNER_TEMP/all.txt") "$RUNNER_TEMP/built.txt"; then
+            echo "::error title=The test plan misses a test::scripts/e2e-select.sh does not list the tests that the built suite has (see the lines above). Repair its search of the source."
+            exit 1
+          fi
 
       # The apt packages the shards' tests may need, as .deb files, so a
       # shard installs them with dpkg and runs no apt-get. Each package's
@@ -711,18 +719,43 @@ jobs:
   # can be required by name. A run for a label other than full-suite skips it.
   # The sim shards may fail (continue-on-error above) until
   # e2e/tui/shardplan/sim.txt is green. A cancelled run skips it.
+  # The listing of the shard plan compiled and vetted the suite before it read
+  # the names from the source. The lint workflow does not read e2e/tui, so this
+  # is its only vet. It holds no shard back.
+  vet:
+    name: e2e-tui vet
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-suite'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version-file: e2e/tui/go.mod
+          cache-id: vet-e2e
+      - working-directory: e2e/tui
+        run: go vet ./...
+      - uses: ./.github/actions/save-go
+        if: github.ref == 'refs/heads/main'
+        with:
+          kind: vet-e2e
+
   e2e-result:
     name: e2e-tui result
     if: ${{ !cancelled() && (github.event.action != 'labeled' || github.event.label.name == 'full-suite') }}
-    needs: [shard-plan, e2e-tui]
+    needs: [shard-plan, vet, e2e-tui]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Every shard passed or was not needed
         env:
           PLAN: ${{ needs.shard-plan.result }}
+          VET: ${{ needs.vet.result }}
           SHARDS: ${{ needs.e2e-tui.result }}
         run: |
-          echo "shard plan: $PLAN, shards: $SHARDS"
+          echo "shard plan: $PLAN, vet: $VET, shards: $SHARDS"
           [ "$PLAN" = success ] || exit 1
+          [ "$VET" = success ] || exit 1
           case $SHARDS in success | skipped) ;; *) exit 1 ;; esac
