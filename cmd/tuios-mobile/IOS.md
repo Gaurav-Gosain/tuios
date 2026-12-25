@@ -151,5 +151,6 @@ Screen wakes, and that is no return.
 So without push, the card of a closed app shows old data. tuios keeps its link
 for about 30 seconds after it leaves the screen, and updates the card in this
 time. One minute after the last update, the card shows its time, as "As of 9:41".
+On a dimmed Lock Screen iOS rounds a timer, so the card says "Since 9:41" there.
 A touch on the card opens the agent. When the lock screen must show nothing, the
 app shows no card, because iOS has no card that stays off the Lock Screen.
