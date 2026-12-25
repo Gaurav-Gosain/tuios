@@ -162,6 +162,40 @@ func TestTextStaysUnderTheFinger(t *testing.T) {
 	}
 }
 
+// TestTheWheelStops: a program that does not move for the wheel, as one at the
+// end of its text, gets no wheel after the drag, and none back.
+func TestTheWheelStops(t *testing.T) {
+	for _, far := range []float32{60, 107, 198} {
+		for _, steps := range []int{60, 5} {
+			for _, way := range []float32{1, -1} {
+				t.Run(fmt.Sprintf("%v in %d frames %v", far, steps, way), func(t *testing.T) {
+					f, p := pager(t, 20, 0, mouseModes)
+					f.down()
+					f.drag(0, way*far, steps)
+					f.up()
+					for range 8 {
+						f.rest()
+					}
+					with, back := "\x1b[<64;", "\x1b[<65;"
+					if way < 0 {
+						with, back = back, with
+					}
+					if strings.Count(p.keys, with) == 0 || strings.Contains(p.keys, back) {
+						t.Errorf("the drag sent %q", p.keys)
+					}
+					p.keys = ""
+					for range 16 {
+						f.rest()
+					}
+					if p.keys != "" {
+						t.Errorf("2.5 s after the drag the app still sends %q", p.keys)
+					}
+				})
+			}
+		}
+	}
+}
+
 // TestTallPaneDoesNotJump: a pane with more rows than fit shows its hidden
 // rows first and then its history, one row for each row of the finger.
 func TestTallPaneDoesNotJump(t *testing.T) {

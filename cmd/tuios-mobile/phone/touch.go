@@ -89,7 +89,9 @@ type paneScroll struct {
 	mode           termview.WheelMode
 	x, y           int
 	rest, velocity float32
-	last           time.Time
+	// way has the sign of the last movement. The wheel never turns against it.
+	way  float32
+	last time.Time
 }
 
 type wheelStep struct {
@@ -439,10 +441,13 @@ func (ps *paneState) history(t *termview.Term, rows float32) float32 {
 func (ps *paneState) wheel(p Pane, now time.Time, rows float32) {
 	s, m := &ps.scroll, &ps.step
 	s.rest += rows
+	if rows != 0 {
+		s.way = rows
+	}
 	step := float32(1)
 	first := false
 	if s.mode.Mouse {
-		first = m.rows == 0 && m.before == nil
+		first = rows != 0 && m.rows == 0 && m.before == nil
 		if m.rows == 0 && m.before != nil && now.Sub(m.at) < stepWait {
 			return
 		}
@@ -454,7 +459,7 @@ func (ps *paneState) wheel(p Pane, now time.Time, rows float32) {
 	if first {
 		n = int(math.Round(float64(min(max(s.rest, -1), 1))))
 	}
-	if n == 0 {
+	if n == 0 || s.mode.Mouse && float32(n)*s.way <= 0 {
 		return
 	}
 	if first {
