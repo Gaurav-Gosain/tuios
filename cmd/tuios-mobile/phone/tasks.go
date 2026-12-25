@@ -183,10 +183,11 @@ const (
 	workNone cardWork = iota
 	workStart
 	workAnswer
+	workChanges
 )
 
 func (w cardWork) String() string {
-	return [...]string{"", "Start an agent", "Answer"}[w]
+	return [...]string{"", "Start an agent", "Answer", "Look at the changes"}[w]
 }
 
 // cardView is a card as it shows. It holds values only, so a card stays as it
@@ -247,6 +248,10 @@ func (a *App) cardViewOf(c appui.Card, many bool) cardView {
 	case appui.ColDone:
 		v.words, v.since, v.timer, v.work = "Finished "+dayWords(a.now(), c.StageAt), 0, false, workNone
 		return v
+	case appui.ColReview:
+		if v.to != (Route{}) {
+			v.work = workChanges
+		}
 	case appui.ColNeedsYou:
 		if v.to != (Route{}) {
 			v.work = workAnswer

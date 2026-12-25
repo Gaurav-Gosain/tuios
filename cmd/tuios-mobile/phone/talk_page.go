@@ -349,6 +349,7 @@ func (a *App) talkHead(t *talk) {
 		})
 		a.menu("Conversation menu", round, func() []choice {
 			out := []choice{
+				{icon: "file-pen", label: "Changes", run: a.over(r, routeReview)},
 				{icon: "history", label: "Checkpoints", run: a.over(r, routeCheckpoints)},
 				{icon: "mail", label: "Messages", run: a.over(r, routeThread)},
 			}

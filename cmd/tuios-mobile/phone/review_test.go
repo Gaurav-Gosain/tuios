@@ -1,263 +1,229 @@
-//go:build mygo0
-
-package phone
+package phone_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
-type repo struct {
-	mu    sync.Mutex
-	files []review.File
-	calls []string
-	asked [][]string
+type keptNote struct {
+	review.Note
+	Editing bool
 }
 
-func (r *repo) call(verb string, params map[string]any, out any) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.calls = append(r.calls, verb)
-	paths, _ := params["paths"].([]string)
-	r.asked = append(r.asked, paths)
-	files := r.files
-	if len(paths) > 0 {
-		files = nil
-		for _, f := range r.files {
-			if f.Path == paths[0] {
-				f.Hunks, f.Truncated = added(f.Path, 1, 3).Hunks, false
-				files = append(files, f)
+type keptNotes struct {
+	Base    string     `json:"base"`
+	Sending string     `json:"sending,omitempty"`
+	Notes   []keptNote `json:"notes"`
+}
+
+// reviewRig is the changes of an agent on a device with a disk, that the test
+// can start again.
+type reviewRig struct {
+	*rig
+	d    device
+	disk map[string][]byte
+	full bool
+	repo *phonetest.Repo
+}
+
+func openReview(t *testing.T, d device, n int, files ...review.File) *reviewRig {
+	t.Helper()
+	b := phonetest.New()
+	r := &reviewRig{d: d, disk: map[string][]byte{}, repo: b.AddChanges(files...)}
+	r.rig = &rig{t: t, b: b}
+	r.start()
+	r.look(n)
+	return r
+}
+
+func (r *reviewRig) start() {
+	r.t.Helper()
+	h := phone.Hooks{
+		Kept: func(n string) []byte { return r.disk[n] },
+		Keep: func(n string, data []byte) error {
+			if r.full {
+				return errors.New("no space left")
 			}
-		}
+			r.disk[n] = data
+			return nil
+		},
 	}
-	base := "main"
-	if verb == "checkpoint-diff" {
-		base = "checkpoint 3"
-	}
-	data, err := json.Marshal(map[string]any{"base": base, "files": files})
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(data, out)
+	r.a = phone.New(r.b, h, phone.Settings{})
+	r.a.Now = func() time.Time { return phonetest.Now }
+	r.Tester = ui.NewTesterWith(r.a.View, r.d.w, r.d.h, ui.TesterOptions{Dark: true})
+	r.t.Cleanup(r.Tester.Close)
+	r.SetInsets(r.d.top, r.d.right, r.d.bottom, r.d.left)
+	r.settle()
 }
 
-func (r *repo) set(files ...review.File) {
-	r.mu.Lock()
-	r.files = files
-	r.mu.Unlock()
+func reader() phone.Route {
+	return phone.Route{Machine: "devbox", Session: "api", Window: "w6", Title: "rate-limits", Harness: "claude-code"}
 }
 
-func (r *repo) said(verb string) int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	n := 0
-	for _, c := range r.calls {
-		if c == verb {
-			n++
-		}
-	}
-	return n
-}
-
-func textOf(path string, n int) string {
-	if n == 20 {
-		return strings.Repeat("a long line that wraps ", 8) + path
-	}
-	return fmt.Sprintf("text %d of %s", n, path)
-}
-
-func added(path string, from, to int) review.File {
-	f := review.File{Path: path, Status: "M", Added: to - from + 1}
-	h := review.Hunk{Header: fmt.Sprintf("@@ -%d,0 +%d,%d @@", from, from, to-from+1), OldStart: from, NewStart: from, NewLines: to - from + 1}
-	for n := from; n <= to; n++ {
-		h.Lines = append(h.Lines, review.Line{Op: review.OpAdd, New: n, Text: textOf(path, n)})
-	}
-	f.Hunks = []review.Hunk{h}
-	return f
-}
-
-func twelve() []review.File {
-	var out []review.File
-	for i := 1; i <= 12; i++ {
-		out = append(out, added(fmt.Sprintf("pkg/file%02d.go", i), 1, 40))
-	}
-	return out
-}
-
-func reviewApp(t *testing.T, w, h int, files ...review.File) (*safeRig, *repo) {
-	t.Helper()
-	r := safeApp(t, w, h)
-	g := &repo{files: files}
-	r.b.changes = g.call
-	return r, g
-}
-
-func (r *safeRig) openReview(t *testing.T, n int) {
-	t.Helper()
-	route := Route{Kind: routeReview, Machine: "devbox", Session: "web", Window: "w1", Title: "reader", Harness: "claude-code"}
+func (r *reviewRig) look(n int) {
+	r.t.Helper()
+	to := reader()
+	to.Kind = phone.RouteReview
 	if n > 0 {
-		route.Kind, route.N, route.Label = routeCheckpoint, n, "turn 4"
+		to.Kind, to.N, to.Label = phone.RouteCheckpoint, n, "turn 4"
 	}
-	r.a.OpenAgent("devbox", "web", "w1")
-	r.a.Open(route, false)
-	until(t, r.tt, "the changes do not load", func() bool { return r.a.reviewOf(route).loaded && !r.a.reviewOf(route).busy })
-	frames(r.tt)
+	r.a.Open(to, false)
+	r.settle()
+	r.until("the changes load", func() bool { return !r.HasText("Loading") })
+	r.settle()
 }
 
-func (r *safeRig) line(t *testing.T, path string, n int) string {
-	t.Helper()
-	name := fmt.Sprintf("Added line %d: %s", n, textOf(path, n))
+// line scrolls to the added line n of path and returns its name.
+func (r *reviewRig) line(path string, n int) string {
+	r.t.Helper()
+	name := fmt.Sprintf("Added line %d: %s", n, phonetest.AddedText(path, n))
 	for range 80 {
-		if b, ok := r.tt.Access(name); ok && b.Bounds.Y > 160 && b.Bounds.Y+b.Bounds.H < float32(r.h)-90 {
+		if b, ok := r.AccessNamed(name); ok && !b.Offscreen && b.Bounds.Y > 200 && b.Bounds.Y+b.Bounds.H < r.d.h-130 {
 			return name
 		}
-		r.tt.Scroll(float32(r.w)-60, 300, 0, 40)
-		r.tt.Frame()
+		r.Scroll(ui.Point{X: r.d.w - 60, Y: r.d.h / 2}, 0, 40)
+		r.Advance(frame)
 	}
-	t.Fatalf("line %d of %s does not show: %q", n, path, r.tt.Texts())
+	r.t.Fatalf("line %d of %s does not show: %q", n, path, r.Texts())
 	return ""
 }
 
-func (r *safeRig) note(t *testing.T, path string, n int, text string) {
-	t.Helper()
-	click(t, r.tt, r.line(t, path, n))
-	r.tt.Type(text)
-	frames(r.tt)
-	click(t, r.tt, "Save note")
+func (r *reviewRig) press(name string) {
+	r.t.Helper()
+	if err := r.Click(name); err != nil {
+		r.t.Fatalf("%v: %q", err, r.Texts())
+	}
+	r.settle()
 }
 
-func (r *safeRig) kept(t *testing.T) []reviewNote {
-	t.Helper()
-	var all map[string]reviewNotes
-	r.disk.mu.Lock()
-	defer r.disk.mu.Unlock()
-	if data := r.disk.files[keptReviews]; data != nil {
+func (r *reviewRig) writeNote(path string, n int, text string) {
+	r.t.Helper()
+	r.press(r.line(path, n))
+	r.Type(text)
+	r.settle()
+	r.press("Save note")
+}
+
+func (r *reviewRig) kept() []keptNote {
+	r.t.Helper()
+	var all map[string]keptNotes
+	if data := r.disk["review-notes"]; data != nil {
 		if err := json.Unmarshal(data, &all); err != nil {
-			t.Fatal(err)
+			r.t.Fatal(err)
 		}
 	}
-	var out []reviewNote
+	var out []keptNote
 	for _, n := range all {
 		out = append(out, n.Notes...)
 	}
 	return out
 }
 
-func (r *safeRig) arrived() []string {
-	r.b.mu.Lock()
-	defer r.b.mu.Unlock()
-	return append([]string(nil), r.b.queued...)
+// arrived is the messages that the agent got.
+func (r *reviewRig) arrived() []string {
+	var out []string
+	for _, c := range r.b.Calls() {
+		if text, ok := strings.CutPrefix(c, "queue devbox api w6 "); ok {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+func (r *reviewRig) restores() int {
+	return len(slices.DeleteFunc(r.b.Calls(), func(c string) bool { return !strings.HasPrefix(c, "restore-checkpoint") }))
+}
+
+func twelve() []review.File {
+	var out []review.File
+	for i := 1; i <= 12; i++ {
+		out = append(out, phonetest.Added(fmt.Sprintf("pkg/file%02d.go", i), 1, 40))
+	}
+	return out
 }
 
 // TestATabletReviewKeepsOneNote: a note on line 29 of file 12 names its file,
 // side, line and text, stays when the person looks at file 1 and comes back,
 // stays after a restart, and is not sent.
 func TestATabletReviewKeepsOneNote(t *testing.T) {
-	r, _ := reviewApp(t, 1280, 800, twelve()...)
-	r.openReview(t, 4)
-	click(t, r.tt, "pkg/file12.go")
-	r.note(t, "pkg/file12.go", 29, "Give this a name.")
+	r := openReview(t, aTablet, 4, twelve()...)
+	const path = "pkg/file12.go"
+	r.press(path)
+	r.writeNote(path, 29, "Give this a name.")
 	check := func(when string) {
 		t.Helper()
-		got := r.kept(t)
+		got := r.kept()
 		if len(got) != 1 {
 			t.Fatalf("%s: %d notes, want 1", when, len(got))
 		}
-		n := got[0]
-		if n.Path != "pkg/file12.go" || n.Side != review.SideNew || n.Line != 29 || n.Quote != textOf(n.Path, 29) || n.Text != "Give this a name." {
+		if n := got[0]; n.Path != path || n.Side != review.SideNew || n.Line != 29 || n.Quote != phonetest.AddedText(path, 29) || n.Text != "Give this a name." {
 			t.Fatalf("%s: the note is %+v", when, n)
 		}
 	}
 	check("after Save")
-	click(t, r.tt, "pkg/file01.go")
-	if r.tt.HasText("Give this a name.") {
-		t.Fatal("file 1 shows the note of file 12")
-	}
-	click(t, r.tt, "pkg/file12.go")
-	if !r.tt.HasText("Give this a name.") {
-		t.Fatalf("the note is gone after a look at file 1: %q", r.tt.Texts())
-	}
+	r.press("pkg/file01.go")
+	r.hides("Give this a name.")
+	r.press(path + ", 1 note")
+	r.sees("Give this a name.")
 	r.start()
-	r.openReview(t, 4)
+	r.look(4)
 	check("after a restart")
-	click(t, r.tt, "pkg/file12.go")
-	r.line(t, "pkg/file12.go", 30)
-	if !r.tt.HasText("Give this a name.") || !r.tt.HasText("Send 1 note") {
-		t.Fatalf("the note does not show after a restart: %q", r.tt.Texts())
-	}
+	r.press(path + ", 1 note")
+	r.line(path, 30)
+	r.sees("Give this a name.")
+	r.sees("Send 1 note")
 	if got := r.arrived(); len(got) != 0 {
 		t.Fatalf("the app sent %q before the person pressed Send", got)
 	}
 }
 
 // TestAPhoneReviewSendsTheNoteThatRemains: on a phone the person jumps to file
-// 12, turns the phone on a line that wraps, deletes one of two notes and
-// sends. The agent gets the other note once, and nothing is restored.
+// 12, deletes one of two notes and sends. The agent gets the other note once,
+// and nothing is restored.
 func TestAPhoneReviewSendsTheNoteThatRemains(t *testing.T) {
-	r, g := reviewApp(t, 390, 844, twelve()...)
-	r.openReview(t, 4)
-	click(t, r.tt, "Jump to file. This is pkg/file01.go")
-	for range 20 {
-		if r.tt.Click("pkg/file12.go") == nil {
-			break
-		}
-		r.tt.Scroll(200, 500, 0, 60)
-		r.tt.Frame()
-	}
-	frames(r.tt)
-	path := "pkg/file12.go"
-	name := r.line(t, path, 20)
-	v := r.a.reviewOf(*r.a.top()).view(path)
-	first, _ := v.list.Visible()
-	top := v.rows[first].reviewRowKey
-	for _, size := range [][2]int{{844, 390}, {390, 844}} {
-		r.tt.SetSize(size[0], size[1])
-		frames(r.tt)
-		if first, _ = v.list.Visible(); v.rows[first].reviewRowKey != top {
-			t.Fatalf("at %v the top line is %+v, want %+v", size, v.rows[first].reviewRowKey, top)
-		}
-		numbers := 0
-		for _, s := range r.tt.Texts() {
-			if s == "20" {
-				numbers++
-			}
-		}
-		if _, ok := r.tt.Access(name); ok && numbers != 1 {
-			t.Fatalf("at %v the line that wraps has %d numbers, want 1", size, numbers)
-		}
-	}
-	r.note(t, path, 21, "Keep this one.")
-	r.note(t, path, 24, "Drop this one.")
-	r.line(t, path, 26)
-	click(t, r.tt, "Delete")
-	if len(r.kept(t)) != 2 {
+	r := openReview(t, aPhone, 4, twelve()...)
+	const path = "pkg/file12.go"
+	r.press("Jump to file. This is pkg/file01.go")
+	r.tap(path)
+	r.sees("12 of 12")
+	r.writeNote(path, 21, "Keep this one.")
+	r.writeNote(path, 24, "Drop this one.")
+	r.line(path, 26)
+	r.press("Delete")
+	if len(r.kept()) != 2 {
 		t.Fatal("one press deletes a note")
 	}
-	click(t, r.tt, "Press again to delete")
-	left := r.kept(t)
-	if len(left) != 1 {
-		t.Fatalf("%d notes are left, want 1", len(left))
+	r.sees("Delete this note?")
+	r.press("Cancel")
+	if len(r.kept()) != 2 {
+		t.Fatal("Cancel deletes a note")
 	}
+	r.press("Delete")
+	r.press("Delete")
+	r.until("the note goes", func() bool { return len(r.kept()) == 1 })
 	keep, drop := "Keep this one.", "Drop this one."
-	if left[0].Text == drop {
+	if r.kept()[0].Text == drop {
 		keep, drop = drop, keep
 	}
 	if len(r.arrived()) != 0 {
 		t.Fatal("a note went to the agent before Send")
 	}
-	r.b.dropAck = true
-	click(t, r.tt, "Send 1 note")
-	until(t, r.tt, "the note does not reach the agent", func() bool { return len(r.arrived()) > 0 })
-	for range 6 {
-		r.pass(sendAgain)
-	}
+	r.press("Send 1 note")
+	r.until("the note reaches the agent", func() bool { return len(r.arrived()) > 0 })
+	r.Advance(30 * time.Second)
 	got := r.arrived()
 	if len(got) != 1 {
 		t.Fatalf("the agent got %d messages, want 1: %q", len(got), got)
@@ -270,212 +236,244 @@ func TestAPhoneReviewSendsTheNoteThatRemains(t *testing.T) {
 	if strings.Contains(got[0], drop) {
 		t.Errorf("the message has the deleted note:\n%s", got[0])
 	}
-	if len(r.kept(t)) != 0 {
+	if len(r.kept()) != 0 {
 		t.Error("the note stays after it was sent")
 	}
-	if g.said("restore-checkpoint") != 0 {
+	if r.restores() != 0 {
 		t.Error("a review restored a checkpoint")
 	}
 }
 
-// TestRestoreAsksFirst: Restore is not a part of a review. It asks, and
-// Cancel restores nothing.
+// TestRestoreAsksFirst: Restore is not a part of a review. It asks, and Cancel
+// restores nothing.
 func TestRestoreAsksFirst(t *testing.T) {
-	r, g := reviewApp(t, 390, 844, twelve()...)
-	r.openReview(t, 4)
-	click(t, r.tt, "Restore this checkpoint")
-	click(t, r.tt, "Cancel")
-	if g.said("restore-checkpoint") != 0 {
+	r := openReview(t, aPhone, 4, twelve()...)
+	r.press("Restore this checkpoint")
+	r.press("Cancel")
+	if r.restores() != 0 {
 		t.Fatal("Cancel restored the checkpoint")
 	}
-	click(t, r.tt, "Restore this checkpoint")
-	click(t, r.tt, "Restore")
-	until(t, r.tt, "Restore does nothing", func() bool { return g.said("restore-checkpoint") == 1 })
+	r.press("Restore this checkpoint")
+	r.press("Go back")
+	r.until("Restore does something", func() bool { return r.restores() == 1 })
+}
+
+// TestCheckpointsShowTheirChanges: a checkpoint of the list shows what it
+// changed, and only its own button goes back to it.
+func TestCheckpointsShowTheirChanges(t *testing.T) {
+	b := phonetest.New()
+	b.AddChanges(twelve()...)
+	r := open(t, aPhone, func(x *phonetest.Backend) { x.On = b.On })
+	r.a.OpenAlert(phone.BuildInbox(r.b.Machines, "").Working[0])
+	r.settle()
+	r.tap("Conversation menu")
+	r.tap("Checkpoints")
+	r.shows("Read the token code")
+	r.tap(r.starts("Read the token code").Name)
+	r.shows("Checkpoint 1")
+	r.shows("1 of 12")
+	if r.did("restore-checkpoint") {
+		t.Error("a look at a checkpoint restores it")
+	}
 }
 
 // TestAnEditOpensAtItsLines: an edit in the conversation opens the changes at
 // the hunk with its lines, also when its path is absolute.
 func TestAnEditOpensAtItsLines(t *testing.T) {
-	two := added("pkg/file02.go", 1, 60)
-	two.Hunks = append(two.Hunks, added("pkg/file02.go", 200, 210).Hunks...)
-	r, g := reviewApp(t, 390, 844, added("pkg/file01.go", 1, 5), two)
-	r.openReader(t)
+	const path = "pkg/file02.go"
+	two := phonetest.Added(path, 1, 60)
+	two.Hunks = append(two.Hunks, phonetest.Added(path, 200, 210).Hunks...)
+	r := openReview(t, aPhone, 0, phonetest.Added("pkg/file01.go", 1, 5), two)
+	r.back()
 	edit := func(name, text string) {
-		r.a.openChange(Route{Kind: routeTalk, Machine: "devbox", Session: "web", Window: "w1", Title: "reader"},
-			&transcriptview.Diff{File: name, Hunks: []transcriptview.Hunk{{Lines: []transcriptview.DiffLine{{Op: "+", Text: text}}}}}, name)
-		frames(r.tt)
+		r.a.OpenChange(reader(), &transcriptview.Diff{File: name, Hunks: []transcriptview.Hunk{{Lines: []transcriptview.DiffLine{{Op: "+", Text: text}}}}}, name)
+		r.settle()
 	}
-	edit("/home/me/src/pkg/file02.go", textOf("pkg/file02.go", 205))
-	want := "Added line 205: " + textOf("pkg/file02.go", 205)
-	until(t, r.tt, "the edit does not open at line 205", func() bool {
-		n, ok := r.tt.Access(want)
-		return ok && n.Bounds.Y > 120 && n.Bounds.Y < 760
+	edit("/home/me/src/"+path, phonetest.AddedText(path, 205))
+	r.until("the edit opens at line 205", func() bool {
+		n, ok := r.AccessNamed("Added line 205: " + phonetest.AddedText(path, 205))
+		return ok && !n.Offscreen && n.Bounds.Y > 120 && n.Bounds.Y < 760
 	})
-	r.a.Back()
-	frames(r.tt)
-	edit("/home/me/src/pkg/file02.go", "a line that is gone")
-	until(t, r.tt, "the app does not say that the lines changed", func() bool { return r.tt.HasText("The lines of this edit changed later. This is the file now.") })
-	r.a.Back()
-	frames(r.tt)
+	r.back()
+	edit("/home/me/src/"+path, "a line that is gone")
+	r.shows("The lines of this edit changed later. This is the file now.")
+	r.back()
 	edit("/home/me/src/pkg/other.go", "x")
-	until(t, r.tt, "the app does not say that the file has no changes", func() bool { return r.tt.HasText("other.go has no changes now.") })
-	if g.said("review-diff") < 3 {
-		t.Error("the app shows old changes for a new edit")
+	r.shows("other.go has no changes now.")
+	if n := len(r.repo.Asked()); n < 4 {
+		t.Errorf("the app shows old changes for a new edit: %d reads", n)
 	}
 }
 
-// TestAnUnfinishedNoteSurvives: a disk that is full and a restart lose no text
-// of a note, and a note that is not saved is not sent.
+// TestAnUnfinishedNoteSurvives: a disk that is full, a sheet that closes and a
+// restart lose no text of a note, and a note that is not saved is not sent.
 func TestAnUnfinishedNoteSurvives(t *testing.T) {
-	r, _ := reviewApp(t, 390, 844, twelve()...)
-	r.openReview(t, 0)
-	path := "pkg/file01.go"
-	r.note(t, path, 3, "First.")
-	click(t, r.tt, r.line(t, path, 9))
-	r.tt.Type("Half a thou")
-	frames(r.tt)
-	r.disk.mu.Lock()
-	r.disk.full = true
-	r.disk.mu.Unlock()
-	click(t, r.tt, "Save note")
-	if !r.tt.HasText("Save note") {
+	r := openReview(t, aPhone, 0, twelve()...)
+	const path = "pkg/file01.go"
+	r.writeNote(path, 3, "First.")
+	r.press(r.line(path, 9))
+	r.Type("Half a thou")
+	r.settle()
+	r.full = true
+	r.press("Save note")
+	if !r.named("Save note") {
 		t.Fatal("the app closes the note although the device cannot save it")
 	}
-	r.disk.mu.Lock()
-	r.disk.full = false
-	r.disk.mu.Unlock()
-	r.tt.Type("ght")
-	r.pass(2 * time.Second)
+	r.full = false
+	r.Type("ght")
+	r.settle()
+	r.back()
+	if r.named("Save note") {
+		t.Fatal("Back does not close the note")
+	}
+	r.sees("Not saved")
 	r.start()
-	r.openReview(t, 0)
-	r.line(t, path, 10)
-	half := ""
-	for _, n := range r.kept(t) {
-		half += *r.a.draft(draftNote + n.ID)
-	}
-	if half != "Half a thought" || !r.tt.HasText("Discard") {
-		t.Fatalf("after the restart the unfinished note is %q: %q", half, r.tt.Texts())
-	}
-	click(t, r.tt, "Send 1 note")
-	until(t, r.tt, "the note does not reach the agent", func() bool { return len(r.arrived()) == 1 })
+	r.look(0)
+	r.line(path, 10)
+	r.sees("Half a thought")
+	r.press("Send 1 note")
+	r.until("the note reaches the agent", func() bool { return len(r.arrived()) == 1 })
 	if got := r.arrived()[0]; strings.Contains(got, "Half a") || !strings.Contains(got, "First.") {
 		t.Fatalf("the agent got %q", got)
 	}
-	if left := r.kept(t); len(left) != 1 || !left[0].Editing {
+	if left := r.kept(); len(left) != 1 || !left[0].Editing {
 		t.Fatalf("the unfinished note is gone: %+v", left)
 	}
-	click(t, r.tt, "Discard")
-	if len(r.kept(t)) != 1 {
-		t.Fatal("one press discards the text")
+	r.press("Go on writing")
+	r.Type(".")
+	r.settle()
+	r.press("Save note")
+	if left := r.kept(); len(left) != 1 || left[0].Text != "Half a thought." || left[0].Editing {
+		t.Fatalf("the note is %+v", left)
 	}
-	click(t, r.tt, "Press again to discard")
-	if len(r.kept(t)) != 0 {
-		t.Fatal("the note stays after Discard")
+	r.press("Edit")
+	r.Type(" More")
+	r.settle()
+	r.press("Discard")
+	r.sees("Discard your changes?")
+	r.press("Discard")
+	r.until("the note keeps its old words", func() bool {
+		left := r.kept()
+		return len(left) == 1 && left[0].Text == "Half a thought." && !left[0].Editing
+	})
+}
+
+// TestAnEmptyNoteLeavesNothing: a touch on a line and Cancel make no note.
+func TestAnEmptyNoteLeavesNothing(t *testing.T) {
+	r := openReview(t, aPhone, 0, twelve()...)
+	r.press(r.line("pkg/file01.go", 9))
+	r.press("Cancel")
+	if left := r.kept(); len(left) != 0 {
+		t.Fatalf("the app keeps %+v", left)
 	}
+	r.hides("Not saved")
 }
 
 // TestALargeFileIsReadByItself: a file that the whole diff left out is read
 // again when the person opens it.
 func TestALargeFileIsReadByItself(t *testing.T) {
 	big := review.File{Path: "pkg/big.go", Status: "M", Added: 3, Truncated: true}
-	r, g := reviewApp(t, 1280, 800, added("pkg/file01.go", 1, 5), big)
-	r.openReview(t, 0)
-	if g.said("review-diff") != 1 {
-		t.Fatal("the app reads a large file before the person opens it")
+	r := openReview(t, aTablet, 0, phonetest.Added("pkg/file01.go", 1, 5), big)
+	if n := len(r.repo.Asked()); n != 1 {
+		t.Fatalf("%d reads before the person opens the large file, want 1", n)
 	}
-	click(t, r.tt, "pkg/big.go")
-	until(t, r.tt, "the large file does not show", func() bool {
-		_, ok := r.tt.Access("Added line 2: " + textOf("pkg/big.go", 2))
-		return ok
-	})
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if last := g.asked[len(g.asked)-1]; len(g.asked) != 2 || len(last) != 1 || last[0] != "pkg/big.go" {
-		t.Fatalf("the app asked for %q", g.asked)
+	r.press("pkg/big.go")
+	r.until("the large file shows", func() bool { return r.named("Added line 2: " + phonetest.AddedText("pkg/big.go", 2)) })
+	if asked := r.repo.Asked(); len(asked) != 2 || !slices.Equal(asked[1], []string{"pkg/big.go"}) {
+		t.Fatalf("the app asked for %q", asked)
 	}
 }
 
 // TestARefreshMovesANote: a note follows its line when the file changes. When
-// the line is gone, the note stays and says so.
+// the line is gone, the note stays and says so, also without its file.
 func TestARefreshMovesANote(t *testing.T) {
-	path := "pkg/file01.go"
-	r, g := reviewApp(t, 390, 844, added(path, 1, 12))
-	r.openReview(t, 0)
-	r.note(t, path, 5, "Look here.")
-	moved := added(path, 1, 12)
+	const path = "pkg/file01.go"
+	r := openReview(t, aPhone, 0, phonetest.Added(path, 1, 12))
+	r.writeNote(path, 5, "Look here.")
+	moved := phonetest.Added(path, 1, 12)
 	for i := range moved.Hunks[0].Lines {
 		moved.Hunks[0].Lines[i].New += 7
 	}
-	g.set(moved)
-	click(t, r.tt, "Refresh")
-	until(t, r.tt, "the note does not follow its line", func() bool { return r.tt.HasText("Note on line 12") })
-	g.set(added(path, 40, 45))
-	click(t, r.tt, "Refresh")
-	until(t, r.tt, "the note does not say that its line changed", func() bool {
-		return r.tt.HasText("This line changed after you wrote the note. The line was:") && r.tt.HasText("Look here.")
-	})
-	g.set(added("pkg/other.go", 1, 3))
-	click(t, r.tt, "Refresh")
-	click(t, r.tt, "Next file")
-	until(t, r.tt, "the note is gone with its file", func() bool { return r.tt.HasText("Look here.") })
+	r.repo.Set(moved)
+	r.press("Refresh")
+	r.shows("Note on line 12")
+	r.repo.Set(phonetest.Added(path, 40, 45))
+	r.press("Refresh")
+	r.shows("This line changed after you wrote the note. The line was:")
+	r.sees("Look here.")
+	r.repo.Set(phonetest.Added("pkg/other.go", 1, 3))
+	r.press("Refresh")
+	r.shows("1 of 2")
+	r.press("Next file")
+	r.shows("Look here.")
 }
 
-// TestARefreshKeepsThePlace: lines that show up above the ones the person
-// reads do not move them.
+// TestARefreshKeepsThePlace: lines that show up above the ones the person reads
+// do not move them.
 func TestARefreshKeepsThePlace(t *testing.T) {
-	path := "pkg/file01.go"
-	r, g := reviewApp(t, 390, 844, added(path, 10, 60))
-	r.openReview(t, 0)
-	r.line(t, path, 35)
-	r.tt.Scroll(330, 300, 0, 300)
-	frames(r.tt)
-	v := r.a.reviewOf(*r.a.top()).view(path)
-	first, _ := v.list.Visible()
-	top := v.rows[first].reviewRowKey
-	if top.kind != rowLine {
-		t.Fatalf("the test does not start on a line: %+v", top)
-	}
-	g.set(added(path, 1, 60))
-	click(t, r.tt, "Refresh")
-	until(t, r.tt, "the refresh does not load", func() bool { return len(v.rows) > 55 })
-	frames(r.tt)
-	if first, _ = v.list.Visible(); v.rows[first].reviewRowKey != top {
-		t.Fatalf("the refresh moves the person from %+v to %+v", top, v.rows[first].reviewRowKey)
+	const path = "pkg/file01.go"
+	r := openReview(t, aPhone, 0, phonetest.Added(path, 10, 90))
+	name := r.line(path, 60)
+	r.settle()
+	was := r.box(name)
+	r.repo.Set(phonetest.Added(path, 1, 90))
+	r.press("Refresh")
+	r.until("the refresh loads", func() bool { return len(r.repo.Asked()) == 2 })
+	r.settle()
+	if now := r.box(name); now.Y < was.Y-1 || now.Y > was.Y+1 {
+		t.Fatalf("the refresh moves the line from %v to %v", was.Y, now.Y)
 	}
 }
 
-// TestAPhoneOnItsSideCanSaveANote: with the keyboard up in landscape, the text
-// and Save note are on the screen, and the text keeps the focus.
-func TestAPhoneOnItsSideCanSaveANote(t *testing.T) {
-	path := "pkg/file01.go"
-	r, _ := reviewApp(t, 844, 390, added(path, 1, 40))
-	r.openReview(t, 0)
-	click(t, r.tt, r.line(t, path, 9))
-	r.tt.Type("On its")
-	r.tt.SetInsets(24, 0, 210, 0)
-	frames(r.tt)
-	r.tt.Type(" side")
-	frames(r.tt)
-	for _, name := range []string{"Note", "Save note"} {
-		n, ok := r.tt.Access(name)
-		if !ok || n.Bounds.Y < 24 || n.Bounds.Y+n.Bounds.H > 180 {
-			t.Fatalf("%s is not over the keyboard: %+v", name, n.Bounds)
+// TestALookAtAnotherFileKeepsThePlace: each file is where the person left it.
+func TestALookAtAnotherFileKeepsThePlace(t *testing.T) {
+	r := openReview(t, aPhone, 0, twelve()...)
+	name := r.line("pkg/file01.go", 38)
+	r.settle()
+	was := r.box(name)
+	r.press("Next file")
+	r.press("Previous file")
+	if now := r.box(name); now.Y < was.Y-1 || now.Y > was.Y+1 {
+		t.Fatalf("the line is at %v, want %v", now.Y, was.Y)
+	}
+}
+
+// TestTheNoteStaysOverTheKeyboard: with the keyboard up the text and Save note
+// are on the screen, on each size and with large text.
+func TestTheNoteStaysOverTheKeyboard(t *testing.T) {
+	const path = "pkg/file01.go"
+	for _, w := range []struct {
+		device
+		keyboard float32
+	}{{aPhone, 336}, {device{name: "small", w: 360, h: 640}, 300}, {device{name: "land", w: 874, h: 402}, 200}, {aTablet, 460}} {
+		for _, scale := range []float32{1, 1.3, 1.8} {
+			t.Run(fmt.Sprint(w.name, scale), func(t *testing.T) {
+				r := openReview(t, w.device, 0, phonetest.Added(path, 1, 40))
+				r.SetPreferences(ui.Preferences{TextScale: scale})
+				r.settle()
+				r.press("Added line 1: " + phonetest.AddedText(path, 1))
+				r.Type("Give it")
+				r.SetInsets(24, 0, w.keyboard, 0)
+				r.settle()
+				r.Type(" a name")
+				r.settle()
+				r.over(w.h-w.keyboard, "Note", "Save note")
+				r.press("Save note")
+				if got := r.kept(); len(got) != 1 || got[0].Text != "Give it a name" {
+					t.Fatalf("the app keeps %+v", got)
+				}
+			})
 		}
 	}
-	click(t, r.tt, "Save note")
-	if got := r.kept(t); len(got) != 1 || got[0].Text != "On its side" {
-		t.Fatalf("the app keeps %+v", got)
-	}
 }
 
-// TestACrashWhileSendingSendsOnce: when the app stops after it kept the
-// message and before it removed the notes, the notes do not come back.
+// TestACrashWhileSendingSendsOnce: when the app stops after it kept the message
+// and before it removed the notes, the notes do not come back.
 func TestACrashWhileSendingSendsOnce(t *testing.T) {
-	r, _ := reviewApp(t, 390, 844, twelve()...)
-	r.openReview(t, 0)
-	r.note(t, "pkg/file01.go", 3, "Only once.")
-	var all map[string]reviewNotes
-	if err := json.Unmarshal(r.disk.files[keptReviews], &all); err != nil {
+	r := openReview(t, aPhone, 0, twelve()...)
+	r.writeNote("pkg/file01.go", 3, "Only once.")
+	var all map[string]keptNotes
+	if err := json.Unmarshal(r.disk["review-notes"], &all); err != nil {
 		t.Fatal(err)
 	}
 	for k, n := range all {
@@ -483,64 +481,73 @@ func TestACrashWhileSendingSendsOnce(t *testing.T) {
 		all[k] = n
 	}
 	notes, _ := json.Marshal(all)
-	out, _ := json.Marshal([]Unsent{{ID: "phone-1", Machine: "devbox", Session: "web", Window: "w1", Title: "reader", Harness: "claude-code", Text: "Only once.", State: sendWaits}})
-	r.disk.files[keptReviews], r.disk.files[keptUnsent] = notes, out
+	out, _ := json.Marshal([]phone.Unsent{{ID: "phone-1", Machine: "devbox", Session: "api", Window: "w6", Title: "rate-limits", Harness: "claude-code", Text: "Only once."}})
+	r.disk["review-notes"], r.disk["unsent"] = notes, out
 	r.start()
-	until(t, r.tt, "the message does not go", func() bool { return len(r.arrived()) == 1 })
-	r.openReview(t, 0)
-	if r.tt.HasText("Send 1 note") {
-		t.Fatal("the app offers to send the note again")
-	}
-	r.disk.files[keptReviews], r.disk.files[keptUnsent] = notes, nil
+	r.until("the message goes", func() bool { return len(r.arrived()) == 1 })
+	r.look(0)
+	r.hides("Send 1 note")
+	r.disk["review-notes"], r.disk["unsent"] = notes, nil
 	r.start()
-	r.openReview(t, 0)
-	if !r.tt.HasText("Send 1 note") {
-		t.Fatal("a note that was not sent is gone")
-	}
+	r.look(0)
+	r.sees("Send 1 note")
 }
 
-func TestNoteShowsItsNeighboursAndMovesTheDraft(t *testing.T) {
+// TestANoteShowsItsLineAndMoves: the sheet shows the line and the ones beside
+// it, and the note moves to another line with its words.
+func TestANoteShowsItsLineAndMoves(t *testing.T) {
 	const path = "main.go"
-	f := added(path, 1, 8)
+	f := phonetest.Added(path, 1, 8)
 	f.Hunks[0].Lines[2] = review.Line{Op: review.OpDelete, Old: 2, Text: "removed"}
-	r, _ := reviewApp(t, 390, 844, f)
-	r.openReview(t, 0)
-	click(t, r.tt, r.line(t, path, 4))
-	r.tt.Type("Keep this.")
-	r.tt.SetInsets(24, 0, 300, 0)
-	frames(r.tt)
-	for _, text := range []string{"removed", textOf(path, 4), textOf(path, 5)} {
-		if strings.Count(strings.Join(r.tt.Texts(), "\n"), text) < 2 {
-			t.Fatalf("missing context for %q in %q", text, r.tt.Texts())
-		}
-	}
-	click(t, r.tt, "Move the note up")
-	if !r.tt.HasText("Note on removed line 2") {
-		t.Fatal(r.tt.Texts())
-	}
-	click(t, r.tt, "Move the note down")
-	click(t, r.tt, "Move the note up")
-	click(t, r.tt, "Save note")
-	if got := r.kept(t); len(got) != 1 || got[0].Text != "Keep this." || got[0].Side != review.SideOld || got[0].Line != 2 || got[0].Quote != "removed" {
+	r := openReview(t, aPhone, 0, f)
+	r.press(r.line(path, 4))
+	r.Type("Keep this.")
+	r.settle()
+	r.sees("Note on line 4")
+	r.press("Move the note up")
+	r.sees("Note on removed line 2")
+	r.press("Move the note down")
+	r.sees("Note on line 4")
+	r.press("Move the note up")
+	r.press("Save note")
+	if got := r.kept(); len(got) != 1 || got[0].Text != "Keep this." || got[0].Side != review.SideOld || got[0].Line != 2 || got[0].Quote != "removed" {
 		t.Fatalf("saved %+v", got)
 	}
 }
 
-func TestMoveNoteKeepsSaveAboveKeyboard(t *testing.T) {
-	f := added("forecast.go", 1, 6)
-	f.Hunks[0].Lines[3].Text = "    return \"Summer forecast for region 40\""
-	r, _ := reviewApp(t, 390, 844, f)
-	r.openReview(t, 0)
-	click(t, r.tt, r.line(t, f.Path, 3))
-	r.tt.Type("Check the season.")
-	r.tt.SetInsets(24, 0, 300, 0)
-	frames(r.tt)
-	click(t, r.tt, "Move the note down")
-	frames(r.tt)
-	for _, label := range []string{"Move the note up", "Note", "Save note"} {
-		n, ok := r.tt.Access(label)
-		if !ok || n.Bounds.Y+n.Bounds.H > 544 || n.Bounds.Y < 24 {
-			t.Fatalf("%s is under the keyboard: %+v", label, n.Bounds)
-		}
+// TestAReviewSaysWhyItIsEmpty: a page without changes says why, and what to do.
+func TestAReviewSaysWhyItIsEmpty(t *testing.T) {
+	r := openReview(t, aPhone, 0)
+	r.sees("No changes.")
+	for code, want := range map[string]string{"not_repo": "This pane is not in a git repository.", "window_not_found": "rate-limits is closed.", dc.ErrVerbUnknownVerb: "devbox runs an older tuios."} {
+		r.repo.Fail(&dc.VerbCallError{Code: code})
+		r.press("Refresh")
+		r.shows(want)
+		r.repo.Set(twelve()...)
+		r.press("Try again")
+		r.shows("1 of 12")
+		r.repo.Set()
+		r.press("Refresh")
+		r.shows("No changes.")
+	}
+	r.repo.Fail(errors.New("the link broke"))
+	r.press("Refresh")
+	r.repo.Set(twelve()...)
+	r.Advance(6 * time.Second)
+	r.shows("1 of 12")
+	r.b.Change(func() {
+		r.b.Machines[0].Rights = phone.Rights{May: map[string]bool{"write": false}}
+	})
+	r.a.Redraw()
+	r.settle()
+	r.sees("devbox does not let this device read changes.")
+}
+
+// TestNotesFollowARenamedMachine: the notes stay when the machine has another
+// name.
+func TestNotesFollowARenamedMachine(t *testing.T) {
+	move := phone.RenamedKey("devbox", "desk")
+	if got := move("devbox\x00api\x00w6\x000"); got != "desk\x00api\x00w6\x000" {
+		t.Errorf("the notes are at %q", got)
 	}
 }

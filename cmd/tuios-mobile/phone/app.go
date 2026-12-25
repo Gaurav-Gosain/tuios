@@ -182,8 +182,12 @@ type App struct {
 	markdown   *markdown.Options
 	// drafts are the texts in the message boxes, and flying the messages that
 	// left a queue and that no machine confirmed yet.
-	drafts    map[string]*ui.Signal[string]
-	flying    map[string]string
+	drafts map[string]*ui.Signal[string]
+	flying map[string]string
+	// notes are the notes on the lines of changes by reviewKey, also those on
+	// the device, and reviews the pages of changes that are open.
+	notes     map[string]reviewNotes
+	reviews   map[string]*reviewState
 	draftsOff func()
 	form      *newForm
 	known     stages
@@ -211,6 +215,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a.talks, a.attach = map[string]*talk{}, map[string]*attached{}
 	a.loadTalks()
 	a.loadDrafts()
+	a.loadNotes()
 	a.form = newFormOf(h)
 	a.tasks, a.teamsOpen = newTasks(), map[string]bool{}
 	a.seenAt = loadSeen(h)

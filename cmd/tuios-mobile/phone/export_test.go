@@ -1,6 +1,9 @@
 package phone
 
-import "github.com/Gaurav-Gosain/tuios/internal/appui"
+import (
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
+)
 
 // What the tests outside the package reach.
 
@@ -26,8 +29,14 @@ func (a *App) OpenPair() { a.showPair() }
 func NextName(name string) string                    { return nextName(name) }
 func RenamedKey(was, now string) func(string) string { return renamedKey(was, now) }
 
-// RoutePane is the kind of the page of a pane.
-const RoutePane = routePane
+// RoutePane is the kind of the page of a pane, and the others of the changes.
+const (
+	RoutePane       = routePane
+	RouteReview     = routeReview
+	RouteCheckpoint = routeCheckpoint
+)
+
+func (a *App) OpenChange(r Route, d *transcriptview.Diff, name string) { a.openChange(r, d, name) }
 
 func (a *App) Set(fn func(*Settings)) { a.setSettings(fn) }
 

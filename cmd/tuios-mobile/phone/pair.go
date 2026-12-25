@@ -687,6 +687,7 @@ func (a *App) machineRenamed(was, now string) {
 	to := renamedKey(was, now)
 	a.drafts, a.flying = moved(a.drafts, to), moved(a.flying, to)
 	a.keepDrafts()
+	a.renameNotes(to)
 	for i := range a.savedTalks {
 		if a.savedTalks[i].Machine == was {
 			a.savedTalks[i].Machine = now

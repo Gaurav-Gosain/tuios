@@ -1,135 +1,134 @@
-//go:build mygo0
-
 package phone
 
 import (
 	"path"
+	"slices"
 	"strings"
-	"time"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
-	"github.com/Gaurav-Gosain/mygo/v2/ui/editor"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
 
 const (
+	// reviewWide is the room from which the list of the files is beside the
+	// file.
 	reviewWide      = 700
 	reviewFilesWide = 288
-	reviewSpinAfter = 24
+	noteWide        = 640
 )
 
-var (
-	fontCode   = appui.Font{Size: 13, Line: 20, Weight: 400}
-	fontGutter = appui.Font{Size: 11, Line: 20, Weight: 400}
-	fontFile   = appui.Font{Size: 15, Line: 20, Weight: 500}
+var fontGutter = appui.Font{Size: 11, Line: fontCode.Line, Weight: 400}
+
+type reviewFace int
+
+const (
+	reviewReads reviewFace = iota
+	reviewWhy
+	reviewAway
+	reviewFailed
+	reviewEmpty
+	reviewShows
 )
 
-func (a *App) reviewRoom(c *ui.Context) float32 {
-	w, _ := c.Size()
-	_, right, _, left := c.SafeArea()
-	w -= left + right
-	if a.lay.Nav == appui.NavTabs {
-		return w
+func (a *App) reviewFaceOf(st *reviewState) reviewFace {
+	switch {
+	case a.reviewGate(st.r) != nil || st.why != nil:
+		return reviewWhy
+	case len(st.shown) > 0:
+		return reviewShows
+	case st.loaded:
+		return reviewEmpty
+	case !a.isUp(st.r.Machine):
+		return reviewAway
+	case st.failed != "":
+		return reviewFailed
 	}
-	if a.lay.Regions > 1 && !a.lay.Second.Empty() {
-		return a.lay.Second.W
-	}
-	w -= appui.RailWidth
-	if beside := w - a.lay.List - 1; a.lay.Regions > 1 && beside >= reviewWide {
-		return beside
-	}
-	return w
+	return reviewReads
 }
 
-func (a *App) reviewFills(c *ui.Context) bool {
-	r := a.top()
-	if r == nil || !reviewKind(r.Kind) || !a.lay.Second.Empty() {
-		return false
-	}
-	w, _ := c.Size()
-	_, right, _, left := c.SafeArea()
-	return w-left-right-appui.RailWidth-a.lay.List-1 < reviewWide
-}
-
-func (a *App) reviewScreen(c *ui.Context, s *Style, r Route, alone bool) {
+// changesPage is what an agent changed, file by file, with the notes of the
+// person on the lines. With r.N it is what changed since a checkpoint.
+func (a *App) changesPage(r Route) {
 	st := a.reviewOf(r)
-	st.r = r
-	ag, _ := a.agentOf(r.Machine, r.Session, r.Window)
-	a.loadReview(c, st)
-	a.settleReview(st)
-	title, sub := "Changes", r.Title+" · "+meta(r.Session, r.Machine)
-	if r.N > 0 {
-		title, sub = "Checkpoint "+itoa(r.N), r.Label
-	}
-	room := a.reviewRoom(c)
-	wide := room >= reviewWide && !a.lay.Short
-	if !a.tightTyping() {
-		a.header(c, s, title, sub, alone, func() { a.reviewTools(c, s, st, room) })
-		s.Hairline(c, 0)
-	}
-	ui.Column(c.Key("review-" + reviewKey(r))).Grow(1).Basis(0).Children(func() {
-		switch {
-		case st.why != nil:
-			a.reviewSays(c, s, *st.why, func() { st.loaded, st.retryAt = false, time.Time{} })
-			return
-		case len(st.shown) == 0 && !st.loaded:
-			a.reviewWaits(c, s, st)
-			return
-		case len(st.shown) == 0:
-			w := whyNot{title: "No changes.", body: "The files are the same as in " + st.base + "."}
-			if st.base == "" {
-				w.body = "The agent did not change a file here."
-			}
-			a.reviewSays(c, s, w, nil)
-			return
+	a.followReview(st)
+	a.changesHead(st)
+	body := column(s.Grow(1), s.Basis(0), s.MinHeight(0))
+	size := body.Size()
+	wide := func() bool {
+		if w := size.Get().Width; w > 0 {
+			return w >= reviewWide
 		}
-		a.reviewBanner(c, s, st)
-		if wide {
-			ui.Row(c.Key("both")).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
-				ui.Column(c.Key("files")).Width(reviewFilesWide).Shrink(0).Children(func() {
-					s.Txt(c, st.total(), s.Type.Meta, s.Text2).FontFeatures("tnum").Wrap().Padding(12, 16, 8, 20)
-					a.reviewFiles(c, s, st, &st.list, nil)
+		return a.wide()
+	}
+	body.Children(func() {
+		ui.DynamicOn(func() reviewFace { a.on(); return a.reviewFaceOf(st) }, func(f reviewFace) {
+			switch f {
+			case reviewReads:
+				column(s.PaddingX(margin)).Children(a.loadingLine)
+			case reviewWhy:
+				w := a.reviewGate(st.r)
+				if w == nil {
+					w = st.why
+				}
+				a.reviewSays(st, *w, true)
+			case reviewAway:
+				a.reviewSays(st, whyNot{title: st.r.Machine + " is not connected.", body: "The changes show here when it connects again."}, false)
+			case reviewFailed:
+				a.reviewSays(st, whyNot{title: "The changes did not load.", body: st.failed}, true)
+			case reviewEmpty:
+				w := whyNot{title: "No changes.", body: "The files are the same as in " + st.base + "."}
+				if st.base == "" {
+					w.body = "The agent did not change a file here."
+				}
+				a.reviewSays(st, w, false)
+			case reviewShows:
+				a.reviewNotice(st)
+				ui.DynamicOn(wide, func(wide bool) {
+					if !wide {
+						a.changedFile(st, false)
+						return
+					}
+					ui.Row().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
+						column(s.Width(reviewFilesWide), s.NoShrink(true)).Children(func() {
+							txt(func() string { a.on(); return st.total() }, font.Small, tone.Text2).Style(tabular, s.Padding(4, 16, 8, 24))
+							a.changedFiles(st, nil).Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.PaddingBottom(16))
+						})
+						column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { a.changedFile(st, true) })
+					})
 				})
-				ui.Box(c).Width(1).Background(s.Line).Shrink(0)
-				ui.Column(c.Key("file")).Grow(1).Basis(0).MinWidth(0).Children(func() { a.reviewFile(c, s, st, room-reviewFilesWide-1, true) })
-			})
-		} else {
-			ui.Column(c.Key("file")).Grow(1).Basis(0).Children(func() { a.reviewFile(c, s, st, room, false) })
-		}
-		if !a.kbShown {
-			a.reviewFoot(c, s, st, func() { a.sendNotes(st, ag) }, room, wide)
-		}
+				a.reviewFoot(st, wide)
+			}
+		})
 	})
+	a.jumpSheet(st)
+	a.noteSheet(st)
 }
 
-func (a *App) tightTyping() bool { return a.kbShown && a.lay.Short }
-
-func (a *App) reviewTools(c *ui.Context, s *Style, st *reviewState, room float32) {
-	if st.r.N == 0 {
-		if m := a.machineOf(st.r.Machine); m == nil || !m.Up() {
+func (a *App) changesHead(st *reviewState) {
+	r := st.r
+	title, sub := "Changes", func() string { a.on(); return a.nameAt(r) + ", " + meta(r.Session, r.Machine) }
+	if r.N > 0 {
+		title, sub = "Checkpoint "+itoa(r.N), fixed(r.Label)
+	}
+	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(4, 12, 4, 8)).Children(func() {
+		iconButton("chevron-left", "Back", func() { a.back() })
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+			txt(title, font.Header, tone.Text).Role(ui.RoleHeading)
+			ui.Show(func() bool { return sub() != "" }, func() { line(sub, font.Line, tone.Text2) })
+		})
+		if r.N == 0 {
+			ui.Show(func() bool { a.on(); return a.isUp(r.Machine) && a.reviewGate(r) == nil }, func() {
+				iconButton("refresh-cw", "Refresh", func() { a.reloadReview(st) }).Disabled(func() bool { a.on(); return st.busy })
+			})
 			return
 		}
-		if s.IconButton(c.Key("again"), "refresh-cw", "Refresh", 48, true).Clicked() && !st.busy {
-			st.loaded, st.retryAt = false, time.Time{}
-			c.Invalidate()
-		}
-		return
-	}
-	var b ui.Element
-	if room >= 560 {
-		b = ui.ButtonBase(c.Key("restore")).Row().Height(48).Radius(24).PaddingX(16).Gap(8).AlignItems(ui.Center).Shrink(0).Background(s.Fill).Label("Restore this checkpoint").Children(func() {
-			Icon(c, "rotate-ccw", 18, s.Text2)
-			s.Txt(c, "Restore this checkpoint", fontNav, s.Text).SingleLine()
+		iconButton("rotate-ccw", "Restore this checkpoint", func() {
+			a.askRestore(r, checkpoint{N: r.N, Label: r.Label}, func() { a.change(func() { st.loaded = false }) })
 		})
-		s.press(b)
-	} else {
-		b = s.IconButton(c.Key("restore"), "rotate-ccw", "Restore this checkpoint", 48, true)
-	}
-	if b.Clicked() {
-		a.restore = &restoreAsk{r: st.r}
-	}
+	})
 }
 
 func (st *reviewState) total() string {
@@ -149,59 +148,49 @@ func (st *reviewState) total() string {
 	return words
 }
 
-func (a *App) reviewWaits(c *ui.Context, s *Style, st *reviewState) {
-	m := a.machineOf(st.r.Machine)
-	switch {
-	case m == nil || !m.Up():
-		a.reviewSays(c, s, whyNot{title: st.r.Machine + " is not connected.", body: "The changes show here when it connects again."}, nil)
-	case st.failed != "" && !st.busy:
-		a.reviewSays(c, s, whyNot{title: "The changes did not load.", body: st.failed}, func() { st.retryAt = time.Time{} })
-	default:
-		ui.Row(c).Fill().Center().Gap(10).Children(func() {
-			ui.Spinner(c).Size(16, 16)
-			s.Txt(c, "Loading the changes", s.Type.RowLine, s.Text2)
-		})
-	}
-}
-
-func (a *App) reviewSays(c *ui.Context, s *Style, w whyNot, again func()) {
-	ui.Scroll(c.Key("why")).Grow(1).Basis(0).Children(func() {
-		ui.Row(c).Justify(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Basis(0).MaxWidth(520).Padding(40, appui.PhoneMargin, 32, appui.PhoneMargin).Gap(12).Children(func() {
-				s.Txt(c, w.title, fontCardT, s.Text).LetterSpacing(-0.3).Wrap()
-				if w.body != "" {
-					s.Txt(c, w.body, s.Type.RowLine, s.Text2).Wrap()
+func (a *App) reviewSays(st *reviewState, w whyNot, again bool) {
+	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
+		column(s.MaxWidth(talkWidth), s.Padding(32, margin), s.Gap(12)).Children(func() {
+			txt(w.title, font.Card, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.3))
+			if w.body != "" {
+				txt(w.body, font.Body, tone.Text2)
+			}
+			if len(w.setting) > 0 {
+				a.settingBox(w)
+			}
+			if w.after != "" {
+				txt(w.after, font.Body, tone.Text2)
+			}
+			row(s.Gap(12), s.Wrap(true), s.PaddingTop(12)).Children(func() {
+				if w.grant && len(w.missing) > 0 && a.Hooks.AskAccess != nil {
+					button("Ask "+st.r.Machine, lookMain, func() { go a.requestAccess(st.r.Machine, w.missing) })
 				}
-				if len(w.setting) > 0 {
-					a.settingBox(c, s, w)
+				if again && !w.grant {
+					button("Try again", lookMain, func() {
+						a.change(func() { st.why, st.failed, st.loaded, st.waits = nil, "", false, false })
+					})
 				}
-				if w.after != "" {
-					s.Txt(c, w.after, s.Type.RowLine, s.Text2).Wrap()
-				}
-				if again == nil {
-					return
-				}
-				ui.Row(c).Padding(12, 0, 0, 0).Children(func() {
-					if s.Pill(c.Key("again"), "Try again", btnSecondary, 48).Clicked() {
-						again()
-						c.Invalidate()
-					}
-				})
 			})
 		})
 	})
 }
 
-func (a *App) reviewBanner(c *ui.Context, s *Style, st *reviewState) {
-	m := a.machineOf(st.r.Machine)
-	switch {
-	case m == nil || !m.Up():
-		a.talkNote(c, s, st.r.Machine+" is not connected. You can read on and write notes.")
-	case st.failed != "" && !st.loaded:
-		a.talkNote(c, s, "The new changes did not load. The app tries again.")
-	case st.notice != "":
-		a.talkNote(c, s, st.notice)
+func (a *App) reviewNotice(st *reviewState) {
+	words := func() string {
+		a.on()
+		switch {
+		case !a.isUp(st.r.Machine):
+			return st.r.Machine + " is not connected. You can read on and write notes."
+		case st.failed != "" && !st.loaded:
+			return "The new changes did not load. The app tries again."
+		}
+		return st.notice
 	}
+	ui.Show(func() bool { return words() != "" }, func() {
+		column(s.NoShrink(true), s.Padding(0, margin, 8, margin)).Children(func() {
+			txt(words, font.Line, tone.Text2).Role(ui.RoleStatus).Style(s.Padding(10, 14), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well))
+		})
+	})
 }
 
 func fileState(f *review.File) string {
@@ -229,243 +218,249 @@ func fileLine(f *review.File) string {
 	return strings.Join(parts, " · ")
 }
 
-func (s *Style) counts(c *ui.Context, f *review.File) {
-	ui.Column(c).AlignItems(ui.End).Shrink(0).Children(func() {
+func changeCounts(f *review.File) {
+	column(s.Align(s.End), s.NoShrink(true)).Children(func() {
 		if f.Added > 0 {
-			s.Txt(c, "+"+itoa(f.Added), s.Type.Meta, s.Ok).FontFeatures("tnum").SingleLine()
+			txt("+"+itoa(f.Added), font.Small, tone.Ok).Style(tabular)
 		}
 		if f.Removed > 0 {
-			s.Txt(c, "-"+itoa(f.Removed), s.Type.Meta, s.Err).FontFeatures("tnum").SingleLine()
+			txt("-"+itoa(f.Removed), font.Small, tone.Err).Style(tabular)
 		}
 	})
 }
 
-func (a *App) noteCount(st *reviewState, name string) int {
-	n := 0
-	for _, x := range a.notes[reviewKey(st.r)].Notes {
-		if name == "" || x.Path == name {
-			n++
-		}
-	}
-	return n
+type fileFace struct {
+	path, line     string
+	added, removed int
+	notes          int
+	quiet          bool
 }
 
-func (a *App) reviewFiles(c *ui.Context, s *Style, st *reviewState, list *ui.ListState, picked func()) {
-	list.Key = func(i int) any { return st.shown[i].Path }
-	ui.List(c.Key("list"), list, len(st.shown), func(i int) {
+func (a *App) fileFaces(st *reviewState) []fileFace {
+	out := make([]fileFace, len(st.shown))
+	have := a.notes[reviewKey(st.r)].Notes
+	for i := range st.shown {
 		f := &st.shown[i]
-		row := ui.ButtonBase(c.Key("row")).Row().MinHeight(56).Margin(0, 8).Padding(8, 12).Gap(10).Radius(12).AlignItems(ui.Center).Label(f.Path)
-		if f.Path == st.cur {
-			row.Background(s.Fill2)
+		out[i] = fileFace{path: f.Path, line: fileLine(f), added: f.Added, removed: f.Removed, quiet: f.Status == review.StatusDeleted || f.Status == statusGone}
+		for _, n := range have {
+			if n.Path == f.Path {
+				out[i].notes++
+			}
 		}
-		row.Children(func() {
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-				clr := s.Text
-				if f.Status == review.StatusDeleted || f.Status == statusGone {
-					clr = s.Text2
+	}
+	return out
+}
+
+func (a *App) changedFiles(st *reviewState, picked func()) *ui.ListElement[fileFace, string] {
+	rows := ui.NewMemoFunc(func() []fileFace { a.on(); return a.fileFaces(st) }, slices.Equal)
+	return ui.List(rows, func(f fileFace) string { return f.path }, func(f fileFace, _ ui.ListRow) {
+		here := func() bool { a.on(); return st.cur == f.path }
+		face := func() {
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				clr := tone.Text
+				if f.quiet {
+					clr = tone.Text2
 				}
-				s.Mono(c, path.Base(f.Path), appui.Font{Size: 14, Line: 20, Weight: 400}, clr).SingleLine().Ellipsis("...")
-				if line := fileLine(f); line != "" {
-					s.Txt(c, line, s.Type.Meta, s.Text3).SingleLine().Ellipsis("...")
+				mono(path.Base(f.path), font.Command, clr).Style(shortLine())
+				if f.line != "" {
+					line(f.line, font.Small, tone.Text2)
 				}
 			})
-			if n := a.noteCount(st, f.Path); n > 0 {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Label(count(n, "note")).Children(func() {
-					Icon(c, "message-square", 14, s.Accent)
-					s.Txt(c, itoa(n), s.Type.Meta, s.Accent).FontFeatures("tnum")
+			if f.notes > 0 {
+				row(s.Gap(4), s.NoShrink(true)).Children(func() {
+					Icon("message-square", 15, tone.Accent)
+					txt(itoa(f.notes), font.Small, tone.Accent).Style(tabular)
 				})
 			}
-			s.counts(c, f)
-		})
-		s.press(row)
-		if row.Clicked() {
-			st.show(f.Path)
+			changeCounts(&review.File{Added: f.added, Removed: f.removed})
+		}
+		label := f.path
+		if f.notes > 0 {
+			label += ", " + count(f.notes, "note")
+		}
+		el := tap(label, func() {
+			a.showFile(st, f.path)
 			if picked != nil {
 				picked()
 			}
-		}
-	}).FillHeight()
+		}).AccessSelected(here).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.MinHeight(56), s.Margin(0, 8), s.Padding(8, 14), s.Radius(appui.PhoneSelRadius), s.Background(func() s.Color {
+			if here() {
+				return tone.Sel
+			}
+			return s.Transparent
+		})).Children(face)
+		a.onHold(el, f.path, func() { row(s.Gap(10), s.MinHeight(56), s.Padding(8, 14)).Children(face) }, func() []act {
+			return []act{{icon: "copy", name: "Copy the path", run: func() { a.copy(f.path) }}}
+		})
+	}).EstimatedRowHeight(58)
 }
 
-func (a *App) jumpSheet(c *ui.Context, s *Style, st *reviewState) {
-	w, _ := c.Size()
-	tall := 112 + float32(len(st.shown))*56*a.zoomed(w) + 20
-	a.sheetFrame(c, s, sheetSpec{key: "jump", width: sheetWidth, height: tall, close: func() { a.jump = nil }}, func(float32) {
-		s.sheetTitle(c, "Jump to file", st.total(), func() { a.jump = nil })
-		ui.Column(c.Key("files")).Grow(1).Basis(0).Children(func() {
-			a.reviewFiles(c, s, st, &st.jump, func() { a.jump = nil })
-		})
+func (a *App) jumpSheet(st *reviewState) {
+	a.sheetAs(st.jump, "Jump to file", fixed("Jump to file"), 0.86, func() {
+		txt(func() string { a.on(); return st.total() }, font.Line, tone.Text2).Style(tabular, s.MarginTop(-12))
+		a.changedFiles(st, func() { st.jump.Set(false) }).MadeWhileShown(func(fileFace) bool { return true }).Style(s.MarginX(-14))
 	})
 }
 
-func (a *App) zoomed(w float32) float32 {
-	if w < largeTextWidth {
-		return 1.1
-	}
-	return 1
-}
-
-func (a *App) openJump(st *reviewState) {
-	a.jump = st
-	if i := st.index(); i > 0 {
-		st.jump.ScrollIntoView(i)
-	}
-}
-
-func (a *App) step(st *reviewState, by int) {
-	if i := st.index() + by; i >= 0 && i < len(st.shown) {
-		st.show(st.shown[i].Path)
-	}
-}
-
-func (a *App) stepButton(c *ui.Context, s *Style, st *reviewState, by int) {
+func (a *App) fileStep(st *reviewState, by int) {
 	icon, label := "chevron-left", "Previous file"
 	if by > 0 {
 		icon, label = "chevron-right", "Next file"
 	}
-	to := st.index() + by
-	b := s.IconButton(c.Key(label), icon, label, 48, true)
-	if to < 0 || to >= len(st.shown) {
-		b.Opacity(0.4).Disabled(true)
-		return
-	}
-	if b.Clicked() {
-		a.step(st, by)
-	}
-}
-
-func (a *App) reviewFile(c *ui.Context, s *Style, st *reviewState, room float32, wide bool) {
-	f := &st.shown[st.index()]
-	if f.Truncated && len(f.Hunks) == 0 {
-		a.loadReviewFile(st, f.Path)
-	}
-	ink := editor.DefaultTheme(c.Theme())
-	v := st.view(f.Path)
-	a.buildFile(st, v, f, s.Dark, ink)
-	if v.want != nil {
-		if i := v.row(*v.want); i >= 0 {
-			v.list.ScrollTo(i, ui.Center)
-		}
-		v.want = nil
-	}
-	if !a.tightTyping() {
-		a.fileHead(c, s, st, f, wide)
-		s.Hairline(c, 0)
-	}
-	ui.Column(c.Key("body-" + f.Path)).Grow(1).Basis(0).Background(s.Pane).Children(func() {
-		ui.List(c.Key("lines"), &v.list, len(v.rows), func(i int) {
-			row := v.rows[i]
-			switch row.kind {
-			case rowHunk:
-				a.hunkRow(c, s, &f.Hunks[row.h])
-			case rowLine:
-				a.lineRow(c, s, st, v, f, row, room)
-			case rowNote:
-				a.noteRow(c, s, st, v, f, row.note)
-			case rowSay:
-				a.sayRow(c, s, st, f)
-			case rowNext:
-				a.nextRow(c, s, st)
-			case rowEnd:
-				ui.Box(c).Height(reviewSpinAfter)
-			}
-		}).FillHeight()
+	iconButton(icon, label, func() { a.stepFile(st, by) }).Disabled(func() bool {
+		a.on()
+		to := st.index() + by
+		return to < 0 || to >= len(st.shown)
 	})
 }
 
-func (a *App) fileHead(c *ui.Context, s *Style, st *reviewState, f *review.File, wide bool) {
-	inside := func(more bool) {
-		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-			s.Mono(c, path.Base(f.Path), fontFile, s.Text).SingleLine().Ellipsis("...")
-			line := fileLine(f)
-			if f.OldPath != "" && f.OldPath != f.Path {
-				line = "Renamed from " + shortPath(f.OldPath)
-			}
-			if line != "" {
-				s.Txt(c, line, s.Type.Meta, s.Text2).SingleLine().Ellipsis("...")
-			}
+// changedFile is the file that the person looks at. Each file stays where the
+// person left it.
+func (a *App) changedFile(st *reviewState, wide bool) {
+	ui.DynamicOn(func() string { a.on(); return st.cur }, func(name string) {
+		if name == "" {
+			return
+		}
+		a.changedFileHead(st, name, wide)
+		v := st.view(name)
+		rows := ui.NewMemoFunc(func() []reviewRow { a.on(); return a.fileRows(st, name) }, slices.Equal)
+		var list *ui.ListElement[reviewRow, reviewRowKey]
+		in := column(s.Grow(1), s.Basis(0), s.MinHeight(0))
+		width := in.Size()
+		narrow := func() bool { w := width.Get().Width; return w > 0 && w < reviewWide*0.6 }
+		in.Children(func() {
+			list = ui.List(rows, func(x reviewRow) reviewRowKey { return x.reviewRowKey }, func(x reviewRow, _ ui.ListRow) {
+				f := st.file(name)
+				if f == nil {
+					return
+				}
+				switch x.kind {
+				case rowHunk:
+					hunkRow(&f.Hunks[x.h])
+				case rowLine:
+					a.lineRow(st, v, f, x, narrow)
+				case rowNote:
+					a.noteRow(st, x.note)
+				case rowSay:
+					a.sayRow(st, f)
+				case rowNext:
+					a.nextRow(st, x.note)
+				case rowEnd:
+					ui.Box().Style(s.Height(32))
+				}
+			}).EstimatedRowHeight(fontCode.Line + 2)
+			list.Style(s.Grow(1), s.Basis(0), s.MinHeight(0)).TrackScroll(v.place)
 		})
-		s.counts(c, f)
-		if more {
-			Icon(c, "chevron-down", 18, s.Text3).Shrink(0)
-		}
-	}
-	if wide {
-		ui.Row(c.Key("head")).MinHeight(64).Padding(8, 12, 8, 20).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
-			inside(false)
-			ui.Box(c).Width(2)
-			a.stepButton(c, s, st, -1)
-			a.stepButton(c, s, st, 1)
-		})
-		return
-	}
-	ui.Row(c.Key("head")).Padding(0, 12, 0, 0).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-		b := ui.ButtonBase(c.Key("jump")).Row().Grow(1).Basis(0).MinWidth(0).MinHeight(60).Padding(8, 8, 8, 20).Gap(10).AlignItems(ui.Center).Label("Jump to file. This is " + f.Path).Children(func() { inside(true) })
-		s.press(b)
-		if b.Clicked() {
-			a.openJump(st)
-		}
-		if a.lay.Short {
-			a.stepButton(c, s, st, -1)
-			a.stepButton(c, s, st, 1)
-		}
-	})
-}
-
-func (a *App) reviewFoot(c *ui.Context, s *Style, st *reviewState, send func(), room float32, wide bool) {
-	have := a.notes[reviewKey(st.r)]
-	ready := len(have.ready())
-	nav := !wide && !a.lay.Short && len(st.shown) > 1
-	if ready == 0 && !nav {
-		return
-	}
-	open := len(have.Notes) - ready
-	s.Hairline(c, 0)
-	ui.Column(c.Key("foot")).Padding(10, 16, 10, 16).Gap(10).Shrink(0).Children(func() {
-		if ready > 0 && open > 0 {
-			s.Txt(c, "You did not save "+count(open, "note")+". Send leaves "+map[bool]string{true: "it", false: "them"}[open == 1]+" here.", s.Type.Meta, s.Text2).Wrap()
-		}
-		tight := room < largeTextWidth
-		button := func() {
-			if ready == 0 {
+		ui.Watch(func() reviewRowKey {
+			a.on()
+			if v.want == nil || len(rows.Get()) == 0 {
+				return reviewRowKey{}
+			}
+			return *v.want
+		}, func(k, _ reviewRowKey) {
+			if k == (reviewRowKey{}) {
 				return
 			}
-			b := s.Pill(c.Key("send-notes"), "Send "+count(ready, "note"), btnPrimary, 48)
-			if b.Clicked() {
-				send()
-			}
-		}
-		if ready > 0 && tight {
-			button()
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if nav {
-				a.stepButton(c, s, st, -1)
-				b := ui.ButtonBase(c.Key("where")).Height(48).Radius(24).PaddingX(12).Center().Label("Files").Children(func() {
-					s.Txt(c, itoa(st.index()+1)+" of "+itoa(len(st.shown)), fontNav, s.Text2).FontFeatures("tnum").SingleLine()
-				})
-				if ready == 0 || tight {
-					b.Grow(1)
-				}
-				s.press(b)
-				if b.Clicked() {
-					a.openJump(st)
-				}
-				a.stepButton(c, s, st, 1)
-			} else if !tight {
-				s.Txt(c, "Your notes stay on this device until you send them.", s.Type.Meta, s.Text2).Wrap().Grow(1).Basis(0)
-			}
-			if !tight {
-				if nav && ready > 0 {
-					ui.Box(c).Grow(1)
-				}
-				button()
+			v.want = nil
+			if i := slices.IndexFunc(ui.Untrack(rows.Get), func(x reviewRow) bool { return x.reviewRowKey == k }); i >= 0 {
+				list.ScrollTo(i, s.Center)
 			}
 		})
 	})
 }
 
-func hunkWords(h *review.Hunk) string {
+func (a *App) changedFileHead(st *reviewState, name string, wide bool) {
+	face := func() fileFace {
+		a.on()
+		f := st.file(name)
+		if f == nil {
+			return fileFace{path: name}
+		}
+		out := fileFace{path: name, line: fileLine(f), added: f.Added, removed: f.Removed}
+		if f.OldPath != "" && f.OldPath != f.Path {
+			out.line = "Renamed from " + shortPath(f.OldPath)
+		}
+		return out
+	}
+	inside := func() {
+		ui.DynamicOn(face, func(f fileFace) {
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+				mono(path.Base(f.path), font.Command, tone.Text).Style(shortLine(), s.FontWeight(600))
+				if f.line != "" {
+					line(f.line, font.Small, tone.Text2)
+				}
+			})
+			changeCounts(&review.File{Added: f.added, Removed: f.removed})
+		})
+	}
+	look := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.MinHeight(60), s.NoShrink(true))
+	if wide {
+		ui.Row().Style(look, s.Padding(4, 12, 4, 16)).Children(func() {
+			inside()
+			row(s.NoShrink(true)).Children(func() {
+				a.fileStep(st, -1)
+				a.fileStep(st, 1)
+			})
+		})
+		return
+	}
+	tap("Jump to file. This is "+name, func() { st.jump.Set(true) }).Style(look, s.Margin(0, 12, 8, 12), s.Padding(8, 14), s.Radius(18), raisedStyle).Children(func() {
+		inside()
+		Icon("chevron-down", 18, tone.Text2)
+	})
+}
+
+// reviewFoot has the way through the files on a phone, and sends the notes.
+func (a *App) reviewFoot(st *reviewState, wide func() bool) {
+	have := func() (ready, open int) {
+		a.on()
+		n := a.notes[reviewKey(st.r)]
+		ready = len(n.ready())
+		return ready, len(n.Notes) - ready
+	}
+	ready := func() int { n, _ := have(); return n }
+	nav := func() bool { a.on(); return !wide() && len(st.shown) > 1 }
+	safe := ui.Current().SafeArea()
+	ui.Show(func() bool { return nav() || ready() > 0 }, func() {
+		column(s.NoShrink(true), s.Gap(8), s.Padding(10, 16, 0, 16), s.PaddingBottom(func() float32 {
+			if safe.Get().Bottom > 0 {
+				return 8
+			}
+			return 14
+		})).Children(func() {
+			ui.Show(func() bool { n, open := have(); return n > 0 && open > 0 }, func() {
+				txt(func() string {
+					_, open := have()
+					return "You did not save " + count(open, "note") + ". Send leaves " + plural(open, "it", "them")[len(itoa(open))+1:] + " here."
+				}, font.Small, tone.Text2)
+			})
+			ui.Show(func() bool { return ready() > 0 && !nav() && a.scale() < hugeText }, func() {
+				txt("Your notes stay on this device until you send them.", font.Small, tone.Text2)
+			})
+			row(s.Gap(8), s.Wrap(func() bool { return a.scale() >= largeText }), s.Justify(s.End)).Children(func() {
+				ui.Show(nav, func() {
+					row(s.Grow(1), s.Justify(s.Center)).Children(func() {
+						a.fileStep(st, -1)
+						tap("Files", func() { st.jump.Set(true) }).Style(s.Grow(1), s.MinHeight(48), s.Radius(24), s.PaddingX(10), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							txt(func() string { a.on(); return itoa(st.index()+1) + " of " + itoa(len(st.shown)) }, font.Line, tone.Text2).Style(tabular, s.NoWrap(true))
+						})
+						a.fileStep(st, 1)
+					})
+				})
+				ui.Show(func() bool { return ready() > 0 }, func() {
+					button(func() string { return "Send " + count(ready(), "note") }, lookMain, func() { a.sendNotes(st) }).Style(s.Grow(func() float32 {
+						if wide() {
+							return 0
+						}
+						return 1
+					}))
+				})
+			})
+		})
+	})
+}
+
+func hunkRange(h *review.Hunk) string {
 	from, n, words := h.NewStart, h.NewLines, "Line"
 	if n == 0 {
 		from, n, words = h.OldStart, h.OldLines, "Removed line"
@@ -476,11 +471,11 @@ func hunkWords(h *review.Hunk) string {
 	return words + "s " + itoa(from) + " to " + itoa(from+n-1)
 }
 
-func (a *App) hunkRow(c *ui.Context, s *Style, h *review.Hunk) {
-	ui.Row(c).MinHeight(36).Padding(8, 20).Gap(12).AlignItems(ui.Center).Background(s.Well).Children(func() {
-		s.Txt(c, hunkWords(h), s.Type.Meta, s.Text2).FontFeatures("tnum").SingleLine().Shrink(0)
+func hunkRow(h *review.Hunk) {
+	row(s.MinHeight(36), s.Padding(8, margin), s.Gap(12), s.Background(tone.Well)).Children(func() {
+		txt(hunkRange(h), font.Small, tone.Text2).Style(tabular, s.NoShrink(true))
 		if _, rest, ok := strings.Cut(strings.TrimPrefix(h.Header, "@@"), "@@"); ok && strings.TrimSpace(rest) != "" {
-			s.Mono(c, strings.TrimSpace(rest), fontGutter, s.Text3).SingleLine().Ellipsis("...").Grow(1).Basis(0).MinWidth(0)
+			mono(strings.TrimSpace(rest), fontGutter, tone.Text2).Style(s.SingleLine(true), s.Grow(1), s.Basis(0), s.MinWidth(0))
 		}
 	})
 }
@@ -495,87 +490,83 @@ func lineWords(l review.Line) string {
 	return "Line " + itoa(l.New)
 }
 
-func (a *App) lineRow(c *ui.Context, s *Style, st *reviewState, v *fileView, f *review.File, row reviewRow, room float32) {
-	l := f.Hunks[row.h].Lines[row.l]
-	tint, edge := ui.Color{}, ui.Color{}
-	sign, signClr := " ", s.Text3
+func (a *App) lineRow(st *reviewState, v *fileView, f *review.File, x reviewRow, narrow func() bool) {
+	l := f.Hunks[x.h].Lines[x.l]
+	tint, sign, ink := s.Transparent, " ", tone.Text3
 	switch l.Op {
 	case review.OpAdd:
-		tint, edge, sign, signClr = s.Ok.Alpha(0.10), s.Ok.Alpha(0.10), "+", s.Ok
+		tint, sign, ink = tone.Ok.Alpha(0.12), "+", tone.Ok
 	case review.OpDelete:
-		tint, edge, sign, signClr = s.Err.Alpha(0.10), s.Err.Alpha(0.10), "-", s.Err
+		tint, sign, ink = tone.Err.Alpha(0.12), "-", tone.Err
 	}
-	if v.marked && v.mark == row.reviewRowKey {
-		edge = s.Accent.Alpha(0.35)
+	edge := s.Transparent
+	if x.marked {
+		edge = tone.Accent.Alpha(0.35)
 	}
-	num := float32(v.digits)*6.8 + 8
-	b := ui.ButtonBase(c.Key("line")).Row().AlignItems(ui.Stretch).Background(tint).Label(lineWords(l) + ": " + l.Text)
-	if b.Pressed() {
-		b.Background(s.Fill2)
-	}
-	b.Children(func() {
+	scale := textScale()
+	wide := func() s.Length { return s.Px((float32(v.digits)*6.8 + 8) * scale()) }
+	face := func() {
 		number := func(n int) {
 			words := ""
 			if n > 0 {
 				words = itoa(n)
 			}
-			s.Mono(c, words, fontGutter, s.Text3).Width(num).Shrink(0).TextAlign(ui.End).SingleLine()
+			mono(words, fontGutter, tone.Text3).Style(s.Width(wide), s.NoShrink(true), s.TextAlign(s.End))
 		}
-		ui.Row(c).Padding(2, 6, 2, 2).Shrink(0).Background(edge).AlignItems(ui.Start).Children(func() {
-			if room < largeTextWidth {
+		ui.Row().Style(s.NoShrink(true), s.Align(s.Start), s.Padding(1, 6, 1, 4), s.Background(edge)).Children(func() {
+			ui.Show(narrow, func() {
 				_, n := lineSide(l)
 				number(n)
-				return
-			}
-			number(l.Old)
-			number(l.New)
+			}, func() {
+				number(l.Old)
+				number(l.New)
+			})
 		})
-		s.Mono(c, sign, fontCode, signClr).Width(18).Padding(2, 0).Shrink(0).TextAlign(ui.Center)
-		ui.RichText(c, v.spans[row.h][row.l]...).Font(MonoFont).FontSize(fontCode.Size).FixedLineHeight(fontCode.Line).Padding(2, 12, 2, 0).Wrap().Grow(1).Basis(0).MinWidth(0)
-	})
-	if b.Clicked() {
-		a.startNote(st, f, l)
+		mono(sign, fontCode, ink).Style(s.NoShrink(true), s.MinWidth(16), s.PaddingY(1), s.TextAlign(s.Center))
+		ui.Spans(v.spans[x.h][x.l]).Style(monoFace(fontCode), s.TextColor(tone.Text), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(1, 14, 1, 0))
 	}
+	look := s.Of(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Background(tint))
+	el := ui.ButtonBase().Label(lineWords(l)+": "+l.Text).OnClick(func() { a.startNote(st, f, l) }).Style(look, s.Pressed(s.Background(tone.Fill2))).Children(face)
+	a.onHold(el, lineWords(l), func() { ui.Row().Style(look).Children(face) }, func() []act {
+		return []act{
+			{icon: "message-square", name: "Write a note", run: func() { a.startNote(st, f, l) }},
+			{icon: "copy", name: "Copy the line", run: func() { a.copy(l.Text) }},
+		}
+	})
 }
 
-func (a *App) sayRow(c *ui.Context, s *Style, st *reviewState, f *review.File) {
+func (a *App) sayRow(st *reviewState, f *review.File) {
 	asked := st.asked[f.Path]
-	ui.Column(c).Padding(24, 20).Gap(14).AlignItems(ui.Start).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+	column(s.Padding(24, margin), s.Gap(14), s.Align(s.Start)).Children(func() {
+		row(s.Gap(10)).Children(func() {
 			if f.Truncated && asked == reviewFileLoad {
-				ui.Spinner(c).Size(16, 16)
+				ui.Spinner().Style(s.Size(s.Px(16)))
 			}
-			s.Txt(c, fileSays(f, asked), s.Type.RowLine, s.Text2).Wrap().Grow(1).Basis(0)
+			txt(fileSays(f, asked), font.Line, tone.Text2).Style(s.Shrink(1), s.MinWidth(0))
 		})
 		switch {
 		case f.Truncated && asked == reviewFileFail:
-			if s.Pill(c.Key("again"), "Try again", btnSecondary, 48).Clicked() {
-				st.asked[f.Path] = 0
-				st.fileRev++
-				c.Invalidate()
-			}
+			button("Try again", lookPlain, func() {
+				a.change(func() {
+					st.asked[f.Path] = 0
+					st.rev++
+					a.settleReview(st)
+				})
+			})
 		case f.Truncated && asked == reviewFileDone:
-			if s.Pill(c.Key("terminal"), "Open terminal", btnSecondary, 48).Clicked() {
-				r := st.r
-				a.Open(Route{Kind: routePane, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness}, false)
-			}
+			button("Open terminal", lookPlain, func() { a.showTerminal(st.r) })
 		}
 	})
 }
 
-func (a *App) nextRow(c *ui.Context, s *Style, st *reviewState) {
-	next := &st.shown[st.index()+1]
-	b := ui.ButtonBase(c.Key("next")).Row().MinHeight(60).Margin(16, 16, 20, 16).Padding(10, 14, 10, 16).Gap(10).Radius(14).Border(1, s.Line2).AlignItems(ui.Center).Label("Go to " + next.Path).Children(func() {
-		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-			s.Txt(c, "Next file", s.Type.Meta, s.Text3)
-			s.Mono(c, path.Base(next.Path), appui.Font{Size: 14, Line: 20, Weight: 400}, s.Text).SingleLine().Ellipsis("...")
+func (a *App) nextRow(st *reviewState, name string) {
+	tap("Go to "+name, func() { a.stepFile(st, 1) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.MinHeight(60), s.Margin(16, 16, 24, 16), s.Padding(10, 16), s.Radius(18), s.Background(tone.Fill)).Children(func() {
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+			txt("Next file", font.Small, tone.Text2)
+			mono(path.Base(name), font.Command, tone.Text).Style(shortLine())
 		})
-		Icon(c, "arrow-right", 18, s.Text2).Shrink(0)
+		Icon("arrow-right", 18, tone.Text2)
 	})
-	s.press(b)
-	if b.Clicked() {
-		a.step(st, 1)
-	}
 }
 
 func noteWords(n review.Note) string {
@@ -585,165 +576,183 @@ func noteWords(n review.Note) string {
 	return "Note on line " + itoa(n.Line)
 }
 
-func (a *App) noteRow(c *ui.Context, s *Style, st *reviewState, v *fileView, f *review.File, id string) {
-	have := a.notes[reviewKey(st.r)]
-	i := have.find(id)
-	if i < 0 {
+func (a *App) noteRow(st *reviewState, id string) {
+	n, ok := a.reviewNoteAt(st, id)
+	if !ok {
 		return
 	}
-	n := have.Notes[i]
-	low := float32(12)
-	if n.Editing && a.tightTyping() {
-		low = 4
-	}
-	ui.Row(c.Key("note")).Justify(ui.Start).Padding(low-4, 12, low, 12).Children(func() {
-		ui.Column(c).Grow(1).Basis(0).MaxWidth(640).Radius(16).Border(1, s.Line2).Background(s.Raised).Children(func() {
-			if n.Editing {
-				a.noteEditor(c, s, st, v, f, n)
-			} else {
-				a.noteCard(c, s, st, n)
-			}
-		})
-	})
-}
-
-func (a *App) oldLine(c *ui.Context, s *Style, n review.Note, gone bool) {
-	if !n.Outdated && !gone {
-		return
-	}
-	ui.Column(c).Padding(0, 16, 10, 16).Gap(6).Children(func() {
-		s.Txt(c, "This line changed after you wrote the note. The line was:", s.Type.Meta, s.Text2).Wrap()
-		if strings.TrimSpace(n.Quote) != "" {
-			s.Mono(c, n.Quote, fontCode, s.Text2).Wrap().MaxLines(3).Ellipsis("...")
-		}
-	})
-}
-
-func (a *App) noteCard(c *ui.Context, s *Style, st *reviewState, n reviewNote) {
-	ui.Row(c).Padding(14, 16, 6, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-		Icon(c, "message-square", 16, s.Accent).Shrink(0)
-		s.Txt(c, noteWords(n.Note), s.Type.Section, s.Text2).FontFeatures("tnum").SingleLine().Ellipsis("...").Grow(1).Basis(0).MinWidth(0)
-		s.Txt(c, "Not sent", s.Type.Meta, s.Text3).SingleLine().Shrink(0)
-	})
-	a.oldLine(c, s, n.Note, st.gone(n.Path))
-	s.Txt(c, n.Text, s.Type.RowLine, s.Text).Wrap().Padding(0, 16, 4, 16)
-	ui.Row(c).Padding(0, 4, 4, 4).Justify(ui.End).Children(func() {
-		label := "Delete"
-		if st.arm == "del-"+n.ID {
-			label = "Press again to delete"
-		}
-		if s.Pill(c.Key("delete"), label, btnDanger, 48).Clicked() {
-			if st.arm == "del-"+n.ID {
-				a.removeNote(st, n.ID)
-			} else {
-				st.arm = "del-" + n.ID
-			}
-		}
-		if s.Pill(c.Key("edit"), "Edit", btnGhost, 48).Clicked() {
-			a.editNote(st, n)
-		}
-	})
-}
-
-func (st *reviewState) gone(name string) bool {
-	for i := range st.shown {
-		if st.shown[i].Path == name {
-			return st.shown[i].Status == statusGone
-		}
-	}
-	return true
-}
-
-func (a *App) noteEditor(c *ui.Context, s *Style, st *reviewState, v *fileView, f *review.File, n reviewNote) {
-	d := a.draft(draftNote + n.ID)
-	gone := n.Outdated || st.gone(n.Path)
-	size := len(review.CleanText(*d))
-	save := func() {
-		b := s.Pill(c.Key("save"), "Save note", btnPrimary, 48)
-		if size == 0 || size > review.TextMax {
-			b.Opacity(0.4)
-		} else if b.Clicked() {
-			a.saveNote(st, n.ID)
-		}
-	}
-	tight := a.tightTyping()
-	if !gone {
-		lines, at := noteContext(f, n.Note)
-		ui.Row(c.Key("title")).Padding(4, 4, 0, 16).AlignItems(ui.Center).Children(func() {
-			s.Txt(c, noteWords(n.Note), s.Type.Section, s.Text2).FontFeatures("tnum").Wrap().Grow(1).Basis(0).MinWidth(0)
-			if at > 0 && s.IconButton(c.Key("up"), "chevron-up", "Move the note up", 48, false).Clicked() {
-				a.moveNote(st, n, lines[at-1])
-			}
-			if at+1 < len(lines) && s.IconButton(c.Key("down"), "chevron-down", "Move the note down", 48, false).Clicked() {
-				a.moveNote(st, n, lines[at+1])
-			}
-		})
-		if !tight {
-			ui.Column(c.Key("context")).Margin(0, 12, 10, 12).Children(func() {
-				for i := max(0, at-1); i <= min(len(lines)-1, at+1); i++ {
-					l := lines[i]
-					_, number := lineSide(l)
-					row := ui.Row(c).Padding(2, 4).Gap(8)
-					ink := s.Text3
-					if i == at {
-						row.Background(s.Sel).Radius(4)
-						ink = s.Text
-					}
-					row.Children(func() {
-						s.Mono(c, itoa(number), fontGutter, ink).Shrink(0)
-						code := s.Mono(c, l.Text, fontCode, ink).Grow(1).Basis(0).MinWidth(0).Ellipsis("...")
-						if i == at {
-							code.Wrap().MaxLines(3)
-						} else {
-							code.SingleLine()
-						}
-					})
+	row(s.Padding(8, 12, 12, 12), flows()).Children(func() {
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxWidth(noteWide), s.Radius(18), raisedStyle).Children(func() {
+			row(s.Padding(12, 16, 4, 16), s.Gap(8)).Children(func() {
+				Icon("message-square", 16, tone.Accent)
+				txt(noteWords(n.Note), font.Section, tone.Text2).Style(tabular, s.Grow(1), s.Basis(0), s.MinWidth(0))
+				state := "Not sent"
+				if n.Editing {
+					state = "Not saved"
 				}
+				txt(state, font.Small, tone.Text2).Style(s.NoShrink(true))
 			})
-		}
-	} else if !tight {
-		a.oldLine(c, s, n.Note, st.gone(n.Path))
-	}
-	field := ui.Row(c.Key("field")).PaddingX(12).Gap(8).AlignItems(ui.End)
-	lines := 2
-	if tight {
-		field.Padding(4)
-		lines = 1
-	}
-	field.Children(func() {
-		box := ui.TextAreaBase(c.Key("text"), d).Label("Note").Placeholder("Say what to change").PlaceholderColor(s.Text3).Padding(12, 14).Radius(14).Background(s.Well).
-			Font(UIFont).FontSize(16).FixedLineHeight(22).TextColor(s.Text).Lines(lines, 8).Autocorrect(true).Grow(1).Basis(0).MinWidth(0)
-		if tight {
-			save()
-		}
-		if st.focus == n.ID {
-			v.typed = typedNote{}
-			box.Focus()
-			st.focus = ""
-		}
-		if now := (typedNote{n.ID, len(*d), a.kbShown}); box.Focused() && now != v.typed {
-			v.typed = now
-			v.list.ScrollIntoView(v.row(reviewRowKey{kind: rowNote, note: n.ID}))
-			c.Invalidate()
-		}
+			column(s.PaddingX(16)).Children(func() { oldLine(n.Note, n.Outdated || st.gone(n.Path)) })
+			words := n.Text
+			if n.Editing {
+				words = a.draft(draftNote + id).Peek()
+			}
+			txt(words, font.Body, tone.Text).Style(s.Padding(0, 16, 4, 16)).Selectable()
+			row(s.Justify(s.End), s.Wrap(true), s.Padding(0, 6, 6, 6)).Children(func() {
+				if n.Editing {
+					wellButton("Discard", func() { a.askDiscard(st, n) })
+					wellButton("Go on writing", func() { a.editNote(st, n) })
+					return
+				}
+				wellButton("Delete", func() { a.askDeleteNote(st, id) })
+				wellButton("Edit", func() { a.editNote(st, n) })
+			})
+		})
 	})
-	if over := size - review.TextMax; over > 0 {
-		s.Txt(c, "This note is too long. Remove "+count(over, "character")+".", s.Type.Meta, s.Err).Wrap().Padding(8, 16, 0, 16)
-	}
-	if tight {
+}
+
+func oldLine(n review.Note, gone bool) {
+	if !gone {
 		return
 	}
-	ui.Row(c.Key("buttons")).Padding(10, 12, 12, 12).Gap(8).Justify(ui.End).Wrap().Children(func() {
-		label := "Cancel"
-		if words := strings.TrimSpace(*d); words != "" && words != n.Text {
-			label = "Discard"
+	column(s.PaddingBottom(10), s.Gap(6)).Children(func() {
+		txt("This line changed after you wrote the note. The line was:", font.Small, tone.Text2)
+		if strings.TrimSpace(n.Quote) != "" {
+			mono(n.Quote, fontCode, tone.Text2).Style(s.MaxLines(3))
 		}
-		if st.arm == "drop-"+n.ID {
-			label = "Press again to discard"
+	})
+}
+
+// noteSheet is where the person writes a note. It closes without a loss: words
+// that are not saved stay with the note.
+func (a *App) noteSheet(st *reviewState) {
+	at := func() reviewNote {
+		a.on()
+		n, _ := a.reviewNoteAt(st, st.note)
+		return n
+	}
+	ui.Watch(st.writes.Get, func(on, was bool) {
+		if was && !on {
+			a.closeNote(st, st.note)
 		}
-		if s.Pill(c.Key("cancel"), label, btnGhost, 48).Clicked() {
-			a.leaveNote(st, n)
+	})
+	a.sheetOver(st.writes, "Note", func() string {
+		if !st.writes.Get() {
+			return "Note"
+		}
+		return noteWords(at().Note)
+	}, 0.9, func() (func(), func()) {
+		id := st.note
+		return func() { a.noteEditor(st, id) }, func() {}
+	})
+}
+
+func (a *App) noteEditor(st *reviewState, id string) {
+	d := a.draft(draftNote + id)
+	tight := tightOver()
+	type spot struct {
+		line, at int
+		side     string
+		gone     bool
+	}
+	where := func() spot {
+		a.on()
+		n, ok := a.reviewNoteAt(st, id)
+		f := st.file(n.Path)
+		if !ok || f == nil || n.Outdated || f.Status == statusGone {
+			return spot{gone: true}
+		}
+		_, i := noteContext(f, n.Note)
+		return spot{n.Line, i, n.Side, false}
+	}
+	lines := func() ([]review.Line, int) {
+		n, _ := a.reviewNoteAt(st, id)
+		if f := st.file(n.Path); f != nil {
+			return noteContext(f, n.Note)
+		}
+		return nil, -1
+	}
+	ui.Show(func() bool { return !tight() }, func() {
+		ui.DynamicOn(where, func(w spot) {
+			n, ok := a.reviewNoteAt(st, id)
+			if !ok {
+				return
+			}
+			if w.gone {
+				oldLine(n.Note, true)
+				return
+			}
+			all, at := lines()
+			row(s.Radius(14), s.Background(tone.Well), s.Padding(6, 0, 6, 8)).Children(func() {
+				column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+					for i := max(0, at-1); i <= min(len(all)-1, at+1); i++ {
+						ink, look := tone.Text3, s.Of(s.SingleLine(true))
+						if i == at {
+							ink, look = tone.Text, s.Of(s.MaxLines(3))
+						}
+						ui.Row().Style(s.Gap(8), s.Padding(2, 6), s.Radius(6), s.When(i == at, s.Background(tone.Sel))).Children(func() {
+							_, number := lineSide(all[i])
+							mono(itoa(number), fontGutter, ink).Style(s.NoShrink(true))
+							mono(strings.ReplaceAll(all[i].Text, "\t", "    "), fontCode, ink).Style(look, s.Grow(1), s.Basis(0), s.MinWidth(0))
+						})
+					}
+				})
+				move := func(icon, label string, by int) {
+					iconButton(icon, label, func() {
+						if all, at := lines(); at >= 0 && at+by >= 0 && at+by < len(all) {
+							a.moveNote(st, id, all[at+by])
+						}
+					}).KeepFocus().Disabled(at+by < 0 || at+by >= len(all))
+				}
+				column(s.NoShrink(true)).Children(func() {
+					move("chevron-up", "Move the note up", -1)
+					move("chevron-down", "Move the note down", 1)
+				})
+			})
+		})
+	})
+	size := func() int { return len(review.CleanText(d.Get())) }
+	save := func() { a.saveNote(st, id) }
+	field := ui.TextAreaBase(d).Placeholder("Say what to change").Autocorrect(true).Lines(1, 8).OnChange(a.keepDrafts)
+	field.Label("Note").Style(s.MinHeight(func() float32 {
+		if tight() {
+			return 48
+		}
+		return 84
+	}), s.Radius(18), s.Background(tone.Fill), s.Padding(12, 16), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+	field.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key != ui.KeyEnter || k.Mods != ui.Cmd {
+			return false
 		}
 		save()
+		return true
+	})
+	field.Focus()
+	ui.Show(func() bool { return size() > review.TextMax }, func() {
+		txt(func() string {
+			return "This note is too long. Remove " + count(max(1, size()-review.TextMax), "character") + "."
+		}, font.Small, tone.Err)
+	})
+	row(s.Gap(10), s.Justify(s.End), s.Wrap(func() bool { return a.scale() >= hugeText })).Children(func() {
+		changed := func() bool {
+			a.on()
+			n, _ := a.reviewNoteAt(st, id)
+			words := strings.TrimSpace(d.Get())
+			return words != "" && words != n.Text
+		}
+		button(func() string {
+			if changed() {
+				return "Discard"
+			}
+			return "Cancel"
+		}, lookQuiet, func() {
+			n, _ := a.reviewNoteAt(st, id)
+			if ui.Untrack(changed) {
+				a.askDiscard(st, n)
+				return
+			}
+			st.writes.Set(false)
+		})
+		button("Save note", lookMain, save).Disabled(func() bool { n := size(); return n == 0 || n > review.TextMax })
 	})
 }

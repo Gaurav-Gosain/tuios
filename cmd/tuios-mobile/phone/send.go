@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"slices"
@@ -51,6 +52,8 @@ type message struct {
 	Starts bool
 	// Draft is the draft on this device that this message is, or empty.
 	Draft string
+	// ID is the id of the message, or empty for a new one.
+	ID string
 }
 
 // send keeps m on the device and sends it to the agent at r as soon as its
@@ -64,7 +67,7 @@ func (a *App) send(r Route, m message) (id string, err error) {
 	case len(words)+len(m.Images)*pictureRoom > maxMessage:
 		return "", errTooLong
 	}
-	u := Unsent{ID: "phone-" + rand.Text(), Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness,
+	u := Unsent{ID: cmp.Or(m.ID, "phone-"+rand.Text()), Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness,
 		Text: m.Text, Images: m.Images, Comments: m.Comments, Starts: m.Starts, At: a.now().UnixNano(), State: sendWaits, Mail: r.Harness == ""}
 	if m.Draft != "" {
 		err = a.out.change(m.Draft, func(old *Unsent) { *old = u })

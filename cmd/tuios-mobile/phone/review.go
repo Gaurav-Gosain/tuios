@@ -1,5 +1,3 @@
-//go:build mygo0
-
 package phone
 
 import (
@@ -11,8 +9,9 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
-	"github.com/Gaurav-Gosain/mygo/v2/ui/editor"
+	"github.com/Gaurav-Gosain/mygo/v2/ui/syntax"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -22,7 +21,6 @@ import (
 
 const (
 	keptReviews    = "review-notes"
-	reviewTextMax  = 16 << 10
 	reviewRetry    = 5 * time.Second
 	statusGone     = "gone"
 	draftNote      = "note-"
@@ -31,6 +29,8 @@ const (
 	reviewFileFail = 3
 )
 
+// reviewNote is a note of the person on a line of a change. While Editing is
+// set its new words are a draft, so the note does not go with the others.
 type reviewNote struct {
 	review.Note
 	Editing bool `json:"editing,omitempty"`
@@ -73,30 +73,31 @@ type reviewRowKey struct {
 	note     string
 }
 
+// reviewRow is a row of a file. A row that differs from the one before under
+// its key is drawn again.
 type reviewRow struct {
 	reviewRowKey
-	h, l int
+	h, l   int
+	rev    int
+	marked bool
+	face   noteFace
+}
+
+type noteFace struct {
+	text, quote string
+	line        int
+	editing     bool
+	old         bool
 }
 
 type fileView struct {
-	list    ui.ListState
-	rows    []reviewRow
-	spans   [][][]ui.Span
-	digits  int
-	noteRev int
-	fileRev int
-	dark    bool
-	built   bool
-	want    *reviewRowKey
-	typed   typedNote
-	mark    reviewRowKey
-	marked  bool
-}
-
-type typedNote struct {
-	id   string
-	size int
-	keys bool
+	rev    int
+	spans  [][][]ui.Span
+	digits int
+	place  *ui.ScrollState
+	want   *reviewRowKey
+	mark   reviewRowKey
+	marked bool
 }
 
 type reviewGoal struct {
@@ -110,59 +111,34 @@ type reviewState struct {
 	base      string
 	truncated bool
 
-	loaded, busy bool
-	retryAt      time.Time
-	failed       string
-	why          *whyNot
-	gated        bool
+	loaded, busy, waits bool
+	failed              string
+	why                 *whyNot
 
-	shown   []review.File
-	noteRev int
-	fileRev int
-	seenRev [2]int
-	cur     string
-	views   map[string]*fileView
-	asked   map[string]int
-	goal    *reviewGoal
-	notice  string
-	arm     string
-	focus   string
-	list    ui.ListState
-	jump    ui.ListState
+	shown  []review.File
+	rev    int
+	cur    string
+	views  map[string]*fileView
+	asked  map[string]int
+	goal   *reviewGoal
+	notice string
+
+	// jump is the list of the files on a phone, and writes the sheet of the
+	// note with the id note.
+	jump, writes *ui.Signal[bool]
+	note         string
 }
 
 func reviewKey(r Route) string { return r.key() + "\x00" + itoa(r.N) }
-
-func reviewKind(k routeKind) bool { return k == routeCheckpoint || k == routeReview }
 
 func (a *App) reviewOf(r Route) *reviewState {
 	k := reviewKey(r)
 	st := a.reviews[k]
 	if st == nil {
-		st = &reviewState{r: r, views: map[string]*fileView{}, asked: map[string]int{}, fileRev: 1}
+		st = &reviewState{r: r, views: map[string]*fileView{}, asked: map[string]int{}, rev: 1, jump: ui.NewSignal(false), writes: ui.NewSignal(false)}
 		a.reviews[k] = st
 	}
 	return st
-}
-
-func (a *App) dropReviews() {
-	if len(a.reviews) == 0 {
-		return
-	}
-	open := map[string]bool{}
-	for _, r := range a.stack {
-		if reviewKind(r.Kind) {
-			open[reviewKey(r)] = true
-		}
-	}
-	for k, st := range a.reviews {
-		if !open[k] {
-			delete(a.reviews, k)
-			if a.jump == st {
-				a.jump = nil
-			}
-		}
-	}
 }
 
 type reviewReply struct {
@@ -173,7 +149,7 @@ type reviewReply struct {
 
 func (a *App) readReview(r Route, paths []string) (reviewReply, error) {
 	var out reviewReply
-	p, verb := ckParams(r), "review-diff"
+	p, verb := map[string]any{"session": r.Session, "window": r.Window}, "review-diff"
 	if r.N > 0 {
 		p["n"], verb = r.N, "checkpoint-diff"
 	}
@@ -184,44 +160,61 @@ func (a *App) readReview(r Route, paths []string) (reviewReply, error) {
 	return out, err
 }
 
-func (a *App) loadReview(c *ui.Context, st *reviewState) {
-	m := a.machineOf(st.r.Machine)
-	if g := a.grantOf(st.r.Machine, "write"); len(g.Missing) > 0 {
-		st.gated, st.loaded = true, true
-		st.why = missingGrant(st.r.Machine, st.r.Machine+" does not let this device read changes.", g)
-		return
+// reviewGate says why this device may not read the changes at r.
+func (a *App) reviewGate(r Route) *whyNot {
+	if g := a.grantOf(r.Machine, "write"); len(g.Missing) > 0 {
+		return missingGrant(r.Machine, r.Machine+" does not let this device read changes.", g)
 	}
-	if st.gated {
-		st.gated, st.loaded, st.why = false, false, nil
-	}
-	if st.busy || st.loaded || m == nil || !m.Up() {
-		return
-	}
-	if left := st.retryAt.Sub(a.now()); left > 0 {
-		c.After(left)
-		return
-	}
-	st.busy = true
+	return nil
+}
+
+// followReview reads the changes as soon as their machine can give them, and
+// again after a fault.
+func (a *App) followReview(st *reviewState) {
+	ui.Watch(func() bool {
+		a.on()
+		return !st.loaded && !st.busy && !st.waits && a.isUp(st.r.Machine) && a.reviewGate(st.r) == nil
+	}, func(now, _ bool) {
+		if now {
+			a.loadReview(st)
+		}
+	})
+	ui.OnCleanup(func() {
+		if k := reviewKey(st.r); a.reviews[k] == st {
+			delete(a.reviews, k)
+		}
+	})
+}
+
+func (a *App) loadReview(st *reviewState) {
 	r := st.r
+	st.busy = true
 	go func() {
 		out, err := a.readReview(r, nil)
-		a.pending <- func() {
+		a.later(func() {
 			st.busy = false
 			if err != nil {
-				st.retryAt = a.now().Add(reviewRetry)
-				st.why = whyNoReview(r, err)
-				st.failed = err.Error()
-				st.loaded = st.why != nil
+				st.why, st.failed = whyNoReview(r, err), err.Error()
+				if st.loaded = st.why != nil; !st.loaded {
+					st.waits = true
+					a.after(reviewRetry, func() { a.change(func() { st.waits = false }) })
+				}
 				return
 			}
 			st.loaded, st.why, st.failed, st.notice = true, nil, "", ""
 			st.files, st.base, st.truncated = out.Files, out.Base, out.Truncated
 			clear(st.asked)
-			st.fileRev++
+			st.rev++
 			a.anchorNotes(st)
-		}
-		a.redraw()
+			a.settleReview(st)
+		})
 	}()
+}
+
+func (a *App) reloadReview(st *reviewState) {
+	if !st.busy {
+		a.change(func() { st.loaded, st.waits = false, false })
+	}
 }
 
 func (a *App) loadReviewFile(st *reviewState, name string) {
@@ -232,24 +225,23 @@ func (a *App) loadReviewFile(st *reviewState, name string) {
 	r := st.r
 	go func() {
 		out, err := a.readReview(r, []string{name})
-		a.pending <- func() {
+		a.later(func() {
 			if st.asked[name] != reviewFileLoad {
-				return
-			}
-			if err != nil {
-				st.asked[name] = reviewFileFail
 				return
 			}
 			st.asked[name] = reviewFileDone
 			i := slices.IndexFunc(out.Files, func(f review.File) bool { return f.Path == name })
 			j := slices.IndexFunc(st.files, func(f review.File) bool { return f.Path == name })
-			if i >= 0 && j >= 0 {
+			switch {
+			case err != nil:
+				st.asked[name] = reviewFileFail
+			case i >= 0 && j >= 0:
 				st.files[j] = out.Files[i]
 				a.anchorNotes(st)
 			}
-			st.fileRev++
-		}
-		a.redraw()
+			st.rev++
+			a.settleReview(st)
+		})
 	}()
 }
 
@@ -278,10 +270,12 @@ func whyNoReview(r Route, err error) *whyNot {
 	return nil
 }
 
+// openChange opens the changes of the agent at r at one file, and at the lines
+// of d in it.
 func (a *App) openChange(r Route, d *transcriptview.Diff, name string) {
 	r.Kind, r.N, r.Label = routeReview, 0, ""
 	st := a.reviewOf(r)
-	st.goal = &reviewGoal{path: name, hunks: d.Hunks}
+	st.goal, st.loaded = &reviewGoal{path: name, hunks: d.Hunks}, false
 	a.Open(r, false)
 }
 
@@ -372,8 +366,7 @@ func lineSide(l review.Line) (string, int) {
 func (st *reviewState) view(name string) *fileView {
 	v := st.views[name]
 	if v == nil {
-		v = &fileView{}
-		v.list.Key = func(i int) any { return v.rows[i].reviewRowKey }
+		v = &fileView{place: ui.NewScrollState()}
 		st.views[name] = v
 	}
 	return v
@@ -383,20 +376,42 @@ func (st *reviewState) index() int {
 	return slices.IndexFunc(st.shown, func(f review.File) bool { return f.Path == st.cur })
 }
 
-func (st *reviewState) show(name string) {
-	st.cur, st.arm, st.notice = name, "", ""
+func (st *reviewState) file(name string) *review.File {
+	for i := range st.shown {
+		if st.shown[i].Path == name {
+			return &st.shown[i]
+		}
+	}
+	return nil
 }
 
+func (st *reviewState) gone(name string) bool {
+	f := st.file(name)
+	return f == nil || f.Status == statusGone
+}
+
+func (a *App) showFile(st *reviewState, name string) {
+	a.change(func() {
+		st.cur, st.notice = name, ""
+		a.settleReview(st)
+	})
+}
+
+func (a *App) stepFile(st *reviewState, by int) {
+	if i := st.index() + by; i >= 0 && i < len(st.shown) {
+		a.showFile(st, st.shown[i].Path)
+	}
+}
+
+// settleReview makes the list of files and the file in it right after a change
+// of either, or of the notes. A file that has notes stays in the list.
 func (a *App) settleReview(st *reviewState) {
 	st.reachGoal()
-	if rev := [2]int{st.noteRev, st.fileRev}; rev != st.seenRev {
-		st.seenRev = rev
-		st.shown = slices.Clone(st.files)
-		if st.loaded {
-			for _, n := range a.notes[reviewKey(st.r)].Notes {
-				if !slices.ContainsFunc(st.shown, func(f review.File) bool { return f.Path == n.Path }) {
-					st.shown = append(st.shown, review.File{Path: n.Path, Status: statusGone})
-				}
+	st.shown = slices.Clone(st.files)
+	if st.loaded {
+		for _, n := range a.notes[reviewKey(st.r)].Notes {
+			if !slices.ContainsFunc(st.shown, func(f review.File) bool { return f.Path == n.Path }) {
+				st.shown = append(st.shown, review.File{Path: n.Path, Status: statusGone})
 			}
 		}
 	}
@@ -406,81 +421,73 @@ func (a *App) settleReview(st *reviewState) {
 			st.cur = st.shown[0].Path
 		}
 	}
+	if f := st.file(st.cur); f != nil && f.Truncated && len(f.Hunks) == 0 {
+		a.loadReviewFile(st, f.Path)
+	}
 }
 
-func (a *App) buildFile(st *reviewState, v *fileView, f *review.File, dark bool, ink *editor.Theme) {
-	if v.built && v.noteRev == st.noteRev && v.fileRev == st.fileRev && v.dark == dark {
-		return
+// fileRows are the rows of the file name: its lines, and each note under its
+// line. A note whose line is gone is at the top.
+func (a *App) fileRows(st *reviewState, name string) []reviewRow {
+	f := st.file(name)
+	if f == nil {
+		return nil
 	}
-	if !v.built || v.fileRev != st.fileRev || v.dark != dark {
-		v.spans, v.digits = inkFile(f, ink), 1
+	v := st.view(name)
+	if v.rev != st.rev {
+		v.rev, v.spans, v.digits = st.rev, inkFile(f), 1
 		for _, h := range f.Hunks {
 			v.digits = max(v.digits, len(itoa(max(h.OldStart+h.OldLines, h.NewStart+h.NewLines))))
 		}
 	}
-	v.built, v.noteRev, v.fileRev, v.dark = true, st.noteRev, st.fileRev, dark
 	type place struct {
 		side string
 		line int
 	}
-	at := map[place][]string{}
-	v.rows = v.rows[:0]
-	var loose []string
+	at := map[place][]reviewRow{}
+	var rows, lost []reviewRow
 	for _, n := range a.notes[reviewKey(st.r)].Notes {
-		switch {
-		case n.Path != f.Path:
-		case n.Outdated || f.Status == statusGone:
-			loose = append(loose, n.ID)
-		default:
-			p := place{n.Side, n.Line}
-			at[p] = append(at[p], n.ID)
+		if n.Path != name {
+			continue
 		}
+		gone := n.Outdated || f.Status == statusGone
+		row := reviewRow{reviewRowKey: reviewRowKey{kind: rowNote, note: n.ID}, face: noteFace{n.Text, n.Quote, n.Line, n.Editing, gone}}
+		if gone {
+			rows = append(rows, row)
+			continue
+		}
+		p := place{n.Side, n.Line}
+		at[p] = append(at[p], row)
 	}
-	note := func(id string) {
-		v.rows = append(v.rows, reviewRow{reviewRowKey: reviewRowKey{kind: rowNote, note: id}})
-	}
-	for _, id := range loose {
-		note(id)
-	}
-	top := len(v.rows)
+	top := len(rows)
 	for h := range f.Hunks {
-		v.rows = append(v.rows, reviewRow{reviewRowKey: reviewRowKey{kind: rowHunk, old: f.Hunks[h].OldStart, new: f.Hunks[h].NewStart}, h: h})
-		for l := range f.Hunks[h].Lines {
-			line := f.Hunks[h].Lines[l]
-			v.rows = append(v.rows, reviewRow{reviewRowKey: lineKey(line), h: h, l: l})
+		rows = append(rows, reviewRow{reviewRowKey: reviewRowKey{kind: rowHunk, old: f.Hunks[h].OldStart, new: f.Hunks[h].NewStart}, h: h, rev: st.rev})
+		for l, line := range f.Hunks[h].Lines {
+			k := lineKey(line)
+			rows = append(rows, reviewRow{reviewRowKey: k, h: h, l: l, rev: st.rev, marked: v.marked && v.mark == k})
 			side, n := lineSide(line)
-			p := place{side, n}
-			for _, id := range at[p] {
-				note(id)
-			}
-			delete(at, p)
+			rows = append(rows, at[place{side, n}]...)
+			delete(at, place{side, n})
 		}
 	}
-	var lost []reviewRow
-	for _, ids := range at {
-		for _, id := range ids {
-			lost = append(lost, reviewRow{reviewRowKey: reviewRowKey{kind: rowNote, note: id}})
-		}
+	for _, x := range at {
+		lost = append(lost, x...)
 	}
 	slices.SortFunc(lost, func(x, y reviewRow) int { return strings.Compare(x.note, y.note) })
-	v.rows = slices.Insert(v.rows, top, lost...)
-	if fileSays(f, st.asked[f.Path]) != "" {
-		v.rows = append(v.rows, reviewRow{reviewRowKey: reviewRowKey{kind: rowSay}})
+	rows = slices.Insert(rows, top, lost...)
+	if fileSays(f, st.asked[name]) != "" {
+		rows = append(rows, reviewRow{reviewRowKey: reviewRowKey{kind: rowSay}, rev: st.rev})
 	}
-	kind := rowEnd
+	last := reviewRow{reviewRowKey: reviewRowKey{kind: rowEnd}}
 	if i := st.index(); i >= 0 && i+1 < len(st.shown) {
-		kind = rowNext
+		last = reviewRow{reviewRowKey: reviewRowKey{kind: rowNext, note: st.shown[i+1].Path}}
 	}
-	v.rows = append(v.rows, reviewRow{reviewRowKey: reviewRowKey{kind: kind}})
+	return append(rows, last)
 }
 
-func (v *fileView) row(k reviewRowKey) int {
-	return slices.IndexFunc(v.rows, func(r reviewRow) bool { return r.reviewRowKey == k })
-}
-
-func inkFile(f *review.File, ink *editor.Theme) [][][]ui.Span {
-	var tok editor.Tokenizer
-	if l := editor.LanguageFor(f.Path); l != nil {
+func inkFile(f *review.File) [][][]ui.Span {
+	var tok syntax.Tokenizer
+	if l := syntax.LanguageFor(f.Path); l != nil {
 		tok = l.Tokenizer
 	}
 	out := make([][][]ui.Span, len(f.Hunks))
@@ -488,7 +495,7 @@ func inkFile(f *review.File, ink *editor.Theme) [][][]ui.Span {
 		was, is := uint64(0), uint64(0)
 		out[h] = make([][]ui.Span, len(f.Hunks[h].Lines))
 		for i, l := range f.Hunks[h].Lines {
-			var toks []editor.Token
+			var toks []syntax.Token
 			if tok != nil {
 				switch l.Op {
 				case review.OpDelete:
@@ -500,28 +507,32 @@ func inkFile(f *review.File, ink *editor.Theme) [][][]ui.Span {
 					was = is
 				}
 			}
-			out[h][i] = inkLine(l.Text, toks, ink)
+			out[h][i] = inkLine(l.Text, toks)
 		}
 	}
 	return out
 }
 
-func inkLine(text string, toks []editor.Token, ink *editor.Theme) []ui.Span {
+func inkLine(text string, toks []syntax.Token) []ui.Span {
 	var out []ui.Span
-	put := func(s string, clr ui.Color) {
-		if s = strings.ReplaceAll(s, "\t", "    "); s != "" {
-			out = append(out, ui.Span{Text: s, Color: clr})
+	put := func(words string, clr s.Color) {
+		if words = strings.ReplaceAll(words, "\t", "    "); words != "" {
+			out = append(out, ui.Span{Text: words, Style: s.TextColor(clr)})
 		}
 	}
 	start := 0
 	for _, t := range toks {
 		end := min(t.End, len(text))
 		if end > start {
-			put(text[start:end], ink.TokenColor(t.Kind))
+			clr := tone.Text
+			if t.Kind != syntax.TokenText {
+				clr = codeColors.Tokens[t.Kind].Color
+			}
+			put(text[start:end], clr)
 			start = end
 		}
 	}
-	put(text[start:], ink.Text)
+	put(text[start:], tone.Text)
 	if len(out) == 0 {
 		out = append(out, ui.Span{Text: " "})
 	}
@@ -550,15 +561,10 @@ func fileSays(f *review.File, asked int) string {
 	return ""
 }
 
-func count(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return itoa(n) + " " + word + "s"
-}
+func count(n int, word string) string { return plural(n, word, word+"s") }
 
 func (a *App) loadNotes() {
-	a.notes = map[string]reviewNotes{}
+	a.notes, a.reviews = map[string]reviewNotes{}, map[string]*reviewState{}
 	if a.Hooks.Kept == nil {
 		return
 	}
@@ -579,6 +585,8 @@ func (a *App) loadNotes() {
 	}
 }
 
+// changeNotes changes the notes, and first on the device. It reports whether
+// the device keeps them.
 func (a *App) changeNotes(st *reviewState, fn func(n *reviewNotes)) bool {
 	k := reviewKey(st.r)
 	n := a.notes[k]
@@ -595,12 +603,15 @@ func (a *App) changeNotes(st *reviewState, fn func(n *reviewNotes)) bool {
 			err = a.Hooks.Keep(keptReviews, data)
 		}
 		if err != nil {
-			a.toast, a.toastAt = "The device cannot save this change to your notes. Nothing is lost.", a.now()
+			a.say("The device cannot save this change to your notes. Nothing is lost.", nil)
+			a.feel(FeelWrong)
 			return false
 		}
 	}
-	a.notes = next
-	st.noteRev++
+	a.change(func() {
+		a.notes = next
+		a.settleReview(st)
+	})
 	return true
 }
 
@@ -627,6 +638,7 @@ func (a *App) renameNotes(move func(string) string) {
 	}
 }
 
+// anchorNotes moves each note to where its line is now.
 func (a *App) anchorNotes(st *reviewState) {
 	type fix struct {
 		line int
@@ -677,79 +689,129 @@ func noteLine(f *review.File, n review.Note) (int, bool) {
 	return best, dist >= 0
 }
 
+func (a *App) reviewNoteAt(st *reviewState, id string) (reviewNote, bool) {
+	have := a.notes[reviewKey(st.r)]
+	if i := have.find(id); i >= 0 {
+		return have.Notes[i], true
+	}
+	return reviewNote{}, false
+}
+
+func (a *App) writeNote(st *reviewState, id string) {
+	st.note = id
+	st.writes.Set(true)
+}
+
+// startNote writes a note on the line l of f, or goes on with the one there.
 func (a *App) startNote(st *reviewState, f *review.File, l review.Line) {
 	side, num := lineSide(l)
-	have := a.notes[reviewKey(st.r)]
-	for _, n := range have.Notes {
+	for _, n := range a.notes[reviewKey(st.r)].Notes {
 		if n.Path == f.Path && n.Side == side && n.Line == num && !n.Outdated {
 			a.editNote(st, n)
 			return
 		}
 	}
 	id := rand.Text()
-	ok := a.changeNotes(st, func(n *reviewNotes) {
+	if a.changeNotes(st, func(n *reviewNotes) {
 		n.Base = st.base
-		n.Notes = slices.DeleteFunc(n.Notes, func(x reviewNote) bool {
-			return x.Editing && x.Text == "" && strings.TrimSpace(*a.draft(draftNote + x.ID)) == ""
-		})
 		n.Notes = append(n.Notes, reviewNote{Editing: true, Note: review.Note{ID: id, Path: f.Path, Side: side, Line: num,
 			Quote: review.CleanQuote(l.Text), By: review.ByHuman, At: a.now().UnixNano()}})
-	})
-	if ok {
-		st.focus, st.arm = id, ""
+	}) {
+		a.writeNote(st, id)
 	}
 }
 
 func (a *App) editNote(st *reviewState, n reviewNote) {
-	st.focus, st.arm = n.ID, ""
-	if n.Editing {
-		return
+	if !n.Editing {
+		if !a.changeNotes(st, func(x *reviewNotes) { x.Notes[x.find(n.ID)].Editing = true }) {
+			return
+		}
+		a.draft(draftNote + n.ID).Set(n.Text)
+		a.keepDrafts()
 	}
-	if a.changeNotes(st, func(x *reviewNotes) { x.Notes[x.find(n.ID)].Editing = true }) {
-		*a.draft(draftNote + n.ID) = n.Text
-	}
+	a.writeNote(st, n.ID)
 }
 
 func (a *App) saveNote(st *reviewState, id string) {
 	d := a.draft(draftNote + id)
-	text := review.CleanText(*d)
+	text := review.CleanText(d.Peek())
 	if text == "" || len(text) > review.TextMax {
 		return
 	}
 	if a.changeNotes(st, func(n *reviewNotes) {
-		i := n.find(id)
-		n.Notes[i].Text, n.Notes[i].Editing = text, false
+		if i := n.find(id); i >= 0 {
+			n.Notes[i].Text, n.Notes[i].Editing = text, false
+		}
 	}) {
-		*d = ""
-		st.arm = ""
-		return
+		a.dropDraft(id)
+		st.writes.Set(false)
+		a.feel(FeelDone)
 	}
-	st.focus = id
+}
+
+func (a *App) dropDraft(id string) {
+	a.draft(draftNote + id).Set("")
+	a.keepDrafts()
 }
 
 func (a *App) removeNote(st *reviewState, id string) {
 	if a.changeNotes(st, func(n *reviewNotes) {
 		n.Notes = slices.DeleteFunc(n.Notes, func(x reviewNote) bool { return x.ID == id })
 	}) {
-		*a.draft(draftNote + id) = ""
-		st.arm = ""
+		a.dropDraft(id)
 	}
 }
 
-func (a *App) leaveNote(st *reviewState, n reviewNote) {
-	words := strings.TrimSpace(*a.draft(draftNote + n.ID))
-	if words != "" && words != n.Text && st.arm != "drop-"+n.ID {
-		st.arm = "drop-" + n.ID
+// closeNote is for a sheet that closed without Save. Words that the person
+// wrote stay with the note, which says that they are not saved.
+func (a *App) closeNote(st *reviewState, id string) {
+	n, ok := a.reviewNoteAt(st, id)
+	if !ok || !n.Editing {
 		return
 	}
-	if n.Text == "" {
-		a.removeNote(st, n.ID)
-		return
+	words := strings.TrimSpace(a.draft(draftNote + id).Peek())
+	switch {
+	case words != "" && words != n.Text:
+	case n.Text == "":
+		a.removeNote(st, id)
+	default:
+		a.keepOldNote(st, id)
 	}
-	if a.changeNotes(st, func(x *reviewNotes) { x.Notes[x.find(n.ID)].Editing = false }) {
-		*a.draft(draftNote + n.ID) = ""
-		st.arm = ""
+}
+
+func (a *App) keepOldNote(st *reviewState, id string) {
+	if a.changeNotes(st, func(x *reviewNotes) {
+		if i := x.find(id); i >= 0 {
+			x.Notes[i].Editing = false
+		}
+	}) {
+		a.dropDraft(id)
 	}
+}
+
+func (a *App) askDeleteNote(st *reviewState, id string) {
+	a.askSure("Delete this note?", "The agent does not get it.", "Delete", func() {
+		a.soon(func() { a.removeNote(st, id) })
+	})
+}
+
+// askDiscard is for words that are not saved. The note keeps the words that it
+// had before, if it had any.
+func (a *App) askDiscard(st *reviewState, n reviewNote) {
+	title, note := "Discard this note?", "Your words are not saved."
+	if n.Text != "" {
+		title, note = "Discard your changes?", "The note keeps the words that it had."
+	}
+	a.askSure(title, note, "Discard", func() {
+		a.soon(func() {
+			if n.Text == "" {
+				a.removeNote(st, n.ID)
+			} else {
+				a.keepOldNote(st, n.ID)
+			}
+			st.writes.Set(false)
+		})
+	})
 }
 
 func noteContext(f *review.File, n review.Note) ([]review.Line, int) {
@@ -763,14 +825,14 @@ func noteContext(f *review.File, n review.Note) ([]review.Line, int) {
 	return nil, -1
 }
 
-func (a *App) moveNote(st *reviewState, n reviewNote, l review.Line) {
-	if a.changeNotes(st, func(x *reviewNotes) {
-		j := x.find(n.ID)
+func (a *App) moveNote(st *reviewState, id string, l review.Line) {
+	n, ok := a.reviewNoteAt(st, id)
+	if ok && a.changeNotes(st, func(x *reviewNotes) {
+		j := x.find(id)
 		x.Notes[j].Side, x.Notes[j].Line = lineSide(l)
 		x.Notes[j].Quote = review.CleanQuote(l.Text)
 	}) {
-		st.focus = n.ID
-		st.view(n.Path).want = &reviewRowKey{kind: rowNote, note: n.ID}
+		a.change(func() { st.view(n.Path).want = &reviewRowKey{kind: rowNote, note: id} })
 	}
 }
 
@@ -784,23 +846,35 @@ func revisionWords(r Route, base string) string {
 	return base + ", lines as in checkpoint " + itoa(r.N)
 }
 
-func (a *App) sendNotes(st *reviewState, ag *dc.Agent) {
+// sendNotes sends the saved notes to the agent as one message, once.
+func (a *App) sendNotes(st *reviewState) {
+	r := st.r
+	r.Kind, r.N, r.Label, r.Title = routeTalk, 0, "", a.nameAt(r)
+	if ag := a.rowAt(r).Agent; ag != nil {
+		r.Harness = ag.Harness
+	}
 	have := a.notes[reviewKey(st.r)]
 	ready := have.ready()
-	if len(ready) == 0 {
+	if len(ready) == 0 || !a.may(r.Machine, messageRight(r.Harness)) {
 		return
 	}
-	text := review.Compose(review.Message{From: "the person", Base: revisionWords(st.r, have.Base), Notes: ready, SenderBy: review.ByHuman})
-	if len(text) > reviewTextMax {
-		a.toast, a.toastAt = "Not sent: the notes are too long for one message. Delete some notes or make them shorter.", a.now()
+	if a.closed(r) {
+		a.say(r.Title+" is closed. Your notes stay here.", nil)
 		return
 	}
 	id := "phone-" + rand.Text()
 	if !a.changeNotes(st, func(n *reviewNotes) { n.Sending = id }) {
 		return
 	}
-	if !a.sendTextAs(id, st.r, ag, text) {
+	text := review.Compose(review.Message{From: "the person", Base: revisionWords(st.r, have.Base), Notes: ready, SenderBy: review.ByHuman})
+	if _, err := a.send(r, message{ID: id, Text: text}); err != nil {
 		a.changeNotes(st, func(n *reviewNotes) { n.Sending = "" })
+		words := err.Error()
+		if err == errTooLong {
+			words = "Not sent: the notes are too long for one message. Delete some notes or make them shorter."
+		}
+		a.say(words, nil)
+		a.feel(FeelWrong)
 		return
 	}
 	sent := func(n *reviewNotes) {
@@ -810,14 +884,17 @@ func (a *App) sendNotes(st *reviewState, ag *dc.Agent) {
 	if !a.changeNotes(st, sent) {
 		have.Notes = slices.Clone(have.Notes)
 		sent(&have)
-		a.notes = maps.Clone(a.notes)
-		a.notes[reviewKey(st.r)] = have
-		st.noteRev++
+		a.change(func() {
+			a.notes = maps.Clone(a.notes)
+			a.notes[reviewKey(st.r)] = have
+			a.settleReview(st)
+		})
 	}
 	words := count(len(ready), "note")
-	if m := a.machineOf(st.r.Machine); m == nil || !m.Up() {
-		a.toast, a.toastAt = "Saved "+words+" to send when "+st.r.Machine+" connects.", a.now()
+	if !a.isUp(r.Machine) {
+		a.say("Saved "+words+" to send when "+r.Machine+" connects.", nil)
 		return
 	}
-	a.toast, a.toastAt = "Sending "+words+" to "+st.r.Title, a.now()
+	a.feel(FeelDone)
+	a.say("Sending "+words+" to "+r.Title, nil)
 }

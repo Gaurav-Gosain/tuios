@@ -233,6 +233,7 @@ func (a *App) changesFull(t *talk, steps []appui.Step) {
 					if at := a.filePath(t, stepFile(&st)); at != "" {
 						wellButton("Open", func() { a.openTalkFile(t, at) })
 					}
+					wellButton("Review", func() { a.openChange(t.r, st.Diff, stepFile(&st)) })
 				})
 				column(s.Background(tone.Well)).Children(func() { wideText(func() { diffLines(st.Diff, 1<<30) }) })
 			})

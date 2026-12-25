@@ -52,6 +52,7 @@ func (a *App) agentItems(m *ui.Menu, r Route) {
 	}
 	if ag != nil && ag.Harness != "" {
 		m.Item("Conversation").OnClick(func() { a.openTalkOf(r, ag.Harness) })
+		m.Item("Changes").OnClick(to(routeReview))
 	} else {
 		m.Item("Messages").OnClick(to(routeThread))
 	}

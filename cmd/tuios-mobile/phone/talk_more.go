@@ -187,14 +187,18 @@ func (a *App) checkpointsPage(r Route) {
 			ui.Show(func() bool { return len(list.Get()) > 0 }, func() {
 				card(func() {
 					ui.For(list, func(k checkpoint) int { return k.N }, func(k checkpoint) {
-						item{Icon: "history", Name: fixed(k.title()), First: ui.Untrack(list.Get)[0].N == k.N, NoChevron: true, Line: func() string {
+						item{Icon: "history", Name: fixed(k.title()), First: ui.Untrack(list.Get)[0].N == k.N, Line: func() string {
 							a.clock.Get()
 							words := "Checkpoint " + itoa(k.N)
 							if age := Age(a.now(), k.At, false); age != "" {
 								words += ", " + age
 							}
 							return words
-						}, Tap: func() { a.askRestore(r, k, func() { read(func() {}) }) }}.show()
+						}, Tap: func() {
+							to := r
+							to.Kind, to.N, to.Label, to.Title = routeCheckpoint, k.N, k.title(), a.nameAt(r)
+							a.Open(to, false)
+						}}.show()
 					})
 				})
 			})
