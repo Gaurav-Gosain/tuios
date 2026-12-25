@@ -179,3 +179,19 @@ func TestPaneNameIsNoID(t *testing.T) {
 		t.Errorf("the pane is called %q", got)
 	}
 }
+
+// TestThePageHasTheNameOfItsPane: the name that a screen reader says is the name
+// of the pane on the screen, also when the person goes to another one.
+func TestThePageHasTheNameOfItsPane(t *testing.T) {
+	b := inShells()
+	b.ws = []dc.WindowRow{{ID: "w1", Title: "build"}, {ID: "w2", Title: "logs"}}
+	a, tt := openShells(t, b)
+	st := a.stageOf(onePane("w1"))
+	for _, want := range []struct{ pane, name string }{{"w2", "logs"}, {"w1", "build"}} {
+		a.choosePane(st.route(want.pane))
+		tt.Advance(time.Second)
+		if got := a.routers[a.tab.Peek()].Title(); got != want.name {
+			t.Errorf("with %s on the screen the page is called %q", want.name, got)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"cmp"
 	"runtime"
 	"time"
 
@@ -165,8 +166,8 @@ func (a *App) region(t Tab) {
 			return s.Of()
 		})).PressKey(func() string { return a.aim(t) }).Children(func() {
 			rt.View(func(p *ui.Route) {
-				if r, ok := a.routeAt(p.Path()); ok {
-					p.Title(r.Title)
+				if _, ok := a.routeAt(p.Path()); ok {
+					p.Title(func() string { return a.pageName(p.Path()) })
 					ui.DynamicOn(func() string {
 						a.on()
 						now, _ := a.routeAt(p.Path())
@@ -200,6 +201,21 @@ func (a *App) pageLeft() float32 {
 		return railWidth + a.listWidth()
 	}
 	return railWidth
+}
+
+// pageName is what a screen reader calls the page at path. A page of panes has
+// the name of the pane that it shows, also after another one closed.
+func (a *App) pageName(path string) string {
+	a.on()
+	r, _ := a.routeAt(path)
+	if r.Kind != routePane && r.Kind != routeSession {
+		return r.Title
+	}
+	st := a.stageOf(r)
+	if pane := a.paneIn(st, a.panes(st)); pane != "" {
+		return a.paneName(st.route(pane))
+	}
+	return cmp.Or(r.Title, r.Session)
 }
 
 // pageTone is the color under a page: the ground, or the sheet beside a list.
