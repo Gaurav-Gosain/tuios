@@ -55,10 +55,10 @@ concurrency:
 # run one at a time on E2E_ISOLATED extra runners, each with only lane 0.
 # The plan checks every lane against E2E_LANE_LIMIT.
 env:
-  E2E_SHARDS: "16"
+  E2E_SHARDS: "12"
   E2E_ISOLATED: "2"
-  E2E_LANES: "2"
-  E2E_LANE_LIMIT: 6m
+  E2E_LANES: "4"
+  E2E_LANE_LIMIT: 4m
   # A partial selection fills lanes to about this much each and leaves the
   # rest empty, so a small change does not start every runner.
   E2E_LANE_FILL: 3m
@@ -190,7 +190,7 @@ jobs:
       # not in the durations file yet counts as the mean. A partial selection
       # fills as few lanes as it needs, and a shard with no test does not
       # start, so a small change takes two or three runners instead of
-      # sixteen. When the fill gives no shard a test, the selection spreads
+      # twelve. When the fill gives no shard a test, the selection spreads
       # over every shard instead. When the fill gives every shard a test, the
       # run costs the same runners as the whole suite, so the whole suite
       # runs. The push to main then finds this run and does not run it again.
@@ -373,18 +373,14 @@ jobs:
     # globals. Each shard runs E2E_LANES go test processes side by side
     # instead, each with a list of its own. The tests mostly wait on a pty or
     # a daemon: a serial run used about one CPU second in five of its wall
-    # time, so two lanes on a four-core runner do twice the work in about the
-    # same time. Four lanes were tried: the runner stayed about two thirds
-    # idle on average, but the bursts made one to two timing-sensitive tests
-    # fail in four of seven full runs. Tests that must not overlap share a
-    # lane through e2e/tui/shardplan/together.txt.
+    # time, so four lanes fit a four-core runner. The tests that check a time
+    # or a load run alone (e2e/tui/shardplan/alone.txt). Tests that must not
+    # overlap share a lane through e2e/tui/shardplan/together.txt.
     #
     # The split was a hash of the test name until seven shards ran between 525
     # and 1054 seconds, and the long one crossed the 1080 second timeout. A
     # hash balances the count of tests, and a few tests take a minute or two.
-    # The split is now by measured time, with sixteen shards of two lanes near
-    # five minutes each (twelve until the suite outgrew them, 2026-11-09, and
-    # fourteen until 2026-11-12, when the lanes were within seconds of the limit).
+    # The split is now by measured time.
     #
     # The shard plan job names the shards that get a test, and only those
     # start. It also selects and packs the tests and builds the binaries, so
@@ -585,6 +581,8 @@ jobs:
           # at an explicit binary keeps the build step's output out of the test
           # log and makes the artifact obvious.
           TUIOS_E2E_BIN: ${{ runner.temp }}/suite/tuios
+          # The lanes share the builds with another version, one build each.
+          TUIOS_E2E_VARIANTS: ${{ runner.temp }}/variants
           SHARD: ${{ matrix.shard }}
           # The harness forwards it to every client: 0 is Bubble Tea's
           # renderer, and empty leaves the default, cells.
