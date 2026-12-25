@@ -36,8 +36,21 @@ type Term struct {
 
 	img images
 
+	gen         uint64
+	runCacheGen uint64
+	runCache    map[int64]cachedRow
+
 	changed   func()
 	repainted func()
+}
+
+type cachedRow struct {
+	runs   []Run
+	hasImg bool
+}
+
+func (t *Term) invalidateLocked() {
+	t.gen++
 }
 
 // New returns a Term of cols by rows with the palette pal. changed, when
@@ -69,6 +82,7 @@ func (t *Term) notify() {
 func (t *Term) SetPalette(p Palette) {
 	t.mu.Lock()
 	t.pal = p
+	t.invalidateLocked()
 	report := t.repainted
 	t.mu.Unlock()
 	if report != nil {
@@ -117,12 +131,15 @@ func (t *Term) applyLocked(kind byte, payload []byte) bool {
 			t.offset = min(was+max(0, t.emu.ScrollbackLen()-kept), t.emu.ScrollbackLen())
 		}
 		t.seen = t.historyLocked()
+		t.invalidateLocked()
 	case daemonclient.PaneFrameGraphics:
 		t.graphicsLocked(payload)
+		t.invalidateLocked()
 	case daemonclient.PaneFrameOutput:
 		if len(payload) > 8 {
 			_, _ = t.emu.Write(payload[8:])
 			t.keepViewLocked()
+			t.invalidateLocked()
 		}
 	case daemonclient.PaneFrameResize:
 		if len(payload) >= 12 {
@@ -130,6 +147,7 @@ func (t *Term) applyLocked(kind byte, payload []byte) bool {
 			if cols > 0 && rows > 0 {
 				t.emu.Resize(cols, rows)
 				t.keepViewLocked()
+				t.invalidateLocked()
 			}
 		}
 	case daemonclient.PaneFrameEnd:
@@ -151,6 +169,7 @@ func (t *Term) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	n, err := t.emu.Write(p)
 	t.keepViewLocked()
+	t.invalidateLocked()
 	t.mu.Unlock()
 	t.notify()
 	return n, err
@@ -186,6 +205,7 @@ func (t *Term) Resize(cols, rows int) {
 	t.mu.Lock()
 	t.emu.Resize(cols, rows)
 	t.keepViewLocked()
+	t.invalidateLocked()
 	t.mu.Unlock()
 	t.notify()
 }

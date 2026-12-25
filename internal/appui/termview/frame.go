@@ -74,8 +74,29 @@ func (t *Term) Frame() Frame {
 	top := t.topLocked()
 	from, to := t.sel.ordered()
 	t.img.pieces = t.img.pieces[:0]
+	if t.runCacheGen != t.gen {
+		clear(t.runCache)
+		t.runCacheGen = t.gen
+	}
+	dropped := t.emu.HistoryDropped()
+	sbLen := int64(t.emu.ScrollbackLen())
 	line := func(abs int64) Line {
-		l := Line{Runs: t.runsLocked(t.lineLocked(abs), cols, int(abs-top))}
+		var runs []Run
+		if cr, ok := t.runCache[abs]; ok && !cr.hasImg {
+			runs = cr.runs
+		} else {
+			var hasImg bool
+			runs, hasImg = t.rowRunsLocked(abs, dropped, sbLen, cols, rows, int(abs-top))
+			if !hasImg {
+				if t.runCache == nil {
+					t.runCache = make(map[int64]cachedRow, rows+8)
+				} else if len(t.runCache) > 512 {
+					clear(t.runCache)
+				}
+				t.runCache[abs] = cachedRow{runs: runs}
+			}
+		}
+		l := Line{Runs: runs}
 		if t.selOn && abs >= from.Row && abs <= to.Row {
 			a, b := 0, cols
 			if abs == from.Row {
@@ -105,12 +126,26 @@ func (t *Term) Frame() Frame {
 	return f
 }
 
-func (t *Term) runsLocked(line uv.Line, cols, y int) []Run {
+func (t *Term) rowRunsLocked(abs, dropped, sbLen int64, cols, rows, y int) ([]Run, bool) {
+	var sbLine uv.Line
+	liveY := -1
+	switch {
+	case abs < dropped:
+		return nil, false
+	case abs < dropped+sbLen:
+		sbLine = t.emu.ScrollbackLine(int(abs - dropped))
+	default:
+		liveY = int(abs - dropped - sbLen)
+		if liveY >= rows {
+			return nil, false
+		}
+	}
 	var runs []Run
 	var text strings.Builder
 	var cur uv.Style
 	link := ""
 	start, cells := 0, 0
+	hasImg := false
 	flush := func() {
 		if cells == 0 {
 			return
@@ -121,8 +156,10 @@ func (t *Term) runsLocked(line uv.Line, cols, y int) []Run {
 	}
 	for x := 0; x < cols; x++ {
 		var c *uv.Cell
-		if x < len(line) {
-			c = &line[x]
+		if liveY >= 0 {
+			c = t.emu.CellAt(x, liveY)
+		} else if x < len(sbLine) {
+			c = &sbLine[x]
 		}
 		if c != nil && c.Width == 0 && c.Content == "" && x > 0 {
 			continue
@@ -139,6 +176,7 @@ func (t *Term) runsLocked(line uv.Line, cols, y int) []Run {
 				width = c.Width
 			}
 			if imageCell(content) {
+				hasImg = true
 				t.notePiece(c, x, y)
 				content, width, style = " ", 1, uv.Style{Bg: c.Style.Bg}
 			}
@@ -158,7 +196,7 @@ func (t *Term) runsLocked(line uv.Line, cols, y int) []Run {
 		}
 	}
 	flush()
-	return runs
+	return runs, hasImg
 }
 
 func (t *Term) styled(s uv.Style, r Run) Run {
