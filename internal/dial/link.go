@@ -1,6 +1,7 @@
 package dial
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net"
@@ -48,6 +49,8 @@ func (t *hostLink) status() daemonclient.TransportStatus {
 		st.DaemonVersion, st.RTTMillis = r.DaemonVersion, int(r.RTTMillis)
 		st.Text = fmt.Sprintf("Connected, tuios %s, %d ms", r.DaemonVersion, r.RTTMillis)
 	case r.Status == federation.StatusConnecting:
+	case r.Status == federation.StatusReconnecting:
+		st.Text = cmp.Or(r.Reason, st.Text)
 	default:
 		st.State = daemonclient.TransportDown
 		st.Text = string(r.Status)

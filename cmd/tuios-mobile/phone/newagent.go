@@ -451,6 +451,8 @@ type newView struct {
 	places         []place
 	ready, loading bool
 	starting, away bool
+	// connects is set while no machine is connected and one of them connects.
+	connects       bool
 	busy, said     string
 	voice, canCopy bool
 	// warns is set while note is a warning.
@@ -471,7 +473,12 @@ func (a *App) newViewNow() newView {
 	v := newView{place: place{machine, n.Folder}, harness: n.Harness, places: a.placesNow(place{machine, n.Folder}), starting: f.starting,
 		busy: f.busy, said: f.note, voice: f.asksVoice, pictures: len(f.pics), away: !slices.ContainsFunc(a.snap.Machines, Machine.Up), canCopy: f.card == nil || f.card.Project != ""}
 	if v.away {
-		v.agent, v.harness = programName(f.kept.By[f.kept.Machine].Harness), f.kept.By[f.kept.Machine].Harness
+		v.connects = slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return m.Status.State == dc.TransportConnecting })
+		v.harness = cmp.Or(n.Harness, f.kept.By[machine].Harness, f.kept.By[f.kept.Machine].Harness)
+		v.agent = programName(v.harness)
+		if g, ok := c.Agent(v.harness); ok {
+			v.agent = g.Label()
+		}
 		return v
 	}
 	if m := a.machineOf(machine); m == nil || !m.Up() {

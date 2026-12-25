@@ -393,6 +393,36 @@ func TestNewWithoutAMachine(t *testing.T) {
 	}
 }
 
+// TestNewWhileTheLinkComesBack: a link that drops for a moment does not tell the
+// person to start a machine, and the agent keeps its name and its text.
+func TestNewWhileTheLinkComesBack(t *testing.T) {
+	r := openNew(t, aPhone)
+	r.shows("web")
+	r.typing(336)
+	r.write(newField, "Limit the login route")
+	r.sees("Agent: Claude")
+	r.tap("Agent: Claude")
+	link := func(st dc.TransportState) {
+		r.b.Change(func() {
+			for i := range r.b.Machines {
+				r.b.Machines[i].Status.State = st
+			}
+		})
+		r.a.Redraw()
+		r.settle()
+	}
+	link(dc.TransportConnecting)
+	r.sees("tuios is connecting. Your text stays here.")
+	r.hides("No machine answers now. Start one, then try again.")
+	r.sees("Agent: Claude")
+	link(dc.TransportDown)
+	r.sees("No machine answers now. Start one, then try again.")
+	link(dc.TransportUp)
+	r.hides("tuios is connecting. Your text stays here.")
+	r.hides("No machine answers now. Start one, then try again.")
+	r.sees("Agent: Claude")
+}
+
 func TestNewTerminal(t *testing.T) {
 	var calls []caught
 	r := openNew(t, aPhone, func(b *phonetest.Backend) { catch(b, "new-window", &calls) })

@@ -201,7 +201,7 @@ func DialTRP(ctx context.Context, cfg TRPConfig) (daemonclient.Transport, string
 		return nil, addr, err
 	}
 	if err := sayHello(ctx, l, cfg.ClientVersion); err != nil {
-		if st := l.Status(); st.State == daemonclient.TransportDown {
+		if st := l.Status(); st.State == daemonclient.TransportDown || st.Detail != "" {
 			err = errors.New(st.Text + " " + st.Detail)
 		}
 		_ = l.Close()

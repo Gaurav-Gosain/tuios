@@ -101,7 +101,7 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 			under = column(s.PaddingX(margin)).Children(func() {
 				in = a.newText(v, typing, cramped, box)
 				ui.Show(func() bool { return !typing() }, func() {
-					ui.Show(func() bool { return v.Get().away }, func() { column(s.PaddingBottom(20)).Children(a.nothingAnswers) }, func() {
+					ui.Show(func() bool { return v.Get().away }, func() { column(s.PaddingBottom(20)).Children(func() { a.nothingAnswers(v) }) }, func() {
 						a.newChoices(v)
 						ui.Show(func() bool { return a.scale() >= hugeText }, func() { a.terminalInstead(v) })
 					})
@@ -616,8 +616,11 @@ func (a *App) agentPill(v *ui.Memo[newView], named, arrow func() bool, fn func()
 	})
 }
 
+// connectsWords is what New says while the link comes back by itself.
+const connectsWords = "tuios is connecting. Your text stays here."
+
 // nothingAnswers is New while no machine is connected.
-func (a *App) nothingAnswers() {
+func (a *App) nothingAnswers(v *ui.Memo[newView]) {
 	away := ui.NewMemoFunc(func() []place {
 		a.on()
 		a.clock.Get()
@@ -633,7 +636,12 @@ func (a *App) nothingAnswers() {
 		return out
 	}, slices.Equal)
 	column(s.Gap(16), s.Padding(4, 0)).Children(func() {
-		txt("No machine answers now. Start one, then try again. Your text stays here.", font.Body, tone.Text2)
+		txt(func() string {
+			if v.Get().connects {
+				return connectsWords
+			}
+			return "No machine answers now. Start one, then try again. Your text stays here."
+		}, font.Body, tone.Text2)
 		column(s.Gap(12)).Children(func() {
 			ui.For(away, func(m place) string { return m.Machine }, func(m place) {
 				row(s.Gap(14), s.Align(s.Start)).Children(func() {
@@ -820,6 +828,8 @@ func (a *App) newNotes(v *ui.Memo[newView], at notesAt) {
 			return n.denied
 		case n.problem != "":
 			return n.problem
+		case n.away && n.connects && at == notesLine:
+			return connectsWords
 		case n.away && at == notesLine:
 			return "No machine answers now. Start one, then try again."
 		case n.warns || n.unplaced:
