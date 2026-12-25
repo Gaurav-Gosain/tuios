@@ -401,6 +401,8 @@ func TestSendNowLeavesTheQueueToAQuestion(t *testing.T) {
 	for _, seen := range []bool{true, false} {
 		r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{q}; b.m.State.Read = b.m.State.Opened })
 		r.a.change(func() { r.a.keepText(readerAt, "one", "q1", "plan") })
+		r.until("the queue", func() bool { return r.HasText("1 message waits") })
+		r.openQueue()
 		r.until("ready", func() bool { _, ok := r.AccessNamed("Send now: plan"); return ok })
 		r.a.B = &askingQueue{r.b, seen, func() {
 			if seen {
