@@ -796,7 +796,14 @@ func lineWidth(data []byte) (width, n int) {
 	return int(w), n
 }
 
-func (sb *Scrollback) decodeRows(from, end int, block []uv.Cell, out []uv.Line) ([]uv.Line, []uv.Cell) {
+type decodeStyleCache struct {
+	st   packedStyle
+	link uv.Link
+	id   uint16
+	used bool
+}
+
+func (sb *Scrollback) decodeCellRows(from, end int, tab *cellTables, block []cell, out [][]cell) ([][]cell, []cell) {
 	from, end = max(from, 0), min(end, sb.length)
 	if from >= end {
 		return out[:0], block
@@ -813,10 +820,13 @@ func (sb *Scrollback) decodeRows(from, end int, block []uv.Cell, out []uv.Line) 
 		total += w
 	}
 	if cap(block) < total {
-		block = make([]uv.Cell, total)
+		block = make([]cell, total)
+	} else {
+		block = block[:total]
+		clear(block)
 	}
-	block = block[:total]
 	out = slices.Grow(out[:0], end-from)
+	var sc [8]decodeStyleCache
 	at := 0
 	for i := from; i < end; i++ {
 		ci, li := sb.locate(i)
@@ -825,14 +835,115 @@ func (sb *Scrollback) decodeRows(from, end int, block []uv.Cell, out []uv.Line) 
 		start, stop := sb.chunks[ci].lineRange(li)
 		data := raw[start:stop]
 		w, n := lineWidth(data)
-		line := block[at : at+w : at+w]
+		row := block[at : at+w : at+w]
 		at += w
 		if n > 0 {
-			sb.decodeInto(line, data[n:])
+			sb.decodeCellsInto(row, data[n:], tab, &sc)
 		}
-		out = append(out, line)
+		out = append(out, row)
 	}
 	return out, block
+}
+
+func (sb *Scrollback) decodeCellsInto(dst []cell, data []byte, tab *cellTables, cache *[8]decodeStyleCache) {
+	x := 0
+	var style packedStyle
+	var link uv.Link
+	var links []uv.Link
+	styleID := uint16(0)
+	lookupStyle := func() uint16 {
+		if style == (packedStyle{}) && link == (uv.Link{}) {
+			return 0
+		}
+		slot := (style.fg ^ style.bg*3 ^ style.ul*7 ^ uint32(style.attrs)*13 ^ uint32(style.underline)*29) & 7
+		if e := &cache[slot]; e.used && e.st == style && e.link == link {
+			return e.id
+		}
+		uvs := sb.unpackStyle(style)
+		id, _ := tab.styleID(&uvs, &link)
+		cache[slot] = decodeStyleCache{st: style, link: link, id: id, used: true}
+		return id
+	}
+	for i := 0; i < len(data) && x < len(dst); {
+		b := data[i]
+		if b < utf8.RuneSelf {
+			rem := min(len(data)-i, len(dst)-x)
+			j := 0
+			for j < rem && data[i+j] < utf8.RuneSelf {
+				dst[x+j] = cell{r: uint32(data[i+j]) ^ runeBias, style: styleID}
+				j++
+			}
+			i += j
+			x += j
+			continue
+		}
+		switch b {
+		case sbStyle:
+			var ok bool
+			style, i, ok = readStyle(data, i+1)
+			if !ok {
+				return
+			}
+			styleID = lookupStyle()
+		case sbLink:
+			var ok bool
+			link, links, i, ok = readLink(data, i+1, links)
+			if !ok {
+				return
+			}
+			styleID = lookupStyle()
+		case sbCell:
+			if i+1 >= len(data) {
+				return
+			}
+			w := data[i+1]
+			c, next, ok := sb.readCellContent(data, i+2, tab)
+			if !ok {
+				return
+			}
+			i = next
+			c.w = w ^ 1
+			c.style = styleID
+			dst[x] = c
+			x++
+		default:
+			c, next, ok := sb.readCellContent(data, i, tab)
+			if !ok {
+				return
+			}
+			i = next
+			c.style = styleID
+			dst[x] = c
+			x++
+		}
+	}
+}
+
+func (sb *Scrollback) readCellContent(data []byte, i int, tab *cellTables) (cell, int, bool) {
+	if i >= len(data) {
+		return cell{}, i, false
+	}
+	switch data[i] {
+	case sbEmpty:
+		return cell{flags: cellNoText}, i + 1, true
+	case sbGrapheme:
+		s, next, ok := readString(data, i+1)
+		if !ok {
+			return cell{}, i, false
+		}
+		id, _ := tab.clusterID(string(s))
+		return cell{r: id, flags: cellGrapheme}, next, true
+	case sbStyle, sbLink, sbCell:
+		return cell{}, i, false
+	}
+	if b := data[i]; b < utf8.RuneSelf {
+		return cell{r: uint32(b) ^ runeBias}, i + 1, true
+	}
+	r, size := utf8.DecodeRune(data[i:])
+	if r == utf8.RuneError && size <= 1 {
+		return cell{}, i, false
+	}
+	return cell{r: uint32(r) ^ runeBias}, i + size, true
 }
 
 func (sb *Scrollback) decodeInto(line uv.Line, data []byte) uv.Line {

@@ -15,9 +15,6 @@ func clearReflowScratch(sc *reflowScratch) {
 	if sc == nil {
 		return
 	}
-	for _, buf := range [][]uv.Cell{sc.grid, sc.hist, sc.block} {
-		clear(buf[:cap(buf)])
-	}
 	clear(sc.rows[:cap(sc.rows)])
 	clear(sc.lines[:cap(sc.lines)])
 	clear(sc.segs[:cap(sc.segs)])
@@ -35,13 +32,13 @@ type reflowScratch struct {
 	rows     []reflowRow
 	ints     []int
 	lines    []logicalLine
-	segs     []uv.Line
+	segs     [][]cell
 	flags    []rowFlag
-	hist     []uv.Cell
-	histRows []uv.Line
-	block    []uv.Cell
-	blank    uv.Line
-	grid     []uv.Cell
+	hist     []cell
+	histRows [][]cell
+	block    []cell
+	blank    []cell
+	grid     []cell
 	rowOff   []int
 	tails    []uv.Line
 	cnt      *reflowScratch
@@ -54,7 +51,7 @@ func (e *Emulator) ReleaseReflowScratch() {
 }
 
 type reflowRow struct {
-	cells  uv.Line
+	cells  []cell
 	flags  rowFlag
 	frozen bool
 }
@@ -64,7 +61,7 @@ type reflowPoint struct {
 }
 
 type logicalLine struct {
-	segs   []uv.Line
+	segs   [][]cell
 	cols   int
 	keep   int
 	frozen bool
@@ -77,22 +74,18 @@ type reflowSource struct {
 	rowStart []int
 }
 
-func cellCols(c *uv.Cell) int {
-	return max(c.Width, 1)
+func cellCols(c cell) int {
+	return max(c.width(), 1)
 }
 
-func isWideSpacer(c *uv.Cell) bool {
-	return c.Width == 0 && c.Content == ""
-}
-
-func startsWide(cells uv.Line) bool {
-	return len(cells) > 0 && cells[0].Width > 1
+func startsWide(cells []cell) bool {
+	return len(cells) > 0 && cells[0].width() > 1
 }
 
 func joinRows(rows []reflowRow, sc *reflowScratch) reflowSource {
 	var at []int
 	var lines []logicalLine
-	var all []uv.Line
+	var all [][]cell
 	if sc != nil {
 		at = grow(sc.ints[:0], 2*len(rows))
 		lines = slices.Grow(sc.lines[:0], len(rows))
@@ -101,7 +94,7 @@ func joinRows(rows []reflowRow, sc *reflowScratch) reflowSource {
 	} else {
 		at = make([]int, 2*len(rows))
 		lines = make([]logicalLine, 0, len(rows))
-		all = make([]uv.Line, 0, len(rows))
+		all = make([][]cell, 0, len(rows))
 	}
 	src := reflowSource{
 		rowLine:  at[:len(rows):len(rows)],
@@ -120,14 +113,20 @@ func joinRows(rows []reflowRow, sc *reflowScratch) reflowSource {
 			wrapped, cur.carry = false, r.flags&(rowWrapped|rowPadded)
 		}
 		if wrapped && r.flags&rowPadded != 0 && len(cells) > 0 &&
-			isBlankCell(&cells[len(cells)-1]) && startsWide(rows[i+1].cells) {
+			cells[len(cells)-1].blank() && startsWide(rows[i+1].cells) {
 			cells = cells[:len(cells)-1]
 		}
-		for x := range cells {
-			if c := &cells[x]; !isWideSpacer(c) {
-				cur.cols += cellCols(c)
+		cols := len(cells)
+		for _, c := range cells {
+			if c.w != 0 {
+				if c.spacer() {
+					cols--
+				} else if w := c.width(); w > 1 {
+					cols += w - 1
+				}
 			}
 		}
+		cur.cols += cols
 		if len(cells) > 0 {
 			all = append(all, cells)
 		}
@@ -137,7 +136,7 @@ func joinRows(rows []reflowRow, sc *reflowScratch) reflowSource {
 		cur.segs = all[first:len(all):len(all)]
 		for cur.carry == 0 && len(cur.segs) > 0 {
 			seg := cur.segs[len(cur.segs)-1]
-			for len(seg) > 0 && isBlankCell(&seg[len(seg)-1]) {
+			for len(seg) > 0 && seg[len(seg)-1].blank() {
 				seg = seg[:len(seg)-1]
 				cur.cols--
 			}
@@ -167,28 +166,32 @@ func (src *reflowSource) offset(row, col int) (line, at int) {
 	return src.rowLine[row], src.rowStart[row] + col
 }
 
-func (l *logicalLine) walk(width int, fn func(c *uv.Cell, off, row, col int, early bool) bool) (endRow, endCol int) {
-	row, col, off := 0, 0, 0
+func (l *logicalLine) countEnd(width int) (endRow, endCol int) {
+	row, col := 0, 0
 	for _, seg := range l.segs {
-		for x := range seg {
-			c := &seg[x]
-			if isWideSpacer(c) {
+		for _, c := range seg {
+			if c.w == 0 {
+				if col+1 > width {
+					if l.frozen {
+						return row, col
+					}
+					row++
+					col = 0
+				}
+				col++
+				continue
+			}
+			if c.spacer() {
 				continue
 			}
 			w := min(cellCols(c), width)
-			early := false
 			if l.frozen && col+w > width {
 				return row, col
 			}
 			if col+w > width {
-				early = col < width
 				row++
 				col = 0
 			}
-			if fn != nil && !fn(c, off, row, col, early) {
-				return row, col
-			}
-			off += cellCols(c)
 			col += w
 		}
 	}
@@ -199,7 +202,7 @@ func (l *logicalLine) rows(width int) int {
 	if l.frozen {
 		return 1
 	}
-	endRow, endCol := l.walk(width, nil)
+	endRow, endCol := l.countEnd(width)
 	n := endRow + 1
 	if l.keep > l.cols {
 		n += (endCol + l.keep - l.cols - 1) / width
@@ -211,13 +214,13 @@ type reflowPlan struct {
 	src     reflowSource
 	width   int
 	lineRow []int
-	cells   []uv.Cell
+	cells   []cell
 	flags   []rowFlag
 	rowOff  []int
 	tails   []uv.Line
 }
 
-func newPlan(src reflowSource, width int, sc *reflowScratch) reflowPlan {
+func newPlan(src reflowSource, width int, tab *cellTables, sc *reflowScratch) reflowPlan {
 	p := reflowPlan{src: src, width: width}
 	if sc != nil {
 		used := 2 * len(src.rowLine)
@@ -237,11 +240,9 @@ func newPlan(src reflowSource, width int, sc *reflowScratch) reflowPlan {
 	total := p.lineRow[len(src.lines)]
 	if sc != nil && cap(sc.block) >= total*width {
 		p.cells = sc.block[:total*width]
+		clear(p.cells)
 	} else {
-		p.cells = make([]uv.Cell, total*width)
-	}
-	for i := range p.cells {
-		p.cells[i] = uv.EmptyCell
+		p.cells = make([]cell, total*width)
 	}
 	if sc != nil {
 		sc.flags = grow(sc.flags, total)
@@ -260,27 +261,71 @@ func newPlan(src reflowSource, width int, sc *reflowScratch) reflowPlan {
 			p.flags[r] = rowWrapped
 		}
 		placed := 0
-		endRow, endCol := line.walk(width, func(c *uv.Cell, off, row, col int, early bool) bool {
-			r := base + row
-			placed++
-			if col == 0 {
-				p.rowOff[r] = off
+		row, col, off := 0, 0, 0
+		rowCells := p.cells[base*width : (base+1)*width]
+		frozenStop := false
+		for _, seg := range line.segs {
+			for _, c := range seg {
+				if c.w == 0 {
+					if col >= width {
+						if line.frozen {
+							frozenStop = true
+							break
+						}
+						row++
+						col = 0
+						rowCells = p.cells[(base+row)*width : (base+row+1)*width]
+					}
+					if col == 0 {
+						p.rowOff[base+row] = off
+					}
+					rowCells[col] = c
+					placed++
+					off++
+					col++
+					continue
+				}
+				if c.spacer() {
+					continue
+				}
+				cw := cellCols(c)
+				w := min(cw, width)
+				if line.frozen && col+w > width {
+					frozenStop = true
+					break
+				}
+				if col+w > width {
+					if col < width {
+						p.flags[base+row] |= rowPadded
+					}
+					row++
+					col = 0
+					rowCells = p.cells[(base+row)*width : (base+row+1)*width]
+				}
+				if col == 0 {
+					p.rowOff[base+row] = off
+				}
+				placed++
+				if cw > width {
+					rowCells[col] = cell{style: c.style}
+				} else {
+					rowCells[col] = c
+					for j := 1; j < w; j++ {
+						rowCells[col+j] = zeroWidthCell
+					}
+				}
+				off += cw
+				col += w
 			}
-			if early {
-				p.flags[r-1] |= rowPadded
+			if frozenStop {
+				break
 			}
-			cell := *c
-			if cellCols(c) > width {
-				cell = uv.Cell{Content: " ", Width: 1, Style: c.Style, Link: c.Link}
-			}
-			p.row(r).Set(col, &cell)
-			return true
-		})
-		for r := base + endRow + 1; r < p.lineRow[i+1]; r++ {
-			p.rowOff[r] = line.cols + (width - endCol) + (r-base-endRow-1)*width
+		}
+		for r := base + row + 1; r < p.lineRow[i+1]; r++ {
+			p.rowOff[r] = line.cols + (width - col) + (r-base-row-1)*width
 		}
 		if line.frozen {
-			p.tails[base] = frozenTail(line, placed)
+			p.tails[base] = frozenTail(line, placed, tab)
 		}
 		if line.carry != 0 {
 			p.flags[p.lineRow[i+1]-1] |= line.carry
@@ -289,23 +334,23 @@ func newPlan(src reflowSource, width int, sc *reflowScratch) reflowPlan {
 	return p
 }
 
-func frozenTail(line *logicalLine, placed int) uv.Line {
+func frozenTail(line *logicalLine, placed int, tab *cellTables) uv.Line {
 	var tail uv.Line
 	n := 0
 	for _, seg := range line.segs {
-		for x := range seg {
-			if !isWideSpacer(&seg[x]) {
+		for _, c := range seg {
+			if !c.spacer() {
 				n++
 			}
 			if n > placed {
-				tail = append(tail, seg[x])
+				tail = append(tail, tab.decode(c))
 			}
 		}
 	}
 	return tail
 }
 
-func (p *reflowPlan) row(r int) uv.Line { return p.cells[r*p.width : (r+1)*p.width] }
+func (p *reflowPlan) row(r int) []cell { return p.cells[r*p.width : (r+1)*p.width] }
 
 func (p *reflowPlan) locate(row, col int) (int, int) {
 	l, at := p.src.offset(row, col)
@@ -356,16 +401,16 @@ func (s *screen) fitsWithoutReflow(width, height int) bool {
 	return true
 }
 
-func historyRows(sb *Scrollback, from, end, extra int, sc *reflowScratch) []reflowRow {
+func historyRows(sb *Scrollback, from, end, extra int, tab *cellTables, sc *reflowScratch) []reflowRow {
 	var rows []reflowRow
-	var lines []uv.Line
+	var lines [][]cell
 	if sc != nil {
 		rows = slices.Grow(sc.rows[:0], end-from+extra)
-		lines, sc.hist = sb.decodeRows(from, end, sc.hist, sc.histRows)
+		lines, sc.hist = sb.decodeCellRows(from, end, tab, sc.hist, sc.histRows)
 		sc.histRows = lines
 	} else {
 		rows = make([]reflowRow, 0, end-from+extra)
-		lines, _ = sb.decodeRows(from, end, nil, nil)
+		lines, _ = sb.decodeCellRows(from, end, tab, nil, nil)
 	}
 	for i, cells := range lines {
 		rows = append(rows, reflowRow{cells: cells, flags: sb.lineFlags(from + i)})
@@ -380,11 +425,15 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	n0 := sb.Len()
 	h0 := s.buf.Height()
 	limit := reflowHistoryCap * max(height, h0)
+	if len(s.buf.tab.styles) > maxCellStyles-4096 || len(s.buf.tab.clusters) > maxCellClusters-4096 {
+		s.buf.compactTables()
+	}
+	tab := &s.buf.tab
 	sc := reflowScratchPool.Get().(*reflowScratch)
 	defer putReflowScratch(sc)
 
 	take := func(from int) ([]reflowRow, reflowSource) {
-		rows := s.buf.appendReflowRows(historyRows(sb, from, n0, h0, sc), sc)
+		rows := s.buf.appendReflowRows(historyRows(sb, from, n0, h0, tab, sc), sc)
 		sc.rows = rows
 		curRow := n0 - from + s.cur.Y
 		if prompt >= 0 {
@@ -433,7 +482,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 			for lf > 0 && end-lf < limit && sb.lineFlags(lf-1)&rowWrapped != 0 {
 				lf--
 			}
-			r := historyRows(sb, lf, end, 0, cnt)
+			r := historyRows(sb, lf, end, 0, tab, cnt)
 			cnt.rows = r
 			csrc := joinRows(r, cnt)
 			need -= countRows(&csrc)
@@ -445,7 +494,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 			total = countRows(&src)
 		}
 	}
-	p := newPlan(src, width, sc)
+	p := newPlan(src, width, tab, sc)
 	screenRow := n0 - from
 
 	cr, cc := p.locate(screenRow+s.cur.Y, s.cursorCol())
@@ -454,7 +503,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	newPhantom := false
 	if phantom != nil && *phantom {
 		c := p.row(cr)[cc]
-		if next := cc + cellCols(&c); next < width {
+		if next := cc + cellCols(c); next < width {
 			cc = next
 		} else {
 			cc = width - 1
@@ -505,12 +554,27 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 
 	sb.truncate(from)
 	for r := range top {
-		cells := p.row(r)
+		row := p.row(r)
 		if t := p.tails[r]; len(t) > 0 {
-			cells = append(cells[:len(cells):len(cells)], t...)
+			line := make(uv.Line, len(row)+len(t))
+			s.buf.decodeInto(line[:len(row)], row)
+			copy(line[len(row):], t)
+			sb.PushLine(line)
+			sb.markNewest(p.flags[r])
+			continue
 		}
-		sb.PushLine(cells)
-		sb.markNewest(p.flags[r])
+		ext := len(row)
+		for ext > 0 && row[ext-1].blank() {
+			ext--
+		}
+		plain := true
+		for _, c := range row[:ext] {
+			if !c.plainASCII() {
+				plain = false
+				break
+			}
+		}
+		sb.pushCells(row[:ext], plain, tab, width, p.flags[r])
 	}
 
 	s.buf.loadPlan(&p, top, total, width, height)

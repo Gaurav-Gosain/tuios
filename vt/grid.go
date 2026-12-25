@@ -1143,31 +1143,28 @@ func (g *grid) pushRows(sb *Scrollback, y, n int) {
 }
 
 func (g *grid) appendReflowRows(rows []reflowRow, sc *reflowScratch) []reflowRow {
-	h, w := len(g.rows), g.width
-	if cap(sc.grid) < h*w {
-		sc.grid = make([]uv.Cell, h*w)
-	}
-	block := sc.grid[:h*w]
+	w := g.width
+	sc.grid = sc.grid[:0]
 	for y := range g.rows {
-		var cells uv.Line
+		var cells []cell
+		t := g.rowTail(y)
 		switch {
-		case g.rows[y].live && g.rows[y].mirror != nil:
-			cells = g.line(y)
-			cells = cells[:len(cells):len(cells)]
 		case g.rows[y].live:
-			cells = block[y*w : (y+1)*w : (y+1)*w]
-			g.decodeInto(cells, g.rows[y].cells)
-		default:
+			cells = g.rows[y].cells
+		case g.wrap[y]&rowWrapped != 0 || len(t) > 0:
 			if len(sc.blank) != w {
-				sc.blank = make(uv.Line, w)
-				for x := range sc.blank {
-					sc.blank[x] = uv.EmptyCell
-				}
+				sc.blank = make([]cell, w)
 			}
 			cells = sc.blank
 		}
-		if t := g.rowTail(y); len(t) > 0 {
-			cells = append(cells[:len(cells):len(cells)], t...)
+		if len(t) > 0 {
+			start := len(sc.grid)
+			sc.grid = append(sc.grid, cells...)
+			for i := range t {
+				c, _ := g.tab.encode(&t[i])
+				sc.grid = append(sc.grid, c)
+			}
+			cells = sc.grid[start:len(sc.grid):len(sc.grid)]
 		}
 		rows = append(rows, reflowRow{cells: cells, flags: g.wrap[y]})
 	}
@@ -1190,8 +1187,6 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 	for y := range rows {
 		rows[y].cells = slab[y*width : (y+1)*width : (y+1)*width]
 	}
-	tab := g.tab
-	tab.reset()
 	next := grid{
 		epoch:   gridEpochs.Add(1),
 		rows:    rows,
@@ -1199,8 +1194,8 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 		wrap:    grow(g.wrap, height),
 		width:   width,
 		slab:    slab,
-		tab:     tab,
-		tabGen:  g.tabGen + 1,
+		tab:     g.tab,
+		tabGen:  g.tabGen,
 		pens:    g.pens,
 		scratch: g.scratch,
 		readMu:  g.readMu,
@@ -1213,27 +1208,22 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 		if top+y >= total {
 			break
 		}
-		cells := p.row(top + y)
+		src := p.row(top + y)
 		r := &next.rows[y]
-		next.ext[y] = width
-		ext, plain := 0, true
-		for x := range cells {
-			c := &cells[x]
-			if len(c.Content) == 1 && c.Content[0] < utf8.RuneSelf && c.Width == 1 && plainStyle(&c.Style, &c.Link) {
-				r.cells[x] = cell{r: uint32(c.Content[0]) ^ runeBias}
-				if c.Content[0] != ' ' {
-					ext = x + 1
-				}
-				continue
-			}
-			r.cells[x] = next.enc(c)
-			plain = plain && r.cells[x].plainASCII()
-			if !isBlankCell(c) {
-				ext = x + 1
-			}
+		ext := len(src)
+		for ext > 0 && src[ext-1].blank() {
+			ext--
 		}
 		next.ext[y] = ext
 		if ext > 0 || len(p.tails[top+y]) > 0 {
+			copy(r.cells[:ext], src[:ext])
+			plain := true
+			for _, c := range src[:ext] {
+				if !c.plainASCII() {
+					plain = false
+					break
+				}
+			}
 			r.live, r.plain = true, plain
 		}
 		next.wrap[y] = p.flags[top+y]
@@ -1242,6 +1232,9 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 		}
 	}
 	next.wrap[height-1] = 0
+	if len(next.tab.styles) > next.styleCap || len(next.tab.clusters) > next.clusterCap {
+		next.compactTables()
+	}
 	*g = next
 }
 
