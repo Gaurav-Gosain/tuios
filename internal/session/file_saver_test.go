@@ -96,6 +96,16 @@ func TestTheLastSaveWins(t *testing.T) {
 	}
 }
 
+func (f *accessFixture) saveWithoutFsync() {
+	f.t.Helper()
+	f.d.access.file.stopSyncing()
+	f.sess.noSync.Store(true)
+	f.d.access.file.wait()
+	if !f.sess.syncDoneBy(time.Now().Add(time.Minute)) {
+		f.t.Fatal("a save of the session did not end")
+	}
+}
+
 func (f *accessFixture) always(window, access string) string {
 	f.t.Helper()
 	id := f.open(window, access)
@@ -108,9 +118,11 @@ func (f *accessFixture) always(window, access string) string {
 // TestARevokeWaitsForTheDisk: the reply to a revoke comes after the list is on
 // disk. On a disk that does not answer it comes after a short wait and says
 // that the change is not saved. The access ends at once in both cases, and a
-// grant does not wait.
+// grant does not wait. The saves do no fsync, so a busy disk under the test
+// does not use up the wait.
 func TestARevokeWaitsForTheDisk(t *testing.T) {
 	f := newAccessFixture(t)
+	f.saveWithoutFsync()
 	first, second := f.pane("web", GrantRead), f.pane("api", GrantRead)
 	f.always(first, "write")
 	started, release, _ := holdWrites(t, &f.d.access.file)
@@ -155,9 +167,11 @@ func TestARevokeWaitsForTheDisk(t *testing.T) {
 
 // TestATakenSettingIsOnDiskWhenTheReplyComes: pane grants and lead answers are
 // saved with the session. When either is made smaller, the reply comes after
-// that file is written, or says that it is not.
+// that file is written, or says that it is not. The saves do no fsync, so a
+// busy disk under the test does not use up the wait.
 func TestATakenSettingIsOnDiskWhenTheReplyComes(t *testing.T) {
 	f := newAccessFixture(t)
+	f.saveWithoutFsync()
 	pane := f.pane("web", GrantRead)
 	saved := func() WindowState {
 		t.Helper()
