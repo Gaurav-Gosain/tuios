@@ -54,7 +54,7 @@ func rises() s.Attr {
 
 // grows is for a menu: it grows from the point or the button that opened it.
 func grows() s.Attr {
-	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0.5), s.Scale(0.4)), s.Exit(s.Opacity(0), s.Scale(0.92)))
+	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Scale(0.93)), s.Exit(s.Opacity(0), s.Scale(0.93)))
 }
 
 // comesFrom is for a dialog: it comes a part of the way from the last touch,
@@ -65,7 +65,7 @@ func (a *App) comesFrom(size ui.Size) s.Attr {
 	if at := a.touched; at != (ui.Point{}) {
 		dx, dy = (at.X-size.Width/2)*0.16, (at.Y-size.Height/2)*0.16
 	}
-	return s.Of(ui.Animate(overMove), s.Enter(s.Scale(0.8), s.X(dx), s.Y(dy)), s.Exit(s.Opacity(0), s.Scale(0.96)))
+	return s.Of(ui.Animate(overMove), s.Enter(s.Scale(0.93), s.X(dx), s.Y(dy)), s.Exit(s.Opacity(0), s.Scale(0.96)))
 }
 
 // flows is for a row of a list that changes, and for a group of rows: a new one
