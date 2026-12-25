@@ -31,13 +31,14 @@ jobs:
         with:
           go-version-file: cmd/tuios-mobile/go.mod
           cache-id: mobile-android
-      - uses: actions/cache@v6
+          save: "false"
+      - id: gradle
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-mobile-${{ hashFiles('cmd/tuios-mobile/go.mod') }}
-          restore-keys: gradle-mobile-
+          key: gradle-mobile-android
       - name: Build the app for the emulator
         working-directory: cmd/tuios-mobile
         run: |
@@ -48,6 +49,14 @@ jobs:
           tags=$(sh tailnet/tags.sh)
           GOFLAGS="-tags=$tags" "$RUNNER_TEMP/mygo" build -platform android/amd64 .
           cp dist/android/*.apk "$RUNNER_TEMP/out/tuios.apk"
+      - name: Keep the files of Gradle, one time and from one branch
+        if: github.ref == 'refs/heads/mobile-android' && steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-mobile-android
       - name: Build tuios and the walk
         run: |
           GOFLAGS="$(scripts/goflags.sh)" CGO_ENABLED=0 go build -o "$RUNNER_TEMP/out/tuios" ./cmd/tuios
