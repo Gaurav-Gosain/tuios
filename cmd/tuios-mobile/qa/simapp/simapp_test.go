@@ -446,6 +446,58 @@ func TestTuiosReachesAMachine(t *testing.T) {
 	a.Shot(device + "-search")
 }
 
+func named(t *testing.T, app, name string) string {
+	t.Helper()
+	copied := filepath.Join(t.TempDir(), name+".app")
+	for _, c := range [][]string{
+		{"cp", "-Rc", app, copied},
+		{"plutil", "-replace", "CFBundleDisplayName", "-string", name, filepath.Join(copied, "Info.plist")},
+		{"plutil", "-replace", "CFBundleName", "-string", name, filepath.Join(copied, "Info.plist")},
+		{"codesign", "--force", "--sign", "-", "--preserve-metadata=entitlements,identifier", copied},
+	} {
+		if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v\n%s", c[0], err, out)
+		}
+	}
+	return copied
+}
+
+// TestTuiosGoesOverTheTestApp: tuios is installed over the app that had the name
+// tuios-test. The machine and the key are there at the first start and at the next.
+func TestTuiosGoesOverTheTestApp(t *testing.T) {
+	app := os.Getenv("TUIOS_APP")
+	if !strings.HasSuffix(app, ".app") {
+		t.Skip("only an app for iOS goes over another one")
+	}
+	t.Setenv("TUIOS_APP", named(t, app, "tuios-test"))
+	a := Start(t)
+	a.See("Connect a machine", time.Minute)
+	key := keyOf(a)
+	m := startMachine(t, paired)
+	m.busy("billing-split")
+	m.prompt("billing-split", "Move the payments out of the billing package.")
+	connect(a, m)
+	a.See("Move the payments out of the billing package.", time.Minute)
+	if got := filepath.Base(a.Files()); got != "tuios-test" {
+		t.Fatalf("the test app keeps its files in %q", got)
+	}
+	a.Close()
+
+	a.path = app
+	a.simctl("install", a.device, a.path)
+	for _, start := range []string{"first", "next"} {
+		a.Launch()
+		a.See("Move the payments out of the billing package.", time.Minute)
+		if got := keyOf(a); got != key {
+			t.Fatalf("the key at the %s start is %q, and was %q", start, got, key)
+		}
+		if got := filepath.Base(a.Files()); got != "tuios" {
+			t.Fatalf("at the %s start tuios keeps its files in %q", start, got)
+		}
+	}
+	a.Shot(pictures() + "-over-the-test-app")
+}
+
 // TestTuiosTalksToAnAgent: the app learns over SSH that the machine has a
 // tuios:// server, and uses it at the next start. Over that link it shows the
 // conversation of an agent, and a message from the app comes to its pane.
@@ -629,14 +681,33 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	a.System("find", "Since ")
 }
 
+func unasked(t *testing.T) *App {
+	t.Helper()
+	const said = "notify: the system says "
+	for range 3 {
+		a := Start(t)
+		a.Look("dark", "large")
+		a.See("Connect a machine", time.Minute)
+		for end := time.Now().Add(10 * time.Second); a.device != "" && !strings.Contains(a.Log(), said); time.Sleep(200 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("iOS does not say in 10 seconds if the app may show messages")
+			}
+		}
+		if a.device == "" || strings.Contains(a.Log(), said+"not determined") {
+			return a
+		}
+		t.Log("iOS still knows the answer for the app of the last run, so the app starts as new again")
+	}
+	t.Fatal("iOS keeps the answer of the last run")
+	return nil
+}
+
 func allows(a *App, look string) {
 	a.t.Helper()
 	a.Launch()
 	a.See("Get a message when an agent needs you?", time.Minute)
-	if nodes, err := a.Screen(); err == nil && slices.ContainsFunc(nodes, func(n Node) bool { return n.Label == "Turn on" }) {
-		a.Press("Turn on")
-		a.System("tap", "Allow")
-	}
+	a.Press("Turn on")
+	a.System("tap", "Allow")
 	a.Press("More")
 	a.See("Notifications, On", 20*time.Second)
 	prefers(a, map[string]any{"Lock": map[string]any{"show": 1}, "live_card_look": look})
@@ -662,9 +733,7 @@ func prefers(a *App, more map[string]any) {
 // person chose, at work and when one asks. The list has its head in both.
 func TestTuiosDrawsEachLook(t *testing.T) {
 	device := pictures()
-	a := Start(t)
-	a.Look("dark", "large")
-	a.See("Connect a machine", time.Minute)
+	a := unasked(t)
 	if !a.Robot() {
 		t.Skip("only the simulator has Live Activities, and only the robot can touch them")
 	}
@@ -786,9 +855,7 @@ func TestTuiosAsksForNotifications(t *testing.T) {
 	device := pictures()
 	for _, answer := range []string{"Don’t Allow", "Allow"} {
 		t.Run(answer, func(t *testing.T) {
-			a := Start(t)
-			a.Look("dark", "large")
-			a.See("Connect a machine", time.Minute)
+			a := unasked(t)
 			if !a.Robot() {
 				t.Skip("only the robot can answer iOS")
 			}
@@ -800,12 +867,8 @@ func TestTuiosAsksForNotifications(t *testing.T) {
 			a.Launch()
 			a.See("Get a message when an agent needs you?", time.Minute)
 			a.Shot(device + "-notify-offer")
-			if nodes, err := a.Screen(); err == nil && answer == "Allow" && !slices.ContainsFunc(nodes, func(n Node) bool { return n.Label == "Turn on" }) {
-				t.Log("iOS still allows the messages of the app that the last run removed")
-			} else {
-				a.Press("Turn on")
-				a.System("tap", answer)
-			}
+			a.Press("Turn on")
+			a.System("tap", answer)
 			a.Press("More")
 			if answer != "Allow" {
 				a.See("Notifications, Blocked", 20*time.Second)

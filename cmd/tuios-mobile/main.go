@@ -109,6 +109,7 @@ func start(shared *incoming, first *touches) {
 	checkNotify := func() {
 		st, err := permissionflow.Check(permissionflow.Notifications)
 		allowed.Store(st == permissionflow.Granted || errors.Is(err, errors.ErrUnsupported))
+		log.Printf("notify: the system says %v (%v)", st, err)
 		if app != nil {
 			app.Redraw()
 		}
