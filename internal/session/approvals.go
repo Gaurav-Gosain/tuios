@@ -105,6 +105,11 @@ func ApprovalPolicyFromConfig(c config.ApprovalsConfig) ApprovalPolicy {
 	return p
 }
 
+// Holds reports whether the Inbox may answer a prompt of harness, or a plan.
+func (p ApprovalPolicy) Holds(harness string, plan bool) bool {
+	return p.Enabled[canonicalHarness(harness)] && (!plan || p.Plans)
+}
+
 func narrowApprovalPolicy(was, next ApprovalPolicy) (kept ApprovalPolicy, waits bool) {
 	kept = next
 	for _, r := range was.Risk {

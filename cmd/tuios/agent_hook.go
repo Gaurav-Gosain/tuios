@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/agenthook"
-
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/spf13/cobra"
@@ -91,14 +91,18 @@ answer the Inbox item, for up to hold_seconds (120 by default). A Claude Code pl
 the harness's own decision. It prints nothing, and the harness asks in its pane as before,
 when the wait ends without an answer, when approvals are off, when the daemon
 is gone or restarts, and on any error. It never prints an approval it was not
-given.`,
+given. This hook has 5s for its report, not 500ms, because the Inbox cannot
+answer a prompt that was not reported. --timeout sets one limit for both.`,
 		Example: `  # What a Claude Code hook runs
   tuios agent-hook claude-code --integration 1
 
   # Try a payload by hand
   echo '{"hook_event_name":"Stop","session_id":"s1"}' | tuios agent-hook claude --explain`,
 		Args: cobra.RangeArgs(1, 3),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !cmd.Flags().Changed("timeout") {
+				o.Timeout = 0
+			}
 			agenthook.Run(o, args, agenthook.IO{
 				Stdin:    os.Stdin,
 				StdinTTY: term.IsTerminal(int(os.Stdin.Fd())),
@@ -114,6 +118,7 @@ given.`,
 				},
 				Self:       integration.SelfProcess,
 				HarnessPID: integration.HarnessPID,
+				Holds:      configHoldsApprovals,
 				StampDir:   statusLineStampDir,
 				Now:        time.Now,
 			})
@@ -127,6 +132,11 @@ given.`,
 	cmd.Flags().IntVar(&o.Integration, "integration", 0, "Version marker of a managed hook entry. tuios ignores it")
 	_ = cmd.Flags().MarkHidden("integration")
 	return cmd
+}
+
+func configHoldsApprovals(harness string, plan bool) bool {
+	cfg, err := config.LoadExistingUserConfig()
+	return err == nil && cfg != nil && cfg.Agents.On() && session.ApprovalPolicyFromConfig(cfg.Agents.Approvals).Holds(harness, plan)
 }
 
 type verbCaller = agenthook.Caller

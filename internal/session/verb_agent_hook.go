@@ -91,6 +91,7 @@ func (d *Daemon) peerHookIO(cs *connState, env map[string]string, forwarder bool
 			return integration.ProcessAt(pid)
 		},
 		HarnessPID: integration.HarnessPID,
+		Holds:      d.approvalPolicy().Holds,
 		StampDir: func() (string, error) {
 			return filepath.Dir(d.manager.SocketPath()), nil
 		},

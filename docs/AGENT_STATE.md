@@ -4879,7 +4879,8 @@ Harnesses run some hooks synchronously, `PreToolUse` and `PermissionRequest`
 among them. `tuios agent-hook` exits 0 whatever happens, prints nothing a
 harness could read as an answer (Gemini CLI and Antigravity CLI, which parse
 stdout, get `{}`), and gives up after 500 ms (`--timeout`) when the daemon is
-slow, restarting or gone. The opencode, Kilo, Amp, Pi and oh-my-pi plugins
+slow, restarting or gone. A prompt that the Inbox may answer gets 5 seconds, see
+below. The opencode, Kilo, Amp, Pi and oh-my-pi plugins
 run it in a child process they do not wait on, so they never hold their harness
 up. The Hermes plugin waits for it, on session start only, for at most two
 seconds. A session report goes only to a daemon whose `list-verbs` has
@@ -4898,10 +4899,12 @@ turn `done` back into `working`. `--explain` lists the fields it left out as
 fails rather than send the report without its condition.
 
 The one hook that may wait is a permission prompt with approvals on (see
-[Approvals from the Inbox](#approvals-from-the-inbox)). The 500 ms limit still
-covers its report; the wait after it is bounded by the daemon's hold and by the
-hook's own 305 second limit, below the 310 seconds the Claude Code and Qwen
-Code integrations give that hook. With approvals off it returns as fast as any other hook.
+[Approvals from the Inbox](#approvals-from-the-inbox)). Its report has a limit of
+5 seconds, because the Inbox cannot answer a prompt that a slow daemon did not
+get. The wait after it is bounded by the daemon's hold and by the hook's own
+limit of 305 seconds for both, below the 310 seconds the Claude Code and Qwen
+Code integrations give that hook. With approvals off, or for a plan with
+`hold_plans = false`, the limit is 500 ms as for any other hook.
 
 ### The old shim
 

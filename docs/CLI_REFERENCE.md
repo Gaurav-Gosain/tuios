@@ -6037,7 +6037,8 @@ tuios agent-hook <harness> [event] [flags]
 ```
 
 - `--explain`: print the decision to stderr.
-- `--timeout DURATION`: give up after this long. The default is `500ms`.
+- `--timeout DURATION`: give up after this long. The default is `500ms`, and
+  `5s` for a permission prompt that `[agents.approvals]` lets the Inbox answer.
 - `-s, --session`: the session of the pane. The default is `TUIOS_SESSION`.
 - `-w, --window`: the pane to report for. The default is `TUIOS_PANE_ID`, then
   the controlling terminal, then the parent processes.

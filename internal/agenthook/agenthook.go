@@ -27,6 +27,11 @@ import (
 // 0 having printed nothing, which a harness reads as "no opinion".
 const Deadline = 500 * time.Millisecond
 
+// AnswerDeadline replaces Deadline for a prompt that the Inbox may answer. That
+// hook waits for the person after its report anyway, and a report that is given
+// up leaves the Inbox nothing to answer.
+const AnswerDeadline = 5 * time.Second
+
 // MaxPayload caps what is read from stdin. A payload is a few
 // kilobytes; the cap only guards against a harness piping something else.
 const MaxPayload = 4 << 20
@@ -48,6 +53,8 @@ type Options struct {
 	Session string
 	Window  string
 	Explain bool
+	// Timeout bounds the run. Zero means Deadline, or AnswerDeadline for a
+	// prompt that the Inbox may answer.
 	Timeout time.Duration
 	// Integration is the version marker a managed hook entry carries. It is
 	// accepted so the command runs, and otherwise ignored.
@@ -65,8 +72,12 @@ type IO struct {
 	Self     func() (sid int, ancestors []int)
 	// harnessPID names the harness process among the ancestors self reports.
 	HarnessPID func(ancestors []int) int
+	// Holds reports whether [agents.approvals] lets the Inbox answer a prompt
+	// of harness, or a plan. Run asks it only when Deadline has passed. Nil
+	// means no.
+	Holds func(harness string, plan bool) bool
 	// holdMax bounds the wait for an answer from the Inbox. Zero means
-	// agentHookHoldMax.
+	// agentHookHoldMax, less the time that the report took.
 	HoldMax time.Duration
 	// stampDir is where agent-statusline keeps each pane's last values. A
 	// turn end sends what it held back (FlushStatusLine). Nil skips that.
@@ -114,27 +125,52 @@ func Run(o Options, args []string, hio IO) {
 	if answer := integration.StdoutAnswer(harness); answer != "" {
 		_, _ = io.WriteString(hio.Stdout, answer)
 	}
+	start := time.Now()
 	timeout := o.Timeout
 	if timeout <= 0 {
 		timeout = Deadline
 	}
-	done := make(chan agentHookOutcome, 1)
-	go func() { done <- agentHook(o, args, hio) }()
-	var out agentHookOutcome
-	select {
-	case out = <-done:
-	case <-time.After(timeout):
+	done, prompt := make(chan agentHookOutcome, 1), make(chan integration.Decision, 1)
+	go func() { done <- agentHook(o, args, hio, prompt) }()
+	out, ok := within(done, timeout)
+	if !ok && o.Timeout <= 0 && answerable(prompt, hio) {
+		timeout = AnswerDeadline
+		out, ok = within(done, AnswerDeadline-Deadline)
+	}
+	if !ok {
 		out = agentHookOutcome{Decision: integration.Decision{Harness: harness}, Error: "gave up after " + timeout.String()}
 	}
 	if writeContext(out, hio.Stdout) && out.MailLease != 0 {
 		out.MailCommitted = commitMailNotice(out, hio)
 	}
 	if holdable(out) {
-		out.Hold = holdForAnswer(out, hio)
+		limit := hio.HoldMax
+		if limit <= 0 {
+			limit = agentHookHoldMax - time.Since(start)
+		}
+		out.Hold = holdForAnswer(out, hio, limit)
 	}
 	if o.Explain {
 		line, _ := jsonx.Marshal(out)
 		fmt.Fprintln(hio.Stderr, string(line))
+	}
+}
+
+func within(done <-chan agentHookOutcome, limit time.Duration) (agentHookOutcome, bool) {
+	select {
+	case out := <-done:
+		return out, true
+	case <-time.After(limit):
+		return agentHookOutcome{}, false
+	}
+}
+
+func answerable(prompt <-chan integration.Decision, hio IO) bool {
+	select {
+	case d := <-prompt:
+		return hio.Holds != nil && hio.Holds(d.Harness, d.Approval.IsPlan())
+	default:
+		return false
 	}
 }
 
@@ -244,11 +280,7 @@ func holdable(out agentHookOutcome) bool {
 		out.State == "needs_input" && out.Window != "" && out.Reason != "foreign_pane"
 }
 
-func holdForAnswer(out agentHookOutcome, hio IO) *approvalTrace {
-	limit := hio.HoldMax
-	if limit <= 0 {
-		limit = agentHookHoldMax
-	}
+func holdForAnswer(out agentHookOutcome, hio IO, limit time.Duration) *approvalTrace {
 	type answer struct {
 		trace    approvalTrace
 		decision string
@@ -366,7 +398,7 @@ func requestAnswer(out agentHookOutcome, hio IO, limit time.Duration) (string, s
 	return res.Decision, res.Message, trace
 }
 
-func agentHook(o Options, args []string, hio IO) agentHookOutcome {
+func agentHook(o Options, args []string, hio IO, prompt chan<- integration.Decision) agentHookOutcome {
 	in := integration.Input{Getenv: hio.Getenv}
 	rest := args[1:]
 	if n := len(rest); n > 0 && strings.HasPrefix(strings.TrimSpace(rest[n-1]), "{") {
@@ -384,6 +416,9 @@ func agentHook(o Options, args []string, hio IO) agentHookOutcome {
 		in.Payload = data
 	}
 	out := agentHookOutcome{Decision: integration.Translate(args[0], in)}
+	if out.Approval != nil {
+		prompt <- out.Decision
+	}
 	if out.Report == nil && out.Context == integration.ContextNone {
 		return out
 	}
