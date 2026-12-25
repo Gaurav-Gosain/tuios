@@ -239,6 +239,9 @@ func (g *readGate) runLoop(pty paneIO, fn func(wait func(<-chan struct{}) (bool,
 				if rerr == unix.EINTR {
 					continue
 				}
+				if rerr == unix.EAGAIN || rerr == unix.EWOULDBLOCK {
+					return 0, nil
+				}
 				if rerr == nil && n == 0 && len(buf) > 0 {
 					return 0, io.EOF
 				}
