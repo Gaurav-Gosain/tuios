@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -104,7 +105,7 @@ func TestServerBinaryRunsSessions(t *testing.T) {
 	if spans != 0 || changed == 0 {
 		t.Fatalf("tuios-server must send changed words and no syntax spans: %d spans, %d changed", spans, changed)
 	}
-	if !strings.Contains(verbs, `"render":{"available":false,"when":"highlight"}`) {
+	if !regexp.MustCompile(`"render":\{("when":"highlight","available":false|"available":false,"when":"highlight")\}`).MatchString(verbs) {
 		t.Fatalf("list-verbs on tuios-server must mark review-diff render.available false: %s", verbs)
 	}
 	term := attachIn(t, base, "rv", startOpts{cols: 140, rows: 40})
