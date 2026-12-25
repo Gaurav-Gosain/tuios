@@ -231,10 +231,7 @@ func tmlInvalid(problems []tml.Problem, err error) *verbError {
 	if terr, ok := errors.AsType[*tml.Error](err); ok {
 		problems = terr.Problems
 	}
-	e := hintedVerbError(ErrVerbInvalidTML, msg, &VerbHint{
-		Command: "tuios tml validate <file>",
-		Detail:  "Each problem names the node with a JSON Pointer and the fix. Correct the document and send it again.",
-	})
+	e := verbErrCmd(ErrVerbInvalidTML, msg, "tuios tml validate <file>", "Each problem names the node with a JSON Pointer and the fix. Correct the document and send it again.")
 	if len(problems) > 0 {
 		e.Problems = problems
 	}
@@ -410,9 +407,7 @@ func (d *Daemon) verbTMLOpen(cs *connState, params json.RawMessage) (any, *verbE
 		streaming := cs.streaming
 		cs.mu.Unlock()
 		if streaming {
-			return nil, hintedVerbError(ErrVerbInvalidRequest, "connection is already subscribed", &VerbHint{
-				Detail: "One event stream per connection. Open the surface with events on a connection of its own.",
-			})
+			return nil, verbErrDetail(ErrVerbInvalidRequest, "connection is already subscribed", "One event stream per connection. Open the surface with events on a connection of its own.")
 		}
 	}
 	src, verr := tmlDocSource(p.Doc)
@@ -452,12 +447,7 @@ func (d *Daemon) verbTMLOpen(cs *connState, params json.RawMessage) (any, *verbE
 		return nil, verr
 	}
 	if target == TMLTargetPopup && !d.hasPopupViewer(sess) {
-		return nil, hintedVerbError(ErrVerbNeedsClient,
-			"a popup is drawn on a screen, so it needs an attached client",
-			&VerbHint{
-				Command: "tuios attach " + sess.Name(),
-				Detail:  "Attach a client and retry, or open the surface as a pane with target pane.",
-			})
+		return nil, verbErrCmd(ErrVerbNeedsClient, "a popup is drawn on a screen, so it needs an attached client", "tuios attach "+sess.Name(), "Attach a client and retry, or open the surface as a pane with target pane.")
 	}
 
 	title := cmp.Or(tml.Sanitize(p.Name), doc.AttrString("title"), "TML")
@@ -492,10 +482,7 @@ func (d *Daemon) verbTMLOpen(cs *connState, params json.RawMessage) (any, *verbE
 	}
 	if open >= limit {
 		d.tml.mu.Unlock()
-		return nil, hintedVerbError(ErrVerbTooManySurfaces, fmt.Sprintf("%d surfaces are open already, the most one caller may hold", limit), &VerbHint{
-			Command: "tuios tml close <surface>",
-			Detail:  fmt.Sprintf("One caller holds at most %d open surfaces, and the person %d per session. Close one first.", tmlSurfacesPerPane, tmlSurfacesPerSession),
-		})
+		return nil, verbErrCmd(ErrVerbTooManySurfaces, fmt.Sprintf("%d surfaces are open already, the most one caller may hold", limit), "tuios tml close <surface>", fmt.Sprintf("One caller holds at most %d open surfaces, and the person %d per session. Close one first.", tmlSurfacesPerPane, tmlSurfacesPerSession))
 	}
 	d.tml.surfaces[s.id] = s
 	d.tml.mu.Unlock()
@@ -567,10 +554,7 @@ func (d *Daemon) verbTMLOpen(cs *connState, params json.RawMessage) (any, *verbE
 	case <-d.ctx.Done():
 		return nil, newVerbError(ErrVerbInternal, "daemon is shutting down")
 	case <-timeout:
-		return nil, hintedVerbError(ErrVerbTimeout, "the surface was still open when the wait ended", &VerbHint{
-			Command: "tuios tml close " + s.id,
-			Detail:  "The surface is still on the screen. Close it with the command shown, or raise timeout.",
-		})
+		return nil, verbErrCmd(ErrVerbTimeout, "the surface was still open when the wait ended", "tuios tml close "+s.id, "The surface is still on the screen. Close it with the command shown, or raise timeout.")
 	}
 	d.tml.mu.Lock()
 	res := map[string]any{"type": "tml_result", "surface": s.id, "window_id": win.ID, "reason": s.reason, "value": s.value}
@@ -638,10 +622,7 @@ func (d *Daemon) verbTMLInput(cs *connState, params json.RawMessage) (any, *verb
 		return nil, noSurface(p.Surface)
 	}
 	if _, ok := d.humanNonceFor(p.HumanNonce, sessionID, cs); !ok {
-		return nil, hintedVerbError(ErrVerbNotHuman, "tml-input acts as the person, so it needs the attach nonce of a client", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "A program changes a surface with tml-patch and closes it with tml-close.",
-		})
+		return nil, verbErrParam(ErrVerbNotHuman, "tml-input acts as the person, so it needs the attach nonce of a client", "human_nonce", "A program changes a surface with tml-patch and closes it with tml-close.")
 	}
 	if verr := d.tmlReach(cs, s, "tml-input", true); verr != nil {
 		return nil, verr
@@ -729,10 +710,7 @@ func (d *Daemon) verbTMLInput(cs *connState, params json.RawMessage) (any, *verb
 }
 
 func noSurface(id string) *verbError {
-	return hintedVerbError(ErrVerbNoSurface, "no open surface "+echoName(id), &VerbHint{
-		Param:  "surface",
-		Detail: "The surface closed, or the id is wrong. tml-open answers with the id of the surface it opened.",
-	})
+	return verbErrParam(ErrVerbNoSurface, "no open surface "+echoName(id), "surface", "The surface closed, or the id is wrong. tml-open answers with the id of the surface it opened.")
 }
 
 func (d *Daemon) tmlClose(id string, value any, has bool, reason string) *verbError {
@@ -957,9 +935,7 @@ func (d *Daemon) verbTMLPatch(cs *connState, params json.RawMessage) (any, *verb
 		return nil, verr
 	}
 	if !s.patches.allow(time.Now()) {
-		return nil, hintedVerbError(ErrVerbRateLimited, fmt.Sprintf("the surface takes at most %d patches a second", tmlPatchesPerSecond), &VerbHint{
-			Detail: "Send fewer, larger patches: one patch can hold many operations. Nothing was changed.",
-		})
+		return nil, verbErrDetail(ErrVerbRateLimited, fmt.Sprintf("the surface takes at most %d patches a second", tmlPatchesPerSecond), "Send fewer, larger patches: one patch can hold many operations. Nothing was changed.")
 	}
 	ops := bytes.TrimSpace(p.Ops)
 	if len(ops) == 0 || ops[0] != '[' {
@@ -1020,9 +996,7 @@ func (d *Daemon) verbTMLReplace(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	if !s.patches.allow(time.Now()) {
-		return nil, hintedVerbError(ErrVerbRateLimited, fmt.Sprintf("the surface takes at most %d changes a second", tmlPatchesPerSecond), &VerbHint{
-			Detail: "A replace counts as a patch. Nothing was changed.",
-		})
+		return nil, verbErrDetail(ErrVerbRateLimited, fmt.Sprintf("the surface takes at most %d changes a second", tmlPatchesPerSecond), "A replace counts as a patch. Nothing was changed.")
 	}
 	src, verr := tmlDocSource(p.Doc)
 	if verr != nil {
@@ -1202,9 +1176,7 @@ func (d *Daemon) tmlOwnerCheck(cs *connState, s *tmlSurface, verb string) *verbE
 	d.tml.mu.Lock()
 	owner := s.owner
 	d.tml.mu.Unlock()
-	return hintedVerbError(ErrVerbForbidden, verb+" changes a surface only for the pane that opened it, and "+owner+" opened this one", &VerbHint{
-		Detail: "A pane changes only its own surfaces. Open one of your own with tml-open. Nothing was changed.",
-	})
+	return verbErrDetail(ErrVerbForbidden, verb+" changes a surface only for the pane that opened it, and "+owner+" opened this one", "A pane changes only its own surfaces. Open one of your own with tml-open. Nothing was changed.")
 }
 
 var tmlPaneVerbs = map[string]string{
@@ -1273,10 +1245,7 @@ func (d *Daemon) verbTMLPlace(cs *connState, params json.RawMessage) (any, *verb
 	sessionID, windowID := s.sessionID, s.windowID
 	d.tml.mu.Unlock()
 	if _, ok := d.humanNonceFor(p.HumanNonce, sessionID, cs); !ok {
-		return nil, hintedVerbError(ErrVerbNotHuman, "tml-place acts as the person, so it needs the attach nonce of a client", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "The person moves a surface between a popup and a pane. A program chooses the place once, with tml-open.",
-		})
+		return nil, verbErrParam(ErrVerbNotHuman, "tml-place acts as the person, so it needs the attach nonce of a client", "human_nonce", "The person moves a surface between a popup and a pane. A program chooses the place once, with tml-open.")
 	}
 	if verr := d.tmlReach(cs, s, "tml-place", true); verr != nil {
 		return nil, verr

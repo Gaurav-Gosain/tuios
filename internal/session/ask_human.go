@@ -278,9 +278,7 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 		return nil, verr
 	}
 	if cs != nil && cs.viaLink {
-		return nil, hintedVerbError(ErrVerbForbidden, "ask-human is refused over a link: a question is put to the person at this machine's clients by something on this machine", &VerbHint{
-			Detail: "Nothing was asked. Ask on the machine the person is attached to.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "ask-human is refused over a link: a question is put to the person at this machine's clients by something on this machine", "Nothing was asked. Ask on the machine the person is attached to.")
 	}
 	if p.Timeout < 0 {
 		return nil, invalidParam("timeout", "timeout is milliseconds and cannot be negative")
@@ -304,11 +302,7 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 		if sess, verr := d.resolveVerbSession(cs, p.Session); verr == nil {
 			mail = "tuios send-agent-message -s " + shquote.Word(sess.Name()) + " -w human \"<the details>\""
 		}
-		return nil, hintedVerbError(ErrVerbInvalidParams, "the question is "+strconv.Itoa(len(p.Question))+" bytes, and the limit is "+strconv.Itoa(attentionMaxSummary)+" bytes", &VerbHint{
-			Param:   "question",
-			Command: mail,
-			Detail:  "Nothing was asked. Send the details to the person in a message, then ask a short question.",
-		})
+		return nil, verbErrParamCmd(ErrVerbInvalidParams, "the question is "+strconv.Itoa(len(p.Question))+" bytes, and the limit is "+strconv.Itoa(attentionMaxSummary)+" bytes", "question", mail, "Nothing was asked. Send the details to the person in a message, then ask a short question.")
 	}
 	if !askLineShown(p.Question, attentionMaxSummary) {
 		return nil, invalidParam("question", "question is required: one line of printable text, at most 160 bytes, that the Inbox shows as written. Put the details in a message to human and ask the short question here")
@@ -342,10 +336,7 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 		}
 		w := st.Windows[idx]
 		if fromPane && w.ID != own {
-			return nil, hintedVerbError(ErrVerbForbidden, "ask-human from inside a pane asks only as that pane", &VerbHint{
-				Param:  "window",
-				Detail: "Nothing was asked. Omit window, and the question is asked as your own pane, where the answer comes back.",
-			})
+			return nil, verbErrParam(ErrVerbForbidden, "ask-human from inside a pane asks only as that pane", "window", "Nothing was asked. Omit window, and the question is asked as your own pane, where the answer comes back.")
 		}
 		item.Window, item.Name = w.ID, windowLabelOf(w)
 		item.Harness, item.Workspace = w.AgentHarness, w.Workspace
@@ -353,10 +344,7 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 
 	hold, err := d.attention.openAsk(item, wait)
 	if err != nil {
-		return nil, hintedVerbError(ErrVerbRateLimited, "this session holds "+strconv.Itoa(askMaxOutside)+" open questions asked from outside every pane, which is the cap", &VerbHint{
-			Verb:   "list-attention",
-			Detail: "Nothing was asked. Wait for the person to answer or dismiss one, then ask again.",
-		})
+		return nil, verbErrVerb(ErrVerbRateLimited, "this session holds "+strconv.Itoa(askMaxOutside)+" open questions asked from outside every pane, which is the cap", "list-attention", "Nothing was asked. Wait for the person to answer or dismiss one, then ask again.")
 	}
 	LogBasic("Question %s put to the person for %s in %s", hold.id, firstNonEmpty(shortID(item.Window), "a caller outside every pane"), sess.Name())
 	if !wait {
@@ -368,16 +356,10 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 func (d *Daemon) rejoinAsk(cs *connState, requestID string, fromPane bool, own string, wait bool, timeout time.Duration) (any, *verbError) {
 	window, known := d.attention.askPane(requestID)
 	if !known {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "no question was asked under request "+echoName(requestID), &VerbHint{
-			Param:  "request_id",
-			Verb:   "list-attention",
-			Detail: "A question is remembered for a while after it ends, and never across a daemon restart.",
-		})
+		return nil, verbErrParamVerb(ErrVerbInvalidParams, "no question was asked under request "+echoName(requestID), "request_id", "list-attention", "A question is remembered for a while after it ends, and never across a daemon restart.")
 	}
 	if fromPane && window != own {
-		return nil, hintedVerbError(ErrVerbForbidden, "a caller inside a pane may come back only for its own pane's questions", &VerbHint{
-			Param: "request_id",
-		})
+		return nil, verbErrParamOnly(ErrVerbForbidden, "a caller inside a pane may come back only for its own pane's questions", "request_id")
 	}
 	hold, out, settled, err := d.attention.joinAsk(requestID)
 	switch {
@@ -464,32 +446,20 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 	}
 	shell := p.HumanNonce == "" && d.shellActsAsHuman(cs)
 	if !shell && !d.humanNonceHeld(p.HumanNonce, cs) {
-		return nil, hintedVerbError(ErrVerbNotHuman, "answer-ask is for the person at an attached client", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "Nothing was answered. Only a client attached right now can answer a question, by passing the nonce its attach reply carried, or a shell outside every pane when the daemon runs with [daemon] respond_from_shell. An agent never can.",
-		})
+		return nil, verbErrParam(ErrVerbNotHuman, "answer-ask is for the person at an attached client", "human_nonce", "Nothing was answered. Only a client attached right now can answer a question, by passing the nonce its attach reply carried, or a shell outside every pane when the daemon runs with [daemon] respond_from_shell. An agent never can.")
 	}
 	if d.attention.askIsUpgrade(p.RequestID) {
 		if cs != nil && !cs.viaLink && d.paneAuthority(cs) != nil {
-			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is never confirmed from a pane", &VerbHint{
-				Detail: "Nothing was answered. The person answers it in the dialog that a tuios client shows.",
-			})
+			return nil, verbErrDetail(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is never confirmed from a pane", "Nothing was answered. The person answers it in the dialog that a tuios client shows.")
 		}
 		if shell {
-			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only at an attached client", &VerbHint{
-				Detail: "Nothing was answered. Answer it in the dialog that a tuios client attached to this machine shows.",
-			})
+			return nil, verbErrDetail(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only at an attached client", "Nothing was answered. Answer it in the dialog that a tuios client attached to this machine shows.")
 		}
 		if cs != nil && cs.viaLink {
-			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only at a client attached on this machine", &VerbHint{
-				Detail: "Nothing was answered. Answer it in the dialog of a client attached to this machine.",
-			})
+			return nil, verbErrDetail(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only at a client attached on this machine", "Nothing was answered. Answer it in the dialog of a client attached to this machine.")
 		}
 		if !p.UpgradeDialog {
-			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only by a key pressed in its dialog", &VerbHint{
-				Param:  "upgrade_dialog",
-				Detail: "Nothing was answered. Answer it in the dialog that a tuios client attached to this machine shows.",
-			})
+			return nil, verbErrParam(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only by a key pressed in its dialog", "upgrade_dialog", "Nothing was answered. Answer it in the dialog that a tuios client attached to this machine shows.")
 		}
 	}
 	by := shellAnswerer

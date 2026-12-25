@@ -112,10 +112,7 @@ func (d *Daemon) verbLayoutTemplate(cs *connState, params json.RawMessage) (any,
 }
 
 func layoutTemplateMissing(name string) *verbError {
-	return hintedVerbError(ErrVerbNoFile, "no layout is called "+echoName(name), &VerbHint{
-		Verb:   "layout-template",
-		Detail: "List the layouts with action list.",
-	})
+	return verbErrVerb(ErrVerbNoFile, "no layout is called "+echoName(name), "layout-template", "List the layouts with action list.")
 }
 
 func templateFromState(st *SessionState, ws int, name string, w, h int) layouttmpl.Template {

@@ -28,9 +28,7 @@ func (d *Daemon) checkpointTarget(cs *connState, sessionName, window string) (*S
 		return nil, WindowState{}, reviewRepo{}, verr
 	}
 	if target.Host != "" {
-		return nil, WindowState{}, reviewRepo{}, hintedVerbError(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its checkpoints are there, not here", &VerbHint{
-			Detail: "Nothing was read or changed. Checkpoints of a pane on another machine are not supported yet. Attach to that machine and use them there.",
-		})
+		return nil, WindowState{}, reviewRepo{}, verbErrDetail(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its checkpoints are there, not here", "Nothing was read or changed. Checkpoints of a pane on another machine are not supported yet. Attach to that machine and use them there.")
 	}
 	repo, verr := d.paneRepo(sess, target)
 	if verr != nil {
@@ -47,7 +45,7 @@ func checkpointGitFailed(err error, changed bool) *verbError {
 	if errors.Is(err, context.DeadlineExceeded) {
 		detail = "git took longer than " + checkpointTimeout.String() + ". " + detail
 	}
-	return hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{Detail: detail})
+	return verbErrDetail(ErrVerbGitFailed, err.Error(), detail)
 }
 
 func noCheckpoint(sess *Session, target WindowState, n int, list []worktree.Checkpoint) *verbError {
@@ -209,11 +207,7 @@ func (d *Daemon) verbRestoreCheckpoint(cs *connState, params json.RawMessage) (a
 		}
 	}
 	if !p.Force && (target.AgentState == AgentStateWorking || target.AgentState == AgentStateNeedsInput) {
-		return nil, hintedVerbError(ErrVerbNotReady, "the agent in window "+shortWindowID(target.ID)+" is "+target.AgentState.Name()+", and would go on writing over the restored files", &VerbHint{
-			Param:   "force",
-			Command: "tuios checkpoint restore -s " + sess.Name() + " -w " + shortWindowID(target.ID) + " " + strconv.Itoa(p.N) + " --force",
-			Detail:  "Nothing was changed. Wait for the agent to finish its turn, or pass force to restore now.",
-		})
+		return nil, verbErrParamCmd(ErrVerbNotReady, "the agent in window "+shortWindowID(target.ID)+" is "+target.AgentState.Name()+", and would go on writing over the restored files", "force", "tuios checkpoint restore -s "+sess.Name()+" -w "+shortWindowID(target.ID)+" "+strconv.Itoa(p.N)+" --force", "Nothing was changed. Wait for the agent to finish its turn, or pass force to restore now.")
 	}
 
 	ctx, cancel := context.WithTimeout(d.ctx, checkpointTimeout)
@@ -229,10 +223,7 @@ func (d *Daemon) verbRestoreCheckpoint(cs *connState, params json.RawMessage) (a
 		return nil, noCheckpoint(sess, target, p.N, list)
 	}
 	if cp.Worktree != "" && cp.Worktree != repo.root {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "checkpoint "+strconv.Itoa(cp.N)+" was taken in "+cp.Worktree+", and the pane is now in "+repo.root, &VerbHint{
-			Param:  "n",
-			Detail: "Nothing was changed. Restore a checkpoint taken in the work tree the pane is in now.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "checkpoint "+strconv.Itoa(cp.N)+" was taken in "+cp.Worktree+", and the pane is now in "+repo.root, "n", "Nothing was changed. Restore a checkpoint taken in the work tree the pane is in now.")
 	}
 	safety, _, err := worktree.SaveCheckpoint(ctx, repo.root, worktree.CheckpointMeta{
 		Kind:         worktree.CheckpointSafety,

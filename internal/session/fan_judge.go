@@ -99,10 +99,7 @@ func (d *Daemon) verbSetFanVerdict(cs *connState, params json.RawMessage) (any, 
 	by, harness := "you", ""
 	if pa := d.paneAuthority(cs); pa != nil {
 		if !d.judgeReaches(pa, p.Session) {
-			return nil, hintedVerbError(ErrVerbForbidden, "only the judge tuios started for this fan records its verdict", &VerbHint{
-				Verb:   "judge-fan",
-				Detail: "Nothing was recorded. A pane of an attempt, or any other pane, cannot record a verdict. The person starts a judge with j in the agents view.",
-			})
+			return nil, verbErrVerb(ErrVerbForbidden, "only the judge tuios started for this fan records its verdict", "judge-fan", "Nothing was recorded. A pane of an attempt, or any other pane, cannot record a verdict. The person starts a judge with j in the agents view.")
 		}
 		by = "judge"
 		if judge := d.manager.GetSessionByID(info.JudgeSession); judge != nil {
@@ -211,9 +208,7 @@ func (d *Daemon) verbJudgeFan(cs *connState, params json.RawMessage) (any, *verb
 		}
 	}
 	if name == "" {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "every session name for the judge of this fan is taken", &VerbHint{
-			Detail: "Nothing was started. Close the judge sessions named " + base + " and try again.",
-		})
+		return nil, verbErrDetail(ErrVerbInvalidParams, "every session name for the judge of this fan is taken", "Nothing was started. Close the judge sessions named "+base+" and try again.")
 	}
 	raw, _ := jsonx.Marshal(map[string]any{
 		"session": name, "agent": agent, "name": "judge", "cwd": info.RepoRoot,

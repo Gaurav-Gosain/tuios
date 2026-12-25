@@ -404,9 +404,7 @@ func (d *Daemon) verbStopPipePane(cs *connState, params json.RawMessage) (any, *
 	pp := d.panePipes.m[pty.ID]
 	d.panePipes.mu.Unlock()
 	if pp == nil {
-		return nil, hintedVerbError(ErrVerbNoPipe, "stop-pipe-pane: the pane has no pipe", &VerbHint{
-			Detail: "Nothing changed. list-pipe-panes shows the pipes that run.",
-		})
+		return nil, verbErrDetail(ErrVerbNoPipe, "stop-pipe-pane: the pane has no pipe", "Nothing changed. list-pipe-panes shows the pipes that run.")
 	}
 	pp.end("stopped")
 	<-pp.done
@@ -711,9 +709,7 @@ func (d *Daemon) pipeCommandLinkRefusal(cs *connState, command string, input boo
 	for _, n := range need {
 		if !policy.Allows(n) {
 			from := firstNonEmpty(cs.linkPeer, "the machine at the other end of this link")
-			return hintedVerbError(ErrVerbForbidden, "pipe-pane with a command from "+from+" is refused: it starts a program here, and the link does not allow "+n, &VerbHint{
-				Detail: "Nothing was started. Add " + n + " to allow in [hosts." + firstNonEmpty(cs.linkPeer, "<peer>") + "] on this machine, or use the out or log form.",
-			})
+			return verbErrDetail(ErrVerbForbidden, "pipe-pane with a command from "+from+" is refused: it starts a program here, and the link does not allow "+n, "Nothing was started. Add "+n+" to allow in [hosts."+firstNonEmpty(cs.linkPeer, "<peer>")+"] on this machine, or use the out or log form.")
 		}
 	}
 	return nil

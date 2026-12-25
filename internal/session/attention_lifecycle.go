@@ -485,10 +485,7 @@ func (d *Daemon) verbMarkAttention(cs *connState, params json.RawMessage) (any, 
 		return nil, invalidParam("id", "name the item with id, or with session, window and kind")
 	}
 	if !d.humanNonceHeld(p.HumanNonce, cs) {
-		return nil, hintedVerbError(ErrVerbNotHuman, "mark-attention is for the person at an attached client", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "Only a client attached right now can snooze, wake, mark unread, restore or settle, by passing the nonce its attach reply carried. An agent cannot change what the person reads.",
-		})
+		return nil, verbErrParam(ErrVerbNotHuman, "mark-attention is for the person at an attached client", "human_nonce", "Only a client attached right now can snooze, wake, mark unread, restore or settle, by passing the nonce its attach reply carried. An agent cannot change what the person reads.")
 	}
 	if p.Action != "snooze" && (p.Until != 0 || p.ForMS != 0 || p.UntilChange) {
 		return nil, invalidParam("until", "until, for_ms and until_change go with snooze only")

@@ -158,9 +158,7 @@ func liveHead(sessionName, path string) (branch, head string, verr *verbError) {
 		return "", "", hintedVerbError(ErrVerbGitFailed, err.Error(), nil)
 	}
 	if branch == "" {
-		return "", "", hintedVerbError(ErrVerbNotWorktree, "the worktree of "+sessionName+" has a detached HEAD, so there is no branch to carry", &VerbHint{
-			Detail: "Check out a branch in the worktree first.",
-		})
+		return "", "", verbErrDetail(ErrVerbNotWorktree, "the worktree of "+sessionName+" has a detached HEAD, so there is no branch to carry", "Check out a branch in the worktree first.")
 	}
 	head, err = worktree.HeadCommit(path)
 	if err != nil {
@@ -198,24 +196,20 @@ func (d *Daemon) openBundle(cs *connState, sessionName string, info *WorktreeInf
 	case errors.Is(bundleErr, worktree.ErrEmptyBundle):
 		bundlePath = ""
 	case bundleErr != nil:
-		return nil, hintedVerbError(ErrVerbGitFailed, bundleErr.Error(), &VerbHint{Detail: "git could not bundle the branch. The worktree is as it was."})
+		return nil, verbErrDetail(ErrVerbGitFailed, bundleErr.Error(), "git could not bundle the branch. The worktree is as it was.")
 	}
 	patchPath := filepath.Join(dir, "work.patch")
 	changes, err := worktree.WorkingPatch(info.Path, patchPath)
 	if err != nil {
-		return nil, hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{Detail: "git could not read the uncommitted work. The worktree is as it was."})
+		return nil, verbErrDetail(ErrVerbGitFailed, err.Error(), "git could not read the uncommitted work. The worktree is as it was.")
 	}
 	if nowBranch, nowHead, verr := liveHead(sessionName, info.Path); verr != nil {
 		return nil, verr
 	} else if nowBranch != branch || nowHead != head {
-		return nil, hintedVerbError(ErrVerbGitFailed, "the worktree of "+sessionName+" moved from "+branch+" at "+head+" while its work was read", &VerbHint{
-			Detail: "Something in the worktree committed or switched branch. Nothing was changed. Try again.",
-		})
+		return nil, verbErrDetail(ErrVerbGitFailed, "the worktree of "+sessionName+" moved from "+branch+" at "+head+" while its work was read", "Something in the worktree committed or switched branch. Nothing was changed. Try again.")
 	}
 	if tip, err := worktree.BranchCommit(info.Path, branch); err != nil || tip != head {
-		return nil, hintedVerbError(ErrVerbGitFailed, "branch "+branch+" is not at the worktree's HEAD "+head, &VerbHint{
-			Detail: "Something in the worktree moved the branch while its work was read. Nothing was changed. Try again.",
-		})
+		return nil, verbErrDetail(ErrVerbGitFailed, "branch "+branch+" is not at the worktree's HEAD "+head, "Something in the worktree moved the branch while its work was read. Nothing was changed. Try again.")
 	}
 
 	transferPath := filepath.Join(dir, "transfer")
@@ -225,10 +219,7 @@ func (d *Daemon) openBundle(cs *connState, sessionName string, info *WorktreeInf
 	}
 	size := bundleBytes + patchBytes
 	if size > bundleMaxBytes {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "the worktree's work is larger than a transfer may be", &VerbHint{
-			Param:  "full",
-			Detail: "Push the branch from that machine and fetch it here instead. Without full, only the commits past the base are carried.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "the worktree's work is larger than a transfer may be", "full", "Push the branch from that machine and fetch it here instead. Without full, only the commits past the base are carried.")
 	}
 	origin, _ := worktree.OriginURL(info.RepoRoot)
 
@@ -238,9 +229,7 @@ func (d *Daemon) openBundle(cs *connState, sessionName string, info *WorktreeInf
 	}
 	t := &bundleTransfer{token: token, owner: cs, session: sessionName, dir: dir, path: transferPath, size: size}
 	if !d.bundles.put(d, t) {
-		return nil, hintedVerbError(ErrVerbRateLimited, "this daemon already has the most transfers it holds open at once", &VerbHint{
-			Detail: "Each ends when the connection that made it closes. Try again when one has finished.",
-		})
+		return nil, verbErrDetail(ErrVerbRateLimited, "this daemon already has the most transfers it holds open at once", "Each ends when the connection that made it closes. Try again when one has finished.")
 	}
 	keep = true
 

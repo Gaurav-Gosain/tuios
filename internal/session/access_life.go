@@ -414,9 +414,7 @@ func (d *Daemon) answerMachine(request, answer, shown, by, machine, access strin
 		if withKey {
 			list = "allow_with_key"
 		}
-		return nil, hintedVerbError(ErrVerbCommandFailed, "the request had ended, but config.toml still allows it: "+err.Error(), &VerbHint{
-			Detail: "Remove " + access + " from " + list + " of " + echoName(machine) + " in config.toml. If you do not, that machine gets the access when tuios restarts.",
-		})
+		return nil, verbErrDetail(ErrVerbCommandFailed, "the request had ended, but config.toml still allows it: "+err.Error(), "Remove "+access+" from "+list+" of "+echoName(machine)+" in config.toml. If you do not, that machine gets the access when tuios restarts.")
 	}
 	return a, nil
 }

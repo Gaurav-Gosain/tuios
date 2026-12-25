@@ -421,9 +421,7 @@ func (d *Daemon) leadWaitWords(lead string, waiting int) string {
 func (d *Daemon) openAccessLocked(r *accessRecord) *verbError {
 	s := &d.access
 	if s.fullForLocked(r) {
-		return hintedVerbError(ErrVerbRateLimited, "too many requests for access wait for the person", &VerbHint{
-			Detail: "Nothing was asked. Wait until the person answers one, then ask again.",
-		})
+		return verbErrDetail(ErrVerbRateLimited, "too many requests for access wait for the person", "Nothing was asked. Wait until the person answers one, then ask again.")
 	}
 	hold, err := d.attention.openAskEnding(d.accessItem(r), false, d.accessAskEnded)
 	if err != nil {
@@ -706,9 +704,7 @@ func (d *Daemon) writeMachineAllow(machine, word string, on, withKey bool) (mach
 }
 
 func configNotChanged(err error) *verbError {
-	return hintedVerbError(ErrVerbCommandFailed, "the config file was not changed, so nothing was changed: "+err.Error(), &VerbHint{
-		Detail: "Check that tuios can write the config file, then answer again.",
-	})
+	return verbErrDetail(ErrVerbCommandFailed, "the config file was not changed, so nothing was changed: "+err.Error(), "Check that tuios can write the config file, then answer again.")
 }
 
 func (d *Daemon) stopRevokedTransfers() {

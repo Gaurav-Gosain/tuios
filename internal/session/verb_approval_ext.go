@@ -24,11 +24,7 @@ const ErrVerbEditUnreviewed = "edit_unreviewed"
 var errEditUnreviewed = errors.New("edit not reviewed")
 
 func editUnreviewedError() *verbError {
-	return hintedVerbError(ErrVerbEditUnreviewed, "an allow of an edit must name in edit_sha the digest of the body that was shown", &VerbHint{
-		Param:  "edit_sha",
-		Verb:   "get-approval",
-		Detail: "Nothing was answered and the hold runs on. Read the body with get-approval, show it, and send its edit_sha with the allow. A client that draws no diff answers the edit in the pane. A deny needs no edit_sha.",
-	})
+	return verbErrParamVerb(ErrVerbEditUnreviewed, "an allow of an edit must name in edit_sha the digest of the body that was shown", "edit_sha", "get-approval", "Nothing was answered and the hold runs on. Read the body with get-approval, show it, and send its edit_sha with the allow. A client that draws no diff answers the edit in the pane. A deny needs no edit_sha.")
 }
 
 func fileToolCall(tool, summary string) bool {

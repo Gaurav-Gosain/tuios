@@ -178,6 +178,38 @@ func hintedVerbError(code, message string, hint *VerbHint) *verbError {
 	return e
 }
 
+func verbErrDetail(code, message, detail string) *verbError {
+	return hintedVerbError(code, message, &VerbHint{Detail: detail})
+}
+
+func verbErrParam(code, message, param, detail string) *verbError {
+	return hintedVerbError(code, message, &VerbHint{Param: param, Detail: detail})
+}
+
+func verbErrParamOnly(code, message, param string) *verbError {
+	return hintedVerbError(code, message, &VerbHint{Param: param})
+}
+
+func verbErrCmd(code, message, command, detail string) *verbError {
+	return hintedVerbError(code, message, &VerbHint{Command: command, Detail: detail})
+}
+
+func verbErrParamCmd(code, message, param, command, detail string) *verbError {
+	return hintedVerbError(code, message, &VerbHint{Param: param, Command: command, Detail: detail})
+}
+
+func verbErrVerb(code, message, verb, detail string) *verbError {
+	return hintedVerbError(code, message, &VerbHint{Verb: verb, Detail: detail})
+}
+
+func verbErrParamVerb(code, message, param, verb, detail string) *verbError {
+	return hintedVerbError(code, message, &VerbHint{Param: param, Verb: verb, Detail: detail})
+}
+
+func verbErrCmdVerb(code, message, command, verb, detail string) *verbError {
+	return hintedVerbError(code, message, &VerbHint{Command: command, Verb: verb, Detail: detail})
+}
+
 //go:noinline
 func invalidParam(param, message string, accepted ...string) *verbError {
 	return hintedVerbError(ErrVerbInvalidParams, message, &VerbHint{

@@ -578,10 +578,7 @@ func (d *Daemon) conversationTurns(sess *Session, w WindowState, key string, old
 			entries, _, _ := d.activity.read(sess.ID, w.ID)
 			for _, e := range entries {
 				if e.Kind == ActivityPrompt || e.Kind == ActivityTurnEnd {
-					return nil, false, hintedVerbError(ErrVerbNoTranscript, "this pane cannot supply answers", &VerbHint{
-						Verb: "capture-pane", Command: "tuios capture-pane " + paneArgs(sess, w.ID),
-						Detail: "The pane reports activity without turn records. Read its screen with the command below.",
-					})
+					return nil, false, verbErrCmdVerb(ErrVerbNoTranscript, "this pane cannot supply answers", "tuios capture-pane "+paneArgs(sess, w.ID), "capture-pane", "The pane reports activity without turn records. Read its screen with the command below.")
 				}
 			}
 		}
@@ -783,9 +780,7 @@ func conversationError(sess *Session, w WindowState, err error) *verbError {
 	if errors.Is(err, transcriptview.ErrNoFile) {
 		why = "the conversation file of window " + shortWindowID(w.ID) + " is not there"
 	}
-	return hintedVerbError(ErrVerbNoTranscript, why, &VerbHint{
-		Verb: "capture-pane", Command: "tuios capture-pane " + paneArgs(sess, w.ID), Detail: "Nothing was read. Read the screen of the pane with the command below.",
-	})
+	return verbErrCmdVerb(ErrVerbNoTranscript, why, "tuios capture-pane "+paneArgs(sess, w.ID), "capture-pane", "Nothing was read. Read the screen of the pane with the command below.")
 }
 
 func noTurnError(sess *Session, w WindowState, key string, whole bool) *verbError {
@@ -793,7 +788,5 @@ func noTurnError(sess *Session, w WindowState, key string, whole bool) *verbErro
 	if !whole {
 		detail = "tuios searches the last 32 MiB of each file. The turn can be older. " + detail
 	}
-	return hintedVerbError(ErrVerbInvalidParams, "tuios did not find a turn with the key "+echoName(key), &VerbHint{
-		Param: "turn", Command: "tuios read-agent " + paneArgs(sess, w.ID) + " --list 10", Detail: detail,
-	})
+	return verbErrParamCmd(ErrVerbInvalidParams, "tuios did not find a turn with the key "+echoName(key), "turn", "tuios read-agent "+paneArgs(sess, w.ID)+" --list 10", detail)
 }

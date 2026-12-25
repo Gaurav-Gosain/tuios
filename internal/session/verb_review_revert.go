@@ -144,15 +144,10 @@ func (d *Daemon) verbReviewRevert(cs *connState, params json.RawMessage) (any, *
 	if p.Action == "undo" {
 		kept, ok := d.reviewReverts.get(p.ID, repo.root)
 		if !ok {
-			return nil, hintedVerbError(ErrVerbRevertChanged, "no revert "+echoName(p.ID)+" is kept for this worktree", &VerbHint{
-				Detail: "Nothing was changed. A revert is kept only while the daemon runs, and only the newest are kept.",
-			})
+			return nil, verbErrDetail(ErrVerbRevertChanged, "no revert "+echoName(p.ID)+" is kept for this worktree", "Nothing was changed. A revert is kept only while the daemon runs, and only the newest are kept.")
 		}
 		if err := review.ApplyToWork(ctx, repo.root, kept.patch, true); err != nil {
-			return nil, hintedVerbError(ErrVerbRevertChanged, kept.path+" changed since the revert, so the hunk cannot be put back: "+err.Error(), &VerbHint{
-				Verb:   "review-diff",
-				Detail: "Nothing was changed. Read the diff again with review-diff.",
-			})
+			return nil, verbErrVerb(ErrVerbRevertChanged, kept.path+" changed since the revert, so the hunk cannot be put back: "+err.Error(), "review-diff", "Nothing was changed. Read the diff again with review-diff.")
 		}
 		d.reviewReverts.drop(p.ID)
 		out["path"], out["id"] = kept.path, kept.id
@@ -173,29 +168,21 @@ func (d *Daemon) verbReviewRevert(cs *connState, params json.RawMessage) (any, *
 		return nil, reviewStageGitFailed(err)
 	}
 	changed := func() *verbError {
-		return hintedVerbError(ErrVerbHunkChanged, p.Path+" changed since you read it, so the hunk "+echoName(p.Hunk)+" is not there as you saw it", &VerbHint{
-			Verb:   "review-diff",
-			Param:  "hunk",
-			Detail: "Nothing was changed. Read the diff again with review-diff, the same base and context.",
-		})
+		return verbErrParamVerb(ErrVerbHunkChanged, p.Path+" changed since you read it, so the hunk "+echoName(p.Hunk)+" is not there as you saw it", "hunk", "review-diff", "Nothing was changed. Read the diff again with review-diff, the same base and context.")
 	}
 	f := diff.FileByPath(p.Path)
 	if f == nil {
 		return nil, changed()
 	}
 	if f.Binary || f.Truncated || f.Skipped || f.Status == review.StatusRenamed {
-		return nil, hintedVerbError(ErrVerbWholeFileOnly, p.Path+" is a rename, a binary file or past the size limits, so it has no hunk to revert", &VerbHint{
-			Detail: "Nothing was changed. Change the file yourself.",
-		})
+		return nil, verbErrDetail(ErrVerbWholeFileOnly, p.Path+" is a rename, a binary file or past the size limits, so it has no hunk to revert", "Nothing was changed. Change the file yourself.")
 	}
 	h := f.HunkByHeader(p.Hunk)
 	if h == nil || h.Sum() != p.Sum {
 		return nil, changed()
 	}
 	if who := d.reviewHunkWriter(ctx, repo, diff, h); who != "" {
-		return nil, hintedVerbError(ErrVerbAgentWriting, who+" writes this hunk now, so it is not reverted while it works", &VerbHint{
-			Detail: "Nothing was changed. Revert it once the agent is at rest, or send it a note with review-note and send-review.",
-		})
+		return nil, verbErrDetail(ErrVerbAgentWriting, who+" writes this hunk now, so it is not reverted while it works", "Nothing was changed. Revert it once the agent is at rest, or send it a note with review-note and send-review.")
 	}
 	patch, err := review.RevertPatch(f, h)
 	if err != nil {

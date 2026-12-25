@@ -18,10 +18,7 @@ var pushPushableKinds = AttentionKindNames
 
 func (d *Daemon) requirePushPerson(cs *connState, verb, nonce string) *verbError {
 	if !d.humanNonceHeld(nonce, cs) {
-		return hintedVerbError(ErrVerbNotHuman, verb+" is for the person at an attached client", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "Nothing was changed. Pass the nonce of an attach or of attach-presence, from the same process. A process inside a pane never can.",
-		})
+		return verbErrParam(ErrVerbNotHuman, verb+" is for the person at an attached client", "human_nonce", "Nothing was changed. Pass the nonce of an attach or of attach-presence, from the same process. A process inside a pane never can.")
 	}
 	if _, ok := d.humanNonceFor(nonce, "", cs); !ok {
 		return nonceScopeError(verb)
@@ -104,16 +101,9 @@ func (d *Daemon) verbRegisterPush(cs *connState, params json.RawMessage) (any, *
 	}, !viaLink)
 	switch {
 	case errors.Is(err, errPushExists):
-		return nil, hintedVerbError(ErrVerbForbidden, "a phone named "+echoName(p.Device)+" is registered, and a link can not replace it", &VerbHint{
-			Param:  "device",
-			Detail: "Nothing was registered. Use another name, or replace the phone on this machine with tuios notify push register.",
-		})
+		return nil, verbErrParam(ErrVerbForbidden, "a phone named "+echoName(p.Device)+" is registered, and a link can not replace it", "device", "Nothing was registered. Use another name, or replace the phone on this machine with tuios notify push register.")
 	case errors.Is(err, errPushFull):
-		return nil, hintedVerbError(ErrVerbInvalidParams, "16 phones are registered, which is the limit", &VerbHint{
-			Param:  "device",
-			Verb:   "remove-push",
-			Detail: "Nothing was registered. Remove a phone with remove-push, or register again under the name of one you have.",
-		})
+		return nil, verbErrParamVerb(ErrVerbInvalidParams, "16 phones are registered, which is the limit", "device", "remove-push", "Nothing was registered. Remove a phone with remove-push, or register again under the name of one you have.")
 	case err != nil:
 		return nil, newVerbError(ErrVerbInternal, "cannot save the phone: "+err.Error())
 	}

@@ -61,7 +61,7 @@ func (d *Daemon) installAskpassLink(socketPath string) {
 }
 
 func askpassRefused(why string) *verbError {
-	return hintedVerbError(ErrVerbForbidden, why, &VerbHint{Detail: "Nothing was asked. Answer the prompt in a terminal where you can type."})
+	return verbErrDetail(ErrVerbForbidden, why, "Nothing was asked. Answer the prompt in a terminal where you can type.")
 }
 
 func (d *Daemon) verbAskpass(cs *connState, params json.RawMessage) (any, *verbError) {

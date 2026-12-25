@@ -18,21 +18,15 @@ func (d *Daemon) verbDaemonUpgrade(cs *connState, params json.RawMessage) (any, 
 		return nil, verr
 	}
 	if cs != nil && cs.viaLink {
-		return nil, hintedVerbError(ErrVerbForbidden, "daemon-upgrade is refused over a link", &VerbHint{
-			Detail: "Nothing was changed. Run tuios daemon upgrade on the machine whose daemon it is.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "daemon-upgrade is refused over a link", "Nothing was changed. Run tuios daemon upgrade on the machine whose daemon it is.")
 	}
 	notConfirmed := func(code, why string) *verbError {
-		return hintedVerbError(code, "daemon-upgrade is for the person, and an upgrade asked for from a pane needs their Yes in a dialog at an attached client. Nothing was changed. "+why+".", &VerbHint{
-			Detail: "The dialog opens on every attached client and shows the binary, its version and the pane that asked. From a terminal outside tuios, tuios daemon upgrade needs no dialog.",
-		})
+		return verbErrDetail(code, "daemon-upgrade is for the person, and an upgrade asked for from a pane needs their Yes in a dialog at an attached client. Nothing was changed. "+why+".", "The dialog opens on every attached client and shows the binary, its version and the pane that asked. From a terminal outside tuios, tuios daemon upgrade needs no dialog.")
 	}
 	notPerson := func(why string) *verbError { return notConfirmed(ErrVerbForbidden, why) }
 	confirm := !d.mayActAsHuman(cs)
 	if confirm && d.callerIsPlugin(cs) {
-		return nil, hintedVerbError(ErrVerbForbidden, "daemon-upgrade is for the person. A plugin cannot upgrade the daemon, and no dialog is shown for one. Nothing was changed. Run tuios daemon upgrade from a terminal outside tuios", &VerbHint{
-			Detail: "From a pane, the upgrade asks the person in a dialog at an attached client instead.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "daemon-upgrade is for the person. A plugin cannot upgrade the daemon, and no dialog is shown for one. Nothing was changed. Run tuios daemon upgrade from a terminal outside tuios", "From a pane, the upgrade asks the person in a dialog at an attached client instead.")
 	}
 	if p.Binary == "" || !filepath.IsAbs(p.Binary) {
 		return nil, invalidParam("binary", "binary must be the absolute path of a tuios binary")
@@ -93,7 +87,5 @@ func upgradeRefusal(err error) *verbError {
 	if errors.Is(err, errHandoffBusy) {
 		code = ErrVerbBusy
 	}
-	return hintedVerbError(code, err.Error(), &VerbHint{
-		Detail: "Nothing was changed. Every pane and client is as it was. " + restartAdvice(),
-	})
+	return verbErrDetail(code, err.Error(), "Nothing was changed. Every pane and client is as it was. "+restartAdvice())
 }

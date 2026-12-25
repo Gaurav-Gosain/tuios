@@ -150,10 +150,7 @@ func (d *Daemon) verbSetOption(cs *connState, params json.RawMessage) (any, *ver
 		})
 	}
 	if path == optionAgentsEnabled && d.paneAuthority(cs) != nil {
-		return nil, hintedVerbError(ErrVerbForbidden, "only the person can change agents.enabled. A process in a pane cannot", &VerbHint{
-			Param:  "key",
-			Detail: "Nothing was changed. The person sets it on the settings page or in config.toml.",
-		})
+		return nil, verbErrParam(ErrVerbForbidden, "only the person can change agents.enabled. A process in a pane cannot", "key", "Nothing was changed. The person sets it on the settings page or in config.toml.")
 	}
 
 	if path == optionAgentsEnabled && p.NoSave {
@@ -198,10 +195,7 @@ func (d *Daemon) verbSetOption(cs *connState, params json.RawMessage) (any, *ver
 
 	if p.NoSave && path != optionWindowSize {
 		if tui := d.findTUIClient(sess.ID); tui != nil && !tui.holdsOptions() {
-			return nil, hintedVerbError(ErrVerbInvalidParams, "the attached client is too old to apply a value without saving it. Nothing was changed", &VerbHint{
-				Param:  "no_save",
-				Detail: "Restart the client with the tuios version of the daemon, then set the value again.",
-			})
+			return nil, verbErrParam(ErrVerbInvalidParams, "the attached client is too old to apply a value without saving it. Nothing was changed", "no_save", "Restart the client with the tuios version of the daemon, then set the value again.")
 		}
 	}
 

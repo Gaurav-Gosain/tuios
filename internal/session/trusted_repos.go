@@ -416,17 +416,13 @@ func (d *Daemon) verbTrustedRepos(cs *connState, params json.RawMessage) (any, *
 		sessionID = sess.ID
 	}
 	if !d.callerIsPerson(cs, p.HumanNonce, sessionID) {
-		return nil, hintedVerbError(ErrVerbForbidden, "trusted-repos is for the person: the caller runs inside a pane of this daemon or over a link", &VerbHint{
-			Detail: "Nothing was changed, and no grant allows it. The person runs tuios trusted-repos in a terminal outside tuios, or uses the Inbox or the settings page.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "trusted-repos is for the person: the caller runs inside a pane of this daemon or over a link", "Nothing was changed, and no grant allows it. The person runs tuios trusted-repos in a terminal outside tuios, or uses the Inbox or the settings page.")
 	}
 	if p.Action == "" {
 		p.Action = TrustedReposList
 	}
 	if p.Action != TrustedReposList && cs != nil && cs.viaLink {
-		return nil, hintedVerbError(ErrVerbForbidden, "a machine that connects over a link cannot change which repositories this one trusts", &VerbHint{
-			Detail: "Nothing was changed. The person runs tuios trusted-repos on this machine.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "a machine that connects over a link cannot change which repositories this one trusts", "Nothing was changed. The person runs tuios trusted-repos on this machine.")
 	}
 	if p.Action != TrustedReposAdd && p.Window != "" {
 		return nil, invalidParam("window", "window goes with the action add")

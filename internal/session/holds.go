@@ -188,10 +188,7 @@ func (d *Daemon) heldError(e *holdEntry, now time.Time, detail string) *verbErro
 	if !e.expires.IsZero() {
 		msg += " Its ttl ends in " + holdSpan(e.expires.Sub(now)) + "."
 	}
-	return hintedVerbError(ErrVerbHeld, msg, &VerbHint{
-		Command: "tuios wait-for hold-released " + e.name,
-		Detail:  detail,
-	})
+	return verbErrCmd(ErrVerbHeld, msg, "tuios wait-for hold-released "+e.name, detail)
 }
 
 func holdSpan(d time.Duration) string {
@@ -336,9 +333,7 @@ func (d *Daemon) verbReleaseHold(cs *connState, params json.RawMessage) (any, *v
 	if !e.owner.same(owner) {
 		if !admin {
 			h.mu.Unlock()
-			return nil, hintedVerbError(ErrVerbForbidden, "release-hold of "+name+" is refused: another holder has it, and releasing it needs the admin grant", &VerbHint{
-				Detail: "Nothing changed. Ask its holder to release it, or wait for it with tuios wait-for hold-released " + name + ".",
-			})
+			return nil, verbErrDetail(ErrVerbForbidden, "release-hold of "+name+" is refused: another holder has it, and releasing it needs the admin grant", "Nothing changed. Ask its holder to release it, or wait for it with tuios wait-for hold-released "+name+".")
 		}
 		if !p.Force {
 			other := *e
@@ -448,11 +443,7 @@ func (d *Daemon) waitHoldReleased(name string, deadline <-chan struct{}) (any, *
 	for {
 		select {
 		case <-deadline:
-			return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for hold "+name+" to be released", &VerbHint{
-				Param:  "timeout",
-				Verb:   "list-holds",
-				Detail: "It is held by " + d.holdRow(&e).Label + ": " + e.reason + ". Raise timeout (milliseconds), or ask its holder.",
-			})
+			return nil, verbErrParamVerb(ErrVerbTimeout, "timed out waiting for hold "+name+" to be released", "timeout", "list-holds", "It is held by "+d.holdRow(&e).Label+": "+e.reason+". Raise timeout (milliseconds), or ask its holder.")
 		case <-sub.ch:
 			if e, held = d.holds.get(name); !held {
 				return waitMatched("hold-released", map[string]any{"name": name, "was_held": true}), nil

@@ -43,10 +43,7 @@ func (d *Daemon) verbSetSessionSpace(cs *connState, params json.RawMessage) (any
 		return nil, verr
 	}
 	if p.Global != nil && *p.Global && space != "" {
-		return nil, hintedVerbError(ErrVerbInvalidParams, GlobalSpaceRefusal, &VerbHint{
-			Param:  "space",
-			Detail: "Pass global or space, not both. Nothing changed.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, GlobalSpaceRefusal, "space", "Pass global or space, not both. Nothing changed.")
 	}
 	if p.Global != nil {
 		if err := sess.SetGlobal(*p.Global); err != nil {
@@ -57,10 +54,7 @@ func (d *Daemon) verbSetSessionSpace(cs *connState, params json.RawMessage) (any
 		}
 	}
 	if space != "" && sess.isGlobal() {
-		return nil, hintedVerbError(ErrVerbInvalidParams, GlobalSpaceRefusal, &VerbHint{
-			Param:  "space",
-			Detail: "Session " + echoName(sess.Name()) + " is global. A global session holds panes from more than one machine and is listed in its own group. Pass global false to take the mark off. Nothing changed.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, GlobalSpaceRefusal, "space", "Session "+echoName(sess.Name())+" is global. A global session holds panes from more than one machine and is listed in its own group. Pass global false to take the mark off. Nothing changed.")
 	}
 	if err := sess.SetSpace(space); err != nil {
 		return nil, newVerbError(ErrVerbInternal, "could not set session space: "+err.Error())

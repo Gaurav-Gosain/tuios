@@ -127,10 +127,7 @@ func refuseSelectFromHostedPane(cs *connState) *verbError {
 	if cs == nil || !cs.paneOnly {
 		return nil
 	}
-	return hintedVerbError(ErrVerbForbidden, "a pane on another machine cannot address panes by selector", &VerbHint{
-		Param:  "select",
-		Detail: "Nothing was done. A hosted pane's calls act as the window it is drawn in and nothing else.",
-	})
+	return verbErrParam(ErrVerbForbidden, "a pane on another machine cannot address panes by selector", "select", "Nothing was done. A hosted pane's calls act as the window it is drawn in and nothing else.")
 }
 
 func (d *Daemon) resolveSelection(cs *connState, text, confirm string, max int) ([]selectedPane, *verbError) {
@@ -151,10 +148,7 @@ func (d *Daemon) resolveSelection(cs *connState, text, confirm string, max int) 
 		})
 	}
 	if len(panes) > max {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "the selector matches "+itoa(len(panes))+" panes, more than the "+itoa(max)+" one call may reach", &VerbHint{
-			Param:  "select",
-			Detail: "Nothing was sent. Narrow the selector with another term, such as session: or state:.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "the selector matches "+itoa(len(panes))+" panes, more than the "+itoa(max)+" one call may reach", "select", "Nothing was sent. Narrow the selector with another term, such as session: or state:.")
 	}
 	labels := make([]string, 0, len(panes))
 	for _, p := range panes {

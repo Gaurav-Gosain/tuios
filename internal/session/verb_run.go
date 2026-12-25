@@ -189,17 +189,11 @@ func (d *Daemon) waitCommandFinishedFor(sess *Session, window string, pty *PTY, 
 }
 
 func noShellIntegration(sess *Session, windowID, window string) *verbError {
-	return hintedVerbError(ErrVerbNoShellIntegration, "the shell in window "+echoName(window)+" has not sent OSC 133 marks, so the daemon cannot tell where a command starts and ends", &VerbHint{
-		Command: "tuios wait-for window-output " + paneArgs(sess, windowID) + " --pattern <marker>",
-		Detail:  "Nothing was typed. Turn on the shell's prompt integration (OSC 133), or type with send-text and wait for a marker the command prints.",
-	})
+	return verbErrCmd(ErrVerbNoShellIntegration, "the shell in window "+echoName(window)+" has not sent OSC 133 marks, so the daemon cannot tell where a command starts and ends", "tuios wait-for window-output "+paneArgs(sess, windowID)+" --pattern <marker>", "Nothing was typed. Turn on the shell's prompt integration (OSC 133), or type with send-text and wait for a marker the command prints.")
 }
 
 func promptMarksOnly(window, what string) *verbError {
-	return hintedVerbError(ErrVerbNoShellIntegration, "the shell in window "+echoName(window)+" sends prompt marks only: it ran a command without the OSC 133 C mark, so the daemon cannot tell a running command from a prompt", &VerbHint{
-		Command: "tuios doctor shell",
-		Detail:  what + " bash needs 4.4 or newer for the C mark (older bash ignores PS0), and a prompt theme that sends only A needs the full integration. Until then, type with send-text and wait for a marker the command prints.",
-	})
+	return verbErrCmd(ErrVerbNoShellIntegration, "the shell in window "+echoName(window)+" sends prompt marks only: it ran a command without the OSC 133 C mark, so the daemon cannot tell a running command from a prompt", "tuios doctor shell", what+" bash needs 4.4 or newer for the C mark (older bash ignores PS0), and a prompt theme that sends only A needs the full integration. Until then, type with send-text and wait for a marker the command prints.")
 }
 
 func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -281,10 +275,7 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 		return nil, noShellIntegration(sess, w.ID, windowLabelFor(w))
 	}
 	if !pty.runClaim.CompareAndSwap(false, true) {
-		return nil, hintedVerbError(ErrVerbNotAtPrompt, "another run is typing or running in window "+echoName(windowLabelFor(w)), &VerbHint{
-			Command: "tuios wait-for command-finished " + paneArgs(sess, w.ID) + " --command-seq " + strconv.FormatUint(facts.CommandSeq, 10),
-			Detail:  "Nothing was typed. Wait for that command to finish, then run again, or run in another pane.",
-		})
+		return nil, verbErrCmd(ErrVerbNotAtPrompt, "another run is typing or running in window "+echoName(windowLabelFor(w)), "tuios wait-for command-finished "+paneArgs(sess, w.ID)+" --command-seq "+strconv.FormatUint(facts.CommandSeq, 10), "Nothing was typed. Wait for that command to finish, then run again, or run in another pane.")
 	}
 	defer pty.runClaim.Store(false)
 	if verr := d.recheckTyping(cs, "run", sess, w.ID); verr != nil {
@@ -299,15 +290,10 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 		if facts.Running != "" {
 			msg += ": it is running " + strconv.Quote(facts.Running)
 		}
-		return nil, hintedVerbError(ErrVerbNotAtPrompt, msg, &VerbHint{
-			Command: "tuios wait-for command-finished " + paneArgs(sess, w.ID) + " --command-seq " + strconv.FormatUint(facts.CommandSeq, 10),
-			Detail:  "Nothing was typed. Wait for the running command to finish, then run again, or run in another pane.",
-		})
+		return nil, verbErrCmd(ErrVerbNotAtPrompt, msg, "tuios wait-for command-finished "+paneArgs(sess, w.ID)+" --command-seq "+strconv.FormatUint(facts.CommandSeq, 10), "Nothing was typed. Wait for the running command to finish, then run again, or run in another pane.")
 	}
 	if foregroundIsGroup && !shellAtPrompt(pty) {
-		return nil, hintedVerbError(ErrVerbNotAtPrompt, "a program other than the shell holds the terminal in window "+echoName(windowLabelFor(w)), &VerbHint{
-			Detail: "Nothing was typed. Wait for the program to end, then run again, or run in another pane.",
-		})
+		return nil, verbErrDetail(ErrVerbNotAtPrompt, "a program other than the shell holds the terminal in window "+echoName(windowLabelFor(w)), "Nothing was typed. Wait for the program to end, then run again, or run in another pane.")
 	}
 	if len(p.Args) > 0 {
 		line, verr := runArgsLine(pty, p.Args)
@@ -339,10 +325,7 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 			if !started {
 				detail = "The command was typed and the shell has not reported it running. Look at the pane with capture-pane: the line may sit at the prompt, or the shell may have stopped sending OSC 133 marks."
 			}
-			return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for the command to finish", &VerbHint{
-				Command: "tuios wait-for command-finished " + paneArgs(sess, w.ID) + " --command-seq " + strconv.FormatUint(baseline, 10),
-				Detail:  detail,
-			})
+			return nil, verbErrCmd(ErrVerbTimeout, "timed out waiting for the command to finish", "tuios wait-for command-finished "+paneArgs(sess, w.ID)+" --command-seq "+strconv.FormatUint(baseline, 10), detail)
 		case <-gone:
 			return nil, newVerbError(ErrVerbInternal, "the caller went away. The command keeps running")
 		case ev := <-sub.ch:
@@ -382,10 +365,7 @@ func captureLastCommandOutput(sess *Session, pty *PTY, window string, styled, un
 			window = "focused"
 		}
 		if facts.Seen {
-			return nil, hintedVerbError(ErrVerbNoShellIntegration, "no command has finished in window "+echoName(window)+" since its shell started sending OSC 133 marks", &VerbHint{
-				Verb:   "run",
-				Detail: "Run a command in the pane first, or read the screen with source recent.",
-			})
+			return nil, verbErrVerb(ErrVerbNoShellIntegration, "no command has finished in window "+echoName(window)+" since its shell started sending OSC 133 marks", "run", "Run a command in the pane first, or read the screen with source recent.")
 		}
 		windowID := ""
 		for _, w := range sess.GetState().Windows {

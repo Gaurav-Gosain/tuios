@@ -51,10 +51,7 @@ func (d *Daemon) verbRenameSession(cs *connState, params json.RawMessage) (any, 
 	old := sess.Name()
 	name := strings.TrimSpace(p.Name)
 	if name == "" {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "name is required", &VerbHint{
-			Param:  "name",
-			Detail: "Give the session's new name. To set a display label instead, use set-session-name.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "name is required", "name", "Give the session's new name. To set a display label instead, use set-session-name.")
 	}
 	if name != old && d.manager.GetSession(name) != nil {
 		return nil, hintedVerbError(ErrVerbInvalidParams, "session "+name+" already exists", &VerbHint{
@@ -68,7 +65,7 @@ func (d *Daemon) verbRenameSession(cs *connState, params json.RawMessage) (any, 
 		if errors.Is(err, errAnotherSession) {
 			return nil, anotherSession(old)
 		}
-		return nil, hintedVerbError(ErrVerbInvalidParams, err.Error(), &VerbHint{Param: "name"})
+		return nil, verbErrParamOnly(ErrVerbInvalidParams, err.Error(), "name")
 	}
 	if name != old {
 		d.renameHolderSessions(old, name)

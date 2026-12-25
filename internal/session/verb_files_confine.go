@@ -771,9 +771,7 @@ func (d *Daemon) checkLinkRead(cs *connState, path string) *verbError {
 			peer = "A linked machine"
 		}
 		LogBasic("Link %s (peer %q) refused a file read of %s: the path is in the read deny list", cs.clientID, peer, path)
-		return hintedVerbError(ErrVerbForbidden, peer+" cannot read "+echoName(tildePath(path, home))+" on this machine. tuios does not let a linked machine read keys or credentials.", &VerbHint{
-			Detail: "Nothing was read.",
-		})
+		return verbErrDetail(ErrVerbForbidden, peer+" cannot read "+echoName(tildePath(path, home))+" on this machine. tuios does not let a linked machine read keys or credentials.", "Nothing was read.")
 	}
 	return nil
 }
@@ -803,9 +801,7 @@ func (d *Daemon) checkOpenedForLink(cs *connState, f *os.File, path string) *ver
 		if n, err := fileLinks(f); err == nil && n > 1 {
 			policy := d.linkPolicy(cs)
 			LogBasic("Link %s (peer %q) refused a file read of %s: the file has %d names", cs.clientID, policy.Peer, path, n)
-			return hintedVerbError(ErrVerbForbidden, peerName(policy.Peer)+" cannot read "+echoName(path)+". The file has other names (hard links), so tuios cannot tell what it is, and a linked machine does not read it.", &VerbHint{
-				Detail: "Nothing was read. To share it, copy it to a new file first.",
-			})
+			return verbErrDetail(ErrVerbForbidden, peerName(policy.Peer)+" cannot read "+echoName(path)+". The file has other names (hard links), so tuios cannot tell what it is, and a linked machine does not read it.", "Nothing was read. To share it, copy it to a new file first.")
 		}
 	}
 	return nil
@@ -865,9 +861,7 @@ func (d *Daemon) linkReadRootsError(policy config.LinkPolicy, home, path string)
 		where = strings.Join(shown, ", ") + " and the folders it may write"
 	}
 	want := echoName(tildePath(path, home))
-	return hintedVerbError(ErrVerbForbidden, peerName(policy.Peer)+" cannot read "+want+". "+here+" lets other machines read only "+where+". To allow "+want+", add it to files_read_roots in "+table+" in the config on "+here+".", &VerbHint{
-		Detail: "Nothing was read.",
-	})
+	return verbErrDetail(ErrVerbForbidden, peerName(policy.Peer)+" cannot read "+want+". "+here+" lets other machines read only "+where+". To allow "+want+", add it to files_read_roots in "+table+" in the config on "+here+".", "Nothing was read.")
 }
 
 func (d *Daemon) linkWriteFS(cs *connState, paths ...string) (fileFS, *verbError) {
@@ -894,9 +888,7 @@ func (d *Daemon) linkWriteFSIn(cs *connState, rd *realDirs, paths ...string) (fi
 		real := rd.parent(p)
 		if !plainLinkPath(p) || linkDenied(real, home, lp) || linkDenied(rd.path(p), home, lp) || linkDenied(p, home, lp) {
 			LogBasic("Link %s (peer %q) refused a file write to %s: the path is in the deny list", cs.clientID, peer, p)
-			return fileFS{}, hintedVerbError(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+" on this machine. tuios does not let a linked machine change keys, credentials, shell start files or the tuios config.", &VerbHint{
-				Detail: "Nothing was written. To change this file, copy it to this machine yourself, then move it into place.",
-			})
+			return fileFS{}, verbErrDetail(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+" on this machine. tuios does not let a linked machine change keys, credentials, shell start files or the tuios config.", "Nothing was written. To change this file, copy it to this machine yourself, then move it into place.")
 		}
 		root := ""
 		for _, r := range roots {
@@ -907,16 +899,12 @@ func (d *Daemon) linkWriteFSIn(cs *connState, rd *realDirs, paths ...string) (fi
 		}
 		if root == "" {
 			LogBasic("Link %s (peer %q) refused a file write to %s: outside the write roots", cs.clientID, peer, p)
-			return fileFS{}, hintedVerbError(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+". "+d.linkRootsMessage(home, linkRootPaths(policy), filepath.Dir(real), table), &VerbHint{
-				Detail: "Nothing was written.",
-			})
+			return fileFS{}, verbErrDetail(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+". "+d.linkRootsMessage(home, linkRootPaths(policy), filepath.Dir(real), table), "Nothing was written.")
 		}
 		if drop, err := rd.dropRoot(d); err == nil && pathUnder(real, rd.dir(drop)) {
 			if rel, err := filepath.Rel(rd.dir(drop), real); err != nil || !strings.Contains(rel, string(filepath.Separator)) {
 				LogBasic("Link %s (peer %q) refused a file write to %s: the top of the drop folder", cs.clientID, peer, p)
-				return fileFS{}, hintedVerbError(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+". In the drop folder, files go only into a drop that file-drop-dir makes.", &VerbHint{
-					Detail: "Nothing was written.",
-				})
+				return fileFS{}, verbErrDetail(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+". In the drop folder, files go only into a drop that file-drop-dir makes.", "Nothing was written.")
 			}
 		}
 		if chosen != "" && chosen != root {

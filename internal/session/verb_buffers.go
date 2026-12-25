@@ -87,28 +87,17 @@ func paneBuffers(id string) bufferCaller {
 func (d *Daemon) bufferError(verb string, err error) *verbError {
 	switch {
 	case errors.Is(err, pastebuf.ErrNotFound), errors.Is(err, pastebuf.ErrNone):
-		return hintedVerbError(ErrVerbNoBuffer, verb+": "+err.Error(), &VerbHint{
-			Verb:    "list-buffers",
-			Command: "tuios list-buffers",
-			Detail:  "A yank in copy mode adds a buffer, and so does set-buffer. list-buffers shows the names this caller may see.",
-		})
+		return verbErrCmdVerb(ErrVerbNoBuffer, verb+": "+err.Error(), "tuios list-buffers", "list-buffers", "A yank in copy mode adds a buffer, and so does set-buffer. list-buffers shows the names this caller may see.")
 	case errors.Is(err, pastebuf.ErrChanged):
-		return hintedVerbError(ErrVerbNoBuffer, verb+": "+err.Error(), &VerbHint{
-			Detail: "Nothing was done. Read the buffer again to see its new content.",
-		})
+		return verbErrDetail(ErrVerbNoBuffer, verb+": "+err.Error(), "Nothing was done. Read the buffer again to see its new content.")
 	case errors.Is(err, pastebuf.ErrBadName), errors.Is(err, pastebuf.ErrReservedName):
 		return invalidParam("name", verb+": "+err.Error())
 	case errors.Is(err, pastebuf.ErrTooLarge):
 		_, maxBytes := d.bufferStore().Limits()
-		return hintedVerbError(ErrVerbInvalidParams, verb+": "+err.Error(), &VerbHint{
-			Param: "data",
-			Detail: "Nothing was stored. All paste buffers together hold at most " + strconv.Itoa(maxBytes>>10) +
-				" KiB, so one buffer can hold no more. Set max_kb under [paste_buffers] in config.toml to keep larger text.",
-		})
+		return verbErrParam(ErrVerbInvalidParams, verb+": "+err.Error(), "data", "Nothing was stored. All paste buffers together hold at most "+strconv.Itoa(maxBytes>>10)+
+			" KiB, so one buffer can hold no more. Set max_kb under [paste_buffers] in config.toml to keep larger text.")
 	case errors.Is(err, pastebuf.ErrOff):
-		return hintedVerbError(ErrVerbInvalidParams, verb+": "+err.Error(), &VerbHint{
-			Detail: "Nothing was stored. Set limit under [paste_buffers] in config.toml to keep buffers.",
-		})
+		return verbErrDetail(ErrVerbInvalidParams, verb+": "+err.Error(), "Nothing was stored. Set limit under [paste_buffers] in config.toml to keep buffers.")
 	}
 	return newVerbError(ErrVerbInternal, verb+": "+err.Error())
 }
@@ -241,9 +230,7 @@ func (d *Daemon) uploadPart(cs *connState, id string, part []byte, last bool, ma
 	}
 	if total+len(u.data)+len(part) > maxBytes {
 		delete(d.uploads, cs)
-		return nil, hintedVerbError(ErrVerbInvalidParams, "set-buffer: too many uploads are in progress", &VerbHint{
-			Detail: "Nothing was stored. Send the content again later.",
-		})
+		return nil, verbErrDetail(ErrVerbInvalidParams, "set-buffer: too many uploads are in progress", "Nothing was stored. Send the content again later.")
 	}
 	u.data = append(u.data, part...)
 	if !last {

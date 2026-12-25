@@ -218,24 +218,14 @@ func (d *Daemon) moveWindowAcross(cs *connState, sess *Session, target, toName s
 	}
 	win := state.Windows[idx]
 	if dst == sess {
-		return nil, hintedVerbError(ErrVerbSameSession, "the window is already in session "+sess.Name(), &VerbHint{
-			Param:  "to_session",
-			Detail: "Name another session in to_session. To move the window in its own session, leave out to_session and give workspace.",
-		})
+		return nil, verbErrParam(ErrVerbSameSession, "the window is already in session "+sess.Name(), "to_session", "Name another session in to_session. To move the window in its own session, leave out to_session and give workspace.")
 	}
 	if why := movableRefusal(win); why != "" {
-		return nil, hintedVerbError(ErrVerbPaneNotMovable, "the window cannot move to another session: "+why, &VerbHint{
-			Param:  "window",
-			Detail: "Only a local pane that is not a popup or a scratch pane can move to another session.",
-		})
+		return nil, verbErrParam(ErrVerbPaneNotMovable, "the window cannot move to another session: "+why, "window", "Only a local pane that is not a popup or a scratch pane can move to another session.")
 	}
 	if workspace != 0 {
 		if st := dst.GetState(); !st.workspaceAccepts(workspace) || IsScratchWorkspace(workspace) {
-			return nil, hintedVerbError(ErrVerbInvalidParams, fmt.Sprintf("workspace %d does not exist in session %s", workspace, dst.Name()), &VerbHint{
-				Param:  "workspace",
-				Verb:   "list-workspaces",
-				Detail: fmt.Sprintf("session %s has workspaces 1 to %d. Leave out workspace to use the workspace it shows.", dst.Name(), st.workspaceBound()),
-			})
+			return nil, verbErrParamVerb(ErrVerbInvalidParams, fmt.Sprintf("workspace %d does not exist in session %s", workspace, dst.Name()), "workspace", "list-workspaces", fmt.Sprintf("session %s has workspaces 1 to %d. Leave out workspace to use the workspace it shows.", dst.Name(), st.workspaceBound()))
 		}
 	}
 
@@ -259,11 +249,7 @@ func (d *Daemon) moveWindowAcross(cs *connState, sess *Session, target, toName s
 
 func moveErr(err error, sess *Session, ws int) *verbError {
 	if strings.Contains(err.Error(), "out of range") {
-		return hintedVerbError(ErrVerbInvalidParams, err.Error(), &VerbHint{
-			Param:  "workspace",
-			Verb:   "list-workspaces",
-			Detail: fmt.Sprintf("this session has workspaces 1 to %d. %d is outside that range.", sess.GetState().workspaceBound(), ws),
-		})
+		return verbErrParamVerb(ErrVerbInvalidParams, err.Error(), "workspace", "list-workspaces", fmt.Sprintf("this session has workspaces 1 to %d. %d is outside that range.", sess.GetState().workspaceBound(), ws))
 	}
 	return mapResolveErr(err, sess)
 }
@@ -900,11 +886,7 @@ func (d *Daemon) verbRunCommand(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	if why := d.refuseTapeTyping(cs, sess, &ExecuteCommandPayload{CommandType: p.Command, Args: p.Args}); why != "" {
-		return nil, hintedVerbError(ErrVerbForbidden, "run-command "+p.Command+" is refused for this pane: "+why, &VerbHint{
-			Verb:    "send-keys",
-			Command: "tuios send-keys -w <window> <keys>",
-			Detail:  "Nothing was run. Name the pane to type into with send-keys or send-text.",
-		})
+		return nil, verbErrCmdVerb(ErrVerbForbidden, "run-command "+p.Command+" is refused for this pane: "+why, "tuios send-keys -w <window> <keys>", "send-keys", "Nothing was run. Name the pane to type into with send-keys or send-text.")
 	}
 	if why := d.refuseMultifocusInto(cs, sess, p.Command, p.Args); why != "" {
 		return nil, newVerbError(ErrVerbForbidden, "run-command "+p.Command+" is refused for this pane: "+why)
@@ -934,12 +916,7 @@ func (d *Daemon) routeTape(sess *Session, commandType, command string, args []st
 		if what == "" {
 			what = "this"
 		}
-		return hintedVerbError(ErrVerbNeedsClient,
-			what+" changes what is drawn on screen, so it needs an attached client",
-			&VerbHint{
-				Command: "tuios attach " + sess.Name(),
-				Detail:  "the daemon has no viewport, so it cannot compute a geometry nobody is displaying. Attach a client and retry.",
-			})
+		return verbErrCmd(ErrVerbNeedsClient, what+" changes what is drawn on screen, so it needs an attached client", "tuios attach "+sess.Name(), "the daemon has no viewport, so it cannot compute a geometry nobody is displaying. Attach a client and retry.")
 	}
 	res, err := d.routeToTUISync(tui, uuid.New().String(), &RemoteCommandPayload{
 		CommandType: commandType,

@@ -461,9 +461,7 @@ func (d *Daemon) verbRequestApproval(cs *connState, params json.RawMessage) (any
 		return nil, verr
 	}
 	if cs != nil && cs.viaLink {
-		return nil, hintedVerbError(ErrVerbForbidden, "request-approval is refused over a link: an approval is held by the hook of a pane on this machine", &VerbHint{
-			Detail: "Nothing was held. Run the hook on the machine the pane is on.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "request-approval is refused over a link: an approval is held by the hook of a pane on this machine", "Nothing was held. Run the hook on the machine the pane is on.")
 	}
 	if p.Kind != "" && !slices.Contains(approvalKinds, p.Kind) {
 		return nil, invalidParam("kind", "kind is approval or plan", approvalKinds...)
@@ -529,10 +527,7 @@ func (d *Daemon) verbRequestApproval(cs *connState, params json.RawMessage) (any
 		return approvalResult("", approvalOutcome{Reason: approvalEndDisabled}), nil
 	}
 	if fromPane, own := d.peerPane(cs); fromPane && own != w.ID {
-		return nil, hintedVerbError(ErrVerbForbidden, "request-approval from inside a pane may only hold that pane's own prompt", &VerbHint{
-			Param:  "window",
-			Detail: "Nothing was held. The hook finds its pane from TUIOS_PANE_ID; a process in one pane cannot open an approval for another.",
-		})
+		return nil, verbErrParam(ErrVerbForbidden, "request-approval from inside a pane may only hold that pane's own prompt", "window", "Nothing was held. The hook finds its pane from TUIOS_PANE_ID; a process in one pane cannot open an approval for another.")
 	}
 	if w.AgentState != AgentStateNeedsInput {
 		return approvalResult("", approvalOutcome{Reason: approvalEndNotBlocked}), nil
@@ -636,10 +631,7 @@ func (d *Daemon) verbReplyApproval(cs *connState, params json.RawMessage) (any, 
 		return nil, invalidParam("decision", msg, approvalReplies...)
 	}
 	if !d.humanNonceHeld(p.HumanNonce, cs) {
-		return nil, hintedVerbError(ErrVerbNotHuman, "reply-approval is for the person at an attached client", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "Nothing was answered. Only a client attached right now can answer an approval, by passing the nonce its attach reply carried. An agent never can.",
-		})
+		return nil, verbErrParam(ErrVerbNotHuman, "reply-approval is for the person at an attached client", "human_nonce", "Nothing was answered. Only a client attached right now can answer an approval, by passing the nonce its attach reply carried. An agent never can.")
 	}
 	requestID := p.RequestID
 	if requestID == "" {
@@ -758,11 +750,7 @@ func (a *attentionStore) holdSession(requestID string) (string, bool) {
 }
 
 func nonceScopeError(verb string) *verbError {
-	return hintedVerbError(ErrVerbNotHuman, verb+" is refused: the human_nonce is for another session", &VerbHint{
-		Param:  "human_nonce",
-		Verb:   "attach-presence",
-		Detail: "Nothing was done. A presence made for one session acts only in that session. To act in every session, call attach-presence with no session.",
-	})
+	return verbErrParamVerb(ErrVerbNotHuman, verb+" is refused: the human_nonce is for another session", "human_nonce", "attach-presence", "Nothing was done. A presence made for one session acts only in that session. To act in every session, call attach-presence with no session.")
 }
 
 func (d *Daemon) paneInFrontOfPerson(sess *Session, window string) bool {

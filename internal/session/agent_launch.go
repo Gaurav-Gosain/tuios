@@ -196,10 +196,7 @@ func callerEnv(cs *connState, env map[string]string) ([]string, string, *verbErr
 		return nil, "", nil
 	}
 	if cs != nil && (cs.viaLink || cs.paneOnly) {
-		return nil, "", hintedVerbError(ErrVerbForbidden, "env from another machine is refused: its variables describe that machine", &VerbHint{
-			Param:  "env",
-			Detail: "Nothing was started. Call without env, and the program is found on this machine's PATH.",
-		})
+		return nil, "", verbErrParam(ErrVerbForbidden, "env from another machine is refused: its variables describe that machine", "env", "Nothing was started. Call without env, and the program is found on this machine's PATH.")
 	}
 	if len(env) > callerEnvMaxVars {
 		return nil, "", invalidParam("env", "env carries at most 64 variables")

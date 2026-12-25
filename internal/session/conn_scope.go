@@ -118,20 +118,14 @@ func scopeName(s *connScope) string {
 }
 
 func scopeWidenError(param, msg string) *verbError {
-	return hintedVerbError(ErrVerbForbidden, msg, &VerbHint{
-		Param:  param,
-		Detail: "Open a new connection for a different restriction. Nothing was changed.",
-	})
+	return verbErrParam(ErrVerbForbidden, msg, param, "Open a new connection for a different restriction. Nothing was changed.")
 }
 
 func (d *Daemon) placeCaller(cs *connState, paneID, token string) (window, via string, verr *verbError) {
 	if !cs.viaLink && !cs.paneOnly {
 		if _, win := d.peerPane(cs); win != "" {
 			if paneID != "" && paneID != win {
-				return "", "", hintedVerbError(ErrVerbForbidden, "pane_id names another pane than the one this process runs in", &VerbHint{
-					Param:  "pane_id",
-					Detail: "The daemon reads the caller's pane from the kernel, and that answer wins. Omit pane_id, or pass the caller's own.",
-				})
+				return "", "", verbErrParam(ErrVerbForbidden, "pane_id names another pane than the one this process runs in", "pane_id", "The daemon reads the caller's pane from the kernel, and that answer wins. Omit pane_id, or pass the caller's own.")
 			}
 			return win, "pid", nil
 		}
@@ -140,10 +134,7 @@ func (d *Daemon) placeCaller(cs *connState, paneID, token string) (window, via s
 		return "", "", nil
 	}
 	if cs.viaLink || !d.manager.VerifyPaneToken(paneID, token) {
-		return "", "", hintedVerbError(ErrVerbForbidden, "pane_token does not prove pane_id", &VerbHint{
-			Param:  "pane_token",
-			Detail: "Pass the TUIOS_PANE_TOKEN of the pane named by TUIOS_PANE_ID, from the same pane's environment. A token is good for one pane of one daemon start.",
-		})
+		return "", "", verbErrParam(ErrVerbForbidden, "pane_token does not prove pane_id", "pane_token", "Pass the TUIOS_PANE_TOKEN of the pane named by TUIOS_PANE_ID, from the same pane's environment. A token is good for one pane of one daemon start.")
 	}
 	return paneID, "token", nil
 }
@@ -307,10 +298,7 @@ func (d *Daemon) eventInScope(cs *connState, ev streamEvent) bool {
 }
 
 func scopeForbidden(verb, why string) *verbError {
-	return hintedVerbError(ErrVerbForbidden, verb+" is refused on this connection: "+why, &VerbHint{
-		Verb:   "restrict-connection",
-		Detail: "This connection was restricted with restrict-connection, and a restriction lasts as long as the connection. tuios mcp restricts its connections as its flags say: --write allows typing into panes, and --scope all reaches every session.",
-	})
+	return verbErrVerb(ErrVerbForbidden, verb+" is refused on this connection: "+why, "restrict-connection", "This connection was restricted with restrict-connection, and a restriction lasts as long as the connection. tuios mcp restricts its connections as its flags say: --write allows typing into panes, and --scope all reaches every session.")
 }
 
 func (d *Daemon) checkScope(cs *connState, verb string, params json.RawMessage) (json.RawMessage, *verbError) {

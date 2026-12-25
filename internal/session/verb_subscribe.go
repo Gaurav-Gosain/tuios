@@ -76,10 +76,7 @@ func (d *Daemon) verbSubscribe(cs *connState, params json.RawMessage) (any, *ver
 	cs.mu.Lock()
 	if cs.streaming {
 		cs.mu.Unlock()
-		return nil, hintedVerbError(ErrVerbInvalidRequest, "connection is already subscribed", &VerbHint{
-			Verb:   "unsubscribe",
-			Detail: "One event stream per connection. Call unsubscribe first, or open a second connection for the second filter.",
-		})
+		return nil, verbErrVerb(ErrVerbInvalidRequest, "connection is already subscribed", "unsubscribe", "One event stream per connection. Call unsubscribe first, or open a second connection for the second filter.")
 	}
 	cs.mu.Unlock()
 
@@ -107,10 +104,7 @@ func (d *Daemon) verbSubscribe(cs *connState, params json.RawMessage) (any, *ver
 	}
 	sub, baseline, err := d.events.subscribeFrom(filter, p.Queue, from)
 	if err != nil {
-		return nil, hintedVerbError(ErrVerbInvalidParams, err.Error(), &VerbHint{
-			Param:  "after_seq",
-			Detail: "Pass the seq of the last event the stream delivered. A seq this daemon has not reached yet cannot have been delivered under this boot id.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, err.Error(), "after_seq", "Pass the seq of the last event the stream delivered. A seq this daemon has not reached yet cannot have been delivered under this boot id.")
 	}
 
 	if filter.types[EventPluginUI] {
@@ -141,10 +135,7 @@ func (d *Daemon) verbUnsubscribe(cs *connState, _ json.RawMessage) (any, *verbEr
 	sub := cs.eventSub
 	cs.mu.Unlock()
 	if sub == nil {
-		return nil, hintedVerbError(ErrVerbInvalidRequest, "connection is not subscribed", &VerbHint{
-			Verb:   "subscribe",
-			Detail: "There is no event stream on this connection to close.",
-		})
+		return nil, verbErrVerb(ErrVerbInvalidRequest, "connection is not subscribed", "subscribe", "There is no event stream on this connection to close.")
 	}
 	sub.close()
 	return map[string]any{"type": "unsubscribed"}, nil
@@ -529,11 +520,7 @@ func (d *Daemon) waitSessionExists(name string, deadline <-chan struct{}) (any, 
 	for {
 		select {
 		case <-deadline:
-			return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for session "+name, &VerbHint{
-				Param:  "timeout",
-				Verb:   "list-sessions",
-				Detail: "The session was never created within the timeout. Check the name, or raise timeout (milliseconds).",
-			})
+			return nil, verbErrParamVerb(ErrVerbTimeout, "timed out waiting for session "+name, "timeout", "list-sessions", "The session was never created within the timeout. Check the name, or raise timeout (milliseconds).")
 		case <-sub.ch:
 			if d.manager.GetSession(name) != nil {
 				return waitMatched("session-exists", map[string]any{"session": name}), nil
@@ -563,10 +550,7 @@ func (d *Daemon) waitWindowExit(sess *Session, pty *PTY, window string, deadline
 	for {
 		select {
 		case <-deadline:
-			return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for window "+window+" to exit", &VerbHint{
-				Param:  "timeout",
-				Detail: "The window's shell was still running when the timeout elapsed. Raise timeout (milliseconds), or send the command that ends it.",
-			})
+			return nil, verbErrParam(ErrVerbTimeout, "timed out waiting for window "+window+" to exit", "timeout", "The window's shell was still running when the timeout elapsed. Raise timeout (milliseconds), or send the command that ends it.")
 		case <-sub.ch:
 			return matched(), nil
 		}
@@ -592,10 +576,7 @@ func (d *Daemon) waitWindowIdle(sess *Session, pty *PTY, window string, idleMs i
 	for {
 		select {
 		case <-deadline:
-			return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for window "+window+" to go idle", &VerbHint{
-				Param:  "idle",
-				Detail: "The window never stayed quiet for the idle window. Raise timeout, or raise idle if the process outputs in bursts.",
-			})
+			return nil, verbErrParam(ErrVerbTimeout, "timed out waiting for window "+window+" to go idle", "idle", "The window never stayed quiet for the idle window. Raise timeout, or raise idle if the process outputs in bursts.")
 		case <-sub.ch:
 			if !timer.Stop() {
 				select {
@@ -697,11 +678,7 @@ func overJobs(windows []WindowState, states map[string]bool) []WindowState {
 }
 
 func agentStateTimeout(until string, overJob ...WindowState) *verbError {
-	verr := hintedVerbError(ErrVerbTimeout, "timed out waiting for agent state "+until, &VerbHint{
-		Param:  "until",
-		Verb:   "get-agent-state",
-		Detail: "No agent reached the named state before the timeout. Read the current state, or raise timeout (milliseconds).",
-	})
+	verr := verbErrParamVerb(ErrVerbTimeout, "timed out waiting for agent state "+until, "until", "get-agent-state", "No agent reached the named state before the timeout. Read the current state, or raise timeout (milliseconds).")
 	switch len(overJob) {
 	case 0:
 		return verr
@@ -856,10 +833,7 @@ func (d *Daemon) prepareOutput(ctx context.Context, sess *Session, pty *PTY, win
 	}
 	re, err := regexp.Compile(pattern)
 	if err != nil {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "invalid pattern: "+err.Error(), &VerbHint{
-			Param:  "pattern",
-			Detail: "pattern is a Go regular expression (RE2 syntax).",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "invalid pattern: "+err.Error(), "pattern", "pattern is a Go regular expression (RE2 syntax).")
 	}
 	return func() (any, *verbError) {
 		return d.waitWindowOutput(ctx, sess, pty, window, re, source != "visible", fresh)
@@ -932,11 +906,7 @@ func (d *Daemon) waitWindowOutput(ctx context.Context, sess *Session, pty *PTY, 
 			if ctx.Err() == context.DeadlineExceeded && moved() && matches() {
 				return waitMatched("window-output", matched), nil
 			}
-			return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for output matching "+pattern, &VerbHint{
-				Param:  "pattern",
-				Verb:   "capture-pane",
-				Detail: "No output matched before the timeout. Capture the pane to see what it actually printed, then adjust the pattern or raise timeout.",
-			})
+			return nil, verbErrParamVerb(ErrVerbTimeout, "timed out waiting for output matching "+pattern, "pattern", "capture-pane", "No output matched before the timeout. Capture the pane to see what it actually printed, then adjust the pattern or raise timeout.")
 		case <-sub.ch:
 			if pending != nil {
 				continue
@@ -1005,11 +975,7 @@ func (d *Daemon) waitAgentMessage(sess *Session, inbox string, thread uint64, de
 	for {
 		select {
 		case <-deadline:
-			return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for an agent message", &VerbHint{
-				Param:   "timeout",
-				Command: "tuios read-agent-messages",
-				Detail:  "Nothing was sent before the timeout. Read the ring to see what is already there, or raise timeout (milliseconds).",
-			})
+			return nil, verbErrParamCmd(ErrVerbTimeout, "timed out waiting for an agent message", "timeout", "tuios read-agent-messages", "Nothing was sent before the timeout. Read the ring to see what is already there, or raise timeout (milliseconds).")
 		case ev := <-sub.ch:
 			if ev.Type == EventWindowClosed && inbox != "" && ev.Window == inbox {
 				return nil, newVerbError(ErrVerbWindowNotFound, "the watched inbox closed before a message arrived")

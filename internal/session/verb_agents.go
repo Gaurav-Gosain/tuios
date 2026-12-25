@@ -433,10 +433,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		return nil, invalidParam("text", "text is required: a message with no body tells the reader nothing")
 	}
 	if len(p.Text) > agentMsgMaxText {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "text is longer than the message cap", &VerbHint{
-			Param:  "text",
-			Detail: "A message body is capped at 8 KiB. Write the long form to a file and attach the path instead.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "text is longer than the message cap", "text", "A message body is capped at 8 KiB. Write the long form to a file and attach the path instead.")
 	}
 	if len(p.Subject) > agentMsgMaxSubject {
 		return nil, invalidParam("subject", "subject is longer than 120 characters")
@@ -453,11 +450,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		return out, nil
 	}
 	if p.ReplyTo > d.agents.highestID() {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "reply_to names a message that has never existed", &VerbHint{
-			Param:   "reply_to",
-			Command: "tuios read-agent-messages",
-			Detail:  "No message has been sent with that id. Read the ring to find the id you meant to answer.",
-		})
+		return nil, verbErrParamCmd(ErrVerbInvalidParams, "reply_to names a message that has never existed", "reply_to", "tuios read-agent-messages", "No message has been sent with that id. Read the ring to find the id you meant to answer.")
 	}
 
 	sess, verr := d.resolveVerbSession(cs, p.Session)
@@ -504,10 +497,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		id, label, err := sess.resolveMailParty(p.To)
 		if err != nil {
 			if at := d.agents.closedInboxAt(sess.ID, p.To); !at.IsZero() && !strings.Contains(err.Error(), "ambiguous") {
-				return nil, hintedVerbError(ErrVerbWindowNotFound, "Pane "+echoName(p.To)+" closed at "+at.UTC().Format(time.RFC3339)+". The message was not sent", &VerbHint{
-					Param:  "to",
-					Detail: "Choose an open pane and send the message again.",
-				})
+				return nil, verbErrParam(ErrVerbWindowNotFound, "Pane "+echoName(p.To)+" closed at "+at.UTC().Format(time.RFC3339)+". The message was not sent", "to", "Choose an open pane and send the message again.")
 			}
 			return nil, mapResolveErr(err, sess)
 		}
@@ -516,10 +506,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	}
 
 	if msg.To != "" && msg.To == msg.From {
-		return nil, hintedVerbError(ErrVerbLoopRefused, "a pane cannot send a message to itself", &VerbHint{
-			Param:  "to",
-			Detail: "Sender and recipient resolve to the same window. Write a note to a file instead of into your own inbox.",
-		})
+		return nil, verbErrParam(ErrVerbLoopRefused, "a pane cannot send a message to itself", "to", "Sender and recipient resolve to the same window. Write a note to a file instead of into your own inbox.")
 	}
 
 	if viaLink && msg.To != AgentInboxHuman && d.linkPolicy(cs).HoldMail {
@@ -538,18 +525,11 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 			}
 		}
 		if (viaLink || (cs != nil && cs.paneOnly)) && !d.stash.owns(sess.ID, path) {
-			return nil, hintedVerbError(ErrVerbInvalidParams, "attachment "+echoName(path)+": a message from another machine can attach only a stashed file", &VerbHint{
-				Param:   "attachments",
-				Command: "tuios stash put",
-				Detail:  "Put the file in this session's stash first and attach the path the stash printed.",
-			})
+			return nil, verbErrParamCmd(ErrVerbInvalidParams, "attachment "+echoName(path)+": a message from another machine can attach only a stashed file", "attachments", "tuios stash put", "Put the file in this session's stash first and attach the path the stash printed.")
 		}
 		att, err := classifyAttachment(path)
 		if err != nil {
-			return nil, hintedVerbError(ErrVerbInvalidParams, "attachment "+echoName(path)+": "+err.Error(), &VerbHint{
-				Param:  "attachments",
-				Detail: "An attachment is an absolute path to an existing file on the daemon's host. The queue stores the path, never the bytes, so the file has to be there when the reader looks.",
-			})
+			return nil, verbErrParam(ErrVerbInvalidParams, "attachment "+echoName(path)+": "+err.Error(), "attachments", "An attachment is an absolute path to an existing file on the daemon's host. The queue stores the path, never the bytes, so the file has to be there when the reader looks.")
 		}
 		att.Stashed = d.stash.owns(sess.ID, att.Path)
 		msg.Attachments = append(msg.Attachments, att)
@@ -573,16 +553,10 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	if viaLink {
 		unread, notices := d.agents.linkQueued(sess.ID)
 		if msg.Kind == agentMsgDirect && unread >= agentLinkMaxQueued {
-			return nil, hintedVerbError(ErrVerbRateLimited, "this session holds "+strconv.Itoa(unread)+" unread messages from other machines, which is the cap", &VerbHint{
-				Command: "tuios read-agent-messages",
-				Detail:  "This machine holds a bounded number of unread messages from other machines. Wait for the recipient to read its inbox, then send again.",
-			})
+			return nil, verbErrCmd(ErrVerbRateLimited, "this session holds "+strconv.Itoa(unread)+" unread messages from other machines, which is the cap", "tuios read-agent-messages", "This machine holds a bounded number of unread messages from other machines. Wait for the recipient to read its inbox, then send again.")
 		}
 		if msg.Kind == agentMsgNotice && notices >= agentLinkMaxQueued {
-			return nil, hintedVerbError(ErrVerbRateLimited, "this session holds "+strconv.Itoa(notices)+" notices from other machines, which is the cap", &VerbHint{
-				Param:  "to",
-				Detail: "A notice from another machine is kept until the ring drops it. Send a message to one window instead.",
-			})
+			return nil, verbErrParam(ErrVerbRateLimited, "this session holds "+strconv.Itoa(notices)+" notices from other machines, which is the cap", "to", "A notice from another machine is kept until the ring drops it. Send a message to one window instead.")
 		}
 	}
 
@@ -658,10 +632,7 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 		return nil, invalidParam("id", "id is required: the message_id of the held message")
 	}
 	if !d.humanNonceHeld(p.HumanNonce, cs) {
-		return nil, hintedVerbError(ErrVerbNotHuman, "release-agent-message is for the person at an attached client", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "Mail from another machine is held so the person decides whether an agent sees it. Only a client attached right now can pass it on, with the nonce its attach reply carried.",
-		})
+		return nil, verbErrParam(ErrVerbNotHuman, "release-agent-message is for the person at an attached client", "human_nonce", "Mail from another machine is held so the person decides whether an agent sees it. Only a client attached right now can pass it on, with the nonce its attach reply carried.")
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
 	if verr != nil {
@@ -672,11 +643,7 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 	}
 	held, ok := d.agents.takeHeld(sess.ID, p.ID)
 	if !ok {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "no held message has id "+strconv.FormatUint(p.ID, 10)+" in this session", &VerbHint{
-			Param:   "id",
-			Command: "tuios read-agent-messages -w human",
-			Detail:  "The message may already have been passed on, or dropped from the ring. Only a message marked held can be released.",
-		})
+		return nil, verbErrParamCmd(ErrVerbInvalidParams, "no held message has id "+strconv.FormatUint(p.ID, 10)+" in this session", "id", "tuios read-agent-messages -w human", "The message may already have been passed on, or dropped from the ring. Only a message marked held can be released.")
 	}
 	if held.HeldFor != "" {
 		if _, _, err := sess.resolveMailParty(held.HeldFor); err != nil {
@@ -899,11 +866,7 @@ func (d *Daemon) verbAskAgent(cs *connState, params json.RawMessage) (any, *verb
 	}
 	state := sess.GetState()
 	if p.Window == AgentInboxHuman {
-		return nil, hintedVerbError(ErrVerbNoKeyboard, "human has no pane to type into", &VerbHint{
-			Param:   "window",
-			Command: "tuios send-agent-message -w human '<your question>'",
-			Detail:  "human is the person at the attached client. They read mail in the tuios mail overlay and reply from it. Send the question with send-agent-message -w human, then wait-for agent-message on your own inbox.",
-		})
+		return nil, verbErrParamCmd(ErrVerbNoKeyboard, "human has no pane to type into", "window", "tuios send-agent-message -w human '<your question>'", "human is the person at the attached client. They read mail in the tuios mail overlay and reply from it. Send the question with send-agent-message -w human, then wait-for agent-message on your own inbox.")
 	}
 	idx, err := findWindowStateIndex(state.Windows, p.Window)
 	if err != nil {
@@ -1021,10 +984,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		origin = askOrigin{origin: AgentOriginLink, host: printableClaim(p.FromHost, agentMsgMaxHostName)}
 	}
 	if from != "" && from == target.ID {
-		return nil, hintedVerbError(ErrVerbLoopRefused, "a pane cannot ask itself", &VerbHint{
-			Param:  "window",
-			Detail: "The caller and the target resolve to the same window.",
-		})
+		return nil, verbErrParam(ErrVerbLoopRefused, "a pane cannot ask itself", "window", "The caller and the target resolve to the same window.")
 	}
 
 	if !d.agents.openAsk(from, target.ID) {
@@ -1032,10 +992,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		if edges := d.agents.openAskEdges(); len(edges) > 0 {
 			detail += " Asks in flight: " + strings.Join(edges, ", ") + "."
 		}
-		return nil, hintedVerbError(ErrVerbLoopRefused, "this ask would close a loop with one already in flight", &VerbHint{
-			Command: "tuios send-agent-message " + paneArgs(sess, target.ID) + " '<what you wanted to ask>'",
-			Detail:  detail,
-		})
+		return nil, verbErrCmd(ErrVerbLoopRefused, "this ask would close a loop with one already in flight", "tuios send-agent-message "+paneArgs(sess, target.ID)+" '<what you wanted to ask>'", detail)
 	}
 	defer d.agents.closeAsk(from, target.ID)
 
@@ -1061,11 +1018,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		if closed(gone) {
 			return nil, askCallerGoneError()
 		}
-		return nil, hintedVerbError(ErrVerbNotReady, "other asks of this agent were still running when the timeout elapsed: "+strconv.Itoa(ahead)+" were ahead of this one", &VerbHint{
-			Param:   "timeout",
-			Command: "tuios send-agent-message -w " + shortWindowID(target.ID) + " '<what you wanted to ask>'",
-			Detail:  "Nothing was typed. Asks of one agent take turns, first come first served, and this one waited its whole timeout for its turn. Raise timeout, or leave a message instead: tuios tells the agent about its mail.",
-		})
+		return nil, verbErrParamCmd(ErrVerbNotReady, "other asks of this agent were still running when the timeout elapsed: "+strconv.Itoa(ahead)+" were ahead of this one", "timeout", "tuios send-agent-message -w "+shortWindowID(target.ID)+" '<what you wanted to ask>'", "Nothing was typed. Asks of one agent take turns, first come first served, and this one waited its whole timeout for its turn. Raise timeout, or leave a message instead: tuios tells the agent about its mail.")
 	}
 	defer release()
 	waitedTurn := time.Since(turnStart)
@@ -1240,13 +1193,9 @@ func agentBlockedError(sess *Session, w WindowState) *verbError {
 	if note := printableClaim(w.AgentMessage, agentMsgMaxSubject); note != "" {
 		msg += ": " + note
 	}
-	return hintedVerbError(ErrVerbAgentBlocked, msg, &VerbHint{
-		Verb:    "peek-prompt",
-		Command: "tuios peek-prompt " + paneArgs(sess, w.ID),
-		Detail: "Nothing was typed. Read the prompt with peek-prompt. Do not type at it: only the person answers another agent's prompt. " +
-			"Tell the person which pane waits and on what, with tuios ask-human or tuios send-agent-message -w human. " +
-			"Pass allow_blocked only when you have read the prompt and it takes free text.",
-	})
+	return verbErrCmdVerb(ErrVerbAgentBlocked, msg, "tuios peek-prompt "+paneArgs(sess, w.ID), "peek-prompt", "Nothing was typed. Read the prompt with peek-prompt. Do not type at it: only the person answers another agent's prompt. "+
+		"Tell the person which pane waits and on what, with tuios ask-human or tuios send-agent-message -w human. "+
+		"Pass allow_blocked only when you have read the prompt and it takes free text.")
 }
 
 func (d *Daemon) refuseBlockedAgent(sess *Session, windowID string) *verbError {
@@ -1308,11 +1257,7 @@ func (d *Daemon) waitAgentRest(sess *Session, windowID string, timeout time.Dura
 				detail = "Nothing was typed. unknown means the pane went quiet and nothing on its screen said whether the agent is at its prompt or in the middle of a long call, so it is not treated as ready. " +
 					"Look at the pane with tuios capture-pane " + pane + ". " + notWaiting
 			}
-			return "", hintedVerbError(ErrVerbNotReady, msg, &VerbHint{
-				Param:   "ready_timeout",
-				Command: "tuios wait-for agent-state " + pane + " --until idle,needs_input,done",
-				Detail:  detail,
-			})
+			return "", verbErrParamCmd(ErrVerbNotReady, msg, "ready_timeout", "tuios wait-for agent-state "+pane+" --until idle,needs_input,done", detail)
 		case <-d.ctx.Done():
 			return "", newVerbError(ErrVerbInternal, "daemon is shutting down")
 		case <-gone:

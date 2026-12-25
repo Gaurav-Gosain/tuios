@@ -183,20 +183,14 @@ func (d *Daemon) switchTarget(cs *connState, p switchSessionParams) (*connState,
 		if tui := d.findTUIClient(sess.ID); tui != nil {
 			return tui, nil
 		}
-		return nil, hintedVerbError(ErrVerbNeedsClient, "no client is attached to session "+sess.Name(), &VerbHint{
-			Command: "tuios list-clients",
-			Detail:  "switch-session moves a client that shows a session. Name a session a client shows, or a client by its id.",
-		})
+		return nil, verbErrCmd(ErrVerbNeedsClient, "no client is attached to session "+sess.Name(), "tuios list-clients", "switch-session moves a client that shows a session. Name a session a client shows, or a client by its id.")
 	}
 	if fromPane, window := d.peerPane(cs); fromPane && window != "" {
 		if from := d.sessionHoldingWindow(window); from != nil {
 			if tui := d.findTUIClient(from.ID); tui != nil {
 				return tui, nil
 			}
-			return nil, hintedVerbError(ErrVerbNeedsClient, "no client is attached to this pane's session, "+from.Name(), &VerbHint{
-				Command: "tuios list-clients",
-				Detail:  "switch-session moves the client that shows the pane's session, and none does. Name another session with -s, or a client with --client.",
-			})
+			return nil, verbErrCmd(ErrVerbNeedsClient, "no client is attached to this pane's session, "+from.Name(), "tuios list-clients", "switch-session moves the client that shows the pane's session, and none does. Name another session with -s, or a client with --client.")
 		}
 	}
 	var people, watchers []*connState
@@ -221,16 +215,9 @@ func (d *Daemon) switchTarget(cs *connState, p switchSessionParams) (*connState,
 	case 1:
 		return people[0], nil
 	case 0:
-		return nil, hintedVerbError(ErrVerbNeedsClient, "no client is attached to switch", &VerbHint{
-			Command: "tuios attach",
-			Detail:  "switch-session moves a client that is attached. Attach one, or use tuios attach to open the session here.",
-		})
+		return nil, verbErrCmd(ErrVerbNeedsClient, "no client is attached to switch", "tuios attach", "switch-session moves a client that is attached. Attach one, or use tuios attach to open the session here.")
 	}
-	return nil, hintedVerbError(ErrVerbInvalidParams, "several clients are attached, so the one to switch must be named", &VerbHint{
-		Param:   "session",
-		Command: "tuios list-clients",
-		Detail:  "Name the session the client shows with -s, or the client with --client.",
-	})
+	return nil, verbErrParamCmd(ErrVerbInvalidParams, "several clients are attached, so the one to switch must be named", "session", "tuios list-clients", "Name the session the client shows with -s, or the client with --client.")
 }
 
 func canSwitch(c *connState) bool {

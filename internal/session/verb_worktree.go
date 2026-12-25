@@ -105,10 +105,7 @@ func repoRootParam(dir string) (string, *verbError) {
 	}
 	root, err := worktree.Root(dir)
 	if err != nil {
-		return "", hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{
-			Param:  "repo",
-			Detail: "repo must be a directory inside a git repository, in its main checkout or in one of its worktrees.",
-		})
+		return "", verbErrParam(ErrVerbGitFailed, err.Error(), "repo", "repo must be a directory inside a git repository, in its main checkout or in one of its worktrees.")
 	}
 	return root, nil
 }
@@ -129,9 +126,7 @@ func (d *Daemon) worktreeTemplate() string {
 func worktreePathFor(template, root, branch string) (string, *verbError) {
 	path, err := worktree.PathFor(template, root, branch)
 	if err != nil {
-		return "", hintedVerbError(ErrVerbInternal, "[worktree] path in config.toml: "+err.Error(), &VerbHint{
-			Detail: "The [worktree] path template in config.toml cannot place a worktree. Nothing was created. Fix it, or leave it empty for the default folder.",
-		})
+		return "", verbErrDetail(ErrVerbInternal, "[worktree] path in config.toml: "+err.Error(), "The [worktree] path template in config.toml cannot place a worktree. Nothing was created. Fix it, or leave it empty for the default folder.")
 	}
 	return path, nil
 }
@@ -183,9 +178,7 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 		return win, err
 	}
 	agentFailed := func(err error) *verbError {
-		return hintedVerbError(ErrVerbInternal, "the worktree and session were created but the first window could not start: "+err.Error(), &VerbHint{
-			Detail: "Both are kept. Open a window in the session with: tuios new-window -s " + sessionName + " --cwd " + path,
-		})
+		return verbErrDetail(ErrVerbInternal, "the worktree and session were created but the first window could not start: "+err.Error(), "Both are kept. Open a window in the session with: tuios new-window -s "+sessionName+" --cwd "+path)
 	}
 	out := map[string]any{
 		"session":        sess.Name(),
@@ -250,10 +243,7 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 func (d *Daemon) makeWorktreeSession(cs *connState, root, path, branch, base, sessionName string, record func(*WorktreeInfo)) (sess *Session, info *WorktreeInfo, created bool, hookErr string, verr *verbError) {
 	var err error
 	if _, err := os.Lstat(path); err == nil {
-		return nil, nil, false, "", hintedVerbError(ErrVerbGitFailed, path+" already exists", &VerbHint{
-			Param:  "branch",
-			Detail: "A worktree for this branch is already there. Attach to its session, or remove it with remove-worktree first.",
-		})
+		return nil, nil, false, "", verbErrParam(ErrVerbGitFailed, path+" already exists", "branch", "A worktree for this branch is already there. Attach to its session, or remove it with remove-worktree first.")
 	}
 	if sessionName == "" {
 		sessionName = worktree.SessionName(filepath.Base(root), branch)
@@ -272,17 +262,12 @@ func (d *Daemon) makeWorktreeSession(cs *connState, root, path, branch, base, se
 
 	created, err = worktree.Add(root, path, branch, base)
 	if err != nil {
-		return nil, nil, false, "", hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{
-			Param:  "branch",
-			Detail: "git refused to add the worktree. The repository is as it was.",
-		})
+		return nil, nil, false, "", verbErrParam(ErrVerbGitFailed, err.Error(), "branch", "git refused to add the worktree. The repository is as it was.")
 	}
 
 	sess, err = d.manager.CreateSession(sessionName, callerSessionConfig(cs), defaultVerbSessionWidth, defaultVerbSessionHeight)
 	if err != nil {
-		return nil, nil, false, "", hintedVerbError(ErrVerbInternal, "the worktree was created at "+path+" but its session could not: "+err.Error(), &VerbHint{
-			Detail: "The worktree is kept. Start a session in it with: tuios new-window --cwd " + path,
-		})
+		return nil, nil, false, "", verbErrDetail(ErrVerbInternal, "the worktree was created at "+path+" but its session could not: "+err.Error(), "The worktree is kept. Start a session in it with: tuios new-window --cwd "+path)
 	}
 	info = &WorktreeInfo{
 		Info: worktree.Info{
@@ -634,9 +619,7 @@ func (d *Daemon) verbRemoveWorktree(cs *connState, params json.RawMessage) (any,
 	} else {
 		changes, err := worktree.Changes(info.Path)
 		if err != nil {
-			return nil, hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{
-				Detail: "git could not read the worktree's status, so nothing was removed.",
-			})
+			return nil, verbErrDetail(ErrVerbGitFailed, err.Error(), "git could not read the worktree's status, so nothing was removed.")
 		}
 		out["changes"] = changes
 		jj := gitstate.Find(info.Path).JJ
@@ -644,29 +627,16 @@ func (d *Daemon) verbRemoveWorktree(cs *connState, params json.RawMessage) (any,
 			changes = 0
 			left, err := worktree.JJLeftOut(info.Path)
 			if err != nil {
-				return nil, hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{
-					Detail: "jj could not snapshot the workspace, so nothing was removed.",
-				})
+				return nil, verbErrDetail(ErrVerbGitFailed, err.Error(), "jj could not snapshot the workspace, so nothing was removed.")
 			}
 			if len(left) > 0 && !p.Force {
-				return nil, hintedVerbError(ErrVerbWorktreeDirty,
-					fmt.Sprintf("%s holds %d %s jj did not record: %s. Nothing was removed.", info.Path, len(left), plural.Word(len(left), "file", "files"), strings.Join(left, ", ")),
-					&VerbHint{
-						Param:   "force",
-						Command: "tuios worktree rm " + sess.Name() + " --force",
-						Detail:  "jj leaves a new file over snapshot.max-new-file-size out of the working-copy commit. Raise that limit and snapshot again, or pass force to delete the files with the workspace.",
-					})
+				return nil, verbErrParamCmd(ErrVerbWorktreeDirty, fmt.Sprintf("%s holds %d %s jj did not record: %s. Nothing was removed.", info.Path, len(left), plural.Word(len(left), "file", "files"), strings.Join(left, ", ")), "force", "tuios worktree rm "+sess.Name()+" --force", "jj leaves a new file over snapshot.max-new-file-size out of the working-copy commit. Raise that limit and snapshot again, or pass force to delete the files with the workspace.")
 			}
 		}
 		if own, err := worktree.OwnCommits(info.Path); err == nil {
 			out["own_commits"] = own
 			if own > 0 && !p.Force {
-				return nil, hintedVerbError(ErrVerbWorktreeDetached,
-					fmt.Sprintf("%s sits on a detached HEAD holding %d %s no branch has. Nothing was removed.", info.Path, own, plural.Word(own, "commit", "commits")),
-					&VerbHint{
-						Param:  "force",
-						Detail: "Commit them onto a branch first, or pass force to remove the worktree and lose the commits.",
-					})
+				return nil, verbErrParam(ErrVerbWorktreeDetached, fmt.Sprintf("%s sits on a detached HEAD holding %d %s no branch has. Nothing was removed.", info.Path, own, plural.Word(own, "commit", "commits")), "force", "Commit them onto a branch first, or pass force to remove the worktree and lose the commits.")
 			}
 		} else {
 			out["own_commits"] = -1
@@ -681,29 +651,16 @@ func (d *Daemon) verbRemoveWorktree(cs *connState, params json.RawMessage) (any,
 			if _, walk := errors.AsType[*fs.PathError](err); walk {
 				detail = "tuios could not read the untracked and ignored folders for the nested repository check. Nothing was removed."
 			}
-			return nil, hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{Detail: detail})
+			return nil, verbErrDetail(ErrVerbGitFailed, err.Error(), detail)
 		} else if nested != "" && !p.Force {
-			return nil, hintedVerbError(ErrVerbWorktreeNested,
-				fmt.Sprintf("%s holds a nested git repository at %s. Nothing was removed.", info.Path, nested),
-				&VerbHint{
-					Param:  "force",
-					Detail: "Remove the nested repository first, or pass force to delete it with the worktree, its history included.",
-				})
+			return nil, verbErrParam(ErrVerbWorktreeNested, fmt.Sprintf("%s holds a nested git repository at %s. Nothing was removed.", info.Path, nested), "force", "Remove the nested repository first, or pass force to delete it with the worktree, its history included.")
 		}
 		if changes > 0 && !p.Force && !p.Stash {
-			return nil, hintedVerbError(ErrVerbWorktreeDirty,
-				fmt.Sprintf("%s holds %d uncommitted %s. Nothing was removed.", info.Path, changes, plural.Word(changes, "change", "changes")),
-				&VerbHint{
-					Param:   "stash",
-					Command: "tuios worktree rm " + sess.Name() + " --stash",
-					Detail:  "Pass stash to keep the changes in git stash, or force to discard them. The branch " + info.Branch + " is kept either way.",
-				})
+			return nil, verbErrParamCmd(ErrVerbWorktreeDirty, fmt.Sprintf("%s holds %d uncommitted %s. Nothing was removed.", info.Path, changes, plural.Word(changes, "change", "changes")), "stash", "tuios worktree rm "+sess.Name()+" --stash", "Pass stash to keep the changes in git stash, or force to discard them. The branch "+info.Branch+" is kept either way.")
 		}
 		if changes > 0 && p.Stash {
 			if err := worktree.Stash(info.Path, "tuios: "+info.Branch); err != nil {
-				return nil, hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{
-					Detail: "git could not stash the changes, so nothing was removed.",
-				})
+				return nil, verbErrDetail(ErrVerbGitFailed, err.Error(), "git could not stash the changes, so nothing was removed.")
 			}
 			out["stashed"] = true
 			out["stash_message"] = "tuios: " + info.Branch

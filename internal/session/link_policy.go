@@ -239,11 +239,7 @@ func (d *Daemon) linkFromPane(cs *connState) *verbError {
 	if !d.connFromPane(cs) {
 		return nil
 	}
-	return hintedVerbError(ErrVerbForbidden, "the link socket is for the link proxy, and this caller runs inside a pane of this daemon", &VerbHint{
-		Verb:    "pane-grants",
-		Command: "tuios pane-grants",
-		Detail:  "Nothing was done. Use the daemon's own socket, where the pane's grants apply.",
-	})
+	return verbErrCmdVerb(ErrVerbForbidden, "the link socket is for the link proxy, and this caller runs inside a pane of this daemon", "tuios pane-grants", "pane-grants", "Nothing was done. Use the daemon's own socket, where the pane's grants apply.")
 }
 
 func (d *Daemon) checkLinkCaps(cs *connState, what string, caps []string) *verbError {
@@ -318,14 +314,10 @@ func linkForbidden(d *Daemon, cs *connState, what string, missing []string, reas
 	switch p, refused := d.pinnedRefusal(cs); refused {
 	case pinOtherPairing:
 		LogBasic("Link %s (peer %q, pinned) refused %s: the key's pair id is not the one in [hosts.%s]", cs.clientID, p, what, p)
-		return hintedVerbError(ErrVerbForbidden, what+" is refused: the ssh key of "+p+" belongs to another pairing than the [hosts."+p+"] table on "+here, &VerbHint{
-			Detail: "Nothing was done. To let this device in, pair it again with 'tuios pair' on " + here + ". To remove the key, run 'tuios hosts remove " + p + "' there.",
-		})
+		return verbErrDetail(ErrVerbForbidden, what+" is refused: the ssh key of "+p+" belongs to another pairing than the [hosts."+p+"] table on "+here, "Nothing was done. To let this device in, pair it again with 'tuios pair' on "+here+". To remove the key, run 'tuios hosts remove "+p+"' there.")
 	case pinNoTable:
 		LogBasic("Link %s (peer %q, pinned) refused %s: the config has no [hosts.%s] table", cs.clientID, p, what, p)
-		return hintedVerbError(ErrVerbForbidden, what+" is refused: the ssh key of "+p+" is pinned to a name that has no [hosts."+p+"] table on "+here, &VerbHint{
-			Detail: "Nothing was done. To allow it, add a [hosts." + p + "] table to the config on " + here + ". To remove the key, run 'tuios hosts remove " + p + "' there.",
-		})
+		return verbErrDetail(ErrVerbForbidden, what+" is refused: the ssh key of "+p+" is pinned to a name that has no [hosts."+p+"] table on "+here, "Nothing was done. To allow it, add a [hosts."+p+"] table to the config on "+here+". To remove the key, run 'tuios hosts remove "+p+"' there.")
 	}
 	if reason == "" {
 		words := make([]string, 0, len(missing))

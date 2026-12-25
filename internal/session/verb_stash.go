@@ -27,10 +27,7 @@ func (d *Daemon) verbStashPut(cs *connState, params json.RawMessage) (any, *verb
 	}
 	viaLink := cs != nil && cs.viaLink
 	if viaLink && p.Content == nil {
-		return nil, hintedVerbError(ErrVerbForbidden, "stash put "+echoName(p.Path)+": a linked machine sends the file's bytes as content", &VerbHint{
-			Param:  "content",
-			Detail: "Nothing was stored. Send the file's bytes, base64, in content.",
-		})
+		return nil, verbErrParam(ErrVerbForbidden, "stash put "+echoName(p.Path)+": a linked machine sends the file's bytes as content", "content", "Nothing was stored. Send the file's bytes, base64, in content.")
 	}
 	content := ""
 	if p.Content != nil {
@@ -49,20 +46,14 @@ func (d *Daemon) verbStashPut(cs *connState, params json.RawMessage) (any, *verb
 	var err error
 	if content != "" || viaLink {
 		if len(content) > base64.StdEncoding.EncodedLen(stashTransferMaxBytes) {
-			return nil, hintedVerbError(ErrVerbInvalidParams, "stash put "+echoName(p.Path)+": the content is larger than the transfer cap", &VerbHint{
-				Param:  "content",
-				Detail: "A file that crosses the socket as bytes is capped at " + units.Bytes(int64(stashTransferMaxBytes)) + ".",
-			})
+			return nil, verbErrParam(ErrVerbInvalidParams, "stash put "+echoName(p.Path)+": the content is larger than the transfer cap", "content", "A file that crosses the socket as bytes is capped at "+units.Bytes(int64(stashTransferMaxBytes))+".")
 		}
 		data, derr := base64.StdEncoding.DecodeString(content)
 		if derr != nil {
 			return nil, invalidParam("content", "content is not base64")
 		}
 		if len(data) > stashTransferMaxBytes {
-			return nil, hintedVerbError(ErrVerbInvalidParams, "stash put "+echoName(p.Path)+": the content is larger than the transfer cap", &VerbHint{
-				Param:  "content",
-				Detail: "A file that crosses the socket as bytes is capped at " + units.Bytes(int64(stashTransferMaxBytes)) + ".",
-			})
+			return nil, verbErrParam(ErrVerbInvalidParams, "stash put "+echoName(p.Path)+": the content is larger than the transfer cap", "content", "A file that crosses the socket as bytes is capped at "+units.Bytes(int64(stashTransferMaxBytes))+".")
 		}
 		res, err = d.stash.putFrom(sess.ID, p.Path, bytes.NewReader(data), referenced)
 	} else {
@@ -157,18 +148,11 @@ func (d *Daemon) verbStashGet(cs *connState, params json.RawMessage) (any, *verb
 	}
 	f, entry, err := d.stash.open(sess.ID, p.Path)
 	if err != nil {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "stash get "+echoName(p.Path)+": not a file in this session's stash", &VerbHint{
-			Param:   "path",
-			Command: "tuios stash list -s " + sess.Name(),
-			Detail:  "Only a path the stash printed can be read back. The listing shows them.",
-		})
+		return nil, verbErrParamCmd(ErrVerbInvalidParams, "stash get "+echoName(p.Path)+": not a file in this session's stash", "path", "tuios stash list -s "+sess.Name(), "Only a path the stash printed can be read back. The listing shows them.")
 	}
 	defer func() { _ = f.Close() }()
 	if entry.Bytes > stashTransferMaxBytes {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "stash get "+echoName(p.Path)+": the file is larger than the transfer cap", &VerbHint{
-			Param:  "path",
-			Detail: "A file that crosses the socket as bytes is capped at " + units.Bytes(int64(stashTransferMaxBytes)) + ". Copy it another way.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "stash get "+echoName(p.Path)+": the file is larger than the transfer cap", "path", "A file that crosses the socket as bytes is capped at "+units.Bytes(int64(stashTransferMaxBytes))+". Copy it another way.")
 	}
 	data, err := io.ReadAll(io.LimitReader(f, stashTransferMaxBytes+1))
 	if err != nil {
@@ -198,37 +182,16 @@ func stashMissing(path string) bool {
 func stashPutError(path string, err error) *verbError {
 	switch {
 	case errors.Is(err, errStashNotAbsolute):
-		return hintedVerbError(ErrVerbInvalidParams, "stash put "+echoName(path)+": the path is not absolute", &VerbHint{
-			Param:  "path",
-			Detail: "The daemon may run in another directory than you do. Give the full path.",
-		})
+		return verbErrParam(ErrVerbInvalidParams, "stash put "+echoName(path)+": the path is not absolute", "path", "The daemon may run in another directory than you do. Give the full path.")
 	case errors.Is(err, errStashIsDirectory):
-		return hintedVerbError(ErrVerbInvalidParams, "stash put "+echoName(path)+": the path is a directory", &VerbHint{
-			Param:  "path",
-			Detail: "The stash stores one file at a time. Make an archive of the directory and stash that.",
-		})
+		return verbErrParam(ErrVerbInvalidParams, "stash put "+echoName(path)+": the path is a directory", "path", "The stash stores one file at a time. Make an archive of the directory and stash that.")
 	case errors.Is(err, errStashNotRegular):
-		return hintedVerbError(ErrVerbInvalidParams, "stash put "+echoName(path)+": the path is not a regular file", &VerbHint{
-			Param:  "path",
-			Detail: "A pipe, socket or device has no fixed content to copy. Write the bytes to a file first.",
-		})
+		return verbErrParam(ErrVerbInvalidParams, "stash put "+echoName(path)+": the path is not a regular file", "path", "A pipe, socket or device has no fixed content to copy. Write the bytes to a file first.")
 	case errors.Is(err, os.ErrNotExist):
-		return hintedVerbError(ErrVerbInvalidParams, "stash put "+echoName(path)+": no such file", &VerbHint{
-			Param:  "path",
-			Detail: "The daemon opens the file itself, on its own host. Check the path exists there.",
-		})
+		return verbErrParam(ErrVerbInvalidParams, "stash put "+echoName(path)+": no such file", "path", "The daemon opens the file itself, on its own host. Check the path exists there.")
 	case errors.Is(err, os.ErrPermission):
-		return hintedVerbError(ErrVerbInvalidParams, "stash put "+echoName(path)+": the daemon cannot read the file", &VerbHint{
-			Param:  "path",
-			Detail: "The daemon opens the file as the user that started it. Give it read permission, or copy the file somewhere it can read.",
-		})
+		return verbErrParam(ErrVerbInvalidParams, "stash put "+echoName(path)+": the daemon cannot read the file", "path", "The daemon opens the file as the user that started it. Give it read permission, or copy the file somewhere it can read.")
 	}
-	if _, ok := errors.AsType[*os.PathError](err); ok {
-		return fileError("stash put", path, err)
-	}
-	return hintedVerbError(ErrVerbInvalidParams, "stash put "+echoName(path)+": "+err.Error(), &VerbHint{
-		Param: "path",
-		Detail: "One file is capped at " + units.Bytes(int64(stashMaxFileBytes)) + " and a session at " +
-			units.Bytes(int64(stashMaxSessionBytes)) + ". Attach the file by its own path instead: an attachment is never copied.",
-	})
+	return verbErrParam(ErrVerbInvalidParams, "stash put "+echoName(path)+": "+err.Error(), "path", "One file is capped at "+units.Bytes(int64(stashMaxFileBytes))+" and a session at "+
+		units.Bytes(int64(stashMaxSessionBytes))+". Attach the file by its own path instead: an attachment is never copied.")
 }

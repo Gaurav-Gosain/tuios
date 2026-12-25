@@ -1972,10 +1972,7 @@ func (d *Daemon) verbTransferList(cs *connState, params json.RawMessage) (any, *
 const ErrVerbNoTransfer = "no_transfer"
 
 func busyTransferError(err error) *verbError {
-	return hintedVerbError(ErrVerbBusy, "another copy writes this path now: "+err.Error(), &VerbHint{
-		Verb:   "transfer-list",
-		Detail: "Nothing was started. Wait for that copy to end, or cancel it with transfer-cancel, then start this one again.",
-	})
+	return verbErrVerb(ErrVerbBusy, "another copy writes this path now: "+err.Error(), "transfer-list", "Nothing was started. Wait for that copy to end, or cancel it with transfer-cancel, then start this one again.")
 }
 
 func (d *Daemon) transferJobFor(cs *connState, id string) (*transferJob, *verbError) {

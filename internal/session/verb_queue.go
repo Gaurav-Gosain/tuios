@@ -13,9 +13,7 @@ func refuseForwardedPane(cs *connState, verb string) *verbError {
 	if cs == nil || !cs.paneOnly {
 		return nil
 	}
-	return hintedVerbError(ErrVerbForbidden, verb+" from a pane on another machine is refused", &VerbHint{
-		Detail: "Nothing changed. A pane that runs here for another machine queues through the machine that owns it.",
-	})
+	return verbErrDetail(ErrVerbForbidden, verb+" from a pane on another machine is refused", "Nothing changed. A pane that runs here for another machine queues through the machine that owns it.")
 }
 
 // ErrVerbQueueFull reports a pane whose delivery queue holds as many entries
@@ -127,11 +125,7 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 
 func queueTarget(sess *Session, state *SessionState, window string) (WindowState, *verbError) {
 	if window == AgentInboxHuman {
-		return WindowState{}, hintedVerbError(ErrVerbNoKeyboard, "human has no pane to type into", &VerbHint{
-			Param:   "window",
-			Command: "tuios send-agent-message -w human '<your message>'",
-			Detail:  "human is the person at the attached client. Leave them mail with send-agent-message -w human.",
-		})
+		return WindowState{}, verbErrParamCmd(ErrVerbNoKeyboard, "human has no pane to type into", "window", "tuios send-agent-message -w human '<your message>'", "human is the person at the attached client. Leave them mail with send-agent-message -w human.")
 	}
 	if window == "" {
 		id, err := focusedWindowID(state)
@@ -163,10 +157,7 @@ func (d *Daemon) newQueueEntry(cs *connState, sess *Session, state *SessionState
 	e := &queueEntry{text: text}
 	_, human := d.humanNonceFor(nonce, sess.ID, cs)
 	if nonce != "" && !human {
-		return nil, hintedVerbError(ErrVerbNotHuman, "human_nonce does not belong to a client attached right now", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "Nothing was queued. Only the person's attached client holds a nonce, and a process inside a pane cannot use one. Leave human_nonce out to queue as yourself.",
-		})
+		return nil, verbErrParam(ErrVerbNotHuman, "human_nonce does not belong to a client attached right now", "human_nonce", "Nothing was queued. Only the person's attached client holds a nonce, and a process inside a pane cannot use one. Leave human_nonce out to queue as yourself.")
 	}
 	switch {
 	case cs != nil && cs.viaLink:
@@ -193,10 +184,7 @@ func (d *Daemon) newQueueEntry(cs *connState, sess *Session, state *SessionState
 			e.by = pa.window
 			if from != "" && from != pa.window {
 				if fid, _, err := d.resolveSender(cs, sess, from, true); err != nil || fid != pa.window {
-					return nil, hintedVerbError(ErrVerbForbidden, "queue-prompt from "+echoName(from)+" is refused: a pane queues only as itself", &VerbHint{
-						Param:  "from",
-						Detail: "Nothing was queued. Leave from out, or pass $TUIOS_PANE_ID.",
-					})
+					return nil, verbErrParam(ErrVerbForbidden, "queue-prompt from "+echoName(from)+" is refused: a pane queues only as itself", "from", "Nothing was queued. Leave from out, or pass $TUIOS_PANE_ID.")
 				}
 			}
 			e.from = pa.window
@@ -439,9 +427,7 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 		})
 	}
 	if !p.All && refused {
-		return nil, hintedVerbError(ErrVerbForbidden, "cancel-queued of "+echoName(p.ID)+" is refused: it is being typed now, or it was queued by someone the caller may not speak for", &VerbHint{
-			Detail: "Nothing was dropped. A pane drops only what it queued, and the person's own entries need the attached client's nonce. An entry being typed cannot be taken back.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "cancel-queued of "+echoName(p.ID)+" is refused: it is being typed now, or it was queued by someone the caller may not speak for", "Nothing was dropped. A pane drops only what it queued, and the person's own entries need the attached client's nonce. An entry being typed cannot be taken back.")
 	}
 	if len(cancelled) > 0 {
 		LogBasic("Cancelled queued %s in session %s", strings.Join(cancelled, ","), sess.Name())

@@ -152,9 +152,7 @@ func outsideRequestGate(verb string) bool {
 }
 
 func errUpgradeTryAgain() *verbError {
-	return hintedVerbError(ErrVerbUpgradeTryAgain, upgradeTryAgainText, &VerbHint{
-		Detail: "The upgraded daemon answers the call. The connection closes now.",
-	})
+	return verbErrDetail(ErrVerbUpgradeTryAgain, upgradeTryAgainText, "The upgraded daemon answers the call. The connection closes now.")
 }
 
 type heldMessage struct {

@@ -138,18 +138,14 @@ func (d *Daemon) verbRecordPane(cs *connState, params json.RawMessage) (any, *ve
 		d.recordings.m = map[string]*paneRecorder{}
 	}
 	if cur, ok := d.recordings.m[pty.ID]; ok {
-		return nil, hintedVerbError(ErrVerbBusy, "record-pane: the pane is already being recorded to "+echoName(cur.path), &VerbHint{
-			Detail: "Nothing changed. Stop that recording with stop-recording first.",
-		})
+		return nil, verbErrDetail(ErrVerbBusy, "record-pane: the pane is already being recorded to "+echoName(cur.path), "Nothing changed. Stop that recording with stop-recording first.")
 	}
 	if len(d.recordings.m) >= maxRecordings {
 		return nil, newVerbError(ErrVerbBusy, "record-pane: "+strconv.Itoa(maxRecordings)+" recordings run already. Stop one first")
 	}
 	if !p.Overwrite {
 		if _, err := fsys.Lstat(file); err == nil {
-			return nil, hintedVerbError(ErrVerbFileExists, "record-pane: "+echoName(p.Out)+" already exists", &VerbHint{
-				Param: "overwrite", Detail: "Nothing was written. Name another file, or set overwrite to replace it.",
-			})
+			return nil, verbErrParam(ErrVerbFileExists, "record-pane: "+echoName(p.Out)+" already exists", "overwrite", "Nothing was written. Name another file, or set overwrite to replace it.")
 		}
 	}
 	f, err := openPart(fsys, file)
@@ -248,9 +244,7 @@ func (d *Daemon) recorderFor(cs *connState, session, target, verb string) (*pane
 	r := d.recordings.m[pty.ID]
 	d.recordings.mu.Unlock()
 	if r == nil {
-		return nil, hintedVerbError(ErrVerbNoRecording, verb+": the pane is not being recorded", &VerbHint{
-			Detail: "Nothing changed. list-recordings shows the recordings that run.",
-		})
+		return nil, verbErrDetail(ErrVerbNoRecording, verb+": the pane is not being recorded", "Nothing changed. list-recordings shows the recordings that run.")
 	}
 	return r, nil
 }

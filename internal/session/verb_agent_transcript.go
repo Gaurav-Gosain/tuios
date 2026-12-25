@@ -39,10 +39,7 @@ func (d *Daemon) verbAgentTranscript(cs *connState, params json.RawMessage) (any
 		limit = *p.Limit
 	}
 	if !d.humanNonceHeld(p.HumanNonce, cs) {
-		return nil, hintedVerbError(ErrVerbNotHuman, "agent-transcript is for the person at an attached client", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "Nothing was read. Only a client attached now, or a connection that holds a presence, can read a transcript, by passing its nonce. An agent never can.",
-		})
+		return nil, verbErrParam(ErrVerbNotHuman, "agent-transcript is for the person at an attached client", "human_nonce", "Nothing was read. Only a client attached now, or a connection that holds a presence, can read a transcript, by passing its nonce. An agent never can.")
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
 	if verr != nil {
@@ -63,9 +60,7 @@ func (d *Daemon) verbAgentTranscript(cs *connState, params json.RawMessage) (any
 		if w.AgentHarness != "" && (reg == nil || reg.TranscriptFor(w.AgentHarness) == nil) {
 			return nil, unsupportedHarnessError(w.AgentHarness)
 		}
-		return nil, hintedVerbError(ErrVerbNoTranscript, "window "+echoName(p.Window)+" has no transcript", &VerbHint{
-			Detail: "The pane is not joined to an agent's transcript. The join is made when the agent's hooks report its transcript, or when the daemon finds the one file that belongs to the pane.",
-		})
+		return nil, verbErrDetail(ErrVerbNoTranscript, "window "+echoName(p.Window)+" has no transcript", "The pane is not joined to an agent's transcript. The join is made when the agent's hooks report its transcript, or when the daemon finds the one file that belongs to the pane.")
 	}
 	if reg == nil {
 		return nil, unsupportedHarnessError(harnessID)
@@ -168,9 +163,7 @@ func (d *Daemon) pasteDir() string {
 }
 
 func unsupportedHarnessError(harnessID string) *verbError {
-	return hintedVerbError(ErrVerbUnsupportedHarness, "the transcript of "+echoName(harnessID)+" cannot be read", &VerbHint{
-		Detail: "agent-transcript reads the transcripts of Claude Code, Codex, Gemini CLI, Qwen Code, Copilot CLI, Amp, OpenCode, Cursor Agent, Pi and Antigravity CLI. Read the pane with capture-pane or stream-pane instead.",
-	})
+	return verbErrDetail(ErrVerbUnsupportedHarness, "the transcript of "+echoName(harnessID)+" cannot be read", "agent-transcript reads the transcripts of Claude Code, Codex, Gemini CLI, Qwen Code, Copilot CLI, Amp, OpenCode, Cursor Agent, Pi and Antigravity CLI. Read the pane with capture-pane or stream-pane instead.")
 }
 
 func (s *Session) transcriptJoinOf(windowID string) (path, harnessID, format, session string, ok bool) {

@@ -159,11 +159,7 @@ func (d *Daemon) connFromPane(cs *connState) bool {
 }
 
 func humanForbiddenError(verb string) *verbError {
-	return hintedVerbError(ErrVerbForbidden, verb+" from human is refused: the caller runs inside a pane of this daemon, and only the person at an attached client can speak as human", &VerbHint{
-		Param:   "from",
-		Command: "tuios send-agent-message -w human --from \"$TUIOS_PANE_ID\" '<your question>'",
-		Detail:  "Nothing was sent. Send as your own pane, with from set to $TUIOS_PANE_ID. To get an answer from the person, send them a message with -w human and wait for their reply with wait-for agent-message; only a reply marked verified_human is theirs.",
-	})
+	return verbErrParamCmd(ErrVerbForbidden, verb+" from human is refused: the caller runs inside a pane of this daemon, and only the person at an attached client can speak as human", "from", "tuios send-agent-message -w human --from \"$TUIOS_PANE_ID\" '<your question>'", "Nothing was sent. Send as your own pane, with from set to $TUIOS_PANE_ID. To get an answer from the person, send them a message with -w human and wait for their reply with wait-for agent-message; only a reply marked verified_human is theirs.")
 }
 
 //go:noinline

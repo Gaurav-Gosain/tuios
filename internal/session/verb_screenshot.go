@@ -32,10 +32,7 @@ func (d *Daemon) verbScreenshot(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	if p.Out != "" && cs != nil && cs.viaLink {
-		return nil, hintedVerbError(ErrVerbForbidden, "screenshot: a linked machine cannot choose where the file is written", &VerbHint{
-			Param:  "out",
-			Detail: "Nothing was written. Leave out unset, and the file goes under screenshot.directory.",
-		})
+		return nil, verbErrParam(ErrVerbForbidden, "screenshot: a linked machine cannot choose where the file is written", "out", "Nothing was written. Leave out unset, and the file goes under screenshot.directory.")
 	}
 	if p.Format != "" && !slices.Contains(config.ScreenshotFormats, p.Format) {
 		return nil, invalidParam("format", "unknown output format", config.ScreenshotFormats...)

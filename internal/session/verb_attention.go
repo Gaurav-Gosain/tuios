@@ -162,10 +162,7 @@ func (d *Daemon) verbDismissAttention(cs *connState, params json.RawMessage) (an
 	}
 	shell := p.HumanNonce == "" && d.shellActsAsHuman(cs)
 	if !shell && !d.humanNonceHeld(p.HumanNonce, cs) {
-		return nil, hintedVerbError(ErrVerbNotHuman, "dismiss-attention is for the person at an attached client", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "Only a client attached right now can clear the Inbox, by passing the nonce its attach reply carried, or a shell outside every pane when the daemon runs with [daemon] respond_from_shell. An agent that wants the person to stop waiting on it should change its own state, or reply to the mail.",
-		})
+		return nil, verbErrParam(ErrVerbNotHuman, "dismiss-attention is for the person at an attached client", "human_nonce", "Only a client attached right now can clear the Inbox, by passing the nonce its attach reply carried, or a shell outside every pane when the daemon runs with [daemon] respond_from_shell. An agent that wants the person to stop waiting on it should change its own state, or reply to the mail.")
 	}
 	if _, ok := d.humanNonceFor(p.HumanNonce, d.attentionItemSession(p.ID), cs); !shell && !ok {
 		return nil, nonceScopeError("dismiss-attention")

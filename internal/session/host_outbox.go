@@ -212,10 +212,7 @@ func (o *hostOutbox) enqueue(e outboxEntry) (outboxEntry, int, *verbError) {
 	}
 	if waiting >= outboxMaxPerHost || len(o.entries) >= outboxMaxTotal {
 		o.mu.Unlock()
-		return outboxEntry{}, waiting, hintedVerbError(ErrVerbRateLimited, strconv.Itoa(waiting)+" messages already wait for "+host+", which is the cap", &VerbHint{
-			Command: "tuios hosts",
-			Detail:  "Nothing was queued. A machine whose link is down holds at most 64 messages here, 256 for every machine. Wait for the link, or dismiss the outbox item in the Inbox to discard what waits.",
-		})
+		return outboxEntry{}, waiting, verbErrCmd(ErrVerbRateLimited, strconv.Itoa(waiting)+" messages already wait for "+host+", which is the cap", "tuios hosts", "Nothing was queued. A machine whose link is down holds at most 64 messages here, 256 for every machine. Wait for the link, or dismiss the outbox item in the Inbox to discard what waits.")
 	}
 	o.nextID++
 	e.ID, e.QueuedAt = o.nextID, time.Now().UnixNano()
@@ -431,10 +428,7 @@ func (o *hostOutbox) noteAttention(host string) {
 
 func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, from string, params json.RawMessage) (any, *verbError) {
 	if cs != nil && (cs.viaLink || cs.paneOnly) {
-		return nil, hintedVerbError(ErrVerbForbidden, "send-agent-message with host is for a caller on this machine", &VerbHint{
-			Param:  "host",
-			Detail: "It sends as this machine to another one. Nothing was sent.",
-		})
+		return nil, verbErrParam(ErrVerbForbidden, "send-agent-message with host is for a caller on this machine", "host", "It sends as this machine to another one. Nothing was sent.")
 	}
 	if host == federation.LocalHostName {
 		return nil, invalidParam("host", "host local is this machine: send without host")

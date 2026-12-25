@@ -474,9 +474,7 @@ func (d *Daemon) sendMail(sess *Session, m AgentMessage) (AgentMessage, bool) {
 }
 
 func noMailboxError(sess *Session) *verbError {
-	return hintedVerbError(ErrVerbInternal, "session "+strconv.Quote(sess.Name())+" has no mailbox, so the message was not sent", &VerbHint{
-		Detail: "This can happen while a session starts or ends. Send the message again.",
-	})
+	return verbErrDetail(ErrVerbInternal, "session "+strconv.Quote(sess.Name())+" has no mailbox, so the message was not sent", "This can happen while a session starts or ends. Send the message again.")
 }
 
 func (b *agentBus) checkRate(sid, sender string) *verbError {
@@ -487,9 +485,7 @@ func (b *agentBus) checkRate(sid, sender string) *verbError {
 		return nil
 	}
 	seconds := (delay + time.Second - time.Nanosecond) / time.Second
-	return hintedVerbError(ErrVerbRateLimited, "You reached the message limit. Nothing was sent to this recipient. Try again in "+strconv.Itoa(int(seconds))+" s", &VerbHint{
-		Detail: "You can send 10 messages at once. After that, you can send 30 per minute. One message to several agents counts once.",
-	})
+	return verbErrDetail(ErrVerbRateLimited, "You reached the message limit. Nothing was sent to this recipient. Try again in "+strconv.Itoa(int(seconds))+" s", "You can send 10 messages at once. After that, you can send 30 per minute. One message to several agents counts once.")
 }
 
 type readQuery struct {

@@ -70,10 +70,7 @@ func (d *Daemon) shipTarget(cs *connState, sessionName, window string) (*Session
 		return nil, WindowState{}, reviewRepo{}, verr
 	}
 	if target.Host != "" {
-		return nil, WindowState{}, reviewRepo{}, hintedVerbError(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its repository is there, not here", &VerbHint{
-			Command: "tuios worktree pull " + target.Host + ":<session>",
-			Detail:  "Nothing was changed. Shipping a pane on another machine is not supported yet. Attach to that machine and ship it there, or bring its work here with tuios worktree pull.",
-		})
+		return nil, WindowState{}, reviewRepo{}, verbErrCmd(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its repository is there, not here", "tuios worktree pull "+target.Host+":<session>", "Nothing was changed. Shipping a pane on another machine is not supported yet. Attach to that machine and ship it there, or bring its work here with tuios worktree pull.")
 	}
 	repo, verr := d.paneRepo(sess, target)
 	if verr != nil {
@@ -88,14 +85,10 @@ func shipBranch(ctx context.Context, root string) (string, *verbError) {
 		return "", shipGitFailed(ctx, err)
 	}
 	if branch == "" && gitstate.Find(root).JJ {
-		return "", hintedVerbError(ErrVerbNotWorktree, "the jj workspace "+root+" has no bookmark on @, or on @- when @ is empty, so there is no branch to ship", &VerbHint{
-			Detail: "Nothing was changed. Create one with jj bookmark create <name> -r @- (or -r @), then call again.",
-		})
+		return "", verbErrDetail(ErrVerbNotWorktree, "the jj workspace "+root+" has no bookmark on @, or on @- when @ is empty, so there is no branch to ship", "Nothing was changed. Create one with jj bookmark create <name> -r @- (or -r @), then call again.")
 	}
 	if branch == "" {
-		return "", hintedVerbError(ErrVerbNotWorktree, "the work tree "+root+" has a detached HEAD, so there is no branch to ship", &VerbHint{
-			Detail: "Nothing was changed. Check out a branch in the work tree with git switch -c <name>, then call again.",
-		})
+		return "", verbErrDetail(ErrVerbNotWorktree, "the work tree "+root+" has a detached HEAD, so there is no branch to ship", "Nothing was changed. Check out a branch in the work tree with git switch -c <name>, then call again.")
 	}
 	return branch, nil
 }
@@ -105,7 +98,7 @@ func shipGitFailed(ctx context.Context, err error) *verbError {
 	if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 		detail = "git did not finish in time. " + detail
 	}
-	return hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{Detail: detail})
+	return verbErrDetail(ErrVerbGitFailed, err.Error(), detail)
 }
 
 func (d *Daemon) shipPaneRefusal(cs *connState, verb string, target WindowState) *verbError {
@@ -121,11 +114,7 @@ func shipBusy(sess *Session, target WindowState, command string) *verbError {
 	if target.AgentState != AgentStateWorking && target.AgentState != AgentStateNeedsInput {
 		return nil
 	}
-	return hintedVerbError(ErrVerbNotReady, "the agent in window "+shortWindowID(target.ID)+" is "+target.AgentState.Name()+", and may still be changing the files", &VerbHint{
-		Param:   "force",
-		Command: command + " -s " + sess.Name() + " -w " + shortWindowID(target.ID) + " --force",
-		Detail:  "Nothing was changed. Wait for the agent to finish its turn, or pass force to go ahead now.",
-	})
+	return verbErrParamCmd(ErrVerbNotReady, "the agent in window "+shortWindowID(target.ID)+" is "+target.AgentState.Name()+", and may still be changing the files", "force", command+" -s "+sess.Name()+" -w "+shortWindowID(target.ID)+" --force", "Nothing was changed. Wait for the agent to finish its turn, or pass force to go ahead now.")
 }
 
 func (d *Daemon) shipCommitMessage(sess *Session, window string) string {
@@ -168,11 +157,7 @@ func (d *Daemon) verbShipCommit(cs *connState, params json.RawMessage) (any, *ve
 		msg = d.shipCommitMessage(sess, target.ID)
 	}
 	if msg == "" {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "message is required: window "+shortWindowID(target.ID)+" has no prompt or turn summary to use", &VerbHint{
-			Param:   "message",
-			Command: "tuios ship commit -s " + sess.Name() + " -w " + shortWindowID(target.ID) + " -m '<message>'",
-			Detail:  "Nothing was committed. Give the commit message.",
-		})
+		return nil, verbErrParamCmd(ErrVerbInvalidParams, "message is required: window "+shortWindowID(target.ID)+" has no prompt or turn summary to use", "message", "tuios ship commit -s "+sess.Name()+" -w "+shortWindowID(target.ID)+" -m '<message>'", "Nothing was committed. Give the commit message.")
 	}
 	ctx, cancel := d.shipContext(cs, shipTimeout)
 	defer cancel()
@@ -185,9 +170,7 @@ func (d *Daemon) verbShipCommit(cs *connState, params json.RawMessage) (any, *ve
 	commit, err := worktree.CommitAll(ctx, repo.root, msg)
 	switch {
 	case errors.Is(err, worktree.ErrNothingToCommit):
-		return nil, hintedVerbError(ErrVerbNothingToCommit, "the work tree "+repo.root+" has no change to commit", &VerbHint{
-			Detail: "Nothing was committed. The work tree matches HEAD.",
-		})
+		return nil, verbErrDetail(ErrVerbNothingToCommit, "the work tree "+repo.root+" has no change to commit", "Nothing was committed. The work tree matches HEAD.")
 	case err != nil:
 		verr := shipGitFailed(ctx, err)
 		verr.Hint.Detail = "Nothing was committed, and the index is as it was. A hook or the signing setup may have refused the commit: git's message says which."
@@ -228,11 +211,7 @@ func shipMergeInto(repoRoot, recorded, into string) string {
 
 func (d *Daemon) shipMerge(person bool, sessionName, root, repoRoot, recorded, into, mode, message string) (map[string]any, *verbError) {
 	if root == "" || repoRoot == "" || canonRoot(root) == canonRoot(repoRoot) {
-		return nil, hintedVerbError(ErrVerbNotWorktree, "the pane is in the main checkout "+repoRoot+", not a linked worktree, so there is no branch to merge", &VerbHint{
-			Verb:    "list-worktrees",
-			Command: "tuios worktree ls",
-			Detail:  "Nothing was merged. Name a pane in a worktree session.",
-		})
+		return nil, verbErrCmdVerb(ErrVerbNotWorktree, "the pane is in the main checkout "+repoRoot+", not a linked worktree, so there is no branch to merge", "tuios worktree ls", "list-worktrees", "Nothing was merged. Name a pane in a worktree session.")
 	}
 	ctx, cancel := context.WithTimeout(d.ctx, shipTimeout)
 	if person {
@@ -247,16 +226,10 @@ func (d *Daemon) shipMerge(person bool, sessionName, root, repoRoot, recorded, i
 	}
 	into = shipMergeInto(repoRoot, recorded, into)
 	if into == "" && gitstate.Find(repoRoot).JJ {
-		return nil, hintedVerbError(ErrVerbCheckoutDirty, "trunk() in "+repoRoot+" has no main, master or trunk bookmark and not exactly one other, and no bookmark to merge into was given", &VerbHint{
-			Param:  "into",
-			Detail: "Nothing was merged. Pass into with the bookmark to merge into.",
-		})
+		return nil, verbErrParam(ErrVerbCheckoutDirty, "trunk() in "+repoRoot+" has no main, master or trunk bookmark and not exactly one other, and no bookmark to merge into was given", "into", "Nothing was merged. Pass into with the bookmark to merge into.")
 	}
 	if into == "" {
-		return nil, hintedVerbError(ErrVerbCheckoutDirty, "the main checkout "+repoRoot+" has a detached HEAD, and no branch to merge into was given", &VerbHint{
-			Param:  "into",
-			Detail: "Nothing was merged. Check out the branch to merge into in the main checkout, or pass into.",
-		})
+		return nil, verbErrParam(ErrVerbCheckoutDirty, "the main checkout "+repoRoot+" has a detached HEAD, and no branch to merge into was given", "into", "Nothing was merged. Check out the branch to merge into in the main checkout, or pass into.")
 	}
 	m := worktree.MergeDefault
 	switch mode {
@@ -281,15 +254,9 @@ func (d *Daemon) shipMerge(person bool, sessionName, root, repoRoot, recorded, i
 			Detail:    "Nothing was merged. Commit or stash the changes in the main checkout, then merge again.",
 		})
 	case err != nil && strings.Contains(err.Error(), "the main checkout"):
-		return nil, hintedVerbError(ErrVerbCheckoutDirty, err.Error(), &VerbHint{
-			Param:  "into",
-			Detail: "Nothing was merged. Check out " + into + " in the main checkout, or finish what is in progress there, then merge again.",
-		})
+		return nil, verbErrParam(ErrVerbCheckoutDirty, err.Error(), "into", "Nothing was merged. Check out "+into+" in the main checkout, or finish what is in progress there, then merge again.")
 	case err != nil && m == worktree.MergeFFOnly && strings.Contains(err.Error(), "cannot be fast-forwarded"):
-		return nil, hintedVerbError(ErrVerbCheckoutDirty, err.Error(), &VerbHint{
-			Param:  "mode",
-			Detail: "Nothing was merged. Merge without ff-only, or rebase " + branch + " on " + into + " first.",
-		})
+		return nil, verbErrParam(ErrVerbCheckoutDirty, err.Error(), "mode", "Nothing was merged. Merge without ff-only, or rebase "+branch+" on "+into+" first.")
 	case err != nil:
 		return nil, shipGitFailed(ctx, err)
 	}
@@ -403,23 +370,15 @@ func (d *Daemon) shipResolveOutbound(cs *connState, p shipPushParams) (shipOutbo
 	o.branch = branch
 	commit, err := worktree.BranchCommitCtx(ctx, repo.root, branch)
 	if err != nil {
-		return o, hintedVerbError(ErrVerbNothingToCommit, "branch "+branch+" has no commit yet", &VerbHint{
-			Command: "tuios ship commit -s " + sess.Name() + " -w " + shortWindowID(target.ID),
-			Detail:  "Nothing was pushed. Commit the work first.",
-		})
+		return o, verbErrCmd(ErrVerbNothingToCommit, "branch "+branch+" has no commit yet", "tuios ship commit -s "+sess.Name()+" -w "+shortWindowID(target.ID), "Nothing was pushed. Commit the work first.")
 	}
 	o.commit = commit
 	pt, err := worktree.ResolvePush(ctx, repo.root, branch, p.Remote)
 	switch {
 	case errors.Is(err, worktree.ErrNoRemote):
-		return o, hintedVerbError(ErrVerbNoRemote, "the repository of "+repo.root+" has no remote to push to", &VerbHint{
-			Detail: "Nothing was pushed. Add one with git remote add origin <url>, then call again.",
-		})
+		return o, verbErrDetail(ErrVerbNoRemote, "the repository of "+repo.root+" has no remote to push to", "Nothing was pushed. Add one with git remote add origin <url>, then call again.")
 	case err != nil:
-		return o, hintedVerbError(ErrVerbNoRemote, err.Error(), &VerbHint{
-			Param:  "remote",
-			Detail: "Nothing was pushed. Name the remote to push to.",
-		})
+		return o, verbErrParam(ErrVerbNoRemote, err.Error(), "remote", "Nothing was pushed. Name the remote to push to.")
 	}
 	o.push = pt
 	return o, nil
@@ -554,9 +513,7 @@ func (d *Daemon) shipOutboundGate(cs *connState, verb, cli string, o shipOutboun
 		})
 	}
 	if cs != nil && cs.viaLink {
-		return "", hintedVerbError(ErrVerbForbidden, verb+" is refused over a link: the person on this machine allows a push here", &VerbHint{
-			Detail: "Nothing was sent. Run it on the machine the repository is on.",
-		})
+		return "", verbErrDetail(ErrVerbForbidden, verb+" is refused over a link: the person on this machine allows a push here", "Nothing was sent. Run it on the machine the repository is on.")
 	}
 	if d.shipCallerIsPerson(cs) {
 		return "", nil
@@ -577,10 +534,7 @@ func (d *Daemon) shipAskPerson(cs *connState, verb string, o shipOutbound, p shi
 	if p.RequestID != "" {
 		asked, ok := d.shipAsks.get(p.RequestID)
 		if !ok || asked.window != own {
-			return "", hintedVerbError(ErrVerbInvalidParams, "no question was put to the person for this call under request "+echoName(p.RequestID), &VerbHint{
-				Param:  "request_id",
-				Detail: "Nothing was sent. Call again without request_id to ask the person.",
-			})
+			return "", verbErrParam(ErrVerbInvalidParams, "no question was put to the person for this call under request "+echoName(p.RequestID), "request_id", "Nothing was sent. Call again without request_id to ask the person.")
 		}
 		if asked.token != token {
 			d.shipAsks.drop(p.RequestID)
@@ -615,10 +569,7 @@ func (d *Daemon) shipAskPerson(cs *connState, verb string, o shipOutbound, p shi
 		}
 		h, err := d.attention.openAsk(item, true)
 		if err != nil {
-			return "", hintedVerbError(ErrVerbRateLimited, "the session holds too many open questions", &VerbHint{
-				Verb:   "list-attention",
-				Detail: "Nothing was sent. Wait for the person to answer or dismiss one, then call again.",
-			})
+			return "", verbErrVerb(ErrVerbRateLimited, "the session holds too many open questions", "list-attention", "Nothing was sent. Wait for the person to answer or dismiss one, then call again.")
 		}
 		d.shipAsks.put(h.id, shipAsked{token: token, window: own})
 		LogBasic("Asked the person to allow %s of %s for window %s (request %s)", verb, o.branch, shortWindowID(own), h.id)
@@ -627,11 +578,7 @@ func (d *Daemon) shipAskPerson(cs *connState, verb string, o shipOutbound, p shi
 	res := d.awaitAsk(cs, hold, wait, false)
 	status, _ := res["status"].(string)
 	if status == AskPending || status == askEndShutdown {
-		return "", hintedVerbError(ErrVerbNotReady, "the person has not answered yet, so nothing was sent", &VerbHint{
-			Param:   "request_id",
-			Command: "tuios ship " + strings.TrimPrefix(verb, "ship-") + " -s " + o.sess.Name() + " -w " + shortWindowID(o.target.ID) + " --yes --request " + hold.id,
-			Detail:  "The question stays in the Inbox under request " + hold.id + ". Call again with the same confirm and this request_id to wait for the answer.",
-		})
+		return "", verbErrParamCmd(ErrVerbNotReady, "the person has not answered yet, so nothing was sent", "request_id", "tuios ship "+strings.TrimPrefix(verb, "ship-")+" -s "+o.sess.Name()+" -w "+shortWindowID(o.target.ID)+" --yes --request "+hold.id, "The question stays in the Inbox under request "+hold.id+". Call again with the same confirm and this request_id to wait for the answer.")
 	}
 	answer, _ := res["answer"].(string)
 	return d.shipAskOutcome(verb, hold.id, askOutcome{Reason: status, Answer: answer})
@@ -646,9 +593,7 @@ func (d *Daemon) shipAskOutcome(verb, requestID string, out askOutcome) (string,
 	if out.Reason != AskAnswered {
 		why = "the question ended without an answer (" + out.Reason + ")"
 	}
-	return "", hintedVerbError(ErrVerbForbidden, verb+" was refused: "+why, &VerbHint{
-		Detail: "Nothing was sent. Do not ask again unless the person tells you to.",
-	})
+	return "", verbErrDetail(ErrVerbForbidden, verb+" was refused: "+why, "Nothing was sent. Do not ask again unless the person tells you to.")
 }
 
 func shipQuestion(verb string, o shipOutbound) string {
@@ -780,9 +725,7 @@ func shipGhReady(ctx context.Context, dir string) *verbError {
 		})
 	}
 	if err := ghpr.CheckAuth(ctx, dir); err != nil {
-		return hintedVerbError(ErrVerbGhUnavailable, "gh is not logged in: "+err.Error(), &VerbHint{
-			Detail: "Nothing was pushed or opened. Run gh auth login in a terminal. Then call again.",
-		})
+		return verbErrDetail(ErrVerbGhUnavailable, "gh is not logged in: "+err.Error(), "Nothing was pushed or opened. Run gh auth login in a terminal. Then call again.")
 	}
 	return nil
 }
@@ -846,9 +789,7 @@ func (d *Daemon) verbShipPR(cs *connState, params json.RawMessage) (any, *verbEr
 	if o.existing == nil {
 		_, err := ghpr.Create(ctx, o.repo.root, ghpr.CreateOptions{Head: o.branch, Base: o.base, Title: p.Title, Body: p.Body, Draft: p.Draft})
 		if err != nil {
-			return nil, hintedVerbError(ErrVerbCommandFailed, "the branch was pushed, and gh could not open the pull request: "+err.Error(), &VerbHint{
-				Detail: "The branch is on " + o.push.Remote + ". Read gh's message, fix what it names, and call again. The push is not repeated when nothing changed.",
-			})
+			return nil, verbErrDetail(ErrVerbCommandFailed, "the branch was pushed, and gh could not open the pull request: "+err.Error(), "The branch is on "+o.push.Remote+". Read gh's message, fix what it names, and call again. The push is not repeated when nothing changed.")
 		}
 		created = true
 		LogBasic("Opened a pull request for %s", o.branch)
@@ -909,9 +850,7 @@ func (d *Daemon) verbShipStatus(cs *connState, params json.RawMessage) (any, *ve
 			pr = nil
 			d.recordPR(sess, repo.root, nil)
 		case err != nil:
-			return nil, hintedVerbError(ErrVerbCommandFailed, "gh could not read the pull request: "+err.Error(), &VerbHint{
-				Detail: "Nothing was changed. Read gh's message. Run gh auth login when it says you are not logged in.",
-			})
+			return nil, verbErrDetail(ErrVerbCommandFailed, "gh could not read the pull request: "+err.Error(), "Nothing was changed. Read gh's message. Run gh auth login when it says you are not logged in.")
 		default:
 			pr = &got
 			d.recordPR(sess, repo.root, pr)

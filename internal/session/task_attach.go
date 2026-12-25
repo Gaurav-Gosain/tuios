@@ -205,10 +205,7 @@ func (c taskCaller) mayAttach(verb string, tk *TaskState) *verbError {
 		(tk.Stage == TaskStageVerify || tk.Stage == TaskStageReview) {
 		return nil
 	}
-	return hintedVerbError(ErrVerbForbidden, verb+" of "+tk.ID+" is refused: a pane changes the attachments of the card it holds, or of the card it finished while that card waits in verify or review", &VerbHint{
-		Command: "tuios task claim " + tk.ID,
-		Detail:  "Nothing changed. Only the person, a shell outside every pane, or a pane holding admin changes any card.",
-	})
+	return verbErrCmd(ErrVerbForbidden, verb+" of "+tk.ID+" is refused: a pane changes the attachments of the card it holds, or of the card it finished while that card waits in verify or review", "tuios task claim "+tk.ID, "Nothing changed. Only the person, a shell outside every pane, or a pane holding admin changes any card.")
 }
 
 func sessionAttachBytes(st *SessionState) int64 {
@@ -263,10 +260,7 @@ func (d *Daemon) takeFromPane(cs *connState, caller taskCaller, sess *Session, p
 	}
 	if caller.window != "" && !caller.any {
 		if pa := d.paneAuthority(cs); pa == nil || !pa.grants.Has(GrantRead) {
-			return nil, "", hintedVerbError(ErrVerbForbidden, "attach-task with "+param+" is refused: taking a pane needs the read grant", &VerbHint{
-				Param:  param,
-				Detail: "Nothing was attached. Attach a file instead, or ask the person for the read grant.",
-			})
+			return nil, "", verbErrParam(ErrVerbForbidden, "attach-task with "+param+" is refused: taking a pane needs the read grant", param, "Nothing was attached. Attach a file instead, or ask the person for the read grant.")
 		}
 	}
 	label := ""
@@ -308,10 +302,7 @@ func cmpOrString(a, b string) string {
 }
 
 func tooLarge(what string, size, limit int64, option string) *verbError {
-	return hintedVerbError(ErrVerbAttachmentTooLarge, what+" is "+units.Bytes(size)+", over the limit of "+units.Bytes(limit), &VerbHint{
-		Param:  "content",
-		Detail: "Nothing was attached. The limit is [tasks] " + option + ". Attach a smaller file, or detach one first.",
-	})
+	return verbErrParam(ErrVerbAttachmentTooLarge, what+" is "+units.Bytes(size)+", over the limit of "+units.Bytes(limit), "content", "Nothing was attached. The limit is [tasks] "+option+". Attach a smaller file, or detach one first.")
 }
 
 type attachItem struct {
@@ -414,10 +405,7 @@ func (d *Daemon) verbAttachTask(cs *connState, params json.RawMessage) (any, *ve
 			return nil, invalidParam("name", "files names each file. Leave name out")
 		}
 		if len(p.Files) > lim.perCard {
-			return nil, hintedVerbError(ErrVerbAttachmentLimit, strconv.Itoa(len(p.Files))+" files is more than a card holds", &VerbHint{
-				Param:  "files",
-				Detail: "Nothing was attached. The limit is [tasks] attachments_per_card.",
-			})
+			return nil, verbErrParam(ErrVerbAttachmentLimit, strconv.Itoa(len(p.Files))+" files is more than a card holds", "files", "Nothing was attached. The limit is [tasks] attachments_per_card.")
 		}
 		seen := map[string]bool{}
 		for _, f := range p.Files {
@@ -521,10 +509,7 @@ func (d *Daemon) verbAttachTask(cs *connState, params json.RawMessage) (any, *ve
 					continue
 				}
 				if !p.Replace {
-					return "", hintedVerbError(ErrVerbInvalidParams, "task card "+tk.ID+" has another attachment called "+echoName(it.att.Name)+" already", &VerbHint{
-						Param:  "name",
-						Detail: "Nothing was attached. Pass replace (tuios task attach --replace) to put this one in its place, or give it another name (--name).",
-					})
+					return "", verbErrParam(ErrVerbInvalidParams, "task card "+tk.ID+" has another attachment called "+echoName(it.att.Name)+" already", "name", "Nothing was attached. Pass replace (tuios task attach --replace) to put this one in its place, or give it another name (--name).")
 				}
 				olds = append(olds, had.Hash)
 			} else {
@@ -538,10 +523,7 @@ func (d *Daemon) verbAttachTask(cs *connState, params json.RawMessage) (any, *ve
 			added = append(added, it)
 		}
 		if n := len(tk.Attachments) + fresh; n > lim.perCard {
-			return "", hintedVerbError(ErrVerbAttachmentLimit, "task card "+tk.ID+" would hold "+strconv.Itoa(n)+" attachments, over the limit of "+strconv.Itoa(lim.perCard), &VerbHint{
-				Command: "tuios task detach " + tk.ID + " NAME",
-				Detail:  "Nothing was attached. The limit is [tasks] attachments_per_card. Detach one first.",
-			})
+			return "", verbErrCmd(ErrVerbAttachmentLimit, "task card "+tk.ID+" would hold "+strconv.Itoa(n)+" attachments, over the limit of "+strconv.Itoa(lim.perCard), "tuios task detach "+tk.ID+" NAME", "Nothing was attached. The limit is [tasks] attachments_per_card. Detach one first.")
 		}
 		if used := sessionAttachBytes(st); newBytes > 0 && used+newBytes > lim.sessionBytes {
 			return "", tooLarge("the session's attachments with these", used+newBytes, lim.sessionBytes, "attachment_session_mib")
@@ -603,11 +585,7 @@ type detachTaskParams struct {
 }
 
 func noAttachment(id, name string) *verbError {
-	return hintedVerbError(ErrVerbNoAttachment, "task card "+id+" has no attachment called "+echoName(name), &VerbHint{
-		Param:   "name",
-		Command: "tuios task attachments " + id,
-		Detail:  "Nothing changed. List the card's attachments for their names.",
-	})
+	return verbErrParamCmd(ErrVerbNoAttachment, "task card "+id+" has no attachment called "+echoName(name), "name", "tuios task attachments "+id, "Nothing changed. List the card's attachments for their names.")
 }
 
 func (d *Daemon) verbDetachTask(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -811,10 +789,7 @@ func (d *Daemon) forwardAttach(cs *connState, p attachTaskParams) (any, *verbErr
 	}
 	pa := d.paneAuthority(cs)
 	if pa == nil || !pa.inPane() || pa.hosted || pa.window == unplacedWindow {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "attach-task with host is for a pane: the pane on this machine that holds the card", &VerbHint{
-			Param:  "host",
-			Detail: "Nothing changed. Run it in the agent's pane, or let the person attach on " + echoName(p.Host) + ".",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "attach-task with host is for a pane: the pane on this machine that holds the card", "host", "Nothing changed. Run it in the agent's pane, or let the person attach on "+echoName(p.Host)+".")
 	}
 	if p.Session == "" {
 		return nil, invalidParam("session", "attach-task with host names the card's session on "+echoName(p.Host)+": list-tasks with project and hosts gives it")

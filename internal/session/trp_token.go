@@ -23,30 +23,21 @@ func trpTokenVerbs() map[string]verbEntry {
 
 func (d *Daemon) tokenCallerAllowed(cs *connState, verb string, want Grants) *verbError {
 	if cs != nil && (cs.viaLink || cs.paneOnly) {
-		return hintedVerbError(ErrVerbForbidden, verb+" is for the machine that runs the TRP server", &VerbHint{
-			Detail: "Agent tokens are made, listed and revoked on the machine whose TRP server takes them, by the person there. Nothing was changed.",
-		})
+		return verbErrDetail(ErrVerbForbidden, verb+" is for the machine that runs the TRP server", "Agent tokens are made, listed and revoked on the machine whose TRP server takes them, by the person there. Nothing was changed.")
 	}
 	pa := d.paneAuthority(cs)
 	if pa == nil && d.connFromPane(cs) {
 		LogBasic("Client %s refused %s: it runs in a pane that tuios cannot place", cs.clientID, verb)
-		return hintedVerbError(ErrVerbForbidden, verb+" is refused: the caller runs in a pane, and tuios cannot find which pane", &VerbHint{
-			Detail: "A process that left its pane keeps the environment of the pane, so tuios does not take it for the person. Run the command in a terminal outside tuios, or in the pane itself. Nothing was changed.",
-		})
+		return verbErrDetail(ErrVerbForbidden, verb+" is refused: the caller runs in a pane, and tuios cannot find which pane", "A process that left its pane keeps the environment of the pane, so tuios does not take it for the person. Run the command in a terminal outside tuios, or in the pane itself. Nothing was changed.")
 	}
 	if pa == nil {
 		return nil
 	}
 	if pa.via == viaToken {
-		return hintedVerbError(ErrVerbForbidden, verb+" is refused for an agent token", &VerbHint{
-			Detail: "An agent token cannot make, list or revoke tokens, so it cannot outlive its own expiry or its revoke. Nothing was changed.",
-		})
+		return verbErrDetail(ErrVerbForbidden, verb+" is refused for an agent token", "An agent token cannot make, list or revoke tokens, so it cannot outlive its own expiry or its revoke. Nothing was changed.")
 	}
 	if pa.plugin != "" || !pa.grants.Has(GrantAdmin) || !pa.grants.Covers(want) {
-		return hintedVerbError(ErrVerbForbidden, verb+" is refused: an agent token cannot give more than its maker holds", &VerbHint{
-			Verb:   "pane-grants",
-			Detail: "A pane makes or revokes an agent token only when it holds admin and every grant of the token. The person can do it from a terminal outside tuios, or in the settings. Nothing was changed.",
-		})
+		return verbErrVerb(ErrVerbForbidden, verb+" is refused: an agent token cannot give more than its maker holds", "pane-grants", "A pane makes or revokes an agent token only when it holds admin and every grant of the token. The person can do it from a terminal outside tuios, or in the settings. Nothing was changed.")
 	}
 	return nil
 }

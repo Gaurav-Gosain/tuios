@@ -41,10 +41,7 @@ func (d *Daemon) verbSetAgentMeta(cs *connState, params json.RawMessage) (any, *
 				" lower-case letters, digits, '_' or '-', starting with a letter")
 		}
 		if slices.Contains(reservedAgentMetaKeys, k) {
-			return nil, hintedVerbError(ErrVerbInvalidParams, "metadata key "+echoName(k)+" is written by tuios from hook activity", &VerbHint{
-				Param:  "tokens",
-				Detail: "now, prompt and subagents are set by the daemon from the activity a harness hook reports with set-agent-state. Nothing was set.",
-			})
+			return nil, verbErrParam(ErrVerbInvalidParams, "metadata key "+echoName(k)+" is written by tuios from hook activity", "tokens", "now, prompt and subagents are set by the daemon from the activity a harness hook reports with set-agent-state. Nothing was set.")
 		}
 		if values[i] == nil {
 			continue

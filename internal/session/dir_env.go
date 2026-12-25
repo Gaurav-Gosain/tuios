@@ -195,9 +195,7 @@ func (d *Daemon) verbEnvApprove(cs *connState, params json.RawMessage) (any, *ve
 		if f.Reason == "" {
 			d.broadcastDirEnv(&DirEnvPayload{Ask: dirEnvAskOf(f, d.dirEnvStore().Approved(f))})
 		}
-		return nil, hintedVerbError(ErrVerbForbidden, "only the person approves a "+direnv.FileName+" file, and this caller runs in a pane", &VerbHint{
-			Detail: "The approval panel is open on the screen. Approve the file there. Nothing was approved.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "only the person approves a "+direnv.FileName+" file, and this caller runs in a pane", "The approval panel is open on the screen. Approve the file there. Nothing was approved.")
 	}
 	switch {
 	case f.Reason != "":

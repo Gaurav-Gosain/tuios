@@ -43,10 +43,7 @@ func (d *Daemon) verbUnlockWorktree(cs *connState, params json.RawMessage) (any,
 		})
 	}
 	if !wt.LockStale && !p.Force {
-		return nil, hintedVerbError(ErrVerbWorktreeLockLive, "a live process holds the lock of session "+sess.Name()+": "+lockHolder(wt), &VerbHint{
-			Param:  "force",
-			Detail: "Nothing was unlocked. Pass force to unlock it anyway. The process can then lose the worktree to git worktree prune.",
-		})
+		return nil, verbErrParam(ErrVerbWorktreeLockLive, "a live process holds the lock of session "+sess.Name()+": "+lockHolder(wt), "force", "Nothing was unlocked. Pass force to unlock it anyway. The process can then lose the worktree to git worktree prune.")
 	}
 	if err := worktree.Unlock(info.RepoRoot, info.Path); err != nil {
 		return nil, hintedVerbError(ErrVerbGitFailed, err.Error(), nil)

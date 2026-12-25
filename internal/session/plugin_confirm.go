@@ -164,9 +164,7 @@ func (d *Daemon) verbPluginConfirm(cs *connState, params json.RawMessage) (any, 
 	}
 	refuse := func(why string) *verbError {
 		LogBasic("Plugin %s from a pane refused: %s", p.Change, why)
-		return hintedVerbError(ErrVerbForbidden, "tuios plugins "+p.Change+" is for the person, and from a pane it needs their Yes in a dialog at an attached client. Nothing was changed. "+why+".", &VerbHint{
-			Detail: "The dialog opens on every attached client and shows the plugin, where it comes from, what it runs and its grants. From a terminal outside tuios, the command needs no dialog.",
-		})
+		return verbErrDetail(ErrVerbForbidden, "tuios plugins "+p.Change+" is for the person, and from a pane it needs their Yes in a dialog at an attached client. Nothing was changed. "+why+".", "The dialog opens on every attached client and shows the plugin, where it comes from, what it runs and its grants. From a terminal outside tuios, the command needs no dialog.")
 	}
 	switch {
 	case cs == nil:

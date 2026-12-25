@@ -161,18 +161,11 @@ func (tk *TaskState) note(ev TaskEvent) {
 func (tk *TaskState) workable(window string) *verbError {
 	switch {
 	case tk.Holder != "" && tk.Holder != window:
-		return hintedVerbError(ErrVerbTaskHeld, "task card "+tk.ID+" is held by window "+holderLabel(tk.Holder), &VerbHint{
-			Command: "tuios task claim --next",
-			Detail:  "Nothing was claimed. Take another card with next, or wait for task-changed released.",
-		})
+		return verbErrCmd(ErrVerbTaskHeld, "task card "+tk.ID+" is held by window "+holderLabel(tk.Holder), "tuios task claim --next", "Nothing was claimed. Take another card with next, or wait for task-changed released.")
 	case tk.Stage == TaskStageDone:
 		return invalidParam("id", "task card "+tk.ID+" is done, so there is nothing to claim")
 	case tk.Blocked != nil:
-		return hintedVerbError(ErrVerbInvalidParams, "task card "+tk.ID+" is blocked: "+tk.Blocked.Reason, &VerbHint{
-			Param:   "id",
-			Command: "tuios task block " + tk.ID + " --clear",
-			Detail:  "Nothing was claimed. Clear the block first.",
-		})
+		return verbErrParamCmd(ErrVerbInvalidParams, "task card "+tk.ID+" is blocked: "+tk.Blocked.Reason, "id", "tuios task block "+tk.ID+" --clear", "Nothing was claimed. Clear the block first.")
 	}
 	return nil
 }

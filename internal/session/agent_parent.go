@@ -102,10 +102,8 @@ func (d *Daemon) agentParentOf(cs *connState, verb string, sess *Session, w Wind
 		link.Root, link.Depth = up.Root, up.Depth+1
 	}
 	if link.Depth > agentLinkMaxDepth {
-		return nil, hintedVerbError(ErrVerbForbidden, verb+" is refused: window "+shortWindowID(w.ID)+" is "+strconv.Itoa(link.Depth-1)+
-			" agents deep, and a chain of agents stops at "+strconv.Itoa(agentLinkMaxDepth), &VerbHint{
-			Detail: "The chain is at its limit, so nothing was started. Start the agent from a pane higher in the chain, or from outside every pane.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, verb+" is refused: window "+shortWindowID(w.ID)+" is "+strconv.Itoa(link.Depth-1)+
+			" agents deep, and a chain of agents stops at "+strconv.Itoa(agentLinkMaxDepth), "The chain is at its limit, so nothing was started. Start the agent from a pane higher in the chain, or from outside every pane.")
 	}
 	chain := max(windowChainDepth(w), d.callerChainDepth(cs)) + 1
 	return &agentParent{ref: ref, link: link, chainDepth: chain}, nil

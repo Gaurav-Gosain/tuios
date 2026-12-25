@@ -25,10 +25,7 @@ func (d *Daemon) taskCallerOf(cs *connState, verb string, sess *Session, nonce s
 	}
 	if nonce != "" {
 		if _, human := d.humanNonceFor(nonce, sess.ID, cs); !human {
-			return taskCaller{}, hintedVerbError(ErrVerbNotHuman, "human_nonce does not belong to a client attached right now", &VerbHint{
-				Param:  "human_nonce",
-				Detail: "Nothing changed. Only the person's attached client holds a nonce, and a process inside a pane cannot use one. Leave human_nonce out to act as yourself.",
-			})
+			return taskCaller{}, verbErrParam(ErrVerbNotHuman, "human_nonce does not belong to a client attached right now", "human_nonce", "Nothing changed. Only the person's attached client holds a nonce, and a process inside a pane cannot use one. Leave human_nonce out to act as yourself.")
 		}
 		return taskCaller{by: queueByHuman, any: true}, nil
 	}
@@ -45,9 +42,7 @@ func (d *Daemon) taskCallerOf(cs *connState, verb string, sess *Session, nonce s
 	case pa.plugin != "":
 		return taskCaller{by: "plugin:" + pa.plugin, any: true}, nil
 	case pa.hosted || pa.window == unplacedWindow:
-		return taskCaller{}, hintedVerbError(ErrVerbForbidden, verb+" is refused: the caller's pane could not be placed in a session of this daemon", &VerbHint{
-			Detail: "Nothing changed. A card is held by a pane of its session, and this caller is in none here.",
-		})
+		return taskCaller{}, verbErrDetail(ErrVerbForbidden, verb+" is refused: the caller's pane could not be placed in a session of this daemon", "Nothing changed. A card is held by a pane of its session, and this caller is in none here.")
 	}
 	admin := pa.grants.Has(GrantAdmin)
 	return taskCaller{by: pa.window, window: pa.window, any: admin, admin: admin}, nil
@@ -61,10 +56,7 @@ func (c taskCaller) mayTouch(verb string, tk *TaskState) *verbError {
 	if tk.Holder == "" {
 		who = "no pane"
 	}
-	return hintedVerbError(ErrVerbForbidden, verb+" of "+tk.ID+" is refused: "+who+" holds it, and a pane changes only the card it holds", &VerbHint{
-		Command: "tuios task claim " + tk.ID,
-		Detail:  "Nothing changed. Claim a card first, then finish, stage, block or release it. Only the person, a shell outside every pane, or a pane holding admin changes any card.",
-	})
+	return verbErrCmd(ErrVerbForbidden, verb+" of "+tk.ID+" is refused: "+who+" holds it, and a pane changes only the card it holds", "tuios task claim "+tk.ID, "Nothing changed. Claim a card first, then finish, stage, block or release it. Only the person, a shell outside every pane, or a pane holding admin changes any card.")
 }
 
 // TaskRow is a card as the task verbs and the task events give it. Type is
@@ -299,10 +291,7 @@ func (d *Daemon) verbAddTask(cs *connState, params json.RawMessage) (any, *verbE
 	var row TaskRow
 	err := sess.mutateState(func(st *SessionState) error {
 		if len(st.Tasks) >= taskMaxCards {
-			verr = hintedVerbError(ErrVerbInvalidParams, "session "+echoName(sess.Name())+" holds "+strconv.Itoa(taskMaxCards)+" task cards, as many as it may", &VerbHint{
-				Command: "tuios task rm <id>",
-				Detail:  "Nothing was added. Remove the cards that are done.",
-			})
+			verr = verbErrCmd(ErrVerbInvalidParams, "session "+echoName(sess.Name())+" holds "+strconv.Itoa(taskMaxCards)+" task cards, as many as it may", "tuios task rm <id>", "Nothing was added. Remove the cards that are done.")
 			return errTaskRefused
 		}
 		now := time.Now().UnixNano()
@@ -554,11 +543,7 @@ func (d *Daemon) verbClaimTask(cs *connState, params json.RawMessage) (any, *ver
 	}
 	name := firstNonEmpty(p.Window, caller.window)
 	if name == "" {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "window is required outside a pane: the pane that takes the card", &VerbHint{
-			Param:   "window",
-			Command: "tuios task claim --next -w <pane>",
-			Detail:  "Nothing was claimed. A card is held by a pane. From inside a pane, leave window out to claim for that pane.",
-		})
+		return nil, verbErrParamCmd(ErrVerbInvalidParams, "window is required outside a pane: the pane that takes the card", "window", "tuios task claim --next -w <pane>", "Nothing was claimed. A card is held by a pane. From inside a pane, leave window out to claim for that pane.")
 	}
 
 	var (
@@ -586,20 +571,13 @@ func (d *Daemon) verbClaimTask(cs *connState, params json.RawMessage) (any, *ver
 			cross = nil
 		}
 		if window != caller.window && !caller.any {
-			verr = hintedVerbError(ErrVerbForbidden, "claim-task for window "+shortWindowID(window)+" is refused: a pane claims only for itself", &VerbHint{
-				Param:  "window",
-				Detail: "Nothing was claimed. Leave window out, or pass $TUIOS_PANE_ID.",
-			})
+			verr = verbErrParam(ErrVerbForbidden, "claim-task for window "+shortWindowID(window)+" is refused: a pane claims only for itself", "window", "Nothing was claimed. Leave window out, or pass $TUIOS_PANE_ID.")
 			return errTaskRefused
 		}
 		var i int
 		if p.Next {
 			if i = nextFreeTask(st, live, cross != nil); i < 0 {
-				verr = hintedVerbError(ErrVerbNoTask, "no open task card to take in session "+echoName(sess.Name()), &VerbHint{
-					Verb:    "list-tasks",
-					Command: "tuios task ls --open",
-					Detail:  "Nothing was claimed. Every card is held, blocked or done. Subscribe to task-changed to hear when one is added or released.",
-				})
+				verr = verbErrCmdVerb(ErrVerbNoTask, "no open task card to take in session "+echoName(sess.Name()), "tuios task ls --open", "list-tasks", "Nothing was claimed. Every card is held, blocked or done. Subscribe to task-changed to hear when one is added or released.")
 				return errTaskRefused
 			}
 		} else if i = taskIndex(st.Tasks, p.ID); i < 0 {
@@ -610,10 +588,7 @@ func (d *Daemon) verbClaimTask(cs *connState, params json.RawMessage) (any, *ver
 		move := cardMove{kind: moveClaim, by: caller.by, window: window}
 		if cross != nil {
 			if tk.Project == "" {
-				verr = hintedVerbError(ErrVerbForbidden, "task card "+tk.ID+" belongs to session "+echoName(sess.Name())+" only, and a pane of session "+echoName(cross.session)+" takes only a project's cards", &VerbHint{
-					Command: "tuios task add --project . TITLE",
-					Detail:  "Nothing was claimed. Add the card with a project for a pane of another session to take it.",
-				})
+				verr = verbErrCmd(ErrVerbForbidden, "task card "+tk.ID+" belongs to session "+echoName(sess.Name())+" only, and a pane of session "+echoName(cross.session)+" takes only a project's cards", "tuios task add --project . TITLE", "Nothing was claimed. Add the card with a project for a pane of another session to take it.")
 				return errTaskRefused
 			}
 			move.names = true
@@ -912,10 +887,7 @@ func (d *Daemon) verbRemoveTask(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	if caller.window != "" && !caller.admin {
-		return nil, hintedVerbError(ErrVerbForbidden, "remove-task is refused for this pane: removing a card needs the admin grant", &VerbHint{
-			Command: "tuios task done " + p.ID,
-			Detail:  "Nothing was removed. A pane finishes the card it holds. The person removes cards.",
-		})
+		return nil, verbErrCmd(ErrVerbForbidden, "remove-task is refused for this pane: removing a card needs the admin grant", "tuios task done "+p.ID, "Nothing was removed. A pane finishes the card it holds. The person removes cards.")
 	}
 	var row TaskRow
 	var hashes []string

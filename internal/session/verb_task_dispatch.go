@@ -153,10 +153,7 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 		return nil, newVerbError(ErrVerbForbidden, "set-task-dispatch is refused over the link: each machine's dispatch is set on that machine")
 	}
 	if p.Action != dispatchActionPause && caller.window != "" && !caller.admin {
-		return nil, hintedVerbError(ErrVerbForbidden, "set-task-dispatch "+p.Action+" is refused from a pane: only pause is open to every pane", &VerbHint{
-			Command: "tuios task dispatch pause",
-			Detail:  "Nothing changed. The person changes a board's mode, quiet hours, and starts dispatch again, from the agents view or a shell outside the panes.",
-		})
+		return nil, verbErrCmd(ErrVerbForbidden, "set-task-dispatch "+p.Action+" is refused from a pane: only pause is open to every pane", "tuios task dispatch pause", "Nothing changed. The person changes a board's mode, quiet hours, and starts dispatch again, from the agents view or a shell outside the panes.")
 	}
 	if p.Action == dispatchActionVerify && caller.window != "" {
 		return nil, newVerbError(ErrVerbForbidden, "set-task-dispatch verify is refused from every pane")

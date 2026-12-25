@@ -447,10 +447,7 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 		return nil, verr
 	}
 	if parent == nil && p.Wait == 0 {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "delegate needs an agent to send the answer to", &VerbHint{
-			Param:  "parent",
-			Detail: "Nothing was started. Run delegate from an agent pane, name the agent pane with parent, or pass wait to get the answer in the reply.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "delegate needs an agent to send the answer to", "parent", "Nothing was started. Run delegate from an agent pane, name the agent pane with parent, or pass wait to get the answer in the reply.")
 	}
 	agent := strings.TrimSpace(p.Agent)
 	if agent == "" && parent != nil {

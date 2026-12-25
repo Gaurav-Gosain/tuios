@@ -415,9 +415,7 @@ func (d *Daemon) verbSetLeadAnswers(cs *connState, params json.RawMessage) (any,
 		}
 	}
 	if !d.callerIsPerson(cs, p.HumanNonce, sess.ID) {
-		return nil, hintedVerbError(ErrVerbForbidden, "set-lead-answers is for the person: the caller runs inside a pane of this daemon or over a link", &VerbHint{
-			Detail: "Nothing was changed, and no grant allows it. The person runs it in a terminal outside tuios, or presses the key on the item in the Inbox. Ask them with tuios ask-human.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "set-lead-answers is for the person: the caller runs inside a pane of this daemon or over a link", "Nothing was changed, and no grant allows it. The person runs it in a terminal outside tuios, or presses the key on the item in the Inbox. Ask them with tuios ask-human.")
 	}
 	if p.Allow == nil || len(*p.Allow) == 0 {
 		return nil, invalidParam("allow", "name what the lead may answer, or none", leadAnswerAccepted...)
@@ -460,7 +458,7 @@ func (d *Daemon) verbSetLeadAnswers(cs *connState, params json.RawMessage) (any,
 			next |= prev
 		}
 		if !d.manager.grants.setLead(w.ID, next) {
-			return nil, hintedVerbError(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon", &VerbHint{Param: "window"})
+			return nil, verbErrParamOnly(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon", "window")
 		}
 		narrowed = narrowed || prev&^next != 0 || prev == next
 		sess.saveLeadAnswers(w.ID, next)

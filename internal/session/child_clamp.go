@@ -142,11 +142,9 @@ var interpreterValueFlags = []string{
 }
 
 func childModeRefusal(verb, why string) *verbError {
-	return hintedVerbError(ErrVerbForbidden, verb+" is refused: "+why, &VerbHint{
-		Detail: "Nothing was started. A child agent never gets a wider permission mode than its parent. " +
-			"Start the child in your mode or a narrower one. " +
-			"If the work needs more, ask the person with tuios ask-human. The person can start the agent from outside every pane.",
-	})
+	return verbErrDetail(ErrVerbForbidden, verb+" is refused: "+why, "Nothing was started. A child agent never gets a wider permission mode than its parent. "+
+		"Start the child in your mode or a narrower one. "+
+		"If the work needs more, ask the person with tuios ask-human. The person can start the agent from outside every pane.")
 }
 
 func envLookup(env []string) func(string) (string, bool) {

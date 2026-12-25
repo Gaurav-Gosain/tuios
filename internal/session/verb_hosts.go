@@ -569,13 +569,7 @@ func (d *Daemon) checkHostParam(name string) *verbError {
 		return nil
 	}
 	if !d.hasHosts() {
-		return hintedVerbError(ErrVerbUnknownHost,
-			"unknown host "+echoName(name)+". No hosts are configured.",
-			&VerbHint{
-				Param:   "host",
-				Command: "tuios hosts add " + name + " user@machine",
-				Detail:  "Add the machine with 'tuios hosts add'. The daemon opens the link at once.",
-			})
+		return verbErrParamCmd(ErrVerbUnknownHost, "unknown host "+echoName(name)+". No hosts are configured.", "host", "tuios hosts add "+name+" user@machine", "Add the machine with 'tuios hosts add'. The daemon opens the link at once.")
 	}
 	if _, err := d.federation.Table().Lookup(name); err != nil {
 		return hintedVerbError(ErrVerbUnknownHost, err.Error(), &VerbHint{

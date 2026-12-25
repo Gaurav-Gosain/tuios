@@ -540,22 +540,16 @@ func grantKind(verb string) scopeKind {
 
 func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 	if pa.via == viaToken {
-		return hintedVerbError(ErrVerbForbidden, verb+" is refused for agent token "+strings.TrimPrefix(pa.window, "token:")+": "+why, &VerbHint{
-			Detail: "The token holds " + pa.grants.String() + ". Nothing was done. The person sets what a token may do when they make it, with tuios server token create. Ask them for a new token if you need more.",
-		})
+		return verbErrDetail(ErrVerbForbidden, verb+" is refused for agent token "+strings.TrimPrefix(pa.window, "token:")+": "+why, "The token holds "+pa.grants.String()+". Nothing was done. The person sets what a token may do when they make it, with tuios server token create. Ask them for a new token if you need more.")
 	}
 	if pa.plugin != "" {
-		return hintedVerbError(ErrVerbForbidden, verb+" is refused for plugin "+pa.plugin+": "+why, &VerbHint{
-			Detail: "The plugin holds " + pa.grants.String() + ". Nothing was done. A plugin asks for grants in [permissions] of tuios-plugin.toml. " +
-				"It holds them only after the person allows the plugin on this machine, in the approval dialog or with tuios plugins approve.",
-		})
+		return verbErrDetail(ErrVerbForbidden, verb+" is refused for plugin "+pa.plugin+": "+why, "The plugin holds "+pa.grants.String()+". Nothing was done. A plugin asks for grants in [permissions] of tuios-plugin.toml. "+
+			"It holds them only after the person allows the plugin on this machine, in the approval dialog or with tuios plugins approve.")
 	}
 	if pa.linkTable != "" {
-		return hintedVerbError(ErrVerbForbidden, verb+" is refused for this link: "+why, &VerbHint{
-			Detail: "Nothing was done. The call came over a link from a pane on the other machine, or from a machine that does not say. " +
-				"Pane grants do not travel over a link, so the link policy holds the call. " +
-				"To let such calls answer prompts, add \"respond\" to allow in " + pa.linkTable + " in the config on this machine.",
-		})
+		return verbErrDetail(ErrVerbForbidden, verb+" is refused for this link: "+why, "Nothing was done. The call came over a link from a pane on the other machine, or from a machine that does not say. "+
+			"Pane grants do not travel over a link, so the link policy holds the call. "+
+			"To let such calls answer prompts, add \"respond\" to allow in "+pa.linkTable+" in the config on this machine.")
 	}
 	target := "-w " + shortWindowID(pa.window)
 	if pa.session != "" {
@@ -566,24 +560,16 @@ func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 		source = "the grants it was given"
 	}
 	if access := neededAccess(why); access != "" && pa.inPane() && !pa.hosted && pa.via != "env" {
-		return hintedVerbError(ErrVerbForbidden, verb+" is refused for this pane: "+why, &VerbHint{
-			Verb:    "request-access",
-			Command: requestAccessCommand(access),
-			Detail: "Pane " + shortWindowID(pa.window) + " holds " + pa.grants.String() + ", " + source + ". Nothing was done. " +
-				"To ask the person for it, run " + requestAccessCommand(access) + ". They see your reason and answer in tuios. " +
-				"Do not try another verb or another process to do the same thing. " +
-				"The person can also run tuios set-pane-grants " + target + " --grants <names> in a terminal outside tuios.",
-		})
+		return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, requestAccessCommand(access), "request-access", "Pane "+shortWindowID(pa.window)+" holds "+pa.grants.String()+", "+source+". Nothing was done. "+
+			"To ask the person for it, run "+requestAccessCommand(access)+". They see your reason and answer in tuios. "+
+			"Do not try another verb or another process to do the same thing. "+
+			"The person can also run tuios set-pane-grants "+target+" --grants <names> in a terminal outside tuios.")
 	}
-	return hintedVerbError(ErrVerbForbidden, verb+" is refused for this pane: "+why, &VerbHint{
-		Verb:    "pane-grants",
-		Command: "tuios pane-grants",
-		Detail: "Pane " + shortWindowID(pa.window) + " holds " + pa.grants.String() + ", " + source + ". Nothing was done. " +
-			"What a pane may do is the person's decision. Do not try another verb or another process to do the same thing. " +
-			"Tell the person what you needed and why. " +
-			"The person runs tuios set-pane-grants " + target + " --grants <names> in a terminal outside tuios, because no pane holds respond. " +
-			"Or they set [agents.permissions] in config.toml.",
-	})
+	return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, "tuios pane-grants", "pane-grants", "Pane "+shortWindowID(pa.window)+" holds "+pa.grants.String()+", "+source+". Nothing was done. "+
+		"What a pane may do is the person's decision. Do not try another verb or another process to do the same thing. "+
+		"Tell the person what you needed and why. "+
+		"The person runs tuios set-pane-grants "+target+" --grants <names> in a terminal outside tuios, because no pane holds respond. "+
+		"Or they set [agents.permissions] in config.toml.")
 }
 
 func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage) (json.RawMessage, *verbError) {
@@ -890,9 +876,7 @@ func (d *Daemon) holdOwnRecord(verb string, pa *paneAuth, params json.RawMessage
 	}
 	if pa.window == unplacedWindow {
 		LogBasic("A process outside every pane (%s) refused %s: it reports for no pane", pa.grants.String(), verb)
-		return nil, hintedVerbError(ErrVerbForbidden, verb+" is refused: this process runs outside every pane, so it reports for no pane", &VerbHint{
-			Detail: "Nothing was done. Report from inside the pane, or run the command yourself. A pane with the respond grant can report for another pane.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, verb+" is refused: this process runs outside every pane, so it reports for no pane", "Nothing was done. Report from inside the pane, or run the command yourself. A pane with the respond grant can report for another pane.")
 	}
 	if pa.hosted {
 		if d.addressesHostedPane(verb, params) {
@@ -1247,10 +1231,7 @@ func (d *Daemon) launchGrants(cs *connState, requested []string) (*Grants, *verb
 	}
 	if cs != nil && (cs.viaLink || cs.paneOnly) {
 		if want != nil && want.Has(GrantRespond) {
-			return nil, hintedVerbError(ErrVerbForbidden, "grants: respond cannot be given from another machine", &VerbHint{
-				Param:  "grants",
-				Detail: "respond answers prompts for the person. Only the person on this machine gives it, with tuios set-pane-grants in a terminal outside tuios. Nothing was started.",
-			})
+			return nil, verbErrParam(ErrVerbForbidden, "grants: respond cannot be given from another machine", "grants", "respond answers prompts for the person. Only the person on this machine gives it, with tuios set-pane-grants in a terminal outside tuios. Nothing was started.")
 		}
 		return want, nil
 	}
@@ -1306,7 +1287,7 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 	if p.PeerPID != nil {
 		switch {
 		case cs != nil && (cs.viaLink || cs.paneOnly):
-			return nil, hintedVerbError(ErrVerbForbidden, "peer_pid is answered only on the machine that runs the process", &VerbHint{Param: "peer_pid"})
+			return nil, verbErrParamOnly(ErrVerbForbidden, "peer_pid is answered only on the machine that runs the process", "peer_pid")
 		case p.PaneID != "" || p.PaneToken != "":
 			return nil, invalidParam("peer_pid", "pass peer_pid or pane_id and pane_token, not both")
 		case *p.PeerPID <= 0:
@@ -1315,7 +1296,7 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 		return d.peerGrants(cs, *p.PeerPID, p.PeerStart), nil
 	} else if p.PaneID != "" || p.PaneToken != "" {
 		if cs.viaLink || cs.paneOnly {
-			return nil, hintedVerbError(ErrVerbForbidden, "a pane token is good only on the machine that runs the pane", &VerbHint{Param: "pane_token"})
+			return nil, verbErrParamOnly(ErrVerbForbidden, "a pane token is good only on the machine that runs the pane", "pane_token")
 		}
 		window, via, verr := d.placeCaller(cs, p.PaneID, p.PaneToken)
 		if verr != nil {
@@ -1323,10 +1304,7 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 		}
 		if via == "token" {
 			if prev := cs.paneBound.Load(); prev != nil && *prev != window {
-				return nil, hintedVerbError(ErrVerbForbidden, "this connection already presented another pane's token", &VerbHint{
-					Param:  "pane_id",
-					Detail: "A connection is placed in one pane for as long as it is open. Nothing was changed.",
-				})
+				return nil, verbErrParam(ErrVerbForbidden, "this connection already presented another pane's token", "pane_id", "A connection is placed in one pane for as long as it is open. Nothing was changed.")
 			}
 			cs.paneBound.Store(&window)
 		}
@@ -1409,9 +1387,7 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 		return nil, verr
 	}
 	if cs != nil && (cs.viaLink || cs.paneOnly) {
-		return nil, hintedVerbError(ErrVerbForbidden, "set-pane-grants is for the machine that runs the pane", &VerbHint{
-			Detail: "A pane's grants are set on its own machine, by the person there. Nothing was changed.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "set-pane-grants is for the machine that runs the pane", "A pane's grants are set on its own machine, by the person there. Nothing was changed.")
 	}
 	switch {
 	case p.Reset && p.Grants != nil:
@@ -1431,9 +1407,7 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	caller := d.paneAuthority(cs)
 	if caller == nil && !cs.viaLink && d.connFromPane(cs) {
 		LogBasic("Client %s refused set-pane-grants: it runs in a pane that tuios cannot place", cs.clientID)
-		return nil, hintedVerbError(ErrVerbForbidden, "set-pane-grants is refused: the caller runs in a pane, and tuios cannot find which pane", &VerbHint{
-			Detail: "A process that left its pane keeps the environment of the pane, so tuios does not take it for the person. Run the command in a terminal outside tuios, or in the pane itself. Nothing was changed.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "set-pane-grants is refused: the caller runs in a pane, and tuios cannot find which pane", "A process that left its pane keeps the environment of the pane, so tuios does not take it for the person. Run the command in a terminal outside tuios, or in the pane itself. Nothing was changed.")
 	}
 	if p.Session == "" && caller != nil && caller.session != "" {
 		p.Session = caller.session
@@ -1456,7 +1430,7 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	}
 	w := st.Windows[idx]
 	if w.Host != "" {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "window "+shortWindowID(w.ID)+" runs on "+w.Host+", and its grants are that machine's", &VerbHint{Param: "window"})
+		return nil, verbErrParamOnly(ErrVerbInvalidParams, "window "+shortWindowID(w.ID)+" runs on "+w.Host+", and its grants are that machine's", "window")
 	}
 	next := d.manager.grants.defaults()
 	if want != nil {
@@ -1472,7 +1446,7 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	}
 	prev, prevExplicit := d.manager.grants.effective(w.ID)
 	if !d.manager.grants.set(w.ID, want) {
-		return nil, hintedVerbError(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon to hold grants", &VerbHint{Param: "window"})
+		return nil, verbErrParamOnly(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon to hold grants", "window")
 	}
 	sess.saveGrants(w.ID, want)
 	d.offerLostAccess(sess)

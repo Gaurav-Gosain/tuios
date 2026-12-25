@@ -46,10 +46,7 @@ func projectParam(param, raw string) (string, *verbError) {
 		p = worktree.NormalizeRemote("https://" + raw)
 	}
 	if p == "" || strings.HasPrefix(p, "file:") {
-		return "", hintedVerbError(ErrVerbInvalidParams, param+" "+echoName(raw)+" is not a repository's remote URL", &VerbHint{
-			Param:  param,
-			Detail: "Nothing changed. A project is the origin URL of a repository, such as git@github.com:acme/api.git, the name it has on every machine. Leave it out for a card of the session only.",
-		})
+		return "", verbErrParam(ErrVerbInvalidParams, param+" "+echoName(raw)+" is not a repository's remote URL", param, "Nothing changed. A project is the origin URL of a repository, such as git@github.com:acme/api.git, the name it has on every machine. Leave it out for a card of the session only.")
 	}
 	if len(p) > 512 {
 		return "", invalidParam(param, param+" is longer than 512 bytes")
@@ -296,10 +293,7 @@ func (d *Daemon) forwardTask(cs *connState, verb, host, sessionName, id string) 
 	}
 	pa := d.paneAuthority(cs)
 	if pa == nil || !pa.inPane() || pa.hosted || pa.window == unplacedWindow {
-		return nil, hintedVerbError(ErrVerbInvalidParams, verb+" with host is for a pane: the pane on this machine that holds the card", &VerbHint{
-			Param:  "host",
-			Detail: "Nothing changed. Run it in the agent's pane, or let the person change the card on " + echoName(host) + ".",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, verb+" with host is for a pane: the pane on this machine that holds the card", "host", "Nothing changed. Run it in the agent's pane, or let the person change the card on "+echoName(host)+".")
 	}
 	return d.forwardTaskFor(pa.session, pa.window, verb, host, sessionName, id)
 }
@@ -309,10 +303,7 @@ func (d *Daemon) forwardTaskFor(paneSession, window, verb, host, sessionName, id
 		return nil, invalidParam("session", verb+" with host names the card's session on "+echoName(host)+": list-tasks with project and hosts gives it")
 	}
 	if d.federation == nil {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "host "+echoName(host)+" is not a linked machine: this daemon has no [hosts]", &VerbHint{
-			Param:  "host",
-			Detail: "Nothing changed. tuios hosts ls lists the machines this daemon links to.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "host "+echoName(host)+" is not a linked machine: this daemon has no [hosts]", "host", "Nothing changed. tuios hosts ls lists the machines this daemon links to.")
 	}
 	params := map[string]any{"session": sessionName, "id": id, "remote_window": window}
 	if verb == "claim-task" {
@@ -348,10 +339,7 @@ func federationTaskErr(verb, host string, err error) *verbError {
 	if _, ok := errors.AsType[*federation.RefusedError](err); ok {
 		return newVerbError(ErrVerbForbidden, verb+" on "+host+" is refused by the link: "+err.Error())
 	}
-	return hintedVerbError(ErrVerbInternal, verb+" on "+echoName(host)+" did not answer: "+err.Error(), &VerbHint{
-		Param:  "host",
-		Detail: "The change may or may not have been made there. Run it again: a claim by the same pane is taken once, and an attach with the same name is refused or, with replace, made once.",
-	})
+	return verbErrParam(ErrVerbInternal, verb+" on "+echoName(host)+" did not answer: "+err.Error(), "host", "The change may or may not have been made there. Run it again: a claim by the same pane is taken once, and an attach with the same name is refused or, with replace, made once.")
 }
 
 func (d *Daemon) projectRows(p listTasksParams) []TaskRow {
@@ -435,9 +423,7 @@ func (d *Daemon) claimForRemote(cs *connState, p claimTaskParams) (any, *verbErr
 		}
 		tk := &st.Tasks[i]
 		if tk.Project == "" {
-			verr = hintedVerbError(ErrVerbForbidden, "task card "+tk.ID+" belongs to session "+echoName(sess.Name())+" only, and another machine takes only a project's cards", &VerbHint{
-				Detail: "Nothing was claimed. Add the card with a project for workers on other machines to take it.",
-			})
+			verr = verbErrDetail(ErrVerbForbidden, "task card "+tk.ID+" belongs to session "+echoName(sess.Name())+" only, and another machine takes only a project's cards", "Nothing was claimed. Add the card with a project for workers on other machines to take it.")
 			return errTaskRefused
 		}
 		auto := d.auto.expects(sess.Name(), tk.ID, true)

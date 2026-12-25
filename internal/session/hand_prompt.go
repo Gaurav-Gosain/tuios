@@ -67,9 +67,7 @@ func (d *Daemon) verbLetLeadAnswer(cs *connState, params json.RawMessage) (any, 
 		return nil, verr
 	}
 	if !d.callerIsPerson(cs, p.HumanNonce, sess.ID) {
-		return nil, hintedVerbError(ErrVerbForbidden, "let-lead-answer is for the person: the caller runs inside a pane of this daemon or over a link", &VerbHint{
-			Detail: "Nothing was changed, and no grant allows it. The person presses the key on the item in the Inbox. Ask them with tuios ask-human.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "let-lead-answer is for the person: the caller runs inside a pane of this daemon or over a link", "Nothing was changed, and no grant allows it. The person presses the key on the item in the Inbox. Ask them with tuios ask-human.")
 	}
 	if p.PromptID == "" {
 		return nil, invalidParam("prompt_id", "prompt_id is required: it names the prompt that the person saw. peek-prompt gives it")

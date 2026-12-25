@@ -56,10 +56,7 @@ type ReadAgentPrompt struct {
 }
 
 func noPromptError(id, session string) *verbError {
-	return hintedVerbError(ErrVerbInvalidParams, "tuios knows no prompt "+echoName(id)+" in session "+echoName(session), &VerbHint{
-		Param:  "answer_to",
-		Detail: "Nothing was read. The daemon keeps the last 256 prompts and forgets them when it restarts. Name the session of the pane with -s. To see the turns of the agent, run tuios read-agent with --list.",
-	})
+	return verbErrParam(ErrVerbInvalidParams, "tuios knows no prompt "+echoName(id)+" in session "+echoName(session), "answer_to", "Nothing was read. The daemon keeps the last 256 prompts and forgets them when it restarts. Name the session of the pane with -s. To see the turns of the agent, run tuios read-agent with --list.")
 }
 
 func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, timeout int) (any, *verbError) {

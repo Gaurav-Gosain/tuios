@@ -352,11 +352,7 @@ func (d *Daemon) shellActsAsHuman(cs *connState) bool {
 }
 
 func promptChangedError(w WindowState, why string) *verbError {
-	return hintedVerbError(ErrVerbPromptChanged, "nothing was pressed: "+why, &VerbHint{
-		Verb:    "peek-prompt",
-		Command: "tuios peek-prompt -w " + shortWindowID(w.ID),
-		Detail:  "Read the prompt again with peek-prompt, and answer what it shows now, passing the prompt_id it gives.",
-	})
+	return verbErrCmdVerb(ErrVerbPromptChanged, "nothing was pressed: "+why, "tuios peek-prompt -w "+shortWindowID(w.ID), "peek-prompt", "Read the prompt again with peek-prompt, and answer what it shows now, passing the prompt_id it gives.")
 }
 
 func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -406,10 +402,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 			}
 		}
 		if !mayAnswerAny && !asLead {
-			return nil, hintedVerbError(ErrVerbNotHuman, "respond is for the person at an attached client", &VerbHint{
-				Param:  "human_nonce",
-				Detail: "Answering an agent's prompt is acting as the person, so it takes the nonce of a client attached right now, from a process outside every pane: the Inbox's peek sends its own. A shell outside tuios may respond when the daemon runs with [daemon] respond_from_shell = true, and a pane may when the person gave it the respond grant with tuios set-pane-grants. An agent that wants a prompt answered should ask the person with send-agent-message -w human.",
-			})
+			return nil, verbErrParam(ErrVerbNotHuman, "respond is for the person at an attached client", "human_nonce", "Answering an agent's prompt is acting as the person, so it takes the nonce of a client attached right now, from a process outside every pane: the Inbox's peek sends its own. A shell outside tuios may respond when the daemon runs with [daemon] respond_from_shell = true, and a pane may when the person gave it the respond grant with tuios set-pane-grants. An agent that wants a prompt answered should ask the person with send-agent-message -w human.")
 		}
 	}
 	if !asPerson && !asLead {
@@ -649,7 +642,5 @@ func childApprovalForbidden(why, way string) *verbError {
 	if way != "" {
 		way += " "
 	}
-	return hintedVerbError(ErrVerbForbidden, "respond is refused: "+why, &VerbHint{
-		Detail: "Nothing was pressed. " + way + "The approval is in the person's Inbox. Ask the person with send-agent-message -w human.",
-	})
+	return verbErrDetail(ErrVerbForbidden, "respond is refused: "+why, "Nothing was pressed. "+way+"The approval is in the person's Inbox. Ask the person with send-agent-message -w human.")
 }

@@ -310,10 +310,7 @@ func (d *Daemon) forwardHostedCall(cs *connState, verb string, params json.RawMe
 			_ = jsonx.Unmarshal(raw, &cond)
 		}
 		if cond != "agent-message" {
-			return nil, hintedVerbError(ErrVerbForbidden, "a pane on another machine can wait only for agent-message on its own inbox", &VerbHint{
-				Param:  "condition",
-				Detail: "The pane's window is on the machine that owns it. Wait there for anything else.",
-			}), true
+			return nil, verbErrParam(ErrVerbForbidden, "a pane on another machine can wait only for agent-message on its own inbox", "condition", "The pane's window is on the machine that owns it. Wait there for anything else."), true
 		}
 		ms := int64(30000)
 		if raw, ok := fields["timeout"]; ok {
@@ -322,10 +319,7 @@ func (d *Daemon) forwardHostedCall(cs *connState, verb string, params json.RawMe
 		budget = min(time.Duration(max(ms, 0))*time.Millisecond+5*time.Second, hostedWaitMax)
 	}
 	if !d.callerInHostedPane(cs, hp) {
-		return nil, hintedVerbError(ErrVerbForbidden, verb+" names a pane this machine runs for another machine, and the caller is not in that pane", &VerbHint{
-			Param:  field,
-			Detail: "Only the process in a hosted pane, or one it started, can report as that pane. Nothing was sent.",
-		}), true
+		return nil, verbErrParam(ErrVerbForbidden, verb+" names a pane this machine runs for another machine, and the caller is not in that pane", field, "Only the process in a hosted pane, or one it started, can report as that pane. Nothing was sent."), true
 	}
 	wait := time.Duration(0)
 	if hp.window != "" {
@@ -334,9 +328,7 @@ func (d *Daemon) forwardHostedCall(cs *connState, verb string, params json.RawMe
 	ch := hp.calls.current(wait)
 	if ch == nil {
 		if hp.window == "" {
-			return nil, hintedVerbError(ErrVerbProtocolMismatch, "the tuios that owns this pane is too old to take reports from it", &VerbHint{
-				Detail: "Update tuios on the machine that holds the session, then restart its daemon with 'tuios kill-server'. Until then the pane's agent is detected from here, not reported.",
-			}), true
+			return nil, verbErrDetail(ErrVerbProtocolMismatch, "the tuios that owns this pane is too old to take reports from it", "Update tuios on the machine that holds the session, then restart its daemon with 'tuios kill-server'. Until then the pane's agent is detected from here, not reported."), true
 		}
 		return nil, hostedChannelLost(), true
 	}
@@ -503,10 +495,7 @@ func (d *Daemon) runHostedCall(s *Session, windowID, host, verb string, params j
 		var from string
 		_ = jsonx.Unmarshal(fields["from"], &from)
 		if from != "" && from != windowID {
-			return nil, hintedVerbError(ErrVerbForbidden, "a pane on another machine can send only as itself", &VerbHint{
-				Param:  "from",
-				Detail: "Nothing was sent. Send with from set to $TUIOS_PANE_ID. Only the person at an attached client can speak as human.",
-			})
+			return nil, verbErrParam(ErrVerbForbidden, "a pane on another machine can send only as itself", "from", "Nothing was sent. Send with from set to $TUIOS_PANE_ID. Only the person at an attached client can speak as human.")
 		}
 	}
 	fields["session"] = mustJSON(s.Name())

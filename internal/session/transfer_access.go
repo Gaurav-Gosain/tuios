@@ -12,9 +12,7 @@ type access struct {
 }
 
 func paneRefused(path, pane string) *verbError {
-	return hintedVerbError(ErrVerbForbidden, echoName(path)+" is outside the pane's folder "+echoName(pane)+", and the files grant reaches only that.", &VerbHint{
-		Detail: "Nothing was read or written there. A link inside the folder does not reach out of it.",
-	})
+	return verbErrDetail(ErrVerbForbidden, echoName(path)+" is outside the pane's folder "+echoName(pane)+", and the files grant reaches only that.", "Nothing was read or written there. A link inside the folder does not reach out of it.")
 }
 
 func (a access) paneFS() (fileFS, *verbError) {

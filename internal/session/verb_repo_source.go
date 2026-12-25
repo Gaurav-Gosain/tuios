@@ -76,10 +76,7 @@ func (d *Daemon) resolveRepoSource(cs *connState, verb string, src repoSource, b
 		if src.ReposRoot != "" {
 			where = src.ReposRoot
 		}
-		return "", false, hintedVerbError(ErrVerbRepoNotFound, "no checkout on this machine has the origin "+echoName(url)+". Looked under "+where+".", &VerbHint{
-			Param:  "repo_url",
-			Detail: "Pass clone to clone it, repos_root to look somewhere else, or repo to name the directory.",
-		})
+		return "", false, verbErrParam(ErrVerbRepoNotFound, "no checkout on this machine has the origin "+echoName(url)+". Looked under "+where+".", "repo_url", "Pass clone to clone it, repos_root to look somewhere else, or repo to name the directory.")
 	}
 	if verr := d.checkLinkPolicy(cs, linkCapSpawn, verb); verr != nil {
 		return "", false, verr
@@ -94,10 +91,7 @@ func (d *Daemon) resolveRepoSource(cs *connState, verb string, src repoSource, b
 	}
 	dest, err := worktree.Clone(url, cloneInto)
 	if err != nil {
-		return "", false, hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{
-			Param:  "repo_url",
-			Detail: "git could not clone the repository. Nothing was left behind. A clone that needs a password fails here, since nothing can type one: use a URL whose key or token this machine already has.",
-		})
+		return "", false, verbErrParam(ErrVerbGitFailed, err.Error(), "repo_url", "git could not clone the repository. Nothing was left behind. A clone that needs a password fails here, since nothing can type one: use a URL whose key or token this machine already has.")
 	}
 	root, verr = repoRootParam(dest)
 	return root, true, verr

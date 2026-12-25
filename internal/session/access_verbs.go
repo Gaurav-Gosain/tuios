@@ -42,9 +42,7 @@ func (d *Daemon) verbRequestAccess(cs *connState, params json.RawMessage) (any, 
 	}
 	pa := d.paneAuthority(cs)
 	if pa.provenPane() == "" {
-		return nil, hintedVerbError(ErrVerbForbidden, "request-access is for an agent in a pane of this machine", &VerbHint{
-			Detail: "Nothing was asked. Run it in the agent's own pane.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "request-access is for an agent in a pane of this machine", "Nothing was asked. Run it in the agent's own pane.")
 	}
 	if p.Access == config.PaneGrantAdmin {
 		return nil, hintedVerbError(ErrVerbForbidden, "no request can ask for admin: it lets a pane give access to others", &VerbHint{
@@ -72,7 +70,7 @@ func (d *Daemon) verbRequestAccess(cs *connState, params json.RawMessage) (any, 
 	}
 	w, _ := findWindowState(sess.GetState(), pa.window)
 	if why := d.leadMayHold(w, lead, want); why != "" {
-		return nil, hintedVerbError(ErrVerbForbidden, why, &VerbHint{Detail: "Nothing was asked. Tell the agent that started you, or the person, what you need."})
+		return nil, verbErrDetail(ErrVerbForbidden, why, "Nothing was asked. Tell the agent that started you, or the person, what you need.")
 	}
 	ask := accessRecord{Kind: kind, Access: p.Access, Window: pa.window, Reason: attentionText(p.Reason, attentionMaxSummary)}
 	d.markAccess(cs, sess, w, &ask)
@@ -183,7 +181,7 @@ func (d *Daemon) listedAs(peer, instance string) string {
 func (d *Daemon) requestMachineAccess(cs *connState, access, nonce, instance string) (any, *verbError) {
 	refuse := func(why string) (any, *verbError) {
 		LogBasic("Link %s refused request-access: %s", cs.clientID, why)
-		return nil, hintedVerbError(ErrVerbForbidden, why, &VerbHint{Detail: "Nothing was asked."})
+		return nil, verbErrDetail(ErrVerbForbidden, why, "Nothing was asked.")
 	}
 	if !d.humanNonceHeld(nonce, cs) {
 		return refuse("a machine asks for access only when the person uses it at an attached client")
@@ -222,9 +220,7 @@ func (d *Daemon) accessPerson(cs *connState, verb, nonce, sessionName string) *v
 	if d.callerIsPerson(cs, nonce, d.sessionIDOf(sessionName)) {
 		return nil
 	}
-	return hintedVerbError(ErrVerbForbidden, verb+" is for the person: the caller runs inside a pane of this daemon or over a link", &VerbHint{
-		Detail: "Nothing was changed, and no access allows it. The person uses Settings, Daemon, Access, or runs tuios access in a terminal outside tuios.",
-	})
+	return verbErrDetail(ErrVerbForbidden, verb+" is for the person: the caller runs inside a pane of this daemon or over a link", "Nothing was changed, and no access allows it. The person uses Settings, Daemon, Access, or runs tuios access in a terminal outside tuios.")
 }
 
 func (d *Daemon) verbListAccess(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -254,9 +250,7 @@ func (d *Daemon) verbRemoveAccess(cs *connState, params json.RawMessage) (any, *
 		return nil, verr
 	}
 	if cs != nil && cs.viaLink {
-		return nil, hintedVerbError(ErrVerbForbidden, "access on this machine is changed only at a client attached on this machine", &VerbHint{
-			Detail: "Nothing was changed. The person uses Settings, Daemon, Access on this machine.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "access on this machine is changed only at a client attached on this machine", "Nothing was changed. The person uses Settings, Daemon, Access on this machine.")
 	}
 	e, verr := d.removeAccess(p.ID)
 	if verr != nil {

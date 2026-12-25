@@ -9,9 +9,7 @@ func (d *Daemon) verbDaemonUpgradeCheck(cs *connState, params json.RawMessage) (
 		return nil, verr
 	}
 	if cs != nil && cs.viaLink {
-		return nil, hintedVerbError(ErrVerbForbidden, "daemon-upgrade-check is refused over a link", &VerbHint{
-			Detail: "Run tuios daemon upgrade --check on the machine whose daemon it is.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "daemon-upgrade-check is refused over a link", "Run tuios daemon upgrade --check on the machine whose daemon it is.")
 	}
 	sessions := d.manager.AllSessions()
 	panes := 0

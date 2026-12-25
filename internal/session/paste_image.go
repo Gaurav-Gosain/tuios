@@ -344,10 +344,7 @@ func decodePasteContent(verb, content string) ([]byte, *verbError) {
 	if content == "" {
 		return nil, invalidParam("content", verb+" needs the image, base64 encoded, in content")
 	}
-	tooBig := hintedVerbError(ErrVerbInvalidParams, verb+": the image is larger than the limit", &VerbHint{
-		Param:  "content",
-		Detail: "A pasted image is limited to " + units.Bytes(int64(pasteImageMaxBytes)) + ". Save a smaller image and paste it again.",
-	})
+	tooBig := verbErrParam(ErrVerbInvalidParams, verb+": the image is larger than the limit", "content", "A pasted image is limited to "+units.Bytes(int64(pasteImageMaxBytes))+". Save a smaller image and paste it again.")
 	if len(content) > base64.StdEncoding.EncodedLen(pasteImageMaxBytes) {
 		return nil, tooBig
 	}
@@ -382,10 +379,7 @@ func (d *Daemon) verbPasteImage(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	if p.HumanNonce == "" || !d.verifyHumanNonce(p.HumanNonce, sess.ID, cs) {
-		return nil, hintedVerbError(ErrVerbNotHuman, "paste-image is the person's act, and human_nonce does not belong to a client attached to this session right now", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "Nothing was written. Only the person's attached client pastes an image, and a process inside a pane cannot.",
-		})
+		return nil, verbErrParam(ErrVerbNotHuman, "paste-image is the person's act, and human_nonce does not belong to a client attached to this session right now", "human_nonce", "Nothing was written. Only the person's attached client pastes an image, and a process inside a pane cannot.")
 	}
 	data, verr := decodePasteContent("paste-image", p.Content)
 	if verr != nil {
@@ -404,9 +398,7 @@ func (d *Daemon) verbPasteImage(cs *connState, params json.RawMessage) (any, *ve
 			if far, ok := errors.AsType[*verbError](err); ok && far.Code == ErrVerbForbidden {
 				return nil, hintedVerbError(ErrVerbForbidden, "paste-image: "+rp.host+" refused the image: "+far.Message, refusedOn(far.Hint, rp.host))
 			}
-			return nil, hintedVerbError(ErrVerbHostUnreachable, "paste-image: the image did not reach "+rp.host+": "+err.Error(), &VerbHint{
-				Detail: "Nothing was pasted. Check that the link to " + rp.host + " is up and that its tuios is current.",
-			})
+			return nil, verbErrDetail(ErrVerbHostUnreachable, "paste-image: the image did not reach "+rp.host+": "+err.Error(), "Nothing was pasted. Check that the link to "+rp.host+" is up and that its tuios is current.")
 		}
 		return map[string]any{"type": "pasted_image", "session": sess.Name(), "window": w.ID, "host": rp.host, "path": path, "bytes": len(data)}, nil
 	}
@@ -427,9 +419,7 @@ func (d *Daemon) verbPasteImage(cs *connState, params json.RawMessage) (any, *ve
 			if far, ok := errors.AsType[*VerbCallError](err); ok && far.Code == ErrVerbForbidden {
 				return nil, hintedVerbError(ErrVerbForbidden, "paste-image: "+host+" refused the image: "+far.Message, refusedOn(far.Hint, host))
 			}
-			return nil, hintedVerbError(ErrVerbHostUnreachable, "paste-image: the image did not reach "+host+": "+err.Error(), &VerbHint{
-				Detail: "Nothing was pasted. Check that the link to " + host + " is up and that its tuios is current.",
-			})
+			return nil, verbErrDetail(ErrVerbHostUnreachable, "paste-image: the image did not reach "+host+": "+err.Error(), "Nothing was pasted. Check that the link to "+host+" is up and that its tuios is current.")
 		}
 		return map[string]any{"type": "pasted_image", "session": sess.Name(), "window": w.ID, "host": host, "path": path, "bytes": len(data)}, nil
 	}

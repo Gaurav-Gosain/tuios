@@ -216,19 +216,11 @@ type queuedResult struct {
 }
 
 func queueFullError(sess *Session, target WindowState, limit int) *verbError {
-	return hintedVerbError(ErrVerbQueueFull, "the queue for window "+shortWindowID(target.ID)+" holds "+strconv.Itoa(limit)+" messages, as many as [agents.queue] max allows", &VerbHint{
-		Verb:    "list-queued",
-		Command: "tuios queue ls " + paneArgs(sess, target.ID),
-		Detail:  "Nothing was queued. Wait for the agent to take what is queued, drop an entry with tuios queue rm, or raise max under [agents.queue] in config.toml.",
-	})
+	return verbErrCmdVerb(ErrVerbQueueFull, "the queue for window "+shortWindowID(target.ID)+" holds "+strconv.Itoa(limit)+" messages, as many as [agents.queue] max allows", "tuios queue ls "+paneArgs(sess, target.ID), "list-queued", "Nothing was queued. Wait for the agent to take what is queued, drop an entry with tuios queue rm, or raise max under [agents.queue] in config.toml.")
 }
 
 func queueBytesError(sess *Session, target WindowState) *verbError {
-	return hintedVerbError(ErrVerbQueueFull, "the queue for window "+shortWindowID(target.ID)+" holds as many bytes as it may: "+units.Bytes(int64(queuePaneMaxBytes))+" a pane and "+units.Bytes(int64(queueDaemonMaxBytes))+" in all", &VerbHint{
-		Verb:    "list-queued",
-		Command: "tuios queue ls " + paneArgs(sess, target.ID),
-		Detail:  "Nothing was queued. Wait for the agents to take what is queued, or drop an entry with tuios queue rm.",
-	})
+	return verbErrCmdVerb(ErrVerbQueueFull, "the queue for window "+shortWindowID(target.ID)+" holds as many bytes as it may: "+units.Bytes(int64(queuePaneMaxBytes))+" a pane and "+units.Bytes(int64(queueDaemonMaxBytes))+" in all", "tuios queue ls "+paneArgs(sess, target.ID), "list-queued", "Nothing was queued. Wait for the agents to take what is queued, or drop an entry with tuios queue rm.")
 }
 
 func (d *Daemon) queuePrompt(sess *Session, target WindowState, e *queueEntry) (queuedResult, *verbError) {

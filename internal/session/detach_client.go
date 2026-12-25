@@ -189,11 +189,7 @@ func (d *Daemon) detachDefaultSession(cs *connState) (*Session, *verbError) {
 	if len(shown) == 0 {
 		return nil, newVerbError(ErrVerbNeedsClient, "no client is attached")
 	}
-	return nil, hintedVerbError(ErrVerbInvalidParams, "clients are attached to several sessions, so the session or the client must be named", &VerbHint{
-		Param:   "session",
-		Command: "tuios list-clients",
-		Detail:  "Name the session with -s, or the client with --client.",
-	})
+	return nil, verbErrParamCmd(ErrVerbInvalidParams, "clients are attached to several sessions, so the session or the client must be named", "session", "tuios list-clients", "Name the session with -s, or the client with --client.")
 }
 
 func (d *Daemon) attachedClientByID(id string) (*connState, *verbError) {

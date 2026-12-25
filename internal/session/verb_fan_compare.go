@@ -382,9 +382,7 @@ func (d *Daemon) verbVerifyFan(cs *connState, params json.RawMessage) (any, *ver
 		started = append(started, s.Name())
 	}
 	if len(started) == 0 {
-		return nil, hintedVerbError(ErrVerbInternal, "no check was started in fan "+info.Group, &VerbHint{
-			Detail: skippedDetail(skipped),
-		})
+		return nil, verbErrDetail(ErrVerbInternal, "no check was started in fan "+info.Group, skippedDetail(skipped))
 	}
 	d.autoStageFan(info.FanID, moveVerifyStarted, taskReasonVerifyStarted)
 	out := map[string]any{
@@ -657,10 +655,7 @@ func (d *Daemon) verbKeepFan(cs *connState, params json.RawMessage) (any, *verbE
 		})
 	}
 	if (p.Group != "" && p.Group != info.Group) || (p.RepoRoot != "" && canonRoot(p.RepoRoot) != canonRoot(info.RepoRoot)) || (p.FanID != nil && *p.FanID != info.FanID) {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "session "+kept.Name()+" is not an attempt of the fan named by group and repo_root", &VerbHint{
-			Param:  "session",
-			Detail: "Nothing was removed. The session may have been renamed. Read the fan again with compare-fan.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "session "+kept.Name()+" is not an attempt of the fan named by group and repo_root", "session", "Nothing was removed. The session may have been renamed. Read the fan again with compare-fan.")
 	}
 	if !p.Merge && (p.MergeMode != "" || p.Into != "") {
 		return nil, invalidParam("merge", "merge_mode and into apply only with merge")
@@ -760,9 +755,7 @@ func (d *Daemon) checkKeepAsShown(kept *Session, info *WorktreeInfo, siblings []
 			if ignored == nil {
 				continue
 			}
-			return hintedVerbError(ErrVerbInvalidParams, "ignored names no list for "+name+", which a keep removes", &VerbHint{
-				Param: "ignored", Detail: "Nothing was removed. Send the ignored_hash of every attempt to remove.",
-			})
+			return verbErrParam(ErrVerbInvalidParams, "ignored names no list for "+name+", which a keep removes", "ignored", "Nothing was removed. Send the ignored_hash of every attempt to remove.")
 		}
 		s := d.manager.GetSession(name)
 		wt := s.Worktree()
@@ -776,10 +769,7 @@ func (d *Daemon) checkKeepAsShown(kept *Session, info *WorktreeInfo, siblings []
 			return newVerbError(ErrVerbCommandFailed, "could not list the files git ignores in "+name+", so nothing was removed: "+err.Error())
 		}
 		if worktree.IgnoredHash(names, n) != want {
-			return hintedVerbError(ErrVerbInvalidParams, "the files git ignores in "+name+" are not the ones the caller showed", &VerbHint{
-				Param:  "ignored",
-				Detail: "Nothing was removed. Read the fan again with compare-fan, and show the files a keep deletes.",
-			})
+			return verbErrParam(ErrVerbInvalidParams, "the files git ignores in "+name+" are not the ones the caller showed", "ignored", "Nothing was removed. Read the fan again with compare-fan, and show the files a keep deletes.")
 		}
 	}
 	return nil

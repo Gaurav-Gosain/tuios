@@ -45,15 +45,11 @@ type PluginUIPayload struct {
 func (d *Daemon) pluginUICaller(cs *connState, verb string) (*herdrplugin.Plugin, *verbError) {
 	pa := d.pluginAuthority(cs)
 	if pa == nil || pa.plugin == "" {
-		return nil, hintedVerbError(ErrVerbForbidden, verb+" is for a plugin's process, and this caller is not one", &VerbHint{
-			Detail: "Run it from a command of a tuios plugin. Nothing was done.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, verb+" is for a plugin's process, and this caller is not one", "Run it from a command of a tuios plugin. Nothing was done.")
 	}
 	e := herdrplugin.Find(d.plugins.entries(false), pa.plugin)
 	if e == nil || e.Plugin == nil {
-		return nil, hintedVerbError(ErrVerbForbidden, "the plugin "+echoName(pa.plugin)+" is not listed any more", &VerbHint{
-			Detail: "Run tuios plugins list to see the plugins. Nothing was done.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "the plugin "+echoName(pa.plugin)+" is not listed any more", "Run tuios plugins list to see the plugins. Nothing was done.")
 	}
 	return e.Plugin, nil
 }
@@ -65,9 +61,7 @@ func (h *pluginHost) admitUI(id string) *verbError {
 		h.uiCount, h.uiStart = nil, time.Now()
 	}
 	if h.uiCount[id] >= pluginUIBurst {
-		return hintedVerbError(ErrVerbRateLimited, "a plugin changes what it shows at most 8 times a second", &VerbHint{
-			Detail: "Set a cell when its value changes, not on a timer. Nothing was done.",
-		})
+		return verbErrDetail(ErrVerbRateLimited, "a plugin changes what it shows at most 8 times a second", "Set a cell when its value changes, not on a timer. Nothing was done.")
 	}
 	if h.uiCount == nil {
 		h.uiCount = map[string]int{}

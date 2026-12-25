@@ -183,11 +183,7 @@ func reviewStageChange(ctx context.Context, root string, p reviewStageParams, co
 		if unstage {
 			what = "staged"
 		}
-		return reviewUndo{}, hintedVerbError(ErrVerbHunkChanged, p.Path+" has no "+what+" change now", &VerbHint{
-			Verb:   "review-diff",
-			Param:  "path",
-			Detail: "Nothing was changed. Read the diff again with review-diff and index " + mode + ".",
-		})
+		return reviewUndo{}, verbErrParamVerb(ErrVerbHunkChanged, p.Path+" has no "+what+" change now", "path", "review-diff", "Nothing was changed. Read the diff again with review-diff and index "+mode+".")
 	}
 	paths := []string{f.Path}
 	if f.OldPath != "" {
@@ -209,18 +205,11 @@ func reviewStageChange(ctx context.Context, root string, p reviewStageParams, co
 			case f.Truncated:
 				why = "is past the diff caps"
 			}
-			return reviewUndo{}, hintedVerbError(ErrVerbWholeFileOnly, p.Path+" "+why+", so it is "+p.Action+"d only whole", &VerbHint{
-				Param:  "hunk",
-				Detail: "Nothing was changed. Leave hunk and lines out to " + p.Action + " the whole file.",
-			})
+			return reviewUndo{}, verbErrParam(ErrVerbWholeFileOnly, p.Path+" "+why+", so it is "+p.Action+"d only whole", "hunk", "Nothing was changed. Leave hunk and lines out to "+p.Action+" the whole file.")
 		}
 		h := f.HunkByHeader(p.Hunk)
 		if h == nil {
-			return reviewUndo{}, hintedVerbError(ErrVerbHunkChanged, "the hunk "+echoName(p.Hunk)+" of "+p.Path+" is not in the diff now", &VerbHint{
-				Verb:   "review-diff",
-				Param:  "hunk",
-				Detail: "Nothing was changed. The diff changed since it was read. Read it again with review-diff, index " + mode + " and the same context.",
-			})
+			return reviewUndo{}, verbErrParamVerb(ErrVerbHunkChanged, "the hunk "+echoName(p.Hunk)+" of "+p.Path+" is not in the diff now", "hunk", "review-diff", "Nothing was changed. The diff changed since it was read. Read it again with review-diff, index "+mode+" and the same context.")
 		}
 		sel := h.Changes()
 		if p.Lines != nil {
@@ -293,10 +282,7 @@ func reviewStageUndo(ctx context.Context, root string, u reviewUndo) (reviewUndo
 		return reviewUndo{}, reviewStageGitFailed(err)
 	}
 	if !slices.Equal(now, u.After) {
-		return reviewUndo{}, hintedVerbError(ErrVerbIndexChanged, "the index changed since that call, so it cannot be undone", &VerbHint{
-			Verb:   "review-diff",
-			Detail: "Nothing was changed. Something else staged or unstaged these paths after the call. Read the diff again and stage or unstage what you need.",
-		})
+		return reviewUndo{}, verbErrVerb(ErrVerbIndexChanged, "the index changed since that call, so it cannot be undone", "review-diff", "Nothing was changed. Something else staged or unstaged these paths after the call. Read the diff again and stage or unstage what you need.")
 	}
 	if err := review.SetIndexEntries(ctx, root, u.Entries); err != nil {
 		return reviewUndo{}, reviewStageGitFailed(err)
@@ -310,13 +296,11 @@ func reviewStageUndo(ctx context.Context, root string, u reviewUndo) (reviewUndo
 
 func reviewStageGitFailed(err error) *verbError {
 	if c, ok := errors.AsType[*review.ConflictError](err); ok {
-		return hintedVerbError(ErrVerbGitFailed, c.Error(), &VerbHint{
-			Detail: "Nothing was changed. Resolve the conflict in the worktree first.",
-		})
+		return verbErrDetail(ErrVerbGitFailed, c.Error(), "Nothing was changed. Resolve the conflict in the worktree first.")
 	}
 	detail := "The working tree was not changed. Read the diff again with review-diff to see the index."
 	if errors.Is(err, context.DeadlineExceeded) {
 		detail = "git took longer than " + reviewTimeout.String() + ", so the call was given up. The working tree was not changed."
 	}
-	return hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{Detail: detail})
+	return verbErrDetail(ErrVerbGitFailed, err.Error(), detail)
 }

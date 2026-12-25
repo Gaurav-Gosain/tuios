@@ -34,10 +34,7 @@ type queuePart struct {
 }
 
 func queuePartsError(msg string) *verbError {
-	return hintedVerbError(ErrVerbInvalidParams, msg, &VerbHint{
-		Param:  "parts",
-		Detail: "Nothing was queued. parts is a list of {kind, text}: kind text for typed text, paste for a pasted block, and image with data, the image file in base64.",
-	})
+	return verbErrParam(ErrVerbInvalidParams, msg, "parts", "Nothing was queued. parts is a list of {kind, text}: kind text for typed text, paste for a pasted block, and image with data, the image file in base64.")
 }
 
 func checkQueueParts(parts []queuePart) (string, int, *verbError) {
@@ -136,10 +133,7 @@ func hasImageParts(parts []queuePart) bool {
 }
 
 func noImagesError(target WindowState) *verbError {
-	return hintedVerbError(ErrVerbInvalidParams, "the agent in window "+shortWindowID(target.ID)+" cannot take images: its harness manifest says images = \"none\"", &VerbHint{
-		Param:  "parts",
-		Detail: "Nothing was queued. Remove the image, or attach the file's path as text.",
-	})
+	return verbErrParam(ErrVerbInvalidParams, "the agent in window "+shortWindowID(target.ID)+" cannot take images: its harness manifest says images = \"none\"", "parts", "Nothing was queued. Remove the image, or attach the file's path as text.")
 }
 
 func hasFileParts(parts []queuePart) bool {
@@ -156,9 +150,7 @@ func linkFilesRefusal(peer string) *verbError {
 	if peer != "" {
 		from = peer
 	}
-	return hintedVerbError(ErrVerbForbidden, "queue-prompt with pasted blocks from "+from+" is refused: a block can be written to a file here, and the link does not allow files", &VerbHint{
-		Detail: "Nothing was queued. Add files to allow in [hosts." + firstNonEmpty(peer, "<peer>") + "] on this machine, or send the message as text.",
-	})
+	return verbErrDetail(ErrVerbForbidden, "queue-prompt with pasted blocks from "+from+" is refused: a block can be written to a file here, and the link does not allow files", "Nothing was queued. Add files to allow in [hosts."+firstNonEmpty(peer, "<peer>")+"] on this machine, or send the message as text.")
 }
 
 func (d *Daemon) composeQueued(sess *Session, target WindowState, e *queueEntry) ([]string, error) {

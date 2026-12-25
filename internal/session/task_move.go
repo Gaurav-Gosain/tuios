@@ -90,11 +90,7 @@ func (tk *TaskState) apply(m cardMove, now int64) (action, holder string, verr *
 
 	case moveBlock, moveBlockErrored:
 		if m.kind == moveBlock && to == TaskStageDone {
-			return "", holder, hintedVerbError(ErrVerbTaskDone, "task card "+tk.ID+" is done, so it cannot be blocked", &VerbHint{
-				Param:   "id",
-				Command: "tuios task stage " + tk.ID + " doing",
-				Detail:  "Nothing changed. Move the card out of done first.",
-			})
+			return "", holder, verbErrParamCmd(ErrVerbTaskDone, "task card "+tk.ID+" is done, so it cannot be blocked", "id", "tuios task stage "+tk.ID+" doing", "Nothing changed. Move the card out of done first.")
 		}
 		if m.kind == moveBlockErrored {
 			if tk.Holder == "" || !tk.Dispatched || tk.Blocked != nil {

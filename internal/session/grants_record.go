@@ -100,9 +100,7 @@ func (d *Daemon) verbApplyConfig(cs *connState, params json.RawMessage) (any, *v
 		return nil, verr
 	}
 	if !d.mayActAsHuman(cs) {
-		return nil, hintedVerbError(ErrVerbForbidden, "apply-config is for the person: the caller runs inside a pane of this daemon or over a link", &VerbHint{
-			Detail: "Nothing was applied. Run tuios config apply from a terminal outside tuios, or restart the daemon.",
-		})
+		return nil, verbErrDetail(ErrVerbForbidden, "apply-config is for the person: the caller runs inside a pane of this daemon or over a link", "Nothing was applied. Run tuios config apply from a terminal outside tuios, or restart the daemon.")
 	}
 	if d.configPath == "" {
 		return nil, newVerbError(ErrVerbCommandFailed, "this daemon reads no config file")

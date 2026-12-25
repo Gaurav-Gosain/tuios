@@ -53,7 +53,7 @@ func StateFingerprint(s *SessionState) uint64 {
 	h.num(s.SidebarWidth)
 	h.flag(s.SidebarCollapsed)
 	h.str(s.Sidebar)
-	h.str(strconv.FormatUint(s.LayoutGen, 10))
+	h.u64(s.LayoutGen)
 	h.num(s.ResurrectionVersion)
 	h.num(s.Version)
 	h.num(s.BaseVersion)
@@ -68,7 +68,7 @@ func StateFingerprint(s *SessionState) uint64 {
 		h.str(tk.ID)
 		h.str(tk.Title)
 		h.str(tk.Stage)
-		h.str(strconv.FormatInt(tk.StageAt, 10))
+		h.i64(tk.StageAt)
 		h.str(tk.Holder)
 		h.flag(tk.Blocked != nil)
 		if tk.Blocked != nil {
@@ -79,7 +79,7 @@ func StateFingerprint(s *SessionState) uint64 {
 		h.num(len(tk.History))
 		if n := len(tk.History); n > 0 {
 			h.str(tk.History[n-1].Action)
-			h.str(strconv.FormatInt(tk.History[n-1].At, 10))
+			h.i64(tk.History[n-1].At)
 		}
 	}
 
@@ -258,14 +258,7 @@ func StateFingerprint(s *SessionState) uint64 {
 		}
 	}
 
-	hashIntStr := func(m map[int]string) {
-		h.num(len(m))
-		for _, k := range sortedIntKeys(m) {
-			h.num(k)
-			h.str(m[k])
-		}
-	}
-	hashIntStr(s.WorkspaceFocus)
+	h.intStrMap(s.WorkspaceFocus)
 	h.num(len(s.FocusHistory))
 	for _, workspace := range sortedIntKeys(s.FocusHistory) {
 		h.num(workspace)
@@ -273,8 +266,8 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.str(id)
 		}
 	}
-	hashIntStr(s.WorkspaceNames)
-	hashIntStr(s.WorkspaceAccents)
+	h.intStrMap(s.WorkspaceNames)
+	h.intStrMap(s.WorkspaceAccents)
 
 	h.num(len(s.WorkspaceMasterRatio))
 	for _, k := range sortedIntKeys(s.WorkspaceMasterRatio) {
@@ -312,7 +305,7 @@ func StateFingerprint(s *SessionState) uint64 {
 		h.flag(s.WorkspaceHasCustom[k])
 	}
 
-	hashIntStr(s.WorkspaceLayoutModes)
+	h.intStrMap(s.WorkspaceLayoutModes)
 
 	h.num(len(s.WorkspaceOrder))
 	for _, v := range s.WorkspaceOrder {
@@ -377,17 +370,6 @@ type fpHash uint64
 func newFPHash() fpHash { return 14695981039346656037 }
 
 //go:noinline
-func (h *fpHash) str(v string) {
-	x := uint64(*h)
-	for i := 0; i < len(v); i++ {
-		x ^= uint64(v[i])
-		x *= 1099511628211
-	}
-	x *= 1099511628211
-	*h = fpHash(x)
-}
-
-//go:noinline
 func (h *fpHash) bytes(v []byte) {
 	x := uint64(*h)
 	for _, b := range v {
@@ -399,9 +381,30 @@ func (h *fpHash) bytes(v []byte) {
 }
 
 //go:noinline
+func (h *fpHash) str(v string) {
+	x := uint64(*h)
+	for i := 0; i < len(v); i++ {
+		x ^= uint64(v[i])
+		x *= 1099511628211
+	}
+	x *= 1099511628211
+	*h = fpHash(x)
+}
+
+//go:noinline
 func (h *fpHash) num(v int) {
 	var buf [24]byte
 	h.bytes(strconv.AppendInt(buf[:0], int64(v), 10))
+}
+
+func (h *fpHash) i64(v int64) {
+	var buf [24]byte
+	h.bytes(strconv.AppendInt(buf[:0], v, 10))
+}
+
+func (h *fpHash) u64(v uint64) {
+	var buf [24]byte
+	h.bytes(strconv.AppendUint(buf[:0], v, 10))
 }
 
 //go:noinline
@@ -419,6 +422,14 @@ func (h *fpHash) f64(v float64) {
 	h.bytes(strconv.AppendUint(buf[:0], math.Float64bits(v), 16))
 }
 
+func (h *fpHash) intStrMap(m map[int]string) {
+	h.num(len(m))
+	for _, k := range sortedIntKeys(m) {
+		h.num(k)
+		h.str(m[k])
+	}
+}
+
 func hashBSPNode(h *fpHash, t *SerializedBSPTree) {
 	if t == nil {
 		h.str("nil-tree")
@@ -427,21 +438,20 @@ func hashBSPNode(h *fpHash, t *SerializedBSPTree) {
 	h.str("tree")
 	h.num(t.AutoScheme)
 	h.f64(t.DefaultRatio)
+	hashBSPSubtree(h, t.Root)
+}
 
-	var walk func(n *SerializedBSPNode)
-	walk = func(n *SerializedBSPNode) {
-		if n == nil {
-			h.str("nil")
-			return
-		}
-		h.str("n")
-		h.num(n.WindowID)
-		h.num(n.SplitType)
-		h.f64(n.SplitRatio)
-		walk(n.Left)
-		walk(n.Right)
+func hashBSPSubtree(h *fpHash, n *SerializedBSPNode) {
+	if n == nil {
+		h.str("nil")
+		return
 	}
-	walk(t.Root)
+	h.str("n")
+	h.num(n.WindowID)
+	h.num(n.SplitType)
+	h.f64(n.SplitRatio)
+	hashBSPSubtree(h, n.Left)
+	hashBSPSubtree(h, n.Right)
 }
 
 func sortedIntKeys[V any](m map[int]V) []int {

@@ -31,10 +31,7 @@ func (m *Manager) VerifyPluginToken(id, token string) bool {
 
 func (d *Daemon) bindPluginToken(cs *connState, id, token string) *verbError {
 	refuse := func(msg string) *verbError {
-		return hintedVerbError(ErrVerbForbidden, msg, &VerbHint{
-			Param:  "plugin_token",
-			Detail: "Pass the TUIOS_PLUGIN_TOKEN of the plugin named by TUIOS_PLUGIN_ID, from the same process's environment. A token is good for one plugin of one daemon start.",
-		})
+		return verbErrParam(ErrVerbForbidden, msg, "plugin_token", "Pass the TUIOS_PLUGIN_TOKEN of the plugin named by TUIOS_PLUGIN_ID, from the same process's environment. A token is good for one plugin of one daemon start.")
 	}
 	switch {
 	case cs == nil:

@@ -52,9 +52,7 @@ func (d *Daemon) depthRefusal(cs *connState, verb string, parent *agentParent) *
 		return nil
 	}
 	LogBasic("Refused %s: the new pane would be at depth %d, and agents.max_depth is %d", verb, depth, limit)
-	return hintedVerbError(ErrVerbForbidden, verb+" is refused: the new agent would be at depth "+strconv.Itoa(depth)+
-		", and agents.max_depth is "+strconv.Itoa(limit), &VerbHint{
-		Detail: "The person set agents.max_depth in config.toml, and this start would go deeper. Nothing was started. " +
-			"Do the work in this pane, or tell the agent that started you what you need.",
-	})
+	return verbErrDetail(ErrVerbForbidden, verb+" is refused: the new agent would be at depth "+strconv.Itoa(depth)+
+		", and agents.max_depth is "+strconv.Itoa(limit), "The person set agents.max_depth in config.toml, and this start would go deeper. Nothing was started. "+
+		"Do the work in this pane, or tell the agent that started you what you need.")
 }

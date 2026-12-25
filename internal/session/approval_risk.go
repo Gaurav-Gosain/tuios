@@ -277,9 +277,7 @@ func (d *Daemon) respondRiskRefusal(sess *Session, window string, prompt harness
 		if all = slices.Compact(all); len(all) == 0 {
 			return nil
 		}
-		return hintedVerbError(ErrVerbForbidden, "this call matched the risk rules "+strings.Join(all, ", ")+", and a pane may not allow a risky call", &VerbHint{
-			Detail: "Nothing was pressed. A pane with the respond grant may deny a risky call and never allow one, unless [agents.approvals.risk] panes_may_allow is true. Ask the person with send-agent-message -w human.",
-		})
+		return verbErrDetail(ErrVerbForbidden, "this call matched the risk rules "+strings.Join(all, ", ")+", and a pane may not allow a risky call", "Nothing was pressed. A pane with the respond grant may deny a risky call and never allow one, unless [agents.approvals.risk] panes_may_allow is true. Ask the person with send-agent-message -w human.")
 	}
 	if len(rules) == 0 {
 		return nil

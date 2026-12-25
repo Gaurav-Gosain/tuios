@@ -38,12 +38,7 @@ func (d *Daemon) verbPiP(cs *connState, params json.RawMessage) (any, *verbError
 
 	tui := d.findTUIClient(sess.ID)
 	if tui == nil {
-		return nil, hintedVerbError(ErrVerbNeedsClient,
-			"the picture-in-picture view is drawn by a client, and no client is attached",
-			&VerbHint{
-				Command: "tuios attach " + sess.Name(),
-				Detail:  "Attach a client to the session, then retry.",
-			})
+		return nil, verbErrCmd(ErrVerbNeedsClient, "the picture-in-picture view is drawn by a client, and no client is attached", "tuios attach "+sess.Name(), "Attach a client to the session, then retry.")
 	}
 	mode := "on"
 	if p.Off {

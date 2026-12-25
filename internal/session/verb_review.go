@@ -74,10 +74,7 @@ func (d *Daemon) resolveVerbPane(cs *connState, sessionName, window string) (*Se
 
 func (d *Daemon) paneRepo(sess *Session, target WindowState) (reviewRepo, *verbError) {
 	if target.Host != "" {
-		return reviewRepo{}, hintedVerbError(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its repository is there, not here", &VerbHint{
-			Command: "tuios worktree pull " + target.Host + ":<session>",
-			Detail:  "Nothing was read. Reviewing a pane on another machine is not supported yet: attach to that machine and review it there, or bring its work here with tuios worktree pull and review that.",
-		})
+		return reviewRepo{}, verbErrCmd(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its repository is there, not here", "tuios worktree pull "+target.Host+":<session>", "Nothing was read. Reviewing a pane on another machine is not supported yet: attach to that machine and review it there, or bring its work here with tuios worktree pull and review that.")
 	}
 	cwd := sess.windowStartDir(target.ID)
 	if pty := sess.GetPTY(target.PTYID); pty != nil {
@@ -99,10 +96,7 @@ func (d *Daemon) paneRepo(sess *Session, target WindowState) (reviewRepo, *verbE
 			return repo, nil
 		}
 	}
-	return reviewRepo{}, hintedVerbError(ErrVerbNotRepo, "no git repository is under window "+shortWindowID(target.ID), &VerbHint{
-		Param:  "window",
-		Detail: "Nothing was read. Review a pane whose directory is inside a git repository, or a worktree session.",
-	})
+	return reviewRepo{}, verbErrParam(ErrVerbNotRepo, "no git repository is under window "+shortWindowID(target.ID), "window", "Nothing was read. Review a pane whose directory is inside a git repository, or a worktree session.")
 }
 
 func within(root, dir string) bool {
@@ -223,10 +217,7 @@ func (d *Daemon) verbReviewDiff(cs *connState, params json.RawMessage) (any, *ve
 		base, err := review.ResolveBase(ctx, repo.root, p.Base, repo.recorded, p.Uncommitted)
 		if err != nil {
 			if _, ok := errors.AsType[*review.RefError](err); ok {
-				return nil, hintedVerbError(ErrVerbInvalidParams, "base "+echoName(p.Base)+" is not a commit in "+repo.root, &VerbHint{
-					Param:  "base",
-					Detail: "Nothing was read. Name a branch, a tag or a commit of the repository, or leave base out for the worktree's own base.",
-				})
+				return nil, verbErrParam(ErrVerbInvalidParams, "base "+echoName(p.Base)+" is not a commit in "+repo.root, "base", "Nothing was read. Name a branch, a tag or a commit of the repository, or leave base out for the worktree's own base.")
 			}
 			return nil, reviewGitFailed(err)
 		}
@@ -241,10 +232,7 @@ func (d *Daemon) verbReviewDiff(cs *connState, params json.RawMessage) (any, *ve
 	if pg := p.Page; pg != nil {
 		lines, ok := opt.Engine.Page(pg.Path, pg.Header, pg.Hunk, pg.From, pg.Count)
 		if !ok {
-			return nil, hintedVerbError(ErrVerbInvalidParams, "hunk "+strconv.Itoa(pg.Hunk)+" of "+echoName(pg.Path)+" is not paged with this header", &VerbHint{
-				Param:  "page",
-				Detail: "Nothing was read. The file changed or is no longer paged. Read the diff again.",
-			})
+			return nil, verbErrParam(ErrVerbInvalidParams, "hunk "+strconv.Itoa(pg.Hunk)+" of "+echoName(pg.Path)+" is not paged with this header", "page", "Nothing was read. The file changed or is no longer paged. Read the diff again.")
 		}
 		return map[string]any{
 			"type":      "review_diff",
@@ -321,10 +309,7 @@ func (d *Daemon) reviewDirTarget(cs *connState, dir string) (reviewRepo, *verbEr
 	if repo, ok := dirRepo(full); ok {
 		return repo, nil
 	}
-	return reviewRepo{}, hintedVerbError(ErrVerbNotRepo, "no git repository holds "+echoName(dir), &VerbHint{
-		Param:  "dir",
-		Detail: "Nothing was read. Name a folder inside a git repository.",
-	})
+	return reviewRepo{}, verbErrParam(ErrVerbNotRepo, "no git repository holds "+echoName(dir), "dir", "Nothing was read. Name a folder inside a git repository.")
 }
 
 func dirRepo(dir string) (reviewRepo, bool) {
@@ -346,35 +331,25 @@ func reviewGitFailed(err error) *verbError {
 	if errors.Is(err, context.DeadlineExceeded) {
 		detail = "git took longer than " + reviewTimeout.String() + ", so the diff was given up. Nothing in the repository was changed. Narrow it with paths."
 	}
-	return hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{Detail: detail})
+	return verbErrDetail(ErrVerbGitFailed, err.Error(), detail)
 }
 
 func (d *Daemon) reviewSibling(cs *connState, sess *Session, repo reviewRepo, name string) (*Session, *verbError) {
 	if repo.info == nil || repo.info.Group == "" {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "session "+sess.Name()+" is not part of a fan, so it has no attempt to compare against", &VerbHint{
-			Param:  "against",
-			Detail: "Nothing was read. against names another attempt of the same fan. Leave it out to review against the base.",
-		})
+		return nil, verbErrParam(ErrVerbInvalidParams, "session "+sess.Name()+" is not part of a fan, so it has no attempt to compare against", "against", "Nothing was read. against names another attempt of the same fan. Leave it out to review against the base.")
 	}
 	sib, info, verr := d.worktreeTarget(cs, name)
 	if verr != nil {
 		return nil, verr
 	}
 	if sib == sess || !sameFan(info, repo.info) {
-		return nil, hintedVerbError(ErrVerbInvalidParams, "session "+sib.Name()+" is not another attempt of fan "+repo.info.Group, &VerbHint{
-			Param:   "against",
-			Command: "tuios fan compare " + sess.Name(),
-			Detail:  "Nothing was read. against names another session of the same fan.",
-		})
+		return nil, verbErrParamCmd(ErrVerbInvalidParams, "session "+sib.Name()+" is not another attempt of fan "+repo.info.Group, "against", "tuios fan compare "+sess.Name(), "Nothing was read. against names another session of the same fan.")
 	}
 	if !d.callerReachesSession(cs, sib.Name()) {
-		return nil, hintedVerbError(ErrVerbForbidden, "session "+echoName(name)+" is outside what this caller reaches", &VerbHint{
-			Param:  "against",
-			Detail: "Nothing was read. A pane without the admin grant reaches its own session and its fan group.",
-		})
+		return nil, verbErrParam(ErrVerbForbidden, "session "+echoName(name)+" is outside what this caller reaches", "against", "Nothing was read. A pane without the admin grant reaches its own session and its fan group.")
 	}
 	if wt := sib.worktreeListing(); wt == nil || wt.Gone {
-		return nil, hintedVerbError(ErrVerbNotRepo, "the worktree of session "+sib.Name()+" is gone", &VerbHint{Param: "against"})
+		return nil, verbErrParamOnly(ErrVerbNotRepo, "the worktree of session "+sib.Name()+" is gone", "against")
 	}
 	return sib, nil
 }
@@ -473,10 +448,7 @@ type reviewAuthor struct {
 func (d *Daemon) reviewAuthorOf(cs *connState, nonce, sessionID, verb string) (reviewAuthor, *verbError) {
 	_, human := d.humanNonceFor(nonce, sessionID, cs)
 	if nonce != "" && !human {
-		return reviewAuthor{}, hintedVerbError(ErrVerbNotHuman, "human_nonce does not belong to a client attached right now", &VerbHint{
-			Param:  "human_nonce",
-			Detail: "Nothing was changed. Only the person's attached client holds a nonce, and a process inside a pane cannot use one. Leave human_nonce out to call " + verb + " as yourself.",
-		})
+		return reviewAuthor{}, verbErrParam(ErrVerbNotHuman, "human_nonce does not belong to a client attached right now", "human_nonce", "Nothing was changed. Only the person's attached client holds a nonce, and a process inside a pane cannot use one. Leave human_nonce out to call "+verb+" as yourself.")
 	}
 	if human {
 		return reviewAuthor{by: queueByHuman, human: true}, nil
@@ -585,10 +557,7 @@ func (d *Daemon) verbReviewNote(cs *connState, params json.RawMessage) (any, *ve
 		n.To = to
 		added, ok := d.reviewNotes.add(repo.root, target.ID, n)
 		if !ok {
-			return nil, hintedVerbError(ErrVerbInvalidParams, "the worktree holds "+strconv.Itoa(reviewNotesMax)+" review notes, as many as it may", &VerbHint{
-				Verb:   "review-note",
-				Detail: "Nothing was added. Remove the notes that are dealt with (action remove or clear) first.",
-			})
+			return nil, verbErrVerb(ErrVerbInvalidParams, "the worktree holds "+strconv.Itoa(reviewNotesMax)+" review notes, as many as it may", "review-note", "Nothing was added. Remove the notes that are dealt with (action remove or clear) first.")
 		}
 		out["id"] = added.ID
 	case "edit":
@@ -641,11 +610,7 @@ func (d *Daemon) reviewNoteReceiver(sess *Session, target WindowState, repo revi
 			}
 		}
 	}
-	return "", WindowState{}, hintedVerbError(ErrVerbInvalidParams, "to "+echoName(to)+" is not an agent pane of session "+sess.Name()+" in the same worktree", &VerbHint{
-		Param:  "to",
-		Verb:   "list-agents",
-		Detail: "Nothing was changed. Give person to keep the note for the person, or the name or id of an agent pane that works in this worktree.",
-	})
+	return "", WindowState{}, verbErrParamVerb(ErrVerbInvalidParams, "to "+echoName(to)+" is not an agent pane of session "+sess.Name()+" in the same worktree", "to", "list-agents", "Nothing was changed. Give person to keep the note for the person, or the name or id of an agent pane that works in this worktree.")
 }
 
 func (d *Daemon) newReviewNote(repo reviewRepo, p reviewNoteParams, text string, author reviewAuthor) (review.Note, *verbError) {
@@ -686,17 +651,11 @@ func (d *Daemon) newReviewNote(repo reviewRepo, p reviewNoteParams, text string,
 }
 
 func reviewNoteMissingError(id string) *verbError {
-	return hintedVerbError(ErrVerbInvalidParams, "no review note "+echoName(id)+" on this pane", &VerbHint{
-		Param:   "id",
-		Command: "tuios review notes",
-		Detail:  "Nothing was changed. List the pane's notes to see their ids.",
-	})
+	return verbErrParamCmd(ErrVerbInvalidParams, "no review note "+echoName(id)+" on this pane", "id", "tuios review notes", "Nothing was changed. List the pane's notes to see their ids.")
 }
 
 func reviewNoteRefusedError(action, id string) *verbError {
-	return hintedVerbError(ErrVerbForbidden, action+" of review note "+echoName(id)+" is refused: it was written by someone this caller may not speak for", &VerbHint{
-		Detail: "Nothing was changed. A pane or a linked machine changes only the notes it wrote, and the person's notes need the attached client's nonce.",
-	})
+	return verbErrDetail(ErrVerbForbidden, action+" of review note "+echoName(id)+" is refused: it was written by someone this caller may not speak for", "Nothing was changed. A pane or a linked machine changes only the notes it wrote, and the person's notes need the attached client's nonce.")
 }
 
 type sendReviewParams struct {
@@ -745,11 +704,7 @@ func (d *Daemon) verbSendReview(cs *connState, params json.RawMessage) (any, *ve
 			}
 			n := all[i]
 			if n.To == review.NoteToPerson {
-				return nil, hintedVerbError(ErrVerbInvalidParams, "review note "+echoName(id)+" stays with the person, so it is not sent", &VerbHint{
-					Param:  "ids",
-					Verb:   "review-note",
-					Detail: "Nothing was sent. Edit the note with to set to an agent pane to send it to that agent.",
-				})
+				return nil, verbErrParamVerb(ErrVerbInvalidParams, "review note "+echoName(id)+" stays with the person, so it is not sent", "ids", "review-note", "Nothing was sent. Edit the note with to set to an agent pane to send it to that agent.")
 			}
 			if only != "" && recvOf(n) != only {
 				return nil, invalidParam("ids", "review note "+echoName(id)+" goes to window "+shortWindowID(recvOf(n))+", not to the pane to names")
@@ -766,11 +721,7 @@ func (d *Daemon) verbSendReview(cs *connState, params json.RawMessage) (any, *ve
 		}
 	}
 	if len(picked) == 0 {
-		return nil, hintedVerbError(ErrVerbNoNotes, "window "+shortWindowID(target.ID)+" has no unsent review notes", &VerbHint{
-			Verb:    "review-note",
-			Command: "tuios review note -w " + shortWindowID(target.ID) + " FILE:LINE 'text'",
-			Detail:  "Nothing was sent. Add a note first, or name notes already sent with ids to send them again.",
-		})
+		return nil, verbErrCmdVerb(ErrVerbNoNotes, "window "+shortWindowID(target.ID)+" has no unsent review notes", "tuios review note -w "+shortWindowID(target.ID)+" FILE:LINE 'text'", "review-note", "Nothing was sent. Add a note first, or name notes already sent with ids to send them again.")
 	}
 
 	var order []string
@@ -831,10 +782,7 @@ func (d *Daemon) verbSendReview(cs *connState, params json.RawMessage) (any, *ve
 		if firstErr != nil && len(order) == 1 {
 			return nil, firstErr
 		}
-		return nil, hintedVerbError(ErrVerbForbidden, "every note picked was withheld: "+withheldWhy, &VerbHint{
-			Verb:   "review-note",
-			Detail: "Nothing was sent. A note is typed into its receiver's pane with the authority of whoever wrote it. Edit the note to make it yours, or remove it.",
-		})
+		return nil, verbErrVerb(ErrVerbForbidden, "every note picked was withheld: "+withheldWhy, "review-note", "Nothing was sent. A note is typed into its receiver's pane with the authority of whoever wrote it. Edit the note to make it yours, or remove it.")
 	}
 	out := map[string]any{
 		"type":     "review_sent",
@@ -891,10 +839,7 @@ func (d *Daemon) sendReviewTo(cs *connState, sess *Session, state *SessionState,
 			return nil, agentBlockedError(sess, recv)
 		}
 		if !d.agentReady(recv, fanReadyStates) || d.queue.count(recv.ID) > 0 {
-			return nil, hintedVerbError(ErrVerbNotReady, "the agent in window "+shortWindowID(recv.ID)+" is not at rest with nothing queued, so the notes were not sent", &VerbHint{
-				Command: "tuios review send " + paneArgs(sess, recv.ID),
-				Detail:  "Nothing was sent. Leave now out to queue the notes: they are typed when the agent next comes to rest.",
-			})
+			return nil, verbErrCmd(ErrVerbNotReady, "the agent in window "+shortWindowID(recv.ID)+" is not at rest with nothing queued, so the notes were not sent", "tuios review send "+paneArgs(sess, recv.ID), "Nothing was sent. Leave now out to queue the notes: they are typed when the agent next comes to rest.")
 		}
 	}
 	res, verr := d.queuePrompt(sess, recv, e)

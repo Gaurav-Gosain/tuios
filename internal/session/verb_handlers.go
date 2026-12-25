@@ -35,10 +35,7 @@ func decodeParams(params json.RawMessage, v any) *verbError {
 		return nil
 	}
 	if err := jsonx.Unmarshal(params, v); err != nil {
-		return hintedVerbError(ErrVerbInvalidParams, "could not decode params: "+err.Error(), &VerbHint{
-			Verb:   "list-verbs",
-			Detail: "Call list-verbs to get this verb's parameter schema, including each parameter's type.",
-		})
+		return verbErrVerb(ErrVerbInvalidParams, "could not decode params: "+err.Error(), "list-verbs", "Call list-verbs to get this verb's parameter schema, including each parameter's type.")
 	}
 	return nil
 }
@@ -51,14 +48,10 @@ func (d *Daemon) resolveVerbSession(cs *connState, name string) (*Session, *verb
 
 	available := d.sessionNames()
 	if name == "" && cs != nil && cs.tokenBound.Load() != nil {
-		return nil, hintedVerbError(ErrVerbSessionNotFound, "name the session: an agent token with no session of its own does not fall back to another session", &VerbHint{Param: "session"})
+		return nil, verbErrParamOnly(ErrVerbSessionNotFound, "name the session: an agent token with no session of its own does not fall back to another session", "session")
 	}
 	if name == "" {
-		return nil, hintedVerbError(ErrVerbSessionNotFound, "no sessions exist", &VerbHint{
-			Param:   "session",
-			Command: "tuios new --detach",
-			Detail:  "The daemon is running but holds no sessions. Create one, or restore a saved one with 'tuios resurrect'.",
-		})
+		return nil, verbErrParamCmd(ErrVerbSessionNotFound, "no sessions exist", "session", "tuios new --detach", "The daemon is running but holds no sessions. Create one, or restore a saved one with 'tuios resurrect'.")
 	}
 	return nil, hintedVerbError(ErrVerbSessionNotFound, "session "+name+" not found", &VerbHint{
 		Param:      "session",
@@ -70,7 +63,7 @@ func (d *Daemon) resolveVerbSession(cs *connState, name string) (*Session, *verb
 }
 
 func conditionFailed(param, message, detail string) *verbError {
-	return hintedVerbError(ErrVerbConditionFailed, message, &VerbHint{Param: param, Detail: "Nothing changed. " + detail})
+	return verbErrParam(ErrVerbConditionFailed, message, param, "Nothing changed. "+detail)
 }
 
 func anotherSession(name string) *verbError {
@@ -103,16 +96,9 @@ func mapResolveErr(err error, sess *Session) *verbError {
 
 	switch {
 	case strings.Contains(msg, "no windows"):
-		return hintedVerbError(ErrVerbNoWindows, msg, &VerbHint{
-			Verb:    "new-window",
-			Command: "tuios run-command NewWindow",
-			Detail:  "The session exists but holds no windows. Create one before addressing a window.",
-		})
+		return verbErrCmdVerb(ErrVerbNoWindows, msg, "tuios run-command NewWindow", "new-window", "The session exists but holds no windows. Create one before addressing a window.")
 	case strings.Contains(msg, "has no PTY"), strings.Contains(msg, "is gone"):
-		return hintedVerbError(ErrVerbPTYNotFound, msg, &VerbHint{
-			Verb:   "list-windows",
-			Detail: "The window exists but its shell has already exited, so there is nothing to write to. Close it or create a new window.",
-		})
+		return verbErrVerb(ErrVerbPTYNotFound, msg, "list-windows", "The window exists but its shell has already exited, so there is nothing to write to. Close it or create a new window.")
 	default:
 		hint := &VerbHint{
 			Param:   "window",
@@ -455,10 +441,7 @@ func (d *Daemon) openWindow(cs *connState, p *newWindowParams, split *splitAsk) 
 			if d.ctx.Err() != nil {
 				return nil, newVerbError(ErrVerbInternal, "daemon is shutting down")
 			}
-			return nil, hintedVerbError(ErrVerbTimeout, "the window's program still runs after the wait ended", &VerbHint{
-				Command: "tuios wait-for window-exit -w " + win.ID,
-				Detail:  "The program still runs in the window. Wait for it with the command shown, or raise timeout.",
-			})
+			return nil, verbErrCmd(ErrVerbTimeout, "the window's program still runs after the wait ended", "tuios wait-for window-exit -w "+win.ID, "The program still runs in the window. Wait for it with the command shown, or raise timeout.")
 		}
 		pty.awaitExitNote()
 		res := map[string]any{
@@ -603,12 +586,7 @@ func (d *Daemon) verbPopup(cs *connState, params json.RawMessage) (any, *verbErr
 		}
 	}
 	if !d.hasPopupViewer(sess) && !p.Scratch {
-		return nil, hintedVerbError(ErrVerbNeedsClient,
-			"a popup is drawn on a screen, so it needs an attached client",
-			&VerbHint{
-				Command: "tuios attach " + sess.Name(),
-				Detail:  "the daemon has no viewport, so it cannot place a popup nobody is displaying. Attach a client and retry.",
-			})
+		return nil, verbErrCmd(ErrVerbNeedsClient, "a popup is drawn on a screen, so it needs an attached client", "tuios attach "+sess.Name(), "the daemon has no viewport, so it cannot place a popup nobody is displaying. Attach a client and retry.")
 	}
 
 	if p.Scratch {
@@ -685,10 +663,7 @@ func (d *Daemon) verbPopup(cs *connState, params json.RawMessage) (any, *verbErr
 		}
 		code, exited := d.waitPopupExit(sess, win, time.Duration(p.Timeout)*time.Millisecond, exitStatus)
 		if !exited {
-			return nil, hintedVerbError(ErrVerbTimeout, "the popup was still open when the wait ended", &VerbHint{
-				Command: "tuios wait-for window-exit -w " + win.ID,
-				Detail:  "The popup is still on the screen and its command still runs. Wait for it with the command shown, or raise timeout.",
-			})
+			return nil, verbErrCmd(ErrVerbTimeout, "the popup was still open when the wait ended", "tuios wait-for window-exit -w "+win.ID, "The popup is still on the screen and its command still runs. Wait for it with the command shown, or raise timeout.")
 		}
 		if p.Scratch {
 			_, _ = sess.CloseDaemonWindow(win.ID, "the daemon, as the scratch popup's command ended")
@@ -729,11 +704,7 @@ func newWindowErr(err error, sess *Session, ws int) *verbError {
 		return newVerbError(ErrVerbInternal, msg)
 	}
 	if strings.Contains(err.Error(), "out of range") {
-		return hintedVerbError(ErrVerbInvalidParams, err.Error(), &VerbHint{
-			Param:  "workspace",
-			Verb:   "list-workspaces",
-			Detail: fmt.Sprintf("this session has workspaces 1 to %d. %d is outside that range.", sess.GetState().workspaceBound(), ws),
-		})
+		return verbErrParamVerb(ErrVerbInvalidParams, err.Error(), "workspace", "list-workspaces", fmt.Sprintf("this session has workspaces 1 to %d. %d is outside that range.", sess.GetState().workspaceBound(), ws))
 	}
 	return mapResolveErr(err, sess)
 }
@@ -886,13 +857,7 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 
 	tui := d.findTUIClient(sess.ID)
 	if p.Window != "" && hasPrefixKey(parsed) && tui != nil && !paneTypesRaw(cs) {
-		return nil, hintedVerbError(ErrVerbInvalidParams,
-			fmt.Sprintf("PREFIX goes to the window manager, which acts on the focused window, not on window %q", p.Window),
-			&VerbHint{
-				Param:   "window",
-				Command: "tuios focus-window " + p.Window,
-				Detail:  "Leave out the window to send window-manager keys, after focus-window if they should act on a particular window. Keys for a program in a window take no PREFIX.",
-			})
+		return nil, verbErrParamCmd(ErrVerbInvalidParams, fmt.Sprintf("PREFIX goes to the window manager, which acts on the focused window, not on window %q", p.Window), "window", "tuios focus-window "+p.Window, "Leave out the window to send window-manager keys, after focus-window if they should act on a particular window. Keys for a program in a window take no PREFIX.")
 	}
 	if p.Window == "" && !p.Literal && tui != nil && !paneTypesRaw(cs) {
 		var keys string
@@ -1082,10 +1047,7 @@ func ptyWriteError(err error) *verbError {
 		return paneEndedError(ended)
 	}
 	if errors.Is(err, errPaneReconnecting) {
-		return hintedVerbError(ErrVerbHostUnreachable, err.Error(), &VerbHint{
-			Command: "tuios list-windows",
-			Detail:  "Nothing was typed. The window's process is still running on the other machine; host_link and host_link_until in list-windows say until when it waits for the link.",
-		})
+		return verbErrCmd(ErrVerbHostUnreachable, err.Error(), "tuios list-windows", "Nothing was typed. The window's process is still running on the other machine; host_link and host_link_until in list-windows say until when it waits for the link.")
 	}
 	return newVerbError(ErrVerbInternal, err.Error())
 }
@@ -1293,11 +1255,7 @@ func (d *Daemon) verbKillSession(cs *connState, params json.RawMessage) (any, *v
 			return nil, anotherSession(p.Session)
 		}
 		if renamed, ok := d.manager.ResolveSession(p.Session); ok && renamed != nil {
-			return nil, hintedVerbError(ErrVerbSessionNotFound, RenamedSessionMessage(p.Session, renamed.Name()), &VerbHint{
-				Param:   "session",
-				Command: "tuios kill-session " + renamed.Name(),
-				Detail:  "The session has a new name. Kill it by the new name.",
-			})
+			return nil, verbErrParamCmd(ErrVerbSessionNotFound, RenamedSessionMessage(p.Session, renamed.Name()), "session", "tuios kill-session "+renamed.Name(), "The session has a new name. Kill it by the new name.")
 		}
 		available := d.sessionNames()
 		return nil, hintedVerbError(ErrVerbSessionNotFound, err.Error(), &VerbHint{
@@ -1738,10 +1696,7 @@ func (d *Daemon) verbReportAgentActivity(cs *connState, params json.RawMessage) 
 		return nil, mapResolveErr(err, sess)
 	}
 	if !d.activityReports.take(windowID, time.Now(), agentActivityRate, agentActivityBurst) {
-		return nil, hintedVerbError(ErrVerbRateLimited, "this pane reports activity too fast", &VerbHint{
-			Param:  "activity",
-			Detail: fmt.Sprintf("a pane may report a burst of %d events, then %g a second. Nothing was recorded. Report again later.", int(agentActivityBurst), agentActivityRate),
-		})
+		return nil, verbErrParam(ErrVerbRateLimited, "this pane reports activity too fast", "activity", fmt.Sprintf("a pane may report a burst of %d events, then %g a second. Nothing was recorded. Report again later.", int(agentActivityBurst), agentActivityRate))
 	}
 	recorded := false
 	if reason == "" {
@@ -2436,8 +2391,5 @@ func sliceCaptureLines(content string, start, end, lines int) string {
 }
 
 func paneEndedError(e *remotePaneEndedError) *verbError {
-	return hintedVerbError(ErrVerbPaneEnded, e.Error(), &VerbHint{
-		Command: "tuios list-windows",
-		Detail:  "Nothing was sent. The window stays until it is closed; list-windows shows it as ended, with host_ended saying why. Close it, or open a new window on " + e.host + ".",
-	})
+	return verbErrCmd(ErrVerbPaneEnded, e.Error(), "tuios list-windows", "Nothing was sent. The window stays until it is closed; list-windows shows it as ended, with host_ended saying why. Close it, or open a new window on "+e.host+".")
 }

@@ -686,9 +686,7 @@ func (d *Daemon) agentMayResume(cs *connState, plan resumePlan, env []string) *v
 }
 
 func resumeForPerson(why string) *verbError {
-	return hintedVerbError(ErrVerbForbidden, "resume-agent is refused: "+why, &VerbHint{
-		Detail: "Nothing was started. The person can resume the agent from the Inbox. Ask with tuios ask-human if the work needs it.",
-	})
+	return verbErrDetail(ErrVerbForbidden, "resume-agent is refused: "+why, "Nothing was started. The person can resume the agent from the Inbox. Ask with tuios ask-human if the work needs it.")
 }
 
 func (d *Daemon) memoryRefusal(cs *connState, verb string, anyway bool) *verbError {
@@ -705,13 +703,7 @@ func (d *Daemon) memoryRefusal(cs *connState, verb string, anyway bool) *verbErr
 	if verb == "start-agent" {
 		labels, _ := d.memoryPanes()
 		top := memoryPaneSummary(d.readUsage(), labels)
-		return hintedVerbError(ErrVerbNotReady, mem.words()+" "+top+" The agent did not start.", &VerbHint{
-			Param:  "force",
-			Detail: "Wait until memory is free. To start the agent now, pass --force or --low-memory.",
-		})
+		return verbErrParam(ErrVerbNotReady, mem.words()+" "+top+" The agent did not start.", "force", "Wait until memory is free. To start the agent now, pass --force or --low-memory.")
 	}
-	return hintedVerbError(ErrVerbNotReady, mem.words()+" "+cmp.Or(verb, "start-agent")+" did not start an agent", &VerbHint{
-		Param:  "low_memory",
-		Detail: "One more agent can make the system kill the agents that run. Wait until memory is free. To start the agent now, pass --low-memory.",
-	})
+	return verbErrParam(ErrVerbNotReady, mem.words()+" "+cmp.Or(verb, "start-agent")+" did not start an agent", "low_memory", "One more agent can make the system kill the agents that run. Wait until memory is free. To start the agent now, pass --low-memory.")
 }

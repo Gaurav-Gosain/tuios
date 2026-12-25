@@ -806,26 +806,15 @@ func (d *Daemon) resumeError(sess *Session, plan resumePlan, err error) *verbErr
 			Command: plan.command(),
 		})
 	case errors.Is(err, errResumeBusy):
-		return hintedVerbError(ErrVerbNotReady, "the pane is running a program, so nothing was typed", &VerbHint{
-			Verb:    "capture-pane",
-			Command: "tuios capture-pane " + paneArgs(sess, plan.window.ID),
-			Detail:  "resume-agent types only into a pane whose shell is at its prompt, so the command cannot land in an editor or another agent. Quit what runs there, or open a new pane, and try again.",
-		})
+		return verbErrCmdVerb(ErrVerbNotReady, "the pane is running a program, so nothing was typed", "tuios capture-pane "+paneArgs(sess, plan.window.ID), "capture-pane", "resume-agent types only into a pane whose shell is at its prompt, so the command cannot land in an editor or another agent. Quit what runs there, or open a new pane, and try again.")
 	case errors.Is(err, errResumeRemote):
-		return hintedVerbError(ErrVerbNotResumable, "the pane runs on "+echoName(plan.window.Host)+", resume it there", &VerbHint{
-			Detail: "The conversation belongs to the machine the pane runs on.",
-		})
+		return verbErrDetail(ErrVerbNotResumable, "the pane runs on "+echoName(plan.window.Host)+", resume it there", "The conversation belongs to the machine the pane runs on.")
 	case errors.Is(err, errResumeNothing):
 		return hintedVerbError(ErrVerbNotResumable, "no conversation is recorded for this pane", d.noConversationHint(plan.window))
 	case errors.Is(err, harness.ErrNoResume):
-		return hintedVerbError(ErrVerbNotResumable, "harness "+echoName(plan.harness)+" has no resume command", &VerbHint{
-			Command: "tuios explain-agent-detect",
-			Detail:  "A harness manifest names its resume command in a [resume] block. Add one in a manifest under the user harness directory to resume this harness.",
-		})
+		return verbErrCmd(ErrVerbNotResumable, "harness "+echoName(plan.harness)+" has no resume command", "tuios explain-agent-detect", "A harness manifest names its resume command in a [resume] block. Add one in a manifest under the user harness directory to resume this harness.")
 	case errors.Is(err, harness.ErrBadResumeID):
-		return hintedVerbError(ErrVerbNotResumable, "the recorded conversation id cannot be typed safely", &VerbHint{
-			Detail: "A resume command takes an id of letters, digits and _ . / : - only, which every shell reads as one argument. This id is not one, so it is never typed.",
-		})
+		return verbErrDetail(ErrVerbNotResumable, "the recorded conversation id cannot be typed safely", "A resume command takes an id of letters, digits and _ . / : - only, which every shell reads as one argument. This id is not one, so it is never typed.")
 	}
 	return mapResolveErr(err, sess)
 }

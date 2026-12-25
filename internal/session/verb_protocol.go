@@ -868,20 +868,11 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 	cs.mu.Unlock()
 
 	if p.Protocol > VerbProtocolVersion {
-		return nil, hintedVerbError(ErrVerbProtocolMismatch,
-			fmt.Sprintf("client speaks protocol %d but this daemon only speaks up to %d", p.Protocol, VerbProtocolVersion),
-			&VerbHint{
-				Command: "tuios kill-server",
-				Detail: fmt.Sprintf("The daemon (version %s) is older than the client (version %s) and was left running across an upgrade. Restarting it lets the newer client connect.",
-					d.version, p.Version),
-			})
+		return nil, verbErrCmd(ErrVerbProtocolMismatch, fmt.Sprintf("client speaks protocol %d but this daemon only speaks up to %d", p.Protocol, VerbProtocolVersion), "tuios kill-server", fmt.Sprintf("The daemon (version %s) is older than the client (version %s) and was left running across an upgrade. Restarting it lets the newer client connect.",
+			d.version, p.Version))
 	}
 	if p.Protocol > 0 && p.Protocol < MinVerbProtocolVersion {
-		return nil, hintedVerbError(ErrVerbProtocolMismatch,
-			fmt.Sprintf("client speaks protocol %d but this daemon no longer serves anything below %d", p.Protocol, MinVerbProtocolVersion),
-			&VerbHint{
-				Detail: fmt.Sprintf("The client (version %s) is older than the daemon (version %s). Upgrade the client.", p.Version, d.version),
-			})
+		return nil, verbErrDetail(ErrVerbProtocolMismatch, fmt.Sprintf("client speaks protocol %d but this daemon no longer serves anything below %d", p.Protocol, MinVerbProtocolVersion), fmt.Sprintf("The client (version %s) is older than the daemon (version %s). Upgrade the client.", p.Version, d.version))
 	}
 
 	if p.Client != "" {

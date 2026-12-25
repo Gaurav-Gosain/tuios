@@ -54,9 +54,7 @@ func (u *linkFileUsage) takeEntries(peer string, n int, limit int64, now time.Ti
 }
 
 func tooManyEntries(policy config.LinkPolicy) *verbError {
-	return hintedVerbError(ErrVerbBusy, peerName(policy.Peer)+" made too many new files and folders on "+thisMachineName()+". It may make "+strconv.FormatInt(policy.FilesMaxEntries, 10)+" in ten minutes (files_max_entries). Nothing was written.", &VerbHint{
-		Detail: "Wait a few minutes, then try again. To allow more, raise files_max_entries in the config of " + thisMachineName() + ".",
-	})
+	return verbErrDetail(ErrVerbBusy, peerName(policy.Peer)+" made too many new files and folders on "+thisMachineName()+". It may make "+strconv.FormatInt(policy.FilesMaxEntries, 10)+" in ten minutes (files_max_entries). Nothing was written.", "Wait a few minutes, then try again. To allow more, raise files_max_entries in the config of "+thisMachineName()+".")
 }
 
 func (d *Daemon) claimLinkDirs(cs *connState, fsys fileFS, dir string) *verbError {

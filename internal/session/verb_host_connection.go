@@ -92,10 +92,7 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 
 func hostConnectionError(host string, err error) *verbError {
 	if refused, ok := errors.AsType[*federation.RefusedError](err); ok {
-		return hintedVerbError(ErrVerbHostRefused, refused.Error(), &VerbHint{
-			Param:  "host",
-			Detail: "The host is up. Close a connection to it, then try again.",
-		})
+		return verbErrParam(ErrVerbHostRefused, refused.Error(), "host", "The host is up. Close a connection to it, then try again.")
 	}
 	message, code := federationErrorText(err)
 	if errors.Is(err, context.DeadlineExceeded) {

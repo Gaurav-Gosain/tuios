@@ -137,10 +137,7 @@ func boundHistoryParts(parts []queuePart) ([]queuePart, []string) {
 }
 
 func replyHistoryRefusal(verb string) *verbError {
-	return hintedVerbError(ErrVerbNotHuman, verb+" is for the person at an attached client", &VerbHint{
-		Param:  "human_nonce",
-		Detail: "The reply history holds what the person sent, pasted logs included. Only a client attached right now, with the nonce its attach reply carried, reads or adds to it.",
-	})
+	return verbErrParam(ErrVerbNotHuman, verb+" is for the person at an attached client", "human_nonce", "The reply history holds what the person sent, pasted logs included. Only a client attached right now, with the nonce its attach reply carried, reads or adds to it.")
 }
 
 func (d *Daemon) replyHistoryHuman(cs *connState, nonce string) bool {
