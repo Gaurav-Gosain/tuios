@@ -412,7 +412,7 @@ func (a *App) tailnetMachines(node Tailnet, state func() TailnetState) {
 						mono("tuios pair", font.Body, tone.Text)
 					})
 				})
-				pairStep("3", func() { txt("Scan the code with this device.", font.Body, tone.Text) })
+				pairStep("3", a.scanStep)
 			})
 		})
 		ui.Show(func() bool { return !pick.Get().Tuios }, func() {

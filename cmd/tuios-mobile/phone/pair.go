@@ -319,9 +319,9 @@ func (a *App) pairOther(cam CameraState) {
 			exact(in)
 			in.Style(s.PaddingLeft(20), monoFace(font.Line))
 			ui.Show(func() bool { return strings.TrimSpace(p.typed.Get()) == "" }, func() {
-				button("Paste", lookPlain, func() { a.pastePair(clip.Text()) })
+				button("Paste", lookPlain, func() { a.pastePair(clip.Text()) }).Style(s.Radius(24))
 			}, func() {
-				button("Connect", lookMain, a.pairTyped)
+				button("Connect", lookMain, a.pairTyped).Style(s.Radius(24))
 			})
 		})
 	})

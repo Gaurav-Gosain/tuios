@@ -126,6 +126,16 @@ func (a *App) connectUnder() {
 	})
 }
 
+func (a *App) scanStep() {
+	txt(func() string {
+		a.on()
+		if a.camera() == CameraNone {
+			return "Copy the link under the code, and paste it here."
+		}
+		return "Scan the code with this device."
+	}, font.Body, tone.Text)
+}
+
 func (a *App) connectSteps() {
 	card(func() {
 		column(s.Padding(20), s.Gap(20)).Children(func() {
@@ -136,7 +146,7 @@ func (a *App) connectSteps() {
 					mono("tuios pair", font.Body, tone.Text)
 				})
 			})
-			pairStep("3", func() { txt("Scan the code with this device.", font.Body, tone.Text) })
+			pairStep("3", a.scanStep)
 		})
 	})
 	txt("No tuios there yet? Get it from tuios.dev.", font.Line, tone.Text2).Style(s.Padding(12, 4, 0, 4))

@@ -561,7 +561,7 @@ func (b *backend) Pair(ctx context.Context, link, name string, progress func(pho
 }
 
 func pairError(l pairclient.Link, err error) error {
-	again := "Run tuios pair on " + l.Machine + " again, then scan the new code."
+	again := "Run tuios pair on " + l.Machine + " again, then use the new code."
 	fault := func(f phone.PairFault, text, next string) error {
 		return &phone.PairError{Fault: f, Text: text, Next: next, Machine: l.Machine}
 	}

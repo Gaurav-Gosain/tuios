@@ -158,7 +158,7 @@ func machineShots() []shot {
 		{name: "pair-compare-long", prep: pair(longMachine, dc.TransportConnecting, context.Canceled), act: settle},
 		{name: "pair-name", prep: pair("studio", dc.TransportConnecting, phone.ErrNameInUse), act: settle},
 		{name: "pair-failed", prep: pair("studio", dc.TransportConnecting, fault(phone.PairUnreachable, "studio", "The app cannot reach studio.", "Turn on Tailscale on this device, or join the same Wi-Fi network as studio.")), act: settle},
-		{name: "pair-used", prep: pair(longMachine, dc.TransportConnecting, fault(phone.PairUsed, longMachine, "This code does not work any more.", "Run tuios pair on "+longMachine+" again, then scan the new code.")), act: settle},
+		{name: "pair-used", prep: pair(longMachine, dc.TransportConnecting, fault(phone.PairUsed, longMachine, "This code does not work any more.", "Run tuios pair on "+longMachine+" again, then use the new code.")), act: settle},
 		{name: "pair-done", prep: pair("studio", dc.TransportUp, nil), act: settle},
 		{name: "pair-waits", prep: pairs("studio", dc.TransportUp, true, nil), act: settle},
 		{name: "pair-saved", prep: pair("studio", dc.TransportDown, nil), act: settle},
