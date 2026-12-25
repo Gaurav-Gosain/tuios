@@ -31,22 +31,32 @@ const (
 	probe      = "MMMMMMMMMM"
 )
 
+type shapeKey struct {
+	text string
+	face uint8
+}
+
 type faces struct {
-	size  float32
-	cellW float32
-	cellH float32
-	base  float32
-	mono  [4]s.Attr
-	more  s.Attr
+	size   float32
+	scale  float32
+	w10    float32
+	cellW  float32
+	cellH  float32
+	base   float32
+	mono   [4]s.Attr
+	more   s.Attr
+	shaped map[shapeKey]*ui.TextLayout
 }
 
 func faceAt(size float32) s.Attr { return s.Of(s.Font(MonoFont), s.FontSize(size)) }
 
 func (f *faces) set(pt *ui.Painter, size float32) {
-	if f.size == size && f.cellW > 0 {
+	sc := pt.Scale()
+	if f.size == size && f.scale == sc && f.cellW > 0 {
 		return
 	}
-	*f = faces{size: size, cellH: termLine * size}
+	w10 := f.w10
+	*f = faces{size: size, scale: sc, w10: w10, cellH: termLine * size}
 	for i := range f.mono {
 		face := faceAt(size)
 		if i&1 != 0 {
@@ -63,18 +73,41 @@ func (f *faces) set(pt *ui.Painter, size float32) {
 	f.base = f.cellH/2 + (m.Ascent-m.Descent)/2
 }
 
-func (f *faces) of(run termview.Run, first rune) s.Attr {
+func (f *faces) index(run termview.Run, first rune) uint8 {
 	if moreRunes[first] && run.Cells == 1 {
-		return f.more
+		return 4
 	}
-	i := 0
+	var i uint8
 	if run.Bold {
 		i |= 1
 	}
 	if run.Italic {
 		i |= 2
 	}
-	return f.mono[i]
+	return i
+}
+
+func (f *faces) attr(idx uint8) s.Attr {
+	if idx == 4 {
+		return f.more
+	}
+	return f.mono[idx]
+}
+
+func (f *faces) shape(pt *ui.Painter, run termview.Run, first rune) *ui.TextLayout {
+	idx := f.index(run, first)
+	k := shapeKey{text: run.Text, face: idx}
+	if l := f.shaped[k]; l != nil {
+		return l
+	}
+	l := pt.ShapeText(run.Text, f.attr(idx), 0)
+	if f.shaped == nil {
+		f.shaped = make(map[shapeKey]*ui.TextLayout, 128)
+	} else if len(f.shaped) >= 512 {
+		clear(f.shaped)
+	}
+	f.shaped[k] = l
+	return l
 }
 
 func paintLine(pt *ui.Painter, l *ui.TextLayout, x, y float32, c s.Color) {
@@ -166,7 +199,10 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	if f.Cols <= 0 || f.Rows <= 0 {
 		return
 	}
-	w10 := pt.ShapeText(probe, faceAt(10), 0).Width / 100
+	if v.faces.w10 <= 0 {
+		v.faces.w10 = pt.ShapeText(probe, faceAt(10), 0).Width / 100
+	}
+	w10 := v.faces.w10
 	if w10 <= 0 {
 		return
 	}
@@ -231,18 +267,16 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 		ps.caret.X += float32(cur.X) * cellW
 		ps.caret.Y += float32(cur.Y) * cellH
 	}
-	pt.Clip(rect, 12, func() {
-		v.drawFrame(pt, x, y, f)
-		v.drawCompose(pt, rect, bg)
-		if overflow {
-			edge, angle := rect, float32(180)
-			edge.H = 40
-			if back || ps.shownFrom == 0 {
-				edge.Y, angle = rect.Y+rect.H-edge.H, 0
-			}
-			pt.FillGradient(edge, ui.LinearGradient{From: bg, To: bg.Alpha(0), Angle: angle}, 0)
+	v.drawFrame(pt, rect, x, y, f)
+	v.drawCompose(pt, rect, bg)
+	if overflow {
+		edge, angle := rect, float32(180)
+		edge.H = 40
+		if back || ps.shownFrom == 0 {
+			edge.Y, angle = rect.Y+rect.H-edge.H, 0
 		}
-	})
+		pt.FillGradient(edge, ui.LinearGradient{From: bg, To: bg.Alpha(0), Angle: angle}, 0)
+	}
 }
 
 func (v *paneView) drawCompose(pt *ui.Painter, rect ui.Rect, bg s.Color) {
@@ -335,7 +369,7 @@ func drawPicture(pt *ui.Painter, x, y float32, im termview.Image, cellW, cellH f
 	pt.ImageRegion(bm, ui.Rect{X: float32(im.SrcX), Y: float32(im.SrcY), W: float32(im.SrcW), H: float32(im.SrcH)}, at)
 }
 
-func (v *paneView) drawFrame(pt *ui.Painter, x, y float32, f termview.Frame) {
+func (v *paneView) drawFrame(pt *ui.Painter, bounds ui.Rect, x, y float32, f termview.Frame) {
 	cellW, cellH := v.faces.cellW, v.faces.cellH
 	scale := pt.Scale()
 	if scale <= 0 {
@@ -348,8 +382,13 @@ func (v *paneView) drawFrame(pt *ui.Painter, x, y float32, f termview.Frame) {
 		x0, x1, y0, y1 := colX(run.Col), colX(run.Col+run.Cells), snap(ly), snap(ly+cellH)
 		return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 	}
-	for row, line := range f.Lines {
-		for _, run := range line.Runs {
+	firstRow, lastRow := 0, len(f.Lines)
+	if cellH > 0 {
+		firstRow = max(0, int(math.Floor(float64((bounds.Y-y)/cellH))))
+		lastRow = min(len(f.Lines), int(math.Ceil(float64((bounds.Y+bounds.H-y)/cellH))))
+	}
+	for row := firstRow; row < lastRow; row++ {
+		for _, run := range f.Lines[row].Runs {
 			if run.Bg != nil {
 				pt.Fill(cellOf(row, run), col(run.Bg), 0)
 			}
@@ -360,7 +399,8 @@ func (v *paneView) drawFrame(pt *ui.Painter, x, y float32, f termview.Frame) {
 			drawPicture(pt, x, y, im, cellW, cellH)
 		}
 	}
-	for row, line := range f.Lines {
+	for row := firstRow; row < lastRow; row++ {
+		line := f.Lines[row]
 		base := y + float32(row)*cellH + v.faces.base
 		for i, run := range line.Runs {
 			cell := cellOf(row, run)
@@ -374,7 +414,7 @@ func (v *paneView) drawFrame(pt *ui.Painter, x, y float32, f termview.Frame) {
 			case unicode.Is(unicode.Co, r):
 				drawSymbol(pt, cell, roomFor(line, i, f.Cols), r, v.faces.size, inkOf(run))
 			default:
-				paintLine(pt, pt.ShapeText(run.Text, v.faces.of(run, r), 0), cell.X, base, inkOf(run))
+				paintLine(pt, v.faces.shape(pt, run, r), cell.X, base, inkOf(run))
 			}
 		}
 	}
@@ -383,7 +423,8 @@ func (v *paneView) drawFrame(pt *ui.Painter, x, y float32, f termview.Frame) {
 			drawPicture(pt, x, y, im, cellW, cellH)
 		}
 	}
-	for row, line := range f.Lines {
+	for row := firstRow; row < lastRow; row++ {
+		line := f.Lines[row]
 		if line.SelTo > line.SelFrom {
 			pt.Fill(ui.Rect{X: x + float32(line.SelFrom)*cellW, Y: y + float32(row)*cellH, W: float32(line.SelTo-line.SelFrom) * cellW, H: cellH}, tone.Accent.Alpha(0.31), 2)
 		}
@@ -403,7 +444,7 @@ func (v *paneView) drawFrame(pt *ui.Painter, x, y float32, f termview.Frame) {
 		}
 		if run, ok := runAt(f.Lines[cur.Y], cur.X); ok {
 			r, _ := utf8.DecodeRuneInString(run.Text)
-			paintLine(pt, pt.ShapeText(run.Text, v.faces.of(run, r), 0), cell.X, cell.Y+v.faces.base, ink)
+			paintLine(pt, v.faces.shape(pt, run, r), cell.X, cell.Y+v.faces.base, ink)
 		}
 	}
 }
