@@ -574,9 +574,6 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	a.System("island", "hold")
 	time.Sleep(time.Second)
 	a.Snap(device + "-island-large")
-	if dir := os.Getenv("TUIOS_SHOTS"); dir != "" {
-		a.System("shot", filepath.Join(dir, device+"-island-large-robot.png"))
-	}
 	a.System("home", "")
 	time.Sleep(time.Second)
 	a.System("island", "tap")
