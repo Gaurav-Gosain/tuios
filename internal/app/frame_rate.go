@@ -30,6 +30,9 @@ type frameRate struct {
 	outputMaybe         bool
 	shownWanted         bool
 	inputWanted         bool
+	paneKey             bool
+	keyWaiting          bool
+	keyTimer            *time.Timer
 }
 
 func cursorState(c *tea.Cursor) tea.Cursor {

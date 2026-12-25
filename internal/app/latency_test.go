@@ -173,16 +173,14 @@ func waitClient(w *terminal.Window, want string) bool {
 // TestKeystrokeToPaneComposesAnIdenticalFrame is a count rather than a timing,
 // so it is not gated and does not care what else the machine is doing.
 //
-// bubbletea composes after every message it delivers, and Update forces
-// renderSkipped to false for every key ("Any user input must produce a fresh
-// frame", update.go). For a key forwarded to a daemon pane that is a frame
-// composed before anything has changed: the key went out on the socket, the
-// guest has not answered yet, and the pane still holds exactly what it held.
-// The echo arrives later as PTY output and composes a second frame, which is
-// the one that carries it.
+// A key forwarded to a daemon pane changes nothing on screen by itself: the
+// key went out on the socket, the guest has not answered yet, and the pane
+// still holds exactly what it held. The echo arrives later as PTY output and
+// composes the frame that carries it. key_frame.go relies on this to hold the
+// frame for the key until the pane answers.
 //
-// This pins that the first of those two frames is byte-identical to the frame
-// before the keystroke, which is what makes it waste rather than latency. If a
+// This pins that a frame composed right after the key is byte-identical to the
+// frame before it, which is what makes it waste rather than latency. If a
 // future change makes a keystroke visibly alter the frame by itself, this test
 // fails and the reasoning above needs revisiting rather than the number.
 func TestKeystrokeToPaneComposesAnIdenticalFrame(t *testing.T) {

@@ -130,6 +130,8 @@ func typeIntoPane(msg tea.KeyPressMsg, o *app.OS, nvimNavigation bool) (*app.OS,
 			if err := focusedWindow.SendInput(rawInput); err != nil {
 				o.ChooseMode(app.WindowManagementMode, app.ModeCauseNoPane)
 				focusedWindow.InvalidateCache()
+			} else {
+				o.KeyWentToPane()
 			}
 			if !nvimNavigation {
 				for _, w := range o.MultifocusPeers() {

@@ -158,8 +158,6 @@ many rows the caller holds and the daemon sends only the rows past it.
 byte-for-byte unchanged, and version skew is safe both ways. At four panes a
 switch drops from ~11.5 MB and ~190 ms of daemon encode to ~0.6 MB and ~10 ms.
 
-### Measured and deliberately not changed
-
 `BenchmarkEventPublishNoSubs` (new): the control-plane publish every chunk
 raises, on a hub every pane shares. 56 ns serial, 110 ns with four panes
 publishing at once, 0 allocs. That is 5-10% of what a chunk already costs, and
@@ -362,27 +360,22 @@ reports 0 wire bytes over 10 s with `ticks=104 work=0 render=0`.
 
 ### Measured and deliberately not changed
 
-**A keystroke to a pane composes a frame worth nothing.** bubbletea composes
-after every message, and `Update` forces a fresh frame for every key ("Any user
-input must produce a fresh frame"). For a key forwarded to a daemon pane, that
-frame is composed before anything has changed: the bytes went out on the socket,
-the guest has not answered, and the pane holds what it held. The echo composes a
-second frame later, and that is the one carrying it.
-`TestKeystrokeToPaneComposesAnIdenticalFrame` pins that the first frame is
-byte-identical to the one before the key, so this is waste rather than latency,
-and it is a count so it holds whatever else the machine is doing. It costs 1.66
-ms at one pane and 4.44 ms at four, and because it runs on the Update goroutine
-it also delays the echo message queued behind it.
+**A keystroke to a pane composed a frame worth nothing. It no longer does.**
+bubbletea composes after every message, and `Update` forces a fresh frame for
+every key. For a key forwarded to a pane, that frame was composed before
+anything had changed, and because it ran on the Update goroutine the echo
+waited behind it. `TestKeystrokeToPaneComposesAnIdenticalFrame` pins that the
+frame is byte-identical to the one before the key.
 
-This is now the largest remaining term and it is left alone deliberately. Fixing
-it means letting `internal/input` tell `Update` that a key was forwarded
-verbatim and changed nothing else, so the compose can be skipped. The set of
-keys that *do* change something locally is large and easy to get wrong (mode
-changes, prefixes, overlays, copy mode, showkeys, which literally draws the key
-you pressed), and getting it wrong produces the worst class of bug this project
-can ship: a character that does not appear until something else redraws. It
-wants a damage-tracking design and a verification pass on the real screen, not a
-predicate bolted onto a latency fix.
+The frame for such a key now waits for the pane's answer
+(`internal/app/key_frame.go`). It is held, never dropped: any other frame
+includes it, and a timer draws it after 8 ms when no answer comes, so a change
+the key itself made still reaches the screen. Only the path that writes a key
+to a pane holds a frame. Prefix, overlay, copy mode and window mode keys draw
+at once. `TestHeldKeyFramesEndTheSame` types at random into a client that
+holds and one that does not, and compares every cell.
+
+### Measured and deliberately not changed
 
 **The compositor has no hotspot to delete.** A CPU profile over `GetCanvas` at
 207x55 attributes 37.8% cumulative to `ansi.stringWidth` and its grapheme

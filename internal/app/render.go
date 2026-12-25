@@ -834,6 +834,7 @@ func (m *OS) View() tea.View {
 
 	compose := func() bool {
 		m.FlushPendingBSPSync()
+		m.keyFrameDrawn()
 		composeStart := time.Now()
 		content, ok := m.safeComposeFrame()
 		cost := time.Since(composeStart)

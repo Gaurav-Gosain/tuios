@@ -983,7 +983,7 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if dc := m.dndDropDeadline(); dc != nil {
 		cmd = tea.Batch(cmd, dc)
 	}
-	if m.frameRate.program != nil && (!m.renderSkipped || isPersonInput(msg) || m.flushWhileIdle(msg)) {
+	if m.frameRate.program != nil && !m.keyFrameHeld(msg) && (!m.renderSkipped || isPersonInput(msg) || m.flushWhileIdle(msg)) {
 		cmd = tea.Batch(cmd, flushCmd)
 	}
 	return model, cmd
@@ -1204,6 +1204,10 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case FrameShownMsg:
 		return m, m.handleFrameShown()
+
+	case keyFrameDueMsg:
+		m.renderSkipped = !m.frameRate.keyWaiting
+		return m, nil
 
 	case frameDueMsg:
 		m.frameRate.dueArmed = false
@@ -2080,6 +2084,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if handler == nil {
 			return m, batchCmds(shakeCmd, m.armScreensaver())
 		}
+		m.frameRate.paneKey = false
 		newModel, cmd := handler(input, m)
 		if shakeCmd != nil {
 			cmd = batchCmds(cmd, shakeCmd)
@@ -2095,6 +2100,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			}
 		}
 		m.holdInputFrame()
+		m.holdKeyFrame()
 		return newModel, cmd
 
 	case tea.WindowSizeMsg:
