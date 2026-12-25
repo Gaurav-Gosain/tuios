@@ -208,6 +208,21 @@ func TestNotificationsWaitForAUse(t *testing.T) {
 	}
 }
 
+// TestALoweredCardHasAWayOut: when Android does not keep the card at the top,
+// its page says so and opens the settings, and not while the card is off.
+func TestALoweredCardHasAWayOut(t *testing.T) {
+	opened := 0
+	h := phone.Hooks{LiveCard: true, CardInWords: true, CardLowered: func() bool { return true }, RaiseCard: func() { opened++ }}
+	r := openSet(t, aPhone, h, phone.Settings{NotifyAsked: true})
+	r.settings("Live card")
+	r.tap("Open the device settings")
+	if opened != 1 {
+		t.Fatalf("opened %d times", opened)
+	}
+	r.flip("Agents at work")
+	r.hides("Open the device settings")
+}
+
 // TestBlockedNotificationsHaveAWayOut: when the device blocks them, the page
 // says so and opens the settings of the device.
 func TestBlockedNotificationsHaveAWayOut(t *testing.T) {

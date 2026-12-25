@@ -155,8 +155,25 @@ func End(last *Card) error {
 	}{last})
 }
 
-func call(method string, args any) error {
+// Lowered reports whether Android shows the card as an ordinary notification,
+// because live notifications are off for the app.
+func Lowered() bool {
+	if runtime.GOOS != "android" {
+		return false
+	}
+	var out struct {
+		Lowered bool `json:"lowered"`
+	}
+	return ask("lowered", nil, &out) == nil && out.Lowered
+}
+
+// Raise opens the settings of Android that turn live notifications on.
+func Raise() error { return call("raise", nil) }
+
+func call(method string, args any) error { return ask(method, args, nil) }
+
+func ask(method string, args, out any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), callWait)
 	defer cancel()
-	return mygo.Native(pluginID).Call(ctx, method, args, nil)
+	return mygo.Native(pluginID).Call(ctx, method, args, out)
 }
