@@ -588,15 +588,22 @@ func TestGrantsLeanRegressions(t *testing.T) {
 	}
 }
 
+// TestGrantsMatchLeanModel compares the grant checks with the Lean model on
+// random states. On Linux the clock of the daemon stands still, so none of its
+// timers fires beside the calls: go-files.sh reads which functions ran.
 func TestGrantsMatchLeanModel(t *testing.T) {
-	bin := gsModelBin(t)
 	seed := *specSeed
 	if seed == 0 {
 		seed = uint64(time.Now().UnixNano())
 	}
 	t.Logf("seed %d, %d states of %d calls (rerun with -spec.seed=%d)", seed, *grantCases, grantCalls, seed)
 	start := time.Now()
+	inStoppedTime(t, func(t *testing.T) { grantsMatchLeanModel(t, seed) })
+	t.Logf("%d states in %s", *grantCases, time.Since(start).Round(time.Millisecond))
+}
 
+func grantsMatchLeanModel(t *testing.T, seed uint64) {
+	bin := gsModelBin(t)
 	u := newGrantUniverse(t)
 	model := startLeanModel(t, bin)
 	caseOf := func(i int) gsCase { return gsGen(rand.New(rand.NewPCG(seed, uint64(i)))) }
@@ -622,7 +629,9 @@ func TestGrantsMatchLeanModel(t *testing.T) {
 			t.Fatalf("case %d: the model answered %d calls of %d", i, len(reply.Answers), len(c.Calls))
 		}
 		u.apply(t, c.State)
-		time.Sleep(*grantDelay / time.Duration(*grantCases))
+		if *grantDelay > 0 {
+			realSleep(*grantDelay / time.Duration(*grantCases))
+		}
 		if *grantApplyOnly {
 			continue
 		}
@@ -648,7 +657,6 @@ func TestGrantsMatchLeanModel(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d states in %s", *grantCases, time.Since(start).Round(time.Millisecond))
 	verbs := slices.Sorted(func(yield func(string) bool) {
 		for v := range seen {
 			if !yield(v) {

@@ -13,9 +13,10 @@
 # the list. A listed file that the calls no longer reach is reported and
 # does not fail.
 #
-# The test does not start its daemon, so no timer of the daemon runs beside
-# the calls and the list does not depend on the load of the machine. To check
-# that, compare a run with a run that has -grantspec.delay=60s.
+# The test does not start its daemon, and on Linux the daemon's clock stands
+# still, so no timer runs beside the calls and the list does not depend on the
+# load of the machine. Write the list on Linux. To check it, compare a run with
+# a run that has -grantspec.delay=25s, which is real time.
 #
 # Needs the model built (cd spec/grants && lake build).
 set -euo pipefail
