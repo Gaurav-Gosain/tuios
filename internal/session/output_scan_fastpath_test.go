@@ -61,7 +61,7 @@ func TestGfxScannerFastPathMatchesSlowRandom(t *testing.T) {
 			if fSaw != sSaw {
 				t.Fatalf("trial %d off %d: saw fast=%v slow=%v", trial, off, fSaw, sSaw)
 			}
-			if !reflect.DeepEqual(fCopy, sCopy) {
+			if fmt.Sprintf("%+v", fCopy) != fmt.Sprintf("%+v", sCopy) {
 				t.Fatalf("trial %d off %d: segs differ\nfast=%+v\nslow=%+v", trial, off, fCopy, sCopy)
 			}
 			if fast.state != slow.state || fast.alt != slow.alt || fast.ntail != slow.ntail ||

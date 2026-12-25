@@ -61,7 +61,8 @@ func chartTestText(ls []ckLine) string {
 			b.WriteString(s.t)
 		}
 		for _, s := range ln.right {
-			b.WriteString("  " + strings.TrimSpace(s.t))
+			b.WriteString("  ")
+			b.WriteString(strings.TrimSpace(s.t))
 		}
 		b.WriteByte('\n')
 	}

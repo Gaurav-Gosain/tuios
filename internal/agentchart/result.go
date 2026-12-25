@@ -95,13 +95,15 @@ func (c *Chart) Table() string {
 	var b strings.Builder
 	b.WriteString("name")
 	for _, s := range c.Series {
-		b.WriteString("\t" + s.Name)
+		b.WriteByte('\t')
+		b.WriteString(s.Name)
 	}
 	for i, x := range c.X {
 		if c.At != nil {
 			x = strings.TrimSuffix(time.UnixMilli(c.At[i]).UTC().Format(time.DateTime), " 00:00:00")
 		}
-		b.WriteString("\n" + x)
+		b.WriteByte('\n')
+		b.WriteString(x)
 		for _, s := range c.Series {
 			b.WriteByte('\t')
 			if v := s.Values[i]; v != nil {
