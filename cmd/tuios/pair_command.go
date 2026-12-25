@@ -1235,6 +1235,11 @@ func (s *pairServer) confirm(device, keyType, fp, check, from string, old []stri
 		was = "  Replaces: the pairing of " + strings.Join(old, " and ") + "\n"
 		ask = "Add this key and remove the old pairing?"
 	}
+	if f, ok := s.stdin.(*os.File); ok && s.atTerminal() {
+		if err := dropTypedInput(f); err != nil {
+			return false, "tuios cannot clear the keys that were typed before the question: " + err.Error() + ". Nothing is changed. Run tuios pair in another terminal"
+		}
+	}
 	fmt.Fprintf(s.prompt, "\nA device asks to pair.\n  Name:  %s\n  Check: %s\n  Key:   %s %s\n  From:  %s\n", device, check, keyType, fp, from)
 	if choose {
 		fmt.Fprintf(s.prompt, "%[3]s"+pairChoiceText, device, tomlHostKey(device), was)

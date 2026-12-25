@@ -72,7 +72,9 @@ func TestPairAsksWhatTheDeviceMayDo(t *testing.T) {
 			keysPath := filepath.Join(base, "authorized_keys")
 			args := []string{"--authorized-keys", keysPath, "--listen", "127.0.0.1:0", "--host-key", hostPub, "--advertise-ssh", "127.0.0.1:2222", "--timeout", "1m"}
 			pair := func(typed string) (pairReplyT, map[string]any, string) {
-				run := startPairStdin(t, base, typedInTerminal(t, typed), nil, args...)
+				screen, tty := pairTerminal(t)
+				run := startPairStdin(t, base, tty, nil, args...)
+				go typeAtTheQuestion(run, screen, typed)
 				ph := run.phone(t)
 				_, reply, err := post(ph.addr, http.MethodPost, "/v1/pair", pairBody(ph.token, "phone", phoneLine))
 				last, _ := run.wait(t, 15*time.Second)
@@ -107,6 +109,47 @@ func TestPairAsksWhatTheDeviceMayDo(t *testing.T) {
 			_, last, asked = pair("y\n")
 			if fmt.Sprint(last["allow"]) != tc.allow || strings.Contains(asked, "What may") {
 				t.Errorf("ASSERTION: the phone that pairs again got %v, want %s with the short question:\n%s", last["allow"], tc.allow, asked)
+			}
+		})
+	}
+}
+
+// TestPairDropsWhatWasTypedBeforeTheQuestion: keys typed in the terminal
+// before the phone asks do not answer the question, with Enter and without it.
+// The person then refuses, and nothing is paired.
+//
+// Negative control: with the waiting input kept, each case pairs the phone.
+func TestPairDropsWhatWasTypedBeforeTheQuestion(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
+	for _, tc := range []struct{ name, before, answer, allow string }{
+		{"1 and Enter", "1\n", "\n", ""},
+		{"1 without Enter", "1", "\n", ""},
+		{"y and Enter", "y\n", "n\n", "list,write"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, hostPub, phoneLine, cfg := pairDaemon(t, "")
+			keysPath := filepath.Join(base, "authorized_keys")
+			args := []string{"--authorized-keys", keysPath, "--listen", "127.0.0.1:0", "--host-key", hostPub, "--advertise-ssh", "127.0.0.1:2222", "--timeout", "1m"}
+			if tc.allow != "" {
+				args = append(args, "--allow", tc.allow)
+			}
+			screen, tty := pairTerminal(t)
+			run := startPairStdin(t, base, tty, nil, args...)
+			ph := run.phone(t)
+			if _, err := io.WriteString(screen, tc.before); err != nil {
+				t.Fatal(err)
+			}
+			go typeAtTheQuestion(run, screen, tc.answer)
+			_, reply, err := post(ph.addr, http.MethodPost, "/v1/pair", pairBody(ph.token, "phone", phoneLine))
+			last, _ := run.wait(t, 15*time.Second)
+			body, _ := os.ReadFile(cfg)
+			keys, _ := os.ReadFile(keysPath)
+			_ = os.WriteFile(filepath.Join(artifactDir(t), "typed-before.txt"), fmt.Appendf(nil, "reply %+v\nresult %v\nstderr:\n%s\nconfig.toml:\n%s", reply, last, run.stderr, body), 0o644)
+			if err != nil || !strings.Contains(run.stderr.String(), "A device asks to pair.") {
+				t.Fatalf("setup: no question: %v\n%s", err, run.stderr)
+			}
+			if reply.OK || last["ok"] != false || !strings.Contains(fmt.Sprint(last["error"]), "was not accepted") || len(keys) != 0 || strings.Contains(string(body), "phone") {
+				t.Errorf("ASSERTION: keys from before the question answered it: %+v %v\n%s\n%s", reply, last, keys, body)
 			}
 		})
 	}
@@ -351,17 +394,31 @@ func appendFile(t *testing.T, path, text string) {
 	}
 }
 
-func typedInTerminal(t *testing.T, text string) io.Reader {
+func pairTerminal(t *testing.T) (screen, tty *os.File) {
 	t.Helper()
 	screen, tty, err := pty.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tty.Close(); _ = screen.Close() })
-	if _, err := io.WriteString(screen, text); err != nil {
-		t.Fatal(err)
+	return screen, tty
+}
+
+func typeAtTheQuestion(run *pairRun, screen *os.File, text string) {
+	give := time.After(20 * time.Second)
+	look := time.NewTicker(20 * time.Millisecond)
+	defer look.Stop()
+	for {
+		select {
+		case <-give:
+			return
+		case <-look.C:
+			if asked := run.stderr.String(); strings.HasSuffix(asked, "refuse it: ") || strings.HasSuffix(asked, "[y/N] ") {
+				_, _ = io.WriteString(screen, text)
+				return
+			}
+		}
 	}
-	return tty
 }
 
 func pairAnswered(t *testing.T, base, hostPub, phoneLine, allow, way string) (pairReplyT, map[string]any, string) {
@@ -372,13 +429,17 @@ func pairAnswered(t *testing.T, base, hostPub, phoneLine, allow, way string) (pa
 		args = append(args, "--allow", allow)
 	}
 	var stdin io.Reader = strings.NewReader("y\n")
+	var screen *os.File
 	switch way {
 	case "terminal":
-		stdin = typedInTerminal(t, "y\n")
+		screen, stdin = pairTerminal(t)
 	case "flag":
 		args = append(args, "--yes")
 	}
 	run := startPairStdin(t, base, stdin, nil, args...)
+	if screen != nil {
+		go typeAtTheQuestion(run, screen, "y\n")
+	}
 	ph := run.phone(t)
 	_, reply, err := post(ph.addr, http.MethodPost, "/v1/pair", pairBody(ph.token, "phone", phoneLine))
 	last, exitErr := run.wait(t, 15*time.Second)
