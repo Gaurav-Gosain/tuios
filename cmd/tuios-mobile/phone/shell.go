@@ -53,6 +53,7 @@ func (a *App) shell() {
 			})
 		})
 	})
+	a.warmFonts()
 	a.liftOver()
 	ui.Show(func() bool { return a.tab.Get() != TabHome && !a.routers[a.tab.Get()].CanGoBack() }, func() {
 		ui.Shortcut(0, ui.KeyBack, func() { a.back() })
@@ -275,6 +276,105 @@ func barEdge(inset float32) float32 {
 		return 28
 	}
 	return inset + 12
+}
+
+func (a *App) warmFonts() {
+	c := ui.Current()
+	step := ui.NewSignal(0)
+	type warmIcon struct {
+		name string
+		size float32
+	}
+	type warmItem struct {
+		draw  s.Attr
+		extra []s.Attr
+		icons []warmIcon
+	}
+	var all []warmItem
+	const sample = "etaoinshrdlcumwfgypbvkxjqzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,-:/?%~_+'()·"
+	build := func() []warmItem {
+		uiFace := func(f appui.Font, weight int, feat string) s.Attr {
+			if weight == 0 {
+				weight = f.Weight
+			}
+			sz := ui.Untrack(textSize(f))
+			a := s.Of(s.Font(UIFont), s.FontSize(sz), s.LineHeight(f.Line/f.Size), s.FontWeight(weight))
+			if feat != "" {
+				a = s.Of(a, s.FontFeatures(feat))
+			}
+			return a
+		}
+		monoWarm := func(f appui.Font) s.Attr {
+			sz := ui.Untrack(textSize(f))
+			return s.Of(s.Font(MonoFont), s.FontSize(sz), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight))
+		}
+		const base = "cv11, ss01"
+		const tab = "cv11, ss01, tnum"
+		return []warmItem{
+			{draw: uiFace(font.Sheet, 0, base)},
+			{draw: uiFace(font.Header, 0, base), extra: []s.Attr{uiFace(font.Header, 0, tab)}},
+			{draw: uiFace(font.Name, 0, base)},
+			{draw: uiFace(font.Name, 400, "")},
+			{draw: uiFace(font.Body, 0, base)},
+			{draw: uiFace(font.Button, 0, base)},
+			{draw: uiFace(font.Line, 0, base), extra: []s.Attr{uiFace(font.Line, 0, tab)}},
+			{draw: uiFace(font.Line, 500, base)},
+			{draw: uiFace(font.Line, 600, base)},
+			{draw: uiFace(font.Section, 0, base), extra: []s.Attr{uiFace(font.Section, 0, tab)}},
+			{draw: uiFace(font.Small, 0, base), extra: []s.Attr{uiFace(font.Small, 0, tab)}},
+			{draw: uiFace(workFont, 0, base)},
+			{draw: uiFace(fontStep, 400, base), extra: []s.Attr{uiFace(fontStep, 400, tab)}},
+			{draw: uiFace(fontStep, 500, base)},
+			{draw: uiFace(fontStep, 600, base), extra: []s.Attr{uiFace(fontStep, 600, tab)}},
+			{draw: uiFace(fontResult, 0, base), extra: []s.Attr{uiFace(fontResult, 0, tab)}},
+			{draw: monoWarm(fontCode)},
+			{icons: []warmIcon{
+				{"columns-2", 20}, {"rows-2", 20}, {"plus", 20}, {"chevrons-right", 20}, {"maximize-2", 20}, {"x", 20},
+				{"clipboard-paste", 20}, {"command", 20}, {"laptop", 20}, {"bell", 20}, {"settings-2", 20},
+				{"layout-grid", 20}, {"folder", 20}, {"arrow-down", 20}, {"chevron-right", 20}, {"chevron-down", 18},
+				{"chevron-down", 16}, {"search", 19}, {"search", 20}, {"users", 20}, {"history", 20}, {"mail", 20}, {"terminal", 20},
+				{"folder-plus", 20}, {"brain", 20}, {"file-pen", 20}, {"file-text", 20}, {"ellipsis", 21}, {"chevron-left", 22},
+				{"wifi-off", 14}, {"wifi-off", 18}, {"wifi-off", 20}, {"trash-2", 19}, {"pencil", 19}, {"circle-alert", 20},
+				{"sliders-horizontal", 20}, {"palette", 20}, {"shield", 20}, {"info", 20}, {"refresh-cw", 20},
+				{"chevron-right", 18}, {"chevron-right", 19}, {"bot", 20}, {"message-square", 20},
+			}},
+		}
+	}
+	ui.Show(func() bool { return step.Get() >= 0 }, func() {
+		var box ui.Element
+		box = ui.Box().PassThrough(true).AccessHidden(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(s.Px(1))).Draw(func(pt *ui.Painter, _ ui.Rect) {
+			if all == nil {
+				all = build()
+			}
+			i := step.Peek()
+			if i >= len(all) {
+				c.Post(func() { step.Set(-1) })
+				return
+			}
+			it := all[i]
+			pt.Clip(ui.Rect{X: 0, Y: 0, W: 1, H: 1}, 0, func() {
+				ink := s.RGB(255, 255, 255)
+				if len(it.icons) > 0 {
+					for _, icn := range it.icons {
+						if ic := icon(icn.name); ic != nil {
+							pt.Icon(ic, ui.Rect{X: 50, Y: 50, W: icn.size, H: icn.size}, ink)
+						}
+					}
+					return
+				}
+				l := pt.ShapeText(sample, it.draw, 0)
+				pt.Text(l, 50, 50, ink)
+				for _, ex := range it.extra {
+					le := pt.ShapeText("0123456789smhdwy now·,-:/%Aa", ex, 0)
+					pt.Text(le, 50, 50, ink)
+				}
+			})
+			c.Post(func() {
+				step.Set(i + 1)
+				box.Repaint()
+			})
+		})
+	})
 }
 
 // newButton opens New. A long press offers the last starts.
