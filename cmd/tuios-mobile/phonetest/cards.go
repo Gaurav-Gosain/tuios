@@ -175,7 +175,7 @@ func rest(tt *ui.Tester) {
 func (c Card) Faults(tt *ui.Tester, step func(name string)) []string {
 	var out []string
 	in := func(name string) bool {
-		n, ok := tt.AccessNamed(name)
+		n, ok := named(tt, name)
 		return ok && n.Bounds.H >= 43.5 && n.Bounds.Y+n.Bounds.H <= c.H
 	}
 	look := func(read bool) bool {
@@ -190,10 +190,10 @@ func (c Card) Faults(tt *ui.Tester, step func(name string)) []string {
 	allow := look(false)
 	seen("")
 	for _, name := range []string{"Look: " + cardAsks, cardAsks + " asks to run a command", "Look: " + cardAsks} {
-		if allow || !in(name) || tt.Click(name) != nil {
+		if allow || !in(name) {
 			continue
 		}
-		rest(tt)
+		touch(tt, name)
 		allow = look(false)
 		seen("open")
 	}
@@ -205,7 +205,11 @@ func (c Card) Faults(tt *ui.Tester, step func(name string)) []string {
 	}
 	read := false
 	down := func() {
-		tt.Scroll(ui.Point{X: c.W / 2, Y: c.H * 0.6}, 0, 80)
+		x := c.W / 2
+		if c.On != "" {
+			x = c.W * 0.75
+		}
+		tt.Scroll(ui.Point{X: x, Y: c.H * 0.6}, 0, 80)
 		rest(tt)
 	}
 	for range 60 {
@@ -214,8 +218,8 @@ func (c Card) Faults(tt *ui.Tester, step func(name string)) []string {
 		}
 		if in("Read more") {
 			was := c.places(tt)
-			read = tt.Click("Read more") == nil
-			rest(tt)
+			read = true
+			touch(tt, "Read more")
 			if in("Read more") && slices.Equal(was, c.places(tt)) {
 				out = append(out, "Read more does not move")
 			}
@@ -243,39 +247,56 @@ func (c Card) Faults(tt *ui.Tester, step func(name string)) []string {
 // text is the command as it shows.
 func (c Card) text(tt *ui.Tester) (ui.AccessInfo, bool) {
 	first, _, _ := strings.Cut(c.Command, "\n")
+	return last(tt, func(name string) bool { return strings.HasPrefix(name, first) })
+}
+
+// last is the last element on the screen that is names. A tablet shows the request
+// in the list of Home too, before its page.
+func last(tt *ui.Tester, is func(string) bool) (out ui.AccessInfo, ok bool) {
 	for _, n := range tt.AccessAll() {
-		if strings.HasPrefix(n.Name, first) {
-			return n, true
+		if is(n.Name) {
+			out, ok = n, true
 		}
 	}
-	return ui.AccessInfo{}, false
+	return out, ok
+}
+
+func named(tt *ui.Tester, name string) (ui.AccessInfo, bool) {
+	return last(tt, func(n string) bool { return n == name })
+}
+
+func touch(tt *ui.Tester, name string) {
+	n, _ := named(tt, name)
+	tt.ClickAt(ui.Point{X: n.Bounds.X + n.Bounds.W/2, Y: n.Bounds.Y + n.Bounds.H/2})
+	rest(tt)
 }
 
 // places are where the command and the lines about its risk are.
 func (c Card) places(tt *ui.Tester) []ui.Rect {
-	command, _ := tt.Find(c.Command)
-	out := []ui.Rect{command}
+	command, _ := named(tt, c.Command)
+	out := []ui.Rect{command.UnclippedBounds}
 	for _, rule := range c.Risk {
-		line, _ := tt.Find(riskLine(rule))
-		out = append(out, line)
+		line, _ := named(tt, riskLine(rule))
+		out = append(out, line.UnclippedBounds)
 	}
 	return out
 }
 
 func (c Card) unseen(tt *ui.Tester, read bool) (out []string) {
-	allow, ok := tt.AccessNamed("Allow once")
+	allow, ok := named(tt, "Allow once")
 	if !ok || allow.Bounds.H == 0 {
 		return nil
 	}
 	top := float32(0)
-	if n, ok := tt.AccessNamed("Later: " + cardAsks); ok {
+	if n, ok := named(tt, "Later: "+cardAsks); ok {
 		top = n.Bounds.Y + n.Bounds.H - 14
-	} else if n, ok := tt.AccessNamed("More for " + cardAsks); ok {
+	} else if n, ok := named(tt, "More for "+cardAsks); ok {
 		top = n.Bounds.Y + n.Bounds.H
 	}
 	low := allow.Bounds.Y
 	within := func(what, text string) {
-		box, ok := tt.Find(text)
+		n, ok := named(tt, text)
+		box := n.UnclippedBounds
 		switch {
 		case !ok:
 			out = append(out, "Allow once shows without "+what)
