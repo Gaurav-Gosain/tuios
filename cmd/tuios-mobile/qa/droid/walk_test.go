@@ -571,6 +571,7 @@ func (w *walk) crowd() {
 	}
 	w.root("Home")
 	w.See("agent", 20*time.Second)
+	w.allRows()
 	w.page("crowd-home", false)
 	w.fling("Home with 30 agents", Rect{w.width / 12, w.high / 3, w.width * 5 / 12, w.high * 5 / 6})
 	w.m.open("flood", "sh", "-c", "seq 1 20000; exec cat")
@@ -578,6 +579,13 @@ func (w *walk) crowd() {
 	w.See("20000", 30*time.Second)
 	w.fling("pane with 20000 lines", w.terminal("flood").At)
 	w.memory("with 30 agents and 20000 lines")
+}
+
+// allRows opens the group of Home that shows only its first rows.
+func (w *walk) allRows() {
+	w.t.Helper()
+	w.TapNode(w.Find("the button for the other rows", 5*time.Second, func(n Node) bool { return n.Press && strings.HasSuffix(n.Text, " more") }))
+	time.Sleep(time.Second)
 }
 
 // feel measures what a hand feels: even frames while things move, what the
