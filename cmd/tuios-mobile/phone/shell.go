@@ -107,7 +107,7 @@ const (
 // beside the page.
 func (a *App) region(t Tab) {
 	first := []func(){TabHome: a.home, TabProjects: a.projects, TabTerminal: a.terminal, TabMore: a.more}[t]
-	split := func() bool { return t == TabHome && a.wide() && !a.alone() && !a.besideTalk() }
+	split := func() bool { return t == TabHome && a.homeSplit() }
 	rt := a.routers[t]
 	rt.Transition, rt.Animation = ui.PageSlide, &pageSpring
 	if t == TabHome {
@@ -154,6 +154,21 @@ func (a *App) region(t Tab) {
 			})
 		})
 	})
+}
+
+// homeSplit reports whether Home keeps its list beside the page.
+func (a *App) homeSplit() bool { return a.wide() && !a.alone() && !a.besideTalk() }
+
+// pageLeft is where the page starts that a notice belongs to: after the rail,
+// and after the list of Home.
+func (a *App) pageLeft() float32 {
+	switch {
+	case !a.wide():
+		return 0
+	case a.tab.Get() == TabHome && a.homeSplit():
+		return railWidth + a.listWidth()
+	}
+	return railWidth
 }
 
 // pageTone is the color under a page: the ground, or the sheet beside a list.

@@ -96,7 +96,7 @@ func (a *App) notices() {
 	}
 	ui.Show(func() bool { return a.note.Get().text != "" }, func() {
 		ui.Overlay(func() {
-			row(rises(), s.Position(s.Absolute), s.Left(0), s.Right(0), s.Justify(s.Center), s.PaddingX(margin), s.Top(func() s.Length {
+			row(rises(), s.Position(s.Absolute), s.Left(func() s.Length { return s.Px(safe.Get().Left + a.pageLeft()) }), s.Right(0), s.Justify(s.Center), s.PaddingX(margin), s.Top(func() s.Length {
 				if talks() {
 					return s.Px(safe.Get().Top + 72)
 				}

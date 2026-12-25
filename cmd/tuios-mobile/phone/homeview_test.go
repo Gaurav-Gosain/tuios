@@ -175,3 +175,29 @@ func TestANoticeIsNoAgent(t *testing.T) {
 	r.settle()
 	r.sees("Low memory on laptop. tuios starts no new agents until 2 GB of memory is free.")
 }
+
+// TestTheListOfATablet: the line under the title of Home stays short, so that it
+// does not wrap in the list, the name of an agent gets the room before its
+// project, and a notice is in the middle of the page beside the list.
+func TestTheListOfATablet(t *testing.T) {
+	const name = "refund-path-tests"
+	in := func(place string) *rig {
+		return open(t, aTablet, func(b *phonetest.Backend) {
+			m := &b.Machines[0]
+			m.State.Agents = append(m.State.Agents, dc.Agent{Window: "x1", Session: place, Name: name, Harness: "claude-code", State: dc.AgentWorking, StateAt: phonetest.Ago(0)})
+			m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
+		})
+	}
+	r := in("web")
+	r.sees("3 at work, 1 stopped, 1 finished")
+	whole, _ := r.Find(name)
+	if now, _ := in("customer-dashboard-redesign-phase-two").Find(name); now.W < whole.W-1 {
+		t.Errorf("with a long project the name has %v, and with a short one %v", now.W, whole.W)
+	}
+	r.a.Toast("Saved.")
+	r.settle()
+	note, ok := r.Find("Saved.")
+	if !ok || note.X < 500 {
+		t.Errorf("the notice is at %v, over the list", note)
+	}
+}

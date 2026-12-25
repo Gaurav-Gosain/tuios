@@ -136,16 +136,21 @@ func equalEntries(x, y []entry) bool {
 }
 
 // homeLine is the line under the title: "2 at work, 1 stopped, 1
-// finished". It is never empty, so that the page under it keeps its place.
+// finished". The agents that are ready count when nothing else does, because
+// their group is below. It is never empty, so that the page under it keeps its
+// place.
 func homeLine(b Inbox) string {
 	var parts []string
 	for _, p := range []struct {
 		n    int
 		word string
-	}{{len(b.Working), "at work"}, {len(b.Failed), "stopped"}, {len(b.Done), "finished"}, {len(b.Ready), "ready"}} {
+	}{{len(b.Working), "at work"}, {len(b.Failed), "stopped"}, {len(b.Done), "finished"}} {
 		if p.n > 0 {
 			parts = append(parts, strconv.Itoa(p.n)+" "+p.word)
 		}
+	}
+	if len(parts) == 0 && len(b.Ready) > 0 {
+		return strconv.Itoa(len(b.Ready)) + " ready"
 	}
 	return cmp.Or(strings.Join(parts, ", "), "0 at work")
 }
@@ -213,7 +218,7 @@ func (a *App) homeRow(e entry) {
 	face := tap(strings.Join(strings.Fields(e.name+", "+e.where+", "+e.asks+" "+e.words), " "), func() { a.opensHead(e.to) }).
 		Style(s.Direction(s.Horizontal), s.Align(across), s.Gap(14), s.Padding(12, 12), s.Radius(20), s.Dynamic(func() s.Attr {
 			if open() {
-				return raisedStyle
+				return s.Of(s.Background(tone.Raised))
 			}
 			return s.Of(s.Background(s.Transparent))
 		})).AccessSelected(open).Children(func() {
@@ -222,9 +227,8 @@ func (a *App) homeRow(e entry) {
 			row(s.Gap(8)).Children(func() {
 				line(e.name, font.Name, tone.Text).Style(s.Shrink(1), a.goes(e.to, headName))
 				ui.Show(func() bool { return a.scale() < largeText }, func() {
-					line(e.short, font.Line, tone.Text3).Style(s.Shrink(1), s.MinWidth(min(36, 9*float32(len(e.short)))))
-				})
-				ui.Box().Style(s.Grow(1))
+					line(e.short, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0), s.MinWidth(min(60, 9*float32(len(e.short)))))
+				}, func() { ui.Box().Style(s.Grow(1)) })
 				txt(func() string {
 					a.clock.Get()
 					return Age(a.now(), e.since, e.timer)
