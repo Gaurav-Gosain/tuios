@@ -7,7 +7,11 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-const keyboardGone = 250 * time.Millisecond
+const (
+	keyboardGone = 250 * time.Millisecond
+	// handTime is how long a pane that goes leaves the keyboard for the next.
+	handTime = 400 * time.Millisecond
+)
 
 func (a *App) keyboardUp() bool { return ui.Current().SafeArea().Get().Bottom >= keyboardRoom }
 

@@ -169,6 +169,32 @@ func TestLayoutChangesKeepTheKeyboard(t *testing.T) {
 	r.want("", "abc")
 }
 
+// TestKeyboardStaysWhenThePaneGoes: a pane goes while the person types in it.
+// The next pane takes the keyboard in the same frame.
+func TestKeyboardStaysWhenThePaneGoes(t *testing.T) {
+	for _, d := range devices {
+		r := openPane(t, d, "w2")
+		r.press(rightPane)
+		r.pass(time.Second)
+		if !r.typing() {
+			r.press(rightPane)
+		}
+		r.keyboard(true)
+		r.press("Close shell")
+		for i := range 80 {
+			if !r.typing() {
+				t.Fatalf("%s: the keyboard goes in frame %d: %q", d.name, i, r.Texts())
+			}
+			r.pass(16 * time.Millisecond)
+		}
+		if _, ok := r.AccessNamed(rightPane); ok {
+			t.Fatalf("%s: the pane is still there", d.name)
+		}
+		r.Type("ls")
+		r.want("ls", "")
+	}
+}
+
 // TestKeyboardKeyTypesIntoTheChosenPane: with two panes, the Keyboard key opens
 // the keyboard for the chosen one.
 func TestKeyboardKeyTypesIntoTheChosenPane(t *testing.T) {

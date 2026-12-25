@@ -60,6 +60,7 @@ type paneView struct {
 	tools            *ui.Signal[paneTools]
 	find             paneFind
 	over             ui.Element
+	room             ui.Reader[ui.Insets]
 	// ahead is how much larger the pane gets in the move that it is in. The
 	// program gets the size at the end of a move, once.
 	ahead func() (w, h float32)
@@ -75,11 +76,10 @@ func (a *App) paneView(r Route, chosen, alone func() bool) ui.Element {
 func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
 	v := &paneView{a: a, r: r, p: a.pane(r), c: ui.Current(), win: ui.Current().Size(), chosen: chosen, alone: alone, tools: ui.NewSignal(paneTools{}), find: newPaneFind()}
 	v.ps.grown = 1
+	v.room = v.c.SafeArea()
 	v.p.show(v)
 	ui.OnCleanup(func() {
-		if a.term.typing == v {
-			a.term.typing = nil
-		}
+		v.typing(false)
 		v.p.hide(v)
 	})
 	v.over = v.bars()
@@ -143,7 +143,10 @@ func (v *paneView) follow() {
 			v.box.Repaint()
 		}
 	})
-	ui.Watch(func() bool { return v.chosen() && in.Get() }, func(on, _ bool) {
+	handed := func() bool {
+		return v.up() && (a.term.typing != nil || a.now().Sub(a.term.handed) < handTime)
+	}
+	ui.Watch(func() bool { return v.chosen() && (in.Get() || handed()) }, func(on, _ bool) {
 		v.box.Repaint()
 		if !on {
 			return
@@ -151,7 +154,7 @@ func (v *paneView) follow() {
 		a.remember(v.r)
 		switch t := a.term.typing; {
 		case t == v:
-		case t != nil && !v.ps.look && ui.Untrack(a.keyboardUp):
+		case handed() && !v.ps.look:
 			v.keys.Focus(ui.FocusOptions{PreventScroll: true})
 		case t != nil || !v.c.FocusTakesText():
 			v.focus()
@@ -182,9 +185,12 @@ func (v *paneView) up() bool { return ui.Untrack(v.a.keyboardUp) }
 func (v *paneView) typing(on bool) {
 	switch t := v.a.term; {
 	case on:
-		t.typing = v
+		t.typing, t.handed = v, time.Time{}
 	case t.typing == v:
 		t.typing = nil
+		if v.room.Peek().Bottom >= keyboardRoom {
+			t.handed = v.a.now()
+		}
 	}
 }
 

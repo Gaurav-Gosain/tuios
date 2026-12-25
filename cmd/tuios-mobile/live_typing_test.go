@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,15 @@ func TestTheKeyboardStaysWithThePanes(t *testing.T) {
 			alpha := y.newPane("alpha", 0)
 			y.newPane("beta", 0)
 			y.newPane("gamma", 0)
+			ws, err := y.b.Windows(y.machine, liveSession)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range ws {
+				if !slices.Contains([]string{"alpha", "beta", "gamma"}, w.DisplayName) {
+					y.must("close-window", w.ID, "-s", liveSession)
+				}
+			}
 			y.show(alpha, "alpha")
 			at, _ := y.tt.AccessNamed("Terminal alpha")
 			tap := func() {

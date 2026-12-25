@@ -30,6 +30,9 @@ type terminals struct {
 
 	typing    *paneView
 	now, last *Route
+	// handed is when a pane lost the open keyboard, as one that goes does. A
+	// pane that is chosen just after it takes the keyboard.
+	handed time.Time
 
 	// strips is how high the lines over the chosen pane are, such as the one of
 	// unsent text.
