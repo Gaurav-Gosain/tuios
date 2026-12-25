@@ -68,6 +68,10 @@ func start(shared *incoming, first *touches) {
 	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
 		dir = os.TempDir()
+	} else if runtime.GOOS == "ios" {
+		if err := takeOver(dir); err != nil {
+			log.Printf("the folder of the test app: %v", err)
+		}
 	}
 	set := loadSettings(dir)
 	themeSource(set)
