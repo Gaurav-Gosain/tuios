@@ -80,7 +80,7 @@ func (v *paneView) bars() ui.Element {
 			ui.DynamicOn(func() unsentForm {
 				w, grown := size.Get().Width, max(1, scale())
 				wide := w >= unsentWide*grown
-				return unsentForm{v.a.tightTyping() && wide, wide, v.a.lay.Get().Short || w < unsentLeast*grown}
+				return unsentForm{v.a.tightTyping() && wide, wide, v.a.lay.Get().Short || v.a.halfFolded() || w < unsentLeast*grown}
 			}, v.unsent)
 		})
 		ui.Show(v.find.open, v.findBar)

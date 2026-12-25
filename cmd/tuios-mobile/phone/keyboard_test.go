@@ -238,6 +238,15 @@ func TestHalfFoldedDevice(t *testing.T) {
 	if y := end(); y > fold || y < fold-40 || r.box("Esc").Y < fold || r.box("Split right").Y < fold {
 		t.Fatalf("the terminal ends at %v, Esc is at %v, the actions at %v", y, r.box("Esc"), r.box("Split right"))
 	}
+	for _, scale := range []float32{1.3, 1.8} {
+		r.SetPreferences(ui.Preferences{TextScale: scale})
+		r.pass(time.Second)
+		if b := r.box("Split right"); b.Y < fold || b.H < 44 || b.Y+b.H > d.h-d.bottom {
+			t.Fatalf("text at %v: the first action is at %v", scale, b)
+		}
+	}
+	r.SetPreferences(ui.Preferences{TextScale: 1})
+	r.pass(time.Second)
 	r.press(rightPane)
 	r.keyboard(true)
 	if y := end(); !r.typing() || y > fold || y < fold-40 || r.b.Pane("w2").Term().Frame().Rows != rows {

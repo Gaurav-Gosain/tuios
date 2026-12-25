@@ -113,7 +113,7 @@ func (b *barView) openTray() {
 		tile := (n.w - 2*trayPad - 3*tileGap) / 4
 		h, head := float32(68), float32(0)
 		switch {
-		case narrow() && (scale() >= hugeText || tile < tileWord*scale()):
+		case narrow() && (scale() >= hugeText && !a.halfFolded() || tile < tileWord*scale()):
 			n.form = trayForm{rows: 4, list: true}
 			h = max(52, 2*word+12)
 		case scale() >= largeText:
@@ -129,7 +129,11 @@ func (b *barView) openTray() {
 			r := float32(n.form.rows)
 			return head + r*h + (r-1)*tileGap + 2*trayPad
 		}
-		if n.h = tall(); a.lay.Get().Short || keys-trayGap-n.h < in.Top+3*termSize*termLine {
+		top := in.Top + 3*termSize*termLine
+		if a.halfFolded() {
+			top = a.lay.Get().First.Y + a.lay.Get().First.H
+		}
+		if n.h = tall(); a.lay.Get().Short || keys-trayGap-n.h < top {
 			n.form = trayForm{rows: 1}
 			if scale() >= largeText {
 				h = art() + 6 + 2*word + 16
