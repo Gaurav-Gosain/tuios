@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,5 +165,24 @@ func TestLaysTheScreenOnItsSide(t *testing.T) {
 		if got := onItsSide(c[0], c[1], c[2]); got != c[3] {
 			t.Errorf("turn %d of %dx%d: %d", c[0], c[1], c[2], got)
 		}
+	}
+}
+
+// TestLeavesOutTheRest: the frames before a touch and the slow dots around a
+// movement do not count, and a stop in the movement does.
+func TestLeavesOutTheRest(t *testing.T) {
+	ms := func(in ...int) (out []time.Duration) {
+		for _, n := range in {
+			out = append(out, time.Duration(n)*time.Millisecond)
+		}
+		return out
+	}
+	f := Frames{Refresh: 16 * time.Millisecond, first: time.Second, Gaps: ms(16, 16, 640, 50, 50, 16, 16, 90, 16, 50, 50)}
+	got := f.since(time.Second + 700*time.Millisecond)
+	if want := ms(16, 16, 90, 16); !slices.Equal(got.Gaps, want) || got.Shown != 5 || got.late() != 1 {
+		t.Errorf("got %v with %d frames and %d late, want %v", got.Gaps, got.Shown, got.late(), want)
+	}
+	if got := (Frames{first: time.Second, Gaps: ms(50, 50)}).since(0); got.Shown != 0 {
+		t.Errorf("%d frames move, want none", got.Shown)
 	}
 }

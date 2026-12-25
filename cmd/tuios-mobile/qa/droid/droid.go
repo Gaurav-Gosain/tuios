@@ -60,6 +60,8 @@ type Device struct {
 	home string
 	// left says why the walk on a lent device must end.
 	left string
+	// touch is how long the last touch took.
+	touch time.Duration
 	// may says that the test itself took the app from the front.
 	may bool
 }
@@ -368,6 +370,7 @@ func (d *Device) TapNode(n Node) {
 func (d *Device) TapAt(x, y int) {
 	d.t.Helper()
 	d.mine()
+	d.touch = 0
 	d.shell("input", "tap", strconv.Itoa(x), strconv.Itoa(y))
 }
 
@@ -382,6 +385,7 @@ func (d *Device) Hold(label string) {
 func (d *Device) Drag(x1, y1, x2, y2 int, took time.Duration) {
 	d.t.Helper()
 	d.mine()
+	d.touch = took
 	d.shell("input", "touchscreen", "swipe", strconv.Itoa(x1), strconv.Itoa(y1), strconv.Itoa(x2), strconv.Itoa(y2), strconv.FormatInt(took.Milliseconds(), 10))
 }
 
