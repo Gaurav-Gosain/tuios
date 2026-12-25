@@ -13,6 +13,7 @@ import (
 const (
 	unsentWords = "Some of your typing possibly did not reach the pane."
 	unsentWide  = 560
+	unsentLeast = 225
 )
 
 type paneFind struct {
@@ -77,8 +78,9 @@ func (v *paneView) bars() ui.Element {
 		})
 		ui.Show(func() bool { return v.p.state.Get().late > 0 }, func() {
 			ui.DynamicOn(func() unsentForm {
-				wide := size.Get().Width >= unsentWide*max(1, scale())
-				return unsentForm{v.a.tightTyping() && wide, wide, v.a.lay.Get().Short}
+				w, grown := size.Get().Width, max(1, scale())
+				wide := w >= unsentWide*grown
+				return unsentForm{v.a.tightTyping() && wide, wide, v.a.lay.Get().Short || w < unsentLeast*grown}
 			}, v.unsent)
 		})
 		ui.Show(v.find.open, v.findBar)
