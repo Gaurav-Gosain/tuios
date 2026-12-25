@@ -491,7 +491,7 @@ func (a *App) failed() {
 		return
 	}
 	if dir := os.Getenv("TUIOS_SHOTS"); dir != "" {
-		if err := os.WriteFile(filepath.Join(dir, "log-"+strings.ReplaceAll(a.t.Name(), "/", "-")+".txt"), []byte(a.Log()), 0o644); err != nil {
+		if err := cmp.Or(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, "log-"+strings.ReplaceAll(a.t.Name(), "/", "-")+".txt"), []byte(a.Log()), 0o644)); err != nil {
 			a.t.Logf("keep the log: %v", err)
 		}
 	}
@@ -510,7 +510,10 @@ func (a *App) failed() {
 	if a.device != "" {
 		name := strings.TrimSuffix(filepath.Base(a.path), ".app")
 		says := "process == \"" + name + "\" AND (eventMessage CONTAINS[c] \"scene\" OR eventMessage CONTAINS[c] \"activit\" OR subsystem == \"" + a.id + "\")"
-		system, err := exec.Command("xcrun", "simctl", "spawn", a.device, "log", "show", "--style", "compact", "--last", "3m", "--predicate", says).CombinedOutput()
-		a.t.Logf("the log of the simulator (%v):\n%s", err, system[max(0, len(system)-16000):])
+		card := "(category IN {\"activity.store\", \"CoverSheetActivities\"} OR process == \"chronod\" AND messageType >= 16) AND eventMessage CONTAINS \"" + a.id + "\""
+		for _, find := range []struct{ what, says string }{{"the log of the app in the simulator", says}, {"the log of the card in the simulator", card}} {
+			system, err := exec.Command("xcrun", "simctl", "spawn", a.device, "log", "show", "--style", "compact", "--last", "3m", "--predicate", find.says).CombinedOutput()
+			a.t.Logf("%s (%v):\n%s", find.what, err, system[max(0, len(system)-16000):])
+		}
 	}
 }
