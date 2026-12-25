@@ -75,6 +75,7 @@ type queueEntry struct {
 
 	typing    bool
 	submitted int64
+	box       *PTY
 }
 
 type paneQueue struct {
@@ -87,6 +88,7 @@ type paneQueue struct {
 	draftSince int64
 	surface    *time.Timer
 	watched    *PTY
+	ownTries   int
 }
 
 type typedStamp struct {
@@ -429,6 +431,10 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 			return
 		case AgentStateWorking.Name():
 			if !pq.delivering && len(pq.entries) > 0 && pq.entries[0].state == queueStalled {
+				if e := pq.entries[0]; e.box != nil && e.box.ownsText() {
+					e.state = queueWaiting
+					break
+				}
 				gone = q.removeLocked(ev.Window, pq, func(e *queueEntry) bool { return e.state == queueStalled })
 				for _, e := range gone {
 					if e.taken = e.submitted > 0; e.taken {
@@ -549,6 +555,11 @@ func (d *Daemon) deliverQueued(window string) {
 		q.mu.Unlock()
 		return
 	}
+	if then := q.ownTextLocked(d, sess, target, pq, &gate); then != nil {
+		q.mu.Unlock()
+		then()
+		return
+	}
 	held, changed := q.holdLocked(d, window, pq, gate, time.Now())
 	if held {
 		q.unmarkLocked(window, pq.entries[0])
@@ -597,6 +608,7 @@ func (d *Daemon) deliverQueued(window string) {
 	if at == 0 {
 		at = time.Now().UnixNano()
 	}
+	kept := status == PromptStalled && (e.submitted == 0 || d.ownTextInBox(sess, window))
 
 	q.mu.Lock()
 	q.typedLocked(e)
@@ -622,8 +634,11 @@ func (d *Daemon) deliverQueued(window string) {
 			unwatch = make(chan struct{})
 			e.unwatch = unwatch
 		}
-		stalled = live
+		stalled = live && !e.mailWake
 		tell = live && e.mailWake
+		if kept {
+			e.box = gate.pty
+		}
 		LogBasic("Queued %s was typed into window %s and not taken: %s", e.id, shortWindowID(window), note)
 	case queueRefused:
 		q.sent.dropped(e.id, note)
@@ -813,7 +828,7 @@ func (d *Daemon) watchStalledQueue(sess *Session, window string, e *queueEntry, 
 			LogBasic("Stopped watching window %s for its stalled queued %s: it left the queue", shortWindowID(window), e.id)
 			return
 		}
-		if !taken || gone {
+		if !taken || gone || e.box != nil && gate.taken != "screen" {
 			return
 		}
 	}

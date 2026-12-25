@@ -388,7 +388,7 @@ func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string
 		return PromptNotSent, why, 0, nil
 	}
 	pty := proof.pty
-	pty.ownText.Store(proof.keyAt + 1)
+	pty.noteOwnText(proof.keyAt)
 	clean := make([]string, len(pastes))
 	for i, paste := range pastes {
 		clean[i], _ = invisible.StripHidden(paste)
@@ -419,6 +419,12 @@ func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string
 	switch {
 	case gone:
 		return PromptNotSent, "The agent's window closed as the prompt was typed.", at.UnixNano(), nil
+	case !taken && use != inputOwn && d.ownTextInBox(sess, windowID):
+		status, note, again, next := d.typePromptWhile(sess, windowID, nil, submitted, inputOwn)
+		if status == PromptNotSent {
+			return PromptStalled, note, at.UnixNano(), gate
+		}
+		return status, note, again, next
 	case !taken:
 		return PromptStalled, "The prompt was typed and Enter was sent, and the agent showed no sign of taking it within " + stall.String() + ". Look at the pane before sending it again: it may be in the input box, waiting for Enter.", at.UnixNano(), gate
 	}

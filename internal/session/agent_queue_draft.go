@@ -17,7 +17,9 @@ const queueDraftSurface = 10 * time.Minute
 
 const queueDraftLook = screenSettleDelay
 
-// DraftHeldSummary is the Inbox question for a queue a draft held for
+const ownTextTries = 3
+
+// DraftHeldSummary is the Inbox notice for a queue a draft held for
 // queueDraftSurface. The agents view shows it as "Waits: ...".
 const DraftHeldSummary = "your draft is in the prompt box"
 
@@ -68,7 +70,16 @@ type draftGate struct {
 	pty   *PTY
 	keyAt int64
 	draft bool
+	known bool
+	own   bool
 }
+
+func (p *PTY) noteOwnText(keyAt int64) {
+	p.ownTextAt.Store(time.Now().UnixNano())
+	p.ownText.Store(keyAt + 1)
+}
+
+func (p *PTY) ownsText() bool { return p.ownText.Load() == p.humanKeyAt.Load()+1 }
 
 func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
 	pty, err := d.resolvePTYForTarget(sess, target.ID)
@@ -82,9 +93,84 @@ func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
 	reg := d.agentMatcher.registry
 	hid := d.boxRuleHarness(sess, target, pty)
 	if reg.HasBoxRule(hid) {
-		g.draft = d.readMailBox(sess, target.ID, pty, hid).Draft
+		box := d.readMailBox(sess, target.ID, pty, hid)
+		g.draft, g.known = box.Draft, box.Known
+		g.own = g.draft && pty.ownText.Load() == g.keyAt+1
 	}
 	return g
+}
+
+func (d *Daemon) ownTextInBox(sess *Session, window string) bool {
+	target, ok := findWindowState(sess.GetState(), window)
+	return ok && d.readDraftGate(sess, target).own
+}
+
+func (q *agentQueues) ownTextLocked(d *Daemon, sess *Session, target WindowState, pq *paneQueue, g *draftGate) (then func()) {
+	e := pq.entries[0]
+	if !g.own {
+		if pq.ownTries = 0; e.box == nil {
+			return nil
+		}
+		if !g.known {
+			q.armLocked(d, target.ID, pq, q.quietFor())
+			return func() {}
+		}
+		if e.taken = e.submitted > 0; e.taken {
+			q.sent.took(e.id)
+		} else {
+			q.sent.dropped(e.id, "its text left the prompt box")
+		}
+		gone := q.removeLocked(target.ID, pq, func(x *queueEntry) bool { return x == e })
+		if len(pq.entries) > 0 && pq.entries[0].state == queueWaiting {
+			q.armLocked(d, target.ID, pq, q.restFor())
+		}
+		return func() {
+			endQueued(gone)
+			d.publishQueued(target.ID)
+		}
+	}
+	if pq.ownTries >= ownTextTries {
+		g.draft = false
+		return nil
+	}
+	if wait := 2*q.quietFor() - time.Since(time.Unix(0, g.pty.ownTextAt.Load())); wait > 0 {
+		q.armLocked(d, target.ID, pq, wait)
+		return func() {}
+	}
+	pq.delivering, e.typing = true, true
+	q.typing++
+	return func() { d.sendOwnText(sess, target, pq, e) }
+}
+
+func (d *Daemon) sendOwnText(sess *Session, target WindowState, pq *paneQueue, e *queueEntry) {
+	q, window := &d.queue, target.ID
+	status, note, at, _ := d.typePromptWhile(sess, window, nil, nil, inputOwn)
+	LogBasic("The prompt box of window %s holds text that tuios typed. Enter: %s %s", shortWindowID(window), status, note)
+	var done func(string)
+	q.mu.Lock()
+	q.typedLocked(e)
+	pq.delivering = false
+	live, wait := q.panes[window] == pq, q.quietFor()
+	switch {
+	case status == PromptSent && live:
+		pq.ownTries, wait = 0, q.restFor()
+		q.stampLocked(window, sess.Name(), at)
+		if e.box != nil {
+			q.sent.took(e.id)
+			q.removeLocked(window, pq, func(x *queueEntry) bool { return x == e })
+			done = e.done
+		}
+	case status == PromptStalled:
+		pq.ownTries++
+	}
+	if live && len(pq.entries) > 0 && pq.entries[0].state == queueWaiting {
+		q.armLocked(d, window, pq, wait)
+	}
+	q.mu.Unlock()
+	if done != nil {
+		done(PromptSent)
+	}
+	d.publishQueued(window)
 }
 
 func (p *PTY) noteBoxSeen(hid string) {

@@ -66,6 +66,7 @@ const (
 	inputRaw
 	inputKeys
 	inputResume
+	inputOwn
 )
 
 type mailProof struct {
@@ -118,7 +119,7 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 		}
 	}
 	rest := fanReadyStates[target.AgentState.Name()]
-	if target.AgentState == AgentStateNeedsInput || use == inputMail && !rest {
+	if target.AgentState == AgentStateNeedsInput || (use == inputMail || use == inputOwn) && !rest {
 		return mailHeldPrompt, p
 	}
 	if use == inputRaw || use == inputKeys {
@@ -130,7 +131,7 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	p.rest = rest
 	pid, front := d.agentInFront(sess, target)
 	p.front = front && use != inputLaunch && use != inputQueued
-	if !front && (use == inputMail || use == inputAsk) {
+	if !front && (use == inputMail || use == inputAsk || use == inputOwn) {
 		return mailHeldGone, p
 	}
 	reg := d.agentMatcher.registry
@@ -157,7 +158,7 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	switch {
 	case box.Form:
 		return mailHeldScreen, p
-	case box.Draft && use == inputKeys && pty.ownText.Load() == p.keyAt+1:
+	case box.Draft && (use == inputKeys || use == inputOwn) && pty.ownText.Load() == p.keyAt+1:
 		return "", p
 	case box.Draft:
 		return mailHeldDraft, p
@@ -187,7 +188,7 @@ func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use in
 		return mailProof{}, nil
 	}
 	if why == "" && use != inputKeys {
-		proof.pty.ownText.Store(proof.keyAt + 1)
+		proof.pty.noteOwnText(proof.keyAt)
 	}
 	return proof, inputHeld(why)
 }

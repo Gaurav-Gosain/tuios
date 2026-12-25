@@ -1270,6 +1270,7 @@ type PTY struct {
 
 	lastAgentProbe atomic.Int64
 
+	ownTextAt    atomic.Int64
 	lastScreenScan atomic.Int64
 
 	lastDetectScan atomic.Int64

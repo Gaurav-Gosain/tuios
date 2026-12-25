@@ -5184,6 +5184,12 @@ notice in the Inbox. A notice raises no alert, sends no push and is not in the
 count of what needs you. Nothing is dropped for waiting. The daemon log says
 when a message starts to wait, and why.
 
+Only text that you typed is your draft. When the box holds text that tuios or
+another agent typed there, such as mail whose Enter the agent did not take,
+tuios sends Enter again when the agent is at rest. It says nothing to you. It
+tries three times for each message that waits. A live upgrade keeps who typed
+the text.
+
 Claude
 Code, Codex, omp and Antigravity have a `[prompt_box]` block. Every other
 harness gets the 3 second pause, and a line that you wrote since the agent came
@@ -5236,12 +5242,15 @@ It is typed the way `fan` types its first prompt (see
 to show it took it: a state change, a finished turn, its screen showing a turn
 running with its input box empty (Claude Code), or, for a harness whose rules
 cannot show working, new output. Taken, the message leaves the queue.
-Not taken within the stall window (5 seconds), it is marked `stalled` and is
-never typed again, so text is never typed twice, and the Inbox gets a
-notice on the pane: "Your queued message was typed, but api did not take
+Not taken within the stall window (5 seconds), and with the text still in the
+box, tuios sends Enter once more. After that the message is marked `stalled`.
+The text is never typed again, so it is never in the box twice. For a message
+that is not mail, the Inbox gets a notice on the pane: "Your queued message was typed, but api did not take
 it. Look at the pane." A stalled message holds the ones behind it until the
 pane next shows `working` (the agent took it late, or you dealt with the
-pane), which drops it, or until you drop it with `tuios queue rm`. The daemon
+pane), which drops it, or until you drop it with `tuios queue rm`. When its text
+was still in the box, tuios looks at the box again at the next rest and sends
+Enter if the text is there. The daemon
 watches the pane for ten minutes more, and once it turns `working` or its
 screen shows a turn running with its input box empty, the message is dropped
 and the notice closed: a hook that reports the agent's state can come late

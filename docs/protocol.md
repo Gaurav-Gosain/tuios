@@ -1755,8 +1755,8 @@ has no queue until something is queued. For one that does:
   length, and the synced window state carries a non-zero `agent_queued` while
   something waits. A client that does not know the field drops it.
 - An Inbox notice may carry the summary "Your queued message was typed,
-  but NAME did not take it. Look at the pane.", for a queued message
-  that the agent showed no sign of taking. It is a `notice`
+  but NAME did not take it. Look at the pane.", for a queued message that is
+  not mail and that the agent showed no sign of taking. It is a `notice`
   item. It also closes, and the stalled
   message leaves the queue, when the pane shows within ten minutes that it
   took the message after all: it turns `working`, or its screen shows a turn

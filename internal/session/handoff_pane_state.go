@@ -28,6 +28,7 @@ type handoffLive struct {
 	LastOutput  int64
 
 	HumanKeyAt, HumanDraftAt int64
+	OwnText, OwnTextAt       int64
 
 	vtSeq int64
 }
@@ -110,6 +111,7 @@ func (p *PTY) handoffCapture() (*TerminalState, handoffLive) {
 	p.terminalMu.RUnlock()
 	live.LastOutput = p.lastOutput.Load()
 	live.HumanKeyAt, live.HumanDraftAt = p.humanKeyAt.Load(), p.humanDraftAt.Load()
+	live.OwnText, live.OwnTextAt = p.ownText.Load(), p.ownTextAt.Load()
 	return state, live
 }
 
@@ -148,6 +150,8 @@ func (p *PTY) restoreLive(live handoffLive) {
 	p.lastOutput.Store(live.LastOutput)
 	p.humanKeyAt.Store(live.HumanKeyAt)
 	p.humanDraftAt.Store(live.HumanDraftAt)
+	p.ownText.Store(live.OwnText)
+	p.ownTextAt.Store(live.OwnTextAt)
 }
 
 func (r *placeRecord) handoffState() handoffPlace {

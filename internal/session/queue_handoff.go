@@ -272,7 +272,15 @@ func (d *Daemon) resumeQueues() {
 		}
 		gate := d.newPromptGate(sess, s.window)
 		gate.submittedAt = s.at
-		summary := d.attention.openQueueStalled(sess.Name(), target)
+		if pty, err := d.resolvePTYForTarget(sess, s.window); err == nil && d.ownTextInBox(sess, s.window) {
+			q.mu.Lock()
+			s.e.box = pty
+			q.mu.Unlock()
+		}
+		summary := ""
+		if !s.e.mailWake {
+			summary = d.attention.openQueueStalled(sess.Name(), target)
+		}
 		go d.watchStalledQueue(sess, s.window, s.e, s.unwatch, gate, summary)
 	}
 	d.publishQueued(windows...)

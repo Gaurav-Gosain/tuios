@@ -234,7 +234,8 @@ func TestQueuedMessageTakenWhileItsHookIsLostRaisesNoNotice(t *testing.T) {
 // First the pane's next state change closes it: the Enter is not read as
 // submit, the message sits in the box past the gate while the screen shows
 // the agent at work on something else, and the notice opens,
-// and a hook report of working closes it and drops the message. Then a second
+// and a hook report of working closes it. The message is still in the box, so
+// it stays queued until the box is empty. Then a second
 // message sits in the box, the person presses Enter in the pane, the
 // agent takes it, and no hook reports it. The notice closes and the message
 // leaves the queue.
@@ -260,12 +261,16 @@ func TestQueuedMessageLeftInTheBoxRaisesANoticeThatClosesOnceTaken(t *testing.T)
 	}
 	s.hook("UserPromptSubmit", "working")
 	s.waitNotice("a hook report of working", false, uiTimeout)
-	if out := s.queueState(); !strings.Contains(out, "Nothing is queued") {
-		t.Errorf("ASSERTION: the stalled message stayed queued after the pane worked: %q", out)
+	if out := s.queueState(); strings.Contains(out, "Nothing is queued") {
+		t.Errorf("ASSERTION: the message left the queue while its text is in the box: %q", out)
 	}
 	s.cli("clear the box", "send-keys", "-s", s.sess, "-w", s.win, "C-u")
 	s.waitScreen("the box was cleared", func(text string) bool { return !strings.Contains(text, first) })
 	s.rest()
+	waitUntil(t, "the first message leaves the queue", uiTimeout, func() (bool, string) {
+		out := s.queueState()
+		return strings.Contains(out, "Nothing is queued"), out
+	})
 
 	const second = "queued-taken-late-3e9f"
 	s.queue(second)
