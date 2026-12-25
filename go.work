@@ -52,14 +52,14 @@ replace tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40 => ./tml
 
 replace tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a => ./harness
 
-replace tuios.dev/glint v0.0.0-20261224215130-cc50a0b51c6d => ./glint
-
-replace tuios.dev/loom v0.2.3-0.20261224215219-2c5861338564 => ./loom
-
-replace tuios.dev/ui v0.0.0-20261224215205-1f9cc597d2e5 => ./ui
-
-replace tuios.dev/ui/chart v0.0.0-20261224215212-5a6ea42d0b95 => ./ui/chart
-
-replace tuios.dev/ui/cli v0.0.0-20261224215234-06800e9ae276 => ./ui/cli
-
 replace tuios.dev/vt v0.3.4-0.20261225055014-4c4f551bb18d => ./vt
+
+replace tuios.dev/glint v0.0.0-20261225071551-6f7a33052927 => ./glint
+
+replace tuios.dev/loom v0.2.3-0.20261225092553-4833b2e835e2 => ./loom
+
+replace tuios.dev/ui v0.0.0-20261225092537-5c0a8e6c6643 => ./ui
+
+replace tuios.dev/ui/chart v0.0.0-20261225092547-670aa8e39040 => ./ui/chart
+
+replace tuios.dev/ui/cli v0.0.0-20261225092607-7307aae09790 => ./ui/cli
