@@ -7,14 +7,16 @@
 # developer in Settings, and it shows this only when an app is there. The next run
 # goes on with this app and removes it.
 #
-# A free account can make 10 identifiers in 7 days, so the test app has the one of
-# tuios. When a tuios is on the phone, the script stops before it changes anything.
+# The test app is tuios-qa, dev.tuios.mobile.qa. It has its own folder and its own key
+# (the Keychain keeps them by identifier), so the tuios of the person stays as it is.
+# The script refuses the identifier of tuios. A free account can make 10 identifiers
+# in 7 days, and the test app takes two.
 #
 # It takes from the environment, and from no file:
 #   DEVELOPER_DIR   Contents/Developer of an Xcode with a signed-in Apple Account
 #   TUIOS_TEAM      the ID of the team, also a Personal Team
 #   TUIOS_PHONE     the UDID of the iPhone: xcrun devicectl list devices
-#   TUIOS_APP_ID    the identifier of the test app, dev.tuios.mobile by default
+#   TUIOS_APP_ID    the identifier of the test app, dev.tuios.mobile.qa by default
 #   TUIOS_PHONE_HOST  the address of this Mac that the phone reaches
 #
 # Xcode makes the profiles, and a free account can have them: the test app asks for
@@ -30,8 +32,12 @@ for name in DEVELOPER_DIR TUIOS_TEAM TUIOS_PHONE TUIOS_PHONE_HOST; do
 		exit 2
 	fi
 done
-: "${TUIOS_APP_ID:=dev.tuios.mobile}"
-export DEVELOPER_DIR TUIOS_APP_ID TUIOS_PHONE TUIOS_PHONE_HOST GOWORK=off TUIOS_PHONE_APP="$TUIOS_APP_ID" TUIOS_PHONE_FILES=tuios-test
+: "${TUIOS_APP_ID:=dev.tuios.mobile.qa}"
+if [ "$TUIOS_APP_ID" = "$(plutil -extract identifier raw "$(dirname "$0")/../../mygo.json")" ]; then
+	echo "run-phone.sh: $TUIOS_APP_ID is the tuios of the person, and a test never touches it" >&2
+	exit 2
+fi
+export DEVELOPER_DIR TUIOS_APP_ID TUIOS_PHONE TUIOS_PHONE_HOST GOWORK=off TUIOS_PHONE_APP="$TUIOS_APP_ID" TUIOS_PHONE_FILES=tuios-qa
 cd "$(dirname "$0")/../.."
 out=$PWD/dist/phone ours=$PWD/dist/phone-has-the-test-app
 rm -rf "$out"
@@ -44,7 +50,7 @@ xcodebuild build -quiet -project qa/simapp/phone/Phone.xcodeproj -scheme Phone -
 
 APP_ID=$TUIOS_APP_ID livecard/widget/build.sh iphoneos
 jq --arg id "$TUIOS_APP_ID" --arg team "$TUIOS_TEAM" '
-	.name = "tuios-test" | .slug = "tuios-test" | .identifier = $id | .main = "../.." | .out = "." | .icon = "../../" + .icon
+	.name = "tuios-qa" | .slug = "tuios-qa" | .identifier = $id | .main = "../.." | .out = "." | .icon = "../../" + .icon
 	| .ios.team = $team | .ios.distribution = "development" | .ios.darkIcon = "../../" + .ios.darkIcon
 	| .ios.extensions[0].path = "../TuiosCard.appex" | del(.urlSchemes, .fileAssociations)' mygo.json >"$out/mygo.json"
 cp -R resources "$out/resources"

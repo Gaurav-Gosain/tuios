@@ -55,16 +55,26 @@ func (p *phone) launch() {
 
 func (p *phone) opens() {
 	p.t.Helper()
-	for end := time.Now().Add(5 * time.Minute); time.Now().Before(end); {
-		p.launch()
-		for range 10 {
-			time.Sleep(time.Second)
-			if strings.Contains(p.says(), "ready after") {
-				return
-			}
+	unlocked := func() bool {
+		out, err := exec.Command("xcrun", "devicectl", "device", "info", "lockState", "--device", p.udid).CombinedOutput()
+		return err == nil && strings.Contains(string(out), "passcodeRequired: false")
+	}
+	for end := time.Now().Add(5 * time.Minute); !unlocked(); time.Sleep(2 * time.Second) {
+		if time.Now().After(end) {
+			p.t.Fatal("the iPhone stayed locked, so the app was not started")
 		}
 	}
-	p.t.Fatalf("the app does not start, the phone stayed locked or does not trust it:\n%s", p.says())
+	p.launch()
+	for range 30 {
+		time.Sleep(time.Second)
+		if strings.Contains(p.says(), "ready after") {
+			return
+		}
+		if strings.Contains(p.says(), "explicitly trusted") {
+			p.t.Fatal("iOS does not trust the developer yet. One start only: each one opens a dialog on the iPhone")
+		}
+	}
+	p.t.Fatalf("the app does not start:\n%s", p.says())
 }
 
 func (p *phone) says() string {
@@ -111,7 +121,7 @@ func (p *phone) tell(words string) {
 
 func (p *phone) joins(m *machine, settings string) {
 	p.t.Helper()
-	p.tell("unlock it. tuios-test opens by itself.")
+	p.tell("unlock it. tuios-qa opens by itself.")
 	p.opens()
 	m.allow(p.waits("the app names its key", time.Minute, publicKey)[1])
 	saved, err := json.Marshal([]map[string]string{{"name": "devbox", "addr": m.listenOn(os.Getenv("TUIOS_PHONE_HOST")), "user": "qa", "command": "tuios", "device": "phone"}})
