@@ -235,15 +235,19 @@ func (s *ghosttyScanner) Scan(p []byte) {
 				if cut {
 					s.sendEsc()
 				}
+			case 0x7f:
+				if cut {
+					s.emit(0)
+				}
 			default:
 				switch {
 				case b < 0x20:
 					if s.hooks.Ctrl != nil {
 						s.hooks.Ctrl(b)
 					}
-				case b <= 0x7f:
+				case b < 0x7f:
 					s.lastPrint = rune(b)
-				case b >= 0x80:
+				default:
 					s.notePrint(b)
 				}
 				s.emit(b)

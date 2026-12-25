@@ -678,56 +678,61 @@ func TestGhosttyDivergence_SurplusCSIParameters(t *testing.T) {
 	}
 }
 
-// TestGhosttyDivergence_ControlCodePointsPrinted is the second largest class,
-// 76 of 150 seeds, and the one with a side that is plainly wrong.
-//
-// DEL is a control. The pure emulator discards it. The library backend puts
-// it on the screen as a visible cell and advances the cursor over it, so a
-// stream containing a stray 0x7f gains a character that was never sent.
-// ECMA-48 has DEL ignored, and xterm, kitty and foot all ignore it, so the
-// library side of this is a defect rather than a choice.
-//
-// It reaches tuios directly: readline and anything that filters terminal
-// output emit DEL, and a pane on the library backend would show a glyph for
-// each one and be one column further right than the guest believes.
-//
-// The C1 code points used to belong here too. libghostty commit 40a40f848
-// ignores a UTF-8-decoded C1 control in the ground state, which is what the
-// pure emulator already did, so the two now agree. That agreement is pinned
-// by TestGhosttyUTF8C1ControlsAgree below.
-func TestGhosttyDivergence_ControlCodePointsPrinted(t *testing.T) {
-	cases := []struct {
-		name, in          string
-		pureCol, ghostCol int
-		printedAt         int
-	}{
-		{"DEL alone", "\x7f", 0, 1, 0},
-		{"DEL after text", "abc\x7f", 3, 4, 3},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			p := probeBoth(t, tc.in, tc.printedAt, 0)
-			if got := p.pureCursor.X; got != tc.pureCol {
-				t.Errorf("pure cursor column = %d, want %d: the pure emulator "+
-					"used to discard the control rather than print it", got, tc.pureCol)
+// TestGhosttyDiscardsDelete: DEL is a control and prints nothing, as ECMA-48
+// says and as xterm, kitty and foot do. The library puts it on the screen as a
+// cell and moves the cursor over it, so the scanner keeps it from the library.
+// A DEL in the middle of a character still ends that character.
+func TestGhosttyDiscardsDelete(t *testing.T) {
+	for name, in := range map[string]string{
+		"alone":                 "\x7f",
+		"after text":            "abc\x7f",
+		"between letters":       "a\x7fb\x7f\x7fc",
+		"before REP":            "a\x7f\x1b[2bx",
+		"inside a CSI":          "\x1b[3\x7f1mX",
+		"after ESC":             "\x1b\x7f[31mX",
+		"inside a character":    "\xc3\x7f\xa9x",
+		"after a cut character": "\xe2\x9c\x7fx",
+		"at the last column":    strings.Repeat("a", 40) + "\x7fb",
+		"NUL":                   "abc\x00d",
+	} {
+		t.Run(name, func(t *testing.T) {
+			whole, split := newDiffPair(t, 40, 12), newDiffPair(t, 40, 12)
+			whole.write(t, []byte(in))
+			for i := range len(in) {
+				split.write(t, []byte(in[i:i+1]))
 			}
-			if got := p.ghCursor.X; got != tc.ghostCol {
-				t.Fatalf("ghostty cursor column = %d, want %d; if the library "+
-					"stopped printing controls, delete this entry", got, tc.ghostCol)
-			}
-			if p.ghCell == " " {
-				t.Errorf("ghostty left (%d,0) blank, so it no longer prints the control",
-					tc.printedAt)
+			for how, p := range map[string]*diffPair{"whole": whole, "split": split} {
+				if d := diffFull(p.pure, p.gh); d.found() {
+					t.Errorf("%s: %s", how, d)
+				}
 			}
 		})
 	}
+}
 
-	t.Run("NUL is discarded by both", func(t *testing.T) {
-		p := probeBoth(t, "abc\x00", 3, 0)
-		if p.pureCell != " " || p.ghCell != " " {
-			t.Errorf("NUL: pure=%q ghostty=%q, want both blank", p.pureCell, p.ghCell)
+// TestGhosttyStoresNoControlCharacter: a client draws its cells as they are, so
+// no byte and no character that a program or a server sends may become a cell
+// with a control character in it.
+func TestGhosttyStoresNoControlCharacter(t *testing.T) {
+	check := func(in string) {
+		g := NewGhosttyTerminal(20, 3)
+		defer func() { _ = g.Close() }()
+		_, _ = g.Write([]byte(in))
+		for y := range 3 {
+			for x := range 20 {
+				c := g.CellAt(x, y)
+				if c != nil && strings.ContainsFunc(c.Content, func(r rune) bool { return r < 0x20 || r >= 0x7f && r < 0xa0 }) {
+					t.Errorf("%q put %q into cell (%d,%d)", in, c.Content, x, y)
+				}
+			}
 		}
-	})
+	}
+	for b := range 256 {
+		check("a" + string([]byte{byte(b)}) + "b")
+		check("a" + string([]byte{byte(b)}) + "\x1b[2bb")
+		check("a\xc3" + string([]byte{byte(b)}) + "b")
+		check("a" + string(rune(b)) + "\xcc\x81b")
+	}
 }
 
 // TestGhosttyDivergence_SelectiveErase records where the two backends stand
