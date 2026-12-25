@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -34,6 +35,7 @@ type inboxPeek struct {
 	Composing    bool
 	Answer       *composer.Model
 	gen          uint64
+	footerHints  []overlay.Hint
 }
 
 // InboxPeekMsg is a peek-prompt reply.

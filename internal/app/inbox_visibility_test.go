@@ -9,7 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-var approvalSizes = [][2]int{{40, 24}, {60, 12}, {80, 24}, {200, 50}}
 var approvalCommands = map[string]string{
 	"long":  "echo " + strings.Repeat("x", 137) + "END",
 	"lines": "cat <<EOF\n    print(42)\nEOF",
@@ -41,11 +40,18 @@ func approvalView(t *testing.T, view, cmd string, w, h int) *OS {
 }
 
 func TestApprovalOnScreen(t *testing.T) {
+	var sizes [][2]int
+	for _, w := range []int{40, 60, 80, 120, 200} {
+		for _, h := range []int{10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 50} {
+			sizes = append(sizes, [2]int{w, h})
+		}
+	}
 	for _, view := range []string{"card", "list", "peek"} {
-		for _, size := range approvalSizes {
+		for _, size := range sizes {
+			w, h := size[0], size[1]
 			for name, cmd := range approvalCommands {
-				t.Run(fmt.Sprintf("%s/%dx%d/%s", view, size[0], size[1], name), func(t *testing.T) {
-					m := approvalView(t, view, cmd, size[0], size[1])
+				t.Run(fmt.Sprintf("%s/%dx%d/%s", view, w, h, name), func(t *testing.T) {
+					m := approvalView(t, view, cmd, w, h)
 					screen := drawn(m)
 					settleShown(m)
 					flat := strings.NewReplacer(" ", "", "\n", "", "▌", "", "│", "", "┃", "").Replace(screen)
@@ -53,18 +59,15 @@ func TestApprovalOnScreen(t *testing.T) {
 					if name == "lines" && full && !strings.Contains(screen, "    print(42)") {
 						t.Error("lost the indentation")
 					}
-					if name == "emoji" && size[0] >= 80 && !full {
+					if name == "emoji" && w >= 80 && (h >= 24 || view == "peek" && h >= 14) && !full {
 						t.Errorf("missing emoji command")
 					}
 					offered := strings.Contains(screen, "a allow")
 					if view == "card" {
-						offered = strings.Contains(screen, "Allow once")
-						if strings.Contains(screen, "a allow") && !full {
-							t.Error("footer offers a hidden command")
-						}
+						offered = offered || strings.Contains(screen, "Allow once")
 					}
 					if view == "peek" {
-						offered = strings.Contains(screen, "approve")
+						offered = strings.Contains(strings.Join(strings.Fields(screen), " "), "a approve")
 						m.InboxPeekKey(harness.ActionApprove, "")
 					} else {
 						m.InboxNumber(1)
@@ -74,7 +77,10 @@ func TestApprovalOnScreen(t *testing.T) {
 						t.Errorf("full %v, offered %v, confirmation %v", full, offered, open)
 					}
 					if open {
-						drawn(m)
+						confirm := drawn(m)
+						if !strings.Contains(confirm, "cancel") {
+							t.Error("missing confirmation hint")
+						}
 						if view == "peek" {
 							if m.InboxPeekAskKey("enter") == nil {
 								t.Error("lost the command on confirmation")
@@ -90,7 +96,7 @@ func TestApprovalOnScreen(t *testing.T) {
 }
 
 func TestApprovalResize(t *testing.T) {
-	for _, size := range approvalSizes {
+	for _, size := range [][2]int{{40, 24}, {60, 12}, {80, 24}, {200, 50}} {
 		m := approvalView(t, "card", approvalCommands["long"], 80, 24)
 		drawn(m)
 		settleShown(m)

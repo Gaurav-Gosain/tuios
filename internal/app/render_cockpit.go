@@ -2021,6 +2021,9 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		}
 		return inboxConfirmHints(st.approvals.answer.confirm.decision)
 	case CockpitLayerPeek:
+		if m.inboxOnScreen(&st.Peek.Item) {
+			return st.Peek.footerHints
+		}
 		return nil
 	case CockpitLayerReason:
 		return []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "cancel"}}
@@ -2563,11 +2566,6 @@ func (m *OS) ckApprovalDetail(it session.AttentionItem, where string, width int,
 	}
 	detail = append(detail, inboxRiskLines(it, width)...)
 	detail = append(detail, m.inboxRefusalLines(it, width)...)
-	if line, ok := m.inboxConfirmLine(it); ok {
-		for _, l := range wrapPlain(line, width) {
-			detail = append(detail, "  "+l)
-		}
-	}
 	if key, armed := m.inboxArmedFor(it, now); armed {
 		press := m.Inbox.approvals.answer.armed.press
 		if press == "" {
@@ -2874,6 +2872,16 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		buttonHeight = 0
 	}
 	room := max(y1-y0-base-buttonHeight, 0)
+	if plain {
+		if line, ok := m.inboxConfirmLine(it); ok {
+			rows := wrapPlain(line, inner)
+			if len(detail)+len(inset)+len(rows) <= room {
+				for _, row := range rows {
+					detail = append(detail, "  "+row)
+				}
+			}
+		}
+	}
 	if !held && !(menu && it.Kind == session.AttentionApproval) && (len(qopts) > 0 || one != "" || asked) {
 		detail = cardPreview(detail, room, "  ")
 		inset = cardPreview(inset, room-len(detail), "")

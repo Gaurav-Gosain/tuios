@@ -89,19 +89,23 @@ func (m *OS) InboxPeekAsk(action, value string) {
 	if m.inboxApprovalHidden(p, action) {
 		return
 	}
-	m.answerPeekAsk(&inboxPeekAsk{action: action, value: value, shown: m.Inbox.shown.since})
-	what := "Answer the prompt"
-	switch action {
+	ask := &inboxPeekAsk{action: action, value: value, shown: m.Inbox.shown.since}
+	m.answerPeekAsk(ask)
+	p.Note = ask.label() + "? Press enter to do it. Press esc to cancel."
+}
+
+func (a *inboxPeekAsk) label() string {
+	switch a.action {
 	case harness.ActionApprove:
-		what = "Allow it"
+		return "Allow it"
 	case harness.ActionApproveAlways:
-		what = "Always allow it"
+		return "Always allow it"
 	case harness.ActionDeny:
-		what = "Reject it"
+		return "Reject it"
 	case harness.ActionChoose:
-		what = "Choose " + value
+		return "Choose " + a.value
 	}
-	p.Note = what + "? Press enter to do it. Press esc to cancel."
+	return "Answer the prompt"
 }
 
 // InboxPeekAskOpen reports whether an answer in the peek waits for enter.
@@ -192,8 +196,10 @@ func (m *OS) inboxConfirmLine(it session.AttentionItem) (string, bool) {
 func inboxConfirmHints(decision string) []overlay.Hint {
 	word := "reject"
 	switch decision {
-	case session.ApprovalOnce, session.ApprovalAlways:
+	case session.ApprovalOnce:
 		word = "allow"
+	case session.ApprovalAlways:
+		word = "always allow"
 	case session.ApprovalAsk:
 		word = "hand back"
 	}

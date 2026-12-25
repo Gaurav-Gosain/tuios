@@ -118,9 +118,11 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room, height int) (str
 			add(pal.FgDim, l)
 		}
 	}
+	noteStart := len(body)
 	if p.Note != "" {
 		add(pal.Warning, p.Note)
 	}
+	noteEnd := len(body)
 
 	bar := "│ "
 	if chromekit.UseASCII() {
@@ -190,7 +192,11 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room, height int) (str
 		}
 		if approval && complete {
 			boxed := kitpanel.Boxed(pal)
-			if len(body)+kitpanel.Chrome(true, false, false, true, boxed) > height {
+			chrome := kitpanel.Chrome(true, false, false, true, boxed)
+			if m.InboxPeekAskOpen() && len(body)-header+chrome > height {
+				body = slices.Delete(body, noteStart, noteEnd)
+			}
+			if len(body)+chrome > height {
 				body = body[header:]
 			}
 			if len(body)+kitpanel.BodyY(true, false, false, boxed) <= height {
@@ -224,7 +230,9 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room, height int) (str
 		body = append(body, "")
 		add(pal.Warn, p.Err)
 	}
-	if !p.Composing {
+	if ask := m.Inbox.approvals.answer.peekAsk; ask != nil && it.Kind == session.AttentionApproval {
+		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: ask.label()}, {Key: "esc", Label: "cancel"}}
+	} else if !p.Composing {
 		hints = append(hints, m.keyHints(
 			config.ActionPeekGo, "go to pane",
 			config.ActionPeekReadAgain, "read again",
@@ -237,6 +245,10 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room, height int) (str
 		title = strings.TrimSuffix(title, "s")
 	}
 	panel := kitpanel.Panel{Title: title + ": " + inboxWho(it), Width: width, Body: len(body), Hints: hints, Boxed: kitpanel.Boxed(pal)}
+	p.footerHints = nil
+	if _, rows := panel.Size(); rows > height && it.Kind == session.AttentionApproval && m.inboxOnScreen(&it) {
+		p.footerHints, panel.Hints = panel.Hints, nil
+	}
 	content, geo := kitpanel.Render(panel, pal, !m.Settings.NerdFontsOff(), body)
 	return content, geo, nil
 }
