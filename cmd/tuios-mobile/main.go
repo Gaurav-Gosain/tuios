@@ -69,7 +69,7 @@ func start(shared *incoming) {
 	var win *mygo.Window
 	var once sync.Once
 	var note *notifier
-	var follow *follower
+	var follow cardOwner
 	var push *pusher
 	var app *phone.App
 	redraw := func() {
@@ -241,19 +241,28 @@ func start(shared *incoming) {
 	}
 	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
 	note.lock = func() phone.LockRule { return app.Settings().Lock }
-	follow = newFollower(b, app, systemCard{}, func() bool {
-		return livecard.Here() && !app.Settings().NoLiveCard && (allowed.Load() || runtime.GOOS == "ios")
-	}, note.lock, b.Hold)
+	wants := func() bool { return livecard.Here() && !app.Settings().NoLiveCard }
+	if runtime.GOOS == "ios" {
+		k := newKeeper(b, app, systemActivity{}, wants, note.lock, b.Hold, func(keys []byte) {
+			if err := writeKept(dir, "livecard", keys); err != nil {
+				log.Printf("live card: %v", err)
+			}
+		})
+		kept, _ := os.ReadFile(filepath.Join(dir, "livecard.json"))
+		go k.begin(kept)
+		follow = k
+	} else {
+		follow = newFollower(b, app, systemCard{}, func() bool { return wants() && allowed.Load() }, note.lock, b.Hold)
+	}
 	note.answered = follow.answered
 	note.live = func(hide bool) {
 		if hide {
 			go follow.hide()
 			return
 		}
-		go func() { app.OpenFollowed(follow.opens()) }()
+		go func() { app.OpenFollowed(whenKnown(b, follow.opens)) }()
 	}
 	if runtime.GOOS == "ios" {
-		follow.early = true
 		livecard.OnHide(func() { note.live(true) })
 	}
 	mygo.App.OnOpenURL(func(url string) {
@@ -270,24 +279,19 @@ func start(shared *incoming) {
 		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
 		go push.sync()
 	}
-	awake := func(bool) {}
+	tell := func(away bool) {
+		b.SetAway(away)
+		app.SetAway(away)
+		go follow.setAway(away)
+	}
+	leaves, comes := func() { tell(true) }, func() { tell(false) }
 	if runtime.GOOS == "ios" {
-		awake = stayAwake(b.held)
+		p := newPresence(func() func() { return mygo.Power.KeepRunning("Agents at work") }, b.held, tell, afterOnMain)
+		leaves, comes = p.leaves, p.comes
+		mygo.Power.OnSuspend(leaves)
 	}
-	leave := func(away bool) func() {
-		return func() {
-			awake(away)
-			b.SetAway(away)
-			app.SetAway(away)
-			go follow.setAway(away)
-		}
-	}
-	mygo.App.OnDidResignActive(leave(true))
-	mygo.App.OnDidBecomeActive(leave(false))
-	if runtime.GOOS == "ios" {
-		mygo.Power.OnSuspend(leave(true))
-		go follow.setAway(false)
-	}
+	mygo.App.OnDidResignActive(leaves)
+	mygo.App.OnDidBecomeActive(comes)
 	mygo.Network.OnChanged(func(mygo.NetworkStatus) { go b.networkChanged() })
 
 	win = mygo.NewWindow(mygo.WindowOptions{
@@ -318,50 +322,45 @@ func start(shared *incoming) {
 	once.Do(func() { log.Printf("first window after %d ms", time.Since(started).Milliseconds()) })
 }
 
-func stayAwake(held func() bool) func(on bool) {
-	var release func()
-	var since time.Time
-	var rest *time.Timer
-	sleep := func() {
-		if release != nil {
-			release()
-			release = nil
-			log.Printf("awake: off")
-		}
-	}
-	later := func(d time.Duration, may func() bool) {
-		if rest != nil {
-			rest.Stop()
-		}
-		var t *time.Timer
-		t = time.AfterFunc(d, func() {
-			mygo.RunOnMain(func() {
-				if rest == t && may() {
-					sleep()
-				}
-			})
+func afterOnMain(d time.Duration, fn func()) (stop func()) {
+	stopped := false
+	t := time.AfterFunc(d, func() {
+		mygo.RunOnMain(func() {
+			if !stopped {
+				fn()
+			}
 		})
-		rest = t
-	}
-	return func(on bool) {
-		if !on {
-			later(awakeAfter, func() bool { return true })
-			return
-		}
-		later(pauseAfter+2*time.Second, func() bool { return !held() })
-		if release != nil && time.Since(since) < awakeMost {
-			return
-		}
-		sleep()
-		release, since = mygo.Power.KeepRunning("Agents at work"), time.Now()
-		log.Printf("awake: on")
+	})
+	return func() {
+		stopped = true
+		t.Stop()
 	}
 }
 
-const (
-	awakeAfter = 5 * time.Second
-	awakeMost  = 15 * time.Second
-)
+func whenKnown(b phone.Backend, opens func() phone.AgentKey) phone.AgentKey {
+	for start := time.Now(); time.Since(start) < openWait; time.Sleep(100 * time.Millisecond) {
+		k := opens()
+		if k.Window == "" && time.Since(start) > time.Second {
+			break
+		}
+		for _, m := range b.Snapshot().Machines {
+			if m.Name != k.Machine {
+				continue
+			}
+			for _, ag := range m.State.Agents {
+				if ag.Session == k.Session && ag.Window == k.Window {
+					return k
+				}
+			}
+			if m.State.Fresh() {
+				return k
+			}
+		}
+	}
+	return phone.AgentKey{}
+}
+
+const openWait = 8 * time.Second
 
 func writeKept(dir, name string, data []byte) error {
 	path := filepath.Join(dir, name+".json")

@@ -1,0 +1,230 @@
+package main
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+type fakeActivity struct {
+	front, running bool
+	card           livecard.Card
+	ends           int
+}
+
+func (a *fakeActivity) Adopt() (bool, error) { return a.running, nil }
+
+func (a *fakeActivity) Start(c livecard.Card) error {
+	if !a.front {
+		return errors.New("target is not foreground")
+	}
+	a.running, a.card = true, c
+	return nil
+}
+
+func (a *fakeActivity) Update(c livecard.Card) error {
+	if !a.running {
+		return errors.New("no activity")
+	}
+	a.card = c
+	return nil
+}
+
+func (a *fakeActivity) End(last *livecard.Card) error {
+	a.running = false
+	a.ends++
+	if last != nil {
+		a.card = *last
+	}
+	return nil
+}
+
+type cardRig struct {
+	phone.Backend
+	t     *testing.T
+	act   fakeActivity
+	m     phone.Machine
+	looks string
+	off   bool
+	held  bool
+	awake int
+	kept  []byte
+	k     *keeper
+	p     *presence
+	clock time.Time
+	later []*timer
+}
+
+type timer struct {
+	at   time.Time
+	fn   func()
+	gone bool
+}
+
+func (r *cardRig) Snapshot() phone.Snapshot {
+	m := r.m
+	m.State.Agents = slices.Clone(m.State.Agents)
+	return phone.Snapshot{Machines: []phone.Machine{m}}
+}
+
+func (r *cardRig) LooksAt(_, _, window string) bool { return window == r.looks }
+
+func (r *cardRig) launch() {
+	r.k = newKeeper(r, r, &r.act, func() bool { return !r.off }, func() phone.LockRule { return phone.LockRule{} }, func(on bool) { r.held = on }, func(b []byte) { r.kept = b })
+	r.k.gap = 0
+	after := func(d time.Duration, fn func()) func() {
+		x := &timer{at: r.clock.Add(d), fn: fn}
+		r.later = append(r.later, x)
+		return func() { x.gone = true }
+	}
+	r.later, r.awake, r.act.front = nil, 0, true
+	r.p = newPresence(func() func() { r.awake++; return func() { r.awake-- } }, func() bool { return r.held }, r.k.setAway, after)
+	r.p.now = func() time.Time { return r.clock }
+	r.k.begin(r.kept)
+}
+
+func (r *cardRig) wait(d time.Duration) {
+	for end := r.clock.Add(d); r.clock.Before(end); {
+		r.clock = r.clock.Add(100 * time.Millisecond)
+		for _, x := range slices.Clone(r.later) {
+			if !x.gone && !x.at.After(r.clock) {
+				x.gone = true
+				x.fn()
+			}
+		}
+	}
+}
+
+func (r *cardRig) say(state string) {
+	r.m.State.Up = true
+	r.m.State.Agents = []dc.Agent{{Session: "web", Window: "api", Name: "api", Harness: "claude-code", State: state, StateAt: 1}}
+	r.k.sync()
+}
+
+func (r *cardRig) do(event string) {
+	switch event {
+	case "active":
+		r.act.front = true
+		r.p.comes()
+	case "inactive":
+		r.p.leaves()
+	case "background":
+		r.p.leaves()
+		r.act.front = false
+	case "wake":
+		r.p.comes()
+		r.wait(300 * time.Millisecond)
+		r.p.leaves()
+	case "a minute":
+		r.wait(time.Minute)
+	case "link lost":
+		r.m.State.Up = false
+		r.k.sync()
+	case "link back":
+		r.say(dc.AgentWorking)
+	case "new start":
+		r.m.State = appui.State{}
+		r.launch()
+	}
+}
+
+func working(t *testing.T) *cardRig {
+	t.Helper()
+	r := &cardRig{t: t, clock: time.Unix(1e9, 0), m: phone.Machine{Name: "studio"}, looks: "api"}
+	r.launch()
+	r.say(dc.AgentWorking)
+	r.looks = ""
+	if !r.act.running || r.act.card.Title != "api is at work" {
+		t.Fatalf("no activity for the agent that the person looks at: %+v", r.act)
+	}
+	return r
+}
+
+// TestTheActivityEndsWithTheWorkOnly: in each order of what can happen to the
+// app, the activity stays while its agent works. When the machine says that the
+// turn ended, the activity says so, and it ends when the person is back.
+func TestTheActivityEndsWithTheWorkOnly(t *testing.T) {
+	events := []string{"active", "inactive", "background", "wake", "a minute", "link lost", "link back", "new start"}
+	var walk func(order []string)
+	walk = func(order []string) {
+		if len(order) > 0 {
+			r := working(t)
+			for i, e := range order {
+				r.do(e)
+				if !r.act.running || r.act.ends > 0 {
+					t.Fatalf("the activity ended after %s", strings.Join(order[:i+1], ", "))
+				}
+			}
+			r.do("background")
+			r.say(dc.AgentWorking)
+			if !r.held {
+				t.Fatalf("after %s, the link of the app in the background sleeps", strings.Join(order, ", "))
+			}
+			r.say(dc.AgentIdle)
+			if !r.act.running || r.act.card.Title != "api finished" || r.held {
+				t.Fatalf("after %s, the turn ended: held %v, %+v", strings.Join(order, ", "), r.held, r.act)
+			}
+			r.do("active")
+			r.wait(2 * time.Second)
+			if r.act.running || r.act.ends != 1 || r.awake != 0 {
+				t.Fatalf("after %s, the person is back: awake %d, %+v", strings.Join(order, ", "), r.awake, r.act)
+			}
+		}
+		if len(order) < 4 {
+			for _, e := range events {
+				walk(append(slices.Clone(order), e))
+			}
+		}
+	}
+	walk(nil)
+}
+
+// TestTheActivityIsForThePerson: the person takes it away or turns it off. It
+// comes back for the next turn that they look at, not for the same one.
+func TestTheActivityIsForThePerson(t *testing.T) {
+	r := working(t)
+	r.act.running = false
+	r.k.hide()
+	r.looks = "api"
+	r.say(dc.AgentWorking)
+	r.do("inactive")
+	r.do("active")
+	r.wait(2 * time.Second)
+	if r.act.running {
+		t.Fatal("the activity comes back for the turn that the person took it away from")
+	}
+	r.say(dc.AgentIdle)
+	r.say(dc.AgentWorking)
+	if !r.act.running {
+		t.Fatal("no activity for the next turn")
+	}
+	r.off = true
+	r.k.sync()
+	if r.act.running || r.act.ends != 1 {
+		t.Fatalf("the person turned it off: %+v", r.act)
+	}
+}
+
+// TestTheActivityWaitsBetweenTurns: an agent that starts its next turn goes on
+// in the same activity. Without a next turn the activity ends after the grace.
+func TestTheActivityWaitsBetweenTurns(t *testing.T) {
+	r := working(t)
+	r.do("background")
+	r.say(dc.AgentIdle)
+	r.say(dc.AgentWorking)
+	if !r.act.running || r.act.ends != 0 || r.act.card.Title != "api is at work" {
+		t.Fatalf("the next turn: %+v", r.act)
+	}
+	r.k.grace = 0
+	r.say(dc.AgentIdle)
+	if r.act.running || r.act.card.Title != "api finished" {
+		t.Fatalf("after the grace: %+v", r.act)
+	}
+}

@@ -59,6 +59,18 @@ func Lines() int {
 	return 5
 }
 
+// Adopt takes over the Live Activity that an earlier run of the app started, and
+// reports whether there is one. Only iOS has it.
+func Adopt() (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callWait)
+	defer cancel()
+	var out struct {
+		Running bool `json:"running"`
+	}
+	err := mygo.Native(pluginID).Call(ctx, "adopt", nil, &out)
+	return out.Running, err
+}
+
 // OnHide calls fn on the main thread when the person takes the card away on
 // iOS. On Android this is the action Hide of the notification ID.
 func OnHide(fn func()) (off func()) {

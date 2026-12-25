@@ -1,7 +1,8 @@
 import ActivityKit
 import Foundation
 
-/// Starts, changes and ends the Live Activity of the agents at work.
+/// Starts, changes and ends the Live Activity of the agents at work, and does so
+/// only when Go asks. A new run of the app takes over the activity of the last.
 final class LiveCardPlugin: MyGoPlugin {
     /// How long after an update the card says when it was last right.
     private static let fresh: TimeInterval = 60
@@ -9,11 +10,11 @@ final class LiveCardPlugin: MyGoPlugin {
     private var activity: Activity<LiveCardAttributes>?
     private var watch: Task<Void, Never>?
 
-    /// A card that an ended app left behind has nobody to change it.
-    init() { Self.endAll() }
-
     func call(_ method: String, _ args: [String: Any], _ reply: @escaping PluginReply) {
         switch method {
+        case "adopt":
+            adopt()
+            reply(.success(["running": activity != nil]))
         case "start":
             start(args, reply)
         case "update":
@@ -28,33 +29,42 @@ final class LiveCardPlugin: MyGoPlugin {
 
     /// iOS has no Live Activity that stays off the Lock Screen, so a card that
     /// must not show there does not start.
-    private func start(_ args: [String: Any], _ reply: PluginReply) {
+    private func start(_ args: [String: Any], _ reply: @escaping PluginReply) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled, args["hidden"] as? Bool != true else {
             reply(.failure(PluginFailure("NotAllowed", "Live Activities are off")))
             return
         }
-        end(nil)
+        adopt()
+        if activity != nil {
+            update(args, reply)
+            return
+        }
         do {
-            let a = try Activity.request(attributes: LiveCardAttributes(), content: Self.content(args))
-            activity = a
-            watch = Task { [weak self] in
-                for await state in a.activityStateUpdates where state == .dismissed {
-                    await self?.hidden(a.id)
-                }
-            }
+            own(try Activity.request(attributes: LiveCardAttributes(), content: Self.content(args)))
             reply(.success(nil))
         } catch {
             reply(.failure(PluginFailure("NotAllowed", error.localizedDescription)))
         }
     }
 
+    private func adopt() {
+        guard activity == nil else { return }
+        let left = Activity<LiveCardAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .stale }
+        if let first = left.first { own(first) }
+        for a in left.dropFirst() { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+    }
+
+    private func own(_ a: Activity<LiveCardAttributes>) {
+        activity = a
+        watch = Task { [weak self] in
+            for await state in a.activityStateUpdates where state == .dismissed {
+                await self?.hidden(a.id)
+            }
+        }
+    }
+
     private func update(_ args: [String: Any], _ reply: @escaping PluginReply) {
         guard let activity else {
-            reply(.success(nil))
-            return
-        }
-        if args["hidden"] as? Bool == true {
-            end(nil)
             reply(.success(nil))
             return
         }
@@ -79,12 +89,6 @@ final class LiveCardPlugin: MyGoPlugin {
         guard activity?.id == id else { return }
         activity = nil
         PluginHost.emit("tuioslive", "hide")
-    }
-
-    private static func endAll() {
-        for a in Activity<LiveCardAttributes>.activities {
-            Task { await a.end(nil, dismissalPolicy: .immediate) }
-        }
     }
 
     private static func content(_ args: [String: Any], stays: Bool = false) -> ActivityContent<LiveCardState> {
