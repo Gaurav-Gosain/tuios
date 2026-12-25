@@ -1200,6 +1200,10 @@ func (w *walk) notify() {
 	if _, live := w.notes(); len(live) > 0 && !strings.Contains(live[0], "PROMOTED") {
 		w.t.Logf("Android does not promote the live card: %s", live[0])
 	}
+	card := w.shell("dumpsys", "notification", "--noredact") + "\n" + w.shell("cmd appops get "+pkg+" 2>&1 || true")
+	if err := os.WriteFile(filepath.Join(w.shots, "android-card.txt"), []byte(card), 0o644); err != nil {
+		w.t.Log(err)
+	}
 
 	old, _ := w.notes()
 	w.m.asks("asker", "go vet ./...")
