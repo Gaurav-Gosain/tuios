@@ -25,7 +25,7 @@ func TestRunGoesByTheExitStatus(t *testing.T) {
 		"fails":     {"cat; echo note >&2; sleep 20 & exit 3", 3},
 	} {
 		t.Run(name, func(t *testing.T) {
-			run := func(with func(*exec.Cmd) error) (error, string, string) {
+			run := func(with func(*exec.Cmd) error) (string, string, error) {
 				var stdout, stderr bytes.Buffer
 				cmd := CommandContext(t.Context(), "sh", "-c", c.script)
 				OwnGroup(cmd)
@@ -33,10 +33,10 @@ func TestRunGoesByTheExitStatus(t *testing.T) {
 				cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(big), &stdout, &stderr
 				err := with(cmd)
 				KillGroup(cmd)
-				return err, stdout.String(), stderr.String()
+				return stdout.String(), stderr.String(), err
 			}
 			start := time.Now()
-			err, stdout, stderr := run(func(cmd *exec.Cmd) error { return runWithin(cmd, delay) })
+			stdout, stderr, err := run(func(cmd *exec.Cmd) error { return runWithin(cmd, delay) })
 			if took := time.Since(start); took > 10*time.Second {
 				t.Errorf("Run waited %s for a program that had ended", took)
 			}
@@ -49,7 +49,7 @@ func TestRunGoesByTheExitStatus(t *testing.T) {
 			if code != c.code || stdout != big || stderr != "note\n" {
 				t.Errorf("Run gave status %d, %d bytes and %q, want %d, %d bytes and the note", code, len(stdout), stderr, c.code, len(big))
 			}
-			if err, _, _ := run((*exec.Cmd).Run); c.code == 0 && !errors.Is(err, exec.ErrWaitDelay) {
+			if _, _, err := run((*exec.Cmd).Run); c.code == 0 && !errors.Is(err, exec.ErrWaitDelay) {
 				t.Errorf("cmd.Run gave %v, so this proves less", err)
 			}
 		})
