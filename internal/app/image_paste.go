@@ -73,6 +73,7 @@ type imageProbeMsg struct {
 
 // ImagePastedMsg is the daemon's answer: the path to paste into window.
 type ImagePastedMsg struct {
+	send   *pictureSend
 	Window string
 	Path   string
 	Host   string
@@ -212,10 +213,10 @@ func (m *OS) applyImageProbe(msg imageProbeMsg) tea.Cmd {
 		}
 		return nil
 	}
-	return m.deliverImageCmd(msg.window, msg.data)
+	return m.deliverImageCmd(msg.window, msg.data, nil)
 }
 
-func (m *OS) deliverImageCmd(window string, data []byte) tea.Cmd {
+func (m *OS) deliverImageCmd(window string, data []byte, send *pictureSend) tea.Cmd {
 	if len(data) > session.PasteImageMaxBytes {
 		m.ShowNotification("The image is "+units.Bytes(int64(len(data)))+". The limit is "+units.Bytes(session.PasteImageMaxBytes)+". Nothing was pasted.",
 			"warning", m.Settings.NotificationDuration*2)
@@ -228,7 +229,7 @@ func (m *OS) deliverImageCmd(window string, data []byte) tea.Cmd {
 		}
 		return func() tea.Msg {
 			path, err := save(data)
-			return ImagePastedMsg{Window: window, Path: path, Err: err, Data: data}
+			return ImagePastedMsg{send: send, Window: window, Path: path, Err: err, Data: data}
 		}
 	}
 
@@ -262,23 +263,30 @@ func (m *OS) deliverImageCmd(window string, data []byte) tea.Cmd {
 	return func() tea.Msg {
 		raw, err := call("paste-image", params, imagePasteTimeout)
 		if err != nil {
-			return ImagePastedMsg{Window: window, Err: err}
+			return ImagePastedMsg{send: send, Window: window, Err: err}
 		}
 		var res struct {
 			Path string `json:"path"`
 			Host string `json:"host"`
 		}
 		if err := jsonx.Unmarshal(raw, &res); err != nil {
-			return ImagePastedMsg{Window: window, Err: err}
+			return ImagePastedMsg{send: send, Window: window, Err: err}
 		}
 		if res.Path == "" {
-			return ImagePastedMsg{Window: window, Err: errors.New("the daemon named no file")}
+			return ImagePastedMsg{send: send, Window: window, Err: errors.New("the daemon named no file")}
 		}
-		return ImagePastedMsg{Window: window, Path: res.Path, Host: res.Host, Data: data}
+		return ImagePastedMsg{send: send, Window: window, Path: res.Path, Host: res.Host, Data: data}
 	}
 }
 
 func (m *OS) applyImagePasted(msg ImagePastedMsg) tea.Cmd {
+	if p := msg.send; p != nil {
+		p.done = true
+		m.ClearNotification(p.progress())
+		if msg.Err != nil {
+			m.openCopyDialog(&copyDialog{kind: copyDialogDrop, drop: &p.ask})
+		}
+	}
 	if msg.Err != nil {
 		if session.VerbErrCode(msg.Err) == session.ErrVerbUnknownVerb {
 			m.ShowNotification("This daemon cannot take a pasted image. "+m.restartHint(), "error", m.Settings.NotificationDuration*2)
@@ -306,6 +314,10 @@ func (m *OS) applyImagePasted(msg ImagePastedMsg) tea.Cmd {
 	}
 	if err := w.Paste(pastePathText(msg.Path)); err != nil {
 		m.ShowNotification("The image was saved but its path was not pasted: "+err.Error(), "error", m.Settings.NotificationDuration*2)
+		return nil
+	}
+	if msg.send != nil {
+		m.showAmbientNotification("Picture sent to "+transferPlace(msg.send.ask.host), "success", m.Settings.NotificationDuration)
 		return nil
 	}
 	where := thisMachineLabel()

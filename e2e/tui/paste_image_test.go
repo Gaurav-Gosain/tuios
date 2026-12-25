@@ -706,3 +706,60 @@ func refusedPasteSays(t *testing.T, term *tuitest.Terminal, base, remote string,
 	}
 	alive(t, term, "after a refused paste")
 }
+
+// TestTemporaryPicturePasteOnAHost pastes a path, with no image available
+// from the clipboard. Both routes must write the checked bytes on build.
+func TestTemporaryPicturePasteOnAHost(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		route      farRoute
+		cols, rows int
+	}{{"attached", farSessionRoute, 200, 55}, {"pane", farWindowRoute, 100, 30}} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, remote := t.TempDir(), remoteMachine(t)
+			term, _ := startFarPane(t, base, remote, []byte("no picture"), tc.route)
+			if err := term.Resize(tc.cols, tc.rows); err != nil {
+				t.Fatal(err)
+			}
+			image := tinyPNG(t, 128, 80)
+			folder, err := os.MkdirTemp("", "clip-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(folder) })
+			p := filepath.Join(folder, "rex-clipboard-31429.png")
+			if err := os.WriteFile(p, image, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := term.SendKeys("wc -c "); err != nil {
+				t.Fatal(err)
+			}
+			if err := term.Paste("'" + p + "' "); err != nil {
+				t.Fatal(err)
+			}
+			if err := term.WaitForText("Picture sent to build", uiTimeout); err != nil {
+				t.Fatal(err, term.Snapshot())
+			}
+			copiesFrame(t, term, "picture-sent-"+tc.name)
+			checkPasted(t, term, image, remote, base)
+			doc := filepath.Join(base, "notes.txt")
+			if err := os.WriteFile(doc, []byte("Review the new layout.\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := term.Paste(doc); err != nil {
+				t.Fatal(err)
+			}
+			if err := term.WaitForText("Paste the path", uiTimeout); err != nil {
+				t.Fatal(err, term.Snapshot())
+			}
+			dialogReady(t)
+			copiesFrame(t, term, "send-file-"+tc.name)
+			if err := term.SendKeys(tuitest.Enter); err != nil {
+				t.Fatal(err)
+			}
+			if err := term.WaitForText("Pasted the path on build.", uiTimeout); err != nil {
+				t.Fatal(err, term.Snapshot())
+			}
+		})
+	}
+}

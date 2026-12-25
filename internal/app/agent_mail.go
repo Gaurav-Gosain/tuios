@@ -820,7 +820,7 @@ func (m *OS) AgentMailPaste(text string) tea.Cmd {
 		return nil
 	}
 	st.Error = ""
-	return m.composerPasteCmd(st.Comp, "", text)
+	return m.composerPasteCmd(st.Comp, st.wires.histWindow, text)
 }
 
 // AgentMailKey gives a key to the mail editor and does what it asks.

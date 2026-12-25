@@ -131,7 +131,7 @@ func TestDropDialogDrawsOverALoneFullscreenPane(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return containsAll(s.Text(), "Send fast path drop.txt", "to build?", "Paste the text")
+		return containsAll(s.Text(), "Send fast path drop.txt", "to build?", "Paste the path")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the drop question is not drawn over a lone fullscreen pane: %v\n%s", err, term.Snapshot())
 	}
@@ -142,7 +142,7 @@ func TestDropDialogDrawsOverALoneFullscreenPane(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "Paste the text")
+		return !strings.Contains(s.Text(), "Paste the path")
 	}, uiTimeout); err != nil {
 		t.Fatalf("esc did not close the drop question: %v\n%s", err, term.Snapshot())
 	}

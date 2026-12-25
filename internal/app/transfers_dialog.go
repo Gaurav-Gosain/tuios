@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
@@ -43,8 +44,8 @@ const (
 )
 
 const (
-	copyDropRowPaste = iota + 1
-	copyDropRowSend
+	copyDropRowSend = iota
+	copyDropRowPaste
 )
 
 var copyConflictChoices = []string{"Skip", "Keep both", "Replace"}
@@ -71,6 +72,7 @@ type copyDialog struct {
 }
 
 type dropAsk struct {
+	comp   *composer.Model
 	window string
 	host   string
 	text   string
@@ -79,6 +81,7 @@ type dropAsk struct {
 }
 
 type pendingDrop struct {
+	comp   *composer.Model
 	window string
 	host   string
 	paths  []string
@@ -95,7 +98,7 @@ func (m *OS) openCopyDialog(d *copyDialog) {
 	case copyDialogCancel:
 		d.rows = []string{"Keep copying", "Cancel the copy"}
 	case copyDialogDrop:
-		d.rows = []string{"Cancel", "Paste the text", "Send"}
+		d.rows = []string{"Send", "Paste the path", "Cancel"}
 	}
 	m.transfers.dialog = d
 	m.transfersChanged()
@@ -274,9 +277,7 @@ func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 		ask := d.drop
 		switch idx {
 		case copyDropRowPaste:
-			if w := m.windowByID(ask.window); w != nil {
-				m.PasteIntoWindow(w, ask.text)
-			}
+			m.pasteDropText(ask)
 		case copyDropRowSend:
 			return m.sendDropCmd(ask)
 		}
@@ -402,6 +403,7 @@ func (m *OS) verbOnHostCallerFor(stop <-chan struct{}, timeout time.Duration) fu
 }
 
 type dropProbeMsg struct {
+	picture  []byte
 	ask      dropAsk
 	fallback bool
 }
@@ -420,26 +422,29 @@ type dropSentMsg struct {
 // through as it always did. A pane on this machine is never touched.
 func (m *OS) DropPaste(text string) tea.Cmd {
 	w := m.GetFocusedWindow()
-	if w == nil || m.BrowserClient || (m.RemoteClient && !m.SSHIsLoopback) || !m.IsDaemonSession {
+	if w == nil || !m.IsDaemonSession || m.imagePasteReason() != "" || m.notThePersonsKey() {
 		return nil
 	}
-	host := w.Host
-	switch {
-	case host != "" && m.AttachedHost != "":
-		return nil
-	case host == "":
-		host = m.AttachedHost
-	}
-	if host == "" || host == federation.LocalHostName {
+	return m.probeDrop(dropAsk{window: w.ID, host: w.Host, text: text})
+}
+
+func (m *OS) probeDrop(ask dropAsk) tea.Cmd {
+	if ask.host != "" && m.AttachedHost != "" {
 		return nil
 	}
-	paths, ok := parseDroppedPaths(text)
+	if ask.host == "" {
+		ask.host = m.AttachedHost
+	}
+	if ask.host == "" || ask.host == federation.LocalHostName {
+		return nil
+	}
+	paths, ok := parseDroppedPaths(ask.text)
 	if !ok {
 		return nil
 	}
-	ask := dropAsk{window: w.ID, host: host, text: text, paths: paths}
+	ask.paths = paths
 	return func() tea.Msg {
-		for _, p := range ask.paths {
+		for _, p := range paths {
 			fi, err := os.Stat(p)
 			if err != nil {
 				return dropProbeMsg{ask: ask, fallback: true}
@@ -447,20 +452,46 @@ func (m *OS) DropPaste(text string) tea.Cmd {
 			if fi.Mode().IsRegular() {
 				ask.size += fi.Size()
 			}
+			if len(paths) == 1 {
+				return dropProbeMsg{ask: ask, picture: temporaryPicture(p, fi)}
+			}
 		}
 		return dropProbeMsg{ask: ask}
 	}
 }
 
-func (m *OS) applyDropProbe(msg dropProbeMsg) {
-	if msg.fallback {
-		if w := m.windowByID(msg.ask.window); w != nil {
-			m.PasteIntoWindow(w, msg.ask.text)
+func (m *OS) pasteDropText(ask *dropAsk) {
+	if ask.comp != nil {
+		if m.composerLive(ask.comp) {
+			ask.comp.Paste(ask.text, false)
 		}
-		return
+	} else if w := m.windowByID(ask.window); w != nil {
+		m.PasteIntoWindow(w, ask.text)
 	}
+}
+
+func (m *OS) applyDropProbe(msg dropProbeMsg) tea.Cmd {
 	ask := msg.ask
+	if ask.comp != nil && !m.composerLive(ask.comp) {
+		return nil
+	}
+	if msg.fallback {
+		m.pasteDropText(&ask)
+		return nil
+	}
+	if msg.picture != nil {
+		if ask.comp != nil {
+			img, err := composer.NewImage(msg.picture)
+			if err == nil {
+				img.Name = filepath.Base(ask.paths[0])
+			}
+			m.applyReplyImage(replyImageMsg{comp: ask.comp, img: img, err: err})
+			return m.replyPreviewCmd()
+		}
+		return m.sendPicture(ask, msg.picture)
+	}
 	m.openCopyDialog(&copyDialog{kind: copyDialogDrop, drop: &ask})
+	return nil
 }
 
 func (m *OS) sendDropCmd(ask *dropAsk) tea.Cmd {
@@ -487,7 +518,7 @@ func (m *OS) applyDropSent(msg dropSentMsg) tea.Cmd {
 		m.ShowNotification(transferCallFailed(transferCallMsg{Verb: "drop-files", Name: dropName(msg.ask.paths), Err: msg.err})+" Nothing was pasted.", "error", m.Settings.NotificationDuration*2)
 		return nil
 	}
-	pd := &pendingDrop{window: msg.ask.window, host: msg.ask.host, paths: msg.paths, done: map[string]bool{}}
+	pd := &pendingDrop{comp: msg.ask.comp, window: msg.ask.window, host: msg.ask.host, paths: msg.paths, done: map[string]bool{}}
 	for _, r := range msg.rows {
 		pd.ids = append(pd.ids, r.ID)
 	}
@@ -529,13 +560,19 @@ func (m *OS) finishDrop(pd *pendingDrop) tea.Cmd {
 		return nil
 	}
 	w := m.windowByID(pd.window)
-	if w == nil {
+	if pd.comp == nil && w == nil {
 		m.ShowNotification("The pane closed before the path was pasted. The file is on "+transferPlace(pd.host)+".", "warning", m.Settings.NotificationDuration)
 		return nil
 	}
 	quoted := make([]string, len(pd.paths))
 	for i, p := range pd.paths {
 		quoted[i] = pastePathText(p)
+	}
+	if pd.comp != nil {
+		if m.composerLive(pd.comp) {
+			pd.comp.Paste(strings.Join(quoted, " "), false)
+		}
+		return nil
 	}
 	if !m.PasteIntoWindow(w, strings.Join(quoted, " ")) {
 		m.ShowNotification("The file is on "+transferPlace(pd.host)+", but its path was not pasted. Exit copy mode first.", "warning", m.Settings.NotificationDuration*2)
@@ -649,7 +686,10 @@ func (d *copyDialog) title() string {
 	case copyDialogSendDir:
 		return "Send to folder"
 	case copyDialogDrop:
-		return "Dropped file"
+		if d.drop != nil && len(d.drop.paths) > 1 {
+			return "Send files"
+		}
+		return "Send file"
 	}
 	return ""
 }
@@ -677,9 +717,13 @@ func (d *copyDialog) lines() []string {
 	case copyDialogDrop:
 		a := d.drop
 		what := printableTitle(dropName(a.paths))
+		note := "After the copy, tuios pastes the new path."
+		if len(a.paths) > 1 {
+			note = "After the copy, tuios pastes the new paths."
+		}
 		return []string{
 			"Send " + what + " (" + units.Bytes(a.size) + ") to " + transferPlace(a.host) + "?",
-			"The path on " + transferPlace(a.host) + " is pasted when the copy is checked.",
+			note,
 		}
 	}
 	return nil

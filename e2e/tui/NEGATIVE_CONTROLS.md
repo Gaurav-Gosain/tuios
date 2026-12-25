@@ -7,6 +7,12 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## Temporary pictures in a remote pane
+
+Run `TestTemporaryPicturePasteOnAHost` with `probeDrop` returning no picture.
+Both the remote session and the remote pane show the **Send file** dialog.
+Both tests time out waiting for “Picture sent to build”.
+
 ## Equal-width columns under the columns tiling scheme
 
 With `appearance.tiling_scheme = "columns"`, every new pane is a full-height

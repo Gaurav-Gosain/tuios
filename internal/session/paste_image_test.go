@@ -28,6 +28,8 @@ func TestSniffImageReadsTheTypeFromTheBytes(t *testing.T) {
 		"gif":          {[]byte("GIF89a\x01\x00"), ".gif"},
 		"webp":         {[]byte("RIFF\x10\x00\x00\x00WEBPVP8 "), ".webp"},
 		"tiff":         {[]byte("II*\x00\x08\x00"), ".tiff"},
+		"heic":         {[]byte("\x00\x00\x00\x10ftypheic0000"), ".heic"},
+		"mp4":          {[]byte("\x00\x00\x00\x10ftypmp420000"), ""},
 		"shell":        {[]byte("#!/bin/sh\nrm -rf ~\n"), ""},
 		"text":         {[]byte("hello"), ""},
 		"empty":        {nil, ""},

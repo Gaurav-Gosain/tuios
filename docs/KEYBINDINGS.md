@@ -1393,7 +1393,7 @@ tuios reads the image with the clipboard tool of your system:
 | Windows | PowerShell |
 | WSL | `powershell.exe`, which reads the Windows clipboard. WSLg's `wl-paste` and `xclip` see no image copied on Windows. |
 
-The file is a PNG, JPEG, GIF, WebP, BMP or TIFF image of 8 MB or less. Only
+The file is a PNG, JPEG, GIF, WebP, BMP, TIFF or HEIC image of 8 MB or less. Only
 you can read it. tuios deletes it after one hour, or when the daemon stops.
 The file is in the `paste` folder next to the tuios socket. The folder keeps
 at most 50 images and 100 MB. When it is full, tuios deletes the oldest image.
@@ -2712,11 +2712,20 @@ copy was started with `conflict = "ask"`. The dock says `1 copy asks`. Press
 the answer for the other files of the copy. tuios does not open this question
 by itself, because `tuios cp` in a pane asks the same question there.
 
-When you drop files on a pane whose program runs on another machine, the
-terminal pastes their paths. tuios asks whether to send the files to that
-machine. Send copies them to a private drop folder there. When the copy is
-checked, tuios pastes the path on that machine. Paste the text pastes the paths
-as they are. A paste into a pane on this machine is not changed.
+When you paste file paths into a remote pane, tuios asks whether to send the files.
+Press `Enter` to send them to a private folder on the other machine.
+After tuios checks the copies, it pastes the new paths.
+Choose **Paste the path** to paste the original paths without sending the files.
+Press `Esc` to cancel.
+
+Some terminals save a picture in your temporary folder and paste its path.
+For one such path, tuios sends the picture automatically and pastes its new path.
+In a reply to a remote agent, tuios attaches the picture to your draft.
+
+You must own the file. A symbolic link or a file with multiple hard links requires confirmation.
+It must be at most 8 MB, with a modification time in the last minute.
+tuios checks the file header for PNG, JPEG, GIF, WebP, TIFF or HEIC data.
+If the copy fails, choose **Send** to try again or **Paste the path** to paste the original path.
 
 ## Screenshots over a panel
 
@@ -3621,7 +3630,7 @@ terminal_paste_host = ["ctrl+shift+v", "super+v", "shift+super+v", "ctrl+middle"
 ## Send files to another machine
 
 - In the files list of the rail, the menu of a file has Send to machine. It copies the file to the receive folder of the machine you pick.
-- When you drop files on a pane whose program runs on another machine, the terminal pastes their paths. TUIOS asks whether to send the files to that machine. Send copies them to a private drop folder there. When the copy is checked, TUIOS pastes the path on that machine. Paste the text pastes the paths as they are. A paste into a pane on this machine does not change.
+- When you paste one recent picture from your temporary folder into a remote pane, tuios sends it automatically. For other files, press `Enter` to send them or choose **Paste the path** to paste the original paths.
 
 See [`tuios cp`](CLI_REFERENCE.md#tuios-cp) and [Copy files between machines](https://tuios.dev/docs/remote-hosts#copy-files-between-machines).
 

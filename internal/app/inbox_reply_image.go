@@ -70,7 +70,7 @@ func (m *OS) inboxReplyPasteCmd(ed *inboxReplyEditor, text string) tea.Cmd {
 }
 
 func (m *OS) composerPasteCmd(comp *composer.Model, window, text string) tea.Cmd {
-	if !comp.TakesImages() || !m.replyImagesOK() {
+	if !comp.TakesImages() || !m.replyImagesOK() || m.notThePersonsKey() {
 		comp.Paste(text, m.ProcessingRemoteKeys)
 		return nil
 	}
@@ -83,6 +83,22 @@ func (m *OS) composerPasteCmd(comp *composer.Model, window, text string) tea.Cmd
 			return nil
 		}
 		return forReply(comp, probeImageCmd(clip, window, imagePasteEmpty))
+	}
+	if window != "" && m.IsDaemonSession {
+		var host string
+		if ed := m.Inbox.reply.editor; ed != nil && ed.comp == comp {
+			host = ed.host
+		}
+		if w := m.windowByID(window); host == "" && w != nil {
+			host = w.Host
+		}
+		if host != "" || m.AttachedHost != "" {
+			if cmd := m.probeDrop(dropAsk{comp: comp, window: window, host: host, text: text}); cmd != nil {
+				return cmd
+			}
+			comp.Paste(text, false)
+			return nil
+		}
 	}
 	path, ok := imagePathOfPaste(text)
 	if !ok {
@@ -147,7 +163,7 @@ func (m *OS) applyReplyImage(msg replyImageMsg) {
 	}
 }
 
-var imageExts = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".bmp": true, ".tif": true, ".tiff": true}
+var imageExts = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".bmp": true, ".tif": true, ".tiff": true, ".heic": true}
 
 func imagePathOfPaste(text string) (string, bool) {
 	s := strings.TrimSpace(text)

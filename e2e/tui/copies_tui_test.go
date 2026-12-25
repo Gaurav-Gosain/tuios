@@ -433,7 +433,7 @@ func TestADroppedFileOnAFarPaneIsSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(time.Second)
-	if strings.Contains(term.Screen().Text(), "Dropped file") {
+	if strings.Contains(term.Screen().Text(), "Send file") {
 		t.Fatalf("ASSERTION: a paste into a pane on this machine asked to send:\n%s", term.Snapshot())
 	}
 	if err := term.SendKeys(tuitest.Enter); err != nil {
@@ -459,13 +459,13 @@ func TestADroppedFileOnAFarPaneIsSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return containsAll(s.Text(), "Send drop me.txt", "to build?", "Paste the text")
+		return containsAll(s.Text(), "Send drop me.txt", "to build?", "Paste the path")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: a dropped path on a pane on build did not ask: %v\n%s", err, term.Snapshot())
 	}
 	copiesFrame(t, term, "copies-drop-dialog")
 	dialogReady(t)
-	if err := term.SendKeys(tuitest.Down, tuitest.Down, tuitest.Enter); err != nil {
+	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
 	if err := term.WaitForText("Pasted the path on build.", 30*time.Second); err != nil {

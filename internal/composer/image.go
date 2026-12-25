@@ -10,6 +10,8 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+
+	"github.com/Gaurav-Gosain/tuios/internal/imagekind"
 )
 
 // Image bounds. They match the daemon's: one pasted image is at most
@@ -25,8 +27,8 @@ const (
 type Image struct {
 	// Data is the image file as it was read.
 	Data []byte
-	// Format is the type read from the bytes: png, jpeg, gif, webp, bmp or
-	// tiff.
+	// Format is the type read from the bytes: png, jpeg, gif, webp, bmp,
+	// tiff or heic.
 	Format string
 	// Width and Height are in pixels, 0 when the header could not be read.
 	Width, Height int
@@ -39,7 +41,7 @@ type Image struct {
 
 // Errors of NewImage.
 var (
-	ErrNotImage      = errors.New("the content is not a PNG, JPEG, GIF, WebP, BMP or TIFF image")
+	ErrNotImage      = errors.New("the content is not a PNG, JPEG, GIF, WebP, BMP, TIFF or HEIC image")
 	ErrImageTooLarge = errors.New("the image is larger than 8 MB")
 )
 
@@ -62,23 +64,7 @@ func NewImage(data []byte) (*Image, error) {
 
 // SniffImage is the type of an image's bytes, from their magic number, or ""
 // when they are not an image tuios takes. The daemon reads the bytes again.
-func SniffImage(data []byte) string {
-	switch {
-	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
-		return "png"
-	case bytes.HasPrefix(data, []byte{0xFF, 0xD8, 0xFF}):
-		return "jpeg"
-	case bytes.HasPrefix(data, []byte("GIF87a")), bytes.HasPrefix(data, []byte("GIF89a")):
-		return "gif"
-	case len(data) >= 12 && bytes.Equal(data[:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP")):
-		return "webp"
-	case bytes.HasPrefix(data, []byte("BM")) && len(data) >= 26:
-		return "bmp"
-	case bytes.HasPrefix(data, []byte("II*\x00")), bytes.HasPrefix(data, []byte("MM\x00*")):
-		return "tiff"
-	}
-	return ""
-}
+func SniffImage(data []byte) string { return imagekind.Sniff(data) }
 
 func (img *Image) measureWords() string {
 	if img.Width > 0 && img.Height > 0 {

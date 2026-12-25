@@ -2,7 +2,6 @@ package session
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -20,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/imagekind"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
@@ -51,24 +51,17 @@ const pasteFilePrefix = "tuios-paste-"
 
 const pasteHostedBudget = 60 * time.Second
 
-var errPasteNotImage = errors.New("the content is not a PNG, JPEG, GIF, WebP, BMP or TIFF image")
+var errPasteNotImage = errors.New("the content is not a PNG, JPEG, GIF, WebP, BMP, TIFF or HEIC image")
 
 func sniffImage(data []byte) string {
-	switch {
-	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
-		return ".png"
-	case bytes.HasPrefix(data, []byte{0xFF, 0xD8, 0xFF}):
+	switch kind := imagekind.Sniff(data); kind {
+	case "":
+		return ""
+	case "jpeg":
 		return ".jpg"
-	case bytes.HasPrefix(data, []byte("GIF87a")), bytes.HasPrefix(data, []byte("GIF89a")):
-		return ".gif"
-	case len(data) >= 12 && bytes.Equal(data[:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP")):
-		return ".webp"
-	case bytes.HasPrefix(data, []byte("BM")) && len(data) >= 26:
-		return ".bmp"
-	case bytes.HasPrefix(data, []byte("II*\x00")), bytes.HasPrefix(data, []byte("MM\x00*")):
-		return ".tiff"
+	default:
+		return "." + kind
 	}
-	return ""
 }
 
 type pasteStore struct {

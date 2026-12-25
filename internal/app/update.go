@@ -2405,7 +2405,11 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case dropProbeMsg:
-		m.applyDropProbe(msg)
+		return m, m.applyDropProbe(msg)
+	case pictureProgressMsg:
+		if !msg.send.done {
+			m.showAmbientNotification(msg.send.progress(), "info", imagePasteTimeout)
+		}
 		return m, nil
 
 	case dropSentMsg:

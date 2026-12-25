@@ -58,9 +58,9 @@ func dialogCases() []dialogCase {
 		{"cancel-copy", "Cancel copy", func(m *OS) { m.openCopyDialog(&copyDialog{kind: copyDialogCancel, row: conflictRow(1)}) }, []string{"Keep copying", "Cancel the copy"}, "Keep copying"},
 		{"conflict", "File is there", conflict(1), []string{"Skip", "Keep both", "Replace"}, "Skip"},
 		{"conflicts", "File is there", conflict(3), []string{"Skip", "Keep both", "Replace", "[ ] Same answer for all files"}, "Skip"},
-		{"drop", "Dropped file", func(m *OS) {
+		{"drop", "Send file", func(m *OS) {
 			m.openCopyDialog(&copyDialog{kind: copyDialogDrop, drop: &dropAsk{paths: []string{"/work/notes.md"}, host: "beta", size: 1024}})
-		}, []string{"Cancel", "Paste the text", "Send"}, "Cancel"},
+		}, []string{"Send", "Paste the path", "Cancel"}, "Send"},
 		{"send-host", "Send to host", func(m *OS) { m.openSendHosts(session.Endpoint{}, "notes.md", []string{"alpha", "beta"}) }, []string{"alpha", "beta"}, "alpha"},
 		{"plugin", "Plugin approval", plugin("read"), plain, "Not now"},
 		{"plugin-admin", "Plugin approval", plugin("read", "write", "admin"), plain, "Not now"},
@@ -189,9 +189,7 @@ func TestJumpAskNamesTheHost(t *testing.T) {
 	}
 }
 
-// TestCopyDialogEnterChangesNothing: Enter without a move does not replace a
-// file and does not send one.
-func TestCopyDialogEnterChangesNothing(t *testing.T) {
+func TestCopyDialogEnterSendsDropsAndSkipsConflicts(t *testing.T) {
 	var choices []any
 	m := newNarrowOS(t, 80, 24)
 	m.transfers.call = func(verb string, params map[string]any, _ time.Duration) (json.RawMessage, error) {
@@ -202,9 +200,10 @@ func TestCopyDialogEnterChangesNothing(t *testing.T) {
 	if cmd := m.CopyDialogKey("enter", ""); cmd != nil {
 		cmd()
 	}
-	if len(choices) > 0 {
-		t.Errorf("Enter on a dropped file ran %v", choices)
+	if len(choices) != 2 || choices[0] != "drop-files" {
+		t.Errorf("Enter on a dropped file ran %v, want drop-files", choices)
 	}
+	choices = nil
 	m.openCopyDialog(&copyDialog{kind: copyDialogConflict, row: conflictRow(1), rows: copyConflictChoices})
 	if cmd := m.CopyDialogKey("enter", ""); cmd != nil {
 		cmd()
