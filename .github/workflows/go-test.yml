@@ -232,7 +232,7 @@ jobs:
           # Warm builds mostly wait for tests. Keep the default compiler
           # parallelism on a miss, when memory pressure is higher.
           parallel=()
-          if [[ $WARM == true ]]; then parallel=(-p=6); fi
+          if [[ $WARM == true ]]; then parallel=(-p=5); fi
           LANE_PROFILE=native SPLIT="./internal/app ./internal/session" ONLY=rest LOG="$RUNNER_TEMP/unit.log" \
             scripts/go-test-lanes.sh "${parallel[@]}" -count=1 -timeout 20m -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' -- ./...
         env:
