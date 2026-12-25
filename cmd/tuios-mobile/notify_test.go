@@ -6,11 +6,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -366,6 +368,33 @@ func TestARestartKeepsTheNotifications(t *testing.T) {
 	r.m.State.Read = 2
 	r.n.sync()
 	r.want("answered while the app was closed")
+}
+
+// TestNothingShowsBeforeTheSystemSaysIfItMay: MyGo opens the question of iOS with the
+// first message. At the start the app does not know yet what iOS allows: it shows
+// nothing, and it keeps the question of the last run, so that a press on the live card
+// finds it.
+func TestNothingShowsBeforeTheSystemSaysIfItMay(t *testing.T) {
+	r := cardAsks(t, everything, approvalItem("1", "git push"))
+	r.want("the last run", "1|a1: Run this command?|git push|Allow once"+reject)
+	r.tray = map[string]mygo.NotificationOptions{}
+	r.start()
+	r.n.lock = func() phone.LockRule { return everything }
+	var known, may atomic.Bool
+	may.Store(true)
+	r.n.known, r.n.on, r.n.cards = known.Load, may.Load, may.Load
+	r.n.setFront(false)
+	r.items(approvalItem("1", "git push"), approvalItem("2", "ls"))
+	time.Sleep(50 * time.Millisecond)
+	r.want("before the system says it")
+	if a := r.ask(); a == nil || a.Command != "git push" || !slices.Contains(a.May, livecard.Allow) {
+		t.Fatalf("the question of the last run: %+v", a)
+	}
+	may.Store(false)
+	known.Store(true)
+	r.n.sync()
+	time.Sleep(50 * time.Millisecond)
+	r.want("the system does not allow messages")
 }
 
 // TestAlertsUseTheAnswersOfTheMachine: the notification offers only what the
