@@ -8,10 +8,7 @@ import (
 	"tuios.dev/glint"
 )
 
-const (
-	maxHighlightBytes = 4 << 20
-	maxHighlightLine  = 4096
-)
+const maxHighlightBytes = 4 << 20
 
 // Enabled reports whether this build highlights at all. The browser build
 // does not: it never shows a review.

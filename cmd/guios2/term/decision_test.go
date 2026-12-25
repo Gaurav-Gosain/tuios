@@ -114,3 +114,13 @@ func TestDecisionBarConfirmsARiskyAllow(t *testing.T) {
 		t.Errorf("the answer acknowledged %v", src.args[0]["risk_ack"])
 	}
 }
+
+func TestDecisionBarCommandText(t *testing.T) {
+	it := held("delete")
+	const text = "python3 - <<'PY' print(42) PY"
+	it.Summary = "Allow Bash: " + text
+	k, _ := newBarRig(t, it)
+	if !k.tt.HasText(text) {
+		t.Fatalf("the bar shows %q", k.tt.Texts())
+	}
+}

@@ -20,6 +20,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
 // Source is the daemon connection the Inbox lists and answers with.
@@ -407,34 +408,34 @@ func Key(it daemonclient.AttentionItem) string {
 }
 
 // Ask returns the question to show for it, such as "Allow Bash?", and the
-// command or path it asks about. Both are empty when it says neither.
-func Ask(it daemonclient.AttentionItem, pk *Prompt) (question, target string) {
+// command or path it asks about. Shell is true for a shell command.
+func Ask(it daemonclient.AttentionItem, pk *Prompt) (question, target string, shell bool) {
 	if tool, t, ok := toolAsk(it.Summary); ok && !strings.EqualFold(tool, it.Kind) {
-		return locales.CockpitAllowTool(tool) + "?", t
+		return locales.CockpitAllowTool(tool) + "?", t, transcriptview.ShellTool(tool)
 	}
 	if pk != nil {
-		if q, t := askLines(pk.Lines); q != "" {
-			return q, t
+		if q, t, shell := askLines(pk.Lines); q != "" {
+			return q, t, shell
 		}
 	}
 	if _, q, ok := strings.Cut(it.Summary, ": "); ok && strings.HasSuffix(q, "?") {
-		return q, ""
+		return q, "", false
 	}
-	return "", ""
+	return "", "", false
 }
 
-func askLines(lines []string) (string, string) {
+func askLines(lines []string) (string, string, bool) {
 	for i := 0; i+1 < len(lines); i++ {
 		if tool, ok := strings.CutSuffix(strings.TrimSpace(lines[i]), " command"); ok && tool != "" && !strings.Contains(tool, " ") {
-			return locales.CockpitAllowTool(tool) + "?", strings.TrimSpace(lines[i+1])
+			return locales.CockpitAllowTool(tool) + "?", strings.TrimSpace(lines[i+1]), transcriptview.ShellTool(tool)
 		}
 	}
 	for _, l := range lines {
 		if l = strings.TrimSpace(l); strings.HasSuffix(l, "?") {
-			return l, ""
+			return l, "", false
 		}
 	}
-	return "", ""
+	return "", "", false
 }
 
 func toolAsk(summary string) (tool, target string, ok bool) {

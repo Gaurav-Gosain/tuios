@@ -8,6 +8,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
@@ -25,7 +26,7 @@ type ckQuestion struct {
 	row         string
 	item        string
 	ask, target string
-	mono        bool
+	mono, shell bool
 	word        string
 	decision    string
 }
@@ -43,7 +44,8 @@ func (a *App) ckAskFor(what askWhat) {
 	if r.item != nil {
 		q.item = ckShownKey(*r.item)
 		command = r.item.Summary
-		if _, t, ok := ckAsk(command); ok && t != "" {
+		if tool, t, ok := ckAsk(command); ok && t != "" {
+			q.shell = transcriptview.ShellTool(tool)
 			command = t
 		}
 		command = ckClipMiddle(flat(command), 48)
@@ -186,7 +188,15 @@ func (a *App) ckQuestionLine(c *ui.Context, pal *palette) {
 		t.Font = a.termFamily()
 		t.Weight = 0
 	}
-	spans = append(spans, t, ui.Span{Text: after, Color: pal.text, Weight: wSemibold})
+	if q.shell {
+		for _, run := range a.commandRuns(c, pal, q.target, pal.text) {
+			run.Font = t.Font
+			spans = append(spans, run)
+		}
+	} else {
+		spans = append(spans, t)
+	}
+	spans = append(spans, ui.Span{Text: after, Color: pal.text, Weight: wSemibold})
 	ui.RichText(c, spans...).FontSize(fsSmall).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 	keyHint(c, pal, "↵", q.word)
 	keyHint(c, pal, "Esc", locales.CommonCancel())

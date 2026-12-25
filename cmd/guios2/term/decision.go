@@ -12,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 )
 
 const (
@@ -93,7 +94,7 @@ func (p *Pane) decisionBar() {
 					return
 				}
 				pk := in.Prompt(p.ID)
-				q, target := inbox.Ask(it, pk)
+				q, target, shell := inbox.Ask(it, pk)
 				if q == "" {
 					q = locales.CockpitAllowTool(it.Name) + "?"
 				}
@@ -103,7 +104,13 @@ func (p *Pane) decisionBar() {
 					ui.Text(warn).Style(barArmed).Tooltip(warn)
 				case target != "":
 					ui.Text(q).Style(barQuestion)
-					ui.Text(target).Style(barTarget, s.Font(Font(p.set).Family)).Tooltip(target)
+					var label ui.Element
+					if shell {
+						label = ui.Spans(commandRuns(target))
+					} else {
+						label = ui.Text(target)
+					}
+					label.Style(barTarget, s.Font(Font(p.set).Family)).Tooltip(target)
 				default:
 					ui.Text(q).Style(barQuestion)
 				}
@@ -122,6 +129,26 @@ func (p *Pane) decisionBar() {
 			})
 		})
 	})
+}
+
+func commandRuns(text string) []ui.Span {
+	spans := diffview.CommandSpans(text)
+	runs := make([]ui.Span, len(spans))
+	for i, sp := range spans {
+		ink := theme.Text3
+		switch sp.Class {
+		case diffview.Keyword, diffview.Attr, diffview.Type:
+			ink = theme.AccentText
+		case diffview.Func, diffview.Builtin:
+			ink = theme.Work
+		case diffview.String:
+			ink = theme.Ok
+		case diffview.Number, diffview.Operator:
+			ink = theme.Need
+		}
+		runs[i] = ui.Span{Text: text[sp.Start:sp.End], Style: s.Of(s.TextColor(ink()))}
+	}
+	return runs
 }
 
 func keyLabel(mods ui.Modifiers, key ui.Key) string {

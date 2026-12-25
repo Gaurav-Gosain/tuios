@@ -669,6 +669,55 @@ func ckFoldMark(l ckLook, ln ckLine, more, open bool) ckLine {
 	return ln
 }
 
+// Scan before wrapping. Match each displayed row back to the original
+// command so folding, whitespace cleanup and truncation stay unchanged.
+type ckCommand struct {
+	text  string
+	spans []diffview.Span
+	at    int
+}
+
+func commandColors(tool, text string) ckCommand {
+	if !transcriptview.ShellTool(tool) {
+		return ckCommand{}
+	}
+	return ckCommand{text: text, spans: diffview.CommandSpans(text)}
+}
+
+func (cmd *ckCommand) row(l *ckLook, line string, fg color.Color) []ckSeg {
+	off := strings.Index(cmd.text[cmd.at:], line)
+	if off < 0 || line == "" {
+		return []ckSeg{{t: line, fg: fg}}
+	}
+	start := cmd.at + off
+	cmd.at = start + len(line)
+	for len(cmd.spans) > 0 && cmd.spans[0].End <= start {
+		cmd.spans = cmd.spans[1:]
+	}
+	spans := ckSpansIn(cmd.spans, start, cmd.at)
+	segs := make([]ckSeg, len(spans))
+	for i, sp := range spans {
+		var ink color.Color
+		switch sp.Class {
+		case diffview.Keyword, diffview.Type, diffview.Attr:
+			ink = l.pal.AccentBright
+		case diffview.Func, diffview.Builtin:
+			ink = l.pal.Info
+		case diffview.String:
+			ink = l.pal.Success
+		case diffview.Number, diffview.Operator, diffview.Preproc:
+			ink = l.pal.Warning
+		}
+		if ink == nil {
+			ink = fg
+		} else if l.pal.Depth != chromekit.Depth16 {
+			ink = chromekit.Readable(ink, l.canvas)
+		}
+		segs[i] = ckSeg{t: line[sp.Start:sp.End], fg: ink}
+	}
+	return segs
+}
+
 //go:noinline
 func (m *OS) ckToolCard(l ckLook, en threadEntry, out string, width int, open, all bool) []ckLine {
 	pal := l.pal
@@ -677,6 +726,10 @@ func (m *OS) ckToolCard(l ckLook, en threadEntry, out string, width int, open, a
 	hit := "fold:" + en.ID
 	cmd := strings.TrimSpace(en.Target)
 	cmdMore := cmd != "" && (head.segs[2].t != "  "+label || strings.ContainsRune(cmd, '\n') || printableTitle(cmd) != label)
+	target := head.segs[2]
+	if colors := commandColors(en.Tool, target.t); colors.text != "" {
+		head.segs = append(head.segs[:2], colors.row(&l, target.t, target.fg)...)
+	}
 	wrapW := max(width-8, 8)
 	outLines := ckOutputLines(out, wrapW, l.ascii)
 	var folded []ckLine
@@ -706,17 +759,18 @@ func (m *OS) ckToolCard(l ckLook, en threadEntry, out string, width int, open, a
 	}
 	ls := []ckLine{head}
 	if cmdMore {
+		colors := commandColors(en.Tool, cmd)
 		prompt := ""
-		if transcriptview.ShellTool(en.Tool) {
+		if colors.text != "" {
 			prompt = "$ "
 		}
-		for k, s := range threadWrap(cmd, wrapW-len(prompt)) {
-			if k == 0 {
-				s = prompt + s
-			} else {
-				s = strings.Repeat(" ", len(prompt)) + s
+		for _, s := range threadWrap(cmd, wrapW-len(prompt)) {
+			segs := colors.row(&l, s, pal.FgDim)
+			segs[0].t = prompt + segs[0].t
+			ls = append(ls, ckLine{indent: 4, hit: hit, segs: segs})
+			if prompt != "" {
+				prompt = "  "
 			}
-			ls = append(ls, ckLine{indent: 4, hit: hit, segs: []ckSeg{{t: s, fg: pal.FgDim}}})
 		}
 	}
 	if en.Status == transcriptview.StatusDeclined {

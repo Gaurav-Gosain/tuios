@@ -664,7 +664,13 @@ func (a *App) toolItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 	}
 	a.foldItem(c, pal, th, it, func() {
 		ui.Text(c, tool).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text).Shrink(0)
-		ckPathText(c, it.e.Target, th.agent.Cwd).Font(mono).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+		var target ui.Element
+		if transcriptview.ShellTool(tool) {
+			target = ui.RichText(c, a.commandRuns(c, pal, it.e.Target, pal.textMuted)...)
+		} else {
+			target = ckPathText(c, it.e.Target, th.agent.Cwd)
+		}
+		target.Font(mono).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 		if failed {
 			ui.Text(c, locales.CockpitFailedPill()).FontSize(fsCaption).FontWeight(wSemibold).TextColor(pal.danger).Padding(1, 7).Radius(rChip).Background(pal.danger.Alpha(0.14))
 		} else {
@@ -993,6 +999,17 @@ func (a *App) syntaxColors(c *ui.Context, pal *palette) [diffview.NumClasses]ui.
 	out[diffview.Tag] = tok(14)
 	out[diffview.Attr] = tok(15)
 	return out
+}
+
+func (a *App) commandRuns(c *ui.Context, pal *palette, text string, plain ui.Color) []ui.Span {
+	syn := a.syntaxColors(c, pal)
+	syn[diffview.Plain] = plain
+	spans := diffview.CommandSpans(text)
+	runs := make([]ui.Span, len(spans))
+	for i, sp := range spans {
+		runs[i] = ui.Span{Text: text[sp.Start:sp.End], Color: syn[sp.Class]}
+	}
+	return runs
 }
 
 func codeSpans(text string, spans []diffview.Span, syn [diffview.NumClasses]ui.Color, plain ui.Color) []ui.Span {

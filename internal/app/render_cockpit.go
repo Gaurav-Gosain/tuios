@@ -2920,21 +2920,32 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		c.text(tx+3, ty, headerEnd-1, ckSeg{t: who, fg: pal.FgMute})
 	}
 	yy := by
+	var colors ckCommand
+	tool, text := risk.ParseSummary(it.Summary)
+	if plain {
+		colors = commandColors(tool, text)
+	}
 	for i, s := range inset {
 		if yy >= y1 {
 			break
 		}
 		c.fill(x+3, yy, w-6, 1, l.canvas)
-		lead := "  "
+		lead := ckSeg{t: "  ", fg: pal.FgMute}
 		if asked {
-			lead = ""
+			lead.t = ""
 		} else if i == 0 {
-			lead = "$ "
-			if tool, _ := risk.ParseSummary(it.Summary); tool != "Bash" {
-				lead = ""
+			lead.t = ""
+			if tool == "Bash" {
+				lead.t = "$ "
+			} else if colors.text != "" {
+				// Keep the tool name outside the shell command.
+				cmd := strings.TrimLeft(s[min(len(tool), len(s)):], " ")
+				lead.t, lead.fg = s[:len(s)-len(cmd)], pal.Fg
+				s = cmd
 			}
 		}
-		c.text(x+4, yy, x+w-4, ckSeg{t: lead, fg: pal.FgMute}, ckSeg{t: s, fg: pal.Fg})
+		from := c.text(x+4, yy, x+w-4, lead)
+		c.text(from, yy, x+w-4, colors.row(&l, s, pal.Fg)...)
 		yy++
 	}
 	reason := st.approvals.answer.reason

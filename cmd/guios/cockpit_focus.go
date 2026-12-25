@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/roles"
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
@@ -456,7 +457,13 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 		} else if tool, _, _ := ckAsk(it.Summary); target != "" && !ckEditTool(tool) {
 			ui.Row(c).Radius(rControl).Background(ckCodeBg(pal)).Padding(commandPad, 16).Gap(8).Children(func() {
 				ui.Text(c, "$").Font(mono).FontSize(fsCode).TextColor(pal.textFaint).Shrink(0)
-				ui.Text(c, target).Font(mono).FontSize(fsCode).LineHeight(1.5).TextColor(pal.text).Grow(1).MinWidth(0).MaxLines(6).Selectable()
+				var command ui.Element
+				if transcriptview.ShellTool(tool) {
+					command = ui.RichText(c, a.commandRuns(c, pal, target, pal.text)...)
+				} else {
+					command = ui.Text(c, target)
+				}
+				command.Font(mono).FontSize(fsCode).LineHeight(1.5).TextColor(pal.text).Grow(1).MinWidth(0).MaxLines(6).Selectable()
 			})
 		}
 		rules := it.Risk

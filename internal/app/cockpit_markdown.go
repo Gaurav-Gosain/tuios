@@ -679,10 +679,16 @@ func (md *ckMD) codeLine(dv *diffview.Theme, text string, spans []diffview.Span,
 	}
 }
 
+// The code block and command renderers share this loop at each wrap point.
+//
+//go:noinline
 func ckSpansIn(spans []diffview.Span, a, b int) []diffview.Span {
 	var out []diffview.Span
 	for _, sp := range spans {
-		if sp.End <= a || sp.Start >= b {
+		if sp.Start >= b {
+			break
+		}
+		if sp.End <= a {
 			continue
 		}
 		sp.Start, sp.End = max(sp.Start, a)-a, min(sp.End, b)-a

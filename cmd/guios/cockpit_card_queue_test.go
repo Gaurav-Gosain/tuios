@@ -98,3 +98,22 @@ func checkApprovalAction(t *testing.T, tab string) {
 		t.Errorf("Open pane bounds %+v, card %+v, found %v", r, ck.cardView, ok)
 	}
 }
+
+func TestCommandRunsPreserveText(t *testing.T) {
+	const cmd = "python3 - <<'PY'\nprint(42)\nPY"
+	a := &App{}
+	var runs []ui.Span
+	tester := ui.NewTester(func(c *ui.Context) {
+		pal := paletteFor(c)
+		runs = a.commandRuns(c, pal, cmd, pal.text)
+		ui.RichText(c, runs...)
+	}, 540, 430)
+	tester.Frame()
+	var got string
+	for _, r := range runs {
+		got += r.Text
+	}
+	if got != cmd {
+		t.Fatalf("got %q, want %q", got, cmd)
+	}
+}
