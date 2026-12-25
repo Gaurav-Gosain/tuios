@@ -50,8 +50,6 @@ replace tuios.dev/sketch v0.4.1-0.20261223234610-b54b39cece46 => ./sketch
 
 replace tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40 => ./tml
 
-replace tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a => ./harness
-
 replace tuios.dev/vt v0.3.4-0.20261225055014-4c4f551bb18d => ./vt
 
 replace tuios.dev/glint v0.0.0-20261225071551-6f7a33052927 => ./glint
@@ -63,3 +61,5 @@ replace tuios.dev/ui v0.0.0-20261225092537-5c0a8e6c6643 => ./ui
 replace tuios.dev/ui/chart v0.0.0-20261225092547-670aa8e39040 => ./ui/chart
 
 replace tuios.dev/ui/cli v0.0.0-20261225092607-7307aae09790 => ./ui/cli
+
+replace tuios.dev/harness v0.0.0-20261225141354-18dca5895ac0 => ./harness
