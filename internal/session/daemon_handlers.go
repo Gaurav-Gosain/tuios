@@ -423,7 +423,7 @@ func (d *Daemon) handleKill(cs *connState, msg *Message) error {
 		return errfmt.Errorf("invalid kill payload: %w", err)
 	}
 
-	if err := d.deleteSessionFor(cs, payload.SessionName); err != nil {
+	if err := d.deleteSessionFor(cs, payload.SessionName, ""); err != nil {
 		if renamed, ok := d.manager.ResolveSession(payload.SessionName); ok && renamed != nil {
 			return d.replyError(cs, msg, ErrCodeSessionNotFound, RenamedSessionMessage(payload.SessionName, renamed.Name()))
 		}

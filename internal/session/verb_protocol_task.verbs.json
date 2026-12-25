@@ -37,6 +37,10 @@
       {
         "name": "human_nonce",
         "description": "The attached client's nonce, to act as the person (by human). One that does not verify is refused with not_human."
+      },
+      {
+        "name": "if_session_id",
+        "description": "The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed."
       }
     ],
     "returns": [
@@ -202,6 +206,18 @@
       {
         "name": "human_nonce",
         "description": "The attached client's nonce, to act as the person (by human). One that does not verify is refused with not_human."
+      },
+      {
+        "name": "if_session_id",
+        "description": "The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed."
+      },
+      {
+        "name": "if_holder",
+        "description": "The window id of the pane that holds the card, or an empty string for no pane. When another pane holds the card now, nothing is changed and the error is condition_failed. Omit it to change the card of any holder."
+      },
+      {
+        "name": "if_stage_at",
+        "description": "The stage_at of the card, as get-task gives it. When the card moved since, nothing is changed and the error is condition_failed."
       }
     ],
     "returns": [
@@ -470,6 +486,18 @@
       {
         "name": "remote_harness",
         "description": "Over the link only: the agent that window runs."
+      },
+      {
+        "name": "if_session_id",
+        "description": "The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed."
+      },
+      {
+        "name": "if_holder",
+        "description": "The window id of the pane that holds the card, or an empty string for no pane. When another pane holds the card now, nothing is changed and the error is condition_failed. Omit it to change the card of any holder."
+      },
+      {
+        "name": "if_stage_at",
+        "description": "The stage_at of the card, as get-task gives it. When the card moved since, nothing is changed and the error is condition_failed."
       }
     ],
     "returns": [
@@ -723,6 +751,18 @@
       {
         "name": "remote_harness",
         "description": "Over the link only: the agent that window runs."
+      },
+      {
+        "name": "if_session_id",
+        "description": "The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed."
+      },
+      {
+        "name": "if_holder",
+        "description": "The window id of the pane that holds the card, or an empty string for no pane. When another pane holds the card now, nothing is changed and the error is condition_failed. Omit it to change the card of any holder."
+      },
+      {
+        "name": "if_stage_at",
+        "description": "The stage_at of the card, as get-task gives it. When the card moved since, nothing is changed and the error is condition_failed."
       }
     ],
     "returns": [
@@ -793,6 +833,18 @@
       {
         "name": "human_nonce",
         "description": "The attached client's nonce, to act as the person (by human). One that does not verify is refused with not_human."
+      },
+      {
+        "name": "if_session_id",
+        "description": "The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed."
+      },
+      {
+        "name": "if_holder",
+        "description": "The window id of the pane that holds the card, or an empty string for no pane. When another pane holds the card now, nothing is changed and the error is condition_failed. Omit it to change the card of any holder."
+      },
+      {
+        "name": "if_stage_at",
+        "description": "The stage_at of the card, as get-task gives it. When the card moved since, nothing is changed and the error is condition_failed."
       }
     ],
     "returns": [
@@ -823,6 +875,18 @@
       {
         "name": "human_nonce",
         "description": "The attached client's nonce, to act as the person (by human). One that does not verify is refused with not_human."
+      },
+      {
+        "name": "if_session_id",
+        "description": "The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed."
+      },
+      {
+        "name": "if_holder",
+        "description": "The window id of the pane that holds the card, or an empty string for no pane. When another pane holds the card now, nothing is changed and the error is condition_failed. Omit it to change the card of any holder."
+      },
+      {
+        "name": "if_stage_at",
+        "description": "The stage_at of the card, as get-task gives it. When the card moved since, nothing is changed and the error is condition_failed."
       }
     ],
     "returns": [

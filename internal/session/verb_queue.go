@@ -297,6 +297,8 @@ type cancelQueuedParams struct {
 	All        bool   `json:"all"`
 	HumanNonce string `json:"human_nonce"`
 	Host       string `json:"host"`
+
+	IfNoQuestion bool `json:"if_no_question"`
 }
 
 func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -315,6 +317,9 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 	}
 	if p.ID != "" && p.All {
 		return nil, invalidParam("all", "pass id or all, not both")
+	}
+	if p.IfNoQuestion && p.Window == "" {
+		return nil, invalidParam("if_no_question", "name the pane with window: if_no_question looks at one pane")
 	}
 	if p.HumanNonce != "" && !d.humanNonceHeld(p.HumanNonce, cs) {
 		return nil, newVerbError(ErrVerbNotHuman, "human_nonce does not belong to a client attached right now. Nothing was dropped")
@@ -375,41 +380,55 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 	if len(windows) == 1 {
 		holder = windows[0]
 	}
-	q.mu.Lock()
-	for _, window := range windows {
-		pq := q.panes[window]
-		if pq == nil {
-			continue
+	queued, asks := 0, false
+	drop := func() {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		for _, window := range windows {
+			pq := q.panes[window]
+			if pq == nil {
+				continue
+			}
+			gone := q.removeLocked(window, pq, func(e *queueEntry) bool {
+				if !p.All && e.id != p.ID {
+					return false
+				}
+				found = true
+				holder = window
+				if e.state == queueDelivering || !mayDrop(e) {
+					refused = true
+					return false
+				}
+				return true
+			})
+			for _, e := range gone {
+				cancelled = append(cancelled, e.id)
+				if e.state == queueStalled {
+					stalledIn = append(stalledIn, window)
+				}
+			}
+			if len(gone) > 0 {
+				if len(pq.entries) > 0 && !pq.delivering && pq.entries[0].state == queueWaiting {
+					q.armLocked(d, window, pq, q.restFor())
+				}
+			}
 		}
-		gone := q.removeLocked(window, pq, func(e *queueEntry) bool {
-			if !p.All && e.id != p.ID {
-				return false
+		if pq := q.panes[holder]; pq != nil {
+			queued = len(pq.entries)
+		}
+	}
+	if p.IfNoQuestion {
+		sess.withWindowState(windows[0], func(w WindowState, found bool) {
+			if asks = found && w.AgentState == AgentStateNeedsInput; !asks {
+				drop()
 			}
-			found = true
-			holder = window
-			if e.state == queueDelivering || !mayDrop(e) {
-				refused = true
-				return false
-			}
-			return true
 		})
-		for _, e := range gone {
-			cancelled = append(cancelled, e.id)
-			if e.state == queueStalled {
-				stalledIn = append(stalledIn, window)
-			}
-		}
-		if len(gone) > 0 {
-			if len(pq.entries) > 0 && !pq.delivering && pq.entries[0].state == queueWaiting {
-				q.armLocked(d, window, pq, q.restFor())
-			}
-		}
+	} else {
+		drop()
 	}
-	queued := 0
-	if pq := q.panes[holder]; pq != nil {
-		queued = len(pq.entries)
+	if asks {
+		return nil, conditionFailed("if_no_question", "the agent asks a question now", "The entry stays in the queue. peek-prompt gives the question.")
 	}
-	q.mu.Unlock()
 
 	if !p.All && !found {
 		return nil, hintedVerbError(ErrVerbInvalidParams, "no queued entry "+echoName(p.ID)+" in session "+echoName(sess.Name()), &VerbHint{

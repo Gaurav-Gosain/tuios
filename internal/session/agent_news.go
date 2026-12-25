@@ -300,15 +300,15 @@ func closeTarget(sess *Session, window string) string {
 	return state.Windows[i].ID
 }
 
-func (d *Daemon) deleteSessionFor(cs *connState, name string) error {
-	if sess := d.manager.GetSession(name); sess != nil {
+func (d *Daemon) deleteSessionFor(cs *connState, name, id string) error {
+	if sess := d.manager.GetSession(name); sess != nil && (id == "" || sess.ID == id) {
 		var ids []string
 		for _, w := range sess.GetState().Windows {
 			ids = append(ids, w.ID)
 		}
 		defer d.closesFor(cs, ids...)()
 	}
-	return d.manager.DeleteSession(name)
+	return d.manager.deleteSessionIf(name, id)
 }
 
 func (d *Daemon) leadMayRead(l newsLead, session string) bool {

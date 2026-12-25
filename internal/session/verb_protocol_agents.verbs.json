@@ -290,6 +290,10 @@
       {
         "name": "host",
         "description": "A machine from [hosts]: drop from a pane's queue there, over the link. The link drops only the entries this machine queued there. Only a caller outside every pane may ask; the far machine's policy for this one must allow write."
+      },
+      {
+        "name": "if_no_question",
+        "description": "Drop only when the agent of window asks no question now. When it asks one, nothing is dropped and the error is condition_failed. It needs window."
       }
     ],
     "returns": [

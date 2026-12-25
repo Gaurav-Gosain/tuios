@@ -251,6 +251,8 @@ type addTaskParams struct {
 	Harness    string `json:"harness"`
 	AskFirst   bool   `json:"ask_first"`
 	Machine    string `json:"machine"`
+
+	IfSessionID string `json:"if_session_id"`
 }
 
 func (d *Daemon) verbAddTask(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -285,6 +287,9 @@ func (d *Daemon) verbAddTask(cs *connState, params json.RawMessage) (any, *verbE
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
 	if verr != nil {
+		return nil, verr
+	}
+	if verr := sess.isStill(p.IfSessionID); verr != nil {
 		return nil, verr
 	}
 	caller, verr := d.taskCallerOf(cs, "add-task", sess, p.HumanNonce)
@@ -451,6 +456,31 @@ type taskIDParams struct {
 	HumanNonce string `json:"human_nonce"`
 	Host       string `json:"host"`
 	remoteClaim
+	cardConditions
+}
+
+type cardConditions struct {
+	IfSessionID string  `json:"if_session_id"`
+	IfHolder    *string `json:"if_holder"`
+	IfStageAt   int64   `json:"if_stage_at"`
+}
+
+func (c cardConditions) hold(tk *TaskState) *verbError {
+	holder := tk.Holder
+	if _, window, ok := splitRemoteHolder(holder); ok {
+		holder = window
+	}
+	switch {
+	case c.IfHolder != nil && *c.IfHolder != holder:
+		who := "another pane"
+		if holder == "" {
+			who = "no pane"
+		}
+		return conditionFailed("if_holder", who+" holds task card "+tk.ID+" now", "get-task gives the pane that holds the card.")
+	case c.IfStageAt != 0 && c.IfStageAt != tk.StageAt:
+		return conditionFailed("if_stage_at", "task card "+tk.ID+" moved to "+tk.Stage+" after if_stage_at", "get-task gives the stage of the card and the time when it entered the stage.")
+	}
+	return nil
 }
 
 func (d *Daemon) taskCallerFor(cs *connState, verb string, sess *Session, nonce string, rc remoteClaim) (taskCaller, *verbError) {
@@ -623,10 +653,16 @@ func (d *Daemon) verbFinishTask(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	if p.Host != "" {
+		if p.cardConditions != (cardConditions{}) {
+			return nil, invalidParam("host", "finish-task with host takes no if_ condition")
+		}
 		return d.forwardTask(cs, "finish-task", p.Host, p.Session, p.ID)
 	}
 	sess, verr := d.sessionForTaskID(cs, p.Session, p.ID)
 	if verr != nil {
+		return nil, verr
+	}
+	if verr := sess.isStill(p.IfSessionID); verr != nil {
 		return nil, verr
 	}
 	caller, verr := d.taskCallerFor(cs, "finish-task", sess, p.HumanNonce, p.remoteClaim)
@@ -640,6 +676,9 @@ func (d *Daemon) verbFinishTask(cs *connState, params json.RawMessage) (any, *ve
 	var holder, crossHolder string
 	row, action, spec, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
 		if verr := caller.mayTouch("finish-task", tk); verr != nil {
+			return "", verr
+		}
+		if verr := p.hold(tk); verr != nil {
 			return "", verr
 		}
 		move := cardMove{kind: moveFinish, by: caller.by}
@@ -676,6 +715,7 @@ type setTaskStageParams struct {
 	ID         string `json:"id"`
 	Stage      string `json:"stage"`
 	HumanNonce string `json:"human_nonce"`
+	cardConditions
 }
 
 func (d *Daemon) verbSetTaskStage(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -693,6 +733,9 @@ func (d *Daemon) verbSetTaskStage(cs *connState, params json.RawMessage) (any, *
 	if verr := taskStageParam("stage", p.Stage); verr != nil {
 		return nil, verr
 	}
+	if verr := sess.isStill(p.IfSessionID); verr != nil {
+		return nil, verr
+	}
 	caller, verr := d.taskCallerOf(cs, "set-task-stage", sess, p.HumanNonce)
 	if verr != nil {
 		return nil, verr
@@ -708,6 +751,9 @@ func (d *Daemon) verbSetTaskStage(cs *connState, params json.RawMessage) (any, *
 	var holder string
 	row, action, spec, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
 		if verr := caller.mayTouch("set-task-stage", tk); verr != nil {
+			return "", verr
+		}
+		if verr := p.hold(tk); verr != nil {
 			return "", verr
 		}
 		if cmd != "" && caller.window != "" && (p.Stage == TaskStageReview || p.Stage == TaskStageShipped) {
@@ -748,6 +794,7 @@ type blockTaskParams struct {
 	Reason     string `json:"reason"`
 	Clear      bool   `json:"clear"`
 	HumanNonce string `json:"human_nonce"`
+	cardConditions
 }
 
 func (d *Daemon) verbBlockTask(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -766,12 +813,18 @@ func (d *Daemon) verbBlockTask(cs *connState, params json.RawMessage) (any, *ver
 	if !p.Clear && reason == "" {
 		return nil, invalidParam("reason", "reason is required: what the card is waiting on. Pass clear to lift a block")
 	}
+	if verr := sess.isStill(p.IfSessionID); verr != nil {
+		return nil, verr
+	}
 	caller, verr := d.taskCallerOf(cs, "block-task", sess, p.HumanNonce)
 	if verr != nil {
 		return nil, verr
 	}
 	row, _, spec, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
 		if verr := caller.mayTouch("block-task", tk); verr != nil {
+			return "", verr
+		}
+		if verr := p.hold(tk); verr != nil {
 			return "", verr
 		}
 		move := cardMove{kind: moveBlock, by: caller.by, reason: reason}
@@ -799,10 +852,16 @@ func (d *Daemon) verbReleaseTask(cs *connState, params json.RawMessage) (any, *v
 		return nil, verr
 	}
 	if p.Host != "" {
+		if p.cardConditions != (cardConditions{}) {
+			return nil, invalidParam("host", "release-task with host takes no if_ condition")
+		}
 		return d.forwardTask(cs, "release-task", p.Host, p.Session, p.ID)
 	}
 	sess, verr := d.sessionForTaskID(cs, p.Session, p.ID)
 	if verr != nil {
+		return nil, verr
+	}
+	if verr := sess.isStill(p.IfSessionID); verr != nil {
 		return nil, verr
 	}
 	caller, verr := d.taskCallerFor(cs, "release-task", sess, p.HumanNonce, p.remoteClaim)
@@ -812,6 +871,9 @@ func (d *Daemon) verbReleaseTask(cs *connState, params json.RawMessage) (any, *v
 	var crossHolder string
 	row, _, spec, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
 		if verr := caller.mayTouch("release-task", tk); verr != nil {
+			return "", verr
+		}
+		if verr := p.hold(tk); verr != nil {
 			return "", verr
 		}
 		if tk.Holder == "" {
@@ -842,6 +904,9 @@ func (d *Daemon) verbRemoveTask(cs *connState, params json.RawMessage) (any, *ve
 	if verr != nil {
 		return nil, verr
 	}
+	if verr := sess.isStill(p.IfSessionID); verr != nil {
+		return nil, verr
+	}
 	caller, verr := d.taskCallerOf(cs, "remove-task", sess, p.HumanNonce)
 	if verr != nil {
 		return nil, verr
@@ -858,6 +923,9 @@ func (d *Daemon) verbRemoveTask(cs *connState, params json.RawMessage) (any, *ve
 		i := taskIndex(st.Tasks, p.ID)
 		if i < 0 {
 			verr = noTask(sess, p.ID)
+			return errTaskRefused
+		}
+		if verr = p.hold(&st.Tasks[i]); verr != nil {
 			return errTaskRefused
 		}
 		row = taskRow(sess, st, &st.Tasks[i])

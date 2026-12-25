@@ -320,6 +320,7 @@ Add a task card to a session: one unit of work, with a title, the prompt for the
 | `ask_first` | bool |  | `false` | The card waits for a person to start it: dispatch never gives it to an agent. |
 | `machine` | string |  |  | Where the card's agent starts: any for the machine place-agent picks, or a linked machine's name. Omit for this machine. |
 | `human_nonce` | string |  |  | The attached client's nonce, to act as the person (by human). One that does not verify is refused with not_human. |
+| `if_session_id` | string |  |  | The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -857,6 +858,9 @@ Mark a task card stuck, saying what it waits on, or with clear lift the mark. A 
 | `reason` | string |  |  | What the card waits on, at most 500 bytes. Required without clear. |
 | `clear` | bool |  | `false` | Lift the block. Not with reason. |
 | `human_nonce` | string |  |  | The attached client's nonce, to act as the person (by human). One that does not verify is refused with not_human. |
+| `if_session_id` | string |  |  | The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed. |
+| `if_holder` | string |  |  | The window id of the pane that holds the card, or an empty string for no pane. When another pane holds the card now, nothing is changed and the error is condition_failed. Omit it to change the card of any holder. |
+| `if_stage_at` | int |  |  | The stage_at of the card, as get-task gives it. When the card moved since, nothing is changed and the error is condition_failed. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -933,6 +937,7 @@ Drop messages from a pane's delivery queue before they are typed. The person, wi
 | `all` | bool |  | `false` | Drop every entry of the window the caller may drop. |
 | `human_nonce` | string |  |  | The attached client's nonce, to drop as the person. One that does not verify is refused with not_human. |
 | `host` | string |  |  | A machine from [hosts]: drop from a pane's queue there, over the link. The link drops only the entries this machine queued there. Only a caller outside every pane may ask; the far machine's policy for this one must allow write. |
+| `if_no_question` | bool |  | `false` | Drop only when the agent of window asks no question now. When it asks one, nothing is dropped and the error is condition_failed. It needs window. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2081,6 +2086,9 @@ Mark a task card done. Its holder lets it go and its block, if any, is lifted. F
 | `remote_window` | string |  |  | Over the link only: the window on the calling machine that holds the card. Its daemon sends it; the holder's machine is the link's peer. |
 | `remote_name` | string |  |  | Over the link only: how that window reads on its machine. |
 | `remote_harness` | string |  |  | Over the link only: the agent that window runs. |
+| `if_session_id` | string |  |  | The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed. |
+| `if_holder` | string |  |  | The window id of the pane that holds the card, or an empty string for no pane. When another pane holds the card now, nothing is changed and the error is condition_failed. Omit it to change the card of any holder. |
+| `if_stage_at` | int |  |  | The stage_at of the card, as get-task gives it. When the card moved since, nothing is changed and the error is condition_failed. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2476,6 +2484,7 @@ Terminate a session and every window in it.
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `session` | string |  |  | Session to terminate. |
+| `if_session_id` | string |  |  | The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed. |
 
 ```json
 {"id":1,"verb":"kill-session","params":{"session":"work"}}
@@ -4455,6 +4464,9 @@ Let a task card go without finishing it. It keeps its stage, and another pane ca
 | `remote_window` | string |  |  | Over the link only: the window on the calling machine that holds the card. Its daemon sends it; the holder's machine is the link's peer. |
 | `remote_name` | string |  |  | Over the link only: how that window reads on its machine. |
 | `remote_harness` | string |  |  | Over the link only: the agent that window runs. |
+| `if_session_id` | string |  |  | The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed. |
+| `if_holder` | string |  |  | The window id of the pane that holds the card, or an empty string for no pane. When another pane holds the card now, nothing is changed and the error is condition_failed. Omit it to change the card of any holder. |
+| `if_stage_at` | int |  |  | The stage_at of the card, as get-task gives it. When the card moved since, nothing is changed and the error is condition_failed. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4522,6 +4534,9 @@ Remove a task card and its history. A pane needs the admin grant; the person and
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `id` | string | yes |  | The card, such as t1. |
 | `human_nonce` | string |  |  | The attached client's nonce, to act as the person (by human). One that does not verify is refused with not_human. |
+| `if_session_id` | string |  |  | The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed. |
+| `if_holder` | string |  |  | The window id of the pane that holds the card, or an empty string for no pane. When another pane holds the card now, nothing is changed and the error is condition_failed. Omit it to change the card of any holder. |
+| `if_stage_at` | int |  |  | The stage_at of the card, as get-task gives it. When the card moved since, nothing is changed and the error is condition_failed. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4570,6 +4585,7 @@ Rename a session. The new name is what ls lists, what attach and every verb take
 |---|---|---|---|---|
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `name` | string |  |  | The new name. It must be unique, must not be empty, and must not hold a slash, a backslash or a control character. |
+| `if_session_id` | string |  |  | The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -6046,6 +6062,9 @@ Move a task card to a stage by hand. The daemon also moves cards on its own ([ta
 | `id` | string | yes |  | The card, such as t1. |
 | `stage` | string | yes |  | The stage to move the card to. One of `todo`, `plan`, `doing`, `verify`, `review`, `shipped` or `done`. |
 | `human_nonce` | string |  |  | The attached client's nonce, to act as the person (by human). One that does not verify is refused with not_human. |
+| `if_session_id` | string |  |  | The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed. |
+| `if_holder` | string |  |  | The window id of the pane that holds the card, or an empty string for no pane. When another pane holds the card now, nothing is changed and the error is condition_failed. Omit it to change the card of any holder. |
+| `if_stage_at` | int |  |  | The stage_at of the card, as get-task gives it. When the card moved since, nothing is changed and the error is condition_failed. |
 
 | Result field | Type | Description |
 |---|---|---|

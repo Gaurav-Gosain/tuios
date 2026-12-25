@@ -138,6 +138,9 @@ func (d *Daemon) cancelQueuedOnHost(cs *connState, p cancelQueuedParams) (any, *
 	if p.All {
 		params["all"] = true
 	}
+	if p.IfNoQuestion {
+		params["if_no_question"] = true
+	}
 	ctx, cancel := context.WithTimeout(d.ctx, queueHostBudget)
 	defer cancel()
 	var out map[string]any

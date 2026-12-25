@@ -2125,6 +2125,7 @@ printf '{"verb":"subscribe","params":{"types":["bell","window-exit"]}}\n' | nc -
 | `rate_limited` | The sender is over the cross-agent message rate cap. |
 | `not_human` | Only the person at an attached client may make this call, and it carried no nonce from a live attach. `dismiss-attention`, `mark-attention`, `respond`, `reply-approval` and `agent-transcript` raise it. |
 | `prompt_changed` | `respond` pressed nothing: the pane is not on `needs_input`, no rule reads its prompt now, the prompt is not the one `prompt_id` names, or another client already answered it. Read it again with `peek-prompt`. |
+| `condition_failed` | An `if_` parameter names a condition that does not hold now: another session has the name, another pane holds the card, the card moved, or the agent asks a question. Nothing was changed. The hint names the parameter. |
 | `no_keyboard` | The target is the person's inbox, `human`, which has no pane to type into. |
 | `confirm_required` | A write by `select`, or a `ship-push` or `ship-pr`, sent nothing: it carried no `confirm` token, or a token for something other than what would be sent now. The hint lists the panes, or what the push would send, in `available`, and carries the token in `confirm`. |
 | `no_transcript` | `agent-transcript` found no transcript for the pane: it is not joined to one, or the file is gone. `read-agent` found no conversation of the agent in the pane. Nothing was read. |
@@ -9186,6 +9187,17 @@ A refusal from the owner keeps its code, with the message prefixed `on HOST:`.
 `next` with nothing open to take, is `no_task`. Claiming a card that is done
 or blocked is `invalid_params`, and so is a claim that names no pane.
 `block-task` of a done card is `task_done`.
+
+A client can read a card or a session and change it later. Another caller can
+change it in between. The optional `if_` parameters make the daemon compare
+first, under the lock that makes the change. `release-task`, `finish-task`,
+`set-task-stage`, `block-task` and `remove-task` take `if_holder` (a window
+id, or an empty string for no holder), `if_stage_at` and `if_session_id`.
+`add-task`, `kill-session` and `rename-session` take `if_session_id`.
+`cancel-queued` takes `if_no_question` with `window`. A condition that does
+not hold is `condition_failed`, and nothing changes. Without the parameters
+the verbs work as before. An older daemon refuses the parameter with
+`invalid_params`, and the hint names it.
 
 `attach-task` sends the file's bytes in `content`; the daemon never reads a
 path. A file over `[tasks] attachment_max_mib`, or one that takes the

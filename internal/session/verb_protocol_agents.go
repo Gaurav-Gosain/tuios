@@ -37,7 +37,7 @@ func agentWorkVerbs() map[string]verbEntry {
 		{name: "reply-history", scope: scopeDeny, link: needRespond, params: "*target;human_nonce", returns: "target;entries:[]object", handler: (*Daemon).verbReplyHistory},
 		{name: "add-reply-history", scope: scopeDeny, link: needRespond, params: "*target;*parts:[]object;human_nonce", returns: "dropped:[]string", handler: (*Daemon).verbAddReplyHistory},
 		{name: "list-queued", scope: scopeRead, link: needList, params: "session;window;host", returns: "session;entries:[]object", handler: (*Daemon).verbListQueued},
-		{name: "cancel-queued", scope: scopeWrite, link: needWrite, params: "session;window;id;all:bool=false;human_nonce;host", returns: "cancelled:[]string;queued:int", handler: (*Daemon).verbCancelQueued},
+		{name: "cancel-queued", scope: scopeWrite, link: needWrite, params: "session;window;id;all:bool=false;human_nonce;host;if_no_question:bool=false", returns: "cancelled:[]string;queued:int", handler: (*Daemon).verbCancelQueued},
 		{name: "get-approval", scope: scopeRead, link: needList, params: "*request_id;session", returns: "request_id;kind{approval|plan};session;window;summary;tool;target;options:[]string;always_scope:[]string;plan;plan_sha;edit:object;edit_sha;risk:[]object;deny_message:bool;untrusted:bool", handler: (*Daemon).verbGetApproval},
 	})
 }

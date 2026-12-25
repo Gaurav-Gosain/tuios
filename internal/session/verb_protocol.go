@@ -113,6 +113,11 @@ const (
 	// the prompt_id the caller read, or another client answered it first. The
 	// remedy is to read the prompt again.
 	ErrVerbPromptChanged = "prompt_changed"
+	// ErrVerbConditionFailed reports a call with an if_ parameter whose
+	// condition does not hold when the daemon would make the change: another
+	// session has the name, another pane holds the card, the card moved, or
+	// the agent asks a question. Nothing was changed.
+	ErrVerbConditionFailed = "condition_failed"
 	// ErrVerbNotResumable reports a resume-agent call for a pane with no
 	// conversation it can resume: none was recorded, the harness has no
 	// resume command, the recorded id cannot be typed safely, or the pane is
@@ -370,7 +375,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		{name: "clear-history", scope: scopeWrite, link: needWrite, params: "session;window;screen:bool=false", returns: "window;screen:bool", handler: (*Daemon).verbClearHistory},
 		{name: "screenshot", scope: scopeDeny, link: needList, params: "session;window;format=png{png|svg|ansi|html|txt};frame=window{window|plain|none};theme;scrollback:bool=false;lines:int;cursor:bool=false;out", returns: "path;host;format;cols:int;rows:int;bytes:int;warnings:[]string", handler: (*Daemon).verbScreenshot},
 		{name: "resize", scope: scopeDeny, link: needWrite, params: "session;window;*width:int;*height:int", handler: (*Daemon).verbResize},
-		{name: "kill-session", scope: scopeDeny, link: needWrite, params: "session", handler: (*Daemon).verbKillSession},
+		{name: "kill-session", scope: scopeDeny, link: needWrite, params: "session;if_session_id", handler: (*Daemon).verbKillSession},
 		{name: "list-options", scope: scopeRead, link: needList, params: "session;section;prefix", returns: "options:[]object;sections:[]string;total:int", handler: (*Daemon).verbListOptions},
 		{name: "set-option", scope: scopeDeny, link: needWrite, params: "session;key;value;no_save:bool", returns: "key;value;applied:bool;no_save:bool;reason;deprecated", handler: (*Daemon).verbSetOption},
 		{name: "list-themes", scope: scopeGlobal, link: needList, params: "session;theme;filter", returns: "themes:[]string;total:int;matched:int;active;active_source{session|config|default};themes_dir;problems:[]string;palette:object", handler: (*Daemon).verbListThemes},
@@ -378,7 +383,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		{name: "get-option", scope: scopeRead, link: needList, params: "session;key", returns: "key;value;source{session|config|default};default;option_type", handler: (*Daemon).verbGetOption},
 		{name: "subscribe", scope: scopeRead, link: needList, params: "session;window;types:[]string@events;queue:int=256;after_seq:int;boot_id;hosts:bool=false", returns: "seq:int;boot_id;replayed:int", stream: "*", handler: (*Daemon).verbSubscribe},
 		{name: "unsubscribe", scope: scopeOpen, link: needList, handler: (*Daemon).verbUnsubscribe},
-		{name: "rename-session", scope: scopeDeny, link: needWrite, params: "session;name", returns: "type;session;old_name", handler: (*Daemon).verbRenameSession},
+		{name: "rename-session", scope: scopeDeny, link: needWrite, params: "session;name;if_session_id", returns: "type;session;old_name", handler: (*Daemon).verbRenameSession},
 		{name: "set-session-name", scope: scopeDeny, link: needWrite, params: "session;name", handler: (*Daemon).verbSetSessionName},
 		{name: "set-session-accent", scope: scopeDeny, link: needWrite, params: "session;accent", handler: (*Daemon).verbSetSessionAccent},
 		{name: "set-note", scope: scopeWrite, link: needWrite, params: "session;window;note", returns: "type;session;window;note", handler: (*Daemon).verbSetNote},

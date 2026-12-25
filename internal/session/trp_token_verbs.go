@@ -71,7 +71,7 @@ var tokenVerbParams = map[string]map[string]tokenParam{
 		"timeout": tI, "risk_ack": tI},
 	"clear-history": {"session": tS, "window": tP, "screen": tI},
 	"set-note":      {"session": tS, "window": tP, "note": tI},
-	"cancel-queued": {"session": tS, "window": tP, "id": tI, "all": tI, "human_nonce": tI, "host": tX},
+	"cancel-queued": {"session": tS, "window": tP, "id": tI, "all": tI, "if_no_question": tI, "human_nonce": tI, "host": tX},
 	"send-agent-message": {"delivery_id": tX, "session": tS, "to": tP, "from": tP, "from_host": tX, "subject": tI, "text": tI, "parts": tI,
 		"reply_to": tI, "attachments": tX, "human_nonce": tI, "host": tX, "select": tX, "confirm": tX},
 }

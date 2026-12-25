@@ -34,14 +34,18 @@ func RenamedSessionTarget(err error) (current string, ok bool) {
 
 func (d *Daemon) verbRenameSession(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Session string `json:"session"`
-		Name    string `json:"name"`
+		Session     string `json:"session"`
+		Name        string `json:"name"`
+		IfSessionID string `json:"if_session_id"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
 	if verr != nil {
+		return nil, verr
+	}
+	if verr := sess.isStill(p.IfSessionID); verr != nil {
 		return nil, verr
 	}
 	old := sess.Name()
@@ -60,7 +64,10 @@ func (d *Daemon) verbRenameSession(cs *connState, params json.RawMessage) (any, 
 			Detail:    "Each session has its own name. Pick a name no other session has.",
 		})
 	}
-	if _, err := d.manager.RenameSession(old, name); err != nil {
+	if _, err := d.manager.renameSessionIf(old, name, p.IfSessionID); err != nil {
+		if errors.Is(err, errAnotherSession) {
+			return nil, anotherSession(old)
+		}
 		return nil, hintedVerbError(ErrVerbInvalidParams, err.Error(), &VerbHint{Param: "name"})
 	}
 	if name != old {

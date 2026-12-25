@@ -68,6 +68,21 @@ func (d *Daemon) resolveVerbSession(cs *connState, name string) (*Session, *verb
 	})
 }
 
+func conditionFailed(param, message, detail string) *verbError {
+	return hintedVerbError(ErrVerbConditionFailed, message, &VerbHint{Param: param, Detail: "Nothing changed. " + detail})
+}
+
+func anotherSession(name string) *verbError {
+	return conditionFailed("if_session_id", "session "+echoName(name)+" is not the session that if_session_id names", "Another session has this name now. list-sessions gives the id and the name of each session.")
+}
+
+func (s *Session) isStill(id string) *verbError {
+	if id == "" || id == s.ID {
+		return nil
+	}
+	return anotherSession(s.Name())
+}
+
 func mapResolveErr(err error, sess *Session) *verbError {
 	if ve, ok := errors.AsType[*verbError](err); ok {
 		return ve
@@ -1261,7 +1276,8 @@ func (d *Daemon) verbResize(cs *connState, params json.RawMessage) (any, *verbEr
 
 func (d *Daemon) verbKillSession(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Session string `json:"session"`
+		Session     string `json:"session"`
+		IfSessionID string `json:"if_session_id"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -1271,7 +1287,10 @@ func (d *Daemon) verbKillSession(cs *connState, params json.RawMessage) (any, *v
 			"session is required (kill-session never guesses which session to destroy)",
 			&VerbHint{Param: "session", Command: "tuios ls", Available: d.sessionNames()})
 	}
-	if err := d.deleteSessionFor(cs, p.Session); err != nil {
+	if err := d.deleteSessionFor(cs, p.Session, p.IfSessionID); err != nil {
+		if errors.Is(err, errAnotherSession) {
+			return nil, anotherSession(p.Session)
+		}
 		if renamed, ok := d.manager.ResolveSession(p.Session); ok && renamed != nil {
 			return nil, hintedVerbError(ErrVerbSessionNotFound, RenamedSessionMessage(p.Session, renamed.Name()), &VerbHint{
 				Param:   "session",

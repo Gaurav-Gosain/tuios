@@ -711,7 +711,7 @@ func (d *Daemon) verbRemoveWorktree(cs *connState, params json.RawMessage) (any,
 		discard := changes > 0 && !p.Stash || jj && p.Force
 		if runtime.GOOS == "windows" && !p.KeepSession {
 			out["clients_switched"] = d.moveClientsOff(sess)
-			if err := d.deleteSessionFor(cs, sess.Name()); err == nil {
+			if err := d.deleteSessionFor(cs, sess.Name(), sess.ID); err == nil {
 				killed = true
 			}
 		}
@@ -734,7 +734,7 @@ func (d *Daemon) verbRemoveWorktree(cs *connState, params json.RawMessage) (any,
 	out["session_killed"] = killed
 	if !killed && !p.KeepSession {
 		out["clients_switched"] = d.moveClientsOff(sess)
-		if err := d.deleteSessionFor(cs, sess.Name()); err == nil {
+		if err := d.deleteSessionFor(cs, sess.Name(), sess.ID); err == nil {
 			out["session_killed"] = true
 		}
 	}

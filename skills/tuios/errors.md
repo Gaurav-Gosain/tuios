@@ -14,7 +14,7 @@ Over the socket every failure carries a stable code in the error envelope:
 `plugin_id_shadowed`,
 `needs_client`, `cannot_render`, `option_not_found`, `command_failed`, `timeout`, `not_ready`,
 `agent_blocked`, `prompt_stalled`, `loop_refused`, `rate_limited`,
-`no_keyboard`, `forbidden`, `not_human`, `prompt_changed`, `not_resumable`,
+`no_keyboard`, `forbidden`, `not_human`, `prompt_changed`, `condition_failed`, `not_resumable`,
 `no_shell_integration`, `not_at_prompt`, `confirm_required`, `no_transcript`,
 `full_screen`,
 `unsupported_harness`,
@@ -95,6 +95,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `no_trash` | The machine has no trash that tuios can use, so a delete there removes the file for good. Tell the person. Delete only if they say so. |
 | `not_human` | Only the person may do this: `dismiss-attention`, `respond` (unless your pane holds `respond`) and `reply-approval`. Change your own state, or ask the person. |
 | `prompt_changed` | The prompt moved or was answered before `respond` landed. Nothing was pressed. |
+| `condition_failed` | An `if_` parameter names a condition that does not hold now. Nothing changed. Read the state again, then decide. |
 | `not_resumable` | The pane has no conversation `resume-agent` can bring back. Nothing was typed. |
 | `no_shell_integration`, `not_at_prompt` | From `run`: the shell sends no OSC 133 marks, or is busy. Nothing was typed. Use `send-text` and a marker, or `wait-for command-finished`. |
 | `full_screen` | From `clear-history`: a full-screen program uses the pane. Nothing was cleared. Wait for the program to exit. |

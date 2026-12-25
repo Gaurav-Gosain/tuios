@@ -1854,6 +1854,10 @@
       {
         "name": "session",
         "description": "Session to terminate."
+      },
+      {
+        "name": "if_session_id",
+        "description": "The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed."
       }
     ],
     "examples": [
@@ -4266,6 +4270,10 @@
       {
         "name": "name",
         "description": "The new name. It must be unique, must not be empty, and must not hold a slash, a backslash or a control character."
+      },
+      {
+        "name": "if_session_id",
+        "description": "The id of the session, as list-sessions gives it. When the session with this name has another id now, nothing is changed and the error is condition_failed."
       }
     ],
     "returns": [

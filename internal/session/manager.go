@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -516,6 +517,12 @@ func (m *Manager) dropAliasesLocked(id string) {
 // for this session (see ResolveSession) until the session goes or a new
 // session takes that name.
 func (m *Manager) RenameSession(old, newName string) (*Session, error) {
+	return m.renameSessionIf(old, newName, "")
+}
+
+var errAnotherSession = errors.New("another session has this name now")
+
+func (m *Manager) renameSessionIf(old, newName, id string) (*Session, error) {
 	if newName == "" {
 		return nil, errfmt.Errorf("a session name cannot be empty")
 	}
@@ -526,6 +533,9 @@ func (m *Manager) RenameSession(old, newName string) (*Session, error) {
 	sess := m.GetSession(old)
 	if sess == nil {
 		return nil, errfmt.Errorf("session '%s' not found", old)
+	}
+	if id != "" && sess.ID != id {
+		return nil, errAnotherSession
 	}
 	if old == newName {
 		return sess, nil
@@ -612,12 +622,18 @@ func (m *Manager) GetOrCreateSession(name string, cfg *SessionConfig, width, hei
 }
 
 // DeleteSession removes and stops a session.
-func (m *Manager) DeleteSession(name string) error {
+func (m *Manager) DeleteSession(name string) error { return m.deleteSessionIf(name, "") }
+
+func (m *Manager) deleteSessionIf(name, id string) error {
 	m.mu.Lock()
 	session, exists := m.sessions[name]
 	if !exists {
 		m.mu.Unlock()
 		return errfmt.Errorf("session '%s' not found", name)
+	}
+	if id != "" && session.ID != id {
+		m.mu.Unlock()
+		return errAnotherSession
 	}
 	delete(m.sessions, name)
 	delete(m.byID, session.ID)
