@@ -9,7 +9,7 @@ inputs:
     required: true
 outputs:
   build-hit:
-    description: The build cache matches this Go version and its week, or its day for e2e.
+    description: The build cache matches this Go version and its week, its day for e2e, or its Go files for lint.
     value: ${{ steps.build.outputs.cache-hit }}
 runs:
   using: composite
@@ -40,6 +40,13 @@ runs:
         # cache is of the same day. The other build caches are of the week.
         build_epoch=$epoch
         if [ "$kind" = e2e ]; then build_epoch=$version-$(date -u +%F); fi
+        # golangci-lint checks a package again when it or a package it imports
+        # changed. So its cache is of the Go files, and each push to main that
+        # changes one writes a new one.
+        if [ "$kind" = lint ]; then
+          files=$(git -C "$GITHUB_WORKSPACE" ls-files -s -- '*.go' '*go.mod' '*go.sum' go.work go.work.sum .golangci.yml scripts/tool-versions.env | sha256sum)
+          build_epoch=$version-${files:0:16}
+        fi
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "epoch=$epoch" >> "$GITHUB_OUTPUT"
         echo "build_epoch=$build_epoch" >> "$GITHUB_OUTPUT"

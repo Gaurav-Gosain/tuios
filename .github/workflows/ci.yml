@@ -121,6 +121,11 @@ jobs:
     name: lint
     needs: changes
     if: needs.changes.outputs.go == 'true'
+    # The job that deletes the older lint caches on main needs actions: write.
+    # Every other job of the lint workflow reads only.
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/lint.yml
     with:
       vet: ${{ needs.changes.outputs.vet }}

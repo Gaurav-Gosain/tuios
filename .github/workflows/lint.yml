@@ -73,6 +73,29 @@ jobs:
         with:
           kind: lint
 
+  lint-cache:
+    name: Delete the older lint caches
+    # Each push to main can write a lint cache of about 450 MB, and the
+    # repository holds 10 GB. Only this job can write to the caches, and it
+    # runs no code of the repository.
+    needs: golangci
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.golangci.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --key ci-v1-lint- --ref refs/heads/main --sort created_at --order desc --limit 100 --json id,key --jq '.[1:][] | "\(.id) \(.key)"' |
+            while read -r id key; do
+              echo "Delete $key"
+              gh cache delete "$id" || echo "::notice title=Lint cache::$key is already gone."
+            done
+
   sanity:
     # Run the short analysis after lint, including when lint failed or skipped.
     needs: golangci
