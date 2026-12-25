@@ -33,7 +33,7 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 		return nil, err
 	}
 	if host != "" {
-		return nil, errors.New("Run wait-for any on the machine that owns the session")
+		return nil, errors.New("run wait-for any on the machine that owns the session")
 	}
 	pattern, _ := flags.GetString("pattern")
 	var choices []waitChoice
@@ -72,7 +72,7 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 		case "mail":
 			id := os.Getenv(envvars.PaneID)
 			if id == "" {
-				return nil, errors.New("Run mail inside a pane or use agent-message with --window")
+				return nil, errors.New("run mail inside a pane or use agent-message with --window")
 			}
 			params["condition"], params["window"], params["session"] = "agent-message", id, os.Getenv(envvars.Session)
 			params["thread"], _ = flags.GetUint64("thread")
@@ -107,7 +107,7 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 		choices = append(choices, waitChoice{label, params})
 	}
 	if len(choices) < 2 || len(choices) > 32 {
-		return nil, errors.New("Give 2 to 32 conditions after any")
+		return nil, errors.New("give 2 to 32 conditions after any")
 	}
 	return choices, nil
 }
@@ -153,7 +153,7 @@ func waitAnyLine(raw json.RawMessage, choices []waitChoice) (string, error) {
 		return "", err
 	}
 	if result.Index < 0 || result.Index >= len(choices) {
-		return "", errors.New("The daemon returned an invalid condition index")
+		return "", errors.New("the daemon returned an invalid condition index")
 	}
 	line := choices[result.Index].label
 	switch line {
@@ -180,7 +180,6 @@ func localWait(params map[string]any, timeout int, jsonOut bool) (json.RawMessag
 	return raw, nil
 }
 
-// Record each local identity once, before the first dial. Retries change only the timeout.
 func pinWaitIdentity(params map[string]any) {
 	if connectedRemote != "" || params["after"] != nil {
 		return
@@ -204,7 +203,7 @@ func waitAnyReply(conditions []map[string]any, timeout int, dial func(string, ti
 		timeout = 30000
 	}
 	if timeout < 0 || timeout > 86400000 {
-		return nil, errors.New("Give a timeout from 1 to 86400000 milliseconds")
+		return nil, errors.New("give a timeout from 1 to 86400000 milliseconds")
 	}
 	end := time.Now().Add(time.Duration(timeout) * time.Millisecond)
 	params := map[string]any{"condition": "any", "conditions": conditions}

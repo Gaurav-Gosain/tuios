@@ -15,7 +15,7 @@ type agentFields map[string]bool
 
 func parseAgentFields(value string, jsonOutput bool) (agentFields, error) {
 	if !jsonOutput {
-		return nil, errors.New("Use --json with --fields")
+		return nil, errors.New("use --json with --fields")
 	}
 	known := strings.Fields(`session window_id name state last_state last_heard_at reason quiet message
 		agent_state_at source harness_id foreground cwd workspace focused unread seen ready blocked_by
@@ -33,8 +33,6 @@ func parseAgentFields(value string, jsonOutput bool) (agentFields, error) {
 	return fields, nil
 }
 
-// Keep the envelope, including selector confirmation and host trust labels.
-// Raw fields preserve integer timestamps and nested values.
 func (fields agentFields) project(raw json.RawMessage) (json.RawMessage, error) {
 	if len(fields) == 0 {
 		return raw, nil

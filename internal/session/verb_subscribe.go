@@ -258,8 +258,6 @@ type waitParams struct {
 	After      string            `json:"after"`
 }
 
-// A single wait uses the same admission, deadline and cancellation as a group.
-// Only output waits can still match on their final capture at the deadline.
 func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p waitParams
 	if verr := decodeParams(params, &p); verr != nil {
@@ -371,8 +369,6 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 	}
 }
 
-// A prepared wait owns its resolved targets. It starts no subscriptions or scans
-// until every condition has passed validation.
 type waitFunc func() (any, *verbError)
 
 func (d *Daemon) prepareWait(ctx context.Context, cs *connState, p waitParams) (waitFunc, *verbError) {

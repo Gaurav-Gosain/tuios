@@ -36,8 +36,6 @@ func waitSubject(condition string) string {
 	return ""
 }
 
-// Keep the wait on the connection's lifetime. A snapshot shows it without
-// changing the harness report, ending its turn or making it ready for input.
 func (d *Daemon) showPaneWait(cs *connState, conditions ...string) func() {
 	ref := d.callerPaneRef(cs)
 	if ref == nil {

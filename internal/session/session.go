@@ -4556,7 +4556,6 @@ func (p *PTY) captureStateLocked() captureState {
 	return st
 }
 
-// Register before capture so a write or resize during the scan wakes the waiter.
 func (p *PTY) watchVT() <-chan struct{} {
 	p.terminalMu.Lock()
 	defer p.terminalMu.Unlock()
