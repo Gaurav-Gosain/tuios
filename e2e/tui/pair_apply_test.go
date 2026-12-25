@@ -137,6 +137,30 @@ func TestPairSaysWhenTheTableWaits(t *testing.T) {
 	}
 }
 
+// TestPairYesGivesAnotherKeyTheDefault: the key line of a lost phone is gone
+// and its table with write is not. Another key pairs under the name with
+// --yes. It gets the default list.
+//
+// Negative control: with the list of the table taken, the key gets write.
+func TestPairYesGivesAnotherKeyTheDefault(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
+	base, hostPub, phoneLine, cfg := pairDaemon(t, "")
+	pairAnswered(t, base, hostPub, phoneLine, "list,write", "terminal")
+	if err := os.WriteFile(filepath.Join(base, "authorized_keys"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, otherLine := keygen(t, filepath.Join(base, "keys"), "other", "-t", "ed25519")
+	_, last, stderr := pairAnswered(t, base, hostPub, otherLine, "", "flag")
+	body, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(artifactDir(t), "pair-yes.txt"), fmt.Appendf(nil, "result %v\nstderr:\n%s\nconfig.toml:\n%s", last, stderr, body), 0o644)
+	if fmt.Sprint(last["allow"]) != "[list mail]" || strings.Contains(string(body), "write\"") {
+		t.Errorf("ASSERTION: the other key got %v:\n%s", last["allow"], body)
+	}
+}
+
 // TestARefusedPairAgainChangesNoFile: config.toml has the table of the phone in
 // a form that tuios cannot change. The pairing stops, and the old key and
 // config.toml stay, so the old pairing still works.

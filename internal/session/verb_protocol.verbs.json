@@ -332,7 +332,7 @@
       },
       {
         "name": "check",
-        "description": "Change nothing. Say only if a part of the table waits. A pane may ask this."
+        "description": "Give no machine a new right. Read the file now, as after a save, and say if a part of the table waits. A pane may ask this."
       },
       {
         "name": "replaces",

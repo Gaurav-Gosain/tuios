@@ -6640,7 +6640,8 @@ its name or its key is paired here already, the question has one more line,
 such as `Replaces: the pairing of phone`. Type `y` to remove the old key and
 its `[hosts]` table and to add the new ones. tuios keeps the old `allow` list
 when you do not give `--allow`. With `--yes`, tuios refuses the name instead
-when the old key still works.
+when the old key still works. With `--yes` and no `--allow`, tuios uses the
+default list, and nothing that the old `allow` list of the same key left out.
 
 When a pairing stops before it is complete, pair the device again. The new
 pairing takes the place of what is left.

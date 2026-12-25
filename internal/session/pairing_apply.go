@@ -48,9 +48,9 @@ func (d *Daemon) verbApplyPairing(cs *connState, params json.RawMessage) (any, *
 
 	cur, hosts := d.linkPoliciesInForce(), HostsFromConfig(cfg)
 	if p.Check {
-		inForce, waiting := narrowedLinkPolicies(cur, cfg.Hosts)
+		waiting := d.narrowLinkPolicies(cur, cfg.Hosts)
 		waits := waiting[p.Device] || d.hostWaits(p.Device, hosts)
-		return pairingReply(p.Device, inForce, waits, waits || len(waiting) > 0 || d.configWaiting()), nil
+		return pairingReply(p.Device, d.linkPoliciesInForce(), waits, waits || len(waiting) > 0 || d.configWaiting()), nil
 	}
 	waiting := d.narrowLinkPolicies(withPairing(cur, cfg.Hosts, p.Device, p.Pair, p.Allow, p.Old), cfg.Hosts)
 	hostsWait := d.reloadHosts(hosts)

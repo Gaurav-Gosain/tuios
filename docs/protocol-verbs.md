@@ -631,7 +631,7 @@ Apply the [hosts] table that tuios pair wrote for one device, and nothing else i
 | `device` | string | yes |  | Name of the paired device, as in [hosts.DEVICE]. |
 | `pair` | string | yes |  | Pairing id in the table. |
 | `allow` | []string | yes |  | Capabilities the person accepted. |
-| `check` | bool |  | `false` | Change nothing. Say only if a part of the table waits. A pane may ask this. |
+| `check` | bool |  | `false` | Give no machine a new right. Read the file now, as after a save, and say if a part of the table waits. A pane may ask this. |
 | `replaces` | []string |  |  | Earlier names of the same device. Their limits in force stay in force for it. |
 
 | Result field | Type | Description |

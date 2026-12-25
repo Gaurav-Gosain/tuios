@@ -390,12 +390,14 @@ func TestAPairingUnderANewNameLeavesNothingWaiting(t *testing.T) {
 	}
 }
 
-// TestACheckOfAPairingChangesNothing: check says if a part of the table waits
-// against the rights in force, and applies none of it. A device whose name was
+// TestACheckOfAPairingGivesNoRight: check says if a part of the table waits
+// against the rights in force, and that part stays out. The new key of the
+// device works at once with the rights the device has. A device whose name was
 // removed has less in force than the default, so its table waits.
 //
-// Negative control: with check ignored, the phone may answer prompts.
-func TestACheckOfAPairingChangesNothing(t *testing.T) {
+// Negative controls: with check ignored, the phone may send mail. With the
+// table in force left as it was, the new key is refused after the check.
+func TestACheckOfAPairingGivesNoRight(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	d.configPath = filepath.Join(t.TempDir(), "config.toml")
 	d.SetLinkPolicies(map[string]config.HostConfig{"phone": {Allow: []string{"list"}, Pair: "OLD"}})
@@ -408,8 +410,8 @@ func TestACheckOfAPairingChangesNothing(t *testing.T) {
 	if got := result(t, callP(c, t, "apply-pairing", call)); got["waits"] != true {
 		t.Errorf("mail is more than the phone has, and the check says %v", got)
 	}
-	if pol := d.linkPoliciesInForce()["phone"]; slices.Contains(pol.Allow, "mail") || pol.Pair == "PAIR1" {
-		t.Errorf("the check applied the table: %+v", pol)
+	if pol := d.linkPoliciesInForce()["phone"]; slices.Contains(pol.Allow, "mail") || pol.Pair != "PAIR1" {
+		t.Errorf("after the check the phone has %+v", pol)
 	}
 	call["allow"] = []string{"list"}
 	if err := os.WriteFile(d.configPath, []byte("[hosts.phone]\nallow = [\"list\"]\npair = \"PAIR1\"\n"), 0o600); err != nil {

@@ -134,7 +134,10 @@ func (r *rig) hosts() map[string]config.HostConfig {
 
 func (r *rig) request(device string, allow ...string) (Request, error) {
 	r.t.Helper()
-	name, old := Earlier(device, fingerprint(r.t, r.phone), r.hosts(), r.keys, false)
+	name, old, taken := Earlier(device, fingerprint(r.t, r.phone), r.hosts(), r.keys, false)
+	if taken {
+		return Request{}, fmt.Errorf("the key opens another name")
+	}
 	for _, k := range hostsetup.PinnedKeys(r.keys) {
 		if strings.EqualFold(k.Name, name) && !slices.Contains(old, name) {
 			return Request{}, fmt.Errorf("the name %s is in use", name)
@@ -415,7 +418,7 @@ func TestARenameStoppedInItsCleanup(t *testing.T) {
 		}
 		return req
 	}
-	pair("tablet", 5)
+	pair("tablet", 3)
 	if h := r.hosts()["phone"]; h.Pair != "OLD" || h.HoldMail != nil {
 		t.Fatalf("setup: the old table is %+v, want the pair id without the limits", h)
 	}
@@ -491,11 +494,95 @@ func TestEarlierLeavesWhatTuiosPairDidNotWrite(t *testing.T) {
 		{"dead", true, []string{"dead"}},
 		{"unknown", false, nil},
 	} {
-		if _, old := Earlier(tc.device, "", r.hosts(), r.keys, tc.dead); !slices.Equal(old, tc.want) {
+		if _, old, _ := Earlier(tc.device, "", r.hosts(), r.keys, tc.dead); !slices.Equal(old, tc.want) {
 			t.Errorf("Earlier(%s, deadOnly %v) = %v, want %v", tc.device, tc.dead, old, tc.want)
 		}
 	}
-	if name, old := Earlier("tablet", fingerprint(t, r.phone), r.hosts(), r.keys, false); name != "tablet" || !slices.Equal(old, []string{"phone"}) {
+	if name, old, taken := Earlier("tablet", fingerprint(t, r.phone), r.hosts(), r.keys, false); taken || name != "tablet" || !slices.Equal(old, []string{"phone"}) {
 		t.Errorf("the key of the phone under a new name gives %s and %v", name, old)
+	}
+}
+
+// TestAnOldAllowListBelongsToItsKey: a table that no key opens has a long
+// allow list. With nobody to see the list, another key gets the default, and
+// the same key gets no word that its table left out. A person who sees the
+// list can give it to another key.
+//
+// Negative control: with unseen ignored, the other key gets every word of the
+// lost phone.
+func TestAnOldAllowListBelongsToItsKey(t *testing.T) {
+	def := []string{"list", "mail"}
+	for _, tc := range []struct {
+		name, table, pair string
+		same, unseen      bool
+		want              []string
+	}{
+		{"another key, unseen", `["list", "write", "respond"]`, "OLD", false, true, def},
+		{"another key, seen", `["list", "write", "respond"]`, "OLD", false, false, []string{"list", "write", "respond"}},
+		{"the same key, seen", `["list", "write"]`, "OLD", true, false, []string{"list", "write"}},
+		{"the same key after a stop, unseen", `["list", "write"]`, "STOPPED", true, true, []string{"list"}},
+		{"the same key may do nothing, unseen", "[]", "STOPPED", true, true, []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t, map[string]string{"config.toml": "[hosts.phone]\nallow = " + tc.table + "\npair = \"" + tc.pair + "\"\n"})
+			if !tc.same {
+				r.put(r.keys, "")
+			}
+			if got := AllowList([]string{"phone"}, fingerprint(t, r.phone), r.hosts(), r.keys, tc.unseen, def); !slices.Equal(got, tc.want) {
+				t.Errorf("the phone gets %v, want %v", got, tc.want)
+			}
+		})
+	}
+	r := newRig(t, map[string]string{"config.toml": "[hosts.phone]\nallow = [\"list\"]\npair = \"OLD\"\n[hosts.tablet]\nallow = [\"list\", \"write\"]\npair = \"TAB\"\n"})
+	r.put(r.keys, r.files()[r.keys]+keyLine("tablet", "TAB", newKey(t))+"\n")
+	if got := AllowList([]string{"tablet", "phone"}, fingerprint(t, r.phone), r.hosts(), r.keys, false, def); !slices.Equal(got, []string{"list"}) {
+		t.Errorf("the phone takes the name tablet and gets %v, want its own list", got)
+	}
+}
+
+// TestTheSecondKeysFile: the key of the phone is in authorized_keys2. Under a
+// new name it keeps its limits and the old line goes. A pairing under the same
+// name leaves no old line in either file. With deadOnly, the key is taken.
+//
+// Negative control: with the key looked for in the given file only, the tablet
+// has no limits and the phone still works.
+func TestTheSecondKeysFile(t *testing.T) {
+	for _, device := range []string{"phone", "tablet"} {
+		r := newRig(t, pairLayouts["limits in config.d"])
+		want := r.open()["phone OLD"]
+		want.Allow = []string{"list"}
+		second := filepath.Join(r.dir, "home", ".ssh", "authorized_keys2")
+		r.put(second, r.files()[r.keys])
+		r.put(r.keys, "")
+		if _, _, taken := Earlier("tablet", fingerprint(t, r.phone), r.hosts(), r.keys, true); !taken {
+			t.Error("the key works under another name, and a pairing that nobody sees is not refused")
+		}
+		req, err := r.request(device, "list")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := makePlan(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, s := range p.steps {
+			if err := s.write(); err != nil {
+				t.Fatal(err)
+			}
+			if got, ok := r.open()[device+" "+req.Pair]; ok != (i > 0) || ok && !reflect.DeepEqual(got, want) {
+				t.Errorf("after write %d %s can do %+v, want %+v", i+1, device, got, want)
+			}
+			if again, err := r.request(device, "list"); err != nil {
+				t.Errorf("after write %d: %v", i+1, err)
+			} else if _, err := makePlan(again); err != nil {
+				t.Errorf("after write %d %s cannot pair: %v", i+1, device, err)
+			}
+		}
+		if got := r.files()[second]; strings.Contains(got, "OLD") || !strings.Contains(got, "LAPTOP") {
+			t.Errorf("authorized_keys2 after the pairing of %s:\n%s", device, got)
+		}
+		if _, ok := r.hosts()["phone"]; ok && device == "tablet" {
+			t.Error("the table of the old name is still there")
+		}
 	}
 }

@@ -32,11 +32,11 @@ import (
 // it. old is empty when nothing of the device is here, and also when the name
 // belongs to something that tuios pair did not write. With deadOnly, a pairing
 // whose key still works is not in old.
-func Earlier(device, fp string, hosts map[string]config.HostConfig, keysPath string, deadOnly bool) (name string, old []string) {
-	var all []hostsetup.PinnedKey
-	for _, path := range keyFiles(keysPath) {
-		all = append(all, hostsetup.PinnedKeys(path)...)
-	}
+//
+// taken is true when the key opens links under a name that is not in old. The
+// key can then not pair: it would leave the limits of that name.
+func Earlier(device, fp string, hosts map[string]config.HostConfig, keysPath string, deadOnly bool) (name string, old []string, taken bool) {
+	all := pinnedKeys(keysPath)
 	find := func(name string) (string, bool) {
 		var tables []string
 		for key := range hosts {
@@ -65,15 +65,59 @@ func Earlier(device, fp string, hosts map[string]config.HostConfig, keysPath str
 	if ok {
 		old = append(old, name)
 	}
-	for _, k := range hostsetup.PinnedKeys(keysPath) {
+	for _, k := range all {
 		if fp == "" || k.Fingerprint != fp || strings.EqualFold(k.Name, name) {
 			continue
 		}
-		if other, ok := find(k.Name); ok && !slices.Contains(old, other) {
+		other, ok := find(k.Name)
+		taken = taken || !ok
+		if ok && !slices.Contains(old, other) {
 			old = append(old, other)
 		}
 	}
-	return name, old
+	return name, old, taken
+}
+
+// AllowList is the allow list for a pairing when the person names none. An old
+// list belongs to its key. The list of the key itself comes first, then the
+// list of another key under the same name, because the person sees it and says
+// yes to it, and then def.
+//
+// With unseen, nobody sees the list. A key then gets def, and a key that was
+// here under one of the old names gets no word of def that its table does not
+// have.
+func AllowList(old []string, fp string, hosts map[string]config.HostConfig, keysPath string, unseen bool, def []string) []string {
+	keys := pinnedKeys(keysPath)
+	own := func(name string, live bool) bool {
+		return hosts[name].Allow != nil && slices.ContainsFunc(keys, func(k hostsetup.PinnedKey) bool {
+			return k.Fingerprint == fp && strings.EqualFold(k.Name, name) && (!live || k.Pair == hosts[name].Pair)
+		})
+	}
+	list := slices.Clone(def)
+	if unseen {
+		for _, name := range old {
+			if own(name, false) {
+				list = slices.DeleteFunc(list, func(word string) bool { return !slices.Contains(hosts[name].Allow, word) })
+			}
+		}
+		return list
+	}
+	i := slices.IndexFunc(old, func(name string) bool { return own(name, true) })
+	if i < 0 {
+		i = slices.IndexFunc(old, func(name string) bool { return hosts[name].Allow != nil })
+	}
+	if i < 0 {
+		return list
+	}
+	return slices.Clone(hosts[old[i]].Allow)
+}
+
+func pinnedKeys(keysPath string) []hostsetup.PinnedKey {
+	var all []hostsetup.PinnedKey
+	for _, path := range keyFiles(keysPath) {
+		all = append(all, hostsetup.PinnedKeys(path)...)
+	}
+	return all
 }
 
 func keyFiles(keysPath string) []string {
@@ -145,12 +189,10 @@ func Do(req Request) (Result, error) {
 
 func limited(req Request) []string {
 	var keyed []string
-	for _, path := range keyFiles(req.KeysPath) {
-		for _, k := range hostsetup.PinnedKeys(path) {
-			for _, name := range req.Old {
-				if strings.EqualFold(name, k.Name) {
-					keyed = append(keyed, name)
-				}
+	for _, k := range pinnedKeys(req.KeysPath) {
+		for _, name := range req.Old {
+			if strings.EqualFold(name, k.Name) {
+				keyed = append(keyed, name)
 			}
 		}
 	}
@@ -198,18 +240,20 @@ func makePlan(req Request) (*plan, error) {
 			return nil
 		}})
 
-	gone := slices.DeleteFunc(slices.Clone(req.Old), func(name string) bool { return name == req.Device })
-	if len(gone) == 0 {
-		return p, nil
-	}
 	for _, path := range keyFiles(req.KeysPath)[1:] {
+		if !slices.ContainsFunc(hostsetup.PinnedKeys(path), func(k hostsetup.PinnedKey) bool {
+			return k.Pair != "" && slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(name, k.Name) })
+		}) {
+			continue
+		}
 		p.steps = append(p.steps, step{
-			write: func() error { return hostsetup.ReplacePairedKeys(path, gone, "") },
+			write: func() error { return hostsetup.ReplacePairedKeys(path, names, "") },
 			left: func(err error) string {
-				return "tuios cannot change " + path + ": " + err.Error() + ". An old key of " + strings.Join(gone, " and ") + " can still work. Remove its line from the file."
+				return "tuios cannot change " + path + ": " + err.Error() + ". The file still has the line of an old key of this device. Remove the line."
 			},
 		})
 	}
+	gone := slices.DeleteFunc(slices.Clone(req.Old), func(name string) bool { return name == req.Device })
 	for _, clean := range edit.Clean {
 		p.steps = append(p.steps, step{write: clean.Write, left: func(err error) string {
 			return "tuios cannot change " + clean.Path + ": " + err.Error() + ". The old table of " + strings.Join(gone, " and ") + " is still there. No key uses it. Remove it from the file."

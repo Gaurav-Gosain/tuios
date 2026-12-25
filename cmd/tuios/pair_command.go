@@ -106,7 +106,7 @@ already, or of this machine.
 
 You can pair a device again. When its name or its key is already paired here,
 tuios asks if the new key replaces the old pairing. It keeps the old allow
-list when you do not give --allow.
+list when you do not give --allow. With --yes, it uses the default list.
 
 When you accept the key in a terminal outside tuios, the running daemon
 gives the device the allow list at once. It applies no other change that
@@ -285,7 +285,7 @@ func runPair(ctx context.Context, o pairOptions, stdout, stderr io.Writer, stdin
 		ownNames = append(ownNames, h, short)
 	}
 	if o.name != "" {
-		name, old := pairing.Earlier(o.name, "", hosts, keysPath, o.yes)
+		name, old, _ := pairing.Earlier(o.name, "", hosts, keysPath, o.yes)
 		if why := pairNameInUse(o.name, hosts, keysPath, ownNames); why != "" && !slices.Contains(old, name) {
 			return errfmt.Errorf("--name %s: %s. Give the device another name", o.name, why)
 		}
@@ -1065,7 +1065,7 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 		return http.StatusBadRequest, pairReply{Error: refusal}, nil
 	}
 	fp := ssh.FingerprintSHA256(pub)
-	device, old := pairing.Earlier(device, fp, hosts, s.keysPath, s.yes)
+	device, old, taken := pairing.Earlier(device, fp, hosts, s.keysPath, s.yes)
 	if !slices.Contains(old, device) {
 		if why := pairNameInUse(device, hosts, s.keysPath, s.ownNames); why != "" {
 			return http.StatusConflict, pairReply{Error: "The name " + device + " is in use on this computer. Give the phone another name."}, nil
@@ -1075,15 +1075,13 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 	if err != nil {
 		return http.StatusInternalServerError, pairReply{Error: "The computer cannot read its authorized keys file."}, nil
 	}
-	if present && !slices.ContainsFunc(hostsetup.PinnedKeys(s.keysPath), func(k hostsetup.PinnedKey) bool {
+	if taken || present && !slices.ContainsFunc(hostsetup.PinnedKeys(s.keysPath), func(k hostsetup.PinnedKey) bool {
 		return k.Fingerprint == fp && slices.ContainsFunc(old, func(name string) bool { return strings.EqualFold(name, k.Name) })
 	}) {
-		return http.StatusConflict, pairReply{Error: "This key is in the authorized keys file already."}, nil
+		return http.StatusConflict, pairReply{Error: "This key is in an authorized keys file already."}, nil
 	}
 	if s.keepAllow {
-		if i := slices.IndexFunc(old, func(name string) bool { return hosts[name].Allow != nil }); i >= 0 {
-			s.allow = slices.Clone(hosts[old[i]].Allow)
-		}
+		s.allow = pairing.AllowList(old, fp, hosts, s.keysPath, s.yes, s.allow)
 	}
 
 	s.used = true
