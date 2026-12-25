@@ -44,16 +44,10 @@ permissions:
 # would be shared with the caller's other jobs.
 
 jobs:
-  unit:
-    name: go test ./...
+  build:
+    name: Build and check modules
     if: github.event_name != 'schedule' && inputs.unit != 'false'
     runs-on: ubuntu-latest
-    # Measured on a developer machine: internal/testutil 252 s, internal/app
-    # 231 s, everything else under 35 s, about ten minutes if nothing runs in
-    # parallel. A runner has fewer cores, so thirty is the room a slow one
-    # needs. It is above the 20 m the test command carries on purpose: the test
-    # timeout has to fire first, because it prints the goroutine dump and the
-    # job timeout only prints that the job was killed.
     timeout-minutes: 30
 
     steps:
@@ -124,6 +118,28 @@ jobs:
         # scripts/go-test-lanes.sh must skip a split package that a pull
         # request did not select. This runs it against a fake go.
         run: scripts/go-test-lanes-test.sh
+
+  unit:
+    name: go test ./...
+    if: github.event_name != 'schedule' && inputs.unit != 'false'
+    runs-on: ubuntu-latest
+    # Measured on a developer machine: internal/testutil 252 s, internal/app
+    # 231 s, everything else under 35 s, about ten minutes if nothing runs in
+    # parallel. A runner has fewer cores, so thirty is the room a slow one
+    # needs. It is above the 20 m the test command carries on purpose: the test
+    # timeout has to fire first, because it prints the goroutine dump and the
+    # job timeout only prints that the job was killed.
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version-file: go.mod
+          cache-id: unit
 
       - name: Allow user namespaces
         # TestOwnerForgetsAnEmptiedGroup (internal/herdrplugin) reuses a pid on
@@ -212,7 +228,7 @@ jobs:
         # green on code that no longer exists.
         run: |
           set -o pipefail
-          SPLIT="./internal/app ./internal/session" ONLY=rest LOG="$RUNNER_TEMP/unit.log" \
+          LANE_PROFILE=native SPLIT="./internal/app ./internal/session" ONLY=rest LOG="$RUNNER_TEMP/unit.log" \
             scripts/go-test-lanes.sh -count=1 -timeout 20m -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' -- ./...
         env:
           HOME: ${{ runner.temp }}/home
@@ -234,16 +250,15 @@ jobs:
           kind: native
 
   app-session:
-    name: go test (internal/app and internal/session)
+    name: go test (internal/${{ matrix.pkg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [session, app]
     if: github.event_name != 'schedule' && inputs.app_session != 'false'
     runs-on: ubuntu-latest
-    # The two packages hold no t.Parallel and ran over three minutes each.
-    # Their tests mostly wait on a pty, a daemon or a timer: internal/session
-    # used 23 CPU seconds in 207 seconds of wall time. scripts/go-test-lanes.sh
-    # links each package once and runs four processes side by side, each with one
-    # contiguous run of the tests in their usual order. They have a runner of
-    # their own because the CPU-bound packages of the unit job (sketch, vt)
-    # beside them pushed a timed budget test in loom over its limit.
+    # Each package links once. Keep adjacent tests in order and weight
+    # the lanes by elapsed time on GitHub (scripts/go-test-lanes.awk).
     timeout-minutes: 30
 
     steps:
@@ -272,15 +287,11 @@ jobs:
         id: affected
         env:
           PKGS: ${{ inputs.pkgs }}
+          PACKAGE: ${{ matrix.pkg }}
         run: |
-          case ${PKGS:-all} in
-          all) list=all ;;
-          *) list=$(tr ' ' '\n' <<<"$PKGS" | grep -E '/internal/(app|session)$' || true) ;;
-          esac
-          if [ "$list" = all ]; then
-            pkgs="./internal/app ./internal/session"
-          else
-            pkgs=$(sed -n 's|.*/\(internal/[a-z]*\)$|./\1|p' <<<"$list" | tr '\n' ' ')
+          pkgs=
+          if [[ ${PKGS:-all} == all ]] || tr ' ' '\n' <<<"$PKGS" | grep -E "/internal/$PACKAGE$" >/dev/null; then
+            pkgs="./internal/$PACKAGE"
           fi
           echo "Packages to test: ${pkgs:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "pkgs=$pkgs" >> "$GITHUB_OUTPUT"
@@ -289,6 +300,8 @@ jobs:
         if: steps.affected.outputs.pkgs != ''
         env:
           PKGS: ${{ steps.affected.outputs.pkgs }}
+          LANE_PROFILE: native
+          LANES: ${{ matrix.pkg == 'session' && '6' || '4' }}
           HOME: ${{ runner.temp }}/home
           XDG_CONFIG_HOME: ${{ runner.temp }}/home/config
           XDG_DATA_HOME: ${{ runner.temp }}/home/data

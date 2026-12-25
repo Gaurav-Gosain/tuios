@@ -11,10 +11,12 @@ if [[ ${PKGS:-all} != all ]]; then
 fi
 # The same set difference handles a PR that selects just one of these two.
 export SPLIT="./internal/app ./internal/session"
+export LANE_PROFILE=ghostty
 export LOG="$RUNNER_TEMP/ghostty.log"
 case $1 in
 app | session)
 	export ONLY=split
+	if [[ $1 == session ]]; then export LANES=6; fi
 	SPLIT="./internal/$1"
 	;;
 rest) export ONLY=rest ;;

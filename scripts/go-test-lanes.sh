@@ -35,7 +35,9 @@
 # go test process see them.
 set -euo pipefail
 
+here=$(cd "$(dirname "$0")" && pwd)
 lanes=${LANES:-4}
+profile=${LANE_PROFILE:-}
 only=${ONLY:-}
 case $only in
 "" | split | rest) ;;
@@ -114,6 +116,21 @@ mapfile -t restpkgs <"$work/rest"
 [ "$only" != rest ] || splitpkgs=()
 [ "$only" != split ] || restpkgs=()
 
+# Start long packages first on the unit runner. The ranking is the ten
+# slowest packages in run 51675480609 (37 to 11 s). Keep new packages.
+if [[ $profile == native && $only == rest ]]; then
+	awk -F/ 'BEGIN {
+		n = split("dockengine federation server lint config trpserver terminal review input tuios", names, " ")
+		for (i = 1; i <= n; i++) cost[names[i]] = n + 1 - i
+	} {print cost[$NF]+0, $0}' "$work/rest" | sort -k1,1nr -k2 | cut -d' ' -f2- >"$work/ordered"
+	mapfile -t restpkgs <"$work/ordered"
+fi
+if [[ -n $profile ]]; then
+	for pkg in "${splitpkgs[@]}" "${restpkgs[@]}"; do
+		echo "CI package $profile $pkg"
+	done
+fi
+
 # Prepare every package before starting lanes. A build error must not leave
 # a test process behind when the temporary directory is removed.
 for k in "${!splitpkgs[@]}"; do
@@ -130,20 +147,29 @@ for k in "${!splitpkgs[@]}"; do
 		echo "go-test-lanes.sh: $pkg lists no tests" >&2
 		exit 1
 	fi
+	# Compare the unsplit list with the concatenated lanes before starting
+	# any process. This also catches a missing, duplicate or reordered test.
+	awk -v profile="$profile" -v pkg="$pkg" -v lanes="$lanes" \
+		-v total="$(wc -l <"$work/names$k")" -v prefix="$work/lane$k." \
+		-f "$here/go-test-lanes.awk" "$work/names$k"
+	for ((i = 0; i < lanes; i++)); do
+		if [[ -s $work/lane$k.$i ]]; then cat "$work/lane$k.$i"; fi
+	done >"$work/plan"
+	diff -u "$work/names$k" "$work/plan"
 done
 
 procs=()
 n=0
 for k in "${!splitpkgs[@]}"; do
 	pkg=${splitpkgs[k]}
-	total=$(wc -l <"$work/names$k")
-	per=$(((total + lanes - 1) / lanes))
 	for ((i = 0; i < lanes; i++)); do
-		sed -n "$((i * per + 1)),$(((i + 1) * per))p" "$work/names$k" >"$work/lane"
-		[ -s "$work/lane" ] || continue
+		lane="$work/lane$k.$i"
+		[ -s "$lane" ] || continue
+		if [[ -n $profile ]]; then
+			awk -v p="$profile $pkg $i" '{print "CI test", p, $0}' "$lane"
+		fi
 		n=$((n + 1))
-		# The pattern is read here, before the next lane writes the file.
-		run="^($(paste -sd'|' "$work/lane"))\$"
+		run="^($(paste -sd'|' "$lane"))\$"
 		if $binary; then
 			(cd "${dirs[k]}" && exec "$work/$k.test" "${args[@]}" -test.run "$run") >"$work/out$n" 2>&1 &
 		else

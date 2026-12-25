@@ -127,4 +127,11 @@ for pkg in app session; do
 	done
 done | sort >"$work/want"
 sort "$work/runs" | diff "$work/want" -
+# The first half of session took more than twice as long as the second.
+# The first lane should end before the midpoint. No name moves or disappears.
+seq 1 40 >"$work/names"
+awk -v pkg=example.test/internal/session -v profile=native -v total=40 -v lanes=2 \
+	-v prefix="$work/lane" -f "$here/go-test-lanes.awk" "$work/names"
+test "$(wc -l <"$work/lane0")" -lt 20
+cat "$work/lane0" "$work/lane1" | diff - "$work/names"
 exit $fail
