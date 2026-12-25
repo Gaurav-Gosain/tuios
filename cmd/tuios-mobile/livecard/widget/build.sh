@@ -50,7 +50,7 @@ xcrun --sdk "$sdk" swiftc -O -parse-as-library -application-extension -module-na
 	-framework ActivityKit -framework AppIntents -framework SwiftUI -framework WidgetKit \
 	-Xlinker -e -Xlinker _NSExtensionMain -Xlinker -dead_strip \
 	-o "$out/TuiosCard" livecard/ios/LiveCard.swift livecard/ios/LiveCardAnswer.swift livecard/widget/*.swift
-cp livecard/widget/tilly@3x.png "$out/tilly.png"
+cp livecard/tilly.png "$out/tilly.png"
 cat >"$out/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

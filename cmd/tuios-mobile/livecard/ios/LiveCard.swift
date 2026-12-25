@@ -38,7 +38,7 @@ struct LiveCardState: Codable, Hashable {
     struct Step: Codable, Hashable {
         var kind = "", word = "", text = ""
 
-        var line: String { text.isEmpty ? word : word + " " + text }
+        var line: String { word.isEmpty || text.isEmpty ? word + text : word + " " + text }
     }
 
     struct Plan: Codable, Hashable {
@@ -53,7 +53,11 @@ struct LiveCardState: Codable, Hashable {
     }
 
     struct Ask: Codable, Hashable {
-        var id = "", kind = "", words = "", command = ""
+        /// short says only what kind of question it is, "asks to run a command", for a
+        /// screen that shows no more.
+        var id = "", kind = "", short = "", words = "", command = ""
+        /// The command is one for a shell, and no file or address.
+        var shell = false
         var risky = false
         /// The answers that a press may give, of allow and deny.
         var may: [String] = []
@@ -104,7 +108,7 @@ extension LiveCardState {
             let took = count(from, "took")
             a.took = took > 0 ? Double(took) / 1000 : nil
             a.say = text(from, "say")
-            if let s = from["step"] as? [String: Any], !text(s, "word").isEmpty {
+            if let s = from["step"] as? [String: Any], !text(s, "word").isEmpty || !text(s, "text").isEmpty {
                 a.step = Step(kind: text(s, "kind"), word: text(s, "word"), text: text(s, "text"))
             }
             if let p = from["plan"] as? [String: Any], count(p, "total") > 0 {
@@ -114,7 +118,8 @@ extension LiveCardState {
                 a.changes = Changes(files: count(c, "files"), added: count(c, "added"), removed: count(c, "removed"))
             }
             if let q = from["ask"] as? [String: Any] {
-                a.ask = Ask(id: text(q, "id"), kind: text(q, "kind"), words: text(q, "words"), command: text(q, "command"),
+                a.ask = Ask(id: text(q, "id"), kind: text(q, "kind"), short: text(q, "short"), words: text(q, "words"), command: text(q, "command"),
+                            shell: q["shell"] as? Bool ?? false,
                             risky: q["risky"] as? Bool ?? false, may: q["may"] as? [String] ?? [], note: text(q, "note"))
             }
             return a
