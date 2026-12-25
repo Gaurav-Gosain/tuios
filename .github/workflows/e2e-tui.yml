@@ -273,17 +273,29 @@ jobs:
           set -euo pipefail
           out=$RUNNER_TEMP/suite
           python3 scripts/e2e-go-tests.py > "$out/go-tests.txt"
-          GOFLAGS="$(scripts/goflags.sh)" go build -o "$out/tuios" ./cmd/tuios
+          # The two builds run at once: each ends in a package that takes one
+          # core for long. The suite needs no symbol table, and less garbage
+          # collection makes the compiler faster.
+          export GOGC=200
+          (
+            t=$SECONDS
+            GOFLAGS="$(scripts/goflags.sh)" go build -o "$out/tuios" ./cmd/tuios
+            echo "tuios took $((SECONDS - t)) s"
+          ) &
+          tuios_build=$!
           cd e2e/tui
+          t=$SECONDS
           # packages.txt: the test binary, the package's folder under
           # e2e/tui, and its import path, one package a line.
           : > "$out/packages.txt"
           go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}} {{.Dir}}{{end}}' ./... | while read -r pkg dir; do
             rel=$(realpath --relative-to=. "$dir")
             bin=$(echo "$rel" | tr ./ __).test
-            go test -c -o "$out/$bin" "./$rel"
+            go test -c -ldflags="-s -w" -o "$out/$bin" "./$rel"
             echo "$bin $rel $pkg" >> "$out/packages.txt"
           done
+          echo "the suite took $((SECONDS - t)) s"
+          wait "$tuios_build"
           cat "$out/packages.txt"
           du -sh "$out"
           # The plan above is from the source. A test that only the built
