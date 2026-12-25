@@ -85,6 +85,16 @@ func Await(ctx context.Context) bool {
 	return await(ctx, AwaitLimit)
 }
 
+// Unit is the cgroup of the daemon when systemd started the daemon as the main
+// process of a service. It holds what left a pane before the scope of the pane
+// stood. It is empty for a daemon that was started in the unit of another
+// program, such as a terminal.
+func Unit() string { return unit() }
+
+// Scopes are the cgroups of the scopes of the panes with the first processes
+// pids. A pane without a scope has none.
+func Scopes(pids ...int) []string { return scopes(pids) }
+
 // Place puts the process pid, a pane's first process, in a scope of its own
 // when the daemon runs as a systemd user service, and with it what it started
 // before the scope stood. It returns at once. A pane that has its scope only

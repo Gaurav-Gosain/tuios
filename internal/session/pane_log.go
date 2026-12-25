@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
@@ -348,7 +349,7 @@ func (pp *panePipe) startCommand() *verbError {
 	if pp.input {
 		cmd.Stdout = pipeInput{pp.pty}
 	}
-	if err := cmd.Start(); err != nil {
+	if err := procprio.Start(cmd); err != nil {
 		cancel()
 		return newVerbError(ErrVerbInternal, "pipe-pane: tuios could not start the command: "+err.Error())
 	}

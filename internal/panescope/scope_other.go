@@ -13,4 +13,8 @@ func managerThere() bool { return false }
 
 func await(context.Context, time.Duration) bool { return true }
 
+func unit() string { return "" }
+
+func scopes([]int) []string { return nil }
+
 func place(int, string, func(string, ...any)) {}

@@ -6113,6 +6113,32 @@ podman stop scope-test
 | The scope is not delegated | `transientScopeBody`: the `Delegate` property cut | the same, with the stand-in. With the real manager systemd refused each move: "Process migration not available on non-delegated units" | **caught** |
 | A closed pane does not end the wait | `runAgentProto`: the wait does not end with the context | `TestAClosedPaneStartsNoAgent` ("the closed pane still opened a conversation") | **caught** |
 
+## The OOM score of the daemon
+
+`TestOOMKillerTakesAPaneBeforeTheDaemon` reads `oom_score_adj` of a scratch
+daemon, of a pane's shell and its child, of a background program whose parent
+has ended, and of a hook. It then gives the pane the daemon's score, as a daemon
+of an older tuios did, and upgrades the daemon. The tests in
+`internal/procprio` hold the program that a fast shell leaves behind, a process
+that is born while the daemon looks, the refused write, a reused process number,
+and the unit of the daemon: what left a pane gets the higher score, and the
+daemon, a helper of it and a second daemon with its pane do not.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| No child gets the higher score | `StartWith`: the `raiseSoon` call cut | `TestABackgroundChildOfAFastShellHasTheHigherScore` ("the background program has 100, want 300"), and `TestOOMKillerTakesAPaneBeforeTheDaemon` ("at the start: the score of the shell is 100, not above the daemon's 100", and the same for its child and the hook) | **caught** |
+| A program with no parent is forgotten | `raise`: the loop over the ancestors cut | `TestABackgroundChildOfAFastShellHasTheHigherScore` ("the background program has 100, want 300"), and `TestOOMKillerTakesAPaneBeforeTheDaemon` ("the background program has the higher score", after the upgrade) | **caught** |
+| The start gives no score to the child | `raiseSoon`: the write to the child cut | `TestTheUnitOfTheDaemonGivesOnlyWhatLeftAPane` ("the child, when its start returns has 100, want 300") | **caught** |
+| Nothing looks behind the start | `oomQueue.run`: the `raise` call cut | `TestABackgroundChildOfAFastShellHasTheHigherScore` ("the background program has 100, want 300"), and `TestTheUnitOfTheDaemonGivesOnlyWhatLeftAPane` ("what left a pane has 100, want 300") | **caught** |
+| The daemon looks once | `oomPasses` set to 1 | `TestRaiseFindsAProcessBornWhileItLooks` ("the late process has 100, want 300") | **caught** |
+| A refused write is not reported | `oomLog.tell` returns at once | `TestARefusedScoreIsLoggedOnce` ("the log has [], want one line about the refusal") | **caught** |
+| The upgrade leaves the panes as they are | `adopt`: the `Raise` call cut | `TestOOMKillerTakesAPaneBeforeTheDaemon` ("the background program has the higher score", after the upgrade), and the start passes | **caught** |
+| The unit of the daemon is not read | `raise`: `unit` left empty | `TestTheUnitOfTheDaemonGivesOnlyWhatLeftAPane` ("what left a pane has 100, want 300") | **caught** |
+| The unit raises a helper of the daemon | `owns`: the check of the parent cut | the same ("a helper of the daemon has 300, want 100") | **caught** |
+| The unit raises a second daemon | `isTuios` returns false | the same ("the second daemon has 300, want 100", and its pane) | **caught** |
+| The unit raises the daemon | `look`: the daemon not marked as seen, and both checks above cut | the same ("the daemon has 300, want 100") | **caught** |
+| A process with another parent is hit | `owns` returns true | `TestAReusedNumberIsNotHit` ("a process with another parent has 300, want 100") | **caught** |
+
 ## The docs rig
 
 `TestRigLetsATapeActForThePerson` plays a tape that picks a row of a TML

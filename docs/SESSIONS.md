@@ -765,6 +765,16 @@ How the service and the daemon work together:
   the pane and its programs when systemd answers. When there is no user manager,
   the panes stay in the daemon's unit. Run `install-service` again to add `OOMPolicy=continue` to
   a unit that an older tuios wrote.
+- **The kernel takes a pane more readily than the daemon.** On Linux, the
+  daemon lowers its own `oom_score_adj` as far as the system lets it, but not
+  below 0. Panes, hooks and plugin commands get a value that is 200 higher, up
+  to the limit of 1000. The kernel adds this value to the memory that a
+  program uses, so a very large daemon can still end first. After a live
+  upgrade, the panes that run get the higher value too. If the system refuses
+  a value, the daemon log says so once. This also applies to a daemon that is
+  not a service. There, a background program can keep the value of the daemon.
+  This happens when it leaves its session and its parent at once, for example
+  with `setsid` in a command that ends immediately.
 - **A crash starts the daemon again. A stop does not.** The unit has
   `Restart=on-failure`. `kill-server` and `restart-server` stop the daemon
   with exit status 0, and it stays stopped until a client starts it.

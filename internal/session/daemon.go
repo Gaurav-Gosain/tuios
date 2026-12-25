@@ -27,6 +27,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/openedcopy"
 	"github.com/Gaurav-Gosain/tuios/internal/pastebuf"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
@@ -1421,12 +1422,19 @@ func (d *Daemon) listeners() []net.Listener {
 	return out
 }
 
+func protectDaemon() {
+	if own, child, ok := procprio.Protect(LogError); ok {
+		LogBasic("OOM score: the daemon has %d. The value to set for panes and hooks is %d", own, child)
+	}
+}
+
 // Run starts the daemon and blocks until shutdown.
 func (d *Daemon) Run() error {
 	InstallDaemonLogging(d.foreground, d.logFile)
 	defer flushDaemonLog()
 	LogBasic("Daemon %s starting (pid %d, log level %s)", d.version, os.Getpid(), GetDebugLevel())
 
+	protectDaemon()
 	d.paneJob = holdChildrenInJob()
 	if err := d.Start(); err != nil {
 		LogError("The daemon could not start: %v", err)

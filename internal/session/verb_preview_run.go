@@ -20,6 +20,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/previewspec"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 )
 
 const (
@@ -178,7 +179,10 @@ func RunPreviewer(ctx context.Context, p Previewer, path string, dir bool, size 
 	out := &capWriter{max: limit, stop: cancel}
 	errs := &capWriter{max: previewRunStderrMax, tail: true}
 	cmd.Stdout, cmd.Stderr = out, errs
-	err := cmd.Run()
+	err := procprio.Start(cmd)
+	if err == nil {
+		err = cmd.Wait()
+	}
 	run.Data, run.Cut = out.buf.Bytes(), out.cut
 	run.Stderr = strings.TrimSpace(errs.buf.String())
 	var exit *exec.ExitError

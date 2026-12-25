@@ -16,6 +16,13 @@
 // cannot come from a thread that is thrown away. The main thread never ends:
 // the runtime parks it forever, so a reset there would be kept. On other
 // systems every child is reset right after it starts.
+//
+// On Linux it also makes the daemon a less likely choice of the kernel's OOM
+// killer than its panes. The daemon calls Protect, which lowers its own
+// oom_score_adj as far as an unprivileged process may. After each start it
+// gives a higher one to the child and to what the child started until then. A
+// process born later inherits it. The value adds to what a process uses, so it
+// moves the odds and sets no order.
 package procprio
 
 import (
@@ -40,5 +47,33 @@ func Start(cmd *exec.Cmd) error { return StartWith(cmd, cmd.Start) }
 
 // StartWith runs start, which must start cmd before it returns, such as a
 // pty's Start, so that the child begins at the normal priority. A daemon
-// already at the normal priority or lower starts cmd unchanged.
-func StartWith(cmd *exec.Cmd, start func() error) error { return startWith(cmd, start) }
+// already at the normal priority or lower starts cmd unchanged. After Protect,
+// the child has its higher score when StartWith returns, and what it started
+// before that gets it a moment later, as Raise gives it.
+func StartWith(cmd *exec.Cmd, start func() error) error {
+	if err := startWith(cmd, start); err != nil {
+		return err
+	}
+	if cmd.Process != nil {
+		raiseSoon(cmd.Process.Pid)
+	}
+	return nil
+}
+
+// Protect makes this process, the daemon, a less likely choice of the OOM
+// killer than the children it starts from now on. It returns the
+// oom_score_adj of the daemon and the one its children are to get. ok is
+// false where there is no such score, and nothing changes there. logf gets one
+// line for the first value the system refuses, now or later.
+func Protect(logf func(string, ...any)) (own, child int, ok bool) { return protect(logf) }
+
+// Raise gives each of pids and its descendants the score of a child. It also
+// finds the processes in the session or the process group of one of pids whose
+// parent has ended, and what is in the systemd scope of one of pids. When the
+// daemon is the main process of a systemd service, Raise also takes the programs
+// in that unit that lost their parent, but no tuios program and nothing that the
+// daemon started for itself. Without such a service, it does not find a program
+// that left the session, the group and the parent before Raise looked. A process
+// with a higher score keeps it. Raise looks again until it finds no process to
+// change. It does nothing before Protect.
+func Raise(pids ...int) { raise(pids) }

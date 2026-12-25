@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -180,6 +181,124 @@ func TestPaneWithoutAUserManagerStartsAsBefore(t *testing.T) {
 	if _, cgroups := protocolAgentCgroups(t, base, sess, 0); cgroups[0] != own || cgroups[1] != own {
 		t.Fatalf("ASSERTION: a protocol agent is in %v and its daemon in %s, with no user manager", cgroups, own)
 	}
+}
+
+// TestOOMKillerTakesAPaneBeforeTheDaemon reads the oom_score_adj of a daemon,
+// of a pane's first process and its child, of a background program whose parent
+// has ended, and of a hook. The daemon's is as low as the kernel lets it go, and
+// the others are higher. Then the test gives the pane the daemon's score, as a
+// daemon of an older tuios did, and upgrades the daemon: the panes that run must
+// have the higher score again.
+//
+// Negative control: see NEGATIVE_CONTROLS.md, "The OOM score of the daemon".
+func TestOOMKillerTakesAPaneBeforeTheDaemon(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("oom_score_adj is on Linux")
+	}
+	requireReal(t, "reads the OOM score of the daemon and of its panes")
+	base := t.TempDir()
+	hook := filepath.Join(base, "hook-score")
+	writeConfig(t, base, "[hooks]\nafter-new-window = \"cat /proc/self/oom_score_adj > "+hook+".tmp && mv "+hook+".tmp "+hook+"\"\n")
+	startHandoffDaemon(t, base)
+	const sess = "e2e-oom"
+	window := newCommandWindow(t, base, sess, "a", false, "sh", "-c", "(sleep 600 & echo $! > "+filepath.Join(base, "orphan")+"); sleep 600 & wait")
+	daemon := helloImage(t, base).PID
+	shell := panePIDs(t, base, sess)[window]
+	if shell == 0 {
+		t.Fatalf("the pane has no pid: %v", panePIDs(t, base, sess))
+	}
+	var child int
+	deadline := time.Now().Add(uiTimeout)
+	for {
+		raw, _ := os.ReadFile(fmt.Sprintf("/proc/%d/task/%d/children", shell, shell))
+		if n, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
+			child = n
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the pane's shell %d never started its child: %q", shell, raw)
+		}
+		pause(t, "poll again until the state it waits for shows", 50*time.Millisecond)
+	}
+	raw, err := os.ReadFile(filepath.Join(base, "orphan"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	orphan, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(hook); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the hook never ran")
+		}
+		pause(t, "poll again until the state it waits for shows", 50*time.Millisecond)
+	}
+
+	own := oomScore(t, daemon)
+	if own > 0 {
+		if err := setOOMScore(daemon, own-1); err == nil {
+			t.Fatalf("ASSERTION: the daemon's score is %d, and the kernel lets it go lower", own)
+		}
+	}
+	raw, err = os.ReadFile(hook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inHook, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	above := func(when string, scores map[string]int) {
+		t.Helper()
+		t.Logf("%s: daemon %d, %v", when, own, scores)
+		for name, score := range scores {
+			if score <= own {
+				t.Errorf("ASSERTION: %s: the score of %s is %d, not above the daemon's %d", when, name, score, own)
+			}
+		}
+	}
+	above("at the start", map[string]int{"the shell": oomScore(t, shell), "its child": oomScore(t, child), "a background program": oomScore(t, orphan), "a hook": inHook})
+
+	for _, pid := range []int{shell, child, orphan} {
+		if err := setOOMScore(pid, own); err != nil {
+			t.Fatalf("give %d the daemon's score: %v", pid, err)
+		}
+	}
+	if _, out, err := daemonUpgrade(t, base, copyTuios(t)); err != nil {
+		t.Fatalf("daemon upgrade: %v\n%s", err, out)
+	}
+	if pid := helloImage(t, base).PID; pid != daemon {
+		t.Fatalf("the daemon's pid changed from %d to %d", daemon, pid)
+	}
+	if after := oomScore(t, daemon); after != own {
+		t.Errorf("ASSERTION: the daemon's score changed from %d to %d in the upgrade", own, after)
+	}
+	waitUntil(t, "the background program has the higher score", uiTimeout, func() (bool, string) {
+		got := oomScore(t, orphan)
+		return got > own, fmt.Sprintf("the program has %d, the daemon has %d", got, own)
+	})
+	above("after the upgrade", map[string]int{"the shell": oomScore(t, shell), "its child": oomScore(t, child)})
+}
+
+func oomScore(t *testing.T, pid int) int {
+	t.Helper()
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/oom_score_adj", pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func setOOMScore(pid, score int) error {
+	return os.WriteFile(fmt.Sprintf("/proc/%d/oom_score_adj", pid), []byte(strconv.Itoa(score)), 0)
 }
 
 func paneScope(t *testing.T, base string) {

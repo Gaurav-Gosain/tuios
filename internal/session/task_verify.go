@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -288,7 +289,10 @@ func runVerify(ctx context.Context, dir, command string, timeout time.Duration) 
 	cmd.WaitDelay = verifyWaitDelay
 	out := &tailBuffer{max: verifyKeepBytes}
 	cmd.Stdout, cmd.Stderr = out, out
-	err := cmd.Run()
+	err := procprio.Start(cmd)
+	if err == nil {
+		err = cmd.Wait()
+	}
 	res := verifyResult{Tail: cleanTail(string(out.buf[max(len(out.buf)-out.max, 0):]))}
 	var exitErr *exec.ExitError
 	errors.As(err, &exitErr)

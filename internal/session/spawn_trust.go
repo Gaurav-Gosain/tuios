@@ -5,6 +5,7 @@ import (
 	"os/exec"
 
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 )
 
 type spawnKind uint8
@@ -57,7 +58,7 @@ func (d *Daemon) startedByDaemon(cs *connState) bool {
 func (d *Daemon) startExecGroup(cmd *exec.Cmd) error {
 	d.execGroupsMu.Lock()
 	defer d.execGroupsMu.Unlock()
-	if err := cmd.Start(); err != nil {
+	if err := procprio.Start(cmd); err != nil {
 		return err
 	}
 	if d.execGroups == nil {

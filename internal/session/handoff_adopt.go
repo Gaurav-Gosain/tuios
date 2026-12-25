@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
 	"github.com/Gaurav-Gosain/tuios/internal/panescope"
+	"github.com/Gaurav-Gosain/tuios/internal/procprio"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"tuios.dev/vt"
@@ -32,6 +33,7 @@ func (d *Daemon) RunAdopted(fd int) error {
 	InstallDaemonLogging(d.foreground, d.logFile)
 	defer flushDaemonLog()
 	LogBasic("Daemon %s adopting its predecessor's panes (pid %d)", d.version, os.Getpid())
+	protectDaemon()
 	handoffTestCrash(crashAtStart)
 	kept, err := keptDescriptors()
 	if err == nil {
@@ -188,12 +190,15 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	}
 	setProcessName(filepath.Base(os.Args[0]))
 	d.readAccess(true)
+	leaders := make([]int, 0, len(started))
 	for _, p := range started {
 		p.startPTY()
 		if pid := p.ShellPID(); pid > 0 && !p.IsExited() {
 			panescope.Place(pid, LogBasic)
+			leaders = append(leaders, pid)
 		}
 	}
+	go procprio.Raise(leaders...)
 	for _, closeWindow := range closes {
 		closeWindow()
 	}

@@ -257,6 +257,26 @@ func cgroupOf(pid int) string {
 	return ""
 }
 
+func unit() string {
+	self := os.Getpid()
+	if main, _ := strconv.Atoi(os.Getenv("SYSTEMD_EXEC_PID")); main == self {
+		if own := cgroupOf(self); strings.HasSuffix(own, ".service") {
+			return own
+		}
+	}
+	return ""
+}
+
+func scopes(pids []int) []string {
+	var out []string
+	for _, pid := range pids {
+		if path := cgroupOf(pid); filepath.Base(path) == scopeName(pid) {
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
 func scopeName(pid int) string { return "tuios-pane-" + strconv.Itoa(pid) + ".scope" }
 
 func managerThere() bool {
