@@ -315,7 +315,7 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 			}).Label("Later: "+ui.Untrack(q.row).Name()).Style(s.Padding(10, 14), s.MinHeight(touch))
 		})
 		text := func() {
-			veiled(tone.Raised, func(at *ui.ScrollState) {
+			veiled(func() s.Color { return tone.Raised }, func(at *ui.ScrollState) {
 				ui.ScrollView().TrackScroll(at).Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length {
 					most := size.Get().Height * 0.38
 					switch {
@@ -338,7 +338,7 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 			answers()
 			return
 		}
-		veiled(tone.Raised, func(at *ui.ScrollState) {
+		veiled(func() s.Color { return tone.Raised }, func(at *ui.ScrollState) {
 			ui.ScrollView().TrackScroll(at).Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length { return s.Px(max(askText, left())) })).Children(func() {
 				text()
 				answers()
@@ -355,12 +355,14 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 	return el
 }
 
-func veiled(under s.Color, list func(at *ui.ScrollState)) ui.Element {
+func veiled(under func() s.Color, list func(at *ui.ScrollState)) ui.Element {
 	at := ui.NewScrollState()
 	return column(s.MinHeight(0), s.Position(s.Relative), s.Overflow(s.Clip)).Children(func() {
 		list(at)
 		ui.Show(func() bool { return at.MaxY() > at.Y()+1 }, func() {
-			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(veilHigh), ui.GradientFill(ui.LinearGradient{From: under.Alpha(0), To: under, Angle: 180}))
+			ui.DynamicOn(under, func(c s.Color) {
+				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(veilHigh), ui.GradientFill(ui.LinearGradient{From: c.Alpha(0), To: c, Angle: 180}))
+			})
 		})
 	})
 }

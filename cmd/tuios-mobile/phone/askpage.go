@@ -95,7 +95,7 @@ func (a *App) itemPage(to Route) {
 	}
 
 	a.itemHead(to, q)
-	veiled(a.pageTone(), func(at *ui.ScrollState) {
+	veiled(a.pageTone, func(at *ui.ScrollState) {
 		ui.ScrollView().TrackScroll(at).Style(s.Grow(1), s.Basis(0), columnStyle).KeyboardDismiss().Children(func() {
 			column(s.Padding(func() s.Edges {
 				top := float32(8)

@@ -224,9 +224,10 @@ func (a *App) pageName(path string) string {
 	return cmp.Or(r.Title, r.Session)
 }
 
-// pageTone is the color under a page: the ground, or the sheet beside a list.
+// pageTone is the color under a page: the ground, or the sheet beside the list of
+// Home.
 func (a *App) pageTone() s.Color {
-	if a.isWide() {
+	if a.tab.Get() == TabHome && a.homeSplit() {
 		return tone.Pane
 	}
 	return tone.Ground
