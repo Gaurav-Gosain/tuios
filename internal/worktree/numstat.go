@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
@@ -414,11 +415,24 @@ func HeadCommitCtx(ctx context.Context, path string) (string, error) {
 
 // WorkRevs names, for git, the work at path and base: HEAD and base as they
 // are, or in a jj workspace the commit holding the work and base's commit,
-// which jj resolves, since git there may have no refs to.
+// which jj resolves, since git there may have no refs to. In jj the answer is
+// cached per operation log state, which is a directory read, so a listing
+// polled every few seconds starts no jj for it until jj records something.
 func WorkRevs(ctx context.Context, path, base string) (head, from string, err error) {
 	r := gitstate.Find(path)
 	if !r.JJ {
 		return "HEAD", base, nil
+	}
+	ops, err := r.JJOps()
+	if err != nil {
+		return "", "", err
+	}
+	key := r.Root + "\x00" + base + "\x00" + ops
+	workRevsMu.Lock()
+	revs, hit := workRevsCache[key]
+	workRevsMu.Unlock()
+	if hit {
+		return revs[0], revs[1], nil
 	}
 	if head, err = jjWorkHead(ctx, r.Root); err != nil {
 		return "", "", err
@@ -426,8 +440,19 @@ func WorkRevs(ctx context.Context, path, base string) (head, from string, err er
 	if from, err = gitstate.JJCommit(ctx, r.Root, base, false); err != nil {
 		return "", "", err
 	}
+	workRevsMu.Lock()
+	if len(workRevsCache) >= mergedCacheCap {
+		clear(workRevsCache)
+	}
+	workRevsCache[key] = [2]string{head, from}
+	workRevsMu.Unlock()
 	return head, from, nil
 }
+
+var (
+	workRevsMu    sync.Mutex
+	workRevsCache = map[string][2]string{}
+)
 
 // MergeBaseCtx is MergeBase bounded by ctx.
 func MergeBaseCtx(ctx context.Context, path, a, b string) (string, error) {
