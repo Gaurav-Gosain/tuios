@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/spf13/cobra"
@@ -44,7 +45,7 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 		switch name {
 		case "pid", "file", "file-changed", "hold-released":
 			if len(args) == 0 || args[0] == "" {
-				return nil, fmt.Errorf("give an argument after %s", name)
+				return nil, errfmt.Errorf("give an argument after %s", name)
 			}
 			arg := args[0]
 			args = args[1:]
@@ -53,7 +54,7 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 			case "pid":
 				pid, err := strconv.Atoi(arg)
 				if err != nil || pid <= 0 {
-					return nil, fmt.Errorf("give a process ID above 0 instead of %q", arg)
+					return nil, errfmt.Errorf("give a process ID above 0 instead of %q", arg)
 				}
 				params["pid"] = pid
 			case "hold-released":
@@ -77,7 +78,7 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 			params["thread"], _ = flags.GetUint64("thread")
 		default:
 			if name == "any" || !slices.Contains(session.WaitConditionNames, name) {
-				return nil, fmt.Errorf("unknown condition %q. Run tuios wait-for --help", name)
+				return nil, errfmt.Errorf("unknown condition %q. Run tuios wait-for --help", name)
 			}
 			params["session"], params["window"] = sess, window
 			switch name {

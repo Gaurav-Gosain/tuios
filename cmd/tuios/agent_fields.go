@@ -3,10 +3,12 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 type agentFields map[string]bool
@@ -24,7 +26,7 @@ func parseAgentFields(value string, jsonOutput bool) (agentFields, error) {
 	for part := range strings.SplitSeq(value, ",") {
 		name := strings.TrimSpace(part)
 		if !slices.Contains(known, name) {
-			return nil, fmt.Errorf("unknown agent field %q. Use field names from tuios list-agents --json", name)
+			return nil, errfmt.Errorf("unknown agent field %q. Use field names from tuios list-agents --json", name)
 		}
 		fields[name] = true
 	}
@@ -39,7 +41,7 @@ func (fields agentFields) project(raw json.RawMessage) (json.RawMessage, error) 
 	}
 	type object = map[string]json.RawMessage
 	var result object
-	if err := json.Unmarshal(raw, &result); err != nil {
+	if err := jsonx.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}
 	filter := func(group object) error {
@@ -47,13 +49,13 @@ func (fields agentFields) project(raw json.RawMessage) (json.RawMessage, error) 
 			return nil
 		}
 		var agents []object
-		if err := json.Unmarshal(group["agents"], &agents); err != nil {
+		if err := jsonx.Unmarshal(group["agents"], &agents); err != nil {
 			return err
 		}
 		for _, row := range agents {
 			maps.DeleteFunc(row, func(key string, _ json.RawMessage) bool { return !fields[key] })
 		}
-		data, err := json.Marshal(agents)
+		data, err := jsonx.Marshal(agents)
 		group["agents"] = data
 		return err
 	}
@@ -62,7 +64,7 @@ func (fields agentFields) project(raw json.RawMessage) (json.RawMessage, error) 
 	}
 	if result["hosts"] != nil {
 		var hosts []object
-		if err := json.Unmarshal(result["hosts"], &hosts); err != nil {
+		if err := jsonx.Unmarshal(result["hosts"], &hosts); err != nil {
 			return nil, err
 		}
 		for _, host := range hosts {
@@ -70,11 +72,11 @@ func (fields agentFields) project(raw json.RawMessage) (json.RawMessage, error) 
 				return nil, err
 			}
 		}
-		data, err := json.Marshal(hosts)
+		data, err := jsonx.Marshal(hosts)
 		if err != nil {
 			return nil, err
 		}
 		result["hosts"] = data
 	}
-	return json.Marshal(result)
+	return jsonx.Marshal(result)
 }

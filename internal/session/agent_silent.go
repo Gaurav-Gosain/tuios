@@ -30,8 +30,9 @@ func quietDeadline(next int64, delay time.Duration) time.Time {
 // reported working and then sent no report for the silent window.
 const AgentReasonSilent = "silent"
 
-// ShownAgentState is the state a reader is shown: unknown for a silent pane,
-// and AgentState for every other.
+// ShownAgentState reports idle while an agent waits and unknown when it goes silent.
+//
+//go:noinline
 func (w *WindowState) ShownAgentState() AgentState {
 	if w.AgentState == AgentStateWorking && strings.HasPrefix(w.AgentWaitsOn, "for ") {
 		return AgentStateIdle

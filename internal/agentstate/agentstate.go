@@ -85,7 +85,12 @@ func (s State) Info() Info {
 
 // Name returns the wire spelling of the state, mapping the empty None back to
 // "none" so a reader always gets an explicit value.
-func (s State) Name() string { return s.Info().Name }
+func (s State) Name() string {
+	if s == None {
+		return "none"
+	}
+	return string(s)
+}
 
 // NeedsYou reports whether a person has to act on the pane now: a blocked
 // agent and one that stopped on an error.

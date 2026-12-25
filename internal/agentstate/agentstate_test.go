@@ -37,3 +37,12 @@ func TestTMLStatusTakesEveryAgentState(t *testing.T) {
 		t.Errorf("tml's status takes states %v, the agent states other than none are %v", enum, want)
 	}
 }
+
+func TestStateNameMatchesInfo(t *testing.T) {
+	for _, name := range append(agentstate.Names(), "", "unrecognized") {
+		state := agentstate.State(name)
+		if got, want := state.Name(), state.Info().Name; got != want {
+			t.Errorf("State(%q).Name() = %q, want %q", name, got, want)
+		}
+	}
+}

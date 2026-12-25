@@ -1891,6 +1891,9 @@ func NewSession(name string, cfg *SessionConfig, width, height int) (*Session, e
 }
 
 // Name is the session's name. See the name field.
+// Share the atomic load and nil check across the verb handlers.
+//
+//go:noinline
 func (s *Session) Name() string {
 	if p := s.name.Load(); p != nil {
 		return *p
@@ -2630,6 +2633,9 @@ func (s *Session) PTYCount() int {
 }
 
 // GetState returns the current session state.
+// Keep the call to liveState in one place across the session readers.
+//
+//go:noinline
 func (s *Session) GetState() *SessionState {
 	return s.liveState(true)
 }

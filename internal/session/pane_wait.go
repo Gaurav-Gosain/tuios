@@ -85,6 +85,7 @@ func (s *Session) showPaneWaitsLocked(state *SessionState) {
 	}
 }
 
+//go:noinline
 func (s *Session) showPaneWaitLocked(w *WindowState) {
 	for _, wait := range s.paneWaits {
 		if w.ID != wait.window {
