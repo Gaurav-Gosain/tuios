@@ -1,8 +1,6 @@
 package tuie2e
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -121,10 +119,11 @@ refresh = "once"
 // TestDockIdleCostWithComponentsStaysLow is the invariant on the real binary:
 // a dock carrying components that do not poll must not wake the program. If
 // loading the component machinery armed a timer of its own, this is where it
-// shows up, and it is the same budget the plain idle guard defends.
+// shows up: over the idle window the client handles no maintenance tick, as in
+// TestIdleCostStaysLow without components.
 func TestDockIdleCostWithComponentsStaysLow(t *testing.T) {
-	base := t.TempDir()
-	writeConfig(t, base, `
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
+	runIdleWindow(t, `
 [dock]
 left  = ["mode", "workspaces", "trail", "custom/once"]
 right = ["custom/pushed", "session-controls"]
@@ -136,45 +135,11 @@ refresh = "once"
 [dock.custom.pushed]
 command = "sleep 300"
 refresh = "push"
-`)
-	var wire byteCounter
-	statsPath := filepath.Join(base, "tickstats")
-	term := startIn(t, base, startOpts{
-		out: &wire,
-		env: []string{"TUIOS_STATS_FILE=" + statsPath},
-	})
-	waitBoot(t, term)
-	newWindow(t, term)
-	newWindow(t, term)
-	newWindow(t, term)
-	waitWindowCount(t, term, 3, "opening three idle shells")
-	if err := term.WaitStable(uiTimeout); err != nil {
-		t.Fatalf("screen never settled before idle: %v\n%s", err, term.Snapshot())
-	}
-
-	before := wire.n.Load()
-	time.Sleep(10 * time.Second)
-	idleBytes := wire.n.Load() - before
-	t.Logf("idle wire bytes over 10s with once+push components: %d (budget %d)", idleBytes, idleWireBudget)
-	if idleBytes > idleWireBudget {
-		t.Fatalf("a dock of once and push components wrote %d bytes over an idle window (budget %d); "+
-			"the component engine armed a timer\n%s", idleBytes, idleWireBudget, term.Snapshot())
-	}
-
-	if err := term.SendKeys(tuitest.Ctrl('b'), "q"); err != nil {
-		t.Fatalf("send leader q: %v", err)
-	}
-	waitExit(t, term, "dock idle test quit")
-
-	ticks, work, render := readTickStats(t, statsPath)
-	t.Logf("tick stats with components loaded: ticks=%d work=%d render=%d", ticks, work, render)
-	if ticks == 0 {
-		t.Fatalf("stats file recorded zero ticks")
-	}
-	if work >= ticks {
-		t.Fatalf("tick work %d did not fall below tick count %d with dock components loaded", work, ticks)
-	}
-	_ = os.Remove(statsPath)
+`, idleBudget{wire: idleWireBudget, ctxsw: idleRuntimeSwitches}, func(t *testing.T, term *tuitest.Terminal, _ string) {
+		if err := term.WaitForText("ONCE", uiTimeout); err != nil {
+			t.Fatalf("the dock component never drew: %v\n%s", err, term.Snapshot())
+		}
+	}, nil)
 }
 
 const dockFloodRSSBudget = 300 << 10

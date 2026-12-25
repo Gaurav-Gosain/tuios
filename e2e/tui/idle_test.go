@@ -762,16 +762,6 @@ func procCtxSwitches(pid int) int64 {
 	return n
 }
 
-func readTickStats(t *testing.T, path string) (ticks, work, render uint64) {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read tick stats %s: %v", path, err)
-	}
-	st := parseTickStats(string(data))
-	return st["ticks"], st["work"], st["render"]
-}
-
 // TestAgentsViewOpenAddsNoIdleCost holds the agents view to its idle budget:
 // open over agents at rest, it costs what the same client costs with it
 // closed. One client, three shells marked as agents, and two idle windows
