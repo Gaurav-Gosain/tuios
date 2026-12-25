@@ -11,7 +11,7 @@ func TestReadsNotes(t *testing.T) {
 	dump := "  Notification List:\n" +
 		line(pkg, "0|a|7", "questions", "AUTO_CANCEL") +
 		line(pkg, "0|a|8", "questions", "GROUP_SUMMARY|AUTO_CANCEL") +
-		line(pkg, "0|a|9", "tuios.live", "ONGOING_EVENT|PROMOTED_ONGOING") +
+		line(pkg, "0|a|9", "tuios.live.work", "ONGOING_EVENT|PROMOTED_ONGOING") +
 		line("com.other", "0|b|7", "questions", "0x0") +
 		line(pkg, "0|a|7", "questions", "AUTO_CANCEL")
 	questions, live := notes(dump)

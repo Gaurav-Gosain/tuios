@@ -16,6 +16,9 @@ type Frames struct {
 	Gaps    []time.Duration
 	// first is when the first frame showed, on the clock of the device.
 	first time.Duration
+	// slow are the frames from the touch on, when each of them took longer than
+	// a movement may. An emulator without a graphics card draws like that.
+	slow []time.Duration
 }
 
 // since leaves out the frames before a touch, and those that come at a slow,
@@ -24,6 +27,13 @@ type Frames struct {
 func (f Frames) since(touch time.Duration) Frames {
 	const slow = 45 * time.Millisecond
 	at, gaps := f.first, f.Gaps
+	var after []time.Duration
+	for i, start := 0, f.first; i < len(gaps); i++ {
+		if start >= touch {
+			after = append(after, gaps[i])
+		}
+		start += gaps[i]
+	}
 	for len(gaps) > 0 && (at < touch || gaps[0] >= slow) {
 		at += gaps[0]
 		gaps = gaps[1:]
@@ -34,6 +44,8 @@ func (f Frames) since(touch time.Duration) Frames {
 	f.first, f.Gaps, f.Shown = at, gaps, 0
 	if len(gaps) > 0 {
 		f.Shown = len(gaps) + 1
+	} else {
+		f.slow = after
 	}
 	return f
 }
@@ -111,6 +123,10 @@ func (f Frames) took() time.Duration {
 }
 
 func (f Frames) String() string {
+	if len(f.slow) > 0 {
+		in := slices.Sorted(slices.Values(f.slow))
+		return fmt.Sprintf("%d frames, each slower than 45 ms, middle %.0f ms, worst %.0f ms: this says nothing about the app on a device", len(in)+1, float64(in[len(in)/2])/1e6, float64(in[len(in)-1])/1e6)
+	}
 	if len(f.Gaps) == 0 {
 		return fmt.Sprintf("%d frames, so nothing moves", f.Shown)
 	}

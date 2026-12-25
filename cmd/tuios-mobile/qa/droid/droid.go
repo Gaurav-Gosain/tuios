@@ -237,6 +237,13 @@ func (d *Device) Screen() ([]Node, error) {
 		return nil, err
 	}
 	out, err := d.try("exec-out", "uiautomator", "dump", "/dev/tty")
+	for range 3 {
+		if !strings.Contains(out, "could not get idle state") {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+		out, err = d.try("exec-out", "uiautomator", "dump", "/dev/tty")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -297,6 +304,12 @@ func (d *Device) look(within time.Duration, ok func(Node) bool) (Node, []Node, e
 // of it. It reports whether there was one. On a lent device the answer is no:
 // the camera would show the place where the person lives.
 func (d *Device) permit(nodes []Node) bool {
+	if i := slices.IndexFunc(nodes, func(n Node) bool { return n.Package == "android" && n.Press && n.is("Wait") }); i >= 0 && !lent {
+		d.t.Log("Android says that the app does not respond. The walk waits")
+		d.TapNode(nodes[i])
+		time.Sleep(2 * time.Second)
+		return true
+	}
 	i := slices.IndexFunc(nodes, func(n Node) bool {
 		return strings.Contains(n.Package, "permissioncontroller") && n.Press && (!lent && (n.is("While using the app") || n.is("Allow")) || lent && strings.HasPrefix(n.Text, "Don"))
 	})

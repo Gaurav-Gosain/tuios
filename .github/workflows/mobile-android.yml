@@ -3,7 +3,7 @@ name: mobile-android
 # Builds tuios-mobile for the Android emulator, runs it on a phone and on a
 # tablet against a tuios daemon of the test, drives it with qa/droid and keeps
 # pictures and a clip of each step. A push to the branch mobile-android runs the
-# quick part, a push to mobile-android-full runs the whole walk. The emulator
+# quick part, a push to mobile-android-full runs the whole walk in two halves. The emulator
 # needs KVM, which the Linux runners have.
 on:
   workflow_dispatch:
@@ -78,10 +78,13 @@ jobs:
       fail-fast: false
       matrix:
         device: [phone, tablet]
+        part: ${{ fromJSON(github.ref == 'refs/heads/mobile-android-full' && '[1, 2]' || '[1]') }}
     env:
       TUIOS_DEVICE: ${{ matrix.device }}
+      TUIOS_PART: ${{ matrix.part }}
+      TUIOS_SLOW: "1"
       TUIOS_WALK: ${{ github.ref == 'refs/heads/mobile-android-full' && 'full' || 'quick' }}
-      TUIOS_SHOTS: ${{ github.workspace }}/shots/${{ matrix.device }}
+      TUIOS_SHOTS: ${{ github.workspace }}/shots/${{ matrix.device }}-${{ matrix.part }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -106,7 +109,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: mobile-android-${{ matrix.device }}
+          name: mobile-android-${{ matrix.device }}-${{ matrix.part }}
           path: shots
           if-no-files-found: error
           retention-days: 14

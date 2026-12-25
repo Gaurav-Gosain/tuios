@@ -82,6 +82,7 @@ adb shell locksettings set-disabled true || true
 adb shell svc power stayon true
 adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put secure stylus_handwriting_enabled 0
 adb shell settings put global hide_error_dialogs 0
 adb shell cmd uimode night $night
 adb shell input keyevent KEYCODE_WAKEUP

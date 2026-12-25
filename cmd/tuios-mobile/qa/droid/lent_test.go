@@ -155,6 +155,10 @@ func TestPlansOnlyKnownSteps(t *testing.T) {
 			t.Errorf("the step %s runs on the device of a person", s.name)
 		}
 	}
+	one, two := part(plan(false, true), "1"), part(plan(false, true), "2")
+	if len(one)+len(two) != len(steps)+3 || two[2].name != "pane" || len(part(plan(false, false), "2")) != len(plan(false, false)) {
+		t.Errorf("the halves have %d and %d steps", len(one), len(two))
+	}
 	if len(plan(false, true)) != len(steps) {
 		t.Error("the full walk leaves out a step")
 	}
@@ -182,7 +186,7 @@ func TestLeavesOutTheRest(t *testing.T) {
 	if want := ms(16, 16, 90, 16); !slices.Equal(got.Gaps, want) || got.Shown != 5 || got.late() != 1 {
 		t.Errorf("got %v with %d frames and %d late, want %v", got.Gaps, got.Shown, got.late(), want)
 	}
-	if got := (Frames{first: time.Second, Gaps: ms(50, 50)}).since(0); got.Shown != 0 {
-		t.Errorf("%d frames move, want none", got.Shown)
+	if got := (Frames{first: time.Second, Gaps: ms(50, 50)}).since(0); got.Shown != 0 || !strings.HasPrefix(got.String(), "3 frames, each slower than 45 ms") {
+		t.Errorf("%d frames move, want none: %s", got.Shown, got)
 	}
 }

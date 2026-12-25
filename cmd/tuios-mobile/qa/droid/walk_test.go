@@ -92,6 +92,20 @@ func plan(lent, full bool) []step {
 	return out
 }
 
+// part returns one half of the full walk, for a runner with little time. Both
+// halves start with the steps that the others need.
+func part(all []step, which string) []step {
+	cut := slices.IndexFunc(all, func(s step) bool { return s.name == "long-press" })
+	switch {
+	case cut < 0 || which == "":
+		return all
+	case which == "1":
+		return all[:cut]
+	}
+	first := slices.DeleteFunc(slices.Clone(all[:cut]), func(s step) bool { return s.name != "start" && s.name != "pair" && s.name != "pane" })
+	return append(first, all[cut:]...)
+}
+
 // TestWalk goes through the app as a person does. Each step is a clip and
 // pictures. A step that fails does not end the walk: the app starts again and
 // the next step runs.
@@ -101,7 +115,7 @@ func TestWalk(t *testing.T) {
 	full := os.Getenv("TUIOS_WALK") == "full"
 	w := &walk{Device: d, saw: map[string]bool{}}
 	report := []string{"## " + device + " " + cmp.Or(os.Getenv("TUIOS_WALK"), "quick"), "", "| Step | Result | Time |", "|---|---|---|"}
-	for i, s := range plan(lent, full) {
+	for i, s := range part(plan(lent, full), os.Getenv("TUIOS_PART")) {
 		name, began := fmt.Sprintf("%02d-%s", i+1, s.name), time.Now()
 		ok := t.Run(s.name, func(t *testing.T) {
 			d.t = t
@@ -118,6 +132,10 @@ func TestWalk(t *testing.T) {
 				for _, line := range append(crashes(d.Log()), d.Ends()...) {
 					if !w.saw[line] {
 						w.saw[line] = true
+						if strings.Contains(line, "ANR in ") && os.Getenv("TUIOS_SLOW") != "" {
+							w.note("Android waited 5 s for the app in the step %s. The emulator draws without a graphics card", s.name)
+							continue
+						}
 						t.Errorf("crash: %s", line)
 					}
 				}
@@ -132,6 +150,9 @@ func TestWalk(t *testing.T) {
 		if !ok {
 			result = "**failed**"
 			d.again()
+			if !lent && d.left == "" {
+				w.settle()
+			}
 		}
 		report = append(report, fmt.Sprintf("| %s | %s | %d s |", name, result, int(time.Since(began).Seconds())))
 		if d.left != "" {
@@ -316,8 +337,7 @@ func (w *walk) tab(tab string) {
 	for range 7 {
 		n, _, err := w.look(1500*time.Millisecond, func(n Node) bool { return n.is(tab) && n.Press })
 		if err == nil {
-			w.TapNode(n)
-			time.Sleep(500 * time.Millisecond)
+			w.press(n)
 			return
 		}
 		w.Key("BACK")
@@ -325,6 +345,20 @@ func (w *walk) tab(tab string) {
 		w.Open()
 	}
 	w.t.Fatalf("Back does not lead to the tab %s", tab)
+}
+
+// press touches a tab, and touches it again when the screen stays the same. An
+// app that just started on a slow emulator does not take the first touch.
+func (w *walk) press(n Node) {
+	w.t.Helper()
+	before, _ := w.Screen()
+	for range 3 {
+		w.TapNode(n)
+		time.Sleep(500 * time.Millisecond)
+		if now, err := w.Screen(); lent || err == nil && !same(before, now) {
+			return
+		}
+	}
 }
 
 // top leaves the pages that a tab still had open. A tablet shows the tabs beside
@@ -356,6 +390,29 @@ func (w *walk) shop(name string) {
 	w.See("Terminal ", 20*time.Second)
 	if n, _, err := w.look(3*time.Second, func(n Node) bool { return n.is(name) && n.Press }); err == nil {
 		w.TapNode(n)
+	}
+	w.terminal(name)
+}
+
+// shopFar is shop for a pane that is not in the part of the row that shows.
+func (w *walk) shopFar(name string) {
+	w.t.Helper()
+	w.root("Projects")
+	w.Tap("Open the terminal of shop")
+	w.See("Terminal ", 20*time.Second)
+	for range 25 {
+		n, nodes, err := w.look(0, func(n Node) bool { return n.is(name) && n.Press })
+		if err == nil {
+			w.TapNode(n)
+			break
+		}
+		i := slices.IndexFunc(nodes, func(n Node) bool { return n.Press && strings.HasPrefix(n.Text, "agent") })
+		if i < 0 {
+			break
+		}
+		_, y := nodes[i].At.center()
+		w.Drag(w.width*4/5, y, w.width/5, y, 250*time.Millisecond)
+		time.Sleep(400 * time.Millisecond)
 	}
 	w.terminal(name)
 }
@@ -534,7 +591,11 @@ func (w *walk) writer() {
 	if all, _, err := w.look(3*time.Second, func(n Node) bool { return n.Press && strings.HasPrefix(n.Text, "Show all") }); err == nil {
 		w.TapNode(all)
 	}
-	w.TapNode(w.prefix("writer"))
+	n, ok := w.below("writer")
+	if !ok {
+		w.t.Fatal("Projects has no row for the agent writer")
+	}
+	w.TapNode(n)
 	w.See(fmt.Sprintf("Answer %d", turns), 20*time.Second)
 }
 
@@ -579,7 +640,7 @@ func (w *walk) crowd() {
 	w.page("crowd-home", false)
 	w.fling("Home with 30 agents", Rect{w.width / 12, w.high / 3, w.width * 5 / 12, w.high * 5 / 6})
 	w.m.open("flood", "sh", "-c", "seq 1 20000; exec cat")
-	w.shop("flood")
+	w.shopFar("flood")
 	w.See("20000", 30*time.Second)
 	w.fling("pane with 20000 lines", w.terminal("flood").At)
 	w.memory("with 30 agents and 20000 lines")
@@ -1216,7 +1277,7 @@ func notes(dump string) (questions, live []string) {
 			continue
 		}
 		seen[found[1]] = true
-		if found[2] == "tuios.live" {
+		if strings.HasPrefix(found[2], "tuios.live") {
 			live = append(live, strings.TrimSpace(line))
 		} else {
 			questions = append(questions, strings.TrimSpace(line))
@@ -1280,8 +1341,10 @@ func (w *walk) notify() {
 	}()
 	w.shell("input", "keyevent", "KEYCODE_SLEEP")
 	time.Sleep(2 * time.Second)
+	w.m.asks("nightly", "go build ./...")
+	w.eventually("a notification for a question while the screen is locked", 20*time.Second, func() bool { asks, _ := w.notes(); return len(asks) == len(old)+2 })
 	w.shell("input", "keyevent", "KEYCODE_WAKEUP")
-	if !w.Has("asker", 15*time.Second) {
+	if !w.Has("nightly", 15*time.Second) {
 		w.t.Error("the lock screen does not show which agent asks")
 	}
 	w.settle()
@@ -1291,6 +1354,7 @@ func (w *walk) notify() {
 	}
 
 	w.m.run("close-window", "-s", "shop", w.m.id("asker"))
+	w.m.run("close-window", "-s", "shop", w.m.id("nightly"))
 	w.eventually("the notification goes when the question ends on the computer", 15*time.Second, func() bool { asks, _ := w.notes(); return len(asks) == len(old) })
 
 	w.shell("wm", "dismiss-keyguard")

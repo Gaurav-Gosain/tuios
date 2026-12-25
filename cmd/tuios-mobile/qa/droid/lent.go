@@ -349,8 +349,30 @@ func (d *Device) private() ([]Rect, error) {
 	if err != nil {
 		return nil, err
 	}
-	return privateParts(displays, strings.Contains(shows, "mInputShown=true"))
+	parts, err := privateParts(displays, strings.Contains(shows, "mInputShown=true"))
+	whole := func(r Rect) bool { return r.X2-r.X1 >= d.width*9/10 && r.Y2-r.Y1 >= d.high*9/10 }
+	if err != nil || !slices.ContainsFunc(parts, whole) {
+		return parts, err
+	}
+	keys, err := d.try("shell", "dumpsys window InputMethod | grep 'touchable region='")
+	at := touchRegion.FindStringSubmatch(keys)
+	if err != nil || at == nil {
+		return parts, nil
+	}
+	var in [4]int
+	for i := range in {
+		in[i], _ = strconv.Atoi(at[i+1])
+	}
+	small := Rect{in[0], in[1], in[2], in[3]}
+	if whole(small) || small.Y2 <= small.Y1 || small.X2 <= small.X1 {
+		return parts, nil
+	}
+	return append(slices.DeleteFunc(parts, whole), small), nil
 }
+
+// touchRegion is the part of the keyboard's window that has the keys. Some
+// keyboards have a window as large as the screen.
+var touchRegion = regexp.MustCompile(`touchable region=SkRegion\(\((\d+),(\d+),(\d+),(\d+)\)\)`)
 
 func cover(picture []byte, hide []Rect) ([]byte, error) {
 	from, err := png.Decode(bytes.NewReader(picture))
