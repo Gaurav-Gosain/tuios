@@ -53,11 +53,18 @@ object LiveCard {
     const val ASK = "tuios.live.ask"
     const val ANSWER = "tuios.live.answer"
     const val NOTE = 0x71f5
-    private const val CHANNEL = "tuios.live"
+    /**
+     * The work is silent, but not of low importance: Android puts that under Silent, closes it there
+     * and can keep it off the lock screen.
+     */
+    private const val CHANNEL = "tuios.live.work"
     private const val ASKS = "tuios.live.asks"
 
     /** NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING: the platform has the setter only from API 36.1. */
     private const val PROMOTE = "android.requestPromotedOngoing"
+
+    /** Android draws a plan of more segments as one bar in a color of its own. */
+    private const val SEGMENTS = 10
 
     private var card: JSONObject? = null
     private var tilly: Icon? = null
@@ -143,8 +150,10 @@ object LiveCard {
     private fun build(ctx: Context, c: JSONObject, live: Boolean, locked: Boolean): Notification {
         val nm = manager(ctx)
         if (nm.getNotificationChannel(ASKS) == null) {
-            val ch = NotificationChannel(CHANNEL, "Agents at work", NotificationManager.IMPORTANCE_LOW)
+            val ch = NotificationChannel(CHANNEL, "Agents at work", NotificationManager.IMPORTANCE_DEFAULT)
             ch.setShowBadge(false)
+            ch.setSound(null, null)
+            ch.enableVibration(false)
             nm.createNotificationChannel(ch)
             nm.createNotificationChannel(NotificationChannel(ASKS, "Questions on the live card", NotificationManager.IMPORTANCE_HIGH))
         }
@@ -158,7 +167,7 @@ object LiveCard {
         val b = Notification.Builder(ctx, if (asks && live) ASKS else CHANNEL)
             .setSmallIcon(NotificationActions.smallIcon(ctx))
             .setContentTitle(c.optString("title"))
-            .setContentText(body)
+            .setContentText(closed(body, ask))
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open(ctx))
             .setOnlyAlertOnce(!c.has("alert"))
@@ -189,7 +198,14 @@ object LiveCard {
         return b.build()
     }
 
-    /** The plan as one segment for each step. Android draws more than its limit as one bar. */
+    /** The text of the closed card, which has one line: the command comes before the words that ask for it. */
+    private fun closed(body: String, ask: JSONObject?): String {
+        val command = ask?.optString("command").orEmpty()
+        val lines = body.lines()
+        return if (command.isNotEmpty() && lines.size > 1 && lines[1].contains(command.lines()[0])) lines.drop(1).joinToString("\n") else body
+    }
+
+    /** The plan as one segment for each step, or as one bar when it has more steps than Android draws. */
     @RequiresApi(36)
     private fun progress(ctx: Context, c: JSONObject, first: JSONObject?): Notification.ProgressStyle? {
         val plan = first?.optJSONObject("plan") ?: return null
@@ -201,7 +217,8 @@ object LiveCard {
             else -> if (dark) 0xffb8a1f5 else 0xff795bce
         }.toInt()
         val style = Notification.ProgressStyle().setStyledByProgress(true).setProgress(plan.optInt("done"))
-        repeat(total) { style.addProgressSegment(Notification.ProgressStyle.Segment(1).setColor(color)) }
+        val parts = if (total > SEGMENTS) 1 else total
+        repeat(parts) { style.addProgressSegment(Notification.ProgressStyle.Segment(total / parts).setColor(color)) }
         return style
     }
 
