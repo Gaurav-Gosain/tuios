@@ -36,14 +36,16 @@ const (
 	answerPoll        = 250 * time.Millisecond
 	answerPollMax     = 5 * time.Second
 	answerRecordLag   = 10 * time.Second
+	answerSettle      = 10 * time.Second
 )
 
 // ReadAgentPrompt says what became of one prompt. Taken is true when the agent
 // took it. Proof is conversation when its record holds the prompt, and state
 // when only the state of the pane says so. SentAt is when it was typed, in
 // unix milliseconds, 0 while it waits. Final is a status that does not change
-// without someone doing something. asks is not final for a moment after someone
-// typed into the pane: the agent has not said yet if that was its answer.
+// without someone doing something. asks is not final for 10 seconds after someone
+// typed into the pane, while the pane shows the same prompt: the agent has not
+// said yet if it took that answer.
 type ReadAgentPrompt struct {
 	ID     string `json:"id"`
 	Status string `json:"status"`
@@ -161,7 +163,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	}
 	out.Name, out.State = firstNonEmpty(windowLabelOf(w), out.Name), w.ShownAgentState().Name()
 	here, asks := isAgentWindow(w), w.AgentState == AgentStateNeedsInput
-	stillAsks := asks && !sess.answeredJustNow(w)
+	stillAsks := asks && !d.answeredJustNow(sess, w)
 	peek := "The agent waits on a prompt. To see it, run tuios peek-prompt " + paneArgs(sess, w.ID)
 	if p.At == 0 {
 		switch {
@@ -237,13 +239,31 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	return is(PromptAnswerWorking, false, "")
 }
 
-func (s *Session) answeredJustNow(w WindowState) bool {
-	pty := s.GetPTY(w.PTYID)
+type typedAnswer struct {
+	prompt string
+	at     int64
+}
+
+func (d *Daemon) noteAnswer(pty *PTY) {
+	sess := pty.home.Load()
+	if sess == nil || !sess.paneAsks(pty.windowID) {
+		return
+	}
+	look, _ := d.lookAtPrompt(sess, pty.windowID)
+	pty.answered.Store(&typedAnswer{prompt: look.id, at: time.Now().UnixNano()})
+}
+
+func (d *Daemon) answeredJustNow(sess *Session, w WindowState) bool {
+	pty := sess.GetPTY(w.PTYID)
 	if pty == nil {
 		return false
 	}
-	at := pty.typedAt.Load()
-	return at > w.AgentStateAt && time.Since(time.Unix(0, at)) < answerRecordLag
+	last := pty.answered.Load()
+	if last == nil || last.at <= w.AgentStateAt || time.Since(time.Unix(0, last.at)) >= answerSettle {
+		return false
+	}
+	look, _ := d.lookAtPrompt(sess, w.ID)
+	return look.id == "" || last.prompt == "" || look.id == last.prompt
 }
 
 func (d *Daemon) inConversation(sess *Session, window string, t ReadAgentTurn) bool {

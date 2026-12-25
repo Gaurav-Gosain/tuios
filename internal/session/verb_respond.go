@@ -518,7 +518,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 			time.Sleep(respondPoll)
 		}
 	}
-	pty.typedAt.Store(time.Now().UnixNano())
+	pty.answered.Store(&typedAnswer{prompt: look.id, at: time.Now().UnixNano()})
 	if reply.Text != "" {
 		ctx := d.ctx
 		if len(reply.BeforeText) > 0 || look.prompt.TextEditor() {

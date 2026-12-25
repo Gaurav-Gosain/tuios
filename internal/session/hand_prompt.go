@@ -160,7 +160,7 @@ func (d *Daemon) noteTyped(pty *PTY, data []byte) {
 	if len(data) == 0 || isFocusReport(data) || isMouseReport(data) {
 		return
 	}
-	pty.typedAt.Store(time.Now().UnixNano())
+	d.noteAnswer(pty)
 	if d.access.held.Load() != 0 && d.personAnswers(pty.windowID) {
 		go d.childWaitAgain(pty.windowID)
 	}
