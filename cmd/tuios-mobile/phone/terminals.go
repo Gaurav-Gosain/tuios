@@ -134,6 +134,7 @@ func (p *openPane) hide(v *paneView) {
 		return
 	}
 	p.Fit(0, 0)
+	p.Term().Trim()
 	p.a.after(keepOpen, p.drop)
 }
 

@@ -7,6 +7,7 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	kcell "tuios.dev/cell"
 	"tuios.dev/progstatus"
 	"tuios.dev/vt"
 
@@ -39,6 +40,9 @@ type Term struct {
 	gen         uint64
 	runCacheGen uint64
 	runCache    map[int64]cachedRow
+	cellTab     *kcell.Table
+	rowMap      vt.RowMap
+	rowBuf      []kcell.Cell
 
 	changed   func()
 	repainted func()
@@ -127,6 +131,8 @@ func (t *Term) applyLocked(kind byte, payload []byte) bool {
 		t.resetImages()
 		_, _ = t.emu.Write(payload[12:])
 		t.offset, t.selOn = 0, false
+		t.emu.ReleaseScrollbackCache()
+		t.rowMap = vt.RowMap{}
 		if was > 0 && !t.emu.IsAltScreen() {
 			t.offset = min(was+max(0, t.emu.ScrollbackLen()-kept), t.emu.ScrollbackLen())
 		}
@@ -234,11 +240,30 @@ func (t *Term) ScrollBy(n int) {
 }
 
 func (t *Term) scrollLocked(n int) {
+	was := t.offset
 	if t.emu.IsAltScreen() {
 		t.offset = 0
 	} else {
 		t.offset = max(0, min(t.offset+n, t.emu.ScrollbackLen()))
 	}
+	if was > 0 && t.offset == 0 {
+		t.emu.ReleaseScrollbackCache()
+	}
+}
+
+// Trim drops frame caches and emulator scratch buffers that can be rebuilt on
+// the next paint, reducing memory for background panes.
+func (t *Term) Trim() {
+	t.mu.Lock()
+	t.runCache = nil
+	t.rowBuf = nil
+	t.cellTab = nil
+	t.rowMap = vt.RowMap{}
+	if t.offset == 0 {
+		t.emu.ReleaseScrollbackCache()
+	}
+	t.emu.ReleaseReflowScratch()
+	t.mu.Unlock()
 }
 
 // ScrollToBottom shows the live screen.

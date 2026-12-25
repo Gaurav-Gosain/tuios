@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -58,4 +59,45 @@ func TestFrameRunCacheParityAndAllocs(t *testing.T) {
 	if allocs > 5 {
 		t.Fatalf("cached Frame allocated %.1f objects/call, want <= 5", allocs)
 	}
+}
+
+func TestPaneMemoryBudget(t *testing.T) {
+	var sb strings.Builder
+	for i := range 180 {
+		fmt.Fprintf(&sb, "\x1b[38;5;%dmrow-%03d\x1b[0m \x1b[1;32mPASS\x1b[0m pkg/phone/termdraw.go:%d\r\n", 30+(i%180), i, i*11)
+	}
+	screen := []byte("\x1b[H\x1b[2J" + sb.String())
+	pal := Palette{Fg: color.RGBA{230, 230, 230, 255}, Bg: color.RGBA{18, 18, 22, 255}}
+
+	runtime.GC()
+	runtime.GC()
+	var before, after, trimmed runtime.MemStats
+	runtime.ReadMemStats(&before)
+
+	const n = 10
+	terms := make([]*Term, n)
+	for i := range n {
+		terms[i] = New(80, 36, pal, nil)
+		_, _ = terms[i].Write(screen)
+		_ = terms[i].Frame()
+	}
+
+	runtime.GC()
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	perPane := float64(int64(after.HeapAlloc)-int64(before.HeapAlloc)) / 1024 / n
+	t.Logf("80x36 pane with 180 colored lines + Frame(): %.1f KiB/pane", perPane)
+	if perPane > 220 {
+		t.Fatalf("80x36 pane retained %.1f KiB/pane, want <= 220 KiB/pane", perPane)
+	}
+
+	for _, tm := range terms {
+		tm.Trim()
+	}
+	runtime.GC()
+	runtime.GC()
+	runtime.ReadMemStats(&trimmed)
+	perPaneTrim := float64(int64(trimmed.HeapAlloc)-int64(before.HeapAlloc)) / 1024 / n
+	t.Logf("80x36 pane after Trim(): %.1f KiB/pane", perPaneTrim)
+	runtime.KeepAlive(terms)
 }

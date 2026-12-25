@@ -81,6 +81,7 @@ func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
 	v.p.show(v)
 	ui.OnCleanup(func() {
 		v.typing(false)
+		v.faces.shaped = nil
 		v.p.hide(v)
 	})
 	v.over = v.bars()
