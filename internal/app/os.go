@@ -458,6 +458,8 @@ type OS struct {
 	PendingResizes     map[string][2]int // windowID -> [width, height] of pending PTY resize
 	pendingCopy        string
 	selectionSeq       uint64
+	copyRead           *runningCopyRead
+	copyReadSeq        uint64
 	pastePending       bool
 	pasteSeq           uint64
 	pasteAskedAt       time.Time

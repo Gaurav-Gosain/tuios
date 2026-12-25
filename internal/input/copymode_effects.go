@@ -1,6 +1,7 @@
 package input
 
 import (
+	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -25,6 +26,9 @@ type copyModeEffects struct {
 	key                  string
 	appendText           string
 	appendLine           bool
+	appends              bool
+	read                 *selectionRead
+	readNote             string
 }
 
 func (fx *copyModeEffects) keyOf(msg tea.KeyPressMsg) string {
@@ -60,6 +64,25 @@ func (fx *copyModeEffects) SetClipboard(text string) {
 	fx.setClipboard = true
 }
 
+func (fx *copyModeEffects) yank(cm *terminal.CopyMode, grid terminal.CopyGrid, note, notifType string, duration time.Duration) {
+	text, read := takeSelection(cm, grid)
+	if read != nil {
+		fx.read, fx.readNote = read, note
+		return
+	}
+	fx.SetClipboard(text)
+	fx.ShowNotification(fmt.Sprintf(note, len(text)), notifType, duration)
+}
+
+func (fx *copyModeEffects) finishRead(o *app.OS, text string) tea.Cmd {
+	if fx.appends {
+		return o.AppendToNewestBuffer(text, fx.appendLine)
+	}
+	fx.SetClipboard(text)
+	o.ShowNotification(fmt.Sprintf(fx.readNote, len(fx.clipboard)), "success", o.Settings.NotificationDuration)
+	return fx.clipboardCmd(o)
+}
+
 func (fx *copyModeEffects) Flash(start, end terminal.Position) {
 	fx.flash = true
 	fx.flashStart, fx.flashEnd = start, end
@@ -71,6 +94,9 @@ func (fx *copyModeEffects) FlashBlock(start, end terminal.Position) {
 }
 
 func (fx *copyModeEffects) apply(o *app.OS, window *terminal.Window) (*app.OS, tea.Cmd) {
+	if fx.setClipboard && o != nil {
+		o.CancelPendingCopy()
+	}
 	if fx.exitCopyMode {
 		window.ExitCopyMode()
 	}
@@ -97,6 +123,9 @@ func (fx *copyModeEffects) apply(o *app.OS, window *terminal.Window) (*app.OS, t
 	}
 	if fx.setClipboard {
 		cmd = fx.clipboardCmd(o)
+	}
+	if fx.read != nil && o != nil {
+		cmd = readSelection(o, window, fx.read, func(text string) tea.Cmd { return fx.finishRead(o, text) })
 	}
 	if fx.editScrollback && o != nil {
 		cmd = tea.Batch(cmd, o.EditScrollbackInEditor())

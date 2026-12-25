@@ -17,6 +17,11 @@ func HandleCopyModeKey(msg tea.KeyPressMsg, o *app.OS, window *terminal.Window) 
 		return o, nil
 	}
 
+	if o.CopyReading() && stopsCopyRead(msg, o, window.CopyMode) {
+		o.CancelPendingCopy()
+		return o, nil
+	}
+
 	if m, cmd, ok := copyModeSearchActionKey(msg, o, window); ok {
 		return m, cmd
 	}
@@ -50,6 +55,13 @@ func HandleCopyModeKey(msg tea.KeyPressMsg, o *app.OS, window *terminal.Window) 
 	fx := &copyModeEffects{}
 	dispatchCopyModeKey(msg, copyModeAction(msg, o), window, fx, &o.Settings)
 	return fx.apply(o, window)
+}
+
+func stopsCopyRead(msg tea.KeyPressMsg, o *app.OS, cm *terminal.CopyMode) bool {
+	if cm.State != terminal.CopyModeNormal || waitingForChar(cm) || o.MultiCopy != nil && o.MultiCopy.Save != nil {
+		return false
+	}
+	return commandKey(msg) == "esc"
 }
 
 func copyModeFocusKey(msg tea.KeyPressMsg, o *app.OS, window *terminal.Window) (tea.Cmd, bool) {
@@ -135,11 +147,6 @@ func copyKey(msg tea.KeyPressMsg, o *app.OS) string {
 }
 
 func dispatchCopyModeKey(msg tea.KeyPressMsg, action string, window *terminal.Window, fx *copyModeEffects, s *config.Settings) {
-	if keepsSelection(msg, action, window.CopyMode) {
-		if n := loadSelection(window); n > 0 {
-			defer fx.ShowNotification(unreadSelection(n), "warning", s.NotificationDuration)
-		}
-	}
 	window.RLockIO()
 	defer window.RUnlockIO()
 	runCopyModeKey(msg, action, window.CopyMode, window, fx, s)
@@ -148,15 +155,13 @@ func dispatchCopyModeKey(msg tea.KeyPressMsg, action string, window *terminal.Wi
 func runCopyModeKey(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode, grid terminal.CopyGrid, fx *copyModeEffects, s *config.Settings) {
 	if action == config.ActionCopyModeExit && cm.State != terminal.CopyModeSearch && !waitingForChar(cm) {
 		cm.PendingCount = 0
-		msg := "Left copy mode"
 		if cm.State.InVisual() {
-			text := extractVisualText(cm, grid)
+			fx.yank(cm, grid, "Yanked %d chars and left copy mode", "info", s.NotificationDuration)
 			cm.State = terminal.CopyModeNormal
-			fx.SetClipboard(text)
-			msg = fmt.Sprintf("Yanked %d chars and left copy mode", len(text))
+		} else {
+			fx.ShowNotification("Left copy mode", "info", s.NotificationDuration)
 		}
 		fx.ExitCopyMode()
-		fx.ShowNotification(msg, "info", s.NotificationDuration)
 		fx.action = action
 		return
 	}
@@ -425,16 +430,14 @@ func handleVisualInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 		cm.State = terminal.CopyModeNormal
 		fx.ShowNotification("", "info", 0)
 	case "y", "c":
-		text := extractVisualText(cm, grid)
+		fx.yank(cm, grid, "Yanked %d chars", "success", s.NotificationDuration)
 		if cm.State == terminal.CopyModeVisualBlock {
 			fx.FlashBlock(cm.VisualStart, cm.VisualEnd)
 		} else {
 			fx.Flash(cm.VisualStart, cm.VisualEnd)
 		}
 		cm.State = terminal.CopyModeNormal
-		fx.ShowNotification(fmt.Sprintf("Yanked %d chars", len(text)), "success", s.NotificationDuration)
 		fx.InvalidateCache()
-		fx.SetClipboard(text)
 		return
 
 	case "f", "F", "t", "T":

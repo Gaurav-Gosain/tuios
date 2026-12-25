@@ -23,8 +23,8 @@ func copyPipeYank(o *app.OS, window *terminal.Window, pipe config.CopyPipeBindin
 	cm := window.CopyMode
 	cm.PendingCount = 0
 	d := o.Settings.NotificationDuration
-	text := selectionText(o, window)
-	if text == "" {
+	text, read := windowSelection(window)
+	if text == "" && read == nil {
 		o.ShowNotification(fmt.Sprintf("No text is selected. Press v or V to select, then press %s.", pipe.Key), "warning", d)
 		return o, nil
 	}
@@ -34,6 +34,12 @@ func copyPipeYank(o *app.OS, window *terminal.Window, pipe config.CopyPipeBindin
 	if pipe.Cancel {
 		window.ExitCopyMode()
 	}
-	o.ShowNotification(fmt.Sprintf("Running %s.", pipe.Label()), "info", d)
-	return o, o.PipeYank(text, pipe.Command, pipe.Label())
+	run := func(text string) tea.Cmd {
+		o.ShowNotification(fmt.Sprintf("Running %s.", pipe.Label()), "info", d)
+		return o.PipeYank(text, pipe.Command, pipe.Label())
+	}
+	if read != nil {
+		return o, readSelection(o, window, read, run)
+	}
+	return o, run(text)
 }
