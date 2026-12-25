@@ -850,7 +850,7 @@ func (m *OS) fireInboxAlerts(ids []string) {
 }
 
 func inboxDaemonNotice(it session.AttentionItem) bool {
-	return it.Kind == session.AttentionErrored && it.Session == "" && it.Window == ""
+	return (it.Kind == session.AttentionErrored || it.Kind == session.AttentionNotice) && it.Session == "" && it.Window == ""
 }
 
 func (m *OS) clearClosedInboxAlerts() {

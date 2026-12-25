@@ -13,6 +13,7 @@ import (
 const (
 	memoryNotice     = "Low memory"
 	memoryNearlyFull = 85
+	memoryMuch       = 256 << 20
 )
 
 func (d *Daemon) memoryMonitor() {
@@ -31,7 +32,7 @@ func pressureHandler(a *attentionStore, summary func() string) func(bool) {
 			return
 		}
 		if msg := summary(); msg != "" {
-			a.noteConfigNotice(memoryNotice, msg)
+			a.noteOwnNotice(AttentionNotice, memoryNotice, msg)
 			warned = true
 		}
 	}
@@ -50,11 +51,9 @@ func (d *Daemon) memoryPanes() (map[string]string, bool) {
 					active = true
 				}
 			}
-			label := w.CustomName
-			if label == "" {
-				label = w.ID[:min(8, len(w.ID))]
+			if label := cmp.Or(AgentName(windowLabelOf(w), 40), w.AgentHarness); label != "" {
+				labels[w.ID] = s.Name() + "/" + label
 			}
-			labels[w.ID] = s.Name() + "/" + label
 		}
 	}
 	return labels, active
@@ -72,15 +71,23 @@ func (d *Daemon) memorySummary() string {
 }
 
 func memoryMessage(rows []usageRow, labels map[string]string) string {
-	return "Memory is low. " + memoryPaneSummary(rows, labels)
+	panes := memoryUsers(rows, labels)
+	if panes == "" {
+		return ""
+	}
+	return "Memory is low. " + panes
 }
 
 func memoryPaneSummary(rows []usageRow, labels map[string]string) string {
+	return cmp.Or(memoryUsers(rows, labels), "Check which programs use the most memory.")
+}
+
+func memoryUsers(rows []usageRow, labels map[string]string) string {
 	top := slices.Clone(rows)
 	sortx.SortFunc(top, func(a, b usageRow) int { return cmp.Or(cmp.Compare(b.RSS, a.RSS), cmp.Compare(a.Window, b.Window)) })
 	var panes []string
 	for _, r := range top {
-		if r.RSS <= 0 || len(panes) == 3 {
+		if r.RSS < memoryMuch || len(panes) == 3 {
 			break
 		}
 		if name := labels[r.Window]; name != "" {
@@ -88,7 +95,7 @@ func memoryPaneSummary(rows []usageRow, labels map[string]string) string {
 		}
 	}
 	if len(panes) == 0 {
-		return "Check which programs use the most memory."
+		return ""
 	}
 	return "These panes use the most memory: " + strings.Join(panes, ", ") + "."
 }

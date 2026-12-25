@@ -392,7 +392,7 @@ func attentionItemKey(it *AttentionItem) string {
 		}
 	case AttentionAsk:
 		return "ask\x00" + it.Session + "\x00" + it.RequestID
-	case AttentionErrored:
+	case AttentionErrored, AttentionNotice:
 		if it.Session == "" && it.Window == "" {
 			return "notice\x00" + it.Name
 		}

@@ -76,13 +76,17 @@ func (a *attentionStore) closeConfigNotice(name string) {
 }
 
 func (a *attentionStore) noteConfigNotice(name, summary string) {
+	a.noteOwnNotice(AttentionErrored, name, summary)
+}
+
+func (a *attentionStore) noteOwnNotice(kind, name, summary string) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.upsertLocked(AttentionItem{
-		Kind:    AttentionErrored,
+		Kind:    kind,
 		Name:    name,
 		Summary: attentionText(summary, attentionMaxSummary),
 	})

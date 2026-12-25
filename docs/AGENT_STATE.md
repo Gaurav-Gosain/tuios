@@ -4060,6 +4060,10 @@ and its row says `Waits for memory`. Dismiss the row to stop a resume that
 waits. Memory is low when less than 10 percent of it is free, or less than 2 GiB
 on a large machine. tuios reads this on Linux only.
 
+The Inbox also gets a notice then. It names up to three panes that use 256 MiB
+or more, by the names that you see. When no pane uses that much, there is no
+notice.
+
 While memory is low, `tuios list-agents` says so, and tuios refuses an agent
 that starts more agents. `--low-memory` starts them all the same. You are never
 refused.
