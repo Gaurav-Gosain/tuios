@@ -53,7 +53,7 @@ type welcomeChoiceHit struct {
 // WelcomeQuestionShown reports whether the welcome screen asks the question
 // now: the first start, no answer yet, and no pane on screen.
 func (m *OS) WelcomeQuestionShown() bool {
-	return m.welcomeAsk && len(m.GetVisibleWindows()) == 0
+	return m.welcomeAsk && !m.hasVisibleWindows()
 }
 
 func (m *OS) welcomeQuestionLines(width int) []string {

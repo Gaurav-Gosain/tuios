@@ -156,14 +156,21 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 		return out
 	}
 
-	dim := m.paneDimFor(isFocused || m.MultifocusUndimmed(window.ID))
-	if m.MultiCopyParked(window.ID) {
-		dim = max(dim, m.Settings.MultiCopyDim)
+	undimmed := isFocused || (!m.Settings.DimMultifocus && len(m.MultifocusSet) > 0 && m.MultifocusSet[window.ID])
+	dim := 0
+	if !undimmed {
+		dim = m.Settings.DimUnfocused
+	}
+	if m.Mode == WindowManagementMode && m.Settings.WindowModeIndicator == "tint" && windowModeTint > dim {
+		dim = windowModeTint
+	}
+	if m.MultiCopy != nil && m.MultiCopy.Parked[window.ID] && m.Settings.MultiCopyDim > dim {
+		dim = m.Settings.MultiCopyDim
 	}
 
 	cacheUsable := window.CachedContent != "" && window.CachedContentDim() == dim
 
-	flashing := m.copyFlashFor(window.ID) != nil && m.CopyFlashActive()
+	flashing := m.copyFlash != nil && m.copyFlashFor(window.ID) != nil && m.CopyFlashActive()
 
 	if !flashing && (window.IsBeingManipulated || !window.ContentDirty) && cacheUsable {
 		window.RenderedCols, window.RenderedRows = window.CachedContentCols, window.CachedContentRows
@@ -361,7 +368,7 @@ func (m *OS) paneTextOf(d *directPane, screen vt.Terminal, n, cols int) string {
 		fg, bg, pal, t, text := m.paneDimParams(d.dim)
 		s.pd.dim.set(s.tab, fg, bg, pal, t, text)
 	}
-	m.viewPaneRows(s.canvas, d, &s.pd, st, image.Rect(0, 0, cols, n), n, cols, func(int) {})
+	m.viewPaneRows(s.canvas, d, &s.pd, st, image.Rect(0, 0, cols, n), n, cols, nil)
 	if s.r.line.Link == nil {
 		s.r.line.Link = vt.SetHostHyperlink
 	}

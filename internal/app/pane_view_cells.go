@@ -98,13 +98,12 @@ func (m *OS) viewPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st r
 	w.HoldScrollAnchorAt(sbLen)
 	off := w.ScrollbackOffset
 	conv := m.uvCells.on(tab)
-	row := func(y int) []kcell.Cell { return canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols] }
 	if cap(pd.viewLen) < n {
 		pd.viewLen = make([]int, n)
 	}
 	lens := pd.viewLen[:n]
 	for y := range n {
-		line := row(y)
+		line := canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols]
 		lens[y] = cols
 		if off > 0 && y < off {
 			for x := range line {
@@ -127,8 +126,10 @@ func (m *OS) viewPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st r
 		}
 	}
 	pd.bare.on(tab)
+	var row func(int) []kcell.Cell
 	var bare [][]paneBareSpan
 	if m.Settings.Links == config.LinksAll {
+		row = func(y int) []kcell.Cell { return canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols] }
 		bare = m.paneBareRows(w, &pd.bare, row, cols, n)
 	}
 	for y := range n {
@@ -136,12 +137,18 @@ func (m *OS) viewPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st r
 		if bare != nil {
 			spans = bare[y]
 		}
-		pd.bare.apply(row(y), spans)
+		pd.bare.apply(canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols], spans)
 	}
-	deco := m.overlayRows(tab, pd, w, row, sbLen, n, cols)
+	var deco []bool
+	if w.InCopyMode() || m.copyFlash != nil || m.linkHoverOn {
+		if row == nil {
+			row = func(y int) []kcell.Cell { return canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols] }
+		}
+		deco = m.overlayRows(tab, pd, w, row, sbLen, n, cols)
+	}
 	if d.dim > 0 {
 		for y := range n {
-			line := row(y)[:lens[y]]
+			line := canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols][:lens[y]]
 			if deco == nil {
 				pd.dim.apply(line)
 				continue
@@ -150,10 +157,15 @@ func (m *OS) viewPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st r
 		}
 	}
 	if d.fake {
+		if row == nil {
+			row = func(y int) []kcell.Cell { return canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols] }
+		}
 		m.fakeCursorCell(tab, pd, w, row, n, cols)
 	}
-	for y := range n {
-		mark(r.Min.Y + y)
+	if mark != nil {
+		for y := range n {
+			mark(r.Min.Y + y)
+		}
 	}
 }
 

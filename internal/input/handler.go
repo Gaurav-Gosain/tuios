@@ -19,7 +19,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 	var result tea.Model
 	var cmd tea.Cmd
 
-	defer o.SettleMultiCopy()
+	if o.MultiCopy != nil {
+		defer o.SettleMultiCopy()
+	}
 
 	msg = o.MapPointer(msg)
 	defer o.SetPointerInLayout(false)
@@ -407,133 +409,41 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func routeKeyToOwner(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	if o.UpgradeConfirmOpen() {
-		return o, o.UpgradeConfirmKey(msg.String())
-	}
-	if o.WorktreeUnlockOpen() {
-		return o, o.WorktreeUnlockKey(msg.String())
-	}
-	if o.AskpassOpen() {
-		return o, o.AskpassKey(msg)
-	}
-	if o.AccessOpen() {
-		return o, o.AccessKey(msg.String())
-	}
-	if o.TaskCaptureOpen() {
-		return o, o.TaskCaptureKey(msg)
-	}
-	if o.MachineSheetOpen() {
+	if o.AnyModalKeyOwner() {
+		if m, cmd, ok := routeModalKeyOwner(msg, o); ok {
+			return m, cmd
+		}
+	} else if o.ShowTapeManager || o.ShowScrollbackBrowser || (o.FocusedWindow >= 0 && o.FocusedWindow < len(o.Windows) && o.Windows[o.FocusedWindow].CopyMode != nil) {
 		if cmd, ok := pasteKeyIntoTextField(msg, o); ok {
 			return o, cmd
 		}
-		return o, o.MachineSheetKey(msg)
-	}
-	if cmd, ok := pasteKeyIntoTextField(msg, o); ok {
-		return o, cmd
-	}
-	if o.PromptOpen() {
-		cmd, _ := o.ListPickerKey(msg.String(), msg)
-		return o, cmd
-	}
-	if o.JumpAskOnTop() {
-		return o, o.JumpAskKey(msg.String())
-	}
-	if o.ShowSessionClose {
-		return handleSessionCloseInput(msg, o)
-	}
-	if o.DaemonRestartOpen() {
-		return handleDaemonRestartInput(msg, o)
-	}
-	if o.UpgradeOfferOpen() {
-		return o, o.UpgradeOfferKey(msg.String())
 	}
 
-	if o.HintsOpen() {
-		return handleHintsKey(msg, o)
-	}
-	if o.PaneLabelsOpen() {
-		return handlePaneLabelsKey(msg, o)
-	}
-
-	if o.ShowQuitMenu {
-		return handleQuitMenuKey(msg, o)
-	}
-
-	if o.ContextMenuActive() {
-		return handleContextMenuKey(msg, o)
-	}
-
-	if o.PathPickerOpen() {
-		return handlePathPickerKey(msg, o)
-	}
-
-	if o.Menu != "" && o.MenuState().Origin.Set {
-		return HandleMenuCommand(msg, o)
-	}
-	if o.ReviewOpen() {
-		return handleReviewInput(msg, o)
-	}
-
-	if o.ShowAccentPicker {
-		return handleAccentPickerInput(msg, o)
-	}
-	if o.Renaming() {
-		return handleRenameMode(msg, o)
-	}
-	if o.FilePromptOpen() {
-		return handleFilePromptInput(msg, o)
-	}
-	if o.WorktreePromptOpen() {
-		return handleWorktreePromptInput(msg, o)
-	}
-	if o.PluginApprovalOpen() {
-		return o, o.PluginApprovalKey(msg.String(), msg.Text)
-	}
-	if o.EnvApprovalOpen() {
-		return o, o.EnvApprovalKey(msg.String())
-	}
-	if o.IntegrationAskOpen() {
-		return o, o.IntegrationAskKey(msg.String())
-	}
-	if o.SimpleAskOpen() {
-		return o, o.SimpleAskKey(msg.String())
-	}
-	if o.JumpAskOpen() {
-		return o, o.JumpAskKey(msg.String())
-	}
-
-	if o.CopyDialogOpen() {
-		return handleCopyDialogInput(msg, o)
-	}
-	if o.QuickLookFree() && !o.PrefixActive && !isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
-		return handleFreeQuickLookKey(msg, o)
-	}
-	if o.TransfersOwnsKeys() && !o.PrefixActive && !isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
-		return handleTransfersInput(msg, o)
-	}
-
-	if o.SidebarSessionFocused() && !o.AnyOverlayOpen() && o.Nested() {
-		if isNestExitKey(msg, &o.Settings, o.HostBaseCode(msg)) {
-			o.LeaveNest()
-			return o, nil
-		}
-		typeIntoRailPane(msg, o)
-		return o, nil
-	}
-	if o.RailPaneFocused() && !o.AnyOverlayOpen() && !o.PrefixActive && isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
-		o.BlurSidebarSession()
-	}
 	if o.SidebarSessionFocused() && !o.AnyOverlayOpen() {
-		if msg.String() == "alt+esc" {
-			o.BlurSidebarSession()
-			return o, nil
-		}
-		key := withoutChordText(msg).String()
-		workspaceChord := !o.Locked() && strings.HasPrefix(key, "alt+") && len(key) == len("alt+1") && key[len(key)-1] >= '1' && key[len(key)-1] <= '9'
-		if !o.PrefixActive && !isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) && !workspaceChord {
+		if o.Nested() {
+			if isNestExitKey(msg, &o.Settings, o.HostBaseCode(msg)) {
+				o.LeaveNest()
+				return o, nil
+			}
 			typeIntoRailPane(msg, o)
 			return o, nil
 		}
+		if o.RailPaneFocused() && !o.PrefixActive && isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
+			o.BlurSidebarSession()
+		} else {
+			if msg.String() == "alt+esc" {
+				o.BlurSidebarSession()
+				return o, nil
+			}
+			key := withoutChordText(msg).String()
+			workspaceChord := !o.Locked() && strings.HasPrefix(key, "alt+") && len(key) == len("alt+1") && key[len(key)-1] >= '1' && key[len(key)-1] <= '9'
+			if !o.PrefixActive && !isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) && !workspaceChord {
+				typeIntoRailPane(msg, o)
+				return o, nil
+			}
+		}
+	} else if o.RailPaneFocused() && !o.AnyOverlayOpen() && !o.PrefixActive && isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
+		o.BlurSidebarSession()
 	}
 	if o.SidebarFocused && !o.PanelOwnsKeyboard() && !o.PrefixActive && !isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
 		return HandleSidebarKey(msg, o)
@@ -591,6 +501,130 @@ func routeKeyToOwner(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 
 	return HandleWindowManagementModeKey(msg, o)
+}
+
+func routeModalKeyOwner(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, bool) {
+	if o.UpgradeConfirmOpen() {
+		return o, o.UpgradeConfirmKey(msg.String()), true
+	}
+	if o.WorktreeUnlockOpen() {
+		return o, o.WorktreeUnlockKey(msg.String()), true
+	}
+	if o.AskpassOpen() {
+		return o, o.AskpassKey(msg), true
+	}
+	if o.AccessOpen() {
+		return o, o.AccessKey(msg.String()), true
+	}
+	if o.TaskCaptureOpen() {
+		return o, o.TaskCaptureKey(msg), true
+	}
+	if o.MachineSheetOpen() {
+		if cmd, ok := pasteKeyIntoTextField(msg, o); ok {
+			return o, cmd, true
+		}
+		return o, o.MachineSheetKey(msg), true
+	}
+	if cmd, ok := pasteKeyIntoTextField(msg, o); ok {
+		return o, cmd, true
+	}
+	if o.PromptOpen() {
+		cmd, _ := o.ListPickerKey(msg.String(), msg)
+		return o, cmd, true
+	}
+	if o.JumpAskOnTop() {
+		return o, o.JumpAskKey(msg.String()), true
+	}
+	if o.ShowSessionClose {
+		m, cmd := handleSessionCloseInput(msg, o)
+		return m, cmd, true
+	}
+	if o.DaemonRestartOpen() {
+		m, cmd := handleDaemonRestartInput(msg, o)
+		return m, cmd, true
+	}
+	if o.UpgradeOfferOpen() {
+		return o, o.UpgradeOfferKey(msg.String()), true
+	}
+
+	if o.HintsOpen() {
+		m, cmd := handleHintsKey(msg, o)
+		return m, cmd, true
+	}
+	if o.PaneLabelsOpen() {
+		m, cmd := handlePaneLabelsKey(msg, o)
+		return m, cmd, true
+	}
+
+	if o.ShowQuitMenu {
+		m, cmd := handleQuitMenuKey(msg, o)
+		return m, cmd, true
+	}
+
+	if o.ContextMenuActive() {
+		m, cmd := handleContextMenuKey(msg, o)
+		return m, cmd, true
+	}
+
+	if o.PathPickerOpen() {
+		m, cmd := handlePathPickerKey(msg, o)
+		return m, cmd, true
+	}
+
+	if o.Menu != "" && o.MenuState().Origin.Set {
+		m, cmd := HandleMenuCommand(msg, o)
+		return m, cmd, true
+	}
+	if o.ReviewOpen() {
+		m, cmd := handleReviewInput(msg, o)
+		return m, cmd, true
+	}
+
+	if o.ShowAccentPicker {
+		m, cmd := handleAccentPickerInput(msg, o)
+		return m, cmd, true
+	}
+	if o.Renaming() {
+		m, cmd := handleRenameMode(msg, o)
+		return m, cmd, true
+	}
+	if o.FilePromptOpen() {
+		m, cmd := handleFilePromptInput(msg, o)
+		return m, cmd, true
+	}
+	if o.WorktreePromptOpen() {
+		m, cmd := handleWorktreePromptInput(msg, o)
+		return m, cmd, true
+	}
+	if o.PluginApprovalOpen() {
+		return o, o.PluginApprovalKey(msg.String(), msg.Text), true
+	}
+	if o.EnvApprovalOpen() {
+		return o, o.EnvApprovalKey(msg.String()), true
+	}
+	if o.IntegrationAskOpen() {
+		return o, o.IntegrationAskKey(msg.String()), true
+	}
+	if o.SimpleAskOpen() {
+		return o, o.SimpleAskKey(msg.String()), true
+	}
+	if o.JumpAskOpen() {
+		return o, o.JumpAskKey(msg.String()), true
+	}
+
+	if o.CopyDialogOpen() {
+		m, cmd := handleCopyDialogInput(msg, o)
+		return m, cmd, true
+	}
+	if o.QuickLookFree() && !o.PrefixActive && !isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
+		m, cmd := handleFreeQuickLookKey(msg, o)
+		return m, cmd, true
+	}
+	if o.TransfersOwnsKeys() && !o.PrefixActive && !isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
+		m, cmd := handleTransfersInput(msg, o)
+		return m, cmd, true
+	}
+	return nil, nil, false
 }
 
 func handleRenameMode(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {

@@ -48,7 +48,8 @@ func (m *OS) paintFullscreenFrame(window *terminal.Window, box, dock, dockPos st
 		p.out = append(p.out, '\n')
 	}
 	row := 0
-	for line := range strings.SplitSeq(box, "\n") {
+	for rest := box; ; {
+		line, next, more := strings.Cut(rest, "\n")
 		if row > 0 {
 			p.out = append(p.out, '\n')
 		}
@@ -60,6 +61,10 @@ func (m *OS) paintFullscreenFrame(window *terminal.Window, box, dock, dockPos st
 		default:
 			p.line(line, &chrome, &pane)
 		}
+		if !more {
+			break
+		}
+		rest = next
 		row++
 	}
 	if dockPos != "top" && dockPos != "hidden" {
@@ -71,12 +76,17 @@ func (m *OS) paintFullscreenFrame(window *terminal.Window, box, dock, dockPos st
 
 func (p *fastPainter) block(s string, g *ground) {
 	first := true
-	for line := range strings.SplitSeq(s, "\n") {
+	for rest := s; ; {
+		line, next, more := strings.Cut(rest, "\n")
 		if !first {
 			p.out = append(p.out, '\n')
 		}
 		first = false
 		p.line(line, g, nil)
+		if !more {
+			break
+		}
+		rest = next
 	}
 }
 

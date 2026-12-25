@@ -1220,7 +1220,8 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 		prev = p.Section
 	}
 	if drawn > 1 && pinned != sidebarSectionCount {
-		for i, plan := range slices.Backward(plans) {
+		for i := len(plans) - 1; i >= 0; i-- {
+			plan := plans[i]
 			if plan.Spacer || planRows[i] == 0 || plan.Section == pinned {
 				continue
 			}
@@ -2633,8 +2634,8 @@ func (m *OS) sidebarAgentNoteText(tokens []sidebarAgentToken, quiet lipgloss.Sty
 	}
 	s := &m.railFit
 	s.tokens = s.tokens[:0]
-	for _, h := range slices.Backward(head) {
-		s.tokens = append(s.tokens, railToken{Cost: lipgloss.Width(h.Text) + sepW})
+	for i := len(head) - 1; i >= 0; i-- {
+		s.tokens = append(s.tokens, railToken{Cost: lipgloss.Width(head[i].Text) + sepW})
 	}
 	keep, room := railRowFitInto(s.keep, 0, 0, s.tokens, avail+sepW)
 	s.keep = keep

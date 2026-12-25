@@ -1,8 +1,6 @@
 package app
 
 import (
-	"slices"
-
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -14,22 +12,27 @@ func dockCell(x0, x1, y int) overlay.Rect {
 func (m *OS) putDockHits() {
 	s := m.hits.put(hitDock)
 	z := config.ZIndexDock
-	for i, h := range slices.Backward(m.dockItemHits) {
+	for i := len(m.dockItemHits) - 1; i >= 0; i-- {
+		h := m.dockItemHits[i]
 		s.addPart(dockCell(h.X0, h.X1, h.Y), z, -1, i, partDockItem)
 	}
 	if h := m.dockOverflowHit; h.Active {
 		s.addPart(dockCell(h.X0, h.X1, h.Y), z, -1, -1, partDockOverflow)
 	}
-	for i, h := range slices.Backward(m.dockWorkspaceHits) {
+	for i := len(m.dockWorkspaceHits) - 1; i >= 0; i-- {
+		h := m.dockWorkspaceHits[i]
 		s.addPart(dockCell(h.X0, h.X1, h.Y), z, -1, i, partDockWorkspace)
 	}
-	for i, h := range slices.Backward(m.dockWorkspaceArrowHits) {
+	for i := len(m.dockWorkspaceArrowHits) - 1; i >= 0; i-- {
+		h := m.dockWorkspaceArrowHits[i]
 		s.addPart(dockCell(h.X0, h.X1, h.Y), z, -1, i, partDockArrow)
 	}
-	for i, h := range slices.Backward(m.dockCustomHits) {
+	for i := len(m.dockCustomHits) - 1; i >= 0; i-- {
+		h := m.dockCustomHits[i]
 		s.addPart(dockCell(h.X0, h.X1, h.Y), z, -1, i, partDockCustom)
 	}
-	for i, h := range slices.Backward(m.dockSessionHits) {
+	for i := len(m.dockSessionHits) - 1; i >= 0; i-- {
+		h := m.dockSessionHits[i]
 		s.addPart(dockCell(h.X0, h.X1, h.Y), z, -1, i, partDockSession)
 	}
 }

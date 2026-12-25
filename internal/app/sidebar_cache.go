@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/fnv"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -136,167 +137,145 @@ func (m *OS) sidebarPanelLines() ([]string, int) {
 }
 
 func (m *OS) sidebarSignature() uint64 {
-	const prime = 1099511628211
-	h := uint64(1469598103934665603)
-	mixU := func(v uint64) {
-		for range 8 {
-			h ^= v & 0xff
-			h *= prime
-			v >>= 8
-		}
-	}
-	mixI := func(v int) { mixU(uint64(v)) }
-	mixB := func(b bool) {
-		if b {
-			mixU(1)
-		} else {
-			mixU(2)
-		}
-	}
-	mixS := func(s string) {
-		mixU(uint64(len(s)))
-		for i := range len(s) {
-			h ^= uint64(s[i])
-			h *= prime
-		}
-	}
+	const prime = fnv.Prime64
+	h := fnv.Offset64
 
-	mixU(m.host.gen)
-	mixU(theme.Generation())
+	h = fnv.MixU(h, m.host.gen)
+	h = fnv.MixU(h, theme.Generation())
 
-	mixI(m.GetSidebarWidth())
-	mixI(m.ViewUsableHeight())
-	mixI(m.viewReserve().Top)
-	mixI(m.GetRenderWidth())
-	mixS(m.Settings.SidebarPosition)
-	mixS(m.Settings.SidebarSections)
-	mixI(m.SidebarSectionSplit)
-	mixS(m.Settings.SidebarAgentRow.Fingerprint)
-	mixB(m.sidebarSplit.Active)
-	mixB(m.Settings.SidebarShowGlyphs)
-	mixB(m.Settings.SidebarShowCounts)
-	mixB(m.Settings.SidebarFilesButton)
-	mixU(m.AgentMail.Gen)
-	mixU(m.Inbox.Gen)
-	mixB(m.Inbox.Live)
+	h = fnv.MixI(h, m.GetSidebarWidth())
+	h = fnv.MixI(h, m.ViewUsableHeight())
+	h = fnv.MixI(h, m.viewReserve().Top)
+	h = fnv.MixI(h, m.GetRenderWidth())
+	h = fnv.MixS(h, m.Settings.SidebarPosition)
+	h = fnv.MixS(h, m.Settings.SidebarSections)
+	h = fnv.MixI(h, m.SidebarSectionSplit)
+	h = fnv.MixS(h, m.Settings.SidebarAgentRow.Fingerprint)
+	h = fnv.MixB(h, m.sidebarSplit.Active)
+	h = fnv.MixB(h, m.Settings.SidebarShowGlyphs)
+	h = fnv.MixB(h, m.Settings.SidebarShowCounts)
+	h = fnv.MixB(h, m.Settings.SidebarFilesButton)
+	h = fnv.MixU(h, m.AgentMail.Gen)
+	h = fnv.MixU(h, m.Inbox.Gen)
+	h = fnv.MixB(h, m.Inbox.Live)
 
-	mixB(m.Settings.UseASCIIOnly)
-	mixB(m.Settings.NoNerdFont)
-	mixS(m.Settings.BorderStyle)
+	h = fnv.MixB(h, m.Settings.UseASCIIOnly)
+	h = fnv.MixB(h, m.Settings.NoNerdFont)
+	h = fnv.MixS(h, m.Settings.BorderStyle)
 
-	mixI(m.SidebarScroll[sidebarSectionSessions])
-	mixI(m.SidebarScroll[sidebarSectionTerminals])
-	mixI(m.SidebarScroll[sidebarSectionAgents])
-	mixB(m.sidebarAgentAnchor.Valid)
-	mixI(m.sidebarAgentAnchor.Offset)
-	mixS(m.sidebarAgentAnchor.SessionID)
-	mixS(m.sidebarAgentAnchor.WindowID)
-	mixI(m.FocusedWindow)
-	mixB(m.SidebarHoverActive)
-	mixI(m.SidebarHoverX)
-	mixI(m.SidebarHoverY)
+	h = fnv.MixI(h, m.SidebarScroll[sidebarSectionSessions])
+	h = fnv.MixI(h, m.SidebarScroll[sidebarSectionTerminals])
+	h = fnv.MixI(h, m.SidebarScroll[sidebarSectionAgents])
+	h = fnv.MixB(h, m.sidebarAgentAnchor.Valid)
+	h = fnv.MixI(h, m.sidebarAgentAnchor.Offset)
+	h = fnv.MixS(h, m.sidebarAgentAnchor.SessionID)
+	h = fnv.MixS(h, m.sidebarAgentAnchor.WindowID)
+	h = fnv.MixI(h, m.FocusedWindow)
+	h = fnv.MixB(h, m.SidebarHoverActive)
+	h = fnv.MixI(h, m.SidebarHoverX)
+	h = fnv.MixI(h, m.SidebarHoverY)
 
-	mixS(m.SidebarPeek)
+	h = fnv.MixS(h, m.SidebarPeek)
 
-	mixS(m.Settings.SidebarSections)
-	mixB(m.Settings.SidebarFileIcons)
-	mixB(m.Settings.SidebarFileIconColors)
-	mixI(int(m.filesView.Show))
-	mixS(m.filesView.Dir)
-	mixS(m.filesView.Origin)
-	mixS(m.filesView.Host)
-	mixS(m.filesView.Err)
-	mixB(m.filesView.Loading)
-	mixI(m.SidebarScroll[sidebarSectionFiles])
-	mixU(m.filesView.Gen)
-	mixB(m.Settings.SidebarFilesGitStatus)
-	mixU(m.railGit.gen)
-	mixS(m.fileDragHeldKey())
-	mixS(m.Settings.SidebarFilesStyle)
-	mixU(m.filesTree.gen)
+	h = fnv.MixS(h, m.Settings.SidebarSections)
+	h = fnv.MixB(h, m.Settings.SidebarFileIcons)
+	h = fnv.MixB(h, m.Settings.SidebarFileIconColors)
+	h = fnv.MixI(h, int(m.filesView.Show))
+	h = fnv.MixS(h, m.filesView.Dir)
+	h = fnv.MixS(h, m.filesView.Origin)
+	h = fnv.MixS(h, m.filesView.Host)
+	h = fnv.MixS(h, m.filesView.Err)
+	h = fnv.MixB(h, m.filesView.Loading)
+	h = fnv.MixI(h, m.SidebarScroll[sidebarSectionFiles])
+	h = fnv.MixU(h, m.filesView.Gen)
+	h = fnv.MixB(h, m.Settings.SidebarFilesGitStatus)
+	h = fnv.MixU(h, m.railGit.gen)
+	h = fnv.MixS(h, m.fileDragHeldKey())
+	h = fnv.MixS(h, m.Settings.SidebarFilesStyle)
+	h = fnv.MixU(h, m.filesTree.gen)
 	if m.filesTreeOn() {
-		mixS(m.sidebarCurrentSessionID())
+		h = fnv.MixS(h, m.sidebarCurrentSessionID())
 	}
 	if m.sidebarDrawing {
-		mixU(m.railCustomSecond.gen)
-		mixS(m.secondaryRailCustomConfig().ResolvedSource())
+		h = fnv.MixU(h, m.railCustomSecond.gen)
+		h = fnv.MixS(h, m.secondaryRailCustomConfig().ResolvedSource())
 	} else {
-		mixU(m.railCustom.gen)
-		mixS(m.railCustomConfig().ResolvedSource())
+		h = fnv.MixU(h, m.railCustom.gen)
+		h = fnv.MixS(h, m.railCustomConfig().ResolvedSource())
 	}
-	mixI(m.SidebarScroll[sidebarSectionCustom])
-	mixU(m.railPaneView.gen)
-	mixB(m.RailPaneFocused())
-	mixB(m.railPaneView.stopped)
-	mixS(m.railPaneView.err)
-	mixS(m.railPaneView.windowID)
+	h = fnv.MixI(h, m.SidebarScroll[sidebarSectionCustom])
+	h = fnv.MixU(h, m.railPaneView.gen)
+	h = fnv.MixB(h, m.RailPaneFocused())
+	h = fnv.MixB(h, m.railPaneView.stopped)
+	h = fnv.MixS(h, m.railPaneView.err)
+	h = fnv.MixS(h, m.railPaneView.windowID)
 	if !m.sidebarDrawing && m.UserConfig != nil {
 		pane := m.railPaneConfig()
-		mixS(pane.Command)
-		mixS(pane.Title)
-		mixI(pane.Height)
+		h = fnv.MixS(h, pane.Command)
+		h = fnv.MixS(h, pane.Title)
+		h = fnv.MixI(h, pane.Height)
 	}
-	mixI(m.SidebarScroll[sidebarSectionGit])
-	mixU(m.gitView.gen)
-	mixI(m.SidebarScroll[sidebarSectionProjects])
-	mixU(m.projects.gen)
+	h = fnv.MixI(h, m.SidebarScroll[sidebarSectionGit])
+	h = fnv.MixU(h, m.gitView.gen)
+	h = fnv.MixI(h, m.SidebarScroll[sidebarSectionProjects])
+	h = fnv.MixU(h, m.projects.gen)
 	if sidebarLayoutHas(sidebarSectionProjects, &m.Settings) {
 		for _, w := range m.Windows {
-			mixS(firstNonEmptyStr(w.Cwd, w.DaemonCwd))
+			h = fnv.MixS(h, firstNonEmptyStr(w.Cwd, w.DaemonCwd))
 		}
 	}
 
-	mixB(m.agentsOn())
-	mixS(m.sidebarAgentsFilter())
-	mixS(m.sidebarAgentsSort())
-	mixB(m.sidebarAgentsUnfolded)
-	mixU(uint64(m.Settings.SidebarDoneHold))
-	mixI(int(m.Settings.SidebarAgentRestFold / time.Second))
+	h = fnv.MixB(h, m.agentsOn())
+	h = fnv.MixS(h, m.sidebarAgentsFilter())
+	h = fnv.MixS(h, m.sidebarAgentsSort())
+	h = fnv.MixB(h, m.sidebarAgentsUnfolded)
+	h = fnv.MixU(h, uint64(m.Settings.SidebarDoneHold))
+	h = fnv.MixI(h, int(m.Settings.SidebarAgentRestFold / time.Second))
 	if m.Settings.SidebarAgentRestFold > 0 && m.SidebarAgentsSeen {
-		mixI(int(sidebarFoldClock().Unix() / 60))
+		h = fnv.MixI(h, int(sidebarFoldClock().Unix() / 60))
 	}
 	sv := m.Settings.SidebarSubagents
-	mixB(sv.Rows)
-	mixB(sv.Tree)
-	mixS(sv.Collapse)
-	mixB(sv.Fields.Mark)
-	mixB(sv.Fields.Name)
-	mixB(sv.Fields.Type)
-	mixB(sv.Fields.Time)
-	mixB(sv.Fields.Note)
-	mixI(sv.MaxRows)
-	mixB(sv.Hide)
-	mixI(int(sv.HideAfter / time.Millisecond))
-	mixI(m.sidebarSubagentFoldGen)
+	h = fnv.MixB(h, sv.Rows)
+	h = fnv.MixB(h, sv.Tree)
+	h = fnv.MixS(h, sv.Collapse)
+	h = fnv.MixB(h, sv.Fields.Mark)
+	h = fnv.MixB(h, sv.Fields.Name)
+	h = fnv.MixB(h, sv.Fields.Type)
+	h = fnv.MixB(h, sv.Fields.Time)
+	h = fnv.MixB(h, sv.Fields.Note)
+	h = fnv.MixI(h, sv.MaxRows)
+	h = fnv.MixB(h, sv.Hide)
+	h = fnv.MixI(h, int(sv.HideAfter / time.Millisecond))
+	h = fnv.MixI(h, m.sidebarSubagentFoldGen)
 	var hideNow time.Time
 	if sv.Hide {
 		hideNow = time.Now()
 	}
 
-	mixB(m.sidebarRailFocused())
-	mixI(m.SidebarCursor)
-	mixB(m.sidebarCursorWantSet)
+	h = fnv.MixB(h, m.sidebarRailFocused())
+	h = fnv.MixI(h, m.SidebarCursor)
+	h = fnv.MixB(h, m.sidebarCursorWantSet)
 	if target, ok := m.sidebarCursorTarget(); ok && m.sidebarRailFocused() {
-		mixI(int(target.Kind))
-		mixS(target.SessionID)
-		mixS(target.WindowID)
+		h = fnv.MixI(h, int(target.Kind))
+		h = fnv.MixS(h, target.SessionID)
+		h = fnv.MixS(h, target.WindowID)
 	} else {
-		mixI(-1)
+		h = fnv.MixI(h, -1)
 	}
 
-	mixB(m.Settings.SidebarShowNumbers)
-	mixS(m.Settings.RailRowStyle)
-	mixS(m.Settings.RailHeaderStyle)
-	mixS(m.Settings.RailHeaderCase)
-	mixB(m.Settings.RailRoomy)
+	h = fnv.MixB(h, m.Settings.SidebarShowNumbers)
+	h = fnv.MixS(h, m.Settings.RailRowStyle)
+	h = fnv.MixS(h, m.Settings.RailHeaderStyle)
+	h = fnv.MixS(h, m.Settings.RailHeaderCase)
+	h = fnv.MixB(h, m.Settings.RailRoomy)
 
-	mixI(m.CurrentWorkspace)
+	h = fnv.MixI(h, m.CurrentWorkspace)
 	for _, ws := range m.pendingWorkspaceOrder {
-		mixI(ws)
+		h = fnv.MixI(h, ws)
 	}
-	mixB(m.dockWorkspaceDrag.Dragging)
+	h = fnv.MixB(h, m.dockWorkspaceDrag.Dragging)
 	for _, ws := range m.dockWorkspaceDrag.Order {
-		mixI(ws)
+		h = fnv.MixI(h, ws)
 	}
 
 	var wsFold uint64
@@ -309,9 +288,9 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		wsFold ^= e
 	}
-	mixU(wsFold)
+	h = fnv.MixU(h, wsFold)
 
-	mixB(m.UseScrollingLayout && m.AutoTiling)
+	h = fnv.MixB(h, m.UseScrollingLayout && m.AutoTiling)
 	var stripFold uint64
 	if m.UseScrollingLayout && m.AutoTiling {
 		for ws, sl := range m.WorkspaceScrollingLayouts {
@@ -333,15 +312,15 @@ func (m *OS) sidebarSignature() uint64 {
 			stripFold ^= e
 		}
 	}
-	mixU(stripFold)
+	h = fnv.MixU(h, stripFold)
 
-	mixS(m.SessionName)
+	h = fnv.MixS(h, m.SessionName)
 	for _, o := range m.SidebarOrder {
-		mixS(o)
+		h = fnv.MixS(h, o)
 	}
 	attached := m.attachedMachine()
-	mixB(m.sessionOrderPending(attached))
-	mixB(m.sessionOrderFromDaemon(attached))
+	h = fnv.MixB(h, m.sessionOrderPending(attached))
+	h = fnv.MixB(h, m.sessionOrderFromDaemon(attached))
 
 	var repoFold uint64
 	for repo, collapsed := range m.SidebarCollapsedRepos {
@@ -355,11 +334,11 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		repoFold ^= e
 	}
-	mixU(repoFold)
+	h = fnv.MixU(h, repoFold)
 
-	mixS(m.AttachedHost)
-	for _, h := range m.SidebarHostOrder {
-		mixS(h)
+	h = fnv.MixS(h, m.AttachedHost)
+	for _, host := range m.SidebarHostOrder {
+		h = fnv.MixS(h, host)
 	}
 	var hostFold uint64
 	for host, collapsed := range m.SidebarCollapsedHosts {
@@ -373,7 +352,7 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		hostFold ^= e
 	}
-	mixU(hostFold)
+	h = fnv.MixU(h, hostFold)
 	var hostOrder uint64
 	for host, order := range m.SidebarHostSessionOrder {
 		e := uint64(1469598103934665603)
@@ -387,135 +366,135 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		hostOrder ^= e
 	}
-	mixU(hostOrder)
+	h = fnv.MixU(h, hostOrder)
 	if m.SessionWorktree != nil {
-		mixS(m.SessionWorktree.Repo)
-		mixS(m.SessionWorktree.Branch)
-		mixB(m.SessionWorktree.Gone)
-		mixB(m.SessionWorktree.Locked)
-		mixB(m.SessionWorktree.LockStale)
-		mixS(m.SessionWorktree.PR.Badge())
+		h = fnv.MixS(h, m.SessionWorktree.Repo)
+		h = fnv.MixS(h, m.SessionWorktree.Branch)
+		h = fnv.MixB(h, m.SessionWorktree.Gone)
+		h = fnv.MixB(h, m.SessionWorktree.Locked)
+		h = fnv.MixB(h, m.SessionWorktree.LockStale)
+		h = fnv.MixS(h, m.SessionWorktree.PR.Badge())
 		if s := m.SessionWorktree.Setup; s != nil {
-			mixS(s.State)
+			h = fnv.MixS(h, s.State)
 		}
 	} else {
-		mixI(-1)
+		h = fnv.MixI(h, -1)
 	}
-	mixS(m.SessionSpace)
-	mixS(m.SessionNote)
+	h = fnv.MixS(h, m.SessionSpace)
+	h = fnv.MixS(h, m.SessionNote)
 
 	if m.DaemonClient != nil {
-		mixU(m.DaemonClient.CacheGen())
+		h = fnv.MixU(h, m.DaemonClient.CacheGen())
 	}
 
-	mixU(m.federationGen)
-	mixU(m.rexGen)
+	h = fnv.MixU(h, m.federationGen)
+	h = fnv.MixU(h, m.rexGen)
 	if len(m.FederationHosts) > 0 {
 		now := m.railClock()
-		for _, h := range m.FederationHosts {
-			mixS(hostDownLabel(h.Status, h.LastOK, now))
+		for _, fh := range m.FederationHosts {
+			h = fnv.MixS(h, hostDownLabel(fh.Status, fh.LastOK, now))
 		}
 	}
 
-	mixB(m.ShowAccentPicker)
+	h = fnv.MixB(h, m.ShowAccentPicker)
 	if m.ShowAccentPicker {
-		mixI(int(m.AccentPickerTarget))
-		mixS(m.AccentPickerTargetID)
+		h = fnv.MixI(h, int(m.AccentPickerTarget))
+		h = fnv.MixS(h, m.AccentPickerTargetID)
 		preview, ok := m.accentPreview(m.AccentPickerTarget, m.AccentPickerTargetID)
 		if !ok {
-			mixI(-1)
+			h = fnv.MixI(h, -1)
 		} else {
-			mixU(preview.fold())
+			h = fnv.MixU(h, preview.fold())
 		}
 	}
 
-	mixB(m.Settings.SessionColors)
+	h = fnv.MixB(h, m.Settings.SessionColors)
 	if m.Settings.SessionColors {
-		mixS(m.SessionAccent)
+		h = fnv.MixS(h, m.SessionAccent)
 	}
 
-	mixS(m.sessionTitle(m.SessionName))
+	h = fnv.MixS(h, m.sessionTitle(m.SessionName))
 	for _, w := range m.Windows {
 		if w == nil {
 			continue
 		}
-		mixS(w.ID)
-		mixS(m.railTitleShown(w))
-		mixS(m.paneIconName(w))
-		mixS(w.AgentState)
-		mixU(w.AgentCompletionSeq)
+		h = fnv.MixS(h, w.ID)
+		h = fnv.MixS(h, m.railTitleShown(w))
+		h = fnv.MixS(h, m.paneIconName(w))
+		h = fnv.MixS(h, w.AgentState)
+		h = fnv.MixU(h, w.AgentCompletionSeq)
 		if m.Settings.SidebarDoneHold > 0 {
-			mixU(uint64(w.AgentStateAt))
+			h = fnv.MixU(h, uint64(w.AgentStateAt))
 		}
-		mixS(w.AgentHarness)
-		mixS(w.AgentMessage)
-		mixS(w.AgentKind)
+		h = fnv.MixS(h, w.AgentHarness)
+		h = fnv.MixS(h, w.AgentMessage)
+		h = fnv.MixS(h, w.AgentKind)
 		if n := len(w.AgentMeta); n > 0 {
-			mixI(n)
+			h = fnv.MixI(h, n)
 			for _, t := range w.AgentMeta {
-				mixS(t.Key)
-				mixS(t.Value)
+				h = fnv.MixS(h, t.Key)
+				h = fnv.MixS(h, t.Value)
 			}
 		}
 		if w.AgentWaitsOn != "" {
-			mixS(w.AgentWaitsOn)
+			h = fnv.MixS(h, w.AgentWaitsOn)
 		}
 		if w.AgentQueued > 0 {
-			mixI(w.AgentQueued)
+			h = fnv.MixI(h, w.AgentQueued)
 		}
 		if w.AgentDraftHeld {
-			mixI(1)
+			h = fnv.MixI(h, 1)
 		}
 		if w.AgentSettled {
-			mixS("settled")
+			h = fnv.MixS(h, "settled")
 		}
 		if w.AgentQuiet {
-			mixS("quiet")
+			h = fnv.MixS(h, "quiet")
 		}
-		mixS(w.Cwd)
-		mixS(w.DaemonCwd)
-		mixS(w.DaemonBranch)
+		h = fnv.MixS(h, w.Cwd)
+		h = fnv.MixS(h, w.DaemonCwd)
+		h = fnv.MixS(h, w.DaemonBranch)
 		if w.AgentSubagents > 0 {
-			mixI(w.AgentSubagents)
+			h = fnv.MixI(h, w.AgentSubagents)
 		}
 		if n := len(w.AgentSubagentList); n > 0 {
-			mixI(n)
+			h = fnv.MixI(h, n)
 			for _, sa := range w.AgentSubagentList {
-				mixS(sa.ID)
-				mixS(sa.State)
-				mixS(sa.Description)
-				mixS(sa.Type)
-				mixS(sa.Now)
-				mixS(sa.Last)
-				mixI(sa.Tools)
-				mixS(sa.Result)
+				h = fnv.MixS(h, sa.ID)
+				h = fnv.MixS(h, sa.State)
+				h = fnv.MixS(h, sa.Description)
+				h = fnv.MixS(h, sa.Type)
+				h = fnv.MixS(h, sa.Now)
+				h = fnv.MixS(h, sa.Last)
+				h = fnv.MixI(h, sa.Tools)
+				h = fnv.MixS(h, sa.Result)
 				if sv.Hide {
-					mixB(sidebarSubagentHidden(sv, sa, hideNow))
+					h = fnv.MixB(h, sidebarSubagentHidden(sv, sa, hideNow))
 				}
 				if sa.EndedAt == 0 {
-					mixI(int(agentElapsedBucket(sa.StartedAt)))
+					h = fnv.MixI(h, int(agentElapsedBucket(sa.StartedAt)))
 				} else {
-					mixI(int((sa.EndedAt - sa.StartedAt) / int64(time.Minute)))
+					h = fnv.MixI(h, int((sa.EndedAt - sa.StartedAt) / int64(time.Minute)))
 				}
 			}
 		}
 		if n := len(w.ProgramStatus); n > 0 {
-			mixI(n)
+			h = fnv.MixI(h, n)
 			for _, r := range w.ProgramStatus {
-				mixS(r.ID)
-				mixS(r.State)
-				mixS(r.App)
-				mixI(r.Progress)
-				mixS(r.Title)
-				mixS(r.Msg)
+				h = fnv.MixS(h, r.ID)
+				h = fnv.MixS(h, r.State)
+				h = fnv.MixS(h, r.App)
+				h = fnv.MixI(h, r.Progress)
+				h = fnv.MixS(h, r.Title)
+				h = fnv.MixS(h, r.Msg)
 			}
 		}
-		mixI(int(agentElapsedBucket(w.AgentStateAt)))
-		mixI(w.Workspace)
+		h = fnv.MixI(h, int(agentElapsedBucket(w.AgentStateAt)))
+		h = fnv.MixI(h, w.Workspace)
 		if accent, ok := m.WindowAccent(w.ID); ok {
-			mixU(accent.fold())
+			h = fnv.MixU(h, accent.fold())
 		} else {
-			mixI(-1)
+			h = fnv.MixI(h, -1)
 		}
 	}
 
@@ -531,7 +510,7 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		seenFold ^= e
 	}
-	mixU(seenFold)
+	h = fnv.MixU(h, seenFold)
 	var seqFold uint64
 	for id, seq := range m.SidebarAgentSeenSeq {
 		e := uint64(1469598103934665603) ^ seq
@@ -541,7 +520,7 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		seqFold ^= e
 	}
-	mixU(seqFold)
+	h = fnv.MixU(h, seqFold)
 
 	return h
 }

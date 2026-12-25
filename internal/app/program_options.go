@@ -198,7 +198,7 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		return msg
 	}
 
-	if m.DnDActive() {
+	if m.dndPress != nil || m.dndDrag != nil {
 		return msg
 	}
 
@@ -216,19 +216,19 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		return msg
 	}
 
-	if m.ShakeGestureOn() && mouse.X != m.LastMouseX {
+	if mouse.X != m.LastMouseX && m.ShakeGestureOn() {
 		return msg
 	}
 
-	if m.SpotlightOn() && movedCell && m.spotlightConfig().FollowMode() == config.SpotlightFollowMouse {
+	if m.spotlight.on && movedCell && m.spotlightConfig().FollowMode() == config.SpotlightFollowMouse {
 		return msg
 	}
 
-	if m.ContextMenuActive() || m.PathPickerOpen() {
+	if m.ContextMenu != nil || m.pathPicker != nil {
 		return msg
 	}
 
-	if (m.quickLook.barDrag || m.quickLook.zoom.Dragging() || m.CockpitImageDragging()) && movedCell {
+	if movedCell && (m.quickLook.barDrag || m.quickLook.zoom.Dragging() || m.CockpitImageDragging()) {
 		return msg
 	}
 
@@ -236,15 +236,19 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		return msg
 	}
 
-	if m.OverlayDragActive() {
+	if m.OverlayDrag.Active {
 		return msg
 	}
 
-	if m.DockWorkspaceDragActive() {
+	if m.dockWorkspaceDrag.PressActive || m.dockWorkspaceDrag.Dragging {
 		return msg
 	}
 
-	if m.SidebarDragActive() || m.SidebarEdgeActive() || m.SidebarSplitActive() || m.FileDragActive() || m.FilesDragActive() {
+	if m.SidebarDrag.PressActive || m.SidebarDrag.Dragging ||
+		m.secondaryRailView.drag.PressActive || m.secondaryRailView.drag.Dragging ||
+		m.SidebarEdge.Active || m.secondaryRailView.edge.Active ||
+		m.sidebarSplit.Active || m.fileDrag.Pressed ||
+		(m.explorer.open && m.explorer.drag.pressed) || m.railDragStarting() {
 		return msg
 	}
 	if m.SidebarActive() {
@@ -253,16 +257,16 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		}
 	}
 
-	if m.CaptureActive() {
+	if m.Capture.Active {
 		return msg
 	}
 
 	paneX, paneY, _ := m.PointerToLayout(mouse.X, mouse.Y)
 	if movedCell {
-		if m.LinkHoverActive() || m.PointerOverLink(paneX, paneY) {
+		if m.linkHoverOn || m.PointerOverLink(paneX, paneY) {
 			return msg
 		}
-		if m.TimeMarkHoverActive() {
+		if m.timeMarks.hoverOn {
 			return msg
 		}
 		if _, ok := m.timeLabelAt(paneX, paneY); ok {
@@ -282,7 +286,7 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		return msg
 	}
 
-	if m.WindowButtonHoverActive() {
+	if m.windowButtonHover != "" {
 		return msg
 	}
 	if m.Settings.WindowButtonStyle == config.WindowButtonStyleDots && !m.Settings.HideWindowButtons {
@@ -292,9 +296,9 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 	}
 
 	if m.Mode == TerminalMode {
-		focusedWindow := m.GetFocusedWindow()
-		if focusedWindow != nil && focusedWindow.Terminal != nil {
-			if focusedWindow.Terminal.HasMouseMode() {
+		if len(m.Windows) > 0 && m.FocusedWindow >= 0 && m.FocusedWindow < len(m.Windows) {
+			focusedWindow := m.Windows[m.FocusedWindow]
+			if focusedWindow.Workspace == m.CurrentWorkspace && focusedWindow.Terminal != nil && focusedWindow.Terminal.HasMouseMode() {
 				return msg
 			}
 		}

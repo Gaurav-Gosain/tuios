@@ -66,8 +66,13 @@ func (p *paneLinks) apply(row []kcell.Cell, spans []paneBareSpan) {
 	for x := 0; x < len(row); {
 		c := &row[x]
 		w := max(int(c.Width), 1)
+		if spans == nil && c.Style == 0 {
+			x += w
+			continue
+		}
+		cur := p.tab.StyleOf(c.Style).Link
 		link := uint32(0)
-		if cur := p.tab.StyleOf(c.Style).Link; cur != 0 {
+		if cur != 0 {
 			link = p.cellLink(cur)
 		}
 		if link == 0 && spans != nil {
@@ -75,7 +80,7 @@ func (p *paneLinks) apply(row []kcell.Cell, spans []paneBareSpan) {
 				link = p.hostLink(l)
 			}
 		}
-		if p.tab.StyleOf(c.Style).Link != link {
+		if cur != link {
 			c.Style = p.restyle(c.Style, link)
 			for i := x + 1; i < x+w && i < len(row) && row[i].Width == 0; i++ {
 				row[i].Style = c.Style

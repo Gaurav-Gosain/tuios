@@ -581,10 +581,90 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 	}
 }
 
+func (m *OS) handleTickerWork(now time.Time, doneExpired bool) (tea.Model, tea.Cmd) {
+	m.tickStats.Work++
+
+	m.cockpitSettleHold(now)
+
+	m.flushDueAgentAlerts(now)
+	m.flushProgramAlerts(now)
+
+	for i := len(m.Windows) - 1; i >= 0; i-- {
+		if m.Windows[i].ProcessExited() {
+			m.DeleteWindow(i)
+		}
+	}
+
+	hadAnimations := m.HasActiveAnimations()
+	m.UpdateAnimations()
+
+	held := m.Dragging || m.Resizing
+	m.endGestureWithoutButton()
+	gestureEnded := held && !m.Dragging && !m.Resizing
+
+	m.releaseStaleAnnounceHold()
+
+	m.clearStaleManipulation()
+
+	leftScriptMode := m.maybeExitFinishedScript()
+
+	var cmds []tea.Cmd
+	if cmd := m.stepScript(); cmd != nil {
+		cmds = append(cmds, cmd)
+	}
+
+	hasAnimations := m.HasActiveAnimations()
+
+	railTitleChanged := m.updateRailTitles()
+
+	notifExpired := m.CleanupNotifications()
+
+	_, hasBackgroundChanges, frameDue := m.takePaneOutput(now)
+	if frameDue != nil {
+		cmds = append(cmds, frameDue)
+	}
+
+	zenCrossed := m.Settings.ZenMode == config.ZenModeMouse && m.zenHidden != m.zenBordersHidden(false)
+	if zenCrossed {
+		m.markZenDirty()
+	}
+
+	whichKey := m.whichKeyDue(time.Now())
+
+	if settle := m.tickPointerMotion(now); settle != nil {
+		cmds = append(cmds, settle)
+	}
+
+	needsRender := doneExpired || hadAnimations || hasAnimations || gestureEnded || whichKey ||
+		hasBackgroundChanges || m.notifBurnMoved() || notifExpired || leftScriptMode ||
+		m.SidebarMarqueeActive() || m.TooltipPending() || railTitleChanged || zenCrossed
+	if !needsRender {
+		m.renderSkipped = true
+		return m, batchCmds(cmds...)
+	}
+	m.quietFrame = !(doneExpired || hadAnimations || hasAnimations || gestureEnded || whichKey ||
+		hasBackgroundChanges || leftScriptMode || m.SidebarMarqueeActive() || m.TooltipPending() ||
+		railTitleChanged || zenCrossed || m.pointerMotionPending)
+	m.renderSkipped = false
+	m.pointerMotionPending = false
+	m.tickStats.Render++
+	if m.InteractionMode {
+		m.lastInteractionRender = time.Now()
+	}
+
+	return m, batchCmds(cmds...)
+}
+
 func (m *OS) tickNeedsWork() bool {
-	return m.tickAtFrameRate() || len(m.Notifications) > 0 ||
-		len(m.pendingAgentAlerts) > 0 || m.programAlertHeld() || m.pointerMotionPending ||
-		m.cockpitHoldDue(time.Now()) || m.whichKeyWaits() || m.tickPolledWork()
+	if len(m.Animations) > 0 || m.ScriptMode || m.SidebarMarqueeKey != "" ||
+		(m.Tooltip.Source != tooltipNone && !m.Tooltip.Shown && m.TooltipPending()) ||
+		len(m.Notifications) > 0 || len(m.pendingAgentAlerts) > 0 ||
+		(len(m.programAlerts) > 0 && m.programAlertHeld()) || m.pointerMotionPending ||
+		(m.ShowInbox && !m.Inbox.ck.holdUntil.IsZero() && !time.Now().Before(m.Inbox.ck.holdUntil)) ||
+		(m.PrefixActive && !m.ShowHelp && m.Settings.WhichKeyEnabled && !m.whichKeyTicked.Equal(m.LastPrefixTime)) {
+		return true
+	}
+	return m.tickPolledWork()
 }
 
 func (m *OS) tickAtFrameRate() bool {
@@ -608,7 +688,7 @@ func (m *OS) tickPolledWork() bool {
 	if len(m.Animations) > 0 || m.Dragging || m.Resizing {
 		return true
 	}
-	if m.staleAnnounceHold() {
+	if m.announceGestureHeld && m.staleAnnounceHold() {
 		return true
 	}
 	if m.Settings.ZenMode == config.ZenModeMouse && m.zenHidden != m.zenBordersHidden(false) {
@@ -624,7 +704,7 @@ func (m *OS) tickPolledWork() bool {
 		if w.ProcessExited() || w.HasNewOutput.Load() || w.HasGraphicsOutput.Load() || w.IsBeingManipulated {
 			return true
 		}
-		if windowRowTitle(w) != m.railTitleShown(w) {
+		if e, ok := m.sidebarTitles[w.ID]; ok && windowRowTitle(w) != e.shown {
 			return true
 		}
 	}
@@ -1046,6 +1126,26 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 	}
 
+	if tm, isTick := msg.(TickerMsg); isTick {
+		now := time.Time(tm)
+		m.tickStats.Ticks++
+		if !m.frameRate.idle && m.frameRate.program != nil {
+			m.idleFrameTicker(now)
+		}
+		if m.emulatorReleasePending {
+			m.releaseEmulatorScratch(now)
+		}
+		doneExpired := false
+		if !m.sidebarCache.doneUntil.IsZero() || !m.secondarySidebarCache.doneUntil.IsZero() {
+			doneExpired = m.expireSidebarDone(now)
+		}
+		if !doneExpired && !m.tickNeedsWork() {
+			m.renderSkipped = true
+			return m, nil
+		}
+		return m.handleTickerWork(now, doneExpired)
+	}
+
 	if m.dropsInput(msg) {
 		return m, nil
 	}
@@ -1381,86 +1481,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case TickerMsg:
-		m.tickStats.Ticks++
-		m.idleFrameTicker(time.Time(msg))
-		m.releaseEmulatorScratch(time.Time(msg))
-
-		doneExpired := m.expireSidebarDone(time.Time(msg))
-		if !doneExpired && !m.tickNeedsWork() {
-			m.renderSkipped = true
-			return m, nil
-		}
-		m.tickStats.Work++
-
-		m.cockpitSettleHold(time.Time(msg))
-
-		m.flushDueAgentAlerts(time.Time(msg))
-		m.flushProgramAlerts(time.Time(msg))
-
-		for i := len(m.Windows) - 1; i >= 0; i-- {
-			if m.Windows[i].ProcessExited() {
-				m.DeleteWindow(i)
-			}
-		}
-
-		hadAnimations := m.HasActiveAnimations()
-		m.UpdateAnimations()
-
-		held := m.Dragging || m.Resizing
-		m.endGestureWithoutButton()
-		gestureEnded := held && !m.Dragging && !m.Resizing
-
-		m.releaseStaleAnnounceHold()
-
-		m.clearStaleManipulation()
-
-		leftScriptMode := m.maybeExitFinishedScript()
-
-		var cmds []tea.Cmd
-		if cmd := m.stepScript(); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
-
-		hasAnimations := m.HasActiveAnimations()
-
-		railTitleChanged := m.updateRailTitles()
-
-		notifExpired := m.CleanupNotifications()
-
-		_, hasBackgroundChanges, frameDue := m.takePaneOutput(time.Time(msg))
-		if frameDue != nil {
-			cmds = append(cmds, frameDue)
-		}
-
-		zenCrossed := m.Settings.ZenMode == config.ZenModeMouse && m.zenHidden != m.zenBordersHidden(false)
-		if zenCrossed {
-			m.markZenDirty()
-		}
-
-		whichKey := m.whichKeyDue(time.Now())
-
-		if settle := m.tickPointerMotion(time.Time(msg)); settle != nil {
-			cmds = append(cmds, settle)
-		}
-
-		needsRender := doneExpired || hadAnimations || hasAnimations || gestureEnded || whichKey ||
-			hasBackgroundChanges || m.notifBurnMoved() || notifExpired || leftScriptMode ||
-			m.SidebarMarqueeActive() || m.TooltipPending() || railTitleChanged || zenCrossed
-		if !needsRender {
-			m.renderSkipped = true
-			return m, batchCmds(cmds...)
-		}
-		m.quietFrame = !(doneExpired || hadAnimations || hasAnimations || gestureEnded || whichKey ||
-			hasBackgroundChanges || leftScriptMode || m.SidebarMarqueeActive() || m.TooltipPending() ||
-			railTitleChanged || zenCrossed || m.pointerMotionPending)
-		m.renderSkipped = false
-		m.pointerMotionPending = false
-		m.tickStats.Render++
-		if m.InteractionMode {
-			m.lastInteractionRender = time.Now()
-		}
-
-		return m, batchCmds(cmds...)
+		return m.handleTickerWork(time.Time(msg), false)
 
 	case dockClickFailedMsg:
 		m.handleDockClickFailed(msg)

@@ -32,11 +32,16 @@ func (m *OS) fastWindowBox(content string, window *terminal.Window, borderColorO
 	var b strings.Builder
 	b.Grow(len(top) + len(bottom) + len(content) + (len(left)+len(right)+1)*(window.Height-1) + 1)
 	b.WriteString(top)
-	for line := range strings.SplitSeq(content, "\n") {
+	for rest := content; ; {
+		line, next, more := strings.Cut(rest, "\n")
 		b.WriteByte('\n')
 		b.WriteString(left)
 		b.WriteString(line)
 		b.WriteString(right)
+		if !more {
+			break
+		}
+		rest = next
 	}
 	b.WriteByte('\n')
 	b.WriteString(bottom)

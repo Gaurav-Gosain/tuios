@@ -263,18 +263,18 @@ func sidebarBudgetLines(avail int, plans []sidebarSectionPlan, rows, rowH []int)
 		}
 	}
 	order := make([]int, 0, len(plans))
-	for i, plan := range slices.Backward(plans) {
-		if plan.Spacer {
+	for i := len(plans) - 1; i >= 0; i-- {
+		if plans[i].Spacer {
 			order = append(order, i)
 		}
 	}
-	for i, plan := range slices.Backward(plans) {
-		if !plan.Spacer && plan.Share > 0 {
+	for i := len(plans) - 1; i >= 0; i-- {
+		if !plans[i].Spacer && plans[i].Share > 0 {
 			order = append(order, i)
 		}
 	}
-	for i, plan := range slices.Backward(plans) {
-		if !plan.Spacer && plan.Share <= 0 {
+	for i := len(plans) - 1; i >= 0; i-- {
+		if !plans[i].Spacer && plans[i].Share <= 0 {
 			order = append(order, i)
 		}
 	}

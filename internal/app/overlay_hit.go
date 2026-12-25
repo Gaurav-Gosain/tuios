@@ -108,12 +108,70 @@ func (m *OS) openOverlayKinds() map[string]bool {
 // focus-follows-mouse routing use it so an overlay guards its first frame too,
 // and the fullscreen fast path uses it to stand down for any panel.
 func (m *OS) AnyOverlayOpen() bool {
-	found := false
-	m.eachOverlayGate(func(_ string, on bool) bool {
-		found = on
-		return !on
-	})
-	return found
+	return m.ShotPreview.Open ||
+		m.ShowHelp ||
+		m.ShowCommandPalette ||
+		m.ShowLauncher ||
+		m.gotoPicker.open ||
+		m.ShowAgentMail ||
+		m.ShowInbox ||
+		m.explorer.open ||
+		m.buffers.open ||
+		m.transfers.open ||
+		m.navigator.open ||
+		m.ShowLayoutPicker ||
+		m.ShowHostPicker ||
+		m.ports.open ||
+		m.slowCmds.open ||
+		m.locate.open ||
+		m.ShowSettings ||
+		m.ShowKeybindManager ||
+		m.ShowThemePicker ||
+		m.themeEditor.open ||
+		m.presetPicker.open ||
+		m.ShowGlyphPicker ||
+		m.ShowEffectPicker ||
+		m.ShowDockEditor ||
+		m.ShowSectionEditor ||
+		m.ShowAccentPicker ||
+		m.ShowQuitMenu ||
+		m.ShowSessionClose ||
+		m.restart.phase != restartClosed ||
+		m.filePrompt.Kind != filePromptNone ||
+		m.transfers.dialog != nil ||
+		m.worktreePrompt.RepoRoot != "" ||
+		m.pluginApproval.open != nil ||
+		m.envApproval.open != nil ||
+		m.integrationAsk.open ||
+		m.simpleAsk.open ||
+		m.jumpAsk.open ||
+		(m.taskCapture != nil && !m.taskCaptureClosed) ||
+		m.access.open ||
+		m.upgradeConfirm.open != nil ||
+		m.worktreeUnlock.open ||
+		m.askpass.open != nil ||
+		m.ShowLogs ||
+		m.msgView.open ||
+		m.relNotes.open ||
+		m.helpAnswer.open ||
+		m.UpgradeOfferOpen() ||
+		m.MachineSheetOpen()
+}
+
+// AnyModalKeyOwner reports whether any dialog, overlay, picker, menu, rename,
+// review, hints, or free quick-look modal may take a key press before normal
+// mode routing.
+func (m *OS) AnyModalKeyOwner() bool {
+	return m.AnyOverlayOpen() ||
+		m.prompt.req != nil ||
+		m.hints != nil ||
+		m.paneLabels != nil ||
+		m.ContextMenu != nil ||
+		m.pathPicker != nil ||
+		m.Menu != "" ||
+		m.review.open ||
+		m.RenameKind != RenameNone ||
+		(m.quickLook.open && m.quickLook.free)
 }
 
 func (m *OS) reconcileOverlayZOrder() {
@@ -309,23 +367,24 @@ func (m *OS) addOverlayPanel(h overlayPanelHit) {
 	h.dialog = m.dialogOnPanel(h.Kind)
 	m.OverlayHits = append(m.OverlayHits, h)
 	s := m.hits.open(hitOverlay)
-	at := func(r overlay.Rect) overlay.Rect {
-		return overlay.Rect{X0: r.X0 + h.OriginX, Y0: r.Y0 + h.OriginY, X1: r.X1 + h.OriginX, Y1: r.Y1 + h.OriginY}
-	}
 	s.addPart(overlay.Rect{X0: h.OriginX, Y0: h.OriginY, X1: h.OriginX + h.Geo.Width, Y1: h.OriginY + h.Geo.Height}, h.Z, i, -1, partBody)
-	for r, row := range slices.Backward(h.Rows) {
-		s.addPart(at(row.Rect), h.Z, i, r, partRow)
+	for r := len(h.Rows) - 1; r >= 0; r-- {
+		rr := h.Rows[r].Rect
+		s.addPart(overlay.Rect{X0: rr.X0 + h.OriginX, Y0: rr.Y0 + h.OriginY, X1: rr.X1 + h.OriginX, Y1: rr.Y1 + h.OriginY}, h.Z, i, r, partRow)
 	}
-	for t, tab := range slices.Backward(h.Geo.Tabs) {
+	for t := len(h.Geo.Tabs) - 1; t >= 0; t-- {
+		tab := h.Geo.Tabs[t]
 		if !tab.Empty() {
-			s.addPart(at(tab), h.Z, i, t, partTab)
+			s.addPart(overlay.Rect{X0: tab.X0 + h.OriginX, Y0: tab.Y0 + h.OriginY, X1: tab.X1 + h.OriginX, Y1: tab.Y1 + h.OriginY}, h.Z, i, t, partTab)
 		}
 	}
 	if !h.Geo.TabNext.Empty() {
-		s.addPart(at(h.Geo.TabNext), h.Z, i, -1, partTabNext)
+		r := h.Geo.TabNext
+		s.addPart(overlay.Rect{X0: r.X0 + h.OriginX, Y0: r.Y0 + h.OriginY, X1: r.X1 + h.OriginX, Y1: r.Y1 + h.OriginY}, h.Z, i, -1, partTabNext)
 	}
 	if !h.Geo.TabPrev.Empty() {
-		s.addPart(at(h.Geo.TabPrev), h.Z, i, -1, partTabPrev)
+		r := h.Geo.TabPrev
+		s.addPart(overlay.Rect{X0: r.X0 + h.OriginX, Y0: r.Y0 + h.OriginY, X1: r.X1 + h.OriginX, Y1: r.Y1 + h.OriginY}, h.Z, i, -1, partTabPrev)
 	}
 }
 

@@ -667,11 +667,10 @@ func (m *OS) loneWindow(direct bool) (*terminal.Window, bool) {
 		return nil, false
 	}
 
-	visible := m.GetVisibleWindows()
-	if len(visible) != 1 {
+	window, ok := m.singleVisibleWindow()
+	if !ok {
 		return nil, false
 	}
-	window := visible[0]
 	if _, dim := m.popupScrimTarget(); dim > 0 {
 		return nil, false
 	}

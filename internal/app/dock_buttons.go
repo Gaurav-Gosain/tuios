@@ -31,16 +31,13 @@ var dockButtons = [...]dockButton{
 
 const dockButtonMenu = 0
 
+var dockButtonRowAll = []int{0, 1, 2, 3, 4, 5}
+
 func (m *OS) dockButtonRow() []int {
-	first := dockButtonMenu + 1
 	if m.Settings.Simple {
-		first = dockButtonMenu
+		return dockButtonRowAll
 	}
-	row := make([]int, 0, len(dockButtons))
-	for i := first; i < len(dockButtons); i++ {
-		row = append(row, i)
-	}
-	return row
+	return dockButtonRowAll[dockButtonMenu+1:]
 }
 
 const dockButtonMore = len(dockButtons)

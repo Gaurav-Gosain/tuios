@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -35,34 +34,36 @@ func railRowFitInto(buf []bool, nameW, keepW int, tokens []railToken, avail int)
 	}
 	used := 0
 	inset := false
-	cost := func(tk railToken) int {
-		if tk.Right && !inset {
-			return tk.Cost + 1
-		}
-		return tk.Cost
-	}
-	take := func(i int, c int) {
-		keep[i] = true
-		used += c
-		inset = inset || tokens[i].Right
-	}
-	for i, tk := range slices.Backward(tokens) {
+	for i := len(tokens) - 1; i >= 0; i-- {
+		tk := tokens[i]
 		if tk.Cost <= 0 || tk.Whole {
 			continue
 		}
-		if c := cost(tk); reserve+used+c <= avail {
-			take(i, c)
+		c := tk.Cost
+		if tk.Right && !inset {
+			c++
+		}
+		if reserve+used+c <= avail {
+			keep[i] = true
+			used += c
+			inset = inset || tk.Right
 		}
 	}
-	for i, tk := range slices.Backward(tokens) {
+	for i := len(tokens) - 1; i >= 0; i-- {
+		tk := tokens[i]
 		if tk.Cost <= 0 || !tk.Whole {
 			continue
 		}
-		c := cost(tk)
+		c := tk.Cost
+		if tk.Right && !inset {
+			c++
+		}
 		if nameW+used+c > avail {
 			break
 		}
-		take(i, c)
+		keep[i] = true
+		used += c
+		inset = inset || tk.Right
 	}
 	return keep, avail - used
 }

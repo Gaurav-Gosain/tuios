@@ -46,7 +46,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = append(layers, timeLayer)
 	}
 
-	if len(m.GetVisibleWindows()) == 0 && m.ViewContentWidth() > 0 && m.ViewUsableHeight() > 0 {
+	if !m.hasVisibleWindows() && m.ViewContentWidth() > 0 && m.ViewUsableHeight() > 0 {
 		contentW, contentH := m.ViewContentWidth(), m.ViewUsableHeight()
 		var centeredContent string
 		if m.WelcomeQuestionShown() {

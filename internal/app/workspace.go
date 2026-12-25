@@ -493,6 +493,28 @@ func (m *OS) GetVisibleWindows() []*terminal.Window {
 	return visible
 }
 
+func (m *OS) hasVisibleWindows() bool {
+	for _, w := range m.Windows {
+		if w.Workspace == m.CurrentWorkspace && !w.Minimized {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *OS) singleVisibleWindow() (*terminal.Window, bool) {
+	var found *terminal.Window
+	for _, w := range m.Windows {
+		if w.Workspace == m.CurrentWorkspace && !w.Minimized {
+			if found != nil {
+				return nil, false
+			}
+			found = w
+		}
+	}
+	return found, found != nil
+}
+
 // GetWorkspaceWindowCount returns the number of windows in a workspace.
 func (m *OS) GetWorkspaceWindowCount(workspace int) int {
 	count := 0
