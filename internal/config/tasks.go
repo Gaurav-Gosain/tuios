@@ -106,7 +106,14 @@ func (c TasksConfig) LifecycleOn() bool { return c.AutoStageOn() && c.Shows(Task
 // Shows reports whether the board shows stage. A list that names no known
 // stage shows every one.
 func (c TasksConfig) Shows(stage string) bool {
-	if !slices.ContainsFunc(c.Stages, func(s string) bool { return slices.Contains(TaskStages, s) }) {
+	found := false
+	for _, s := range c.Stages {
+		if slices.Contains(TaskStages, s) {
+			found = true
+			break
+		}
+	}
+	if !found {
 		return true
 	}
 	return slices.Contains(c.Stages, stage)

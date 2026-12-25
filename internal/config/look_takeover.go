@@ -120,7 +120,13 @@ func (p *LookPlan) PlanTakeOver() (*LookTakeOver, error) {
 		return nil, nil
 	}
 	next := p.next
-	look := slices.IndexFunc(next.Layers, func(l ConfigLayer) bool { return l.Path == LookPath(next.Main) })
+	look := -1
+	for idx, l := range next.Layers {
+		if l.Path == LookPath(next.Main) {
+			look = idx
+			break
+		}
+	}
 	if look < 0 {
 		return nil, nil
 	}
@@ -215,7 +221,13 @@ func (s *lookSaved) clone() *lookSaved {
 }
 
 func (s *lookSaved) add(path string, current, after []byte, removed map[string]any) error {
-	i := slices.IndexFunc(s.Files, func(f lookSavedFile) bool { return f.Path == path })
+	i := -1
+	for idx, f := range s.Files {
+		if f.Path == path {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		s.Files = append(s.Files, lookSavedFile{Path: path, Before: string(current), HasBefore: true, After: string(current)})
 		i = len(s.Files) - 1
@@ -393,7 +405,14 @@ type fileWrite struct {
 func (p *LookPlan) configWrites() ([]fileWrite, *lookSaved) {
 	var out []fileWrite
 	add := func(f LookTakeOverFile) {
-		if i := slices.IndexFunc(out, func(o fileWrite) bool { return o.abs == f.abs }); i >= 0 {
+		i := -1
+		for idx, o := range out {
+			if o.abs == f.abs {
+				i = idx
+				break
+			}
+		}
+		if i >= 0 {
 			out[i].out = f.out
 			return
 		}

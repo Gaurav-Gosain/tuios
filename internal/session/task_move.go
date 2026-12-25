@@ -185,7 +185,13 @@ func (tk *TaskState) apply(m cardMove, now int64) (action, holder string, verr *
 		action = TaskActionAttached
 
 	case moveDetach:
-		i := slices.IndexFunc(tk.Attachments, func(a TaskAttachment) bool { return a.Name == m.reason })
+		i := -1
+		for idx, a := range tk.Attachments {
+			if a.Name == m.reason {
+				i = idx
+				break
+			}
+		}
 		if i < 0 {
 			return "", holder, nil
 		}

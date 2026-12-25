@@ -362,7 +362,14 @@ func (s *pictureShelf) hold(h *viewerPictures, add []*viewerPicture) []*viewerPi
 	}
 	for len(add) > 0 && (h.bytes > maxViewerPictures || s.bytes > maxDaemonPictures) {
 		pane := h.bytes > maxViewerPictures
-		if i := slices.IndexFunc(s.live, func(v *viewerPicture) bool { return (!pane || v.home == h) && !v.inHand() }); i >= 0 {
+		i := -1
+		for idx, v := range s.live {
+			if (!pane || v.home == h) && !v.inHand() {
+				i = idx
+				break
+			}
+		}
+		if i >= 0 {
 			s.dropLocked(i)
 			continue
 		}

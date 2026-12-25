@@ -37,7 +37,17 @@ func (m *OS) reviewReceivers() []reviewReceiver {
 	if r.diff != nil {
 		for i, a := range r.diff.Authors {
 			to, ok := m.reviewAgentReceiver(a)
-			if !ok || to == "" || slices.ContainsFunc(out, func(x reviewReceiver) bool { return x.to == to }) {
+			if !ok || to == "" {
+				continue
+			}
+			dup := false
+			for _, x := range out {
+				if x.to == to {
+					dup = true
+					break
+				}
+			}
+			if dup {
 				continue
 			}
 			out = append(out, reviewReceiver{to: to, name: reviewText(a.Agent), origin: i + 1})
@@ -122,7 +132,15 @@ func (m *OS) reviewDefaultReceiver(h review.Hunk, lineIdx int) string {
 
 func (m *OS) reviewAgentsKnown() bool {
 	r := &m.review
-	return r.diff != nil && slices.ContainsFunc(r.diff.Authors, func(a reviewAuthorInfo) bool { return a.Kind == "agent" })
+	if r.diff == nil {
+		return false
+	}
+	for _, a := range r.diff.Authors {
+		if a.Kind == "agent" {
+			return true
+		}
+	}
+	return false
 }
 
 // ReviewEditorAt is @ in an editor. In the note editor with nothing typed
@@ -146,7 +164,13 @@ func (m *OS) reviewNextReceiver() {
 		ed.automated = true
 	}
 	rs := m.reviewReceivers()
-	i := slices.IndexFunc(rs, func(x reviewReceiver) bool { return x.to == ed.to })
+	i := -1
+	for idx, x := range rs {
+		if x.to == ed.to {
+			i = idx
+			break
+		}
+	}
 	ed.to = rs[(i+1)%len(rs)].to
 	ed.toChanged = true
 }

@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -107,7 +106,12 @@ func (d *Daemon) findDenied(cs *connState) func(string) bool {
 
 func hasWords(rel string, words []string) bool {
 	low := strings.ToLower(rel)
-	return !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(low, w) })
+	for _, w := range words {
+		if !strings.Contains(low, w) {
+			return false
+		}
+	}
+	return true
 }
 
 func findScore(rel string, words []string) int {

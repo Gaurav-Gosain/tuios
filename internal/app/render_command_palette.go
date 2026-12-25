@@ -102,7 +102,13 @@ func paletteScroll(scroll int, lines []paletteLine, selected, visible int) int {
 	if visible <= 0 || n <= visible {
 		return 0
 	}
-	row := slices.IndexFunc(lines, func(l paletteLine) bool { return l.item == selected })
+	row := -1
+	for i, l := range lines {
+		if l.item == selected {
+			row = i
+			break
+		}
+	}
 	scroll = min(max(scroll, 0), n-visible)
 	if row < 0 {
 		return scroll

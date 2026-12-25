@@ -512,11 +512,15 @@ func (d *Daemon) pullNext(sess *Session, window, board, project string, notOwn b
 				return errNoTaskMove
 			}
 		}
-		i := slices.IndexFunc(st.Tasks, func(tk TaskState) bool {
-			return tk.Project == project && tk.Holder == "" && tk.Blocked == nil && !tk.AskFirst &&
+		i := -1
+		for idx, tk := range st.Tasks {
+			if tk.Project == project && tk.Holder == "" && tk.Blocked == nil && !tk.AskFirst &&
 				pullable(tk.Stage) && (tk.Harness == "" || tk.Harness == w.AgentHarness) &&
-				!(notOwn && releasedBy(tk, window))
-		})
+				!(notOwn && releasedBy(tk, window)) {
+				i = idx
+				break
+			}
+		}
 		if i < 0 {
 			return errNoTaskMove
 		}

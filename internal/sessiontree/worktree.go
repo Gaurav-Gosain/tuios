@@ -1,7 +1,5 @@
 package sessiontree
 
-import "slices"
-
 // WorktreeRef is what a session row needs to know about the worktree it sits
 // in. Nil on a session that is not one.
 type WorktreeRef struct {
@@ -169,7 +167,13 @@ func GroupByRepoCompact(nodes []Node) []Node {
 
 func compactGroup(rows []Node, w, repo, end int) int {
 	members := rows[repo+1 : end]
-	head := slices.IndexFunc(members, func(n Node) bool { return n.Worktree.Main })
+	head := -1
+	for i, n := range members {
+		if n.Worktree.Main {
+			head = i
+			break
+		}
+	}
 	if head < 0 {
 		return w + copy(rows[w:], rows[repo:end])
 	}

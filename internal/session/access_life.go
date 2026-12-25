@@ -70,7 +70,12 @@ func alphabetOf(r rune) int {
 	case r >= 0x1D400 && r <= 0x1D7FF, r >= 0xFF21 && r <= 0xFF5A, r >= 0x2100 && r <= 0x214F:
 		return len(lookalikeAlphabets)
 	}
-	return slices.IndexFunc(lookalikeAlphabets, func(t *unicode.RangeTable) bool { return unicode.Is(t, r) })
+	for i, t := range lookalikeAlphabets {
+		if unicode.Is(t, r) {
+			return i
+		}
+	}
+	return -1
 }
 
 func mixedAlphabets(name string) bool {
@@ -236,7 +241,12 @@ func (d *Daemon) accessStands(r *accessRecord) bool {
 		return true
 	}
 	held := d.tasksHeldBy(r.Window)
-	return !slices.ContainsFunc(r.Tasks, func(t string) bool { return !slices.Contains(held, t) })
+	for _, t := range r.Tasks {
+		if !slices.Contains(held, t) {
+			return false
+		}
+	}
+	return true
 }
 
 func accessTaskKey(sess *Session, id string) string { return sess.ID + "/" + id }

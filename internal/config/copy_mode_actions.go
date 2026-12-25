@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
-	"maps"
 	"slices"
 )
 
@@ -179,7 +178,12 @@ type CopyModeProblem struct {
 // validateCopyModeKeys warns with it at load, and the doctor prints it.
 func (k *KeybindingsConfig) CopyModeProblems() []CopyModeProblem {
 	var out []CopyModeProblem
-	for _, action := range slices.Sorted(maps.Keys(k.CopyMode)) {
+	actionKeys := make([]string, 0, len(k.CopyMode))
+	for k := range k.CopyMode {
+		actionKeys = append(actionKeys, k)
+	}
+	slices.Sort(actionKeys)
+	for _, action := range actionKeys {
 		for _, key := range k.CopyMode[action] {
 			canon := CanonicalKey(key)
 			_, piped := k.CopyPipeFor(canon)
@@ -209,7 +213,12 @@ func fillCopyModeDefaults(user, defaults map[string][]string) []YieldedDefault {
 	}
 	fillMapDefaults(user, defaults)
 	var out []YieldedDefault
-	for _, action := range slices.Sorted(maps.Keys(user)) {
+	actionKeys := make([]string, 0, len(user))
+	for k := range user {
+		actionKeys = append(actionKeys, k)
+	}
+	slices.Sort(actionKeys)
+	for _, action := range actionKeys {
 		keys := user[action]
 		if set[action] || len(keys) == 0 || !copyModeCommandDefault(action, CanonicalKey(keys[0])) {
 			continue

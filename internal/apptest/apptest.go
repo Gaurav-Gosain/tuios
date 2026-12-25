@@ -171,7 +171,12 @@ func (f *Fixture) attach(s *setup) {
 		Version:          1,
 	}
 	n := 0
-	for _, ws := range slices.Sorted(maps.Keys(s.panes)) {
+	wsKeys := make([]int, 0, len(s.panes))
+	for k := range s.panes {
+		wsKeys = append(wsKeys, k)
+	}
+	slices.Sort(wsKeys)
+	for _, ws := range wsKeys {
 		for range s.panes[ws] {
 			n++
 			id := fmt.Sprintf("pane-%032d", n)

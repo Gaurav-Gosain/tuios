@@ -350,7 +350,14 @@ func (d *Daemon) herdrPluginUnlink(cs *connState, params json.RawMessage) (any, 
 			return err
 		}
 		for _, dir := range cur.Dirs {
-			if slices.ContainsFunc(dirs, func(d string) bool { return herdrplugin.SamePath(d, dir) }) {
+			found := false
+			for _, d := range dirs {
+				if herdrplugin.SamePath(d, dir) {
+					found = true
+					break
+				}
+			}
+			if found {
 				dropped = append(dropped, dir)
 				if ok, err := config.RemovePluginDirInFile(path, dir); err != nil {
 					return err

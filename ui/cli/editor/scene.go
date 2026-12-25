@@ -299,9 +299,12 @@ func (sc *scene) takes(f *flow, moving string, card bool) bool {
 	if !card || f.card == "" || len(f.kids) == 0 {
 		return true
 	}
-	return slices.ContainsFunc(f.kids, func(k kid) bool {
-		return k.unit && slices.ContainsFunc(sc.units, func(u unit) bool { return u.ptr == k.ptr && u.framed })
-	})
+	for _, k := range f.kids {
+		if k.unit && slices.ContainsFunc(sc.units, func(u unit) bool { return u.ptr == k.ptr && u.framed }) {
+			return true
+		}
+	}
+	return false
 }
 
 func dist(p image.Point, r loom.Rect) int {

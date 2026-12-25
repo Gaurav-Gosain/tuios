@@ -32,7 +32,14 @@ func (m *OS) ReviewCompare() tea.Cmd {
 	r.backToCompare = false
 	r.editor = nil
 	if r.diff != nil {
-		if i := slices.IndexFunc(c.rows, func(row reviewFanRow) bool { return row.Session == r.diff.Session }); i >= 0 {
+		i := -1
+		for idx, row := range c.rows {
+			if row.Session == r.diff.Session {
+				i = idx
+				break
+			}
+		}
+		if i >= 0 {
 			c.cursor = i
 		}
 	}
@@ -102,7 +109,14 @@ func (m *OS) applyReviewCompare(msg ReviewCompareMsg) tea.Cmd {
 	rows := msg.Fan.Rows
 	if !msg.Changes {
 		for i := range rows {
-			if j := slices.IndexFunc(c.rows, func(old reviewFanRow) bool { return old.Session == rows[i].Session }); j >= 0 {
+			j := -1
+			for idx, old := range c.rows {
+				if old.Session == rows[i].Session {
+					j = idx
+					break
+				}
+			}
+			if j >= 0 {
 				old := c.rows[j]
 				rows[i].Files, rows[i].Added, rows[i].Removed, rows[i].Dirty = old.Files, old.Added, old.Removed, old.Dirty
 			}
@@ -110,9 +124,20 @@ func (m *OS) applyReviewCompare(msg ReviewCompareMsg) tea.Cmd {
 	}
 	c.rows = rows
 	c.group, c.repo, c.base = msg.Fan.Group, msg.Fan.Repo, msg.Fan.Base
-	c.cursor = max(slices.IndexFunc(c.rows, func(row reviewFanRow) bool { return row.Session == selected }), 0)
+	c.cursor = 0
+	for pos, row := range c.rows {
+		if row.Session == selected {
+			c.cursor = pos
+			break
+		}
+	}
 	c.marks = sortx.DeleteFunc(c.marks, func(s string) bool {
-		return !slices.ContainsFunc(c.rows, func(row reviewFanRow) bool { return row.Session == s })
+		for _, row := range c.rows {
+			if row.Session == s {
+				return false
+			}
+		}
+		return true
 	})
 	if r.fan != nil {
 		r.fan.Rows = slices.Clone(c.rows)
@@ -124,9 +149,12 @@ func (m *OS) applyReviewCompare(msg ReviewCompareMsg) tea.Cmd {
 }
 
 func (c *reviewCompare) reviewChecking() bool {
-	return slices.ContainsFunc(c.rows, func(row reviewFanRow) bool {
-		return row.Verify != nil && row.Verify.State == session.VerifyRunning
-	})
+	for _, row := range c.rows {
+		if row.Verify != nil && row.Verify.State == session.VerifyRunning {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *OS) reviewTickIfRunning() tea.Cmd {
@@ -419,7 +447,13 @@ func (m *OS) applyReviewKept(msg ReviewKeptMsg) tea.Cmd {
 	}
 	c.rows = sortx.DeleteFunc(c.rows, func(row reviewFanRow) bool { return slices.Contains(removed, row.Session) })
 	c.marks = nil
-	c.cursor = max(slices.IndexFunc(c.rows, func(row reviewFanRow) bool { return row.Session == msg.Kept }), 0)
+	c.cursor = 0
+	for i, row := range c.rows {
+		if row.Session == msg.Kept {
+			c.cursor = i
+			break
+		}
+	}
 	if slices.Contains(removed, c.from.Session) {
 		c.from = reviewQuery{Session: msg.Kept, Window: m.reviewAgentWindow(msg.Kept)}
 		c.fromWho = msg.Kept

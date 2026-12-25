@@ -52,7 +52,11 @@ func Parse(s string) map[string]string {
 func Merge(base string, pairs ...string) string {
 	k := Parse(base)
 	maps.Copy(k, Parse(strings.Join(pairs, ",")))
-	names := slices.Sorted(maps.Keys(k))
+	names := make([]string, 0, len(k))
+	for k := range k {
+		names = append(names, k)
+	}
+	slices.Sort(names)
 	for i, name := range names {
 		names[i] = name + "=" + k[name]
 	}

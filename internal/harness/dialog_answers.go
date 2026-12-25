@@ -186,7 +186,14 @@ func (p *Prompt) codexTool(lines []string, first int) bool {
 	if first < 1 || menuCursor(lines[first:], "›", len(p.Options)) == 0 {
 		return false
 	}
-	if !slices.ContainsFunc(p.Options, func(o Option) bool { return strings.HasPrefix(strings.ToLower(o.Label), "yes,") }) {
+	found := false
+	for _, o := range p.Options {
+		if strings.HasPrefix(strings.ToLower(o.Label), "yes,") {
+			found = true
+			break
+		}
+	}
+	if !found {
 		return true
 	}
 	command := false

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 
@@ -81,7 +80,14 @@ func underEnv(base, over []string) []string {
 	out := make([]string, 0, len(base)+len(over))
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")
-		if !slices.ContainsFunc(over, func(o string) bool { return strings.HasPrefix(o, k+"=") }) {
+		found := false
+		for _, o := range over {
+			if strings.HasPrefix(o, k+"=") {
+				found = true
+				break
+			}
+		}
+		if !found {
 			out = append(out, kv)
 		}
 	}

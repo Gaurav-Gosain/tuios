@@ -306,7 +306,12 @@ func (m *OS) hintsHidden(w *terminal.Window) func(hintCell) bool {
 		if !p.In(region) {
 			return true
 		}
-		return slices.ContainsFunc(covers, p.In)
+		for _, item := range covers {
+			if p.In(item) {
+				return true
+			}
+		}
+		return false
 	}
 }
 

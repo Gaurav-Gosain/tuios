@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -184,7 +183,14 @@ func transmitKeys(ctrl string) (keys string, more, ok bool) {
 		if !plainValue(v) {
 			return "", false, false
 		}
-		if i := slices.IndexFunc(kept, func(o string) bool { return o[0] == k[0] }); i >= 0 {
+		i := -1
+		for idx, o := range kept {
+			if o[0] == k[0] {
+				i = idx
+				break
+			}
+		}
+		if i >= 0 {
 			kept[i] = k + "=" + v
 			continue
 		}

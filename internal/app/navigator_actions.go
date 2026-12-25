@@ -341,7 +341,13 @@ func (m *OS) applyNavigatorClosed(msg navigatorClosedMsg) tea.Cmd {
 }
 
 func (m *OS) editFederationSessions(host string, edit func([]FederationSession) []FederationSession) {
-	i := slices.IndexFunc(m.FederationHosts, func(h FederationHost) bool { return h.Name == host })
+	i := -1
+	for idx, h := range m.FederationHosts {
+		if h.Name == host {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return
 	}
@@ -387,7 +393,13 @@ func (s *navSession) keepRead(from *navSession) {
 	}
 	for i := range s.Panes {
 		p := &s.Panes[i]
-		j := slices.IndexFunc(from.Panes, func(c navPane) bool { return c.ID == p.ID })
+		j := -1
+		for idx, c := range from.Panes {
+			if c.ID == p.ID {
+				j = idx
+				break
+			}
+		}
 		if j < 0 {
 			continue
 		}

@@ -57,7 +57,13 @@ func (b sidebarOrderBlocks) moveGroup(order []string, own, target string, down b
 			rest = append(rest, id)
 		}
 	}
-	at := slices.IndexFunc(rest, func(id string) bool { return b[id].key == target })
+	at := -1
+	for i, id := range rest {
+		if b[id].key == target {
+			at = i
+			break
+		}
+	}
 	if at < 0 {
 		return order
 	}

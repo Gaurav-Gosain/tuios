@@ -3,7 +3,6 @@ package session
 import (
 	"bytes"
 	"encoding/base64"
-	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -179,7 +178,12 @@ func (it *fanItem) picture() *viewerPicture {
 
 func (f *mediaFanout) finish(p *PTY) (replay []*viewerPicture) {
 	var batch []*viewerPicture
-	for _, i := range slices.Sorted(maps.Keys(f.items)) {
+	iKeys := make([]int, 0, len(f.items))
+	for k := range f.items {
+		iKeys = append(iKeys, k)
+	}
+	slices.Sort(iKeys)
+	for _, i := range iKeys {
 		it := f.items[i]
 		if it.pic == nil {
 			if it.m != nil {

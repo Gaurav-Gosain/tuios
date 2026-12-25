@@ -1,7 +1,6 @@
 package app
 
 import (
-	"maps"
 	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -96,7 +95,11 @@ func (m *OS) sendTreeOps() bool {
 		m.treeSeen = make(map[int]string)
 	}
 	name := m.localLeafNames()
-	workspaces := slices.Sorted(maps.Keys(m.WorkspaceTrees))
+	workspaces := make([]int, 0, len(m.WorkspaceTrees))
+	for k := range m.WorkspaceTrees {
+		workspaces = append(workspaces, k)
+	}
+	slices.Sort(workspaces)
 	for ws := range m.treeSeen {
 		if _, ok := m.WorkspaceTrees[ws]; !ok {
 			workspaces = append(workspaces, ws)
@@ -225,7 +228,12 @@ func (m *OS) adoptSessionTrees(state *session.SessionState) (replacedOnScreen bo
 	for ws := range m.treeSeen {
 		workspaces[ws] = true
 	}
-	for _, ws := range slices.Sorted(maps.Keys(workspaces)) {
+	wsKeys := make([]int, 0, len(workspaces))
+	for k := range workspaces {
+		wsKeys = append(wsKeys, k)
+	}
+	slices.Sort(wsKeys)
+	for _, ws := range wsKeys {
 		name := m.localLeafNames()
 		local := session.TreeKey(wireTree(m.WorkspaceTrees[ws]), name)
 		if m.unsentTree(ws, local) && (m.treeSeen[ws] != "" || state.WorkspaceTrees[ws] == nil) {

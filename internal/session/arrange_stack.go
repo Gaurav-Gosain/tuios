@@ -2,7 +2,6 @@ package session
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -223,7 +222,13 @@ func (e *engine) unstack(rows []WindowRow, w *WindowRow) error {
 }
 
 func stackNearestHidden(members []WindowRow, id string) *WindowRow {
-	at := slices.IndexFunc(members, func(m WindowRow) bool { return m.ID == id })
+	at := -1
+	for idx, m := range members {
+		if m.ID == id {
+			at = idx
+			break
+		}
+	}
 	for i := 1; i < len(members); i++ {
 		for _, j := range []int{at + i, at - i} {
 			if j >= 0 && j < len(members) && members[j].Minimized {

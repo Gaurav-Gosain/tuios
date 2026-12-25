@@ -286,7 +286,14 @@ func LinkPolicyFor(hosts map[string]HostConfig, peer string) LinkPolicy {
 func cleanLinkAllow(in []string) []string {
 	out := make([]string, 0, len(in))
 	for _, c := range LinkCapabilities {
-		if slices.ContainsFunc(in, func(s string) bool { return strings.TrimSpace(s) == c }) {
+		found := false
+		for _, s := range in {
+			if strings.TrimSpace(s) == c {
+				found = true
+				break
+			}
+		}
+		if found {
 			out = append(out, c)
 		}
 	}

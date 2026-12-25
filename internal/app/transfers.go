@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -378,7 +377,12 @@ func sortTransferRows(rows []session.TransferRow) {
 }
 
 func (m *OS) transferRowIndex(id string) int {
-	return slices.IndexFunc(m.transfers.rows, func(r session.TransferRow) bool { return r.ID == id })
+	for i, r := range m.transfers.rows {
+		if r.ID == id {
+			return i
+		}
+	}
+	return -1
 }
 
 func (m *OS) upsertTransferRow(row session.TransferRow) (prev session.TransferRow, had bool) {

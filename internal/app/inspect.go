@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/inspect"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -178,7 +176,13 @@ func (m *OS) inspectSetOutline(args []string) error {
 	}
 	r := a11y.Rect{X: v[0], Y: v[1], W: v[2], H: v[3]}
 	if pane := args[0]; pane != "-" && pane != "" {
-		i := slices.IndexFunc(m.Windows, func(w *terminal.Window) bool { return w != nil && w.ID == pane })
+		i := -1
+		for idx, w := range m.Windows {
+			if w != nil && w.ID == pane {
+				i = idx
+				break
+			}
+		}
 		if i < 0 {
 			return errors.New("no pane " + strconv.Quote(pane) + " is in this session")
 		}
@@ -309,7 +313,14 @@ func (m *OS) inspectPickInput(msg tea.Msg) bool {
 			_, path, _ := t.Find(n.ID)
 			for _, id := range path {
 				if win, isPane := strings.CutPrefix(id, "pane:"); isPane {
-					if i := slices.IndexFunc(m.Windows, func(w *terminal.Window) bool { return w != nil && w.ID == win }); i >= 0 {
+					i := -1
+					for idx, w := range m.Windows {
+						if w != nil && w.ID == win {
+							i = idx
+							break
+						}
+					}
+					if i >= 0 {
 						w := m.Windows[i]
 						data["pane"] = win
 						data["px"], data["py"] = mm.X-w.X-w.BorderOffset(), mm.Y-w.Y-w.BorderOffset()

@@ -92,9 +92,14 @@ func (k *KeybindingsConfig) FreeKey(key string) []Removal {
 		}
 		sort.Strings(actions)
 		for _, action := range actions {
-			if !slices.ContainsFunc(table[action], func(k string) bool {
-				return lookupForm(k) == want
-			}) {
+			found := false
+			for _, k := range table[action] {
+				if lookupForm(k) == want {
+					found = true
+					break
+				}
+			}
+			if !found {
 				continue
 			}
 			if r, ok := k.UnbindKey(name, action, key); ok {

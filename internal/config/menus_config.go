@@ -215,7 +215,12 @@ func (c *UserConfig) foldMenus() {
 			specs[name] = spec
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(specs)) {
+	nameKeys := make([]string, 0, len(specs))
+	for k := range specs {
+		nameKeys = append(nameKeys, k)
+	}
+	slices.Sort(nameKeys)
+	for _, name := range nameKeys {
 		if IsMenuTarget(name) || !validMenuName(name) {
 			continue
 		}
@@ -298,7 +303,12 @@ func validateMenusConfig(cfg *UserConfig, result *ValidationResult) {
 	warn := func(name, msg string) {
 		result.Warnings = append(result.Warnings, ValidationError{Field: "menus." + name, Message: msg})
 	}
-	for _, name := range slices.Sorted(maps.Keys(cfg.Menus)) {
+	nameKeys := make([]string, 0, len(cfg.Menus))
+	for k := range cfg.Menus {
+		nameKeys = append(nameKeys, k)
+	}
+	slices.Sort(nameKeys)
+	for _, name := range nameKeys {
 		spec := cfg.Menus[name]
 		if !validMenuName(name) {
 			warn(name, fmt.Sprintf("The menu name %q is not valid. Use lowercase letters, digits, dash and underscore.", name))

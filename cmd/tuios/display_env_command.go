@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
@@ -48,7 +47,12 @@ func runDisplayEnv(name string, jsonOut bool) error {
 	if jsonOut {
 		return printJSON(res)
 	}
-	for _, k := range slices.Sorted(maps.Keys(res.Env)) {
+	kKeys := make([]string, 0, len(res.Env))
+	for k := range res.Env {
+		kKeys = append(kKeys, k)
+	}
+	slices.Sort(kKeys)
+	for _, k := range kKeys {
 		fmt.Printf("export %s=%s\n", k, shquote.Quote(res.Env[k]))
 	}
 	return nil

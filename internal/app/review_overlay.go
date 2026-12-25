@@ -548,13 +548,26 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 	r.editor = nil
 	r.rebuildFiles()
 	if samePlace {
-		r.file = max(slices.IndexFunc(r.files, func(e reviewFileEntry) bool { return e.path == prevPath }), 0)
+		r.file = 0
+		for idx, e := range r.files {
+			if e.path == prevPath {
+				r.file = idx
+				break
+			}
+		}
 		m.reviewLiveKeep(anchor)
 		m.reviewFollowRead()
 	} else {
 		defer m.reviewFollowOpen()
 		r.resetPlace(m.reviewOpensOnFiles())
-		if i := slices.IndexFunc(r.files, func(e reviewFileEntry) bool { return e.path == r.openPath }); r.openPath != "" && i >= 0 {
+		i := -1
+		for pos, e := range r.files {
+			if e.path == r.openPath {
+				i = pos
+				break
+			}
+		}
+		if r.openPath != "" && i >= 0 {
 			r.file, r.listFocus = i, false
 		}
 		r.openPath = ""
@@ -597,7 +610,14 @@ func (r *reviewState) rebuildFiles() {
 		return
 	}
 	for _, n := range r.notes {
-		if !slices.ContainsFunc(r.files, func(e reviewFileEntry) bool { return e.path == n.Path }) {
+		found := false
+		for _, e := range r.files {
+			if e.path == n.Path {
+				found = true
+				break
+			}
+		}
+		if !found {
 			r.files = append(r.files, reviewFileEntry{path: n.Path})
 		}
 	}
@@ -960,7 +980,14 @@ func (m *OS) applyReviewNotes(msg ReviewNotesMsg) {
 		path = e.path
 	}
 	r.rebuildFiles()
-	if i := slices.IndexFunc(r.files, func(e reviewFileEntry) bool { return e.path == path }); i >= 0 {
+	i := -1
+	for idx, e := range r.files {
+		if e.path == path {
+			i = idx
+			break
+		}
+	}
+	if i >= 0 {
 		r.file = i
 	}
 	if msg.Action == "remove" {

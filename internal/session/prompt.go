@@ -135,7 +135,14 @@ func checkPromptAnswer(req *PromptRequest, out PromptResult) *verbError {
 		bad = "a pick takes ids of its items, one unless it takes multiple, and other only when it allows other"
 	}
 	for i, id := range out.IDs {
-		if !slices.ContainsFunc(req.Items, func(it PromptItem) bool { return it.ID == id }) || slices.Index(out.IDs, id) != i {
+		hasItem := false
+		for _, it := range req.Items {
+			if it.ID == id {
+				hasItem = true
+				break
+			}
+		}
+		if !hasItem || slices.Index(out.IDs, id) != i {
 			bad = "ids name items of the prompt, each once"
 		}
 	}
@@ -166,8 +173,15 @@ func checkPromptRequest(p *PromptRequest) *verbError {
 		return invalidParam("items", "a pick takes 1 to 1000 items and no default")
 	}
 	for i, it := range p.Items {
+		first := -1
+		for j, o := range p.Items {
+			if o.ID == it.ID {
+				first = j
+				break
+			}
+		}
 		if it.ID == "" || len(it.ID) > promptMaxID || !askLinePrintable(it.ID) ||
-			slices.IndexFunc(p.Items, func(o PromptItem) bool { return o.ID == it.ID }) != i ||
+			first != i ||
 			it.Title == "" || !askLineShown(it.Title, attentionMaxSummary) ||
 			!promptLineOK(it.Subtitle, attentionMaxSummary) || !promptLineOK(it.Icon, promptMaxIcon) {
 			return invalidParam("items", "item "+echoName(it.ID)+": each item needs a unique id and a title, and every field is one line of printable text")

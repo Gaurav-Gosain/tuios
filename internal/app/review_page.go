@@ -65,7 +65,13 @@ func (r *reviewState) reviewKeepPages(prev *reviewDiffResult) {
 		if !reviewPaged(f) {
 			continue
 		}
-		j := slices.IndexFunc(prev.Files, func(p review.File) bool { return p.Path == f.Path && p.Paged })
+		j := -1
+		for idx, p := range prev.Files {
+			if p.Path == f.Path && p.Paged {
+				j = idx
+				break
+			}
+		}
 		if j < 0 {
 			continue
 		}
@@ -165,7 +171,13 @@ func (m *OS) applyReviewPage(msg ReviewPageMsg) {
 		return
 	}
 	k := reviewPageKey{msg.Path, msg.Hunk, msg.From / reviewPageSize}
-	i := slices.IndexFunc(r.diff.Files, func(f review.File) bool { return f.Path == msg.Path })
+	i := -1
+	for idx, f := range r.diff.Files {
+		if f.Path == msg.Path {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return
 	}

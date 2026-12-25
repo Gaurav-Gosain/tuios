@@ -357,7 +357,14 @@ func ownRows(d *edit.Doc, ptr string) error {
 		attr := rowsAttr(n)
 		key := stateKey(n.AttrString(attr))
 		parts, _ := usesKey(d.Root(), key)
-		if slices.ContainsFunc(parts, func(p string) bool { return d.Root().At(p).Type == "data" }) {
+		found := false
+		for _, p := range parts {
+			if d.Root().At(p).Type == "data" {
+				found = true
+				break
+			}
+		}
+		if found {
 			continue
 		}
 		if list, ok := rowsIn(d.Root(), n); ok {

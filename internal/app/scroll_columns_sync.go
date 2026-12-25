@@ -42,7 +42,11 @@ func (m *OS) sendScrollColumnOps() bool {
 		m.colsSeen = make(map[int]string)
 	}
 	cur := m.scrollColumnsState()
-	workspaces := slices.Sorted(maps.Keys(cur))
+	workspaces := make([]int, 0, len(cur))
+	for k := range cur {
+		workspaces = append(workspaces, k)
+	}
+	slices.Sort(workspaces)
 	for ws := range m.colsSeen {
 		if _, ok := cur[ws]; !ok {
 			workspaces = append(workspaces, ws)

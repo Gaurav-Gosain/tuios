@@ -235,7 +235,12 @@ func PresetCheatSheet(name string) (CheatSheet, error) {
 		if len(gate) == 0 {
 			continue
 		}
-		for _, action := range slices.Sorted(maps.Keys(sub.preset)) {
+		actionKeys := make([]string, 0, len(sub.preset))
+		for k := range sub.preset {
+			actionKeys = append(actionKeys, k)
+		}
+		slices.Sort(actionKeys)
+		for _, action := range actionKeys {
 			if keys := sub.resolve[action]; len(keys) > 0 {
 				sheet.Same = append(sheet.Same, CheatSheetLine{
 					Keys: leader + " " + gate[0] + " " + strings.Join(keys, " or "),
@@ -246,7 +251,11 @@ func PresetCheatSheet(name string) (CheatSheet, error) {
 	}
 	menu := leader + " " + strings.Join(kb.PrefixMode["prefix_tuios"], " or ")
 	tuios := DefaultConfig().Keybindings.PrefixMode
-	moved := slices.Sorted(maps.Keys(p.TuiosPrefix))
+	moved := make([]string, 0, len(p.TuiosPrefix))
+	for k := range p.TuiosPrefix {
+		moved = append(moved, k)
+	}
+	slices.Sort(moved)
 	for _, action := range moved {
 		keys := kb.TuiosPrefix[action]
 		if len(keys) == 0 {

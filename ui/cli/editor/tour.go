@@ -46,9 +46,13 @@ func (e *Editor) startTour() {
 	e.wish.on = false
 	list, at := e.stops(), 0
 	if from > 0 && from < len(e.targets) {
-		at = slices.IndexFunc(list, func(t target) bool {
-			return slices.ContainsFunc(e.targets[from:], func(o target) bool { return o.r == t.r })
-		})
+		at = -1
+		for idx, t := range list {
+			if slices.ContainsFunc(e.targets[from:], func(o target) bool { return o.r == t.r }) {
+				at = idx
+				break
+			}
+		}
 		if e.side != nil && at+1 < len(list) {
 			at++
 		}

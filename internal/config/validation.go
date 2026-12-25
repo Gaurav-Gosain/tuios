@@ -149,7 +149,14 @@ func ValidateConfig(cfg *UserConfig) *ValidationResult {
 			where = append(where, l.Action+" in "+l.Source.String())
 		}
 		how := fmt.Sprintf("Run `tuios keybinds unbind <action> %s` to take the key off one of them.", key)
-		if slices.ContainsFunc(actions, func(a string) bool { return strings.HasPrefix(a, CommandActionPrefix) }) {
+		found := false
+		for _, a := range actions {
+			if strings.HasPrefix(a, CommandActionPrefix) {
+				found = true
+				break
+			}
+		}
+		if found {
 			how = "To move a command entry, edit its key in the [[keybindings.command]] table of config.toml. For an action, run `tuios keybinds unbind <action> " + key + "`."
 		}
 		result.Warnings = append(result.Warnings, ValidationError{
@@ -853,7 +860,14 @@ func keyHolder(cfg *UserConfig, section keySection, action, key string) string {
 		if other == action {
 			continue
 		}
-		if slices.ContainsFunc(keys, func(k string) bool { return sameKeyPress(k, key) }) {
+		found := false
+		for _, k := range keys {
+			if sameKeyPress(k, key) {
+				found = true
+				break
+			}
+		}
+		if found {
 			holders = append(holders, other)
 		}
 	}

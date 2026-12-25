@@ -2,7 +2,6 @@ package app
 
 import (
 	"image/color"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -54,7 +53,17 @@ func (r *reviewState) reviewWhoCounts() []reviewWhoCount {
 	var out []reviewWhoCount
 	for i, a := range r.diff.Authors {
 		who := r.reviewWho(i + 1)
-		if a.Kind != "agent" || count[who] == 0 || slices.ContainsFunc(out, func(c reviewWhoCount) bool { return c.who == who }) {
+		if a.Kind != "agent" || count[who] == 0 {
+			continue
+		}
+		dup := false
+		for _, c := range out {
+			if c.who == who {
+				dup = true
+				break
+			}
+		}
+		if dup {
 			continue
 		}
 		out = append(out, reviewWhoCount{who, count[who]})
@@ -96,7 +105,12 @@ func (r *reviewState) reviewFileShown(f *review.File) bool {
 		o := r.fileOrigin(f)
 		return o == 0 || !r.filter.hidden[r.reviewWho(o)]
 	}
-	return slices.ContainsFunc(f.Hunks, r.reviewHunkShown)
+	for _, item := range f.Hunks {
+		if r.reviewHunkShown(item) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *reviewState) reviewHiddenHunks() int {
@@ -214,7 +228,13 @@ func (m *OS) reviewFilterTo(hidden map[string]bool) {
 	}
 	r.filter.hidden = hidden
 	r.rebuildFiles()
-	at := slices.IndexFunc(r.files, func(e reviewFileEntry) bool { return e.path == path })
+	at := -1
+	for i, e := range r.files {
+		if e.path == path {
+			at = i
+			break
+		}
+	}
 	if at < 0 {
 		r.file, r.cursor, r.scroll = 0, 0, 0
 		return

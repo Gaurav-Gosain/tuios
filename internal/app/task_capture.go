@@ -269,7 +269,13 @@ func (m *OS) applyTCAgents(msg tcAgentsMsg) {
 		cur = m.Inbox.ck.spawnLast
 	}
 	s.agents = msg.agents
-	s.agent = max(slices.IndexFunc(s.agents, func(a spawnAgent) bool { return a.id == cur }), 0)
+	s.agent = 0
+	for i, a := range s.agents {
+		if a.id == cur {
+			s.agent = i
+			break
+		}
+	}
 }
 
 func (m *OS) closeTaskCapture(keep bool) {

@@ -121,7 +121,13 @@ func (m *OS) ckFarCard(c session.TaskRow) bool {
 
 func (m *OS) applyTaskEvent(action string, row session.TaskRow) {
 	ck := &m.Inbox.ck
-	i := slices.IndexFunc(ck.cards, func(c session.TaskRow) bool { return c.Host == "" && c.Session == row.Session && c.ID == row.ID })
+	i := -1
+	for idx, c := range ck.cards {
+		if c.Host == "" && c.Session == row.Session && c.ID == row.ID {
+			i = idx
+			break
+		}
+	}
 	switch {
 	case action == session.TaskActionRemoved:
 		if i >= 0 {

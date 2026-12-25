@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -75,7 +74,13 @@ func (m *OS) unwatchedTitles() map[string]string {
 		return nil
 	}
 	unwatched := m.windowUnwatched
-	any := slices.ContainsFunc(m.Windows, unwatched)
+	any := false
+	for _, item := range m.Windows {
+		if unwatched(item) {
+			any = true
+			break
+		}
+	}
 	if !any {
 		return nil
 	}

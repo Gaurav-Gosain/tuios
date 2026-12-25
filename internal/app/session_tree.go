@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -264,7 +263,13 @@ func (m *OS) railSessionOrder(nodes []sessiontree.Node) []sessiontree.Node {
 }
 
 func railNeighbourIn(sessions []sessiontree.Node, delta int) string {
-	current := slices.IndexFunc(sessions, func(s sessiontree.Node) bool { return s.IsCurrent })
+	current := -1
+	for i, s := range sessions {
+		if s.IsCurrent {
+			current = i
+			break
+		}
+	}
 	if len(sessions) < 2 || current < 0 {
 		return ""
 	}

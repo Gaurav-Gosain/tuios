@@ -4,8 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -400,7 +400,14 @@ func (p *protocolTurns) add(window string, t ReadAgentTurn) {
 		p.panes[window] = h
 	}
 	turns := h.turns
-	if i := slices.IndexFunc(turns, func(o ReadAgentTurn) bool { return o.Key == t.Key }); i >= 0 {
+	matchIdx := -1
+	for idx, o := range turns {
+		if o.Key == t.Key {
+			matchIdx = idx
+			break
+		}
+	}
+	if i := matchIdx; i >= 0 {
 		if turns[i].End != "" || t.End == "" {
 			return
 		}
@@ -551,7 +558,12 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 }
 
 func pickKey(turns []ReadAgentTurn, key string) int {
-	return slices.IndexFunc(turns, func(t ReadAgentTurn) bool { return slices.Contains(t.keys, key) })
+	for i, t := range turns {
+		if slices.Contains(t.keys, key) {
+			return i
+		}
+	}
+	return -1
 }
 
 func (r *ReadAgentResult) finished(turns []ReadAgentTurn, want int, match func(ReadAgentTurn) bool) {
@@ -770,7 +782,14 @@ func plainShell(info foregroundInfo) bool {
 	if len(info.argv) == 0 {
 		return false
 	}
-	if slices.ContainsFunc(info.argv[1:], func(a string) bool { return !strings.HasPrefix(a, "-") || a == "-c" }) {
+	found := false
+	for _, a := range info.argv[1:] {
+		if !strings.HasPrefix(a, "-") || a == "-c" {
+			found = true
+			break
+		}
+	}
+	if found {
 		return false
 	}
 	return slices.Contains(paneShells, strings.TrimPrefix(filepath.Base(info.argv[0]), "-"))

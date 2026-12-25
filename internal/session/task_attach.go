@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -223,7 +222,12 @@ func sessionAttachBytes(st *SessionState) int64 {
 }
 
 func attachIndex(tk *TaskState, name string) int {
-	return slices.IndexFunc(tk.Attachments, func(a TaskAttachment) bool { return a.Name == name })
+	for i, a := range tk.Attachments {
+		if a.Name == name {
+			return i
+		}
+	}
+	return -1
 }
 
 type attachTaskParams struct {
@@ -515,10 +519,22 @@ func (d *Daemon) verbAttachTask(cs *connState, params json.RawMessage) (any, *ve
 			} else {
 				fresh++
 			}
-			if it.att.Hash != "" && !slices.ContainsFunc(st.Tasks, func(t TaskState) bool {
-				return slices.ContainsFunc(t.Attachments, func(a TaskAttachment) bool { return a.Hash == it.att.Hash })
-			}) {
-				newBytes += it.att.Size
+			if it.att.Hash != "" {
+				seenHash := false
+				for _, t := range st.Tasks {
+					for _, a := range t.Attachments {
+						if a.Hash == it.att.Hash {
+							seenHash = true
+							break
+						}
+					}
+					if seenHash {
+						break
+					}
+				}
+				if !seenHash {
+					newBytes += it.att.Size
+				}
 			}
 			added = append(added, it)
 		}
@@ -553,7 +569,14 @@ func (d *Daemon) verbAttachTask(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	for _, h := range olds {
-		if !slices.ContainsFunc(items, func(it attachItem) bool { return it.att.Hash == h }) {
+		found := false
+		for _, it := range items {
+			if it.att.Hash == h {
+				found = true
+				break
+			}
+		}
+		if !found {
 			sweep = append(sweep, h)
 		}
 	}

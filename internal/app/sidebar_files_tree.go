@@ -170,7 +170,14 @@ func (m *OS) fileTreeForgetGone() {
 		default:
 			continue
 		}
-		if !slices.ContainsFunc(entries, func(e fileEntry) bool { return e.Dir && e.Name == name }) {
+		found := false
+		for _, e := range entries {
+			if e.Dir && e.Name == name {
+				found = true
+				break
+			}
+		}
+		if !found {
 			delete(set, key)
 		}
 	}

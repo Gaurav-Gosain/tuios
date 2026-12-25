@@ -318,14 +318,28 @@ func narrowFilesRoots(was, now config.LinkPolicy) (roots []string, widens bool) 
 		}
 	}
 	for _, r := range b {
-		if slices.ContainsFunc(a, func(w string) bool { return pathUnder(r, w) }) {
+		found := false
+		for _, w := range a {
+			if pathUnder(r, w) {
+				found = true
+				break
+			}
+		}
+		if found {
 			add(r)
 		} else {
 			widens = true
 		}
 	}
 	for _, r := range a {
-		if slices.ContainsFunc(b, func(n string) bool { return pathUnder(r, n) }) {
+		matched := false
+		for _, n := range b {
+			if pathUnder(r, n) {
+				matched = true
+				break
+			}
+		}
+		if matched {
 			add(r)
 		}
 	}
@@ -349,14 +363,28 @@ func narrowReadRoots(was, now config.LinkPolicy) (roots []string, widens bool) {
 		}
 	}
 	for _, r := range b {
-		if slices.ContainsFunc(a, func(w string) bool { return pathUnder(r, w) }) {
+		found := false
+		for _, w := range a {
+			if pathUnder(r, w) {
+				found = true
+				break
+			}
+		}
+		if found {
 			add(r)
 		} else {
 			widens = true
 		}
 	}
 	for _, r := range a {
-		if slices.ContainsFunc(b, func(n string) bool { return pathUnder(r, n) }) {
+		matched := false
+		for _, n := range b {
+			if pathUnder(r, n) {
+				matched = true
+				break
+			}
+		}
+		if matched {
 			add(r)
 		}
 	}

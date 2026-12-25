@@ -30,7 +30,14 @@ func GroupBySpace(nodes []Node, within func([]Node) []Node) []Node {
 	if within == nil {
 		within = func(n []Node) []Node { return n }
 	}
-	if !slices.ContainsFunc(nodes, func(n Node) bool { return n.Space != "" }) {
+	found := false
+	for _, n := range nodes {
+		if n.Space != "" {
+			found = true
+			break
+		}
+	}
+	if !found {
 		return within(nodes)
 	}
 	members := map[string][]Node{}

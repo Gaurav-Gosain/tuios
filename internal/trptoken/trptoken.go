@@ -188,9 +188,14 @@ func Validate(spec Spec) (Spec, error) {
 		if spec.SessionID == "" {
 			return spec, errors.New("panes must be in the session of the token: give the session too")
 		}
-		if !slices.ContainsFunc(grants, func(g string) bool {
-			return g == config.PaneGrantWrite || g == config.PaneGrantFan || g == config.PaneGrantRespond
-		}) {
+		found := false
+		for _, g := range grants {
+			if g == config.PaneGrantWrite || g == config.PaneGrantFan || g == config.PaneGrantRespond {
+				found = true
+				break
+			}
+		}
+		if !found {
 			return spec, errors.New("panes limit what the token types into, so give it write, fan or respond")
 		}
 		if len(spec.Panes) > MaxPanes {
@@ -401,7 +406,13 @@ func (s *Store) Revoke(id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	i := slices.IndexFunc(recs, func(r Record) bool { return r.ID == id })
+	i := -1
+	for idx, r := range recs {
+		if r.ID == id {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return false, nil
 	}

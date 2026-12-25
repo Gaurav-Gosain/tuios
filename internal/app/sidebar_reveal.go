@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 )
@@ -36,18 +35,36 @@ func (m *OS) sidebarAttachedRow(sessions, rows []sessiontree.Node, attached stri
 	isAttached := func(n sessiontree.Node) bool {
 		return n.Kind == sessiontree.KindSession && n.ID == attached && !isRemoteNode(n)
 	}
-	if i := slices.IndexFunc(rows, isAttached); i >= 0 {
+	matchIdx := -1
+	for idx, item := range rows {
+		if isAttached(item) {
+			matchIdx = idx
+			break
+		}
+	}
+	if i := matchIdx; i >= 0 {
 		return i
 	}
-	at := slices.IndexFunc(sessions, isAttached)
+	at := -1
+	for pos, elem := range sessions {
+		if isAttached(elem) {
+			at = pos
+			break
+		}
+	}
 	if at < 0 {
 		return -1
 	}
 	node := sessions[at]
 	if node.Worktree != nil {
-		if i := slices.IndexFunc(rows, func(n sessiontree.Node) bool {
-			return sidebarRepoOfRow(n) == node.Worktree.Repo && n.Space == node.Space
-		}); i >= 0 {
+		foundIdx := -1
+		for k, n := range rows {
+			if sidebarRepoOfRow(n) == node.Worktree.Repo && n.Space == node.Space {
+				foundIdx = k
+				break
+			}
+		}
+		if i := foundIdx; i >= 0 {
 			return i
 		}
 	}
@@ -55,9 +72,12 @@ func (m *OS) sidebarAttachedRow(sessions, rows []sessiontree.Node, attached stri
 	if isGlobalSessionRow(node) {
 		host = GlobalSessionName
 	}
-	return slices.IndexFunc(rows, func(n sessiontree.Node) bool {
-		return n.Kind == sessiontree.KindHost && n.Host == host
-	})
+	for i, n := range rows {
+		if n.Kind == sessiontree.KindHost && n.Host == host {
+			return i
+		}
+	}
+	return -1
 }
 
 func (m *OS) sidebarRecordReveal() {

@@ -216,13 +216,25 @@ func discardChanges(c command, _ Call) bool {
 var pipeTargets = []string{"sh", "bash", "zsh", "dash", "ksh", "fish", "python", "python3", "node"}
 
 func pipeToShell(c command, _ Call) bool {
-	if slices.ContainsFunc(c.fedBy, isDownload) {
+	found := false
+	for _, item := range c.fedBy {
+		if isDownload(item) {
+			found = true
+			break
+		}
+	}
+	if found {
 		return true
 	}
 	if !slices.Contains(pipeTargets, c.name()) && !c.sudo {
 		return false
 	}
-	return slices.ContainsFunc(c.pipedFrom, isDownload)
+	for _, elem := range c.pipedFrom {
+		if isDownload(elem) {
+			return true
+		}
+	}
+	return false
 }
 
 func isDownload(argv []string) bool {
@@ -380,7 +392,12 @@ func writesOutside(c command, call Call) bool {
 }
 
 func anyOutside(paths []string, call Call) bool {
-	return slices.ContainsFunc(paths, func(p string) bool { return outside(p, call) })
+	for _, p := range paths {
+		if outside(p, call) {
+			return true
+		}
+	}
+	return false
 }
 
 func flagValues(args []string, short, long string) []string {

@@ -543,7 +543,13 @@ func (d *Daemon) queueResumeAs(job resumeJob, always bool) string {
 	if low {
 		waits = resumeWaitsMemory
 	}
-	at := slices.IndexFunc(q.jobs, func(j resumeJob) bool { return j.window == job.window })
+	at := -1
+	for i, j := range q.jobs {
+		if j.window == job.window {
+			at = i
+			break
+		}
+	}
 	if at < 0 {
 		job.offered = d.attention.setResumeWait(job.session, job.window, waits)
 		q.jobs = append(q.jobs, job)

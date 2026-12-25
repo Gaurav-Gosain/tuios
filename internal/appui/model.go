@@ -172,7 +172,13 @@ func (m *Model) setUp(up bool) {
 }
 
 func applyAttention(items []dc.AttentionItem, action string, it dc.AttentionItem) []dc.AttentionItem {
-	i := slices.IndexFunc(items, func(x dc.AttentionItem) bool { return x.ID == it.ID })
+	i := -1
+	for idx, x := range items {
+		if x.ID == it.ID {
+			i = idx
+			break
+		}
+	}
 	switch {
 	case action == dc.AttentionClosed && it.Closed == dc.AttentionClosedSnoozed:
 		it.Closed = ""

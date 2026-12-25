@@ -633,7 +633,14 @@ func (q *agentQueues) nextQuestion(window string) (g *queueQuestion, stale []str
 	}
 	var kept []*queueQuestion
 	for _, old := range q.questions[window] {
-		if len(old.entries) > 0 && !slices.ContainsFunc(old.entries, func(e *queueEntry) bool { return e.state != queueAsks || !slices.Contains(entries, e) }) {
+		valid := len(old.entries) > 0
+		for _, e := range old.entries {
+			if e.state != queueAsks || !slices.Contains(entries, e) {
+				valid = false
+				break
+			}
+		}
+		if valid {
 			kept = append(kept, old)
 			continue
 		}

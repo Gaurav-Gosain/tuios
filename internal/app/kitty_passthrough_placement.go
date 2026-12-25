@@ -478,7 +478,12 @@ func (kp *KittyPassthrough) replaceChromeOccluders(rects []cellRect) bool {
 }
 
 func (kp *KittyPassthrough) overlapsChrome(r cellRect) bool {
-	return slices.ContainsFunc(kp.chromeOccluders, r.overlaps)
+	for _, item := range kp.chromeOccluders {
+		if r.overlaps(item) {
+			return true
+		}
+	}
+	return false
 }
 
 // HideAllPlacements hides all visible image placements. Used during resize

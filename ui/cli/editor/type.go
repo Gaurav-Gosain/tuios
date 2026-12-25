@@ -349,7 +349,13 @@ func blank(s string) bool { return strings.TrimSpace(s) == "" }
 
 func match(g []glyph, text string, wraps bool) ([]image.Point, int) {
 	words := []rune(text)
-	first := slices.IndexFunc(words, func(r rune) bool { return !blank(string(r)) })
+	first := -1
+	for idx, r := range words {
+		if !blank(string(r)) {
+			first = idx
+			break
+		}
+	}
 	if first < 0 {
 		return nil, 0
 	}
@@ -472,7 +478,13 @@ func hasNumber(n *tml.Node) bool {
 
 func (e *Editor) typeOne(end string) bool {
 	all, _ := e.turns(e.sel)
-	i := slices.IndexFunc(all, func(s spot) bool { return strings.HasSuffix(s.id, end) })
+	i := -1
+	for idx, s := range all {
+		if strings.HasSuffix(s.id, end) {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return false
 	}
@@ -506,7 +518,13 @@ func (e *Editor) startTyping(unit string, s *spot) {
 
 func (e *Editor) spotNow() (spot, bool) {
 	all, _ := e.spots(e.typing.unit)
-	i := slices.IndexFunc(all, func(s spot) bool { return s.id == e.typing.id })
+	i := -1
+	for idx, s := range all {
+		if s.id == e.typing.id {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return spot{}, false
 	}

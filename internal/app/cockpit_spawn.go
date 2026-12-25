@@ -286,7 +286,14 @@ func (m *OS) spawnWireTask(s *spawnSheet) {
 }
 
 func spawnStashImages(call inboxVerbCall, sess string, parts []composer.Part) (string, error) {
-	if !slices.ContainsFunc(parts, func(p composer.Part) bool { return p.Kind == composer.PartImage && p.Image != nil }) {
+	found := false
+	for _, p := range parts {
+		if p.Kind == composer.PartImage && p.Image != nil {
+			found = true
+			break
+		}
+	}
+	if !found {
 		return "", nil
 	}
 	var b strings.Builder
@@ -473,7 +480,12 @@ func (m *OS) spawnSortAgents(s *spawnSheet) {
 		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(b.seen, a.seen), cmp.Compare(common(a), common(b)), cmp.Compare(a.cmd, b.cmd))
 	})
 	find := func(id string) int {
-		return max(slices.IndexFunc(s.agents, func(a spawnAgent) bool { return a.id == id }), 0)
+		for idx, a := range s.agents {
+			if a.id == id {
+				return idx
+			}
+		}
+		return 0
 	}
 	s.agent = find(picked)
 	for i, id := range vary {
@@ -656,7 +668,12 @@ func (m *OS) applySpawnInfo(msg spawnInfoMsg) tea.Cmd {
 		if i >= len(s.agents) {
 			return i
 		}
-		return max(slices.IndexFunc(agents, func(a spawnAgent) bool { return a.id == s.agents[i].id }), 0)
+		for idx, a := range agents {
+			if a.id == s.agents[i].id {
+				return idx
+			}
+		}
+		return 0
 	}
 	s.agent = moved(s.agent)
 	for i, v := range s.vary {

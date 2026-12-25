@@ -28,7 +28,13 @@ func (m *OS) machineCycleOrder() []string {
 }
 
 func (m *OS) hostCycleSession(host string) string {
-	i := slices.IndexFunc(m.FederationHosts, func(h FederationHost) bool { return h.Name == host })
+	i := -1
+	for idx, h := range m.FederationHosts {
+		if h.Name == host {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return ""
 	}
@@ -37,11 +43,21 @@ func (m *OS) hostCycleSession(host string) string {
 	if len(sessions) == 0 {
 		return ""
 	}
-	if want := m.shownOn[host]; want != "" &&
-		slices.ContainsFunc(sessions, func(s FederationSession) bool { return s.Name == want }) {
-		return want
+	if want := m.shownOn[host]; want != "" {
+		for _, s := range sessions {
+			if s.Name == want {
+				return want
+			}
+		}
 	}
-	if j := slices.IndexFunc(sessions, func(s FederationSession) bool { return s.Attached }); j >= 0 {
+	j := -1
+	for pos, s := range sessions {
+		if s.Attached {
+			j = pos
+			break
+		}
+	}
+	if j >= 0 {
 		return sessions[j].Name
 	}
 	return sessions[0].Name

@@ -78,7 +78,12 @@ func (l *pasted) read(header *bool) bool {
 		return false
 	}
 	t.Rows = slices.DeleteFunc(t.Rows, func(r []string) bool {
-		return !slices.ContainsFunc(r, func(s string) bool { return strings.TrimSpace(s) != "" })
+		for _, s := range r {
+			if strings.TrimSpace(s) != "" {
+				return false
+			}
+		}
+		return true
 	})
 	if len(t.Rows) == 0 {
 		l.e.note, l.e.bad = "There are no rows in what you pasted.", true
@@ -193,7 +198,12 @@ func (l *pasted) guess() {
 }
 
 func (l *pasted) askAt(col int) int {
-	return slices.IndexFunc(l.asks, func(a ask) bool { return a.col == col })
+	for i, a := range l.asks {
+		if a.col == col {
+			return i
+		}
+	}
+	return -1
 }
 
 func (l *pasted) key1(i int) string {

@@ -935,7 +935,13 @@ func (lc *LayeredConfig) dropInOf(l ConfigLayer) ConfigLayer {
 		if l.Kind != LayerInclude {
 			return ConfigLayer{}
 		}
-		i := slices.IndexFunc(lc.Layers, func(o ConfigLayer) bool { return o.Path == l.From })
+		i := -1
+		for idx, o := range lc.Layers {
+			if o.Path == l.From {
+				i = idx
+				break
+			}
+		}
 		if i < 0 {
 			return ConfigLayer{}
 		}

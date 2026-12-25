@@ -102,7 +102,12 @@ func scanStringQuery(b []byte, i int, isQuery func([]byte) bool) (end int, query
 }
 
 func oscQuery(body []byte) bool {
-	return slices.ContainsFunc(bytes.Split(body, []byte(";")), func(f []byte) bool { return string(f) == "?" })
+	for _, f := range bytes.Split(body, []byte(";")) {
+		if string(f) == "?" {
+			return true
+		}
+	}
+	return false
 }
 
 func dcsQuery(body []byte) bool {
@@ -114,5 +119,10 @@ func apcQuery(body []byte) bool {
 		return false
 	}
 	ctrl, _, _ := bytes.Cut(body[1:], []byte(";"))
-	return slices.ContainsFunc(bytes.Split(ctrl, []byte(",")), func(kv []byte) bool { return string(kv) == "a=q" })
+	for _, kv := range bytes.Split(ctrl, []byte(",")) {
+		if string(kv) == "a=q" {
+			return true
+		}
+	}
+	return false
 }

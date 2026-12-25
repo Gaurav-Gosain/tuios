@@ -9,7 +9,6 @@ import (
 	"image/color"
 	"io/fs"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -272,10 +271,13 @@ func (m *OS) quickLookMenu(f fileMenuTarget) tea.Cmd {
 	}
 	t := quickLookTarget{path: filepath.Join(f.Dir, f.Name), name: f.Name, dir: f.IsDir}
 	m.quickLookPlace(&t)
-	row := slices.IndexFunc(m.SidebarNav, func(r sidebarNavRow) bool {
-		got, ok := m.quickLookRowTarget(r)
-		return ok && got == t
-	})
+	row := -1
+	for i, r := range m.SidebarNav {
+		if got, ok := m.quickLookRowTarget(r); ok && got == t {
+			row = i
+			break
+		}
+	}
 	if row < 0 {
 		m.ShowNotification("The file is not in the list now.", "info", m.Settings.NotificationDuration)
 		return nil

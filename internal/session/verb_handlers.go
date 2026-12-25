@@ -1971,7 +1971,14 @@ func transcriptPathAllowed(tr *harness.Transcript, path string, peer func(string
 			roots = append(roots, r)
 		}
 	}
-	if !slices.ContainsFunc(roots, func(r string) bool { return r != "" }) {
+	found := false
+	for _, r := range roots {
+		if r != "" {
+			found = true
+			break
+		}
+	}
+	if !found {
 		return "", "the harness has no transcript folder"
 	}
 	if !filepath.IsAbs(path) {

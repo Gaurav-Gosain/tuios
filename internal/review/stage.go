@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -91,9 +90,21 @@ func IndexChange(ctx context.Context, dir, mode, path string, context int, maxUn
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(files, func(f File) bool { return f.Path == path })
+	i := -1
+	for idx, f := range files {
+		if f.Path == path {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
-		i = slices.IndexFunc(files, func(f File) bool { return f.OldPath == path })
+		i = -1
+		for pos, f := range files {
+			if f.OldPath == path {
+				i = pos
+				break
+			}
+		}
 	}
 	if i < 0 {
 		return nil, nil

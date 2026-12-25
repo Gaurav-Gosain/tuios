@@ -600,7 +600,12 @@ func (m *OS) sidebarChildRow(e sidebarAgentEntry, cw int, pal chromekit.Palette,
 }
 
 func sidebarAgentsHaveChildren(agents []sidebarAgentEntry) bool {
-	return slices.ContainsFunc(agents, func(e sidebarAgentEntry) bool { return len(e.Children) > 0 })
+	for _, e := range agents {
+		if len(e.Children) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *OS) sidebarSubagentDemand(agents []sidebarAgentEntry) int {

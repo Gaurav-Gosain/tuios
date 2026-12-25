@@ -681,7 +681,14 @@ func checkParamNames(verb string, entry verbEntry, params json.RawMessage) *verb
 	}
 
 	for name := range got {
-		if slices.ContainsFunc(entry.params, func(p verbParam) bool { return p.Name == name }) {
+		found := false
+		for _, p := range entry.params {
+			if p.Name == name {
+				found = true
+				break
+			}
+		}
+		if found {
 			continue
 		}
 		return hintedVerbError(ErrVerbInvalidParams,

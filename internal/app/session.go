@@ -1635,7 +1635,12 @@ func (m *OS) SyncStateToDaemon() {
 func tilingKey(state *session.SessionState) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%t|%s", state.AutoTiling, state.LayoutMode)
-	for _, ws := range slices.Sorted(maps.Keys(state.WorkspaceLayoutModes)) {
+	wsKeys := make([]int, 0, len(state.WorkspaceLayoutModes))
+	for k := range state.WorkspaceLayoutModes {
+		wsKeys = append(wsKeys, k)
+	}
+	slices.Sort(wsKeys)
+	for _, ws := range wsKeys {
 		fmt.Fprintf(&b, "|%d=%s", ws, state.WorkspaceLayoutModes[ws])
 	}
 	return b.String()
@@ -1644,7 +1649,12 @@ func tilingKey(state *session.SessionState) string {
 func focusKey(state *session.SessionState) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d|%s", state.CurrentWorkspace, state.FocusedWindowID)
-	for _, w := range slices.Sorted(maps.Keys(state.WorkspaceFocus)) {
+	wKeys := make([]int, 0, len(state.WorkspaceFocus))
+	for k := range state.WorkspaceFocus {
+		wKeys = append(wKeys, k)
+	}
+	slices.Sort(wKeys)
+	for _, w := range wKeys {
 		fmt.Fprintf(&b, "|%d=%s", w, state.WorkspaceFocus[w])
 	}
 	if s := state.ScrollStrip; s != nil {

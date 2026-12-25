@@ -55,7 +55,12 @@ func (e *Editor) watch(now time.Time) {
 		return
 	}
 	names := ""
-	for _, key := range slices.Sorted(maps.Keys(files)) {
+	keyKeys := make([]string, 0, len(files))
+	for k := range files {
+		keyKeys = append(keyKeys, k)
+	}
+	slices.Sort(keyKeys)
+	for _, key := range keyKeys {
 		names += key + "\n" + files[key] + "\n"
 	}
 	if names == e.looked && now.Sub(e.lookedAt) < lookEvery {

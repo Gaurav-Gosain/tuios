@@ -2,7 +2,6 @@ package app
 
 import (
 	"image/color"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1180,7 +1179,13 @@ func (m *OS) reviewFooter(width int, pal chromekit.Palette) string {
 		}
 		hints := []overlay.Hint{{Key: overlay.EnterGlyph, Label: "save"}, {Key: "esc", Label: "drop"}}
 		if rs := m.reviewReceivers(); ed.draft == "" && len(rs) > 1 {
-			i := slices.IndexFunc(rs, func(x reviewReceiver) bool { return x.to == ed.to })
+			i := -1
+			for idx, x := range rs {
+				if x.to == ed.to {
+					i = idx
+					break
+				}
+			}
 			hints = append(hints, overlay.Hint{Key: "@", Label: "to " + rs[(i+1)%len(rs)].name})
 		}
 		return m.reviewFooterHints(hints, width, pal)

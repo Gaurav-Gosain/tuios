@@ -101,7 +101,13 @@ func (m *Model) registerReviewVerbs() {
 			list = append(list, note)
 			event["path"], event["line"], event["text"] = note.Path, note.Line, note.Text
 		case "edit":
-			i := slices.IndexFunc(list, func(x review.Note) bool { return x.ID == str(p, "id") })
+			i := -1
+			for idx, x := range list {
+				if x.ID == str(p, "id") {
+					i = idx
+					break
+				}
+			}
 			if i < 0 {
 				return nil, &session.VerbCallError{Code: session.ErrVerbNoNotes, Message: "no such note"}
 			}

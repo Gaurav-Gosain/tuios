@@ -171,7 +171,12 @@ func (tk *TaskState) workable(window string) *verbError {
 }
 
 func taskIndex(tasks []TaskState, id string) int {
-	return slices.IndexFunc(tasks, func(tk TaskState) bool { return tk.ID == id })
+	for i, tk := range tasks {
+		if tk.ID == id {
+			return i
+		}
+	}
+	return -1
 }
 
 func nextFreeTask(st *SessionState, liveFans map[string]bool, projectOnly bool) int {
@@ -179,15 +184,18 @@ func nextFreeTask(st *SessionState, liveFans map[string]bool, projectOnly bool) 
 	if st.Worktree != nil {
 		own = st.Worktree.FanID
 	}
-	return slices.IndexFunc(st.Tasks, func(tk TaskState) bool {
+	for i, tk := range st.Tasks {
 		if tk.FanID != "" && tk.FanID != own && liveFans[tk.FanID] {
-			return false
+			continue
 		}
 		if projectOnly && tk.Project == "" {
-			return false
+			continue
 		}
-		return tk.Holder == "" && tk.Blocked == nil && tk.Stage != TaskStageDone && !tk.AskFirst
-	})
+		if tk.Holder == "" && tk.Blocked == nil && tk.Stage != TaskStageDone && !tk.AskFirst {
+			return i
+		}
+	}
+	return -1
 }
 
 func newTaskID(st *SessionState) string {

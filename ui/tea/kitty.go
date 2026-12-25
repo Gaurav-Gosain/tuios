@@ -290,7 +290,14 @@ func (k *kittyHost) String() string {
 		out = append(out, "\x1b8"...)
 	}
 	for _, s := range k.shown {
-		if !slices.ContainsFunc(want, func(q kittyShown) bool { return q.id == s.id && q.part == s.part }) {
+		found := false
+		for _, q := range want {
+			if q.id == s.id && q.part == s.part {
+				found = true
+				break
+			}
+		}
+		if !found {
 			out = appendKittyDelete(out, s.id, s.part)
 		}
 	}
@@ -400,9 +407,14 @@ func (k *kittyHost) trim(out []byte) []byte {
 }
 
 func (k *kittyHost) wants(key string) bool {
-	return slices.ContainsFunc(k.want, func(p kittyPlace) bool {
-		return slices.ContainsFunc(p.copies[:], func(c kittyCopy) bool { return c.key == key })
-	})
+	for _, p := range k.want {
+		for _, c := range p.copies {
+			if c.key == key {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (k *kittyHost) close() string {

@@ -641,7 +641,12 @@ func (k denyKeys) holds(p string) bool {
 
 func (k denyKeys) covers(p string) bool {
 	fp := newDenyKey(p)
-	return slices.ContainsFunc(k, fp.under)
+	for _, item := range k {
+		if fp.under(item) {
+			return true
+		}
+	}
+	return false
 }
 
 const denyKeysTTL = 2 * time.Second
@@ -760,7 +765,14 @@ func (d *Daemon) checkLinkRead(cs *connState, path string) *verbError {
 	if policy.FilesReadRoots != nil && plainLinkPath(path) {
 		_, writeRoots := d.linkWriteRoots(policy)
 		roots := append(linkPathsOf(policy.FilesReadRoots), writeRoots...)
-		if !slices.ContainsFunc(roots, func(r string) bool { return pathUnder(real, r) }) {
+		found := false
+		for _, r := range roots {
+			if pathUnder(real, r) {
+				found = true
+				break
+			}
+		}
+		if !found {
 			LogBasic("Link %s (peer %q) refused a file read of %s: outside the read roots", cs.clientID, policy.Peer, path)
 			return d.linkReadRootsError(policy, home, path)
 		}

@@ -357,7 +357,15 @@ func (d *Daemon) holdToPane(verb string, kind scopeKind, params json.RawMessage,
 	}
 	declares := func(name string) bool {
 		entry, ok := verbRegistry()[verb]
-		return ok && slices.ContainsFunc(entry.params, func(p verbParam) bool { return p.Name == name })
+		if !ok {
+			return false
+		}
+		for _, p := range entry.params {
+			if p.Name == name {
+				return true
+			}
+		}
+		return false
 	}
 	str := func(name string) string {
 		var s string

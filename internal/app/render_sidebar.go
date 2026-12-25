@@ -18,7 +18,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
-	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/ui"
@@ -1133,9 +1132,14 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	}
 	budget := sidebarBudgetLines(avail, plans, planRows, planRowH)
 	if peeking && !sidebarLayoutStacksAbove(plans, sidebarSectionTerminals, sidebarSectionSessions) {
-		if at := slices.IndexFunc(plans, func(p sidebarSectionPlan) bool {
-			return !p.Spacer && p.Section == sidebarSectionTerminals
-		}); at >= 0 {
+		matchIdx := -1
+		for pos, p := range plans {
+			if !p.Spacer && p.Section == sidebarSectionTerminals {
+				matchIdx = pos
+				break
+			}
+		}
+		if at := matchIdx; at >= 0 {
 			others := 0
 			for i, p := range plans {
 				if !p.Spacer && p.Section != sidebarSectionTerminals {
@@ -1847,9 +1851,17 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 func (m *OS) sidebarPublishNav(nav []sidebarNavRow, target sidebarNavRow, haveTarget bool) {
 	if m.sidebarCursorWantSet {
 		m.sidebarCursorWantSet = false
-		if !slices.ContainsFunc(nav, func(r sidebarNavRow) bool { return sidebarNavRowsEqual(r, target) }) &&
-			m.SidebarCursor >= 0 && m.SidebarCursor < len(m.SidebarNav) {
-			target = m.SidebarNav[m.SidebarCursor]
+		if m.SidebarCursor >= 0 && m.SidebarCursor < len(m.SidebarNav) {
+			hasTarget := false
+			for _, r := range nav {
+				if sidebarNavRowsEqual(r, target) {
+					hasTarget = true
+					break
+				}
+			}
+			if !hasTarget {
+				target = m.SidebarNav[m.SidebarCursor]
+			}
 		}
 	}
 	m.SidebarNav = nav
@@ -1881,7 +1893,12 @@ func (m *OS) sidebarPublishNav(nav []sidebarNavRow, target sidebarNavRow, haveTa
 
 func sidebarFileFallback(nav []sidebarNavRow, target sidebarNavRow) sidebarNavRow {
 	has := func(r sidebarNavRow) bool {
-		return slices.ContainsFunc(nav, func(n sidebarNavRow) bool { return sidebarNavRowsEqual(n, r) })
+		for _, n := range nav {
+			if sidebarNavRowsEqual(n, r) {
+				return true
+			}
+		}
+		return false
 	}
 	if has(target) {
 		return target
@@ -2249,7 +2266,12 @@ func (m *OS) sidebarFooter(variant, cw int, pal chromekit.Palette,
 }
 
 func (m *OS) windowIndexByID(id string) int {
-	return slices.IndexFunc(m.Windows, func(w *terminal.Window) bool { return w != nil && w.ID == id })
+	for i, w := range m.Windows {
+		if w != nil && w.ID == id {
+			return i
+		}
+	}
+	return -1
 }
 
 const railNoteMin = 4
@@ -2572,7 +2594,13 @@ func sidebarNoteKeepNow(tokens []sidebarAgentToken, avail int) []sidebarAgentTok
 }
 
 func sidebarNoteKeepSubagents(tokens []sidebarAgentToken, avail int) []sidebarAgentToken {
-	at := slices.IndexFunc(tokens, func(tk sidebarAgentToken) bool { return tk.Name == "subagents" })
+	at := -1
+	for idx, tk := range tokens {
+		if tk.Name == "subagents" {
+			at = idx
+			break
+		}
+	}
 	if at < 0 {
 		return tokens
 	}

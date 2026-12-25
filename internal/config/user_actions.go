@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -323,7 +322,12 @@ func (c *UserConfig) keyedEntries() []keyedEntry {
 }
 
 func whenProblem(when map[string]any) string {
-	for _, k := range slices.Sorted(maps.Keys(when)) {
+	kKeys := make([]string, 0, len(when))
+	for k := range when {
+		kKeys = append(kKeys, k)
+	}
+	slices.Sort(kKeys)
+	for _, k := range kKeys {
 		if !slices.Contains(UserActionWhenKeys, k) {
 			return fmt.Sprintf("The when key %q is not known. Use %s.", k, strings.Join(UserActionWhenKeys, ", "))
 		}

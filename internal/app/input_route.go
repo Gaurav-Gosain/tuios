@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
 const (
@@ -130,7 +129,13 @@ func (m *OS) sendUnsent() {
 	pieces := u.Pieces
 	u.held, u.drop, u.Pieces, u.size = false, false, nil, 0
 	for i, p := range pieces {
-		here := slices.ContainsFunc(m.Windows, func(w *terminal.Window) bool { return w.DaemonMode && w.PTYID == p.PTY })
+		here := false
+		for _, w := range m.Windows {
+			if w.DaemonMode && w.PTYID == p.PTY {
+				here = true
+				break
+			}
+		}
 		if late || !here {
 			m.sayNotSent()
 			continue

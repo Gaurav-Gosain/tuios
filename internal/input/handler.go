@@ -4,7 +4,6 @@
 package input
 
 import (
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -668,7 +667,14 @@ func isConfiguredKey(msg tea.KeyPressMsg, s *config.Settings, base rune, is func
 	if base == 0 {
 		base = msg.BaseCode
 	}
-	if slices.ContainsFunc(composedChords(msg, base), is) {
+	found := false
+	for _, item := range composedChords(msg, base) {
+		if is(item) {
+			found = true
+			break
+		}
+	}
+	if found {
 		return optionGlyphsApply(msg, s.KeyboardLayout, s.OptionGlyphs)
 	}
 	return false

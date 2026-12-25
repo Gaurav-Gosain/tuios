@@ -417,7 +417,13 @@ func verticalEventModel(model *EventModelingModel, options types.RenderOptions) 
 	sorted := slices.Clone(runs)
 	slices.SortStableFunc(sorted, func(a, b *run) int { return a.from - b.from })
 	for _, r := range sorted {
-		rail := slices.IndexFunc(railEnds, func(end int) bool { return end < r.from })
+		rail := -1
+		for idx, end := range railEnds {
+			if end < r.from {
+				rail = idx
+				break
+			}
+		}
 		if rail < 0 {
 			rail = len(railEnds)
 			railEnds = append(railEnds, 0)

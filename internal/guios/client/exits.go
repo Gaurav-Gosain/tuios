@@ -3,7 +3,6 @@ package client
 import (
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"log"
-	"slices"
 	"strconv"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -103,7 +102,13 @@ func (k *stateKeeper) stillExited(session string, want []exitedWindow) []exitedW
 	_ = jsonx.Unmarshal(raw, &wl)
 	var sure []exitedWindow
 	for _, w := range want {
-		i := slices.IndexFunc(wl.Windows, func(r windowRow) bool { return r.ID == w.id })
+		i := -1
+		for idx, r := range wl.Windows {
+			if r.ID == w.id {
+				i = idx
+				break
+			}
+		}
 		switch {
 		case i < 0:
 			k.mu.Lock()

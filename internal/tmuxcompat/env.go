@@ -166,7 +166,13 @@ func (s *Shim) showEnvironment(name string, args []string) (string, []string, er
 		}
 	}
 	if len(p.Args) == 1 {
-		i := slices.IndexFunc(list, func(e envVar) bool { return e.Name == p.Args[0] })
+		i := -1
+		for idx, e := range list {
+			if e.Name == p.Args[0] {
+				i = idx
+				break
+			}
+		}
 		if i < 0 {
 			return OutcomeError, nil, errfmt.Errorf("unknown variable: %s", p.Args[0])
 		}

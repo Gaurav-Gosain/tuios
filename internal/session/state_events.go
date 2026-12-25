@@ -303,7 +303,11 @@ func layoutChanges(before, after lifecycleSnapshot) []SessionEvent {
 	if len(changed) == 0 {
 		return nil
 	}
-	wss := slices.Sorted(maps.Keys(changed))
+	wss := make([]int, 0, len(changed))
+	for k := range changed {
+		wss = append(wss, k)
+	}
+	slices.Sort(wss)
 	events := make([]SessionEvent, 0, len(wss))
 	for _, ws := range wss {
 		events = append(events, SessionEvent{Type: EventLayoutChanged, Workspace: ws})

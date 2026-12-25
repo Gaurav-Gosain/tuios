@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -357,9 +356,15 @@ func (m *OS) followCopying(online bool) bool {
 	if m.pastePending || m.pendingCopy != "" || len(m.clipboardAsks) > 0 || m.transfers.dialog != nil {
 		return true
 	}
-	if online && (len(m.transfers.drops) > 0 ||
-		slices.ContainsFunc(m.transfers.rows, func(r session.TransferRow) bool { return !transferEnded(r.State) })) {
-		return true
+	if online {
+		if len(m.transfers.drops) > 0 {
+			return true
+		}
+		for _, r := range m.transfers.rows {
+			if !transferEnded(r.State) {
+				return true
+			}
+		}
 	}
 	for _, w := range m.Windows {
 		if !w.InCopyMode() {

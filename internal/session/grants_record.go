@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -220,7 +219,12 @@ func describeConfigChanges(before, after configSnapshot) []string {
 		out = append(out, fmt.Sprintf("Panes on the default: mode %s, grants %s. Before: mode %s, grants %s.",
 			after.mode, grantWords(after.grants), before.mode, grantWords(before.grants)))
 	}
-	for _, n := range slices.Sorted(maps.Keys(after.hosts)) {
+	nKeys := make([]string, 0, len(after.hosts))
+	for k := range after.hosts {
+		nKeys = append(nKeys, k)
+	}
+	slices.Sort(nKeys)
+	for _, n := range nKeys {
 		old, had := before.hosts[n]
 		switch {
 		case !had:
@@ -229,7 +233,12 @@ func describeConfigChanges(before, after configSnapshot) []string {
 			out = append(out, "Host "+n+" dials another way now.")
 		}
 	}
-	for _, n := range slices.Sorted(maps.Keys(before.hosts)) {
+	nKeys = make([]string, 0, len(before.hosts))
+	for k := range before.hosts {
+		nKeys = append(nKeys, k)
+	}
+	slices.Sort(nKeys)
+	for _, n := range nKeys {
 		if _, ok := after.hosts[n]; !ok {
 			out = append(out, "Host "+n+" is removed.")
 		}
@@ -241,7 +250,12 @@ func describeConfigChanges(before, after configSnapshot) []string {
 	for k := range after.links {
 		peers[k] = true
 	}
-	for _, k := range slices.Sorted(maps.Keys(peers)) {
+	kKeys := make([]string, 0, len(peers))
+	for k := range peers {
+		kKeys = append(kKeys, k)
+	}
+	slices.Sort(kKeys)
+	for _, k := range kKeys {
 		peer := k
 		if k == config.LinkPolicyDefaultName {
 			peer = ""

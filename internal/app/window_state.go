@@ -95,10 +95,15 @@ type takenTickMsg struct{}
 // WindowState is what this window holds that no daemon keeps, for the build
 // that replaces it. See OSOptions.WindowState.
 func (m *OS) WindowState() json.RawMessage {
+	multi := make([]string, 0, len(m.MultifocusSet))
+	for k := range m.MultifocusSet {
+		multi = append(multi, k)
+	}
+	slices.Sort(multi)
 	st := windowState{
 		Caps: m.hostCaps(), HostReturn: m.hostReturn, LastHost: m.lastSession.host, LastName: m.lastSession.name,
 		Panes: m.paneScrolls(), Manage: m.chosenMode() == WindowManagementMode && len(m.Windows) > 0,
-		Multi:      slices.Sorted(maps.Keys(m.MultifocusSet)),
+		Multi:      multi,
 		RailScroll: m.SidebarScroll[:], RailFocus: m.SidebarFocused && !m.sidebarFocusSecondary, RailCursor: m.SidebarCursor,
 	}
 	at := m.inputTarget()

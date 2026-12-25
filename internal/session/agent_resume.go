@@ -275,9 +275,12 @@ func resumeShownLine(argv []string) string {
 }
 
 func plainResume(argv []string) bool {
-	return !slices.ContainsFunc(argv, func(a string) bool {
-		return a == "" || a[0] == '=' || strings.ContainsFunc(a, func(r rune) bool { return r > 126 || !isAlnum(byte(r)) && !strings.ContainsRune("_./:=+-", r) })
-	})
+	for _, a := range argv {
+		if a == "" || a[0] == '=' || strings.ContainsFunc(a, func(r rune) bool { return r > 126 || !isAlnum(byte(r)) && !strings.ContainsRune("_./:=+-", r) }) {
+			return false
+		}
+	}
+	return true
 }
 
 func (d *Daemon) applyResumeOffers(offers []resumeOffer) {

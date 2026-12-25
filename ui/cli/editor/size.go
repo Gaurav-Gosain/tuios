@@ -2,7 +2,6 @@ package editor
 
 import (
 	"bytes"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -187,9 +186,12 @@ func (e *Editor) oneLine(ptr string) bool {
 	if f == nil || len(f.kids) < 2 {
 		return false
 	}
-	return !slices.ContainsFunc(f.kids, func(k kid) bool {
-		return k.r.Min.Y != f.kids[0].r.Min.Y || !isBox(e.doc.Root().At(k.ptr).Type)
-	})
+	for _, k := range f.kids {
+		if k.r.Min.Y != f.kids[0].r.Min.Y || !isBox(e.doc.Root().At(k.ptr).Type) {
+			return false
+		}
+	}
+	return true
 }
 
 func asRow(d *edit.Doc, ptr string) error {

@@ -3,7 +3,6 @@
 package app
 
 import (
-	"slices"
 	"time"
 
 	xwindows "github.com/charmbracelet/x/windows"
@@ -51,7 +50,14 @@ func dropNonText(handle windows.Handle) (bool, error) {
 	if n == 0 {
 		return false, nil
 	}
-	if slices.ContainsFunc(records[:n], isTextRecord) {
+	found := false
+	for _, item := range records[:n] {
+		if isTextRecord(item) {
+			found = true
+			break
+		}
+	}
+	if found {
 		return true, nil
 	}
 	return false, xwindows.ReadConsoleInput(handle, &records[0], n, &n)

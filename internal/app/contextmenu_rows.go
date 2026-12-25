@@ -335,7 +335,14 @@ func (m *OS) buildMenu(name string, f menuFacts) []ContextMenuItem {
 		if r.when != nil && user == nil {
 			user = m.userFacts()
 		}
-		if slices.ContainsFunc(r.when, func(w map[string]any) bool { return !config.WhenMatches(w, user) }) {
+		found := false
+		for _, w := range r.when {
+			if !config.WhenMatches(w, user) {
+				found = true
+				break
+			}
+		}
+		if found {
 			continue
 		}
 		if r.action == config.MenuSeparator {

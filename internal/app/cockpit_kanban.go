@@ -752,7 +752,14 @@ func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top, width int) {
 			heights[j] = len(titles[j]) + 1
 		}
 		scroll := min(max(kb.scroll[stage], 0), max(len(col)-1, 0))
-		if at := slices.IndexFunc(col, func(r ckRow) bool { return selOK && r.key == sel.key }); at >= 0 && ck.follow {
+		at := -1
+		for idx, r := range col {
+			if selOK && r.key == sel.key {
+				at = idx
+				break
+			}
+		}
+		if at >= 0 && ck.follow {
 			scroll = min(scroll, at)
 			for scroll < at {
 				span := 0

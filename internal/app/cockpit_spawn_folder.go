@@ -79,8 +79,13 @@ func (m *OS) spawnApplyFolder(s *spawnSheet) (tea.Cmd, bool) {
 func (m *OS) spawnFolderItems(cur string) []spawnItem {
 	var out []spawnItem
 	add := func(dir, note string) {
-		if dir == "" || len(out) >= spawnFolderRows || slices.ContainsFunc(out, func(it spawnItem) bool { return it.value == dir }) {
+		if dir == "" || len(out) >= spawnFolderRows {
 			return
+		}
+		for _, it := range out {
+			if it.value == dir {
+				return
+			}
 		}
 		out = append(out, spawnItem{label: spawnTailTrunc(spawnFolderText(dir), spawnFolderLabelMax), value: dir, note: note})
 	}

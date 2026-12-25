@@ -62,7 +62,12 @@ func (s *sentPrompts) update(id string, f func(*sentPrompt)) {
 }
 
 func (s *sentPrompts) indexLocked(id string) int {
-	return slices.IndexFunc(s.list, func(p *sentPrompt) bool { return p.ID == id })
+	for i, p := range s.list {
+		if p.ID == id {
+			return i
+		}
+	}
+	return -1
 }
 
 func (s *sentPrompts) typing(id, text string, at time.Time) {

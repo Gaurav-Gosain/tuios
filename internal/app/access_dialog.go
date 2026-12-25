@@ -79,7 +79,13 @@ func (m *OS) OpenAccess(id string) {
 		return
 	}
 	asks := m.accessAsks()
-	i := slices.IndexFunc(asks, func(it session.AttentionItem) bool { return it.ID == id })
+	i := -1
+	for idx, it := range asks {
+		if it.ID == id {
+			i = idx
+			break
+		}
+	}
 	if i < 0 && len(asks) == 1 {
 		i = 0
 	}
@@ -149,7 +155,13 @@ func (m *OS) syncAccessDialog(asks []session.AttentionItem) {
 		st.listNav.Fit(len(asks), accessListRows)
 		return
 	}
-	i := slices.IndexFunc(asks, func(it session.AttentionItem) bool { return it.ID == st.item.ID })
+	i := -1
+	for idx, it := range asks {
+		if it.ID == st.item.ID {
+			i = idx
+			break
+		}
+	}
 	switch {
 	case i >= 0 && !sameAccessAsk(asks[i], st.item):
 		m.showAccessItem(asks[i], st.list)

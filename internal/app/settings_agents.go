@@ -368,7 +368,13 @@ func (m *OS) agentRowIndex(id string) int {
 	if ov == nil {
 		return 0
 	}
-	i := slices.IndexFunc(agentsInOrder(ov.Harnesses), func(s integration.Status) bool { return s.Harness == id })
+	i := -1
+	for idx, s := range agentsInOrder(ov.Harnesses) {
+		if s.Harness == id {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return 0
 	}

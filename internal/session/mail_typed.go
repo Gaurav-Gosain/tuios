@@ -82,7 +82,14 @@ func (d *Daemon) mailSenderMayType(id uint64, sess *Session, target WindowState)
 	w.mu.Lock()
 	if p := w.panes[target.ID]; p != nil {
 		for _, list := range [][]mailWakeSender{p.senders, p.covered} {
-			if i := slices.IndexFunc(list, func(s mailWakeSender) bool { return s.id == id }); i >= 0 {
+			i := -1
+			for idx, s := range list {
+				if s.id == id {
+					i = idx
+					break
+				}
+			}
+			if i >= 0 {
 				origin, found = list[i].origin, true
 				break
 			}

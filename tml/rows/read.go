@@ -180,7 +180,12 @@ func table(records [][]string, cols int, header *bool) (*Table, error) {
 
 func tidy(records [][]string, cols int) [][]string {
 	blank := func(r []string) bool {
-		return !slices.ContainsFunc(r, func(s string) bool { return strings.TrimSpace(s) != "" })
+		for _, s := range r {
+			if strings.TrimSpace(s) != "" {
+				return false
+			}
+		}
+		return true
 	}
 	if cols > 1 {
 		return slices.DeleteFunc(records, blank)

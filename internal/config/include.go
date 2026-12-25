@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -232,7 +231,12 @@ var nestedIncludeAllowed = map[string]bool{"tailscale": true}
 func (l *layerLoader) warnNested(path string, values map[string]any) {
 	var walk func(m map[string]any, prefix []string)
 	walk = func(m map[string]any, prefix []string) {
-		for _, k := range slices.Sorted(maps.Keys(m)) {
+		kKeys := make([]string, 0, len(m))
+		for k := range m {
+			kKeys = append(kKeys, k)
+		}
+		slices.Sort(kKeys)
+		for _, k := range kKeys {
 			sub, ok := m[k].(map[string]any)
 			if !ok {
 				continue
@@ -816,8 +820,17 @@ type configChange struct {
 }
 
 func diffTables(cur, next map[string]any, prefix []string, out *[]configChange) {
-	keys := slices.Sorted(maps.Keys(cur))
-	for _, k := range slices.Sorted(maps.Keys(next)) {
+	keys := make([]string, 0, len(cur))
+	for k := range cur {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	kKeys := make([]string, 0, len(next))
+	for k := range next {
+		kKeys = append(kKeys, k)
+	}
+	slices.Sort(kKeys)
+	for _, k := range kKeys {
 		if _, ok := cur[k]; !ok {
 			keys = append(keys, k)
 		}

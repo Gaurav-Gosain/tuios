@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -344,7 +343,14 @@ const overlayAnchorSlack = 3
 
 func (m *OS) forgetClosedOverlayAnchors() {
 	for kind := range m.overlayAnchors {
-		if !slices.ContainsFunc(m.OverlayHits, func(h overlayPanelHit) bool { return h.Kind == kind }) {
+		found := false
+		for _, h := range m.OverlayHits {
+			if h.Kind == kind {
+				found = true
+				break
+			}
+		}
+		if !found {
 			delete(m.overlayAnchors, kind)
 		}
 	}

@@ -499,7 +499,14 @@ func clearNowAtRestLocked(before lifecycleSnapshot, st *SessionState) {
 		if !ok || before.windows[idx].agentState == w.AgentState {
 			continue
 		}
-		if !slices.ContainsFunc(w.AgentMeta, func(t AgentMetaToken) bool { return t.Key == AgentMetaNow }) {
+		found := false
+		for _, t := range w.AgentMeta {
+			if t.Key == AgentMetaNow {
+				found = true
+				break
+			}
+		}
+		if !found {
 			continue
 		}
 		kept := make([]AgentMetaToken, 0, len(w.AgentMeta)-1)

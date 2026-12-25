@@ -206,7 +206,13 @@ func (s *Shim) showOptions(name string, args []string) (string, []string, error)
 	valueOnly := p.Has('v')
 	if len(p.Args) == 1 {
 		want := p.Args[0]
-		i := slices.IndexFunc(options, func(o option) bool { return o.name == want })
+		i := -1
+		for idx, o := range options {
+			if o.name == want {
+				i = idx
+				break
+			}
+		}
 		if i < 0 {
 			if p.Has('q') {
 				return OutcomeOK, nil, nil

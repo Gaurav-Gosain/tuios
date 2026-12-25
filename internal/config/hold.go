@@ -41,7 +41,14 @@ func (cfg *UserConfig) HoldOption(path string, change func() error) error {
 			var changes []configChange
 			diffTables(from, to, nil, &changes)
 			for _, ch := range changes {
-				if !slices.ContainsFunc(keys, func(k []string) bool { return slices.Equal(k, ch.path) }) {
+				found := false
+				for _, k := range keys {
+					if slices.Equal(k, ch.path) {
+						found = true
+						break
+					}
+				}
+				if !found {
 					keys = append(keys, ch.path)
 				}
 			}
@@ -196,7 +203,14 @@ func skipHeld(changes []configChange, held [][]string) []configChange {
 
 func addForced(changes []configChange, want map[string]any, forced [][]string) []configChange {
 	for _, k := range forced {
-		if slices.ContainsFunc(changes, func(ch configChange) bool { return hasPrefix(k, ch.path) }) {
+		found := false
+		for _, ch := range changes {
+			if hasPrefix(k, ch.path) {
+				found = true
+				break
+			}
+		}
+		if found {
 			continue
 		}
 		if v, ok := lookupPath(want, k); ok {

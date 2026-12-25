@@ -183,7 +183,13 @@ func headingEdge(id string, rows []string) (edge dialogEdge, n int) {
 			s = strings.TrimLeft(s, "│ ")
 		}
 		s = strings.ToLower(s)
-		at := slices.IndexFunc(dialogHeadings[id], func(h string) bool { return strings.HasPrefix(s, strings.ToLower(h)) })
+		at := -1
+		for idx, h := range dialogHeadings[id] {
+			if strings.HasPrefix(s, strings.ToLower(h)) {
+				at = idx
+				break
+			}
+		}
 		if at < 0 {
 			continue
 		}

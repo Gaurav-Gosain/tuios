@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -61,7 +60,12 @@ func (m *OS) sidebarPlans() []sidebarSectionPlan {
 func sidebarLayoutWithFiles(source string) string {
 	entries := config.ParseSidebarSections(source)
 	index := func(name string) int {
-		return slices.IndexFunc(entries, func(e config.SidebarSectionShare) bool { return e.Name == name })
+		for idx, e := range entries {
+			if e.Name == name {
+				return idx
+			}
+		}
+		return -1
 	}
 	if index("files") >= 0 {
 		return config.SidebarSectionsString(entries)

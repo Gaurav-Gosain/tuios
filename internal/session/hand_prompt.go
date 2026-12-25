@@ -2,7 +2,6 @@ package session
 
 import (
 	"encoding/json"
-	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
@@ -219,9 +218,13 @@ func (d *Daemon) countHanded(leadID string, kind leadKinds) {
 	d.endAccessLocked(func(r *accessRecord) bool {
 		return r.State == accessCounted && r.Window == leadID && !d.accessStands(r)
 	})
-	i := slices.IndexFunc(s.records, func(r *accessRecord) bool {
-		return r.State == accessCounted && r.Window == leadID && r.Access == LeadAnswerTools
-	})
+	i := -1
+	for idx, r := range s.records {
+		if r.State == accessCounted && r.Window == leadID && r.Access == LeadAnswerTools {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		i = len(s.records)
 		tally := mark

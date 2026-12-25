@@ -336,7 +336,14 @@ func runTailnetSetup(o hostSetupOptions) error {
 	var picked []hostsetup.Peer
 	var skipped []hostsetup.Skip
 	for _, n := range o.only {
-		if !slices.ContainsFunc(peers, func(p hostsetup.Peer) bool { return p.Name == n }) {
+		found := false
+		for _, p := range peers {
+			if p.Name == n {
+				found = true
+				break
+			}
+		}
+		if !found {
 			return errfmt.Errorf("no machine called %s is on your tailnet. Run tuios hosts setup --tailnet --dry-run to see the names", n)
 		}
 	}

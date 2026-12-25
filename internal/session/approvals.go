@@ -114,7 +114,14 @@ func (p ApprovalPolicy) Holds(harness string, plan bool) bool {
 func narrowApprovalPolicy(was, next ApprovalPolicy) (kept ApprovalPolicy, waits bool) {
 	kept = next
 	for _, r := range was.Risk {
-		if !slices.ContainsFunc(next.Risk, r.Same) {
+		found := false
+		for _, item := range next.Risk {
+			if r.Same(item) {
+				found = true
+				break
+			}
+		}
+		if !found {
 			kept.Risk = append(slices.Clone(kept.Risk), r)
 			waits = true
 		}
@@ -768,7 +775,12 @@ func (d *Daemon) paneInFrontOfPerson(sess *Session, window string) bool {
 		cs.mu.Unlock()
 	}
 	d.clientsMu.RUnlock()
-	return slices.ContainsFunc(attached, d.mayActAsHuman)
+	for _, item := range attached {
+		if d.mayActAsHuman(item) {
+			return true
+		}
+	}
+	return false
 }
 
 type peerPlacer func(cs *connState) (fromPane bool, window string)

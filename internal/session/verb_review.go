@@ -698,7 +698,13 @@ func (d *Daemon) verbSendReview(cs *connState, params json.RawMessage) (any, *ve
 	var picked []review.Note
 	if len(p.IDs) > 0 {
 		for _, id := range p.IDs {
-			i := slices.IndexFunc(all, func(n review.Note) bool { return n.ID == id })
+			i := -1
+			for idx, n := range all {
+				if n.ID == id {
+					i = idx
+					break
+				}
+			}
 			if i < 0 {
 				return nil, reviewNoteMissingError(id)
 			}
@@ -709,7 +715,14 @@ func (d *Daemon) verbSendReview(cs *connState, params json.RawMessage) (any, *ve
 			if only != "" && recvOf(n) != only {
 				return nil, invalidParam("ids", "review note "+echoName(id)+" goes to window "+shortWindowID(recvOf(n))+", not to the pane to names")
 			}
-			if !slices.ContainsFunc(picked, func(n review.Note) bool { return n.ID == id }) {
+			found := false
+			for _, n := range picked {
+				if n.ID == id {
+					found = true
+					break
+				}
+			}
+			if !found {
 				picked = append(picked, n)
 			}
 		}

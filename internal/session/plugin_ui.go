@@ -85,7 +85,13 @@ func (d *Daemon) verbPluginCell(cs *connState, params json.RawMessage) (any, *ve
 	if verr != nil {
 		return nil, verr
 	}
-	i := slices.IndexFunc(plugin.Cells, func(c herdrplugin.Cell) bool { return c.ID == p.ID })
+	i := -1
+	for idx, c := range plugin.Cells {
+		if c.ID == p.ID {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return nil, invalidParam("id", "the manifest of "+plugin.PluginID+" has no [[cell]] with the id "+echoName(p.ID))
 	}
@@ -97,8 +103,17 @@ func (d *Daemon) verbPluginCell(cs *connState, params json.RawMessage) (any, *ve
 	case len(p.Text) > maxCellBytes || strings.ContainsAny(p.Text, "\r\n"):
 		return nil, invalidParam("text", "text must be one line of at most 512 bytes")
 	}
-	if p.Action != "" && !slices.ContainsFunc(plugin.Actions, func(a herdrplugin.Action) bool { return a.ID == p.Action }) {
-		return nil, invalidParam("action", "the manifest of "+plugin.PluginID+" has no action with the id "+echoName(p.Action))
+	if p.Action != "" {
+		hasAction := false
+		for _, a := range plugin.Actions {
+			if a.ID == p.Action {
+				hasAction = true
+				break
+			}
+		}
+		if !hasAction {
+			return nil, invalidParam("action", "the manifest of "+plugin.PluginID+" has no action with the id "+echoName(p.Action))
+		}
 	}
 	if p.Action != "" && p.Pane != "" {
 		return nil, invalidParam("pane", "a click runs an action or opens a pane, so set --action or --pane, not both")

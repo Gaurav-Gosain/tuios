@@ -1,7 +1,6 @@
 package app
 
 import (
-	"maps"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -90,7 +89,12 @@ func (m *OS) setMachineOfferNever(target string, never bool) {
 
 func (m *OS) machineOfferNeverItems() []settingsRow {
 	var rows []settingsRow
-	for _, target := range slices.Sorted(maps.Keys(m.machineOffersNever)) {
+	targetKeys := make([]string, 0, len(m.machineOffersNever))
+	for k := range m.machineOffersNever {
+		targetKeys = append(targetKeys, k)
+	}
+	slices.Sort(targetKeys)
+	for _, target := range targetKeys {
 		rows = append(rows, custom("", settingItem{
 			Label:   target,
 			Desc:    "tuios does not offer to add this machine. Press enter to remove it from the list.",

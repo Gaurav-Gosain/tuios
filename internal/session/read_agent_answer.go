@@ -1,7 +1,6 @@
 package session
 
 import (
-	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
@@ -213,7 +212,14 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 		if len(turn.asks) > 1 {
 			note = "The agent took more than one text in this turn. The answer is to all of them."
 		}
-		if slices.ContainsFunc(turns[i+1:], func(t ReadAgentTurn) bool { return t.Started != "" }) {
+		found := false
+		for _, t := range turns[i+1:] {
+			if t.Started != "" {
+				found = true
+				break
+			}
+		}
+		if found {
 			note = "The agent worked again after this answer, and no prompt started that turn. To read it, run tuios read-agent " + paneArgs(sess, w.ID)
 		}
 		return is(PromptAnswerAnswered, true, note)

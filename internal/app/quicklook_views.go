@@ -305,7 +305,14 @@ func quickLookDecodeDetails(t quickLookTarget, raw json.RawMessage, err error, a
 	d.mtime = time.UnixMilli(r.Mtime)
 	if strings.TrimSpace(r.Diff) != "" {
 		d.diff, _, _ = quickLookLines("", r.Diff, ascii)
-		if i := slices.IndexFunc(d.diff, func(l string) bool { return strings.HasPrefix(l, "@@") }); i > 0 {
+		i := -1
+		for idx, l := range d.diff {
+			if strings.HasPrefix(l, "@@") {
+				i = idx
+				break
+			}
+		}
+		if i > 0 {
 			d.diff = d.diff[i:]
 		}
 	}

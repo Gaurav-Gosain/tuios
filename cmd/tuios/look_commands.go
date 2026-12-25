@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -223,7 +222,14 @@ func runLookApply(w io.Writer, source string, prompt lookPrompt) error {
 		}
 		for _, file := range config.ShadowFiles(to.Kept) {
 			why := "tuios cannot change %s."
-			if i := slices.IndexFunc(to.Kept, func(s config.LookShadow) bool { return s.File == file }); to.Kept[i].Include {
+			i := -1
+			for idx, s := range to.Kept {
+				if s.File == file {
+					i = idx
+					break
+				}
+			}
+			if to.Kept[i].Include {
 				why = "tuios does not change %s, because another file includes it."
 			}
 			fmt.Fprintf(w, why+" These keys stay there: %s.\n", file, config.ShadowKeys(to.Kept, file))

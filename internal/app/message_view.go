@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"image/color"
-	"slices"
 	"strings"
 	"time"
 
@@ -54,8 +53,12 @@ func (m *OS) OpenLastMessage() bool {
 }
 
 func (m *OS) rememberMessage(e messageEntry) {
-	if e.ID != "" && slices.ContainsFunc(m.recentMessages, func(r messageEntry) bool { return r.ID == e.ID }) {
-		return
+	if e.ID != "" {
+		for _, r := range m.recentMessages {
+			if r.ID == e.ID {
+				return
+			}
+		}
 	}
 	m.recentMessages = append(m.recentMessages, e)
 	if len(m.recentMessages) > maxRecentMessages {

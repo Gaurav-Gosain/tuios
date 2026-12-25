@@ -217,7 +217,14 @@ func orderedMenuGroups(groups [][]string, rows []Keybinding, escBound bool) []Ke
 	for _, g := range groups {
 		var section []Keybinding
 		for _, action := range g {
-			if i := slices.IndexFunc(rows, func(r Keybinding) bool { return r.Action == action }); i >= 0 {
+			i := -1
+			for idx, r := range rows {
+				if r.Action == action {
+					i = idx
+					break
+				}
+			}
+			if i >= 0 {
 				section = append(section, rows[i])
 			}
 		}

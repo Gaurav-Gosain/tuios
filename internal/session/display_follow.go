@@ -2,7 +2,6 @@ package session
 
 import (
 	"encoding/json"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -66,7 +65,11 @@ func (d *Daemon) x11ForwardDisplay() (string, string) {
 	}
 	d.display.mu.Lock()
 	defer d.display.mu.Unlock()
-	ids := slices.Sorted(maps.Keys(d.display.bySession))
+	ids := make([]string, 0, len(d.display.bySession))
+	for k := range d.display.bySession {
+		ids = append(ids, k)
+	}
+	slices.Sort(ids)
 	for _, id := range ids {
 		for _, c := range d.display.bySession[id] {
 			if c.shown.x11 != "" {
@@ -359,7 +362,14 @@ func (d *Daemon) relinkDisplayLocked(sessionID string) {
 	}
 	link := DisplayLinkPath(d.manager.SocketPath(), sessionID)
 	want, by := "", ""
-	if i := slices.IndexFunc(list, func(c displayCandidate) bool { return c.shown.wayland != "" }); i >= 0 {
+	i := -1
+	for idx, c := range list {
+		if c.shown.wayland != "" {
+			i = idx
+			break
+		}
+	}
+	if i >= 0 {
 		want, by = list[i].shown.wayland, list[i].clientID
 	}
 	if want == "" {
@@ -394,7 +404,13 @@ func (d *Daemon) displayVars(sessionID string) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	list := f.bySession[sessionID]
-	x := slices.IndexFunc(list, func(c displayCandidate) bool { return c.shown.x11 != "" })
+	x := -1
+	for i, c := range list {
+		if c.shown.x11 != "" {
+			x = i
+			break
+		}
+	}
 	var env []string
 	if _, linked := f.target[sessionID]; linked || x < 0 {
 		env = append(env, "WAYLAND_DISPLAY="+DisplayLinkPath(d.manager.SocketPath(), sessionID))

@@ -3085,9 +3085,14 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 		return cmp.Compare(a.Section+"\x00"+a.Action+"\x00"+a.Key, b.Section+"\x00"+b.Action+"\x00"+b.Key)
 	})
 	for _, y := range presetYield {
-		if !slices.ContainsFunc(cfg.YieldedDefaults, func(o YieldedDefault) bool {
-			return o.Section == y.Section && o.Action == y.Action && o.Key == y.Key
-		}) {
+		found := false
+		for _, o := range cfg.YieldedDefaults {
+			if o.Section == y.Section && o.Action == y.Action && o.Key == y.Key {
+				found = true
+				break
+			}
+		}
+		if !found {
 			cfg.YieldedDefaults = append(cfg.YieldedDefaults, y)
 		}
 	}

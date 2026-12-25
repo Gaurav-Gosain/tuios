@@ -50,7 +50,12 @@ func hookDifferences(entries []managedEntry, events []HookEvent, run Runner, har
 		}
 	}
 	wanted := func(name string) bool {
-		return slices.ContainsFunc(events, func(ev HookEvent) bool { return ev.Name == name })
+		for _, ev := range events {
+			if ev.Name == name {
+				return true
+			}
+		}
+		return false
 	}
 	var command string
 	for _, e := range entries {

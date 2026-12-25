@@ -2565,11 +2565,25 @@ func (c *TUIClient) applySessionListing(sessions []SessionInfo, sinceGen, reqID 
 
 func appendUnlisted(listing, cached []SessionInfo, local []string) []SessionInfo {
 	for _, name := range local {
-		if slices.ContainsFunc(listing, func(s SessionInfo) bool { return s.Name == name }) {
+		found := false
+		for _, s := range listing {
+			if s.Name == name {
+				found = true
+				break
+			}
+		}
+		if found {
 			continue
 		}
 		info := SessionInfo{Name: name}
-		if i := slices.IndexFunc(cached, func(s SessionInfo) bool { return s.Name == name }); i >= 0 {
+		i := -1
+		for idx, s := range cached {
+			if s.Name == name {
+				i = idx
+				break
+			}
+		}
+		if i >= 0 {
 			info = cached[i]
 		}
 		listing = append(listing, info)
@@ -2620,7 +2634,14 @@ func (c *TUIClient) NoteSession(name string) {
 		return
 	}
 	c.mu.Lock()
-	if slices.ContainsFunc(c.availableSessions, func(s SessionInfo) bool { return s.Name == name }) {
+	found := false
+	for _, s := range c.availableSessions {
+		if s.Name == name {
+			found = true
+			break
+		}
+	}
+	if found {
 		c.mu.Unlock()
 		return
 	}

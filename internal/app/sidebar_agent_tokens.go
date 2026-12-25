@@ -185,7 +185,13 @@ func sidebarAgentQuietMessage(note []sidebarAgentToken, e sidebarAgentEntry) []s
 	drop := false
 	switch sidebarAgentGroup(e.State, e.DoneSeen) {
 	case sidebarGroupWorking:
-		drop = slices.ContainsFunc(note, func(tk sidebarAgentToken) bool { return tk.Name == "now" && tk.Text != "" })
+		drop = false
+		for _, tk := range note {
+			if tk.Name == "now" && tk.Text != "" {
+				drop = true
+				break
+			}
+		}
 	case sidebarGroupIdle:
 		drop = true
 	}

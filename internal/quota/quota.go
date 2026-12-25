@@ -310,7 +310,13 @@ func parse(h, output string) []Reading {
 		if h == "antigravity" {
 			used = 100 - used
 		}
-		idx := slices.IndexFunc(rows, func(r Reading) bool { return r.Model == model })
+		idx := -1
+		for pos, r := range rows {
+			if r.Model == model {
+				idx = pos
+				break
+			}
+		}
 		if idx < 0 {
 			idx = len(rows)
 			rows = append(rows, Reading{Harness: h, Model: model, At: now})

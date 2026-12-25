@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -498,7 +497,12 @@ func encodeValue(v any) string {
 			return "{}"
 		}
 		parts := make([]string, 0, len(v))
-		for _, k := range slices.Sorted(maps.Keys(v)) {
+		kKeys := make([]string, 0, len(v))
+		for k := range v {
+			kKeys = append(kKeys, k)
+		}
+		slices.Sort(kKeys)
+		for _, k := range kKeys {
 			parts = append(parts, tomlKey(k)+" = "+encodeValue(v[k]))
 		}
 		return "{ " + strings.Join(parts, ", ") + " }"
@@ -521,7 +525,12 @@ func encodeValue(v any) string {
 func renderTable(path []string, m map[string]any) []string {
 	out := []string{"[" + dottedKey(path) + "]"}
 	var subs, arrays []string
-	for _, k := range slices.Sorted(maps.Keys(m)) {
+	kKeys := make([]string, 0, len(m))
+	for k := range m {
+		kKeys = append(kKeys, k)
+	}
+	slices.Sort(kKeys)
+	for _, k := range kKeys {
 		switch v := m[k].(type) {
 		case map[string]any:
 			subs = append(subs, k)
@@ -549,7 +558,11 @@ func renderTable(path []string, m map[string]any) []string {
 }
 
 func renderEntryBody(m map[string]any) []string {
-	keys := slices.Sorted(maps.Keys(m))
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
 	order := func(k string) int {
 		switch k {
 		case "name":

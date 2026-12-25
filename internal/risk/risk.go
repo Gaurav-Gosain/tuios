@@ -141,7 +141,12 @@ func isFile(tool string) bool {
 }
 
 func containsFold(list []string, s string) bool {
-	return slices.ContainsFunc(list, func(x string) bool { return strings.EqualFold(x, s) })
+	for _, x := range list {
+		if strings.EqualFold(x, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r Rule) appliesTo(tool string) bool {
@@ -149,9 +154,19 @@ func (r Rule) appliesTo(tool string) bool {
 	case len(r.Tools) == 0 || containsFold(r.Tools, tool):
 		return true
 	case isShell(tool):
-		return slices.ContainsFunc(r.Tools, func(t string) bool { return containsFold(ShellTools, t) })
+		for _, t := range r.Tools {
+			if containsFold(ShellTools, t) {
+				return true
+			}
+		}
+		return false
 	case isFile(tool):
-		return slices.ContainsFunc(r.Tools, isFile)
+		for _, item := range r.Tools {
+			if isFile(item) {
+				return true
+			}
+		}
+		return false
 	}
 	return false
 }
@@ -187,7 +202,14 @@ func Match(rules []Rule, call Call) []Hit {
 		if !r.appliesTo(call.Tool) || !r.matches(call, in) {
 			continue
 		}
-		if !slices.ContainsFunc(hits, func(h Hit) bool { return h.Rule == r.Name }) {
+		found := false
+		for _, h := range hits {
+			if h.Rule == r.Name {
+				found = true
+				break
+			}
+		}
+		if !found {
 			hits = append(hits, Hit{Rule: r.Name, Why: r.Why})
 		}
 	}

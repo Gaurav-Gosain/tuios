@@ -152,9 +152,18 @@ func (s *savedMessages) apply(r *logRow) {
 			s.wakes[r.Window] = w
 		}
 		w.SID = r.Session
-		if r.Sender != nil && !slices.ContainsFunc(w.Senders, func(x handoffWakeSender) bool { return x.ID == r.Sender.ID }) {
-			w.Senders = append(w.Senders, *r.Sender)
-			w.Senders = w.Senders[max(0, len(w.Senders)-mailWakeMaxSenders):]
+		if r.Sender != nil {
+			seen := false
+			for _, x := range w.Senders {
+				if x.ID == r.Sender.ID {
+					seen = true
+					break
+				}
+			}
+			if !seen {
+				w.Senders = append(w.Senders, *r.Sender)
+				w.Senders = w.Senders[max(0, len(w.Senders)-mailWakeMaxSenders):]
+			}
 		}
 	case rowDelivered:
 		for _, rec := range r.Deliveries {
@@ -233,7 +242,14 @@ func (s *savedMessages) queue(r *logRow) {
 
 func (s *savedMessages) entry(id string, f func(p *handoffQueuePane, i int)) {
 	for _, p := range s.panes {
-		if i := slices.IndexFunc(p.Entries, func(e handoffQueueEntry) bool { return e.ID == id }); i >= 0 {
+		i := -1
+		for idx, e := range p.Entries {
+			if e.ID == id {
+				i = idx
+				break
+			}
+		}
+		if i >= 0 {
 			f(p, i)
 			return
 		}

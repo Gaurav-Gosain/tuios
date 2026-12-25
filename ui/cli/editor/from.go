@@ -304,7 +304,13 @@ func (f *from) draw() {
 	if e.canOpen() {
 		outside = 1 + gap*4
 	}
-	inside := slices.IndexFunc(f.list, func(s source) bool { return s.kind == "file" })
+	inside := -1
+	for idx, s := range f.list {
+		if s.kind == "file" {
+			inside = idx
+			break
+		}
+	}
 	if inside != 0 {
 		p.text(x, y, "From your app", h.ink, true)
 		y += 1 + gap

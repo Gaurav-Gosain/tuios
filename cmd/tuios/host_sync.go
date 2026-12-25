@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -186,7 +185,12 @@ func runHostsSync(opts syncOptions) error {
 		}
 	}
 	if !opts.dryRun {
-		if err := src.Prepare(slices.Sorted(maps.Keys(needed))); err != nil {
+		platforms := make([]string, 0, len(needed))
+		for k := range needed {
+			platforms = append(platforms, k)
+		}
+		slices.Sort(platforms)
+		if err := src.Prepare(platforms); err != nil {
 			return err
 		}
 		for _, t := range targets {
@@ -207,7 +211,14 @@ func runHostsSync(opts syncOptions) error {
 	}
 
 	if !opts.dryRun {
-		if slices.ContainsFunc(targets, func(t *syncTarget) bool { return t.LiveOnly && !t.Failed }) {
+		found := false
+		for _, t := range targets {
+			if t.LiveOnly && !t.Failed {
+				found = true
+				break
+			}
+		}
+		if found {
 			fmt.Fprintln(opts.errOut, "This command runs in a pane of this machine's daemon, so its upgrade asks you first.")
 			fmt.Fprintln(opts.errOut, "Answer Yes in the tuios dialog on an attached client. It waits up to a minute.")
 		}
@@ -274,7 +285,12 @@ func resolveSyncTargets(opts syncOptions) ([]*syncTarget, error) {
 	local := opts.local
 	var names []string
 	if len(opts.hosts) == 0 {
-		for _, n := range slices.Sorted(maps.Keys(hosts)) {
+		nKeys := make([]string, 0, len(hosts))
+		for k := range hosts {
+			nKeys = append(nKeys, k)
+		}
+		slices.Sort(nKeys)
+		for _, n := range nKeys {
 			if strings.TrimSpace(hosts[n].Addr) != "" {
 				names = append(names, n)
 			}

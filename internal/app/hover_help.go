@@ -99,9 +99,13 @@ func (m *OS) HelpNext(delta int) {
 	if len(tops) == 0 {
 		return
 	}
-	idx := slices.IndexFunc(tops, func(c helpComponent) bool {
-		return c.id == helpTopAncestor(comps, m.hoverHelp.target)
-	})
+	idx := -1
+	for i, c := range tops {
+		if c.id == helpTopAncestor(comps, m.hoverHelp.target) {
+			idx = i
+			break
+		}
+	}
 	switch {
 	case idx < 0 && delta < 0:
 		idx = len(tops) - 1
@@ -250,7 +254,13 @@ func helpSibling(comps []helpComponent, cur helpComponent, delta int) (helpCompo
 		return helpComponent{}, false
 	}
 	sibs := helpChildren(comps, cur.parent)
-	i := slices.IndexFunc(sibs, func(c helpComponent) bool { return c.id == cur.id })
+	i := -1
+	for idx, c := range sibs {
+		if c.id == cur.id {
+			i = idx
+			break
+		}
+	}
 	if j := i + delta; i >= 0 && j >= 0 && j < len(sibs) {
 		return sibs[j], true
 	}

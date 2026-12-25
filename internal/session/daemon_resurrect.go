@@ -2,14 +2,18 @@ package session
 
 import (
 	"maps"
-	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
 func hasWindow(windows []WindowState, id string) bool {
-	return slices.ContainsFunc(windows, func(w WindowState) bool { return w.ID == id })
+	for _, w := range windows {
+		if w.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func clearLiveAgent(w *WindowState) {

@@ -702,7 +702,13 @@ func (e *engine) masterOp(p ArrangeParams) error {
 		e.set("master_position", mp.Position)
 		e.set("master_count", n)
 	case "master.swap":
-		i := slices.IndexFunc(t, func(w WindowRow) bool { return w.ID == e.focus })
+		i := -1
+		for idx, w := range t {
+			if w.ID == e.focus {
+				i = idx
+				break
+			}
+		}
 		if i < 0 || len(t) < 2 {
 			return nil
 		}
@@ -891,8 +897,17 @@ func (e *engine) snap(name string) error {
 	if !ok || e.focus == "" {
 		return nil
 	}
-	if e.ti.Mode() != ArrangeModeFloating && !slices.ContainsFunc(e.wins, func(w WindowRow) bool { return w.ID == e.focus && w.Floating }) {
-		return nil
+	if e.ti.Mode() != ArrangeModeFloating {
+		floating := false
+		for _, w := range e.wins {
+			if w.ID == e.focus && w.Floating {
+				floating = true
+				break
+			}
+		}
+		if !floating {
+			return nil
+		}
 	}
 	r := layout.SnapBounds(e.ti.Bounds(), q)
 	e.set("windows", []WindowRect{{Window: e.focus, X: r.X, Y: r.Y, Width: max(r.W, 1), Height: max(r.H, 1)}})
@@ -903,7 +918,13 @@ func (e *engine) toggleFloat() error {
 	if e.ti.Mode() == ArrangeModeFloating || e.focus == "" {
 		return nil
 	}
-	i := slices.IndexFunc(e.wins, func(w WindowRow) bool { return w.ID == e.focus })
+	i := -1
+	for idx, w := range e.wins {
+		if w.ID == e.focus {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return nil
 	}

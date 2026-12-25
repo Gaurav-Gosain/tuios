@@ -3,7 +3,6 @@ package trpclient
 import (
 	"bufio"
 	"errors"
-	"maps"
 	"net"
 	"net/url"
 	"os"
@@ -204,7 +203,12 @@ func readPins() (map[string]transport.Pin, error) {
 func writePins(pins map[string]transport.Pin) error {
 	var b strings.Builder
 	b.WriteString("# Pins of TRP servers: an address and the SHA-256 of the server key.\n")
-	for _, addr := range slices.Sorted(maps.Keys(pins)) {
+	addrKeys := make([]string, 0, len(pins))
+	for k := range pins {
+		addrKeys = append(addrKeys, k)
+	}
+	slices.Sort(addrKeys)
+	for _, addr := range addrKeys {
 		b.WriteString(addr)
 		b.WriteByte(' ')
 		b.WriteString(pins[addr].String())

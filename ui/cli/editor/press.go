@@ -403,11 +403,25 @@ func (w *whenPressed) choices() []choice {
 		out = append(out, choice{name, hue, do})
 	}
 	hello := "Hello!"
-	if slices.ContainsFunc(w.steps, step.adds) {
+	found := false
+	for _, item := range w.steps {
+		if step.adds(item) {
+			found = true
+			break
+		}
+	}
+	if found {
 		hello = "One more!"
 	}
 	add("Show a message", func(h hues) token.RGB { return h.blue }, func(int, int) { w.start("say", hello) })
-	if slices.ContainsFunc(goalsOf(root), func(g goal) bool { return g.file == "" }) {
+	matched := false
+	for _, g := range goalsOf(root) {
+		if g.file == "" {
+			matched = true
+			break
+		}
+	}
+	if matched {
 		name := "Change a number"
 		if hello != "Hello!" {
 			name = "Change another number"
@@ -424,7 +438,14 @@ func (w *whenPressed) choices() []choice {
 	}
 	add("Open a web page", func(h hues) token.RGB { return h.pink }, func(int, int) { w.start("web", "") })
 	add("Run a program", func(h hues) token.RGB { return h.lilac }, func(int, int) { w.start("run", "") })
-	if !slices.ContainsFunc(w.steps, func(s step) bool { return s.kind == "close" }) {
+	hasMatch := false
+	for _, s := range w.steps {
+		if s.kind == "close" {
+			hasMatch = true
+			break
+		}
+	}
+	if !hasMatch {
 		add("Close the app", func(h hues) token.RGB { return h.dim }, func(int, int) {
 			w.rest()
 			w.add(step{kind: "close"})

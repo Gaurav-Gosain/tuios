@@ -2,7 +2,6 @@ package agentproto
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -259,7 +258,12 @@ func (r *renderer) permission(p *Permission) string {
 		b.WriteString(reason)
 		b.WriteString("\n")
 	}
-	for _, k := range slices.Sorted(maps.Keys(p.Tool.Input)) {
+	kKeys := make([]string, 0, len(p.Tool.Input))
+	for k := range p.Tool.Input {
+		kKeys = append(kKeys, k)
+	}
+	slices.Sort(kKeys)
+	for _, k := range kKeys {
 		if v := p.Tool.Input[k]; v != "" && !strings.Contains(p.Tool.Title, v) {
 			b.WriteString("  ")
 			b.WriteString(oneLine(k))

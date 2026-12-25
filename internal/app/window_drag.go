@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -190,7 +189,13 @@ func (m *OS) followHeldPanes(h heldPaneIDs) bool {
 		if id == "" {
 			return
 		}
-		*index = slices.IndexFunc(m.Windows, func(w *terminal.Window) bool { return w.ID == id })
+		*index = -1
+		for i, w := range m.Windows {
+			if w.ID == id {
+				*index = i
+				break
+			}
+		}
 		if *index < 0 {
 			ok = false
 		}

@@ -221,7 +221,14 @@ func (d *Daemon) mailWakeLook(window string) {
 		w.mu.Lock()
 		if w.panes[window] == p {
 			for _, a := range answers {
-				if !slices.ContainsFunc(p.answers, func(x mailWakeSender) bool { return x.id == a.id }) {
+				found := false
+				for _, x := range p.answers {
+					if x.id == a.id {
+						found = true
+						break
+					}
+				}
+				if !found {
 					p.answers = append(p.answers, a)
 				}
 			}
@@ -308,7 +315,12 @@ func (d *Daemon) mailWakeLook(window string) {
 	p.covered = covered
 	p.was = was
 	p.senders = sortx.DeleteFunc(p.senders, func(s mailWakeSender) bool {
-		return slices.ContainsFunc(senders, func(x mailWakeSender) bool { return x.id == s.id })
+		for _, x := range senders {
+			if x.id == s.id {
+				return true
+			}
+		}
+		return false
 	})
 	w.mu.Unlock()
 	if _, verr := d.queuePrompt(sess, target, e); verr != nil {
@@ -364,7 +376,14 @@ func (d *Daemon) releaseWakeLocked(window string, p *mailWakePane) {
 func mergeWakeSenders(old, more []mailWakeSender) []mailWakeSender {
 	out := slices.Clone(old)
 	for _, s := range more {
-		if !slices.ContainsFunc(out, func(x mailWakeSender) bool { return x.id == s.id }) {
+		found := false
+		for _, x := range out {
+			if x.id == s.id {
+				found = true
+				break
+			}
+		}
+		if !found {
 			out = append(out, s)
 		}
 	}

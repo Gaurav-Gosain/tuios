@@ -37,7 +37,14 @@ func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
 			senders = append(senders, p.covered...)
 		}
 		for _, s := range p.senders {
-			if !slices.ContainsFunc(senders, func(x mailWakeSender) bool { return x.id == s.id }) {
+			found := false
+			for _, x := range senders {
+				if x.id == s.id {
+					found = true
+					break
+				}
+			}
+			if !found {
 				senders = append(senders, s)
 			}
 		}

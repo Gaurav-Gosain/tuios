@@ -322,7 +322,13 @@ func samplesFor(list []record) []record {
 	n := max(min(len(list), mostSamples), 3)
 	out := make([]record, n)
 	if list[0].vals == nil {
-		number := !slices.ContainsFunc(list, func(r record) bool { return !isNumber(r.one) })
+		number := true
+		for _, r := range list {
+			if !isNumber(r.one) {
+				number = false
+				break
+			}
+		}
 		for i := range out {
 			out[i].one = madeUpValue(number, i, 0)
 		}

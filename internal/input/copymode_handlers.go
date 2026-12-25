@@ -2,7 +2,6 @@ package input
 
 import (
 	"fmt"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -99,7 +98,14 @@ func copyModeAction(msg tea.KeyPressMsg, o *app.OS) string {
 	action := tableAction(o, msg, reg, config.TableCopyMode)
 	key := commandKey(msg)
 	if _, command := copyCommands[action]; command && len(key) == 1 && key[0] >= 'A' && key[0] <= 'Z' {
-		if !slices.ContainsFunc(reg.Keys(config.TableCopyMode, action), func(k string) bool { return config.CanonicalKey(k) == key }) {
+		found := false
+		for _, k := range reg.Keys(config.TableCopyMode, action) {
+			if config.CanonicalKey(k) == key {
+				found = true
+				break
+			}
+		}
+		if !found {
 			action = ""
 		}
 	}

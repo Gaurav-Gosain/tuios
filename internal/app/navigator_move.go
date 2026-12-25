@@ -287,7 +287,13 @@ func (s *navSession) shownWorkspace() int {
 
 func (s *navSession) placeOf(id string) navPlace {
 	pl := navPlace{session: s.Name}
-	i := slices.IndexFunc(s.Panes, func(p navPane) bool { return p.ID == id })
+	i := -1
+	for idx, p := range s.Panes {
+		if p.ID == id {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return pl
 	}
@@ -322,7 +328,12 @@ func (s *navSession) paneName(p *navPane) string {
 }
 
 func (m *OS) navSessionIndex(key string) int {
-	return slices.IndexFunc(m.navigator.sessions, func(s navSession) bool { return s.key() == key })
+	for i, s := range m.navigator.sessions {
+		if s.key() == key {
+			return i
+		}
+	}
+	return -1
 }
 
 func (m *OS) navWorkspaceName(s *navSession, ws int) string {
@@ -362,7 +373,13 @@ func (m *OS) navigatorPlan() (navPlan, bool) {
 	var what string
 	switch nav.mark.Kind {
 	case navRowPane:
-		pi := slices.IndexFunc(src.Panes, func(p navPane) bool { return p.ID == nav.mark.Pane })
+		pi := -1
+		for idx, p := range src.Panes {
+			if p.ID == nav.mark.Pane {
+				pi = idx
+				break
+			}
+		}
 		if pi < 0 {
 			return blocked("The marked pane is gone.")
 		}
@@ -552,7 +569,13 @@ func (s *navSession) panesOn(ws int) int {
 }
 
 func (mk *navMark) workspaceIn(s *navSession) (int, bool) {
-	i := slices.IndexFunc(s.Panes, func(p navPane) bool { return p.ID == mk.Pane })
+	i := -1
+	for idx, p := range s.Panes {
+		if p.ID == mk.Pane {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return 0, false
 	}
@@ -591,8 +614,13 @@ func (m *OS) NavigatorMark() {
 	mark := navMark{Session: s.key(), Kind: r.Kind}
 	if r.Kind == navRowPane {
 		mark.Pane = s.Panes[r.Pane].ID
-	} else if i := slices.IndexFunc(s.Panes, func(p navPane) bool { return p.Workspace == r.Workspace }); i >= 0 {
-		mark.Pane = s.Panes[i].ID
+	} else {
+		for _, p := range s.Panes {
+			if p.Workspace == r.Workspace {
+				mark.Pane = p.ID
+				break
+			}
+		}
 	}
 	if nav.mark != nil && *nav.mark == mark {
 		nav.mark = nil
@@ -732,7 +760,13 @@ func (m *OS) navigatorRefreshCurrent() {
 	if !nav.open {
 		return
 	}
-	i := slices.IndexFunc(nav.sessions, func(s navSession) bool { return s.Current })
+	i := -1
+	for idx, s := range nav.sessions {
+		if s.Current {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return
 	}

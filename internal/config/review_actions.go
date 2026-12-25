@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 )
 
@@ -51,7 +50,12 @@ type ReviewProblem struct {
 // warns with it at load, and the doctor prints it.
 func (k *KeybindingsConfig) ReviewProblems() []ReviewProblem {
 	var out []ReviewProblem
-	for _, action := range slices.Sorted(maps.Keys(k.Review)) {
+	actionKeys := make([]string, 0, len(k.Review))
+	for k := range k.Review {
+		actionKeys = append(actionKeys, k)
+	}
+	slices.Sort(actionKeys)
+	for _, action := range actionKeys {
 		for _, key := range k.Review[action] {
 			if canon := CanonicalKey(key); canon != "" && reviewFixedKeys[canon] {
 				out = append(out, ReviewProblem{Action: action, Key: key, Problem: fmt.Sprintf(

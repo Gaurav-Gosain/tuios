@@ -104,7 +104,15 @@ func (t *trustedRepoStore) list() ([]TrustedRepo, error) {
 
 func (t *trustedRepoStore) has(repo string) bool {
 	repos, err := t.list()
-	return err == nil && slices.ContainsFunc(repos, func(r TrustedRepo) bool { return r.Path == repo })
+	if err != nil {
+		return false
+	}
+	for _, r := range repos {
+		if r.Path == repo {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *trustedRepoStore) change(f func([]TrustedRepo) []TrustedRepo) error {
@@ -487,7 +495,14 @@ func (d *Daemon) addTrustedRepo(sess *Session, repo, window string) (string, str
 	}
 	full := false
 	err := d.trustedRepos.change(func(repos []TrustedRepo) []TrustedRepo {
-		if slices.ContainsFunc(repos, func(r TrustedRepo) bool { return r.Path == home.Repo }) {
+		found := false
+		for _, r := range repos {
+			if r.Path == home.Repo {
+				found = true
+				break
+			}
+		}
+		if found {
 			return repos
 		}
 		if full = len(repos) >= maxTrustedRepos; full {

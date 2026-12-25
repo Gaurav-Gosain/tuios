@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -153,7 +152,14 @@ func (m *OS) ckArtifacts(e sidebarAgentEntry) []ckArtifact {
 		if v.caller != e.WindowID || v.surface == nil {
 			continue
 		}
-		if slices.ContainsFunc(listed, func(a ckArtifact) bool { return a.ID == v.id }) {
+		found := false
+		for _, a := range listed {
+			if a.ID == v.id {
+				found = true
+				break
+			}
+		}
+		if found {
 			continue
 		}
 		fresh = append(fresh, ckArtifact{ID: v.id, Kind: session.ArtifactTML, Title: v.title, At: v.at.UnixNano(), Surface: v.id, Open: true})
@@ -212,13 +218,34 @@ func (m *OS) ckArtFormRow(r ckRow, e sidebarAgentEntry) string {
 
 func (m *OS) ckArtSelected(items []ckArtifact) int {
 	art := &m.Inbox.ck.art
-	if i := slices.IndexFunc(items, func(a ckArtifact) bool { return a.ID == art.sel }); i >= 0 {
+	matchIdx := -1
+	for idx, a := range items {
+		if a.ID == art.sel {
+			matchIdx = idx
+			break
+		}
+	}
+	if i := matchIdx; i >= 0 {
 		return i
 	}
-	if i := slices.IndexFunc(items, func(a ckArtifact) bool { return a.Open && !art.seen[a.ID] }); i >= 0 {
+	foundIdx := -1
+	for pos, a := range items {
+		if a.Open && !art.seen[a.ID] {
+			foundIdx = pos
+			break
+		}
+	}
+	if i := foundIdx; i >= 0 {
 		return i
 	}
-	if i := slices.IndexFunc(items, func(a ckArtifact) bool { return a.Open }); i >= 0 {
+	posIdx := -1
+	for k, a := range items {
+		if a.Open {
+			posIdx = k
+			break
+		}
+	}
+	if i := posIdx; i >= 0 {
 		return i
 	}
 	if len(items) == 0 {

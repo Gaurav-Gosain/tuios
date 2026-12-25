@@ -3,7 +3,6 @@ package session
 import (
 	"encoding/json"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -94,7 +93,17 @@ func (d *Daemon) answerVerb(cs *connState, a admission, entry verbEntry, params 
 }
 
 func (d *Daemon) heldTarget(cs *connState, entry verbEntry, params json.RawMessage) string {
-	if cs == nil || !slices.ContainsFunc(entry.params, func(p verbParam) bool { return p.Name == "window" }) {
+	if cs == nil {
+		return ""
+	}
+	hasWindow := false
+	for _, param := range entry.params {
+		if param.Name == "window" {
+			hasWindow = true
+			break
+		}
+	}
+	if !hasWindow {
 		return ""
 	}
 	var p struct {

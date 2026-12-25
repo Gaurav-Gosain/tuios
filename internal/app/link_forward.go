@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"maps"
 	"net"
 	"net/url"
 	"slices"
@@ -473,7 +472,11 @@ func (s *linkForwardSet) rows() []linkForwardRow {
 	defer s.mu.Unlock()
 	out := make([]linkForwardRow, 0, len(s.byKey))
 	for k, f := range s.byKey {
-		panes := slices.Sorted(maps.Keys(f.panes))
+		panes := make([]string, 0, len(f.panes))
+		for k := range f.panes {
+			panes = append(panes, k)
+		}
+		slices.Sort(panes)
 		out = append(out, linkForwardRow{key: k, local: f.local, v6: f.v6, pinned: f.pinned, panes: panes})
 	}
 	sort.Slice(out, func(i, j int) bool {

@@ -282,7 +282,14 @@ func renderVenn(model *VennDb, _ types.Config, options types.RenderOptions) type
 			fill = region.style.Shape
 		}
 		for _, other := range painted {
-			if !slices.ContainsFunc(other.sets, func(id string) bool { return !slices.Contains(region.sets, id) }) {
+			found := false
+			for _, id := range other.sets {
+				if !slices.Contains(region.sets, id) {
+					found = true
+					break
+				}
+			}
+			if !found {
 				fill = other.style.Shape
 			}
 		}

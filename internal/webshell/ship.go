@@ -124,7 +124,13 @@ func shipMerge(s *shell, co *checkout) int {
 		return s.fail(fmt.Sprintf("The main checkout %s has %d uncommitted %s: %s. Nothing was merged. Commit or restore them in the main checkout, then merge again.",
 			prettyPath(main.root), len(dirty), word, strings.Join(dirty, ", ")))
 	}
-	forkAt := slices.IndexFunc(co.commits, func(c gitCommit) bool { return c.hash == co.forkHash })
+	forkAt := -1
+	for i, c := range co.commits {
+		if c.hash == co.forkHash {
+			forkAt = i
+			break
+		}
+	}
 	ahead := co.commits[forkAt+1:]
 	if len(ahead) == 0 {
 		fsMu.Unlock()

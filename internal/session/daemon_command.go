@@ -3,7 +3,6 @@ package session
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -226,7 +225,12 @@ func (d *Daemon) handleCommandResult(cs *connState, msg *Message) error {
 	}
 
 	if payload.Success {
-		LogBasic("Command %s succeeded: %s (data keys: %v)", payload.RequestID, payload.Message, slices.Sorted(maps.Keys(payload.Data)))
+		dataKeys := make([]string, 0, len(payload.Data))
+		for k := range payload.Data {
+			dataKeys = append(dataKeys, k)
+		}
+		slices.Sort(dataKeys)
+		LogBasic("Command %s succeeded: %s (data keys: %v)", payload.RequestID, payload.Message, dataKeys)
 	} else {
 		LogBasic("Command %s failed: %s", payload.RequestID, payload.Message)
 	}

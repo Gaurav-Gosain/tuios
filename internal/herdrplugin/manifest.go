@@ -503,7 +503,14 @@ func parseRaw(raw *rawManifest) (*Plugin, *Error) {
 		return nil, errf("duplicate_plugin_link_handler_id", "duplicate link handler id '%s'", id)
 	}
 	for _, h := range p.LinkHandlers {
-		if !slices.ContainsFunc(p.Actions, func(a Action) bool { return a.ID == h.Action }) {
+		found := false
+		for _, a := range p.Actions {
+			if a.ID == h.Action {
+				found = true
+				break
+			}
+		}
+		if !found {
 			return nil, errf("invalid_plugin_link_handler_action", "link handler '%s' references unknown action '%s'", h.ID, h.Action)
 		}
 	}
@@ -756,7 +763,14 @@ func argvOf(argv []string) ([]string, *Error) {
 	if len(argv) == 0 || slices.Contains(argv, "") {
 		return nil, errf("invalid_plugin_command", "command must contain non-empty argv strings")
 	}
-	if slices.ContainsFunc(argv, hasControl) {
+	found := false
+	for _, item := range argv {
+		if hasControl(item) {
+			found = true
+			break
+		}
+	}
+	if found {
 		return nil, errf("invalid_plugin_command", "command must not contain control characters")
 	}
 	return slices.Clone(argv), nil

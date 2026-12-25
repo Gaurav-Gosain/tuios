@@ -83,7 +83,14 @@ func parseSavers(raw []rawSaver, root string) ([]Saver, *Error) {
 		if !filepath.IsLocal(rel) || !confined(filepath.Join(root, rel), root) {
 			return nil, errf("plugin_manifest_parse_failed", "[[saver]] file must be in the plugin folder, not %q", *s.File)
 		}
-		if slices.ContainsFunc(out, func(x Saver) bool { return x.ID == id }) {
+		found := false
+		for _, x := range out {
+			if x.ID == id {
+				found = true
+				break
+			}
+		}
+		if found {
 			return nil, errf("plugin_manifest_parse_failed", "two [[saver]] entries have the id %s", id)
 		}
 		out = append(out, Saver{ID: id, File: filepath.Join(root, rel)})
@@ -150,7 +157,14 @@ func parseCells(raw []rawCell, grants []string) ([]Cell, []string, *Error) {
 		if !slices.Contains(cellSides, side) {
 			return nil, nil, errf("plugin_manifest_parse_failed", "unknown side %q. Use left, center or right. %s", side, orUpdate)
 		}
-		if slices.ContainsFunc(out, func(x Cell) bool { return x.ID == id }) {
+		found := false
+		for _, x := range out {
+			if x.ID == id {
+				found = true
+				break
+			}
+		}
+		if found {
 			return nil, nil, errf("plugin_manifest_parse_failed", "two [[cell]] entries have the id %s", id)
 		}
 		out = append(out, Cell{ID: id, Side: side})

@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"net/netip"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,7 +67,14 @@ func (d *Daemon) paneHolds(s peerSocket, likely []int) bool {
 	holds := func(pid int) bool {
 		return holdsSocket(pid, s) && d.paneProcess(pid) && holdsSocket(pid, s)
 	}
-	if slices.ContainsFunc(likely, holds) {
+	found := false
+	for _, item := range likely {
+		if holds(item) {
+			found = true
+			break
+		}
+	}
+	if found {
 		return true
 	}
 	for pid := range paneTrees(d.paneRoots()) {

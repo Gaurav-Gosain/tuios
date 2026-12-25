@@ -48,7 +48,13 @@ func (s *reviewRevertStore) add(r reviewRevert) {
 func (s *reviewRevertStore) get(id, root string) (reviewRevert, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	i := slices.IndexFunc(s.kept, func(r reviewRevert) bool { return r.id == id && r.root == root })
+	i := -1
+	for idx, r := range s.kept {
+		if r.id == id && r.root == root {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return reviewRevert{}, false
 	}

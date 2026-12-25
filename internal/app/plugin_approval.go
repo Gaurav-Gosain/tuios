@@ -66,7 +66,14 @@ func (m *OS) setPluginAsks(asks []session.PluginApprovalAsk) {
 		st.seen = map[string]bool{}
 	}
 	if st.open != nil {
-		if slices.ContainsFunc(asks, func(a session.PluginApprovalAsk) bool { return pluginAskKey(a) == pluginAskKey(*st.open) }) {
+		found := false
+		for _, a := range asks {
+			if pluginAskKey(a) == pluginAskKey(*st.open) {
+				found = true
+				break
+			}
+		}
+		if found {
 			return
 		}
 		st.open = nil

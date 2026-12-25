@@ -433,7 +433,13 @@ func (d *Daemon) openAccessLocked(r *accessRecord) *verbError {
 	}
 	d.refreshTwinsLocked()
 	for len(s.records) > accessMaxRecords {
-		old := slices.IndexFunc(s.records, func(o *accessRecord) bool { return o.State == AccessRefused })
+		old := -1
+		for i, o := range s.records {
+			if o.State == AccessRefused {
+				old = i
+				break
+			}
+		}
 		if old < 0 {
 			break
 		}
@@ -568,10 +574,13 @@ func (a *attentionStore) askIsOwnLocked(h *askHold) bool {
 func (s *accessStore) mayAnswerOnce(lead, child, promptID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.ContainsFunc(s.records, func(r *accessRecord) bool {
+	for _, r := range s.records {
 		id, ok := r.Prompts[child]
-		return ok && r.State == AccessAllowed && r.Scope == AccessOnce && r.Window == lead && (promptID == "" || id == promptID) && r.proc().timed && !r.proc().exited()
-	})
+		if ok && r.State == AccessAllowed && r.Scope == AccessOnce && r.Window == lead && (promptID == "" || id == promptID) && r.proc().timed && !r.proc().exited() {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Daemon) accessPromptGone(child string) {
@@ -842,7 +851,12 @@ func (d *Daemon) accessEntries() []AccessEntry {
 		}
 	}
 	if t := d.linkPolicies.Load(); t != nil {
-		for _, name := range slices.Sorted(maps.Keys(*t)) {
+		nameKeys := make([]string, 0, len(*t))
+		for k := range *t {
+			nameKeys = append(nameKeys, k)
+		}
+		slices.Sort(nameKeys)
+		for _, name := range nameKeys {
 			who := name
 			if name == config.LinkPolicyDefaultName {
 				who = "every other machine"
@@ -887,7 +901,13 @@ func accessStateRank(state string) int {
 
 func (d *Daemon) removeAccess(id string) (AccessEntry, *verbError) {
 	entries := d.accessEntries()
-	i := slices.IndexFunc(entries, func(e AccessEntry) bool { return strings.EqualFold(e.ID, id) })
+	i := -1
+	for idx, e := range entries {
+		if strings.EqualFold(e.ID, id) {
+			i = idx
+			break
+		}
+	}
 	if i < 0 {
 		return AccessEntry{}, invalidParam("id", "no access has the id "+echoName(id)+". list-access gives the ids")
 	}
@@ -911,7 +931,14 @@ func (d *Daemon) removeAccess(id string) (AccessEntry, *verbError) {
 	if e.State == AccessAllowed && e.Scope == AccessAlways {
 		switch e.Kind {
 		case AccessPane:
-			if slices.ContainsFunc(s.records, func(r *accessRecord) bool { return r.ID == id && r.Set }) {
+			found := false
+			for _, r := range s.records {
+				if r.ID == id && r.Set {
+					found = true
+					break
+				}
+			}
+			if found {
 				d.resetGrants(e.Window)
 			}
 		case AccessMachine:

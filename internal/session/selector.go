@@ -234,7 +234,12 @@ func (term selectorTerm) matchOne(v string, t SelectorTarget) bool {
 	case SelectorName:
 		return glob(t.Name)
 	case SelectorTask:
-		return slices.ContainsFunc(t.Tasks, glob)
+		for _, item := range t.Tasks {
+			if glob(item) {
+				return true
+			}
+		}
+		return false
 	case SelectorStage:
 		return slices.Contains(t.Stages, v)
 	case SelectorParent:
