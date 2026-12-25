@@ -14,7 +14,31 @@ type Frames struct {
 	Refresh time.Duration
 	Shown   int
 	Gaps    []time.Duration
+	// first is when the first frame showed, on the clock of the device.
+	first time.Duration
 }
+
+// since leaves out the frames before a touch, and those that come at a slow,
+// steady pace before the first movement and after the last: the dot of an agent
+// at work draws all the time, also when nothing else moves.
+func (f Frames) since(touch time.Duration) Frames {
+	const slow = 45 * time.Millisecond
+	at, gaps := f.first, f.Gaps
+	for len(gaps) > 0 && (at < touch || gaps[0] >= slow) {
+		at += gaps[0]
+		gaps = gaps[1:]
+	}
+	for len(gaps) > 0 && gaps[len(gaps)-1] >= slow {
+		gaps = gaps[:len(gaps)-1]
+	}
+	f.first, f.Gaps, f.Shown = at, gaps, 0
+	if len(gaps) > 0 {
+		f.Shown = len(gaps) + 1
+	}
+	return f
+}
+
+var lastTouch = regexp.MustCompile(`lastUserActivityTime=(\d+)`)
 
 var layerName = regexp.MustCompile(`(?:RequestedLayerState\{)?(.*?#\d+)`)
 
@@ -55,6 +79,9 @@ func parseFrames(out string) Frames {
 			continue
 		}
 		f.Shown++
+		if last == 0 {
+			f.first = time.Duration(shown)
+		}
 		if last != 0 && shown > last {
 			f.Gaps = append(f.Gaps, time.Duration(shown-last))
 		}
@@ -92,8 +119,8 @@ func (f Frames) String() string {
 	return fmt.Sprintf("%d frames in %s ms, refresh %s ms, middle %s ms, 90%% %s ms, 99%% %s ms, worst %s ms, %d late", f.Shown, ms(f.took()), ms(f.Refresh), ms(in[len(in)/2]), ms(in[len(in)*90/100]), ms(in[len(in)*99/100]), ms(in[len(in)-1]), f.late())
 }
 
-// Drawn runs do and returns the frames that the app showed in that time.
-// Android keeps the last hundred or so.
+// Drawn runs do, which touches the screen once, and returns the frames that the
+// app showed from that touch on. Android keeps the last hundred or so.
 func (d *Device) Drawn(do func()) Frames {
 	d.t.Helper()
 	list, _ := d.try("shell", "dumpsys SurfaceFlinger --list | grep -F '"+pkg+"/'")
@@ -101,6 +128,7 @@ func (d *Device) Drawn(do func()) Frames {
 	for _, l := range all {
 		_, _ = d.try("shell", "dumpsys SurfaceFlinger --latency-clear '"+l+"'")
 	}
+	d.touch = -1
 	do()
 	var best Frames
 	for _, l := range all {
@@ -109,7 +137,12 @@ func (d *Device) Drawn(do func()) Frames {
 			best = f
 		}
 	}
-	return best
+	found := lastTouch.FindStringSubmatch(d.shell("dumpsys", "power"))
+	if d.touch < 0 || found == nil {
+		return best
+	}
+	ms, _ := strconv.ParseInt(found[1], 10, 64)
+	return best.since(time.Duration(ms)*time.Millisecond - d.touch)
 }
 
 // Buzzes returns the lines that Android keeps about vibrations of the app. ok
