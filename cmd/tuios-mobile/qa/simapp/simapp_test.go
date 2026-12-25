@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,9 +96,11 @@ func (m *machine) allow(key string) {
 	}
 }
 
-func (m *machine) listen() string {
+func (m *machine) listen() string { return m.listenOn("127.0.0.1") }
+
+func (m *machine) listenOn(ip string) string {
 	m.t.Helper()
-	host := exec.Command(m.build("../..", "./devhost"), "-dir", m.dir, "-listen", "127.0.0.1:0", "-tuios", m.bin, "-device", "phone", "-pair", pairID)
+	host := exec.Command(m.build("../..", "./devhost"), "-dir", m.dir, "-listen", net.JoinHostPort(ip, "0"), "-tuios", m.bin, "-device", "phone", "-pair", pairID)
 	host.Env = m.env
 	out, err := host.StderrPipe()
 	if err != nil {

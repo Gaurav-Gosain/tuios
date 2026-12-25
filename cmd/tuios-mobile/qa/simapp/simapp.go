@@ -479,7 +479,15 @@ func (a *App) shot(name string) error {
 }
 
 func (a *App) failed() {
-	if !a.t.Failed() || a.told {
+	if a.told {
+		return
+	}
+	if dir := os.Getenv("TUIOS_SHOTS"); dir != "" {
+		if err := os.WriteFile(filepath.Join(dir, "log-"+strings.ReplaceAll(a.t.Name(), "/", "-")+".txt"), []byte(a.Log()), 0o644); err != nil {
+			a.t.Logf("keep the log: %v", err)
+		}
+	}
+	if !a.t.Failed() {
 		return
 	}
 	a.told = true

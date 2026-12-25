@@ -1,0 +1,95 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		D0D0CAFE0000000000000101 = {isa = PBXBuildFile; fileRef = D0D0CAFE0000000000000102; };
+		D0D0CAFE0000000000000102 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phone.swift; sourceTree = "<group>"; };
+		D0D0CAFE0000000000000103 = {isa = PBXBuildFile; fileRef = D0D0CAFE0000000000000104; };
+		D0D0CAFE0000000000000104 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Card.swift; sourceTree = "<group>"; };
+		D0D0CAFE0000000000000105 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Phone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0D0CAFE0000000000000106 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Card.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0D0CAFE0000000000000107 = {isa = PBXBuildFile; fileRef = D0D0CAFE0000000000000106; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D0D0CAFE0000000000000108 = {isa = PBXGroup; children = (D0D0CAFE0000000000000102, D0D0CAFE0000000000000104, D0D0CAFE0000000000000109, ); sourceTree = "<group>"; };
+		D0D0CAFE0000000000000109 = {isa = PBXGroup; children = (D0D0CAFE0000000000000105, D0D0CAFE0000000000000106, ); name = Products; sourceTree = "<group>"; };
+		D0D0CAFE000000000000010A = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (D0D0CAFE0000000000000101, ); runOnlyForDeploymentPostprocessing = 0; };
+		D0D0CAFE000000000000010B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (D0D0CAFE0000000000000103, ); runOnlyForDeploymentPostprocessing = 0; };
+		D0D0CAFE000000000000010C = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (D0D0CAFE0000000000000107, ); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		D0D0CAFE000000000000010D = {isa = PBXContainerItemProxy; containerPortal = D0D0CAFE0000000000000114; proxyType = 1; remoteGlobalIDString = D0D0CAFE0000000000000110; remoteInfo = Card; };
+		D0D0CAFE000000000000010E = {isa = PBXTargetDependency; target = D0D0CAFE0000000000000110; targetProxy = D0D0CAFE000000000000010D; };
+		D0D0CAFE000000000000010F = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D0D0CAFE0000000000000115;
+			buildPhases = (D0D0CAFE000000000000010A, D0D0CAFE000000000000010C, );
+			buildRules = ();
+			dependencies = (D0D0CAFE000000000000010E, );
+			name = Phone;
+			productName = Phone;
+			productReference = D0D0CAFE0000000000000105;
+			productType = "com.apple.product-type.application";
+		};
+		D0D0CAFE0000000000000110 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D0D0CAFE0000000000000117;
+			buildPhases = (D0D0CAFE000000000000010B, );
+			buildRules = ();
+			dependencies = ();
+			name = Card;
+			productName = Card;
+			productReference = D0D0CAFE0000000000000106;
+			productType = "com.apple.product-type.app-extension";
+		};
+		D0D0CAFE0000000000000115 = {isa = XCConfigurationList; buildConfigurations = (D0D0CAFE0000000000000116, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		D0D0CAFE0000000000000116 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TUIOS_APP_ID)";
+				PRODUCT_NAME = Phone;
+			};
+			name = Debug;
+		};
+		D0D0CAFE0000000000000117 = {isa = XCConfigurationList; buildConfigurations = (D0D0CAFE0000000000000118, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		D0D0CAFE0000000000000118 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = "Card-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TUIOS_APP_ID).card";
+				PRODUCT_NAME = Card;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		D0D0CAFE0000000000000119 = {isa = XCConfigurationList; buildConfigurations = (D0D0CAFE000000000000011A, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		D0D0CAFE000000000000011A = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TUIOS_APP_ID = dev.tuios.mobile.test;
+			};
+			name = Debug;
+		};
+		D0D0CAFE0000000000000114 = {
+			isa = PBXProject;
+			buildConfigurationList = D0D0CAFE0000000000000119;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = D0D0CAFE0000000000000108;
+			productRefGroup = D0D0CAFE0000000000000109;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (D0D0CAFE000000000000010F, D0D0CAFE0000000000000110, );
+		};
+	};
+	rootObject = D0D0CAFE0000000000000114;
+}

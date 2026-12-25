@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # build.sh [iphonesimulator|iphoneos]: builds the widget that draws the Live
 # Activity, as dist/TuiosCard.appex, where mygo.json names it. It needs Xcode.
-# Run it before mygo build -platform ios or ios/simulator.
+# Run it before mygo build -platform ios or ios/simulator. APP_ID is the identifier
+# of an app that is not the one of mygo.json.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 sdk=${1:-iphonesimulator}
@@ -29,7 +30,7 @@ cat >"$out/Info.plist" <<EOF
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleDisplayName</key><string>tuios</string>
 	<key>CFBundleExecutable</key><string>TuiosCard</string>
-	<key>CFBundleIdentifier</key><string>$(plutil -extract identifier raw mygo.json).card</string>
+	<key>CFBundleIdentifier</key><string>${APP_ID:-$(plutil -extract identifier raw mygo.json)}.card</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>TuiosCard</string>
 	<key>CFBundlePackageType</key><string>XPC!</string>
