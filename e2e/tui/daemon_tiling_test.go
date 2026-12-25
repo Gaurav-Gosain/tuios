@@ -74,22 +74,26 @@ func waitForSettledGeometry(t *testing.T, base string, n int) []winRect {
 
 func waitForSettledGeometryIn(t *testing.T, base, session string, n int) []winRect {
 	t.Helper()
-	args := []string{"list-windows", "--json"}
-	if session != "" {
-		args = append(args, "--session", session)
+	read := func() (string, error) {
+		if strings.Contains(session, ":") {
+			return tuiosCLI(t, base, "list-windows", "--json", "--session", session)
+		}
+		raw, err := daemonVerb[json.RawMessage](base, "list-windows", map[string]any{"session": session})
+		return string(raw), err
 	}
+	pace := newPollPace(200 * time.Millisecond)
 	var prev []winRect
 	deadline := time.Now().Add(shellTimeout)
 	stableSince := 0
 	for time.Now().Before(deadline) {
-		out, err := tuiosCLI(t, base, args...)
+		out, err := read()
 		if err != nil {
-			time.Sleep(200 * time.Millisecond)
+			pace.wait()
 			continue
 		}
 		rects, ok := parseWindows(out)
 		if !ok || len(rects) != n {
-			time.Sleep(200 * time.Millisecond)
+			pace.wait()
 			continue
 		}
 		if sameGeometry(prev, rects) {

@@ -930,7 +930,7 @@ func killDaemon(t *testing.T, base string) {
 				}
 			}
 		}
-		if !daemonAnswers(base) {
+		if !daemonLeft(base) {
 			return
 		}
 		if out, err := tuiosCLIRun(t, base, "kill-server"); err != nil {
@@ -961,6 +961,16 @@ func killDaemon(t *testing.T, base string) {
 			pace.waitUntil(deadline)
 		}
 	})
+}
+
+// daemonLeft reports whether the runtime folder under base holds a trace of a
+// daemon: a socket that answers, or a pid file.
+func daemonLeft(base string) bool {
+	if daemonAnswers(base) {
+		return true
+	}
+	pids, _ := filepath.Glob(filepath.Join(filepath.Dir(frameSocket(base)), "*.pid"))
+	return len(pids) > 0
 }
 
 // daemonAnswers reports whether a program takes a connection on a daemon
