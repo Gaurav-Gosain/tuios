@@ -60,7 +60,7 @@ func (m *OS) InboxLetLead() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	if m.refuseThere(it) {
+	if m.refuseThere(&it) {
 		return nil
 	}
 	one := m.inboxHandsLead(it)

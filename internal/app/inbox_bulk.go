@@ -224,7 +224,7 @@ func (m *OS) bulkHeld() []session.AttentionItem {
 	var out []session.AttentionItem
 	for _, e := range m.markedAgents() {
 		for _, it := range m.Inbox.Items {
-			if it.Host == "" && it.Window == e.WindowID && it.Session == e.SessionID && inboxHeld(it) && !m.inboxLacksRight(it) {
+			if it.Host == "" && it.Window == e.WindowID && it.Session == e.SessionID && inboxHeld(it) && m.inboxMay(&it) {
 				out = append(out, it)
 			}
 		}
@@ -399,7 +399,7 @@ func (m *OS) InboxAgentsBulkDismiss() tea.Cmd {
 	}
 	var cmds []tea.Cmd
 	for _, it := range m.bulkItems() {
-		if m.inboxLacksRight(it) {
+		if !m.inboxMay(&it) {
 			continue
 		}
 		if cmd := m.inboxDismissCmd(it.ID, false); cmd != nil {

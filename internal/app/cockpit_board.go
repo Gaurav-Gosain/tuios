@@ -797,9 +797,11 @@ func (m *OS) ckBoardEmptyLines() []string {
 
 func (m *OS) ckAgentCounts() [ckGroups]int {
 	var n [ckGroups]int
-	here := m.agentsHere(m.Inbox.ck.agents)
-	n[ckThere] = len(m.Inbox.ck.agents) - len(here)
-	for _, e := range here {
+	for _, e := range m.Inbox.ck.agents {
+		if m.windowThere(e.Host, e.WindowID) {
+			n[ckThere]++
+			continue
+		}
 		switch sidebarAgentGroup(e.State, e.DoneSeen) {
 		case sidebarGroupNeedsYou:
 			n[ckNeeds]++

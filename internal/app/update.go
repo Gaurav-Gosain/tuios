@@ -2438,18 +2438,8 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyInboxDismissed(msg)
 		return m, m.InboxRightsFetch()
 
-	case InboxRightsMsg:
-		return m, m.applyInboxRights(msg)
-
-	case InboxAccessAskedMsg:
-		return m, m.applyInboxAccessAsked(msg)
-
-	case InboxUndoneMsg:
-		m.applyInboxUndone(msg)
-		return m, nil
-
-	case inboxThereDoneMsg:
-		return m, m.applyInboxThereDone(msg)
+	case inboxThereMsg:
+		return m, msg(m)
 
 	case InboxMarkedMsg:
 		m.applyInboxMarked(msg)

@@ -53,7 +53,7 @@ func (m *OS) clearAnswerRefusal() {
 	}
 }
 
-func (m *OS) inboxRefusalText(it session.AttentionItem) string {
+func (m *OS) inboxRefusalText(it *session.AttentionItem) string {
 	r := m.Inbox.approvals.refusal
 	if it.ID != "" && r.itemID == it.ID || it.RequestID != "" && r.requestID == it.RequestID {
 		return r.text
@@ -68,7 +68,7 @@ func inboxRefusalInDetail(it session.AttentionItem) bool {
 func (m *OS) inboxRefusalLines(it session.AttentionItem, width int) []string {
 	words := partialPromptWords
 	if !m.inboxPartialPrompt(it) {
-		if words = m.inboxRefusalText(it); words == "" || m.inboxThere(it) {
+		if words = m.inboxRefusalText(&it); words == "" || m.inboxThere(&it) {
 			return nil
 		}
 	}
@@ -173,12 +173,12 @@ func (m *OS) InboxConfirmKey(key string) tea.Cmd {
 		if key != "enter" || !ok {
 			return nil
 		}
-		if m.Inbox.approvals.kept = kept; m.inboxKeptFor(it) == nil {
+		if m.Inbox.approvals.kept = kept; m.inboxKeptFor(&it) == nil {
 			m.Inbox.approvals.kept = nil
 			m.refuseAnswer(it, "Not answered: this question changed. Read it, then answer", "warning")
 			return nil
 		}
-		return m.requestYes(it, false)
+		return m.requestYes(&it, false)
 	}
 	if c == nil || key != "enter" {
 		return nil
@@ -363,7 +363,7 @@ func inboxReplyExtras(it session.AttentionItem, decision string) map[string]any 
 // or plan (n).
 func (m *OS) InboxDenyReason() (tea.Cmd, bool) {
 	it, ok := m.inboxSelected()
-	if ok && m.refuseThere(it) {
+	if ok && m.refuseThere(&it) {
 		return nil, true
 	}
 	if ok {

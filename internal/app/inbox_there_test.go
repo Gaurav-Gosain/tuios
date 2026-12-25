@@ -59,17 +59,10 @@ func settleThere(t *testing.T, m *OS, cmd tea.Cmd) {
 	t.Helper()
 	for cmd != nil {
 		switch msg := cmd().(type) {
-		case InboxRightsMsg:
-			cmd = m.applyInboxRights(msg)
-		case InboxAccessAskedMsg:
-			cmd = m.applyInboxAccessAsked(msg)
-		case inboxThereDoneMsg:
-			cmd = m.applyInboxThereDone(msg)
+		case inboxThereMsg:
+			cmd = msg(m)
 		case InboxAskAnsweredMsg:
 			m.applyInboxAskAnswered(msg)
-			cmd = nil
-		case InboxUndoneMsg:
-			m.applyInboxUndone(msg)
 			cmd = nil
 		default:
 			t.Fatalf("unexpected message %T", msg)
@@ -177,7 +170,7 @@ func TestAnAnswerWaitsForTheYes(t *testing.T) {
 func TestAnAccessThatWasTakenBackShowsAtOnce(t *testing.T) {
 	f := &farMachine{allow: []string{"list", config.LinkAllowRespond}}
 	m := thereOS(t, f, askItem("1", "work", "w-9", "yes", "no"))
-	if m.inboxLacksRight(m.Inbox.Items[0]) {
+	if m.inboxRight(&m.Inbox.Items[0]) != rightHeld {
 		t.Fatal("a machine that may answer reads as one that may not")
 	}
 	f.allow = []string{"list"}
@@ -185,7 +178,7 @@ func TestAnAccessThatWasTakenBackShowsAtOnce(t *testing.T) {
 	line.Host, line.Given = "alpha", &session.AccessGiven{ID: "x", Machine: "laptop"}
 	m.applyInboxEvents(InboxEventsMsg{Events: []InboxEvent{{Action: session.AttentionClosed, Item: &line}}})
 	settleThere(t, m, m.InboxRightsFetch())
-	if !m.inboxNeedsYes(m.Inbox.Items[0]) {
+	if m.inboxRight(&m.Inbox.Items[0]) != rightAsks {
 		t.Error("after Undo there, the card still takes an answer")
 	}
 	f.allow = append(f.allow, config.LinkAllowRespond)
@@ -193,7 +186,7 @@ func TestAnAccessThatWasTakenBackShowsAtOnce(t *testing.T) {
 	next.Host = "alpha"
 	m.applyInboxEvents(opened(next))
 	settleThere(t, m, m.InboxRightsFetch())
-	if m.inboxNeedsYes(next) {
+	if m.inboxRight(&next) != rightHeld {
 		t.Error("a new question shows an old answer about the access")
 	}
 }
@@ -223,22 +216,22 @@ func TestTheQuestionDoesNotOpenInAPane(t *testing.T) {
 	it := m.Inbox.Items[0]
 	t.Setenv(envvars.PaneID, "")
 	t.Setenv(envvars.WindowID, "")
-	if !m.opensThere(it) || m.openYes(it, "once") == nil {
+	if !m.opensThere(&it) || m.openYes(&it, "once") == nil {
 		t.Error("a client outside every pane does not open the question")
 	}
-	if m.openYes(it, "") != nil {
+	if m.openYes(&it, "") != nil {
 		t.Error("the question opens with no id")
 	}
 	far := it
 	far.Host = "beta"
-	if m.opensThere(far) {
+	if m.opensThere(&far) {
 		t.Error("the question opens on a machine with no ssh")
 	}
 	for _, name := range []string{envvars.PaneID, envvars.WindowID} {
 		t.Setenv(envvars.PaneID, "")
 		t.Setenv(envvars.WindowID, "")
 		t.Setenv(name, "7f3c")
-		if m.opensThere(it) || m.openYes(it, "once") != nil {
+		if m.opensThere(&it) || m.openYes(&it, "once") != nil {
 			t.Errorf("a client with %s set opens the question", name)
 		}
 	}

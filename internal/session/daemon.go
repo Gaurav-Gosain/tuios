@@ -1308,6 +1308,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 		d.readAccess(false)
 	}
 	d.reopenAccess()
+	d.dropGivenLines()
 	for _, sess := range d.manager.AllSessions() {
 		d.offerLostAccess(sess)
 	}
@@ -1816,6 +1817,9 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 		d.clientsMu.Unlock()
 		d.wakes.listing.Set()
 		d.agentForgetHosts(clientID)
+		if cs.viaLink {
+			d.linkEnded(clientID)
+		}
 
 		cs.mu.Lock()
 		sessionID := cs.sessionID

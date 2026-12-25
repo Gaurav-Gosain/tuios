@@ -295,14 +295,14 @@ Show the request for access that a pressed answer on another machine just made. 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `id` | string | yes |  | The question_id that request-access gave. |
+| `here` | string |  |  | The name of this machine on the other machine, to show in the question. Letters, digits, dot, dash and underscore, at most 64. Any other value shows the name of this machine. |
 
 | Result field | Type | Description |
 |---|---|---|
 | `request_id` | string | The request, for answer-ask. |
 | `question` | string | The title of the question, for answer-ask. |
-| `machine` | string | The name that the machine gives itself. |
-| `listed` | string | The name in this machine's config of the machine that it says it is, when that is another name. |
-| `pinned` | bool | Whether the machine's ssh key was checked. |
+| `here` | string | The name of this machine in the question. |
+| `item` | object | The question, as a list-attention item with its access object. |
 
 ```json
 {"id":1,"verb":"access-question","params":{"id":"5d0c0f6a41c2b7e9"}}

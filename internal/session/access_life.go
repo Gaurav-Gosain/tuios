@@ -118,7 +118,7 @@ func (s *accessStore) fullForLocked(r *accessRecord) bool {
 			continue
 		}
 		open++
-		if o.Window == r.Window && strings.EqualFold(o.Machine, r.Machine) {
+		if o.Window == r.Window && o.Unsure == r.Unsure && strings.EqualFold(o.Machine, r.Machine) {
 			own++
 		}
 		if o.Kind != AccessMachine {
@@ -399,6 +399,11 @@ func (d *Daemon) answerMachine(request, answer, shown, by, machine, access strin
 	a := d.confirmMachine(request, answer, shown, by, yes, policies)
 	if yes && a != nil && a.applied {
 		d.noteMachineAnswers(machine, access)
+		d.access.mu.Lock()
+		d.endAccessLocked(func(r *accessRecord) bool {
+			return r.State == AccessOpen && r.Kind == AccessMachine && r.Access == access && strings.EqualFold(r.Machine, machine)
+		})
+		d.access.mu.Unlock()
 	}
 	if !added || (a != nil && a.applied) {
 		return a, nil

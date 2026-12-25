@@ -15,31 +15,20 @@ type accessShow struct {
 	till time.Time
 }
 
-func (d *Daemon) noteListedAs(request, listed string) {
+func (d *Daemon) showMachineAccess(request, access, listed string) string {
 	s := &d.access
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r := s.requestLocked(request)
-	if r == nil || r.Listed == listed {
-		return
-	}
-	r.Listed = listed
-	d.attention.updateAsk(r.request, d.accessItem(r))
-}
-
-func (d *Daemon) showMachineAccess(request, access string) string {
-	if access != config.LinkAllowRespond {
+	if r == nil {
 		return ""
+	}
+	if r.Listed != listed {
+		r.Listed = listed
+		d.refreshAccessLocked(r)
 	}
 	id, err := newHumanNonce()
-	if err != nil {
-		return ""
-	}
-	s := &d.access
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	r := s.requestLocked(request)
-	if r == nil || r.Kind != AccessMachine {
+	if err != nil || access != config.LinkAllowRespond {
 		return ""
 	}
 	r.show = accessShow{id: id, till: accessNow().Add(accessShowFor)}
@@ -65,7 +54,8 @@ func (d *Daemon) takeShownAccess(id string) (accessRecord, bool) {
 
 func (d *Daemon) verbAccessQuestion(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		ID string `json:"id"`
+		ID   string `json:"id"`
+		Here string `json:"here"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -76,17 +66,48 @@ func (d *Daemon) verbAccessQuestion(cs *connState, params json.RawMessage) (any,
 		})
 	}
 	r, ok := d.takeShownAccess(strings.TrimSpace(p.ID))
-	if !ok {
+	question, _, open := d.attention.askQuestion(r.request)
+	if !ok || !open {
 		return nil, invalidParam("id", "this id was used, or it is older than two minutes. Press the answer again")
 	}
-	question, options, open := d.attention.askQuestion(r.request)
-	if !open || len(options) != 2 {
-		return nil, invalidParam("id", "the request has ended. Press the answer again")
+	here := d.hereName()
+	if p.Here != "" && len(p.Here) <= 64 && linkPeerPattern().MatchString(p.Here) {
+		here = p.Here
 	}
 	return map[string]any{
-		"type": "access_question", "request_id": r.request, "question": question,
-		"machine": r.Machine, "listed": r.Listed, "pinned": !r.Unsure,
+		"type": "access_question", "request_id": r.request, "question": question, "here": here,
+		"item": d.accessItemAt(&r, here, "on "+here),
 	}, nil
+}
+
+func (s *accessStore) machineAskLocked(want *accessRecord) *accessRecord {
+	var found *accessRecord
+	for _, r := range s.records {
+		if r.Kind != AccessMachine || r.Access != want.Access || !strings.EqualFold(r.Machine, want.Machine) {
+			continue
+		}
+		if r.State == AccessRefused {
+			return r
+		}
+		if r.State == AccessAllowed || r.Unsure == want.Unsure && (!r.Unsure || r.link == "" || r.link == want.link) {
+			found = r
+		}
+	}
+	if found != nil {
+		found.link = want.link
+	}
+	return found
+}
+
+func (d *Daemon) linkEnded(clientID string) {
+	s := &d.access
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.records {
+		if r.link == clientID {
+			r.link = ""
+		}
+	}
 }
 
 func givenLineForbidden(does string) *verbError {
@@ -98,26 +119,31 @@ func givenLineForbidden(does string) *verbError {
 func machineAllowedKey(machine string) string { return "given\x00" + strings.ToLower(machine) }
 
 func (d *Daemon) noteMachineAnswers(machine, access string) {
-	if d.attention == nil || access != config.LinkAllowRespond {
+	if access != config.LinkAllowRespond {
 		return
 	}
-	now := time.Now()
 	a := d.attention
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.upsertLocked(AttentionItem{
-		Kind: AttentionFinished, Name: attentionText(machine, attentionMaxSummary),
-		Summary: attentionText(machine+" may answer agents here since "+now.Format("15:04")+".", attentionMaxSummary),
+		Kind: AttentionFinished, Name: machine,
+		Summary: machine + " may answer agents here since " + time.Now().Format("2 Jan 15:04") + ".",
 		Given:   &AccessGiven{ID: AccessMachine + ":" + access + ":" + machine, Machine: machine, Access: access},
 	})
 }
 
-func (d *Daemon) dropMachineAnswers(machine, access string) {
-	if d.attention == nil || access != config.LinkAllowRespond {
+func (d *Daemon) dropGivenLines() {
+	a := d.attention
+	if a == nil {
 		return
 	}
-	a := d.attention
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.closeKeyLocked(machineAllowedKey(machine), AttentionClosedResolved)
+	for _, items := range []map[string]*AttentionItem{a.items, a.snoozed} {
+		for _, it := range items {
+			if it.Given != nil && !d.machineAllows(it.Given.Machine, it.Given.Access) {
+				a.closeKeyLocked(machineAllowedKey(it.Given.Machine), AttentionClosedResolved)
+			}
+		}
+	}
 }

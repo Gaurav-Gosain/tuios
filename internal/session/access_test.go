@@ -529,14 +529,14 @@ func TestAMachineIsHeldToItsKey(t *testing.T) {
 	if verr != nil {
 		t.Fatal(verr)
 	}
-	if it := f.item(known); strings.Contains(it.Access.Warning, "its own name") {
+	if it := f.item(known); len(it.Access.NameWarnings) != 0 {
 		t.Errorf("a machine with a checked key shows %q", it.Access.Warning)
 	}
 	claimed, verr := ask("desk", false, "")
 	if verr != nil {
 		t.Fatal(verr)
 	}
-	if it := f.item(claimed); !strings.Contains(it.Access.Warning, "gives its own name") {
+	if it := f.item(claimed); !slices.Equal(it.Access.NameWarnings, []string{"Each machine that calls itself desk gets this."}) || it.Access.Warning != "Say Yes only if you just pressed an answer on desk." {
 		t.Errorf("a machine with no checked key shows %q", it.Access.Warning)
 	}
 }
@@ -621,14 +621,14 @@ func TestAMachineWithAnotherNameInTheConfigSaysSo(t *testing.T) {
 		items, _, _ := hub.attention.list(attentionQuery{})
 		for _, it := range items {
 			if it.RequestID == id && id != "" {
-				return id, strings.Join(it.Access.Meaning, " ") + " " + it.Access.Warning
+				return id, strings.Join(append(it.Access.Meaning, it.Access.NameWarnings...), " ")
 			}
 		}
 		t.Fatalf("the request of %s is not open", peer)
 		return "", ""
 	}
 	id, words := ask("laptop", far.daemon.instance)
-	for _, want := range []string{"It says that it is your machine build. Check that before you say Yes.", "gives its own name"} {
+	for _, want := range []string{"It says that it is your machine build. Check that you pressed the answer on build.", "Each machine that calls itself laptop gets this."} {
 		if !strings.Contains(words, want) {
 			t.Errorf("the dialog does not say %q: %s", want, words)
 		}

@@ -141,6 +141,7 @@ func (d *Daemon) storeLinkPolicies(policies, file map[string]config.HostConfig) 
 	d.linkTableNames.Store(&names)
 	d.linkPolicies.Store(&t)
 	d.rightsChanged()
+	d.dropGivenLines()
 }
 
 type pinRefusal int

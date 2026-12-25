@@ -166,7 +166,7 @@ func TestInboxDismissOverALinkNeedsNoRespond(t *testing.T) {
 		if err := term.SendKeys(key); err != nil {
 			t.Fatalf("press %s on the approval: %v", key, err)
 		}
-		waitText(t, term, "the answer that waits for the Yes on alpha", words, "First, alpha asks you one time")
+		waitText(t, term, "the answer that waits for the Yes on alpha", words, "First, alpha asks you if this machine may answer.")
 		saveCockpitFrames(t, term, "link-dismiss-held-"+key)
 		if err := term.SendKeys(tuitest.Esc); err != nil {
 			t.Fatalf("cancel it: %v", err)

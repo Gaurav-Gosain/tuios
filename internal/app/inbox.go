@@ -87,7 +87,8 @@ type InboxState struct {
 	announcedResume map[string]bool
 	life            inboxLifecycle
 	approvals       inboxApprovalState
-	rights          map[string]*machineRight
+	rights          []machineRight
+	rightsGen       uint64
 	reply           inboxReplyState
 	recap           inboxRecapView
 	agents          inboxAgentsState
@@ -627,7 +628,7 @@ func (m *OS) applyInboxEvents(msg InboxEventsMsg) tea.Cmd {
 				st.Items[idx] = *it
 			} else {
 				st.Items = append(st.Items, *it)
-				if it.RequestID != "" && m.inboxFar(*it) {
+				if it.RequestID != "" && m.inboxFar(it) {
 					m.staleRights()
 				}
 			}
@@ -761,7 +762,7 @@ func inboxAlertState(kind string) string {
 }
 
 func (m *OS) inboxAlertable(it session.AttentionItem, policy config.AgentAlertPolicy) bool {
-	if it.Stale || m.inboxHidden(it) {
+	if it.Stale || m.inboxHidden(&it) {
 		return false
 	}
 	if it.Kind == session.AttentionAsk || m.Inbox.released[it.ID] {
@@ -1005,7 +1006,7 @@ func (m *OS) inboxCounts(sessionName string) sidebarAgentCountInfo {
 	var c sidebarAgentCountInfo
 	rank := 0
 	for _, it := range m.Inbox.Items {
-		if it.Stale || inboxWithParent(it) || m.inboxThere(it) || m.inboxHidden(it) || (sessionName != "" && (it.Host != "" || it.Session != sessionName)) {
+		if it.Stale || inboxWithParent(it) || m.inboxThere(&it) || m.inboxHidden(&it) || (sessionName != "" && (it.Host != "" || it.Session != sessionName)) {
 			continue
 		}
 		switch it.Kind {
@@ -1023,20 +1024,21 @@ func (m *OS) inboxCounts(sessionName string) sidebarAgentCountInfo {
 }
 
 func (m *OS) sidebarHeaderCounts(agents []sidebarAgentEntry) sidebarAgentCountInfo {
-	if !m.Inbox.Live || m.AttachedHost != "" {
-		return sidebarAgentCounts(m.agentsHere(agents))
+	all := !m.Inbox.Live || m.AttachedHost != ""
+	var remote []sidebarAgentEntry
+	for _, e := range agents {
+		if (all || e.Host != "") && !m.windowThere(e.Host, e.WindowID) {
+			remote = append(remote, e)
+		}
+	}
+	if all {
+		return sidebarAgentCounts(remote)
 	}
 	here := ""
 	if m.sidebarAgentsFilter() == sidebarAgentsSession {
 		here = m.sidebarCurrentSessionID()
 	}
 	c := m.inboxCounts(here)
-	var remote []sidebarAgentEntry
-	for _, e := range agents {
-		if e.Host != "" {
-			remote = append(remote, e)
-		}
-	}
 	if len(remote) > 0 {
 		r := sidebarAgentCounts(remote)
 		c.Blocked += r.Blocked
@@ -1107,7 +1109,7 @@ func (m *OS) inboxRows() []inboxRow {
 		}
 		var items []inboxRow
 		for k := i; k < j; k++ {
-			if inboxFilterAdmits(st.Filter, st.Items[k].Kind) && !m.inboxHidden(st.Items[k]) && m.inboxItemSelected(st.Items[k]) {
+			if inboxFilterAdmits(st.Filter, st.Items[k].Kind) && !m.inboxHidden(&st.Items[k]) && m.inboxItemSelected(st.Items[k]) {
 				items = append(items, inboxRow{item: &st.Items[k]})
 			}
 		}
@@ -1372,7 +1374,7 @@ func (m *OS) InboxActivate() tea.Cmd {
 		m.inboxOpenAccess(it)
 		return nil
 	}
-	if it.Window == "" && m.refuseThere(it) {
+	if it.Window == "" && m.refuseThere(&it) {
 		return nil
 	}
 	m.CloseInbox()
@@ -1385,7 +1387,7 @@ func (m *OS) InboxActivate() tea.Cmd {
 		}
 		return nil
 	}
-	if it.RequestID != "" && !m.inboxLacksRight(it) {
+	if it.RequestID != "" && m.inboxMay(&it) {
 		if cmd := m.inboxReplyCmd(it, session.ApprovalAsk); cmd != nil {
 			return tea.Sequence(cmd, func() tea.Msg { return inboxJumpMsg{item: it} })
 		}
@@ -1430,9 +1432,9 @@ func (m *OS) InboxNumber(n int) tea.Cmd {
 		return m.resumeBatch(batch[n-1 : n])
 	}
 	if it, ok := m.inboxSelected(); ok && it.Given != nil && n == 1 {
-		return m.inboxUndoGiven(it)
+		return m.inboxUndoGiven(it.Given)
 	}
-	if it, ok := m.inboxSelected(); ok && m.refuseThere(it) {
+	if it, ok := m.inboxSelected(); ok && m.refuseThere(&it) {
 		return nil
 	}
 	if it, ok := m.inboxSelected(); ok && it.Kind == session.AttentionAsk {
@@ -1513,7 +1515,7 @@ type InboxAskAnsweredMsg struct {
 }
 
 func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra map[string]any) tea.Cmd {
-	if !m.inboxCanAct("Answering") || m.keepAnswer(it, answer, func() tea.Cmd { return m.inboxAnswerAskCmd(it, answer, extra) }) {
+	if !m.inboxCanAct("Answering") || m.keepAnswer(&it, answer, "", "", extra) {
 		return nil
 	}
 	nonce := m.inboxNonce()
@@ -1558,7 +1560,7 @@ func (m *OS) inboxAnswerAskCmd(it session.AttentionItem, answer string, extra ma
 }
 
 func (m *OS) inboxOpenAccess(it session.AttentionItem) {
-	if !m.refuseThere(it) {
+	if !m.refuseThere(&it) {
 		m.OpenAccess(it.ID)
 	}
 }
@@ -1603,7 +1605,7 @@ func (m *OS) InboxReplyApproval(decision string) tea.Cmd {
 		m.ShowNotification(inboxNotHeldWords, "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	if m.refuseThere(it) {
+	if m.refuseThere(&it) {
 		return nil
 	}
 	m.clearAnswerRefusal()
@@ -1626,7 +1628,7 @@ func (m *OS) InboxReplyApproval(decision string) tea.Cmd {
 		m.refuseAnswer(it, "Not answered: "+m.inboxUnsettledWhy(it)+". Read it, then press "+m.answerPressName(decision)+" again", "warning")
 		return nil
 	}
-	if m.inboxApprovalGate(it, decision) || m.keepAnswer(it, inboxChoiceWords(it, decision), func() tea.Cmd { return m.inboxReplyCmd(it, decision) }) {
+	if m.inboxApprovalGate(it, decision) || m.keepAnswer(&it, inboxChoiceWords(it.Kind, decision), decision, "", nil) {
 		return nil
 	}
 	m.answerAsk(&inboxConfirm{decision: decision, itemID: it.ID, shown: m.Inbox.shown.since})
@@ -1720,7 +1722,7 @@ func (m *OS) inboxReplyCmdWith(it session.AttentionItem, decision, message strin
 		m.ShowNotification(inboxEditWords, "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	if !m.inboxCanAct("Answering") || m.keepAnswer(it, inboxChoiceWords(it, decision), func() tea.Cmd { return m.inboxReplyCmdWith(it, decision, message) }) {
+	if !m.inboxCanAct("Answering") || m.keepAnswer(&it, inboxChoiceWords(it.Kind, decision), decision, message, nil) {
 		return nil
 	}
 	nonce := m.inboxNonce()
@@ -1786,7 +1788,7 @@ func (m *OS) applyInboxApprovalReplied(msg InboxApprovalRepliedMsg) {
 }
 
 func (m *OS) noteAnsweredElsewhere(was, closed session.AttentionItem) {
-	if closed.Closed != session.AttentionClosedAnswered || was.RequestID == "" || m.inboxIsOwnAsk(was) || m.Inbox.replied[was.RequestID] {
+	if closed.Closed != session.AttentionClosedAnswered || was.RequestID == "" || m.inboxIsOwnAsk(&was) || m.Inbox.replied[was.RequestID] {
 		return
 	}
 	m.ShowNotification(inboxWho(was)+" was answered from another client: "+inboxDecisionWords(closed.Answer), "info", m.Settings.NotificationDuration)
@@ -1794,26 +1796,20 @@ func (m *OS) noteAnsweredElsewhere(was, closed session.AttentionItem) {
 
 const inboxReplyChanged = "changed"
 
-func inboxChoiceWords(it session.AttentionItem, decision string) string {
-	if it.Kind == session.AttentionPlan {
-		switch decision {
-		case session.ApprovalOnce:
-			return "Approve"
-		case session.ApprovalAlways:
-			return "Approve, accept edits"
-		case session.ApprovalDeny:
-			return "Keep planning"
-		}
+func inboxChoiceWords(kind, decision string) string {
+	words := [4]string{"Allow once", "Always", "Reject", "Hand back to the pane"}
+	if kind == session.AttentionPlan {
+		words = [4]string{"Approve", "Approve, accept edits", "Keep planning", words[3]}
 	}
 	switch decision {
 	case session.ApprovalOnce:
-		return "Allow once"
+		return words[0]
 	case session.ApprovalAlways:
-		return "Always"
+		return words[1]
 	case session.ApprovalDeny:
-		return "Reject"
+		return words[2]
 	}
-	return "Hand back to the pane"
+	return words[3]
 }
 
 func inboxDecisionWords(decision string) string {
@@ -1954,11 +1950,11 @@ func (m *OS) InboxDismiss() tea.Cmd {
 	if batch := m.selectedBatch(); len(batch) > 0 {
 		return m.dismissBatch(batch)
 	}
-	if !m.inboxMayDismiss(it) {
-		m.refuseThere(it)
+	if m.inboxRight(&it) == rightRefused {
+		m.refuseThere(&it)
 		return nil
 	}
-	if m.keepAnswer(it, "Dismiss", func() tea.Cmd { return m.inboxDismissItem(it) }) {
+	if m.keepAnswer(&it, "Dismiss", inboxKeptDismiss, "", nil) {
 		return nil
 	}
 	return m.inboxDismissItem(it)
@@ -2118,7 +2114,7 @@ func (m *OS) JumpToNextAttention() tea.Cmd {
 	st := &m.Inbox
 	var todo []session.AttentionItem
 	for _, it := range st.Items {
-		if it.NeedsYou() && !m.inboxThere(it) {
+		if it.NeedsYou() && !m.inboxThere(&it) {
 			todo = append(todo, it)
 		}
 	}

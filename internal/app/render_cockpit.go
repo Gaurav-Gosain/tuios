@@ -2098,7 +2098,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 	} else if ok && r.kind == ckRowCard {
 		hints = m.ckCardHints(st.ck.cards[r.card])
 	} else if ok {
-		there := r.hasItem && m.inboxThere(r.item)
+		there := r.hasItem && m.inboxThere(&r.item)
 		if it, held := m.cockpitHeldItem(); held && !there && m.inboxOnScreen(&it) {
 			words := [4]string{"allow", "always", "reject", "say why"}
 			if it.Kind == session.AttentionPlan {
@@ -2120,7 +2120,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		if r.hasItem && r.item.Given != nil {
 			hints = append(hints, overlay.Hint{Key: "1", Label: "undo"})
 		}
-		if r.hasItem && m.inboxMayDismiss(r.item) {
+		if r.hasItem && m.inboxRight(&r.item) != rightRefused {
 			hints = append(hints, m.keyHints(config.ActionInboxDismiss, "dismiss")...)
 		}
 		if r.hasItem && !there && r.item.Kind == session.AttentionAsk && r.item.RequestID != "" && r.item.Access == nil {
@@ -2682,7 +2682,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	if c.h < 30 {
 		base = 1
 	}
-	there, asks := m.inboxThere(it), m.inboxAsksYes(it)
+	there, asks := m.inboxThere(&it), m.inboxAsksYes(&it)
 	far := there || asks
 	st.ck.cardRoom = max(y1-y0-base-2, 0)
 	var detail, inset []string
@@ -2756,8 +2756,8 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	var note []string
 	if planDetail == nil {
-		if m.inboxNeedsYes(it) {
-			note = m.inboxThereDetail(it, inner+2)
+		if m.inboxRight(&it) == rightAsks {
+			note = m.farNote(&it, inner)
 		} else if !plain && !inboxRefusalInDetail(it) {
 			detail = append(detail, m.inboxRefusalLines(it, inner)...)
 		}
@@ -2899,11 +2899,11 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		btns = append(btns, namedButton(m.inboxKeyOr(config.ActionInboxLetLead, "Y"), "Let “", one, "” answer this one", "let-lead"))
 	}
 	if far {
-		detail, inset, planDetail, note, btns = m.farDetail(it, there, inner), nil, nil, nil, nil
+		detail, inset, planDetail, note, btns = m.farDetail(&it, inner), nil, nil, nil, nil
 		plain, cut, asked, trusts, menu, qopts, one = false, false, false, false, false, nil, ""
 		if asks && st.approvals.answer.reason == nil {
-			words := "Ask " + printableTitle(m.itemMachine(it.Host))
-			if m.opensThere(it) {
+			words := "Ask " + m.whereOf(&it)
+			if m.opensThere(&it) {
 				words = "See the question"
 			}
 			btns = []btn{{overlay.EnterKey(), words, "ask-go"}, {"esc", "Cancel", "ask-no"}}
@@ -2944,7 +2944,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			}
 		}
 	}
-	if len(note) > 0 && (len(inset)+len(detail)+len(note) < room || m.inboxKeptFor(it) != nil) {
+	if len(note) > 0 && (len(inset)+len(detail)+len(note) < room || m.inboxKeptFor(&it) != nil) {
 		detail = append(append(detail, ""), note...)
 	}
 	if !held && !(menu && it.Kind == session.AttentionApproval) && (len(qopts) > 0 || one != "" || asked) {
@@ -2986,7 +2986,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	typing, _ := m.inboxTypingHeld(it, now)
 	typing = typing && answerable && !cut
-	if !far && !cut && !typing && ((held || trusts) && inboxPrintable(&it) || menu && !pk.Partial) {
+	if asks && st.shown.key == inboxShownKey(it) || !far && !cut && !typing && ((held || trusts) && inboxPrintable(&it) || menu && !pk.Partial) {
 		m.noteInboxShown(&it, "card", pk, now)
 	}
 	if !far && (held || menu && it.Kind == session.AttentionApproval) && !typing && !m.inboxOnScreen(&it) {

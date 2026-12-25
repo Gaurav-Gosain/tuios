@@ -144,7 +144,11 @@ func (d *Daemon) askAccess(want accessRecord) (accessRecord, *verbError) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d.endAccessLocked(func(r *accessRecord) bool { return want.Window != "" && r.Window == want.Window && !d.accessStands(r) })
-	if r := s.findLocked(want.Kind, want.Access, want.Window, want.Machine); r != nil {
+	r := s.findLocked(want.Kind, want.Access, want.Window, want.Machine)
+	if want.Kind == AccessMachine {
+		r = s.machineAskLocked(&want)
+	}
+	if r != nil {
 		if r.State != AccessAllowed {
 			return *r, nil
 		}
@@ -204,9 +208,8 @@ func (d *Daemon) requestMachineAccess(cs *connState, access, nonce, instance str
 	if verr != nil {
 		return nil, verr
 	}
-	d.noteListedAs(r.request, listed)
 	res := accessResult(access, r.State, r.request, "")
-	if id := d.showMachineAccess(r.request, access); id != "" {
+	if id := d.showMachineAccess(r.request, access, listed); id != "" {
 		res["question_id"] = id
 	}
 	return res, nil

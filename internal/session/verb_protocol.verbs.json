@@ -5987,6 +5987,10 @@
       {
         "name": "id",
         "description": "The question_id that request-access gave."
+      },
+      {
+        "name": "here",
+        "description": "The name of this machine on the other machine, to show in the question. Letters, digits, dot, dash and underscore, at most 64. Any other value shows the name of this machine."
       }
     ],
     "returns": [
@@ -5999,16 +6003,12 @@
         "description": "The title of the question, for answer-ask."
       },
       {
-        "name": "machine",
-        "description": "The name that the machine gives itself."
+        "name": "here",
+        "description": "The name of this machine in the question."
       },
       {
-        "name": "listed",
-        "description": "The name in this machine's config of the machine that it says it is, when that is another name."
-      },
-      {
-        "name": "pinned",
-        "description": "Whether the machine's ssh key was checked."
+        "name": "item",
+        "description": "The question, as a list-attention item with its access object."
       }
     ],
     "examples": [

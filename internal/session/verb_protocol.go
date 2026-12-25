@@ -274,7 +274,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		{name: "set-lead-answers", scope: scopeDeny, link: needRelay, params: "session;window;*allow:[]string@lead_answer_accepted;add:bool=false;human_nonce", returns: "session;panes:[]object;warning", handler: (*Daemon).verbSetLeadAnswers},
 		{name: "let-lead-answer", scope: scopeDeny, link: needRelay, params: "session;*window;*prompt_id;human_nonce", returns: "session;window;lead;lead_name;prompt_id", handler: (*Daemon).verbLetLeadAnswer},
 		{name: "request-access", scope: scopeOpen, link: needNothing, params: "*access@request_access;reason;wait:bool=true;timeout:int=120000;human_nonce;instance", returns: "access;status{open|allowed|refused};request_id;question_id;note", handler: (*Daemon).verbRequestAccess},
-		{name: "access-question", scope: scopeDeny, link: needRelay, params: "*id", returns: "request_id;question;machine;listed;pinned:bool", handler: (*Daemon).verbAccessQuestion},
+		{name: "access-question", scope: scopeDeny, link: needRelay, params: "*id;here", returns: "request_id;question;here;item:object", handler: (*Daemon).verbAccessQuestion},
 		{name: "list-access", scope: scopeDeny, link: needRelay, params: "session;human_nonce", returns: "entries:[]object", handler: (*Daemon).verbListAccess},
 		{name: "remove-access", scope: scopeDeny, link: needRelay, params: "*id;session;human_nonce", returns: "removed:object;entries:[]object;warning", handler: (*Daemon).verbRemoveAccess},
 		{name: "trusted-repos", scope: scopeDeny, link: needRelay, params: "action=list{list|add|remove};repo;session;window;human_nonce", returns: "repos:[]object;repo;answered:bool", handler: (*Daemon).verbTrustedRepos},

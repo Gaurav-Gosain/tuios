@@ -381,7 +381,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			g = ckReview
 		case it.Kind == session.AttentionRexRun, inboxWithParent(it):
 			g = ckWorking
-		case m.inboxThere(it):
+		case m.inboxThere(&it):
 			g = ckThere
 		}
 		idx := -1
@@ -1174,7 +1174,7 @@ func (m *OS) cockpitUnheldApproval() bool {
 // trust its folder, a trusts that folder. handled is false when no approval
 // waits, and the key then does what it does on any row.
 func (m *OS) CockpitAnswerLetter(key string) (tea.Cmd, bool) {
-	if r, ok := m.cockpitSelected(); ok && r.hasItem && m.refuseThere(r.item) {
+	if r, ok := m.cockpitSelected(); ok && r.hasItem && m.refuseThere(&r.item) {
 		return nil, true
 	}
 	if _, ok := m.cockpitHeldItem(); !ok {

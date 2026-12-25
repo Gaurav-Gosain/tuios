@@ -6565,27 +6565,33 @@ time, `alpha` asks you if `laptop` may answer its agents.
 
 The question of `alpha`:
 
-- It comes over the ssh connection that you have. `y` is Yes and `n` is No.
+- It is the access dialog of `alpha`. It comes over the ssh connection that you have. `y` is Yes and `n` is No.
   <kbd>Esc</kbd> closes the question and changes nothing.
-- Yes lets `laptop` answer agents on `alpha`, and gives nothing else. You and
-  the agents on `laptop` can then approve commands on `alpha`.
-- The access belongs to the name `laptop`. When the ssh key was not checked, that
-  name is only what the machine says. The question then tells you to say Yes only
-  if you just pressed an answer.
+- Yes lets you, and the agents on `laptop`, answer questions, approve commands
+  and read what the agents on `alpha` wrote. This stays until you take it back.
+- The access belongs to the name `laptop`. When the ssh key was not checked, each
+  machine that calls itself `laptop` gets the access. The question says so, and
+  tells you to say Yes only if you just pressed an answer.
+- Each connection with no checked key has a request of its own. It never shows
+  the request of a machine whose key was checked.
 - When `alpha` has the machine under another name in `config.toml`, the question
   gives that name too. Check it before you say Yes.
 - It works one time, for two minutes. It shows only the request that your press
   made.
 - tuios does not open it in a pane, on `laptop` or on `alpha`.
 
-An agent that can use ssh to `alpha` with a real terminal can still press y.
+An agent that can use ssh to `alpha` can give itself this access. It needs no
+terminal for that.
 
 When `laptop` cannot reach `alpha` with ssh, the card says where to say Yes.
-tuios keeps your answer for ten minutes and sends it after the Yes. If the agent
+tuios keeps your answer for ten minutes and sends it after the Yes. To drop it,
+press the answer again, then <kbd>Esc</kbd>. If the agent
 asks something else before that, tuios does not send your answer.
 
 The Inbox on `alpha` then has a line such as "laptop may answer agents here since
-15:04." Press <kbd>1</kbd> on it for **Undo**, which takes the access back.
+25 Dec 15:04." Press <kbd>1</kbd> on it for **Undo**, which takes the access
+back. The line stays after a restart and an upgrade. It goes when the access
+goes, also when you remove the access in `config.toml`.
 
 A question that you cannot answer from this machine shows no answer buttons. The
 agents view puts it in a group of its own, apart from the questions that you can

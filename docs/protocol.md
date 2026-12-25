@@ -2780,7 +2780,8 @@ Over a link, a request for `respond` also returns `question_id`. See
 A pane has one open request for each access, and at most three in all. A fourth
 is `rate_limited`. One link connection has at most three, machines without a
 checked key have 8 in all, and all machines have 16. After a No, `status` is `refused` at once, and the person
-sees nothing.
+sees nothing. A machine with no checked key has a request for each connection. A
+machine with a checked key has one request, also after it connects again.
 
 Result, where `status` is `open`, `allowed` or `refused`:
 
@@ -2792,7 +2793,8 @@ Result, where `status` is `open`, `allowed` or `refused`:
 ### access-question
 
 Show the request for access that a pressed answer on another machine just made.
-Params: `id`, the `question_id` of [request-access](#request-access).
+Params: `id`, the `question_id` of [request-access](#request-access), and
+`here`, the name of this machine to show in the question.
 
 The other machine runs `tuios access answer` on this machine over ssh, and that
 command calls this verb. The id works one time, for two minutes. A new request
@@ -2801,14 +2803,18 @@ ids. A pane and a link are refused with `forbidden`. The verb gives no access:
 the person answers with `answer-ask` and the nonce of
 [attach-presence](protocol-verbs.md#attach-presence).
 
-An agent that can use ssh to this machine with a real terminal can still press
-y.
+An agent that can use ssh to this machine can give itself this access. It needs
+no terminal for that.
 
 Result:
 
 ```json
 {"result": {"type": "access_question", "request_id": "8cb1056fa8d7955f",
- "question": "Let laptop answer agents here?", "machine": "laptop", "listed": "macbook", "pinned": false}}
+ "question": "Let laptop answer agents here?", "here": "alpha",
+ "item": {"summary": "Let laptop answer agents on alpha?", "options": ["No", "Yes"],
+  "access": {"kind": "machine", "access": "respond", "machine": "laptop", "wants": "answer agents on alpha",
+   "meaning": ["You, and the agents on laptop, can then do this on alpha:", "..."],
+   "warning": "What runs on alpha runs with your rights."}}}}
 ```
 
 ### list-access

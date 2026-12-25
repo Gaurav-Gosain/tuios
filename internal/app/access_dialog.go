@@ -39,6 +39,7 @@ type accessState struct {
 	asked    int
 	sent     bool
 	pager    askPager
+	from     string
 
 	noticed string
 	seen    map[string]bool
@@ -349,6 +350,9 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 	inner := max(width-2, 1)
 
 	var title, details []string
+	if st.from != "" {
+		title = append(title, dialogBodyLine("This question is from "+st.from+".", width, pal.FgMute, bg))
+	}
 	for _, l := range wrapPlain(printableTitle(it.Summary), inner) {
 		title = append(title, dialogTitleLine(l, inner, width, pal.Fg, bg))
 	}
@@ -419,10 +423,14 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 	if m.askPanelRoom() >= accessNoteRows && it.Access.Kind != session.AccessRestore {
 		keys = "You can change this later in Settings, Daemon, Access."
 	}
+	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}}
+	if st.from != "" {
+		st.selected, labels, hints = -1, []string{"n  No", "y  Yes"}, nil
+		keys = "Change it later on " + st.from + ", in Settings, Daemon, Access."
+	}
 	body, top := m.askPanelBody(&st.pager, askBody{
 		title: title, details: details, keys: keys, sent: st.sent, labels: labels, cursor: &st.selected,
 	}, width, pal)
-	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}}
 	if it.Window != "" {
 		hints = append(hints, overlay.Hint{Key: "tab", Label: "go to pane"})
 	}

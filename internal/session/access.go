@@ -202,24 +202,28 @@ var machineAccessDoes = map[string][2]string{
 // end of "HOST does not let this machine ...".
 func MachineAccessWords(access string) string { return machineAccessDoes[access][0] }
 
-func machineAccessWords(access, machine, here string) accessWords {
+func machineAccessWords(access, machine, here, at string) accessWords {
 	does := machineAccessDoes[access]
 	if strings.EqualFold(machine, here) {
 		here = "this machine"
 	}
+	who := "You, and the agents on " + machine + ", can then "
 	w := accessWords{
-		wants:   does[0] + " here",
-		title:   "Let " + machine + " " + does[0] + " here?",
-		meaning: []string{"You, and the agents on " + machine + ", can then " + does[1] + " " + here + "."},
+		wants:   does[0] + " " + at,
+		title:   "Let " + machine + " " + does[0] + " " + at + "?",
+		meaning: []string{who + does[1] + " " + here + "."},
+	}
+	if access == config.LinkAllowRespond {
+		w.meaning = []string{who + "do this on " + here + ":", "- Answer questions.", "- Approve commands.", "- Read what the agents wrote.", "This stays until you take it back."}
 	}
 	switch access {
 	case config.LinkAllowRespond, config.LinkAllowWrite, config.LinkAllowOpen:
-		w.warning = "What runs here runs with your rights."
+		w.warning = "What runs " + at + " runs with your rights."
 	}
 	return w
 }
 
-func (r *accessRecord) words(here string) accessWords {
+func (r *accessRecord) words(here, at string) accessWords {
 	if r.Hand {
 		return accessWords{wants: "answer one prompt"}
 	}
@@ -227,7 +231,7 @@ func (r *accessRecord) words(here string) accessWords {
 	case AccessLead:
 		return leadAccessWords[r.Access]
 	case AccessMachine:
-		return machineAccessWords(r.Access, r.Machine, here)
+		return machineAccessWords(r.Access, r.Machine, here, at)
 	}
 	if r.Set {
 		return accessWords{wants: setGrantWords(r.Access)}
@@ -335,7 +339,11 @@ func shownAccessName(s string) string {
 func (d *Daemon) hereName() string { return cmp.Or(d.hostedPaneHostName(), "this machine") }
 
 func (d *Daemon) accessItem(r *accessRecord) AttentionItem {
-	w := r.words(d.hereName())
+	return d.accessItemAt(r, d.hereName(), "here")
+}
+
+func (d *Daemon) accessItemAt(r *accessRecord, here, at string) AttentionItem {
+	w := r.words(here, at)
 	item := AttentionItem{
 		Summary: w.title,
 		Options: r.answers(),
@@ -345,12 +353,16 @@ func (d *Daemon) accessItem(r *accessRecord) AttentionItem {
 			Reason: r.Reason, Meaning: slices.Clone(w.meaning), Warning: w.warning,
 		},
 	}
+	check, used := "Check that before you say Yes.", "used "
+	if r.Access == config.LinkAllowRespond {
+		check, used = "Check that you pressed the answer on "+r.Listed+".", "pressed an answer on "
+	}
 	if r.Listed != "" {
-		item.Access.Meaning = append(item.Access.Meaning,
-			"It says that it is your machine "+r.Listed+". Check that before you say Yes.")
+		item.Access.Meaning = append(item.Access.Meaning, "It says that it is your machine "+r.Listed+". "+check)
 	}
 	if r.Unsure {
-		item.Access.Warning = "A machine gives its own name here. Say Yes only if you just used " + r.Machine + "."
+		item.Access.NameWarnings = []string{"Each machine that calls itself " + r.Machine + " gets this."}
+		item.Access.Warning = "Say Yes only if you just " + used + r.Machine + "."
 	}
 	if r.Window == "" {
 		return item
@@ -783,7 +795,7 @@ func (d *Daemon) accessEntries() []AccessEntry {
 	}
 	add := func(id string, r accessRecord, sess *Session, who string) {
 		e := AccessEntry{
-			ID: id, State: r.State, Kind: r.Kind, Access: r.Access, Who: who, What: r.words(here).wants,
+			ID: id, State: r.State, Kind: r.Kind, Access: r.Access, Who: who, What: r.words(here, "here").wants,
 			Scope: r.Scope, Since: r.At, Window: r.Window, Reason: r.Reason,
 		}
 		if w, ok := d.windowOf(r.Window); ok {
@@ -855,11 +867,12 @@ func accessStateRank(state string) int {
 
 func (d *Daemon) removeAccess(id string) (AccessEntry, *verbError) {
 	entries := d.accessEntries()
-	i := slices.IndexFunc(entries, func(e AccessEntry) bool { return e.ID == id })
+	i := slices.IndexFunc(entries, func(e AccessEntry) bool { return strings.EqualFold(e.ID, id) })
 	if i < 0 {
 		return AccessEntry{}, invalidParam("id", "no access has the id "+echoName(id)+". list-access gives the ids")
 	}
 	e := entries[i]
+	id = e.ID
 	s := &d.access
 	var machine string
 	var policies machinePolicies
@@ -886,7 +899,6 @@ func (d *Daemon) removeAccess(id string) (AccessEntry, *verbError) {
 			s.dropLocked(func(r *accessRecord) bool {
 				return r.Kind == AccessMachine && r.Access == e.Access && strings.EqualFold(r.Machine, machine)
 			})
-			d.dropMachineAnswers(machine, e.Access)
 		case AccessLead:
 			if verr := d.keepLeadKind(e.Window, e.Access, false); verr != nil {
 				return e, verr

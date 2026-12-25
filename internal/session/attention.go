@@ -1205,7 +1205,7 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 	for _, it := range f.Items {
 		switch it.Kind {
 		case AttentionErrored, AttentionFinished, AttentionCommand:
-			if it.ID == "" || !live(it.Session, it.Window) {
+			if it.ID == "" || it.Given == nil && !live(it.Session, it.Window) {
 				continue
 			}
 		case AttentionApproval, AttentionPlan, AttentionQuestion:
