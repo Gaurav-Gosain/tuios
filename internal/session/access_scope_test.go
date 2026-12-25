@@ -154,6 +154,7 @@ func TestAccessOfAPaneThatIsGoneIsNotInForce(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(accessPath()), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	f.d.access.file.wait()
 	if err := os.WriteFile(accessPath(), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
