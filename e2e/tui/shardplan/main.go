@@ -9,8 +9,7 @@
 // seconds of the others.
 //
 // A shard is one runner, and its lanes run side by side on it. The tests in
-// alone.txt go to one more shard of their own, which runs them one at a time
-// with nothing beside them.
+// alone.txt run one at a time on separate runners with no other lanes.
 //
 // Usage:
 //
@@ -55,9 +54,10 @@ func main() {
 	togetherFile := flag.String("together", "shardplan/together.txt", "file of test groups that share a lane")
 	aloneFile := flag.String("alone", "shardplan/alone.txt", "file of tests that run with no other test beside them")
 	shards := flag.Int("shards", 0, "number of shards")
+	isolated := flag.Int("isolated", 1, "number of extra runners for tests that run alone")
 	lanes := flag.Int("lanes", 1, "number of lanes in each shard")
 	shard := flag.Int("shard", 0, "print the tests of this shard (1-based)")
-	lane := flag.Int("lane", -1, "with -shard: print the tests of this lane (1-based), or with 0 the tests that run alone (shard -shards plus 1)")
+	lane := flag.Int("lane", -1, "with -shard: print the tests of this lane (1-based), or with 0 the tests that run alone (extra shards)")
 	limit := flag.Duration("max", 0, "fail if a shard's estimated time is over this")
 	fill := flag.Duration("fill", 0, "use only as many shards as the tests need at about this much each")
 	update := flag.Bool("update", false, "rewrite the durations file from the go test -v logs given as arguments")
@@ -69,8 +69,8 @@ func main() {
 		}
 		return
 	}
-	if *shards < 1 || *lanes < 1 || (*shard == 0) == (*limit == 0) || *shard > *shards+1 {
-		fail(fmt.Errorf("give -shards and one of -shard (1 to %d) or -max", *shards+1))
+	if *isolated < 1 || *shards < 1 || *lanes < 1 || (*shard == 0) == (*limit == 0) || *shard > *shards+*isolated {
+		fail(fmt.Errorf("give -shards and one of -shard (1 to %d) or -max", *shards+*isolated))
 	}
 	if *shard > 0 && (*lane > *lanes || (*lane < 0 && *lanes > 1)) {
 		fail(fmt.Errorf("give -lane 0 to %d with -shard when -lanes is over 1", *lanes))
@@ -99,11 +99,11 @@ func main() {
 	if *fill > 0 && *shard > 0 {
 		used = shardsNeeded(names, known, groups, alone, *fill, *shards, *lanes)
 	}
-	plan := pack(names, known, groups, alone, used, *lanes)
+	plan := pack(names, known, groups, alone, used, *lanes, *isolated)
 
 	if *shard > 0 {
-		if *shard == *shards+1 {
-			*shard = used + 1
+		if *shard > *shards {
+			*shard -= *shards - used
 		} else if *shard > used {
 			return
 		}
@@ -144,10 +144,10 @@ func main() {
 			if n == 0 {
 				continue
 			}
-			fmt.Printf("shard %d of %d: %3d tests alone, one at a time, about %s%s\n", i+1, *shards+1, n, secs(s.load()), mark)
+			fmt.Printf("shard %d of %d: %3d isolated, one at a time, about %s%s\n", i+1, *shards+*isolated, n, secs(s.load()), mark)
 			continue
 		}
-		fmt.Printf("shard %d of %d: %3d tests, about %s%s\n", i+1, *shards, n, secs(s.load()), mark)
+		fmt.Printf("shard %d of %d: %3d tests, about %s%s\n", i+1, len(plan), n, secs(s.load()), mark)
 	}
 	missing := 0
 	for _, name := range names {
@@ -166,7 +166,7 @@ func main() {
 }
 
 func shardsNeeded(names []string, known map[string]float64, groups [][]string, alone map[string]bool, fill time.Duration, shards, lanes int) int {
-	s := pack(names, known, groups, alone, 1, 1)[0]
+	s := pack(names, known, groups, alone, 1, 1, 1)[0]
 	total := s.lanes[0].load / float64(lanes)
 	n := int(math.Ceil(total / fill.Seconds()))
 	return max(1, min(n, shards))
@@ -190,7 +190,7 @@ func (s shardLoad) load() float64 {
 	return longest + s.alone.load
 }
 
-func pack(names []string, known map[string]float64, groups [][]string, alone map[string]bool, shards, lanes int) []shardLoad {
+func pack(names []string, known map[string]float64, groups [][]string, alone map[string]bool, shards, lanes, isolated int) []shardLoad {
 	fallback := 1.0
 	if len(known) > 0 {
 		sum := 0.0
@@ -240,13 +240,18 @@ func pack(names []string, known map[string]float64, groups [][]string, alone map
 		return cmp.Or(cmp.Compare(b.load, a.load), cmp.Compare(a.names[0], b.names[0]))
 	})
 
-	plan := make([]shardLoad, shards+1)
+	plan := make([]shardLoad, shards+isolated)
 	for i := range shards {
 		plan[i].lanes = make([]laneLoad, lanes)
 	}
-	apart := &plan[shards].alone
 	for _, u := range units {
 		if u.alone {
+			apart := &plan[shards].alone
+			for i := shards + 1; i < len(plan); i++ {
+				if plan[i].alone.load < apart.load {
+					apart = &plan[i].alone
+				}
+			}
 			apart.names = append(apart.names, u.names...)
 			apart.load += u.load
 			continue

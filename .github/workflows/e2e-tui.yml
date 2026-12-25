@@ -52,12 +52,11 @@ concurrency:
 # shard run side by side on its runner. shardplan packs the tests into
 # E2E_SHARDS times E2E_LANES lanes by the measured times in
 # e2e/tui/shardplan/durations.txt. The tests in e2e/tui/shardplan/alone.txt
-# go to one more shard, E2E_SHARDS plus 1, which runs them one at a time as
-# its lane 0. The shard plan job fails when a lane's estimate, or the alone
-# shard's, is over E2E_LANE_LIMIT, which leaves a wide margin under the 12
-# minute go test timeout. The shard plan job makes the matrix from E2E_SHARDS.
+# run one at a time on E2E_ISOLATED extra runners, each with only lane 0.
+# The plan checks every lane against E2E_LANE_LIMIT.
 env:
   E2E_SHARDS: "16"
+  E2E_ISOLATED: "2"
   E2E_LANES: "2"
   E2E_LANE_LIMIT: 6m
   # A partial selection fills lanes to about this much each and leaves the
@@ -146,7 +145,18 @@ jobs:
         working-directory: e2e/tui
         run: |
           set -euo pipefail
-          go run ./shardplan -shards "$E2E_SHARDS" -lanes "$E2E_LANES" -max "$E2E_LANE_LIMIT" < "$RUNNER_TEMP/all.txt"
+          go run ./shardplan -shards "$E2E_SHARDS" -isolated "$E2E_ISOLATED" -lanes "$E2E_LANES" -max "$E2E_LANE_LIMIT" < "$RUNNER_TEMP/all.txt" | tee "$RUNNER_TEMP/plan.txt"
+
+      - name: Report slow tests without a measured time
+        working-directory: e2e/tui
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if grep -q 'tests have no measured time' "$RUNNER_TEMP/plan.txt"; then
+            shardplan/notice.sh "$RUNNER_TEMP/all.txt"
+          fi
 
       # The frame paths (appearance.cell_frames) and the backends the shards
       # run on. A pull request, with or without the full-suite label, and a
@@ -195,20 +205,20 @@ jobs:
           set -euo pipefail
           mode=$(sed -n 's/^mode=//p' "$RUNNER_TEMP/select.out")
           go build -o "$RUNNER_TEMP/shardplan" ./shardplan
+          shardplan/test.sh "$RUNNER_TEMP/shardplan"
           mkdir -p "$RUNNER_TEMP/suite"
           # pack FILL: write every lane's list, and print the shards that got a test.
-          # The shard after the last, E2E_SHARDS plus 1, holds only lane 0:
-          # the tests that run alone.
+          # The last runners hold only lane 0.
           pack() {
             local shard lane n f
-            for shard in $(seq 1 "$((E2E_SHARDS + 1))"); do
+            for shard in $(seq 1 "$((E2E_SHARDS + E2E_ISOLATED))"); do
               n=0
               for lane in $(seq 0 "$E2E_LANES"); do
                 f="$RUNNER_TEMP/suite/names-$shard-$lane.txt"
                 if [ "$mode" = none ]; then
                   : > "$f"
                 else
-                  "$RUNNER_TEMP/shardplan" -shards "$E2E_SHARDS" -lanes "$E2E_LANES" -shard "$shard" -lane "$lane" "$@" < "$RUNNER_TEMP/selected.txt" | grep . > "$f" || true
+                  "$RUNNER_TEMP/shardplan" -shards "$E2E_SHARDS" -isolated "$E2E_ISOLATED" -lanes "$E2E_LANES" -shard "$shard" -lane "$lane" "$@" < "$RUNNER_TEMP/selected.txt" | grep . > "$f" || true
                 fi
                 n=$((n + $(grep -c . "$f" || true)))
               done
@@ -249,13 +259,7 @@ jobs:
           mapfile -t shards < "$RUNNER_TEMP/shards.txt"
           list=$(IFS=,; echo "${shards[*]:-}")
           echo "shards=[$list]" >> "$GITHUB_OUTPUT"
-          # The alone shard counts when the suite has a test for it, so the
-          # shard names say how many shards a full run has.
-          total=$E2E_SHARDS
-          alone=$("$RUNNER_TEMP/shardplan" -shards "$E2E_SHARDS" -lanes "$E2E_LANES" -shard "$((E2E_SHARDS + 1))" -lane 0 < "$RUNNER_TEMP/all.txt" | grep -c . || true)
-          if [ "$alone" -gt 0 ]; then
-            total=$((E2E_SHARDS + 1))
-          fi
+          total=$((E2E_SHARDS + E2E_ISOLATED))
           echo "total=$total" >> "$GITHUB_OUTPUT"
           echo "Shards that run: ${list:-none} of $total" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -632,7 +636,7 @@ jobs:
             wait "${pids[@]}"
           fi
           # Lane 0: the tests in e2e/tui/shardplan/alone.txt, one at a time.
-          # Only the alone shard has them, and it has no other lane.
+          # Only the dedicated runners have them. They run no other lane.
           if [ -s "$RUNNER_TEMP/names-0.txt" ]; then
             lstart=$SECONDS
             lstatus=0
