@@ -5,6 +5,7 @@ import (
 	"image"
 	"regexp"
 	"slices"
+	stdsort "sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -460,15 +461,7 @@ func (e *Editor) turns(unit string) (all []spot, live []image.Rectangle) {
 	all, live = e.spots(unit)
 	all = slices.DeleteFunc(all, func(s spot) bool { return len(s.at) == 0 })
 	if hasNumber(e.doc.Root().At(content(e.doc.Root(), unit))) {
-		slices.SortStableFunc(all, func(a, b spot) int {
-			switch {
-			case a.num == b.num:
-				return 0
-			case a.num:
-				return -1
-			}
-			return 1
-		})
+		stdsort.SliceStable(all, func(i, j int) bool { return all[i].num && !all[j].num })
 	}
 	return all, live
 }

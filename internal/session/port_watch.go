@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/netip"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -386,7 +385,7 @@ func (w *portWatch) applyHits(p *portPane, hits []listenHit, sig uint64, sigOK, 
 	p.known = now
 	pub := w.publish
 	w.mu.Unlock()
-	slices.SortFunc(out, func(a, b PortSeenPayload) int { return a.Port - b.Port })
+	sortx.SortFunc(out, func(a, b PortSeenPayload) int { return a.Port - b.Port })
 	if pub != nil {
 		for _, ev := range out {
 			pub(ev)

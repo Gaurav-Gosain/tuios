@@ -3,6 +3,7 @@ package editor
 import (
 	"bytes"
 	"slices"
+	stdsort "sort"
 	"strings"
 
 	"tuios.dev/loom"
@@ -35,7 +36,7 @@ func tidy(src []byte) []byte {
 	if len(cut) == 0 && !tint {
 		return src
 	}
-	slices.SortFunc(cut, func(a, b span) int { return b.from - a.from })
+	stdsort.Slice(cut, func(i, j int) bool { return cut[i].from > cut[j].from })
 	out := bytes.Clone(src)
 	for _, c := range cut {
 		out = slices.Delete(out, c.from, c.to)

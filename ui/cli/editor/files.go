@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path"
 	"slices"
+	stdsort "sort"
 	"strconv"
 	"strings"
 	"time"
@@ -224,17 +225,15 @@ func (k *picker) enter(dir string) bool {
 		k.e.fail(sentence(err))
 		return false
 	}
-	slices.SortStableFunc(f.Files, func(a, b File) int {
+	stdsort.SliceStable(f.Files, func(i, j int) bool {
+		a, b := f.Files[i], f.Files[j]
 		if a.Dir != b.Dir {
-			if a.Dir {
-				return 1
-			}
-			return -1
+			return !a.Dir
 		}
 		if a.Dir {
-			return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+			return strings.ToLower(a.Name) < strings.ToLower(b.Name)
 		}
-		return b.Time.Compare(a.Time)
+		return b.Time.Before(a.Time)
 	})
 	k.folder, k.pick, k.top, k.find = f, 0, 0, ""
 	if list, _ := k.shown(); f.Up != "" && len(list) > 1 {

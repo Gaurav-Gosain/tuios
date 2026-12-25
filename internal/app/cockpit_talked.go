@@ -1,12 +1,12 @@
 package app
 
 import (
-	"slices"
 	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type ckTalkPeer struct {
@@ -67,7 +67,7 @@ func (m *OS) ckTalkedWith(e sidebarAgentEntry) []ckTalkPeer {
 	for _, w := range order {
 		list = append(list, *by[w])
 	}
-	slices.SortStableFunc(list, func(a, b ckTalkPeer) int {
+	sortx.ShortStableFunc(list, func(a, b ckTalkPeer) int {
 		switch {
 		case a.last > b.last:
 			return -1

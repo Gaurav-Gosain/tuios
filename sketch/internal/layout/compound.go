@@ -3,6 +3,7 @@ package layout
 import (
 	"math"
 	"slices"
+	"sort"
 
 	"tuios.dev/sketch/internal/js"
 )
@@ -1327,7 +1328,7 @@ func CompoundLayout(nodes []*CNode, edges []*CEdge, rootDir Dir, opt LayeredOpti
 					seen = append(seen, [2]float64{port.py, port.hint})
 				}
 			}
-			slices.SortStableFunc(seen, func(p, q [2]float64) int { return sign(p[0] - q[0]) })
+			sort.SliceStable(seen, func(i, j int) bool { return seen[i][0] < seen[j][0] })
 			for i := 1; i < len(seen); i++ {
 				if seen[i-1][1] > seen[i][1] {
 					again = true

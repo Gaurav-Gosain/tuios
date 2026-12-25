@@ -5,10 +5,10 @@ package timemarks
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"tuios.dev/vt"
 )
 
@@ -68,7 +68,7 @@ func Labels(marks []Mark, shift int) []Label {
 			out = append(out, Label{Row: mk.Row + shift, At: mk.At, Text: text})
 		}
 	}
-	slices.SortStableFunc(out, func(a, b Label) int { return a.Row - b.Row })
+	sortx.SortStableFunc(out, func(a, b Label) int { return a.Row - b.Row })
 	kept := out[:0]
 	for _, l := range out {
 		if l.Row < 0 {

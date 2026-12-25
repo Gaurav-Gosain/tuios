@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -521,7 +522,7 @@ func join(src []byte, edits []splice) []byte {
 	}
 	if len(edits) > 1 {
 		edits = slices.Clone(edits)
-		slices.SortStableFunc(edits, func(a, b splice) int { return a.from - b.from })
+		sort.SliceStable(edits, func(i, j int) bool { return edits[i].from < edits[j].from })
 	}
 	total := len(src)
 	for _, e := range edits {

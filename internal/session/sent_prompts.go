@@ -9,6 +9,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -119,7 +120,7 @@ func (s *sentPrompts) typedInto(window string) []sentPrompt {
 			out = append(out, *p)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b sentPrompt) int { return int(max(min(a.At-b.At, 1), -1)) })
+	sortx.SortStableFunc(out, func(a, b sentPrompt) int { return int(max(min(a.At-b.At, 1), -1)) })
 	return out
 }
 

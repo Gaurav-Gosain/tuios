@@ -3,6 +3,7 @@ package sequence
 import (
 	"math"
 	"slices"
+	"sort"
 	"strings"
 
 	"tuios.dev/sketch/internal/diagrams/common"
@@ -504,18 +505,13 @@ func draw(db *SeqDb, config types.Config, options types.RenderOptions, tight boo
 			spans = append(spans, [3]float64{float64(lo), float64(hi), needs[key]})
 		}
 	}
-	slices.SortStableFunc(spans, func(p, q [3]float64) int {
+	sort.SliceStable(spans, func(i, j int) bool {
+		p, q := spans[i], spans[j]
 		d := (p[1] - p[0]) - (q[1] - q[0])
 		if d == 0 {
 			d = p[0] - q[0]
 		}
-		switch {
-		case d < 0:
-			return -1
-		case d > 0:
-			return 1
-		}
-		return 0
+		return d < 0
 	})
 	for _, s := range spans {
 		lo, hi, width := int(s[0]), int(s[1]), s[2]
