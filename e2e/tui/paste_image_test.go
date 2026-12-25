@@ -3,6 +3,7 @@ package tuie2e
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -569,9 +570,9 @@ func writeHosts(t *testing.T, base, tuiosPath string, hosts []hostEntry) {
 	}
 	var b strings.Builder
 	for _, h := range hosts {
-		b.WriteString("[hosts." + h.name + "]\naddr = \"" + h.addr + "\"\ncommand = \"" + tuiosPath + "\"\nconnect_timeout = 5\n")
+		fmt.Fprintf(&b, "[hosts.%s]\naddr = \"%s\"\ncommand = \"%s\"\nconnect_timeout = 5\n", h.name, h.addr, tuiosPath)
 		if len(h.opts) > 0 {
-			b.WriteString("ssh_options = [\"" + strings.Join(h.opts, `", "`) + "\"]\n")
+			fmt.Fprintf(&b, "ssh_options = [\"%s\"]\n", strings.Join(h.opts, `", "`))
 		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(b.String()), 0o600); err != nil {

@@ -11,7 +11,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 
-	"github.com/Gaurav-Gosain/tuios/internal/imagekind"
+	"github.com/Gaurav-Gosain/tuios/internal/composer/imagekind"
 )
 
 // Image bounds. They match the daemon's: one pasted image is at most
