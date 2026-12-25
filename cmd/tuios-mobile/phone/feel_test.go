@@ -158,6 +158,27 @@ func TestSwipeOnAnAgent(t *testing.T) {
 	}
 }
 
+// TestASwipedRowClosesAsThePageGoes: a row that is open is closed when the
+// person comes back from another tab.
+func TestASwipedRowClosesAsThePageGoes(t *testing.T) {
+	for _, d := range devices {
+		r := open(t, d, sleeping)
+		row := r.starts("dark-mode, ").Bounds
+		from, to := ui.Point{X: row.X + row.W - 20, Y: row.Y + row.H/2}, ui.Point{X: row.X + row.W - 130, Y: row.Y + row.H/2}
+		r.drag(from, to, 8)
+		r.Advance(200 * time.Millisecond)
+		r.FingerUp(to)
+		r.settle()
+		r.sees("Message")
+		r.tap("Projects")
+		r.tap("Home")
+		r.hides("Message")
+		if now := r.starts("dark-mode, ").Bounds; now != row {
+			t.Errorf("%s: the row came back at %v, not %v", d.name, now, row)
+		}
+	}
+}
+
 // TestRowsStayWhereTheyAreAsWordsChange: an agent that says something new does
 // not make its row come in again.
 func TestRowsStayWhereTheyAreAsWordsChange(t *testing.T) {

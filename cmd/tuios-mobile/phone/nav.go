@@ -100,6 +100,7 @@ func (a *App) peekTop() (Route, bool) {
 // place of the page shown now, as a list beside its page does.
 func (a *App) Open(r Route, replace bool) {
 	a.used()
+	a.swiped.Set("")
 	rt := a.routers[a.tab.Peek()]
 	to := a.path(r)
 	switch now := ui.Untrack(rt.Path); {
@@ -115,6 +116,7 @@ func (a *App) Open(r Route, replace bool) {
 // SetTab shows a main screen as the person left it. The tab in use goes back to
 // its first page.
 func (a *App) SetTab(t Tab) {
+	a.swiped.Set("")
 	if t == a.tab.Peek() {
 		if rt := a.routers[t]; ui.Untrack(rt.CanGoBack) {
 			rt.Reset("/")
@@ -128,6 +130,7 @@ func (a *App) SetTab(t Tab) {
 // start shows a main screen with only r over it, so that Back goes to the main
 // screen.
 func (a *App) start(t Tab, r Route) {
+	a.swiped.Set("")
 	a.visited[t].Set(true)
 	a.tab.Set(t)
 	rt := a.routers[t]
