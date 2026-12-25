@@ -783,6 +783,10 @@ func main() {
 	if *at != "" {
 		sizes = nil
 		for _, name := range strings.Split(*at, ",") {
+			if i := slices.IndexFunc(devices, func(d device) bool { return d.name == name }); i >= 0 {
+				sizes = append(sizes, devices[i])
+				continue
+			}
 			d := device{name: name, insets: ui.Insets{Top: 59, Bottom: 34}}
 			if _, err := fmt.Sscanf(name, "%fx%f", &d.w, &d.h); err != nil {
 				log.Fatalf("%s is not a size: %v", name, err)

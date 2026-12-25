@@ -273,10 +273,14 @@ func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool, 
 	}
 	brief := func() string {
 		r := q.row()
-		switch w := win().Width / a.scale(); {
+		w, full := win().Width/a.scale(), float32(lineRoom)
+		if more() > 0 {
+			full += countRoom
+		}
+		switch {
 		case w < lineRoom*0.7:
 			return r.Name()
-		case w < lineRoom:
+		case w < full:
 			return r.Name() + " needs you"
 		}
 		return r.Name() + " " + kindWords(r.Item)
@@ -318,6 +322,9 @@ const lineLeast = 2*termPad + termSize*termLine
 // lineRoom is the width that a window needs for a question line that says what
 // the agent asks.
 const lineRoom = 380
+
+// countRoom is the room for how many questions follow.
+const countRoom = 56
 
 func needDot() {
 	ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))

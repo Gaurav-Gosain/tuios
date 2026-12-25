@@ -159,6 +159,9 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 	column(s.NoShrink(true), s.Position(s.Relative), s.Background(b.ground), s.Padding(func() s.Edges {
 		return s.Edges{Top: panelTop, Right: panelEdge, Bottom: panelUnder, Left: panelEdge}
 	})).KeepFocus().Children(func() {
+		ui.Show(func() bool { return !a.wide() }, func() {
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(func() s.Length { return s.Px(b.safe.Get().Bottom) }), s.Background(b.ground))
+		})
 		panel := ui.Box().PassThrough(true)
 		keys := row(s.NoShrink(true), s.PaddingX(panelTop))
 		b.size = keys.Size()
@@ -172,9 +175,6 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 		ui.OnCleanup(func() { b.takes(func(n *barSize) { n.keys = 0 }) })
 		keys.Children(b.parts)
 		ui.DynamicOn(func() int { return b.pages.Get().count }, b.dots)
-		ui.Show(func() bool { return !a.wide() }, func() {
-			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(func() s.Length { return s.Px(b.safe.Get().Bottom) }), s.Background(b.ground))
-		})
 	})
 }
 
@@ -533,8 +533,16 @@ func (b *barView) actionsKey() {
 		b.open(trayActions)
 	}, func() {
 		b.sign("layout-grid", on)
-		ui.Show(b.roomy, func() { b.word("Actions", on) })
-	}).Style(s.Grow(0), s.NoShrink(true), s.MinWidth(b.keyWidth))
+		ui.Show(b.roomy, func() { b.word("Actions", on).Style(s.NoShrink(true)) })
+	}).Style(s.Grow(0), s.NoShrink(true), s.MinWidth(b.keyWidth), s.PaddingLeft(b.wordSide), s.PaddingRight(b.wordSide))
+}
+
+// wordSide is the room at each side of a key with an icon and a name.
+func (b *barView) wordSide() float32 {
+	if b.roomy() {
+		return 12
+	}
+	return 3
 }
 
 func (b *barView) keyboardKey() {

@@ -397,7 +397,7 @@ func (b *barView) openTray() {
 	ui.Watch(func() float32 { return b.box.Get().h }, func(h, _ float32) { b.takes(func(n *barSize) { n.tray = h }) })
 	column(s.Position(s.Absolute), s.Left(panelEdge), s.Right(panelEdge), s.Bottom(func() float32 { return panelUnder + b.size.Get().Height }),
 		s.Height(func() s.Length { return s.Px(b.box.Get().h) }), s.Padding(tilePad),
-		ui.Animate(overMove), s.Origin(0.85, 1), s.Enter(s.Opacity(0), s.Scale(0.8)), s.Exit(s.Opacity(0), s.Scale(0.9))).Children(func() {
+		s.Origin(0.85, 1), grows()).Children(func() {
 		type shape struct {
 			tray
 			form trayForm
@@ -464,24 +464,21 @@ func (b *barView) liftPane(box *ui.Memo[trayBox]) {
 	if v == nil {
 		return
 	}
-	type at struct {
-		box trayBox
-		h   float32
-	}
-	room := v.layer.Size()
-	ui.Watch(func() at { return at{box.Get(), room.Get().Height} }, func(now, _ at) {
-		if now.h == 0 || now.box.kind == kindShut {
-			return
-		}
+	lift := func(now trayBox) {
 		layer, k := v.layer.LayoutBounds(), v.ps.caret
+		if layer.H == 0 || now.kind == kindShut {
+			return
+		}
 		if !covers {
-			covers = v.box.Bounds().Y+k.Y+k.H > now.box.top
+			covers = v.box.Bounds().Y+k.Y+k.H > now.top
 		}
 		if !covers {
 			return
 		}
-		set(max(0, min(layer.Y+layer.H-now.box.top+panelTop, layer.H-3*termSize*termLine)))
-	})
+		set(max(0, min(layer.Y+layer.H-now.top+panelTop, layer.H-3*termSize*termLine)))
+	}
+	ui.Watch(box.Get, func(now, _ trayBox) { lift(now) })
+	ui.AfterFrame(func() { lift(box.Peek()) })
 }
 
 // trayTop is the title of a tray that another one leads to.
