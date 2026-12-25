@@ -242,6 +242,7 @@ func (m *OS) adoptClient(client *session.TUIClient, state *session.SessionState,
 	}
 	if m.AttachedHost != leftHost {
 		m.QueueClientEvent(ClientEvent{Type: "inbox-rewatch"})
+		m.QueueClientEvent(ClientEvent{Type: "hosts-changed"})
 	}
 	m.attachedHosts, m.attachedHostsLoaded = attachedHostView{}, false
 	m.refreshAttachedHosts()

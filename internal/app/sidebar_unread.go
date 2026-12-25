@@ -138,6 +138,9 @@ func (m *OS) markSwitchSeen() {
 	}
 	m.switchSeenPending = false
 	m.markFocusedAgentSeen(m.FocusedWindow)
+	if w := m.GetFocusedWindow(); w != nil && w.AgentCompletionSeq > 0 {
+		m.SyncStateToDaemon()
+	}
 }
 
 var agentSeenAtNow = func() int64 { return time.Now().UnixNano() }

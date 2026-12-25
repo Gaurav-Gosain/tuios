@@ -743,6 +743,10 @@ type WindowSummary struct {
 	// DoneSeen is true only when the owning daemon saw a viewer acknowledge
 	// this finished turn. Missing from older listings means unread.
 	DoneSeen bool `json:"done_seen,omitempty"`
+	// FinishedUnread is true while no viewer has seen the last finished turn of
+	// a pane that now rests, whatever word its agent rests on. Missing from
+	// older listings, which say nothing about a pane that rests on idle.
+	FinishedUnread bool `json:"finished_unread,omitempty"`
 	// AgentMeta is what the pane reported about its agent through
 	// set-agent-meta, so a rail watching another session can draw it too.
 	// Additive and omitted when empty, which is what an older peer sends.

@@ -119,7 +119,7 @@ func agentPanes(windows []WindowSummary) []remoteAgentPane {
 		if len(out) == remoteAgentPanesMax {
 			break
 		}
-		p := remoteAgentPane{ID: w.ID, Title: clip(w.Title), State: clip(w.AgentState), StateAt: w.AgentStateAt, DoneSeen: w.DoneSeen,
+		p := remoteAgentPane{ID: w.ID, Title: clip(w.Title), State: clip(railState(w)), StateAt: w.AgentStateAt, DoneSeen: w.DoneSeen,
 			Harness: clip(w.AgentHarness), Message: clip(w.AgentMessage), Kind: clip(w.AgentKind), Subagents: max(w.Subagents, 0),
 			Settled: w.AgentSettled, WaitsOn: clip(w.AgentWaitsOn)}
 		for _, t := range w.AgentMeta {
@@ -138,11 +138,19 @@ type remoteSessionListRow struct {
 	Windows []WindowSummary `json:"windows"`
 }
 
+func railState(w WindowSummary) string {
+	if w.FinishedUnread {
+		return string(AgentStateDone)
+	}
+	return w.AgentState
+}
+
 func rollUpAgentState(windows []WindowSummary) (state string, seen bool) {
 	best := 0
 	for _, w := range windows {
-		if r := sessiontree.AgentRank(w.AgentState, w.DoneSeen); r > best {
-			best, state, seen = r, w.AgentState, w.DoneSeen
+		shown := railState(w)
+		if r := sessiontree.AgentRank(shown, w.DoneSeen); r > best {
+			best, state, seen = r, shown, w.DoneSeen
 		}
 	}
 	return state, seen

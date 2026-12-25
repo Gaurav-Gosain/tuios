@@ -10,6 +10,7 @@ internal/session/agent_name.go
 internal/session/agent_news.go
 internal/session/agent_parent.go
 internal/session/agent_state.go
+internal/session/agent_turns.go
 internal/session/agents_switch.go
 internal/session/approvals.go
 internal/session/attention_children.go

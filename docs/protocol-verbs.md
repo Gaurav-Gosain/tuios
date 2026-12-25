@@ -3100,7 +3100,7 @@ No params.
 
 ### `list-sessions`
 
-List all sessions the daemon holds. A window with agent_state done has done_seen true if a viewer saw its latest finished turn. Older daemons omit done_seen. Treat a missing mark as unread.
+List all sessions the daemon holds. A window with agent_state done has done_seen true if a viewer saw its latest finished turn. Older daemons omit done_seen. Treat a missing mark as unread. A window that rests after a turn has finished_unread true until a viewer sees it.
 
 No params.
 

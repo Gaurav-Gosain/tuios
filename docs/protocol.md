@@ -2856,6 +2856,10 @@ viewer has seen the turn that `completion_seq` identifies. A new turn or
 an explicit mark as unread clears `done_seen`. Older daemons omit the field.
 Treat a missing mark as unread.
 
+A window that rests after a turn carries `finished_unread: true` until a viewer
+sees that turn, also when its `agent_state` is `idle`. `list-host-sessions`
+shows such a pane as `done`. Older daemons omit the field.
+
 `list-host-sessions` includes the same mark on each agent and on the
 session for its most urgent pane. A working pane takes priority over a
 finished turn that a viewer has seen. An unread turn takes priority over

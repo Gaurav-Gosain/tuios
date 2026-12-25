@@ -137,3 +137,23 @@ func TestLocalSessionRowsCarryAgentPanes(t *testing.T) {
 		t.Fatalf("localSessionRows passed %d agent panes, want %d", total, remoteAgentHostMax)
 	}
 }
+
+// TestATurnThatEndsIdleIsUnreadOnAnotherMachine: an agent that rests on idle
+// has finished a turn as much as one that rests on done. An older daemon does
+// not say whether anyone saw it, so its idle panes stay idle.
+func TestATurnThatEndsIdleIsUnreadOnAnotherMachine(t *testing.T) {
+	s := &Session{state: &SessionState{Windows: []WindowState{{ID: "agent", AgentState: AgentStateIdle, CompletionSeq: 2}}}}
+	check := func(when, want string, windows []WindowSummary) {
+		t.Helper()
+		row := localSessionRows([]SessionInfo{{Name: "home", Windows: windows}})[0]
+		if row.AgentState != want || row.DoneSeen || row.Agents[0].State != want {
+			t.Errorf("%s: the session reads %q (seen %v), its pane %q, want %q", when, row.AgentState, row.DoneSeen, row.Agents[0].State, want)
+		}
+	}
+	check("not seen", "done", s.windowSummaries())
+	older := s.windowSummaries()
+	older[0].FinishedUnread = false
+	check("an older daemon", "idle", older)
+	s.MarkCompletionSeen("agent")
+	check("seen", "idle", s.windowSummaries())
+}

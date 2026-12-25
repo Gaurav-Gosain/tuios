@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -352,4 +353,65 @@ func TestRailKeepsAViewedTurnSeenAcrossHosts(t *testing.T) {
 	saveFrame(t, term, "remote-turn-seen")
 	finish()
 	mark("■")
+}
+
+// TestSwitchesBetweenMachinesKeepSeenPanes: the pane in front of the person on
+// arrival is seen at once, and stays seen after they look at another pane and
+// go home. From the other machine, the rows of this one follow too. The last
+// turn ends on idle, with no client on its session.
+func TestSwitchesBetweenMachinesKeepSeenPanes(t *testing.T) {
+	base, remote := t.TempDir(), remoteMachine(t)
+	ssh := writeFakeSSHTo(t, base, remote)
+	writeOneHostConfig(t, base, tuiosBin)
+	report := func(at, sess, win, state string) {
+		t.Helper()
+		mustCLI(t, at, "set-agent-state", "-s", sess, "-w", win, state, "--harness", "claude-code")
+	}
+	mustCLI(t, remote, "new", "far-shell", "--detach")
+	mustCLI(t, remote, "new-window", "-s", "far-shell", "far-pane", "--no-focus")
+	for _, win := range []string{"0", "far-pane"} {
+		report(remote, "far-shell", win, "working")
+		report(remote, "far-shell", win, "done")
+	}
+	term := startIn(t, base, startOpts{args: []string{"new", "home"}, env: []string{"TUIOS_SSH=" + ssh}})
+	waitBoot(t, term)
+	toggleSidebarViaPalette(t, term)
+	waitRailCurrent(t, term, "home")
+	mark := func(when, row, glyph string) {
+		t.Helper()
+		if err := term.WaitFor(func(s tuitest.Screen) bool {
+			r := railRowOf(s, row)
+			return r >= 0 && strings.Contains(railLine(s, r), glyph)
+		}, uiTimeout); err != nil {
+			t.Fatalf("%s: want %s beside %s: %v\n%s", when, glyph, row, err, term.Snapshot())
+		}
+	}
+	press := func(row string) {
+		t.Helper()
+		railShows(t, term, row)
+		mouseClick(t, term, 5, railRowOf(term.Screen(), row), tuitest.MouseLeft, 0)
+	}
+	mustCLI(t, base, "new-window", "-s", "home", "near-pane")
+	report(base, "home", "near-pane", "working")
+	report(base, "home", "near-pane", "done")
+	mark("a turn in front of the person", "near-pane", "○")
+
+	press("far-shell")
+	waitRailCurrent(t, term, "far-shell")
+	mark("the other pane on arrival", "far-pane", "■")
+	mark("this machine from the other", "home", "○")
+	press("far-pane")
+	mark("both panes seen", "far-shell", "○")
+	saveFrame(t, term, "seen-on-the-other-machine")
+
+	press("home")
+	waitRailCurrent(t, term, "home")
+	mark("the other machine from home", "far-shell", "○")
+	mark("this machine again", "near-pane", "○")
+	saveFrame(t, term, "seen-from-home")
+
+	report(remote, "far-shell", "far-pane", "working")
+	pause(t, "a turn that ends on idle counts after five seconds", 5100*time.Millisecond)
+	report(remote, "far-shell", "far-pane", "idle")
+	mark("a turn that ended on idle", "far-shell", "■")
 }
