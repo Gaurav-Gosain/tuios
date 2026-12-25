@@ -103,3 +103,10 @@ jobs:
           name: learn-web
           path: learn-web/
           if-no-files-found: error
+
+      # The js/wasm compiler objects use different build IDs from the native
+      # CLI. Cache the objects only. Rebuild and smoke-test the site every run.
+      - uses: ./.github/actions/save-go
+        if: github.ref == 'refs/heads/main'
+        with:
+          kind: wasm

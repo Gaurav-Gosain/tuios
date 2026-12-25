@@ -26,6 +26,7 @@ runs:
           vet-*) limit=375 ;;
           ghostty) limit=1050 ;;
           e2e) limit=850 ;;
+          wasm) limit=500 ;;
           *) exit 2 ;;
         esac
         # Do not mutate the working cache. Exclude unused restored objects
