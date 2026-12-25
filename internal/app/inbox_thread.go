@@ -200,7 +200,8 @@ func (m *OS) threadShown() bool {
 
 // InboxThreadFetch reads what the selected agent's thread needs and moves the
 // transcript subscription to it. It is called after every input and every
-// thread delivery while the Inbox is up, and costs a few comparisons when
+// thread delivery while the Inbox is up, and when the list of agents changes
+// (an agent can come after the view opened), and costs a few comparisons when
 // there is nothing to read.
 func (m *OS) InboxThreadFetch() tea.Cmd {
 	ts := &m.Inbox.threads
@@ -267,7 +268,7 @@ func (m *OS) InboxThreadFetch() tea.Cmd {
 	return batchCmds(cmds...)
 }
 
-func (m *OS) threadRetryOnState() tea.Cmd {
+func (m *OS) threadFetchOnNews() tea.Cmd {
 	if !m.threadShown() {
 		return nil
 	}
@@ -277,7 +278,7 @@ func (m *OS) threadRetryOnState() tea.Cmd {
 		return nil
 	}
 	t := m.Inbox.threads.byKey[agentKey(e)]
-	if t == nil || !t.fallback || t.loading || e.StateAt == t.fallbackAt {
+	if t != nil && (!t.fallback || t.loading || e.StateAt == t.fallbackAt) {
 		return nil
 	}
 	return m.InboxThreadFetch()

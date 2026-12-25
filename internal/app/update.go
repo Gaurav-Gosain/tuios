@@ -1811,12 +1811,12 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.keepSwitchFrames(m.attachedMachine(), m.DaemonClient.AvailableSessionNames())
 		}
 		m.renderSkipped = false
-		return m, m.threadRetryOnState()
+		return m, m.threadFetchOnNews()
 
 	case FederationHostsMsg:
 		m.applyFederationSnapshot(msg)
 		m.sidebarCache.invalidate()
-		open := batchCmds(m.advanceHostOpen(), m.resumeAfterHostOpen(), m.filesMachineUp())
+		open := batchCmds(m.advanceHostOpen(), m.resumeAfterHostOpen(), m.filesMachineUp(), m.threadFetchOnNews())
 		signIn := batchCmds(open, m.takePendingSignIns())
 		if after, refresh := m.federationRefreshPlan(); refresh {
 			return m, batchCmds(signIn, m.federationRefreshTick(after))
@@ -2249,7 +2249,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				m.refreshGotoRows()
 			}
 		}
-		return m, batchCmds(listenStateSyncUntil(m.stopSignal(), m.StateSyncChan), m.refreshSidebarSessions(), m.noteStateSyncApplied(msg.arrival), m.threadRetryOnState())
+		return m, batchCmds(listenStateSyncUntil(m.stopSignal(), m.StateSyncChan), m.refreshSidebarSessions(), m.noteStateSyncApplied(msg.arrival), m.threadFetchOnNews())
 
 	case heldRemoteTimeoutMsg:
 		if msg.gen != m.heldRemoteGen {
@@ -2419,7 +2419,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.applyDropSent(msg)
 
 	case foreignListingRefreshedMsg:
-		return m, m.threadRetryOnState()
+		return m, m.threadFetchOnNews()
 
 	case inboxDownDueMsg:
 		m.applyInboxDownDue(msg)

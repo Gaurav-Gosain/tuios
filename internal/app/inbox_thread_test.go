@@ -73,3 +73,27 @@ func TestCockpitTabStepBeforeTheTranscriptAnswer(t *testing.T) {
 		t.Fatalf("] before the answer left the focus on %q, tabs %v", got, tabs)
 	}
 }
+
+// TestAThreadIsReadWhenTheAgentComesLate: the agents view opens before the
+// list of the other machines is here. The conversation of the agent that then
+// comes is read with no key press.
+func TestAThreadIsReadWhenTheAgentComesLate(t *testing.T) {
+	m, _ := replyOS(t)
+	m.Width, m.Height = 200, 80
+	m.OpenInbox("")
+	_ = m.InboxThreadFetch()
+	if e, ok := m.cockpitAgent(); ok {
+		t.Fatalf("an agent is selected before one came: %+v", e)
+	}
+	m.Update(FederationHostsMsg{Configured: 1, Snapshot: FederationSnapshot{Hosts: []FederationHost{{
+		Name: "far", Status: "up",
+		Sessions: []FederationSession{{Name: "work", WindowCount: 1, Agents: []FederationAgent{{ID: "w-9", Title: "header-fix", State: "working", Harness: "claude-code", StateAt: 1}}}},
+	}}}})
+	e, ok := m.cockpitAgent()
+	if !ok || e.Host != "far" {
+		t.Fatalf("the far agent is not selected: %+v", e)
+	}
+	if th := m.Inbox.threads.byKey[agentKey(e)]; th == nil || !th.loading {
+		t.Fatalf("nothing reads the conversation of the agent: %+v", th)
+	}
+}
