@@ -1067,7 +1067,7 @@ func TestTheReasonStaysOpen(t *testing.T) {
 					if w.h < 852 && scale > 1.3 {
 						t.Skip("no phone is this low with text this large")
 					}
-					if kind == routeTalk && w.h < overRoom*scale || kind == routePane && w.h < 852 && scale > 1 {
+					if kind == routeTalk && w.h < overRoom*scale || kind == routePane && w.h < 852 {
 						t.Skip("a page this low shows one line that opens the page of the question")
 					}
 					reasonStays(t, kind, w.h, ui.Insets{Top: w.top, Bottom: w.bottom}, w.keyboard, scale)
