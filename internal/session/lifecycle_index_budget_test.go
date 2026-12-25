@@ -40,11 +40,15 @@ const (
 //     fills it once" then takes one window out of the filled index and wants
 //     the diff to report that window created.
 //   - The change never ran. The two daemon rows read the state back.
+//
+// The count covers the whole process, and the daemon of the test works beside
+// it: it sweeps old folders after its start and saves the session. So the test
+// takes the least of 100 single runs. An average over 50 runs held that work.
 func TestAStateChangeLooksAWindowUpAtItsOwnPlace(t *testing.T) {
 	least := func(f func()) float64 {
-		n := testing.AllocsPerRun(50, f)
-		for range 2 {
-			n = min(n, testing.AllocsPerRun(50, f))
+		n := testing.AllocsPerRun(1, f)
+		for range 99 {
+			n = min(n, testing.AllocsPerRun(1, f))
 		}
 		return n
 	}
@@ -116,7 +120,7 @@ func TestAStateChangeLooksAWindowUpAtItsOwnPlace(t *testing.T) {
 			t.Fatalf("ASSERTION: the snapshot holds %d windows, want 100 ending in %q: nothing was measured", len(snap.windows), st.Windows[99].ID)
 		}
 		if allocs > lifecycleSnapshotAllocs {
-			t.Errorf("ASSERTION: a lifecycle snapshot of 100 windows took %.0f allocations (least of 3), want at most %d: the snapshot builds its window index",
+			t.Errorf("ASSERTION: a lifecycle snapshot of 100 windows took %.0f allocations (least of 100), want at most %d: the snapshot builds its window index",
 				allocs, lifecycleSnapshotAllocs)
 		}
 	})
@@ -258,7 +262,7 @@ func TestAStateChangeLooksAWindowUpAtItsOwnPlace(t *testing.T) {
 			t.Fatalf("ASSERTION: the session is named %q, want %q, the last name set: nothing was measured", got, want)
 		}
 		if allocs > lifecycleChangeAllocs {
-			t.Errorf("ASSERTION: a daemon-side rename of a session with 100 windows took %.0f allocations (least of 3), want at most %d: each snapshot builds its window index",
+			t.Errorf("ASSERTION: a daemon-side rename of a session with 100 windows took %.0f allocations (least of 100), want at most %d: each snapshot builds its window index",
 				allocs, lifecycleChangeAllocs)
 		}
 	})
@@ -282,7 +286,7 @@ func TestAStateChangeLooksAWindowUpAtItsOwnPlace(t *testing.T) {
 			t.Fatalf("ASSERTION: the focused window is %q, want %q, the last one set: nothing was measured", got, want)
 		}
 		if allocs > lifecycleChangeAllocs {
-			t.Errorf("ASSERTION: a focus move in a session with 100 windows took %.0f allocations (least of 3), want at most %d: a snapshot builds its window index",
+			t.Errorf("ASSERTION: a focus move in a session with 100 windows took %.0f allocations (least of 100), want at most %d: a snapshot builds its window index",
 				allocs, lifecycleChangeAllocs)
 		}
 	})
