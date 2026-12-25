@@ -15,7 +15,7 @@ func (e *Emulator) nextTab(n int) {
 	x, y := e.scr.CursorPosition()
 	scroll := e.scr.ScrollRegion()
 	w := e.Width()
-	if e.defaultTabs && x >= 0 && n > 0 && w > 0 {
+	if e.defaultTabs && !e.refMode && x >= 0 && n > 0 && w > 0 {
 		limit := min(scroll.Max.X-1, w-1)
 		nx := min(((x>>3)+min(n, w))<<3, limit)
 		if nx < x {

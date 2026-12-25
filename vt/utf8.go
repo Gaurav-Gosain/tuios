@@ -282,7 +282,7 @@ func (e *Emulator) handlePrint(r rune) {
 			e.openGrapheme.disarm()
 		}
 	} else {
-		if e.openGrapheme.active && e.openGrapheme.noJoin && cannotExtendPrevious(r) {
+		if !e.refMode && e.openGrapheme.active && e.openGrapheme.noJoin && cannotExtendPrevious(r) {
 			e.openGrapheme.disarm()
 		}
 		if e.openGrapheme.active && len(e.grapheme) == 0 {
