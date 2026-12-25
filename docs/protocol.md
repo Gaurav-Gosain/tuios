@@ -2861,7 +2861,8 @@ Result:
 ```
 
 `kind` is `pane`, `lead` or `machine`. `scope` is `once`, `agent` or `always`.
-`with_key` is true for a machine that has the access only with its paired key.
+`with_key` is true for a machine that has the access only with its paired key,
+and for a request or a No that is only for that key.
 Yes to a machine with a checked key gives that kind. See
 [`allow_with_key`](CONFIGURATION.md#the-hosts-table).
 

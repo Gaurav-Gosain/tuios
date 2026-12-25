@@ -6623,6 +6623,10 @@ The question of `alpha`:
 - When the ssh key was not checked, each machine that calls itself `laptop` gets
   the access. The question says so, and tells you to say Yes only if you just
   pressed an answer on that machine.
+- No refuses only the machine that asked. A No to the paired machine does not
+  refuse another machine with its name. A No to a machine with no checked key
+  refuses each machine that gives this name and proves no paired key. A new
+  pairing ends the No to the old key.
 - Each connection with no checked key has a request of its own. It never shows
   the request of a machine whose key was checked.
 - When `alpha` has the machine under another name in `config.toml`, such as

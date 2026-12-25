@@ -81,21 +81,25 @@ func (d *Daemon) verbAccessQuestion(cs *connState, params json.RawMessage) (any,
 }
 
 func (s *accessStore) machineAskLocked(want *accessRecord) *accessRecord {
-	var found *accessRecord
+	var found, refused *accessRecord
 	for _, r := range s.records {
 		if r.Kind != AccessMachine || r.Access != want.Access || !strings.EqualFold(r.Machine, want.Machine) {
 			continue
 		}
 		if r.State == AccessRefused {
-			return r
+			if (r.Unsure == want.Unsure && r.Pair == want.Pair) || (!r.Unsure && r.Pair == "") {
+				refused = r
+			}
+			continue
 		}
 		if r.Unsure == want.Unsure && r.Pair == want.Pair && (r.State == AccessAllowed || !r.Unsure || r.link == "" || r.link == want.link) {
 			found = r
 		}
 	}
-	if found != nil {
-		found.link = want.link
+	if found == nil {
+		return refused
 	}
+	found.link = want.link
 	return found
 }
 

@@ -373,6 +373,75 @@ func TestAYesToAPairedMachineCountsOnlyWithItsKey(t *testing.T) {
 	}
 }
 
+// TestANoRefusesOnlyWhomItWasAskedFor: a No to the paired machine does not
+// refuse the unchecked one with its name, and the other way round. The open
+// request of the other one stays open. The one that got the No does not ask
+// again, also on a new connection, until the person removes the entry or pairs
+// the machine again. A refused entry that an older tuios saved says nothing of
+// a key, and it refuses both, as before.
+//
+// Negative control: with each refused record of the name in machineAskLocked,
+// the other machine is refused too. Without the check of the pairing for a
+// refused record in accessStands, the list keeps the No to the old key.
+func TestANoRefusesOnlyWhomItWasAskedFor(t *testing.T) {
+	for _, pairedFirst := range []bool{true, false} {
+		f := newQuestionFixture(t)
+		no, other := f.pairs()
+		if !pairedFirst {
+			no, other = other, no
+		}
+		f.link = other
+		waits, _ := f.press(config.LinkAllowRespond)
+		f.link = no
+		request, _ := f.press(config.LinkAllowRespond)
+		result(t, f.say(request, "No"))
+		f.link = &connState{clientID: "again", viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: "laptop", linkPinned: no.linkPinned, linkPair: no.linkPair}
+		if got, id := f.press(config.LinkAllowRespond); got != "" || id != "" {
+			t.Errorf("paired %v: the refused machine asked again with %q %q", pairedFirst, got, id)
+		}
+		f.link = other
+		if got, id := f.press(config.LinkAllowRespond); got != waits || id == "" {
+			t.Errorf("paired %v: after the No to the first machine the other one got %q %q, want its own %q", pairedFirst, got, id, waits)
+		}
+		for _, e := range f.d.accessEntries() {
+			if e.State == AccessRefused && e.WithKey != pairedFirst {
+				t.Errorf("paired %v: the refused entry is %+v", pairedFirst, e)
+			}
+		}
+		result(t, f.say(waits, "Yes"))
+		if !f.d.linkPolicy(other).Allows(config.LinkAllowRespond) || (pairedFirst != f.d.linkPolicy(no).Allows(config.LinkAllowRespond)) {
+			t.Errorf("paired %v: the Yes to the other machine gives the wrong one the access", pairedFirst)
+		}
+	}
+
+	f := newQuestionFixture(t)
+	paired, unchecked := f.pairs()
+	f.link = paired
+	request, _ := f.press(config.LinkAllowRespond)
+	result(t, f.say(request, "No"))
+	f.d.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: []string{"list"}, Pair: "new"}})
+	fresh := &connState{clientID: "new", viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: "laptop", linkPinned: true, linkPair: "new"}
+	f.link = fresh
+	if got, _ := f.press(config.LinkAllowRespond); got == "" {
+		t.Error("the No to the old key refuses the new one")
+	}
+	for _, e := range f.d.accessEntries() {
+		if e.State == AccessRefused {
+			t.Errorf("after the new pairing the list still has the No to the old key: %+v", e)
+		}
+	}
+
+	f.d.access.mu.Lock()
+	f.d.access.records = []*accessRecord{{ID: "old", State: AccessRefused, Kind: AccessMachine, Access: config.LinkAllowRespond, Machine: "laptop"}}
+	f.d.access.mu.Unlock()
+	for _, cs := range []*connState{fresh, unchecked} {
+		f.link = cs
+		if got, _ := f.press(config.LinkAllowRespond); got != "" {
+			t.Errorf("an old No does not refuse the machine with the key %v", cs.linkPinned)
+		}
+	}
+}
+
 // TestAYesDoesNotGoToANewKey: a paired machine asks, and then the name is
 // paired again with another key. The old request ends, and the new key asks for
 // itself.

@@ -91,8 +91,8 @@ type AccessEntry struct {
 	Session string `json:"session,omitempty"`
 	Window  string `json:"window,omitempty"`
 	Reason  string `json:"reason,omitempty"`
-	// WithKey says that a machine has the access only when it proves its
-	// paired key. Another machine of the same name does not have it.
+	// WithKey says that the entry is only for a machine that proves its paired
+	// key. Another machine of the same name does not have it.
 	WithKey bool `json:"with_key,omitempty"`
 }
 
@@ -806,7 +806,7 @@ func (d *Daemon) accessEntries() []AccessEntry {
 		e := AccessEntry{
 			ID: id, State: r.State, Kind: r.Kind, Access: r.Access, Who: who, What: r.words(here, "here").wants,
 			Scope: r.Scope, Since: r.At, Window: r.Window, Reason: r.Reason,
-			WithKey: r.Kind == AccessMachine && r.State == AccessAllowed && !r.Unsure,
+			WithKey: r.Kind == AccessMachine && (r.State == AccessAllowed && !r.Unsure || r.Pair != ""),
 		}
 		if w, ok := d.windowOf(r.Window); ok {
 			e.Name = shownAccessName(windowLabelOf(w))

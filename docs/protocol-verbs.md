@@ -2641,7 +2641,7 @@ List what the person allowed or refused, and the requests that wait. It holds ac
 
 | Result field | Type | Description |
 |---|---|---|
-| `entries` | []object | One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who (the program and the pane, or the machine), name (what the pane calls itself), what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window, reason, and with_key when a machine has the access only with its paired key. |
+| `entries` | []object | One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who (the program and the pane, or the machine), name (what the pane calls itself), what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window, reason, and with_key when the entry is only for the paired key of the machine. |
 
 ```json
 {"id":1,"verb":"list-access"}

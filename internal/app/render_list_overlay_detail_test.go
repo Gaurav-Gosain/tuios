@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // TestTheTextUnderAListIsNotCut: the text under a list wraps at the width that
@@ -24,8 +23,9 @@ func TestTheTextUnderAListIsNotCut(t *testing.T) {
 			RenderRow: func(int, bool, color.Color, chromekit.Palette, int) string { return "row" },
 			DetailFor: func(width int) []string { return wrapPlain(text, width) },
 		})
-		if got := strings.Join(strings.Fields(ansi.Strip(out)), " "); !strings.Contains(got, text) {
-			t.Errorf("at %d columns the text is cut:\n%s", width, ansi.Strip(out))
+		out = kitPlain(m, "settings", out)
+		if got := strings.Join(strings.Fields(out), " "); !strings.Contains(got, text) {
+			t.Errorf("at %d columns the text is cut:\n%s", width, out)
 		}
 	}
 }

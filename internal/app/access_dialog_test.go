@@ -237,6 +237,10 @@ func TestTheAccessListSaysWhatNeedsTheKey(t *testing.T) {
 	if got := accessEntryDesc(e); got != "Allowed. Only with its paired key." {
 		t.Errorf("the entry of a paired machine says %q", got)
 	}
+	e.State = session.AccessRefused
+	if got := accessEntryDesc(e); got != "Refused. It cannot ask again until you remove this. This is only for its paired key." {
+		t.Errorf("the refused entry of a paired machine says %q", got)
+	}
 }
 
 // TestARefusedMachineAsksForWhatItLacks: an answer that another machine

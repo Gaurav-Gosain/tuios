@@ -88,8 +88,11 @@ func accessEntryDesc(e session.AccessEntry) string {
 	case e.Scope == session.AccessOnce:
 		text = "Allowed" + since + ", for the questions that waited then."
 	}
-	if e.WithKey {
+	switch {
+	case e.WithKey && e.State == session.AccessAllowed:
 		text += " Only with its paired key."
+	case e.WithKey:
+		text += " This is only for its paired key."
 	}
 	if name := printableTitle(e.Name); name != "" {
 		text += " Its name is " + session.QuotedAgentName(name, 40) + "."

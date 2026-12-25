@@ -225,7 +225,7 @@ func (r *accessRecord) endsWithAgent() bool {
 func (d *Daemon) accessStands(r *accessRecord) bool {
 	if r.Window == "" {
 		names := d.linkTableNames.Load()
-		return r.Pair == "" || r.State == AccessRefused || names == nil || (*names)[strings.ToLower(r.Machine)] == r.Pair
+		return r.Pair == "" || names == nil || (*names)[strings.ToLower(r.Machine)] == r.Pair
 	}
 	w, ok := d.windowOf(r.Window)
 	if !ok {
@@ -411,7 +411,7 @@ func (d *Daemon) answerMachine(request, answer, shown, by, machine, access strin
 		d.noteMachineAnswers(machine, access, withKey)
 		d.access.mu.Lock()
 		d.endAccessLocked(func(r *accessRecord) bool {
-			return r.State == AccessOpen && r.Kind == AccessMachine && r.Access == access && strings.EqualFold(r.Machine, machine) && !(withKey && r.Unsure)
+			return r.State != AccessAllowed && r.Kind == AccessMachine && r.Access == access && strings.EqualFold(r.Machine, machine) && !(withKey && r.Unsure)
 		})
 		d.access.mu.Unlock()
 	}
