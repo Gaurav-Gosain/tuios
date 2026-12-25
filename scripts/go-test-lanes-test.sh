@@ -2,8 +2,8 @@
 # go-test-lanes-test.sh
 #
 # Checks which go test processes scripts/go-test-lanes.sh starts for each
-# selection of packages. A fake go on PATH answers go list and go test -list
-# and records each go test run, so the check needs no build and no network.
+# selection of packages. A fake go on PATH writes a test binary and
+# records its invocations, so the check needs no build and no network.
 # The split packages are example.test/app and example.test/session.
 set -euo pipefail
 
@@ -16,6 +16,10 @@ cat >"$work/bin/go" <<'FAKE'
 case $1 in
 list)
 	shift
+	if [ "$1" = -f ]; then
+		echo "$FAKE_ROOT/${3##*/}"
+		exit
+	fi
 	for a in "$@"; do
 		case $a in
 		./...) printf '%s\n' example.test/app example.test/session example.test/other example.test/more ;;
@@ -27,6 +31,21 @@ list)
 	;;
 test)
 	shift
+	if [ "$1" = -c ]; then
+		echo "$4 ${GOFLAGS:-}" >>"$FAKE_ROOT/builds"
+		if [ "${FAIL_BUILD:-}" = "$4" ]; then exit 1; fi
+		cat >"$3" <<'BINARY'
+#!/usr/bin/env bash
+if [ "$1" = -test.list ]; then
+	if [ -z "${EMPTY:-}" ]; then printf 'TestA\nTestB\nFuzzC\nExampleD\n'; fi
+	exit 0
+fi
+echo "${PWD##*/} $*" >>"$FAKE_GO_RUNS"
+if [ -n "${FAIL_LANE:-}" ] && [[ $* == *TestA* ]]; then exit 1; fi
+BINARY
+		chmod +x "$3"
+		exit
+	fi
 	if [ "$1" = -list ]; then
 		printf 'TestA\nTestB\nTestC\nTestD\nok\n'
 		exit 0
@@ -37,6 +56,7 @@ esac
 FAKE
 chmod +x "$work/bin/go"
 
+mkdir "$work/app" "$work/session"
 fail=0
 # check NAME EXPECTED_RUNS ENV... -- PATTERN...
 # EXPECTED_RUNS is the number of go test processes, or "error".
@@ -50,16 +70,29 @@ check() {
 	done
 	shift
 	: >"$work/runs"
+	: >"$work/builds"
 	local rc=0
-	PATH="$work/bin:$PATH" FAKE_GO_RUNS="$work/runs" LOG="$work/log" LANES=2 \
-		env "${envs[@]}" "$here/go-test-lanes.sh" -count=1 -- "$@" >/dev/null 2>"$work/err" || rc=$?
+	PATH="$work/bin:$PATH" FAKE_ROOT="$work" FAKE_GO_RUNS="$work/runs" LOG="$work/log" LANES=2 \
+		env "${envs[@]}" "$here/go-test-lanes.sh" -count=1 -short -timeout 20m -- "$@" >/dev/null 2>"$work/err" || rc=$?
 	local got
 	got=$(wc -l <"$work/runs")
 	if [ "$want" = error ]; then
-		[ "$rc" -ne 0 ] || { echo "FAIL $name: expected an error, exit 0"; fail=1; return; }
+		[ "$rc" -ne 0 ] || {
+			echo "FAIL $name: expected an error, exit 0"
+			fail=1
+			return
+		}
 	else
-		[ "$rc" -eq 0 ] || { echo "FAIL $name: exit $rc: $(cat "$work/err")"; fail=1; return; }
-		[ "$got" -eq "$want" ] || { echo "FAIL $name: $got go test runs, want $want"; fail=1; return; }
+		[ "$rc" -eq 0 ] || {
+			echo "FAIL $name: exit $rc: $(cat "$work/err")"
+			fail=1
+			return
+		}
+		[ "$got" -eq "$want" ] || {
+			echo "FAIL $name: $got go test runs, want $want"
+			fail=1
+			return
+		}
 	fi
 	echo "ok   $name"
 }
@@ -78,4 +111,20 @@ check "session only, ONLY=split" 2 "$split" ONLY=split -- ./session
 check "other only, ONLY=split" 0 "$split" ONLY=split -- ./other
 check "a SPLIT name that is no package" error 'SPLIT=./app ./nope' -- ./app
 
+check "Go driver flags" 2 "$split" GOFLAGS=-short -- ./app
+[ ! -s "$work/builds" ]
+check "empty list" error "$split" EMPTY=1 -- ./app
+check "failed lane" error "$split" FAIL_LANE=1 -- ./app
+check "failed build" error "$split" FAIL_BUILD=example.test/session -- ./app ./session
+[ ! -s "$work/runs" ]
+check "tagged build" 4 "$split" GOFLAGS=-tags=ghostty -- ./app ./session
+for pkg in app session; do
+	echo "example.test/$pkg -tags=ghostty"
+done | diff - "$work/builds"
+for pkg in app session; do
+	for names in 'TestA|TestB' 'FuzzC|ExampleD'; do
+		echo "$pkg -test.timeout=10m -test.count=1 -test.short -test.timeout=20m -test.run ^($names)$"
+	done
+done | sort >"$work/want"
+sort "$work/runs" | diff "$work/want" -
 exit $fail

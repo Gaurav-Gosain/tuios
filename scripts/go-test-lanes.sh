@@ -2,7 +2,7 @@
 # SPLIT="PKG..." [LANES=4] [ONLY=split|rest] [LOG=FILE] go-test-lanes.sh [GO_TEST_FLAG]... -- PATTERN...
 #
 # Runs go test on PATTERN, like `go test GO_TEST_FLAG... PATTERN...`, but
-# splits the tests of each package in SPLIT across LANES go test processes
+# splits the tests of each package in SPLIT across LANES processes
 # that run at the same time. Every other package runs in one more go test
 # process beside them. ONLY=split runs only the SPLIT packages, and
 # ONLY=rest only the others, so two CI jobs can share the work.
@@ -11,7 +11,7 @@
 # tests one after another for over three minutes, and a CI job waits for the
 # slowest package. Those tests mostly wait (on a pty, a daemon, a timer), not
 # compute: internal/session used 23 CPU seconds in 207 seconds of wall time on
-# four cores. Each process is a test binary of its own, with its own TestMain
+# four cores. Each lane starts the same binary afresh, with its own TestMain
 # and its own isolated XDG tree, which is the same isolation two packages
 # already get when go test runs them side by side.
 #
@@ -44,6 +44,10 @@ case $only in
 	exit 2
 	;;
 esac
+if [[ ! $lanes =~ ^[1-9][0-9]*$ ]]; then
+	echo "go-test-lanes.sh: Set LANES to a positive integer." >&2
+	exit 2
+fi
 log=${LOG:-go-test-lanes.log}
 read -r -a split <<<"${SPLIT:?name the packages to split in SPLIT}"
 
@@ -59,7 +63,42 @@ fi
 shift
 patterns=("$@")
 
+# Only translate flags that testing understands. Keep go test for driver
+# flags (for example -json, -exec or -coverprofile). Tags come from GOFLAGS.
+binary=true
+# go test -c cannot forward test flags supplied through GOFLAGS. Preserve
+# the Go driver's behavior if the environment includes anything else.
+read -r -a defaults <<<"${GOFLAGS:-}"
+for flag in "${defaults[@]}"; do
+	case $flag in
+	-p=* | -tags=* | -mod=* | -modcacherw | -trimpath) ;;
+	*) binary=false ;;
+	esac
+done
+args=(-test.timeout=10m)
+for ((i = 0; i < ${#flags[@]}; i++)); do
+	flag=${flags[i]}
+	case $flag in
+	-short | -v | -short=* | -v=* | -count=* | -timeout=* | -skip=*)
+		args+=("-test.${flag#-}")
+		;;
+	-count | -timeout | -skip)
+		if ((i + 1 >= ${#flags[@]})); then
+			binary=false
+			break
+		fi
+		args+=("-test.${flag#-}=${flags[i + 1]}")
+		i=$((i + 1))
+		;;
+	*)
+		binary=false
+		break
+		;;
+	esac
+done
+
 work=$(mktemp -d)
+work=$(cd "$work" && pwd)
 trap 'rm -rf "$work"' EXIT
 
 # The import paths of the split packages, and of every other package. go list
@@ -75,30 +114,41 @@ mapfile -t restpkgs <"$work/rest"
 [ "$only" != rest ] || splitpkgs=()
 [ "$only" != split ] || restpkgs=()
 
-procs=()
-n=0
-for pkg in "${splitpkgs[@]}"; do
-	# The package's tests in the order go test runs them. go test -list
-	# builds the test binary, so a build failure stops here with go's own
-	# message.
-	if ! go test -list . "$pkg" >"$work/list" 2>&1; then
-		cat "$work/list" >&2
-		exit 1
+# Prepare every package before starting lanes. A build error must not leave
+# a test process behind when the temporary directory is removed.
+for k in "${!splitpkgs[@]}"; do
+	pkg=${splitpkgs[k]}
+	if $binary; then
+		dirs[k]=$(go list -f '{{.Dir}}' "$pkg")
+		go test -c -o "$work/$k.test" "$pkg"
+		(cd "${dirs[k]}" && "$work/$k.test" -test.list .) >"$work/list"
+	else
+		go test -list . "$pkg" >"$work/list"
 	fi
-	grep -E '^(Test|Fuzz|Example)' "$work/list" | awk '!seen[$0]++' >"$work/names"
-	total=$(wc -l <"$work/names")
-	if [ "$total" -eq 0 ]; then
+	awk '/^(Test|Fuzz|Example)/ && !seen[$0]++' "$work/list" >"$work/names$k"
+	if [ ! -s "$work/names$k" ]; then
 		echo "go-test-lanes.sh: $pkg lists no tests" >&2
 		exit 1
 	fi
+done
+
+procs=()
+n=0
+for k in "${!splitpkgs[@]}"; do
+	pkg=${splitpkgs[k]}
+	total=$(wc -l <"$work/names$k")
 	per=$(((total + lanes - 1) / lanes))
 	for ((i = 0; i < lanes; i++)); do
-		sed -n "$((i * per + 1)),$(((i + 1) * per))p" "$work/names" >"$work/lane"
+		sed -n "$((i * per + 1)),$(((i + 1) * per))p" "$work/names$k" >"$work/lane"
 		[ -s "$work/lane" ] || continue
 		n=$((n + 1))
 		# The pattern is read here, before the next lane writes the file.
 		run="^($(paste -sd'|' "$work/lane"))\$"
-		go test "${flags[@]}" -run "$run" "$pkg" >"$work/out$n" 2>&1 &
+		if $binary; then
+			(cd "${dirs[k]}" && exec "$work/$k.test" "${args[@]}" -test.run "$run") >"$work/out$n" 2>&1 &
+		else
+			go test "${flags[@]}" -run "$run" "$pkg" >"$work/out$n" 2>&1 &
+		fi
 		procs+=("$n:$!")
 	done
 done

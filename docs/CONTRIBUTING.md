@@ -36,6 +36,7 @@ The `justfile` at the root holds the dev commands. Install [just](https://just.s
 | `just e2e-flake TEST N` | Runs one end-to-end test N times and counts the failures. |
 | `just lint` | Runs golangci-lint, `go vet` for each OS, and `internal/lint`. |
 | `just check --changed` | Runs the check gate on what your branch changed. Run it before you mark a pull request ready. |
+| `CHECK_LANES=2 just check --changed` | Runs two processes per selected app or session package. They share one test binary per package. |
 | `just size` | Builds the release binary and fails above the 60 MB ceiling. |
 | `just wire-fixtures VERSION` | Records the daemon wire of this build as the fixtures of release VERSION. |
 | `just ci` | Runs the local part of CI: format, tidy, lint, unit tests and binary size. |

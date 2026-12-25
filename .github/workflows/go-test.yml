@@ -235,7 +235,7 @@ jobs:
     # The two packages hold no t.Parallel and ran over three minutes each.
     # Their tests mostly wait on a pty, a daemon or a timer: internal/session
     # used 23 CPU seconds in 207 seconds of wall time. scripts/go-test-lanes.sh
-    # runs each as four go test processes side by side, each with one
+    # links each package once and runs four processes side by side, each with one
     # contiguous run of the tests in their usual order. They have a runner of
     # their own because the CPU-bound packages of the unit job (sketch, vt)
     # beside them pushed a timed budget test in loom over its limit.

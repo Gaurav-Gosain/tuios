@@ -104,7 +104,7 @@ jobs:
               fi
               # internal/session and internal/app take over three minutes each
               # one test after another. scripts/go-test-lanes.sh splits their
-              # tests across four go test processes that run side by side.
+              # tests across four processes that share one binary per package.
               # $pkgs is split on purpose: one argument per package.
               # shellcheck disable=SC2086
               PKG_CONFIG_PATH="$PWD/.ghostty-vt/native/pkgconfig" GOFLAGS=-tags=ghostty \

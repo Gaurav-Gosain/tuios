@@ -142,11 +142,17 @@ if [ "$count" -eq 0 ]; then
 	exit 0
 fi
 
-plan() { "$bin/shardplan" -shards 1 -lanes "$lanes" "$@" <"$out/selected.txt" | grep '^Test' || true; }
+plan() { "$bin/shardplan" -shards 1 -lanes "$lanes" "$@" <"$out/selected.txt"; }
 for lane in $(seq 1 "$lanes"); do
 	plan -shard 1 -lane "$lane" >"$out/names-$lane.txt"
 done
 plan -shard 2 -lane 0 >"$out/names-0.txt"
+# The local suite uses one binary and only one isolated lane. Fail before
+# starting it if the planner dropped or duplicated a selected test.
+if ! diff <(sort "$out/selected.txt") <(sort "$out"/names-*.txt); then
+	echo "The lanes do not match the selected tests. Check the lists in $out." >&2
+	exit 1
+fi
 
 # run_lane N: run the tests of lane N, write lane-N.log, and record the exit
 # status and the seconds it took.

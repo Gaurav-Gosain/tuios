@@ -29,7 +29,8 @@
 #   tests      go test on the changed packages and on the packages of the
 #              same module whose tests reach them, with --changed (e2e/tui
 #              is left out: just e2e runs it). CHECK_REVDEPS=direct or off
-#              narrows the second set.
+#              narrows the second set. Set CHECK_LANES to split app and
+#              session across that many processes per package.
 #   sleeps     TestNoNewBareSleeps against the merge base, with --changed,
 #              when the branch changed an e2e/tui test file
 #
@@ -550,7 +551,12 @@ check_tests() {
 		[ "$mod" = e2e/tui ] && continue
 		mapfile -t p < <(pkgs "$mod" | with_revdeps "$mod")
 		[ ${#p[@]} -eq 0 ] && continue
-		(cd "$mod" && go test -count=1 "${p[@]}") || rc=1
+		if [ "$mod" = . ] && [ -n "${CHECK_LANES:-}" ]; then
+			SPLIT="./internal/app ./internal/session" ONLY="" LANES="$CHECK_LANES" LOG="$log_dir/lanes.log" \
+				scripts/go-test-lanes.sh -count=1 -- "${p[@]}" || rc=1
+		else
+			(cd "$mod" && go test -count=1 "${p[@]}") || rc=1
+		fi
 	done
 	return $rc
 }
