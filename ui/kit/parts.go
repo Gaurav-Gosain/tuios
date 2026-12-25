@@ -385,7 +385,7 @@ func fillRuneRow(f *ui.Frame, x0, x1, y int, r rune, st uint16) {
 		return
 	}
 	c := f.ClipRect()
-	if (r < 0x1100 || (r >= 0x2000 && r < 0x2600)) && y >= c.Y && y < c.Y+c.H && x0 >= c.X && x1 <= c.X+c.W {
+	if (r < 0x1100 || (r >= 0x2500 && r < 0x2580)) && y >= c.Y && y < c.Y+c.H && x0 >= c.X && x1 <= c.X+c.W {
 		f.Buf.Fill(cell.Rect{X: x0, Y: y, W: x1 - x0, H: 1}, cell.Cell{Rune: uint32(r), Style: st, Width: 1})
 		return
 	}

@@ -104,6 +104,7 @@ func (v *ImageViewer) Set(data []byte, path string, img image.Image) {
 	v.Data, v.Path, v.Picture = data, path, img
 	v.im.Set(data, path, img)
 	v.synced = true
+	v.readoutSet = false
 	v.Zoom, v.shown, v.anim = Zoom{}, Zoom{}, viewerAnim{}
 	v.whole, v.detail, v.rested = nil, viewerCopy{}, viewerCopy{}
 }
@@ -146,17 +147,27 @@ func (v *ImageViewer) readoutOf(z *Zoom) string {
 	if v.readoutSet && v.readoutS == s && v.readoutFit == fitS && v.readoutFill == fillS {
 		return v.readoutCache
 	}
-	var out string
 	switch {
 	case s <= 0:
-		out = "Fit " + ZoomPercent(fitS)
+		return "Fit " + ZoomPercent(fitS)
 	case math.Abs(s-1) < 1e-3:
-		out = "1:1"
+		return "1:1"
 	case math.Abs(s-fillS) < 1e-3:
-		out = "Fill " + ZoomPercent(s)
-	default:
-		out = ZoomPercent(s)
+		return "Fill " + ZoomPercent(s)
 	}
+	return ZoomPercent(s)
+}
+
+func (v *ImageViewer) readoutCached(z *Zoom) string {
+	if !v.geom.Ok() {
+		return ""
+	}
+	s := z.Scale
+	fitS, fillS := v.geom.FitScale(), v.geom.FillScale()
+	if v.readoutSet && v.readoutS == s && v.readoutFit == fitS && v.readoutFill == fillS {
+		return v.readoutCache
+	}
+	out := v.readoutOf(z)
 	v.readoutSet, v.readoutS, v.readoutFit, v.readoutFill, v.readoutCache = true, s, fitS, fillS, out
 	return out
 }
@@ -547,7 +558,7 @@ func (v *ImageViewer) chip(f *ui.Frame, r cell.Rect, z *Zoom) cell.Rect {
 	if v.NoReadout {
 		return cell.Rect{}
 	}
-	v.chipText = v.readoutOf(z)
+	v.chipText = v.readoutCached(z)
 	w := BadgeWidth(f, v.chipText)
 	if v.chipText == "" || r.W < w+4 || r.H < 3 {
 		return cell.Rect{}

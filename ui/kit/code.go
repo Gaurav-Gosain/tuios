@@ -262,7 +262,11 @@ func (c *Code) Size(f *ui.Frame, w, h int) (cw, ch int) {
 
 // Draw draws the block in r.
 func (c *Code) Draw(f *ui.Frame, r cell.Rect) {
-	if r.Empty() || r.Intersect(f.ClipRect()).Empty() {
+	if r.Empty() {
+		return
+	}
+	if r.Intersect(f.ClipRect()).Empty() {
+		f.FillSlot(r, slotCode, 0)
 		return
 	}
 	c.prepare()
@@ -376,6 +380,10 @@ func (c *Code) drawLine(f *ui.Frame, x, y, w int, row codeRow, lo, hi int, sel u
 	line := c.lines[row.line]
 	toks := c.toks[row.line]
 	base := c.starts[row.line]
+	clip := f.ClipRect()
+	clipEnd := clip.X + clip.W
+	endX := min(x+w, clipEnd)
+	unclippedRight := x+w <= clipEnd
 	col := -c.left
 	for start, t := range glint.Spans(toks) {
 		end := t.End()
@@ -387,15 +395,15 @@ func (c *Code) drawLine(f *ui.Frame, x, y, w int, row codeRow, lo, hi int, sel u
 		at := base + s
 		seg := line[s:e]
 		if col >= 0 && (lo == hi || base+e <= lo || at >= hi) {
-			rem := w - col
-			if len(seg) <= rem {
-				col += f.Text(x+col, y, seg, st, rem)
+			if x+col+len(seg) <= endX {
+				col += f.Text(x+col, y, seg, st, w-col)
 				if col >= w {
 					return
 				}
 				continue
 			}
-			if cellstr.PrintableASCII(seg) == len(seg) {
+			if unclippedRight && cellstr.PrintableASCII(seg) == len(seg) {
+				rem := w - col
 				f.Text(x+col, y, seg[:rem], st, rem)
 				return
 			}

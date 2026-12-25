@@ -345,7 +345,7 @@ func (im *Image) Draw(f *ui.Frame, r cell.Rect) {
 			im.drawAlt(f, body)
 			return
 		}
-		if dst != body {
+		if dst != body || body.Intersect(f.ClipRect()) != body {
 			f.FillSlot(body, slotImage, 0)
 		}
 		f.Keep(im)

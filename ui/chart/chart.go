@@ -121,7 +121,7 @@ func paintGrid(b *cell.Buffer, x, y int, g *plot.Grid, s *styler) {
 				b0, b1, b2 := txt[0], txt[1], txt[2]
 				if b0 >= 0xe0 && b0 < 0xf0 && b1&0xc0 == 0x80 && b2&0xc0 == 0x80 {
 					r := uint32(b0&0x0f)<<12 | uint32(b1&0x3f)<<6 | uint32(b2&0x3f)
-					if r >= 0x0800 && (r < 0xd800 || r > 0xdfff) {
+					if r >= 0x0800 && (r < 0xd800 || r > 0xdfff) && r != utf8.RuneError {
 						out.Rune = r
 						break
 					}
@@ -150,7 +150,12 @@ func paintGrid(b *cell.Buffer, x, y int, g *plot.Grid, s *styler) {
 				inRun = true
 				touched = true
 			} else {
-				inRun = false
+				if inRun {
+					if drow[bx].Width == 0 {
+						drow[bx] = cell.BlankStyle(drow[bx].Style)
+					}
+					inRun = false
+				}
 				b.Set(bx, by, out)
 			}
 		}

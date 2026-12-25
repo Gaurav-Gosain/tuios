@@ -52,10 +52,14 @@ type mosaicKey struct {
 	groundBg   cell.Color
 }
 
+const maxMosaicStyles = 1 << 16
+
 type mosaicFrame struct {
-	styles []cell.Style
-	runes  []uint32
-	idx    []uint16
+	styles        []cell.Style
+	runes         []uint32
+	idx           []uint16
+	overflow      bool
+	overflowStyle cell.Style
 }
 
 type mosaicCache struct {
@@ -113,11 +117,13 @@ func encodeMosaic(img image.Image, src image.Rectangle, cols, rows int, blocks B
 	n := len(mc)
 	runes := make([]uint32, n)
 	idx := make([]uint16, n)
-	styles := make([]cell.Style, 1, min(n+1, 256))
+	styles := make([]cell.Style, 2, min(n+2, 256))
 	ids := make(map[cell.Style]uint16, min(n, 256))
 	var lastSt cell.Style
 	var lastID uint16
 	hasLast := false
+	overflow := false
+	var overflowStyle cell.Style
 	for i, c := range mc {
 		if c.Clear {
 			runes[i] = ' '
@@ -137,6 +143,12 @@ func encodeMosaic(img image.Image, src image.Rectangle, cols, rows int, blocks B
 		} else if existing, ok := ids[st]; ok {
 			sid = existing
 			lastSt, lastID, hasLast = st, sid, true
+		} else if len(styles) >= maxMosaicStyles {
+			sid = 1
+			if !overflow {
+				overflow = true
+				overflowStyle = st
+			}
 		} else {
 			sid = uint16(len(styles))
 			styles = append(styles, st)
@@ -146,7 +158,7 @@ func encodeMosaic(img image.Image, src image.Rectangle, cols, rows int, blocks B
 		idx[i] = sid
 		runes[i] = glyphRune(c.Glyph)
 	}
-	return mosaicFrame{styles: styles, runes: runes, idx: idx}
+	return mosaicFrame{styles: styles, runes: runes, idx: idx, overflow: overflow, overflowStyle: overflowStyle}
 }
 
 func internMosaic(dst []cell.Cell, idMap []uint16, mf *mosaicFrame, tab *cell.Table, groundID uint16) ([]cell.Cell, []uint16) {
@@ -156,8 +168,12 @@ func internMosaic(dst []cell.Cell, idMap []uint16, mf *mosaicFrame, tab *cell.Ta
 		idMap = idMap[:len(mf.styles)]
 	}
 	idMap[0] = groundID
-	for i := 1; i < len(mf.styles); i++ {
+	idMap[1] = 0
+	for i := 2; i < len(mf.styles); i++ {
 		idMap[i] = tab.Style(mf.styles[i])
+	}
+	if mf.overflow {
+		_ = tab.Style(mf.overflowStyle)
 	}
 	n := len(mf.runes)
 	if cap(dst) < n {
