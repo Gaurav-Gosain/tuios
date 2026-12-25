@@ -129,12 +129,13 @@ type heldPush struct {
 }
 
 type notifier struct {
-	b    phone.Backend
-	ui   screen
-	tray tray
-	on   func() bool
-	lock func() phone.LockRule
-	path string
+	b     phone.Backend
+	ui    screen
+	tray  tray
+	on    func() bool
+	known func() bool
+	lock  func() phone.LockRule
+	path  string
 
 	mu    sync.Mutex
 	front bool
@@ -342,6 +343,9 @@ func (n *notifier) onCard(a *alert) bool {
 }
 
 func (n *notifier) sync() {
+	if n.known != nil && !n.known() {
+		return
+	}
 	defer n.flush()
 	n.mu.Lock()
 	defer n.mu.Unlock()

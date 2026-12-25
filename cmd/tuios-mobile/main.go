@@ -104,15 +104,14 @@ func start(shared *incoming, first *touches) {
 	b.watchRoute()
 	log.Printf("public key: %s", b.PublicKey())
 
-	var allowed atomic.Bool
+	var allowed, known atomic.Bool
 	allowed.Store(true)
 	checkNotify := func() {
 		st, err := permissionflow.Check(permissionflow.Notifications)
 		allowed.Store(st == permissionflow.Granted || errors.Is(err, errors.ErrUnsupported))
+		known.Store(true)
 		log.Printf("notify: the system says %v (%v)", st, err)
-		if app != nil {
-			app.Redraw()
-		}
+		redraw()
 	}
 	go checkNotify()
 	gate := newCameraGate(func() {
@@ -254,7 +253,7 @@ func start(shared *incoming, first *touches) {
 		mygo.App.OnDidBecomeActive(store.Wake)
 	}
 	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
-	note.lock = func() phone.LockRule { return app.Settings().Lock }
+	note.known, note.lock = known.Load, func() phone.LockRule { return app.Settings().Lock }
 	wants := func() bool { return livecard.Here() && !app.Settings().NoLiveCard }
 	face := cardFace{ask: note.askOf, look: func() (livecard.Look, bool) { s := app.Settings(); return s.LiveCardLook, s.Grey }}
 	face.work = newCardWork(b, func() { follow.sync() })

@@ -849,7 +849,7 @@ func TestTuiosAnswersOnTheCard(t *testing.T) {
 }
 
 // TestTuiosAsksForNotifications: iOS asks for notifications only after the person
-// turns them on. After a refusal the app says that they are blocked. When iOS
+// turns them on, also when an agent waits for an answer at the start. After a refusal the app says that they are blocked. When iOS
 // allows them, a request comes to the Lock Screen, and a touch opens it.
 func TestTuiosAsksForNotifications(t *testing.T) {
 	device := pictures()
@@ -863,9 +863,15 @@ func TestTuiosAsksForNotifications(t *testing.T) {
 			m.busy("billing-split")
 			m.run("new-window", "-s", "web", "--no-focus", "auth-tests", "--", "cat")
 			m.prompt("billing-split", "Move the payments out of the billing package.")
+			if answer != "Allow" {
+				m.prompt("auth-tests", "Run the tests of the auth package.")
+				m.holds(m.ask("auth-tests", "go vet ./internal/auth/..."))
+			}
 			join(a, m)
 			a.Launch()
 			a.See("Get a message when an agent needs you?", time.Minute)
+			time.Sleep(readFirst)
+			a.System("hides", "Would Like to Send")
 			a.Shot(device + "-notify-offer")
 			a.Press("Turn on")
 			a.System("tap", answer)
