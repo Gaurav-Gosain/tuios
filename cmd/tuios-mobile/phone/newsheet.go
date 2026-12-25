@@ -1089,7 +1089,7 @@ func (a *App) folderPage() {
 	f := a.form
 	browsing := ui.NewMemo(func() bool { a.on(); return f.browse.Machine != "" })
 	ui.Show(browsing, a.browsePage, func() {
-		in := field(f.query, "Find a folder or type a path", "search")
+		in := field(f.query, "Find a folder or a path", "search")
 		in.OnPress(func(down bool) {
 			if !down {
 				in.Focus()

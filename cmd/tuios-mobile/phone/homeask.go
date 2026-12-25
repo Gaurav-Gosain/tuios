@@ -18,7 +18,7 @@ func (a *App) homeAsk() {
 	ui.Watch(f.text.Get, func(_, _ string) { a.keepForm() })
 	a.offersWhile(func() bool { return a.homeNow() == viewAsk && a.tab.Get() == TabHome })
 	ui.Show(func() bool { return !a.newOpen.Get() }, func() {
-		a.sheetAs(f.agents, "Agent", func() string { return "Agent on " + v.Get().Machine }, 0.62, func() { a.agentList(v) })
+		a.sheetAs(f.agents, "Agent", func() string { return "Agent on " + v.Get().Machine }, 0.78, func() { a.agentList(v) })
 		a.sheetAs(f.places, "Folder", fixed("Folder"), 0.92, func() {
 			ui.Show(func() bool { a.on(); return v.Get().canCopy && f.browse.Machine == "" }, a.copyRow)
 			a.folderPage()

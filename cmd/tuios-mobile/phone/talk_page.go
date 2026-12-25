@@ -415,46 +415,43 @@ func (a *App) talkRefused(t *talk, w whyNot, up bool) {
 	r := t.r
 	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
 		row(s.Justify(s.Center), s.Padding(40, margin, 32, margin)).Children(func() {
-			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxWidth(talkWidth), s.Gap(12), s.PaddingRight(func() float32 {
-				if a.isWide() {
-					return talkWidth - 520
-				}
-				return 0
-			})).Children(func() {
-				txt(w.title, font.Card, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.3))
-				if w.body != "" {
-					txt(w.body, font.Body, tone.Text2)
-				}
-				if len(w.setting) > 0 {
-					a.settingBox(w)
-				}
-				if w.after != "" {
-					txt(w.after, font.Body, tone.Text2)
-				}
-				row(s.Gap(12), s.Wrap(true), s.PaddingTop(12)).Children(func() {
-					if !up {
-						button("Try again", lookMain, func() { a.B.Retry(r.Machine) })
-						return
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxWidth(talkWidth)).Children(func() {
+				column(s.MaxWidth(whyWidth), s.Gap(12)).Children(func() {
+					txt(w.title, font.Card, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.3))
+					if w.body != "" {
+						txt(w.body, font.Body, tone.Text2)
 					}
-					if w.grant && len(w.missing) > 0 && a.Hooks.AskAccess != nil {
-						button("Ask "+r.Machine, lookMain, func() { go a.requestAccess(r.Machine, w.missing) })
-						button("Open terminal", lookPlain, func() { a.showTerminal(r) })
-					} else {
-						button("Open terminal", lookMain, func() { a.showTerminal(r) })
+					if len(w.setting) > 0 {
+						a.settingBox(w)
 					}
-					button(func() string {
-						a.on()
-						if t.busy {
-							return "Trying"
+					if w.after != "" {
+						txt(w.after, font.Body, tone.Text2)
+					}
+					row(s.Gap(12), s.Wrap(true), s.PaddingTop(12)).Children(func() {
+						if !up {
+							button("Try again", lookMain, func() { a.B.Retry(r.Machine) })
+							return
 						}
-						return "Try again"
-					}, lookPlain, func() {
-						if !t.busy {
-							a.change(func() {
-								t.again, t.retryAt = true, time.Time{}
-								t.round++
-							})
+						if w.grant && len(w.missing) > 0 && a.Hooks.AskAccess != nil {
+							button("Ask "+r.Machine, lookMain, func() { go a.requestAccess(r.Machine, w.missing) })
+							button("Open terminal", lookPlain, func() { a.showTerminal(r) })
+						} else {
+							button("Open terminal", lookMain, func() { a.showTerminal(r) })
 						}
+						button(func() string {
+							a.on()
+							if t.busy {
+								return "Trying"
+							}
+							return "Try again"
+						}, lookPlain, func() {
+							if !t.busy {
+								a.change(func() {
+									t.again, t.retryAt = true, time.Time{}
+									t.round++
+								})
+							}
+						})
 					})
 				})
 			})

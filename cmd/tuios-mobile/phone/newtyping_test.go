@@ -98,7 +98,7 @@ func TestNewWithTheKeyboardUp(t *testing.T) {
 				r.pick("Codex, 9% left, full again on Friday")
 				whole("another agent")
 				r.tap("Folder: web on devbox")
-				r.write("Find a folder or type a path", "/srv/new")
+				r.write("Find a folder or a path", "/srv/new")
 				r.pick("Use /srv/new")
 				whole("another folder")
 				if r.named("More") {

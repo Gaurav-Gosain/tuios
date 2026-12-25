@@ -64,7 +64,9 @@ type fileChoice struct {
 
 func (f *filing) choices(title string, list ...fileChoice) *fileMenu {
 	return &fileMenu{title: title, lines: len(list), body: func() {
-		column().Children(func() {
+		size := ui.Current().Size()
+		low := func() bool { return size.Get().Height < lowSheet }
+		column(s.MarginLeft(-14)).Children(func() {
 			for i, c := range list {
 				it := item{Icon: c.icon, Name: fixed(c.name), First: i == 0, NoChevron: true, Danger: c.icon == "trash-2", Tap: func() {
 					f.hide()
@@ -73,7 +75,17 @@ func (f *filing) choices(title string, list ...fileChoice) *fileMenu {
 				if c.line != "" {
 					it.Line = fixed(c.line)
 				}
-				it.show().Style(s.PaddingLeft(4))
+				it.show().Style(s.MinHeight(func() float32 {
+					if low() {
+						return touch
+					}
+					return 56
+				}), s.PaddingY(func() float32 {
+					if low() {
+						return 2
+					}
+					return 10
+				}))
 			}
 		})
 	}}

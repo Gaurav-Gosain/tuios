@@ -70,7 +70,7 @@ func TestHomeKeepsItsChoice(t *testing.T) {
 	r.hides("Agent on devbox")
 	r.tap("Folder: web on devbox")
 	r.tap("Work on a copy")
-	r.write("Find a folder or type a path", "/srv/new")
+	r.write("Find a folder or a path", "/srv/new")
 	r.tap("Use /srv/new")
 	const folder = "Folder: a copy of new on devbox"
 	check := func(when string) {
@@ -143,7 +143,7 @@ func TestHomeKeepsALongFolder(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			r := openAsk(t, d)
 			r.tap("Folder: web on devbox")
-			r.write("Find a folder or type a path", "/srv/infra-with-a-long-name")
+			r.write("Find a folder or a path", "/srv/infra-with-a-long-name")
 			r.pick("Use /srv/infra-with-a-long-name")
 			folder, start := r.box("Folder: infra-with-a-long-name on devbox"), r.box("Start")
 			if folder.W < 130 || folder.Y+folder.H > start.Y+1 && d.w < 500 {

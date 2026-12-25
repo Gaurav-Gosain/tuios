@@ -242,9 +242,9 @@ func TestNewChoosesAgentAndFolder(t *testing.T) {
 	r.tap("Codex, 9% left, full again on Friday")
 	r.sees("9% left. Full again on Friday.")
 	r.tap("Another folder")
-	r.write("Find a folder or type a path", "/srv/new")
+	r.write("Find a folder or a path", "/srv/new")
 	r.tap("Use /srv/new")
-	r.hides("Find a folder or type a path")
+	r.hides("Find a folder or a path")
 	r.sees("devbox · /srv/new")
 }
 
@@ -252,10 +252,10 @@ func TestNewTakesAPathInTheHomeFolder(t *testing.T) {
 	r := openNew(t, aPhone)
 	r.shows("web")
 	r.tap("Another folder")
-	r.write("Find a folder or type a path", "~/work/shop")
+	r.write("Find a folder or a path", "~/work/shop")
 	r.tap("Use ~/work/shop")
 	r.shows("devbox · ~/work/shop")
-	r.hides("Find a folder or type a path")
+	r.hides("Find a folder or a path")
 }
 
 func TestNewWithoutAFolder(t *testing.T) {

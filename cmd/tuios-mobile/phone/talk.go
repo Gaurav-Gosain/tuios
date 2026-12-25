@@ -16,6 +16,7 @@ const (
 	talkRetry   = 5 * time.Second
 	talkNearTop = 4
 	talkWidth   = 720
+	whyWidth    = 520
 )
 
 // talk is the conversation of one agent as the app holds it. The main thread

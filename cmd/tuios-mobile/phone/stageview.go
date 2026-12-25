@@ -300,7 +300,7 @@ func (p *stagePart) movePage(id string) menuPage {
 	var group []menuRow
 	var last arrange.Target
 	for i, t := range f.Choices(pane) {
-		if i > 0 && (t.Kind > arrange.Beside && t.Kind != last.Kind || t.Kind <= arrange.Beside && t.Pane != last.Pane) {
+		if i > 0 && (t.Kind > arrange.Beside && t.Kind != last.Kind || t.Kind <= arrange.Beside && t.Pane != last.Pane && (t.Kind != arrange.Swap || last.Kind != arrange.Swap)) {
 			c.add(group...)
 			group = nil
 		}

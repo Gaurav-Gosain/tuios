@@ -294,7 +294,7 @@ func (a *App) boardFilterButton() {
 			Icon("chevron-down", 16, tone.Text2)
 		})
 	})
-	a.sheet(open, "Show", 0.62, func() {
+	a.sheet(open, "Show", 0.78, func() {
 		column().Children(func() {
 			set := func(v taskFilter) func() { return func() { f.Set(v); open.Set(false) } }
 			choiceRow("layers", fixed("All cards"), fixed(""), func() bool { return f.Get() == (taskFilter{}) }, set(taskFilter{}))

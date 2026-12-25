@@ -199,7 +199,7 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 	}
 	ui.DynamicOn(chosen.Get, func(p project) {
 		if p.name != "" {
-			a.sheet(menu, p.name, 0.62, func() { a.projectMenu(p, menu) })
+			a.sheet(menu, p.name, 0.78, func() { a.projectMenu(p, menu) })
 		}
 	})
 }

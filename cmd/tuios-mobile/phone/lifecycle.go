@@ -122,7 +122,7 @@ func (a *App) itemActions(r Row, leave func()) {
 			button("Dismiss", lookQuiet, run(func() { a.dismiss(r) })).Style(half)
 		}
 	})
-	a.sheet(pick, "Snooze for how long?", 0.6, func() {
+	a.sheet(pick, "Snooze for how long?", 0.78, func() {
 		for _, ch := range snoozeChoices {
 			if ch.params(a.now())["until_change"] != nil && it.Window == "" {
 				continue
