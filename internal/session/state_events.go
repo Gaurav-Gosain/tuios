@@ -115,35 +115,40 @@ func snapshotLifecycle(state *SessionState) lifecycleSnapshot {
 	return snap
 }
 
+//go:noinline
+func nextSessionEvent(events *[]SessionEvent, typ string) *SessionEvent {
+	s := *events
+	if len(s) == cap(s) {
+		s = append(s, SessionEvent{})
+	} else {
+		s = s[:len(s)+1]
+		clear(s[len(s)-1:])
+	}
+	*events = s
+	ev := &s[len(s)-1]
+	ev.Type = typ
+	return ev
+}
+
 func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 	var events []SessionEvent
 
 	for i := range before.windows {
 		w := &before.windows[i]
 		if _, ok := after.find(i, w.id); !ok {
-			events = append(events, SessionEvent{
-				Type:          EventWindowClosed,
-				Window:        w.id,
-				PTYID:         w.ptyID,
-				hookTitle:     w.displayTitle(),
-				hookWorkspace: w.workspace,
-				hookPrevState: w.agentState.Name(),
-				link:          w.link,
-			})
+			ev := nextSessionEvent(&events, EventWindowClosed)
+			ev.Window, ev.PTYID = w.id, w.ptyID
+			ev.hookTitle, ev.hookWorkspace = w.displayTitle(), w.workspace
+			ev.hookPrevState, ev.link = w.agentState.Name(), w.link
 		}
 	}
 
 	for i := range after.windows {
 		w := &after.windows[i]
 		if _, ok := before.find(i, w.id); !ok {
-			events = append(events, SessionEvent{
-				Type:          EventWindowCreated,
-				Window:        w.id,
-				PTYID:         w.ptyID,
-				Title:         w.displayTitle(),
-				hookTitle:     w.displayTitle(),
-				hookWorkspace: w.workspace,
-			})
+			ev := nextSessionEvent(&events, EventWindowCreated)
+			ev.Window, ev.PTYID = w.id, w.ptyID
+			ev.Title, ev.hookTitle, ev.hookWorkspace = w.displayTitle(), w.displayTitle(), w.workspace
 		}
 	}
 
@@ -156,96 +161,58 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 		prev := &before.windows[prevIdx]
 
 		if w.customName != prev.customName {
-			events = append(events, SessionEvent{
-				Type:   EventWindowRetitled,
-				Window: w.id,
-				Title:  w.customName,
-			})
+			ev := nextSessionEvent(&events, EventWindowRetitled)
+			ev.Window, ev.Title = w.id, w.customName
 		}
 		if w.foreground != prev.foreground {
-			events = append(events, SessionEvent{
-				Type:   EventWindowForeground,
-				Window: w.id,
-				PTYID:  w.ptyID,
-				Title:  w.foreground,
-			})
+			ev := nextSessionEvent(&events, EventWindowForeground)
+			ev.Window, ev.PTYID, ev.Title = w.id, w.ptyID, w.foreground
 		}
 		if w.workspace != prev.workspace {
-			events = append(events, SessionEvent{
-				Type:      EventWindowMoved,
-				Window:    w.id,
-				PTYID:     w.ptyID,
-				Workspace: w.workspace,
-			})
+			ev := nextSessionEvent(&events, EventWindowMoved)
+			ev.Window, ev.PTYID, ev.Workspace = w.id, w.ptyID, w.workspace
 		}
 		if w.minimized != prev.minimized {
 			evType := EventWindowRestored
 			if w.minimized {
 				evType = EventWindowMinimized
 			}
-			events = append(events, SessionEvent{
-				Type:   evType,
-				Window: w.id,
-				PTYID:  w.ptyID,
-			})
+			ev := nextSessionEvent(&events, evType)
+			ev.Window, ev.PTYID = w.id, w.ptyID
 		}
 		endedJob := jobEnded(prev.waitsOn, w.waitsOn, w.agentState)
-		if w.agentState != prev.agentState || w.shownState != prev.shownState || endedJob {
+		stateChanged := w.agentState != prev.agentState || w.shownState != prev.shownState || endedJob
+		if stateChanged || attentionDetailChanged(w, prev) {
+			evType := eventAttentionDetail
+			state := w.agentState
 			prevState := prev.agentState
-			if endedJob {
-				prevState = AgentStateWorking
+			prevSeq := w.completionSeq
+			if stateChanged {
+				evType = EventAgentState
+				state = w.shownState
+				if endedJob {
+					prevState = AgentStateWorking
+				}
+				prevSeq = prev.completionSeq
 			}
-			events = append(events, SessionEvent{
-				Type:          EventAgentState,
-				Window:        w.id,
-				PTYID:         w.ptyID,
-				State:         w.shownState.Name(),
-				Reason:        w.agentReason,
-				hookTitle:     w.displayTitle(),
-				hookWorkspace: w.workspace,
-				hookPrevState: prevState.Name(),
-				hookHarness:   w.agentHarness,
-				hookMessage:   w.agentMessage,
-
-				hookKind:          w.agentKind,
-				hookWorktree:      w.worktree,
-				hookAgentSession:  w.agentSession,
-				link:              w.link,
-				hookProgram:       w.program,
-				agentQuiet:        w.agentQuiet,
-				agentTalked:       w.agentTalked,
-				completionSeq:     w.completionSeq,
-				prevCompletionSeq: prev.completionSeq,
-			})
-		} else if attentionDetailChanged(w, prev) {
-			events = append(events, SessionEvent{
-				Type:          eventAttentionDetail,
-				Window:        w.id,
-				PTYID:         w.ptyID,
-				State:         w.agentState.Name(),
-				hookTitle:     w.displayTitle(),
-				hookWorkspace: w.workspace,
-				hookPrevState: prev.agentState.Name(),
-				hookHarness:   w.agentHarness,
-				hookMessage:   w.agentMessage,
-
-				hookKind:          w.agentKind,
-				hookWorktree:      w.worktree,
-				hookAgentSession:  w.agentSession,
-				link:              w.link,
-				hookProgram:       w.program,
-				agentQuiet:        w.agentQuiet,
-				agentTalked:       w.agentTalked,
-				completionSeq:     w.completionSeq,
-				prevCompletionSeq: w.completionSeq,
-			})
+			ev := nextSessionEvent(&events, evType)
+			ev.Window, ev.PTYID = w.id, w.ptyID
+			ev.State, ev.Reason = state.Name(), w.agentReason
+			ev.hookTitle, ev.hookWorkspace = w.displayTitle(), w.workspace
+			ev.hookPrevState, ev.hookHarness = prevState.Name(), w.agentHarness
+			ev.hookMessage, ev.hookKind = w.agentMessage, w.agentKind
+			ev.hookWorktree, ev.hookAgentSession = w.worktree, w.agentSession
+			ev.link, ev.hookProgram = w.link, w.program
+			ev.agentQuiet, ev.agentTalked = w.agentQuiet, w.agentTalked
+			ev.completionSeq, ev.prevCompletionSeq = w.completionSeq, prevSeq
 		}
 	}
 
 	for i := range after.windows {
 		w := &after.windows[i]
 		if j, ok := before.find(i, w.id); ok && before.windows[j].agentHarness != w.agentHarness {
-			events = append(events, SessionEvent{Type: eventAgentHarness, Window: w.id, PTYID: w.ptyID})
+			ev := nextSessionEvent(&events, eventAgentHarness)
+			ev.Window, ev.PTYID = w.id, w.ptyID
 		}
 	}
 
@@ -262,25 +229,25 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 	}
 	slices.Sort(renamed)
 	for _, ws := range renamed {
-		events = append(events, SessionEvent{Type: EventWorkspaceRenamed, Workspace: ws, Title: after.wsNames[ws]})
+		ev := nextSessionEvent(&events, EventWorkspaceRenamed)
+		ev.Workspace, ev.Title = ws, after.wsNames[ws]
 	}
 
 	if after.displayName != before.displayName || after.accent != before.accent || after.space != before.space {
-		events = append(events, SessionEvent{Type: EventSessionLabelled, Title: after.displayName})
+		ev := nextSessionEvent(&events, EventSessionLabelled)
+		ev.Title = after.displayName
 	}
 
 	events = append(events, layoutChanges(before, after)...)
 
 	if after.workspace != before.workspace && after.workspace > 0 && !IsScratchWorkspace(after.workspace) {
-		events = append(events, SessionEvent{
-			Type:              EventWorkspaceSwitched,
-			Workspace:         after.workspace,
-			hookPrevWorkspace: before.workspace,
-		})
+		ev := nextSessionEvent(&events, EventWorkspaceSwitched)
+		ev.Workspace, ev.hookPrevWorkspace = after.workspace, before.workspace
 	}
 
 	if after.focused != before.focused && after.focused != "" {
-		ev := SessionEvent{Type: EventWindowFocused, Window: after.focused}
+		ev := nextSessionEvent(&events, EventWindowFocused)
+		ev.Window = after.focused
 		for idx := len(after.windows) - 1; idx >= 0; idx-- {
 			if after.windows[idx].id != after.focused {
 				continue
@@ -290,7 +257,6 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 			ev.hookWorkspace = after.windows[idx].workspace
 			break
 		}
-		events = append(events, ev)
 	}
 
 	return events
