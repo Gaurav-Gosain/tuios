@@ -188,8 +188,10 @@ type AttentionItem struct {
 	Answer     string `json:"answer,omitempty"`
 	AnsweredBy string `json:"answered_by,omitempty"`
 	// Since is when the item started waiting, in unix nanoseconds. An update
-	// keeps it, so the wait time an Inbox row shows is the whole wait.
+	// keeps it, so the wait time an Inbox row shows is the whole wait. Another
+	// request of the same pane starts it again.
 	Since int64 `json:"since"`
+	held  string
 	// LeadOffer is set on a child agent's start-up prompt that the agent which
 	// started it may not answer yet: the name of that agent, which Parent
 	// addresses. A client offers to let it, with set-lead-answers.
@@ -442,7 +444,7 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 	key := attentionItemKey(&next)
 	if id, ok := a.byKey[key]; ok {
 		cur := a.items[id]
-		next.ID, next.Since = cur.ID, cur.Since
+		next.ID, next.Since, next.held = cur.ID, cur.Since, cur.held
 		next.Seq = cur.Seq
 		if cur.RequestID != "" && next.RequestID == "" {
 			if next.Kind == AttentionApproval {
