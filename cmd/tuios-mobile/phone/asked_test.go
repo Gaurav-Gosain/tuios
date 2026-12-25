@@ -241,6 +241,24 @@ func (r *askRig) page() Route {
 	return to
 }
 
+// allow reads a request to its end, as a person does, and returns the button that
+// allows it.
+func (r *askRig) allow(w, h float32) ui.AccessInfo {
+	r.t.Helper()
+	for range 60 {
+		if n, ok := r.AccessNamed("Allow once"); ok && n.Bounds.H > 0 {
+			return n
+		}
+		if n, ok := r.AccessNamed("Read more"); ok && n.Bounds.H >= 44 {
+			r.tap("Read more")
+			continue
+		}
+		r.Scroll(ui.Point{X: w - 120, Y: h * 0.6}, 0, 80)
+		r.settle()
+	}
+	return r.at("Allow once")
+}
+
 func centre(n ui.AccessInfo) ui.Point {
 	return ui.Point{X: n.Bounds.X + n.Bounds.W/2, Y: n.Bounds.Y + n.Bounds.H/2}
 }
@@ -282,12 +300,16 @@ func TestALongCommandLeavesTheButtonsInReach(t *testing.T) {
 			r.openItem("a1")
 			r.until("the command does not show", func() bool { return r.HasText(cmd) })
 			r.settle()
-			for _, name := range []string{"Allow once", "Reject"} {
+			first := "Read more"
+			if box, _ := r.Find(cmd); box.Y > 0 && box.Y+box.H < r.at("Reject").Bounds.Y {
+				first = "Allow once"
+			}
+			for _, name := range []string{first, "Reject"} {
 				if b := r.at(name).Bounds; b.Y < 0 || b.Y+b.H > size[1] || b.H < 48 {
 					t.Errorf("%s is at %v", name, b)
 				}
 			}
-			allow := r.at("Allow once").Bounds
+			allow := r.allow(size[0], size[1]).Bounds
 			r.Scroll(ui.Point{X: allow.X + allow.W/2, Y: allow.Y - 60}, 0, 6000)
 			r.settle()
 			if box, ok := r.Find(cmd); !ok || box.Y+box.H > r.at("Allow once").Bounds.Y {
@@ -520,6 +542,9 @@ func TestLargeTextKeepsTheAnswers(t *testing.T) {
 						if _, small := r.AccessNamed(line); small {
 							r.tap(line)
 						}
+						if _, small := r.AccessNamed("Look: reader"); small {
+							r.tap("Look: reader")
+						}
 					}
 					if size[1] == 390 && scale == 1.8 {
 						r.sees("Run this command?")
@@ -534,14 +559,18 @@ func TestLargeTextKeepsTheAnswers(t *testing.T) {
 						if box, ok := r.Find("Run this command?"); name == "Allow once" && (!ok || box.Y < 0) {
 							t.Errorf("the question is at %v (shown %v)", box, ok)
 						}
-						b := r.at(name).Bounds
+						at := r.at
+						if name == "Allow once" {
+							at = func(string) ui.AccessInfo { return r.allow(size[0], size[1]) }
+						}
+						b := at(name).Bounds
 						if b.X < 0 || b.X+b.W > size[0] || b.Y < 0 || name == "Allow once" && b.Y+b.H > size[1] || b.H < 44 {
 							t.Errorf("%s is at %v", name, b)
 						}
-						r.Scroll(centre(r.at(name)), 0, 400)
+						r.Scroll(centre(at(name)), 0, 400)
 						r.settle()
-						if b := r.at(name).Bounds; b.Y+b.H > size[1] {
-							t.Errorf("%s stays under the edge at %v", name, b)
+						if b := r.at("Reject").Bounds; b.Y+b.H > size[1] {
+							t.Errorf("the answers stay under the edge at %v", b)
 						}
 					}
 				})
@@ -1015,7 +1044,8 @@ func TestTheReasonStaysOpen(t *testing.T) {
 		if on, _ := r.TextInputActive(); !on {
 			t.Fatalf("scale %v: the keyboard closed: %q", scale, r.Texts())
 		}
-		if risk, allow := r.at("This writes outside the pane's worktree."), r.at("Allow once"); risk.Offscreen && !allow.Offscreen {
+		risk := r.at("This writes outside the pane's worktree.")
+		if allow, ok := r.AccessNamed("Allow once"); ok && risk.Offscreen && !allow.Offscreen {
 			t.Errorf("scale %v: the risk is hidden at %v while Allow once is in reach at %v", scale, risk.Bounds, allow.Bounds)
 		}
 		if b := r.at("Send").Bounds; b.Y < 59 || b.Y+b.H > 852-380 {

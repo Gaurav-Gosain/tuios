@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -114,15 +115,27 @@ func (q *asked) glance() {
 		return
 	}
 	q.read.sees.Set(now)
-	if was == sightPart {
+	if was == sightPart && q.armed.Peek() {
 		q.hold()
 	}
 }
 
 // partly reports that the card shows a part of a request that one of its answers
-// allows.
+// allows. A card that names no part to see shows none of it.
 func (q *asked) partly(r Row) bool {
-	return r.Item != nil && r.Item.Kind == dc.AttentionApproval && q.read.sees.Get() == sightPart
+	sees := q.read.sees.Get()
+	return r.Item != nil && r.Item.Kind == dc.AttentionApproval && (sees == sightPart || len(q.read.parts) == 0)
+}
+
+// command shows what a request on a card of a list is about. It is whole where
+// the card can allow it.
+func (q *asked) command(words func() string) {
+	q.read.must(mono(words, font.Command, tone.Text).Style(s.MaxLines(func() int {
+		if quickly(q.row().Row) {
+			return 0
+		}
+		return cardLines
+	})))
 }
 
 // allows reports whether the answer id lets the agent do what it asks.

@@ -12,7 +12,8 @@ import (
 type tileForm int
 
 const (
-	// tileUnknown is until the first layout says how high the question is.
+	// tileUnknown is until the first layout says how high the question is. A short
+	// command does not wait for it.
 	tileUnknown tileForm = iota
 	tileCard
 	// tileLine is a tile with too little room for the whole request. It has one
@@ -40,11 +41,15 @@ func (q *asked) tileFits(room func() float32, small func() bool, large *ui.Signa
 	z, a := q.sizes, q.a
 	id := askID(ui.Untrack(q.row).Row)
 	z.form = ui.NewMemo(func() tileForm {
+		a.on()
+		r := q.row()
+		it := r.Item
 		if !laid.Get() {
+			if a.lay.Get().Panes == 1 || quickly(r.Row) {
+				return tileCard
+			}
 			return tileUnknown
 		}
-		a.on()
-		it := q.row().Item
 		if !small() || it == nil || it.Kind != dc.AttentionApproval {
 			return tileCard
 		}

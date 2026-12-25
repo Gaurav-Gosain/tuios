@@ -47,7 +47,7 @@ func (a *App) homeProjects() {
 					ui.Show(func() bool { return e.asks != "" && e.words != "" }, func() {
 						if e.code {
 							column(s.Padding(12, 16), s.Radius(controlRadius), s.Background(tone.Well)).Children(func() {
-								mono(e.words, font.Command, tone.Text).Style(s.MaxLines(cardLines))
+								q.command(fixed(e.words))
 							})
 							return
 						}

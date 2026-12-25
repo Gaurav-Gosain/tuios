@@ -410,12 +410,7 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 			})
 			ui.Show(func() bool { return command() != "" }, func() {
 				column(s.Padding(12, 16), s.Radius(controlRadius), s.Background(tone.Ground)).Children(func() {
-					q.read.must(mono(command, font.Command, tone.Text).Style(s.MaxLines(func() int {
-						if quickly(q.row().Row) {
-							return 0
-						}
-						return cardLines
-					})))
+					q.command(command)
 				})
 			})
 			ui.Show(func() bool { return plan() != "" }, func() {
