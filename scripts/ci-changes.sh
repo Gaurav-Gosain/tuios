@@ -317,6 +317,31 @@ out[lib_alone]="[$(
 )]"
 out[pins]=$(tf "${f[pins]:-}")
 
+# Report what the graph would omit before the unconditional main selection.
+# This is advisory only. Keep checks of generated files, external tools,
+# multiple target platforms and the full nightly suite independent of it.
+if $push && [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+	candidates=()
+	for target in windows macos sketch_fma; do
+		if [[ ${out[$target]} == false ]]; then candidates+=("$target"); fi
+	done
+	for target in app session; do
+		if ! grep -qE "/internal/$target$" <<<"$pkgs"; then candidates+=("internal/$target"); fi
+	done
+	if [[ ${out[unit]} == false ]]; then candidates+=(unit); fi
+	if [[ ${out[lib_alone]} == '[]' ]]; then candidates+=("standalone libraries"); fi
+	{
+		echo "### Checks with no affected packages in the import graph"
+		echo
+		echo "The push still runs these checks."
+		if ((${#candidates[@]})); then
+			printf -- '- %s\n' "${candidates[@]}"
+		else
+			echo "The graph found no candidates."
+		fi
+	} >>"$GITHUB_STEP_SUMMARY"
+fi
+
 # A push to main runs every job but the ones that filter by path there.
 if $push; then
 	for k in "${order[@]}"; do
