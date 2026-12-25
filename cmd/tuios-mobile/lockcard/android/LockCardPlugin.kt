@@ -21,7 +21,8 @@ import org.json.JSONObject
  * Shows a request as two notifications. The full one is VISIBILITY_SECRET, so
  * a locked screen never shows it, also when the system tells the app late that
  * the screen locked. The short one is VISIBILITY_PUBLIC and is there only
- * while the device is locked.
+ * while the lock screen shows. A lock screen without a code is one too, and
+ * there the device never counts as locked.
  */
 class LockCardPlugin : MyGoPlugin {
     override fun call(method: String, args: JSONObject, reply: PluginReply) {
@@ -59,7 +60,7 @@ object LockCard {
     fun show(ctx: Context, id: String, full: JSONObject, card: JSONObject?) {
         watch(ctx)
         val nm = manager(ctx)
-        val locked = keyguard(ctx).isDeviceLocked
+        val locked = locked(keyguard(ctx))
         val quiet = full.optBoolean("silent")
         if (card == null) {
             cards.remove(id)
@@ -99,11 +100,13 @@ object LockCard {
         app.registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 val km = keyguard(c)
-                turn(app, km.isDeviceLocked || i.action == Intent.ACTION_SCREEN_OFF && km.isDeviceSecure)
+                turn(app, locked(km) || i.action == Intent.ACTION_SCREEN_OFF && km.isDeviceSecure)
             }
         }, f)
-        if (!keyguard(app).isDeviceLocked) turn(app, false)
+        if (!locked(keyguard(app))) turn(app, false)
     }
+
+    private fun locked(km: KeyguardManager) = km.isDeviceLocked || km.isKeyguardLocked
 
     private fun manager(ctx: Context) = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
