@@ -151,8 +151,8 @@ func (p *phone) decides(answer chan string, want string) {
 func TestPhoneAnswersOnTheCard(t *testing.T) {
 	p, m := testPhone(t, "[hosts.phone]\npair = \""+pairID+"\"\nallow = [\"list\", \"transcripts\", \"respond\"]\n"+holds)
 	m.splits("billing-split")
-	p.joins(m, `{"FitPanes": true, "Lock": {"show": 1}}`)
-	p.tell("touch Turn on, and Allow in the question of iOS. Then touch billing-split.")
+	p.joins(m, `{"FitPanes": true, "NotifyLater": true, "Lock": {"show": 1}}`)
+	p.tell("touch billing-split.")
 	p.waits("the card starts", 5*time.Minute, regexp.MustCompile("live card: works"))
 	p.tell("press the side button one time.")
 	p.waits("the app leaves the screen", 5*time.Minute, regexp.MustCompile("presence: away"))
