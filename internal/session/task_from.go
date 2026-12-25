@@ -45,7 +45,7 @@ func (d *Daemon) autoRights(f *TaskFrom, card string) []string {
 	}
 	d.birthMu.Lock()
 	defer d.birthMu.Unlock()
-	n := d.standings[card]
+	n := d.knownLocked()[card]
 	if n == nil {
 		n = &standing{parents: []string{f.Window}, under: f.Under.value(), held: f.most()}
 	}

@@ -1,23 +1,33 @@
 package session
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
-var rightsChanges = regexp.MustCompile(`(policy|linkPolicies|linkTableNames)\.Store\(|\bgrants\.(set|add|remove)\(|\btable\.(set|add|remove)\(|\.(StartedBy|OpenedBy|LinkLead|Grants|GrantsBy|Under|From)\b[^=\n:!]* = |paneCreators\.(Store|Delete)`)
+var (
+	rightsChanges = regexp.MustCompile(`(policy|linkPolicies|linkTableNames)\.Store\($|\bgrants\.(set|add|remove)\($|\btable\.(set|add|remove)\($|paneCreators\.(Store|Delete)\($`)
+	rightsFields  = regexp.MustCompile(`\.(StartedBy|OpenedBy|LinkLead|Grants|GrantsBy|Under|From)$`)
+)
 
 var changesNoRights = map[string]string{
 	"Session.renameStartedBy":     "the pane stays, its session has a new name",
 	"carryDaemonOwned":            "it puts back what the daemon had",
 	"Session.saveStandings":       "it is the end of the settle",
-	"Daemon.settleLocked":         "it is the settle",
+	"Daemon.settleOnce":           "it is the settle",
 	"Session.saveGrants":          "setGrantsLocked calls it, and settles",
 	"Session.setAgentParent":      "only tests use it",
 	"Daemon.bearPane":             "it works out the rights itself, and startWindow settles",
@@ -36,60 +46,264 @@ var changesNoRights = map[string]string{
 	"Daemon.prepareHandoff":       "From is the version before the upgrade",
 }
 
-func sourceOf(t *testing.T) map[string]string {
+func sourceOf(t *testing.T) map[string]*ast.FuncDecl {
 	t.Helper()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	head := regexp.MustCompile(`(?m)^func (?:\(\w+ \*?(\w+)\) )?(\w+)`)
-	out := map[string]string{}
+	out := map[string]*ast.FuncDecl{}
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
-		data, err := os.ReadFile(f)
+		parsed, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for part := range strings.SplitSeq(string(data), "\n}\n") {
-			m := head.FindStringSubmatchIndex(part)
-			if m == nil {
+		for _, decl := range parsed.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
 				continue
 			}
-			name := part[m[4]:m[5]]
-			if m[2] >= 0 {
-				name = part[m[2]:m[3]] + "." + name
+			name := fn.Name.Name
+			if fn.Recv != nil {
+				recv := fn.Recv.List[0].Type
+				if star, ok := recv.(*ast.StarExpr); ok {
+					recv = star.X
+				}
+				if id, ok := recv.(*ast.Ident); ok {
+					name = id.Name + "." + name
+				}
 			}
-			out[name] += part[m[0]:]
+			out[name] = fn
 		}
 	}
 	return out
 }
 
-// TestEveryChangeOfRightsSettles walks the code. A function that changes a
-// policy, the grants of a pane or its parents settles after that, or
+type rightsPath struct{ open, ends bool }
+
+type rightsWalk struct {
+	changes, settles func(ast.Node) bool
+	deferred         bool
+	late             []ast.Node
+}
+
+func (w *rightsWalk) node(n ast.Node, open bool) bool {
+	if n == nil || reflect.ValueOf(n).IsNil() {
+		return open
+	}
+	last := map[bool]token.Pos{}
+	ast.Inspect(n, func(x ast.Node) bool {
+		if x != nil {
+			if w.settles(x) {
+				last[true] = max(last[true], x.End())
+			} else if w.changes(x) {
+				last[false] = max(last[false], x.End())
+			}
+		}
+		return true
+	})
+	switch {
+	case last[true] > last[false]:
+		return false
+	case last[false] > 0:
+		return true
+	}
+	return open
+}
+
+func (w *rightsWalk) list(stmts []ast.Stmt, open bool) rightsPath {
+	for _, s := range stmts {
+		p := w.stmt(s, open)
+		if p.ends {
+			return p
+		}
+		open = p.open
+	}
+	return rightsPath{open: open}
+}
+
+func (w *rightsWalk) leave(n ast.Node, open bool) rightsPath {
+	if open && !w.deferred {
+		w.late = append(w.late, n)
+	}
+	return rightsPath{ends: true}
+}
+
+func joinPaths(ps ...rightsPath) rightsPath {
+	out := rightsPath{ends: true}
+	for _, p := range ps {
+		if !p.ends {
+			out.ends, out.open = false, out.open || p.open
+		}
+	}
+	return out
+}
+
+func (w *rightsWalk) clauses(body *ast.BlockStmt, open bool) rightsPath {
+	ps, all := []rightsPath{}, false
+	for _, c := range body.List {
+		switch c := c.(type) {
+		case *ast.CaseClause:
+			all = all || c.List == nil
+			ps = append(ps, w.list(c.Body, open))
+		case *ast.CommClause:
+			all = true
+			ps = append(ps, w.list(c.Body, w.node(c.Comm, open)))
+		}
+	}
+	if !all {
+		ps = append(ps, rightsPath{open: open})
+	}
+	return joinPaths(ps...)
+}
+
+func (w *rightsWalk) stmt(s ast.Stmt, open bool) rightsPath {
+	switch s := s.(type) {
+	case *ast.ReturnStmt:
+		return w.leave(s, w.node(s, open))
+	case *ast.BranchStmt:
+		return rightsPath{open: open}
+	case *ast.BlockStmt:
+		return w.list(s.List, open)
+	case *ast.LabeledStmt:
+		return w.stmt(s.Stmt, open)
+	case *ast.DeferStmt:
+		w.deferred = w.deferred || !w.node(s.Call, true)
+		return rightsPath{open: open}
+	case *ast.IfStmt:
+		if s.Init != nil {
+			open = w.stmt(s.Init, open).open
+		}
+		after := w.node(s.Cond, open)
+		body, other := after, after
+		if refused(s.Cond) {
+			body = open
+		} else if after && !open {
+			other = open
+		}
+		no := rightsPath{open: other}
+		if s.Else != nil {
+			no = w.stmt(s.Else, other)
+		}
+		return joinPaths(w.list(s.Body.List, body), no)
+	case *ast.ForStmt:
+		if s.Init != nil {
+			open = w.stmt(s.Init, open).open
+		}
+		open = w.node(s.Cond, open)
+		p := w.list(s.Body.List, open)
+		if s.Cond == nil {
+			return p
+		}
+		return joinPaths(p, rightsPath{open: open})
+	case *ast.RangeStmt:
+		open = w.node(s.X, open)
+		return joinPaths(w.list(s.Body.List, open), rightsPath{open: open})
+	case *ast.SwitchStmt:
+		if s.Init != nil {
+			open = w.stmt(s.Init, open).open
+		}
+		return w.clauses(s.Body, w.node(s.Tag, open))
+	case *ast.TypeSwitchStmt:
+		return w.clauses(s.Body, open)
+	case *ast.SelectStmt:
+		return w.clauses(s.Body, open)
+	}
+	return rightsPath{open: w.node(s, open)}
+}
+
+func refused(cond ast.Expr) bool {
+	switch c := cond.(type) {
+	case *ast.UnaryExpr:
+		return c.Op == token.NOT
+	case *ast.BinaryExpr:
+		return c.Op == token.LOR && refused(c.X) && refused(c.Y) || c.Op == token.LOR && refused(c.Y)
+	}
+	return false
+}
+
+func unsettled(fn *ast.FuncDecl) (changes bool, late []ast.Node) {
+	w := &rightsWalk{
+		changes: func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				return rightsChanges.MatchString(types.ExprString(n.Fun) + "(")
+			case *ast.AssignStmt:
+				return n.Tok == token.ASSIGN && slices.ContainsFunc(n.Lhs, func(e ast.Expr) bool { return rightsFields.MatchString(types.ExprString(e)) })
+			}
+			return false
+		},
+		settles: func(n ast.Node) bool {
+			c, ok := n.(*ast.CallExpr)
+			return ok && strings.HasPrefix(types.ExprString(c.Fun), "d.settle")
+		},
+	}
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		changes = changes || n != nil && w.changes(n)
+		return true
+	})
+	if p := w.list(fn.Body.List, false); !p.ends {
+		w.leave(fn.Body, p.open)
+	}
+	return changes, w.late
+}
+
+// TestEveryChangeOfRightsSettles walks the code. After a function changes a
+// policy, the grants of a pane or its parents, every path out of it settles, or
 // changesNoRights says why not.
 func TestEveryChangeOfRightsSettles(t *testing.T) {
 	code, found := sourceOf(t), 0
-	for name, src := range code {
-		at := rightsChanges.FindAllStringIndex(src, -1)
-		if at == nil {
-			continue
+	for name, fn := range code {
+		changes, late := unsettled(fn)
+		if changes {
+			found++
 		}
-		found++
-		last := at[len(at)-1]
-		if changesNoRights[name] == "" && !strings.Contains(src[last[1]:], "d.settle") {
-			t.Errorf("%s changes rights with %q, and no settle follows", name, src[last[0]:last[1]])
+		if why := changesNoRights[name]; why == "" && len(late) > 0 {
+			t.Errorf("%s changes rights, and %d paths out of it do not settle", name, len(late))
+		} else if why != "" && !changes {
+			t.Errorf("%s changes no rights any more", name)
 		}
 	}
 	for name := range changesNoRights {
-		if !rightsChanges.MatchString(code[name]) {
-			t.Errorf("%s changes no rights any more", name)
+		if code[name] == nil {
+			t.Errorf("there is no %s any more", name)
 		}
 	}
 	if found < 15 {
 		t.Errorf("the walk finds only %d functions that change rights", found)
+	}
+}
+
+// TestTheWalkSeesEveryPath: the walk of TestEveryChangeOfRightsSettles finds a
+// path that does not settle, and passes a function that settles on all.
+func TestTheWalkSeesEveryPath(t *testing.T) {
+	for body, bad := range map[string]bool{
+		"d.linkPolicies.Store(p); d.settleLocked()":                                                         false,
+		"d.linkPolicies.Store(p); if a { d.settleLocked() }":                                                true,
+		"d.linkPolicies.Store(p); if a { d.settleLocked() } else { d.settle() }":                            false,
+		"d.linkPolicies.Store(p); if a { return }; d.settleLocked()":                                        true,
+		"if a { d.linkPolicies.Store(p) }; d.settleLocked()":                                                false,
+		"defer d.settle(); d.linkPolicies.Store(p); if a { return }":                                        false,
+		"d.settleLocked(); d.linkPolicies.Store(p)":                                                         true,
+		"if !d.manager.grants.set(w, g) { return }; d.settleLocked()":                                       false,
+		"if d.manager.grants.set(w, g) { return }; d.settleLocked()":                                        true,
+		"switch a { case 1: w.Grants = g; return; default: d.settle() }":                                    true,
+		"for _, w := range ws { w.OpenedBy = by }; d.settle()":                                              false,
+		"for _, w := range ws { w.OpenedBy = by; d.settle() }":                                              false,
+		"w.StartedBy, w.LinkLead = nil, l; select { case <-c: d.settle(); case <-e: }":                      true,
+		"_ = s.mutateState(func(st *S) error { st.Windows[i].Under = u; return nil }); d.settle()":          false,
+		"_ = s.mutateState(func(st *S) error { st.Windows[i].Under = u; return nil }); if a { d.settle() }": true,
+	} {
+		parsed, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\nfunc f() {\n"+body+"\n}\n", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if changes, late := unsettled(parsed.Decls[0].(*ast.FuncDecl)); !changes || (len(late) > 0) != bad {
+			t.Errorf("%s: %d paths do not settle, and one must: %v", body, len(late), bad)
+		}
 	}
 }
 
@@ -146,6 +360,8 @@ func restored(t *testing.T, d *Daemon, session string, between func()) {
 	if err := d.manager.DeleteSession(session); err != nil {
 		t.Fatal(err)
 	}
+	d.settle()
+	d.closedFile.wait()
 	forgetStandings(d)
 	between()
 	if _, err := d.restoreSession(saved); err != nil {
@@ -179,13 +395,14 @@ func TestAClosedPaneStillHoldsItsChildrenDown(t *testing.T) {
 	setGrantsAsPerson(t, d, top, "read", "write")
 	wantHeld(t, d, "the pane above lost grants", child, GrantRead|GrantWrite)
 	restored(t, d, "kids", func() {})
-	setGrantsAsPerson(t, d, top, "read")
-	wantHeld(t, d, "the pane above lost grants after a restart", child, GrantRead)
+	setGrantsAsPerson(t, d, top, "write")
+	wantHeld(t, d, "the pane above lost grants after a restart", child, GrantWrite)
+	setGrantsAsPerson(t, d, child, "write")
+	restored(t, d, "kids", func() {})
+	setGrantsAsPerson(t, d, top, "none")
+	wantHeld(t, d, "the person set the child to what the pane above holds", child, 0)
 	setGrantsAsPerson(t, d, top, "admin")
-	wantHeld(t, d, "the pane above got grants back", child, GrantRead)
-	setGrantsAsPerson(t, d, child, "read", "write")
-	setGrantsAsPerson(t, d, top, "read")
-	wantHeld(t, d, "the person set the child to less than the pane above holds", child, GrantRead)
+	wantHeld(t, d, "the pane above got grants back", child, 0)
 	setGrantsAsPerson(t, d, child, "read", "write")
 	setGrantsAsPerson(t, d, top, "none")
 	wantHeld(t, d, "the person gave the child more than the pane above holds", child, GrantRead|GrantWrite)
@@ -367,7 +584,8 @@ func startsOver(t *testing.T, d *Daemon, cs *connState, session string) string {
 
 // TestALinkCountsAfterARestart: the link got less while the session did not
 // run, or while the pane started, or its machine was paired again. A pane that
-// the person gave more is cut once, and the person can give it again.
+// the person gave more loses what the link lost, once, and the person can give
+// it again.
 func TestALinkCountsAfterARestart(t *testing.T) {
 	d, _, _, _, _ := rightsFixture(t)
 	policy := func(pair string, words ...string) {
@@ -389,9 +607,9 @@ func TestALinkCountsAfterARestart(t *testing.T) {
 	policy("one", list, open)
 	wantHeld(t, d, "the person gave more, and the link is the same", id, GrantRead|GrantWrite|GrantFan)
 	restored(t, d, "far", func() { policy("one", list) })
-	wantHeld(t, d, "the person gave more before the link got less", id, GrantRead)
-	setGrantsAsPerson(t, d, id, "read", "write")
-	wantHeld(t, d, "the person gave it again", id, GrantRead|GrantWrite)
+	wantHeld(t, d, "the person gave more before the link got less", id, GrantRead|GrantWrite)
+	setGrantsAsPerson(t, d, id, "read", "write", "fan")
+	wantHeld(t, d, "the person gave it again", id, GrantRead|GrantWrite|GrantFan)
 	closePane(t, d, id)
 
 	policy("one", list, open, write)
@@ -474,4 +692,237 @@ func TestACardFollowsItsWriter(t *testing.T) {
 	setGrantsAsPerson(t, d, top, "admin")
 	holds("the link got more", "far", GrantRead)
 	holds("the pane above got more", "near", GrantRead)
+}
+
+// TestARestoreIsNotReadHalfWay: a settle runs all the time while a session
+// comes back. The child still loses what the pane above loses after that.
+func TestARestoreIsNotReadHalfWay(t *testing.T) {
+	d, top, _, _, _ := rightsFixture(t)
+	d.manager.grants.set(top, nil)
+	middle := opens(t, d, top, "a")
+	child := opens(t, d, middle, "kids")
+	closePane(t, d, middle)
+	d.settle()
+	was, _ := d.windowOf(child)
+	if len(was.Under.value().Panes) == 0 {
+		t.Fatal("the child has no pane above that closed, so this proves less")
+	}
+	d.manager.GetSession("kids").restoring.Store(true)
+	d.settle()
+	if n := d.standings[child]; n == nil || n.closed.IsZero() {
+		t.Error("a settle read a session that is not restored completely")
+	}
+	d.manager.GetSession("kids").restoring.Store(false)
+	d.settle()
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				d.settle()
+			}
+		}
+	})
+	for i := range 5 {
+		restored(t, d, "kids", func() {})
+		if w, _ := d.windowOf(child); !reflect.DeepEqual(w.Under, was.Under) || !slices.Equal(w.Grants, was.Grants) {
+			t.Errorf("restore %d: under %+v and grants %v, want %+v and %v", i, w.Under, w.Grants, was.Under, was.Grants)
+		}
+	}
+	close(stop)
+	wg.Wait()
+	setGrantsAsPerson(t, d, top, "read")
+	wantHeld(t, d, "the pane above lost grants after the restores", child, GrantRead)
+}
+
+// TestAnOldReadIsNotSaved: the rights of a pane and of a card change after a
+// settle read them. The settle does not write over the change.
+func TestAnOldReadIsNotSaved(t *testing.T) {
+	d, worker, _, _, _ := rightsFixture(t)
+	sess := d.manager.GetSession("a")
+	_ = sess.mutateState(func(st *SessionState) error {
+		st.Tasks = append(st.Tasks, TaskState{ID: "t9", Title: "x", From: &TaskFrom{Window: worker, Grants: []string{"read", "write"}}})
+		return nil
+	})
+	read := map[string]*standing{}
+	d.readStandings(sess, read)
+	pane, card := read[worker], read[cardStanding(sess, "t9")]
+	want := &HeldUnder{Panes: []string{"late"}}
+	_ = sess.mutateState(func(st *SessionState) error {
+		for i := range st.Windows {
+			if st.Windows[i].ID == worker {
+				st.Windows[i].Under = want
+			}
+		}
+		st.Tasks[len(st.Tasks)-1].From = &TaskFrom{Window: worker, Grants: []string{"read"}}
+		return nil
+	})
+	for _, n := range []*standing{pane, card} {
+		n.cut = true
+		if !sess.saveStandings([]*standing{n}) {
+			t.Error("the save does not say that the rights changed")
+		}
+	}
+	w, _ := d.windowOf(worker)
+	tasks := sess.GetState().Tasks
+	if from := tasks[len(tasks)-1].From; !reflect.DeepEqual(w.Under, want) || !slices.Equal(from.Grants, []string{"read"}) {
+		t.Errorf("the save wrote over a change: under %+v, card %+v", w.Under, from)
+	}
+}
+
+// TestAClosedOpenerCountsForAChildThatSleeps: the opener got less and closed
+// while the session of its child did not run. The child comes back later, after
+// a restart of the daemon, and after a restart that read the saved sessions.
+func TestAClosedOpenerCountsForAChildThatSleeps(t *testing.T) {
+	for _, how := range []string{"later", "after a restart", "after a restart that read the saved sessions"} {
+		t.Run(how, func(t *testing.T) {
+			d, top, _, _, _ := rightsFixture(t)
+			d.manager.grants.set(top, nil)
+			middle := opens(t, d, top, "a")
+			child := opens(t, d, middle, "kids")
+			saved := d.manager.GetSession("kids").ResurrectionState()
+			if err := d.manager.DeleteSession("kids"); err != nil {
+				t.Fatal(err)
+			}
+			if err := SaveSessionForResurrection(saved); err != nil {
+				t.Fatal(err)
+			}
+			setGrantsAsPerson(t, d, middle, "read")
+			closePane(t, d, middle)
+			d.settle()
+			d.closedFile.wait()
+			if how == "later" {
+				d.birthMu.Lock()
+				for _, n := range d.standings {
+					if !n.closed.IsZero() {
+						n.closed = n.closed.Add(-2 * closedStands)
+					}
+				}
+				d.birthMu.Unlock()
+				d.settle()
+			} else {
+				forgetStandings(d)
+				d.asleep, d.closedData = nil, nil
+			}
+			if how == "after a restart that read the saved sessions" {
+				d.readSleepingSessions()
+				d.settle()
+			}
+			if _, err := d.restoreSession(saved); err != nil {
+				t.Fatal(err)
+			}
+			wantHeld(t, d, how, child, GrantRead)
+		})
+	}
+}
+
+// TestTheRightsOfAClosedPaneGoWithItsChildren: no saved session has a child of
+// the closed pane, so the file keeps nothing for it. A child whose opener also
+// sleeps counts with what the opener saved.
+func TestTheRightsOfAClosedPaneGoWithItsChildren(t *testing.T) {
+	for _, process := range []string{"ended", "still ends"} {
+		t.Run("the process of the opener "+process, func(t *testing.T) { closedPaneGoes(t, process == "still ends") })
+	}
+}
+
+func closedPaneGoes(t *testing.T, stillEnds bool) {
+	t.Helper()
+	d, top, _, _, _ := rightsFixture(t)
+	d.manager.grants.set(top, nil)
+	middle := opens(t, d, top, "mid")
+	child := opens(t, d, middle, "kids")
+	states := map[string]*SessionState{}
+	for _, name := range []string{"kids", "mid"} {
+		states[name] = d.manager.GetSession(name).ResurrectionState()
+		if err := d.manager.DeleteSession(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eventually(t, "the process of the opener ends", 10*time.Second*testDeadlineScale, func() bool {
+		_, runs := d.manager.grants.lookup(middle)
+		return !runs
+	})
+	if stillEnds {
+		d.manager.grants.add(middle, "old", "mid", bornRights{})
+	}
+	for i := range states["mid"].Windows {
+		if w := &states["mid"].Windows[i]; w.ID == middle {
+			w.Grants = []string{"read"}
+		}
+	}
+	for _, s := range states {
+		if err := SaveSessionForResurrection(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again := func() {
+		d.closedFile.wait()
+		forgetStandings(d)
+		d.asleep, d.closedData = nil, nil
+		d.readSleepingSessions()
+		d.settle()
+	}
+	again()
+	if _, err := d.restoreSession(states["kids"]); err != nil {
+		t.Fatal(err)
+	}
+	wantHeld(t, d, "the opener sleeps too", child, GrantRead)
+	RemoveResurrectionState("kids")
+	RemoveResurrectionState("mid")
+	again()
+	d.closedFile.wait()
+	if data, err := os.ReadFile(closedStandingsPath()); err != nil || string(data) != "{}" {
+		t.Errorf("the file still holds %s, %v", data, err)
+	}
+}
+
+// TestALinkTakesOnlyWhatItLost: the person gave a pane rights that did not come
+// from its link. A narrower link takes only what the link gave and lost, and
+// the person reads which pane that was. Hosts that go from the file for a
+// moment take nothing.
+func TestALinkTakesOnlyWhatItLost(t *testing.T) {
+	d, _, _, _, _ := rightsFixture(t)
+	all := []string{config.LinkAllowList, config.LinkAllowOpen, config.LinkAllowMail, config.LinkAllowFiles}
+	hub := func(words ...string) map[string]config.HostConfig {
+		return map[string]config.HostConfig{"hub": {Allow: words}}
+	}
+	cs := &connState{clientID: "far", viaLink: true, linkPeer: "hub", linkPane: "lead", linkPaneAgent: true}
+	d.SetLinkPolicies(hub(all...))
+	id := startsOver(t, d, cs, "far")
+	setGrantsAsPerson(t, d, id, "read", "write", "task", "mail", "files")
+	kid := opens(t, d, id, "far")
+	_ = d.takeLinkCuts()
+	none := NewDaemon(&DaemonConfig{})
+	none.SetLinkPolicies(nil)
+	for i := range 3 {
+		if none.reloadLinkPolicies(nil); none.hostsEmptied.Load() {
+			t.Fatalf("reload %d: tuios says that hosts are gone, and there were none", i)
+		}
+	}
+	none.SetLinkPolicies(map[string]config.HostConfig{"*": {Allow: all}})
+	if none.reloadLinkPolicies(nil); !none.hostsEmptied.Load() {
+		t.Error("the policy for all machines went from the file, and tuios does not say it")
+	}
+	if !d.reloadLinkPolicies(nil) || !d.hostsEmptied.Load() {
+		t.Error("tuios does not say that the hosts are gone from the file")
+	}
+	wantHeld(t, d, "the hosts were gone for a moment", id, GrantRead|GrantWrite|GrantTask|GrantMail|GrantFiles)
+	d.reloadLinkPolicies(hub(all[:3]...))
+	wantHeld(t, d, "the link lost files", id, GrantRead|GrantWrite|GrantTask|GrantMail)
+	wantHeld(t, d, "the child of that pane", kid, GrantRead|GrantWrite|GrantTask|GrantMail)
+	if d.hostsEmptied.Load() {
+		t.Error("the hosts are back, and tuios still says that they are gone")
+	}
+	line := d.takeLinkCuts()
+	for _, want := range []string{"2 panes", shortWindowID(id) + " in far (files)", shortWindowID(kid) + " in far (files)"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("%q does not name %q", line, want)
+		}
+	}
+	setGrantsAsPerson(t, d, id, "admin")
+	d.reloadLinkPolicies(hub(all[:2]...))
+	wantHeld(t, d, "the person gave admin, and the link lost mail", id, GrantRead|GrantWrite|GrantTask|GrantFan|GrantFiles)
 }

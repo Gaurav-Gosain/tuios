@@ -1463,6 +1463,7 @@ type Session struct {
 	noSync       atomic.Bool
 	syncOwed     atomic.Bool
 	again        syncRetry
+	restoring    atomic.Bool
 	startDir     atomic.Pointer[string]
 
 	ptys                     map[string]*PTY
@@ -1780,6 +1781,7 @@ type SessionConfig struct {
 	// from the state file for the reason Space is. See SessionState.Rank.
 	Rank                          int
 	restoreID                     string
+	restoring                     bool
 	restoreCreated, restoreActive time.Time
 }
 
@@ -1940,6 +1942,7 @@ func NewSession(name string, cfg *SessionConfig, width, height int) (*Session, e
 	}
 
 	session.setName(name)
+	session.restoring.Store(cfg != nil && cfg.restoring)
 
 	session.stateDirty.init()
 	session.saveStale.init()

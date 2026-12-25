@@ -111,7 +111,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	}
 
 	d.sessionOrderMu.Lock()
-	sess, err := d.manager.CreateSession(state.Name, &SessionConfig{restoreID: state.SessionID, Space: state.Space, Rank: d.restoredRankLocked(state.Rank), Global: state.Global}, width, height)
+	sess, err := d.manager.CreateSession(state.Name, &SessionConfig{restoreID: state.SessionID, restoring: true, Space: state.Space, Rank: d.restoredRankLocked(state.Rank), Global: state.Global}, width, height)
 	d.sessionOrderMu.Unlock()
 	if err != nil {
 		return nil, nil, err

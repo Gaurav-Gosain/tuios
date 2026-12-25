@@ -265,6 +265,8 @@ func (d *Daemon) verbRemoveAccess(cs *connState, params json.RawMessage) (any, *
 		if warning := d.takenAwayWarning(d.sessionHoldingWindow(e.Window)); warning != "" {
 			res["warning"] = warning
 		}
+	} else if cut := d.takeLinkCuts(); cut != "" {
+		res["warning"] = cut
 	}
 	return res, nil
 }

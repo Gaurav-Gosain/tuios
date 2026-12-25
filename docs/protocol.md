@@ -2647,7 +2647,8 @@ tuios reads what the caller holds when the new pane starts, not when the call
 arrives. A caller that lost a grant in between gives only what is left. When a pane
 loses grants, the panes that it opened, the agents that report to it, and the
 ones that they opened, lose them too. This also goes past a pane that closed:
-what it opened holds no more than that pane held last. A task card follows the
+what it opened holds no more than that pane held last. tuios keeps this over a restart,
+as long as a saved session has a pane that it opened. A task card follows the
 pane that added it in the same way. When the pane gets grants back, or the
 default gets wider, the panes below it get no more than before.
 
@@ -2660,9 +2661,15 @@ in the call and under `mode = "open"`. `list` gives `read`. `write` gives
 `files`. All five together give `admin`. A pane that an agent on the other
 machine starts gets no more than an agent here gives its own child.
 When the person allows a link less, or pairs its machine again, each pane that
-was opened over that link is cut to the new policy at once. This includes a pane
-that the person gave more. If the person allows the link more later, those
-panes get nothing back. `set-pane-grants` gives a pane more.
+was opened over that link is cut to the new policy at once. A pane that the
+person gave more loses only what the link lost. It keeps the grants that did not
+come from the link. The answer of the command and the log name the panes that
+lost grants. If the person allows the link more later, those panes get nothing
+back. `set-pane-grants` gives a pane more.
+
+When `[hosts]` becomes empty in config.toml, or the file does not load, the
+links keep their policies and no pane loses grants. tuios warns, and `tuios config apply`
+applies the empty table.
 
 From a pane without `admin`, `start-agent`, `new-worktree` and `fan` take
 only a repository in the folder of that pane, or the repository of its

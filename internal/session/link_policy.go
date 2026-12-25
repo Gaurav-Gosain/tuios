@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
+	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
 const linkPolicyVerb = "link-peer"
@@ -138,17 +139,46 @@ func (d *Daemon) storeLinkPolicies(policies, file map[string]config.HostConfig) 
 			names[strings.ToLower(k)] = h.Pair
 		}
 	}
+	d.hostsGiven.Store(len(file) > 0)
 	d.putLinkPolicies(&t, &names)
 }
 
 func (d *Daemon) putLinkPolicies(policies *linkPolicyTable, names *map[string]string) {
+	defer d.dropGivenLines()
 	d.birthMu.Lock()
 	defer d.birthMu.Unlock()
 	d.linkTableNames.Store(names)
 	d.linkPolicies.Store(policies)
-	d.settleLocked()
-	d.rightsChanged()
-	d.dropGivenLines()
+	defer d.rightsChanged()
+	if cuts := d.settleLocked(); len(cuts) > 0 {
+		logPrintf("[FEDERATION] %s", linkCutLine(cuts))
+		d.linkCuts = append(d.linkCuts, cuts...)
+		d.linkCuts = d.linkCuts[max(0, len(d.linkCuts)-200):]
+	}
+}
+
+func (d *Daemon) takeLinkCuts() string {
+	d.birthMu.Lock()
+	defer d.birthMu.Unlock()
+	cuts := d.linkCuts
+	d.linkCuts = nil
+	if len(cuts) == 0 {
+		return ""
+	}
+	return linkCutLine(cuts)
+}
+
+func linkCutLine(cuts []rightsCut) string {
+	const most = 20
+	names := make([]string, 0, most+1)
+	for i, c := range cuts {
+		if i == most {
+			names = append(names, "and "+plural.CountAs(len(cuts)-most, "more", "more"))
+			break
+		}
+		names = append(names, c.String())
+	}
+	return "A narrower link policy took grants from " + plural.CountAs(len(cuts), "pane", "panes") + ": " + strings.Join(names, ", ") + "."
 }
 
 type pinRefusal int

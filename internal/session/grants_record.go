@@ -91,6 +91,8 @@ const (
 	configWaitsNotice   = "config.toml change waits"
 )
 
+const hostsEmptiedNote = "config.toml names no machines now. What other machines may do here did not change. Check the file. If this is what you want, run tuios config apply in a terminal outside tuios."
+
 const configWaitsNote = "Run tuios config apply in a terminal outside tuios. The change gives panes, other machines or a notification address more, or adds a command to run. So it waits for you."
 
 func (a *attentionStore) closeConfigNotice(name string) {
@@ -149,11 +151,15 @@ func (d *Daemon) verbApplyConfig(cs *connState, params json.RawMessage) (any, *v
 		logPrintf("config.toml was applied in full by the person")
 	}
 	after := d.configSnapshot()
+	changes := describeConfigChanges(before, after)
+	if cut := d.takeLinkCuts(); cut != "" {
+		changes = append(changes, cut)
+	}
 	out := map[string]any{
 		"type":           "config_applied",
 		"mode":           after.mode,
 		"default_grants": after.grants,
-		"changes":        describeConfigChanges(before, after),
+		"changes":        changes,
 		"still_waiting":  d.configWaiting(),
 		"dropped_keys":   dropped,
 		"notices":        notices,

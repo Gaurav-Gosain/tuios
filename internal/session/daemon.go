@@ -300,6 +300,12 @@ type Daemon struct {
 	births         paneBirths
 	standings      map[string]*standing
 	settleWaits    atomic.Bool
+	asleep         map[string]time.Time
+	closedData     []byte
+	closedFile     fileSaver
+	linkCuts       []rightsCut
+	hostsEmptied   atomic.Bool
+	hostsGiven     atomic.Bool
 	ports          portsCache
 	portWatch      portWatch
 	usage          usageCache
@@ -1406,6 +1412,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 		d.attention.saveNow()
 		d.readAccess(false)
 	}
+	d.readSleepingSessions()
 	d.settle()
 	d.reopenAccess()
 	d.dropGivenLines()

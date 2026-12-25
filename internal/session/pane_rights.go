@@ -99,12 +99,11 @@ func (d *Daemon) bearAgain(sess *Session, w WindowState) func(ptyID, dir string)
 func (d *Daemon) settleRestored(sess *Session, saved, kept []WindowState) {
 	d.birthMu.Lock()
 	defer d.birthMu.Unlock()
+	sess.restoring.Store(false)
+	known := d.knownLocked()
 	for i := range saved {
 		if w := &saved[i]; w.Host == "" && !hasWindow(kept, w.ID) {
-			if d.standings == nil {
-				d.standings = map[string]*standing{}
-			}
-			d.standings[w.ID] = d.windowStanding(sess, w)
+			known[w.ID] = d.asleepStanding(sess, w)
 		}
 	}
 	d.settleLocked()

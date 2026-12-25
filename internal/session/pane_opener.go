@@ -169,17 +169,15 @@ func (d *Daemon) beginBirth(o *paneOpener, window string) {
 	d.birthMu.Lock()
 	defer d.birthMu.Unlock()
 	n := &standing{window: window, parents: o.parents, under: o.under, held: d.manager.grants.defaults()}
-	if was := d.standings[window]; was != nil {
+	known := d.knownLocked()
+	if was := known[window]; was != nil {
 		n.under.join(was.under)
 	}
-	if c := d.standings[o.card]; c != nil {
+	if c := known[o.card]; c != nil {
 		n.under.join(c.under)
 		n.under.join(HeldUnder{Most: grantNamesPtr(&c.held)})
 	}
-	if d.standings == nil {
-		d.standings = map[string]*standing{}
-	}
-	d.standings[window] = n
+	known[window] = n
 	d.births.begin(window)
 }
 
@@ -204,7 +202,7 @@ func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, 
 	if limited && at.dir != "" && (at.folder == "" || !pathUnder(at.dir, at.folder)) {
 		return d.outsideFolder(pa, opts.verb, at.dir, at.folder)
 	}
-	rules, born := table.rules(), d.standings[opts.id]
+	rules, born := table.rules(), d.knownLocked()[opts.id]
 	above := d.capsOver(born)
 	ask := birthAsk{asked: opts.Grants, agent: opts.startsAgent, byAgent: o.agent}
 	if e, ok := table.lookup(opts.id); ok && e.grants != nil {
@@ -261,10 +259,11 @@ func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions
 	win, err := sess.AddDaemonWindowWith(opts, onExit)
 	if err != nil {
 		d.paneCreators.Delete(opts.id)
+		d.settleSoon()
 		return win, err
 	}
+	d.settle()
 	if opts.Host == "" {
-		d.settle()
 		if now, ok := findWindowState(sess.GetState(), opts.id); ok {
 			win = now
 		}

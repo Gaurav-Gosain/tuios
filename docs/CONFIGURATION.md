@@ -4720,7 +4720,7 @@ Most of the file applies live. These parts do not:
 | `scrollback_lines` | Panes opened afterwards |
 | Custom theme files | See [Custom themes](#custom-themes) |
 
-The daemon also follows the file for `[hosts]`, `[agents]`, `[notify]` and `preferred_shell`. Removing a host closes its link at once. A change that gives panes or other machines more waits for `tuios config apply`. This covers a new host, a wider `[agents.permissions]`, a higher `max_depth`, a new `[worktree] path` and a wider link policy. See [Changes that wait](https://tuios.dev/docs/agents#changes-that-wait).
+The daemon also follows the file for `[hosts]`, `[agents]`, `[notify]` and `preferred_shell`. Removing a host closes its link at once. When the file has no host left, the policies of the links stay until `tuios config apply`. A change that gives panes or other machines more waits for `tuios config apply`. This covers a new host, a wider `[agents.permissions]`, a higher `max_depth`, a new `[worktree] path` and a wider link policy. See [Changes that wait](https://tuios.dev/docs/agents#changes-that-wait).
 
 ### Changing a setting at runtime
 

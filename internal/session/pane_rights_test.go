@@ -56,9 +56,9 @@ func rightsFixture(t *testing.T) (d *Daemon, worker, other, repo, fanned string)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	setMemory(t, 60<<30, 64<<30)
-	home := xdg.ConfigHome
-	xdg.ConfigHome = t.TempDir()
-	t.Cleanup(func() { xdg.ConfigHome = home })
+	home, data := xdg.ConfigHome, xdg.DataHome
+	xdg.ConfigHome, xdg.DataHome = t.TempDir(), t.TempDir()
+	t.Cleanup(func() { xdg.ConfigHome, xdg.DataHome = home, data })
 	if err := layouttmpl.Save(layouttmpl.Template{Name: "many", Mode: "floating", Windows: make([]layouttmpl.Window, 30)}); err != nil {
 		t.Fatal(err)
 	}

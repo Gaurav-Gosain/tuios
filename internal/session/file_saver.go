@@ -203,7 +203,7 @@ func (d *Daemon) waitSaves() bool {
 
 func (d *Daemon) waitForSaves(deadline time.Time, extra ...*fileSaver) bool {
 	ok := d.conversations.addedBy(deadline)
-	files := []*fileSaver{&d.access.file, &d.access.allowed, &d.dispatch.file, &d.conversations.file, &d.outbox.file}
+	files := []*fileSaver{&d.access.file, &d.access.allowed, &d.dispatch.file, &d.conversations.file, &d.outbox.file, &d.closedFile}
 	files = append(files, extra...)
 	for _, f := range files {
 		f.retry()
@@ -254,6 +254,9 @@ func (d *Daemon) takenAwayWarning(sess *Session) string {
 	file := &d.access.file
 	saved := file.savedBy(deadline)
 	safe := saved || file.isLocked()
+	if !d.closedFile.savedBy(deadline) {
+		saved, safe = false, false
+	}
 	select {
 	case o := <-state:
 		saved, safe = saved && o.saved, safe && (o.saved || o.locked)
