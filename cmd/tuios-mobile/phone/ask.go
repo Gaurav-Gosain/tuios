@@ -129,37 +129,38 @@ func (a *App) readAsk(r Row) {
 		return
 	}
 	v.busy = true
-	go func() {
-		var p dc.Prompt
-		var h dc.Approval
-		var err error
+	type request struct {
+		prompt dc.Prompt
+		held   dc.Approval
+	}
+	fetch(a, r.Machine, func() (q request, err error) {
 		if heldItem(&it) {
-			h, err = a.B.Approval(r.Machine, it.RequestID)
+			q.held, err = a.B.Approval(r.Machine, it.RequestID)
 		} else {
-			p, err = a.B.Prompt(r.Machine, it.Session, it.Window)
+			q.prompt, err = a.B.Prompt(r.Machine, it.Session, it.Window)
 		}
-		a.later(func() {
-			v.busy = false
-			if err != nil {
-				if !v.loaded {
-					v.readErr = "The app cannot read this request. " + answerWords(r.Machine, err)
-				}
-				return
+		return q, err
+	}, func(q request, err error) {
+		v.busy = false
+		if err != nil {
+			if !v.loaded {
+				v.readErr = "The app cannot read this request. " + answerWords(r.Machine, err)
 			}
-			v.loaded, v.readErr = true, ""
-			if heldItem(&it) {
-				v.held = &h
-				return
+			return
+		}
+		v.loaded, v.readErr = true, ""
+		if heldItem(&it) {
+			v.held = &q.held
+			return
+		}
+		if v.prompt == nil || v.prompt.PromptID != q.prompt.PromptID {
+			if v.prompt != nil {
+				v.turn++
 			}
-			if v.prompt == nil || v.prompt.PromptID != p.PromptID {
-				if v.prompt != nil {
-					v.turn++
-				}
-				v.stuck, v.err = "", ""
-			}
-			v.prompt = &p
-		})
-	}()
+			v.stuck, v.err = "", ""
+		}
+		v.prompt = &q.prompt
+	})
 }
 
 type btnKind int

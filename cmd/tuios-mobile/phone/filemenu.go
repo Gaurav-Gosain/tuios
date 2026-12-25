@@ -576,9 +576,11 @@ func (a *App) pickFolder(machine, dir string, open func(machine, dir string), he
 	type found struct {
 		files.Folder
 		problem string
+		ok      bool
 	}
-	got := ui.NewAsync(func() string { return dir }, func(ctx context.Context, dir string) (found, error) {
-		var all found
+	again := ui.NewSignal(0)
+	got := ui.NewAsync(again.Get, func(ctx context.Context, _ int) (found, error) {
+		all := found{ok: true}
 		for at := 0; ctx.Err() == nil; {
 			f, err := a.Hooks.Files.Open(machine, dir, at, false)
 			if err != nil {
@@ -594,6 +596,11 @@ func (a *App) pickFolder(machine, dir string, open func(machine, dir string), he
 			at = next
 		}
 		return all, nil
+	})
+	a.eachLink(machine, func() {
+		if !got.Peek().ok {
+			again.Update(func(n int) int { return n + 1 })
+		}
 	})
 	ui.Loading(func() { txt("Reading the folder", font.Body, tone.Text2) }, func() {
 		ui.DynamicOn(func() string { return got.Get().Dir }, func(string) {

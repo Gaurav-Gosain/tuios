@@ -48,19 +48,18 @@ func (a *App) loadTalkPicture(t *talk, p *talkPicture, id string) {
 	}
 	p.busy = true
 	r := t.r
-	go func() {
-		var bm *ui.Bitmap
+	fetch(a, r.Machine, func() (*ui.Bitmap, error) {
 		data, err := a.B.TranscriptImage(r.Machine, r.Session, r.Window, id)
-		if err == nil {
-			bm, err = ui.DecodeBitmapScaled(data, talkPictureSide)
+		if err != nil {
+			return nil, err
 		}
-		a.later(func() {
-			if t.list != nil {
-				t.list.HoldPlace()
-			}
-			p.busy, p.bitmap, p.failed = false, bm, err != nil
-		})
-	}()
+		return ui.DecodeBitmapScaled(data, talkPictureSide)
+	}, func(bm *ui.Bitmap, err error) {
+		if t.list != nil {
+			t.list.HoldPlace()
+		}
+		p.busy, p.bitmap, p.failed = false, bm, err != nil
+	})
 }
 
 func pictureFit(w, h, wide, high float32) (float32, float32) {
@@ -78,6 +77,11 @@ type pictureFace struct {
 func (a *App) talkPicture(t *talk, e appui.Entry, room func() float32) {
 	p := a.pictures.of(t.r.key() + "\x00" + e.ID)
 	key := "picture-" + e.ID
+	a.eachLink(t.r.Machine, func() {
+		if p.failed {
+			a.change(func() { p.failed = false })
+		}
+	})
 	ui.Watch(func() bool { a.on(); return a.isUp(t.r.Machine) && !p.failed && p.bitmap == nil }, func(on, _ bool) {
 		if on {
 			a.loadTalkPicture(t, p, e.ID)

@@ -48,11 +48,13 @@ type talk struct {
 	busy, tried, again bool
 	gated, saved       bool
 	// round goes up after each read, and when it is time to try again.
-	round    int
-	mark     uint64
-	stateAt  int64
-	retryAt  time.Time
-	failed   string
+	round   int
+	mark    uint64
+	stateAt int64
+	retryAt time.Time
+	failed  string
+	// failedOn is the connection of the read that failed.
+	failedOn int
 	why      *whyNot
 	stopping int64
 
@@ -148,6 +150,7 @@ type talkNeed struct {
 	mark             uint64
 	stateAt          int64
 	round            int
+	link             int
 }
 
 // followTalk reads the conversation while its page shows: once at first, and
@@ -155,7 +158,7 @@ type talkNeed struct {
 func (a *App) followTalk(t *talk) {
 	ui.Watch(func() talkNeed {
 		a.on()
-		n := talkNeed{shows: a.onTop(t.r), up: a.isUp(t.r.Machine), round: t.round, gated: len(a.grantOf(t.r.Machine, "transcripts").Missing) > 0, stateAt: a.rowAt(t.r).Since}
+		n := talkNeed{shows: a.onTop(t.r), up: a.isUp(t.r.Machine), round: t.round, link: a.linkNo(t.r.Machine), gated: len(a.grantOf(t.r.Machine, "transcripts").Missing) > 0, stateAt: a.rowAt(t.r).Since}
 		if m := a.machineOf(t.r.Machine); m != nil {
 			n.mark = m.State.Mark(t.r.Window)
 		}
@@ -185,7 +188,7 @@ func (a *App) readOn(t *talk, n talkNeed) {
 	if t.gated {
 		t.gated, t.why, t.again = false, nil, true
 	}
-	due := t.failed != "" && !a.now().Before(t.retryAt)
+	due := t.failed != "" && (n.link != t.failedOn || !a.now().Before(t.retryAt))
 	if !t.tried || t.again || n.mark != t.mark || due || t.why != nil && t.why.wait && n.stateAt != t.stateAt {
 		t.tried, t.again, t.mark, t.stateAt = true, false, n.mark, n.stateAt
 		a.readTalk(t, t.conv.Cursor(), "")
@@ -205,30 +208,29 @@ func (a *App) refuseTalk(t *talk, why *whyNot) {
 func (a *App) readTalk(t *talk, after, before string) {
 	t.busy = true
 	r := t.r
-	go func() {
-		p, err := a.B.Transcript(r.Machine, r.Session, r.Window, after, before)
-		a.later(func() {
-			t.busy = false
-			t.round++
-			if a.talks[t.r.key()] != t {
+	fetch(a, r.Machine, func() (appui.Page, error) {
+		return a.B.Transcript(r.Machine, r.Session, r.Window, after, before)
+	}, func(p appui.Page, err error) {
+		t.busy = false
+		t.round++
+		if a.talks[t.r.key()] != t {
+			return
+		}
+		if err != nil {
+			if why := whyNoTalk(r, err); why != nil {
+				a.refuseTalk(t, why)
 				return
 			}
-			if err != nil {
-				if why := whyNoTalk(r, err); why != nil {
-					a.refuseTalk(t, why)
-					return
+			t.failed, t.retryAt, t.failedOn = err.Error(), a.now().Add(talkRetry), a.linkNo(r.Machine)
+			a.after(talkRetry, func() {
+				if t.failed != "" {
+					a.change(func() { t.round++ })
 				}
-				t.failed, t.retryAt = err.Error(), a.now().Add(talkRetry)
-				a.after(talkRetry, func() {
-					if t.failed != "" {
-						a.change(func() { t.round++ })
-					}
-				})
-				return
-			}
-			a.takeTalk(t, p, after, before)
-		})
-	}()
+			})
+			return
+		}
+		a.takeTalk(t, p, after, before)
+	})
 }
 
 func (a *App) takeTalk(t *talk, p appui.Page, after, before string) {

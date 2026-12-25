@@ -101,7 +101,7 @@ func (q *asked) reads() {
 	ui.Watch(func() string {
 		a.on()
 		r := q.row()
-		return fmt.Sprint(askSig(r.Row), r.ok, a.connected(r.Machine), a.away.Get())
+		return fmt.Sprint(askSig(r.Row), r.ok, a.connected(r.Machine), a.linkNo(r.Machine), a.away.Get())
 	}, func(string, string) { next() })
 	ui.OnCleanup(quit)
 }

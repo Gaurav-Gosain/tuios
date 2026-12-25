@@ -26,6 +26,7 @@ const (
 // line with the choices and Start.
 func (a *App) newSheet() {
 	typing := keyboardOver()
+	a.offersWhile(a.newOpen.Get)
 	a.sheetFrame(a.newOpen, "New agent", 0.92, func() bool { return typing() || a.form.choosing() }, a.newBody)
 }
 
@@ -999,6 +1000,11 @@ func (a *App) browsePage() {
 	f := a.form
 	at := ui.NewMemoFunc(func() folderList { a.on(); return f.browse }, func(x, y folderList) bool {
 		return x.place == y.place && x.parent == y.parent && x.loading == y.loading && x.why == y.why && slices.Equal(x.names, y.names)
+	})
+	a.eachLink(at.Peek().Machine, func() {
+		if b := at.Peek(); b.why != "" {
+			a.browseTo(b.place)
+		}
 	})
 	column(s.Gap(12)).Children(func() {
 		line(func() string {

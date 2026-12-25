@@ -309,6 +309,7 @@ func (a *App) projectFiles(r Route) {
 	type found struct {
 		dir     string
 		problem files.Problem
+		ok      bool
 	}
 	again := ui.NewSignal(0)
 	got := ui.NewAsync(again.Get, func(context.Context, int) (found, error) {
@@ -316,11 +317,10 @@ func (a *App) projectFiles(r Route) {
 		if err != nil {
 			return found{problem: a.explain(r.Machine, err)}, nil
 		}
-		return found{dir: dir}, nil
+		return found{dir: dir, ok: true}, nil
 	})
-	failed := func() bool { return got.Peek().problem.Text != "" }
-	ui.Watch(a.awayOf(r.Machine), func(now, was bool) {
-		if was && !now && failed() {
+	a.eachLink(r.Machine, func() {
+		if !got.Peek().ok {
 			again.Update(func(n int) int { return n + 1 })
 		}
 	})
@@ -724,11 +724,7 @@ func (a *App) awayOf(machine string) func() bool {
 
 func (a *App) awayNote(machine string, side float32, full func() bool, again func()) {
 	away := a.awayOf(machine)
-	ui.Watch(away, func(now, was bool) {
-		if was && !now {
-			again()
-		}
-	})
+	a.eachLink(machine, again)
 	ui.Show(func() bool { return away() && full() }, func() {
 		txt(machine+" does not answer. This is what it showed last.", font.Line, tone.Text2).Style(s.Padding(4, side, 8, side), s.NoShrink(true))
 	})

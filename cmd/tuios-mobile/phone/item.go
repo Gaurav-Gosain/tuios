@@ -38,19 +38,19 @@ func (a *App) readItemMail(r Row) {
 	}
 	v.mail.busy = true
 	it := *r.Item
-	go func() {
+	fetch(a, r.Machine, func() ([]dc.Message, error) {
 		var out struct {
 			Messages []dc.Message `json:"messages"`
 		}
 		err := a.B.Call(r.Machine, "read-agent-messages", map[string]any{"session": it.Session, "thread": it.Thread, "peek": true}, &out)
-		a.later(func() {
-			if err != nil {
-				v.mail = itemMail{err: "The message did not load. " + refusedWords(r.Machine, "mail", err)}
-				return
-			}
-			v.mail = itemMail{loaded: true, msgs: appui.MailToShow(out.Messages)}
-		})
-	}()
+		return out.Messages, err
+	}, func(msgs []dc.Message, err error) {
+		if err != nil {
+			v.mail = itemMail{err: "The message did not load. " + refusedWords(r.Machine, "mail", err)}
+			return
+		}
+		v.mail = itemMail{loaded: true, msgs: appui.MailToShow(msgs)}
+	})
 }
 
 func (a *App) itemBody(r Row, mail itemMail) {

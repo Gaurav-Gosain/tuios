@@ -2,6 +2,7 @@ package phone
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -36,22 +37,22 @@ func (a *App) homeAsk() {
 }
 
 // offersWhile reads what the machines offer while on holds, and again when a
-// machine comes back.
+// machine comes back or its connection was replaced.
 func (a *App) offersWhile(on func() bool) {
 	up := func() string {
-		if !on() {
+		if a.on(); !on() {
 			return ""
 		}
 		var names []string
 		for _, m := range a.snap.Machines {
 			if m.Up() {
-				names = append(names, m.Name)
+				names = append(names, m.Name+" "+strconv.Itoa(a.linkNo(m.Name)))
 			}
 		}
 		return strings.Join(names, "\n")
 	}
 	for _, m := range a.snap.Machines {
-		if m.Up() {
+		if m.Up() && ui.Untrack(on) {
 			a.loadOffer(m.Name)
 		}
 	}

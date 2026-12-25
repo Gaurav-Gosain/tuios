@@ -129,19 +129,17 @@ func (a *App) newFor(c appui.Card) {
 		f.text.Set(c.Title)
 	})
 	a.newOpen.Set(true)
-	go func() {
+	fetch(a, c.Machine, func() (string, error) {
 		var out struct {
 			Prompt string `json:"prompt"`
 		}
-		if a.B.Call(c.Machine, "get-task", map[string]any{"session": c.Session, "id": c.ID}, &out) != nil || strings.TrimSpace(out.Prompt) == "" {
-			return
+		err := a.B.Call(c.Machine, "get-task", map[string]any{"session": c.Session, "id": c.ID}, &out)
+		return strings.TrimSpace(out.Prompt), err
+	}, func(prompt string, err error) {
+		if f := a.form; err == nil && prompt != "" && f.card != nil && f.card.Key() == c.Key() && f.text.Peek() == c.Title {
+			f.text.Set(prompt)
 		}
-		a.later(func() {
-			if f := a.form; f.card != nil && f.card.Key() == c.Key() && f.text.Peek() == c.Title {
-				f.text.Set(strings.TrimSpace(out.Prompt))
-			}
-		})
-	}()
+	})
 }
 
 // aside keeps what the person picked on Home, while New is for something else.
@@ -217,17 +215,14 @@ func (a *App) loadOffer(machine string) {
 	}
 	o.loading = true
 	st := m.State
-	go func() {
-		c, err := appui.ReadStartChoices(a.caller(machine), st)
-		a.later(func() {
-			o.loading, o.at = false, a.now()
-			if o.why = ""; err != nil {
-				o.why = refusedWords(machine, "list", err)
-				return
-			}
-			o.StartChoices = c
-		})
-	}()
+	fetch(a, machine, func() (appui.StartChoices, error) { return appui.ReadStartChoices(a.caller(machine), st) }, func(c appui.StartChoices, err error) {
+		o.loading, o.at = false, a.now()
+		if o.why = ""; err != nil {
+			o.why = refusedWords(machine, "list", err)
+			return
+		}
+		o.StartChoices = c
+	})
 }
 
 func (a *App) caller(machine string) appui.Caller {
@@ -527,21 +522,21 @@ func (a *App) choosePlace(p place) {
 	}
 	if rest, ok := strings.CutPrefix(p.Folder, "~"); ok {
 		a.change(func() { f.busy = "Finding " + p.Folder + " on " + p.Machine })
-		go func() {
+		fetch(a, p.Machine, func() (string, error) {
 			var out struct {
 				Home string `json:"home"`
 			}
 			err := a.B.Call(p.Machine, "file-list", map[string]any{"hidden": false, "limit": 1}, &out)
-			a.later(func() {
-				f.busy = ""
-				if err != nil || !path.IsAbs(out.Home) {
-					f.note = p.Machine + " did not say where ~ is. Type the whole path."
-					return
-				}
-				f.at, f.note = place{p.Machine, path.Join(out.Home, rest)}, ""
-				a.loadOffer(p.Machine)
-			})
-		}()
+			return out.Home, err
+		}, func(home string, err error) {
+			f.busy = ""
+			if err != nil || !path.IsAbs(home) {
+				f.note = p.Machine + " did not say where ~ is. Type the whole path."
+				return
+			}
+			f.at, f.note = place{p.Machine, path.Join(home, rest)}, ""
+			a.loadOffer(p.Machine)
+		})
 		f.places.Set(false)
 		return
 	}
@@ -843,38 +838,38 @@ func (a *App) browseTo(p place) {
 		next.parent = path.Dir(p.Folder)
 	}
 	a.change(func() { f.browse = next })
-	go func() {
+	type folders struct {
+		Dir     string `json:"dir"`
+		Home    string `json:"home"`
+		Parent  string `json:"parent"`
+		Entries []struct {
+			Name string `json:"name"`
+			Kind string `json:"kind"`
+			Link string `json:"link_kind"`
+		} `json:"entries"`
+	}
+	fetch(a, p.Machine, func() (out folders, err error) {
 		params := map[string]any{"hidden": false, "limit": 2000}
 		if p.Folder != "" {
 			params["dir"] = p.Folder
 		}
-		var out struct {
-			Dir     string `json:"dir"`
-			Home    string `json:"home"`
-			Parent  string `json:"parent"`
-			Entries []struct {
-				Name string `json:"name"`
-				Kind string `json:"kind"`
-				Link string `json:"link_kind"`
-			} `json:"entries"`
+		err = a.B.Call(p.Machine, "file-list", params, &out)
+		return out, err
+	}, func(out folders, err error) {
+		if f.browse.place != p {
+			return
 		}
-		err := a.B.Call(p.Machine, "file-list", params, &out)
-		a.later(func() {
-			if f.browse.place != p {
-				return
+		b := folderList{place: place{p.Machine, cmp.Or(out.Dir, p.Folder)}, home: out.Home, parent: out.Parent}
+		if err != nil {
+			b.why = refusedWords(p.Machine, "files", err)
+		}
+		for _, e := range out.Entries {
+			if e.Kind == "dir" || e.Link == "dir" {
+				b.names = append(b.names, e.Name)
 			}
-			b := folderList{place: place{p.Machine, cmp.Or(out.Dir, p.Folder)}, home: out.Home, parent: out.Parent}
-			if err != nil {
-				b.why = refusedWords(p.Machine, "files", err)
-			}
-			for _, e := range out.Entries {
-				if e.Kind == "dir" || e.Link == "dir" {
-					b.names = append(b.names, e.Name)
-				}
-			}
-			f.browse = b
-		})
-	}()
+		}
+		f.browse = b
+	})
 }
 
 // tilde writes a folder below a home folder as people do: ~/src/web.

@@ -57,6 +57,8 @@ type machineTasks struct {
 	// to read after one.
 	failed int
 	again  time.Time
+	// link is the connection of the last read.
+	link int
 }
 
 // taskFilter keeps the cards of a project, or of the agents of a lead.
@@ -93,12 +95,12 @@ func (a *App) readTasks() {
 			t = &machineTasks{}
 			a.tasks.by[m.Name] = t
 		}
-		if mark := m.State.TasksMark(); m.Up() && !t.loading && (!t.read || t.mark != mark || t.why != "" && !a.now().Before(t.again)) {
+		if mark := m.State.TasksMark(); m.Up() && !t.loading && (!t.read || t.mark != mark || t.why != "" && (t.link != a.linkNo(m.Name) || !a.now().Before(t.again))) {
 			t.loading, t.read, t.mark = true, true, mark
-			go func() {
-				cards, err := appui.ReadCards(m.Name, a.caller(m.Name))
-				a.later(func() { a.tookTasks(m.Name, cards, err) })
-			}()
+			fetch(a, m.Name, func() ([]appui.Card, error) { return appui.ReadCards(m.Name, a.caller(m.Name)) }, func(cards []appui.Card, err error) {
+				t.link = a.linkNo(m.Name)
+				a.tookTasks(m.Name, cards, err)
+			})
 		}
 	}
 }

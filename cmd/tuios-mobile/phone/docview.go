@@ -112,6 +112,16 @@ func (a *App) docPicture(ctx context.Context, machine, file, from string) ([]byt
 	if strings.HasPrefix(from, "/") {
 		where = a.fromRoot(machine, file, where)
 	}
+	began := a.opened(machine)
+	for {
+		data, err := a.readPicture(ctx, machine, where)
+		if err == nil || !a.newLink(ctx, machine, &began) {
+			return data, err
+		}
+	}
+}
+
+func (a *App) readPicture(ctx context.Context, machine, where string) ([]byte, error) {
 	if ends(where, []string{".png", ".jpg", ".jpeg"}) {
 		v, err := a.Hooks.Files.View(machine, where, 1, mostPixels)
 		if err == nil && len(v.Image) == 0 {

@@ -59,19 +59,16 @@ func (a *App) messagesPage(r Route) {
 		return slices.EqualFunc(x, y, func(m, n dc.Message) bool { return m.ID == n.ID && m.Text == n.Text && m.FromName == n.FromName })
 	})
 	a.repeat(r.Machine, func(next func()) {
-		go func() {
-			msgs, err := a.B.Thread(r.Machine, r.Session)
-			a.later(func() {
-				defer next()
-				st := state{loaded: true}
-				if err != nil {
-					st.err = refusedWords(r.Machine, "mail", err)
-				} else {
-					got = filterThread(msgs, r.Window)
-				}
-				now.Set(st)
-			})
-		}()
+		fetch(a, r.Machine, func() ([]dc.Message, error) { return a.B.Thread(r.Machine, r.Session) }, func(msgs []dc.Message, err error) {
+			defer next()
+			st := state{loaded: true}
+			if err != nil {
+				st.err = refusedWords(r.Machine, "mail", err)
+			} else {
+				got = filterThread(msgs, r.Window)
+			}
+			now.Set(st)
+		})
 	})
 	a.sub(func() string { a.on(); return "Messages of " + a.nameAt(r) }, func() {
 		column(s.MaxWidth(talkWidth)).Children(func() {
@@ -154,26 +151,26 @@ func (a *App) checkpointsPage(r Route) {
 	read = func(next func()) {
 		round++
 		mine := round
-		go func() {
+		fetch(a, r.Machine, func() ([]checkpoint, error) {
 			var out struct {
 				Checkpoints []checkpoint `json:"checkpoints"`
 			}
 			err := a.B.Call(r.Machine, "list-checkpoints", map[string]any{"session": r.Session, "window": r.Window}, &out)
-			a.later(func() {
-				defer next()
-				if mine != round {
-					return
-				}
-				st := state{loaded: true}
-				if err != nil {
-					st.err = refusedWords(r.Machine, "list", err)
-				} else {
-					slices.Reverse(out.Checkpoints)
-					got = out.Checkpoints
-				}
-				now.Set(st)
-			})
-		}()
+			return out.Checkpoints, err
+		}, func(list []checkpoint, err error) {
+			defer next()
+			if mine != round {
+				return
+			}
+			st := state{loaded: true}
+			if err != nil {
+				st.err = refusedWords(r.Machine, "list", err)
+			} else {
+				slices.Reverse(list)
+				got = list
+			}
+			now.Set(st)
+		})
 	}
 	a.repeat(r.Machine, read)
 	a.sub(fixed("Checkpoints"), func() {
@@ -310,21 +307,18 @@ func (a *App) readHelpers(t *talk) {
 	}
 	t.mail.busy = true
 	r, round := t.r, t.mail.round
-	go func() {
-		msgs, err := a.B.Thread(r.Machine, r.Session)
-		a.later(func() {
-			t.mail.busy = false
-			switch {
-			case !t.mail.on && (err != nil || round != t.mail.round):
-			case err != nil:
-				t.mail.again = a.after(talkRetry, func() { a.readHelpers(t) })
-			case round != t.mail.round:
-				a.readHelpers(t)
-			default:
-				t.mail.byReply = updatesByReply(r, a.helpers(r), msgs, t.conv.Blocks())
-			}
-		})
-	}()
+	fetch(a, r.Machine, func() ([]dc.Message, error) { return a.B.Thread(r.Machine, r.Session) }, func(msgs []dc.Message, err error) {
+		t.mail.busy = false
+		switch {
+		case !t.mail.on && (err != nil || round != t.mail.round):
+		case err != nil:
+			t.mail.again = a.after(talkRetry, func() { a.readHelpers(t) })
+		case round != t.mail.round:
+			a.readHelpers(t)
+		default:
+			t.mail.byReply = updatesByReply(r, a.helpers(r), msgs, t.conv.Blocks())
+		}
+	})
 }
 
 func updatesByReply(r Route, helpers []Row, msgs []dc.Message, blocks []appui.Block) map[string][]helperUpdate {

@@ -163,6 +163,7 @@ type App struct {
 	term      *terminals
 
 	snap  Snapshot
+	links map[string]link
 	out   *outbox
 	sends sends
 
@@ -209,6 +210,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a.form = newFormOf(h)
 	a.tasks, a.teamsOpen = newTasks(), map[string]bool{}
 	a.seenAt = loadSeen(h)
+	a.links = map[string]link{}
 	a.noteSeen()
 	return a
 }
@@ -298,6 +300,7 @@ func (a *App) step() {
 	a.due.Store(false)
 	a.change(func() {
 		a.snap = a.B.Snapshot()
+		a.countLinks()
 		a.reads++
 		a.noteSeen()
 		a.syncTalks()

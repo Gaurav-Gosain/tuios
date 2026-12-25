@@ -135,7 +135,13 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		if beside {
 			side = 20
 		}
-		change := ui.NewAsync(fixed(r.Path), func(context.Context, string) (fileChange, error) { return a.readChange(machine, r.Path), nil })
+		again := ui.NewSignal(0)
+		change := ui.NewAsync(again.Get, func(context.Context, int) (fileChange, error) { return a.readChange(machine, r.Path), nil })
+		a.eachLink(machine, func() {
+			if change.Peek().patch == "" {
+				again.Update(func(n int) int { return n + 1 })
+			}
+		})
 		column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Padding(16, side, 28, side), s.Gap(12)).Children(func() {
 			ui.Loading(func() { txt("Asking git what changed", font.Body, tone.Text2) }, func() {
 				ui.DynamicOn(func() string { return change.Get().patch }, func(patch string) {
