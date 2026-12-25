@@ -2,22 +2,12 @@ package session
 
 import (
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 const reportedUnsaved = "tuios cannot confirm the save. A crash can lose this. Check the disk."
-
-func keepsWhatItSays(verb string) bool {
-	switch verb {
-	case "send-agent-message", "read-agent-messages", "release-agent-message", "queue-prompt", "cancel-queued", "send-review",
-		"take-hold", "release-hold", "answer-ask", "set-task-stage":
-		return true
-	}
-	return strings.HasSuffix(verb, "-task")
-}
 
 func (s *Session) saveSoonWith(window string) {
 	saved := s.savedWindows.Load()
@@ -61,7 +51,7 @@ func (d *Daemon) saveReportedBy(deadline time.Time) bool {
 }
 
 func (d *Daemon) confirmReported(verb string, result any) any {
-	if on, _ := d.log.state(); !on || !keepsWhatItSays(verb) {
+	if on, _ := d.log.state(); !on || !verbHas(verb, ruleSaves) {
 		return result
 	}
 	deadline := time.Now().Add(saveReplyWait)

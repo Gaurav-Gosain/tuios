@@ -92,8 +92,8 @@ type HoldRow struct {
 
 func holdVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "take-hold", scope: scopeMail, link: needMail, handler: (*Daemon).verbTakeHold},
-		{name: "release-hold", scope: scopeMail, link: needMail, handler: (*Daemon).verbReleaseHold},
+		{name: "take-hold", scope: scopeMail, link: needMail, rules: ruleSaves, handler: (*Daemon).verbTakeHold},
+		{name: "release-hold", scope: scopeMail, link: needMail, rules: ruleSaves, handler: (*Daemon).verbReleaseHold},
 		{name: "check-hold", scope: scopeOpen, link: needList, handler: (*Daemon).verbCheckHold},
 		{name: "list-holds", scope: scopeOpen, link: needList, handler: (*Daemon).verbListHolds},
 	})

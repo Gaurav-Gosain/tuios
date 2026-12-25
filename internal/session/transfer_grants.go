@@ -6,16 +6,6 @@ import (
 	"strings"
 )
 
-var transferGrantVerbs = map[string]bool{
-	"transfer-start":  true,
-	"transfer-list":   true,
-	"transfer-pause":  true,
-	"transfer-resume": true,
-	"transfer-cancel": true,
-	"transfer-answer": true,
-	"transfer-clear":  true,
-}
-
 func (d *Daemon) transferGrantPane(cs *connState) string {
 	if cs == nil {
 		return ""

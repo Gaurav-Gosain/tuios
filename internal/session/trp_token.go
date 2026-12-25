@@ -16,7 +16,8 @@ func trpTokenVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
 		{name: "trp-token-create", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbTRPTokenCreate},
 		{name: "trp-token-list", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbTRPTokenList},
-		{name: "restrict-to-grants", scope: scopeOpen, link: needNothing, handler: (*Daemon).verbRestrictToGrants},
+		{name: "restrict-to-grants", scope: scopeOpen, link: needNothing, handler: (*Daemon).verbRestrictToGrants,
+			keeps: "it changes the rights, so it can take its own caller's, and it returns only the new rights"},
 		{name: "trp-token-revoke", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbTRPTokenRevoke},
 	})
 }
@@ -279,7 +280,7 @@ func (d *Daemon) holdTokenTarget(verb string, pa *paneAuth, params json.RawMessa
 	default:
 		return nil
 	}
-	if !typingVerbs[verb] && verb != "respond" {
+	if !verbHas(verb, ruleTypes) && verb != "respond" {
 		return deny("the token types only into its panes, and " + verb + " does more than type into a pane")
 	}
 	var m map[string]json.RawMessage

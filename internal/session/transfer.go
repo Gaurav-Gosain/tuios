@@ -2124,12 +2124,12 @@ func (d *Daemon) verbTransferClear(cs *connState, params json.RawMessage) (any, 
 
 func transferVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "transfer-start", scope: scopeDeny, link: needRelay | needFiles, handler: (*Daemon).verbTransferStart},
-		{name: "transfer-list", scope: scopeDeny, link: needRelay | needFiles, handler: (*Daemon).verbTransferList},
-		{name: "transfer-cancel", scope: scopeDeny, link: needRelay | needFiles, handler: transferControl("cancel")},
-		{name: "transfer-pause", scope: scopeDeny, link: needRelay | needFiles, handler: transferControl("pause")},
-		{name: "transfer-resume", scope: scopeDeny, link: needRelay | needFiles, handler: transferControl("resume")},
-		{name: "transfer-answer", scope: scopeDeny, link: needRelay | needFiles, handler: (*Daemon).verbTransferAnswer},
-		{name: "transfer-clear", scope: scopeDeny, link: needRelay | needFiles, handler: (*Daemon).verbTransferClear},
+		{name: "transfer-start", scope: scopeDeny, link: needRelay | needFiles, rules: ruleTransfer, handler: (*Daemon).verbTransferStart},
+		{name: "transfer-list", scope: scopeDeny, link: needRelay | needFiles, rules: ruleTransfer, handler: (*Daemon).verbTransferList},
+		{name: "transfer-cancel", scope: scopeDeny, link: needRelay | needFiles, rules: ruleTransfer, handler: transferControl("cancel")},
+		{name: "transfer-pause", scope: scopeDeny, link: needRelay | needFiles, rules: ruleTransfer, handler: transferControl("pause")},
+		{name: "transfer-resume", scope: scopeDeny, link: needRelay | needFiles, rules: ruleTransfer, handler: transferControl("resume")},
+		{name: "transfer-answer", scope: scopeDeny, link: needRelay | needFiles, rules: ruleTransfer, handler: (*Daemon).verbTransferAnswer},
+		{name: "transfer-clear", scope: scopeDeny, link: needRelay | needFiles, rules: ruleTransfer, handler: (*Daemon).verbTransferClear},
 	})
 }

@@ -17,18 +17,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
-var hostedCallVerbs = map[string]string{
-	"set-agent-state":       "window",
-	"set-agent-meta":        "window",
-	"set-agent-session":     "window",
-	"read-agent-messages":   "to",
-	"send-agent-message":    "from",
-	"wait-for":              "window",
-	"report-agent-activity": "window",
-	"agent-mail-notice":     "window",
-	"report-program-status": "window",
-}
-
 var hostedCallDropped = []string{"transcript_path", "transcript_leaf", "harness_pid", "human_nonce", "from_host", "any_session", "host"}
 
 const (
@@ -287,8 +275,8 @@ func (d *Daemon) callerInHostedPane(cs *connState, hp *hostedPane) bool {
 }
 
 func (d *Daemon) forwardHostedCall(cs *connState, verb string, params json.RawMessage) (result any, verr *verbError, handled bool) {
-	field, ok := hostedCallVerbs[verb]
-	if !ok || len(params) == 0 {
+	field := verbRegistry()[verb].hosted
+	if field == "" || len(params) == 0 {
 		return nil, nil, false
 	}
 	var fields map[string]json.RawMessage
@@ -457,16 +445,13 @@ func (d *Daemon) hostedCallsOnce(s *Session, windowID string, p *remotePane) err
 }
 
 func (d *Daemon) runHostedCall(s *Session, windowID, host, verb string, params json.RawMessage, ended <-chan struct{}) (any, *verbError) {
-	field, ok := hostedCallVerbs[verb]
-	if !ok {
+	entry := verbRegistry()[verb]
+	field := entry.hosted
+	if field == "" {
 		return nil, newVerbError(ErrVerbForbidden, "a pane on another machine cannot call "+echoName(verb)+" on the machine that owns it")
 	}
 	if verr := d.agentsOffRefusal(verb, params); verr != nil {
 		return nil, verr
-	}
-	entry, ok := verbRegistry()[verb]
-	if !ok {
-		return nil, newVerbError(ErrVerbUnknownVerb, "unknown verb "+echoName(verb))
 	}
 	if !windowOnHost(s, windowID, host) {
 		return nil, newVerbError(ErrVerbWindowNotFound, "the window this pane was drawn in is gone")

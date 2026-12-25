@@ -16,8 +16,8 @@ const ErrVerbNoCheckpoint = "no_checkpoint"
 
 func checkpointVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "list-checkpoints", scope: scopeRead, link: needList, handler: (*Daemon).verbListCheckpoints},
-		{name: "checkpoint-diff", scope: scopeRead, link: needWrite, handler: (*Daemon).verbCheckpointDiff},
+		{name: "list-checkpoints", scope: scopeRead, link: needList, rules: ruleJudgeReads, handler: (*Daemon).verbListCheckpoints},
+		{name: "checkpoint-diff", scope: scopeRead, link: needWrite, rules: ruleJudgeReads, handler: (*Daemon).verbCheckpointDiff},
 		{name: "restore-checkpoint", scope: scopeWrite, link: needWrite, handler: (*Daemon).verbRestoreCheckpoint},
 	})
 }

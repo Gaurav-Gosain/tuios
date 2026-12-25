@@ -110,7 +110,7 @@ def verbs : List String :=
    "kill-session", "set-option", "new-window", "transfer-start", "transfer-list",
    "take-hold", "release-hold"]
 
-/-- typingVerbs. -/
+/-- The verbs with ruleTypes. -/
 def typingVerb (v : String) : Bool :=
   v ∈ ["send-text", "send-keys", "ask-agent", "run", "queue-prompt", "send-review", "paste-buffer"]
 
@@ -118,10 +118,10 @@ def typingVerb (v : String) : Bool :=
 allow_blocked. -/
 def paneTypingVerb (v : String) : Bool := v ∈ ["send-text", "send-keys", "paste-buffer"]
 
-/-- judgeReadVerbs, cut to the verbs the model knows. -/
+/-- The verbs with ruleJudgeReads, cut to the verbs the model knows. -/
 def judgeReadVerb (v : String) : Bool := v ∈ ["compare-fan", "capture-pane", "get-agent-state"]
 
-/-- transferGrantVerbs, cut to the verbs the model knows. -/
+/-- The verbs with ruleTransfer, cut to the verbs the model knows. -/
 def transferVerb (v : String) : Bool := v ∈ ["transfer-start", "transfer-list"]
 
 /-- The verbs that start an agent and so check the depth and the grants they

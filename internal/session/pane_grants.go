@@ -386,8 +386,8 @@ type paneAuth struct {
 }
 
 func (d *Daemon) addressesHostedPane(verb string, params json.RawMessage) bool {
-	field, ok := hostedCallVerbs[verb]
-	if !ok || len(params) == 0 {
+	field := verbRegistry()[verb].hosted
+	if field == "" || len(params) == 0 {
 		return false
 	}
 	var fields map[string]json.RawMessage
@@ -525,17 +525,14 @@ func (d *Daemon) placePaneWindow(cs *connState) (window, via string) {
 }
 
 func grantKind(verb string) scopeKind {
-	switch verb {
-	case "request-approval":
-		return scopeSelf
-	case "resolve-pane", "pane-grants", "set-pane-grants", "set-lead-answers", "let-lead-answer", "trusted-repos", "request-access", "list-access", "remove-access":
-		return scopeOpen
+	e := verbRegistry()[verb]
+	if e.grant != scopeUnset {
+		return e.grant
 	}
-	kind, ok := verbScope(verb)
-	if !ok {
-		return scopeDeny
+	if kind, ok := verbScope(verb); ok {
+		return kind
 	}
-	return kind
+	return scopeDeny
 }
 
 func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
@@ -577,7 +574,7 @@ func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage)
 }
 
 func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessage, again bool) (json.RawMessage, *verbError) {
-	if cs != nil && cs.viaLink && typingVerbs[verb] {
+	if cs != nil && cs.viaLink && verbHas(verb, ruleTypes) {
 		return d.holdLinkTyping(cs, verb, params, again)
 	}
 	if cs != nil && cs.viaLink && grantKind(verb) == scopeSelf {
@@ -590,7 +587,7 @@ func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessag
 	if cs == nil || cs.viaLink || cs.paneOnly {
 		return params, nil
 	}
-	if cs.paneBound.Load() == nil && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !typingVerbs[verb] && grantKind(verb) != scopeSelf {
+	if cs.paneBound.Load() == nil && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !verbHas(verb, ruleTypes) && grantKind(verb) != scopeSelf {
 		return params, nil
 	}
 	pa := d.paneAuthority(cs)
@@ -629,7 +626,7 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 		return d.checkPluginGrants(cs, verb, pa, params, deny)
 	}
 	if pa.grants.Has(GrantAdmin) {
-		if typingVerbs[verb] {
+		if verbHas(verb, ruleTypes) {
 			return d.holdTypingTarget(cs, verb, pa, params, deny)
 		}
 		if grantKind(verb) == scopeSelf {
@@ -679,10 +676,10 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 		}
 		return params, nil
 	case scopeDeny, scopeGlobal:
-		if transferGrantVerbs[verb] && pa.grants.Has(GrantFiles) {
+		if verbHas(verb, ruleTransfer) && pa.grants.Has(GrantFiles) {
 			return params, nil
 		}
-		if transferGrantVerbs[verb] {
+		if verbHas(verb, ruleTransfer) {
 			return nil, deny(verb + " copies files, which needs the files grant")
 		}
 		return nil, deny(verb + " needs the admin grant")
@@ -698,7 +695,7 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 			return nil, deny(verb + " needs the read grant")
 		}
 		reach = func(target string) string {
-			if d.sessionInScope(pa.session, target) || judgeReadVerbs[verb] && d.judgeReaches(pa, target) {
+			if d.sessionInScope(pa.session, target) || verbHas(verb, ruleJudgeReads) && d.judgeReaches(pa, target) {
 				return ""
 			}
 			return "session " + echoName(target) + " is not the pane's own session or in its fan group, and reading it needs the admin grant"
@@ -751,7 +748,7 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 		return nil, deny("the pane's session could not be found")
 	}
 	out, verr := d.holdToPane(verb, kind, params, pa.session, pa.window, "without the admin grant a pane reaches only its own", reach, deny)
-	if verr != nil || !typingVerbs[verb] {
+	if verr != nil || !verbHas(verb, ruleTypes) {
 		return out, verr
 	}
 	return d.holdTypingTarget(cs, verb, pa, out, deny)
@@ -788,16 +785,6 @@ func (d *Daemon) linkTypingAuthority(cs *connState) *paneAuth {
 		table = "[hosts." + peer + "]"
 	}
 	return &paneAuth{window: "link:" + peer, via: "link", grants: g, linkTable: table}
-}
-
-var typingVerbs = map[string]bool{
-	"send-text":    true,
-	"send-keys":    true,
-	"ask-agent":    true,
-	"run":          true,
-	"queue-prompt": true,
-	"send-review":  true,
-	"paste-buffer": true,
 }
 
 func (d *Daemon) holdTypingTarget(cs *connState, verb string, pa *paneAuth, params json.RawMessage, deny func(string) *verbError) (json.RawMessage, *verbError) {
@@ -986,12 +973,6 @@ func (d *Daemon) typingRefusal(pa *paneAuth, target WindowState, blockedChecked 
 	return ""
 }
 
-var paneTypingVerbs = map[string]bool{
-	"send-text":    true,
-	"send-keys":    true,
-	"paste-buffer": true,
-}
-
 func (pa *paneAuth) inPane() bool {
 	return pa != nil && pa.plugin == "" && pa.via != "link" && pa.window != "" && pa.window != unplacedWindow
 }
@@ -1018,7 +999,7 @@ func focusedOn(state *SessionState, id string) bool {
 }
 
 func typingBlocked(verb string, pa *paneAuth, target WindowState, session string, allowBlocked bool) *verbError {
-	if allowBlocked || !paneTypingVerbs[verb] || !pa.inPane() || target.ID == pa.window || target.AgentState != AgentStateNeedsInput {
+	if allowBlocked || !verbHas(verb, ruleTypesNow) || !pa.inPane() || target.ID == pa.window || target.AgentState != AgentStateNeedsInput {
 		return nil
 	}
 	what := "a prompt"

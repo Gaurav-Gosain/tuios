@@ -57,8 +57,8 @@ func TestAgentWorkVerbsAreClassifiedAsThePlanSays(t *testing.T) {
 		if got, _ := verbLinkCaps(row.verb); !slices.Equal(got.list(), row.link) {
 			t.Errorf("%s needs %v over a link, want %v", row.verb, got, row.link)
 		}
-		if typingVerbs[row.verb] != row.typing {
-			t.Errorf("%s typing = %v, want %v", row.verb, typingVerbs[row.verb], row.typing)
+		if verbHas(row.verb, ruleTypes) != row.typing {
+			t.Errorf("%s typing = %v, want %v", row.verb, verbHas(row.verb, ruleTypes), row.typing)
 		}
 	}
 }

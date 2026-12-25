@@ -16,16 +16,6 @@ const (
 	fanVerdictNotes   = 4
 )
 
-var judgeReadVerbs = map[string]bool{
-	"compare-fan":      true,
-	"review-diff":      true,
-	"list-checkpoints": true,
-	"checkpoint-diff":  true,
-	"capture-pane":     true,
-	"list-windows":     true,
-	"get-agent-state":  true,
-}
-
 var fanJudgeGrants = []string{"read"}
 
 func (cs *connState) paneViewOrNil() *paneAuth {

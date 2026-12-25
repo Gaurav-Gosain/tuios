@@ -417,19 +417,15 @@ const verbsCheckedAgain = `
 `
 
 // TestEveryVerbHasARuleForAChangeOfAccess: a verb checks the access again when
-// it ends, or keepsResult says why it does not. A new verb must choose. Put it
-// in keepsResult only when it returns nothing that the caller could not know.
+// it ends, or keeps in its table row says why it does not. A new verb must
+// choose. Give it keeps only when it returns nothing that the caller could not
+// know.
 func TestEveryVerbHasARuleForAChangeOfAccess(t *testing.T) {
 	checked := strings.Fields(verbsCheckedAgain)
-	for verb := range verbRegistry() {
-		_, keeps := keepsResult[verb]
+	for verb, entry := range verbRegistry() {
+		keeps := entry.keeps != ""
 		if again := slices.Contains(checked, verb); again == keeps {
-			t.Errorf("%s: checked again %v, keeps its result %v. Put it in exactly one of verbsCheckedAgain and keepsResult", verb, again, keeps)
-		}
-	}
-	for verb, why := range keepsResult {
-		if _, ok := verbRegistry()[verb]; !ok || why == "" {
-			t.Errorf("keepsResult[%q] = %q names no verb, or gives no reason", verb, why)
+			t.Errorf("%s: checked again %v, keeps its result %v. Put it in verbsCheckedAgain or give it keeps, not both", verb, again, keeps)
 		}
 	}
 	for _, verb := range checked {

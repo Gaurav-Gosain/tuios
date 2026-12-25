@@ -39,11 +39,6 @@ func (d *Daemon) pluginAuthority(cs *connState) *paneAuth {
 	return &paneAuth{window: unplacedWindow, via: "plugin-token", plugin: *bound, grants: d.boundPluginGrants(*bound)}
 }
 
-var pluginUIVerbs = map[string]bool{
-	"plugin-cell": true, "plugin-notify": true, "prompt": true,
-	"tml-open": true, "tml-close": true, "tml-patch": true, "tml-replace": true,
-}
-
 func (d *Daemon) checkPluginGrants(cs *connState, verb string, pa *paneAuth, params json.RawMessage, deny func(string) *verbError) (json.RawMessage, *verbError) {
 	if verb == "respond" {
 		return nil, deny("a plugin cannot answer a prompt. Only the person or a pane given respond does that")
@@ -51,7 +46,7 @@ func (d *Daemon) checkPluginGrants(cs *connState, verb string, pa *paneAuth, par
 	if verb == "queue-prompt" || verb == "send-review" {
 		return nil, deny(verb + " queues for later, and a plugin cannot queue. Use send-text or ask-agent")
 	}
-	if pluginUIVerbs[verb] && pa.grants.Has(GrantUI) {
+	if verbHas(verb, rulePluginUI) && pa.grants.Has(GrantUI) {
 		return params, nil
 	}
 	if verb == "plugin-cell" || verb == "plugin-notify" || verb == "prompt" {
@@ -83,7 +78,7 @@ func (d *Daemon) checkPluginGrants(cs *connState, verb string, pa *paneAuth, par
 			return nil, deny(verb + " reads the paste buffers, which needs the read grant")
 		}
 	}
-	if typingVerbs[verb] {
+	if verbHas(verb, ruleTypes) {
 		return d.holdTypingTarget(cs, verb, pa, params, deny)
 	}
 	return params, nil

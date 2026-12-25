@@ -16,22 +16,6 @@ import (
 // while the agent features are off. The message is config.AgentsOffMessage.
 const ErrVerbAgentsDisabled = "agents_disabled"
 
-var agentOnlyVerbs = []string{
-	"start-agent", "agent-preset", "agent-readiness", "place-agent", "delegate", "fan", "compare-fan", "verify-fan", "keep-fan", "set-fan-verdict", "judge-fan",
-	"list-agents", "list-host-agents", "resume-agent", "ask-agent",
-	"list-conversations", "forget-conversation",
-	"explain-agent-detect", "explain-agent-screen",
-	"set-agent-state", "set-agent-session", "set-agent-meta", "set-agent-quiet",
-	"get-agent-state", "report-agent-activity", "agent-activity", "agent-hook-event", "agent-statusline-event",
-	"agent-transcript", "read-agent",
-	"send-agent-message", "release-agent-message", "read-agent-messages", "agent-mail-notice",
-	"list-attention", "dismiss-attention", "mark-attention",
-	"peek-prompt", "respond", "request-approval", "reply-approval",
-	"get-approval", "ask-human", "answer-ask", "askpass", "request-access",
-	"queue-prompt", "list-queued", "cancel-queued", "send-review",
-	"reply-history", "add-reply-history",
-}
-
 var agentWaitConditions = []string{"agent-state", "agent-message"}
 
 var errAgentsUnchanged = errors.New("no agent state to clear")
@@ -45,7 +29,7 @@ func agentsDisabledError() *verbError {
 // CLI uses it to refuse a call to another machine while this machine has the
 // features off.
 func AgentOnlyCall(verb string, params any) bool {
-	if slices.Contains(agentOnlyVerbs, verb) {
+	if verbHas(verb, ruleAgent) {
 		return true
 	}
 	if verb != "wait-for" {

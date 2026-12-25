@@ -405,6 +405,6 @@ func bufferVerbs() map[string]verbEntry {
 		{name: "show-buffer", scope: scopeBufferRead, link: needList, handler: (*Daemon).verbShowBuffer},
 		{name: "set-buffer", scope: scopeBufferWrite, link: needWrite, handler: (*Daemon).verbSetBuffer},
 		{name: "delete-buffer", scope: scopeBufferWrite, link: needWrite, handler: (*Daemon).verbDeleteBuffer},
-		{name: "paste-buffer", scope: scopeWrite, link: needWrite, handler: (*Daemon).verbPasteBuffer},
+		{name: "paste-buffer", scope: scopeWrite, link: needWrite, rules: ruleTypes | ruleTypesNow, handler: (*Daemon).verbPasteBuffer},
 	})
 }

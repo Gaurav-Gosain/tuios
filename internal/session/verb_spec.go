@@ -79,12 +79,30 @@ func loadVerbSchemas() map[string]verbSchemaSpec {
 	return verbSchemasMap
 }
 
+type verbRule uint8
+
+const (
+	ruleAgent verbRule = 1 << iota
+	ruleTypes
+	ruleTypesNow
+	ruleSaves
+	ruleJudgeReads
+	ruleTransfer
+	rulePluginUI
+)
+
 type verbDef struct {
 	name    string
 	scope   scopeKind
+	grant   scopeKind
 	link    linkNeed
+	rules   verbRule
+	hosted  string
+	keeps   string
 	handler verbHandler
 }
+
+func verbHas(verb string, r verbRule) bool { return verbRegistry()[verb].rules&r != 0 }
 
 func buildVerbMap(defs []verbDef) map[string]verbEntry {
 	schemas := loadVerbSchemas()
@@ -96,7 +114,11 @@ func buildVerbMap(defs []verbDef) map[string]verbEntry {
 			returns: parseVerbParams(sc.returns),
 			handler: d.handler,
 			scope:   d.scope,
+			grant:   d.grant,
 			link:    d.link,
+			rules:   d.rules,
+			hosted:  d.hosted,
+			keeps:   d.keeps,
 			render:  sc.render,
 		}
 		if sc.stream != "" {

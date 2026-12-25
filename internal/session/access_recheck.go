@@ -47,28 +47,6 @@ func (c *rightsClock) watch() (n uint64, changed <-chan struct{}) {
 	return c.n.Load(), c.ch
 }
 
-var keepsResult = map[string]string{
-	"set-pane-grants":     "it changes the rights, so it can take its own caller's, and it returns only the new rights",
-	"set-lead-answers":    "it changes the rights, so it can take its own caller's, and it returns only the new rights",
-	"let-lead-answer":     "it changes the rights, and it returns only IDs",
-	"restrict-connection": "it changes the rights, so it can take its own caller's, and it returns only the new reach",
-	"restrict-to-grants":  "it changes the rights, so it can take its own caller's, and it returns only the new rights",
-	"remove-access":       "it changes the rights, so it can take its own caller's, and it returns only the list of rights",
-	"apply-config":        "it changes the rights, so it can take its own caller's, and it returns only what the config changed",
-	"apply-pairing":       "it changes the rights of one paired device, and it returns only those rights",
-	"link-peer":           "it names the machine, and the policy of that machine starts after it",
-	"kill-session":        "it can end the caller's own session, and it returns only the name",
-	"rename-session":      "it can rename the caller's own session, and it returns only the names",
-	"remove-worktree":     "it can end the caller's own session, and it returns only what it removed",
-	"close-workspace":     "it ends its targets, and it returns only their IDs",
-	"move-window":         "it can move the pane out of the caller's reach, and it returns only where the pane is",
-	"close-window":        "it ends its target, and it returns only the ID",
-	"respond":             "the answer uses up the right to answer that prompt, and it returns only what became of the answer",
-	"set-fan-verdict":     "it ends the reach of the judge that calls it, and it returns only the verdict of the caller",
-	"send-agent-message":  "the message is sent, and it returns only IDs and counts",
-	"daemon-upgrade":      "the reply starts the handoff, and it returns only what the upgrade does",
-}
-
 type admission struct {
 	verb   string
 	params json.RawMessage
@@ -141,7 +119,7 @@ func (s *Session) windowIDOf(target string) string {
 }
 
 func (d *Daemon) accessTaken(cs *connState, a admission) *verbError {
-	if cs == nil || keepsResult[a.verb] != "" {
+	if cs == nil || verbRegistry()[a.verb].keeps != "" {
 		return nil
 	}
 	if d.manager.rights.n.Load() == a.rights && time.Since(a.at) < accessRecheckAfter {

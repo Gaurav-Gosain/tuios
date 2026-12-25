@@ -2,6 +2,7 @@ package session
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -44,6 +45,32 @@ func TestVerbSchemasMatchRegistry(t *testing.T) {
 	for name := range schemas {
 		if _, ok := reg[name]; !ok {
 			t.Errorf("verb %q is in verb_schemas.bin.gz but not registered in verbRegistry()", name)
+		}
+	}
+}
+
+// TestVerbRulesHoldTogether checks what the rule columns of the verb table owe
+// each other. A row that misses one of these gives a caller more than the
+// person allowed, or answers before a task is saved.
+func TestVerbRulesHoldTogether(t *testing.T) {
+	for name, e := range verbRegistry() {
+		if strings.HasSuffix(name, "-task") && e.rules&ruleSaves == 0 {
+			t.Errorf("%s changes or reads a task and has no ruleSaves", name)
+		}
+		if e.rules&ruleTypesNow != 0 && e.rules&ruleTypes == 0 {
+			t.Errorf("%s types into a pane at once and has no ruleTypes", name)
+		}
+		if e.rules&ruleJudgeReads != 0 && e.scope != scopeRead {
+			t.Errorf("%s has ruleJudgeReads, which only a read verb takes", name)
+		}
+		if (e.rules&ruleTransfer != 0) != strings.HasPrefix(name, "transfer-") {
+			t.Errorf("%s: ruleTransfer belongs to the transfer verbs and to no other", name)
+		}
+		if e.grant != scopeUnset && e.grant == e.scope {
+			t.Errorf("%s gives grant the same value as scope", name)
+		}
+		if e.hosted != "" && !slices.ContainsFunc(e.params, func(p verbParam) bool { return p.Name == e.hosted }) {
+			t.Errorf("%s names its pane in %q, which is not a parameter", name, e.hosted)
 		}
 	}
 }
