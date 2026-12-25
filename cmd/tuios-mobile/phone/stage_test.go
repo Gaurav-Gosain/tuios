@@ -171,6 +171,26 @@ func TestTerminalGoesToAnotherSession(t *testing.T) {
 	}
 }
 
+// TestLongTerminalsMenuShowsWhereYouAre: with more projects than the menu can
+// show, the one on the screen is still in view, with its check.
+func TestLongTerminalsMenuShowsWhereYouAre(t *testing.T) {
+	for _, d := range []device{aPhone, aTablet} {
+		r := terminal(t, d, func(b *phonetest.Backend) {
+			st := &b.Machines[0].State
+			for i := range 40 {
+				st.Sessions = slices.Insert(st.Sessions, 0, dc.SessionRow{Name: "more-" + strconv.Itoa(i), ID: "more-" + strconv.Itoa(i)})
+			}
+		})
+		r.a.OpenSession("devbox", "web")
+		r.settle()
+		r.tap("Other terminals, web")
+		it, ok := r.AccessNamed("web")
+		if !ok || it.Offscreen || !it.Checked || it.Bounds.Y+it.Bounds.H > d.h {
+			t.Errorf("%s: the project on the screen is %+v", d.name, it)
+		}
+	}
+}
+
 // TestPaneClosesAtOnce: the machine closes the pane at once, the next one takes
 // its place, and a new pane can open in the same folder.
 func TestPaneClosesAtOnce(t *testing.T) {

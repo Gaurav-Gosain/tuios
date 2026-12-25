@@ -114,22 +114,27 @@ func (st *stage) scratch(n int) bool {
 
 func (p *stagePart) sessionsMenu(m *ui.Menu) {
 	a := p.a
+	at := p.st.at
 	many := len(a.snap.Machines) > 1
+	add := func(machine, name string) *ui.MenuItem {
+		it := m.Item(name)
+		if many {
+			it.Subtitle(machine)
+		}
+		return it
+	}
+	add(at.Machine, at.Session).Checked(true)
 	for _, mc := range a.snap.Machines {
 		if !mc.Up() {
 			m.Item(awayWords(mc)).Disabled(true)
 			continue
 		}
 		for _, ss := range mc.State.Sessions {
-			here := mc.Name == p.st.at.Machine && ss.Name == p.st.at.Session
-			it := m.Item(ss.Name).Checked(here)
-			if many {
-				it.Subtitle(mc.Name)
+			if mc.Name == at.Machine && ss.Name == at.Session {
+				continue
 			}
-			it.OnClick(func() {
-				if !here {
-					a.showSession(Route{Kind: routeSession, Machine: mc.Name, Session: ss.Name, Title: ss.Name})
-				}
+			add(mc.Name, ss.Name).OnClick(func() {
+				a.showSession(Route{Kind: routeSession, Machine: mc.Name, Session: ss.Name, Title: ss.Name})
 			})
 		}
 	}
