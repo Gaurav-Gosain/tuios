@@ -194,6 +194,10 @@ func films() []film {
 		{name: "agent", prep: quiet, ready: click("billing-split"), play: after(finger("docs-sync"), 16, 48, 96, 160, 240)},
 		{name: "back", ready: click("Search"), play: after(finger("Back"), times...)},
 		{name: "menu", prep: at(phone.TabTerminal), play: after(finger("Pane menu"), times...)},
+		{name: "tray", prep: at(phone.TabTerminal), play: after(finger("Actions"), times...)},
+		{name: "tray-shut", prep: at(phone.TabTerminal), ready: click("Actions"), play: after(finger("Actions"), times...)},
+		{name: "step", prep: at(phone.TabTerminal), ready: click("Pane menu"), play: after(finger("View"), times...)},
+		{name: "step-back", prep: at(phone.TabTerminal), ready: func(tt *ui.Tester) { click("Pane menu")(tt); tt.Advance(time.Second); click("View")(tt) }, play: after(finger("Back"), times...)},
 		{name: "dialog", prep: at(phone.TabTerminal), ready: click("Pane menu"), play: after(finger("Rename the p"), times...)},
 		{name: "notice", play: func(tt *ui.Tester, _ *phonetest.Backend, a *phone.App, shoot func()) {
 			shoot()

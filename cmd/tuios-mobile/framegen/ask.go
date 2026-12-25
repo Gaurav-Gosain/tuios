@@ -92,6 +92,7 @@ func askShots() []shot {
 		{name: "ask-access", prep: open(dc.AttentionItem{Kind: dc.AttentionAsk, Summary: "auth-refresh asks to answer its workers", RequestID: "r1", Options: []string{"Yes", "No"},
 			Access: &dc.AccessAsk{Who: "claude in pane w1", Reason: "Three workers wait.", Meaning: []string{"It can answer their questions."}, Warning: "It can allow commands."}}, nil)},
 		{name: "ask-resume", prep: open(dc.AttentionItem{Kind: dc.AttentionResume, Summary: "claude --resume 4f2a", RiskyFlags: []string{"--dangerously-skip-permissions"}}, nil)},
+		{name: "ask-snooze", prep: open(dc.AttentionItem{Kind: dc.AttentionErrored, Summary: "The API refused the key."}, nil), act: click("Snooze")},
 		{name: "ask-error", prep: open(dc.AttentionItem{Kind: dc.AttentionErrored, Summary: "The API refused the key."}, nil)},
 		{name: "ask-denied", prep: open(held("approve Bash: go vet ./..."), func(b *phonetest.Backend) {
 			b.Machines[0].Rights = phone.Rights{May: map[string]bool{"list": true, "respond": false}, Table: "[hosts.phone]"}

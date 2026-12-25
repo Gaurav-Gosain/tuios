@@ -32,7 +32,13 @@ func (a *App) boardPage() {
 		tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			Icon("chevron-left", 22, tone.Text)
 		})
-		txt("Board", font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6), s.Grow(1), s.Basis(0))
+		scale, size, small := textScale(), textSize(font.Title), textSize(font.Sheet)
+		txt("Board", font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6), s.Grow(1), s.Basis(0), s.MinWidth(0), s.FontSize(func() float32 {
+			if scale() >= hugeText && !a.wide() {
+				return small()
+			}
+			return size()
+		}))
 		ui.Show(a.wide, a.boardFilters, a.boardFilterButton)
 		iconButton("search", "Search", func() { a.Open(Route{Kind: routeActions, Title: "All actions"}, false) })
 	})
@@ -427,7 +433,7 @@ func (a *App) narrowBoard(view *ui.Memo[boardView]) {
 	}
 	bar := s.Of(s.NoShrink(true), s.Align(s.Stretch), s.Gap(4), s.Padding(4, 12, 12, 12))
 	ui.Show(large, func() {
-		ui.Row().Style(bar, s.Overflow(s.ScrollX)).Role(ui.RoleTabList).Children(tabs)
+		ui.Row().Style(bar, s.Overflow(s.ScrollX)).Scrollbars(false).Role(ui.RoleTabList).Children(tabs)
 	}, func() { row(bar).Role(ui.RoleTabList).Children(tabs) })
 	ui.Watch(t.col.Get, func(v, _ int) { t.picked = t.picked || v != t.auto })
 	ui.Watch(t.filter.Get, func(_, _ taskFilter) {

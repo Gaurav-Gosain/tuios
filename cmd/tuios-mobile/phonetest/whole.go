@@ -43,6 +43,11 @@ const rowHigh = 90
 
 var pressed = []ui.AccessRole{ui.RoleButton, ui.RoleMenuButton, ui.RoleSwitch, ui.RoleTab, ui.RoleMenuItem, ui.RoleMenuItemCheckBox, ui.RoleMenuItemRadio}
 
+// inside is the part of the width of b that lies over r.
+func inside(b, r ui.Rect) float32 {
+	return (min(b.X+b.W, r.X+r.W) - max(b.X, r.X)) / b.W
+}
+
 // Faults says what is wrong with the buttons and the menus that show in a window
 // of size win: one that the window or a menu cuts, and a label that is broken,
 // cut, or at the edge of its button. A row as wide as the page may break its
@@ -92,7 +97,7 @@ func (l *Labels) Faults(tt *ui.Tester, win ui.Size, in ui.Insets, scale float32)
 		at, found := ui.AccessInfo{}, false
 		for _, n := range buttons {
 			mid, r := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, n.UnclippedBounds
-			if strings.Contains(n.Name+"\n"+n.Description, text) && mid.X >= r.X && mid.X <= r.X+r.W && mid.Y >= r.Y && mid.Y <= r.Y+r.H && (!found || r.W*r.H < at.UnclippedBounds.W*at.UnclippedBounds.H) {
+			if strings.Contains(n.Name+"\n"+n.Description, text) && inside(b, r) >= 0.6 && mid.X >= r.X && mid.X <= r.X+r.W && mid.Y >= r.Y && mid.Y <= r.Y+r.H && (!found || r.W*r.H < at.UnclippedBounds.W*at.UnclippedBounds.H) {
 				at, found = n, true
 			}
 		}

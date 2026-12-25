@@ -20,6 +20,11 @@ const (
 	// tileWords is the width of the longest name for each point of its size.
 	tileWords = 5.35
 	keyWords  = 6.3
+	chordWide = 3.8
+	tileSide  = 8
+	// tileLeast is the part of its size that a name keeps, so that two names
+	// stand beside each other.
+	tileLeast = 0.85
 	// trayLines is how many lines of the pane stay over the open tray. A window
 	// with less room gets one row of actions.
 	trayLines = 6
@@ -56,6 +61,8 @@ type tileForm struct {
 	per    int
 	beside bool
 	high   float32
+	// side is the room beside the name of a tile that has it there.
+	side float32
 	// first is how many tiles the row has before More, and 0 without it.
 	first int
 }
@@ -145,7 +152,7 @@ func (a *App) goToLastPane(r Route) {
 }
 
 // tilesFor is the form that gives each name its whole width.
-func tilesFor(acts []barAction, width, scale float32) tileForm {
+func tilesFor(acts []barAction, width, scale float32, letters bool) tileForm {
 	if width <= 0 || len(acts) == 0 {
 		return tileForm{}
 	}
@@ -159,8 +166,14 @@ func tilesFor(acts []barAction, width, scale float32) tileForm {
 			return tileForm{per: per, high: tileOver(scale)}
 		}
 	}
-	form := tileForm{per: 1, beside: true, high: max(48, tileFont.Line*scale+22)}
-	if n > 1 && (width-tileGap)/2 >= 20*grownIcon(scale)+20+tileNeed*scale {
+	form := tileForm{per: 1, beside: true, high: max(48, tileFont.Line*scale+22), side: 22*grownIcon(scale) + 10 + 2*tileSide}
+	words := float32(tileWords)
+	if acts[0].chord != "" {
+		words, form.side = keyWords, chordWide*font.Section.Size*scale+10+2*tileSide
+	} else if letters {
+		form.side += 5 + font.Small.Size*scale
+	}
+	if n > 1 && (width-tileGap)/2-form.side >= words*tileFont.Size*scale*tileLeast {
 		form.per = 2
 	}
 	return form
@@ -226,7 +239,7 @@ func (a *App) tile(act barAction, form tileForm, letters bool, machine string, f
 		el.Description(strings.TrimSpace(act.label + ". " + act.note))
 	}
 	if form.beside {
-		el.Style(s.Direction(s.Horizontal), s.Justify(s.Start), s.Gap(10), s.PaddingX(8))
+		el.Style(s.Direction(s.Horizontal), s.Justify(s.Start), s.Gap(10), s.PaddingX(tileSide))
 	}
 	size, scale := el.Size(), textScale()
 	letter := func() string {
@@ -246,13 +259,17 @@ func (a *App) tile(act barAction, form tileForm, letters bool, machine string, f
 		})
 		txt(act.label, tileFont, tone.Text2).Style(s.NoWrap(true), s.FontSize(func() float32 {
 			full, wide := tileFont.Size*scale(), size.Get().Width
-			if wide <= 0 || form.beside {
+			if wide <= 0 {
 				return full
 			}
-			if act.chord != "" {
-				return min(full, (wide-tileGap)/keyWords)
+			room, words := wide-tileGap, float32(tileWords)
+			if form.beside {
+				room = wide - form.side
 			}
-			return min(full, (wide-tileGap)/tileWords)
+			if act.chord != "" {
+				words = keyWords
+			}
+			return min(full, room/words)
 		}))
 	})
 }
@@ -264,7 +281,7 @@ func (b *barView) plan(t tray) trayBox {
 	if len(acts) == 0 || width <= 0 {
 		return n
 	}
-	n.form = tilesFor(acts, width, scale)
+	n.form = tilesFor(acts, width, scale, t.kind == kindPrefix)
 	n.h = n.form.height(len(acts)) + 2*tilePad
 	if t.kind != kindActions {
 		n.h += b.headHigh(scale)
