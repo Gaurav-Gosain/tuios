@@ -35,6 +35,7 @@ struct LiveCardWidget: Widget {
                 sign
             } compactTrailing: {
                 Text(old ? "Old" : card.chip).font(.caption).foregroundStyle(colors.text).lineLimit(1)
+                    .minimumScaleFactor(0.7).frame(maxWidth: 38, alignment: .trailing)
             } minimal: {
                 sign
             }
