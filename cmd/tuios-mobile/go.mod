@@ -5,7 +5,7 @@ go 1.27.4
 toolchain go1.27.5
 
 require (
-	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.15-tuios.4
+	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.15-tuios.5
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	github.com/charmbracelet/ultraviolet v0.0.0-20261119151026-8ecbcf0e188c
 	github.com/charmbracelet/x/ansi v0.11.10
