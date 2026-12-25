@@ -378,7 +378,7 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 	}
 	el.Children(func() {
 		head = row(s.Gap(10), s.Padding(14, 8, 0, 18), s.MinHeight(touch), s.NoShrink(true))
-		tall := ui.NewSignal(float32(touch))
+		above, tall := head.Size(), ui.NewSignal(float32(touch))
 		tallOf(head, tall)
 		writes := textSize(font.Body)
 		bare = func() bool {
