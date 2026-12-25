@@ -688,10 +688,30 @@ func (w *walk) settle() {
 
 // memory notes what the app holds.
 func (w *walk) memory(when string) {
-	if found := regexp.MustCompile(`TOTAL PSS:\s+(\d+)`).FindStringSubmatch(w.shell("dumpsys", "meminfo", pkg)); found != nil {
-		kb, _ := strconv.Atoi(found[1])
-		w.note("Memory %s: %d MB", when, kb/1024)
+	out := w.shell("dumpsys", "meminfo", pkg)
+	name := "memory-" + strings.Join(strings.FieldsFunc(when, func(r rune) bool { return r == ' ' || r == ',' }), "-") + ".txt"
+	if err := os.WriteFile(filepath.Join(w.shots, name), []byte(out), 0o644); err != nil {
+		w.t.Log(err)
 	}
+	if found := regexp.MustCompile(`TOTAL PSS:\s+(\d+)`).FindStringSubmatch(out); found != nil {
+		w.note("Memory %s: %d MB (%s)", when, megabytes(found[1]), strings.Join(memoryParts(out), ", "))
+	}
+}
+
+func megabytes(kb string) int {
+	n, _ := strconv.Atoi(kb)
+	return (n + 512) / 1024
+}
+
+var memoryPart = regexp.MustCompile(`(?m)^\s+(Java Heap|Native Heap|Code|Graphics|Private Other|System):\s+(\d+)`)
+
+// memoryParts returns the classes of the App Summary.
+func memoryParts(out string) []string {
+	var parts []string
+	for _, m := range memoryPart.FindAllStringSubmatch(out, -1) {
+		parts = append(parts, fmt.Sprintf("%s %d", strings.ToLower(m[1]), megabytes(m[2])))
+	}
+	return parts
 }
 
 // builder is an agent at work. Its state ends after a while, so each step that
