@@ -54,6 +54,26 @@ func TestRailTitleDebounce(t *testing.T) {
 	}
 }
 
+// TestANameThePersonTypesIsNotDebounced: the lists show a new name at once. The
+// palette reads its rows when it opens, so a name held back here stayed wrong
+// until the palette closed. A program title is still held back.
+func TestANameThePersonTypesIsNotDebounced(t *testing.T) {
+	win := &terminal.Window{ID: "w1"}
+	win.SetTitle("cmd-a")
+	m := &OS{Settings: config.Global, Windows: []*terminal.Window{win}}
+	m.updateRailTitles()
+
+	win.CustomName = "build"
+	if got := m.railTitleShown(win); got != "build" {
+		t.Errorf("shown after a rename = %q, want the new name", got)
+	}
+	win.CustomName = ""
+	win.SetTitle("cmd-b")
+	if got := m.railTitleShown(win); got != "cmd-a" {
+		t.Errorf("shown after a program title = %q, want the held %q", got, "cmd-a")
+	}
+}
+
 // TestTickNeedsWorkWakesOnTitleDrift pins the idle-gate fix: a title that has
 // drifted from what the rail shows must wake a maintenance tick on its own, so
 // the debounce can adopt it. Before the fix the wake keyed on HasNewOutput,
