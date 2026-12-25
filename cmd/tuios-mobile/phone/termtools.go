@@ -24,6 +24,7 @@ type paneTools struct {
 	paste      bool
 	pasteAt    ui.Point
 	latest     bool
+	back       int
 	look       bool
 }
 
@@ -48,8 +49,16 @@ func (v *paneView) toolsOf(rect ui.Rect, f termview.Frame) paneTools {
 		n.start = selEnd{left, first, ps.offX + float32(left)*ps.cellW, ps.offY + float32(first)*ps.cellH}
 		n.end = selEnd{right - 1, last, ps.offX + float32(right)*ps.cellW, ps.offY + float32(last+1)*ps.cellH}
 	}
-	away := v.p.Term().Offset() > 0 || ps.view.held && ps.view.auto-ps.view.now() >= 2
-	n.latest = away && first < 0 && rect.H >= 120
+	back := v.p.Term().Offset()
+	switch {
+	case back > 0:
+		back += int(ps.view.auto)
+	case ps.view.held && ps.view.auto-ps.view.now() >= 2:
+		back = int(ps.view.auto - ps.view.now() + 0.5)
+	}
+	if n.latest = back > 0 && first < 0 && rect.H >= 120; n.latest {
+		n.back = back
+	}
 	return n
 }
 
@@ -200,6 +209,12 @@ func (v *paneView) latest() {
 	}).Style(s.Position(s.Absolute), s.Right(12), s.Bottom(12), bubbleStyle, s.Direction(s.Horizontal), s.Padding(0, 18, 0, 14), s.Gap(6), s.Align(s.Center)).KeepFocus().Children(func() {
 		Icon("arrow-down", 16, tone.Text2)
 		line("Latest", font.Header, tone.Text)
+		line(func() string {
+			if n := v.tools.Get().back; n > 1 {
+				return itoa(n) + " lines"
+			}
+			return ""
+		}, font.Small, tone.Text2)
 	})
 }
 

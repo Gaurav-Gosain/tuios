@@ -3,6 +3,7 @@ package phone
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -380,6 +381,9 @@ func TestWayBackToTheEnd(t *testing.T) {
 			f.y = tap
 			if !f.tt.HasText("Latest") || f.first(t) == before {
 				t.Fatalf("%d rows: no way back shows at line %d", rows, f.first(t))
+			}
+			if words := strconv.Itoa(before-f.first(t)) + " lines"; !f.tt.HasText(words) {
+				t.Fatalf("%d rows: %q does not show: %q", rows, words, f.tt.Texts())
 			}
 			back()
 			if f.first(t) != before || f.tt.HasText("Latest") {
