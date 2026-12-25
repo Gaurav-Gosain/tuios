@@ -23,25 +23,6 @@ func newEnvCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "env",
 		Short: "Approve the variables in .tuios-env files",
-		Long: `A folder can keep variables for its shells in a .tuios-env file. A new shell
-pane gets the variables of every .tuios-env file from its folder up to your
-home folder. The nearest file wins.
-
-tuios uses a file only after you approve its exact text. An edit to the file
-cancels the approval. tuios also does not use a file that is a symbolic link,
-that others can write, or that is larger than 64 KiB.
-
-Each line is NAME=value. Lines that start with # are comments. ${NAME} is the
-value of NAME in the tuios daemon. Single quotes keep the text as written.
-tuios runs no commands from the file.
-
-A file cannot set ZDOTDIR, BASH_ENV, ENV, PROMPT_COMMAND, SHELLOPTS, BASHOPTS,
-LD_PRELOAD, LD_LIBRARY_PATH, LD_AUDIT, XDG_CONFIG_HOME, or a name that starts
-with DYLD_, TUIOS_ or HERDR_.`,
-		Example: `  tuios env approve
-  tuios env approve ~/src/app/.tuios-env
-  tuios env list
-  tuios env revoke ~/src/app`,
 	}
 	cmd.AddCommand(newEnvApproveCommand(), newEnvRevokeCommand(), newEnvListCommand())
 	return cmd
@@ -82,12 +63,7 @@ func newEnvApproveCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "approve [PATH]",
 		Short: "Show a .tuios-env file and approve its text",
-		Long: `Show a .tuios-env file, then approve that exact text. PATH is the file or its
-folder. Without PATH, it is the .tuios-env file in the current folder.
-
-Outside tuios, type yes to approve. Inside a pane, tuios opens the approval
-panel on the screen, and you approve the file there.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path, err := envFilePath(args)
 			if err != nil {

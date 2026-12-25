@@ -18,12 +18,6 @@ func newNotifyPushCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "push",
 		Short: "Register, list and remove the phones that get Web Push",
-		Long: `Register, list and remove the phones that get Inbox items by Web Push.
-
-A phone app usually registers itself with the register-push verb. These
-commands do the same from a terminal outside tuios. They hold a presence on
-their own connection to prove that you run them. A process inside a pane
-cannot.`,
 	}
 	var jsonOutput bool
 	var nonce string
@@ -34,19 +28,7 @@ cannot.`,
 	register := &cobra.Command{
 		Use:   "register",
 		Short: "Register a phone's push subscription",
-		Long: `Register a phone's push subscription.
-
-The subscription holds secrets: the endpoint, the p256dh key and the auth
-secret. Anyone who has them can send to the phone. So the command reads them
-from a file or from stdin, never from the command line, where other programs
-can see them. Give the JSON a browser gives for PushSubscription.toJSON(), or
-an object with endpoint, p256dh and auth.`,
-		Example: `  # Read the subscription from a file
-  tuios notify push register --device pixel --subscription pixel.json
-
-  # Read it from stdin
-  tuios notify push register --device pixel --subscription - < pixel.json`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			sub, err := readPushSubscription(cmd.InOrStdin(), r.subscription)
 			if err != nil {

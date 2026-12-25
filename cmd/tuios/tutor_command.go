@@ -14,27 +14,10 @@ const groupGettingStarted = "getting-started"
 func newTutorCommand() *cobra.Command {
 	var list, reset, ascii bool
 	cmd := &cobra.Command{
-		Use:     "tutor [track]",
-		Aliases: []string{"learn"},
-		GroupID: groupGettingStarted,
-		Short:   "Learn tuios in a few minutes, by doing it",
-		Long: `Learn tuios in a few minutes, by doing it.
-
-The tutor runs a real tuios with a practice shell. The shell, the files and
-the agents in it are pretend. Nothing on your computer changes: the tutor
-starts no program, reads none of your config and does not touch a running
-tuios. It keeps your progress in $XDG_STATE_HOME/tuios/tutor.json.
-
-In a lesson, F2 opens the menu, F3 shows you the keys and F4 skips a step.
-The quit keys of tuios open the menu too.`,
-		Example: `  # Start, or continue where you left off
-  tuios tutor
-
-  # Open one track at once
-  tuios tutor basics
-
-  # List the tracks
-  tuios tutor --list`,
+		Use:           "tutor [track]",
+		Aliases:       []string{"learn"},
+		GroupID:       groupGettingStarted,
+		Short:         "Learn tuios in a few minutes, by doing it",
 		Args:          cobra.MaximumNArgs(1),
 		SilenceUsage:  true,
 		SilenceErrors: false,

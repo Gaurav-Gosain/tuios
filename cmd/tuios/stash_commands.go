@@ -38,17 +38,6 @@ func newStashCommand() *cobra.Command {
 	stashCmd := &cobra.Command{
 		Use:   "stash",
 		Short: "Store files for the session, so another agent can read them later",
-		Long: `Put a file in the session's own store and get back a path anyone in the
-session can open.
-
-An attachment on a message is a path the sender owns. That is fast, because
-nothing is copied, but the sender can delete the file and the reader then finds
-nothing there. A stashed file is the daemon's instead. It is there until the
-session is killed or the daemon stops, and then it is gone. Nothing survives a
-restart.
-
-Use it when you hand a file to another agent and do not keep the file yourself.
-Use a plain path when you keep it.`,
 	}
 
 	var putSession string
@@ -56,30 +45,7 @@ Use a plain path when you keep it.`,
 	putCmd := &cobra.Command{
 		Use:   "put <file>",
 		Short: "Copy a file into the session store and print the stored path",
-		Long: `Copy a file into the session's store and print where it now lives.
-
-The daemon opens the file itself, on its own host and as the user that started
-it, so the path must be absolute and readable by that user.
-
-The store is content-addressed. Put the same bytes twice and you get the same
-path back, and the second put stores nothing.
-
-One file is capped at 16 MB and one session at 256 MB. A put that would pass the
-session cap deletes stored files to make room, oldest first, and never one that
-a message in the ring still points at. The count of deleted files is printed, so
-you can see when something you stashed earlier has gone.`,
-		Example: `  # Store a screenshot and hand the path to another agent
-  path=$(tuios stash put /tmp/flame.png)
-  tuios send-agent-message -w review --attach "$path" 'the hot path is in decode'
-
-  # Store a log and see what the session now holds
-  tuios stash put /var/log/build.log
-  tuios stash list
-
-  # Send a file here into a session on host build, and attach it there
-  path=$(tuios stash put -s build:api /tmp/flame.png)
-  tuios send-agent-message -s build:api -w review --attach "$path" 'the hot path is in decode'`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runStashPut(putSession, args[0], putJSON)
 		},
@@ -92,16 +58,7 @@ you can see when something you stashed earlier has gone.`,
 	listCmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the files in the session store",
-		Long: `List what the session's store holds, oldest first.
-
-USED says a message still in the agent ring points at the file. Those are never
-deleted to make room, so the first row without it is the next one to go.`,
-		Example: `  # What is in the store, and how full is it
-  tuios stash list
-
-  # Every stored path, for a script
-  tuios stash list --json | jq -r '.entries[].path'`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runStashList(listSession, listJSON)
 		},
@@ -114,18 +71,7 @@ deleted to make room, so the first row without it is the next one to go.`,
 	getCmd := &cobra.Command{
 		Use:   "get <stored-path> [file]",
 		Short: "Copy a stashed file out of the session store, across a link",
-		Long: `Copy one stashed file to a path here. The stored path is what 'stash put' or
-'stash list' printed.
-
-It exists for a session on another machine: a path in that machine's stash
-cannot be opened here, so the bytes cross the link. A file over 8 MB is refused.
-On this machine, open the stored path directly instead.
-
-The copy is written to the file you name, or to the stored file's name in the
-current directory. The path written is printed on a line of its own.`,
-		Example: `  # Bring an attachment from a session on build here
-  tuios stash get -s build:api /run/user/1000/tuios/stash/<id>/<hash>.png flame.png`,
-		Args: cobra.RangeArgs(1, 2),
+		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			out := ""
 			if len(args) > 1 {

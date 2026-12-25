@@ -87,32 +87,7 @@ func newResumeAgentCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "resume-agent",
 		Short: "Resume the agent conversation or the program that a pane ran before it ended",
-		Long: `Type a pane's resume command into its shell: the harness's command from its
-manifest's [resume] block, with the conversation id a hook recorded for the pane.
-Claude Code's is 'claude --resume <id>', Codex's is 'codex resume <id>'.
-
-A daemon restart ends every program in every pane. The restore brings back the
-layout with a new shell in each pane, and daemon.resume_agents says what happens
-to the conversations: ask (the default) puts a Resume item in the Inbox for each
-pane, auto types this command for you, and off does neither. This command is
-the answer to the ask, and works any time a pane has a recorded conversation.
-
-An agent that crashed, or that the system killed, keeps its pane and gets the
-same Resume item. tuios lists the options it omits when it resumes an agent. While memory is low, the resume waits. tuios resumes one
-agent after another.
-
-It types only when the pane's shell is at its prompt, so the command never lands
-in a running program. It brings back the conversation, not the process: whatever
-the agent was doing when the daemon stopped did not finish.
-
-A program that told tuios how to start it again (OSC 7577) gets the same Resume
-item. For such a pane, this command types the program's resume line instead.`,
-		Example: `  # Resume the focused pane's conversation
-  tuios resume-agent
-
-  # See the command for a pane without typing it
-  tuios resume-agent -w build --dry-run`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runResumeAgent(sessionName, windowTarget, dryRun, jsonOutput)
 		},

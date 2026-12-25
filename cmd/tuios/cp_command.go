@@ -48,78 +48,7 @@ func newCpCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cp SRC... DST",
 		Short: "Copy files and folders between this machine and its hosts",
-		Long: `Copy files and folders between this machine and the hosts in 'tuios hosts'.
-
-A path is HOST:PATH for a path on a host, or a plain path for this machine.
-The word before the first colon is a host when it is a host name or "local",
-as in -s HOST:SESSION. Write a path with a colon in it on this machine as
-./a:b, or local:a:b. A relative path on a host is under its home folder, so
-build:logs is ~/logs on build. HOST: alone is the host's receive folder:
-~/Downloads/tuios, or the first folder of files_roots in the host's config.
-A host lets this machine write only in its files_roots. So a copy to
-build:~/ needs files_roots = ["~"] in the config on build.
-
-The rules are the ones cp has:
-
-  - A DST that is a folder, or ends in /, gets each SRC inside it.
-  - A DST that does not exist, with one SRC, is the new name.
-  - Several SRCs need DST to be a folder that exists.
-  - A folder copies with all it holds. -r is accepted and changes nothing.
-    --contents copies what is inside the folder instead of the folder.
-  - A folder into a folder that exists merges into it, file by file.
-
-A file that is there with the same bytes (sha256) is not copied again, so a
-second run of the same copy is a quick check. A file that is there and
-differs follows --conflict:
-
-  ask        ask for each file (the default on a terminal)
-  skip       leave the file there as it is (-n). This is the default
-             without a terminal, with --json and with --detach.
-  replace    replace it (-f)
-  keep-both  keep it, and name the copy "name (from HOST).ext" (-b)
-
-The copy runs in the daemon. It keeps permission bits and modification times.
-A file that arrives on another machine gets that machine's umask, and never
-group or world write.
-It checks every file with sha256 before it puts it in place. When a host goes
-away, the copy waits for it and goes on from where it stopped. Ctrl+C asks
-whether to cancel the copy or keep it running. A second Ctrl+C cancels it.
-Follow a copy that keeps running with 'tuios transfers'.
-
-Exit codes:
-
-  0    every file was copied, or was there with the same bytes
-  1    the copy failed (the message says why and what to do)
-  2    the command line is wrong
-  3    done, but some items were not copied. These are files skipped by
-       the default --conflict, links, pipes and devices, or files made at
-       the destination during the copy.
-  4    refused: the pane's grants or the host's link policy do not allow it
-  5    a host was not reachable for --timeout
-  6    a file did not match its original twice, or changed during the copy
-  130  cancelled with Ctrl+C
-
-In a pane, the copy carries the pane's name, and the pane's grants decide
-whether it may copy: admin may copy anything, files only inside the pane's
-folder and the hosts' home folders.`,
-		Example: `  # A file to a host's home folder
-  tuios cp ./build.tar build:
-
-  # A folder from a host to here
-  tuios cp build:~/logs ./
-
-  # From one host to another
-  tuios cp build:/var/log/app.log gpu:/tmp/
-
-  # Move: remove the original after the check
-  tuios cp -m ./dist build:~/www/
-
-  # For a script: JSON events, and say what to do with files that differ
-  tuios cp --json --conflict replace ./a.bin build:~/
-
-  # Start the copy and return
-  tuios cp --detach ./big.iso build:~/iso/`,
-		Args: cobra.ArbitraryArgs,
+		Args:  cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if isTRPCopy(args) {
 				return runTRPCopy(args)

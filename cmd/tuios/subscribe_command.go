@@ -36,66 +36,7 @@ func newSubscribeCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "subscribe",
 		Short: "Print the daemon's event stream as JSON lines or readable lines",
-		Long: `Open the daemon's event stream and print it, one JSON object per line.
-
---format text prints one readable line per event instead: the local time,
-the session and pane, and what happened. An agent-state line shows the
-previous state, the new state and the message the agent gave:
-
-  12:04:31  work api  working -> needs_input  Allow Bash?
-
-In text mode the ack goes to standard error, so standard output holds only
-event lines.
-
---state keeps only the agent-state events whose new state is in the list.
-Without --types, it also sets --types agent-state. Events of other types and
-gap lines are not filtered by it.
-
---count counts the lines that pass the filters, gap lines included. --once is
-the same as --count 1. --timeout stops the stream after some milliseconds.
-With --once or --count, the command exits 1 if the limit is not met by then.
-
-The first line is the subscribe ack. It carries seq, the last event number
-assigned when the stream went live, and boot_id, a random id for this daemon
-start. Every event after it carries its own seq and boot_id.
-
-Without --session the stream covers every session on the daemon. That is not
-the rule most commands follow, where an omitted session means the most
-recently active one.
-
-To resume after a disconnect, pass the seq of the last event you printed and
-the boot_id it came with. The daemon replays the events it still holds after
-that seq, then carries on live. When it cannot replay everything you missed, a
-gap line comes first and names the reason:
-
-  evicted       the replay ring no longer holds the oldest events you missed
-  boot_changed  the daemon restarted, so the seq numbers start over
-  not_retained  your filter includes output events, which are never replayed
-  overflow      you read too slowly and events were dropped (live stream)
-
-After a gap, read current state again (list-agents, list-windows) instead of
-trusting that you saw every change.`,
-		Example: `  # Every agent state change on the daemon
-  tuios subscribe --types agent-state
-
-  # One session's window lifecycle
-  tuios subscribe -s work --types window-created,window-closed
-
-  # Resume where a previous run stopped
-  tuios subscribe --types agent-state --after-seq 118 --boot-id 9f2c41d07a3e8b65
-
-  # Wait for the next bell anywhere, then exit
-  tuios subscribe --types bell --count 1
-
-  # Watch agents as readable lines
-  tuios subscribe --format text --types agent-state
-
-  # Wait up to a minute for an agent that needs you, then exit
-  tuios subscribe --format text --state needs_input,errored --once --timeout 60000
-
-  # Every agent on every machine, and every host coming or going
-  tuios subscribe --hosts --types agent-state,host-changed`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			startPprofServer()
 			opts.resume = cmd.Flags().Changed("after-seq")

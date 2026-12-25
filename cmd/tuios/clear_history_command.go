@@ -12,21 +12,7 @@ func newClearHistoryCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "clear-history",
 		Short: "Clear the scrollback of a pane",
-		Long: `Clear the scrollback of a pane, as tmux clear-history does. The screen stays.
-With --screen, tuios also removes the rows above the prompt, as cmd+k does in
-Ghostty and iTerm2. The prompt row then moves to the top of the pane.
-
-The daemon clears the pane for every client of the session. An attach later
-does not bring the old rows back.
-
-Without -w, tuios clears the focused pane. tuios clears nothing while a
-full-screen program, such as an editor, uses the pane.`,
-		Example: `  # Clear the scrollback of the focused pane
-  tuios clear-history
-
-  # Clear the scrollback and the screen of the pane named build
-  tuios clear-history -w build --screen`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runClearHistory(sessionName, window, screen, jsonOutput)
 		},

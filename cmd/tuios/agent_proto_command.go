@@ -38,45 +38,7 @@ func newAgentProtoCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent-proto --protocol acp|codex -- <agent> [args...]",
 		Short: "Run an agent headless over a structured protocol, as a pane",
-		Long: `Run a coding agent headless, over ACP (the Agent Client Protocol) or the
-Codex app-server protocol, and show it as a transcript with a prompt line.
-
-This is what start-agent --protocol runs in the pane it opens. The agent is
-started with pipes, not a terminal: its turns, tool calls, plans and diffs
-arrive as messages and are written to the pane as plain text, with every
-escape sequence the agent sends removed. Type a prompt and press Enter to send
-it. ask-agent and send-text type into the same line. Ctrl+C cancels a turn,
-and Ctrl+D on an empty line quits.
-
-Inside a tuios pane it reports the agent's state for its own pane, the way a
-hook does: idle once the conversation is open, working during a turn, done or
-errored when it ends, and needs_input when the agent asks permission. A
-permission is answered in the pane with a number key, or from the Inbox when
-the Inbox can show the whole request on one line (a command, not a diff).
-The first answer wins. Outside tuios it reports nothing and works the
-same.
-
-The agent is offered no file system and no terminal: it reads, writes and runs
-things itself, under its own sandbox and approval settings, as it would in its
-own TUI.
-
---protocol acp speaks ACP (the Agent Client Protocol) to any agent that
-implements it, for example "opencode acp". It asks for ACP version 1 unless
---acp-version 2 or the agents.acp_version option says 2. Version 2 is a draft
-of the spec: an agent that speaks only version 1 answers with 1, or refuses,
-and the pane then speaks version 1, starting the agent again when it has to.
-The pane's first line names the version it speaks. --resume reattaches to a
-conversation the agent kept, by its session id, instead of opening a new one.
-
---protocol codex speaks the Codex app-server protocol. start-agent adds the
-app-server subcommand for you.`,
-		Example: `  # Through start-agent, which is how it is meant to be run
-  tuios start-agent --protocol acp 'opencode acp' --name helper
-  tuios start-agent --protocol codex codex --prompt 'Fix the failing test.'
-
-  # By hand, in any terminal
-  tuios agent-proto --protocol acp -- opencode acp`,
-		Args: cobra.MinimumNArgs(1),
+		Args:  cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			startPprofServer()
 			if err := startCPUProfile(); err != nil {

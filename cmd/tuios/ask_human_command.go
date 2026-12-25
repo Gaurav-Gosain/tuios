@@ -92,38 +92,7 @@ func newAskHumanCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ask-human <question> -o <answer> [-o <answer>...]",
 		Short: "Ask the person a question and print their answer",
-		Long: `Ask the person a question with a fixed set of answers, wait for them to pick
-one, and print it.
-
-The question goes in the Inbox. A client that shows the asking pane opens the
-Inbox on it at once, and the keys 1 to 9 pick an answer. Anywhere else it waits
-there with the usual alert, and with nobody attached it waits for the next
-attach. Only the person at an attached client can answer, or a program outside
-every pane when [daemon] respond_from_shell is on: an agent cannot.
-
-When --timeout runs out first, this exits 2 and the question stays. The answer
-is then mailed to the asking pane from human, marked verified_human, so
-'tuios wait-for agent-message' picks it up. You can also come back with
---request-id.
-
-From inside a pane the question is asked as that pane, and the pane shows
-needs_input with the question while the call waits.
-
-The question is one line of at most 160 bytes. Send the details to the person
-with 'tuios send-agent-message -w human', then ask a short question.
-
-It exits 0 with the
-answer on stdout, 2 when there is no answer yet, and 1 when the question ended
-without one (dismissed, superseded, or its pane closed).`,
-		Example: `  # Ask, and keep the answer
-  answer=$(tuios ask-human 'Deploy to staging?' -o yes -o no) && echo "$answer"
-
-  # Ask and move on. The answer arrives as mail
-  tuios ask-human 'Which region?' -o us -o eu --no-wait
-
-  # Come back for an answer
-  tuios ask-human --request-id 9f86d081884c7d65`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if len(args) == 1 {
 				o.question = args[0]

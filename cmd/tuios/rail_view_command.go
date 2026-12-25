@@ -28,45 +28,7 @@ func newRailViewCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rail-view",
 		Short: "Show the tuios rail alone in this terminal",
-		Long: `Show the tuios rail alone in this terminal: the sessions, panes, agents,
-files and machines of the tuios daemon on this machine, with their state.
-The rail draws as it does in tuios, at the full size of this terminal. It
-reads the [sidebar] sections, the keys and the theme of your tuios config.
-
-rail-view does not attach. It is no client of any session, so the size of
-each pane does not change.
-
-One session is selected, and the terminals section lists its panes. At the
-start it is the session rex, else the first session. The filter, the sort,
-the folds, the files section and the mouse wheel work as in the tuios rail.
-The rail keys work, and the rail always has the keyboard.
-
-In a Rex block, a row shows what it names in Rex:
-
-- A pane or an agent: Rex focuses the block that shows the pane, or shows
-  the pane in a new split.
-- A session, also one on another machine: Rex focuses a block that shows a
-  pane of the session, or shows each pane of the session in a new tab.
-- A file: the file opens in the file editor of the sidebar settings, in a
-  new split.
-- The mail of the agents: the mail opens in the tuios client that shows the
-  session, or in a new split with a tuios client.
-- The reply key on an agent: Rex asks for the answer to the agent.
-- The "+" of the terminals section: a new pane of the selected session in
-  a new split.
-
-The files section lists the folder of the focused Rex block.
-
-This needs the tuios integration for Rex. Outside Rex, a row that shows a
-pane does nothing.
-
-Press q or Ctrl-C to quit.`,
-		Example: `  # Show the rail in a narrow Rex split
-  rex do tuios_rail_view
-
-  # Show the rail in this terminal
-  tuios rail-view`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runRailView(fit)
 		},

@@ -15,16 +15,8 @@ func newSplitWindowCommand() *cobra.Command {
 	var ratio int
 	var noFocus, keepOpen, jsonOutput bool
 	cmd := &cobra.Command{
-		Use:   "split-window <left|right|up|down|horizontal|vertical> [command...]",
-		Short: "Divide a pane and open a new one beside it",
-		Long: `Split a pane and print the id of the new pane. The side is where the new
-pane goes. horizontal and vertical put it below or to the right.
-
-Words after the side are the command the new pane runs, as for new-window.
-Without -w, the command splits the pane you run it in, or the focused pane
-outside every pane. Works with no client attached, and turns tiling on.`,
-		Example: `  tuios split-window right
-  tuios split-window down -w build --ratio 30 --no-focus -- tail -f app.log`,
+		Use:       "split-window <left|right|up|down|horizontal|vertical> [command...]",
+		Short:     "Divide a pane and open a new one beside it",
 		Args:      cobra.MinimumNArgs(1),
 		ValidArgs: []string{"horizontal", "vertical", "left", "right", "up", "down"},
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -169,12 +161,7 @@ func newLayoutSaveCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "save <name>",
 		Short: "Save the workspace a session shows as a layout",
-		Long: `Save the panes of the workspace a session shows as a layout template: where
-each pane is, its name and folder, and how the workspace is tiled, with its
-split tree. Works with no client attached. Load it with 'tuios layout load'.`,
-		Example: `  tuios layout save three-up
-  tuios layout save review -s api`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runLayoutTemplate("save", sessionName, args[0], jsonOutput, func(res map[string]any) string {
 				return fmt.Sprintf("Saved layout %s: %v panes, %v.", args[0], res["panes"], res["mode"])
@@ -192,13 +179,7 @@ func newLayoutLoadCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "load <name>",
 		Short: "Load a layout into the workspace a session shows",
-		Long: `Load a layout template into the workspace a session shows. The panes there
-are reused in order, the ones the layout lacks are opened in their folder
-with their name and command, and the ones it does not name are minimized.
-A bsp layout gets its split tree back. Works with no client attached.`,
-		Example: `  tuios layout load three-up
-  tuios layout load review -s api`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runLayoutTemplate("load", sessionName, args[0], jsonOutput, func(res map[string]any) string {
 				return fmt.Sprintf("Loaded layout %s: %v panes, %v opened, %v reused, %v minimized.", args[0], res["panes"], res["opened"], res["reused"], res["minimized"])

@@ -17,14 +17,6 @@ func newRexCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rex",
 		Short: "List, open, start and close the shells of Rex servers",
-		Long: `List, open, start and close the shells of Rex servers. tuios lists this
-machine's Rex server, the hosts in that server's host list, and the servers in
-[rex] servers. A Rex block opens in a tuios pane that runs tuios rex-attach.
-The shell stays on the Rex server. See docs/REX.md.`,
-		Example: `  tuios rex ls
-  tuios rex open build
-  tuios rex new studio
-  tuios rex close a1b2c3d4`,
 	}
 	cmd.AddCommand(newRexLsCommand(), newRexOpenCommand(), newRexNewCommand(), newRexCloseCommand())
 	return cmd
@@ -45,10 +37,7 @@ func newRexLsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ls",
 		Short: "List the Rex servers with their sessions and blocks",
-		Long: `List the Rex servers with their sessions and blocks. Each server shows its
-state: up, connecting or down with the reason. Each block shows its short id,
-its label or title, and the tuios pane that shows it.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			servers, err := listRex(all)
 			if err != nil {
@@ -161,11 +150,7 @@ func newRexOpenCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "open BLOCK",
 		Short: "Show a Rex block in a tuios pane",
-		Long: `Show a Rex block in a tuios pane. BLOCK is the block id, its short id or its
-label. When a tuios pane already shows the block, tuios focuses that pane.
-Otherwise a new pane opens the block with its screen and scrollback. A
-minimized block is shown again in Rex and gets the focus there.`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			servers, err := listRex(false)
 			if err != nil {
@@ -213,9 +198,7 @@ func newRexNewCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "new [SERVER]",
 		Short: "Start a new Rex shell in a tuios pane",
-		Long: `Start a new shell on a Rex server, in a new tuios pane. SERVER is a name from
-tuios rex ls, or any target new-window --rex takes. The default is local.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			target := "local"
 			if len(args) == 1 {
@@ -245,9 +228,7 @@ func newRexCloseCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "close BLOCK",
 		Short: "Close a Rex block and end its shell",
-		Long: `Close a Rex block and end its shell. BLOCK is the block id, its short id or
-its label. A tuios pane that shows the block closes with it.`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			servers, err := listRex(false)
 			if err != nil {

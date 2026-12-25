@@ -32,29 +32,7 @@ func newLocateCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "locate [-- COMMAND...]",
 		Short: "Pick a file:line location from the output of a command",
-		Long: `Run a command and show the file:line locations it prints in a picker.
-
-The picker reads the locations that grep -n, rg -n, rg --vimgrep, go vet,
-go build, go test, tsc, eslint, cargo and Python tracebacks print. Rows come
-in while the command runs. Type to filter the rows. The picker shows the
-lines around the location under the cursor. Press enter to open the file at
-that line in your editor, in a new pane. Press esc to close the picker.
-
-The command's output also goes to this terminal. Without a command, tuios
-locate reads the output of another command from a pipe.
-
-The palette entry "Find locations from a command" asks for the command in
-the picker itself.`,
-		Example: `  # Find every TODO and open one
-  tuios locate -- rg -n TODO
-
-  # Pick a failing test or a vet error
-  tuios locate -- go vet ./...
-  tuios locate -- go test ./...
-
-  # Read the locations from a pipe
-  rg -n 'func main' | tuios locate`,
-		Args: cobra.ArbitraryArgs,
+		Args:  cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			return runLocate(sessionName, args)
 		},

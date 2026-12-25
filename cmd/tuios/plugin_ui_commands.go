@@ -18,7 +18,6 @@ func newPluginCellCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plugin-cell",
 		Short: "Set or clear a dock cell, from a plugin",
-		Long:  "Set or clear a dock cell of the plugin that runs this command. The manifest names the cell in [[cell]], and the plugin needs the ui grant. The daemon keeps the text, so the command can exit.",
 	}
 	var action, pane string
 	set := &cobra.Command{
@@ -48,7 +47,6 @@ func newPluginNotifyCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "plugin-notify TEXT",
 		Short: "Show the person a notification, from a plugin",
-		Long:  "Show the person a notification under the plugin's name. The plugin needs the ui grant.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return pluginVerb("plugin-notify", map[string]any{"text": args[0], "level": level})

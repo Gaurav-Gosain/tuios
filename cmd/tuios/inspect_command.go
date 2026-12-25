@@ -44,40 +44,7 @@ func newInspectCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "inspect",
 		Short: "Show the tree of the screen, like the inspector of a browser",
-		Long: `Show the tree of parts that tuios shows: panes, panels and their rows.
-A screen reader reads the same tree.
-
-With no command, tuios inspect opens the inspector. The tree is on the
-left. The selected part is on the right, and tuios marks it on the screen.
-Press p and click a part of the screen to select it. The tree follows the
-screen while it changes.
-
-With -w, tuios inspect shows the tree of a tuios/ui app in that pane in
-place of the tuios tree.
-
-From inside a pane, the tuios tree needs the admin grant. The tree of an
-app needs no grant. An action on an app needs the admin or respond grant.
-Only this command checks that grant. The app takes actions from every
-program that you run, so the check does not stop another program.
-
-Commands:
-  tree    Print the tree
-  watch   Print each change to the tree
-  find    Print the parts that match a role or a name
-  act     Press, focus or fill a part
-  pick    Wait for a click and print the part under it`,
-		Example: `  # Open the inspector
-  tuios inspect
-
-  # Print the tree of the screen
-  tuios inspect tree
-
-  # Print the tree of the app in a pane, as JSON
-  tuios inspect tree -w editor --json
-
-  # Find the open panel and its selected row
-  tuios inspect find role:dialog`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			src, err := inspectSource(fl)
 			if err != nil {
@@ -97,9 +64,7 @@ func newInspectTreeCommand(fl *inspectFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tree",
 		Short: "Print the tree",
-		Long: `Print the tree, one part per line: its role, its name, its ID, where it
-is on the screen as x,y width x height, its states and its actions.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			src, err := inspectSource(*fl)
 			if err != nil {
@@ -124,14 +89,7 @@ func newInspectWatchCommand(fl *inspectFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "watch",
 		Short: "Print each change to the tree",
-		Long: `Print each change to the tree while it happens, one change per line: a
-part that comes or goes, a new name, value, state or place, and a move of
-the focus. Press ctrl+c to stop.
-
-tuios builds the tree only while a command reads it.`,
-		Example: `  # Print the next change and stop
-  tuios inspect watch --count 1`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			src, err := inspectSource(*fl)
 			if err != nil {
@@ -187,13 +145,7 @@ func newInspectFindCommand(fl *inspectFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "find QUERY",
 		Short: "Print the parts that match a role or a name",
-		Long: `Print the parts that match QUERY, one per line, each after its path.
-Write role:NAME to match the role, name:TEXT to match the name, or plain
-text to match the role, the name, the value or the ID. The match ignores
-case. The exit status is 1 when no part matches.`,
-		Example: `  tuios inspect find role:dialog
-  tuios inspect find 'name:open settings'`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			src, err := inspectSource(*fl)
 			if err != nil {
@@ -233,20 +185,7 @@ func newInspectActCommand(fl *inspectFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "act ID ACTION [VALUE...]",
 		Short: "Press, focus or fill a part",
-		Long: `Run an action on the part with the ID, as a person does with a click or
-keys. The actions of a part are in the tree. tuios parts take press, and
-panes also take focus. A tuios/ui app part can take press, select, fill,
-type and toggle. Select, fill and type take a VALUE.
-
-From inside a pane, an action on the tuios tree needs the admin grant. An
-action on an app needs the admin or respond grant. Only this command checks
-that grant. The app takes actions from every program that you run.`,
-		Example: `  # Press the third row of the open panel
-  tuios inspect act panel:palette:2 press
-
-  # Fill a field of the app in a pane
-  tuios inspect act -w form name fill Ada`,
-		Args: cobra.MinimumNArgs(2),
+		Args:  cobra.MinimumNArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {
 			src, err := inspectSource(*fl)
 			if err != nil {
@@ -266,10 +205,7 @@ func newInspectPickCommand(fl *inspectFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pick",
 		Short: "Wait for a click and print the part under it",
-		Long: `Wait for a click on the tuios screen and print the part under the clicked
-cell, after its path. The click goes to the pick and not to the part. While
-tuios waits, it marks the part under the pointer. Press esc in tuios to stop.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			src, err := inspectSource(*fl)
 			if err != nil {

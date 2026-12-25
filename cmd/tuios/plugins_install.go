@@ -43,14 +43,7 @@ func newPluginsInstallCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install [SOURCE]",
 		Short: "Install, build and enable a plugin from git or a folder",
-		Long: `Install a plugin, build it and enable it.
-
-SOURCE is the name of a plugin of the tuios release, such as pr-status (give a folder of that name as ./pr-status), or owner/repo[/dir][@ref] on github.com, a git URL (https, ssh, git@host:path or file) with an optional @ref, host/path[@ref] as tuios plugins list shows it, or a folder on this machine. Without a ref, tuios uses the default branch. tuios writes the commit to plugins.lock in the config folder.
-
-Without SOURCE, tuios installs each plugin in plugins.lock at its commit. It does not enable them.
-
-tuios shows what the plugin runs and asks first. A plugin runs with your rights. Grants are not a sandbox. You need git.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
 				return installFromLock(cmd, o)

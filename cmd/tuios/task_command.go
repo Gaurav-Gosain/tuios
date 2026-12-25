@@ -23,31 +23,6 @@ func newTaskCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "task",
 		Short: "Hand out work as task cards that panes claim and finish",
-		Long: `Task cards hold the work of a session, one unit each: a title, the prompt for
-the pane that takes it, a stage, and the pane that holds it. The daemon keeps
-them, so they outlive the pane that added them, and they come back after a
-restart with every holder let go.
-
-A pane claims a card with 'tuios task claim --next' and finishes it with
-'tuios task done'. Two panes that claim at once take two cards. A card is let
-go when its pane closes or its agent leaves the pane, and a conductor hears
-it on 'tuios subscribe --types task-changed'.
-
-The stages are todo, plan, doing, verify, review, shipped and done. A claim
-moves a card in todo or plan to doing; 'tuios task stage' moves it by hand.
-
-From inside a pane, a card needs the task grant to change, a pane claims only
-for itself, and it changes only the card it holds unless it holds admin.`,
-		Example: `  # A conductor adds the work
-  tuios task add -p 'Read api/retry.go and add a jitter option, with a test.' make the backoff jitter configurable
-
-  # A worker pane takes the oldest open card, and finishes it
-  tuios task claim --next
-  tuios task done t1
-
-  # What there is, and one card whole
-  tuios task ls --open
-  tuios task get t1`,
 	}
 	cmd.AddCommand(
 		newTaskAddCommand(), newTaskListCommand(), newTaskGetCommand(), newTaskClaimCommand(),
@@ -205,23 +180,7 @@ func newTaskAddCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add [-p PROMPT] [--stage S] [--project URL] [--harness ID] [--machine M] [--ask-first] TITLE...",
 		Short: "Add a task card",
-		Long: `Add a task card. The words are joined with spaces into its title. -p gives the
-prompt for the pane that takes it, at most 16 KiB; '-p -' reads it from
-standard input. The card starts in todo unless --stage says otherwise.
-
---project names the repository the card is for, by its origin URL, or . for
-the repository of the current folder. The card then shows on that
-repository's board in every session and on linked machines, and a pane on
-another machine can claim it.
-
---harness names the agent the card is for, such as claude-code: pull dispatch
-gives it only to that agent. --ask-first keeps it for a person to start:
-dispatch never gives it to an agent (tuios task dispatch).
-
---machine says where the card's agent starts: any for the machine with the
-most room, this one or a linked one (place-agent), or one linked
-machine's name. Omit it for this machine.`,
-		Args: cobra.MinimumNArgs(1),
+		Args:  cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if prompt == "-" {
 				b, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
@@ -276,14 +235,7 @@ func newTaskListCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ls",
 		Short: "List the task cards",
-		Long: `List the session's task cards, oldest first: each card's id, stage, the pane
-that holds it, its age, and its title. A blocked card is marked with !.
-
---project lists one repository's cards from every session (. is the
-repository of the current folder), and --hosts also asks each linked machine
-for its own cards of it. A row from another machine names it in HOST; claim,
-release or finish that card with -s HOST:SESSION.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if allSessions && f.session != "" {
 				return errfmt.Errorf("--all-sessions lists every session, so it takes no --session")
@@ -436,7 +388,6 @@ func newTaskGetCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get ID",
 		Short: "Show one task card whole",
-		Long:  `Show one task card: its stage, holder, block, prompt, attachments and history.`,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return callTask(f, "", "get-task", map[string]any{"id": args[0]}, describeTask)
@@ -492,14 +443,7 @@ func newTaskClaimCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "claim [ID | --next] [-w PANE]",
 		Short: "Take a task card for a pane",
-		Long: `Take a task card for a pane: the card by its id, or with --next the oldest card
-no pane holds that is not blocked or done. From inside a pane the card is taken
-for that pane; outside one, name the pane with -w.
-
-The first line printed is the card's id and its title, separated by a space,
-so a script can read it: id=$(tuios task claim --next | cut -d' ' -f1). With
-nothing to take, it fails with no_task.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			switch {
 			case next && len(args) > 0:
@@ -566,7 +510,6 @@ func newTaskRemoveCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rm ID",
 		Short: "Remove a task card",
-		Long:  `Remove a task card and its history. From inside a pane this needs the admin grant.`,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			t, err := dialSessionTarget(f.session)
@@ -619,11 +562,7 @@ func newTaskBlockCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "block ID [REASON...] [--clear]",
 		Short: "Mark a task card stuck, or lift the mark",
-		Long: `Mark a task card stuck, with what it waits on, or with --clear lift the mark. A
-blocked card keeps its holder and its stage, and claim --next skips it. A done
-card cannot be blocked. To let a card go, use 'tuios task release'. From inside
-a pane, only the card the pane holds.`,
-		Args: cobra.MinimumNArgs(1),
+		Args:  cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			reason := strings.Join(args[1:], " ")
 			switch {

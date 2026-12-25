@@ -50,36 +50,7 @@ func newBarStatusCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "bar-status",
 		Short: "Print the agent state for a status bar, as one JSON line",
-		Long: `Print what your agents need from you as one JSON line, for a status bar.
-
-The line has the fields a Waybar custom module reads: text, alt, tooltip and
-class. text is the number of items that need you. When nothing needs you, it is
-the number of agents that work, and when no agent works, it is empty. alt and
-class are the same word:
-
-  needs-you  an agent waits on an approval, a question or a plan, or has failed
-  mail       an agent sent you mail
-  working    an agent works
-  review     an agent finished a turn that nobody has looked at
-  idle       nothing of the above
-  error      the daemon runs but refused a call; the tooltip says why
-  off        the tuios daemon does not run
-
-The line also has needs_you, mail, review and working as numbers, and rows: the
-items that need you, oldest first, at most 8. It covers every session on
-this machine and the items of every linked host.
-
---follow prints a line at the start and a new line each time the line changes.
-It waits on the daemon's event stream and does no work while nothing changes.
-When the daemon stops, it prints an off line and waits for the daemon to start
-again. When the daemon refuses a call, it prints an error line and tries again
-after a pause that grows to a minute.`,
-		Example: `  # One line, for a bar that runs the command at an interval
-  tuios bar-status
-
-  # A line per change, for a Waybar custom module with "return-type": "json"
-  tuios bar-status --follow`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if follow {
 				startPprofServer()

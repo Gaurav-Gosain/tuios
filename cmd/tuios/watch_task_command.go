@@ -26,26 +26,6 @@ type watchTaskFlags struct {
 func addWatchTask(cmd *cobra.Command) {
 	var f watchTaskFlags
 	cmd.Use = "task [NAME [-- COMMAND...]]"
-	cmd.Long += `
-
-Watch tasks: 'tuios task NAME -- COMMAND' opens a pane named NAME that runs
-COMMAND. The task runs again when a file under its folder changes. Git ignored
-files and the .git folder do not count. --on picks the files, such as
---on '**/*.go'. A burst of changes runs the task once. ctrl+r in the pane runs
-it again. ctrl+c stops the run, and a second ctrl+c closes the task. Minimize
-the pane to keep it in the dock: the dock item shows whether the last run
-passed or failed, with its exit code.
-
-'tuios task NAME' with no command runs the [[tasks.watch]] entry called NAME
-from the config. A NAME that is also a subcommand, such as add or ls, runs the
-subcommand.`
-	cmd.Example += `
-
-  # Run the tests again on every save of a Go file
-  tuios task tests --on '**/*.go' -- go test ./...
-
-  # Run the [[tasks.watch]] entry called build
-  tuios task build`
 	cmd.Args = cobra.ArbitraryArgs
 	cmd.RunE = func(c *cobra.Command, args []string) error {
 		if len(args) == 0 {

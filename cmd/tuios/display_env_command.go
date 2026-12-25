@@ -19,26 +19,7 @@ func newDisplayEnvCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "display-env",
 		Short: "Print the display of a session as export lines",
-		Long: `Print the display of a session as export lines.
-
-A daemon that started without a display, for example over ssh, gives new
-panes the display of the local client that attached or used the session last.
-This is display = "follow" in [daemon], the default. A shell that started
-before that client attached has no display. Run this line in the shell, or
-put it in your shell rc:
-
-  eval "$(tuios display-env 2>/dev/null)"
-
-The command prints export lines for WAYLAND_DISPLAY, DISPLAY and XAUTHORITY.
-WAYLAND_DISPLAY names the link of the session, also before a client attaches.
-The command prints nothing when the follow is off.
-
-In a pane, the session is the session of the pane. Outside a pane, give it
-with -s.`,
-		Example: `  eval "$(tuios display-env)"
-  tuios display-env -s work
-  tuios display-env -s work --json`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			name := paneSessionOr(sessionName)
 			if name == "" {

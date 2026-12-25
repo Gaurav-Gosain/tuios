@@ -59,23 +59,7 @@ func newDoctorShellCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "shell",
 		Short: "Report which panes' shells mark their commands, for tuios run",
-		Long: `Report, for every pane, whether its shell marks its commands with OSC 133.
-
-tuios run, wait-for command-finished and capture-pane --last-command read where
-a command starts and ends, and its exit status, from those marks. A pane whose
-shell sends none is refused with no_shell_integration.
-
-tuios turns the marks on in the bash and zsh shells it starts, and changes no
-file of yours. fish 4 and nushell send them by themselves. A pane that started
-before you turned this on keeps its old shell, so open a new pane. With
-[shell] integration = "off", or for bash before 4.4, this prints the lines that
-turn the marks on for the shell new panes run: zsh, bash and fish have a recipe.
-A pane counts once its shell has drawn one prompt with the marks on. A shell
-that marks its prompts and not its commands is flagged as prompt marks only
-once a command has run there, and run refuses it.`,
-		Example: `  tuios doctor shell
-  tuios doctor shell -s work --json`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			preferred, integration := "", config.ShellIntegrationAuto
 			if cfg, err := config.LoadUserConfig(); err == nil && cfg != nil {

@@ -45,71 +45,7 @@ func newPaneViewCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pane-view",
 		Short: "Show one pane in this terminal, with no tuios around it",
-		Long: `Show one tuios pane in this terminal, with no tuios around it.
-
-The pane's output goes to this terminal as it is, and what you type goes to
-the pane. Ctrl-C and every other key reach the program in the pane. Close
-this terminal, or end pane-view with a signal, to stop viewing. The pane and
-its session keep running.
-
-A TML window, such as tuios tml show --pane opens, shows a surface rather
-than a program. pane-view draws the surface as tuios draws it, in your tuios
-theme, at the size of this terminal, and gives it your keys, clicks and
-pastes. In a popup, an esc the surface does not use closes it. Run inside a
-tuios pane, pane-view draws the surface but gives it no input, and its last
-line says so. A TML window on another machine (-s HOST:SESSION) shows its
-placeholder instead.
-
-pane-view does not attach. With --size follow (the default), the pane takes
-this terminal's size while no tuios client shows the session; with several
-viewers, the largest. When the last viewer leaves, the pane goes back to its
-own size. While a client shows the session, the pane is only made smaller to
-fit this terminal. A zoomed pane is different: it takes the whole size of this
-terminal, and a client with fewer rows shows the top rows of the pane. With
---size pane, the pane keeps its own size and is only made smaller.
-
-pane-view tells the daemon this terminal's colours and graphics, so a
-program in the pane that asks sees this terminal while no client shows the
-session.
-
-In a terminal that reads OSC 7501, such as Rex, pane-view reports the pane's
-agent state there as one record, and clears it when the state is gone and
-when pane-view ends. The pane's own OSC 7501 is then not passed through.
-
-With --new, pane-view opens a new pane and shows it. The pane is in the
-session rex unless -s names another, and the session starts with no client
-when it is missing. The new pane starts in --cwd, else in this folder. Put a
-command after -- to run it in place of the shell.
-
-pane-view --new and --own make the pane belong to this terminal:
-
-- In a Rex block, pane-view tells Rex to run it again after Rex restarts, so
-  the block shows the same pane again. tuios must be on your login shell's
-  PATH for this.
-- When you close the Rex block, the pane ends at once, also while Rex keeps
-  the closed block for Undo Close. When Rex quits, stops or crashes, the
-  pane keeps running.
-- When the program in the pane exits, the pane ends and the Rex block closes.
-- SIGUSR1 makes pane-view leave the pane running when its terminal closes.
-
-When pane-view shows a pane, it first writes the pane's history, up to
---history rows, into this terminal's scrollback.
-
-Exit status: the status of the pane's program, 128 plus the signal that
-ended it, 3 when the pane's window closed with its program still running
-or its TML surface closed, and 1 for an error.`,
-		Example: `  # Show the pane named build of the session work
-  tuios pane-view -s work -w build
-
-  # Keep the pane at the size the session gives it
-  tuios pane-view -s work -w build --size pane
-
-  # Show a pane of the session work on the host build, through the link
-  tuios pane-view -s build:work -w agent
-
-  # Open a new pane in the session rex and show it, as a Rex block does
-  tuios pane-view --new --cwd ~/src/app`,
-		Args: cobra.ArbitraryArgs,
+		Args:  cobra.ArbitraryArgs,
 		RunE: func(_ *cobra.Command, args []string) error {
 			if rexWatch {
 				return runRexWatch()

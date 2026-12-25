@@ -18,35 +18,7 @@ func newSetLeadAnswersCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set-lead-answers",
 		Short: "Let a lead agent answer the prompts of the agents it started",
-		Long: `Let a lead agent answer the prompts of the agents that it started itself.
-Without this, only you answer the approval of a child agent.
-
-  startup  what a harness asks before its first turn: whether to trust the
-           folder, whether to trust new hooks, an update offer
-  tools    the approval of one tool call. The lead allows it once or denies
-           it. "Always" stays yours.
-  none     neither, which is how every pane starts
-
-Run this command in a terminal outside tuios. It is refused in every pane,
-also in one with the admin and respond grants. The lead does not reach the
-agents of another pane or its own prompts, and the agents it starts do not
-get the setting.
-
-The lead reads the prompt with 'tuios peek-prompt', then answers with
-'tuios respond' and the prompt id. It cannot send keys to the prompt. Each
-answer goes into the agent log of the child and into your Inbox.
-
-With --session and no --window, it applies to each pane that is in the
-session now and that no agent started.`,
-		Example: `  # The lead answers the start-up prompts of its workers
-  tuios set-lead-answers -s work -w lead --allow startup
-
-  # It answers their tool calls too
-  tuios set-lead-answers -s work -w lead --allow startup,tools
-
-  # Stop it
-  tuios set-lead-answers -s work -w lead --allow none`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			switch {
 			case len(allow) == 0:

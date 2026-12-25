@@ -35,33 +35,7 @@ func newServerCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "server --listen ADDR",
 		Short: "Serve this machine's daemon over TRP (experimental)",
-		Long: `Serve this machine's tuios daemon over TRP, the tuios remote protocol.
-
-TRP is experimental and off by default. It runs only while this command runs.
-A client connects with 'tuios connect tuios://HOST[:PORT]/SESSION'.
-
-TRP runs over QUIC on UDP, and over TLS on TCP when UDP is blocked, on the
-same port. The server proves its key with a pin, the SHA-256 of its public
-key. A client proves an SSH key of the user: the server accepts the keys in
-~/.ssh/authorized_keys, or in the file --authorized-keys names. The server
-key is made on the first run and kept in the state folder of tuios.
-
-When the link to a client drops, the server keeps the session for 24 hours,
-so the client can resume it. Set the time with --hold or with
-daemon.trp_hold_minutes. A hold of 0 keeps the session until the server stops.
-A program on this machine never waits for a client that is cut off.
-
-Run it outside a tuios pane, for example as a service. The daemon treats the
-calls of a process in a pane as calls from that pane.`,
-		Example: `  # Serve on port 7878
-  tuios server --listen :7878
-
-  # Keep a session with no connection for a week
-  tuios server --listen :7878 --hold 168h
-
-  # Print the pin of the server key
-  tuios server pin`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if listen == "" {
 				return errors.New("TRP is off by default. Give --listen ADDR, such as --listen :7878, to turn it on")
@@ -165,66 +139,7 @@ func newConnectCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "connect TARGET",
 		Short: "Attach to a daemon on another machine over TRP (experimental)",
-		Long: `Attach to the tuios daemon of another machine over TRP, the tuios remote
-protocol. TRP is experimental. The host links of tuios stay on SSH.
-
-TARGET is tuios://HOST[:PORT]/SESSION, or the name of a host in the [hosts]
-table. The port is 7878 when the URI names none. Without a session, the most
-recent session of the host is attached. A session that does not exist is
-made.
-
-TARGET can also be tuios://NODE/SESSION. NODE is the node id of the server:
-52 characters that name its key. The client keeps the node id of each
-server that it connects to, in known_nodes, with the last address that
-worked. A node id URI then goes to that address. It has no port.
-
-The client checks the key of the server against a pin that it keeps. To get
-the pin the first time, give the name of a host in the [hosts] table:
-'tuios connect build' asks the daemon of build for the pin over the SSH link
-of the host, keeps it, and connects. Or give the pin with --pin, or in the
-URI as ?pin=SHA256:.... When the key of the server changes, the client
-refuses to connect: check the new key with 'tuios server pin' on the server,
-then run 'tuios connect --forget ADDR'.
-
-The client proves an SSH key from ssh-agent or ~/.ssh. Its public key must be
-in ~/.ssh/authorized_keys on the server.
-
-After a lost connection, the client connects again and the session goes on.
-Pane output that came while the link was down is sent then.
-
-On a slow link, a pane that falls behind shows its newest screen in place of
-every byte of its output. Typed text shows before the server echoes it, with
-an underline until the echo comes. Use --state-sync=false and --predict off
-to turn these off.
-
-With --forward PORT, the client attaches to nothing. It listens on 127.0.0.1
-here, as 'tuios forward' does, and each connection to it reaches PORT on the
-loopback of the server over TRP. The first line on stdout is the local
-address. The forward runs until you stop it with Ctrl+C.`,
-		Example: `  # The first time: get the pin over the SSH link of build
-  tuios connect build
-
-  # Later, straight over TRP
-  tuios connect tuios://buildbox/work
-
-  # Give the pin by hand
-  tuios connect --pin SHA256:... tuios://buildbox:7878/work
-
-  # Or give the pin in the URI
-  tuios connect 'tuios://buildbox:7878/work?pin=SHA256:...'
-
-  # Send one verb and print its result
-  tuios connect tuios://buildbox --call list-sessions
-
-  # Send every byte of output and show only what the server echoes
-  tuios connect --state-sync=false --predict off tuios://buildbox/work
-
-  # Connect by the node id of a server that you reached before
-  tuios connect tuios://NODE/work
-
-  # Reach port 8080 on the loopback of the server
-  tuios connect tuios://buildbox --forward 8080`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runConnect(args[0], o)
 		},

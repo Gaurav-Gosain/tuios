@@ -49,6 +49,7 @@ type flagDoc struct {
 }
 
 func commandDocs(c *cobra.Command, allPlatforms bool) []commandDoc {
+	applyCmdDocsTree(c)
 	var out []commandDoc
 	base := strings.Count(c.CommandPath(), " ")
 	var walk func(c *cobra.Command, platform string)

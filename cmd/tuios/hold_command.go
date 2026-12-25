@@ -25,32 +25,6 @@ func newHoldCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hold",
 		Short: "Take, check and release named holds on this machine",
-		Long: `A hold is a named lock that the daemon keeps for all of its sessions. Use one
-for shared machine state: a quiet window for timing runs, a shared tool that
-must not restart, or a pull request that a landing train owns.
-
-A build script runs 'tuios hold check NAME' first and stops when it fails. A
-pane that must wait runs 'tuios wait-for hold-released NAME'.
-
-A hold ends when its holder releases it, when its --ttl ends, or when the
-holder pane closes. A hold taken outside a pane needs --ttl. A live upgrade, a
-restart and a crash of the daemon keep the holds.
-
-From inside a pane, taking and releasing a hold needs the grant that
-send-agent-message needs. Releasing another holder's hold needs the admin
-grant and --force.`,
-		Example: `  # Hold the machine quiet for timing runs, for at most four hours
-  tuios hold take quiet-window --reason 'timing gates run' --ttl 4h
-
-  # In a build script: stop while the machine is held
-  tuios hold check quiet-window || exit 1
-
-  # Wait for it, then build
-  tuios wait-for hold-released quiet-window --timeout 14400000
-
-  # What is held, and the end of the window
-  tuios hold ls
-  tuios hold release quiet-window`,
 	}
 	cmd.AddCommand(newHoldTakeCommand(), newHoldReleaseCommand(), newHoldCheckCommand(), newHoldListCommand())
 	return cmd
@@ -63,10 +37,7 @@ func newHoldTakeCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "take NAME",
 		Short: "Take a named hold",
-		Long: `Take a named hold. A take of a hold you already have renews it with the new
-reason and ttl. A hold another holder has fails with the code held, and the
-message names the holder.`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if strings.TrimSpace(reason) == "" {
 				return errfmt.Errorf("--reason is required: it tells the panes that wait what the hold is for")
@@ -112,9 +83,7 @@ func newHoldReleaseCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "release NAME",
 		Short: "Release a named hold",
-		Long: `Release a named hold. A name no one holds is not an error. Releasing another
-holder's hold needs the admin grant and --force.`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			params := map[string]any{"name": args[0]}
 			if force {
@@ -151,9 +120,7 @@ func newHoldCheckCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check NAME",
 		Short: "Exit 0 when a hold is free, and fail when it is held",
-		Long: `Exit 0 when no one holds NAME. When it is held, fail with the code held and
-say who holds it, why, and for how long. Run it first in a build script.`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			raw, err := localVerb("check-hold", map[string]any{"name": args[0]}, 0, jsonOut)
 			if err != nil {

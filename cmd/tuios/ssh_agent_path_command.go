@@ -15,21 +15,7 @@ func newSSHAgentPathCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ssh-agent-path",
 		Short: "Print the ssh agent link of a session",
-		Long: `Print the ssh agent link of a session.
-
-With ssh_agent = "follow" in [daemon], each session has a link to the ssh
-agent socket of the client that attached or used the session last. New panes
-get SSH_AUTH_SOCK set to the link. A shell that started before you set the
-option keeps its old value. Put this in your shell rc to use the link:
-
-  p=$(tuios ssh-agent-path 2>/dev/null) && export SSH_AUTH_SOCK="$p"
-
-In a pane, the session is the session of the pane. Outside a pane, give it
-with -s. The command fails when ssh_agent is not "follow".`,
-		Example: `  tuios ssh-agent-path
-  tuios ssh-agent-path -s work
-  tuios ssh-agent-path -s work --json`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			name := paneSessionOr(sessionName)
 			if name == "" {

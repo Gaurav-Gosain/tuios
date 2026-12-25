@@ -28,34 +28,9 @@ type keepAwakeStatus struct {
 func newKeepAwakeCmd() *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
-		Use:     "keep-awake [status|off|busy|agents|on]",
-		Aliases: []string{"awake"},
-		Short:   "Keep the machine awake while panes are busy",
-		Long: `Keep the machine awake while panes are busy.
-
-With no argument or with status, the command shows the mode and the hold.
-With a mode, it sets daemon.keep_awake, applies it at once and saves it to
-config.toml.
-
-  busy    The machine stays awake while a pane on this machine runs a command
-          or an agent in it works. The hold starts after 3 seconds and ends
-          15 seconds after the last busy pane.
-  agents  The machine stays awake while an agent pane on this machine works.
-  on      The machine stays awake while the daemon runs.
-  off     The machine sleeps as its own settings say. This is the default.
-
-The cup on the dock shows the mode. A click on it turns busy on or off.
-On a Mac on battery, a closed lid still puts the Mac to sleep.
-
-The daemon holds the machine awake, so it works with no client attached and
-on a host. Only sleep is held off. The display can still dim and lock.
-On Linux the daemon uses systemd-inhibit, on macOS caffeinate, and on Windows
-SetThreadExecutionState.`,
-		Example: `  tuios keep-awake
-  tuios awake busy
-  tuios keep-awake agents
-  tuios keep-awake off
-  tuios keep-awake --json`,
+		Use:       "keep-awake [status|off|busy|agents|on]",
+		Aliases:   []string{"awake"},
+		Short:     "Keep the machine awake while panes are busy",
 		Args:      cobra.MaximumNArgs(1),
 		ValidArgs: append([]string{"status"}, config.KeepAwakeModes...),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -125,11 +100,7 @@ func newDoctorKeepAwakeCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "keep-awake",
 		Short: "Check that tuios can keep this machine awake",
-		Long: `Check that tuios can keep this machine awake.
-
-The command checks the program the daemon uses to hold the machine awake.
-When a daemon runs, it also shows daemon.keep_awake and the hold.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runDoctorKeepAwake(cmd.OutOrStdout())
 		},

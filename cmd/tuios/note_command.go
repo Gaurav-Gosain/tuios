@@ -13,26 +13,6 @@ func newNoteCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "note",
 		Short: "Set, read or clear the return note of a session or a pane",
-		Long: `A note is one short line on a session or a pane. It says what the session
-is for or what comes next. tuios shows it in the dock when you come back to
-the session, in the sidebar, in go-to and in the Inbox.
-
-The note is kept with the session. It survives a detach and a daemon restart.
-A note is at most 200 bytes on one line.
-
-From inside a pane, the note goes on this pane's session. Add -w to put it on
-one pane.`,
-		Example: `  # Say what comes next before you stop
-  tuios note set next: run the migration
-
-  # Read it back
-  tuios note get
-
-  # A note on one pane
-  tuios note set -w build waiting for CI
-
-  # Remove the note
-  tuios note clear`,
 	}
 	cmd.AddCommand(newNoteSetCommand(), newNoteGetCommand(), newNoteClearCommand())
 	return cmd
@@ -49,11 +29,7 @@ func newNoteSetCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set TEXT...",
 		Short: "Set the note",
-		Long: `Set the note of a session, or of a pane with -w. The words are joined with
-spaces. Newlines become spaces, and the note is cut to 200 bytes.`,
-		Example: `  tuios note set next: run the migration
-  tuios note set -s work "next: review the payments PR"`,
-		Args: cobra.MinimumNArgs(1),
+		Args:  cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runSetNote(sessionName, window, strings.Join(args, " "), jsonOutput)
 		},
@@ -69,7 +45,6 @@ func newNoteGetCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get",
 		Short: "Print the note",
-		Long:  `Print the note of a session, or of a pane with -w. Prints nothing when there is no note.`,
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runGetNote(sessionName, window, jsonOutput)
@@ -86,7 +61,6 @@ func newNoteClearCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "clear",
 		Short: "Remove the note",
-		Long:  `Remove the note of a session, or of a pane with -w.`,
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runSetNote(sessionName, window, "", jsonOutput)

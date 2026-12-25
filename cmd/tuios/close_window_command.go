@@ -13,20 +13,7 @@ func newCloseWindowCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "close-window <window>",
 		Short: "Close one pane",
-		Long: `Close one pane and stop its program. Name the pane by its name, its id or
-the number list-windows prints.
-
-Inside a tuios pane, the session is the session of the pane. Outside, it is the
-most recently active session. -s names a different one.
-
-It works with no client attached. A pane whose program has exited stays in
-list-windows until something closes it.`,
-		Example: `  # Close the pane named build
-  tuios close-window build
-
-  # Close a pane by id in the session work
-  tuios close-window -s work 86e5e19f`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runCloseWindow(sessionName, args[0], jsonOutput)
 		},

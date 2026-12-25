@@ -40,28 +40,7 @@ func newTMLRenderCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "render FILE",
 		Short: "Print a TML document drawn as text",
-		Long: `Print a TML document drawn as text, as tuios draws it in a pane. It opens
-nothing and needs no daemon.
-
-FILE is a TML text or TML JSON file, or - for standard input. tuios checks the
-document first. When the document has errors, the command prints each problem
-with the fix and exits with status 1.
-
-The width is the terminal's width, or 100 when standard output is not a
-terminal. Without --height, the document gets the rows it takes. The text has
-the margin a pane keeps around a surface.
-
-Read the output before you show a document, and after each change. Look for
-cut text, empty charts and boxes that do not line up.`,
-		Example: `  # Check how a dashboard looks before you show it
-  tuios tml render dash.tml
-
-  # Draw it at the size of a small pane, on its second tab
-  tuios tml render dash.tml --width 60 --height 20 --tab log
-
-  # Draw it with other values in its state
-  tuios tml render dash.tml --state '{"runs":12}'`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runTMLRender(args[0], o, os.Stdin, os.Stdout, os.Stderr)
 		},

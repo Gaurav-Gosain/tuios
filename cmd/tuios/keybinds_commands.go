@@ -20,10 +20,6 @@ func newKeybindsCommand() *cobra.Command {
 		Use:     "keybinds",
 		Aliases: []string{"keys", "kb"},
 		Short:   "List, check and change keybindings",
-		Long: `List the keybindings, check them for conflicts, and change them in config.toml.
-
-Start with "tuios keybinds list". Use "tuios keybinds explain <key>" to see
-what one key does.`,
 	}
 
 	keybindsCmd.AddCommand(
@@ -45,23 +41,7 @@ func newKeybindsListCommand() *cobra.Command {
 	keybindsListCmd := &cobra.Command{
 		Use:   "list",
 		Short: "List every keybinding and the action it runs",
-		Long: `List every action and the keys that run it, as your config.toml sets them.
-
-The list has one table for each scope. A scope is where the keys act: window
-mode, terminal mode, the sidebar, the Inbox, or a prefix menu such as ctrl+b L.
-Each key in a prefix menu shows with its chord.
-
-After the scopes, the list shows the fixed keys. tuios reads these keys itself,
-and you cannot rebind them: copy mode, hints mode, the message view, the list
-keys and the mouse. The last table shows the actions that have no key.
-
-Use --json to get the same rows as a JSON array.`,
-		Example: `  # Show every keybinding
-  tuios keybinds list
-
-  # Find the keys of one action
-  tuios keybinds list --json | jq '.[] | select(.action == "toggle_tiling")'`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return listKeybindings(keybindsListJSON)
 		},
@@ -74,9 +54,6 @@ func newKeybindsCustomCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list-custom",
 		Short: "List the keybindings that differ from the defaults",
-		Long: `List only the keybindings that your config.toml changes.
-
-Each row shows the default keys and your keys.`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return listCustomKeybindings()
 		},
@@ -91,13 +68,6 @@ func newKeybindsDoctorCommand() *cobra.Command {
 	keybindsDoctorCmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Report keybinding conflicts",
-		Long: `Report each key that two actions claim, each key that tuios takes from the
-pane, and each of those keys that a common program uses.
-
-Each finding names its evidence. "certain" comes from the tuios key routing.
-"observed" comes from a pane. "reference" comes from a list of common program
-defaults, and is not detection. --json prints the same report that the keybind
-manager shows.`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return keybindsDoctor(keybindsJSON, keybindsGuest)
 		},
@@ -117,11 +87,7 @@ func newKeybindsExplainCommand() *cobra.Command {
 	keybindsExplainCmd := &cobra.Command{
 		Use:   "explain <key>",
 		Short: "Say what tuios does with one key",
-		Long: `Show each scope that the key acts in, and whether the program in the pane
-gets the key. Also show the key that the terminal sends the same way, and the
-common programs that use the key. The key recorder in the keybind manager
-shows the same answer.`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return keybindsExplain(args[0], keybindsJSON, keybindsGuest)
 		},
@@ -136,21 +102,7 @@ func newKeybindsUnbindCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "unbind <action> [key]",
 		Short: "Take a key off one action",
-		Long: `Take a key off one action and write the change to config.toml.
-
-Name a key to remove that one. Name none and the action loses every key it has.
-An action with no keys is written as an empty list, which is different from
-leaving it out of the file: an action the file does not mention gets its default
-back at the next load, and an empty list does not.
-
-This changes one action. To stop tuios taking a key at all, so the program in
-your pane receives it, use ` + "`tuios keybinds free`" + `.`,
-		Example: `  # Stop w closing a window, leaving x
-  tuios keybinds unbind close_window w
-
-  # Leave the action with no key at all
-  tuios keybinds unbind close_window`,
-		Args: cobra.RangeArgs(1, 2),
+		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			key := ""
 			if len(args) > 1 {
@@ -165,24 +117,7 @@ func newKeybindsFreeCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "free <key>",
 		Short: "Hand a key back to the program in the pane",
-		Long: `Take one key off every action in every scope and write the change to
-config.toml.
-
-Every scope at once is the point. A key tuios still claims anywhere is a key the
-program in your pane never sees, so freeing one table at a time does not free
-the key. Each action that runs out of keys is written as an empty list, so the
-default does not come back at the next load.
-
-Two things this cannot take. The leader key is keybindings.leader_key rather
-than an entry in a table, so it is moved rather than unbound. A few keys are
-read by the input path itself and have no config entry. Either way the command
-says so instead of reporting a success.`,
-		Example: `  # Give alt+left back to your shell
-  tuios keybinds free alt+left
-
-  # Check first: this says every scope the key acts in
-  tuios keybinds explain alt+left`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return keybindsFree(args[0])
 		},
@@ -193,21 +128,7 @@ func newKeybindsPresetCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "preset [name]",
 		Short: "Show or set the keybind preset: tuios, or the keys of tmux",
-		Long: `With no name, print the preset in use and its leader. With a name, use that
-preset and write it to config.toml.
-
-A preset changes the leader, the keys after the leader and the terminal-mode
-keys. Window mode, the sidebar, copy mode and the Inbox keep the tuios keys.
-A tuios feature whose key the preset uses moves to the tuios menu: press the
-leader, then ctrl+t, then the key it had.
-
-Your own bindings in config.toml win over the preset. Setting a preset
-removes keybindings.leader_key, so the leader is the preset's.`,
-		Example: `  tuios keybinds preset
-  tuios keybinds preset tmux
-  tuios keybinds preset list
-  tuios keybinds preset show tmux`,
-		Args: cobra.MaximumNArgs(2),
+		Args:  cobra.MaximumNArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			switch {
 			case len(args) == 0:
@@ -230,13 +151,7 @@ func newKeybindsCheatSheetCommand() *cobra.Command {
 	keybindsCheatSheetCmd := &cobra.Command{
 		Use:   "cheatsheet [preset]",
 		Short: "Show what a keybind preset keeps, moves and does not have",
-		Long: `Print a preset's keys in three groups: the keys that do what they do in the
-other multiplexer, the tuios keys the preset moved and where they are now, and
-what the other multiplexer has that tuios does not. With no name, the preset in
-use.`,
-		Example: `  tuios keybinds cheatsheet tmux
-  tuios keybinds cheatsheet --json`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			name := ""
 			if len(args) == 1 {

@@ -118,21 +118,8 @@ func stableTuiosPath() (string, error) {
 
 func newDaemonAppCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "daemon-app",
-		Short: "Run the daemon as a macOS app, so panes keep local network access",
-		Long: `Run the daemon as a macOS app, so panes keep local network access.
-
-On macOS, a program needs permission to connect to devices on your local
-network. The permission belongs to an app. A daemon that a terminal started
-loses that app when the terminal quits. Then programs in your panes get
-"No route to host" for local addresses.
-
-'tuios daemon-app install' writes a small app, TUIOS Daemon, that starts the
-daemon. Allow TUIOS Daemon one time in System Settings > Privacy & Security >
-Local Network. When the app is installed, tuios starts each new daemon through it.
-
-Do not install the app again after you allow it. The permission is tied to
-the app's signature. An update of tuios does not change the app.`,
+		Use:         "daemon-app",
+		Short:       "Run the daemon as a macOS app, so panes keep local network access",
 		Hidden:      runtime.GOOS != "darwin",
 		Annotations: map[string]string{platformAnnotation: "darwin"},
 	}
@@ -150,9 +137,7 @@ func newDaemonAppInstallCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Write and sign the TUIOS Daemon app",
-		Example: `  tuios daemon-app install
-  tuios daemon-app install --login`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if runtime.GOOS != "darwin" {
 				return errDaemonAppNotDarwin()

@@ -34,7 +34,6 @@ func newRexAttachCommand() *cobra.Command {
 		Use:    "rex-attach [TARGET]",
 		Short:  "Run a Rex shell as the program of this pane",
 		Hidden: true,
-		Long:   `Run a shell of a Rex server as the program of this pane. tuios new-window --rex starts it.`,
 		Args:   cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			target := ""

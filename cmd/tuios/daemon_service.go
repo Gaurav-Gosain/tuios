@@ -75,13 +75,7 @@ func newDaemonInstallServiceCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install-service",
 		Short: "Start the daemon when you log in, or at boot on Linux",
-		Long: `Install the daemon as a service of your user: a systemd user unit on
-Linux, a launchd agent on macOS, a Task Scheduler task on Windows. A crash
-starts the daemon again. A daemon that runs now continues, and moves under
-the service when it starts again. See docs/SESSIONS.md.`,
-		Example: `  tuios daemon install-service
-  tuios daemon install-service --dry-run`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runInstallService(cmd.OutOrStdout(), binary, dryRun)
 		},

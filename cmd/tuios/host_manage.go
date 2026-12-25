@@ -35,38 +35,8 @@ func newHostsSubcommands() []*cobra.Command {
 	var add hostAddFlags
 
 	addCmd := &cobra.Command{
-		Use:   "add <name> <addr>",
-		Short: "Add a machine to the [hosts] config table",
-		Long: `Add a machine this daemon may ask for listings.
-
-The name is what you type to name the machine. It accepts letters, digits, dot,
-dash and underscore. The address is anything ssh understands, including an
-ssh_config alias.
-
-The change takes effect at once. A running daemon reads the config file and
-opens the link. You do not have to restart it.
-
-The link is tested at once, for a few seconds, and the result is printed. A
-host that does not answer is still added. Run 'tuios hosts test NAME' when it
-is awake.
-
-The link finds tuios on the host by itself. It looks on the PATH, then at the
-known install paths, then in a login shell. Add --command to run a given binary
-instead. Then nothing is looked for.
-
-To open a session on the host in this client, run
-'tuios attach --host NAME SESSION', or press enter on its row in the rail.`,
-		Example: `  # A machine you reach as user@host
-  tuios hosts add build gaurav@buildbox
-
-  # An ssh_config alias
-  tuios hosts add work workstation
-
-  # Run a given tuios binary on the host instead of the one the link finds
-  tuios hosts add build gaurav@buildbox --command /opt/tools/tuios
-
-  # A machine behind a jump host
-  tuios hosts add lab lab-01 --ssh-option -J --ssh-option bastion`,
+		Use:               "add <name> <addr>",
+		Short:             "Add a machine to the [hosts] config table",
 		Args:              cobra.RangeArgs(1, 2),
 		ValidArgsFunction: completeHostAddArgs,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -84,16 +54,9 @@ To open a session on the host in this client, run
 	addCmd.Flags().StringVar(&add.reposRoot, "repos-root", "", "Where the host keeps its checkouts, as the host reads it (e.g. ~/src). fan --host and worktree new --host look there")
 
 	removeCmd := &cobra.Command{
-		Use:     "remove <name>",
-		Aliases: []string{"rm"},
-		Short:   "Remove a machine from the [hosts] config table",
-		Long: `Remove a machine from the [hosts] config table.
-
-The link closes at once. A running daemon reads the config file and drops it.
-You do not have to restart the daemon.
-
-Nothing on the other machine changes. This only stops asking it for listings.`,
-		Example:           `  tuios hosts remove build`,
+		Use:               "remove <name>",
+		Aliases:           []string{"rm"},
+		Short:             "Remove a machine from the [hosts] config table",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeConfiguredHosts,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -103,43 +66,8 @@ Nothing on the other machine changes. This only stops asking it for listings.`,
 
 	var testOpts hostTestOptions
 	testCmd := &cobra.Command{
-		Use:   "test <name>",
-		Short: "Open one link to a host and report what happened",
-		Long: `Dial one host now and report what happened.
-
-This runs ssh itself, so it does not need a daemon and it does not use the
-links a daemon already holds. When the link works, it prints which tuios binary
-the link runs on the host. When the link fails, it prints what ssh said. That
-is where the real reason appears: "Permission denied", "Host key verification
-failed". When the link cannot find tuios on the host, it prints every place it
-looked.
-
-tuios runs ssh with BatchMode on. A link never asks for a password and never
-asks about a host key. Run ssh to the machine once by hand to accept its key.
-
---start starts the daemon on the host when it does not run. It uses the
-tuios binary the link found there, over the same ssh. When tuios is missing on
-the host, --start does nothing: run 'tuios hosts sync NAME --start' to install
-it and start the daemon.
-
-When the host is reached on a Tailscale address, the command also asks
-Tailscale if the path is direct or goes through a relay. A relay is slower. For
-a relay, tuios lets Tailscale try for a direct path for some seconds and checks
-the network of this machine. Then it says what you can do. It changes nothing.
-
---speed measures the link the daemon holds to the host, the way a copy uses
-it: the round trip of a small call, then 64 MiB of random bytes up and 64 MiB
-down. It needs the daemon and the link up.`,
-		Example: `  tuios hosts test build
-
-  # How fast a copy to build can be
-  tuios hosts test build --speed
-
-  # Start the daemon on the host if it does not run
-  tuios hosts test build --start
-
-  # See what --start would do, and change nothing
-  tuios hosts test build --start --dry-run --json`,
+		Use:               "test <name>",
+		Short:             "Open one link to a host and report what happened",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeConfiguredHosts,
 		RunE: func(_ *cobra.Command, args []string) error {

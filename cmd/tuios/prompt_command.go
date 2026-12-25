@@ -174,15 +174,6 @@ func newPromptCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "prompt",
 		Short: "Ask the person for text or a choice in the palette",
-		Long: `Show a text field or a list in the command palette of every client attached
-on this machine, and print the answer.
-
-The first answer from any client wins, and the prompt closes on the others.
-Only the person at a client can answer. An agent, a plugin or a script cannot.
-Prompts work with the agent features off.
-
-The exit status says why there is no answer: 1 cancelled (Esc), 2 timeout,
-3 no client attached to show it, 4 another prompt is open.`,
 	}
 	cmd.AddCommand(newPromptInputCommand(), newPromptPickCommand())
 	return cmd
@@ -199,12 +190,7 @@ func newPromptInputCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "input <title>",
 		Short: "Ask the person to type a line, and print it",
-		Example: `  # Ask for a branch name
-  branch=$(tuios prompt input 'Branch name?' --placeholder feature/x) || exit
-
-  # Start with a value the person can change
-  tuios prompt input 'Commit message?' --default 'fix: '`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			o.title = args[0]
 			return runPrompt(o)
@@ -220,20 +206,7 @@ func newPromptPickCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pick <title> (--item <id=title>... | --items <file|->)",
 		Short: "Ask the person to choose from a list, and print the ids",
-		Long: `Ask the person to choose from a list in the palette, and print the id of each
-row chosen, one per line. Typing filters the list.
-
-Give the rows with --item, as id=title or as a title that is its own id, or
-with --items, a JSON list of {id, title, subtitle, icon} read from a file or
-from standard input (-). With --multiple, Tab marks rows. With --allow-other,
-the person may send typed text that is not a row, and it is printed as it is.`,
-		Example: `  # Choose one
-  env=$(tuios prompt pick 'Deploy to?' --item stg=Staging --item prod=Production) || exit
-
-  # Rows from a program, more than one allowed
-  jq -n '[{id:"a",title:"Alpha",subtitle:"first"},{id:"b",title:"Beta"}]' |
-    tuios prompt pick 'Which ones?' --items - --multiple`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			o.title = args[0]
 			if len(o.items) == 0 && o.itemsJSON == "" {

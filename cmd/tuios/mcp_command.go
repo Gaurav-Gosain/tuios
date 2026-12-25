@@ -26,36 +26,7 @@ func newMCPCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Serve tuios to an agent harness as an MCP server over stdio",
-		Long: `Serve the tuios control surface as Model Context Protocol tools over stdin and
-stdout, for an agent harness to load: list and read panes, wait for agent
-states, follow the event stream, report the agent's own state and meta, and
-send and read mail.
-
-Each tool is a daemon verb, with its input schema generated from the verb
-table. Every call opens its own connection and restricts it with
-restrict-connection before anything else, so the daemon holds the call to
-what this server was started with:
-
-  default        tools that read panes and wait on them, and four that
-                 change state: set_agent_state and set_agent_meta change the
-                 caller's own record, send_agent_message sends mail, and
-                 read_agent_messages marks the mail it returns as read. No
-                 default tool types into a pane. The server reaches only the
-                 session of the pane it runs in, its fan group and the
-                 sessions a fan from it started.
-  --write        also list send_text, send_keys, ask_agent, respond and fan,
-                 still inside that session and fan group
-  --scope all    reach every session, for a harness that runs outside tuios
-
-The pane is found from the kernel's record of this process's pid, and where
-the kernel cannot say, from TUIOS_PANE_ID and TUIOS_PANE_TOKEN. A server
-restricted to its own session that runs in no pane reaches nothing.
-
-tuios integration install <harness> --mcp registers it with a harness.`,
-		Example: `  tuios mcp
-  tuios mcp --write
-  claude mcp add tuios -- tuios mcp`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			startPprofServer()
 			if err := startCPUProfile(); err != nil {

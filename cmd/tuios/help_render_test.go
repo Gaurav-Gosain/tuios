@@ -54,5 +54,5 @@ func renderHelp(root *cobra.Command) (err error) {
 			err = fmt.Errorf("--help panicked: %v", r)
 		}
 	}()
-	return fang.Execute(context.Background(), root)
+	return fang.Execute(context.Background(), root, fang.WithBeforeHelp(applyCmdDoc))
 }

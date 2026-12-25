@@ -14,23 +14,7 @@ func newPiPCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pip [window]",
 		Short: "Pin a pane as the picture-in-picture view",
-		Long: `Pin a pane as the picture-in-picture view of the attached client, or unpin it.
-
-The view is a small live copy of the pane in a corner of the screen. It shows
-while another pane has the focus. The pane stays where it is in the layout.
-A click on the view goes to the pane.
-
-Name the pane by id or name. Omit it to pin the focused pane. Name the pinned
-pane again to unpin it. --off unpins whatever is pinned.
-
-The view belongs to the client, not to the session. It needs an attached
-client, and a detach forgets it. Set its size and corner in the [pip] table.`,
-		Example: `  # Watch the agent pane while you work in another pane
-  tuios pip agent
-
-  # Take the view away
-  tuios pip --off`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			window := ""
 			if len(args) > 0 {

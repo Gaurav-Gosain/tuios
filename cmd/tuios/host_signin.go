@@ -38,25 +38,8 @@ type signInRow struct {
 func newHostsSigninCommand() *cobra.Command {
 	var asJSON, printOnly bool
 	cmd := &cobra.Command{
-		Use:   "signin [name]",
-		Short: "Open the Tailscale sign-in page of each host that waits for one",
-		Long: `Open the Tailscale sign-in page of each host that waits for one.
-
-A host behind Tailscale SSH in check mode waits until you sign in in a
-browser. 'tuios hosts' shows it as "sign in". This command opens the page.
-The link continues when you sign in. You do not have to run anything again.
-
-With a name, only that host is opened. With no name, every host that waits
-is opened.
-
-When this machine has no desktop, as over ssh, the command prints the
-address. Open it in a browser on your own machine.
-
-The daemon dials the host again at once, and every few seconds for two
-minutes after that. A sign-in page that expired is replaced by a new one.`,
-		Example: `  tuios hosts signin
-  tuios hosts signin build
-  tuios hosts signin --print --json`,
+		Use:               "signin [name]",
+		Short:             "Open the Tailscale sign-in page of each host that waits for one",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeConfiguredHosts,
 		RunE: func(_ *cobra.Command, args []string) error {

@@ -18,28 +18,7 @@ func newDetachClientCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "detach-client",
 		Short: "Detach clients from their sessions",
-		Long: `Detach attached clients from their sessions, as tmux detach-client does.
-The sessions continue to run. Each detached client exits with a message.
-
-The clients to detach are:
-  - the client given with --client, from tuios list-clients
-  - else every client of the session given with -s
-  - else, from a pane, the client used last in the pane's session
-  - else the client used last in the only session with a client
-
---all-other keeps the client given with --client, or the client used last
-in the session, and detaches every other client of that session.
-
-From a pane, this command needs the admin grant.`,
-		Example: `  # Detach one client
-  tuios detach-client --client c3
-
-  # Detach every client of the session work
-  tuios detach-client -s work
-
-  # Keep the client used last in work, and detach the others
-  tuios detach-client -s work --all-other`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if clientID != "" && fromSession != "" {
 				return errfmt.Errorf("give --client or --session, not both")

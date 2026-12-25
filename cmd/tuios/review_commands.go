@@ -22,46 +22,8 @@ func newReviewCommand() *cobra.Command {
 	var uncommitted, stat, origins, jsonOutput bool
 	var context int
 	cmd := &cobra.Command{
-		Use:   "review [SESSION]",
-		Short: "Read what an agent changed, and leave it notes",
-		Long: `Show what the agent in a pane changed: the diff of its worktree against the
-base it was made from, or for a plain repository against the merge base with
-its upstream branch, else only what is not committed. Committed and
-uncommitted work show together, untracked files included and ignored files
-left out. An untracked file larger than [agents.checkpoints] max_untracked_mb
-(50 by default) is listed but not read, and so is any file larger than 50 MB.
-The diff is read by the daemon, on the machine the pane runs on,
-through a temporary git index: the repository, its index and its files are
-not changed.
-
-Name the session as an argument or with -s, and the pane with -w (default the
-focused pane). --against compares the attempt with another attempt of the same
-fan instead of the base.
-
---origins names who made each hunk after its header: an agent and its turn,
-or you. With --json each line has an origin, an index into authors plus one,
-and each hunk has origin, also, unsure and who.
-
-Notes left with 'tuios review note' are shown under the line they are on, and
-follow it when the file changes. 'tuios review send' sends the unsent ones to
-the agent as one message, typed when it next comes to rest.
-
-The diff stops at 400 files, 2 MiB of text or 5000 lines in one file: files
-past that are listed with their counts only.`,
-		Example: `  # What the agent in the focused pane changed
-  tuios review
-
-  # A fan attempt, against the base it was made from, or against another attempt
-  tuios review api-fan-retry-2
-  tuios review api-fan-retry-2 --against api-fan-retry
-
-  # Only what is not committed yet, or only the list of files
-  tuios review -w build --uncommitted
-  tuios review --stat
-
-  # Who made each hunk: an agent and its turn, or you
-  tuios review --origins
-  tuios review --origins --json`,
+		Use:               "review [SESSION]",
+		Short:             "Read what an agent changed, and leave it notes",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeSessionNames,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -354,29 +316,6 @@ func newReviewNoteCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "note FILE:LINE TEXT...",
 		Short: "Leave a review note on a line of a pane's changes",
-		Long: `Leave a note on a line of what the agent in a pane changed, for 'tuios review
-send' to pass to the agent. FILE is relative to the repository root and LINE
-is the line on the new side. --side old puts it on a removed line, numbered as
-in the base. With --hunk, name the file alone and the hunk by its header
-("@@ -88,4 +100,6 @@") for a note on the whole hunk.
-
-The note keeps the line's text, so it follows the line when the file changes.
-A note whose line is gone is marked outdated. A note is at most 1000 bytes. A
-worktree holds at most 200 notes.
-
-A note goes to the agent in the pane by default. --to names another agent pane
-of the session that works in the same worktree. --to person keeps the note for
-you: 'tuios review send' does not send it.
-
-'tuios review note --edit ID TEXT...' replaces a note's text and 'tuios
-review note --remove ID' drops one. From inside a pane only the notes that
-pane wrote can be changed. From a shell, every note can be changed except
-the ones left from the attached client.`,
-		Example: `  tuios review note api/retry.go:42 'log the attempt number here too'
-  tuios review note -w build --hunk '@@ -88,4 +100,6 @@' api/retry.go 'wrap with context'
-  tuios review note --to codex api/retry.go:42 'this retry loop is yours'
-  tuios review note --edit n3 'wrap it with the attempt number'
-  tuios review note --remove n3`,
 		RunE: func(_ *cobra.Command, args []string) error {
 			params := map[string]any{}
 			switch {
@@ -436,13 +375,7 @@ func newReviewNotesCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "notes",
 		Short: "List the review notes on a pane's changes",
-		Long: `List the review notes left on a pane's changes, by file and line: each note's
-id, where it is, who wrote it (human, shell, a pane, or link:HOST), whether
-it was sent or is outdated, and its text. --clear removes every note you may
-remove.`,
-		Example: `  tuios review notes
-  tuios review notes -w build --clear`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			action := "list"
 			if clearAll {
@@ -537,22 +470,7 @@ func newReviewSendCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "send",
 		Short: "Send the unsent review notes to the pane's agent",
-		Long: `Send the pane's unsent review notes to its agent as one message, through the
-delivery queue: typed as a prompt when the agent is at rest, else when it next
-comes to rest, and never over a prompt it is waiting on. --id sends only the
-notes named, sent before or not. --now sends only when the agent is at rest
-with nothing queued, and otherwise sends nothing.
-
-A note that goes to another agent pane is sent to that agent in a message of
-its own. --to sends only the notes to one pane. A note kept for you is not sent.
-
-The message names who sent it: "a script" from a shell, the pane from inside
-one. It says "from the person" only when sent from the attached client.`,
-		Example: `  tuios review send
-  tuios review send -w build --id n3 --id n4
-  tuios review send --to codex
-  tuios review send --now`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runReviewSend(os.Stdout, sessionName, window, to, ids, now, jsonOutput)
 		},

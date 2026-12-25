@@ -16,6 +16,7 @@ func TestSetConfigHelpExamplesAreAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Find(set-config): %v", err)
 	}
+	applyCmdDoc(cmd)
 
 	checked := 0
 	for line := range strings.SplitSeq(cmd.Long+"\n"+cmd.Example, "\n") {

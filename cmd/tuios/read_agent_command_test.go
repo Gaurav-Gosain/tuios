@@ -79,6 +79,7 @@ func TestReadAgentShowsTurnContextInsideTheFence(t *testing.T) {
 
 func TestReadAgentHelpNamesSearchLimits(t *testing.T) {
 	cmd := newReadAgentCommand()
+	applyCmdDoc(cmd)
 	for _, want := range []string{"256 KiB", "32 MiB", "16 turns", "1 MiB", "continued after a compaction"} {
 		if !strings.Contains(cmd.Long, want) {
 			t.Errorf("help lacks %q", want)

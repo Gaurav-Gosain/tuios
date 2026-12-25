@@ -42,27 +42,7 @@ func newTaskAttachCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "attach ID [FILE... | --link URL | --screenshot -w PANE | --capture -w PANE] [--name N] [--note TEXT] [--replace]",
 		Short: "Put files or a link on a task card",
-		Long: `Put files or a link on a task card, so the board shows them beside the card:
-a screenshot, a log, a diff, a Markdown note, a Mermaid diagram, or the pull
-request. This command reads each file and sends its bytes. The card keeps them
-until it is removed or they are detached, also after a restart.
-
---screenshot -w PANE and --capture -w PANE have the daemon take a picture or
-the text of a pane of the card's session and attach it. From inside a pane
-that needs the read grant, as tuios screenshot and capture-pane do.
-
-A name already on the card is refused unless --replace. The limits are [tasks]
-attachment_max_mib (8 MiB a file by default), attachments_per_card and
-attachment_session_mib.
-
-From inside a pane, a pane attaches to the card it holds, and to the card it
-finished while that card waits in verify or review.`,
-		Example: `  tuios task attach t3 after.png --note 'the layout after the fix'
-  tuios task attach t3 build.log test-output.txt
-  tuios task attach t3 --link https://github.com/o/r/pull/12
-  tuios task attach t3 --screenshot -w build
-  tuios task attach t3 --capture -w build --scrollback --lines 500`,
-		Args: cobra.MinimumNArgs(1),
+		Args:  cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			id, files := args[0], args[1:]
 			sources := len(files)
@@ -352,9 +332,7 @@ func newTaskDetachCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "detach ID NAME",
 		Short: "Take a file or a link off a task card",
-		Long: `Take an attachment off a task card. Its file is removed when no card names it.
-From inside a pane, the same rule as attach.`,
-		Args: cobra.ExactArgs(2),
+		Args:  cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return callTask(f, "", "detach-task", map[string]any{"id": args[0], "name": args[1]}, func(r taskRow, on string) string {
 				return fmt.Sprintf("Detached %s from %s%s.", plainLine(args[1]), plainLine(r.ID), on)
@@ -380,11 +358,7 @@ func newTaskAttachmentGetCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get ID NAME -o FILE",
 		Short: "Save one attachment of a task card to a file",
-		Long: `Save one attachment of a task card to FILE, or print it with -o -. A link
-prints its address. An existing FILE is not written over.`,
-		Example: `  tuios task attachment get t3 after.png -o /tmp/after.png
-  tuios task attachment get t3 build.log -o - | tail`,
-		Args: cobra.ExactArgs(2),
+		Args:  cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if out == "" && !f.json {
 				return errors.New("name where to save it with -o FILE, or -o - for standard output")

@@ -46,35 +46,7 @@ func newRestartServerCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "restart-server",
 		Short: "Restart the tuios daemon with the newest tuios installed",
-		Long: `Stop the tuios daemon and start it again with the newest tuios installed.
-
-Use it after an update: the daemon runs the build it started with until it
-stops. The new daemon runs the newer of two binaries: the tuios at the path of
-this command, which an update replaces, and the tuios on PATH, which an
-install in the Nix store, mise, asdf or Linuxbrew moves.
-
-A restart stops every program in every pane. Before it asks, the command
-lists the panes that run a program, for each session, and the agents that can
-resume. Each session comes back with its layout, its pane history and new
-shells. The daemon offers to resume each agent conversation, as
-daemon.resume_agents says.
-
-The stop and the start run in a process of their own, so they finish even
-when this command runs in a pane of the daemon it stops. Each step goes to
-the restart log. --last shows the log of the last restart.
-
-The command waits until the new daemon answers, and then says which sessions
-came back. The app runs the same command from the command palette ("Restart
-the daemon"), from the version notice, and from the Daemon tab of the settings.`,
-		Example: `  # See what a restart stops, and change nothing
-  tuios restart-server --dry-run
-
-  # Restart without a question
-  tuios restart-server --yes
-
-  # Show what the last restart did
-  tuios restart-server --last`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			opts.out, opts.in = os.Stdout, os.Stdin
 			switch {

@@ -19,9 +19,6 @@ func newDoctorCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check that parts of tuios are set up and working",
-		Long: `Check that parts of tuios are set up and working.
-
-'tuios keybinds doctor' checks the keybindings. The checks here cover the rest.`,
 	}
 	cmd.AddCommand(newDoctorAgentsCommand(), newDoctorShellCommand(), newDoctorKeepAwakeCommand())
 	return cmd
@@ -76,20 +73,7 @@ func newDoctorAgentsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agents",
 		Short: "Report, per harness, whether its integration is installed and current",
-		Long: `Report, for every harness tuios can integrate with, whether the harness is on
-PATH, whether tuios is on PATH for its hooks to run, whether the integration
-is installed and current, and what it reports: the pane's state, or only the
-conversation id, with the state left to the screen rules. Harnesses tuios
-recognises and has no integration for are listed with the reason. With a
-daemon running it also lists the agent panes whose harness has an
-integration that is not installed, since their state then rests on screen
-rules and the silence timer, and the ones whose integration is out of date,
-with the command that fixes each. Last, it lists the harness manifests loaded
-from the user manifest directory, saying which replace a bundled manifest,
-and the files there that failed to load.`,
-		Example: `  tuios doctor agents
-  tuios doctor agents --json`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			env := integration.SystemEnv()
 			report := doctorAgents(env, command, livePanes)

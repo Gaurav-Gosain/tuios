@@ -183,37 +183,8 @@ func subscribeVerb(params map[string]any) (tmuxcompat.EventStream, error) {
 
 func newTmuxCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "tmux [tmux arguments]",
-		Short: "Answer a tmux command in tuios (the tmux shim)",
-		Long: `Answer one tmux command line in tuios, the same way the tmux link that
-'tuios tmux-shim' installs does.
-
-In a tuios pane, the tmux session is the pane's tuios session, and nothing
-reaches another session. Outside a pane, with TUIOS_SESSION unset, every
-tuios session is a tmux session. A tmux window is a workspace (@N), and a
-tmux pane is a tuios window (%N, a number derived from its id).
-
-Supported: split-window, new-window, send-keys, capture-pane -p,
-display-message, display-popup, list-panes, list-windows, list-sessions,
-list-clients, detach-client, has-session, kill-pane, kill-window, select-pane, last-pane,
-select-window, next-window, previous-window, rename-window, rename-session,
-break-pane, join-pane, move-pane, swap-pane, respawn-pane -k, load-buffer,
-set-buffer, show-buffer, save-buffer, list-buffers, paste-buffer,
-delete-buffer, show-options, show-window-options, show-environment,
-set-environment, run-shell, if-shell, wait-for, new-session -d (outside a
-pane only), -V, and control mode (-C and -CC). A command name can be shortened
-to any prefix that names one command.
-
-set-option, set-window-option, set-hook, refresh-client, select-layout,
-resize-pane and start-server succeed and do nothing. kill-session,
-kill-server, attach-session and switch-client are refused, because the
-shim never ends or replaces a tuios session. Any other command
-fails and is recorded in the shim log.`,
-		Example: `  tuios tmux display-message -p '#{pane_id} #{window_id}'
-  tuios tmux split-window -d -P -F '#{pane_id}'
-  tuios tmux list-panes -F '#{pane_id} #{pane_title}'
-  echo hello | tuios tmux load-buffer - \; paste-buffer -t %12345
-  tuios tmux -C attach-session -t work`,
+		Use:                "tmux [tmux arguments]",
+		Short:              "Answer a tmux command in tuios (the tmux shim)",
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			args, err := applyLeadingServerFlag(args)
@@ -241,30 +212,7 @@ func newTmuxShimCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tmux-shim [-- command [args...]]",
 		Short: "Run a command that drives tmux against this tuios session instead",
-		Long: `Run a command with the tuios tmux shim as its tmux.
-
-The command (your shell when none is given) runs with a 'tmux' link to this
-binary first on PATH, TMUX naming the shim, and TMUX_PANE naming this pane. A
-tool that drives tmux, such as Claude Code agent teams, then opens its panes,
-types into them and reads them in this tuios session. See 'tuios tmux --help'
-for what the shim answers.
-
-The shim is off until you run this. It changes nothing outside the command it
-starts. A 'tmux' call whose TMUX or -S names another server still goes to the
-real tmux on PATH.
-
-Calls the shim cannot fully answer are recorded, as JSON lines, in
-$XDG_STATE_HOME/tuios/tmux-shim.log, or the file --log names. --log-all
-records every call.
-
-Run it in a tuios pane: it needs TUIOS_SESSION and TUIOS_PANE_ID. It is not
-available on Windows.`,
-		Example: `  # Claude Code agent teams, with teammates in tuios panes
-  tuios tmux-shim -- env CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 claude
-
-  # A shell whose tmux is the shim, recording every call
-  tuios tmux-shim --log-all`,
-		Args: cobra.ArbitraryArgs,
+		Args:  cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if runtime.GOOS == "windows" {
 				return errors.New("tuios tmux-shim is not available on Windows")

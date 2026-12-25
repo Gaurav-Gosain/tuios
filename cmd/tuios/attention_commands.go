@@ -203,41 +203,7 @@ func newListAttentionCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list-attention",
 		Short: "List what is waiting for you in every session: the Inbox",
-		Long: `List the Inbox: every approval and question an agent is blocked on, mail to
-you, errored agents, conversations a restart left to resume, and finished turns
-nobody has looked at, in every session on this machine and on every linked
-host. Rows are grouped Approvals, Questions, Mail, Errored, Resume, Finished,
-oldest first, with how long each has waited. A row of another machine is named
-host:session, and a row of a machine whose link is down says when it was last
-heard from.
-
-An item closes by itself when what opened it stops being true: the agent
-leaves needs_input or errored, the mail is read, a client focuses the pane
-that finished, or the conversation is resumed ('tuios resume-agent').
-Dismissing one is for the person at an attached client, from the Inbox
-(prefix i), and so are snoozing, marking unread and undo: they have no command
-here. With [daemon] respond_from_shell, 'tuios call dismiss-attention' from a
-shell outside every pane closes one item. --snoozed also lists the items the person snoozed, after the rest, with
-when each opens again. 'tuios subscribe --types attention' streams every
-change.`,
-		Example: `  # What needs me?
-  tuios list-attention
-
-  # Only what blocks an agent
-  tuios list-attention --kind approval --kind question
-
-  # Only what waits on the build host
-  tuios list-attention --host build
-
-  # Only the codex agents of one fan-out
-  tuios list-attention --select 'harness:codex group:fan/add-retry'
-
-  # The oldest approval's pane, for a script
-  tuios list-attention --json --kind approval | jq -r '.items[0].window'
-
-  # Everything, the snoozed items too
-  tuios list-attention --snoozed`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runListAttention(sessionName, host, kinds, selector, snoozed, jsonOutput)
 		},

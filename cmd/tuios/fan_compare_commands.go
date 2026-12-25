@@ -50,17 +50,8 @@ type fanCompareRow struct {
 func newFanCompareCommand() *cobra.Command {
 	var jsonOut, noChanges bool
 	cmd := &cobra.Command{
-		Use:   "compare [[<host>:]<session>]",
-		Short: "Compare the attempts of a fan-out side by side",
-		Long: `Show every attempt of a fan-out on one line each: its agent and state, the
-files and lines it changed against the fan's base (committed or not,
-untracked files included), and the last check 'tuios fan verify' ran in it,
-or else the last command a shell in it finished.
-
-Name any session of the fan. HOST:SESSION compares a fan on another machine.`,
-		Example: `  tuios fan compare api-fan-retry
-  tuios fan compare api-fan-retry --json
-  tuios fan compare build:api-fan-retry`,
+		Use:               "compare [[<host>:]<session>]",
+		Short:             "Compare the attempts of a fan-out side by side",
 		Args:              cobra.RangeArgs(0, 1),
 		ValidArgsFunction: completeWorktreeSessions,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -210,16 +201,8 @@ func derefInt(p *int) int {
 func newFanDiffCommand() *cobra.Command {
 	var stat bool
 	cmd := &cobra.Command{
-		Use:   "diff <session-a> <session-b>",
-		Short: "Show what one attempt of a fan-out did differently from another",
-		Long: `Diff two attempts of a fan-out against each other: what the second one's
-files hold that the first one's do not, committed or not, untracked files
-included. Neither worktree is touched.
-
-The diff is made by git on this machine, so both sessions must be here. For a
-fan on another machine, bring the work here with 'tuios worktree pull'.`,
-		Example: `  tuios fan diff api-fan-retry api-fan-retry-2
-  tuios fan diff api-fan-retry api-fan-retry-2 --stat`,
+		Use:               "diff <session-a> <session-b>",
+		Short:             "Show what one attempt of a fan-out did differently from another",
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeWorktreeSessions,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -301,24 +284,7 @@ func newFanVerifyCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "verify <session> -- <command>...",
 		Short: "Run one check in every attempt of a fan-out",
-		Long: `Run a command in every attempt of a fan-out, in a window named verify in
-each session, and say which passed. Name the session host:session for a
-fan-out on another machine.
-
-The command runs with sh -c in each worktree, with your PATH. One argument
-after -- is a shell line, so it can hold && and pipes. Several are one
-command and its arguments, each quoted for the shell as you gave it. It is always
-the command you give: tuios never reads one from the repository. The window
-holds no grants, so the check cannot drive tuios. A window whose check passed
-closes. A window whose check failed stays open so you can read the output, until
-you press enter in it or the next check starts. A check still running in an attempt is stopped first.
-
-The command waits for every check and exits 1 when any failed. --no-wait
-returns once they are started. 'tuios fan compare' shows how they end.`,
-		Example: `  tuios fan verify api-fan-retry -- go test ./...
-  tuios fan verify api-fan-retry --timeout 10m -- 'make lint && make test'
-  tuios fan verify api-fan-retry --no-wait -- go vet ./...`,
-		Args: cobra.MinimumNArgs(2),
+		Args:  cobra.MinimumNArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {
 			dash := c.ArgsLenAtDash()
 			if dash != 1 {
@@ -485,25 +451,8 @@ func newFanVerdictCommand() *cobra.Command {
 	var reasons, notes []string
 	var jsonOut bool
 	cmd := &cobra.Command{
-		Use:   "verdict <session>",
-		Short: "Record a judge's pick among the attempts of a fan-out",
-		Long: `Record which attempt of a fan-out a judge recommends, and why. The agents
-view shows the verdict on the fan's row and in its comparison, where the
-person keeps an attempt. Nothing is kept or removed here: 'tuios fan keep'
-does that.
-
-Name any session of the fan-out, the attempt to pick with --pick, and the
-verdict with --summary. Give each reason with --reason, and a note on one
-attempt with --note SESSION=TEXT. Each flag can repeat. A new verdict
-replaces the last one.
-
-Only the judge tuios started for the fan ('j' in the agents view), or a
-call from outside every pane, records a verdict. A pane of an attempt is
-refused.`,
-		Example: `  tuios fan verdict api-fan-retry --pick api-fan-retry-2 \
-    --summary "Keep B. It is the smallest change and passes the tests." \
-    --reason "A reads hits without the lock." \
-    --note "api-fan-retry=Adds a test for eviction."`,
+		Use:               "verdict <session>",
+		Short:             "Record a judge's pick among the attempts of a fan-out",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeWorktreeSessions,
 		RunE: func(_ *cobra.Command, args []string) error {

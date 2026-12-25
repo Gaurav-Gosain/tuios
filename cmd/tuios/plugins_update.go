@@ -20,13 +20,6 @@ func newPluginsUpdateCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update [ID...]",
 		Short: "Update installed plugins to the newest commit",
-		Long: `Update installed plugins. With no ID, tuios updates each plugin in plugins.lock.
-
-tuios shows the new commits and what the plugin runs, and asks first. --yes skips the question. tuios asks again, also with --yes, when what the plugin runs or asks for changes, when the history of its branch was rewritten or when its tag moved or is gone.
-
---check shows what an update would do and changes nothing. The command exits 3 when tuios cannot reach a source. That plugin stays at its commit.
-
-A plugin installed from a folder has no update. A plugin pinned to a commit stays there. To follow another ref, run tuios plugins install SOURCE@REF.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			o.noEnable = true
 			return updatePlugins(cmd, args, o, check)

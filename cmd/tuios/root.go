@@ -13,51 +13,8 @@ import (
 
 func newRootCommandBase() *cobra.Command {
 	rootCmd := &cobra.Command{
-		Use:   "tuios",
-		Short: "Terminal UI Operating System",
-		Long: `tuios: Terminal UI Operating System
-
-tuios is a window manager for the terminal. It runs your shells and programs in
-panes, on workspaces, with tiling. You use it with the keyboard and the mouse.`,
-		Example: `  # Run tuios
-  tuios
-
-  # Run with debug logging
-  tuios --debug
-
-  # Run with ASCII-only mode (no Nerd Font icons)
-  tuios --ascii-only
-
-  # Run with CPU profiling
-  tuios --cpuprofile cpu.prof
-
-  # Run with a specific theme
-  tuios --theme dracula
-
-  # List all available themes
-  tuios --list-themes
-
-  # Preview a theme's colors
-  tuios --preview-theme dracula
-
-  # Interactively select theme with fzf and preview
-  tuios --theme $(tuios --list-themes | fzf --preview 'tuios --preview-theme {}')
-
-  # Run as SSH server
-  tuios ssh --port 2222
-
-  # Edit configuration
-  tuios config edit
-
-  # List all keybindings
-  tuios keybinds list
-
-  # Print the agent skill for driving tuios from a pane
-  tuios --skill
-
-  # Print one topic of it, or all of it
-  tuios --skill fleet
-  tuios --skill all`,
+		Use:     "tuios",
+		Short:   "Terminal UI Operating System",
 		Version: version,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if cmd.Flags().Changed("skill") {

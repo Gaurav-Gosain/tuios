@@ -28,19 +28,7 @@ func newLookExportCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "export",
 		Short: "Print your look as a look file",
-		Long: `Print the look in force as a look file. "tuios look apply" takes the file
-unchanged.
-
-tuios reads the value of every key that "tuios look keys" lists. The file sets
-the keys that differ from the defaults. Use --all to set every key. A theme or
-glyph set from your own folder goes into the file. A built-in one goes in by
-name.
-
-The author is your GitHub login when gh is signed in. Use --author to set it.`,
-		Example: `  tuios look export
-  tuios look export -o my.look.toml --name "Neon 84"
-  tuios look export --all`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := loadLookConfig()
 			if err != nil {
@@ -80,21 +68,7 @@ func newLookShareCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "share",
 		Short: "Share your look in the setups discussion on GitHub",
-		Long: `Share your look in "Show us your tuios setup", discussion #849 on GitHub.
-
-tuios exports your look and takes a screenshot of the session. It puts a
-comment with the look on your clipboard and opens the discussion in your
-browser. Paste the comment, then drag the screenshot into it.
-
-The running tuios takes the screenshot and writes the clipboard, also over
-ssh. With no tuios attached, the clipboard write goes to this terminal and
-there is no screenshot. Without a browser, tuios prints the address.
-
-Use --print to write the comment to stdout. tuios then opens nothing.`,
-		Example: `  tuios look share
-  tuios look share --name "Neon 84"
-  tuios look share --print > comment.md`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			w := cmd.OutOrStdout()
 			if printOnly {

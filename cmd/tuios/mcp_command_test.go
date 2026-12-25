@@ -376,7 +376,9 @@ func TestMCPHelpNamesTheToolsThatChangeState(t *testing.T) {
 	if len(changing) == 0 {
 		t.Fatal("the default server lists no tool that changes state, want set_agent_state and the mail tools")
 	}
-	help := newMCPCommand().Long
+	mcpCmd := newMCPCommand()
+	applyCmdDoc(mcpCmd)
+	help := mcpCmd.Long
 	if strings.Contains(strings.ToLower(help), "read-only") {
 		t.Errorf("tuios mcp --help calls the server read-only, but these default tools change state: %v", changing)
 	}

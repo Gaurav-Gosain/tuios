@@ -17,23 +17,12 @@ func newNotifyCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "notify",
 		Short: "Push notifications for the Inbox",
-		Long: `Push notifications for the Inbox.
-
-The daemon sends a notification to your phone when the Inbox gets an item
-that waits for you. Set the providers in the [notify] table of config.toml.`,
 	}
 	var jsonOutput bool
 	test := &cobra.Command{
 		Use:   "test",
 		Short: "Send a test notification through each provider",
-		Long: `Send a test notification through each provider in [notify] and report the result.
-
-This command sends from this process, not from the daemon. A token_env
-variable is read from this shell. The daemon reads it from its own
-environment. The output never shows a token or a full address.`,
-		Example: `  # Try ntfy, Pushover and the webhook
-  tuios notify test`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runNotifyTest(cmd.Context(), cmd.OutOrStdout(), jsonOutput)
 		},

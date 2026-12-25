@@ -25,6 +25,7 @@ type ErrorHandler = func(w io.Writer, styles Styles, err error)
 type settings struct {
 	version    string
 	errHandler ErrorHandler
+	beforeHelp func(*cobra.Command)
 }
 
 // Option changes fang settings.
@@ -44,6 +45,13 @@ func WithErrorHandler(handler ErrorHandler) Option {
 	}
 }
 
+// WithBeforeHelp runs fn before rendering help for a command.
+func WithBeforeHelp(fn func(*cobra.Command)) Option {
+	return func(s *settings) {
+		s.beforeHelp = fn
+	}
+}
+
 // Execute applies fang to the command and executes it.
 func Execute(ctx context.Context, root *cobra.Command, options ...Option) error {
 	opts := settings{errHandler: DefaultErrorHandler}
@@ -57,6 +65,9 @@ func Execute(ctx context.Context, root *cobra.Command, options ...Option) error 
 	}
 
 	helpFunc := func(c *cobra.Command, _ []string) {
+		if opts.beforeHelp != nil {
+			opts.beforeHelp(c)
+		}
 		w := colorprofile.NewWriter(c.OutOrStdout(), os.Environ())
 		helpFn(c, w, makeStyles(mustColorscheme(DefaultColorScheme)))
 	}

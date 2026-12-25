@@ -19,12 +19,7 @@ func newPluginsApproveCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "approve ID",
 		Short: "Allow a tuios plugin to run on this machine, or deny it",
-		Long: `Allow a tuios plugin to run on this machine, or deny it with --deny.
-
-A tuios plugin runs only after you allow it on this machine. tuios plugins install asks you when it installs the plugin. A plugin that comes from plugins.lock on another machine, from tuios plugins link or from a plugin folder waits for you. tuios also asks in a dialog when you attach.
-
-The approval is for the plugin as it is now. When its manifest changes, tuios asks again.`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return approvePlugin(cmd.OutOrStdout(), args[0], !deny, slices.Contains(grants, "admin"), yes)
 		},

@@ -51,47 +51,7 @@ func newHostsSetupCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "setup [DEST] [NAME]",
 		Short: "Set up a machine: test ssh, install tuios, start it and add it",
-		Long: `Set up another machine for tuios in one command.
-
-DEST is the machine as ssh takes it: user@machine, or a name in your ssh
-config. tuios reads the machine over ssh with BatchMode on. It changes
-nothing there until you agree.
-
-The steps:
-  1. Test ssh. A failure gets its one fix, such as ssh-copy-id.
-  2. Install tuios when it is missing: a copy of this tuios, the release of
-     this version, the package manager there, or the install script.
-  3. Start the daemon there, and at boot when you ask.
-  4. Add the machine here as NAME, and test the link. A link that does not
-     come up is removed again.
-  5. With --both-ways, add this machine on that one too. That machine tests
-     its way back first. Nothing is added there when it cannot connect.
-
-On a terminal, tuios asks for each choice the flags do not make. Press
-ctrl+c at any step to stop. The setup stops at the end of that step.
-
-Without a terminal every choice comes from a flag. A choice that is missing
-stops the command before it changes anything (exit 2). A fix that needs you,
-such as a password or a host key to check, stops it with the command to run
-(exit 3).
-
---tailnet lists the machines on your tailnet with their state. Add --all, or
---only with names, to set them up with one set of answers. At most 4 run at
-once, and one failure does not stop the others.
-
-tuios never takes a password. It never accepts a changed host key.`,
-		Example: `  # See what the setup would do, and change nothing
-  tuios hosts setup gaurav@buildbox --dry-run
-
-  # Copy this tuios there, start it at boot, add it both ways
-  tuios hosts setup gaurav@buildbox --name build --install copy --service --both-ways --yes
-
-  # The same, for a script or an agent
-  tuios hosts setup gaurav@buildbox --install copy --yes --json
-
-  # Every machine on the tailnet that can be set up
-  tuios hosts setup --tailnet --all --install copy --service --yes`,
-		Args: cobra.RangeArgs(0, 2),
+		Args:  cobra.RangeArgs(0, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if o.tailnet {
 				if len(args) > 0 {

@@ -80,24 +80,6 @@ func newWorktreeCommand() *cobra.Command {
 	worktreeCmd := &cobra.Command{
 		Use:   "worktree",
 		Short: "Work in git worktrees, one session per worktree",
-		Long: `A git worktree as a session.
-
-'worktree new' makes a worktree of the repository you are in and a session
-whose directory is that worktree. The rail groups these sessions under the
-repository and labels each by its branch. 'worktree ls' lists them with the
-agent state in each. 'worktree rm' removes one. It refuses to discard
-uncommitted work unless you say so, and it never deletes a branch.
-
-Worktrees go under $XDG_DATA_HOME/tuios/worktrees/<repo>/<branch>, unless
-[worktree] path in config.toml puts them elsewhere.`,
-		Example: `  # A worktree on a new branch, and a session in it
-  tuios worktree new feat/retry
-
-  # List worktree sessions with their agent state
-  tuios worktree ls
-
-  # Remove one and keep its uncommitted changes in git stash
-  tuios worktree rm api-feat-retry --stash`,
 	}
 
 	var newRepo, newBase, newName, newAgent, newHost, newPrompt string
@@ -106,54 +88,7 @@ Worktrees go under $XDG_DATA_HOME/tuios/worktrees/<repo>/<branch>, unless
 	newCmd := &cobra.Command{
 		Use:   "new <branch>",
 		Short: "Create a worktree and a session in it",
-		Long: `Create a git worktree on a branch and open a session in it.
-
-The repository is the one the current directory is in, or the one --repo
-names. A branch that does not exist is created from --base, or from HEAD.
-
-The session is named <repo>-<branch>, with every slash in the branch turned
-into a hyphen. --name picks another name. The session attaches at once, or
-stays headless with --detach. In a tuios pane, the client that shows the pane
-switches to the session. No client is drawn inside the pane.
-
---agent starts an agent CLI in the session instead of a shell. Name it the
-way you type it: claude, codex, gemini. tuios recognises the agents its
-harness manifests describe.
-
---prompt gives that agent its first task. It is typed once the agent is at
-its prompt, and checked the way start-agent --prompt checks it, and the
-command returns once the agent took it. It needs --agent.
-
---setup runs a shell command in the worktree first, in a window named setup,
-such as 'pnpm i'. [worktree] setup in config.toml sets one for every worktree.
-The agent starts when the setup passes. When it fails, tuios removes the new
-worktree and branch if nothing in them is anyone's work. --setup-async starts
-the agent at once, and a failed setup then keeps both. 'tuios worktree ls'
-shows the setup state.
-
---host makes the worktree on another machine from the [hosts] table. The
-repository is the one the current directory is in, found there by its
-origin URL, under the host's repos_root when [hosts.NAME] sets one. --clone
-clones it there when the host has no checkout. With --host, --repo names a
-directory on the host instead.`,
-		Example: `  # A new branch from HEAD, attached, or shown in this client from a pane
-  tuios worktree new feat/retry
-
-  # A branch from main, headless, running Claude Code
-  tuios worktree new feat/retry --base main --agent claude --detach
-
-  # The same, with its task typed once Claude Code is at its prompt
-  tuios worktree new feat/retry --base main --agent claude --detach --prompt 'Add a retry with backoff to the HTTP client.'
-
-  # A worktree of another repository
-  tuios worktree new fix/typo --repo /src/api
-
-  # Install the dependencies before Claude Code starts
-  tuios worktree new feat/retry --agent claude --setup 'pnpm i'
-
-  # The same repository on host build, cloned there if it is missing
-  tuios worktree new feat/retry --host build --clone --detach`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runWorktreeNew(args[0], newRepo, newBase, newName, newAgent, newHost, newPrompt, newClone, newDetach, newJSON, &newSetup)
 		},
@@ -175,24 +110,6 @@ directory on the host instead.`,
 	lsCmd := &cobra.Command{
 		Use:   "ls",
 		Short: "List worktree sessions",
-		Long: `List every session whose directory is a git worktree.
-
-Each row shows the session, repository, branch, the agent state in it, how
-many uncommitted changes it holds, whether its branch is merged, and what
-became of a fan prompt. A branch is merged when it has commits of its own and
-its base, or the upstream of its base, already holds all of them. A merge
-commit, a fast-forward, a rebase and a squash all count. No fetch is run. A row
-marked gone is a session whose worktree directory was removed under it. The
-session is kept, so what the agent printed can still be read.
-
-The change columns walk each worktree with git, which is the slow part of the
-listing. --fast skips them: the rows keep everything but CHANGES, MERGED and
-the delete toll, and a listing of many worktrees comes back at the speed of
-the daemon's answer alone.`,
-		Example: `  tuios worktree ls
-  tuios worktree ls --repo api
-  tuios worktree ls --group fan/add-retry --json
-  tuios worktree ls --host build`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runWorktreeList(lsHost, lsRepo, lsGroup, lsJSON, !lsFast)
 		},
@@ -206,31 +123,8 @@ the daemon's answer alone.`,
 
 	var rmStash, rmForce, rmKeepSession, rmJSON bool
 	rmCmd := &cobra.Command{
-		Use:   "rm <session>",
-		Short: "Remove a worktree and kill its session",
-		Long: `Remove a worktree session's worktree with git worktree remove, then kill
-the session.
-
-A worktree with uncommitted changes is refused. Nothing is removed. Run
-again with --stash to keep the changes in git stash, or with --force to
-discard them. --force is the only option that discards work.
-
-A worktree sitting on a detached HEAD that holds commits no branch has is
-refused too: removing it would leave those commits unreachable. --force
-removes them anyway.
-
-The branch is never deleted. Every commit made in the worktree stays in the
-repository.
-
-A client that shows the session switches to the session it showed before,
-or to another session, before the kill. With no other session, the client
-ends.
-
-HOST:SESSION removes a worktree session on another machine.`,
-		Example: `  tuios worktree rm api-feat-retry
-  tuios worktree rm api-feat-retry --stash
-  tuios worktree rm api-feat-retry --force
-  tuios worktree rm build:api-feat-retry --stash`,
+		Use:               "rm <session>",
+		Short:             "Remove a worktree and kill its session",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeWorktreeSessions,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -244,15 +138,8 @@ HOST:SESSION removes a worktree session on another machine.`,
 
 	var diffStat bool
 	diffCmd := &cobra.Command{
-		Use:   "diff <session>",
-		Short: "Show what a worktree session changed",
-		Long: `Print the commits a worktree session made on top of its base, then its
-uncommitted changes against HEAD, then its untracked files.
-
-Use it to compare what each session of a fan-out produced before you keep
-one.`,
-		Example: `  tuios worktree diff api-fan-add-retry-2
-  tuios worktree diff api-fan-add-retry-2 --stat`,
+		Use:               "diff <session>",
+		Short:             "Show what a worktree session changed",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeWorktreeSessions,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -266,31 +153,7 @@ one.`,
 	pullCmd := &cobra.Command{
 		Use:   "pull <host:session>",
 		Short: "Bring a worktree session's work from another machine into a worktree here",
-		Long: `Copy what a worktree session on another machine has done into a new
-worktree session on this one.
-
-The session's commits come across as a git bundle and are fetched into a new
-branch of the repository you are in, or the one --repo names. Its uncommitted
-work, untracked files included, comes across as a patch and is applied,
-uncommitted, in a new worktree on that branch. A session is made in the
-worktree the way 'tuios worktree new' makes one.
-
-Only the commits past the worktree's base are sent when this repository has
-the base commit. Otherwise the whole branch is sent. Nothing on the other
-machine is changed.
-
-The branch here has the same name as there, or the name --branch gives. A
-branch that already exists here is refused, so nothing is overwritten.
-
-The session attaches at once, or stays headless with --detach. In a tuios
-pane, the client that shows the pane switches to the session. No client is
-drawn inside the pane.`,
-		Example: `  # The second agent of a fan-out on build, attached, or shown in this client from a pane
-  tuios worktree pull build:api-fan-add-retry-2
-
-  # Under another branch name, headless
-  tuios worktree pull build:api-fan-add-retry-2 --branch try/retry-build --detach`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runWorktreePull(args[0], pullRepo, pullBranch, pullName, pullDetach, pullJSON)
 		},
@@ -313,82 +176,7 @@ func newFanCommand() *cobra.Command {
 	fanCmd := &cobra.Command{
 		Use:   "fan <count> <prompt>",
 		Short: "Fan a prompt out across several agents, each in its own worktree",
-		Long: `Start a prompt in several agents at once, each in a git worktree of its
-own, and watch them side by side.
-
-tuios creates <count> worktrees of the repository you are in, starts an agent
-in each, and types the prompt into each agent once the agent shows it is at
-its prompt. The command prints the sessions and returns. The rail shows them
-under the repository. 'tuios worktree ls --group' shows which prompts were
-sent.
-
---agent names the agent the way you would type it, arguments included:
-claude, "codex --model o5", or any program. Several, separated by commas or
-given as several --agent flags, are cycled across the sessions, so
---agent claude,codex,gemini with a count of 3 starts one of each. The program
-is looked up on your PATH, which the command sends, and --env passes more of
-your environment (--env NAME for your value, --env NAME=VALUE to set one).
-
---prompt, given once per session, gives each session its own prompt instead
-of one for all. The count is then how many there are.
-
-An agent that has not shown it is at its prompt after 30 seconds is marked
-held, and the Inbox asks you to look at its pane: most often it shows a
-first-run choice only you can answer. Its prompt is typed as soon as it is
-ready.
-
-The branches are a stem, then stem-2, stem-3 and so on. The stem is 'fan/'
-and the first words of the prompt, or --name.
-
---grants says what every agent may do through tuios: read, write, mail,
-fan, files, task, respond, admin, or none. Without it they hold the default of
-[agents.permissions]. A fan run from a pane without admin gives them that
-pane's own grants.
-
-'tuios fan compare <session>' shows the attempts side by side, with what each
-changed and its last check. 'tuios fan verify <session> -- <command>' runs
-one check in every attempt, and 'tuios fan diff A B' shows what two attempts
-did differently.
-
-When one result is the one you want, 'tuios fan keep <session>' removes the
-others. It refuses to discard their uncommitted work unless you say so.
-
---task names the task card the fan works on, in this session or the one
---task-session names. The card gets the fan's name and holds no pane, since
-the attempts work on it: 'tuios task claim --next' skips it while the fan
-lasts. With [tasks] auto_stage on it moves to doing, 'tuios fan verify' then
-moves it to verify, and back to doing when the check fails in every attempt,
-and a pull request from an attempt moves it to review, and to shipped once
-merged. Not with --host: the card is on this machine.
-
---host runs the fan-out on another machine from the [hosts] table. The
-repository is the one the current directory is in, found there by its
-origin URL, and --clone clones it there when the host has none. The agent
-must be installed on that machine. The sessions show in the rail under the
-host. 'tuios fan keep HOST:SESSION' keeps one there, and 'tuios worktree
-pull HOST:SESSION' brings its work here.`,
-		Example: `  # Three Claude Code agents on the same task
-  tuios fan 3 --agent claude 'Add a retry with backoff to the HTTP client.'
-
-  # One each of three harnesses, one with its own arguments
-  tuios fan 3 --agent 'claude,codex --model o5,gemini' 'Add a retry with backoff.'
-
-  # Two agents, each with its own prompt, and an API key from your shell
-  tuios fan --agent claude --env ANTHROPIC_API_KEY --prompt 'Add a retry.' --prompt 'Add a timeout.'
-
-  # From a branch, with a stem you chose, waiting until every prompt is sent
-  tuios fan 2 --agent codex --base main --name try/retry --wait 'Add a retry.'
-
-  # Three attempts at task card t3, which then follows the fan's checks
-  tuios fan 3 --agent claude --task t3 'Add a retry with backoff.'
-
-  # Keep the second one, and stash what the others did
-  tuios fan keep api-fan-add-a-retry-with-2 --stash
-
-  # Three agents on host build, then the winner's work brought here
-  tuios fan 3 --host build --agent claude 'Add a retry.'
-  tuios worktree pull build:api-fan-add-retry-2`,
-		Args: cobra.RangeArgs(0, 2),
+		Args:  cobra.RangeArgs(0, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			count, prompt := 0, ""
 			switch {
@@ -443,27 +231,8 @@ pull HOST:SESSION' brings its work here.`,
 	var keepStash, keepForce, keepJSON, keepMerge, keepSquash, keepFFOnly bool
 	var keepInto string
 	keepCmd := &cobra.Command{
-		Use:   "keep <session>",
-		Short: "Keep one session of a fan-out and remove the others",
-		Long: `Keep one worktree session of a fan-out and remove its siblings: the other
-sessions that share its branch stem.
-
-The session you name is not touched. Each sibling is removed the way
-'tuios worktree rm' removes it. A sibling with uncommitted changes is left
-in place unless --stash keeps its changes in git stash or --force discards
-them. Branches are never deleted.
-
---merge first merges the kept session's branch into its base in the main
-checkout, as 'tuios ship merge' does. --squash and --ff-only choose how.
-When the merge conflicts or is refused, it is undone and no sibling is
-removed. Uncommitted changes in the kept worktree are not merged.
-
-HOST:SESSION keeps a session of a fan-out on another machine and removes
-its siblings there.`,
-		Example: `  tuios fan keep api-fan-add-a-retry-with-2
-  tuios fan keep api-fan-add-a-retry-with-2 --stash
-  tuios fan keep api-fan-add-a-retry-with-2 --merge --squash
-  tuios fan keep build:api-fan-add-a-retry-with-2`,
+		Use:               "keep <session>",
+		Short:             "Keep one session of a fan-out and remove the others",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeWorktreeSessions,
 		RunE: func(_ *cobra.Command, args []string) error {

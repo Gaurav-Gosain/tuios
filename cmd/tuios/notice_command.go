@@ -14,22 +14,6 @@ func newNoticeCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "notice",
 		Short: "Show or trust the notice of a project",
-		Long: `A project can keep a short notice in .tuios/notice.md. tuios shows it in a
-card when a session opens in the project. The card shows only after you
-trust the file. An edit to the file takes the trust away.
-
-The file is Markdown. It can start with TOML between two +++ lines:
-
-  +++
-  title = "Before you push"
-  show = "always"
-  +++
-
-show is "once" (the default) or "always". A notice with show = "once" shows
-again after an edit.`,
-		Example: `  tuios notice show
-  tuios notice trust
-  tuios notice trust ~/src/app`,
 	}
 	cmd.AddCommand(newNoticeShowCommand(), newNoticeTrustCommand())
 	return cmd
@@ -81,9 +65,7 @@ func newNoticeTrustCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "trust [DIR]",
 		Short: "Print the notice of a project and trust it",
-		Long: `Print the notice of a project, then trust that exact text. tuios shows the
-notice when a session opens in the project. Read the text before you trust it.`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			n, store, err := noticeFor(args)
 			if err != nil {

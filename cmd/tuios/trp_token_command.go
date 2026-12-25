@@ -37,25 +37,6 @@ func newServerTokenCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "token",
 		Short: "Make, list and revoke agent tokens for TRP (experimental)",
-		Long: `An agent token lets an agent or a script on another machine use the TRP
-server of this machine with no SSH key of the user. It gets only what the
-token names, until the token expires or you revoke it.
-
-A token names pane grants and TRP streams:
-
-  grants   read, write, mail, fan, respond, files, task, admin, as for a
-           pane (see 'tuios pane-grants'). The daemon holds every verb and
-           event of the token to them. --session binds them to one session,
-           which every grant but admin needs, and --pane limits typing to
-           some panes of it.
-  streams  attach (a full client), transfer (tuios cp over TRP) and forward
-           (a port forward). attach and transfer reach past the grants, so
-           they need admin. --port limits forward to some ports. Without
-           --port, forward reaches every port of the loopback of this
-           machine, so it needs admin too.
-
-A token that names nothing grants nothing, so it is refused. The token is
-shown once, when it is made. The daemon keeps only its SHA-256.`,
 	}
 	cmd.AddCommand(newServerTokenCreateCommand(), newServerTokenListCommand(), newServerTokenRevokeCommand())
 	return cmd
@@ -69,18 +50,7 @@ func newServerTokenCreateCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Make an agent token",
-		Example: `  # Read one session for 8 hours
-  tuios server token create --label ci --grants read --session work --expires 8h
-
-  # Read the session and type into one pane of it
-  tuios server token create --grants read,write --session work --pane build
-
-  # Reach only the web server on port 8080, with no pane grant
-  tuios server token create --label preview --stream forward --port 8080
-
-  # Everything an SSH key gets, but no port forwards, for one day
-  tuios server token create --grants admin --stream attach,transfer --expires 1d`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			params := map[string]any{"grants": grants, "streams": streams, "expires": expires}
 			if label != "" {

@@ -17,60 +17,6 @@ func newSSHCommand() *cobra.Command {
 	sshCmd := &cobra.Command{
 		Use:   "ssh",
 		Short: "Run tuios as an SSH server",
-		Long: `Run tuios as an SSH server.
-
-The server lets other machines connect to tuios over SSH. With no --host-key-path,
-the server makes a host key.
-
-By default, an SSH session connects to the tuios daemon, so the session persists.
-Session selection priority:
-  1. --default-session flag (if specified)
-  2. SSH username (if not generic like "tuios", "root", "anonymous")
-  3. SSH command argument (e.g., "ssh host attach mysession")
-  4. First available session or create new
-
-Use --ephemeral for standalone sessions (legacy behavior).
-
-Every connection gets a shell on this machine, so the server checks who is
-connecting. It reads public keys from ~/.config/tuios/authorized_keys. It does
-not read ~/.ssh/authorized_keys unless you name it with --authorized-keys.
-TUIOS does not accept a key with options such as command=, from= or restrict.
-With no keys file, the server does not start, on localhost too, until you add
-keys, pass --authorized-keys, or pass --no-auth.
-
-To let your own key in, use your public key file:
-  mkdir -p ~/.config/tuios
-  cat ~/.ssh/id_ed25519.pub >> ~/.config/tuios/authorized_keys
-
-The server limits how long a login may take, how many connections may log in
-at the same time, and how many sessions may be open. Set the limits in the
-[ssh] section of the config file. A limit flag replaces the value in the file.`,
-		Example: `  # Start SSH server on default port (needs ~/.config/tuios/authorized_keys)
-  tuios ssh
-
-  # Start on custom port
-  tuios ssh --port 2222
-
-  # Specify custom host key
-  tuios ssh --key-path /path/to/host_key
-
-  # Use a default session for all connections
-  tuios ssh --default-session mysession
-
-  # Run in ephemeral mode (standalone, no daemon)
-  tuios ssh --ephemeral
-
-  # Read the allowed public keys from somewhere else
-  tuios ssh --authorized-keys /etc/tuios/authorized_keys
-
-  # Use the keys that sshd accepts (keys with options are not accepted)
-  tuios ssh --authorized-keys ~/.ssh/authorized_keys
-
-  # Serve the network with no authentication (trusted networks only)
-  tuios ssh --host 0.0.0.0 --no-auth
-
-  # Close a connection after 30 minutes with no traffic
-  tuios ssh --idle-timeout 30m`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			startPprofServer()
 			f := sshServerFlags{

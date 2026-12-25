@@ -26,20 +26,7 @@ func newTransfersCommand() *cobra.Command {
 		Use:     "transfers",
 		Aliases: []string{"copies"},
 		Short:   "List the copies the daemon runs, and pause, resume, cancel or wait for them",
-		Long: `List the copies the daemon runs: the ones tuios cp started, and the ones the
-other clients started. A finished copy stays in the list for 30 minutes, or
-until 'tuios transfers clear'.
-
-In a pane that holds the files grant and not admin, the list has only the
-copies that pane started, and the other commands act only on those.`,
-		Example: `  tuios transfers
-  tuios transfers --json
-  tuios transfers pause 3f9a1c2b7d00
-  tuios transfers resume 3f9a1c2b7d00
-  tuios transfers cancel 3f9a1c2b7d00
-  tuios transfers wait
-  tuios transfers clear`,
-		Args: cobra.NoArgs,
+		Args:    cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runTransfersList(jsonOut)
 		},
@@ -64,25 +51,6 @@ copies that pane started, and the other commands act only on those.`,
 	wait := &cobra.Command{
 		Use:   "wait [ID...]",
 		Short: "Wait for copies to end, and exit as tuios cp does",
-		Long: `Wait for the copies named, or for every copy that has not ended, and show
-their progress as tuios cp does.
-
-Exit codes, the same as tuios cp for the worst of the copies:
-
-  0    every file was copied, or was there with the same bytes
-  1    a copy failed, or no copy has an ID that was given
-  3    done, but some items were not copied. These are files that were
-       there and differ, links, pipes and devices, or files made at the
-       destination during the copy.
-  4    refused: the pane's grants or the host's link policy do not allow it
-  6    a file did not match its original twice, or changed during the copy
-  130  a copy was cancelled
-
-A copy that waits for a host has not ended, so wait goes on waiting. The
-command cannot see the --conflict policy of a copy. So a file that was there
-and differs always gives exit 3, as with the default policy of tuios cp.`,
-		Example: `  tuios transfers wait
-  tuios transfers wait 3f9a1c2b7d00 --json`,
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runTransfersWait(args, waitOpts.json, waitOpts.quiet)
 		},
@@ -101,9 +69,7 @@ and differs always gives exit 3, as with the default policy of tuios cp.`,
 	clearOpened := &cobra.Command{
 		Use:   "clear-opened",
 		Short: "Delete unchanged copies of remote files",
-		Long: `Delete unchanged copies of remote files. Keep edited copies.
-To refresh one copy, open the remote file again in the file browser.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runClearOpened()
 		},

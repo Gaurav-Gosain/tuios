@@ -53,39 +53,7 @@ func newAgentStatusLineCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent-statusline <harness>",
 		Short: "Feed a harness's status line to the pane's agent metadata",
-		Long: `Read a coding-agent harness's status line payload on stdin and write the
-model, context use and cost it names to the tuios pane it runs in, as agent
-metadata (model, context, cost) for the rail, the Inbox and the peek.
-
-Claude Code and Antigravity CLI send JSON on stdin when the conversation
-changes. Use tuios integration install with --statusline to enable this feed.
-The opencode plugin reports the model and cost for opencode and Kilo.
-
-This command prints nothing by default. Use --then to run your own command
-with the same input. tuios returns its output and exit status.
-
-Every field is optional: a field the payload does not have is not written.
-The pane is found from --window, then TUIOS_PANE_ID, then the process's
-terminal and parent processes, as for agent-hook. It calls only
-set-agent-meta, for that pane. It reports at most once every 15 seconds per
-pane while the values change (a model change, context use crossing 80%, or
-anything with --turn-end goes at once), and not at all while they stay the same, except once every 10
-minutes so a restarted daemon gets them back. What the interval holds back is
-kept and sent by the next run that is due, or at the end of the turn: the
-Claude Code Stop hook (tuios agent-hook) sends it, and a run after the Stop
-goes at once. The last values sent and the held ones are kept beside the
-daemon's socket, in statusline-<session>-<pane>.json. It reads at
-most 1 MiB of stdin, gives up on the daemon after 300ms, and exits 0 whatever
-goes wrong on the tuios side.`,
-		Example: `  # What the Claude Code status line runs
-  tuios agent-statusline claude-code
-
-  # Keep your own status line and feed tuios too
-  tuios agent-statusline claude-code --then '~/.claude/statusline.sh'
-
-  # Try a payload by hand
-  echo '{"model":{"display_name":"Opus"},"context_window":{"used_percentage":42}}' | tuios agent-statusline claude-code --explain`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			code := runAgentStatusLine(o, args[0], agentStatusLineIO{
 				stdin:    os.Stdin,

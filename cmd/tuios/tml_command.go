@@ -35,15 +35,6 @@ func newTMLCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tml",
 		Short: "Show TML documents: dashboards, results and forms",
-		Long: `Show a TML document in tuios, as a popup or as a pane.
-
-TML is a markup for terminal surfaces: a tree of known components, such as
-text, tables, stats, charts, tabs and buttons, with a JSON state. tuios draws
-it with your theme's colors. Keys and the mouse work in it. The daemon keeps
-the surface, so it stays when you detach.
-
-A document is TML text (an XML subset) or TML JSON. Run tuios tml validate to
-check one, and tuios tml render to see it as text before you show it.`,
 	}
 	cmd.AddCommand(newTMLRunCommand(), newTMLEditCommand(), newTMLBuildCommand(), newTMLExportCommand(),
 		newTMLShowCommand(), newTMLCloseCommand(), newTMLValidateCommand(), newTMLRenderCommand(),
@@ -56,42 +47,7 @@ func newTMLShowCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show FILE",
 		Short: "Show a TML document as a popup or a pane",
-		Long: `Show a TML document as a popup or a pane, and print the surface id.
-
-FILE is a TML text or TML JSON file, or - for standard input. tuios checks the
-document first, and prints each problem with the fix.
-
-A popup floats over the panes and needs an attached client. Press esc to close
-it, unless the document uses esc. A pane is tiled like any pane.
-
-With --wait the command stays open until the surface closes. It prints the
-value the document closed with as JSON, such as the button a person pressed.
-It prints null and exits with status 1 when the person closed the surface
-without a value, and exits with status 2 when a program closed it with
-tuios tml close: the value is then not the person's answer.
-
-With --events the command prints the surface id, then one JSON line for each
-event: an emit action in the document, such as emit('rerun'), and the close,
-which is the last line. A script reads the lines and answers with tuios tml
-patch or tuios tml replace. That makes the script the surface's owner.
-
-tuios tml show never runs commands. A data element and a run action in the
-document do nothing. To run the commands of a file you trust, use tuios tml run.`,
-		Example: `  # Show a report as a popup
-  tuios tml show report.tml
-
-  # Show a dashboard as a pane, from standard input
-  some-generator | tuios tml show - --pane
-
-  # Ask a question and use the answer
-  answer=$(tuios tml show confirm.tml --wait)
-
-  # Print each event of a dashboard as a JSON line, until it closes
-  tuios tml show dash.tml --events
-
-  # Change a value on a surface that is open
-  tuios tml patch tml-4f1a9c02 '[{"op":"replace","path":"/runs","value":1}]'`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runTMLShow(args[0], o, os.Stdin, os.Stdout)
 		},
@@ -239,14 +195,7 @@ func newTMLCloseCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "close SURFACE [VALUE]",
 		Short: "Close a TML surface",
-		Long: `Close a TML surface and its window.
-
-VALUE is JSON, such as "done" or {"ok": true}. A tuios tml show --wait that
-waits on the surface prints it and exits with status 2, so a script can tell
-it from the person's answer. Without VALUE it prints null.`,
-		Example: `  tuios tml close tml-4f1a9c02
-  tuios tml close tml-4f1a9c02 '"done"'`,
-		Args: cobra.RangeArgs(1, 2),
+		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			params := map[string]any{"surface": args[0]}
 			if len(args) == 2 {
@@ -274,21 +223,7 @@ func newTMLValidateCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "validate FILE",
 		Short: "Check a TML document",
-		Long: `Check a TML document, and print each problem with its place and the fix.
-
-FILE is a TML text or TML JSON file, or - for standard input. The command
-exits with status 1 when the document has errors. Warnings alone pass. It
-needs no daemon.
-
-With --layout, the command also lays the document out at that size. It prints
-one line for each box: its kind, its id after #, its place as x,y and its size.
-A box that show hides ends in "hidden". A box that its row drops for collapse
-ends in "collapsed".`,
-		Example: `  tuios tml validate report.tml
-
-  # Print the place and size of each box in an 80 by 24 pane
-  tuios tml validate report.tml --layout 80x24`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			var w, h int
 			if layout != "" {
@@ -374,15 +309,7 @@ func newTMLPatchCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "patch SURFACE OPS",
 		Short: "Change a TML surface's state with a JSON Patch",
-		Long: `Change a TML surface's state with a JSON Patch (RFC 6902), and print the
-new version.
-
-OPS is the patch as JSON, or - for standard input. Only the parts of the
-surface that read the changed paths are drawn again. A test operation that
-does not match refuses the whole patch: read the state with tuios tml get and
-send the patch again.`,
-		Example: `  tuios tml patch tml-4f1a9c02 '[{"op":"replace","path":"/failed","value":0}]'`,
-		Args:    cobra.ExactArgs(2),
+		Args:  cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			ops, err := readTMLArg(args[1])
 			if err != nil {
@@ -401,13 +328,7 @@ func newTMLReplaceCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "replace SURFACE FILE",
 		Short: "Swap a TML surface's document",
-		Long: `Swap a TML surface's document for the one in FILE, or - for standard input.
-
-The state comes from the new document, unless --keep-state keeps the state the
-surface has now. A table keeps its cursor row and tabs keep the open tab for
-the nodes whose ids stay.`,
-		Example: `  tuios tml replace tml-4f1a9c02 done.tml`,
-		Args:    cobra.ExactArgs(2),
+		Args:  cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			src, err := readTMLSource(args[1], os.Stdin)
 			if err != nil {

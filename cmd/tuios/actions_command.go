@@ -25,22 +25,7 @@ func newActionsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "actions",
 		Short: "List the actions a launcher can offer, and your own actions",
-		Long: `With no subcommand: the rows of tuios's command palette that run as a key
-would, for a launcher outside tuios to offer, such as Rex's palette
-(docs/REX.md), then your own actions, user:NAME. Each runs in the client
-that shows the session with tuios run-command -s SESSION Action NAME.
---json adds the agent harnesses tuios start-agent knows. It reads only this
-binary, config.toml and your harness manifests, so it needs no daemon, and
-it writes no config.toml when there is none.
-
-list and run: your actions, the [[actions]] and [[keybindings.command]]
-entries of config.toml, each the action user:NAME. See KEYBINDINGS.md,
-"Your actions".`,
-		Example: `  tuios actions --json
-  tuios actions list
-  tuios actions list open-in-editor
-  tuios actions run open-in-editor --dry-run`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			list := outsideActions()
 			own, note := userOutsideActions()
@@ -287,21 +272,7 @@ func newActionsRunCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run NAME [key=value...] [-w PANE] [--dry-run]",
 		Short: "Run an action in the session's client",
-		Long: `Run an action as its key would, in the client attached to the session, on
-the focused pane. A process inside a pane needs the admin grant, as
-run-command does. A run action or a command key entry needs no more. A
-built-in or plugin action also needs the respond grant. So does a silent
-action or a shell entry when the client is on a different machine. --dry-run prints what the action would run, with the
-placeholders filled from the pane -w names (default: the focused pane).
-
-key=value gives a value to an argument of the action. An ask step with no
-value asks the person in the palette, as tuios prompt does. --json prints
-the values the action ran with, typed. When an ask step gets no answer, the
-exit status is that of tuios prompt: 1 cancelled, 2 timeout, 3 no client,
-4 another prompt is open.`,
-		Example: `  tuios actions run deploy env=staging replicas=3
-  tuios actions run deploy --json`,
-		Args: cobra.MinimumNArgs(1),
+		Args:  cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			rows, cfg, err := loadActions()
 			if err != nil {

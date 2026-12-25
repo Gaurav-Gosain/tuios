@@ -48,52 +48,7 @@ func newXpanesCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "xpanes [flags] [items...]",
 		Short: "Open one pane per item in a new workspace, with multifocus on",
-		Long: `Open one pane per item in a new tiled workspace, and turn multifocus on for
-all of them. Then the keys you type go to every pane. This is like
-tmux-xpanes.
-
-The items are the arguments. With no arguments, tuios reads one item from each
-line of stdin, when stdin is not a terminal. tuios ignores empty lines.
-
-Each pane starts a shell. With -c, tuios types the command into the shell and
-replaces {} with the item, in shell quotes. The shell stays when the command
-stops. In a session on another machine, the daemon there chooses the shell,
-and the pane does not get TUIOS_XPANES_ITEM.
-
--s is speedy mode: the pane runs the command with sh -c, with no interactive
-shell. When the command stops, the pane shows a message and stays until you
-press Enter. -ss closes the pane when the command stops. --ssh turns on -s.
-
---interval waits that many seconds between the panes, for example 0.5. With
--s or -ss, tuios waits between opening the panes. Without them, it opens all
-the panes and waits between typing the commands.
-
-Each pane gets the item in TUIOS_XPANES_ITEM and its number, from 1, in
-TUIOS_XPANES_INDEX. The item is the name of the pane.
-
-tuios opens the panes on the first empty workspace of the session, and shows
-that workspace. Inside a tuios pane, the session is the session of the pane.
-Outside, it is the most recently active session. --session names a different
-one.
-
-The layout and multifocus need a client attached to the session. The layout
-needs tiling on and the bsp layout. Otherwise tuios opens the panes and tells
-you what it could not do.`,
-		Example: `  # Three ssh sessions, and type into all of them at the same time
-  tuios xpanes --ssh host1 host2 host3
-
-  # Items from stdin, one command for each
-  printf 'a\nb\nc\n' | tuios xpanes -c 'echo {}; exec $SHELL'
-
-  # Tail logs side by side, without multifocus
-  ls /var/log/*.log | tuios xpanes -l even-horizontal --no-sync -c 'tail -f {}'
-
-  # Two items for each pane
-  tuios xpanes -n 2 -c 'diff {}' a.txt b.txt c.txt d.txt
-
-  # Speedy mode: no shell, and the pane closes when curl stops, one second apart
-  tuios xpanes -ss --interval 1 -c 'curl -s https://{}/health' web1 web2 web3`,
-		Args: cobra.ArbitraryArgs,
+		Args:  cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			items, err := xpanesItems(args, cmd.InOrStdin())
 			if err != nil {

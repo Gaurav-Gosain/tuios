@@ -32,27 +32,7 @@ func newTellAgentCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tell-agent PANE TEXT...",
 		Short: "Send a text to an agent, and prove that it took it",
-		Long: `Type a text into the pane of an agent, press Enter, and wait until the
-conversation of the agent has the text. This is the proof that the agent took it.
-
-tell-agent sends through the queue of the pane. tuios types the text when the
-agent is at rest, and never over a prompt. It works with Claude Code, Codex,
-Antigravity and protocol panes, because tuios can read their conversations.
-For another agent it types nothing and says why. Use tuios queue there.
-
-The command prints an ID. Give it to read-agent --answer-to to get the answer
-to this text and no other.
-
-When the time runs out, the text stays in the queue. Do not send it again.
-
-You need the access for tuios queue and for tuios read-agent.
-
-The exit status is 0 when the agent took the text, 2 when it did not take it
-yet, 3 when someone must look at the pane, and 4 when it cannot take it.`,
-		Example: `  # Send a task, then wait for its answer
-  tuios tell-agent build 'Add a test for the retry'
-  tuios read-agent -w build --answer-to q3-7f2a41 --wait`,
-		Args: cobra.MinimumNArgs(2),
+		Args:  cobra.MinimumNArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if timeout < 1 {
 				return errors.New("--timeout is 1 or more milliseconds")

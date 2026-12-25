@@ -57,41 +57,6 @@ func newIntegrationCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "integration",
 		Short: "Wire coding-agent harnesses' hooks to tuios agent state",
-		Long: `Install, remove and check the hook entries that report a harness's state to
-the tuios pane it runs in.
-
-Each harness is wired through its own configuration: hook entries in
-Claude Code, Gemini CLI, Qwen Code, Qoder CLI, Droid and Devin CLI's
-settings, Codex's hooks.json, Crush's crush.json, Cursor's hooks.json,
-a named block in Antigravity CLI's hooks.json, [[hooks]] tables in Kimi
-Code CLI's config.toml, a hook file of tuios's own in GitHub Copilot CLI and
-Grok CLI's hooks directories, and a plugin for opencode, Kilo, Amp, Pi,
-oh-my-pi and Hermes Agent (which is also turned on in its config.yaml).
-
-Claude Code, Codex, GitHub Copilot CLI, Cursor Agent, Gemini CLI, opencode,
-Kilo, Amp, Kimi, Pi, oh-my-pi and Qwen Code report the pane's state. The rest report
-only the conversation id, so a pane can be resumed, and leave the state to the
-pane's screen rules: their hooks miss events a state needs, and a state from a
-hook outranks every screen rule.
-
-Every entry tuios writes runs "tuios agent-hook" and carries a version
-marker, so install replaces an older one, uninstall removes exactly what
-tuios wrote, and status says whether what is there is current. A file tuios
-owns whole carries the marker in its text, and a file of the same name that
-tuios did not write is never overwritten or removed. The user's own settings
-and hooks are kept in place and as written, and every file is replaced
-atomically, after all of them were worked out, so a file tuios cannot read
-leaves every file unchanged. A settings file that is a symlink stays one: the
-file it points to is rewritten. The first rewrite keeps the file as it was
-beside it with a .tuios.bak suffix, and later rewrites leave that copy alone.
-
-"rex" is not a harness: it adds tuios actions to the Rex terminal's command
-palette. install rex writes tuios.lua next to Rex's init.lua, adds one marked
-require line, and has Rex check and reload its config. See docs/REX.md.
-
-"omarchy" is not a harness either: install omarchy puts the tuios agents
-widget in the Omarchy bar and a tuios row in the Omarchy menu. See
-docs/OMARCHY.md.`,
 	}
 	cmd.AddCommand(newIntegrationInstallCommand(), newIntegrationUninstallCommand(), newIntegrationStatusCommand())
 	return cmd
@@ -127,12 +92,6 @@ Use --statusline with Claude Code or Antigravity CLI to report the model,
 context use and cost to tuios. If you have a status line, tuios shows how
 to keep it. Use --then CMD to run your command with the same input.
 tuios prints its output unchanged. Uninstall restores your command.`,
-		Example: `  tuios integration install claude-code
-  tuios integration install claude-code --mcp
-  tuios integration install claude-code --statusline
-  tuios integration install antigravity --statusline
-  tuios integration install claude-code --statusline --then '~/.claude/statusline.sh'
-  tuios integration install --all`,
 		ValidArgsFunction: completeIntegrationHarness,
 		RunE: func(_ *cobra.Command, args []string) error {
 			args, withRex := takeRex(args)
@@ -306,15 +265,8 @@ func installMCPFor(t *integration.Target, env integration.Env, command string, w
 func newIntegrationUninstallCommand() *cobra.Command {
 	var all bool
 	cmd := &cobra.Command{
-		Use:   "uninstall [harness...]",
-		Short: "Remove the hook entries tuios wrote, and nothing else",
-		Long: `Remove the hooks, plugins, MCP server entries, skills and status lines that
-tuios installed. For Claude Code and Antigravity CLI, tuios restores any
-status line command you kept with --then.
-
-Entries and files that tuios did not write are not changed. With no harness
-named, give --all.`,
-		Example:           `  tuios integration uninstall claude-code`,
+		Use:               "uninstall [harness...]",
+		Short:             "Remove the hook entries tuios wrote, and nothing else",
 		ValidArgsFunction: completeIntegrationHarness,
 		RunE: func(_ *cobra.Command, args []string) error {
 			args, withRex := takeRex(args)
@@ -364,16 +316,8 @@ func newIntegrationStatusCommand() *cobra.Command {
 	var asJSON bool
 	var command string
 	cmd := &cobra.Command{
-		Use:   "status [harness...]",
-		Short: "Say whether each harness's integration is installed and current",
-		Long: `Say, for each harness, whether the tuios integration is installed and current,
-and whether it reports the pane's state or only the conversation id. For the
-harnesses with an MCP registration it says whether 'tuios mcp' is registered.
-For Claude Code and Antigravity CLI it says whether the status line feed is installed.
-
-With no harness named, every harness is listed. --command names the program a
-current install runs, for a tuios that is not on PATH.`,
-		Example:           `  tuios integration status --json`,
+		Use:               "status [harness...]",
+		Short:             "Say whether each harness's integration is installed and current",
 		ValidArgsFunction: completeIntegrationHarness,
 		RunE: func(_ *cobra.Command, args []string) error {
 			args, withRex := takeRex(args)

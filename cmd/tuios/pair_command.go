@@ -85,59 +85,7 @@ func newPairCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pair",
 		Short: "Show a QR code that adds this machine to a phone",
-		Long: `Show a QR code that adds this machine to a phone.
-
-The tuios phone app is not released yet. An Android app is in private
-testing. An iOS app comes later. To use tuios on a phone today, open
-tuios-web in the browser on the phone. Keep tuios-web on localhost and reach
-it over Tailscale or an ssh tunnel, or start it with a password. To talk to
-agents, use Collie (https://github.com/AltanS/collie). Collie has its own
-pairing. It does not use tuios pair.
-
-Scan the code with the tuios app on the phone. The phone sends its public
-key. tuios shows the device name and the key fingerprint and asks what the
-device may do: everything you can do, see and answer agents, or only look. Then
-it adds the key to your authorized_keys file.
-
-The key can only run "tuios stdio-proxy --as DEVICE". tuios writes a new
-[hosts.DEVICE] table to config.toml first, with allow set to your answer or to
---allow. With --yes, or without a terminal, the default is list and mail. Then
-it adds the key. A device name that is in use
-here is refused: the name of a [hosts] table, of a key that opens a link
-already, or of this machine.
-
-You can pair a device again. When its name or its key is already paired here,
-tuios asks if the new key replaces the old pairing. It keeps the old allow
-list when you do not give --allow. With --yes, it uses the default list.
-
-When you accept the key in a terminal outside tuios, the running daemon
-gives the device the allow list at once. It applies no other change that
-waits in config.toml. In a tuios pane, or with --yes, a table that gives the
-device more waits for tuios config apply. When you pair a device again, its
-other keys in the table stay as they are.
-
-The code works one time. It stops when one phone pairs, when the time runs
-out, or after three wrong requests. The phone must reach this machine on the
-network, for example on the same Wi-Fi network or on your tailnet. A request
-from this machine, or from a machine in your [hosts] table, stops the
-pairing.
-
-The pairing listener uses only the addresses in the code. These are the
-tailnet address and the private LAN addresses, or the address you give with
---listen. To listen on every interface or on a public address, add
---listen-all.
-
-Anyone who sees the code can pair until the phone does. Compare the check
-code and the fingerprint on the phone with the ones here before you accept.`,
-		Example: `  # Pair a phone. tuios asks what the phone may do
-  tuios pair --name phone
-
-  # Pair a phone that can also start programs and type into panes
-  tuios pair --name phone --allow list,mail,open,write
-
-  # Listen on one address, and give the phone the tailnet name
-  tuios pair --listen 100.64.0.7:7420 --advertise-pair studio.example.ts.net:7420`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			startPprofServer()
 			if err := startCPUProfile(); err != nil {

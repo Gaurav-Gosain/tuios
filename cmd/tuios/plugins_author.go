@@ -23,7 +23,6 @@ func newPluginsNewCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "new NAME",
 		Short: "Make a plugin folder that works, with a manifest, a script, a README and CI",
-		Long:  "Make the folder NAME with a plugin that works: a manifest, a shell script, a README and a GitHub workflow that checks the manifest and attaches the plugin to a release when you push a tag. --id sets the plugin id. It is you.NAME by default.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := filepath.Base(args[0])
@@ -77,7 +76,6 @@ func newPluginsCheckCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "check [PATH]",
 		Short: "Read a plugin folder as tuios would and say what is wrong",
-		Long:  "Read the manifest in PATH, or in this folder, as tuios would, and check that each program it names with a / is in the folder. It prints each problem and each warning, and exits 1 when the plugin cannot load. It runs nothing and needs no daemon, so a CI job can run it.",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir := "."
@@ -163,10 +161,7 @@ func newPluginsDevCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "dev PATH",
 		Short: "Run a plugin folder and reload it when a file changes",
-		Long: `Install the plugin folder PATH in place, and reload it each time a file in it changes, until you press Ctrl-C.
-
-A changed manifest needs a new approval. dev gives it, for the folder you named and nothing else, so it asks once when it starts. Run it from a terminal outside tuios.`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if inPane() {
 				return errFromPane("dev")

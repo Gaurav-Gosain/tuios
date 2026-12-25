@@ -37,30 +37,7 @@ func newCallCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "call <verb> [params]",
 		Short: "Send one verb to the daemon and print its reply as JSON",
-		Long: `Send one verb to the daemon and print its reply as JSON.
-
-params is a JSON object, or - to read it from standard input. Omit it for a
-verb that takes none. The reply is the daemon's result object as it is.
-
-A verb error prints {"error": {"code", "message", "hint"}} and exits 1. Bad
-params or arguments exit 2. A daemon that cannot be reached, or does not
-answer in time, exits 3. With --json, those two print as JSON too, with the
-code invalid_input or transport.
-
-The call waits 30 seconds, or for the verb's own timeout param (in
-milliseconds) and 10 seconds more. --timeout sets the wait.
-
-tuios list-verbs lists every verb and what it takes. A verb that turns the
-connection into a stream, or holds it for a peer, is refused here.`,
-		Example: `  # Every session, as the daemon reports it
-  tuios call list-sessions
-
-  # A verb with params
-  tuios call list-windows '{"session":"work"}'
-
-  # Params from a file
-  tuios call review-diff - < params.json`,
-		Args: cobra.RangeArgs(1, 2),
+		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			params := ""
 			if len(args) == 2 {

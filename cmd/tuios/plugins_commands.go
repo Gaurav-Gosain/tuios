@@ -32,13 +32,6 @@ func newPluginsCommand() *cobra.Command {
 		Use:     "plugins",
 		Aliases: []string{"plugin"},
 		Short:   "Install, list and run plugins",
-		Long: `Install, list and run plugins. A plugin is a folder with a manifest: tuios-plugin.toml for a tuios plugin, or herdr-plugin.toml for a herdr plugin.
-
-An enabled plugin runs its commands with your rights, outside every pane. Grants limit what a plugin can ask of tuios. Grants are not a sandbox: a plugin can read your files and run any program. Install only plugins you trust.
-
-tuios finds plugins in five places: the folders [plugins] dirs names, the tuios plugins folder, plugins.lock, herdr's plugins.json and herdr's managed checkouts. Finding a plugin runs nothing. A plugin runs only after you enable it. tuios plugins install enables the plugin it installs. tuios plugins uninstall removes it.
-
-You must run install, update, uninstall, approve, enable, disable, link, unlink and build from a terminal outside tuios. To write a plugin, read docs/PLUGINS.md or run tuios --skill plugins.`,
 	}
 	cmd.AddCommand(newPluginsListCommand(), newPluginsInfoCommand(),
 		newPluginsEnableCommand(true), newPluginsEnableCommand(false),
@@ -362,7 +355,6 @@ func newPluginsLinkCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "link DIR",
 		Short: "Add a plugin folder to [plugins] dirs",
-		Long:  "Add a plugin folder to [plugins] dirs. The plugin is listed and stays off. Add --enable to enable it too.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p, perr := herdrplugin.Load(args[0])
@@ -450,7 +442,6 @@ func newPluginsBuildCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "build ID",
 		Short: "Run a plugin's build commands",
-		Long:  "Run the [[build]] commands of a plugin in its folder, one at a time. Each command is printed before it runs. Nothing else runs build commands.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			entries, _, err := discoverPlugins()
@@ -492,7 +483,6 @@ func newPluginsRunCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run ID ACTION",
 		Short: "Run an action of an enabled plugin",
-		Long:  "Run an action of an enabled plugin. The daemon runs it outside every pane. With --wait, the command waits for the action to end and prints its output.",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res, err := needDaemon("plugin.action.invoke", map[string]any{
@@ -649,7 +639,6 @@ func newPluginsStatsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "stats",
 		Short: "Show what each plugin costs: processes, memory and runs",
-		Long:  "Show each enabled plugin's processes and memory now, and how many commands it ran since the daemon started, with their total time. A plugin that runs often or holds much memory shows here. Memory is not shown on macOS.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			res, err := needDaemon("plugin.stats", nil, 10*time.Second)

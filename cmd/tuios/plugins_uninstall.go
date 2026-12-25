@@ -22,14 +22,7 @@ func newPluginsUninstallCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "uninstall ID",
 		Short: "Disable and remove a plugin that tuios plugins install installed",
-		Long: `Disable and remove a plugin that tuios plugins install installed.
-
-tuios stops the processes of the plugin and closes its panes. It removes the plugin from plugins.lock and removes its folder from the tuios data folder. It also removes the approval of the plugin on this machine.
-
-ID is the plugin id. You can also give the source that you installed the plugin from.
-
-In a terminal, tuios asks first. --yes skips the question. tuios keeps the config and state folders of the plugin. A plugin installed from a folder on this machine keeps that folder. tuios does not remove a plugin that it did not install. For a linked folder, use tuios plugins unlink.`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return uninstallPlugin(cmd.OutOrStdout(), args[0], yes)
 		},

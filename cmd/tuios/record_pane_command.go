@@ -30,15 +30,6 @@ daemon until record-pane stop, the --for duration, the --max-size cap, or the
 end of the pane.
 
 ` + recordPrivacyNote,
-		Example: `  # Record the pane named build for a minute
-  tuios record-pane start -w build -o build.cast --for 1m
-
-  # Label a moment, then stop
-  tuios record-pane mark -w build "tests start"
-  tuios record-pane stop -w build
-
-  # Play it
-  asciinema play build.cast`,
 		Args: cobra.NoArgs,
 	}
 	cmd.AddCommand(newRecordPaneStartCommand(), newRecordPaneStopCommand(), newRecordPaneMarkCommand(), newRecordPaneListCommand())
@@ -61,11 +52,6 @@ Without -w, tuios records the focused pane. One pane has one recording at a
 time.
 
 ` + recordPrivacyNote,
-		Example: `  # Record the focused pane until you stop it
-  tuios record-pane start -o session.cast
-
-  # Thirty seconds of the pane named build, at most 8 MiB
-  tuios record-pane start -w build -o build.cast --for 30s --max-size 8MiB`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runRecordPaneStart(sessionName, window, out, title, duration, maxSize, overwrite, jsonOutput)
@@ -166,10 +152,7 @@ func newRecordPaneStopCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "stop",
 		Short: "Stop recording a pane",
-		Long: `Stop a pane's recording. The command returns when the file is complete, and
-says how many events it holds and why the recording ended.`,
-		Example: `  tuios record-pane stop -w build`,
-		Args:    cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runRecordPaneVerb("stop-recording", sessionName, window, nil, jsonOutput)
 		},
@@ -186,11 +169,7 @@ func newRecordPaneMarkCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mark <label>",
 		Short: "Label the current moment of a recording",
-		Long: `Write a marker into a pane's recording at the current time. A player lists the
-markers and can jump to each one. An agent or a test can label the moment a
-step starts.`,
-		Example: `  tuios record-pane mark -w build "tests start"`,
-		Args:    cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runRecordPaneVerb("mark-recording", sessionName, window, map[string]any{"label": args[0]}, jsonOutput)
 		},
@@ -239,11 +218,9 @@ func runRecordPaneVerb(verb, sessionName, window string, extra map[string]any, j
 func newRecordPaneListCommand() *cobra.Command {
 	var jsonOutput bool
 	cmd := &cobra.Command{
-		Use:     "list",
-		Short:   "List the recordings that run",
-		Long:    `List the recordings that run now, in every session: the pane and the file.`,
-		Example: `  tuios record-pane list`,
-		Args:    cobra.NoArgs,
+		Use:   "list",
+		Short: "List the recordings that run",
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runRecordPaneList(jsonOutput)
 		},

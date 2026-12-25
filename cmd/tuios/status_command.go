@@ -32,36 +32,7 @@ func newStatusCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status [idle|working|done|blocked|error]",
 		Short: "Report what a program is doing with OSC 7501",
-		Long: `Report what a program is doing with OSC 7501, the Program Status Protocol.
-
-The command writes one report to the terminal. tuios shows it as the pane's
-agent state, in the rail and in the Inbox. Other terminals that read the
-protocol show it too.
-
-Each report replaces the record it addresses. Send --app and --title in every
-report that should keep them. A working or blocked record ends at the next
-shell prompt and when the program exits. A done or error record stays until
-you type in the pane.
-
-The report goes to the controlling terminal, so it is not lost when the output
-of the script goes to a file or a pipe. Use --stdout to write it to standard
-output.
-
-Some processes have no controlling terminal, such as the shell tool of an
-agent. In a tuios pane, such a process sends the report to the tuios daemon
-for its pane. Outside tuios, or when the daemon does not take the report, the
-report goes to standard output.`,
-		Example: `  # A build that reports its progress
-  tuios status working --app build --msg 'Compiling' --progress 40
-  tuios status done --app build --msg 'Built 12 crates'
-
-  # Wait for a person
-  tuios status blocked --kind permission --app deploy --msg 'Approve deploy to production?'
-
-  # A child record, and removing it again
-  tuios status working --id eu-west --title 'EU West' --msg 'Pushing image'
-  tuios status --clear --id eu-west`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			state := ""
 			if len(args) == 1 {

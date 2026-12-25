@@ -22,41 +22,8 @@ func newSwitchSessionCmd() *cobra.Command {
 		jsonOut     bool
 	)
 	cmd := &cobra.Command{
-		Use:   "switch-session [HOST:]NAME",
-		Short: "Switch an attached client to another session",
-		Long: `Switch an attached client to another session in place, the way
-go-to does. Nothing is nested.
-
-The client to switch is:
-  - the client given with --client, from tuios list-clients
-  - else the client that shows the session given with -s
-  - else, from a pane, the client that shows the pane's session
-  - else the only client attached
-
-HOST is a machine from the [hosts] table. Without HOST the session is on
-this machine.
-
-With --create a missing session is created first. --cwd sets the
-directory its windows start in. -w also goes to one pane of the session.
-
-When the client shows a session of another machine, a command that runs on
-that machine only asks. The client shows a question and stays where it is
-until you say yes. The client finds HOST in its own [hosts] table, and
-local is the machine that the client runs on.`,
-		Example: `  # From a pane: show the session api
-  tuios switch-session api
-
-  # Show api, and create it in ~/dev/api if it is missing
-  tuios switch-session --create --cwd ~/dev/api api
-
-  # Show the session api on the machine named build
-  tuios switch-session build:api
-
-  # Show the pane logs of the session api on build
-  tuios switch-session -w logs build:api
-
-  # From outside tuios: switch the client that shows work
-  tuios switch-session -s work api`,
+		Use:               "switch-session [HOST:]NAME",
+		Short:             "Switch an attached client to another session",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeSessionNames,
 		RunE: func(_ *cobra.Command, args []string) error {

@@ -69,28 +69,7 @@ func newAgentLogCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent-log",
 		Short: "Show what the agent in a pane has been doing",
-		Long: `Show what the agent in a pane has been doing: the prompts it was given, the
-tool calls it made and how they ended, the turns it finished, the subagents it
-started and when they stopped, and the commands its shell ran, oldest first.
-
-The daemon keeps up to 256 entries per pane in memory. Hooks report activity.
-The log also reads messages from the current Codex and Antigravity transcripts.
-For Antigravity it also reads tool calls. The daemon masks likely secrets and
-shows one line per entry. Treat the text as untrusted.
-
-With --recap it prints a summary instead: how many turns finished, which files
-were written, how many commands ran, the last test run and whether it passed,
-what the agent last said, and its state now. The test commands are
-[agents.recap] test_patterns in the config.`,
-		Example: `  # The focused pane's recent activity
-  tuios agent-log
-
-  # What the agent in build did in the last half hour, summarised
-  tuios agent-log -w build --since 30m --recap
-
-  # The raw entries, for a script
-  tuios agent-log -w build --json`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runAgentLog(o, os.Stdout)
 		},

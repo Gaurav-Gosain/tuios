@@ -46,11 +46,6 @@ there are more than [paste_buffers] limit, or they hold more than max_kb, the
 oldest go.
 
 ` + bufferGrantsNote,
-		Example: `  # What can be pasted again
-  tuios list-buffers
-
-  # Every buffer name, for a script
-  tuios list-buffers --json | jq -r '.buffers[].name'`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runListBuffers(jsonOutput)
@@ -70,11 +65,6 @@ func newShowBufferCommand() *cobra.Command {
 --buffer it prints the newest.
 
 ` + bufferGrantsNote,
-		Example: `  # The last yank
-  tuios show-buffer
-
-  # One buffer, into a file
-  tuios show-buffer -b buffer0003 > snippet.txt`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runShowBuffer(name, jsonOutput)
@@ -104,11 +94,6 @@ A buffer you set from outside every pane, or from a pane that holds admin,
 is yours. A buffer a pane without admin sets is that pane's own.
 
 ` + bufferGrantsNote,
-		Example: `  # Keep a command to paste later
-  tuios set-buffer -b deploy 'kubectl rollout restart deploy/api'
-
-  # Store the output of a command
-  git log -1 --format=%H | tuios set-buffer`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			text := "-"
@@ -147,11 +132,6 @@ func newDeleteBufferCommand() *cobra.Command {
 		Long: `Delete one paste buffer. With no --buffer it deletes the newest.
 
 ` + bufferGrantsNote,
-		Example: `  # Forget the last yank
-  tuios delete-buffer
-
-  # Forget one buffer
-  tuios delete-buffer -b buffer0002`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runDeleteBuffer(name, jsonOutput)
@@ -169,28 +149,7 @@ func newPasteBufferCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "paste-buffer",
 		Short: "Paste a paste buffer into a pane",
-		Long: `Paste a paste buffer into a pane, as the paste key does. With no --buffer it
-pastes the newest buffer that tuios named. With no --window it pastes into the
-focused pane.
-
-Each line feed becomes a carriage return, as in tmux. --raw keeps the line
-feeds. Control characters other than tab, line feed and carriage return are
-removed.
-When the program in the pane turned bracketed paste on, the text goes in the
-bracketed paste marks, so a shell does not run it line by line.
-
-The buffers are this machine's. With a session on another machine, the text of
-the buffer goes there as a paste.
-
-Run from inside a pane, this needs the read and write grants: it reads a buffer
-and types it. A pane does not paste into another pane that waits on a prompt
-(needs_input) unless you pass --allow-blocked.`,
-		Example: `  # Paste the last yank into the focused pane
-  tuios paste-buffer
-
-  # Paste one buffer into another pane, then delete it
-  tuios paste-buffer -b deploy -w ops -d`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runPasteBuffer(name, sessionName, window, del, raw, allowBlocked, jsonOutput)
 		},

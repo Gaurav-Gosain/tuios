@@ -15,20 +15,7 @@ func newCloseWorkspaceCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "close-workspace [workspace]",
 		Short: "Close every pane on a workspace",
-		Long: `Close every pane on a workspace, like tmux kill-window. Without a number,
-tuios closes the panes of the current workspace.
-
-Inside a tuios pane, the session is the session of the pane. Outside, it is the
-most recently active session. -s names a different one.
-
-Scratch panes stay open. To close a scratch group, name its scratch workspace.
-A pane that runs this command needs the admin grant.`,
-		Example: `  # Close the panes that tuios xpanes opened on workspace 2
-  tuios close-workspace 2
-
-  # Close the panes of the current workspace in the session work
-  tuios close-workspace -s work`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			ws := 0
 			if len(args) == 1 {

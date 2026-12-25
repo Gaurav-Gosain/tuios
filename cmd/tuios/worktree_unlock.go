@@ -17,22 +17,8 @@ import (
 func newWorktreeUnlockCommand() *cobra.Command {
 	var force, yes, jsonOutput bool
 	cmd := &cobra.Command{
-		Use:   "unlock <session>",
-		Short: "Unlock a worktree that git worktree lock holds",
-		Long: `Unlock a worktree session's worktree with git worktree unlock.
-
-Agents lock the worktrees they make, and an agent that ends can leave the
-lock. 'tuios worktree ls' shows each lock in the LOCK column. A stale lock
-names a process that is gone, or names no process while no pane of the
-session works in the worktree.
-
-The command asks before it unlocks. --yes unlocks without the question.
-A lock that a live process holds is refused unless you add --force.
-
-HOST:SESSION unlocks a worktree session on another machine.`,
-		Example: `  tuios worktree unlock api-feat-retry
-  tuios worktree unlock api-feat-retry --yes
-  tuios worktree unlock api-feat-retry --force`,
+		Use:               "unlock <session>",
+		Short:             "Unlock a worktree that git worktree lock holds",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeWorktreeSessions,
 		RunE: func(_ *cobra.Command, args []string) error {

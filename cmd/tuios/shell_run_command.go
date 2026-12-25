@@ -117,54 +117,7 @@ func newRunCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run -- <command line>",
 		Short: "Run a command at a pane's shell prompt and exit with its status",
-		Long: `Type one command line at a pane's shell prompt, wait for it to finish, print
-what it printed, and exit with its exit status.
-
-It reads where the command starts and ends from the shell's own OSC 133 marks.
-fish 4 and newer send them by themselves. zsh, and bash 4.4 or newer, need a
-few lines in their startup file. 'tuios doctor shell' prints those lines for
-your shell. A pane whose shell sends no marks is refused with
-no_shell_integration, and nothing is typed.
-
-From inside a pane, -w is required. Without it the command would go to the
-pane the person has in focus.
-
-It types only at a prompt. A pane already running a command is refused with
-not_at_prompt, and nothing is typed. A pane where a program other than the
-shell holds the terminal is refused the same way. One word after -- is the
-command line as written: put a whole line with pipes, ; or && in quotes.
-Several words are quoted one by one for the shell at the prompt, so each word
-reaches the command as one argument. A word that shell cannot take safely is
-refused, and nothing is typed. For example, -- sh -c 'echo hi; exit 7' runs sh,
-and the pane's shell stays open.
-
-When the shell reports no exit status, run exits 1.
-
-A timeout does not stop the command. The error names the wait-for command that
-picks it up where run left off.
-
-With --host, the line runs on that linked machine instead, with no pane: its
-daemon runs it under sh -c, with no input, and tuios prints what it wrote to
-stdout and stderr on its own stdout and stderr and exits with its status. The
-link needs open in the host's policy, as new-window --host does. --timeout
-stops the command and everything it started, and tuios exits 124. A command
-stopped by a signal exits 128 plus the signal's number. Each stream keeps its
-last 1 MiB. --cwd sets the folder on that machine (default: its home).`,
-		Example: `  # Run the tests in the build pane and use the status
-  tuios run -w build --timeout 600000 -- go test ./... && echo passed
-
-  # Only the last 40 lines of a long build
-  tuios run -w build --lines 40 -- make
-
-  # The whole result, with the exit code and how long it took
-  tuios run -w build --json -- make lint
-
-  # One command on the linked machine build, no pane
-  tuios run --host build -- uname -a
-
-  # The fonts a linked machine has, with a longer limit
-  tuios run --host build --timeout 60000 -- fc-list : family`,
-		Args: cobra.ArbitraryArgs,
+		Args:  cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if host != "" {
 				if sessionName != "" || windowTarget != "" {

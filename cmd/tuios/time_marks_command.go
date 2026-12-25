@@ -15,22 +15,7 @@ func newTimeMarksCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "time-marks",
 		Short: "Show when the commands and agent turns of a pane ran",
-		Long: `Show when the commands and agent turns of a pane ran.
-
-A shell with shell integration (OSC 133) marks each command. The daemon records
-the time of each mark. An agent hook marks the start and the end of each agent
-turn. Each line shows the time, the duration and the exit code.
-
-The same times show at the right edge of each pane when the time marks are on.
-To turn them on and off, press leader t m.
-
-Without -w, tuios reads the focused pane.`,
-		Example: `  # Show the times of the focused pane
-  tuios time-marks
-
-  # Show the times of the pane named build as JSON
-  tuios time-marks -w build --json`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runTimeMarks(sessionName, window, jsonOutput)
 		},

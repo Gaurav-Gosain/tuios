@@ -30,20 +30,7 @@ func newLookCommand() *cobra.Command {
 	lookCmd := &cobra.Command{
 		Use:   "look",
 		Short: "Apply, show, export, share and remove a look",
-		Long: `A look is a small TOML file that sets how tuios looks: theme, glyph set,
-borders, gaps, dock and rail style. The tuios.dev gallery shares looks.
-
-tuios writes a look to config.d/look.toml, its own file. config.toml wins over
-it, so a key you set in config.toml hides the look's value. A take-over lets
-the look set those keys. tuios saves your values, and "tuios look remove" puts
-them back. A look may set only look keys. "tuios look keys" lists them.
-
-"tuios look export" prints your look as a look file. "tuios look share" puts
-it in the setups discussion on GitHub, with a screenshot.
-
-"tuios look" with no command, in a terminal, shows the gallery looks to choose
-from, as "tuios look pick" does.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 				return cmd.Help()
@@ -56,25 +43,7 @@ from, as "tuios look pick" does.`,
 	applyCmd := &cobra.Command{
 		Use:   "apply <source>",
 		Short: "Apply a look from the gallery, an https URL or a file",
-		Long: `Apply a look. The source is a gallery id (tuios.dev/r/ID or ID), an https URL,
-or a local file. Each look on tuios.dev/gallery shows the command with its id.
-
-tuios shows the changes and asks first. Use --yes to skip the question. A run
-with no terminal needs --yes. tuios leaves out every key that a look cannot set
-and names it. A running tuios reloads the config, so you do not restart.
-
-A look with requires = "0.14.0" needs that tuios or later. An older release
-refuses the look and writes nothing.
-
-A key that config.toml or a later config.d file sets hides the look's value.
-tuios names these keys and asks a second question: let the look set them? A yes
-removes the keys from those files and saves your values. "tuios look remove"
-puts them back. Use --take-over to answer yes. --yes alone answers no.`,
-		Example: `  tuios look apply tuios.dev/r/<id>
-  tuios look apply https://example.com/my.look.toml
-  tuios look apply ./my.look.toml --yes
-  tuios look apply ./my.look.toml --yes --take-over`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runLookApply(cmd.OutOrStdout(), args[0], newLookPrompt(applyYes, applyTakeOver))
 		},
@@ -86,13 +55,7 @@ puts them back. Use --take-over to answer yes. --yes alone answers no.`,
 	removeCmd := &cobra.Command{
 		Use:   "remove",
 		Short: "Remove the look and the theme it installed",
-		Long: `Remove the look. tuios deletes config.d/look.toml and the theme and glyph set
-that the look installed. Your config is then as it was before the look.
-
-After a take-over, tuios puts back the values it saved. A file that you did not
-change since goes back byte for byte. A key that you set again after the
-take-over keeps your newer value, and tuios names it.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runLookRemove(cmd.OutOrStdout(), newLookPrompt(removeYes, false))
 		},
@@ -134,9 +97,7 @@ take-over keeps your newer value, and tuios names it.`,
 	listCmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the looks in the tuios.dev gallery",
-		Long: `List the looks in the tuios.dev gallery: the id, the name and the author of
-each look. Give the id to "tuios look apply".`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			looks, err := fetchLookList()
 			if err != nil {
@@ -151,10 +112,7 @@ each look. Give the id to "tuios look apply".`,
 	pickCmd := &cobra.Command{
 		Use:   "pick",
 		Short: "Choose a look from the tuios.dev gallery and apply it",
-		Long: `Show the looks in the tuios.dev gallery, each with its name, its author and
-the colours of its theme. Up and down move. Enter applies the look, with the
-same questions as "tuios look apply". Esc closes the list.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !term.IsTerminal(int(os.Stdin.Fd())) {
 				return errors.New("tuios look pick needs a terminal. Use tuios look list and tuios look apply")

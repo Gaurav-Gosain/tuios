@@ -23,26 +23,7 @@ func newShipCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ship",
 		Short: "Commit, merge, push and open a pull request for a pane's worktree",
-		Long: `Take an agent's work from its worktree to a merged change.
-
-'tuios ship commit' commits every change in the pane's work tree on its
-branch. 'tuios ship merge' merges that branch into its base in the main
-checkout. 'tuios ship push' pushes the branch. 'tuios ship pr' pushes it and
-opens a pull request with the gh CLI. 'tuios ship status' shows the pull
-request and its checks.
-
-git runs with your own identity, signing and hooks. tuios adds nothing to a
-commit message and never forces a merge or a push. A merge that conflicts is
-undone, and the files that conflict are listed.
-
-A push and a pull request send work off this machine. The command shows what
-it sends and asks you first. Use --yes to skip the question. When the
-command runs inside a tuios pane, you must also allow it in the Inbox.`,
-		Example: `  tuios ship commit -w build -m 'Add a retry to the client'
-  tuios ship merge -s api-feat-retry
-  tuios ship pr -s api-feat-retry --draft
-  tuios ship status -s api-feat-retry --refresh`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 	}
 	cmd.AddCommand(newShipCommitCommand(), newShipMergeCommand(), newShipPushCommand(), newShipPRCommand(), newShipStatusCommand())
 	return cmd
@@ -110,18 +91,7 @@ func newShipCommitCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "commit",
 		Short: "Commit every change in a pane's work tree on its branch",
-		Long: `Stage every change in the pane's git work tree and commit it on the branch
-checked out there. Untracked files are included. Ignored files are not.
-
-git uses your own name, email, signing setup and hooks. The message is used
-as you give it. Without -m, the message is the pane's last prompt, or the
-line its last turn ended with. When there is neither, give -m.
-
-The commit is refused while the pane's agent is working or waiting on a
-prompt. Use --force to commit then.`,
-		Example: `  tuios ship commit -w build -m 'Add a retry to the client'
-  tuios ship commit -s api-feat-retry`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			t, err := dialShip(f)
 			if err != nil {
@@ -216,22 +186,7 @@ func newShipMergeCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "merge",
 		Short: "Merge a worktree's branch into its base in the main checkout",
-		Long: `Merge the branch of the pane's worktree into its base branch, in the
-repository's main checkout. The base is the branch the worktree was made from.
-Use --into to name another branch. The main checkout must have that branch
-checked out and no uncommitted change.
-
-By default git fast-forwards when it can and makes a merge commit when it
-cannot. --squash makes one commit. --ff-only refuses a branch that cannot be
-fast-forwarded.
-
-When the merge conflicts, it is undone and the main checkout is as it was.
-The command lists the files that conflict. Uncommitted changes in the
-worktree are not merged. Commit them first with 'tuios ship commit'.`,
-		Example: `  tuios ship merge -s api-feat-retry
-  tuios ship merge -s api-feat-retry --squash -m 'Add a retry to the client'
-  tuios ship merge -s api-feat-retry --into release --ff-only`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			mode, err := mergeMode(squash, ffOnly)
 			if err != nil {
@@ -350,19 +305,7 @@ func newShipPushCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "push",
 		Short: "Push a pane's branch to its remote",
-		Long: `Push the branch checked out in the pane's work tree to a remote, and set it
-as the branch's upstream. The remote is the one the branch follows, else the
-only one, else origin. Use --remote to name another.
-
-The command shows what it pushes and asks you first. Use --yes to skip the
-question. A push is never forced. When the remote branch moved on, git
-refuses the push. Pull or rebase in the worktree, then push again.
-
-When the command runs inside a tuios pane, the push also needs your yes in the
-Inbox. The command waits for it (--wait).`,
-		Example: `  tuios ship push -s api-feat-retry
-  tuios ship push -s api-feat-retry --remote fork --yes`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			t, err := dialShip(f.shipFlags)
 			if err != nil {
@@ -400,24 +343,7 @@ func newShipPRCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "pr",
 		Short: "Push a pane's branch and open a pull request with gh",
-		Long: `Push the branch checked out in the pane's work tree, and open a pull request
-for it with the gh CLI. tuios uses your own gh login and holds no GitHub
-token. Install gh from https://cli.github.com and run 'gh auth login' first.
-
-The pull request merges into the base the worktree was made from. Use --base
-to name another. With no --title, gh fills the title and the body from the
-commits. When the branch already has an open pull request, the push updates
-it and no new one is opened.
-
-The command shows what it does and asks you first. Use --yes to skip the
-question. When the command runs inside a tuios pane, it also needs your yes
-in the Inbox.
-
-The rail shows the pull request and its checks on the agent's row, and
-'tuios worktree ls' lists it.`,
-		Example: `  tuios ship pr -s api-feat-retry
-  tuios ship pr -s api-feat-retry --draft --title 'Add a retry' --body 'Retries with backoff.'`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if body != "" && title == "" {
 				return errors.New("--body needs --title. Give both, or neither for gh to fill them from the commits")
@@ -481,12 +407,7 @@ func newShipStatusCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show the pull request of a pane's branch and its checks",
-		Long: `Show the pull request of the branch in the pane's work tree, and its checks,
-as tuios last read them from gh. Use --refresh to ask gh now. tuios also
-reads an open pull request again every minute while a client is attached.`,
-		Example: `  tuios ship status -s api-feat-retry
-  tuios ship status -s api-feat-retry --refresh --json`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			t, err := dialShip(f)
 			if err != nil {

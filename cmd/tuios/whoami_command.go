@@ -19,27 +19,7 @@ func newWhoamiCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "whoami",
 		Short: "Show the pane, session and daemon this command runs in, as they are now",
-		Long: `Show where this command runs, as the daemon sees it now: the pane and its
-name and workspace, the session, the grants the pane holds, the daemon and its
-socket, and the host. It also shows what the person sees in that session: the
-focused pane, the workspace on screen, and the clients attached to it.
-
-The daemon finds the pane from the kernel's record of the caller, not from the
-environment, so every id it prints exists now. The TUIOS_* variables a pane
-starts with are not updated: a session renamed later still shows its old name
-in TUIOS_SESSION. whoami lists each variable that no longer matches under
-stale_env, so an agent knows to use the ids it printed instead.
-
-Run outside every pane, it says so, and shows the daemon and the clients.`,
-		Example: `  # Where am I?
-  tuios whoami
-
-  # The current session name, for a script
-  tuios whoami --json | jq -r '.session'
-
-  # The pane the person has in focus in this session
-  tuios whoami --json | jq -r '.focused_window_id'`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runWhoami(jsonOutput)
 		},

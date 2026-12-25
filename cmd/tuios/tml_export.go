@@ -33,11 +33,7 @@ func newTMLExportCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "export FILE --go DIR",
 		Short: "Write a Go module with the TML file inside",
-		Long: `Write a Go module to a new or empty directory. Use - for standard input.
-Run go build in that directory. Add your code to onClose in main.go.
-A close action sends its value to that function.`,
-		Example: "  tuios tml export dashboard.tml --go dashboard",
-		Args:    cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			src, err := exportDesign(cmd, args[0])
 			if err != nil {
@@ -56,16 +52,7 @@ func newTMLBuildCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "build FILE -o NAME",
 		Short: "Build a standalone terminal app from a TML file",
-		Long: `Build an app without Go. Use - for standard input. The app includes the design.
-The command looks for a compatible tml-runner beside tuios, then in the cache.
-Use --runner with a trusted local runner to build offline.
-
-An app from a file that you made with tml edit on this computer runs its commands.
-Each other app asks you at each start, before it runs a command. Use --no-commands
-to look at an app without its commands.`,
-		Example: `  tuios tml build dashboard.tml -o dashboard
-  tuios tml build dashboard.tml -o dashboard.exe --os windows --arch amd64`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if (goos != "linux" && goos != "darwin" && goos != "windows") || (arch != "amd64" && arch != "arm64") {
 				return errfmt.Errorf("no runner for %s/%s. Choose linux, darwin or windows with amd64 or arm64", goos, arch)

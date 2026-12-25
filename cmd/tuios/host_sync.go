@@ -89,85 +89,8 @@ type syncReport struct {
 func newHostsSyncCommand() *cobra.Command {
 	var opts syncOptions
 	cmd := &cobra.Command{
-		Use:   "sync [host...]",
-		Short: "Install the tuios version of this machine on the hosts in the [hosts] table",
-		Long: `Install the tuios version of this machine on each host in the [hosts] table.
-
-With no names, every host in the table that has an addr is synced. A paired
-phone has no addr, so sync skips it. Name hosts to sync only those. Name local, or add --local, to sync this machine too.
-
-First, sync reads each host over ssh: its system, the tuios on it, the
-version of that tuios, and its daemon. Then it installs where the version is
-different, and prints one row for each host.
-
-Where the binary comes from:
-  A release build fetches the archive of its own release for each host from
-  GitHub. It checks the archive against the published checksums. Then it
-  sends the binary to the host, so the host needs no internet.
-  --dev builds the binary from a tuios checkout for each host system. The
-  source is --src DIR, or else the current folder. A dev build also does this
-  when the current folder is a checkout. The version is dev+COMMIT. It also
-  puts tml-runner beside tuios, which tuios tml edit needs to make an app.
-  --binary PATH sends that file. A host with a different system is refused.
-
-sync installs over the tuios that the host has, if you can write its folder.
-Otherwise it installs to ~/.local/bin/tuios, and warns if a login shell does
-not find it there. sync never uses sudo. It writes the binary to a temporary
-file in the same folder, checks it, runs it once, and renames it into place.
-
-The daemon on a host keeps the old version after an install. sync does not
-touch it without --restart, because a restart ends every program in its
-panes. The layout comes back with new shells. sync tells you which daemons
-are old and gives the command to move them.
-
---start starts the daemon on each host where it does not run. On a host
-with no tuios, sync installs tuios first and then starts the daemon. sync
-never starts a daemon where tuios is missing.
-
---service installs the daemon service on each host that has none (see
-'tuios daemon install-service'). Then the daemon starts at boot, or at login
-on macOS, and runs after the ssh session ends. A host without the service
-gets a note with the command.
-
---restart moves each daemon whose version is different onto the new binary.
-It runs 'tuios daemon upgrade --or-restart' on the host, with the binary just
-installed there: the daemon is upgraded live, keeping its pid and every
-program in its panes, where it can be. Where it cannot (a daemon from before
-live upgrades, a refusal such as a pane on another machine, a new binary
-without live upgrades) it is restarted, and the row says why. First sync
-lists the sessions and the panes with a running program that a restart would
-end on each host. Then it asks you to agree. Without a terminal, add --yes. A
-daemon with no sessions is moved without a question. A daemon with the new
-version is never touched. Run in a pane of this machine's daemon, --local
-upgrades that daemon live only once you answer Yes in the tuios dialog on an
-attached client. No, a minute without an answer, or no attached client
-leaves it running the old version. It is never restarted, because a restart
-would end the pane the command runs in.
-
-If Tailscale SSH asks you to approve a login, sync shows the link to open.
-On a terminal, sync asks to wait for the approvals. Each host continues when
-you approve it. All ssh calls to a host share one connection, so one approval
-is enough for the run.
-
-The ghostty backend cannot be cross-compiled. Build it on the host with
-scripts/install.sh ghostty.`,
-		Example: `  # See what sync would do, and change nothing
-  tuios hosts sync --dry-run
-
-  # Install this checkout on every host
-  tuios hosts sync --dev
-
-  # Install where tuios is missing, and start every daemon that is not running
-  tuios hosts sync --start
-
-  # Start the daemon at boot on every host
-  tuios hosts sync --service
-
-  # Install on two hosts, and restart their daemons
-  tuios hosts sync build lab --restart
-
-  # The same, for a script or an agent
-  tuios hosts sync --restart --yes --json`,
+		Use:               "sync [host...]",
+		Short:             "Install the tuios version of this machine on the hosts in the [hosts] table",
 		ValidArgsFunction: completeConfiguredHosts,
 		RunE: func(_ *cobra.Command, args []string) error {
 			opts.hosts = args

@@ -20,7 +20,6 @@ func newConfigCommand() *cobra.Command {
 	configCmd := &cobra.Command{
 		Use:   "config",
 		Short: "Show, edit and reset the config file",
-		Long:  `Show, edit and reset the tuios config file.`,
 	}
 
 	configCmd.AddCommand(
@@ -40,7 +39,6 @@ func newConfigPathCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "path",
 		Short: "Print the path of the config file",
-		Long:  `Print the path of the tuios config file.`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return printConfigPath()
 		},
@@ -51,10 +49,6 @@ func newConfigEditCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "edit",
 		Short: "Edit the config file in $EDITOR",
-		Long: `Open the tuios config file in your editor
-
-The editor is determined by checking $EDITOR, $VISUAL, or common editors
-like vim, vi, nano, and emacs in that order.`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return editConfigFile()
 		},
@@ -65,9 +59,6 @@ func newConfigResetCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "reset",
 		Short: "Reset the config file to the defaults",
-		Long: `Reset the tuios config file to the defaults.
-
-The command asks first. Then it overwrites your config file.`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return resetConfigToDefaults()
 		},
@@ -78,10 +69,7 @@ func newConfigApplyCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "apply",
 		Short: "Apply config.toml to the running daemon and clients now",
-		Long: `Apply config.toml to the running daemon and to every tuios client on this machine now, including changes that give panes or other machines more.
-
-The daemon applies a change to the file at once only where it gives less. A change that gives more waits for this command or a daemon restart. Run it from a terminal outside tuios. It is refused from inside a pane.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			raw, err := localVerb("apply-config", nil, 0, false)
 			if err != nil {
@@ -110,14 +98,7 @@ func newConfigFilesCommand() *cobra.Command {
 	configFilesCmd := &cobra.Command{
 		Use:   "files",
 		Short: "List the files the config is read from",
-		Long: `List the files the config is read from, from lowest to highest precedence.
-
-config.toml can name more files in a top-level include list. Every *.toml file
-in the config.d directory next to config.toml is read too. A later file wins
-over an earlier one, and config.toml wins over all of them. The list marks a
-file that tuios cannot write as read-only, and shows a warning for an include
-that names a missing file or makes a cycle.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runConfigFiles(cmd.OutOrStdout(), configFilesJSON)
 		},
@@ -131,16 +112,7 @@ func newConfigOriginCommand() *cobra.Command {
 	configOriginCmd := &cobra.Command{
 		Use:   "origin [key]",
 		Short: "Show which config file sets each key",
-		Long: `Show which config file sets each key.
-
-Each line gives a key, the file whose value is in force, and the other files
-that set the same key. Give a key, such as appearance.theme or hosts, to show
-that key and the keys under it only. A key that no file sets has its default
-value.`,
-		Example: `  tuios config origin
-  tuios config origin appearance.theme
-  tuios config origin hosts`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := ""
 			if len(args) == 1 {
@@ -158,17 +130,7 @@ func newConfigPruneCommand() *cobra.Command {
 	configPruneCmd := &cobra.Command{
 		Use:   "prune",
 		Short: "Remove the keys of config.toml that have their default value",
-		Long: `Remove the keys of config.toml that have their default value.
-
-An older tuios wrote every key into config.toml. config.toml wins over the
-files it includes and the files in config.d, so those keys hide the same keys
-in the other files. This command removes each key that has its default value.
-A key that another file sets then takes the value of that file. The command
-lists those keys and asks first. Use --yes to skip the question. A run with no
-terminal needs --yes. The [startup] keys stay, because a config.toml without
-them means the old floating session. The command keeps comments and the
-include list. Use --dry-run to see the keys first.`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runConfigPrune(cmd.OutOrStdout(), pruneOptions{
 				dryRun: configPruneDryRun, yes: configPruneYes,

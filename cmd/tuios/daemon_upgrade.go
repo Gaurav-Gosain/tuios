@@ -111,44 +111,7 @@ func daemonUpgradeCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "upgrade",
 		Short: "Upgrade the running daemon to a new binary without ending any pane's program",
-		Long: `Upgrade the running daemon to a new tuios binary in place.
-
-Every pane's program keeps running, with the same process, the same terminal
-and the same screen, and the daemon keeps its pid. Attached clients are told
-the daemon is being upgraded and exit; attach again to continue.
-
-The new binary is run once first and must say it can take this daemon's
-state. A refusal changes nothing. If the new binary starts and cannot take
-the panes over, the daemon goes back to the binary it was running, with every
-pane, and the command says so.
-
-Run from inside a pane, the upgrade waits for you to confirm it: every
-attached client shows a dialog with the binary's full path, its version and
-the pane that asked. Only a key you press at a client answers it, and No is
-the default. No, Esc, a minute without an answer, or no attached client
-refuses it. A plugin is always refused.
-
---or-restart is for an installer or a script that wants the daemon on the new
-binary in any case. When the daemon cannot be upgraded live, because it
-predates live upgrades, it holds what cannot be handed over (a pane on
-another machine, a running fan check), or the binary cannot take its state,
-the command says why and restarts the daemon with the binary instead, which
-ends running programs. With no daemon running, it starts one. A daemon that
-went back to its old binary is not restarted: its programs are still
-running, and the command fails so the reason can be read in 'tuios logs'.
-Nor is a daemon that refused because the command runs in one of its panes
-and no Yes came in the dialog: a restart would end that pane.
-
-Live upgrades are experimental, macOS and Linux only, and need a daemon from
-a build that has them. 'tuios restart-server' moves any daemon to the newest
-tuios installed, and stops every program in every pane. Use --server NAME to
-upgrade a named daemon.`,
-		Example: `  tuios daemon upgrade
-  tuios daemon upgrade --binary ~/bin/tuios-next
-  tuios --server test daemon upgrade --binary ./tuios
-  tuios daemon upgrade --binary ~/.local/bin/tuios --or-restart
-  tuios daemon upgrade --check`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if check {
 				return runDaemonUpgradeCheck(cmd.OutOrStdout(), binary, asJSON)

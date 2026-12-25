@@ -26,26 +26,7 @@ func newSetAgentQuietCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set-agent-quiet",
 		Short: "Keep a pane's finished turns and questions out of the Inbox",
-		Long: `Mark a pane quiet, for an agent that works in the background.
-
-A quiet pane opens no finished, question or errored item in the Inbox, and it
-raises no alert. Its open items of those kinds close. The agent state, the rail
-glyph, the agent-state events and list-agents do not change. An approval or a
-login still reaches you. The rail row says quiet, and list-agents reports
-quiet: true.
-
-The mark stays until you clear it, the agent leaves the pane or the pane closes.
-A pane that tuios restores after a restart is not quiet. --off clears it. The old items do not open again,
-but a question the pane waits on now opens at once.
-
-This command needs an agent in the pane and the admin grant. A pane that runs it
-leaves an open question open, so mark workers before they ask.`,
-		Example: `  # Mark a background worker quiet
-  tuios set-agent-quiet -w worker-1
-
-  # Clear the mark
-  tuios set-agent-quiet -w worker-1 --off`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			raw, err := localVerb("set-agent-quiet", map[string]any{
 				"session": sessionName,

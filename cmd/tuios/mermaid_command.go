@@ -52,58 +52,7 @@ func newMermaidCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mermaid FILE",
 		Short: "Draw Mermaid diagrams in the terminal or to a file",
-		Long: `Draw the Mermaid diagrams of a file.
-
-FILE is a Mermaid source (.mmd), a Markdown file, or - for standard input.
-A Markdown file gives each of its mermaid code blocks.
-
-In a terminal that shows kitty graphics, the diagram is a picture. Its text
-has the size of the terminal's text. A diagram wider than the terminal is made
-smaller to fit the width. A diagram taller than the terminal keeps its size
-and goes up into the scrollback: scroll up to see its top. With --fit it is
-also made smaller to fit the height. A blank line goes between two diagrams.
-In other terminals the diagram is drawn with box-drawing characters and its
-labels as text. A diagram type with no text drawing yet is written as
-its source. A drawing wider than the terminal is written at its full width.
-When the output is not a terminal, the command writes SVG.
-
-With --watch the diagram fills the terminal and is drawn again each time the
-file is saved. In a terminal with kitty graphics it moves to the new layout:
-boxes slide and grow, new parts fade in, removed parts fade out. --split shows
-the source beside it. --demo types a diagram a character at a time, for a
-recording: the diagram of FILE, or a built-in one. Press q to quit and r to
-start the demo again.
-
-A picture has the background colour of the theme. With --background none, or
-background = "none" in [mermaid], a kitty or png picture has no background, so
-the diagram is on the background of your terminal. An SVG has no background.
-
-The colours come from your tuios theme, or from --theme or [mermaid] theme. tuios.dev/sketch draws the diagrams. It
-is a Go port of pele and draws flowcharts, sequence diagrams, state diagrams, class diagrams, ER diagrams, pie charts, mindmaps, gantt charts, XY charts, timelines, quadrant charts, user journeys, kanban boards, git graphs, sankey diagrams, block diagrams, architecture diagrams, requirement diagrams, C4 diagrams, packet diagrams, radar charts, treemaps, info diagrams, tree views, Ishikawa diagrams, Cynefin diagrams, event models, Venn diagrams, Wardley maps, railroad diagrams, use case diagrams, agent flows and swimlane diagrams now.`,
-		Example: `  # Draw a diagram here
-  tuios mermaid flow.mmd
-
-  # Draw the diagrams of a Markdown file
-  tuios mermaid README.md
-
-  # Save a picture
-  tuios mermaid flow.mmd -o flow.png
-
-  # Draw on the background of the terminal
-  tuios mermaid flow.mmd --background none
-
-  # Make a tall diagram fit the terminal
-  tuios mermaid flow.mmd --fit
-
-  # Write SVG from standard input
-  echo 'flowchart LR; A-->B' | tuios mermaid - --format svg
-
-  # Draw again on every save, with the source beside the diagram
-  tuios mermaid flow.mmd --watch --split
-
-  # Type a diagram for a recording, in pele's Flexoki colours
-  tuios mermaid --demo --theme flexoki`,
-		Args: cobra.RangeArgs(0, 1),
+		Args:  cobra.RangeArgs(0, 1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := ""
 			if len(args) == 1 {

@@ -23,23 +23,7 @@ func newCheckpointCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "checkpoint",
 		Short: "List, read and restore the checkpoints of an agent's turns",
-		Long: `Each time the agent in a pane finishes a turn that changed a file, the daemon
-saves the pane's git work tree as a checkpoint: tracked and untracked files,
-and not ignored ones. The checkpoint is a commit under
-refs/tuios/checkpoints/<pane>/<n>. The index, HEAD, the branch and the stash
-do not change.
-
-'tuios checkpoint list' lists them. 'tuios checkpoint diff N' shows what turn
-N changed. 'tuios checkpoint restore N' puts the work tree back to checkpoint
-N, after it saves the work tree as a safety checkpoint, so you can undo the
-restore.
-
-Turn checkpoints off, or set how many a pane keeps, under [agents.checkpoints]
-in config.toml.`,
-		Example: `  tuios checkpoint list -w build
-  tuios checkpoint diff -w build 3
-  tuios checkpoint restore -w build 2`,
-		Args: cobra.NoArgs,
+		Args:  cobra.NoArgs,
 	}
 	cmd.AddCommand(newCheckpointListCommand(), newCheckpointDiffCommand(), newCheckpointRestoreCommand())
 	return cmd
@@ -117,13 +101,7 @@ func newCheckpointListCommand() *cobra.Command {
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List the checkpoints of a pane, oldest first",
-		Long: `List the checkpoints of a pane, oldest first: the number, the turn it ended,
-the state the agent was in, when it was taken, and its label (the prompt of
-the turn, when the agent reported one). A safety checkpoint is the work tree
-as it was before a restore.`,
-		Example: `  tuios checkpoint list
-  tuios checkpoint list -s work -w build --json`,
-		Args: cobra.NoArgs,
+		Args:    cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			raw, on, err := callCheckpointVerb(f, "list-checkpoints", nil)
 			if err != nil || raw == nil {
@@ -202,12 +180,7 @@ func newCheckpointDiffCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "diff [N]",
 		Short: "Show what one turn changed",
-		Long: `Show what turn N changed: checkpoint N against the pane's checkpoint before it.
-The first checkpoint is shown against HEAD as it was when it was taken. Leave
-N out for the newest checkpoint. Nothing in the repository changes.`,
-		Example: `  tuios checkpoint diff
-  tuios checkpoint diff -w build 3 --stat`,
-		Args: cobra.MaximumNArgs(1),
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			params := map[string]any{"context": context}
 			if len(args) == 1 {
@@ -260,16 +233,7 @@ func newCheckpointRestoreCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "restore N",
 		Short: "Put a pane's work tree back to a checkpoint",
-		Long: `Put the pane's git work tree back to checkpoint N. First the work tree is saved
-as a safety checkpoint. To undo the restore, restore that one. Only the files
-that differ are written or removed. The index, HEAD, the branch and ignored
-files do not change, so git status shows the restored files as changes.
-
-The restore is refused while the pane's agent is working or waiting on a
-prompt. Use --force to restore then.`,
-		Example: `  tuios checkpoint restore 2
-  tuios checkpoint restore -w build 2 --force`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			n, err := checkpointN(args[0])
 			if err != nil {

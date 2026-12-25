@@ -21,51 +21,7 @@ func newTaskDispatchCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dispatch [status | pause | resume | mode manual|pull|auto | preset | cap N | quiet SPAN|off | verify COMMAND|off]",
 		Short: "Show or change how task cards go to agents",
-		Long: `A board is a project's cards (--project) or a session's own cards. Its dispatch
-mode is manual, where a person starts each card, or pull, where an agent that
-finishes its card is given the board's next open card: the oldest in todo,
-plan or doing that no pane holds, not blocked, not marked --ask-first, and for that
-agent's harness or any. The agent hears of it as mail from tuios. Dispatch
-types nothing into a pane, and gives no card to a pane that waits for you.
-
-In auto, tuios starts the preset agent (--agent, --model, --effort,
---permission-mode, --machine) for each open card, in a new worktree. cap
-bounds the agents at once (default 3, and --machine-cap 2 on one machine).
-
-The safety switches:
-  pause            stop all dispatch at once (any pane may pause)
-  resume           start it again, and lift every stop below
-  quiet 22:00-07:00  give no card in these hours, local time (off to clear)
-A board stops by itself after 3 dispatched cards in a row end without being
-finished, and all dispatch stops when an agent reports a usage limit
-(tuios set-agent-state limit_reached). Only resume starts it.
-
-An agent that is done with its card does not close it. The card goes to
-verify when the board has a verify command (verify "go test ./..."), and
-tuios runs that command in the card's worktree: a pass moves the card to
-review, a fail sends it back to todo with the last line of the output and
-one attempt more. With no verify command the card goes to review. You close
-it with tuios task done, or it moves to shipped when its pull request merges.
-
-From inside a pane, every action but pause needs the admin grant, and
-verify is refused from every pane.`,
-		Example: `  # Pull mode for this repository's board
-  tuios task dispatch mode pull --project .
-
-  # Stop everything now, and start it again later
-  tuios task dispatch pause
-  tuios task dispatch resume
-
-  # No new work at night
-  tuios task dispatch quiet 22:00-07:00
-
-  # Start an agent for each open card of this repository's board
-  tuios task dispatch mode auto --agent claude --effort high --project .
-  tuios task dispatch cap 4 --machine-cap 2
-
-  # Run the tests on each card its agent is done with, at most 15 minutes
-  tuios task dispatch verify "go test ./..." --verify-timeout 900 --project .`,
-		Args: cobra.RangeArgs(0, 2),
+		Args:  cobra.RangeArgs(0, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			verb, params := "get-task-dispatch", map[string]any{}
 			action := "status"

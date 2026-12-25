@@ -33,31 +33,7 @@ func newForwardCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "forward HOST:PORT [--local PORT]",
 		Short: "Reach a port on a linked machine from this machine",
-		Long: `Reach a TCP port on a linked machine from this machine, through the link.
-
-tuios forward build:8080 listens on 127.0.0.1 here. Each connection to it
-reaches port 8080 on the loopback of build (127.0.0.1, then ::1). The bytes go
-through the link to build, so you do not need ssh -L.
-
-The first line on stdout is the local address, for example 127.0.0.1:8080.
-The forward keeps running after it, so a script reads the address from
---addr-file instead of a pipe. Without --local, the forward uses the same
-port when it is free here, and any free port when it is not. --local 0
-always takes any free port. The forward runs until you stop it with Ctrl+C.
-
-At its start, the forward makes one test connection to the far port and
-closes it at once. A program on that port sees one short connection.
-
-The forward listens only on this machine's loopback. On Linux, it closes a
-connection from another user at once. The policy of build for this machine
-must allow open, as for run --host.
-
-The Ports list of tuios shows the forward, with the pane that ran it, and can
-stop it.`,
-		Example: `  tuios forward build:8080
-  tuios forward build:5173 --local 3000
-  tuios forward build:8081 --local 0 --addr-file /tmp/fwd.addr &`,
-		Args: cobra.ExactArgs(1),
+		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			host, port, err := parseForwardTarget(args[0])
 			if err != nil {

@@ -41,21 +41,6 @@ and no new one, so one key can turn a log on and off. The pane title shows
 [log] while a pipe runs.
 
 ` + pipePanePrivacyNote,
-		Example: `  # Log the focused pane to a file, then stop
-  tuios pipe-pane -f build.log
-  tuios pipe-pane
-
-  # Log the pane named build to the default folder, 4 MiB files, two kept
-  tuios pipe-pane -w build --log --max-size 4MiB --keep 2
-
-  # Keep only the lines with ERROR
-  tuios pipe-pane -w build 'grep --line-buffered ERROR >> ~/errors.txt'
-
-  # Type the output of a command into the pane
-  tuios pipe-pane -I 'echo make test'
-
-  # The pipes that run
-  tuios pipe-pane --list`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if list {
