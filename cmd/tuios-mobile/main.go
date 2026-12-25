@@ -47,13 +47,17 @@ func main() {
 	shared := &incoming{}
 	mygo.App.OnOpenFile(shared.add)
 	mygo.App.OnOpenShare(func(s mygo.IncomingShare) { shared.words(s.Text) })
-	mygo.App.WhenReady(func() { start(shared) })
+	first := &touches{}
+	mygo.App.OnOpenURL(first.links.take)
+	mygo.App.OnNotificationClick(first.notes.take)
+	mygo.App.OnNotificationAction(func(id, action, text string) { first.actions.take(picked{id, action, text}) })
+	mygo.App.WhenReady(func() { start(shared, first) })
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func start(shared *incoming) {
+func start(shared *incoming, first *touches) {
 	log.Printf("ready after %d ms", time.Since(started).Milliseconds())
 	if err := phone.RegisterFonts(); err != nil {
 		log.Printf("fonts: %v", err)
@@ -265,7 +269,7 @@ func start(shared *incoming) {
 	if runtime.GOOS == "ios" {
 		livecard.OnHide(func() { note.live(true) })
 	}
-	mygo.App.OnOpenURL(func(url string) {
+	first.links.ready(func(url string) {
 		log.Printf("open %s", strings.SplitN(url, "?", 2)[0])
 		switch {
 		case pairclient.IsLink(url):
@@ -275,6 +279,8 @@ func start(shared *incoming) {
 		}
 	})
 	note.watch()
+	first.notes.ready(note.tapped)
+	first.actions.ready(func(p picked) { note.action(p.id, p.action, p.text) })
 	if runtime.GOOS != "ios" {
 		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
 		go push.sync()
