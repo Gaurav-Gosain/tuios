@@ -21,18 +21,29 @@ func TestAKeyDuringASelectionLeavesThePaneWhereItIs(t *testing.T) {
 	config.Global.Motion = config.MotionNone
 	t.Cleanup(func() { config.Global.Motion = motion })
 	for _, tc := range []struct {
-		name  string
-		tiled bool
-		dx    int
+		name      string
+		tiled     bool
+		dx        int
+		priorDrag bool
 	}{
-		{"tiled, a click", true, 0},
-		{"tiled, a drag to the other pane", true, 60},
-		{"floating, a drag to the edge", false, 89},
+		{"tiled, a click", true, 0, false},
+		{"tiled, a drag to the other pane", true, 60, false},
+		{"floating, a drag to the edge", false, 89, false},
+		{"tiled after an earlier drag", true, 60, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			o, wa, wb := twoPaneBSP(t)
-			left, _ := leftPaneOf(wa, wb)
+			left, right := leftPaneOf(wa, wb)
 			o.AutoTiling = tc.tiled
+			if tc.priorDrag {
+				x, y := contentCell(right)
+				handleMouseClick(ctrlClickMsg(x, y), o)
+				handleMouseMotion(ctrlMotionMsg(x+10, y), o)
+				if o.LiveWindowDrag() != right {
+					t.Fatal("the first drag did not start")
+				}
+				handleMouseRelease(ctrlReleaseMsg(x+10, y), o)
+			}
 			o.FocusedWindow = indexOf(o, left)
 			o.Mode = app.TerminalMode
 			rect := func(w *terminal.Window) layout.Rect {
@@ -48,6 +59,12 @@ func TestAKeyDuringASelectionLeavesThePaneWhereItIs(t *testing.T) {
 			HandleTerminalModeKey(tea.KeyPressMsg{Code: tea.KeyEscape}, o)
 			if left.InCopyMode() {
 				t.Fatal("the key did not end the selection")
+			}
+			if tc.dx != 0 {
+				handleMouseMotion(tea.MouseMotionMsg{Button: tea.MouseLeft, X: x + 10, Y: y + 2}, o)
+				if got := rect(left); got != want {
+					t.Errorf("the pane moved to %+v before release, want %+v", got, want)
+				}
 			}
 			handleMouseRelease(tea.MouseReleaseMsg{Button: tea.MouseLeft, X: x + tc.dx, Y: y}, o)
 
