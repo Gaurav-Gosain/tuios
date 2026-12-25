@@ -284,7 +284,9 @@ func TestBoardOfADeviceThatOnlyLooks(t *testing.T) {
 	})
 	r.shows("devbox does not let this device change its cards.")
 	r.in("To do", "Add a dark mode to the settings page")
-	r.carry(r.spot("Add a dark mode to the settings page"), "Finished, ")
+	r.hold(r.spot("Add a dark mode to the settings page"))
+	r.hides("Move to Finished")
+	r.tap("Copy the title")
 	r.tap("More for Add a dark mode to the settings page")
 	for _, n := range []string{"Finished", "Delete the card"} {
 		_ = r.Click(n)

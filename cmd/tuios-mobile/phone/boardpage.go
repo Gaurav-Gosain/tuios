@@ -571,6 +571,7 @@ func (a *App) taskCard(v cardView) {
 				t.over.Set(-1)
 			})
 	}
+	a.onHold(box, v.title, func() { a.taskFace(v) }, func() []act { return a.cardActs(v.key) })
 	box.Children(func() {
 		name := v.title + ", " + v.where
 		if v.agent != "" {
@@ -579,27 +580,7 @@ func (a *App) taskCard(v cardView) {
 		if v.words != "" {
 			name += ", " + v.words
 		}
-		tap(name, open).Style(columnStyle, s.Padding(12, 14, 14, 16), s.Gap(2)).Children(func() {
-			column(s.PaddingRight(40), s.Gap(1)).Children(func() {
-				txt(v.title, font.Name, tone.Text).Style(s.MaxLines(4))
-				line(v.where, font.Small, tone.Text3)
-			})
-			if v.agent != "" {
-				row(s.Gap(10), s.PaddingTop(10)).Children(func() {
-					tile(v.harness, 26, v.lamp, tone.Raised)
-					line(v.agent, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
-					if v.since > 0 {
-						txt(func() string {
-							a.clock.Get()
-							return Age(a.now(), v.since, v.timer)
-						}, font.Small, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
-					}
-				})
-			}
-			if v.words != "" {
-				txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(2), s.PaddingTop(6))
-			}
-		})
+		tap(name, open).Style(columnStyle).Children(func() { a.taskFace(v) })
 		if !v.saving {
 			tap("More for "+v.title, func() { a.openCard(v.key) }).Style(s.Position(s.Absolute), s.Top(2), s.Right(4), s.Size(s.Px(touch)), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				Icon("ellipsis", 20, tone.Text2)
@@ -615,6 +596,85 @@ func (a *App) taskCard(v cardView) {
 			})
 		}
 	})
+}
+
+// taskFace is what a card says: the work, its project, and its agent.
+func (a *App) taskFace(v cardView) {
+	column(s.Padding(12, 14, 14, 16), s.Gap(2)).Children(func() {
+		column(s.PaddingRight(40), s.Gap(1)).Children(func() {
+			txt(v.title, font.Name, tone.Text).Style(s.MaxLines(4))
+			line(v.where, font.Small, tone.Text3)
+		})
+		if v.agent != "" {
+			row(s.Gap(10), s.PaddingTop(10)).Children(func() {
+				if v.to == (Route{}) {
+					tile(v.harness, 26, v.lamp, tone.Raised)
+				} else {
+					a.tileOf(v.to, v.harness, 26, v.lamp, tone.Raised)
+				}
+				line(v.agent, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
+				if v.since > 0 {
+					txt(func() string {
+						a.clock.Get()
+						return Age(a.now(), v.since, v.timer)
+					}, font.Small, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
+				}
+			})
+		}
+		if v.words != "" {
+			txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(2), s.PaddingTop(6))
+		}
+	})
+}
+
+// columnIcon is the sign of a column in a menu. No card goes to Needs you.
+var columnIcon = [...]string{"clipboard-paste", "bot", "", "file-pen", "check"}
+
+// movesTo are the columns that a person can put a card in.
+var movesTo = []appui.Column{appui.ColToDo, appui.ColWorking, appui.ColReview, appui.ColDone}
+
+// canDelete reports whether a card can go: not while an agent works on it.
+func canDelete(c appui.Card) bool { return c.Holder == nil || c.Column() == appui.ColDone }
+
+// cardActs are what a person can do with a card now. The answer to a question is
+// on the page of the question, so the menu only leads there.
+func (a *App) cardActs(key string) []act {
+	c, ok := a.cardOf(key)
+	if !ok {
+		return nil
+	}
+	v := a.cardViewOf(c, true)
+	if v.saving {
+		return nil
+	}
+	var out []act
+	switch v.work {
+	case workStart:
+		out = append(out, act{icon: "bot", name: "Start an agent", run: func() { a.cardWork(v) }})
+	case workAnswer:
+		out = append(out, act{icon: "circle-alert", name: "Open the question", run: func() { a.cardWork(v) }})
+	}
+	if v.to != (Route{}) {
+		to := v.to
+		to.Kind, to.Label = routeTalk, ""
+		out = append(out, act{icon: "message-square", name: "Open the agent", run: func() { a.Open(to, false) }})
+	}
+	if !v.locked && !v.moving {
+		for _, col := range movesTo {
+			if m := c.MoveTo(col); col != v.col && m.Why == "" && !m.Start {
+				out = append(out, act{icon: columnIcon[col], name: "Move to " + col.String(), run: func() { a.moveCard(key, col) }})
+			}
+		}
+	}
+	out = append(out, act{icon: "copy", name: "Copy the title", run: func() { a.copy(v.title) }})
+	if !v.locked && !v.moving && canDelete(c) {
+		out = append(out, act{icon: "trash-2", name: "Delete the card", danger: true, run: func() {
+			if now, ok := a.cardOf(key); ok && canDelete(now) {
+				a.deleteCard(now)
+			}
+		}})
+	}
+	return out
 }
 
 // carried is how a card looks under the finger. On a phone it is small and below
@@ -698,7 +758,7 @@ func (a *App) cardSheet() {
 			}
 			return 0
 		}))
-		for _, col := range []appui.Column{appui.ColToDo, appui.ColWorking, appui.ColReview, appui.ColDone} {
+		for _, col := range movesTo {
 			why := func() string {
 				m := card().MoveTo(col)
 				switch {
@@ -710,7 +770,7 @@ func (a *App) cardSheet() {
 				return m.Why
 			}
 			on := func() bool { return v.Get().col == col }
-			choiceRow([]string{"clipboard-paste", "bot", "", "file-pen", "check"}[col], fixed(col.String()), why, on, func() {
+			choiceRow(columnIcon[col], fixed(col.String()), why, on, func() {
 				t.sheet.Set(false)
 				a.moveCard(t.card.Peek(), col)
 			}).Disabled(func() bool { return v.Get().locked || card().MoveTo(col).Why != "" })
@@ -724,7 +784,7 @@ func (a *App) cardSheet() {
 				a.Open(to, false)
 			})
 		})
-		ui.Show(func() bool { c := card(); return c.Holder == nil || c.Column() == appui.ColDone }, func() {
+		ui.Show(func() bool { return canDelete(card()) }, func() {
 			choiceRow("trash-2", fixed("Delete the card"), fixed(""), func() bool { return false }, func() {
 				if c, ok := a.cardOf(t.card.Peek()); ok {
 					a.deleteCard(c)

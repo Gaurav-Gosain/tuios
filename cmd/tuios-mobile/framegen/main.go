@@ -383,6 +383,13 @@ func shots() []shot {
 				c.Project = ""
 			})
 		}, act: board("At work, 3")},
+		{name: "board-hold", prep: tasks, act: func(tt *ui.Tester) {
+			board()(tt)
+			if i, ok := tt.AccessNamed("More for Fix the upload test that fails now and then"); ok {
+				hold(i.Bounds.X-60, i.Bounds.Y+20)(tt)
+				settle(tt)
+			}
+		}},
 		{name: "board-carry", prep: tasks, act: func(tt *ui.Tester) {
 			board("To do, 2")(tt)
 			carry(tt, "Add a dark mode to the settings page", "At work")

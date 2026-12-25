@@ -107,7 +107,7 @@ func (a *App) liftOver() {
 		win, in := ui.Untrack(size.Get), ui.Untrack(safe.Get)
 		wide := min(l.from.W, liftWide, win.Width-2*liftEdge)
 		left := max(liftEdge, min(l.from.X, win.Width-wide-liftEdge))
-		end := l.from.X+l.from.W/2 > win.Width/2 && wide < menuWide
+		end := left+min(menuWide*a.scale(), win.Width-2*liftEdge) > win.Width-liftEdge
 		ui.Overlay(func() {
 			back := column(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Start),
 				s.Padding(in.Top+8, liftEdge, in.Bottom+8, left), s.Background(tone.Scrim), ui.Animate(overMove), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
