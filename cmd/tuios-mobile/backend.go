@@ -1052,6 +1052,8 @@ type conn struct {
 	checking bool
 	mute     bool
 	nudged   time.Time
+	// sawDown says that a page drew the machine while its link was down.
+	sawDown bool
 }
 
 func (b *backend) start(m saved) *conn {
@@ -1217,6 +1219,7 @@ func (c *conn) machine() phone.Machine {
 	m, fault := phone.Machine{Name: c.m.Name, Addrs: c.m.sshAddrs(), Status: c.status, Advice: c.advice, Rights: c.rights}, c.fault
 	if c.t != nil {
 		m.Status, m.Advice, fault = c.t.Status(), "", ""
+		c.sawDown = c.sawDown || m.Status.State != dc.TransportUp
 		if l, ok := c.t.(interface{ Answered() time.Time }); ok {
 			m.Seen = l.Answered()
 		}
@@ -1286,6 +1289,15 @@ func (c *conn) failed(err error, detail string) {
 	c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportDown, Text: text, Detail: detail}
 	c.mu.Unlock()
 	c.b.changed()
+}
+
+// drawnDown reports once that a page drew the machine while its link was down.
+func (c *conn) drawnDown() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	was := c.sawDown
+	c.sawDown = false
+	return was
 }
 
 func (c *conn) use(addr string) {
@@ -1512,11 +1524,14 @@ func (c *conn) follow(ctx context.Context, o *opened) (next *opened) {
 				beside.drop()
 				beside = nil
 			}
+			stale := c.drawnDown()
 			if !down.IsZero() {
 				down = time.Time{}
 				o.r.Redial()
 				c.b.changed()
 				c.b.kickPanes()
+			} else if stale {
+				c.b.changed()
 			}
 			if link != nil {
 				c.use(link.Addr())
