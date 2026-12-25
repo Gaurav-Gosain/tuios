@@ -52,13 +52,13 @@ func menuShots() []shot {
 			return
 		}
 		p := ui.Point{X: at.Bounds.X + at.Bounds.W/2, Y: at.Bounds.Y + at.Bounds.H/2}
-		tt.Touch(1, ui.TouchBegan, p)
+		tt.FingerDown(p)
 		for range 15 {
-			p.X -= 12
-			tt.Touch(1, ui.TouchMoved, p)
-			tt.Advance(16 * time.Millisecond)
+			p.X -= 14
+			tt.FingerMove(p)
+			tt.Advance(0)
 		}
-		tt.Touch(1, ui.TouchEnded, p)
+		tt.FingerUp(p)
 		tt.Advance(time.Second)
 	}
 	wait := func(tt *ui.Tester) { tt.Advance(time.Second) }

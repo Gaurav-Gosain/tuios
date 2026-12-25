@@ -207,7 +207,7 @@ func (a *App) menuBody(page menuPage, least func() float32) {
 			box := ui.Box().Style(columnStyle)
 			scale, wide := textScale(), box.Size()
 			box.Children(func() {
-				ui.DynamicOn(func() tileForm { return tilesFor(page.tiles, wide.Get().Width, scale(), page.letters) }, func(form tileForm) {
+				ui.DynamicOn(func() trayForm { return tilesFor(page.tiles, wide.Get().Width, scale(), page.letters) }, func(form trayForm) {
 					if form.per == 0 {
 						return
 					}

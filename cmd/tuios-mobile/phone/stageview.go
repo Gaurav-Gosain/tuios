@@ -233,7 +233,9 @@ func (p *stagePart) splitPage(id string) menuPage {
 }
 
 // panePage is the menu of a pane. The sheet of a phone has the actions of the
-// tray at its top. A tablet has buttons for them, or split when it has no room.
+// tray at its top, and a low one keeps the rest on a page of its own, so that
+// the sheet does not scroll. A tablet has buttons for them, or split when it has
+// no room.
 func (p *stagePart) panePage(id string, split bool) menuPage {
 	a, r := p.a, p.st.route(id)
 	look := a.viewOnly(r.Machine)
@@ -249,7 +251,8 @@ func (p *stagePart) panePage(id string, split bool) menuPage {
 		}
 		c.add(a.chosenRows(r)...)
 	}
-	c.add(a.agentLinks(r)...)
+	links := a.agentLinks(r)
+	low := a.sheets() && ui.Current().Size().Peek().Height < lowSheet
 	own := []menuRow{{icon: "a-large-small", name: "View", value: ui.Untrack(a.viewPage(r).groups[0][0].size.now), step: func() menuPage { return a.viewPage(r) }}}
 	if split {
 		own = append(own, menuRow{icon: "columns-2", name: "Split", step: func() menuPage { return p.splitPage(id) }})
@@ -257,9 +260,22 @@ func (p *stagePart) panePage(id string, split bool) menuPage {
 	if len(a.field(p.st, p.view.Peek(), true).Choices(a.moved(p.st, id))) > 0 {
 		own = append(own, menuRow{icon: "layers", name: "Move the pane", off: look, step: func() menuPage { return p.movePage(id) }})
 	}
-	c.add(append(own,
-		menuRow{icon: "pencil", name: "Rename the pane", off: look, run: func() { a.renamePane(r) }},
-		menuRow{icon: "x", name: "Close the pane", danger: true, off: look, run: func() { a.closePane(r) }})...)
+	own = append(own, menuRow{icon: "pencil", name: "Rename the pane", off: look, run: func() { a.renamePane(r) }})
+	shut := menuRow{icon: "x", name: "Close the pane", danger: true, off: look, run: func() { a.closePane(r) }}
+	if !low {
+		c.add(links...)
+		c.add(append(own, shut)...)
+		return c
+	}
+	if i := slices.IndexFunc(links, func(x menuRow) bool { return x.name == "Preview" }); i >= 0 {
+		own, links = append(own, links[i]), slices.Delete(links, i, i+1)
+	}
+	c.add(links...)
+	c.add(menuRow{icon: "ellipsis", name: "More for this pane", step: func() menuPage {
+		rest := menuPage{title: a.paneName(r), line: p.placeOf(id), at: r}
+		rest.add(own...)
+		return rest
+	}}, shut)
 	return c
 }
 

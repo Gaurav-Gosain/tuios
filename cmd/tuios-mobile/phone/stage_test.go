@@ -172,7 +172,8 @@ func TestTerminalGoesToAnotherSession(t *testing.T) {
 }
 
 // TestLongTerminalsMenuShowsWhereYouAre: with more projects than the menu can
-// show, the one on the screen is still in view, with its check.
+// show, the one on the screen is still in view, with its check. A phone has the
+// others on a page of the sheet.
 func TestLongTerminalsMenuShowsWhereYouAre(t *testing.T) {
 	for _, d := range []device{aPhone, aTablet} {
 		r := terminal(t, d, func(b *phonetest.Backend) {
@@ -184,8 +185,13 @@ func TestLongTerminalsMenuShowsWhereYouAre(t *testing.T) {
 		r.a.OpenSession("devbox", "web")
 		r.settle()
 		r.tap("Other terminals, web")
-		it, ok := r.AccessNamed("web")
-		if !ok || it.Offscreen || !it.Checked || it.Bounds.Y+it.Bounds.H > d.h {
+		name := "web"
+		if d.name == aPhone.name {
+			r.tap("Other terminals")
+			name = "web, devbox"
+		}
+		it, ok := r.AccessNamed(name)
+		if !ok || it.Offscreen || !it.Checked && !it.Selected || it.Bounds.Y+it.Bounds.H > d.h {
 			t.Errorf("%s: the project on the screen is %+v", d.name, it)
 		}
 	}

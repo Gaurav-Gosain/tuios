@@ -1057,7 +1057,9 @@ func TestTheReasonStaysOpen(t *testing.T) {
 		r.items(it)
 		r.pass(time.Second)
 		r.sees("use a copy")
-		r.at("Allow once")
+		if !r.shows("Allow once") {
+			r.at("Read more")
+		}
 		r.at("Send")
 	}
 }

@@ -2,6 +2,7 @@ package phone
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -55,9 +56,9 @@ type trayLift struct {
 	h   float32
 }
 
-// tileForm is how tiles stand: per in each row, the name under the icon or
+// trayForm is how tiles stand: per in each row, the name under the icon or
 // beside it.
-type tileForm struct {
+type trayForm struct {
 	per    int
 	beside bool
 	high   float32
@@ -69,7 +70,7 @@ type tileForm struct {
 
 type trayBox struct {
 	tray
-	form tileForm
+	form trayForm
 	h    float32
 	top  float32
 }
@@ -152,9 +153,9 @@ func (a *App) goToLastPane(r Route) {
 }
 
 // tilesFor is the form that gives each name its whole width.
-func tilesFor(acts []barAction, width, scale float32, letters bool) tileForm {
+func tilesFor(acts []barAction, width, scale float32, letters bool) trayForm {
 	if width <= 0 || len(acts) == 0 {
-		return tileForm{}
+		return trayForm{}
 	}
 	n := len(acts)
 	ways := []int{n, 4}
@@ -163,10 +164,10 @@ func tilesFor(acts []barAction, width, scale float32, letters bool) tileForm {
 	}
 	for _, per := range ways {
 		if per <= n && per > 2 && (width-float32(per-1)*tileGap)/float32(per) >= tileNeed*scale {
-			return tileForm{per: per, high: tileOver(scale)}
+			return trayForm{per: per, high: tileOver(scale)}
 		}
 	}
-	form := tileForm{per: 1, beside: true, high: max(48, tileFont.Line*scale+22), side: 22*grownIcon(scale) + 10 + 2*tileSide}
+	form := trayForm{per: 1, beside: true, high: max(48, tileFont.Line*scale+22), side: 22*grownIcon(scale) + 10 + 2*tileSide}
 	words := float32(tileWords)
 	if acts[0].chord != "" {
 		words, form.side = keyWords, chordWide*font.Section.Size*scale+10+2*tileSide
@@ -175,13 +176,32 @@ func tilesFor(acts []barAction, width, scale float32, letters bool) tileForm {
 	}
 	if n > 1 && (width-tileGap)/2-form.side >= words*tileFont.Size*scale*tileLeast {
 		form.per = 2
+		return form
+	}
+	for _, per := range []int{3, 2} {
+		if acts[0].chord == "" && per <= n && (width-float32(per-1)*tileGap)/float32(per) >= tileNeed*scale {
+			return trayForm{per: per, high: tileOver(scale)}
+		}
 	}
 	return form
 }
 
+// tilesInRoom is one row with the actions that a person needs most, and More. A
+// device that stands on the table gets each row that has room under its fold.
+func (b *barView) tilesInRoom(acts []barAction, width, scale float32) trayForm {
+	form := tilesInRow(acts, width, scale)
+	if form.first == 0 || !b.a.halfFolded() {
+		return form
+	}
+	fold := b.a.lay.Get().First
+	rows := int((b.keysTop() - fold.Y - fold.H - 2*tilePad + tileGap) / (form.high + tileGap))
+	form.first = min(form.per*max(1, rows), len(acts)+1) - 1
+	return form
+}
+
 // tilesInRow is one row with the actions that a person needs most, and More.
-func tilesInRow(acts []barAction, width, scale float32) tileForm {
-	form := tileForm{high: tileOver(scale)}
+func tilesInRow(acts []barAction, width, scale float32) trayForm {
+	form := trayForm{high: tileOver(scale)}
 	fits := int((width + tileGap) / (tileNeed*scale + tileGap))
 	if fits >= len(acts) {
 		form.per = len(acts)
@@ -204,19 +224,22 @@ func tileOver(scale float32) float32 {
 	return max(tileHigh, 22*grownIcon(scale)+6+tileFont.Line*scale+15)
 }
 
-func (f tileForm) rows(n int) int {
-	if f.first > 0 || f.per == 0 {
+func (f trayForm) rows(n int) int {
+	if f.per == 0 {
 		return 1
+	}
+	if f.first > 0 {
+		n = f.first + 1
 	}
 	return (n + f.per - 1) / f.per
 }
 
-func (f tileForm) height(n int) float32 {
+func (f trayForm) height(n int) float32 {
 	r := float32(f.rows(n))
 	return r*f.high + (r-1)*tileGap
 }
 
-func tileGrid(form tileForm, n int, draw func(i int)) {
+func tileGrid(form trayForm, n int, draw func(i int)) {
 	column(s.Gap(tileGap)).Children(func() {
 		for from := 0; from < n; from += form.per {
 			row(s.Align(s.Stretch), s.Gap(tileGap), s.Height(form.high), s.NoShrink(true)).Children(func() {
@@ -233,7 +256,7 @@ func tileGrid(form tileForm, n int, draw func(i int)) {
 }
 
 // tile is an action: an icon over its name, without a box of its own.
-func (a *App) tile(act barAction, form tileForm, letters bool, machine string, fn func()) ui.Element {
+func (a *App) tile(act barAction, form trayForm, letters bool, machine string, fn func()) ui.Element {
 	el := tap(act.name(), fn).Style(s.Direction(s.Vertical), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(5), s.Radius(14), s.Align(s.Center), s.Justify(s.Center))
 	if act.chord != "" {
 		el.Description(strings.TrimSpace(act.label + ". " + act.note))
@@ -287,7 +310,7 @@ func (b *barView) plan(t tray) trayBox {
 		n.h += b.headHigh(scale)
 	}
 	if b.tight(n) && t.kind == kindActions {
-		n.form = tilesInRow(acts, width, scale)
+		n.form = b.tilesInRoom(acts, width, scale)
 		n.h = n.form.height(len(acts)) + 2*tilePad
 	}
 	n.top = b.keysTop() - n.h
@@ -377,7 +400,7 @@ func (b *barView) openTray() {
 		ui.Animate(overMove), s.Origin(0.85, 1), s.Enter(s.Opacity(0), s.Scale(0.8)), s.Exit(s.Opacity(0), s.Scale(0.9))).Children(func() {
 		type shape struct {
 			tray
-			form tileForm
+			form trayForm
 		}
 		ui.DynamicOn(func() shape { n := b.box.Get(); return shape{n.tray, n.form} }, func(n shape) {
 			switch n.kind {
@@ -392,16 +415,19 @@ func (b *barView) openTray() {
 	})
 }
 
-func (b *barView) trayTiles(t tray, form tileForm) {
+func (b *barView) trayTiles(t tray, form trayForm) {
 	a, acts := b.a, b.acts(t)
 	if form.per == 0 {
 		return
 	}
 	if form.first > 0 {
-		var few []barAction
-		for _, x := range acts {
-			if x.short && len(few) < form.first {
-				few = append(few, x)
+		few := slices.Clone(acts[:form.first])
+		if form.first < form.per {
+			few = few[:0]
+			for _, x := range acts {
+				if x.short && len(few) < form.first {
+					few = append(few, x)
+				}
 			}
 		}
 		acts = append(few, barAction{icon: "ellipsis", label: "More", full: "More actions", run: func(r Route) { a.openPaneMenu(r) }})
