@@ -130,6 +130,23 @@ func WriteNum(b *strings.Builder, value float64) {
 	b.Write(AppendNum(buf[:0], value))
 }
 
+// Fmt replaces each '%' in tmpl with the formatted value from nums in order.
+func Fmt(tmpl string, nums ...float64) string {
+	var b []byte
+	ni := 0
+	for {
+		i := strings.IndexByte(tmpl, '%')
+		if i < 0 || ni >= len(nums) {
+			b = append(b, tmpl...)
+			return string(b)
+		}
+		b = append(b, tmpl[:i]...)
+		b = AppendNum(b, nums[ni])
+		ni++
+		tmpl = tmpl[i+1:]
+	}
+}
+
 func appendHundredths(b []byte, n float64) []byte {
 	if n < 0 {
 		b = append(b, '-')

@@ -16,42 +16,17 @@ type ShapeSize struct {
 }
 
 const (
-	PAD_X = 18
-	PAD_Y = 12
+	PAD_X       = 18
+	PAD_Y       = 12
+	shapeCorner = 12
+	sqrt1_2     = 0.7071067811865476
 )
-
-type sizer func(tw, th float64) ShapeSize
-type drawer func(w, h float64, a string, line string) string
-
-type insetFn func(w, h float64, side int, t float64) float64
-
-type spanFn func(w, h float64, sideways bool) float64
-
-type shapeDef struct {
-	size    sizer
-	draw    drawer
-	inset   insetFn
-	span    spanFn
-	noLabel bool
-	bare    bool
-}
-
-const shapeCorner = 12
 
 func flat(w, h float64, sideways bool) float64 {
 	if sideways {
 		return h - 2*shapeCorner
 	}
 	return w - 2*shapeCorner
-}
-
-func flatAcross(cut func(h float64) float64) spanFn {
-	return func(w, h float64, sideways bool) float64 {
-		if sideways {
-			return 0
-		}
-		return w - float64(2*cut(h)) - 2*shapeCorner
-	}
 }
 
 func bulge(t, half, depth float64) float64 {
@@ -73,15 +48,11 @@ func roundSpan(w, h float64, sideways bool) float64 {
 	return w * 0.6
 }
 
-func capInset(w, _ float64, side int, t float64) float64 {
+func capInset(w float64, side int, t float64) float64 {
 	if side&1 != 0 {
 		return 0
 	}
 	return bulge(t, w/2, math.Min(12, math.Max(6, w/14)))
-}
-
-func fixed(w, h float64) sizer {
-	return func(float64, float64) ShapeSize { return ShapeSize{w, h, 0} }
 }
 
 func triSize(tw, th float64, flip bool) ShapeSize {
@@ -98,741 +69,478 @@ func path(d, a string) string {
 	return `<path d="` + d + `"` + a + `/>`
 }
 
-func leanInset(_, h float64, side int, _ float64) float64 {
-	if side&1 != 0 {
-		return h / 8
-	}
-	return 0
+func linePath(d, line string) string {
+	return `<path d="` + d + `" fill="none"` + line + `/>`
 }
 
 func box(tw, th float64) ShapeSize {
 	return ShapeSize{math.Max(tw+2*PAD_X, 2*PAD_X+12), th + 2*PAD_Y, 0}
 }
 
-func poly(points []float64, a string) string {
-	var d strings.Builder
-	for i := 0; i < len(points); i += 2 {
-		if i != 0 {
-			d.WriteByte(' ')
-		}
-		d.WriteString(Num(points[i]) + "," + Num(points[i+1]))
-	}
-	return `<polygon points="` + d.String() + `"` + a + `/>`
-}
-
-func rect(w, h float64, a string, rx string) string {
-	return `<rect x="` + Num(-w/2) + `" y="` + Num(-h/2) + `" width="` + Num(w) + `" height="` + Num(h) + `"` + rx + a + `/>`
-}
-
-func sideOdd(side int) bool { return side&1 != 0 }
-
-var shapes = map[string]*shapeDef{
-	"rect": {size: box, span: flat, draw: func(w, h float64, a, _ string) string { return rect(w, h, Rounded(a), "") }},
-	"rounded": {
-		size: box,
-		span: flat,
-		draw: func(w, h float64, a, _ string) string { return rect(w, h, a, ` rx="`+Num(math.Min(12, h/2))+`"`) },
-	},
-	"stadium": {
-		inset: func(_, h float64, side int, t float64) float64 {
-			if sideOdd(side) {
-				return bulge(t, h/2, h/2)
-			}
-			return 0
-		},
-		span: func(w, h float64, sideways bool) float64 {
-			if sideways {
-				return h * 0.6
-			}
-			return w - h
-		},
-		size: func(tw, th float64) ShapeSize {
-			h := th + 2*PAD_Y
-			return ShapeSize{tw + float64(h*0.5) + 2*PAD_X - 8, h, 0}
-		},
-		draw: func(w, h float64, a, _ string) string { return rect(w, h, a, ` rx="`+Num(h/2)+`"`) },
-	},
-	"fr-rect": {
-		span: flat,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 16, th + 2*PAD_Y, 0} },
-		draw: func(w, h float64, a, line string) string {
-			x := w/2 - 8
-			return rect(w, h, Rounded(a), "") +
-				`<path d="M` + Num(-x) + `,` + Num(-h/2) + `V` + Num(h/2) + `M` + Num(x) + `,` + Num(-h/2) + `V` + Num(h/2) + `" fill="none"` + line + `/>`
-		},
-	},
-	"cyl": {
-		inset: capInset,
-		span: func(w, h float64, sideways bool) float64 {
-			if sideways {
-				return h - 2*shapeCorner - 12
-			}
-			return w * 0.6
-		},
-		size: func(tw, th float64) ShapeSize {
-			w := math.Max(tw+2*PAD_X, 56)
-			ry := math.Min(12, math.Max(6, w/14))
-			return ShapeSize{w, th + 2*PAD_Y + float64(2*ry), ry / 2}
-		},
-		draw: func(w, h float64, a, line string) string {
-			rx := w / 2
-			ry := math.Min(12, math.Max(6, w/14))
-			top := -h/2 + ry
-			bottom := h/2 - ry
-			return `<path d="M` + Num(-rx) + `,` + Num(top) + `A` + Num(rx) + `,` + Num(ry) + ` 0 0 1 ` + Num(rx) + `,` + Num(top) + `V` + Num(bottom) + `A` +
-				Num(rx) + `,` + Num(ry) + ` 0 0 1 ` + Num(-rx) + `,` + Num(bottom) + `Z"` + a + `/>` +
-				`<path d="M` + Num(-rx) + `,` + Num(top) + `A` + Num(rx) + `,` + Num(ry) + ` 0 0 0 ` + Num(rx) + `,` + Num(top) + `" fill="none"` + line + `/>`
-		},
-	},
-	"circle": {
-		inset: roundInset,
-		span:  roundSpan,
-		size: func(tw, th float64) ShapeSize {
-			d := math.Max(math.Sqrt(float64(tw*tw)+float64(th*th))+16, 44)
-			return ShapeSize{d, d, 0}
-		},
-		draw: func(w, _ float64, a, _ string) string { return `<circle r="` + Num(w/2) + `"` + a + `/>` },
-	},
-	"dbl-circ": {
-		inset: roundInset,
-		span:  roundSpan,
-		size: func(tw, th float64) ShapeSize {
-			d := math.Max(math.Sqrt(float64(tw*tw)+float64(th*th))+26, 54)
-			return ShapeSize{d, d, 0}
-		},
-		draw: func(w, _ float64, a, line string) string {
-			return `<circle r="` + Num(w/2) + `"` + a + `/><circle r="` + Num(w/2-5) + `" fill="none"` + line + `/>`
-		},
-	},
-	"ellipse": {
-		inset: roundInset,
-		span:  roundSpan,
-		size: func(tw, th float64) ShapeSize {
-			return ShapeSize{float64(tw*1.3) + 2*PAD_X, float64(th*1.2) + 2*PAD_Y, 0}
-		},
-		draw: func(w, h float64, a, _ string) string {
-			return `<ellipse rx="` + Num(w/2) + `" ry="` + Num(h/2) + `"` + a + `/>`
-		},
-	},
-	"diam": {
-		inset: func(w, h float64, side int, t float64) float64 {
-			if sideOdd(side) {
-				return (math.Abs(t) * w) / h
-			}
-			return (math.Abs(t) * h) / w
-		},
-		span: func(w, h float64, sideways bool) float64 {
-			if sideways {
-				return h * 0.6
-			}
-			return w * 0.6
-		},
-		size: func(tw, th float64) ShapeSize {
-			a := tw + 16
-			b := th + 8
-			return ShapeSize{a + float64(1.6*b), a/1.6 + b, 0}
-		},
-		draw: func(w, h float64, a, _ string) string {
-			return poly([]float64{0, -h / 2, w / 2, 0, 0, h / 2, -w / 2, 0}, a)
-		},
-	},
-	"hex": {
-		inset: func(_, _ float64, side int, t float64) float64 {
-			if sideOdd(side) {
-				return math.Abs(t) / 2
-			}
-			return 0
-		},
-		span: func(w, h float64, sideways bool) float64 {
-			if sideways {
-				return h * 0.5
-			}
-			return w - h/2 - shapeCorner
-		},
-		size: func(tw, th float64) ShapeSize {
-			h := th + 2*PAD_Y
-			return ShapeSize{tw + 2*PAD_X + h/2, h, 0}
-		},
-		draw: func(w, h float64, a, _ string) string {
-			m := h / 4
-			return poly([]float64{-w/2 + m, -h / 2, w/2 - m, -h / 2, w / 2, 0, w/2 - m, h / 2, -w/2 + m, h / 2, -w / 2, 0}, a)
-		},
-	},
-	"odd": {
-		inset: func(_, h float64, side int, _ float64) float64 {
-			if side == 3 {
-				return h / 4
-			}
-			return 0
-		},
-		span: flatAcross(func(float64) float64 { return 0 }),
-		size: func(tw, th float64) ShapeSize {
-			h := th + 2*PAD_Y
-			return ShapeSize{tw + 2*PAD_X + h/4, h, 0}
-		},
-		draw: func(w, h float64, a, _ string) string {
-			notch := h / 4
-			return poly([]float64{-w / 2, -h / 2, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2, -w/2 + notch, 0}, a)
-		},
-	},
-	"lean-r": {
-		inset: leanInset,
-		span:  flatAcross(func(h float64) float64 { return h / 4 }),
-		size:  leanSize,
-		draw: func(w, h float64, a, _ string) string {
-			s := h / 4
-			return poly([]float64{-w/2 + s, -h / 2, w / 2, -h / 2, w/2 - s, h / 2, -w / 2, h / 2}, a)
-		},
-	},
-	"lean-l": {
-		inset: leanInset,
-		span:  flatAcross(func(h float64) float64 { return h / 4 }),
-		size:  leanSize,
-		draw: func(w, h float64, a, _ string) string {
-			s := h / 4
-			return poly([]float64{-w / 2, -h / 2, w/2 - s, -h / 2, w / 2, h / 2, -w/2 + s, h / 2}, a)
-		},
-	},
-	"trap-b": {
-		inset: leanInset,
-		span:  flatAcross(func(h float64) float64 { return h / 4 }),
-		size:  leanSize,
-		draw: func(w, h float64, a, _ string) string {
-			s := h / 4
-			return poly([]float64{-w/2 + s, -h / 2, w/2 - s, -h / 2, w / 2, h / 2, -w / 2, h / 2}, a)
-		},
-	},
-	"trap-t": {
-		inset: leanInset,
-		span:  flatAcross(func(h float64) float64 { return h / 4 }),
-		size:  leanSize,
-		draw: func(w, h float64, a, _ string) string {
-			s := h / 4
-			return poly([]float64{-w / 2, -h / 2, w / 2, -h / 2, w/2 - s, h / 2, -w/2 + s, h / 2}, a)
-		},
-	},
-	"text": {
-		bare: true,
-		span: flat,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 8, th + 8, 0} },
-		draw: func(w, h float64, _, _ string) string { return rect(w, h, ` fill="none" stroke="none"`, "") },
-	},
-	"sm-circ": {
-		noLabel: true,
-		inset:   roundInset,
-		span:    roundSpan,
-		size:    fixed(14, 14),
-		draw:    func(w, _ float64, a, _ string) string { return `<circle r="` + Num(w/2) + `"` + a + `/>` },
-	},
-	"f-circ": {
-		noLabel: true,
-		inset:   roundInset,
-		span:    roundSpan,
-		size:    fixed(14, 14),
-		draw: func(w, _ float64, _, line string) string {
-			return `<circle r="` + Num(w/2) + `" fill="var(--_l)"` + line + `/>`
-		},
-	},
-	"fr-circ": {
-		noLabel: true,
-		inset:   roundInset,
-		span:    roundSpan,
-		size:    fixed(18, 18),
-		draw: func(w, _ float64, a, line string) string {
-			return `<circle r="` + Num(w/2) + `"` + a + `/><circle r="` + Num(w/2-4) + `" fill="var(--_l)"` + line + `/>`
-		},
-	},
-	"fork": {
-		noLabel: true,
-		span: func(w, h float64, sideways bool) float64 {
-			if sideways {
-				return h - 8
-			}
-			return w - 8
-		},
-		size: fixed(72, 8),
-		draw: func(w, h float64, _, line string) string { return rect(w, h, ` fill="var(--_l)"`+line, ` rx="2"`) },
-	},
-	"notch-rect": {
-		size: box,
-		span: flat,
-		draw: func(w, h float64, a, _ string) string {
-			c := 10.0
-			return poly([]float64{-w/2 + c, -h / 2, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2, -w / 2, -h/2 + c}, a)
-		},
-	},
-	"lin-rect": {
-		span: flat,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y, 0} },
-		draw: func(w, h float64, a, line string) string {
-			return rect(w, h, Rounded(a), "") +
-				`<path d="M` + Num(-w/2+8) + `,` + Num(-h/2) + `V` + Num(h/2) + `" fill="none"` + line + `/>`
-		},
-	},
-	"div-rect": {
-		span: flat,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y + 8, 4} },
-		draw: func(w, h float64, a, line string) string {
-			return rect(w, h, Rounded(a), "") +
-				`<path d="M` + Num(-w/2) + `,` + Num(-h/2+8) + `H` + Num(w/2) + `" fill="none"` + line + `/>`
-		},
-	},
-	"win-pane": {
-		span: flat,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y + 8, 4} },
-		draw: func(w, h float64, a, line string) string {
-			return rect(w, h, Rounded(a), "") +
-				`<path d="M` + Num(-w/2+8) + `,` + Num(-h/2) + `V` + Num(h/2) + `M` + Num(-w/2) + `,` + Num(-h/2+8) + `H` + Num(w/2) + `" fill="none"` + line + `/>`
-		},
-	},
-	"tri": {
-		inset: func(w, _ float64, side int, _ float64) float64 {
-			if sideOdd(side) {
-				return w / 4
-			}
-			return 0
-		},
-		size: func(tw, th float64) ShapeSize { return triSize(tw, th, false) },
-		draw: func(w, h float64, a, _ string) string {
-			return poly([]float64{0, -h / 2, w / 2, h / 2, -w / 2, h / 2}, a)
-		},
-	},
-	"flip-tri": {
-		inset: func(w, _ float64, side int, _ float64) float64 {
-			if sideOdd(side) {
-				return w / 4
-			}
-			return 0
-		},
-		size: func(tw, th float64) ShapeSize { return triSize(tw, th, true) },
-		draw: func(w, h float64, a, _ string) string {
-			return poly([]float64{-w / 2, -h / 2, w / 2, -h / 2, 0, h / 2}, a)
-		},
-	},
-	"sl-rect": {
-		inset: func(_, _ float64, side int, _ float64) float64 {
-			if side == 0 {
-				return 5
-			}
-			return 0
-		},
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y + 10, 5} },
-		draw: func(w, h float64, a, _ string) string {
-			return poly([]float64{-w / 2, -h/2 + 10, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2}, a)
-		},
-	},
-	"notch-pent": {
-		span: flat,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y, 0} },
-		draw: func(w, h float64, a, _ string) string {
-			c := 10.0
-			return poly([]float64{-w/2 + c, -h / 2, w/2 - c, -h / 2, w / 2, -h/2 + c, w / 2, h / 2, -w / 2, h / 2, -w / 2, -h/2 + c}, a)
-		},
-	},
-	"hourglass": {
-		noLabel: true,
-		inset: func(w, _ float64, side int, _ float64) float64 {
-			if sideOdd(side) {
-				return w / 2
-			}
-			return 0
-		},
-		size: fixed(32, 40),
-		draw: func(w, h float64, a, _ string) string {
-			return poly([]float64{-w / 2, -h / 2, w / 2, -h / 2, -w / 2, h / 2, w / 2, h / 2}, a)
-		},
-	},
-	"delay": {
-		size: func(tw, th float64) ShapeSize {
-			h := th + 2*PAD_Y
-			return ShapeSize{tw + 2*PAD_X + h/4, h, 0}
-		},
-		draw: func(w, h float64, a, _ string) string {
-			r := h / 2
-			return `<path d="M` + Num(-w/2) + `,` + Num(-r) + `H` + Num(w/2-r) + `A` + Num(r) + `,` + Num(r) + ` 0 0 1 ` + Num(w/2-r) + `,` +
-				Num(r) + `H` + Num(-w/2) + `Z"` + a + `/>`
-		},
-	},
-	"h-cyl": {
-		size: func(tw, th float64) ShapeSize {
-			h := th + 2*PAD_Y
-			rx := math.Min(12, h/4)
-			return ShapeSize{tw + 2*PAD_X + float64(2*rx), h, 0}
-		},
-		draw: func(w, h float64, a, line string) string {
-			ry := h / 2
-			rx := math.Min(12, h/4)
-			l := -w/2 + rx
-			r := w/2 - rx
-			return `<path d="M` + Num(l) + `,` + Num(-ry) + `H` + Num(r) + `A` + Num(rx) + `,` + Num(ry) + ` 0 0 1 ` + Num(r) + `,` + Num(ry) + `H` + Num(l) + `A` +
-				Num(rx) + `,` + Num(ry) + ` 0 0 1 ` + Num(l) + `,` + Num(-ry) + `Z"` + a + `/>` +
-				`<path d="M` + Num(r) + `,` + Num(-ry) + `A` + Num(rx) + `,` + Num(ry) + ` 0 0 0 ` + Num(r) + `,` + Num(ry) + `" fill="none"` + line + `/>`
-		},
-	},
-	"cross-circ": {
-		noLabel: true,
-		inset:   roundInset,
-		span:    roundSpan,
-		size:    fixed(44, 44),
-		draw: func(w, _ float64, a, line string) string {
-			r := w / 2
-			k := r * sqrt1_2
-			return `<circle r="` + Num(r) + `"` + a + `/>` +
-				`<path d="M` + Num(-k) + `,` + Num(-k) + `L` + Num(k) + `,` + Num(k) + `M` + Num(k) + `,` + Num(-k) + `L` + Num(-k) + `,` + Num(k) + `" fill="none"` + line + `/>`
-		},
-	},
-	"st-rect": {
-		span: func(w, h float64, sideways bool) float64 {
-			if sideways {
-				return h - 2*shapeCorner - 8
-			}
-			return w - 2*shapeCorner - 8
-		},
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y + 8, 4} },
-		draw: func(w, h float64, a, _ string) string {
-			bw := w - 8
-			bh := h - 8
-			out := ""
-			for i := 0; i < 3; i++ {
-				x := -w/2 + float64(float64(2-i)*4)
-				y := -h/2 + float64(float64(i)*4)
-				out += `<rect x="` + Num(x) + `" y="` + Num(y) + `" width="` + Num(bw) + `" height="` + Num(bh) + `"` + Rounded(a) + `/>`
-			}
-			return out
-		},
-	},
-	"doc": {
-		inset: func(_, _ float64, side int, _ float64) float64 {
-			if side == 2 {
-				return 10
-			}
-			return 0
-		},
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y + 10, -5} },
-		draw: func(w, h float64, a, _ string) string { return wave(w, h, a) },
-	},
-	"flag": {
-		inset: func(_, _ float64, side int, _ float64) float64 {
-			if sideOdd(side) {
-				return 0
-			}
-			return 8
-		},
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y + 16, 0} },
-		draw: func(w, h float64, a, _ string) string {
-			x := w / 2
-			y := h/2 - 8
-			q := w / 4
-			return `<path d="M` + Num(-x) + `,` + Num(-y) + `q` + Num(q) + `,-10 ` + Num(2*q) + `,0t` + Num(2*q) + `,0V` + Num(y) + `q` + Num(-q) + `,10 ` + Num(-2*q) + `,0t` + Num(-2*q) + `,0Z"` + a + `/>`
-		},
-	},
-	"datastore": {
-		size: box,
-		span: flat,
-		draw: func(w, h float64, a, line string) string {
-			return rect(w, h, strings.Replace(a, `stroke="var(--_b)"`, `stroke="none"`, 1), "") +
-				`<path d="M` + Num(-w/2) + `,` + Num(-h/2) + `H` + Num(w/2) + `M` + Num(-w/2) + `,` + Num(h/2) + `H` + Num(w/2) + `" fill="none"` + line + `/>`
-		},
-	},
-	"folder": {
-		size: func(tw, th float64) ShapeSize { return ShapeSize{math.Max(tw+2*PAD_X, 64), th + 2*PAD_Y + 8, 4} },
-		draw: func(w, h float64, a, _ string) string {
-			x := w / 2
-			y := h / 2
-			tab := math.Min(w*0.4, 48)
-			return path(`M`+Num(-x)+`,`+Num(-y)+`H`+Num(-x+tab)+`L`+Num(-x+tab+8)+`,`+Num(-y+8)+`H`+Num(x)+`V`+Num(y)+`H`+Num(-x)+`Z`, a)
-		},
-	},
-	"bucket": {
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 20, th + 2*PAD_Y + 10, 3} },
-		inset: func(_, h float64, side int, _ float64) float64 {
-			if sideOdd(side) {
-				return h / 12
-			}
-			return 0
-		},
-		draw: func(w, h float64, a, line string) string {
-			x := w / 2
-			y := h / 2
-			ry := 5.0
-			taper := h / 6
-			return path(`M`+Num(-x)+`,`+Num(-y+ry)+`A`+Num(x)+`,`+Num(ry)+` 0 0 1 `+Num(x)+`,`+Num(-y+ry)+`L`+Num(x-taper)+`,`+Num(y-ry)+
-				`A`+Num(x-taper)+`,`+Num(ry)+` 0 0 1 `+Num(-x+taper)+`,`+Num(y-ry)+`Z`, a) +
-				`<path d="M` + Num(-x) + `,` + Num(-y+ry) + `A` + Num(x) + `,` + Num(ry) + ` 0 0 0 ` + Num(x) + `,` + Num(-y+ry) + `" fill="none"` + line + `/>`
-		},
-	},
-	"console": {
-		span: flat,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{math.Max(tw+2*PAD_X, 72), th + 2*PAD_Y + 12, 6} },
-		draw: func(w, h float64, a, line string) string {
-			return rect(w, h, Rounded(a), "") +
-				`<path d="M` + Num(-w/2) + `,` + Num(-h/2+12) + `H` + Num(w/2) + `M` + Num(-w/2+7) + `,` + Num(-h/2+4) + `l3,2.5l-3,2.5M` +
-				Num(-w/2+13) + `,` + Num(-h/2+9) + `h4" fill="none"` + line + `/>`
-		},
-	},
-	"browser": {
-		span: flat,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{math.Max(tw+2*PAD_X, 72), th + 2*PAD_Y + 12, 6} },
-		draw: func(w, h float64, a, line string) string {
-			dots := ""
-			for i := 0; i < 3; i++ {
-				dots += `<circle cx="` + Num(-w/2+8+float64(float64(i)*7)) + `" cy="` + Num(-h/2+6) + `" r="1.5" fill="none"` + line + `/>`
-			}
-			return rect(w, h, Rounded(a), "") + `<path d="M` + Num(-w/2) + `,` + Num(-h/2+12) + `H` + Num(w/2) + `" fill="none"` + line + `/>` + dots
-		},
-	},
-	"person": {
-		size: func(tw, th float64) ShapeSize { return ShapeSize{math.Max(tw+2*PAD_X, 56), th + 2*PAD_Y + 26, 13} },
-		draw: func(w, h float64, a, _ string) string {
-			top := -h / 2
-			return `<rect x="` + Num(-w/2) + `" y="` + Num(top+26) + `" width="` + Num(w) + `" height="` + Num(h-26) + `" rx="12"` + a + `/>` +
-				`<circle cy="` + Num(top+14) + `" r="13"` + a + `/>`
-		},
-	},
-	"bang": {
-		size:  func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 28, th + 2*PAD_Y + 24, 0} },
-		inset: func(float64, float64, int, float64) float64 { return 3 },
-		draw: func(w, h float64, a, _ string) string {
-			const spikes = 14
-			var pts []float64
-			for i := 0; i < spikes*2; i++ {
-				angle := (math.Pi*float64(i))/spikes - math.Pi/2
-				k := 0.82
-				if i%2 == 0 {
-					k = 1
-				}
-				pts = append(pts, js.Cos(angle)*(w/2)*k, js.Sin(angle)*(h/2)*k)
-			}
-			return poly(pts, a)
-		},
-	},
-	"cloud": {
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 32, th + 2*PAD_Y + 24, 0} },
-		inset: func(_, _ float64, side int, _ float64) float64 {
-			if sideOdd(side) {
-				return 2
-			}
-			return 1
-		},
-		draw: func(w, h float64, a, _ string) string {
-			x := w / 2
-			y := h / 2
-			r := float64(y * 0.55)
-			return path(`M`+Num(-x+r)+`,`+Num(y)+`A`+Num(r)+`,`+Num(r)+` 0 0 1 `+Num(-x+float64(r*0.6))+`,`+Num(-y*0.1)+`A`+Num(x*0.42)+`,`+Num(y*0.7)+
-				` 0 0 1 `+Num(-x*0.1)+`,`+Num(-y*0.72)+`A`+Num(x*0.4)+`,`+Num(y*0.62)+` 0 0 1 `+Num(x*0.62)+`,`+Num(-y*0.42)+
-				`A`+Num(r*1.05)+`,`+Num(r*1.05)+` 0 0 1 `+Num(x-r)+`,`+Num(y)+`Z`, a)
-		},
-	},
-	"brace": {
-		bare: true,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 12, th + 2*PAD_Y, 0} },
-		draw: func(w, h float64, _, line string) string {
-			return rect(w, h, ` fill="none" stroke="none"`, "") + brace(-w/2+12, h, -1, line)
-		},
-	},
-	"brace-r": {
-		bare: true,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 12, th + 2*PAD_Y, 0} },
-		draw: func(w, h float64, _, line string) string {
-			return rect(w, h, ` fill="none" stroke="none"`, "") + brace(w/2-12, h, 1, line)
-		},
-	},
-	"braces": {
-		bare: true,
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 24, th + 2*PAD_Y, 0} },
-		draw: func(w, h float64, _, line string) string {
-			return rect(w, h, ` fill="none" stroke="none"`, "") + brace(-w/2+12, h, -1, line) + brace(w/2-12, h, 1, line)
-		},
-	},
-	"bolt": {
-		noLabel: true,
-		size:    fixed(36, 56),
-		inset: func(w, _ float64, side int, _ float64) float64 {
-			if sideOdd(side) {
-				return w / 4
-			}
-			return 0
-		},
-		draw: func(w, h float64, a, _ string) string {
-			return poly([]float64{w * 0.15, -h / 2, -w / 2, h * 0.08, -w * 0.05, h * 0.08, -w * 0.15, h / 2, w / 2, -h * 0.08, w * 0.05, -h * 0.08}, a)
-		},
-	},
-	"lin-cyl": {
-		inset: capInset,
-		span: func(w, h float64, sideways bool) float64 {
-			if sideways {
-				return h - 2*shapeCorner - 20
-			}
-			return w * 0.6
-		},
-		size: func(tw, th float64) ShapeSize {
-			w := math.Max(tw+2*PAD_X, 56)
-			ry := math.Min(12, math.Max(6, w/14))
-			return ShapeSize{w, th + 2*PAD_Y + float64(2*ry) + 8, ry/2 + 4}
-		},
-		draw: func(w, h float64, a, line string) string {
-			rx := w / 2
-			ry := math.Min(12, math.Max(6, w/14))
-			top := -h/2 + ry
-			bottom := h/2 - ry
-			arc := func(y float64) string {
-				return `M` + Num(-rx) + `,` + Num(y) + `A` + Num(rx) + `,` + Num(ry) + ` 0 0 0 ` + Num(rx) + `,` + Num(y)
-			}
-			return path(`M`+Num(-rx)+`,`+Num(top)+`A`+Num(rx)+`,`+Num(ry)+` 0 0 1 `+Num(rx)+`,`+Num(top)+`V`+Num(bottom)+`A`+Num(rx)+`,`+
-				Num(ry)+` 0 0 1 `+Num(-rx)+`,`+Num(bottom)+`Z`, a) + `<path d="` + arc(top) + arc(top+8) + `" fill="none"` + line + `/>`
-		},
-	},
-	"curv-trap": {
-		size: func(tw, th float64) ShapeSize {
-			h := th + 2*PAD_Y
-			return ShapeSize{tw + 2*PAD_X + float64(h*0.6), h, 0}
-		},
-		draw: func(w, h float64, a, _ string) string {
-			x := w / 2
-			y := h / 2
-			k := float64(h * 0.3)
-			return path(`M`+Num(-x+k)+`,`+Num(-y)+`H`+Num(x-k)+`A`+Num(k)+`,`+Num(y)+` 0 0 1 `+Num(x-k)+`,`+Num(y)+`H`+Num(-x+k)+`L`+Num(-x)+`,0Z`, a)
-		},
-	},
-	"docs": {
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y + 18, -1} },
-		inset: func(_, _ float64, side int, _ float64) float64 {
-			if side == 2 {
-				return 10
-			}
-			return 0
-		},
-		draw: func(w, h float64, a, _ string) string {
-			out := ""
-			for i := 0; i < 3; i++ {
-				out += `<g transform="translate(` + js.Int((1-i)*4) + `,` + js.Int((i-1)*4) + `)">` + wave(w-8, h-8, a) + `</g>`
-			}
-			return out
-		},
-	},
-	"bow-rect": {
-		size: func(tw, th float64) ShapeSize {
-			h := th + 2*PAD_Y
-			return ShapeSize{tw + 2*PAD_X + float64(h*0.4), h, 0}
-		},
-		inset: func(_, h float64, side int, _ float64) float64 {
-			if side == 1 {
-				return h * 0.2
-			}
-			return 0
-		},
-		draw: func(w, h float64, a, _ string) string {
-			x := w / 2
-			y := h / 2
-			k := float64(h * 0.2)
-			return path(`M`+Num(-x+k)+`,`+Num(-y)+`H`+Num(x)+`A`+Num(k)+`,`+Num(y)+` 0 0 0 `+Num(x)+`,`+Num(y)+`H`+Num(-x+k)+`A`+Num(k)+`,`+
-				Num(y)+` 0 0 1 `+Num(-x+k)+`,`+Num(-y)+`Z`, a)
-		},
-	},
-	"tag-rect": {
-		size: box,
-		span: flat,
-		draw: func(w, h float64, a, line string) string {
-			return rect(w, h, Rounded(a), "") +
-				`<path d="M` + Num(w/2-12) + `,` + Num(h/2) + `L` + Num(w/2) + `,` + Num(h/2-12) + `" fill="none"` + line + `/>`
-		},
-	},
-	"tag-doc": {
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y + 10, -5} },
-		inset: func(_, _ float64, side int, _ float64) float64 {
-			if side == 2 {
-				return 10
-			}
-			return 0
-		},
-		draw: func(w, h float64, a, line string) string {
-			return wave(w, h, a) + `<path d="M` + Num(w/2-12) + `,` + Num(h/2-14) + `L` + Num(w/2) + `,` + Num(h/2-26) + `" fill="none"` + line + `/>`
-		},
-	},
-	"lin-doc": {
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y + 10, -5} },
-		inset: func(_, _ float64, side int, _ float64) float64 {
-			if side == 2 {
-				return 10
-			}
-			return 0
-		},
-		draw: func(w, h float64, a, line string) string {
-			return wave(w, h, a) + `<path d="M` + Num(-w/2+8) + `,` + Num(-h/2) + `V` + Num(h/2-6) + `" fill="none"` + line + `/>`
-		},
-	},
-	"collapsedGroup": {
-		size: func(tw, th float64) ShapeSize { return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y + 8, -2} },
-		draw: func(w, h float64, a, _ string) string {
-			return `<rect x="` + Num(-w/2+6) + `" y="` + Num(-h/2+8) + `" width="` + Num(w-12) + `" height="` + Num(h-8) + `"` + Rounded(a) + `/>` +
-				`<rect x="` + Num(-w/2) + `" y="` + Num(-h/2) + `" width="` + Num(w) + `" height="` + Num(h-4) + `"` + Rounded(a) + `/>`
-		},
-	},
-}
-
-const sqrt1_2 = 0.7071067811865476
-
 func leanSize(tw, th float64) ShapeSize {
 	h := th + 2*PAD_Y
 	return ShapeSize{tw + 2*PAD_X + h/2, h, 0}
 }
 
+func poly(points []float64, a string) string {
+	var d []byte
+	for i := 0; i < len(points); i += 2 {
+		if i != 0 {
+			d = append(d, ' ')
+		}
+		d = AppendNum(d, points[i])
+		d = append(d, ',')
+		d = AppendNum(d, points[i+1])
+	}
+	return `<polygon points="` + string(d) + `"` + a + `/>`
+}
+
+func rect(w, h float64, a string, rx string) string {
+	return Fmt(`<rect x="%" y="%" width="%" height="%"`, -w/2, -h/2, w, h) + rx + a + `/>`
+}
+
 func brace(x, h, dir float64, line string) string {
 	y := h / 2
 	k := 6 * dir
-	return `<path d="M` + Num(x) + `,` + Num(-y) + `q` + Num(k) + `,0 ` + Num(k) + `,6V-6q0,6 ` + Num(k) + `,6q` + Num(-k) + `,0 ` + Num(-k) + `,6V` + Num(y-6) +
-		`q0,6 ` + Num(-k) + `,6" fill="none"` + line + `/>`
+	return linePath(Fmt("M%,%q%,0 %,6V-6q0,6 %,6q%,0 %,6V%q0,6 %,6", x, -y, k, k, k, -k, -k, y-6, -k), line)
 }
 
 func wave(w, h float64, a string) string {
 	x := w / 2
-	top := -h / 2
-	base := h/2 - 10
 	q := w / 4
-	return `<path d="M` + Num(-x) + `,` + Num(top) + `H` + Num(x) + `V` + Num(base) + `q` + Num(-q) + `,-12 ` + Num(-2*q) + `,0t` + Num(-2*q) + `,0Z"` + a + `/>`
-}
-
-func shapeOf(shape string) *shapeDef {
-	if d, ok := shapes[shape]; ok {
-		return d
-	}
-	return shapes["rect"]
+	return path(Fmt("M%,%H%V%q%,-12 %,0t%,0Z", -x, -h/2, x, h/2-10, -q, -2*q, -2*q), a)
 }
 
 func ShapeSizeOf(shape string, tw, th float64) ShapeSize {
-	return shapeOf(shape).size(tw, th)
+	switch shape {
+	case "rect", "rounded", "notch-rect", "datastore", "tag-rect":
+		return box(tw, th)
+	case "stadium":
+		h := th + 2*PAD_Y
+		return ShapeSize{tw + float64(h*0.5) + 2*PAD_X - 8, h, 0}
+	case "fr-rect":
+		return ShapeSize{tw + 2*PAD_X + 16, th + 2*PAD_Y, 0}
+	case "cyl":
+		w := math.Max(tw+2*PAD_X, 56)
+		ry := math.Min(12, math.Max(6, w/14))
+		return ShapeSize{w, th + 2*PAD_Y + float64(2*ry), ry / 2}
+	case "circle":
+		d := math.Max(math.Sqrt(float64(tw*tw)+float64(th*th))+16, 44)
+		return ShapeSize{d, d, 0}
+	case "dbl-circ":
+		d := math.Max(math.Sqrt(float64(tw*tw)+float64(th*th))+26, 54)
+		return ShapeSize{d, d, 0}
+	case "ellipse":
+		return ShapeSize{float64(tw*1.3) + 2*PAD_X, float64(th*1.2) + 2*PAD_Y, 0}
+	case "diam":
+		a := tw + 16
+		b := th + 8
+		return ShapeSize{a + float64(1.6*b), a/1.6 + b, 0}
+	case "hex":
+		h := th + 2*PAD_Y
+		return ShapeSize{tw + 2*PAD_X + h/2, h, 0}
+	case "odd", "delay":
+		h := th + 2*PAD_Y
+		return ShapeSize{tw + 2*PAD_X + h/4, h, 0}
+	case "lean-r", "lean-l", "trap-b", "trap-t":
+		return leanSize(tw, th)
+	case "text":
+		return ShapeSize{tw + 8, th + 8, 0}
+	case "sm-circ", "f-circ":
+		return ShapeSize{14, 14, 0}
+	case "fr-circ":
+		return ShapeSize{18, 18, 0}
+	case "fork":
+		return ShapeSize{72, 8, 0}
+	case "lin-rect":
+		return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y, 0}
+	case "div-rect":
+		return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y + 8, 4}
+	case "win-pane", "st-rect":
+		return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y + 8, 4}
+	case "tri":
+		return triSize(tw, th, false)
+	case "flip-tri":
+		return triSize(tw, th, true)
+	case "sl-rect":
+		return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y + 10, 5}
+	case "notch-pent":
+		return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y, 0}
+	case "hourglass":
+		return ShapeSize{32, 40, 0}
+	case "h-cyl":
+		h := th + 2*PAD_Y
+		rx := math.Min(12, h/4)
+		return ShapeSize{tw + 2*PAD_X + float64(2*rx), h, 0}
+	case "cross-circ":
+		return ShapeSize{44, 44, 0}
+	case "doc", "tag-doc":
+		return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y + 10, -5}
+	case "flag":
+		return ShapeSize{tw + 2*PAD_X, th + 2*PAD_Y + 16, 0}
+	case "folder":
+		return ShapeSize{math.Max(tw+2*PAD_X, 64), th + 2*PAD_Y + 8, 4}
+	case "bucket":
+		return ShapeSize{tw + 2*PAD_X + 20, th + 2*PAD_Y + 10, 3}
+	case "console", "browser":
+		return ShapeSize{math.Max(tw+2*PAD_X, 72), th + 2*PAD_Y + 12, 6}
+	case "person":
+		return ShapeSize{math.Max(tw+2*PAD_X, 56), th + 2*PAD_Y + 26, 13}
+	case "bang":
+		return ShapeSize{tw + 2*PAD_X + 28, th + 2*PAD_Y + 24, 0}
+	case "cloud":
+		return ShapeSize{tw + 2*PAD_X + 32, th + 2*PAD_Y + 24, 0}
+	case "brace", "brace-r":
+		return ShapeSize{tw + 2*PAD_X + 12, th + 2*PAD_Y, 0}
+	case "braces":
+		return ShapeSize{tw + 2*PAD_X + 24, th + 2*PAD_Y, 0}
+	case "bolt":
+		return ShapeSize{36, 56, 0}
+	case "lin-cyl":
+		w := math.Max(tw+2*PAD_X, 56)
+		ry := math.Min(12, math.Max(6, w/14))
+		return ShapeSize{w, th + 2*PAD_Y + float64(2*ry) + 8, ry/2 + 4}
+	case "curv-trap":
+		h := th + 2*PAD_Y
+		return ShapeSize{tw + 2*PAD_X + float64(h*0.6), h, 0}
+	case "docs":
+		return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y + 18, -1}
+	case "bow-rect":
+		h := th + 2*PAD_Y
+		return ShapeSize{tw + 2*PAD_X + float64(h*0.4), h, 0}
+	case "lin-doc":
+		return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y + 10, -5}
+	case "collapsedGroup":
+		return ShapeSize{tw + 2*PAD_X + 8, th + 2*PAD_Y + 8, -2}
+	default:
+		return box(tw, th)
+	}
 }
 
 func DrawShape(shape string, w, h float64, a, line string) string {
-	return shapeOf(shape).draw(w, h, a, line)
+	switch shape {
+	case "rounded":
+		return rect(w, h, a, Fmt(` rx="%"`, math.Min(12, h/2)))
+	case "stadium":
+		return rect(w, h, a, Fmt(` rx="%"`, h/2))
+	case "fr-rect":
+		x := w/2 - 8
+		return rect(w, h, Rounded(a), "") + linePath(Fmt("M%,%V%M%,%V%", -x, -h/2, h/2, x, -h/2, h/2), line)
+	case "cyl":
+		rx := w / 2
+		ry := math.Min(12, math.Max(6, w/14))
+		top, bottom := -h/2+ry, h/2-ry
+		return path(Fmt("M%,%A%,% 0 0 1 %,%V%A%,% 0 0 1 %,%Z", -rx, top, rx, ry, rx, top, bottom, rx, ry, -rx, bottom), a) +
+			linePath(Fmt("M%,%A%,% 0 0 0 %,%", -rx, top, rx, ry, rx, top), line)
+	case "circle", "sm-circ":
+		return Fmt(`<circle r="%"`, w/2) + a + `/>`
+	case "dbl-circ":
+		return Fmt(`<circle r="%"`, w/2) + a + Fmt(`/><circle r="%" fill="none"`, w/2-5) + line + `/>`
+	case "ellipse":
+		return Fmt(`<ellipse rx="%" ry="%"`, w/2, h/2) + a + `/>`
+	case "diam":
+		return poly([]float64{0, -h / 2, w / 2, 0, 0, h / 2, -w / 2, 0}, a)
+	case "hex":
+		m := h / 4
+		return poly([]float64{-w/2 + m, -h / 2, w/2 - m, -h / 2, w / 2, 0, w/2 - m, h / 2, -w/2 + m, h / 2, -w / 2, 0}, a)
+	case "odd":
+		notch := h / 4
+		return poly([]float64{-w / 2, -h / 2, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2, -w/2 + notch, 0}, a)
+	case "lean-r":
+		s := h / 4
+		return poly([]float64{-w/2 + s, -h / 2, w / 2, -h / 2, w/2 - s, h / 2, -w / 2, h / 2}, a)
+	case "lean-l":
+		s := h / 4
+		return poly([]float64{-w / 2, -h / 2, w/2 - s, -h / 2, w / 2, h / 2, -w/2 + s, h / 2}, a)
+	case "trap-b":
+		s := h / 4
+		return poly([]float64{-w/2 + s, -h / 2, w/2 - s, -h / 2, w / 2, h / 2, -w / 2, h / 2}, a)
+	case "trap-t":
+		s := h / 4
+		return poly([]float64{-w / 2, -h / 2, w / 2, -h / 2, w/2 - s, h / 2, -w/2 + s, h / 2}, a)
+	case "text":
+		return rect(w, h, ` fill="none" stroke="none"`, "")
+	case "f-circ":
+		return Fmt(`<circle r="%" fill="var(--_l)"`, w/2) + line + `/>`
+	case "fr-circ":
+		return Fmt(`<circle r="%"`, w/2) + a + Fmt(`/><circle r="%" fill="var(--_l)"`, w/2-4) + line + `/>`
+	case "fork":
+		return rect(w, h, ` fill="var(--_l)"`+line, ` rx="2"`)
+	case "notch-rect":
+		c := 10.0
+		return poly([]float64{-w/2 + c, -h / 2, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2, -w / 2, -h/2 + c}, a)
+	case "lin-rect":
+		return rect(w, h, Rounded(a), "") + linePath(Fmt("M%,%V%", -w/2+8, -h/2, h/2), line)
+	case "div-rect":
+		return rect(w, h, Rounded(a), "") + linePath(Fmt("M%,%H%", -w/2, -h/2+8, w/2), line)
+	case "win-pane":
+		return rect(w, h, Rounded(a), "") + linePath(Fmt("M%,%V%M%,%H%", -w/2+8, -h/2, h/2, -w/2, -h/2+8, w/2), line)
+	case "tri":
+		return poly([]float64{0, -h / 2, w / 2, h / 2, -w / 2, h / 2}, a)
+	case "flip-tri":
+		return poly([]float64{-w / 2, -h / 2, w / 2, -h / 2, 0, h / 2}, a)
+	case "sl-rect":
+		return poly([]float64{-w / 2, -h/2 + 10, w / 2, -h / 2, w / 2, h / 2, -w / 2, h / 2}, a)
+	case "notch-pent":
+		c := 10.0
+		return poly([]float64{-w/2 + c, -h / 2, w/2 - c, -h / 2, w / 2, -h/2 + c, w / 2, h / 2, -w / 2, h / 2, -w / 2, -h/2 + c}, a)
+	case "hourglass":
+		return poly([]float64{-w / 2, -h / 2, w / 2, -h / 2, -w / 2, h / 2, w / 2, h / 2}, a)
+	case "delay":
+		r := h / 2
+		return path(Fmt("M%,%H%A%,% 0 0 1 %,%H%Z", -w/2, -r, w/2-r, r, r, w/2-r, r, -w/2), a)
+	case "h-cyl":
+		ry := h / 2
+		rx := math.Min(12, h/4)
+		l, r := -w/2+rx, w/2-rx
+		return path(Fmt("M%,%H%A%,% 0 0 1 %,%H%A%,% 0 0 1 %,%Z", l, -ry, r, rx, ry, r, ry, l, rx, ry, l, -ry), a) +
+			linePath(Fmt("M%,%A%,% 0 0 0 %,%", r, -ry, rx, ry, r, ry), line)
+	case "cross-circ":
+		r := w / 2
+		k := r * sqrt1_2
+		return Fmt(`<circle r="%"`, r) + a + `/>` + linePath(Fmt("M%,%L%,%M%,%L%,%", -k, -k, k, k, k, -k, -k, k), line)
+	case "st-rect":
+		bw, bh := w-8, h-8
+		ra := Rounded(a)
+		var out strings.Builder
+		for i := 0; i < 3; i++ {
+			out.WriteString(Fmt(`<rect x="%" y="%" width="%" height="%"`, -w/2+float64(2-i)*4, -h/2+float64(i)*4, bw, bh))
+			out.WriteString(ra)
+			out.WriteString(`/>`)
+		}
+		return out.String()
+	case "doc":
+		return wave(w, h, a)
+	case "flag":
+		x, y, q := w/2, h/2-8, w/4
+		return path(Fmt("M%,%q%,-10 %,0t%,0V%q%,10 %,0t%,0Z", -x, -y, q, 2*q, 2*q, y, -q, -2*q, -2*q), a)
+	case "datastore":
+		return rect(w, h, strings.Replace(a, `stroke="var(--_b)"`, `stroke="none"`, 1), "") +
+			linePath(Fmt("M%,%H%M%,%H%", -w/2, -h/2, w/2, -w/2, h/2, w/2), line)
+	case "folder":
+		x, y := w/2, h/2
+		tab := math.Min(w*0.4, 48)
+		return path(Fmt("M%,%H%L%,%H%V%H%Z", -x, -y, -x+tab, -x+tab+8, -y+8, x, y, -x), a)
+	case "bucket":
+		x, y, ry, taper := w/2, h/2, 5.0, h/6
+		return path(Fmt("M%,%A%,% 0 0 1 %,%L%,%A%,% 0 0 1 %,%Z", -x, -y+ry, x, ry, x, -y+ry, x-taper, y-ry, x-taper, ry, -x+taper, y-ry), a) +
+			linePath(Fmt("M%,%A%,% 0 0 0 %,%", -x, -y+ry, x, ry, x, -y+ry), line)
+	case "console":
+		return rect(w, h, Rounded(a), "") +
+			linePath(Fmt("M%,%H%M%,%l3,2.5l-3,2.5M%,%h4", -w/2, -h/2+12, w/2, -w/2+7, -h/2+4, -w/2+13, -h/2+9), line)
+	case "browser":
+		var out strings.Builder
+		out.WriteString(rect(w, h, Rounded(a), ""))
+		out.WriteString(linePath(Fmt("M%,%H%", -w/2, -h/2+12, w/2), line))
+		for i := 0; i < 3; i++ {
+			out.WriteString(Fmt(`<circle cx="%" cy="%" r="1.5" fill="none"`, -w/2+8+float64(i)*7, -h/2+6))
+			out.WriteString(line)
+			out.WriteString(`/>`)
+		}
+		return out.String()
+	case "person":
+		top := -h / 2
+		return Fmt(`<rect x="%" y="%" width="%" height="%" rx="12"`, -w/2, top+26, w, h-26) + a +
+			Fmt(`/><circle cy="%" r="13"`, top+14) + a + `/>`
+	case "bang":
+		const spikes = 14
+		pts := make([]float64, 0, spikes*4)
+		for i := 0; i < spikes*2; i++ {
+			angle := (math.Pi*float64(i))/spikes - math.Pi/2
+			k := 0.82
+			if i%2 == 0 {
+				k = 1
+			}
+			pts = append(pts, js.Cos(angle)*(w/2)*k, js.Sin(angle)*(h/2)*k)
+		}
+		return poly(pts, a)
+	case "cloud":
+		x, y := w/2, h/2
+		r := float64(y * 0.55)
+		return path(Fmt("M%,%A%,% 0 0 1 %,%A%,% 0 0 1 %,%A%,% 0 0 1 %,%A%,% 0 0 1 %,%Z",
+			-x+r, y, r, r, -x+r*0.6, -y*0.1, x*0.42, y*0.7, -x*0.1, -y*0.72, x*0.4, y*0.62, x*0.62, -y*0.42, r*1.05, r*1.05, x-r, y), a)
+	case "brace":
+		return rect(w, h, ` fill="none" stroke="none"`, "") + brace(-w/2+12, h, -1, line)
+	case "brace-r":
+		return rect(w, h, ` fill="none" stroke="none"`, "") + brace(w/2-12, h, 1, line)
+	case "braces":
+		return rect(w, h, ` fill="none" stroke="none"`, "") + brace(-w/2+12, h, -1, line) + brace(w/2-12, h, 1, line)
+	case "bolt":
+		return poly([]float64{w * 0.15, -h / 2, -w / 2, h * 0.08, -w * 0.05, h * 0.08, -w * 0.15, h / 2, w / 2, -h * 0.08, w * 0.05, -h * 0.08}, a)
+	case "lin-cyl":
+		rx := w / 2
+		ry := math.Min(12, math.Max(6, w/14))
+		top, bottom := -h/2+ry, h/2-ry
+		return path(Fmt("M%,%A%,% 0 0 1 %,%V%A%,% 0 0 1 %,%Z", -rx, top, rx, ry, rx, top, bottom, rx, ry, -rx, bottom), a) +
+			linePath(Fmt("M%,%A%,% 0 0 0 %,%M%,%A%,% 0 0 0 %,%", -rx, top, rx, ry, rx, top, -rx, top+8, rx, ry, rx, top+8), line)
+	case "curv-trap":
+		x, y, k := w/2, h/2, h*0.3
+		return path(Fmt("M%,%H%A%,% 0 0 1 %,%H%L%,0Z", -x+k, -y, x-k, k, y, x-k, y, -x+k, -x), a)
+	case "docs":
+		wv := wave(w-8, h-8, a)
+		var out strings.Builder
+		for i := 0; i < 3; i++ {
+			out.WriteString(`<g transform="translate(` + js.Int((1-i)*4) + `,` + js.Int((i-1)*4) + `)">`)
+			out.WriteString(wv)
+			out.WriteString(`</g>`)
+		}
+		return out.String()
+	case "bow-rect":
+		x, y, k := w/2, h/2, h*0.2
+		return path(Fmt("M%,%H%A%,% 0 0 0 %,%H%A%,% 0 0 1 %,%Z", -x+k, -y, x, k, y, x, y, -x+k, k, y, -x+k, -y), a)
+	case "tag-rect":
+		return rect(w, h, Rounded(a), "") + linePath(Fmt("M%,%L%,%", w/2-12, h/2, w/2, h/2-12), line)
+	case "tag-doc":
+		return wave(w, h, a) + linePath(Fmt("M%,%L%,%", w/2-12, h/2-14, w/2, h/2-26), line)
+	case "lin-doc":
+		return wave(w, h, a) + linePath(Fmt("M%,%V%", -w/2+8, -h/2, h/2-6), line)
+	case "collapsedGroup":
+		ra := Rounded(a)
+		return Fmt(`<rect x="%" y="%" width="%" height="%"`, -w/2+6, -h/2+8, w-12, h-8) + ra +
+			Fmt(`/><rect x="%" y="%" width="%" height="%"`, -w/2, -h/2, w, h-4) + ra + `/>`
+	default:
+		return rect(w, h, Rounded(a), "")
+	}
 }
 
 func ShapeInset(shape string, w, h float64, side int, t float64) float64 {
-	d, ok := shapes[shape]
-	if !ok || d.inset == nil {
-		return 0
+	odd := side&1 != 0
+	switch shape {
+	case "stadium":
+		if odd {
+			return bulge(t, h/2, h/2)
+		}
+	case "cyl", "lin-cyl":
+		return capInset(w, side, t)
+	case "circle", "dbl-circ", "ellipse", "sm-circ", "f-circ", "fr-circ", "cross-circ":
+		return roundInset(w, h, side, t)
+	case "diam":
+		if odd {
+			return (math.Abs(t) * w) / h
+		}
+		return (math.Abs(t) * h) / w
+	case "hex":
+		if odd {
+			return math.Abs(t) / 2
+		}
+	case "odd":
+		if side == 3 {
+			return h / 4
+		}
+	case "lean-r", "lean-l", "trap-b", "trap-t":
+		if odd {
+			return h / 8
+		}
+	case "tri", "flip-tri", "bolt":
+		if odd {
+			return w / 4
+		}
+	case "sl-rect":
+		if side == 0 {
+			return 5
+		}
+	case "hourglass":
+		if odd {
+			return w / 2
+		}
+	case "doc", "docs", "tag-doc", "lin-doc":
+		if side == 2 {
+			return 10
+		}
+	case "flag":
+		if !odd {
+			return 8
+		}
+	case "bucket":
+		if odd {
+			return h / 12
+		}
+	case "bang":
+		return 3
+	case "cloud":
+		if odd {
+			return 2
+		}
+		return 1
+	case "bow-rect":
+		if side == 1 {
+			return h * 0.2
+		}
 	}
-	return d.inset(w, h, side, t)
+	return 0
 }
 
 // ShapeSpan is how much of a side of the shape edges may spread along, when the flow runs down or, if `sideways`, across.
 func ShapeSpan(shape string, w, h float64, sideways bool) float64 {
-	d, ok := shapes[shape]
-	if !ok || d.span == nil {
-		return 0
+	var v float64
+	switch shape {
+	case "rect", "rounded", "fr-rect", "text", "notch-rect", "lin-rect", "div-rect", "win-pane", "notch-pent", "datastore", "console", "browser", "tag-rect":
+		v = flat(w, h, sideways)
+	case "stadium":
+		if sideways {
+			v = h * 0.6
+		} else {
+			v = w - h
+		}
+	case "cyl":
+		if sideways {
+			v = h - 2*shapeCorner - 12
+		} else {
+			v = w * 0.6
+		}
+	case "lin-cyl":
+		if sideways {
+			v = h - 2*shapeCorner - 20
+		} else {
+			v = w * 0.6
+		}
+	case "circle", "dbl-circ", "ellipse", "diam", "sm-circ", "f-circ", "fr-circ", "cross-circ":
+		v = roundSpan(w, h, sideways)
+	case "hex":
+		if sideways {
+			v = h * 0.5
+		} else {
+			v = w - h/2 - shapeCorner
+		}
+	case "odd":
+		if !sideways {
+			v = w - 2*shapeCorner
+		}
+	case "lean-r", "lean-l", "trap-b", "trap-t":
+		if !sideways {
+			v = w - float64(2*(h/4)) - 2*shapeCorner
+		}
+	case "fork":
+		if sideways {
+			v = h - 8
+		} else {
+			v = w - 8
+		}
+	case "st-rect":
+		if sideways {
+			v = h - 2*shapeCorner - 8
+		} else {
+			v = w - 2*shapeCorner - 8
+		}
 	}
-	return math.Max(0, d.span(w, h, sideways))
+	return math.Max(0, v)
 }
 
 func ShapeHasLabel(shape string) bool {
-	d, ok := shapes[shape]
-	return !ok || !d.noLabel
+	switch shape {
+	case "sm-circ", "f-circ", "fr-circ", "fork", "hourglass", "cross-circ", "bolt":
+		return false
+	}
+	return true
 }
 
 // ShapeFilled reports whether a shape takes a style's fill.
 func ShapeFilled(shape string) bool {
-	d, ok := shapes[shape]
-	return !ok || !d.bare
+	switch shape {
+	case "text", "brace", "brace-r", "braces":
+		return false
+	}
+	return true
 }
 
 // EndSide is the side of a node's layout box that a route end lies on: 0 top, 1 right, 2 bottom, 3 left, or -1 for none.
