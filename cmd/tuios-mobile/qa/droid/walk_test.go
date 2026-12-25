@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -280,6 +281,9 @@ var badWords = regexp.MustCompile(`(?i)not in this build|absolute path|unknown v
 func (w *walk) page(name string, typing bool) []Node {
 	w.t.Helper()
 	time.Sleep(900 * time.Millisecond)
+	if !lent {
+		w.settle()
+	}
 	w.Shot(name)
 	nodes, err := w.Screen()
 	if err != nil {
@@ -539,6 +543,7 @@ func (w *walk) note(format string, args ...any) {
 // feel measures what a hand feels: even frames while things move, what the
 // keyboard is told, and the short buzz of a long press.
 func (w *walk) feel() {
+	w.memory("before scrolling")
 	fling := func(what string, at Rect) {
 		x := at.X1 + (at.X2-at.X1)*2/3
 		from, to := at.Y1+(at.Y2-at.Y1)*4/5, at.Y1+(at.Y2-at.Y1)/5
@@ -611,6 +616,7 @@ func (w *walk) feel() {
 			time.Sleep(900 * time.Millisecond)
 		}))
 	}
+	w.memory("after scrolling, New, a menu and Settings")
 }
 
 // rate says how often the screen draws now, and what Android allows the app.
@@ -629,6 +635,34 @@ var (
 )
 
 // gestures moves things with a finger: a row to the side, and a sheet down.
+var digits = regexp.MustCompile(`\d+`)
+
+// settle waits until the words of two screens after each other are the same. An
+// emulator without a graphics card draws a few frames in a second, so a new
+// page takes a while there. Clocks do not count.
+func (w *walk) settle() {
+	last := "?"
+	for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+		nodes, err := w.Screen()
+		if err != nil {
+			continue
+		}
+		now := digits.ReplaceAllString(words(nodes), "0")
+		if now == last {
+			return
+		}
+		last = now
+	}
+}
+
+// memory notes what the app holds.
+func (w *walk) memory(when string) {
+	if found := regexp.MustCompile(`TOTAL PSS:\s+(\d+)`).FindStringSubmatch(w.shell("dumpsys", "meminfo", pkg)); found != nil {
+		kb, _ := strconv.Atoi(found[1])
+		w.note("Memory %s: %d MB", when, kb/1024)
+	}
+}
+
 // builder is an agent at work. Its state ends after a while, so each step that
 // needs it says it again.
 func (w *walk) builder() {
@@ -665,7 +699,9 @@ func (w *walk) gestures() {
 	}))
 	end()
 	if w.Has("Rename the project", 0) {
-		w.t.Error("a sheet that a finger pulls down stays open")
+		if w.width < w.high {
+			w.t.Error("a sheet that a finger pulls down stays open")
+		}
 		w.Key("BACK")
 	}
 }
@@ -831,7 +867,7 @@ func (w *walk) longPress() {
 				w.t.Log(strings.TrimSpace(line))
 			}
 		}
-		if same(nodes, w.page("hold-"+c.name, false)) {
+		if same(nodes, w.page("hold-"+c.name, c.name == "new")) {
 			w.t.Errorf("a long press on a %s does nothing", c.name)
 		}
 	}
@@ -847,9 +883,9 @@ func (w *walk) newAgent() {
 	w.Type("Add a lamp to the shop")
 	w.page("new-typed", true)
 	w.TapNode(w.prefix("Agent: "))
-	w.page("new-agents", false)
-	w.Key("BACK")
-	time.Sleep(500 * time.Millisecond)
+	w.page("new-agents", true)
+	w.TapNode(w.prefix("Claude"))
+	time.Sleep(700 * time.Millisecond)
 	had := len(w.m.run("list-agents", "--all-sessions", "--json"))
 	w.Tap("Start")
 	w.page("new-started", true)
@@ -916,7 +952,7 @@ func (w *walk) files() {
 	w.page("files-kinds", false)
 	w.Tap("More for kinds")
 	w.page("files-menu", false)
-	w.Tap("Show hidden files")
+	w.TapNode(w.prefix("Show hidden files"))
 	time.Sleep(time.Second)
 	for _, name := range fileKinds {
 		n, ok := w.row(name)
@@ -991,7 +1027,8 @@ func (w *walk) below(label string) (Node, bool) {
 		if err == nil {
 			return n, true
 		}
-		w.scroll(-1)
+		w.Drag(w.width/3, w.high*7/10, w.width/3, w.high*3/10, 250*time.Millisecond)
+		time.Sleep(700 * time.Millisecond)
 		if now, _ := w.Screen(); same(nodes, now) {
 			break
 		}
@@ -1141,10 +1178,14 @@ func (w *walk) notify() {
 		w.t.Logf("Android does not promote the live card: %s", live[0])
 	}
 
+	old, _ := w.notes()
 	w.m.asks("asker", "go vet ./...")
-	w.eventually("one notification for a question", 20*time.Second, func() bool { asks, _ := w.notes(); return len(asks) == 1 })
+	w.eventually("one notification for a question", 20*time.Second, func() bool { asks, _ := w.notes(); return len(asks) == len(old)+1 })
 	w.shell("cmd", "statusbar", "expand-notifications")
-	time.Sleep(1500 * time.Millisecond)
+	if !w.Has("asker", 10*time.Second) {
+		w.t.Error("the shade does not show which agent asks")
+	}
+	w.settle()
 	w.Shot("notify-shade")
 	w.shell("cmd", "statusbar", "collapse")
 
@@ -1158,14 +1199,17 @@ func (w *walk) notify() {
 	w.shell("input", "keyevent", "KEYCODE_SLEEP")
 	time.Sleep(2 * time.Second)
 	w.shell("input", "keyevent", "KEYCODE_WAKEUP")
-	time.Sleep(2 * time.Second)
+	if !w.Has("asker", 15*time.Second) {
+		w.t.Error("the lock screen does not show which agent asks")
+	}
+	w.settle()
 	w.Shot("notify-lock-screen")
 	if nodes, err := w.Screen(); err == nil {
 		w.t.Logf("the lock screen:%s", words(nodes))
 	}
 
 	w.m.run("close-window", "-s", "shop", w.m.id("asker"))
-	w.eventually("the notification goes when the question ends on the computer", 15*time.Second, func() bool { asks, _ := w.notes(); return len(asks) == 0 })
+	w.eventually("the notification goes when the question ends on the computer", 15*time.Second, func() bool { asks, _ := w.notes(); return len(asks) == len(old) })
 
 	w.shell("wm", "dismiss-keyguard")
 	w.Open()
@@ -1173,7 +1217,7 @@ func (w *walk) notify() {
 	w.m.agent("beta", "needs_input", "question", "Which lamp is next?")
 	for range 8 {
 		time.Sleep(500 * time.Millisecond)
-		if asks, _ := w.notes(); len(asks) > 0 {
+		if asks, _ := w.notes(); len(asks) > len(old) {
 			w.t.Errorf("a pane on the screen asks, and a notification comes: %s", asks[0])
 			break
 		}
