@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net"
@@ -25,6 +26,7 @@ const (
 	pairID = "simtest1"
 	paired = "[hosts.phone]\npair = \"" + pairID + "\"\nallow = [\"list\", \"mail\", \"open\", \"write\", \"respond\"]\n"
 	looks  = "[hosts.phone]\npair = \"" + pairID + "\"\nallow = [\"list\"]\n"
+	reads  = "[hosts.phone]\npair = \"" + pairID + "\"\nallow = [\"list\", \"mail\", \"open\", \"write\", \"respond\", \"transcripts\"]\n"
 	holds  = "[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 600\n"
 )
 
@@ -188,7 +190,7 @@ func (m *machine) say(window, event string, more, record map[string]any) {
 		m.t.Fatal(err)
 	}
 	if record != nil {
-		record["uuid"], record["timestamp"] = event, time.Now().UTC().Format(time.RFC3339)
+		record["uuid"], record["timestamp"] = fmt.Sprintf("%s-%d", event, time.Now().UnixNano()), time.Now().UTC().Format(time.RFC3339)
 		err = json.NewEncoder(f).Encode(record)
 	}
 	if err := errors.Join(err, f.Close()); err != nil {
@@ -210,6 +212,36 @@ func (m *machine) prompt(window, words string) {
 func (m *machine) finish(window, words string) {
 	m.t.Helper()
 	m.say(window, "Stop", nil, map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "stop_reason": "end_turn", "content": []any{map[string]any{"type": "text", "text": words}}}})
+}
+
+func (m *machine) tool(window, name string, input map[string]any, patch []string) {
+	m.t.Helper()
+	id := fmt.Sprintf("tool-%d", time.Now().UnixNano())
+	use := map[string]any{"tool_name": name, "tool_use_id": id, "tool_input": input}
+	m.say(window, "PreToolUse", use, map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "content": []any{map[string]any{"type": "tool_use", "id": id, "name": name, "input": input}}}})
+	if patch == nil {
+		return
+	}
+	done := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": "ok"}}}}
+	if len(patch) > 0 {
+		done["toolUseResult"] = map[string]any{"filePath": input["file_path"], "structuredPatch": []any{map[string]any{"oldStart": 1, "newStart": 1, "lines": patch}}}
+	}
+	m.say(window, "PostToolUse", use, done)
+}
+
+func (m *machine) splits(window string) {
+	m.t.Helper()
+	m.prompt(window, "Split invoices round two times. Fix it.")
+	var todos []any
+	for i, step := range []string{"Read the invoice code", "Find where it rounds", "Round in one place", "Test old invoices", "Write the tests", "Update the docs", "Run all tests"} {
+		todos = append(todos, map[string]any{"content": step, "activeForm": step, "status": []string{"completed", "in_progress", "pending"}[max(0, min(2, i-3))]})
+	}
+	m.tool(window, "TodoWrite", map[string]any{"todos": todos}, []string{})
+	m.say(window, "PreToolUse", map[string]any{"tool_name": "Read", "tool_input": map[string]any{"file_path": "/work/shop/split.go"}},
+		map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "content": []any{map[string]any{"type": "text", "text": "Rounding happens twice. I move it to one place and test old invoices."}}}})
+	split := map[string]any{"file_path": "/work/shop/split.go", "old_string": "a", "new_string": "b"}
+	m.tool(window, "Edit", split, append(slices.Repeat([]string{"+\tx"}, 128), slices.Repeat([]string{"-\ty"}, 34)...))
+	m.tool(window, "Edit", split, nil)
 }
 
 func (m *machine) ask(window, command string) chan string {
@@ -561,14 +593,16 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	a.Lock()
 	took, ok := added(90 * time.Second)
 	t.Logf("iOS adds the card to the Lock Screen: %t, %.1f s after the lock", ok, took.Seconds())
-	a.System("find", "billing-split is at work")
+	a.System("find", "billing-split")
+	a.System("find", "At work")
+	a.System("hides", "Move the payments")
 	time.Sleep(2 * time.Second)
 	a.Snap(device + "-live-works")
 	m.finish("billing-split", "All 42 tests pass.")
 	says("ended")
-	a.System("find", "billing-split finished")
+	a.System("find", "billing-split is done")
 	a.Snap(device + "-live-ended")
-	a.System("open", "billing-split finished")
+	a.System("open", "billing-split is done")
 	opened("All 42 tests pass.")
 	if !strings.HasPrefix(device, "iphone") {
 		return
@@ -593,6 +627,149 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	time.Sleep(3 * time.Second)
 	a.Snap(device + "-live-dimmed")
 	a.System("find", "Since ")
+}
+
+func allows(a *App, look string) {
+	a.t.Helper()
+	a.Launch()
+	a.See("Get a message when an agent needs you?", time.Minute)
+	if nodes, err := a.Screen(); err == nil && slices.ContainsFunc(nodes, func(n Node) bool { return n.Label == "Turn on" }) {
+		a.Press("Turn on")
+		a.System("tap", "Allow")
+	}
+	a.Press("More")
+	a.See("Notifications, On", 20*time.Second)
+	prefers(a, map[string]any{"Lock": map[string]any{"show": 1}, "live_card_look": look})
+}
+
+func prefers(a *App, more map[string]any) {
+	a.t.Helper()
+	a.Close()
+	path := filepath.Join(a.Files(), "settings.json")
+	set := map[string]any{}
+	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &set) != nil {
+		a.t.Fatalf("the settings of the app: %v", err)
+	}
+	maps.Copy(set, more)
+	data, _ := json.Marshal(set)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		a.t.Fatal(err)
+	}
+	a.Launch()
+}
+
+// TestTuiosDrawsEachLook: three real agents on the Lock Screen in the look that the
+// person chose, at work and when one asks. The list has its head in both.
+func TestTuiosDrawsEachLook(t *testing.T) {
+	device := pictures()
+	a := Start(t)
+	a.Look("dark", "large")
+	a.See("Connect a machine", time.Minute)
+	if !a.Robot() {
+		t.Skip("only the simulator has Live Activities, and only the robot can touch them")
+	}
+	m := startMachine(t, reads+holds)
+	m.busy("docs-site")
+	m.busy("flaky-login")
+	m.busy("billing-split")
+	begin := func() {
+		m.splits("billing-split")
+		time.Sleep(time.Second)
+		m.prompt("docs-site", "Check all links.")
+		m.tool("docs-site", "Bash", map[string]any{"command": "make links"}, nil)
+		time.Sleep(time.Second)
+		m.prompt("flaky-login", "Find why the login test fails.")
+		m.tool("flaky-login", "Read", map[string]any{"file_path": "/work/shop/session_test.go"}, nil)
+	}
+	begin()
+	join(a, m)
+	allows(a, "list")
+	for i, x := range []struct{ look, works, asks string }{
+		{"list", "3 agents at work", "1 needs you"},
+		{"tilly", "Rounding happens twice", "Run this command?"},
+		{"task", "Step 5 of 7, Write the tests", "Run this command?"},
+	} {
+		if i > 0 {
+			prefers(a, map[string]any{"live_card_look": x.look})
+		}
+		for _, agent := range []struct{ name, words string }{{"docs-site", "Check all links"}, {"flaky-login", "Find why"}, {"billing-split", "Rounding happens twice"}} {
+			open(a, agent.name, agent.words)
+			time.Sleep(time.Second)
+			a.Press("Back")
+		}
+		open(a, "billing-split", "Rounding happens twice")
+		time.Sleep(2 * time.Second)
+		a.Lock()
+		a.System("find", x.works)
+		a.System("answer", "Allow Live Activities")
+		time.Sleep(2 * time.Second)
+		a.Snap(device + "-look-" + x.look + "-works")
+		got := m.ask("billing-split", "git push origin billing-split")
+		m.holds(got)
+		a.System("find", x.asks)
+		a.System("find", "git push origin billing-split")
+		time.Sleep(time.Second)
+		a.Snap(device + "-look-" + x.look + "-asks")
+		a.System("tap", "Reject")
+		gets(t, got, "\"behavior\":\"deny\"")
+		if i < 2 {
+			begin()
+			a.System("open", "billing-split")
+		}
+	}
+}
+
+// TestTuiosAnswersOnTheCard: the card on the Lock Screen shows the plan of a real
+// agent and its question. Reject on the card comes to the agent, and so does Allow,
+// also when the app is closed: iOS starts it for the press.
+func TestTuiosAnswersOnTheCard(t *testing.T) {
+	device := pictures()
+	a := Start(t)
+	a.Look("dark", "large")
+	a.See("Connect a machine", time.Minute)
+	if !a.Robot() {
+		t.Skip("only the simulator has Live Activities, and only the robot can touch them")
+	}
+	m := startMachine(t, reads+holds)
+	m.busy("billing-split")
+	m.splits("billing-split")
+	join(a, m)
+	allows(a, "")
+	open(a, "billing-split", "Rounding happens twice")
+	works := func() {
+		m.until("the Live Activity starts", func() bool { return strings.Contains(a.Log(), "live card: works") })
+	}
+	works()
+	time.Sleep(2 * time.Second)
+	a.Lock()
+	a.System("find", "Step 5 of 7, Write the tests")
+	a.System("answer", "Allow Live Activities")
+	time.Sleep(2 * time.Second)
+	a.Snap(device + "-card-works")
+
+	got := m.ask("billing-split", "git push origin billing-split")
+	m.holds(got)
+	a.System("find", "git push origin billing-split")
+	time.Sleep(time.Second)
+	a.Snap(device + "-card-asks")
+	a.System("tap", "Reject")
+	gets(t, got, "\"behavior\":\"deny\"")
+	a.System("find", "Rejected")
+	a.Snap(device + "-card-rejected")
+
+	a.System("open", "billing-split")
+	m.tool("billing-split", "Edit", map[string]any{"file_path": "/work/shop/split.go", "old_string": "a", "new_string": "b"}, nil)
+	time.Sleep(3 * time.Second)
+	a.Lock()
+	got = m.ask("billing-split", "go test ./internal/billing/... -count=1")
+	m.holds(got)
+	a.System("find", "go test ./internal/billing/... -count=1")
+	a.Close()
+	time.Sleep(2 * time.Second)
+	a.System("tap", "Allow once")
+	gets(t, got, "\"behavior\":\"allow\"")
+	a.System("find", "Allowed")
+	a.Snap(device + "-card-closed-app")
 }
 
 // TestTuiosAsksForNotifications: iOS asks for notifications only after the person

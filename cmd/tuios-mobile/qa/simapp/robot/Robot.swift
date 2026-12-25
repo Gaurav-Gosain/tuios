@@ -52,6 +52,10 @@ final class Robot: XCTestCase {
             if !app.wait(for: .runningForeground, timeout: 2), button.exists { button.tap() }
             if app.wait(for: .runningForeground, timeout: 8) { return "ok with a swipe to the right, a touch did nothing" }
             return "the app does not come after a touch on \(arg):\n\(found.debugDescription)\n\(system.debugDescription)"
+        case "answer":
+            guard saying(arg, in: system).waitForExistence(timeout: 2) else { break }
+            let allow = system.buttons["Allow"].firstMatch
+            if allow.exists { allow.tap() }
         case "find":
             guard saying(arg, in: system).waitForExistence(timeout: 10) else { return "nothing says \(arg):\n\(system.debugDescription)" }
         case "shot":
