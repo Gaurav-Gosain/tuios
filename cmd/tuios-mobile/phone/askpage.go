@@ -542,9 +542,10 @@ func (a *App) cardAnswers(q *asked, main func() bool, still ui.Reader[bool], ope
 			case p.both:
 				if p.always != "" {
 					menuOf("ellipsis", "More answers", func(m *ui.Menu) {
-						m.Item(p.always).Disabled(ui.Untrack(off)).OnClick(answer("always", p.mark))
-						m.Separator()
-						m.Item("Open the question").OnClick(open)
+						var c menuPage
+						c.add(menuRow{icon: "square-check", name: p.always, off: ui.Untrack(off), run: answer("always", p.mark)})
+						c.add(menuRow{icon: "circle-alert", name: "Open the question", run: open})
+						c.menu(m)
 					}).Style(s.Size(s.Px(52)), s.NoShrink(true), s.Background(tone.Fill))
 				}
 				button(label("deny", "Reject"), lookPlain, answer("deny", p.mark)).Disabled(off).Style(wide("Reject"))

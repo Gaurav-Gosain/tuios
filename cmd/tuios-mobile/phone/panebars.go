@@ -137,7 +137,7 @@ func (v *paneView) unsent(form unsentForm) {
 		return
 	}
 	if form.low {
-		opens(tap(unsentWords, nil).KeepFocus(), func(m *ui.Menu) {
+		pops(tap(unsentWords, nil).KeepFocus(), func(m *ui.Menu) {
 			m.Item("Send now").Disabled(ui.Untrack(lost)).OnClick(send)
 			m.Item("Discard").OnClick(drop)
 		}).Style(box, s.Direction(s.Horizontal), s.Align(s.Center), s.MinHeight(touch), s.PaddingX(14), s.Gap(10)).Children(func() {
@@ -149,7 +149,7 @@ func (v *paneView) unsent(form unsentForm) {
 	}
 	column(box, s.Padding(12, 16), s.Gap(10)).KeepFocus().Children(func() {
 		row(s.Gap(10)).Children(words)
-		row(s.Gap(8), s.Justify(s.End)).Children(buttons)
+		row(s.Gap(8), s.Wrap(true), s.Justify(s.End)).Children(buttons)
 	})
 }
 

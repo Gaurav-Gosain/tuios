@@ -66,7 +66,7 @@ func (a *App) dialogs() {
 					pill("Name", "Name", value).ReturnKey(ui.ReturnDone).OnSubmit(done)
 				})
 			}
-			row(s.Gap(10), s.NoShrink(true), s.PaddingX(24), s.PaddingTop(func() float32 {
+			row(s.Gap(10), s.Wrap(true), s.WrapReverse(true), s.NoShrink(true), s.PaddingX(24), s.PaddingTop(func() float32 {
 				if tight() {
 					return 8
 				}
@@ -77,15 +77,17 @@ func (a *App) dialogs() {
 				}
 				return 20
 			})).Children(func() {
-				half := s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
+				half := func(words string) s.Attr {
+					return s.Of(s.Grow(1), s.Basis(func() s.Length { return s.Px(a.pill(words)) }))
+				}
 				if q.why == nil || q.ok != "OK" {
-					button("Cancel", lookPlain, func() { a.dialog.Set(nil) }).Style(half)
+					button("Cancel", lookPlain, func() { a.dialog.Set(nil) }).Style(half("Cancel"))
 				}
 				look := lookMain
 				if q.risky {
 					look = lookDanger
 				}
-				button(q.ok, look, done).Style(half).Disabled(func() bool { return q.input && strings.TrimSpace(value.Get()) == "" })
+				button(q.ok, look, done).Style(half(q.ok)).Disabled(func() bool { return q.input && strings.TrimSpace(value.Get()) == "" })
 			})
 		})
 	})

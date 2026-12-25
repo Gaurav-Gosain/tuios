@@ -5,6 +5,8 @@ import (
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 func menuLook(m *ui.Menu) {
@@ -14,60 +16,103 @@ func menuLook(m *ui.Menu) {
 
 func percent(v float32) string { return itoa(int(math.Round(float64(v)*100))) + "%" }
 
-func (a *App) terminalItems(m *ui.Menu, r Route) {
+// textRows are what a person does with the text of a pane.
+func (a *App) textRows(r Route) []menuRow {
 	p, v := a.openOf(r), a.viewIn(r)
 	if p == nil || v == nil {
-		return
+		return nil
 	}
-	m.Item("Paste").Disabled(a.viewOnly(r.Machine)).OnClick(func() { a.runAction(r, actionPaste) })
-	if p.Term().HasSelection() {
-		m.Item("Copy the selection").OnClick(func() { a.copySelection(p) })
-		if link := v.link; link != "" {
-			m.Item("Open the link").OnClick(func() { v.c.OpenURL(link) })
-		}
-	}
-	m.Item("Find in pane").OnClick(func() { a.openFind(r) })
-	m.Separator()
-	a.agentItems(m, r)
-	fits := a.fits(r.key())
-	m.Submenu("View", func(m *ui.Menu) {
-		scale := a.term.scale.Peek()
-		m.Item("Larger text").OnClick(func() { a.runAction(r, actionFontBigger) })
-		m.Item("Smaller text").OnClick(func() { a.runAction(r, actionFontSmaller) })
-		m.Item("Automatic text size").Checked(scale == 1).OnClick(func() { a.runAction(r, actionFontReset) })
-		m.Separator()
-		m.Item("Resize pane to fit this device").Checked(fits).OnClick(func() { a.fitPane(r, !fits) })
-		if !a.viewOnly(r.Machine) {
-			m.Item("Key bar").Checked(ui.Untrack(a.keyBarShown)).OnClick(a.flipKeyBar)
-		}
-	}).Trailing(percent(a.term.scale.Peek() * v.ps.grown))
+	return append(append([]menuRow{{icon: "clipboard-paste", name: "Paste", off: a.viewOnly(r.Machine), run: func() { a.runAction(r, actionPaste) }}}, a.chosenRows(r)...),
+		menuRow{icon: "search", name: "Find in pane", run: func() { a.openFind(r) }})
 }
 
-func (a *App) agentItems(m *ui.Menu, r Route) {
+// chosenRows are the rows for the text that is selected.
+func (a *App) chosenRows(r Route) []menuRow {
+	p, v := a.openOf(r), a.viewIn(r)
+	if p == nil || v == nil || !p.Term().HasSelection() {
+		return nil
+	}
+	out := []menuRow{{icon: "copy", name: "Copy the selection", run: func() { a.copySelection(p) }}}
+	if link := v.link; link != "" {
+		out = append(out, menuRow{icon: "external-link", name: "Open the link", run: func() { v.c.OpenURL(link) }})
+	}
+	return out
+}
+
+func (a *App) viewPage(r Route) menuPage {
+	size := func() string {
+		grown := float32(1)
+		if v := a.viewIn(r); v != nil {
+			grown = v.ps.grown
+		}
+		return percent(a.term.scale.Get() * grown)
+	}
+	c := menuPage{title: "View", line: a.paneName(r)}
+	c.add(menuRow{icon: "a-large-small", name: "Text size", size: &sizeChoice{
+		now: size, own: func() bool { return a.term.scale.Get() == 1 },
+		larger: func() { a.runAction(r, actionFontBigger) }, less: func() { a.runAction(r, actionFontSmaller) }, reset: func() { a.runAction(r, actionFontReset) },
+	}})
+	fits := func() bool {
+		a.on()
+		return a.fits(r.key())
+	}
+	rest := []menuRow{{icon: "scaling", name: "Fit the pane to this device", on: fits, run: func() { a.fitPane(r, !ui.Untrack(fits)) }}}
+	if !a.viewOnly(r.Machine) {
+		rest = append(rest, menuRow{icon: "keyboard", name: "Key bar", on: a.keyBarShown, run: a.flipKeyBar})
+	}
+	c.add(rest...)
+	return c
+}
+
+func (a *App) agentLinks(r Route) []menuRow {
 	ag, _ := a.agentOf(r.Machine, r.Session, r.Window)
 	to := func(kind routeKind) func() {
 		return func() {
 			a.Open(Route{Kind: kind, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness}, false)
 		}
 	}
+	var out []menuRow
 	if ag != nil && ag.Harness != "" {
-		m.Item("Conversation").OnClick(func() { a.openTalkOf(r, ag.Harness) })
-		m.Item("Changes").OnClick(to(routeReview))
+		out = append(out, menuRow{icon: "message-square", name: "Conversation", run: func() { a.openTalkOf(r, ag.Harness) }},
+			menuRow{icon: "file-pen", name: "Changes", run: to(routeReview)})
 	} else {
-		m.Item("Messages").OnClick(to(routeThread))
+		out = append(out, menuRow{icon: "mail", name: "Messages", run: to(routeThread)})
 	}
 	if a.canPreview() {
-		m.Item("Preview").OnClick(to(routePreview))
+		out = append(out, menuRow{icon: "globe", name: "Preview", run: to(routePreview)})
 	}
 	if l := a.term.last; l != nil && l.key() != r.key() {
-		m.Item("Last pane: " + a.paneName(*l)).OnClick(func() { a.goToLastPane(r) })
+		out = append(out, menuRow{icon: "undo-2", name: "Last pane: " + a.paneName(*l), run: func() { a.goToLastPane(r) }})
 	}
 	if n := a.nextNeed(r); n != nil {
-		m.Item("Next agent that needs you").OnClick(func() {
+		out = append(out, menuRow{icon: "chevrons-right", name: "Next agent that needs you", run: func() {
 			a.Open(Route{Kind: routePane, Machine: n.Machine, Session: n.Session(), Window: n.Window(), Title: n.Name(), Harness: n.Harness()}, true)
-		})
+		}})
 	}
-	m.Separator()
+	if ag != nil && ag.State == dc.AgentWorking && steers(ag) && !a.viewOnly(r.Machine) {
+		out = append(out, menuRow{icon: "circle-stop", name: "Stop the work", danger: true, run: func() { a.stopTalk(a.talkOf(r)) }})
+	}
+	return out
+}
+
+// openPaneMenu shows the sheet of the pane r.
+func (a *App) openPaneMenu(r Route) {
+	if page := a.term.page; page != nil {
+		a.openMenu(func() menuPage { return page(r) })
+	}
+}
+
+// pressMenu is the menu of a long press on a pane.
+func (a *App) pressMenu(r Route) menuPage {
+	var c menuPage
+	c.add(a.textRows(r)...)
+	if page := a.term.page; page != nil && a.sheets() {
+		c.add(menuRow{icon: "ellipsis", name: "More", run: func() { a.openPaneMenu(r) }})
+		return c
+	}
+	c.add(a.agentLinks(r)...)
+	c.add(menuRow{icon: "a-large-small", name: "View", value: ui.Untrack(a.viewPage(r).groups[0][0].size.now), step: func() menuPage { return a.viewPage(r) }})
+	return c
 }
 
 func (a *App) openTalkOf(r Route, harness string) {

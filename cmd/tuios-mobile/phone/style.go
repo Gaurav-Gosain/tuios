@@ -140,8 +140,17 @@ func inputHeight(least float32) func() s.Length {
 
 // txt is a text in a role of the type. It wraps.
 func txt[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
-	return ui.Text(v).Style(face(f), s.TextColor(c))
+	el := ui.Text(v).Style(face(f), s.TextColor(c))
+	if Drawn != nil {
+		size := textSize(f)
+		Drawn(el, func() string { return wordsOf(v) }, func() float32 { return size() * f.Line / f.Size })
+	}
+	return el
 }
+
+// Drawn, when set, gets each text as it is made, its words and the height of one
+// line of it. The checks of the frames use it.
+var Drawn func(el ui.Element, words func() string, line func() float32)
 
 // line is a text that stays on one line and ends in dots.
 func line[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {

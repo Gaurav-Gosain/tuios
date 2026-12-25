@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 type barRig struct {
@@ -70,6 +71,9 @@ func (r *barRig) box(name string) ui.Rect {
 func (r *barRig) at(name string) ui.Point {
 	phonetest.Reach(r.Tester, name, r.pass)
 	b := r.box(name)
+	if strings.HasPrefix(name, "Terminal ") {
+		return ui.Point{X: b.X + b.W*0.85, Y: b.Y + b.H/2}
+	}
 	return ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 }
 
@@ -360,18 +364,47 @@ func TestKeyBarOrder(t *testing.T) {
 	}
 }
 
-// TestStopWorksOnlyWhileTheAgentWorks: Stop sends Escape to an agent that
-// works. A pane without an agent has no agent keys.
-func TestStopWorksOnlyWhileTheAgentWorks(t *testing.T) {
-	stop := func(window string) (shows, on bool, r *barRig) {
-		r = openPane(t, aPhone, window)
-		i, ok := r.AccessNamed("Stop")
-		return ok, ok && !i.Disabled, r
-	}
-	if shows, on, _ := stop("w1"); !shows || on {
-		t.Errorf("an agent that waits: Stop shows %v, works %v", shows, on)
-	}
-	if shows, _, _ := stop("w2"); shows {
-		t.Error("a shell has Stop")
+// TestTheKeysOfAnAgent: the first keys are those of a shell, so that no key
+// moves. Stop is there only while the agent works, and it sends Escape.
+func TestTheKeysOfAnAgent(t *testing.T) {
+	first := []string{"Esc", "Tab", "Ctrl", "Left", "Up", "Down", "Right"}
+	for _, c := range []struct {
+		name, window string
+		works        bool
+		then         []string
+	}{
+		{"a shell", "w2", false, []string{"Alt"}},
+		{"an agent that waits", "w1", false, []string{"Mode", "Alt"}},
+		{"an agent that works", "w1", true, []string{"Mode", "Stop", "Alt"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := openPane(t, aPhone, c.window, func(b *phonetest.Backend) {
+				for i := range b.Machines[0].State.Agents {
+					b.Machines[0].State.Agents[i].State = dc.AgentIdle
+					if c.works {
+						b.Machines[0].State.Agents[i].State = dc.AgentWorking
+					}
+				}
+			})
+			last := float32(-1)
+			for _, k := range append(slices.Clone(first), c.then...) {
+				at := r.box(k)
+				if at.X <= last {
+					t.Errorf("%s is at %v after %v", k, at.X, last)
+				}
+				last = at.X
+			}
+			for _, k := range []string{"Mode", "Stop"} {
+				if _, ok := r.AccessNamed(k); ok != slices.Contains(c.then, k) {
+					t.Errorf("the bar has %s: %v", k, ok)
+				}
+			}
+			if c.works {
+				r.press("Stop")
+				if got := r.got(); got != "\x1b" {
+					t.Errorf("Stop sent %q", got)
+				}
+			}
+		})
 	}
 }

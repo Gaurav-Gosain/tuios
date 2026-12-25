@@ -125,6 +125,13 @@ func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
 			}
 			return askSpot{whole: p.whole}
 		}
+		// chosen is the pane that the person looks at.
+		chosen := func() askSpot {
+			if p, ok := on.at(here()); ok {
+				return p
+			}
+			return askSpot{}
+		}
 		own := func() bool { return spot().W > 0 }
 		small := func(p askSpot) bool {
 			return p.W > 0 && (p.whole-p.H > tileLess || wide.Get().Width-p.W > tileLess)
@@ -152,7 +159,15 @@ func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
 		}
 		if floats {
 			in := place
-			at := s.Of(s.Left(0), s.Right(0), s.Top(func() s.Length {
+			within := func(p func() askSpot) s.Attr {
+				return s.Of(s.Left(0), s.Right(0), s.PaddingLeft(func() float32 { return p().X }), s.PaddingRight(func() float32 {
+					if p := p(); p.W > 0 {
+						return max(0, wide.Get().Width-p.X-p.W)
+					}
+					return 0
+				}))
+			}
+			at := s.Of(within(chosen), s.Top(func() s.Length {
 				if on.bare() {
 					return s.Auto
 				}
@@ -164,12 +179,7 @@ func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
 				return s.Auto
 			}))
 			if k.full {
-				at = s.Of(s.Left(0), s.Right(0), s.PaddingLeft(func() float32 { return spot().X }), s.PaddingRight(func() float32 {
-					if p := spot(); p.W > 0 {
-						return max(0, wide.Get().Width-p.X-p.W)
-					}
-					return 0
-				}), s.Bottom(func() s.Length { return s.Px(spot().under) }))
+				at = s.Of(within(spot), s.Bottom(func() s.Length { return s.Px(spot().under) }))
 			}
 			place = func(show func()) {
 				el := column(s.Position(s.Absolute), at).PassThrough(true)
@@ -182,7 +192,26 @@ func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
 			}
 		}
 		if !k.full {
-			place(func() { a.askLine(q, more, tight, floats) })
+			if !floats {
+				place(func() { a.askLine(q, more, tight, floats, size.Get) })
+				return
+			}
+			across := ui.NewMemo(func() ui.Size {
+				if p := chosen(); p.W > 0 {
+					return ui.Size{Width: p.W, Height: p.H}
+				}
+				return size.Get()
+			})
+			ui.Show(func() bool {
+				p := chosen()
+				return p.H == 0 || p.Y+p.H-on.low() > touch+12+lineLeast*max(1, a.scale())
+			}, func() {
+				place(func() {
+					high := a.askLine(q, more, tight, floats, across.Get).Size()
+					ui.Watch(func() trayLift { return trayLift{at().key(), high.Get().Height + 12} }, func(l, _ trayLift) { a.askCover.Set(l) })
+					ui.OnCleanup(func() { a.askCover.Set(trayLift{}) })
+				})
+			})
 			return
 		}
 		q.reads()
@@ -229,7 +258,7 @@ type askNow struct {
 	ok bool
 }
 
-func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool) {
+func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool, win func() ui.Size) ui.Element {
 	grow, side := s.Of(s.Grow(1), s.Basis(0)), s.AlignSelf(s.Stretch)
 	if small {
 		grow, side = s.Shrink(1), s.AlignSelf(s.Center)
@@ -243,10 +272,20 @@ func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool) 
 		return w
 	}
 	brief := func() string {
-		if r := q.row(); a.scale() >= largeText {
-			return r.Name() + " " + kindWords(r.Item)
+		r := q.row()
+		switch w := win().Width / a.scale(); {
+		case w < lineRoom*0.7:
+			return r.Name()
+		case w < lineRoom:
+			return r.Name() + " needs you"
 		}
-		return words()
+		return r.Name() + " " + kindWords(r.Item)
+	}
+	count := func() string {
+		if n := more(); n > 0 {
+			return strconv.Itoa(n) + noBreak + "more"
+		}
+		return ""
 	}
 	el := tap(words, func() {
 		r := ui.Untrack(q.row).Row
@@ -261,11 +300,24 @@ func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool) 
 		a.change(func() { q.queue.Open(r) })
 	}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Padding(10, 12, 10, 16), s.Margin(6, 0), side, s.MinHeight(touch), s.Radius(22), raisedStyle, rises()).Children(func() {
 		needDot()
-		line(brief, font.Line, tone.Text).Style(grow)
+		line(brief, font.Line, tone.Text).Style(grow, s.MinWidth(0))
+		ui.Show(func() bool { return count() != "" }, func() { line(count, font.Line, tone.Text3).Style(s.NoShrink(true)) })
 		Icon("chevron-up", 18, tone.Text3)
 	})
 	a.lightsAsk(el, q)
+	return el
 }
+
+// cardRoom is the width of a card that has room to say how many questions follow.
+const cardRoom = 350
+
+// lineLeast is the part of a pane that stays under the line of a question: its
+// last line. A pane with less room shows no question.
+const lineLeast = 2*termPad + termSize*termLine
+
+// lineRoom is the width that a window needs for a question line that says what
+// the agent asks.
+const lineRoom = 380
 
 func needDot() {
 	ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
@@ -276,6 +328,8 @@ func (a *App) lightsAsk(el ui.Element, q *asked) {
 	a.lights(el, seenKey(r.Machine, r.Item.ID))
 }
 
+// askFull is the card of a question. While the person writes why not, the other
+// answers are away: the room is for the risk, the command and the reason.
 func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element {
 	size := ui.Current().Size()
 	asks := ui.Untrack(q.row).Row
@@ -289,7 +343,8 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		in.Children(func() {
 			q.risks()
 			q.says()
-			q.show(func() float32 { return in.Size().Get().Width - 36 })
+			writes := ui.NewMemo(func() bool { return why.Get() && a.keyboardUp() })
+			ui.Show(func() bool { return !writes.Get() }, func() { q.show(func() float32 { return in.Size().Get().Width - 36 }) })
 			a.askWords(q, why, func() { a.saysWhy = askID(asks) })
 		})
 	}
@@ -334,10 +389,12 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 				line(func() string {
 					place := placeOf(q.row().Row)
 					if n := more(); q.near || q.here {
-						switch n {
-						case 0:
+						switch {
+						case n == 0:
 							return ""
-						case 1:
+						case above.Get().Width < cardRoom*a.scale():
+							return strconv.Itoa(n) + " more"
+						case n == 1:
 							return "1 more question"
 						}
 						return strconv.Itoa(n) + " more questions"

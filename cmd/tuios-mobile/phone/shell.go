@@ -55,6 +55,7 @@ func (a *App) shell() {
 	})
 	a.warmFonts()
 	a.liftOver()
+	a.menuPart()
 	ui.Show(func() bool { return a.tab.Get() != TabHome && !a.routers[a.tab.Get()].CanGoBack() }, func() {
 		ui.Shortcut(0, ui.KeyBack, func() { a.back() })
 	})

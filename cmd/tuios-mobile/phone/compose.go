@@ -170,6 +170,11 @@ func (a *App) messageBox(t *talk) {
 	})
 }
 
+// hintFits guesses if the hint stays on one line beside the buttons of the box.
+func (a *App) hintFits(hint string, page float32) bool {
+	return page == 0 || float32(len([]rune(hint)))*8.6*a.scale() <= page-190
+}
+
 // sendRadius is the corner of Send and Stop, in step with the corner of the box.
 const sendRadius = 21
 
@@ -187,7 +192,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.Gap(4), s.MinHeight(62), s.Padding(7), s.PaddingLeft(left)).Children(func() {
 		ui.Show(func() bool { return !stacked() }, add)
 		field := ui.TextAreaBase(draft).Placeholder(func() string {
-			if a.scale() >= largeText && !stacked() {
+			if !stacked() && (a.scale() >= largeText || !a.hintFits(hint(), t.page().Width)) {
 				return "Message"
 			}
 			return hint()

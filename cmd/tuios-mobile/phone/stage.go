@@ -220,11 +220,11 @@ func (a *App) stagePage(st *stage, root bool) {
 		return v
 	}, func(x, y stageView) bool { return x.whole == y.whole && reflect.DeepEqual(x, y) })
 	a.chords(func() Route { return st.route(view.Peek().pane) })
-	p := &stagePart{a: a, st: st, view: view, live: live, drag: ui.NewSignal(uint64(0)), moving: ui.NewSignal(false), slide: move, tabs: map[int]ui.Element{}, heads: map[string]ui.Element{}}
+	p := &stagePart{a: a, st: st, view: view, live: live, drag: ui.NewSignal(uint64(0)), slide: move, tabs: map[int]ui.Element{}, heads: map[string]ui.Element{}}
 	st.shows = func(k AgentKey) bool {
 		return k.Machine == st.at.Machine && k.Session == st.at.Session && slices.Contains(view.Peek().panes(), k.Window)
 	}
-	a.sheet(p.moving, "Move the pane", 0.62, p.places)
+	a.term.page = func(r Route) menuPage { return p.panePage(r.Window, false) }
 	loud := func() bool { return !a.tightTyping() }
 	empty := func() bool {
 		a.on()

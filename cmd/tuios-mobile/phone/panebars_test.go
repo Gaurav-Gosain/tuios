@@ -13,7 +13,7 @@ import (
 
 func (r *barRig) openMenu() {
 	r.t.Helper()
-	name := "Project menu"
+	name := "Pane menu"
 	if r.d.name == aTablet.name {
 		name = "Menu of auth-refresh"
 	}
@@ -34,7 +34,7 @@ func (r *barRig) choose(path ...string) {
 // typing back to the pane when it closes.
 func TestFindInPane(t *testing.T) {
 	r := openPane(t, aPhone, "w1", func(b *phonetest.Backend) { b.Screen = "one Apple\r\ntwo apple\r\nno pear\r\n$ " })
-	r.choose("Find in pane")
+	r.choose("Find")
 	r.sees("Close the search")
 	r.Type("APPLE")
 	r.pass(time.Second)
@@ -74,12 +74,12 @@ func TestFindInPane(t *testing.T) {
 // TestBackClosesTheSearch: Back closes the search and not the pane.
 func TestBackClosesTheSearch(t *testing.T) {
 	r := openPane(t, aPhone, "w1")
-	r.choose("Find in pane")
+	r.choose("Find")
 	if !r.back() {
 		t.Fatal("Back did nothing")
 	}
 	r.hides("Close the search")
-	r.sees("Project menu")
+	r.sees("Pane menu")
 }
 
 // TestUnsentTextKeepsTheKeyboard: Discard and Send now take one tap, and the
@@ -180,7 +180,7 @@ func TestViewOnlySelectionOffersNoPaste(t *testing.T) {
 func TestMenuOfAnAgentsPane(t *testing.T) {
 	r := openPane(t, aPhone, "w1")
 	r.openMenu()
-	for _, want := range []string{"Paste", "Find in pane", "Conversation", "Changes", "View", "Split", "Close the pane"} {
+	for _, want := range []string{"Paste", "Find", "Conversation", "Changes", "View", "Split right", "Close the pane"} {
 		if !r.HasText(want) {
 			t.Errorf("no %q in %q", want, r.Texts())
 		}

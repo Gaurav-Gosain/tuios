@@ -18,8 +18,8 @@ type homeView struct{ id, name, words string }
 // homeViews are the views that a person can choose. A view goes in here when it
 // is whole. A device that kept another one shows the first.
 var homeViews = []homeView{
-	{viewNeedsYou, "Needs you first", "Questions are at the top. Your agents are below."},
-	{viewAsk, "Start something", "A text box is always ready for new work."},
+	{viewNeedsYou, "Needs you", "Questions are at the top. Your agents are below."},
+	{viewAsk, "Start work", "A text box is always ready for new work."},
 	{viewProjects, "By project", "Each project shows its own agents."},
 }
 

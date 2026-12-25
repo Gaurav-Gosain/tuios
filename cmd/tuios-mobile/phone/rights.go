@@ -139,7 +139,7 @@ func messageRight(harness string) string {
 const shortNotice = 12
 
 func (a *App) lookOnly(machine string, words func() string, grant func() appui.Grant) {
-	long := func() bool { return a.scale() >= largeText && len(words()) > shortNotice }
+	long := func() bool { return a.scale() >= hugeText || a.scale() >= largeText && len(words()) > shortNotice }
 	ui.Show(func() bool { return words() != "" }, func() {
 		row(s.Padding(8, 8, 8, 16), s.Gap(10), s.MinHeight(touch), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well), s.NoShrink(true), s.Wrap(long)).Children(func() {
 			ui.Show(func() bool { return a.scale() < largeText || long() }, needDot)

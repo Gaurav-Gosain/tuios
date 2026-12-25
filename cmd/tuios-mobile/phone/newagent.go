@@ -92,6 +92,8 @@ type offer struct {
 	at      time.Time
 	loading bool
 	why     string
+	// lacks is what the machine must allow before it says what it offers.
+	lacks appui.Grant
 }
 
 // newForm is the form of New. It outlives its sheet, so a text that is not
@@ -263,7 +265,7 @@ func (a *App) loadOffer(machine string) {
 	fetch(a, machine, func() (appui.StartChoices, error) { return appui.ReadStartChoices(a.caller(machine), st) }, func(c appui.StartChoices, err error) {
 		o.loading, o.at = false, a.now()
 		if o.why = ""; err != nil {
-			o.why = refusedWords(machine, "list", err)
+			o.why, o.lacks = refusedWords(machine, "list", err), appui.MissingGrant(err)
 			return
 		}
 		o.StartChoices = c
@@ -493,6 +495,10 @@ func (a *App) newViewNow() newView {
 	}
 	if o.why != "" {
 		v.problem = o.why
+		if len(o.lacks.Missing) > 0 {
+			v.denied = deniedTitle(machine, o.lacks.Missing)
+			v.missing, v.table = o.lacks.Missing, o.lacks.Table
+		}
 		return v
 	}
 	g, ok := c.Agent(n.Harness)
@@ -683,6 +689,11 @@ func (a *App) startNew() {
 }
 
 func (a *App) startFailed(machine string, n appui.NewAgent, err error) {
+	if g := appui.MissingGrant(err); len(g.Missing) > 0 {
+		a.feel(FeelWrong)
+		a.offerAccess(machine, g)
+		return
+	}
 	why := refusedWords(machine, "open", err)
 	if n.Worktree && dc.VerbErrCode(err) != "forbidden" && strings.Contains(strings.ToLower(why), "git repo") {
 		why = path.Base(n.Folder) + " is not a Git project, so there is no copy of it. Turn off Work on a copy."
@@ -866,6 +877,10 @@ func (a *App) openTerminal(p place, command []string) {
 			r.Title = command[0]
 		}
 		if err := a.B.Call(p.Machine, verb, params, &out); err != nil {
+			if g := appui.MissingGrant(err); len(g.Missing) > 0 {
+				a.fail(p.Machine, "Not opened", err)
+				return
+			}
 			a.later(func() { a.form.note = refusedWords(p.Machine, "open", err) })
 			return
 		}

@@ -469,7 +469,7 @@ func (w *walk) closePane() {
 func (w *walk) homeViews() {
 	w.m.open("builder", "sh", "-c", "sleep 900")
 	w.m.agent("builder", "working", "", "Builds the shop")
-	for _, view := range []string{"Start something", "By project", "Needs you first"} {
+	for _, view := range []string{"Start work", "By project", "Needs you"} {
 		w.root("Home")
 		w.Tap("Change the look of Home")
 		w.page("home-choice", false)

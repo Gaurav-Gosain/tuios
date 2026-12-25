@@ -9,29 +9,49 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 )
 
-// TestTrayFitsANarrowWindow: every action of the tray is whole on the
-// smallest phone, at every text size.
-func TestTrayFitsANarrowWindow(t *testing.T) {
-	for _, w := range []float32{320, 360, 402} {
+// TestTheBarAndItsMenusAreWhole: on each phone and at each text size, the keys,
+// the tray and the pages of the pane menu show every button whole, with its
+// label on one line inside it, and all of the actions can be reached.
+func TestTheBarAndItsMenusAreWhole(t *testing.T) {
+	actions := []string{"New pane", "Split right", "Split down", "Next pane", "Enlarge", "Paste", "Find", "Prefix"}
+	for _, size := range [][2]float32{{320, 568}, {320, 693}, {393, 852}, {430, 932}, {852, 393}} {
 		for _, scale := range []float32{1, 1.3, 1.8} {
-			r := openPane(t, device{"narrow", w, 640, 24, 0, 16, 0}, "w1")
+			d := device{"narrow", size[0], size[1], 24, 0, 16, 0}
+			seen, stop := phonetest.WatchLabels()
+			seen.Edge = 2
+			r := openPane(t, d, "w1")
 			r.SetPreferences(ui.Preferences{TextScale: scale})
 			r.pass(time.Second)
-			for _, c := range []struct {
-				open  string
-				tiles []string
-			}{
-				{"Actions", []string{"Split right", "Next pane", "Prefix"}},
-				{"Prefix", []string{"Split right", "Next pane", "Close pane"}},
-			} {
-				r.press(c.open)
-				r.pass(time.Second)
-				for _, name := range c.tiles {
-					if b := r.box(name); b.X < 16 || b.X+b.W > w-16 {
-						t.Errorf("%v wide, text at %v: %s of %s is at %v", w, scale, name, c.open, b)
-					}
+			whole := func(where string, in float32) {
+				t.Helper()
+				for _, fault := range seen.Faults(r.Tester, ui.Size{Width: d.w, Height: d.h}, ui.Insets{Top: d.top, Bottom: in}, scale) {
+					t.Errorf("%v, text at %v, %s: %s", size, scale, where, fault)
 				}
 			}
+			for _, low := range []float32{d.bottom, 291} {
+				if low > d.h/2 {
+					low = d.h / 2
+				}
+				r.SetInsets(d.top, d.right, low, d.left)
+				r.pass(time.Second)
+				whole("the keys", low)
+				r.press("Actions")
+				r.pass(time.Second)
+				whole("the tray", low)
+				if _, all := r.AccessNamed("Prefix"); !all {
+					r.press("More actions")
+					r.pass(time.Second)
+					whole("the sheet", low)
+				}
+				for _, name := range actions {
+					if _, ok := r.AccessNamed(name); !ok {
+						t.Errorf("%v, text at %v: no %s", size, scale, name)
+					}
+				}
+				r.back()
+				r.pass(time.Second)
+			}
+			stop()
 		}
 	}
 }

@@ -39,7 +39,9 @@ type terminals struct {
 	strips *ui.Signal[trayLift]
 
 	stage func(id string) bool
-	bar   keyBar
+	// page is the menu of a pane of the stage that shows.
+	page func(Route) menuPage
+	bar  keyBar
 }
 
 func newTerminals() *terminals {
@@ -189,6 +191,13 @@ func (a *App) lifted(r Route) float32 {
 		}
 	}
 	return h
+}
+
+func (a *App) covered(r Route) float32 {
+	if l := a.askCover.Get(); l.key == r.key() {
+		return l.h
+	}
+	return 0
 }
 
 func fitTo(p Pane, ps *paneState) {

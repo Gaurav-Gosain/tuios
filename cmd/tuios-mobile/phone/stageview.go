@@ -16,7 +16,6 @@ type stagePart struct {
 	st         *stage
 	view       *ui.Memo[stageView]
 	live, drag *ui.Signal[uint64]
-	moving     *ui.Signal[bool]
 	slide      *slide
 	body       ui.Element
 	tabs       map[int]ui.Element
@@ -28,10 +27,11 @@ func bump(sig *ui.Signal[uint64]) { sig.Update(func(n uint64) uint64 { return n 
 func (p *stagePart) phone() bool { return p.a.lay.Get().Panes == 1 }
 
 func menuOf(name, label string, build func(m *ui.Menu)) ui.Element {
-	return opens(iconButton(name, label, nil), build)
+	return pops(iconButton(name, label, nil), build)
 }
 
-func opens(el ui.Element, build func(m *ui.Menu)) ui.Element {
+// pops makes el the button of a short menu that shows beside it.
+func pops(el ui.Element, build func(m *ui.Menu)) ui.Element {
 	return el.PopoverMenuButton(func(m *ui.Menu) {
 		menuLook(m)
 		build(m)
@@ -51,7 +51,7 @@ func (p *stagePart) bar(root bool) {
 			})
 		})
 		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(12)).Children(func() {
-			opens(tap(func() string { return "Other terminals, " + name() }, nil), p.sessionsMenu).Style(s.MinWidth(0), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.PaddingX(8)).Children(func() {
+			a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(0), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8)).Children(func() {
 				row(s.Gap(5), s.MinWidth(0)).Children(func() {
 					line(name, font.Header, tone.Text).Style(s.SingleLine(true), s.MaxLines(1), s.Shrink(1), s.MinWidth(0))
 					Icon("chevron-down", 16, tone.Text3)
@@ -72,14 +72,16 @@ func (p *stagePart) bar(root bool) {
 		ui.Show(p.phone, func() {
 			iconButton("plus", "New pane", func() { a.newPane(st.at) }).Disabled(func() bool { a.on(); return !a.mayOpen(st.at.Machine) })
 		})
-		menuOf("ellipsis", "Project menu", func(m *ui.Menu) {
-			v := p.view.Peek()
-			a.limits(m, st.at.Machine)
-			if v.pane != "" && ui.Untrack(p.phone) {
-				p.paneItems(m, v.pane, true)
-				m.Separator()
+		a.opens(iconButton("ellipsis", "Project menu", nil).Label(func() string {
+			if p.view.Get().pane != "" && !a.wide() {
+				return "Pane menu"
 			}
-			p.projectItems(m)
+			return "Project menu"
+		}), func() menuPage {
+			if pane := p.view.Peek().pane; pane != "" && !ui.Untrack(a.wide) {
+				return p.panePage(pane, false)
+			}
+			return p.projectPage()
 		})
 	})
 }
@@ -112,34 +114,62 @@ func (st *stage) scratch(n int) bool {
 	return slices.ContainsFunc(st.ws, func(w dc.WindowRow) bool { return w.Workspace == n && w.Scratch })
 }
 
-func (p *stagePart) sessionsMenu(m *ui.Menu) {
+// titlePage is the menu of the title. A phone has the actions of the project
+// there, and the other terminals in a step when they are many.
+func (p *stagePart) titlePage() menuPage {
+	if ui.Untrack(p.a.wide) {
+		return p.terminalsPage()
+	}
+	c, all := p.projectPage(), p.terminalsPage()
+	c.line = p.st.at.Machine
+	n := 0
+	for _, g := range all.groups {
+		n += len(g)
+	}
+	if n <= fewTerminals {
+		c.groups = append(all.groups, c.groups...)
+		return c
+	}
+	c.groups = append([][]menuRow{{{icon: "terminal", name: "Other terminals", step: p.terminalsPage}}}, c.groups...)
+	return c
+}
+
+const fewTerminals = 4
+
+func (p *stagePart) terminalsPage() menuPage {
 	a := p.a
 	at := p.st.at
 	many := len(a.snap.Machines) > 1
-	add := func(machine, name string) *ui.MenuItem {
-		it := m.Item(name)
+	row := func(machine, name string) menuRow {
+		x := menuRow{icon: "folder", name: name}
 		if many {
-			it.Subtitle(machine)
+			x.line = machine
 		}
-		return it
+		return x
 	}
-	add(at.Machine, at.Session).Checked(true)
+	first := row(at.Machine, at.Session)
+	first.here = true
+	list := []menuRow{first}
 	for _, mc := range a.snap.Machines {
 		if !mc.Up() {
-			m.Item(awayWords(mc)).Disabled(true)
+			list = append(list, menuRow{icon: "wifi-off", name: awayWords(mc), off: true})
 			continue
 		}
 		for _, ss := range mc.State.Sessions {
 			if mc.Name == at.Machine && ss.Name == at.Session {
 				continue
 			}
-			add(mc.Name, ss.Name).OnClick(func() {
+			x := row(mc.Name, ss.Name)
+			x.run = func() {
 				a.showSession(Route{Kind: routeSession, Machine: mc.Name, Session: ss.Name, Title: ss.Name})
-			})
+			}
+			list = append(list, x)
 		}
 	}
-	m.Separator()
-	m.Item("New terminal").OnClick(func() { a.newProject("") })
+	c := menuPage{title: "Other terminals"}
+	c.add(list...)
+	c.add(menuRow{icon: "plus", name: "New terminal", run: func() { a.newProject("") }})
+	return c
 }
 
 func (a *App) showSession(r Route) {
@@ -151,97 +181,118 @@ func (a *App) showSession(r Route) {
 	a.look()
 }
 
-func (a *App) limits(m *ui.Menu, machine string) {
+// limit says what this device may not do on machine.
+func (a *App) limit(machine string) []menuRow {
 	g := a.lastGrantOf(machine, "write", "open")
 	if len(g.Missing) == 0 {
-		return
+		return nil
 	}
 	words := "This device may not start programs"
 	if a.viewOnly(machine) {
 		words = onlyLook
 	}
-	m.Item(words).Trailing("Allow").OnClick(func() { a.offerAccess(machine, g) })
-	m.Separator()
+	return []menuRow{{icon: "circle-alert", name: "Limited access", line: words, value: "Allow", run: func() { a.offerAccess(machine, g) }}}
 }
 
 func (a *App) mayOpen(machine string) bool { return len(a.lastGrantOf(machine, "open").Missing) == 0 }
 
-func (p *stagePart) projectItems(m *ui.Menu) {
+func (p *stagePart) projectPage() menuPage {
 	a, r := p.a, p.st.at
 	look, start, t := a.viewOnly(r.Machine), a.mayOpen(r.Machine), a.stageTarget(p.st, "")
 	open := func(kind routeKind) func() {
 		return func() { a.Open(Route{Kind: kind, Machine: r.Machine, Session: r.Session, Title: r.Session}, false) }
 	}
-	m.Item("New pane").Disabled(!start).OnClick(func() { a.newPane(r) })
-	m.Item("New workspace").Disabled(!start).OnClick(func() { a.newSpace(p.st) })
-	m.Item("Start an agent").Disabled(!start).OnClick(func() { a.startIn(r) })
-	m.Item("Files").OnClick(open(routeFiles))
+	c := menuPage{title: r.Session}
+	c.add(a.limit(r.Machine)...)
+	work := []menuRow{
+		{icon: "plus", name: "New pane", off: !start, run: func() { a.newPane(r) }},
+		{icon: "layers", name: "New workspace", off: !start, run: func() { a.newSpace(p.st) }},
+		{icon: "bot", name: "Start an agent", off: !start, run: func() { a.startIn(r) }},
+		{icon: "folder", name: "Files", run: open(routeFiles)},
+	}
 	if a.canPreview() {
-		m.Item("Preview").OnClick(open(routePreview))
+		work = append(work, menuRow{icon: "globe", name: "Preview", run: open(routePreview)})
 	}
-	m.Separator()
-	m.Item("Rename the project").Disabled(look).OnClick(func() { a.renameSession(t) })
-	m.Item("End the project").Danger().Disabled(look).OnClick(func() { a.endSession(t) })
+	c.add(work...)
+	c.add(
+		menuRow{icon: "pencil", name: "Rename the project", off: look, run: func() { a.renameSession(t) }},
+		menuRow{icon: "trash-2", name: "End the project", danger: true, off: look, run: func() { a.endSession(t) }},
+	)
+	return c
 }
 
-func (p *stagePart) splitItems(m *ui.Menu, id string) {
-	r, start, narrow := p.st.route(id), p.a.mayOpen(p.st.at.Machine), ui.Untrack(p.phone)
-	for _, side := range []struct {
-		words string
-		to    arrange.Side
-	}{{"Split right", arrange.Right}, {"Split down", arrange.Down}} {
-		it := m.Item(side.words).Disabled(!start).OnClick(func() { p.a.splitPane(r, side.to) })
-		if narrow {
-			it.Subtitle("You see it on a wide screen")
-		}
-	}
+func (p *stagePart) splitPage(id string) menuPage {
+	r, start := p.st.route(id), p.a.mayOpen(p.st.at.Machine)
+	c := menuPage{title: "Split"}
+	c.add(p.a.limit(p.st.at.Machine)...)
+	c.add(
+		menuRow{icon: "columns-2", name: "Split right", off: !start, run: func() { p.a.splitPane(r, arrange.Right) }},
+		menuRow{icon: "rows-2", name: "Split down", off: !start, run: func() { p.a.splitPane(r, arrange.Down) }},
+	)
+	return c
 }
 
-func (p *stagePart) paneItems(m *ui.Menu, id string, split bool) {
-	a, st := p.a, p.st
-	r, v := st.route(id), p.view.Peek()
+// panePage is the menu of a pane. The sheet of a phone has the actions of the
+// tray at its top. A tablet has buttons for them, or split when it has no room.
+func (p *stagePart) panePage(id string, split bool) menuPage {
+	a, r := p.a, p.st.route(id)
 	look := a.viewOnly(r.Machine)
-	a.terminalItems(m, r)
-	m.Separator()
-	m.Item("Rename the pane").Disabled(look).OnClick(func() { a.renamePane(r) })
+	c := menuPage{title: a.paneName(r), line: p.placeOf(id), at: r}
+	c.add(a.limit(r.Machine)...)
+	if !a.sheets() {
+		c.add(a.textRows(r)...)
+	} else {
+		c.tiles = a.trayActions()
+		if look {
+			c.tiles = nil
+			c.add(menuRow{icon: "search", name: "Find in pane", run: func() { a.openFind(r) }})
+		}
+		c.add(a.chosenRows(r)...)
+	}
+	c.add(a.agentLinks(r)...)
+	own := []menuRow{{icon: "a-large-small", name: "View", value: ui.Untrack(a.viewPage(r).groups[0][0].size.now), step: func() menuPage { return a.viewPage(r) }}}
 	if split {
-		m.Submenu("Split", func(m *ui.Menu) { p.splitItems(m, id) })
+		own = append(own, menuRow{icon: "columns-2", name: "Split", step: func() menuPage { return p.splitPage(id) }})
 	}
-	f, pane := a.field(st, v, true), a.moved(st, id)
-	places := f.Choices(pane)
-	if len(places) > 0 && ui.Untrack(p.phone) {
-		m.Item("Move the pane").Disabled(look).OnClick(func() { p.moving.Set(true) })
-	} else if len(places) > 0 {
-		m.Submenu("Move the pane", func(m *ui.Menu) {
-			last := places[0]
-			for _, t := range places {
-				if t.Kind > arrange.Beside && t.Kind != last.Kind || t.Kind <= arrange.Beside && t.Pane != last.Pane {
-					m.Separator()
-				}
-				last = t
-				m.Item(p.words(t)).OnClick(func() { a.movePane(st, f, pane, t) })
-			}
-		}).Disabled(look)
+	if len(a.field(p.st, p.view.Peek(), true).Choices(a.moved(p.st, id))) > 0 {
+		own = append(own, menuRow{icon: "layers", name: "Move the pane", off: look, step: func() menuPage { return p.movePage(id) }})
 	}
-	m.Item("Close the pane").Danger().Disabled(look).OnClick(func() { a.closePane(r) })
+	c.add(append(own,
+		menuRow{icon: "pencil", name: "Rename the pane", off: look, run: func() { a.renamePane(r) }},
+		menuRow{icon: "x", name: "Close the pane", danger: true, off: look, run: func() { a.closePane(r) }})...)
+	return c
 }
 
-func (p *stagePart) places() {
+// placeOf says which of the panes of the project id is.
+func (p *stagePart) placeOf(id string) string {
+	ws := p.a.panes(p.st)
+	i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == id })
+	if len(ws) < 2 || i < 0 {
+		return p.st.at.Session
+	}
+	words := "Pane " + itoa(i+1) + " of " + itoa(len(ws))
+	if len(p.view.Peek().spaces) > 1 {
+		return meta(p.spaceName(ws[i].Workspace), words)
+	}
+	return words
+}
+
+func (p *stagePart) movePage(id string) menuPage {
 	a, st := p.a, p.st
-	ui.DynamicOn(p.moving.Get, func(on bool) {
-		if !on {
-			return
+	f, pane := a.field(st, p.view.Peek(), true), a.moved(st, id)
+	c := menuPage{title: "Move the pane", line: a.paneName(st.route(id))}
+	var group []menuRow
+	var last arrange.Target
+	for i, t := range f.Choices(pane) {
+		if i > 0 && (t.Kind > arrange.Beside && t.Kind != last.Kind || t.Kind <= arrange.Beside && t.Pane != last.Pane) {
+			c.add(group...)
+			group = nil
 		}
-		f, pane := a.field(st, p.view.Peek(), true), a.moved(st, p.view.Peek().pane)
-		card(func() {
-			for i, t := range f.Choices(pane) {
-				item{Icon: moveIcon(t), Name: fixed(p.words(t)), First: i == 0, NoChevron: true, Tap: func() {
-					p.moving.Set(false)
-					a.movePane(st, f, pane, t)
-				}}.show()
-			}
-		})
-	})
+		last = t
+		group = append(group, menuRow{icon: moveIcon(t), name: p.words(t), run: func() { a.movePane(st, f, pane, t) }})
+	}
+	c.add(group...)
+	return c
 }
 
 func moveIcon(t arrange.Target) string {
@@ -264,7 +315,7 @@ func (p *stagePart) words(t arrange.Target) string {
 }
 
 func chip(label func() string, on func() bool, fn func()) ui.Element {
-	el := tap(label, fn).AccessSelected(on).KeepFocus().Style(tabFace(on), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingX(16))
+	el := tap(label, fn).Role(ui.RoleTab).AccessSelected(on).KeepFocus().Style(tabFace(on), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingX(16))
 	inSight(el, on)
 	return el
 }
@@ -394,14 +445,14 @@ func (p *stagePart) paneChip(id string, close bool) {
 	}
 	if !close {
 		el := chip(label, on, func() { a.choosePane(st.route(id)) })
-		el.Children(face)
+		el.Role(ui.RoleTab).Children(face)
 		hold(el)
 		return
 	}
 	el := row(tabFace(on), s.MinHeight(touch))
 	hold(el)
 	el.Children(func() {
-		tap(label, func() { a.choosePane(st.route(id)) }).AccessSelected(on).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Radius(15), s.PaddingLeft(16), s.PaddingRight(func() float32 {
+		tap(label, func() { a.choosePane(st.route(id)) }).Role(ui.RoleTab).AccessSelected(on).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Radius(15), s.PaddingLeft(16), s.PaddingRight(func() float32 {
 			if on() {
 				return 4
 			}
@@ -432,7 +483,7 @@ func (p *stagePart) paneActs(id string) []act {
 	if len(a.field(p.st, p.view.Peek(), true).Choices(a.moved(p.st, id))) > 0 {
 		out = append(out, act{icon: "layers", name: "Move the pane", run: func() {
 			a.choosePane(r)
-			p.moving.Set(true)
+			a.openMenu(func() menuPage { return p.movePage(id) })
 		}})
 	}
 	return append(out, act{icon: "x", name: "Close the pane", danger: true, run: func() { a.closePane(r) }})
@@ -582,10 +633,7 @@ func (p *stagePart) title(id string, at func() arrange.Rect) {
 		lamp    lamp
 	}
 	p.heads[id] = row(s.MinHeight(titleHeight), s.NoShrink(true), s.Gap(2), s.Padding(2, 6, 0, 6)).Children(func() {
-		p.handle(opens(tap(func() string { return "Menu of " + name() }, nil), func(m *ui.Menu) {
-			a.limits(m, st.at.Machine)
-			p.paneItems(m, id, !roomy(splitRoom))
-		}), id).
+		p.handle(a.opens(tap(func() string { return "Menu of " + name() }, nil), func() menuPage { return p.panePage(id, !roomy(splitRoom)) }), id).
 			Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(9), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(4, 8), s.Radius(14), s.Cursor(s.CursorGrab)).Children(func() {
 			ui.DynamicOn(func() face {
 				a.on()
@@ -607,10 +655,7 @@ func (p *stagePart) title(id string, at func() arrange.Rect) {
 			})
 		})
 		ui.Show(func() bool { return roomy(splitRoom) }, func() {
-			opens(act(fixed("columns-2"), func() string { return "Split " + name() }, nil), func(m *ui.Menu) {
-				a.limits(m, st.at.Machine)
-				p.splitItems(m, id)
-			})
+			a.opens(act(fixed("columns-2"), func() string { return "Split " + name() }, nil), func() menuPage { return p.splitPage(id) })
 		})
 		ui.Show(func() bool { return p.view.Get().many }, func() {
 			act(func() string {

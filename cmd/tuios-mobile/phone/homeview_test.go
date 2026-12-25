@@ -12,7 +12,7 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-var views = []string{"Needs you first", "Start something", "By project"}
+var views = []string{"Needs you", "Start work", "By project"}
 
 func (r *rig) view(name string) {
 	r.t.Helper()

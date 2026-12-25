@@ -66,7 +66,7 @@ func (f *filing) choices(title string, list ...fileChoice) *fileMenu {
 	return &fileMenu{title: title, lines: len(list), body: func() {
 		column().Children(func() {
 			for i, c := range list {
-				it := item{Icon: c.icon, Name: fixed(c.name), First: i == 0, NoChevron: true, Tap: func() {
+				it := item{Icon: c.icon, Name: fixed(c.name), First: i == 0, NoChevron: true, Danger: c.icon == "trash-2", Tap: func() {
 					f.hide()
 					c.run()
 				}}

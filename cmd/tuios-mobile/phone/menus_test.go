@@ -18,7 +18,7 @@ func tabletPane(t *testing.T, cols int) (*App, *typedPane, *ui.Tester) {
 
 func fromMenu(t *testing.T, tt *ui.Tester, path ...string) {
 	t.Helper()
-	button := "Project menu"
+	button := "Pane menu"
 	if _, ok := tt.AccessNamed("Menu of one"); ok {
 		button = "Menu of one"
 	}
@@ -102,11 +102,12 @@ func TestPhoneKeepsAWidePaneUntilAsked(t *testing.T) {
 	if p.cols != 0 || p.rows != 0 {
 		t.Fatalf("the pane got %dx%d without a question", p.cols, p.rows)
 	}
-	fromMenu(t, tt, "View", "Resize pane to fit this device")
+	fromMenu(t, tt, "View", "Fit the pane to this device")
 	if p.cols < 35 || p.cols > 50 || p.rows < 6 {
 		t.Fatalf("the pane got %dx%d", p.cols, p.rows)
 	}
-	fromMenu(t, tt, "View", "Resize pane to fit this device")
+	press(t, tt, "Close")
+	fromMenu(t, tt, "View", "Fit the pane to this device")
 	if p.cols != 0 || p.rows != 0 {
 		t.Fatalf("the pane keeps %dx%d", p.cols, p.rows)
 	}

@@ -32,8 +32,10 @@ type asking struct {
 	away      *ui.Signal[bool]
 	foot      *ui.Signal[float32]
 	askLift   *ui.Signal[trayLift]
-	writing   *ui.Signal[bool]
-	replying  *ui.Signal[bool]
+	// askCover is how much of the top of a pane the line of a question covers.
+	askCover *ui.Signal[trayLift]
+	writing  *ui.Signal[bool]
+	replying *ui.Signal[bool]
 	// saysWhy is the request for which the person opened the field for a
 	// reason. The field is open again when the card is built again.
 	saysWhy string
@@ -42,7 +44,7 @@ type asking struct {
 }
 
 func newAsking() asking {
-	return asking{asks: map[string]*askView{}, dismissed: map[string]int64{}, away: ui.NewSignal(false), foot: ui.NewSignal(float32(0)), askLift: ui.NewSignal(trayLift{}), writing: ui.NewSignal(false), replying: ui.NewSignal(false)}
+	return asking{asks: map[string]*askView{}, dismissed: map[string]int64{}, away: ui.NewSignal(false), foot: ui.NewSignal(float32(0)), askLift: ui.NewSignal(trayLift{}), askCover: ui.NewSignal(trayLift{}), writing: ui.NewSignal(false), replying: ui.NewSignal(false)}
 }
 
 type askView struct {

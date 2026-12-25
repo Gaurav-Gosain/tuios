@@ -220,6 +220,10 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	ps.fitCols = int((avail + w) / (w10 * size))
 	lift := ui.Untrack(func() float32 { return v.a.lifted(v.r) }) + v.over.LayoutBounds().H
 	ps.fitRows = int((rect.H + h + lift - 2*termPad) / (termLine * size))
+	whole := rect
+	if over := max(0, ui.Untrack(func() float32 { return v.a.covered(v.r) })-termPad/2); rect.H-over > 2*termPad+termLine*size {
+		rect.Y, rect.H = rect.Y+over, rect.H-over
+	}
 	fill := avail / (w10 * termSize * float32(f.Cols))
 	if ps.grow {
 		ps.grown = min(max(fill, 1), maxGrow)
@@ -261,15 +265,21 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 		y -= ps.view.part * cellH
 		f.Lines = append(f.Lines, f.Below)
 	}
-	ps.offX, ps.offY = x-rect.X, y-rect.Y
+	ps.offX, ps.offY = x-whole.X, y-whole.Y
 	ps.caret = ui.Rect{X: ps.offX, Y: ps.offY, W: 1, H: cellH}
 	if cur := f.Cursor; cur != nil {
 		ps.caret.X += float32(cur.X) * cellW
 		ps.caret.Y += float32(cur.Y) * cellH
 	}
-	v.drawFrame(pt, rect, x, y, f)
-	v.drawCompose(pt, rect, bg)
-	if overflow {
+	moves := ps.view.now() != float32(int(ps.view.now())) || back && ps.view.part != 0
+	inside := rect
+	if overflow && !moves {
+		inside.Y = max(rect.Y, y+float32(ps.shownFrom)*cellH) + 0.5
+		inside.H = rect.Y + rect.H - inside.Y
+	}
+	v.drawFrame(pt, inside, x, y, f)
+	v.drawCompose(pt, whole, bg)
+	if overflow && moves {
 		edge, angle := rect, float32(180)
 		edge.H = 40
 		if back || ps.shownFrom == 0 {

@@ -96,7 +96,7 @@ func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
 		v.overlays()
 	}).ContextMenu(func(m *ui.Menu) {
 		menuLook(m)
-		a.terminalItems(m, r)
+		a.pressMenu(r).menu(m)
 	})
 	v.follow()
 	return v
@@ -133,6 +133,7 @@ func (v *paneView) follow() {
 		}
 		v.box.Repaint()
 	})
+	ui.Watch(func() float32 { return a.covered(v.r) }, func(_, _ float32) { v.box.Repaint() })
 	ui.Watch(in.Get, func(on, was bool) {
 		v.on = on
 		switch {

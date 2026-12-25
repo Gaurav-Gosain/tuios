@@ -243,6 +243,7 @@ func TestCloseInTheTrayWhileThePaneEnds(t *testing.T) {
 			})
 			closed = ask(r.b, "close-window", nil)
 			r.tap("Actions")
+			r.tap("Prefix")
 			p := mid(r.box("Close pane"))
 			r.FingerDown(p)
 			r.Frame()

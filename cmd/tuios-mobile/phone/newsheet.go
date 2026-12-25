@@ -589,7 +589,7 @@ func (a *App) homeBox(v *ui.Memo[newView]) {
 			a.folderPill(v, always, chevrons, a.openPlaces)
 			a.agentPill(v, always, chevrons, func() { f.agents.Set(true) })
 		}
-		ui.Show(large, func() { row(s.Gap(6), s.PaddingTop(4)).Children(pills) })
+		ui.Show(large, func() { row(s.Gap(6), s.Wrap(true), s.PaddingTop(4)).Children(pills) })
 		row(s.PaddingTop(4)).Children(func() {
 			ui.Show(func() bool { return !large() }, func() { row(s.Gap(6), s.Shrink(1), s.MinWidth(0)).Children(pills) })
 			ui.Box().Style(s.Grow(1))

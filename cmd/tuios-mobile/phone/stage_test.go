@@ -268,7 +268,11 @@ func TestMenusOfADeviceThatMayOnlyLook(t *testing.T) {
 	for _, d := range devices {
 		t.Run(d.name, func(t *testing.T) {
 			r := terminal(t, d, func(b *phonetest.Backend) { b.Machines[0].Rights = allows("list") })
-			r.tap("Project menu")
+			if d.name == aPhone.name {
+				r.tap("Other terminals, web")
+			} else {
+				r.tap("Project menu")
+			}
 			r.sees("This device may only look")
 			for _, name := range []string{"Start an agent", "Rename the project", "End the project"} {
 				if n, ok := r.AccessNamed(name); !ok || !n.Disabled {
@@ -360,7 +364,7 @@ func TestLastPaneCloses(t *testing.T) {
 		b.Panes = []dc.WindowRow{{ID: "w2", DisplayName: "shell"}}
 		ask(b, "new-window", map[string]any{"window_id": "w9"}, func() { b.Panes = []dc.WindowRow{{ID: "w9"}} })
 	})
-	r.tap("Project menu")
+	r.tap("Pane menu")
 	r.tap("Close the pane")
 	r.until("the empty page does not show", func() bool { return r.HasText("No terminal is open here") })
 	r.tap("Open a terminal")
@@ -455,7 +459,7 @@ func TestPaneMovesByTheMenu(t *testing.T) {
 			var move asked
 			r := terminal(t, d, func(b *phonetest.Backend) { move = ask(b, "move-window", nil) })
 			if d.name == aPhone.name {
-				r.tap("Project menu")
+				r.tap("Pane menu")
 			} else {
 				r.tap("Menu of auth-refresh")
 			}

@@ -1044,9 +1044,9 @@ func TestTheReasonStaysOpen(t *testing.T) {
 		if on, _ := r.TextInputActive(); !on {
 			t.Fatalf("scale %v: the keyboard closed: %q", scale, r.Texts())
 		}
-		risk := r.at("This writes outside the pane's worktree.")
-		if allow, ok := r.AccessNamed("Allow once"); ok && risk.Offscreen && !allow.Offscreen {
-			t.Errorf("scale %v: the risk is hidden at %v while Allow once is in reach at %v", scale, risk.Bounds, allow.Bounds)
+		r.at("This writes outside the pane's worktree.")
+		if _, ok := r.AccessNamed("Allow once"); ok {
+			t.Errorf("scale %v: Allow once stands beside the reason not to", scale)
 		}
 		if b := r.at("Send").Bounds; b.Y < 59 || b.Y+b.H > 852-380 {
 			t.Fatalf("scale %v: Send is at %v", scale, b)
@@ -1057,6 +1057,7 @@ func TestTheReasonStaysOpen(t *testing.T) {
 		r.items(it)
 		r.pass(time.Second)
 		r.sees("use a copy")
+		r.at("Allow once")
 		r.at("Send")
 	}
 }

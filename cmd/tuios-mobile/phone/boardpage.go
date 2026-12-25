@@ -28,7 +28,7 @@ func (a *App) boardPage() {
 	ui.OnCleanup(func() { t.shown-- })
 	ui.Current().Post(func() { a.change(func() { a.freshTasks(); a.readTasks() }) })
 	view := ui.NewMemoFunc(a.boardNow, func(x, y boardView) bool { return reflect.DeepEqual(x, y) })
-	row(s.Gap(4), s.NoShrink(true), s.Padding(16, margin, 8, 8)).Children(func() {
+	row(s.Gap(4), s.NoShrink(true), s.Padding(16, 8, 8, 8)).Children(func() {
 		tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			Icon("chevron-left", 22, tone.Text)
 		})

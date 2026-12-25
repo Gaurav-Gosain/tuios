@@ -53,7 +53,7 @@ func TestHomeAndNewHaveOneText(t *testing.T) {
 	r := openAsk(t, aPhone)
 	r.write(homeField, "Limit the login route")
 	r.view("By project")
-	r.view("Start something")
+	r.view("Start work")
 	r.sees("Limit the login route")
 	r.tap("New")
 	r.write(newField, ", and test it")

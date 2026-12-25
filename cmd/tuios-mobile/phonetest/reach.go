@@ -1,39 +1,35 @@
 package phonetest
 
 import (
+	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// Reach swipes the key bar until the key with this name is in sight.
+var barKeys = []string{"Stop", "Mode", "Esc", "Tab", "Ctrl", "Left", "Up", "Down", "Right", "Alt", "^C", "Home", "End", "PgUp", "PgDn", "Inbox"}
+
+// Reach swipes the pages of the key bar until the key with this name is in sight.
 func Reach(tt *ui.Tester, name string, pass func(time.Duration)) {
-	for range 6 {
+	if !slices.Contains(barKeys, name) {
+		return
+	}
+	for i := range 6 {
+		actions, on := tt.AccessNamed("Actions")
 		key, ok := tt.AccessNamed(name)
-		board, on := tt.AccessNamed("Keyboard")
-		if !ok || !on {
+		end, k := actions.Bounds, key.UnclippedBounds
+		mid := end.Y + end.H/2
+		if !on || ok && (mid < k.Y || mid > k.Y+k.H || k.X >= 0 && k.X+k.W <= end.X+1) {
 			return
 		}
-		k, b := key.Bounds, board.Bounds
-		if k.Y < b.Y || k.Y > b.Y+b.H || name == "Keyboard" || k.W > 38 {
-			return
-		}
-		from := float32(0)
-		if mode, ok := tt.AccessNamed("Mode"); ok && name != "Stop" && name != "Mode" {
-			from = mode.Bounds.X + mode.Bounds.W
-		}
-		by := (from - b.X) * 0.6
-		if k.X < (from+b.X)/2 {
-			by = -by
-		}
-		at := ui.Point{X: b.X - 20, Y: b.Y + b.H/2}
-		if by > 0 {
-			at.X = from + 20
+		at, by := ui.Point{X: end.X * 0.8, Y: mid}, -end.X*0.06
+		if ok && k.X < 0 || !ok && i > 2 {
+			at.X, by = end.X*0.2, -by
 		}
 		tt.Touch(1, ui.TouchBegan, at)
 		tt.FingerDown(at)
 		for range 10 {
-			at.X += by / 10
+			at.X += by
 			pass(16 * time.Millisecond)
 			tt.Touch(1, ui.TouchMoved, at)
 			tt.FingerMove(at)
@@ -41,6 +37,6 @@ func Reach(tt *ui.Tester, name string, pass func(time.Duration)) {
 		pass(200 * time.Millisecond)
 		tt.Touch(1, ui.TouchEnded, at)
 		tt.FingerUp(at)
-		pass(300 * time.Millisecond)
+		pass(600 * time.Millisecond)
 	}
 }

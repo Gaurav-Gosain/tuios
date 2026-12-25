@@ -221,7 +221,7 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 				if n == "" {
 					word = "All machines"
 				}
-				chip := tap(word, func() { only.Set(n) }).AccessSelected(on)
+				chip := tap(word, func() { only.Set(n) }).Role(ui.RoleTab).AccessSelected(on)
 				chip.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(func() s.Length { return s.Px(touch * min(max(a.scale(), 1), 1.35)) }), s.PaddingX(16), s.Radius(controlRadius), s.Background(func() s.Color {
 					if on() {
 						return tone.Fill2
@@ -469,7 +469,7 @@ func (a *App) projectMenu(p project, open *ui.Signal[bool]) {
 	})
 	ui.Show(look, func() {
 		card(func() {
-			item{Icon: "circle-alert", Name: fixed(onlyLook), Value: fixed("Allow"), First: true, Tap: then(func() { a.offerAccess(p.machine, a.lastGrantOf(p.machine, "write")) })}.show()
+			item{Icon: "circle-alert", Name: fixed("Limited access"), Line: fixed(onlyLook), Value: fixed("Allow"), First: true, Tap: then(func() { a.offerAccess(p.machine, a.lastGrantOf(p.machine, "write")) })}.show()
 		})
 	})
 	card(func() {
@@ -481,7 +481,7 @@ func (a *App) projectMenu(p project, open *ui.Signal[bool]) {
 	})
 	card(func() {
 		item{Icon: "pencil", Name: fixed("Rename the project"), First: true, NoChevron: true, Tap: then(func() { a.renameSession(p.target()) })}.show().Disabled(still)
-		item{Icon: "trash-2", Name: fixed("End the project"), Line: fixed("Its terminals close, and the programs in them stop"), NoChevron: true, Tap: then(func() { a.endSession(p.target()) })}.show().Disabled(still)
+		item{Icon: "trash-2", Name: fixed("End the project"), Line: fixed("Its terminals close, and the programs in them stop"), NoChevron: true, Danger: true, Tap: then(func() { a.endSession(p.target()) })}.show().Disabled(still)
 	})
 }
 

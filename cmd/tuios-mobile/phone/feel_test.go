@@ -383,8 +383,9 @@ func TestATabChangeIsNeverEmpty(t *testing.T) {
 			}
 			r.settle()
 			least := min(was, ink(page)) / 4
+			_, stays := r.AccessByRole(ui.RoleTab, name)
 			for i := range inks {
-				if inks[i] < least || icons[i] < 10 {
+				if inks[i] < least || stays && icons[i] < 10 {
 					t.Errorf("%s, %s: picture %d is empty: %v of %d, icon %v", d.name, name, i, inks, least, icons)
 					break
 				}

@@ -3,6 +3,7 @@ package phone_test
 import (
 	"image/color"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -218,10 +219,11 @@ var screens = []screen{
 		showPane(r)
 		if _, ok := r.AccessNamed("Menu of auth-refresh"); ok {
 			r.tap("Menu of auth-refresh")
-		} else {
-			r.tap("Project menu")
+			r.tap("Find in pane")
+			return
 		}
-		r.tap("Find in pane")
+		r.tap("Pane menu")
+		r.tap("Find")
 	}},
 	{"actions", func(r *rig) { r.a.SetTab(phone.TabMore); r.settle(); r.tap("Search all actions") }},
 }
@@ -254,15 +256,23 @@ func touchable(i ui.AccessInfo) bool {
 	return false
 }
 
+// barKeys are the keys over the keyboard. On a phone they are as narrow as its
+// own keys.
+var barKeys = []string{"Stop", "Mode", "Ctrl", "Left", "Up", "Down", "Right", "Tab", "Esc", "Alt", "^C", "Home", "End", "PgUp", "PgDn", "Inbox", "Actions", "Keyboard"}
+
 func TestTouchTargets(t *testing.T) {
-	onEach(t, func(t *testing.T, r *rig, _ device) {
+	onEach(t, func(t *testing.T, r *rig, d device) {
 		n := 0
 		for _, i := range r.AccessAll() {
 			if !touchable(i) {
 				continue
 			}
 			n++
-			if b := i.UnclippedBounds; b.W < 44 || b.H < 44 {
+			least := float32(44)
+			if d.w < 600 && slices.Contains(barKeys, i.Name) {
+				least = 30
+			}
+			if b := i.UnclippedBounds; b.W < least || b.H < 44 {
 				t.Errorf("%q is %v by %v, under 44", i.Name, b.W, b.H)
 			}
 			if i.Name == "" {
