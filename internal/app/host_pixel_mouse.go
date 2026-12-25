@@ -74,7 +74,7 @@ func (m *OS) noteHostPixelMouse(msg tea.Msg) tea.Cmd {
 		if !on {
 			hp.refused = true
 			hp.requested = false
-			return nil
+			return tea.Raw(hostPixelMouseRelease)
 		}
 		if !hp.active {
 			hp.refused = true
