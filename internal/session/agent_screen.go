@@ -16,7 +16,12 @@ func screenVerdict(pty *PTY, hid string, reg *harness.Registry) (v agentVerdict,
 	if lines <= 0 {
 		return agentVerdict{}, false
 	}
-	tail := harness.DialogRows(hid, pty.tailText(lines))
+	return screenVerdictOn(pty.tailText(lines), hid, reg)
+}
+
+//go:noinline
+func screenVerdictOn(rawTail []string, hid string, reg *harness.Registry) (v agentVerdict, looked bool) {
+	tail := harness.DialogRows(hid, rawTail)
 	if len(tail) == 0 {
 		return agentVerdict{}, false
 	}

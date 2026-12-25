@@ -123,15 +123,17 @@ func (p *PTY) tailShownBelow(lines int) (tail, shown []string, below int) {
 		shownEnds = make([]int, 0, m)
 	}
 	plain := make([]byte, 0, m*w)
-	faintless := make([]byte, 0, m*w)
+	var faintless []byte
 	plainLast, shownLast := w, w
+	hasFaint := false
 	for y := h - 1; y >= 0 && len(plainEnds) < lines; y-- {
-		ps, fs := len(plain), len(faintless)
+		ps := len(plain)
+		fs := len(faintless)
 		rows := min(lines-len(plainEnds), y+1)
 		if cap(plain)-ps < plainLast {
 			plain = regrowBytes(plain, rows*plainLast)
 		}
-		if cap(faintless)-fs < shownLast {
+		if hasFaint && cap(faintless)-fs < shownLast {
 			faintless = regrowBytes(faintless, rows*shownLast)
 		}
 		for x := range w {
@@ -142,42 +144,60 @@ func (p *PTY) tailShownBelow(lines int) (tail, shown []string, below int) {
 			text := vt.CellText(c.Content)
 			plain = append(plain, text...)
 			if c.Style.Attrs&uv.AttrFaint != 0 {
+				if !hasFaint {
+					hasFaint = true
+					faintless = make([]byte, len(plain)-len(text), max(cap(plain), len(plain)+rows*w))
+					copy(faintless, plain[:len(plain)-len(text)])
+					shownEnds = append(shownEnds[:0], plainEnds...)
+					fs = ps
+				}
 				for range max(c.Width, 1) {
 					faintless = append(faintless, ' ')
 				}
-				continue
+			} else if hasFaint {
+				faintless = append(faintless, text...)
 			}
-			faintless = append(faintless, text...)
 		}
 		plainLast = max(plainLast, len(plain)-ps)
-		shownLast = max(shownLast, len(faintless)-fs)
 		pe := trimBlanks(plain, ps)
 		plain = plain[:pe]
 		if pe == ps {
-			faintless = faintless[:fs]
+			if hasFaint {
+				faintless = faintless[:fs]
+			}
 			continue
 		}
 		if len(plainEnds) == 0 {
 			below = h - 1 - y
 		}
-		se := trimBlanks(faintless, fs)
-		faintless = faintless[:se]
 		plainEnds = append(plainEnds, pe)
-		shownEnds = append(shownEnds, se)
+		if hasFaint {
+			shownLast = max(shownLast, len(faintless)-fs)
+			se := trimBlanks(faintless, fs)
+			faintless = faintless[:se]
+			shownEnds = append(shownEnds, se)
+		}
 	}
 	k := len(plainEnds)
 	if k == 0 {
 		return nil, nil, 0
 	}
 	tail = make([]string, k)
-	shown = make([]string, k)
 	ps := unsafe.String(unsafe.SliceData(plain), len(plain))
-	fs := unsafe.String(unsafe.SliceData(faintless), len(faintless))
-	pprev, sprev := 0, 0
+	pprev := 0
 	for i := range k {
 		tail[k-1-i] = ps[pprev:plainEnds[i]]
+		pprev = plainEnds[i]
+	}
+	if !hasFaint {
+		return tail, tail, below
+	}
+	shown = make([]string, k)
+	fs := unsafe.String(unsafe.SliceData(faintless), len(faintless))
+	sprev := 0
+	for i := range k {
 		shown[k-1-i] = fs[sprev:shownEnds[i]]
-		pprev, sprev = plainEnds[i], shownEnds[i]
+		sprev = shownEnds[i]
 	}
 	return tail, shown, below
 }

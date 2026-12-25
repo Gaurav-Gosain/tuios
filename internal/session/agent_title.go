@@ -76,14 +76,35 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 	}
 	screenLooked := false
 	if look.screen {
-		s.noteAgentWaitsOn(winID, reg.WaitsOn(hid, pty.tailText(reg.ScreenLines(hid))))
-		if reg.HasBoxRule(hid) && !pty.hasSeenBox(hid) {
-			readBox(pty, hid, reg)
-		}
-		screen, screenLooked = screenVerdict(pty, hid, reg)
-		if screenLooked && !screen.ok {
-			s.releaseAgentBlockerOverride(winID)
-			s.releaseScreenIdle(winID)
+		lines := reg.ScreenLines(hid)
+		if lines > 0 {
+			needBox := reg.HasBoxRule(hid) && !pty.hasSeenBox(hid)
+			var tail, shown []string
+			below := -1
+			if needBox {
+				tail, shown, below = pty.tailShownBelow(lines)
+			} else {
+				tail = pty.tailText(lines)
+			}
+			s.noteAgentWaitsOn(winID, reg.WaitsOn(hid, tail))
+			screen, screenLooked = screenVerdictOn(tail, hid, reg)
+			if needBox && !(screen.ok && screen.state == AgentStateNeedsInput) {
+				var box harness.Box
+				if !screen.ok {
+					box = reg.ReadBoxNoForm(hid, tail, shown, below)
+				} else {
+					box = reg.ReadBox(hid, tail, shown, below)
+				}
+				if box.Known {
+					pty.noteBoxSeen(hid)
+				}
+			}
+			if screenLooked && !screen.ok {
+				s.releaseAgentBlockerOverride(winID)
+				s.releaseScreenIdle(winID)
+			}
+		} else {
+			s.noteAgentWaitsOn(winID, "")
 		}
 	}
 

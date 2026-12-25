@@ -70,3 +70,21 @@ func TestTailShownAllocatesOnce(t *testing.T) {
 		t.Errorf("tailShown(10) on a blank screen = %#v, %#v, want nil, nil", tail, shown)
 	}
 }
+
+func TestTailShownLazyFaintBuffer(t *testing.T) {
+	plain := &PTY{terminal: vt.NewEmulator(80, 20)}
+	tailShownWrite(plain, "\x1b[19;1Halpha\x1b[20;1Hbeta")
+	tail, shown, below := plain.tailShownBelow(10)
+	if !slices.Equal(tail, []string{"alpha", "beta"}) || !slices.Equal(shown, tail) || below != 0 {
+		t.Fatalf("plain = %q, %q, %d", tail, shown, below)
+	}
+
+	upperFaint := &PTY{terminal: vt.NewEmulator(80, 20)}
+	tailShownWrite(upperFaint, "\x1b[18;1Hhead \x1b[2mhint\x1b[22m\x1b[19;1Hmid\x1b[20;1Hfoot")
+	tail, shown, below = upperFaint.tailShownBelow(10)
+	wantTail := []string{"head hint", "mid", "foot"}
+	wantShown := []string{"head", "mid", "foot"}
+	if !slices.Equal(tail, wantTail) || !slices.Equal(shown, wantShown) || below != 0 {
+		t.Fatalf("upperFaint = %q, %q, %d; want %q, %q, 0", tail, shown, below, wantTail, wantShown)
+	}
+}
