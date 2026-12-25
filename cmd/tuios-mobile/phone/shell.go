@@ -39,7 +39,7 @@ func (a *App) shell() {
 		}
 	}).Children(func() {
 		page := ui.Box().Style(all, s.Background(tone.Ground), s.PaddingTop(func() float32 { return safe.Get().Top }), s.PaddingRight(func() float32 { return safe.Get().Right }),
-			s.PaddingBottom(func() float32 { return safe.Get().Bottom }), s.PaddingLeft(func() float32 { return safe.Get().Left }), ui.LivePose(func() s.Transform {
+			s.PaddingBottom(func() float32 { return overEdge(safe.Get().Bottom) }), s.PaddingLeft(func() float32 { return safe.Get().Left }), ui.LivePose(func() s.Transform {
 				return s.Transform{Scale: 1 - stepBack*a.behind.Get()}
 			}))
 		page.Children(func() {
@@ -510,16 +510,47 @@ func (a *App) scrollOver(refresh bool, foot, content func()) {
 		})).Children(content)
 	})
 	if foot != nil {
-		column(s.NoShrink(true), s.PaddingX(margin), s.PaddingBottom(func() float32 {
-			if a.showsTabs() {
-				return barRoom
-			}
-			return 12
-		})).Children(func() {
-			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(-24), s.Height(24), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180})).IgnoreInput(true)
-			foot()
-		})
+		a.lowerEdge(foot)
 	}
+}
+
+// lowerEdge is what stays at the lower edge of a page: a box or the main button. It
+// stands over the tabs and over the keyboard.
+func (a *App) lowerEdge(content func()) {
+	column(s.NoShrink(true), s.PaddingX(margin), s.PaddingBottom(func() float32 {
+		if a.showsTabs() {
+			return barRoom
+		}
+		return 12
+	})).Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(-24), s.Height(24), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180})).IgnoreInput(true)
+		content()
+	})
+}
+
+// pinned reports whether the main button of a page stands at its lower edge, over
+// the tabs and the keyboard. A tablet has the room for it under the text.
+func (a *App) pinned() bool { return !a.wide() || a.keyboardUp() }
+
+// mainAtEdge shows the main button of a page at the lower edge while pinned. The
+// page shows it under its text at other times.
+func (a *App) mainAtEdge(foot func()) {
+	ui.Show(a.pinned, func() {
+		a.lowerEdge(func() {
+			el := column(s.PaddingTop(8), s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center))
+			a.footed(el)
+			el.Children(foot)
+		})
+	})
+}
+
+// overEdge is the room under a page. A scroll area that ends where the inset
+// starts goes on under it, so a page with a keyboard ends one point higher.
+func overEdge(inset float32) float32 {
+	if inset >= keyboardRoom {
+		return inset + 1
+	}
+	return inset
 }
 
 // columns puts groups side by side on a wide screen and under each other on a

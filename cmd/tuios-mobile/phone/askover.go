@@ -371,8 +371,20 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 	}
 	el.Children(func() {
 		head = row(s.Gap(10), s.Padding(14, 8, 0, 18), s.MinHeight(touch), s.NoShrink(true))
-		above := head.Size()
-		left := func() float32 { return room() - above.Get().Height - askEdges }
+		tall := ui.NewSignal(float32(touch))
+		tallOf(head, tall)
+		writes := textSize(font.Body)
+		bare := func() bool {
+			return q.writes.Get() && a.keyboardUp() && room()-tall.Get()-askEdges < max(askText, writes()*font.Body.Line/font.Body.Size+32)
+		}
+		head.Hidden(bare)
+		headTall := func() float32 {
+			if bare() {
+				return 0
+			}
+			return tall.Get()
+		}
+		left := func() float32 { return room() - headTall() - askEdges }
 		approval := func() bool { it := q.row().Item; return it != nil && it.Kind == dc.AttentionApproval }
 		title, mono := ui.NewSignal(float32(0)), textSize(font.Command)
 		least := func() float32 {
@@ -384,7 +396,7 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		flows := func() bool {
 			return (q.all.Get() || approval()) && left()-below.Get() < least()
 		}
-		sized.head, sized.answers = func() float32 { return above.Get().Height }, below.Get
+		sized.head, sized.answers = headTall, below.Get
 		head.Children(func() {
 			needDot()
 			large := func() bool { return a.scale() >= largeText }

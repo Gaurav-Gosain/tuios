@@ -253,6 +253,7 @@ func (a *attentionStore) startHold(spec holdSpec) (*approvalHold, string) {
 	}
 	a.holds[h.id] = h
 	a.rev++
+	a.asksAgainLocked(it, h)
 	it.RequestID, it.Options, it.Expires = h.id, h.options, spec.expires.UnixNano()
 	it.Summary, it.AlwaysScope = spec.summary, slices.Clone(scope)
 	it.Kind, it.Risk, it.DenyMessage = kind, stickyRisk(it.Risk, risk.Names(h.risk)), h.denyMessage
@@ -268,6 +269,19 @@ func (a *attentionStore) startHold(spec holdSpec) (*approvalHold, string) {
 	a.publish(attentionEvent(AttentionUpdated, *it))
 	a.changedLocked()
 	return h, ""
+}
+
+// asksAgainLocked starts the time and the risk of it again when h is not the first
+// request that a hook held for it. Only the risk of a line that came since the
+// last one stays.
+func (a *attentionStore) asksAgainLocked(it *AttentionItem, h *approvalHold) {
+	if it.held != "" {
+		it.Since, it.Risk = time.Now().UnixNano(), nil
+		if it.Summary != it.held {
+			it.Risk = risk.Names(a.riskOfLine(it.Summary, h.root, h.runDir))
+		}
+	}
+	it.held = h.summary
 }
 
 func (a *attentionStore) endHold(requestID string, out approvalOutcome) bool {

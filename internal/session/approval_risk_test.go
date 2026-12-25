@@ -204,8 +204,8 @@ func TestUnheldApprovalIsMarkedFromItsLine(t *testing.T) {
 // of the same pane waits from its own start and has the risk of its own call. The
 // line of the pane about the same prompt changes neither.
 //
-// Negative control: with asksAgain always false, the item keeps the first time
-// and the mark that its line was cut short.
+// Negative control: without asksAgainLocked, the item keeps the first time and the
+// mark that its line was cut short.
 func TestAnotherRequestOfThePaneStartsAgain(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	enableRiskyApprovals(t, d, 150*time.Millisecond, nil)

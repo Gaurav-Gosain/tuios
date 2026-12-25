@@ -34,6 +34,25 @@ func (a *App) addPage() {
 		return st.busy
 	}
 	empty := func() bool { return strings.TrimSpace(st.addr.Get()) == "" }
+	connect := func() {
+		column(s.Gap(10)).Children(func() {
+			button(func() string {
+				if busy() {
+					return "Connecting"
+				}
+				return "Connect"
+			}, lookMain, a.startAdd).Disabled(func() bool { return busy() || empty() })
+			ui.Show(busy, func() {
+				button("Cancel", lookQuiet, func() {
+					a.change(func() {
+						st.stop()
+						st.gen++
+						st.busy = false
+					})
+				})
+			})
+		})
+	}
 	a.sub(fixed("Type an address"), func() {
 		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(8)), s.Gap(20)).Children(func() {
 			exact(form("Address", "192.168.1.20", "A name or an IP address. Add :PORT when SSH does not use port 22.", st.addr)).
@@ -44,23 +63,7 @@ func (a *App) addPage() {
 				a.on()
 				return st.err
 			})
-			column(s.Gap(10)).Children(func() {
-				button(func() string {
-					if busy() {
-						return "Connecting"
-					}
-					return "Connect"
-				}, lookMain, a.startAdd).Disabled(func() bool { return busy() || empty() })
-				ui.Show(busy, func() {
-					button("Cancel", lookQuiet, func() {
-						a.change(func() {
-							st.stop()
-							st.gen++
-							st.busy = false
-						})
-					})
-				})
-			})
+			ui.Show(func() bool { return !a.pinned() }, connect)
 			column().Children(func() {
 				section("Let this device in", "")
 				card(func() {
@@ -77,6 +80,7 @@ func (a *App) addPage() {
 			})
 		})
 	})
+	a.mainAtEdge(connect)
 }
 
 func keyLine(device, key string) string {

@@ -93,7 +93,7 @@ func (r *rig) keeps(name string, d device, keyboard float32) {
 		n, ok := r.AccessByRole(ui.RoleTextField, name)
 		on, _ := r.TextInputActive()
 		if !on || !ok || !strings.Contains(n.Value, text) {
-			r.t.Errorf("%q %s: keyboard %v, there %v, text %q. Before: %q. Now: %q", name, when, on, ok, n.Value, before, r.Texts())
+			r.t.Errorf("%q %s: keyboard %v, there %v, text %q, touched at %v, now at %v. Before: %q. Now: %q", name, when, on, ok, n.Value, mid, n.Bounds, before, r.Texts())
 			return false
 		}
 		return true

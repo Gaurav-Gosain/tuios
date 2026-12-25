@@ -114,6 +114,7 @@ func (a *App) pairPage() {
 			})
 		})
 	})
+	ui.Show(func() bool { a.on(); return p.phase() == pairAsksName }, func() { a.mainAtEdge(a.nameOnce) })
 }
 
 func (a *App) camera() CameraState {
@@ -519,20 +520,27 @@ func (a *App) pairFailed() {
 	})
 }
 
+// sendName tries the pairing again with the name that the person typed.
+func (a *App) sendName() {
+	p := &a.pair
+	if name := DeviceName(p.name.Peek()); name != "" {
+		a.change(func() { a.startPair(p.link, name) })
+	}
+}
+
+func (a *App) nameOnce() {
+	button("Try again", lookMain, a.sendName).Disabled(func() bool { return DeviceName(a.pair.name.Get()) == "" })
+}
+
 func (a *App) nameAgain() {
 	p := &a.pair
-	again := func() {
-		if name := DeviceName(p.name.Peek()); name != "" {
-			a.change(func() { a.startPair(p.link, name) })
-		}
-	}
 	if p.step.Machine != "" {
 		machineHead(fixed(p.step.Machine), nil)
 	}
 	txt(ErrNameInUse.Error(), font.Body, tone.Text).Role(ui.RoleStatus)
-	exact(form("Name of this device", "tablet", "The code still works. You do not need to run tuios pair again.", p.name)).ReturnKey(ui.ReturnGo).OnSubmit(again)
+	exact(form("Name of this device", "tablet", "The code still works. You do not need to run tuios pair again.", p.name)).ReturnKey(ui.ReturnGo).OnSubmit(a.sendName)
 	column(s.Gap(10)).Children(func() {
-		button("Try again", lookMain, again).Disabled(func() bool { return DeviceName(p.name.Get()) == "" })
+		ui.Show(func() bool { return !a.pinned() }, a.nameOnce)
 		button("Use another code", lookQuiet, func() {
 			a.change(p.reset)
 			p.name.Set("")
