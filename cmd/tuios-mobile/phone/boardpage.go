@@ -33,7 +33,12 @@ func (a *App) boardPage() {
 			Icon("chevron-left", 22, tone.Text)
 		})
 		scale, size, small := textScale(), textSize(font.Title), textSize(font.Sheet)
-		txt("Board", font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6), s.Grow(1), s.Basis(0), s.MinWidth(0), s.FontSize(func() float32 {
+		txt("Board", font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6), s.Grow(1), s.NoShrink(a.wide), s.MinWidth(0), s.Basis(func() s.Length {
+			if a.wide() {
+				return s.Auto
+			}
+			return s.Px(0)
+		}), s.FontSize(func() float32 {
 			if scale() >= hugeText && !a.wide() {
 				return small()
 			}

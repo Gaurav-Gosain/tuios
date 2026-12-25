@@ -410,6 +410,9 @@ func (a *App) changedFileHead(st *reviewState, name string, wide bool) {
 	})
 }
 
+// footRoom is the least width for the way through the files and Send in one line.
+const footRoom = 380
+
 // reviewFoot has the way through the files on a phone, and sends the notes.
 func (a *App) reviewFoot(st *reviewState, wide func() bool) {
 	have := func() (ready, open int) {
@@ -420,7 +423,8 @@ func (a *App) reviewFoot(st *reviewState, wide func() bool) {
 	}
 	ready := func() int { n, _ := have(); return n }
 	nav := func() bool { a.on(); return !wide() && len(st.shown) > 1 }
-	safe := ui.Current().SafeArea()
+	safe, size := ui.Current().SafeArea(), ui.Current().Size()
+	tight := func() bool { return a.scale() >= largeText || size.Get().Width < footRoom }
 	ui.Show(func() bool { return nav() || ready() > 0 }, func() {
 		column(s.NoShrink(true), s.Gap(8), s.Padding(10, 16, 0, 16), s.PaddingBottom(func() float32 {
 			if safe.Get().Bottom > 0 {
@@ -437,9 +441,14 @@ func (a *App) reviewFoot(st *reviewState, wide func() bool) {
 			ui.Show(func() bool { return ready() > 0 && !nav() && a.scale() < hugeText }, func() {
 				txt("Your notes stay on this device until you send them.", font.Small, tone.Text2)
 			})
-			row(s.Gap(8), s.Wrap(func() bool { return a.scale() >= largeText }), s.Justify(s.End)).Children(func() {
+			row(s.Gap(8), s.Wrap(tight), s.Justify(s.End)).Children(func() {
 				ui.Show(nav, func() {
-					row(s.Grow(1), s.Justify(s.Center)).Children(func() {
+					row(s.Grow(1), s.Justify(s.Center), s.MinWidth(func() s.Length {
+						if tight() {
+							return s.Fill
+						}
+						return s.Px(0)
+					})).Children(func() {
 						a.fileStep(st, -1)
 						tap("Files", func() { st.jump.Set(true) }).Style(s.Grow(1), s.MinHeight(48), s.Radius(24), s.PaddingX(10), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 							txt(func() string { a.on(); return itoa(st.index()+1) + " of " + itoa(len(st.shown)) }, font.Line, tone.Text2).Style(tabular, s.NoWrap(true))
