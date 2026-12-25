@@ -212,14 +212,15 @@ func TestMailKeepsItsStashedFile(t *testing.T) {
 	mustCall(t, base, "send-agent-message", map[string]any{"session": "files", "to": "human", "text": "see the file", "attachments": []string{named}})
 	check := func(after string) {
 		t.Helper()
+		listed := rowsOf(mustCall(t, base, "stash-list", map[string]any{"session": "files"}), "entries", "path")
 		if data, err := os.ReadFile(named); err != nil || string(data) != "the whole answer.txt" {
 			t.Errorf("ASSERTION: after %s the file of the mail is %q, %v", after, data, err)
 		}
 		if _, err := os.Stat(loose); err == nil {
 			t.Errorf("ASSERTION: after %s the file that no mail names is still there", after)
 		}
-		if got := rowsOf(mustCall(t, base, "stash-list", map[string]any{"session": "files"}), "entries", "path"); !slices.Equal(got, []string{named}) {
-			t.Errorf("ASSERTION: after %s the stash lists %v, want %s", after, got, named)
+		if !slices.Equal(listed, []string{named}) {
+			t.Errorf("ASSERTION: after %s the stash lists %v, want %s", after, listed, named)
 		}
 	}
 	crashDaemon(t, base)

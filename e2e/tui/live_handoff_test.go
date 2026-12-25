@@ -40,6 +40,7 @@ func startHandoffDaemon(t *testing.T, base string, env ...string) {
 	if out, err := tuiosCLIEnv(t, base, withKnobs(append(handoffTestEnv(), env...)), "start-server"); err != nil {
 		t.Fatalf("start-server: %v\n%s", err, out)
 	}
+	helloImage(t, base)
 }
 
 func handoffCLI(t *testing.T, base string, timeout time.Duration, args ...string) (string, error) {
