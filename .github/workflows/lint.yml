@@ -152,7 +152,10 @@ jobs:
 
   cross-vet:
     name: go vet (${{ matrix.goos }})
-    if: inputs.vet != 'false'
+    # Four short jobs. They leave the first wave to the long ones. This is only
+    # an ordering dependency. A failed lint still allows the vet.
+    needs: golangci
+    if: ${{ !cancelled() && inputs.vet != 'false' }}
     strategy:
       fail-fast: false
       matrix:

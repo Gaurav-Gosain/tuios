@@ -105,9 +105,9 @@ jobs:
         with:
           kind: modules
 
-  # On a full push the first wave has 16 jobs, including the native library.
-  # When that finishes, four Ghostty jobs can join the 15 other jobs plus
-  # the end-to-end plan on a 20-runner account. Use needs for ordering,
+  # A full push shares 20 runners with the end-to-end suite, whose shards ask
+  # for 14 of them after about 100 s. So the long jobs start first, and short
+  # jobs, or jobs nothing waits for, start after them. Use needs for the order,
   # since declaration order alone cannot reserve a runner.
   ghostty-vt:
     name: ghostty-vt
@@ -161,10 +161,11 @@ jobs:
     if: needs.changes.outputs.docker == 'true'
     uses: ./.github/workflows/docker-build.yml
 
+  # Nothing waits for the size, so the job leaves the first wave to the others.
   binary-size:
     name: binary-size
-    needs: changes
-    if: needs.changes.outputs.binary_size == 'true'
+    needs: [changes, suite]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.binary_size == 'true' }}
     permissions:
       contents: read
       # Read main's size artifacts.
@@ -179,10 +180,12 @@ jobs:
     if: needs.changes.outputs.clienttests == 'true'
     uses: ./.github/workflows/clienttests.yml
 
+  # The job of the small libraries takes three minutes. At the end of the queue
+  # it was the last job of the run.
   libraries:
     name: libraries
-    needs: [changes, suite]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.pins == 'true' || needs.changes.outputs.lib_alone != '[]') }}
+    needs: changes
+    if: needs.changes.outputs.pins == 'true' || needs.changes.outputs.lib_alone != '[]'
     uses: ./.github/workflows/libraries.yml
     with:
       pins: ${{ needs.changes.outputs.pins }}

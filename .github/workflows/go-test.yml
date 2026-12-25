@@ -330,10 +330,8 @@ jobs:
     name: go test (windows)
     # The changes job of ci.yml runs it when a package below can be affected
     # on Windows (GOOS=windows).
-    # Reserve the first wave for the long Linux jobs. This is only an
-    # ordering dependency. A skipped or failed build still allows the test.
-    needs: build
-    if: ${{ !cancelled() && github.event_name != 'schedule' && inputs.windows != 'false' }}
+    # It takes over four minutes, so it starts in the first wave.
+    if: github.event_name != 'schedule' && inputs.windows != 'false'
     runs-on: windows-latest
     # The packages whose Windows code runs only on Windows: the herdr link
     # (hardlink, copy and a running link), the PATHEXT lookup and the job
