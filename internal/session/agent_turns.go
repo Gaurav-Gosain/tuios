@@ -119,6 +119,7 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 
 func (s *Session) countTurnLocked(w *WindowState) {
 	w.CompletionSeq++
+	s.transientSave = false
 	if s.completionAt == nil {
 		s.completionAt = make(map[string]int)
 	}

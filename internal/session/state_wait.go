@@ -5,7 +5,11 @@ import "time"
 func (s *Session) noteStateChangeLocked() {
 	s.changeSeq++
 	s.noteWorkspaceLocked()
-	s.stateDirty.Set()
+	if s.transientSave {
+		s.saveStale.Set()
+	} else {
+		s.stateDirty.Set()
+	}
 	s.noteIdleStateChange()
 	s.wakeStateWaiters()
 }

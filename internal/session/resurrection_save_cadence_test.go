@@ -109,6 +109,27 @@ func TestSessionMutationsMarkTheStateDirty(t *testing.T) {
 	if take() {
 		t.Error("the dirty mark was not consumed by reading it, so every poll would write")
 	}
+
+	st := sess.GetState()
+	st.Windows = append(st.Windows, WindowState{ID: "w1", AgentHarness: "claude-code"})
+	sess.UpdateState(st)
+	_ = take()
+	sess.saveStale.Take()
+	if err := sess.SetDaemonWindowAgentState("w1", AgentStateWorking, "step 1"); err != nil {
+		t.Fatalf("SetDaemonWindowAgentState step 1: %v", err)
+	}
+	if take() {
+		t.Error("a transient agent state update marked stateDirty instead of saveStale")
+	}
+	if !sess.saveStale.Take() {
+		t.Error("a transient agent state update did not mark saveStale")
+	}
+	if err := sess.SetDaemonWindowAgentState("w1", AgentStateDone, "finished"); err != nil {
+		t.Fatalf("SetDaemonWindowAgentState done: %v", err)
+	}
+	if !take() {
+		t.Error("a finished turn did not mark stateDirty")
+	}
 }
 
 func TestSessionSaveKeepsThePaneHistoryDeadline(t *testing.T) {

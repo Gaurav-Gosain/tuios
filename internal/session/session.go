@@ -1464,6 +1464,7 @@ type Session struct {
 	focusNeutral      bool
 	focusAskedBy      string
 	movingWindow      string
+	transientSave     bool
 
 	mustSave      atomic.Uint64
 	didSave       atomic.Uint64
@@ -3343,6 +3344,7 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 		accepted = false
 	}
 	s.noteStateChangeLocked()
+	s.transientSave = false
 	s.emitLifecycleLocked(before)
 	return accepted, behind, s.changeSeq
 }
@@ -3461,9 +3463,9 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 
 	before := snapshotLifecycle(s.state)
 	focusBefore := focusViewOf(s.state)
-	s.focusIntent, s.focusNeutral, s.focusAskedBy = false, false, ""
+	s.focusIntent, s.focusNeutral, s.focusAskedBy, s.transientSave = false, false, "", false
 	if err := fn(s.state); err != nil {
-		s.focusIntent, s.focusNeutral, s.focusAskedBy = false, false, ""
+		s.focusIntent, s.focusNeutral, s.focusAskedBy, s.transientSave = false, false, "", false
 		return nil, err
 	}
 	s.noteAgentTurnsLocked(before, time.Now().UnixNano())
@@ -3495,6 +3497,7 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 		s.noteRenumberLocked()
 	}
 	s.noteStateChangeLocked()
+	s.transientSave = false
 	s.emitLifecycleLocked(before)
 	snap := s.snapshotStateLocked()
 	s.showPaneWaitsLocked(snap)

@@ -317,6 +317,9 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 			return errAgentLookUnchanged
 		}
 		prev := w.AgentState
+		prevSessionID := w.AgentSessionID
+		prevSessionHarness := w.AgentSessionHarness
+		prevHarness := w.AgentHarness
 		if len(r.IfState) > 0 && !slices.Contains(r.IfState, prev) {
 			effective = prev
 			if s.noteHeardLocked(w, claim, held, r) {
@@ -395,6 +398,9 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 			delete(s.agentHarnessPIDs, w.ID)
 		}
 		s.setAgentClaim(w.ID, next)
+		if w.AgentSessionID == prevSessionID && w.AgentSessionHarness == prevSessionHarness && w.AgentHarness == prevHarness && w.AgentState != AgentStateDone {
+			s.transientSave = true
+		}
 		heldWindow, heldPTY = w.ID, w.PTYID
 		effective = r.State
 		applied = true
