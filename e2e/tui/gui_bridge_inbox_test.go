@@ -407,12 +407,24 @@ func TestGUIBridgeAttentionCarriesARiskyApproval(t *testing.T) {
 
 // TestGUIBridgeNotifyAndDetached: an agent's error reaches the renderer as one
 // notify event naming the pane, and killing the session sends a detached
-// event with the reason before the bridge exits.
+// event with the reason before the bridge exits. An error of an agent that the
+// person never talked to is in the Inbox and sends no notify event.
 func TestGUIBridgeNotifyAndDetached(t *testing.T) {
 	base := t.TempDir()
 	b := startBridge(t, base, "alerts", 160, 48)
 	agent := newPaneRunning(t, base, "alerts", "migrations", "sleep", "600")
+	other := newPaneRunning(t, base, "alerts", "nightly", "sleep", "600")
 	time.Sleep(500 * time.Millisecond)
+	if out, err := tuiosCLI(t, base, "set-agent-state", "errored", "-s", "alerts", "-w", other,
+		"--harness", "codex", "-m", "Nightly failed"); err != nil {
+		t.Fatalf("set-agent-state: %v\n%s", err, out)
+	}
+	b.waitEvent(func(e *wireInboxEvent) bool {
+		return e.Type == "attention" && e.Attention != nil && slices.ContainsFunc(e.Attention.Items, func(it wireAttentionItem) bool {
+			return it.Window == other && it.Kind == "errored"
+		})
+	}, "the error nobody asked about in the Inbox", shellTimeout)
+	personPrompts(t, base, "alerts", agent)
 	if out, err := tuiosCLI(t, base, "set-agent-state", "errored", "-s", "alerts", "-w", agent,
 		"--harness", "codex", "-m", "Migration failed"); err != nil {
 		t.Fatalf("set-agent-state: %v\n%s", err, out)
@@ -426,6 +438,9 @@ func TestGUIBridgeNotifyAndDetached(t *testing.T) {
 	time.Sleep(time.Second)
 	seen := map[string]int{}
 	for _, e := range b.eventsOf("notify") {
+		if e.Notify.Window == other {
+			t.Errorf("an agent that the person never talked to sent a notify event: %+v", *e.Notify)
+		}
 		seen[e.Notify.ID]++
 		if seen[e.Notify.ID] > 1 {
 			t.Fatalf("alert %s sent twice", e.Notify.ID)

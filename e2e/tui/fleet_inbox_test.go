@@ -19,7 +19,8 @@ func waitForAttention(t *testing.T, base string, env []string, want ...string) s
 
 // TestAnAgentOnAnotherMachineReachesThisInbox is P17: an agent on build that
 // errors is in this machine's Inbox, named build:far, raises the dock here,
-// and is listed by the leader chord i.
+// and is listed by the leader chord i. The dock says so only for the agent that
+// the person talked to. The one in near is in the Inbox and nowhere else.
 //
 // Negative control: with the fleet's start cut from Daemon.Start nothing of
 // build reaches this machine's Inbox and the first wait fails.
@@ -39,18 +40,41 @@ func TestAnAgentOnAnotherMachineReachesThisInbox(t *testing.T) {
 		return containsAll(s, "build", "up")
 	}, "the daemon never reported build up")
 
+	if out, err := tuiosCLI(t, remote, "new", "near", "--detach"); err != nil {
+		t.Fatalf("create the near session: %v\n%s", err, out)
+	}
+	if out, err := tuiosCLI(t, remote, "set-agent-state", "-s", "near", "errored", "-m", "no disk space"); err != nil {
+		t.Fatalf("set-agent-state in near on build: %v\n%s", err, out)
+	}
+	waitForAttention(t, base, env, "build:near", "no disk space")
+
+	personPrompts(t, remote, "far", "")
 	if out, err := tuiosCLI(t, remote, "set-agent-state", "-s", "far", "errored", "-m", "rate limited by the api"); err != nil {
 		t.Fatalf("set-agent-state on build: %v\n%s", err, out)
 	}
 	out := waitForAttention(t, base, env, "build:far", "rate limited by the api")
 	t.Logf("list-attention here:\n%s", out)
 
+	near := false
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		near = near || strings.Contains(s.Text(), "build:near:")
 		return strings.Contains(s.Text(), "build:far:")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the dock never announced the agent on build: %v\n%s", err, term.Snapshot())
 	}
+	if near {
+		t.Error("the dock announced an agent on build that the person never talked to")
+	}
 	saveFrame(t, term, "fleet-dock")
+	if out, err := tuiosCLI(t, remote, "set-agent-state", "-s", "near", "working"); err != nil {
+		t.Fatalf("set-agent-state working in near on build: %v\n%s", err, out)
+	}
+	waitTextOf(t, "the item of near never closed", uiTimeout*3, func() string {
+		out, _ := tuiosCLIEnv(t, base, env, "list-attention")
+		return out
+	}, func(out string) bool {
+		return !strings.Contains(out, "build:near") && strings.Contains(out, "build:far")
+	})
 
 	if err := term.SendKeys(tuitest.Ctrl('b'), "i"); err != nil {
 		t.Fatalf("open the Inbox: %v", err)

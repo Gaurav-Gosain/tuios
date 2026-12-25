@@ -80,12 +80,17 @@ func TestInboxSnoozeUndoAndWake(t *testing.T) {
 }
 
 // TestNextFinishedWalksUnseenTurns: two agents in other sessions finish, and
-// ctrl+b O goes to the newer first, then on a repeat to the older.
+// ctrl+b O goes to the newer first, then on a repeat to the older. Only the
+// newer one is announced, since the person talked to that agent. The older one
+// is in the Inbox, and the keys reach it too.
 func TestNextFinishedWalksUnseenTurns(t *testing.T) {
 	term, base := attachClientBase(t)
 	for _, name := range []string{"e2e-older", "e2e-newer"} {
 		if out, err := tuiosCLI(t, base, "new", name, "--detach"); err != nil {
 			t.Fatalf("create %s: %v\n%s", name, err, out)
+		}
+		if name == "e2e-newer" {
+			personPrompts(t, base, name, "")
 		}
 		for _, state := range []string{"working", "done"} {
 			if out, err := tuiosCLI(t, base, "set-agent-state", "-s", name, state, "--harness", "claude-code", "-m", "turn in "+name); err != nil {
@@ -94,7 +99,8 @@ func TestNextFinishedWalksUnseenTurns(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	waitText(t, term, "both finished turns announced", "e2e-newer")
+	waitText(t, term, "the finished turn of the newer announced", "e2e-newer")
+	waitForAttention(t, base, nil, "e2e-older", "e2e-newer")
 
 	attached := func(name string) {
 		t.Helper()

@@ -40,6 +40,17 @@ func waitHostFocus(t *testing.T, base, session, want string) {
 	t.Fatalf("host_focus is %q, want %q", got, want)
 }
 
+func personPrompts(t *testing.T, base, session, window string) {
+	t.Helper()
+	args := []string{"send-text", "-s", session}
+	if window != "" {
+		args = append(args, "-w", window)
+	}
+	if out, err := tuiosCLI(t, base, append(args, "\n")...); err != nil {
+		t.Fatalf("type into %s as the person: %v\n%s", session, err, out)
+	}
+}
+
 func waitNotified(t *testing.T, term *tuitest.Terminal, stream *hostStream, mark int, want string) {
 	t.Helper()
 	deadline := time.Now().Add(uiTimeout)
@@ -167,6 +178,14 @@ func TestHostFocusHoldsAlertsForThePaneYouAreLookingAt(t *testing.T) {
 	t.Logf("notifications after the blur: %q; artifacts in %s", got, dir)
 
 	setState("working")
+	mark = len(stream.bytes())
+	setState("done")
+	waitFileHas(t, hookOut, "the hook of a finish that nobody asked for", uiTimeout, func(s string) bool { return strings.Contains(s, "done") })
+	if got := notifySince(stream, mark); len(got) > 0 {
+		t.Errorf("a finish that the person did not ask for sent a notification: %q", got)
+	}
+	setState("working")
+	personPrompts(t, base, session, "AGENT")
 	mark = len(stream.bytes())
 	setState("done")
 	waitNotified(t, term, stream, mark, "done")
